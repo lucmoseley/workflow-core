@@ -123,6 +123,42 @@ describe("log-late-signature.js", () => {
 		);
 	});
 
+	const seed = (...rows: object[]) => {
+		fs.mkdirSync(path.dirname(log()), { recursive: true });
+		fs.writeFileSync(log(), rows.map((r) => `${JSON.stringify(r)}\n`).join(""));
+	};
+
+	it("supersedes the ticket's null lines, keeping every other issue's", () => {
+		const other = { issue: "acme/widgets#8", signature: null, why: "x" };
+		seed({ issue: "acme/widgets#7", signature: null, why: "none yet" }, other, {
+			issue: "acme/widgets#7",
+			signature: null,
+			why: "still none",
+		});
+		expect(run("lander dropped q/\\d").status).toBe(0);
+		const lines = fs.readFileSync(log(), "utf8").trimEnd().split("\n");
+		expect(lines).toHaveLength(2);
+		expect(JSON.parse(lines[0])).toEqual(other);
+		expect(JSON.parse(lines[1])).toMatchObject({
+			issue: "acme/widgets#7",
+			late: true,
+			signature: { pattern: "lander dropped q/\\d" },
+		});
+	});
+
+	it("refuses a ticket that already has a signature, logging and marking nothing", () => {
+		const held = {
+			issue: "acme/widgets#7",
+			signature: { kind: "regex", pattern: "old", scope: "main" },
+		};
+		seed(held);
+		const r = run("lander dropped q/\\d");
+		expect(r.status).toBe(1);
+		expect(r.stderr).toContain("already has a signature logged");
+		expect(fs.readFileSync(log(), "utf8")).toBe(`${JSON.stringify(held)}\n`);
+		expect(fs.existsSync(at("edits"))).toBe(false);
+	});
+
 	it("logs nothing where the ticket cannot be marked", () => {
 		fs.writeFileSync(at("edit-fails"), "");
 		const r = run("lander dropped q/\\d");
