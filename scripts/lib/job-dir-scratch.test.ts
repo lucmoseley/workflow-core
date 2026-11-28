@@ -338,6 +338,15 @@ describe("an in-place sed run from the job's flat tmp folder", () => {
 		},
 	);
 
+	it.each(["sed -i 's|a|c|' sub/f.js", "sed -i 's/a/b/' sub/f.js"])(
+		"never judges the program of %s, whose operand sits in a subfolder of the job's tmp",
+		(command) => {
+			const v = bash(command, { jobDir: JOB_DIR, cwd });
+			expect(v?.kind).not.toBe("deny");
+			expect(v?.text ?? "").not.toMatch(/s\|a\|c\||s\/a\/b/);
+		},
+	);
+
 	it("still refuses its file operand when that lands flat in the job's tmp", () => {
 		expect(
 			refused(bash("sed -i 's|a|c|' f.js", { jobDir: JOB_DIR, cwd })),

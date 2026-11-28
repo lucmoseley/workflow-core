@@ -1288,20 +1288,6 @@ describe("Command.writeTargets — every write spelling the guard tier reads (#1
 		["sed -i -e s/a/b/ f", "write f /start/f\n"],
 		["sed -e s/a/b/ f", ""],
 		["perl -Ilib -pe 1 f", ""],
-		["sed -i 's|a|c|' sub/f.js", "write sub/f.js /start/sub/f.js\n"],
-		["sed -i.bak s/a/b/ f", "write f /start/f\n"],
-		["sed --in-place s/a/b/ f g", "write f /start/f\nwrite g /start/g\n"],
-		["sed -i -e s/a/b/ -e s/c/d/ f", "write f /start/f\n"],
-		["sed -n -i -es/a/b/ f", "write f /start/f\n"],
-		["sed -i -f prog.sed f", "write f /start/f\n"],
-		["sed -i --expression=s/a/b/ f", "write f /start/f\n"],
-		["sed -i --expression s/a/b/ f", "write f /start/f\n"],
-		["sed -i -l 80 s/a/b/ f", "write f /start/f\n"],
-		["sed -i -- s/a/b/ -f", "write -f /start/-f\n"],
-		["perl -i -pe 's|a|c|' f", "write f /start/f\n"],
-		["perl -pi -e s/a/b/ f", "write f /start/f\n"],
-		["perl -i.bak -n s.pl f", "write f /start/f\n"],
-		["perl -i -Ilib -pe 1 f", "write f /start/f\n"],
 		["truncate -s 0 f", "write f /start/f\n"],
 		["git restore f", "write f /start/f\n"],
 		["git restore --staged f", ""],
@@ -1312,6 +1298,48 @@ describe("Command.writeTargets — every write spelling the guard tier reads (#1
 	])("reads %s as its write and delete targets", (command, expected) => {
 		expect(targets(command)).toBe(expected);
 	});
+
+	// #5942
+	it.each([
+		["sed -i 's|a|c|' sub/f.js", "write sub/f.js /start/sub/f.js\n"],
+		["sed -i.bak s/a/b/ f", "write f /start/f\n"],
+		["sed -ie s/a/b/ f", "write f /start/f\n"],
+		["sed --in-place s/a/b/ f g", "write f /start/f\nwrite g /start/g\n"],
+		["sed --in-pl s/a/b/ f", "write f /start/f\n"],
+		["sed s/a/b/ -i f", "write f /start/f\n"],
+		["sed -i -e s/a/b/ -e s/c/d/ f", "write f /start/f\n"],
+		["sed -n -i -es/a/b/ f", "write f /start/f\n"],
+		["sed -i -f prog.sed f", "write f /start/f\n"],
+		["sed -i --expression=s/a/b/ f", "write f /start/f\n"],
+		["sed -i --expression s/a/b/ f", "write f /start/f\n"],
+		["sed -i --expr=s/a/b/ f", "write f /start/f\n"],
+		["sed -i --fil=p.sed f", "write f /start/f\n"],
+		["sed -i --posix -s s/a/b/ f", "write f /start/f\n"],
+		[
+			"sed -i --unknown-opt s/a/b/ f",
+			"write s/a/b/ /start/s/a/b\nwrite f /start/f\n",
+		],
+		["sed -i -l 80 s/a/b/ f", "write f /start/f\n"],
+		["sed -i -- s/a/b/ -f", "write -f /start/-f\n"],
+		["perl -i -pe 's|a|c|' f", "write f /start/f\n"],
+		["perl -pi -e s/a/b/ f", "write f /start/f\n"],
+		["perl -pie s.pl f", "write f /start/f\n"],
+		["perl -i.bak -n s.pl f", "write f /start/f\n"],
+		["perl -i -Ilib -pe 1 f", "write f /start/f\n"],
+		["perl -i -I lib -pe 1 f", "write f /start/f\n"],
+		["perl -pi -F, -e1 f", "write f /start/f\n"],
+		["perl -pi -Mstrict -e1 f", "write f /start/f\n"],
+		["perl -i -0pe s/a/b/ -e s/c/d/ f", "write f /start/f\n"],
+		["perl -0777pi -e1 f", "write f /start/f\n"],
+		["perl -0x1Fpi -e1 f", "write f /start/f\n"],
+		["perl -lpi -e1 f", "write f /start/f\n"],
+		["perl -i -pe 1 f -n", "write f /start/f\nwrite -n /start/-n\n"],
+	])(
+		"reads %s as writing only its file operands, never its program",
+		(command, expected) => {
+			expect(targets(command)).toBe(expected);
+		},
+	);
 
 	it("resolves a target through the cwd and the command's own assignments, and leaves an unknown one empty", () => {
 		expect(targets("cd sub && tee x")).toBe("write x /start/sub/x\n");

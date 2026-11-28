@@ -2720,18 +2720,8 @@ function writeTargets(words, redirects, ctx) {
 const COMMAND_TARGETS = new Map([
 	["cp", (args, add, ctx) => copyTargets("cp", args, add, ctx)],
 	["mv", (args, add, ctx) => copyTargets("mv", args, add, ctx)],
-	[
-		"sed",
-		(args, add) => {
-			if (isInPlace("efl", args)) scriptTargets(SED_SYNTAX, args, add);
-		},
-	],
-	[
-		"perl",
-		(args, add) => {
-			if (isInPlace("0CDeEFIlmMx", args)) scriptTargets(PERL_SYNTAX, args, add);
-		},
-	],
+	["sed", (args, add) => editTargets(SED_SYNTAX, args, add)],
+	["perl", (args, add) => editTargets(PERL_SYNTAX, args, add)],
 	[
 		"truncate",
 		(args, add) =>
@@ -2773,77 +2763,133 @@ function bareTargets(skip, ws, add) {
 	}
 }
 
-// #5942
 /**
- * @typedef {{ value: string, attached: string, script: string,
- *   long: Map<string, { value: boolean, script: boolean }> }} ScriptSyntax
+ * @typedef {{ takesWord: boolean, givesProgram: boolean, inPlace: boolean }} LongOption
+ * @typedef {{ inPlace: boolean, givesProgram: boolean, takesNext: boolean }} OptionRead
+ * @typedef {{ takesWord: string, takesRest: string, takesDigits: string,
+ *   givesProgram: string, permutes: boolean,
+ *   long: Map<string, LongOption> }} EditorSyntax
  */
 
-/** @type {ScriptSyntax} */
+/** @type {LongOption} */
+const LONG_FLAG = { takesWord: false, givesProgram: false, inPlace: false };
+
+/** @type {EditorSyntax} */
 const SED_SYNTAX = {
-	value: "efl",
-	attached: "i",
-	script: "ef",
+	takesWord: "efl",
+	takesRest: "i",
+	takesDigits: "",
+	givesProgram: "ef",
+	permutes: true,
 	long: new Map([
-		["--expression", { value: true, script: true }],
-		["--file", { value: true, script: true }],
-		["--line-length", { value: true, script: false }],
+		["--expression", { ...LONG_FLAG, takesWord: true, givesProgram: true }],
+		["--file", { ...LONG_FLAG, takesWord: true, givesProgram: true }],
+		["--line-length", { ...LONG_FLAG, takesWord: true }],
+		["--in-place", { ...LONG_FLAG, inPlace: true }],
+		...[
+			"--binary",
+			"--debug",
+			"--follow-symlinks",
+			"--help",
+			"--null-data",
+			"--posix",
+			"--quiet",
+			"--regexp-extended",
+			"--sandbox",
+			"--separate",
+			"--silent",
+			"--unbuffered",
+			"--version",
+			"--zero-terminated",
+		].map((name) => /** @type {[string, LongOption]} */ ([name, LONG_FLAG])),
 	]),
 };
 
-/** @type {ScriptSyntax} */
+/** @type {EditorSyntax} */
 const PERL_SYNTAX = {
-	value: "eEIFmM",
-	attached: "0CDilx",
-	script: "eE",
+	takesWord: "eEI",
+	takesRest: "CDFimMx",
+	takesDigits: "0l",
+	givesProgram: "eE",
+	permutes: false,
 	long: new Map(),
 };
 
 /**
- * @param {ScriptSyntax} syntax @param {string[]} ws @param {AddTarget} add
+ * @param {EditorSyntax} syntax @param {string[]} ws @param {AddTarget} add
  */
-function scriptTargets(syntax, ws, add) {
-	let scripted = false;
-	let skipNext = false;
+function editTargets(syntax, ws, add) {
+	/** @type {OptionRead} */
+	const seen = { inPlace: false, givesProgram: false, takesNext: false };
 	let options = true;
 	/** @type {string[]} */
 	const operands = [];
 	for (const w of ws) {
-		if (skipNext) {
-			skipNext = false;
+		if (seen.takesNext) {
+			seen.takesNext = false;
 		} else if (!options || w === "-" || !w.startsWith("-")) {
 			operands.push(w);
+			options &&= syntax.permutes;
 		} else if (w === "--") {
 			options = false;
 		} else {
-			const opt = readOption(syntax, w);
-			scripted ||= opt.scripted;
-			skipNext = opt.wantsNext;
+			const opt = parseOption(syntax, w);
+			seen.inPlace ||= opt.inPlace;
+			seen.givesProgram ||= opt.givesProgram;
+			seen.takesNext = opt.takesNext;
 		}
 	}
-	for (const w of scripted ? operands : operands.slice(1)) add("write", w);
+	if (!seen.inPlace) return;
+	// #5942
+	for (const w of seen.givesProgram ? operands : operands.slice(1))
+		add("write", w);
 }
 
-/** @param {ScriptSyntax} syntax @param {string} w */
-function readOption(syntax, w) {
-	if (w.startsWith("--")) {
-		const [name = "", ...value] = w.split("=");
-		const opt = syntax.long.get(name);
-		return {
-			scripted: opt?.script ?? false,
-			wantsNext: (opt?.value ?? false) && value.length === 0,
-		};
-	}
+/** @param {EditorSyntax} syntax @param {string} w @returns {OptionRead} */
+function parseOption(syntax, w) {
+	if (!w.startsWith("--")) return parseBundle(syntax, w);
+	const [name = "", ...value] = w.split("=");
+	const opt = longOption(syntax.long, name);
+	if (!opt) return { inPlace: false, givesProgram: true, takesNext: false };
+	return {
+		inPlace: opt.inPlace,
+		givesProgram: opt.givesProgram,
+		takesNext: opt.takesWord && value.length === 0,
+	};
+}
+
+/** @param {Map<string, LongOption>} long @param {string} name */
+function longOption(long, name) {
+	const exact = long.get(name);
+	if (exact) return exact;
+	const [only, ...more] = [...long.keys()].filter((k) => k.startsWith(name));
+	return only && more.length === 0 ? long.get(only) : undefined;
+}
+
+/** @param {EditorSyntax} syntax @param {string} w @returns {OptionRead} */
+function parseBundle(syntax, w) {
+	const read = { inPlace: false, givesProgram: false, takesNext: false };
 	for (let i = 1; i < w.length; i++) {
 		const ch = w.charAt(i);
-		if (syntax.attached.includes(ch)) break;
-		if (syntax.value.includes(ch))
-			return {
-				scripted: syntax.script.includes(ch),
-				wantsNext: i === w.length - 1,
-			};
+		read.inPlace ||= ch === "i";
+		if (syntax.takesWord.includes(ch)) {
+			read.givesProgram = syntax.givesProgram.includes(ch);
+			read.takesNext = i === w.length - 1;
+			break;
+		}
+		if (syntax.takesRest.includes(ch)) break;
+		if (syntax.takesDigits.includes(ch)) i = digitsEnd(w, i) - 1;
 	}
-	return { scripted: false, wantsNext: false };
+	return read;
+}
+
+/** @param {string} w @param {number} at */
+function digitsEnd(w, at) {
+	const hex = w.charAt(at) === "0" && /[xX]/.test(w.charAt(at + 1));
+	const digit = hex ? /[0-9a-fA-F]/ : /[0-7]/;
+	let end = at + (hex ? 2 : 1);
+	while (end < w.length && digit.test(w.charAt(end))) end++;
+	return end;
 }
 
 /** @param {string[]} ws @param {AddTarget} add */
@@ -2857,28 +2903,6 @@ function deleteTargets(ws, add) {
 		if (!sep && w.startsWith("-")) continue;
 		add("delete", w);
 	}
-}
-
-/** @param {string} takesArg @param {string[]} words */
-function isInPlace(takesArg, words) {
-	for (const w of words) {
-		if (w === "--in-place" || w.startsWith("--in-place=")) return true;
-		if (w === "--") return false;
-		if (isShortFlags(w) && hasInPlaceLetter(w, takesArg)) return true;
-	}
-	return false;
-}
-
-/** @param {string} w */
-const isShortFlags = (w) => w.startsWith("-") && !w.startsWith("--");
-
-/** @param {string} w @param {string} takesArg */
-function hasInPlaceLetter(w, takesArg) {
-	for (const ch of w.slice(1)) {
-		if (ch === "i") return true;
-		if (takesArg.includes(ch)) return false;
-	}
-	return false;
 }
 
 /**
