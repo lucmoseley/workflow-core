@@ -2833,16 +2833,16 @@ function editTargets(syntax, ws, add, ctx) {
 	/** @type {string[]} */
 	const operands = [];
 	for (const w of ws) {
-		const flag = literal(w, ctx.spans).text;
+		const text = literal(w, ctx.spans).text;
 		if (seen.takesNext) {
 			seen.takesNext = false;
-		} else if (!options || flag === "-" || !flag.startsWith("-")) {
+		} else if (!options || text === "-" || !text.startsWith("-")) {
 			operands.push(w);
 			options &&= syntax.permutes;
-		} else if (flag === "--") {
+		} else if (text === "--") {
 			options = false;
 		} else {
-			const opt = parseOption(syntax, flag);
+			const opt = parseOption(syntax, text);
 			seen.inPlace ||= opt.inPlace;
 			seen.givesProgram ||= opt.givesProgram;
 			seen.takesNext = opt.takesNext;
@@ -2878,7 +2878,7 @@ function longOption(long, name) {
 /** @param {EditorSyntax} syntax @param {string} w @returns {OptionRead} */
 function parseBundle(syntax, w) {
 	const read = { inPlace: false, givesProgram: false, takesNext: false };
-	for (let i = 1; i > 0 && i < w.length; i = nextSwitch(syntax, w, i)) {
+	for (let i = 1; i < w.length; i = nextSwitch(syntax, w, i)) {
 		const ch = w.charAt(i);
 		read.inPlace ||= ch === "i";
 		if (syntax.takesWord.includes(ch)) {
@@ -2893,15 +2893,19 @@ function parseBundle(syntax, w) {
 /** @param {EditorSyntax} syntax @param {string} w @param {number} at */
 function nextSwitch(syntax, w, at) {
 	const ch = w.charAt(at);
-	if (syntax.takesRest.includes(ch)) return -1;
+	const end = w.length;
+	if (syntax.takesRest.includes(ch)) return end;
 	if (syntax.takesModule.includes(ch) && /^t?[:=]/.test(w.slice(at + 1)))
-		return -1;
+		return end;
 	if (syntax.takesDigits.includes(ch)) return digitsEnd(w, at);
-	if (syntax.endsAtSpace.includes(ch)) return w.indexOf(" ", at);
+	if (syntax.endsAtSpace.includes(ch)) {
+		const space = w.indexOf(" ", at);
+		return space < 0 ? end : space;
+	}
 	if (ch !== " " || !syntax.spaceResumes) return at + 1;
 	let i = at;
 	while (w.charAt(i) === " ") i++;
-	return w.charAt(i) === "-" ? i + 1 : -1;
+	return w.charAt(i) === "-" ? i + 1 : end;
 }
 
 /** @param {string} w @param {number} at */
