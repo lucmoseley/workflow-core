@@ -19,7 +19,7 @@ import { escapeRe } from "./lib/regex-group.js";
 
 const temps = registerTempCleanup();
 
-const LINE = `${coreCall("node", "scripts/precommit-dispatch.js")} "$@" || exit "$?"`;
+const LINE = `${coreCall("node --max-semi-space-size=4", "scripts/precommit-dispatch.js")} "$@" || exit "$?"`;
 
 const STUB = `const fs = require("node:fs");
 const path = require("node:path");
