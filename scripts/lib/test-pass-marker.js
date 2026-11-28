@@ -579,6 +579,7 @@ function gitReader(options) {
 						encoding: "utf8",
 						stdio: ["ignore", "pipe", "ignore"],
 					}),
+					args,
 				),
 			),
 		);

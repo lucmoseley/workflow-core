@@ -127,12 +127,14 @@ describe("gitSpawnOptions, for a git spawn through an injected executor (#2734)"
 	const { CHILD_MAX_BUFFER } = createRequire(__filename)("./child-buffer.js");
 
 	it("adds the seam's maxBuffer and keeps the caller's options", () => {
-		expect(lib.gitSpawnOptions({ cwd: "/r" })).toEqual({
+		expect(lib.gitSpawnOptions({ cwd: "/r" }, ["status"])).toEqual({
 			cwd: "/r",
 			maxBuffer: CHILD_MAX_BUFFER,
 		});
-		expect(lib.gitSpawnOptions()).toEqual({ maxBuffer: CHILD_MAX_BUFFER });
-		expect(lib.gitSpawnOptions({ maxBuffer: 5 }).maxBuffer).toBe(5);
+		expect(lib.gitSpawnOptions({}, ["status"])).toEqual({
+			maxBuffer: CHILD_MAX_BUFFER,
+		});
+		expect(lib.gitSpawnOptions({ maxBuffer: 5 }, ["status"]).maxBuffer).toBe(5);
 	});
 
 	it("reaches the executor a caller injects", () => {

@@ -1,4 +1,5 @@
 const { execFile, execFileSync, spawnSync } = require("node:child_process");
+const fs = require("node:fs");
 const path = require("node:path");
 const { fileURLToPath } = require("node:url");
 const { promisify } = require("node:util");
@@ -42,73 +43,76 @@ function scrubbedGitEnv(env) {
 
 const gitBinary = () => process.env.WFC_GIT || "git";
 
-/** @type {Map<string, string>} */
-const gitDirMemo = new Map();
-
-/**
- * @param {string} cwd
- * @param {NodeJS.ProcessEnv} env
- * @returns {string | null}
- */
-function absoluteGitDir(cwd, env) {
-	const key = [cwd, ...GIT_REDIRECTS.map((k) => env[k] ?? "")].join("\0");
-	const known = gitDirMemo.get(key);
-	if (known) return known;
-	const r = spawnSync(gitBinary(), ["rev-parse", "--absolute-git-dir"], {
-		cwd,
-		env,
-		encoding: "utf8",
-		stdio: ["ignore", "pipe", "ignore"],
-		timeout: spawnTimeout(GIT_TIMEOUT_MS),
-	});
-	const dir = r.status === 0 ? r.stdout.trim() : null;
-	if (dir !== null) gitDirMemo.set(key, dir);
-	return dir;
-}
+const OWN_TREE_OVERRIDES = new Set(["--git-dir", "--work-tree"]);
 
 /**
  * @param {readonly string[]} args
  * @param {string} cwd
- * @returns {{ sub: string, dir: string }}
+ * @returns {{ sub: string | undefined, dir: string, overridden: boolean }}
  */
-function readTarget(args, cwd) {
+function parseGitTarget(args, cwd) {
+	const { GIT_VALUED } = require("./git-options.js");
 	let dir = cwd;
+	let overridden = false;
 	let i = 0;
 	for (let arg = args[i]; arg?.startsWith("-"); arg = args[i]) {
-		if (arg === "-C") dir = path.resolve(dir, args[i + 1] ?? "");
-		i += arg === "-C" || arg === "-c" ? 2 : 1;
+		const [flag = arg] = arg.split("=", 1);
+		if (OWN_TREE_OVERRIDES.has(flag)) overridden = true;
+		if (!GIT_VALUED.has(arg)) {
+			i += 1;
+			continue;
+		}
+		const value = args[i + 1];
+		if (value === undefined) break;
+		if (arg === "-C") dir = path.resolve(dir, value);
+		i += 2;
 	}
-	return { sub: args[i] ?? "", dir };
+	return { sub: args[i], dir, overridden };
+}
+
+/**
+ * @param {string} dir
+ * @param {NodeJS.ProcessEnv} env
+ * @returns {string | null}
+ */
+function readTreeGitDir(dir, env) {
+	const { readWorkTreeGitDir } = require("./git-file.js");
+	try {
+		const gitDir = env.GIT_DIR
+			? path.resolve(dir, env.GIT_DIR)
+			: readWorkTreeGitDir(dir);
+		return gitDir && fs.realpathSync(gitDir);
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * @param {readonly string[]} args
+ * @param {{ cwd?: string | URL }} opts
+ */
+function isAnotherTreeTarget(args, opts) {
+	const here = process.cwd();
+	const cwd = opts.cwd instanceof URL ? fileURLToPath(opts.cwd) : opts.cwd;
+	const target = parseGitTarget(args, path.resolve(here, cwd ?? "."));
+	if (target.overridden || target.sub === "worktree") return true;
+	if (target.dir === here) return false;
+	const own = readTreeGitDir(here, process.env);
+	return own === null || own !== readTreeGitDir(target.dir, {});
 }
 
 // #5933
 /**
- * @param {readonly string[] | undefined} args
- * @param {{ cwd?: string | URL }} opts
- */
-function targetsAnotherTree(args, opts) {
-	const here = process.cwd();
-	const cwd = opts.cwd instanceof URL ? fileURLToPath(opts.cwd) : opts.cwd;
-	const { sub, dir } = readTarget(args ?? [], path.resolve(here, cwd ?? "."));
-	if (sub === "worktree") return true;
-	if (dir === here) return false;
-	const own = absoluteGitDir(here, process.env);
-	return (
-		own === null || own !== absoluteGitDir(dir, scrubbedGitEnv(process.env))
-	);
-}
-
-/**
- * @param {readonly string[] | undefined} args
+ * @param {readonly string[]} args
  * @param {{ cwd?: string | URL, env?: NodeJS.ProcessEnv }} opts
  * @returns {NodeJS.ProcessEnv | undefined}
  */
-function envDroppingInherited(args, opts) {
+function buildTargetEnv(args, opts) {
 	const env = opts.env ?? process.env;
 	const inherited = GIT_REDIRECTS.filter(
 		(k) => env[k] !== undefined && env[k] === process.env[k],
 	);
-	if (inherited.length === 0 || !targetsAnotherTree(args, opts)) return;
+	if (inherited.length === 0 || !isAnotherTreeTarget(args, opts)) return;
 	const out = { ...env };
 	for (const key of inherited) delete out[key];
 	return out;
@@ -116,15 +120,15 @@ function envDroppingInherited(args, opts) {
 
 /**
  * @template {object} T
- * @param {T} [opts]
- * @param {readonly string[]} [args]
+ * @param {T} opts
+ * @param {readonly string[]} args
  * @returns {T & {maxBuffer: number}}
  */
 const gitSpawnOptions = (opts, args) => {
 	const timeout = spawnTimeout(
-		/** @type {{ timeout?: number } | undefined} */ (opts)?.timeout,
+		/** @type {{ timeout?: number }} */ (opts).timeout,
 	);
-	const env = envDroppingInherited(args, opts ?? {});
+	const env = buildTargetEnv(args, opts);
 	return /** @type {T & {maxBuffer: number}} */ ({
 		maxBuffer: CHILD_MAX_BUFFER,
 		...opts,

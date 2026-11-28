@@ -3,44 +3,52 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { initGitRepo, mkDirOutsideRepo } from "./git-fixture";
+import { defineTemplate, initGitRepo, mkDirOutsideRepo } from "./git-fixture";
 
 const lib = createRequire(__filename)("./git.js") as typeof import("./git.js");
 
 const raw = (cwd: string, args: string[], env = process.env) =>
 	execFileSync("git", args, { cwd, env, encoding: "utf8" });
 
+const hookRepos = defineTemplate((root) => {
+	const hooks = path.join(root, "no-hooks");
+	fs.mkdirSync(hooks);
+	const own = path.join(root, "own");
+	const other = path.join(root, "other");
+	initGitRepo(own, hooks);
+	initGitRepo(other, hooks);
+	fs.mkdirSync(path.join(own, "sub"));
+	fs.writeFileSync(path.join(other, "b.md"), "b\n");
+	raw(other, ["add", "b.md"]);
+	raw(other, ["commit", "-qm", "b"]);
+	const hookIndex = path.join(root, "hook-index");
+	fs.copyFileSync(path.join(own, ".git", "index"), hookIndex);
+	fs.writeFileSync(path.join(own, "staged-only.md"), "s\n");
+	raw(own, ["add", "staged-only.md"], {
+		...process.env,
+		GIT_INDEX_FILE: hookIndex,
+	});
+});
+
 describe("a hook's inherited index, under git.js's spawns (#5889, #5933)", () => {
+	const startedIn = process.cwd();
 	let base: string;
 	let own: string;
 	let other: string;
 	let hookIndex: string;
 	let before: Buffer;
 	beforeEach(() => {
-		base = fs.realpathSync(mkDirOutsideRepo("git-redirects-"));
-		const hooks = path.join(base, "no-hooks");
-		fs.mkdirSync(hooks);
+		base = hookRepos.instantiate(mkDirOutsideRepo("git-redirects-"));
 		own = path.join(base, "own");
 		other = path.join(base, "other");
-		initGitRepo(own, hooks);
-		initGitRepo(other, hooks);
-		fs.writeFileSync(path.join(other, "b.md"), "b\n");
-		raw(other, ["add", "b.md"]);
-		raw(other, ["commit", "-qm", "b"]);
 		hookIndex = path.join(base, "hook-index");
-		fs.copyFileSync(path.join(own, ".git", "index"), hookIndex);
-		fs.writeFileSync(path.join(own, "staged-only.md"), "s\n");
-		raw(own, ["add", "staged-only.md"], {
-			...process.env,
-			GIT_INDEX_FILE: hookIndex,
-		});
 		before = fs.readFileSync(hookIndex);
 		vi.stubEnv("GIT_INDEX_FILE", hookIndex);
-		vi.spyOn(process, "cwd").mockReturnValue(own);
+		process.chdir(own);
 	});
 	afterEach(() => {
+		process.chdir(startedIn);
 		vi.unstubAllEnvs();
-		vi.restoreAllMocks();
 		fs.rmSync(base, { recursive: true, force: true });
 	});
 
@@ -52,18 +60,24 @@ describe("a hook's inherited index, under git.js's spawns (#5889, #5933)", () =>
 		expect(fs.readFileSync(hookIndex)).toEqual(before);
 	});
 
-	it("is left alone by a write in another repository, named by cwd or -C", () => {
+	it("is left alone by a write in another repository, named by cwd, -C or --git-dir", () => {
 		lib.execGit(["read-tree", "HEAD"], { cwd: other });
 		lib.spawnGitSync(["-C", other, "read-tree", "HEAD"], { cwd: own });
+		lib.spawnGitSync(
+			[`--git-dir=${path.join(other, ".git")}`, "read-tree", "HEAD"],
+			{ cwd: own },
+		);
 		expect(fs.readFileSync(hookIndex)).toEqual(before);
 	});
 
-	it("is what a read in the hook's own tree sees", () => {
-		const listed = lib.execGit(["ls-files"], { cwd: own, encoding: "utf8" });
-		expect(listed.split("\n")).toContain("staged-only.md");
-		expect(
-			lib.execGit(["ls-files"], { encoding: "utf8" }).split("\n"),
-		).toContain("staged-only.md");
+	it("is what a read in the hook's own tree sees, from its top or below it", () => {
+		const staged = (cwd?: string) =>
+			lib
+				.execGit(["diff", "--cached", "--name-only"], { cwd, encoding: "utf8" })
+				.split("\n");
+		expect(staged(own)).toContain("staged-only.md");
+		expect(staged()).toContain("staged-only.md");
+		expect(staged(path.join(own, "sub"))).toContain("staged-only.md");
 	});
 
 	it("gives way to an index the caller sets itself", () => {

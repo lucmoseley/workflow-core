@@ -117,8 +117,8 @@ describe("the git and gh seams", () => {
 
 	it("cut a git call's timeout, or its lack of one, to what is left", () => {
 		const { gitSpawnOptions } = require("./git.js");
-		expect(gitSpawnOptions({ timeout: 3000 }).timeout).toBe(500);
-		expect(gitSpawnOptions({}).timeout).toBe(500);
+		expect(gitSpawnOptions({ timeout: 3000 }, ["status"]).timeout).toBe(500);
+		expect(gitSpawnOptions({}, ["status"]).timeout).toBe(500);
 	});
 
 	it("cut a gh call's timeout to what is left", () => {
