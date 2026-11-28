@@ -1369,7 +1369,7 @@ describe("Command.writeTargets — every write spelling the guard tier reads (#1
 		"sed -i s/a/b/ f",
 		"sed '-i' s/a/b/ f",
 	])(
-		"reads %s as writing f: a quoted switch word is judged on its text (#5948)",
+		"reads %s as writing f: a switch word is judged on its text, quoted or not (#5948)",
 		(command) => {
 			expect(targets(command)).toBe("write f /start/f\n");
 		},
@@ -1388,7 +1388,7 @@ describe("Command.writeTargets — every write spelling the guard tier reads (#1
 	);
 
 	it.each(["perl '-D x -i' -pe 1 f", "perl '-D\t-i' -pe 1 f"])(
-		"reads %s as no write: perl's -D ends only at a space, and resumes only at a dash (#5948)",
+		"reads %s as no write: -D reads no later -i unless spaces then a dash precede it (#5948)",
 		(command) => {
 			expect(targets(command)).toBe("");
 		},
