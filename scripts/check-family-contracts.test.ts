@@ -3,7 +3,12 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { dispatch } from "./lib/precommit-dispatch.js";
+import { factsAt, load } from "./lib/precommit-dispatch-ports.js";
+import { stagedRepo } from "./lib/precommit-gate-harness";
+import { buildRepoPorts } from "./lib/precommit-gate-testkit";
+import { GATES } from "./lib/precommit-gates.js";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "check-family-contracts.js");
@@ -153,5 +158,45 @@ describe("check-family-contracts", () => {
 		const r = run();
 		expect(r.status).toBe(0);
 		expect(r.out).toContain("OK: 5 top-level program(s)");
+	});
+});
+
+describe("the family-contracts gate in an adopter's upgrade commit (#5926)", () => {
+	it("refuses a commit staging only .claude/settings.json while a committed check- program never calls runCheck", async () => {
+		const temps: string[] = [];
+		const repo = stagedRepo(
+			"family-contracts-adopter-",
+			temps,
+			{ "scripts/check-own.js": "// the adopter's own checker\n" },
+			{ ".claude/settings.json": '{ "hooks": {} }\n' },
+		);
+		const row = GATES.find((g) => g.id === "family-contracts");
+		if (!row) throw new Error("no family-contracts row in precommit-gates.js");
+		const was = process.cwd();
+		process.chdir(repo.root);
+		vi.stubEnv("CLAUDE_PROJECT_DIR", repo.root);
+		vi.stubEnv("GITHUB_ACTIONS", "");
+		let out = "";
+		try {
+			const exit = await dispatch({
+				rows: [row],
+				gates: "all",
+				ports: buildRepoPorts(repo.root, {
+					fact: factsAt(repo.root, () => undefined),
+					load: load as Parameters<typeof dispatch>[0]["ports"]["load"],
+					write: (_fd: number, text: string) => {
+						out += text;
+					},
+				}),
+			});
+			expect(exit).not.toBe(0);
+			expect(out).toContain(
+				"scripts/check-own.js:1 takes the `check-` prefix but never gates through runCheck, and opens with no bare #N.",
+			);
+		} finally {
+			process.chdir(was);
+			vi.unstubAllEnvs();
+			for (const t of temps) fs.rmSync(t, { recursive: true, force: true });
+		}
 	});
 });
