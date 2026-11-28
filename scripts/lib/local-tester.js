@@ -36,8 +36,9 @@ const { voidProof } = require("./verdict-probe.js");
 const { npmBin } = require("./npm-bin.js");
 const { INSTALL_TIMEOUT_MS, LOCKFILE } = require("./npm-ci-staging.js");
 
-const rootlessEnv = () => {
-	const env = { ...process.env };
+/** @param {NodeJS.ProcessEnv} [base] */
+const rootlessEnv = (base = process.env) => {
+	const env = { ...base };
 	delete env.CLAUDE_PROJECT_DIR;
 	delete env.CLAUDE_PLUGIN_ROOT;
 	delete env.WFC_REPO_ROOT;
@@ -64,7 +65,8 @@ const STAMP = path.join("node_modules", ".lander-lock-hash");
  * @typedef {{command: string, args: string[], label?: string,
  *   env?: Record<string, string>}} Run
  * @typedef {(bin: string, args: string[], cwd: string,
- *   opts?: {timeout?: number, maxBuffer?: number}) => void} Exec
+ *   opts?: {timeout?: number, maxBuffer?: number,
+ *   env?: NodeJS.ProcessEnv}) => void} Exec
  * @typedef {object} LocalTesterOptions
  * @property {string} root
  * @property {(slot: {chargeMb: number}) => Promise<Admission>} [admit]
@@ -149,7 +151,7 @@ const execOrThrow = (bin, args, cwd, opts) => {
 		timeout: CHECKOUT_TIMEOUT_MS,
 		...opts,
 		cwd,
-		env: rootlessEnv(),
+		env: rootlessEnv(opts?.env),
 		stdio: ["ignore", "pipe", "pipe"],
 	});
 };
