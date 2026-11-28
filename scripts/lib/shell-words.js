@@ -53,7 +53,7 @@ const shellExpands = (word) => word.startsWith("~") || isGlobPattern(word);
  * @param {(lit: string, idx: number | null) => { text: string, stepPast: boolean }} onSpan
  * @returns {{ out: string, rest: string }}
  */
-function readSentinels(text, onSpan) {
+function scanSentinels(text, onSpan) {
 	let s = text;
 	let out = "";
 	while (s.includes(QUOTED)) {
@@ -150,7 +150,7 @@ function literal(word, spans) {
 		if (head === null && r.at >= 0) head = seen + r.text.slice(0, r.at);
 		append(r.text, r.bare);
 	};
-	const { rest } = readSentinels(word, (lit, idx) => {
+	const { rest } = scanSentinels(word, (lit, idx) => {
 		readOn(lit, false);
 		const recorded = idx === null ? undefined : spans[idx];
 		if (recorded === undefined) {
@@ -953,7 +953,7 @@ module.exports = {
 	hasExpansion,
 	isBareSpan,
 	isGlobPattern,
-	readSentinels,
+	scanSentinels,
 	literal,
 	runText,
 	carriesVar,

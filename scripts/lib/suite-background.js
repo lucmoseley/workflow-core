@@ -2,7 +2,7 @@ const {
 	carriesVar,
 	isBareSpan,
 	literal,
-	readSentinels,
+	scanSentinels,
 	typedWord,
 } = require("./shell-words.js");
 const {
@@ -218,7 +218,7 @@ const hasDetachedRun = (text, scripts, reread) =>
 function spanIndicesIn(word) {
 	/** @type {number[]} */
 	const found = [];
-	readSentinels(word, (_lit, idx) => {
+	scanSentinels(word, (_lit, idx) => {
 		if (idx !== null) found.push(idx);
 		return { text: "", stepPast: true };
 	});
@@ -229,7 +229,7 @@ function spanIndicesIn(word) {
 function quotedSpanIndices(word, spans) {
 	/** @type {number[]} */
 	const found = [];
-	readSentinels(word, (_lit, idx) => {
+	scanSentinels(word, (_lit, idx) => {
 		const span = idx === null ? undefined : spans[idx];
 		if (idx !== null && (span?.startsWith("'") || span?.startsWith('"')))
 			found.push(idx);
@@ -724,7 +724,7 @@ function soleQuotedSpanIndex(word, spans) {
 	let bare = "";
 	/** @type {number[]} */
 	const found = [];
-	const { rest } = readSentinels(word, (lit, idx) => {
+	const { rest } = scanSentinels(word, (lit, idx) => {
 		bare += lit;
 		const span = idx === null ? undefined : spans[idx];
 		if (idx !== null && span !== undefined && !isBareSpan(span))
