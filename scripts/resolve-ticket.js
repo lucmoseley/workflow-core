@@ -267,12 +267,15 @@ function checkNoOpenChildOrFail(repo, n) {
 
 /**
  * @param {string} comment
+ * @param {Issue} issue
  * @param {number} n
  */
-function checkCensusOrFail(comment, n) {
+function checkCensusOrFail(comment, issue, n) {
 	if (hasCensusLine(comment)) return;
 	checkRefusalOrFail("census", n, () => {
-		const rows = readExpiredRows(hostRoot(), n);
+		const rows = readExpiredRows(hostRoot(), n, {
+			since: issue.createdAt,
+		});
 		return rows.length > 0 ? censusRefusal(n, rows) : "";
 	});
 }
@@ -475,7 +478,7 @@ function main() {
 		checkPracticeKindOrFail(comment, issue);
 		checkValuesGuessesOrFail(comment, issue);
 		checkCompletableOrFail(issue, n);
-		checkCensusOrFail(comment, n);
+		checkCensusOrFail(comment, issue, n);
 		checkLandedOrFail(comment, n);
 	}
 

@@ -30,7 +30,7 @@ const { decide } = require("./issue-close.js") as {
 };
 const { buildHostPorts } = require("./issue-close-host.js") as {
 	buildHostPorts: (env: { root: string }) => Record<string, unknown> & {
-		census: (n: number, ms: number, tree: string) => unknown;
+		census: (n: number, since: string, ms: number, tree: string) => unknown;
 		landing: (
 			n: number,
 			comment: string,
@@ -65,6 +65,7 @@ interface Issue {
 	labels?: string[];
 	parent?: number;
 	subIssues?: { number: number; state: "OPEN" | "CLOSED"; url?: string }[];
+	createdAt?: string;
 }
 
 interface Gh {
@@ -84,6 +85,7 @@ const DEFAULT_ISSUE: Required<Omit<Issue, "parent">> = {
 	body: "",
 	labels: [],
 	subIssues: [],
+	createdAt: "2000-01-01T00:00:00Z",
 };
 
 const ISSUES_URL = "https://github.com/acme/tracker/issues/";
@@ -125,6 +127,7 @@ const ghPort = (setup: Gh) => (args: string[]) => {
 			})),
 		},
 		url: `${ISSUES_URL}${args[2]}`,
+		createdAt: issue.createdAt,
 	};
 	return ghFake(answering(JSON.stringify(payload)))(args);
 };
@@ -735,6 +738,7 @@ describe("the acceptance criteria it reads", () => {
 			}),
 		).toBe("allow");
 		expect(faults).toEqual([
+			"could not read #12's newest comment for a Census line — census rows unchecked",
 			"could not read #12 — acceptance criteria unchecked",
 		]);
 	});
@@ -953,6 +957,83 @@ describe("the census rows it reads", () => {
 		expect(faults).toEqual([]);
 	});
 
+	it("walks only the commits since the issue was created, missing one dated before it (#5947)", () => {
+		reword();
+		expect(
+			verdict(
+				"gh issue close 12",
+				buildNewest("Done.\n**Outstanding:** none.", {
+					issue: { createdAt: "2050-01-01T00:00:00Z" },
+				}),
+			),
+		).toBe("allow");
+		expect(faults).toEqual([]);
+	});
+
+	it("misses a commit dated after the issue but reached only through one dated before it (#5947)", () => {
+		fs.writeFileSync(path.join(shared, guardRel), "#!/bin/sh\necho reworded\n");
+		git("add", "-A");
+		execFileSync(
+			"git",
+			[
+				"-c",
+				"user.email=t@t",
+				"-c",
+				"user.name=t",
+				"commit",
+				"-qm",
+				"Reword the guard (#12)",
+			],
+			{
+				cwd: shared,
+				env: { ...process.env, GIT_COMMITTER_DATE: "2060-01-01T00:00:00Z" },
+			},
+		);
+		execFileSync(
+			"git",
+			[
+				"-c",
+				"user.email=t@t",
+				"-c",
+				"user.name=t",
+				"commit",
+				"-q",
+				"--allow-empty",
+				"-m",
+				"skewed",
+			],
+			{
+				cwd: shared,
+				env: { ...process.env, GIT_COMMITTER_DATE: "2001-01-01T00:00:00Z" },
+			},
+		);
+		git("update-ref", "refs/remotes/origin/main", "HEAD");
+		expect(
+			verdict(
+				"gh issue close 12",
+				buildNewest("Done.\n**Outstanding:** none.", {
+					issue: { createdAt: "2050-01-01T00:00:00Z" },
+				}),
+			),
+		).toBe("allow");
+		expect(faults).toEqual([]);
+	});
+
+	it("fails open, recorded, where the issue gives no creation time to bound the walk (#5947)", () => {
+		reword();
+		expect(
+			verdict(
+				"gh issue close 12",
+				buildNewest("Done.\n**Outstanding:** none.", {
+					issue: { createdAt: "" },
+				}),
+			),
+		).toBe("allow");
+		expect(faults).toEqual([
+			"the census reader gave no verdict on #12 — census rows unchecked",
+		]);
+	});
+
 	it("allows a close naming another repo, whose #12 these commits do not cite", () => {
 		reword();
 		expect(verdict("gh issue close 12 --repo other/repo", lined)).toBe("allow");
@@ -967,7 +1048,8 @@ describe("the census rows it reads", () => {
 		reword();
 		expect(
 			verdict("gh issue close 12", lined, {
-				census: (n: number) => host().census(n, 0, shared),
+				census: (n: number, since: string) =>
+					host().census(n, since, 0, shared),
 			}),
 		).toBe("allow");
 		expect(faults).toEqual([
@@ -1261,7 +1343,7 @@ describe("the repo a close names", () => {
 			calls = [];
 			expect(verdict(command), command).toBe("deny");
 			expect(calls, command).toEqual([
-				"issue view 12 --json comments,title,parent,labels,body,subIssues,url --repo owner/other",
+				"issue view 12 --json comments,title,parent,labels,body,subIssues,url,createdAt --repo owner/other",
 			]);
 		}
 	});
@@ -1269,7 +1351,7 @@ describe("the repo a close names", () => {
 	it("names no repo where the close names none", () => {
 		expect(verdict("gh issue close 12")).toBe("deny");
 		expect(calls).toEqual([
-			"issue view 12 --json comments,title,parent,labels,body,subIssues,url",
+			"issue view 12 --json comments,title,parent,labels,body,subIssues,url,createdAt",
 		]);
 	});
 
@@ -1281,8 +1363,8 @@ describe("the repo a close names", () => {
 			),
 		).toBe("allow");
 		expect(calls).toEqual([
-			"issue view 12 --json comments,title,parent,labels,body,subIssues,url --repo owner/other",
-			"issue view 12 --json comments,title,parent,labels,body,subIssues,url",
+			"issue view 12 --json comments,title,parent,labels,body,subIssues,url,createdAt --repo owner/other",
+			"issue view 12 --json comments,title,parent,labels,body,subIssues,url,createdAt",
 		]);
 	});
 
@@ -1565,7 +1647,7 @@ describe("the time budget it runs under", () => {
 
 	it("hands the census read what is left of the budget, at most 15 s (#5943)", () => {
 		const caps: number[] = [];
-		const census = (_n: number, ms: number) => {
+		const census = (_n: number, _since: string, ms: number) => {
 			caps.push(ms);
 			return { refusal: "" };
 		};

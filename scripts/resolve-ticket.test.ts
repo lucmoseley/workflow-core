@@ -108,9 +108,11 @@ const setUp = ({
 	body = BODY,
 	parentLabels = ["wayfinder:map"] as string[] | null,
 	map = MAP,
+	createdAt = "2000-01-01T00:00:00Z",
 } = {}) => {
 	put("issue.json", {
 		number: 534,
+		created_at: createdAt,
 		title,
 		state: "open",
 		labels: labels.map((name) => ({ name })),
@@ -803,6 +805,28 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 		expect(r.stderr).toContain(`--rebaseline --only ${guardRel}`);
 		expect(r.stderr).toContain("**Census:**");
 		untouched();
+	});
+
+	it("passes a close whose only expiring commit is dated before the issue was created (#5947)", () => {
+		setUp({ parentLabels: null, createdAt: "2050-01-01T00:00:00Z" });
+		anchored();
+		writeGuard("#!/bin/sh\necho rule one, reworded\n");
+		commitAll(sb, "Reword the guard (#534)");
+		const r = run([]);
+		expect(r.status).toBe(0);
+		expect(r.stderr).not.toContain("**Census:**");
+	});
+
+	it("skips the census check, saying so, where the issue gives no creation time (#5947)", () => {
+		setUp({ parentLabels: null, createdAt: "" });
+		anchored();
+		writeGuard("#!/bin/sh\necho rule one, reworded\n");
+		commitAll(sb, "Reword the guard (#534)");
+		const r = run([]);
+		expect(r.status).toBe(0);
+		expect(r.stdout).toContain(
+			"#534: census check skipped — #534 gives no creation time to bound its commit walk (none).",
+		);
 	});
 
 	it("refuses a close whose commit reworded a rule file a measured guard prints (#1914)", () => {

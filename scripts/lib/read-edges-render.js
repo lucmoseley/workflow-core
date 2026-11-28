@@ -21,7 +21,7 @@ const NOTE =
 	"Maps a tracked file to the test files that read it at runtime rather than " +
 	"importing it, which is the edge vitest --changed cannot see (mantahostels#2031).";
 
-// measured 120 one-blob reads outside the batch, 85 of them .sh, .patch or .husky, 1.7 s, #5946
+// #5946
 const BATCHED = /\.(?:tsx?|[mc]?js|sh|patch)$|^\.husky\/[^/.]+$/;
 
 /** @param {string} root */
