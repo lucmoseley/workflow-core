@@ -49,6 +49,7 @@ interface Gh {
 	state?: string;
 	states?: Record<string, string>;
 	labels?: Record<string, string[]>;
+	labelsFail?: boolean;
 	graph?: Record<string, { blockedBy?: Row[]; subIssues?: Row[] }>;
 	graphFails?: boolean;
 }
@@ -117,6 +118,7 @@ const stubGh = (g: Gh) => {
 	const reads: LinkReadAnswers = {
 		state: buildJqLines(g.state ?? "open"),
 		id: g.idFails ? GH_NOT_FOUND : buildJqLines(g.dbId ?? "987654"),
+		...(g.labelsFail ? { labels: GH_NOT_FOUND } : {}),
 	};
 	fs.writeFileSync(
 		path.join(dir, ANSWERS_FILE),
@@ -477,6 +479,13 @@ describe("a parent worked on itself (#5915)", () => {
 			expect(readPosts()).toEqual([]);
 		},
 	);
+
+	it("refuses where the parent's labels cannot be read, POSTing nothing", async () => {
+		const r = await run(["40", "63"], { labelsFail: true });
+		expect(r.status).toBe(1);
+		expect(r.stderr).toContain("could not read the labels of #40");
+		expect(readPosts()).toEqual([]);
+	});
 
 	it("links a closed child under it, which holds nothing back", async () => {
 		const r = await run(["40", "63"], {

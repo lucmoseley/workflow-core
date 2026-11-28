@@ -306,17 +306,20 @@ async function assertParentHidesNoOpenChild(repo, parent, child) {
 }
 
 /** @param {string} repo @param {number} n */
-const readLabels = async (repo, n) =>
-	(
-		(await readGhText([
-			"api",
-			`repos/${repo}/issues/${n}`,
-			"--jq",
-			".labels[].name",
-		])) ?? ""
-	)
-		.split("\n")
-		.filter(Boolean);
+async function readLabels(repo, n) {
+	const text = await readGhText([
+		"api",
+		`repos/${repo}/issues/${n}`,
+		"--jq",
+		".labels[].name",
+	]);
+	if (text === null)
+		fail(
+			"other",
+			`could not read the labels of #${n} — nothing was POSTed; check \`gh auth status\` and re-run`,
+		);
+	return (text ?? "").split("\n").filter(Boolean);
+}
 
 /**
  * @param {{repo: string, parent: number, child: Ref, id: string,

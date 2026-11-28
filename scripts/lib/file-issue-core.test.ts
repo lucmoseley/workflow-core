@@ -428,7 +428,7 @@ describe("a parent worked on itself (#5915)", () => {
 					: ["takes:implement"],
 			),
 		);
-		expect(r.stderr).not.toContain("worked on itself");
+		expect(r.status, r.stderr).toBe(0);
 		expect(readCreates()).toHaveLength(1);
 	});
 });
