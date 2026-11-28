@@ -819,9 +819,9 @@ describe("the census rows it reads", () => {
 		);
 	});
 
-	it("denies a close whose commit reworded only a rule a measured core's host reaches through a deeper lib (#3167)", () => {
-		const core = "scripts/lib/four.js";
-		const lib = (name: string) => path.join(shared, "scripts/lib", name);
+	const core = "scripts/lib/four.js";
+	const lib = (name: string) => path.join(shared, "scripts/lib", name);
+	const anchorCoreReachingDeeper = () => {
 		fs.mkdirSync(lib(""));
 		fs.writeFileSync(
 			lib("four.js"),
@@ -862,11 +862,32 @@ describe("the census rows it reads", () => {
 		);
 		git("add", "-A");
 		git("commit", "-qm", "anchor the core");
+	};
+
+	it("denies a close whose commit reworded only a rule a measured core's host reaches through a deeper lib (#3167)", () => {
+		anchorCoreReachingDeeper();
 		fs.writeFileSync(
 			path.join(shared, "docs/agents/rules/deep.txt"),
 			"Deeper.\n",
 		);
 		git("commit", "-qam", "Reword the deep rule (#12)");
+		git("update-ref", "refs/remotes/origin/main", "HEAD");
+		expect(readDenyReason("gh issue close 12", lined)).toContain(`  ${core}\n`);
+	});
+
+	it("denies a close whose commit changed only a module deep in a measured core's closure (#5943)", () => {
+		anchorCoreReachingDeeper();
+		fs.writeFileSync(
+			path.join(shared, "docs/agents/rules/deeper.txt"),
+			"Deeper.\n",
+		);
+		git("add", "-A");
+		git("commit", "-qm", "Add the deeper rule");
+		fs.writeFileSync(
+			lib("deeper.js"),
+			'module.exports = { refusal: () => readRuleTextOr("deeper", "x") };\n',
+		);
+		git("commit", "-qam", "Print the deeper rule (#12)");
 		git("update-ref", "refs/remotes/origin/main", "HEAD");
 		expect(readDenyReason("gh issue close 12", lined)).toContain(`  ${core}\n`);
 	});
