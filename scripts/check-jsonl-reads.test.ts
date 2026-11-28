@@ -69,10 +69,23 @@ const SHAPES: Record<string, string> = {
 	"prop.js": `const rows = {\n\tparseOne: (l) => JSON.parse(l),\n};\n${SPLIT}.map(rows.parseOne);\n`,
 	"shadowed.js": `const opts = {\n\tsafe: (l) => l,\n};\nfunction safe(l) {\n\treturn JSON.parse(l);\n}\n${SPLIT}.map(safe);\n`,
 };
+const SPELLINGS: Record<string, string> = {
+	"next-line.js": `const { parseRow } = require("./lib/rows.js");\n${SPLIT}.map(\n\tparseRow,\n);\n`,
+	"next-line-arrow.js": `const { parseRow } = require("./lib/rows.js");\n${SPLIT}.map(\n\t(l) =>\n\t\tparseRow(l),\n);\n`,
+	"async.js": `const { parseRow } = require("./lib/rows.js");\n${SPLIT}.map(async (l) => parseRow(l));\n`,
+	"block.js": `const { parseRow } = require("./lib/rows.js");\n${SPLIT}.map((l) => {\n\treturn parseRow(l);\n});\n`,
+	"redestructured.js": `const h = require("./lib/rows.js");\nconst { parseRow } = h;\n${SPLIT}.map(parseRow);\n`,
+	"key-arrow.js": `const { viaKey } = require("./lib/keys.js");\n${SPLIT}.map(viaKey);\n`,
+	"key-alias.js": `const { viaAlias } = require("./lib/keys.js");\n${SPLIT}.map(viaAlias);\n`,
+};
+const KEYS_MODULE =
+	"function safe(l) {\n\treturn JSON.parse(l);\n}\nmodule.exports = { viaKey: (l) => JSON.parse(l), viaAlias: safe, plain: (l) => l };\n";
 const CLEAN_SHAPES: Record<string, string> = {
 	"param-owner.js": `function trim(cfg) {\n\treturn JSON.parse(cfg);\n}\n${SPLIT}.map((l) => l.trim());\n`,
 	"package-owner.js": `const path = require("node:path");\nfunction basename(cfg) {\n\treturn JSON.parse(cfg);\n}\n${SPLIT}.map((l) => path.basename(l));\n`,
 	"off-row.js": `function loadCfg() {\n\treturn JSON.parse(fs.readFileSync("c.json", "utf8"));\n}\nconst tidy = (l) => l.trim() + loadCfg().suffix;\n${SPLIT}.map(tidy);\n`,
+	"key-neighbour.js": `const { plain } = require("./lib/keys.js");\n${SPLIT}.map(plain);\n`,
+	"redestructured-plain.js": `const p = require("./lib/plain.js");\nconst { open } = p;\n${SPLIT}.map(open);\n`,
 	"keyword.js": `if (ready) {\n\tJSON.parse(cfg);\n}\n${SPLIT}.map(if);\n`,
 };
 const ON_READER =
@@ -161,9 +174,23 @@ describe("check-jsonl-reads", () => {
 		},
 	);
 
+	it.each(Object.entries(SPELLINGS))(
+		"FAILs a helper reached as %s: a callee on the next line, an async or block arrow, a namespace destructured again, a one-line export key (#5927)",
+		(name, body) => {
+			program("lib/rows.js", ROWS_MODULE);
+			program("lib/keys.js", KEYS_MODULE);
+			program(name, body);
+			const r = run();
+			expect(r.status).toBe(1);
+			expect(r.out).toContain(`1 site(s) hand-parse JSONL: scripts/${name}:`);
+		},
+	);
+
 	it.each(Object.entries(CLEAN_SHAPES))(
 		"passes %s: a parameter or package method sharing a parsing function's name, a hop off the row, a keyword callee (#5888)",
 		(name, body) => {
+			program("lib/keys.js", KEYS_MODULE);
+			program("lib/plain.js", PLAIN_MODULE);
 			program(name, body);
 			expect(run().status).toBe(0);
 		},

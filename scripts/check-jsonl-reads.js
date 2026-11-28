@@ -17,8 +17,9 @@ const NEWLINE_SPLIT =
 const PARSE = /\bJSON\.parse\b/;
 const IDENT = "[A-Za-z_$][\\w$]*";
 const CALLEE = `${IDENT}(?:\\.${IDENT})*`;
+const ARROW_HEAD = `(?:async\\s+)?(?:${IDENT}|\\([\\w$,\\s]*\\))\\s*=>\\s*`;
 const MAPPED = new RegExp(
-	`\\.(?:flatMap|map)\\((?:(${CALLEE})\\s*[,)]|(?:\\w+|\\([\\w, ]*\\)) ?=> ?(${CALLEE})\\()`,
+	`\\.(?:flatMap|map)\\(\\s*(?:(${CALLEE})\\s*[,)]|${ARROW_HEAD}(?:\\{\\s*return\\s+)?(?:await\\s+)?(${CALLEE})\\s*\\()`,
 	"g",
 );
 const CALL = new RegExp(`(?<![\\w$.])(${CALLEE})\\s*\\(([^)]*)`, "g");
@@ -33,6 +34,10 @@ const IMPORTS = [
 		"g",
 	),
 ];
+const REBOUND = new RegExp(
+	`\\b(?:const|let|var)\\s+(\\{[^}]*\\})\\s*=\\s*(${IDENT})\\s*[;\\n]`,
+	"g",
+);
 const EXTENSIONS = ["", ".js", ".cjs", ".mjs", "/index.js"];
 const SELF = new Set(["this", "exports", "module.exports"]);
 const KEYWORDS = new Set(["catch", "for", "function", "if", "switch", "while"]);
@@ -62,6 +67,23 @@ function resolveModule(root, from, specifier) {
 }
 
 /**
+ * @param {string} binding
+ * @returns {[string, string][]}
+ */
+function destructured(binding) {
+	return binding
+		.slice(1, -1)
+		.split(",")
+		.flatMap((part) => {
+			const [name, local = name] = part
+				.trim()
+				.split(/:|\bas\b/)
+				.map((s) => s.trim());
+			return name && local ? [[name, local]] : [];
+		});
+}
+
+/**
  * @param {string} root
  * @param {string} at
  * @param {string} code
@@ -81,13 +103,14 @@ function parseUnit(root, at, code) {
 			});
 			continue;
 		}
-		for (const part of binding.slice(1, -1).split(",")) {
-			const [name, local = name] = part
-				.trim()
-				.split(/:|\bas\b/)
-				.map((s) => s.trim());
-			if (name && local) bindings.set(local, { at: target, name });
-		}
+		for (const [name, local] of destructured(binding))
+			bindings.set(local, { at: target, name });
+	}
+	for (const [, binding = "", owner = ""] of code.matchAll(REBOUND)) {
+		const from = bindings.get(owner);
+		if (!from || from.name !== null) continue;
+		for (const [name, local] of destructured(binding))
+			bindings.set(local, { at: from.at, name });
 	}
 	return { lines: code.split("\n"), bindings };
 }
@@ -107,29 +130,59 @@ function readDefinitions(lines, name) {
 			`\\b(?:const|let|var)\\s+${n}\\s*=`,
 			`\\b(?:module\\.)?exports\\.${n}\\s*=`,
 			`^\\s*(?:static\\s+)?(?:async\\s+)?${n}\\s*\\(.*\\)\\s*\\{`,
-			`^\\s*${n}\\s*:\\s*(?:async\\b|function\\b|\\(|${IDENT}\\s*=>)`,
+			`(?:^|[{,])\\s*${n}\\s*:\\s*(?:async\\b|function\\b|\\(|${IDENT}\\s*=>)`,
 		].join("|"),
+	);
+	const alias = new RegExp(
+		`(?:^|[{,])\\s*${n}\\s*:\\s*(${IDENT})\\s*(?=[,}]|$)`,
 	);
 	const signature = new RegExp(
 		`${n}\\s*(?:[=:]\\s*${head})?\\(([^)]*)\\)|${n}\\s*[=:]\\s*(?:async\\s+)?(${IDENT})\\s*=>`,
 	);
 	return lines.flatMap((line, start) => {
-		if (!definition.test(line)) return [];
+		const target = line.match(alias)?.[1];
+		if (target && target !== name) return readDefinitions(lines, target);
+		const found = line.match(definition);
+		if (!found) return [];
+		const first = line.slice(found.index).replace(/^[{,]/, "");
+		const own = clipToEntry(first);
+		if (own !== null) return [{ body: own, params: readParams(own) }];
 		let depth = 0;
 		const body = [];
-		for (const next of lines.slice(start, start + BODY_CAP)) {
+		for (const next of [first, ...lines.slice(start + 1, start + BODY_CAP)]) {
 			body.push(next);
 			const bare = next.replace(LITERAL, '""');
 			depth += (bare.match(/[{(]/g) ?? []).length;
 			depth -= (bare.match(/[})]/g) ?? []).length;
 			if (depth <= 0 && /[;},]\s*$/.test(bare)) break;
 		}
-		const sig = line.match(signature);
-		const params = [
+		return [{ body: body.join("\n"), params: readParams(first) }];
+	});
+
+	/** @param {string} text */
+	function readParams(text) {
+		const sig = text.match(signature);
+		return [
 			...(sig?.[1] ?? sig?.[2] ?? "").matchAll(new RegExp(IDENT, "g")),
 		].map((m) => m[0]);
-		return [{ body: body.join("\n"), params }];
-	});
+	}
+}
+
+/**
+ * @param {string} first
+ */
+function clipToEntry(first) {
+	const bare = first.replace(
+		LITERAL,
+		(lit) => `"${" ".repeat(lit.length - 2)}"`,
+	);
+	let depth = 0;
+	for (const [i, ch] of [...bare].entries()) {
+		if ("{([".includes(ch)) depth += 1;
+		else if ("})]".includes(ch)) depth -= 1;
+		if (depth < 0 || (depth === 0 && ch === ",")) return first.slice(0, i);
+	}
+	return null;
 }
 
 /**
@@ -195,14 +248,15 @@ function buildParseNear({ code, root }, rel) {
 		);
 
 	/** @param {string[]} nearby */
-	return (nearby) =>
-		nearby.some(
-			(l) =>
-				PARSE.test(l) ||
-				[...l.matchAll(MAPPED)].some((m) =>
-					isParsingHelper(at, m[1] ?? m[2] ?? ""),
-				),
+	return (nearby) => {
+		const text = nearby.join("\n");
+		return (
+			PARSE.test(text) ||
+			[...text.matchAll(MAPPED)].some((m) =>
+				isParsingHelper(at, m[1] ?? m[2] ?? ""),
+			)
 		);
+	};
 }
 
 /** @type {import("./lib/check").CheckSpec} */
