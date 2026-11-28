@@ -8,6 +8,7 @@ const {
 	buildSignatureLine,
 	readDeclared,
 	parseSignatureSection,
+	replaceSignatureLine,
 	withSignatureSection,
 } = require("./lib/fault-signature.js");
 const { SIGNATURE_LABEL } = require("./lib/signature-label.js");
@@ -98,7 +99,7 @@ function logLate(issue, filedAt, file) {
 			1,
 		);
 	}
-	const logged = appendSignatureLine(worktreeRoot(), line);
+	const logged = replaceSignatureLine(worktreeRoot(), line);
 	writeFd(1, `Logged ${issue} late in ${logged}.\n`);
 }
 

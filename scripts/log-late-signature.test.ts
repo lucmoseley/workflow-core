@@ -123,6 +123,24 @@ describe("log-late-signature.js", () => {
 		);
 	});
 
+	it("supersedes the ticket's earlier lines, keeping every other issue's", () => {
+		const other = JSON.stringify({ issue: "acme/widgets#8", signature: null });
+		fs.mkdirSync(path.dirname(log()), { recursive: true });
+		fs.writeFileSync(
+			log(),
+			`${JSON.stringify({ issue: "acme/widgets#7", signature: null, why: "none yet" })}\n${other}\n`,
+		);
+		expect(run("lander dropped q/\\d").status).toBe(0);
+		const lines = fs.readFileSync(log(), "utf8").trimEnd().split("\n");
+		expect(lines).toHaveLength(2);
+		expect(lines[0]).toBe(other);
+		expect(JSON.parse(lines[1])).toMatchObject({
+			issue: "acme/widgets#7",
+			late: true,
+			signature: { pattern: "lander dropped q/\\d" },
+		});
+	});
+
 	it("logs nothing where the ticket cannot be marked", () => {
 		fs.writeFileSync(at("edit-fails"), "");
 		const r = run("lander dropped q/\\d");

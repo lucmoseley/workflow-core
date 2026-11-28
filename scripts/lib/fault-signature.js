@@ -345,6 +345,23 @@ function appendSignatureLine(root, line) {
 }
 
 /**
+ * @param {string} root
+ * @param {Record<string, unknown> & {issue: string}} line
+ */
+function replaceSignatureLine(root, line) {
+	const file = path.join(root, SIGNATURE_LOG);
+	const kept = fs.existsSync(file)
+		? fs
+				.readFileSync(file, "utf8")
+				.split("\n")
+				.filter((l) => l !== "" && parseJsonlRow(l)?.issue !== line.issue)
+		: [];
+	fs.mkdirSync(path.dirname(file), { recursive: true });
+	fs.writeFileSync(file, `${[...kept, JSON.stringify(line)].join("\n")}\n`);
+	return file;
+}
+
+/**
  * @param {Record<string, unknown>} line
  */
 function signatureSection(line) {
@@ -384,6 +401,7 @@ module.exports = {
 	buildSignatureLine,
 	checkSignature,
 	readDeclared,
+	replaceSignatureLine,
 	SECTION_HEADING,
 	parseSignatureSection,
 	signatureHits,
