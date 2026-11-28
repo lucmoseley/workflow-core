@@ -1300,6 +1300,23 @@ describe("Command.writeTargets — every write spelling the guard tier reads (#1
 	});
 
 	it.each([
+		["perl $'-pi' -e 1 f", "write f /start/f\n"],
+		["sed $'-i' s/a/b/ f", "write f /start/f\n"],
+		["sed '-i' s/a/b/ f", "write f /start/f\n"],
+		["tee $'x'", "write x /start/x\n"],
+		['tee $"x"', "write x /start/x\n"],
+		["tee $'\\x41\\047b'", "write A'b /start/A'b\n"],
+		["tee $$'x'", "write $$x <none>\n"],
+		["rm '--' '-x'", "delete -x /start/-x\n"],
+		["git 'restore' f", "write f /start/f\n"],
+	])(
+		"reads the quoted words of %s as the shell hands them over (#5951)",
+		(command, expected) => {
+			expect(targets(command)).toBe(expected);
+		},
+	);
+
+	it.each([
 		["sed -i 's|a|c|' sub/f.js", "write sub/f.js /start/sub/f.js\n"],
 		["sed -i.bak s/a/b/ f", "write f /start/f\n"],
 		["sed -ie s/a/b/ f", "write f /start/f\n"],

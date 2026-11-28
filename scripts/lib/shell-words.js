@@ -1,5 +1,6 @@
 const { GIT_VALUED } = require("./git-options.js");
-const { trimEndRun } = require("./trim-run.js");
+const { decodeAnsiC } = require("./shell-tokens.js");
+const { endRun, trimEndRun } = require("./trim-run.js");
 
 const QUOTED = "\x01QSTR\x01";
 
@@ -133,6 +134,19 @@ function hasBraceSplit(bare, open) {
 	return false;
 }
 
+/** @param {string} lit @param {string} recorded */
+function readDollarQuote(lit, recorded) {
+	const dollar =
+		!isBareSpan(recorded) &&
+		endRun(parseEscapes(lit, false).bare, "$").length % 2 === 1;
+	if (!dollar) return { lit, recorded };
+	const span = recorded.slice(1);
+	return {
+		lit: lit.slice(0, -1),
+		recorded: recorded.charAt(0) === "'" ? `'${decodeAnsiC(span)}` : recorded,
+	};
+}
+
 /** @param {string} word @param {string[]} spans */
 function literal(word, spans) {
 	/** @type {string | null} */
@@ -151,12 +165,15 @@ function literal(word, spans) {
 		append(r.text, r.bare);
 	};
 	const { rest } = readSentinels(word, (lit, idx) => {
-		readOn(lit, false);
-		const recorded = idx === null ? undefined : spans[idx];
-		if (recorded === undefined) {
+		const found = idx === null ? undefined : spans[idx];
+		if (found === undefined) {
+			readOn(lit, false);
 			head ??= seen;
 			return { text: "", stepPast: false };
 		}
+		const read = readDollarQuote(lit, found);
+		readOn(read.lit, false);
+		const { recorded } = read;
 		const span = recorded.slice(1);
 		if (isBareSpan(recorded)) readOn(recorded, false);
 		else if (recorded.charAt(0) === "'") append(span, "\0".repeat(span.length));
@@ -954,6 +971,7 @@ module.exports = {
 	isBareSpan,
 	isGlobPattern,
 	readSentinels,
+	readDollarQuote,
 	literal,
 	runText,
 	carriesVar,

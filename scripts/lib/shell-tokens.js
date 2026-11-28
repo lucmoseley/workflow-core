@@ -480,6 +480,7 @@ const isUnreadWord = (w) => isOpaque(w) || w.bashOnly;
 
 module.exports = {
 	tokenise,
+	decodeAnsiC,
 	isOpaque,
 	isUnreadWord,
 	simpleCommands,
