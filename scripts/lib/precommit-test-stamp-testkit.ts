@@ -32,6 +32,13 @@ function readGatesEnd(): string {
 
 export const GATES_END = readGatesEnd();
 
+function readMark(): string {
+	const line = HOOK.split("\n").find((l) => l.startsWith("pc_judged="));
+	if (line === undefined)
+		throw new Error("no line marking the judged tree in .husky/pre-commit");
+	return line;
+}
+
 const STUB_GATE = `staged="$(git diff --cached --name-only | paste -sd, -)"
 lock=0; [ -f .git/index.lock ] && lock=1
 echo "lock=$lock staged=$staged" >> stub-gate.log
@@ -42,6 +49,7 @@ const PRECOMMIT = [
 	"set -e",
 	cut("tg_stamp=", "unset WFC_TEST_STAMP WFC_MUTATION_STAMP"),
 	`. ${CORE_ROOT}scripts/lib/precommit-gate.sh`,
+	readMark(),
 	STUB_GATE,
 	GATES_END,
 	cut(

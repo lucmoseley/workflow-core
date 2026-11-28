@@ -711,6 +711,7 @@
 			"scripts/lib/issue-gate.test.ts",
 			"scripts/lib/morning-review-filing.test.ts",
 			"scripts/lib/pass-store.test.ts",
+			"scripts/lib/precommit-gate.test.ts",
 			"scripts/lib/read-audit.test.ts",
 			"scripts/lib/recursive-dot-read.test.ts",
 			"scripts/lib/review-tier.test.ts",

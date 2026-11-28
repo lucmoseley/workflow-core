@@ -1,11 +1,12 @@
 // @vitest-environment node
 
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { commandPath } from "./command-path-testkit";
+import { defineCommitFixture } from "./hook-cost-testkit";
 import {
 	registerTempCleanup,
 	stagedRepo,
@@ -561,20 +562,41 @@ describe("the library and the hook", () => {
 		expect(source).toBeLessThan(hook.indexOf("|| skip_undeclared"));
 		expect(source).toBeLessThan(hook.indexOf("if armed "));
 	});
+});
 
-	it("marks the judged tree after check_staged and holds the index to it just before the local hook", () => {
-		const hook = fs.readFileSync(
-			path.join(ROOT, ".husky", "pre-commit"),
-			"utf8",
-		);
-		const mark = hook.indexOf('pc_judged="$(index_tree)" || exit "$?"');
-		const held = hook.indexOf('index_held "$pc_judged" || exit "$?"');
+describe("the hook's index hold on a real commit (#5934)", () => {
+	const commitFixture = defineCommitFixture();
 
-		expect(mark).toBeGreaterThan(hook.indexOf('sh -c "$staged_cmd"'));
-		expect(mark).toBeLessThan(hook.indexOf("git --staged --redact"));
-		expect(held).toBeGreaterThan(hook.indexOf("mutation-hold-gate.js"));
-		expect(held).toBeLessThan(
-			hook.indexOf("if [ -f .husky/pre-commit.local ]"),
+	function commit(gitleaks: string) {
+		const c = commitFixture("index-hold-");
+		temps.push(c.fx.dir);
+		fs.writeFileSync(
+			path.join(c.fx.repo, ".claude", "workflow-core.json"),
+			'{ "contract": 1, "commands": { "check_staged": "git add notes.txt" } }\n',
 		);
+		fs.writeFileSync(path.join(c.wt.wt, "notes.txt"), "a restaged note\n");
+		const stub = path.join(c.fx.dir, "bin", "gitleaks");
+		fs.writeFileSync(stub, `#!/bin/sh\n${gitleaks}\n`, { mode: 0o755 });
+		const r = spawnSync("sh", [path.join(ROOT, ".husky", "pre-commit")], {
+			cwd: c.wt.wt,
+			env: { ...c.env, WFC_GITLEAKS: stub },
+			encoding: "utf8",
+		});
+		const staged = c.wt.git("show", ":notes.txt");
+		return { code: r.status, output: `${r.stdout}${r.stderr}`, staged };
+	}
+
+	it("passes a commit check_staged restaged, the restage inside the mark", () => {
+		const { code, output, staged } = commit("exit 0");
+		expect(output).not.toContain("changed what this commit stages");
+		expect(code).toBe(0);
+		expect(staged).toBe("a restaged note\n");
+	});
+
+	it("refuses a commit a step after the mark staged a path into, naming it", () => {
+		const { code, output } = commit("echo x > stray && git add stray");
+		expect(output).toContain("changed what this commit stages");
+		expect(output).toContain("  A\tstray");
+		expect(code).toBe(1);
 	});
 });
