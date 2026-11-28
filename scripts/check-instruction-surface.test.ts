@@ -1697,6 +1697,44 @@ describe("reading git rather than the working tree", () => {
 			expect(r.out).toContain("--rebaseline --only scripts/guard-three.js");
 		});
 
+		it("names a measured wrapper whose closure the commit changed only deep inside (#5943)", () => {
+			write(
+				"scripts/guard-three.js",
+				'const { decide } = require("./lib/three.js");\nrun({ decide });\n',
+			);
+			write(
+				"scripts/lib/three.js",
+				'const { refusal } = require("./deep.js");\nmodule.exports = { decide: () => refusal() };\n',
+			);
+			write(
+				"scripts/lib/deep.js",
+				'module.exports = { refusal: () => readRuleTextOr("deep", "x") };\n',
+			);
+			write("docs/agents/rules/deep.txt", "Deep.\n");
+			write("docs/agents/rules/deeper.txt", "Deeper.\n");
+			writeBaseline({
+				guards: {
+					...baseline().guards,
+					"scripts/guard-three.js": {
+						digest: "",
+						verdict: "at need",
+						selfSufficient: "yes",
+					},
+				},
+			});
+			run("--rebaseline", "--no-claim");
+			commit("anchor");
+			write(
+				"scripts/lib/deep.js",
+				'module.exports = { refusal: () => readRuleTextOr("deeper", "x") };\n',
+			);
+			commit("print the deeper rule");
+			const r = run("--touched-by", "HEAD");
+			expect(r.out).toContain(
+				"scripts/guard-three.js (through scripts/lib/deep.js)",
+			);
+		});
+
 		it("names a measured lib/ core whose sibling lib the commit changed (#4667)", () => {
 			anchorLibCore();
 			commit("anchor");

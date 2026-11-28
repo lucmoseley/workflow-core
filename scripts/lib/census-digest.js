@@ -202,7 +202,7 @@ function readTexts(snap, rels) {
  * @param {string[]} starts
  * @returns {{ ruleFiles: string[], modules: string[] }}
  */
-function readDeeper(snap, starts) {
+function readDeeperReach(snap, starts) {
 	const reached = walkReach(
 		starts,
 		(paths) => {
@@ -432,7 +432,7 @@ function libDirOf(rel) {
 
 /**
  * @typedef {{ code: string | Buffer, libs: Map<string, string | Buffer | null>,
- *   ruleFiles: string[], modules: string[] }} Inputs
+ *   ruleFiles: string[], reached: string[] }} Inputs
  */
 
 /**
@@ -445,11 +445,11 @@ function readInputs(snap, rel) {
 	if (code === null) return null;
 	// #3129
 	const ruleFiles = new Set(ruleFilesOf(rel, code));
-	const { libs, modules } = rel.endsWith(".js")
+	const { libs, reached } = rel.endsWith(".js")
 		? readComposed(snap, rel, code, ruleFiles)
-		: { libs: new Map(), modules: [] };
+		: { libs: new Map(), reached: [] };
 	prefetch(snap, ruleFiles);
-	return { code, libs, ruleFiles: [...ruleFiles], modules };
+	return { code, libs, ruleFiles: [...ruleFiles], reached };
 }
 
 /**
@@ -457,7 +457,7 @@ function readInputs(snap, rel) {
  * @param {string} rel
  * @param {string | Buffer} code
  * @param {Set<string>} ruleFiles
- * @returns {Pick<Inputs, "libs" | "modules">}
+ * @returns {Pick<Inputs, "libs" | "reached">}
  */
 function readComposed(snap, rel, code, ruleFiles) {
 	const composed = [
@@ -472,9 +472,9 @@ function readComposed(snap, rel, code, ruleFiles) {
 		if (libCode !== null)
 			for (const file of ruleFilesOf(lib, libCode)) ruleFiles.add(file);
 	}
-	const deeper = readDeeper(snap, [rel, ...composed]);
+	const deeper = readDeeperReach(snap, [rel, ...composed]);
 	for (const file of deeper.ruleFiles) ruleFiles.add(file);
-	return { libs, modules: [MANIFEST_REL, ...deeper.modules] };
+	return { libs, reached: [MANIFEST_REL, ...deeper.modules] };
 }
 
 /**
@@ -527,7 +527,7 @@ function guardsChangedAt(snapOf, rels) {
 	let readers;
 	return (file) => {
 		if (anchored.has(file)) return [file];
-		if (!isUnder(file, [RULES_DIR]) && !isModule(file)) return [];
+		if (!isUnder(file, [RULES_DIR]) && !isReachInput(file)) return [];
 		readers ??= inputReaders(snapOf(), rels);
 		return readers.get(file) ?? [];
 	};
@@ -548,7 +548,7 @@ function inputReaders(snap, rels) {
 			...new Set([
 				...(inputs?.libs.keys() ?? []),
 				...(inputs?.ruleFiles ?? []),
-				...(inputs?.modules ?? []),
+				...(inputs?.reached ?? []),
 			]),
 		])
 			readers.set(file, [...(readers.get(file) ?? []), rel]);
@@ -646,7 +646,7 @@ function readRowsExpiredByTicket(
 }
 
 /** @param {string} file */
-const isModule = (file) => file.endsWith(".js") || file === MANIFEST_REL;
+const isReachInput = (file) => file.endsWith(".js") || file === MANIFEST_REL;
 
 /** @param {string} text */
 const hasCensusLine = (text) => hasLine(text, "Census", "\\S");

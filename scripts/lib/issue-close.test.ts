@@ -892,6 +892,31 @@ describe("the census rows it reads", () => {
 		expect(readDenyReason("gh issue close 12", lined)).toContain(`  ${core}\n`);
 	});
 
+	it("denies a close whose commit changed only the core manifest a measured core's host comes from (#5943)", () => {
+		anchorCoreReachingDeeper();
+		fs.writeFileSync(
+			lib("guard-cores.json"),
+			JSON.stringify({
+				PreToolUse: [
+					{ name: "four", core: "four.js", tools: "Bash", failure: "open" },
+				],
+			}),
+		);
+		git("commit", "-qam", "Drop the host (#12)");
+		git("update-ref", "refs/remotes/origin/main", "HEAD");
+		expect(readDenyReason("gh issue close 12", lined)).toContain(`  ${core}\n`);
+	});
+
+	it("allows a close whose commit added a module no measured row reaches (#5943)", () => {
+		anchorCoreReachingDeeper();
+		fs.writeFileSync(lib("unrelated.js"), "module.exports = {};\n");
+		git("add", "-A");
+		git("commit", "-qm", "Add an unrelated module (#12)");
+		git("update-ref", "refs/remotes/origin/main", "HEAD");
+		expect(verdict("gh issue close 12", lined)).toBe("allow");
+		expect(faults).toEqual([]);
+	});
+
 	it("allows a close whose --comment carries a Census line", () => {
 		reword();
 		expect(
@@ -1527,6 +1552,17 @@ describe("the time budget it runs under", () => {
 			},
 		);
 		expect(timeouts).toEqual([4000, 4000]);
+	});
+
+	it("hands the census read what is left of the budget, at most 15 s (#5943)", () => {
+		const caps: number[] = [];
+		verdict("gh issue close 12", newest("**Outstanding:** none."), {
+			census: (_n: number, ms: number) => {
+				caps.push(ms);
+				return { refusal: "" };
+			},
+		});
+		expect(caps).toEqual([15_000]);
 	});
 
 	it("allows and records a close whose Outstanding line it has no time left to judge", () => {
