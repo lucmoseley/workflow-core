@@ -1299,7 +1299,6 @@ describe("Command.writeTargets — every write spelling the guard tier reads (#1
 		expect(targets(command)).toBe(expected);
 	});
 
-	// #5942
 	it.each([
 		["sed -i 's|a|c|' sub/f.js", "write sub/f.js /start/sub/f.js\n"],
 		["sed -i.bak s/a/b/ f", "write f /start/f\n"],
@@ -1338,23 +1337,30 @@ describe("Command.writeTargets — every write spelling the guard tier reads (#1
 		["perl -dpi -e 1 f", "write f /start/f\n"],
 		["perl -i -pe 1 f -n", "write f /start/f\nwrite -n /start/-n\n"],
 	])(
-		"reads %s as writing only its file operands, never its program",
+		"reads %s as writing only its file operands, never its program (#5942)",
 		(command, expected) => {
 			expect(targets(command)).toBe(expected);
 		},
 	);
 
-	// #5944
 	it.each([
-		["perl -CSDpi -e1 f", ""],
-		["perl -C7pi -e1 f", ""],
-		["perl -Dpi -e1 f", ""],
-		["perl -CSD -i -pe 1 f", "write f /start/f\n"],
-		["perl -C7 -pi -e1 f", "write f /start/f\n"],
-		["perl -D -i -pe 1 f", "write f /start/f\n"],
-	])("reads %s as perl reads its -C or -D bundle", (command, expected) => {
-		expect(targets(command)).toBe(expected);
-	});
+		"perl -CSDpi -e1 f",
+		"perl -C7pi -e1 f",
+		"perl -Ci -pe 1 f",
+		"perl -Dpi -e1 f",
+	])(
+		"reads %s as no write: -C or -D takes the rest of its bundle, -i included (#5944)",
+		(command) => {
+			expect(targets(command)).toBe("");
+		},
+	);
+
+	it.each(["perl -CSD -i -pe 1 f", "perl -C7 -pi -e1 f", "perl -D -i -pe 1 f"])(
+		"reads %s as writing f once -i stands outside the -C or -D bundle (#5944)",
+		(command) => {
+			expect(targets(command)).toBe("write f /start/f\n");
+		},
+	);
 
 	it("resolves a target through the cwd and the command's own assignments, and leaves an unknown one empty", () => {
 		expect(targets("cd sub && tee x")).toBe("write x /start/sub/x\n");
