@@ -171,9 +171,9 @@ function literal(word, spans) {
 			head ??= seen;
 			return { text: "", stepPast: false };
 		}
-		const read = readDollarQuote(lit, found);
-		readOn(read.lit, false);
-		const { recorded } = read;
+		const quote = readDollarQuote(lit, found);
+		readOn(quote.lit, false);
+		const { recorded } = quote;
 		const span = recorded.slice(1);
 		if (isBareSpan(recorded)) readOn(recorded, false);
 		else if (recorded.charAt(0) === "'") append(span, "\0".repeat(span.length));

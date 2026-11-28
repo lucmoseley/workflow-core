@@ -1309,6 +1309,10 @@ describe("Command.writeTargets — every write spelling the guard tier reads (#1
 		["tee $$'x'", "write $$x <none>\n"],
 		["rm '--' '-x'", "delete -x /start/-x\n"],
 		["git 'restore' f", "write f /start/f\n"],
+		["tee -- '-x'", "write -x /start/-x\n"],
+		["tee -- -x", "write -x /start/-x\n"],
+		["cp '--target-directory=d' f", "write d/f /start/d/f\n"],
+		["cp $'--target-directory=d' f", "write d/f /start/d/f\n"],
 	])(
 		"reads the quoted words of %s as the shell hands them over (#5951)",
 		(command, expected) => {

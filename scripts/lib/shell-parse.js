@@ -980,12 +980,14 @@ function expandTilde(word, scope) {
 /** @param {string} raw @param {Scope} scope */
 function expandMasked(raw, scope) {
 	let ok = true;
-	const { out, rest } = readSentinels(raw, (written, idx) => {
+	const { out, rest } = readSentinels(raw, (lit, idx) => {
 		const found = idx === null ? undefined : scope.spans[idx];
-		const read = found === undefined ? null : readDollarQuote(written, found);
-		const head = ok && read !== null ? expandVars(read.lit, scope) : null;
+		const quote = found === undefined ? null : readDollarQuote(lit, found);
+		const head = ok && quote !== null ? expandVars(quote.lit, scope) : null;
 		const span =
-			head === null || read === null ? null : expandSpan(read.recorded, scope);
+			head === null || quote === null
+				? null
+				: expandSpan(quote.recorded, scope);
 		if (span === null) ok = false;
 		return { text: `${head}${span}`, stepPast: true };
 	});
@@ -2734,13 +2736,13 @@ const COMMAND_TARGETS = new Map([
 ]);
 
 /** @param {string} w @param {TargetCtx} ctx */
-const readText = (w, ctx) => typedWord(w, ctx.spans);
+const typedText = (w, ctx) => typedWord(w, ctx.spans);
 
 /** @param {string[]} args @param {AddTarget} add @param {TargetCtx} ctx */
 function gitTargets(args, add, ctx) {
 	const [sub, ...rest] = args;
-	const texts = rest.map((w) => readText(w, ctx));
-	const verb = sub === undefined ? "" : readText(sub, ctx);
+	const texts = rest.map((w) => typedText(w, ctx));
+	const verb = sub === undefined ? "" : typedText(sub, ctx);
 	if (verb === "restore") {
 		const staged = texts.includes("--staged") || texts.includes("-S");
 		const worktree = texts.includes("--worktree") || texts.includes("-W");
@@ -2757,14 +2759,18 @@ function gitTargets(args, add, ctx) {
  */
 function bareTargets(skip, ws, add, ctx) {
 	let value = false;
+	let sep = false;
 	for (const w of ws) {
-		const text = readText(w, ctx);
+		const text = typedText(w, ctx);
 		if (value) {
 			value = false;
 			continue;
 		}
-		if (text === "--") continue;
-		if (text.startsWith("-")) {
+		if (!sep && text === "--") {
+			sep = true;
+			continue;
+		}
+		if (!sep && text.startsWith("-")) {
 			value = skip.includes(text);
 			continue;
 		}
@@ -2837,7 +2843,7 @@ function editTargets(syntax, ws, add, ctx) {
 	/** @type {string[]} */
 	const operands = [];
 	for (const w of ws) {
-		const text = readText(w, ctx);
+		const text = typedText(w, ctx);
 		if (seen.takesNext) {
 			seen.takesNext = false;
 		} else if (!options || text === "-" || !text.startsWith("-")) {
@@ -2911,7 +2917,7 @@ function digitsEnd(w, at) {
 function deleteTargets(ws, add, ctx) {
 	let sep = false;
 	for (const w of ws) {
-		const text = readText(w, ctx);
+		const text = typedText(w, ctx);
 		if (!sep && text === "--") {
 			sep = true;
 			continue;
@@ -2943,6 +2949,8 @@ function copyTargets(prog, args, add, ctx) {
 	if (!into) add("write", dest.text, dpath);
 }
 
+const TARGET_DIRECTORY = "--target-directory=";
+
 const COPY_VALUE_FLAGS = new Map([
 	["-t", 1],
 	["--target-directory", 1],
@@ -2962,11 +2970,13 @@ function parseCopyArgs(args, ctx) {
 			value = 0;
 			continue;
 		}
-		const text = readText(w, ctx);
+		const text = typedText(w, ctx);
 		const takes = COPY_VALUE_FLAGS.get(text);
 		if (takes) value = takes;
-		else if (w.startsWith("--target-directory="))
-			dest = w.slice(w.indexOf("=") + 1);
+		else if (text.startsWith(TARGET_DIRECTORY))
+			dest = (w.startsWith(TARGET_DIRECTORY) ? w : text).slice(
+				TARGET_DIRECTORY.length,
+			);
 		else if (!text.startsWith("-")) srcs.push(w);
 	}
 	return { dest, srcs };
