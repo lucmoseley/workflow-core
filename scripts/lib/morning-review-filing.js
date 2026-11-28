@@ -313,6 +313,7 @@ function readTableHistory(root, since, cursor) {
 			const log = git([
 				"log",
 				"--reverse",
+				"--no-merges",
 				"--format=%H %h %P",
 				...range,
 				"--",
