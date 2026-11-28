@@ -13,7 +13,8 @@ const { subagentDirOf } = require("./transcript.js");
 const { configDirs } = require("./arbiter-store");
 const { caught } = require("./caught.js");
 const { readText } = require("./file-read.js");
-const { parseJsonlRow } = require("./jsonl.js");
+const { writeFileAtomic } = require("./atomic-write.js");
+const { parseJsonlRow, readJsonl } = require("./jsonl.js");
 const { escapeRe } = require("./regex-group.js");
 
 const SIGNATURE_LOG = "docs/data/outcome-signatures.jsonl";
@@ -344,20 +345,38 @@ function appendSignatureLine(root, line) {
 	return file;
 }
 
+/** @param {string} root */
+function readLogRows(root) {
+	const file = path.join(root, SIGNATURE_LOG);
+	return { file, rows: readJsonl(file)?.rows ?? [] };
+}
+
+/**
+ * @param {string} root
+ * @param {string} issue
+ */
+function heldSignature(root, issue) {
+	return readLogRows(root).rows.find(
+		(row) => row.issue === issue && row.signature != null,
+	);
+}
+
 /**
  * @param {string} root
  * @param {Record<string, unknown> & {issue: string}} line
  */
-function replaceSignatureLine(root, line) {
-	const file = path.join(root, SIGNATURE_LOG);
-	const kept = fs.existsSync(file)
-		? fs
-				.readFileSync(file, "utf8")
-				.split("\n")
-				.filter((l) => l !== "" && parseJsonlRow(l)?.issue !== line.issue)
-		: [];
-	fs.mkdirSync(path.dirname(file), { recursive: true });
-	fs.writeFileSync(file, `${[...kept, JSON.stringify(line)].join("\n")}\n`);
+function replaceNullSignatureLines(root, line) {
+	const { file, rows } = readLogRows(root);
+	const kept = rows.filter(
+		(row) => row.issue !== line.issue || row.signature != null,
+	);
+	writeFileAtomic(
+		file,
+		[...kept, line].map((r) => `${JSON.stringify(r)}\n`).join(""),
+		{
+			mkdir: true,
+		},
+	);
 	return file;
 }
 
@@ -401,7 +420,8 @@ module.exports = {
 	buildSignatureLine,
 	checkSignature,
 	readDeclared,
-	replaceSignatureLine,
+	heldSignature,
+	replaceNullSignatureLines,
 	SECTION_HEADING,
 	parseSignatureSection,
 	signatureHits,
