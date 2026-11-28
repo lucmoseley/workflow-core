@@ -458,7 +458,9 @@ describe("lib/suite-background.js", () => {
 			],
 			["watch -n 5 npm run test '&' true", "watch -n 5 npm run test '' true"],
 		]) {
-			expect(readFix(command), command).toBe(fix);
+			expect(cutFixLine(readDenyReason(command)), command).toBe(
+				`${SNAPSHOT_OPENER}${fix}`,
+			);
 			expect(verdict(fix), fix).toBe("allow");
 		}
 	});
@@ -487,7 +489,9 @@ describe("lib/suite-background.js", () => {
 			["npm run test -- \\& &", "npm run test -- \\&"],
 			["npm run test \\\\&", "npm run test \\\\"],
 		]) {
-			expect(readFix(command), command).toBe(fix);
+			expect(cutFixLine(readDenyReason(command)), command).toBe(
+				`${SNAPSHOT_OPENER}${fix}`,
+			);
 			expect(verdict(fix), fix).toBe("allow");
 		}
 	});
