@@ -123,7 +123,13 @@ function stubGh(extra: Record<string, RouteAnswer>) {
 	};
 	return stubGhRoutes(
 		dir,
-		{ ...base, ...extra, ...fallbacks },
+		{
+			...base,
+			...extra,
+			...Object.fromEntries(
+				Object.entries(fallbacks).filter(([key]) => !(key in extra)),
+			),
+		},
 		{
 			log: at("gh.log"),
 			checkoutRepos: {

@@ -601,7 +601,9 @@ describe("live: computed answers", () => {
 				cwd,
 				encoding: "utf8",
 			});
-		expect(ask(gh, checkout).stdout.trim()).toBe(readTracker());
+		const real = ask(realGh as string, checkout);
+		expect(real.status).toBe(0);
+		expect(ask(gh, checkout).stdout.trim()).toBe(real.stdout.trim());
 		expect(ask(realGh as string, outside).status).not.toBe(0);
 		expect(ask(gh, outside).status).not.toBe(0);
 	});
