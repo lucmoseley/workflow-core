@@ -74,7 +74,9 @@ interface Probe {
 function precommitStub(log: string, code: number): string {
 	return (
 		`echo "pre-commit" >> ${shellQuote(log)}\n` +
-		(code === 0 ? `${parseStampBlock()}\nexit 0\n` : `exit ${code}\n`)
+		(code === 0
+			? `pc_judged="$(git write-tree)"\n${parseStampBlock()}\nexit 0\n`
+			: `exit ${code}\n`)
 	);
 }
 

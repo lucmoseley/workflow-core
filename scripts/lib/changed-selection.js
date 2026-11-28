@@ -142,16 +142,7 @@ function changedPackageJsonKeys(root, ref, execFn, fsImpl) {
 		!!value && typeof value === "object" && !Array.isArray(value);
 	try {
 		const oldText = String(
-			execFn(
-				gitBinary(),
-				["show", `${ref ?? "HEAD"}:${PACKAGE_JSON}`],
-				gitSpawnOptions({
-					cwd: root,
-					encoding: "utf8",
-					stdio: ["ignore", "pipe", "ignore"],
-					timeout: GIT_TIMEOUT_MS,
-				}),
-			) ?? "",
+			runGit(execFn, root, ["show", `${ref ?? "HEAD"}:${PACKAGE_JSON}`]) ?? "",
 		);
 		const newText = String(
 			fsImpl.readFileSync(path.join(root, PACKAGE_JSON), "utf8"),
@@ -308,21 +299,38 @@ const isRetestOnlyArgv = (argv) => {
 /** @typedef {import("./dirty-tree.js").ExecFn} ExecFn */
 
 /**
+ * @param {ExecFn} execFn
+ * @param {string} root
+ * @param {string[]} args
+ * @param {"ignore" | "pipe"} [stderr]
+ */
+const runGit = (execFn, root, args, stderr = "ignore") =>
+	execFn(
+		gitBinary(),
+		args,
+		gitSpawnOptions(
+			{
+				cwd: root,
+				encoding: "utf8",
+				stdio: ["ignore", "pipe", stderr],
+				timeout: GIT_TIMEOUT_MS,
+			},
+			args,
+		),
+	);
+
+/**
  * @param {string} root
  * @param {string|null} ref
  * @param {ExecFn} execFn
  * @returns {string[]}
  */
 function readChangedPaths(root, ref, execFn) {
-	const out = execFn(
-		gitBinary(),
+	const out = runGit(
+		execFn,
+		root,
 		["diff", "--name-only", "--no-renames", ref ?? "HEAD"],
-		gitSpawnOptions({
-			cwd: root,
-			encoding: "utf8",
-			stdio: ["ignore", "pipe", "pipe"],
-			timeout: GIT_TIMEOUT_MS,
-		}),
+		"pipe",
 	);
 	return parseNonEmptyLines(String(out ?? ""));
 }
@@ -759,30 +767,12 @@ function buildSelectionLines({ files, own, added, from }, why) {
 function readDefaultChangedBase(root, execFn) {
 	const ref = VERIFIED_REF;
 	try {
-		execFn(
-			gitBinary(),
-			["rev-parse", "--verify", "--quiet", ref],
-			gitSpawnOptions({
-				cwd: root,
-				encoding: "utf8",
-				stdio: ["ignore", "pipe", "ignore"],
-				timeout: GIT_TIMEOUT_MS,
-			}),
-		);
+		runGit(execFn, root, ["rev-parse", "--verify", "--quiet", ref]);
 	} catch {
 		return "HEAD";
 	}
 	try {
-		const out = execFn(
-			gitBinary(),
-			["merge-base", "HEAD", ref],
-			gitSpawnOptions({
-				cwd: root,
-				encoding: "utf8",
-				stdio: ["ignore", "pipe", "ignore"],
-				timeout: GIT_TIMEOUT_MS,
-			}),
-		);
+		const out = runGit(execFn, root, ["merge-base", "HEAD", ref]);
 		const sha = String(out ?? "").trim();
 		return sha || "HEAD";
 	} catch {
@@ -793,8 +783,6 @@ function readDefaultChangedBase(root, execFn) {
 module.exports = {
 	ADOPT_FLAG,
 	CHANGED_FLAG,
-	PACKAGE_JSON,
-	REGENERATE_EDGES,
 	SelectionFailed,
 	adoptFlag,
 	retestFlag,

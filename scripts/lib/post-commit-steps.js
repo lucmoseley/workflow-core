@@ -48,7 +48,7 @@ const SILENT = Object.freeze({ exit: 0, stdout: "", stderr: "" });
 function git({ cwd, env }, args) {
 	const r = spawnGitSync(args, {
 		cwd,
-		env: scrubbedGitEnv(env),
+		env,
 		encoding: "utf8",
 		stdio: ["ignore", "pipe", "ignore"],
 	});
@@ -225,7 +225,7 @@ function recordCommitRow(io, programs = PROGRAMS) {
 	if (!io.env.CLAUDE_CODE_SESSION_ID) return SILENT;
 	const committed = io.readCommitted();
 	if (!committed || io.readTopLevel() === null) return SILENT;
-	const common = gitCommonDir(io.cwd, { env: scrubbedGitEnv(io.env) });
+	const common = gitCommonDir(io.cwd, { env: io.env });
 	if (common === null || !common.endsWith("/.git")) return SILENT;
 	const r = runProgramAt(
 		programs,

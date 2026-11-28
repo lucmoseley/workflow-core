@@ -3,7 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import { REAL_PROC } from "./proc-root.js";
 import { FIELD } from "./proc-stat.js";
-import { USER_HZ } from "./proc-table.js";
+
+export const USER_HZ = 100;
 
 const { launchEnv } = require("./suite-handoff.js") as {
 	launchEnv: (launch: object) => Record<string, string>;

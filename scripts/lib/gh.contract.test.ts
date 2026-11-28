@@ -27,7 +27,13 @@ import {
 	RECORDED_SHAPES,
 	readGhAnswer,
 } from "./gh-fake";
-import { buildLinkReadArms, serveGhStub, stubGhScript } from "./gh-stub";
+import {
+	buildLinkReadArms,
+	printed,
+	serveGhStub,
+	stubGhRoutes,
+	stubGhScript,
+} from "./gh-stub";
 import { shellQuote } from "./sh-quote.js";
 
 const LOGGED_OUT = path.join(__dirname, "fixtures/gh/logged-out.json");
@@ -578,6 +584,30 @@ describe("live: computed answers", () => {
 		return tracker;
 	};
 	const readOwner = () => readTracker().split("/")[0];
+
+	it("{owner}/{repo} resolves to the checkout's repo inside one and fails outside, alike from the real gh and stubGhRoutes's checkoutRepos", async ({
+		skip,
+	}) => {
+		liveSkip ??= { reason: liveSkipReason() };
+		if (liveSkip.reason) return skip(liveSkip.reason);
+		const checkout = process.cwd();
+		const outside = fs.mkdtempSync(path.join(dir, "no-checkout-"));
+		const { gh } = stubGhRoutes(
+			fs.mkdtempSync(path.join(dir, "routes-")),
+			{ [`repos/${readTracker()}`]: printed(readTracker()) },
+			{ checkoutRepos: { [checkout]: readTracker() } },
+		);
+		const ask = (bin: string, cwd: string) =>
+			spawnSync(bin, ["api", "repos/{owner}/{repo}", "--jq", ".full_name"], {
+				cwd,
+				encoding: "utf8",
+			});
+		const real = ask(realGh as string, checkout);
+		expect(real.status).toBe(0);
+		expect(ask(gh, checkout).stdout.trim()).toBe(real.stdout.trim());
+		expect(ask(realGh as string, outside).status).not.toBe(0);
+		expect(ask(gh, outside).status).not.toBe(0);
+	});
 
 	it("each GraphQL fake builds from the fixture its live case holds", () => {
 		expect(GRAPHQL_FAKE).toContain(

@@ -18,6 +18,8 @@ const STATUS_TIMEOUT_MS = 30_000;
 const RULE =
 	"a workflow-core model launch bills the subscription seat, never per token (#2236)";
 
+const NOT_LOGGED_IN = "the seat is not logged in";
+
 // guess, #2236
 const OFF = ["0", "false", "no", "off"];
 
@@ -153,7 +155,7 @@ function sourceOf(status, env) {
 				: `the API provider is ${status.apiProvider}`;
 		}
 		case "none":
-			return "the seat is not logged in";
+			return NOT_LOGGED_IN;
 		default:
 			return `\`auth status\` reports authMethod ${JSON.stringify(status.authMethod)}`;
 	}
@@ -217,4 +219,4 @@ if (require.main === module) {
 	}
 }
 
-module.exports = { launchAuthRefusal, STATUS_TIMEOUT_MS };
+module.exports = { launchAuthRefusal, NOT_LOGGED_IN, STATUS_TIMEOUT_MS };

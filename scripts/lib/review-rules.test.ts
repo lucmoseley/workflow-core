@@ -16,8 +16,8 @@ const { readRuleText } = require("./rule-text.js") as {
 	readRuleText: (id: string) => string;
 };
 const RUN_COST_PREFIX = "RUN COST:";
-const { buildFailOpenLine } = require("./run-cost-report.js") as {
-	buildFailOpenLine: (error: unknown) => string;
+const { reportForRun } = require("./run-cost-report.js") as {
+	reportForRun: (root: string, raw: unknown) => string[];
 };
 const { decide } = require("./review-rules.js") as {
 	decide: (skill: string, ctx: Record<string, unknown>) => unknown;
@@ -330,7 +330,9 @@ describe("the envelope at the longest adopter base path (#1882)", () => {
 		expect(ctx).toContain(path.join(root, "docs", "code-standards-base.md"));
 		for (const id of [...IDS, "review-standards-axis"])
 			expect(ctx).toContain(readRuleText(id));
-		expect(buildFailOpenLine("x").startsWith(`${RUN_COST_PREFIX} `)).toBe(true);
+		expect(reportForRun(root, null)[0]?.startsWith(`${RUN_COST_PREFIX} `)).toBe(
+			true,
+		);
 		expect(ctx).toContain(
 			`every \`${RUN_COST_PREFIX}\` line your last suite run printed`,
 		);

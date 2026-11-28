@@ -1434,8 +1434,6 @@ function buildHoldLines(roots, now) {
 }
 
 module.exports = {
-	closeIncidentIssue,
-	fileIncidentIssue,
 	attachHold,
 	attachProbeParks,
 	buildNoticeName,
@@ -1448,7 +1446,6 @@ module.exports = {
 	findOwnHold,
 	holdLockedOut,
 	holdsDir,
-	isClearOwed,
 	liftHold,
 	raiseHold,
 	readCheckout,

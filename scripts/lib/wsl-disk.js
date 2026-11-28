@@ -43,7 +43,7 @@ const LOG_REMEDY = `read %LOCALAPPDATA%\\wsl-compact.log and \`journalctl --user
  * @typedef {{at: number, result: string, fields: Record<string, string>, line: string}} Entry
  * @typedef {{number: number, state: string, state_reason: string | null}} IssueRow
  * @typedef {{tag_name: string, body: string | null, prerelease: boolean, draft: boolean}} ReleaseRow
- * @typedef {{key: string, title: string, line: string}} Trigger
+ * @typedef {{title: string, line: string}} Trigger
  * @typedef {{why: string}} Failed
  * @typedef {import("./wsl-disk-host.js").GuestDisk} GuestDisk
  * @typedef {import("./wsl-disk-host.js").LogRead} LogRead
@@ -241,7 +241,6 @@ function issueTrigger(i) {
 	if (!blocking && i.state_reason !== "completed") return [];
 	return [
 		{
-			key: `issue-${i.number}`,
 			title: `Convert the WSL disk to sparse? microsoft/WSL#${i.number} closed`,
 			line: `microsoft/WSL#${i.number} closed (${i.state_reason ?? "no reason given"})${blocking ? ", the corruption after a full host disk that workflow-core#5041 Q1 waits on" : ""}.`,
 		},
@@ -262,7 +261,6 @@ function releaseTrigger(r, installed) {
 	if (hits.length === 0) return [];
 	return [
 		{
-			key: `release-${r.tag_name}`,
 			title: `Convert the WSL disk to sparse? WSL ${r.tag_name} names sparse`,
 			line: `WSL ${r.tag_name}'s notes name sparse: ${hits.slice(0, QUOTED_LINES).join(" / ")}`,
 		},
@@ -461,8 +459,6 @@ function fail(ports, append, step, why) {
 
 module.exports = {
 	judgeDisk,
-	judgeSparse,
-	parseLog,
 	runCompaction,
 	runSparseWatch,
 };

@@ -19,7 +19,6 @@ import {
 	holdsTestByTree,
 	isAdmissibleRun,
 	isFullRun,
-	KEEP,
 	markerFrom,
 	readFailures,
 	readMarkers,
@@ -158,7 +157,7 @@ describe("the store", () => {
 		expect(record(certificate(), { root: blocked })).toBe(false);
 	});
 
-	it("prunes to the newest KEEP once past the threshold", () => {
+	it("prunes to the newest `keep` once past the threshold", () => {
 		const root = sandbox();
 		for (let i = 0; i < 12; i++)
 			record(certificate({ sha: String(i).padStart(40, "0") }), {
@@ -172,7 +171,7 @@ describe("the store", () => {
 		);
 	});
 
-	it("holds 800 lines by default, and prunes to KEEP as the 801st lands", () => {
+	it("holds 800 lines by default, and prunes to the newest 400 as the 801st lands", () => {
 		const root = sandbox();
 		const line = (i: number) =>
 			JSON.stringify(
@@ -186,9 +185,8 @@ describe("the store", () => {
 		expect(readMarkers({ root })).toHaveLength(800);
 		record(certificate({ sha: "f".repeat(40), at: fresh() }), { root });
 		const kept = readMarkers({ root });
-		expect(kept).toHaveLength(KEEP);
+		expect(kept).toHaveLength(400);
 		expect(kept.at(-1)?.sha).toBe("f".repeat(40));
-		expect(KEEP).toBeLessThan(800);
 	});
 
 	it("moves what a prune drops into the archive (#1231)", () => {

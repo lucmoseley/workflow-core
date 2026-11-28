@@ -373,11 +373,9 @@ describe("the slice against the real checker's wording and shape", () => {
 	it("cuts the real checker's untracked block, wording and shape both", () => {
 		const { dir, map } = syntheticDocMapDir("doc-map-slice-");
 		const scratch = `docs/research/.slice-fixture-${process.pid}.md`;
-		const { parseRegister, registerListPath, registerRowPaths } =
+		const { registerListPath, registerPaths, registerRowPaths } =
 			require("./doc-map") as typeof import("./doc-map");
-		const registered = new Set(
-			parseRegister(map).flatMap((r: { paths: string[] }) => r.paths),
-		);
+		const registered = new Set(registerPaths(map));
 		const model = map.split("\n").find((l) => {
 			const p = registerListPath(l) ?? registerRowPaths(l)[0];
 			return !!p && p.startsWith("docs/research/") && registered.has(p);

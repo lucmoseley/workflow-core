@@ -579,6 +579,7 @@ function gitReader(options) {
 						encoding: "utf8",
 						stdio: ["ignore", "pipe", "ignore"],
 					}),
+					args,
 				),
 			),
 		);
@@ -1283,7 +1284,6 @@ module.exports = {
 	recordFailure,
 	recordKill,
 	failureRecoveryCommand,
-	KEEP,
 	repoRoot,
 	storePath,
 	record,

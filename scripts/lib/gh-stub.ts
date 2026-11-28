@@ -164,11 +164,13 @@ export function stubGhRoutes(
 		bodies,
 		failing = false,
 		cited = {},
+		checkoutRepos = {},
 	}: {
 		log?: string;
 		bodies?: string;
 		failing?: boolean;
 		cited?: Record<string, Record<number, CitedFixture>>;
+		checkoutRepos?: Record<string, string>;
 	} = {},
 ): StubGh {
 	const arms = Object.entries(routes).map(
@@ -193,12 +195,29 @@ serveAnswer(
 		);
 		arms.unshift(`  graphql) exec node ${shellQuote(file)} "$@" ;;`);
 	}
+	const repoArms = Object.entries(checkoutRepos)
+		.map(([at, repo]) => [fs.realpathSync(at), repo] as const)
+		.sort(([a], [b]) => b.length - a.length)
+		.map(
+			([at, repo]) =>
+				`    ${shellQuote(`${at}/`)}*) key="\${key%%"$placeholder"*}"${shellQuote(repo)}"\${key#*"$placeholder"}" ;;`,
+		);
+	const resolveRepo =
+		repoArms.length === 0
+			? ""
+			: `  placeholder='{owner}/{repo}'
+  case "$key" in *"$placeholder"*)
+    case "$PWD/" in
+${repoArms.join("\n")}
+    esac ;;
+  esac
+`;
 	const script = `#!/bin/sh
 ${log ? `printf '%s\\n' "$*" >> ${shellQuote(log)}\n` : ""}${bodies ? `case " $* " in *" --body-file - "*) cat >> ${shellQuote(bodies)} ;; esac\n` : ""}route_key() {
   [ "$1" = api ] || { printf '%s' "$*"; return; }
   [ "$2" = graphql ] && { printf graphql; return; }
   key=$2 sep='?' fields= get=
-  case "$key" in *\\?*) sep='&' ;; esac
+${resolveRepo}  case "$key" in *\\?*) sep='&' ;; esac
   shift 2
   while [ $# -gt 0 ]; do
     case "$1" in

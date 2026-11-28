@@ -91,6 +91,5 @@ module.exports = {
 	isUnmet,
 	taskItems,
 	tickBeforeClose,
-	tickCriteria,
 	unmetCriteria,
 };

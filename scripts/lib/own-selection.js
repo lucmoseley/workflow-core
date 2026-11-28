@@ -199,13 +199,16 @@ function overlayCommit(root, head, mine, execFn = execProgram) {
 			execFn(
 				gitBinary(),
 				args,
-				gitSpawnOptions({
-					cwd: root,
-					env,
-					encoding: "utf8",
-					stdio: ["ignore", "pipe", "ignore"],
-					timeout: GIT_TIMEOUT_MS,
-				}),
+				gitSpawnOptions(
+					{
+						cwd: root,
+						env,
+						encoding: "utf8",
+						stdio: ["ignore", "pipe", "ignore"],
+						timeout: GIT_TIMEOUT_MS,
+					},
+					args,
+				),
 			) ?? "",
 		).trim();
 	try {

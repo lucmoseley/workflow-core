@@ -503,15 +503,18 @@ function liveReads(root) {
 		jobLogOf: (job) => gh(["run", "view", "--job", String(job), "--log"]),
 		presentAt: (sha, files) => {
 			if (files.length === 0) return [];
+			const args = ["ls-tree", "--name-only", sha, "--", ...files];
 			const listed = execFileSync(
 				gitBinary(),
-				["ls-tree", "--name-only", sha, "--", ...files],
-				{
-					...gitSpawnOptions(),
-					cwd: root,
-					encoding: "utf8",
-					timeout: LANDER_GIT_TIMEOUT_MS,
-				},
+				args,
+				gitSpawnOptions(
+					{
+						cwd: root,
+						encoding: /** @type {const} */ ("utf8"),
+						timeout: LANDER_GIT_TIMEOUT_MS,
+					},
+					args,
+				),
 			);
 			const present = new Set(listed.split("\n"));
 			return files.filter((f) => present.has(f));

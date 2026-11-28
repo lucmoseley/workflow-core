@@ -64,4 +64,4 @@ function judgeBudget(
 	};
 }
 
-module.exports = { ARMED_ENV, armedBy, judgeBudget };
+module.exports = { armedBy, judgeBudget };

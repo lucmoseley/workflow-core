@@ -172,24 +172,22 @@ function whyFailed(err) {
 function checkOut(root, dir, sha, exec) {
 	if (!fs.existsSync(path.join(dir, ".git"))) {
 		fs.rmSync(dir, { recursive: true, force: true });
-		exec(gitBinary(), ["worktree", "prune"], root, gitSpawnOptions());
+		runGit(exec, root, ["worktree", "prune"]);
 		fs.mkdirSync(path.dirname(dir), { recursive: true });
-		exec(
-			gitBinary(),
-			["worktree", "add", "--detach", dir, sha],
-			root,
-			gitSpawnOptions(),
-		);
+		runGit(exec, root, ["worktree", "add", "--detach", dir, sha]);
 		return;
 	}
-	exec(
-		gitBinary(),
-		["checkout", "--quiet", "--detach", "--force", sha],
-		dir,
-		gitSpawnOptions(),
-	);
-	exec(gitBinary(), ["clean", "-ffdq"], dir, gitSpawnOptions());
+	runGit(exec, dir, ["checkout", "--quiet", "--detach", "--force", sha]);
+	runGit(exec, dir, ["clean", "-ffdq"]);
 }
+
+/**
+ * @param {Exec} exec
+ * @param {string} cwd
+ * @param {string[]} args
+ */
+const runGit = (exec, cwd, args) =>
+	exec(gitBinary(), args, cwd, gitSpawnOptions({ cwd }, args));
 
 /**
  * @param {string} dir

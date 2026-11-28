@@ -10,17 +10,13 @@ import {
 } from "./arbiter-proc.js";
 import { GH_TIMEOUT_MS } from "./gh-binary.js";
 import { ADOPT_WAIT_MS } from "./guard-code.js";
+import { HEARTBEAT_MS } from "./lander-files.js";
 import {
 	GATED_COMMIT_TIMEOUT_MS,
 	LANDER_GIT_TIMEOUT_MS,
 	PUSH_TIMEOUT_MS,
 } from "./lander-git.js";
-import {
-	HUNG_MS,
-	readHeldExit,
-	stallFindings,
-	supervision,
-} from "./landing-stall.js";
+import { readHeldExit, stallFindings, supervision } from "./landing-stall.js";
 import { recordWake } from "./machine-clock.js";
 import { INSTALL_TIMEOUT_MS } from "./npm-ci-staging.js";
 import { FILING_TIMEOUT_MS } from "./queue-issue.js";
@@ -33,6 +29,21 @@ const STALL_MS = 120 * MIN;
 const STALE_MS = 5 * MIN;
 
 type Reading = Parameters<typeof stallFindings>[0];
+
+const GAPS: [string, number][] = [
+	["a push", PUSH_TIMEOUT_MS],
+	["an install", INSTALL_TIMEOUT_MS],
+	["a gate run", GATED_COMMIT_TIMEOUT_MS + HOOK_GRACE_MS],
+	[
+		"a registry check between two throwaway trees",
+		GATED_COMMIT_TIMEOUT_MS + 2 * LANDER_GIT_TIMEOUT_MS,
+	],
+	["a filing", FILING_TIMEOUT_MS],
+	["a body refresh", 2 * GH_TIMEOUT_MS],
+	["a remote heads read", 3 * LANDER_GIT_TIMEOUT_MS],
+	["a guard-code adoption", 2 * ADOPT_WAIT_MS],
+];
+const HUNG_MS = Math.max(...GAPS.map(([, ms]) => ms)) + HEARTBEAT_MS;
 
 const stale = (minutes: number) => NOW - STALL_MS - minutes * MIN;
 
@@ -382,19 +393,7 @@ describe("the lander's identity and hang (#5606)", () => {
 		).toEqual(["LANDER-DEAD"]);
 	});
 
-	it.each([
-		["a push", PUSH_TIMEOUT_MS],
-		["an install", INSTALL_TIMEOUT_MS],
-		["a gate run", GATED_COMMIT_TIMEOUT_MS + HOOK_GRACE_MS],
-		[
-			"a registry check between two throwaway trees",
-			GATED_COMMIT_TIMEOUT_MS + 2 * LANDER_GIT_TIMEOUT_MS,
-		],
-		["a filing", FILING_TIMEOUT_MS],
-		["a body refresh", 2 * GH_TIMEOUT_MS],
-		["a remote heads read", 3 * LANDER_GIT_TIMEOUT_MS],
-		["a guard-code adoption", 2 * ADOPT_WAIT_MS],
-	])(
+	it.each(GAPS)(
 		"reads the lander's beat as old as %s, its longest gap between beats, as a lander inside a call (#5644)",
 		(_gap, ms) => {
 			const r = readingOwnProc(ownBeat({}, ago(ms + MIN / 2)));
