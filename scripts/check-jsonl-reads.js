@@ -19,7 +19,7 @@ const IDENT = "[A-Za-z_$][\\w$]*";
 const CALLEE = `${IDENT}(?:\\.${IDENT})*`;
 const ARROW_HEAD = `(?:async\\s+)?(?:${IDENT}|\\([\\w$,\\s]*\\))\\s*=>\\s*`;
 const MAPPED = new RegExp(
-	`\\.(?:flatMap|map)\\(\\s*(?:(${CALLEE})\\s*[,)]|${ARROW_HEAD}(?:\\{\\s*return\\s+)?(?:await\\s+)?(${CALLEE})\\s*\\()`,
+	`\\.(?:flatMap|map)\\(\\s*(?:(${CALLEE})\\s*[,)]|${ARROW_HEAD}(?:\\{[^{}]*?\\breturn\\s+)?(?:await\\s+)?(${CALLEE})\\s*\\()`,
 	"g",
 );
 const CALL = new RegExp(`(?<![\\w$.])(${CALLEE})\\s*\\(([^)]*)`, "g");
@@ -34,6 +34,7 @@ const IMPORTS = [
 		"g",
 	),
 ];
+const EXPORTS_OBJECT = String.raw`\b(?:module\.)?exports\s*=\s*\{`;
 const REBOUND = new RegExp(
 	`\\b(?:const|let|var)\\s+(\\{[^}]*\\})\\s*=\\s*(${IDENT})\\s*[;\\n]`,
 	"g",
@@ -70,7 +71,7 @@ function resolveModule(root, from, specifier) {
  * @param {string} binding
  * @returns {[string, string][]}
  */
-function destructured(binding) {
+function parseDestructure(binding) {
 	return binding
 		.slice(1, -1)
 		.split(",")
@@ -103,13 +104,13 @@ function parseUnit(root, at, code) {
 			});
 			continue;
 		}
-		for (const [name, local] of destructured(binding))
+		for (const [name, local] of parseDestructure(binding))
 			bindings.set(local, { at: target, name });
 	}
 	for (const [, binding = "", owner = ""] of code.matchAll(REBOUND)) {
 		const from = bindings.get(owner);
 		if (!from || from.name !== null) continue;
-		for (const [name, local] of destructured(binding))
+		for (const [name, local] of parseDestructure(binding))
 			bindings.set(local, { at: from.at, name });
 	}
 	return { lines: code.split("\n"), bindings };
@@ -118,9 +119,10 @@ function parseUnit(root, at, code) {
 /**
  * @param {string[]} lines
  * @param {string} name
+ * @param {Set<string>} [seen]
  * @returns {{ body: string, params: string[] }[]}
  */
-function readDefinitions(lines, name) {
+function readDefinitions(lines, name, seen = new Set([name])) {
 	if (KEYWORDS.has(name)) return [];
 	const n = escapeRe(name);
 	const head = `(?:async\\s+)?(?:function\\b\\s*(?:${IDENT})?\\s*)?`;
@@ -134,33 +136,35 @@ function readDefinitions(lines, name) {
 		].join("|"),
 	);
 	const alias = new RegExp(
-		`(?:^|[{,])\\s*${n}\\s*:\\s*(${IDENT})\\s*(?=[,}]|$)`,
+		`${EXPORTS_OBJECT}(?:.*,)?\\s*${n}\\s*:\\s*(${IDENT})\\s*(?=[,}]|$)`,
 	);
 	const signature = new RegExp(
 		`${n}\\s*(?:[=:]\\s*${head})?\\(([^)]*)\\)|${n}\\s*[=:]\\s*(?:async\\s+)?(${IDENT})\\s*=>`,
 	);
 	return lines.flatMap((line, start) => {
 		const target = line.match(alias)?.[1];
-		if (target && target !== name) return readDefinitions(lines, target);
+		if (target && !seen.has(target))
+			return readDefinitions(lines, target, new Set([...seen, target]));
 		const found = line.match(definition);
 		if (!found) return [];
 		const first = line.slice(found.index).replace(/^[{,]/, "");
-		const own = clipToEntry(first);
-		if (own !== null) return [{ body: own, params: readParams(own) }];
+		const { entryEnd } = scanBrackets(first);
+		if (entryEnd !== null) {
+			const own = first.slice(0, entryEnd);
+			return [{ body: own, params: parseParams(own) }];
+		}
 		let depth = 0;
 		const body = [];
 		for (const next of [first, ...lines.slice(start + 1, start + BODY_CAP)]) {
 			body.push(next);
-			const bare = next.replace(LITERAL, '""');
-			depth += (bare.match(/[{(]/g) ?? []).length;
-			depth -= (bare.match(/[})]/g) ?? []).length;
-			if (depth <= 0 && /[;},]\s*$/.test(bare)) break;
+			depth += scanBrackets(next).depth;
+			if (depth <= 0 && /[;},]\s*$/.test(blankLiterals(next))) break;
 		}
-		return [{ body: body.join("\n"), params: readParams(first) }];
+		return [{ body: body.join("\n"), params: parseParams(first) }];
 	});
 
 	/** @param {string} text */
-	function readParams(text) {
+	function parseParams(text) {
 		const sig = text.match(signature);
 		return [
 			...(sig?.[1] ?? sig?.[2] ?? "").matchAll(new RegExp(IDENT, "g")),
@@ -168,21 +172,22 @@ function readDefinitions(lines, name) {
 	}
 }
 
+/** @param {string} text */
+const blankLiterals = (text) =>
+	text.replace(LITERAL, (lit) => `"${" ".repeat(lit.length - 2)}"`);
+
 /**
- * @param {string} first
+ * @param {string} text
+ * @returns {{ depth: number, entryEnd: number | null }}
  */
-function clipToEntry(first) {
-	const bare = first.replace(
-		LITERAL,
-		(lit) => `"${" ".repeat(lit.length - 2)}"`,
-	);
+function scanBrackets(text) {
 	let depth = 0;
-	for (const [i, ch] of [...bare].entries()) {
+	for (const [i, ch] of [...blankLiterals(text)].entries()) {
 		if ("{([".includes(ch)) depth += 1;
 		else if ("})]".includes(ch)) depth -= 1;
-		if (depth < 0 || (depth === 0 && ch === ",")) return first.slice(0, i);
+		if (depth < 0 || (depth === 0 && ch === ",")) return { depth, entryEnd: i };
 	}
-	return null;
+	return { depth, entryEnd: null };
 }
 
 /**
