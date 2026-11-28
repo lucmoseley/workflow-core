@@ -23,14 +23,12 @@ const { withMergeParents } = require("./merge-heads.js");
 
 const ISOLATED_PREFIX = "isolated-";
 
-// #5889
 /**
  * @param {string} cwd
  * @param {"pipe" | "ignore"} stderr
  */
 const buildIsolatedGitOptions = (cwd, stderr) => ({
 	cwd,
-	env: scrubbedGitEnv(process.env),
 	encoding: /** @type {const} */ ("utf8"),
 	stdio: /** @type {["ignore", "pipe", "pipe" | "ignore"]} */ ([
 		"ignore",
@@ -110,10 +108,11 @@ function removeIsolated(
 ) {
 	unlinkArtefacts(dir, worktreeFs);
 	try {
+		const args = ["worktree", "remove", "--force", dir];
 		execFn(
 			gitBinary(),
-			["worktree", "remove", "--force", dir],
-			gitSpawnOptions(buildIsolatedGitOptions(root, "ignore")),
+			args,
+			gitSpawnOptions(buildIsolatedGitOptions(root, "ignore"), args),
 		);
 	} catch (error) {
 		err.write(
@@ -190,10 +189,11 @@ function pruneWorktreeRegistrations(
 	{ execFn = execFileSync, err = process.stderr } = {},
 ) {
 	try {
+		const args = ["worktree", "prune"];
 		execFn(
 			gitBinary(),
-			["worktree", "prune"],
-			gitSpawnOptions(buildIsolatedGitOptions(root, "ignore")),
+			args,
+			gitSpawnOptions(buildIsolatedGitOptions(root, "ignore"), args),
 		);
 	} catch (error) {
 		err.write(
@@ -223,7 +223,7 @@ function createIsolated(
 		execFn(
 			gitBinary(),
 			args,
-			gitSpawnOptions(buildIsolatedGitOptions(cwd, "pipe")),
+			gitSpawnOptions(buildIsolatedGitOptions(cwd, "pipe"), args),
 		);
 	};
 	try {

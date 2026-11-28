@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { defineTemplate, mkScratchDir } from "./git-fixture";
 
 const require = createRequire(import.meta.url);
-const { readNeighbourCommits, readOwnPaths } = require("./own-work.js");
+const { readOwnPaths } = require("./own-work.js");
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -69,37 +69,31 @@ function ledgerOf(ledgers: Record<string, string[] | null>) {
 	};
 }
 
-describe("readNeighbourCommits, #1154's rule", () => {
-	it("names a commit another ledger holds and the launcher's does not", () => {
-		const ledger = ledgerOf({ me: ["a"], them: ["b", "a"] });
-		expect(readNeighbourCommits(["a", "b", "c"], "me", { ledger })).toEqual(
-			new Map([["b", "them"]]),
-		);
+describe("readOwnPaths' neighbour commits, #1154's rule", () => {
+	it("drops a commit another ledger holds and keeps one the launcher's also holds", () => {
+		const r = range();
+		const own = readOwnPaths(r.dir, r.base, {
+			sessionId: "me",
+			ledger: ledgerOf({ me: [r.mine], them: [r.theirs, r.mine] }),
+		});
+		expect(own.dropped).toEqual([r.theirs]);
+		expect(own.kept).toContain(r.mine);
 	});
 
-	it("cannot tell with no session id, no main worktree, or a ledger that will not read", () => {
-		const ledger = ledgerOf({ me: [], them: ["b"] });
-		expect(readNeighbourCommits(["b"], "", { ledger })).toBeNull();
+	it("cannot tell with no main worktree, or a ledger whose owners will not read", () => {
+		const r = range();
+		const ledger = ledgerOf({ me: [], them: [r.theirs] });
+		const at = (over: object) =>
+			readOwnPaths(r.dir, r.base, {
+				sessionId: "me",
+				ledger: { ...ledger, ...over },
+			});
+		expect(at({ ledgerRoot: () => null })).toBeNull();
+		expect(at({ readOwnersOf: () => null })).toBeNull();
 		expect(
-			readNeighbourCommits(["b"], "me", {
-				ledger: { ...ledger, ledgerRoot: () => null },
-			}),
-		).toBeNull();
-		expect(
-			readNeighbourCommits(["b"], "me", { ledger: ledgerOf({ me: null }) }),
-		).toBeNull();
-		expect(
-			readNeighbourCommits(["b"], "me", {
-				ledger: { ...ledger, readOwnersOf: () => null },
-			}),
-		).toBeNull();
-		expect(
-			readNeighbourCommits(["b"], "me", {
-				ledger: {
-					...ledger,
-					readOwnersOf: () => {
-						throw new Error("EIO");
-					},
+			at({
+				readOwnersOf: () => {
+					throw new Error("EIO");
 				},
 			}),
 		).toBeNull();

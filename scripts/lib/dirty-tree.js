@@ -25,13 +25,16 @@ function gitRead(args, root, execFn = execProgram, input = null) {
 			execFn(
 				gitBinary(),
 				args,
-				gitSpawnOptions({
-					cwd: root,
-					encoding: "utf8",
-					input: input ?? undefined,
-					stdio: [input === null ? "ignore" : "pipe", "pipe", "ignore"],
-					timeout: GIT_TIMEOUT_MS,
-				}),
+				gitSpawnOptions(
+					{
+						cwd: root,
+						encoding: "utf8",
+						input: input ?? undefined,
+						stdio: [input === null ? "ignore" : "pipe", "pipe", "ignore"],
+						timeout: GIT_TIMEOUT_MS,
+					},
+					args,
+				),
 			) ?? "",
 		);
 	} catch {

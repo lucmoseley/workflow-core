@@ -246,7 +246,9 @@ const recordBase = (sid = ME, sha = git("rev-parse", "HEAD")) => {
 };
 
 const record = (file: string, sid = ME, tree = sb.repo) =>
-	core.inTree(tree, () => store.recordWrite(path.resolve(tree, file), sid));
+	core.inRecordTree({ tree }, () =>
+		store.recordWrite(path.resolve(tree, file), sid),
+	);
 
 describe("a session's own change since its base", () => {
 	it("escalates on an unstaged file this session wrote", () => {

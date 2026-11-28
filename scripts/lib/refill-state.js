@@ -31,6 +31,7 @@ const { readJson, writeJson } = require("./refill-json.js");
  * @property {string} [bootId]
  * @property {string[]} probeBrokenRoots
  * @property {Record<string, number>} seatTriedAt
+ * @property {import("./seat-reading.js").LoggedOut} loggedOut
  * @property {Launching} [launching]
  */
 
@@ -46,7 +47,7 @@ const { readJson, writeJson } = require("./refill-json.js");
 const stateFile = () => refillPath(REFILL_STATE_FILE);
 
 /** @param {unknown} raw @returns {Record<string, number>} */
-const parseSeatTriedAt = (raw) =>
+const parseSeatTimes = (raw) =>
 	Object.fromEntries(
 		Object.entries(isRecord(raw) ? raw : {}).flatMap(([seat, at]) =>
 			typeof at === "number" ? [[seat, at]] : [],
@@ -176,7 +177,8 @@ function parseState(raw, log = () => undefined) {
 		overflowStart: parseOverflowStart(r.overflowStart),
 		goalProgress: parseGoalProgress(r.goalProgress),
 		probeBrokenRoots: parseStrings(r.probeBrokenRoots),
-		seatTriedAt: parseSeatTriedAt(r.seatTriedAt),
+		seatTriedAt: parseSeatTimes(r.seatTriedAt),
+		loggedOut: parseSeatTimes(r.loggedOut),
 		...(typeof r.bootedAt === "number" ? { bootedAt: r.bootedAt } : {}),
 		...(r.sameBootRestart === true ? { sameBootRestart: true } : {}),
 		...(typeof r.bootId === "string" ? { bootId: r.bootId } : {}),
@@ -338,7 +340,7 @@ const batchLaunching =
 /**
  * @param {Pick<LoopState, "launches"|"lastTick"|"stopped"|"held"|"launchCount"|
  *   "handedOff"|"overflowStart"|"goalProgress"|"probeBrokenRoots"|
- *   "seatTriedAt"> & TickOwned} owned
+ *   "seatTriedAt"|"loggedOut"> & TickOwned} owned
  * @param {LoopState} read
  * @returns {Transition}
  */

@@ -8,6 +8,9 @@ import { shellQuote } from "./sh-quote.js";
 
 export const ROOT = path.join(__dirname, "..", "..");
 
+export const STOPPED_LINE =
+	"pre-commit: a signal stopped the run; no gate ran after it.\n";
+
 export const HOOK = fs.readFileSync(
 	path.join(ROOT, ".husky", "pre-commit"),
 	"utf8",
@@ -71,6 +74,12 @@ export async function dispatchStubbed(
 		}),
 	});
 	return { code, ran, output };
+}
+
+export function hookLine(first: string): string {
+	const line = HOOK.split("\n").find((l) => l.startsWith(first));
+	if (line === undefined) throw new Error(`no ${first} in .husky/pre-commit`);
+	return line;
 }
 
 export function cutHookBlock(first: string, last: string): string {

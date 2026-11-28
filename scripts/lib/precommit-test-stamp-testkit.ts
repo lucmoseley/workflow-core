@@ -13,7 +13,7 @@ import {
 	CORE_ROOT,
 	coreCall,
 	cutHookBlock as cut,
-	HOOK,
+	hookLine,
 	ROOT,
 } from "./precommit-gate-testkit";
 import { gitIn } from "./repo-tree-testkit";
@@ -23,14 +23,7 @@ import { shellQuote } from "./sh-quote.js";
 
 export const temps = registerTempCleanup();
 
-function readGatesEnd(): string {
-	const line = HOOK.split("\n").find((l) => l.startsWith(": end of the gates"));
-	if (line === undefined)
-		throw new Error("no line ending the pre-lock gates in .husky/pre-commit");
-	return line;
-}
-
-export const GATES_END = readGatesEnd();
+export const GATES_END = hookLine(": end of the gates");
 
 const STUB_GATE = `staged="$(git diff --cached --name-only | paste -sd, -)"
 lock=0; [ -f .git/index.lock ] && lock=1
@@ -42,6 +35,7 @@ const PRECOMMIT = [
 	"set -e",
 	cut("tg_stamp=", "unset WFC_TEST_STAMP WFC_MUTATION_STAMP"),
 	`. ${CORE_ROOT}scripts/lib/precommit-gate.sh`,
+	hookLine("pc_judged="),
 	STUB_GATE,
 	GATES_END,
 	cut(

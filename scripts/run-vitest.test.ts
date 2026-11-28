@@ -39,6 +39,9 @@ import { shellQuote } from "./lib/sh-quote.js";
 import { stubLaunch } from "./lib/suite-handoff-testkit";
 import { WHOLE_SLOT_BOUND } from "./lib/whole-slot-bound";
 
+const CEILING_ENV = "WFC_SUITE_CEILING_MS";
+const PACKAGE_JSON = "package.json";
+
 const require = createRequire(import.meta.url);
 
 const { REFUSAL_NAMED_MAX } = require("./lib/dirty-tree.js");
@@ -1379,11 +1382,7 @@ describe("the stall ceiling from the environment", () => {
 
 describe("the suite ceiling", () => {
 	const { readFailures } = require("./lib/test-pass-marker.js");
-	const {
-		CEILING_CLOSE,
-		CEILING_ENV,
-		CEILING_MS,
-	} = require("./lib/suite-ceiling.js");
+	const { CEILING_CLOSE, CEILING_MS } = require("./lib/suite-ceiling.js");
 
 	async function run(
 		root: string,
@@ -2169,11 +2168,7 @@ describe("the run-cost report after the suite's summary (#1883)", () => {
 });
 
 describe("`--changed`, expanded against the read graph (mantahostels#2095)", () => {
-	const {
-		changedFlag,
-		expandChanged,
-		PACKAGE_JSON,
-	} = require("./lib/changed-selection.js");
+	const { changedFlag, expandChanged } = require("./lib/changed-selection.js");
 	const { isFullRun, EDGES_FILE } = require("./lib/test-pass-marker.js");
 	const fullSuiteCost = /~\d+s wall run/;
 
@@ -3525,7 +3520,7 @@ describe("the launch record each route hands the child (#1596)", () => {
 });
 
 describe("the package.json bail-out, narrowed for an allow-listed key set (mantahostels#2160)", () => {
-	const { expandChanged, PACKAGE_JSON } = require("./lib/changed-selection.js");
+	const { expandChanged } = require("./lib/changed-selection.js");
 	const fullSuiteCost = /~\d+s wall run/;
 
 	const probePath = "/tmp/wfc-vitest-probe-test.mts";
@@ -4042,6 +4037,20 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 			if (made.dir === null) return;
 			removeIsolated(dir, made.dir, { err: sink() });
 			expect(gitTrimmedIn(dir, "write-tree")).toBe(tree);
+		});
+
+		it("adds a HEAD worktree without checking it out into the index a git hook exports (#5934)", () => {
+			const dir = repoWithDeps();
+			fs.writeFileSync(path.join(dir, "stray"), "staged\n");
+			gitIn(dir, "add", "stray");
+			const staged = gitTrimmedIn(dir, "write-tree");
+			vi.stubEnv("GIT_INDEX_FILE", path.join(dir, ".git", "index"));
+			const made = createIsolated(dir, { pid: 4272 });
+			vi.stubEnv("GIT_INDEX_FILE", undefined);
+			expect(made.error).toBe(null);
+			if (made.dir === null) return;
+			removeIsolated(dir, made.dir, { err: sink() });
+			expect(gitTrimmedIn(dir, "write-tree")).toBe(staged);
 		});
 
 		function declaring(dir: string, links: string[], onDisk: string[]) {

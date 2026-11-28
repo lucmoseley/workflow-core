@@ -14,7 +14,6 @@ import {
 	repoPath,
 	spread,
 	toolSpans,
-	zeroChecks,
 } from "./worktree-model-reading.js";
 
 const A = "a".repeat(40);
@@ -279,8 +278,15 @@ describe("spread", () => {
 	});
 });
 
-describe("zeroChecks", () => {
+describe("render's zero checks", () => {
 	const spreadOf = spread([]);
+	const counts = (r: ReturnType<typeof reading>) =>
+		render(r, { since: 0, until: 1000 })
+			.text.split("\n")
+			.flatMap((l) => {
+				const m = /^(?:PASS|FAIL) [^:]+: (\d+) — /.exec(l);
+				return m ? [Number(m[1])] : [];
+			});
 	const reading = (over: Record<string, unknown> = {}) => ({
 		main: { rows: [], moves: [], foreign: [], unlanded: [], lags: [] },
 		reconcile: { worktrees: 1, entries: [] },
@@ -310,11 +316,11 @@ describe("zeroChecks", () => {
 				lags: [],
 			},
 		});
-		expect(zeroChecks(r).map((k) => k.count)).toEqual([0, 0, 0, 0]);
+		expect(counts(r)).toEqual([0, 0, 0, 0]);
 		const one = reading({
 			main: { rows: [], moves: [], foreign: [], unlanded: [B], lags: [] },
 		});
-		expect(zeroChecks(one)[0]?.count).toBe(1);
+		expect(counts(one)[0]).toBe(1);
 	});
 
 	it("fails the render on any nonzero check, and passes an empty window", () => {

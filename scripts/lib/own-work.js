@@ -10,21 +10,6 @@ const { readPatchIds } = require("./patch-ids.js");
  */
 
 /**
- * @param {string[]} commits
- * @param {string|null|undefined} sessionId
- * @param {{ ledger?: CommitLedger }} [options]
- * @returns {Map<string, string>|null}
- */
-function readNeighbourCommits(
-	commits,
-	sessionId,
-	{ ledger = arbiterLedger } = {},
-) {
-	const own = readOwnLedger(sessionId, ledger);
-	return own && readOwnersBesides(commits, own, ledger);
-}
-
-/**
  * @param {string|null|undefined} sessionId
  * @param {CommitLedger} ledger
  * @returns {{ root: string, mine: string[] }|null}
@@ -182,4 +167,4 @@ function readOwnWork(root, base, options) {
 	return resolved && resolved.dropped.length > 0 ? resolved : null;
 }
 
-module.exports = { readNeighbourCommits, readOwnPaths, readOwnWork };
+module.exports = { readOwnPaths, readOwnWork };

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AS_ROOT, freshSandbox, store } from "./arbiter-testkit";
+import { AS_ROOT, freshSandbox, ledger, store } from "./arbiter-testkit";
 import { buildStatusLines } from "./refill-commands.js";
 import { decideTick } from "./refill-decide.js";
 import {
@@ -370,9 +370,9 @@ describe("a finished launch's progress, from its session's acts ledger (#2312)",
 
 	it("counts each act kind, in any served repo's store", () => {
 		fs.mkdirSync(other(), { recursive: true });
-		store.recordAct("file owner/repo#5", "s-j1", sb.repo);
-		store.recordAct("file owner/repo#6", "s-j1", sb.repo);
-		store.recordAct("close other/repo#7", "s-j1", other());
+		ledger.recordAct("file owner/repo#5", "s-j1", sb.repo);
+		ledger.recordAct("file owner/repo#6", "s-j1", sb.repo);
+		ledger.recordAct("close other/repo#7", "s-j1", other());
 		store.recordCommit("c".repeat(40), "s-j1");
 		const [l] = judgedByLedger([ended("j1")]);
 		expect(l).toMatchObject({
@@ -393,18 +393,18 @@ describe("a finished launch's progress, from its session's acts ledger (#2312)",
 		) => ({ ...ended(job), sessionId: "s-j3", actsBefore, ...over });
 
 		it("counts only what it did since its resume", () => {
-			store.recordAct("file owner/repo#3", "s-j3", sb.repo);
+			ledger.recordAct("file owner/repo#3", "s-j3", sb.repo);
 			store.recordCommit("d".repeat(40), "s-j3");
 			const before = readBefore();
 			expect(before).toEqual({ file: 1, commit: 1 });
-			store.recordAct("close owner/repo#3", "s-j3", sb.repo);
-			store.recordAct("file owner/repo#4", "s-j3", sb.repo);
+			ledger.recordAct("close owner/repo#3", "s-j3", sb.repo);
+			ledger.recordAct("file owner/repo#4", "s-j3", sb.repo);
 			const [l] = judgedByLedger([resumed("j3", before)]);
 			expect(l.acts).toEqual({ file: 1, close: 1 });
 		});
 
 		it("reads as no acts where it did nothing", () => {
-			store.recordAct("file owner/repo#3", "s-j3", sb.repo);
+			ledger.recordAct("file owner/repo#3", "s-j3", sb.repo);
 			const before = readBefore();
 			const history = judgedByLedger(
 				["j3", "j4", "j5"].map((job) => resumed(job, before)),
@@ -416,9 +416,9 @@ describe("a finished launch's progress, from its session's acts ledger (#2312)",
 		});
 
 		it("still sums its past sessions where a limit then moved it to a copy (#2969)", () => {
-			store.recordAct("file owner/repo#3", "s-j3", sb.repo);
-			store.recordAct("close owner/repo#3", "s-j3", sb.repo);
-			store.recordAct("round owner/repo#3", "s-copy", sb.repo);
+			ledger.recordAct("file owner/repo#3", "s-j3", sb.repo);
+			ledger.recordAct("close owner/repo#3", "s-j3", sb.repo);
+			ledger.recordAct("round owner/repo#3", "s-copy", sb.repo);
 			const [l] = judgedByLedger([
 				resumed(
 					"j3",
@@ -430,7 +430,7 @@ describe("a finished launch's progress, from its session's acts ledger (#2312)",
 		});
 
 		it("is unread where its count at the resume was, not read as progress", () => {
-			store.recordAct("file owner/repo#3", "s-j3", sb.repo);
+			ledger.recordAct("file owner/repo#3", "s-j3", sb.repo);
 			const [l] = judgedByLedger([resumed("j3", "unread")]);
 			expect(l.acts).toBe("unread");
 		});
@@ -456,9 +456,9 @@ describe("a finished launch's progress, from its session's acts ledger (#2312)",
 	});
 
 	it("sums the acts of a launch's first session and the copy a resume moved it to (#2969)", () => {
-		store.recordAct("file owner/repo#8", "s-first", sb.repo);
-		store.recordAct("close owner/repo#8", "s-j8", sb.repo);
-		store.recordAct("file owner/repo#9", "s-j8", sb.repo);
+		ledger.recordAct("file owner/repo#8", "s-first", sb.repo);
+		ledger.recordAct("close owner/repo#8", "s-j8", sb.repo);
+		ledger.recordAct("file owner/repo#9", "s-j8", sb.repo);
 		const [l] = judgedByLedger([
 			{ ...ended("j8"), sessionId: "s-j8", pastSessionIds: ["s-first"] },
 		]);
@@ -466,7 +466,7 @@ describe("a finished launch's progress, from its session's acts ledger (#2312)",
 	});
 
 	it("counts a session listed both past and current once (#2969)", () => {
-		store.recordAct("file owner/repo#9", "s-j9", sb.repo);
+		ledger.recordAct("file owner/repo#9", "s-j9", sb.repo);
 		const [l] = judgedByLedger([
 			{ ...ended("j9"), sessionId: "s-j9", pastSessionIds: ["s-j9"] },
 		]);
@@ -492,17 +492,32 @@ describe("a finished launch's progress, from its session's acts ledger (#2312)",
 	it.skipIf(AS_ROOT)(
 		"judges a launch unread where no act read and a store would not",
 		() => {
-			store.recordAct("file owner/repo#5", "s-j4", sb.repo);
-			const ledger = store.paths.actLedger("s-j4", sb.repo);
-			fs.chmodSync(ledger, 0o000);
+			ledger.recordAct("file owner/repo#5", "s-j4", sb.repo);
+			const actFile = store.paths.actLedger("s-j4", sb.repo);
+			fs.chmodSync(actFile, 0o000);
 			try {
 				const [l] = judgedByLedger([ended("j4")]);
 				expect(l.acts).toBe("unread");
 			} finally {
-				fs.chmodSync(ledger, 0o644);
+				fs.chmodSync(actFile, 0o644);
 			}
 		},
 	);
+});
+
+describe("a tick's logged-out seats (#5940)", () => {
+	it("logs a seat once as it logs out and records it in the state", () => {
+		const writes: Tick["state"][] = [];
+		const probes = [{ seat: "/s2", outcome: "logged-out" }];
+		const first = settleOnce(idle("idle"), 0, probes, { writes });
+		expect(
+			first.lines.filter((l) => l.startsWith("/s2: logged out")),
+		).toHaveLength(1);
+		const state = tickWrite(writes);
+		expect(state.loggedOut).toEqual({ "/s2": NOW });
+		const again = settleOnce(idle("idle"), 0, probes, { state });
+		expect(again.lines.some((l) => l.includes("logged out —"))).toBe(false);
+	});
 });
 
 describe("a seat's name (#3732)", () => {

@@ -347,5 +347,4 @@ module.exports = {
 	repoPath,
 	spread,
 	toolSpans,
-	zeroChecks,
 };

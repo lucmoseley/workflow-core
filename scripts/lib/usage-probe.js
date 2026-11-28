@@ -1,13 +1,25 @@
 const { spawn } = require("node:child_process");
 const { readAllowance, isTrustworthy } = require("./allowance.js");
 const { killGroup } = require("./grouped-child.js");
-const { launchAuthRefusal } = require("./launch-auth.js");
+const { launchAuthRefusal, NOT_LOGGED_IN } = require("./launch-auth.js");
+const { LOGGED_OUT } = require("./probe-outcome.js");
 const { buildSeatEnv } = require("./seat-claude.js");
 const { readUsageCache } = require("./usage-cache.js");
 
 /** The probe's ceiling: the dispatcher's `timeout 120` it replaced, itself a guess (#2306). */
 const PROBE_TIMEOUT_MS = 120_000;
 const OUTCOME_PREFIX = "usage probe: ";
+
+/** @type {Record<ProbeOutcome, number>} */
+const EXIT = {
+	stopped: 0,
+	finished: 0,
+	cached: 3,
+	[LOGGED_OUT]: 4,
+	"timed-out": 1,
+	aborted: 1,
+	failed: 1,
+};
 
 const PROBE_ARGV = ["-p", "/usage", "--permission-mode", "manual"];
 const PROBE_CWD = "/";
@@ -16,7 +28,8 @@ const PROBE_CWD = "/";
 const STAMP_POLL_MS = 250;
 
 /**
- * @typedef {"cached" | "stopped" | "finished" | "timed-out" | "aborted" | "failed"} ProbeOutcome
+ * @typedef {"cached" | "stopped" | "finished" | "timed-out" | "aborted"
+ *   | "failed" | typeof LOGGED_OUT} ProbeOutcome
  */
 
 /**
@@ -40,7 +53,12 @@ async function probeUsage({
 		cwd: PROBE_CWD,
 		bg: false,
 	});
-	if (refusal) return { outcome: "failed", text: "", error: refusal };
+	if (refusal)
+		return {
+			outcome: refusal.includes(NOT_LOGGED_IN) ? LOGGED_OUT : "failed",
+			text: "",
+			error: refusal,
+		};
 	const startMs = Date.now();
 	const child = spawn(claudeBin, [...claudeArgs, ...PROBE_ARGV], {
 		cwd: PROBE_CWD,
@@ -93,6 +111,7 @@ async function probeUsage({
 
 module.exports = {
 	probeUsage,
+	EXIT,
 	OUTCOME_PREFIX,
 	PROBE_ARGV,
 	PROBE_CWD,

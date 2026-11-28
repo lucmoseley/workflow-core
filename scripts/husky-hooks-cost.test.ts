@@ -49,7 +49,6 @@ describe("the per-commit .husky hooks' starts on an ordinary commit (#5338)", ()
 			"node mutation-hold-gate.js",
 			"git write-tree",
 			"git rev-parse",
-			"git write-tree",
 		]);
 	});
 

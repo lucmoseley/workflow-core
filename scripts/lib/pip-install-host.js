@@ -82,4 +82,4 @@ function buildHostPorts() {
 	};
 }
 
-module.exports = { URLS, buildHostPorts };
+module.exports = { buildHostPorts };

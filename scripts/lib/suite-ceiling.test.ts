@@ -5,8 +5,8 @@ import path from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { writeEnviron } from "./proc-fake";
 
+const CEILING_ENV = "WFC_SUITE_CEILING_MS";
 const {
-	CEILING_ENV,
 	CEILING_MS,
 	DEADLINE_ENV,
 	armCeiling,

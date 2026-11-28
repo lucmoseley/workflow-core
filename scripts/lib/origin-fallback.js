@@ -270,4 +270,4 @@ function classifyOrigin(issue) {
 	return mapped;
 }
 
-module.exports = { classifyOrigin, UNMARKED };
+module.exports = { classifyOrigin };

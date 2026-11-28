@@ -606,6 +606,7 @@ function failingLimits(s, ceilings) {
  */
 function foreseeSeat({ reading, bars, sizeCap, ceilings, now }) {
 	const fresh = reading.week !== null && reading.session !== null;
+	if (reading.loggedOut) return { ...reading, fits: 0, fresh };
 	if (fresh)
 		return {
 			...reading,
@@ -624,6 +625,7 @@ function foreseeSeat({ reading, bars, sizeCap, ceilings, now }) {
 /** @type {Record<import("./refill-decide.js").SeatHold, string>} */
 const HOLD_TEXT = {
 	cut: "week full",
+	loggedOut: "logged out",
 	fiveHour: "5-hour full",
 	unread: "unread",
 	unsized: "cap unsized",

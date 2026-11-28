@@ -25,7 +25,11 @@ const {
 	lateStopped,
 	tickSettled,
 } = require("./refill-state.js");
-const { seatTriedAfter } = require("./seat-reading.js");
+const {
+	buildLoggedOutLines,
+	loggedOutAfter,
+	seatTriedAfter,
+} = require("./seat-reading.js");
 const { unclosedLaunches } = require("./unclosed-launch.js");
 const {
 	buildOverflowStartLines,
@@ -245,14 +249,19 @@ function buildTickLine(
 	return `${head}${notes.length > 0 ? ` (${notes.join("; ")})` : ""}`;
 }
 
-/** @param {import("./refill-decide.js").Decision} d */
-const buildCapHeldLines = (d) =>
+/**
+ * @param {import("./refill-decide.js").Decision} d
+ * @param {import("./refill-decide.js").SizedSeat[]} seats
+ */
+const buildCapHeldLines = (d, seats) =>
 	"stop" in d
 		? []
 		: (d.capHeld ?? []).map(({ line, seat }) =>
 				buildResumeWaitLine(
 					line,
-					`the cap on ${buildSeatName(seat)} has no fit left`,
+					seats.some((s) => s.seat === seat && s.loggedOut)
+						? `${buildSeatName(seat)} is logged out`
+						: `the cap on ${buildSeatName(seat)} has no fit left`,
 				),
 			);
 
@@ -291,6 +300,18 @@ function recordOverflowStart(input, launches, since, io) {
 		`first overflow launch on ${buildStartLabel(start)}: ${buildOverflowStartLines(start).join("; ")}`,
 	);
 	return start;
+}
+
+/**
+ * @param {import("./seat-reading.js").LoggedOut} before
+ * @param {import("./seat-reading.js").Probe[]} probes
+ * @param {number} now
+ * @param {(line: string) => void} log
+ */
+function settleLoggedOut(before, probes, now, log) {
+	const after = loggedOutAfter(before, probes, now);
+	for (const line of buildLoggedOutLines(before, after)) log(line);
+	return after;
 }
 
 /**
@@ -438,8 +459,9 @@ function settleTick(
 		resumesDue: dueCount(input),
 		resumesStarted: started,
 	});
-	for (const line of buildCapHeldLines(decision)) io.log(line);
+	for (const line of buildCapHeldLines(decision, input.seats)) io.log(line);
 	io.log(summary);
+	const loggedOut = settleLoggedOut(state.loggedOut, probes, input.now, io.log);
 	const overflowStart = recordOverflowStart(
 		input,
 		[...afterResumes, ...outcome.launched],
@@ -468,6 +490,7 @@ function settleTick(
 				goalProgress: goalProgressAfter(state.goalProgress, read, input.now),
 				probeBrokenRoots,
 				seatTriedAt: seatTriedAfter(state.seatTriedAt, probes, input.now),
+				loggedOut,
 				bootedAt,
 				sameBootRestart,
 			},

@@ -61,7 +61,6 @@ module.exports = {
 	pruneAll: sweep.pruneAll,
 	readLocks: lockFiles.readLocks,
 	readWants: wants.readWants,
-	recordAct: ledger.recordAct,
 	recordCommit: ledger.recordCommit,
 	recordContent: contentMod.recordContent,
 	recordObservation: observations.recordObservation,

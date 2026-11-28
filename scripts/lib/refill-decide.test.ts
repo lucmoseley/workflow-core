@@ -15,7 +15,20 @@ const {
 
 const buildIdle = (reason: string, detail = "") => ({ reason, detail });
 const { mergeFrontiers } = require("./frontier-order.js");
-const { buildVerifyPrompt } = require("./unclosed-launch.js");
+const { buildRowPrompt } = require("./unclosed-launch.js");
+
+const verifyPrompt1 = buildRowPrompt(
+	{ root: "wfc", number: 1, takes: ["implement"] },
+	[
+		{
+			root: "wfc",
+			issues: [1],
+			prompt: "/implement 1",
+			finishedAt: 1,
+			acts: { commit: 1 },
+		},
+	],
+);
 
 const NOW = Date.parse("2026-10-18T12:00:00Z");
 const HOUR = 60 * 60 * 1000;
@@ -378,6 +391,25 @@ describe("decideTick on overflow seats (#2611)", () => {
 				}),
 			),
 		).toEqual(["b", "b"]);
+	});
+
+	it("launches nothing on a logged-out seat, naming it, and keeps overflow shut (#5940)", () => {
+		const out = { ...seat("b", 10, 10), loggedOut: true as const, fits: 0 };
+		const d = tick({ seats: [full("a"), out], overflow: [overflow("x", 5)] });
+		expect(d).toMatchObject({
+			launches: [],
+			idle: buildIdle(
+				"no plan has room right now",
+				"; logged out: b; no overflow launch: b (logged out) not weekly-full",
+			),
+		});
+	});
+
+	it("overflows past a logged-out seat whose last reading is still weekly-full (#5940)", () => {
+		const out = { ...full("b"), loggedOut: true as const, fits: 0 };
+		expect(
+			seats(tick({ seats: [full("a"), out], overflow: [overflow("x", 5)] })),
+		).toEqual(["x", "x"]);
 	});
 
 	it("takes the first overflow seat in failover order whose budget fits a launch", () => {
@@ -1367,7 +1399,7 @@ describe("decideTick launch filter", () => {
 		expect(d.launches).toEqual([
 			expect.objectContaining({
 				issues: [1],
-				prompt: buildVerifyPrompt(1),
+				prompt: verifyPrompt1,
 			}),
 		]);
 	});
@@ -1378,7 +1410,7 @@ describe("decideTick launch filter", () => {
 			frontier: [row("wfc", 1)],
 			history: [
 				finished(1, { prompt: "/implement 1", acts: { commit: 1 } }),
-				finished(1, { prompt: buildVerifyPrompt(1), acts: {} }),
+				finished(1, { prompt: verifyPrompt1, acts: {} }),
 			],
 		});
 		expect(d.launches[0].prompt).toBe("/implement 1");

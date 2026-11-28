@@ -5,8 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { findOrphanHooks, killReaps, readRegistry } from "./orphan-hooks.js";
-import { buildStatLine, makeProcRoot } from "./proc-fake";
-import { readProcTable, readUptime, USER_HZ } from "./proc-table.js";
+import { buildStatLine, makeProcRoot, USER_HZ } from "./proc-fake";
+import { readProcTable, readUptime } from "./proc-table.js";
 import {
 	isGroupDead,
 	killGroup,
