@@ -2410,7 +2410,7 @@ function stepGitOption(w, next, target, { scope, dirs }) {
 	else if (w === "--work-tree") dirs.workTree = { word: next, scope };
 	else if (w.startsWith("--work-tree="))
 		dirs.workTree = { word: w.slice("--work-tree=".length), scope };
-	else if (w === "-C") followDashC(next, target, scope);
+	else if (w === "-C") moveGitTargetTo(next, target, scope);
 	else if (w === "-c") defineFromConfigWord(target.aliases, next, spans);
 	else if (w === "--config-env")
 		defineFromConfigEnvWord(target.aliases, next, spans);
@@ -2489,7 +2489,7 @@ function nameRepoTree(gitDir, commonDir, target, isDir) {
 const treeOfGitDir = (dir) => normAbs(dir).replace(/\/\.git$/, "") || "/";
 
 /** @param {string} word @param {GitTarget} target @param {Scope} scope */
-function followDashC(word, target, scope) {
+function moveGitTargetTo(word, target, scope) {
 	const r = pathArg(word, scope);
 	target.dirMoves.push(r);
 	moveGitTarget(target, r, word, scope.emptyNames);
