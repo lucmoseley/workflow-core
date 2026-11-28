@@ -819,9 +819,9 @@ describe("the census rows it reads", () => {
 		);
 	});
 
-	it("denies a close whose commit reworded only a rule a measured core's host reaches through a deeper lib (#3167)", () => {
-		const core = "scripts/lib/four.js";
-		const lib = (name: string) => path.join(shared, "scripts/lib", name);
+	const core = "scripts/lib/four.js";
+	const lib = (name: string) => path.join(shared, "scripts/lib", name);
+	const anchorCoreReachingDeeper = () => {
 		fs.mkdirSync(lib(""));
 		fs.writeFileSync(
 			lib("four.js"),
@@ -862,6 +862,10 @@ describe("the census rows it reads", () => {
 		);
 		git("add", "-A");
 		git("commit", "-qm", "anchor the core");
+	};
+
+	it("denies a close whose commit reworded only a rule a measured core's host reaches through a deeper lib (#3167)", () => {
+		anchorCoreReachingDeeper();
 		fs.writeFileSync(
 			path.join(shared, "docs/agents/rules/deep.txt"),
 			"Deeper.\n",
@@ -869,6 +873,48 @@ describe("the census rows it reads", () => {
 		git("commit", "-qam", "Reword the deep rule (#12)");
 		git("update-ref", "refs/remotes/origin/main", "HEAD");
 		expect(readDenyReason("gh issue close 12", lined)).toContain(`  ${core}\n`);
+	});
+
+	it("denies a close whose commit changed only a module deep in a measured core's closure (#5943)", () => {
+		anchorCoreReachingDeeper();
+		fs.writeFileSync(
+			path.join(shared, "docs/agents/rules/deeper.txt"),
+			"Deeper.\n",
+		);
+		git("add", "-A");
+		git("commit", "-qm", "Add the deeper rule");
+		fs.writeFileSync(
+			lib("deeper.js"),
+			'module.exports = { refusal: () => readRuleTextOr("deeper", "x") };\n',
+		);
+		git("commit", "-qam", "Print the deeper rule (#12)");
+		git("update-ref", "refs/remotes/origin/main", "HEAD");
+		expect(readDenyReason("gh issue close 12", lined)).toContain(`  ${core}\n`);
+	});
+
+	it("denies a close whose commit changed only the core manifest a measured core's host comes from (#5943)", () => {
+		anchorCoreReachingDeeper();
+		fs.writeFileSync(
+			lib("guard-cores.json"),
+			JSON.stringify({
+				PreToolUse: [
+					{ name: "four", core: "four.js", tools: "Bash", failure: "open" },
+				],
+			}),
+		);
+		git("commit", "-qam", "Drop the host (#12)");
+		git("update-ref", "refs/remotes/origin/main", "HEAD");
+		expect(readDenyReason("gh issue close 12", lined)).toContain(`  ${core}\n`);
+	});
+
+	it("allows a close whose commit added a module no measured row reaches (#5943)", () => {
+		anchorCoreReachingDeeper();
+		fs.writeFileSync(lib("unrelated.js"), "module.exports = {};\n");
+		git("add", "-A");
+		git("commit", "-qm", "Add an unrelated module (#12)");
+		git("update-ref", "refs/remotes/origin/main", "HEAD");
+		expect(verdict("gh issue close 12", lined)).toBe("allow");
+		expect(faults).toEqual([]);
 	});
 
 	it("allows a close whose --comment carries a Census line", () => {
@@ -1506,6 +1552,21 @@ describe("the time budget it runs under", () => {
 			},
 		);
 		expect(timeouts).toEqual([4000, 4000]);
+	});
+
+	it("hands the census read what is left of the budget, at most 15 s (#5943)", () => {
+		const caps: number[] = [];
+		const census = (_n: number, ms: number) => {
+			caps.push(ms);
+			return { refusal: "" };
+		};
+		verdict("gh issue close 12", newest("**Outstanding:** none."), { census });
+		verdict(
+			"gh issue close 12",
+			newest("**Outstanding:** none.", { slow: 20_000 }),
+			{ census },
+		);
+		expect(caps).toEqual([15_000, 10_000]);
 	});
 
 	it("allows and records a close whose Outstanding line it has no time left to judge", () => {
