@@ -1,4 +1,6 @@
 const { execFile, execFileSync, spawnSync } = require("node:child_process");
+const path = require("node:path");
+const { fileURLToPath } = require("node:url");
 const { promisify } = require("node:util");
 
 const { caught } = require("./caught.js");
@@ -40,19 +42,94 @@ function scrubbedGitEnv(env) {
 
 const gitBinary = () => process.env.WFC_GIT || "git";
 
+/** @type {Map<string, string>} */
+const gitDirMemo = new Map();
+
+/**
+ * @param {string} cwd
+ * @param {NodeJS.ProcessEnv} env
+ * @returns {string | null}
+ */
+function absoluteGitDir(cwd, env) {
+	const key = [cwd, ...GIT_REDIRECTS.map((k) => env[k] ?? "")].join("\0");
+	const known = gitDirMemo.get(key);
+	if (known) return known;
+	const r = spawnSync(gitBinary(), ["rev-parse", "--absolute-git-dir"], {
+		cwd,
+		env,
+		encoding: "utf8",
+		stdio: ["ignore", "pipe", "ignore"],
+		timeout: spawnTimeout(GIT_TIMEOUT_MS),
+	});
+	const dir = r.status === 0 ? r.stdout.trim() : null;
+	if (dir !== null) gitDirMemo.set(key, dir);
+	return dir;
+}
+
+/**
+ * @param {readonly string[]} args
+ * @param {string} cwd
+ * @returns {{ sub: string, dir: string }}
+ */
+function readTarget(args, cwd) {
+	let dir = cwd;
+	let i = 0;
+	for (let arg = args[i]; arg?.startsWith("-"); arg = args[i]) {
+		if (arg === "-C") dir = path.resolve(dir, args[i + 1] ?? "");
+		i += arg === "-C" || arg === "-c" ? 2 : 1;
+	}
+	return { sub: args[i] ?? "", dir };
+}
+
+// #5933
+/**
+ * @param {readonly string[] | undefined} args
+ * @param {{ cwd?: string | URL }} opts
+ */
+function targetsAnotherTree(args, opts) {
+	const here = process.cwd();
+	const cwd = opts.cwd instanceof URL ? fileURLToPath(opts.cwd) : opts.cwd;
+	const { sub, dir } = readTarget(args ?? [], path.resolve(here, cwd ?? "."));
+	if (sub === "worktree") return true;
+	if (dir === here) return false;
+	const own = absoluteGitDir(here, process.env);
+	return (
+		own === null || own !== absoluteGitDir(dir, scrubbedGitEnv(process.env))
+	);
+}
+
+/**
+ * @param {readonly string[] | undefined} args
+ * @param {{ cwd?: string | URL, env?: NodeJS.ProcessEnv }} opts
+ * @returns {NodeJS.ProcessEnv | undefined}
+ */
+function envDroppingInherited(args, opts) {
+	const env = opts.env ?? process.env;
+	const inherited = GIT_REDIRECTS.filter(
+		(k) => env[k] !== undefined && env[k] === process.env[k],
+	);
+	if (inherited.length === 0 || !targetsAnotherTree(args, opts)) return;
+	const out = { ...env };
+	for (const key of inherited) delete out[key];
+	return out;
+}
+
 /**
  * @template {object} T
  * @param {T} [opts]
+ * @param {readonly string[]} [args]
  * @returns {T & {maxBuffer: number}}
  */
-const gitSpawnOptions = (opts) => {
+const gitSpawnOptions = (opts, args) => {
 	const timeout = spawnTimeout(
 		/** @type {{ timeout?: number } | undefined} */ (opts)?.timeout,
 	);
+	const env = envDroppingInherited(args, opts ?? {});
 	return /** @type {T & {maxBuffer: number}} */ ({
 		maxBuffer: CHILD_MAX_BUFFER,
 		...opts,
 		...(timeout ? { timeout } : {}),
+		...(env ? { env } : {}),
 	});
 };
 
@@ -80,7 +157,7 @@ const gitSpawnOptions = (opts) => {
  * @returns {string | Buffer}
  */
 function execGit(args, opts = {}) {
-	const full = gitSpawnOptions(opts);
+	const full = gitSpawnOptions(opts, args);
 	const read = consultGitMemo(args, full);
 	if (!read) return execFileSync(gitBinary(), args, full);
 	if (opts.stdio === undefined && read.stderr?.length)
@@ -240,7 +317,7 @@ function revParseWithCommonDirOrThrow(cwd, flags, opts = {}) {
  * @returns {import("node:child_process").SpawnSyncReturns<string | Buffer>}
  */
 function spawnGitSync(args, opts = {}) {
-	const full = gitSpawnOptions(opts);
+	const full = gitSpawnOptions(opts, args);
 	return consultGitMemo(args, full) ?? spawnSync(gitBinary(), args, full);
 }
 
@@ -301,7 +378,7 @@ async function execGitAsync(args, opts = {}) {
 	const { stdout, stderr } = await pExecFile(
 		gitBinary(),
 		args,
-		gitSpawnOptions({ encoding: "utf8", ...opts }),
+		gitSpawnOptions({ encoding: "utf8", ...opts }, args),
 	);
 	return { stdout: String(stdout), stderr: String(stderr) };
 }
