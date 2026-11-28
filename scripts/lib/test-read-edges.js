@@ -1868,32 +1868,25 @@ function helperReads(t, source, { tracked, helperScan }) {
 }
 
 /**
- * #5946
+ * @param {string} helper
  * @param {Set<string>} tracked
  * @param {(p: string) => string} read
  * @param {(p: string) => string[]} programReads
- * @returns {(p: string) => HelperScan}
+ * @returns {HelperScan}
  */
-function buildHelperScan(tracked, read, programReads) {
-	/** @type {Map<string, HelperScan>} */
-	const kept = new Map();
-	return (helper) => {
-		let scan = kept.get(helper);
-		if (!scan) {
-			const code = blankComments(read(helper));
-			scan = {
-				reads: [...edgesFor(code, tracked, helper), ...programReads(helper)],
-				imports: isTestSupport(helper)
-					? [...importedHelpers(code, helper, tracked)]
-					: [],
-			};
-			kept.set(helper, scan);
-		}
-		return scan;
+function scanHelper(helper, tracked, read, programReads) {
+	const code = blankComments(read(helper));
+	return {
+		reads: [...edgesFor(code, tracked, helper), ...programReads(helper)],
+		imports: isTestSupport(helper)
+			? [...importedHelpers(code, helper, tracked)]
+			: [],
 	};
 }
 
-const PROGRAM_LIBS_CALL = /\breadProgramLibs\(/g;
+const PROGRAM_LIBS = "readProgramLibs(";
+
+const PROGRAM_LIBS_CALL = new RegExp(`\\b${escapeRe(PROGRAM_LIBS)}`, "g");
 
 const PROGRAM_DIR = path.posix.dirname("scripts/lib-closure-fixture.ts");
 
@@ -1920,7 +1913,7 @@ function programsCalled(scan, open) {
  * @returns {{ reads: string[], warnings: string[] }}
  */
 function programLibReads(file, source, tracked, read) {
-	if (!source.includes("readProgramLibs(")) return { reads: [], warnings: [] };
+	if (!source.includes(PROGRAM_LIBS)) return { reads: [], warnings: [] };
 	const code = blankComments(source);
 	/** @type {SiteScan} */
 	const scan = {
@@ -2072,13 +2065,17 @@ function addClosure(byClosure, t, depths) {
 	}
 }
 
-/** @param {(p: string) => string[]} fn @returns {(p: string) => string[]} */
+/**
+ * @template T
+ * @param {(p: string) => T} fn
+ * @returns {(p: string) => T}
+ */
 function once(fn) {
-	/** @type {Map<string, string[]>} */
+	/** @type {Map<string, T>} */
 	const kept = new Map();
 	return (p) => {
 		let answer = kept.get(p);
-		if (!answer) {
+		if (answer === undefined) {
 			answer = fn(p);
 			kept.set(p, answer);
 		}
@@ -2135,7 +2132,10 @@ function buildManifest(tracked, read, { sites: findSites = false } = {}) {
 		warnings.push(...found.warnings);
 		return found.reads;
 	});
-	const helperScan = buildHelperScan(tracked, read, programReadsOnce);
+	// #5946
+	const helperScan = once((h) =>
+		scanHelper(h, tracked, read, programReadsOnce),
+	);
 	const coreEdges = buildCoreEdges(tracked, read);
 	/** @type {Record<string, Site[]>} */
 	const unseen = {};
