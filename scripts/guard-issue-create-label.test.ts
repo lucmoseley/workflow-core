@@ -59,6 +59,9 @@ const emission = (
 		env,
 	});
 
+const viewed = (body: string, labels: string[] = []) =>
+	JSON.stringify({ body, labels: labels.map((name) => ({ name })) });
+
 function ghAnswering(fixture: string, stdout: string, onlyIn?: string) {
 	return stubGhScript(
 		path.join(dir, "gh"),
@@ -294,7 +297,7 @@ describe("the adapters, crossed for real", () => {
 
 	it("runs gh in the directory the edit runs in (#2796)", () => {
 		const sub = fs.mkdtempSync(path.join(dir, "sub-"));
-		const env = ghAnswering(ISSUE_BODY, "Fill the gaps.\n", sub);
+		const env = ghAnswering(ISSUE_BODY, viewed("Fill the gaps.\n"), sub);
 		expect(
 			emission(`cd ${sub} && gh issue edit 12 --add-label takes:human`, { env })
 				.permissionDecisionReason,
@@ -302,14 +305,14 @@ describe("the adapters, crossed for real", () => {
 	});
 
 	it("fetches a relabelled issue's body from the gh at WFC_GH (mantahostels#3555)", () => {
-		const env = ghAnswering(ISSUE_BODY, "Fill the gaps.\n");
+		const env = ghAnswering(ISSUE_BODY, viewed("Fill the gaps.\n"));
 		expect(
 			emission("gh issue edit 12 --add-label takes:human", { env })
 				.permissionDecisionReason,
 		).toContain("applies `takes:human` to #12 whose body names no act");
 		expect(
 			emission("gh issue edit 12 --add-label takes:human", {
-				env: ghAnswering(ISSUE_BODY, `${ERRAND}\n`),
+				env: ghAnswering(ISSUE_BODY, viewed(`${ERRAND}\n`)),
 			}).additionalContext,
 		).toContain(DELIVERABLE_POINTER_LEAD);
 	});

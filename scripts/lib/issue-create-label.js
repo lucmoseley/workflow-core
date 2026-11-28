@@ -42,6 +42,13 @@ const {
 	UNTRIED_FAULTS,
 } = require("./takes-label.js");
 const { trimEndRun } = require("./trim-run.js");
+const {
+	NEW_ISSUE,
+	contradictionsIn,
+	describePair,
+	pairsIn,
+	touchesPair,
+} = require("./label-contradictions.js");
 
 /**
  * @typedef {object} LabelPorts
@@ -407,6 +414,8 @@ function judgeLabels(run, segment, made) {
 		if (!TAKES_VALUES.includes(value))
 			denyInvalid(run, segment, value, made.route.cost);
 	}
+	const [pair] = contradictionsIn(made.labels, NEW_ISSUE);
+	if (pair) denyPair(run, segment, "creates an issue carrying", pair);
 	if (takes.includes("takes:human")) return judgeHumanBody(run, segment, made);
 	if (takes.length > 0) return;
 	const { fix, flag, key } = made.route;
@@ -414,6 +423,23 @@ function judgeLabels(run, segment, made) {
 		.map((l) => ` ${flag} ${shellQuote(`${key}${l}`)}`)
 		.join("");
 	denyMissing(run, segment, `${fix}${shown}`);
+}
+
+/**
+ * @param {Run} run
+ * @param {string} segment
+ * @param {string} verb
+ * @param {import("./label-contradictions.js").Contradiction} pair
+ * @returns {never}
+ */
+function denyPair(run, segment, verb, pair) {
+	return deny(
+		run.ctx,
+		segment,
+		`This ${verb} a contradicted label pair: @CMD@
+
+${describePair(pair)}. Nothing changed: drop whichever of the two is wrong (docs/agents/triage-labels.md §\`takes:\`).`,
+	);
 }
 
 /**
@@ -684,18 +710,21 @@ ${v.refusal}`,
  */
 function judgeEdit(run, cmd, args, repo) {
 	const edit = scanEdit(run, args, repo);
-	if (!edit?.labels.includes("takes:human")) return;
-	if (edit.unreadable) open(run.ctx, UNREAD_NUMBER);
+	if (!edit) return;
+	const human = appliesHuman(edit);
+	if (!human && !touchesPair(edit.labels)) return;
+	const noun = nounOf(edit);
+	if (edit.unreadable) open(run.ctx, unreadNumber(noun));
 	if (edit.repoHidden)
 		open(
 			run.ctx,
-			"could not read which repo a gh issue edit names — takes:human relabel allowed unchecked",
+			`could not read which repo a gh issue edit names — ${noun} allowed unchecked`,
 		);
-	if (edit.body.given) {
+	if (human && edit.body.given) {
 		if (edit.body.hidden) denyUnreadRelabel(run, cmd.segment);
 		const word = edit.numbers[0];
 		const first = (word && issueWord(word, run.parsed.spans)?.number) || word;
-		return judgeHumanText(
+		judgeHumanText(
 			run,
 			cmd.segment,
 			edit.body.text,
@@ -703,47 +732,86 @@ function judgeEdit(run, cmd, args, repo) {
 		);
 	}
 	for (const entry of edit.numbers.entries())
-		judgeEditNumber(run, cmd, edit.repo, entry);
+		judgeEditNumber(run, cmd, edit, entry);
 }
 
 /**
  * @param {Run} run
  * @param {Command} cmd
- * @param {Edit["repo"]} namedRepo
+ * @param {Edit} edit
  * @param {[number, string]} entry
  */
-function judgeEditNumber(run, cmd, namedRepo, [i, word]) {
+function judgeEditNumber(run, cmd, edit, [i, word]) {
+	const noun = nounOf(edit);
 	const ref = issueWord(word, run.parsed.spans);
-	if (!ref) return open(run.ctx, UNREAD_NUMBER);
+	if (!ref) return open(run.ctx, unreadNumber(noun));
 	if (i >= FETCH_CAP)
 		return open(
 			run.ctx,
-			`more than ${FETCH_CAP} issues on one takes:human relabel — #${ref.number} allowed unchecked`,
+			`more than ${FETCH_CAP} issues on one ${noun} — #${ref.number} allowed unchecked`,
 		);
-	const repo = ref.repo || namedRepo;
+	const repo = ref.repo || edit.repo;
 	if (cmd.cwd === "" && !repo)
 		return open(
 			run.ctx,
-			`could not tell which directory a gh issue edit runs in — #${ref.number}'s takes:human relabel allowed unchecked`,
+			`could not tell which directory a gh issue edit runs in — #${ref.number}'s ${noun} allowed unchecked`,
 		);
-	const text = fetchBody(run, cmd, ref.number, repo);
-	if (text === null)
+	const held = fetchIssue(run, cmd, ref.number, repo);
+	if (held === null)
 		return open(
 			run.ctx,
-			`could not fetch #${ref.number}'s body for a takes:human relabel — relabel allowed unchecked`,
+			`could not fetch #${ref.number}'s ${appliesHuman(edit) ? "body" : "labels"} for a ${noun} — relabel allowed unchecked`,
 		);
-	judgeHumanText(run, cmd.segment, text, `${APPLIES_HUMAN}${ref.number}`);
+	if (appliesHuman(edit) && !edit.body.given)
+		judgeHumanText(
+			run,
+			cmd.segment,
+			held.body,
+			`${APPLIES_HUMAN}${ref.number}`,
+		);
+	judgeEditPair(run, cmd.segment, edit, { ...held, number: ref.number });
+}
+
+/**
+ * @param {Run} run
+ * @param {string} segment
+ * @param {Edit} edit
+ * @param {{ number: string, labels: string[] }} held
+ */
+function judgeEditPair(run, segment, edit, { number, labels }) {
+	const after = [
+		...labels.filter((l) => !edit.removed.includes(l)),
+		...edit.labels,
+	];
+	for (const pair of pairsIn(after)) {
+		if (!edit.labels.includes(pair.has) && !edit.labels.includes(pair.takes))
+			continue;
+		if (pair.when)
+			run.ctx.log(
+				`${pair.takes} with ${pair.has} on #${number} turns on its open children, which a relabel does not read — allowed unchecked`,
+			);
+		else denyPair(run, segment, `leaves #${number} carrying`, pair);
+	}
 }
 
 const APPLIES_HUMAN = "applies `takes:human` to #";
 
-const UNREAD_NUMBER =
-	"could not read the issue number of a gh issue edit — takes:human relabel allowed unchecked";
+/** @param {Edit} edit */
+const appliesHuman = (edit) => edit.labels.includes("takes:human");
+
+/** @param {Edit} edit */
+const nounOf = (edit) =>
+	appliesHuman(edit) ? "takes:human relabel" : "relabel";
+
+/** @param {string} noun */
+const unreadNumber = (noun) =>
+	`could not read the issue number of a gh issue edit — ${noun} allowed unchecked`;
 
 /**
  * @typedef {object} Edit
  * @property {Run} run
  * @property {string[]} labels
+ * @property {string[]} removed
  * @property {string[]} numbers
  * @property {Body} body
  * @property {boolean} unreadable
@@ -774,6 +842,12 @@ const EDIT_READS = new Map([
 			pushLabel(edit.run, edit.labels, value);
 		},
 	],
+	[
+		"--remove-label",
+		(/** @type {Edit} */ edit, /** @type {string} */ value) => {
+			pushLabel(edit.run, edit.removed, value);
+		},
+	],
 	["--body", editBody],
 	["-b", editBody],
 	["--body-file", editBodyFile],
@@ -793,6 +867,7 @@ function scanEdit(run, args, repo) {
 	const edit = {
 		run,
 		labels: [],
+		removed: [],
 		numbers: [],
 		body: newBody(),
 		unreadable: false,
@@ -817,15 +892,22 @@ function scanEdit(run, args, repo) {
  * @param {Command} cmd
  * @param {string} number
  * @param {string} repo
+ * @returns {{ body: string, labels: string[] } | null}
  */
-function fetchBody(run, cmd, number, repo) {
+function fetchIssue(run, cmd, number, repo) {
 	const args = ["issue", "view", number];
 	if (repo) args.push("--repo", repo);
-	args.push("--json", "body", "--jq", '.body // ""');
+	args.push("--json", "body,labels");
 	const { ctx } = run;
 	const dir = cmd.cwd && ctx.isDir(cmd.cwd) ? cmd.cwd : ctx.fallbackCwd;
 	try {
-		return trimEndRun(ctx.gh(args, dir), "\n");
+		const got = JSON.parse(ctx.gh(args, dir));
+		return {
+			body: trimEndRun(String(got.body ?? ""), "\n"),
+			labels: (got.labels ?? []).map(
+				(/** @type {{name: string}} */ l) => l.name,
+			),
+		};
 	} catch {
 		return null;
 	}
