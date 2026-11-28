@@ -85,7 +85,6 @@ describe("the shared repo's gc step (#5938)", () => {
 	it(
 		"brings young unreachable loose objects under gc.auto, so its gc prints the warning plain gc --auto prints no more, deleting none",
 		() => {
-			// measured, #5938: 10,000 objects put 37 in objects/17, over ceil(6700/256).
 			const { repo, ids } = repoWithUnreachableBlobs(10_000);
 			expect(git(repo, ["gc", "--auto"]).stderr).toContain(WARNING);
 			const run = runScript(repo);
@@ -115,7 +114,7 @@ describe("the shared repo's gc step (#5938)", () => {
 	);
 
 	it(
-		"leaves the pile loose where gc.cruftPacks is off, so gc would only spill it back",
+		"leaves the pile loose where gc.cruftPacks is off",
 		() => {
 			const { repo, ids } = repoWithUnreachableBlobs(BLOBS_OVER_LOW_GC_AUTO, [
 				["gc.auto", LOW_GC_AUTO],
@@ -133,7 +132,6 @@ describe("the shared repo's gc step (#5938)", () => {
 	it(
 		"leaves a loose count under gc.auto to plain gc --auto",
 		() => {
-			// guess, #5938: 200 blobs stay well under ceil(6700/256) in objects/17.
 			const { repo, ids } = repoWithUnreachableBlobs(200);
 			expect(runScript(repo).status).toBe(0);
 			expect(looseCount(repo)).toBe(ids.length + INIT_COMMIT_AND_TREE);
