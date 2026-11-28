@@ -234,7 +234,6 @@ function pointLink(link, worktree) {
 module.exports = {
 	FETCH_TIMEOUT_MS,
 	LOAD_TIMEOUT_MS,
-	SHA_SHOWN,
 	checkoutOf,
 	fetchVerified,
 	git,

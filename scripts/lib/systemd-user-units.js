@@ -68,6 +68,5 @@ module.exports = {
 	buildEnvironmentLine,
 	enableUserUnits,
 	unquotableFault,
-	userUnitDir,
 	writeUserUnits,
 };

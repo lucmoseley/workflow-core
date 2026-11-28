@@ -7,4 +7,4 @@ const buildLoopComment = (text) => `${LOOP_COMMENT_PREFIX}${text}`;
 const isLoopComment = (body) =>
 	(body ?? "").replace(/^\*\*/, "").startsWith(LOOP_COMMENT_PREFIX);
 
-module.exports = { LOOP_COMMENT_PREFIX, buildLoopComment, isLoopComment };
+module.exports = { buildLoopComment, isLoopComment };

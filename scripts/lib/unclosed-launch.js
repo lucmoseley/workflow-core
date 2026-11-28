@@ -103,7 +103,6 @@ function buildRowPrompt(row, launches) {
 
 module.exports = {
 	buildRowPrompt,
-	buildVerifyPrompt,
 	unclosedLaunchOf,
 	unclosedLaunches,
 };

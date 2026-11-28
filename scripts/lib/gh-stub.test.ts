@@ -79,6 +79,43 @@ it("routes any other call on its whole argv, and wraps a slurped object", () => 
 	expect(JSON.parse(r.stdout)).toEqual([{ number: 7, state: "open" }]);
 });
 
+it("resolves {owner}/{repo} to the repo of the checkout gh runs in, leaving it literal elsewhere", () => {
+	const a = path.join(dir, "a");
+	fs.mkdirSync(path.join(a, "sub"), { recursive: true });
+	fs.mkdirSync(path.join(dir, "ab"));
+	const { gh } = stubGhRoutes(
+		dir,
+		{
+			"repos/o/a/issues?state=open": printed("a"),
+			"repos/{owner}/{repo}/issues?state=open": printed("unresolved"),
+		},
+		{ checkoutRepos: { [a]: "o/a" } },
+	);
+	const answerIn = (cwd: string) =>
+		spawnSync(
+			gh,
+			["api", "repos/{owner}/{repo}/issues", "-X", "GET", "-f", "state=open"],
+			{ cwd, encoding: "utf8" },
+		).stdout;
+	expect(answerIn(path.join(a, "sub"))).toBe("a");
+	expect(answerIn(path.join(dir, "ab"))).toBe("unresolved");
+});
+
+it("routes a call on its own command when its --body quotes another call's", () => {
+	const { gh } = stubGhRoutes(dir, {
+		"issue view 2 *": printed("view"),
+		"issue create *": printed("create"),
+	});
+	const r = call(
+		gh,
+		"issue",
+		"create",
+		"--body",
+		"failed: issue view 2 --json body",
+	);
+	expect(r.stdout).toBe("create");
+});
+
 it("fails a call no key matches, naming it", () => {
 	const { gh } = stubGhRoutes(dir, { "x/issues": GH_LOGGED_OUT });
 	const r = call(gh, "api", "x/pulls");

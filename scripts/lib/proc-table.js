@@ -111,7 +111,6 @@ function ownTree(procs) {
 }
 
 module.exports = {
-	USER_HZ,
 	ageSeconds,
 	ownTree,
 	readProcTable,

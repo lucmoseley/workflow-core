@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GhRun } from "./basis-cited-read.js";
 import {
 	judgedBasisFaults,
-	LAUNCHER_GRACE_MS,
 	readGateWrite,
 	WRITE_BOUND_MS,
 } from "./gate-judge.js";
@@ -328,7 +327,7 @@ describe("a failed call leaves the pattern faults alone, with a reason", () => {
 		expect(r.fallback).toBe("the judge did not answer within 0.5 s");
 	});
 
-	it("a write's bound and the judge's grace end inside the guard's hook limit", () => {
+	it("a write's bound plus a 5 s launcher grace ends inside the guard's hook limit", () => {
 		const hooks = JSON.parse(
 			fs.readFileSync(
 				path.join(__dirname, "..", "..", "hooks", "hooks.json"),
@@ -336,7 +335,7 @@ describe("a failed call leaves the pattern faults alone, with a reason", () => {
 			),
 		);
 		const limitMs = hooks.hooks.PreToolUse[0].hooks[0].timeout * 1000;
-		expect(WRITE_BOUND_MS + LAUNCHER_GRACE_MS).toBeLessThan(limitMs);
+		expect(WRITE_BOUND_MS + 5000).toBeLessThan(limitMs);
 	});
 
 	it("a launch that would not bill the subscription, launching nothing", () => {

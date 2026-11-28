@@ -235,8 +235,6 @@ module.exports = {
 	RUN_BUDGETED: __filename,
 	TIMEOUT_EXIT,
 	KILLED_EXIT,
-	APPARATUS_EXIT,
-	APPARATUS_PREFIX,
 	isRunnerFailure,
 	takeHookPause,
 };

@@ -1,7 +1,9 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { isSignalWord, pgrepSelects, readPgrepArgs } from "./pgrep-args.js";
+import { pgrepSelects, readPgrepArgs } from "./pgrep-args.js";
+
+const dropped = (w: string) => readPgrepArgs(["-u", w, "x"]).pattern === "";
 
 describe("a signal spelled as an option is dropped before the flags are read", () => {
 	it.each([
@@ -19,7 +21,7 @@ describe("a signal spelled as an option is dropped before the flags are read", (
 		"-EXIT",
 		"-DEBUG",
 	])("%s is a signal", (w) => {
-		expect(isSignalWord(w)).toBe(true);
+		expect(dropped(w)).toBe(true);
 	});
 
 	it.each([
@@ -34,7 +36,7 @@ describe("a signal spelled as an option is dropped before the flags are read", (
 		["-IOT", "a name kill -l does not list"],
 		["-stop", "lower case is a flag run"],
 	])("%s — %s — is not", (w) => {
-		expect(isSignalWord(w)).toBe(false);
+		expect(dropped(w)).toBe(false);
 	});
 
 	it("reads -f past a signal whose letters would swallow it", () => {

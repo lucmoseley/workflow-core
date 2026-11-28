@@ -612,5 +612,4 @@ module.exports = {
 	readHeldClean,
 	release,
 	subjectDirtyWhereHeld,
-	takeSubjectLock,
 };
