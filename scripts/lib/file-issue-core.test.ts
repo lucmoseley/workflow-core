@@ -86,6 +86,36 @@ describe("the takes: label", () => {
 	});
 });
 
+describe("a contradicted label pair (#5935)", () => {
+	const alone = (labels: string[]) =>
+		filing(labels, ["--standalone", "a filing-route test"]);
+
+	it("refuses kind:spec with takes:implement with exit 2, naming both and the why, and calls no gh", () => {
+		setUp();
+		const r = run(alone(["kind:spec", "takes:implement"]));
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain(
+			"takes:implement on a kind:spec — a spec is a parent document, not a unit of work",
+		);
+		expect(r.stderr).toContain("Nothing filed.");
+		expect(readGhCalls()).toEqual([]);
+	});
+
+	it("files kind:spec with takes:to-tickets unchanged", () => {
+		setUp();
+		const r = run(alone(["kind:spec", "takes:to-tickets"]));
+		expect(r.status).toBe(0);
+		expect(readCreates()).toHaveLength(1);
+	});
+
+	it("files a new wayfinder:map with takes:children: the row needs open steps, and a new map has none", () => {
+		setUp();
+		const r = run(alone(["wayfinder:map", "takes:children"]));
+		expect(r.status).toBe(0);
+		expect(readCreates()).toHaveLength(1);
+	});
+});
+
 describe("the body", () => {
 	it("refuses an empty body with exit 2", () => {
 		setUp();

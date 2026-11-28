@@ -4,6 +4,10 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { runCheck } = require("./lib/check");
 const { isRouteStep } = require("./lib/decision-labels");
+const {
+	contradictionsIn,
+	describePair,
+} = require("./lib/label-contradictions");
 const { worktreeRoot } = require("./lib/host-root");
 const {
 	resolveGate,
@@ -124,30 +128,6 @@ const RULES = [
 		parent: "kind:spec",
 		wants: (/** @type {string[]} */ l) => l.includes("kind:ticket"),
 		needs: "kind:ticket",
-	},
-];
-
-const CONTRADICTIONS = [
-	{
-		has: "kind:spec",
-		takes: takesLabel("implement"),
-		why: "a spec is a parent document, not a unit of work",
-	},
-	{
-		has: "kind:spec",
-		takes: takesLabel("to-spec"),
-		why: "it is already a spec",
-	},
-	{
-		has: "wayfinder:map",
-		takes: CHILDREN_LABEL,
-		when: (/** @type {{ openSteps: number }} */ s) => s.openSteps > 0,
-		why: "/wayfinder works the map itself while any open child carries a wayfinder:<type>",
-	},
-	{
-		has: "manual-finding",
-		takes: HUMAN_LABEL,
-		why: "a full manual-sync run discharges it, inside Claude Code",
 	},
 ];
 
@@ -289,19 +269,13 @@ function checkTakesCount(own, raise) {
 
 /** @param {string[]} own @param {number} openSteps @param {Raise} raise */
 function checkContradictions(own, openSteps, raise) {
-	const steps = { openSteps };
-	for (const c of CONTRADICTIONS)
-		if (
-			own.includes(c.has) &&
-			own.includes(c.takes) &&
-			(!c.when || c.when(steps))
-		)
-			raise(
-				"FAIL",
-				"CONTRADICTED",
-				`${c.takes} on a ${c.has} — ${c.why}`,
-				"change whichever of the two is wrong",
-			);
+	for (const c of contradictionsIn(own, { openSteps }))
+		raise(
+			"FAIL",
+			"CONTRADICTED",
+			describePair(c),
+			"change whichever of the two is wrong",
+		);
 }
 
 /** @param {any} iss @param {string[]} own @param {Raise} raise */

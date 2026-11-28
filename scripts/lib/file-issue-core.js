@@ -1,6 +1,11 @@
 const path = require("node:path");
 const { flagValue, parse, CliExit } = require("./cli-args.js");
 const { isRouteStep } = require("./decision-labels.js");
+const {
+	NEW_ISSUE,
+	contradictionsIn,
+	describePair,
+} = require("./label-contradictions.js");
 const { parseErrLine, ghApiSlurp } = require("./gh.js");
 const { buildDistinctFromHint } = require("./similar-titles.js");
 const {
@@ -358,6 +363,8 @@ function run(io, ports, parsed) {
 function checkFiling(io, ports, parsed) {
 	const opts = readOpts(io, parsed);
 	if (isStop(opts)) return opts;
+	const pairStop = checkContradictions(io, opts.labels);
+	if (pairStop) return pairStop;
 	const body = readBody(io, ports, /** @type {string} */ (opts.bodyFile));
 	if (isStop(body)) return body;
 	if (!body.trim())
@@ -570,6 +577,20 @@ function checkBody(io, ports, labels, body) {
 	if (checks.refusals.length > 0)
 		return io.fail(`Nothing filed: ${checks.refusals.join(" ")}`, 2);
 	return null;
+}
+
+/**
+ * @param {Streams} io
+ * @param {string[]} labels
+ * @returns {Stop | null}
+ */
+function checkContradictions(io, labels) {
+	const met = contradictionsIn(labels, NEW_ISSUE);
+	if (met.length === 0) return null;
+	return io.fail(
+		`${met.map(describePair).join("; ")}. Change whichever of the two is wrong (${docPath("agents/triage-labels.md")}). Nothing filed.`,
+		2,
+	);
 }
 
 /**

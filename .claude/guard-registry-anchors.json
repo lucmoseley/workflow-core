@@ -19,7 +19,7 @@
 	"scripts/check-idle-efforts.js": "ec04ed5bd497cf33",
 	"scripts/check-interop-latency.js": "6937f6acd7035292",
 	"scripts/check-issue-cycles.js": "959dc946c8fb739f",
-	"scripts/check-issue-labels.js": "edf171d9523de056",
+	"scripts/check-issue-labels.js": "3382b7456a6f13f6",
 	"scripts/check-jev-flags.js": "c19f51dd8b11324b",
 	"scripts/check-kernel-stall.js": "d2611977436d2427",
 	"scripts/check-lockfile-sync.js": "72a2139e8472739d",
