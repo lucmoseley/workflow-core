@@ -21,7 +21,7 @@ const {
 } = require("./refill-seats.js");
 const { DAY_MS } = require("./retained-jsonl.js");
 const { hasResetPassed } = require("./usage-cache.js");
-const { LOGGED_OUT } = require("./usage-probe.js");
+const { LOGGED_OUT } = require("./probe-outcome.js");
 
 /** @typedef {import("./refill-decide.js").SeatReading} SeatReading */
 /** @typedef {import("./refill-decide.js").SizedSeat} SizedSeat */
@@ -151,13 +151,13 @@ const sizeParkerSeats = (seats, parkers, sizeOf) =>
  *   typedSeat: string|null,
  *   sizeAll?: boolean,
  *   tries: {triedAt: Record<string, number>, now: number},
- *   loggedOut?: LoggedOut,
+ *   loggedOut: LoggedOut,
  * }} io
  * @returns {{seats: SizedSeat[], probes: Probe[]}}
  */
 function readSizedSeats(
 	slots,
-	{ read, probe, sizeOf, typedSeat, sizeAll = false, tries, loggedOut = {} },
+	{ read, probe, sizeOf, typedSeat, sizeAll = false, tries, loggedOut },
 ) {
 	/** @type {Map<string, string>} */
 	const usage = new Map();
@@ -175,9 +175,7 @@ function readSizedSeats(
 	const readOrdered = () => {
 		const out = loggedOutAfter(loggedOut, probes, tries.now);
 		return orderPlanSeats(
-			read(usage).map((r) =>
-				r.seat in out ? { ...r, loggedOut: /** @type {const} */ (true) } : r,
-			),
+			read(usage).map((r) => markLoggedOut(r, out)),
 			typedSeat,
 		);
 	};
@@ -266,7 +264,10 @@ const seatTriedAfter = (
 
 /** @typedef {Record<string, number>} LoggedOut */
 
-const SIGNED_IN = ["stopped", "finished", STAMP_UNMOVED];
+const SIGNED_IN = ["stopped", "finished"];
+
+/** @param {Probe} p */
+const probeKindOf = (p) => p.outcome.replace(/ .*/s, "");
 
 /**
  * @param {LoggedOut} loggedOut
@@ -277,10 +278,19 @@ const SIGNED_IN = ["stopped", "finished", STAMP_UNMOVED];
 function loggedOutAfter(loggedOut, probes, now) {
 	const next = { ...loggedOut };
 	for (const p of probes)
-		if (p.outcome === LOGGED_OUT) next[p.seat] ??= now;
-		else if (SIGNED_IN.includes(p.outcome)) delete next[p.seat];
+		if (probeKindOf(p) === LOGGED_OUT) next[p.seat] ??= now;
+		else if (SIGNED_IN.includes(probeKindOf(p))) delete next[p.seat];
 	return next;
 }
+
+/**
+ * @template {SeatReading} R
+ * @param {R} reading
+ * @param {LoggedOut} loggedOut
+ * @returns {R}
+ */
+const markLoggedOut = (reading, loggedOut) =>
+	reading.seat in loggedOut ? { ...reading, loggedOut: true } : reading;
 
 /**
  * @param {LoggedOut} before
@@ -428,6 +438,7 @@ module.exports = {
 	buildLoggedOutLines,
 	capSizer,
 	loggedOutAfter,
+	markLoggedOut,
 	ceilingsOf,
 	overflowReadings,
 	probeOutcome,

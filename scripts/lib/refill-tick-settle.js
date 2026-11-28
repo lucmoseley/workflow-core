@@ -249,14 +249,19 @@ function buildTickLine(
 	return `${head}${notes.length > 0 ? ` (${notes.join("; ")})` : ""}`;
 }
 
-/** @param {import("./refill-decide.js").Decision} d */
-const buildCapHeldLines = (d) =>
+/**
+ * @param {import("./refill-decide.js").Decision} d
+ * @param {import("./refill-decide.js").SizedSeat[]} seats
+ */
+const buildCapHeldLines = (d, seats) =>
 	"stop" in d
 		? []
 		: (d.capHeld ?? []).map(({ line, seat }) =>
 				buildResumeWaitLine(
 					line,
-					`the cap on ${buildSeatName(seat)} has no fit left`,
+					seats.some((s) => s.seat === seat && s.loggedOut)
+						? `${buildSeatName(seat)} is logged out`
+						: `the cap on ${buildSeatName(seat)} has no fit left`,
 				),
 			);
 
@@ -454,7 +459,7 @@ function settleTick(
 		resumesDue: dueCount(input),
 		resumesStarted: started,
 	});
-	for (const line of buildCapHeldLines(decision)) io.log(line);
+	for (const line of buildCapHeldLines(decision, input.seats)) io.log(line);
 	io.log(summary);
 	const loggedOut = settleLoggedOut(state.loggedOut, probes, input.now, io.log);
 	const overflowStart = recordOverflowStart(

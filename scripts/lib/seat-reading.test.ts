@@ -284,6 +284,7 @@ function sizedRead(
 		sizeOf,
 		typedSeat: null,
 		tries: NO_TRIES,
+		loggedOut: {},
 	});
 	return { probed, seats };
 }
@@ -522,6 +523,7 @@ describe("a tick's seat read past a seat sized 0 (#2432)", () => {
 			},
 			typedSeat: null,
 			tries: NO_TRIES,
+			loggedOut: {},
 		};
 	}
 
@@ -566,6 +568,7 @@ describe("the launch walk's retry of a seat whose probe failed (#4074)", () => {
 				triedAt: triedMs === undefined ? {} : { a: NOW - triedMs },
 				now: NOW,
 			},
+			loggedOut: {},
 		});
 		return { probed, seats };
 	}
@@ -660,6 +663,7 @@ describe("a move's seat reading (#3734)", () => {
 			},
 			typedSeat: "own",
 			tries: NO_TRIES,
+			loggedOut: {},
 			sizeAll: true,
 		});
 		expect(probed).toEqual([["other"]]);
@@ -687,6 +691,7 @@ describe("a tick's seat read in launch order (#3740)", () => {
 			},
 			typedSeat: "b",
 			tries: NO_TRIES,
+			loggedOut: {},
 		});
 		expect(probed).toEqual([["b"]]);
 		expect(asked).toEqual(["b"]);
@@ -829,6 +834,7 @@ describe("the cap's launch count (#2278)", () => {
 				},
 				typedSeat: null,
 				tries: NO_TRIES,
+				loggedOut: {},
 			});
 			expect(lines).toEqual([]);
 			expect(new Set(sized)).toEqual(new Set([2]));

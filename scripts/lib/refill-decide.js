@@ -33,7 +33,7 @@ const SHORTLIST_FAILED = "shortlist failed in";
 const NO_FREE_SLOT = "no free slot";
 const NO_PLAN_ROOM = "no plan has room right now";
 const FIVE_HOUR_FULL = "the 5-hour bar is full on";
-const LOGGED_OUT_ON = "logged out:";
+const LOGGED_OUT_SEATS = "logged out:";
 const LIMIT_HELD_WAIT =
 	"every seat is spent; a limit-held session waits on one";
 const RESUME_DUE_WAIT = "every seat is spent; a resume is due";
@@ -452,7 +452,7 @@ function buildPlanWait(noRoom, loggedOut, fiveHour) {
 			NO_PLAN_ROOM,
 			[
 				...(loggedOut.length > 0
-					? [`; ${LOGGED_OUT_ON} ${loggedOut.join(", ")}`]
+					? [`; ${LOGGED_OUT_SEATS} ${loggedOut.join(", ")}`]
 					: []),
 				...(fiveHour.length > 0 ? [`; ${FIVE_HOUR_FULL}${fiveHourText}`] : []),
 			].join(""),

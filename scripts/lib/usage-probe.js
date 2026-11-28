@@ -2,13 +2,13 @@ const { spawn } = require("node:child_process");
 const { readAllowance, isTrustworthy } = require("./allowance.js");
 const { killGroup } = require("./grouped-child.js");
 const { launchAuthRefusal, NOT_LOGGED_IN } = require("./launch-auth.js");
+const { LOGGED_OUT } = require("./probe-outcome.js");
 const { buildSeatEnv } = require("./seat-claude.js");
 const { readUsageCache } = require("./usage-cache.js");
 
 /** The probe's ceiling: the dispatcher's `timeout 120` it replaced, itself a guess (#2306). */
 const PROBE_TIMEOUT_MS = 120_000;
 const OUTCOME_PREFIX = "usage probe: ";
-const LOGGED_OUT = /** @type {const} */ ("logged-out");
 
 /** @type {Record<ProbeOutcome, number>} */
 const EXIT = {
@@ -112,7 +112,6 @@ async function probeUsage({
 module.exports = {
 	probeUsage,
 	EXIT,
-	LOGGED_OUT,
 	OUTCOME_PREFIX,
 	PROBE_ARGV,
 	PROBE_CWD,

@@ -4,12 +4,8 @@ const { listedAgents, readAgentsAfterBoot } = require("./agent-liveness.js");
 const { readCurrentBootId } = require("./arbiter-proc.js");
 const { readRegistryAgents } = require("./registry-agents.js");
 const { readActsBy, readLastActAt } = require("./arbiter-store.js");
-const {
-	EXIT,
-	LOGGED_OUT,
-	PROBE_CWD,
-	PROBE_TIMEOUT_MS,
-} = require("./usage-probe.js");
+const { LOGGED_OUT } = require("./probe-outcome.js");
+const { EXIT, PROBE_CWD, PROBE_TIMEOUT_MS } = require("./usage-probe.js");
 const { hasSeatRunSince } = require("./project-dirs.js");
 const { projectSlug } = require("./project-slug.js");
 const { printsWeek, readAllowance } = require("./allowance.js");
