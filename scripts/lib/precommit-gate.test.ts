@@ -567,7 +567,7 @@ describe("the library and the hook", () => {
 describe("the hook's index hold on a real commit (#5934)", () => {
 	const commitFixture = defineCommitFixture();
 
-	function commit(gitleaks: string) {
+	function commit(gitleaksBody: string, local?: string) {
 		const c = commitFixture("index-hold-");
 		temps.push(c.fx.dir);
 		fs.writeFileSync(
@@ -576,14 +576,25 @@ describe("the hook's index hold on a real commit (#5934)", () => {
 		);
 		fs.writeFileSync(path.join(c.wt.wt, "notes.txt"), "a restaged note\n");
 		const stub = path.join(c.fx.dir, "bin", "gitleaks");
-		fs.writeFileSync(stub, `#!/bin/sh\n${gitleaks}\n`, { mode: 0o755 });
+		fs.writeFileSync(stub, `#!/bin/sh\n${gitleaksBody}\n`, { mode: 0o755 });
+		if (local !== undefined) {
+			fs.mkdirSync(path.join(c.wt.wt, ".husky"), { recursive: true });
+			fs.writeFileSync(path.join(c.wt.wt, ".husky", "pre-commit.local"), local);
+		}
 		const r = spawnSync("sh", [path.join(ROOT, ".husky", "pre-commit")], {
 			cwd: c.wt.wt,
 			env: { ...c.env, WFC_GITLEAKS: stub },
 			encoding: "utf8",
 		});
 		const staged = c.wt.git("show", ":notes.txt");
-		return { code: r.status, output: `${r.stdout}${r.stderr}`, staged };
+		const stamp = path.join(c.wt.gitDir, "wfc-precommit-stamp");
+		return {
+			code: r.status,
+			output: `${r.stdout}${r.stderr}`,
+			staged,
+			stamp: fs.existsSync(stamp) ? fs.readFileSync(stamp, "utf8").trim() : "",
+			tree: c.wt.git("write-tree").trim(),
+		};
 	}
 
 	it("passes a commit check_staged restaged, the restage inside the mark", () => {
@@ -593,10 +604,18 @@ describe("the hook's index hold on a real commit (#5934)", () => {
 		expect(staged).toBe("a restaged note\n");
 	});
 
-	it("refuses a commit a step after the mark staged a path into, naming it", () => {
+	it("refuses a commit when a gate after the mark stages a path, naming the path", () => {
 		const { code, output } = commit("echo x > stray && git add stray");
 		expect(output).toContain("changed what this commit stages");
 		expect(output).toContain("  A\tstray");
 		expect(code).toBe(1);
+	});
+
+	it("passes a path pre-commit.local stages, stamping the tree the gates judged rather than the one it left", () => {
+		const r = commit("exit 0", "echo y > late && git add late\n");
+		expect(r.output).not.toContain("changed what this commit stages");
+		expect(r.code).toBe(0);
+		expect(r.stamp).not.toBe("");
+		expect(r.stamp).not.toBe(r.tree);
 	});
 });
