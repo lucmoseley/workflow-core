@@ -297,17 +297,19 @@ function readTableHistory(root, since, cursor) {
 	 * @returns {import("./morning-review.js").TableCommit}
 	 */
 	const readCommit = (line, side, file) => {
-		const m = LOG_LINE.exec(line);
+		const m = LOG_LINE.exec(line.trimEnd());
 		if (!m) throw new Error(`unreadable log line: ${line}`);
-		const parents = (m[3] ?? "").split(" ").filter(Boolean);
-		const base =
+		const parents = requiredGroup(m, 3, LOG_LINE).split(" ").filter(Boolean);
+		const mergeBases =
 			parents.length > 1
-				? gitAnswer(["merge-base", "--octopus", ...parents])?.trim()
-				: undefined;
+				? (gitAnswer(["merge-base", "--octopus", "--all", ...parents]) ?? "")
+						.split("\n")
+						.filter(Boolean)
+				: [];
 		return {
 			sha: requiredGroup(m, 2, LOG_LINE),
 			side,
-			base: base ? textAt(base, file) : null,
+			mergeBases: mergeBases.map((b) => textAt(b, file)),
 			parents: parents.map((p) => textAt(p, file)),
 			after: textAt(requiredGroup(m, 1, LOG_LINE), file),
 		};

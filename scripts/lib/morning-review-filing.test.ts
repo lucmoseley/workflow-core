@@ -300,6 +300,17 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 		expect(section).toContain(`job \`Fourth\` — ${onSide}`);
 	});
 
+	it("lists the rows of a table added in the repo's root commit, whose log line carries no parent (#5959)", async () => {
+		seed([]);
+		const { table, commit } = tableRepo();
+		const sha = commit(table(row("First")), ago(1));
+		const r = await file({ dryRun: true });
+		expect(r.status).toBe(0);
+		expect(primitivesSection(r.stdout)).toContain(
+			`local row added: \`'First'\` — job \`First\` — ${sha}`,
+		);
+	});
+
 	it("lists a merge once, for the row it writes by hand in a conflict, not for a side it kept or a change it merged clean (#5959)", async () => {
 		seed([]);
 		const { git, table, commit } = tableRepo();
