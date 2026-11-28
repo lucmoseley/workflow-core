@@ -34,7 +34,7 @@ const HOLDING_ON =
 	"**Gated on:** 368 post-change stays recorded — abandon if: the change is reverted";
 const MALFORMED_ON = "**Gated on:** 368 post-change stays recorded";
 
-const unit = ({
+const buildUnit = ({
 	state = "open",
 	labels = ["kind:ticket", "takes:implement"],
 	body = UNMET,
@@ -69,7 +69,7 @@ const transcriptAt = (tokens: number) => {
 };
 
 const reasonFor = (
-	routes: Record<string, RouteAnswer> = { [AT]: unit() },
+	routes: Record<string, RouteAnswer> = { [AT]: buildUnit() },
 	{
 		claim = true,
 		message = "Done.\n\nresult: slice one landed",
@@ -116,7 +116,7 @@ describe("a claimed unfinished build unit", () => {
 		["both gate lines, which gate nothing", `${HOLDING_UNTIL}\n${HOLDING_ON}`],
 	])("refuses where the unit carries %s", (_, gate) => {
 		expect(
-			reasonFor({ [AT]: unit({ body: `${UNMET}\n${gate}\n` }) }),
+			reasonFor({ [AT]: buildUnit({ body: `${UNMET}\n${gate}\n` }) }),
 		).toContain(`#${UNIT}`);
 	});
 
@@ -136,23 +136,23 @@ describe("a stop it allows", () => {
 	});
 
 	it.each([
-		["parked", unit({ labels: ["kind:ticket", "parked"] })],
-		["closed", unit({ state: "closed" })],
-		["finished", unit({ body: "## Acceptance criteria\n\n- [x] one\n" })],
+		["parked", buildUnit({ labels: ["kind:ticket", "parked"] })],
+		["closed", buildUnit({ state: "closed" })],
+		["finished", buildUnit({ body: "## Acceptance criteria\n\n- [x] one\n" })],
 		[
 			"waived on its open criterion",
-			unit({
+			buildUnit({
 				body: "## Acceptance criteria\n\n- [ ] two **waived:** out of scope\n",
 			}),
 		],
-		["not a kind:ticket", unit({ labels: ["wayfinder:map"] })],
+		["not a kind:ticket", buildUnit({ labels: ["wayfinder:map"] })],
 		[
 			"held by its `**Gated until:**` line",
-			unit({ body: `${UNMET}\n${HOLDING_UNTIL}\n` }),
+			buildUnit({ body: `${UNMET}\n${HOLDING_UNTIL}\n` }),
 		],
 		[
 			"held by its `**Gated on:**` line",
-			unit({ body: `${UNMET}\n${HOLDING_ON}\n` }),
+			buildUnit({ body: `${UNMET}\n${HOLDING_ON}\n` }),
 		],
 	])("allows where the unit is %s", (_, answer) => {
 		expect(reasonFor({ [AT]: answer })).toBe("");

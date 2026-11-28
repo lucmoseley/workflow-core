@@ -18,7 +18,7 @@ const {
 
 let root: string;
 
-const tracked = (files: string[]) => ({ ok: true, files });
+const buildTracked = (files: string[]) => ({ ok: true, files });
 const trackedFailed = { ok: false, error: "git ls-files: not a repository" };
 
 const put = (
@@ -178,7 +178,7 @@ describe("the store", () => {
 		lookupAll(
 			root,
 			[{ number: 7, body: "a body" }],
-			tracked(["scripts/new.js"]),
+			buildTracked(["scripts/new.js"]),
 		);
 		const raw = JSON.parse(
 			fs.readFileSync(path.join(cacheDir(root), "7.json"), "utf8"),
@@ -189,10 +189,10 @@ describe("the store", () => {
 });
 
 describe("lookupAll on one issue", () => {
-	const issue = (number: number, body: string) => ({ number, body });
+	const buildIssue = (number: number, body: string) => ({ number, body });
 	const lookupOne = (
 		i: { number: number; body: string },
-		t: typeof trackedFailed | ReturnType<typeof tracked>,
+		t: typeof trackedFailed | ReturnType<typeof buildTracked>,
 	) => {
 		const { warm, cold } = lookupAll(root, [i], t);
 		return warm.length > 0 ? { state: "hit", ...warm[0] } : cold[0];
@@ -200,25 +200,29 @@ describe("lookupAll on one issue", () => {
 
 	it("hits when the body still hashes to the stored key", () => {
 		put(7, "a body", { writeSet: ["scripts/a.js"], trackedAtDerive: [] });
-		const r = lookupOne(issue(7, "a body"), tracked([]));
+		const r = lookupOne(buildIssue(7, "a body"), buildTracked([]));
 		expect(r.state).toBe("hit");
 		expect(r.writeSet).toEqual(["scripts/a.js"]);
 	});
 
 	it("hits through a tick", () => {
 		put(7, "- [ ] one");
-		expect(lookupOne(issue(7, "- [x] one"), tracked([])).state).toBe("hit");
+		expect(lookupOne(buildIssue(7, "- [x] one"), buildTracked([])).state).toBe(
+			"hit",
+		);
 	});
 
 	it("misses when the body was really edited", () => {
 		put(7, "a body");
-		expect(lookupOne(issue(7, "a different body"), tracked([])).state).toBe(
-			"body-changed",
-		);
+		expect(
+			lookupOne(buildIssue(7, "a different body"), buildTracked([])).state,
+		).toBe("body-changed");
 	});
 
 	it("misses when there is no entry at all", () => {
-		expect(lookupOne(issue(7, "a body"), tracked([])).state).toBe("cold");
+		expect(lookupOne(buildIssue(7, "a body"), buildTracked([])).state).toBe(
+			"cold",
+		);
 	});
 
 	it("re-derives an entry whose path was renamed out from under it", () => {
@@ -226,7 +230,10 @@ describe("lookupAll on one issue", () => {
 			writeSet: ["scripts/old-name.js"],
 			trackedAtDerive: ["scripts/old-name.js"],
 		});
-		const r = lookupOne(issue(7, "a body"), tracked(["scripts/new-name.js"]));
+		const r = lookupOne(
+			buildIssue(7, "a body"),
+			buildTracked(["scripts/new-name.js"]),
+		);
 		expect(r.state).toBe("path-gone");
 		expect(r.gonePaths).toEqual(["scripts/old-name.js"]);
 	});
@@ -236,14 +243,17 @@ describe("lookupAll on one issue", () => {
 			writeSet: ["scripts/not-yet.js"],
 			trackedAtDerive: [],
 		});
-		const r = lookupOne(issue(7, "a body"), tracked([]));
+		const r = lookupOne(buildIssue(7, "a body"), buildTracked([]));
 		expect(r.state).toBe("hit");
 		expect(readEntry(root, 7).trackedAtDerive).toEqual([]);
 	});
 
 	it("promotes a path the issue has since created into the rename check", () => {
 		put(7, "a body", { writeSet: ["scripts/new.js"], trackedAtDerive: [] });
-		const r = lookupOne(issue(7, "a body"), tracked(["scripts/new.js"]));
+		const r = lookupOne(
+			buildIssue(7, "a body"),
+			buildTracked(["scripts/new.js"]),
+		);
 		expect(r.state).toBe("hit");
 		expect(r.trackedAtDerive).toEqual(["scripts/new.js"]);
 	});
@@ -253,13 +263,13 @@ describe("lookupAll on one issue", () => {
 			writeSet: ["scripts/a.js"],
 			trackedAtDerive: ["scripts/a.js"],
 		});
-		lookupOne(issue(7, "a body"), tracked(["scripts/a.js"]));
+		lookupOne(buildIssue(7, "a body"), buildTracked(["scripts/a.js"]));
 		expect(readEntry(root, 7).trackedAtDerive).toEqual(["scripts/a.js"]);
 	});
 
 	it("promotes nothing when git could not list the tree", () => {
 		put(7, "a body", { writeSet: ["scripts/new.js"], trackedAtDerive: [] });
-		lookupOne(issue(7, "a body"), trackedFailed);
+		lookupOne(buildIssue(7, "a body"), trackedFailed);
 		expect(readEntry(root, 7).trackedAtDerive).toEqual([]);
 	});
 
@@ -268,14 +278,14 @@ describe("lookupAll on one issue", () => {
 			writeSet: ["scripts/a.js"],
 			trackedAtDerive: ["scripts/a.js"],
 		});
-		const r = lookupOne(issue(7, "a body"), trackedFailed);
+		const r = lookupOne(buildIssue(7, "a body"), trackedFailed);
 		expect(r.state).toBe("hit");
 		expect(r.unrevalidated).toBe(true);
 	});
 
 	it("hits without git where the entry claims no tracked path to revalidate", () => {
 		put(7, "a body", { writeSet: [], trackedAtDerive: [] });
-		expect(lookupOne(issue(7, "a body"), trackedFailed).state).toBe("hit");
+		expect(lookupOne(buildIssue(7, "a body"), trackedFailed).state).toBe("hit");
 	});
 });
 
@@ -290,14 +300,14 @@ describe("lookupAll", () => {
 				{ number: 2, body: "two" },
 				{ number: 3, body: "three edited" },
 			],
-			tracked([]),
+			buildTracked([]),
 		);
 		expect(r.warm.map((w: { number: number }) => w.number)).toEqual([1]);
 		expect(r.cold.map((c: { number: number }) => c.number)).toEqual([2, 3]);
 	});
 
 	it("gives every cold issue its body hash, so the deriver can store one back", () => {
-		const r = lookupAll(root, [{ number: 2, body: "two" }], tracked([]));
+		const r = lookupAll(root, [{ number: 2, body: "two" }], buildTracked([]));
 		expect(r.cold[0].bodyHash).toBe(bodyHash("two"));
 	});
 
@@ -309,7 +319,7 @@ describe("lookupAll", () => {
 				{ number: 2, body: "two" },
 				{ number: 3, body: "three edited" },
 			],
-			tracked([]),
+			buildTracked([]),
 		);
 		expect(r.cold.find((c: { number: number }) => c.number === 2).state).toBe(
 			"cold",
@@ -326,14 +336,14 @@ describe("promotion of a path created after derive time", () => {
 		lookupAll(
 			root,
 			[{ number: 7, body: "a body" }],
-			tracked(["scripts/new.js"]),
+			buildTracked(["scripts/new.js"]),
 		);
 		expect(readEntry(root, 7).trackedAtDerive).toEqual(["scripts/new.js"]);
 		expect(
 			lookupAll(
 				root,
 				[{ number: 7, body: "a body" }],
-				tracked(["scripts/moved.js"]),
+				buildTracked(["scripts/moved.js"]),
 			).cold[0].state,
 		).toBe("path-gone");
 	});
@@ -348,7 +358,7 @@ describe("promotion of a path created after derive time", () => {
 		lookupAll(
 			root,
 			[{ number: 7, body: "a body" }],
-			tracked(["scripts/new.js"]),
+			buildTracked(["scripts/new.js"]),
 		);
 		expect(readEntry(root, 7).derivedAt).toBe(derivedAt);
 	});
@@ -361,7 +371,7 @@ describe("promotion of a path created after derive time", () => {
 		lookupAll(
 			root,
 			[{ number: 7, body: "a body" }],
-			tracked(["scripts/a.js", "scripts/new.js"]),
+			buildTracked(["scripts/a.js", "scripts/new.js"]),
 		);
 		expect(readEntry(root, 7).trackedAtDerive).toEqual([
 			"scripts/a.js",
@@ -374,7 +384,7 @@ describe("promotion of a path created after derive time", () => {
 		const r = lookupAll(
 			root,
 			[{ number: 7, body: "a body" }],
-			tracked(["scripts/new.js"]),
+			buildTracked(["scripts/new.js"]),
 		);
 		expect(r.warm[0].trackedAtDerive).toEqual(["scripts/new.js"]);
 	});
@@ -386,7 +396,7 @@ describe("promotion of a path created after derive time", () => {
 			const r = lookupAll(
 				root,
 				[{ number: 7, body: "a body" }],
-				tracked(["scripts/new.js"]),
+				buildTracked(["scripts/new.js"]),
 			);
 			expect(r.warm.map((w: { number: number }) => w.number)).toEqual([7]);
 			expect(r.warm[0].trackedAtDerive).toEqual([]);
@@ -414,7 +424,7 @@ describe("promotion of a path created after derive time", () => {
 			const r = lookupAll(
 				root,
 				[{ number: 7, body: "a body" }],
-				tracked(["scripts/new.js"]),
+				buildTracked(["scripts/new.js"]),
 			);
 			expect(reads).toBeGreaterThanOrEqual(2);
 			expect(r.warm[0].trackedAtDerive).toEqual([]);
@@ -435,7 +445,7 @@ describe("promotion of a path created after derive time", () => {
 		lookupAll(
 			root,
 			[{ number: 7, body: "a body" }],
-			tracked(["scripts/new.js"]),
+			buildTracked(["scripts/new.js"]),
 		);
 		const e = readEntry(root, 7);
 		expect(e.trackedAtDerive).toEqual(["scripts/new.js"]);
@@ -568,7 +578,11 @@ describe("the provisional flag (mantahostels#1001)", () => {
 			writeSet: ["scripts/a.js"],
 			trackedAtDerive: [],
 		});
-		lookupAll(root, [{ number: 1, body: "one" }], tracked(["scripts/a.js"]));
+		lookupAll(
+			root,
+			[{ number: 1, body: "one" }],
+			buildTracked(["scripts/a.js"]),
+		);
 		expect(readEntry(root, 1).provisional).toBe(true);
 		expect(readEntry(root, 1).trackedAtDerive).toEqual(["scripts/a.js"]);
 	});
@@ -579,7 +593,11 @@ describe("the provisional flag (mantahostels#1001)", () => {
 		const e = JSON.parse(fs.readFileSync(file, "utf8"));
 		delete e.provisional;
 		fs.writeFileSync(file, JSON.stringify(e));
-		const { warm } = lookupAll(root, [{ number: 1, body: "one" }], tracked([]));
+		const { warm } = lookupAll(
+			root,
+			[{ number: 1, body: "one" }],
+			buildTracked([]),
+		);
 		expect(warm[0].provisional).toBe(false);
 	});
 

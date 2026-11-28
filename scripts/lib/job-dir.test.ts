@@ -13,12 +13,12 @@ interface Where {
 
 const braced = (name: string) => `\${${name}}`;
 
-const where = ({ jobDir, cwd }: Where) => ({
+const buildWhere = ({ jobDir, cwd }: Where) => ({
 	pwd: cwd ?? "/",
 	jobDir: jobDir ?? "",
 });
 
-const isJobDir = (p: string, w: Where = {}) => twin.isJobDir(p, where(w));
+const isJobDir = (p: string, w: Where = {}) => twin.isJobDir(p, buildWhere(w));
 
 describe("isJobDir", () => {
 	describe("the unexpanded spelling, which survives with no variable at all", () => {
@@ -127,7 +127,7 @@ describe("isJobDir", () => {
 });
 
 const jobRel = (p: string, jobDir?: string, cwd?: string) =>
-	twin.jobRel(p, where({ jobDir, cwd }));
+	twin.jobRel(p, buildWhere({ jobDir, cwd }));
 
 // #1139
 describe("jobRel — where under the job directory a path sits", () => {

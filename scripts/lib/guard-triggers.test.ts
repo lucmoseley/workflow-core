@@ -22,11 +22,11 @@ beforeAll(() => {
 	guardDirs = [dir];
 });
 
-function settings(hooks: unknown) {
+function buildSettings(hooks: unknown) {
 	return { hooks } as Record<string, unknown>;
 }
 
-function pre(matcher: string, command: string, ifClause?: string) {
+function buildPre(matcher: string, command: string, ifClause?: string) {
 	return {
 		matcher,
 		hooks: [ifClause ? { command, if: ifClause } : { command }],
@@ -35,7 +35,7 @@ function pre(matcher: string, command: string, ifClause?: string) {
 
 function guardedBy(ifClause: unknown) {
 	const row = triggerTable(
-		settings({
+		buildSettings({
 			PreToolUse: [
 				{
 					matcher: "Bash",
@@ -105,13 +105,13 @@ describe("an if clause's shape", () => {
 describe("triggerTable — which guards get a row", () => {
 	it("keeps deny-capable PreToolUse guards and drops the rest", () => {
 		const table = triggerTable(
-			settings({
+			buildSettings({
 				PreToolUse: [
-					pre("Bash", "scripts/denier.sh"),
-					pre("Bash", "scripts/warner.sh"),
+					buildPre("Bash", "scripts/denier.sh"),
+					buildPre("Bash", "scripts/warner.sh"),
 				],
-				PostToolUse: [pre("Bash", "scripts/denier.sh")],
-				Stop: [pre("", "scripts/denier.sh")],
+				PostToolUse: [buildPre("Bash", "scripts/denier.sh")],
+				Stop: [buildPre("", "scripts/denier.sh")],
 			}),
 			guardDirs,
 		);
@@ -121,10 +121,10 @@ describe("triggerTable — which guards get a row", () => {
 
 	it("merges two registrations of one script into one row", () => {
 		const table = triggerTable(
-			settings({
+			buildSettings({
 				PreToolUse: [
-					pre("Bash", "scripts/denier.sh", "Bash(npm *)"),
-					pre("Read", "scripts/denier.sh"),
+					buildPre("Bash", "scripts/denier.sh", "Bash(npm *)"),
+					buildPre("Read", "scripts/denier.sh"),
 				],
 			}),
 			guardDirs,
@@ -134,15 +134,15 @@ describe("triggerTable — which guards get a row", () => {
 	});
 
 	it("returns an empty table on settings with no hooks at all", () => {
-		expect(triggerTable(settings(undefined), guardDirs).size).toBe(0);
+		expect(triggerTable(buildSettings(undefined), guardDirs).size).toBe(0);
 	});
 });
 
 describe("triggerTable — scope (mantahostels#3350)", () => {
-	const both = settings({
+	const both = buildSettings({
 		PreToolUse: [
-			pre("Bash", "scripts/denier.sh", "Bash(git *)"),
-			pre("Bash", "scripts/warner.sh", "Bash(npm *)"),
+			buildPre("Bash", "scripts/denier.sh", "Bash(git *)"),
+			buildPre("Bash", "scripts/warner.sh", "Bash(npm *)"),
 		],
 	});
 
@@ -175,7 +175,9 @@ describe("triggerTable — scope (mantahostels#3350)", () => {
 
 	it("marks a non-deny guard unknown on an unreadable `if`, never zero", () => {
 		const table = triggerTable(
-			settings({ PreToolUse: [pre("Bash", "scripts/warner.sh", "nonsense")] }),
+			buildSettings({
+				PreToolUse: [buildPre("Bash", "scripts/warner.sh", "nonsense")],
+			}),
 			guardDirs,
 			{ scope: "nondeny" },
 		);
@@ -194,16 +196,16 @@ describe("triggerTable — scope (mantahostels#3350)", () => {
 });
 
 describe("triggerTable — event (mantahostels#3356)", () => {
-	function post(matcher: string, command: string, ifClause?: string) {
+	function buildPost(matcher: string, command: string, ifClause?: string) {
 		return {
 			matcher,
 			hooks: [ifClause ? { command, if: ifClause } : { command }],
 		};
 	}
 
-	const mixed = settings({
-		PreToolUse: [pre("Bash", "scripts/denier.sh", "Bash(git *)")],
-		PostToolUse: [post("Bash", "scripts/warner.sh", "Bash(gh *)")],
+	const mixed = buildSettings({
+		PreToolUse: [buildPre("Bash", "scripts/denier.sh", "Bash(git *)")],
+		PostToolUse: [buildPost("Bash", "scripts/warner.sh", "Bash(gh *)")],
 	});
 
 	it("reads PreToolUse alone by default", () => {
@@ -232,8 +234,8 @@ describe("triggerTable — event (mantahostels#3356)", () => {
 
 	it("marks a PostToolUse guard unknown on an unreadable `if`, never zero", () => {
 		const table = triggerTable(
-			settings({
-				PostToolUse: [post("Bash", "scripts/warner.sh", "nonsense")],
+			buildSettings({
+				PostToolUse: [buildPost("Bash", "scripts/warner.sh", "nonsense")],
 			}),
 			guardDirs,
 			{ scope: "all", event: "PostToolUse" },
@@ -245,7 +247,7 @@ describe("triggerTable — event (mantahostels#3356)", () => {
 
 	it("calls no PostToolUse guard deny-capable, whatever its source says", () => {
 		const table = triggerTable(
-			settings({ PostToolUse: [post("Bash", "scripts/denier.sh")] }),
+			buildSettings({ PostToolUse: [buildPost("Bash", "scripts/denier.sh")] }),
 			guardDirs,
 			{ scope: "all", event: "PostToolUse" },
 		);
@@ -277,7 +279,9 @@ describe("triggerTable — event (mantahostels#3356)", () => {
 describe("triggerTable — unknown, never zero", () => {
 	it("marks a guard unknown where its `if` is not Tool(pattern)", () => {
 		const table = triggerTable(
-			settings({ PreToolUse: [pre("Bash", "scripts/denier.sh", "git *")] }),
+			buildSettings({
+				PreToolUse: [buildPre("Bash", "scripts/denier.sh", "git *")],
+			}),
 			guardDirs,
 		);
 		expect(table.get("denier.sh")?.unknown).toMatch(/is not Tool\(pattern\)/);
@@ -286,7 +290,9 @@ describe("triggerTable — unknown, never zero", () => {
 	it("reads `*` and an empty matcher as every tool, not as none", () => {
 		for (const wildcard of ["*", ""]) {
 			const row = triggerTable(
-				settings({ PreToolUse: [pre(wildcard, "scripts/denier.sh")] }),
+				buildSettings({
+					PreToolUse: [buildPre(wildcard, "scripts/denier.sh")],
+				}),
 				guardDirs,
 			).get("denier.sh");
 			expect(row?.unknown).toBeNull();
@@ -301,7 +307,9 @@ describe("triggerTable — unknown, never zero", () => {
 		for (const matcher of [undefined, "*", ""]) {
 			const entry = matcher === undefined ? {} : { matcher };
 			const row = triggerTable(
-				settings({ PreToolUse: [{ ...entry, hooks: [{ command: router }] }] }),
+				buildSettings({
+					PreToolUse: [{ ...entry, hooks: [{ command: router }] }],
+				}),
 				guardDirs,
 				{ scope: "all" },
 			).get("guard-bg-job");
@@ -313,8 +321,10 @@ describe("triggerTable — unknown, never zero", () => {
 
 	it("marks a guard unknown where its `if` names a tool alternation", () => {
 		const table = triggerTable(
-			settings({
-				PreToolUse: [pre("Write|Edit", "scripts/denier.sh", "Write|Edit(x)")],
+			buildSettings({
+				PreToolUse: [
+					buildPre("Write|Edit", "scripts/denier.sh", "Write|Edit(x)"),
+				],
 			}),
 			guardDirs,
 		);
@@ -323,7 +333,7 @@ describe("triggerTable — unknown, never zero", () => {
 
 	it("marks a guard unknown where its matcher will not compile", () => {
 		const table = triggerTable(
-			settings({ PreToolUse: [pre("[", "scripts/denier.sh")] }),
+			buildSettings({ PreToolUse: [buildPre("[", "scripts/denier.sh")] }),
 			guardDirs,
 		);
 		expect(table.get("denier.sh")?.unknown).toMatch(/is not a regexp/);
@@ -331,10 +341,10 @@ describe("triggerTable — unknown, never zero", () => {
 
 	it("keeps a guard unknown even where another registration of it reads fine", () => {
 		const table = triggerTable(
-			settings({
+			buildSettings({
 				PreToolUse: [
-					pre("Bash", "scripts/denier.sh"),
-					pre("Bash", "scripts/denier.sh", "not a clause"),
+					buildPre("Bash", "scripts/denier.sh"),
+					buildPre("Bash", "scripts/denier.sh", "not a clause"),
 				],
 			}),
 			guardDirs,
@@ -344,10 +354,10 @@ describe("triggerTable — unknown, never zero", () => {
 
 	it("names every unreadable registration, not just the last (mantahostels#3310)", () => {
 		const table = triggerTable(
-			settings({
+			buildSettings({
 				PreToolUse: [
-					pre("[", "scripts/denier.sh"),
-					pre("Bash", "scripts/denier.sh", "not a clause"),
+					buildPre("[", "scripts/denier.sh"),
+					buildPre("Bash", "scripts/denier.sh", "not a clause"),
 				],
 			}),
 			guardDirs,
@@ -360,10 +370,10 @@ describe("triggerTable — unknown, never zero", () => {
 
 	it("says one reason once where two registrations are unreadable the same way", () => {
 		const table = triggerTable(
-			settings({
+			buildSettings({
 				PreToolUse: [
-					pre("Bash", "scripts/denier.sh", "not a clause"),
-					pre("Read", "scripts/denier.sh", "not a clause"),
+					buildPre("Bash", "scripts/denier.sh", "not a clause"),
+					buildPre("Read", "scripts/denier.sh", "not a clause"),
 				],
 			}),
 			guardDirs,
@@ -375,20 +385,20 @@ describe("triggerTable — unknown, never zero", () => {
 
 describe("firesOn", () => {
 	const trigger = (hooks: unknown) => {
-		const row = triggerTable(settings(hooks), guardDirs).get("denier.sh");
+		const row = triggerTable(buildSettings(hooks), guardDirs).get("denier.sh");
 		if (!row) throw new Error("fixture has no denier.sh row");
 		return row;
 	};
 
 	it("fires on every call a registration with no `if` matches", () => {
-		const t = trigger({ PreToolUse: [pre("Bash", "scripts/denier.sh")] });
+		const t = trigger({ PreToolUse: [buildPre("Bash", "scripts/denier.sh")] });
 		expect(firesOn(t, "Bash", "anything at all")).toBe(true);
 		expect(firesOn(t, "Read", "")).toBe(false);
 	});
 
 	it("narrows to the `if` glob where there is one", () => {
 		const t = trigger({
-			PreToolUse: [pre("Bash", "scripts/denier.sh", "Bash(git *)")],
+			PreToolUse: [buildPre("Bash", "scripts/denier.sh", "Bash(git *)")],
 		});
 		expect(firesOn(t, "Bash", "git status")).toBe(true);
 		expect(firesOn(t, "Bash", "ls")).toBe(false);
@@ -397,9 +407,9 @@ describe("firesOn", () => {
 	it("fires where ANY of several registrations matches", () => {
 		const t = trigger({
 			PreToolUse: [
-				pre("Bash", "scripts/denier.sh", "Bash(*npm *)"),
-				pre("Bash", "scripts/denier.sh", "Bash(*npx *)"),
-				pre("Read|ListAgents", "scripts/denier.sh"),
+				buildPre("Bash", "scripts/denier.sh", "Bash(*npm *)"),
+				buildPre("Bash", "scripts/denier.sh", "Bash(*npx *)"),
+				buildPre("Read|ListAgents", "scripts/denier.sh"),
 			],
 		});
 		expect(firesOn(t, "Bash", "npm run test")).toBe(true);
@@ -410,7 +420,7 @@ describe("firesOn", () => {
 
 	it("matches the matcher as an anchored alternation, not a substring", () => {
 		const t = trigger({
-			PreToolUse: [pre("Agent|Task", "scripts/denier.sh")],
+			PreToolUse: [buildPre("Agent|Task", "scripts/denier.sh")],
 		});
 		expect(firesOn(t, "Agent", "")).toBe(true);
 		expect(firesOn(t, "Task", "")).toBe(true);
@@ -419,7 +429,7 @@ describe("firesOn", () => {
 
 	it("applies an `if`'s glob only to the tool that `if` names", () => {
 		const t = trigger({
-			PreToolUse: [pre("Bash|Read", "scripts/denier.sh", "Bash(git *)")],
+			PreToolUse: [buildPre("Bash|Read", "scripts/denier.sh", "Bash(git *)")],
 		});
 		expect(firesOn(t, "Bash", "git status")).toBe(true);
 		expect(firesOn(t, "Read", "git status")).toBe(false);
@@ -428,8 +438,8 @@ describe("firesOn", () => {
 	it("never fires for an unknown guard even where one registration reads fine", () => {
 		const t = trigger({
 			PreToolUse: [
-				pre("Bash", "scripts/denier.sh"),
-				pre("Bash", "scripts/denier.sh", "nonsense"),
+				buildPre("Bash", "scripts/denier.sh"),
+				buildPre("Bash", "scripts/denier.sh", "nonsense"),
 			],
 		});
 		expect(t.unknown).not.toBeNull();
@@ -438,7 +448,7 @@ describe("firesOn", () => {
 
 	it("never fires for an unknown guard — the caller must report it uncounted", () => {
 		const t = trigger({
-			PreToolUse: [pre("Bash", "scripts/denier.sh", "nonsense")],
+			PreToolUse: [buildPre("Bash", "scripts/denier.sh", "nonsense")],
 		});
 		expect(firesOn(t, "Bash", "anything")).toBe(false);
 	});
@@ -448,10 +458,10 @@ describe("triggerRows", () => {
 	it("reports each guard's matchers, conditions and unconditional routes (mantahostels#3296)", () => {
 		const rows = triggerRows(
 			triggerTable(
-				settings({
+				buildSettings({
 					PreToolUse: [
-						pre("Bash", "scripts/denier.sh", "Bash(git *)"),
-						pre("Read|ListAgents", "scripts/denier.sh"),
+						buildPre("Bash", "scripts/denier.sh", "Bash(git *)"),
+						buildPre("Read|ListAgents", "scripts/denier.sh"),
 					],
 				}),
 				guardDirs,
@@ -472,12 +482,12 @@ describe("triggerRows", () => {
 
 	it("spells every-tool as * however settings.json wrote it (mantahostels#3296)", () => {
 		for (const reg of [
-			pre("*", "scripts/denier.sh"),
-			pre("", "scripts/denier.sh"),
+			buildPre("*", "scripts/denier.sh"),
+			buildPre("", "scripts/denier.sh"),
 			{ hooks: [{ command: "scripts/denier.sh" }] },
 		]) {
 			const rows = triggerRows(
-				triggerTable(settings({ PreToolUse: [reg] }), guardDirs),
+				triggerTable(buildSettings({ PreToolUse: [reg] }), guardDirs),
 			);
 			expect(rows[0].matchers).toEqual(["*"]);
 			expect(rows[0].unconditionalMatchers).toEqual(["*"]);
@@ -487,10 +497,10 @@ describe("triggerRows", () => {
 	it("reports no routes for an unknown guard, only why it is unknown (mantahostels#3296)", () => {
 		const rows = triggerRows(
 			triggerTable(
-				settings({
+				buildSettings({
 					PreToolUse: [
-						pre("Bash", "scripts/denier.sh"),
-						pre("Bash", "scripts/denier.sh", "nonsense"),
+						buildPre("Bash", "scripts/denier.sh"),
+						buildPre("Bash", "scripts/denier.sh", "nonsense"),
 					],
 				}),
 				guardDirs,
@@ -512,10 +522,10 @@ describe("triggerRows", () => {
 	it("suppresses the routes whichever way the guard became unknown (mantahostels#3296)", () => {
 		const rows = triggerRows(
 			triggerTable(
-				settings({
+				buildSettings({
 					PreToolUse: [
-						pre("Bash", "scripts/denier.sh"),
-						pre("(", "scripts/denier.sh"),
+						buildPre("Bash", "scripts/denier.sh"),
+						buildPre("(", "scripts/denier.sh"),
 					],
 				}),
 				guardDirs,
@@ -530,7 +540,7 @@ describe("triggerRows", () => {
 	it("carries no RegExp, so the rows serialise", () => {
 		const rows = triggerRows(
 			triggerTable(
-				settings({ PreToolUse: [pre("Bash", "scripts/denier.sh")] }),
+				buildSettings({ PreToolUse: [buildPre("Bash", "scripts/denier.sh")] }),
 				guardDirs,
 			),
 		);

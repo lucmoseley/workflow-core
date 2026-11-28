@@ -164,7 +164,7 @@ function text(root: string, records: unknown[], ...args: string[]) {
 	return r.stdout;
 }
 
-function lostRecord(guard: string, toolUseID: string, at: string) {
+function buildLostRecord(guard: string, toolUseID: string, at: string) {
 	return {
 		type: "user",
 		timestamp: at,
@@ -177,7 +177,7 @@ function lostRecord(guard: string, toolUseID: string, at: string) {
 	};
 }
 
-function denyRecord(
+function buildDenyRecord(
 	uuid: string,
 	resultText: string,
 	at = "2026-09-01T00:00:00.000Z",
@@ -200,7 +200,7 @@ function denyRecord(
 	};
 }
 
-function multiDenyRecord(
+function buildMultiDenyRecord(
 	uuid: string,
 	parts: Array<{ toolUseId: string | null; text: string }>,
 	at = "2026-09-01T00:00:00.000Z",
@@ -227,7 +227,8 @@ describe("the deny rate's Wilson interval, as a row reports it", () => {
 	function sample(hits: number, n: number) {
 		const records: unknown[] = [];
 		for (let i = 0; i < n; i++) records.push(callRecord(`git log -${i}`));
-		for (let i = 0; i < hits; i++) records.push(denyRecord(`u${i}`, "REFUSED"));
+		for (let i = 0; i < hits; i++)
+			records.push(buildDenyRecord(`u${i}`, "REFUSED"));
 		return records;
 	}
 
@@ -266,7 +267,7 @@ describe("the deny rate's Wilson interval, as a row reports it", () => {
 
 describe("the --since/--until window", () => {
 	const root = fixtureRoot(SETTINGS);
-	const { timestamp: _dropped, ...undated } = lostRecord(
+	const { timestamp: _dropped, ...undated } = buildLostRecord(
 		"denier.sh",
 		"tu1",
 		"2026-09-01T00:00:00.000Z",
@@ -296,9 +297,9 @@ describe("the --since/--until window", () => {
 		const r = cli(
 			root,
 			[
-				lostRecord("denier.sh", "tu1", "2026-08-14T23:59:59.999Z"),
-				lostRecord("denier.sh", "tu2", "2026-08-15T00:00:00.000Z"),
-				lostRecord("denier.sh", "tu3", "2026-09-05T00:00:00.001Z"),
+				buildLostRecord("denier.sh", "tu1", "2026-08-14T23:59:59.999Z"),
+				buildLostRecord("denier.sh", "tu2", "2026-08-15T00:00:00.000Z"),
+				buildLostRecord("denier.sh", "tu3", "2026-09-05T00:00:00.001Z"),
 			],
 			"--json",
 			"--since",
@@ -326,7 +327,7 @@ describe("the needle registry, as a run reads it", () => {
 		});
 		const r = cli(
 			root,
-			[callRecord("git status"), denyRecord("u1", "REFUSED")],
+			[callRecord("git status"), buildDenyRecord("u1", "REFUSED")],
 			"--json",
 		);
 		expect(r.status).toBe(0);
@@ -340,7 +341,7 @@ describe("the needle registry, as a run reads it", () => {
 	it("gives a guard outside the scope's trigger table no row and no count", () => {
 		const r = cli(
 			fixtureRoot(SETTINGS),
-			[callRecord("git status"), denyRecord("u1", "never read")],
+			[callRecord("git status"), buildDenyRecord("u1", "never read")],
 			"--json",
 		);
 		expect(r.status).toBe(0);
@@ -368,9 +369,9 @@ describe("the needle registry, as a run reads it", () => {
 describe("lost denies", () => {
 	it("counts one per guard record and dedupes the CALL, not the record", () => {
 		const { row, corpus } = report([
-			lostRecord("denier.sh", "tu1", "2026-09-01T00:00:00.000Z"),
-			lostRecord("denier.sh", "tu1", "2026-09-01T00:00:01.000Z"),
-			lostRecord("denier.sh", "tu2", "2026-09-02T00:00:00.000Z"),
+			buildLostRecord("denier.sh", "tu1", "2026-09-01T00:00:00.000Z"),
+			buildLostRecord("denier.sh", "tu1", "2026-09-01T00:00:01.000Z"),
+			buildLostRecord("denier.sh", "tu2", "2026-09-02T00:00:00.000Z"),
 		]);
 		expect(row().lost).toBe(3);
 		expect(corpus.lostCalls).toBe(2);
@@ -378,15 +379,15 @@ describe("lost denies", () => {
 
 	it("tracks the loss window's ends", () => {
 		const { corpus } = report([
-			lostRecord("denier.sh", "tu2", "2026-09-02T00:00:00.000Z"),
-			lostRecord("denier.sh", "tu1", "2026-09-01T00:00:00.000Z"),
+			buildLostRecord("denier.sh", "tu2", "2026-09-02T00:00:00.000Z"),
+			buildLostRecord("denier.sh", "tu1", "2026-09-01T00:00:00.000Z"),
 		]);
 		expect(corpus.first).toBe("2026-09-01T00:00:00.000Z");
 		expect(corpus.last).toBe("2026-09-02T00:00:00.000Z");
 	});
 
 	it("ignores a hook failure on an event that cannot deny", () => {
-		const rec = lostRecord("denier.sh", "tu1", "2026-09-01T00:00:00.000Z");
+		const rec = buildLostRecord("denier.sh", "tu1", "2026-09-01T00:00:00.000Z");
 		rec.attachment.hookEvent = "PostToolUse";
 		const { row, corpus } = report([rec]);
 		expect(row().lost).toBe(0);
@@ -395,7 +396,7 @@ describe("lost denies", () => {
 
 	it("ignores a guard with no row — a warn-only hook cannot lose a deny", () => {
 		const { rows, corpus } = report([
-			lostRecord("warner.sh", "tu1", "2026-09-01T00:00:00.000Z"),
+			buildLostRecord("warner.sh", "tu1", "2026-09-01T00:00:00.000Z"),
 		]);
 		expect(rows.map((r) => [r.guard, r.lost])).toEqual([["denier.sh", 0]]);
 		expect(corpus.lostCalls).toBe(0);
@@ -404,8 +405,8 @@ describe("lost denies", () => {
 	it("excludes a loss outside the window", () => {
 		const { row } = report(
 			[
-				lostRecord("denier.sh", "tu1", "2026-09-01T00:00:00.000Z"),
-				lostRecord("denier.sh", "tu2", "2026-09-09T00:00:00.000Z"),
+				buildLostRecord("denier.sh", "tu1", "2026-09-01T00:00:00.000Z"),
+				buildLostRecord("denier.sh", "tu2", "2026-09-09T00:00:00.000Z"),
 			],
 			"--until",
 			"2026-09-05T00:00:00.000Z",
@@ -417,7 +418,7 @@ describe("lost denies", () => {
 describe("deny events — one per CALL", () => {
 	it("counts one call however many needles it trips", () => {
 		const { row } = report([
-			denyRecord(
+			buildDenyRecord(
 				"u1",
 				"REFUSED — not on this branch, and you may want to stop",
 			),
@@ -427,7 +428,7 @@ describe("deny events — one per CALL", () => {
 
 	it("counts two parallel denied calls in one record as two, not one — mantahostels#3307", () => {
 		const { row } = report([
-			multiDenyRecord("u1", [
+			buildMultiDenyRecord("u1", [
 				{ toolUseId: "tu1", text: "REFUSED" },
 				{ toolUseId: "tu2", text: "not on this branch" },
 			]),
@@ -437,15 +438,15 @@ describe("deny events — one per CALL", () => {
 
 	it("counts a call the harness named on its tool_result, not the record's uuid — mantahostels#3311", () => {
 		const { row } = report([
-			denyRecord("u1", "REFUSED", "2026-09-01T00:00:00.000Z", "tu1"),
-			denyRecord("u2", "REFUSED again", "2026-09-01T00:00:00.000Z", "tu1"),
-			denyRecord("u3", "REFUSED", "2026-09-01T00:00:00.000Z", "tu2"),
+			buildDenyRecord("u1", "REFUSED", "2026-09-01T00:00:00.000Z", "tu1"),
+			buildDenyRecord("u2", "REFUSED again", "2026-09-01T00:00:00.000Z", "tu1"),
+			buildDenyRecord("u3", "REFUSED", "2026-09-01T00:00:00.000Z", "tu2"),
 		]);
 		expect(row().denies).toBe(2);
 	});
 
 	it("takes a hook attachment's own toolUseID as the call", () => {
-		const fire = (uuid: string) => ({
+		const buildFire = (uuid: string) => ({
 			type: "user",
 			uuid,
 			timestamp: "2026-09-01T00:00:00.000Z",
@@ -456,19 +457,19 @@ describe("deny events — one per CALL", () => {
 				toolUseID: "tu1",
 			},
 		});
-		expect(report([fire("u1"), fire("u2")]).row().denies).toBe(1);
+		expect(report([buildFire("u1"), buildFire("u2")]).row().denies).toBe(1);
 	});
 
 	it("still counts a deny whose tool_result carries no id, on the record's uuid", () => {
 		const idless = (uuid: string) =>
-			denyRecord(uuid, "REFUSED", "2026-09-01T00:00:00.000Z", null);
+			buildDenyRecord(uuid, "REFUSED", "2026-09-01T00:00:00.000Z", null);
 		expect(report([idless("u1"), idless("u1")]).row().denies).toBe(1);
 		expect(report([idless("u1"), idless("u2")]).row().denies).toBe(2);
 	});
 
 	it("credits an id-less denied result to every call id its record carries, never only the first — mantahostels#3307", () => {
 		const { row } = report([
-			multiDenyRecord("u1", [
+			buildMultiDenyRecord("u1", [
 				{ toolUseId: "tu1", text: "allowed" },
 				{ toolUseId: "tu2", text: "allowed" },
 				{ toolUseId: null, text: "REFUSED" },
@@ -479,7 +480,7 @@ describe("deny events — one per CALL", () => {
 
 	it("credits only the parallel call whose own result matched — mantahostels#3311", () => {
 		const { row } = report([
-			multiDenyRecord("u1", [
+			buildMultiDenyRecord("u1", [
 				{ toolUseId: "tu1", text: "REFUSED" },
 				{ toolUseId: "tu2", text: "allowed, nothing here" },
 			]),
@@ -488,7 +489,9 @@ describe("deny events — one per CALL", () => {
 	});
 
 	it("separates a warn-only fire from a deny", () => {
-		const { row } = report([denyRecord("u1", "you may want to reconsider")]);
+		const { row } = report([
+			buildDenyRecord("u1", "you may want to reconsider"),
+		]);
 		expect(row()).toMatchObject({ denies: 0, spoke: 1 });
 	});
 
@@ -533,7 +536,7 @@ describe("the true population", () => {
 
 	it("counts a call the guard was LOST on — the loss is not an absence", () => {
 		const { row } = report([
-			lostRecord("denier.sh", "tu1", "2026-09-01T00:00:00.000Z"),
+			buildLostRecord("denier.sh", "tu1", "2026-09-01T00:00:00.000Z"),
 			callRecord("git status"),
 		]);
 		expect(row().population).toBe(1);
@@ -542,7 +545,7 @@ describe("the true population", () => {
 
 describe("the rows", () => {
 	it("divides denies by the true population, not by the calls spoken on", () => {
-		const records: unknown[] = [denyRecord("u1", "REFUSED")];
+		const records: unknown[] = [buildDenyRecord("u1", "REFUSED")];
 		for (let i = 0; i < 99; i++)
 			records.push(callRecord(`git log -${i}`, "2026-09-01T00:00:00.000Z"));
 		records.push(callRecord("git status"));
@@ -553,12 +556,12 @@ describe("the rows", () => {
 	});
 
 	it("multiplies losses by the rate to get expected escapes", () => {
-		const records: unknown[] = [denyRecord("u1", "REFUSED")];
+		const records: unknown[] = [buildDenyRecord("u1", "REFUSED")];
 		for (let i = 0; i < 100; i++)
 			records.push(callRecord(`git log -${i}`, "2026-09-01T00:00:00.000Z"));
 		for (let i = 0; i < 50; i++)
 			records.push(
-				lostRecord("denier.sh", `tu${i}`, "2026-09-01T00:00:00.000Z"),
+				buildLostRecord("denier.sh", `tu${i}`, "2026-09-01T00:00:00.000Z"),
 			);
 		expect(report(records).row().expected).toBeCloseTo(0.5, 6);
 	});
@@ -597,8 +600,8 @@ describe("the rows", () => {
 		addGuard(root, "aaa-denier.sh", 'echo \'{"permissionDecision":"deny"}\'');
 		const { rows } = reportAt(root, [
 			callRecord("git status"),
-			denyRecord("u1", "REFUSED"),
-			lostRecord("aaa-denier.sh", "tu9", "2026-09-01T00:00:00.000Z"),
+			buildDenyRecord("u1", "REFUSED"),
+			buildLostRecord("aaa-denier.sh", "tu9", "2026-09-01T00:00:00.000Z"),
 		]);
 		expect(rows.map((r) => [r.guard, r.expected === null])).toEqual([
 			["denier.sh", true],
@@ -843,7 +846,7 @@ describe("a dispatcher's cores, each its own guard — #3424", () => {
 	}
 	const dispatched = dispatcherRoot();
 	const lost = (id: string) =>
-		lostRecord("guard-dispatch.js", id, "2026-09-01T00:00:00.000Z");
+		buildLostRecord("guard-dispatch.js", id, "2026-09-01T00:00:00.000Z");
 
 	it("lists each deny-capable core on its own tools and if clauses, never the dispatcher", () => {
 		const r = cli(dispatched, [], "--triggers");
@@ -905,7 +908,7 @@ describe("a dispatcher's cores, each its own guard — #3424", () => {
 	it("counts a core's deny needle as that core's deny", () => {
 		const { row } = reportAt(dispatched, [
 			buildBashCall("git push", "c1"),
-			denyRecord("u1", "GIT REFUSED", undefined, "c1"),
+			buildDenyRecord("u1", "GIT REFUSED", undefined, "c1"),
 		]);
 		expect(row("core-git").denies).toBe(1);
 		expect(row("core-any").denies).toBe(0);
@@ -956,7 +959,7 @@ describe("a transcript it could not open", () => {
 		const dir = tempDir("ldr-shut-corpus-");
 		writeFileSync(
 			join(dir, "t.jsonl"),
-			`${JSON.stringify(lostRecord("denier.sh", "tu1", "2026-09-01T00:00:00.000Z"))}\n`,
+			`${JSON.stringify(buildLostRecord("denier.sh", "tu1", "2026-09-01T00:00:00.000Z"))}\n`,
 		);
 		const shut = join(dir, "shut.jsonl");
 		writeFileSync(shut, "{}\n");
@@ -1228,7 +1231,7 @@ describe("skipped malformed lines — mantahostels#3307", () => {
 
 	it("skips a line that parses but is no record, keeping the loss before it", () => {
 		const { corpus, row } = report([
-			lostRecord("denier.sh", "tu1", "2026-09-01T00:00:00.000Z"),
+			buildLostRecord("denier.sh", "tu1", "2026-09-01T00:00:00.000Z"),
 			"null",
 		]);
 		expect(corpus).toMatchObject({ scanned: 1, unreadable: 0, skipped: 1 });
@@ -1243,7 +1246,7 @@ describe("--event PostToolUse (mantahostels#3356)", () => {
 	};
 	const postRoot = fixtureRoot({ hooks: { PostToolUse: [gh] } }, {});
 
-	function postLost(guard: string, toolUseID: string) {
+	function buildPostLost(guard: string, toolUseID: string) {
 		return {
 			type: "user",
 			timestamp: "2026-09-01T00:00:00.000Z",
@@ -1261,7 +1264,7 @@ describe("--event PostToolUse (mantahostels#3356)", () => {
 			{ hooks: { PreToolUse: [gh], PostToolUse: [gh] } },
 			{},
 		);
-		const records = [postLost("warner.sh", "tu1")];
+		const records = [buildPostLost("warner.sh", "tu1")];
 		expect(
 			reportAt(root, records, "--event", "PostToolUse").row("warner.sh").lost,
 		).toBe(1);
@@ -1328,14 +1331,14 @@ describe("the --failures split (mantahostels#3356)", () => {
 		},
 	});
 
-	const failure = (attachment: Record<string, unknown>) => ({
+	const buildFailure = (attachment: Record<string, unknown>) => ({
 		type: "user",
 		timestamp: "2026-09-01T00:00:00.000Z",
 		attachment: { type: "hook_cancelled", ...attachment },
 	});
 
 	function buckets(attachments: Record<string, unknown>[]) {
-		const r = cli(root, attachments.map(failure), "--json", "--failures");
+		const r = cli(root, attachments.map(buildFailure), "--json", "--failures");
 		expect(r.status).toBe(0);
 		return Object.fromEntries(
 			r
@@ -1411,7 +1414,7 @@ describe("the --failures split (mantahostels#3356)", () => {
 	const census = () =>
 		censusRows.flatMap(([n, a], k) =>
 			Array.from({ length: n }, (_, i) =>
-				failure(
+				buildFailure(
 					a.hookEvent === "PreToolUse" || a.hookEvent === "PostToolUse"
 						? { ...a, toolUseID: `tu${k}-${i}` }
 						: a,
@@ -1440,7 +1443,7 @@ describe("the --failures split (mantahostels#3356)", () => {
 
 	it("names no denominator for a bucket no run has landed", () => {
 		const records = Array.from({ length: 4 }, () =>
-			failure({ hookEvent: "UserPromptSubmit" }),
+			buildFailure({ hookEvent: "UserPromptSubmit" }),
 		);
 		const { failures } = cli(root, records, "--json", "--failures").json();
 		expect(failures).toMatchObject({ covered: 0, pct: 0 });
@@ -1549,7 +1552,7 @@ describe("main — --event and --failures (mantahostels#3356)", () => {
 
 	it("reconciles the census's attributed bucket with the table's own losses", () => {
 		const dir = tempDir("ldr-reconcile-");
-		const post = (command: string | null, toolUseID: string | null) => ({
+		const buildPost = (command: string | null, toolUseID: string | null) => ({
 			type: "user",
 			timestamp: "2026-09-01T00:00:00.000Z",
 			attachment: {
@@ -1566,10 +1569,10 @@ describe("main — --event and --failures (mantahostels#3356)", () => {
 			`${[
 				fetch("tu1"),
 				fetch("tu2"),
-				post("node scripts/guard-dispatch.js", "tu1"),
-				post("node scripts/guard-dispatch.js", "tu2"),
-				post(null, "tu3"),
-				post("bash scripts/nowhere.sh", "tu4"),
+				buildPost("node scripts/guard-dispatch.js", "tu1"),
+				buildPost("node scripts/guard-dispatch.js", "tu2"),
+				buildPost(null, "tu3"),
+				buildPost("bash scripts/nowhere.sh", "tu4"),
 			]
 				.map((r) => JSON.stringify(r))
 				.join("\n")}\n`,
@@ -1633,7 +1636,7 @@ describe("--union — the nameless records' deduped base (mantahostels#3372)", (
 		},
 	};
 
-	function call(id: string, name: string, command = "") {
+	function buildCall(id: string, name: string, command = "") {
 		return {
 			type: "assistant",
 			timestamp: "2026-09-01T00:00:00.000Z",
@@ -1643,7 +1646,7 @@ describe("--union — the nameless records' deduped base (mantahostels#3372)", (
 		};
 	}
 
-	function nameless(
+	function buildNameless(
 		toolUseID: string | null,
 		hookName: string | null = "PostToolUse:Bash",
 	) {
@@ -1693,13 +1696,13 @@ describe("--union — the nameless records' deduped base (mantahostels#3372)", (
 	const unionOf = (records: unknown[]) => unionRun(records).union;
 
 	it("counts a call routed to three guards once, where the per-guard sum counts it three times", () => {
-		const out = unionRun([call("b1", "Bash", "gh issue view 1")]);
+		const out = unionRun([buildCall("b1", "Bash", "gh issue view 1")]);
 		const summed = out.rows.reduce((n, r) => n + (r.population ?? 0), 0);
 		expect(summed).toBe(3);
 		expect(out.union.total.calls).toBe(1);
 	});
 
-	const idless = (uuid: unknown) => ({
+	const buildIdless = (uuid: unknown) => ({
 		type: "assistant",
 		uuid,
 		message: {
@@ -1708,28 +1711,30 @@ describe("--union — the nameless records' deduped base (mantahostels#3372)", (
 	});
 
 	it("keys an id-less block off its line's uuid, one call per uuid", () => {
-		expect(unionOf([idless("u1"), idless("u2")]).total.calls).toBe(2);
-		expect(unionOf([idless("u1"), idless("u1")]).total).toMatchObject({
-			calls: 1,
-			blocks: 2,
-		});
+		expect(unionOf([buildIdless("u1"), buildIdless("u2")]).total.calls).toBe(2);
+		expect(unionOf([buildIdless("u1"), buildIdless("u1")]).total).toMatchObject(
+			{
+				calls: 1,
+				blocks: 2,
+			},
+		);
 	});
 
 	it("keys an id-less block off a non-string uuid without throwing — #3619", () => {
-		const u = unionOf([idless({ toString: 1 })]);
+		const u = unionOf([buildIdless({ toString: 1 })]);
 		expect(u.total).toMatchObject({ calls: 1, blocks: 1 });
 	});
 
 	it("dedupes a block written twice under one id, and says so in the block count", () => {
-		const u = unionOf([call("b1", "Bash"), call("b1", "Bash")]);
+		const u = unionOf([buildCall("b1", "Bash"), buildCall("b1", "Bash")]);
 		expect(u.total).toMatchObject({ calls: 1, blocks: 2 });
 	});
 
 	it("splits the base by tool and leaves an unrouted tool out of it", () => {
 		const u = unionOf([
-			call("b1", "Bash"),
-			call("r1", "Read"),
-			call("w1", "Write"),
+			buildCall("b1", "Bash"),
+			buildCall("r1", "Read"),
+			buildCall("w1", "Write"),
 		]);
 		expect(u.rows.map((r) => [r.tool, r.calls])).toEqual([
 			["Bash", 1],
@@ -1740,11 +1745,11 @@ describe("--union — the nameless records' deduped base (mantahostels#3372)", (
 
 	it("prices a nameless record against its own tool's calls, not every tool's", () => {
 		const u = unionOf([
-			call("b1", "Bash"),
-			call("b2", "Bash"),
-			call("r1", "Read"),
-			call("r2", "Read"),
-			nameless("b1"),
+			buildCall("b1", "Bash"),
+			buildCall("b2", "Bash"),
+			buildCall("r1", "Read"),
+			buildCall("r2", "Read"),
+			buildNameless("b1"),
 		]);
 		expect(u.rows.find((r) => r.tool === "Bash")).toMatchObject({
 			records: 1,
@@ -1757,14 +1762,18 @@ describe("--union — the nameless records' deduped base (mantahostels#3372)", (
 	});
 
 	it("counts two records on one call as two records and one failed call", () => {
-		const u = unionOf([call("b1", "Bash"), nameless("b1"), nameless("b1")]);
+		const u = unionOf([
+			buildCall("b1", "Bash"),
+			buildNameless("b1"),
+			buildNameless("b1"),
+		]);
 		expect(u.total).toMatchObject({ records: 2, failedCalls: 1, inUnion: 1 });
 	});
 
 	it("leaves a record naming a registered guard out — that bucket has its own base", () => {
-		const named = nameless("b1");
+		const named = buildNameless("b1");
 		const u = unionOf([
-			call("b1", "Bash"),
+			buildCall("b1", "Bash"),
 			{
 				...named,
 				attachment: { ...named.attachment, command: "bash scripts/warner.sh" },
@@ -1775,9 +1784,9 @@ describe("--union — the nameless records' deduped base (mantahostels#3372)", (
 
 	it("keeps a record whose call no registered guard routes out of the rate, not just its own row's", () => {
 		const records = [
-			call("b1", "Bash"),
-			call("w1", "Write"),
-			nameless("w1", "PostToolUse:Write"),
+			buildCall("b1", "Bash"),
+			buildCall("w1", "Write"),
+			buildNameless("w1", "PostToolUse:Write"),
 		];
 		const u = unionOf(records);
 		expect(u.rows.find((r) => r.tool === "Write")).toMatchObject({
@@ -1801,7 +1810,7 @@ describe("--union — the nameless records' deduped base (mantahostels#3372)", (
 	});
 
 	it("puts a record with no call id outside the base, since nothing can place it inside", () => {
-		const u = unionOf([call("b1", "Bash"), nameless(null)]);
+		const u = unionOf([buildCall("b1", "Bash"), buildNameless(null)]);
 		expect(u.total).toMatchObject({
 			records: 1,
 			failedCalls: 0,
@@ -1812,11 +1821,11 @@ describe("--union — the nameless records' deduped base (mantahostels#3372)", (
 
 	it("reads the tool off hookName, and says when it names none", () => {
 		const u = unionOf([
-			call("b1", "Bash"),
-			nameless("b1", "PostToolUse:Bash"),
-			nameless("x1", "PreToolUse:Bash"),
-			nameless("x2", "PostToolUse:"),
-			nameless("x3", null),
+			buildCall("b1", "Bash"),
+			buildNameless("b1", "PostToolUse:Bash"),
+			buildNameless("x1", "PreToolUse:Bash"),
+			buildNameless("x2", "PostToolUse:"),
+			buildNameless("x3", null),
 		]);
 		expect(u.rows.map((r) => [r.tool, r.records])).toEqual([
 			["(no tool)", 3],
@@ -1825,7 +1834,7 @@ describe("--union — the nameless records' deduped base (mantahostels#3372)", (
 	});
 
 	it("takes nothing unless asked", () => {
-		const records = [call("b1", "Bash"), nameless("b1")];
+		const records = [buildCall("b1", "Bash"), buildNameless("b1")];
 		const r = cli(unionRoot, records, "--event", "PostToolUse", "--json");
 		expect(r.status).toBe(0);
 		expect(r.json().union).toBeUndefined();
@@ -1836,7 +1845,10 @@ describe("--union — the nameless records' deduped base (mantahostels#3372)", (
 
 	it("reports the union under --json and in text only with --union", () => {
 		const dir = tempDir("ldr-union-");
-		writeFileSync(join(dir, "t.jsonl"), `${JSON.stringify(nameless("b9"))}\n`);
+		writeFileSync(
+			join(dir, "t.jsonl"),
+			`${JSON.stringify(buildNameless("b9"))}\n`,
+		);
 		const base = ["--dir", dir, "--event", "PostToolUse"];
 		const plain = runInProcess(SCRIPT, [...base, "--json"]);
 		expect(plain.status).toBe(0);

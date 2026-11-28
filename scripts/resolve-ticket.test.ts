@@ -178,7 +178,11 @@ const untouched = () => {
 };
 
 describe("the open sub-issues it refuses to strand (#3637)", () => {
-	const child = (number: number, kidState: string, repo = "acme/widgets") => ({
+	const buildChild = (
+		number: number,
+		kidState: string,
+		repo = "acme/widgets",
+	) => ({
 		number,
 		state: kidState,
 		title: `child ${number}`,
@@ -197,9 +201,9 @@ describe("the open sub-issues it refuses to strand (#3637)", () => {
 		(_, comment, args) => {
 			setUp();
 			put("subs.json", [
-				child(535, "closed"),
-				child(536, "open"),
-				child(9, "open", "acme/other"),
+				buildChild(535, "closed"),
+				buildChild(536, "open"),
+				buildChild(9, "open", "acme/other"),
 			]);
 			const r = run(args, comment);
 			expect(r.status).toBe(2);
@@ -214,7 +218,7 @@ describe("the open sub-issues it refuses to strand (#3637)", () => {
 
 	it("closes once every child is closed", () => {
 		setUp();
-		put("subs.json", [child(535, "closed"), child(536, "closed")]);
+		put("subs.json", [buildChild(535, "closed"), buildChild(536, "closed")]);
 		const r = run(DECISION);
 		expect(r.status).toBe(0);
 		expect(JSON.parse(read("issue.json")).state).toBe("closed");

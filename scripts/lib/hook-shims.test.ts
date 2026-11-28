@@ -82,14 +82,14 @@ const PORTED = {
 	tracked: ["scripts/guard-x.js"],
 	disk: { "scripts/guard-x.js": "real" },
 };
-const startedAt = (t: number): Listing => ({ agents: [{ startedAt: t }] });
+const buildStartedAt = (t: number): Listing => ({ agents: [{ startedAt: t }] });
 
 function shimmed(extra: Partial<Parameters<typeof fakePorts>[0]>) {
-	const first = fakePorts({ ...PORTED, agents: startedAt(150) });
+	const first = fakePorts({ ...PORTED, agents: buildStartedAt(150) });
 	keepShims(first.ports);
 	return fakePorts({
 		...PORTED,
-		agents: startedAt(250),
+		agents: buildStartedAt(250),
 		disk: first.disk,
 		exclude: first.calls.exclude,
 		...extra,
@@ -100,7 +100,7 @@ describe("keepShims", () => {
 	it("writes an exit-0 shim at a deleted script a live session's start still names", () => {
 		const { ports, disk, calls } = fakePorts({
 			...PORTED,
-			agents: startedAt(150),
+			agents: buildStartedAt(150),
 			exclude: "*.log\n",
 		});
 		expect(keepShims(ports)).toEqual({
@@ -124,7 +124,7 @@ describe("keepShims", () => {
 				old: hooksNaming("guard-a.js", "guard-b.sh"),
 				new: "{}",
 			},
-			agents: startedAt(150),
+			agents: buildStartedAt(150),
 		});
 		expect(keepShims(ports).wrote.sort()).toEqual([
 			"scripts/guard-a.js",
@@ -138,13 +138,13 @@ describe("keepShims", () => {
 	it("names nothing in a hooks file that will not parse", () => {
 		const { ports } = fakePorts({
 			hooksByRev: { old: "{not json", new: "{}" },
-			agents: startedAt(150),
+			agents: buildStartedAt(150),
 		});
 		expect(keepShims(ports).wrote).toEqual([]);
 	});
 
 	it("writes none where every live session started after the port", () => {
-		const { ports } = fakePorts({ ...PORTED, agents: startedAt(250) });
+		const { ports } = fakePorts({ ...PORTED, agents: buildStartedAt(250) });
 		expect(keepShims(ports).wrote).toEqual([]);
 	});
 
@@ -157,7 +157,7 @@ describe("keepShims", () => {
 		const { ports } = fakePorts({
 			...PORTED,
 			tracked: [...PORTED.tracked, "scripts/guard-x.sh"],
-			agents: startedAt(150),
+			agents: buildStartedAt(150),
 		});
 		expect(keepShims(ports).wrote).toEqual([]);
 	});
@@ -177,7 +177,7 @@ describe("keepShims", () => {
 	});
 
 	it("keeps one exclude block however often it runs", () => {
-		const { ports, calls } = shimmed({ agents: startedAt(150) });
+		const { ports, calls } = shimmed({ agents: buildStartedAt(150) });
 		keepShims(ports);
 		expect(calls.exclude.match(/\/scripts\/guard-x\.sh/g)).toHaveLength(1);
 	});
@@ -189,7 +189,7 @@ describe("keepShims", () => {
 				...PORTED.disk,
 				"scripts/guard-y.sh": "#!/usr/bin/env bash\nexit 0\n",
 			},
-			agents: startedAt(250),
+			agents: buildStartedAt(250),
 		});
 		expect(keepShims(ports).removed).toEqual([]);
 		expect(disk).toHaveProperty(["scripts/guard-y.sh"]);
@@ -220,13 +220,16 @@ describe("keepShims", () => {
 		const { ports } = fakePorts({
 			...PORTED,
 			reflog: null,
-			agents: startedAt(150),
+			agents: buildStartedAt(150),
 		});
 		expect(keepShims(ports).why).toBe("no reflog to read");
 	});
 
 	it("lazy: returns without the liveness read where nothing was deleted and no shim exists", () => {
-		const { ports, calls } = fakePorts({ ...PORTED, agents: startedAt(150) });
+		const { ports, calls } = fakePorts({
+			...PORTED,
+			agents: buildStartedAt(150),
+		});
 		expect(keepShims(ports, { lazy: true })).toEqual({
 			wrote: [],
 			removed: [],
@@ -240,7 +243,11 @@ describe("keepShims", () => {
 		["a script was deleted since the last run", ["scripts/guard-x.sh"]],
 		["no last run is on record", null],
 	])("lazy: runs where %s", (_, deleted) => {
-		const { ports } = fakePorts({ ...PORTED, deleted, agents: startedAt(150) });
+		const { ports } = fakePorts({
+			...PORTED,
+			deleted,
+			agents: buildStartedAt(150),
+		});
 		expect(keepShims(ports, { lazy: true }).wrote).toEqual([
 			"scripts/guard-x.sh",
 		]);

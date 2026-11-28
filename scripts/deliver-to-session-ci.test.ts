@@ -44,7 +44,7 @@ const at = (hm: string) => `2026-08-21T${hm}:00Z`;
 let file: (name: string) => string;
 let behind = "";
 
-const run_ = (over: Record<string, unknown> = {}) => ({
+const buildRun_ = (over: Record<string, unknown> = {}) => ({
 	databaseId: 200,
 	headSha: OTHER,
 	status: "completed",
@@ -57,7 +57,7 @@ const run_ = (over: Record<string, unknown> = {}) => ({
 	...over,
 });
 const sweep = (hm: string) =>
-	run_({
+	buildRun_({
 		workflowName: "scheduled-checks",
 		headSha: behind,
 		createdAt: at(hm),
@@ -102,7 +102,7 @@ beforeEach(() => {
 			path: ".github/workflows/scheduled-checks.yml",
 		},
 	]);
-	setRuns([run_()]);
+	setRuns([buildRun_()]);
 	sweepsCurrent();
 	vi.stubEnv(
 		"WFC_GH",
@@ -126,7 +126,7 @@ beforeEach(() => {
 
 describe("the CI re-check (#856)", () => {
 	it("spends exactly one gh call and prints nothing while the newest run is unchanged", () => {
-		setRuns([run_({ conclusion: "failure" })]);
+		setRuns([buildRun_({ conclusion: "failure" })]);
 		expect(deliver().out).toContain("CI is red");
 		resetCalls();
 
@@ -139,7 +139,7 @@ describe("the CI re-check (#856)", () => {
 	it("runs the full check when the newest run changes, and prints its text", () => {
 		deliver();
 		setRuns([
-			run_({
+			buildRun_({
 				databaseId: 201,
 				conclusion: "failure",
 				url: "https://example.invalid/201",
@@ -157,7 +157,7 @@ describe("the CI re-check (#856)", () => {
 	it("prints one text once, though the run it came from changes", () => {
 		sweepsStale();
 		expect(deliver().out).toContain("Newest sweep is");
-		setRuns([run_({ databaseId: 201 })]);
+		setRuns([buildRun_({ databaseId: 201 })]);
 		resetCalls();
 
 		expect(deliver().out).toBe("");
@@ -183,7 +183,7 @@ describe("the CI re-check (#856)", () => {
 	});
 
 	it("leaves the replay's delivery stamp unwritten", () => {
-		setRuns([run_({ conclusion: "failure" })]);
+		setRuns([buildRun_({ conclusion: "failure" })]);
 		expect(deliver().out).toContain("CI is red");
 		expect(fs.existsSync(path.join(notify.base(), "ci-status.notified"))).toBe(
 			false,
@@ -191,7 +191,7 @@ describe("the CI re-check (#856)", () => {
 	});
 
 	it("delivers nothing from a timed-out check, and asks again next time", () => {
-		setRuns([run_({ conclusion: "failure" })]);
+		setRuns([buildRun_({ conclusion: "failure" })]);
 		fs.writeFileSync(file("hang"), "");
 		vi.stubEnv("WFC_RECHECK_TIMEOUT_MS", "300");
 		const timedOut = deliver();
@@ -204,7 +204,7 @@ describe("the CI re-check (#856)", () => {
 	});
 
 	it("takes a run its own start already reported as seen, without the full check", () => {
-		setRuns([run_({ conclusion: "failure" })]);
+		setRuns([buildRun_({ conclusion: "failure" })]);
 		notify.writeReport("ci-status", {
 			outcome: "FAIL",
 			text: "CI is red\n",
@@ -223,7 +223,7 @@ describe("the CI re-check (#856)", () => {
 	] as const)(
 		"runs the full check where its own start's check was %s, which saw no runs (#890)",
 		(outcome, text) => {
-			setRuns([run_({ conclusion: "failure" })]);
+			setRuns([buildRun_({ conclusion: "failure" })]);
 			notify.writeReport("ci-status", {
 				outcome,
 				text,
@@ -237,7 +237,7 @@ describe("the CI re-check (#856)", () => {
 	);
 
 	it("runs the full check where the start's report is another session's", () => {
-		setRuns([run_({ conclusion: "failure" })]);
+		setRuns([buildRun_({ conclusion: "failure" })]);
 		notify.writeReport("ci-status", {
 			outcome: "FAIL",
 			text: "CI is red\n",
@@ -249,7 +249,7 @@ describe("the CI re-check (#856)", () => {
 	});
 
 	it("runs the full check where the run finished after its own start's check", () => {
-		setRuns([run_({ conclusion: "failure", updatedAt: at("20:40") })]);
+		setRuns([buildRun_({ conclusion: "failure", updatedAt: at("20:40") })]);
 		notify.writeReport("ci-status", {
 			outcome: "OK",
 			finishedAt: at("20:30"),
@@ -270,7 +270,7 @@ describe("the CI re-check (#856)", () => {
 	});
 
 	it("records nothing seen when the check skips, so a red is not lost", () => {
-		setRuns([run_({ conclusion: "failure" })]);
+		setRuns([buildRun_({ conclusion: "failure" })]);
 		vi.stubEnv("WFC_NOTIFY_BUDGET_MS", "1");
 		expect(deliver().out).toBe("");
 
@@ -280,13 +280,13 @@ describe("the CI re-check (#856)", () => {
 
 	it("runs the full check when an older run at the newest sha finishes red", () => {
 		setRuns([
-			run_({ databaseId: 201 }),
-			run_({ databaseId: 200, status: "in_progress", conclusion: null }),
+			buildRun_({ databaseId: 201 }),
+			buildRun_({ databaseId: 200, status: "in_progress", conclusion: null }),
 		]);
 		deliver();
 		setRuns([
-			run_({ databaseId: 201 }),
-			run_({ databaseId: 200, conclusion: "failure" }),
+			buildRun_({ databaseId: 201 }),
+			buildRun_({ databaseId: 200, conclusion: "failure" }),
 		]);
 
 		expect(deliver().out).toContain("CI is red");

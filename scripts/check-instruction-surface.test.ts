@@ -62,7 +62,7 @@ const buildTree = () => buildTreeIn(dir);
 
 const BASELINE = "scripts/instruction-surface-anchors.json";
 
-const baseline = (over: Record<string, unknown> = {}) => ({
+const buildBaseline = (over: Record<string, unknown> = {}) => ({
 	measuredAt: { date: "2026-08-28", census: "#1716", standing: "#1771" },
 	poolFiles: {
 		"CLAUDE.md": 1000,
@@ -90,7 +90,7 @@ const baseline = (over: Record<string, unknown> = {}) => ({
 });
 
 const writeBaseline = (over: Record<string, unknown> = {}) => {
-	write(BASELINE, JSON.stringify(baseline(over), null, "\t"));
+	write(BASELINE, JSON.stringify(buildBaseline(over), null, "\t"));
 	run("--rebaseline", "--no-claim");
 	if (Object.keys(over).length > 0) {
 		const live = JSON.parse(fs.readFileSync(path.join(dir, BASELINE), "utf8"));
@@ -117,9 +117,9 @@ const anchorLibCore = () => {
 	write(
 		BASELINE,
 		JSON.stringify(
-			baseline({
+			buildBaseline({
 				guards: {
-					...baseline().guards,
+					...buildBaseline().guards,
 					[LIB_CORE]: {
 						digest: "",
 						verdict: "at need",
@@ -663,7 +663,7 @@ describe("the behavioural verdicts", () => {
 		write(
 			BASELINE,
 			JSON.stringify(
-				baseline({
+				buildBaseline({
 					guards: {
 						"scripts/guard-one.sh": { digest: "0", verdict: "at need" },
 					},
@@ -687,7 +687,7 @@ describe("the behavioural verdicts", () => {
 			write(
 				BASELINE,
 				JSON.stringify(
-					baseline({
+					buildBaseline({
 						guards: {
 							[jsGuard]: {
 								digest: "",
@@ -776,9 +776,9 @@ describe("the behavioural verdicts", () => {
 			write(
 				BASELINE,
 				JSON.stringify(
-					baseline({
+					buildBaseline({
 						guards: {
-							...baseline().guards,
+							...buildBaseline().guards,
 							[core]: { digest, verdict: "at need", selfSufficient: "yes" },
 						},
 					}),
@@ -822,7 +822,7 @@ describe("the behavioural verdicts", () => {
 			write(
 				BASELINE,
 				JSON.stringify(
-					baseline({
+					buildBaseline({
 						guards: Object.fromEntries(
 							guards.map((rel) => [
 								rel,
@@ -902,9 +902,9 @@ describe("the behavioural verdicts", () => {
 			write(
 				BASELINE,
 				JSON.stringify(
-					baseline({
+					buildBaseline({
 						guards: {
-							...baseline().guards,
+							...buildBaseline().guards,
 							[wrapper]: {
 								digest: "",
 								verdict: "at need",
@@ -1046,9 +1046,9 @@ describe("the behavioural verdicts", () => {
 			write(
 				BASELINE,
 				JSON.stringify(
-					baseline({
+					buildBaseline({
 						guards: {
-							...baseline().guards,
+							...buildBaseline().guards,
 							[core]: {
 								digest: "",
 								verdict: "at need",
@@ -1363,7 +1363,7 @@ describe("reading git rather than the working tree", () => {
 		write(".claude/settings.json", settings({ PreToolUse: 5 }));
 		git("add", "-A");
 		git("commit", "-q", "-m", "self-plugin");
-		write(BASELINE, JSON.stringify(baseline(), null, "\t"));
+		write(BASELINE, JSON.stringify(buildBaseline(), null, "\t"));
 		asCore("--rebaseline", "--no-claim");
 		write("self-plugin/hooks/hooks.json", settings({ PreToolUse: 3, Stop: 1 }));
 		expect(asCore()).not.toMatch(/HOOK-COUNT/);
@@ -1392,7 +1392,7 @@ describe("reading git rather than the working tree", () => {
 		write("scripts/guard-two.sh", "#!/bin/sh\necho reworded\n");
 		git("add", "-A");
 		git("commit", "-q", "-m", "reword");
-		write(BASELINE, JSON.stringify(baseline(), null, "\t"));
+		write(BASELINE, JSON.stringify(buildBaseline(), null, "\t"));
 		run("--rebaseline", "--no-claim", "--at", measuredAt);
 		expect(run().out).toMatch(/GUARD-CHANGED/);
 	});
@@ -1674,7 +1674,7 @@ describe("reading git rather than the working tree", () => {
 			);
 			writeBaseline({
 				guards: {
-					...baseline().guards,
+					...buildBaseline().guards,
 					"scripts/guard-three.js": {
 						digest: "",
 						verdict: "at need",
@@ -1714,7 +1714,7 @@ describe("reading git rather than the working tree", () => {
 			write("docs/agents/rules/deeper.txt", "Deeper.\n");
 			writeBaseline({
 				guards: {
-					...baseline().guards,
+					...buildBaseline().guards,
 					"scripts/guard-three.js": {
 						digest: "",
 						verdict: "at need",

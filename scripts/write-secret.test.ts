@@ -27,7 +27,7 @@ let host: string;
 let config: string;
 const store = () => path.join(config, "workflow-core", "secrets.env");
 
-const isolatedEnv = (extra: Record<string, string> = {}) => ({
+const buildIsolatedEnv = (extra: Record<string, string> = {}) => ({
 	PATH: process.env.PATH ?? "",
 	HOME: config,
 	XDG_CONFIG_HOME: config,
@@ -37,14 +37,14 @@ const isolatedEnv = (extra: Record<string, string> = {}) => ({
 const gitIn =
 	(cwd: string) =>
 	(...args: string[]) =>
-		execFileSync("git", args, { cwd, env: isolatedEnv() });
+		execFileSync("git", args, { cwd, env: buildIsolatedEnv() });
 
 const isolatedInit =
 	(...args: string[]) =>
 	(dir: string) =>
 		execFileSync("git", ["init", "-q", ...args], {
 			cwd: dir,
-			env: isolatedEnv({ HOME: dir, XDG_CONFIG_HOME: dir }),
+			env: buildIsolatedEnv({ HOME: dir, XDG_CONFIG_HOME: dir }),
 		});
 const repoTemplate = defineTemplate({
 	work: isolatedInit(),
@@ -74,7 +74,7 @@ const run = (
 ) => {
 	const r = runInProcess(SCRIPT, args, {
 		cwd: host,
-		env: isolatedEnv({ CLAUDE_PROJECT_DIR: host, ...extra }),
+		env: buildIsolatedEnv({ CLAUDE_PROJECT_DIR: host, ...extra }),
 		stdin,
 	});
 	expect(r.stderr).not.toContain("stale-copy-value");
@@ -188,7 +188,7 @@ describe("write-secret", () => {
 	const runWithReaderGone = async (gone: ("stdout" | "stderr")[]) => {
 		const child = keptSpawn("fd").spawn(process.execPath, [SCRIPT, "K"], {
 			cwd: host,
-			env: isolatedEnv({ CLAUDE_PROJECT_DIR: host }),
+			env: buildIsolatedEnv({ CLAUDE_PROJECT_DIR: host }),
 			stdio: "pipe",
 		});
 		let stderr = "";
@@ -227,7 +227,7 @@ describe("write-secret", () => {
 	it("uses ~/.config where XDG_CONFIG_HOME is unset or relative", () => {
 		const home = path.join(config, "home");
 		for (const xdg of [undefined, "", "relative/dir"]) {
-			const env: Record<string, string> = isolatedEnv({
+			const env: Record<string, string> = buildIsolatedEnv({
 				CLAUDE_PROJECT_DIR: host,
 				HOME: home,
 			});
@@ -540,7 +540,7 @@ describe("write-secret", () => {
 		try {
 			return await runInProcessAsync(SCRIPT, ["K"], {
 				cwd: host,
-				env: isolatedEnv({ CLAUDE_PROJECT_DIR: host }),
+				env: buildIsolatedEnv({ CLAUDE_PROJECT_DIR: host }),
 			});
 		} finally {
 			Object.defineProperty(process, "stdin", real);
@@ -695,14 +695,14 @@ describe("write-secret", () => {
 		"it is no regular file (a FIFO, socket, device or directory), so it can hold no secrets. Remove it, then re-run.";
 
 	const plantFifo = () =>
-		execFileSync("mkfifo", [store()], { env: isolatedEnv() });
+		execFileSync("mkfifo", [store()], { env: buildIsolatedEnv() });
 
 	it("refuses by name with exit 1 where the file is a FIFO, without hanging (#3822)", () => {
 		makeStoreDir();
 		plantFifo();
 		const r = keptSpawn("timeout").spawnSync(process.execPath, [SCRIPT, "K"], {
 			cwd: host,
-			env: isolatedEnv({ CLAUDE_PROJECT_DIR: host }),
+			env: buildIsolatedEnv({ CLAUDE_PROJECT_DIR: host }),
 			input: SECRET,
 			encoding: "utf8",
 			timeout: 10_000,
@@ -715,7 +715,7 @@ describe("write-secret", () => {
 
 	it.each([
 		["a directory", () => fs.mkdirSync(store(), { mode: 0o700 })],
-		["a socket", () => plantSocket(store(), isolatedEnv())],
+		["a socket", () => plantSocket(store(), buildIsolatedEnv())],
 	])(
 		"refuses by name with exit 1 where the file is %s, without hanging (#3822)",
 		(_l, plantStore) => {
@@ -797,7 +797,7 @@ describe("write-secret", () => {
 							[SCRIPT, name],
 							{
 								cwd: host,
-								env: isolatedEnv({ CLAUDE_PROJECT_DIR: host }),
+								env: buildIsolatedEnv({ CLAUDE_PROJECT_DIR: host }),
 								stdio: ["pipe", "ignore", "ignore"],
 							},
 						);
@@ -857,7 +857,7 @@ describe("write-secret", () => {
 		const status = await new Promise<number | null>((resolve) => {
 			const child = keptSpawn("fd").spawn(process.execPath, [SCRIPT, "BIG"], {
 				cwd: host,
-				env: isolatedEnv({ CLAUDE_PROJECT_DIR: host }),
+				env: buildIsolatedEnv({ CLAUDE_PROJECT_DIR: host }),
 				stdio: ["pipe", "ignore", "ignore"],
 			});
 			child.on("close", resolve);
@@ -1332,7 +1332,7 @@ describe("write-secret", () => {
 		const staged = execFileSync(
 			"git",
 			[`--git-dir=${dots}`, `--work-tree=${config}`, "add", "-A", "--dry-run"],
-			{ cwd: config, env: isolatedEnv(), encoding: "utf8" },
+			{ cwd: config, env: buildIsolatedEnv(), encoding: "utf8" },
 		);
 		expect(staged).not.toContain("secrets.env");
 	});
@@ -1345,7 +1345,7 @@ describe("write-secret", () => {
 				[`--git-dir=${dots}`, `--work-tree=${config}`, ...args],
 				{
 					cwd: config,
-					env: isolatedEnv(),
+					env: buildIsolatedEnv(),
 					encoding: "utf8",
 				},
 			);

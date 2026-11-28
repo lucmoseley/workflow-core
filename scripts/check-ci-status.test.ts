@@ -78,7 +78,7 @@ interface Run {
 	displayTitle?: string;
 }
 
-function run_(over: Partial<Run> = {}): Run {
+function buildRun_(over: Partial<Run> = {}): Run {
 	return {
 		databaseId: 100,
 		headSha: OTHER,
@@ -126,7 +126,7 @@ const setRuns = (runs: Run[]) =>
 	fs.writeFileSync(runsFile, JSON.stringify(runs));
 
 const setSweeps = (runs: Partial<Run>[]) =>
-	fs.writeFileSync(sweepsFile, JSON.stringify(runs.map((r) => run_(r))));
+	fs.writeFileSync(sweepsFile, JSON.stringify(runs.map((r) => buildRun_(r))));
 
 const setWorkflows = (rows: { name: string; state: string; path: string }[]) =>
 	fs.writeFileSync(workflowsFile, JSON.stringify(rows));
@@ -139,7 +139,7 @@ const bare = (args: string[], env: Record<string, string> = {}) =>
 		cwd: sb.repo,
 	});
 
-const at = (iso: string) => ({ WFC_NOW: iso });
+const buildAt = (iso: string) => ({ WFC_NOW: iso });
 
 const HATCH_TIME = "2026-08-20T09:30:00Z";
 const SWEEP_SOON = "2026-08-20T13:30:00Z";
@@ -147,7 +147,7 @@ const SWEEP_SOON = "2026-08-20T13:30:00Z";
 describe("a red run on the branch is reported (mantahostels#143)", () => {
 	it("names the failing workflow and links its run", () => {
 		setRuns([
-			run_({
+			buildRun_({
 				databaseId: 200,
 				conclusion: "failure",
 				url: "https://example.invalid/200",
@@ -163,8 +163,8 @@ describe("a red run on the branch is reported (mantahostels#143)", () => {
 
 	it("says nothing at all when every run on the newest sha passed", () => {
 		setRuns([
-			run_({ databaseId: 200, workflowName: "CI" }),
-			run_({ databaseId: 201, workflowName: "document-guards" }),
+			buildRun_({ databaseId: 200, workflowName: "CI" }),
+			buildRun_({ databaseId: 201, workflowName: "document-guards" }),
 		]);
 
 		const r = check(["--notify"]);
@@ -173,13 +173,13 @@ describe("a red run on the branch is reported (mantahostels#143)", () => {
 	});
 
 	it("reports a conclusion it does not recognise, rather than passing it", () => {
-		setRuns([run_({ databaseId: 200, conclusion: "some_new_verdict" })]);
+		setRuns([buildRun_({ databaseId: 200, conclusion: "some_new_verdict" })]);
 
 		expect(check(["--notify"]).stdout).toContain("some_new_verdict");
 	});
 
 	it("reports a cancelled run nothing superseded as unverified, not as red", () => {
-		setRuns([run_({ databaseId: 200, conclusion: "cancelled" })]);
+		setRuns([buildRun_({ databaseId: 200, conclusion: "cancelled" })]);
 
 		const r = check(["--notify"]);
 		expect(r.stdout).toContain("CI never finished");
@@ -191,20 +191,20 @@ describe("a red run on the branch is reported (mantahostels#143)", () => {
 describe("a cancelled run superseded by a newer one carries no verdict", () => {
 	it("says nothing when a newer run of the same workflow took over", () => {
 		setRuns([
-			run_({
+			buildRun_({
 				databaseId: 202,
 				headSha: HEAD,
 				status: "queued",
 				conclusion: null,
 				createdAt: "2026-08-04T14:00:00Z",
 			}),
-			run_({
+			buildRun_({
 				databaseId: 201,
 				headSha: HEAD,
 				conclusion: "cancelled",
 				createdAt: "2026-08-04T13:00:00Z",
 			}),
-			run_({ databaseId: 200, createdAt: "2026-08-04T12:00:00Z" }),
+			buildRun_({ databaseId: 200, createdAt: "2026-08-04T12:00:00Z" }),
 		]);
 
 		expect(check(["--notify"]).stdout.trim()).toBe("");
@@ -212,12 +212,12 @@ describe("a cancelled run superseded by a newer one carries no verdict", () => {
 
 	it("keyed per workflow: another workflow's newer run supersedes nothing", () => {
 		setRuns([
-			run_({
+			buildRun_({
 				databaseId: 201,
 				workflowName: "document-guards",
 				createdAt: "2026-08-04T13:00:00Z",
 			}),
-			run_({
+			buildRun_({
 				databaseId: 200,
 				workflowName: "CI",
 				conclusion: "cancelled",
@@ -230,20 +230,20 @@ describe("a cancelled run superseded by a newer one carries no verdict", () => {
 
 	it("passes over a superseded sha rather than reading it as all-clear", () => {
 		setRuns([
-			run_({
+			buildRun_({
 				databaseId: 202,
 				headSha: HEAD,
 				status: "queued",
 				conclusion: null,
 				createdAt: "2026-08-04T14:00:00Z",
 			}),
-			run_({
+			buildRun_({
 				databaseId: 201,
 				headSha: HEAD,
 				conclusion: "cancelled",
 				createdAt: "2026-08-04T13:00:00Z",
 			}),
-			run_({
+			buildRun_({
 				databaseId: 200,
 				conclusion: "failure",
 				createdAt: "2026-08-04T12:00:00Z",
@@ -257,13 +257,13 @@ describe("a cancelled run superseded by a newer one carries no verdict", () => {
 
 	it("SKIPs rather than passing when nothing in the window carries a verdict", () => {
 		setRuns([
-			run_({
+			buildRun_({
 				databaseId: 202,
 				status: "queued",
 				conclusion: null,
 				createdAt: "2026-08-04T14:00:00Z",
 			}),
-			run_({
+			buildRun_({
 				databaseId: 201,
 				conclusion: "cancelled",
 				createdAt: "2026-08-04T13:00:00Z",
@@ -278,8 +278,8 @@ describe("a cancelled run superseded by a newer one carries no verdict", () => {
 
 	it("counts a red run and an unfinished one separately on the same sha", () => {
 		setRuns([
-			run_({ databaseId: 201, workflowName: "CI", conclusion: "failure" }),
-			run_({
+			buildRun_({ databaseId: 201, workflowName: "CI", conclusion: "failure" }),
+			buildRun_({
 				databaseId: 200,
 				workflowName: "document-guards",
 				conclusion: "cancelled",
@@ -294,7 +294,7 @@ describe("a cancelled run superseded by a newer one carries no verdict", () => {
 
 describe("an unverified run is labelled as one wherever it surfaces", () => {
 	it("counts them under their own noun, not as failures", () => {
-		setRuns([run_({ databaseId: 200, conclusion: "cancelled" })]);
+		setRuns([buildRun_({ databaseId: 200, conclusion: "cancelled" })]);
 
 		expect(check(["--notify"]).stdout).toContain(
 			"unverified CI run(s) on main",
@@ -302,7 +302,7 @@ describe("an unverified run is labelled as one wherever it surfaces", () => {
 	});
 
 	it("tags the finding UNVERIFIED-RUN, so a reader can tell it from a red one", () => {
-		setRuns([run_({ databaseId: 200, conclusion: "cancelled" })]);
+		setRuns([buildRun_({ databaseId: 200, conclusion: "cancelled" })]);
 
 		const out = JSON.parse(check(["--json"]).stdout);
 		expect(out.findings.map((f: { tag: string }) => f.tag)).toEqual([
@@ -311,7 +311,7 @@ describe("an unverified run is labelled as one wherever it surfaces", () => {
 	});
 
 	it("says so when suppressing a repeat, rather than calling it red", () => {
-		setRuns([run_({ databaseId: 200, conclusion: "cancelled" })]);
+		setRuns([buildRun_({ databaseId: 200, conclusion: "cancelled" })]);
 		check(["--notify"]);
 
 		expect(check(["--notify", "--json"]).stdout).toContain(
@@ -323,12 +323,12 @@ describe("an unverified run is labelled as one wherever it surfaces", () => {
 describe("only the newest COMPLETED sha is judged (mantahostels#143)", () => {
 	it("ignores a failure that a later, greener commit has superseded", () => {
 		setRuns([
-			run_({
+			buildRun_({
 				databaseId: 300,
 				headSha: HEAD,
 				createdAt: "2026-08-04T13:00:00Z",
 			}),
-			run_({
+			buildRun_({
 				databaseId: 200,
 				conclusion: "failure",
 				createdAt: "2026-08-04T12:00:00Z",
@@ -340,14 +340,14 @@ describe("only the newest COMPLETED sha is judged (mantahostels#143)", () => {
 
 	it("still reports the last push's failure while the new push is queued", () => {
 		setRuns([
-			run_({
+			buildRun_({
 				databaseId: 300,
 				headSha: HEAD,
 				status: "queued",
 				conclusion: null,
 				createdAt: "2026-08-04T13:00:00Z",
 			}),
-			run_({
+			buildRun_({
 				databaseId: 200,
 				conclusion: "failure",
 				createdAt: "2026-08-04T12:00:00Z",
@@ -360,14 +360,14 @@ describe("only the newest COMPLETED sha is judged (mantahostels#143)", () => {
 	});
 
 	it("warns that the failure is not on your HEAD when it is not", () => {
-		setRuns([run_({ databaseId: 200, conclusion: "failure" })]);
+		setRuns([buildRun_({ databaseId: 200, conclusion: "failure" })]);
 
 		expect(check(["--notify"]).stdout).toContain("Your HEAD is");
 	});
 
 	it("does not warn when the failure is on your own HEAD", () => {
 		setRuns([
-			run_({ databaseId: 200, headSha: back(0), conclusion: "failure" }),
+			buildRun_({ databaseId: 200, headSha: back(0), conclusion: "failure" }),
 		]);
 
 		expect(check(["--notify"]).stdout).not.toContain("Your HEAD is");
@@ -376,18 +376,18 @@ describe("only the newest COMPLETED sha is judged (mantahostels#143)", () => {
 
 describe("--notify reports each failure once (mantahostels#143)", () => {
 	it("stays silent about a failure it has already reported", () => {
-		setRuns([run_({ databaseId: 200, conclusion: "failure" })]);
+		setRuns([buildRun_({ databaseId: 200, conclusion: "failure" })]);
 
 		expect(check(["--notify"]).stdout).toContain("CI is red");
 		expect(check(["--notify"]).stdout.trim()).toBe("");
 	});
 
 	it("speaks up again for a failure newer than the one it reported", () => {
-		setRuns([run_({ databaseId: 200, conclusion: "failure" })]);
+		setRuns([buildRun_({ databaseId: 200, conclusion: "failure" })]);
 		expect(check(["--notify"]).stdout).toContain("CI is red");
 
 		setRuns([
-			run_({
+			buildRun_({
 				databaseId: 400,
 				conclusion: "failure",
 				createdAt: "2026-08-04T15:00:00Z",
@@ -397,7 +397,7 @@ describe("--notify reports each failure once (mantahostels#143)", () => {
 	});
 
 	it("stamps only after the report is out, so a lost report is not suppressed", () => {
-		setRuns([run_({ databaseId: 200, conclusion: "failure" })]);
+		setRuns([buildRun_({ databaseId: 200, conclusion: "failure" })]);
 		expect(fs.existsSync(stampPath())).toBe(false);
 
 		check(["--notify"]);
@@ -405,7 +405,7 @@ describe("--notify reports each failure once (mantahostels#143)", () => {
 	});
 
 	it("writes no stamp when the report itself could not be written", () => {
-		setRuns([run_({ databaseId: 200, conclusion: "failure" })]);
+		setRuns([buildRun_({ databaseId: 200, conclusion: "failure" })]);
 		const full = fs.openSync("/dev/full", "w");
 
 		const r = keptSpawn("fd").spawnSync(
@@ -425,7 +425,7 @@ describe("--notify reports each failure once (mantahostels#143)", () => {
 	});
 
 	it("writes no stamp at all when there was nothing to report", () => {
-		setRuns([run_({ databaseId: 200 })]);
+		setRuns([buildRun_({ databaseId: 200 })]);
 
 		check(["--notify"]);
 		expect(fs.existsSync(stampPath())).toBe(false);
@@ -435,7 +435,7 @@ describe("--notify reports each failure once (mantahostels#143)", () => {
 		const persist = () => check(["--notify"], { WFC_NOTIFY_PERSIST: "1" });
 
 		it("writes a fresh report on every run, however stamped", () => {
-			setRuns([run_({ databaseId: 200, conclusion: "failure" })]);
+			setRuns([buildRun_({ databaseId: 200, conclusion: "failure" })]);
 			check(["--notify"]);
 			expect(fs.readFileSync(stampPath(), "utf8")).toBe("max:200");
 
@@ -448,7 +448,7 @@ describe("--notify reports each failure once (mantahostels#143)", () => {
 		});
 
 		it("carries the run id instead of stamping with it", () => {
-			setRuns([run_({ databaseId: 200, conclusion: "failure" })]);
+			setRuns([buildRun_({ databaseId: 200, conclusion: "failure" })]);
 
 			persist();
 
@@ -459,14 +459,14 @@ describe("--notify reports each failure once (mantahostels#143)", () => {
 
 	describe("under --recheck (#856)", () => {
 		it("reports a red the stamp says was already delivered", () => {
-			setRuns([run_({ databaseId: 200, conclusion: "failure" })]);
+			setRuns([buildRun_({ databaseId: 200, conclusion: "failure" })]);
 			check(["--notify"]);
 
 			expect(check(["--notify", "--recheck"]).stdout).toContain("CI is red");
 		});
 
 		it("writes no stamp, so the session-start route still reports it", () => {
-			setRuns([run_({ databaseId: 200, conclusion: "failure" })]);
+			setRuns([buildRun_({ databaseId: 200, conclusion: "failure" })]);
 			check(["--notify", "--recheck"]);
 
 			expect(fs.existsSync(stampPath())).toBe(false);
@@ -557,7 +557,7 @@ describe("a check that cannot see CI never claims all-clear (mantahostels#143)",
 
 describe("run by hand, it is a check with an exit code (mantahostels#143)", () => {
 	it("exits 1 and reports on stderr when CI is red", () => {
-		setRuns([run_({ databaseId: 200, conclusion: "failure" })]);
+		setRuns([buildRun_({ databaseId: 200, conclusion: "failure" })]);
 
 		const r = check([]);
 		expect(r.status).toBe(1);
@@ -565,7 +565,7 @@ describe("run by hand, it is a check with an exit code (mantahostels#143)", () =
 	});
 
 	it("exits 0 and says so on stderr when CI is green", () => {
-		setRuns([run_({ databaseId: 200 })]);
+		setRuns([buildRun_({ databaseId: 200 })]);
 
 		const r = check([]);
 		expect(r.status).toBe(0);
@@ -573,7 +573,7 @@ describe("run by hand, it is a check with an exit code (mantahostels#143)", () =
 	});
 
 	it("ignores the stamp, so a hand run always answers", () => {
-		setRuns([run_({ databaseId: 200, conclusion: "failure" })]);
+		setRuns([buildRun_({ databaseId: 200, conclusion: "failure" })]);
 
 		check(["--notify"]);
 		expect(check([]).status).toBe(1);
@@ -597,13 +597,13 @@ function stubRunsAndJobs(jobs: Job[]) {
 describe("the verdict is read off `conclusion`, never off `status` (mantahostels#945)", () => {
 	it("reports a run that has concluded while its status still says in_progress", () => {
 		setRuns([
-			run_({
+			buildRun_({
 				databaseId: 200,
 				status: "in_progress",
 				conclusion: "failure",
 				createdAt: "2026-08-04T13:00:00Z",
 			}),
-			run_({ databaseId: 199, createdAt: "2026-08-04T12:00:00Z" }),
+			buildRun_({ databaseId: 199, createdAt: "2026-08-04T12:00:00Z" }),
 		]);
 
 		expect(check(["--notify"]).stdout).toContain("CI is red");
@@ -611,13 +611,13 @@ describe("the verdict is read off `conclusion`, never off `status` (mantahostels
 
 	it("still passes over a run that has reached no verdict at all", () => {
 		setRuns([
-			run_({
+			buildRun_({
 				databaseId: 300,
 				status: "completed",
 				conclusion: null,
 				createdAt: "2026-08-04T13:00:00Z",
 			}),
-			run_({
+			buildRun_({
 				databaseId: 200,
 				conclusion: "failure",
 				createdAt: "2026-08-04T12:00:00Z",
@@ -630,7 +630,7 @@ describe("the verdict is read off `conclusion`, never off `status` (mantahostels
 
 describe("the failing step is named, not just the workflow (mantahostels#945)", () => {
 	it("names the job and the step that failed", () => {
-		setRuns([run_({ databaseId: 200, conclusion: "failure" })]);
+		setRuns([buildRun_({ databaseId: 200, conclusion: "failure" })]);
 		stubRunsAndJobs([
 			{
 				name: "Full suite / Lint and tests",
@@ -649,7 +649,7 @@ describe("the failing step is named, not just the workflow (mantahostels#945)", 
 	});
 
 	it("leaves out the steps cancelled as a consequence of the failing one", () => {
-		setRuns([run_({ databaseId: 200, conclusion: "failure" })]);
+		setRuns([buildRun_({ databaseId: 200, conclusion: "failure" })]);
 		stubRunsAndJobs([
 			{
 				name: "Document guards",
@@ -667,14 +667,14 @@ describe("the failing step is named, not just the workflow (mantahostels#945)", 
 	});
 
 	it("falls back to the job name when no step reached a verdict", () => {
-		setRuns([run_({ databaseId: 200, conclusion: "failure" })]);
+		setRuns([buildRun_({ databaseId: 200, conclusion: "failure" })]);
 		stubRunsAndJobs([{ name: "Python", conclusion: "failure", steps: [] }]);
 
 		expect(check(["--notify"]).stdout).toContain("    Python");
 	});
 
 	it("says so rather than dying when the step list cannot be read", () => {
-		setRuns([run_({ databaseId: 200, conclusion: "failure" })]);
+		setRuns([buildRun_({ databaseId: 200, conclusion: "failure" })]);
 
 		const r = check(["--notify"]);
 		expect(r.stdout).toContain("could not read which step failed");
@@ -690,7 +690,7 @@ const redSuite = createRequire(__filename)(
 describe("a red run says whether an open issue already covers it (#532)", () => {
 	const redSweep = (over: Partial<Run> = {}) =>
 		setRuns([
-			run_({
+			buildRun_({
 				databaseId: 200,
 				conclusion: "failure",
 				workflowName: redSuite.SWEEP_NAME,
@@ -786,7 +786,7 @@ describe("a red run says whether an open issue already covers it (#532)", () => 
 		};
 		const checkAt = (iso: string) => {
 			fs.rmSync(stampPath(), { force: true });
-			return check(["--notify"], { ...at(iso), WFC_SCRIPT_ROOT: core() });
+			return check(["--notify"], { ...buildAt(iso), WFC_SCRIPT_ROOT: core() });
 		};
 
 		beforeEach(() => {
@@ -825,7 +825,7 @@ describe("a red run says whether an open issue already covers it (#532)", () => 
 			fs.rmSync(stampPath(), { force: true });
 
 			const out = bare(["--notify"], {
-				...at(readAt),
+				...buildAt(readAt),
 				WFC_SCRIPT_ROOT: core(),
 			}).stdout;
 			expect(out).toContain(
@@ -1005,13 +1005,13 @@ describe("the commit range back to the last green run (mantahostels#945)", () =>
 		const bad = back(0);
 		const good = back(3);
 		setRuns([
-			run_({
+			buildRun_({
 				databaseId: 300,
 				headSha: bad,
 				conclusion: "failure",
 				createdAt: "2026-08-04T13:00:00Z",
 			}),
-			run_({
+			buildRun_({
 				databaseId: 200,
 				headSha: good,
 				conclusion: "success",
@@ -1029,13 +1029,13 @@ describe("the commit range back to the last green run (mantahostels#945)", () =>
 		const bad = back(0);
 		const good = back(3);
 		setRuns([
-			run_({
+			buildRun_({
 				databaseId: 300,
 				headSha: bad,
 				conclusion: "failure",
 				createdAt: "2026-08-04T13:00:00Z",
 			}),
-			run_({
+			buildRun_({
 				databaseId: 200,
 				headSha: good,
 				conclusion: "success",
@@ -1051,21 +1051,21 @@ describe("the commit range back to the last green run (mantahostels#945)", () =>
 	it("takes the last green of the SAME workflow, not of any workflow", () => {
 		const bad = back(0);
 		setRuns([
-			run_({
+			buildRun_({
 				databaseId: 300,
 				headSha: bad,
 				workflowName: "scheduled-checks",
 				conclusion: "failure",
 				createdAt: "2026-08-04T14:00:00Z",
 			}),
-			run_({
+			buildRun_({
 				databaseId: 250,
 				headSha: back(1),
 				workflowName: "Dependency Graph",
 				conclusion: "success",
 				createdAt: "2026-08-04T13:00:00Z",
 			}),
-			run_({
+			buildRun_({
 				databaseId: 200,
 				headSha: back(3),
 				workflowName: "scheduled-checks",
@@ -1081,13 +1081,13 @@ describe("the commit range back to the last green run (mantahostels#945)", () =>
 
 	it("says there is nothing to bisect when the range is empty", () => {
 		setRuns([
-			run_({
+			buildRun_({
 				databaseId: 300,
 				headSha: back(0),
 				conclusion: "failure",
 				createdAt: "2026-08-04T13:00:00Z",
 			}),
-			run_({
+			buildRun_({
 				databaseId: 200,
 				headSha: back(0),
 				conclusion: "success",
@@ -1102,7 +1102,7 @@ describe("the commit range back to the last green run (mantahostels#945)", () =>
 
 	it("names the query for the green sha when none is inside the window", () => {
 		setRuns([
-			run_({ databaseId: 200, headSha: back(0), conclusion: "failure" }),
+			buildRun_({ databaseId: 200, headSha: back(0), conclusion: "failure" }),
 		]);
 
 		const out = check(["--notify"]).stdout;
@@ -1112,7 +1112,7 @@ describe("the commit range back to the last green run (mantahostels#945)", () =>
 
 	it("quotes a workflow name the shell would split in that query", () => {
 		setRuns([
-			run_({
+			buildRun_({
 				databaseId: 200,
 				headSha: back(0),
 				conclusion: "failure",
@@ -1130,7 +1130,7 @@ describe("the commit range back to the last green run (mantahostels#945)", () =>
 		"reports a culprit whose workflow name is %s without naming one (#3976)",
 		(_, workflowName) => {
 			setRuns([
-				run_({
+				buildRun_({
 					databaseId: 200,
 					headSha: back(0),
 					conclusion: "failure",
@@ -1152,7 +1152,7 @@ describe("the commit range back to the last green run (mantahostels#945)", () =>
 
 	it("calls a nameless run unnamed in its finding and its verdict line (#3976)", () => {
 		setRuns([
-			run_({
+			buildRun_({
 				databaseId: 200,
 				headSha: back(0),
 				conclusion: "failure",
@@ -1165,7 +1165,9 @@ describe("the commit range back to the last green run (mantahostels#945)", () =>
 			"unnamed workflow: failure — https://example.invalid/1",
 		);
 
-		setRuns([run_({ databaseId: 200, headSha: back(0), workflowName: "" })]);
+		setRuns([
+			buildRun_({ databaseId: 200, headSha: back(0), workflowName: "" }),
+		]);
 		const green = check([]);
 		expect(green.status).toBe(0);
 		expect(green.stderr).toContain(": unnamed workflow success");
@@ -1173,13 +1175,13 @@ describe("the commit range back to the last green run (mantahostels#945)", () =>
 
 	it("reports a range it cannot read rather than claiming there is none", () => {
 		setRuns([
-			run_({
+			buildRun_({
 				databaseId: 300,
 				headSha: back(0),
 				conclusion: "failure",
 				createdAt: "2026-08-04T13:00:00Z",
 			}),
-			run_({
+			buildRun_({
 				databaseId: 200,
 				headSha: OTHER,
 				conclusion: "success",
@@ -1193,7 +1195,7 @@ describe("the commit range back to the last green run (mantahostels#945)", () =>
 	});
 
 	it("does not print a range at all when the only fault is an unverified run", () => {
-		setRuns([run_({ databaseId: 200, conclusion: "cancelled" })]);
+		setRuns([buildRun_({ databaseId: 200, conclusion: "cancelled" })]);
 
 		const out = check(["--notify"]).stdout;
 		expect(out).toContain("CI never finished");
@@ -1205,7 +1207,7 @@ describe("the commit range back to the last green run (mantahostels#945)", () =>
 describe("where your own tree sits relative to the run (mantahostels#945)", () => {
 	it("counts the commits of yours the run never tested", () => {
 		setRuns([
-			run_({ databaseId: 200, headSha: back(2), conclusion: "failure" }),
+			buildRun_({ databaseId: 200, headSha: back(2), conclusion: "failure" }),
 		]);
 
 		expect(check(["--notify"]).stdout).toContain(
@@ -1217,13 +1219,13 @@ describe("where your own tree sits relative to the run (mantahostels#945)", () =
 describe("the bisect is offered only where it could tell you something (mantahostels#945)", () => {
 	const redOver = (good: string, bad: string) =>
 		setRuns([
-			run_({
+			buildRun_({
 				databaseId: 300,
 				headSha: bad,
 				conclusion: "failure",
 				createdAt: "2026-08-04T13:00:00Z",
 			}),
-			run_({
+			buildRun_({
 				databaseId: 200,
 				headSha: good,
 				conclusion: "success",
@@ -1277,14 +1279,14 @@ describe("a red Test file CI times job routes to cut tickets, not a bisect (#436
 	};
 	const redSweepOver = () =>
 		setRuns([
-			run_({
+			buildRun_({
 				databaseId: 300,
 				headSha: back(0),
 				workflowName: redSuite.SWEEP_NAME,
 				conclusion: "failure",
 				createdAt: "2026-08-04T13:00:00Z",
 			}),
-			run_({
+			buildRun_({
 				databaseId: 200,
 				headSha: back(3),
 				workflowName: redSuite.SWEEP_NAME,
@@ -1345,20 +1347,20 @@ describe("a red Test file CI times job routes to cut tickets, not a bisect (#436
 
 	it("bisects another workflow's red at the same sha, though the newer sweep is red on file times alone", () => {
 		setRuns([
-			run_({
+			buildRun_({
 				databaseId: 400,
 				headSha: back(0),
 				workflowName: redSuite.SWEEP_NAME,
 				conclusion: "failure",
 				createdAt: "2026-08-04T14:00:00Z",
 			}),
-			run_({
+			buildRun_({
 				databaseId: 300,
 				headSha: back(0),
 				conclusion: "failure",
 				createdAt: "2026-08-04T13:00:00Z",
 			}),
-			run_({
+			buildRun_({
 				databaseId: 200,
 				headSha: back(3),
 				conclusion: "success",
@@ -1378,14 +1380,14 @@ describe("a red Test file CI times job routes to cut tickets, not a bisect (#436
 describe("the trigger is named alongside the verdict (mantahostels#945)", () => {
 	it("marks a scheduled sweep as one, so the range is read as covering it", () => {
 		setRuns([
-			run_({ databaseId: 200, conclusion: "failure", event: "schedule" }),
+			buildRun_({ databaseId: 200, conclusion: "failure", event: "schedule" }),
 		]);
 
 		expect(check(["--notify"]).stdout).toContain("CI: failure (schedule)");
 	});
 
 	it("says nothing extra when gh reported no event", () => {
-		setRuns([run_({ databaseId: 200, conclusion: "failure" })]);
+		setRuns([buildRun_({ databaseId: 200, conclusion: "failure" })]);
 
 		expect(check(["--notify"]).stdout).toContain("CI: failure\n");
 	});
@@ -1394,14 +1396,14 @@ describe("the trigger is named alongside the verdict (mantahostels#945)", () => 
 describe("a workflow that does not verify the tree cannot key the report (mantahostels#945)", () => {
 	it("does not let a newer bisect run report green over a red sweep", () => {
 		setRuns([
-			run_({
+			buildRun_({
 				databaseId: 400,
 				headSha: back(0),
 				workflowName: "bisect",
 				conclusion: "success",
 				createdAt: "2026-08-04T15:00:00Z",
 			}),
-			run_({
+			buildRun_({
 				databaseId: 300,
 				headSha: back(2),
 				workflowName: "scheduled-checks",
@@ -1417,14 +1419,14 @@ describe("a workflow that does not verify the tree cannot key the report (mantah
 
 	it("passes over Dependency Graph, which GitHub runs on its own", () => {
 		setRuns([
-			run_({
+			buildRun_({
 				databaseId: 400,
 				headSha: back(0),
 				workflowName: "Dependency Graph",
 				conclusion: "success",
 				createdAt: "2026-08-04T15:00:00Z",
 			}),
-			run_({
+			buildRun_({
 				databaseId: 300,
 				headSha: back(2),
 				workflowName: "scheduled-checks",
@@ -1438,14 +1440,14 @@ describe("a workflow that does not verify the tree cannot key the report (mantah
 
 	it("does not aim a bisect at a red issue-card-drift, which never ran the suite", () => {
 		setRuns([
-			run_({
+			buildRun_({
 				databaseId: 400,
 				headSha: back(0),
 				workflowName: "issue-card-drift",
 				conclusion: "failure",
 				createdAt: "2026-08-04T15:00:00Z",
 			}),
-			run_({
+			buildRun_({
 				databaseId: 300,
 				headSha: back(2),
 				workflowName: "scheduled-checks",
@@ -1463,14 +1465,14 @@ describe("a workflow that does not verify the tree cannot key the report (mantah
 		"reports green off CI over a newer red %s at main's sha (#4676)",
 		(workflowName) => {
 			setRuns([
-				run_({
+				buildRun_({
 					databaseId: 400,
 					headSha: back(0),
 					workflowName,
 					conclusion: "failure",
 					createdAt: "2026-08-04T15:00:00Z",
 				}),
-				run_({
+				buildRun_({
 					databaseId: 300,
 					headSha: back(0),
 					workflowName: "CI",
@@ -1494,14 +1496,14 @@ describe("a workflow that does not verify the tree cannot key the report (mantah
 
 	it("lists only CI's failure when a red Named rerun shares its sha (#4676)", () => {
 		setRuns([
-			run_({
+			buildRun_({
 				databaseId: 400,
 				headSha: back(0),
 				workflowName: "Named rerun",
 				conclusion: "failure",
 				createdAt: "2026-08-04T15:00:00Z",
 			}),
-			run_({
+			buildRun_({
 				databaseId: 300,
 				headSha: back(0),
 				workflowName: "CI",
@@ -1517,7 +1519,7 @@ describe("a workflow that does not verify the tree cannot key the report (mantah
 
 	it("reports a workflow it has never heard of, rather than ignoring it", () => {
 		setRuns([
-			run_({
+			buildRun_({
 				databaseId: 400,
 				headSha: back(0),
 				workflowName: "some-new-workflow",
@@ -1530,7 +1532,7 @@ describe("a workflow that does not verify the tree cannot key the report (mantah
 
 	it("falls back to the denylisted runs rather than claiming green over nothing", () => {
 		setRuns([
-			run_({
+			buildRun_({
 				databaseId: 400,
 				headSha: back(0),
 				workflowName: "bisect",
@@ -1545,7 +1547,7 @@ describe("a workflow that does not verify the tree cannot key the report (mantah
 describe("the green path says what the last sweep actually covered (mantahostels#976)", () => {
 	it("names the run, its trigger and its age instead of a bare sha", () => {
 		setRuns([
-			run_({
+			buildRun_({
 				databaseId: 200,
 				headSha: back(3),
 				event: "schedule",
@@ -1553,32 +1555,32 @@ describe("the green path says what the last sweep actually covered (mantahostels
 			}),
 		]);
 
-		const r = check([], at("2026-08-20T14:12:00Z"));
+		const r = check([], buildAt("2026-08-20T14:12:00Z"));
 		expect(r.stderr).toContain("CI success (schedule)");
 		expect(r.stderr).toContain("3h 12m ago");
 		expect(r.status).toBe(0);
 	});
 
 	it("states how many commits the run never tested", () => {
-		setRuns([run_({ databaseId: 200, headSha: back(5) })]);
+		setRuns([buildRun_({ databaseId: 200, headSha: back(5) })]);
 
-		const out = check([], at(HATCH_TIME)).stderr;
+		const out = check([], buildAt(HATCH_TIME)).stderr;
 		expect(out).toContain("5 commit(s) after this run, which it never tested");
 		expect(out).toContain("5 commit(s) behind your HEAD");
 	});
 
 	it("says nothing about coverage when the run tested HEAD itself", () => {
-		setRuns([run_({ databaseId: 200, headSha: back(0) })]);
+		setRuns([buildRun_({ databaseId: 200, headSha: back(0) })]);
 
-		const r = check([], at(HATCH_TIME));
+		const r = check([], buildAt(HATCH_TIME));
 		expect(r.stderr).not.toContain("Your HEAD is");
 		expect(r.stderr).toContain("CI is green");
 	});
 
 	it("stays silent at session start even when HEAD is uncovered (mantahostels#949 decision 2)", () => {
-		setRuns([run_({ databaseId: 200, headSha: back(3) })]);
+		setRuns([buildRun_({ databaseId: 200, headSha: back(3) })]);
 
-		const r = check(["--notify"], at(HATCH_TIME));
+		const r = check(["--notify"], buildAt(HATCH_TIME));
 		expect(r.stdout.trim()).toBe("");
 		expect(r.status).toBe(0);
 	});
@@ -1586,26 +1588,26 @@ describe("the green path says what the last sweep actually covered (mantahostels
 
 describe("how long HEAD stays untested is reported, never offered (mantahostels#976, mantahostels#2203)", () => {
 	it("says how far off the next sweep is, and offers no command for it", () => {
-		setRuns([run_({ databaseId: 200, headSha: back(3) })]);
+		setRuns([buildRun_({ databaseId: 200, headSha: back(3) })]);
 
-		const out = check([], at(HATCH_TIME)).stderr;
+		const out = check([], buildAt(HATCH_TIME)).stderr;
 		expect(out).toContain("Nothing has tested HEAD");
 		expect(out).toContain("15:00 UTC");
 		expect(out).not.toContain("gh workflow run scheduled-checks.yml");
 	});
 
 	it("withholds the report when the next sweep is less than two hours away", () => {
-		setRuns([run_({ databaseId: 200, headSha: back(3) })]);
+		setRuns([buildRun_({ databaseId: 200, headSha: back(3) })]);
 
-		expect(check([], at(SWEEP_SOON)).stderr).not.toContain(
+		expect(check([], buildAt(SWEEP_SOON)).stderr).not.toContain(
 			"Nothing has tested HEAD",
 		);
 	});
 
 	it("withholds it when HEAD is already covered", () => {
-		setRuns([run_({ databaseId: 200, headSha: back(0) })]);
+		setRuns([buildRun_({ databaseId: 200, headSha: back(0) })]);
 
-		expect(check([], at(HATCH_TIME)).stderr).not.toContain(
+		expect(check([], buildAt(HATCH_TIME)).stderr).not.toContain(
 			"Nothing has tested HEAD",
 		);
 	});
@@ -1643,19 +1645,19 @@ describe("how long HEAD stays untested is reported, never offered (mantahostels#
 
 describe("the green report's edges (mantahostels#976)", () => {
 	it("rolls over to the next day's first sweep after the last one of today", () => {
-		setRuns([run_({ databaseId: 200, headSha: back(3) })]);
+		setRuns([buildRun_({ databaseId: 200, headSha: back(3) })]);
 
-		const out = check([], at("2026-08-20T22:00:00Z")).stderr;
+		const out = check([], buildAt("2026-08-20T22:00:00Z")).stderr;
 		expect(out).toContain("03:00 UTC");
 		expect(out).toContain("5h 0m away");
 	});
 
 	it("says the age is unreadable rather than inventing one", () => {
 		setRuns([
-			run_({ databaseId: 200, headSha: back(0), createdAt: "not a date" }),
+			buildRun_({ databaseId: 200, headSha: back(0), createdAt: "not a date" }),
 		]);
 
-		const r = check([], at(HATCH_TIME));
+		const r = check([], buildAt(HATCH_TIME));
 		expect(r.stderr).toContain("age unreadable");
 		expect(r.stderr).toContain("undated verdict");
 		expect(r.status).toBe(0);
@@ -1663,21 +1665,27 @@ describe("the green report's edges (mantahostels#976)", () => {
 
 	it("gives a sweep older than a day in days and hours", () => {
 		setRuns([
-			run_({
+			buildRun_({
 				databaseId: 200,
 				headSha: back(0),
 				createdAt: "2026-08-17T08:30:00Z",
 			}),
 		]);
 
-		expect(check([], at("2026-08-20T12:30:00Z")).stderr).toContain("3d 4h ago");
+		expect(check([], buildAt("2026-08-20T12:30:00Z")).stderr).toContain(
+			"3d 4h ago",
+		);
 	});
 
 	it("tells you to fetch when the run is AHEAD of your HEAD", () => {
-		setRuns([run_({ databaseId: 200, headSha: back(0) })]);
+		setRuns([buildRun_({ databaseId: 200, headSha: back(0) })]);
 
 		const r = runInProcess(SCRIPT, [], {
-			env: { ...process.env, WFC_REPO_DIR: BEHIND_REPO, ...at(HATCH_TIME) },
+			env: {
+				...process.env,
+				WFC_REPO_DIR: BEHIND_REPO,
+				...buildAt(HATCH_TIME),
+			},
 			cwd: sb.repo,
 		});
 		expect(r.stderr).toContain("3 commit(s) behind this run");
@@ -1686,9 +1694,9 @@ describe("the green report's edges (mantahostels#976)", () => {
 	});
 
 	it("withholds the untested report when it cannot tell what HEAD is", () => {
-		setRuns([run_({ databaseId: 200, headSha: OTHER })]);
+		setRuns([buildRun_({ databaseId: 200, headSha: OTHER })]);
 
-		const out = check([], at(HATCH_TIME)).stderr;
+		const out = check([], buildAt(HATCH_TIME)).stderr;
 		expect(out).toContain("which is not the sha this run tested");
 		expect(out).not.toContain("Nothing has tested HEAD");
 	});
@@ -1697,10 +1705,10 @@ describe("the green report's edges (mantahostels#976)", () => {
 		const notARepo = fs.mkdtempSync(
 			path.join(os.tmpdir(), "ci-status-norepo-"),
 		);
-		setRuns([run_({ databaseId: 200, headSha: back(3) })]);
+		setRuns([buildRun_({ databaseId: 200, headSha: back(3) })]);
 
 		const r = runInProcess(SCRIPT, [], {
-			env: { ...process.env, WFC_REPO_DIR: notARepo, ...at(HATCH_TIME) },
+			env: { ...process.env, WFC_REPO_DIR: notARepo, ...buildAt(HATCH_TIME) },
 			cwd: sb.repo,
 		});
 		expect(r.stderr).not.toContain("on your HEAD");
@@ -1709,9 +1717,9 @@ describe("the green report's edges (mantahostels#976)", () => {
 	});
 
 	it("refuses to run on an injected clock it cannot parse, naming WFC_NOW", () => {
-		setRuns([run_({ databaseId: 200, headSha: back(3) })]);
+		setRuns([buildRun_({ databaseId: 200, headSha: back(3) })]);
 
-		const r = check([], at("half past tuesday"));
+		const r = check([], buildAt("half past tuesday"));
 		expect(r.stderr).toContain("WFC_NOW is not a date");
 		expect(r.status).toBe(2);
 	});
@@ -1720,7 +1728,7 @@ describe("the green report's edges (mantahostels#976)", () => {
 const SWEEP_NOW = "2026-08-21T21:30:00Z";
 const slot = (hm: string) => `2026-08-21T${hm}:00Z`;
 
-const sweepAt = (hm: string, over: Partial<Run> = {}) => ({
+const buildSweepAt = (hm: string, over: Partial<Run> = {}) => ({
 	workflowName: "scheduled-checks",
 	event: "schedule",
 	headSha: back(3),
@@ -1739,51 +1747,51 @@ const ACTIVE = [
 
 describe("a scheduled sweep that never fired is reported (mantahostels#1024)", () => {
 	beforeEach(() => {
-		setRuns([run_({ databaseId: 200, headSha: back(3) })]);
+		setRuns([buildRun_({ databaseId: 200, headSha: back(3) })]);
 		setWorkflows(ACTIVE);
 	});
 
 	it("counts the missed slots and names each one", () => {
-		setSweeps([sweepAt("03:00")]);
+		setSweeps([buildSweepAt("03:00")]);
 
-		const out = check(["--notify"], at(SWEEP_NOW)).stdout;
+		const out = check(["--notify"], buildAt(SWEEP_NOW)).stdout;
 		expect(out).toContain("2 of 3 slots in the last 24h produced no run");
 		expect(out).toContain("missed 09:00 UTC, 15:00 UTC");
 	});
 
 	it("says the workflow is still active, so the reader reads it as a drop", () => {
-		setSweeps([sweepAt("03:00")]);
+		setSweeps([buildSweepAt("03:00")]);
 
-		expect(check(["--notify"], at(SWEEP_NOW)).stdout).toContain(
+		expect(check(["--notify"], buildAt(SWEEP_NOW)).stdout).toContain(
 			"scheduled-checks.yml reads `active` — GitHub dropped queued runs",
 		);
 	});
 
 	it("tells 3 of 3 from a partial miss, which need opposite responses", () => {
-		setSweeps([sweepAt("03:00", { createdAt: "2026-08-20T03:00:00Z" })]);
+		setSweeps([buildSweepAt("03:00", { createdAt: "2026-08-20T03:00:00Z" })]);
 
-		expect(check(["--notify"], at(SWEEP_NOW)).stdout).toContain(
+		expect(check(["--notify"], buildAt(SWEEP_NOW)).stdout).toContain(
 			"3 of 3 slots in the last 24h produced no run",
 		);
 	});
 
 	it("names the newest sweep, its age and how far HEAD has moved past it", () => {
-		setSweeps([sweepAt("03:00"), sweepAt("09:00")]);
+		setSweeps([buildSweepAt("03:00"), buildSweepAt("09:00")]);
 
-		const out = check(["--notify"], at(SWEEP_NOW)).stdout;
+		const out = check(["--notify"], buildAt(SWEEP_NOW)).stdout;
 		expect(out).toContain("newest sweep 09:00 UTC, 12h 30m ago");
 		expect(out).toContain("3 commit(s) behind your HEAD");
 	});
 
 	it("keeps quiet when every slot fired", () => {
 		setSweeps([
-			sweepAt("03:00"),
-			sweepAt("09:00"),
-			sweepAt("15:00"),
-			sweepAt("21:00"),
+			buildSweepAt("03:00"),
+			buildSweepAt("09:00"),
+			buildSweepAt("15:00"),
+			buildSweepAt("21:00"),
 		]);
 
-		const r = check(["--notify"], at(SWEEP_NOW));
+		const r = check(["--notify"], buildAt(SWEEP_NOW));
 		expect(r.stdout.trim()).toBe("");
 		expect(r.status).toBe(0);
 	});
@@ -1791,21 +1799,21 @@ describe("a scheduled sweep that never fired is reported (mantahostels#1024)", (
 
 describe("the grace period, and a run that was merely late (mantahostels#1024)", () => {
 	beforeEach(() => {
-		setRuns([run_({ databaseId: 200, headSha: back(3) })]);
+		setRuns([buildRun_({ databaseId: 200, headSha: back(3) })]);
 		setWorkflows(ACTIVE);
 	});
 
 	const filledBefore15 = () =>
 		setSweeps([
-			sweepAt("21:00", { createdAt: "2026-08-20T21:00:00Z" }),
-			sweepAt("03:00"),
-			sweepAt("09:00"),
+			buildSweepAt("21:00", { createdAt: "2026-08-20T21:00:00Z" }),
+			buildSweepAt("03:00"),
+			buildSweepAt("09:00"),
 		]);
 
 	it("says nothing about a slot that has only just passed", () => {
 		filledBefore15();
 
-		const r = check(["--notify"], at("2026-08-21T15:30:00Z"));
+		const r = check(["--notify"], buildAt("2026-08-21T15:30:00Z"));
 		expect(r.stdout.trim()).toBe("");
 	});
 
@@ -1813,57 +1821,59 @@ describe("the grace period, and a run that was merely late (mantahostels#1024)",
 		filledBefore15();
 
 		expect(
-			check(["--notify"], at("2026-08-21T17:00:00Z")).stdout,
+			check(["--notify"], buildAt("2026-08-21T17:00:00Z")).stdout,
 		).not.toContain("missed 15:00 UTC");
 	});
 
 	it("reports the same slot once the grace has run out", () => {
 		filledBefore15();
 
-		expect(check(["--notify"], at("2026-08-21T20:01:00Z")).stdout).toContain(
-			"missed 15:00 UTC",
-		);
+		expect(
+			check(["--notify"], buildAt("2026-08-21T20:01:00Z")).stdout,
+		).toContain("missed 15:00 UTC");
 	});
 
 	it("counts a late run as having filled its slot, not as a miss", () => {
 		setSweeps([
-			sweepAt("03:00"),
-			sweepAt("09:37"),
-			sweepAt("15:00"),
-			sweepAt("21:00"),
+			buildSweepAt("03:00"),
+			buildSweepAt("09:37"),
+			buildSweepAt("15:00"),
+			buildSweepAt("21:00"),
 		]);
 
-		expect(check(["--notify"], at(SWEEP_NOW)).stdout.trim()).toBe("");
+		expect(check(["--notify"], buildAt(SWEEP_NOW)).stdout.trim()).toBe("");
 	});
 
 	it("counts one late by almost a whole slot as having filled its slot too", () => {
 		setSweeps([
-			sweepAt("08:59"),
-			sweepAt("09:00"),
-			sweepAt("15:00"),
-			sweepAt("21:00"),
+			buildSweepAt("08:59"),
+			buildSweepAt("09:00"),
+			buildSweepAt("15:00"),
+			buildSweepAt("21:00"),
 		]);
 
-		expect(check(["--notify"], at(SWEEP_NOW)).stdout.trim()).toBe("");
+		expect(check(["--notify"], buildAt(SWEEP_NOW)).stdout.trim()).toBe("");
 	});
 
 	it("judges only the last 24h, not every slot since the last green", () => {
-		setSweeps([sweepAt("03:00", { createdAt: "2026-08-14T03:00:00Z" })]);
+		setSweeps([buildSweepAt("03:00", { createdAt: "2026-08-14T03:00:00Z" })]);
 
-		expect(check(["--notify"], at(SWEEP_NOW)).stdout).toContain("3 of 3 slots");
+		expect(check(["--notify"], buildAt(SWEEP_NOW)).stdout).toContain(
+			"3 of 3 slots",
+		);
 	});
 
 	it("judges all four slots once the newest clears the grace", () => {
-		setSweeps([sweepAt("03:00", { createdAt: "2026-08-14T03:00:00Z" })]);
+		setSweeps([buildSweepAt("03:00", { createdAt: "2026-08-14T03:00:00Z" })]);
 
-		expect(check(["--notify"], at("2026-08-22T02:30:00Z")).stdout).toContain(
-			"4 of 4 slots",
-		);
+		expect(
+			check(["--notify"], buildAt("2026-08-22T02:30:00Z")).stdout,
+		).toContain("4 of 4 slots");
 	});
 });
 
 describe("a workflow GitHub has disabled outright (mantahostels#1024)", () => {
-	beforeEach(() => setRuns([run_({ databaseId: 200, headSha: back(3) })]));
+	beforeEach(() => setRuns([buildRun_({ databaseId: 200, headSha: back(3) })]));
 
 	it("says no sweep will fire again, and how to re-enable it", () => {
 		setWorkflows([
@@ -1873,9 +1883,9 @@ describe("a workflow GitHub has disabled outright (mantahostels#1024)", () => {
 				path: ".github/workflows/scheduled-checks.yml",
 			},
 		]);
-		setSweeps([sweepAt("03:00"), sweepAt("09:00")]);
+		setSweeps([buildSweepAt("03:00"), buildSweepAt("09:00")]);
 
-		const out = check(["--notify"], at(SWEEP_NOW)).stdout;
+		const out = check(["--notify"], buildAt(SWEEP_NOW)).stdout;
 		expect(out).toContain(
 			"scheduled-checks.yml is disabled_inactivity — no sweep will fire again",
 		);
@@ -1891,9 +1901,9 @@ describe("a workflow GitHub has disabled outright (mantahostels#1024)", () => {
 				path: ".github/workflows/scheduled-checks.yml",
 			},
 		]);
-		setSweeps([sweepAt("03:00"), sweepAt("09:00")]);
+		setSweeps([buildSweepAt("03:00"), buildSweepAt("09:00")]);
 
-		const out = check(["--notify"], at(SWEEP_NOW)).stdout;
+		const out = check(["--notify"], buildAt(SWEEP_NOW)).stdout;
 		expect(out).not.toContain("slots in the last 24h produced no run");
 		expect(out).not.toContain("gh workflow run scheduled-checks.yml");
 	});
@@ -1908,13 +1918,13 @@ describe("a workflow GitHub has disabled outright (mantahostels#1024)", () => {
 			},
 		]);
 		setSweeps([
-			sweepAt("03:00"),
-			sweepAt("09:00"),
-			sweepAt("15:00"),
-			sweepAt("21:00"),
+			buildSweepAt("03:00"),
+			buildSweepAt("09:00"),
+			buildSweepAt("15:00"),
+			buildSweepAt("21:00"),
 		]);
 
-		const out = check(["--notify"], at(SWEEP_NOW)).stdout;
+		const out = check(["--notify"], buildAt(SWEEP_NOW)).stdout;
 		expect(out).toContain("issue-card-drift.yml is disabled_manually");
 		expect(out).toContain("gh workflow enable issue-card-drift.yml");
 	});
@@ -1929,7 +1939,7 @@ describe("a workflow GitHub has disabled outright (mantahostels#1024)", () => {
 			).gh,
 		);
 
-		check([], at(SWEEP_NOW));
+		check([], buildAt(SWEEP_NOW));
 		const argv = fs.readFileSync(argvFile, "utf8");
 		expect(argv).toContain("workflow list --all --json name,state,path");
 		expect(argv).toContain("run list --workflow scheduled-checks.yml");
@@ -1938,14 +1948,14 @@ describe("a workflow GitHub has disabled outright (mantahostels#1024)", () => {
 
 describe("a missed slot reports the miss and offers no firing (mantahostels#2203)", () => {
 	beforeEach(() => {
-		setRuns([run_({ databaseId: 200, headSha: back(3) })]);
+		setRuns([buildRun_({ databaseId: 200, headSha: back(3) })]);
 		setWorkflows(ACTIVE);
 	});
 
 	it("names the missed slots, with no command and no price beside them", () => {
-		setSweeps([sweepAt("03:00")]);
+		setSweeps([buildSweepAt("03:00")]);
 
-		const out = check(["--notify"], at(SWEEP_NOW)).stdout;
+		const out = check(["--notify"], buildAt(SWEEP_NOW)).stdout;
 		expect(out).toContain("Scheduled sweeps missing: 2 of 3");
 		expect(out).not.toContain("Fire one now");
 		expect(out).not.toContain("gh workflow run scheduled-checks.yml");
@@ -1953,8 +1963,8 @@ describe("a missed slot reports the miss and offers no firing (mantahostels#2203
 
 	it("says the newest sweep is red there, and which step broke", () => {
 		setSweeps([
-			sweepAt("03:00"),
-			sweepAt("09:00", { conclusion: "failure", databaseId: 900 }),
+			buildSweepAt("03:00"),
+			buildSweepAt("09:00", { conclusion: "failure", databaseId: 900 }),
 		]);
 		stubRunsAndJobs([
 			{
@@ -1964,7 +1974,7 @@ describe("a missed slot reports the miss and offers no firing (mantahostels#2203
 			},
 		]);
 
-		const out = check(["--notify"], at(SWEEP_NOW)).stdout;
+		const out = check(["--notify"], buildAt(SWEEP_NOW)).stdout;
 		expect(out).toContain("The newest sweep concluded failure");
 		expect(out).toContain("sweep › npm run test");
 	});
@@ -1972,7 +1982,7 @@ describe("a missed slot reports the miss and offers no firing (mantahostels#2203
 
 describe("an established red sweep is reported (mantahostels#2203)", () => {
 	beforeEach(() => {
-		setRuns([run_({ databaseId: 200, headSha: back(3) })]);
+		setRuns([buildRun_({ databaseId: 200, headSha: back(3) })]);
 		setWorkflows(ACTIVE);
 		stubRunsAndJobs([
 			{
@@ -1985,16 +1995,16 @@ describe("an established red sweep is reported (mantahostels#2203)", () => {
 
 	const allFour = (over: Partial<Run> = {}) =>
 		setSweeps([
-			sweepAt("03:00"),
-			sweepAt("09:00"),
-			sweepAt("15:00"),
-			sweepAt("21:00", over),
+			buildSweepAt("03:00"),
+			buildSweepAt("09:00"),
+			buildSweepAt("15:00"),
+			buildSweepAt("21:00", over),
 		]);
 
 	it("names the red and the failing job › step on the green-CI path", () => {
 		allFour({ conclusion: "failure", databaseId: 900 });
 
-		const out = check([], at(SWEEP_NOW)).stderr;
+		const out = check([], buildAt(SWEEP_NOW)).stderr;
 		expect(out).toContain("The newest sweep concluded failure");
 		expect(out).toContain("firing another tests the same tree");
 		expect(out).toContain("sweep › npm run test");
@@ -2014,7 +2024,7 @@ describe("an established red sweep is reported (mantahostels#2203)", () => {
 			JSON.stringify([{ number: 612, title: redSuite.TITLE, labels: [] }]),
 		);
 
-		expect(check([], at(SWEEP_NOW)).stderr).toContain(
+		expect(check([], buildAt(SWEEP_NOW)).stderr).toContain(
 			`  Ticket for ${redSuite.SUITE_JOB}: covered by #612`,
 		);
 	});
@@ -2022,7 +2032,7 @@ describe("an established red sweep is reported (mantahostels#2203)", () => {
 	it("says nothing about a red when the newest sweep passed", () => {
 		allFour();
 
-		expect(check([], at(SWEEP_NOW)).stderr).not.toContain(
+		expect(check([], buildAt(SWEEP_NOW)).stderr).not.toContain(
 			"The newest sweep concluded",
 		);
 	});
@@ -2030,7 +2040,7 @@ describe("an established red sweep is reported (mantahostels#2203)", () => {
 	it("reports a verdict GitHub spells some other way, not just failure", () => {
 		allFour({ conclusion: "timed_out", databaseId: 900 });
 
-		expect(check([], at(SWEEP_NOW)).stderr).toContain(
+		expect(check([], buildAt(SWEEP_NOW)).stderr).toContain(
 			"The newest sweep concluded timed_out",
 		);
 	});
@@ -2038,7 +2048,7 @@ describe("an established red sweep is reported (mantahostels#2203)", () => {
 	it("holds its tongue on a cancelled sweep, which failed nothing", () => {
 		allFour({ conclusion: "cancelled", databaseId: 900 });
 
-		expect(check([], at(SWEEP_NOW)).stderr).not.toContain(
+		expect(check([], buildAt(SWEEP_NOW)).stderr).not.toContain(
 			"The newest sweep concluded",
 		);
 	});
@@ -2047,7 +2057,7 @@ describe("an established red sweep is reported (mantahostels#2203)", () => {
 		allFour({ conclusion: "failure", databaseId: 900 });
 		fs.rmSync(jobsFile);
 
-		const out = check([], at(SWEEP_NOW)).stderr;
+		const out = check([], buildAt(SWEEP_NOW)).stderr;
 		expect(out).toContain("The newest sweep concluded failure");
 		expect(out).toContain("could not read which step failed");
 	});
@@ -2055,7 +2065,7 @@ describe("an established red sweep is reported (mantahostels#2203)", () => {
 	it("links the red run, so the reader can open it", () => {
 		allFour({ conclusion: "failure", databaseId: 900 });
 
-		expect(check([], at(SWEEP_NOW)).stderr).toContain(
+		expect(check([], buildAt(SWEEP_NOW)).stderr).toContain(
 			"https://example.invalid/1",
 		);
 	});
@@ -2064,7 +2074,7 @@ describe("an established red sweep is reported (mantahostels#2203)", () => {
 		allFour({ conclusion: "failure", databaseId: 900 });
 		stubRunsAndJobs([]);
 
-		expect(check([], at(SWEEP_NOW)).stderr).toContain(
+		expect(check([], buildAt(SWEEP_NOW)).stderr).toContain(
 			"the run reports no failing step",
 		);
 	});
@@ -2079,40 +2089,40 @@ describe("an established red sweep is reported (mantahostels#2203)", () => {
 		]);
 		allFour({ conclusion: "failure", databaseId: 900 });
 
-		const out = check([], at(SWEEP_NOW)).stderr;
+		const out = check([], buildAt(SWEEP_NOW)).stderr;
 		expect(out).toContain("gh workflow enable scheduled-checks.yml");
 		expect(out).toContain("The newest sweep concluded failure");
 	});
 
 	it("prints it once when a missed slot has already said it", () => {
 		setSweeps([
-			sweepAt("03:00"),
-			sweepAt("09:00", { conclusion: "failure", databaseId: 900 }),
+			buildSweepAt("03:00"),
+			buildSweepAt("09:00", { conclusion: "failure", databaseId: 900 }),
 		]);
 
-		const out = check([], at(SWEEP_NOW)).stderr;
+		const out = check([], buildAt(SWEEP_NOW)).stderr;
 		expect(out.split("The newest sweep concluded").length - 1).toBe(1);
 	});
 });
 
 describe("the sweep ledger prints on demand even when healthy (mantahostels#1024)", () => {
 	beforeEach(() => {
-		setRuns([run_({ databaseId: 200, headSha: back(3) })]);
+		setRuns([buildRun_({ databaseId: 200, headSha: back(3) })]);
 		setWorkflows(ACTIVE);
 	});
 
 	const healthy = () =>
 		setSweeps([
-			sweepAt("03:00"),
-			sweepAt("09:00"),
-			sweepAt("15:00"),
-			sweepAt("21:00"),
+			buildSweepAt("03:00"),
+			buildSweepAt("09:00"),
+			buildSweepAt("15:00"),
+			buildSweepAt("21:00"),
 		]);
 
 	it("states the count, so a dead detector is not mistaken for a live one", () => {
 		healthy();
 
-		const out = check([], at(SWEEP_NOW)).stderr;
+		const out = check([], buildAt(SWEEP_NOW)).stderr;
 		expect(out).toContain(
 			"Sweep ledger: 3 of 3 judgeable slots fired in the last 24h",
 		);
@@ -2122,13 +2132,13 @@ describe("the sweep ledger prints on demand even when healthy (mantahostels#1024
 	it("keeps it off the session-start path, which means only 'something is red'", () => {
 		healthy();
 
-		expect(check(["--notify"], at(SWEEP_NOW)).stdout.trim()).toBe("");
+		expect(check(["--notify"], buildAt(SWEEP_NOW)).stdout.trim()).toBe("");
 	});
 
 	it("says the ledger is unreadable rather than claiming a miss", () => {
 		fs.rmSync(sweepsFile);
 
-		const out = check([], at(SWEEP_NOW)).stderr;
+		const out = check([], buildAt(SWEEP_NOW)).stderr;
 		expect(out).toContain("Sweep ledger unreadable");
 		expect(out).not.toContain("produced no run");
 	});
@@ -2136,7 +2146,7 @@ describe("the sweep ledger prints on demand even when healthy (mantahostels#1024
 	it("judges no slot when the workflow has never run at all", () => {
 		setSweeps([]);
 
-		const out = check([], at(SWEEP_NOW)).stderr;
+		const out = check([], buildAt(SWEEP_NOW)).stderr;
 		expect(out).toContain("no scheduled-checks.yml run on record yet");
 		expect(out).not.toContain("produced no run");
 	});
@@ -2144,25 +2154,25 @@ describe("the sweep ledger prints on demand even when healthy (mantahostels#1024
 
 describe("what a missed sweep does to the exit code (mantahostels#1024)", () => {
 	beforeEach(() => {
-		setRuns([run_({ databaseId: 200, headSha: back(3) })]);
+		setRuns([buildRun_({ databaseId: 200, headSha: back(3) })]);
 		setWorkflows(ACTIVE);
-		setSweeps([sweepAt("03:00")]);
+		setSweeps([buildSweepAt("03:00")]);
 	});
 
 	it("exits 0 at session start, which a hook must never be blocked by", () => {
-		const r = check(["--notify"], at(SWEEP_NOW));
+		const r = check(["--notify"], buildAt(SWEEP_NOW));
 		expect(r.stdout).toContain("Scheduled sweeps missing");
 		expect(r.status).toBe(0);
 	});
 
 	it("exits 1 run by hand, saying scheduled sweeps are missing, meaning a human should look", () => {
-		const r = check([], at(SWEEP_NOW));
+		const r = check([], buildAt(SWEEP_NOW));
 		expect(r.stderr).toContain("Scheduled sweeps missing");
 		expect(r.status).toBe(1);
 	});
 
 	it("tags the finding, so a --json reader can tell it from a red run", () => {
-		const out = JSON.parse(check(["--json"], at(SWEEP_NOW)).stdout);
+		const out = JSON.parse(check(["--json"], buildAt(SWEEP_NOW)).stdout);
 		expect(out.findings.map((f: { tag: string }) => f.tag)).toEqual([
 			"SWEEP-MISSED",
 		]);
@@ -2170,10 +2180,10 @@ describe("what a missed sweep does to the exit code (mantahostels#1024)", () => 
 
 	it("still reports it while CI is red, counting the runs separately", () => {
 		setRuns([
-			run_({ databaseId: 300, headSha: back(3), conclusion: "failure" }),
+			buildRun_({ databaseId: 300, headSha: back(3), conclusion: "failure" }),
 		]);
 
-		const r = check([], at(SWEEP_NOW));
+		const r = check([], buildAt(SWEEP_NOW));
 		expect(r.stderr).toContain("CI is red");
 		expect(r.stderr).toContain("Scheduled sweeps missing");
 		expect(r.stderr).toContain(
@@ -2183,11 +2193,11 @@ describe("what a missed sweep does to the exit code (mantahostels#1024)", () => 
 
 	it("speaks even when the red itself was already reported", () => {
 		setRuns([
-			run_({ databaseId: 300, headSha: back(3), conclusion: "failure" }),
+			buildRun_({ databaseId: 300, headSha: back(3), conclusion: "failure" }),
 		]);
-		check(["--notify"], at(SWEEP_NOW));
+		check(["--notify"], buildAt(SWEEP_NOW));
 
-		const r = check(["--notify"], at(SWEEP_NOW));
+		const r = check(["--notify"], buildAt(SWEEP_NOW));
 		expect(r.stdout).toContain("Scheduled sweeps missing");
 		expect(r.stdout).not.toContain("CI is red on main —");
 	});
@@ -2195,53 +2205,59 @@ describe("what a missed sweep does to the exit code (mantahostels#1024)", () => 
 
 describe("a window that straddles midnight names the day (mantahostels#1024)", () => {
 	it("dates a missed slot that fell yesterday, so the list reads in order", () => {
-		setRuns([run_({ databaseId: 200, headSha: back(3) })]);
+		setRuns([buildRun_({ databaseId: 200, headSha: back(3) })]);
 		setWorkflows(ACTIVE);
-		setSweeps([sweepAt("15:00", { createdAt: "2026-08-20T15:00:00Z" })]);
+		setSweeps([buildSweepAt("15:00", { createdAt: "2026-08-20T15:00:00Z" })]);
 
-		const out = check(["--notify"], at("2026-08-21T09:30:00Z")).stdout;
+		const out = check(["--notify"], buildAt("2026-08-21T09:30:00Z")).stdout;
 		expect(out).toContain("missed 20 Aug 21:00 UTC, 03:00 UTC");
 	});
 });
 
 describe("what fills a slot, and what merely covers the tree (mantahostels#1024)", () => {
 	beforeEach(() => {
-		setRuns([run_({ databaseId: 200, headSha: back(3) })]);
+		setRuns([buildRun_({ databaseId: 200, headSha: back(3) })]);
 		setWorkflows(ACTIVE);
 	});
 
 	it("does not let a hand-fired sweep fill the slot it was fired over", () => {
 		setSweeps([
-			sweepAt("03:00"),
-			sweepAt("09:00"),
-			sweepAt("16:00", { event: "workflow_dispatch" }),
+			buildSweepAt("03:00"),
+			buildSweepAt("09:00"),
+			buildSweepAt("16:00", { event: "workflow_dispatch" }),
 		]);
 
-		const out = check(["--notify"], at(SWEEP_NOW)).stdout;
+		const out = check(["--notify"], buildAt(SWEEP_NOW)).stdout;
 		expect(out).toContain("missed 15:00 UTC");
 	});
 
 	it("lets a dispatch titled for the slot fill it, and says so (#4447)", () => {
 		setSweeps([
-			sweepAt("03:00"),
-			sweepAt("09:00"),
-			sweepAt("20:10", {
+			buildSweepAt("03:00"),
+			buildSweepAt("09:00"),
+			buildSweepAt("20:10", {
 				event: "workflow_dispatch",
 				displayTitle: "sweep slot 2026-08-21T15:00Z",
 			}),
 		]);
 
-		expect(check(["--notify"], at(SWEEP_NOW)).stdout).not.toContain("missed");
-		expect(check([], at(SWEEP_NOW)).stderr).toContain(
+		expect(check(["--notify"], buildAt(SWEEP_NOW)).stdout).not.toContain(
+			"missed",
+		);
+		expect(check([], buildAt(SWEEP_NOW)).stderr).toContain(
 			"Sweep ledger: 3 of 3 judgeable slots fired in the last 24h (1 by slot repair)",
 		);
 	});
 
 	it("judges slots off main's runs alone, which the lander's pushes cannot crowd out (#4447)", () => {
-		setSweeps([sweepAt("03:00"), sweepAt("09:00"), sweepAt("15:00")]);
+		setSweeps([
+			buildSweepAt("03:00"),
+			buildSweepAt("09:00"),
+			buildSweepAt("15:00"),
+		]);
 		fs.writeFileSync(ghArgsFile, "");
 
-		check(["--notify"], at(SWEEP_NOW));
+		check(["--notify"], buildAt(SWEEP_NOW));
 		const ledgerReads = fs
 			.readFileSync(ghArgsFile, "utf8")
 			.split("\n")
@@ -2251,54 +2267,54 @@ describe("what fills a slot, and what merely covers the tree (mantahostels#1024)
 
 	it("does not let a dispatch titled for another slot fill this one (#4447)", () => {
 		setSweeps([
-			sweepAt("03:00"),
-			sweepAt("09:00"),
-			sweepAt("20:10", {
+			buildSweepAt("03:00"),
+			buildSweepAt("09:00"),
+			buildSweepAt("20:10", {
 				event: "workflow_dispatch",
 				displayTitle: "sweep slot 2026-08-21T09:00Z",
 			}),
 		]);
 
-		expect(check(["--notify"], at(SWEEP_NOW)).stdout).toContain(
+		expect(check(["--notify"], buildAt(SWEEP_NOW)).stdout).toContain(
 			"missed 15:00 UTC",
 		);
 	});
 
 	it("does not let a push run fill a slot either (#1994)", () => {
 		setSweeps([
-			sweepAt("03:00"),
-			sweepAt("09:00"),
-			sweepAt("15:10", { event: "push" }),
+			buildSweepAt("03:00"),
+			buildSweepAt("09:00"),
+			buildSweepAt("15:10", { event: "push" }),
 		]);
 
-		const out = check(["--notify"], at(SWEEP_NOW)).stdout;
+		const out = check(["--notify"], buildAt(SWEEP_NOW)).stdout;
 		expect(out).toContain("missed 15:00 UTC");
 	});
 
 	it("still reads that hand-fired run as the newest coverage there is", () => {
 		setSweeps([
-			sweepAt("03:00"),
-			sweepAt("19:30", { event: "workflow_dispatch", headSha: back(1) }),
+			buildSweepAt("03:00"),
+			buildSweepAt("19:30", { event: "workflow_dispatch", headSha: back(1) }),
 		]);
 
-		const out = check(["--notify"], at(SWEEP_NOW)).stdout;
+		const out = check(["--notify"], buildAt(SWEEP_NOW)).stdout;
 		expect(out).toContain("newest sweep 19:30 UTC");
 		expect(out).toContain("1 commit(s) behind your HEAD");
 	});
 });
 
 describe("the ledger says what it could not see (mantahostels#1024)", () => {
-	beforeEach(() => setRuns([run_({ databaseId: 200, headSha: back(3) })]));
+	beforeEach(() => setRuns([buildRun_({ databaseId: 200, headSha: back(3) })]));
 
 	it("does not count a slot still inside its grace as one that failed to fire", () => {
 		setWorkflows(ACTIVE);
 		setSweeps([
-			sweepAt("21:00", { createdAt: "2026-08-20T21:00:00Z" }),
-			sweepAt("03:00"),
-			sweepAt("09:00"),
+			buildSweepAt("21:00", { createdAt: "2026-08-20T21:00:00Z" }),
+			buildSweepAt("03:00"),
+			buildSweepAt("09:00"),
 		]);
 
-		const out = check([], at("2026-08-21T15:30:00Z")).stderr;
+		const out = check([], buildAt("2026-08-21T15:30:00Z")).stderr;
 		expect(out).toContain("3 of 3 judgeable slots fired");
 		expect(out).toContain("1 still inside its grace");
 	});
@@ -2306,13 +2322,13 @@ describe("the ledger says what it could not see (mantahostels#1024)", () => {
 	it("says so when it could not read whether a workflow is disabled", () => {
 		fs.rmSync(workflowsFile);
 		setSweeps([
-			sweepAt("03:00"),
-			sweepAt("09:00"),
-			sweepAt("15:00"),
-			sweepAt("21:00"),
+			buildSweepAt("03:00"),
+			buildSweepAt("09:00"),
+			buildSweepAt("15:00"),
+			buildSweepAt("21:00"),
 		]);
 
-		expect(check([], at(SWEEP_NOW)).stderr).toContain(
+		expect(check([], buildAt(SWEEP_NOW)).stderr).toContain(
 			"Workflow states unreadable",
 		);
 	});
@@ -2327,7 +2343,7 @@ describe("the ledger says what it could not see (mantahostels#1024)", () => {
 		]);
 		fs.rmSync(sweepsFile);
 
-		const out = check(["--notify"], at(SWEEP_NOW)).stdout;
+		const out = check(["--notify"], buildAt(SWEEP_NOW)).stdout;
 		expect(out).toContain("disabled_inactivity");
 		expect(out).not.toContain("No sweep has ever run");
 		expect(out).toContain("GitHub would not say when the last sweep was");
@@ -2339,7 +2355,7 @@ describe("every `gh workflow` line says who can actually run it (mantahostels#10
 		"any session — a 403 here means the PAT lost Actions: write";
 
 	it("qualifies re-enabling the sweep workflow GitHub stopped", () => {
-		setRuns([run_({ databaseId: 200, headSha: back(3) })]);
+		setRuns([buildRun_({ databaseId: 200, headSha: back(3) })]);
 		setWorkflows([
 			{
 				name: "scheduled-checks",
@@ -2347,15 +2363,15 @@ describe("every `gh workflow` line says who can actually run it (mantahostels#10
 				path: ".github/workflows/scheduled-checks.yml",
 			},
 		]);
-		setSweeps([sweepAt("03:00")]);
+		setSweeps([buildSweepAt("03:00")]);
 
-		expect(check(["--notify"], at(SWEEP_NOW)).stdout).toContain(
+		expect(check(["--notify"], buildAt(SWEEP_NOW)).stdout).toContain(
 			`Re-enable (${qualifier}): gh workflow enable scheduled-checks.yml`,
 		);
 	});
 
 	it("qualifies re-enabling any other stopped workflow", () => {
-		setRuns([run_({ databaseId: 200, headSha: back(3) })]);
+		setRuns([buildRun_({ databaseId: 200, headSha: back(3) })]);
 		setWorkflows([
 			...ACTIVE,
 			{
@@ -2365,13 +2381,13 @@ describe("every `gh workflow` line says who can actually run it (mantahostels#10
 			},
 		]);
 		setSweeps([
-			sweepAt("03:00"),
-			sweepAt("09:00"),
-			sweepAt("15:00"),
-			sweepAt("21:00"),
+			buildSweepAt("03:00"),
+			buildSweepAt("09:00"),
+			buildSweepAt("15:00"),
+			buildSweepAt("21:00"),
 		]);
 
-		expect(check(["--notify"], at(SWEEP_NOW)).stdout).toContain(
+		expect(check(["--notify"], buildAt(SWEEP_NOW)).stdout).toContain(
 			`Re-enable (${qualifier}): gh workflow enable issue-card-drift.yml`,
 		);
 	});
@@ -2379,103 +2395,109 @@ describe("every `gh workflow` line says who can actually run it (mantahostels#10
 
 describe("a stale verdict fires its own sweep (mantahostels#1816)", () => {
 	beforeEach(() => {
-		setRuns([run_({ databaseId: 200, headSha: back(3) })]);
+		setRuns([buildRun_({ databaseId: 200, headSha: back(3) })]);
 		setWorkflows(ACTIVE);
 	});
 
 	it("fires one when the newest sweep is older than the schedule allows", () => {
-		setSweeps([sweepAt("03:00"), sweepAt("09:00")]);
+		setSweeps([buildSweepAt("03:00"), buildSweepAt("09:00")]);
 
-		expect(check(["--notify"], at(SWEEP_NOW)).stdout).toContain(
+		expect(check(["--notify"], buildAt(SWEEP_NOW)).stdout).toContain(
 			"Fired one automatically",
 		);
 	});
 
 	it("fires nothing without --write, and says --write fires it (#4449)", () => {
-		setSweeps([sweepAt("03:00"), sweepAt("09:00")]);
+		setSweeps([buildSweepAt("03:00"), buildSweepAt("09:00")]);
 
-		const out = bare(["--notify"], at(SWEEP_NOW)).stdout;
+		const out = bare(["--notify"], buildAt(SWEEP_NOW)).stdout;
 		expect(out).toContain("Not firing one: `--write` fires it.");
 		expect(out).not.toContain("Fired one automatically");
 		expect(fs.existsSync(AUTOFIRE_MARKER)).toBe(false);
 	});
 
 	it("says nothing at 7h59m, just inside the 8h threshold", () => {
-		setSweeps([sweepAt("03:00"), sweepAt("13:31")]);
+		setSweeps([buildSweepAt("03:00"), buildSweepAt("13:31")]);
 
-		expect(check(["--notify"], at(SWEEP_NOW)).stdout).not.toContain(
+		expect(check(["--notify"], buildAt(SWEEP_NOW)).stdout).not.toContain(
 			"Fired one automatically",
 		);
 	});
 
 	it("fires at 8h01m, just past the 8h threshold", () => {
-		setSweeps([sweepAt("03:00"), sweepAt("13:29")]);
+		setSweeps([buildSweepAt("03:00"), buildSweepAt("13:29")]);
 
-		expect(check(["--notify"], at(SWEEP_NOW)).stdout).toContain(
+		expect(check(["--notify"], buildAt(SWEEP_NOW)).stdout).toContain(
 			"Fired one automatically",
 		);
 	});
 
 	it("says nothing while the newest sweep is inside the window", () => {
 		setSweeps([
-			sweepAt("03:00"),
-			sweepAt("09:00"),
-			sweepAt("15:00"),
-			sweepAt("21:00"),
+			buildSweepAt("03:00"),
+			buildSweepAt("09:00"),
+			buildSweepAt("15:00"),
+			buildSweepAt("21:00"),
 		]);
 
-		expect(check(["--notify"], at(SWEEP_NOW)).stdout).not.toContain(
+		expect(check(["--notify"], buildAt(SWEEP_NOW)).stdout).not.toContain(
 			"Fired one automatically",
 		);
 	});
 
 	it("withholds it when the newest sweep already covered HEAD", () => {
-		setSweeps([sweepAt("03:00"), sweepAt("09:00", { headSha: back(0) })]);
+		setSweeps([
+			buildSweepAt("03:00"),
+			buildSweepAt("09:00", { headSha: back(0) }),
+		]);
 
-		expect(check(["--notify"], at(SWEEP_NOW)).stdout).not.toContain(
+		expect(check(["--notify"], buildAt(SWEEP_NOW)).stdout).not.toContain(
 			"Fired one automatically",
 		);
 	});
 
 	it("fires once, then holds the cooldown for the second session start", () => {
-		setSweeps([sweepAt("03:00"), sweepAt("09:00")]);
+		setSweeps([buildSweepAt("03:00"), buildSweepAt("09:00")]);
 
-		const first = check(["--notify"], at(SWEEP_NOW)).stdout;
-		const second = check(["--notify"], at(SWEEP_NOW)).stdout;
+		const first = check(["--notify"], buildAt(SWEEP_NOW)).stdout;
+		const second = check(["--notify"], buildAt(SWEEP_NOW)).stdout;
 		expect(first).toContain("Fired one automatically");
 		expect(second).not.toContain("Fired one automatically");
 		expect(second).toContain("Scheduled sweeps missing");
 	});
 
 	it("holds the cooldown short of 2 minutes", () => {
-		setSweeps([sweepAt("03:00"), sweepAt("09:00")]);
+		setSweeps([buildSweepAt("03:00"), buildSweepAt("09:00")]);
 
-		check(["--notify"], at(SWEEP_NOW));
-		const stillCooling = check(["--notify"], at("2026-08-21T21:31:59Z")).stdout;
+		check(["--notify"], buildAt(SWEEP_NOW));
+		const stillCooling = check(
+			["--notify"],
+			buildAt("2026-08-21T21:31:59Z"),
+		).stdout;
 		expect(stillCooling).not.toContain("Fired one automatically");
 	});
 
 	it("fires again once the 2-minute cooldown has run out", () => {
-		setSweeps([sweepAt("03:00"), sweepAt("09:00")]);
+		setSweeps([buildSweepAt("03:00"), buildSweepAt("09:00")]);
 
-		check(["--notify"], at(SWEEP_NOW));
-		const later = check(["--notify"], at("2026-08-21T21:32:01Z")).stdout;
+		check(["--notify"], buildAt(SWEEP_NOW));
+		const later = check(["--notify"], buildAt("2026-08-21T21:32:01Z")).stdout;
 		expect(later).toContain("Fired one automatically");
 	});
 
 	it("fires nothing under --recheck, and still says the verdict is stale (#856)", () => {
-		setSweeps([sweepAt("03:00"), sweepAt("09:00")]);
+		setSweeps([buildSweepAt("03:00"), buildSweepAt("09:00")]);
 
-		const out = check(["--notify", "--recheck"], at(SWEEP_NOW)).stdout;
+		const out = check(["--notify", "--recheck"], buildAt(SWEEP_NOW)).stdout;
 		expect(out).not.toContain("Fired one automatically");
 		expect(out).toContain("Newest sweep is");
 		expect(fs.existsSync(AUTOFIRE_MARKER)).toBe(false);
 	});
 
 	it("fires nothing on the on-demand form, and offers nothing either", () => {
-		setSweeps([sweepAt("03:00"), sweepAt("09:00")]);
+		setSweeps([buildSweepAt("03:00"), buildSweepAt("09:00")]);
 
-		const r = check([], at(SWEEP_NOW));
+		const r = check([], buildAt(SWEEP_NOW));
 		const out = r.stdout + r.stderr;
 		expect(out).not.toContain("Fired one automatically");
 		expect(out).not.toContain("gh workflow run scheduled-checks.yml");
@@ -2484,67 +2506,67 @@ describe("a stale verdict fires its own sweep (mantahostels#1816)", () => {
 
 	it("fires on a schedule with no missed slot at all, the overnight case", () => {
 		setSweeps([
-			sweepAt("21:00", { createdAt: "2026-08-20T21:00:00Z" }),
-			sweepAt("03:00"),
-			sweepAt("09:00"),
+			buildSweepAt("21:00", { createdAt: "2026-08-20T21:00:00Z" }),
+			buildSweepAt("03:00"),
+			buildSweepAt("09:00"),
 		]);
 
-		const out = check(["--notify"], at("2026-08-21T19:00:00Z")).stdout;
+		const out = check(["--notify"], buildAt("2026-08-21T19:00:00Z")).stdout;
 		expect(out).not.toContain("Scheduled sweeps missing");
 		expect(out).toContain("Newest sweep is 10h 0m old");
 		expect(out).toContain("Fired one automatically");
 	});
 
 	it("reports the staleness even when the cooldown withholds the firing", () => {
-		setSweeps([sweepAt("03:00"), sweepAt("09:00")]);
+		setSweeps([buildSweepAt("03:00"), buildSweepAt("09:00")]);
 
-		check(["--notify"], at(SWEEP_NOW));
-		const second = check(["--notify"], at(SWEEP_NOW)).stdout;
+		check(["--notify"], buildAt(SWEEP_NOW));
+		const second = check(["--notify"], buildAt(SWEEP_NOW)).stdout;
 		expect(second).toContain("Newest sweep is 12h 30m old");
 		expect(second).not.toContain("Fired one automatically");
 	});
 
 	it("stops at the daily cap, however many sessions start", () => {
-		setSweeps([sweepAt("03:00"), sweepAt("09:00")]);
+		setSweeps([buildSweepAt("03:00"), buildSweepAt("09:00")]);
 		const clocks = [
 			"2026-08-21T21:30:00Z",
 			"2026-08-21T21:51:00Z",
 			"2026-08-21T22:12:00Z",
 		];
 		for (const c of clocks)
-			expect(check(["--notify"], at(c)).stdout).toContain(
+			expect(check(["--notify"], buildAt(c)).stdout).toContain(
 				"Fired one automatically",
 			);
 
-		const overCap = check(["--notify"], at("2026-08-21T22:33:00Z")).stdout;
+		const overCap = check(["--notify"], buildAt("2026-08-21T22:33:00Z")).stdout;
 		expect(overCap).toContain("3 sweeps already fired today");
 		expect(overCap).not.toContain("Fired one automatically");
 	});
 
 	it("does not wedge on a marker dated in the future", () => {
-		setSweeps([sweepAt("03:00"), sweepAt("09:00")]);
+		setSweeps([buildSweepAt("03:00"), buildSweepAt("09:00")]);
 		fs.writeFileSync(
 			AUTOFIRE_MARKER,
 			JSON.stringify({ last: Date.parse("2027-01-01T00:00:00Z"), count: 1 }),
 		);
 
-		expect(check(["--notify"], at(SWEEP_NOW)).stdout).toContain(
+		expect(check(["--notify"], buildAt(SWEEP_NOW)).stdout).toContain(
 			"Fired one automatically",
 		);
 	});
 
 	it("fires nothing when the cooldown cannot be read, and says which", () => {
-		setSweeps([sweepAt("03:00"), sweepAt("09:00")]);
+		setSweeps([buildSweepAt("03:00"), buildSweepAt("09:00")]);
 		fs.mkdirSync(AUTOFIRE_MARKER);
 
-		const out = check(["--notify"], at(SWEEP_NOW)).stdout;
+		const out = check(["--notify"], buildAt(SWEEP_NOW)).stdout;
 		expect(out).toContain("Could not read the sweep autofire cooldown");
 		expect(out).not.toContain("Fired one automatically");
 		fs.rmSync(AUTOFIRE_MARKER, { recursive: true, force: true });
 	});
 
 	it("says so when GitHub refuses the dispatch, rather than dying", () => {
-		setSweeps([sweepAt("03:00"), sweepAt("09:00")]);
+		setSweeps([buildSweepAt("03:00"), buildSweepAt("09:00")]);
 		vi.stubEnv(
 			"WFC_GH",
 			stubGhScript(
@@ -2561,7 +2583,7 @@ describe("a stale verdict fires its own sweep (mantahostels#1816)", () => {
 			).gh,
 		);
 
-		const r = check(["--notify"], at(SWEEP_NOW));
+		const r = check(["--notify"], buildAt(SWEEP_NOW));
 		expect(r.stdout).toContain("Could not fire one automatically");
 		expect(r.status).toBe(0);
 	});
@@ -2587,18 +2609,18 @@ describe("an adopter whose tree has no sweep workflow is never judged on one (#4
 	]);
 	const marker = path.join(noSweepRepo, ".git", ".sweep-autofire");
 	const checkNoSweep = (args: string[]) =>
-		check(args, { WFC_REPO_DIR: noSweepRepo, ...at(SWEEP_NOW) });
+		check(args, { WFC_REPO_DIR: noSweepRepo, ...buildAt(SWEEP_NOW) });
 
 	beforeEach(() => {
 		fs.rmSync(marker, { force: true });
-		setRuns([run_({ databaseId: 200, headSha: back(3) })]);
-		setSweeps([sweepAt("03:00")]);
+		setRuns([buildRun_({ databaseId: 200, headSha: back(3) })]);
+		setSweeps([buildSweepAt("03:00")]);
 	});
 
 	it("fires on the same history where the tree still has the file", () => {
 		setWorkflows(ACTIVE);
 
-		expect(check(["--notify"], at(SWEEP_NOW)).stdout).toContain(
+		expect(check(["--notify"], buildAt(SWEEP_NOW)).stdout).toContain(
 			"Fired one automatically",
 		);
 	});
@@ -2655,9 +2677,9 @@ describe("an adopter whose tree has no sweep workflow is never judged on one (#4
 
 describe("aggregate gh() latency under --notify is budgeted (mantahostels#2177)", () => {
 	it("skips a later gh() call once the budget is spent, rather than firing it on a near-zero timeout", () => {
-		setRuns([run_({ databaseId: 200, headSha: back(3) })]);
+		setRuns([buildRun_({ databaseId: 200, headSha: back(3) })]);
 		setWorkflows(ACTIVE);
-		setSweeps([sweepAt("03:00"), sweepAt("09:00")]);
+		setSweeps([buildSweepAt("03:00"), buildSweepAt("09:00")]);
 		vi.stubEnv(
 			"WFC_GH",
 			stubGhScript(
@@ -2674,7 +2696,7 @@ describe("aggregate gh() latency under --notify is budgeted (mantahostels#2177)"
 		);
 
 		const r = check(["--notify"], {
-			...at(SWEEP_NOW),
+			...buildAt(SWEEP_NOW),
 			WFC_NOTIFY_BUDGET_MS: "1300",
 		});
 		expect(r.status).toBe(0);
@@ -2683,9 +2705,9 @@ describe("aggregate gh() latency under --notify is budgeted (mantahostels#2177)"
 	});
 
 	it("leaves the on-demand form unbudgeted, which no hook times out", () => {
-		setRuns([run_({ databaseId: 200, headSha: back(3) })]);
+		setRuns([buildRun_({ databaseId: 200, headSha: back(3) })]);
 		setWorkflows(ACTIVE);
-		setSweeps([sweepAt("03:00"), sweepAt("09:00")]);
+		setSweeps([buildSweepAt("03:00"), buildSweepAt("09:00")]);
 		vi.stubEnv(
 			"WFC_GH",
 			stubGhScript(
@@ -2702,7 +2724,7 @@ describe("aggregate gh() latency under --notify is budgeted (mantahostels#2177)"
 		);
 
 		const r = check([], {
-			...at(SWEEP_NOW),
+			...buildAt(SWEEP_NOW),
 			WFC_NOTIFY_BUDGET_MS: "1300",
 		});
 		expect(r.stdout + r.stderr).toContain("Scheduled sweeps missing");

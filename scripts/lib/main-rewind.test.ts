@@ -36,7 +36,7 @@ const textOf = (id: string) => {
 	return Array.isArray(text) ? text : [text as string];
 };
 
-const ports = (stored: boolean) => ({
+const buildPorts = (stored: boolean) => ({
 	ruleText: (id: string) => {
 		if (!stored) throw new Error(`rule-text: no fragment for ${id}`);
 		return readRuleText(id);
@@ -46,10 +46,10 @@ const ports = (stored: boolean) => ({
 
 describe("guard-fire-needles.json keys on main-rewind.js's refusals", () => {
 	it.each([
-		["main-rewind", (stored: boolean) => rewindReason(ports(stored), "x")],
+		["main-rewind", (stored: boolean) => rewindReason(buildPorts(stored), "x")],
 		[
 			"main-remote-rewind",
-			(stored: boolean) => remoteRewindRule(ports(stored)),
+			(stored: boolean) => remoteRewindRule(buildPorts(stored)),
 		],
 	])(
 		"%s's refusal carries its needle's text, from the rule store and from its fallback",

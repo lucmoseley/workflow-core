@@ -402,7 +402,7 @@ describe("waitForGate, the wait itself (mantahostels#2024)", () => {
 describe("waitForGate's timeout, judged on the last poll (#2421, #2714)", () => {
 	const Memory = { limb: "memory", mb: 900, rungMb: 3250 };
 	const Count = { limb: "count" };
-	const Climb = (climbMb: number, mb = 4000) => ({
+	const buildClimb = (climbMb: number, mb = 4000) => ({
 		limb: "memory",
 		mb,
 		rungMb: 2750,
@@ -493,9 +493,13 @@ describe("waitForGate's timeout, judged on the last poll (#2421, #2714)", () => 
 	});
 
 	it("records the highest charge that held a wait, on whichever exit ends it (#3806)", async () => {
-		const opened = await timedWait([Climb(1400), Climb(1900), null]);
+		const opened = await timedWait([buildClimb(1400), buildClimb(1900), null]);
 		expect(opened.exits).toEqual([["opened", 30, { climbMb: 1900 }]]);
-		const refused = await timedWait([Climb(1900), Climb(1400), Climb(1400)]);
+		const refused = await timedWait([
+			buildClimb(1900),
+			buildClimb(1400),
+			buildClimb(1400),
+		]);
 		expect(refused.exits).toEqual([
 			["refused", 30, { limb: "memory", climbMb: 1900 }],
 		]);
@@ -505,7 +509,7 @@ describe("waitForGate's timeout, judged on the last poll (#2421, #2714)", () => 
 		const stamps = seatStamps({ queueDir: qdir() });
 		expect(stamps.polledHold()).toEqual({});
 		let polls = 0;
-		const limbs = [Climb(1900), Climb(1400), null];
+		const limbs = [buildClimb(1900), buildClimb(1400), null];
 		await waitForGate({
 			...stamps,
 			climbMb: () => 0,
@@ -517,7 +521,7 @@ describe("waitForGate's timeout, judged on the last poll (#2421, #2714)", () => 
 	});
 
 	it("records no charge where the reading alone sat under the rung (#3806)", async () => {
-		const wait = await timedWait([Climb(1900, 2000), null]);
+		const wait = await timedWait([buildClimb(1900, 2000), null]);
 		expect(wait.exits).toEqual([["opened", 20]]);
 	});
 
@@ -555,7 +559,7 @@ describe("waitForGate's timeout, judged on the last poll (#2421, #2714)", () => 
 	});
 
 	describe("the peer limb on the exit line (#4765)", () => {
-		const peerHold = () => ({
+		const buildPeerHold = () => ({
 			limb: "peer" as const,
 			holders: [{ pid: 7, queue: "wfc-tsc-queue" }],
 		});
@@ -575,7 +579,7 @@ describe("waitForGate's timeout, judged on the last poll (#2421, #2714)", () => 
 				},
 				timeoutMs: 30_000,
 				turn: () => false,
-				turnHold: peerHold,
+				turnHold: buildPeerHold,
 				admit: noQueue,
 				sleepFn: () => Promise.resolve(),
 				out: { write: (s: string) => said.push(s) },

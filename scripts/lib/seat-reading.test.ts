@@ -31,7 +31,7 @@ const NO_TRIES = { triedAt: {}, now: NOW };
 const planSeat = (name: string, weekFull: boolean) =>
 	seat(name, weekFull ? FULL : 50, 10);
 
-const overflowSeat = (dir: string) => ({
+const buildOverflowSeat = (dir: string) => ({
 	dir,
 	kind: "overflow" as const,
 	keyVar: `KEY_${path.basename(dir)}`,
@@ -39,7 +39,7 @@ const overflowSeat = (dir: string) => ({
 	cycleDay: 20,
 });
 
-const budget = (over: Record<string, unknown> = {}) => ({
+const buildBudget = (over: Record<string, unknown> = {}) => ({
 	fit: 5,
 	headroomUsd: 20,
 	settledUsd: 100,
@@ -887,7 +887,7 @@ describe("dispatch's cap thresholds", () => {
 });
 
 describe("sizeResumeSeats (#3895)", () => {
-	const reading = (name: string, fits: number | null, week = 10) => ({
+	const buildReading = (name: string, fits: number | null, week = 10) => ({
 		seat: name,
 		week,
 		session: 10,
@@ -899,7 +899,7 @@ describe("sizeResumeSeats (#3895)", () => {
 		weekRead: { percent: null, atMs: null },
 		fits,
 	});
-	const due = (name: string, keyVar?: string) => ({
+	const buildDue = (name: string, keyVar?: string) => ({
 		jobId: `on-${name}`,
 		...seatIdOf({ seat: name, keyVar }),
 		root: "wfc",
@@ -907,8 +907,8 @@ describe("sizeResumeSeats (#3895)", () => {
 		line: "held",
 	});
 	const size = (
-		seats: ReturnType<typeof reading>[],
-		resumable: ReturnType<typeof due>[],
+		seats: ReturnType<typeof buildReading>[],
+		resumable: ReturnType<typeof buildDue>[],
 		slots = 2,
 	) => {
 		const read: string[] = [];
@@ -921,12 +921,17 @@ describe("sizeResumeSeats (#3895)", () => {
 
 	it("sizes no plan seat for a resume due on an overflow seat on its dir (#4147)", () => {
 		expect(
-			size([reading("a", 3), reading("b", null)], [due("b", "K2")]),
+			size(
+				[buildReading("a", 3), buildReading("b", null)],
+				[buildDue("b", "K2")],
+			),
 		).toEqual({ read: [], fits: [3, null] });
 	});
 
 	it("sizes a seat behind the first that has a resume due", () => {
-		expect(size([reading("a", 3), reading("b", null)], [due("b")])).toEqual({
+		expect(
+			size([buildReading("a", 3), buildReading("b", null)], [buildDue("b")]),
+		).toEqual({
 			read: ["b/2"],
 			fits: [3, 1],
 		});
@@ -935,39 +940,47 @@ describe("sizeResumeSeats (#3895)", () => {
 	it("sizes the next seat where the resumes take every fit before it", () => {
 		expect(
 			size(
-				[reading("a", 1), reading("b", null), reading("c", null)],
-				[due("a")],
+				[
+					buildReading("a", 1),
+					buildReading("b", null),
+					buildReading("c", null),
+				],
+				[buildDue("a")],
 			),
 		).toEqual({ read: ["b/2"], fits: [1, 1, null] });
 	});
 
 	it("sizes nothing behind a seat with a fit to spare", () => {
-		expect(size([reading("a", 2), reading("b", null)], [due("a")])).toEqual({
+		expect(
+			size([buildReading("a", 2), buildReading("b", null)], [buildDue("a")]),
+		).toEqual({
 			read: [],
 			fits: [2, null],
 		});
 	});
 
 	it("leaves a seat with no room unsized, due or not", () => {
-		expect(size([reading("a", null, 100)], [due("a")])).toEqual({
+		expect(size([buildReading("a", null, 100)], [buildDue("a")])).toEqual({
 			read: [],
 			fits: [null],
 		});
 	});
 
 	it("reads no cap with no resume due or no slot free", () => {
-		expect(size([reading("a", null)], []).read).toEqual([]);
-		expect(size([reading("a", null)], [due("a")], 0).read).toEqual([]);
+		expect(size([buildReading("a", null)], []).read).toEqual([]);
+		expect(size([buildReading("a", null)], [buildDue("a")], 0).read).toEqual(
+			[],
+		);
 	});
 });
 
 describe("each overflow seat's reading", () => {
-	const list = (...overflow: ReturnType<typeof overflowSeat>[]) => ({
+	const buildList = (...overflow: ReturnType<typeof buildOverflowSeat>[]) => ({
 		seats: [{ dir: "/s/plan", kind: "plan" as const }, ...overflow],
 		errors: [],
 	});
-	const both = list(overflowSeat("/s/x"), overflowSeat("/s/y"));
-	const first = list(overflowSeat("/s/x"));
+	const both = buildList(buildOverflowSeat("/s/x"), buildOverflowSeat("/s/y"));
+	const first = buildList(buildOverflowSeat("/s/x"));
 
 	it("reads no budget while a plan seat is not weekly-full", () => {
 		const read: string[] = [];
@@ -976,7 +989,7 @@ describe("each overflow seat's reading", () => {
 			[planSeat("a", true), planSeat("b", false)],
 			(s) => {
 				read.push(s.dir);
-				return budget();
+				return buildBudget();
 			},
 		);
 		expect(read).toEqual([]);
@@ -986,7 +999,7 @@ describe("each overflow seat's reading", () => {
 	it("gives each seat's fit and headroom once every plan seat is weekly-full", () => {
 		const fits = [3, 0];
 		const out = overflowReadings(both, [planSeat("a", true)], () =>
-			budget({ fit: fits.shift() }),
+			buildBudget({ fit: fits.shift() }),
 		);
 		const read = { headroomUsd: 20, spentUntil: null, why: null };
 		expect(out).toEqual([
@@ -998,8 +1011,8 @@ describe("each overflow seat's reading", () => {
 	it("marks a key spent until its cycle ends where refused for credit or settled past one reservation", () => {
 		const until = "2026-11-20";
 		for (const b of [
-			budget({ fit: 0, exhausted: true }),
-			budget({ fit: 0, settledUsd: 197, reservedUsd: 0, headroomUsd: 3 }),
+			buildBudget({ fit: 0, exhausted: true }),
+			buildBudget({ fit: 0, settledUsd: 197, reservedUsd: 0, headroomUsd: 3 }),
 		])
 			expect(
 				overflowReadings(first, [planSeat("a", true)], () => b)[0],
@@ -1026,7 +1039,7 @@ describe("each overflow seat's reading", () => {
 		const out = overflowReadings(
 			{ seats: [], errors: ["refill-seats:2: missing cycle-day="] },
 			[planSeat("a", true)],
-			() => budget(),
+			() => buildBudget(),
 		);
 		expect(out).toEqual([
 			{
@@ -1043,10 +1056,10 @@ describe("a spent key anchored to a Console reading", () => {
 	it("waits on a newer reading, not on the cycle day", () => {
 		const dir = "/h/.claude3";
 		const [reading] = overflowReadings(
-			{ seats: [overflowSeat(dir)], errors: [] },
+			{ seats: [buildOverflowSeat(dir)], errors: [] },
 			[{ weekFull: true } as never],
 			() =>
-				budget({
+				buildBudget({
 					readAt: 1,
 					creditUsd: 2,
 					settledUsd: 0,
@@ -1077,11 +1090,11 @@ describe("the reads both callers share (#4218)", () => {
 });
 
 describe("sizeParkerSeats (#3669, #4147)", () => {
-	const reading = (name: string, fits: number | null, week = 10) => ({
+	const buildReading = (name: string, fits: number | null, week = 10) => ({
 		...seat(name, week, 10),
 		fits,
 	});
-	const parker = (name: string, keyVar?: string) => ({
+	const buildParker = (name: string, keyVar?: string) => ({
 		root: "wfc",
 		number: 5,
 		sessionId: "s-5",
@@ -1089,8 +1102,8 @@ describe("sizeParkerSeats (#3669, #4147)", () => {
 		resumeCwd: "wfc",
 	});
 	const size = (
-		seats: ReturnType<typeof reading>[],
-		parkers: ReturnType<typeof parker>[],
+		seats: ReturnType<typeof buildReading>[],
+		parkers: ReturnType<typeof buildParker>[],
 	) => {
 		const read: string[] = [];
 		const out = sizeParkerSeats(seats, parkers, (name, members) => {
@@ -1101,7 +1114,9 @@ describe("sizeParkerSeats (#3669, #4147)", () => {
 	};
 
 	it("sizes a parker's seat with room and no cap for one resume, as a plan seat's", () => {
-		expect(size([reading("a", 3), reading("b", null)], [parker("b")])).toEqual({
+		expect(
+			size([buildReading("a", 3), buildReading("b", null)], [buildParker("b")]),
+		).toEqual({
 			read: ["b/1"],
 			fits: [3, 1],
 		});
@@ -1109,15 +1124,18 @@ describe("sizeParkerSeats (#3669, #4147)", () => {
 
 	it("reads none of a plan seat's cap for a marker naming an overflow key on its dir (#4147)", () => {
 		expect(
-			size([reading("a", 3), reading("b", null)], [parker("b", "K2")]),
+			size(
+				[buildReading("a", 3), buildReading("b", null)],
+				[buildParker("b", "K2")],
+			),
 		).toEqual({ read: [], fits: [3, null] });
 	});
 
 	it("leaves a parker's seat with no room, or one sized already, as it reads", () => {
 		expect(
 			size(
-				[reading("a", 3), reading("b", null, FULL)],
-				[parker("a"), parker("b")],
+				[buildReading("a", 3), buildReading("b", null, FULL)],
+				[buildParker("a"), buildParker("b")],
 			),
 		).toEqual({ read: [], fits: [3, null] });
 	});

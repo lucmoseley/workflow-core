@@ -47,7 +47,7 @@ interface Stub {
 	stderr?: string;
 }
 
-const okEnvelope = (id: string) => ({
+const buildOkEnvelope = (id: string) => ({
 	checker: id,
 	outcome: "OK",
 	exit: 0,
@@ -57,9 +57,9 @@ const okEnvelope = (id: string) => ({
 	summary: "OK: nothing found.",
 });
 
-const findings = (id: string, keys: string[], outcome = "FAIL") => ({
+const buildFindings = (id: string, keys: string[], outcome = "FAIL") => ({
 	envelope: {
-		...okEnvelope(id),
+		...buildOkEnvelope(id),
 		outcome: keys.length > 0 ? outcome : "OK",
 		count: keys.length,
 		keys,
@@ -118,7 +118,7 @@ function fixture(
 		const json = entry.kind === "check";
 		const envelope =
 			stub.envelope === undefined && json
-				? okEnvelope(entry.id)
+				? buildOkEnvelope(entry.id)
 				: stub.envelope;
 		writeStubChecker(path.join(scripts, entry.script), {
 			...stub,
@@ -355,7 +355,7 @@ describe("repo-checks: gates and order", () => {
 describe("repo-checks: the merged result", () => {
 	it("keeps each envelope whole, with its repo key, in the git common directory", () => {
 		const finding = {
-			...okEnvelope("roadmap-valid"),
+			...buildOkEnvelope("roadmap-valid"),
 			outcome: "WARN",
 			count: 2,
 			keys: ["#1", "#2"],
@@ -544,7 +544,7 @@ describe("repo-checks: the clobbers window", () => {
 			const f = fixture({
 				config: trackerOnly,
 				stubs: {
-					clobbers: findings(
+					clobbers: buildFindings(
 						"clobbers",
 						[`${tag}\t#34\t2026-10-01T06:00:00Z`],
 						"WARN",
@@ -692,8 +692,8 @@ describe("repo-checks: the notify report (#1553)", () => {
 	const replayScript = path.join(__dirname, "replay-notify-reports.js");
 	const nextDay = "2026-10-14T07:00:00Z";
 	const sessionId = "11111111-2222-3333-4444-555555555555";
-	const stubsWith = (keys: string[]) => ({
-		"digest-version": findings("digest-version", keys),
+	const buildStubsWith = (keys: string[]) => ({
+		"digest-version": buildFindings("digest-version", keys),
 	});
 
 	function readStoredReport(f: Fixture, configDir = f.config) {
@@ -724,7 +724,7 @@ describe("repo-checks: the notify report (#1553)", () => {
 		expect(run(f, opts).status).toBe(0);
 
 	it("names a check that gained a key, carrying 7 days, its session and one stamp per judged check", () => {
-		const f = fixture({ stubs: stubsWith(["k1", "k2"]) });
+		const f = fixture({ stubs: buildStubsWith(["k1", "k2"]) });
 		runOk(f, { env: { CLAUDE_CODE_SESSION_ID: sessionId } });
 		const { report } = readStoredReport(f);
 		expect(report.text.split("\n")).toEqual([
@@ -738,7 +738,7 @@ describe("repo-checks: the notify report (#1553)", () => {
 	});
 
 	it("reads the main checkout from a linked worktree, landing its report where a main-checkout session start replays it (#1555)", () => {
-		const f = fixture({ stubs: stubsWith(["k1"]) });
+		const f = fixture({ stubs: buildStubsWith(["k1"]) });
 		const wt = path.join(f.base, "wt");
 		execFileSync("git", [
 			"-C",
@@ -755,20 +755,23 @@ describe("repo-checks: the notify report (#1553)", () => {
 	});
 
 	it("is silent on a standing or a shrinking set once delivered, and names only what was gained", () => {
-		const f = fixture({ stubs: stubsWith(["k1", "k2"]) });
+		const f = fixture({ stubs: buildStubsWith(["k1", "k2"]) });
 		runOk(f);
 		expect(replay(f)).toContain("digest-version — 2 new finding(s)");
 
 		runOk(f, { env: { WFC_NOW: nextDay } });
 		expect(readStoredReport(f).report.text).toBe("");
 
-		f.restub("digest-version", stubsWith(["k1"])["digest-version"]);
+		f.restub("digest-version", buildStubsWith(["k1"])["digest-version"]);
 		fs.rmSync(path.join(f.common, STAMP));
 		runOk(f, { env: { WFC_NOW: "2026-10-15T07:00:00Z" } });
 		expect(readStoredReport(f).report.text).toBe("");
 		replay(f);
 
-		f.restub("digest-version", stubsWith(["k1", "k2", "k3"])["digest-version"]);
+		f.restub(
+			"digest-version",
+			buildStubsWith(["k1", "k2", "k3"])["digest-version"],
+		);
 		runOk(f, { env: { WFC_NOW: "2026-10-16T07:00:00Z" } });
 		expect(readStoredReport(f).report.text).toContain(
 			"digest-version — 1 new finding(s), 3 standing",
@@ -779,7 +782,7 @@ describe("repo-checks: the notify report (#1553)", () => {
 		const f = fixture({
 			stubs: {
 				"digest-version": {
-					envelope: { ...okEnvelope("x"), outcome: "BROKEN" },
+					envelope: { ...buildOkEnvelope("x"), outcome: "BROKEN" },
 				},
 				"digest-render": { envelope: null, exit: 2 },
 				"roadmap-ceilings": { exit: 2 },
@@ -800,15 +803,18 @@ describe("repo-checks: the notify report (#1553)", () => {
 	});
 
 	it("says only what a check gained once it recovers from a BROKEN reading, never its whole backlog", () => {
-		const f = fixture({ stubs: stubsWith(["k1", "k2"]) });
+		const f = fixture({ stubs: buildStubsWith(["k1", "k2"]) });
 		runOk(f);
 		replay(f);
 		f.restub("digest-version", {
-			envelope: { ...okEnvelope("x"), outcome: "BROKEN" },
+			envelope: { ...buildOkEnvelope("x"), outcome: "BROKEN" },
 		});
 		runOk(f, { env: { WFC_NOW: nextDay } });
 		expect(replay(f)).toContain("digest-version — ");
-		f.restub("digest-version", stubsWith(["k1", "k2", "k3"])["digest-version"]);
+		f.restub(
+			"digest-version",
+			buildStubsWith(["k1", "k2", "k3"])["digest-version"],
+		);
 		runOk(f, { env: { WFC_NOW: "2026-10-15T07:00:00Z" } });
 		expect(readStoredReport(f).report.text).toContain(
 			"digest-version — 1 new finding(s), 3 standing",
@@ -818,11 +824,11 @@ describe("repo-checks: the notify report (#1553)", () => {
 	it("keeps each repo's report and stamps under its own tracker, so one repo's delivery neither silences nor re-shows the other's", () => {
 		const a = fixture({
 			config: { ...ROADMAP_ONLY, tracker: "o/a" },
-			stubs: stubsWith(["k1"]),
+			stubs: buildStubsWith(["k1"]),
 		});
 		const b = fixture({
 			config: { ...ROADMAP_ONLY, tracker: "o/b" },
-			stubs: stubsWith(["k1"]),
+			stubs: buildStubsWith(["k1"]),
 		});
 		const shared = {
 			CLAUDE_CONFIG_DIR: a.config,
@@ -849,12 +855,12 @@ describe("repo-checks: the notify report (#1553)", () => {
 		const f = fixture({
 			config: { contract: 1, founder: "F", tracker: "o/r", modules: [] },
 			stubs: {
-				criteria: findings(
+				criteria: buildFindings(
 					"criteria",
 					["NO-CRITERIA\t#2", "WAIVED\t#1"],
 					"WARN",
 				),
-				clobbers: findings(
+				clobbers: buildFindings(
 					"clobbers",
 					[
 						"CLOBBERED-REVIEWED\t#6\t2026-10-01T06:00:00Z",
@@ -872,7 +878,7 @@ describe("repo-checks: the notify report (#1553)", () => {
 
 		f.restub(
 			"criteria",
-			findings("criteria", [
+			buildFindings("criteria", [
 				"NO-CRITERIA\t#2",
 				"NO-CRITERIA\t#4",
 				"UNVERIFIED\t#5",
@@ -889,13 +895,13 @@ describe("repo-checks: the notify report (#1553)", () => {
 		const key = "CLOBBERED\t#8\t2026-10-01T06:00:00Z";
 		const f = fixture({
 			config: { contract: 1, founder: "F", tracker: "o/r", modules: [] },
-			stubs: { clobbers: findings("clobbers", [key]) },
+			stubs: { clobbers: buildFindings("clobbers", [key]) },
 		});
 		runOk(f);
 		expect(replay(f)).toContain("clobbers — 1 new finding(s)");
 		f.restub("clobbers", {
-			envelope: okEnvelope("clobbers"),
-			onRescan: findings("clobbers", [key]).envelope,
+			envelope: buildOkEnvelope("clobbers"),
+			onRescan: buildFindings("clobbers", [key]).envelope,
 		});
 		const filed = f.issueBody.body();
 		runOk(f, { env: { WFC_NOW: nextDay } });
@@ -908,7 +914,7 @@ describe("repo-checks: the notify report (#1553)", () => {
 	it("reads a stamp that will not parse as nothing delivered, and logs it", () => {
 		const f = fixture({
 			config: { ...ROADMAP_ONLY, tracker: "o/r" },
-			stubs: stubsWith(["k1"]),
+			stubs: buildStubsWith(["k1"]),
 		});
 		runOk(f);
 		replay(f);
@@ -931,7 +937,7 @@ describe("repo-checks: the notify report (#1553)", () => {
 describe("repo-checks: the standing issue (#1554)", () => {
 	const title = "Repo checks: standing findings";
 	const tracked = { ...ROADMAP_ONLY, tracker: "o/r" };
-	const broken = { envelope: { ...okEnvelope("x"), outcome: "BROKEN" } };
+	const broken = { envelope: { ...buildOkEnvelope("x"), outcome: "BROKEN" } };
 	const day = (n: number) =>
 		`2026-10-${String(13 + n).padStart(2, "0")}T07:00:00Z`;
 
@@ -948,11 +954,11 @@ describe("repo-checks: the standing issue (#1554)", () => {
 			.concat(f.issueBody.calls());
 
 	it("files exactly one issue on the first reading a check holds a key, labelled takes:triage and its origin, with each check's outcome, its own count and hand command", () => {
-		const warn = findings("roadmap-valid", ["r1"], "WARN");
+		const warn = buildFindings("roadmap-valid", ["r1"], "WARN");
 		const f = fixture({
 			config: tracked,
 			stubs: {
-				"digest-version": findings("digest-version", ["k1", "k2"]),
+				"digest-version": buildFindings("digest-version", ["k1", "k2"]),
 				"roadmap-valid": { envelope: { ...warn.envelope, count: 3 } },
 			},
 		});
@@ -981,10 +987,10 @@ describe("repo-checks: the standing issue (#1554)", () => {
 	it("refreshes that same issue when a key set changes, and never files a second", () => {
 		const f = fixture({
 			config: tracked,
-			stubs: { "digest-version": findings("digest-version", ["k1"]) },
+			stubs: { "digest-version": buildFindings("digest-version", ["k1"]) },
 		});
 		reading(f, 0);
-		f.restub("digest-version", findings("digest-version", ["k1", "k2"]));
+		f.restub("digest-version", buildFindings("digest-version", ["k1", "k2"]));
 		reading(f, 1);
 		expect(f.issues()).toHaveLength(1);
 		expect(f.issueBody.calls()).toEqual([
@@ -996,7 +1002,7 @@ describe("repo-checks: the standing issue (#1554)", () => {
 	it("refreshes the issue triage relabelled, found by its title, and never files a second", () => {
 		const f = fixture({
 			config: tracked,
-			stubs: { "digest-version": findings("digest-version", ["k1"]) },
+			stubs: { "digest-version": buildFindings("digest-version", ["k1"]) },
 		});
 		reading(f, 0);
 		const [filed] = f.issues();
@@ -1004,7 +1010,7 @@ describe("repo-checks: the standing issue (#1554)", () => {
 			f.issuesFile,
 			JSON.stringify([{ ...filed, labels: [{ name: "takes:implement" }] }]),
 		);
-		f.restub("digest-version", findings("digest-version", ["k1", "k2"]));
+		f.restub("digest-version", buildFindings("digest-version", ["k1", "k2"]));
 		reading(f, 1);
 		expect(f.issues()).toHaveLength(1);
 		expect(f.issueBody.body()).toContain("FAIL, 2 finding(s)");
@@ -1014,7 +1020,7 @@ describe("repo-checks: the standing issue (#1554)", () => {
 		const governed = { ...tracked, modules: ["roadmap", "governance"] };
 		const f = fixture({
 			config: governed,
-			stubs: { "digest-version": findings("digest-version", ["k1"]) },
+			stubs: { "digest-version": buildFindings("digest-version", ["k1"]) },
 		});
 		reading(f, 0);
 		fs.rmSync(f.ghLog);
@@ -1029,7 +1035,7 @@ describe("repo-checks: the standing issue (#1554)", () => {
 	it("makes no tracker call at all on a reading where no key set changed, a BROKEN check counting as unchanged", () => {
 		const f = fixture({
 			config: tracked,
-			stubs: { "digest-version": findings("digest-version", ["k1"]) },
+			stubs: { "digest-version": buildFindings("digest-version", ["k1"]) },
 		});
 		reading(f, 0);
 		fs.rmSync(f.ghLog);
@@ -1043,11 +1049,13 @@ describe("repo-checks: the standing issue (#1554)", () => {
 	it("names a BROKEN check's standing keys from its last completed reading when another check's change rewrites the body", () => {
 		const f = fixture({
 			config: tracked,
-			stubs: { "digest-version": findings("digest-version", ["k1", "k2"]) },
+			stubs: {
+				"digest-version": buildFindings("digest-version", ["k1", "k2"]),
+			},
 		});
 		reading(f, 0);
 		f.restub("digest-version", broken);
-		f.restub("roadmap-valid", findings("roadmap-valid", ["r1"]));
+		f.restub("roadmap-valid", buildFindings("roadmap-valid", ["r1"]));
 		reading(f, 1);
 		expect(f.issueBody.body()).toContain(
 			"- `digest-version` — BROKEN at this reading; 2 finding(s) standing from its last that completed.",
@@ -1057,10 +1065,10 @@ describe("repo-checks: the standing issue (#1554)", () => {
 	it("writes the dated all-clear body once every set empties, and never closes the issue", () => {
 		const f = fixture({
 			config: tracked,
-			stubs: { "digest-version": findings("digest-version", ["k1"]) },
+			stubs: { "digest-version": buildFindings("digest-version", ["k1"]) },
 		});
 		reading(f, 0);
-		f.restub("digest-version", findings("digest-version", []));
+		f.restub("digest-version", buildFindings("digest-version", []));
 		reading(f, 1);
 		expect(f.issueBody.body()).toContain(
 			"As of 2026-10-14, every check is clear: none holds a finding.",
@@ -1081,7 +1089,7 @@ describe("repo-checks: the standing issue (#1554)", () => {
 	it("logs one line naming the issue and gh's error, and exits 0 where gh fails filing, and files at the next reading though nothing changed", () => {
 		const f = fixture({
 			config: tracked,
-			stubs: { "digest-version": findings("digest-version", ["k1"]) },
+			stubs: { "digest-version": buildFindings("digest-version", ["k1"]) },
 		});
 		fs.writeFileSync(f.ghFails, "");
 		reading(f, 0);
@@ -1107,8 +1115,8 @@ describe("repo-checks: the standing issue (#1554)", () => {
 		const f = fixture({
 			config: trackerOnly,
 			stubs: {
-				criteria: findings("criteria", [...settled, "UNVERIFIED\t#5"]),
-				clobbers: findings(
+				criteria: buildFindings("criteria", [...settled, "UNVERIFIED\t#5"]),
+				clobbers: buildFindings(
 					"clobbers",
 					[
 						"CLOBBERED-REVIEWED\t#6\t2026-10-01T06:00:00Z",
@@ -1123,7 +1131,7 @@ describe("repo-checks: the standing issue (#1554)", () => {
 		expect(body).toContain("As of 2026-10-13, 1 check(s) hold findings:");
 		expect(body).toContain("- `criteria` — FAIL, 1 finding(s).");
 
-		f.restub("criteria", findings("criteria", settled, "WARN"));
+		f.restub("criteria", buildFindings("criteria", settled, "WARN"));
 		reading(f, 1);
 		expect(f.issueBody.body()).toContain(
 			"As of 2026-10-14, every check is clear: none holds a finding.",
@@ -1144,7 +1152,7 @@ describe("repo-checks: the standing issue (#1554)", () => {
 	it("rewrites the issue, never refiling it, where the landed record will not parse, and logs it", () => {
 		const f = fixture({
 			config: tracked,
-			stubs: { "digest-version": findings("digest-version", ["k1"]) },
+			stubs: { "digest-version": buildFindings("digest-version", ["k1"]) },
 		});
 		reading(f, 0);
 		fs.writeFileSync(path.join(f.common, ".repo-checks-issue.json"), "{");

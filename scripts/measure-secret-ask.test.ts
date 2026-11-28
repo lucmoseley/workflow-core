@@ -21,7 +21,7 @@ afterEach(() => {
 	fs.rmSync(dir, { recursive: true, force: true });
 });
 
-const say = (text: string) => ({
+const buildSay = (text: string) => ({
 	type: "assistant",
 	message: { content: [{ type: "text", text }] },
 });
@@ -49,17 +49,17 @@ async function measure() {
 describe("measure-secret-ask", () => {
 	it("reads only ending messages, once each, and flags the prose ask", async () => {
 		const records = [
-			say("Paste the token into `.env` first."),
+			buildSay("Paste the token into `.env` first."),
 			toolResult,
-			say("Now paste your API key into `.env`, then tell me done."),
+			buildSay("Now paste your API key into `.env`, then tell me done."),
 			prompt,
-			say("Done; nothing else waits."),
+			buildSay("Done; nothing else waits."),
 		];
 		transcript("a", records);
 		transcript("a-resumed", records);
 		fs.writeFileSync(
 			path.join(dir, "-home-x-repo", "subagents", "agent-1.jsonl"),
-			`${JSON.stringify(say("Paste the token here."))}\n`,
+			`${JSON.stringify(buildSay("Paste the token here."))}\n`,
 		);
 		const { messages, flags } = await measure();
 		expect(messages).toBe(2);
@@ -80,10 +80,13 @@ describe("measure-secret-ask", () => {
 
 	it("counts no message stamped after --until", async () => {
 		transcript("b", [
-			{ ...say("Paste your API key here."), timestamp: "2026-10-15T23:59:00Z" },
+			{
+				...buildSay("Paste your API key here."),
+				timestamp: "2026-10-15T23:59:00Z",
+			},
 			prompt,
 			{
-				...say("Paste your API token here."),
+				...buildSay("Paste your API token here."),
 				timestamp: "2026-10-16T00:01:00Z",
 			},
 		]);

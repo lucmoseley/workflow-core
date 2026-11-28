@@ -19,7 +19,7 @@ let config: string;
 let project: string;
 let tmp: string;
 
-const bashCall = (command: string, session = "s1") => ({
+const buildBashCall = (command: string, session = "s1") => ({
 	session_id: session,
 	tool_name: "Bash",
 	tool_input: { command },
@@ -48,8 +48,8 @@ afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 describe("the guard, end to end", () => {
 	it("refuses the second no-op as JSON on exit 0, its window under the env's TMPDIR", () => {
-		expect(emission(bashCall("true"))).toBeNull();
-		const out = emission(bashCall("true"));
+		expect(emission(buildBashCall("true"))).toBeNull();
+		const out = emission(buildBashCall("true"));
 		expect(out?.permissionDecision).toBe("deny");
 		expect(out?.permissionDecisionReason).toMatch(
 			/^Ending a turn is not a tool call\./,
@@ -66,8 +66,8 @@ describe("the guard, end to end", () => {
 		fs.writeFileSync(path.join(install, "scripts", "watch-artefact.js"), "");
 		const env = { WFC_SCRIPT_ROOT: install };
 		for (let i = 0; i < 3; i++)
-			expect(emission(bashCall("sleep 1; ls"), env)).toBeNull();
-		const out = emission(bashCall("sleep 1; ls"), env);
+			expect(emission(buildBashCall("sleep 1; ls"), env)).toBeNull();
+		const out = emission(buildBashCall("sleep 1; ls"), env);
 		expect(out?.permissionDecision).toBeUndefined();
 		expect(out?.additionalContext).toContain(
 			`node ${install}/scripts/watch-artefact.js <artefact> 120 --log <output_file>`,
@@ -75,7 +75,7 @@ describe("the guard, end to end", () => {
 	});
 
 	it("keys a subagent's window by the payload's agent_id, and tells it to wait in the turn (#1169)", () => {
-		const sub = { ...bashCall("true"), agent_id: "x/y" };
+		const sub = { ...buildBashCall("true"), agent_id: "x/y" };
 		expect(emission(sub)).toBeNull();
 		const out = emission(sub);
 		expect(out?.permissionDecisionReason).toContain("You are a subagent");
@@ -96,14 +96,14 @@ describe("a host listing the guard under `disabled`", () => {
 
 	it("is silenced by the dispatcher row's name, so one entry stands down every route (#569)", () => {
 		declare(["guard-agent-poll"]);
-		expect(emission(bashCall("true"))).toBeNull();
-		expect(emission(bashCall("true"))).toBeNull();
+		expect(emission(buildBashCall("true"))).toBeNull();
+		expect(emission(buildBashCall("true"))).toBeNull();
 	});
 
 	it("still refuses where the list names another hook", () => {
 		declare(["guard-branch"]);
-		expect(emission(bashCall("true"))).toBeNull();
-		expect(emission(bashCall("true"))?.permissionDecision).toBe("deny");
+		expect(emission(buildBashCall("true"))).toBeNull();
+		expect(emission(buildBashCall("true"))?.permissionDecision).toBe("deny");
 	});
 });
 

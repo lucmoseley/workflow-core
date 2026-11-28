@@ -57,7 +57,7 @@ const write = (rel: string, body: string) => {
 	fs.writeFileSync(path.join(root, rel), body);
 };
 
-const seams = (over: Record<string, string | undefined> = {}) => ({
+const buildSeams = (over: Record<string, string | undefined> = {}) => ({
 	WFC_MEMINFO: meminfo,
 	WFC_PS: quietPs,
 	WFC_READ_GRAPH_RENDERS: "0",
@@ -96,7 +96,7 @@ const emission = (
 		project: root,
 		config,
 		cwd: root,
-		env: seams(env),
+		env: buildSeams(env),
 	});
 
 const raw = (
@@ -107,7 +107,7 @@ const raw = (
 		project: root,
 		config,
 		cwd: root,
-		env: seams(env),
+		env: buildSeams(env),
 	});
 
 const failOpenLog = () => readFailOpenLog(config, root);
@@ -431,7 +431,7 @@ describe("the production adapters, crossed for real", () => {
 				project: root,
 				config,
 				cwd: root,
-				env: seams({ WFC_READ_GRAPH_RENDERS: undefined }),
+				env: buildSeams({ WFC_READ_GRAPH_RENDERS: undefined }),
 			},
 		);
 		expect(out.additionalContext).toContain(readRuleText("suite-tree-dirty"));

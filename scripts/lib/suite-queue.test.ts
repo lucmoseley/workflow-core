@@ -44,11 +44,11 @@ const { resolvedFileCount, weighFiles } = require("./suite-bounded.js") as {
 	weighFiles: (files: number | null) => { workers: number; part: boolean };
 };
 
-const weighed = (files: number | null) => ({
+const buildWeighed = (files: number | null) => ({
 	resolvedFiles: files,
 	wholeSlot: !weighFiles(files).part,
 });
-const PART = weighed(2);
+const PART = buildWeighed(2);
 const SUITE_PEAK_MB = launchChargeMb({ kind: "suite" });
 const TSC_PEAK_MB = launchChargeMb({ kind: "tsc" });
 const TSC7_PEAK_MB = launchChargeMb({ kind: "tsc", major: 7 });
@@ -122,7 +122,7 @@ async function polled(
 const turnOpen = async (queue: Parameters<typeof polled>[0] = {}) =>
 	((await polled(queue)) as { reason: string }).reason === "opened";
 
-const noSeats = () => ({
+const buildNoSeats = () => ({
 	count: 0,
 	part: 0,
 	under: () => false,
@@ -195,7 +195,7 @@ describe("readStartTimeOf", () => {
 describe("readMarkers", () => {
 	type FsStub = Pick<typeof import("node:fs"), "readdirSync" | "readFileSync">;
 
-	const fsImpl = (files: Record<string, string>): FsStub =>
+	const buildFsImpl = (files: Record<string, string>): FsStub =>
 		({
 			readdirSync: () => Object.keys(files),
 			readFileSync: (file: string) => {
@@ -208,7 +208,7 @@ describe("readMarkers", () => {
 	it("finds a marker matching the queue prefix and parses it", () => {
 		const { markers, error } = readMarkers(
 			"/q",
-			fsImpl({ "wfc-suite-queue-11.json": '{"pid":11,"at":1}' }),
+			buildFsImpl({ "wfc-suite-queue-11.json": '{"pid":11,"at":1}' }),
 		);
 		expect(error).toBe(null);
 		expect(markers).toEqual([
@@ -217,14 +217,17 @@ describe("readMarkers", () => {
 	});
 
 	it("ignores a file that does not match the queue-marker prefix", () => {
-		const { markers } = readMarkers("/q", fsImpl({ "unrelated.json": "{}" }));
+		const { markers } = readMarkers(
+			"/q",
+			buildFsImpl({ "unrelated.json": "{}" }),
+		);
 		expect(markers).toEqual([]);
 	});
 
 	it("skips a marker that will not parse", () => {
 		const { markers } = readMarkers(
 			"/q",
-			fsImpl({ "wfc-suite-queue-11.json": "not json" }),
+			buildFsImpl({ "wfc-suite-queue-11.json": "not json" }),
 		);
 		expect(markers).toEqual([]);
 	});
@@ -232,7 +235,7 @@ describe("readMarkers", () => {
 	it("skips a marker with a numeric pid and no numeric at", () => {
 		const { markers } = readMarkers(
 			"/q",
-			fsImpl({ "wfc-suite-queue-11.json": '{"pid":11}' }),
+			buildFsImpl({ "wfc-suite-queue-11.json": '{"pid":11}' }),
 		);
 		expect(markers).toEqual([]);
 	});
@@ -240,7 +243,7 @@ describe("readMarkers", () => {
 	it("skips a marker whose pid is not a number", () => {
 		const { markers } = readMarkers(
 			"/q",
-			fsImpl({ "wfc-suite-queue-x.json": '{"pid":"11","at":1}' }),
+			buildFsImpl({ "wfc-suite-queue-x.json": '{"pid":"11","at":1}' }),
 		);
 		expect(markers).toEqual([]);
 	});
@@ -949,11 +952,11 @@ describe("readTurn, off the queue's markers (mantahostels#2024)", () => {
 		const late = 5 * PART_PASS_AGE_MS;
 		const HeadFiles = 6;
 		const BehindFiles = 1;
-		const windowsHold = () => ({ limb: "windows" as const, mb: 999 });
+		const buildWindowsHold = () => ({ limb: "windows" as const, mb: 999 });
 		const headHeldOn = async (headGate: () => object | null) => {
 			const queueDir = qdir();
-			const head = joined(queueDir, 11, 0, { weight: weighed(HeadFiles) });
-			joined(queueDir, 99, 1000, { weight: weighed(BehindFiles) });
+			const head = joined(queueDir, 11, 0, { weight: buildWeighed(HeadFiles) });
+			joined(queueDir, 99, 1000, { weight: buildWeighed(BehindFiles) });
 			let t = 0;
 			let behind: object | undefined;
 			const outcome = await head.wait({
@@ -973,7 +976,7 @@ describe("readTurn, off the queue's markers (mantahostels#2024)", () => {
 		};
 
 		it("admits a part-suite its gate opens for past a head the hold keeps out, past the memory age bound", async () => {
-			expect((await headHeldOn(windowsHold)).behind).toEqual({
+			expect((await headHeldOn(buildWindowsHold)).behind).toEqual({
 				reason: "opened",
 				passed: 1,
 			});
@@ -1066,17 +1069,17 @@ describe("readTurn, off the queue's markers (mantahostels#2024)", () => {
 		])(
 			"beside a running whole suite, a run resolving to %i files' turn %s",
 			async (n, _verb, open) => {
-				expect(await besideRunning(weighed(n))).toBe(open);
+				expect(await besideRunning(buildWeighed(n))).toBe(open);
 			},
 		);
 
 		it("seats a `--changed` run resolving below the bound beside a held slot", async () => {
-			expect(await besideRunning(weighed(40))).toBe(true);
+			expect(await besideRunning(buildWeighed(40))).toBe(true);
 		});
 
 		it("never seats a full run of a 50-file repo on the slot", async () => {
 			const suite = Array.from({ length: 50 }, (_, i) => `t${i}.test.ts`);
-			const weight = weighed(resolvedFileCount([], () => suite));
+			const weight = buildWeighed(resolvedFileCount([], () => suite));
 			expect(weight).toEqual({ resolvedFiles: 50, wholeSlot: false });
 			expect(await besideRunning(weight)).toBe(true);
 		});
@@ -1104,7 +1107,7 @@ describe("readTurn, off the queue's markers (mantahostels#2024)", () => {
 		it("writes the kind on a part-suite's marker alone", () => {
 			const queueDir = qdir();
 			joined(queueDir, 11, 0, { weight: PART, kind: "named" });
-			joined(queueDir, 22, 0, { weight: weighed(485), kind: "named" });
+			joined(queueDir, 22, 0, { weight: buildWeighed(485), kind: "named" });
 			expect(kindsOf(queueDir)).toEqual({ 11: "named", 22: undefined });
 		});
 
@@ -1683,7 +1686,7 @@ describe("a stamp the climb set, kept while running launches hold the wait (#479
 
 describe("a launch still climbing, on the other queue's rung (#3416)", () => {
 	const alive = () => true;
-	const noRunners = () => ({
+	const buildNoRunners = () => ({
 		ok: true as const,
 		rows: [{ pid: 1, args: "/sbin/init" }],
 	});
@@ -1733,7 +1736,7 @@ describe("a launch still climbing, on the other queue's rung (#3416)", () => {
 		seatStamps({
 			queueDir,
 			alive: live,
-			ps: noRunners,
+			ps: buildNoRunners,
 			treePssKb: () => mb * 1024,
 		}).climbMb();
 
@@ -1896,7 +1899,7 @@ describe("a launch still climbing, on the other queue's rung (#3416)", () => {
 				...seatStamps({
 					queueDir: tscDir,
 					alive,
-					ps: noRunners,
+					ps: buildNoRunners,
 					treePssKb: () => 500 * 1024,
 				}),
 				gate: (climbMb: number) => tscDenial([], 4000, climbMb),
@@ -1932,7 +1935,7 @@ describe("a launch still climbing, on the other queue's rung (#3416)", () => {
 		spawnedIn(suiteDir, 11);
 		spawnedIn(tscDir, 22);
 		vi.stubEnv("TMPDIR", path.dirname(suiteDir));
-		const options = { alive, ps: noRunners, treePssKb: () => 100 * 1024 };
+		const options = { alive, ps: buildNoRunners, treePssKb: () => 100 * 1024 };
 		expect(readQueuesClimbMb("all", options)).toBe(
 			SUITE_PEAK_MB - 100 + TSC_PEAK_MB - 100,
 		);
@@ -1951,7 +1954,7 @@ describe("a launch still climbing, on the other queue's rung (#3416)", () => {
 				pid: 11,
 				clock: () => 0,
 				alive,
-				ps: noRunners,
+				ps: buildNoRunners,
 				treePssKb: m.treePssKb,
 			},
 		}).wait({
@@ -1974,7 +1977,7 @@ describe("a launch still climbing, on the other queue's rung (#3416)", () => {
 			resolvedFiles: number | null;
 			wholeSlot: boolean;
 		} | null = () => null;
-		const machine = (
+		const buildMachine = (
 			rows: Record<number, string>,
 			parents: Record<number, number> = {},
 		) => ({
@@ -1990,7 +1993,7 @@ describe("a launch still climbing, on the other queue's rung (#3416)", () => {
 			carriedOf: noCarried,
 			treePssKb: () => 400 * 1024,
 		});
-		const climbOn = (queueDir: string, m: ReturnType<typeof machine>) =>
+		const climbOn = (queueDir: string, m: ReturnType<typeof buildMachine>) =>
 			seatStamps({ queueDir, ...m }).climbMb();
 
 		it("holds a queued suite while a `tsc` the guard admitted is still climbing", async () => {
@@ -2001,7 +2004,7 @@ describe("a launch still climbing, on the other queue's rung (#3416)", () => {
 					queueDir: suiteDir,
 					pid: 11,
 					clock: () => 0,
-					...machine({ 22: Tsc }),
+					...buildMachine({ 22: Tsc }),
 					treePssKb: m.treePssKb,
 				},
 			}).wait({
@@ -2019,7 +2022,7 @@ describe("a launch still climbing, on the other queue's rung (#3416)", () => {
 				"WFC_PS",
 				writePsStub(path.dirname(suiteDir), [`22 ${Tsc}`, `23 sh -c ${Tsc}`]),
 			);
-			const { ps: _fake, ...real } = machine({});
+			const { ps: _fake, ...real } = buildMachine({});
 			expect(seatStamps({ queueDir: suiteDir, ...real }).climbMb()).toBe(
 				TSC_PEAK_MB - 400,
 			);
@@ -2037,11 +2040,11 @@ describe("a launch still climbing, on the other queue's rung (#3416)", () => {
 			fs.writeFileSync(path.join(pkg, "bin", "tsc"), "");
 			const native =
 				"/r/node_modules/@typescript/typescript-linux-arm64/lib/tsc --noEmit";
-			expect(climbOn(suiteDir, machine({ 22: native }))).toBe(
+			expect(climbOn(suiteDir, buildMachine({ 22: native }))).toBe(
 				TSC7_PEAK_MB - 400,
 			);
 			expect(
-				climbOn(suiteDir, machine({ 22: `node ${pkg}/bin/tsc --noEmit` })),
+				climbOn(suiteDir, buildMachine({ 22: `node ${pkg}/bin/tsc --noEmit` })),
 			).toBe(TSC5_PEAK_MB - 400);
 		});
 
@@ -2058,7 +2061,7 @@ describe("a launch still climbing, on the other queue's rung (#3416)", () => {
 			const climb = seatStamps({
 				queueDir: suiteDir,
 				queueFs: refusing,
-				...machine({ 22: Tsc }),
+				...buildMachine({ 22: Tsc }),
 				onUnread: (dir: string) => unread.push(dir),
 			}).climbMb();
 			expect(climb).toBe(TSC_PEAK_MB - 400);
@@ -2067,7 +2070,7 @@ describe("a launch still climbing, on the other queue's rung (#3416)", () => {
 
 		it("charges each to the queue it would have waited in, the other queue's gate paying", () => {
 			const { suiteDir, tscDir } = queues();
-			const m = machine({ 22: Tsc, 33: Vitest });
+			const m = buildMachine({ 22: Tsc, 33: Vitest });
 			expect(climbOn(suiteDir, m)).toBe(TSC_PEAK_MB - 400);
 			expect(climbOn(tscDir, m)).toBe(SUITE_PEAK_MB - 400);
 			vi.stubEnv("TMPDIR", path.dirname(suiteDir));
@@ -2085,9 +2088,15 @@ describe("a launch still climbing, on the other queue's rung (#3416)", () => {
 			it("charges pytest by its xdist workers, at the `tsc` gate alone", () => {
 				const { suiteDir, tscDir } = queues();
 				expect(
-					climbOn(tscDir, { ...machine({ 33: Pytest }), treePssKb: () => 0 }),
+					climbOn(tscDir, {
+						...buildMachine({ 33: Pytest }),
+						treePssKb: () => 0,
+					}),
 				).toBe(launchChargeMb({ kind: "pytest", workers: 2 }));
-				const m = { ...machine({ 33: "pytest -n 8" }), treePssKb: () => 0 };
+				const m = {
+					...buildMachine({ 33: "pytest -n 8" }),
+					treePssKb: () => 0,
+				};
 				expect(climbOn(tscDir, m)).toBe(
 					launchChargeMb({ kind: "pytest", workers: 8 }),
 				);
@@ -2102,7 +2111,10 @@ describe("a launch still climbing, on the other queue's rung (#3416)", () => {
 			it("reads `-n auto` as a worker a CPU, and no `-n` as none", () => {
 				const { tscDir } = queues();
 				const at = (args: string) =>
-					climbOn(tscDir, { ...machine({ 33: args }), treePssKb: () => 0 });
+					climbOn(tscDir, {
+						...buildMachine({ 33: args }),
+						treePssKb: () => 0,
+					});
 				expect(at("python3 -m pytest -n auto")).toBe(
 					launchChargeMb({
 						kind: "pytest",
@@ -2126,13 +2138,16 @@ describe("a launch still climbing, on the other queue's rung (#3416)", () => {
 			it("charges `node --test` its one measured peak", () => {
 				const { tscDir } = queues();
 				expect(
-					climbOn(tscDir, { ...machine({ 33: NodeTest }), treePssKb: () => 0 }),
+					climbOn(tscDir, {
+						...buildMachine({ 33: NodeTest }),
+						treePssKb: () => 0,
+					}),
 				).toBe(launchChargeMb({ kind: "node-test" }));
 			});
 
 			it("charges a build at every gate, no rung counting it", () => {
 				const { suiteDir, tscDir } = queues();
-				const m = machine({ 44: Build });
+				const m = buildMachine({ 44: Build });
 				expect(climbOn(suiteDir, m)).toBe(
 					launchChargeMb({ kind: "next-build" }) - 400,
 				);
@@ -2150,7 +2165,7 @@ describe("a launch still climbing, on the other queue's rung (#3416)", () => {
 
 			it("charges no host runner, npm's shell line or a pytest worker", () => {
 				const { tscDir } = queues();
-				const m = machine({
+				const m = buildMachine({
 					1: "node scripts/run-host-suite.js",
 					2: "sh -c next build",
 					3: 'python3 -c "import sys;exec(eval(sys.stdin.readline()))"',
@@ -2163,7 +2178,7 @@ describe("a launch still climbing, on the other queue's rung (#3416)", () => {
 			const { suiteDir, tscDir } = queues();
 			spawnedIn(suiteDir, 11);
 			spawnedIn(tscDir, 22);
-			const m = machine({ 22: Tsc, 33: Vitest }, { 33: 11 });
+			const m = buildMachine({ 22: Tsc, 33: Vitest }, { 33: 11 });
 			vi.stubEnv("TMPDIR", path.dirname(suiteDir));
 			expect(readQueuesClimbMb("all", m)).toBe(
 				TSC_PEAK_MB - 400 + SUITE_PEAK_MB - 400,
@@ -2174,12 +2189,12 @@ describe("a launch still climbing, on the other queue's rung (#3416)", () => {
 		it("charges a part-suite its own peak, off its words or its launch record", () => {
 			const { tscDir } = queues();
 			const named = `${Vitest} scripts/a.test.ts scripts/b.test.ts`;
-			expect(climbOn(tscDir, machine({ 33: named }))).toBe(
+			expect(climbOn(tscDir, buildMachine({ 33: named }))).toBe(
 				launchChargeMb({ kind: "part", files: 2, workers: 2 }) - 400,
 			);
 			expect(
 				climbOn(tscDir, {
-					...machine({ 33: Vitest }),
+					...buildMachine({ 33: Vitest }),
 					carriedOf: () => ({ resolvedFiles: 4, wholeSlot: false }),
 				}),
 			).toBe(launchChargeMb({ kind: "part", files: 4, workers: 4 }) - 400);
@@ -2188,10 +2203,10 @@ describe("a launch still climbing, on the other queue's rung (#3416)", () => {
 		it("leaves out a runner under a live marker in either queue, charging it once", () => {
 			const { suiteDir, tscDir } = queues();
 			spawnedIn(tscDir, 40);
-			const inSlot = machine({ 22: Tsc }, { 22: 40 });
+			const inSlot = buildMachine({ 22: Tsc }, { 22: 40 });
 			expect(climbOn(suiteDir, inSlot)).toBe(TSC_PEAK_MB - 400);
 			spawnedIn(suiteDir, 50);
-			const underSuite = machine({ 33: Tsc }, { 33: 50 });
+			const underSuite = buildMachine({ 33: Tsc }, { 33: 50 });
 			expect(climbOn(tscDir, underSuite)).toBe(SUITE_PEAK_MB - 400);
 		});
 
@@ -2199,7 +2214,7 @@ describe("a launch still climbing, on the other queue's rung (#3416)", () => {
 			const { suiteDir, tscDir } = queues();
 			const chargeMb = queuedRunnerPeakMb(["pytest", "-n", "2"]);
 			joined(suiteDir, 50, 0, { chargeMb }).spawned();
-			const m = machine({ 33: "pytest -n 2" }, { 33: 50 });
+			const m = buildMachine({ 33: "pytest -n 2" }, { 33: 50 });
 			expect(climbOn(tscDir, { ...m, treePssKb: () => 0 })).toBe(
 				launchChargeMb({ kind: "pytest", workers: 2 }),
 			);
@@ -2208,7 +2223,7 @@ describe("a launch still climbing, on the other queue's rung (#3416)", () => {
 		it("charges a runner whose marker's holder is dead", () => {
 			const { suiteDir, tscDir } = queues();
 			spawnedIn(tscDir, 40);
-			const m = machine({ 22: Tsc }, { 22: 40 });
+			const m = buildMachine({ 22: Tsc }, { 22: 40 });
 			expect(
 				climbOn(suiteDir, { ...m, alive: (pid: number) => pid !== 40 }),
 			).toBe(TSC_PEAK_MB - 400);
@@ -2216,13 +2231,13 @@ describe("a launch still climbing, on the other queue's rung (#3416)", () => {
 
 		it("leaves out a runner under another runner, whose tree holds it", () => {
 			const { suiteDir } = queues();
-			const m = machine({ 33: Vitest, 22: Tsc }, { 22: 33 });
+			const m = buildMachine({ 33: Vitest, 22: Tsc }, { 22: 33 });
 			expect(climbOn(suiteDir, m)).toBe(0);
 		});
 
 		it("reads no shell line, waiter or `vitest list` as a runner", () => {
 			const { suiteDir, tscDir } = queues();
-			const m = machine({
+			const m = buildMachine({
 				1: `sh -c ${Vitest}`,
 				2: "node /r/scripts/queue-run.js --tsc -- /r/node_modules/.bin/tsc",
 				3: "node /r/node_modules/.bin/vitest list",
@@ -2283,7 +2298,7 @@ describe("queueSeat's wait, composing the gate from the launch's words, read and
 
 	it("hands the gate the weight the launch carries (#2931)", async () => {
 		const gateRead = vi.fn(() => null);
-		const gateWeight = weighed(40);
+		const gateWeight = buildWeighed(40);
 		await seatWait({
 			gateRead,
 			gateWords: ["--changed"],
@@ -2431,7 +2446,7 @@ describe("gateDenies, against the real gate (#2421)", () => {
 					weight: carried,
 					climbMb: climb,
 					allClimbMb: () => climb,
-					gateSeats: noSeats,
+					gateSeats: buildNoSeats,
 				}),
 			weight,
 			{ climbMb },
@@ -2464,7 +2479,7 @@ describe("gateDenies, against the real gate (#2421)", () => {
 	it("admits a touched run while a whole suite holds the slot, a 200-file named run among them (#2935)", () => {
 		expect(ask(20_000, 1, NAMED_200)).toBeNull();
 		expect(ask(20_000, 1, NAMED_200, { weight: TOUCHED_200 })).toBeNull();
-		expect(ask(20_000, 1, [], { weight: weighed(200) })).toEqual({
+		expect(ask(20_000, 1, [], { weight: buildWeighed(200) })).toEqual({
 			limb: "count",
 		});
 	});
@@ -2474,13 +2489,13 @@ describe("gateDenies, against the real gate (#2421)", () => {
 			limb: "memory",
 			rungMb: suiteRungMb(WHOLE_SUITE_WORKERS),
 		});
-		expect(ask(1649, 0, ["scripts/a.test.ts"], { weight: weighed(1) })).toEqual(
-			{
-				limb: "memory",
-				mb: 1649,
-				rungMb: 1650,
-			},
-		);
+		expect(
+			ask(1649, 0, ["scripts/a.test.ts"], { weight: buildWeighed(1) }),
+		).toEqual({
+			limb: "memory",
+			mb: 1649,
+			rungMb: 1650,
+		});
 	});
 
 	it("reads an open gate as null", () => {
@@ -2546,7 +2561,7 @@ describe("the Windows-memory hold, against the real gate (#4557)", () => {
 							weight: carried,
 							climbMb: climb,
 							allClimbMb: () => climb,
-							gateSeats: noSeats,
+							gateSeats: buildNoSeats,
 						}),
 					null,
 					{ climbMb },

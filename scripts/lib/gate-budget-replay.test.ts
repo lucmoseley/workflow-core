@@ -14,7 +14,7 @@ const T0 = Date.parse("2026-11-21T01:00:00.000Z");
 const MIN = 60_000;
 const SUITE = "bash test/all.sh";
 
-const run = (
+const buildRun = (
 	minute: number,
 	outcome: GateRun["outcome"],
 	over: Partial<GateRun> = {},
@@ -32,7 +32,7 @@ const run = (
 	...over,
 });
 
-const input = (
+const buildInput = (
 	repoRuns: GateRun[],
 	over: Partial<ParkInput> = {},
 ): ParkInput => ({
@@ -54,8 +54,8 @@ const PARKED = "design-vault #473 s-parked, parked 2026-11-21T02:00:00.000Z:";
 
 describe("the budget park replay (#5471)", () => {
 	it("keeps a park the rule makes, at the run it trips on", () => {
-		const reds = [1, 2, 3, 4, 5].map((m) => run(m, "red"));
-		expect(replayed(input([run(0, "pass"), ...reds]))).toBe(
+		const reds = [1, 2, 3, 4, 5].map((m) => buildRun(m, "red"));
+		expect(replayed(buildInput([buildRun(0, "pass"), ...reds]))).toBe(
 			`${PARKED} kept at ${reds[3]?.at}, on its 4 failed whole-suite gate runs in a row since its last landing, at the limit of 4`,
 		);
 	});
@@ -63,12 +63,12 @@ describe("the budget park replay (#5471)", () => {
 	it("releases one whose failures were one-file runs and scripts through the gate, never counted", () => {
 		expect(
 			replayed(
-				input([
-					run(1, "ceiling"),
-					run(2, "ceiling"),
-					run(3, "red", { command: "sh .claude/tmp/s-nest.sh" }),
-					run(4, "red", { command: `${SUITE} test/a.test.sh` }),
-					run(5, "red", { command: "sh .claude/tmp/s-nest2.sh" }),
+				buildInput([
+					buildRun(1, "ceiling"),
+					buildRun(2, "ceiling"),
+					buildRun(3, "red", { command: "sh .claude/tmp/s-nest.sh" }),
+					buildRun(4, "red", { command: `${SUITE} test/a.test.sh` }),
+					buildRun(5, "red", { command: "sh .claude/tmp/s-nest2.sh" }),
 				]),
 			),
 		).toBe(
@@ -77,11 +77,11 @@ describe("the budget park replay (#5471)", () => {
 	});
 
 	it("ignores runs after the park, and any other session's", () => {
-		const late = [61, 62, 63, 64].map((m) => run(m, "red"));
+		const late = [61, 62, 63, 64].map((m) => buildRun(m, "red"));
 		const other = [1, 2, 3, 4].map((m) =>
-			run(m, "red", { session: "s-other" }),
+			buildRun(m, "red", { session: "s-other" }),
 		);
-		expect(replayed(input([...late, ...other]))).toBe(
+		expect(replayed(buildInput([...late, ...other]))).toBe(
 			`${PARKED} released, no gate run of its read`,
 		);
 	});
@@ -93,18 +93,18 @@ describe("the budget park replay (#5471)", () => {
 		};
 		const earlier = { session: "s-earlier" };
 		const runs = [
-			run(0, "red", earlier),
-			run(1, "ceiling", earlier),
-			run(2, "ceiling", { session: "s-other" }),
-			run(3, "red"),
-			run(4, "ceiling"),
-			run(5, "red"),
+			buildRun(0, "red", earlier),
+			buildRun(1, "ceiling", earlier),
+			buildRun(2, "ceiling", { session: "s-other" }),
+			buildRun(3, "red"),
+			buildRun(4, "ceiling"),
+			buildRun(5, "red"),
 		];
-		const asOne = input(runs);
+		const asOne = buildInput(runs);
 		expect(replayed(asOne)).toContain(
 			"released, 2 failed in a row and 2 counted",
 		);
-		const whole = input(runs, { park: { ...asOne.park, ...launch } });
+		const whole = buildInput(runs, { park: { ...asOne.park, ...launch } });
 		expect(replayed(whole)).toBe(
 			`${PARKED} kept at ${runs[5]?.at}, on its 4 failed whole-suite gate runs in a row since its last landing, at the limit of 4`,
 		);
@@ -113,38 +113,45 @@ describe("the budget park replay (#5471)", () => {
 	it("takes a landing from when origin/main showed it, and counts the run ending in its commit's second before it", () => {
 		const ct = Math.floor((T0 + 4 * MIN) / 1000) * 1000;
 		const letThrough = {
-			...run(0, "red"),
+			...buildRun(0, "red"),
 			at: new Date(ct + 287).toISOString(),
 		};
 		const runs = [
-			run(1, "red"),
-			run(2, "red"),
-			run(3, "red"),
+			buildRun(1, "red"),
+			buildRun(2, "red"),
+			buildRun(3, "red"),
 			letThrough,
-			run(10, "red"),
-			run(11, "red"),
-			run(12, "red"),
+			buildRun(10, "red"),
+			buildRun(11, "red"),
+			buildRun(12, "red"),
 		];
 		expect(
-			replayed(input(runs, { landings: [{ arrivedAt: ct, at: ct }] })),
+			replayed(buildInput(runs, { landings: [{ arrivedAt: ct, at: ct }] })),
 		).toContain("released, 3 failed in a row and 3 counted");
 		expect(
 			replayed(
-				input(runs, { landings: [{ arrivedAt: ct + 5 * MIN, at: ct }] }),
+				buildInput(runs, { landings: [{ arrivedAt: ct + 5 * MIN, at: ct }] }),
 			),
 		).toContain(`kept at ${letThrough.at}`);
 	});
 
 	it("skips a line written on the wall clock before #5446 whose run outlasted the ceiling, as a sleep, and reads a line with wallS as written", () => {
 		const around = (slept: GateRun) =>
-			replayed(input([run(1, "ceiling"), slept, run(3, "red"), run(4, "red")]));
-		expect(around(run(2, "ceiling", { runS: 31_544 }))).toContain(
+			replayed(
+				buildInput([
+					buildRun(1, "ceiling"),
+					slept,
+					buildRun(3, "red"),
+					buildRun(4, "red"),
+				]),
+			);
+		expect(around(buildRun(2, "ceiling", { runS: 31_544 }))).toContain(
 			"released, 3 failed in a row",
 		);
 		expect(
-			around(run(2, "ceiling", { runS: 31_544, wallS: 31_544 })),
+			around(buildRun(2, "ceiling", { runS: 31_544, wallS: 31_544 })),
 		).toContain("kept at");
-		expect(around(run(2, "ceiling", { runS: 900 }))).toContain("kept at");
+		expect(around(buildRun(2, "ceiling", { runS: 900 }))).toContain("kept at");
 	});
 
 	it("finds when origin/main first held a commit, by its reflog, and none where it never did", () => {
@@ -158,7 +165,7 @@ describe("the budget park replay (#5471)", () => {
 	});
 
 	it("names what would not read for a park", () => {
-		const { park } = input([]);
+		const { park } = buildInput([]);
 		expect(unreadLine(park, "commands.test")).toBe(
 			"design-vault #473 s-parked: not replayed, its checkout's commands.test will not read",
 		);
@@ -168,10 +175,10 @@ describe("the budget park replay (#5471)", () => {
 	});
 
 	it("renders each park and the tally, and the sweep's kept parks per streak and backstop", () => {
-		const thrash = input([1, 2, 3, 4].map((m) => run(m, "red")));
-		const passing = input(
+		const thrash = buildInput([1, 2, 3, 4].map((m) => buildRun(m, "red")));
+		const passing = buildInput(
 			[1, 2, 3, 4, 5, 6].map((m) =>
-				run(m, "pass", { session: "s-green", ticket: 9 }),
+				buildRun(m, "pass", { session: "s-green", ticket: 9 }),
 			),
 			{
 				park: {
@@ -203,8 +210,10 @@ describe("the budget park replay (#5471)", () => {
 	});
 
 	it("names a park the backstop makes on a newest pass, its holds unjudged", () => {
-		const passes = Array.from({ length: 10 }, (_, i) => run(i + 1, "pass"));
-		expect(replayed(input(passes))).toBe(
+		const passes = Array.from({ length: 10 }, (_, i) =>
+			buildRun(i + 1, "pass"),
+		);
+		expect(replayed(buildInput(passes))).toBe(
 			`${PARKED} kept at ${passes[9]?.at}, on its 10 whole-suite gate runs since its last landing, at the backstop of 10 (a newest pass: the #5438 and #5441 holds unjudged)`,
 		);
 	});

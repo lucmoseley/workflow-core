@@ -606,7 +606,11 @@ describe("a run", () => {
 			git(work, "push", "-q", "origin", `${main}:main`);
 			return main;
 		};
-		const member = (name: string, sha: string) => ({ name, sha, pushedAt: 1 });
+		const buildMember = (name: string, sha: string) => ({
+			name,
+			sha,
+			pushedAt: 1,
+		});
 
 		it("holds a batch whose only stale row main holds too as stale-base, naming the row, for a lone member and a merged batch alike", () => {
 			const main = staleMain();
@@ -615,8 +619,8 @@ describe("a run", () => {
 			const g = queueGit(work);
 
 			for (const members of [
-				[member("a", a)],
-				[member("a", a), member("b", b)],
+				[buildMember("a", a)],
+				[buildMember("a", a), buildMember("b", b)],
 			]) {
 				const r = g.mergeMembers(main, members);
 				expect(r.kind).toBe("stale-base");
@@ -636,7 +640,7 @@ describe("a run", () => {
 				fs.writeFileSync(path.join(work, guard), "#!/bin/sh\nexit 4\n"),
 			);
 
-			const r = queueGit(work).mergeMembers(clean, [member("a", a)]);
+			const r = queueGit(work).mergeMembers(clean, [buildMember("a", a)]);
 			expect(r).toMatchObject({ kind: "refused", name: "a" });
 			expect(r.kind === "refused" && r.reason).toContain(guard);
 		});
@@ -647,7 +651,9 @@ describe("a run", () => {
 				reviewIn(work, [guard], ownClaims(work)),
 			);
 
-			expect(queueGit(work).mergeMembers(main, [member("fix", fix)])).toEqual({
+			expect(
+				queueGit(work).mergeMembers(main, [buildMember("fix", fix)]),
+			).toEqual({
 				kind: "merged",
 				sha: fix,
 			});
@@ -675,7 +681,9 @@ process.stdout.write(JSON.stringify({ ...JSON.parse(r.stdout), outcome: "SKIP", 
 				);
 				const stderr = spyStderr();
 				try {
-					expect(queueGit(work).mergeMembers(main, [member("a", a)])).toEqual({
+					expect(
+						queueGit(work).mergeMembers(main, [buildMember("a", a)]),
+					).toEqual({
 						kind: "merged",
 						sha: a,
 					});
@@ -695,7 +703,7 @@ process.stdout.write(JSON.stringify({ ...JSON.parse(r.stdout), outcome: "SKIP", 
 				const g = queueGit(work);
 				const fault = () => {
 					try {
-						g.mergeMembers(main, [member("a", a)]);
+						g.mergeMembers(main, [buildMember("a", a)]);
 					} catch (err) {
 						expect(err).not.toBeInstanceOf(TransientFault);
 						return String(err);
@@ -722,7 +730,7 @@ process.stdout.write(JSON.stringify({ ...JSON.parse(r.stdout), outcome: "SKIP", 
 				let thrown: unknown;
 				try {
 					queueGit(work, { mergeTimeoutMs: 3000 }).mergeMembers(main, [
-						member("a", a),
+						buildMember("a", a),
 					]);
 				} catch (err) {
 					thrown = err;

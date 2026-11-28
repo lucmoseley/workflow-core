@@ -101,20 +101,22 @@ describe("liveness — the production path the proving harness cannot reach", ()
 });
 
 describe("a lock minted before a reboot", () => {
-	const pair = () => ({
+	const buildPair = () => ({
 		pid: process.pid,
 		procStart: proc.readProcStartOf(process.pid),
 	});
 
 	it("reads dead even when this boot has the same pair live", () => {
-		expect(proc.holderAlive({ ...pair(), bootId: "another-boot" })).toBe(false);
+		expect(proc.holderAlive({ ...buildPair(), bootId: "another-boot" })).toBe(
+			false,
+		);
 	});
 
 	it("reads alive on its own boot, and on a lock minted with no boot id to read", () => {
 		expect(
-			proc.holderAlive({ ...pair(), bootId: proc.readCurrentBootId() }),
+			proc.holderAlive({ ...buildPair(), bootId: proc.readCurrentBootId() }),
 		).toBe(true);
-		expect(proc.holderAlive(pair())).toBe(true);
+		expect(proc.holderAlive(buildPair())).toBe(true);
 	});
 });
 

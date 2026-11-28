@@ -554,7 +554,7 @@ describe("the takes: column", () => {
 });
 
 describe("the waiting:external escalation", () => {
-	const waiting = (n: number, days: number) => ({
+	const buildWaiting = (n: number, days: number) => ({
 		[n]: [
 			{
 				label: "waiting:external",
@@ -572,7 +572,7 @@ describe("the waiting:external escalation", () => {
 				{ number: 3 },
 			],
 			deps: { 3: [{ number: 2, state: "open" }] },
-			timeline: waiting(1, 40),
+			timeline: buildWaiting(1, 40),
 		});
 		expect(r.order()).toEqual([1, 2]);
 		expect(r.out).toMatch(/^#1\s+40d!\s/m);
@@ -586,7 +586,7 @@ describe("the waiting:external escalation", () => {
 				{ number: 2 },
 			],
 			claims: { 85: "self" },
-			timeline: waiting(85, 44),
+			timeline: buildWaiting(85, 44),
 		});
 		expect(r.order()).not.toContain(85);
 		expect(r.out).toMatch(/#85\s+44d, since/);
@@ -625,7 +625,7 @@ describe("the waiting:external escalation", () => {
 	it("never writes the label — no method, no labels endpoint", async () => {
 		const r = await run({
 			issues: [{ number: 1, labels: ["waiting:external"] }],
-			timeline: waiting(1, 60),
+			timeline: buildWaiting(1, 60),
 		});
 		for (const call of r.calls())
 			expect(call).not.toMatch(/(^|\s)(-X|--method)(\s|$)/);
@@ -641,7 +641,7 @@ describe("the waiting:external escalation", () => {
 					{ number: 90, labels: ["waiting:external"] },
 				],
 				claims: { 85: "self" },
-				timeline: { ...waiting(85, 44), ...waiting(90, 2) },
+				timeline: { ...buildWaiting(85, 44), ...buildWaiting(90, 2) },
 			},
 			["--json"],
 		);
@@ -655,7 +655,7 @@ describe("the waiting:external escalation", () => {
 });
 
 describe("the parked label", () => {
-	const parked = (n: number, days: number) => ({
+	const buildParked = (n: number, days: number) => ({
 		[n]: [{ label: "parked", created_at: daysAgo(days), actor: "owner" }],
 	});
 
@@ -665,7 +665,7 @@ describe("the parked label", () => {
 				{ number: 1, labels: ["takes:wayfinder", "parked"] },
 				{ number: 2, labels: ["takes:implement"] },
 			],
-			timeline: parked(1, 3),
+			timeline: buildParked(1, 3),
 		});
 		expect([...r.order()].sort()).toEqual([1, 2]);
 		expect(r.out).toMatch(/^PARKED — /m);
@@ -680,7 +680,7 @@ describe("the parked label", () => {
 		const r = await run(
 			{
 				issues: [{ number: 1, labels: ["parked"] }, { number: 2 }],
-				timeline: parked(1, 3),
+				timeline: buildParked(1, 3),
 			},
 			["--json"],
 		);
@@ -697,7 +697,7 @@ describe("the parked label", () => {
 					{ number: 2, labels: ["parked"], assignees: ["owner"] },
 				],
 				claims: { 2: "self" },
-				timeline: { ...parked(1, 1), ...parked(2, 9) },
+				timeline: { ...buildParked(1, 1), ...buildParked(2, 9) },
 			},
 			["--json"],
 		);

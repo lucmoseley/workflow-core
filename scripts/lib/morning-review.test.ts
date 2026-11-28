@@ -18,7 +18,12 @@ const SINCE = "2026-10-17T07:00:00Z";
 const NOW = "2026-10-18T07:00:00Z";
 const DAY = 24 * 60 * 60 * 1000;
 
-const entry = (at: string, issue: number, stillClose: boolean, q = "Q") => ({
+const buildEntry = (
+	at: string,
+	issue: number,
+	stillClose: boolean,
+	q = "Q",
+) => ({
 	at,
 	issue,
 	comment: `https://github.com/acme/a/issues/${issue}#issuecomment-${issue}`,
@@ -27,7 +32,7 @@ const entry = (at: string, issue: number, stillClose: boolean, q = "Q") => ({
 	stillClose,
 });
 
-const closed = (number: number, closedAt: string, door?: string) => ({
+const buildClosed = (number: number, closedAt: string, door?: string) => ({
 	number,
 	title: `Ticket ${number}`,
 	url: `https://github.com/acme/a/issues/${number}`,
@@ -202,19 +207,19 @@ describe("renderReview (#2011)", () => {
 					decisionsSince: start,
 					stalls: [],
 					entries: [
-						entry("2026-10-16T07:00:00Z", 1, true, "At the start"),
-						entry("2026-10-16T08:00:00Z", 2, true, "Unread window"),
-						entry("2026-10-16T09:00:00Z", 3, false),
+						buildEntry("2026-10-16T07:00:00Z", 1, true, "At the start"),
+						buildEntry("2026-10-16T08:00:00Z", 2, true, "Unread window"),
+						buildEntry("2026-10-16T09:00:00Z", 3, false),
 					],
 					closed: [
-						closed(4, "2026-10-16T08:00:00Z", "one-way — gone"),
-						closed(6, "2026-10-16T06:45:00Z", "one-way — at the edge"),
+						buildClosed(4, "2026-10-16T08:00:00Z", "one-way — gone"),
+						buildClosed(6, "2026-10-16T06:45:00Z", "one-way — at the edge"),
 					],
 				},
 				{
 					repo: "acme/b",
 					stalls: [],
-					entries: [entry("2026-10-16T08:00:00Z", 5, true, "Read before")],
+					entries: [buildEntry("2026-10-16T08:00:00Z", 5, true, "Read before")],
 					closed: [],
 				},
 			],
@@ -274,7 +279,7 @@ describe("renderReview (#2011)", () => {
 				repo: "acme/b",
 				stalls: [],
 				entries: [],
-				closed: [closed(4, "2026-10-17T08:00:00Z", "one-way — gone")],
+				closed: [buildClosed(4, "2026-10-17T08:00:00Z", "one-way — gone")],
 			},
 		]);
 		expect(body).toContain(
@@ -368,7 +373,12 @@ describe("renderReview (#2011)", () => {
 			{ repo: "acme/a", entries: [], stalls: [], closed: [] },
 		]);
 		expect(quiet).toContain("## Memory kills\n\nNone in the window.\n");
-		const killed = (at: string, pid: number, name: string, kind: string) => ({
+		const buildKilled = (
+			at: string,
+			pid: number,
+			name: string,
+			kind: string,
+		) => ({
 			at,
 			pid,
 			uid: 1000,
@@ -385,9 +395,14 @@ describe("renderReview (#2011)", () => {
 			first: "2026-10-17T19:56:56.000Z",
 			last: "2026-10-17T19:57:00.000Z",
 			kills: [
-				killed("2026-10-17T19:56:56.000Z", 1, "dbus-daemon", "other"),
+				buildKilled("2026-10-17T19:56:56.000Z", 1, "dbus-daemon", "other"),
 				{
-					...killed("2026-10-17T19:57:00.000Z", 2, "claude", "headless run"),
+					...buildKilled(
+						"2026-10-17T19:57:00.000Z",
+						2,
+						"claude",
+						"headless run",
+					),
 					jobId: "0aaaaaaa",
 				},
 			],
@@ -412,19 +427,19 @@ describe("renderReview (#2011)", () => {
 
 	it("lists the window's process runaways with what each killed and its ticket (#3807)", () => {
 		const { buildEpisodeTitle } = require("./process-runaways.js");
-		const episode = (since: string, ts: string, killed: number[]) => ({
+		const buildEpisode = (since: string, ts: string, killed: number[]) => ({
 			since,
 			argv: "x",
 			firings: [
 				{ ts, since, procs: 750, argv: "x", size: 200, parents: [], killed },
 			],
 		});
-		const inside = episode(
+		const inside = buildEpisode(
 			"2026-10-18T06:50:00+0000",
 			"2026-10-18T07:00:00+0000",
 			[1, 2],
 		);
-		const outside = episode(
+		const outside = buildEpisode(
 			"2026-10-16T06:50:00+0000",
 			"2026-10-16T07:00:00+0000",
 			[3],
@@ -455,7 +470,7 @@ describe("renderReview (#2011)", () => {
 
 	it("counts only kills inside the window, and says why the journal or the tracker did not read (#3094)", () => {
 		const { incidentTitle } = require("./earlyoom-kills.js");
-		const at = (iso: string, pid: number) => ({
+		const buildAt = (iso: string, pid: number) => ({
 			at: iso,
 			pid,
 			uid: 1000,
@@ -471,13 +486,13 @@ describe("renderReview (#2011)", () => {
 		const edge = {
 			first: SINCE,
 			last: "2026-10-17T07:10:00Z",
-			kills: [at(SINCE, 1), at("2026-10-17T07:10:00Z", 2)],
+			kills: [buildAt(SINCE, 1), buildAt("2026-10-17T07:10:00Z", 2)],
 			unjoined: "journalctl --list-boots: denied",
 		};
 		const later = {
 			first: "2026-10-18T07:05:00Z",
 			last: "2026-10-18T07:05:00Z",
-			kills: [at("2026-10-18T07:05:00Z", 3)],
+			kills: [buildAt("2026-10-18T07:05:00Z", 3)],
 			unjoined: null,
 		};
 		const repos = [{ repo: "acme/a", entries: [], stalls: [], closed: [] }];
@@ -563,15 +578,15 @@ describe("renderReview (#2011)", () => {
 			{
 				repo: "acme/a",
 				entries: [
-					entry("2026-10-17T09:00:00Z", 11, true, "Which key?"),
-					entry("2026-10-17T10:00:00Z", 12, false),
+					buildEntry("2026-10-17T09:00:00Z", 11, true, "Which key?"),
+					buildEntry("2026-10-17T10:00:00Z", 12, false),
 				],
 				stalls: [],
 				closed: [],
 			},
 			{
 				repo: "acme/b",
-				entries: [entry("2026-10-17T11:00:00Z", 21, true, "Which cap?")],
+				entries: [buildEntry("2026-10-17T11:00:00Z", 21, true, "Which cap?")],
 				stalls: [],
 				closed: [],
 			},
@@ -595,11 +610,11 @@ describe("renderReview (#2011)", () => {
 				repo: "acme/a",
 				entries: [
 					{
-						...entry("2026-10-17T09:00:00Z", 11, true, "Low top"),
+						...buildEntry("2026-10-17T09:00:00Z", 11, true, "Low top"),
 						taken: { option: "(A) keep", figure: 65 },
 						runnerUp: { option: "(B) drop", figure: 35 },
 					},
-					entry("2026-10-17T10:00:00Z", 12, false),
+					buildEntry("2026-10-17T10:00:00Z", 12, false),
 				],
 				stalls: [],
 				closed: [],
@@ -620,7 +635,7 @@ describe("renderReview (#2011)", () => {
 		const body = render([
 			{
 				repo: "acme/a",
-				entries: [entry("2026-10-17T09:00:00Z", 11, true)],
+				entries: [buildEntry("2026-10-17T09:00:00Z", 11, true)],
 				stalls: [],
 				closed: [],
 			},
@@ -700,15 +715,15 @@ describe("renderReview (#2011)", () => {
 			{
 				repo: "acme/a",
 				entries: [
-					entry(SINCE, 1, true, "At since"),
-					entry(NOW, 2, true, "At now"),
-					entry("2026-10-18T07:00:01Z", 3, true, "After now"),
+					buildEntry(SINCE, 1, true, "At since"),
+					buildEntry(NOW, 2, true, "At now"),
+					buildEntry("2026-10-18T07:00:01Z", 3, true, "After now"),
 				],
 				stalls: [],
 				closed: [
-					closed(40, closeEdge(SINCE), "one-way — at since"),
-					closed(41, closeEdge(NOW), "one-way — at now"),
-					closed(42, NOW, "one-way — not yet settled"),
+					buildClosed(40, closeEdge(SINCE), "one-way — at since"),
+					buildClosed(41, closeEdge(NOW), "one-way — at now"),
+					buildClosed(42, NOW, "one-way — not yet settled"),
 				],
 			},
 		]);
@@ -728,14 +743,14 @@ describe("renderReview (#2011)", () => {
 		const body = render([
 			{
 				repo: "acme/a",
-				entries: many.map((n) => entry("2026-10-17T12:00:00Z", n, true)),
+				entries: many.map((n) => buildEntry("2026-10-17T12:00:00Z", n, true)),
 				stalls: [],
 				closed: [
 					...many.map((n) =>
-						closed(n, "2026-10-17T12:00:00Z", `one-way — undo ${n}`),
+						buildClosed(n, "2026-10-17T12:00:00Z", `one-way — undo ${n}`),
 					),
-					closed(200, "2026-10-17T12:00:00Z", "two-way — revert"),
-					closed(201, "2026-10-17T12:00:00Z"),
+					buildClosed(200, "2026-10-17T12:00:00Z", "two-way — revert"),
+					buildClosed(201, "2026-10-17T12:00:00Z"),
 				],
 			},
 		]);
@@ -755,7 +770,7 @@ describe("renderReview (#2011)", () => {
 					stalls: [],
 					closed: [
 						{
-							...closed(9, "2026-10-17T08:00:00Z"),
+							...buildClosed(9, "2026-10-17T08:00:00Z"),
 							title: buildReviewTitle("2026-10-17"),
 						},
 					],
@@ -778,7 +793,7 @@ describe("renderReview (#2011)", () => {
 				{
 					repo: "acme/a",
 					entries: [
-						entry(
+						buildEntry(
 							"2026-10-17T09:00:00Z",
 							5,
 							true,
@@ -788,7 +803,7 @@ describe("renderReview (#2011)", () => {
 					stalls: [],
 					closed: [
 						{
-							...closed(
+							...buildClosed(
 								6,
 								"2026-10-17T09:00:00Z",
 								"one-way — wait 2 weeks after",
@@ -815,7 +830,7 @@ describe("renderReview (#2011)", () => {
 				stalls: [],
 				closed: [
 					{
-						...closed(50, "2026-10-17T09:00:00Z"),
+						...buildClosed(50, "2026-10-17T09:00:00Z"),
 						comments: [
 							{ body: "**Door:** one-way — old" },
 							{ body: "**Door:** two-way — new" },
@@ -836,15 +851,15 @@ describe("parseEntries (#2017)", () => {
 			{
 				repo: "acme/a",
 				entries: [
-					entry("2026-10-17T09:00:00Z", 11, true, "Which `key` — A or B?"),
-					entry("2026-10-17T10:00:00Z", 12, false),
+					buildEntry("2026-10-17T09:00:00Z", 11, true, "Which `key` — A or B?"),
+					buildEntry("2026-10-17T10:00:00Z", 12, false),
 				],
 				stalls: [],
 				closed: [],
 			},
 			{
 				repo: "acme/b",
-				entries: [entry("2026-10-17T11:00:00Z", 21, true)],
+				entries: [buildEntry("2026-10-17T11:00:00Z", 21, true)],
 				stalls: [],
 				closed: [],
 			},
@@ -885,7 +900,7 @@ describe("parseEntries (#2017)", () => {
 describe("stuck urgent (#2693)", () => {
 	const daysAgo = (d: number) =>
 		new Date(Date.parse(NOW) - d * DAY).toISOString();
-	const urgent = (number: number, days: number, why: string | null) => ({
+	const buildUrgent = (number: number, days: number, why: string | null) => ({
 		number,
 		title: `Urgent ${number}`,
 		appliedAt: daysAgo(days),
@@ -900,9 +915,9 @@ describe("stuck urgent (#2693)", () => {
 				stalls: [],
 				closed: [],
 				urgent: [
-					urgent(31, 8, "container — 2 open children"),
-					urgent(32, 6, null),
-					urgent(33, 9, null),
+					buildUrgent(31, 8, "container — 2 open children"),
+					buildUrgent(32, 6, null),
+					buildUrgent(33, 9, null),
 				],
 			},
 		]);
@@ -924,7 +939,7 @@ describe("stuck urgent (#2693)", () => {
 				entries: [],
 				stalls: [],
 				closed: [],
-				urgent: [urgent(32, 6, null)],
+				urgent: [buildUrgent(32, 6, null)],
 			},
 		]);
 		expect(body).toContain("## Stuck urgent\n\n");
@@ -935,7 +950,7 @@ describe("stuck urgent (#2693)", () => {
 describe("parked (#2725)", () => {
 	const at = (hours: number) =>
 		new Date(Date.parse(NOW) - hours * 60 * 60 * 1000).toISOString();
-	const reading = (parked: unknown[]) => ({
+	const buildParkedReading = (parked: unknown[]) => ({
 		repo: "acme/a",
 		entries: [],
 		stalls: [],
@@ -947,7 +962,7 @@ describe("parked (#2725)", () => {
 
 	it("lists every parked issue with its age in whole days, under one as under a day, and one whose start will not read as age unknown", () => {
 		const body = render([
-			reading([
+			buildParkedReading([
 				{ number: 40, title: "Parked overnight", appliedAt: at(9.5) },
 				{ number: 41, title: "Parked a day", appliedAt: at(30) },
 				{ number: 42, title: "Parked 2 days", appliedAt: at(49) },
@@ -971,7 +986,7 @@ describe("parked (#2725)", () => {
 	});
 
 	it("says none where nothing is parked", () => {
-		expect(section(render([reading([])]))).toContain("\nNone.\n");
+		expect(section(render([buildParkedReading([])]))).toContain("\nNone.\n");
 	});
 });
 
@@ -982,12 +997,12 @@ describe("primitives (#3465)", () => {
 		`# Standards\n\n## Primitives\n\n${Header}\n${rows.join("\n")}\n\n## §G\n`;
 	const hostRow = "| Finding the host | `hostRoot()` | `a.js` | §0 | `c.js` |";
 	const cliRow = "| Reading argv | `cli-args.js` | `b.js` | §0 | `d.js` |";
-	const commit = (
+	const buildCommit = (
 		sha: string,
 		[before, after]: [string | null, string | null],
 		side = "local",
 	) => ({ sha, side, before, after });
-	const repo = (
+	const buildRepo = (
 		name: string,
 		primitives: { count: unknown; history: object },
 		entries: unknown[] = [],
@@ -1012,12 +1027,12 @@ describe("primitives (#3465)", () => {
 
 	it("lists each row a commit in the window added, removed or rewrote, by job, with its short sha", () => {
 		const body = render([
-			repo("acme/a", {
+			buildRepo("acme/a", {
 				count: { line: COUNT_LINE },
 				history: {
 					commits: [
-						commit("aaa1111", [null, table(hostRow)], "base"),
-						commit("bbb2222", [
+						buildCommit("aaa1111", [null, table(hostRow)], "base"),
+						buildCommit("bbb2222", [
 							table(hostRow, cliRow),
 							table(hostRow.replace("`a.js`", "`z.js`").replace("§0", "§N7")),
 						]),
@@ -1046,11 +1061,14 @@ describe("primitives (#3465)", () => {
 
 	it("says no row changed where no commit in the window touched a table row", () => {
 		const body = render([
-			repo("acme/a", {
+			buildRepo("acme/a", {
 				count: { line: COUNT_LINE },
 				history: {
 					commits: [
-						commit("ddd4444", [table(hostRow), `${table(hostRow)}\nprose\n`]),
+						buildCommit("ddd4444", [
+							table(hostRow),
+							`${table(hostRow)}\nprose\n`,
+						]),
 					],
 				},
 			}),
@@ -1063,15 +1081,18 @@ describe("primitives (#3465)", () => {
 
 	it("names a repo whose count line or history did not read, and a commit whose table did not", () => {
 		const body = render([
-			repo("acme/a", {
+			buildRepo("acme/a", {
 				count: { why: "check-primitives.js: BROKEN: base unreadable" },
 				history: { why: "git log: fatal: not a git repository" },
 			}),
-			repo("acme/b", {
+			buildRepo("acme/b", {
 				count: { line: COUNT_LINE },
 				history: {
 					commits: [
-						commit("eee5555", [table(hostRow), "## Primitives\n\nno table\n"]),
+						buildCommit("eee5555", [
+							table(hostRow),
+							"## Primitives\n\nno table\n",
+						]),
 					],
 				},
 			}),
@@ -1089,12 +1110,16 @@ describe("primitives (#3465)", () => {
 		const changed = {
 			count: { line: COUNT_LINE },
 			history: {
-				commits: [commit("fff6666", [null, table(cliRow)])],
+				commits: [buildCommit("fff6666", [null, table(cliRow)])],
 			},
 		};
 		const body = render([
-			repo("acme/a", changed, [entry("2026-10-17T09:00:00Z", 11, true)]),
-			repo("acme/b", changed, [entry("2026-10-17T10:00:00Z", 21, true)]),
+			buildRepo("acme/a", changed, [
+				buildEntry("2026-10-17T09:00:00Z", 11, true),
+			]),
+			buildRepo("acme/b", changed, [
+				buildEntry("2026-10-17T10:00:00Z", 21, true),
+			]),
 		]);
 		expect(body).toContain("1. acme/a#11 — `Q`");
 		expect(body).toContain("2. acme/b#21 — `Q`");
@@ -1210,7 +1235,7 @@ describe("the Throughput section (#5275)", () => {
 	type RepoThroughput = import("./throughput-reads.js").RepoThroughput;
 	type BreakerEvent = import("./refill-breaker.js").BreakerEvent;
 	const at = (iso: string) => Date.parse(iso);
-	const event = (
+	const buildEvent = (
 		name: BreakerEvent["event"],
 		over: Partial<BreakerEvent> = {},
 	): BreakerEvent => ({
@@ -1221,7 +1246,7 @@ describe("the Throughput section (#5275)", () => {
 		workingHours: 14,
 		...over,
 	});
-	const repo = (over: Partial<RepoThroughput> = {}): RepoThroughput => ({
+	const buildRepo = (over: Partial<RepoThroughput> = {}): RepoThroughput => ({
 		checkout: "wfc",
 		commits: 30,
 		workingHours: 20,
@@ -1264,27 +1289,31 @@ describe("the Throughput section (#5275)", () => {
 	});
 
 	it("gives a served checkout's commits, hours, rate, gate runs, breaker and transitions on one line", () => {
-		expect(sectionOf([repo()])).toContain(
+		expect(sectionOf([buildRepo()])).toContain(
 			"- wfc: 30 commits, 20.0 h working, 1.50 per working session-hour, 12 gate runs — breaker closed — 0 opened, 0 reopened on a failed trial — no budget park\n",
 		);
 	});
 
 	it("flags and lists first a checkout whose breaker is open, opened, reopened or parked a session", () => {
-		const open = repo({
+		const open = buildRepo({
 			checkout: "dv",
 			commits: 2,
 			state: { state: "open", since: at("2026-10-10T02:00:00Z") },
-			events: [event("open")],
+			events: [buildEvent("open")],
 		});
-		const reopened = repo({
+		const reopened = buildRepo({
 			checkout: "rr",
-			events: [event("trial-start"), event("reopen"), event("close")],
+			events: [
+				buildEvent("trial-start"),
+				buildEvent("reopen"),
+				buildEvent("close"),
+			],
 		});
-		const parked = repo({
+		const parked = buildRepo({
 			checkout: "pp",
-			events: [event("budget-park", { session: "s1", ticket: 415 })],
+			events: [buildEvent("budget-park", { session: "s1", ticket: 415 })],
 		});
-		const trial = repo({
+		const trial = buildRepo({
 			checkout: "tt",
 			state: {
 				state: "trial",
@@ -1293,7 +1322,7 @@ describe("the Throughput section (#5275)", () => {
 				ticket: 9,
 			},
 		});
-		const lines = sectionOf([repo(), open, reopened, parked, trial])
+		const lines = sectionOf([buildRepo(), open, reopened, parked, trial])
 			.split("\n")
 			.filter((l) => l.startsWith("- "));
 		expect(lines.map((l) => l.split(":")[0])).toEqual([
@@ -1314,17 +1343,20 @@ describe("the Throughput section (#5275)", () => {
 	});
 
 	it("sets no second threshold: a low rate alone flags nothing", () => {
-		expect(sectionOf([repo({ commits: 0 })])).toContain(
+		expect(sectionOf([buildRepo({ commits: 0 })])).toContain(
 			"- wfc: 0 commits, 20.0 h working, 0.00 per working session-hour",
 		);
 	});
 
 	it("keeps the line of a repo whose breaker, gate-run or loop-job record will not read, and names it under Not read", () => {
 		const section = sectionOf([
-			repo({ checkout: "a", events: null, state: null }),
-			repo({ checkout: "b", gateRuns: null }),
-			repo({ checkout: "c", jobsRead: false }),
-			repo({ checkout: "d", timelinesUnread: ["job j9's timeline (EACCES)"] }),
+			buildRepo({ checkout: "a", events: null, state: null }),
+			buildRepo({ checkout: "b", gateRuns: null }),
+			buildRepo({ checkout: "c", jobsRead: false }),
+			buildRepo({
+				checkout: "d",
+				timelinesUnread: ["job j9's timeline (EACCES)"],
+			}),
 		]);
 		expect(section).toContain("- c: loop-job record\n");
 		expect(section).toContain("- d: job j9's timeline (EACCES)\n");
@@ -1354,7 +1386,7 @@ describe("the Throughput section (#5275)", () => {
 	});
 
 	it("says no rate where no session worked", () => {
-		expect(sectionOf([repo({ workingHours: 0, commits: 1 })])).toContain(
+		expect(sectionOf([buildRepo({ workingHours: 0, commits: 1 })])).toContain(
 			"1 commits, 0.0 h working, no rate",
 		);
 	});
@@ -1411,22 +1443,22 @@ describe("the stale tickets section (#5858)", () => {
 		disposed: [],
 		gates: {},
 	};
-	const reading = (r: typeof row) => ({
+	const buildRowReading = (r: typeof row) => ({
 		date: r.date,
 		repoLines: r.repoLines,
 		owed: r.owed.map((o) => ({ text: o.text, url: o.url })),
 	});
 
 	it("renders each owed line with its age and link, then the repo lines", () => {
-		expect(renderWith({ staleRun: reading(row) })).toContain(
+		expect(renderWith({ staleRun: buildRowReading(row) })).toContain(
 			"## Stale tickets\n\nFrom the daily stale-ticket run of 2026-11-28T06:00:00.000Z: each act you owe over 7 days old, then each repo's line.\n\n- o/r#5 asked 2026-11-10, 18 d, holds 2 issues — https://github.com/o/r/issues/5\n\n- o/r: 3 takeable, oldest 40 d, unserved because not in the served set\n",
 		);
 	});
 
 	it("says so where nothing is owed", () => {
-		expect(renderWith({ staleRun: reading({ ...row, owed: [] }) })).toContain(
-			"Nothing owed over 7 days.",
-		);
+		expect(
+			renderWith({ staleRun: buildRowReading({ ...row, owed: [] }) }),
+		).toContain("Nothing owed over 7 days.");
 	});
 
 	it("names a record that could not be read", () => {

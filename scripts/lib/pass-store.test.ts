@@ -657,18 +657,18 @@ describe("the newest result on the same content decides", () => {
 			write(dir, "docs/one.md", "one\n");
 			git(dir, "add", "-A");
 			git(dir, "commit", "-q", "-m", "docs");
-			const listed = (): Audit => ({
+			const buildListed = (): Audit => ({
 				reads: {
 					...NO_READS,
 					lists: { docs: listingId(fs.readdirSync(path.join(dir, "docs"))) },
 				},
 			});
-			run(dir, [A], { audits: { [A]: listed() } });
+			run(dir, [A], { audits: { [A]: buildListed() } });
 
 			write(dir, "docs/two.md", "two\n");
 			git(dir, "add", "docs/two.md");
 			const red = { failing: [A], during: () => rewrite(dir, "lib.js") };
-			expect(run(dir, [A], { ...red, audits: { [A]: listed() } })).toBe(1);
+			expect(run(dir, [A], { ...red, audits: { [A]: buildListed() } })).toBe(1);
 			expect(cachedOf(dir, [A])).toEqual([]);
 			git(dir, "rm", "-q", "-f", "docs/two.md");
 			expect(cachedOf(dir, [A])).toEqual([A]);
@@ -959,11 +959,11 @@ describe("which runs keep no rows (#5138)", () => {
 
 describe("the reads the audit saw", () => {
 	const Skills = ".claude/skills";
-	const audited = (reads: Partial<Reads>): Audit => ({
+	const buildAudited = (reads: Partial<Reads>): Audit => ({
 		reads: { ...NO_READS, ...reads },
 	});
 	const listedSkills = (dir: string) =>
-		audited({
+		buildAudited({
 			lists: {
 				[Skills]: listingId(fs.readdirSync(path.join(dir, Skills))),
 			},
@@ -993,7 +993,7 @@ describe("the reads the audit saw", () => {
 		git(dir, "add", "-A");
 		git(dir, "commit", "-q", "-m", "settings");
 		run(dir, [A], {
-			audits: { [A]: audited({ files: [".claude/settings.json"] }) },
+			audits: { [A]: buildAudited({ files: [".claude/settings.json"] }) },
 		});
 		expect(cachedOf(dir, [A])).toEqual([A]);
 		write(dir, ".claude/settings.json", '{"hooks":{"Stop":[]}}\n');
@@ -1022,8 +1022,8 @@ describe("the reads the audit saw", () => {
 		withSkill(dir);
 		run(dir, [A, B], {
 			audits: {
-				[A]: audited({ absent: ["docs/agents/rules/review-x.txt"] }),
-				[B]: audited({ dirs: [Skills] }),
+				[A]: buildAudited({ absent: ["docs/agents/rules/review-x.txt"] }),
+				[B]: buildAudited({ dirs: [Skills] }),
 			},
 		});
 		expect(cachedOf(dir, [A, B])).toEqual([A, B]);
@@ -1038,7 +1038,7 @@ describe("the reads the audit saw", () => {
 		withSkill(dir);
 		run(dir, [B]);
 		expect(
-			run(dir, [A], { audits: { [A]: audited({ trees: [".claude"] }) } }),
+			run(dir, [A], { audits: { [A]: buildAudited({ trees: [".claude"] }) } }),
 		).toBe(0);
 	});
 
@@ -1053,7 +1053,7 @@ describe("the reads the audit saw", () => {
 		expect(
 			run(dir, [A, B], {
 				during: () => git(dir, "rm", "-q", gone),
-				audits: { [A]: audited({ trees: [".claude/skills"] }) },
+				audits: { [A]: buildAudited({ trees: [".claude/skills"] }) },
 			}),
 		).toBe(1);
 		expect(cachedOf(dir, [A, B])).toEqual([B]);
@@ -1071,7 +1071,7 @@ describe("the reads the audit saw", () => {
 		expect(
 			run(dir, [A, B], {
 				during,
-				audits: { [A]: audited({ trees: [Skills] }) },
+				audits: { [A]: buildAudited({ trees: [Skills] }) },
 			}),
 		).toBe(1);
 		expect(cachedOf(dir, [A, B])).toEqual([B]);
@@ -1100,7 +1100,9 @@ describe("the reads the audit saw", () => {
 	it("rests a tree walked whole on every file and listing under it", () => {
 		const dir = repo();
 		withSkill(dir);
-		run(dir, [A], { audits: { [A]: audited({ trees: [".claude/skills"] }) } });
+		run(dir, [A], {
+			audits: { [A]: buildAudited({ trees: [".claude/skills"] }) },
+		});
 		expect(cachedOf(dir, [A])).toEqual([A]);
 		write(dir, `${Skills}/one/SKILL.md`, "---\nname: renamed\n---\n");
 		expect(cachedOf(dir, [A])).toEqual([]);
@@ -1121,7 +1123,7 @@ describe("the reads the audit saw", () => {
 		git(dir, "add", "-A");
 		git(dir, "commit", "-q", "-m", "sh");
 		run(dir, [A], {
-			audits: { [A]: audited({ scripts: ["scripts/run.sh"] }) },
+			audits: { [A]: buildAudited({ scripts: ["scripts/run.sh"] }) },
 		});
 		expect(cachedOf(dir, [A])).toEqual([A]);
 		write(dir, "scripts/lib.sh", "x=2\n");

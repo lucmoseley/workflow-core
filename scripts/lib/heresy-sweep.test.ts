@@ -5,7 +5,11 @@ import { judgeSweep, parseFiledHeresies } from "./heresy-sweep.js";
 
 const DAY = 24 * 3_600_000;
 const NOW = Date.parse("2026-06-30T12:00:00Z");
-const issue = (number: number, createdAt: string, closedAt: string | null) => ({
+const buildIssue = (
+	number: number,
+	createdAt: string,
+	closedAt: string | null,
+) => ({
 	number,
 	createdAt,
 	closedAt,
@@ -13,7 +17,7 @@ const issue = (number: number, createdAt: string, closedAt: string | null) => ({
 
 describe("judgeSweep", () => {
 	const tracker = (
-		answers: Partial<Record<"closed" | "open", ReturnType<typeof issue>>>,
+		answers: Partial<Record<"closed" | "open", ReturnType<typeof buildIssue>>>,
 	) => {
 		const asked: string[] = [];
 		const find = (state: "closed" | "open") => {
@@ -36,8 +40,8 @@ describe("judgeSweep", () => {
 
 	it("dates from the newest close, never asking for the open issue", () => {
 		const { asked, find } = tracker({
-			closed: issue(5, "2026-05-01T00:00:00Z", "2026-06-10T09:00:00Z"),
-			open: issue(9, "2026-04-01T00:00:00Z", null),
+			closed: buildIssue(5, "2026-05-01T00:00:00Z", "2026-06-10T09:00:00Z"),
+			open: buildIssue(9, "2026-04-01T00:00:00Z", null),
 		});
 		expect(judgeSweep(find, NOW)).toEqual({
 			due: false,
@@ -50,7 +54,7 @@ describe("judgeSweep", () => {
 
 	it("dates from the open issue's filing where none has closed", () => {
 		const { find } = tracker({
-			open: issue(9, "2026-05-01T00:00:00Z", null),
+			open: buildIssue(9, "2026-05-01T00:00:00Z", null),
 		});
 		expect(judgeSweep(find, NOW)).toEqual({
 			due: true,
@@ -63,8 +67,10 @@ describe("judgeSweep", () => {
 	it("falls due exactly 30 days after the close, not a millisecond before", () => {
 		const closedAt = new Date(NOW - 30 * DAY).toISOString();
 		const at = (nowMs: number) =>
-			judgeSweep(tracker({ closed: issue(5, closedAt, closedAt) }).find, nowMs)
-				.due;
+			judgeSweep(
+				tracker({ closed: buildIssue(5, closedAt, closedAt) }).find,
+				nowMs,
+			).due;
 		expect(at(NOW)).toBe(true);
 		expect(at(NOW - 1)).toBe(false);
 	});

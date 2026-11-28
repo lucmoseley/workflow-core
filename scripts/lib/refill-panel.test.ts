@@ -8,7 +8,7 @@ const {
 } = require("./refill-panel.js");
 const { buildRoutes } = require("./refill-panel-routes.js");
 const { buildOverflowStatus, buildSeatsView } = require("./refill-commands.js");
-const overflowSeat = (dir: string) => ({
+const buildOverflowSeat = (dir: string) => ({
 	dir,
 	kind: "overflow" as const,
 	keyVar: "WFC_TEST_KEY",
@@ -23,22 +23,26 @@ const LATER = AT + 60_000;
 const BURN_OFF = { on: false, disagreeing: [], error: null };
 const BURN_ON = { on: true, disagreeing: [], error: null };
 const READ_AT = new Date(AT - 3_600_000).toISOString();
-const seatRead = (seat: string, week: number | null, weekFull = false) => ({
+const buildSeatRead = (
+	seat: string,
+	week: number | null,
+	weekFull = false,
+) => ({
 	seat,
 	week,
 	weekFull,
 	weekRead: { percent: week, at: READ_AT },
 });
-const planSeats = (week: number | null, weekFull = false) => ({
+const buildPlanSeats = (week: number | null, weekFull = false) => ({
 	readings: [
-		seatRead("~/.claude3", 47),
-		seatRead("~/.claude2", week, weekFull),
+		buildSeatRead("~/.claude3", 47),
+		buildSeatRead("~/.claude2", week, weekFull),
 	],
 	next: { seat: "~/.claude3", reason: "last typed on" },
 });
 const FULL_READINGS = [
-	seatRead("~/.claude3", 100, true),
-	seatRead("~/.claude2", 100, true),
+	buildSeatRead("~/.claude3", 100, true),
+	buildSeatRead("~/.claude2", 100, true),
 ];
 const FULL_SEATS = { readings: FULL_READINGS, next: null };
 const ON_KEY_SEATS = {
@@ -62,7 +66,7 @@ const RUNNING = {
 	handedOffSinceAway: 0,
 	repos: [],
 	goal: null,
-	seats: planSeats(80),
+	seats: buildPlanSeats(80),
 	overflow: [],
 	burnMode: BURN_OFF,
 };
@@ -89,14 +93,14 @@ const STOPPED = {
 	stop: { reason: "explicit", at: AT, detail: "stop asked" },
 };
 const CRASHED = { ...NEVER_STARTED, crashed: true };
-const planWaitTick = (resets: number | null) => ({
+const buildPlanWaitTick = (resets: number | null) => ({
 	at: AT,
 	summary: "idle",
 	idle: { reason: "a plan resets", detail: " at 2026-11-02T18:40:00.000Z" },
 	paused: false,
 	planWait: { resets },
 });
-const key = (over: object = {}) => ({
+const buildKey = (over: object = {}) => ({
 	seat: "~/.claude2",
 	spentUsd: 142,
 	grantUsd: 400,
@@ -125,7 +129,7 @@ interface Row {
 	detail?: string;
 	control?: { state: string; name?: string };
 }
-const view = (over: object) => ({
+const buildView = (over: object) => ({
 	status: null,
 	readError: null,
 	goalEdit: null,
@@ -156,7 +160,7 @@ const buildRefusedStdout = (reason: string, remedy?: string, box?: string) =>
 		warning: null,
 		lines: [],
 	});
-const rowsOf = (over: object): Row[] => rowsAt(view(over), LATER, WIDE);
+const rowsOf = (over: object): Row[] => rowsAt(buildView(over), LATER, WIDE);
 const summary = (rows: Row[]) => rows.map((r) => [r.text, r.role]);
 const toGap = (rows: Row[]) => {
 	const end = rows.findIndex((r) => r.text === "");
@@ -175,7 +179,7 @@ const textsInSplit = (status: object): string[] => {
 		viewColumns: null,
 	});
 	return rowsAt(
-		view({ status }),
+		buildView({ status }),
 		LATER,
 		Number(args[args.indexOf("-l") + 1]),
 	).map((r: Row) => r.text);
@@ -527,14 +531,14 @@ describe("the panel's rows", () => {
 
 	it("keeps the switch on through an allowance wait, naming the earliest reset", () => {
 		const resets = new Date(2026, 10, 2, 18, 40).getTime();
-		const status = { ...RUNNING, lastTick: planWaitTick(resets) };
+		const status = { ...RUNNING, lastTick: buildPlanWaitTick(resets) };
 		const rows = rowsOf({ status });
 		expect(rows[0].control?.state).toBe("on");
 		expect(rows[3].text).toBe("Waiting: a plan resets at 18:40");
 	});
 
 	it("says an allowance wait's reset is unread rather than invent one", () => {
-		const status = { ...RUNNING, lastTick: planWaitTick(null) };
+		const status = { ...RUNNING, lastTick: buildPlanWaitTick(null) };
 		expect(rowsOf({ status })[3].text).toBe(
 			"Waiting: a plan resets, its time unread",
 		);
@@ -565,10 +569,10 @@ describe("the panel's rows", () => {
 	});
 
 	it("keeps every control where it is through every loop state, given the same seats and keys", () => {
-		const withKey = (status: object) => ({
+		const buildWithKey = (status: object) => ({
 			...status,
 			seats: FULL_SEATS,
-			overflow: [key()],
+			overflow: [buildKey()],
 		});
 		const cases = [
 			{ status: RUNNING },
@@ -593,8 +597,9 @@ describe("the panel's rows", () => {
 			expect(rowsOf(c)[BURN_INDEX].text).toMatch(/^Burn mode/);
 		for (const c of cases)
 			expect(
-				rowsOf({ ...c, status: withKey(c.status) })[BURN_INDEX + CREDIT_ROWS]
-					.text,
+				rowsOf({ ...c, status: buildWithKey(c.status) })[
+					BURN_INDEX + CREDIT_ROWS
+				].text,
 			).toMatch(/^Burn mode/);
 	});
 });
@@ -631,7 +636,7 @@ describe("the plan and credit rows", () => {
 	});
 
 	it("gives each key's estimate in grey and says it is not spending, with plans with room", () => {
-		expect(usage({ ...RUNNING, overflow: [key()] })).toEqual([
+		expect(usage({ ...RUNNING, overflow: [buildKey()] })).toEqual([
 			...PlansRoom,
 			["API credits left", "secondary"],
 			["  .claude2  ~$258 of $400", "secondary"],
@@ -641,7 +646,7 @@ describe("the plan and credit rows", () => {
 
 	it("sets the spend row one blank row below the keys", () => {
 		const texts = rowsOf({
-			status: { ...RUNNING, overflow: [key()] },
+			status: { ...RUNNING, overflow: [buildKey()] },
 		}).map((r: Row) => r.text);
 		const at = texts.indexOf("  .claude2  ~$258 of $400");
 		expect(texts.slice(at + 1, at + 3)).toEqual([
@@ -652,8 +657,8 @@ describe("the plan and credit rows", () => {
 
 	it("gives the keys in white and says it is spending, with launches on a key", () => {
 		const overflow = [
-			key(),
-			key({ seat: "~/.claude3", headroomUsd: 100, grantUsd: 200 }),
+			buildKey(),
+			buildKey({ seat: "~/.claude3", headroomUsd: 100, grantUsd: 200 }),
 		];
 		expect(usage({ ...Launching, seats: ON_KEY_SEATS, overflow })).toEqual([
 			...PlansFull,
@@ -666,9 +671,9 @@ describe("the plan and credit rows", () => {
 
 	it("lists the keys in the plan rows' order, a key with no plan row last", () => {
 		const overflow = [
-			key({ seat: "~/.other" }),
-			key({ seat: "~/.claude2" }),
-			key({ seat: "~/.claude3" }),
+			buildKey({ seat: "~/.other" }),
+			buildKey({ seat: "~/.claude2" }),
+			buildKey({ seat: "~/.claude3" }),
 		];
 		const names = keyRows({ ...RUNNING, overflow }).map(
 			([text]: string[]) => text.split("  ")[1],
@@ -678,8 +683,8 @@ describe("the plan and credit rows", () => {
 
 	it("reads a refused key as $0 with no ~, whatever the ledger leaves", () => {
 		const overflow = [
-			key({ seat: "~/.claude3", headroomUsd: 100.36, grantUsd: 200 }),
-			key({
+			buildKey({ seat: "~/.claude3", headroomUsd: 100.36, grantUsd: 200 }),
+			buildKey({
 				exhausted: true,
 				noLaunchLeft: true,
 				headroomUsd: 26,
@@ -694,8 +699,8 @@ describe("the plan and credit rows", () => {
 
 	it("draws a refused key in white with the rest, while spending", () => {
 		const overflow = [
-			key({ seat: "~/.claude3", running: 1 }),
-			key({ exhausted: true, noLaunchLeft: true, grantUsd: 200 }),
+			buildKey({ seat: "~/.claude3", running: 1 }),
+			buildKey({ exhausted: true, noLaunchLeft: true, grantUsd: 200 }),
 		];
 		expect(keyRows({ ...RUNNING, overflow })).toEqual([
 			["  .claude3  ~$258 of $400", "value"],
@@ -705,7 +710,7 @@ describe("the plan and credit rows", () => {
 
 	it("drops the ~ and shows the reading's age while a Console reading is held", () => {
 		const overflow = [
-			key({
+			buildKey({
 				headroomUsd: 170.02,
 				grantUsd: 200,
 				creditReadAt: LATER - 3 * 3600 * 1000,
@@ -718,13 +723,13 @@ describe("the plan and credit rows", () => {
 
 	it("keeps each row of the block on one line in the width the split asks for (#4104)", () => {
 		const overflow = [
-			key({
+			buildKey({
 				seat: "~/.claude3",
 				headroomUsd: 170,
 				grantUsd: 200,
 				creditReadAt: LATER - 12 * 3600 * 1000,
 			}),
-			key({ exhausted: true, noLaunchLeft: true, grantUsd: 200 }),
+			buildKey({ exhausted: true, noLaunchLeft: true, grantUsd: 200 }),
 		];
 		const texts = textsInSplit({ ...RUNNING, overflow });
 		const at = texts.indexOf("API credits left");
@@ -739,7 +744,7 @@ describe("the plan and credit rows", () => {
 
 	it("shows a refused key's $0 with its reading's age", () => {
 		const overflow = [
-			key({
+			buildKey({
 				exhausted: true,
 				noLaunchLeft: true,
 				creditReadAt: LATER - 2 * 86_400 * 1000,
@@ -751,7 +756,7 @@ describe("the plan and credit rows", () => {
 	});
 
 	it("keeps the ~ on a key the ledger alone calls spent", () => {
-		const overflow = [key({ noLaunchLeft: true, headroomUsd: 3 })];
+		const overflow = [buildKey({ noLaunchLeft: true, headroomUsd: 3 })];
 		expect(keyRows({ ...RUNNING, overflow })).toEqual([
 			["  .claude2  ~$3 of $400", "secondary"],
 		]);
@@ -769,15 +774,15 @@ describe("the plan and credit rows", () => {
 			...RUNNING,
 			seats: FULL_SEATS,
 			overflow: [
-				key({
+				buildKey({
 					seat: "~/.claude3",
 					exhausted: true,
 					noLaunchLeft: true,
 					grantUsd: 200,
 				}),
-				key({ noLaunchLeft: true, headroomUsd: 3 }),
+				buildKey({ noLaunchLeft: true, headroomUsd: 3 }),
 			],
-			lastTick: planWaitTick(AT),
+			lastTick: buildPlanWaitTick(AT),
 		};
 		expect(usage(status)).toEqual([
 			...PlansFull,
@@ -790,7 +795,7 @@ describe("the plan and credit rows", () => {
 	});
 
 	it("keeps the heading while a plan has room, every key being spent", () => {
-		const overflow = [key({ exhausted: true, noLaunchLeft: true })];
+		const overflow = [buildKey({ exhausted: true, noLaunchLeft: true })];
 		expect(usage({ ...RUNNING, overflow }).slice(3)).toEqual([
 			["API credits left", "secondary"],
 			["  .claude2  $0 of $400", "secondary"],
@@ -800,7 +805,7 @@ describe("the plan and credit rows", () => {
 
 	it("gives the unread key's reason on its row, never used up, with none live", () => {
 		const overflow = [
-			key({ noLaunchLeft: true, exhausted: true }),
+			buildKey({ noLaunchLeft: true, exhausted: true }),
 			{ seat: "~/.claude3", why: "no table" },
 		];
 		expect(usage({ ...RUNNING, seats: FULL_SEATS, overflow })).toEqual([
@@ -813,7 +818,7 @@ describe("the plan and credit rows", () => {
 	});
 
 	it("leaves the other key's figure showing with one unread, in white while spending", () => {
-		const overflow = [key(), { seat: "~/.claude3", why: "no table" }];
+		const overflow = [buildKey(), { seat: "~/.claude3", why: "no table" }];
 		expect(usage({ ...Launching, seats: ON_KEY_SEATS, overflow })).toEqual([
 			...PlansFull,
 			["API credits left", "value"],
@@ -824,7 +829,7 @@ describe("the plan and credit rows", () => {
 	});
 
 	it("shows a key reserved past its grant as nothing left, never less", () => {
-		const overflow = [key({ headroomUsd: -11 })];
+		const overflow = [buildKey({ headroomUsd: -11 })];
 		expect(keyRows({ ...RUNNING, overflow })).toEqual([
 			["  .claude2  ~$0 of $400", "secondary"],
 		]);
@@ -833,14 +838,13 @@ describe("the plan and credit rows", () => {
 	it("says not spending on full plans where the loop launches nothing", () => {
 		const seats = ON_KEY_SEATS;
 		for (const status of [PAUSED_BY_FOUNDER, STOPPED, STOPPING])
-			expect(usage({ ...status, seats, overflow: [key()] }).at(-1)).toEqual([
-				"  Not spending: the loop is off",
-				"secondary",
-			]);
+			expect(
+				usage({ ...status, seats, overflow: [buildKey()] }).at(-1),
+			).toEqual(["  Not spending: the loop is off", "secondary"]);
 	});
 
 	it("never says not spending over a key it cannot read, plans with room or not", () => {
-		const overflow = [key(), { seat: "~/.claude3", why: "no table" }];
+		const overflow = [buildKey(), { seat: "~/.claude3", why: "no table" }];
 		expect(usage({ ...RUNNING, overflow }).slice(-3)).toEqual([
 			["  .claude3  unread: no table", "secondary"],
 			["  .claude2  ~$258 of $400", "secondary"],
@@ -849,7 +853,7 @@ describe("the plan and credit rows", () => {
 	});
 
 	it("says not spending on a key the picker takes where the last tick idled", () => {
-		const status = { ...RUNNING, seats: ON_KEY_SEATS, overflow: [key()] };
+		const status = { ...RUNNING, seats: ON_KEY_SEATS, overflow: [buildKey()] };
 		expect(status.lastTick.idle).toEqual({
 			reason: "nothing launchable",
 			detail: "",
@@ -863,7 +867,7 @@ describe("the plan and credit rows", () => {
 
 	it("gives a key with nothing yet spent as its whole grant, a plan with room", () => {
 		const overflow = [
-			buildOverflowStatus(overflowSeat(`${process.env.HOME}/.claude2`), {
+			buildOverflowStatus(buildOverflowSeat(`${process.env.HOME}/.claude2`), {
 				fit: 10,
 				headroomUsd: 200,
 				settledUsd: 0,
@@ -889,15 +893,15 @@ describe("the plan and credit rows", () => {
 	});
 
 	it("says not spending while no plan can launch and one is not week-full", () => {
-		const seats = { ...planSeats(80), next: null };
-		expect(usage({ ...RUNNING, seats, overflow: [key()] }).at(-1)?.[0]).toBe(
-			"  Not spending: waiting on a plan",
-		);
+		const seats = { ...buildPlanSeats(80), next: null };
+		expect(
+			usage({ ...RUNNING, seats, overflow: [buildKey()] }).at(-1)?.[0],
+		).toBe("  Not spending: waiting on a plan");
 	});
 
 	it("says spending while a session runs on a key, the picker back on a plan", () => {
 		expect(
-			usage({ ...RUNNING, overflow: [key({ running: 2 })] }).slice(3),
+			usage({ ...RUNNING, overflow: [buildKey({ running: 2 })] }).slice(3),
 		).toEqual([
 			["API credits left", "value"],
 			["  .claude2  ~$258 of $400", "value"],
@@ -909,19 +913,19 @@ describe("the plan and credit rows", () => {
 		const spend = (ageMs: number) =>
 			usage({
 				...RUNNING,
-				overflow: [key({ running: 2, runningReadAt: LATER - ageMs })],
+				overflow: [buildKey({ running: 2, runningReadAt: LATER - ageMs })],
 			}).at(-1)?.[0];
 		expect(spend(45_000)).toBe("  Spending now: 2 on credits (45s ago)");
 		expect(spend(2000)).toBe("  Spending now: 2 on credits");
 	});
 
 	it("ages a not-spending verdict off an old listing (#4175)", () => {
-		const seats = { ...planSeats(80), next: null };
+		const seats = { ...buildPlanSeats(80), next: null };
 		expect(
 			usage({
 				...RUNNING,
 				seats,
-				overflow: [key({ runningReadAt: LATER - 100_000 })],
+				overflow: [buildKey({ runningReadAt: LATER - 100_000 })],
 			}).at(-1)?.[0],
 		).toBe("  Not spending: waiting on a plan (1m ago)");
 	});
@@ -932,16 +936,17 @@ describe("the plan and credit rows", () => {
 			percent: number | null,
 			at: string | null,
 		) => ({
-			...seatRead("~/.claude2", week),
+			...buildSeatRead("~/.claude2", week),
 			weekRead: { percent, at },
 		});
 		const ago = (ms: number) => new Date(LATER - ms).toISOString();
-		const holding = (reading: object) => ({
+		const buildHolding = (reading: object) => ({
 			...RUNNING,
 			seats: { readings: [reading], next: null },
 		});
-		const shown = (reading: object) => usage(holding(reading))[1][0];
-		const shownInSplit = (reading: object) => textsInSplit(holding(reading));
+		const shown = (reading: object) => usage(buildHolding(reading))[1][0];
+		const shownInSplit = (reading: object) =>
+			textsInSplit(buildHolding(reading));
 
 		it.each([
 			["just read", buildReading(74, 74, ago(0)), "74% used (0m ago)"],
@@ -969,7 +974,7 @@ describe("the plan and credit rows", () => {
 		])(
 			"says the age is unknown on an %s week with no read time, on one line in the width the split asks for (#4124)",
 			(_week, weekRead, row) => {
-				const reading = { ...seatRead("~/.claude2", null), weekRead };
+				const reading = { ...buildSeatRead("~/.claude2", null), weekRead };
 				expect(shownInSplit(reading)).toContain(row);
 			},
 		);
@@ -982,7 +987,7 @@ describe("the plan and credit rows", () => {
 			"shows a week reset %s after its read as 0, on one line in the width the split asks for (#4106)",
 			(_age, days, row) => {
 				const reading = {
-					...seatRead("~/.claude2", null),
+					...buildSeatRead("~/.claude2", null),
 					weekRead: { percent: 0, at: ago(days * 86_400_000), rolled: true },
 				};
 				expect(shownInSplit(reading)).toContain(row);
@@ -1014,7 +1019,7 @@ describe("the plan and credit rows", () => {
 	});
 
 	it("agrees with the picker's reading of the same status", () => {
-		const reading = (week: number, weekFull: boolean) => ({
+		const buildWeekReading = (week: number, weekFull: boolean) => ({
 			seat: `${process.env.HOME}/.claude2`,
 			week,
 			session: 0,
@@ -1034,7 +1039,7 @@ describe("the plan and credit rows", () => {
 				{ dir, kind: "overflow", keyVar: "K", grantUsd: 200, cycleDay: 1 },
 			],
 		};
-		const budget = (settledUsd: number, fit: number) => ({
+		const buildBudget = (settledUsd: number, fit: number) => ({
 			fit,
 			headroomUsd: 200 - settledUsd,
 			settledUsd,
@@ -1049,9 +1054,9 @@ describe("the plan and credit rows", () => {
 			nextCycleStart: LATER,
 			exhausted: false,
 		});
-		const statusFor = (
-			seat: ReturnType<typeof reading>,
-			b: ReturnType<typeof budget>,
+		const buildStatusFor = (
+			seat: ReturnType<typeof buildWeekReading>,
+			b: ReturnType<typeof buildBudget>,
 			tick: object = Launching,
 		) => ({
 			...tick,
@@ -1061,20 +1066,23 @@ describe("the plan and credit rows", () => {
 				typedSeat: null,
 				ceilings: { week: 100, session: 100 },
 			}),
-			overflow: [buildOverflowStatus(overflowSeat(dir), b)],
+			overflow: [buildOverflowStatus(buildOverflowSeat(dir), b)],
 		});
 		const lastRow = (status: object) => usage(status).at(-1)?.[0];
-		const full = reading(100, true);
-		const onKey = statusFor(full, budget(150, 10));
+		const full = buildWeekReading(100, true);
+		const onKey = buildStatusFor(full, buildBudget(150, 10));
 		expect(onKey.seats.next?.seat).toBe(onKey.overflow[0].seat);
 		expect(lastRow(onKey)).toBe("  Spending now: plans are full");
-		const onPlan = statusFor(reading(40, false), budget(150, 10));
+		const onPlan = buildStatusFor(
+			buildWeekReading(40, false),
+			buildBudget(150, 10),
+		);
 		expect(onPlan.seats.next?.seat).not.toBe(onPlan.overflow[0].seat);
 		expect(lastRow(onPlan)).toBe("  Not spending: plans have room");
-		const idled = statusFor(full, budget(150, 10), RUNNING);
+		const idled = buildStatusFor(full, buildBudget(150, 10), RUNNING);
 		expect(idled.seats.next?.seat).toBe(idled.overflow[0].seat);
 		expect(lastRow(idled)).toBe("  Not spending: nothing launching");
-		const spent = statusFor(full, budget(198, 0));
+		const spent = buildStatusFor(full, buildBudget(198, 0));
 		expect(spent.seats.next).toBeNull();
 		expect(lastRow(spent)).toBe("Plans and API credits all used up");
 	});
@@ -1102,9 +1110,9 @@ describe("yellow", () => {
 			{
 				...RUNNING,
 				seats: FULL_SEATS,
-				overflow: [key({ noLaunchLeft: true })],
+				overflow: [buildKey({ noLaunchLeft: true })],
 			},
-			{ ...RUNNING, lastTick: planWaitTick(AT) },
+			{ ...RUNNING, lastTick: buildPlanWaitTick(AT) },
 		])
 			expect(framed(status)).not.toContain(yellow);
 	});
@@ -1127,7 +1135,7 @@ describe("the panel's colours", () => {
 });
 
 describe("the panel's frame", () => {
-	const tickOf = (reason: string) => ({
+	const buildTickOf = (reason: string) => ({
 		...RUNNING,
 		lastTick: {
 			at: AT,
@@ -1138,8 +1146,8 @@ describe("the panel's frame", () => {
 	});
 
 	it("wraps a long row whole at its word boundaries", () => {
-		const status = tickOf("a reason far longer than one row of this pane");
-		const frame = buildFrame(rowsAt(view({ status }), LATER, 24), 24, 40);
+		const status = buildTickOf("a reason far longer than one row of this pane");
+		const frame = buildFrame(rowsAt(buildView({ status }), LATER, 24), 24, 40);
 		for (const line of ["a reason far longer", "than one row of this", "pane"])
 			expect(frame).toContain(`${line}${ESC}`);
 		expect(frame).not.toContain("…");
@@ -1147,7 +1155,7 @@ describe("the panel's frame", () => {
 
 	it("breaks a word longer than a row where the row ends", () => {
 		const rows = rowsAt(
-			view({ status: tickOf(`a ${"x".repeat(30)}`) }),
+			buildView({ status: buildTickOf(`a ${"x".repeat(30)}`) }),
 			LATER,
 			24,
 		);
@@ -1158,11 +1166,11 @@ describe("the panel's frame", () => {
 
 	it("draws a row of nothing but spaces longer than a line", () => {
 		const unread = { status: null, readError: " ".repeat(40) };
-		expect(rowsAt(view(unread), LATER, 24)[3].text.trim()).toBe("");
+		expect(rowsAt(buildView(unread), LATER, 24)[3].text.trim()).toBe("");
 	});
 
 	it("keeps a wrapped row's indent", () => {
-		const rows = rowsAt(view({ status: RUNNING }), LATER, 20);
+		const rows = rowsAt(buildView({ status: RUNNING }), LATER, 20);
 		const at = rows.findIndex((r: Row) => r.text === "  .claude3  47%");
 		expect(rows[at + 1].text).toBe("  used (61m ago)");
 	});
@@ -1171,7 +1179,11 @@ describe("the panel's frame", () => {
 		const repos = [
 			{ name: "n".repeat(40), root: "/h/n", ticked: true, disabled: null },
 		];
-		const rows = rowsAt(view({ status: { ...RUNNING, repos } }), LATER, 24);
+		const rows = rowsAt(
+			buildView({ status: { ...RUNNING, repos } }),
+			LATER,
+			24,
+		);
 		expect(rows.filter((r: Row) => r.text.includes("nnn"))).toHaveLength(1);
 		expect(buildFrame(rows, 24, 80)).toContain("n…");
 	});
@@ -1532,7 +1544,7 @@ describe("the Burn mode switch", () => {
 		stderr:
 			"error: a plan above departs from the routing file's settings — rerun once it is writable\n",
 	};
-	const running = (burnMode: object) => ({ ...RUNNING, burnMode });
+	const buildRunning = (burnMode: object) => ({ ...RUNNING, burnMode });
 	const burnSection = (rows: Row[]) => {
 		const at = rows.findIndex((r) => r.text.startsWith("Burn mode"));
 		const [title, gap, ...below] = rows.slice(at);
@@ -1569,7 +1581,7 @@ describe("the Burn mode switch", () => {
 		[BURN_OFF, "[off]", "off"],
 		[BURN_ON, "[on]", "on"],
 	])("shows %j as %s", (burnMode, shown, state) => {
-		const [row] = burnRowsOf({ status: running(burnMode) });
+		const [row] = burnRowsOf({ status: buildRunning(burnMode) });
 		expect(row.text).toBe(`Burn mode  ${shown}`);
 		expect(row.control?.state).toBe(state);
 	});
@@ -1577,7 +1589,11 @@ describe("the Burn mode switch", () => {
 	it("claims neither word while the status is unread, or where the machine will not say", () => {
 		expect(burnRowsOf({})[0].control?.state).toBe("unknown");
 		const rows = burnRowsOf({
-			status: running({ on: null, disagreeing: [], error: "HOME is unset" }),
+			status: buildRunning({
+				on: null,
+				disagreeing: [],
+				error: "HOME is unset",
+			}),
 		});
 		expect(rows[0].control?.state).toBe("unknown");
 		expect(rows[1].text).toBe("HOME is unset");
@@ -1585,7 +1601,7 @@ describe("the Burn mode switch", () => {
 
 	it("runs nothing where the machine will not say", async () => {
 		const { flips, panel } = await panelFlipping(
-			running({ on: null, disagreeing: [], error: "HOME is unset" }),
+			buildRunning({ on: null, disagreeing: [], error: "HOME is unset" }),
 		);
 		await panel.click(BURN_ROW);
 		expect(flips).toEqual([]);
@@ -1599,7 +1615,7 @@ describe("the Burn mode switch", () => {
 	});
 
 	it("turns burn mode off through the script's `off`", async () => {
-		const { flips, panel } = await panelFlipping(running(BURN_ON));
+		const { flips, panel } = await panelFlipping(buildRunning(BURN_ON));
 		await panel.click(BURN_ROW);
 		expect(flips).toEqual([["off"]]);
 	});
@@ -1643,7 +1659,7 @@ describe("the Burn mode switch", () => {
 		const { panel, setStatus } = await panelFlipping(RUNNING, {
 			stdout: "burn mode: on\n",
 		});
-		setStatus(running(BURN_ON));
+		setStatus(buildRunning(BURN_ON));
 		await panel.click(BURN_ROW);
 		expect(summary(burnRows(panel))).toEqual([["Burn mode  [on]", "name"]]);
 	});
@@ -1666,8 +1682,11 @@ describe("the Burn mode switch", () => {
 	});
 
 	it("shows a half-flip's exit and output, and the plan it left", async () => {
-		const stuck = running({ on: false, disagreeing: [Plan], error: null });
-		const { panel, setStatus } = await panelFlipping(running(BURN_ON), Stuck);
+		const stuck = buildRunning({ on: false, disagreeing: [Plan], error: null });
+		const { panel, setStatus } = await panelFlipping(
+			buildRunning(BURN_ON),
+			Stuck,
+		);
 		setStatus(stuck);
 		await panel.click(BURN_ROW);
 		const rows = burnRows(panel);
@@ -1685,7 +1704,7 @@ describe("the Burn mode switch", () => {
 
 	it("reads a plan off the routing file's settings as no done state, its click rerunning the standing mode", () => {
 		const rows = burnRowsOf({
-			status: running({ on: false, disagreeing: [Plan], error: null }),
+			status: buildRunning({ on: false, disagreeing: [Plan], error: null }),
 		});
 		expect(rows[0].control?.state).toBe("failed");
 		expect(rows[1]).toMatchObject({
@@ -1703,7 +1722,10 @@ describe("the Burn mode switch", () => {
 	});
 
 	it("drops the report once a read shows the flip finished elsewhere", async () => {
-		const { panel, setStatus } = await panelFlipping(running(BURN_ON), Stuck);
+		const { panel, setStatus } = await panelFlipping(
+			buildRunning(BURN_ON),
+			Stuck,
+		);
 		await panel.click(BURN_ROW);
 		setStatus(RUNNING);
 		await panel.refreshStatus();
@@ -1713,12 +1735,12 @@ describe("the Burn mode switch", () => {
 	it.each([
 		[
 			"a departing plan with the marker on",
-			running({ on: true, disagreeing: [Plan], error: null }),
+			buildRunning({ on: true, disagreeing: [Plan], error: null }),
 			"on",
 		],
 		[
 			"a departing plan with the marker off",
-			running({ on: false, disagreeing: [Plan], error: null }),
+			buildRunning({ on: false, disagreeing: [Plan], error: null }),
 			"off",
 		],
 		["a failed on that moved nothing", RUNNING, "on"],
@@ -1731,7 +1753,7 @@ describe("the Burn mode switch", () => {
 
 	it("clears the report on the next clean flip", async () => {
 		const { panel, setStatus } = await panelFlipping(
-			running(BURN_ON),
+			buildRunning(BURN_ON),
 			Stuck,
 			{},
 		);
@@ -1742,7 +1764,7 @@ describe("the Burn mode switch", () => {
 	});
 
 	it("shows no progress output on exit 0, past the read (#5578)", async () => {
-		const { panel, setStatus } = await panelFlipping(running(BURN_ON), {
+		const { panel, setStatus } = await panelFlipping(buildRunning(BURN_ON), {
 			stdout: `burn mode: off\n${NoRestart}\n`,
 		});
 		setStatus(RUNNING);
@@ -1758,7 +1780,7 @@ describe("the Burn mode switch", () => {
 			stdout: `burn mode: on\n${NoRestart}\n`,
 			stderr: `${warning}\n`,
 		});
-		setStatus(running(BURN_ON));
+		setStatus(buildRunning(BURN_ON));
 		await panel.click(BURN_ROW);
 		await panel.refreshStatus();
 		expect(burnRows(panel).map((r) => r.text)).toEqual([
@@ -2026,17 +2048,17 @@ describe("the Away switch", () => {
 });
 
 describe("the Repos section", () => {
-	const repo = (name: string, ticked: boolean, disabled?: string) => ({
+	const buildRepo = (name: string, ticked: boolean, disabled?: string) => ({
 		name,
 		root: `/home/x/${name}`,
 		ticked,
 		disabled: disabled ?? null,
 	});
 	const Repos = [
-		repo("design-vault", false),
-		repo("mantahostels", true),
-		repo("opted-out", false, "refillLoop: false"),
-		repo("workflow-core", true),
+		buildRepo("design-vault", false),
+		buildRepo("mantahostels", true),
+		buildRepo("opted-out", false, "refillLoop: false"),
+		buildRepo("workflow-core", true),
 	];
 	const WithRepos = { ...RUNNING, repos: Repos };
 	const reposOf = (over: object) => {
@@ -2083,7 +2105,7 @@ describe("the Repos section", () => {
 	it("leaves an opted-out tick out of the count", () => {
 		const status = {
 			...RUNNING,
-			repos: [repo("a", true), repo("b", true, "refillLoop: false")],
+			repos: [buildRepo("a", true), buildRepo("b", true, "refillLoop: false")],
 		};
 		expect(reposOf({ status })[0].detail).toBe("1 of 2 on");
 		expect(boxOf(rowsOf({ status }), "b")?.control?.state).toBe("disabled");
@@ -2116,7 +2138,7 @@ describe("the Repos section", () => {
 	it("shows a checkout found later unticked, the count's total grown", () => {
 		const status = {
 			...WithRepos,
-			repos: [...Repos, repo("found-later", false)],
+			repos: [...Repos, buildRepo("found-later", false)],
 		};
 		const rows = reposOf({ status });
 		expect(rows[0].detail).toBe("2 of 5 on");
@@ -2134,7 +2156,10 @@ describe("the Repos section", () => {
 	});
 
 	it("spaces a title from its boxes and each box from the next by one row", () => {
-		const status = { ...RUNNING, repos: [repo("a", true), repo("b", false)] };
+		const status = {
+			...RUNNING,
+			repos: [buildRepo("a", true), buildRepo("b", false)],
+		};
 		expect(reposOf({ status }).map((r) => r.text)).toEqual([
 			"Repos",
 			"",
@@ -2269,7 +2294,7 @@ describe("the Repos section", () => {
 
 describe("the Goal section", () => {
 	const SetAt = AT - 3_600_000;
-	const goalOf = (over: object = {}) => ({
+	const buildGoalOf = (over: object = {}) => ({
 		form: "drain",
 		text: "drain #2518",
 		refs: [{ repo: "wc", number: 2518 }],
@@ -2283,7 +2308,7 @@ describe("the Goal section", () => {
 		...over,
 	});
 	const Live = {
-		...goalOf(),
+		...buildGoalOf(),
 		set: [1, 2, 3, 4, 5].map((number) => ({
 			repo: "o/wc",
 			number,
@@ -2293,11 +2318,11 @@ describe("the Goal section", () => {
 	const WithGoal = { ...RUNNING, goal: Live };
 	const Done = {
 		...RUNNING,
-		goal: goalOf({ open: 0, takeable: 0, running: 0, doneAt: AT }),
+		goal: buildGoalOf({ open: 0, takeable: 0, running: 0, doneAt: AT }),
 	};
 	const Unread = {
 		...RUNNING,
-		goal: goalOf({
+		goal: buildGoalOf({
 			set: null,
 			open: null,
 			takeable: null,
@@ -2465,7 +2490,7 @@ describe("the Goal section", () => {
 		it("gives way to a refusal for as long as a note shows, then returns", () => {
 			const rows = (now: number) =>
 				rowsAt(
-					view({ status: WithGoal, ...buildNoted("goal", refused) }),
+					buildView({ status: WithGoal, ...buildNoted("goal", refused) }),
 					now,
 					WIDE,
 				).map((r: Row) => r.text);
@@ -2839,7 +2864,7 @@ describe("the Goal section", () => {
 				const resolve = vi.fn(Found);
 				const Saved = {
 					...RUNNING,
-					goal: goalOf({
+					goal: buildGoalOf({
 						form: "topic",
 						text: "clear Phase 0",
 						refs: [{ repo: "wc", number: 5 }],
@@ -2888,7 +2913,7 @@ describe("the Goal section", () => {
 			const { panel, show } = await goalPanel(WithGoal);
 			show({
 				...RUNNING,
-				goal: goalOf({ text: "#7", set: null, open: null }),
+				goal: buildGoalOf({ text: "#7", set: null, open: null }),
 			});
 			await typeGoal(panel, "#7");
 			expect(panel.view.presses.goal.pending).toBeNull();

@@ -52,17 +52,18 @@ function routeRepo() {
 	for (const h of HOOKS)
 		fs.writeFileSync(path.join(hooks, h), markerHook(h), { mode: 0o755 });
 	let label = "setup";
-	const env = () => ({
+	const buildEnv = () => ({
 		...process.env,
 		GIT_EDITOR: "true",
 		LABEL: label,
 		ROUTE_LOG: log,
 	});
 	const git: Git = (...args) =>
-		execFileSync("git", args, { cwd: root, env: env(), encoding: "utf8" });
+		execFileSync("git", args, { cwd: root, env: buildEnv(), encoding: "utf8" });
 	const stops = (...args: string[]) =>
 		expect(
-			spawnSync("git", args, { cwd: root, env: env(), stdio: "ignore" }).status,
+			spawnSync("git", args, { cwd: root, env: buildEnv(), stdio: "ignore" })
+				.status,
 		).not.toBe(0);
 	git("config", "core.hooksPath", hooks);
 	const commit = (file: string, body: string) => {

@@ -53,21 +53,21 @@ describe("isFounderNoticeHeld (#3725)", () => {
 describe("whose job a start is (#3772)", () => {
 	const root = fs.mkdtempSync(path.join(os.tmpdir(), "background-start-"));
 	afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
-	const jobEnv = (template: string, entrypoint = "cli") => ({
+	const buildJobEnv = (template: string, entrypoint = "cli") => ({
 		CLAUDE_JOB_DIR: writeJobRecord(path.join(root, template), template),
 		CLAUDE_CODE_ENTRYPOINT: entrypoint,
 	});
 
 	it("shows a founder notice at a job launched from the agents view", () => {
 		expect(
-			isFounderNoticeHeld("idle-efforts", "startup", jobEnv("claude")),
+			isFounderNoticeHeld("idle-efforts", "startup", buildJobEnv("claude")),
 		).toBe(false);
 	});
 
 	it("holds it at a dispatcher's or the loop's plain `claude --bg` job", () => {
-		expect(isFounderNoticeHeld("idle-efforts", "startup", jobEnv("bg"))).toBe(
-			true,
-		);
+		expect(
+			isFounderNoticeHeld("idle-efforts", "startup", buildJobEnv("bg")),
+		).toBe(true);
 	});
 
 	it("holds it at a print-mode run inside his job", () => {
@@ -75,14 +75,14 @@ describe("whose job a start is (#3772)", () => {
 			isFounderNoticeHeld(
 				"idle-efforts",
 				"startup",
-				jobEnv("claude", "sdk-cli"),
+				buildJobEnv("claude", "sdk-cli"),
 			),
 		).toBe(true);
 	});
 
 	it("holds it at a wake of his job, which keeps its template", () => {
 		expect(
-			isFounderNoticeHeld("idle-efforts", "resume", jobEnv("claude")),
+			isFounderNoticeHeld("idle-efforts", "resume", buildJobEnv("claude")),
 		).toBe(true);
 	});
 

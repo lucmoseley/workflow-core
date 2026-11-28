@@ -63,11 +63,11 @@ const dispatches = () =>
 	callLines().filter((l) => l.startsWith("workflow run"));
 const setSweeps = (rows: object[]) =>
 	fs.writeFileSync(sweeps, JSON.stringify(rows));
-const scheduled = (iso: string) => ({ createdAt: iso, event: "schedule" });
+const buildScheduled = (iso: string) => ({ createdAt: iso, event: "schedule" });
 
 describe("a slot with no run past the grace is fired once (#4447)", () => {
 	it("fires the 15:00 slot at 20:30, titled for it, and only once", () => {
-		setSweeps([scheduled("2026-08-21T09:04:00Z")]);
+		setSweeps([buildScheduled("2026-08-21T09:04:00Z")]);
 
 		const first = repair("2026-08-21T20:30:00Z");
 		expect(first.status).toBe(0);
@@ -165,7 +165,7 @@ describe("a slot with no run past the grace is fired once (#4447)", () => {
 
 describe("a slot GitHub delivers late inside the grace is not doubled (#4447)", () => {
 	it("leaves the 15:00 slot alone at 19:30, inside its grace, with no run yet", () => {
-		setSweeps([scheduled("2026-08-21T09:00:00Z")]);
+		setSweeps([buildScheduled("2026-08-21T09:00:00Z")]);
 
 		const out = repair("2026-08-21T19:30:00Z");
 		expect(out.status).toBe(0);
@@ -174,7 +174,7 @@ describe("a slot GitHub delivers late inside the grace is not doubled (#4447)", 
 	});
 
 	it("reads a run that started late in the slot as its delivery", () => {
-		setSweeps([scheduled("2026-08-21T17:40:00Z")]);
+		setSweeps([buildScheduled("2026-08-21T17:40:00Z")]);
 
 		const out = repair("2026-08-21T20:30:00Z");
 		expect(out.status).toBe(0);

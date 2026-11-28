@@ -47,13 +47,13 @@ function line(obj: unknown): string {
 	return JSON.stringify(obj);
 }
 
-function assistant(content: unknown[]) {
+function buildAssistant(content: unknown[]) {
 	return { type: "assistant", message: { content } };
 }
 
-const said = (text: string) => line(assistant([{ type: "text", text }]));
+const said = (text: string) => line(buildAssistant([{ type: "text", text }]));
 const called = (name: string, input: Record<string, unknown>) =>
-	line(assistant([{ type: "tool_use", name, input }]));
+	line(buildAssistant([{ type: "tool_use", name, input }]));
 const bash = (command: string) => line(buildBashCall(command));
 
 function configDirOf(jobs: Record<string, unknown>): string {
@@ -146,7 +146,7 @@ describe("the narration snapshot writes", () => {
 	it("preserves the order prose and calls actually happened in", async () => {
 		const { narration } = await snapshotOf([
 			line(
-				assistant([
+				buildAssistant([
 					{ type: "text", text: "First." },
 					{ type: "tool_use", name: "Bash", input: { command: "a" } },
 				]),

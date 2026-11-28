@@ -16,7 +16,7 @@ interface Candidate {
 	sizeBand?: string | null;
 }
 
-const cand = (
+const buildCand = (
 	number: number,
 	writeSet: string[],
 	sizeBand: string | null = null,
@@ -28,22 +28,25 @@ const build = (candidates: Candidate[], files: unknown[] = []) =>
 describe("which candidates cannot run alongside which", () => {
 	it("names the pair and the file they share", () => {
 		const g = build([
-			cand(1, ["scripts/a.js"]),
-			cand(2, ["scripts/a.js", "scripts/b.js"]),
+			buildCand(1, ["scripts/a.js"]),
+			buildCand(2, ["scripts/a.js", "scripts/b.js"]),
 		]);
 		expect(g.conflicts).toEqual([{ a: 1, b: 2, paths: ["scripts/a.js"] }]);
 	});
 
 	it("leaves a pair sharing no file out of the graph", () => {
-		const g = build([cand(1, ["scripts/a.js"]), cand(2, ["scripts/b.js"])]);
+		const g = build([
+			buildCand(1, ["scripts/a.js"]),
+			buildCand(2, ["scripts/b.js"]),
+		]);
 		expect(g.conflicts).toEqual([]);
 		expect(g.proposed).toEqual([1, 2]);
 	});
 
 	it("reports a doc-map-only overlap as stamp-sharing, not as a conflict", () => {
 		const g = build([
-			cand(1, ["docs/doc-map.md"]),
-			cand(2, ["docs/doc-map.md"]),
+			buildCand(1, ["docs/doc-map.md"]),
+			buildCand(2, ["docs/doc-map.md"]),
 		]);
 		expect(g.conflicts).toEqual([]);
 		expect(g.stampSharing.pairs).toBe(1);
@@ -51,7 +54,7 @@ describe("which candidates cannot run alongside which", () => {
 	});
 
 	it("reports a CLAUDE.md-only overlap as stamp-sharing, not as a conflict", () => {
-		const g = build([cand(1, ["CLAUDE.md"]), cand(2, ["CLAUDE.md"])]);
+		const g = build([buildCand(1, ["CLAUDE.md"]), buildCand(2, ["CLAUDE.md"])]);
 		expect(g.conflicts).toEqual([]);
 		expect(g.stampSharing.pairs).toBe(1);
 		expect(g.proposed).toEqual([1, 2]);
@@ -59,8 +62,8 @@ describe("which candidates cannot run alongside which", () => {
 
 	it("still conflicts where a pair shares the stamp AND a real file", () => {
 		const g = build([
-			cand(1, ["docs/doc-map.md", "scripts/a.js"]),
-			cand(2, ["docs/doc-map.md", "scripts/a.js"]),
+			buildCand(1, ["docs/doc-map.md", "scripts/a.js"]),
+			buildCand(2, ["docs/doc-map.md", "scripts/a.js"]),
 		]);
 		expect(g.conflicts).toEqual([{ a: 1, b: 2, paths: ["scripts/a.js"] }]);
 		expect(g.stampSharing.pairs).toBe(0);
@@ -69,14 +72,17 @@ describe("which candidates cannot run alongside which", () => {
 });
 
 describe("what a running session rules out", () => {
-	const holder = (p: string, session = "Implement 900") => ({
+	const buildHolder = (p: string, session = "Implement 900") => ({
 		path: p,
 		sessionId: "sess-1",
 		session,
 	});
 
 	it("names the candidate, the file and the session holding it", () => {
-		const g = build([cand(7, ["scripts/a.js"])], [holder("scripts/a.js")]);
+		const g = build(
+			[buildCand(7, ["scripts/a.js"])],
+			[buildHolder("scripts/a.js")],
+		);
 		expect(g.inFlight).toEqual([
 			{
 				candidate: 7,
@@ -100,8 +106,8 @@ describe("what a running session rules out", () => {
 
 	it("treats a held stamp as a queue, not a rule-out", () => {
 		const g = build(
-			[cand(7, ["docs/doc-map.md"])],
-			[holder("docs/doc-map.md")],
+			[buildCand(7, ["docs/doc-map.md"])],
+			[buildHolder("docs/doc-map.md")],
 		);
 		expect(g.inFlight).toEqual([]);
 		expect(
@@ -111,7 +117,10 @@ describe("what a running session rules out", () => {
 	});
 
 	it("ignores a file no candidate names", () => {
-		const g = build([cand(7, ["scripts/a.js"])], [holder("app/page.tsx")]);
+		const g = build(
+			[buildCand(7, ["scripts/a.js"])],
+			[buildHolder("app/page.tsx")],
+		);
 		expect(g.inFlight).toEqual([]);
 		expect(g.proposed).toEqual([7]);
 	});
@@ -120,9 +129,9 @@ describe("what a running session rules out", () => {
 describe("the proposed disjoint set", () => {
 	it("keeps the higher-ranked of two candidates sharing a file", () => {
 		const g = build([
-			cand(1, ["scripts/a.js"]),
-			cand(2, ["scripts/a.js"]),
-			cand(3, ["scripts/c.js"]),
+			buildCand(1, ["scripts/a.js"]),
+			buildCand(2, ["scripts/a.js"]),
+			buildCand(3, ["scripts/c.js"]),
 		]);
 		expect(g.proposed).toEqual([1, 3]);
 		expect(g.dropped).toEqual([
@@ -137,24 +146,27 @@ describe("the proposed disjoint set", () => {
 	});
 
 	it("walks the ranking order it is handed, not the issue numbers", () => {
-		const g = build([cand(9, ["scripts/a.js"]), cand(2, ["scripts/a.js"])]);
+		const g = build([
+			buildCand(9, ["scripts/a.js"]),
+			buildCand(2, ["scripts/a.js"]),
+		]);
 		expect(g.proposed).toEqual([9]);
 	});
 
 	it("does not let a dropped candidate reserve the paths it never gets to write", () => {
 		const g = build([
-			cand(1, ["a.js"]),
-			cand(2, ["a.js", "b.js"]),
-			cand(3, ["b.js"]),
+			buildCand(1, ["a.js"]),
+			buildCand(2, ["a.js", "b.js"]),
+			buildCand(3, ["b.js"]),
 		]);
 		expect(g.proposed).toEqual([1, 3]);
 	});
 
 	it("puts every candidate in exactly one of proposed and dropped", () => {
 		const g = build([
-			cand(1, ["a.js"]),
-			cand(2, ["a.js"]),
-			cand(3, ["docs/doc-map.md"]),
+			buildCand(1, ["a.js"]),
+			buildCand(2, ["a.js"]),
+			buildCand(3, ["docs/doc-map.md"]),
 		]);
 		expect(
 			[
@@ -165,16 +177,16 @@ describe("the proposed disjoint set", () => {
 	});
 
 	it("admits a candidate nothing was predicted for, and says so", () => {
-		const g = build([cand(1, ["scripts/a.js"]), cand(2, [])]);
+		const g = build([buildCand(1, ["scripts/a.js"]), buildCand(2, [])]);
 		expect(g.proposed).toEqual([1, 2]);
 		expect(g.noWriteSet).toEqual([2]);
 	});
 
 	it("admits every candidate where only the stamp is shared repo-wide", () => {
 		const g = build([
-			cand(1, ["docs/doc-map.md", "scripts/a.js"]),
-			cand(2, ["docs/doc-map.md", "scripts/b.js"]),
-			cand(3, ["docs/doc-map.md"]),
+			buildCand(1, ["docs/doc-map.md", "scripts/a.js"]),
+			buildCand(2, ["docs/doc-map.md", "scripts/b.js"]),
+			buildCand(3, ["docs/doc-map.md"]),
 		]);
 		expect(g.proposed).toEqual([1, 2, 3]);
 		expect(g.dropped).toEqual([]);
@@ -184,9 +196,9 @@ describe("the proposed disjoint set", () => {
 describe("the shape a capped pair list hides", () => {
 	it("counts the pairs each file makes, hottest first", () => {
 		const g = build([
-			cand(1, ["hot.md", "cool.md"]),
-			cand(2, ["hot.md", "cool.md"]),
-			cand(3, ["hot.md"]),
+			buildCand(1, ["hot.md", "cool.md"]),
+			buildCand(2, ["hot.md", "cool.md"]),
+			buildCand(3, ["hot.md"]),
 		]);
 		expect(g.conflictsByFile).toEqual([
 			{ path: "hot.md", pairs: 3 },
@@ -198,8 +210,8 @@ describe("the shape a capped pair list hides", () => {
 describe("the merge test's mechanical limbs", () => {
 	it("pairs two small issues on one file, stamp included", () => {
 		const g = build([
-			cand(1, ["docs/doc-map.md"], "small"),
-			cand(2, ["docs/doc-map.md"], "small"),
+			buildCand(1, ["docs/doc-map.md"], "small"),
+			buildCand(2, ["docs/doc-map.md"], "small"),
 		]);
 		expect(g.mergeable).toEqual([{ a: 1, b: 2, paths: ["docs/doc-map.md"] }]);
 	});
@@ -207,16 +219,16 @@ describe("the merge test's mechanical limbs", () => {
 	it("cannot admit a grep-derived candidate, which never carries a size (mantahostels#1001)", () => {
 		const g = build([
 			{ number: 1, writeSet: ["scripts/a.js"], source: "grep", sizeBand: null },
-			cand(2, ["scripts/a.js"], "small"),
+			buildCand(2, ["scripts/a.js"], "small"),
 		]);
 		expect(g.mergeable).toEqual([]);
 	});
 
 	it("drops the pair where either side is not sized small", () => {
 		const g = build([
-			cand(1, ["scripts/a.js"], "small"),
-			cand(2, ["scripts/a.js"], "medium"),
-			cand(3, ["scripts/a.js"], null),
+			buildCand(1, ["scripts/a.js"], "small"),
+			buildCand(2, ["scripts/a.js"], "medium"),
+			buildCand(3, ["scripts/a.js"], null),
 		]);
 		expect(g.mergeable).toEqual([]);
 	});
@@ -275,7 +287,10 @@ describe("what the graph says about its own inputs", () => {
 	});
 
 	it("reads a size a band read spelled `Small`, which nothing validates", () => {
-		const g = build([cand(1, ["a.js"], "Small "), cand(2, ["a.js"], "SMALL")]);
+		const g = build([
+			buildCand(1, ["a.js"], "Small "),
+			buildCand(2, ["a.js"], "SMALL"),
+		]);
 		expect(g.mergeable).toEqual([{ a: 1, b: 2, paths: ["a.js"] }]);
 	});
 });
@@ -532,7 +547,10 @@ describe("reading the live file claims", () => {
 describe("the stamp-sharing summary names what was shared", () => {
 	it("names the stamp the pairs actually share, not the whole allowlist", () => {
 		const g = graph.buildGraph({
-			candidates: [cand(1, ["docs/doc-map.md"]), cand(2, ["docs/doc-map.md"])],
+			candidates: [
+				buildCand(1, ["docs/doc-map.md"]),
+				buildCand(2, ["docs/doc-map.md"]),
+			],
 			held: { files: [], kept: false, why: null },
 			stamps: ["docs/doc-map.md", "docs/never-touched.md"],
 		});
@@ -541,7 +559,7 @@ describe("the stamp-sharing summary names what was shared", () => {
 });
 
 describe("which issues the band read is nominated to cover (mantahostels#1484)", () => {
-	const prov = (number: number, writeSet: string[]): Candidate => ({
+	const buildProv = (number: number, writeSet: string[]): Candidate => ({
 		number,
 		writeSet,
 		source: "grep",
@@ -549,7 +567,10 @@ describe("which issues the band read is nominated to cover (mantahostels#1484)",
 	});
 
 	it("nominates both sides of a provisional pair sharing a real file", () => {
-		const g = build([prov(1, ["scripts/a.js"]), prov(2, ["scripts/a.js"])]);
+		const g = build([
+			buildProv(1, ["scripts/a.js"]),
+			buildProv(2, ["scripts/a.js"]),
+		]);
 		expect(g.nominated).toEqual([
 			{ number: 1, paths: ["scripts/a.js"], with: [2] },
 			{ number: 2, paths: ["scripts/a.js"], with: [1] },
@@ -558,8 +579,8 @@ describe("which issues the band read is nominated to cover (mantahostels#1484)",
 
 	it("nominates nobody for a stamp-only overlap, which merges anyway", () => {
 		const g = build([
-			prov(1, ["docs/doc-map.md", "CLAUDE.md"]),
-			prov(2, ["docs/doc-map.md", "CLAUDE.md"]),
+			buildProv(1, ["docs/doc-map.md", "CLAUDE.md"]),
+			buildProv(2, ["docs/doc-map.md", "CLAUDE.md"]),
 		]);
 		expect(g.nominated).toEqual([]);
 		expect(g.stampSharing.pairs).toBe(1);
@@ -567,8 +588,8 @@ describe("which issues the band read is nominated to cover (mantahostels#1484)",
 
 	it("nominates the sizeless side of a warm/provisional pair, not the warm one", () => {
 		const g = build([
-			cand(1, ["scripts/a.js"], "small"),
-			prov(2, ["scripts/a.js"]),
+			buildCand(1, ["scripts/a.js"], "small"),
+			buildProv(2, ["scripts/a.js"]),
 		]);
 		expect(g.nominated).toEqual([
 			{ number: 2, paths: ["scripts/a.js"], with: [1] },
@@ -576,7 +597,10 @@ describe("which issues the band read is nominated to cover (mantahostels#1484)",
 	});
 
 	it("leaves a provisional candidate sharing no file with anything alone", () => {
-		const g = build([prov(1, ["scripts/a.js"]), prov(2, ["scripts/b.js"])]);
+		const g = build([
+			buildProv(1, ["scripts/a.js"]),
+			buildProv(2, ["scripts/b.js"]),
+		]);
 		expect(g.nominated).toEqual([]);
 	});
 
@@ -598,17 +622,17 @@ describe("which issues the band read is nominated to cover (mantahostels#1484)",
 
 	it("nominates on the substrate half of an overlap that is part stamp", () => {
 		const g = build([
-			prov(1, ["docs/doc-map.md", "scripts/a.js"]),
-			prov(2, ["docs/doc-map.md", "scripts/a.js"]),
+			buildProv(1, ["docs/doc-map.md", "scripts/a.js"]),
+			buildProv(2, ["docs/doc-map.md", "scripts/a.js"]),
 		]);
 		expect(g.nominated[0].paths).toEqual(["scripts/a.js"]);
 	});
 
 	it("gathers every partner and path a candidate is nominated by", () => {
 		const g = build([
-			prov(1, ["scripts/a.js", "scripts/b.js"]),
-			prov(2, ["scripts/a.js"]),
-			prov(3, ["scripts/b.js"]),
+			buildProv(1, ["scripts/a.js", "scripts/b.js"]),
+			buildProv(2, ["scripts/a.js"]),
+			buildProv(3, ["scripts/b.js"]),
 		]);
 		expect(g.nominated[0]).toEqual({
 			number: 1,
@@ -618,7 +642,10 @@ describe("which issues the band read is nominated to cover (mantahostels#1484)",
 	});
 
 	it("walks the ranking order it is handed, not the issue numbers", () => {
-		const g = build([prov(9, ["scripts/a.js"]), prov(4, ["scripts/a.js"])]);
+		const g = build([
+			buildProv(9, ["scripts/a.js"]),
+			buildProv(4, ["scripts/a.js"]),
+		]);
 		expect(g.nominated.map((n: { number: number }) => n.number)).toEqual([
 			9, 4,
 		]);

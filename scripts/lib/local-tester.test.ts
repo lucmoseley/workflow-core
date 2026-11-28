@@ -810,7 +810,7 @@ it("charges a whole suite, a named-file rerun and one past six files as lander r
 
 describe("a whole run's charge from the repo's run record (#5705)", () => {
 	const ledger = () => path.join(markersDir(work), ".lander-runs.jsonl");
-	const run = (peakMb: number, extra: object = {}) => ({
+	const buildRun = (peakMb: number, extra: object = {}) => ({
 		kind: "whole",
 		verdict: "green",
 		tester: "local",
@@ -842,13 +842,13 @@ describe("a whole run's charge from the repo's run record (#5705)", () => {
 
 	it("charges the highest of the last 20 measured local whole runs, a line without a tester among them, skipping Actions, named, unjudged and unmeasured ones", async () => {
 		writeLedger([
-			...Array.from({ length: 5 }, () => run(5000)),
-			...Array.from({ length: 19 }, (_, i) => run(400 + i)),
-			run(9000, { tester: "actions" }),
-			run(8000, { kind: "named" }),
-			run(7000, { verdict: "unknown" }),
-			run(0),
-			run(650, { verdict: "red", tester: undefined }),
+			...Array.from({ length: 5 }, () => buildRun(5000)),
+			...Array.from({ length: 19 }, (_, i) => buildRun(400 + i)),
+			buildRun(9000, { tester: "actions" }),
+			buildRun(8000, { kind: "named" }),
+			buildRun(7000, { verdict: "unknown" }),
+			buildRun(0),
+			buildRun(650, { verdict: "red", tester: undefined }),
 		]);
 		const { charged, said } = await chargedOnce();
 		expect(charged).toEqual([650]);
@@ -856,14 +856,14 @@ describe("a whole run's charge from the repo's run record (#5705)", () => {
 	});
 
 	it("charges a named run its own figure, not the record's peak", async () => {
-		writeLedger(Array.from({ length: 20 }, () => run(3500)));
+		writeLedger(Array.from({ length: 20 }, () => buildRun(3500)));
 		expect((await chargedOnce(["a.check.js"])).charged).toEqual([
 			launchChargeMb({ kind: "lander", files: ["a.check.js"] }),
 		]);
 	});
 
 	it("keeps the default whole charge, and says why, under ten measured runs", async () => {
-		writeLedger(Array.from({ length: 9 }, () => run(300)));
+		writeLedger(Array.from({ length: 9 }, () => buildRun(300)));
 		const { charged, said } = await chargedOnce();
 		expect(charged).toEqual([WHOLE.chargeMb]);
 		expect(said).toContain(

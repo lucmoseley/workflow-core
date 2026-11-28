@@ -50,7 +50,7 @@ function read(command: string, names = onTopic): Read {
 	return readPush(git.args, parsed.spans, names);
 }
 
-const push = (ref: string, forced = false, bare = false) => ({
+const buildPush = (ref: string, forced = false, bare = false) => ({
 	kind: "push",
 	ref,
 	forced,
@@ -97,15 +97,15 @@ describe("a refspec's destination", () => {
 			"a quoted spec is read back",
 		],
 	])("%s → %s — %s", (command, ref) => {
-		expect(read(command).rows).toEqual([push(ref)]);
+		expect(read(command).rows).toEqual([buildPush(ref)]);
 	});
 
 	it("a bare push is the current branch, marked bare", () => {
 		expect(read("git push").rows).toEqual([
-			push("refs/heads/topic", false, true),
+			buildPush("refs/heads/topic", false, true),
 		]);
 		expect(read("git push origin").rows).toEqual([
-			push("refs/heads/topic", false, true),
+			buildPush("refs/heads/topic", false, true),
 		]);
 	});
 
@@ -116,12 +116,14 @@ describe("a refspec's destination", () => {
 
 	it("`tag <name>` gives no row, and the specs after it are read", () => {
 		expect(read("git push origin tag v1 main").rows).toEqual([
-			push("refs/heads/main"),
+			buildPush("refs/heads/main"),
 		]);
 	});
 
 	it("a trailing `tag` is a ref named tag", () => {
-		expect(read("git push origin tag").rows).toEqual([push("refs/heads/tag")]);
+		expect(read("git push origin tag").rows).toEqual([
+			buildPush("refs/heads/tag"),
+		]);
 	});
 
 	it("--tags with no refspec gives no row", () => {
@@ -131,14 +133,14 @@ describe("a refspec's destination", () => {
 	it("a spec it cannot read is an unread push", () => {
 		expect(read('git push origin "$B" main').rows).toEqual([
 			{ kind: "unread-push", ref: "", forced: false, bare: false },
-			push("refs/heads/main"),
+			buildPush("refs/heads/main"),
 		]);
 	});
 
 	it("the push's value flags take their value, which is no refspec", () => {
 		expect(
 			read("git push -o ci.skip --repo origin --exec x up HEAD:landing").rows,
-		).toEqual([push("refs/heads/landing")]);
+		).toEqual([buildPush("refs/heads/landing")]);
 	});
 });
 
@@ -182,8 +184,8 @@ describe("force", () => {
 
 	it("a + refspec forces its own row alone", () => {
 		expect(read("git push origin +main HEAD:x").rows).toEqual([
-			push("refs/heads/main", true),
-			push("refs/heads/x"),
+			buildPush("refs/heads/main", true),
+			buildPush("refs/heads/x"),
 		]);
 	});
 });

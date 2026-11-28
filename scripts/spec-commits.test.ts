@@ -118,7 +118,7 @@ describe("spec-commits CLI", () => {
 		fs.rmSync(dir, { recursive: true, force: true });
 	});
 
-	const ticket = (
+	const buildTicket = (
 		number: number,
 		state = "closed",
 		repositoryUrl = REPO_URL,
@@ -129,7 +129,7 @@ describe("spec-commits CLI", () => {
 	});
 
 	it("lists the spec's commits since it was filed, and one git show over them", () => {
-		const r = run([ticket(11), ticket(12)]);
+		const r = run([buildTicket(11), buildTicket(12)]);
 		expect(r.status).toBe(0);
 		expect(r.out).toContain(
 			"2 commit(s) cite #10 or its 2 ticket(s) (#11 #12)",
@@ -151,23 +151,23 @@ describe("spec-commits CLI", () => {
 	});
 
 	it("says a spec no commit cites is decision-only and skips the review", () => {
-		const r = run([ticket(50)]);
+		const r = run([buildTicket(50)]);
 		expect(r.status).toBe(0);
 		expect(r.out).toContain("a decision-only spec. Skip the review");
 		expect(r.out).not.toContain("git show");
 	});
 
 	it("warns while a ticket is still open, naming it", () => {
-		expect(run([ticket(11), ticket(12, "open")]).out).toContain(
+		expect(run([buildTicket(11), buildTicket(12, "open")]).out).toContain(
 			"#12 still open",
 		);
 	});
 
 	it("names the newest listed commit for the triage comment's Reviewed through line (#897)", () => {
-		const r = run([ticket(11), ticket(12)], ["--json"]);
+		const r = run([buildTicket(11), buildTicket(12)], ["--json"]);
 		const out = JSON.parse(r.stdout);
 		expect(out.reviewedThrough).toBe(out.commits.at(-1).sha);
-		expect(run([ticket(11), ticket(12)]).out).toContain(
+		expect(run([buildTicket(11), buildTicket(12)]).out).toContain(
 			`**Reviewed through:** ${out.reviewedThrough}`,
 		);
 	});
@@ -178,7 +178,10 @@ describe("spec-commits CLI", () => {
 
 		it("lists only the citing commits after that sha", () => {
 			const first = readShaOf("Build the first ticket");
-			const r = run([ticket(11), ticket(12)], ["--since", first, "--json"]);
+			const r = run(
+				[buildTicket(11), buildTicket(12)],
+				["--since", first, "--json"],
+			);
 			expect(r.status).toBe(0);
 			const out = JSON.parse(r.stdout);
 			expect(out.since).toBe(first);
@@ -189,7 +192,7 @@ describe("spec-commits CLI", () => {
 
 		it("says nothing new is to review, not that the spec is decision-only", () => {
 			const last = readShaOf("Fix as review found");
-			const r = run([ticket(11), ticket(12)], ["--since", last]);
+			const r = run([buildTicket(11), buildTicket(12)], ["--since", last]);
 			expect(r.status).toBe(0);
 			expect(r.out).toContain("nothing new to review");
 			expect(r.out).toContain(`**Reviewed through:** ${last}`);
@@ -202,7 +205,7 @@ describe("spec-commits CLI", () => {
 			commit("s.js", "Off-HEAD work (#11)", "2026-09-05T00:00:00Z");
 			const side = git(["rev-parse", "HEAD"]).trim();
 			git(["checkout", "-q", head]);
-			const r = run([ticket(11)], ["--since", side]);
+			const r = run([buildTicket(11)], ["--since", side]);
 			expect(r.status).toBe(2);
 			expect(r.out).toContain("is not a commit on HEAD");
 			expect(r.out).toContain("or drop --since to review the whole spec");
@@ -252,7 +255,7 @@ describe("spec-commits CLI", () => {
 						.trim()
 						.split("\n")[0];
 				const r = run(
-					[ticket(11), ticket(12)],
+					[buildTicket(11), buildTicket(12)],
 					["--since", reviewed, "--json"],
 				);
 				expect(r.status).toBe(0);
@@ -284,7 +287,10 @@ describe("spec-commits CLI", () => {
 				]);
 				expect(out.reviewedThrough).toBe(out.commits.at(-1).sha);
 
-				const text = run([ticket(11), ticket(12)], ["--since", reviewed]).out;
+				const text = run(
+					[buildTicket(11), buildTicket(12)],
+					["--since", reviewed],
+				).out;
 				expect(text).toContain(
 					`Land the parser (#11)  [already reviewed (twin ${preCopy("Land the parser").slice(0, 12)})]`,
 				);
@@ -297,7 +303,7 @@ describe("spec-commits CLI", () => {
 			it("says nothing new is to review where every listed commit is a reviewed twin", () => {
 				const reviewed = landTwins();
 				git(["reset", "-q", "--hard", "HEAD~1"]);
-				const r = run([ticket(11)], ["--since", reviewed]);
+				const r = run([buildTicket(11)], ["--since", reviewed]);
 				expect(r.status).toBe(0);
 				expect(r.out).toContain("[already reviewed (twin");
 				expect(r.out).toContain(
@@ -312,7 +318,10 @@ describe("spec-commits CLI", () => {
 				const reviewed = landTwins();
 				commit("g.js", "Wire the parser (#12)", "2026-09-11T00:00:00Z");
 				const out = JSON.parse(
-					run([ticket(11), ticket(12)], ["--since", reviewed, "--json"]).stdout,
+					run(
+						[buildTicket(11), buildTicket(12)],
+						["--since", reviewed, "--json"],
+					).stdout,
 				);
 				expect(out.commits.at(-1).twin).toBeNull();
 			});
@@ -351,7 +360,7 @@ describe("spec-commits CLI", () => {
 					"2026-09-09T00:00:00Z",
 				);
 				const out = JSON.parse(
-					run([ticket(11)], ["--since", reviewed, "--json"]).stdout,
+					run([buildTicket(11)], ["--since", reviewed, "--json"]).stdout,
 				);
 				expect(
 					out.commits.map(
@@ -373,7 +382,7 @@ describe("spec-commits CLI", () => {
 					cwd: repo,
 					env: {
 						...process.env,
-						...stub([ticket(11), ticket(12)]).env,
+						...stub([buildTicket(11), buildTicket(12)]).env,
 						WFC_GIT: fake,
 					},
 				});
@@ -387,10 +396,10 @@ describe("spec-commits CLI", () => {
 			it("warns where the sha to record is not on main", () => {
 				git(["checkout", "-q", "-b", "worktree"]);
 				commit("w.js", "Unlanded work (#11)", "2026-09-05T00:00:00Z");
-				const r = run([ticket(11)]);
+				const r = run([buildTicket(11)]);
 				expect(r.out).toMatch(/WARNING: [0-9a-f]{12} is not on main/);
 				expect(
-					JSON.parse(run([ticket(11)], ["--json"]).stdout).throughOnMain,
+					JSON.parse(run([buildTicket(11)], ["--json"]).stdout).throughOnMain,
 				).toBe(false);
 			});
 
@@ -406,7 +415,7 @@ describe("spec-commits CLI", () => {
 					cwd: repo,
 					env: {
 						...process.env,
-						...stub([ticket(11)]).env,
+						...stub([buildTicket(11)]).env,
 						WFC_GIT: fake.git,
 					},
 				});
@@ -418,7 +427,7 @@ describe("spec-commits CLI", () => {
 		});
 
 		it("refuses --since with no sha, with usage", () => {
-			const r = run([ticket(11)], ["--since"]);
+			const r = run([buildTicket(11)], ["--since"]);
 			expect(r.status).toBe(2);
 			expect(r.out).toContain(
 				`usage: node ${coreFile("scripts/spec-commits.js")} <spec> [--since <sha>]`,
@@ -433,7 +442,9 @@ describe("spec-commits CLI", () => {
 			"2026-09-05T00:00:00Z",
 		);
 		commit("y.js", "Other work (#110)", "2026-09-06T00:00:00Z");
-		const out = JSON.parse(run([ticket(11), ticket(12)], ["--json"]).stdout);
+		const out = JSON.parse(
+			run([buildTicket(11), buildTicket(12)], ["--json"]).stdout,
+		);
 		expect(out.commits.map((c: { subject: string }) => c.subject)).toEqual([
 			"Build the first ticket (#11)",
 			"Fix as review found (#12 review)",
@@ -442,7 +453,9 @@ describe("spec-commits CLI", () => {
 
 	it("reads a citation in the body, and lists a file two commits touch once", () => {
 		commit("a.js", "Second pass", "2026-09-05T00:00:00Z", "Body cites #11.");
-		const out = JSON.parse(run([ticket(11), ticket(12)], ["--json"]).stdout);
+		const out = JSON.parse(
+			run([buildTicket(11), buildTicket(12)], ["--json"]).stdout,
+		);
 		expect(out.commits.map((c: { subject: string }) => c.subject)).toEqual([
 			"Build the first ticket (#11)",
 			"Fix as review found (#12 review)",
@@ -468,10 +481,12 @@ describe("spec-commits CLI", () => {
 			commit("u.js", "Uncited work", "2026-09-05T00:00:00Z");
 			const sha = shaOf("HEAD");
 			closeNaming(12, `Done in ${sha.slice(0, 9)}.`);
-			const out = JSON.parse(run([ticket(11), ticket(12)], ["--json"]).stdout);
+			const out = JSON.parse(
+				run([buildTicket(11), buildTicket(12)], ["--json"]).stdout,
+			);
 			expect(out.commits.map((c: { sha: string }) => c.sha)).toContain(sha);
 			expect(out.commits.at(-1).route).toEqual({ by: "named", ticket: 12 });
-			expect(run([ticket(11), ticket(12)]).out).toContain(
+			expect(run([buildTicket(11), buildTicket(12)]).out).toContain(
 				"Uncited work  [named in #12's close]",
 			);
 		});
@@ -486,7 +501,9 @@ describe("spec-commits CLI", () => {
 			const landed = shaOf("HEAD");
 			expect(landed).not.toBe(named);
 			closeNaming(12, `Done in ${named.slice(0, 9)} (cherry-picked).`);
-			const out = JSON.parse(run([ticket(11), ticket(12)], ["--json"]).stdout);
+			const out = JSON.parse(
+				run([buildTicket(11), buildTicket(12)], ["--json"]).stdout,
+			);
 			expect(out.commits.at(-1)).toMatchObject({
 				sha: landed,
 				route: { by: "twin", ticket: 12, of: named },
@@ -502,7 +519,9 @@ describe("spec-commits CLI", () => {
 			git(["checkout", "-q", base]);
 			git(["cherry-pick", named]);
 			closeNaming(12, `Done in ${named.slice(0, 9)}.`);
-			const out = JSON.parse(run([ticket(11), ticket(12)], ["--json"]).stdout);
+			const out = JSON.parse(
+				run([buildTicket(11), buildTicket(12)], ["--json"]).stdout,
+			);
 			expect(out.commits.at(-1).route).toEqual({ by: "cites" });
 			expect(out.missing).toEqual([]);
 		});
@@ -514,7 +533,7 @@ describe("spec-commits CLI", () => {
 			const named = shaOf("HEAD");
 			git(["checkout", "-q", base]);
 			closeNaming(12, `Done in ${named.slice(0, 9)}.`);
-			const r = run([ticket(11), ticket(12)]);
+			const r = run([buildTicket(11), buildTicket(12)]);
 			expect(r.out).toContain(
 				`NOTE: #12's close names ${named.slice(0, 12)} Unlanded work, which HEAD holds under neither`,
 			);
@@ -532,7 +551,7 @@ describe("spec-commits CLI", () => {
 				cwd: repo,
 				env: {
 					...process.env,
-					...stub([ticket(11), ticket(12)]).env,
+					...stub([buildTicket(11), buildTicket(12)]).env,
 					WFC_GIT: fake.git,
 				},
 			});
@@ -555,7 +574,10 @@ describe("spec-commits CLI", () => {
 			];
 			comments[13] = comments[12];
 			const out = JSON.parse(
-				run([ticket(11), ticket(12), ticket(13, "open")], ["--json"]).stdout,
+				run(
+					[buildTicket(11), buildTicket(12), buildTicket(13, "open")],
+					["--json"],
+				).stdout,
 			);
 			expect(
 				out.commits
@@ -577,7 +599,9 @@ describe("spec-commits CLI", () => {
 				{ body: `Done in ${sha.slice(0, 9)}.` },
 				{ body: "Closing." },
 			];
-			const out = JSON.parse(run([ticket(11), ticket(12)], ["--json"]).stdout);
+			const out = JSON.parse(
+				run([buildTicket(11), buildTicket(12)], ["--json"]).stdout,
+			);
 			expect(out.commits.at(-1)).toMatchObject({
 				sha,
 				route: { by: "named", ticket: 12 },
@@ -586,37 +610,37 @@ describe("spec-commits CLI", () => {
 
 		it("does not report a census digest as a missing commit (#4087)", () => {
 			closeNaming(12, "HEAD holds `234707395d23d782` for the guard.");
-			const r = run([ticket(11), ticket(12)], ["--json"]);
+			const r = run([buildTicket(11), buildTicket(12)], ["--json"]);
 			expect(r.status).toBe(0);
 			expect(JSON.parse(r.stdout).missing).toEqual([]);
 		});
 
 		it("notes a sha-shaped word naming no commit in this clone, and passes over a hex word that is no sha", () => {
 			closeNaming(12, "Done in 0badc0de9 on landing; defaced.");
-			const r = run([ticket(11), ticket(12)], ["--json"]);
+			const r = run([buildTicket(11), buildTicket(12)], ["--json"]);
 			expect(JSON.parse(r.stdout).missing).toEqual([
 				{ ticket: 12, sha: "0badc0de9", subject: null },
 			]);
-			expect(run([ticket(11), ticket(12)]).out).toContain(
+			expect(run([buildTicket(11), buildTicket(12)]).out).toContain(
 				"NOTE: #12's close names 0badc0de9, which names no commit in this clone",
 			);
 		});
 	});
 
 	describe("an archive container under the spec (#4087)", () => {
-		const container = (state = "closed") => ({
-			...ticket(50, state),
+		const buildContainer = (state = "closed") => ({
+			...buildTicket(50, state),
 			title: "Archive: closed children of #10",
 		});
 
 		it("lists the commits its tickets cite and the shas their closes name, not the container", () => {
 			commit("u.js", "Uncited work", "2026-09-05T00:00:00Z");
 			const sha = git(["rev-parse", "HEAD"]).trim();
-			held[50] = [ticket(12), ticket(13)];
+			held[50] = [buildTicket(12), buildTicket(13)];
 			comments[13] = [
 				{ body: `Done in ${sha.slice(0, 9)}.\n\n**Door:** two-way.` },
 			];
-			const r = run([ticket(11), container()], ["--json"]);
+			const r = run([buildTicket(11), buildContainer()], ["--json"]);
 			expect(r.status).toBe(0);
 			const out = JSON.parse(r.stdout);
 			expect(out.tickets).toEqual([11, 12, 13]);
@@ -629,8 +653,8 @@ describe("spec-commits CLI", () => {
 		});
 
 		it("does not call an open container unfinished work", () => {
-			held[50] = [ticket(12)];
-			const r = run([ticket(11), container("open")], ["--json"]);
+			held[50] = [buildTicket(12)];
+			const r = run([buildTicket(11), buildContainer("open")], ["--json"]);
 			expect(r.status).toBe(0);
 			expect(JSON.parse(r.stdout).open).toEqual([]);
 		});
@@ -638,8 +662,8 @@ describe("spec-commits CLI", () => {
 		it("leaves a child alone titled as another map's container", () => {
 			const r = run(
 				[
-					ticket(11),
-					{ ...ticket(12), title: "Archive: closed children of #99" },
+					buildTicket(11),
+					{ ...buildTicket(12), title: "Archive: closed children of #99" },
 				],
 				["--json"],
 			);
@@ -649,17 +673,17 @@ describe("spec-commits CLI", () => {
 	});
 
 	describe("a child holding sub-issues under no archive title", () => {
-		const parent = (number: number, total: number, title: string) => ({
-			...ticket(number),
+		const buildParent = (number: number, total: number, title: string) => ({
+			...buildTicket(number),
 			title,
 			sub_issues_summary: { total },
 		});
 
 		it("names a hand-made container and how to list what it holds, not expanding it", () => {
-			held[50] = [ticket(12)];
+			held[50] = [buildTicket(12)];
 			const r = run([
-				ticket(11),
-				parent(50, 1, "Archival container for map #10's closed history"),
+				buildTicket(11),
+				buildParent(50, 1, "Archival container for map #10's closed history"),
 			]);
 			expect(r.status).toBe(0);
 			expect(r.stdout).toContain(
@@ -672,8 +696,11 @@ describe("spec-commits CLI", () => {
 		});
 
 		it("does not read a real sub-spec's tickets as the spec's own", () => {
-			held[12] = [ticket(13)];
-			const r = run([parent(12, 1, "Spec: a part of the work")], ["--json"]);
+			held[12] = [buildTicket(13)];
+			const r = run(
+				[buildParent(12, 1, "Spec: a part of the work")],
+				["--json"],
+			);
 			expect(r.status).toBe(0);
 			const out = JSON.parse(r.stdout);
 			expect(out.tickets).toEqual([12]);
@@ -683,9 +710,9 @@ describe("spec-commits CLI", () => {
 		});
 
 		it("names one inside the archive container, but not the container", () => {
-			held[50] = [parent(12, 2, "A ticket with follow-ups")];
+			held[50] = [buildParent(12, 2, "A ticket with follow-ups")];
 			const r = run(
-				[parent(50, 1, "Archive: closed children of #10")],
+				[buildParent(50, 1, "Archive: closed children of #10")],
 				["--json"],
 			);
 			expect(r.status).toBe(0);
@@ -695,7 +722,7 @@ describe("spec-commits CLI", () => {
 		});
 
 		it("does not call the spec decision-only while a child's sub-issues are unread", () => {
-			const r = run([parent(77, 3, "Hand-made")]);
+			const r = run([buildParent(77, 3, "Hand-made")]);
 			expect(r.status).toBe(0);
 			expect(r.stdout).toContain('NOTE: #77 "Hand-made" holds 3 sub-issue(s)');
 			expect(r.stdout).toContain("Read the sub-issues noted above");
@@ -703,7 +730,7 @@ describe("spec-commits CLI", () => {
 		});
 
 		it("notes nothing for a child GitHub counts as holding none", () => {
-			const r = run([parent(11, 0, "A plain ticket")], ["--json"]);
+			const r = run([buildParent(11, 0, "A plain ticket")], ["--json"]);
 			expect(r.status).toBe(0);
 			expect(JSON.parse(r.stdout).unexpanded).toEqual([]);
 		});
@@ -712,8 +739,8 @@ describe("spec-commits CLI", () => {
 	it("ignores a sub-issue filed in another repo", () => {
 		const r = run(
 			[
-				ticket(11),
-				ticket(12, "closed", "https://api.github.com/repos/o/there"),
+				buildTicket(11),
+				buildTicket(12, "closed", "https://api.github.com/repos/o/there"),
 			],
 			["--json"],
 		);

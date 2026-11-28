@@ -184,20 +184,20 @@ describe("staged_gate", () => {
 	const call = (mode: string, exit: string, advice = "") =>
 		`staged_gate demo ${mode} ${exit} 'docs/a.md' 'node check.js "$sg_dir/a.md"' ${shellQuote(advice)}`;
 
-	const withChecker = (code: number) => ({
+	const buildWithChecker = (code: number) => ({
 		committed: { "check.js": checker(code), "docs/a.md": "old\n" },
 		staged: { "docs/a.md": "INDEX\n" },
 	});
 
 	it("passes a green check silently in hold mode", () => {
-		const r = run(call("hold", "status"), withChecker(0));
+		const r = run(call("hold", "status"), buildWithChecker(0));
 
 		expect(r.code).toBe(0);
 		expect(r.output).toBe("");
 	});
 
 	it("lets a green check speak in live mode", () => {
-		expect(run(call("live", "status"), withChecker(0)).output).toContain(
+		expect(run(call("live", "status"), buildWithChecker(0)).output).toContain(
 			"CHECK-RAN",
 		);
 	});
@@ -205,7 +205,7 @@ describe("staged_gate", () => {
 	it("replays the held output and the advice on a failure", () => {
 		const r = run(
 			call("hold", "status", "  Fix: do the thing."),
-			withChecker(1),
+			buildWithChecker(1),
 		);
 
 		expect(r.code).toBe(1);
@@ -214,11 +214,11 @@ describe("staged_gate", () => {
 	});
 
 	it("refuses with the checker's own code, keeping BROKEN distinguishable", () => {
-		expect(run(call("hold", "status"), withChecker(2)).code).toBe(2);
+		expect(run(call("hold", "status"), buildWithChecker(2)).code).toBe(2);
 	});
 
 	it("refuses with the literal code when one is declared", () => {
-		expect(run(call("hold", "1"), withChecker(2)).code).toBe(1);
+		expect(run(call("hold", "1"), buildWithChecker(2)).code).toBe(1);
 	});
 
 	it("warns and passes when the blob is not in the index, naming the check and the path, without running", () => {
@@ -258,7 +258,7 @@ describe("staged_gate", () => {
 	it("returns cleanly from a green check rather than tripping sh -e", () => {
 		const r = run(
 			`${call("hold", "status")}\necho REACHED-THE-NEXT-GATE`,
-			withChecker(0),
+			buildWithChecker(0),
 		);
 
 		expect(r.code).toBe(0);

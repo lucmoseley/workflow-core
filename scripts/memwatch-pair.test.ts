@@ -696,7 +696,7 @@ describe.skipIf(!hasProc || !present).concurrent("memwatch minute line", () => {
 describe.skipIf(!hasProc || !present).concurrent("memwatch CPU trigger", () => {
 	const cpuLog = () =>
 		path.join(tmp, `cpu-${Math.random().toString(36).slice(2)}.log`);
-	const cpuEnv = (log: string, env: Record<string, string>) => ({
+	const buildCpuEnv = (log: string, env: Record<string, string>) => ({
 		...baseEnv,
 		MEMWATCH_LOG: log,
 		MEMWATCH_INTERVAL: "1",
@@ -708,7 +708,7 @@ describe.skipIf(!hasProc || !present).concurrent("memwatch CPU trigger", () => {
 		{ until }: { until: RegExp },
 	) {
 		const log = cpuLog();
-		const child = spawn("bash", [MEMWATCH], { env: cpuEnv(log, env) });
+		const child = spawn("bash", [MEMWATCH], { env: buildCpuEnv(log, env) });
 		const read = () => (fs.existsSync(log) ? fs.readFileSync(log, "utf8") : "");
 		const deadline = Date.now() + WAIT_BOUND_MS;
 		while (Date.now() < deadline && !until.test(read()))
@@ -738,7 +738,7 @@ describe.skipIf(!hasProc || !present).concurrent("memwatch CPU trigger", () => {
 	it("stays silent below its threshold rather than logging every pass", async () => {
 		const log = cpuLog();
 		const alive = await loopPasses(
-			cpuEnv(log, { MEMWATCH_CPU_THRESHOLD_PCT: "99999" }),
+			buildCpuEnv(log, { MEMWATCH_CPU_THRESHOLD_PCT: "99999" }),
 			`${log}.minute`,
 			3,
 		);
@@ -1007,7 +1007,7 @@ describe.skipIf(!hasScope).concurrent("memwatch process runaway", () => {
 			runaway: path.join(tmp, `runaway-${id}.jsonl`),
 		};
 	};
-	const quietEnv = (log: string, runaway: string, only: string) => ({
+	const buildQuietEnv = (log: string, runaway: string, only: string) => ({
 		...baseEnv,
 		MEMWATCH_LOG: log,
 		MEMWATCH_RUNAWAY_LOG: runaway,
@@ -1020,7 +1020,7 @@ describe.skipIf(!hasScope).concurrent("memwatch process runaway", () => {
 	});
 	const firePass = (log: string, runaway: string, only: string) =>
 		memwatch({
-			...quietEnv(log, runaway, only),
+			...buildQuietEnv(log, runaway, only),
 			MEMWATCH_ONCE: "1",
 			MEMWATCH_RUNAWAY_WINDOW_S: "0",
 		});
@@ -1065,7 +1065,7 @@ describe.skipIf(!hasScope).concurrent("memwatch process runaway", () => {
 			await inScope(`exec bash ${shellQuote(chain)} ${only}`, async () => {
 				await loopUntil(
 					{
-						...quietEnv(log, runaway, only),
+						...buildQuietEnv(log, runaway, only),
 						MEMWATCH_RUNAWAY_WINDOW_S: "2",
 					},
 					() => firings(runaway).length > 0,
@@ -1096,7 +1096,7 @@ describe.skipIf(!hasScope).concurrent("memwatch process runaway", () => {
 				() =>
 					loopUntil(
 						{
-							...quietEnv(log, runaway, argv),
+							...buildQuietEnv(log, runaway, argv),
 							MEMWATCH_RUNAWAY_WINDOW_S: "1",
 						},
 						() => firings(runaway).length > 1,
@@ -1120,7 +1120,7 @@ describe.skipIf(!hasScope).concurrent("memwatch process runaway", () => {
 				async () => {
 					await loopPasses(
 						{
-							...quietEnv(log, runaway, seconds),
+							...buildQuietEnv(log, runaway, seconds),
 							MEMWATCH_RUNAWAY_WINDOW_S: "0",
 						},
 						`${runaway}.minute`,
@@ -1142,7 +1142,7 @@ describe.skipIf(!hasScope).concurrent("memwatch process runaway", () => {
 		async () => {
 			const { log, runaway } = logs();
 			const env = {
-				...quietEnv(log, runaway, `no-process-holds-${marker}`),
+				...buildQuietEnv(log, runaway, `no-process-holds-${marker}`),
 				MEMWATCH_RUNAWAY_PROCS: "300",
 				MEMWATCH_RUNAWAY_WINDOW_S: "2",
 				MEMWATCH_PROCS_READINGS: "500 500 0 500",

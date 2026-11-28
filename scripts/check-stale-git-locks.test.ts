@@ -30,13 +30,13 @@ const lock = (rel: string, ageMs: number) => {
 	return at;
 };
 
-const env = () => ({
+const buildEnv = () => ({
 	...process.env,
 	CLAUDE_PROJECT_DIR: repo,
 	GITHUB_ACTIONS: "",
 });
 const run = (args: string[] = []) =>
-	runInProcess(SCRIPT, args, { cwd: repo, env: env() });
+	runInProcess(SCRIPT, args, { cwd: repo, env: buildEnv() });
 
 describe("stale git locks (#1193)", () => {
 	it("names a stale logs/HEAD.lock with its recovery, and leaves it on disk", () => {
@@ -81,7 +81,7 @@ describe("stale git locks (#1193)", () => {
 		lock("logs/HEAD.lock", 2 * HOUR);
 		const r = await runInProcessAsync(STATUS, ["--only", "git-locks"], {
 			cwd: repo,
-			env: env(),
+			env: buildEnv(),
 		});
 		expect(r.status).toBe(0);
 		expect(r.stdout).toContain("logs/HEAD.lock");

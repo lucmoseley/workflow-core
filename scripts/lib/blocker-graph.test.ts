@@ -208,7 +208,7 @@ describe("a foreign number shared with a served issue", () => {
 describe("what an issue inherits from what it holds out (#3222)", () => {
 	const urgentOf = (graph: unknown, urgent: number[]) =>
 		inheritance(graph, { urgent: (n: number) => urgent.includes(n) });
-	const own = (number: number) => ({ repo: OWN, number });
+	const buildOwn = (number: number) => ({ repo: OWN, number });
 
 	it("passes a tier along a blocker chain, its depth the longest path", async () => {
 		const { graph } = await graphOf({
@@ -217,7 +217,7 @@ describe("what an issue inherits from what it holds out (#3222)", () => {
 			3: { deps: [`${OWN}#1`] },
 			4: { deps: [`${OWN}#3`] },
 		});
-		expect(urgentOf(graph, [4])(own(1))).toEqual({
+		expect(urgentOf(graph, [4])(buildOwn(1))).toEqual({
 			via: { urgent: { number: 4, path: ["#3", "#4"] } },
 			depth: 2,
 		});
@@ -229,7 +229,7 @@ describe("what an issue inherits from what it holds out (#3222)", () => {
 			2: { deps: [`${OWN}#1`, `${OWN}#3`] },
 			3: { deps: [`${OWN}#2`] },
 		});
-		expect(urgentOf(graph, [3])(own(1))).toEqual({
+		expect(urgentOf(graph, [3])(buildOwn(1))).toEqual({
 			via: { urgent: { number: 3, path: ["#2", "#3"] } },
 			depth: 2,
 		});
@@ -253,7 +253,7 @@ describe("what an issue inherits from what it holds out (#3222)", () => {
 		]) {
 			const of = urgentOf(graph, [5]);
 			for (const n of order)
-				expect(of(own(n))).toEqual(want[n as keyof typeof want]);
+				expect(of(buildOwn(n))).toEqual(want[n as keyof typeof want]);
 		}
 	});
 
@@ -264,7 +264,7 @@ describe("what an issue inherits from what it holds out (#3222)", () => {
 			5: {},
 		});
 		expect(reachOf(graph, 1)).toBe(2);
-		expect(urgentOf(graph, [5])(own(1))).toEqual({
+		expect(urgentOf(graph, [5])(buildOwn(1))).toEqual({
 			via: { urgent: { number: 5, path: ["#2", "#5"] } },
 			depth: 2,
 		});
@@ -277,7 +277,7 @@ describe("what an issue inherits from what it holds out (#3222)", () => {
 			3: {},
 		});
 		expect(reachOf(graph, 1)).toBe(2);
-		expect(urgentOf(graph, [])(own(1)).depth).toBe(2);
+		expect(urgentOf(graph, [])(buildOwn(1)).depth).toBe(2);
 	});
 
 	it("stays finite on a parent cycle, counting both members in reach and none outside it in depth", async () => {
@@ -286,7 +286,7 @@ describe("what an issue inherits from what it holds out (#3222)", () => {
 			2: { parent: 1 },
 		});
 		expect(reachOf(graph, 1)).toBe(2);
-		expect(urgentOf(graph, [])(own(1)).depth).toBe(0);
+		expect(urgentOf(graph, [])(buildOwn(1)).depth).toBe(0);
 		expect(closesOf(graph, 1)).toBe(1);
 	});
 
@@ -297,7 +297,7 @@ describe("what an issue inherits from what it holds out (#3222)", () => {
 			3: { parent: 1 },
 			5: {},
 		});
-		expect(urgentOf(graph, [5])(own(3))).toEqual({
+		expect(urgentOf(graph, [5])(buildOwn(3))).toEqual({
 			via: { urgent: { number: 5, path: ["#1", "#2", "#5"] } },
 			depth: 3,
 		});

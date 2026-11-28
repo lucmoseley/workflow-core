@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 const { SWEEPS_JUDGED, collect, judge } = require("./file-ci-time.js");
 
 type Rows = Record<string, number | null>;
-const sweep = (run: string, rows: Rows) => ({
+const buildSweep = (run: string, rows: Rows) => ({
 	run,
 	rows: Object.entries(rows).map(([file, seconds]) => ({ file, seconds })),
 });
@@ -13,9 +13,9 @@ const sweep = (run: string, rows: Rows) => ({
 describe("judge", () => {
 	it("names a file whose median of three is over the limit, slowest first, and not one at it", () => {
 		const v = judge([
-			sweep("3", { a: 61, b: 200, c: 60, d: 10 }),
-			sweep("2", { a: 90, b: 70, c: 60, d: 300 }),
-			sweep("1", { a: 10, b: 80, c: 99, d: 20 }),
+			buildSweep("3", { a: 61, b: 200, c: 60, d: 10 }),
+			buildSweep("2", { a: 90, b: 70, c: 60, d: 300 }),
+			buildSweep("1", { a: 10, b: 80, c: 99, d: 20 }),
 		]);
 		expect(v.judged).toBe(true);
 		expect(
@@ -36,10 +36,10 @@ describe("judge", () => {
 
 	it("judges a file missing from a sweep on the latest three sweeps it ran in", () => {
 		const v = judge([
-			sweep("4", { a: 100, b: 1 }),
-			sweep("3", { b: 1 }),
-			sweep("2", { a: 100, b: 1 }),
-			sweep("1", { a: 10, b: 1 }),
+			buildSweep("4", { a: 100, b: 1 }),
+			buildSweep("3", { b: 1 }),
+			buildSweep("2", { a: 100, b: 1 }),
+			buildSweep("1", { a: 10, b: 1 }),
 		]);
 		expect(v.over).toEqual([
 			{
@@ -57,9 +57,9 @@ describe("judge", () => {
 
 	it("leaves a file with fewer than three readings unjudged, and an untimed row is no reading", () => {
 		const v = judge([
-			sweep("3", { a: 500, b: 1 }),
-			sweep("2", { a: null, b: 1 }),
-			sweep("1", { b: 1 }),
+			buildSweep("3", { a: 500, b: 1 }),
+			buildSweep("2", { a: null, b: 1 }),
+			buildSweep("1", { b: 1 }),
 		]);
 		expect(v.over).toEqual([]);
 		expect(v.unjudged).toEqual([
@@ -73,17 +73,19 @@ describe("judge", () => {
 
 	it("drops a file timed in none of the latest three sweeps", () => {
 		const v = judge([
-			sweep("4", { b: 1 }),
-			sweep("3", { b: 1 }),
-			sweep("2", { b: 1 }),
-			sweep("1", { gone: 500 }),
+			buildSweep("4", { b: 1 }),
+			buildSweep("3", { b: 1 }),
+			buildSweep("2", { b: 1 }),
+			buildSweep("1", { gone: 500 }),
 		]);
 		expect(v.over).toEqual([]);
 		expect(v.unjudged).toEqual([]);
 	});
 
 	it(`judges nothing with fewer than ${SWEEPS_JUDGED} sweeps`, () => {
-		expect(judge([sweep("2", { a: 500 }), sweep("1", { a: 500 })])).toEqual({
+		expect(
+			judge([buildSweep("2", { a: 500 }), buildSweep("1", { a: 500 })]),
+		).toEqual({
 			judged: false,
 			runs: ["2", "1"],
 		});
@@ -98,7 +100,7 @@ describe("collect", () => {
 			read: (run: string) => {
 				asked.push(run);
 				const rows = sweeps[run];
-				return rows ? sweep(run, rows) : null;
+				return rows ? buildSweep(run, rows) : null;
 			},
 		};
 	};

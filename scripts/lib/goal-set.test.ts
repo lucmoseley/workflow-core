@@ -10,7 +10,7 @@ const { resolveGoal } = require("./goal-set.js");
 const { goalRefRepo } = require("./goal-ref-repo.js");
 
 const OWN = "o/r";
-const issue = (number: number, parent: number | string | null = null) => ({
+const buildIssue = (number: number, parent: number | string | null = null) => ({
 	number,
 	parent:
 		typeof parent === "number"
@@ -20,7 +20,13 @@ const issue = (number: number, parent: number | string | null = null) => ({
 const numbers = (issues: { number: number }[]) => issues.map((i) => i.number);
 
 describe("a drain goal's members (#3866)", () => {
-	const map = [issue(1), issue(2, 1), issue(3, 2), issue(4), issue(5, 4)];
+	const map = [
+		buildIssue(1),
+		buildIssue(2, 1),
+		buildIssue(3, 2),
+		buildIssue(4),
+		buildIssue(5, 4),
+	];
 	const drained = (
 		issues: { number: number; parent: string | null }[],
 		ref: { repo: string; number: number },
@@ -39,22 +45,27 @@ describe("a drain goal's members (#3866)", () => {
 	});
 
 	it("takes a child filed since under a descendant, the goal unchanged", () => {
-		const later = [...map, issue(6, 2)];
+		const later = [...map, buildIssue(6, 2)];
 		expect(drained(later, { repo: OWN, number: 1 })).toEqual([2, 3, 6]);
 	});
 
 	it("drains a child whose parent is another repo's issue, and not one in a third repo sharing its number", () => {
 		const issues = [
-			issue(7, "https://api.github.com/repos/o/manta/issues/40"),
-			issue(8, 7),
-			issue(9, "https://api.github.com/repos/o/z/issues/40"),
+			buildIssue(7, "https://api.github.com/repos/o/manta/issues/40"),
+			buildIssue(8, 7),
+			buildIssue(9, "https://api.github.com/repos/o/z/issues/40"),
 		];
 		expect(drained(issues, { repo: "o/manta", number: 40 })).toEqual([7, 8]);
 	});
 });
 
 describe("resolveGoal (#4382)", () => {
-	const map = [issue(1), issue(2, 1), issue(3, 2), issue(5)].map((i) => ({
+	const map = [
+		buildIssue(1),
+		buildIssue(2, 1),
+		buildIssue(3, 2),
+		buildIssue(5),
+	].map((i) => ({
 		...i,
 		title: `t${i.number}`,
 	}));

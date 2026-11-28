@@ -32,7 +32,7 @@ afterEach(() => {
 	fs.rmSync(dir, { recursive: true, force: true });
 });
 
-function runEnv(): Record<string, string | undefined> {
+function buildRunEnv(): Record<string, string | undefined> {
 	return {
 		...process.env,
 		WFC_PROC: procRoot,
@@ -68,7 +68,7 @@ async function watch(timeoutSeconds: number) {
 	const r = await runInProcessAsync(
 		SCRIPT,
 		["--watch", "--timeout-seconds", String(timeoutSeconds), "--json"],
-		{ env: runEnv() },
+		{ env: buildRunEnv() },
 	);
 	return { ...r, reading: r.stdout ? JSON.parse(r.stdout) : null };
 }
@@ -259,14 +259,14 @@ describe("a spawn line split across two reads (mantahostels#2588)", () => {
 		const r = await runInProcessAsync(
 			SCRIPT,
 			["--watch", "--timeout-seconds", "1"],
-			{ env: runEnv() },
+			{ env: buildRunEnv() },
 		);
 		expect(r.status).toBe(1);
 		fs.rmSync(log);
 		const r2 = await runInProcessAsync(
 			SCRIPT,
 			["--watch", "--timeout-seconds", "1"],
-			{ env: runEnv() },
+			{ env: buildRunEnv() },
 		);
 		expect(r2.status).toBe(2);
 		expect(r2.stderr).toContain("no daemon.log");
@@ -277,11 +277,11 @@ describe("the script itself (mantahostels#2588)", () => {
 	it("refuses --watch and --probe together, and refuses neither, each with usage on stderr", async () => {
 		fs.writeFileSync(logA(), "");
 		const both = await runInProcessAsync(SCRIPT, ["--watch", "--probe"], {
-			env: runEnv(),
+			env: buildRunEnv(),
 		});
 		expect(both.status).toBe(2);
 		expect(both.stderr).toContain("usage:");
-		const neither = await runInProcessAsync(SCRIPT, [], { env: runEnv() });
+		const neither = await runInProcessAsync(SCRIPT, [], { env: buildRunEnv() });
 		expect(neither.status).toBe(2);
 		expect(neither.stderr).toContain("usage:");
 	});
@@ -292,7 +292,7 @@ describe("the script itself (mantahostels#2588)", () => {
 			const r = await runInProcessAsync(
 				SCRIPT,
 				["--watch", "--timeout-seconds", bad],
-				{ env: runEnv() },
+				{ env: buildRunEnv() },
 			);
 			expect(r.status).toBe(2);
 			expect(r.stderr).toContain("--timeout-seconds must be a positive number");
@@ -302,7 +302,7 @@ describe("the script itself (mantahostels#2588)", () => {
 	it("refuses a --prompt with no value before any probe launches", async () => {
 		fs.writeFileSync(logA(), "");
 		const r = await runInProcessAsync(SCRIPT, ["--probe", "--prompt"], {
-			env: runEnv(),
+			env: buildRunEnv(),
 		});
 		expect(r.status).toBe(2);
 		expect(r.stderr).toMatch(/^--prompt needs a value\n/);
@@ -312,7 +312,7 @@ describe("the script itself (mantahostels#2588)", () => {
 		const r = await runInProcessAsync(
 			SCRIPT,
 			["--watch", "--timeout-seconds", "600"],
-			{ env: runEnv() },
+			{ env: buildRunEnv() },
 		);
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain("no daemon.log");
@@ -323,7 +323,7 @@ describe("the script itself (mantahostels#2588)", () => {
 		const r = await runInProcessAsync(
 			SCRIPT,
 			["--watch", "--timeout-seconds", "1"],
-			{ env: runEnv() },
+			{ env: buildRunEnv() },
 		);
 		expect(r.status).toBe(1);
 		expect(r.stderr).toContain("no spare was spawned");
@@ -338,7 +338,7 @@ describe("the script itself (mantahostels#2588)", () => {
 		const r = await runInProcessAsync(
 			SCRIPT,
 			["--watch", "--timeout-seconds", "20"],
-			{ env: runEnv() },
+			{ env: buildRunEnv() },
 		);
 		expect(r.status).toBe(0);
 		expect(r.stdout).toContain("pty-host pid       2000");
@@ -373,7 +373,7 @@ describe("the probe's auth (#2236)", () => {
 		);
 		fs.writeFileSync(logA(), "");
 		return runInProcessAsync(SCRIPT, ["--probe", "--timeout-seconds", "1"], {
-			env: { ...runEnv(), WFC_CLAUDE_BIN: stub, ...env },
+			env: { ...buildRunEnv(), WFC_CLAUDE_BIN: stub, ...env },
 		});
 	};
 

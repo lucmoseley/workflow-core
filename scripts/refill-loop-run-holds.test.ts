@@ -572,7 +572,7 @@ if (payload.tool_name === "Bash" && !fs.existsSync(${JSON.stringify(healed())}))
 				);
 			};
 			const isResume = (line: string) => line.startsWith("--bg");
-			const launch = (job: string, issue: number) => ({
+			const buildLaunch = (job: string, issue: number) => ({
 				root: repo,
 				issues: [issue],
 				prompt: `/implement ${issue}`,
@@ -590,7 +590,9 @@ if (payload.tool_name === "Bash" && !fs.existsSync(${JSON.stringify(healed())}))
 				seedLockedOut("job8");
 				fs.writeFileSync(
 					stateFile(),
-					JSON.stringify({ launches: [launch("job7", 7), launch("job8", 8)] }),
+					JSON.stringify({
+						launches: [buildLaunch("job7", 7), buildLaunch("job8", 8)],
+					}),
 				);
 				writeClaudeStub(at("claude"), [
 					buildAgentsBranch([

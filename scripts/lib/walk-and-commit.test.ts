@@ -330,7 +330,10 @@ describe("walkAndCommit", () => {
 
 	describe("in an adopter whose guard-registry gate refuses an expired anchor (#4078)", () => {
 		const checker = path.join(__dirname, "..", "check-guard-registry.js");
-		const checkerEnv = () => ({ ...process.env, CLAUDE_PROJECT_DIR: root });
+		const buildCheckerEnv = () => ({
+			...process.env,
+			CLAUDE_PROJECT_DIR: root,
+		});
 
 		function leaveOlderRelease({ anchored }: { anchored: boolean }) {
 			fs.rmSync(path.join(root, ".husky/post-merge"));
@@ -338,7 +341,7 @@ describe("walkAndCommit", () => {
 			if (anchored) {
 				const review = runInProcess(checker, ["--review", "--sole-writer"], {
 					cwd: root,
-					env: checkerEnv(),
+					env: buildCheckerEnv(),
 				});
 				expect(review.status).toBe(0);
 			}

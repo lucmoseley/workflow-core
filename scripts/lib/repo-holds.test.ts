@@ -783,7 +783,7 @@ describe("the probe hold (#3860)", () => {
 	});
 
 	describe("attachProbeParks (#4226)", () => {
-		const launch = (jobId: string, since: number) => ({
+		const buildLaunch = (jobId: string, since: number) => ({
 			root: repo,
 			issues: [7],
 			prompt: "/implement 7",
@@ -799,7 +799,10 @@ describe("the probe hold (#3860)", () => {
 			serve();
 			breakHead();
 			const { broken } = tick();
-			const launches = [launch("job7", NOW), launch("job6", NOW - MIN)];
+			const launches = [
+				buildLaunch("job7", NOW),
+				buildLaunch("job6", NOW - MIN),
+			];
 			const lines: string[] = [];
 
 			for (const _ of [1, 2])

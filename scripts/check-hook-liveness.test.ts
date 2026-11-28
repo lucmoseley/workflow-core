@@ -2286,7 +2286,7 @@ describe("check-hook-liveness — the detached run record", () => {
 		return at;
 	}
 
-	const dead = (deaths: number) => ({
+	const buildDead = (deaths: number) => ({
 		deaths,
 		lastFinishedAt: new Date(Date.now() - 3_600_000).toISOString(),
 	});
@@ -2300,7 +2300,7 @@ describe("check-hook-liveness — the detached run record", () => {
 	});
 
 	it("says nothing about a job still short of the reporting floor", () => {
-		detachedRun(dir, { "prune-markers": dead(2) });
+		detachedRun(dir, { "prune-markers": buildDead(2) });
 
 		const { out, status } = run("--only", "detached");
 
@@ -2310,7 +2310,7 @@ describe("check-hook-liveness — the detached run record", () => {
 	});
 
 	it("reports a job that has reached the floor, and how to run it in front of you", () => {
-		detachedRun(dir, { "prune-markers": dead(3) });
+		detachedRun(dir, { "prune-markers": buildDead(3) });
 
 		const { out, status } = run("--only", "detached");
 
@@ -2342,7 +2342,7 @@ describe("check-hook-liveness — the detached run record", () => {
 	});
 
 	it("reads the record of a plan other than the one running", () => {
-		detachedRun(second, { "retire-stale-containers": dead(5) });
+		detachedRun(second, { "retire-stale-containers": buildDead(5) });
 
 		const { out } = runUnder(dir, "--only", "detached");
 
@@ -2374,7 +2374,7 @@ describe("check-hook-liveness — the detached run record", () => {
 	});
 
 	it("says so rather than guessing where the job is not one it knows", () => {
-		detachedRun(dir, { "some-old-job": dead(3) });
+		detachedRun(dir, { "some-old-job": buildDead(3) });
 
 		const { out, status } = run("--only", "detached");
 
@@ -2386,7 +2386,7 @@ describe("check-hook-liveness — the detached run record", () => {
 	});
 
 	it("stays silent where a plan's config dir is a plain file, not a directory", () => {
-		detachedRun(dir, { "prune-markers": dead(1) });
+		detachedRun(dir, { "prune-markers": buildDead(1) });
 		const notADir = path.join(path.dirname(dir), "plan-is-a-file");
 		fs.writeFileSync(notADir, "");
 
@@ -2402,7 +2402,7 @@ describe("check-hook-liveness — the detached run record", () => {
 	});
 
 	it("is on both default surfaces, not only under --only", () => {
-		detachedRun(dir, { "prune-markers": dead(3) });
+		detachedRun(dir, { "prune-markers": buildDead(3) });
 
 		const notify = run("--notify");
 		expect(notify.stdout).toContain("the detached prune-markers recorded in");
@@ -2414,8 +2414,8 @@ describe("check-hook-liveness — the detached run record", () => {
 	});
 
 	it("reports a dead job under every config dir it can read, not just the first", () => {
-		detachedRun(dir, { "prune-markers": dead(3) });
-		detachedRun(second, { "retire-stale-containers": dead(4) });
+		detachedRun(dir, { "prune-markers": buildDead(3) });
+		detachedRun(second, { "retire-stale-containers": buildDead(4) });
 
 		const { out, status } = run("--only", "detached");
 
@@ -2425,7 +2425,7 @@ describe("check-hook-liveness — the detached run record", () => {
 	});
 
 	it("says a dead job once under --notify, not at every session start", () => {
-		detachedRun(dir, { "prune-markers": dead(3) });
+		detachedRun(dir, { "prune-markers": buildDead(3) });
 
 		expect(run("--notify", "--only", "detached").stdout).toContain(
 			"the detached prune-markers",
@@ -2436,12 +2436,12 @@ describe("check-hook-liveness — the detached run record", () => {
 	});
 
 	it("speaks again under --notify when a second job joins the set", () => {
-		detachedRun(dir, { "prune-markers": dead(3) });
+		detachedRun(dir, { "prune-markers": buildDead(3) });
 		run("--notify", "--only", "detached");
 
 		detachedRun(dir, {
-			"prune-markers": dead(4),
-			"retire-stale-containers": dead(3),
+			"prune-markers": buildDead(4),
+			"retire-stale-containers": buildDead(3),
 		});
 
 		expect(run("--notify", "--only", "detached").stdout).toContain(
@@ -2450,14 +2450,14 @@ describe("check-hook-liveness — the detached run record", () => {
 	});
 
 	it("says a fault again when its record goes away and comes back identical", () => {
-		detachedRun(dir, { "prune-markers": dead(3) });
+		detachedRun(dir, { "prune-markers": buildDead(3) });
 		expect(run("--notify", "--only", "detached").stdout).toContain(
 			"the detached prune-markers",
 		);
 
 		fs.rmSync(path.join(dir, "wfc-detached-run.json"));
 		run("--notify", "--only", "detached");
-		detachedRun(dir, { "prune-markers": dead(3) });
+		detachedRun(dir, { "prune-markers": buildDead(3) });
 
 		expect(run("--notify", "--only", "detached").stdout).toContain(
 			"the detached prune-markers",
@@ -2465,7 +2465,7 @@ describe("check-hook-liveness — the detached run record", () => {
 	});
 
 	it("stays silent when its record goes unreadable and comes back with the same fault", () => {
-		const at = detachedRun(dir, { "prune-markers": dead(3) });
+		const at = detachedRun(dir, { "prune-markers": buildDead(3) });
 		expect(run("--notify", "--only", "detached").stdout).toContain(
 			"the detached prune-markers",
 		);
@@ -2486,8 +2486,10 @@ describe("check-hook-liveness — the detached run record", () => {
 	});
 
 	it("still dedupes a dead job while another plan's record is unreadable", () => {
-		detachedRun(dir, { "prune-markers": dead(3) });
-		const other = detachedRun(second, { "retire-stale-containers": dead(3) });
+		detachedRun(dir, { "prune-markers": buildDead(3) });
+		const other = detachedRun(second, {
+			"retire-stale-containers": buildDead(3),
+		});
 		fs.chmodSync(other, 0o000);
 		try {
 			expect(run("--notify", "--only", "detached").stdout).toContain(
@@ -2502,7 +2504,7 @@ describe("check-hook-liveness — the detached run record", () => {
 	});
 
 	it("clears the stamp on a record read whole and found to be the wrong shape", () => {
-		detachedRun(dir, { "prune-markers": dead(3) });
+		detachedRun(dir, { "prune-markers": buildDead(3) });
 		expect(run("--notify", "--only", "detached").stdout).toContain(
 			"the detached prune-markers",
 		);
@@ -2512,7 +2514,7 @@ describe("check-hook-liveness — the detached run record", () => {
 			"not an object keyed by job",
 		);
 
-		detachedRun(dir, { "prune-markers": dead(3) });
+		detachedRun(dir, { "prune-markers": buildDead(3) });
 		expect(run("--notify", "--only", "detached").stdout).toContain(
 			"the detached prune-markers",
 		);

@@ -2562,7 +2562,7 @@ describe("Section B pointer shape", () => {
 	describe("the Retired vocabulary bullet's phrase count", () => {
 		const retired2 =
 			"- **Retired vocabulary:** 2 phrases, in `docs/doc-map-retired-vocabulary.json`.";
-		const vocabOf = (n: number) => ({
+		const buildVocabOf = (n: number) => ({
 			literal: `phrase ${n}`,
 		});
 
@@ -2570,7 +2570,9 @@ describe("Section B pointer shape", () => {
 			fixture(entry("B1", pointer(1), retired2), {
 				B1: { paths: [{ path: "docs/notes.md" }] },
 			});
-			writeRetiredVocabulary({ B1: { phrases: [vocabOf(1), vocabOf(2)] } });
+			writeRetiredVocabulary({
+				B1: { phrases: [buildVocabOf(1), buildVocabOf(2)] },
+			});
 			expect(check().status).toBe(0);
 		});
 
@@ -2579,7 +2581,7 @@ describe("Section B pointer shape", () => {
 				B1: { paths: [{ path: "docs/notes.md" }] },
 			});
 			writeRetiredVocabulary({
-				B1: { phrases: [vocabOf(1), vocabOf(2), vocabOf(3)] },
+				B1: { phrases: [buildVocabOf(1), buildVocabOf(2), buildVocabOf(3)] },
 			});
 			const r = check();
 			expect(r.status).toBe(1);
@@ -2601,7 +2603,7 @@ describe("Section B pointer shape", () => {
 				),
 				{ B1: { paths: [{ path: "docs/notes.md" }] } },
 			);
-			writeRetiredVocabulary({ B1: { phrases: [vocabOf(1)] } });
+			writeRetiredVocabulary({ B1: { phrases: [buildVocabOf(1)] } });
 			const r = check();
 			expect(r.status).toBe(1);
 			expect(r.out).toContain(
@@ -2613,7 +2615,7 @@ describe("Section B pointer shape", () => {
 			fixture(entry("B1", pointer(1), retired2), {
 				B1: { paths: [{ path: "docs/notes.md" }] },
 			});
-			writeRetiredVocabulary({ B9: { phrases: [vocabOf(1)] } });
+			writeRetiredVocabulary({ B9: { phrases: [buildVocabOf(1)] } });
 			const r = check();
 			expect(r.status).toBe(0);
 		});
@@ -4320,7 +4322,7 @@ describe("Section A render agreement", () => {
 	const header = "| Path | Role | Class | Update route | Consumes |";
 	const sep = "|---|---|---|---|---|";
 
-	const sidecarEntry = (over: Record<string, unknown> = {}) => ({
+	const buildSidecarEntry = (over: Record<string, unknown> = {}) => ({
 		section: "Docs",
 		class: "source-of-truth",
 		classQualifier: null,
@@ -4358,14 +4360,17 @@ describe("Section A render agreement", () => {
 		"| `docs/notes.md` | Notes | `source-of-truth` | Direct | — |",
 	];
 
-	const sidecar = (over: Record<string, unknown> = {}) => ({
-		"CLAUDE.md": sidecarEntry(),
-		"docs/doc-map.md": sidecarEntry(),
-		"docs/notes.md": sidecarEntry(),
+	const buildSidecar = (over: Record<string, unknown> = {}) => ({
+		"CLAUDE.md": buildSidecarEntry(),
+		"docs/doc-map.md": buildSidecarEntry(),
+		"docs/notes.md": buildSidecarEntry(),
 		...over,
 	});
 
-	const setUp = (rows: string[], data: Record<string, unknown> = sidecar()) => {
+	const setUp = (
+		rows: string[],
+		data: Record<string, unknown> = buildSidecar(),
+	) => {
 		track(MAP, renderedMap(rows));
 		writeClasses(data);
 		writeRestatements({ B1: { paths: [{ path: "docs/notes.md" }] } });
@@ -4462,7 +4467,7 @@ describe("Section A render agreement", () => {
 
 	it("names a sidecar key §A has no row for", () => {
 		track("docs/extra.md");
-		setUp(rendered, sidecar({ "docs/extra.md": sidecarEntry() }));
+		setUp(rendered, buildSidecar({ "docs/extra.md": buildSidecarEntry() }));
 		const r = check();
 		expect(r.status).toBe(1);
 		expect(r.out).toContain("docs/extra.md — row missing");
@@ -4472,7 +4477,7 @@ describe("Section A render agreement", () => {
 		track("docs/research/a.md");
 		track("docs/research/b.md");
 		const listed = (over: Record<string, unknown> = {}) =>
-			sidecarEntry({
+			buildSidecarEntry({
 				section: "Research runs",
 				class: "free-edit",
 				...over,
@@ -4506,7 +4511,7 @@ describe("Section A render agreement", () => {
 			].join("\n"),
 		);
 		writeClasses(
-			sidecar({
+			buildSidecar({
 				"docs/research/a.md": listed(),
 				"docs/research/b.md": listed(),
 			}),
@@ -4541,7 +4546,7 @@ describe("Section A render agreement", () => {
 		setUp(rendered);
 		write(
 			CLASSES,
-			JSON.stringify({ "CLAUDE.md": sidecarEntry({ section: 7 }) }),
+			JSON.stringify({ "CLAUDE.md": buildSidecarEntry({ section: 7 }) }),
 		);
 		const r = check();
 		expect(r.status).toBe(2);
@@ -4557,7 +4562,7 @@ describe("Section A render agreement", () => {
 					rendered[1],
 					rendered[2],
 				],
-				sidecar({ "CLAUDE.md": sidecarEntry({ role: over }) }),
+				buildSidecar({ "CLAUDE.md": buildSidecarEntry({ role: over }) }),
 			);
 			const r = check();
 			expect(r.status).toBe(1);
@@ -4573,7 +4578,7 @@ describe("Section A render agreement", () => {
 					rendered[1],
 					rendered[2],
 				],
-				sidecar({ "CLAUDE.md": sidecarEntry({ role: at }) }),
+				buildSidecar({ "CLAUDE.md": buildSidecarEntry({ role: at }) }),
 			);
 			expect(check().status).toBe(0);
 		});

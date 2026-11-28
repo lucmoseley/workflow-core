@@ -197,7 +197,11 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 				...[30, 20, 10].map((m) => ({ ts: at(m), sessions: 4 })),
 			]),
 		);
-		const tick = (min: number, binding: object | null, ceiling: number) => ({
+		const buildTick = (
+			min: number,
+			binding: object | null,
+			ceiling: number,
+		) => ({
 			at: at(min),
 			live: 4,
 			ceiling,
@@ -206,12 +210,12 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 			memory: null,
 		});
 		const memory = { limit: "memory", why: "the spare pool holds most" };
-		const last = tick(10, null, 6);
+		const last = buildTick(10, null, 6);
 		fs.writeFileSync(
 			path.join(sb.dir, "refill", "concurrency.jsonl"),
 			lines([
-				...[60, 50, 40, 30].map((m) => tick(m, memory, 4)),
-				tick(20, null, 6),
+				...[60, 50, 40, 30].map((m) => buildTick(m, memory, 4)),
+				buildTick(20, null, 6),
 				last,
 			]),
 		);
@@ -758,7 +762,7 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 			writeSecondConfig(
 				JSON.stringify({ contract: 1, founder: "T", ...config }),
 			);
-		const close = (number: number, closedAt: string) => ({
+		const buildClose = (number: number, closedAt: string) => ({
 			number,
 			title: `Close ${number}`,
 			url: `https://github.com/acme/wfc/issues/${number}`,
@@ -769,7 +773,7 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 			expect(body.split(text)).toHaveLength(2);
 		const hidden = (body: string) => body.slice(body.indexOf("<!--"));
 		const bodies = () => readCreated().map((c: { body: string }) => c.body);
-		const previousReview = (body = "") => ({
+		const buildPreviousReview = (body = "") => ({
 			number: 800,
 			title: "Morning review — 2026-10-10",
 			state: "CLOSED",
@@ -808,12 +812,12 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 		];
 
 		it("lists its closes and decisions in the first review to read it, and a repo that read throughout lists each event once", async () => {
-			seed([previousReview()]);
+			seed([buildPreviousReview()]);
 			makeSecond();
 			configureSecond({});
-			const c80 = close(80, "2026-10-10T12:00:00.000Z");
-			const c81 = close(81, "2026-10-11T12:00:00.000Z");
-			const c82 = close(82, "2026-10-12T12:00:00.000Z");
+			const c80 = buildClose(80, "2026-10-10T12:00:00.000Z");
+			const c81 = buildClose(81, "2026-10-11T12:00:00.000Z");
+			const c82 = buildClose(82, "2026-10-12T12:00:00.000Z");
 
 			appendDecision(second(), "2026-10-10T12:00:00.000Z", 3, "Second: failed");
 			appendDecision(wfc(), "2026-10-10T12:00:00.000Z", 3, "Wfc: read");
@@ -895,8 +899,8 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 				);
 
 			it("retries a closes read that fails once, listing its closes with nothing unread", async () => {
-				seed([previousReview()]);
-				stubCloses(close(80, "2026-10-10T12:00:00.000Z"));
+				seed([buildPreviousReview()]);
+				stubCloses(buildClose(80, "2026-10-10T12:00:00.000Z"));
 				fs.writeFileSync(stub("fail-closes-once"), "");
 				await reviewAt(dayTwo);
 				const [body] = bodies();
@@ -908,16 +912,16 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 			});
 
 			it("lists the decisions where closes fail every try, carries the closes alone, and repeats no decision", async () => {
-				seed([previousReview()]);
+				seed([buildPreviousReview()]);
 				appendDecision(wfc(), "2026-10-10T12:00:00.000Z", 3, "Wfc: day one");
-				stubCloses(close(80, "2026-10-10T12:00:00.000Z"));
+				stubCloses(buildClose(80, "2026-10-10T12:00:00.000Z"));
 				fs.writeFileSync(stub("fail-closes"), "");
 				await reviewAt(dayTwo);
 
 				appendDecision(wfc(), "2026-10-11T12:00:00.000Z", 4, "Wfc: day two");
 				stubCloses(
-					close(80, "2026-10-10T12:00:00.000Z"),
-					close(81, "2026-10-11T12:00:00.000Z"),
+					buildClose(80, "2026-10-10T12:00:00.000Z"),
+					buildClose(81, "2026-10-11T12:00:00.000Z"),
 				);
 				fs.rmSync(stub("fail-closes"));
 				await reviewAt(dayThree);
@@ -944,12 +948,12 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 			});
 
 			it("lists the closes where the ledger will not read, names and carries the decisions, and repeats no close", async () => {
-				seed([previousReview()]);
+				seed([buildPreviousReview()]);
 				appendDecision(wfc(), "2026-10-10T12:00:00.000Z", 3, "Wfc: carried");
 				const text = fs.readFileSync(ledger(), "utf8");
 				fs.rmSync(ledger());
 				fs.mkdirSync(ledger());
-				stubCloses(close(80, "2026-10-10T12:00:00.000Z"));
+				stubCloses(buildClose(80, "2026-10-10T12:00:00.000Z"));
 				await reviewAt(dayTwo);
 
 				fs.rmdirSync(ledger());
@@ -970,7 +974,7 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 			});
 
 			it("lists a decision a crash prefixed with zero bytes, and names a zeroed record by its neighbours' times (#5765)", async () => {
-				seed([previousReview()]);
+				seed([buildPreviousReview()]);
 				appendDecision(wfc(), "2026-10-10T10:00:00.000Z", 3, "Wfc: before");
 				fs.appendFileSync(ledger(), "\0".repeat(698));
 				appendDecision(wfc(), "2026-10-10T12:00:00.000Z", 4, "Wfc: after");
@@ -986,7 +990,7 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 			});
 
 			it("lists no zeroed record whose later neighbour predates the window, and still lists one that does not (#5795)", async () => {
-				seed([previousReview()]);
+				seed([buildPreviousReview()]);
 				appendDecision(
 					wfc(),
 					"2026-10-09T10:00:00.000Z",
@@ -1011,7 +1015,7 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 			});
 
 			it("lists a zeroed record whose later neighbour is undated, even after a row dated before the window (#5795)", async () => {
-				seed([previousReview()]);
+				seed([buildPreviousReview()]);
 				appendDecision(
 					wfc(),
 					"2026-10-09T10:00:00.000Z",
@@ -1029,7 +1033,7 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 			});
 
 			it("names a zeroed record's missing neighbour as the ledger's end, and an undated one as undated", async () => {
-				seed([previousReview()]);
+				seed([buildPreviousReview()]);
 				fs.appendFileSync(ledger(), '{"note":"undated"}\n');
 				fs.appendFileSync(ledger(), "\0".repeat(16));
 				stubCloses();
@@ -1043,7 +1047,9 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 			it("keeps each kind's own start where a whole read fails after a part did", async () => {
 				const closesStart = "2026-10-09T07:00:00.000Z";
 				seed([
-					previousReview(`Closes unread since ${closesStart} in second.\n`),
+					buildPreviousReview(
+						`Closes unread since ${closesStart} in second.\n`,
+					),
 				]);
 				makeSecond();
 				configureSecond({});
@@ -1060,11 +1066,11 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 
 		describe("a checkout discovery leaves out (#3834)", () => {
 			it("names one whose config will not parse, on one line, keeps a failed read's start, and lands every event in the first review to read it", async () => {
-				seed([previousReview()]);
+				seed([buildPreviousReview()]);
 				makeSecond();
-				const c80 = close(80, "2026-10-10T12:00:00.000Z");
-				const c81 = close(81, "2026-10-11T12:00:00.000Z");
-				const c82 = close(82, "2026-10-12T12:00:00.000Z");
+				const c80 = buildClose(80, "2026-10-10T12:00:00.000Z");
+				const c81 = buildClose(81, "2026-10-11T12:00:00.000Z");
+				const c82 = buildClose(82, "2026-10-12T12:00:00.000Z");
 
 				configureSecond({});
 				appendDecision(
@@ -1110,7 +1116,7 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 			});
 
 			it("starts one whose config never read at the window it first broke in", async () => {
-				seed([previousReview()]);
+				seed([buildPreviousReview()]);
 				makeSecond();
 				writeSecondConfig("{");
 				await reviewAt("2026-10-11T07:00:00.000Z");
@@ -1124,7 +1130,7 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 
 			it("neither names nor carries one its owner opted out, and drops a start it had carried", async () => {
 				seed([
-					previousReview(
+					buildPreviousReview(
 						"Events unread since 2026-10-09T07:00:00.000Z in second.\n",
 					),
 				]);
@@ -1151,7 +1157,7 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 		describe("a carried checkout discovery no longer lists (#3835)", () => {
 			const carried = "Events unread since 2026-10-09T07:00:00.000Z in second.";
 			const seedCarried = () => {
-				seed([previousReview(`${carried}\n`)]);
+				seed([buildPreviousReview(`${carried}\n`)]);
 				makeSecond();
 				configureSecond({ tracker: "acme/second" });
 			};
@@ -1160,8 +1166,8 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 				"names one with $absence under the same start, and lands its events in the first review to read it",
 				async ({ why, remove, restore }) => {
 					seedCarried();
-					const c80 = close(80, "2026-10-09T12:00:00.000Z");
-					const c81 = close(81, "2026-10-11T12:00:00.000Z");
+					const c80 = buildClose(80, "2026-10-09T12:00:00.000Z");
+					const c81 = buildClose(81, "2026-10-11T12:00:00.000Z");
 					appendDecision(
 						second(),
 						"2026-10-09T12:00:00.000Z",
@@ -1245,7 +1251,7 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 		describe("a checkout's first absence from discovery (#3844)", () => {
 			const firstReview = "2026-10-11T07:00:00.000Z";
 			const seedSecond = (previous: string) => {
-				seed([previousReview(previous)]);
+				seed([buildPreviousReview(previous)]);
 				makeSecond();
 				configureSecond({ tracker: "acme/second" });
 			};
@@ -1254,8 +1260,8 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 				"names one read last review with $absence, and lands the absent window's events in the first review to read it",
 				async ({ why, remove, restore }) => {
 					seedSecond("");
-					const c80 = close(80, "2026-10-10T12:00:00.000Z");
-					const c81 = close(81, "2026-10-11T12:00:00.000Z");
+					const c80 = buildClose(80, "2026-10-10T12:00:00.000Z");
+					const c81 = buildClose(81, "2026-10-11T12:00:00.000Z");
 					appendDecision(
 						second(),
 						"2026-10-10T12:00:00.000Z",
@@ -1380,7 +1386,7 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 	});
 
 	describe("answering reversals after the filing (#3388)", () => {
-		const reviewWithRequest = () => ({
+		const buildReviewWithRequest = () => ({
 			number: 5,
 			title: "Morning review — 2000-01-01",
 			state: "OPEN",
@@ -1415,7 +1421,7 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 		};
 
 		it("exits 1 when the answering fails after a filing, the reply's failure on stderr", async () => {
-			seed([reviewWithRequest()]);
+			seed([buildReviewWithRequest()]);
 			fs.writeFileSync(stub("fail-comment"), "");
 			const r = await fileAnswering();
 			expect(r.status).toBe(1);
@@ -1426,7 +1432,7 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 		});
 
 		it("answers reversals and exits 1 when the filing fails", async () => {
-			seed([reviewWithRequest()]);
+			seed([buildReviewWithRequest()]);
 			fs.writeFileSync(stub("fail-review-create"), "");
 			const r = await fileAnswering();
 			expect(r.status).toBe(1);
@@ -1438,7 +1444,7 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 		});
 
 		it("answers reversals and exits 1 with the stack when the filing throws", async () => {
-			seed([reviewWithRequest()]);
+			seed([buildReviewWithRequest()]);
 			const r = await fileAnswering({
 				fileFails: () => {
 					throw new Error("filer gone");

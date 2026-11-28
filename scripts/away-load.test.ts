@@ -280,7 +280,7 @@ describe("recover", () => {
 });
 
 describe("arm and gate", () => {
-	const withResets = (
+	const buildWithResets = (
 		{ dir, env }: ReturnType<typeof rig>,
 		resets: string[],
 		{ fails = false } = {},
@@ -301,7 +301,7 @@ describe("arm and gate", () => {
 		fs.mkdirSync(state);
 		fs.writeFileSync(path.join(state, "done"), "met\n");
 		fs.writeFileSync(path.join(state, "hand-until"), "1\n");
-		const env = withResets(rigged, ["2026-11-11T17:26:25"]);
+		const env = buildWithResets(rigged, ["2026-11-11T17:26:25"]);
 		const r = await cli(["arm", "--ticket", "5473", "--minutes", "988"], env);
 		expect(r.status).toBe(0);
 		const gate = JSON.parse(read(path.join(state, "gate.json")));
@@ -321,7 +321,7 @@ describe("arm and gate", () => {
 
 	it("refuses an arm without both numbers, writing nothing", async () => {
 		const rigged = rig("arm-refused");
-		const env = withResets(rigged, []);
+		const env = buildWithResets(rigged, []);
 		const r = await cli(["arm", "--ticket", "5473"], env);
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain(
@@ -334,7 +334,7 @@ describe("arm and gate", () => {
 
 	it("arms nothing where the event log will not read", async () => {
 		const rigged = rig("arm-unread");
-		const env = withResets(rigged, [], { fails: true });
+		const env = buildWithResets(rigged, [], { fails: true });
 		const r = await cli(["arm", "--ticket", "5473", "--minutes", "988"], env);
 		expect(r.status).toBe(1);
 		expect(r.stderr).toContain(
@@ -350,7 +350,7 @@ describe("arm and gate", () => {
 		const state = rigged.env.WFC_AWAY_LOAD_STATE_DIR;
 		fs.mkdirSync(state);
 		fs.writeFileSync(path.join(state, "gate.json"), "{\n");
-		const r = await cli(["gate"], withResets(rigged, []));
+		const r = await cli(["gate"], buildWithResets(rigged, []));
 		expect(r).toMatchObject({ status: 1 });
 		expect(r.stdout).toMatch(/^unarmed: no gate in /);
 		expect(r.stderr).toContain("the armed gate will not parse: {");
@@ -359,7 +359,7 @@ describe("arm and gate", () => {
 	it("reads an armed gate as unread where the event log will not read", async () => {
 		const rigged = rig("gate-unread");
 		writeAwayLoadGate(rigged.env.WFC_AWAY_LOAD_STATE_DIR);
-		const r = await cli(["gate"], withResets(rigged, [], { fails: true }));
+		const r = await cli(["gate"], buildWithResets(rigged, [], { fails: true }));
 		expect(r.status).toBe(1);
 		expect(r.stdout).toMatch(/^unread: the event log will not read: /);
 	});
@@ -367,7 +367,7 @@ describe("arm and gate", () => {
 	it("reads the armed gate: unarmed, unmet, then met on a later reset", async () => {
 		const rigged = rig("gate");
 		const { env: base } = rigged;
-		const unarmed = await cli(["gate"], withResets(rigged, []));
+		const unarmed = await cli(["gate"], buildWithResets(rigged, []));
 		expect(unarmed).toMatchObject({ status: 1 });
 		expect(unarmed.stdout).toMatch(/^unarmed: no gate in /);
 		writeAwayLoadGate(base.WFC_AWAY_LOAD_STATE_DIR);
@@ -379,7 +379,7 @@ describe("arm and gate", () => {
 		);
 		const unmet = await cli(
 			["gate"],
-			withResets(rigged, ["2026-11-11T17:26:26"]),
+			buildWithResets(rigged, ["2026-11-11T17:26:26"]),
 		);
 		expect(unmet.status).toBe(0);
 		expect(unmet.stdout).toBe(
@@ -387,7 +387,7 @@ describe("arm and gate", () => {
 		);
 		const met = await cli(
 			["gate"],
-			withResets(rigged, ["2026-11-24T10:00:00"]),
+			buildWithResets(rigged, ["2026-11-24T10:00:00"]),
 		);
 		expect(met).toMatchObject({ status: 0 });
 		expect(met.stdout).toMatch(/^met \(reset\): 2 of 988/);

@@ -34,7 +34,7 @@ afterEach(() => {
 	tmp = null;
 });
 
-const run = (
+const buildRun = (
 	id: number,
 	conclusion: string | null,
 	{ headSha = SHA, attempt = 1 } = {},
@@ -118,7 +118,10 @@ const verdictOf = (r: ReturnType<typeof reads>) =>
 
 it("retries a run read the network dropped, never reading it as no verdict", async () => {
 	const jobs = [{ name: "Full suite / Vitest (1/1)", conclusion: "failure" }];
-	const r = reads([() => [run(1, "failure")], () => [run(1, "failure")]], jobs);
+	const r = reads(
+		[() => [buildRun(1, "failure")], () => [buildRun(1, "failure")]],
+		jobs,
+	);
 	const log = r.failedLogOf;
 	let dropped = false;
 	r.failedLogOf = () => {
@@ -136,7 +139,7 @@ it("retries a run read the network dropped, never reading it as no verdict", asy
 });
 
 it("reads a run read that fails on anything but the network as no verdict", async () => {
-	const r = reads([() => [run(1, "failure")]], shards("failure"));
+	const r = reads([() => [buildRun(1, "failure")]], shards("failure"));
 	r.failedLogOf = () => {
 		throw Object.assign(new Error("gh failed"), {
 			stderr: "HTTP 404: Not Found",
@@ -149,7 +152,7 @@ it("reads a run read that fails on anything but the network as no verdict", asyn
 });
 
 it("reads a successful run at the sha as green, naming the run", async () => {
-	expect(await verdictOf(reads([() => [run(1, "success")]]))).toEqual({
+	expect(await verdictOf(reads([() => [buildRun(1, "success")]]))).toEqual({
 		kind: "green",
 		run: 1,
 	});
@@ -161,7 +164,9 @@ it("reads a failed run as red, naming its failing jobs and the tree's failing fi
 		{ name: "Full suite / Vitest (1/6)", conclusion: "success" },
 		{ name: "Full suite / Python", conclusion: "failure" },
 	];
-	expect(await verdictOf(reads([() => [run(1, "failure")]], jobs))).toEqual({
+	expect(
+		await verdictOf(reads([() => [buildRun(1, "failure")]], jobs)),
+	).toEqual({
 		kind: "red",
 		run: 1,
 		files: ["scripts/lib/a.test.ts", "scripts/test_b.py"],
@@ -179,7 +184,7 @@ it("reads a failed run as red, naming its failing jobs and the tree's failing fi
 });
 
 it("marks a red retried where every failed job failed at its in-job retry, naming only the files it failed again (#4545)", async () => {
-	const retry = (step: string): Job => ({
+	const buildRetry = (step: string): Job => ({
 		name: "Full suite / Vitest (1/2)",
 		conclusion: "failure",
 		steps: [
@@ -195,25 +200,25 @@ Full suite / Vitest (1/2)\tRetry failed files\t2026-10-27T08:31:00.0Z retry-fail
 			conclusion: "failure",
 			steps: [{ name: "Run echo", conclusion: "failure" }],
 		};
-		const r = reads([() => [run(1, "failure")]], [job, summary], present);
+		const r = reads([() => [buildRun(1, "failure")]], [job, summary], present);
 		r.failedLogOf = () => log;
 		return verdictOf(r);
 	};
-	expect(await verdictWith(retry("Retry failed files"))).toMatchObject({
+	expect(await verdictWith(buildRetry("Retry failed files"))).toMatchObject({
 		kind: "red",
 		files: ["scripts/test_b.py"],
 		retried: true,
 	});
-	expect(await verdictWith(retry("Vitest"))).not.toHaveProperty("retried");
+	expect(await verdictWith(buildRetry("Vitest"))).not.toHaveProperty("retried");
 	const crashed = `${FAILED_LOG}
 x\tRetry failed files\tT retry-failed-files: still failing after one retry: none`;
 	expect(
-		await verdictWith(retry("Retry failed files"), crashed),
+		await verdictWith(buildRetry("Retry failed files"), crashed),
 	).not.toHaveProperty("retried");
 });
 
 it("names on a batch's whole-suite green the files its in-job retry cleared, off each retried shard's retry step, as its flakes (#4558)", async () => {
-	const shard = (k: number, retry: string | null): Job => ({
+	const buildShard = (k: number, retry: string | null): Job => ({
 		name: `Full suite / Vitest (${k}/2)`,
 		conclusion: "success",
 		databaseId: 100 + k,
@@ -229,8 +234,8 @@ it("names on a batch's whole-suite green the files its in-job retry cleared, off
 		].join("\n"),
 	};
 	const r = reads(
-		[() => [run(1, "success")]],
-		[shard(1, "success"), shard(2, "skipped"), SUITE_PASSED],
+		[() => [buildRun(1, "success")]],
+		[buildShard(1, "success"), buildShard(2, "skipped"), SUITE_PASSED],
 	);
 	const read: number[] = [];
 	r.jobLogOf = (job: number) => {
@@ -268,7 +273,7 @@ it("names a failing file from a log whose colour codes gh printed as literal car
 		"Full suite / Vitest (8/8)\tUNKNOWN STEP\t2026-10-28T20:01:13.4874989Z ^[[41m^[[1m FAIL ^[[22m^[[49m scripts/refill-loop-run.test.ts^[[2m > ^[[22mrun (#2435)^[[2m > ^[[22mends at the tick whose dispatch a stop landed in, recorded explicit";
 	const r = {
 		...reads(
-			[() => [run(1, "failure")]],
+			[() => [buildRun(1, "failure")]],
 			[{ name: "Full suite / Vitest (8/8)", conclusion: "failure" }],
 			["scripts/refill-loop-run.test.ts"],
 		),
@@ -282,9 +287,9 @@ it("names a failing file from a log whose colour codes gh printed as literal car
 
 it("judges the newest run at the sha, never another sha's", async () => {
 	const runs = [
-		run(3, "success", { headSha: OTHER }),
-		run(1, "success"),
-		run(2, "failure"),
+		buildRun(3, "success", { headSha: OTHER }),
+		buildRun(1, "success"),
+		buildRun(2, "failure"),
 	];
 	expect((await verdictOf(reads([() => runs], shards("failure")))).kind).toBe(
 		"red",
@@ -294,9 +299,9 @@ it("judges the newest run at the sha, never another sha's", async () => {
 it.each(["cancelled", "timed_out", "startup_failure", "skipped"])(
 	"reads a run that ended %s as unknown, never green",
 	async (conclusion) => {
-		expect((await verdictOf(reads([() => [run(1, conclusion)]]))).kind).toBe(
-			"unknown",
-		);
+		expect(
+			(await verdictOf(reads([() => [buildRun(1, conclusion)]]))).kind,
+		).toBe("unknown");
 	},
 );
 
@@ -318,7 +323,7 @@ it.each([
 ])(
 	"reads a successful run whose %s as unknown, never green",
 	async (_, jobs) => {
-		const v = await verdictOf(reads([() => [run(1, "success")]], jobs));
+		const v = await verdictOf(reads([() => [buildRun(1, "success")]], jobs));
 		expect(v).toMatchObject({ kind: "unknown" });
 	},
 );
@@ -335,7 +340,7 @@ it.each([
 ])(
 	"waits out a concluded run whose %s job still runs, never reading it as unknown (#4347)",
 	async (_, early) => {
-		const r = reads([() => [run(1, "success")]]);
+		const r = reads([() => [buildRun(1, "success")]]);
 		let n = 0;
 		r.jobsOf = () =>
 			n++ === 0 ? early : [...shards("success", "success"), SUITE_PASSED];
@@ -345,13 +350,17 @@ it.each([
 );
 
 it("waits out an unfinished run and returns its verdict", async () => {
-	const r = reads([() => [], () => [run(1, null)], () => [run(1, "success")]]);
+	const r = reads([
+		() => [],
+		() => [buildRun(1, null)],
+		() => [buildRun(1, "success")],
+	]);
 	expect(await verdictOf(r)).toEqual({ kind: "green", run: 1 });
 	expect(r.calls()).toBe(3);
 });
 
 it("reads a run still in progress at the bound as unknown", async () => {
-	const v = await verdictOf(reads([() => [run(4, null)]]));
+	const v = await verdictOf(reads([() => [buildRun(4, null)]]));
 	expect(v).toMatchObject({ kind: "unknown" });
 	expect(v.kind === "unknown" && v.reason).toMatch(/run 4 unfinished/);
 });
@@ -384,8 +393,8 @@ const unreadied = (step: string, vitest = "success"): Job[] => [
 it("reruns a run whose runner failed to ready, judging the new attempt and never the tests it ran", async () => {
 	const r = {
 		...reads([
-			() => [run(5, "failure")],
-			() => [run(5, "success", { attempt: 2 })],
+			() => [buildRun(5, "failure")],
+			() => [buildRun(5, "success", { attempt: 2 })],
 		]),
 	};
 	let attempt = 0;
@@ -400,9 +409,9 @@ it("reruns a run whose runner failed to ready, judging the new attempt and never
 it("is no verdict where the runner fails to ready on every attempt, naming the step", async () => {
 	const r = reads(
 		[
-			() => [run(5, "failure")],
-			() => [run(5, "failure", { attempt: 2 })],
-			() => [run(5, "failure", { attempt: 3 })],
+			() => [buildRun(5, "failure")],
+			() => [buildRun(5, "failure", { attempt: 2 })],
+			() => [buildRun(5, "failure", { attempt: 3 })],
 		],
 		unreadied("Install test tools"),
 	);
@@ -418,8 +427,8 @@ const partlyCreated = (): Job[] => shards("success", "success", "success");
 
 it("pushes the ref again over a failed run whose created jobs all passed, judging only the newer run and never a red (#4827)", async () => {
 	const r = reads([
-		() => [run(5, "failure")],
-		() => [run(9, "success"), run(5, "failure")],
+		() => [buildRun(5, "failure")],
+		() => [buildRun(9, "success"), buildRun(5, "failure")],
 	]);
 	r.jobsOf = (id: number) =>
 		id === 5
@@ -432,7 +441,10 @@ it("pushes the ref again over a failed run whose created jobs all passed, judgin
 
 it("is no verdict where the run after the push again also fails listing no failed job (#4827)", async () => {
 	const r = reads(
-		[() => [run(5, "failure")], () => [run(9, "failure"), run(5, "failure")]],
+		[
+			() => [buildRun(5, "failure")],
+			() => [buildRun(9, "failure"), buildRun(5, "failure")],
+		],
 		partlyCreated(),
 	);
 	expect(await verdictOf(r)).toEqual({
@@ -445,7 +457,7 @@ it("is no verdict where the run after the push again also fails listing no faile
 
 it("pushes the ref again over a failed run whose only failed job is Suite passed, and reads no run after it as no verdict, never a red (#4827)", async () => {
 	const r = reads(
-		[() => [run(5, "failure")]],
+		[() => [buildRun(5, "failure")]],
 		[...shards("success"), { name: "Suite passed", conclusion: "failure" }],
 	);
 	expect(await verdictOf(r)).toEqual({
@@ -458,7 +470,7 @@ it("pushes the ref again over a failed run whose only failed job is Suite passed
 
 it("reads a failed run whose job was cancelled as red, a hang being the code's (#4827)", async () => {
 	const r = reads(
-		[() => [run(5, "failure")]],
+		[() => [buildRun(5, "failure")]],
 		[
 			...shards("success", "cancelled"),
 			{ name: "Suite passed", conclusion: "failure" },
@@ -470,7 +482,7 @@ it("reads a failed run whose job was cancelled as red, a hang being the code's (
 
 it("reads a failed dependency install as red, a broken lockfile being the code's", async () => {
 	const r = reads(
-		[() => [run(5, "failure")]],
+		[() => [buildRun(5, "failure")]],
 		unreadied("Install dependencies"),
 	);
 	expect(await verdictOf(r)).toMatchObject({ kind: "red" });
@@ -486,7 +498,7 @@ it("names on a red that failed the step ci.yml runs the type-check at the first 
 		/\n\s+- name: (.+)\n(?:\s+if: .+\n)?\s+run: npm run typecheck\n/.exec(
 			ci,
 		)?.[1] ?? "no step of ci.yml runs the type-check";
-	const lint = (step: string): Job => ({
+	const buildLint = (step: string): Job => ({
 		name: "Full suite / Lint and types",
 		conclusion: "failure",
 		steps: [
@@ -511,7 +523,7 @@ it("names on a red that failed the step ci.yml runs the type-check at the first 
 		].join("\n");
 	let typedLog = logOf(typecheckStep);
 	const verdictWith = (step: string) => {
-		const r = reads([() => [run(6, "failure")]], [lint(step)]);
+		const r = reads([() => [buildRun(6, "failure")]], [buildLint(step)]);
 		r.failedLogOf = () => typedLog;
 		return verdictOf(r);
 	};
@@ -556,7 +568,7 @@ it("reads a failed run through gh and the tree through git", async () => {
 		encoding: "utf8",
 	}).trim();
 	const answers = {
-		list: [run(7, "failure", { headSha: sha })],
+		list: [buildRun(7, "failure", { headSha: sha })],
 		jobs: {
 			jobs: [{ name: "Full suite / Vitest (2/6)", conclusion: "failure" }],
 		},
@@ -872,7 +884,7 @@ const queueOf = (r: ReturnType<typeof queueReads>, root = namedRoot()) =>
 	queueTester({ root, reads: r, ...wallClock() });
 
 it("reads the whole suite at a batch slot off the push run on its lander/batch-<k> ref, pushing the sha there first, a file list empty or absent (#4458, #4556, #4910)", async () => {
-	const r = queueReads([() => [run(1, "success")]]);
+	const r = queueReads([() => [buildRun(1, "success")]]);
 	const tester = queueOf(r);
 	expect(await tester.verdict(BATCH0, SHA)).toEqual({ kind: "green", run: 1 });
 	expect(await tester.verdict(BATCH0, SHA, [])).toEqual({
@@ -886,8 +898,8 @@ it("reads the whole suite at a batch slot off the push run on its lander/batch-<
 });
 
 it("reads the whole suite of a run alone off the lander/iso-suite-<k> ref it pushes, never the batch's run at the same sha (#4485, #4910)", async () => {
-	const r = queueReads([() => [run(1, "success")]], {
-		runsOn: () => [run(7, "success")],
+	const r = queueReads([() => [buildRun(1, "success")]], {
+		runsOn: () => [buildRun(7, "success")],
 	});
 	expect(await queueOf(r).verdict(BASE, SHA)).toEqual({
 		kind: "green",
@@ -905,7 +917,7 @@ it("reads the whole suite of a run alone off the lander/iso-suite-<k> ref it pus
 });
 
 it("starts a batch's run by pushing its sha to the slot's ref, pushes named files alone to lander/iso-<k> before dispatching them, and pushes nothing for a batch's named files (#4573, #4910)", async () => {
-	const r = queueReads([() => [run(1, "success")]]);
+	const r = queueReads([() => [buildRun(1, "success")]]);
 	const tester = queueOf(r);
 	tester.start?.({ kind: "batch", slot: 3 }, SHA);
 	expect(r.pushed).toEqual([`lander/batch-3@${SHA}`]);
@@ -938,7 +950,7 @@ it("starts a batch's run by pushing its sha to the slot's ref, pushes named file
 
 it("reads a whole-suite push the remote refuses as no verdict, transient only for the network, reading no run (#4910)", async () => {
 	const at = (fault: Error) => {
-		const r = queueReads([() => [run(1, "success")]]);
+		const r = queueReads([() => [buildRun(1, "success")]]);
 		r.push = () => {
 			throw fault;
 		};
@@ -980,8 +992,8 @@ it("reads a batch run never listed on lander/batch-<k> as a red naming no file, 
 
 it("reruns a batch run whose runner failed to ready, never reading it red (#4458)", async () => {
 	const r = queueReads([
-		() => [run(5, "failure")],
-		() => [run(5, "success", { attempt: 2 })],
+		() => [buildRun(5, "failure")],
+		() => [buildRun(5, "success", { attempt: 2 })],
 	]);
 	let attempt = 0;
 	r.jobsOf = () =>
@@ -997,8 +1009,8 @@ it("reruns a batch run whose runner failed to ready, never reading it red (#4458
 
 it("reruns a failed batch run's failed jobs for named files at its sha, so a green names the run main takes (#3329, #4458)", async () => {
 	const r = queueReads([
-		() => [run(1, "failure")],
-		() => [run(1, "success", { attempt: 2 })],
+		() => [buildRun(1, "failure")],
+		() => [buildRun(1, "success", { attempt: 2 })],
 	]);
 	expect(
 		await queueOf(r).verdict(BATCH0, SHA, ["scripts/lib/a.test.ts"]),
@@ -1076,7 +1088,7 @@ it("reads a named run never listed as unknown (#4458)", async () => {
 });
 
 it("runs named files at main's sha for its base check anew, cap-exempt, never reading the batch run that landed it (#4485)", async () => {
-	const r = queueReads([() => [run(1, "success")]], { named: "failure" });
+	const r = queueReads([() => [buildRun(1, "success")]], { named: "failure" });
 	const files = ["scripts/lib/a.test.ts"];
 	expect(await queueOf(r).verdict(BASE, SHA, files)).toMatchObject({
 		kind: "red",
@@ -1091,12 +1103,12 @@ it("runs named files at main's sha for its base check anew, cap-exempt, never re
 it("reads the whole suite of a run alone off its lander/iso-suite-* ref's push run, rerunning its failed jobs asked again (#4485)", async () => {
 	let listed = 0;
 	const branches: string[] = [];
-	const r = queueReads([() => [run(1, "success")]], {
+	const r = queueReads([() => [buildRun(1, "success")]], {
 		runsOn: (branch) => {
 			branches.push(branch);
 			return listed++ === 0
-				? [run(7, "failure")]
-				: [run(7, "success", { attempt: 2 })];
+				? [buildRun(7, "failure")]
+				: [buildRun(7, "success", { attempt: 2 })];
 		},
 	});
 	expect(
@@ -1112,15 +1124,15 @@ it("reads the whole suite of a run alone off its lander/iso-suite-* ref's push r
 
 it("reruns the failed jobs of the whole suite's batch run asked again, and reads a first ask as it stands (#4485)", async () => {
 	const again = queueReads([
-		() => [run(4, "failure")],
-		() => [run(4, "success", { attempt: 2 })],
+		() => [buildRun(4, "failure")],
+		() => [buildRun(4, "success", { attempt: 2 })],
 	]);
 	expect(await queueOf(again).verdict(BATCH0, SHA, [], true)).toEqual({
 		kind: "green",
 		run: 4,
 	});
 	expect(again.reran).toEqual([4]);
-	const first = queueReads([() => [run(4, "failure")]]);
+	const first = queueReads([() => [buildRun(4, "failure")]]);
 	first.jobsOf = () => shards("failure");
 	expect(await queueOf(first).verdict(BATCH0, SHA, [])).toMatchObject({
 		kind: "red",
@@ -1130,9 +1142,10 @@ it("reruns the failed jobs of the whole suite's batch run asked again, and reads
 
 it("pushes the ref again over a failed run GitHub will not retry, judging only a newer run: asked again, for named files, or a runner that failed to ready (#4823)", async () => {
 	const refusal = (runnerFault: boolean) => {
-		const failed = run(4, "failure");
+		const failed = buildRun(4, "failure");
 		const r = queueReads([
-			() => (r.repushed.length === 0 ? [failed] : [run(5, "success"), failed]),
+			() =>
+				r.repushed.length === 0 ? [failed] : [buildRun(5, "success"), failed],
 		]);
 		r.jobsOf = (id: number) =>
 			runnerFault && id === 4
@@ -1162,7 +1175,7 @@ it("pushes the ref again over a failed run GitHub will not retry, judging only a
 });
 
 it("counts each push again for a runner GitHub will not retry against the runner's rerun bound (#4823)", async () => {
-	const r = queueReads([() => [run(10 + r.repushed.length, "failure")]]);
+	const r = queueReads([() => [buildRun(10 + r.repushed.length, "failure")]]);
 	r.jobsOf = () => unreadied("Install test tools", "failure");
 	r.rerun = () => {
 		throw Object.assign(new Error("gh failed"), {
@@ -1178,10 +1191,12 @@ it("counts each push again for a runner GitHub will not retry against the runner
 
 it("pushes the ref again for the whole suite asked again over a run at the sha that did not fail, judging only a newer run (#4524)", async () => {
 	const SuiteBase = "lander/iso-suite-base";
-	const earlier = run(7, "success");
+	const earlier = buildRun(7, "success");
 	const fresh = queueReads([], {
 		runsOn: () =>
-			fresh.repushed.length === 0 ? [earlier] : [run(9, "success"), earlier],
+			fresh.repushed.length === 0
+				? [earlier]
+				: [buildRun(9, "success"), earlier],
 	});
 	expect(await queueOf(fresh).verdict(BASE, SHA, [], true)).toEqual({
 		kind: "green",
@@ -1200,20 +1215,20 @@ it("pushes the ref again for the whole suite asked again over a run at the sha t
 });
 
 it("never reads the whole suite asked again off a run older than the branch's newest at the ask, though none was at the sha (#4524)", async () => {
-	const atAsk = run(8, "success", { headSha: OTHER });
+	const atAsk = buildRun(8, "success", { headSha: OTHER });
 	const listing = (after: Run) => {
 		let n = 0;
 		return queueReads([], {
 			runsOn: () => (n++ === 0 ? [atAsk] : [after, atAsk]),
 		});
 	};
-	const stale = listing(run(7, "success"));
+	const stale = listing(buildRun(7, "success"));
 	expect(await queueOf(stale).verdict(BASE, SHA, [], true)).toEqual({
 		kind: "red",
 		files: [],
 		noRun: true,
 	});
-	const pushed = listing(run(9, "success"));
+	const pushed = listing(buildRun(9, "success"));
 	expect(await queueOf(pushed).verdict(BASE, SHA, [], true)).toEqual({
 		kind: "green",
 		run: 9,
@@ -1224,10 +1239,12 @@ it("never reads the whole suite asked again off a run older than the branch's ne
 
 it("pushes the ref again once for the whole suite asked again where no run at the sha was ever listed, judging the run that push starts (#4572)", async () => {
 	const SuiteBase = "lander/iso-suite-base";
-	const atAsk = run(8, "success", { headSha: OTHER });
+	const atAsk = buildRun(8, "success", { headSha: OTHER });
 	const recovered = queueReads([], {
 		runsOn: () =>
-			recovered.repushed.length === 0 ? [atAsk] : [run(9, "success"), atAsk],
+			recovered.repushed.length === 0
+				? [atAsk]
+				: [buildRun(9, "success"), atAsk],
 	});
 	expect(await queueOf(recovered).verdict(BASE, SHA, [], true)).toEqual({
 		kind: "green",
@@ -1250,7 +1267,7 @@ it("reads a ref moved, refused or cut off by the network on pushing it again as 
 	const SuiteBase = "lander/iso-suite-base";
 	const at = (repush: () => boolean) => {
 		const r = queueReads([], {
-			runsOn: () => [run(7, "success")],
+			runsOn: () => [buildRun(7, "success")],
 		});
 		r.repush = repush;
 		return queueOf(r).verdict(BASE, SHA, [], true);
@@ -1279,10 +1296,10 @@ const REFUSED =
 
 it("pushes the ref again where GitHub refuses to rerun a failed batch run, judging only the newer run that push starts (#4822)", async () => {
 	for (const files of [[], ["scripts/lib/a.test.ts"]]) {
-		const failed = run(4, "failure");
+		const failed = buildRun(4, "failure");
 		const r = queueReads([]);
 		r.runsOn = () =>
-			r.repushed.length === 0 ? [failed] : [run(9, "success"), failed];
+			r.repushed.length === 0 ? [failed] : [buildRun(9, "success"), failed];
 		r.rerun = () => {
 			throw new Error(REFUSED);
 		};
@@ -1299,8 +1316,8 @@ it("pushes the ref again where GitHub refuses to rerun a run whose runner failed
 	const r = queueReads([]);
 	r.runsOn = () =>
 		r.repushed.length === 0
-			? [run(5, "failure")]
-			: [run(9, "success"), run(5, "failure")];
+			? [buildRun(5, "failure")]
+			: [buildRun(9, "success"), buildRun(5, "failure")];
 	r.jobsOf = (id: number) =>
 		id === 5
 			? unreadied("Install test tools", "failure")
@@ -1316,7 +1333,7 @@ it("pushes the ref again where GitHub refuses to rerun a run whose runner failed
 
 	const stuck = queueReads([]);
 	let newest = 5;
-	stuck.runsOn = () => [run(newest, "failure")];
+	stuck.runsOn = () => [buildRun(newest, "failure")];
 	stuck.jobsOf = () => unreadied("Install test tools", "failure");
 	stuck.repush = (branch: string, sha: string) => {
 		stuck.repushed.push(`${branch}@${sha}`);
@@ -1332,7 +1349,7 @@ it("pushes the ref again where GitHub refuses to rerun a run whose runner failed
 	});
 	expect(stuck.repushed).toHaveLength(2);
 
-	const forbidden = queueReads([() => [run(5, "failure")]]);
+	const forbidden = queueReads([() => [buildRun(5, "failure")]]);
 	forbidden.jobsOf = () => unreadied("Install test tools", "failure");
 	forbidden.rerun = () => {
 		throw new Error("failed to rerun: HTTP 500");
@@ -1346,12 +1363,15 @@ it("pushes the ref again where GitHub refuses to rerun a run whose runner failed
 
 it("waits on an unfinished batch run for named files at its sha, and reads one ended any other way as unknown, dispatching neither (#4458)", async () => {
 	const files = ["scripts/lib/a.test.ts"];
-	const r = queueReads([() => [run(1, null)], () => [run(1, "success")]]);
+	const r = queueReads([
+		() => [buildRun(1, null)],
+		() => [buildRun(1, "success")],
+	]);
 	expect(await queueOf(r).verdict(BATCH0, SHA, files)).toEqual({
 		kind: "green",
 		run: 1,
 	});
-	const cancelled = queueReads([() => [run(2, "cancelled")]]);
+	const cancelled = queueReads([() => [buildRun(2, "cancelled")]]);
 	expect(await queueOf(cancelled).verdict(BATCH0, SHA, files)).toMatchObject({
 		kind: "unknown",
 	});
@@ -1371,7 +1391,7 @@ it("reads a named-run listing or a rerun it cannot make as unknown (#4458)", asy
 			/^named-rerun\.yml runs unreadable: .*HTTP 502/,
 		),
 	});
-	const failed = queueReads([() => [run(1, "failure")]]);
+	const failed = queueReads([() => [buildRun(1, "failure")]]);
 	failed.rerun = () => {
 		throw new Error("HTTP 403");
 	};
@@ -1438,10 +1458,10 @@ it("pushes and reads lander/batch-<k> and lander/iso-suite-* runs through git an
 	const nonceFile = path.join(tmp, "nonce");
 	const answers = {
 		list: [
-			{ ...run(3, "success"), headSha: batch },
-			{ ...run(4, null), headSha: OTHER },
+			{ ...buildRun(3, "success"), headSha: batch },
+			{ ...buildRun(4, null), headSha: OTHER },
 		],
-		suite: [{ ...run(9, "success"), headSha: iso }],
+		suite: [{ ...buildRun(9, "success"), headSha: iso }],
 		jobs: { jobs: [...shards("success"), SUITE_PASSED, NAMED_OK] },
 	};
 	vi.stubEnv(
@@ -1572,16 +1592,16 @@ it("cancels every unfinished run on a batch ref but those at the sha kept, namin
 	const third = "c".repeat(40);
 	const r = queueReads([
 		() => [
-			run(1, "success", { headSha: OTHER }),
-			run(2, null),
-			run(3, null, { headSha: OTHER }),
-			run(4, null, { headSha: OTHER, attempt: 2 }),
-			run(5, null, { headSha: third }),
+			buildRun(1, "success", { headSha: OTHER }),
+			buildRun(2, null),
+			buildRun(3, null, { headSha: OTHER }),
+			buildRun(4, null, { headSha: OTHER, attempt: 2 }),
+			buildRun(5, null, { headSha: third }),
 		],
 	]);
 	expect(queueOf(r).cancel?.(BATCH0, SHA)).toEqual([OTHER, SHA, third]);
 	expect(r.cancelled).toEqual([3, 4, 5]);
-	const all = queueReads([() => [run(1, "failure"), run(2, null)]]);
+	const all = queueReads([() => [buildRun(1, "failure"), buildRun(2, null)]]);
 	expect(queueOf(all).cancel?.(BATCH0, null)).toEqual([SHA]);
 	expect(all.cancelled).toEqual([2]);
 });
@@ -1600,9 +1620,9 @@ it.each(["Install test tools", "Full history"])(
 		expect(vitest).toContain(`- name: ${step}\n`);
 		const r = reads(
 			[
-				() => [run(5, "failure")],
-				() => [run(5, "failure", { attempt: 2 })],
-				() => [run(5, "failure", { attempt: 3 })],
+				() => [buildRun(5, "failure")],
+				() => [buildRun(5, "failure", { attempt: 2 })],
+				() => [buildRun(5, "failure", { attempt: 3 })],
 			],
 			unreadied(step),
 		);
@@ -1654,7 +1674,7 @@ it("carries the local tester's flags on an adopter, so either can answer any ask
 });
 
 it("serves a run whose failed jobs started no step from the local tester, saying where, at which sha and why; workflow-core reads it as before (#5511)", async () => {
-	const r = queueReads([() => [run(1, "failure")]]);
+	const r = queueReads([() => [buildRun(1, "failure")]]);
 	r.jobsOf = () => BLOCKED;
 	const a = adopterOf(r);
 	expect(await a.tester.verdict(BATCH0, SHA)).toEqual({ kind: "green" });
@@ -1663,7 +1683,7 @@ it("serves a run whose failed jobs started no step from the local tester, saying
 		"lander: batch 0 at aaaaaaaaa tested locally: run 1's failed jobs started no step, as a spent Actions budget leaves them",
 	]);
 	expect(a.recorded).toEqual([]);
-	const core = queueReads([() => [run(1, "failure")]]);
+	const core = queueReads([() => [buildRun(1, "failure")]]);
 	core.jobsOf = () => BLOCKED;
 	expect(await queueOf(core).verdict(BATCH0, SHA)).toMatchObject({
 		kind: "red",
@@ -1671,7 +1691,7 @@ it("serves a run whose failed jobs started no step from the local tester, saying
 });
 
 it("keeps an adopter's red on the code a red, its failed jobs having started steps (#5511)", async () => {
-	const r = queueReads([() => [run(1, "failure")]]);
+	const r = queueReads([() => [buildRun(1, "failure")]]);
 	r.jobsOf = () => [
 		{
 			name: "Vitest (1/1)",
@@ -1692,7 +1712,7 @@ it("keeps an adopter's red on the code a red, its failed jobs having started ste
 
 it("tests locally a whole run whose shards ran no suite, quoting the suite's own line and writing no record line, where workflow-core reads a red; paired with \"keeps an adopter's red on the code a red\" (#5700)", async () => {
 	const unrun = () => {
-		const r = queueReads([() => [run(1, "failure")]]);
+		const r = queueReads([() => [buildRun(1, "failure")]]);
 		r.jobsOf = () => [
 			...shards("failure", "failure").map((j) => ({
 				...j,
@@ -1722,7 +1742,7 @@ it("tests locally a whole run whose shards ran no suite, quoting the suite's own
 });
 
 it('tests locally a whole run where one shard ran no suite though another names its failing file, writing no record line; paired with "keeps an adopter\'s red on the code a red" (#5700)', async () => {
-	const r = queueReads([() => [run(1, "failure")]]);
+	const r = queueReads([() => [buildRun(1, "failure")]]);
 	r.jobsOf = () => [
 		...shards("failure", "failure").map((j) => ({
 			...j,
@@ -1774,7 +1794,7 @@ it("tests locally an ask whose push, read or dispatch is refused on anything but
 		Object.assign(new Error("gh"), {
 			stderr: "HTTP 403: Resource not accessible",
 		});
-	const pushRefused = queueReads([() => [run(1, "success")]]);
+	const pushRefused = queueReads([() => [buildRun(1, "success")]]);
 	pushRefused.push = () => {
 		throw refused();
 	};
@@ -1803,7 +1823,7 @@ it("tests locally an ask whose push, read or dispatch is refused on anything but
 	expect(c.lines[0]).toContain(
 		"run alone 1 at aaaaaaaaa tested locally: workflow-core-named-rerun.yml did not dispatch",
 	);
-	const offline = queueReads([() => [run(1, "success")]]);
+	const offline = queueReads([() => [buildRun(1, "success")]]);
 	offline.push = () => {
 		throw Object.assign(new Error("push"), { code: "ETIMEDOUT" });
 	};
@@ -1836,8 +1856,8 @@ it("tests locally a named rerun on an adopter whose day's cap is spent, dispatch
 it("tests locally an adopter's whole run that judges no code after the ref is pushed again, where workflow-core reads no verdict (#5511)", async () => {
 	const twice = () => {
 		const r = queueReads([
-			() => [run(5, "failure")],
-			() => [run(9, "failure"), run(5, "failure")],
+			() => [buildRun(5, "failure")],
+			() => [buildRun(9, "failure"), buildRun(5, "failure")],
 		]);
 		r.jobsOf = () => shards("success", "success", "success");
 		return r;
@@ -1850,7 +1870,7 @@ it("tests locally an adopter's whole run that judges no code after the ref is pu
 	expect(await queueOf(twice()).verdict(BATCH0, SHA)).toMatchObject({
 		kind: "unknown",
 	});
-	const none = queueReads([() => [run(5, "failure")]]);
+	const none = queueReads([() => [buildRun(5, "failure")]]);
 	none.jobsOf = () => [
 		...shards("success"),
 		{ name: "Suite passed", conclusion: "failure", steps: [] },
@@ -1865,9 +1885,9 @@ it("tests locally an adopter's whole run that judges no code after the ref is pu
 it("tests locally an adopter's whole run whose runner fails to ready on every attempt, where workflow-core reads no verdict (#5511)", async () => {
 	const unready = () => {
 		const r = queueReads([
-			() => [run(5, "failure")],
-			() => [run(5, "failure", { attempt: 2 })],
-			() => [run(5, "failure", { attempt: 3 })],
+			() => [buildRun(5, "failure")],
+			() => [buildRun(5, "failure", { attempt: 2 })],
+			() => [buildRun(5, "failure", { attempt: 3 })],
 		]);
 		r.jobsOf = () => unreadied("Install test tools");
 		return r;
@@ -1883,7 +1903,7 @@ it("tests locally an adopter's whole run whose runner fails to ready on every at
 });
 
 it("tests locally an adopter's whole run whose rerun is refused on anything but the network (#5511)", async () => {
-	const r = queueReads([() => [run(5, "failure")]]);
+	const r = queueReads([() => [buildRun(5, "failure")]]);
 	r.jobsOf = () => unreadied("Install test tools");
 	r.rerun = () => {
 		throw Object.assign(new Error("gh"), {
@@ -1899,7 +1919,7 @@ it("tests locally an adopter's whole run whose rerun is refused on anything but 
 });
 
 it("records each whole run it judges, green or red, its suite seconds summed across the shard jobs' suite step (#5511)", async () => {
-	const timed = (
+	const buildTimed = (
 		name: string,
 		conclusion: string,
 		from: string,
@@ -1917,15 +1937,15 @@ it("records each whole run it judges, green or red, its suite seconds summed acr
 			{ name: "Whole-run group", conclusion, startedAt: from, completedAt: to },
 		],
 	});
-	const green = queueReads([() => [run(1, "success")]]);
+	const green = queueReads([() => [buildRun(1, "success")]]);
 	green.jobsOf = () => [
-		timed(
+		buildTimed(
 			"Vitest (1/2)",
 			"success",
 			"2026-11-22T00:00:00Z",
 			"2026-11-22T00:03:00Z",
 		),
-		timed(
+		buildTimed(
 			"Vitest (2/2)",
 			"success",
 			"2026-11-22T00:00:00Z",
@@ -1947,9 +1967,9 @@ it("records each whole run it judges, green or red, its suite seconds summed acr
 			suiteSeconds: 450,
 		},
 	]);
-	const red = queueReads([() => [run(2, "failure")]]);
+	const red = queueReads([() => [buildRun(2, "failure")]]);
 	red.jobsOf = () => [
-		timed(
+		buildTimed(
 			"Vitest (1/1)",
 			"failure",
 			"2026-11-22T00:00:00Z",
@@ -1999,7 +2019,7 @@ describe("the adopter tester's live adapters", () => {
 	const argv = process.argv.slice(2);
 	fs.appendFileSync(${JSON.stringify(argvLog)}, argv.join(" ") + "\\n");
 	if (argv[0] === "workflow") { process.stderr.write("HTTP 403: Resource not accessible by integration"); process.exit(1); }
-	if (argv[1] === "list") process.stdout.write(asRecorded("runList", [${JSON.stringify(run(5, "success"))}].map((r) => ({ ...r, headSha: ${JSON.stringify(sha)} }))));
+	if (argv[1] === "list") process.stdout.write(asRecorded("runList", [${JSON.stringify(buildRun(5, "success"))}].map((r) => ({ ...r, headSha: ${JSON.stringify(sha)} }))));
 	else process.stdout.write(asRecorded("runJobs", { jobs: [{ name: "Vitest (1/1)", conclusion: "success" }, { name: "Suite passed", conclusion: "success" }] }));
 	`,
 			).gh,

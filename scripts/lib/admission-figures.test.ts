@@ -61,7 +61,11 @@ describe("the CPU limb (#830, #834)", () => {
 });
 
 describe("the type-check reserve and the Windows limbs (#4956)", () => {
-	const fresh = (mb: number) => ({ state: "fresh" as const, mb, ageS: 30 });
+	const buildFresh = (mb: number) => ({
+		state: "fresh" as const,
+		mb,
+		ageS: 30,
+	});
 	const plain = measured(roomy, one);
 
 	it("holds back a type-check's charge, less the share each live session's draw already carries", () => {
@@ -104,7 +108,10 @@ describe("the type-check reserve and the Windows limbs (#4956)", () => {
 	});
 
 	it("takes off the budget the guest free memory Windows cannot back above its floor", () => {
-		const f = measured(roomy, one, { windows: fresh(1250), guestFreeMb: 3000 });
+		const f = measured(roomy, one, {
+			windows: buildFresh(1250),
+			guestFreeMb: 3000,
+		});
 		expect(f.windowsChargeMb).toBe(2500);
 		expect(f.budgetMb).toBe(plain.budgetMb - 2500);
 		expect(f.byMemory).toBe(1);
@@ -113,7 +120,10 @@ describe("the type-check reserve and the Windows limbs (#4956)", () => {
 
 	it("charges Windows nothing for a session that fits in memory the VM already holds", () => {
 		for (const guestFreeMb of [0, 500]) {
-			const f = measured(roomy, one, { windows: fresh(1250), guestFreeMb });
+			const f = measured(roomy, one, {
+				windows: buildFresh(1250),
+				guestFreeMb,
+			});
 			expect(f).toMatchObject({
 				windowsChargeMb: 0,
 				windowsCapped: false,
@@ -124,17 +134,20 @@ describe("the type-check reserve and the Windows limbs (#4956)", () => {
 	});
 
 	it("charges all the guest's free memory, and no page cache, where Windows is under its floor", () => {
-		const f = measured(roomy, one, { windows: fresh(550), guestFreeMb: 100 });
+		const f = measured(roomy, one, {
+			windows: buildFresh(550),
+			guestFreeMb: 100,
+		});
 		expect(f.windowsChargeMb).toBe(100);
 		expect(
-			measured(roomy, one, { windows: fresh(550), guestFreeMb: 0 }),
+			measured(roomy, one, { windows: buildFresh(550), guestFreeMb: 0 }),
 		).toMatchObject({ windowsChargeMb: 0, slots: plain.slots });
 	});
 
 	it.each([
 		["a stale reading", { state: "stale" as const, why: "old" }, 3000],
 		["no memwatch", { state: "absent" as const }, 3000],
-		["unread guest free memory", fresh(1500), null],
+		["unread guest free memory", buildFresh(1500), null],
 	])("charges nothing on %s", (_name, windows, guestFreeMb) => {
 		const f = measured(roomy, one, { windows, guestFreeMb });
 		expect(f.windowsChargeMb).toBe(0);

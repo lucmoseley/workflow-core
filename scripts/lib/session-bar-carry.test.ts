@@ -8,7 +8,7 @@ const WEEK_LINE =
 const SESSION_LIMIT = { kind: "session", percent: 37 };
 const WEEK_LIMIT = { kind: "weekly_all", percent: 96 };
 
-const recording = (harness: string, withSession: boolean) => ({
+const buildRecording = (harness: string, withSession: boolean) => ({
 	harness,
 	printed: withSession ? [SESSION_LINE, WEEK_LINE] : [WEEK_LINE],
 	cache: {
@@ -20,14 +20,16 @@ const recording = (harness: string, withSession: boolean) => ({
 
 describe("carrySessionBar (#5332)", () => {
 	it("records a probe listing a session bar as probed", () => {
-		const probe = recording("2.1.326", true);
-		expect(carrySessionBar(probe, recording("2.1.311", true))).toBe(probe);
+		const probe = buildRecording("2.1.326", true);
+		expect(carrySessionBar(probe, buildRecording("2.1.311", true))).toBe(probe);
 	});
 
 	it("carries the previous recording's session bar under its harness", () => {
 		expect(
-			carrySessionBar(recording("2.1.326", false), recording("2.1.311", true))
-				.sessionBar,
+			carrySessionBar(
+				buildRecording("2.1.326", false),
+				buildRecording("2.1.311", true),
+			).sessionBar,
 		).toEqual({
 			harness: "2.1.311",
 			printed: SESSION_LINE,
@@ -37,33 +39,39 @@ describe("carrySessionBar (#5332)", () => {
 
 	it("carries a bar the previous recording itself carried", () => {
 		const previous = carrySessionBar(
-			recording("2.1.326", false),
-			recording("2.1.311", true),
+			buildRecording("2.1.326", false),
+			buildRecording("2.1.311", true),
 		);
 		expect(
-			carrySessionBar(recording("2.1.330", false), previous).sessionBar
+			carrySessionBar(buildRecording("2.1.330", false), previous).sessionBar
 				?.harness,
 		).toBe("2.1.311");
 	});
 
 	it("refuses a session-less probe with nothing to carry, naming the remedy", () => {
-		expect(() => carrySessionBar(recording("2.1.326", false), null)).toThrow(
-			/five-hour window open/,
-		);
 		expect(() =>
-			carrySessionBar(recording("2.1.326", false), recording("2.1.311", false)),
+			carrySessionBar(buildRecording("2.1.326", false), null),
+		).toThrow(/five-hour window open/);
+		expect(() =>
+			carrySessionBar(
+				buildRecording("2.1.326", false),
+				buildRecording("2.1.311", false),
+			),
 		).toThrow(/no earlier recording/);
 	});
 
 	it("refuses a bar printed but not cached, or the reverse", () => {
 		const printedOnly = {
-			...recording("2.1.326", true),
+			...buildRecording("2.1.326", true),
 			cache: { utilization: { limits: [WEEK_LIMIT] } },
 		};
 		expect(() => carrySessionBar(printedOnly, null)).toThrow(
 			/printed a session bar/,
 		);
-		const cachedOnly = { ...recording("2.1.326", true), printed: [WEEK_LINE] };
+		const cachedOnly = {
+			...buildRecording("2.1.326", true),
+			printed: [WEEK_LINE],
+		};
 		expect(() => carrySessionBar(cachedOnly, null)).toThrow(
 			/cached a session bar/,
 		);

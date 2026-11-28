@@ -392,15 +392,18 @@ it("files one urgent alarm ticket for two failed Landing quiet 14h runs at main'
 	const workflows = path.join(work, ".github", "workflows");
 	fs.mkdirSync(workflows, { recursive: true });
 	fs.writeFileSync(path.join(workflows, "landing-quiet.yml"), "");
-	const failed = (id: number, headSha: string) => ({
+	const buildFailed = (id: number, headSha: string) => ({
 		databaseId: id,
 		conclusion: "failure",
 		createdAt: new Date(Date.now() - (60 - id) * MIN).toISOString(),
 		headSha,
 	});
-	fs.writeFileSync(runs, JSON.stringify([failed(1, main)]));
+	fs.writeFileSync(runs, JSON.stringify([buildFailed(1, main)]));
 	const first = supervise();
-	fs.writeFileSync(runs, JSON.stringify([failed(2, main), failed(1, main)]));
+	fs.writeFileSync(
+		runs,
+		JSON.stringify([buildFailed(2, main), buildFailed(1, main)]),
+	);
 	const second = supervise();
 
 	expect(first.status, first.stderr).toBe(0);

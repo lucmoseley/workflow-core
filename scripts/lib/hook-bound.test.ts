@@ -41,7 +41,7 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-const boundEnv = (pluginRoot: string) => ({
+const buildBoundEnv = (pluginRoot: string) => ({
 	...process.env,
 	WFC_PLUGIN_ROOT: pluginRoot,
 	WFC_HOOK_LIMIT_S: "1",
@@ -55,7 +55,7 @@ function runHook(name: string, body: string, prelude = "") {
 	);
 	return spawnSync("sh", ["-e", hook], {
 		encoding: "utf8",
-		env: boundEnv(ROOT),
+		env: buildBoundEnv(ROOT),
 		timeout: HOOK_RUN_TIMEOUT_MS,
 	});
 }
@@ -114,7 +114,7 @@ describe("a checker that never returns (#4187)", () => {
 		const hooks = path.join(dir, "no-hooks");
 		fs.mkdirSync(hooks);
 		initGitRepo(repo, hooks);
-		const env: NodeJS.ProcessEnv = boundEnv(plugin);
+		const env: NodeJS.ProcessEnv = buildBoundEnv(plugin);
 		delete env.CLAUDE_CODE_SESSION_ID;
 		delete env.CLAUDE_PROJECT_DIR;
 		const r = spawnSync("sh", [path.join(ROOT, ".husky", "post-commit")], {
@@ -176,7 +176,7 @@ describe("prepare-commit-msg's steps (#5213)", () => {
 		const file = path.join(dir, "COMMIT_EDITMSG");
 		fs.writeFileSync(file, message);
 		const env: NodeJS.ProcessEnv = {
-			...boundEnv(path.join(dir, "plugin")),
+			...buildBoundEnv(path.join(dir, "plugin")),
 			WFC_GITLEAKS: "true",
 		};
 		delete env.CLAUDE_CODE_SESSION_ID;

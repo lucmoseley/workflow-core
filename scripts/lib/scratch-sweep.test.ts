@@ -46,7 +46,7 @@ function readMtime(full: string): number | null {
 	}
 }
 
-const started = (...ageMs: number[]) => ({
+const buildStarted = (...ageMs: number[]) => ({
 	agents: ageMs.map((a, i) => ({ sessionId: `s${i}`, startedAt: NOW - a })),
 });
 
@@ -79,7 +79,7 @@ describe("the age limb", () => {
 	it("deletes a file older than 24 hours", () => {
 		const dir = freshDir();
 		const f = aged(dir, "stale.out", 25 * HOUR);
-		expect(run(dir, () => started(1 * HOUR)).deleted).toEqual([f]);
+		expect(run(dir, () => buildStarted(1 * HOUR)).deleted).toEqual([f]);
 		expect(fs.existsSync(f)).toBe(false);
 	});
 
@@ -87,7 +87,7 @@ describe("the age limb", () => {
 		const dir = freshDir();
 		aged(dir, "stale.out", 25 * HOUR);
 		const young = aged(dir, "fresh.out", 23 * HOUR);
-		expect(run(dir, () => started(1 * HOUR)).deleted).not.toContain(young);
+		expect(run(dir, () => buildStarted(1 * HOUR)).deleted).not.toContain(young);
 		expect(fs.existsSync(young)).toBe(true);
 	});
 });
@@ -97,7 +97,7 @@ describe("the boundary itself", () => {
 		const dir = freshDir();
 		const on = aged(dir, "on-the-line.out", SCRATCH_FLOOR);
 		const over = aged(dir, "over.out", SCRATCH_FLOOR + 1);
-		expect(run(dir, () => started(1 * HOUR)).deleted).toEqual([over]);
+		expect(run(dir, () => buildStarted(1 * HOUR)).deleted).toEqual([over]);
 		expect(fs.existsSync(on)).toBe(true);
 	});
 
@@ -105,7 +105,7 @@ describe("the boundary itself", () => {
 		const dir = freshDir();
 		const on = aged(dir, "research-on-the-line.md", RESEARCH_FLOOR);
 		const over = aged(dir, "research-over.md", RESEARCH_FLOOR + 1);
-		expect(run(dir, () => started(1 * HOUR)).deleted).toEqual([over]);
+		expect(run(dir, () => buildStarted(1 * HOUR)).deleted).toEqual([over]);
 		expect(fs.existsSync(on)).toBe(true);
 	});
 });
@@ -115,7 +115,7 @@ describe("the recursion limb — mantahostels#2018's hazard file sits in a subdi
 		const dir = freshDir();
 		const f = aged(dir, "i1995/guard.before.test.ts", 30 * HOUR);
 		ageDir(dir, "i1995", 30 * HOUR);
-		const out = run(dir, () => started(1 * HOUR));
+		const out = run(dir, () => buildStarted(1 * HOUR));
 		expect(out.deleted).toContain(f);
 		expect(fs.existsSync(f)).toBe(false);
 	});
@@ -128,7 +128,7 @@ describe("the recursion limb — mantahostels#2018's hazard file sits in a subdi
 		aged(dir, "keep-me/new.txt", 1 * HOUR);
 		ageDir(dir, "keep-me", 30 * HOUR);
 
-		run(dir, () => started(1 * HOUR));
+		run(dir, () => buildStarted(1 * HOUR));
 		expect(fs.existsSync(path.join(dir, "empty-me"))).toBe(false);
 		expect(fs.existsSync(path.join(dir, "keep-me"))).toBe(true);
 		expect(fs.existsSync(path.join(dir, "keep-me/new.txt"))).toBe(true);
@@ -137,7 +137,7 @@ describe("the recursion limb — mantahostels#2018's hazard file sits in a subdi
 	it("sees an aged candidate that only a subdirectory holds", () => {
 		const dir = freshDir();
 		aged(dir, "nested/deep/old.txt", 30 * HOUR);
-		expect(run(dir, () => started(40 * HOUR)).readOracle).toBe(true);
+		expect(run(dir, () => buildStarted(40 * HOUR)).readOracle).toBe(true);
 	});
 });
 
@@ -145,7 +145,7 @@ describe("the liveness limb", () => {
 	it("keeps an aged file while a live session's startedAt predates its mtime", () => {
 		const dir = freshDir();
 		const f = aged(dir, "held.out", 30 * HOUR);
-		expect(run(dir, () => started(40 * HOUR)).deleted).toEqual([]);
+		expect(run(dir, () => buildStarted(40 * HOUR)).deleted).toEqual([]);
 		expect(fs.existsSync(f)).toBe(true);
 	});
 
@@ -153,7 +153,7 @@ describe("the liveness limb", () => {
 		const dir = freshDir();
 		const f = aged(dir, "held.out", 30 * HOUR);
 		expect(
-			run(dir, () => started(1 * HOUR, 40 * HOUR, 2 * HOUR)).deleted,
+			run(dir, () => buildStarted(1 * HOUR, 40 * HOUR, 2 * HOUR)).deleted,
 		).toEqual([]);
 		expect(fs.existsSync(f)).toBe(true);
 	});
@@ -161,7 +161,9 @@ describe("the liveness limb", () => {
 	it("deletes where every live session started after the mtime", () => {
 		const dir = freshDir();
 		const f = aged(dir, "orphan.out", 30 * HOUR);
-		expect(run(dir, () => started(29 * HOUR, 2 * HOUR)).deleted).toEqual([f]);
+		expect(run(dir, () => buildStarted(29 * HOUR, 2 * HOUR)).deleted).toEqual([
+			f,
+		]);
 	});
 });
 
@@ -169,34 +171,34 @@ describe("research artefacts keep their own 7-day floor", () => {
 	it("keeps a `research-*` file older than 24 hours", () => {
 		const dir = freshDir();
 		const f = aged(dir, "research-suite-run-demand.md", 48 * HOUR);
-		expect(run(dir, () => started(1 * HOUR)).deleted).toEqual([]);
+		expect(run(dir, () => buildStarted(1 * HOUR)).deleted).toEqual([]);
 		expect(fs.existsSync(f)).toBe(true);
 	});
 
 	it("deletes a `research-*` file older than 7 days", () => {
 		const dir = freshDir();
 		const f = aged(dir, "research-old.md", RESEARCH_FLOOR + HOUR);
-		expect(run(dir, () => started(1 * HOUR)).deleted).toEqual([f]);
+		expect(run(dir, () => buildStarted(1 * HOUR)).deleted).toEqual([f]);
 	});
 
 	it("does not pay the oracle for a research file inside its floor", () => {
 		const dir = freshDir();
 		aged(dir, "research-recent.md", 48 * HOUR);
-		expect(run(dir, () => started(1 * HOUR)).readOracle).toBe(false);
+		expect(run(dir, () => buildStarted(1 * HOUR)).readOracle).toBe(false);
 	});
 
 	it("keeps a file nested under a `research-*` folder at 48 hours, and deletes it past 7 days (#3292)", () => {
 		const young = freshDir();
 		const f = aged(young, "research-x/sub/sessions.csv", 48 * HOUR);
 		const stale = aged(young, "stale.out", 25 * HOUR);
-		const r = run(young, () => started(1 * HOUR));
+		const r = run(young, () => buildStarted(1 * HOUR));
 		expect(r.deleted).toContain(stale);
 		expect(r.deleted).not.toContain(f);
 		expect(fs.existsSync(f)).toBe(true);
 
 		const old = freshDir();
 		const g = aged(old, "research-x/sub/sessions.csv", RESEARCH_FLOOR + HOUR);
-		expect(run(old, () => started(1 * HOUR)).deleted).toEqual([g]);
+		expect(run(old, () => buildStarted(1 * HOUR)).deleted).toEqual([g]);
 	});
 
 	it("does not pay the oracle for a file nested under a `research-*` folder inside its floor (#3292)", () => {
@@ -204,7 +206,7 @@ describe("research artefacts keep their own 7-day floor", () => {
 		aged(dir, "research-x/sub/sessions.csv", 48 * HOUR);
 		ageDir(dir, "research-x/sub", 48 * HOUR);
 		ageDir(dir, "research-x", 48 * HOUR);
-		expect(run(dir, () => started(1 * HOUR)).readOracle).toBe(false);
+		expect(run(dir, () => buildStarted(1 * HOUR)).readOracle).toBe(false);
 	});
 });
 
@@ -213,12 +215,12 @@ describe("a dispatched agent's evidence keeps the 7-day floor (#1009)", () => {
 		const young = freshDir();
 		const f = aged(young, "hw-routes-research.md", 48 * HOUR);
 		aged(young, "stale.out", 25 * HOUR);
-		expect(run(young, () => started(1 * HOUR)).deleted).not.toContain(f);
+		expect(run(young, () => buildStarted(1 * HOUR)).deleted).not.toContain(f);
 		expect(fs.existsSync(f)).toBe(true);
 
 		const old = freshDir();
 		const g = aged(old, "hw-routes-research.md", RESEARCH_FLOOR + HOUR);
-		expect(run(old, () => started(1 * HOUR)).deleted).toEqual([g]);
+		expect(run(old, () => buildStarted(1 * HOUR)).deleted).toEqual([g]);
 	});
 
 	it("keeps a guard-supplied `agents/` artefact at 48 hours, and clears it and its directory past 7 days", () => {
@@ -226,13 +228,13 @@ describe("a dispatched agent's evidence keeps the 7-day floor (#1009)", () => {
 		const f = aged(young, "agents/x-1234abcd.md", 48 * HOUR);
 		ageDir(young, "agents", 48 * HOUR);
 		aged(young, "stale.out", 25 * HOUR);
-		expect(run(young, () => started(1 * HOUR)).deleted).not.toContain(f);
+		expect(run(young, () => buildStarted(1 * HOUR)).deleted).not.toContain(f);
 		expect(fs.existsSync(f)).toBe(true);
 
 		const old = freshDir();
 		const g = aged(old, "agents/x-1234abcd.md", RESEARCH_FLOOR + HOUR);
 		ageDir(old, "agents", RESEARCH_FLOOR + HOUR);
-		const out = run(old, () => started(1 * HOUR));
+		const out = run(old, () => buildStarted(1 * HOUR));
 		expect(out.deleted).toEqual([g, path.join(old, "agents")]);
 	});
 
@@ -242,7 +244,7 @@ describe("a dispatched agent's evidence keeps the 7-day floor (#1009)", () => {
 		ageDir(dir, "agents/sub", 48 * HOUR);
 		ageDir(dir, "agents", 48 * HOUR);
 		const gone = aged(dir, "i1995/agents/y.md", 48 * HOUR);
-		const out = run(dir, () => started(1 * HOUR));
+		const out = run(dir, () => buildStarted(1 * HOUR));
 		expect(fs.existsSync(kept)).toBe(true);
 		expect(out.deleted).toContain(gone);
 	});
@@ -251,7 +253,7 @@ describe("a dispatched agent's evidence keeps the 7-day floor (#1009)", () => {
 		const dir = freshDir();
 		const review = aged(dir, "review-spec-abc.md", 48 * HOUR);
 		const concision = aged(dir, "concision-x.md", 48 * HOUR);
-		const out = run(dir, () => started(1 * HOUR));
+		const out = run(dir, () => buildStarted(1 * HOUR));
 		expect(out.deleted).toEqual(expect.arrayContaining([review, concision]));
 	});
 
@@ -263,7 +265,7 @@ describe("a dispatched agent's evidence keeps the 7-day floor (#1009)", () => {
 		let read = false;
 		const out = run(dir, () => {
 			read = true;
-			return started(1 * HOUR);
+			return buildStarted(1 * HOUR);
 		});
 		expect(out.readOracle).toBe(false);
 		expect(read).toBe(false);
@@ -278,7 +280,7 @@ describe("the marker directory is exempt (F8, mantahostels#3515)", () => {
 			"markers/.hook-ran-guard-fake-longgone",
 			30 * 24 * HOUR,
 		);
-		expect(run(dir, () => started(1 * HOUR)).deleted).toEqual([]);
+		expect(run(dir, () => buildStarted(1 * HOUR)).deleted).toEqual([]);
 		expect(fs.existsSync(f)).toBe(true);
 	});
 
@@ -289,14 +291,14 @@ describe("the marker directory is exempt (F8, mantahostels#3515)", () => {
 			"markers/.hook-breadcrumbs/.hook-ran-guard-fake-longgone",
 			30 * 24 * HOUR,
 		);
-		expect(run(dir, () => started(1 * HOUR)).deleted).toEqual([]);
+		expect(run(dir, () => buildStarted(1 * HOUR)).deleted).toEqual([]);
 		expect(fs.existsSync(f)).toBe(true);
 	});
 
 	it("the identical fixture, placed outside markers/, is swept — proving the exemption above is not vacuous", () => {
 		const dir = freshDir();
 		const f = aged(dir, ".hook-ran-guard-fake-longgone", 30 * 24 * HOUR);
-		expect(run(dir, () => started(1 * HOUR)).deleted).toEqual([f]);
+		expect(run(dir, () => buildStarted(1 * HOUR)).deleted).toEqual([f]);
 		expect(fs.existsSync(f)).toBe(false);
 	});
 
@@ -304,7 +306,7 @@ describe("the marker directory is exempt (F8, mantahostels#3515)", () => {
 		const dir = freshDir();
 		aged(dir, "markers/.hook-ran-guard-fake-longgone", 30 * 24 * HOUR);
 		const f = aged(dir, "throwaway.out", 25 * HOUR);
-		expect(run(dir, () => started(1 * HOUR)).deleted).toEqual([f]);
+		expect(run(dir, () => buildStarted(1 * HOUR)).deleted).toEqual([f]);
 		expect(fs.existsSync(f)).toBe(false);
 	});
 });
@@ -371,7 +373,7 @@ describe("the oracle read is not paid without a candidate", () => {
 		let calls = 0;
 		const out = run(dir, () => {
 			calls += 1;
-			return started(1 * HOUR);
+			return buildStarted(1 * HOUR);
 		});
 		expect(calls).toBe(0);
 		expect(out.readOracle).toBe(false);
@@ -383,7 +385,7 @@ describe("the oracle read is not paid without a candidate", () => {
 		let calls = 0;
 		const out = run(dir, () => {
 			calls += 1;
-			return started(1 * HOUR);
+			return buildStarted(1 * HOUR);
 		});
 		expect(calls).toBe(1);
 		expect(out.readOracle).toBe(true);
@@ -393,7 +395,7 @@ describe("the oracle read is not paid without a candidate", () => {
 		let calls = 0;
 		const out = run(path.join(freshDir(), "never-made"), () => {
 			calls += 1;
-			return started(1 * HOUR);
+			return buildStarted(1 * HOUR);
 		});
 		expect(calls).toBe(0);
 		expect(out.deleted).toEqual([]);
@@ -405,7 +407,7 @@ describe("what the walk cannot do, it records", () => {
 		const dir = freshDir();
 		fs.mkdirSync(path.join(dir, "emptied"));
 		ageDir(dir, "emptied", 30 * HOUR);
-		expect(run(dir, () => started(1 * HOUR)).readOracle).toBe(true);
+		expect(run(dir, () => buildStarted(1 * HOUR)).readOracle).toBe(true);
 		expect(fs.existsSync(path.join(dir, "emptied"))).toBe(false);
 	});
 
@@ -419,7 +421,7 @@ describe("what the walk cannot do, it records", () => {
 		fs.lutimesSync(path.join(dir, "linked", "link"), t, t);
 		ageDir(dir, "linked", 30 * HOUR);
 
-		run(dir, () => started(1 * HOUR));
+		run(dir, () => buildStarted(1 * HOUR));
 		expect(fs.existsSync(path.join(dir, "linked"))).toBe(false);
 		expect(fs.existsSync(outside)).toBe(true);
 		fs.rmSync(outside, { force: true });
@@ -433,7 +435,7 @@ describe("what the walk cannot do, it records", () => {
 		fs.chmodSync(path.join(dir, "walled"), 0o000);
 
 		const logged: Logged[] = [];
-		const out = run(dir, () => started(1 * HOUR), logged);
+		const out = run(dir, () => buildStarted(1 * HOUR), logged);
 		fs.chmodSync(path.join(dir, "walled"), 0o755);
 		expect(out.deleted).toContain(path.join(dir, "reachable.out"));
 		expect(out.failed.join(" ")).toContain("walled");
@@ -443,7 +445,7 @@ describe("what the walk cannot do, it records", () => {
 
 	it("records nothing where the whole directory is simply absent", () => {
 		const out = run(path.join(freshDir(), "never-made"), () =>
-			started(1 * HOUR),
+			buildStarted(1 * HOUR),
 		);
 		expect(out.failed).toEqual([]);
 	});
@@ -565,7 +567,7 @@ describe("the write time userland cannot rewind (#1003)", () => {
 			now,
 			readAgents: () => {
 				calls += 1;
-				return started(1 * HOUR);
+				return buildStarted(1 * HOUR);
 			},
 			logError: discardFault,
 		});
@@ -623,7 +625,7 @@ describe("the attachments directory is exempt (#4750)", () => {
 	it("never deletes a file carried into attachments/, however old, with no live session", () => {
 		const dir = freshDir();
 		const f = aged(dir, "attachments/tmp/pasted-1.png", 30 * 24 * HOUR);
-		expect(run(dir, () => started(1 * HOUR)).deleted).toEqual([]);
+		expect(run(dir, () => buildStarted(1 * HOUR)).deleted).toEqual([]);
 		expect(fs.existsSync(f)).toBe(true);
 	});
 });

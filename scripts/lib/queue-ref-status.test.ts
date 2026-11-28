@@ -63,14 +63,14 @@ afterEach(() => {
 	fs.rmSync(root, { recursive: true, force: true });
 });
 
-const row = (min: number, event: QueueEvent, sha: string, ref = REF) => ({
+const buildRow = (min: number, event: QueueEvent, sha: string, ref = REF) => ({
 	at: SINCE + min * 60_000,
 	event,
 	ref,
 	sha,
 });
 
-const aBatch = (over: Record<string, unknown> = {}) => ({
+const buildABatch = (over: Record<string, unknown> = {}) => ({
 	slot: 0,
 	members: [{ name: "alpha", sha: member, pushedAt: 1 }],
 	deferred: [],
@@ -82,15 +82,15 @@ const aBatch = (over: Record<string, unknown> = {}) => ({
 	...over,
 });
 
-const batch = (over: Record<string, unknown> = {}) => ({
-	line: [aBatch(over)],
+const buildBatch = (over: Record<string, unknown> = {}) => ({
+	line: [buildABatch(over)],
 	search: null,
 	depth: 2,
 });
 
 interface Fixture {
 	waiting?: string | null;
-	rows?: ReturnType<typeof row>[];
+	rows?: ReturnType<typeof buildRow>[];
 	batch?: object | string;
 	drops?: object[] | string;
 	dropped?: { ref: string; sha: string }[];
@@ -132,7 +132,7 @@ function lines(f: Fixture = {}) {
 
 describe("a waiting ref", () => {
 	it("reads as queued where no batch is live", () => {
-		expect(lines({ rows: [row(1, "enqueue", member)] })).toEqual([
+		expect(lines({ rows: [buildRow(1, "enqueue", member)] })).toEqual([
 			`queued: queue/alpha at ${short(member)} — waiting for the lander's next batch`,
 		]);
 	});
@@ -140,8 +140,8 @@ describe("a waiting ref", () => {
 	it("reads as testing in the live batch at its snapshot sha main does not hold", () => {
 		expect(
 			lines({
-				rows: [row(1, "enqueue", member), row(2, "take", member)],
-				batch: batch({ phase: "testing", integration: merged }),
+				rows: [buildRow(1, "enqueue", member), buildRow(2, "take", member)],
+				batch: buildBatch({ phase: "testing", integration: merged }),
 			}),
 		).toEqual([
 			`testing: queue/alpha at ${short(member)} — in the lander's batch under test`,
@@ -151,8 +151,8 @@ describe("a waiting ref", () => {
 	it("reads as landed at the batch's integration once main holds its snapshot, before the lander records it", () => {
 		expect(
 			lines({
-				rows: [row(1, "enqueue", member), row(2, "take", member)],
-				batch: batch({ phase: "testing", integration: merged }),
+				rows: [buildRow(1, "enqueue", member), buildRow(2, "take", member)],
+				batch: buildBatch({ phase: "testing", integration: merged }),
 				main: merged,
 			}),
 		).toEqual([
@@ -162,7 +162,7 @@ describe("a waiting ref", () => {
 
 	it("names the walk's failure where git cannot say whether main holds its snapshot", () => {
 		const [line] = lines({
-			batch: batch({ phase: "testing", integration: merged }),
+			batch: buildBatch({ phase: "testing", integration: merged }),
 			main: "f".repeat(40),
 		});
 		expect(line).toMatch(
@@ -177,11 +177,11 @@ describe("a waiting ref", () => {
 			lines({
 				waiting: later,
 				rows: [
-					row(1, "enqueue", member),
-					row(2, "take", member),
-					row(3, "enqueue", later),
+					buildRow(1, "enqueue", member),
+					buildRow(2, "take", member),
+					buildRow(3, "enqueue", later),
 				],
-				batch: batch({ phase: "testing", integration: merged }),
+				batch: buildBatch({ phase: "testing", integration: merged }),
 			}),
 		).toEqual([
 			`queued: queue/alpha at ${short(later)} — moved past its snapshot ${short(member)} in the batch under test, so it waits for the next batch, or for this one to take it should its test reach no verdict`,
@@ -193,11 +193,11 @@ describe("a waiting ref", () => {
 			lines({
 				waiting: later,
 				rows: [
-					row(1, "enqueue", member),
-					row(2, "take", member),
-					row(3, "enqueue", later),
+					buildRow(1, "enqueue", member),
+					buildRow(2, "take", member),
+					buildRow(3, "enqueue", later),
 				],
-				batch: batch({ phase: "merging", integration: null }),
+				batch: buildBatch({ phase: "merging", integration: null }),
 			}),
 		).toEqual([
 			`queued: queue/alpha at ${short(later)} — moved past its snapshot ${short(member)} in a batch not yet merged, which takes it at this sha`,
@@ -207,12 +207,12 @@ describe("a waiting ref", () => {
 	it("reads as testing in a batch behind the head, and landed off a landed one beside it (#4556)", () => {
 		const behind = {
 			line: [
-				aBatch({
+				buildABatch({
 					members: [{ name: "beta", sha: later, pushedAt: 3 }],
 					phase: "testing",
 					integration: merged,
 				}),
-				aBatch({ slot: 1, phase: "testing", integration: later }),
+				buildABatch({ slot: 1, phase: "testing", integration: later }),
 			],
 			search: null,
 			depth: 2,
@@ -224,7 +224,7 @@ describe("a waiting ref", () => {
 
 	it("reads as queued where the batch left it out", () => {
 		expect(
-			lines({ batch: batch({ deferred: ["alpha"], phase: "testing" }) }),
+			lines({ batch: buildBatch({ deferred: ["alpha"], phase: "testing" }) }),
 		).toEqual([
 			`queued: queue/alpha at ${short(member)} — waiting for the lander's next batch`,
 		]);
@@ -238,7 +238,9 @@ describe("a waiting ref", () => {
 
 	it("says so where the log has it taken but no batch record exists", () => {
 		expect(
-			lines({ rows: [row(1, "enqueue", member), row(2, "take", member)] }),
+			lines({
+				rows: [buildRow(1, "enqueue", member), buildRow(2, "take", member)],
+			}),
 		).toEqual([
 			`queued or testing: queue/alpha at ${short(member)} — the queue log has it taken, but there is no batch record to say whether the batch under test holds it`,
 		]);
@@ -250,8 +252,8 @@ describe("a landed ref", () => {
 		expect(
 			lines({
 				waiting: null,
-				rows: [row(1, "take", member), row(2, "land", member)],
-				batch: batch({ phase: "landed", integration: merged }),
+				rows: [buildRow(1, "take", member), buildRow(2, "land", member)],
+				batch: buildBatch({ phase: "landed", integration: merged }),
 			}),
 		).toEqual([
 			`landed: queue/alpha at ${short(member)} — on main at ${short(merged)}`,
@@ -262,8 +264,10 @@ describe("a landed ref", () => {
 		expect(
 			lines({
 				waiting: null,
-				rows: [row(2, "land", member)],
-				batch: batch({ members: [{ name: "beta", sha: later, pushedAt: 3 }] }),
+				rows: [buildRow(2, "land", member)],
+				batch: buildBatch({
+					members: [{ name: "beta", sha: later, pushedAt: 3 }],
+				}),
 				main: merged,
 				green: [merged],
 			}),
@@ -274,7 +278,11 @@ describe("a landed ref", () => {
 
 	it("says so where neither record names the main sha", () => {
 		expect(
-			lines({ waiting: null, rows: [row(2, "land", member)], main: merged }),
+			lines({
+				waiting: null,
+				rows: [buildRow(2, "land", member)],
+				main: merged,
+			}),
 		).toEqual([
 			`landed: queue/alpha at ${short(member)} — on main, but neither the batch record nor the green ledger names the main sha it reached`,
 		]);
@@ -283,7 +291,7 @@ describe("a landed ref", () => {
 	it("names the walk's failure, blaming no record", () => {
 		const [line] = lines({
 			waiting: null,
-			rows: [row(2, "land", "f".repeat(40))],
+			rows: [buildRow(2, "land", "f".repeat(40))],
 			main: merged,
 		});
 		expect(line).toMatch(
@@ -294,7 +302,7 @@ describe("a landed ref", () => {
 	it("reads a ref still at its landed sha as landed, and a later push as queued", () => {
 		expect(
 			lines({
-				rows: [row(1, "enqueue", member), row(2, "land", member)],
+				rows: [buildRow(1, "enqueue", member), buildRow(2, "land", member)],
 				main: merged,
 				green: [merged],
 			}),
@@ -302,7 +310,7 @@ describe("a landed ref", () => {
 		expect(
 			lines({
 				waiting: later,
-				rows: [row(2, "land", member), row(3, "enqueue", later)],
+				rows: [buildRow(2, "land", member), buildRow(3, "enqueue", later)],
 				main: merged,
 				green: [merged],
 			}),
@@ -317,8 +325,8 @@ describe("a landed ref", () => {
 			lines({
 				waiting: null,
 				rows: [
-					row(2, "land", member, "refs/heads/queue/beta"),
-					row(-1, "land", member),
+					buildRow(2, "land", member, "refs/heads/queue/beta"),
+					buildRow(-1, "land", member),
 				],
 			}),
 		).toEqual([]);
@@ -326,7 +334,7 @@ describe("a landed ref", () => {
 });
 
 describe("a dropped ref", () => {
-	const drop = (over: Record<string, unknown> = {}) => ({
+	const buildDrop = (over: Record<string, unknown> = {}) => ({
 		name: "alpha",
 		sha: member,
 		ref: "dropped/alpha",
@@ -355,8 +363,8 @@ describe("a dropped ref", () => {
 
 		const [line] = lines({
 			waiting: null,
-			rows: [row(2, "drop", member)],
-			drops: [drop({ cause })],
+			rows: [buildRow(2, "drop", member)],
+			drops: [buildDrop({ cause })],
 		});
 
 		expect(line).toContain(
@@ -369,8 +377,8 @@ describe("a dropped ref", () => {
 		expect(
 			lines({
 				waiting: null,
-				rows: [row(2, "drop", member)],
-				drops: [drop()],
+				rows: [buildRow(2, "drop", member)],
+				drops: [buildDrop()],
 			}),
 		).toEqual([
 			`dropped: queue/alpha at ${short(member)} — fix ticket #77; kept as dropped/alpha${why()}`,
@@ -381,7 +389,7 @@ describe("a dropped ref", () => {
 		expect(
 			lines({
 				waiting: null,
-				drops: [drop({ ref: `dropped/alpha-${short(member)}`, ...open })],
+				drops: [buildDrop({ ref: `dropped/alpha-${short(member)}`, ...open })],
 			}),
 		).toEqual([
 			`dropped: queue/alpha at ${short(member)} — returned to this session; no ticket while it works; kept as dropped/alpha-${short(member)}${why()}`,
@@ -389,7 +397,7 @@ describe("a dropped ref", () => {
 	});
 
 	it("reads a drop whose filing was refused for good as having no fix ticket, naming the refusal, and as held once a newer push waits", () => {
-		const refused = drop({ ...open, filingRefused: "rule:x refused it" });
+		const refused = buildDrop({ ...open, filingRefused: "rule:x refused it" });
 
 		expect(lines({ waiting: null, drops: [refused] })).toEqual([
 			`dropped: queue/alpha at ${short(member)} — no fix ticket, its filing refused for good: rule:x refused it; kept as dropped/alpha${why()}`,
@@ -400,7 +408,7 @@ describe("a dropped ref", () => {
 	});
 
 	it("reads an unticketed drop as held where a newer push of the queue ref waits (#4950)", () => {
-		expect(lines({ waiting: seed, drops: [drop(open)] })[0]).toBe(
+		expect(lines({ waiting: seed, drops: [buildDrop(open)] })[0]).toBe(
 			`dropped: queue/alpha at ${short(member)} — held: a newer push waits; kept as dropped/alpha${why()}`,
 		);
 	});
@@ -411,12 +419,12 @@ describe("a dropped ref", () => {
 		expect(
 			lines({
 				waiting: null,
-				drops: [drop({ ...settled, reapedAt: SINCE + 120_000 })],
+				drops: [buildDrop({ ...settled, reapedAt: SINCE + 120_000 })],
 			}),
 		).toEqual([
 			`dropped: queue/alpha at ${short(member)} — settled at ${short(seed)}`,
 		]);
-		expect(lines({ waiting: null, drops: [drop(settled)] })).toEqual([
+		expect(lines({ waiting: null, drops: [buildDrop(settled)] })).toEqual([
 			`dropped: queue/alpha at ${short(member)} — settled at ${short(seed)}; kept as dropped/alpha${why()}`,
 		]);
 	});
@@ -425,8 +433,8 @@ describe("a dropped ref", () => {
 		expect(
 			lines({
 				waiting: null,
-				rows: [row(2, "drop", member)],
-				drops: [drop({ reapedAt: SINCE + 120_000 })],
+				rows: [buildRow(2, "drop", member)],
+				drops: [buildDrop({ reapedAt: SINCE + 120_000 })],
 			}),
 		).toEqual([
 			`dropped: queue/alpha at ${short(member)} — fix ticket #77 (closed), dropped ref reaped`,
@@ -435,7 +443,7 @@ describe("a dropped ref", () => {
 
 	it("reads an earlier session's drop of the same worktree name as none of its own", () => {
 		expect(
-			lines({ waiting: null, drops: [drop({ at: SINCE - 60_000 })] }),
+			lines({ waiting: null, drops: [buildDrop({ at: SINCE - 60_000 })] }),
 		).toEqual([]);
 	});
 
@@ -443,7 +451,7 @@ describe("a dropped ref", () => {
 		expect(
 			lines({
 				waiting: null,
-				rows: [row(2, "drop", member)],
+				rows: [buildRow(2, "drop", member)],
 				drops: [],
 				dropped: [
 					{ ref: "dropped/alpha-x", sha: member },
@@ -463,7 +471,7 @@ describe("a dropped ref", () => {
 		expect(
 			lines({
 				waiting: null,
-				rows: [row(2, "drop", member)],
+				rows: [buildRow(2, "drop", member)],
 				drops: [],
 				trackerDropped,
 			}),
@@ -473,8 +481,8 @@ describe("a dropped ref", () => {
 		expect(
 			lines({
 				waiting: null,
-				rows: [row(2, "drop", member)],
-				drops: [drop()],
+				rows: [buildRow(2, "drop", member)],
+				drops: [buildDrop()],
 				trackerDropped,
 			}),
 		).toEqual([
@@ -484,7 +492,11 @@ describe("a dropped ref", () => {
 
 	it("says so where the drop record is torn", () => {
 		expect(
-			lines({ waiting: null, rows: [row(2, "drop", member)], drops: "[{" }),
+			lines({
+				waiting: null,
+				rows: [buildRow(2, "drop", member)],
+				drops: "[{",
+			}),
 		).toEqual([
 			`dropped: queue/alpha at ${short(member)} — no dropped ref holds it; the drop record is torn, so its cause and fix ticket are unknown`,
 		]);

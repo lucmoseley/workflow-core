@@ -4,13 +4,13 @@ import { describe, expect, it } from "vitest";
 const { retroBundles } = require("./retro-bundles.js");
 
 const MARK = "Standalone: retro-sweep finding (#948)";
-const finding = (number: number) => ({
+const buildFinding = (number: number) => ({
 	number,
 	takes: ["triage"],
 	body: `**Retro category:** x\n\n${MARK}\n`,
 });
 const run = (n: number) =>
-	Array.from({ length: n }, (_, k) => finding(1000 + k));
+	Array.from({ length: n }, (_, k) => buildFinding(1000 + k));
 
 describe("retroBundles", () => {
 	it("launches a run of 1 as one bundle of 1", () => {
@@ -41,9 +41,9 @@ describe("retroBundles", () => {
 
 	it("leaves non-retro takes:triage issues out, so they launch singly", () => {
 		const other = { number: 5, takes: ["triage"], body: "Standalone: other" };
-		const wayfinder = { ...finding(6), takes: ["wayfinder"] };
-		const doubled = { ...finding(7), takes: ["triage", "implement"] };
-		expect(retroBundles([other, wayfinder, doubled, finding(8)])).toEqual([
+		const wayfinder = { ...buildFinding(6), takes: ["wayfinder"] };
+		const doubled = { ...buildFinding(7), takes: ["triage", "implement"] };
+		expect(retroBundles([other, wayfinder, doubled, buildFinding(8)])).toEqual([
 			[8],
 		]);
 	});

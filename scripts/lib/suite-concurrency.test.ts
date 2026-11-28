@@ -1134,13 +1134,13 @@ describe("counts the suites already running (mantahostels#1906)", () => {
 
 describe("reads npm's aliases as the launch `npm test` is (#4032)", () => {
 	const UnderFloorMb = 1000;
-	const drawn = (command: string) => ({
+	const buildDrawn = (command: string) => ({
 		floor: gated(command, UnderFloorMb, 0).verdict?.gate,
 		cap: gatedVerdict(`${command} -- --full`, ROOMY_MB, NEIGHBOURS_AT_CAP),
 	});
-	let npmTest: ReturnType<typeof drawn>;
+	let npmTest: ReturnType<typeof buildDrawn>;
 	beforeEach(() => {
-		npmTest = drawn("npm test");
+		npmTest = buildDrawn("npm test");
 	});
 
 	it("denies `npm test` on both limbs", () => {
@@ -1158,7 +1158,7 @@ describe("reads npm's aliases as the launch `npm test` is (#4032)", () => {
 	])(
 		"%s draws npm test's memory-rung and count-cap denies, its Run instead keeping the spelling",
 		(command) => {
-			expect(drawn(command)).toEqual(npmTest);
+			expect(buildDrawn(command)).toEqual(npmTest);
 			expect(readDenyReason(command, UnderFloorMb).split("\n")[0]).toBe(
 				`Run instead: ${command} -- --queue`,
 			);
@@ -2760,7 +2760,7 @@ describe("a whole-suite launch from a session in its own worktree (#4242)", () =
 });
 
 describe("the Windows-memory hold (#4557, #4850)", () => {
-	const windows = (mb: number, pagesIn?: number): WindowsRead => ({
+	const buildWindows = (mb: number, pagesIn?: number): WindowsRead => ({
 		state: "fresh",
 		mb,
 		ageS: 30,
@@ -2769,7 +2769,7 @@ describe("the Windows-memory hold (#4557, #4850)", () => {
 
 	it("sends a launch the guest admits to the queue while Windows is under its floor, naming the limb", () => {
 		const { verdict: v, text } = judge("npm run test", ROOMY_MB, psWith(0), {
-			windows: windows(749),
+			windows: buildWindows(749),
 		});
 		expect(v?.gate).toEqual({ limb: "windows", mb: 749 });
 		expect(text.split("\n")[0]).toBe("Run instead: npm run test -- --queue");
@@ -2782,7 +2782,7 @@ describe("the Windows-memory hold (#4557, #4850)", () => {
 		expect(
 			outcome(
 				judge("npm run test", ROOMY_MB, psWith(0), {
-					windows: windows(1700, 1500),
+					windows: buildWindows(1700, 1500),
 					climb: { "off-rung": 1000 },
 				}).verdict,
 			),
@@ -2791,7 +2791,7 @@ describe("the Windows-memory hold (#4557, #4850)", () => {
 
 	it("sends it to the queue while Windows pages hard, naming the paging", () => {
 		const { verdict: v, text } = judge("npm run test", ROOMY_MB, psWith(0), {
-			windows: windows(2638, 171_984),
+			windows: buildWindows(2638, 171_984),
 		});
 		expect(v?.gate).toEqual({
 			limb: "windows",
@@ -2822,7 +2822,7 @@ describe("the Windows-memory hold (#4557, #4850)", () => {
 
 	it("holds a bare `tsc` the slot's Windows limb holds, handing it the queue", () => {
 		const { text } = judge("tsc --noEmit", ROOMY_MB, psWith(0), {
-			windows: windows(700),
+			windows: buildWindows(700),
 		});
 		expect(text).toMatch(/queue-run\.js --tsc/);
 		expect(text).toContain("Windows itself has 700 MB free");

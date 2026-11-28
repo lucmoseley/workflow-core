@@ -884,14 +884,14 @@ describe("the status line", () => {
 
 describe("the per-session cap (#3698)", () => {
 	let stops: string;
-	const declared = () => ({
+	const buildDeclared = () => ({
 		seats: [
 			{ dir: path.join(home, ".claude2"), kind: "plan" as const },
 			{ ...seat, dir: seatDir },
 		],
 		errors: [],
 	});
-	const listed = (jobId: string, state = "working") => ({
+	const buildListed = (jobId: string, state = "working") => ({
 		id: jobId,
 		sessionId: sessionIdOf(jobId),
 		name: `Overflow · job ${jobId}`,
@@ -916,7 +916,9 @@ describe("the per-session cap (#3698)", () => {
 
 	it("stops a session past its allowance under its seat's dir, naming spend and allowance", () => {
 		appendTranscript(recordLaunch("0000a001"), buildModelTurn(15_000_000));
-		expect(stopOverAllowance(declared(), [listed("0000a001")])).toEqual([
+		expect(
+			stopOverAllowance(buildDeclared(), [buildListed("0000a001")]),
+		).toEqual([
 			`stopped overflow session Overflow · job 0000a001 (0000a001) on ${seatDir} key=WFC_TEST_KEY: spent $60.00 of its $50.00 allowance`,
 		]);
 		expect(readStops()).toEqual([`${seatDir} stop 0000a001`]);
@@ -934,8 +936,8 @@ describe("the per-session cap (#3698)", () => {
 			});
 			appendTranscript(recordLaunch("0000a005"), buildModelTurn(15_000_000));
 			expect(
-				stopOverAllowance(declared(), [
-					{ ...listed("0000a005"), kind: "headless" },
+				stopOverAllowance(buildDeclared(), [
+					{ ...buildListed("0000a005"), kind: "headless" },
 				]),
 			).toEqual([
 				`stopped overflow session Overflow · job 0000a005 (0000a005) on ${seatDir} key=WFC_TEST_KEY: spent $60.00 of its $50.00 allowance`,
@@ -950,7 +952,7 @@ describe("the per-session cap (#3698)", () => {
 	it("keeps the stopped session: a stop, never a removal, and its transcript stays", () => {
 		const id = recordLaunch("0000a001");
 		appendTranscript(id, buildModelTurn(15_000_000));
-		stopOverAllowance(declared(), [listed("0000a001")]);
+		stopOverAllowance(buildDeclared(), [buildListed("0000a001")]);
 		expect(readStops().join("\n")).not.toMatch(/ rm /);
 		expect(fs.existsSync(transcriptOf(id))).toBe(true);
 	});
@@ -962,35 +964,43 @@ describe("the per-session cap (#3698)", () => {
 			recordLaunch("0000a004", { keyVar: "WFC_OTHER_KEY" }),
 			buildModelTurn(15_000_000),
 		);
-		const agents = ["0000a002", "0000a003", "0000a004"].map((j) => listed(j));
-		expect(stopOverAllowance(declared(), agents)).toEqual([]);
+		const agents = ["0000a002", "0000a003", "0000a004"].map((j) =>
+			buildListed(j),
+		);
+		expect(stopOverAllowance(buildDeclared(), agents)).toEqual([]);
 		expect(readStops()).toEqual([]);
 	});
 
 	it("stops a session once, so a reply to it afterwards runs uncapped", () => {
 		appendTranscript(recordLaunch("0000a001"), buildModelTurn(15_000_000));
-		stopOverAllowance(declared(), [listed("0000a001")]);
-		expect(stopOverAllowance(declared(), [listed("0000a001")])).toEqual([]);
+		stopOverAllowance(buildDeclared(), [buildListed("0000a001")]);
+		expect(
+			stopOverAllowance(buildDeclared(), [buildListed("0000a001")]),
+		).toEqual([]);
 		expect(readStops()).toHaveLength(1);
 	});
 
 	it("caps without a stop one that ended past its allowance", () => {
 		appendTranscript(recordLaunch("0000a001"), buildModelTurn(15_000_000));
-		expect(stopOverAllowance(declared(), [listed("0000a001", "done")])).toEqual(
-			[],
-		);
-		expect(stopOverAllowance(declared(), [listed("0000a001")])).toEqual([]);
+		expect(
+			stopOverAllowance(buildDeclared(), [buildListed("0000a001", "done")]),
+		).toEqual([]);
+		expect(
+			stopOverAllowance(buildDeclared(), [buildListed("0000a001")]),
+		).toEqual([]);
 		expect(readStops()).toEqual([]);
 	});
 
 	it("says why a stop failed, and tries again next tick", () => {
 		writeStopStub("noJob");
 		appendTranscript(recordLaunch("0000bad0"), buildModelTurn(15_000_000));
-		const [line] = stopOverAllowance(declared(), [listed("0000bad0")]);
+		const [line] = stopOverAllowance(buildDeclared(), [
+			buildListed("0000bad0"),
+		]);
 		expect(line).toMatch(
 			/^could not stop overflow session .*0000bad0.*spent \$60\.00 of its \$50\.00 allowance: .*No session matching/,
 		);
-		stopOverAllowance(declared(), [listed("0000bad0")]);
+		stopOverAllowance(buildDeclared(), [buildListed("0000bad0")]);
 		expect(readStops()).toHaveLength(2);
 	});
 
@@ -1003,12 +1013,16 @@ describe("the per-session cap (#3698)", () => {
 
 		it("is charged only what it spends on the key", () => {
 			appendTranscript(moved("0000d001"), buildModelTurn(5_000_000, "r2"));
-			expect(stopOverAllowance(declared(), [listed("0000d001")])).toEqual([]);
+			expect(
+				stopOverAllowance(buildDeclared(), [buildListed("0000d001")]),
+			).toEqual([]);
 			appendTranscript(
 				sessionIdOf("0000d001"),
 				buildModelTurn(8_000_000, "r3"),
 			);
-			expect(stopOverAllowance(declared(), [listed("0000d001")])).toEqual([
+			expect(
+				stopOverAllowance(buildDeclared(), [buildListed("0000d001")]),
+			).toEqual([
 				`stopped overflow session Overflow · job 0000d001 (0000d001) on ${seatDir} key=WFC_TEST_KEY: spent $52.00 of its $50.00 allowance`,
 			]);
 		});
@@ -1024,9 +1038,9 @@ describe("the per-session cap (#3698)", () => {
 				buildModelTurn(3_000_000, "r3"),
 			);
 			expect(
-				stopOverAllowance(declared(), [
-					listed("0000d001", "done"),
-					listed("0000d002"),
+				stopOverAllowance(buildDeclared(), [
+					buildListed("0000d001", "done"),
+					buildListed("0000d002"),
 				]),
 			).toEqual([]);
 		});
@@ -1039,9 +1053,13 @@ describe("the per-session cap (#3698)", () => {
 				buildModelTurn(10_000_000, "r1"),
 				buildModelTurn(3_000_000, "r2"),
 			);
-			expect(stopOverAllowance(declared(), [listed("0000d002")])).toEqual([]);
+			expect(
+				stopOverAllowance(buildDeclared(), [buildListed("0000d002")]),
+			).toEqual([]);
 			fs.rmSync(transcriptOf(first));
-			expect(stopOverAllowance(declared(), [listed("0000d002")])).toEqual([]);
+			expect(
+				stopOverAllowance(buildDeclared(), [buildListed("0000d002")]),
+			).toEqual([]);
 		});
 	});
 
@@ -1073,9 +1091,9 @@ describe("the per-session cap (#3698)", () => {
 				buildModelTurn(3_000_000, "r2"),
 			);
 			expect(
-				stopOverAllowance(declared(), [
-					listed("0000c001", "done"),
-					listed("0000c002"),
+				stopOverAllowance(buildDeclared(), [
+					buildListed("0000c001", "done"),
+					buildListed("0000c002"),
 				]),
 			).toEqual([
 				`stopped overflow session Overflow · job 0000c002 (0000c002) on ${seatDir} key=WFC_TEST_KEY: spent $52.00 of its $50.00 allowance`,
@@ -1098,7 +1116,9 @@ describe("the per-session cap (#3698)", () => {
 				buildModelTurn(5_000_000, "r1"),
 				buildModelTurn(3_500_000, "r2"),
 			);
-			expect(stopOverAllowance(declared(), [listed("0000c003")])).toEqual([
+			expect(
+				stopOverAllowance(buildDeclared(), [buildListed("0000c003")]),
+			).toEqual([
 				`stopped overflow session Overflow · job 0000c003 (0000c003) on ${seatDir} key=WFC_TEST_KEY: spent $50.00 of its $50.00 allowance`,
 			]);
 			expect(readStops()).toEqual([`${seatDir} stop 0000c003`]);
@@ -1110,13 +1130,17 @@ describe("the per-session cap (#3698)", () => {
 			writeSubagent(parent, buildModelTurn(5_000_000, "rs"));
 			const copy = recordLaunch("0000c002", { copyOf: parent });
 			appendTranscript(copy, buildModelTurn(5_000_000, "r1"));
-			expect(stopOverAllowance(declared(), [listed("0000c002")])).toEqual([]);
+			expect(
+				stopOverAllowance(buildDeclared(), [buildListed("0000c002")]),
+			).toEqual([]);
 			fs.rmSync(transcriptOf(parent));
 			fs.rmSync(path.dirname(path.dirname(subagentOf(parent))), {
 				recursive: true,
 			});
 			appendTranscript(copy, buildModelTurn(3_000_000, "r2"));
-			expect(stopOverAllowance(declared(), [listed("0000c002")])).toEqual([
+			expect(
+				stopOverAllowance(buildDeclared(), [buildListed("0000c002")]),
+			).toEqual([
 				`stopped overflow session Overflow · job 0000c002 (0000c002) on ${seatDir} key=WFC_TEST_KEY: spent $52.00 of its $50.00 allowance`,
 			]);
 		});
@@ -1124,14 +1148,16 @@ describe("the per-session cap (#3698)", () => {
 		it("caps a chain once, so a copy that carries a reply to a capped session runs uncapped", () => {
 			const parent = recordLaunch("0000c001");
 			appendTranscript(parent, buildModelTurn(15_000_000, "r1"));
-			stopOverAllowance(declared(), [listed("0000c001")]);
+			stopOverAllowance(buildDeclared(), [buildListed("0000c001")]);
 			const copy = recordLaunch("0000c002", { copyOf: parent });
 			appendTranscript(
 				copy,
 				buildModelTurn(15_000_000, "r1"),
 				buildModelTurn(1_000_000, "r2"),
 			);
-			expect(stopOverAllowance(declared(), [listed("0000c002")])).toEqual([]);
+			expect(
+				stopOverAllowance(buildDeclared(), [buildListed("0000c002")]),
+			).toEqual([]);
 			expect(readStops()).toEqual([`${seatDir} stop 0000c001`]);
 		});
 
@@ -1147,7 +1173,9 @@ describe("the per-session cap (#3698)", () => {
 			appendTranscript(parent, idless);
 			const copy = recordLaunch("0000c002", { copyOf: parent });
 			appendTranscript(copy, idless, buildModelTurn(3_000_000, "r2"));
-			expect(stopOverAllowance(declared(), [listed("0000c002")])).toEqual([
+			expect(
+				stopOverAllowance(buildDeclared(), [buildListed("0000c002")]),
+			).toEqual([
 				`stopped overflow session Overflow · job 0000c002 (0000c002) on ${seatDir} key=WFC_TEST_KEY: spent $52.00 of its $50.00 allowance`,
 			]);
 		});
@@ -1161,7 +1189,9 @@ describe("the per-session cap (#3698)", () => {
 				buildModelTurn(5_000_000, "r1"),
 				buildModelTurn(3_000_000, "r2"),
 			);
-			expect(stopOverAllowance(declared(), [listed("0000c002")])).toEqual([]);
+			expect(
+				stopOverAllowance(buildDeclared(), [buildListed("0000c002")]),
+			).toEqual([]);
 		});
 	});
 
@@ -1180,18 +1210,23 @@ describe("the per-session cap (#3698)", () => {
 			},
 		});
 		appendTranscript(id, buildModelTurn(15_000_000));
-		expect(stopOverAllowance(declared(), [listed("0000a005")])).toEqual([
+		expect(
+			stopOverAllowance(buildDeclared(), [buildListed("0000a005")]),
+		).toEqual([
 			`overflow session Overflow · job 0000a005 (0000a005) on ${seatDir} key=WFC_TEST_KEY unjudged: its launch records no allowance`,
 		]);
 		expect(readStops()).toEqual([]);
 	});
 
 	it("says so where the listing is unread, and is silent with no overflow seat", () => {
-		expect(stopOverAllowance(declared(), null)).toEqual([
+		expect(stopOverAllowance(buildDeclared(), null)).toEqual([
 			"overflow allowances unjudged: the listing is unread",
 		]);
 		expect(
-			stopOverAllowance({ seats: [declared().seats[0]], errors: [] }, null),
+			stopOverAllowance(
+				{ seats: [buildDeclared().seats[0]], errors: [] },
+				null,
+			),
 		).toEqual([]);
 	});
 });

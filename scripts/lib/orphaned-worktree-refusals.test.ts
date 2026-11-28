@@ -23,7 +23,7 @@ const changed = (rel: string, head = H, index = H, xy = ".M") =>
 const status = (...fields: string[]): Status =>
 	parseStatus(`${fields.join("\0")}\0`);
 
-const clean = (over: Partial<Contents> = {}): Contents => ({
+const buildClean = (over: Partial<Contents> = {}): Contents => ({
 	target: WT,
 	ref: "origin/main",
 	commits: { unlanded: 0 },
@@ -89,7 +89,7 @@ describe("judgeRegistration", () => {
 
 describe("judgeContents", () => {
 	it("passes a worktree with nothing unlanded and nobody in it", () => {
-		expect(judgeContents(clean())).toEqual([]);
+		expect(judgeContents(buildClean())).toEqual([]);
 	});
 
 	it.each<[string, Partial<Contents>, string]>([
@@ -194,7 +194,7 @@ describe("judgeContents", () => {
 			"live session s1 (Worker one) owns it",
 		],
 	])("refuses %s", (_, over, why) => {
-		const refusals = judgeContents(clean(over));
+		const refusals = judgeContents(buildClean(over));
 		expect(refusals).toHaveLength(1);
 		expect(refusals[0]).toContain(why);
 	});
@@ -227,7 +227,7 @@ describe("judgeContents", () => {
 			},
 		],
 	])("passes %s", (_, over) => {
-		expect(judgeContents(clean(over))).toEqual([]);
+		expect(judgeContents(buildClean(over))).toEqual([]);
 	});
 
 	it("judges only the files whose working copy differs from HEAD against `landed`", () => {
@@ -235,14 +235,14 @@ describe("judgeContents", () => {
 			{ rel: "same.txt", head: H, index: H, gone: false, blob: H },
 			{ rel: "b.txt", head: H, index: H, gone: false, blob: W },
 		];
-		expect(judgeContents(clean({ files, landed: [false] }))).toEqual([
+		expect(judgeContents(buildClean({ files, landed: [false] }))).toEqual([
 			"changed and not on origin/main's history: b.txt",
 		]);
 	});
 
 	it("names a long list by its first five", () => {
 		const names = ["a", "b", "c", "d", "e", "f", "g"].map((n) => `? ${n}`);
-		expect(judgeContents(clean({ status: status(...names) }))).toEqual([
+		expect(judgeContents(buildClean({ status: status(...names) }))).toEqual([
 			"untracked file(s) not gitignored: a, b, c, d, e, and 2 more",
 		]);
 	});
@@ -250,7 +250,7 @@ describe("judgeContents", () => {
 	it("names every failing condition at once, in order", () => {
 		expect(
 			judgeContents(
-				clean({
+				buildClean({
 					commits: { unlanded: 1 },
 					status: status("? new.txt"),
 					files: [{ rel: "a.txt", head: H, index: H, gone: false, blob: W }],

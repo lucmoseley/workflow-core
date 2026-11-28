@@ -505,7 +505,7 @@ function oracle(ids: string[] | null, { marker }: { marker?: string } = {}) {
 	return bin;
 }
 
-const withOracle = (ids: string[] | null, opts?: { marker?: string }) => ({
+const buildWithOracle = (ids: string[] | null, opts?: { marker?: string }) => ({
 	WFC_CLAUDE_BIN: oracle(ids, opts),
 	CLAUDE_CODE_SESSION_ID: sid,
 });
@@ -545,35 +545,35 @@ describe("a live neighbour's observation subtracts the path (mantahostels#2282)"
 		ledger([mine]);
 		dirty(mine);
 		observe(mine, neighbour);
-		expect(run(root, withOracle([sid, neighbour])).blocked).toBe(false);
+		expect(run(root, buildWithOracle([sid, neighbour])).blocked).toBe(false);
 	});
 
 	it("still blocks when the observation is this session's own", () => {
 		ledger([mine]);
 		dirty(mine);
 		observe(mine, sid);
-		expect(run(root, withOracle([sid])).blocked).toBe(true);
+		expect(run(root, buildWithOracle([sid])).blocked).toBe(true);
 	});
 
 	it("still blocks when the observing session is not live", () => {
 		ledger([mine]);
 		dirty(mine);
 		observe(mine, neighbour);
-		expect(run(root, withOracle([sid])).blocked).toBe(true);
+		expect(run(root, buildWithOracle([sid])).blocked).toBe(true);
 	});
 
 	it("still blocks when the neighbour observed some other file", () => {
 		ledger([mine]);
 		dirty(mine);
 		observe(others, neighbour);
-		expect(run(root, withOracle([sid, neighbour])).blocked).toBe(true);
+		expect(run(root, buildWithOracle([sid, neighbour])).blocked).toBe(true);
 	});
 
 	it("blocks and says the neighbour check went blind when the oracle refuses", () => {
 		ledger([mine]);
 		dirty(mine);
 		observe(mine, neighbour);
-		const r = run(root, withOracle(null));
+		const r = run(root, buildWithOracle(null));
 		expect(r.blocked).toBe(true);
 		expect(r.reason).toContain("could not run");
 	});
@@ -586,7 +586,7 @@ describe("a live neighbour's observation subtracts the path (mantahostels#2282)"
 			observe(mine, neighbour);
 			fs.chmodSync(observationsDir(), 0o000);
 			try {
-				const r = run(root, withOracle([sid, neighbour]));
+				const r = run(root, buildWithOracle([sid, neighbour]));
 				expect(r.blocked).toBe(true);
 				expect(r.reason).toContain("could not be read");
 			} finally {
@@ -599,9 +599,9 @@ describe("a live neighbour's observation subtracts the path (mantahostels#2282)"
 		const marker = path.join(root, "oracle-ran");
 		ledger([mine]);
 		observe(mine, neighbour);
-		expect(run(root, withOracle([sid, neighbour], { marker })).blocked).toBe(
-			false,
-		);
+		expect(
+			run(root, buildWithOracle([sid, neighbour], { marker })).blocked,
+		).toBe(false);
 		expect(fs.existsSync(marker)).toBe(false);
 	});
 });
@@ -621,9 +621,9 @@ describe("the spent block cap stands the oracle down (mantahostels#2383)", () =>
 		ledger([mine]);
 		dirty(mine);
 		fs.writeFileSync(counter(), "6\n");
-		expect(run(root, withOracle([sid, neighbour], { marker })).blocked).toBe(
-			false,
-		);
+		expect(
+			run(root, buildWithOracle([sid, neighbour], { marker })).blocked,
+		).toBe(false);
 		expect(fs.existsSync(marker)).toBe(false);
 	});
 
@@ -631,7 +631,7 @@ describe("the spent block cap stands the oracle down (mantahostels#2383)", () =>
 		ledger([mine]);
 		dirty(mine);
 		fs.writeFileSync(counter(), "6\n");
-		run(root, withOracle([sid, neighbour]));
+		run(root, buildWithOracle([sid, neighbour]));
 		expect(fs.readFileSync(counter(), "utf8")).toBe("6\n");
 	});
 
@@ -639,7 +639,7 @@ describe("the spent block cap stands the oracle down (mantahostels#2383)", () =>
 		ledger([mine]);
 		dirty(mine);
 		fs.writeFileSync(counter(), "not a number\n");
-		expect(run(root, withOracle([sid])).blocked).toBe(true);
+		expect(run(root, buildWithOracle([sid])).blocked).toBe(true);
 	});
 
 	it("still blocks below the cap, and spends the oracle to get there", () => {
@@ -647,7 +647,7 @@ describe("the spent block cap stands the oracle down (mantahostels#2383)", () =>
 		ledger([mine]);
 		dirty(mine);
 		fs.writeFileSync(counter(), "5\n");
-		expect(run(root, withOracle([sid], { marker })).blocked).toBe(true);
+		expect(run(root, buildWithOracle([sid], { marker })).blocked).toBe(true);
 		expect(fs.existsSync(marker)).toBe(true);
 	});
 });
@@ -713,7 +713,7 @@ describe("the `waiting:` stand-down (mantahostels#2567)", () => {
 		},
 	};
 
-	function say(text: string) {
+	function buildSay(text: string) {
 		return {
 			type: "assistant",
 			message: { content: [{ type: "text", text }] },
@@ -725,7 +725,7 @@ describe("the `waiting:` stand-down (mantahostels#2567)", () => {
 	it("stands down on a waiting: hand-off with a launch still out", () => {
 		ledger(["tracked.md"]);
 		dirty("tracked.md");
-		const file = transcript([userTurn, bashLaunch, say(handoff)]);
+		const file = transcript([userTurn, bashLaunch, buildSay(handoff)]);
 		expect(
 			run(root, {}, { last_assistant_message: handoff, transcript_path: file })
 				.blocked,
@@ -749,7 +749,7 @@ describe("the `waiting:` stand-down (mantahostels#2567)", () => {
 				],
 			},
 		};
-		const file = transcript([userTurn, foreground, overrun, say(handoff)]);
+		const file = transcript([userTurn, foreground, overrun, buildSay(handoff)]);
 		expect(
 			run(root, {}, { last_assistant_message: handoff, transcript_path: file })
 				.blocked,
@@ -765,7 +765,7 @@ describe("the `waiting:` stand-down (mantahostels#2567)", () => {
 	it("stands down for a subagent whose only notification is interim (#5420)", () => {
 		ledger(["tracked.md"]);
 		dirty("tracked.md");
-		const file = transcript([userTurn, ...agentLaunch, say(handoff)]);
+		const file = transcript([userTurn, ...agentLaunch, buildSay(handoff)]);
 		expect(
 			run(root, {}, { last_assistant_message: handoff, transcript_path: file })
 				.blocked,
@@ -779,7 +779,7 @@ describe("the `waiting:` stand-down (mantahostels#2567)", () => {
 			userTurn,
 			...agentLaunch,
 			buildFinalNotification(),
-			say(handoff),
+			buildSay(handoff),
 		]);
 		expect(
 			run(root, {}, { last_assistant_message: handoff, transcript_path: file })
@@ -790,7 +790,12 @@ describe("the `waiting:` stand-down (mantahostels#2567)", () => {
 	it("still blocks when the launch has already been settled, naming the file", () => {
 		ledger(["tracked.md"]);
 		dirty("tracked.md");
-		const file = transcript([userTurn, bashLaunch, notification, say(handoff)]);
+		const file = transcript([
+			userTurn,
+			bashLaunch,
+			notification,
+			buildSay(handoff),
+		]);
 		const r = run(
 			root,
 			{},
@@ -806,7 +811,7 @@ describe("the `waiting:` stand-down (mantahostels#2567)", () => {
 	it("still blocks when the transcript holds no launch at all", () => {
 		ledger(["tracked.md"]);
 		dirty("tracked.md");
-		const file = transcript([userTurn, say(handoff)]);
+		const file = transcript([userTurn, buildSay(handoff)]);
 		expect(
 			run(root, {}, { last_assistant_message: handoff, transcript_path: file })
 				.blocked,
@@ -816,7 +821,7 @@ describe("the `waiting:` stand-down (mantahostels#2567)", () => {
 	it("still blocks on a bare waiting: carrying nothing after the colon", () => {
 		ledger(["tracked.md"]);
 		dirty("tracked.md");
-		const file = transcript([userTurn, bashLaunch, say("waiting:")]);
+		const file = transcript([userTurn, bashLaunch, buildSay("waiting:")]);
 		expect(
 			run(
 				root,
@@ -833,7 +838,7 @@ describe("the `waiting:` stand-down (mantahostels#2567)", () => {
 		ledger(["tracked.md"]);
 		dirty("tracked.md");
 		const message = `${handoff}\nresult: done.`;
-		const file = transcript([...prefix, say(message)]);
+		const file = transcript([...prefix, buildSay(message)]);
 		expect(
 			run(root, {}, { last_assistant_message: message, transcript_path: file })
 				.blocked,
@@ -843,7 +848,7 @@ describe("the `waiting:` stand-down (mantahostels#2567)", () => {
 	it("reads the message off the transcript when the payload omits it", () => {
 		ledger(["tracked.md"]);
 		dirty("tracked.md");
-		const file = transcript([userTurn, bashLaunch, say(handoff)]);
+		const file = transcript([userTurn, bashLaunch, buildSay(handoff)]);
 		expect(run(root, {}, { transcript_path: file }).blocked).toBe(false);
 	});
 
@@ -865,7 +870,12 @@ describe("the `waiting:` stand-down (mantahostels#2567)", () => {
 	it("names the fault when a waiting: hand-off does not earn the stand-down", () => {
 		ledger(["tracked.md"]);
 		dirty("tracked.md");
-		const file = transcript([userTurn, bashLaunch, notification, say(handoff)]);
+		const file = transcript([
+			userTurn,
+			bashLaunch,
+			notification,
+			buildSay(handoff),
+		]);
 		const r = run(
 			root,
 			{},
@@ -883,7 +893,7 @@ describe("the `waiting:` stand-down (mantahostels#2567)", () => {
 	it("says nothing about the hand-off where the turn never claimed one", () => {
 		ledger(["tracked.md"]);
 		dirty("tracked.md");
-		const file = transcript([userTurn, say("result: done.")]);
+		const file = transcript([userTurn, buildSay("result: done.")]);
 		const r = run(
 			root,
 			{},
@@ -913,7 +923,7 @@ describe("the `waiting:` stand-down (mantahostels#2567)", () => {
 		fs.mkdirSync(dir, { recursive: true });
 		fs.writeFileSync(
 			path.join(dir, `${sid}.jsonl`),
-			[userTurn, bashLaunch, say(handoff)]
+			[userTurn, bashLaunch, buildSay(handoff)]
 				.map((l) => `${JSON.stringify(l)}\n`)
 				.join(""),
 		);
@@ -925,7 +935,7 @@ describe("the `waiting:` stand-down (mantahostels#2567)", () => {
 	it("spends no block when it stands down", () => {
 		ledger(["tracked.md"]);
 		dirty("tracked.md");
-		const file = transcript([userTurn, bashLaunch, say(handoff)]);
+		const file = transcript([userTurn, bashLaunch, buildSay(handoff)]);
 		run(root, {}, { last_assistant_message: handoff, transcript_path: file });
 		const markers = require_("./lib/marker-root.js").markersDir(root);
 		const counters = fs

@@ -57,7 +57,7 @@ function fixture(message: string, stamped: boolean): Fixture {
 	return { repo, msg, env, stamp };
 }
 
-const left = (f: Fixture) => ({
+const buildLeft = (f: Fixture) => ({
 	message: fs.readFileSync(f.msg, "utf8"),
 	stamp: fs.existsSync(f.stamp),
 });
@@ -72,12 +72,17 @@ const spawned = (f: Fixture, args: string[]) => {
 			encoding: "utf8",
 		},
 	);
-	return { exit: r.status, stdout: r.stdout, stderr: r.stderr, ...left(f) };
+	return {
+		exit: r.status,
+		stdout: r.stdout,
+		stderr: r.stderr,
+		...buildLeft(f),
+	};
 };
 
-const inProcess = (f: Fixture, args: string[]) => ({
+const buildInProcess = (f: Fixture, args: string[]) => ({
 	...PROGRAM({ cwd: f.repo, env: f.env, args }),
-	...left(f),
+	...buildLeft(f),
 });
 
 describe("the trailer in-process equals review-tier-trailer.js spawned", () => {
@@ -92,7 +97,7 @@ describe("the trailer in-process equals review-tier-trailer.js spawned", () => {
 	])("on %s", (_name, message, stamped) => {
 		const a = fixture(message, stamped);
 		const b = fixture(message, stamped);
-		expect(inProcess(a, [a.msg])).toEqual(spawned(b, [b.msg]));
+		expect(buildInProcess(a, [a.msg])).toEqual(spawned(b, [b.msg]));
 	});
 
 	it.each([
@@ -102,6 +107,6 @@ describe("the trailer in-process equals review-tier-trailer.js spawned", () => {
 	])("on %s", (_name, args) => {
 		const a = fixture("land it\n", true);
 		const b = fixture("land it\n", true);
-		expect(inProcess(a, args)).toEqual(spawned(b, args));
+		expect(buildInProcess(a, args)).toEqual(spawned(b, args));
 	});
 });

@@ -32,7 +32,7 @@ const plant = (files: Record<string, string>) => {
 
 const json = (v: unknown) => JSON.stringify(v);
 
-const entry = (command: string, extra: Record<string, unknown> = {}) => ({
+const buildEntry = (command: string, extra: Record<string, unknown> = {}) => ({
 	matcher: "Bash",
 	hooks: [{ type: "command", command, ...extra }],
 });
@@ -76,28 +76,28 @@ describe("the hot-path set of a planted tree", () => {
 			".claude/settings.json": json({
 				hooks: {
 					PreToolUse: [
-						entry(`node "\${CLAUDE_PROJECT_DIR}"/scripts/pre-guard.js`),
+						buildEntry(`node "\${CLAUDE_PROJECT_DIR}"/scripts/pre-guard.js`),
 					],
 					PostToolUse: [
-						entry("python3 $CLAUDE_PROJECT_DIR/scripts/post-guard.py"),
-						entry("node scripts/narrowed.js", { if: "Bash(git *)" }),
+						buildEntry("python3 $CLAUDE_PROJECT_DIR/scripts/post-guard.py"),
+						buildEntry("node scripts/narrowed.js", { if: "Bash(git *)" }),
 					],
-					PostToolUseFailure: [entry("bash ./scripts/failure.sh")],
-					PostToolBatch: [entry("node", { args: ["scripts/batch.js"] })],
-					SessionStart: [entry("node scripts/start-only.js")],
-					Stop: [entry("node scripts/stop-only.js")],
+					PostToolUseFailure: [buildEntry("bash ./scripts/failure.sh")],
+					PostToolBatch: [buildEntry("node", { args: ["scripts/batch.js"] })],
+					SessionStart: [buildEntry("node scripts/start-only.js")],
+					Stop: [buildEntry("node scripts/stop-only.js")],
 				},
 				statusLine: { type: "command", command: "bash scripts/status.sh" },
 			}),
 			".claude/settings.local.json": json({
 				hooks: {
-					PreToolUse: [entry(`node ${root}/scripts/local-guard.js`)],
+					PreToolUse: [buildEntry(`node ${root}/scripts/local-guard.js`)],
 				},
 			}),
 			"hooks/hooks.json": json({
 				hooks: {
 					PreToolUse: [
-						entry(
+						buildEntry(
 							`command -v node >/dev/null 2>&1 || exit 0; node "\${CLAUDE_PLUGIN_ROOT}"/scripts/plugin-guard.js`,
 						),
 					],
@@ -105,7 +105,9 @@ describe("the hot-path set of a planted tree", () => {
 			}),
 			"self-plugin/hooks/hooks.json": json({
 				hooks: {
-					PostToolUse: [entry("node $WFC_PLUGIN_ROOT/scripts/self-guard.js")],
+					PostToolUse: [
+						buildEntry("node $WFC_PLUGIN_ROOT/scripts/self-guard.js"),
+					],
 				},
 			}),
 			".husky/pre-commit": [
@@ -159,7 +161,7 @@ describe("the hot-path set of a planted tree", () => {
 		plant({
 			"scripts/start-only.js": "x\n",
 			".claude/settings.json": json({
-				hooks: { SessionStart: [entry("node scripts/start-only.js")] },
+				hooks: { SessionStart: [buildEntry("node scripts/start-only.js")] },
 			}),
 		});
 		expect(derived()).toEqual([]);

@@ -47,7 +47,7 @@ const HUNG_MS = Math.max(...GAPS.map(([, ms]) => ms)) + HEARTBEAT_MS;
 
 const stale = (minutes: number) => NOW - STALL_MS - minutes * MIN;
 
-const gauge = (since: number | null) => ({
+const buildGauge = (since: number | null) => ({
 	now: NOW,
 	waiting: since === null ? [] : [{ name: "fix-it", sha: Q, since }],
 	baseline: { spans: 0, p50Ms: null, p90Ms: null, depthP90: null },
@@ -61,7 +61,7 @@ const reading = (
 		now: NOW,
 		main: "a".repeat(40),
 		movedAt: NOW - 10 * MIN,
-		gauge: gauge(since),
+		gauge: buildGauge(since),
 		clock: { floor: NOW - 24 * 60 * MIN, wakes: [] },
 		heartbeat: { pid: 7, at: new Date(NOW - MIN).toISOString(), batch: null },
 		alive: () => false,
@@ -368,7 +368,7 @@ describe("stallFindings", () => {
 
 describe("the lander's identity and hang (#5606)", () => {
 	const ago = (ms: number) => new Date(NOW - ms).toISOString();
-	const ownBeat = (over: object = {}, at = ago(STALE_MS + MIN)) => ({
+	const buildOwnBeat = (over: object = {}, at = ago(STALE_MS + MIN)) => ({
 		pid: process.pid,
 		procStart: readProcStartOf(process.pid),
 		bootId: readCurrentBootId(),
@@ -376,34 +376,36 @@ describe("the lander's identity and hang (#5606)", () => {
 		batch: null,
 		...over,
 	});
-	const readingOwnProc = (heartbeat: ReturnType<typeof ownBeat>, over = {}) =>
-		reading({ heartbeat, alive: holderAlive, ...over });
+	const readingOwnProc = (
+		heartbeat: ReturnType<typeof buildOwnBeat>,
+		over = {},
+	) => reading({ heartbeat, alive: holderAlive, ...over });
 
 	it("reads a stale beat whose running pid started at another time as a dead lander, and starts one", () => {
-		const r = readingOwnProc(ownBeat({ procStart: "1" }));
+		const r = readingOwnProc(buildOwnBeat({ procStart: "1" }));
 		expect(stallFindings(r).map((f) => f.tag)).toEqual(["LANDER-DEAD"]);
 		expect(supervision(r).start).toBe(true);
 	});
 
 	it("reads a stale beat written in another boot as a dead lander", () => {
 		expect(
-			stallFindings(readingOwnProc(ownBeat({ bootId: "another-boot" }))).map(
-				(f) => f.tag,
-			),
+			stallFindings(
+				readingOwnProc(buildOwnBeat({ bootId: "another-boot" })),
+			).map((f) => f.tag),
 		).toEqual(["LANDER-DEAD"]);
 	});
 
 	it.each(GAPS)(
 		"reads the lander's beat as old as %s, its longest gap between beats, as a lander inside a call (#5644)",
 		(_gap, ms) => {
-			const r = readingOwnProc(ownBeat({}, ago(ms + MIN / 2)));
+			const r = readingOwnProc(buildOwnBeat({}, ago(ms + MIN / 2)));
 			expect(stallFindings(r)).toEqual([]);
 			expect(supervision(r).start).toBe(false);
 		},
 	);
 
 	it("reads the lander's beat older than the hang threshold as hung, starting none and filing the stall ticket", () => {
-		const r = readingOwnProc(ownBeat({}, ago(HUNG_MS + MIN)), {
+		const r = readingOwnProc(buildOwnBeat({}, ago(HUNG_MS + MIN)), {
 			movedAt: stale(1),
 		});
 		expect(stallFindings(r)).toEqual([

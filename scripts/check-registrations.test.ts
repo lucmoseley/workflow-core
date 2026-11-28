@@ -43,7 +43,7 @@ const settings = (...scripts: string[]) =>
 		},
 	});
 
-const row = (script: string, over: Record<string, unknown> = {}) => ({
+const buildRow = (script: string, over: Record<string, unknown> = {}) => ({
 	event: "PreToolUse",
 	id: `scripts/${script}`,
 	matcher: "Bash",
@@ -64,7 +64,10 @@ const run = (...args: string[]) => {
 
 function registeredAdopter(): void {
 	write(".claude/settings.json", settings("guard-a.sh"));
-	write(".claude/registrations.json", registry({ hooks: [row("guard-a.sh")] }));
+	write(
+		".claude/registrations.json",
+		registry({ hooks: [buildRow("guard-a.sh")] }),
+	);
 	write(
 		".claude/guard-fire-needles.json",
 		json({ guards: { "guard-a.sh": { needles: [] } } }),
@@ -119,7 +122,7 @@ describe("check-registrations", () => {
 			".claude/registrations.json",
 			registry({
 				hooks: [
-					row("guard-a.sh", {
+					buildRow("guard-a.sh", {
 						matcher: "Read",
 						covers: ["Read"],
 						unbounded: true,
@@ -137,7 +140,7 @@ describe("check-registrations", () => {
 		registeredAdopter();
 		write(
 			".claude/registrations.json",
-			registry({ hooks: [row("guard-a.sh"), row("guard-gone.sh")] }),
+			registry({ hooks: [buildRow("guard-a.sh"), buildRow("guard-gone.sh")] }),
 		);
 		expect(run().out).toContain("matches no registration");
 	});
@@ -153,7 +156,7 @@ describe("check-registrations", () => {
 		write(
 			".claude/registrations.json",
 			registry({
-				hooks: [row("guard-a.sh")],
+				hooks: [buildRow("guard-a.sh")],
 				registeredElsewhere: { "guard-c.sh": "run by guard-a.sh" },
 			}),
 		);
@@ -169,7 +172,7 @@ describe("check-registrations", () => {
 			write(
 				".claude/registrations.json",
 				registry({
-					hooks: [row("guard-a.sh")],
+					hooks: [buildRow("guard-a.sh")],
 					registeredElsewhere: { "guard-c.sh": "run by guard-a.sh" },
 				}),
 			);
@@ -187,7 +190,7 @@ describe("check-registrations", () => {
 		write(
 			".claude/registrations.json",
 			registry({
-				hooks: [row("guard-a.sh")],
+				hooks: [buildRow("guard-a.sh")],
 				calledElsewhere: { "check-b.js": "hand-run before a release" },
 			}),
 		);
@@ -215,7 +218,7 @@ describe("check-registrations", () => {
 		write(
 			".claude/registrations.json",
 			registry({
-				hooks: [row("guard-a.sh")],
+				hooks: [buildRow("guard-a.sh")],
 				calledElsewhere: { "check-gone.js": "retired", "check-b.js": " " },
 			}),
 		);
@@ -229,7 +232,7 @@ describe("check-registrations", () => {
 		write(".claude/settings.json", settings("guard-a.sh", CORE_GUARD));
 		write(
 			".claude/registrations.json",
-			registry({ hooks: [row("guard-a.sh"), row(CORE_GUARD)] }),
+			registry({ hooks: [buildRow("guard-a.sh"), buildRow(CORE_GUARD)] }),
 		);
 		write(
 			".claude/guard-fire-needles.json",
@@ -292,7 +295,7 @@ describe("check-registrations", () => {
 	});
 
 	describe("at the core: settings keeps the canary alone (#2447)", () => {
-		const group = (command: string, matcher?: string) => ({
+		const buildGroup = (command: string, matcher?: string) => ({
 			...(matcher === undefined ? {} : { matcher }),
 			hooks: [{ type: "command", command }],
 		});
@@ -302,10 +305,10 @@ describe("check-registrations", () => {
 			write("self-plugin/hooks/hooks.json", json({ hooks: pluginHooks }));
 		}
 
-		const selfHooks = { PreToolUse: [group("guard-a.sh", "Bash")] };
+		const selfHooks = { PreToolUse: [buildGroup("guard-a.sh", "Bash")] };
 
 		it("passes settings carrying the canary alone", () => {
-			core({ PreToolUse: [group(CANARY)] }, selfHooks);
+			core({ PreToolUse: [buildGroup(CANARY)] }, selfHooks);
 			const r = run();
 			expect(r.out).toContain("registers the self-plugin canary alone");
 			expect(r.status).toBe(0);
@@ -313,7 +316,7 @@ describe("check-registrations", () => {
 
 		it("refuses any settings hook besides the canary, naming where it belongs", () => {
 			core(
-				{ PreToolUse: [group(CANARY)], Stop: [group("stop.sh")] },
+				{ PreToolUse: [buildGroup(CANARY)], Stop: [buildGroup("stop.sh")] },
 				selfHooks,
 			);
 			const r = run();
@@ -324,14 +327,14 @@ describe("check-registrations", () => {
 		});
 
 		it("refuses the canary under a matcher", () => {
-			core({ PreToolUse: [group(CANARY, "Bash")] }, selfHooks);
+			core({ PreToolUse: [buildGroup(CANARY, "Bash")] }, selfHooks);
 			const r = run();
 			expect(r.status).toBe(1);
 			expect(r.out).toContain("has no PreToolUse hook, with no matcher");
 		});
 
 		it("refuses the canary on another event", () => {
-			core({ Stop: [group(CANARY)] }, selfHooks);
+			core({ Stop: [buildGroup(CANARY)] }, selfHooks);
 			const r = run();
 			expect(r.status).toBe(1);
 			expect(r.out).toContain("registers Stop");
@@ -339,7 +342,7 @@ describe("check-registrations", () => {
 
 		it("refuses a self-plugin command registered in settings too", () => {
 			core(
-				{ PreToolUse: [group(CANARY), group("guard-a.sh", "Bash")] },
+				{ PreToolUse: [buildGroup(CANARY), buildGroup("guard-a.sh", "Bash")] },
 				selfHooks,
 			);
 			const r = run();
@@ -350,7 +353,7 @@ describe("check-registrations", () => {
 		});
 
 		it("is BROKEN on a settings event that is not a list, naming it (#2633)", () => {
-			core({ PreToolUse: group(CANARY) }, selfHooks);
+			core({ PreToolUse: buildGroup(CANARY) }, selfHooks);
 			const r = run();
 			expect(r.status).toBe(2);
 			expect(r.out).toContain(
@@ -361,7 +364,10 @@ describe("check-registrations", () => {
 		});
 
 		it("refuses the canary registered in the self-plugin as well", () => {
-			core({ PreToolUse: [group(CANARY)] }, { PreToolUse: [group(CANARY)] });
+			core(
+				{ PreToolUse: [buildGroup(CANARY)] },
+				{ PreToolUse: [buildGroup(CANARY)] },
+			);
 			const r = run();
 			expect(r.status).toBe(1);
 			expect(r.out).toContain(
@@ -370,13 +376,13 @@ describe("check-registrations", () => {
 		});
 
 		it("refuses only the double registration a commit adds under --against HEAD", () => {
-			core({ PreToolUse: [group(CANARY)] }, selfHooks);
+			core({ PreToolUse: [buildGroup(CANARY)] }, selfHooks);
 			git("add", "-A");
 			git("commit", "-qm", "the core, migrated");
 			expect(run("--against", "HEAD").status).toBe(0);
 
 			core(
-				{ PreToolUse: [group(CANARY)], Stop: [group("stop.sh")] },
+				{ PreToolUse: [buildGroup(CANARY)], Stop: [buildGroup("stop.sh")] },
 				selfHooks,
 			);
 			git("add", "-A");

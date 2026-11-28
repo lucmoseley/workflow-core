@@ -2346,7 +2346,7 @@ describe("the allowance re-read (#293, #294)", () => {
 	it("--skip-allowance admits past a fresh breach, but still holds on memory", () => {
 		const configDir = cacheDir();
 		writeCache(configDir, { session: 100, weeklyAll: 100 });
-		const env = (mb: number) => ({
+		const buildEnv = (mb: number) => ({
 			...process.env,
 			...buildIsolatedEnv(dir, { configDir }),
 			WFC_MEMINFO: meminfo(mb),
@@ -2354,13 +2354,13 @@ describe("the allowance re-read (#293, #294)", () => {
 			WFC_CLAUDE_BIN: claude([SELF, "a-neighbour"]),
 		});
 		const ok = runInProcess(SCRIPT, ["--json", "--skip-allowance"], {
-			env: env(20_000),
+			env: buildEnv(20_000),
 		});
 		expect(ok.status).toBe(0);
 		expect(JSON.parse(ok.stdout).allowanceWarning).toBeNull();
 
 		const low = runInProcess(SCRIPT, ["--json", "--skip-allowance"], {
-			env: env(1),
+			env: buildEnv(1),
 		});
 		expect(low.status).toBe(1);
 		expect(JSON.parse(low.stdout).reason).toMatch(

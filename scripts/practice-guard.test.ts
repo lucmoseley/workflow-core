@@ -71,7 +71,10 @@ afterAll(() => {
 	fs.rmSync(dir, { recursive: true, force: true });
 });
 
-const spawnOptions = (homeDir = home, env: Record<string, string> = {}) => ({
+const buildSpawnOptions = (
+	homeDir = home,
+	env: Record<string, string> = {},
+) => ({
 	project: repo,
 	config: path.join(homeDir, ".claude"),
 	env: { HOME: homeDir, XDG_RUNTIME_DIR: tmp, ...env },
@@ -102,7 +105,7 @@ const run = (
 			tool_name: toolName,
 			tool_input: toolInput,
 		},
-		{ ...spawnOptions(homeDir), stderr },
+		{ ...buildSpawnOptions(homeDir), stderr },
 	);
 
 const note = (slug: string) =>
@@ -224,7 +227,7 @@ describe("silence", () => {
 
 describe("a payload the guard cannot judge", () => {
 	const spawn = (stdin: string, env: Record<string, string> = {}) =>
-		spawnGuard(hook, null, { ...spawnOptions(home, env), stdin });
+		spawnGuard(hook, null, { ...buildSpawnOptions(home, env), stdin });
 
 	it.each([
 		["a JSON array", '["docs/practice"]'],
@@ -297,15 +300,15 @@ const SIX_MONTHS_AGO = "2025-12-15";
 const SEVEN_MONTHS_AGO = "2025-11-15";
 
 type Block = Record<string, unknown>;
-const text = (body: string): Block => ({ type: "text", text: body });
-const toolUse = (name: string, input: Record<string, string>): Block => ({
+const buildText = (body: string): Block => ({ type: "text", text: body });
+const buildToolUse = (name: string, input: Record<string, string>): Block => ({
 	type: "tool_use",
 	name,
 	input,
 });
 const wrote = (filePath: string) =>
-	toolUse("Write", { file_path: filePath, content: "x" });
-const declared = (line: string) => text(`Done.\n\n**Practice:** ${line}`);
+	buildToolUse("Write", { file_path: filePath, content: "x" });
+const declared = (line: string) => buildText(`Done.\n\n**Practice:** ${line}`);
 
 const stop = (
 	blocks: (Block | string)[],
@@ -418,7 +421,7 @@ describe("the Stop limb", () => {
 				"a write outside any work tree",
 				() => [wrote(path.join(dir, "loose", "a.md"))],
 			],
-			["a read", () => [toolUse("Read", { file_path: code() })]],
+			["a read", () => [buildToolUse("Read", { file_path: code() })]],
 		])("%s", (_, blocks) => {
 			expect(stop(blocks())).toBeNull();
 		});
@@ -562,7 +565,7 @@ describe("the Stop limb", () => {
 		});
 
 		it("an Edit counts as the session writing the note", () => {
-			const edit = toolUse("Edit", { file_path: path.join(repo, fresh) });
+			const edit = buildToolUse("Edit", { file_path: path.join(repo, fresh) });
 			expect(stop([edit, declared(`ran — ${fresh}`)])).toBeNull();
 		});
 	});
@@ -869,7 +872,7 @@ describe("the Stop limb", () => {
 				cwd: tmp,
 				message: {
 					content: [
-						toolUse("Bash", {
+						buildToolUse("Bash", {
 							command:
 								"node scripts/resolve-ticket.js 12 --comment-file close.md",
 						}),
@@ -888,14 +891,14 @@ describe("the Stop limb", () => {
 		});
 
 		it("a gh comment's inline body", () => {
-			const comment = toolUse("Bash", {
+			const comment = buildToolUse("Bash", {
 				command: 'gh issue comment 12 --body "**Practice:** skipped — revert"',
 			});
 			expect(stop([wrote(code()), comment])).toBeNull();
 		});
 
 		const ansiComment = (kind: string) =>
-			toolUse("Bash", {
+			buildToolUse("Bash", {
 				command: `gh issue comment 12 --body $'Done.\\r\\n\\r\\n**Practice:** skipped — ${kind}'`,
 			});
 
@@ -933,7 +936,7 @@ describe("the Stop limb", () => {
 		])(
 			"a gh comment's inline %s body, its closing quote no part of it",
 			(_, line, writes) => {
-				const comment = toolUse("Bash", {
+				const comment = buildToolUse("Bash", {
 					command: `gh issue comment 12 --body "**Practice:** ${line()}"`,
 				});
 				expect(stop([wrote(code()), ...writes(), comment])).toBeNull();
@@ -956,7 +959,9 @@ describe("the Stop limb", () => {
 		});
 
 		it("but not a later line quoting the forms", () => {
-			const quoted = text("Forms: `**Practice:** ran — <note>`, and so on.");
+			const quoted = buildText(
+				"Forms: `**Practice:** ran — <note>`, and so on.",
+			);
 			expect(
 				stop([wrote(code()), declared("skipped — revert"), quoted]),
 			).toBeNull();
@@ -979,7 +984,7 @@ describe("the Stop limb", () => {
 			"but not prose that names the marker $where$ticket",
 			({ prose }) => {
 				expect(
-					stop([wrote(code()), declared("skipped — revert"), text(prose)]),
+					stop([wrote(code()), declared("skipped — revert"), buildText(prose)]),
 				).toBeNull();
 			},
 		);
@@ -995,7 +1000,7 @@ describe("the Stop limb", () => {
 		);
 
 		it("but not an inline body quoting the marker mid-line (#2806)", () => {
-			const comment = toolUse("Bash", {
+			const comment = buildToolUse("Bash", {
 				command:
 					"gh issue comment 5 --body \"The hook takes a line like '**Practice:** skipped — big change' as the declaration.\"",
 			});
@@ -1016,7 +1021,9 @@ describe("the Stop limb", () => {
 			"--body-file - <<'EOF'\nDone.\n\n**Practice:** skipped — revert\nEOF",
 			"--body \"$(cat <<'EOF'\nDone.\n\n**Practice:** skipped — revert\nEOF\n)\"",
 		])("an inline body under %s", (body) => {
-			const close = toolUse("Bash", { command: `gh issue close 12 ${body}` });
+			const close = buildToolUse("Bash", {
+				command: `gh issue close 12 ${body}`,
+			});
 			expect(stop([wrote(code()), close])).toBeNull();
 		});
 
@@ -1032,7 +1039,7 @@ describe("the Stop limb", () => {
 		])(
 			"but not %s whose prose quotes a marker after a body flag (#3077)",
 			(_, body) => {
-				const comment = toolUse("Bash", {
+				const comment = buildToolUse("Bash", {
 					command: `gh issue comment 5 ${body}`,
 				});
 				expect(
@@ -1042,7 +1049,7 @@ describe("the Stop limb", () => {
 		);
 
 		it("but not a line in a command that writes no tracker", () => {
-			const grep = toolUse("Bash", {
+			const grep = buildToolUse("Bash", {
 				command: "grep '**Practice:** skipped — revert' notes.md",
 			});
 			expect(stop([wrote(code()), grep])).toContain("no **Practice:** line");
@@ -1074,7 +1081,7 @@ describe("the machine copy in an adopter that enables the plugin (#5394, #5410)"
 				: JSON.stringify({ enabledPlugins: value, extraKnownMarketplaces }),
 		);
 	};
-	const pinned = (ref?: string, name = "workflow-core") => ({
+	const buildPinned = (ref?: string, name = "workflow-core") => ({
 		[name]: {
 			source: {
 				source: "url",
@@ -1083,7 +1090,7 @@ describe("the machine copy in an adopter that enables the plugin (#5394, #5410)"
 			},
 		},
 	});
-	const shipped = pinned("v3.0.0");
+	const shipped = buildPinned("v3.0.0");
 	const pluginOn = { "workflow-core@workflow-core": true };
 	const pluginOff = { "workflow-core@workflow-core": false };
 	type Arranged = { env?: NodeJS.ProcessEnv; cwd?: string } | undefined;
@@ -1155,7 +1162,7 @@ describe("the machine copy in an adopter that enables the plugin (#5394, #5410)"
 				writeSettings(
 					userSettings(),
 					{ "workflow-core@other-marketplace": true },
-					pinned("v3.0.0", "other-marketplace"),
+					buildPinned("v3.0.0", "other-marketplace"),
 				);
 			},
 		],
@@ -1176,11 +1183,20 @@ describe("the machine copy in an adopter that enables the plugin (#5394, #5410)"
 		[
 			"a later release is pinned",
 			() =>
-				writeSettings(settings("settings.json"), pluginOn, pinned("v3.10.0")),
+				writeSettings(
+					settings("settings.json"),
+					pluginOn,
+					buildPinned("v3.10.0"),
+				),
 		],
 		[
 			"the first release is pinned without its v",
-			() => writeSettings(settings("settings.json"), pluginOn, pinned("3.0.0")),
+			() =>
+				writeSettings(
+					settings("settings.json"),
+					pluginOn,
+					buildPinned("3.0.0"),
+				),
 		],
 		[
 			"the project pins the marketplace the user settings enable it from",
@@ -1192,7 +1208,11 @@ describe("the machine copy in an adopter that enables the plugin (#5394, #5410)"
 		[
 			"the local settings pin a shipping release over a project v2.3.0",
 			() => {
-				writeSettings(settings("settings.json"), pluginOn, pinned("v2.3.0"));
+				writeSettings(
+					settings("settings.json"),
+					pluginOn,
+					buildPinned("v2.3.0"),
+				);
 				writeSettings(settings("settings.local.json"), {}, shipped);
 			},
 		],
@@ -1240,7 +1260,8 @@ describe("the machine copy in an adopter that enables the plugin (#5394, #5410)"
 			] as const
 		).map(([what, ref]): [string, () => Arranged, undefined] => [
 			`the enabled plugin's marketplace pins ${what}`,
-			() => writeSettings(settings("settings.json"), pluginOn, pinned(ref)),
+			() =>
+				writeSettings(settings("settings.json"), pluginOn, buildPinned(ref)),
 			undefined,
 		]),
 		[
@@ -1262,7 +1283,7 @@ describe("the machine copy in an adopter that enables the plugin (#5394, #5410)"
 				writeSettings(
 					settings("settings.json"),
 					pluginOn,
-					pinned("v3.0.0", "other-marketplace"),
+					buildPinned("v3.0.0", "other-marketplace"),
 				),
 			undefined,
 		],
@@ -1270,7 +1291,11 @@ describe("the machine copy in an adopter that enables the plugin (#5394, #5410)"
 			"the local settings pin v2.3.0 over a project v3.0.0",
 			() => {
 				writeSettings(settings("settings.json"), pluginOn, shipped);
-				writeSettings(settings("settings.local.json"), {}, pinned("v2.3.0"));
+				writeSettings(
+					settings("settings.local.json"),
+					{},
+					buildPinned("v2.3.0"),
+				);
 			},
 			undefined,
 		],
@@ -1349,7 +1374,7 @@ describe("the machine copy in an adopter that enables the plugin (#5394, #5410)"
 		["a sha", "e725a8ffa0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5"],
 		["no ref", undefined],
 	] as const)("refuses once a session where the pin is %s", (_, ref) => {
-		writeSettings(settings("settings.json"), pluginOn, pinned(ref));
+		writeSettings(settings("settings.json"), pluginOn, buildPinned(ref));
 		expect(machineAlone(nowhere)).toContain("which does not exist");
 		expect(machineAlone(nowhere)).toBeNull();
 	});

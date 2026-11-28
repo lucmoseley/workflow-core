@@ -375,13 +375,13 @@ describe("check-orphaned-edits", () => {
 	});
 
 	describe("--hourly, the SessionStart run's throttle (#4367)", () => {
-		const at = (minutes: number) => ({
+		const buildAt = (minutes: number) => ({
 			WFC_NOW: new Date(
 				Math.floor(Date.now() / HOUR) * HOUR + (30 + minutes) * 60_000,
 			).toISOString(),
 		});
 		const hourly = (minutes = 0, json = false) =>
-			run(["--hourly", ...(json ? ["--json"] : [])], !json, at(minutes));
+			run(["--hourly", ...(json ? ["--json"] : [])], !json, buildAt(minutes));
 
 		it("skips the run inside the clock hour of the last one", async () => {
 			await hourly();
@@ -411,7 +411,7 @@ describe("check-orphaned-edits", () => {
 							cwd: sb.repo,
 							env: {
 								...process.env,
-								...at(0),
+								...buildAt(0),
 								GITHUB_ACTIONS: "",
 								WFC_ORACLE_CACHE: "0",
 								CLAUDE_PROJECT_DIR: sb.repo,
@@ -435,7 +435,7 @@ describe("check-orphaned-edits", () => {
 			await hourly();
 			dirty("a.txt", 30);
 
-			await run([], false, at(0));
+			await run([], false, buildAt(0));
 			expect(readFilings()).toHaveLength(1);
 		});
 	});

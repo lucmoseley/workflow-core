@@ -38,7 +38,7 @@ const FULL_COMMENTS = `${API}/comments?per_page=100`;
 const SINCE_ISSUES = `${API}?state=all&since=*&per_page=100`;
 const SINCE_COMMENTS = `${API}/comments?since=*&per_page=100`;
 
-const issueRow = (i: Issue) => ({
+const buildIssueRow = (i: Issue) => ({
 	number: i.number,
 	title: i.title ?? `t${i.number}`,
 	body: i.body ?? "",
@@ -58,7 +58,7 @@ const stubGh = (issues: Issue[], { failing = false } = {}) =>
 	stubGhRoutes(
 		dir,
 		{
-			[FULL_ISSUES]: page("issuesPage", issues.map(issueRow)),
+			[FULL_ISSUES]: page("issuesPage", issues.map(buildIssueRow)),
 			[FULL_COMMENTS]: page("commentsPage", commentRows(issues)),
 		},
 		{ failing },
@@ -66,7 +66,7 @@ const stubGh = (issues: Issue[], { failing = false } = {}) =>
 
 const stubSince = (issues: Issue[], extra: Record<string, RouteAnswer> = {}) =>
 	stubGhRoutes(dir, {
-		[SINCE_ISSUES]: page("issuesPage", issues.map(issueRow)),
+		[SINCE_ISSUES]: page("issuesPage", issues.map(buildIssueRow)),
 		[SINCE_COMMENTS]: page("commentsPage", commentRows(issues)),
 		...extra,
 	});
@@ -330,7 +330,7 @@ describe("incremental read (#5355)", () => {
 	const probe = (n: number, repo = "owner/repo") =>
 		printed(
 			JSON.stringify({
-				...issueRow({ number: n }),
+				...buildIssueRow({ number: n }),
 				repository_url: `https://api.github.com/repos/${repo}`,
 			}),
 		);

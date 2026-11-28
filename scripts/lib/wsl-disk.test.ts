@@ -8,12 +8,13 @@ const LOG = [
 	"2026-11-12T21:00:00 registered size_gb=108.6 c_free_gb=216.0",
 	"2026-12-12T02:30:00 ok before_gb=120.1 after_gb=110.4 c_free_gb=210.0",
 ].join("\r\n");
-const read = (text: string) => ({ state: "read", path: "/log", text }) as const;
+const buildRead = (text: string) =>
+	({ state: "read", path: "/log", text }) as const;
 const GIB = 2 ** 30;
 const ROOMY = { usedBytes: 110 * GIB, sizeBytes: 224 * GIB };
 const judgeWith = (over: Partial<Parameters<typeof judgeDisk>[0]>) =>
 	judgeDisk({
-		log: read(LOG),
+		log: buildRead(LOG),
 		now: NOW,
 		freeGB: 210,
 		guest: ROOMY,
@@ -28,7 +29,7 @@ describe("judgeDisk", () => {
 		freeGB: number | { why: string } = 210,
 	) =>
 		judgeWith({
-			log: read(text),
+			log: buildRead(text),
 			now,
 			freeGB,
 			trim: { last: now - DAY, fixedAt: null },
@@ -156,12 +157,12 @@ describe("judgeDisk", () => {
 	});
 });
 
-const open = (number: number) => ({
+const buildOpen = (number: number) => ({
 	number,
 	state: "open",
 	state_reason: null,
 });
-const release = (tagName: string, body: string, prerelease = false) => ({
+const buildRelease = (tagName: string, body: string, prerelease = false) => ({
 	tag_name: tagName,
 	body,
 	prerelease,
@@ -180,12 +181,13 @@ const sparseWatch = ({
 	releases = [],
 }: {
 	issues?: IssueRow[];
-	releases?: ReturnType<typeof release>[];
+	releases?: ReturnType<typeof buildRelease>[];
 }) => {
 	const filed: string[] = [];
 	const r = runSparseWatch({
 		readInstalled: () => ({ version: INSTALLED.join(".") }),
-		readIssue: (n: number) => issues.find((i) => i.number === n) ?? open(n),
+		readIssue: (n: number) =>
+			issues.find((i) => i.number === n) ?? buildOpen(n),
 		readReleases: () => releases,
 		findFiled: () => null,
 		file: (title: string) => {
@@ -201,8 +203,8 @@ describe("the sparse watch's triggers", () => {
 		expect(
 			sparseWatch({
 				releases: [
-					release("3.0.6", "Fix networking"),
-					release("3.0.5", "Sparse VHD fix"),
+					buildRelease("3.0.6", "Fix networking"),
+					buildRelease("3.0.5", "Sparse VHD fix"),
 				],
 			}),
 		).toEqual({ filed: [], lines: ["no trigger"] });
@@ -223,11 +225,11 @@ describe("the sparse watch's triggers", () => {
 	it("triggers on a newer stable release naming sparse, quoting its lines", () => {
 		const { filed, lines } = sparseWatch({
 			releases: [
-				release(
+				buildRelease(
 					"3.1.0",
 					"- Fix sparse VHD corruption on a full host disk\n- Other",
 				),
-				release("3.2.0", "sparse", true),
+				buildRelease("3.2.0", "sparse", true),
 			],
 		});
 		expect(filed).toEqual([
@@ -243,7 +245,7 @@ describe("runSparseWatch", () => {
 		const filed: string[] = [];
 		const p = {
 			readInstalled: () => ({ version: "3.0.5.0" }),
-			readIssue: (n: number) => (n === 41_837 ? closed : open(n)),
+			readIssue: (n: number) => (n === 41_837 ? closed : buildOpen(n)),
 			readReleases: () => [],
 			findFiled: () => null,
 			file: (title: string, body: string) => {
@@ -298,7 +300,7 @@ describe("runSparseWatch", () => {
 		});
 	});
 	it("says no trigger where none fires", () => {
-		const { p } = ports({ readIssue: open });
+		const { p } = ports({ readIssue: buildOpen });
 		expect(runSparseWatch(p as never)).toEqual({
 			lines: ["no trigger"],
 			failed: false,
@@ -311,10 +313,10 @@ describe("runCompaction", () => {
 	const Old = "2026-11-12T21:00:00 registered";
 	const Fresh = "2026-12-15T02:00:00 ok after_gb=100";
 
-	const live = (n: number, waiting = 0) => ({ live: n, waiting });
+	const buildLive = (n: number, waiting = 0) => ({ live: n, waiting });
 	function ports(
 		over: Record<string, unknown> = {},
-		readings: unknown[] = [live(0)],
+		readings: unknown[] = [buildLive(0)],
 	) {
 		const calls: string[] = [];
 		let clock = RunNow;
@@ -322,7 +324,7 @@ describe("runCompaction", () => {
 		const p = {
 			now: () => clock,
 			readKernelRelease: () => "6.18.33.2-microsoft-standard-WSL2",
-			readLog: () => read(Old),
+			readLog: () => buildRead(Old),
 			appendLine: (file: string, l: string) => calls.push(`log ${file} ${l}`),
 			sparseWatch: () => {
 				calls.push("sparse");
@@ -358,7 +360,7 @@ describe("runCompaction", () => {
 		runCompaction(p as never, { force });
 
 	it("does nothing when not due, or off WSL", () => {
-		const fresh = ports({ readLog: () => read(Fresh) });
+		const fresh = ports({ readLog: () => buildRead(Fresh) });
 		expect(run(fresh.p)).toBe(0);
 		expect(steps(fresh.calls)).toEqual([]);
 		const off = ports({ readKernelRelease: () => "6.8.0-45-generic" });
@@ -391,13 +393,13 @@ describe("runCompaction", () => {
 	});
 
 	it("runs one not due under --now", () => {
-		const { p, calls } = ports({ readLog: () => read(Fresh) });
+		const { p, calls } = ports({ readLog: () => buildRead(Fresh) });
 		expect(run(p, true)).toBe(0);
 		expect(steps(calls)).toContain("start");
 	});
 
 	it("waits for live sessions, renewing the hold each poll", () => {
-		const { p, calls } = ports({}, [live(2), live(1), live(0)]);
+		const { p, calls } = ports({}, [buildLive(2), buildLive(1), buildLive(0)]);
 		expect(run(p)).toBe(0);
 		expect(steps(calls)).toEqual([
 			"sparse",
@@ -412,13 +414,18 @@ describe("runCompaction", () => {
 	});
 
 	it("starts over on a session seen between two empty readings", () => {
-		const { p, calls } = ports({}, [live(0), live(1), live(0), live(0)]);
+		const { p, calls } = ports({}, [
+			buildLive(0),
+			buildLive(1),
+			buildLive(0),
+			buildLive(0),
+		]);
 		expect(run(p)).toBe(0);
 		expect(steps(calls).filter((c) => c === "hold")).toHaveLength(4);
 	});
 
 	it("defers at once where every live session waits on input", () => {
-		const { p, calls } = ports({}, [live(2, 2)]);
+		const { p, calls } = ports({}, [buildLive(2, 2)]);
 		expect(run(p)).toBe(1);
 		expect(steps(calls).slice(-3)).toEqual([
 			"hold",
@@ -428,13 +435,13 @@ describe("runCompaction", () => {
 	});
 
 	it("treats a listing that will not read as live, never as none", () => {
-		const { p, calls } = ports({}, [{ why: "oracle down" }, live(0)]);
+		const { p, calls } = ports({}, [{ why: "oracle down" }, buildLive(0)]);
 		expect(run(p)).toBe(0);
 		expect(calls).toContain("say waiting: oracle down; launches held.");
 	});
 
 	it("defers after 6 h of live sessions: releases, logs, starts nothing", () => {
-		const { p, calls } = ports({}, [live(1)]);
+		const { p, calls } = ports({}, [buildLive(1)]);
 		expect(run(p)).toBe(1);
 		const s = steps(calls);
 		expect(s).not.toContain("trim");

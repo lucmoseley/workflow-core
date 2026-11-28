@@ -72,7 +72,7 @@ const ACTS = {
 
 const SEAT = "/home/u/.claude3";
 
-const control = (over: Partial<Control> = {}): Control => ({
+const buildControl = (over: Partial<Control> = {}): Control => ({
 	runFrom: NOW - 60 * MIN,
 	stopRequested: false,
 	seats: [SEAT],
@@ -93,7 +93,7 @@ const sized = {
 	fits: 9,
 };
 
-const row = (number: number) => ({
+const buildRow = (number: number) => ({
 	root: WFC,
 	number,
 	urgent: false,
@@ -112,9 +112,12 @@ function fakeIo(
 	initial: LoopState,
 	over: Partial<TickIo> = {},
 	{
-		frontier = [row(1)],
+		frontier = [buildRow(1)],
 		block = {},
-	}: { frontier?: ReturnType<typeof row>[]; block?: Partial<BlockIo> } = {},
+	}: {
+		frontier?: ReturnType<typeof buildRow>[];
+		block?: Partial<BlockIo>;
+	} = {},
 ) {
 	const calls: string[] = [];
 	const writes: LoopState[] = [];
@@ -130,11 +133,11 @@ function fakeIo(
 		now: () => NOW,
 		log: (line) => lines.push(line),
 		readControl: recorded("readControl", () => ({
-			control: control(),
+			control: buildControl(),
 			damaged: null,
 		})),
 		changeControl: recorded("changeControl", (change) =>
-			controlFileFake(control()).changeControl(change),
+			controlFileFake(buildControl()).changeControl(change),
 		),
 		isOptedOut: () => false,
 		readConfiguredSeats: () => [SEAT],
@@ -244,19 +247,22 @@ function fakeIo(
 	return { io, calls, writes, lines, disk: () => onDisk((s) => s) };
 }
 
-const opening = (c: Control | null, damaged: string | null = null) => ({
+const buildOpening = (c: Control | null, damaged: string | null = null) => ({
 	control: { control: c, damaged },
 	declared: { seats: [], errors: [] } as never,
 	typedSeat: null,
 });
 
-const tickOf = (io: TickIo, c: Control | null = control(), dryRun = false) =>
-	runTick(io, { dryRun, now: NOW, opening: opening(c) });
+const tickOf = (
+	io: TickIo,
+	c: Control | null = buildControl(),
+	dryRun = false,
+) => runTick(io, { dryRun, now: NOW, opening: buildOpening(c) });
 
 const stateOf = (over: Record<string, unknown> = {}) => loopStateOf(over);
 
 const awayControl = () =>
-	control({
+	buildControl({
 		scope: { ...normal([WFC]), mode: "away" },
 		away: { since: NOW - 60 * MIN },
 	});
@@ -357,7 +363,7 @@ const RESUMED_IDLE = record({
 	relaunchedAt: NOW - 30 * MIN,
 }) as Launch;
 
-const listedAs = (...rows: [string, string][]) => ({
+const buildListedAs = (...rows: [string, string][]) => ({
 	agents: rows.map(([id, state]) => ({
 		sessionId: `s-${id}`,
 		id,
@@ -370,7 +376,7 @@ const listedAs = (...rows: [string, string][]) => ({
 const LISTED_BLOCKS: Partial<TickIo> = {
 	readCause: () => ({ cause: "API_ERROR", sub: "transient" }) as never,
 	readListing: () =>
-		listedAs(["api", "blocked"], ["idle", "idle"], ["ended", "working"]),
+		buildListedAs(["api", "blocked"], ["idle", "idle"], ["ended", "working"]),
 };
 
 const actingTick = (over: Partial<TickIo> = {}) =>
@@ -404,7 +410,7 @@ describe("the tick's step order (#4212)", () => {
 		const { io, calls } = actingTick({
 			isOptedOut: (root) => root === optedOut,
 		});
-		await tickOf(io, control({ scope: normal([WFC, optedOut]) }));
+		await tickOf(io, buildControl({ scope: normal([WFC, optedOut]) }));
 		expectOrder(calls, "changeControl", "reap");
 		expectOrder(calls, "reap", "readState");
 		expectOrder(calls, "readState", "adoptKilledLaunches");
@@ -577,7 +583,7 @@ describe("a kill between two steps (#4157, #4180)", () => {
 
 describe("a restart's killed launches on the tick (#3880, #3971)", () => {
 	const killed = record({ sessionId: "s-job42", seat: SEAT }) as Launch;
-	const bootPorts = (lines: string[]): Partial<BlockIo> => ({
+	const buildBootPorts = (lines: string[]): Partial<BlockIo> => ({
 		log: (line) => lines.push(line),
 		jobStateOf: () => null,
 		resumeTargetOf: (l) => ({ sessionId: l.sessionId ?? null, cwd: l.root }),
@@ -599,7 +605,7 @@ describe("a restart's killed launches on the tick (#3880, #3971)", () => {
 					return { agents: null, why: "the listing failed" };
 				},
 			},
-			{ block: bootPorts(blockLines) },
+			{ block: buildBootPorts(blockLines) },
 		);
 		await tickOf(io);
 		expect(trusted).toEqual([true]);
@@ -629,7 +635,7 @@ describe("a restart's killed launches on the tick (#3880, #3971)", () => {
 					return settled;
 				},
 			},
-			{ block: bootPorts(blockLines) },
+			{ block: buildBootPorts(blockLines) },
 		);
 		await tickOf(io);
 		expect(blockLines).toContain(
@@ -656,7 +662,7 @@ describe("a restart's killed launches on the tick (#3880, #3971)", () => {
 				readCurrentBootId: () => "b",
 				readListing: () => ({ agents: null, why: "the listing failed" }),
 			},
-			{ block: bootPorts(blockLines) },
+			{ block: buildBootPorts(blockLines) },
 		);
 		await tickOf(refused.io);
 		expect(blockLines).toContain(
@@ -665,7 +671,11 @@ describe("a restart's killed launches on the tick (#3880, #3971)", () => {
 		expect(refused.disk().launches[0]?.finishedAt).toBeNull();
 		expect(refused.disk().bootedAt).toBe(NOW - MIN);
 		expect(refused.calls).toContain("dropManagerRestart");
-		const read = fakeIo(refused.disk(), {}, { block: bootPorts(blockLines) });
+		const read = fakeIo(
+			refused.disk(),
+			{},
+			{ block: buildBootPorts(blockLines) },
+		);
 		await tickOf(read.io);
 		expect(blockLines).toContain(
 			"design-vault /implement 42, killed by a restart: due back through the resume step",
@@ -709,7 +719,7 @@ describe("the unproven cap through the tick (#4223)", () => {
 				}),
 				...over,
 			},
-			{ frontier: [{ ...row(1), root: HELD_LAUNCH.root }] },
+			{ frontier: [{ ...buildRow(1), root: HELD_LAUNCH.root }] },
 		);
 		const { decision } = await tickOf(io);
 		return {
@@ -810,7 +820,7 @@ describe("a limit-held launch through the tick (#3735)", () => {
 		});
 		const stopped = await tickOf(
 			fakeIo(stateOf({ launches: [held] }), spent).io,
-			control({ stopRequested: true }),
+			buildControl({ stopRequested: true }),
 		);
 		expect(stopped.decision).toMatchObject({
 			stop: "explicit",
@@ -872,7 +882,10 @@ describe("the checkout the free-slot count is read in (#4962)", () => {
 				return { slots: 0, admission: null };
 			},
 		});
-		await tickOf(io, control({ scope: normal(["/no-tsc", "/ts7", "/ts6"]) }));
+		await tickOf(
+			io,
+			buildControl({ scope: normal(["/no-tsc", "/ts7", "/ts6"]) }),
+		);
 		expect(readIn).toEqual(["/ts7"]);
 	});
 });
@@ -919,7 +932,7 @@ describe("the tick's concurrency row (#3770)", () => {
 describe("the room a stopping tick reads (#4071)", () => {
 	it("starts no Console read on a stopping tick, which reads admission all the same", async () => {
 		const stopping = fakeIo(stateOf());
-		await tickOf(stopping.io, control({ stopRequested: true }));
+		await tickOf(stopping.io, buildControl({ stopRequested: true }));
 		expect(stopping.calls).toContain("readFreeSlots");
 		expect(stopping.calls).not.toContain("startDueConsoleReads");
 		const live = fakeIo(stateOf());
@@ -930,8 +943,8 @@ describe("the room a stopping tick reads (#4071)", () => {
 
 describe("the seats a tick sizes, in its first served checkout (#2937, #3669, #4147)", () => {
 	const Seat2 = "/home/u/.claude4";
-	const parkedRow = { ...row(5), labels: ["takes:implement", "parked"] };
-	const parker = (keyVar?: string) => ({
+	const parkedRow = { ...buildRow(5), labels: ["takes:implement", "parked"] };
+	const buildParker = (keyVar?: string) => ({
 		issues: [5],
 		sessionId: "s-job5",
 		writtenAt: 1,
@@ -943,8 +956,8 @@ describe("the seats a tick sizes, in its first served checkout (#2937, #3669, #4
 		},
 	});
 	const tickOver = async (
-		parkers: ReturnType<typeof parker>[],
-		c = control(),
+		parkers: ReturnType<typeof buildParker>[],
+		c = buildControl(),
 	) => {
 		const roots: (string | undefined)[] = [];
 		const capped: string[] = [];
@@ -975,7 +988,7 @@ describe("the seats a tick sizes, in its first served checkout (#2937, #3669, #4
 	};
 
 	it("sizes a parker's seat for one resume in the first served checkout, its ticket going to the first seat with a fit (#3669, #5293)", async () => {
-		const { capped, routes } = await tickOver([parker()]);
+		const { capped, routes } = await tickOver([buildParker()]);
 		expect(capped).toEqual([`${WFC} ${Seat2}/1`]);
 		expect(routes).toEqual([
 			expect.objectContaining({
@@ -989,7 +1002,7 @@ describe("the seats a tick sizes, in its first served checkout (#2937, #3669, #4
 	});
 
 	it("sizes none of a plan seat's cap for a marker naming an overflow key on its dir, and launches it afresh (#4147)", async () => {
-		const { capped, routes } = await tickOver([parker("K2")]);
+		const { capped, routes } = await tickOver([buildParker("K2")]);
 		expect(capped).toEqual([]);
 		expect(routes).toEqual([
 			{ afresh: "its session ran on overflow seat key=K2" },
@@ -998,7 +1011,7 @@ describe("the seats a tick sizes, in its first served checkout (#2937, #3669, #4
 
 	it("reads the seats in the first served checkout, and in none where the loop serves no checkout (#2937)", async () => {
 		expect((await tickOver([])).roots).toEqual([WFC]);
-		const none = await tickOver([], control({ scope: normal([]) }));
+		const none = await tickOver([], buildControl({ scope: normal([]) }));
 		expect(none.roots).toEqual([undefined]);
 	});
 });
@@ -1021,14 +1034,14 @@ describe("the dry-run policy (#4212)", () => {
 		const preview = await runTick(dry.io, {
 			dryRun: true,
 			now: NOW,
-			opening: opening(null, damaged),
+			opening: buildOpening(null, damaged),
 		});
 		expect("stop" in preview.decision).toBe(false);
 		const live = fakeIo(stateOf());
 		const real = await runTick(live.io, {
 			dryRun: false,
 			now: NOW,
-			opening: opening(null, damaged),
+			opening: buildOpening(null, damaged),
 		});
 		expect(real.decision).toMatchObject({
 			stop: "control-damaged",
@@ -1046,7 +1059,7 @@ describe("the dry-run policy (#4212)", () => {
 		await runTick(io, {
 			dryRun: true,
 			now: NOW,
-			opening: opening(awayControl()),
+			opening: buildOpening(awayControl()),
 		});
 		expect(calls).toContain("previewReap");
 		expect(calls.filter((port) => Object.hasOwn(ACTS, port))).toEqual([]);
@@ -1058,7 +1071,7 @@ describe("the dry-run policy (#4212)", () => {
 			await runTick(io, {
 				dryRun,
 				now: NOW,
-				opening: opening(awayControl()),
+				opening: buildOpening(awayControl()),
 			});
 			return blockCalls(calls);
 		};
@@ -1076,14 +1089,14 @@ describe("the dry-run policy (#4212)", () => {
 
 	it("skips the block and limit acts, judging the launches as read rather than as the dry BlockIo would leave them (#4913)", async () => {
 		const { io, calls, lines } = actingTick();
-		const { decision } = await tickOf(io, control(), true);
+		const { decision } = await tickOf(io, buildControl(), true);
 		expect(blockCalls(calls)).toEqual([]);
 		expect(lines.join("\n")).not.toContain("a dry run acts on nothing");
 		expect(decision).toMatchObject({ idle: null });
 	});
 
 	it("releases no ended launch's hold on a paused dry run (#4356)", async () => {
-		const paused = control({ paused: { by: "founder", at: 7 } });
+		const paused = buildControl({ paused: { by: "founder", at: 7 } });
 		const live = actingTick();
 		await tickOf(live.io, paused);
 		expect(live.calls).toContain("blockIo.release");
@@ -1095,7 +1108,7 @@ describe("the dry-run policy (#4212)", () => {
 
 	it("returns at its decision, reading no manager restart or lifted hold and settling nothing", async () => {
 		const { io, calls } = fakeIo(stateOf());
-		const r = await tickOf(io, control(), true);
+		const r = await tickOf(io, buildControl(), true);
 		expect("launches" in r.decision && r.decision.launches).toHaveLength(1);
 		expect(calls.filter((port) => Object.hasOwn(ACTS, port))).toEqual([]);
 		expect(calls).not.toContain("readManagerRestart");
@@ -1122,7 +1135,7 @@ const controlFileFake = (initial: Control) => {
 };
 
 describe("a control change under the lock (#4846, #4188)", () => {
-	const ticked = () => control({ scope: normal([WFC]) });
+	const ticked = () => buildControl({ scope: normal([WFC]) });
 	const optedOut = { isOptedOut: (root: string) => root === WFC };
 
 	it("goes on over the change a dry run previews, writing and logging none", async () => {
@@ -1134,7 +1147,11 @@ describe("a control change under the lock (#4846, #4188)", () => {
 				return { roots: scope.repos, dropped: [] };
 			},
 		});
-		await runTick(io, { dryRun: true, now: NOW, opening: opening(ticked()) });
+		await runTick(io, {
+			dryRun: true,
+			now: NOW,
+			opening: buildOpening(ticked()),
+		});
 		expect(served[0]).toEqual([]);
 		expect(calls).not.toContain("changeControl");
 		expect(lines.join("\n")).not.toContain("unticked:");
@@ -1157,13 +1174,17 @@ describe("away mode through the tick (#4846, #4976)", () => {
 		const file = controlFileFake(awayControl());
 		const { io } = fakeIo(stateOf(), { changeControl: file.changeControl });
 		for (const now of [NOW, NOW + MIN])
-			await runTick(io, { dryRun: false, now, opening: opening(file.read()) });
+			await runTick(io, {
+				dryRun: false,
+				now,
+				opening: buildOpening(file.read()),
+			});
 		expect(file.read()).toEqual(awayControl());
 	});
 });
 
 describe("a paused tick (#3856)", () => {
-	const paused = control({ paused: { by: "founder", at: 7 } });
+	const paused = buildControl({ paused: { by: "founder", at: 7 } });
 
 	it("keeps the housekeeping, launches nothing and makes no slot, usage or cap read", async () => {
 		const gone = record({
@@ -1211,7 +1232,7 @@ describe("a paused tick (#3856)", () => {
 });
 
 describe("a launch hold through the tick (#4354)", () => {
-	const hold = (until: number) => ({
+	const buildHold = (until: number) => ({
 		holder: "0f6c2a9e-3b1d-4e57-9a28-7c4d1e5b6f30",
 		until,
 	});
@@ -1227,7 +1248,10 @@ describe("a launch hold through the tick (#4354)", () => {
 			stateOf({ launches: [gone, ENDED_HOLD] }),
 			LISTED_BLOCKS,
 		);
-		const r = await tickOf(io, control({ launchHold: hold(NOW + 20 * MIN) }));
+		const r = await tickOf(
+			io,
+			buildControl({ launchHold: buildHold(NOW + 20 * MIN) }),
+		);
 
 		expect("launches" in r.decision && r.decision.idle?.reason).toBe(
 			"launches held by",
@@ -1247,7 +1271,7 @@ describe("a launch hold through the tick (#4354)", () => {
 		const { io, lines } = fakeIo(stateOf());
 		await tickOf(
 			io,
-			control({
+			buildControl({
 				launchHold: { holder: "page-combining-trial", until: NOW + 20 * MIN },
 			}),
 		);
@@ -1269,7 +1293,10 @@ describe("a launch hold through the tick (#4354)", () => {
 				records.push(tickRecord);
 			},
 		});
-		const r = await tickOf(io, control({ launchHold: hold(NOW + 20 * MIN) }));
+		const r = await tickOf(
+			io,
+			buildControl({ launchHold: buildHold(NOW + 20 * MIN) }),
+		);
 		expect("launches" in r.decision && r.decision.launches).toEqual([]);
 		expect(calls).not.toContain("launchBatch");
 		const { count } = ADMISSION_VERDICT.memory.live;
@@ -1285,7 +1312,7 @@ describe("a launch hold through the tick (#4354)", () => {
 
 	it("ignores a hold past its expiry, as a /pick-next that died before its §8 release leaves one, launching as with none", async () => {
 		const { io, calls } = fakeIo(stateOf());
-		const r = await tickOf(io, control({ launchHold: hold(NOW) }));
+		const r = await tickOf(io, buildControl({ launchHold: buildHold(NOW) }));
 		expect("launches" in r.decision && r.decision.launches).toHaveLength(1);
 		expect(calls).toContain("launchBatch");
 	});
@@ -1294,9 +1321,9 @@ describe("a launch hold through the tick (#4354)", () => {
 		const { io, lines } = fakeIo(stateOf());
 		await tickOf(
 			io,
-			control({
+			buildControl({
 				paused: { by: "founder", at: 7 },
-				launchHold: hold(NOW + 20 * MIN),
+				launchHold: buildHold(NOW + 20 * MIN),
 			}),
 		);
 		expect(lines.join("\n")).toContain("idle: paused by founder");
@@ -1395,13 +1422,13 @@ describe("the sessions parked on a lifted repo hold (#3863)", () => {
 	};
 
 	it("reads the lifted holds on a live tick", async () => {
-		const { calls } = await keptLifted(control());
+		const { calls } = await keptLifted(buildControl());
 		expect(calls).toContain("readLiftedHolds");
 	});
 
 	it("keeps them through a tick that stops, reading and dropping none", async () => {
 		const { calls, dropped } = await keptLifted(
-			control({ stopRequested: true }),
+			buildControl({ stopRequested: true }),
 		);
 		expect(calls).not.toContain("readLiftedHolds");
 		expect(dropped).toEqual([[]]);
@@ -1409,7 +1436,7 @@ describe("the sessions parked on a lifted repo hold (#3863)", () => {
 
 	it("keeps them through a paused tick, reading and dropping none", async () => {
 		const { calls, dropped } = await keptLifted(
-			control({ paused: { by: "founder", at: 7 } }),
+			buildControl({ paused: { by: "founder", at: 7 } }),
 		);
 		expect(calls).not.toContain("readLiftedHolds");
 		expect(dropped).toEqual([[]]);
@@ -1464,9 +1491,9 @@ describe("the checkouts a live tick tends (#3284, #4247, #4248, #4318)", () => {
 			},
 			{
 				frontier: [
-					{ ...row(1), root: outside },
-					{ ...row(2), root: outside },
-					row(3),
+					{ ...buildRow(1), root: outside },
+					{ ...buildRow(2), root: outside },
+					buildRow(3),
 				],
 			},
 		);
@@ -1495,9 +1522,9 @@ describe("a workspace its seat does not trust, through the tick (#5921)", () => 
 			},
 			{
 				frontier: [
-					{ ...row(11), root: outside },
-					{ ...row(12), root: outside },
-					row(3),
+					{ ...buildRow(11), root: outside },
+					{ ...buildRow(12), root: outside },
+					buildRow(3),
 				],
 			},
 		);
@@ -1531,7 +1558,7 @@ describe("an overflow session's listed id (#3701)", () => {
 		await runTick(io, {
 			dryRun: false,
 			now: NOW,
-			opening: { ...opening(control()), declared: declared as never },
+			opening: { ...buildOpening(buildControl()), declared: declared as never },
 		});
 		return recorded;
 	};
@@ -1613,7 +1640,7 @@ describe("the throughput acts through the tick (#5275)", () => {
 		rate: 0.1,
 		workingHours: 14,
 	};
-	const throughputOf = (events: BreakerEvent[]) => ({
+	const buildThroughputOf = (events: BreakerEvent[]) => ({
 		...NO_THROUGHPUT,
 		byRoot: {
 			[WFC]: {
@@ -1631,7 +1658,7 @@ describe("the throughput acts through the tick (#5275)", () => {
 	const tickWith = async (running: Launch[]) => {
 		const appended: BreakerEvent[] = [];
 		const { io } = fakeIo(stateOf({ launches: running }), {
-			readThroughput: () => throughputOf([opened]),
+			readThroughput: () => buildThroughputOf([opened]),
 			appendBreakerEvents: (events) => {
 				appended.push(...events);
 			},
@@ -1680,7 +1707,7 @@ describe("a launch the harness ended on a synthetic reply, through the tick (#53
 	) =>
 		fakeIo(
 			stateOf({ launches: [launch] }),
-			{ readListing: () => listedAs(["syn", "done"]) },
+			{ readListing: () => buildListedAs(["syn", "done"]) },
 			{
 				frontier: [],
 				block: {
@@ -1785,7 +1812,7 @@ describe("a launch the harness ended on a synthetic reply, through the tick (#53
 		["the loop is paused", { paused: { by: "founder", at: 7 } }],
 	])("types nothing into a launch while %s", async (_why, over) => {
 		const { io, calls } = synTick(Syn);
-		await tickOf(io, control(over));
+		await tickOf(io, buildControl(over));
 		for (const act of ["blockIo.type", "blockIo.stop", "blockIo.resumeStopped"])
 			expect(calls).not.toContain(act);
 	});
@@ -1793,7 +1820,7 @@ describe("a launch the harness ended on a synthetic reply, through the tick (#53
 	it("holds a launch's due resume while the API host is unreachable, no try spent", async () => {
 		const { io, calls, lines, disk } = fakeIo(
 			stateOf({ launches: [Syn] }),
-			{ readListing: () => listedAs(["syn", "done"]) },
+			{ readListing: () => buildListedAs(["syn", "done"]) },
 			{
 				frontier: [],
 				block: {
@@ -1839,7 +1866,7 @@ describe("a launch the harness ended on a synthetic reply, through the tick (#53
 		await runTick(io, {
 			dryRun: false,
 			now: NOW + MIN,
-			opening: opening(control()),
+			opening: buildOpening(buildControl()),
 		});
 		expect(synOf(disk)?.finishedAt).toBe(NOW + MIN);
 	});
@@ -2002,7 +2029,7 @@ describe("a billing stop through the tick (#5479)", () => {
 				return reading as never;
 			},
 		});
-		const { decision } = await tickOf(io, control(), true);
+		const { decision } = await tickOf(io, buildControl(), true);
 		return "launches" in decision ? decision.launches.length : 0;
 	};
 
@@ -2067,7 +2094,7 @@ describe("a held checkout's gate judgement through the tick (#5766)", () => {
 	it.each(held)(
 		"reads the frontier past a %s checkout's judgement and launches the other's row",
 		async (_, controlOver, ioOver) => {
-			const c = control({ scope: normal([WFC, DV]), ...controlOver });
+			const c = buildControl({ scope: normal([WFC, DV]), ...controlOver });
 			const { io, calls } = fakeIo(stateOf(), {
 				readControl: () => ({ control: c, damaged: null }),
 				readGateJudgements: () => [judgement],

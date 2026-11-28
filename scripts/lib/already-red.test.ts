@@ -57,7 +57,7 @@ function commit(dir: string, file: string) {
 	return { sha, tree: git(dir, "rev-parse", `${sha}^{tree}`) };
 }
 
-const run = (o: {
+const buildRun = (o: {
 	dir: string;
 	sha: string;
 	at: string;
@@ -91,7 +91,7 @@ const run = (o: {
 	roots: ["package.json"],
 });
 
-const failingHere = (dir: string, mine: ReturnType<typeof run>) => ({
+const buildFailingHere = (dir: string, mine: ReturnType<typeof buildRun>) => ({
 	...mine,
 	scope: {
 		...mine.scope,
@@ -99,22 +99,27 @@ const failingHere = (dir: string, mine: ReturnType<typeof run>) => ({
 	},
 });
 
-const linesFor = (dir: string, mine: ReturnType<typeof run>) =>
-	readAlreadyRedLines(failingHere(dir, mine), dir).join("\n");
+const linesFor = (dir: string, mine: ReturnType<typeof buildRun>) =>
+	readAlreadyRedLines(buildFailingHere(dir, mine), dir).join("\n");
 
-const classingOf = (dir: string, mine: ReturnType<typeof run>) =>
-	classifyFailures(failingHere(dir, mine), readRedEvidence(dir), { root: dir });
+const classingOf = (dir: string, mine: ReturnType<typeof buildRun>) =>
+	classifyFailures(buildFailingHere(dir, mine), readRedEvidence(dir), {
+		root: dir,
+	});
 
 describe("a red run's failures judged against its base (#3624)", () => {
 	it("marks a failure already red where an earlier red holds at the base", () => {
 		const { dir, base } = repo();
 		const elsewhere = commit(dir, "b.js");
-		recordFailure(run({ dir, ...elsewhere, at: "1", failed: true }), {
+		recordFailure(buildRun({ dir, ...elsewhere, at: "1", failed: true }), {
 			root: dir,
 		});
 
 		expect(
-			linesFor(dir, run({ dir, ...elsewhere, at: "2", failed: true, base })),
+			linesFor(
+				dir,
+				buildRun({ dir, ...elsewhere, at: "2", failed: true, base }),
+			),
 		).toBe(
 			[
 				`  ALREADY RED on the base ${base.slice(0, 12)} (#3624):`,
@@ -127,12 +132,12 @@ describe("a red run's failures judged against its base (#3624)", () => {
 	it("marks it new where the earlier red read an import the base differs in", () => {
 		const { dir, base } = repo();
 		const edited = commit(dir, "a.js");
-		recordFailure(run({ dir, ...edited, at: "1", failed: true }), {
+		recordFailure(buildRun({ dir, ...edited, at: "1", failed: true }), {
 			root: dir,
 		});
 
 		expect(
-			linesFor(dir, run({ dir, ...edited, at: "2", failed: true, base })),
+			linesFor(dir, buildRun({ dir, ...edited, at: "2", failed: true, base })),
 		).toBe(`  NEW — no record shows these red on the base:\n    ${TEST}`);
 	});
 
@@ -140,7 +145,7 @@ describe("a red run's failures judged against its base (#3624)", () => {
 		const { dir, base } = repo();
 		const dirty = commit(dir, "a.js");
 		recordFailure(
-			run({ dir, sha: base, tree: dirty.tree, at: "1", failed: true }),
+			buildRun({ dir, sha: base, tree: dirty.tree, at: "1", failed: true }),
 			{
 				root: dir,
 			},
@@ -149,7 +154,7 @@ describe("a red run's failures judged against its base (#3624)", () => {
 		expect(
 			linesFor(
 				dir,
-				run({ dir, ...dirty, sha: base, at: "2", failed: true, base }),
+				buildRun({ dir, ...dirty, sha: base, at: "2", failed: true, base }),
 			),
 		).toContain("NEW");
 	});
@@ -157,25 +162,33 @@ describe("a red run's failures judged against its base (#3624)", () => {
 	it("lets a newer certificate at the base's content supersede a red", () => {
 		const { dir, base } = repo();
 		const elsewhere = commit(dir, "b.js");
-		recordFailure(run({ dir, ...elsewhere, at: "1", failed: true }), {
+		recordFailure(buildRun({ dir, ...elsewhere, at: "1", failed: true }), {
 			root: dir,
 		});
-		record(run({ dir, ...elsewhere, at: "2", failed: false }), { root: dir });
+		record(buildRun({ dir, ...elsewhere, at: "2", failed: false }), {
+			root: dir,
+		});
 
 		expect(
-			linesFor(dir, run({ dir, ...elsewhere, at: "3", failed: true, base })),
+			linesFor(
+				dir,
+				buildRun({ dir, ...elsewhere, at: "3", failed: true, base }),
+			),
 		).toContain("NEW");
 	});
 
 	it("reads no record written after the run", () => {
 		const { dir, base } = repo();
 		const elsewhere = commit(dir, "b.js");
-		recordFailure(run({ dir, ...elsewhere, at: "2", failed: true }), {
+		recordFailure(buildRun({ dir, ...elsewhere, at: "2", failed: true }), {
 			root: dir,
 		});
 
 		expect(
-			linesFor(dir, run({ dir, ...elsewhere, at: "1", failed: true, base })),
+			linesFor(
+				dir,
+				buildRun({ dir, ...elsewhere, at: "1", failed: true, base }),
+			),
 		).toContain("NEW");
 	});
 
@@ -184,7 +197,7 @@ describe("a red run's failures judged against its base (#3624)", () => {
 		const elsewhere = commit(dir, "b.js");
 
 		expect(
-			linesFor(dir, run({ dir, ...elsewhere, at: "1", failed: true })),
+			linesFor(dir, buildRun({ dir, ...elsewhere, at: "1", failed: true })),
 		).toBe(
 			"  This run recorded no base, so no failure could be checked against one (#3624).",
 		);
@@ -218,20 +231,23 @@ describe("the pass store's per-file rows as evidence (#4790)", () => {
 		const mine = commit(dir, "b.js");
 
 		expect(
-			linesFor(dir, run({ dir, ...mine, at: later, failed: true, base })),
+			linesFor(dir, buildRun({ dir, ...mine, at: later, failed: true, base })),
 		).toContain("ALREADY RED");
 	});
 
 	it("lets a newer passing row supersede an older red", () => {
 		const { dir, base } = repo();
 		const elsewhere = commit(dir, "b.js");
-		recordFailure(run({ dir, ...elsewhere, at: "1", failed: true }), {
+		recordFailure(buildRun({ dir, ...elsewhere, at: "1", failed: true }), {
 			root: dir,
 		});
 		fileRow(dir, recent, "pass");
 
 		expect(
-			linesFor(dir, run({ dir, ...elsewhere, at: later, failed: true, base })),
+			linesFor(
+				dir,
+				buildRun({ dir, ...elsewhere, at: later, failed: true, base }),
+			),
 		).toContain("NEW");
 	});
 
@@ -242,7 +258,7 @@ describe("the pass store's per-file rows as evidence (#4790)", () => {
 		const mine = commit(dir, "a.js");
 
 		expect(
-			linesFor(dir, run({ dir, ...mine, at: later, failed: true, base })),
+			linesFor(dir, buildRun({ dir, ...mine, at: later, failed: true, base })),
 		).toContain("NEW");
 	});
 });
@@ -251,12 +267,15 @@ describe("a red run's classing, one answer for the summary and the guard (#3633)
 	it("answers all-already-red with each file's evidence where all were already red", () => {
 		const { dir, base } = repo();
 		const elsewhere = commit(dir, "b.js");
-		recordFailure(run({ dir, ...elsewhere, at: "1", failed: true }), {
+		recordFailure(buildRun({ dir, ...elsewhere, at: "1", failed: true }), {
 			root: dir,
 		});
 
 		expect(
-			classingOf(dir, run({ dir, ...elsewhere, at: "2", failed: true, base })),
+			classingOf(
+				dir,
+				buildRun({ dir, ...elsewhere, at: "2", failed: true, base }),
+			),
 		).toEqual({
 			base,
 			allAlreadyRed: true,
@@ -272,12 +291,15 @@ describe("a red run's classing, one answer for the summary and the guard (#3633)
 	it("answers not all-already-red where a failure is new", () => {
 		const { dir, base } = repo();
 		const edited = commit(dir, "a.js");
-		recordFailure(run({ dir, ...edited, at: "1", failed: true }), {
+		recordFailure(buildRun({ dir, ...edited, at: "1", failed: true }), {
 			root: dir,
 		});
 
 		expect(
-			classingOf(dir, run({ dir, ...edited, at: "2", failed: true, base })),
+			classingOf(
+				dir,
+				buildRun({ dir, ...edited, at: "2", failed: true, base }),
+			),
 		).toMatchObject({
 			allAlreadyRed: false,
 			files: [{ file: TEST, red: null }],
@@ -287,12 +309,12 @@ describe("a red run's classing, one answer for the summary and the guard (#3633)
 	it("answers not all-already-red where the run recorded no base", () => {
 		const { dir } = repo();
 		const elsewhere = commit(dir, "b.js");
-		recordFailure(run({ dir, ...elsewhere, at: "1", failed: true }), {
+		recordFailure(buildRun({ dir, ...elsewhere, at: "1", failed: true }), {
 			root: dir,
 		});
 
 		expect(
-			classingOf(dir, run({ dir, ...elsewhere, at: "2", failed: true })),
+			classingOf(dir, buildRun({ dir, ...elsewhere, at: "2", failed: true })),
 		).toEqual({ base: null, files: [], allAlreadyRed: false });
 	});
 });

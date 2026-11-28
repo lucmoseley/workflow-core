@@ -6,7 +6,7 @@ const { armedBy, judgeBudget } = require("./suite-budget.js");
 const { SUITE_BUDGET_MS, TARGET_MS } = require("./suite-ceiling.js");
 
 type Rows = Record<string, number | null>;
-const sweep = (run: string, rows: Rows) => ({
+const buildSweep = (run: string, rows: Rows) => ({
 	run,
 	rows: Object.entries(rows).map(([file, seconds]) => ({ file, seconds })),
 });
@@ -16,9 +16,9 @@ describe("judgeBudget", () => {
 	it("sums each file's median, so one slow sweep moves no file with three readings", () => {
 		const v = judgeBudget(
 			[
-				sweep("3", { a: 900, b: 100 }),
-				sweep("2", { a: 400, b: 100 }),
-				sweep("1", { a: 400, b: 100 }),
+				buildSweep("3", { a: 900, b: 100 }),
+				buildSweep("2", { a: 400, b: 100 }),
+				buildSweep("1", { a: 400, b: 100 }),
 			],
 			{ ...BUDGET, armed: "abc" },
 		);
@@ -29,9 +29,9 @@ describe("judgeBudget", () => {
 	it("refuses a sum over the budget once armed", () => {
 		const v = judgeBudget(
 			[
-				sweep("3", { a: 900, b: 200 }),
-				sweep("2", { a: 900, b: 200 }),
-				sweep("1", { a: 900, b: 200 }),
+				buildSweep("3", { a: 900, b: 200 }),
+				buildSweep("2", { a: 900, b: 200 }),
+				buildSweep("1", { a: 900, b: 200 }),
 			],
 			{ ...BUDGET, armed: "abc" },
 		);
@@ -42,9 +42,9 @@ describe("judgeBudget", () => {
 	it("only reports a sum over the budget until armed", () => {
 		const v = judgeBudget(
 			[
-				sweep("3", { a: 1100 }),
-				sweep("2", { a: 1100 }),
-				sweep("1", { a: 1100 }),
+				buildSweep("3", { a: 1100 }),
+				buildSweep("2", { a: 1100 }),
+				buildSweep("1", { a: 1100 }),
 			],
 			{ ...BUDGET, armed: null },
 		);
@@ -54,9 +54,9 @@ describe("judgeBudget", () => {
 	it("reports a file new in the latest sweep at its one reading, and refuses on it only from its third", () => {
 		const v = judgeBudget(
 			[
-				sweep("3", { a: 500, fresh: 600 }),
-				sweep("2", { a: 500 }),
-				sweep("1", { a: 500 }),
+				buildSweep("3", { a: 500, fresh: 600 }),
+				buildSweep("2", { a: 500 }),
+				buildSweep("1", { a: 500 }),
 			],
 			{ ...BUDGET, armed: "abc" },
 		);
@@ -71,9 +71,9 @@ describe("judgeBudget", () => {
 	it("sums only the files the newest sweep timed, so a deleted or renamed file counts nowhere", () => {
 		const v = judgeBudget(
 			[
-				sweep("3", { renamed: 600, b: 100 }),
-				sweep("2", { old: 600, b: 100 }),
-				sweep("1", { old: 600, renamed: 600, b: 100 }),
+				buildSweep("3", { renamed: 600, b: 100 }),
+				buildSweep("2", { old: 600, b: 100 }),
+				buildSweep("1", { old: 600, renamed: 600, b: 100 }),
 			],
 			{ ...BUDGET, armed: "abc" },
 		);
@@ -81,7 +81,9 @@ describe("judgeBudget", () => {
 	});
 
 	it("judges nothing on fewer than three sweeps", () => {
-		expect(judgeBudget([sweep("2", { a: 1 }), sweep("1", { a: 1 })])).toEqual({
+		expect(
+			judgeBudget([buildSweep("2", { a: 1 }), buildSweep("1", { a: 1 })]),
+		).toEqual({
 			judged: false,
 			runs: ["2", "1"],
 		});

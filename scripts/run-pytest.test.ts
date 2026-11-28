@@ -59,7 +59,7 @@ afterEach(() => {
 		fs.rmSync(dirs.pop() as string, { recursive: true, force: true });
 });
 
-const scope = (over: Record<string, unknown> = {}) => ({
+const buildScope = (over: Record<string, unknown> = {}) => ({
 	modulesRun: 20,
 	modulesTotal: 20,
 	tests: 616,
@@ -233,7 +233,10 @@ describe("a bare run", () => {
 	it("hands pytest exactly the touched test files", async () => {
 		const root = pyRepo();
 		fs.appendFileSync(path.join(root, "scripts/scan.py"), "Y = 2\n");
-		const [python, readCalls] = fakePytest({ passed: true, scope: scope() }, 0);
+		const [python, readCalls] = fakePytest(
+			{ passed: true, scope: buildScope() },
+			0,
+		);
 		const r = await wrap(python, root, [], Bare);
 
 		expect(readCalls()[0]?.args).toEqual([
@@ -252,7 +255,10 @@ describe("a bare run", () => {
 	it("spawns nothing, exits 0 with the lander line and records no marker where nothing is touched", async () => {
 		const root = pyRepo();
 		fs.appendFileSync(path.join(root, "README.md"), "more\n");
-		const [python, readCalls] = fakePytest({ passed: true, scope: scope() }, 0);
+		const [python, readCalls] = fakePytest(
+			{ passed: true, scope: buildScope() },
+			0,
+		);
 		const r = await wrap(python, root, [], Bare);
 
 		expect(readCalls()).toEqual([]);
@@ -273,7 +279,7 @@ describe("a bare run", () => {
 	it("writes a touched ledger line carrying its file count on a touched run", async () => {
 		const root = pyRepo();
 		fs.appendFileSync(path.join(root, "scripts/scan.py"), "Y = 2\n");
-		const [python] = fakePytest({ passed: true, scope: scope() }, 0);
+		const [python] = fakePytest({ passed: true, scope: buildScope() }, 0);
 		await wrap(python, root, [], Bare);
 
 		expect(readLedger(root)).toMatchObject([
@@ -305,7 +311,7 @@ describe("a bare run", () => {
 		it("takes `head` inside a fixture gate seat, and its certificate's scope names it", async () => {
 			const root = branch();
 			const [python, readCalls] = fakePytest(
-				{ passed: true, scope: scope() },
+				{ passed: true, scope: buildScope() },
 				0,
 			);
 			const r = await wrap(python, root, [], {
@@ -322,7 +328,7 @@ describe("a bare run", () => {
 
 		it("records `head` and the file count on a gate run's ceiling kill and its ledger line, as a finished run's certificate names it (#5900)", async () => {
 			const root = branch();
-			const [python] = fakePytest({ passed: true, scope: scope() }, 0, {});
+			const [python] = fakePytest({ passed: true, scope: buildScope() }, 0, {});
 			await wrap(python, root, [], {
 				...Bare,
 				TMPDIR: tempRoot(process.pid),
@@ -360,7 +366,7 @@ describe("a bare run", () => {
 			});
 			const tmp = tempRoot(stranger.pid as number);
 			const [python, readCalls] = fakePytest(
-				{ passed: true, scope: scope() },
+				{ passed: true, scope: buildScope() },
 				0,
 			);
 			const r = await wrap(python, root, [], {
@@ -412,7 +418,7 @@ describe("a bare run", () => {
 		it("spawns nothing where only the anchors file changed, and its ledger line lists the reader left out", async () => {
 			const root = regenerated();
 			const [python, readCalls] = fakePytest(
-				{ passed: true, scope: scope() },
+				{ passed: true, scope: buildScope() },
 				0,
 			);
 			const r = await wrap(python, root, [], Bare);
@@ -435,7 +441,7 @@ describe("a bare run", () => {
 			const root = regenerated();
 			fs.appendFileSync(path.join(root, "scripts/scan.py"), "Y = 2\n");
 			const [python, readCalls] = fakePytest(
-				{ passed: true, scope: scope() },
+				{ passed: true, scope: buildScope() },
 				0,
 			);
 			await wrap(python, root, [], Bare);
@@ -474,7 +480,7 @@ describe("a bare run", () => {
 			boundTemplate.instantiate(root);
 			fs.appendFileSync(path.join(root, "scripts/scan.py"), "Y = 2\n");
 			const [python, readCalls] = fakePytest(
-				{ passed: true, scope: scope() },
+				{ passed: true, scope: buildScope() },
 				0,
 			);
 			const r = await wrap(python, root, [], Bare);
@@ -512,7 +518,7 @@ describe("a bare run", () => {
 		it("selects neither a neighbour's uncommitted edit nor its untracked test (#2958)", async () => {
 			const root = sharedTree();
 			const [python, readCalls] = fakePytest(
-				{ passed: true, scope: scope() },
+				{ passed: true, scope: buildScope() },
 				0,
 			);
 			const r = await wrap(python, root, [], Own);
@@ -526,7 +532,7 @@ describe("a bare run", () => {
 			fs.writeFileSync(path.join(root, "scripts/test_mine.py"), "import os\n");
 			ledger.recordWrite(path.join(root, "scripts/test_mine.py"), "me");
 			const [python, readCalls] = fakePytest(
-				{ passed: true, scope: scope() },
+				{ passed: true, scope: buildScope() },
 				0,
 			);
 			await wrap(python, root, [], Own);
@@ -543,7 +549,10 @@ describe("a bare run", () => {
 			fs.mkdtempSync(path.join(os.tmpdir(), "runpy-nogit-")),
 		);
 		dirs.push(root);
-		const [python, readCalls] = fakePytest({ passed: true, scope: scope() }, 0);
+		const [python, readCalls] = fakePytest(
+			{ passed: true, scope: buildScope() },
+			0,
+		);
 		const r = await wrap(python, root, [], Bare);
 
 		expect(readCalls()).toEqual([]);
@@ -556,7 +565,10 @@ describe("a bare run", () => {
 			fs.mkdtempSync(path.join(os.tmpdir(), "runpy-nogit-")),
 		);
 		dirs.push(root);
-		const [python, readCalls] = fakePytest({ passed: true, scope: scope() }, 0);
+		const [python, readCalls] = fakePytest(
+			{ passed: true, scope: buildScope() },
+			0,
+		);
 		const r = await wrap(python, root, [], {
 			...Bare,
 			CLAUDE_CODE_SESSION_ID: "me",
@@ -604,7 +616,7 @@ describe("the exit code", () => {
 	);
 
 	it("is zero on a green run", async () => {
-		const [python] = fakePytest({ passed: true, scope: scope() }, 0);
+		const [python] = fakePytest({ passed: true, scope: buildScope() }, 0);
 		expect((await wrap(python, repo())).status).toBe(0);
 	});
 
@@ -617,7 +629,7 @@ describe("the exit code", () => {
 describe("the marker it records", () => {
 	it("stamps HEAD, the scope and the suite on a green run", async () => {
 		const root = repo();
-		const [python] = fakePytest({ passed: true, scope: scope() }, 0);
+		const [python] = fakePytest({ passed: true, scope: buildScope() }, 0);
 		await wrap(python, root);
 
 		const markers = readMarkers({ root });
@@ -632,14 +644,14 @@ describe("the marker it records", () => {
 
 	it("records nothing on a red run", async () => {
 		const root = repo();
-		const [python] = fakePytest({ passed: false, scope: scope() }, 1);
+		const [python] = fakePytest({ passed: false, scope: buildScope() }, 1);
 		await wrap(python, root);
 		expect(readMarkers({ root })).toEqual([]);
 	});
 
 	it("records nothing where pytest exited non-zero, however green the plugin said it was", async () => {
 		const root = repo();
-		const [python] = fakePytest({ passed: true, scope: scope() }, 3);
+		const [python] = fakePytest({ passed: true, scope: buildScope() }, 3);
 		expect((await wrap(python, root)).status).toBe(1);
 		expect(readMarkers({ root })).toEqual([]);
 	});
@@ -665,7 +677,7 @@ describe("the marker it records", () => {
 		const root = repo();
 		fs.writeFileSync(path.join(root, "tracked.txt"), "x");
 		spawnSync("git", ["add", "tracked.txt"], { cwd: root });
-		const [python] = fakePytest({ passed: true, scope: scope() }, 0);
+		const [python] = fakePytest({ passed: true, scope: buildScope() }, 0);
 		await wrap(python, root);
 
 		const [marker] = readMarkers({ root });
@@ -726,7 +738,7 @@ describe("what it says out loud", () => {
 		const [python] = fakePytest(
 			{
 				passed: true,
-				scope: scope({ modulesRun: 1, nameFilter: "-k corpus" }),
+				scope: buildScope({ modulesRun: 1, nameFilter: "-k corpus" }),
 			},
 			0,
 		);
@@ -781,9 +793,9 @@ describe("the run-cost report (#1884)", () => {
 				"test_same.py": 99,
 			}).map(([file, s]) => [path.join(root, "scripts", file), s]),
 		);
-	const handOff = (fileSeconds: unknown, passed = true) => ({
+	const buildHandOff = (fileSeconds: unknown, passed = true) => ({
 		passed,
-		scope: scope(),
+		scope: buildScope(),
 		fileSeconds,
 	});
 	const noCi = { CI: "" };
@@ -792,7 +804,7 @@ describe("the run-cost report (#1884)", () => {
 
 	it("names a new file over budget in worker-seconds, marks a pre-existing one, and skips an unchanged file", async () => {
 		const root = changedRepo();
-		const [python] = fakePytest(handOff(timed(root)), 0);
+		const [python] = fakePytest(buildHandOff(timed(root)), 0);
 		const r = await wrap(python, root, ["--full"], noCi);
 
 		expect(r.status).toBe(0);
@@ -810,7 +822,7 @@ describe("the run-cost report (#1884)", () => {
 
 	it("prints after a red run too, and the exit code stays red", async () => {
 		const root = changedRepo();
-		const [python] = fakePytest(handOff(timed(root), false), 1);
+		const [python] = fakePytest(buildHandOff(timed(root), false), 1);
 		const r = await wrap(python, root, ["--full"], noCi);
 
 		expect(r.status).toBe(1);
@@ -821,7 +833,7 @@ describe("the run-cost report (#1884)", () => {
 
 	it("turns timings it cannot read into one fail-open line, and the suite's green stands", async () => {
 		const root = changedRepo();
-		const [python] = fakePytest(handOff(null), 0);
+		const [python] = fakePytest(buildHandOff(null), 0);
 		const r = await wrap(python, root, ["--full"], noCi);
 
 		expect(r.status).toBe(0);
@@ -835,7 +847,7 @@ describe("the run-cost report (#1884)", () => {
 
 	it("prints nothing where the plugin handed over no timings", async () => {
 		const root = changedRepo();
-		const [python] = fakePytest({ passed: true, scope: scope() }, 0);
+		const [python] = fakePytest({ passed: true, scope: buildScope() }, 0);
 		expect(
 			parseCostLines((await wrap(python, root, ["--full"], noCi)).stdout),
 		).toEqual([]);
@@ -855,7 +867,10 @@ describe("the hand-off file", () => {
 	});
 
 	it("is deleted after a verdict is read from it", async () => {
-		const [python, readCalls] = fakePytest({ passed: true, scope: scope() }, 0);
+		const [python, readCalls] = fakePytest(
+			{ passed: true, scope: buildScope() },
+			0,
+		);
 		await wrap(python, repo());
 		const handOff = readCalls()[0]?.env.WFC_PYTEST_SCOPE_OUT ?? "";
 		expect(handOff).not.toBe("");
@@ -865,7 +880,7 @@ describe("the hand-off file", () => {
 
 describe("the suite ceiling (#2702)", () => {
 	const FarCeiling = "60000";
-	const lowered = (dir: string) => ({
+	const buildLowered = (dir: string) => ({
 		[CEILING_ENV]: "1000",
 		[DEADLINE_ENV]: path.join(dir, "deadline"),
 	});
@@ -888,7 +903,7 @@ describe("the suite ceiling (#2702)", () => {
 		root: string,
 	) {
 		for (const [key, value] of Object.entries({
-			...lowered(root),
+			...buildLowered(root),
 			WFC_PYTHON: python,
 		}))
 			vi.stubEnv(key, value);
@@ -927,7 +942,7 @@ describe("the suite ceiling (#2702)", () => {
 	it("kills pytest and its children and forces the run red, though the plugin said green", async () => {
 		const root = repo();
 		const [python, readCalls] = fakePytest(
-			{ passed: true, scope: scope() },
+			{ passed: true, scope: buildScope() },
 			0,
 			{
 				grandchild: true,
@@ -938,7 +953,7 @@ describe("the suite ceiling (#2702)", () => {
 
 		expect(r.forcedRed).toBe(true);
 		expect(r.stderr).toContain("SUITE CEILING");
-		expect(fs.existsSync(lowered(root)[DEADLINE_ENV])).toBe(false);
+		expect(fs.existsSync(buildLowered(root)[DEADLINE_ENV])).toBe(false);
 		const [call] = readCalls();
 		expect(call?.pid).toBeTypeOf("number");
 		expect(call?.grandchild).toBeTypeOf("number");
@@ -1084,8 +1099,8 @@ describe("the suite ceiling (#2702)", () => {
 
 	it("exits 1 and records no marker on a ceiling kill, though the plugin said green", async () => {
 		const root = repo();
-		const [python] = fakePytest({ passed: true, scope: scope() }, 0, {});
-		const r = await wrap(python, root, ["--full"], lowered(root));
+		const [python] = fakePytest({ passed: true, scope: buildScope() }, 0, {});
+		const r = await wrap(python, root, ["--full"], buildLowered(root));
 
 		expect(r.status).toBe(1);
 		expect(r.stderr).toContain("SUITE CEILING");
@@ -1102,7 +1117,7 @@ describe("the suite ceiling (#2702)", () => {
 	it("says the list is unavailable where pytest reported none", async () => {
 		const root = repo();
 		const [python] = fakePytest(undefined, 0, {});
-		const r = await wrap(python, root, ["--full"], lowered(root));
+		const r = await wrap(python, root, ["--full"], buildLowered(root));
 
 		expect(r.status).toBe(1);
 		expect(r.stderr).toContain("so the list is unavailable");
@@ -1125,7 +1140,7 @@ describe("the suite ceiling (#2702)", () => {
 
 	it("leaves a run that closes inside the ceiling its own verdict", async () => {
 		const root = repo();
-		const [python] = fakePytest({ passed: true, scope: scope() }, 0);
+		const [python] = fakePytest({ passed: true, scope: buildScope() }, 0);
 		const r = await wrap(python, root, ["--full"], {
 			[CEILING_ENV]: FarCeiling,
 		});

@@ -181,7 +181,7 @@ const CLOBBER: Issue = {
 const LONG = (tag: string) =>
 	`${L(tag)}, with the working and the rejected alternative both set out at length`;
 
-const longClobber = (restored: string): Issue => ({
+const buildLongClobber = (restored: string): Issue => ({
 	number: 8,
 	title: "taglines — Positioning & taglines",
 	revisions: [
@@ -239,7 +239,7 @@ describe("a clobber", () => {
 			"- [session-one]",
 			"- [#1 — session-one]",
 		);
-		const r = run([], stubGh([longClobber(reworded)]));
+		const r = run([], stubGh([buildLongClobber(reworded)]));
 		expect(r.status).toBe(0);
 		expect(r.out).toContain("OK");
 	});
@@ -247,7 +247,7 @@ describe("a clobber", () => {
 	it("goes quiet when a LONG lost line's second window recurs elsewhere — the accepted false negative", () => {
 		const lost = LONG("session-one");
 		const elsewhere = `an unrelated note quoting ${lost.slice(60, 120)} at length`;
-		const r = run([], stubGh([longClobber(elsewhere)]));
+		const r = run([], stubGh([buildLongClobber(elsewhere)]));
 		expect(r.status).toBe(0);
 		expect(r.out).toContain("OK");
 	});
@@ -672,7 +672,7 @@ describe("fetching (#1628)", () => {
 	});
 
 	it("keeps every finding's key across batch boundaries, windowed and --all", () => {
-		const suspect = (n: number): Issue => ({
+		const buildSuspect = (n: number): Issue => ({
 			number: n,
 			revisions: [
 				{ at: "2026-08-01T06:00:00Z", body: body(L("a"), L("b")) },
@@ -688,10 +688,10 @@ describe("fetching (#1628)", () => {
 		});
 		const issues = [
 			{ ...CLOBBER, number: 3 },
-			suspect(4),
+			buildSuspect(4),
 			...cleanIssues(26, 100, "2026-08-01"),
 			{ ...CLOBBER, number: 300 },
-			suspect(301),
+			buildSuspect(301),
 		];
 		const expected = [
 			"CLOBBERED\t#3\t2026-08-01T06:03:16Z",
@@ -723,7 +723,7 @@ describe("reviewed findings", () => {
 	afterEach(() => fs.rmSync(reviewedFile(), { force: true }));
 
 	const editAt = "2026-08-01T06:06:00Z";
-	const suspect = (n: number, at = editAt): Issue => ({
+	const buildSuspect = (n: number, at = editAt): Issue => ({
 		number: n,
 		revisions: [
 			{ at: "2026-08-01T06:00:00Z", body: body(L("a"), L("b")) },
@@ -734,8 +734,8 @@ describe("reviewed findings", () => {
 			{ at, body: body(L("a"), L("b"), L("new2"), L("later")) },
 		],
 	});
-	const passed = (n: number): Issue => ({
-		...suspect(n),
+	const buildPassed = (n: number): Issue => ({
+		...buildSuspect(n),
 		lastEditedAt: "2026-07-01T00:00:00Z",
 	});
 	const keys = (args: string[], issues: Issue[]) => {
@@ -747,17 +747,17 @@ describe("reviewed findings", () => {
 
 	it("reports a SUSPECT whose identity the host reviewed as SUSPECT-REVIEWED, naming the reason", () => {
 		review({ [`#24\t${editAt}`]: "a deliberate rewrite, read 2 Aug" });
-		expect(keys([], [suspect(24)])).toEqual([
+		expect(keys([], [buildSuspect(24)])).toEqual([
 			`SUSPECT-REVIEWED\t#24\t${editAt}`,
 		]);
-		const r = run([], stubGh([suspect(24)]));
+		const r = run([], stubGh([buildSuspect(24)]));
 		expect(r.out).toContain("a deliberate rewrite, read 2 Aug");
 		expect(r.status).toBe(0);
 	});
 
 	it("still reports a SUSPECT on the same issue at another edit time, and calls the entry stale", () => {
 		review({ "#24\t2026-07-01T00:00:00Z": "an earlier edit" });
-		expect(keys([], [suspect(24)])).toEqual([
+		expect(keys([], [buildSuspect(24)])).toEqual([
 			"REVIEWED-STALE\t#24\t2026-07-01T00:00:00Z",
 			`SUSPECT\t#24\t${editAt}`,
 		]);
@@ -768,14 +768,14 @@ describe("reviewed findings", () => {
 			[`#24\t${editAt}`]: "outside the window",
 			[`#99\t${editAt}`]: "absent",
 		});
-		expect(keys(["--since", "1"], [passed(24)])).toEqual([]);
+		expect(keys(["--since", "1"], [buildPassed(24)])).toEqual([]);
 	});
 
 	it("keeps matching a reviewed issue the window has passed once --rescan names it", () => {
 		review({ [`#24\t${editAt}`]: "a deliberate rewrite" });
-		expect(keys(["--since", "1", "--rescan", "24"], [passed(24)])).toEqual([
-			`SUSPECT-REVIEWED\t#24\t${editAt}`,
-		]);
+		expect(keys(["--since", "1", "--rescan", "24"], [buildPassed(24)])).toEqual(
+			[`SUSPECT-REVIEWED\t#24\t${editAt}`],
+		);
 	});
 
 	const clobberAt = "2026-08-01T06:03:16Z";
@@ -812,7 +812,7 @@ describe("reviewed findings", () => {
 			[`#24\t${editAt}`]: "another deliberate rewrite",
 			"#24\t2026-07-01T00:00:00Z": "matches nothing",
 		});
-		expect(keys([], [CLOBBER, suspect(24)])).toEqual([
+		expect(keys([], [CLOBBER, buildSuspect(24)])).toEqual([
 			`CLOBBERED-REVIEWED\t#8\t${clobberAt}`,
 			"REVIEWED-STALE\t#24\t2026-07-01T00:00:00Z",
 			`SUSPECT-REVIEWED\t#24\t${editAt}`,
@@ -820,7 +820,7 @@ describe("reviewed findings", () => {
 	});
 
 	it("accepts nothing where the host keeps no file", () => {
-		expect(keys([], [suspect(24)])).toEqual([`SUSPECT\t#24\t${editAt}`]);
+		expect(keys([], [buildSuspect(24)])).toEqual([`SUSPECT\t#24\t${editAt}`]);
 	});
 
 	it.each([
@@ -834,7 +834,7 @@ describe("reviewed findings", () => {
 		],
 	])("is BROKEN on a file that %s", (_, text, why) => {
 		review(text);
-		const r = run([], stubGh([suspect(24)]));
+		const r = run([], stubGh([buildSuspect(24)]));
 		expect(r.out).toContain("docs/clobber-reviewed.json");
 		expect(r.out).toContain(why);
 		expect(r.status).toBe(2);

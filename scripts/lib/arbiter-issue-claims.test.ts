@@ -14,13 +14,13 @@ import {
 const sb = freshSandbox();
 
 describe("issue claims — which session is working which issue (mantahostels#645)", () => {
-	const me = (id: string) => ({ sessionId: id });
+	const buildMe = (id: string) => ({ sessionId: id });
 	const claimFile = (issue: number, id: string) =>
 		path.join(store.paths.issueClaimsDir(), `${issue}-${id}.json`);
 	const old = "2026-08-01T00:00:00.000Z";
 
 	it("records a claim keyed by issue and session", () => {
-		expect(store.claimIssue(645, me("alice")).status).toBe("claimed");
+		expect(store.claimIssue(645, buildMe("alice")).status).toBe("claimed");
 		expect(
 			JSON.parse(fs.readFileSync(claimFile(645, "alice"), "utf8")),
 		).toEqual({
@@ -31,27 +31,27 @@ describe("issue claims — which session is working which issue (mantahostels#64
 	});
 
 	it("keeps both records when two sessions claim one issue", () => {
-		store.claimIssue(645, me("alice"));
-		store.claimIssue(645, me("bob"));
+		store.claimIssue(645, buildMe("alice"));
+		store.claimIssue(645, buildMe("bob"));
 		expect(
 			issueClaims.readIssueClaims(645).map((e) => e.record.sessionId),
 		).toEqual(expect.arrayContaining(["alice", "bob"]));
 	});
 
 	it("re-claiming keeps one record, still stamped when the session first took it", () => {
-		store.claimIssue(645, me("alice"));
+		store.claimIssue(645, buildMe("alice"));
 		const f = claimFile(645, "alice");
 		const first = { ...JSON.parse(fs.readFileSync(f, "utf8")), claimedAt: old };
 		fs.writeFileSync(f, JSON.stringify(first));
 
-		store.claimIssue(645, me("alice"));
+		store.claimIssue(645, buildMe("alice"));
 		const after = issueClaims.readIssueClaims(645);
 		expect(after).toHaveLength(1);
 		expect(after[0].record.claimedAt).toBe(old);
 	});
 
 	it("does not confuse mantahostels#64 with mantahostels#645, which shares its digits", () => {
-		store.claimIssue(645, me("alice"));
+		store.claimIssue(645, buildMe("alice"));
 		expect(issueClaims.readIssueClaims(64)).toEqual([]);
 	});
 
@@ -63,7 +63,7 @@ describe("issue claims — which session is working which issue (mantahostels#64
 	});
 
 	it("says why a corrupt record was dropped, rather than a silently short list (mantahostels#1186)", () => {
-		store.claimIssue(645, me("alice"));
+		store.claimIssue(645, buildMe("alice"));
 		fs.mkdirSync(store.paths.issueClaimsDir(), { recursive: true });
 		fs.writeFileSync(
 			path.join(store.paths.issueClaimsDir(), "bogus.json"),
@@ -85,7 +85,7 @@ describe("issue claims — which session is working which issue (mantahostels#64
 	];
 
 	it("drops a record that parses but is no issue claim, as it drops one that does not parse (#5605)", () => {
-		store.claimIssue(645, me("alice"));
+		store.claimIssue(645, buildMe("alice"));
 		for (const [i, body] of misshapen.entries())
 			fs.writeFileSync(
 				path.join(store.paths.issueClaimsDir(), `645-odd${i}.json`),
@@ -112,7 +112,7 @@ describe("issue claims — which session is working which issue (mantahostels#64
 			fs.writeFileSync(f, body);
 			const r = issueClaims.claimIssueExclusive(
 				645,
-				me("alice"),
+				buildMe("alice"),
 				{ ids: new Set(["alice"]) },
 				Date.now(),
 			);
@@ -129,7 +129,7 @@ describe("issue claims — which session is working which issue (mantahostels#64
 			f,
 			JSON.stringify({ issue: 645, sessionId: "alice", claimedAt: 7 }),
 		);
-		store.claimIssue(645, me("alice"));
+		store.claimIssue(645, buildMe("alice"));
 		expect(JSON.parse(fs.readFileSync(f, "utf8")).claimedAt).toEqual(
 			expect.any(String),
 		);
@@ -137,39 +137,39 @@ describe("issue claims — which session is working which issue (mantahostels#64
 
 	it("refuses an argument that is not an issue number", () => {
 		for (const bad of ["", "abc", "-3", "0", "1.5"])
-			expect(store.claimIssue(bad, me("alice")).status).toBe("invalid");
+			expect(store.claimIssue(bad, buildMe("alice")).status).toBe("invalid");
 	});
 
 	it("releases this session's own record and leaves another's standing", () => {
-		store.claimIssue(645, me("alice"));
-		store.claimIssue(645, me("bob"));
-		expect(store.releaseIssue(645, me("alice")).status).toBe("released");
+		store.claimIssue(645, buildMe("alice"));
+		store.claimIssue(645, buildMe("bob"));
+		expect(store.releaseIssue(645, buildMe("alice")).status).toBe("released");
 		expect(
 			issueClaims.readIssueClaims(645).map((e) => e.record.sessionId),
 		).toEqual(["bob"]);
 	});
 
 	it("reports nothing to release rather than failing", () => {
-		expect(store.releaseIssue(645, me("alice")).status).toBe("none");
+		expect(store.releaseIssue(645, buildMe("alice")).status).toBe("none");
 	});
 
 	describe("heldIssues — the reading pick-next.js does", () => {
 		it("holds a claim whose session the oracle lists as live", () => {
-			store.claimIssue(645, me("alice"));
+			store.claimIssue(645, buildMe("alice"));
 			const { held, why } = store.heldIssues({ ids: new Set(["alice"]) });
 			expect([...held.keys()]).toEqual([645]);
 			expect(why).toBeNull();
 		});
 
 		it("names the session that recorded the claim, not just the issue", () => {
-			store.claimIssue(645, me("alice"));
+			store.claimIssue(645, buildMe("alice"));
 			const { held } = store.heldIssues({ ids: new Set(["alice"]) });
 			expect(held.get(645)).toBe("alice");
 		});
 
 		it("gives one answer where two sessions hold the same issue", () => {
-			store.claimIssue(645, me("alice"));
-			store.claimIssue(645, me("bob"));
+			store.claimIssue(645, buildMe("alice"));
+			store.claimIssue(645, buildMe("bob"));
 			const ids = new Set(["alice", "bob"]);
 			const first = store.heldIssues({ ids }).held.get(645);
 			expect(["alice", "bob"]).toContain(first);
@@ -177,13 +177,13 @@ describe("issue claims — which session is working which issue (mantahostels#64
 		});
 
 		it("drops a claim whose session is not listed", () => {
-			store.claimIssue(645, me("alice"));
+			store.claimIssue(645, buildMe("alice"));
 			const { held } = store.heldIssues({ ids: new Set(["bob"]) });
 			expect([...held.keys()]).toEqual([]);
 		});
 
 		it("drops a claim whose session is listed but terminal (#619)", () => {
-			store.claimIssue(645, me("alice"));
+			store.claimIssue(645, buildMe("alice"));
 			const { held } = store.heldIssues({
 				ids: new Set(["alice"]),
 				terminal: new Set(["alice"]),
@@ -192,7 +192,7 @@ describe("issue claims — which session is working which issue (mantahostels#64
 		});
 
 		it("keeps every claim where the oracle would not answer", () => {
-			store.claimIssue(645, me("alice"));
+			store.claimIssue(645, buildMe("alice"));
 			const r = store.heldIssues({ why: "the daemon would not run" });
 			expect([...r.held.keys()]).toEqual([645]);
 			expect(r.kept).toBe(true);
@@ -200,14 +200,14 @@ describe("issue claims — which session is working which issue (mantahostels#64
 		});
 
 		it("says why even where the caller passed no answer at all", () => {
-			store.claimIssue(645, me("alice"));
+			store.claimIssue(645, buildMe("alice"));
 			const r = store.heldIssues(undefined);
 			expect([...r.held.keys()]).toEqual([645]);
 			expect(r.why).toMatch(/liveness/);
 		});
 
 		it("refuses on doubt, not keeps, where a claim record is corrupt (mantahostels#1186)", () => {
-			store.claimIssue(645, me("alice"));
+			store.claimIssue(645, buildMe("alice"));
 			fs.writeFileSync(
 				path.join(store.paths.issueClaimsDir(), "bogus.json"),
 				"not json",
@@ -251,7 +251,7 @@ describe("issue claims — which session is working which issue (mantahostels#64
 
 		it("sweeps a finished session's week-old claim", () => {
 			finished(sb, "bob");
-			store.claimIssue(645, me("bob"));
+			store.claimIssue(645, buildMe("bob"));
 			age(645, "bob", 8 * 24 * 60 * 60 * 1000);
 			issueClaims.pruneIssueClaims(agents());
 			expect(fs.existsSync(claimFile(645, "bob"))).toBe(false);
@@ -259,7 +259,7 @@ describe("issue claims — which session is working which issue (mantahostels#64
 
 		it("spares a live session's claim, whatever its age", () => {
 			live(sb, "alice");
-			store.claimIssue(645, me("alice"));
+			store.claimIssue(645, buildMe("alice"));
 			age(645, "alice", 30 * 24 * 60 * 60 * 1000);
 			issueClaims.pruneIssueClaims(agents());
 			expect(fs.existsSync(claimFile(645, "alice"))).toBe(true);
@@ -267,7 +267,7 @@ describe("issue claims — which session is working which issue (mantahostels#64
 
 		it("spares a claim the agents oracle calls live though the registry does not", () => {
 			finished(sb, "bob");
-			store.claimIssue(645, me("bob"));
+			store.claimIssue(645, buildMe("bob"));
 			age(645, "bob", 8 * 24 * 60 * 60 * 1000);
 			issueClaims.pruneIssueClaims(agents("bob"));
 			expect(fs.existsSync(claimFile(645, "bob"))).toBe(true);
@@ -275,7 +275,7 @@ describe("issue claims — which session is working which issue (mantahostels#64
 
 		it("sweeps nothing when the agents oracle will not answer", () => {
 			finished(sb, "bob");
-			store.claimIssue(645, me("bob"));
+			store.claimIssue(645, buildMe("bob"));
 			age(645, "bob", 8 * 24 * 60 * 60 * 1000);
 			issueClaims.pruneIssueClaims(blind("the daemon would not run"));
 			expect(fs.existsSync(claimFile(645, "bob"))).toBe(true);
@@ -286,7 +286,7 @@ describe("issue claims — which session is working which issue (mantahostels#64
 
 		it("sweeps nothing when the oracle is undefined", () => {
 			finished(sb, "bob");
-			store.claimIssue(645, me("bob"));
+			store.claimIssue(645, buildMe("bob"));
 			age(645, "bob", 8 * 24 * 60 * 60 * 1000);
 			issueClaims.pruneIssueClaims(undefined);
 			expect(fs.existsSync(claimFile(645, "bob"))).toBe(true);
@@ -294,7 +294,7 @@ describe("issue claims — which session is working which issue (mantahostels#64
 
 		it("does not call the oracle when nothing is old enough to sweep", () => {
 			finished(sb, "bob");
-			store.claimIssue(645, me("bob"));
+			store.claimIssue(645, buildMe("bob"));
 			const oracle = agents();
 			issueClaims.pruneIssueClaims(oracle);
 			expect(oracle.calls).toBe(0);
@@ -303,7 +303,7 @@ describe("issue claims — which session is working which issue (mantahostels#64
 
 		it("does not call the oracle when the only aged claim is a live session's", () => {
 			live(sb, "alice");
-			store.claimIssue(645, me("alice"));
+			store.claimIssue(645, buildMe("alice"));
 			age(645, "alice", 30 * 24 * 60 * 60 * 1000);
 			const oracle = agents();
 			issueClaims.pruneIssueClaims(oracle);

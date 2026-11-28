@@ -42,7 +42,7 @@ type Admission = (env: NodeJS.ProcessEnv, n: number) => object;
 const slots =
 	(n: number): Admission =>
 	() => ({ ...ADMISSION_VERDICT, slots: n });
-const refusal = (error: string) => ({
+const buildRefusal = (error: string) => ({
 	...ADMISSION_VERDICT,
 	ok: false,
 	slots: 0,
@@ -321,7 +321,7 @@ describe("launch", () => {
 });
 
 describe("run", () => {
-	const loop = (
+	const buildLoop = (
 		extra: string[] = [],
 		workingListings = Number.POSITIVE_INFINITY,
 	) => ({
@@ -376,7 +376,7 @@ describe("run", () => {
 
 	it("starts every pair by itself and exits once every run has ended", () => {
 		const root = planned(path.join(tmp, "p"));
-		const k = kit(loop());
+		const k = kit(buildLoop());
 		const r = k.run(runArgs(root));
 		expect(r.code).toBe(0);
 		expect(r.out).toContain("every pair started and every run ended");
@@ -387,11 +387,11 @@ describe("run", () => {
 	it("is held by no session that started it and has since ended (#2046, the main run held after its first pair)", () => {
 		const root = planned(path.join(tmp, "p"));
 		const k = kit({
-			...loop(),
+			...buildLoop(),
 			env: { CLAUDE_CODE_SESSION_ID: "ended-session" },
 			admission: (env) =>
 				env.CLAUDE_CODE_SESSION_ID
-					? refusal("does not list this very session")
+					? buildRefusal("does not list this very session")
 					: slots(8)(env, 0),
 		});
 		const r = k.run(runArgs(root));
@@ -403,9 +403,11 @@ describe("run", () => {
 		const root = planned(path.join(tmp, "p"));
 		const refusedPasses = 3;
 		const r = kit({
-			...loop(),
+			...buildLoop(),
 			admission: (env, n) =>
-				n <= refusedPasses ? refusal("listing unreadable") : slots(8)(env, n),
+				n <= refusedPasses
+					? buildRefusal("listing unreadable")
+					: slots(8)(env, n),
 		}).run(runArgs(root));
 		expect(r.code).toBe(0);
 		const held =
@@ -418,7 +420,7 @@ describe("run", () => {
 		const slept: number[] = [];
 		let wall = NOW;
 		const k = kit({
-			...loop(),
+			...buildLoop(),
 			now: () => wall,
 			sleep: (ms) => {
 				slept.push(ms);
@@ -446,7 +448,7 @@ describe("run", () => {
 	it("stops every run still going once its whole-run limit passes, says so, and marks each record so a later run reads it ended (#3495)", () => {
 		const root = planned(path.join(tmp, "p"));
 		const { dir, runs, extra } = seedLaunched(root, 0, 4);
-		const k = kit(loop(extra));
+		const k = kit(buildLoop(extra));
 		const r = k.run(runArgs(root, "--limit-min", "0"));
 		expect(r.code).toBe(1);
 		expect(r.err).toContain(
@@ -460,7 +462,7 @@ describe("run", () => {
 					fs.readFileSync(path.join(dir, `${x.id}.json`), "utf8"),
 				).limited,
 			).toBe("string");
-		const again = kit(loop(extra)).run(runArgs(root));
+		const again = kit(buildLoop(extra)).run(runArgs(root));
 		expect(again.code).toBe(0);
 		expect(again.out).not.toContain("still running");
 	});
@@ -478,7 +480,7 @@ describe("run", () => {
 		const root = planned(path.join(tmp, "p"));
 		const { runs, extra } = seedLaunched(root, 0, 2);
 		const k = kit({
-			...loop(extra),
+			...buildLoop(extra),
 			stop: () => ({ fail: "daemon unreachable" }),
 		});
 		const r = k.run(runArgs(root, "--limit-min", "0"));
@@ -491,14 +493,14 @@ describe("run", () => {
 
 	it("derives its whole-run limit from the plan where --limit-min is absent: 6 pairs at a 40-minute ceiling, 10 minutes each besides", () => {
 		const root = planned(path.join(tmp, "p"));
-		const r = kit(loop()).run(runArgs(root, "--ceiling-min", "40"));
+		const r = kit(buildLoop()).run(runArgs(root, "--ceiling-min", "40"));
 		expect(r.code).toBe(0);
 		expect(r.out).toContain("stops every run still going after 300 minutes");
 	});
 
 	it("refuses a negative whole-run limit, naming the flag, its floor and the value given", () => {
 		const root = planned(path.join(tmp, "p"));
-		const r = kit(loop()).run(runArgs(root, "--limit-min", "-1"));
+		const r = kit(buildLoop()).run(runArgs(root, "--limit-min", "-1"));
 		expect(r.code).toBe(2);
 		expect(r.err).toContain("--limit-min takes minutes, at least 0, got -1");
 	});
@@ -506,7 +508,7 @@ describe("run", () => {
 	it("leaves a run under the ceiling going until it ends", () => {
 		const root = planned(path.join(tmp, "p"));
 		const { extra } = seedLaunched(root, 0);
-		const k = kit(loop(extra, 3));
+		const k = kit(buildLoop(extra, 3));
 		const r = k.run(runArgs(root, "--ceiling-min", "90"));
 		expect(r.code).toBe(0);
 		expect(k.fake.stopped).toHaveLength(0);
@@ -515,7 +517,7 @@ describe("run", () => {
 	it("stops a run still going past the ceiling and records it hung, which ends it", () => {
 		const root = planned(path.join(tmp, "p"));
 		const { dir, runs, extra } = seedLaunched(root, 41);
-		const k = kit(loop(extra));
+		const k = kit(buildLoop(extra));
 		const r = k.run(runArgs(root, "--ceiling-min", "40"));
 		expect(r.code).toBe(0);
 		expect(r.out).toContain(
@@ -531,7 +533,7 @@ describe("run", () => {
 	it("leaves a run at the ceiling to the minute going, stopping it only past it", () => {
 		const root = planned(path.join(tmp, "p"));
 		const { extra } = seedLaunched(root, 40);
-		const k = kit(loop(extra, 3));
+		const k = kit(buildLoop(extra, 3));
 		const r = k.run(runArgs(root, "--ceiling-min", "40"));
 		expect(r.code).toBe(0);
 		expect(k.fake.stopped).toHaveLength(0);
@@ -544,7 +546,7 @@ describe("run", () => {
 		] as const) {
 			const root = planned(path.join(tmp, `cap-${held}`));
 			const seeded = seedLaunched(root, 0, 4);
-			const r = kit(loop(seeded.extra, 4)).run(runArgs(root, ...extra));
+			const r = kit(buildLoop(seeded.extra, 4)).run(runArgs(root, ...extra));
 			expect(r.code).toBe(0);
 			expect(r.out.includes("4 session(s) still running")).toBe(held);
 		}
@@ -553,7 +555,7 @@ describe("run", () => {
 	it("refuses a running cap under one pair or between pairs, naming the floor", () => {
 		const root = planned(path.join(tmp, "p"));
 		for (const cap of ["1", "5"]) {
-			const r = kit(loop()).run(runArgs(root, "--max-running", cap));
+			const r = kit(buildLoop()).run(runArgs(root, "--max-running", cap));
 			expect(r.code).toBe(2);
 			expect(r.err).toContain("at least one pair's 2");
 		}
@@ -561,7 +563,7 @@ describe("run", () => {
 
 	it("refuses a ceiling under F11's p75 of 40 minutes", () => {
 		const root = planned(path.join(tmp, "p"));
-		const r = kit(loop()).run(runArgs(root, "--ceiling-min", "39"));
+		const r = kit(buildLoop()).run(runArgs(root, "--ceiling-min", "39"));
 		expect(r.code).toBe(2);
 		expect(r.err).toContain("--ceiling-min");
 	});
@@ -581,7 +583,7 @@ describe("run", () => {
 		};
 		const root = planned(path.join(tmp, "p"), kit({ env: onPath }));
 		const k = kit({
-			...loop(),
+			...buildLoop(),
 			env: onPath,
 			launch: (n) => {
 				if (n === 1) {
@@ -605,7 +607,7 @@ describe("run", () => {
 		const pinned = readPlan(root).cli.path;
 		fs.rmSync(pinned);
 		for (const args of [runArgs(root), launchFirstArgs(root)]) {
-			const k = kit(loop());
+			const k = kit(buildLoop());
 			const r = k.run(args);
 			expect(r.code).toBe(2);
 			expect(r.err).toContain(`${FAKE_VERSION}, ${pinned}, is gone`);
@@ -621,7 +623,7 @@ describe("run", () => {
 		const { cli: _, ...older } = readPlan(root);
 		fs.writeFileSync(path.join(root, "plan.json"), JSON.stringify(older));
 		for (const args of [runArgs(root), launchFirstArgs(root)]) {
-			const k = kit(loop());
+			const k = kit(buildLoop());
 			const r = k.run(args);
 			expect(r.code).toBe(2);
 			expect(r.err).toContain("plan.json records no CLI");
@@ -632,7 +634,7 @@ describe("run", () => {
 	it("refuses a half-launched pair, naming how to clear it, and stops its running member at the ceiling before exiting (#3503)", () => {
 		const root = planned(path.join(tmp, "p"));
 		const { runs, extra } = seedLaunched(root, 42, 1);
-		const k = kit(loop(extra));
+		const k = kit(buildLoop(extra));
 		const r = k.run(runArgs(root, "--ceiling-min", "40"));
 		expect(r.code).toBe(2);
 		expect(r.err).toContain("pair 1 is half-launched");
@@ -649,7 +651,7 @@ describe("run", () => {
 		const { extra } = seedLaunched(root, 0, 2);
 		const workingListings = 8;
 		const k = kit({
-			...loop(extra, workingListings),
+			...buildLoop(extra, workingListings),
 			env: { WFC_STUB_FAIL_ARM: "*" },
 		});
 		const r = k.run(runArgs(root));
@@ -670,7 +672,7 @@ describe("run", () => {
 	it("waits for the member a pair's failed second launch left going, then exits saying so (#3503)", () => {
 		const root = planned(path.join(tmp, "p"));
 		const k = kit({
-			...loop(),
+			...buildLoop(),
 			launch: (n) => (n === 2 ? { fail: "stub launch failure" } : "ok"),
 		});
 		const r = k.run(runArgs(root));
@@ -686,7 +688,7 @@ describe("run", () => {
 	it("stops a run it drains at the whole-run limit and keeps the failure's status and next step (#3503)", () => {
 		const root = planned(path.join(tmp, "p"));
 		const { runs } = seedLaunched(root, 0, 1);
-		const k = kit({ ...loop(), clockStepMs: 30_000 });
+		const k = kit({ ...buildLoop(), clockStepMs: 30_000 });
 		const r = k.run(runArgs(root, "--limit-min", "1"));
 		expect(r.code).toBe(2);
 		expect(r.err).toContain("pair 1 is half-launched");
@@ -711,7 +713,7 @@ describe("run", () => {
 		const bad = path.join(root, "launched", "broken.json");
 		fs.writeFileSync(bad, "{}");
 		fs.rmSync(readPlan(root).cli.path);
-		const r = kit(loop()).run(runArgs(root));
+		const r = kit(buildLoop()).run(runArgs(root));
 		expect(r.code).toBe(2);
 		expect(r.err).toContain(`${bad} does not name its run`);
 		expect(r.err).toContain(
@@ -725,7 +727,7 @@ describe("run", () => {
 		const { dir, runs } = seedLaunched(root, 0, 1);
 		const bad = path.join(dir, "broken.json");
 		fs.writeFileSync(bad, "{");
-		const k = kit(loop());
+		const k = kit(buildLoop());
 		const r = k.run(runArgs(root));
 		expect(r.code).toBe(1);
 		expect(r.err).toContain("run threw:");

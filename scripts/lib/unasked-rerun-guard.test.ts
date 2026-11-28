@@ -187,7 +187,7 @@ describe("never judged", () => {
 
 describe("while the session's own touched run is still in flight (#5716)", () => {
 	const At = Date.parse("2026-11-24T10:00:00.000Z");
-	const touched = (pid: number, at = At): InFlightRun => ({
+	const buildTouched = (pid: number, at = At): InFlightRun => ({
 		pid,
 		startedAt: at,
 		command: "npm run test -- --queue",
@@ -195,7 +195,7 @@ describe("while the session's own touched run is still in flight (#5716)", () =>
 	});
 
 	it("refuses a bare run before judging certificates, naming the run and saying to wait for its notification", () => {
-		expect(run("npm run test", { inFlight: [touched(4242)] })).toEqual({
+		expect(run("npm run test", { inFlight: [buildTouched(4242)] })).toEqual({
 			deny: "Not run: this session's own touched test run is still in flight — PID 4242, started 2026-11-24T10:00:00.000Z, `npm run test -- --queue`. A second bare `npm run test` reads the same files and repeats it. Wait for that run's notification, which brings its verdict, and act on that (#5716).",
 		});
 		expect(asked).toEqual([SID]);
@@ -204,7 +204,7 @@ describe("while the session's own touched run is still in flight (#5716)", () =>
 
 	it("names every touched run the session holds", () => {
 		const out = run("npm run test", {
-			inFlight: [touched(11), touched(12, At + 60_000)],
+			inFlight: [buildTouched(11), buildTouched(12, At + 60_000)],
 		});
 		expect(out?.deny).toContain(
 			"touched test runs are still in flight — PID 11, started 2026-11-24T10:00:00.000Z, `npm run test -- --queue`; PID 12, started 2026-11-24T10:01:00.000Z",
@@ -219,7 +219,7 @@ describe("while the session's own touched run is still in flight (#5716)", () =>
 		["a changed-selection", "changed"],
 	] as const)("judges as before beside %s run in flight", (_name, lane) => {
 		expect(
-			run("npm run test", { inFlight: [{ ...touched(7), lane }] }),
+			run("npm run test", { inFlight: [{ ...buildTouched(7), lane }] }),
 		).toEqual(REFUSED);
 		expect(calls).toHaveLength(1);
 	});
@@ -249,7 +249,7 @@ describe("while the session's own touched run is still in flight (#5716)", () =>
 
 	it("never reads the queue for a run that is not bare", () => {
 		expect(
-			run("npm run test -- a.test.ts", { inFlight: [touched(4242)] }),
+			run("npm run test -- a.test.ts", { inFlight: [buildTouched(4242)] }),
 		).toBeNull();
 		expect(asked).toEqual([]);
 	});

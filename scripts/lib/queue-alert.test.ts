@@ -13,7 +13,7 @@ const NOW = Date.parse("2026-11-06T12:00:00Z");
 const A = "a".repeat(40);
 const EMPTY = queueBaseline([], NOW);
 
-const gauge = (...ages: number[]) => ({
+const buildGauge = (...ages: number[]) => ({
 	now: NOW,
 	waiting: ages.map((age, i) => ({
 		name: `w${i}`,
@@ -76,46 +76,47 @@ describe("queueAlertTender", () => {
 			markers,
 		);
 
-	const pass = (g: ReturnType<typeof gauge>) => tend()(g, queueCrossings(g));
+	const pass = (g: ReturnType<typeof buildGauge>) =>
+		tend()(g, queueCrossings(g));
 
 	it("alerts the wait once per crossing, and again after a return below", () => {
-		expect(pass(gauge(61))).toEqual(["Filed #1: https://x/1"]);
+		expect(pass(buildGauge(61))).toEqual(["Filed #1: https://x/1"]);
 		expect(open.get(QUEUE_ALERT_TITLES.age)?.body).toContain(
 			"queue/w0 has waited 1 h 1 min",
 		);
 		calls = [];
-		expect(pass(gauge(90))).toEqual([]);
+		expect(pass(buildGauge(90))).toEqual([]);
 		expect(calls).toEqual([]);
-		expect(pass(gauge(5))).toEqual(["queue alert: closed #1."]);
+		expect(pass(buildGauge(5))).toEqual(["queue alert: closed #1."]);
 		expect(open.size).toBe(0);
 		expect(closed[0]).toContain(
 			"- [x] The cause is fixed, and the queue is back within its limit.",
 		);
-		expect(pass(gauge(5))).toEqual([]);
-		expect(pass(gauge(70))).toEqual(["Filed #2: https://x/2"]);
+		expect(pass(buildGauge(5))).toEqual([]);
+		expect(pass(buildGauge(70))).toEqual(["Filed #2: https://x/2"]);
 	});
 
 	it("alerts the depth once per crossing, and again after a return below", () => {
 		const deep = new Array(11).fill(1);
-		expect(pass(gauge(...deep))).toEqual(["Filed #1: https://x/1"]);
+		expect(pass(buildGauge(...deep))).toEqual(["Filed #1: https://x/1"]);
 		expect([...open.keys()]).toEqual([QUEUE_ALERT_TITLES.depth]);
-		expect(pass(gauge(...deep, 1))).toEqual([]);
-		expect(pass(gauge(...new Array(10).fill(1)))).toEqual([
+		expect(pass(buildGauge(...deep, 1))).toEqual([]);
+		expect(pass(buildGauge(...new Array(10).fill(1)))).toEqual([
 			"queue alert: closed #1.",
 		]);
-		expect(pass(gauge(...deep))).toEqual(["Filed #2: https://x/2"]);
+		expect(pass(buildGauge(...deep))).toEqual(["Filed #2: https://x/2"]);
 	});
 
 	it("reads no tracker on a pass within both limits with nothing on record", () => {
-		expect(pass(gauge(5, 6))).toEqual([]);
+		expect(pass(buildGauge(5, 6))).toEqual([]);
 		expect(calls).toEqual([]);
 	});
 
 	it("names a torn record, drops it, and files again, refreshing the open ticket", () => {
-		pass(gauge(61));
+		pass(buildGauge(61));
 		const record = path.join(markers, ".queue-alert.json");
 		fs.writeFileSync(record, "{torn");
-		expect(pass(gauge(61))).toEqual([
+		expect(pass(buildGauge(61))).toEqual([
 			expect.stringMatching(/^queue alert: .* would not parse and is dropped/),
 			expect.stringMatching(/^queue alert: refreshed/),
 		]);
@@ -127,7 +128,7 @@ describe("queueAlertTender", () => {
 
 	it("throws where the record cannot be read for any reason but absence", () => {
 		fs.mkdirSync(path.join(markers, ".queue-alert.json"));
-		expect(() => pass(gauge(61))).toThrow(/EISDIR/);
+		expect(() => pass(buildGauge(61))).toThrow(/EISDIR/);
 		expect(calls).toEqual([]);
 	});
 });

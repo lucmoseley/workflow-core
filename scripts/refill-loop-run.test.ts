@@ -155,7 +155,11 @@ describe("run (#2435)", () => {
 				"{}\n",
 			);
 		}
-		const launch = (root: string, n: number, finishedAt: number | null) => ({
+		const buildLaunch = (
+			root: string,
+			n: number,
+			finishedAt: number | null,
+		) => ({
 			root,
 			issues: [n],
 			prompt: `/implement ${n}`,
@@ -168,9 +172,9 @@ describe("run (#2435)", () => {
 			at(".refill-loop-state.json"),
 			JSON.stringify({
 				launches: [
-					launch(running, 8, null),
-					launch(finished, 9, Date.now()),
-					launch(at("gone"), 10, Date.now()),
+					buildLaunch(running, 8, null),
+					buildLaunch(finished, 9, Date.now()),
+					buildLaunch(at("gone"), 10, Date.now()),
 				],
 			}),
 		);
@@ -841,7 +845,7 @@ describe("a parked launch (#2699)", () => {
 
 	describe("whose session has left the listing (#3940)", () => {
 		const Unlabel = "issue edit 7 --repo o/r --remove-label parked";
-		const reply = (text: string) => ({
+		const buildReply = (text: string) => ({
 			type: "assistant",
 			timestamp: new Date().toISOString(),
 			message: { content: [{ type: "text", text }] },
@@ -868,7 +872,7 @@ describe("a parked launch (#2699)", () => {
 			parkedAMinuteAgo();
 			fs.writeFileSync(
 				transcript(),
-				`${JSON.stringify(reply("Merged.\n\nresult: closed #7"))}\n`,
+				`${JSON.stringify(buildReply("Merged.\n\nresult: closed #7"))}\n`,
 			);
 			fakeClaude([LISTED]);
 			const r = await twoTicks();
@@ -1160,7 +1164,7 @@ describe("a parked ticket in a normal-mode loop (#3621)", () => {
 	});
 });
 
-const storedScope = () => ({
+const buildStoredScope = () => ({
 	mode: "away",
 	repos: [repo],
 	goal: {
@@ -1178,7 +1182,7 @@ const writeStored = (extra: object = {}) =>
 			runFrom: 5,
 			stopRequested: false,
 			seats: [seat],
-			scope: storedScope(),
+			scope: buildStoredScope(),
 			...extra,
 		}),
 	);
@@ -1200,7 +1204,7 @@ describe("`set --resume` with no process (#3861)", () => {
 		await untilLoopEnded();
 		expect(readLines(at("dispatches"))).toEqual(["opus /implement 5"]);
 		const after = JSON.parse(fs.readFileSync(loopControlFile(), "utf8"));
-		expect(after.scope).toMatchObject(storedScope());
+		expect(after.scope).toMatchObject(buildStoredScope());
 		expect(after.paused).toBeUndefined();
 		expect(after.runFrom).toBeGreaterThanOrEqual(before);
 	});

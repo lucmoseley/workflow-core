@@ -28,7 +28,7 @@ interface Fixture {
 
 const CALL_LOG = () => path.join(dir, "calls.log");
 
-const capture = (
+const buildCapture = (
 	id: number,
 	issue: number,
 	{
@@ -168,9 +168,12 @@ describe("consumed state", () => {
 describe("list", () => {
 	const listFixture: Fixture = {
 		comments: [
-			capture(11, 679, { age: 3, fact: "the drain marks with a reaction" }),
-			capture(12, 678, { age: 20, fact: "captured outside any ticket" }),
-			capture(13, 640, { age: 9, fact: "already placed", drained: true }),
+			buildCapture(11, 679, {
+				age: 3,
+				fact: "the drain marks with a reaction",
+			}),
+			buildCapture(12, 678, { age: 20, fact: "captured outside any ticket" }),
+			buildCapture(13, 640, { age: 9, fact: "already placed", drained: true }),
 			{ id: 14, issue: 640, age: 1, body: "an ordinary comment" },
 		],
 	};
@@ -210,7 +213,9 @@ describe("list", () => {
 	it("says so when nothing is undrained", () => {
 		const r = run(
 			{
-				comments: [capture(13, 640, { age: 9, fact: "placed", drained: true })],
+				comments: [
+					buildCapture(13, 640, { age: 9, fact: "placed", drained: true }),
+				],
 			},
 			["list"],
 		);

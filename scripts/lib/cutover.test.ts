@@ -35,7 +35,7 @@ interface Agent {
 	cwd?: string;
 }
 
-const ports = ({
+const buildPorts = ({
 	agents = [],
 	gitIn = (dir: string) => gitReader(dir, GIT_TIMEOUT_MS),
 	mergeMs = GIT_TIMEOUT_MS,
@@ -102,7 +102,7 @@ afterEach(() => {
 it("refuses while a session stands in the main checkout, changing nothing", () => {
 	const r = cutover(
 		main,
-		ports({ agents: [{ name: "live", sessionId: "s", cwd: main }] }),
+		buildPorts({ agents: [{ name: "live", sessionId: "s", cwd: main }] }),
 	);
 	expect(r).toEqual({ status: "occupied", sessions: ["live"] });
 	expect(isCutOver(main)).toBe(false);
@@ -116,7 +116,7 @@ it("counts a session in a subdirectory of the main checkout, not one in a linked
 	git(main, "worktree", "add", "-q", "--detach", linked);
 	const r = cutover(
 		main,
-		ports({
+		buildPorts({
 			agents: [
 				{ name: "below", sessionId: "b", cwd: `${sub}/` },
 				{ name: "linked", sessionId: "l", cwd: linked },
@@ -127,7 +127,7 @@ it("counts a session in a subdirectory of the main checkout, not one in a linked
 });
 
 it("refuses where no listing can show the main checkout empty", () => {
-	expect(cutover(main, ports({ agents: { why: "no oracle" } }))).toEqual({
+	expect(cutover(main, buildPorts({ agents: { why: "no oracle" } }))).toEqual({
 		status: "unlisted",
 		why: "no oracle",
 	});
@@ -143,7 +143,7 @@ it("pushes main's local commits to a queue ref, reports each edit left by name, 
 
 	const r = cutover(
 		main,
-		ports({ agents: [{ name: "elsewhere", sessionId: "e", cwd: other }] }),
+		buildPorts({ agents: [{ name: "elsewhere", sessionId: "e", cwd: other }] }),
 	);
 
 	expect(r.status).toBe("cut-over");
@@ -173,7 +173,7 @@ it("leaves the mark where merging main's commits conflicts, naming the files", (
 	commitIn(other, { "a.md": "landing's\n" }, "a neighbour's");
 	git(other, "push", "-q", "origin", "HEAD:main");
 
-	const r = cutover(main, ports());
+	const r = cutover(main, buildPorts());
 
 	expect(r).toMatchObject({ status: "unmerged", local: 1, files: ["a.md"] });
 	expect(r).toHaveProperty(
@@ -185,7 +185,7 @@ it("leaves the mark where merging main's commits conflicts, naming the files", (
 });
 
 it("cuts over with nothing to land, and a second run only reports", () => {
-	const first = cutover(main, ports());
+	const first = cutover(main, buildPorts());
 	expect(first).toMatchObject({
 		status: "cut-over",
 		already: false,
@@ -193,7 +193,7 @@ it("cuts over with nothing to land, and a second run only reports", () => {
 	});
 	const second = cutover(
 		main,
-		ports({ agents: [{ name: "late", sessionId: "l", cwd: main }] }),
+		buildPorts({ agents: [{ name: "late", sessionId: "l", cwd: main }] }),
 	);
 	expect(second).toMatchObject({ status: "cut-over", already: true });
 	expect(render(second)).toContain("main is level with origin/main");
@@ -219,7 +219,7 @@ const slowMergeGate = () => {
 
 it("refuses a merge whose gate outruns the merge port's limit, naming no files — the pair of the landing case below (#5824)", () => {
 	slowMergeGate();
-	expect(cutover(main, ports({ mergeMs: MERGE_LIMIT_MS }))).toMatchObject({
+	expect(cutover(main, buildPorts({ mergeMs: MERGE_LIMIT_MS }))).toMatchObject({
 		status: "unmerged",
 		local: 1,
 		files: [],
@@ -238,7 +238,7 @@ it("lands through that same slow gate when the merge port outlasts it, no merge 
 		};
 	};
 	expect(
-		cutover(main, ports({ gitIn: recording, mergeMs: 60_000 })),
+		cutover(main, buildPorts({ gitIn: recording, mergeMs: 60_000 })),
 	).toMatchObject({ status: "cut-over", landed: { count: 1 } });
 	expect(isCutOver(main)).toBe(true);
 	expect(viaGitIn.some((args) => args[0] === "fetch")).toBe(true);

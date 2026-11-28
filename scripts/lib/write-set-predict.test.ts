@@ -11,7 +11,7 @@ const { readEntry, bodyHash, writeEntry } = require("./write-set-cache.js");
 
 let root: string;
 
-const tracked = (files: string[]) => ({ ok: true as const, files });
+const buildTracked = (files: string[]) => ({ ok: true as const, files });
 
 const REPO = [
 	"docs/doc-map.md",
@@ -31,7 +31,7 @@ describe("predict", () => {
 	it("names the tracked paths the body backticks, and nothing else", () => {
 		const r = predict(
 			{ number: 1, body: "touch `scripts/pick-next.js` and `nowhere.js`" },
-			tracked(REPO),
+			buildTracked(REPO),
 		);
 		expect(r).toEqual({
 			ok: true,
@@ -43,7 +43,7 @@ describe("predict", () => {
 
 	it("adds docs/doc-map.md wherever a body names a §B entry", () => {
 		expect(
-			predict({ number: 1, body: "register it in §B7" }, tracked(REPO)),
+			predict({ number: 1, body: "register it in §B7" }, buildTracked(REPO)),
 		).toMatchObject({ writeSet: ["docs/doc-map.md"] });
 	});
 
@@ -51,7 +51,7 @@ describe("predict", () => {
 		expect(
 			predict(
 				{ number: 1, body: "edit `docs/reference-roadmap.html`" },
-				tracked(REPO),
+				buildTracked(REPO),
 			),
 		).toMatchObject({
 			writeSet: ["docs/reference-roadmap.html", "docs/roadmap-digest.md"],
@@ -62,7 +62,7 @@ describe("predict", () => {
 		expect(
 			predict(
 				{ number: 1, body: "edit `docs/roadmap-digest.md`" },
-				tracked(REPO),
+				buildTracked(REPO),
 			),
 		).toMatchObject({
 			writeSet: ["docs/reference-roadmap.html", "docs/roadmap-digest.md"],
@@ -76,7 +76,7 @@ describe("predict", () => {
 				body: "see `scripts/pick-next.js`",
 				labels: ["wayfinder:map"],
 			},
-			tracked(REPO),
+			buildTracked(REPO),
 		);
 		expect(r.ok).toBe(false);
 		expect(r.why).toMatch(/wayfinder:map/);
@@ -96,7 +96,9 @@ describe("predict", () => {
 	});
 
 	it("predicts an empty write-set for a body naming no file, which is an answer", () => {
-		expect(predict({ number: 1, body: "just prose" }, tracked(REPO))).toEqual({
+		expect(
+			predict({ number: 1, body: "just prose" }, buildTracked(REPO)),
+		).toEqual({
 			ok: true,
 			why: null,
 			writeSet: [],
@@ -129,7 +131,8 @@ describe("the size guess's thresholds", () => {
 				.map((f) => `\`${f}\``)
 				.join(" ")
 		).padEnd(bodyLength, "x");
-		return predict({ number: 1, body }, tracked(fixtureFiles)).predictedSize;
+		return predict({ number: 1, body }, buildTracked(fixtureFiles))
+			.predictedSize;
 	};
 
 	it("calls a short, low-path, headerless body small", () => {
@@ -174,13 +177,13 @@ describe("predict's predictedSize", () => {
 		const body =
 			"## One\ntouch `docs/doc-map.md`\n## Two\ntouch `scripts/pick-next.js`\n" +
 			"## Three\nmore\n## Four\nmore\n## Five\nmore prose";
-		const r = predict({ number: 1, body }, tracked(REPO));
+		const r = predict({ number: 1, body }, buildTracked(REPO));
 		expect(r.predictedSize).toBe("large");
 	});
 
 	it("reads medium off a short body with one or two headers", () => {
 		const body = "## One\ntouch `docs/doc-map.md`\nmore prose";
-		const r = predict({ number: 1, body }, tracked(REPO));
+		const r = predict({ number: 1, body }, buildTracked(REPO));
 		expect(r.predictedSize).toBe("medium");
 	});
 });
@@ -196,14 +199,14 @@ describe("storeProvisional", () => {
 		const r = storeProvisional(
 			root,
 			{ ...issue, number: undefined },
-			tracked(REPO),
+			buildTracked(REPO),
 		);
 		expect(r.ok).toBe(false);
 		expect(r.why).toMatch(/no number/);
 	});
 
 	it("stores the prediction under the body's own key, flagged provisional", () => {
-		expect(storeProvisional(root, issue, tracked(REPO)).ok).toBe(true);
+		expect(storeProvisional(root, issue, buildTracked(REPO)).ok).toBe(true);
 		const e = readEntry(root, 7);
 		expect(e.provisional).toBe(true);
 		expect(e.bodyHash).toBe(bodyHash(issue.body));
@@ -211,19 +214,19 @@ describe("storeProvisional", () => {
 	});
 
 	it("carries no size, because a grep cannot judge one", () => {
-		storeProvisional(root, issue, tracked(REPO));
+		storeProvisional(root, issue, buildTracked(REPO));
 		expect(readEntry(root, 7).sizeBand).toBeNull();
 	});
 
 	it("carries a predicted size alongside, never inside `sizeBand`", () => {
-		storeProvisional(root, issue, tracked(REPO));
+		storeProvisional(root, issue, buildTracked(REPO));
 		const e = readEntry(root, 7);
 		expect(e.sizeBand).toBeNull();
 		expect(e.predictedSize).toBe("small");
 	});
 
 	it("uses the title as the gist, which is the only one available unread", () => {
-		storeProvisional(root, issue, tracked(REPO));
+		storeProvisional(root, issue, buildTracked(REPO));
 		expect(readEntry(root, 7).gist).toBe("Pre-warm the cache");
 	});
 
@@ -231,7 +234,7 @@ describe("storeProvisional", () => {
 		storeProvisional(
 			root,
 			{ ...issue, body: "edit `scripts/pick-next.js` and §B7" },
-			tracked(["scripts/pick-next.js"]),
+			buildTracked(["scripts/pick-next.js"]),
 		);
 		const e = readEntry(root, 7);
 		expect(e.writeSet).toEqual(["docs/doc-map.md", "scripts/pick-next.js"]);
@@ -247,7 +250,7 @@ describe("storeProvisional", () => {
 			sizeBand: "small",
 			gist: "an agent's line",
 		});
-		storeProvisional(root, issue, tracked(REPO));
+		storeProvisional(root, issue, buildTracked(REPO));
 		const e = readEntry(root, 7);
 		expect(e.sizeBand).toBeNull();
 		expect(e.gist).toBe("Pre-warm the cache");
@@ -263,7 +266,7 @@ describe("storeProvisional", () => {
 			sizeBand: "S",
 			gist: "an agent's line",
 		});
-		storeProvisional(root, issue, tracked(REPO));
+		storeProvisional(root, issue, buildTracked(REPO));
 		const e = readEntry(root, 7);
 		expect(e.sizeBand).toBeNull();
 		expect(e.gist).toBe("Pre-warm the cache");
@@ -273,7 +276,7 @@ describe("storeProvisional", () => {
 		const r = storeProvisional(
 			root,
 			{ ...issue, labels: ["wayfinder:map"] },
-			tracked(REPO),
+			buildTracked(REPO),
 		);
 		expect(r.ok).toBe(false);
 		expect(readEntry(root, 7)).toBeNull();
@@ -287,7 +290,7 @@ describe("storeProvisional", () => {
 			path.join(root, ".claude", "tmp", "markers", ".pick-next"),
 			"not a directory",
 		);
-		const r = storeProvisional(root, issue, tracked(REPO));
+		const r = storeProvisional(root, issue, buildTracked(REPO));
 		expect(r.ok).toBe(false);
 		expect(r.why).toBeTruthy();
 	});

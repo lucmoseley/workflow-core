@@ -79,7 +79,7 @@ const readJobsCallIds = () =>
 const readCalledDays = () =>
 	readRunsCalls().map((c) => c.replace(/.*created=([0-9-]+)\.\..*/, "$1"));
 
-const runOf = (id: string, day: string, extra: object = {}) => ({
+const buildRunOf = (id: string, day: string, extra: object = {}) => ({
 	id,
 	event: "push",
 	status: "completed",
@@ -105,7 +105,7 @@ const serveCount = (
 	const t = total === undefined ? count : total;
 	const counted = t === null ? {} : { total_count: t };
 	const runs = Array.from({ length: count }, (_, i) =>
-		runOf(`${day}-${i}`, day, event ? { event } : {}),
+		buildRunOf(`${day}-${i}`, day, event ? { event } : {}),
 	);
 	const pages = [];
 	for (let i = 0; i < runs.length; i += 100)
@@ -317,13 +317,13 @@ describe("fetching the window", () => {
 
 	it("counts a run returned on two days once, and says it happened", async () => {
 		serveDay("2026-08-14", [
-			{ total_count: 1, workflow_runs: [runOf("a", "2026-08-14")] },
+			{ total_count: 1, workflow_runs: [buildRunOf("a", "2026-08-14")] },
 		]);
 		serveDay("2026-08-15", [
-			{ total_count: 1, workflow_runs: [runOf("a", "2026-08-14")] },
+			{ total_count: 1, workflow_runs: [buildRunOf("a", "2026-08-14")] },
 		]);
 		serveDay("2026-08-16", [
-			{ total_count: 1, workflow_runs: [runOf("b", "2026-08-16")] },
+			{ total_count: 1, workflow_runs: [buildRunOf("b", "2026-08-16")] },
 		]);
 		const out = await json(...window);
 		expect(readJobsCallIds()).toEqual(["a", "b"]);
@@ -332,7 +332,9 @@ describe("fetching the window", () => {
 	});
 
 	it("leaves the total null when no response carried one", async () => {
-		serveDay("2026-08-14", [{ workflow_runs: [runOf("a", "2026-08-14")] }]);
+		serveDay("2026-08-14", [
+			{ workflow_runs: [buildRunOf("a", "2026-08-14")] },
+		]);
 		serveDay("2026-08-15", [{ workflow_runs: [] }]);
 		serveDay("2026-08-16", [{ workflow_runs: [] }]);
 		const out = await json(...window);
@@ -447,10 +449,10 @@ describe("pushes against this checkout's history", () => {
 			{
 				total_count: 4,
 				workflow_runs: [
-					runOf("1", day, { head_sha: "aaa" }),
-					runOf("2", day, { head_sha: "aaa" }),
-					runOf("3", day, { event: "schedule", head_sha: "sss" }),
-					runOf("4", day, { head_sha: "bbb" }),
+					buildRunOf("1", day, { head_sha: "aaa" }),
+					buildRunOf("2", day, { head_sha: "aaa" }),
+					buildRunOf("3", day, { event: "schedule", head_sha: "sss" }),
+					buildRunOf("4", day, { head_sha: "bbb" }),
 				],
 			},
 		]);
@@ -463,7 +465,7 @@ describe("pushes against this checkout's history", () => {
 		serveDay(day, [
 			{
 				total_count: 1,
-				workflow_runs: [runOf("1", day, { head_sha: undefined })],
+				workflow_runs: [buildRunOf("1", day, { head_sha: undefined })],
 			},
 		]);
 		const out = await json("--since", day, "--until", day);
@@ -478,8 +480,8 @@ describe("pushes against this checkout's history", () => {
 			{
 				total_count: 2,
 				workflow_runs: [
-					runOf("1", day, { head_sha: first }),
-					runOf("2", day, { head_sha: third }),
+					buildRunOf("1", day, { head_sha: first }),
+					buildRunOf("2", day, { head_sha: third }),
 				],
 			},
 		]);
@@ -498,11 +500,11 @@ describe("pushes against this checkout's history", () => {
 describe("the response cache", () => {
 	const day = "2026-08-14";
 	const window = ["--since", day, "--until", day, "--no-git"];
-	const completed = [{ total_count: 1, workflow_runs: [runOf("1", day)] }];
+	const completed = [{ total_count: 1, workflow_runs: [buildRunOf("1", day)] }];
 	const inFlight = [
 		{
 			total_count: 1,
-			workflow_runs: [runOf("1", day, { status: "in_progress" })],
+			workflow_runs: [buildRunOf("1", day, { status: "in_progress" })],
 		},
 	];
 
@@ -524,10 +526,10 @@ describe("the response cache", () => {
 
 		it("refuses a queued run on a later page, not just the first", async () => {
 			serveDay(day, [
-				{ total_count: 2, workflow_runs: [runOf("1", day)] },
+				{ total_count: 2, workflow_runs: [buildRunOf("1", day)] },
 				{
 					total_count: 2,
-					workflow_runs: [runOf("2", day, { status: "queued" })],
+					workflow_runs: [buildRunOf("2", day, { status: "queued" })],
 				},
 			]);
 			await json(...window);
@@ -574,7 +576,7 @@ describe("the response cache", () => {
 		serveDay("2026-08-15", [
 			{
 				total_count: 1,
-				workflow_runs: [runOf("2", "2026-08-15", { status: "queued" })],
+				workflow_runs: [buildRunOf("2", "2026-08-15", { status: "queued" })],
 			},
 		]);
 		const r = await run(

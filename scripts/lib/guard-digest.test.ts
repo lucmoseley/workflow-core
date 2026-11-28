@@ -123,18 +123,18 @@ describe("a guard's closure, read on disk in a plain directory", () => {
 					{ name: "x", core: "x.js", tools, failure: "open", tree: "host" },
 				],
 			})}\n`;
-		const files = (tools: string) => ({
+		const buildFiles = (tools: string) => ({
 			"scripts/guard-dispatch.js": 'require("./lib/guard-dispatch.js");\n',
 			"scripts/lib/guard-dispatch.js": "module.exports = 1;\n",
 			"scripts/lib/guard-cores.json": manifest(tools),
 			"scripts/lib/x.js": "module.exports = 1;\n",
 		});
 		const bash = digestOf(
-			plainTree(files("Bash")),
+			plainTree(buildFiles("Bash")),
 			"scripts/guard-dispatch.js",
 		);
 		const write = digestOf(
-			plainTree(files("Write")),
+			plainTree(buildFiles("Write")),
 			"scripts/guard-dispatch.js",
 		);
 

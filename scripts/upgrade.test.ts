@@ -1444,7 +1444,7 @@ describe("re-rendering the adopter's session rules on a bump (#654)", () => {
 					],
 				},
 			});
-		const other = (projectPath: string, gitCommitSha: string) => ({
+		const buildOther = (projectPath: string, gitCommitSha: string) => ({
 			projectPath,
 			installPath: pluginRoot,
 			version: "1.3.8",
@@ -1453,7 +1453,7 @@ describe("re-rendering the adopter's session rules on a bump (#654)", () => {
 
 		it("takes the sha every other checkout's row records for the release", () => {
 			pinV138();
-			rows(other("/wt-a", "04ad20bd"), other("/wt-b", "04ad20bd"));
+			rows(buildOther("/wt-a", "04ad20bd"), buildOther("/wt-b", "04ad20bd"));
 			write(root, rulesFile, `<!-- CORE-OWNED. old -->\n${provenanceBlock}`);
 			upgrade({ root, pluginRoot });
 			expect(readProvenanceLine()).toBe(
@@ -1463,7 +1463,7 @@ describe("re-rendering the adopter's session rules on a bump (#654)", () => {
 
 		it("takes no sha where those rows disagree", () => {
 			pinV138();
-			rows(other("/wt-a", "04ad20bd"), other("/wt-b", "f0rk5ha"));
+			rows(buildOther("/wt-a", "04ad20bd"), buildOther("/wt-b", "f0rk5ha"));
 			write(root, rulesFile, `<!-- CORE-OWNED. old -->\n${provenanceBlock}`);
 			upgrade({ root, pluginRoot });
 			expect(readProvenanceLine()).toBe(

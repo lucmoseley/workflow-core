@@ -37,7 +37,7 @@ const found = {
 	pid: null,
 	self: 7,
 };
-const stoppedAt = (at: number) => ({
+const buildStoppedAt = (at: number) => ({
 	at,
 	reason: "control-damaged",
 	detail: "/c is damaged",
@@ -94,7 +94,7 @@ describe("boot-resume's verdict", () => {
 		],
 		[
 			"a loop that ended itself",
-			{ stopped: stoppedAt(START) },
+			{ stopped: buildStoppedAt(START) },
 			"the loop ended itself: /c is damaged",
 		],
 	])("refuses %s, saying so", (_name, over, why) => {
@@ -252,7 +252,7 @@ describe("settleBootKilled, a same-boot restart (#4139)", () => {
 });
 
 describe("settleBootKilled, a boot (#3880)", () => {
-	const listing = (agents: object[] | null) =>
+	const buildListing = (agents: object[] | null) =>
 		({
 			agents,
 			now: START,
@@ -265,7 +265,7 @@ describe("settleBootKilled, a boot (#3880)", () => {
 	const settle = (agents: object[] | null, bootedAt?: number) =>
 		settleBootKilled(
 			buildState([buildLaunch({ launchedAt: START - 1 })], bootedAt),
-			listing(agents),
+			buildListing(agents),
 			CLEAR,
 		);
 

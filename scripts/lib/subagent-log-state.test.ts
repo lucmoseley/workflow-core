@@ -28,11 +28,11 @@ afterEach(() => {
 	rmSync(dir, { recursive: true, force: true });
 });
 
-const assistant = (content: unknown[], stopReason: string | null) => ({
+const buildAssistant = (content: unknown[], stopReason: string | null) => ({
 	type: "assistant",
 	message: { role: "assistant", content, stop_reason: stopReason },
 });
-const user = (content: unknown) => ({
+const buildUser = (content: unknown) => ({
 	type: "user",
 	message: { role: "user", content },
 });
@@ -50,27 +50,27 @@ const writeLog = (...rows: unknown[]) =>
 
 describe("a call in flight", () => {
 	it.each([
-		["a tool call with no result yet", [assistant([toolUse], "tool_use")]],
+		["a tool call with no result yet", [buildAssistant([toolUse], "tool_use")]],
 		[
 			"the thinking block of a tool-calling turn",
-			[assistant([{ type: "thinking", thinking: "" }], "tool_use")],
+			[buildAssistant([{ type: "thinking", thinking: "" }], "tool_use")],
 		],
 		[
 			"a tool result the model has not answered",
-			[assistant([toolUse], "tool_use"), user([toolResult])],
+			[buildAssistant([toolUse], "tool_use"), buildUser([toolResult])],
 		],
-		["the prompt, before any reply", [user("do the work")]],
+		["the prompt, before any reply", [buildUser("do the work")]],
 		[
 			"a tool call followed by a torn line mid-append",
-			[assistant([toolUse], "tool_use"), '{"type":"user","mess'],
+			[buildAssistant([toolUse], "tool_use"), '{"type":"user","mess'],
 		],
 		[
 			"an API request with no reply",
-			[user([toolResult]), { type: "api-request" }],
+			[buildUser([toolResult]), { type: "api-request" }],
 		],
 		[
 			"a tool result followed only by non-turn records",
-			[user([toolResult]), attachment, { type: "api-request-blob" }],
+			[buildUser([toolResult]), attachment, { type: "api-request-blob" }],
 		],
 	])("reads %s as in flight", (_name, rows) => {
 		writeLog(...rows);
@@ -81,22 +81,22 @@ describe("a call in flight", () => {
 describe("an agent that stopped", () => {
 	it("reads a turn ended with no tool call as stopped", () => {
 		writeLog(
-			user([toolResult]),
-			assistant([{ type: "text", text: "done" }], "end_turn"),
+			buildUser([toolResult]),
+			buildAssistant([{ type: "text", text: "done" }], "end_turn"),
 		);
 		expect(readSubagentLogState(log)).toEqual({ state: "stopped" });
 	});
 
 	it("reads an interrupted agent as stopped", () => {
 		writeLog(
-			assistant([{ type: "thinking", thinking: "" }], "tool_use"),
-			user([{ type: "text", text: "[Request interrupted by user]" }]),
+			buildAssistant([{ type: "thinking", thinking: "" }], "tool_use"),
+			buildUser([{ type: "text", text: "[Request interrupted by user]" }]),
 		);
 		expect(readSubagentLogState(log)).toEqual({ state: "stopped" });
 	});
 
 	it("reads an agent its meta file marks finished as stopped, though its log ends on a tool result", () => {
-		writeLog(assistant([toolUse], "tool_use"), user([toolResult]));
+		writeLog(buildAssistant([toolUse], "tool_use"), buildUser([toolResult]));
 		writeFileSync(join(dir, "agent-a1.meta.json"), '{"finished":true}');
 		expect(readSubagentLogState(log)).toEqual({ state: "stopped" });
 	});
@@ -114,31 +114,31 @@ describe("an agent that stopped", () => {
 	};
 
 	it.each([
-		["its SubagentHandback call", [assistant([handback], "tool_use")]],
+		["its SubagentHandback call", [buildAssistant([handback], "tool_use")]],
 		[
 			"the result of its SubagentHandback call",
-			[assistant([handback], "tool_use"), user([handbackResult])],
+			[buildAssistant([handback], "tool_use"), buildUser([handbackResult])],
 		],
 	])(
 		"reads a log ending on %s as stopped, with no meta file (#5496)",
 		(_name, rows) => {
-			writeLog(user([toolResult]), ...rows);
+			writeLog(buildUser([toolResult]), ...rows);
 			expect(readSubagentLogState(log)).toEqual({ state: "stopped" });
 		},
 	);
 
 	it("reads a later tool call's result as in flight, a handback before it notwithstanding", () => {
 		writeLog(
-			assistant([handback], "tool_use"),
-			user([handbackResult]),
-			assistant([toolUse], "tool_use"),
-			user([toolResult]),
+			buildAssistant([handback], "tool_use"),
+			buildUser([handbackResult]),
+			buildAssistant([toolUse], "tool_use"),
+			buildUser([toolResult]),
 		);
 		expect(readSubagentLogState(log).state).toBe("in-flight");
 	});
 
 	it("finds the meta file beside the log a launch result's symlink names", () => {
-		writeLog(user([toolResult]));
+		writeLog(buildUser([toolResult]));
 		writeFileSync(join(dir, "agent-a1.meta.json"), '{"finished":true}');
 		mkdirSync(join(dir, "tasks"));
 		const link = join(dir, "tasks", "a1.output");
@@ -147,7 +147,7 @@ describe("an agent that stopped", () => {
 	});
 
 	it("ignores a meta file that is unfinished or malformed", () => {
-		writeLog(user([toolResult]));
+		writeLog(buildUser([toolResult]));
 		const meta = join(dir, "agent-a1.meta.json");
 		writeFileSync(meta, '{"agentType":"x"}');
 		expect(readSubagentLogState(log).state).toBe("in-flight");
@@ -157,10 +157,10 @@ describe("an agent that stopped", () => {
 });
 
 describe("an agent paused on background work of its own (#5554)", () => {
-	const sidechain = (row: object) => ({ ...row, isSidechain: true });
+	const buildSidechain = (row: object) => ({ ...row, isSidechain: true });
 	const bashCall = (id: string) =>
-		sidechain(
-			assistant(
+		buildSidechain(
+			buildAssistant(
 				[
 					{
 						type: "tool_use",
@@ -173,8 +173,8 @@ describe("an agent paused on background work of its own (#5554)", () => {
 			),
 		);
 	const launched = (id: string, handle: string) =>
-		sidechain(
-			user([
+		buildSidechain(
+			buildUser([
 				{
 					type: "tool_result",
 					tool_use_id: id,
@@ -183,13 +183,13 @@ describe("an agent paused on background work of its own (#5554)", () => {
 			]),
 		);
 	const notified = (id: string, handle: string) =>
-		sidechain(
-			user(
+		buildSidechain(
+			buildUser(
 				`<task-notification>\n<task-id>${handle}</task-id>\n<tool-use-id>${id}</tool-use-id>\n<status>completed</status>\n</task-notification>`,
 			),
 		);
-	const turnEnd = sidechain(
-		assistant([{ type: "text", text: "waiting" }], "end_turn"),
+	const turnEnd = buildSidechain(
+		buildAssistant([{ type: "text", text: "waiting" }], "end_turn"),
 	);
 	const markFinished = () =>
 		writeFileSync(join(dir, "agent-a1.meta.json"), '{"finished":true}');
@@ -224,8 +224,8 @@ describe("an agent paused on background work of its own (#5554)", () => {
 	});
 
 	it("never takes a launch line a tool result only quotes for a child", () => {
-		const read = sidechain(
-			assistant(
+		const read = buildSidechain(
+			buildAssistant(
 				[{ type: "tool_use", id: "r1", name: "Read", input: {} }],
 				"tool_use",
 			),
@@ -238,7 +238,7 @@ describe("an agent paused on background work of its own (#5554)", () => {
 		writeLog(
 			bashCall("t1"),
 			launched("t1", "b1"),
-			assistant(
+			buildAssistant(
 				[{ type: "tool_use", id: "h1", name: "SubagentHandback", input: {} }],
 				"tool_use",
 			),

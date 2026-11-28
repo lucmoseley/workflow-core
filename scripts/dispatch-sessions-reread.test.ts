@@ -218,7 +218,7 @@ describe("the admit-path allowance warning", () => {
 });
 
 describe("a CPU session hold at the re-read (#2141)", () => {
-	const full = () => ({
+	const buildFull = () => ({
 		WFC_PS: writePsStub(fx.dir, ["900 1000 claude bg-pty-host --session x"], {
 			name: "ps-one-host",
 		}),
@@ -227,7 +227,7 @@ describe("a CPU session hold at the re-read (#2141)", () => {
 
 	it("names the session remedy, and neither the memory one nor the roster", async () => {
 		stubClaude({});
-		const r = await runCore(["sonnet", "/implement 341"], full());
+		const r = await runCore(["sonnet", "/implement 341"], buildFull());
 		expect(r.code).toBe(0);
 		expect(r.stderr).toContain("REFUSED: /implement 341");
 		expect(r.stderr).toContain("A CPU session hold");
@@ -240,7 +240,7 @@ describe("a CPU session hold at the re-read (#2141)", () => {
 	it("names both remedies where memory holds as well", async () => {
 		stubClaude({ agentsJson: agentsListing(true) });
 		fs.writeFileSync(fx.meminfo, "MemAvailable:    10 kB\n");
-		const r = await runCore(["sonnet", "/implement 341"], full());
+		const r = await runCore(["sonnet", "/implement 341"], buildFull());
 		expect(r.stderr).toContain("A CPU session hold");
 		expect(r.stderr).toContain("--force-memory overrides a memory one");
 	});
@@ -249,7 +249,7 @@ describe("a CPU session hold at the re-read (#2141)", () => {
 		stubClaude({});
 		const r = await runCore(
 			["--force-memory", "sonnet", "/implement 341"],
-			full(),
+			buildFull(),
 		);
 		expect(r.stderr).toContain("A CPU session hold");
 		expect(readArgvLines().some((l) => l.includes("--bg"))).toBe(false);

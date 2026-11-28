@@ -39,7 +39,7 @@ afterEach(() => {
 const STOP_ID = recorded.stops.ok.id;
 const NO_JOB_ID = recorded.stops.noJob.id;
 
-const portsOn = (spawn: unknown) => ({
+const buildPortsOn = (spawn: unknown) => ({
 	env: { ...process.env, PATH: process.env.PATH },
 	claude: spawn,
 	node: () => {
@@ -89,7 +89,7 @@ const ROWS = [
 ];
 
 const verdicts = (side: Side) => {
-	const p = portsOn(side.spawn);
+	const p = buildPortsOn(side.spawn);
 	const version = readClaudeVersionOrWhy(side.bin, side.spawn);
 	const seat = path.join(dir, "seat");
 	fs.mkdirSync(seat, { recursive: true });
@@ -171,7 +171,7 @@ describe("against the real claude", () => {
 			const env = { ...process.env, CLAUDE_CONFIG_DIR: seat };
 			const fake = createArmClaudeFake({ listing: () => [] });
 			const read = (spawn: unknown) => {
-				const states = arm.readJobStates(portsOn(spawn), seat, "claude");
+				const states = arm.readJobStates(buildPortsOn(spawn), seat, "claude");
 				return {
 					version: "version" in readClaudeVersionOrWhy("claude", spawn),
 					auth: launchAuthRefusal({

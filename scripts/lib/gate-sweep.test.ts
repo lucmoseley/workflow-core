@@ -36,7 +36,7 @@ afterEach(() => {
 	fs.rmSync(dir, { recursive: true, force: true });
 });
 
-const row = (number: number, reading: string, state = "READING") => ({
+const buildRow = (number: number, reading: string, state = "READING") => ({
 	number,
 	state,
 	reading,
@@ -64,7 +64,7 @@ describe("which readings queue a judgement", () => {
 	it("queues exactly one /triage <n> on a reading that differs from the stored one", async () => {
 		seed({ readings: { [`${WFC}#2046`]: "3 of 4 runs ended" } });
 		const { store, lines } = await sweepOnce(
-			envelope([row(2046, "every pair started and every run ended")]),
+			envelope([buildRow(2046, "every pair started and every run ended")]),
 		);
 		expect(store.pending).toHaveLength(1);
 		expect(store.pending[0]).toMatchObject({ root: WFC, number: 2046 });
@@ -82,7 +82,7 @@ describe("which readings queue a judgement", () => {
 	it("queues none on an unchanged reading", async () => {
 		seed({ readings: { [`${WFC}#2046`]: "3 of 4 runs ended" } });
 		const { store } = await sweepOnce(
-			envelope([row(2046, "3 of 4 runs ended")]),
+			envelope([buildRow(2046, "3 of 4 runs ended")]),
 		);
 		expect(store.pending).toEqual([]);
 	});
@@ -91,7 +91,10 @@ describe("which readings queue a judgement", () => {
 		const queuedOn = [];
 		for (let i = 0; i <= 13; i++) {
 			const at = NOW + i * GATE_SWEEP_MS;
-			const { store } = await sweepOnce(envelope([row(2906, `load ${i}`)]), at);
+			const { store } = await sweepOnce(
+				envelope([buildRow(2906, `load ${i}`)]),
+				at,
+			);
 			if (store.pending.length > 0) queuedOn.push(i);
 			dropTried(file, [{ root: WFC, issues: [2906] }], throwOnLog);
 		}
@@ -99,23 +102,23 @@ describe("which readings queue a judgement", () => {
 	});
 
 	it("keeps the stored reading through the bound, so a reading that changed once inside it is queued after it", async () => {
-		await sweepOnce(envelope([row(2906, "load 30")]));
+		await sweepOnce(envelope([buildRow(2906, "load 30")]));
 		dropTried(file, [{ root: WFC, issues: [2906] }], throwOnLog);
 		const held = await sweepOnce(
-			envelope([row(2906, "load 2")]),
+			envelope([buildRow(2906, "load 2")]),
 			NOW + GATE_SWEEP_MS,
 		);
 		expect(held.store.pending).toEqual([]);
 		expect(held.store.readings[`${WFC}#2906`]).toBe("load 30");
 		const past = await sweepOnce(
-			envelope([row(2906, "load 2")]),
+			envelope([buildRow(2906, "load 2")]),
 			NOW + 6 * 60 * 60 * 1000,
 		);
 		expect(past.store.pending).toHaveLength(1);
 	});
 
 	it("queues one on a first sighting", async () => {
-		const { store } = await sweepOnce(envelope([row(7, "v1.3.15")]));
+		const { store } = await sweepOnce(envelope([buildRow(7, "v1.3.15")]));
 		expect(store.pending.map((j: { number: number }) => j.number)).toEqual([7]);
 	});
 
@@ -125,14 +128,14 @@ describe("which readings queue a judgement", () => {
 	])(
 		"queues one judgement on a first %s sighting, and none on the same state next sweep (#3487)",
 		async (state, reading) => {
-			const first = await sweepOnce(envelope([row(3223, reading, state)]));
+			const first = await sweepOnce(envelope([buildRow(3223, reading, state)]));
 			expect(first.store.pending).toHaveLength(1);
 			expect(first.store.pending[0].prompt).toMatch(
 				new RegExp(`^/triage 3223 .*reads ${state}.*by hand.*prints`),
 			);
 			dropTried(file, [{ root: WFC, issues: [3223] }], throwOnLog);
 			const next = await sweepOnce(
-				envelope([row(3223, reading, state)]),
+				envelope([buildRow(3223, reading, state)]),
 				NOW + 24 * 60 * 60 * 1000,
 			);
 			expect(next.store.pending).toEqual([]);
@@ -143,8 +146,8 @@ describe("which readings queue a judgement", () => {
 		seed({ readings: { [`${WFC}#2491`]: "41 runs" } });
 		const { store } = await sweepOnce(
 			envelope([
-				row(2491, "killed at 60s — run it by hand", "OVER-BUDGET"),
-				row(9, "exit 127, nothing on stdout", "DEAD"),
+				buildRow(2491, "killed at 60s — run it by hand", "OVER-BUDGET"),
+				buildRow(9, "exit 127, nothing on stdout", "DEAD"),
 			]),
 		);
 		expect(store.pending.map((j: { number: number }) => j.number)).toEqual([
@@ -158,7 +161,7 @@ describe("which readings queue a judgement", () => {
 
 	it("queues none for a marker that gates nothing", async () => {
 		const { store } = await sweepOnce(
-			envelope([row(6, "malformed marker", "GATES-NOTHING")]),
+			envelope([buildRow(6, "malformed marker", "GATES-NOTHING")]),
 		);
 		expect(store.pending).toEqual([]);
 		expect(store.readings).toEqual({});
@@ -189,7 +192,7 @@ describe("which readings queue a judgement", () => {
 		const script = path.join(dir, "exit-1.js");
 		fs.writeFileSync(
 			script,
-			`process.stdout.write(${JSON.stringify(envelope([{ ...row(5, "no match"), detail: "exit 1" }]))}); process.exitCode = 1;`,
+			`process.stdout.write(${JSON.stringify(envelope([{ ...buildRow(5, "no match"), detail: "exit 1" }]))}); process.exitCode = 1;`,
 		);
 		const out = await runCheckGates(dir, { env: process.env, script });
 		const { store } = await sweepOnce(out.stdout);
@@ -202,7 +205,10 @@ describe("a reading's printed verdict orders its judging (#5696)", () => {
 	async function queuedAcross(n: number, steps: [number, string][]) {
 		const queuedOn: number[] = [];
 		for (const [at, reading] of steps) {
-			const { store } = await sweepOnce(envelope([row(n, reading)]), NOW + at);
+			const { store } = await sweepOnce(
+				envelope([buildRow(n, reading)]),
+				NOW + at,
+			);
 			if (store.pending.length > 0) queuedOn.push(at);
 			dropTried(file, [{ root: WFC, issues: [n] }], throwOnLog);
 		}
@@ -314,7 +320,7 @@ describe("a reading's printed verdict orders its judging (#5696)", () => {
 
 describe("a gate with no check: (lucmoseley/mantahostels#3869)", () => {
 	const unchecked = (n: number) =>
-		row(n, "no `check:` — judge the condition by hand", "NOT-STATED");
+		buildRow(n, "no `check:` — judge the condition by hand", "NOT-STATED");
 
 	it("queues a by-hand judgement on its first sweep", async () => {
 		const { store, lines } = await sweepOnce(envelope([unchecked(1551)]));
@@ -345,14 +351,14 @@ describe("a gate with no check: (lucmoseley/mantahostels#3869)", () => {
 		await sweepOnce(envelope([unchecked(2723)]));
 		dropTried(file, [{ root: WFC, issues: [2723] }], throwOnLog);
 		const gained = await sweepOnce(
-			envelope([row(2723, "3 hostels signed")]),
+			envelope([buildRow(2723, "3 hostels signed")]),
 			NOW + day,
 		);
 		expect(gained.store.pending).toHaveLength(1);
 		expect(gained.store.pending[0].prompt).toMatch(/reading changed/);
 		dropTried(file, [{ root: WFC, issues: [2723] }], throwOnLog);
 		const later = await sweepOnce(
-			envelope([row(2723, "3 hostels signed")]),
+			envelope([buildRow(2723, "3 hostels signed")]),
 			NOW + 15 * day,
 		);
 		expect(later.store.pending).toEqual([]);
@@ -369,7 +375,7 @@ describe("a gate with no check: (lucmoseley/mantahostels#3869)", () => {
 	});
 
 	it("queues a gate losing its check: as a changed reading, under the 6-hour bound", async () => {
-		await sweepOnce(envelope([row(2988, "2 of 5 signed")]));
+		await sweepOnce(envelope([buildRow(2988, "2 of 5 signed")]));
 		dropTried(file, [{ root: WFC, issues: [2988] }], throwOnLog);
 		const inside = await sweepOnce(
 			envelope([unchecked(2988)]),
@@ -384,10 +390,10 @@ describe("a gate with no check: (lucmoseley/mantahostels#3869)", () => {
 	});
 
 	it("leaves a check-carrying gate's unchanged reading unqueued past 14 days", async () => {
-		await sweepOnce(envelope([row(2046, "3 of 4 runs ended")]));
+		await sweepOnce(envelope([buildRow(2046, "3 of 4 runs ended")]));
 		dropTried(file, [{ root: WFC, issues: [2046] }], throwOnLog);
 		const { store } = await sweepOnce(
-			envelope([row(2046, "3 of 4 runs ended")]),
+			envelope([buildRow(2046, "3 of 4 runs ended")]),
 			NOW + 30 * day,
 		);
 		expect(store.pending).toEqual([]);
@@ -425,7 +431,7 @@ describe("the store across ticks and restarts", () => {
 		const sweeper = gateSweeper({
 			file,
 			runRoot: async () => ({
-				stdout: envelope([row(7, "v1.3.15"), row(8, "open")]),
+				stdout: envelope([buildRow(7, "v1.3.15"), buildRow(8, "open")]),
 			}),
 			log: (l: string) => lines.push(l),
 			cadenceMs: GATE_SWEEP_MS,
@@ -438,7 +444,7 @@ describe("the store across ticks and restarts", () => {
 	});
 
 	it("keeps readings and the last sweep's start, so a restarted loop sweeps on cadence and queues nothing on an unchanged reading", async () => {
-		const stdout = envelope([row(2046, "3 of 4 runs ended")]);
+		const stdout = envelope([buildRow(2046, "3 of 4 runs ended")]);
 		await sweepOnce(stdout);
 		dropTried(file, [{ root: WFC, issues: [2046] }], throwOnLog);
 
@@ -467,7 +473,7 @@ describe("never inside a tick", () => {
 			const t = setInterval(() => {
 				if (!fs.existsSync(${JSON.stringify(release)})) return;
 				clearInterval(t);
-				process.stdout.write(${JSON.stringify(envelope([row(3, "x")]))});
+				process.stdout.write(${JSON.stringify(envelope([buildRow(3, "x")]))});
 			}, 20);`,
 		);
 		const sweeper = gateSweeper({
@@ -549,7 +555,7 @@ describe("the decision core launches a queued judgement", () => {
 	});
 
 	it("launches /triage on a closed watch's queued judgement, its issue in no open frontier (#5801)", async () => {
-		const closed = { ...row(3996, "met: the page changed"), closed: true };
+		const closed = { ...buildRow(3996, "met: the page changed"), closed: true };
 		const { store } = await sweepOnce(envelope([closed]));
 		const d = tick({ frontier: [], judgements: store.pending });
 		expect(d.launches).toEqual([
@@ -568,7 +574,7 @@ describe("the decision core launches a queued judgement", () => {
 describe("a closed watch (#5801)", () => {
 	it("asks a met judgement to reopen the issue and strip watch:closed, an unmet one to leave it", async () => {
 		const { store } = await sweepOnce(
-			envelope([{ ...row(4093, "unmet: no leap"), closed: true }]),
+			envelope([{ ...buildRow(4093, "unmet: no leap"), closed: true }]),
 		);
 		expect(store.pending[0].prompt).toMatch(
 			/closed under watch:closed, so judge it unclaimed: claim-issue\.js refuses a closed issue\. .*met, reopen it \(gh issue reopen 4093\), claim it, remove its watch:closed label, comment the evidence and strip the marker; unmet, leave the gate and end\./,
@@ -577,7 +583,7 @@ describe("a closed watch (#5801)", () => {
 
 	it("queues a repair judge for a closed watch's broken check", async () => {
 		const { store } = await sweepOnce(
-			envelope([{ ...row(4093, "", "DEAD"), closed: true }]),
+			envelope([{ ...buildRow(4093, "", "DEAD"), closed: true }]),
 		);
 		expect(store.pending[0].prompt).toMatch(
 			/^\/triage 4093 — its Gated on: check reads DEAD, the issue closed under watch:closed, so judge it unclaimed.*met, reopen it .*; unmet, rewrite the check:/,
@@ -585,7 +591,7 @@ describe("a closed watch (#5801)", () => {
 	});
 
 	it("words an open issue's prompt without a reopen", async () => {
-		const { store } = await sweepOnce(envelope([row(7, "met: done")]));
+		const { store } = await sweepOnce(envelope([buildRow(7, "met: done")]));
 		expect(store.pending[0].prompt).not.toMatch(/reopen|watch:closed/);
 	});
 });

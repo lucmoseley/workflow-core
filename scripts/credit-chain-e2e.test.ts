@@ -34,7 +34,7 @@ const sb = freshSandbox((fresh) => {
 	fs.mkdirSync(path.join(fresh.repo, "scripts"), { recursive: true });
 });
 
-const env = () => ({
+const buildEnv = () => ({
 	...process.env,
 	CLAUDE_PROJECT_DIR: sb.repo,
 	CLAUDE_CONFIG_DIR: sb.home,
@@ -49,7 +49,7 @@ function runGuard(command: string, sid = ME) {
 			tool_name: "Bash",
 			tool_input: { command },
 		}),
-		env: env(),
+		env: buildEnv(),
 	});
 	expect(r.status).toBe(0);
 	const log = sb.errorLog();
@@ -63,7 +63,7 @@ function runBackstop(mode: "start" | "stop", sid = ME) {
 		cwd: sb.repo,
 		encoding: "utf8",
 		input: JSON.stringify({ session_id: sid }),
-		env: env(),
+		env: buildEnv(),
 	});
 	if (r.status === null) throw new Error(`backstop did not run: ${r.error}`);
 	if (!r.stdout?.trim()) return null;

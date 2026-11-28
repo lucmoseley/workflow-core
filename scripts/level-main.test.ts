@@ -482,7 +482,7 @@ const seedCanary = () => {
 	return files;
 };
 
-const movedMarkerPath = (files: Record<string, string>) => ({
+const buildMovedMarkerPath = (files: Record<string, string>) => ({
 	[MARKER_LIB]: (files[MARKER_LIB] ?? "").replaceAll(
 		".self-plugin-loaded-",
 		".self-plugin-v2-",
@@ -519,7 +519,7 @@ const live =
 it("re-marks a live session before a fast-forward that moves its marker path, so its next canary call passes (#4711)", () => {
 	const files = seedCanary();
 	startSession("s-old");
-	const moved = landOnMain(movedMarkerPath(files));
+	const moved = landOnMain(buildMovedMarkerPath(files));
 
 	expect(pass({ listSessions: live("s-old") })).toMatchObject({
 		status: "forwarded",
@@ -538,7 +538,7 @@ it("re-marks a live session before a fast-forward that moves its marker path, so
 it("re-marks a session that starts under the old writer after the pass lists sessions, so its next canary call passes (#4734)", () => {
 	const files = seedCanary();
 	startSession("s-old");
-	landOnMain(movedMarkerPath(files));
+	landOnMain(buildMovedMarkerPath(files));
 	const listings: string[][] = [["s-old"], ["s-old", "s-new", "s-unloaded"]];
 	const listSessions = () => {
 		const ids = listings.shift() ?? [];
@@ -556,7 +556,7 @@ it("re-marks a session that starts under the old writer after the pass lists ses
 
 it("re-marks a session listed before its writer ran, then marked by the old writer before the fast-forward", () => {
 	const files = seedCanary();
-	landOnMain(movedMarkerPath(files));
+	landOnMain(buildMovedMarkerPath(files));
 	const oldMarker = path.join(
 		worktree,
 		".claude",
@@ -675,7 +675,7 @@ it("does not fast-forward a canary change where the live sessions cannot be list
 
 it("gives no marker to a session the current canary already refuses", () => {
 	const files = seedCanary();
-	landOnMain(movedMarkerPath(files));
+	landOnMain(buildMovedMarkerPath(files));
 
 	expect(pass({ listSessions: live("s-unloaded") }).status).toBe("forwarded");
 	expect(fs.existsSync(writerLog())).toBe(false);

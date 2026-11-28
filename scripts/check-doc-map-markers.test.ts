@@ -866,14 +866,14 @@ describe("a sidecar knownIncomplete date", () => {
 			JSON.stringify(entries),
 		);
 
-	const known = (iso: string) => ({
+	const buildKnown = (iso: string) => ({
 		paths: [{ path: "docs/a.md" }],
 		knownIncomplete: iso,
 	});
 
 	it("passes a sidecar date inside the WARN threshold", () => {
 		write(mapDoc("### B1 · A figure", "- The figure."));
-		sidecar({ B1: known(isoDaysAgo(13)) });
+		sidecar({ B1: buildKnown(isoDaysAgo(13)) });
 
 		const r = run();
 		expect(r.status).toBe(0);
@@ -883,7 +883,7 @@ describe("a sidecar knownIncomplete date", () => {
 
 	it("WARNs past 14 days without failing, naming the entry and its age", () => {
 		write(mapDoc("### B1 · A figure", "- The figure."));
-		sidecar({ B1: known(isoDaysAgo(20)) });
+		sidecar({ B1: buildKnown(isoDaysAgo(20)) });
 
 		const r = run();
 		expect(r.status).toBe(0);
@@ -893,7 +893,7 @@ describe("a sidecar knownIncomplete date", () => {
 
 	it("FAILs past 30 days, naming the entry and the field to re-date", () => {
 		write(mapDoc("### B1 · A figure", "- The figure."));
-		sidecar({ B1: known(isoDaysAgo(40)) });
+		sidecar({ B1: buildKnown(isoDaysAgo(40)) });
 
 		const r = run();
 		expect(r.status).toBe(1);
@@ -906,7 +906,7 @@ describe("a sidecar knownIncomplete date", () => {
 
 	it("FAILs a sidecar date in the future, as FUTURE, naming the entry and the date", () => {
 		write(mapDoc("### B1 · A figure", "- The figure."));
-		sidecar({ B1: known(isoDaysAgo(-3)) });
+		sidecar({ B1: buildKnown(isoDaysAgo(-3)) });
 
 		const r = run("--json");
 		expect(r.status).toBe(1);
@@ -923,7 +923,7 @@ describe("a sidecar knownIncomplete date", () => {
 				`- **⚠ Restated-in is known incomplete** — re-confirmed ${daysAgo(2)}.`,
 			),
 		);
-		sidecar({ B1: known(isoDaysAgo(40)) });
+		sidecar({ B1: buildKnown(isoDaysAgo(40)) });
 
 		const out = JSON.parse(run("--json").stdout);
 		expect(out.markers).toHaveLength(1);
@@ -940,7 +940,7 @@ describe("a sidecar knownIncomplete date", () => {
 				`- **⚠ Restated-in is known incomplete** — written ${daysAgo(40)}.`,
 			),
 		);
-		sidecar({ B1: known(isoDaysAgo(2)) });
+		sidecar({ B1: buildKnown(isoDaysAgo(2)) });
 
 		const out = JSON.parse(run("--json").stdout);
 		expect(out.markers).toHaveLength(1);
@@ -956,7 +956,7 @@ describe("a sidecar knownIncomplete date", () => {
 				`- **⚠ Restated-in is known incomplete** — written at settling time, ${daysAgo(20)}.`,
 			),
 		);
-		sidecar({ B1: known(isoDaysAgo(20)) });
+		sidecar({ B1: buildKnown(isoDaysAgo(20)) });
 
 		const out = JSON.parse(run("--json").stdout);
 		expect(out.markers).toHaveLength(1);
@@ -971,7 +971,7 @@ describe("a sidecar knownIncomplete date", () => {
 				"- **⚠ Restated-in is known incomplete** — the bullet carries no date.",
 			),
 		);
-		sidecar({ B1: known(isoDaysAgo(40)) });
+		sidecar({ B1: buildKnown(isoDaysAgo(40)) });
 
 		const out = JSON.parse(run("--json").stdout);
 		expect(out.markers).toHaveLength(1);
@@ -988,7 +988,7 @@ describe("a sidecar knownIncomplete date", () => {
 				"- **⚠ Collision hazard:** an unrelated 37% lives in `y.md`.",
 			),
 		);
-		sidecar({ B1: known(isoDaysAgo(40)) });
+		sidecar({ B1: buildKnown(isoDaysAgo(40)) });
 
 		const out = JSON.parse(run("--json").stdout);
 		expect(out.markers).toHaveLength(2);
@@ -1022,7 +1022,7 @@ describe("a sidecar knownIncomplete date", () => {
 				`- **⚠ Restated-in is known incomplete** — written at settling time, ${daysAgo(2)}.`,
 			),
 		);
-		sidecar({ B1: known(isoDaysAgo(2)) });
+		sidecar({ B1: buildKnown(isoDaysAgo(2)) });
 
 		expect(run().stderr).toContain(
 			"1 knownIncomplete date(s) in doc-map-restatements.json: 1 left to an entry's own no-older marker",
@@ -1045,7 +1045,7 @@ describe("a sidecar knownIncomplete date", () => {
 		const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), "markers-data-"));
 		fs.writeFileSync(
 			path.join(elsewhere, "doc-map-restatements.json"),
-			JSON.stringify({ B1: known(isoDaysAgo(40)) }),
+			JSON.stringify({ B1: buildKnown(isoDaysAgo(40)) }),
 		);
 
 		const r = run("--data-dir", elsewhere, "--json");

@@ -8,7 +8,7 @@ import { runCore, splitCheckout } from "./guard-core-testkit";
 let tmp: string;
 let project: string;
 
-const read = (
+const buildRead = (
 	file: string,
 	response: Record<string, unknown>,
 	payload: Record<string, unknown> = {},
@@ -26,7 +26,7 @@ const imageRead = (
 	chars: number,
 	payload: Record<string, unknown> = {},
 ) =>
-	read(
+	buildRead(
 		file,
 		{
 			type: "image",
@@ -129,7 +129,7 @@ describe("an agent's images nearing and passing the request budget", () => {
 
 	it("counts a PDF's document block against the same budget", () => {
 		run(
-			read("/p/doc.pdf", {
+			buildRead("/p/doc.pdf", {
 				type: "pdf",
 				file: { filePath: "/p/doc.pdf", base64: "A".repeat(800) },
 			}),
@@ -142,7 +142,7 @@ describe("silent Reads", () => {
 	it("stays silent on a text Read, however full the budget already is", () => {
 		run(imageRead("/p/a.jpg", 900));
 		const out = run(
-			read("/p/notes.md", {
+			buildRead("/p/notes.md", {
 				type: "text",
 				file: { filePath: "/p/notes.md", content: "x".repeat(5000) },
 			}),
@@ -152,7 +152,7 @@ describe("silent Reads", () => {
 
 	it("leaves a text Read out of the image count", () => {
 		run(imageRead("/p/a.jpg", 400));
-		run(read("/p/notes.md", { type: "text", file: { content: "x" } }));
+		run(buildRead("/p/notes.md", { type: "text", file: { content: "x" } }));
 		expect(said(run(imageRead("/p/b.jpg", 400)))).toContain("read 2 images");
 	});
 

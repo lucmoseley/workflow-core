@@ -121,7 +121,7 @@ describe("extractDispatches", () => {
 });
 
 describe("summarise", () => {
-	const mk = (id: string, timestamp: string, prompt: string) => ({
+	const buildMk = (id: string, timestamp: string, prompt: string) => ({
 		id,
 		timestamp,
 		prompt,
@@ -129,10 +129,10 @@ describe("summarise", () => {
 
 	it("reports the compliant share of the window", () => {
 		const out = summarise([
-			mk("a", "2026-08-21T10:00:00.000Z", "write incrementally"),
-			mk("b", "2026-08-21T10:00:00.000Z", "no clause"),
-			mk("c", "2026-08-21T10:00:00.000Z", "as they land"),
-			mk("d", "2026-08-21T10:00:00.000Z", "nothing"),
+			buildMk("a", "2026-08-21T10:00:00.000Z", "write incrementally"),
+			buildMk("b", "2026-08-21T10:00:00.000Z", "no clause"),
+			buildMk("c", "2026-08-21T10:00:00.000Z", "as they land"),
+			buildMk("d", "2026-08-21T10:00:00.000Z", "nothing"),
 		]);
 		expect(out).toMatchObject({ total: 4, compliant: 2, rate: 0.5 });
 	});
@@ -140,9 +140,9 @@ describe("summarise", () => {
 	it("excludes dispatches before `since`, which is how the landing-day spike is dropped", () => {
 		const out = summarise(
 			[
-				mk("a", "2026-08-19T10:00:00.000Z", "incrementally"),
-				mk("b", "2026-08-21T10:00:00.000Z", "incrementally"),
-				mk("c", "2026-08-21T10:00:00.000Z", "none"),
+				buildMk("a", "2026-08-19T10:00:00.000Z", "incrementally"),
+				buildMk("b", "2026-08-21T10:00:00.000Z", "incrementally"),
+				buildMk("c", "2026-08-21T10:00:00.000Z", "none"),
 			],
 			{ since: "2026-08-20" },
 		);
@@ -152,8 +152,8 @@ describe("summarise", () => {
 	it("excludes dispatches on or after `until`, so a window is half-open", () => {
 		const out = summarise(
 			[
-				mk("a", "2026-08-21T10:00:00.000Z", "incrementally"),
-				mk("b", "2026-08-23T10:00:00.000Z", "incrementally"),
+				buildMk("a", "2026-08-21T10:00:00.000Z", "incrementally"),
+				buildMk("b", "2026-08-23T10:00:00.000Z", "incrementally"),
 			],
 			{ until: "2026-08-22" },
 		);
@@ -161,7 +161,7 @@ describe("summarise", () => {
 	});
 
 	it("drops a dispatch with an unreadable timestamp when a window is set, and counts it when none is", () => {
-		const rows = [mk("a", "not-a-date", "incrementally")];
+		const rows = [buildMk("a", "not-a-date", "incrementally")];
 		expect(summarise(rows, { since: "2026-08-20" })).toMatchObject({
 			total: 0,
 		});
@@ -170,7 +170,7 @@ describe("summarise", () => {
 
 	it("excludes a dispatch landing exactly on `until`, the window being half-open", () => {
 		const out = summarise(
-			[mk("a", "2026-08-22T00:00:00.000Z", "incrementally")],
+			[buildMk("a", "2026-08-22T00:00:00.000Z", "incrementally")],
 			{ until: "2026-08-22" },
 		);
 		expect(out).toMatchObject({ total: 0 });
@@ -178,14 +178,14 @@ describe("summarise", () => {
 
 	it("includes a dispatch landing exactly on `since`, the window being closed at that end", () => {
 		const out = summarise(
-			[mk("a", "2026-08-20T00:00:00.000Z", "incrementally")],
+			[buildMk("a", "2026-08-20T00:00:00.000Z", "incrementally")],
 			{ since: "2026-08-20" },
 		);
 		expect(out).toMatchObject({ total: 1 });
 	});
 
 	it("drops an unreadable timestamp under an upper bound alone, where no comparison would exclude it", () => {
-		const out = summarise([mk("a", "not-a-date", "incrementally")], {
+		const out = summarise([buildMk("a", "not-a-date", "incrementally")], {
 			until: "2026-08-22",
 		});
 		expect(out).toMatchObject({ total: 0 });
@@ -215,7 +215,7 @@ describe("verdict", () => {
 });
 
 describe("groupByDay", () => {
-	const mk = (id: string, timestamp: string, prompt: string) => ({
+	const buildMk = (id: string, timestamp: string, prompt: string) => ({
 		id,
 		timestamp,
 		prompt,
@@ -223,9 +223,9 @@ describe("groupByDay", () => {
 
 	it("buckets by UTC day and summarises each", () => {
 		const out = groupByDay([
-			mk("a", "2026-08-20T10:00:00.000Z", "incrementally"),
-			mk("b", "2026-08-20T23:59:59.000Z", "none"),
-			mk("c", "2026-08-21T00:00:00.000Z", "as they land"),
+			buildMk("a", "2026-08-20T10:00:00.000Z", "incrementally"),
+			buildMk("b", "2026-08-20T23:59:59.000Z", "none"),
+			buildMk("c", "2026-08-21T00:00:00.000Z", "as they land"),
 		]);
 		expect(out.map((d: DaySummary) => d.day)).toEqual([
 			"2026-08-20",
@@ -237,9 +237,9 @@ describe("groupByDay", () => {
 
 	it("applies the SAME window filter as summarise, so the days always sum to the headline", () => {
 		const rows = [
-			mk("a", "2026-08-20T06:00:00.000Z", "incrementally"),
-			mk("b", "2026-08-20T18:00:00.000Z", "incrementally"),
-			mk("c", "2026-08-21T06:00:00.000Z", "none"),
+			buildMk("a", "2026-08-20T06:00:00.000Z", "incrementally"),
+			buildMk("b", "2026-08-20T18:00:00.000Z", "incrementally"),
+			buildMk("c", "2026-08-21T06:00:00.000Z", "none"),
 		];
 		const window = { since: "2026-08-20T12:00:00.000Z" };
 		const headline = summarise(rows, window);
@@ -251,7 +251,7 @@ describe("groupByDay", () => {
 
 	it("returns an empty list when the window excludes everything", () => {
 		expect(
-			groupByDay([mk("a", "2026-08-19T10:00:00.000Z", "x")], {
+			groupByDay([buildMk("a", "2026-08-19T10:00:00.000Z", "x")], {
 				since: "2026-08-20",
 			}),
 		).toEqual([]);

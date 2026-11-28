@@ -25,14 +25,14 @@ interface Issue {
 	createdAt: string;
 }
 
-const closedSweep = (closedAt: string): Issue => ({
+const buildClosedSweep = (closedAt: string): Issue => ({
 	number: 100,
 	title: TITLE,
 	labels: [],
 	closedAt,
 	createdAt: "2026-09-01T00:00:00Z",
 });
-const openSweep = (createdAt: string): Issue => ({
+const buildOpenSweep = (createdAt: string): Issue => ({
 	number: 5,
 	title: TITLE,
 	labels: [],
@@ -123,7 +123,7 @@ describe("the daily filing run", () => {
 
 	it("files nothing under 30 days after the last sweep's close", () => {
 		const closedAt = new Date(Date.parse(NOW) - 30 * DAY + 60_000);
-		const gh = tracker({ closed: [closedSweep(closedAt.toISOString())] });
+		const gh = tracker({ closed: [buildClosedSweep(closedAt.toISOString())] });
 
 		const { code, stdout } = run([], gh);
 		expect(code).toBe(0);
@@ -135,7 +135,7 @@ describe("the daily filing run", () => {
 
 	it("files 30 days after the last sweep's close, with that sweep in the body", () => {
 		const closedAt = new Date(Date.parse(NOW) - 30 * DAY);
-		const gh = tracker({ closed: [closedSweep(closedAt.toISOString())] });
+		const gh = tracker({ closed: [buildClosedSweep(closedAt.toISOString())] });
 
 		const { stdout } = run([], gh);
 		expect(stdout).toContain("30 days have passed since 2026-09-29.");
@@ -145,8 +145,8 @@ describe("the daily filing run", () => {
 
 	it("refreshes the open due issue's body and files nothing new", () => {
 		const gh = tracker({
-			closed: [closedSweep("2026-09-01T00:00:00Z")],
-			open: [openSweep("2026-10-01T00:00:00Z")],
+			closed: [buildClosedSweep("2026-09-01T00:00:00Z")],
+			open: [buildOpenSweep("2026-10-01T00:00:00Z")],
 		});
 
 		const { code, stdout } = run([], gh);
@@ -157,7 +157,7 @@ describe("the daily filing run", () => {
 	});
 
 	it("counts from the open one's creation where none has closed", () => {
-		const gh = tracker({ open: [openSweep("2026-10-10T00:00:00Z")] });
+		const gh = tracker({ open: [buildOpenSweep("2026-10-10T00:00:00Z")] });
 
 		const { stdout } = run([], gh);
 		expect(stdout).toContain(
@@ -216,7 +216,7 @@ describe("the daily filing run", () => {
 
 describe("--dry-run", () => {
 	it("prints the last sweep, the next due date and why, and writes nothing", () => {
-		const gh = tracker({ closed: [closedSweep("2026-10-15T12:00:00Z")] });
+		const gh = tracker({ closed: [buildClosedSweep("2026-10-15T12:00:00Z")] });
 
 		const { code, stdout } = run(["--dry-run"], gh);
 		expect(code).toBe(0);

@@ -553,11 +553,13 @@ interface Gh {
 const content = (text: string) =>
 	printed(`${Buffer.from(text).toString("base64")}\n`);
 
-const refusing = (stderr: string): Gh => ({ routes: { "*": refused(stderr) } });
+const buildRefusing = (stderr: string): Gh => ({
+	routes: { "*": refused(stderr) },
+});
 
 const GH_422: Gh = { routes: { "*": GH_VALIDATION_FAILED } };
 
-function answering(
+function buildAnswering(
 	body: string,
 	log: string,
 	licence = LICENCE,
@@ -573,7 +575,7 @@ function answering(
 	};
 }
 
-const licenceFailing = (stderr: string): Gh => ({
+const buildLicenceFailing = (stderr: string): Gh => ({
 	routes: { "*/license*": refused(stderr), "*": content(SKILL) },
 });
 
@@ -609,7 +611,7 @@ describe("check-vendored-skills --upstream", () => {
 	it("asks each skill's own upstream, at the path its lock entry gives", () => {
 		const root = upstreamRoot("emilkowalski/skills");
 		const log = path.join(root, "gh.log");
-		expect(runUpstream(root, answering(SKILL, log)).outcome).toBe("OK");
+		expect(runUpstream(root, buildAnswering(SKILL, log)).outcome).toBe("OK");
 		expect(readContentsEndpoints(log)).toEqual([
 			"repos/emilkowalski/skills/contents/skills/a/SKILL.md",
 		]);
@@ -629,7 +631,7 @@ describe("check-vendored-skills --upstream", () => {
 		};
 		fs.writeFileSync(file, JSON.stringify(sidecar, null, "\t"));
 		const log = path.join(root, "gh.log");
-		runUpstream(root, answering(SKILL, log));
+		runUpstream(root, buildAnswering(SKILL, log));
 		expect(readContentsEndpoints(log)).toContain(
 			"repos/emilkowalski/skills/contents/skills/a/RECIPES.md",
 		);
@@ -644,7 +646,7 @@ describe("check-vendored-skills --upstream", () => {
 		};
 		fs.writeFileSync(file, JSON.stringify(sidecar, null, "\t"));
 		const log = path.join(root, "gh.log");
-		const r = runUpstream(root, answering(SKILL, log));
+		const r = runUpstream(root, buildAnswering(SKILL, log));
 		expect(r.tags).toEqual(["UPSTREAM-UNRESOLVED"]);
 		expect(readContentsEndpoints(log)).toEqual([]);
 	});
@@ -656,7 +658,7 @@ describe("check-vendored-skills --upstream", () => {
 		lock.skills.a.source = undefined;
 		fs.writeFileSync(lockFile, JSON.stringify(lock, null, "\t"));
 		const log = path.join(root, "gh.log");
-		const r = runUpstream(root, answering(SKILL, log));
+		const r = runUpstream(root, buildAnswering(SKILL, log));
 		expect(r.tags).toEqual(["UPSTREAM-UNRESOLVED"]);
 		expect(r.outcome).not.toBe("SKIP");
 		expect(readContentsEndpoints(log)).toEqual([]);
@@ -665,24 +667,27 @@ describe("check-vendored-skills --upstream", () => {
 	it("still tells same from moved", () => {
 		const root = upstreamRoot("mattpocock/skills");
 		const log = path.join(root, "gh.log");
-		const same = runUpstream(root, answering(SKILL, log));
+		const same = runUpstream(root, buildAnswering(SKILL, log));
 		expect(same.outcome).toBe("OK");
 		expect(same.tags).toEqual([]);
 		expect(
-			runUpstream(root, answering(`${SKILL}upstream moved.\n`, log)).tags,
+			runUpstream(root, buildAnswering(`${SKILL}upstream moved.\n`, log)).tags,
 		).toEqual(["UPSTREAM-MOVED"]);
 	});
 
 	it("passes a declared added file that upstream 404s on", () => {
 		const root = rootWithAddition();
 		const log = path.join(root, "gh.log");
-		const r = runUpstream(root, answering(SKILL, log, LICENCE, "*EXTRA*"));
+		const r = runUpstream(root, buildAnswering(SKILL, log, LICENCE, "*EXTRA*"));
 		expect(r).toMatchObject({ outcome: "OK", tags: [] });
 	});
 
 	it("names a declared added file UPSTREAM-TAKEN where upstream now ships that path", () => {
 		const root = rootWithAddition();
-		const r = runUpstream(root, answering(SKILL, path.join(root, "gh.log")));
+		const r = runUpstream(
+			root,
+			buildAnswering(SKILL, path.join(root, "gh.log")),
+		);
 		expect(r.tags).toEqual(["UPSTREAM-TAKEN"]);
 		expect(r.text).toContain(".agents/skills/a/EXTRA.md was added locally");
 	});
@@ -692,7 +697,7 @@ describe("check-vendored-skills --upstream, licences (#1951)", () => {
 	it("asks each noticed source for its licence, and passes where the text matches", () => {
 		const root = upstreamRoot("mattpocock/skills");
 		const log = path.join(root, "gh.log");
-		const r = runUpstream(root, answering(SKILL, log));
+		const r = runUpstream(root, buildAnswering(SKILL, log));
 		expect(r.tags).toEqual([]);
 		expect(r.text).toContain("1 licence notice(s)");
 		expect(readEndpoints(log, "license")).toEqual([
@@ -704,7 +709,8 @@ describe("check-vendored-skills --upstream, licences (#1951)", () => {
 		const root = upstreamRoot("mattpocock/skills");
 		const log = path.join(root, "gh.log");
 		expect(
-			runUpstream(root, answering(SKILL, log, "MIT License  \r\n\r\n")).tags,
+			runUpstream(root, buildAnswering(SKILL, log, "MIT License  \r\n\r\n"))
+				.tags,
 		).toEqual([]);
 	});
 
@@ -713,7 +719,11 @@ describe("check-vendored-skills --upstream, licences (#1951)", () => {
 		const log = path.join(root, "gh.log");
 		const r = runUpstream(
 			root,
-			answering(SKILL, log, "MIT License\n\nCopyright (c) 2027 Someone Else\n"),
+			buildAnswering(
+				SKILL,
+				log,
+				"MIT License\n\nCopyright (c) 2027 Someone Else\n",
+			),
 		);
 		expect(r.tags).toEqual(["UPSTREAM-LICENCE"]);
 		expect(r.outcome).not.toBe("SKIP");
@@ -724,7 +734,7 @@ describe("check-vendored-skills --upstream, licences (#1951)", () => {
 	it("checks the licence even where no edit is declared", () => {
 		const root = build({ disk: { "a/SKILL.md": SKILL } });
 		const log = path.join(root, "gh.log");
-		const r = runUpstream(root, answering(SKILL, log, "Apache License\n"));
+		const r = runUpstream(root, buildAnswering(SKILL, log, "Apache License\n"));
 		expect(r.tags).toEqual(["UPSTREAM-LICENCE"]);
 		expect(readContentsEndpoints(log)).toEqual([]);
 	});
@@ -732,7 +742,7 @@ describe("check-vendored-skills --upstream, licences (#1951)", () => {
 	it("reads a licence fetch that failed as UPSTREAM-UNREADABLE, never as a difference", () => {
 		const r = runUpstream(
 			upstreamRoot("mattpocock/skills"),
-			licenceFailing("gh: could not resolve host"),
+			buildLicenceFailing("gh: could not resolve host"),
 		);
 		expect(r.tags).toEqual(["UPSTREAM-UNREADABLE"]);
 		expect(r.outcome).not.toBe("SKIP");
@@ -752,16 +762,18 @@ describe("check-vendored-skills --upstream, licences (#1951)", () => {
 		lock.skills.z = { ...lock.skills.a, source: "other/skills" };
 		fs.writeFileSync(lockFile, JSON.stringify(lock, null, "\t"));
 		const log = path.join(root, "gh.log");
-		expect(runUpstream(root, answering(SKILL, log, markdown)).tags).toEqual([]);
 		expect(
-			runUpstream(root, answering(SKILL, log, "# Licence\n\n")).tags,
+			runUpstream(root, buildAnswering(SKILL, log, markdown)).tags,
+		).toEqual([]);
+		expect(
+			runUpstream(root, buildAnswering(SKILL, log, "# Licence\n\n")).tags,
 		).toEqual(["UPSTREAM-LICENCE", "UPSTREAM-LICENCE"]);
 	});
 
 	it("names the licences, not upstream bodies, where only licence fetches ran and all failed (#2378)", () => {
 		const r = runUpstream(
 			build({ disk: { "a/SKILL.md": SKILL } }),
-			refusing("gh: could not resolve host"),
+			buildRefusing("gh: could not resolve host"),
 		);
 		expect(r.outcome).toBe("SKIP");
 		expect(r.text).toContain("upstream's copy of the 1 licence(s) checked");
@@ -771,7 +783,7 @@ describe("check-vendored-skills --upstream, licences (#1951)", () => {
 	it("names a licence 404 as UPSTREAM-GONE", () => {
 		const r = runUpstream(
 			upstreamRoot("mattpocock/skills"),
-			licenceFailing("gh: Not Found (HTTP 404)"),
+			buildLicenceFailing("gh: Not Found (HTTP 404)"),
 		);
 		expect(r.tags).toEqual(["UPSTREAM-GONE"]);
 		expect(r.text).toContain("no licence GitHub can find");
@@ -780,7 +792,7 @@ describe("check-vendored-skills --upstream, licences (#1951)", () => {
 	it("asks nothing of a source with no notices section, which NOTICE-MISSING owns", () => {
 		const root = upstreamRoot("emilkowalski/skills");
 		const log = path.join(root, "gh.log");
-		runUpstream(root, answering(SKILL, log, "anything\n"));
+		runUpstream(root, buildAnswering(SKILL, log, "anything\n"));
 		expect(readEndpoints(log, "license")).toEqual([]);
 	});
 });
@@ -817,7 +829,7 @@ describe("check-vendored-skills --upstream, over the CLI", () => {
 	it("skips when every fetch failed for a reason that is not a 404", () => {
 		const r = runUpstream(
 			upstreamRoot("mattpocock/skills"),
-			refusing("gh: could not resolve host"),
+			buildRefusing("gh: could not resolve host"),
 		);
 		expect(r.outcome).toBe("SKIP");
 		expect(r.text).toContain("could not resolve host");
@@ -861,7 +873,7 @@ describe("check-vendored-skills --upstream, over the CLI", () => {
 	it("skips on an unauthenticated gh (mantahostels#3066)", () => {
 		const r = runUpstream(
 			upstreamRoot("mattpocock/skills"),
-			refusing("gh: Bad credentials (HTTP 401)"),
+			buildRefusing("gh: Bad credentials (HTTP 401)"),
 		);
 		expect(r.outcome).toBe("SKIP");
 		expect(r.text).toContain("`gh` unauthenticated");
@@ -881,7 +893,7 @@ describe("check-vendored-skills --upstream, over the CLI", () => {
 			why: "no upstream in the lock",
 		};
 		fs.writeFileSync(file, JSON.stringify(sidecar, null, "\t"));
-		const r = runUpstream(root, refusing("gh: could not resolve host"));
+		const r = runUpstream(root, buildRefusing("gh: could not resolve host"));
 		expect(r.outcome).not.toBe("SKIP");
 		expect([...r.tags].sort()).toEqual([
 			"UPSTREAM-UNREADABLE",
@@ -895,7 +907,7 @@ describe("check-vendored-skills --upstream, over the CLI", () => {
 	it("passes, and asks only for the licence, when no edit is declared", () => {
 		const root = build({ disk: { "a/SKILL.md": SKILL } });
 		const log = path.join(root, "gh.log");
-		const r = runUpstream(root, answering(SKILL, log));
+		const r = runUpstream(root, buildAnswering(SKILL, log));
 		expect(r.code).toBe(0);
 		expect(r.outcome).toBe("OK");
 		expect(r.text).toContain("0 declared edit(s)");
@@ -905,7 +917,7 @@ describe("check-vendored-skills --upstream, over the CLI", () => {
 	it("does not read a bare 404 in an error's text as a missing path", () => {
 		const r = runUpstream(
 			upstreamRoot("mattpocock/skills"),
-			refusing("gh: rate limited after 404 attempts"),
+			buildRefusing("gh: rate limited after 404 attempts"),
 		);
 		expect(r.outcome).toBe("SKIP");
 		expect(r.tags).not.toContain("UPSTREAM-GONE");
@@ -923,9 +935,11 @@ const readRecord = (root: string) =>
 describe("check-vendored-skills --upstream, the record", () => {
 	it("writes the lock's and the notices' hashes, the date and each licence verdict on a completed run with every licence matching", () => {
 		const root = upstreamRoot("mattpocock/skills");
-		const r = runUpstream(root, answering(SKILL, path.join(root, "gh.log")), [
-			"--write",
-		]);
+		const r = runUpstream(
+			root,
+			buildAnswering(SKILL, path.join(root, "gh.log")),
+			["--write"],
+		);
 		expect(r.outcome).toBe("OK");
 		const record = readRecord(root);
 		expect(record.sha256).toEqual({
@@ -940,7 +954,7 @@ describe("check-vendored-skills --upstream, the record", () => {
 		const root = upstreamRoot("mattpocock/skills");
 		const r = runUpstream(
 			root,
-			answering(`${SKILL}upstream moved.\n`, path.join(root, "gh.log")),
+			buildAnswering(`${SKILL}upstream moved.\n`, path.join(root, "gh.log")),
 			["--write"],
 		);
 		expect(r.tags).toEqual(["UPSTREAM-MOVED"]);
@@ -950,17 +964,17 @@ describe("check-vendored-skills --upstream, the record", () => {
 	it.each([
 		[
 			"UPSTREAM-LICENCE",
-			(log: string) => answering(SKILL, log, "Apache License\n"),
+			(log: string) => buildAnswering(SKILL, log, "Apache License\n"),
 		],
 		[
 			"a licence UPSTREAM-GONE",
-			() => licenceFailing("gh: Not Found (HTTP 404)"),
+			() => buildLicenceFailing("gh: Not Found (HTTP 404)"),
 		],
 		[
 			"a licence UPSTREAM-UNREADABLE",
-			() => licenceFailing("gh: could not resolve host"),
+			() => buildLicenceFailing("gh: could not resolve host"),
 		],
-		["SKIP", () => refusing("gh: could not resolve host")],
+		["SKIP", () => buildRefusing("gh: could not resolve host")],
 		["BROKEN", () => GH_422],
 	])("writes none on %s", (_, gh) => {
 		const root = upstreamRoot("mattpocock/skills");
@@ -973,7 +987,7 @@ describe("check-vendored-skills --upstream, the record", () => {
 		const r = runInProcess(SCRIPT, ["--root", root, "--upstream"], {
 			env: {
 				...process.env,
-				WFC_GH: stubGh(root, answering(SKILL, path.join(root, "gh.log"))),
+				WFC_GH: stubGh(root, buildAnswering(SKILL, path.join(root, "gh.log"))),
 			},
 		});
 		expect(fs.existsSync(path.join(root, RECORD))).toBe(false);
@@ -992,7 +1006,7 @@ describe("check-vendored-skills --upstream, the record", () => {
 				env: {
 					...process.env,
 					WFC_MODULES: "",
-					WFC_GH: stubGh(at.main, answering(SKILL, log)),
+					WFC_GH: stubGh(at.main, buildAnswering(SKILL, log)),
 				},
 			},
 		);
@@ -1008,7 +1022,7 @@ describe("check-vendored-skills --upstream, the record", () => {
 				...process.env,
 				WFC_GH: stubGh(
 					root,
-					answering(SKILL, path.join(root, "gh.log"), "Apache License\n"),
+					buildAnswering(SKILL, path.join(root, "gh.log"), "Apache License\n"),
 				),
 			},
 		});
@@ -1145,7 +1159,9 @@ describe("the pre-commit upstream-record gate (#2394)", () => {
 		};
 		crlf(LOCK);
 		crlf(NOTICES);
-		runUpstream(root, answering(SKILL, path.join(root, "gh.log")), ["--write"]);
+		runUpstream(root, buildAnswering(SKILL, path.join(root, "gh.log")), [
+			"--write",
+		]);
 		const staged = fs.mkdtempSync(path.join(os.tmpdir(), "upstream-staged-"));
 		temps.push(staged);
 		for (const rel of [LOCK, NOTICES, RECORD, SIDECAR])
@@ -1433,7 +1449,7 @@ describe("check-vendored-skills --revendor --from (#4802)", () => {
 		const root = upstreamRoot("mattpocock/skills");
 		const gh = stubGh(
 			root,
-			answering(`${SKILL}upstream moved.\n`, path.join(root, "gh.log")),
+			buildAnswering(`${SKILL}upstream moved.\n`, path.join(root, "gh.log")),
 		);
 		const r = runInProcess(SCRIPT, ["--root", root, "--upstream"], {
 			env: { ...process.env, WFC_GH: gh },

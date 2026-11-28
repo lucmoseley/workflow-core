@@ -17,7 +17,7 @@ const HEADER =
 const doc = (sections: string, rows: string) =>
 	`${sections}\n## Primitives\n\n${HEADER}${rows}`;
 
-const ports = (
+const buildPorts = (
 	texts: { base: string | null; local: string | null },
 	files: string[] = [],
 ) => ({
@@ -30,7 +30,7 @@ describe("judgePrimitives", () => {
 	const BaseIds = "## §N — Names\n### §N1 · One\n";
 
 	it("is broken, judging nothing, where the base cannot be read", () => {
-		expect(judgePrimitives(ports({ base: null, local: null }))).toEqual({
+		expect(judgePrimitives(buildPorts({ base: null, local: null }))).toEqual({
 			rows: [],
 			findings: [],
 			broken: "the code standards base is unreadable at the plugin root",
@@ -40,7 +40,7 @@ describe("judgePrimitives", () => {
 
 	it("passes a row whose paths exist and whose § id the base defines", () => {
 		const result = judgePrimitives(
-			ports(
+			buildPorts(
 				{
 					base: doc(BaseIds, "| J | P | `e.js` | §N1 | `c.js` |\n"),
 					local: null,
@@ -54,7 +54,7 @@ describe("judgePrimitives", () => {
 
 	it("names each missing path, an uncited Rule and empty cells, by side and line", () => {
 		const { findings } = judgePrimitives(
-			ports({
+			buildPorts({
 				base: doc(BaseIds, "|  |  | `e.js` | none | `c.js` |\n"),
 				local: null,
 			}),
@@ -71,7 +71,7 @@ describe("judgePrimitives", () => {
 
 	it("judges no check path on a Standards axis criterion row, and names a cell with no backticked path", () => {
 		const { findings } = judgePrimitives(
-			ports({
+			buildPorts({
 				base: doc(
 					BaseIds,
 					"| J | P | e.js | §N1 | Standards axis criterion |\n| K | P | `e.js` | §N1 | c.js |\n",
@@ -96,7 +96,7 @@ describe("judgePrimitives", () => {
 			"| J | P | `e.js` | §L | Standards axis criterion |\n",
 		);
 		const { findings } = judgePrimitives(
-			ports({ base, local }, ["base:e.js", "local:e.js"]),
+			buildPorts({ base, local }, ["base:e.js", "local:e.js"]),
 		);
 		expect(findings).toEqual([
 			{
@@ -119,7 +119,7 @@ describe("judgePrimitives", () => {
 			"| some job | P | `e.js` | §N1 | Standards axis criterion |\n",
 		);
 		const { findings } = judgePrimitives(
-			ports({ base, local }, ["base:e.js", "local:e.js"]),
+			buildPorts({ base, local }, ["base:e.js", "local:e.js"]),
 		);
 		expect(findings.map((f) => [f.side, f.message])).toEqual([
 			[
@@ -131,7 +131,7 @@ describe("judgePrimitives", () => {
 
 	it("reads a side with no Primitives heading as no rows, and one whose table will not parse as a finding and a blind count", () => {
 		const result = judgePrimitives(
-			ports({
+			buildPorts({
 				base: "# Base\n",
 				local: "## Primitives\n\n| Job | Typo |\n|---|---|\n",
 			}),
@@ -273,7 +273,7 @@ describe("parseBasePaths", () => {
 });
 
 describe("countPrimitives", () => {
-	const row = (check: string) => ({
+	const buildRow = (check: string) => ({
 		side: "base" as const,
 		line: 1,
 		job: "J",
@@ -282,18 +282,21 @@ describe("countPrimitives", () => {
 		rule: "§0",
 		check,
 	});
-	const heresies = () => ({ count: 0 });
+	const buildHeresies = () => ({ count: 0 });
 
 	it("sums each check's count once, in the order asked", async () => {
 		const asked: string[] = [];
 		const line = await countPrimitives(
-			{ rows: [row("`a.js`"), row("`b.js`, `a.js`")], unreadable: [] },
+			{
+				rows: [buildRow("`a.js`"), buildRow("`b.js`, `a.js`")],
+				unreadable: [],
+			},
 			{
 				countBreaches: async (checks: { rel: string }[]) => {
 					asked.push(...checks.map((c) => c.rel));
 					return checks.map((_, i) => ({ count: i + 1 }));
 				},
-				readNewHeresies: heresies,
+				readNewHeresies: buildHeresies,
 			},
 		);
 		expect(asked).toEqual(["a.js", "b.js"]);
@@ -302,12 +305,15 @@ describe("countPrimitives", () => {
 
 	it("counts nothing where a table is unreadable, naming it for both counts", async () => {
 		const line = await countPrimitives(
-			{ rows: [row("`a.js`")], unreadable: ["the local table is unreadable"] },
+			{
+				rows: [buildRow("`a.js`")],
+				unreadable: ["the local table is unreadable"],
+			},
 			{
 				countBreaches: async () => {
 					throw new Error("asked a blind count");
 				},
-				readNewHeresies: heresies,
+				readNewHeresies: buildHeresies,
 			},
 		);
 		expect(line).toBe(
@@ -317,8 +323,11 @@ describe("countPrimitives", () => {
 
 	it("names a check whose count never came back, never reading it as 0", async () => {
 		const line = await countPrimitives(
-			{ rows: [row("`a.js`"), row("`b.js`")], unreadable: [] },
-			{ countBreaches: async () => [{ count: 2 }], readNewHeresies: heresies },
+			{ rows: [buildRow("`a.js`"), buildRow("`b.js`")], unreadable: [] },
+			{
+				countBreaches: async () => [{ count: 2 }],
+				readNewHeresies: buildHeresies,
+			},
 		);
 		expect(line).toContain("open breaches unknown (b.js: no count came back)");
 	});

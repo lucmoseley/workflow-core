@@ -62,7 +62,7 @@ afterEach(() => {
 	fs.rmSync(tmp, { recursive: true, force: true });
 });
 
-const planEnv = () => ({
+const buildPlanEnv = () => ({
 	...process.env,
 	WFC_CLAUDE_BIN: path.join(tmp, "claude"),
 });
@@ -89,7 +89,7 @@ const stubEnv = (slots: number) => {
 	};
 };
 
-const run = (args: string[], env: NodeJS.ProcessEnv = planEnv()) => {
+const run = (args: string[], env: NodeJS.ProcessEnv = buildPlanEnv()) => {
 	const r = runInProcess(cliPath, args, { cwd: ROOT, env });
 	return { out: r.stdout, err: r.stderr, code: r.status };
 };
