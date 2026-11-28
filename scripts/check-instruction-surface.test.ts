@@ -1733,6 +1733,7 @@ describe("reading git rather than the working tree", () => {
 			expect(r.out).toContain(
 				"scripts/guard-three.js (through scripts/lib/deep.js)",
 			);
+			expect(r.out).toContain("--rebaseline --only scripts/guard-three.js");
 		});
 
 		it("names a measured lib/ core whose sibling lib the commit changed (#4667)", () => {

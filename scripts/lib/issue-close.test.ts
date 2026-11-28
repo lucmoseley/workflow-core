@@ -1556,13 +1556,17 @@ describe("the time budget it runs under", () => {
 
 	it("hands the census read what is left of the budget, at most 15 s (#5943)", () => {
 		const caps: number[] = [];
-		verdict("gh issue close 12", newest("**Outstanding:** none."), {
-			census: (_n: number, ms: number) => {
-				caps.push(ms);
-				return { refusal: "" };
-			},
-		});
-		expect(caps).toEqual([15_000]);
+		const census = (_n: number, ms: number) => {
+			caps.push(ms);
+			return { refusal: "" };
+		};
+		verdict("gh issue close 12", newest("**Outstanding:** none."), { census });
+		verdict(
+			"gh issue close 12",
+			newest("**Outstanding:** none.", { slow: 20_000 }),
+			{ census },
+		);
+		expect(caps).toEqual([15_000, 10_000]);
 	});
 
 	it("allows and records a close whose Outstanding line it has no time left to judge", () => {

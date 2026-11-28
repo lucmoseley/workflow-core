@@ -203,7 +203,7 @@ function readTexts(snap, rels) {
  * @returns {{ ruleFiles: string[], modules: string[] }}
  */
 function readDeeperReach(snap, starts) {
-	const reached = walkReach(
+	const walked = walkReach(
 		starts,
 		(paths) => {
 			prefetch(snap, paths);
@@ -213,7 +213,7 @@ function readDeeperReach(snap, starts) {
 	);
 	/** @type {Set<string>} */
 	const files = new Set();
-	const modules = [...reached.keys()].filter((rel) => !starts.includes(rel));
+	const modules = [...walked.keys()].filter((rel) => !starts.includes(rel));
 	for (const rel of modules)
 		for (const file of readLibRuleFiles(snap, rel)) files.add(file);
 	return { ruleFiles: [...files].sort(), modules };
