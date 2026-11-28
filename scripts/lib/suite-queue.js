@@ -12,6 +12,7 @@ const {
 	readPs,
 } = require("./suite-ladder.js");
 const { pidAlive } = require("./arbiter-proc.js");
+const { NODE_OPTIONS_PATTERN } = require("./node-options-pattern.js");
 const {
 	FIELD,
 	readAncestorsOf,
@@ -325,11 +326,12 @@ const RUNNERS = [
 /** @param {string} args */
 const runnerOf = (args) => RUNNERS.find((r) => r.isRunner(args));
 
+const DISPATCHER_LINE = new RegExp(
+	String.raw`^ *(\S*\/)?node(js)?${NODE_OPTIONS_PATTERN} +(\S*\/)?scripts\/precommit-dispatch\.js( |$)`,
+);
+
 /** @param {string} args */
-const isDispatcherLine = (args) =>
-	/^ *(\S*\/)?node(js)?( +-\S+)* +(\S*\/)?scripts\/precommit-dispatch\.js( |$)/.test(
-		args,
-	);
+const isDispatcherLine = (args) => DISPATCHER_LINE.test(args);
 
 /**
  * @param {string[]} words
@@ -393,35 +395,39 @@ function readUnmarkedRunners(
 }
 
 /**
- * #5936
- * @param {Pick<ClimbOptions, "queueFs" | "alive" | "onUnread" | "ps" | "parentOf">} [options]
- * @returns {number[]}
+ * @param {Pick<ClimbOptions, "queueFs" | "alive" | "ps" | "parentOf">} [options]
+ * @returns {{ live: number[], unread: import("./admission.js").UnreadReserve | null }}
  */
 function readLiveDispatchers({
 	queueFs = fs,
 	alive = pidAlive,
-	onUnread = logDispatchersUnread,
 	ps = readPs,
 	parentOf = readParentOf,
 } = {}) {
-	return readUnmarkedRunners(
+	/** @type {import("./admission.js").UnreadReserve | null} */
+	let unread = null;
+	const { unmarked } = readUnmarkedRunners(
 		[defaultQueueDir(), ...peerQueueDirs(defaultQueueDir())],
-		{ queueFs, alive, onUnread, ps, parentOf },
-	)
-		.unmarked.filter(({ args }) => isDispatcherLine(args))
-		.map(({ pid }) => pid);
-}
-
-/**
- * @param {string} what
- * @param {unknown} error
- */
-function logDispatchersUnread(what, error) {
-	require("./arbiter-core.js").logError(
-		"suite-queue.js",
-		error,
-		`${what} unreadable — pre-commit's running dispatchers read as none`,
+		{
+			queueFs,
+			alive,
+			onUnread: (what, error) => {
+				if (what === "ps")
+					unread = {
+						why: `one dispatcher's peak: \`ps\` would not list (${error instanceof Error ? error.message : String(error)})`,
+						chargeMb: launchChargeMb({ kind: "precommit-dispatch" }),
+					};
+			},
+			ps,
+			parentOf,
+		},
 	);
+	return {
+		live: unmarked
+			.filter(({ args }) => isDispatcherLine(args))
+			.map(({ pid }) => pid),
+		unread,
+	};
 }
 
 /**

@@ -112,7 +112,7 @@ def test_analyse_prices_working_samples_apart_from_finished_resident_ones():
     assert result["fb"]["working_own"]["max"] == 600
 
 
-def test_analyse_prices_a_listed_session_busy_mid_turn_as_working():
+def test_analyse_prices_a_busy_session_as_working_like_prices_working_samples_apart_5936():
     rows = [
         {**session_row("fb", "a", 600, 400), "state": "busy"},
         {**session_row("fb", "b", 230, 0), "state": "idle"},

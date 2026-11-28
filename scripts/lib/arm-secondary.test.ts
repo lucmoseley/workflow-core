@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { NODE_OPTIONS_PATTERN } from "./node-options-pattern.js";
 import { PROFILE_GATES as PRECOMMIT_GATES } from "./precommit-gates.js";
 
 const { secondaryOf, summariseSecondary } = require("./arm-secondary.js");
@@ -354,7 +355,10 @@ function hookCalls(hook: string) {
 	const read = (re: RegExp) => [...code.matchAll(re)].map((m) => m[1]);
 	return {
 		scripts: read(
-			/\b(?:node|bash|sh|python3)(?:\s+--[\w-]+(?:=\S+)?)*\s+(?:"\$\{WFC_PLUGIN_ROOT:-\.\}"\/)?(scripts\/[\w./-]+\.(?:js|sh|py))\b/g,
+			new RegExp(
+				String.raw`\b(?:node|bash|sh|python3)${NODE_OPTIONS_PATTERN}\s+(?:"\$\{WFC_PLUGIN_ROOT:-\.\}"\/)?(scripts\/[\w./-]+\.(?:js|sh|py))\b`,
+				"g",
+			),
 		),
 		labels: read(
 			/\b(?:staged_gate|tool_gate|gate_[a-z_]+)[ \t]+([a-z][\w-]*)/g,

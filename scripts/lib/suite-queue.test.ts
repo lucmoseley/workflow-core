@@ -2157,12 +2157,18 @@ describe("a launch still climbing, on the other queue's rung (#3416)", () => {
 
 				it("charges a running dispatcher at every gate, less its tree's PSS", () => {
 					const { suiteDir, tscDir } = queues();
-					const m = machine({ 44: Dispatch, 45: Flagged });
-					expect(climbOn(suiteDir, m)).toBe(2 * (Peak - 400));
-					expect(climbOn(tscDir, m)).toBe(2 * (Peak - 400));
+					const m = {
+						...machine({ 44: Dispatch, 45: Flagged }),
+						treePssKb: () => 150 * 1024,
+					};
+					expect(climbOn(suiteDir, m)).toBe(2 * (Peak - 150));
+					expect(climbOn(tscDir, m)).toBe(2 * (Peak - 150));
 					vi.stubEnv("TMPDIR", path.dirname(suiteDir));
-					expect(readQueuesClimbMb("off-rung", m)).toBe(2 * (Peak - 400));
-					expect(readLiveDispatchers(m)).toEqual([44, 45]);
+					expect(readQueuesClimbMb("off-rung", m)).toBe(2 * (Peak - 150));
+					expect(readLiveDispatchers(m)).toEqual({
+						live: [44, 45],
+						unread: null,
+					});
 				});
 
 				it("charges nothing for a dispatcher past its peak", () => {
@@ -2186,21 +2192,19 @@ describe("a launch still climbing, on the other queue's rung (#3416)", () => {
 					);
 					expect(climbOn(tscDir, m)).toBe(SUITE_PEAK_MB - 400);
 					vi.stubEnv("TMPDIR", path.dirname(suiteDir));
-					expect(readLiveDispatchers(m)).toEqual([]);
+					expect(readLiveDispatchers(m)).toEqual({ live: [], unread: null });
 				});
 
-				it("reads none where `ps` will not list", () => {
+				it("charges one dispatcher's peak, and says why, where `ps` will not list", () => {
 					const { suiteDir } = queues();
 					vi.stubEnv("TMPDIR", path.dirname(suiteDir));
-					const unread: string[] = [];
-					expect(
-						readLiveDispatchers({
-							...machine({}),
-							ps: () => ({ ok: false as const, error: "no ps" }),
-							onUnread: (what: string) => unread.push(what),
-						}),
-					).toEqual([]);
-					expect(unread).toEqual(["ps"]);
+					const { live, unread } = readLiveDispatchers({
+						...machine({}),
+						ps: () => ({ ok: false as const, error: "no ps" }),
+					});
+					expect(live).toEqual([]);
+					expect(unread?.chargeMb).toBe(Peak);
+					expect(unread?.why).toMatch(/`ps` would not list \(no ps\)/);
 				});
 			});
 

@@ -557,17 +557,12 @@ describe("pre-commit's dispatcher reserve (#5936)", () => {
 		sessions: [SELF, GROWN],
 		pss: GROWN_PSS,
 	};
-	const twoFormatPs = (rows: [number, string][]) => {
-		const p = path.join(dir, "ps-two-format");
-		const lines = (rss: string) =>
-			rows.map(([pid, args]) => `${pid} ${rss}${args}`).join("\n");
-		fs.writeFileSync(
-			p,
-			`#!/bin/sh\ncase "$*" in\n*rss=*) cat <<'END'\n${lines("1000 ")}\nEND\n;;\n*) cat <<'END'\n${lines("")}\nEND\n;;\nesac\n`,
-			{ mode: 0o755 },
+	const twoFormatPs = (rows: [number, string][]) =>
+		writePsStub(
+			dir,
+			rows.map(([pid, args]) => `${pid} 1000 ${args}`),
+			{ argsOnly: rows.map(([pid, args]) => `${pid} ${args}`) },
 		);
-		return p;
-	};
 
 	it("holds nothing while no dispatcher runs", () => {
 		const { json } = run({ ...big, psPath: twoFormatPs([[701, "claude"]]) });
@@ -615,6 +610,14 @@ describe("pre-commit's dispatcher reserve (#5936)", () => {
 			},
 		});
 		expect(json.dispatcherMb).toBe(Peak - 100 + Peak - 200);
+	});
+
+	it("holds one dispatcher's peak, and says why, where `ps` will not list", () => {
+		const { json } = run({ ...big, psFails: true });
+		expect(json.dispatcherMb).toBe(Peak);
+		expect(json.reason).toMatch(
+			/pre-commit's running dispatchers, as one dispatcher's peak: `ps` would not list/,
+		);
 	});
 
 	it("holds nothing for a dispatcher that has exited, or one a test run started", () => {
@@ -1957,7 +1960,7 @@ describe("selectionAdmission, pick-next.js's readings and verdict", () => {
 				gates: readLiveGateSeats(),
 				heldRuns,
 				typechecks: readLiveTypechecks({ unreadMb: () => 0 }),
-				dispatchers: [],
+				dispatchers: { live: [], unread: null },
 				testsHeld: 0,
 			},
 		});

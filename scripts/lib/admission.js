@@ -139,7 +139,7 @@ function cpuSlotsRow(cpu) {
  * @typedef {{ live: { pid: number, chargeMb: number }[], unread: UnreadReserve | null }} Landers
  * @typedef {{ live: { pid: number, chargeMb: number, spawned: boolean, part: boolean }[], unread: UnreadReserve | null }} Gates
  * @typedef {{ live: { pid: number, chargeMb: number, spawned: boolean }[], unread: UnreadReserve | null }} Typechecks
- * @typedef {{ landers: Landers, gates: Gates, heldRuns: HeldRuns, typechecks: Typechecks, dispatchers: number[], testsHeld: number }} Reserves
+ * @typedef {{ landers: Landers, gates: Gates, heldRuns: HeldRuns, typechecks: Typechecks, dispatchers: { live: number[], unread: UnreadReserve | null }, testsHeld: number }} Reserves
  * @typedef {{ pssKbOf: (pid: string) => number | null, children: Map<string, string[]>, sessionPids: Set<string>, selfPid?: string }} HeldTree
  * @typedef {{ pid: string, rssKb: number, args: string }} PsRow
  * @typedef {{ ok: true, rows: PsRow[] } | { ok: false, error: string }} PsRead
@@ -738,7 +738,6 @@ const heldRunMb = (heldRuns) =>
 	);
 
 /**
- * #5936
  * @param {number[]} dispatchers
  * @param {Pick<HeldTree, "pssKbOf" | "children">} tree
  */
@@ -783,8 +782,11 @@ const heldReserves = ({ landers, gates, heldRuns, dispatchers }, tree) => [
 	},
 	{
 		field: /** @type {const} */ ("dispatcherMb"),
-		mb: dispatcherHeldMb(dispatchers, tree),
-		holding: "pre-commit's running dispatchers",
+		...heldOrUnread(
+			dispatchers.unread,
+			() => dispatcherHeldMb(dispatchers.live, tree),
+			{ holding: "pre-commit's running dispatchers" },
+		),
 		term: "pre-commit",
 	},
 ];
