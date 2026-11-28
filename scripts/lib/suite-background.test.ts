@@ -986,6 +986,11 @@ describe("lib/suite-background.js", () => {
 				`flock /l -c 'npm run test -- -t "a b"'`,
 			],
 			["watch timeout 590 npm run test", "watch 'npm run test'"],
+			["flock /l -c $'timeout 590 npm run test'", "flock /l -c 'npm run test'"],
+			[
+				"flock /l -c $'echo \\'x\\'; timeout 590 npm run test'",
+				"flock /l -c 'echo '\\''x'\\''; npm run test'",
+			],
 			[
 				`watch 'flock /m -c "timeout 590 npm run test -- -t \\"a\\""'`,
 				`watch 'flock /m -c '\\''npm run test -- -t "a"'\\'''`,
