@@ -1299,6 +1299,69 @@ describe("Command.writeTargets — every write spelling the guard tier reads (#1
 		expect(targets(command)).toBe(expected);
 	});
 
+	it.each([
+		["sed -i 's|a|c|' sub/f.js", "write sub/f.js /start/sub/f.js\n"],
+		["sed -i.bak s/a/b/ f", "write f /start/f\n"],
+		["sed -ie s/a/b/ f", "write f /start/f\n"],
+		["sed --in-place s/a/b/ f g", "write f /start/f\nwrite g /start/g\n"],
+		["sed --in-pl s/a/b/ f", "write f /start/f\n"],
+		["sed s/a/b/ -i f", "write f /start/f\n"],
+		["sed -i -e s/a/b/ -e s/c/d/ f", "write f /start/f\n"],
+		["sed -n -i -es/a/b/ f", "write f /start/f\n"],
+		["sed -i -f prog.sed f", "write f /start/f\n"],
+		["sed -i --expression=s/a/b/ f", "write f /start/f\n"],
+		["sed -i --expression s/a/b/ f", "write f /start/f\n"],
+		["sed -i --expr=s/a/b/ f", "write f /start/f\n"],
+		["sed -i --fil=p.sed f", "write f /start/f\n"],
+		["sed -i --posix -s s/a/b/ f", "write f /start/f\n"],
+		[
+			"sed -i --unknown-opt s/a/b/ f",
+			"write s/a/b/ /start/s/a/b\nwrite f /start/f\n",
+		],
+		["sed -i -l 80 s/a/b/ f", "write f /start/f\n"],
+		["sed -i -- s/a/b/ -f", "write -f /start/-f\n"],
+		["perl -i -pe 's|a|c|' f", "write f /start/f\n"],
+		["perl -pi -e s/a/b/ f", "write f /start/f\n"],
+		["perl -pie s.pl f", "write f /start/f\n"],
+		["perl -i.bak -n s.pl f", "write f /start/f\n"],
+		["perl -i -Ilib -pe 1 f", "write f /start/f\n"],
+		["perl -i -I lib -pe 1 f", "write f /start/f\n"],
+		["perl -pi -F, -e1 f", "write f /start/f\n"],
+		["perl -pi -Mstrict -e1 f", "write f /start/f\n"],
+		["perl -i -0pe s/a/b/ -e s/c/d/ f", "write f /start/f\n"],
+		["perl -0777pi -e1 f", "write f /start/f\n"],
+		["perl -0x1Fpi -e1 f", "write f /start/f\n"],
+		["perl -lpi -e1 f", "write f /start/f\n"],
+		["perl -d:Trace -pi -e 1 f", "write f /start/f\n"],
+		["perl -dt=Trace -i -pe 1 f", "write f /start/f\n"],
+		["perl -dpi -e 1 f", "write f /start/f\n"],
+		["perl -i -pe 1 f -n", "write f /start/f\nwrite -n /start/-n\n"],
+	])(
+		"reads %s as writing only its file operands, never its program (#5942)",
+		(command, expected) => {
+			expect(targets(command)).toBe(expected);
+		},
+	);
+
+	it.each([
+		"perl -CSDpi -e1 f",
+		"perl -C7pi -e1 f",
+		"perl -Ci -pe 1 f",
+		"perl -Dpi -e1 f",
+	])(
+		"reads %s as no write: -C or -D takes the rest of its bundle, -i included (#5944)",
+		(command) => {
+			expect(targets(command)).toBe("");
+		},
+	);
+
+	it.each(["perl -CSD -i -pe 1 f", "perl -C7 -pi -e1 f", "perl -D -i -pe 1 f"])(
+		"reads %s as writing f once -i stands outside the -C or -D bundle (#5944)",
+		(command) => {
+			expect(targets(command)).toBe("write f /start/f\n");
+		},
+	);
+
 	it("resolves a target through the cwd and the command's own assignments, and leaves an unknown one empty", () => {
 		expect(targets("cd sub && tee x")).toBe("write x /start/sub/x\n");
 		expect(targets('D=/d; cp a "$D/"')).toBe("write $D//a /d/a\n");

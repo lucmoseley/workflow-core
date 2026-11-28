@@ -246,12 +246,7 @@ if ! lander_batch && ! lander_tested && { tg_cmd="$(node "${WFC_PLUGIN_ROOT:-.}"
       echo "pre-commit: no worktree holds this commit's tree alone, so '$tg_cmd' runs in this checkout." >&2
       tg_rc=0
       tg_inplace=1
-      if ! tg_tree="$(git write-tree)"; then
-        echo "pre-commit: git could not write this commit's tree to record the declared test command's run against, before the suite gave a verdict, so this commit is refused." >&2
-        echo "  Commit again once \`git write-tree\` runs in this checkout." >&2
-        exit 2
-      fi
-      tg_out="$(command node "${WFC_PLUGIN_ROOT:-.}"/scripts/queue-run.js --gate --tree "$tg_tree" -- "$tg_cmd" </dev/null)" || tg_rc=$?
+      tg_out="$(command node "${WFC_PLUGIN_ROOT:-.}"/scripts/queue-run.js --gate --tree "$pc_judged" -- "$tg_cmd" </dev/null)" || tg_rc=$?
     fi
     if [ "$tg_rc" -ne 0 ]; then
       printf '%s\n' "$tg_out" >&2
@@ -287,6 +282,6 @@ fi
 
 pc_stamp_dir="$(git rev-parse --absolute-git-dir 2>/dev/null || :)"
 if [ -n "$pc_stamp_dir" ]; then
-  git write-tree >"$pc_stamp_dir/wfc-precommit-stamp" 2>/dev/null ||
+  printf '%s\n' "$pc_judged" >"$pc_stamp_dir/wfc-precommit-stamp" 2>/dev/null ||
     rm -f "$pc_stamp_dir/wfc-precommit-stamp"
 fi

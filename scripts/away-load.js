@@ -422,19 +422,11 @@ function reposUnder(p, root) {
 
 /** @param {ReturnType<typeof paths>} p @param {string} repo */
 function fsck(p, repo) {
+	const args = ["-C", repo, "fsck", "--no-progress", "--no-dangling"];
 	const r = spawnSync(
 		"nice",
-		[
-			"-n",
-			"19",
-			gitBinary(),
-			"-C",
-			repo,
-			"fsck",
-			"--no-progress",
-			"--no-dangling",
-		],
-		gitSpawnOptions({ encoding: "utf8", timeout: FSCK_TIMEOUT_MS }),
+		["-n", "19", gitBinary(), ...args],
+		gitSpawnOptions({ encoding: "utf8", timeout: FSCK_TIMEOUT_MS }, args),
 	);
 	const out = `${r.stdout ?? ""}${r.stderr ?? ""}`.trim();
 	logEvent(p, "fsck", {

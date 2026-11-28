@@ -505,6 +505,21 @@ describe("a finished launch's progress, from its session's acts ledger (#2312)",
 	);
 });
 
+describe("a tick's logged-out seats (#5940)", () => {
+	it("logs a seat once as it logs out and records it in the state", () => {
+		const writes: Tick["state"][] = [];
+		const probes = [{ seat: "/s2", outcome: "logged-out" }];
+		const first = settleOnce(idle("idle"), 0, probes, { writes });
+		expect(
+			first.lines.filter((l) => l.startsWith("/s2: logged out")),
+		).toHaveLength(1);
+		const state = tickWrite(writes);
+		expect(state.loggedOut).toEqual({ "/s2": NOW });
+		const again = settleOnce(idle("idle"), 0, probes, { state });
+		expect(again.lines.some((l) => l.includes("logged out —"))).toBe(false);
+	});
+});
+
 describe("a seat's name (#3732)", () => {
 	it("is a tilde path under the home, else the dir as it is", () => {
 		expect(buildSeatName("/home/u/.claude2", "/home/u")).toBe("~/.claude2");

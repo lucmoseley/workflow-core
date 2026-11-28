@@ -21,9 +21,7 @@ outlive_live() {
 }
 
 if command -v git >/dev/null 2>&1 && [[ -z "${VITEST:-}" ]]; then
-  gc_root="$(gr_root)"
-  rm -f "$gc_root/.git/gc.log"
-  outlive_live git -C "$gc_root" gc --auto
+  outlive_live bash "$here/gc-shared-repo.sh" "$(gr_root)"
 fi
 
 outlive_live node "$here/retire-stale-containers.js"

@@ -33,6 +33,8 @@ const BUDGET_MS = ENTRY_BUDGET_MS.PreToolUse;
 const CALL_MS = 4000;
 // guess, #2798
 const MIN_CALL_MS = 1000;
+// guess, #5943
+const CENSUS_CALL_MS = 15_000;
 
 const ROADMAP = "docs/reference-roadmap.html";
 
@@ -89,9 +91,12 @@ function decide(command, ctx) {
 	return walkVerdict(run.parsed, (cmd) => judge(run, cmd), ctx) ?? null;
 }
 
-/** @param {Run} run */
-const callBudget = (run) =>
-	Math.min(CALL_MS, BUDGET_MS - (run.ctx.now() - run.start));
+/**
+ * @param {Run} run
+ * @param {number} [cap]
+ */
+const callBudget = (run, cap = CALL_MS) =>
+	Math.min(cap, BUDGET_MS - (run.ctx.now() - run.start));
 
 /**
  * @param {Run} run
@@ -530,6 +535,7 @@ In one call, with the comment checked before anything is written: node ${run.ctx
  * @property {string} line
  * @property {(text: string) => boolean} hasLine
  * @property {(ctx: CloseContext, n: number, comment: string, timeoutMs: number) => RefusalRead} read
+ * @property {number} capMs
  * @property {string} opening
  * @property {string} remedy
  */
@@ -542,6 +548,7 @@ const CENSUS_RULE = {
 	line: "a Census line",
 	hasLine: (text) => require("./census-digest.js").hasCensusLine(text),
 	read: (ctx, n, _comment, ms) => ctx.census(n, ms, ctx.tree().root),
+	capMs: CENSUS_CALL_MS,
 	opening: "This close leaves census rows its commits expired",
 	remedy: "each row is re-anchored",
 };
@@ -554,6 +561,7 @@ const LANDING_RULE = {
 	line: "an Unlanded line",
 	hasLine: (text) => require("./unlanded-commits.js").hasUnlandedLine(text),
 	read: (ctx, n, comment, ms) => ctx.landing(n, comment, ms, ctx.tree().root),
+	capMs: CALL_MS,
 	opening: "This close reports work that has not landed",
 	remedy: "they are pushed",
 };
@@ -581,7 +589,7 @@ function judgeRefusalRule(run, close, rule) {
 	if (elsewhere(run, close)) return;
 	const issue = fetchIssue(run, close);
 	const newest = issue?.data ? newestComment(issue.data) : "";
-	const left = callBudget(run);
+	const left = callBudget(run, rule.capMs);
 	if (left < MIN_CALL_MS) {
 		run.ctx.log(
 			`no time left in the guard's budget to read ${rule.reading(at)} — unchecked`,

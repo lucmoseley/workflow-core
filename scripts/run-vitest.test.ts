@@ -4039,6 +4039,20 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 			expect(gitTrimmedIn(dir, "write-tree")).toBe(tree);
 		});
 
+		it("adds a HEAD worktree without checking it out into the index a git hook exports (#5934)", () => {
+			const dir = repoWithDeps();
+			fs.writeFileSync(path.join(dir, "stray"), "staged\n");
+			gitIn(dir, "add", "stray");
+			const staged = gitTrimmedIn(dir, "write-tree");
+			vi.stubEnv("GIT_INDEX_FILE", path.join(dir, ".git", "index"));
+			const made = createIsolated(dir, { pid: 4272 });
+			vi.stubEnv("GIT_INDEX_FILE", undefined);
+			expect(made.error).toBe(null);
+			if (made.dir === null) return;
+			removeIsolated(dir, made.dir, { err: sink() });
+			expect(gitTrimmedIn(dir, "write-tree")).toBe(staged);
+		});
+
 		function declaring(dir: string, links: string[], onDisk: string[]) {
 			fs.mkdirSync(path.join(dir, ".claude"), { recursive: true });
 			fs.writeFileSync(
