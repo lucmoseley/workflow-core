@@ -2,7 +2,7 @@
 
 _wfc_shell_start_warn() {
   local meminfo="${WFC_MEMINFO:-/proc/meminfo}"
-  local floor_mb="${WFC_HEADROOM_FLOOR_MB:-2200}"
+  local floor_mb="${WFC_HEADROOM_FLOOR_MB:-2400}"
   local avail_kb
   avail_kb=$(awk '$1 == "MemAvailable:" { print $2; exit }' "$meminfo" 2>/dev/null)
   case "$avail_kb" in '' | *[!0-9]*) return 0 ;; esac
