@@ -1362,6 +1362,38 @@ describe("Command.writeTargets — every write spelling the guard tier reads (#1
 		},
 	);
 
+	it.each([
+		"perl -pi -e 1 f",
+		"perl '-pi' -e 1 f",
+		'perl "-pi" -e 1 f',
+		"sed -i s/a/b/ f",
+		"sed '-i' s/a/b/ f",
+	])(
+		"reads %s as writing f: a switch word is judged on its text, quoted or not (#5948)",
+		(command) => {
+			expect(targets(command)).toBe("write f /start/f\n");
+		},
+	);
+
+	it.each([
+		"perl '-CSD -i' -pe 1 f",
+		"perl '-D -i' -pe 1 f",
+		"perl '-F, -pi' -e1 f",
+		"perl '-CSD   -pi' -e1 f",
+	])(
+		"reads %s as writing f: perl's -C, -D or -F ends at a space (#5948)",
+		(command) => {
+			expect(targets(command)).toBe("write f /start/f\n");
+		},
+	);
+
+	it.each(["perl '-D x -i' -pe 1 f", "perl '-D\t-i' -pe 1 f"])(
+		"reads %s as no write: -D reads no later -i unless spaces then a dash precede it (#5948)",
+		(command) => {
+			expect(targets(command)).toBe("");
+		},
+	);
+
 	it("resolves a target through the cwd and the command's own assignments, and leaves an unknown one empty", () => {
 		expect(targets("cd sub && tee x")).toBe("write x /start/sub/x\n");
 		expect(targets('D=/d; cp a "$D/"')).toBe("write $D//a /d/a\n");

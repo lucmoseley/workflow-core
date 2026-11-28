@@ -2,7 +2,7 @@ const {
 	carriesVar,
 	isBareSpan,
 	literal,
-	readSentinels,
+	scanSentinels,
 	typedWord,
 } = require("./shell-words.js");
 const {
@@ -218,7 +218,7 @@ const hasDetachedRun = (text, scripts, reread) =>
 function spanIndicesIn(word) {
 	/** @type {number[]} */
 	const found = [];
-	readSentinels(word, (_lit, idx) => {
+	scanSentinels(word, (_lit, idx) => {
 		if (idx !== null) found.push(idx);
 		return { text: "", stepPast: true };
 	});
@@ -229,7 +229,7 @@ function spanIndicesIn(word) {
 function quotedSpanIndices(word, spans) {
 	/** @type {number[]} */
 	const found = [];
-	readSentinels(word, (_lit, idx) => {
+	scanSentinels(word, (_lit, idx) => {
 		const span = idx === null ? undefined : spans[idx];
 		if (idx !== null && (span?.startsWith("'") || span?.startsWith('"')))
 			found.push(idx);
@@ -396,7 +396,7 @@ const TIMED_TEXT = `This suite is WRAPPED IN A SHELL \`timeout\`, which kills it
  * @property {ReturnType<typeof literal>[]} literals
  * @property {string} body
  * @property {import("./shell-parse.js").Parsed} parsedBody
- * @property {ReturnType<typeof readLaunches>} inner
+ * @property {ReturnType<typeof findLaunches>} inner
  * @property {ScriptSource} source
  */
 
@@ -405,7 +405,7 @@ const TIMED_TEXT = `This suite is WRAPPED IN A SHELL \`timeout\`, which kills it
  * @param {Ctx} ctx
  * @param {import("./suite-launch.js").LaunchPorts} launchPorts
  */
-function readLaunches(parsed, ctx, launchPorts) {
+function findLaunches(parsed, ctx, launchPorts) {
 	const { spans } = parsed;
 	/** @param {string} w */
 	const typed = (w) => typedWord(w, spans);
@@ -483,12 +483,12 @@ function readLaunches(parsed, ctx, launchPorts) {
 	 * @param {ScriptRun} script
 	 * @returns {ScriptRead}
 	 */
-	const readScript = (cmd, { run, wordIndices }) => {
+	const parseScriptBody = (cmd, { run, wordIndices }) => {
 		const words = wordIndices.flatMap((i) => cmd.words.slice(i, i + 1));
 		const literals = words.map((w) => literal(w, spans));
 		const body = literals.map((l) => l.text).join(" ");
 		const parsedBody = parseCommand(body);
-		const inner = readLaunches(parsedBody, ctx, launchPorts);
+		const inner = findLaunches(parsedBody, ctx, launchPorts);
 		/** @type {ScriptSource} */
 		const source = {
 			spanIndices: words.flatMap((word) => quotedSpanIndices(word, spans)),
@@ -598,7 +598,7 @@ function readLaunches(parsed, ctx, launchPorts) {
 				if (launch) launches.push({ run, launch });
 			}
 			const scriptRuns = distinctScripts(launches.map(({ run }) => run)).map(
-				(script) => readScript(cmd, script),
+				(script) => parseScriptBody(cmd, script),
 			);
 			for (const { source } of scriptRuns) scripts.push(source);
 			noteDetachers(cmd, launches, scriptRuns);
@@ -724,7 +724,7 @@ function soleQuotedSpanIndex(word, spans) {
 	let bare = "";
 	/** @type {number[]} */
 	const found = [];
-	const { rest } = readSentinels(word, (lit, idx) => {
+	const { rest } = scanSentinels(word, (lit, idx) => {
 		bare += lit;
 		const span = idx === null ? undefined : spans[idx];
 		if (idx !== null && span !== undefined && !isBareSpan(span))
@@ -824,7 +824,7 @@ function decide(command, ctx) {
 		scripts,
 		requoted,
 		detachers,
-	} = readLaunches(parsed, ctx, launchPorts);
+	} = findLaunches(parsed, ctx, launchPorts);
 	const hold = holdHeredocs(command, parsed.heredocLines, requoted.mark);
 	const detached =
 		foundSuite &&
@@ -841,7 +841,7 @@ function decide(command, ctx) {
 	const quiet = { ...ctx, log: () => undefined };
 	/** @param {string} body @returns {string} */
 	const stripScript = (body) => {
-		const inner = readMarked(body, quiet, launchPorts);
+		const inner = parseMarked(body, quiet, launchPorts);
 		return stripDetachment(
 			inner.marked,
 			buildScriptSpanMap(inner.scripts, inner.parsed.spans),
@@ -853,7 +853,7 @@ function decide(command, ctx) {
 	if (detached)
 		fix = unmark(
 			stripDetachment(
-				readMarked(fix, quiet, launchPorts).marked,
+				parseMarked(fix, quiet, launchPorts).marked,
 				buildScriptSpanMap(scripts, spans, (i, span) => {
 					const at = indexAfterDrops(i);
 					return [at, respanned.get(at) ?? span];
@@ -897,11 +897,11 @@ function decide(command, ctx) {
 /**
  * @param {string} text
  * @param {Ctx} ctx
- * @param {Parameters<typeof readLaunches>[2]} launchPorts
+ * @param {Parameters<typeof findLaunches>[2]} launchPorts
  */
-function readMarked(text, ctx, launchPorts) {
+function parseMarked(text, ctx, launchPorts) {
 	const parsed = parseCommand(text);
-	const { detachers, scripts, reread } = readLaunches(parsed, ctx, launchPorts);
+	const { detachers, scripts, reread } = findLaunches(parsed, ctx, launchPorts);
 	return {
 		marked: markDetachers(text, parsed, detachers),
 		parsed,

@@ -53,7 +53,7 @@ const shellExpands = (word) => word.startsWith("~") || isGlobPattern(word);
  * @param {(lit: string, idx: number | null) => { text: string, stepPast: boolean }} onSpan
  * @returns {{ out: string, rest: string }}
  */
-function readSentinels(text, onSpan) {
+function scanSentinels(text, onSpan) {
 	let s = text;
 	let out = "";
 	while (s.includes(QUOTED)) {
@@ -145,25 +145,25 @@ function literal(word, spans) {
 		bare += bareText;
 	};
 	/** @param {string} s @param {boolean} double */
-	const readOn = (s, double) => {
+	const appendDecoded = (s, double) => {
 		const r = parseEscapes(s, double);
 		if (head === null && r.at >= 0) head = seen + r.text.slice(0, r.at);
 		append(r.text, r.bare);
 	};
-	const { rest } = readSentinels(word, (lit, idx) => {
-		readOn(lit, false);
+	const { rest } = scanSentinels(word, (lit, idx) => {
+		appendDecoded(lit, false);
 		const recorded = idx === null ? undefined : spans[idx];
 		if (recorded === undefined) {
 			head ??= seen;
 			return { text: "", stepPast: false };
 		}
 		const span = recorded.slice(1);
-		if (isBareSpan(recorded)) readOn(recorded, false);
+		if (isBareSpan(recorded)) appendDecoded(recorded, false);
 		else if (recorded.charAt(0) === "'") append(span, "\0".repeat(span.length));
-		else readOn(span, true);
+		else appendDecoded(span, true);
 		return { text: "", stepPast: true };
 	});
-	readOn(rest, false);
+	appendDecoded(rest, false);
 	const brace = braceAt(bare);
 	// tsc narrows a closure-written variable to its assigned type, blind to the closures' writes: https://github.com/microsoft/TypeScript/issues/9998
 	const exprHead = /** @type {string | null} */ (head);
@@ -953,7 +953,7 @@ module.exports = {
 	hasExpansion,
 	isBareSpan,
 	isGlobPattern,
-	readSentinels,
+	scanSentinels,
 	literal,
 	runText,
 	carriesVar,

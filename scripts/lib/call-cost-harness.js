@@ -246,7 +246,9 @@ function isExecutable(file) {
  * @returns {string}
  */
 function shellChildOf(name, args, root, cwd) {
-	const [first, ...rest] = args;
+	const script =
+		name === "node" ? args.findIndex((a) => !/^--[\w-]+=/.test(a)) : 0;
+	const [first, ...rest] = script === -1 ? [] : args.slice(script);
 	if (!first) return name;
 	const shown = `${name} ${shownArg(first, root, cwd)}`;
 	if (name !== "node" || path.basename(first) !== RUN_BUDGETED_NAME)

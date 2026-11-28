@@ -112,6 +112,16 @@ def test_analyse_prices_working_samples_apart_from_finished_resident_ones():
     assert result["fb"]["working_own"]["max"] == 600
 
 
+def test_analyse_prices_a_busy_session_as_working_like_prices_working_samples_apart_5936():
+    rows = [
+        {**session_row("fb", "a", 600, 400), "state": "busy"},
+        {**session_row("fb", "b", 230, 0), "state": "idle"},
+    ]
+    result = m.analyse_rows(rows, [], spike_mb=100)
+    assert result["fb"]["working_total"]["n"] == 1
+    assert result["fb"]["working_total"]["max"] == 1000
+
+
 def test_a_torn_last_line_is_dropped_and_counted_against_its_file_not_failing_the_read(
     tmp_path, capsys
 ):
