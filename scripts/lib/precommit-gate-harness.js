@@ -146,7 +146,7 @@ function scriptsInvokedBy(fragment) {
 		.filter((l) => !l.trimStart().startsWith("#"))
 		.join("\n");
 	const re =
-		/\b(?:node|bash|sh)\s+(?:"\$\{WFC_PLUGIN_ROOT:-\.\}"\/)?(scripts\/[\w./-]+)/g;
+		/\b(?:node|bash|sh)(?:\s+--[\w-]+(?:=\S+)?)*\s+(?:"\$\{WFC_PLUGIN_ROOT:-\.\}"\/)?(scripts\/[\w./-]+)/g;
 	const found = new Set(
 		[...stripped.matchAll(re)].map((m) => requiredGroup(m, 1, re)),
 	);

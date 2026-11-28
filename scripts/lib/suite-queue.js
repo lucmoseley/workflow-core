@@ -315,10 +315,21 @@ const RUNNERS = [
 		isRunner: (args) => isNextRunnerLine("build", args),
 		peakMbOf: () => launchChargeMb({ kind: "next-build" }),
 	},
+	{
+		queue: null,
+		isRunner: (args) => isDispatcherLine(args),
+		peakMbOf: () => launchChargeMb({ kind: "precommit-dispatch" }),
+	},
 ];
 
 /** @param {string} args */
 const runnerOf = (args) => RUNNERS.find((r) => r.isRunner(args));
+
+/** @param {string} args */
+const isDispatcherLine = (args) =>
+	/^ *(\S*\/)?node(js)?( +-\S+)* +(\S*\/)?scripts\/precommit-dispatch\.js( |$)/.test(
+		args,
+	);
 
 /**
  * @param {string[]} words
@@ -379,6 +390,38 @@ function readUnmarkedRunners(
 			),
 	);
 	return { runners, unmarked };
+}
+
+/**
+ * #5936
+ * @param {Pick<ClimbOptions, "queueFs" | "alive" | "onUnread" | "ps" | "parentOf">} [options]
+ * @returns {number[]}
+ */
+function readLiveDispatchers({
+	queueFs = fs,
+	alive = pidAlive,
+	onUnread = logDispatchersUnread,
+	ps = readPs,
+	parentOf = readParentOf,
+} = {}) {
+	return readUnmarkedRunners(
+		[defaultQueueDir(), ...peerQueueDirs(defaultQueueDir())],
+		{ queueFs, alive, onUnread, ps, parentOf },
+	)
+		.unmarked.filter(({ args }) => isDispatcherLine(args))
+		.map(({ pid }) => pid);
+}
+
+/**
+ * @param {string} what
+ * @param {unknown} error
+ */
+function logDispatchersUnread(what, error) {
+	require("./arbiter-core.js").logError(
+		"suite-queue.js",
+		error,
+		`${what} unreadable — pre-commit's running dispatchers read as none`,
+	);
 }
 
 /**
@@ -1387,6 +1430,7 @@ module.exports = {
 	readTestsHeldOnWindows,
 	readTestsHeldOnMemory,
 	readQueuesClimbMb,
+	readLiveDispatchers,
 	queuedRunnerPeakMb,
 	gateDenies,
 	peerClimbTurn,

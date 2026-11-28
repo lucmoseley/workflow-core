@@ -16,6 +16,8 @@ const PYTEST_WORKER_MB = 75;
 const NODE_TEST_PEAK_MB = 381;
 // measured 979 MB cold, #4112
 const NEXT_BUILD_PEAK_MB = 979;
+// measured 396 MB, the highest of 11 runs with every gate armed, #5936
+const PRECOMMIT_DISPATCH_PEAK_MB = 400;
 
 // measured 2,045 MB (TypeScript 5) and 1,497 MB (7) cgroup memory.peak, #4849 #4892
 const TSC_PEAKS_MB = new Map([
@@ -35,6 +37,7 @@ const NAMED_MEASURED_FILES = 6;
  *   | { kind: "pytest", workers: number }
  *   | { kind: "node-test" }
  *   | { kind: "next-build" }
+ *   | { kind: "precommit-dispatch" }
  *   | { kind: "tsc", major?: number | null }
  *   | { kind: "lander", files: readonly string[], wholeMb?: number }} Launch
  */
@@ -64,6 +67,8 @@ function chargeMb(launch) {
 			return NODE_TEST_PEAK_MB;
 		case "next-build":
 			return NEXT_BUILD_PEAK_MB;
+		case "precommit-dispatch":
+			return PRECOMMIT_DISPATCH_PEAK_MB;
 		case "tsc":
 			return (
 				(launch.major == null ? undefined : TSC_PEAKS_MB.get(launch.major)) ??

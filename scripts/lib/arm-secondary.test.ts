@@ -354,7 +354,7 @@ function hookCalls(hook: string) {
 	const read = (re: RegExp) => [...code.matchAll(re)].map((m) => m[1]);
 	return {
 		scripts: read(
-			/\b(?:node|bash|sh|python3)\s+(?:"\$\{WFC_PLUGIN_ROOT:-\.\}"\/)?(scripts\/[\w./-]+\.(?:js|sh|py))\b/g,
+			/\b(?:node|bash|sh|python3)(?:\s+--[\w-]+(?:=\S+)?)*\s+(?:"\$\{WFC_PLUGIN_ROOT:-\.\}"\/)?(scripts\/[\w./-]+\.(?:js|sh|py))\b/g,
 		),
 		labels: read(
 			/\b(?:staged_gate|tool_gate|gate_[a-z_]+)[ \t]+([a-z][\w-]*)/g,

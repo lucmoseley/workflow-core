@@ -34,7 +34,8 @@ case "${1-}" in
   --gates=merge | --gates=batch | --gates=tested) wfc_gates="${1#--gates=}" ;;
 esac
 
-node "${WFC_PLUGIN_ROOT:-.}"/scripts/precommit-dispatch.js "$@" || exit "$?"
+# measured 508-526 MB peak PSS without it, 271-396 MB with it, #5936
+node --max-semi-space-size=4 "${WFC_PLUGIN_ROOT:-.}"/scripts/precommit-dispatch.js "$@" || exit "$?"
 
 if [ "$wfc_gates" = merge ]; then
   exit 0

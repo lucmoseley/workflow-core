@@ -142,6 +142,7 @@ interface Machine {
 	states?: Record<string, string>;
 	windowsMb?: number;
 	queueUnreadable?: boolean;
+	psPath?: string;
 }
 
 const WHOLE_LANDER: Lander = { pid: process.pid, chargeMb: 1150 };
@@ -170,6 +171,7 @@ const machineEnv = (m: Machine = {}) => {
 		typechecks = [],
 		states = {},
 		windowsMb,
+		psPath,
 	} = m;
 	const host = writeHostRepo(dir, hostConfig);
 	const minuteLog = path.join(dir, "memwatch-minute.jsonl");
@@ -187,7 +189,7 @@ const machineEnv = (m: Machine = {}) => {
 		MEMWATCH_MINUTE_LOG: minuteLog,
 		...buildIsolatedEnv(dir, { landers, gates, heldRuns, typechecks }),
 		WFC_MEMINFO: meminfo(mb),
-		WFC_PS: ps(psLines, { fails: psFails }),
+		WFC_PS: psPath ?? ps(psLines, { fails: psFails }),
 		WFC_CLAUDE_BIN: claude(sessions, { raw: agentsRaw, cwd: host, states }),
 		WFC_PROC: writeProcRoot(dir, { pss, parents, cwds, environs }),
 		WFC_REAP_SCRIPT: writeReapScript(dir, reaped, {
@@ -544,6 +546,89 @@ describe("the gate-seat reserve (#5274, spec #5273 §2)", () => {
 				`− ${PAIR} pool − ${WHOLE_LANDER.chargeMb} lander − 1800 gate seat − ${FLOOR} floor`,
 			),
 		);
+	});
+});
+
+describe("pre-commit's dispatcher reserve (#5936)", () => {
+	const Peak = launchChargeMb({ kind: "precommit-dispatch" });
+	const Dispatch = "node ./scripts/precommit-dispatch.js";
+	const big = {
+		mb: 3000 + HELD + PAIR,
+		sessions: [SELF, GROWN],
+		pss: GROWN_PSS,
+	};
+	const twoFormatPs = (rows: [number, string][]) => {
+		const p = path.join(dir, "ps-two-format");
+		const lines = (rss: string) =>
+			rows.map(([pid, args]) => `${pid} ${rss}${args}`).join("\n");
+		fs.writeFileSync(
+			p,
+			`#!/bin/sh\ncase "$*" in\n*rss=*) cat <<'END'\n${lines("1000 ")}\nEND\n;;\n*) cat <<'END'\n${lines("")}\nEND\n;;\nesac\n`,
+			{ mode: 0o755 },
+		);
+		return p;
+	};
+
+	it("holds nothing while no dispatcher runs", () => {
+		const { json } = run({ ...big, psPath: twoFormatPs([[701, "claude"]]) });
+		expect(json.dispatcherMb).toBe(0);
+	});
+
+	it("holds a running dispatcher's peak less its tree's PSS, and says so", () => {
+		const without = run(big).json;
+		const running = {
+			...big,
+			psPath: twoFormatPs([
+				[9200, Dispatch],
+				[9201, "git rev-parse HEAD"],
+			]),
+			pss: { ...GROWN_PSS, "9200": mbKb(150), "9201": mbKb(20) },
+			parents: { "9201": "9200" },
+		};
+		const { json } = run(running);
+		const { stdout } = run({ ...running, json: false });
+		expect(json.dispatcherMb).toBe(Peak - 170);
+		expect(json.budgetMb).toBe(without.budgetMb - (Peak - 170));
+		expect(json.reason).toMatch(
+			new RegExp(
+				`holding ${Peak - 170} MB for pre-commit's running dispatchers`,
+			),
+		);
+		expect(stdout).toMatch(
+			new RegExp(`− ${Peak - 170} pre-commit − ${FLOOR} floor`),
+		);
+	});
+
+	it("sums the dispatchers running at once, each floored at nothing", () => {
+		const { json } = run({
+			...big,
+			psPath: twoFormatPs([
+				[9200, Dispatch],
+				[9300, `node --max-semi-space-size=4 ${Dispatch.slice(5)}`],
+				[9400, Dispatch],
+			]),
+			pss: {
+				...GROWN_PSS,
+				"9200": mbKb(100),
+				"9300": mbKb(200),
+				"9400": mbKb(Peak + 50),
+			},
+		});
+		expect(json.dispatcherMb).toBe(Peak - 100 + Peak - 200);
+	});
+
+	it("holds nothing for a dispatcher that has exited, or one a test run started", () => {
+		const { json } = run({
+			...big,
+			psPath: twoFormatPs([
+				[9200, Dispatch],
+				[9500, "node /r/node_modules/.bin/vitest run"],
+				[9501, Dispatch],
+			]),
+			pss: { ...GROWN_PSS, "9501": mbKb(20) },
+			parents: { "9501": "9500" },
+		});
+		expect(json.dispatcherMb).toBe(0);
 	});
 });
 
@@ -1872,6 +1957,7 @@ describe("selectionAdmission, pick-next.js's readings and verdict", () => {
 				gates: readLiveGateSeats(),
 				heldRuns,
 				typechecks: readLiveTypechecks({ unreadMb: () => 0 }),
+				dispatchers: [],
 				testsHeld: 0,
 			},
 		});
