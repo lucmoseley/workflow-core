@@ -2767,6 +2767,7 @@ function bareTargets(skip, ws, add) {
  * @typedef {{ takesWord: boolean, givesProgram: boolean, inPlace: boolean }} LongOption
  * @typedef {{ inPlace: boolean, givesProgram: boolean, takesNext: boolean }} OptionRead
  * @typedef {{ takesWord: string, takesRest: string, takesDigits: string,
+ *   takesModule: string,
  *   givesProgram: string, permutes: boolean,
  *   long: Map<string, LongOption> }} EditorSyntax
  */
@@ -2779,6 +2780,7 @@ const SED_SYNTAX = {
 	takesWord: "efl",
 	takesRest: "i",
 	takesDigits: "",
+	takesModule: "",
 	givesProgram: "ef",
 	permutes: true,
 	long: new Map([
@@ -2810,6 +2812,7 @@ const PERL_SYNTAX = {
 	takesWord: "eEI",
 	takesRest: "CDFimMx",
 	takesDigits: "0l",
+	takesModule: "d",
 	givesProgram: "eE",
 	permutes: false,
 	long: new Map(),
@@ -2878,6 +2881,8 @@ function parseBundle(syntax, w) {
 			break;
 		}
 		if (syntax.takesRest.includes(ch)) break;
+		if (syntax.takesModule.includes(ch) && /^t?[:=]/.test(w.slice(i + 1)))
+			break;
 		if (syntax.takesDigits.includes(ch)) i = digitsEnd(w, i) - 1;
 	}
 	return read;

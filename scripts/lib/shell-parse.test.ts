@@ -1333,6 +1333,9 @@ describe("Command.writeTargets — every write spelling the guard tier reads (#1
 		["perl -0777pi -e1 f", "write f /start/f\n"],
 		["perl -0x1Fpi -e1 f", "write f /start/f\n"],
 		["perl -lpi -e1 f", "write f /start/f\n"],
+		["perl -d:Trace -pi -e 1 f", "write f /start/f\n"],
+		["perl -dt=Trace -i -pe 1 f", "write f /start/f\n"],
+		["perl -dpi -e 1 f", "write f /start/f\n"],
 		["perl -i -pe 1 f -n", "write f /start/f\nwrite -n /start/-n\n"],
 	])(
 		"reads %s as writing only its file operands, never its program",
