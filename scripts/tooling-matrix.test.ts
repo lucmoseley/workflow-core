@@ -91,13 +91,21 @@ interface Probe {
 	source: string;
 }
 
-function expectVerdicts(rule: string, fires: Probe[], silent: Probe[]): void {
+function expectVerdicts(
+	rule: string,
+	fires: Probe[],
+	silent: Probe[],
+	perFire?: number,
+): void {
 	const found = biomeDiagnostics(
 		Object.fromEntries([...fires, ...silent].map((c) => [c.probe, c.source])),
 	).filter((d) => d.category === rule);
 	const at = (p: string) => found.filter((d) => d.location?.path === p);
-	for (const { label, probe } of fires)
+	for (const { label, probe } of fires) {
 		expectRefusedAtError(at(probe), rule, `${label} is refused`);
+		if (perFire !== undefined)
+			expect(at(probe), `${label} is refused once`).toHaveLength(perFire);
+	}
 	for (const { label, probe } of silent)
 		expect(at(probe), `${label} passes`).toEqual([]);
 }
@@ -563,7 +571,7 @@ describe("§W — Biome's effective rule set is wider than biome.json", () => {
 				source: "export const row = (n: number) => ({ n });\n",
 			},
 		];
-		expectVerdicts("plugin", fireCases, silentCases);
+		expectVerdicts("plugin", fireCases, silentCases, 1);
 	});
 });
 
