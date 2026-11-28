@@ -150,6 +150,15 @@ function tableRepo() {
 	return { git, table, commit };
 }
 
+const row = (job: string, exemplar = "a.js") =>
+	`| ${job} | \`${job}\` | \`${exemplar}\` | §0 | Standards axis criterion |`;
+
+const primitivesSection = (stdout: string) =>
+	stdout.slice(
+		stdout.indexOf("## Primitives"),
+		stdout.indexOf("## Closed tickets"),
+	);
+
 describe("morning-review-filing.js (#2011, #5148)", () => {
 	it("has no WSL currency section where the checker SKIPs: not WSL (#4082)", async () => {
 		seed([]);
@@ -257,10 +266,7 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 		);
 		const r = await file({ dryRun: true });
 		expect(r.status).toBe(0);
-		const section = r.stdout.slice(
-			r.stdout.indexOf("## Primitives"),
-			r.stdout.indexOf("## Closed tickets"),
-		);
+		const section = primitivesSection(r.stdout);
 		expect(section).toMatch(/### acme\/wfc\n\n`primitives: /);
 		expect(section).toContain(
 			`2. acme/wfc — local row rewritten (Exemplar): \`'cli-args.js'\` — job \`Argv\` — ${sha}\n3. acme/wfc — local row added: \`'now()'\` — job \`Clock\` — ${sha}\n`,
@@ -270,8 +276,6 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 	it("lists a table change once, at its authoring commit, not again at a merge that carries it (#5957)", async () => {
 		seed([]);
 		const { git, table, commit } = tableRepo();
-		const row = (job: string, exemplar = "a.js") =>
-			`| ${job} | \`${job}\` | \`${exemplar}\` | §0 | Standards axis criterion |`;
 		const jobs = ["First", "Second", "Third", "Fourth"];
 		commit(table(...jobs.map((j) => row(j))), ago(30));
 		git(["checkout", "-q", "-b", "side"]);
@@ -290,10 +294,7 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 		git(["merge", "-q", "--ff-only", "side"]);
 		const r = await file({ dryRun: true });
 		expect(r.status).toBe(0);
-		const section = r.stdout.slice(
-			r.stdout.indexOf("## Primitives"),
-			r.stdout.indexOf("## Closed tickets"),
-		);
+		const section = primitivesSection(r.stdout);
 		expect(section.match(/row rewritten/g)).toHaveLength(2);
 		expect(section).toContain(`job \`First\` — ${onMain}`);
 		expect(section).toContain(`job \`Fourth\` — ${onSide}`);
@@ -497,8 +498,6 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 
 	describe("an event readable only after a window's reads (#3827)", () => {
 		afterEach(() => vi.useRealTimers());
-		const row = (primitive: string) =>
-			`| ${primitive} | \`${primitive}\` | \`a.js\` | §0 | Standards axis criterion |`;
 
 		it("puts a commit stamped before a window's end that reaches HEAD after it in the next review only", async () => {
 			seed([]);
