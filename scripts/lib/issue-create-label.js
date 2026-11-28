@@ -717,11 +717,6 @@ function judgeEdit(run, cmd, args, repo) {
 	const [added] = pairsIn(edit.labels).filter((c) => !c.when);
 	if (added) denyPair(run, cmd.segment, "adds", added);
 	const noun = nounOf(edit);
-	if (edit.removeHidden)
-		open(
-			run.ctx,
-			`could not read a --remove-label value on a gh issue edit — ${noun} allowed unchecked`,
-		);
 	if (edit.unreadable) open(run.ctx, unreadNumber(noun));
 	if (edit.repoHidden)
 		open(
@@ -764,18 +759,24 @@ function judgeEditNumber(run, cmd, edit, [i, word]) {
 			run.ctx,
 			`could not tell which directory a gh issue edit runs in — #${ref.number}'s ${noun} allowed unchecked`,
 		);
+	const bodyUnread = isHumanRelabel(edit) && !edit.body.given;
 	const held = fetchIssue(run, cmd, ref.number, repo);
 	if (held === null)
 		return open(
 			run.ctx,
-			`could not fetch #${ref.number}'s ${isHumanRelabel(edit) && !edit.body.given ? "body and labels" : "labels"} for a ${noun} — relabel allowed unchecked`,
+			`could not fetch #${ref.number}'s ${bodyUnread ? "body and labels" : "labels"} for a ${noun} — relabel allowed unchecked`,
 		);
-	if (isHumanRelabel(edit) && !edit.body.given)
+	if (bodyUnread)
 		judgeHumanText(
 			run,
 			cmd.segment,
 			held.body,
 			`${APPLIES_HUMAN}${ref.number}`,
+		);
+	if (edit.removeHidden)
+		return open(
+			run.ctx,
+			`could not read a --remove-label value on a gh issue edit — #${ref.number}'s label pair allowed unchecked`,
 		);
 	judgeEditPair(run, cmd.segment, edit, { ...held, number: ref.number });
 }
@@ -898,6 +899,12 @@ function scanEdit(run, args, repo) {
 }
 
 /**
+ * @param {unknown} n
+ * @returns {n is string}
+ */
+const isLabelName = (n) => typeof n === "string";
+
+/**
  * @param {Run} run
  * @param {Command} cmd
  * @param {string} number
@@ -916,8 +923,9 @@ function fetchIssue(run, cmd, number, repo) {
 		const { body, labels } =
 			/** @type {{ body?: unknown, labels?: unknown }} */ (got ?? {});
 		if (typeof body !== "string" || !Array.isArray(labels)) return null;
+		/** @type {unknown[]} */
 		const names = labels.map((l) => l?.name);
-		if (!names.every((n) => typeof n === "string")) return null;
+		if (!names.every(isLabelName)) return null;
 		return { body: trimEndRun(body, "\n"), labels: names };
 	} catch {
 		return null;

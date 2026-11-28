@@ -2054,10 +2054,19 @@ describe("a contradicted label pair (#5935)", () => {
 				{ labels: { 12: ["kind:spec"] } },
 			),
 		).toBe("allow");
-		expect(calls).toEqual([]);
 		expect(readFaults()).toEqual([
-			"could not read a --remove-label value on a gh issue edit — relabel allowed unchecked",
+			"could not read a --remove-label value on a gh issue edit — #12's label pair allowed unchecked",
 		]);
+	});
+
+	it("still judges a takes:human body beside a --remove-label it cannot read", () => {
+		expect(
+			verdict(
+				'gh issue edit 12 --add-label takes:human --remove-label "$OLD"',
+				shared,
+				{ body: "Fill the gaps." },
+			),
+		).toBe("deny");
 	});
 
 	it("fails open, recorded, on a view whose labels are not names", () => {
