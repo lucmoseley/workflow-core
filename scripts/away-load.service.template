@@ -18,9 +18,9 @@ TimeoutStartSec=6h
 Restart=always
 # Untraced: past memwatch's minute, so a restart reads a fresh reading.
 RestartSec=60
-# Against the manager's default of 200, which made this 56 MiB process
-# earlyoom's first kill, freeing nothing (#5929, as #4130). Its holders and busy
-# loops inherit it; the memory they hold is Windows', not the guest's.
+# Against the manager's default of 200, which ranks it first in earlyoom's order
+# (#5929). Its holders and busy loops inherit it; the memory they hold is
+# Windows', not the guest's.
 OOMScoreAdjust=0
 
 [Install]
