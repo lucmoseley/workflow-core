@@ -485,7 +485,7 @@ function checkContainer(iss, own, children, raise) {
 			"WARN",
 			"UNMARKED-CONTAINER",
 			`${children} open child(ren) but no takes:children`,
-			"label it takes:children if nothing here is workable itself",
+			"label it takes:children if nothing here is workable itself; else re-root each child under this issue's own parent (link-sub-issue.sh <parent> <child> --replace-parent) or make it standalone, with a blocked_by edge where this issue waits on it (#5915)",
 		);
 }
 

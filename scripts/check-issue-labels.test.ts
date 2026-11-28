@@ -971,6 +971,8 @@ describe("a stale takes:children", () => {
 		expect(r.status).toBe(0);
 		expect(r.out).toContain("UNMARKED-CONTAINER");
 		expect(r.out).toContain("#230");
+		expect(r.out).toContain("label it takes:children");
+		expect(r.out).toContain("--replace-parent) or make it standalone");
 	});
 
 	it("stays silent on a map, which is never a container", async () => {
