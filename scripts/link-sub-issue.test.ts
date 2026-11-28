@@ -48,6 +48,7 @@ interface Gh {
 	lag?: number;
 	state?: string;
 	states?: Record<string, string>;
+	labels?: Record<string, string[]>;
 	graph?: Record<string, { blockedBy?: Row[]; subIssues?: Row[] }>;
 	graphFails?: boolean;
 }
@@ -97,6 +98,9 @@ const issue = /^repos\\/(.+)\\/issues\\/(\\d+)$/.exec(argv[1] ?? "");
 const stated = issue && (g.states[issue[1] + "#" + issue[2]] ?? g.states[issue[2]]);
 if (issue && argv.includes(".state") && stated !== undefined)
 	serveHandlerAnswer(buildJqLines(stated));
+const labelled = issue && g.labels[issue[2]];
+if (labelled && argv.includes(".labels[].name"))
+	serveHandlerAnswer(buildJqLines(...labelled));
 const ided = issue && g.ids[issue[1] + "#" + issue[2]];
 if (ided && argv.includes(".id")) serveHandlerAnswer(buildJqLines(ided));
 const read = answerLinkRead(argv, g.reads);
@@ -123,6 +127,7 @@ const stubGh = (g: Gh) => {
 			ids: g.ids ?? {},
 			reads,
 			states: g.states ?? {},
+			labels: g.labels ?? {},
 			graph: g.graph ?? {},
 			graphFails: g.graphFails ?? false,
 		}),
@@ -458,6 +463,39 @@ describe("a child in another repo (#5618)", () => {
 	});
 });
 
+describe("a parent worked on itself (#5915)", () => {
+	it.each([
+		[["takes:implement", "kind:ticket"], "takes:implement"],
+		[["takes:wayfinder", "wayfinder:prototype"], "takes:wayfinder"],
+	])(
+		"refuses an open child under %j, POSTing nothing",
+		async (labels, takes) => {
+			const r = await run(["40", "63"], { labels: { "40": labels } });
+			expect(r.status).toBe(1);
+			expect(r.stderr).toContain(`#40 is ${takes}, worked on itself`);
+			expect(r.stderr).toContain("Link #63 under #40's own parent instead");
+			expect(readPosts()).toEqual([]);
+		},
+	);
+
+	it("links a closed child under it, which holds nothing back", async () => {
+		const r = await run(["40", "63"], {
+			labels: { "40": ["takes:implement"] },
+			states: { "63": "closed" },
+			children: ["63"],
+		});
+		expect(r.status, r.stderr).toBe(0);
+	});
+
+	it("links under a map, which takes children", async () => {
+		const r = await run(["40", "63"], {
+			labels: { "40": ["takes:wayfinder", "wayfinder:map"] },
+			children: ["63"],
+		});
+		expect(r.status, r.stderr).toBe(0);
+	});
+});
+
 describe("the --json outcome (#5096)", () => {
 	it.each([
 		["self", ["40", "40"], {}, 3],
@@ -467,6 +505,12 @@ describe("the --json outcome (#5096)", () => {
 		["other", ["40", "63"], { post: "err" }, 1],
 		["unlisted", ["40", "63"], { children: [] }, 1],
 		["closed-parent", ["40", "63"], { states: { "40": "closed" } }, 1],
+		[
+			"worked-parent",
+			["40", "63"],
+			{ labels: { "40": ["takes:implement"] } },
+			1,
+		],
 	] as const)(
 		"names the reason %s, printing one JSON object and nothing on stderr",
 		async (reason, args, g, code) => {
