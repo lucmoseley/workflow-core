@@ -195,15 +195,18 @@ serveAnswer(
 		);
 		arms.unshift(`  graphql) exec node ${shellQuote(file)} "$@" ;;`);
 	}
-	const repoArms = Object.entries(checkoutRepos).map(
-		([at, repo]) =>
-			`    ${shellQuote(`${at}/`)}*) key="\${key%%"$ph"*}"${shellQuote(repo)}"\${key#*"$ph"}" ;;`,
-	);
+	const repoArms = Object.entries(checkoutRepos)
+		.map(([at, repo]) => [fs.realpathSync(at), repo] as const)
+		.sort(([a], [b]) => b.length - a.length)
+		.map(
+			([at, repo]) =>
+				`    ${shellQuote(`${at}/`)}*) key="\${key%%"$placeholder"*}"${shellQuote(repo)}"\${key#*"$placeholder"}" ;;`,
+		);
 	const resolveRepo =
 		repoArms.length === 0
 			? ""
-			: `  ph='{owner}/{repo}'
-  case "$key" in *"$ph"*)
+			: `  placeholder='{owner}/{repo}'
+  case "$key" in *"$placeholder"*)
     case "$PWD/" in
 ${repoArms.join("\n")}
     esac ;;

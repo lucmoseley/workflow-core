@@ -91,14 +91,29 @@ it("resolves {owner}/{repo} to the repo of the checkout gh runs in, leaving it l
 		},
 		{ checkoutRepos: { [a]: "o/a" } },
 	);
-	const at = (cwd: string) =>
+	const answerIn = (cwd: string) =>
 		spawnSync(
 			gh,
 			["api", "repos/{owner}/{repo}/issues", "-X", "GET", "-f", "state=open"],
 			{ cwd, encoding: "utf8" },
 		).stdout;
-	expect(at(path.join(a, "sub"))).toBe("a");
-	expect(at(path.join(dir, "ab"))).toBe("unresolved");
+	expect(answerIn(path.join(a, "sub"))).toBe("a");
+	expect(answerIn(path.join(dir, "ab"))).toBe("unresolved");
+});
+
+it("routes a call on its own command when its --body quotes another call's", () => {
+	const { gh } = stubGhRoutes(dir, {
+		"issue view 2 *": printed("view"),
+		"issue create *": printed("create"),
+	});
+	const r = call(
+		gh,
+		"issue",
+		"create",
+		"--body",
+		"failed: issue view 2 --json body",
+	);
+	expect(r.stdout).toBe("create");
 });
 
 it("fails a call no key matches, naming it", () => {

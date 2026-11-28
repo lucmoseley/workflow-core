@@ -4,6 +4,8 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { buildAgentsBranch } from "./lib/agents-stop-fake";
+import { writeClaudeStub } from "./lib/claude-stub";
 import {
 	printed,
 	type RouteAnswer,
@@ -111,6 +113,8 @@ function stubGh(extra: Record<string, RouteAnswer>) {
 		"repos/o/a/issues/8": printed("closed\n"),
 		[`${BODY_READ} --jq .body`]: printed(GATED),
 		[BODY_READ]: printed(JSON.stringify({ body: GATED })),
+	};
+	const fallbacks: Record<string, RouteAnswer> = {
 		"issue create *": printed("https://github.com/o/core/issues/77\n"),
 		"issue comment *": printed(),
 		"label create *": printed(),
@@ -119,7 +123,7 @@ function stubGh(extra: Record<string, RouteAnswer>) {
 	};
 	return stubGhRoutes(
 		dir,
-		{ ...base, ...extra },
+		{ ...base, ...extra, ...fallbacks },
 		{
 			log: at("gh.log"),
 			checkoutRepos: {
@@ -146,8 +150,7 @@ async function run(
 ) {
 	const issueBody = fakeIssueBody(dir, GATED);
 	const core = at("home", "core");
-	const oracle = at("claude");
-	fs.writeFileSync(oracle, "#!/bin/sh\necho '[]'\n", { mode: 0o755 });
+	const oracle = writeClaudeStub(at("claude"), [buildAgentsBranch([])]);
 	const r = await runInProcessAsync(SCRIPT, args, {
 		cwd: core,
 		env: {
