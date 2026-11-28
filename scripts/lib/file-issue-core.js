@@ -16,6 +16,10 @@ const {
 const { readSubIssues } = require("./issue-tree.js");
 const { fromEnv } = require("./session-id.js");
 const { takesLabel, takesRefusal } = require("./takes-label.js");
+const {
+	selfWorkedRefusal,
+	selfWorkedTakes,
+} = require("./self-worked-parent.js");
 const { URGENT_LABEL, isPassingDown } = require("./urgent-label.js");
 const {
 	gateRuleHandover,
@@ -624,12 +628,12 @@ function* readAncestors(ports, repo, issue) {
 function openAncestorRemedy(ports, repo, issue) {
 	try {
 		for (const up of readAncestors(ports, repo, issue))
-			if (up.state === "open")
+			if (up.state === "open" && !selfWorkedTakes(up.labels))
 				return `Its nearest open ancestor is #${up.number} (${up.title}): --parent ${up.number}, or --standalone "<why>".`;
 	} catch (e) {
 		return `Its ancestors could not be read (${parseErrLine(e)}): place it under an open issue, or --standalone "<why>".`;
 	}
-	return `No ancestor of #${issue.number} in ${repo} is open: place it under another open issue, or --standalone "<why>".`;
+	return `No ancestor of #${issue.number} in ${repo} is open and takes children: place it under another open issue, or --standalone "<why>".`;
 }
 
 /**
@@ -678,6 +682,12 @@ function readParent(io, ports, { repo, number, labels }) {
 	if (parent.state !== "open")
 		return io.fail(
 			`#${number} is ${parent.state} — a child filed under it drops off every map (#3637). ${openAncestorRemedy(ports, repo, parent)} Nothing filed.`,
+			2,
+		);
+	const worked = selfWorkedTakes(parent.labels);
+	if (worked)
+		return io.fail(
+			`${selfWorkedRefusal(number, worked, openAncestorRemedy(ports, repo, parent))} Nothing filed.`,
 			2,
 		);
 	const carrier =
