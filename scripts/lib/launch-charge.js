@@ -16,7 +16,7 @@ const PYTEST_WORKER_MB = 75;
 const NODE_TEST_PEAK_MB = 381;
 // measured 979 MB cold, #4112
 const NEXT_BUILD_PEAK_MB = 979;
-// measured 462 MB, the highest of 78 real commits, rounded up, #5950
+// measured 462 MB, rounded up, #5950
 const PRECOMMIT_DISPATCH_PEAK_MB = 500;
 
 // measured 2,045 MB (TypeScript 5) and 1,497 MB (7) cgroup memory.peak, #4849 #4892
