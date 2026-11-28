@@ -560,14 +560,14 @@ function inputReaders(snap, rels) {
  * @param {string} root
  * @param {Record<string, { digest: string }>} guards
  * @param {number} n
- * @param {Pick<CensusReadOpts, "ceiling">} [opts]
+ * @param {Pick<CensusReadOpts, "ceiling"> & { since: string }} opts
  * @returns {string[]}
  */
 function readRowsExpiredByTicket(
 	root,
 	guards,
 	n,
-	{ ceiling = NO_CEILING } = {},
+	{ since, ceiling = NO_CEILING },
 ) {
 	const rels = Object.keys(guards);
 	if (rels.length === 0) return [];
@@ -589,6 +589,8 @@ function readRowsExpiredByTicket(
 		"log",
 		"-E",
 		`--grep=${bareCitationGrep(n)}`,
+		// #5947
+		`--since=${since}`,
 		"--format=%H",
 		"HEAD",
 	])
@@ -654,10 +656,14 @@ const hasCensusLine = (text) => hasLine(text, "Census", "\\S");
 /**
  * @param {string} root
  * @param {number} n
- * @param {Pick<CensusReadOpts, "ceiling">} [opts]
+ * @param {Pick<CensusReadOpts, "ceiling"> & { since: string }} opts
  * @returns {string[]}
  */
 function readExpiredRows(root, n, opts) {
+	if (Number.isNaN(Date.parse(opts.since)))
+		throw new Error(
+			`#${n} gives no creation time to bound its commit walk (${opts.since || "none"})`,
+		);
 	const bytes = readCommittedBytes(root, DEFAULT_ANCHORS, "HEAD", {
 		...opts,
 		disk: false,
