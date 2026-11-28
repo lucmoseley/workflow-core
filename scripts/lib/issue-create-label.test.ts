@@ -56,6 +56,7 @@ interface Gh {
 	body?: string;
 	bodies?: Record<string, string>;
 	maps?: unknown;
+	labels?: Record<string, string[]>;
 	fail?: boolean;
 	absent?: boolean;
 }
@@ -76,8 +77,10 @@ const ghPort = (setup: Gh) => (args: string[], cwd: string) => {
 		const text = typeof maps === "string" ? maps : JSON.stringify(maps ?? []);
 		return ghFake(answering(MAP_LIST, text))(args);
 	}
-	const body = setup.bodies?.[args[2] ?? ""] ?? setup.body ?? "";
-	return ghFake(answering(ISSUE_BODY, `${body}\n`))(args);
+	const n = args[2] ?? "";
+	const body = setup.bodies?.[n] ?? setup.body ?? "";
+	const labels = (setup.labels?.[n] ?? []).map((name) => ({ name }));
+	return ghFake(answering(ISSUE_BODY, JSON.stringify({ body, labels })))(args);
 };
 
 const run = (
@@ -1767,7 +1770,7 @@ describe("the edit route (mantahostels#3555)", () => {
 		expect(
 			verdict("gh issue edit '#12' --add-label takes:human", shared, e),
 		).toBe("deny");
-		expect(calls[0]).toMatch(/^issue view 12 --json body /);
+		expect(calls[0]).toMatch(/^issue view 12 --json body,labels /);
 		calls.length = 0;
 		expect(
 			verdict("gh issue edit 12/ --add-label takes:human", shared, e),
@@ -1852,7 +1855,7 @@ describe("the edit route (mantahostels#3555)", () => {
 		expect(calls.map((c) => c.split(" --json")[0])).toEqual(["issue view 5"]);
 	});
 
-	it("reads an inline --body the same edit writes, and fetches nothing", () => {
+	it("reads an inline --body the same edit writes, fetching only for the labels it lands among", () => {
 		const e = env({ body: errand });
 		expect(
 			verdict(
@@ -1868,7 +1871,9 @@ describe("the edit route (mantahostels#3555)", () => {
 				env({ body: "no line" }),
 			),
 		).toBe("allow");
-		expect(calls).toEqual([]);
+		expect(calls.map((c) => c.split(" (in")[0])).toEqual([
+			"issue view 12 --json body,labels",
+		]);
 	});
 
 	it.each([
@@ -1943,6 +1948,141 @@ describe("the edit route (mantahostels#3555)", () => {
 		expect(
 			readFaults().filter((f) => /relabel allowed unchecked/.test(f)),
 		).toHaveLength(1);
+	});
+});
+
+describe("a contradicted label pair (#5935)", () => {
+	const SpecWhy =
+		"takes:implement on a kind:spec — a spec is a parent document, not a unit of work";
+	const create = (labels: string) =>
+		`gh issue create --title x --body y ${labels}`;
+
+	it("denies a create carrying both labels of a row, naming both and the why", () => {
+		const call = create("--label kind:spec --label takes:implement");
+		expect(readDenyReason(call)).toContain(SpecWhy);
+		expect(readDenyReason(call)).toContain("Nothing changed");
+		expect(calls).toEqual([]);
+		expect(
+			verdict(
+				"gh api --method POST repos/o/r/issues -f title=x -f body=y -f 'labels[]=kind:spec' -f 'labels[]=takes:implement'",
+			),
+		).toBe("deny");
+	});
+
+	it("allows kind:spec with takes:to-tickets, and a new map with takes:children", () => {
+		expect(verdict(create("--label kind:spec --label takes:to-tickets"))).toBe(
+			"allow",
+		);
+		expect(
+			verdict(create("--label wayfinder:map --label takes:children"), shared, {
+				maps: [],
+			}),
+		).toBe("allow");
+	});
+
+	it("denies a relabel completing a pair with a label the issue already carries", () => {
+		const e: Gh = { labels: { 12: ["kind:spec"] } };
+		const call = "gh issue edit 12 --add-label takes:implement";
+		expect(readDenyReason(call, e)).toContain(
+			"leaves #12 carrying a contradicted label pair",
+		);
+		expect(readDenyReason(call, e)).toContain(SpecWhy);
+		expect(
+			verdict("gh issue edit 13 --add-label kind:spec", shared, {
+				labels: { 13: ["takes:implement"] },
+			}),
+		).toBe("deny");
+		expect(readFaults()).toEqual([]);
+	});
+
+	it("allows the relabel that removes the other label in the same edit", () => {
+		expect(
+			verdict(
+				"gh issue edit 12 --add-label takes:implement --remove-label kind:spec",
+				shared,
+				{ labels: { 12: ["kind:spec"] } },
+			),
+		).toBe("allow");
+	});
+
+	it("denies takes:human onto a manual-finding whose body names an act", () => {
+		const errand = `**Outside Claude Code:** email the hostel.${CLOSE}`;
+		expect(
+			readDenyReason("gh issue edit 12 --add-label takes:human", {
+				body: errand,
+				labels: { 12: ["manual-finding"] },
+			}),
+		).toContain("a full manual-sync run discharges it");
+	});
+
+	it("allows takes:children onto a map, recording that its open children went unread", () => {
+		expect(
+			verdict("gh issue edit 12 --add-label takes:children", shared, {
+				labels: { 12: ["wayfinder:map"] },
+			}),
+		).toBe("allow");
+		expect(readFaults()).toEqual([
+			"takes:children with wayfinder:map on #12 turns on its open children, which a relabel does not read — allowed unchecked",
+		]);
+	});
+
+	it("fails open, recorded, where the issue's labels cannot be fetched", () => {
+		expect(
+			verdict("gh issue edit 12 --add-label takes:implement", shared, {
+				fail: true,
+			}),
+		).toBe("allow");
+		expect(readFaults()).toEqual([
+			"could not fetch #12's labels for a relabel — relabel allowed unchecked",
+		]);
+	});
+
+	it("denies an edit adding both labels of a row before any fetch, even on an issue word it cannot read", () => {
+		const call = 'gh issue edit "$N" --add-label kind:spec,takes:implement';
+		expect(readDenyReason(call)).toContain(
+			"This adds a contradicted label pair",
+		);
+		expect(readDenyReason(call)).toContain(SpecWhy);
+		expect(calls).toEqual([]);
+	});
+
+	it("fails open, recorded, on a --remove-label value it cannot read", () => {
+		expect(
+			verdict(
+				'gh issue edit 12 --add-label takes:implement --remove-label "$OLD"',
+				shared,
+				{ labels: { 12: ["kind:spec"] } },
+			),
+		).toBe("allow");
+		expect(readFaults()).toEqual([
+			"could not read a --remove-label value on a gh issue edit — #12's label pair allowed unchecked",
+		]);
+	});
+
+	it("still judges a takes:human body beside a --remove-label it cannot read", () => {
+		expect(
+			verdict(
+				'gh issue edit 12 --add-label takes:human --remove-label "$OLD"',
+				shared,
+				{ body: "Fill the gaps." },
+			),
+		).toBe("deny");
+	});
+
+	it("fails open, recorded, on a view whose labels are not names", () => {
+		expect(
+			verdict("gh issue edit 12 --add-label takes:implement", shared, {
+				labels: { 12: [7 as unknown as string] },
+			}),
+		).toBe("allow");
+		expect(readFaults()).toEqual([
+			"could not fetch #12's labels for a relabel — relabel allowed unchecked",
+		]);
+	});
+
+	it("fetches nothing for a label no row names", () => {
+		expect(verdict("gh issue edit 12 --add-label takes:triage")).toBe("allow");
+		expect(calls).toEqual([]);
 	});
 });
 
