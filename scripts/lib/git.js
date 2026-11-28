@@ -4,7 +4,7 @@ const path = require("node:path");
 const { fileURLToPath } = require("node:url");
 const { promisify } = require("node:util");
 
-const { caught } = require("./caught.js");
+const { caught, orFallback } = require("./caught.js");
 const { CHILD_MAX_BUFFER } = require("./child-buffer.js");
 const { consultMemo, dropKeptReads } = require("./git-read-memo.js");
 const { spawnTimeout } = require("./hook-deadline.js");
@@ -56,8 +56,9 @@ function parseGitTarget(args, cwd) {
 	let overridden = false;
 	let i = 0;
 	for (let arg = args[i]; arg?.startsWith("-"); arg = args[i]) {
-		const [flag = arg] = arg.split("=", 1);
-		if (OWN_TREE_OVERRIDES.has(flag)) overridden = true;
+		const eq = arg.indexOf("=");
+		if (OWN_TREE_OVERRIDES.has(eq === -1 ? arg : arg.slice(0, eq)))
+			overridden = true;
 		if (!GIT_VALUED.has(arg)) {
 			i += 1;
 			continue;
@@ -72,19 +73,15 @@ function parseGitTarget(args, cwd) {
 
 /**
  * @param {string} dir
- * @param {NodeJS.ProcessEnv} env
+ * @param {string | undefined} named
  * @returns {string | null}
  */
-function readTreeGitDir(dir, env) {
+function readTreeGitDir(dir, named) {
 	const { readWorkTreeGitDir } = require("./git-file.js");
-	try {
-		const gitDir = env.GIT_DIR
-			? path.resolve(dir, env.GIT_DIR)
-			: readWorkTreeGitDir(dir);
+	return orFallback(() => {
+		const gitDir = named ? path.resolve(dir, named) : readWorkTreeGitDir(dir);
 		return gitDir && fs.realpathSync(gitDir);
-	} catch {
-		return null;
-	}
+	}, null);
 }
 
 /**
@@ -97,8 +94,8 @@ function isAnotherTreeTarget(args, opts) {
 	const target = parseGitTarget(args, path.resolve(here, cwd ?? "."));
 	if (target.overridden || target.sub === "worktree") return true;
 	if (target.dir === here) return false;
-	const own = readTreeGitDir(here, process.env);
-	return own === null || own !== readTreeGitDir(target.dir, {});
+	const own = readTreeGitDir(here, process.env.GIT_DIR);
+	return own === null || own !== readTreeGitDir(target.dir, undefined);
 }
 
 // #5933
