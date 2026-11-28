@@ -845,17 +845,23 @@ function rowsTouched(root, rev, touched, { anchored, ceiling }) {
 			if (rel !== changed)
 				through.set(rel, [...(through.get(rel) ?? []), changed]);
 		}
-	const guards = Object.fromEntries(
-		Object.entries(anchored).filter(([rel]) => reached.has(rel)),
-	);
+	/** @type {Record<string, GuardAnchor>} */
+	const guards = {};
 	/** @type {Record<string, string | null>} */
-	const digests = Object.fromEntries(
-		Object.keys(guards).map((rel) => [
-			rel,
-			touched.get(rel) === "D" ? null : digestOf(root, rel, rev, { ceiling }),
-		]),
-	);
-	return { guards, digests, through };
+	const digests = {};
+	/** @type {Record<string, string | null>} */
+	const before = {};
+	for (const [rel, anchor] of Object.entries(anchored)) {
+		if (!reached.has(rel)) continue;
+		const now =
+			touched.get(rel) === "D" ? null : digestOf(root, rel, rev, { ceiling });
+		const was = digestOf(root, rel, `${rev}^`, { ceiling });
+		if (now === was) continue;
+		guards[rel] = anchor;
+		digests[rel] = now;
+		before[rel] = was;
+	}
+	return { guards, digests, before, through };
 }
 
 /**
@@ -880,7 +886,7 @@ function runTouched(ctx, root, file, baseline) {
 			`git cannot list what ${rev} changed: ${errMessage(e).split("\n")[0]}`,
 		);
 	}
-	const { guards, digests, through } = rowsTouched(root, rev, touched, {
+	const { guards, digests, before, through } = rowsTouched(root, rev, touched, {
 		anchored: baseline.guards,
 		ceiling,
 	});
@@ -913,7 +919,7 @@ function runTouched(ctx, root, file, baseline) {
 			continue;
 		}
 		const since =
-			digestOf(root, rel, `${rev}^`, { ceiling }) === guards[rel]?.digest
+			before[rel] === guards[rel]?.digest
 				? "one aimed at what you changed"
 				: "one aimed at every change since its row was anchored, which was already stale before this commit";
 		const via = through.get(rel);
