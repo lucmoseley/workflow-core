@@ -22,6 +22,7 @@ describe("lib/launch-charge.js", () => {
 		["pytest at 8 workers", { kind: "pytest", workers: 8 }, 150 + 75 * 8],
 		["`node --test`", { kind: "node-test" }, 381],
 		["`next build`", { kind: "next-build" }, 979],
+		["pre-commit's dispatcher", { kind: "precommit-dispatch" }, 400],
 		["a TypeScript 5 type-check (#4849)", { kind: "tsc", major: 5 }, 2045],
 		["a TypeScript 7 type-check (#4892)", { kind: "tsc", major: 7 }, 1497],
 		["a type-check on an unread compiler, the highest", { kind: "tsc" }, 2045],

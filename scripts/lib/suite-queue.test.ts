@@ -23,6 +23,7 @@ const {
 	readTestsHeldOnMemory,
 	readTestsHeldOnWindows,
 	readLiveTypechecks,
+	readLiveDispatchers,
 	readQueuesClimbMb,
 	queuedRunnerPeakMb,
 	gateDenies,
@@ -2146,6 +2147,65 @@ describe("a launch still climbing, on the other queue's rung (#3416)", () => {
 				expect(readQueuesClimbMb("all", m)).toBe(
 					launchChargeMb({ kind: "next-build" }) - 400,
 				);
+			});
+
+			describe("pre-commit's dispatcher (#5936)", () => {
+				const Dispatch = "node ./scripts/precommit-dispatch.js";
+				const Flagged =
+					"node --max-semi-space-size=4 /r/scripts/precommit-dispatch.js --gates=batch";
+				const Peak = launchChargeMb({ kind: "precommit-dispatch" });
+
+				it("charges a running dispatcher at every gate, less its tree's PSS", () => {
+					const { suiteDir, tscDir } = queues();
+					const m = {
+						...machine({ 44: Dispatch, 45: Flagged }),
+						treePssKb: () => 150 * 1024,
+					};
+					expect(climbOn(suiteDir, m)).toBe(2 * (Peak - 150));
+					expect(climbOn(tscDir, m)).toBe(2 * (Peak - 150));
+					vi.stubEnv("TMPDIR", path.dirname(suiteDir));
+					expect(readQueuesClimbMb("off-rung", m)).toBe(2 * (Peak - 150));
+					expect(readLiveDispatchers(m)).toEqual({
+						live: [44, 45],
+						unread: null,
+					});
+				});
+
+				it("charges nothing for a dispatcher past its peak", () => {
+					const { tscDir } = queues();
+					const m = {
+						...machine({ 44: Dispatch }),
+						treePssKb: () => (Peak + 50) * 1024,
+					};
+					expect(climbOn(tscDir, m)).toBe(0);
+				});
+
+				it("leaves out a dispatcher a test run started, and a line merely naming it", () => {
+					const { suiteDir, tscDir } = queues();
+					const m = machine(
+						{
+							33: Vitest,
+							55: Dispatch,
+							66: "grep scripts/precommit-dispatch.js notes",
+						},
+						{ 55: 33 },
+					);
+					expect(climbOn(tscDir, m)).toBe(SUITE_PEAK_MB - 400);
+					vi.stubEnv("TMPDIR", path.dirname(suiteDir));
+					expect(readLiveDispatchers(m)).toEqual({ live: [], unread: null });
+				});
+
+				it("charges one dispatcher's peak, and says why, where `ps` will not list", () => {
+					const { suiteDir } = queues();
+					vi.stubEnv("TMPDIR", path.dirname(suiteDir));
+					const { live, unread } = readLiveDispatchers({
+						...machine({}),
+						ps: () => ({ ok: false as const, error: "no ps" }),
+					});
+					expect(live).toEqual([]);
+					expect(unread?.chargeMb).toBe(Peak);
+					expect(unread?.why).toMatch(/`ps` would not list \(no ps\)/);
+				});
 			});
 
 			it("charges no host runner, npm's shell line or a pytest worker", () => {

@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { requiredGroup } = require("./regex-group.js");
+const { NODE_OPTIONS_PATTERN } = require("./node-options-pattern.js");
 
 const ROOT = path.join(__dirname, "..", "..");
 
@@ -145,8 +146,10 @@ function scriptsInvokedBy(fragment) {
 		.split("\n")
 		.filter((l) => !l.trimStart().startsWith("#"))
 		.join("\n");
-	const re =
-		/\b(?:node|bash|sh)\s+(?:"\$\{WFC_PLUGIN_ROOT:-\.\}"\/)?(scripts\/[\w./-]+)/g;
+	const re = new RegExp(
+		String.raw`\b(?:node|bash|sh)${NODE_OPTIONS_PATTERN}\s+(?:"\$\{WFC_PLUGIN_ROOT:-\.\}"\/)?(scripts\/[\w./-]+)`,
+		"g",
+	);
 	const found = new Set(
 		[...stripped.matchAll(re)].map((m) => requiredGroup(m, 1, re)),
 	);
