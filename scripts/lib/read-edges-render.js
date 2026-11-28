@@ -21,6 +21,9 @@ const NOTE =
 	"Maps a tracked file to the test files that read it at runtime rather than " +
 	"importing it, which is the edge vitest --changed cannot see (mantahostels#2031).";
 
+// #5946
+const BATCHED = /\.(?:tsx?|[mc]?js|sh|patch)$|^\.husky\/[^/.]+$/;
+
 /** @param {string} root */
 function hasHead(root) {
 	const r = gitOutcome(["rev-parse", "--verify", "-q", "HEAD"], [1], root);
@@ -101,22 +104,20 @@ function blobTree(root, oidByPath, disk = new Set()) {
 	/** @type {Map<string, string> | undefined} */
 	let blobs;
 	const load = () => {
-		const scripts = [...oidByPath].filter(([p]) =>
-			/\.(?:tsx?|[mc]?js)$/.test(p),
-		);
+		const batched = [...oidByPath].filter(([p]) => BATCHED.test(p));
 		const objects = readObjectBatch(
-			scripts.map(([, o]) => o),
-			"the tree's scripts",
+			batched.map(([, o]) => o),
+			"the tree's scripts, shell, patch and hook files",
 			{
 				cwd: root,
 				timeout: GIT_TIMEOUT_MS,
-				// measured 17.3 MB, x15, #2493
+				// measured 24.3 MB, x11, #5946
 				maxBuffer: 1 << 28,
 			},
 		);
 		/** @type {Map<string, string>} */
 		const byPath = new Map();
-		for (const [i, [p, o]] of scripts.entries()) {
+		for (const [i, [p, o]] of batched.entries()) {
 			const object = objects[i];
 			if (object?.type !== "blob")
 				throw new Error(
