@@ -4,6 +4,12 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+	printed,
+	type RouteAnswer,
+	refused,
+	stubGhRoutes,
+} from "./lib/gh-stub";
 import { mkScratchDir } from "./lib/git-fixture";
 import { fakeIssueBody } from "./lib/issue-body-testkit";
 import { runInProcessAsync } from "./lib/run-in-process";
@@ -56,14 +62,6 @@ const ISSUES = [
 	raw(6, "A ticket with no takes label", "", []),
 ];
 
-interface Route {
-	is?: string;
-	when?: string;
-	cwd?: string;
-	out?: string;
-	fail?: boolean;
-}
-
 const ENVELOPES: Record<string, unknown> = {
 	"pick-next.js": {
 		frontier: [],
@@ -101,63 +99,55 @@ function seedChildren(over: Record<string, unknown>) {
 	return children;
 }
 
-function writeStub(extra: Route[]) {
-	const list = JSON.stringify([ISSUES]);
-	const routes = [
+const BODY_READ = "issue view 2 --repo o/a --json body";
+
+function stubGh(extra: Record<string, RouteAnswer>) {
+	const base: Record<string, RouteAnswer> = {
+		"repos/o/a": printed(JSON.stringify({ full_name: "o/a" })),
+		"repos/o/core": printed(JSON.stringify({ full_name: "o/core" })),
+		"repos/o/a/issues?state=open&per_page=100": printed(
+			JSON.stringify([ISSUES]),
+		),
+		"repos/o/a/issues/8": printed("closed\n"),
+		[`${BODY_READ} --jq .body`]: printed(GATED),
+		[BODY_READ]: printed(JSON.stringify({ body: GATED })),
+		"issue create *": printed("https://github.com/o/core/issues/77\n"),
+		"issue comment *": printed(),
+		"label create *": printed(),
+		"issue list *": printed("[]\n"),
+		"repos/*": printed("[]\n"),
+	};
+	return stubGhRoutes(
+		dir,
+		{ ...base, ...extra },
 		{
-			is: "api repos/{owner}/{repo}",
-			out: JSON.stringify({ full_name: "o/a" }),
+			log: at("gh.log"),
+			checkoutRepos: {
+				[at("home", "a")]: "o/a",
+				[at("home", "core")]: "o/core",
+			},
 		},
-		{ when: "repos/{owner}/{repo}/issues", cwd: "/a", out: list },
-		{ when: "api repos/o/a/issues?state=open", out: list },
-		{ when: "api repos/o/a/issues/8 --jq .state", out: "closed" },
-		{ when: "issue view 2 --repo o/a --json body --jq", out: GATED },
-		{
-			when: "issue view 2 --repo o/a --json body",
-			out: JSON.stringify({ body: GATED }),
-		},
-		{ when: "issue create", out: "https://github.com/o/core/issues/77" },
-		{ when: "--slurp", out: "[]" },
-	];
-	fs.writeFileSync(at("routes.json"), JSON.stringify([...extra, ...routes]));
-	const stub = at("gh");
-	fs.writeFileSync(
-		stub,
-		`#!/usr/bin/env node
-const fs = require("node:fs");
-const argv = process.argv.slice(2).join(" ");
-fs.appendFileSync(${JSON.stringify(at("gh.log"))}, argv + "\\n");
-const command = argv.split(" --body ")[0];
-const hit = JSON.parse(fs.readFileSync(${JSON.stringify(at("routes.json"))}, "utf8")).find(
-	(r) => (r.is ? command === r.is : command.includes(r.when)) && (!r.cwd || process.cwd().endsWith(r.cwd)),
-);
-if (hit && hit.fail) {
-	process.stderr.write("gh refused\\n");
-	process.exit(1);
-}
-process.stdout.write(hit ? hit.out + "\\n" : argv.includes("--json") ? "[]\\n" : "");
-`,
-	);
-	fs.chmodSync(stub, 0o755);
-	return stub;
+	).gh;
 }
 
 async function run(
 	args: string[],
 	{
 		real = false,
-		routes = [],
+		routes = {},
 		envelopes = {},
 		history = at("refill", ".gate-history.jsonl"),
 	}: {
 		real?: boolean;
-		routes?: Route[];
+		routes?: Record<string, RouteAnswer>;
 		envelopes?: Record<string, unknown>;
 		history?: string;
 	} = {},
 ) {
 	const issueBody = fakeIssueBody(dir, GATED);
 	const core = at("home", "core");
+	const oracle = at("claude");
+	fs.writeFileSync(oracle, "#!/bin/sh\necho '[]'\n", { mode: 0o755 });
 	const r = await runInProcessAsync(SCRIPT, args, {
 		cwd: core,
 		env: {
@@ -169,8 +159,9 @@ async function run(
 			CLAUDE_PROJECT_DIR: core,
 			WFC_REPO_ROOT: core,
 			WFC_REFILL_DIR: at("refill"),
-			WFC_GH: writeStub(routes),
+			WFC_GH: stubGh(routes),
 			WFC_ISSUE_BODY: issueBody.script,
+			WFC_CLAUDE_BIN: oracle,
 		},
 	});
 	const log = fs.existsSync(at("gh.log"))
@@ -234,7 +225,7 @@ describe("stale-ticket-run", () => {
 
 	it("warns of a failed act, records only the acts that landed, and files the hub listing it as failed", async () => {
 		const r = await run([], {
-			routes: [{ when: "issue view 2 --repo o/a --json body", fail: true }],
+			routes: { [BODY_READ]: refused("gh refused") },
 		});
 		expect(r.status).toBe(0);
 		expect(r.stderr).toContain(
@@ -269,13 +260,12 @@ describe("stale-ticket-run", () => {
 			})}\n`,
 		);
 		const r = await run([], {
-			routes: [
-				{ when: "issue view 2 --repo o/a --json body", fail: true },
-				{
-					when: "issue view 40 --repo o/core --json state",
-					out: JSON.stringify({ state: "OPEN" }),
-				},
-			],
+			routes: {
+				[BODY_READ]: refused("gh refused"),
+				"issue view 40 --repo o/core --json state": printed(
+					JSON.stringify({ state: "OPEN" }),
+				),
+			},
 		});
 		expect(r.status).toBe(0);
 		expect(r.stderr).not.toContain("hub state unread");
