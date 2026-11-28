@@ -4,7 +4,7 @@ const { PARKED_LABEL } = require("./parked.js");
 const { isLoopComment } = require("./loop-comment.js");
 const { takesLabel } = require("./takes-label.js");
 const { URGENT_LABEL } = require("./urgent-label.js");
-const { parseVerdict } = require("./gate-check.js");
+const { NOT_STATED, parseVerdict } = require("./gate-check.js");
 const {
 	BOUND_DAYS,
 	MIN_REFUSE_DAYS,
@@ -457,7 +457,7 @@ function planGate(rc, g) {
 	if (g.closed || !iss || !overFloor(ctx, iss)) return;
 	const d = daysSince(since, ctx.now);
 	if (g.state === "READING") planReading(rc, { g, iss, d, changed });
-	else planRepair(rc, g, iss, d);
+	else if (g.state !== NOT_STATED) planRepair(rc, g, iss, d);
 }
 
 /** @param {RepoCtx} rc @param {GateRow} g @param {string} body */
