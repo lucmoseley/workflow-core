@@ -1224,7 +1224,6 @@ module.exports = {
 	actsRead,
 	buildLimitCapText,
 	buildSkipReason,
-	CLASH_PREFIX,
 	decideTick,
 	isFrontierDependent,
 	isClashSkip,

@@ -5,8 +5,8 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { keptSpawn } from "./kept-spawn.js";
 
+const STALE_MS = 60 * 60 * 1000;
 const {
-	STALE_MS,
 	makeRunRoot,
 	removeRunRoot,
 	sweepDeadRunRoots,

@@ -1644,7 +1644,6 @@ module.exports = {
 	actOnBlocks,
 	logNetWaits,
 	isRunAdmitted,
-	netGateOf,
 	actOnIdle,
 	unparkAnswered,
 	buildChildLine,
@@ -1666,5 +1665,4 @@ module.exports = {
 	resumableOf,
 	resumeHeldLaunches,
 	settleStartedResumes,
-	unknownNews,
 };

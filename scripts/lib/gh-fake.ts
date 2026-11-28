@@ -21,6 +21,9 @@ import ISSUE_CREATE from "./fixtures/gh/issue-create.json" with {
 	type: "json",
 };
 import ISSUE_ID from "./fixtures/gh/issue-id.json" with { type: "json" };
+import ISSUE_LABELS from "./fixtures/gh/issue-labels.json" with {
+	type: "json",
+};
 import ISSUE_LIST_ROWS from "./fixtures/gh/issue-list-rows.json" with {
 	type: "json",
 };
@@ -370,6 +373,7 @@ export function subIssuesAnswer(a: SubIssuesAnswer): GhAnswer {
 export const LINK_READS = {
 	repo: { jq: ".full_name", answer: REPO_FULL_NAME as GhAnswer },
 	state: { jq: ".state", answer: ISSUE_STATE as GhAnswer },
+	labels: { jq: ".labels[].name", answer: ISSUE_LABELS as GhAnswer },
 	id: { jq: ".id", answer: ISSUE_ID as GhAnswer },
 	children: {
 		jq: '.[]|"\\(.repository_url)#\\(.number)"',

@@ -473,16 +473,20 @@ function touchedWorkers(launch, runArgv) {
  */
 function readSuiteFiles(root, execFn, err) {
 	try {
+		const args = ["ls-files", "-z"];
 		const listed = execFn(
 			gitBinary(),
-			["ls-files", "-z"],
-			gitSpawnOptions({
-				cwd: root,
-				encoding: "utf8",
-				stdio: ["ignore", "pipe", "ignore"],
-				timeout: GIT_TIMEOUT_MS,
-				maxBuffer: CHILD_MAX_BUFFER,
-			}),
+			args,
+			gitSpawnOptions(
+				{
+					cwd: root,
+					encoding: "utf8",
+					stdio: ["ignore", "pipe", "ignore"],
+					timeout: GIT_TIMEOUT_MS,
+					maxBuffer: CHILD_MAX_BUFFER,
+				},
+				args,
+			),
 		);
 		return typeof listed === "string"
 			? readVitestCollected(root, listed.split("\0").filter(Boolean), execFn)
@@ -1652,17 +1656,21 @@ function buildQueueRecheck(route, options) {
 		err = process.stderr,
 	} = options;
 	const readTip = (/** @type {string} */ ref) => {
+		const args = ["rev-parse", "--verify", "--quiet", ref];
 		try {
 			return String(
 				execFn(
 					gitBinary(),
-					["rev-parse", "--verify", "--quiet", ref],
-					gitSpawnOptions({
-						cwd: root,
-						encoding: "utf8",
-						stdio: ["ignore", "pipe", "ignore"],
-						timeout: GIT_TIMEOUT_MS,
-					}),
+					args,
+					gitSpawnOptions(
+						{
+							cwd: root,
+							encoding: "utf8",
+							stdio: ["ignore", "pipe", "ignore"],
+							timeout: GIT_TIMEOUT_MS,
+						},
+						args,
+					),
 				) ?? "",
 			).trim();
 		} catch {

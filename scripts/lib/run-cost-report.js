@@ -352,4 +352,4 @@ if (require.main === module) {
 	});
 }
 
-module.exports = { buildFailOpenLine, reportForFile, reportForRun };
+module.exports = { reportForFile, reportForRun };

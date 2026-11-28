@@ -2240,8 +2240,6 @@ function readWorkingTree(root) {
 }
 
 module.exports = {
-	ANCHOR,
-	LITERAL,
 	buildManifest,
 	directImports,
 	gitList,

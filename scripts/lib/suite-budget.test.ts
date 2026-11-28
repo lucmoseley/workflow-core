@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 
-const { ARMED_ENV, armedBy, judgeBudget } = require("./suite-budget.js");
+const { armedBy, judgeBudget } = require("./suite-budget.js");
 const { SUITE_BUDGET_MS, TARGET_MS } = require("./suite-ceiling.js");
 
 type Rows = Record<string, number | null>;
@@ -94,6 +94,6 @@ describe("judgeBudget", () => {
 
 	it("arms from the environment where nothing is committed, and only then", () => {
 		expect(armedBy({})).toBeNull();
-		expect(armedBy({ [ARMED_ENV]: "abc" })).toBe("abc");
+		expect(armedBy({ WFC_SUITE_BUDGET_ARMED_BY: "abc" })).toBe("abc");
 	});
 });

@@ -566,7 +566,6 @@ function readGateWrite(
 }
 
 module.exports = {
-	LAUNCHER_GRACE_MS,
 	WRITE_BOUND_MS,
 	buildPrompt,
 	judgedFaultsAdded,

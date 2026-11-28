@@ -16,7 +16,8 @@ import { restoreStderr, spyStderr } from "./lib/write-fd-testkit";
 
 const require = createRequire(import.meta.url);
 const { readFailures, readMarkers } = require("./lib/test-pass-marker.js");
-const { CEILING_ENV, DEADLINE_ENV } = require("./lib/suite-ceiling.js");
+const { DEADLINE_ENV } = require("./lib/suite-ceiling.js");
+const CEILING_ENV = "WFC_SUITE_CEILING_MS";
 const { pythonSpawnRemedy } = require("./lib/python-bin.js");
 const { runPytest, ceilingKillRow } = require("./lib/pytest-child.js");
 

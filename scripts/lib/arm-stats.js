@@ -479,7 +479,6 @@ function mannWhitney(a, b) {
 
 module.exports = {
 	geoComparison,
-	geoMeanRatio,
 	heterogeneity,
 	mannWhitney,
 	mantelHaenszel,

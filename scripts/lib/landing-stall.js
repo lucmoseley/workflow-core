@@ -236,7 +236,6 @@ function committedAt(root, sha) {
 }
 
 module.exports = {
-	HUNG_MS,
 	buildHeldLine,
 	buildUnreadLine,
 	readHeldExit,

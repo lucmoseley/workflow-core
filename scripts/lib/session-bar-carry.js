@@ -45,4 +45,4 @@ function carrySessionBar(probe, previous) {
 	return { ...probe, sessionBar: carried };
 }
 
-module.exports = { SESSION_PREFIX, carrySessionBar };
+module.exports = { carrySessionBar };
