@@ -325,6 +325,26 @@ describe("a write behind a wrapper or in a `flock -c` string", () => {
 	);
 });
 
+// #5942
+describe("an in-place sed run from the job's flat tmp folder", () => {
+	const cwd = `${JOB_DIR}/tmp`;
+
+	it.each(["sed -i 's|a|c|'", "sed -i 's/a/b/'", "sed -i -e 's/a/b/'"])(
+		"is silent on %s whose file operand lies outside the job's tmp",
+		(sed) => {
+			expect(
+				bash(`${sed} ${dir}/sub/f.js`, { jobDir: JOB_DIR, cwd }),
+			).toBeNull();
+		},
+	);
+
+	it("still refuses its file operand when that lands flat in the job's tmp", () => {
+		expect(
+			refused(bash("sed -i 's|a|c|' f.js", { jobDir: JOB_DIR, cwd })),
+		).toContain(`lands at ${JOB_DIR}/tmp/f.js`);
+	});
+});
+
 // #1030
 describe("a redirect target resolved as the shell lands it", () => {
 	it("refuses a relative target after a leading cd into the job directory, naming where it lands and the .claude/tmp/ path to use", () => {

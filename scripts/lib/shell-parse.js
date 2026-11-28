@@ -2723,15 +2723,13 @@ const COMMAND_TARGETS = new Map([
 	[
 		"sed",
 		(args, add) => {
-			if (isInPlace("efl", args))
-				bareTargets(["-e", "-f", "--expression", "--file"], args, add);
+			if (isInPlace("efl", args)) scriptTargets(SED_SYNTAX, args, add);
 		},
 	],
 	[
 		"perl",
 		(args, add) => {
-			if (isInPlace("0CDeEFIlmMx", args))
-				bareTargets(["-e", "-E", "-I", "-m", "-M", "-F"], args, add);
+			if (isInPlace("0CDeEFIlmMx", args)) scriptTargets(PERL_SYNTAX, args, add);
 		},
 	],
 	[
@@ -2773,6 +2771,79 @@ function bareTargets(skip, ws, add) {
 		}
 		add("write", w);
 	}
+}
+
+// #5942
+/**
+ * @typedef {{ value: string, attached: string, script: string,
+ *   long: Map<string, { value: boolean, script: boolean }> }} ScriptSyntax
+ */
+
+/** @type {ScriptSyntax} */
+const SED_SYNTAX = {
+	value: "efl",
+	attached: "i",
+	script: "ef",
+	long: new Map([
+		["--expression", { value: true, script: true }],
+		["--file", { value: true, script: true }],
+		["--line-length", { value: true, script: false }],
+	]),
+};
+
+/** @type {ScriptSyntax} */
+const PERL_SYNTAX = {
+	value: "eEIFmM",
+	attached: "0CDilx",
+	script: "eE",
+	long: new Map(),
+};
+
+/**
+ * @param {ScriptSyntax} syntax @param {string[]} ws @param {AddTarget} add
+ */
+function scriptTargets(syntax, ws, add) {
+	let scripted = false;
+	let skipNext = false;
+	let options = true;
+	/** @type {string[]} */
+	const operands = [];
+	for (const w of ws) {
+		if (skipNext) {
+			skipNext = false;
+		} else if (!options || w === "-" || !w.startsWith("-")) {
+			operands.push(w);
+		} else if (w === "--") {
+			options = false;
+		} else {
+			const opt = readOption(syntax, w);
+			scripted ||= opt.scripted;
+			skipNext = opt.wantsNext;
+		}
+	}
+	for (const w of scripted ? operands : operands.slice(1)) add("write", w);
+}
+
+/** @param {ScriptSyntax} syntax @param {string} w */
+function readOption(syntax, w) {
+	if (w.startsWith("--")) {
+		const [name = "", ...value] = w.split("=");
+		const opt = syntax.long.get(name);
+		return {
+			scripted: opt?.script ?? false,
+			wantsNext: (opt?.value ?? false) && value.length === 0,
+		};
+	}
+	for (let i = 1; i < w.length; i++) {
+		const ch = w.charAt(i);
+		if (syntax.attached.includes(ch)) break;
+		if (syntax.value.includes(ch))
+			return {
+				scripted: syntax.script.includes(ch),
+				wantsNext: i === w.length - 1,
+			};
+	}
+	return { scripted: false, wantsNext: false };
 }
 
 /** @param {string[]} ws @param {AddTarget} add */
