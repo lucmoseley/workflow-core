@@ -14,7 +14,8 @@ const { shellQuote } = require("./sh-quote.js");
 
 /**
  * @typedef {{number: number, title: string, state: string, labels: string[],
- *   body: string, parentPath: string|null, isPullRequest: boolean}} Issue
+ *   body: string, parentPath: string|null, isPullRequest: boolean,
+ *   createdAt: string}} Issue
  */
 
 // TypeScript narrows on a `never` return only through an explicitly typed name. https://github.com/microsoft/TypeScript/pull/32695
@@ -133,6 +134,7 @@ function readIssueAt(apiPath, run = gh) {
 			? raw.parent_issue_url.replace(/^https:\/\/api\.github\.com\//, "")
 			: null,
 		isPullRequest: Boolean(raw.pull_request),
+		createdAt: raw.created_at,
 	};
 }
 

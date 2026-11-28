@@ -108,9 +108,11 @@ const setUp = ({
 	body = BODY,
 	parentLabels = ["wayfinder:map"] as string[] | null,
 	map = MAP,
+	createdAt = "2000-01-01T00:00:00Z",
 } = {}) => {
 	put("issue.json", {
 		number: 534,
+		created_at: createdAt,
 		title,
 		state: "open",
 		labels: labels.map((name) => ({ name })),
@@ -799,6 +801,14 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 		expect(r.stderr).toContain(`--rebaseline --only ${guardRel}`);
 		expect(r.stderr).toContain("**Census:**");
 		untouched();
+	});
+
+	it("passes a close whose only expiring commit is dated before the issue was created (#5947)", () => {
+		setUp({ parentLabels: null, createdAt: "2100-01-01T00:00:00Z" });
+		anchored();
+		writeGuard("#!/bin/sh\necho rule one, reworded\n");
+		commitAll(sb, "Reword the guard (#534)");
+		expect(run([]).stderr).not.toContain("**Census:**");
 	});
 
 	it("refuses a close whose commit reworded a rule file a measured guard prints (#1914)", () => {
