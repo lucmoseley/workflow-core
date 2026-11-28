@@ -13,10 +13,10 @@ const buildHostPorts = ({ root }) => ({
 		const t = orFallback(() => resolveKey("tracker", { root }), undefined);
 		return typeof t === "string" && t ? t : undefined;
 	},
-	census: (n, timeoutMs, tree) =>
+	census: (n, since, timeoutMs, tree) =>
 		readUnderCeiling("the census reader", budgetMs(timeoutMs), (ceiling) => {
 			const { censusRefusal, readExpiredRows } = require("./census-digest.js");
-			const rows = readExpiredRows(tree, n, { ceiling });
+			const rows = readExpiredRows(tree, n, { since, ceiling });
 			return rows.length > 0 ? censusRefusal(n, rows) : "";
 		}),
 	landing: (n, comment, timeoutMs, tree) =>
