@@ -76,6 +76,12 @@ export async function dispatchStubbed(
 	return { code, ran, output };
 }
 
+export function hookLine(first: string): string {
+	const line = HOOK.split("\n").find((l) => l.startsWith(first));
+	if (line === undefined) throw new Error(`no ${first} in .husky/pre-commit`);
+	return line;
+}
+
 export function cutHookBlock(first: string, last: string): string {
 	const lines = HOOK.split("\n");
 	const start = lines.findIndex((l) => l.startsWith(first));

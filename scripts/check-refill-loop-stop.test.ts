@@ -140,6 +140,41 @@ describe("the first overflow launch (#3767)", () => {
 	});
 });
 
+describe("a logged-out plan seat (#5940)", () => {
+	const home = process.env.HOME || os.homedir();
+	const since = Date.parse("2026-11-29T08:00:00Z");
+	const writeLoggedOut = (loggedOut: Record<string, number>) =>
+		fs.writeFileSync(
+			path.join(dir, ".refill-loop-state.json"),
+			JSON.stringify({ launches: [], loggedOut }),
+		);
+
+	it("names the seat and how to sign it in, once across ticks", () => {
+		writeLoggedOut({ [path.join(home, ".claude2")]: since });
+		const r = run(["--notify"]);
+		expect(r.status).toBe(0);
+		expect(JSON.parse(r.stdout).systemMessage).toContain(
+			"REFILL-LOOP-LOGGED-OUT — plan seat ~/.claude2 has been logged out since 2026-11-29T08:00:00.000Z",
+		);
+		expect(r.stdout).toContain("CLAUDE_CONFIG_DIR=~/.claude2");
+		expect(r.stdout).toContain("§Claude login for the founder");
+		expect(run(["--notify"]).stdout).not.toContain("REFILL-LOOP-LOGGED-OUT");
+	});
+
+	it("names a second seat that logs out later", () => {
+		writeLoggedOut({ [path.join(home, ".claude2")]: since });
+		run(["--notify"]);
+		writeLoggedOut({
+			[path.join(home, ".claude2")]: since,
+			[path.join(home, ".claude3")]: since + 1000,
+		});
+		const r = run(["--notify"]);
+		expect(r.status).toBe(0);
+		expect(r.stdout).toContain("plan seat ~/.claude3");
+		expect(r.stdout).not.toContain("plan seat ~/.claude2");
+	});
+});
+
 describe("at session start (--notify)", () => {
 	it("names no explicit stop", () => {
 		writeState("explicit");

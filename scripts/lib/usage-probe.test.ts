@@ -118,6 +118,13 @@ describe("the probe's auth (#2236)", () => {
 		expect(launched()).toBe(false);
 	});
 
+	it("reads as logged out where `auth status` reports authMethod none, launching nothing (#5940)", async () => {
+		const r = await probeUnder({ WFC_FAKE_AUTH_NO_LOGIN: "1" });
+		expect(r.outcome).toBe("logged-out");
+		expect(r.error).toContain("the seat is not logged in");
+		expect(launched()).toBe(false);
+	});
+
 	it.each(ADMITTED_AUTH)("probes on %s", async (_name, env) => {
 		const r = await probeUnder(env);
 		expect(r.outcome).toBe("finished");
