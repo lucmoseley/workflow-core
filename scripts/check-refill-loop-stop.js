@@ -12,6 +12,7 @@ const { pidLock } = require("./lib/pid-lock.js");
 const loop = require("./lib/refill-loop.js");
 const refillFiles = require("./lib/refill-files.js");
 const { restartWaitOf } = require("./lib/refill-boot.js");
+const { buildSeatName, buildSignInText } = require("./lib/refill-seats.js");
 const { readState } = require("./lib/refill-state.js");
 const { expandPastePaths, scriptPath } = require("./lib/script-path.js");
 
@@ -68,6 +69,34 @@ function reportOverflowStart(ctx, start, seenFile) {
 	return start.at;
 }
 
+/**
+ * @param {import("./lib/check").Ctx} ctx
+ * @param {import("./lib/seat-reading.js").LoggedOut} loggedOut
+ * @param {string} seenFile
+ * @returns {number|null}
+ */
+function reportLoggedOut(ctx, loggedOut, seenFile) {
+	const seen = readSeen(seenFile);
+	const fresh = Object.entries(loggedOut).filter(([, since]) => since > seen);
+	if (fresh.length === 0) return null;
+	for (const [seat, since] of fresh) {
+		const name = buildSeatName(seat);
+		const at = new Date(since).toISOString();
+		ctx.warn(
+			"REFILL-LOOP-LOGGED-OUT",
+			`plan seat ${name} has been logged out since ${at}`,
+			{ seat, since: at },
+		);
+		ctx.sayNotice(
+			`REFILL-LOOP-LOGGED-OUT — plan seat ${name} has been logged out since ${at}; the refill loop launches nothing on it until it is signed in.\n` +
+				[`To ${buildSignInText(seat)}.`, `Its status: ${STATUS}`]
+					.map((l) => `  ${l}\n`)
+					.join(""),
+		);
+	}
+	return Math.max(...fresh.map(([, since]) => since));
+}
+
 runCheck({
 	name: CHECKER,
 	usage: "node check-refill-loop-stop.js [--notify] [--json]",
@@ -85,7 +114,7 @@ runCheck({
 			ctx.sayNotice(`REFILL-LOOP-FILE-DAMAGED — ${line}.`);
 		};
 		const state = readState(reportDamaged);
-		const { stopped, overflowStart } = state;
+		const { stopped, overflowStart, loggedOut } = state;
 		const running = pidLock(files.pid, "refill-loop.js").holder() !== null;
 		const seen = readSeen(files.stopSeen);
 		const fresh =
@@ -125,17 +154,20 @@ runCheck({
 			overflowStart,
 			files.overflowSeen,
 		);
+		const loggedOutAt = reportLoggedOut(ctx, loggedOut, files.loggedOutSeen);
 		return {
 			afterReport() {
 				if (!ctx.notify) return;
 				if (fresh) fs.writeFileSync(files.stopSeen, `${stopped.at}\n`);
 				if (overflowAt !== null)
 					fs.writeFileSync(files.overflowSeen, `${overflowAt}\n`);
+				if (loggedOutAt !== null)
+					fs.writeFileSync(files.loggedOutSeen, `${loggedOutAt}\n`);
 			},
 			okLine:
-				"no refill loop stop, pause, overflow start or restart wait to name.",
-			noun: "refill loop stop(s), pause(s), overflow start(s), restart wait(s) or damaged file(s)",
-			data: { stopped, overflowStart },
+				"no refill loop stop, pause, overflow start, logged-out seat or restart wait to name.",
+			noun: "refill loop stop(s), pause(s), overflow start(s), logged-out seat(s), restart wait(s) or damaged file(s)",
+			data: { stopped, overflowStart, loggedOut },
 		};
 	},
 });

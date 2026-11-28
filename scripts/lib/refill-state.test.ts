@@ -44,6 +44,7 @@ const FULL: LoopState = loopStateOf({
 	},
 	probeBrokenRoots: ["/r"],
 	seatTriedAt: { "/s": NOW },
+	loggedOut: { "/s": NOW - MIN },
 	bootedAt: NOW - 2 * MIN,
 	sameBootRestart: true,
 	bootId: "boot-a",
@@ -61,6 +62,7 @@ const tickOwned = {
 	goalProgress: null,
 	probeBrokenRoots: [],
 	seatTriedAt: {},
+	loggedOut: {},
 	bootedAt: undefined,
 	sameBootRestart: undefined,
 };

@@ -4,7 +4,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildAuthStatusBranch } from "./lib/auth-status-fake";
+import { parseProbeOutcome } from "./lib/refill-tick-core.js";
 import { runInProcessAsync } from "./lib/run-in-process.js";
+import { loggedOutAfter } from "./lib/seat-reading.js";
 import { shellQuote } from "./lib/sh-quote.js";
 import { buildUsageBranch, buildUsageCache } from "./lib/usage-probe-fake";
 
@@ -53,6 +55,15 @@ const readCalls = () =>
 	fs.existsSync(argv) ? fs.readFileSync(argv, "utf8").trim().split("\n") : [];
 
 describe("the usage probe CLI (#2306)", () => {
+	it("exits 4 on a logged-out seat, its outcome line recording the seat logged out in the loop (#5940)", async () => {
+		const r = await run(seat, { WFC_FAKE_AUTH_NO_LOGIN: "1" });
+		expect(r.status).toBe(4);
+		expect(readCalls()).toEqual([]);
+		const outcome = parseProbeOutcome(r.stderr, "exit 4");
+		expect(outcome).toMatch(/^logged-out \(.*the seat is not logged in/);
+		expect(loggedOutAfter({}, [{ seat, outcome }], 1)).toEqual({ [seat]: 1 });
+	});
+
 	it("exits 3 and runs no claude on the named seat while its cache is fresh", async () => {
 		cache(Date.now());
 		const r = await run();

@@ -4,7 +4,8 @@ const { listedAgents, readAgentsAfterBoot } = require("./agent-liveness.js");
 const { readCurrentBootId } = require("./arbiter-proc.js");
 const { readRegistryAgents } = require("./registry-agents.js");
 const { readActsBy, readLastActAt } = require("./arbiter-store.js");
-const { PROBE_CWD, PROBE_TIMEOUT_MS } = require("./usage-probe.js");
+const { LOGGED_OUT } = require("./probe-outcome.js");
+const { EXIT, PROBE_CWD, PROBE_TIMEOUT_MS } = require("./usage-probe.js");
 const { hasSeatRunSince } = require("./project-dirs.js");
 const { projectSlug } = require("./project-slug.js");
 const { printsWeek, readAllowance } = require("./allowance.js");
@@ -250,7 +251,8 @@ function readPrintedUsage(seats) {
 			[path.join(SCRIPTS, "usage-probe.js"), "--config-dir", seat],
 			{ timeout: PROBE_CHILD_TIMEOUT_MS },
 		);
-		if (r.failed && r.status !== 3) log(`/usage on ${seat}: ${r.failed}`);
+		if (r.failed && r.status !== EXIT.cached && r.status !== EXIT[LOGGED_OUT])
+			log(`/usage on ${seat}: ${r.failed}`);
 		usage.set(seat, r.stdout);
 		const cache = readUsageCache(seat);
 		const stampMs = cache.state === "ok" ? cache.fetchedAtMs : null;
@@ -268,9 +270,15 @@ function readPrintedUsage(seats) {
  * @param {number} slots
  * @param {string|undefined} root
  * @param {{typedSeat: string|null, sizeAll?: boolean,
- *   tries: {triedAt: Record<string, number>, now: number}}} how
+ *   tries: {triedAt: Record<string, number>, now: number},
+ *   loggedOut: import("./seat-reading.js").LoggedOut}} how
  */
-function readSeats(seats, slots, root, { typedSeat, sizeAll = false, tries }) {
+function readSeats(
+	seats,
+	slots,
+	root,
+	{ typedSeat, sizeAll = false, tries, loggedOut },
+) {
 	return seatReading.readSizedSeats(slots, {
 		read: (usage) => seatReading.readSeatReadings(seats, usage),
 		probe: readPrintedUsage,
@@ -278,6 +286,7 @@ function readSeats(seats, slots, root, { typedSeat, sizeAll = false, tries }) {
 		typedSeat,
 		sizeAll,
 		tries,
+		loggedOut,
 	});
 }
 
