@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
+import { copyBiomeConfig } from "./lib/biome-config-testkit";
 import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture";
 import {
 	GATES,
@@ -26,12 +27,7 @@ interface Diagnostic {
 }
 
 const biomeProject = defineTemplate((dir) => {
-	fs.copyFileSync(path.join(ROOT, "biome.json"), path.join(dir, "biome.json"));
-	fs.mkdirSync(path.join(dir, "scripts/biome"), { recursive: true });
-	fs.copyFileSync(
-		path.join(ROOT, "scripts/biome/test-builder-name.grit"),
-		path.join(dir, "scripts/biome/test-builder-name.grit"),
-	);
+	copyBiomeConfig(dir);
 	fs.copyFileSync(
 		path.join(ROOT, "package.json"),
 		path.join(dir, "package.json"),

@@ -176,7 +176,7 @@ diff --git a/scripts/lib/stryker-comments.js b/scripts/lib/stryker-comments.js
 +// Node finds a CommonJS module's named exports for an ESM import only in a literal `module.exports` object: https://nodejs.org/api/esm.html#commonjs-namespaces
 +module.exports = { HOST_CONFIG_FAULT, RESULT_FD, loadStrykerConfig };
 diff --git a/scripts/mutation-hold-gate-disable-comment.test.ts b/scripts/mutation-hold-gate-disable-comment.test.ts
-index a538d07a98e363a00ce25eaaaed6e8d7dea9da8f..b5df679960da5566a583fa784ada5c9c5bf0fc54 100644
+index a538d07a98e363a00ce25eaaaed6e8d7dea9da8f..b5df679960da5566a583fa784ada5c9c5bf0fc54
 --- a/scripts/mutation-hold-gate-disable-comment.test.ts
 +++ b/scripts/mutation-hold-gate-disable-comment.test.ts
 @@ -1,36 +1,379 @@
@@ -225,7 +225,7 @@ index a538d07a98e363a00ce25eaaaed6e8d7dea9da8f..b5df679960da5566a583fa784ada5c9c
  
  mutationHoldFixture();
  
-+const batchRefuses = (object: string) => ({
++const buildBatchRefusingEnv = (object: string) => ({
 +	WFC_GIT: writeFaultyGit(
 +		{ words: ["cat-file", "--batch"] },
 +		{
@@ -574,7 +574,7 @@ index a538d07a98e363a00ce25eaaaed6e8d7dea9da8f..b5df679960da5566a583fa784ada5c9c
  	it("honours a reasoned region disable over a message table, judging the mutants Stryker ignores inside it", () => {
  		write(
  			MONEY,
-@@ -43,11 +386,352 @@ describe("mutation-hold-gate.js — the disable comment (#1909)", () => {
+@@ -43,11 +386,354 @@ describe("mutation-hold-gate.js — the disable comment (#1909)", () => {
  		]);
  		const r = commit([MONEY]);
  		expectLanded(r);
@@ -874,7 +874,7 @@ index a538d07a98e363a00ce25eaaaed6e8d7dea9da8f..b5df679960da5566a583fa784ada5c9c
 +	it("leaves only the file whose staged copy git will not show to Stryker, named and logged (#2727)", () => {
 +		disableAbove("// Stryker disable next-line all");
 +		report([]);
-+		const r = commit([MONEY], { extra: batchRefuses(`:${MONEY}`) });
++		const r = commit([MONEY], { extra: buildBatchRefusingEnv(`:${MONEY}`) });
 +		expect(r.status).toBe(0);
 +		expect(r.stderr).toContain(
 +			`could not read the added disable comments in ${MONEY}: could not read a staged file: git cat-file failed while fetching ${MONEY} at the index: fatal: stub git will not answer`,
@@ -909,7 +909,9 @@ index a538d07a98e363a00ce25eaaaed6e8d7dea9da8f..b5df679960da5566a583fa784ada5c9c
 +
 +	it("reads a file whose HEAD copy git will not show as unparseable, still refusing an added unreasoned directive, logged (#2727)", () => {
 +		disableAbove("// Stryker disable next-line all");
-+		const r = commit([MONEY], { extra: batchRefuses(`HEAD:${MONEY}`) });
++		const r = commit([MONEY], {
++			extra: buildBatchRefusingEnv(`HEAD:${MONEY}`),
++		});
 +		expect(r.status).toBe(1);
 +		expect(commitCount()).toBe(1);
 +		expect(r.stderr).toContain(
@@ -927,7 +929,7 @@ index a538d07a98e363a00ce25eaaaed6e8d7dea9da8f..b5df679960da5566a583fa784ada5c9c
  	it("ships no mutator exclusion with the core, and passes the host's own as written", () => {
  		changeLine2();
  		report([]);
-@@ -69,4 +753,3 @@ describe("mutation-hold-gate.js — the disable comment (#1909)", () => {
+@@ -69,4 +755,3 @@ describe("mutation-hold-gate.js — the disable comment (#1909)", () => {
  		});
  	});
  });
