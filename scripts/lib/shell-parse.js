@@ -2720,8 +2720,8 @@ function writeTargets(words, redirects, ctx) {
 const COMMAND_TARGETS = new Map([
 	["cp", (args, add, ctx) => copyTargets("cp", args, add, ctx)],
 	["mv", (args, add, ctx) => copyTargets("mv", args, add, ctx)],
-	["sed", (args, add) => editTargets(SED_SYNTAX, args, add)],
-	["perl", (args, add) => editTargets(PERL_SYNTAX, args, add)],
+	["sed", (args, add, ctx) => editTargets(SED_SYNTAX, args, add, ctx)],
+	["perl", (args, add, ctx) => editTargets(PERL_SYNTAX, args, add, ctx)],
 	[
 		"truncate",
 		(args, add) =>
@@ -2767,7 +2767,7 @@ function bareTargets(skip, ws, add) {
  * @typedef {{ takesWord: boolean, givesProgram: boolean, inPlace: boolean }} LongOption
  * @typedef {{ inPlace: boolean, givesProgram: boolean, takesNext: boolean }} OptionRead
  * @typedef {{ takesWord: string, takesRest: string, takesDigits: string,
- *   takesModule: string,
+ *   takesModule: string, endsAtSpace: string, spaceResumes: boolean,
  *   givesProgram: string, permutes: boolean,
  *   long: Map<string, LongOption> }} EditorSyntax
  */
@@ -2781,6 +2781,8 @@ const SED_SYNTAX = {
 	takesRest: "i",
 	takesDigits: "",
 	takesModule: "",
+	endsAtSpace: "",
+	spaceResumes: false,
 	givesProgram: "ef",
 	permutes: true,
 	long: new Map([
@@ -2810,9 +2812,11 @@ const SED_SYNTAX = {
 /** @type {EditorSyntax} */
 const PERL_SYNTAX = {
 	takesWord: "eEI",
-	takesRest: "CDFimMx",
+	takesRest: "imMx",
 	takesDigits: "0l",
 	takesModule: "d",
+	endsAtSpace: "CDF",
+	spaceResumes: true,
 	givesProgram: "eE",
 	permutes: false,
 	long: new Map(),
@@ -2820,23 +2824,25 @@ const PERL_SYNTAX = {
 
 /**
  * @param {EditorSyntax} syntax @param {string[]} ws @param {AddTarget} add
+ * @param {TargetCtx} ctx
  */
-function editTargets(syntax, ws, add) {
+function editTargets(syntax, ws, add, ctx) {
 	/** @type {OptionRead} */
 	const seen = { inPlace: false, givesProgram: false, takesNext: false };
 	let options = true;
 	/** @type {string[]} */
 	const operands = [];
 	for (const w of ws) {
+		const text = literal(w, ctx.spans).text;
 		if (seen.takesNext) {
 			seen.takesNext = false;
-		} else if (!options || w === "-" || !w.startsWith("-")) {
+		} else if (!options || text === "-" || !text.startsWith("-")) {
 			operands.push(w);
 			options &&= syntax.permutes;
-		} else if (w === "--") {
+		} else if (text === "--") {
 			options = false;
 		} else {
-			const opt = parseOption(syntax, w);
+			const opt = parseOption(syntax, text);
 			seen.inPlace ||= opt.inPlace;
 			seen.givesProgram ||= opt.givesProgram;
 			seen.takesNext = opt.takesNext;
@@ -2872,7 +2878,7 @@ function longOption(long, name) {
 /** @param {EditorSyntax} syntax @param {string} w @returns {OptionRead} */
 function parseBundle(syntax, w) {
 	const read = { inPlace: false, givesProgram: false, takesNext: false };
-	for (let i = 1; i < w.length; i++) {
+	for (let i = 1; i < w.length; i = nextSwitch(syntax, w, i)) {
 		const ch = w.charAt(i);
 		read.inPlace ||= ch === "i";
 		if (syntax.takesWord.includes(ch)) {
@@ -2880,12 +2886,26 @@ function parseBundle(syntax, w) {
 			read.takesNext = i === w.length - 1;
 			break;
 		}
-		if (syntax.takesRest.includes(ch)) break;
-		if (syntax.takesModule.includes(ch) && /^t?[:=]/.test(w.slice(i + 1)))
-			break;
-		if (syntax.takesDigits.includes(ch)) i = digitsEnd(w, i) - 1;
 	}
 	return read;
+}
+
+/** @param {EditorSyntax} syntax @param {string} w @param {number} at */
+function nextSwitch(syntax, w, at) {
+	const ch = w.charAt(at);
+	const end = w.length;
+	if (syntax.takesRest.includes(ch)) return end;
+	if (syntax.takesModule.includes(ch) && /^t?[:=]/.test(w.slice(at + 1)))
+		return end;
+	if (syntax.takesDigits.includes(ch)) return digitsEnd(w, at);
+	if (syntax.endsAtSpace.includes(ch)) {
+		const space = w.indexOf(" ", at);
+		return space < 0 ? end : space;
+	}
+	if (ch !== " " || !syntax.spaceResumes) return at + 1;
+	let i = at;
+	while (w.charAt(i) === " ") i++;
+	return w.charAt(i) === "-" ? i + 1 : end;
 }
 
 /** @param {string} w @param {number} at */

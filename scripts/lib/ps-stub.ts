@@ -14,9 +14,15 @@ export function writePsStub(
 		name = "ps",
 		fails = false,
 		marker,
-	}: { name?: string; fails?: boolean; marker?: string } = {},
+		argsOnly,
+	}: {
+		name?: string;
+		fails?: boolean;
+		marker?: string;
+		argsOnly?: string[];
+	} = {},
 ): string {
-	if (lines.includes(END))
+	if ([...lines, ...(argsOnly ?? [])].includes(END))
 		throw new Error(`ps-stub: a line may not be the heredoc's ${END}`);
 	const file = path.join(dir, name);
 	const body = fails
@@ -24,6 +30,16 @@ export function writePsStub(
 		: [
 				"#!/bin/sh",
 				...(marker ? [`touch ${shellQuote(marker)}`] : []),
+				...(argsOnly
+					? [
+							'case "$*" in *rss=*) ;; *)',
+							`cat <<'${END}'`,
+							...argsOnly,
+							END,
+							"exit 0 ;;",
+							"esac",
+						]
+					: []),
 				`cat <<'${END}'`,
 				...lines,
 				END,
