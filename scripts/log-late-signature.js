@@ -6,8 +6,10 @@ const {
 	SECTION_HEADING,
 	appendSignatureLine,
 	buildSignatureLine,
+	heldSignature,
 	readDeclared,
 	parseSignatureSection,
+	replaceNullSignatureLines,
 	withSignatureSection,
 } = require("./lib/fault-signature.js");
 const { SIGNATURE_LABEL } = require("./lib/signature-label.js");
@@ -76,6 +78,11 @@ function logLate(issue, filedAt, file) {
 		declared: read.declared,
 		late: true,
 	});
+	if (heldSignature(worktreeRoot(), issue))
+		refuse(
+			`${issue} already has a signature logged; a late one would conflict with it, so nothing was logged.`,
+			1,
+		);
 	const body = withSignatureSection(readBody(ref), line);
 	try {
 		gh(
@@ -98,7 +105,7 @@ function logLate(issue, filedAt, file) {
 			1,
 		);
 	}
-	const logged = appendSignatureLine(worktreeRoot(), line);
+	const logged = replaceNullSignatureLines(worktreeRoot(), line);
 	writeFd(1, `Logged ${issue} late in ${logged}.\n`);
 }
 
