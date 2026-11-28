@@ -76,8 +76,10 @@ const readDenyReason = (command: string) => {
 	return reason;
 };
 
+const cutFixLine = (reason: string) => reason.split("\nThis suite is ")[0];
+
 const readFix = (command: string) =>
-	readDenyReason(command).split("\nThis suite is ")[0].replace(FIX_OPENER, "");
+	cutFixLine(readDenyReason(command)).replace(FIX_OPENER, "");
 
 beforeEach(() => {
 	dir = fs.mkdtempSync(path.join(os.tmpdir(), "suite-background-"));
@@ -445,10 +447,6 @@ describe("lib/suite-background.js", () => {
 	});
 
 	it("rewrites only the words a wrapper took its script from (#5846)", () => {
-		const fixOf = (command: string) =>
-			(readDenyReason(command).split("\n")[0] ?? "").slice(
-				SNAPSHOT_OPENER.length,
-			);
 		for (const [command, fix] of [
 			[
 				'flock "npm run test &" -c "npm run test &"',
@@ -460,16 +458,12 @@ describe("lib/suite-background.js", () => {
 			],
 			["watch -n 5 npm run test '&' true", "watch -n 5 npm run test '' true"],
 		]) {
-			expect(fixOf(command), command).toBe(fix);
+			expect(readFix(command), command).toBe(fix);
 			expect(verdict(fix), fix).toBe("allow");
 		}
 	});
 
 	it("reads an escaped `&` as a detachment only in a script a wrapper re-reads (#5884)", () => {
-		const fixOf = (command: string) =>
-			(readDenyReason(command).split("\n")[0] ?? "").slice(
-				SNAPSHOT_OPENER.length,
-			);
 		for (const command of [
 			"npm run test \\&",
 			"npm run test -- -t a\\&b",
@@ -493,7 +487,7 @@ describe("lib/suite-background.js", () => {
 			["npm run test -- \\& &", "npm run test -- \\&"],
 			["npm run test \\\\&", "npm run test \\\\"],
 		]) {
-			expect(fixOf(command), command).toBe(fix);
+			expect(readFix(command), command).toBe(fix);
 			expect(verdict(fix), fix).toBe("allow");
 		}
 	});
@@ -524,9 +518,7 @@ describe("lib/suite-background.js", () => {
 			[`${timedBody}\ntimeout 600 npm run test`, `${timedBody}\nnpm run test`],
 		]) {
 			const reason = readDenyReason(command);
-			expect(reason.split("\nThis suite is ")[0], command).toBe(
-				`${SNAPSHOT_OPENER}${fix}`,
-			);
+			expect(cutFixLine(reason), command).toBe(`${SNAPSHOT_OPENER}${fix}`);
 		}
 	});
 
@@ -538,16 +530,17 @@ describe("lib/suite-background.js", () => {
 				"EOF",
 			].join("\n");
 			const command = `${write}\nnpm run test &`;
-			expect(
-				readDenyReason(command).split("\nThis suite is ")[0],
-				JSON.stringify(mark),
-			).toBe(`${SNAPSHOT_OPENER}${write}\nnpm run test`);
+			expect(cutFixLine(readDenyReason(command)), JSON.stringify(mark)).toBe(
+				`${SNAPSHOT_OPENER}${write}\nnpm run test`,
+			);
 		}
 	});
 
 	it("re-issues a typed byte from each held-text mark's set as typed (#5910)", () => {
-		const fixOf = (command: string) =>
-			run(command)?.permissionDecisionReason?.split("\nThis suite is ")[0];
+		const fixOf = (command: string) => {
+			const reason = run(command)?.permissionDecisionReason;
+			return reason === undefined ? undefined : cutFixLine(reason);
+		};
 		const free = [0xe1_00, 0xe1_01];
 		const families = [
 			[
