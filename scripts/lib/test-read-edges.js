@@ -1840,8 +1840,10 @@ function addReader(byDoc, p, t) {
 const isTestSupport = (p) => isTestKind(p) && !isJsTestFile(p);
 
 /**
+ * @typedef {{ reads: string[], imports: string[] }} HelperScan
  * @typedef {{ tracked: Set<string>, read: (p: string) => string,
- *  programReads: (p: string) => string[] }} TestScan
+ *  programReads: (p: string) => string[],
+ *  helperScan: (p: string) => HelperScan }} TestScan
  */
 
 /**
@@ -1850,7 +1852,7 @@ const isTestSupport = (p) => isTestKind(p) && !isJsTestFile(p);
  * @param {TestScan} ctx
  * @returns {Set<string>}
  */
-function helperReads(t, source, { tracked, read, programReads }) {
+function helperReads(t, source, { tracked, helperScan }) {
 	const found = new Set();
 	const seen = new Set([t]);
 	const queue = [...importedHelpers(source, t, tracked)];
@@ -1858,13 +1860,37 @@ function helperReads(t, source, { tracked, read, programReads }) {
 		const helper = /** @type {string} */ (queue.pop());
 		if (seen.has(helper)) continue;
 		seen.add(helper);
-		const code = blankComments(read(helper));
-		for (const p of edgesFor(code, tracked, helper)) found.add(p);
-		for (const p of programReads(helper)) found.add(p);
-		if (isTestSupport(helper))
-			queue.push(...importedHelpers(code, helper, tracked));
+		const { reads, imports } = helperScan(helper);
+		for (const p of reads) found.add(p);
+		queue.push(...imports);
 	}
 	return found;
+}
+
+/**
+ * #5946
+ * @param {Set<string>} tracked
+ * @param {(p: string) => string} read
+ * @param {(p: string) => string[]} programReads
+ * @returns {(p: string) => HelperScan}
+ */
+function buildHelperScan(tracked, read, programReads) {
+	/** @type {Map<string, HelperScan>} */
+	const kept = new Map();
+	return (helper) => {
+		let scan = kept.get(helper);
+		if (!scan) {
+			const code = blankComments(read(helper));
+			scan = {
+				reads: [...edgesFor(code, tracked, helper), ...programReads(helper)],
+				imports: isTestSupport(helper)
+					? [...importedHelpers(code, helper, tracked)]
+					: [],
+			};
+			kept.set(helper, scan);
+		}
+		return scan;
+	};
 }
 
 const PROGRAM_LIBS_CALL = /\breadProgramLibs\(/g;
@@ -1894,6 +1920,7 @@ function programsCalled(scan, open) {
  * @returns {{ reads: string[], warnings: string[] }}
  */
 function programLibReads(file, source, tracked, read) {
+	if (!source.includes("readProgramLibs(")) return { reads: [], warnings: [] };
 	const code = blankComments(source);
 	/** @type {SiteScan} */
 	const scan = {
@@ -2108,6 +2135,7 @@ function buildManifest(tracked, read, { sites: findSites = false } = {}) {
 		warnings.push(...found.warnings);
 		return found.reads;
 	});
+	const helperScan = buildHelperScan(tracked, read, programReadsOnce);
 	const coreEdges = buildCoreEdges(tracked, read);
 	/** @type {Record<string, Site[]>} */
 	const unseen = {};
@@ -2118,6 +2146,7 @@ function buildManifest(tracked, read, { sites: findSites = false } = {}) {
 			tracked,
 			read,
 			programReads: programReadsOnce,
+			helperScan,
 		});
 		for (const p of coreEdges(t, source, found)) found.add(p);
 		addLaunches(found, t, launchesOnce);
