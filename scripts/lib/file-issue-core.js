@@ -1,6 +1,12 @@
 const path = require("node:path");
 const { flagValue, parse, CliExit } = require("./cli-args.js");
 const { isRouteStep } = require("./decision-labels.js");
+const {
+	NEW_ISSUE,
+	PAIR_FIX,
+	contradictionsIn,
+	describePair,
+} = require("./label-contradictions.js");
 const { parseErrLine, ghApiSlurp } = require("./gh.js");
 const { buildDistinctFromHint } = require("./similar-titles.js");
 const {
@@ -16,6 +22,10 @@ const {
 const { readSubIssues } = require("./issue-tree.js");
 const { fromEnv } = require("./session-id.js");
 const { takesLabel, takesRefusal } = require("./takes-label.js");
+const {
+	selfWorkedRefusal,
+	selfWorkedTakes,
+} = require("./self-worked-parent.js");
 const { URGENT_LABEL, isPassingDown } = require("./urgent-label.js");
 const {
 	gateRuleHandover,
@@ -358,6 +368,8 @@ function run(io, ports, parsed) {
 function checkFiling(io, ports, parsed) {
 	const opts = readOpts(io, parsed);
 	if (isStop(opts)) return opts;
+	const pairStop = checkContradictions(io, opts.labels);
+	if (pairStop) return pairStop;
 	const body = readBody(io, ports, /** @type {string} */ (opts.bodyFile));
 	if (isStop(body)) return body;
 	if (!body.trim())
@@ -574,6 +586,20 @@ function checkBody(io, ports, labels, body) {
 
 /**
  * @param {Streams} io
+ * @param {string[]} labels
+ * @returns {Stop | null}
+ */
+function checkContradictions(io, labels) {
+	const met = contradictionsIn(labels, NEW_ISSUE);
+	if (met.length === 0) return null;
+	return io.fail(
+		`${met.map(describePair).join("; ")}; ${PAIR_FIX}. Nothing filed.`,
+		2,
+	);
+}
+
+/**
+ * @param {Streams} io
  * @param {FileIssuePorts} ports
  * @param {string} repo
  * @param {string[]} labels
@@ -624,12 +650,12 @@ function* readAncestors(ports, repo, issue) {
 function openAncestorRemedy(ports, repo, issue) {
 	try {
 		for (const up of readAncestors(ports, repo, issue))
-			if (up.state === "open")
+			if (up.state === "open" && !selfWorkedTakes(up.labels))
 				return `Its nearest open ancestor is #${up.number} (${up.title}): --parent ${up.number}, or --standalone "<why>".`;
 	} catch (e) {
 		return `Its ancestors could not be read (${parseErrLine(e)}): place it under an open issue, or --standalone "<why>".`;
 	}
-	return `No ancestor of #${issue.number} in ${repo} is open: place it under another open issue, or --standalone "<why>".`;
+	return `No ancestor of #${issue.number} in ${repo} is open and takes children: place it under another open issue, or --standalone "<why>".`;
 }
 
 /**
@@ -678,6 +704,12 @@ function readParent(io, ports, { repo, number, labels }) {
 	if (parent.state !== "open")
 		return io.fail(
 			`#${number} is ${parent.state} — a child filed under it drops off every map (#3637). ${openAncestorRemedy(ports, repo, parent)} Nothing filed.`,
+			2,
+		);
+	const worked = selfWorkedTakes(parent.labels);
+	if (worked)
+		return io.fail(
+			`${selfWorkedRefusal(number, worked, openAncestorRemedy(ports, repo, parent))} Nothing filed.`,
 			2,
 		);
 	const carrier =

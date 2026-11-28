@@ -239,7 +239,6 @@ function armCeiling({
 module.exports = {
 	BUDGET_ARMED_BY,
 	CEILING_CLOSE,
-	CEILING_ENV,
 	CEILING_LINE,
 	CEILING_MS,
 	DEADLINE_ENV,

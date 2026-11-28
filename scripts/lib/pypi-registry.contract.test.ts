@@ -20,13 +20,19 @@ import { treePortsFake } from "./tree-ports-fake";
 const { decide } = require("./pip-install.js") as {
 	decide: (command: string, ctx: object) => { deny: string } | null;
 };
-const { URLS, buildHostPorts } = require("./pip-install-host.js") as {
-	URLS: Record<Port, (name: string) => string>;
+const { buildHostPorts } = require("./pip-install-host.js") as {
 	buildHostPorts: () => Record<Port, (name: string) => Get>;
 };
 
 type Port = "pypi" | "status" | "stats";
 type Real = "live" | "cut" | "absent";
+
+const URLS: Record<Port, (name: string) => string> = {
+	pypi: (name) => `https://pypi.org/pypi/${encodeURIComponent(name)}/json`,
+	status: (name) => `https://pypi.org/simple/${encodeURIComponent(name)}/`,
+	stats: (name) =>
+		`https://pypistats.org/api/packages/${encodeURIComponent(name)}/recent`,
+};
 
 const PASSING = buildPassingPyPI(Date.now());
 
@@ -166,8 +172,12 @@ const realAnswer = (port: Port, c: (typeof CASES)[number]) => {
 const stubAnswer = (port: Port, c: (typeof CASES)[number]) => {
 	for (const [k, v] of Object.entries(writePyPIStub(dir)(c.reg)))
 		vi.stubEnv(k, v);
-	vi.stubEnv("STUB_CALLS", path.join(dir, "calls.log"));
-	return buildHostPorts()[port](c.pkg);
+	const calls = path.join(dir, "calls.log");
+	vi.stubEnv("STUB_CALLS", calls);
+	const answer = buildHostPorts()[port](c.pkg);
+	if ("missing" in answer) expect(fs.existsSync(calls)).toBe(false);
+	else expect(fs.readFileSync(calls, "utf8")).toContain(URLS[port](c.pkg));
+	return answer;
 };
 
 const FAKES: Record<Port, (reg: PyPI) => Get> = {

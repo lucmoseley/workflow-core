@@ -15,12 +15,7 @@ import {
 } from "./refill-loop-fixture";
 import { actOnOutside } from "./refill-outside.js";
 import { loopStateOf } from "./refill-state-testkit";
-import {
-	admissionRoot,
-	billingStopsOf,
-	buildFinishLine,
-	runTick,
-} from "./refill-tick-core.js";
+import { admissionRoot, buildFinishLine, runTick } from "./refill-tick-core.js";
 import {
 	doneJob,
 	founderRow,
@@ -1977,10 +1972,10 @@ describe("a launch the harness ended on a synthetic reply, through the tick (#53
 	});
 });
 
-describe("billingStopsOf (#5479)", () => {
+describe("a billing stop through the tick (#5479)", () => {
 	const billing = (over: Record<string, unknown> = {}) =>
 		record({
-			seat: "/home/u/.claude2",
+			seat: SEAT,
 			block: {
 				cause: "API_ERROR",
 				sub: "transient",
@@ -1988,27 +1983,70 @@ describe("billingStopsOf (#5479)", () => {
 				since: NOW - 20 * MIN,
 			},
 			...over,
+		}) as Launch;
+	const launchedOn = async (launches: Launch[]) => {
+		const { io } = fakeIo(stateOf({ launches }), {
+			readListing: () => ({
+				agents: [
+					{
+						sessionId: "s-job42",
+						id: "job42",
+						kind: "background",
+						state: "blocked",
+					},
+				],
+				why: null,
+			}),
+			readCause: (l) => {
+				const { since: _, ...reading } = (l as Launch).block ?? {};
+				return reading as never;
+			},
 		});
+		const { decision } = await tickOf(io, control(), true);
+		return "launches" in decision ? decision.launches.length : 0;
+	};
 
-	it("names a running plan-seat launch's billing stop, timed from its latest try", () => {
-		expect(billingStopsOf([billing()])).toEqual([
-			{ seat: "/home/u/.claude2", since: NOW - 20 * MIN },
-		]);
-		expect(
-			billingStopsOf([
-				billing({ resumes: { tries: 2, triedAt: NOW - 5 * MIN, nextAt: NOW } }),
-			]),
-		).toEqual([{ seat: "/home/u/.claude2", since: NOW - 5 * MIN }]);
+	it.each([
+		["a running plan-seat launch's billing stop", billing()],
+		[
+			"a billing stop timed from its latest try",
+			billing({
+				block: {
+					cause: "API_ERROR",
+					sub: "transient",
+					billing: true,
+					since: NOW - 60 * MIN,
+				},
+				resumes: { tries: 2, triedAt: NOW - 5 * MIN, nextAt: NOW },
+			}),
+		],
+	])("bars the seat on %s", async (_name, launch) => {
+		expect(await launchedOn([launch])).toBe(0);
 	});
 
-	it("leaves out a finished launch, an overflow one and a stop that is not billing", () => {
-		expect(
-			billingStopsOf([
-				billing({ finishedAt: NOW }),
-				billing({ keyVar: "KEY_A" }),
-				record({ block: { cause: "API_ERROR", sub: "auth", since: NOW } }),
-			]),
-		).toEqual([]);
+	it.each([
+		["a finished launch", billing({ finishedAt: NOW })],
+		["an overflow launch", billing({ keyVar: "KEY_A" })],
+		[
+			"a stop that is not billing",
+			record({
+				seat: SEAT,
+				block: { cause: "API_ERROR", sub: "auth", since: NOW },
+			}) as Launch,
+		],
+		[
+			"a billing stop whose latest try is past the skip",
+			billing({
+				block: {
+					cause: "API_ERROR",
+					sub: "transient",
+					billing: true,
+					since: NOW - 60 * MIN,
+				},
+			}),
+		],
+	])("leaves the seat open on %s", async (_name, launch) => {
+		expect(await launchedOn([launch])).toBe(1);
 	});
 });
 

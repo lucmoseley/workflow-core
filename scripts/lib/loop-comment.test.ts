@@ -4,11 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-const {
-	LOOP_COMMENT_PREFIX,
-	buildLoopComment,
-	isLoopComment,
-} = require("./loop-comment.js");
+const { buildLoopComment, isLoopComment } = require("./loop-comment.js");
 
 const ROOT = path.resolve(__dirname, "../..");
 const SOURCE = /\.(?:c?js|mjs|ts|sh|py)$/;
@@ -34,6 +30,7 @@ describe("loop comments", () => {
 		).toBe(true);
 		expect(isLoopComment("B, go. Refill loop: noted")).toBe(false);
 		expect(isLoopComment(undefined)).toBe(false);
+		expect(buildLoopComment("x")).toBe("Refill loop: x");
 	});
 
 	it("is the one spelling of the prefix in the shipped sources, #5912 (one prefix definition)", () => {
@@ -41,7 +38,7 @@ describe("loop comments", () => {
 		const spelt = ["scripts", "hooks", ".husky"]
 			.flatMap((d) => readSourcesUnder(path.join(ROOT, d)))
 			.filter((f) => f !== own)
-			.filter((f) => fs.readFileSync(f, "utf8").includes(LOOP_COMMENT_PREFIX))
+			.filter((f) => fs.readFileSync(f, "utf8").includes("Refill loop: "))
 			.map((f) => path.relative(ROOT, f));
 		expect(spelt).toEqual([]);
 	});

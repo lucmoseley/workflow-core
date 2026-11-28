@@ -328,7 +328,7 @@ A ticket filed from the founder's ask quotes his words verbatim. A build ticket 
 <!-- rule:issue-parent-unplaced:begin -->
 An issue with no parent sits outside every map, so `/wayfinder`'s frontier query never offers it and the work it describes is never scheduled. Every issue created mid-session is placed before anything else: **file it with `node scripts/file-issue.js`** (#533), which creates, labels and links in one call. Working issue A, a new issue B is one of three things:
 
-- **Caused by A** — split out of it, or surfaced while implementing it → sub-issue of A.
+- **Caused by A** — split out of it, or surfaced while implementing it → sub-issue of A, unless A is worked on itself (`takes:implement`, `takes:human`, a map's question): then A's own parent, blocking A where it waits (#5915). **Enforced**: `file-issue.js`, `link-sub-issue.sh`.
 - **Peer work A's own parent owns**, not caused by A → give it that same parent.
 - **A roadmap card** (`<card-id> — …` title, where the `roadmap` module is on), **or cross-cutting work with no single originator** → standalone; `--standalone` writes that in the body.
 

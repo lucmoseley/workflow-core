@@ -16,11 +16,15 @@ const { caught } = require("./caught.js");
 const { docPath } = require("./script-path.js");
 const { recordOwnAct } = require("./own-acts.js");
 const { requiredGroup } = require("./regex-group.js");
+const {
+	selfWorkedRefusal,
+	selfWorkedTakes,
+} = require("./self-worked-parent.js");
 
 /** @typedef {import("./wait-graph.js").Ref} Ref */
 /** @typedef {import("./wait-graph.js").Link} Link */
 /**
- * @typedef {"self"|"loop"|"unlisted"|"cap"|"layers"|"closed-parent"|"rejected"|"other"} Reason
+ * @typedef {"self"|"loop"|"unlisted"|"cap"|"layers"|"closed-parent"|"worked-parent"|"rejected"|"other"} Reason
  */
 /**
  * @typedef {{code: 0|1|3, out: string, err: string, warning: string,
@@ -292,6 +296,29 @@ async function assertParentHidesNoOpenChild(repo, parent, child) {
 			"other",
 			`could not read the state of #${parent} (got '${state ?? ""}') — nothing was POSTed; check \`gh auth status\` and re-run`,
 		);
+	if (state !== "open") return;
+	const worked = selfWorkedTakes(await readLabels(repo, parent));
+	if (worked && (await readState(child.repo, child.number)) !== "closed")
+		fail(
+			"worked-parent",
+			`${selfWorkedRefusal(parent, worked, `Link ${refLabel(child, repo)} under #${parent}'s own parent instead, or file it with file-issue.js --standalone "<why>".`)} Nothing was POSTed.`,
+		);
+}
+
+/** @param {string} repo @param {number} n */
+async function readLabels(repo, n) {
+	const text = await readGhText([
+		"api",
+		`repos/${repo}/issues/${n}`,
+		"--jq",
+		".labels[].name",
+	]);
+	if (text === null)
+		fail(
+			"other",
+			`could not read the labels of #${n} — nothing was POSTed; check \`gh auth status\` and re-run`,
+		);
+	return (text ?? "").split("\n").filter(Boolean);
 }
 
 /**

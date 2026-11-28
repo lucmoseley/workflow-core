@@ -87,4 +87,4 @@ function sweepDeadRunRoots(
 	return removed;
 }
 
-module.exports = { STALE_MS, makeRunRoot, removeRunRoot, sweepDeadRunRoots };
+module.exports = { makeRunRoot, removeRunRoot, sweepDeadRunRoots };

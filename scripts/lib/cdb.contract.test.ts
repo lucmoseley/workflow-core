@@ -23,8 +23,7 @@ const scan = require("./pfn-scan.js") as {
 	) => { entrySize: number; runs: unknown[] } | { why: string };
 	chunks: (layout: object) => { address: bigint }[];
 };
-const { cdbFailure, spawnCdb } = require("./pfn-scan-host.js") as {
-	cdbFailure: (a: Answer) => string;
+const { spawnCdb } = require("./pfn-scan-host.js") as {
 	spawnCdb: (
 		dump: string,
 		symbolDir: string,
@@ -95,7 +94,7 @@ const CASES: { key: Key; name: string; check: (a: Answer) => void }[] = [
 			expect(a.status).toBe(1);
 			expect(a.stdout).toMatch(/^Could not open dump file \[/m);
 			expect(a.stderr).toBe("");
-			expect(cdbFailure(a)).toBe(UNOPENED);
+			expect(a.stdout.trim().split("\n").at(-1)).toBe(UNOPENED);
 		},
 	},
 ];

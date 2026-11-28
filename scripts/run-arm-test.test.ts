@@ -23,7 +23,7 @@ import { shellQuote } from "./lib/sh-quote.js";
 const ROOT = path.resolve(__dirname, "..");
 const cliPath = path.join(ROOT, "scripts", "run-arm-test.js");
 const {
-	geoMeanRatio,
+	geoComparison,
 	heterogeneity,
 	mannWhitney,
 	mantelHaenszel,
@@ -320,7 +320,7 @@ describe("D3's analysis", () => {
 describe("#2241's within-task comparisons", () => {
 	it("reads a ratio of geometric means with task strata and HC0 errors, as statsmodels' OLS on the log does", () => {
 		const values = [12, 15, 9, 20, 11, 14, 18, 25, 16, 30, 13, 22];
-		const r = geoMeanRatio(
+		const { ratio: r } = geoComparison(
 			values.map((score, i) => ({
 				task: i % 6 < 3 ? "t1" : "t2",
 				arm: i < 6 ? "A" : "B",
@@ -335,7 +335,7 @@ describe("#2241's within-task comparisons", () => {
 	});
 
 	it("refuses a geometric mean over a value at 0", () => {
-		const r = geoMeanRatio(
+		const { ratio: r } = geoComparison(
 			[
 				{ task: "t", arm: "A", score: 0 },
 				{ task: "t", arm: "B", score: 1 },

@@ -465,8 +465,5 @@ function tendHoldNotices(roots, seen, now, log) {
 }
 
 module.exports = {
-	buildNoticeBody,
-	readNoticeConfig,
 	tendHoldNotices,
-	tendPhase,
 };

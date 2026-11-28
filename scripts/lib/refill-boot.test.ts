@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	awaitLoopHold,
 	bootSparedJobs,
-	bootVerdictOf,
 	holdRun,
 	isEmptyListingTrusted,
 	restartWaitOf,
@@ -44,15 +43,40 @@ const stoppedAt = (at: number) => ({
 	detail: "/c is damaged",
 });
 
-describe("bootVerdictOf", () => {
+interface Found {
+	self: number;
+	control: typeof control | null;
+	damaged: string | null;
+	stopped: { at: number; reason: string; detail: string } | null;
+	pid: number | null;
+}
+
+const bootResume = ({ control: c, damaged, stopped, pid, self }: Found) => {
+	const noted: string[] = [];
+	const told: number[] = [];
+	runBootResume({
+		readControl: () => ({ control: c, damaged }),
+		readState: () => loopStateOf({ stopped } as never),
+		holder: () => pid,
+		self,
+		note: (line) => noted.push(line),
+		bootId: () => "boot-b",
+		now: () => 9000,
+		updateState: () => undefined,
+		writeManagerRestart: (at) => told.push(at),
+		launch: () => ({ pid: 42, fetchError: null }),
+	});
+	return { noted, told };
+};
+
+describe("boot-resume's verdict", () => {
 	it.each([
 		["no stop on record", {}],
 		["a pidfile naming this process", { pid: 7 }],
 	])("resumes on %s, naming the start it keeps", (_name, over) => {
-		expect(bootVerdictOf({ ...found, ...over })).toEqual({
-			resume: true,
-			line: `boot resume: resumed the loop started at ${new Date(START).toISOString()}`,
-		});
+		expect(bootResume({ ...found, ...over }).noted).toEqual([
+			`boot resume: resumed the loop started at ${new Date(START).toISOString()}, pid 42`,
+		]);
 	});
 
 	it.each([
@@ -74,19 +98,21 @@ describe("bootVerdictOf", () => {
 			"the loop ended itself: /c is damaged",
 		],
 	])("refuses %s, saying so", (_name, over, why) => {
-		expect(bootVerdictOf({ ...found, ...over })).toEqual({
-			resume: false,
-			line: `boot resume: not resumed: ${why}`,
+		expect(bootResume({ ...found, ...over })).toEqual({
+			noted: [`boot resume: not resumed: ${why}`],
+			told: [],
 		});
 	});
 });
 
-describe("bootVerdictOf, a loop still running (#3971)", () => {
-	it("refuses, saying the loop survived", () => {
-		expect(bootVerdictOf({ ...found, pid: 8 })).toEqual({
-			resume: false,
-			line: "boot resume: not resumed: already running, pid 8",
-			tellLoop: "boot resume: told the running loop the manager restarted",
+describe("boot-resume's verdict, a loop still running (#3971)", () => {
+	it("refuses, saying the loop survived, and tells it the manager restarted", () => {
+		expect(bootResume({ ...found, pid: 8 })).toEqual({
+			noted: [
+				"boot resume: not resumed: already running, pid 8",
+				"boot resume: told the running loop the manager restarted",
+			],
+			told: [9000],
 		});
 	});
 });

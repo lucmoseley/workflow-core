@@ -19,7 +19,7 @@ import type { TouchedBase } from "./test-pass-marker.js";
 
 const require = createRequire(import.meta.url);
 const { selectTouched } = require("./touched-tests.js");
-const { MERGE_PARENTS_ENV } = require("./merge-heads.js");
+const MERGE_PARENTS_ENV = "WFC_MERGE_PARENTS";
 const { readUncovered } = require("./push-coverage.js");
 const QUEUE_RUN = path.join(
 	path.dirname(fileURLToPath(import.meta.url)),

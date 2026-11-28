@@ -5,14 +5,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { defineTemplate, mkScratchDir } from "./git-fixture";
-import {
-	dispatch,
-	gateSetOf,
-	type Ports,
-	STOPPED_LINE,
-} from "./precommit-dispatch.js";
+import { dispatch, gateSetOf, type Ports } from "./precommit-dispatch.js";
 import { readStaged } from "./precommit-dispatch-ports.js";
-import { buildRepoPorts } from "./precommit-gate-testkit";
+import { buildRepoPorts, STOPPED_LINE } from "./precommit-gate-testkit";
 import { GATES } from "./precommit-gates.js";
 
 type Arm =

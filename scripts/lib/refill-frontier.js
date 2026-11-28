@@ -317,4 +317,4 @@ async function refillFrontier(
 	};
 }
 
-module.exports = { parseFailureLine, readShortlist, refillFrontier };
+module.exports = { readShortlist, refillFrontier };

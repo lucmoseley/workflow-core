@@ -9,8 +9,8 @@ import { readRunningHooks } from "./lib/core-hooks.js";
 import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture";
 import { noop } from "./lib/noop.js";
 import { readRegistry } from "./lib/orphan-hooks.js";
-import { makeProcRoot, writeEnviron } from "./lib/proc-fake";
-import { readProcTable, USER_HZ } from "./lib/proc-table.js";
+import { makeProcRoot, USER_HZ, writeEnviron } from "./lib/proc-fake";
+import { readProcTable } from "./lib/proc-table.js";
 import {
 	isGroupDead,
 	killGroup,

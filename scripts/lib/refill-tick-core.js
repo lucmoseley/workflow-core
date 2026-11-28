@@ -1019,7 +1019,6 @@ async function runTick(adapter, { dryRun, now, opening }) {
 }
 
 module.exports = {
-	billingStopsOf,
 	buildFinishLine,
 	buildReviewSkip,
 	FREE_SLOT_ARGS,
