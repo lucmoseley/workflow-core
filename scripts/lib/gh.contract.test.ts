@@ -111,6 +111,7 @@ const VALIDATION_FAILED = path.join(
 const LINK_FIXTURES = {
 	".full_name": path.join(__dirname, "fixtures/gh/repo-full-name.json"),
 	".state": path.join(__dirname, "fixtures/gh/issue-state.json"),
+	".labels[].name": path.join(__dirname, "fixtures/gh/issue-labels.json"),
 	".id": path.join(__dirname, "fixtures/gh/issue-id.json"),
 	[LINK_READS.children.jq]: path.join(
 		__dirname,

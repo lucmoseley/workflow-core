@@ -118,7 +118,8 @@ or from the main session.
   **file** it only where `docs/doc-map.md` §A bars the edit, another session
   claims the file, a lookup stays `UNRESOLVED`, or a reader acting on the text
   would be wrong (below), one issue per pass carrying
-  all of that pass's filed findings.
+  all of that pass's filed findings, filed beside the issue in hand, blocking it
+  where the cut must land first (#5915).
 
 One call gathers every lookup and renders no verdict:
 

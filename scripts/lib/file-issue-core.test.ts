@@ -370,7 +370,7 @@ describe("a closed parent (#3637)", () => {
 		const r = run(filing(["takes:implement"]));
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain(
-			'No ancestor of #528 in acme/widgets is open: place it under another open issue, or --standalone "<why>".',
+			'No ancestor of #528 in acme/widgets is open and takes children: place it under another open issue, or --standalone "<why>".',
 		);
 		expect(readCreates()).toEqual([]);
 	});
@@ -382,8 +382,54 @@ describe("a closed parent (#3637)", () => {
 		});
 		const r = run(filing(["takes:implement"]));
 		expect(r.status).toBe(2);
-		expect(r.stderr).toContain("No ancestor of #528 in acme/widgets is open");
+		expect(r.stderr).toContain(
+			"No ancestor of #528 in acme/widgets is open and takes children",
+		);
 		expect(readGhCalls().some((c) => c.includes("acme/other"))).toBe(false);
+	});
+});
+
+describe("a parent worked on itself (#5915)", () => {
+	const Api = "https://api.github.com/repos/acme/widgets/issues/";
+
+	it.each([
+		[["takes:implement", "kind:ticket"], "takes:implement"],
+		[["takes:human"], "takes:human"],
+		[["takes:wayfinder", "wayfinder:prototype"], "takes:wayfinder"],
+	])(
+		"refuses a child under %j before any create, naming the nearest ancestor that takes one",
+		(labels, takes) => {
+			setUp(labels, { parent_issue_url: `${Api}500` });
+			serve(
+				"repos/acme/widgets/issues/500",
+				issue(500, ["takes:implement"], { parent_issue_url: `${Api}400` }),
+			);
+			serve("repos/acme/widgets/issues/400", issue(400, ["kind:spec"]));
+			const r = run(filing(["takes:implement"]));
+			expect(r.status).toBe(2);
+			expect(r.stderr).toContain(`#528 is ${takes}, worked on itself`);
+			expect(r.stderr).toContain(
+				'Its nearest open ancestor is #400 (issue 400): --parent 400, or --standalone "<why>".',
+			);
+			expect(readCreates()).toEqual([]);
+		},
+	);
+
+	it.each([
+		[["takes:wayfinder", "wayfinder:map"]],
+		[["takes:children"]],
+		[["kind:spec", "takes:to-tickets"]],
+	])("files a child under %j, which takes children", (labels) => {
+		setUp(labels);
+		const r = run(
+			filing(
+				labels.includes("wayfinder:map")
+					? ["takes:wayfinder", "wayfinder:grilling"]
+					: ["takes:implement"],
+			),
+		);
+		expect(r.status, r.stderr).toBe(0);
+		expect(readCreates()).toHaveLength(1);
 	});
 });
 
@@ -469,7 +515,7 @@ describe("the family label the parent implies", () => {
 
 	it.each([
 		["a wayfinder:map", ["wayfinder:map", "takes:wayfinder"]],
-		["a map's wayfinder:* child", ["wayfinder:grilling", "takes:wayfinder"]],
+		["a map's wayfinder:* child", ["wayfinder:grilling", "takes:to-spec"]],
 	])(
 		"refuses a child of %s carrying no wayfinder:<type>",
 		(_, parentLabels) => {
@@ -494,7 +540,7 @@ describe("the family label the parent implies", () => {
 		[
 			"kind:spec",
 			"a map's wayfinder:* child",
-			["wayfinder:grilling", "takes:wayfinder"],
+			["wayfinder:grilling", "takes:to-spec"],
 		],
 	])(
 		"files a %s child of %s with no wayfinder:<type>, as /to-spec needs for its own map (#714)",
