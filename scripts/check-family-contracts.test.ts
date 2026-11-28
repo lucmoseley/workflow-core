@@ -5,9 +5,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { defineTemplate, mkScratchDir } from "./lib/git-fixture";
+import {
+	defineTemplate,
+	identityRepoTemplate,
+	mkScratchDir,
+} from "./lib/git-fixture";
 import { dispatch } from "./lib/precommit-dispatch.js";
 import { factsAt, load } from "./lib/precommit-dispatch-ports.js";
+import { registerTempCleanup } from "./lib/precommit-gate-harness";
 import { buildRepoPorts } from "./lib/precommit-gate-testkit";
 import { GATES } from "./lib/precommit-gates.js";
 import { runInProcess } from "./lib/run-in-process.js";
@@ -163,7 +168,7 @@ describe("check-family-contracts", () => {
 });
 
 describe("the family-contracts gate in an adopter's upgrade commit (#5926)", () => {
-	const Upgrade = defineTemplate((repo) => {
+	const upgradeCommit = defineTemplate((repo) => {
 		const git = (...args: string[]) =>
 			execFileSync("git", args, { cwd: repo, encoding: "utf8" });
 		const put = (rel: string, body: string) => {
@@ -171,23 +176,17 @@ describe("the family-contracts gate in an adopter's upgrade commit (#5926)", () 
 			fs.writeFileSync(path.join(repo, rel), body);
 			git("add", "--", rel);
 		};
-		git("init", "-q");
-		git("config", "user.email", "fixture@example.invalid");
-		git("config", "user.name", "fixture");
+		identityRepoTemplate(repo);
 		put("scripts/check-own.js", "// the adopter's own checker\n");
 		git("commit", "-qm", "before upgrade");
 		put(".claude/settings.json", '{ "hooks": {} }\n');
 	});
-	const dirs: string[] = [];
-	afterEach(() => {
-		for (const d of dirs.splice(0))
-			fs.rmSync(d, { recursive: true, force: true });
-	});
+	const dirs = registerTempCleanup(afterEach);
 
 	it("refuses a commit staging only .claude/settings.json while a committed check- program never calls runCheck", async () => {
 		const parent = mkScratchDir("family-contracts-adopter-");
 		dirs.push(parent);
-		const repo = Upgrade.instantiate(path.join(parent, "repo"));
+		const repo = upgradeCommit.instantiate(path.join(parent, "repo"));
 		const row = GATES.find((g) => g.id === "family-contracts");
 		if (!row) throw new Error("no family-contracts row in precommit-gates.js");
 		const was = process.cwd();
