@@ -4,7 +4,6 @@ import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { STOPPED_LINE } from "./lib/precommit-dispatch.js";
 import { registerTempCleanup, stagedRepo } from "./lib/precommit-gate-harness";
 import {
 	coreCall,
@@ -16,6 +15,9 @@ import {
 import { GATES } from "./lib/precommit-gates.js";
 import { isDead } from "./lib/process-fixture";
 import { escapeRe } from "./lib/regex-group.js";
+
+const STOPPED_LINE =
+	"pre-commit: a signal stopped the run; no gate ran after it.\n";
 
 const temps = registerTempCleanup();
 

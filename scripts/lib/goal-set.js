@@ -111,4 +111,4 @@ function resolveGoal(ask, issues, graph, repoOf) {
 	};
 }
 
-module.exports = { openDescendants, resolveGoal };
+module.exports = { resolveGoal };

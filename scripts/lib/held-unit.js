@@ -60,6 +60,5 @@ module.exports = {
 	EXITS,
 	UNFINISHED,
 	isCitedByOwnCommit,
-	isUnfinishedUnit,
 	isUnfinishedUnitIn,
 };

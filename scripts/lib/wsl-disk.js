@@ -461,8 +461,6 @@ function fail(ports, append, step, why) {
 
 module.exports = {
 	judgeDisk,
-	judgeSparse,
-	parseLog,
 	runCompaction,
 	runSparseWatch,
 };

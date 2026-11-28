@@ -124,7 +124,6 @@ function storeProvisional(root, issue, tracked) {
 }
 
 module.exports = {
-	DIGEST,
 	DOC_MAP_HINT,
 	pathsNamedIn,
 	predict,

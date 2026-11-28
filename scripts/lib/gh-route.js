@@ -346,4 +346,4 @@ function judgeTree(files, shell, read) {
 	};
 }
 
-module.exports = { judgeFile, judgeTree, kindOf };
+module.exports = { judgeTree };

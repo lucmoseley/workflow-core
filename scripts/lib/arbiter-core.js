@@ -947,7 +947,6 @@ module.exports = {
 	treeRoot,
 	writerTree,
 	recordTree,
-	inTree,
 	inRecordTree,
 	liveOrResumed,
 	resumedHolderTest,

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 const {
 	buildRowPrompt,
-	buildVerifyPrompt,
 	unclosedLaunchOf,
 	unclosedLaunches,
 } = require("./unclosed-launch.js");
@@ -66,9 +65,14 @@ describe("unclosedLaunches (#3782)", () => {
 	});
 });
 
-describe("buildVerifyPrompt (#3782)", () => {
+const verifyPrompt = (n: number) =>
+	buildRowPrompt({ root: "wfc", number: n, takes: ["implement"] }, [
+		buildLaunch(n),
+	]);
+
+describe("the verify prompt (#3782)", () => {
 	it("opens on the command the dispatcher's ledger keys on, and names only its issue", () => {
-		const prompt = buildVerifyPrompt(3565);
+		const prompt = verifyPrompt(3565);
 		expect(prompt.startsWith("/implement 3565 ")).toBe(true);
 		expect(prompt.match(/\d+/g)?.every((d: string) => d === "3565")).toBe(true);
 		expect(prompt).not.toContain("\n");
@@ -79,8 +83,8 @@ describe("buildRowPrompt (#4351)", () => {
 	const row = (takes: string) => ({ root: "wfc", number: 1, takes: [takes] });
 
 	it("checks first on an /implement row whose last launch did not close", () => {
-		expect(buildRowPrompt(row("implement"), [buildLaunch(1)])).toBe(
-			buildVerifyPrompt(1),
+		expect(buildRowPrompt(row("implement"), [buildLaunch(1)])).toMatch(
+			/^\/implement 1 — its last loop launch committed and ended without closing it\. /,
 		);
 	});
 
@@ -137,7 +141,7 @@ describe("the gate-first prompt (#5399)", () => {
 		expect(
 			buildRowPrompt(row, [
 				buildLaunch(1),
-				actless({ prompt: buildVerifyPrompt(1) }),
+				actless({ prompt: verifyPrompt(1) }),
 			]),
 		).toBe("/implement 1");
 	});

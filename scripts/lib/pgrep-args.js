@@ -93,7 +93,6 @@ function pgrepSelects(subject, pattern, { exact, icase, invert }) {
 
 module.exports = {
 	SHELL_NAME,
-	isSignalWord,
 	pgrepSelects,
 	readPgrepArgs,
 };

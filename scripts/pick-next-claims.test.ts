@@ -4,7 +4,6 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { IDLE_PAIR_MB } from "./lib/admission.js";
 import {
 	writeAdopterCheckout,
 	writeIssueClaim,
@@ -203,7 +202,7 @@ describe("admission", () => {
 			...FIXTURE_DRAW,
 			reclaimable: 0,
 			reclaimableError: null,
-			reservedMb: IDLE_PAIR_MB,
+			reservedMb: 106,
 			reservedError: null,
 			budgetMb: 1872,
 			drawNeedMb: -63,

@@ -63,7 +63,6 @@ const {
 	malformedExemptionMarkers,
 	staleExemptionMarkers,
 	parseEntries,
-	parseRegister,
 	duplicateSidecarKeys,
 	unresolvedSectionRefs,
 	PROSE_CAP_WORDS,
@@ -173,7 +172,7 @@ describe("citationMatcher", () => {
 	});
 });
 
-describe("parseRegister", () => {
+describe("the register's rows", () => {
 	const map = [
 		"# Doc map",
 		"",
@@ -197,11 +196,9 @@ describe("parseRegister", () => {
 	].join("\n");
 
 	it("reads each row's paths and its class cell", () => {
-		expect(parseRegister(map)).toEqual([
-			{ paths: ["docs/a.md"], cls: "`free-edit`" },
-			{ paths: ["docs/b.md", "docs/c.md"], cls: "`binary-asset`" },
-			{ paths: ["docs/d.md"], cls: "`derived`" },
-		]);
+		const paths = ["docs/a.md", "docs/b.md", "docs/c.md", "docs/d.md"];
+		expect(registerPaths(map)).toEqual(paths);
+		expect(exemptSet(map, paths)).toEqual(new Set(["docs/b.md", "docs/c.md"]));
 	});
 
 	it("ignores tables outside Section A", () => {
@@ -232,7 +229,7 @@ describe("parseRegister", () => {
 	});
 
 	it("returns no rows where there is no Section A heading", () => {
-		expect(parseRegister("# Doc map\n\n| `docs/a.md` | x | `y` |\n")).toEqual(
+		expect(registerPaths("# Doc map\n\n| `docs/a.md` | x | `y` |\n")).toEqual(
 			[],
 		);
 	});
@@ -327,6 +324,15 @@ process.stdout.write(JSON.stringify(r));`,
 	}
 };
 
+const exemptSet = (
+	text: string,
+	files: string[],
+	sidecar?: Record<string, unknown>,
+) => {
+	const scanned = new Set(scopeIn({ text, files, sidecar }).files);
+	return new Set(files.filter((f) => !scanned.has(f)));
+};
+
 describe("scanScope's class exemptions", () => {
 	it("exempts the binary class and nothing else", () => {
 		const { files, exemptCount } = scopeIn({
@@ -352,16 +358,7 @@ describe("scanScope's class exemptions", () => {
 	});
 });
 
-describe("the class sidecar as parseRegister's class source", () => {
-	const exemptSet = (
-		text: string,
-		files: string[],
-		sidecar?: Record<string, unknown>,
-	) => {
-		const scanned = new Set(scopeIn({ text, files, sidecar }).files);
-		return new Set(files.filter((f) => !scanned.has(f)));
-	};
-
+describe("the class sidecar as the register's class source", () => {
 	it("names the same file the repo-relative SIDECAR_PATH does", () => {
 		const regions = fs.readFileSync("scripts/lib/doc-map-regions.js", "utf8");
 		expect(regions).toContain(`SIDECAR_PATH = "docs/${CLASSES_FILE}"`);
@@ -375,23 +372,28 @@ describe("the class sidecar as parseRegister's class source", () => {
 			"",
 			"## Section B",
 		].join("\n");
-		const [rowFromSidecar] = parseRegister(map, {
-			"docs/a.md": { class: "binary-asset", classQualifier: null },
-		});
-		expect(rowFromSidecar.cls).toBe("binary-asset");
-		expect(parseRegister(map)[0].cls).toBe("`free-edit`");
+		const files = ["docs/a.md"];
+		expect(
+			exemptSet(map, files, {
+				"docs/a.md": { class: "binary-asset", classQualifier: null },
+			}),
+		).toEqual(new Set(files));
+		expect(exemptSet(map, files)).toEqual(new Set());
 	});
 
 	it("keeps a row's own cell where the sidecar does not key it", () => {
 		const map = [
 			"## Section A",
 			"",
-			"| `docs/a.md` | a doc | `free-edit` | Direct |",
+			"| `docs/a.md` | a doc | `binary-asset` | Direct |",
 			"",
 			"## Section B",
 		].join("\n");
-		expect(parseRegister(map, { "docs/b.md": { class: "derived" } })[0].cls) //
-			.toBe("`free-edit`");
+		expect(
+			exemptSet(map, ["docs/a.md"], {
+				"docs/b.md": { class: "free-edit", classQualifier: null },
+			}),
+		).toEqual(new Set(["docs/a.md"]));
 	});
 
 	it("carries a qualifier through, so `includes` still answers the same", () => {
@@ -399,13 +401,13 @@ describe("the class sidecar as parseRegister's class source", () => {
 			"| `docs/a.md` | a doc | `free-edit` | Direct |",
 		]);
 		expect(
-			parseRegister(map, {
+			exemptSet(map, ["docs/a.md"], {
 				"docs/a.md": {
-					class: "source-of-truth",
+					class: "binary-asset",
 					classQualifier: "\u00b7 consumer",
 				},
-			})[0].cls,
-		).toBe("source-of-truth \u00b7 consumer");
+			}),
+		).toEqual(new Set(["docs/a.md"]));
 	});
 
 	it("exempts every file the markdown route did", () => {
@@ -440,7 +442,7 @@ describe("the class sidecar as parseRegister's class source", () => {
 			"",
 			"## Section B",
 		].join("\n");
-		expect(parseRegister(map)[0].cls).not.toBe("`binary-asset`");
+		expect(exemptSet(map, ["docs/a.md"])).toEqual(new Set());
 	});
 
 	it("falls back to the tracked sidecar where none sits beside the map", () => {
@@ -3491,7 +3493,7 @@ describe("Section A rendering", () => {
 			expect(out).not.toContain("<!-- register-list:");
 		});
 
-		it("keeps every listed path and its class readable to the parser", () => {
+		it("keeps every listed path readable to the parser", () => {
 			const out = renderSectionA(map([]), {
 				"docs/research/a.md": entry(),
 				"docs/research/b.md": entry(),
@@ -3499,10 +3501,6 @@ describe("Section A rendering", () => {
 			expect(registerPaths(out)).toEqual([
 				"docs/research/a.md",
 				"docs/research/b.md",
-			]);
-			expect(parseRegister(out).map((r: { cls: string }) => r.cls)).toEqual([
-				"free-edit",
-				"free-edit",
 			]);
 		});
 

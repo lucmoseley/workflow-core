@@ -1,18 +1,40 @@
 // @vitest-environment node
+import fs from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { mkScratchDir } from "./git-fixture";
+import { shellQuote } from "./sh-quote.js";
 import {
 	formatShares,
 	parseCsv,
 	parseMeta,
+	readNewestRun,
+	readReports,
 	reportRoot,
-	rowsFrom,
 	shares,
-	timingSources,
 	toCsv,
 } from "./suite-timings";
 
 const ROOT = "/repo";
+
+const dirs: string[] = [];
+afterEach(() => {
+	vi.unstubAllEnvs();
+	while (dirs.length > 0)
+		fs.rmSync(dirs.pop() as string, { recursive: true, force: true });
+});
+
+const scratch = () => {
+	const dir = mkScratchDir("suite-timings-");
+	dirs.push(dir);
+	return dir;
+};
+
+const readReport = (report: object, root = ROOT) => {
+	const file = path.join(scratch(), "report.json");
+	fs.writeFileSync(file, JSON.stringify(report));
+	return readReports(file, root);
+};
 
 const fileResult = (name: string, duration: number, tests = 1) => ({
 	name: `${ROOT}/${name}`,
@@ -57,9 +79,21 @@ describe("reportRoot (#2413)", () => {
 			`${isolated}/eslint.config.test.ts`,
 			`${isolated}/scripts/x.test.ts`,
 		);
-		const root = reportRoot(report, ROOT, exists);
-		expect(root).toBe(isolated);
-		expect(rowsFrom(report, root).map((r) => r.file)).toEqual([
+		expect(reportRoot(report, ROOT, exists)).toBe(isolated);
+	});
+
+	it("reads an isolated worktree's report relative to that worktree (#4352)", () => {
+		const checkout = scratch();
+		for (const f of here) {
+			fs.mkdirSync(path.dirname(path.join(checkout, f)), { recursive: true });
+			fs.writeFileSync(path.join(checkout, f), "");
+		}
+		const isolated = `${checkout}/.claude/worktrees/isolated-2673`;
+		const report = named(
+			`${isolated}/eslint.config.test.ts`,
+			`${isolated}/scripts/x.test.ts`,
+		);
+		expect(readReport(report, checkout).map((r) => r.file)).toEqual([
 			"eslint.config.test.ts",
 			"scripts/x.test.ts",
 		]);
@@ -84,7 +118,7 @@ describe("reportRoot (#2413)", () => {
 
 describe("reading a vitest JSON report", () => {
 	it("gives each file its duration in seconds, relative to the repo root, heaviest first", () => {
-		const rows = rowsFrom(
+		const rows = readReport(
 			{
 				testResults: [
 					fileResult("a.test.ts", 1000),
@@ -101,12 +135,12 @@ describe("reading a vitest JSON report", () => {
 
 	it("times a file by its duration, hooks included, not by its tests' endTime - startTime (#4313)", () => {
 		const hooked = { ...fileResult("h.test.ts", 82_100), endTime: 63_100 };
-		expect(rowsFrom({ testResults: [hooked] }, ROOT)[0]?.seconds).toBe(82.1);
+		expect(readReport({ testResults: [hooked] }, ROOT)[0]?.seconds).toBe(82.1);
 	});
 
 	it("keeps a file missing its duration, with a null one rather than a zero (mantahostels#2039)", () => {
 		expect(
-			rowsFrom(
+			readReport(
 				{
 					testResults: [
 						{
@@ -124,7 +158,7 @@ describe("reading a vitest JSON report", () => {
 	});
 
 	it("returns no rows rather than throwing when the report carries no results", () => {
-		expect(rowsFrom({}, ROOT)).toEqual([]);
+		expect(readReport({})).toEqual([]);
 	});
 });
 
@@ -227,8 +261,28 @@ describe("choosing the run a sharded run plans by (#4574)", () => {
 		conclusion: "success",
 		created_at: at(createdMsBefore),
 		updated_at: at(doneMsBefore),
+		head_sha: `sha${id}`,
 		...over,
 	});
+	const tried = (runs: object[]) => {
+		const dir = scratch();
+		const listing = path.join(dir, "runs.json");
+		fs.writeFileSync(listing, JSON.stringify({ workflow_runs: runs }));
+		const gh = path.join(dir, "gh");
+		fs.writeFileSync(
+			gh,
+			`#!/bin/sh\nif [ "$1" = run ]; then echo "no valid artifacts found to download" >&2; exit 1; fi\ncat ${shellQuote(listing)}\n`,
+			{ mode: 0o755 },
+		);
+		vi.stubEnv("WFC_GH", gh);
+		const seen: number[] = [];
+		const newest = readNewestRun("o/r", Before, ROOT, (run: number) => {
+			seen.push(run);
+			return false;
+		});
+		expect(newest).toBeNull();
+		return seen;
+	};
 
 	it("takes green runs finished before the planning run, newest first", () => {
 		const runs = [
@@ -236,7 +290,7 @@ describe("choosing the run a sharded run plans by (#4574)", () => {
 			listed(3, 500_000, 300_000),
 			listed(2, 600_000, 400_000),
 		];
-		expect(timingSources(runs, Before)).toEqual([3, 2, 1]);
+		expect(tried(runs)).toEqual([3, 2, 1]);
 	});
 
 	it("passes over a run that finished inside the settle window, or after the planning run began", () => {
@@ -245,7 +299,7 @@ describe("choosing the run a sharded run plans by (#4574)", () => {
 			listed(2, 300_000, 119_999),
 			listed(3, 200_000, -60_000),
 		];
-		expect(timingSources(runs, Before)).toEqual([1]);
+		expect(tried(runs)).toEqual([1]);
 	});
 
 	it("passes over a run not green or not finished", () => {
@@ -254,13 +308,11 @@ describe("choosing the run a sharded run plans by (#4574)", () => {
 			listed(2, 800_000, 600_000, { conclusion: "failure" }),
 			listed(3, 800_000, 600_000, { status: "in_progress", conclusion: null }),
 		];
-		expect(timingSources(runs, Before)).toEqual([1]);
+		expect(tried(runs)).toEqual([1]);
 	});
 
 	it("answers the same whatever order the runs are listed in", () => {
 		const runs = [listed(1, 900_000, 700_000), listed(2, 600_000, 400_000)];
-		expect(timingSources([...runs].reverse(), Before)).toEqual(
-			timingSources(runs, Before),
-		);
+		expect(tried([...runs].reverse())).toEqual(tried(runs));
 	});
 });

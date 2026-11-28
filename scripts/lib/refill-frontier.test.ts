@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stubGhScript } from "./gh-stub.js";
 
 const {
-	parseFailureLine,
+	readShortlist,
 	refillFrontier: buildFrontier,
 } = require("./refill-frontier.js");
 const { blockerGraph, pulledInOf } = require("./blocker-graph.js");
@@ -773,16 +773,25 @@ describe("a checkout whose shortlist fails (#2561)", () => {
 		});
 	});
 
-	it("keeps pick-next's FAILED: line over its closing line", () => {
-		expect(
-			parseFailureLine(
-				"FAILED: could not list open issues (Could not resolve host: github.com).\n" +
-					"        Check your connection.\n" +
-					"        No shortlist produced — do not read this as an empty frontier.\n",
-			),
-		).toBe(
-			"FAILED: could not list open issues (Could not resolve host: github.com).",
+	it.each([
+		[
+			"keeps pick-next's FAILED: line over its closing line",
+			"FAILED: could not list open issues (Could not resolve host: github.com).\n" +
+				"        Check your connection.\n" +
+				"        No shortlist produced — do not read this as an empty frontier.\n",
+			"exited 1 FAILED: could not list open issues (Could not resolve host: github.com).",
+		],
+		[
+			"keeps the closing line where none says FAILED:",
+			"boom\nlast line\n",
+			"exited 1 last line",
+		],
+	])("%s", async (_name, stderr, error) => {
+		const script = path.join(home, "pick-next.js");
+		fs.writeFileSync(
+			script,
+			`process.stderr.write(${JSON.stringify(stderr)}); process.exit(1);`,
 		);
-		expect(parseFailureLine("boom\nlast line\n")).toBe("last line");
+		expect(await readShortlist(home, null, script)).toEqual({ error });
 	});
 });

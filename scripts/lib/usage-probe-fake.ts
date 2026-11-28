@@ -1,7 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
-import { SESSION_PREFIX, type SessionBar } from "./session-bar-carry.js";
+import type { SessionBar } from "./session-bar-carry.js";
 import { shellQuote } from "./sh-quote.js";
+
+export const SESSION_PREFIX = "Current session:";
 
 interface Limit {
 	kind: string;

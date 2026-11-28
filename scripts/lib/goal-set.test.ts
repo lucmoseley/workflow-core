@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { writeAdopterCheckout } from "./claim-store-testkit";
 
-const { openDescendants, resolveGoal } = require("./goal-set.js");
+const { resolveGoal } = require("./goal-set.js");
 const { goalRefRepo } = require("./goal-ref-repo.js");
 
 const OWN = "o/r";
@@ -19,20 +19,28 @@ const issue = (number: number, parent: number | string | null = null) => ({
 });
 const numbers = (issues: { number: number }[]) => issues.map((i) => i.number);
 
-describe("openDescendants (#3866)", () => {
+describe("a drain goal's members (#3866)", () => {
 	const map = [issue(1), issue(2, 1), issue(3, 2), issue(4), issue(5, 4)];
+	const drained = (
+		issues: { number: number; parent: string | null }[],
+		ref: { repo: string; number: number },
+	) =>
+		numbers(
+			resolveGoal(
+				{ form: "drain", ref },
+				issues.map((i) => ({ ...i, title: `t${i.number}` })),
+				{ ownRepo: OWN },
+				(asked: { repo: string }) => asked.repo,
+			).members,
+		);
 
 	it("drains a ref's open descendants at any depth, not the ref or a stranger", () => {
-		expect(
-			numbers(openDescendants(map, { repo: OWN, number: 1 }, OWN)),
-		).toEqual([2, 3]);
+		expect(drained(map, { repo: OWN, number: 1 })).toEqual([2, 3]);
 	});
 
 	it("takes a child filed since under a descendant, the goal unchanged", () => {
 		const later = [...map, issue(6, 2)];
-		expect(
-			numbers(openDescendants(later, { repo: OWN, number: 1 }, OWN)),
-		).toEqual([2, 3, 6]);
+		expect(drained(later, { repo: OWN, number: 1 })).toEqual([2, 3, 6]);
 	});
 
 	it("drains a child whose parent is another repo's issue, and not one in a third repo sharing its number", () => {
@@ -41,9 +49,7 @@ describe("openDescendants (#3866)", () => {
 			issue(8, 7),
 			issue(9, "https://api.github.com/repos/o/z/issues/40"),
 		];
-		expect(
-			numbers(openDescendants(issues, { repo: "o/manta", number: 40 }, OWN)),
-		).toEqual([7, 8]);
+		expect(drained(issues, { repo: "o/manta", number: 40 })).toEqual([7, 8]);
 	});
 });
 

@@ -157,7 +157,6 @@ function earlierFlagged(dump) {
 }
 
 module.exports = {
-	cdbFailure,
 	diagDir,
 	earlierFlagged,
 	fetchSymbols,

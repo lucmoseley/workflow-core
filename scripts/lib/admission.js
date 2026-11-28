@@ -1587,7 +1587,6 @@ function selectionAdmission({ listed, reclaimable, reserves }) {
 module.exports = {
 	machineAdmission,
 	selectionAdmission,
-	IDLE_PAIR_MB,
 	buildSessionDrawLine,
 	buildWindowsLine,
 	SWAP_HOLD_AVAILABLE_MB,

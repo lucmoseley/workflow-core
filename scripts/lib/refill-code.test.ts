@@ -8,7 +8,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { copyLibs, readProgramLibs } from "../lib-closure-fixture.js";
 import { defineTemplate, emptyRepoTemplate } from "./git-fixture";
 import { keptSpawn } from "./kept-spawn.js";
-import { SHA_SHOWN } from "./pinned-code.js";
 import { makeProcRoot, writeCwd } from "./proc-fake";
 import { REAL_PROC } from "./proc-root.js";
 import { FIELD, parentInFields, readStatFields } from "./proc-stat.js";
@@ -78,7 +77,7 @@ const gitEnv = {
 	GIT_CONFIG_NOSYSTEM: "1",
 };
 
-const short = (sha: string) => sha.slice(0, SHA_SHOWN);
+const short = (sha: string) => sha.slice(0, 9);
 
 const git = (cwd: string, ...args: string[]) =>
 	execFileSync("git", args, { cwd, env: gitEnv, encoding: "utf8" }).trim();

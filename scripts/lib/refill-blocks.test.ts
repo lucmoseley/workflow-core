@@ -30,7 +30,6 @@ import {
 	resumableOf,
 	resumeHeldLaunches,
 	settleStartedResumes,
-	unknownNews,
 	unparkAnswered,
 } from "./refill-blocks.js";
 import {
@@ -1455,22 +1454,41 @@ describe("unparkAnswered (#3940)", () => {
 	});
 });
 
-describe("unknownNews (#3200)", () => {
-	const unread = (why: string) => ({ cause: "UNKNOWN" as const, why });
-
-	it("logs an UNKNOWN once for each why, and again once a cause has read between", () => {
-		const logged = new Map<string, string>();
-		const news = (r: Parameters<typeof unknownNews>[2]) =>
-			unknownNews(logged, "job42", r);
-		expect(news(unread("no transcript"))).toBe("no transcript");
-		expect(news(unread("no transcript"))).toBeNull();
-		expect(news(unread("no job record"))).toBe("no job record");
-		expect(news({ cause: "QUESTION" })).toBeNull();
-		expect(logged.has("job42")).toBe(false);
-		expect(news(unread("no job record"))).toBe("no job record");
-		expect(unknownNews(logged, "job43", unread("no job record"))).toBe(
+describe("causeReader's unread news (#3200)", () => {
+	it("logs an UNKNOWN once for each why and each job, and again once a cause has read between", () => {
+		const whys: string[] = [];
+		const asked = {
+			state: "blocked",
+			tempo: "blocked",
+			cliVersion: "2.1.300",
+			inFlight: { tasks: 0 },
+		};
+		let job: unknown = null;
+		let tail: Record<string, unknown>[] | null = null;
+		const causeOf = causeReader({
+			readJob: () => job,
+			readTail: () => tail,
+			log: (line) => whys.push(line.split(": ")[1].split(";")[0]),
+		});
+		const row = agent("job42", "blocked") as never;
+		const read = (jobId: string) =>
+			causeOf({ ...record(), jobId }, row, "design-vault /implement 42");
+		read("job42");
+		read("job42");
+		job = asked;
+		read("job42");
+		tail = [];
+		expect(read("job42").cause).toBe("QUESTION");
+		tail = null;
+		read("job42");
+		read("job42");
+		read("job43");
+		expect(whys).toEqual([
 			"no job record",
-		);
+			"no transcript",
+			"no transcript",
+			"no transcript",
+		]);
 	});
 });
 

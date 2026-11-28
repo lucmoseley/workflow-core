@@ -1379,11 +1379,8 @@ describe("the stall ceiling from the environment", () => {
 
 describe("the suite ceiling", () => {
 	const { readFailures } = require("./lib/test-pass-marker.js");
-	const {
-		CEILING_CLOSE,
-		CEILING_ENV,
-		CEILING_MS,
-	} = require("./lib/suite-ceiling.js");
+	const { CEILING_CLOSE, CEILING_MS } = require("./lib/suite-ceiling.js");
+	const CeilingEnv = "WFC_SUITE_CEILING_MS";
 
 	async function run(
 		root: string,
@@ -1617,7 +1614,7 @@ describe("the suite ceiling", () => {
 		}
 
 		it("takes a lower value", async () => {
-			vi.stubEnv(CEILING_ENV, "1000");
+			vi.stubEnv(CeilingEnv, "1000");
 			expect(await killedAfter(999)).toBe(false);
 			expect(await killedAfter(1000)).toBe(true);
 		});
@@ -1625,7 +1622,7 @@ describe("the suite ceiling", () => {
 		it.each([String(CEILING_MS * 2), "0", "fourteen minutes", "-1"])(
 			"keeps the ceiling in force against %s",
 			async (value) => {
-				vi.stubEnv(CEILING_ENV, value);
+				vi.stubEnv(CeilingEnv, value);
 				expect(await killedAfter(CEILING_MS - 1)).toBe(false);
 				expect(await killedAfter(CEILING_MS)).toBe(true);
 			},
@@ -2169,11 +2166,8 @@ describe("the run-cost report after the suite's summary (#1883)", () => {
 });
 
 describe("`--changed`, expanded against the read graph (mantahostels#2095)", () => {
-	const {
-		changedFlag,
-		expandChanged,
-		PACKAGE_JSON,
-	} = require("./lib/changed-selection.js");
+	const { changedFlag, expandChanged } = require("./lib/changed-selection.js");
+	const PackageJson = "package.json";
 	const { isFullRun, EDGES_FILE } = require("./lib/test-pass-marker.js");
 	const fullSuiteCost = /~\d+s wall run/;
 
@@ -2357,7 +2351,7 @@ describe("`--changed`, expanded against the read graph (mantahostels#2095)", () 
 				["--changed"],
 				{ "docs/fixture-doc.md": ["b.test.ts"] },
 				exec({
-					changed: [PACKAGE_JSON, "docs/fixture-doc.md"],
+					changed: [PackageJson, "docs/fixture-doc.md"],
 					selects: ["a.test.ts"],
 				}),
 			);
@@ -2380,7 +2374,7 @@ describe("`--changed`, expanded against the read graph (mantahostels#2095)", () 
 				["--changed"],
 				{ "docs/fixture-doc.md": ["b.test.ts"] },
 				exec({
-					changed: [PACKAGE_JSON, "docs/fixture-doc.md"],
+					changed: [PackageJson, "docs/fixture-doc.md"],
 					selects: ["a.test.ts"],
 				}),
 			);
@@ -2394,7 +2388,7 @@ describe("`--changed`, expanded against the read graph (mantahostels#2095)", () 
 		});
 
 		it("still warns where the diff reaches no test file at all", () => {
-			const got = plan(["--changed"], {}, exec({ changed: [PACKAGE_JSON] }));
+			const got = plan(["--changed"], {}, exec({ changed: [PackageJson] }));
 			expect(got.banner).toContain("package.json");
 			expect(got.banner).toContain("Nothing to run");
 		});
@@ -2448,7 +2442,7 @@ describe("`--changed`, expanded against the read graph (mantahostels#2095)", () 
 		const said: string[] = [];
 		const got = expandChanged(["--changed"], {
 			root: "/repo",
-			execFn: exec({ changed: [PACKAGE_JSON] }).fn,
+			execFn: exec({ changed: [PackageJson] }).fn,
 			loadEdges: () => {
 				throw new Error("ENOENT");
 			},
@@ -3525,7 +3519,8 @@ describe("the launch record each route hands the child (#1596)", () => {
 });
 
 describe("the package.json bail-out, narrowed for an allow-listed key set (mantahostels#2160)", () => {
-	const { expandChanged, PACKAGE_JSON } = require("./lib/changed-selection.js");
+	const { expandChanged } = require("./lib/changed-selection.js");
+	const PackageJson = "package.json";
 	const fullSuiteCost = /~\d+s wall run/;
 
 	const probePath = "/tmp/wfc-vitest-probe-test.mts";
@@ -3590,7 +3585,7 @@ describe("the package.json bail-out, narrowed for an allow-listed key set (manta
 
 	const scriptsOnly = () => ({
 		io: exec({
-			changed: [PACKAGE_JSON],
+			changed: [PackageJson],
 			selects: ["a.test.ts"],
 			old: { name: "m", scripts: { test: "old" } },
 		}),
@@ -3599,7 +3594,7 @@ describe("the package.json bail-out, narrowed for an allow-listed key set (manta
 
 	const withKey = (key: string, value: unknown = { added: true }) => {
 		const io = exec({
-			changed: [PACKAGE_JSON],
+			changed: [PackageJson],
 			selects: ["a.test.ts"],
 			old: { name: "m" },
 		});
@@ -3706,7 +3701,7 @@ describe("the package.json bail-out, narrowed for an allow-listed key set (manta
 
 	it("removes it even where the probe throws", () => {
 		const io = exec({
-			changed: [PACKAGE_JSON],
+			changed: [PackageJson],
 			old: { scripts: { test: "old" } },
 		});
 		const fsImpl = files({ scripts: { test: "new" } });
@@ -3736,7 +3731,7 @@ describe("the package.json bail-out, narrowed for an allow-listed key set (manta
 
 	it("counts a REMOVED key as changed, not only an added or edited one", () => {
 		const io = exec({
-			changed: [PACKAGE_JSON],
+			changed: [PackageJson],
 			old: { name: "m", dependencies: { left: "1.0.0" } },
 		});
 		expect(plan(io, files({ name: "m" })).narrowed).toBe(false);
@@ -3744,7 +3739,7 @@ describe("the package.json bail-out, narrowed for an allow-listed key set (manta
 
 	it("narrows on an allow-listed key edited alongside an unrelated file", () => {
 		const io = exec({
-			changed: [PACKAGE_JSON, "docs/fixture-doc.md"],
+			changed: [PackageJson, "docs/fixture-doc.md"],
 			selects: ["a.test.ts"],
 			old: { comments: { a: "old" } },
 		});
@@ -3753,7 +3748,7 @@ describe("the package.json bail-out, narrowed for an allow-listed key set (manta
 
 	it("narrows a whitespace- or key-order-only edit: no parsed key actually changed", () => {
 		const io = exec({
-			changed: [PACKAGE_JSON],
+			changed: [PackageJson],
 			selects: ["a.test.ts"],
 			old: { name: "m", scripts: { test: "x" } },
 		});
@@ -3772,7 +3767,7 @@ describe("the package.json bail-out, narrowed for an allow-listed key set (manta
 
 	it("fails closed where the old side cannot be read", () => {
 		const io = exec({
-			changed: [PACKAGE_JSON],
+			changed: [PackageJson],
 			old: {},
 			showThrows: true,
 		});
@@ -3780,7 +3775,7 @@ describe("the package.json bail-out, narrowed for an allow-listed key set (manta
 	});
 
 	it("fails closed where the working tree cannot be read", () => {
-		const io = exec({ changed: [PACKAGE_JSON], old: { scripts: {} } });
+		const io = exec({ changed: [PackageJson], old: { scripts: {} } });
 		expect(
 			plan(io, files({ scripts: {} }, { readThrows: true })).narrowed,
 		).toBe(false);
@@ -3789,12 +3784,12 @@ describe("the package.json bail-out, narrowed for an allow-listed key set (manta
 	for (const [side, io, fsImpl] of [
 		[
 			"old",
-			exec({ changed: [PACKAGE_JSON], old: "{ not json" }),
+			exec({ changed: [PackageJson], old: "{ not json" }),
 			files({ scripts: {} }),
 		],
 		[
 			"new",
-			exec({ changed: [PACKAGE_JSON], old: { scripts: {} } }),
+			exec({ changed: [PackageJson], old: { scripts: {} } }),
 			files("{ not json"),
 		],
 	] as [string, ReturnType<typeof exec>, ReturnType<typeof files>][])
@@ -3804,7 +3799,7 @@ describe("the package.json bail-out, narrowed for an allow-listed key set (manta
 
 	it("fails closed where the scratch config cannot be written, and passes no --config", () => {
 		const io = exec({
-			changed: [PACKAGE_JSON],
+			changed: [PackageJson],
 			selects: ["a.test.ts"],
 			old: { scripts: { test: "old" } },
 		});
@@ -3829,25 +3824,25 @@ describe("the package.json bail-out, narrowed for an allow-listed key set (manta
 
 	it("reads the old side at the ref --changed was given", () => {
 		const io = exec({
-			changed: [PACKAGE_JSON],
+			changed: [PackageJson],
 			old: { scripts: { test: "old" } },
 		});
 		plan(io, files({ scripts: { test: "new" } }), {}, ["--changed", "HEAD~3"]);
 		expect(io.calls.find((c) => c[1] === "show")).toEqual([
 			"git",
 			"show",
-			`HEAD~3:${PACKAGE_JSON}`,
+			`HEAD~3:${PackageJson}`,
 		]);
 	});
 
 	it("keeps the read-edge union, which is what makes narrowing on `scripts` safe", () => {
 		const io = exec({
-			changed: [PACKAGE_JSON],
+			changed: [PackageJson],
 			selects: ["a.test.ts"],
 			old: { scripts: { test: "old" } },
 		});
 		const got = plan(io, files({ scripts: { test: "new" } }), {
-			[PACKAGE_JSON]: ["gate.test.ts"],
+			[PackageJson]: ["gate.test.ts"],
 		});
 		expect(got.narrowed).toBe(true);
 		expect(got.added).toEqual(["gate.test.ts"]);
@@ -3861,7 +3856,7 @@ describe("the package.json bail-out, narrowed for an allow-listed key set (manta
 				"utf8",
 			),
 		).edges;
-		expect(edges[PACKAGE_JSON]?.length).toBeGreaterThan(0);
+		expect(edges[PackageJson]?.length).toBeGreaterThan(0);
 	});
 
 	describe("what the banner claims", () => {

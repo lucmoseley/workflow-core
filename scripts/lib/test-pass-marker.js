@@ -1283,7 +1283,6 @@ module.exports = {
 	recordFailure,
 	recordKill,
 	failureRecoveryCommand,
-	KEEP,
 	repoRoot,
 	storePath,
 	record,
