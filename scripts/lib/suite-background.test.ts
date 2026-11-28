@@ -873,6 +873,20 @@ describe("lib/suite-background.js", () => {
 			).toBe(fix);
 	});
 
+	it("strips a timeout from an ANSI-C quoted script, re-quoting its decoded body in single quotes (#5951)", () => {
+		for (const [command, fix] of [
+			["flock /l -c $'timeout 590 npm run test'", "flock /l -c 'npm run test'"],
+			[
+				"flock /l -c $'timeout 590 npm run test -- -t it\\'s'",
+				"flock /l -c 'npm run test -- -t it'\\''s'",
+			],
+		])
+			expect(
+				readDenyReason(command).split("\n")[0].replace(FIX_OPENER, ""),
+				command,
+			).toBe(fix);
+	});
+
 	it("strips a timeout from a launch holding a backtick substitution, keeping the backticks (#5882)", () => {
 		for (const [command, fix] of [
 			["timeout 590 npm run test -- -t `date`", "npm run test -- -t `date`"],
@@ -1268,7 +1282,6 @@ describe("its deliberate limits", () => {
 		'sh -c "timeout 590 npm run test"',
 		'flock /l sh -c "timeout 590 npm run test"',
 		"flock /l -c timeout\\ 590\\ npm\\ run\\ test",
-		"flock /l -c $'timeout 590 npm run test'",
 		'flock /l --command="timeout 590 npm run test"',
 		'flock /l -xc "timeout 590 npm run test"',
 	])(
