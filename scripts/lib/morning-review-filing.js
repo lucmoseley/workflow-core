@@ -254,7 +254,7 @@ function judgeEnvelope(script, r) {
 	return envelope === null ? { why: missing } : { envelope, missing };
 }
 
-const LOG_LINE = /^([0-9a-f]+) ([0-9a-f]+) ?([0-9a-f]*)/;
+const LOG_LINE = /^([0-9a-f]+) ([0-9a-f]+)((?: [0-9a-f]+)*)$/;
 
 /**
  * @param {string} root
@@ -290,6 +290,28 @@ function readTableHistory(root, since, cursor) {
 			throw e;
 		}
 	};
+	/**
+	 * @param {string} line
+	 * @param {import("./morning-review.js").Side} side
+	 * @param {string} file
+	 * @returns {import("./morning-review.js").TableCommit}
+	 */
+	const readCommit = (line, side, file) => {
+		const m = LOG_LINE.exec(line);
+		if (!m) throw new Error(`unreadable log line: ${line}`);
+		const parents = (m[3] ?? "").split(" ").filter(Boolean);
+		const base =
+			parents.length > 1
+				? gitAnswer(["merge-base", "--octopus", ...parents])?.trim()
+				: undefined;
+		return {
+			sha: requiredGroup(m, 2, LOG_LINE),
+			side,
+			base: base ? textAt(base, file) : null,
+			parents: parents.map((p) => textAt(p, file)),
+			after: textAt(requiredGroup(m, 1, LOG_LINE), file),
+		};
+	};
 	/** @type {import("./morning-review.js").TableCommit[]} */
 	const commits = [];
 	try {
@@ -313,23 +335,13 @@ function readTableHistory(root, since, cursor) {
 			const log = git([
 				"log",
 				"--reverse",
-				"--no-merges",
 				"--format=%H %h %P",
 				...range,
 				"--",
 				file,
 			]);
-			for (const line of log.split("\n").filter(Boolean)) {
-				const m = LOG_LINE.exec(line);
-				if (!m) throw new Error(`unreadable log line: ${line}`);
-				const parent = m[3];
-				commits.push({
-					sha: requiredGroup(m, 2, LOG_LINE),
-					side,
-					before: parent ? textAt(parent, file) : null,
-					after: textAt(requiredGroup(m, 1, LOG_LINE), file),
-				});
-			}
+			for (const line of log.split("\n").filter(Boolean))
+				commits.push(readCommit(line, side, file));
 		}
 		return { commits, tip, whyByTime: why };
 	} catch (e) {

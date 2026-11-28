@@ -393,17 +393,79 @@ const buildRowChange = (change, { job, primitive }, cells = []) => ({
 });
 
 /**
+ * @param {Row | undefined} a
+ * @param {Row | undefined} b
+ */
+const sameRow = (a, b) =>
+	a === b ||
+	(a !== undefined &&
+		b !== undefined &&
+		a.job === b.job &&
+		Object.values(CELL_KEYS).every((k) => a[k] === b[k]));
+
+/**
+ * @param {Row | undefined} was
+ * @param {(Row | undefined)[]} sides
+ * @param {Row | undefined} kept
+ * @returns {Row | undefined}
+ */
+function mergedRow(was, sides, kept) {
+	const changed = sides.filter((r) => !sameRow(r, was));
+	if (changed.length === 0) return was;
+	if (changed.every((r) => sameRow(r, changed[0]))) return changed[0];
+	return sides.some((r) => sameRow(r, kept)) ? kept : sides[0];
+}
+
+/**
+ * #5959
+ * @param {Map<string, Row>} base
+ * @param {Map<string, Row>[]} parents
+ * @param {Map<string, Row>} after
+ * @returns {Map<string, Row>}
+ */
+function inheritedRows(base, parents, after) {
+	/** @type {Map<string, Row>} */
+	const rows = new Map();
+	for (const key of new Set([base, ...parents].flatMap((m) => [...m.keys()]))) {
+		const row = mergedRow(
+			base.get(key),
+			parents.map((p) => p.get(key)),
+			after.get(key),
+		);
+		if (row) rows.set(key, row);
+	}
+	return rows;
+}
+
+/**
  * @param {Side} side
- * @param {string | null} before
+ * @param {{ base: string | null, parents: (string | null)[] }} from
  * @param {string | null} after
  * @returns {{ changes: RowChange[] } | { unreadable: string }}
  */
-function rowChanges(side, before, after) {
-	const was = rowsByJob(side, before);
-	if ("unreadable" in was) return { unreadable: `before: ${was.unreadable}` };
-	const is = rowsByJob(side, after);
-	if ("unreadable" in is) return { unreadable: `after: ${is.unreadable}` };
-	const [prior, next] = [was.rows, is.rows];
+function rowChanges(side, { base, parents }, after) {
+	/** @type {[string, string | null][]} */
+	const texts = [
+		["merge base", parents.length > 1 ? base : null],
+		...parents.map(
+			(text, i) =>
+				/** @type {[string, string | null]} */ ([
+					parents.length === 1 ? "before" : `parent ${i + 1}`,
+					text,
+				]),
+		),
+		["after", after],
+	];
+	/** @type {Map<string, Row>[]} */
+	const read = [];
+	for (const [label, text] of texts) {
+		const r = rowsByJob(side, text);
+		if ("unreadable" in r) return { unreadable: `${label}: ${r.unreadable}` };
+		read.push(r.rows);
+	}
+	const [was = new Map(), ...rest] = read;
+	const next = rest.pop() ?? new Map();
+	const prior = inheritedRows(was, rest, next);
 	/** @type {RowChange[]} */
 	const changes = [];
 	for (const [key, row] of next) {
