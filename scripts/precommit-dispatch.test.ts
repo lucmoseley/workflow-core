@@ -11,13 +11,11 @@ import {
 	HOOK,
 	HOOK_BOUND_LIB,
 	ROOT,
+	STOPPED_LINE,
 } from "./lib/precommit-gate-testkit";
 import { GATES } from "./lib/precommit-gates.js";
 import { isDead } from "./lib/process-fixture";
 import { escapeRe } from "./lib/regex-group.js";
-
-const STOPPED_LINE =
-	"pre-commit: a signal stopped the run; no gate ran after it.\n";
 
 const temps = registerTempCleanup();
 

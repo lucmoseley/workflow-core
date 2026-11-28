@@ -4,7 +4,6 @@ import path from "node:path";
 import { REAL_PROC } from "./proc-root.js";
 import { FIELD } from "./proc-stat.js";
 
-// https://man7.org/linux/man-pages/man5/proc.5.html
 export const USER_HZ = 100;
 
 const { launchEnv } = require("./suite-handoff.js") as {

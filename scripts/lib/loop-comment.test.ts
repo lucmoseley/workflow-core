@@ -30,6 +30,7 @@ describe("loop comments", () => {
 		).toBe(true);
 		expect(isLoopComment("B, go. Refill loop: noted")).toBe(false);
 		expect(isLoopComment(undefined)).toBe(false);
+		expect(buildLoopComment("x")).toBe("Refill loop: x");
 	});
 
 	it("is the one spelling of the prefix in the shipped sources, #5912 (one prefix definition)", () => {

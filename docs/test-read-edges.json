@@ -30283,6 +30283,7 @@
 			"scripts/lib/stranded-count.test.ts",
 			"scripts/lib/suite-background.test.ts",
 			"scripts/lib/suite-concurrency.test.ts",
+			"scripts/lib/suite-timings.test.ts",
 			"scripts/lib/test-rules-inject.test.ts",
 			"scripts/lib/tracker-rules.test.ts",
 			"scripts/lib/ugrep-pattern.test.ts",

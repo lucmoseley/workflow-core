@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { stubGhScript } from "./gh-stub";
 import { mkScratchDir } from "./git-fixture";
 import { shellQuote } from "./sh-quote.js";
 import {
@@ -19,7 +20,6 @@ const ROOT = "/repo";
 
 const dirs: string[] = [];
 afterEach(() => {
-	vi.unstubAllEnvs();
 	while (dirs.length > 0)
 		fs.rmSync(dirs.pop() as string, { recursive: true, force: true });
 });
@@ -268,11 +268,9 @@ describe("choosing the run a sharded run plans by (#4574)", () => {
 		const dir = scratch();
 		const listing = path.join(dir, "runs.json");
 		fs.writeFileSync(listing, JSON.stringify({ workflow_runs: runs }));
-		const gh = path.join(dir, "gh");
-		fs.writeFileSync(
-			gh,
+		const { gh } = stubGhScript(
+			dir,
 			`#!/bin/sh\nif [ "$1" = run ]; then echo "no valid artifacts found to download" >&2; exit 1; fi\ncat ${shellQuote(listing)}\n`,
-			{ mode: 0o755 },
 		);
 		vi.stubEnv("WFC_GH", gh);
 		const seen: number[] = [];
