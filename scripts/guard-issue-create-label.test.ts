@@ -338,7 +338,7 @@ describe("what it fails open on", () => {
 			}),
 		).toBeNull();
 		expect(readFailOpenRecords(config, dir).map((f) => f[2])).toEqual([
-			"could not fetch #12's body for a takes:human relabel — relabel allowed unchecked",
+			"could not fetch #12's body and labels for a takes:human relabel — relabel allowed unchecked",
 		]);
 	});
 });

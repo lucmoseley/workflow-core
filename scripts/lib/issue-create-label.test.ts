@@ -2037,6 +2037,40 @@ describe("a contradicted label pair (#5935)", () => {
 		]);
 	});
 
+	it("denies an edit adding both labels of a row before any fetch, even on an issue word it cannot read", () => {
+		const call = 'gh issue edit "$N" --add-label kind:spec,takes:implement';
+		expect(readDenyReason(call)).toContain(
+			"This adds a contradicted label pair",
+		);
+		expect(readDenyReason(call)).toContain(SpecWhy);
+		expect(calls).toEqual([]);
+	});
+
+	it("fails open, recorded, on a --remove-label value it cannot read", () => {
+		expect(
+			verdict(
+				'gh issue edit 12 --add-label takes:implement --remove-label "$OLD"',
+				shared,
+				{ labels: { 12: ["kind:spec"] } },
+			),
+		).toBe("allow");
+		expect(calls).toEqual([]);
+		expect(readFaults()).toEqual([
+			"could not read a --remove-label value on a gh issue edit — relabel allowed unchecked",
+		]);
+	});
+
+	it("fails open, recorded, on a view whose labels are not names", () => {
+		expect(
+			verdict("gh issue edit 12 --add-label takes:implement", shared, {
+				labels: { 12: [7 as unknown as string] },
+			}),
+		).toBe("allow");
+		expect(readFaults()).toEqual([
+			"could not fetch #12's labels for a relabel — relabel allowed unchecked",
+		]);
+	});
+
 	it("fetches nothing for a label no row names", () => {
 		expect(verdict("gh issue edit 12 --add-label takes:triage")).toBe("allow");
 		expect(calls).toEqual([]);

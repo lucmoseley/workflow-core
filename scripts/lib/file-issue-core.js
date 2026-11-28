@@ -3,6 +3,7 @@ const { flagValue, parse, CliExit } = require("./cli-args.js");
 const { isRouteStep } = require("./decision-labels.js");
 const {
 	NEW_ISSUE,
+	PAIR_FIX,
 	contradictionsIn,
 	describePair,
 } = require("./label-contradictions.js");
@@ -588,7 +589,7 @@ function checkContradictions(io, labels) {
 	const met = contradictionsIn(labels, NEW_ISSUE);
 	if (met.length === 0) return null;
 	return io.fail(
-		`${met.map(describePair).join("; ")}. Change whichever of the two is wrong (${docPath("agents/triage-labels.md")}). Nothing filed.`,
+		`${met.map(describePair).join("; ")}; ${PAIR_FIX}. Nothing filed.`,
 		2,
 	);
 }

@@ -44,10 +44,11 @@ const {
 const { trimEndRun } = require("./trim-run.js");
 const {
 	NEW_ISSUE,
+	PAIR_FIX,
 	contradictionsIn,
 	describePair,
 	pairsIn,
-	touchesPair,
+	hasPairLabel,
 } = require("./label-contradictions.js");
 
 /**
@@ -438,7 +439,7 @@ function denyPair(run, segment, verb, pair) {
 		segment,
 		`This ${verb} a contradicted label pair: @CMD@
 
-${describePair(pair)}. Nothing changed: drop whichever of the two is wrong (docs/agents/triage-labels.md §\`takes:\`).`,
+${describePair(pair)}; ${PAIR_FIX}. Nothing changed.`,
 	);
 }
 
@@ -711,9 +712,16 @@ ${v.refusal}`,
 function judgeEdit(run, cmd, args, repo) {
 	const edit = scanEdit(run, args, repo);
 	if (!edit) return;
-	const human = appliesHuman(edit);
-	if (!human && !touchesPair(edit.labels)) return;
+	const human = isHumanRelabel(edit);
+	if (!human && !hasPairLabel(edit.labels)) return;
+	const [added] = pairsIn(edit.labels).filter((c) => !c.when);
+	if (added) denyPair(run, cmd.segment, "adds", added);
 	const noun = nounOf(edit);
+	if (edit.removeHidden)
+		open(
+			run.ctx,
+			`could not read a --remove-label value on a gh issue edit — ${noun} allowed unchecked`,
+		);
 	if (edit.unreadable) open(run.ctx, unreadNumber(noun));
 	if (edit.repoHidden)
 		open(
@@ -760,9 +768,9 @@ function judgeEditNumber(run, cmd, edit, [i, word]) {
 	if (held === null)
 		return open(
 			run.ctx,
-			`could not fetch #${ref.number}'s ${appliesHuman(edit) ? "body" : "labels"} for a ${noun} — relabel allowed unchecked`,
+			`could not fetch #${ref.number}'s ${isHumanRelabel(edit) && !edit.body.given ? "body and labels" : "labels"} for a ${noun} — relabel allowed unchecked`,
 		);
-	if (appliesHuman(edit) && !edit.body.given)
+	if (isHumanRelabel(edit) && !edit.body.given)
 		judgeHumanText(
 			run,
 			cmd.segment,
@@ -797,11 +805,11 @@ function judgeEditPair(run, segment, edit, { number, labels }) {
 const APPLIES_HUMAN = "applies `takes:human` to #";
 
 /** @param {Edit} edit */
-const appliesHuman = (edit) => edit.labels.includes("takes:human");
+const isHumanRelabel = (edit) => edit.labels.includes("takes:human");
 
 /** @param {Edit} edit */
 const nounOf = (edit) =>
-	appliesHuman(edit) ? "takes:human relabel" : "relabel";
+	isHumanRelabel(edit) ? "takes:human relabel" : "relabel";
 
 /** @param {string} noun */
 const unreadNumber = (noun) =>
@@ -812,6 +820,7 @@ const unreadNumber = (noun) =>
  * @property {Run} run
  * @property {string[]} labels
  * @property {string[]} removed
+ * @property {boolean} removeHidden
  * @property {string[]} numbers
  * @property {Body} body
  * @property {boolean} unreadable
@@ -845,7 +854,7 @@ const EDIT_READS = new Map([
 	[
 		"--remove-label",
 		(/** @type {Edit} */ edit, /** @type {string} */ value) => {
-			pushLabel(edit.run, edit.removed, value);
+			if (!pushLabel(edit.run, edit.removed, value)) edit.removeHidden = true;
 		},
 	],
 	["--body", editBody],
@@ -868,6 +877,7 @@ function scanEdit(run, args, repo) {
 		run,
 		labels: [],
 		removed: [],
+		removeHidden: false,
 		numbers: [],
 		body: newBody(),
 		unreadable: false,
@@ -901,13 +911,14 @@ function fetchIssue(run, cmd, number, repo) {
 	const { ctx } = run;
 	const dir = cmd.cwd && ctx.isDir(cmd.cwd) ? cmd.cwd : ctx.fallbackCwd;
 	try {
+		/** @type {unknown} */
 		const got = JSON.parse(ctx.gh(args, dir));
-		return {
-			body: trimEndRun(String(got.body ?? ""), "\n"),
-			labels: (got.labels ?? []).map(
-				(/** @type {{name: string}} */ l) => l.name,
-			),
-		};
+		const { body, labels } =
+			/** @type {{ body?: unknown, labels?: unknown }} */ (got ?? {});
+		if (typeof body !== "string" || !Array.isArray(labels)) return null;
+		const names = labels.map((l) => l?.name);
+		if (!names.every((n) => typeof n === "string")) return null;
+		return { body: trimEndRun(body, "\n"), labels: names };
 	} catch {
 		return null;
 	}

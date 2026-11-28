@@ -5,6 +5,7 @@ const path = require("node:path");
 const { runCheck } = require("./lib/check");
 const { isRouteStep } = require("./lib/decision-labels");
 const {
+	PAIR_FIX,
 	contradictionsIn,
 	describePair,
 } = require("./lib/label-contradictions");
@@ -270,12 +271,7 @@ function checkTakesCount(own, raise) {
 /** @param {string[]} own @param {number} openSteps @param {Raise} raise */
 function checkContradictions(own, openSteps, raise) {
 	for (const c of contradictionsIn(own, { openSteps }))
-		raise(
-			"FAIL",
-			"CONTRADICTED",
-			describePair(c),
-			"change whichever of the two is wrong",
-		);
+		raise("FAIL", "CONTRADICTED", describePair(c), PAIR_FIX);
 }
 
 /** @param {any} iss @param {string[]} own @param {Raise} raise */

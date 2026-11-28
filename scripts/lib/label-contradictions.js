@@ -55,18 +55,21 @@ const contradictionsIn = (labels, steps) =>
  * @param {string[]} labels
  * @returns {boolean}
  */
-const touchesPair = (labels) =>
+const hasPairLabel = (labels) =>
 	CONTRADICTIONS.some(
 		(c) => labels.includes(c.has) || labels.includes(c.takes),
 	);
+
+const PAIR_FIX = "change whichever of the two is wrong";
 
 /** @param {Contradiction} c */
 const describePair = (c) => `${c.takes} on a ${c.has} — ${c.why}`;
 
 module.exports = {
 	NEW_ISSUE,
+	PAIR_FIX,
 	contradictionsIn,
 	describePair,
 	pairsIn,
-	touchesPair,
+	hasPairLabel,
 };
