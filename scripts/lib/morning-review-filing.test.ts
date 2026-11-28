@@ -267,6 +267,38 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 		);
 	});
 
+	it("lists a table change once, at its authoring commit, not again at a merge that carries it (#5957)", async () => {
+		seed([]);
+		const { git, table, commit } = tableRepo();
+		const row = (job: string, exemplar = "a.js") =>
+			`| ${job} | \`${job}\` | \`${exemplar}\` | §0 | Standards axis criterion |`;
+		const jobs = ["First", "Second", "Third", "Fourth"];
+		commit(table(...jobs.map((j) => row(j))), ago(30));
+		git(["checkout", "-q", "-b", "side"]);
+		const onSide = commit(
+			table(...jobs.map((j) => row(j, j === "Fourth" ? "b.js" : "a.js"))),
+			ago(3),
+		);
+		git(["checkout", "-q", "-"]);
+		const onMain = commit(
+			table(...jobs.map((j) => row(j, j === "First" ? "b.js" : "a.js"))),
+			ago(2),
+		);
+		git(["checkout", "-q", "side"]);
+		git(["merge", "-q", "--no-edit", "-"]);
+		git(["checkout", "-q", "-"]);
+		git(["merge", "-q", "--ff-only", "side"]);
+		const r = await file({ dryRun: true });
+		expect(r.status).toBe(0);
+		const section = r.stdout.slice(
+			r.stdout.indexOf("## Primitives"),
+			r.stdout.indexOf("## Closed tickets"),
+		);
+		expect(section.match(/row rewritten/g)).toHaveLength(2);
+		expect(section).toContain(`job \`First\` — ${onMain}`);
+		expect(section).toContain(`job \`Fourth\` — ${onSide}`);
+	});
+
 	it("files nothing when today's review issue is already closed, and files the next day", async () => {
 		const at = "2026-10-10T07:00:00.000Z";
 		const title = buildReviewTitle(localDate(new Date(at)));
