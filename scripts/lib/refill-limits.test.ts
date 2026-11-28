@@ -1461,19 +1461,19 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 	});
 
 	it("keeps a held launch through a listing that drops it or shows it ended", () => {
-		const buildCauseOf = () => ({ cause: "LIMIT" as const });
+		const fakeLimitCause = () => ({ cause: "LIMIT" as const });
 		for (const agents of [[], [agent("job42", "stopped")]]) {
-			const [l] = markParked([held()], agents, buildCauseOf, NOW);
+			const [l] = markParked([held()], agents, fakeLimitCause, NOW);
 			expect(l).toMatchObject({ limitHeld: LimitHeld, finishedAt: null });
 		}
 	});
 
 	it("lets go of one the listing shows live again", () => {
-		const buildCauseOf = () => ({ cause: "LIMIT" as const });
+		const fakeLimitCause = () => ({ cause: "LIMIT" as const });
 		const [l] = markParked(
 			[held()],
 			[agent("job42", "working")],
-			buildCauseOf,
+			fakeLimitCause,
 			NOW,
 		);
 		expect(l).not.toHaveProperty("limitHeld");

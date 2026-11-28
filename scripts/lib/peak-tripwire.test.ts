@@ -78,7 +78,7 @@ const store =
 	(...runs: ReturnType<typeof buildRunFile>[]) =>
 	() => ({ runs, why: null });
 
-const buildNONE = () => ({ incidents: [], why: null });
+const buildNoIncidents = () => ({ incidents: [], why: null });
 
 describe("the peak tripwire", () => {
 	it("starts armed where no state file exists", () => {
@@ -87,7 +87,7 @@ describe("the peak tripwire", () => {
 			wire.gateTripwire({
 				file,
 				now: T0,
-				readIncidents: buildNONE,
+				readIncidents: buildNoIncidents,
 				readRunFiles: store(),
 			}),
 		).toBeNull();
@@ -209,7 +209,7 @@ describe("the peak tripwire", () => {
 		const later = wire.gateTripwire({
 			file,
 			now: T0 + 3_600_000,
-			readIncidents: buildNONE,
+			readIncidents: buildNoIncidents,
 			readRunFiles: store(),
 		});
 		expect(later).toMatchObject({ cause: "tripped" });
@@ -244,7 +244,7 @@ describe("the peak tripwire", () => {
 
 	it("reads the journal at most once per 30 s, by the last check", () => {
 		wire.armTripwire({ session: "s0", now: T0 - 60_000, file });
-		const readIncidents = vi.fn(buildNONE);
+		const readIncidents = vi.fn(buildNoIncidents);
 		const ports = { file, readIncidents, readRunFiles: store() };
 		wire.gateTripwire({ ...ports, now: T0 });
 		wire.gateTripwire({ ...ports, now: T0 + CHECK_MS - 1 });
@@ -275,7 +275,7 @@ describe("the peak tripwire", () => {
 		const between = wire.gateTripwire({
 			file,
 			now: T0 + 1000,
-			readIncidents: buildNONE,
+			readIncidents: buildNoIncidents,
 			readRunFiles: store(),
 		});
 		expect(between).toMatchObject({ cause: "journal-unread" });
@@ -285,7 +285,7 @@ describe("the peak tripwire", () => {
 			at: iso(T0),
 			why: "journalctl -u earlyoom: denied",
 		});
-		const readIncidents = vi.fn(buildNONE);
+		const readIncidents = vi.fn(buildNoIncidents);
 		expect(
 			wire.gateTripwire({
 				file,
@@ -312,7 +312,7 @@ describe("the peak tripwire", () => {
 
 	it("reads a corrupt state file as `state-unread`, leaves it for `arm`, and never throws", () => {
 		fs.writeFileSync(file, "{ torn");
-		const readIncidents = vi.fn(buildNONE);
+		const readIncidents = vi.fn(buildNoIncidents);
 		const got = wire.gateTripwire({
 			file,
 			now: T0,

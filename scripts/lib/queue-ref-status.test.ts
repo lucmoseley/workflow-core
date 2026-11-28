@@ -70,7 +70,7 @@ const buildRow = (min: number, event: QueueEvent, sha: string, ref = REF) => ({
 	sha,
 });
 
-const buildABatch = (over: Record<string, unknown> = {}) => ({
+const buildAlphaBatch = (over: Record<string, unknown> = {}) => ({
 	slot: 0,
 	members: [{ name: "alpha", sha: member, pushedAt: 1 }],
 	deferred: [],
@@ -83,7 +83,7 @@ const buildABatch = (over: Record<string, unknown> = {}) => ({
 });
 
 const buildBatch = (over: Record<string, unknown> = {}) => ({
-	line: [buildABatch(over)],
+	line: [buildAlphaBatch(over)],
 	search: null,
 	depth: 2,
 });
@@ -207,12 +207,12 @@ describe("a waiting ref", () => {
 	it("reads as testing in a batch behind the head, and landed off a landed one beside it (#4556)", () => {
 		const behind = {
 			line: [
-				buildABatch({
+				buildAlphaBatch({
 					members: [{ name: "beta", sha: later, pushedAt: 3 }],
 					phase: "testing",
 					integration: merged,
 				}),
-				buildABatch({ slot: 1, phase: "testing", integration: later }),
+				buildAlphaBatch({ slot: 1, phase: "testing", integration: later }),
 			],
 			search: null,
 			depth: 2,

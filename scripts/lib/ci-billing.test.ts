@@ -709,11 +709,11 @@ describe("summarise — a run with no usable timestamp", () => {
 });
 
 describe("foldPushes — a push whose file list is incomplete", () => {
-	const buildC = (sha: string, files: string[]) => ({ sha, files });
+	const buildCommit = (sha: string, files: string[]) => ({ sha, files });
 
 	it("is unclassifiable when any one commit listed no files", () => {
 		const { pushes } = foldPushes(
-			[buildC("m", []), buildC("d", ["docs/x.md"])],
+			[buildCommit("m", []), buildCommit("d", ["docs/x.md"])],
 			["d"],
 		);
 		expect(pushes[0].commits).toBe(2);
@@ -722,7 +722,7 @@ describe("foldPushes — a push whose file list is incomplete", () => {
 
 	it("still classifies a push whose commits all listed files", () => {
 		const { pushes } = foldPushes(
-			[buildC("a", ["docs/x.md"]), buildC("d", [".claude/y.json"])],
+			[buildCommit("a", ["docs/x.md"]), buildCommit("d", [".claude/y.json"])],
 			["d"],
 		);
 		expect(pushes[0].docsOnly).toBe(true);

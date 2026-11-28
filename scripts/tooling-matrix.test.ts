@@ -27,9 +27,11 @@ interface Diagnostic {
 
 const biomeProject = defineTemplate((dir) => {
 	fs.copyFileSync(path.join(ROOT, "biome.json"), path.join(dir, "biome.json"));
-	fs.cpSync(path.join(ROOT, "scripts/biome"), path.join(dir, "scripts/biome"), {
-		recursive: true,
-	});
+	fs.mkdirSync(path.join(dir, "scripts/biome"), { recursive: true });
+	fs.copyFileSync(
+		path.join(ROOT, "scripts/biome/test-builder-name.grit"),
+		path.join(dir, "scripts/biome/test-builder-name.grit"),
+	);
 	fs.copyFileSync(
 		path.join(ROOT, "package.json"),
 		path.join(dir, "package.json"),
@@ -81,6 +83,23 @@ function expectRefusedAtError(
 	const here = diagnostics.filter((d) => d.category === rule);
 	expect(here, label).not.toEqual([]);
 	for (const d of here) expect(d.severity, `${label} at error`).toBe("error");
+}
+
+interface Probe {
+	label: string;
+	probe: string;
+	source: string;
+}
+
+function expectVerdicts(rule: string, fires: Probe[], silent: Probe[]): void {
+	const found = biomeDiagnostics(
+		Object.fromEntries([...fires, ...silent].map((c) => [c.probe, c.source])),
+	).filter((d) => d.category === rule);
+	const at = (p: string) => found.filter((d) => d.location?.path === p);
+	for (const { label, probe } of fires)
+		expectRefusedAtError(at(probe), rule, `${label} is refused`);
+	for (const { label, probe } of silent)
+		expect(at(probe), `${label} passes`).toEqual([]);
 }
 
 const NESTED = (() => {
@@ -460,40 +479,22 @@ describe("§W — Biome's effective rule set is wider than biome.json", () => {
 		const roots = ["scripts", "lib"];
 		const fireCases = roots.flatMap((root) =>
 			fires.map(([claim, file, source], i) => ({
-				root,
-				claim,
+				label: `${root}: ${claim}`,
 				probe: `${root}/fires-${i}-${file}`,
 				source,
 			})),
 		);
 		const silentCases = roots.flatMap((root) =>
 			silent.map(([claim, source], i) => ({
-				root,
-				claim,
+				label: `${root}: ${claim}`,
 				probe: `${root}/silent-${i}.ts`,
 				source,
 			})),
 		);
-		const naming = biomeDiagnostics(
-			Object.fromEntries(
-				[...fireCases, ...silentCases].map((c) => [c.probe, c.source]),
-			),
-		).filter((d) => d.category === "lint/style/useNamingConvention");
-		const at = (p: string) => naming.filter((d) => d.location?.path === p);
-		for (const { root, claim, probe } of fireCases) {
-			const here = at(probe);
-			expect(here, `${root}: ${claim} is refused`).not.toEqual([]);
-			for (const d of here)
-				expect(d.severity, `${root}: ${claim} is refused at error`).toBe(
-					"error",
-				);
-		}
-		for (const { root, claim, probe } of silentCases) {
-			expect(at(probe), `${root}: ${claim} passes`).toEqual([]);
-		}
+		expectVerdicts("lint/style/useNamingConvention", fireCases, silentCases);
 	});
 
-	it("refuses a test-file function whose whole body is an object literal unless it is named buildX, readX or parseX (#5941)", () => {
+	it("refuses a test-file function whose whole body is an object literal unless it is named buildX, readX, parseX or fakeX (#5941)", () => {
 		const fires: [claim: string, source: string][] = [
 			["a concise arrow", "const row = (n: number) => ({ n });\n"],
 			[
@@ -529,6 +530,7 @@ describe("§W — Biome's effective rule set is wider than biome.json", () => {
 			["a builder named buildX", "const buildRow = (n: number) => ({ n });\n"],
 			["a reader named readX", "const readRow = (n: number) => ({ n });\n"],
 			["a parser named parseX", "const parseRow = (n: number) => ({ n });\n"],
+			["a fake named fakeX", "const fakeRow = (n: number) => ({ n });\n"],
 			["an async arrow", "const row = async (n: number) => ({ n });\n"],
 			["a generator", "function* rows() {\n\treturn { n: 1 };\n}\n"],
 			[
@@ -537,37 +539,31 @@ describe("§W — Biome's effective rule set is wider than biome.json", () => {
 			],
 			["an arrow returning an array", "const rows = (n: number) => [n];\n"],
 		];
-		const fireCases = fires.map(([claim, source], i) => ({
-			claim,
-			probe: `scripts/fires-${i}.test.ts`,
-			source,
-		}));
+		const fireCases = [
+			...fires.map(([label, source], i) => ({
+				label,
+				probe: `scripts/fires-${i}.test.ts`,
+				source,
+			})),
+			{
+				label: "a builder in a spec file",
+				probe: "scripts/fires-spec.spec.mts",
+				source: "export const row = (n: number) => ({ n });\n",
+			},
+		];
 		const silentCases = [
-			...silent.map(([claim, source], i) => ({
-				claim,
+			...silent.map(([label, source], i) => ({
+				label,
 				probe: `scripts/silent-${i}.test.ts`,
 				source,
 			})),
 			{
-				claim: "a builder outside a test file",
+				label: "a builder outside a test file",
 				probe: "scripts/silent-module.ts",
 				source: "export const row = (n: number) => ({ n });\n",
 			},
 		];
-		const plugin = biomeDiagnostics(
-			Object.fromEntries(
-				[...fireCases, ...silentCases].map((c) => [c.probe, c.source]),
-			),
-		).filter((d) => d.category === "plugin");
-		const at = (p: string) => plugin.filter((d) => d.location?.path === p);
-		for (const { claim, probe } of fireCases) {
-			const here = at(probe);
-			expect(here, `${claim} is refused`).toHaveLength(1);
-			expect(here[0]?.severity, `${claim} is refused at error`).toBe("error");
-		}
-		for (const { claim, probe } of silentCases) {
-			expect(at(probe), `${claim} passes`).toEqual([]);
-		}
+		expectVerdicts("plugin", fireCases, silentCases);
 	});
 });
 

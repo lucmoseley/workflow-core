@@ -305,7 +305,7 @@
 	},
 	"overrides": [
 		{
-			"includes": ["**/*.test.{js,mjs,cjs,ts,tsx}"],
+			"includes": ["**/*.{test,spec}.{js,cjs,mjs,jsx,ts,cts,mts,tsx}"],
 			"plugins": ["./scripts/biome/test-builder-name.grit"]
 		},
 		{

@@ -88,7 +88,7 @@ interface Iss {
 	labels: string[];
 	parent: number | null;
 }
-const buildIss = (
+const buildIssue = (
 	number: number,
 	labels: string[],
 	over: Partial<Iss> = {},
@@ -106,17 +106,17 @@ const setUp = ({
 	brief = {} as Partial<Iss>,
 	mapLabels = ["wayfinder:map", "takes:children"],
 	mapState = "open",
-	extra = [] as ReturnType<typeof buildIss>[],
+	extra = [] as ReturnType<typeof buildIssue>[],
 	spec = true,
 } = {}) => {
 	const all = [
-		buildIss(MAP, mapLabels, { state: mapState }),
-		buildIss(BRIEF, ["kind:brief", "takes:children"], {
+		buildIssue(MAP, mapLabels, { state: mapState }),
+		buildIssue(BRIEF, ["kind:brief", "takes:children"], {
 			parent: MAP,
 			...brief,
 		}),
 		...(spec
-			? [buildIss(SPEC, ["kind:spec", "takes:to-tickets"], { parent: BRIEF })]
+			? [buildIssue(SPEC, ["kind:spec", "takes:to-tickets"], { parent: BRIEF })]
 			: []),
 		...extra,
 	];
@@ -160,10 +160,13 @@ describe("an open child besides the spec (#3637)", () => {
 	it("refuses before any write, naming the child the brief's close would strand", () => {
 		setUp({
 			extra: [
-				buildIss(SPEC + 1, ["kind:ticket", "takes:implement"], {
+				buildIssue(SPEC + 1, ["kind:ticket", "takes:implement"], {
 					parent: BRIEF,
 				}),
-				buildIss(SPEC + 2, ["kind:ticket"], { parent: BRIEF, state: "closed" }),
+				buildIssue(SPEC + 2, ["kind:ticket"], {
+					parent: BRIEF,
+					state: "closed",
+				}),
 			],
 		});
 		const r = run();
@@ -216,7 +219,9 @@ describe("a successful promote", () => {
 
 	it("ignores a closed spec child beside the open one", () => {
 		setUp({
-			extra: [buildIss(600, ["kind:spec"], { parent: BRIEF, state: "closed" })],
+			extra: [
+				buildIssue(600, ["kind:spec"], { parent: BRIEF, state: "closed" }),
+			],
 		});
 		expect(run().status).toBe(0);
 		expect(at(SPEC).parent).toBe(MAP);
@@ -244,7 +249,7 @@ describe("refusals, all before any write", () => {
 	});
 
 	it("refuses a brief with two open spec children, naming both and saying to close or re-parent the extras, and writes nothing", () => {
-		setUp({ extra: [buildIss(600, ["kind:spec"], { parent: BRIEF })] });
+		setUp({ extra: [buildIssue(600, ["kind:spec"], { parent: BRIEF })] });
 		const r = run();
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain(`#${SPEC}, #600`);
@@ -290,7 +295,7 @@ describe("refusals, all before any write", () => {
 	it("refuses a spec-less brief whose removed child sits on the map unlabelled kind:spec, saying to publish its spec under it first, and writes nothing", () => {
 		setUp({
 			spec: false,
-			extra: [buildIss(600, ["kind:ticket"], { parent: MAP })],
+			extra: [buildIssue(600, ["kind:ticket"], { parent: MAP })],
 		});
 		put("timeline.json", [
 			{ event: "sub_issue_removed", sub_issue: { number: 600 } },
@@ -304,7 +309,9 @@ describe("refusals, all before any write", () => {
 	it("refuses an open brief whose moved spec has since closed, and writes nothing", () => {
 		setUp({
 			spec: false,
-			extra: [buildIss(SPEC, ["kind:spec"], { parent: MAP, state: "closed" })],
+			extra: [
+				buildIssue(SPEC, ["kind:spec"], { parent: MAP, state: "closed" }),
+			],
 		});
 		put("timeline.json", [
 			{ event: "sub_issue_removed", sub_issue: { number: SPEC } },
@@ -319,8 +326,8 @@ describe("refusals, all before any write", () => {
 		setUp({
 			spec: false,
 			extra: [
-				buildIss(SPEC, ["kind:spec"], { parent: MAP }),
-				buildIss(600, ["kind:spec"], { parent: MAP }),
+				buildIssue(SPEC, ["kind:spec"], { parent: MAP }),
+				buildIssue(600, ["kind:spec"], { parent: MAP }),
 			],
 		});
 		put("timeline.json", [

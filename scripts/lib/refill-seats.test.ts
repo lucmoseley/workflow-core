@@ -243,7 +243,7 @@ describe("unlistedSeats", () => {
 
 describe("buildSeatLabel and the kind narrowings (#4196)", () => {
 	const plan = { dir: "/h/.claude2", kind: "plan" as const };
-	const buildK = (keyVar: string) => ({
+	const buildOverflowSeat = (keyVar: string) => ({
 		dir: "/h/.claude2",
 		kind: "overflow" as const,
 		keyVar,
@@ -252,8 +252,8 @@ describe("buildSeatLabel and the kind narrowings (#4196)", () => {
 	});
 
 	it("names two keys on one dir apart, and a plan seat by its dir alone", () => {
-		expect(buildSeatLabel(buildK("K"))).toBe("/h/.claude2 key=K");
-		expect(buildSeatLabel(buildK("K2"))).toBe("/h/.claude2 key=K2");
+		expect(buildSeatLabel(buildOverflowSeat("K"))).toBe("/h/.claude2 key=K");
+		expect(buildSeatLabel(buildOverflowSeat("K2"))).toBe("/h/.claude2 key=K2");
 		expect(buildSeatLabel(plan)).toBe("/h/.claude2");
 		expect(buildSeatLabel({ seat: "~/.claude2", keyVar: "K" })).toBe(
 			"~/.claude2 key=K",
@@ -265,8 +265,11 @@ describe("buildSeatLabel and the kind narrowings (#4196)", () => {
 	});
 
 	it("narrows a seat list to each kind, in order", () => {
-		const seats = [buildK("K"), plan, buildK("K2")];
-		expect(overflowSeatsOf(seats)).toEqual([buildK("K"), buildK("K2")]);
+		const seats = [buildOverflowSeat("K"), plan, buildOverflowSeat("K2")];
+		expect(overflowSeatsOf(seats)).toEqual([
+			buildOverflowSeat("K"),
+			buildOverflowSeat("K2"),
+		]);
 		expect(planSeatsOf(seats)).toEqual([plan]);
 	});
 });

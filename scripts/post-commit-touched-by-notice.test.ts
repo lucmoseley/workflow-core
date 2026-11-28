@@ -26,7 +26,7 @@ const CHECKERS = [
 	["check-guard-registry.js", "guard-registry"],
 ] as const;
 
-const buildWARN = (argv: string[]): Result => ({
+const buildWarnResult = (argv: string[]): Result => ({
 	exit: 0,
 	stdout: "",
 	stderr: `This commit changed a guard\n${argv.join(" ")}\nWARN: 1 finding this commit expired\n`,
@@ -84,7 +84,7 @@ describe.each(CHECKERS)(
 
 		it("prints the checker's report, run on this commit alone", async () => {
 			const { root, head } = hookRepo("post-commit-touched-by-warn-");
-			const { out } = await runStep(root, buildWARN);
+			const { out } = await runStep(root, buildWarnResult);
 			expect(out).toContain("This commit changed a guard");
 			expect(out).toContain(`--root ${root} --touched-by ${head}`);
 			expect(out).toContain("WARN: 1 finding this commit expired");
@@ -157,7 +157,7 @@ describe.each(CHECKERS)(
 				fs.writeFileSync(path.join(root, ".git", "CHERRY_PICK_HEAD"), "x");
 			quietPrograms();
 			stubCheck((_spec, argv, { script }) =>
-				script.endsWith(checker) ? buildWARN(argv) : SILENT,
+				script.endsWith(checker) ? buildWarnResult(argv) : SILENT,
 			);
 			const r = await runPostCommit({ cwd: root, env: hookEnv() });
 			if (replaying)

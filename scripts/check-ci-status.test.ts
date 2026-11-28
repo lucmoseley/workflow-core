@@ -78,7 +78,7 @@ interface Run {
 	displayTitle?: string;
 }
 
-function buildRun_(over: Partial<Run> = {}): Run {
+function buildCiRun(over: Partial<Run> = {}): Run {
 	return {
 		databaseId: 100,
 		headSha: OTHER,
@@ -126,7 +126,7 @@ const setRuns = (runs: Run[]) =>
 	fs.writeFileSync(runsFile, JSON.stringify(runs));
 
 const setSweeps = (runs: Partial<Run>[]) =>
-	fs.writeFileSync(sweepsFile, JSON.stringify(runs.map((r) => buildRun_(r))));
+	fs.writeFileSync(sweepsFile, JSON.stringify(runs.map((r) => buildCiRun(r))));
 
 const setWorkflows = (rows: { name: string; state: string; path: string }[]) =>
 	fs.writeFileSync(workflowsFile, JSON.stringify(rows));
@@ -147,7 +147,7 @@ const SWEEP_SOON = "2026-08-20T13:30:00Z";
 describe("a red run on the branch is reported (mantahostels#143)", () => {
 	it("names the failing workflow and links its run", () => {
 		setRuns([
-			buildRun_({
+			buildCiRun({
 				databaseId: 200,
 				conclusion: "failure",
 				url: "https://example.invalid/200",
@@ -163,8 +163,8 @@ describe("a red run on the branch is reported (mantahostels#143)", () => {
 
 	it("says nothing at all when every run on the newest sha passed", () => {
 		setRuns([
-			buildRun_({ databaseId: 200, workflowName: "CI" }),
-			buildRun_({ databaseId: 201, workflowName: "document-guards" }),
+			buildCiRun({ databaseId: 200, workflowName: "CI" }),
+			buildCiRun({ databaseId: 201, workflowName: "document-guards" }),
 		]);
 
 		const r = check(["--notify"]);
@@ -173,13 +173,13 @@ describe("a red run on the branch is reported (mantahostels#143)", () => {
 	});
 
 	it("reports a conclusion it does not recognise, rather than passing it", () => {
-		setRuns([buildRun_({ databaseId: 200, conclusion: "some_new_verdict" })]);
+		setRuns([buildCiRun({ databaseId: 200, conclusion: "some_new_verdict" })]);
 
 		expect(check(["--notify"]).stdout).toContain("some_new_verdict");
 	});
 
 	it("reports a cancelled run nothing superseded as unverified, not as red", () => {
-		setRuns([buildRun_({ databaseId: 200, conclusion: "cancelled" })]);
+		setRuns([buildCiRun({ databaseId: 200, conclusion: "cancelled" })]);
 
 		const r = check(["--notify"]);
 		expect(r.stdout).toContain("CI never finished");
@@ -191,20 +191,20 @@ describe("a red run on the branch is reported (mantahostels#143)", () => {
 describe("a cancelled run superseded by a newer one carries no verdict", () => {
 	it("says nothing when a newer run of the same workflow took over", () => {
 		setRuns([
-			buildRun_({
+			buildCiRun({
 				databaseId: 202,
 				headSha: HEAD,
 				status: "queued",
 				conclusion: null,
 				createdAt: "2026-08-04T14:00:00Z",
 			}),
-			buildRun_({
+			buildCiRun({
 				databaseId: 201,
 				headSha: HEAD,
 				conclusion: "cancelled",
 				createdAt: "2026-08-04T13:00:00Z",
 			}),
-			buildRun_({ databaseId: 200, createdAt: "2026-08-04T12:00:00Z" }),
+			buildCiRun({ databaseId: 200, createdAt: "2026-08-04T12:00:00Z" }),
 		]);
 
 		expect(check(["--notify"]).stdout.trim()).toBe("");
@@ -212,12 +212,12 @@ describe("a cancelled run superseded by a newer one carries no verdict", () => {
 
 	it("keyed per workflow: another workflow's newer run supersedes nothing", () => {
 		setRuns([
-			buildRun_({
+			buildCiRun({
 				databaseId: 201,
 				workflowName: "document-guards",
 				createdAt: "2026-08-04T13:00:00Z",
 			}),
-			buildRun_({
+			buildCiRun({
 				databaseId: 200,
 				workflowName: "CI",
 				conclusion: "cancelled",
@@ -230,20 +230,20 @@ describe("a cancelled run superseded by a newer one carries no verdict", () => {
 
 	it("passes over a superseded sha rather than reading it as all-clear", () => {
 		setRuns([
-			buildRun_({
+			buildCiRun({
 				databaseId: 202,
 				headSha: HEAD,
 				status: "queued",
 				conclusion: null,
 				createdAt: "2026-08-04T14:00:00Z",
 			}),
-			buildRun_({
+			buildCiRun({
 				databaseId: 201,
 				headSha: HEAD,
 				conclusion: "cancelled",
 				createdAt: "2026-08-04T13:00:00Z",
 			}),
-			buildRun_({
+			buildCiRun({
 				databaseId: 200,
 				conclusion: "failure",
 				createdAt: "2026-08-04T12:00:00Z",
@@ -257,13 +257,13 @@ describe("a cancelled run superseded by a newer one carries no verdict", () => {
 
 	it("SKIPs rather than passing when nothing in the window carries a verdict", () => {
 		setRuns([
-			buildRun_({
+			buildCiRun({
 				databaseId: 202,
 				status: "queued",
 				conclusion: null,
 				createdAt: "2026-08-04T14:00:00Z",
 			}),
-			buildRun_({
+			buildCiRun({
 				databaseId: 201,
 				conclusion: "cancelled",
 				createdAt: "2026-08-04T13:00:00Z",
@@ -278,8 +278,12 @@ describe("a cancelled run superseded by a newer one carries no verdict", () => {
 
 	it("counts a red run and an unfinished one separately on the same sha", () => {
 		setRuns([
-			buildRun_({ databaseId: 201, workflowName: "CI", conclusion: "failure" }),
-			buildRun_({
+			buildCiRun({
+				databaseId: 201,
+				workflowName: "CI",
+				conclusion: "failure",
+			}),
+			buildCiRun({
 				databaseId: 200,
 				workflowName: "document-guards",
 				conclusion: "cancelled",
@@ -294,7 +298,7 @@ describe("a cancelled run superseded by a newer one carries no verdict", () => {
 
 describe("an unverified run is labelled as one wherever it surfaces", () => {
 	it("counts them under their own noun, not as failures", () => {
-		setRuns([buildRun_({ databaseId: 200, conclusion: "cancelled" })]);
+		setRuns([buildCiRun({ databaseId: 200, conclusion: "cancelled" })]);
 
 		expect(check(["--notify"]).stdout).toContain(
 			"unverified CI run(s) on main",
@@ -302,7 +306,7 @@ describe("an unverified run is labelled as one wherever it surfaces", () => {
 	});
 
 	it("tags the finding UNVERIFIED-RUN, so a reader can tell it from a red one", () => {
-		setRuns([buildRun_({ databaseId: 200, conclusion: "cancelled" })]);
+		setRuns([buildCiRun({ databaseId: 200, conclusion: "cancelled" })]);
 
 		const out = JSON.parse(check(["--json"]).stdout);
 		expect(out.findings.map((f: { tag: string }) => f.tag)).toEqual([
@@ -311,7 +315,7 @@ describe("an unverified run is labelled as one wherever it surfaces", () => {
 	});
 
 	it("says so when suppressing a repeat, rather than calling it red", () => {
-		setRuns([buildRun_({ databaseId: 200, conclusion: "cancelled" })]);
+		setRuns([buildCiRun({ databaseId: 200, conclusion: "cancelled" })]);
 		check(["--notify"]);
 
 		expect(check(["--notify", "--json"]).stdout).toContain(
@@ -323,12 +327,12 @@ describe("an unverified run is labelled as one wherever it surfaces", () => {
 describe("only the newest COMPLETED sha is judged (mantahostels#143)", () => {
 	it("ignores a failure that a later, greener commit has superseded", () => {
 		setRuns([
-			buildRun_({
+			buildCiRun({
 				databaseId: 300,
 				headSha: HEAD,
 				createdAt: "2026-08-04T13:00:00Z",
 			}),
-			buildRun_({
+			buildCiRun({
 				databaseId: 200,
 				conclusion: "failure",
 				createdAt: "2026-08-04T12:00:00Z",
@@ -340,14 +344,14 @@ describe("only the newest COMPLETED sha is judged (mantahostels#143)", () => {
 
 	it("still reports the last push's failure while the new push is queued", () => {
 		setRuns([
-			buildRun_({
+			buildCiRun({
 				databaseId: 300,
 				headSha: HEAD,
 				status: "queued",
 				conclusion: null,
 				createdAt: "2026-08-04T13:00:00Z",
 			}),
-			buildRun_({
+			buildCiRun({
 				databaseId: 200,
 				conclusion: "failure",
 				createdAt: "2026-08-04T12:00:00Z",
@@ -360,14 +364,14 @@ describe("only the newest COMPLETED sha is judged (mantahostels#143)", () => {
 	});
 
 	it("warns that the failure is not on your HEAD when it is not", () => {
-		setRuns([buildRun_({ databaseId: 200, conclusion: "failure" })]);
+		setRuns([buildCiRun({ databaseId: 200, conclusion: "failure" })]);
 
 		expect(check(["--notify"]).stdout).toContain("Your HEAD is");
 	});
 
 	it("does not warn when the failure is on your own HEAD", () => {
 		setRuns([
-			buildRun_({ databaseId: 200, headSha: back(0), conclusion: "failure" }),
+			buildCiRun({ databaseId: 200, headSha: back(0), conclusion: "failure" }),
 		]);
 
 		expect(check(["--notify"]).stdout).not.toContain("Your HEAD is");
@@ -376,18 +380,18 @@ describe("only the newest COMPLETED sha is judged (mantahostels#143)", () => {
 
 describe("--notify reports each failure once (mantahostels#143)", () => {
 	it("stays silent about a failure it has already reported", () => {
-		setRuns([buildRun_({ databaseId: 200, conclusion: "failure" })]);
+		setRuns([buildCiRun({ databaseId: 200, conclusion: "failure" })]);
 
 		expect(check(["--notify"]).stdout).toContain("CI is red");
 		expect(check(["--notify"]).stdout.trim()).toBe("");
 	});
 
 	it("speaks up again for a failure newer than the one it reported", () => {
-		setRuns([buildRun_({ databaseId: 200, conclusion: "failure" })]);
+		setRuns([buildCiRun({ databaseId: 200, conclusion: "failure" })]);
 		expect(check(["--notify"]).stdout).toContain("CI is red");
 
 		setRuns([
-			buildRun_({
+			buildCiRun({
 				databaseId: 400,
 				conclusion: "failure",
 				createdAt: "2026-08-04T15:00:00Z",
@@ -397,7 +401,7 @@ describe("--notify reports each failure once (mantahostels#143)", () => {
 	});
 
 	it("stamps only after the report is out, so a lost report is not suppressed", () => {
-		setRuns([buildRun_({ databaseId: 200, conclusion: "failure" })]);
+		setRuns([buildCiRun({ databaseId: 200, conclusion: "failure" })]);
 		expect(fs.existsSync(stampPath())).toBe(false);
 
 		check(["--notify"]);
@@ -405,7 +409,7 @@ describe("--notify reports each failure once (mantahostels#143)", () => {
 	});
 
 	it("writes no stamp when the report itself could not be written", () => {
-		setRuns([buildRun_({ databaseId: 200, conclusion: "failure" })]);
+		setRuns([buildCiRun({ databaseId: 200, conclusion: "failure" })]);
 		const full = fs.openSync("/dev/full", "w");
 
 		const r = keptSpawn("fd").spawnSync(
@@ -425,7 +429,7 @@ describe("--notify reports each failure once (mantahostels#143)", () => {
 	});
 
 	it("writes no stamp at all when there was nothing to report", () => {
-		setRuns([buildRun_({ databaseId: 200 })]);
+		setRuns([buildCiRun({ databaseId: 200 })]);
 
 		check(["--notify"]);
 		expect(fs.existsSync(stampPath())).toBe(false);
@@ -435,7 +439,7 @@ describe("--notify reports each failure once (mantahostels#143)", () => {
 		const persist = () => check(["--notify"], { WFC_NOTIFY_PERSIST: "1" });
 
 		it("writes a fresh report on every run, however stamped", () => {
-			setRuns([buildRun_({ databaseId: 200, conclusion: "failure" })]);
+			setRuns([buildCiRun({ databaseId: 200, conclusion: "failure" })]);
 			check(["--notify"]);
 			expect(fs.readFileSync(stampPath(), "utf8")).toBe("max:200");
 
@@ -448,7 +452,7 @@ describe("--notify reports each failure once (mantahostels#143)", () => {
 		});
 
 		it("carries the run id instead of stamping with it", () => {
-			setRuns([buildRun_({ databaseId: 200, conclusion: "failure" })]);
+			setRuns([buildCiRun({ databaseId: 200, conclusion: "failure" })]);
 
 			persist();
 
@@ -459,14 +463,14 @@ describe("--notify reports each failure once (mantahostels#143)", () => {
 
 	describe("under --recheck (#856)", () => {
 		it("reports a red the stamp says was already delivered", () => {
-			setRuns([buildRun_({ databaseId: 200, conclusion: "failure" })]);
+			setRuns([buildCiRun({ databaseId: 200, conclusion: "failure" })]);
 			check(["--notify"]);
 
 			expect(check(["--notify", "--recheck"]).stdout).toContain("CI is red");
 		});
 
 		it("writes no stamp, so the session-start route still reports it", () => {
-			setRuns([buildRun_({ databaseId: 200, conclusion: "failure" })]);
+			setRuns([buildCiRun({ databaseId: 200, conclusion: "failure" })]);
 			check(["--notify", "--recheck"]);
 
 			expect(fs.existsSync(stampPath())).toBe(false);
@@ -557,7 +561,7 @@ describe("a check that cannot see CI never claims all-clear (mantahostels#143)",
 
 describe("run by hand, it is a check with an exit code (mantahostels#143)", () => {
 	it("exits 1 and reports on stderr when CI is red", () => {
-		setRuns([buildRun_({ databaseId: 200, conclusion: "failure" })]);
+		setRuns([buildCiRun({ databaseId: 200, conclusion: "failure" })]);
 
 		const r = check([]);
 		expect(r.status).toBe(1);
@@ -565,7 +569,7 @@ describe("run by hand, it is a check with an exit code (mantahostels#143)", () =
 	});
 
 	it("exits 0 and says so on stderr when CI is green", () => {
-		setRuns([buildRun_({ databaseId: 200 })]);
+		setRuns([buildCiRun({ databaseId: 200 })]);
 
 		const r = check([]);
 		expect(r.status).toBe(0);
@@ -573,7 +577,7 @@ describe("run by hand, it is a check with an exit code (mantahostels#143)", () =
 	});
 
 	it("ignores the stamp, so a hand run always answers", () => {
-		setRuns([buildRun_({ databaseId: 200, conclusion: "failure" })]);
+		setRuns([buildCiRun({ databaseId: 200, conclusion: "failure" })]);
 
 		check(["--notify"]);
 		expect(check([]).status).toBe(1);
@@ -597,13 +601,13 @@ function stubRunsAndJobs(jobs: Job[]) {
 describe("the verdict is read off `conclusion`, never off `status` (mantahostels#945)", () => {
 	it("reports a run that has concluded while its status still says in_progress", () => {
 		setRuns([
-			buildRun_({
+			buildCiRun({
 				databaseId: 200,
 				status: "in_progress",
 				conclusion: "failure",
 				createdAt: "2026-08-04T13:00:00Z",
 			}),
-			buildRun_({ databaseId: 199, createdAt: "2026-08-04T12:00:00Z" }),
+			buildCiRun({ databaseId: 199, createdAt: "2026-08-04T12:00:00Z" }),
 		]);
 
 		expect(check(["--notify"]).stdout).toContain("CI is red");
@@ -611,13 +615,13 @@ describe("the verdict is read off `conclusion`, never off `status` (mantahostels
 
 	it("still passes over a run that has reached no verdict at all", () => {
 		setRuns([
-			buildRun_({
+			buildCiRun({
 				databaseId: 300,
 				status: "completed",
 				conclusion: null,
 				createdAt: "2026-08-04T13:00:00Z",
 			}),
-			buildRun_({
+			buildCiRun({
 				databaseId: 200,
 				conclusion: "failure",
 				createdAt: "2026-08-04T12:00:00Z",
@@ -630,7 +634,7 @@ describe("the verdict is read off `conclusion`, never off `status` (mantahostels
 
 describe("the failing step is named, not just the workflow (mantahostels#945)", () => {
 	it("names the job and the step that failed", () => {
-		setRuns([buildRun_({ databaseId: 200, conclusion: "failure" })]);
+		setRuns([buildCiRun({ databaseId: 200, conclusion: "failure" })]);
 		stubRunsAndJobs([
 			{
 				name: "Full suite / Lint and tests",
@@ -649,7 +653,7 @@ describe("the failing step is named, not just the workflow (mantahostels#945)", 
 	});
 
 	it("leaves out the steps cancelled as a consequence of the failing one", () => {
-		setRuns([buildRun_({ databaseId: 200, conclusion: "failure" })]);
+		setRuns([buildCiRun({ databaseId: 200, conclusion: "failure" })]);
 		stubRunsAndJobs([
 			{
 				name: "Document guards",
@@ -667,14 +671,14 @@ describe("the failing step is named, not just the workflow (mantahostels#945)", 
 	});
 
 	it("falls back to the job name when no step reached a verdict", () => {
-		setRuns([buildRun_({ databaseId: 200, conclusion: "failure" })]);
+		setRuns([buildCiRun({ databaseId: 200, conclusion: "failure" })]);
 		stubRunsAndJobs([{ name: "Python", conclusion: "failure", steps: [] }]);
 
 		expect(check(["--notify"]).stdout).toContain("    Python");
 	});
 
 	it("says so rather than dying when the step list cannot be read", () => {
-		setRuns([buildRun_({ databaseId: 200, conclusion: "failure" })]);
+		setRuns([buildCiRun({ databaseId: 200, conclusion: "failure" })]);
 
 		const r = check(["--notify"]);
 		expect(r.stdout).toContain("could not read which step failed");
@@ -690,7 +694,7 @@ const redSuite = createRequire(__filename)(
 describe("a red run says whether an open issue already covers it (#532)", () => {
 	const redSweep = (over: Partial<Run> = {}) =>
 		setRuns([
-			buildRun_({
+			buildCiRun({
 				databaseId: 200,
 				conclusion: "failure",
 				workflowName: redSuite.SWEEP_NAME,
@@ -1005,13 +1009,13 @@ describe("the commit range back to the last green run (mantahostels#945)", () =>
 		const bad = back(0);
 		const good = back(3);
 		setRuns([
-			buildRun_({
+			buildCiRun({
 				databaseId: 300,
 				headSha: bad,
 				conclusion: "failure",
 				createdAt: "2026-08-04T13:00:00Z",
 			}),
-			buildRun_({
+			buildCiRun({
 				databaseId: 200,
 				headSha: good,
 				conclusion: "success",
@@ -1029,13 +1033,13 @@ describe("the commit range back to the last green run (mantahostels#945)", () =>
 		const bad = back(0);
 		const good = back(3);
 		setRuns([
-			buildRun_({
+			buildCiRun({
 				databaseId: 300,
 				headSha: bad,
 				conclusion: "failure",
 				createdAt: "2026-08-04T13:00:00Z",
 			}),
-			buildRun_({
+			buildCiRun({
 				databaseId: 200,
 				headSha: good,
 				conclusion: "success",
@@ -1051,21 +1055,21 @@ describe("the commit range back to the last green run (mantahostels#945)", () =>
 	it("takes the last green of the SAME workflow, not of any workflow", () => {
 		const bad = back(0);
 		setRuns([
-			buildRun_({
+			buildCiRun({
 				databaseId: 300,
 				headSha: bad,
 				workflowName: "scheduled-checks",
 				conclusion: "failure",
 				createdAt: "2026-08-04T14:00:00Z",
 			}),
-			buildRun_({
+			buildCiRun({
 				databaseId: 250,
 				headSha: back(1),
 				workflowName: "Dependency Graph",
 				conclusion: "success",
 				createdAt: "2026-08-04T13:00:00Z",
 			}),
-			buildRun_({
+			buildCiRun({
 				databaseId: 200,
 				headSha: back(3),
 				workflowName: "scheduled-checks",
@@ -1081,13 +1085,13 @@ describe("the commit range back to the last green run (mantahostels#945)", () =>
 
 	it("says there is nothing to bisect when the range is empty", () => {
 		setRuns([
-			buildRun_({
+			buildCiRun({
 				databaseId: 300,
 				headSha: back(0),
 				conclusion: "failure",
 				createdAt: "2026-08-04T13:00:00Z",
 			}),
-			buildRun_({
+			buildCiRun({
 				databaseId: 200,
 				headSha: back(0),
 				conclusion: "success",
@@ -1102,7 +1106,7 @@ describe("the commit range back to the last green run (mantahostels#945)", () =>
 
 	it("names the query for the green sha when none is inside the window", () => {
 		setRuns([
-			buildRun_({ databaseId: 200, headSha: back(0), conclusion: "failure" }),
+			buildCiRun({ databaseId: 200, headSha: back(0), conclusion: "failure" }),
 		]);
 
 		const out = check(["--notify"]).stdout;
@@ -1112,7 +1116,7 @@ describe("the commit range back to the last green run (mantahostels#945)", () =>
 
 	it("quotes a workflow name the shell would split in that query", () => {
 		setRuns([
-			buildRun_({
+			buildCiRun({
 				databaseId: 200,
 				headSha: back(0),
 				conclusion: "failure",
@@ -1130,7 +1134,7 @@ describe("the commit range back to the last green run (mantahostels#945)", () =>
 		"reports a culprit whose workflow name is %s without naming one (#3976)",
 		(_, workflowName) => {
 			setRuns([
-				buildRun_({
+				buildCiRun({
 					databaseId: 200,
 					headSha: back(0),
 					conclusion: "failure",
@@ -1152,7 +1156,7 @@ describe("the commit range back to the last green run (mantahostels#945)", () =>
 
 	it("calls a nameless run unnamed in its finding and its verdict line (#3976)", () => {
 		setRuns([
-			buildRun_({
+			buildCiRun({
 				databaseId: 200,
 				headSha: back(0),
 				conclusion: "failure",
@@ -1166,7 +1170,7 @@ describe("the commit range back to the last green run (mantahostels#945)", () =>
 		);
 
 		setRuns([
-			buildRun_({ databaseId: 200, headSha: back(0), workflowName: "" }),
+			buildCiRun({ databaseId: 200, headSha: back(0), workflowName: "" }),
 		]);
 		const green = check([]);
 		expect(green.status).toBe(0);
@@ -1175,13 +1179,13 @@ describe("the commit range back to the last green run (mantahostels#945)", () =>
 
 	it("reports a range it cannot read rather than claiming there is none", () => {
 		setRuns([
-			buildRun_({
+			buildCiRun({
 				databaseId: 300,
 				headSha: back(0),
 				conclusion: "failure",
 				createdAt: "2026-08-04T13:00:00Z",
 			}),
-			buildRun_({
+			buildCiRun({
 				databaseId: 200,
 				headSha: OTHER,
 				conclusion: "success",
@@ -1195,7 +1199,7 @@ describe("the commit range back to the last green run (mantahostels#945)", () =>
 	});
 
 	it("does not print a range at all when the only fault is an unverified run", () => {
-		setRuns([buildRun_({ databaseId: 200, conclusion: "cancelled" })]);
+		setRuns([buildCiRun({ databaseId: 200, conclusion: "cancelled" })]);
 
 		const out = check(["--notify"]).stdout;
 		expect(out).toContain("CI never finished");
@@ -1207,7 +1211,7 @@ describe("the commit range back to the last green run (mantahostels#945)", () =>
 describe("where your own tree sits relative to the run (mantahostels#945)", () => {
 	it("counts the commits of yours the run never tested", () => {
 		setRuns([
-			buildRun_({ databaseId: 200, headSha: back(2), conclusion: "failure" }),
+			buildCiRun({ databaseId: 200, headSha: back(2), conclusion: "failure" }),
 		]);
 
 		expect(check(["--notify"]).stdout).toContain(
@@ -1219,13 +1223,13 @@ describe("where your own tree sits relative to the run (mantahostels#945)", () =
 describe("the bisect is offered only where it could tell you something (mantahostels#945)", () => {
 	const redOver = (good: string, bad: string) =>
 		setRuns([
-			buildRun_({
+			buildCiRun({
 				databaseId: 300,
 				headSha: bad,
 				conclusion: "failure",
 				createdAt: "2026-08-04T13:00:00Z",
 			}),
-			buildRun_({
+			buildCiRun({
 				databaseId: 200,
 				headSha: good,
 				conclusion: "success",
@@ -1279,14 +1283,14 @@ describe("a red Test file CI times job routes to cut tickets, not a bisect (#436
 	};
 	const redSweepOver = () =>
 		setRuns([
-			buildRun_({
+			buildCiRun({
 				databaseId: 300,
 				headSha: back(0),
 				workflowName: redSuite.SWEEP_NAME,
 				conclusion: "failure",
 				createdAt: "2026-08-04T13:00:00Z",
 			}),
-			buildRun_({
+			buildCiRun({
 				databaseId: 200,
 				headSha: back(3),
 				workflowName: redSuite.SWEEP_NAME,
@@ -1347,20 +1351,20 @@ describe("a red Test file CI times job routes to cut tickets, not a bisect (#436
 
 	it("bisects another workflow's red at the same sha, though the newer sweep is red on file times alone", () => {
 		setRuns([
-			buildRun_({
+			buildCiRun({
 				databaseId: 400,
 				headSha: back(0),
 				workflowName: redSuite.SWEEP_NAME,
 				conclusion: "failure",
 				createdAt: "2026-08-04T14:00:00Z",
 			}),
-			buildRun_({
+			buildCiRun({
 				databaseId: 300,
 				headSha: back(0),
 				conclusion: "failure",
 				createdAt: "2026-08-04T13:00:00Z",
 			}),
-			buildRun_({
+			buildCiRun({
 				databaseId: 200,
 				headSha: back(3),
 				conclusion: "success",
@@ -1380,14 +1384,14 @@ describe("a red Test file CI times job routes to cut tickets, not a bisect (#436
 describe("the trigger is named alongside the verdict (mantahostels#945)", () => {
 	it("marks a scheduled sweep as one, so the range is read as covering it", () => {
 		setRuns([
-			buildRun_({ databaseId: 200, conclusion: "failure", event: "schedule" }),
+			buildCiRun({ databaseId: 200, conclusion: "failure", event: "schedule" }),
 		]);
 
 		expect(check(["--notify"]).stdout).toContain("CI: failure (schedule)");
 	});
 
 	it("says nothing extra when gh reported no event", () => {
-		setRuns([buildRun_({ databaseId: 200, conclusion: "failure" })]);
+		setRuns([buildCiRun({ databaseId: 200, conclusion: "failure" })]);
 
 		expect(check(["--notify"]).stdout).toContain("CI: failure\n");
 	});
@@ -1396,14 +1400,14 @@ describe("the trigger is named alongside the verdict (mantahostels#945)", () => 
 describe("a workflow that does not verify the tree cannot key the report (mantahostels#945)", () => {
 	it("does not let a newer bisect run report green over a red sweep", () => {
 		setRuns([
-			buildRun_({
+			buildCiRun({
 				databaseId: 400,
 				headSha: back(0),
 				workflowName: "bisect",
 				conclusion: "success",
 				createdAt: "2026-08-04T15:00:00Z",
 			}),
-			buildRun_({
+			buildCiRun({
 				databaseId: 300,
 				headSha: back(2),
 				workflowName: "scheduled-checks",
@@ -1419,14 +1423,14 @@ describe("a workflow that does not verify the tree cannot key the report (mantah
 
 	it("passes over Dependency Graph, which GitHub runs on its own", () => {
 		setRuns([
-			buildRun_({
+			buildCiRun({
 				databaseId: 400,
 				headSha: back(0),
 				workflowName: "Dependency Graph",
 				conclusion: "success",
 				createdAt: "2026-08-04T15:00:00Z",
 			}),
-			buildRun_({
+			buildCiRun({
 				databaseId: 300,
 				headSha: back(2),
 				workflowName: "scheduled-checks",
@@ -1440,14 +1444,14 @@ describe("a workflow that does not verify the tree cannot key the report (mantah
 
 	it("does not aim a bisect at a red issue-card-drift, which never ran the suite", () => {
 		setRuns([
-			buildRun_({
+			buildCiRun({
 				databaseId: 400,
 				headSha: back(0),
 				workflowName: "issue-card-drift",
 				conclusion: "failure",
 				createdAt: "2026-08-04T15:00:00Z",
 			}),
-			buildRun_({
+			buildCiRun({
 				databaseId: 300,
 				headSha: back(2),
 				workflowName: "scheduled-checks",
@@ -1465,14 +1469,14 @@ describe("a workflow that does not verify the tree cannot key the report (mantah
 		"reports green off CI over a newer red %s at main's sha (#4676)",
 		(workflowName) => {
 			setRuns([
-				buildRun_({
+				buildCiRun({
 					databaseId: 400,
 					headSha: back(0),
 					workflowName,
 					conclusion: "failure",
 					createdAt: "2026-08-04T15:00:00Z",
 				}),
-				buildRun_({
+				buildCiRun({
 					databaseId: 300,
 					headSha: back(0),
 					workflowName: "CI",
@@ -1496,14 +1500,14 @@ describe("a workflow that does not verify the tree cannot key the report (mantah
 
 	it("lists only CI's failure when a red Named rerun shares its sha (#4676)", () => {
 		setRuns([
-			buildRun_({
+			buildCiRun({
 				databaseId: 400,
 				headSha: back(0),
 				workflowName: "Named rerun",
 				conclusion: "failure",
 				createdAt: "2026-08-04T15:00:00Z",
 			}),
-			buildRun_({
+			buildCiRun({
 				databaseId: 300,
 				headSha: back(0),
 				workflowName: "CI",
@@ -1519,7 +1523,7 @@ describe("a workflow that does not verify the tree cannot key the report (mantah
 
 	it("reports a workflow it has never heard of, rather than ignoring it", () => {
 		setRuns([
-			buildRun_({
+			buildCiRun({
 				databaseId: 400,
 				headSha: back(0),
 				workflowName: "some-new-workflow",
@@ -1532,7 +1536,7 @@ describe("a workflow that does not verify the tree cannot key the report (mantah
 
 	it("falls back to the denylisted runs rather than claiming green over nothing", () => {
 		setRuns([
-			buildRun_({
+			buildCiRun({
 				databaseId: 400,
 				headSha: back(0),
 				workflowName: "bisect",
@@ -1547,7 +1551,7 @@ describe("a workflow that does not verify the tree cannot key the report (mantah
 describe("the green path says what the last sweep actually covered (mantahostels#976)", () => {
 	it("names the run, its trigger and its age instead of a bare sha", () => {
 		setRuns([
-			buildRun_({
+			buildCiRun({
 				databaseId: 200,
 				headSha: back(3),
 				event: "schedule",
@@ -1562,7 +1566,7 @@ describe("the green path says what the last sweep actually covered (mantahostels
 	});
 
 	it("states how many commits the run never tested", () => {
-		setRuns([buildRun_({ databaseId: 200, headSha: back(5) })]);
+		setRuns([buildCiRun({ databaseId: 200, headSha: back(5) })]);
 
 		const out = check([], buildAt(HATCH_TIME)).stderr;
 		expect(out).toContain("5 commit(s) after this run, which it never tested");
@@ -1570,7 +1574,7 @@ describe("the green path says what the last sweep actually covered (mantahostels
 	});
 
 	it("says nothing about coverage when the run tested HEAD itself", () => {
-		setRuns([buildRun_({ databaseId: 200, headSha: back(0) })]);
+		setRuns([buildCiRun({ databaseId: 200, headSha: back(0) })]);
 
 		const r = check([], buildAt(HATCH_TIME));
 		expect(r.stderr).not.toContain("Your HEAD is");
@@ -1578,7 +1582,7 @@ describe("the green path says what the last sweep actually covered (mantahostels
 	});
 
 	it("stays silent at session start even when HEAD is uncovered (mantahostels#949 decision 2)", () => {
-		setRuns([buildRun_({ databaseId: 200, headSha: back(3) })]);
+		setRuns([buildCiRun({ databaseId: 200, headSha: back(3) })]);
 
 		const r = check(["--notify"], buildAt(HATCH_TIME));
 		expect(r.stdout.trim()).toBe("");
@@ -1588,7 +1592,7 @@ describe("the green path says what the last sweep actually covered (mantahostels
 
 describe("how long HEAD stays untested is reported, never offered (mantahostels#976, mantahostels#2203)", () => {
 	it("says how far off the next sweep is, and offers no command for it", () => {
-		setRuns([buildRun_({ databaseId: 200, headSha: back(3) })]);
+		setRuns([buildCiRun({ databaseId: 200, headSha: back(3) })]);
 
 		const out = check([], buildAt(HATCH_TIME)).stderr;
 		expect(out).toContain("Nothing has tested HEAD");
@@ -1597,7 +1601,7 @@ describe("how long HEAD stays untested is reported, never offered (mantahostels#
 	});
 
 	it("withholds the report when the next sweep is less than two hours away", () => {
-		setRuns([buildRun_({ databaseId: 200, headSha: back(3) })]);
+		setRuns([buildCiRun({ databaseId: 200, headSha: back(3) })]);
 
 		expect(check([], buildAt(SWEEP_SOON)).stderr).not.toContain(
 			"Nothing has tested HEAD",
@@ -1605,7 +1609,7 @@ describe("how long HEAD stays untested is reported, never offered (mantahostels#
 	});
 
 	it("withholds it when HEAD is already covered", () => {
-		setRuns([buildRun_({ databaseId: 200, headSha: back(0) })]);
+		setRuns([buildCiRun({ databaseId: 200, headSha: back(0) })]);
 
 		expect(check([], buildAt(HATCH_TIME)).stderr).not.toContain(
 			"Nothing has tested HEAD",
@@ -1645,7 +1649,7 @@ describe("how long HEAD stays untested is reported, never offered (mantahostels#
 
 describe("the green report's edges (mantahostels#976)", () => {
 	it("rolls over to the next day's first sweep after the last one of today", () => {
-		setRuns([buildRun_({ databaseId: 200, headSha: back(3) })]);
+		setRuns([buildCiRun({ databaseId: 200, headSha: back(3) })]);
 
 		const out = check([], buildAt("2026-08-20T22:00:00Z")).stderr;
 		expect(out).toContain("03:00 UTC");
@@ -1654,7 +1658,11 @@ describe("the green report's edges (mantahostels#976)", () => {
 
 	it("says the age is unreadable rather than inventing one", () => {
 		setRuns([
-			buildRun_({ databaseId: 200, headSha: back(0), createdAt: "not a date" }),
+			buildCiRun({
+				databaseId: 200,
+				headSha: back(0),
+				createdAt: "not a date",
+			}),
 		]);
 
 		const r = check([], buildAt(HATCH_TIME));
@@ -1665,7 +1673,7 @@ describe("the green report's edges (mantahostels#976)", () => {
 
 	it("gives a sweep older than a day in days and hours", () => {
 		setRuns([
-			buildRun_({
+			buildCiRun({
 				databaseId: 200,
 				headSha: back(0),
 				createdAt: "2026-08-17T08:30:00Z",
@@ -1678,7 +1686,7 @@ describe("the green report's edges (mantahostels#976)", () => {
 	});
 
 	it("tells you to fetch when the run is AHEAD of your HEAD", () => {
-		setRuns([buildRun_({ databaseId: 200, headSha: back(0) })]);
+		setRuns([buildCiRun({ databaseId: 200, headSha: back(0) })]);
 
 		const r = runInProcess(SCRIPT, [], {
 			env: {
@@ -1694,7 +1702,7 @@ describe("the green report's edges (mantahostels#976)", () => {
 	});
 
 	it("withholds the untested report when it cannot tell what HEAD is", () => {
-		setRuns([buildRun_({ databaseId: 200, headSha: OTHER })]);
+		setRuns([buildCiRun({ databaseId: 200, headSha: OTHER })]);
 
 		const out = check([], buildAt(HATCH_TIME)).stderr;
 		expect(out).toContain("which is not the sha this run tested");
@@ -1705,7 +1713,7 @@ describe("the green report's edges (mantahostels#976)", () => {
 		const notARepo = fs.mkdtempSync(
 			path.join(os.tmpdir(), "ci-status-norepo-"),
 		);
-		setRuns([buildRun_({ databaseId: 200, headSha: back(3) })]);
+		setRuns([buildCiRun({ databaseId: 200, headSha: back(3) })]);
 
 		const r = runInProcess(SCRIPT, [], {
 			env: { ...process.env, WFC_REPO_DIR: notARepo, ...buildAt(HATCH_TIME) },
@@ -1717,7 +1725,7 @@ describe("the green report's edges (mantahostels#976)", () => {
 	});
 
 	it("refuses to run on an injected clock it cannot parse, naming WFC_NOW", () => {
-		setRuns([buildRun_({ databaseId: 200, headSha: back(3) })]);
+		setRuns([buildCiRun({ databaseId: 200, headSha: back(3) })]);
 
 		const r = check([], buildAt("half past tuesday"));
 		expect(r.stderr).toContain("WFC_NOW is not a date");
@@ -1747,7 +1755,7 @@ const ACTIVE = [
 
 describe("a scheduled sweep that never fired is reported (mantahostels#1024)", () => {
 	beforeEach(() => {
-		setRuns([buildRun_({ databaseId: 200, headSha: back(3) })]);
+		setRuns([buildCiRun({ databaseId: 200, headSha: back(3) })]);
 		setWorkflows(ACTIVE);
 	});
 
@@ -1799,7 +1807,7 @@ describe("a scheduled sweep that never fired is reported (mantahostels#1024)", (
 
 describe("the grace period, and a run that was merely late (mantahostels#1024)", () => {
 	beforeEach(() => {
-		setRuns([buildRun_({ databaseId: 200, headSha: back(3) })]);
+		setRuns([buildCiRun({ databaseId: 200, headSha: back(3) })]);
 		setWorkflows(ACTIVE);
 	});
 
@@ -1873,7 +1881,9 @@ describe("the grace period, and a run that was merely late (mantahostels#1024)",
 });
 
 describe("a workflow GitHub has disabled outright (mantahostels#1024)", () => {
-	beforeEach(() => setRuns([buildRun_({ databaseId: 200, headSha: back(3) })]));
+	beforeEach(() =>
+		setRuns([buildCiRun({ databaseId: 200, headSha: back(3) })]),
+	);
 
 	it("says no sweep will fire again, and how to re-enable it", () => {
 		setWorkflows([
@@ -1948,7 +1958,7 @@ describe("a workflow GitHub has disabled outright (mantahostels#1024)", () => {
 
 describe("a missed slot reports the miss and offers no firing (mantahostels#2203)", () => {
 	beforeEach(() => {
-		setRuns([buildRun_({ databaseId: 200, headSha: back(3) })]);
+		setRuns([buildCiRun({ databaseId: 200, headSha: back(3) })]);
 		setWorkflows(ACTIVE);
 	});
 
@@ -1982,7 +1992,7 @@ describe("a missed slot reports the miss and offers no firing (mantahostels#2203
 
 describe("an established red sweep is reported (mantahostels#2203)", () => {
 	beforeEach(() => {
-		setRuns([buildRun_({ databaseId: 200, headSha: back(3) })]);
+		setRuns([buildCiRun({ databaseId: 200, headSha: back(3) })]);
 		setWorkflows(ACTIVE);
 		stubRunsAndJobs([
 			{
@@ -2107,7 +2117,7 @@ describe("an established red sweep is reported (mantahostels#2203)", () => {
 
 describe("the sweep ledger prints on demand even when healthy (mantahostels#1024)", () => {
 	beforeEach(() => {
-		setRuns([buildRun_({ databaseId: 200, headSha: back(3) })]);
+		setRuns([buildCiRun({ databaseId: 200, headSha: back(3) })]);
 		setWorkflows(ACTIVE);
 	});
 
@@ -2154,7 +2164,7 @@ describe("the sweep ledger prints on demand even when healthy (mantahostels#1024
 
 describe("what a missed sweep does to the exit code (mantahostels#1024)", () => {
 	beforeEach(() => {
-		setRuns([buildRun_({ databaseId: 200, headSha: back(3) })]);
+		setRuns([buildCiRun({ databaseId: 200, headSha: back(3) })]);
 		setWorkflows(ACTIVE);
 		setSweeps([buildSweepAt("03:00")]);
 	});
@@ -2180,7 +2190,7 @@ describe("what a missed sweep does to the exit code (mantahostels#1024)", () => 
 
 	it("still reports it while CI is red, counting the runs separately", () => {
 		setRuns([
-			buildRun_({ databaseId: 300, headSha: back(3), conclusion: "failure" }),
+			buildCiRun({ databaseId: 300, headSha: back(3), conclusion: "failure" }),
 		]);
 
 		const r = check([], buildAt(SWEEP_NOW));
@@ -2193,7 +2203,7 @@ describe("what a missed sweep does to the exit code (mantahostels#1024)", () => 
 
 	it("speaks even when the red itself was already reported", () => {
 		setRuns([
-			buildRun_({ databaseId: 300, headSha: back(3), conclusion: "failure" }),
+			buildCiRun({ databaseId: 300, headSha: back(3), conclusion: "failure" }),
 		]);
 		check(["--notify"], buildAt(SWEEP_NOW));
 
@@ -2205,7 +2215,7 @@ describe("what a missed sweep does to the exit code (mantahostels#1024)", () => 
 
 describe("a window that straddles midnight names the day (mantahostels#1024)", () => {
 	it("dates a missed slot that fell yesterday, so the list reads in order", () => {
-		setRuns([buildRun_({ databaseId: 200, headSha: back(3) })]);
+		setRuns([buildCiRun({ databaseId: 200, headSha: back(3) })]);
 		setWorkflows(ACTIVE);
 		setSweeps([buildSweepAt("15:00", { createdAt: "2026-08-20T15:00:00Z" })]);
 
@@ -2216,7 +2226,7 @@ describe("a window that straddles midnight names the day (mantahostels#1024)", (
 
 describe("what fills a slot, and what merely covers the tree (mantahostels#1024)", () => {
 	beforeEach(() => {
-		setRuns([buildRun_({ databaseId: 200, headSha: back(3) })]);
+		setRuns([buildCiRun({ databaseId: 200, headSha: back(3) })]);
 		setWorkflows(ACTIVE);
 	});
 
@@ -2304,7 +2314,9 @@ describe("what fills a slot, and what merely covers the tree (mantahostels#1024)
 });
 
 describe("the ledger says what it could not see (mantahostels#1024)", () => {
-	beforeEach(() => setRuns([buildRun_({ databaseId: 200, headSha: back(3) })]));
+	beforeEach(() =>
+		setRuns([buildCiRun({ databaseId: 200, headSha: back(3) })]),
+	);
 
 	it("does not count a slot still inside its grace as one that failed to fire", () => {
 		setWorkflows(ACTIVE);
@@ -2355,7 +2367,7 @@ describe("every `gh workflow` line says who can actually run it (mantahostels#10
 		"any session — a 403 here means the PAT lost Actions: write";
 
 	it("qualifies re-enabling the sweep workflow GitHub stopped", () => {
-		setRuns([buildRun_({ databaseId: 200, headSha: back(3) })]);
+		setRuns([buildCiRun({ databaseId: 200, headSha: back(3) })]);
 		setWorkflows([
 			{
 				name: "scheduled-checks",
@@ -2371,7 +2383,7 @@ describe("every `gh workflow` line says who can actually run it (mantahostels#10
 	});
 
 	it("qualifies re-enabling any other stopped workflow", () => {
-		setRuns([buildRun_({ databaseId: 200, headSha: back(3) })]);
+		setRuns([buildCiRun({ databaseId: 200, headSha: back(3) })]);
 		setWorkflows([
 			...ACTIVE,
 			{
@@ -2395,7 +2407,7 @@ describe("every `gh workflow` line says who can actually run it (mantahostels#10
 
 describe("a stale verdict fires its own sweep (mantahostels#1816)", () => {
 	beforeEach(() => {
-		setRuns([buildRun_({ databaseId: 200, headSha: back(3) })]);
+		setRuns([buildCiRun({ databaseId: 200, headSha: back(3) })]);
 		setWorkflows(ACTIVE);
 	});
 
@@ -2613,7 +2625,7 @@ describe("an adopter whose tree has no sweep workflow is never judged on one (#4
 
 	beforeEach(() => {
 		fs.rmSync(marker, { force: true });
-		setRuns([buildRun_({ databaseId: 200, headSha: back(3) })]);
+		setRuns([buildCiRun({ databaseId: 200, headSha: back(3) })]);
 		setSweeps([buildSweepAt("03:00")]);
 	});
 
@@ -2677,7 +2689,7 @@ describe("an adopter whose tree has no sweep workflow is never judged on one (#4
 
 describe("aggregate gh() latency under --notify is budgeted (mantahostels#2177)", () => {
 	it("skips a later gh() call once the budget is spent, rather than firing it on a near-zero timeout", () => {
-		setRuns([buildRun_({ databaseId: 200, headSha: back(3) })]);
+		setRuns([buildCiRun({ databaseId: 200, headSha: back(3) })]);
 		setWorkflows(ACTIVE);
 		setSweeps([buildSweepAt("03:00"), buildSweepAt("09:00")]);
 		vi.stubEnv(
@@ -2705,7 +2717,7 @@ describe("aggregate gh() latency under --notify is budgeted (mantahostels#2177)"
 	});
 
 	it("leaves the on-demand form unbudgeted, which no hook times out", () => {
-		setRuns([buildRun_({ databaseId: 200, headSha: back(3) })]);
+		setRuns([buildCiRun({ databaseId: 200, headSha: back(3) })]);
 		setWorkflows(ACTIVE);
 		setSweeps([buildSweepAt("03:00"), buildSweepAt("09:00")]);
 		vi.stubEnv(

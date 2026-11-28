@@ -22,7 +22,7 @@ const { takeRunReport, fillRunReport } = createRequire(import.meta.url)(
 
 type State = "passed" | "skipped" | "failed";
 
-const buildModule_ = (moduleId: string, states: State[]) => ({
+const buildTestModule = (moduleId: string, states: State[]) => ({
 	moduleId,
 	children: {
 		allTests: () => states.map((state) => ({ result: () => ({ state }) })),
@@ -88,7 +88,7 @@ describe("the verdict the reporter records", () => {
 	it("is green only where the run passed with no unhandled error", async () => {
 		const r = new TestPassReporter();
 		r.onInit(buildCtx());
-		await captured(() => run(r, [buildModule_("a.test.ts", ["passed"])]));
+		await captured(() => run(r, [buildTestModule("a.test.ts", ["passed"])]));
 		expect(takeRunReport().outcome).toBe(true);
 	});
 
@@ -96,7 +96,7 @@ describe("the verdict the reporter records", () => {
 		const r = new TestPassReporter();
 		r.onInit(buildCtx());
 		await captured(() =>
-			run(r, [buildModule_("a.test.ts", ["passed"])], "passed", [
+			run(r, [buildTestModule("a.test.ts", ["passed"])], "passed", [
 				new Error("boom"),
 			]),
 		);
@@ -110,8 +110,8 @@ describe("the scope the reporter records (mantahostels#1230)", () => {
 		r.onInit(buildCtx());
 		await captured(() =>
 			run(r, [
-				buildModule_("a.test.ts", ["passed", "skipped"]),
-				buildModule_("b.test.ts", ["failed", "passed"]),
+				buildTestModule("a.test.ts", ["passed", "skipped"]),
+				buildTestModule("b.test.ts", ["failed", "passed"]),
 			]),
 		);
 		const scope = takeRunReport().scope;
@@ -138,9 +138,9 @@ describe("the scope the reporter records (mantahostels#1230)", () => {
 		);
 		await captured(() =>
 			run(r, [
-				buildModule_("a.test.ts", ["passed"]),
-				buildModule_("a.test.ts", ["passed"]),
-				buildModule_("b.test.ts", ["passed"]),
+				buildTestModule("a.test.ts", ["passed"]),
+				buildTestModule("a.test.ts", ["passed"]),
+				buildTestModule("b.test.ts", ["passed"]),
 			]),
 		);
 		const scope = takeRunReport().scope;
@@ -156,7 +156,7 @@ describe("the scope the reporter records (mantahostels#1230)", () => {
 				filenamePattern: ["a.test.ts"],
 			}),
 		);
-		await captured(() => run(r, [buildModule_("a.test.ts", ["passed"])]));
+		await captured(() => run(r, [buildTestModule("a.test.ts", ["passed"])]));
 		const scope = takeRunReport().scope;
 		expect(scope.nameFilter).toBe("/ref/");
 		expect(scope.fileFilters).toEqual(["a.test.ts"]);
@@ -167,7 +167,7 @@ describe("the scope the reporter records (mantahostels#1230)", () => {
 		r.onInit(
 			buildCtx({ config: { testNamePattern: undefined, changed: "HEAD~1" } }),
 		);
-		await captured(() => run(r, [buildModule_("a.test.ts", ["passed"])]));
+		await captured(() => run(r, [buildTestModule("a.test.ts", ["passed"])]));
 		expect(takeRunReport().scope.changed).toBe("HEAD~1");
 	});
 
@@ -176,14 +176,14 @@ describe("the scope the reporter records (mantahostels#1230)", () => {
 		r.onInit(
 			buildCtx({ config: { testNamePattern: undefined, changed: true } }),
 		);
-		await captured(() => run(r, [buildModule_("a.test.ts", ["passed"])]));
+		await captured(() => run(r, [buildTestModule("a.test.ts", ["passed"])]));
 		expect(takeRunReport().scope.changed).toBe(true);
 	});
 
 	it("records no --changed ref where the config carried none", async () => {
 		const r = new TestPassReporter();
 		r.onInit(buildCtx());
-		await captured(() => run(r, [buildModule_("a.test.ts", ["passed"])]));
+		await captured(() => run(r, [buildTestModule("a.test.ts", ["passed"])]));
 		expect(takeRunReport().scope.changed).toBeNull();
 	});
 
@@ -194,14 +194,14 @@ describe("the scope the reporter records (mantahostels#1230)", () => {
 				config: { testNamePattern: undefined, shard: { index: 2, count: 2 } },
 			}),
 		);
-		await captured(() => run(r, [buildModule_("a.test.ts", ["passed"])]));
+		await captured(() => run(r, [buildTestModule("a.test.ts", ["passed"])]));
 		expect(takeRunReport().scope.shard).toEqual({ index: 2, count: 2 });
 	});
 
 	it("records no shard on an unsharded run", async () => {
 		const r = new TestPassReporter();
 		r.onInit(buildCtx());
-		await captured(() => run(r, [buildModule_("a.test.ts", ["passed"])]));
+		await captured(() => run(r, [buildTestModule("a.test.ts", ["passed"])]));
 		expect(takeRunReport().scope).not.toHaveProperty("shard");
 	});
 });
@@ -211,7 +211,7 @@ describe("the line the reporter prints", () => {
 		const r = new TestPassReporter();
 		r.onInit(buildCtx({ filenamePattern: ["a.test.ts"] }));
 		const out = await captured(() =>
-			run(r, [buildModule_("a.test.ts", ["passed", "skipped"])]),
+			run(r, [buildTestModule("a.test.ts", ["passed", "skipped"])]),
 		);
 		expect(out).toContain("FILTERED RUN");
 		expect(out).toContain("1 of 2 tests in 1 of 2 files");
@@ -222,8 +222,8 @@ describe("the line the reporter prints", () => {
 		r.onInit(buildCtx());
 		const out = await captured(() =>
 			run(r, [
-				buildModule_("a.test.ts", ["passed"]),
-				buildModule_("b.test.ts", ["passed"]),
+				buildTestModule("a.test.ts", ["passed"]),
+				buildTestModule("b.test.ts", ["passed"]),
 			]),
 		);
 		expect(out).toBe("");
@@ -242,7 +242,7 @@ describe("a scope the reporter cannot read", () => {
 		);
 		const out = await captured(() =>
 			expect(
-				run(r, [buildModule_("a.test.ts", ["passed"])]),
+				run(r, [buildTestModule("a.test.ts", ["passed"])]),
 			).resolves.toBeUndefined(),
 		);
 		const report = takeRunReport();
@@ -269,7 +269,7 @@ describe("a scope the reporter cannot read", () => {
 		);
 		try {
 			const out = await captured(() =>
-				run(r, [buildModule_("a.test.ts", ["passed"])]),
+				run(r, [buildTestModule("a.test.ts", ["passed"])]),
 			);
 			expect(out).toMatch(
 				/SCOPE UNRECORDED .*glob refused; 1 cached, not run .*: b\.test\.ts/,
@@ -360,9 +360,9 @@ describe("the failing files the reporter records (mantahostels#1942)", () => {
 			run(
 				reporter,
 				[
-					buildModule_("a.test.ts", ["failed"]),
+					buildTestModule("a.test.ts", ["failed"]),
 					{
-						...buildModule_("b.test.ts", []),
+						...buildTestModule("b.test.ts", []),
 						errors: () => [new Error("import")],
 					},
 				],
@@ -378,7 +378,7 @@ describe("the failing files the reporter records (mantahostels#1942)", () => {
 		const reporter = new TestPassReporter();
 		reporter.onInit(buildCtx());
 		await captured(() =>
-			run(reporter, [buildModule_("a.test.ts", ["failed"])], "failed"),
+			run(reporter, [buildTestModule("a.test.ts", ["failed"])], "failed"),
 		);
 
 		expect(takeRunReport().scope?.errors).toBe(0);
@@ -388,7 +388,7 @@ describe("the failing files the reporter records (mantahostels#1942)", () => {
 		const reporter = new TestPassReporter();
 		reporter.onInit(buildCtx());
 		await captured(() =>
-			run(reporter, [buildModule_("a.test.ts", ["passed", "passed"])]),
+			run(reporter, [buildTestModule("a.test.ts", ["passed", "passed"])]),
 		);
 
 		expect(takeRunReport().scope).not.toHaveProperty("failures");
@@ -456,7 +456,7 @@ describe("the run's span", () => {
 		r.onInit(buildCtx());
 		r.onTestRunStart();
 		vi.advanceTimersByTime(394_070);
-		await captured(() => run(r, [buildModule_("a.test.ts", ["passed"])]));
+		await captured(() => run(r, [buildTestModule("a.test.ts", ["passed"])]));
 
 		expect(takeRunReport().elapsedMs).toBe(394_070);
 	});
@@ -464,7 +464,7 @@ describe("the run's span", () => {
 	it("is unknown where the run's start was never seen (#2829)", async () => {
 		const r = new TestPassReporter();
 		r.onInit(buildCtx());
-		await captured(() => run(r, [buildModule_("a.test.ts", ["passed"])]));
+		await captured(() => run(r, [buildTestModule("a.test.ts", ["passed"])]));
 
 		expect(takeRunReport().elapsedMs).toBeNull();
 	});
@@ -475,14 +475,14 @@ describe("whether a filtered run is admissible (mantahostels#2146, mantahostels#
 		stubLaunch({ admissible: true });
 		const r = new TestPassReporter();
 		r.onInit(buildCtx({ filenamePattern: ["a.test.ts"] }));
-		await captured(() => run(r, [buildModule_("a.test.ts", ["passed"])]));
+		await captured(() => run(r, [buildTestModule("a.test.ts", ["passed"])]));
 		expect(takeRunReport().scope.admissible).toBe(true);
 	});
 
 	it("leaves the field off where nothing set the flag", async () => {
 		const r = new TestPassReporter();
 		r.onInit(buildCtx({ filenamePattern: ["a.test.ts"] }));
-		await captured(() => run(r, [buildModule_("a.test.ts", ["passed"])]));
+		await captured(() => run(r, [buildTestModule("a.test.ts", ["passed"])]));
 		expect(takeRunReport().scope).not.toHaveProperty("admissible");
 	});
 
@@ -490,7 +490,7 @@ describe("whether a filtered run is admissible (mantahostels#2146, mantahostels#
 		stubLaunch({ admissible: false });
 		const r = new TestPassReporter();
 		r.onInit(buildCtx({ filenamePattern: ["a.test.ts"] }));
-		await captured(() => run(r, [buildModule_("a.test.ts", ["passed"])]));
+		await captured(() => run(r, [buildTestModule("a.test.ts", ["passed"])]));
 		expect(takeRunReport().scope).not.toHaveProperty("admissible");
 	});
 });
@@ -500,14 +500,14 @@ describe("why a full run was full (mantahostels#3207)", () => {
 		stubLaunch({ full: "flag" });
 		const r = new TestPassReporter();
 		r.onInit(buildCtx());
-		await captured(() => run(r, [buildModule_("a.test.ts", ["passed"])]));
+		await captured(() => run(r, [buildTestModule("a.test.ts", ["passed"])]));
 		expect(takeRunReport().scope.full).toBe("flag");
 	});
 
 	it("leaves the field off where nothing set the reason", async () => {
 		const r = new TestPassReporter();
 		r.onInit(buildCtx());
-		await captured(() => run(r, [buildModule_("a.test.ts", ["passed"])]));
+		await captured(() => run(r, [buildTestModule("a.test.ts", ["passed"])]));
 		expect(takeRunReport().scope).not.toHaveProperty("full");
 	});
 });
@@ -517,7 +517,7 @@ describe("why the SESSION typed --full=<cause> (#182)", () => {
 		stubLaunch({ full: "flag", fullCause: "coverage" });
 		const r = new TestPassReporter();
 		r.onInit(buildCtx());
-		await captured(() => run(r, [buildModule_("a.test.ts", ["passed"])]));
+		await captured(() => run(r, [buildTestModule("a.test.ts", ["passed"])]));
 		const scope = takeRunReport().scope;
 		expect(scope.full).toBe("flag");
 		expect(scope.fullCause).toBe("coverage");
@@ -527,7 +527,7 @@ describe("why the SESSION typed --full=<cause> (#182)", () => {
 		stubLaunch({ full: "stale-manifest" });
 		const r = new TestPassReporter();
 		r.onInit(buildCtx());
-		await captured(() => run(r, [buildModule_("a.test.ts", ["passed"])]));
+		await captured(() => run(r, [buildTestModule("a.test.ts", ["passed"])]));
 		const scope = takeRunReport().scope;
 		expect(scope.full).toBe("stale-manifest");
 		expect(scope.fullCause).toBeNull();
@@ -537,7 +537,7 @@ describe("why the SESSION typed --full=<cause> (#182)", () => {
 		stubLaunch({ full: "flag" });
 		const r = new TestPassReporter();
 		r.onInit(buildCtx());
-		await captured(() => run(r, [buildModule_("a.test.ts", ["passed"])]));
+		await captured(() => run(r, [buildTestModule("a.test.ts", ["passed"])]));
 		expect(takeRunReport().scope.fullCause).toBeNull();
 	});
 
@@ -545,7 +545,7 @@ describe("why the SESSION typed --full=<cause> (#182)", () => {
 		stubLaunch({ fullCause: "coverage" });
 		const r = new TestPassReporter();
 		r.onInit(buildCtx());
-		await captured(() => run(r, [buildModule_("a.test.ts", ["passed"])]));
+		await captured(() => run(r, [buildTestModule("a.test.ts", ["passed"])]));
 		expect(takeRunReport().scope).not.toHaveProperty("fullCause");
 	});
 });
@@ -555,7 +555,7 @@ describe("which command started the run (mantahostels#2303)", () => {
 		stubLaunch(launch);
 		const r = new TestPassReporter();
 		r.onInit(buildCtx({ filenamePattern: ["a.test.ts"] }));
-		await captured(() => run(r, [buildModule_("a.test.ts", ["passed"])]));
+		await captured(() => run(r, [buildTestModule("a.test.ts", ["passed"])]));
 		return takeRunReport().scope;
 	};
 
@@ -668,7 +668,7 @@ describe("the closure the reporter records (#189)", () => {
 			},
 		};
 		const buildWithProject = (moduleId: string, states: State[]) => ({
-			...buildModule_(moduleId, states),
+			...buildTestModule(moduleId, states),
 			project,
 		});
 		return { withProject: buildWithProject };
@@ -734,8 +734,8 @@ describe("the closure the reporter records (#189)", () => {
 		r.onInit(vitest({ filenamePattern: [] }));
 		await captured(() =>
 			run(r, [
-				buildModule_("a.test.ts", ["passed"]),
-				buildModule_("b.test.ts", ["passed"]),
+				buildTestModule("a.test.ts", ["passed"]),
+				buildTestModule("b.test.ts", ["passed"]),
 			]),
 		);
 		expect(takeRunReport().attestation).toEqual({ closure: "*" });
@@ -748,8 +748,8 @@ describe("the closure the reporter records (#189)", () => {
 		stubLaunch({ full: "flag", base: "b".repeat(40) });
 		await captured(() =>
 			run(r, [
-				buildModule_("a.test.ts", ["passed"]),
-				buildModule_("b.test.ts", ["passed"]),
+				buildTestModule("a.test.ts", ["passed"]),
+				buildTestModule("b.test.ts", ["passed"]),
 			]),
 		);
 		expect(takeRunReport().attestation).toEqual({
@@ -1028,7 +1028,7 @@ describe("the closure the reporter records (#189)", () => {
 		const r = new TestPassReporter();
 		r.onInit(buildCtx({ filenamePattern: ["a.test.ts"] }));
 		const out = await captured(() =>
-			run(r, [buildModule_("a.test.ts", ["passed"])]),
+			run(r, [buildTestModule("a.test.ts", ["passed"])]),
 		);
 		const report = takeRunReport();
 		expect(report.attestation).toBeNull();

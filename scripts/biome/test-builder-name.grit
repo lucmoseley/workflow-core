@@ -26,6 +26,6 @@ or {
 	JsFunctionDeclaration(id=$name, body=returns_object()) as $fn
 } where {
 	$fn <: not r"(?:async|function\s*\*)[\s\S]*",
-	$name <: not r"(?:build|read|parse)[A-Z].*",
+	$name <: not r"(?:build|read|parse|fake)[A-Z].*",
 	register_diagnostic(span=$name, message="A function whose whole body is an object literal is a builder, so its name starts `build` (base §G5, #5941).")
 }

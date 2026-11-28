@@ -1251,12 +1251,12 @@ describe("the resumed-idle launches the loop acts on (#2659, #2978)", () => {
 		});
 
 		it("lets go of one the listing shows live again, blocked or working", () => {
-			const buildUnknown = () => ({ cause: "UNKNOWN" as const, why: "" });
+			const fakeUnknownCause = () => ({ cause: "UNKNOWN" as const, why: "" });
 			for (const state of ["working", "blocked"]) {
 				const [out] = markParked(
 					[held()],
 					[agent("job42", state)],
-					buildUnknown,
+					fakeUnknownCause,
 					NOW,
 				);
 				expect(out).not.toHaveProperty("stepResume");
@@ -1264,7 +1264,7 @@ describe("the resumed-idle launches the loop acts on (#2659, #2978)", () => {
 			const [still] = markParked(
 				[held()],
 				[agent("job42", "stopped")],
-				buildUnknown,
+				fakeUnknownCause,
 				NOW,
 			);
 			expect(still).toEqual(held());

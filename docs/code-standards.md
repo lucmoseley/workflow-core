@@ -153,7 +153,7 @@ Deriving it: `biome lint --only=<rule>` **cannot** verify a rule's config took e
 - house object keys, type members, and object-literal and interface methods in camelCase — no selector separates them from external keys;
 - `isX`/`hasX` predicates, `buildX` builders, `parseX` parsers, `readX` readers — no selector works by role or by type, bar the one builder shape below.
 
-**The Biome plugin `scripts/biome/test-builder-name.grit` refuses a test-file builder not named `buildX`** (#5941): in a `*.test.*` file, a function whose whole body is an object literal — a concise arrow, or a body that is one `return` of it, through `as` or `satisfies` — unless it is async, a generator, or named `buildX`, `readX` or `parseX`. **Do not raise that shape in a test file**: it is a duplicate. A builder doing work before its `return`, and any builder outside a test file, stay review's.
+**The Biome plugin `scripts/biome/test-builder-name.grit` refuses a test-file builder not named `buildX`** (#5941): in a file matching `**/*.{test,spec}.{js,cjs,mjs,jsx,ts,cts,mts,tsx}`, a function whose whole body is an object literal — a concise arrow, or a body that is one `return` of it, through `as` or `satisfies` — unless it is async, a generator, or named `buildX`, `readX`, `parseX` or `fakeX` (a fake standing in for an injected port). **Do not raise that shape in such a file**: it is a duplicate. Stay review's: a builder doing work before its `return`, an async or generator builder, a builder held as an object property or class member, and any builder in another file, test-support modules (`*-testkit.*`, `*-fixture.*`) included.
 
 ### A warning is a refusal here
 

@@ -523,7 +523,7 @@ describe("a parked member resumed in place or launched afresh (#3621)", () => {
 		});
 		return { out, lines, fresh, resumed, recorded, staggers, actsReadAfter };
 	}
-	const buildOk: Io["resume"] = () => ({
+	const fakeResume: Io["resume"] = () => ({
 		failed: null,
 		jobId: "j-9",
 		sessionId: "s-2",
@@ -536,7 +536,7 @@ describe("a parked member resumed in place or launched afresh (#3621)", () => {
 			root: "/other-repo",
 			parkedRoute: { resume: target },
 		});
-		run([parked], buildOk, true, {
+		run([parked], fakeResume, true, {
 			admitResume: (root) => {
 				readIn.push(root);
 				return null;
@@ -547,7 +547,7 @@ describe("a parked member resumed in place or launched afresh (#3621)", () => {
 
 	it("notes the acts read before the resume, and on a copy the session it resumed (#3942, #4101)", () => {
 		const parked = buildMember(1, { parkedRoute: { resume: target } });
-		const woken = run([parked], buildOk);
+		const woken = run([parked], fakeResume);
 		expect(woken.actsReadAfter).toEqual([0]);
 		expect(woken.out.launched[0].actsBefore).toEqual({ file: 1 });
 		const copied = run([parked], () => ({
@@ -588,7 +588,7 @@ describe("a parked member resumed in place or launched afresh (#3621)", () => {
 		const parked = buildMember(1, { parkedRoute: { resume: target } });
 		const { out, lines, fresh, resumed } = run(
 			[parked, buildMember(2)],
-			buildOk,
+			fakeResume,
 		);
 		expect(resumed).toEqual([target]);
 		expect(fresh).toEqual([[buildMember(2)]]);
@@ -613,7 +613,7 @@ describe("a parked member resumed in place or launched afresh (#3621)", () => {
 	it("records a member its route carried off its parking seat on the seat it went to (#5293)", () => {
 		const moved = { ...target, seat: "/home/u/.claude3", from: target.seat };
 		const parked = buildMember(1, { parkedRoute: { resume: moved } });
-		const { out, resumed } = run([parked], buildOk);
+		const { out, resumed } = run([parked], fakeResume);
 		expect(resumed).toEqual([moved]);
 		expect(out.launched[0]).toMatchObject({
 			seat: "/home/u/.claude3",
@@ -627,7 +627,7 @@ describe("a parked member resumed in place or launched afresh (#3621)", () => {
 		let reads = 0;
 		const { out, fresh, resumed, staggers } = run(
 			[parked(1), parked(2), buildMember(3)],
-			buildOk,
+			fakeResume,
 			true,
 			{ admitResume: () => (reads++ === 0 ? null : "no free slot") },
 		);
@@ -643,7 +643,7 @@ describe("a parked member resumed in place or launched afresh (#3621)", () => {
 
 	it("asks no re-read for a member routed afresh, which the dispatcher re-reads itself (#3872)", () => {
 		const afresh = buildMember(1, { parkedRoute: { afresh: "no marker" } });
-		const { out, fresh } = run([afresh], buildOk, true, {
+		const { out, fresh } = run([afresh], fakeResume, true, {
 			admitResume: () => {
 				throw new Error("re-read asked");
 			},
@@ -654,7 +654,7 @@ describe("a parked member resumed in place or launched afresh (#3621)", () => {
 
 	it("writes each resume to the dispatch ledger as a launch of its issues, and logs a write that failed (#3704)", () => {
 		const parked = buildMember(1, { parkedRoute: { resume: target } });
-		const { recorded } = run([parked, buildMember(2)], buildOk);
+		const { recorded } = run([parked, buildMember(2)], fakeResume);
 		expect(recorded).toEqual([
 			{
 				issues: [1],
@@ -665,7 +665,7 @@ describe("a parked member resumed in place or launched afresh (#3621)", () => {
 				launchedAt: NOW,
 			},
 		]);
-		const { out, lines } = run([parked], buildOk, false);
+		const { out, lines } = run([parked], fakeResume, false);
 		expect(out.launched.map((l) => l.jobId)).toEqual(["j-9"]);
 		expect(lines).toContain(
 			"resume of design-vault /implement 1 not written to the dispatch ledger: the idle alarm dates it from its last launch",
@@ -705,7 +705,7 @@ describe("a parked member resumed in place or launched afresh (#3621)", () => {
 		const parked = buildMember(1, {
 			parkedRoute: { resume: target, limitParks: 1 },
 		});
-		const { out } = run([parked], buildOk);
+		const { out } = run([parked], fakeResume);
 		expect(out.launched[0]).toMatchObject({ jobId: "j-9", limitParks: 1 });
 	});
 
@@ -719,7 +719,7 @@ describe("a parked member resumed in place or launched afresh (#3621)", () => {
 						},
 					}),
 				],
-				buildOk,
+				fakeResume,
 			).out.launched[0];
 		for (const cause of ["API_ERROR", "LIMIT"])
 			expect(resumedOn(cause)).toMatchObject({ nothingToRepeat: true });
