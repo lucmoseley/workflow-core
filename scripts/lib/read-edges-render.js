@@ -30,10 +30,9 @@ function hasHead(root) {
 
 /**
  * @param {string} root
- * @param {Map<string, string>} [head]
- * @returns {(file: string) => boolean}
+ * @returns {Map<string, string>}
  */
-function readIsIntentToAdd(root, head) {
+function readStagedStatuses(root) {
 	const fields = gitList(root, [
 		"diff",
 		"--cached",
@@ -47,6 +46,16 @@ function readIsIntentToAdd(root, head) {
 		const [status, file] = fields.slice(i, i + 2);
 		if (status && file) staged.set(file, status);
 	}
+	return staged;
+}
+
+/**
+ * @param {string} root
+ * @param {Map<string, string>} [head]
+ * @param {Map<string, string>} [staged]
+ * @returns {(file: string) => boolean}
+ */
+function readIsIntentToAdd(root, head, staged = readStagedStatuses(root)) {
 	const headIds = head ?? (hasHead(root) ? readTreeBlobIds(root) : new Map());
 	return (file) =>
 		staged.get(file) === "D" || (!staged.has(file) && !headIds.has(file));
@@ -67,9 +76,9 @@ function readUnstagedNewFiles(root) {
 	];
 }
 
-/** @param {string} root */
-function readIndexBlobIds(root) {
-	const isIntentToAdd = readIsIntentToAdd(root);
+/** @param {string} root @param {Map<string, string>} [head] @param {Map<string, string>} [staged] */
+function readIndexBlobIds(root, head, staged) {
+	const isIntentToAdd = readIsIntentToAdd(root, head, staged);
 	/** @type {Map<string, string>} */
 	const oidByPath = new Map();
 	const listing = gitOut(root, ["ls-files", "-s", "-z"]).toString("utf8");
@@ -217,6 +226,9 @@ module.exports = {
 	OUT,
 	buildManifestText,
 	hasHead,
+	readIndexBlobIds,
+	readStagedStatuses,
+	readTreeBlobIds,
 	readUnstagedNewFiles,
 	render,
 };

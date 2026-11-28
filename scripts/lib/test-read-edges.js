@@ -2045,9 +2045,9 @@ function addClosure(byClosure, t, depths) {
 	}
 }
 
-/** @param {(p: string) => string[]} fn @returns {(p: string) => string[]} */
+/** @template T @param {(p: string) => T} fn @returns {(p: string) => T} */
 function once(fn) {
-	/** @type {Map<string, string[]>} */
+	/** @type {Map<string, T>} */
 	const kept = new Map();
 	return (p) => {
 		let answer = kept.get(p);
@@ -2075,17 +2075,15 @@ function addNearestReaders(byDoc, byClosure, esm) {
 }
 
 /**
+ * @typedef {{ found: Set<string>, depths: Map<string, number>, sites: Site[] }} Derivation
+ */
+
+/**
  * @param {Set<string>} tracked
  * @param {(p: string) => string} read
- * @param {{ sites?: boolean }} [opts]
- * @returns {{ edges: Record<string, string[]>, anchored: number, tests: number, warnings: string[], unseen: Record<string, Site[]> }}
+ * @returns {{ derive: (t: string, opts?: { sites?: boolean }) => Derivation, warnings: string[] }}
  */
-function buildManifest(tracked, read, { sites: findSites = false } = {}) {
-	const tests = [...tracked].filter(isJsTestFile).sort();
-	/** @type {Map<string, Set<string>>} */
-	const byDoc = new Map();
-	/** @type {Map<string, Map<string, number>>} */
-	const byClosure = new Map();
+function buildDeriver(tracked, read) {
 	/** @type {string[]} */
 	const warnings = [];
 	const loadsOnce = once((p) => {
@@ -2109,9 +2107,8 @@ function buildManifest(tracked, read, { sites: findSites = false } = {}) {
 		return found.reads;
 	});
 	const coreEdges = buildCoreEdges(tracked, read);
-	/** @type {Record<string, Site[]>} */
-	const unseen = {};
-	for (const t of tests) {
+	/** @type {(t: string, opts?: { sites?: boolean }) => Derivation} */
+	const derive = (t, { sites: findSites = false } = {}) => {
 		const source = read(t);
 		warnings.push(...untrackedLoads(source, tracked, t));
 		const found = testReads(t, source, {
@@ -2121,10 +2118,10 @@ function buildManifest(tracked, read, { sites: findSites = false } = {}) {
 		});
 		for (const p of coreEdges(t, source, found)) found.add(p);
 		addLaunches(found, t, launchesOnce);
-		addClosure(byClosure, t, closureDepths(t, found, loadsOnce, readsOnce));
+		const depths = closureDepths(t, found, loadsOnce, readsOnce);
 		for (const p of ownModules(t, tracked)) found.add(p);
-		for (const p of found) addReader(byDoc, p, t);
-		if (!findSites || isFullSweepOnly(source)) continue;
+		if (!findSites || isFullSweepOnly(source))
+			return { found, depths, sites: [] };
 		/** @type {Set<string> | undefined} */
 		let imports;
 		const sites = unseenSitesFor(source, tracked, t, (p) => {
@@ -2132,15 +2129,48 @@ function buildManifest(tracked, read, { sites: findSites = false } = {}) {
 			imports ??= vitestImports(source, t, tracked);
 			return imports.has(p);
 		});
-		if (sites.length > 0) unseen[t] = sites;
+		return { found, depths, sites };
+	};
+	return { derive, warnings };
+}
+
+/**
+ * @param {Set<string>} tracked
+ * @param {(p: string) => string} read
+ * @param {{ sites?: boolean }} [opts]
+ * @returns {{ edges: Record<string, string[]>, anchored: number, tests: number, warnings: string[], unseen: Record<string, Site[]> }}
+ */
+function buildManifest(tracked, read, { sites = false } = {}) {
+	const tests = [...tracked].filter(isJsTestFile).sort();
+	/** @type {Map<string, Set<string>>} */
+	const byDoc = new Map();
+	/** @type {Map<string, Map<string, number>>} */
+	const byClosure = new Map();
+	const { derive, warnings } = buildDeriver(tracked, read);
+	/** @type {Record<string, Site[]>} */
+	const unseen = {};
+	for (const t of tests) {
+		const d = derive(t, { sites });
+		addClosure(byClosure, t, d.depths);
+		for (const p of d.found) addReader(byDoc, p, t);
+		if (d.sites.length > 0) unseen[t] = d.sites;
 	}
 	addNearestReaders(byDoc, byClosure, esmReach(tests, tracked, read));
+	const edges = sortedEdges(byDoc);
+	const anchored = new Set([...byDoc.values()].flatMap((r) => [...r])).size;
+	return { edges, anchored, tests: tests.length, warnings, unseen };
+}
+
+/**
+ * @param {Map<string, Set<string>>} byDoc
+ * @returns {Record<string, string[]>}
+ */
+function sortedEdges(byDoc) {
 	/** @type {Record<string, string[]>} */
 	const edges = {};
 	for (const [p, readers] of [...byDoc].sort(([a], [b]) => byCodeUnit(a, b)))
 		edges[p] = [...readers].sort();
-	const anchored = new Set([...byDoc.values()].flatMap((r) => [...r])).size;
-	return { edges, anchored, tests: tests.length, warnings, unseen };
+	return edges;
 }
 
 /**
@@ -2240,10 +2270,15 @@ function readWorkingTree(root) {
 }
 
 module.exports = {
+	buildDeriver,
 	buildManifest,
+	esmReach,
+	sortedEdges,
 	directImports,
 	gitList,
 	gitOut,
+	isScript,
+	once,
 	testsReading,
 	readWorkingTree,
 };
