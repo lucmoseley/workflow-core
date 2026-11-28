@@ -464,7 +464,7 @@ def analyse_rows(session_rows, proc_rows, spike_mb):
         repo = by_repo[row["repo"]]
         repo["total"].append(own + desc)
         repo["own"].append(own)
-        if row.get("state") == "working":
+        if row.get("state") in WORKING_STATES:
             repo["working_total"].append(own + desc)
             repo["working_own"].append(own)
         repo["sessions"].add(row["session"])
@@ -503,6 +503,8 @@ def analyse_rows(session_rows, proc_rows, spike_mb):
 
 
 TERMINAL_STATES = {"done", "failed", "stopped"}
+# #5936
+WORKING_STATES = {"working", "busy"}
 # guess: the aggregate's p95, #2221
 DRAW_Z = 1.645
 
@@ -582,7 +584,7 @@ def analyse(args):
                 f"max {r['duration_max']} s"
             )
 
-    working = [draw_kb(r) for r in session_rows if r.get("state") == "working"]
+    working = [draw_kb(r) for r in session_rows if r.get("state") in WORKING_STATES]
     pooled = summarise(working)
     print("\n## every repo pooled — one working session's draw (MB)")
     print_summary("working_total", pooled)
