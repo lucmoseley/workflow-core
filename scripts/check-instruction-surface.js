@@ -855,7 +855,7 @@ function rowsTouched(root, rev, touched, { anchored, ceiling }) {
 		if (!reached.has(rel)) continue;
 		const now =
 			touched.get(rel) === "D" ? null : digestOf(root, rel, rev, { ceiling });
-		const was = digestOf(root, rel, `${rev}^`, { ceiling });
+		const was = digestOf(root, rel, `${rev}^`, { ceiling, disk: false });
 		if (now === was) continue;
 		guards[rel] = anchor;
 		digests[rel] = now;

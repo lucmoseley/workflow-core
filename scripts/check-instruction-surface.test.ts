@@ -1743,6 +1743,16 @@ describe("reading git rather than the working tree", () => {
 			expect(r.out).not.toContain("guard-three.js");
 		});
 
+		it("names a guard a root commit changed, reading no parent from disk (#5955)", () => {
+			writeBaseline();
+			commit("anchor");
+			git("checkout", "-q", "--orphan", "fresh");
+			write("scripts/guard-two.sh", "#!/bin/sh\necho reworded\n");
+			commit("a root commit");
+			const r = run("--touched-by", "HEAD");
+			expect(r.out).toMatch(/GUARD-CHANGED\s+scripts\/guard-two\.sh/);
+		});
+
 		it("names a measured wrapper whose closure the commit changed only deep inside (#5943)", () => {
 			write(
 				"scripts/guard-three.js",
