@@ -28,9 +28,9 @@ const CPU_UNREAD = {
 	unknown: "not read",
 };
 
-// 587 MB mean and 304 MB sigma measured, #2231
+// 658 MB mean and 378 MB sigma measured, #5950
 /** @type {{ meanMb: number, sigmaMb: number }} */
-const DEFAULT_SESSION_DRAW = { meanMb: 587, sigmaMb: 304 };
+const DEFAULT_SESSION_DRAW = { meanMb: 658, sigmaMb: 378 };
 /** @type {SessionDraw} */
 const UNDECLARED_DRAW = { ...DEFAULT_SESSION_DRAW, declared: false };
 /** @type {LiveDraw} */
@@ -49,8 +49,8 @@ const NO_LIVE_DRAW = {
  * @typedef {{ overhead?: MbResult, reclaimable?: MbResult, live?: LiveDraw, host?: SessionDraw, load?: LoadReading, cpu?: CpuSlots, held?: HeldReserve[], typecheckChargeMb?: number, testsHeld?: number, windows?: WindowsRead, guestFreeMb?: number | null }} AdmissionReadings
  */
 
-// 587 − 440 MB measured, #2231
-const SUITE_SHARE_MB = 147;
+// 658 − 535 MB measured, #5950
+const SUITE_SHARE_MB = 123;
 
 /**
  * @param {number} typecheckChargeMb

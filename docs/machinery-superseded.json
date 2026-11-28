@@ -16,6 +16,14 @@
 			{
 				"needle": "1,800 MB",
 				"scanned": true
+			},
+			{
+				"needle": "2200 MB",
+				"scanned": true
+			},
+			{
+				"needle": "2,200 MB",
+				"scanned": true
 			}
 		],
 		"allowlist": [
@@ -27,6 +35,24 @@
 						"needle": "1800 MB"
 					}
 				]
+			},
+			{
+				"path": "migrations/v1.3.18.md",
+				"anchors": [
+					{
+						"anchor": "default floor is 2200 MB.",
+						"needle": "2200 MB"
+					}
+				]
+			},
+			{
+				"path": "scripts/lib/concurrency.test.ts",
+				"anchors": [
+					{
+						"anchor": "the lander's suite reserve holds most (2200 MB)",
+						"needle": "2200 MB"
+					}
+				]
 			}
 		]
 	},
@@ -34,6 +60,22 @@
 		"needles": [
 			{
 				"needle": "μ 429 MB, σ 154 MB",
+				"scanned": true
+			},
+			{
+				"needle": "μ 587 MB, σ 304 MB",
+				"scanned": true
+			},
+			{
+				"needle": "587/304",
+				"scanned": true
+			},
+			{
+				"needle": "μ 440 MB, σ 260 MB",
+				"scanned": true
+			},
+			{
+				"needle": "147 MB for each live session",
 				"scanned": true
 			}
 		]
@@ -2734,6 +2776,18 @@
 				"anchors": [
 					"{\"id\":\"s-090\","
 				]
+			}
+		]
+	},
+	"precommit-dispatch-charge": {
+		"needles": [
+			{
+				"needle": "dispatcher's 400 MB",
+				"scanned": true
+			},
+			{
+				"needle": "holds **400 MB** (`scripts/lib/launch-charge.js`)",
+				"scanned": true
 			}
 		]
 	}
