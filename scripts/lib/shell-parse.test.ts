@@ -1344,6 +1344,18 @@ describe("Command.writeTargets — every write spelling the guard tier reads (#1
 		},
 	);
 
+	// #5944
+	it.each([
+		["perl -CSDpi -e1 f", ""],
+		["perl -C7pi -e1 f", ""],
+		["perl -Dpi -e1 f", ""],
+		["perl -CSD -i -pe 1 f", "write f /start/f\n"],
+		["perl -C7 -pi -e1 f", "write f /start/f\n"],
+		["perl -D -i -pe 1 f", "write f /start/f\n"],
+	])("reads %s as perl reads its -C or -D bundle", (command, expected) => {
+		expect(targets(command)).toBe(expected);
+	});
+
 	it("resolves a target through the cwd and the command's own assignments, and leaves an unknown one empty", () => {
 		expect(targets("cd sub && tee x")).toBe("write x /start/sub/x\n");
 		expect(targets('D=/d; cp a "$D/"')).toBe("write $D//a /d/a\n");
