@@ -8,8 +8,10 @@ import { decideTick, FULL, hasRoom } from "./refill-decide.js";
 import { MIN, NOW, row, seat } from "./refill-loop-fixture";
 import { seatIdOf } from "./refill-seats.js";
 import {
+	buildLoggedOutLines,
 	capSizer,
 	ceilingsOf,
+	loggedOutAfter,
 	overflowReadings,
 	probeOutcome,
 	readSeat,
@@ -580,6 +582,62 @@ describe("the launch walk's retry of a seat whose probe failed (#4074)", () => {
 	it("probes it once that try is STALE_MS old, or where it was never tried", () => {
 		expect(walk(STALE_MS).probed).toEqual([["a"]]);
 		expect(walk().probed).toEqual([["a"]]);
+	});
+});
+
+describe("a logged-out plan seat (#5940)", () => {
+	it("is recorded at its first logged-out probe and cleared by a probe that ran", () => {
+		const out = loggedOutAfter({}, [{ seat: "a", outcome: "logged-out" }], NOW);
+		expect(out).toEqual({ a: NOW });
+		expect(
+			loggedOutAfter(out, [{ seat: "a", outcome: "logged-out" }], NOW + MIN),
+		).toEqual({ a: NOW });
+		expect(
+			loggedOutAfter(out, [{ seat: "a", outcome: "timed-out" }], NOW + MIN),
+		).toEqual({ a: NOW });
+		expect(
+			loggedOutAfter(out, [{ seat: "a", outcome: "stopped" }], NOW + MIN),
+		).toEqual({});
+	});
+
+	it("reads with no fit, so nothing launches on it, while a probe still retries it", () => {
+		const probed: string[][] = [];
+		const asked: string[] = [];
+		const { seats } = readSizedSeats(1, {
+			read: () => [seat("a", null, null), seat("b", 10, 10)],
+			probe: (stale: string[]) => {
+				probed.push(stale);
+				return {
+					usage: new Map(stale.map((s) => [s, ""])),
+					probes: stale.map((s) => ({ seat: s, outcome: "logged-out" })),
+				};
+			},
+			sizeOf: (s: string) => {
+				asked.push(s);
+				return 1;
+			},
+			typedSeat: null,
+			tries: NO_TRIES,
+			loggedOut: { b: NOW - MIN },
+		});
+		expect(probed).toEqual([["a"]]);
+		expect(asked).toEqual([]);
+		expect(seats).toMatchObject([
+			{ seat: "a", loggedOut: true, fits: 0 },
+			{ seat: "b", loggedOut: true, fits: 0 },
+		]);
+	});
+
+	it("is logged once as it logs out and once as it signs in again", () => {
+		const home = process.env.HOME || os.homedir();
+		const s = path.join(home, ".claude2");
+		expect(buildLoggedOutLines({}, { [s]: NOW })).toEqual([
+			"~/.claude2: logged out — sign it in with CLAUDE_CONFIG_DIR=~/.claude2, by workflow-core's docs/claude-user-settings.md §Claude login for the founder",
+		]);
+		expect(buildLoggedOutLines({ [s]: NOW }, { [s]: NOW })).toEqual([]);
+		expect(buildLoggedOutLines({ [s]: NOW }, {})).toEqual([
+			"~/.claude2: signed in again",
+		]);
 	});
 });
 

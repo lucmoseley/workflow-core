@@ -13,9 +13,15 @@ const {
 	hasRoom,
 	orderPlanSeats,
 } = require("./refill-decide.js");
-const { isSameSeat, overflowSeatsOf } = require("./refill-seats.js");
+const {
+	buildSeatName,
+	buildSignInText,
+	isSameSeat,
+	overflowSeatsOf,
+} = require("./refill-seats.js");
 const { DAY_MS } = require("./retained-jsonl.js");
 const { hasResetPassed } = require("./usage-cache.js");
+const { LOGGED_OUT } = require("./usage-probe.js");
 
 /** @typedef {import("./refill-decide.js").SeatReading} SeatReading */
 /** @typedef {import("./refill-decide.js").SizedSeat} SizedSeat */
@@ -92,6 +98,7 @@ function seatsToRefresh(readings, sizeAll, isRetryDue) {
 function sizedSeats(readings, slots, sizeOf, sizeAll) {
 	let sized = false;
 	return readings.map((r) => {
+		if (r.loggedOut) return { ...r, fits: 0 };
 		if (sized || !hasRoom(r)) return { ...r, fits: null };
 		const fits = slots > 0 ? sizeOf(r.seat, slots) : 0;
 		sized = !sizeAll && fitsLaunch({ ...r, fits });
@@ -144,12 +151,13 @@ const sizeParkerSeats = (seats, parkers, sizeOf) =>
  *   typedSeat: string|null,
  *   sizeAll?: boolean,
  *   tries: {triedAt: Record<string, number>, now: number},
+ *   loggedOut?: LoggedOut,
  * }} io
  * @returns {{seats: SizedSeat[], probes: Probe[]}}
  */
 function readSizedSeats(
 	slots,
-	{ read, probe, sizeOf, typedSeat, sizeAll = false, tries },
+	{ read, probe, sizeOf, typedSeat, sizeAll = false, tries, loggedOut = {} },
 ) {
 	/** @type {Map<string, string>} */
 	const usage = new Map();
@@ -164,7 +172,15 @@ function readSizedSeats(
 		fits.set(seat, sized);
 		return sized;
 	};
-	const readOrdered = () => orderPlanSeats(read(usage), typedSeat);
+	const readOrdered = () => {
+		const out = loggedOutAfter(loggedOut, probes, tries.now);
+		return orderPlanSeats(
+			read(usage).map((r) =>
+				r.seat in out ? { ...r, loggedOut: /** @type {const} */ (true) } : r,
+			),
+			typedSeat,
+		);
+	};
 	const isRetryDue = (/** @type {string} */ seat) =>
 		tries.now - (tries.triedAt[seat] ?? Number.NEGATIVE_INFINITY) >= STALE_MS;
 	let readings = readOrdered();
@@ -247,6 +263,40 @@ const seatTriedAfter = (
 			}),
 	),
 });
+
+/** @typedef {Record<string, number>} LoggedOut */
+
+const SIGNED_IN = ["stopped", "finished", STAMP_UNMOVED];
+
+/**
+ * @param {LoggedOut} loggedOut
+ * @param {Probe[]} probes
+ * @param {number} now
+ * @returns {LoggedOut}
+ */
+function loggedOutAfter(loggedOut, probes, now) {
+	const next = { ...loggedOut };
+	for (const p of probes)
+		if (p.outcome === LOGGED_OUT) next[p.seat] ??= now;
+		else if (SIGNED_IN.includes(p.outcome)) delete next[p.seat];
+	return next;
+}
+
+/**
+ * @param {LoggedOut} before
+ * @param {LoggedOut} after
+ * @returns {string[]}
+ */
+const buildLoggedOutLines = (before, after) => [
+	...Object.keys(after)
+		.filter((seat) => !(seat in before))
+		.map(
+			(seat) => `${buildSeatName(seat)}: logged out — ${buildSignInText(seat)}`,
+		),
+	...Object.keys(before)
+		.filter((seat) => !(seat in after))
+		.map((seat) => `${buildSeatName(seat)}: signed in again`),
+];
 
 /**
  * @param {import("./refill-seats.js").SeatList} list
@@ -375,7 +425,9 @@ const capSizer =
 	};
 
 module.exports = {
+	buildLoggedOutLines,
 	capSizer,
+	loggedOutAfter,
 	ceilingsOf,
 	overflowReadings,
 	probeOutcome,

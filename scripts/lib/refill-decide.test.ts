@@ -380,6 +380,25 @@ describe("decideTick on overflow seats (#2611)", () => {
 		).toEqual(["b", "b"]);
 	});
 
+	it("launches nothing on a logged-out seat, naming it, and keeps overflow shut (#5940)", () => {
+		const out = { ...seat("b", 10, 10), loggedOut: true as const, fits: 0 };
+		const d = tick({ seats: [full("a"), out], overflow: [overflow("x", 5)] });
+		expect(d).toMatchObject({
+			launches: [],
+			idle: buildIdle(
+				"no plan has room right now",
+				"; logged out: b; no overflow launch: b (logged out) not weekly-full",
+			),
+		});
+	});
+
+	it("overflows past a logged-out seat whose last reading is still weekly-full (#5940)", () => {
+		const out = { ...full("b"), loggedOut: true as const, fits: 0 };
+		expect(
+			seats(tick({ seats: [full("a"), out], overflow: [overflow("x", 5)] })),
+		).toEqual(["x", "x"]);
+	});
+
 	it("takes the first overflow seat in failover order whose budget fits a launch", () => {
 		const d = tick({
 			seats: [full("a")],

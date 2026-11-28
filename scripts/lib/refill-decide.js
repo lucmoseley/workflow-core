@@ -33,6 +33,7 @@ const SHORTLIST_FAILED = "shortlist failed in";
 const NO_FREE_SLOT = "no free slot";
 const NO_PLAN_ROOM = "no plan has room right now";
 const FIVE_HOUR_FULL = "the 5-hour bar is full on";
+const LOGGED_OUT_ON = "logged out:";
 const LIMIT_HELD_WAIT =
 	"every seat is spent; a limit-held session waits on one";
 const RESUME_DUE_WAIT = "every seat is spent; a resume is due";
@@ -76,6 +77,7 @@ const buildUntrustedWhy = ({ seat, root }) =>
  * @property {number|null} weekResets
  * @property {number} readAt
  * @property {{percent: number|null, atMs: number|null, rolled?: boolean}} weekRead
+ * @property {true} [loggedOut]
  */
 
 /** @typedef {SeatReading & {fits: number|null}} SizedSeat */
@@ -338,7 +340,9 @@ function pickSeat({ seats, overflow = [], typedSeat = null }) {
 		};
 	if (overflow.length === 0) return plan;
 	if (!plan.allCut) {
-		const open = seats.filter((s) => !s.weekFull).map((s) => s.seat);
+		const open = seats
+			.filter((s) => !s.weekFull)
+			.map((s) => `${s.seat}${s.loggedOut ? " (logged out)" : ""}`);
 		const shut = `; no overflow launch: ${open.join(", ")} not weekly-full`;
 		return {
 			...plan,
@@ -413,6 +417,7 @@ const overflowHolds = (overflow) => overflow.map(overflowHold).join(", ");
  */
 function pickPlanSeat(seats) {
 	const fiveHour = [];
+	const loggedOut = [];
 	let cut = 0;
 	let noRoom = 0;
 	for (const s of seats) {
@@ -423,18 +428,36 @@ function pickPlanSeat(seats) {
 			fiveHour.push(
 				`${s.seat} until its 5-hour reset ${s.sessionResets ?? "(unread)"}`,
 			);
+		else if (hold === "loggedOut") loggedOut.push(s.seat);
 		else noRoom += 1;
 	}
+	return {
+		seat: null,
+		fits: 0,
+		allCut: cut === seats.length,
+		wait: buildPlanWait(noRoom, loggedOut, fiveHour),
+	};
+}
+
+/**
+ * @param {number} noRoom
+ * @param {string[]} loggedOut
+ * @param {string[]} fiveHour
+ * @returns {Idle|null}
+ */
+function buildPlanWait(noRoom, loggedOut, fiveHour) {
 	const fiveHourText = ` ${fiveHour.join(", ")}`;
-	/** @type {Idle|null} */
-	let wait = null;
-	if (noRoom > 0)
-		wait = buildIdle(
+	if (noRoom > 0 || loggedOut.length > 0)
+		return buildIdle(
 			NO_PLAN_ROOM,
-			fiveHour.length > 0 ? `; ${FIVE_HOUR_FULL}${fiveHourText}` : "",
+			[
+				...(loggedOut.length > 0
+					? [`; ${LOGGED_OUT_ON} ${loggedOut.join(", ")}`]
+					: []),
+				...(fiveHour.length > 0 ? [`; ${FIVE_HOUR_FULL}${fiveHourText}`] : []),
+			].join(""),
 		);
-	else if (fiveHour.length > 0) wait = buildIdle(FIVE_HOUR_FULL, fiveHourText);
-	return { seat: null, fits: 0, allCut: cut === seats.length, wait };
+	return fiveHour.length > 0 ? buildIdle(FIVE_HOUR_FULL, fiveHourText) : null;
 }
 
 /**
@@ -451,7 +474,10 @@ function buildOverflowHoldText(o) {
 	return `budget unread (${o.why ?? "no reason given"})`;
 }
 
-/** @typedef {"cut" | "fiveHour" | "unread" | "unsized" | "capped"} SeatHold */
+/**
+ * @typedef {"cut" | "loggedOut" | "fiveHour" | "unread" | "unsized" | "capped"}
+ *   SeatHold
+ */
 
 /**
  * @param {SizedSeat} s
@@ -459,6 +485,7 @@ function buildOverflowHoldText(o) {
  */
 function seatHold(s) {
 	if (s.weekFull) return "cut";
+	if (s.loggedOut) return "loggedOut";
 	if (s.sessionFull) return "fiveHour";
 	if (s.week === null || s.session === null) return "unread";
 	return s.fits === null ? "unsized" : "capped";
