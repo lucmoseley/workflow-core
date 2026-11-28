@@ -218,8 +218,10 @@ describe("the SessionStart housekeeping launcher", () => {
 		"report-heresy-sweep-due.js",
 		"start-orphan-sweep-timer.js",
 		"claude-child.js chrome-close --sweep",
-		" gc --auto",
+		"gc-shared-repo.sh",
 	];
+	const reachedAs = (job: string) =>
+		job === "gc-shared-repo.sh" ? " gc --auto" : job;
 
 	async function launchOutliving(answers: boolean) {
 		const bin = fs.mkdtempSync(path.join(os.tmpdir(), "outlive-launch-"));
@@ -260,7 +262,9 @@ describe("the SessionStart housekeeping launcher", () => {
 		await vi.waitFor(
 			() =>
 				expect(
-					Outliving.every((job) => reachedLines().some((l) => l.includes(job))),
+					Outliving.every((job) =>
+						reachedLines().some((l) => l.includes(reachedAs(job))),
+					),
 				).toBe(true),
 			{ timeout: 5000, interval: 50 },
 		);
@@ -308,7 +312,7 @@ describe("the SessionStart housekeeping launcher", () => {
 		);
 		expect(fake.calls()).toEqual([]);
 		for (const job of Outliving)
-			expect(lines.find((l) => l.includes(job))).toMatch(
+			expect(lines.find((l) => l.includes(reachedAs(job)))).toMatch(
 				/ sid= job= owner=starter manager=$/,
 			);
 	});
