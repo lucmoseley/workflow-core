@@ -56,4 +56,4 @@ function sendReply(run, text, headroomOf = readHeadroom) {
  */
 const stopRun = (run) => stopOn(run.seat, run.jobId);
 
-module.exports = { readHeadroom, sendReply, stopRun };
+module.exports = { sendReply, stopRun };

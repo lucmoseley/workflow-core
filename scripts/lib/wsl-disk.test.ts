@@ -1,12 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import {
-	judgeDisk,
-	judgeSparse,
-	parseLog,
-	runCompaction,
-	runSparseWatch,
-} from "./wsl-disk.js";
+import { judgeDisk, runCompaction, runSparseWatch } from "./wsl-disk.js";
 
 const DAY = 86_400_000;
 const NOW = Date.parse("2026-12-20T12:00:00");
@@ -27,19 +21,6 @@ const judgeWith = (over: Partial<Parameters<typeof judgeDisk>[0]>) =>
 		...over,
 	});
 
-describe("parseLog", () => {
-	it("reads each line's time, result and fields, skipping junk and a BOM", () => {
-		const entries = parseLog(`﻿${LOG}\r\nnot a line\r\n`);
-		expect(entries.map((e) => e.result)).toEqual(["registered", "ok"]);
-		expect(entries[1]?.fields).toEqual({
-			before_gb: "120.1",
-			after_gb: "110.4",
-			c_free_gb: "210.0",
-		});
-		expect(entries[1]?.at).toBe(Date.parse("2026-12-12T02:30:00"));
-	});
-});
-
 describe("judgeDisk", () => {
 	const judge = (
 		text: string,
@@ -55,6 +36,13 @@ describe("judgeDisk", () => {
 	const tags = (v: ReturnType<typeof judgeDisk>) =>
 		v.warnings.map((w) => w.tag);
 
+	it("reads a log past a BOM and a junk line, naming the last success's fields", () => {
+		const v = judge(`\uFEFF${LOG}\r\nnot a line\r\n`);
+		expect(v.warnings).toEqual([]);
+		expect(v.okLine).toMatch(
+			/^last compaction 2026-12-12 \(120\.1 to 110\.4 GB\), /,
+		);
+	});
 	it("is clean on a recent success and roomy C:, naming each reading", () => {
 		const v = judge(LOG);
 		expect(v.warnings).toEqual([]);
@@ -181,37 +169,59 @@ const release = (tagName: string, body: string, prerelease = false) => ({
 });
 const INSTALLED = [3, 0, 5, 0];
 
-describe("judgeSparse", () => {
+interface IssueRow {
+	number: number;
+	state: string;
+	state_reason: string | null;
+}
+
+const sparseWatch = ({
+	issues = [],
+	releases = [],
+}: {
+	issues?: IssueRow[];
+	releases?: ReturnType<typeof release>[];
+}) => {
+	const filed: string[] = [];
+	const r = runSparseWatch({
+		readInstalled: () => ({ version: INSTALLED.join(".") }),
+		readIssue: (n: number) => issues.find((i) => i.number === n) ?? open(n),
+		readReleases: () => releases,
+		findFiled: () => null,
+		file: (title: string) => {
+			filed.push(title);
+			return "https://github.com/x/y/issues/9";
+		},
+	});
+	return { filed, lines: r.lines };
+};
+
+describe("the sparse watch's triggers", () => {
 	it("finds nothing while the issues are open and no newer release names sparse", () => {
 		expect(
-			judgeSparse({
-				issues: [open(41_837), open(42_179), open(10_609)],
+			sparseWatch({
 				releases: [
 					release("3.0.6", "Fix networking"),
 					release("3.0.5", "Sparse VHD fix"),
 				],
-				installed: INSTALLED,
 			}),
-		).toEqual([]);
+		).toEqual({ filed: [], lines: ["no trigger"] });
 	});
 	it("triggers on #41837 closed for any reason, on another only when completed", () => {
-		const t = judgeSparse({
+		const { filed } = sparseWatch({
 			issues: [
 				{ number: 41_837, state: "closed", state_reason: "not_planned" },
 				{ number: 42_179, state: "closed", state_reason: "not_planned" },
 				{ number: 10_609, state: "closed", state_reason: "completed" },
 			],
-			releases: [],
-			installed: INSTALLED,
 		});
-		expect(t.map((x) => x.key)).toEqual(["issue-41837", "issue-10609"]);
-		expect(t[0]?.title).toBe(
+		expect(filed).toEqual([
 			"Convert the WSL disk to sparse? microsoft/WSL#41837 closed",
-		);
+			"Convert the WSL disk to sparse? microsoft/WSL#10609 closed",
+		]);
 	});
 	it("triggers on a newer stable release naming sparse, quoting its lines", () => {
-		const t = judgeSparse({
-			issues: [],
+		const { filed, lines } = sparseWatch({
 			releases: [
 				release(
 					"3.1.0",
@@ -219,12 +229,11 @@ describe("judgeSparse", () => {
 				),
 				release("3.2.0", "sparse", true),
 			],
-			installed: INSTALLED,
 		});
-		expect(t.map((x) => x.title)).toEqual([
+		expect(filed).toEqual([
 			"Convert the WSL disk to sparse? WSL 3.1.0 names sparse",
 		]);
-		expect(t[0]?.line).toContain("Fix sparse VHD corruption");
+		expect(lines[0]).toContain("Fix sparse VHD corruption");
 	});
 });
 

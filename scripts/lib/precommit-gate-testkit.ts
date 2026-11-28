@@ -8,6 +8,9 @@ import { shellQuote } from "./sh-quote.js";
 
 export const ROOT = path.join(__dirname, "..", "..");
 
+export const STOPPED_LINE =
+	"pre-commit: a signal stopped the run; no gate ran after it.\n";
+
 export const HOOK = fs.readFileSync(
 	path.join(ROOT, ".husky", "pre-commit"),
 	"utf8",

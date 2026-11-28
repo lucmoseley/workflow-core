@@ -11,17 +11,13 @@ import {
 	buildStatLine,
 	buildUptimeLine,
 	makeProcRoot,
+	USER_HZ,
 	writeCwd,
 	writeEnviron,
 	writeGuestDisk,
 } from "./proc-fake";
 import { FIELD, parseStatFields } from "./proc-stat.js";
-import {
-	ageSeconds,
-	readProcTable,
-	readUptime,
-	USER_HZ,
-} from "./proc-table.js";
+import { ageSeconds, readProcTable, readUptime } from "./proc-table.js";
 
 const { readCarriedWeight } = require("./suite-handoff.js") as {
 	readCarriedWeight: (

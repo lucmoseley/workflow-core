@@ -39,6 +39,9 @@ import { shellQuote } from "./lib/sh-quote.js";
 import { stubLaunch } from "./lib/suite-handoff-testkit";
 import { WHOLE_SLOT_BOUND } from "./lib/whole-slot-bound";
 
+const CEILING_ENV = "WFC_SUITE_CEILING_MS";
+const PACKAGE_JSON = "package.json";
+
 const require = createRequire(import.meta.url);
 
 const { REFUSAL_NAMED_MAX } = require("./lib/dirty-tree.js");
@@ -1379,11 +1382,7 @@ describe("the stall ceiling from the environment", () => {
 
 describe("the suite ceiling", () => {
 	const { readFailures } = require("./lib/test-pass-marker.js");
-	const {
-		CEILING_CLOSE,
-		CEILING_ENV,
-		CEILING_MS,
-	} = require("./lib/suite-ceiling.js");
+	const { CEILING_CLOSE, CEILING_MS } = require("./lib/suite-ceiling.js");
 
 	async function run(
 		root: string,
@@ -2169,11 +2168,7 @@ describe("the run-cost report after the suite's summary (#1883)", () => {
 });
 
 describe("`--changed`, expanded against the read graph (mantahostels#2095)", () => {
-	const {
-		changedFlag,
-		expandChanged,
-		PACKAGE_JSON,
-	} = require("./lib/changed-selection.js");
+	const { changedFlag, expandChanged } = require("./lib/changed-selection.js");
 	const { isFullRun, EDGES_FILE } = require("./lib/test-pass-marker.js");
 	const fullSuiteCost = /~\d+s wall run/;
 
@@ -3525,7 +3520,7 @@ describe("the launch record each route hands the child (#1596)", () => {
 });
 
 describe("the package.json bail-out, narrowed for an allow-listed key set (mantahostels#2160)", () => {
-	const { expandChanged, PACKAGE_JSON } = require("./lib/changed-selection.js");
+	const { expandChanged } = require("./lib/changed-selection.js");
 	const fullSuiteCost = /~\d+s wall run/;
 
 	const probePath = "/tmp/wfc-vitest-probe-test.mts";

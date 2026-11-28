@@ -465,8 +465,10 @@ describe("install", () => {
 		const { dir, env, files } = rig("install-linked");
 		const repo = path.join(dir, "repo");
 		repoTemplate.instantiate(repo);
-		const git = (...args: string[]) =>
-			execFileSync(gitBinary(), ["-C", repo, ...args], gitSpawnOptions({}));
+		const git = (...args: string[]) => {
+			const argv = ["-C", repo, ...args];
+			return execFileSync(gitBinary(), argv, gitSpawnOptions({}, argv));
+		};
 		git("commit", "-q", "--allow-empty", "-m", "a");
 		git("worktree", "add", "-q", path.join(dir, "linked"));
 		const r = await install(

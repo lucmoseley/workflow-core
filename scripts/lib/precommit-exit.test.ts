@@ -3,12 +3,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { judgeHook, parseBreaches } from "./precommit-exit.js";
+import { judgeHook } from "./precommit-exit.js";
 
 const lines = (...text: string[]) =>
-	parseBreaches(text.join("\n")).map((b) => b.line);
+	judgeHook(".husky/pre-commit", text.join("\n")).map((b) => b.line);
 
-describe("parseBreaches", () => {
+describe("the checker lines judgeHook names", () => {
 	it("names a checker line exiting 1, by interpreter or a script run directly", () => {
 		expect(
 			lines(
@@ -82,10 +82,11 @@ describe("parseBreaches", () => {
 
 	it("numbers a continued line by its first line, its text collapsed, and skips a comment", () => {
 		expect(
-			parseBreaches(
+			judgeHook(
+				".husky/pre-commit",
 				"# node scripts/a.js || exit 1\nnode scripts/a.js \\\n\t--x || exit 1\n",
-			),
-		).toEqual([{ line: 2, text: "node scripts/a.js --x || exit 1" }]);
+			).map(({ line, match }) => ({ line, match })),
+		).toEqual([{ line: 2, match: "node scripts/a.js --x || exit 1" }]);
 	});
 
 	it("reads a substitution holding a pipeline as no checker", () => {

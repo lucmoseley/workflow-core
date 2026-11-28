@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readAllowance } from "./allowance.js";
 import { writeClaudeStub } from "./claude-stub";
-import { SESSION_PREFIX } from "./session-bar-carry.js";
+import { carrySessionBar } from "./session-bar-carry.js";
 import { readUsageCache } from "./usage-cache.js";
 import {
 	buildRefreshBranch,
@@ -17,6 +17,7 @@ import {
 	recorded,
 	recordedLimit,
 	recordedLimits,
+	SESSION_PREFIX,
 } from "./usage-probe-fake";
 
 let dir: string;
@@ -314,4 +315,13 @@ it("the live seat's weekly_scoped bar has the recorded shape (#3282)", ({
 	expect(
 		read.state === "ok" && read.bars.find((b) => b.kind === "weekly_scoped"),
 	).toMatchObject({ model: expect.any(String), percent: expect.any(Number) });
+});
+
+it("prints the session bar under the prefix the recorder reads it by", () => {
+	const probe = {
+		harness: recorded.harness,
+		printed: [`${SESSION_PREFIX} 5% used`],
+		cache: { utilization: { limits: [recordedLimit("session")] } },
+	};
+	expect(carrySessionBar(probe, null)).toBe(probe);
 });

@@ -422,7 +422,6 @@ module.exports = {
 	RUFF_INSTALL,
 	SHFMT_INSTALL,
 	WRITE_FORMAT_TIMEOUT_MS,
-	formatShell,
 	formatWritten,
 	indexHead,
 	loadShfmt,

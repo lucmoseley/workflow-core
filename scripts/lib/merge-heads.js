@@ -110,7 +110,6 @@ function readMergeParents(cwd, env = process.env) {
 }
 
 module.exports = {
-	MERGE_PARENTS_ENV,
 	githeadShas,
 	readMergeHeadLines,
 	readMergeParents,

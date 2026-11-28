@@ -74,6 +74,7 @@ describe("what status prints", () => {
 		goalProgress: null,
 		probeBrokenRoots: [],
 		seatTriedAt: {},
+		loggedOut: {},
 	};
 	const served = [WFC, MH];
 
@@ -272,6 +273,7 @@ describe("what status prints", () => {
 				goalProgress: null,
 				probeBrokenRoots: [],
 				seatTriedAt: {},
+				loggedOut: {},
 			},
 			pid: null,
 			served: [],
@@ -306,6 +308,7 @@ describe("the launch lines status shows (#2850)", () => {
 				goalProgress: null,
 				probeBrokenRoots: [],
 				seatTriedAt: {},
+				loggedOut: {},
 			},
 			pid: 1,
 			served: [DV],
@@ -476,6 +479,7 @@ describe("a launch row's seat and reason (#3732)", () => {
 		goalProgress: null,
 		probeBrokenRoots: [],
 		seatTriedAt: {},
+		loggedOut: {},
 	});
 	const seat = `${process.env.HOME}/.claude2`;
 	const typed = record({ seat, reason: "last typed on" });
@@ -551,6 +555,7 @@ describe("status --json for the panel (#3873)", () => {
 				goalProgress: null,
 				probeBrokenRoots: [],
 				seatTriedAt: {},
+				loggedOut: {},
 				...state,
 			},
 			pid: 1,
@@ -633,6 +638,7 @@ describe("a handed-off launch (#2659)", () => {
 				goalProgress: null,
 				probeBrokenRoots: [],
 				seatTriedAt: {},
+				loggedOut: {},
 			},
 			pid: 1,
 			served: [DV],
