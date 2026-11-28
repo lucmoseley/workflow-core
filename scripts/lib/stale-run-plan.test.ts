@@ -79,7 +79,7 @@ const buildPlan = (repos: unknown[], over: Record<string, unknown> = {}) =>
 	planStaleRun(buildSnapshot(repos, over));
 
 const buildHubBodyNoOutcomes = (p: unknown) => buildHubBody(p, NO_OUTCOMES);
-const buildHub = (repos: unknown[], over: Record<string, unknown> = {}) => {
+const buildHubNext = (repos: unknown[], over: Record<string, unknown> = {}) => {
 	const s = buildSnapshot(repos, over);
 	return hubNext(planStaleRun(s), s.hub, NO_OUTCOMES);
 };
@@ -1136,7 +1136,7 @@ describe("planStaleRun: the hub issue", () => {
 
 	it("is refreshed while an undisposed session-owed line exists", () => {
 		const p = buildPlan(listed);
-		expect(buildHub(listed)).toEqual({ action: "refresh" });
+		expect(buildHubNext(listed)).toEqual({ action: "refresh" });
 		expect(buildHubBodyNoOutcomes(p)).toContain("o/r#1 NO-TAKES (new)");
 		expect(
 			hubAfter(p, { action: "refresh" }, { filed: 77, before: null }),
@@ -1150,10 +1150,10 @@ describe("planStaleRun: the hub issue", () => {
 		};
 		const closed = buildPlan(listed, closing);
 		expect(closed.disposed).toEqual(["o/r#1:C5"]);
-		expect(buildHub(listed, closing)).toEqual({ action: "none" });
+		expect(buildHubNext(listed, closing)).toEqual({ action: "none" });
 
 		expect(
-			buildHub(listed, {
+			buildHubNext(listed, {
 				previous: buildPrevRow({ disposed: closed.disposed }),
 			}),
 		).toEqual({ action: "none" });
@@ -1166,7 +1166,7 @@ describe("planStaleRun: the hub issue", () => {
 		];
 		const after = { previous: buildPrevRow({ disposed: closed.disposed }) };
 		expect(buildPlan(regated, after).disposed).toEqual([]);
-		expect(buildHub(regated, after)).toEqual({ action: "refresh" });
+		expect(buildHubNext(regated, after)).toEqual({ action: "refresh" });
 	});
 
 	it("lists the acts done and gives a failed-acts section only when one failed", () => {
@@ -1202,7 +1202,7 @@ describe("planStaleRun: the hub issue", () => {
 
 	it("closes an open hub issue once nothing undisposed is left", () => {
 		expect(
-			buildHub([buildRepo()], { hub: { number: 40, state: "open" } }),
+			buildHubNext([buildRepo()], { hub: { number: 40, state: "open" } }),
 		).toEqual({
 			action: "close",
 			number: 40,
