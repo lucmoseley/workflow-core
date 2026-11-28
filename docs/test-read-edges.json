@@ -4595,6 +4595,10 @@
 			"scripts/precommit-staged-gate.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
+		"scripts/biome/test-builder-name.grit": [
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/npm-run-hints-scan.test.ts"
+		],
 		"scripts/bisect-step.sh": [
 			"scripts/bisect-step.test.ts",
 			"scripts/checker-registrations.test.ts",

@@ -27,6 +27,9 @@ interface Diagnostic {
 
 const biomeProject = defineTemplate((dir) => {
 	fs.copyFileSync(path.join(ROOT, "biome.json"), path.join(dir, "biome.json"));
+	fs.cpSync(path.join(ROOT, "scripts/biome"), path.join(dir, "scripts/biome"), {
+		recursive: true,
+	});
 	fs.copyFileSync(
 		path.join(ROOT, "package.json"),
 		path.join(dir, "package.json"),
@@ -487,6 +490,83 @@ describe("§W — Biome's effective rule set is wider than biome.json", () => {
 		}
 		for (const { root, claim, probe } of silentCases) {
 			expect(at(probe), `${root}: ${claim} passes`).toEqual([]);
+		}
+	});
+
+	it("refuses a test-file function whose whole body is an object literal unless it is named buildX, readX or parseX (#5941)", () => {
+		const fires: [claim: string, source: string][] = [
+			["a concise arrow", "const row = (n: number) => ({ n });\n"],
+			[
+				"an arrow with a return type",
+				"const row = (n: number): { n: number } => ({ n });\n",
+			],
+			[
+				"an arrow cast as const",
+				"const row = (n: number) => ({ n }) as const;\n",
+			],
+			[
+				"an arrow checked by satisfies",
+				"const row = (n: number) => ({ n }) satisfies { n: number };\n",
+			],
+			[
+				"a block arrow that only returns",
+				"const row = (n: number) => {\n\treturn { n };\n};\n",
+			],
+			[
+				"a function expression that only returns",
+				"const row = function (n: number) {\n\treturn { n };\n};\n",
+			],
+			[
+				"a function declaration that only returns",
+				"function row(n: number) {\n\treturn { n };\n}\n",
+			],
+			[
+				"a builder inside a describe callback",
+				'describe("d", () => {\n\tconst row = (n: number) => ({ n });\n});\n',
+			],
+		];
+		const silent: [claim: string, source: string][] = [
+			["a builder named buildX", "const buildRow = (n: number) => ({ n });\n"],
+			["a reader named readX", "const readRow = (n: number) => ({ n });\n"],
+			["a parser named parseX", "const parseRow = (n: number) => ({ n });\n"],
+			["an async arrow", "const row = async (n: number) => ({ n });\n"],
+			["a generator", "function* rows() {\n\treturn { n: 1 };\n}\n"],
+			[
+				"a body that does work before its return",
+				"const row = (n: number) => {\n\tconst m = n + 1;\n\treturn { m };\n};\n",
+			],
+			["an arrow returning an array", "const rows = (n: number) => [n];\n"],
+		];
+		const fireCases = fires.map(([claim, source], i) => ({
+			claim,
+			probe: `scripts/fires-${i}.test.ts`,
+			source,
+		}));
+		const silentCases = [
+			...silent.map(([claim, source], i) => ({
+				claim,
+				probe: `scripts/silent-${i}.test.ts`,
+				source,
+			})),
+			{
+				claim: "a builder outside a test file",
+				probe: "scripts/silent-module.ts",
+				source: "export const row = (n: number) => ({ n });\n",
+			},
+		];
+		const plugin = biomeDiagnostics(
+			Object.fromEntries(
+				[...fireCases, ...silentCases].map((c) => [c.probe, c.source]),
+			),
+		).filter((d) => d.category === "plugin");
+		const at = (p: string) => plugin.filter((d) => d.location?.path === p);
+		for (const { claim, probe } of fireCases) {
+			const here = at(probe);
+			expect(here, `${claim} is refused`).toHaveLength(1);
+			expect(here[0]?.severity, `${claim} is refused at error`).toBe("error");
+		}
+		for (const { claim, probe } of silentCases) {
+			expect(at(probe), `${claim} passes`).toEqual([]);
 		}
 	});
 });

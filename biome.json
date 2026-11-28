@@ -305,6 +305,10 @@
 	},
 	"overrides": [
 		{
+			"includes": ["**/*.test.{js,mjs,cjs,ts,tsx}"],
+			"plugins": ["./scripts/biome/test-builder-name.grit"]
+		},
+		{
 			"includes": [".claude/skills/wfc-*/tests/**"],
 			"linter": {
 				"rules": {
