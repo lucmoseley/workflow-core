@@ -16,7 +16,7 @@ const buildHostPorts = ({ root }) => ({
 	census: (n, since, timeoutMs, tree) =>
 		readUnderCeiling("the census reader", budgetMs(timeoutMs), (ceiling) => {
 			const { censusRefusal, readExpiredRows } = require("./census-digest.js");
-			const rows = readExpiredRows(tree, n, since, { ceiling });
+			const rows = readExpiredRows(tree, n, { since, ceiling });
 			return rows.length > 0 ? censusRefusal(n, rows) : "";
 		}),
 	landing: (n, comment, timeoutMs, tree) =>

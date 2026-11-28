@@ -656,18 +656,21 @@ const hasCensusLine = (text) => hasLine(text, "Census", "\\S");
 /**
  * @param {string} root
  * @param {number} n
- * @param {string} since
- * @param {Pick<CensusReadOpts, "ceiling">} [opts]
+ * @param {Pick<CensusReadOpts, "ceiling"> & { since: string }} opts
  * @returns {string[]}
  */
-function readExpiredRows(root, n, since, opts) {
+function readExpiredRows(root, n, opts) {
+	if (Number.isNaN(Date.parse(opts.since)))
+		throw new Error(
+			`#${n} gives no creation time to bound its commit walk (${opts.since || "none"})`,
+		);
 	const bytes = readCommittedBytes(root, DEFAULT_ANCHORS, "HEAD", {
 		...opts,
 		disk: false,
 	});
 	if (bytes === null) return [];
 	const { guards } = JSON.parse(bytes.toString("utf8"));
-	return readRowsExpiredByTicket(root, guards ?? {}, n, { ...opts, since });
+	return readRowsExpiredByTicket(root, guards ?? {}, n, opts);
 }
 
 /**

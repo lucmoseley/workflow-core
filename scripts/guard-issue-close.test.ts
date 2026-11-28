@@ -52,6 +52,7 @@ function ghServing({
 			labels: [],
 			parent: null,
 			subIssues: { nodes: [] },
+			createdAt: "2000-01-01T00:00:00Z",
 		}),
 	);
 	const gql = path.join(dir, "gql.js");

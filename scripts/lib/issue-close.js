@@ -536,8 +536,9 @@ In one call, with the comment checked before anything is written: node ${run.ctx
  * @property {string} line
  * @property {(text: string) => boolean} hasLine
  * @property {(ctx: CloseContext, n: number, timeoutMs: number,
- *  said: { comment: string, data: Record<string, unknown> | undefined }) => RefusalRead} read
+ *  read: { comment: string, issue: Record<string, unknown> | undefined }) => RefusalRead} read
  * @property {number} capMs
+ * @property {boolean} readsIssue
  * @property {string} opening
  * @property {string} remedy
  */
@@ -549,12 +550,10 @@ const CENSUS_RULE = {
 	reading: (at) => `${at}'s census rows`,
 	line: "a Census line",
 	hasLine: (text) => require("./census-digest.js").hasCensusLine(text),
-	read: (ctx, n, ms, { data }) => {
-		const since = field(data?.createdAt);
-		if (!since) throw new Error("no creation time to bound the commit walk");
-		return ctx.census(n, since, ms, ctx.tree().root);
-	},
+	read: (ctx, n, ms, { issue }) =>
+		ctx.census(n, field(issue?.createdAt), ms, ctx.tree().root),
 	capMs: CENSUS_CALL_MS,
+	readsIssue: true,
 	opening: "This close leaves census rows its commits expired",
 	remedy: "each row is re-anchored",
 };
@@ -569,6 +568,7 @@ const LANDING_RULE = {
 	read: (ctx, n, ms, { comment }) =>
 		ctx.landing(n, comment, ms, ctx.tree().root),
 	capMs: CALL_MS,
+	readsIssue: false,
 	opening: "This close reports work that has not landed",
 	remedy: "they are pushed",
 };
@@ -609,12 +609,17 @@ function judgeRefusalRule(run, close, rule) {
 	if (n < 1) return noVerdict();
 	const said = `${close.comment}\n\n${newest}`;
 	if (rule.hasLine(said)) return;
+	const unread = () =>
+		run.ctx.log(
+			`could not read ${at}'s newest comment for ${rule.line} — ${rule.unchecked}`,
+		);
+	if (!issue && rule.readsIssue) return unread();
 	/** @type {RefusalRead} */
 	let read;
 	try {
 		read = rule.read(run.ctx, n, left, {
 			comment: close.comment || newest,
-			data: issue?.data,
+			issue: issue?.data,
 		});
 	} catch {
 		return noVerdict();
@@ -626,12 +631,7 @@ function judgeRefusalRule(run, close, rule) {
 		return;
 	}
 	if (!read.refusal) return;
-	if (!issue) {
-		run.ctx.log(
-			`could not read ${at}'s newest comment for ${rule.line} — ${rule.unchecked}`,
-		);
-		return;
-	}
+	if (!issue) return unread();
 	deny(
 		run.ctx,
 		close.segment,

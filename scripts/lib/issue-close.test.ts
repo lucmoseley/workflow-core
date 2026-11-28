@@ -731,6 +731,7 @@ describe("the acceptance criteria it reads", () => {
 			}),
 		).toBe("allow");
 		expect(faults).toEqual([
+			"could not read #12's newest comment for a Census line — census rows unchecked",
 			"could not read #12 — acceptance criteria unchecked",
 		]);
 	});
@@ -955,7 +956,56 @@ describe("the census rows it reads", () => {
 			verdict(
 				"gh issue close 12",
 				newest("Done.\n**Outstanding:** none.", {
-					issue: { createdAt: "2100-01-01T00:00:00Z" },
+					issue: { createdAt: "2050-01-01T00:00:00Z" },
+				}),
+			),
+		).toBe("allow");
+		expect(faults).toEqual([]);
+	});
+
+	it("misses a commit dated after the issue but reached only through one dated before it (#5947)", () => {
+		fs.writeFileSync(path.join(shared, guardRel), "#!/bin/sh\necho reworded\n");
+		git("add", "-A");
+		execFileSync(
+			"git",
+			[
+				"-c",
+				"user.email=t@t",
+				"-c",
+				"user.name=t",
+				"commit",
+				"-qm",
+				"Reword the guard (#12)",
+			],
+			{
+				cwd: shared,
+				env: { ...process.env, GIT_COMMITTER_DATE: "2060-01-01T00:00:00Z" },
+			},
+		);
+		execFileSync(
+			"git",
+			[
+				"-c",
+				"user.email=t@t",
+				"-c",
+				"user.name=t",
+				"commit",
+				"-q",
+				"--allow-empty",
+				"-m",
+				"skewed",
+			],
+			{
+				cwd: shared,
+				env: { ...process.env, GIT_COMMITTER_DATE: "2001-01-01T00:00:00Z" },
+			},
+		);
+		git("update-ref", "refs/remotes/origin/main", "HEAD");
+		expect(
+			verdict(
+				"gh issue close 12",
+				newest("Done.\n**Outstanding:** none.", {
+					issue: { createdAt: "2050-01-01T00:00:00Z" },
 				}),
 			),
 		).toBe("allow");
@@ -1034,7 +1084,7 @@ describe("the census rows it reads", () => {
 			}),
 		).toBe("allow");
 		expect(faults).toEqual([
-			"the census reader gave no verdict on #12 — census rows unchecked",
+			"could not read #12's newest comment for a Census line — census rows unchecked",
 			"could not read #12 — acceptance criteria unchecked",
 		]);
 	});
@@ -1284,7 +1334,7 @@ describe("the repo a close names", () => {
 			calls = [];
 			expect(verdict(command), command).toBe("deny");
 			expect(calls, command).toEqual([
-				"issue view 12 --json comments,title,parent,labels,body,subIssues,url --repo owner/other",
+				"issue view 12 --json comments,title,parent,labels,body,subIssues,url,createdAt --repo owner/other",
 			]);
 		}
 	});
@@ -1292,7 +1342,7 @@ describe("the repo a close names", () => {
 	it("names no repo where the close names none", () => {
 		expect(verdict("gh issue close 12")).toBe("deny");
 		expect(calls).toEqual([
-			"issue view 12 --json comments,title,parent,labels,body,subIssues,url",
+			"issue view 12 --json comments,title,parent,labels,body,subIssues,url,createdAt",
 		]);
 	});
 
@@ -1304,8 +1354,8 @@ describe("the repo a close names", () => {
 			),
 		).toBe("allow");
 		expect(calls).toEqual([
-			"issue view 12 --json comments,title,parent,labels,body,subIssues,url --repo owner/other",
-			"issue view 12 --json comments,title,parent,labels,body,subIssues,url",
+			"issue view 12 --json comments,title,parent,labels,body,subIssues,url,createdAt --repo owner/other",
+			"issue view 12 --json comments,title,parent,labels,body,subIssues,url,createdAt",
 		]);
 	});
 

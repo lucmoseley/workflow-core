@@ -273,7 +273,9 @@ function checkNoOpenChildOrFail(repo, n) {
 function checkCensusOrFail(comment, issue, n) {
 	if (hasCensusLine(comment)) return;
 	checkRefusalOrFail("census", n, () => {
-		const rows = readExpiredRows(hostRoot(), n, issue.createdAt);
+		const rows = readExpiredRows(hostRoot(), n, {
+			since: issue.createdAt,
+		});
 		return rows.length > 0 ? censusRefusal(n, rows) : "";
 	});
 }
