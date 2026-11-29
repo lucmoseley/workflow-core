@@ -1,4 +1,3 @@
-const { decodeAnsiC } = require("./ansi-c.js");
 const { escapeRe, requiredGroup } = require("./regex-group.js");
 
 /**
@@ -54,7 +53,7 @@ const asRead = (text) => unquote(text).replace(WORD_END_RE, " ");
 /** @param {Array<string | undefined>} groups */
 function unquotedPiece([single, ansi, double, escaped = ""]) {
 	if (single !== undefined) return single;
-	if (ansi !== undefined) return decodeAnsiC(ansi);
+	if (ansi !== undefined) return require("./ansi-c.js").decodeAnsiC(ansi);
 	if (double !== undefined)
 		return double.replace(DOUBLE_ESCAPE_RE, unescapedGroup);
 	return unescaped(escaped);
