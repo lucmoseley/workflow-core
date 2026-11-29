@@ -12,7 +12,7 @@ const {
 	walkVerdict,
 } = require("./guard-verdict.js");
 const { parseCommand } = require("./shell-parse.js");
-const { dispatchingGhCall, literal } = require("./shell-words.js");
+const { literal, possibleGhCalls } = require("./shell-words.js");
 const { requiredGroup } = require("./regex-group.js");
 const { repoSlug } = require("./workflow-core-config.js");
 const { trimEndRun } = require("./trim-run.js");
@@ -128,19 +128,28 @@ function urlRepo(word) {
 function judge(run, cmd) {
 	if (cmd.words[0] === "export") noteExport(run, cmd.words);
 	for (const { words, wrapperWords, dirs } of cmd.runs()) {
-		const gh = dispatchingGhCall(words, run.parsed.spans);
-		if (!gh) continue;
-		const cwds = dirs();
-		const at = {
-			...cmd,
-			leading: [...cmd.leading, ...wrapperWords],
-			cwd: cwds[0],
-			cwds,
-		};
-		const group = captured(run, gh.args[0] ?? "");
-		if (group === "issue" || group === "pr") judgeFlagForm(run, at, group, gh);
-		else if (group === "api") judgeApi(run, at, gh.args.slice(1));
+		for (const gh of possibleGhCalls(words, run.parsed.spans))
+			judgeGh(run, cmd, gh, { wrapperWords, dirs });
 	}
+}
+
+/**
+ * @param {Run} run
+ * @param {Command} cmd
+ * @param {GhCall} gh
+ * @param {{ wrapperWords: string[], dirs: () => import("./shell-dirs.js").Dirs }} at
+ */
+function judgeGh(run, cmd, gh, { wrapperWords, dirs }) {
+	const cwds = dirs();
+	const at = {
+		...cmd,
+		leading: [...cmd.leading, ...wrapperWords],
+		cwd: cwds[0],
+		cwds,
+	};
+	const group = captured(run, gh.args[0] ?? "");
+	if (group === "issue" || group === "pr") judgeFlagForm(run, at, group, gh);
+	else if (group === "api") judgeApi(run, at, gh.args.slice(1));
 }
 
 /**

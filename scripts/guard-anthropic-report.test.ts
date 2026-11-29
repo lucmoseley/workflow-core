@@ -106,6 +106,26 @@ describe("a command word typed quoted, past the dispatcher's gate (#5976)", () =
 	});
 });
 
+const param = (name: string) => `$${"{"}${name}}`;
+
+describe("a command word built by parameter expansion (#5979)", () => {
+	it.each([
+		`g${param("x")}h -R anthropics/claude-code issue create`,
+		"gh$IFS-R anthropics/claude-code issue create",
+	])("refuses %s", (command) => {
+		expect(emission(command).permissionDecision).toBe("deny");
+	});
+
+	it("still passes a read, and a command that cannot run as gh", () => {
+		expect(
+			emission(`g${param("x")}h issue view 5 --repo anthropics/claude-code`),
+		).toBeNull();
+		expect(
+			emission("$EDITOR -R anthropics/claude-code issue create"),
+		).toBeNull();
+	});
+});
+
 describe("each input channel", () => {
 	it("reads GH_REPO from the hook's environment", () => {
 		expect(
