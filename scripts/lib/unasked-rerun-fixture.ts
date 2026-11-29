@@ -17,14 +17,8 @@ const { paths } = require("./arbiter-core.js") as {
 	};
 };
 
-const { narrowed } = require("./unasked-rerun-io-fake.js") as {
-	narrowed: (
-		sha: string,
-		at: string,
-		treeAtEnd: string,
-		rels: string[],
-	) => Record<string, unknown> & { scope: Record<string, unknown> };
-};
+const { narrowed } =
+	require("./unasked-rerun-io-fake.js") as typeof import("./unasked-rerun-io-fake.js");
 
 const template = defineTemplate((root) => {
 	fs.mkdirSync(path.join(root, ".claude"), { recursive: true });
