@@ -42,13 +42,17 @@ const unescaped = (c) => (c === "\n" ? "" : c);
 /** @param {string} _ @param {string} c */
 const unescapedGroup = (_, c) => unescaped(c);
 
-// #5976
 /** @param {string} text */
 const unquote = (text) =>
-	text.replace(QUOTING_RE, (_, ...groups) => readQuoting(groups));
+	text.replace(QUOTING_RE, (_, ...groups) => unquotedPiece(groups));
+
+const WORD_END_RE = /\t|(?<![<>])(?=[<>])/g;
+
+/** @param {string} text */
+const asRead = (text) => unquote(text).replace(WORD_END_RE, " ");
 
 /** @param {Array<string | undefined>} groups */
-function readQuoting([single, ansi, double, escaped = ""]) {
+function unquotedPiece([single, ansi, double, escaped = ""]) {
 	if (single !== undefined) return single;
 	if (ansi !== undefined) return decodeAnsiC(ansi);
 	if (double !== undefined)
@@ -71,7 +75,7 @@ function clausesAdmit(clauses, tool, subject) {
 	const texts = [
 		subject,
 		...subject.split(SEGMENT_RE).map((s) => s.replace(PREFIX_RE, "")),
-	].flatMap((t) => [t, unquote(t)]);
+	].flatMap((t) => [t, asRead(t)]);
 	return own.some((re) => texts.some((t) => re.test(t)));
 }
 

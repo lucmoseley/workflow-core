@@ -61,6 +61,11 @@ describe("clausesAdmit", () => {
 		['$"gh" issue create', true],
 		["\\gh issue create", true],
 		['cd x && "gh" issue close 5', true],
+		["gh\t-R a/b issue create", true],
+		['"gh"\t-R a/b issue create', true],
+		["gh>/dev/null issue create", true],
+		['"gh">/dev/null issue create', true],
+		["gh<<<x issue create", true],
 		['"g h" issue create', false],
 		["echo '$gh' x", false],
 	])(
