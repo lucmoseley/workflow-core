@@ -16,6 +16,26 @@
 			{
 				"needle": "1,800 MB",
 				"scanned": true
+			},
+			{
+				"needle": "2200 MB",
+				"scanned": true
+			},
+			{
+				"needle": "2,200 MB",
+				"scanned": true
+			},
+			{
+				"needle": "2400 MB",
+				"scanned": true
+			},
+			{
+				"needle": "2,400 MB",
+				"scanned": true
+			},
+			{
+				"needle": "658 + 622 = **1,280 MB**",
+				"scanned": true
 			}
 		],
 		"allowlist": [
@@ -27,6 +47,33 @@
 						"needle": "1800 MB"
 					}
 				]
+			},
+			{
+				"path": "migrations/v1.3.18.md",
+				"anchors": [
+					{
+						"anchor": "default floor is 2200 MB.",
+						"needle": "2200 MB"
+					}
+				]
+			},
+			{
+				"path": "scripts/lib/concurrency.test.ts",
+				"anchors": [
+					{
+						"anchor": "the lander's suite reserve holds most (2200 MB)",
+						"needle": "2200 MB"
+					}
+				]
+			},
+			{
+				"path": "scripts/measure-machine/scan_machine.py",
+				"anchors": [
+					{
+						"anchor": "\"3-suite floor (2400 MB)\"",
+						"needle": "2400 MB"
+					}
+				]
 			}
 		]
 	},
@@ -34,6 +81,22 @@
 		"needles": [
 			{
 				"needle": "μ 429 MB, σ 154 MB",
+				"scanned": true
+			},
+			{
+				"needle": "μ 587 MB, σ 304 MB",
+				"scanned": true
+			},
+			{
+				"needle": "587/304",
+				"scanned": true
+			},
+			{
+				"needle": "μ 440 MB, σ 260 MB",
+				"scanned": true
+			},
+			{
+				"needle": "147 MB for each live session",
 				"scanned": true
 			}
 		]
@@ -835,6 +898,12 @@
 						"needle": "6 hours"
 					}
 				]
+			},
+			{
+				"path": "docs/data/fix-or-file-labels-2026-11-28/natural.jsonl",
+				"anchors": [
+					"{\"id\":\"s-062\","
+				]
 			}
 		]
 	},
@@ -1577,15 +1646,6 @@
 				"anchors": [
 					"the up-to-9-hour verdict gap"
 				]
-			},
-			{
-				"path": "scripts/install-combining-trial.sh",
-				"anchors": [
-					{
-						"anchor": "limit=9h",
-						"needle": "9h"
-					}
-				]
 			}
 		]
 	},
@@ -1871,6 +1931,19 @@
 						"anchor": "Only the hits this ticket names are in scope",
 						"needle": "21-day"
 					}
+				]
+			},
+			{
+				"path": "scripts/lib/frontier-order.test.ts",
+				"anchors": [
+					"lifts a 21-day leaf over depth plus closes of 2"
+				]
+			},
+			{
+				"path": "scripts/stale-run-age.test.ts",
+				"anchors": [
+					"/^22 of 21 days since/",
+					"\"0 of 21 days: no stale-ticket run is recorded yet"
 				]
 			}
 		]
@@ -2715,6 +2788,26 @@
 			},
 			{
 				"needle": "weekly release cut",
+				"scanned": true
+			}
+		],
+		"allowlist": [
+			{
+				"path": "docs/data/fix-or-file-labels-2026-11-28/natural.jsonl",
+				"anchors": [
+					"{\"id\":\"s-090\","
+				]
+			}
+		]
+	},
+	"precommit-dispatch-charge": {
+		"needles": [
+			{
+				"needle": "dispatcher's 400 MB",
+				"scanned": true
+			},
+			{
+				"needle": "holds **400 MB** (`scripts/lib/launch-charge.js`)",
 				"scanned": true
 			}
 		]

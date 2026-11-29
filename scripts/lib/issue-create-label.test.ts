@@ -17,14 +17,14 @@ import {
 } from "./gate-judge-fake";
 import { ghFake, readGhAnswer } from "./gh-fake";
 import {
+	buildToolCall,
 	latchesAt,
 	runCore,
 	splitCheckout,
-	toolCall,
 } from "./guard-core-testkit";
 import { isAdmitted, readManifest } from "./guard-cores.js";
 import { UNFILLED_DESTINATION } from "./issue-gate";
-import { kitContextFake } from "./kit-context-fake";
+import { fakeKitContext } from "./kit-context-fake";
 import { readRuleText } from "./rule-text";
 import { CLOSE_WHEN_LINE, outsideLineFault } from "./takes-label";
 
@@ -56,6 +56,7 @@ interface Gh {
 	body?: string;
 	bodies?: Record<string, string>;
 	maps?: unknown;
+	labels?: Record<string, string[]>;
 	fail?: boolean;
 	absent?: boolean;
 }
@@ -76,8 +77,10 @@ const ghPort = (setup: Gh) => (args: string[], cwd: string) => {
 		const text = typeof maps === "string" ? maps : JSON.stringify(maps ?? []);
 		return ghFake(answering(MAP_LIST, text))(args);
 	}
-	const body = setup.bodies?.[args[2] ?? ""] ?? setup.body ?? "";
-	return ghFake(answering(ISSUE_BODY, `${body}\n`))(args);
+	const n = args[2] ?? "";
+	const body = setup.bodies?.[n] ?? setup.body ?? "";
+	const labels = (setup.labels?.[n] ?? []).map((name) => ({ name }));
+	return ghFake(answering(ISSUE_BODY, JSON.stringify({ body, labels })))(args);
 };
 
 const run = (
@@ -88,7 +91,7 @@ const run = (
 ) =>
 	decide(
 		command,
-		kitContextFake({
+		fakeKitContext({
 			fallbackCwd: cwd,
 			vars: { ...process.env },
 			isDir: (p: string) =>
@@ -1378,16 +1381,16 @@ describe("the count-gate projection limb", () => {
 describe("the second-map limb (#717)", () => {
 	const create =
 		"gh issue create --title x --label takes:wayfinder --label wayfinder:map --body y";
-	const map = (number: number, destination: string) => ({
+	const buildMap = (number: number, destination: string) => ({
 		number,
 		labels: [{ name: "wayfinder:map" }],
 		body: `## Destination\n\n${destination}\n\n## Notes\n`,
 	});
-	const env = (maps: unknown, extra: Gh = {}): Gh => ({ maps, ...extra });
+	const buildEnv = (maps: unknown, extra: Gh = {}): Gh => ({ maps, ...extra });
 	const listCalls = () => calls;
 
 	it("denies a map while an open map's Destination is unfilled, naming it", () => {
-		const e = env([map(3, UNFILLED_DESTINATION)]);
+		const e = buildEnv([buildMap(3, UNFILLED_DESTINATION)]);
 		expect(verdict(create, shared, e)).toBe("deny");
 		const out = readDenyReason(create, e);
 		expect(out).toContain("second wayfinder map while the first is unfilled");
@@ -1396,10 +1399,10 @@ describe("the second-map limb (#717)", () => {
 	});
 
 	it("allows a map once every open map's Destination is filled", () => {
-		expect(verdict(create, shared, env([map(3, "Ship booking.")]))).toBe(
-			"allow",
-		);
-		expect(verdict(create, shared, env([]))).toBe("allow");
+		expect(
+			verdict(create, shared, buildEnv([buildMap(3, "Ship booking.")])),
+		).toBe("allow");
+		expect(verdict(create, shared, buildEnv([]))).toBe("allow");
 	});
 
 	it("makes its one gh call only for a map, against the create's --repo", () => {
@@ -1407,11 +1410,11 @@ describe("the second-map limb (#717)", () => {
 			verdict(
 				"gh issue create --title x --label takes:implement --body y",
 				shared,
-				env([map(3, UNFILLED_DESTINATION)]),
+				buildEnv([buildMap(3, UNFILLED_DESTINATION)]),
 			),
 		).toBe("allow");
 		expect(listCalls()).toEqual([]);
-		verdict(`${create} --repo acme/widgets`, shared, env([]));
+		verdict(`${create} --repo acme/widgets`, shared, buildEnv([]));
 		expect(listCalls()).toHaveLength(1);
 		expect(listCalls()[0]).toMatch(
 			/^issue list --repo acme\/widgets --label wayfinder:map --state open /,
@@ -1419,17 +1422,21 @@ describe("the second-map limb (#717)", () => {
 	});
 
 	it("reads the repo a -R before the subcommand names (#5012)", () => {
-		verdict(create.replace(/^gh /, "gh -R acme/widgets "), shared, env([]));
+		verdict(
+			create.replace(/^gh /, "gh -R acme/widgets "),
+			shared,
+			buildEnv([]),
+		);
 		expect(listCalls()[0]).toMatch(/^issue list --repo acme\/widgets /);
 	});
 
 	it("runs its call where the create runs, so gh resolves the same repo", () => {
-		verdict(`cd ${elsewhere} && ${create}`, shared, env([]));
+		verdict(`cd ${elsewhere} && ${create}`, shared, buildEnv([]));
 		expect(listCalls()[0]).toContain(`(in ${elsewhere})`);
 	});
 
 	it("fails open, recorded, on an answer it cannot read", () => {
-		for (const e of [env("not json"), env([], { fail: true })]) {
+		for (const e of [buildEnv("not json"), buildEnv([], { fail: true })]) {
 			expect(verdict(create, shared, e)).toBe("allow");
 		}
 		expect(readFaults()).toEqual([
@@ -1439,7 +1446,7 @@ describe("the second-map limb (#717)", () => {
 	});
 
 	it("fails open, recorded, where the create's directory cannot be read (#2796)", () => {
-		expect(verdict(`cd "$D" && ${create}`, shared, env([]))).toBe("allow");
+		expect(verdict(`cd "$D" && ${create}`, shared, buildEnv([]))).toBe("allow");
 		expect(listCalls()).toEqual([]);
 		expect(readFaults()).toEqual([
 			"could not tell which directory a wayfinder:map create runs in — second map unchecked on this create",
@@ -1448,7 +1455,9 @@ describe("the second-map limb (#717)", () => {
 
 	it("fails open, recorded, where the create's directory cannot be entered", () => {
 		const gone = path.join(dir, "gone");
-		expect(verdict(`cd ${gone} && ${create}`, shared, env([]))).toBe("allow");
+		expect(verdict(`cd ${gone} && ${create}`, shared, buildEnv([]))).toBe(
+			"allow",
+		);
 		expect(listCalls()).toEqual([]);
 		expect(readFaults()).toEqual([
 			"could not enter the directory a wayfinder:map create runs in — second map unchecked on this create",
@@ -1460,7 +1469,7 @@ describe("the second-map limb (#717)", () => {
 			`gh api --method POST repos/${repo}/issues -f title=x -f body=y -f 'labels[]=takes:wayfinder' -f 'labels[]=wayfinder:map'`;
 
 		it("refuses as the flag form does, against the endpoint's repo", () => {
-			const e = env([map(3, UNFILLED_DESTINATION)]);
+			const e = buildEnv([buildMap(3, UNFILLED_DESTINATION)]);
 			expect(verdict(rest("acme/widgets"), shared, e)).toBe("deny");
 			expect(
 				readDenyReason(rest("acme/widgets"), e).replace(/: .*\n/, ""),
@@ -1471,13 +1480,19 @@ describe("the second-map limb (#717)", () => {
 
 		it("allows a filled map, and lets gh fill {owner}/{repo} from the cwd", () => {
 			expect(
-				verdict(rest("{owner}/{repo}"), shared, env([map(3, "Ship booking.")])),
+				verdict(
+					rest("{owner}/{repo}"),
+					shared,
+					buildEnv([buildMap(3, "Ship booking.")]),
+				),
 			).toBe("allow");
 			expect(listCalls()[0]).toMatch(/^issue list --label wayfinder:map /);
 		});
 
 		it("fails open, recorded, on a half-placeholder endpoint whose repo it cannot know", () => {
-			expect(verdict(rest("{owner}/widgets"), shared, env([]))).toBe("allow");
+			expect(verdict(rest("{owner}/widgets"), shared, buildEnv([]))).toBe(
+				"allow",
+			);
 			expect(listCalls()).toEqual([]);
 			expect(readFaults()).toEqual([
 				"could not read which repo a wayfinder:map create files into — second map unchecked on this create",
@@ -1486,7 +1501,9 @@ describe("the second-map limb (#717)", () => {
 	});
 
 	it("fails open, recorded, on a --repo it cannot read", () => {
-		expect(verdict(`${create} --repo "$R"`, shared, env([]))).toBe("allow");
+		expect(verdict(`${create} --repo "$R"`, shared, buildEnv([]))).toBe(
+			"allow",
+		);
 		expect(listCalls()).toEqual([]);
 		expect(readFaults()).toEqual([
 			"could not read which repo a wayfinder:map create files into — second map unchecked on this create",
@@ -1797,7 +1814,7 @@ describe("the edit route (mantahostels#3555)", () => {
 		expect(
 			verdict("gh issue edit '#12' --add-label takes:human", shared, e),
 		).toBe("deny");
-		expect(calls[0]).toMatch(/^issue view 12 --json body /);
+		expect(calls[0]).toMatch(/^issue view 12 --json body,labels /);
 		calls.length = 0;
 		expect(
 			verdict("gh issue edit 12/ --add-label takes:human", shared, e),
@@ -1882,7 +1899,7 @@ describe("the edit route (mantahostels#3555)", () => {
 		expect(calls.map((c) => c.split(" --json")[0])).toEqual(["issue view 5"]);
 	});
 
-	it("reads an inline --body the same edit writes, and fetches nothing", () => {
+	it("reads an inline --body the same edit writes, fetching only for the labels it lands among", () => {
 		const e = env({ body: errand });
 		expect(
 			verdict(
@@ -1898,7 +1915,9 @@ describe("the edit route (mantahostels#3555)", () => {
 				env({ body: "no line" }),
 			),
 		).toBe("allow");
-		expect(calls).toEqual([]);
+		expect(calls.map((c) => c.split(" (in")[0])).toEqual([
+			"issue view 12 --json body,labels",
+		]);
 	});
 
 	it.each([
@@ -1976,12 +1995,147 @@ describe("the edit route (mantahostels#3555)", () => {
 	});
 });
 
+describe("a contradicted label pair (#5935)", () => {
+	const SpecWhy =
+		"takes:implement on a kind:spec — a spec is a parent document, not a unit of work";
+	const create = (labels: string) =>
+		`gh issue create --title x --body y ${labels}`;
+
+	it("denies a create carrying both labels of a row, naming both and the why", () => {
+		const call = create("--label kind:spec --label takes:implement");
+		expect(readDenyReason(call)).toContain(SpecWhy);
+		expect(readDenyReason(call)).toContain("Nothing changed");
+		expect(calls).toEqual([]);
+		expect(
+			verdict(
+				"gh api --method POST repos/o/r/issues -f title=x -f body=y -f 'labels[]=kind:spec' -f 'labels[]=takes:implement'",
+			),
+		).toBe("deny");
+	});
+
+	it("allows kind:spec with takes:to-tickets, and a new map with takes:children", () => {
+		expect(verdict(create("--label kind:spec --label takes:to-tickets"))).toBe(
+			"allow",
+		);
+		expect(
+			verdict(create("--label wayfinder:map --label takes:children"), shared, {
+				maps: [],
+			}),
+		).toBe("allow");
+	});
+
+	it("denies a relabel completing a pair with a label the issue already carries", () => {
+		const e: Gh = { labels: { 12: ["kind:spec"] } };
+		const call = "gh issue edit 12 --add-label takes:implement";
+		expect(readDenyReason(call, e)).toContain(
+			"leaves #12 carrying a contradicted label pair",
+		);
+		expect(readDenyReason(call, e)).toContain(SpecWhy);
+		expect(
+			verdict("gh issue edit 13 --add-label kind:spec", shared, {
+				labels: { 13: ["takes:implement"] },
+			}),
+		).toBe("deny");
+		expect(readFaults()).toEqual([]);
+	});
+
+	it("allows the relabel that removes the other label in the same edit", () => {
+		expect(
+			verdict(
+				"gh issue edit 12 --add-label takes:implement --remove-label kind:spec",
+				shared,
+				{ labels: { 12: ["kind:spec"] } },
+			),
+		).toBe("allow");
+	});
+
+	it("denies takes:human onto a manual-finding whose body names an act", () => {
+		const errand = `**Outside Claude Code:** email the hostel.${CLOSE}`;
+		expect(
+			readDenyReason("gh issue edit 12 --add-label takes:human", {
+				body: errand,
+				labels: { 12: ["manual-finding"] },
+			}),
+		).toContain("a full manual-sync run discharges it");
+	});
+
+	it("allows takes:children onto a map, recording that its open children went unread", () => {
+		expect(
+			verdict("gh issue edit 12 --add-label takes:children", shared, {
+				labels: { 12: ["wayfinder:map"] },
+			}),
+		).toBe("allow");
+		expect(readFaults()).toEqual([
+			"takes:children with wayfinder:map on #12 turns on its open children, which a relabel does not read — allowed unchecked",
+		]);
+	});
+
+	it("fails open, recorded, where the issue's labels cannot be fetched", () => {
+		expect(
+			verdict("gh issue edit 12 --add-label takes:implement", shared, {
+				fail: true,
+			}),
+		).toBe("allow");
+		expect(readFaults()).toEqual([
+			"could not fetch #12's labels for a relabel — relabel allowed unchecked",
+		]);
+	});
+
+	it("denies an edit adding both labels of a row before any fetch, even on an issue word it cannot read", () => {
+		const call = 'gh issue edit "$N" --add-label kind:spec,takes:implement';
+		expect(readDenyReason(call)).toContain(
+			"This adds a contradicted label pair",
+		);
+		expect(readDenyReason(call)).toContain(SpecWhy);
+		expect(calls).toEqual([]);
+	});
+
+	it("fails open, recorded, on a --remove-label value it cannot read", () => {
+		expect(
+			verdict(
+				'gh issue edit 12 --add-label takes:implement --remove-label "$OLD"',
+				shared,
+				{ labels: { 12: ["kind:spec"] } },
+			),
+		).toBe("allow");
+		expect(readFaults()).toEqual([
+			"could not read a --remove-label value on a gh issue edit — #12's label pair allowed unchecked",
+		]);
+	});
+
+	it("still judges a takes:human body beside a --remove-label it cannot read", () => {
+		expect(
+			verdict(
+				'gh issue edit 12 --add-label takes:human --remove-label "$OLD"',
+				shared,
+				{ body: "Fill the gaps." },
+			),
+		).toBe("deny");
+	});
+
+	it("fails open, recorded, on a view whose labels are not names", () => {
+		expect(
+			verdict("gh issue edit 12 --add-label takes:implement", shared, {
+				labels: { 12: [7 as unknown as string] },
+			}),
+		).toBe("allow");
+		expect(readFaults()).toEqual([
+			"could not fetch #12's labels for a relabel — relabel allowed unchecked",
+		]);
+	});
+
+	it("fetches nothing for a label no row names", () => {
+		expect(verdict("gh issue edit 12 --add-label takes:triage")).toBe("allow");
+		expect(calls).toEqual([]);
+	});
+});
+
 describe("the Close-when limb (#983)", () => {
 	const noClose = "whose body has no **Close when:** line";
 	const act = "**Outside Claude Code:** email the hostel.";
 	const create = (body: string) =>
 		`gh issue create --title x --label takes:human --body '${body}'`;
-	const env = (body: string): Gh => ({ body });
+	const buildEnv = (body: string): Gh => ({ body });
 
 	it("denies a create whose body names the act but not what finishes it", () => {
 		const call = create(act);
@@ -2017,8 +2171,8 @@ describe("the Close-when limb (#983)", () => {
 
 	it("denies a relabel onto a body with no Close-when line, naming the issue", () => {
 		const call = "gh issue edit 12 --add-label takes:human";
-		expect(verdict(call, shared, env(act))).toBe("deny");
-		expect(readDenyReason(call, env(act))).toContain(
+		expect(verdict(call, shared, buildEnv(act))).toBe("deny");
+		expect(readDenyReason(call, buildEnv(act))).toContain(
 			`applies \`takes:human\` to #12 ${noClose}`,
 		);
 	});
@@ -2057,7 +2211,7 @@ describe("the founder-act limb (#1097)", () => {
 	const create = (body: string) =>
 		`cat <<'BODY' | gh issue create --title x --label takes:human --body-file -\n${body}\nBODY`;
 	const relabel = "gh issue edit 12 --add-label takes:human";
-	const env = (body: string): Gh => ({ body });
+	const buildEnv = (body: string): Gh => ({ body });
 	const libVerdict = (body: string) =>
 		outsideLineFault(body)?.fault ??
 		(CLOSE_WHEN_LINE.test(body) ? "pass" : "NO-CLOSE-WHEN");
@@ -2066,7 +2220,7 @@ describe("the founder-act limb (#1097)", () => {
 		expect(libVerdict(body)).toBe(want);
 		for (const [call, e] of [
 			[create(body), {}],
-			[relabel, env(body)],
+			[relabel, buildEnv(body)],
 		] as const) {
 			if (want === "pass") {
 				expect(verdict(call, shared, e)).toBe("allow");
@@ -2084,7 +2238,7 @@ describe("the founder-act limb (#1097)", () => {
 			"**Outside Claude Code:** look up the dorm prices on the Bunkward site.\n**Close when:** done";
 		for (const [call, e] of [
 			[create(body), {}],
-			[relabel, env(body)],
+			[relabel, buildEnv(body)],
 		] as const) {
 			const reason = readDenyReason(call, e);
 			expect(reason).toContain(`The acts are: ${readRuleText("founder-acts")}`);
@@ -2119,7 +2273,7 @@ describe("a session in its own worktree (#4242)", () => {
 	it("refuses an unlabelled create as from the main checkout, latching nothing", () => {
 		const out = runCore(
 			"guard-issue-create-label",
-			toolCall("Bash", {
+			buildToolCall("Bash", {
 				command: 'gh issue create --title "A thing" --body "some prose"',
 			}),
 			{ root: at.main, worktree: at.worktree },

@@ -200,10 +200,10 @@ function readTexts(snap, rels) {
 /**
  * @param {Snapshot} snap
  * @param {string[]} starts
- * @returns {string[]}
+ * @returns {{ ruleFiles: string[], modules: string[] }}
  */
-function readDeeperRuleFiles(snap, starts) {
-	const reached = walkReach(
+function readDeeperReach(snap, starts) {
+	const walked = walkReach(
 		starts,
 		(paths) => {
 			prefetch(snap, paths);
@@ -213,10 +213,10 @@ function readDeeperRuleFiles(snap, starts) {
 	);
 	/** @type {Set<string>} */
 	const files = new Set();
-	for (const rel of reached.keys())
-		if (!starts.includes(rel))
-			for (const file of readLibRuleFiles(snap, rel)) files.add(file);
-	return [...files].sort();
+	const modules = [...walked.keys()].filter((rel) => !starts.includes(rel));
+	for (const rel of modules)
+		for (const file of readLibRuleFiles(snap, rel)) files.add(file);
+	return { ruleFiles: [...files].sort(), modules };
 }
 
 /** @param {[Snapshot, string[]][]} reads */
@@ -431,20 +431,25 @@ function libDirOf(rel) {
 }
 
 /**
+ * @typedef {{ code: string | Buffer, libs: Map<string, string | Buffer | null>,
+ *   ruleFiles: string[], reached: string[] }} Inputs
+ */
+
+/**
  * @param {Snapshot} snap
  * @param {string} rel
- * @returns {{ code: string | Buffer, libs: Map<string, string | Buffer | null>, ruleFiles: string[] } | null}
+ * @returns {Inputs | null}
  */
 function readInputs(snap, rel) {
 	const code = readCode(snap, rel);
 	if (code === null) return null;
 	// #3129
 	const ruleFiles = new Set(ruleFilesOf(rel, code));
-	const libs = rel.endsWith(".js")
+	const { libs, reached } = rel.endsWith(".js")
 		? readComposed(snap, rel, code, ruleFiles)
-		: new Map();
+		: { libs: new Map(), reached: [] };
 	prefetch(snap, ruleFiles);
-	return { code, libs, ruleFiles: [...ruleFiles] };
+	return { code, libs, ruleFiles: [...ruleFiles], reached };
 }
 
 /**
@@ -452,7 +457,7 @@ function readInputs(snap, rel) {
  * @param {string} rel
  * @param {string | Buffer} code
  * @param {Set<string>} ruleFiles
- * @returns {Map<string, string | Buffer | null>}
+ * @returns {Pick<Inputs, "libs" | "reached">}
  */
 function readComposed(snap, rel, code, ruleFiles) {
 	const composed = [
@@ -467,9 +472,9 @@ function readComposed(snap, rel, code, ruleFiles) {
 		if (libCode !== null)
 			for (const file of ruleFilesOf(lib, libCode)) ruleFiles.add(file);
 	}
-	for (const file of readDeeperRuleFiles(snap, [rel, ...composed]))
-		ruleFiles.add(file);
-	return libs;
+	const deeper = readDeeperReach(snap, [rel, ...composed]);
+	for (const file of deeper.ruleFiles) ruleFiles.add(file);
+	return { libs, reached: [MANIFEST_REL, ...deeper.modules] };
 }
 
 /**
@@ -522,7 +527,7 @@ function guardsChangedAt(snapOf, rels) {
 	let readers;
 	return (file) => {
 		if (anchored.has(file)) return [file];
-		if (!isUnder(file, [RULES_DIR]) && !isLibFile(file)) return [];
+		if (!isUnder(file, [RULES_DIR]) && !isReachInput(file)) return [];
 		readers ??= inputReaders(snapOf(), rels);
 		return readers.get(file) ?? [];
 	};
@@ -540,8 +545,11 @@ function inputReaders(snap, rels) {
 	for (const rel of rels) {
 		const inputs = readInputs(snap, rel);
 		for (const file of [
-			...(inputs?.libs.keys() ?? []),
-			...(inputs?.ruleFiles ?? []),
+			...new Set([
+				...(inputs?.libs.keys() ?? []),
+				...(inputs?.ruleFiles ?? []),
+				...(inputs?.reached ?? []),
+			]),
 		])
 			readers.set(file, [...(readers.get(file) ?? []), rel]);
 	}
@@ -552,14 +560,14 @@ function inputReaders(snap, rels) {
  * @param {string} root
  * @param {Record<string, { digest: string }>} guards
  * @param {number} n
- * @param {Pick<CensusReadOpts, "ceiling">} [opts]
+ * @param {Pick<CensusReadOpts, "ceiling"> & { since: string }} opts
  * @returns {string[]}
  */
 function readRowsExpiredByTicket(
 	root,
 	guards,
 	n,
-	{ ceiling = NO_CEILING } = {},
+	{ since, ceiling = NO_CEILING },
 ) {
 	const rels = Object.keys(guards);
 	if (rels.length === 0) return [];
@@ -581,6 +589,8 @@ function readRowsExpiredByTicket(
 		"log",
 		"-E",
 		`--grep=${bareCitationGrep(n)}`,
+		// #5947
+		`--since=${since}`,
 		"--format=%H",
 		"HEAD",
 	])
@@ -593,10 +603,6 @@ function readRowsExpiredByTicket(
 		"--format=%x00%H",
 		"--name-only",
 		...shas,
-		"--",
-		...rels,
-		RULES_DIR,
-		...libDirsOf(rels),
 	]);
 	/** @type {Snapshot | undefined} */
 	let head;
@@ -642,19 +648,7 @@ function readRowsExpiredByTicket(
 }
 
 /** @param {string} file */
-function isLibFile(file) {
-	return (
-		file.endsWith(".js") &&
-		path.posix.basename(path.posix.dirname(file)) === LIB_DIR
-	);
-}
-
-/** @param {string[]} rels */
-function libDirsOf(rels) {
-	const dirs = rels.map(libDirOf).filter((dir) => dir !== null);
-	if (dirs.length > 0) dirs.push(path.posix.dirname(MANIFEST_REL));
-	return [...new Set(dirs)];
-}
+const isReachInput = (file) => file.endsWith(".js") || file === MANIFEST_REL;
 
 /** @param {string} text */
 const hasCensusLine = (text) => hasLine(text, "Census", "\\S");
@@ -662,10 +656,14 @@ const hasCensusLine = (text) => hasLine(text, "Census", "\\S");
 /**
  * @param {string} root
  * @param {number} n
- * @param {Pick<CensusReadOpts, "ceiling">} [opts]
+ * @param {Pick<CensusReadOpts, "ceiling"> & { since: string }} opts
  * @returns {string[]}
  */
 function readExpiredRows(root, n, opts) {
+	if (Number.isNaN(Date.parse(opts.since)))
+		throw new Error(
+			`#${n} gives no creation time to bound its commit walk (${opts.since || "none"})`,
+		);
 	const bytes = readCommittedBytes(root, DEFAULT_ANCHORS, "HEAD", {
 		...opts,
 		disk: false,

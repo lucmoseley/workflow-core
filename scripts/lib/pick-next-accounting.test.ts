@@ -10,11 +10,11 @@ const {
 	summaryOf,
 } = require("./pick-next-accounting.js");
 
-const issue = (number: number, takes: string[] = ["implement"]) => ({
+const buildIssue = (number: number, takes: string[] = ["implement"]) => ({
 	number,
 	takes,
 });
-const graph = (over: Record<string, unknown> = {}) => ({
+const buildGraph = (over: Record<string, unknown> = {}) => ({
 	proposed: [],
 	dropped: [],
 	mergeable: [],
@@ -22,9 +22,9 @@ const graph = (over: Record<string, unknown> = {}) => ({
 	nominated: [],
 	...over,
 });
-const launchState = (over: Record<string, unknown> = {}) => ({
+const buildLaunchState = (over: Record<string, unknown> = {}) => ({
 	frontier: [],
-	graph: graph(),
+	graph: buildGraph(),
 	admission: { freeSlots: 10, admit: true },
 	noCommand: [],
 	retroBundles: [],
@@ -36,9 +36,9 @@ const reasons = (rows: { number: number; reason: string }[]) =>
 describe("why a frontier issue did not launch (#591)", () => {
 	it("cuts the set below the slot count as no admission slot", () => {
 		const rows = notLaunchedOf(
-			launchState({
-				frontier: [1, 2, 3, 4, 5].map((n) => issue(n)),
-				graph: graph({ proposed: [1, 2, 3, 4, 5] }),
+			buildLaunchState({
+				frontier: [1, 2, 3, 4, 5].map((n) => buildIssue(n)),
+				graph: buildGraph({ proposed: [1, 2, 3, 4, 5] }),
 				admission: { freeSlots: 2, admit: true },
 			}),
 		);
@@ -52,9 +52,9 @@ describe("why a frontier issue did not launch (#591)", () => {
 
 	it("gives an issue matching two reasons the earlier one", () => {
 		const rows = notLaunchedOf(
-			launchState({
-				frontier: [issue(1, ["human"])],
-				graph: graph({
+			buildLaunchState({
+				frontier: [buildIssue(1, ["human"])],
+				graph: buildGraph({
 					dropped: [
 						{
 							number: 1,
@@ -73,9 +73,9 @@ describe("why a frontier issue did not launch (#591)", () => {
 
 	it("counts an issue merged into a set member's line as launched", () => {
 		const rows = notLaunchedOf(
-			launchState({
-				frontier: [issue(1), issue(2)],
-				graph: graph({
+			buildLaunchState({
+				frontier: [buildIssue(1), buildIssue(2)],
+				graph: buildGraph({
 					proposed: [1],
 					dropped: [
 						{ number: 2, kind: "clash", with: 1, paths: ["scripts/a.js"] },
@@ -89,9 +89,9 @@ describe("why a frontier issue did not launch (#591)", () => {
 
 	it("lists a dropped issue whose mergeable partner is not the one it clashed with", () => {
 		const rows = notLaunchedOf(
-			launchState({
-				frontier: [issue(1), issue(2), issue(3)],
-				graph: graph({
+			buildLaunchState({
+				frontier: [buildIssue(1), buildIssue(2), buildIssue(3)],
+				graph: buildGraph({
 					proposed: [1, 2],
 					dropped: [
 						{ number: 3, kind: "clash", with: 1, paths: ["scripts/a.js"] },
@@ -114,11 +114,13 @@ describe("why a frontier issue did not launch (#591)", () => {
 			[10, 11, 12, 13, 14],
 			[15, 16, 17, 18],
 		];
-		const frontier = [...bundles.flat(), 30].map((n) => issue(n, ["triage"]));
-		const g = graph({ proposed: [30] });
+		const frontier = [...bundles.flat(), 30].map((n) =>
+			buildIssue(n, ["triage"]),
+		);
+		const g = buildGraph({ proposed: [30] });
 		expect(
 			notLaunchedOf(
-				launchState({
+				buildLaunchState({
 					frontier,
 					graph: g,
 					admission: { freeSlots: 3, admit: true },
@@ -132,9 +134,13 @@ describe("why a frontier issue did not launch (#591)", () => {
 
 describe("the DISPATCHABLE FLOOR (mantahostels#1507)", () => {
 	it("counts proposed members minus takes:human and takes:children", () => {
-		const frontier = [issue(1), issue(2, ["human"]), issue(3, ["children"])];
+		const frontier = [
+			buildIssue(1),
+			buildIssue(2, ["human"]),
+			buildIssue(3, ["children"]),
+		];
 		expect(
-			dispatchableFloorOf(graph({ proposed: [1, 2, 3] }), frontier, []),
+			dispatchableFloorOf(buildGraph({ proposed: [1, 2, 3] }), frontier, []),
 		).toBe(1);
 	});
 });
@@ -171,23 +177,26 @@ describe("the open-issue tally (#591)", () => {
 
 describe("the band no command opens (mantahostels#1626)", () => {
 	it("counts a takes:human issue, which no /-command opens", () => {
-		const r = noCommandOf([issue(1), issue(2, ["human"])], new Map());
+		const r = noCommandOf([buildIssue(1), buildIssue(2, ["human"])], new Map());
 		expect(r.noCommand.map((i: { number: number }) => i.number)).toEqual([2]);
 	});
 
 	it("names no rotted container where the band is takes:human alone", () => {
-		const r = noCommandOf([issue(1), issue(2, ["human"])], new Map());
+		const r = noCommandOf([buildIssue(1), buildIssue(2, ["human"])], new Map());
 		expect(r.rottedContainers).toEqual([]);
 	});
 
 	it("counts a takes:children container whose last child has closed", () => {
-		const r = noCommandOf([issue(1), issue(2, ["children"])], new Map());
+		const r = noCommandOf(
+			[buildIssue(1), buildIssue(2, ["children"])],
+			new Map(),
+		);
 		expect(r.noCommand.map((i: { number: number }) => i.number)).toEqual([2]);
 		expect(r.rottedContainers).toEqual([2]);
 	});
 
 	it("counts nothing for a container still holding an open child", () => {
-		const r = noCommandOf([issue(1, ["children"])], new Map([[1, 1]]));
+		const r = noCommandOf([buildIssue(1, ["children"])], new Map([[1, 1]]));
 		expect(r).toEqual({ noCommand: [], rottedContainers: [] });
 	});
 });
@@ -201,7 +210,7 @@ describe("the §6 summary (mantahostels#1001)", () => {
 			admission: { admit: true, freeSlots: 1 },
 			reclaimable: { ok: true, count: 0 },
 			cacheState: { warm: [], provisional: [], cold: [] },
-			graph: graph(),
+			graph: buildGraph(),
 			degraded: [],
 			dispatched: { why: null },
 			stranded: { ok: true, stranded: 0, carrying: null, strandedWorktrees: 0 },
@@ -212,9 +221,9 @@ describe("the §6 summary (mantahostels#1001)", () => {
 
 	it("names the frontier issues whose takes: label is missing or doubled", () => {
 		const frontier = [
-			issue(1, []),
-			issue(2, ["implement", "triage"]),
-			issue(3),
+			buildIssue(1, []),
+			buildIssue(2, ["implement", "triage"]),
+			buildIssue(3),
 		];
 		expect(run({ frontier, shown: frontier }).labelDefects).toEqual([
 			{ number: 1, takes: [] },
@@ -223,18 +232,18 @@ describe("the §6 summary (mantahostels#1001)", () => {
 	});
 
 	it("reports a label defect on a frontier issue --limit cut from the table (mantahostels#3363)", () => {
-		const frontier = [issue(1), issue(2, [])];
+		const frontier = [buildIssue(1), buildIssue(2, [])];
 		const s = run({ frontier, shown: frontier.slice(0, 1) });
 		expect(s.shown).toBe(1);
 		expect(s.labelDefects).toEqual([{ number: 2, takes: [] }]);
 	});
 
 	it("gives each proposed member the takes: value and write-set §6's line needs", () => {
-		const frontier = [issue(1)];
+		const frontier = [buildIssue(1)];
 		const s = run({
 			frontier,
 			shown: frontier,
-			graph: graph({
+			graph: buildGraph({
 				proposed: [1],
 				candidates: [{ number: 1, writeSet: ["scripts/a.js"] }],
 			}),
@@ -245,11 +254,11 @@ describe("the §6 summary (mantahostels#1001)", () => {
 	});
 
 	it("gives a proposed member its takes: value even below the --limit cut (mantahostels#3363)", () => {
-		const frontier = [issue(1), issue(2, ["to-spec"])];
+		const frontier = [buildIssue(1), buildIssue(2, ["to-spec"])];
 		const s = run({
 			frontier,
 			shown: frontier.slice(0, 1),
-			graph: graph({
+			graph: buildGraph({
 				proposed: [1, 2],
 				candidates: [
 					{ number: 1, writeSet: ["scripts/a.js"] },
@@ -272,7 +281,7 @@ describe("the §6 summary (mantahostels#1001)", () => {
 });
 
 describe("the NOT PROPOSED lines (#4382)", () => {
-	const row = (number: number, reason: string, detail: object) => ({
+	const buildRow = (number: number, reason: string, detail: object) => ({
 		number,
 		reason,
 		detail,
@@ -280,8 +289,8 @@ describe("the NOT PROPOSED lines (#4382)", () => {
 
 	it("prints a no-admission-slot row's slot count, or unknown where admission read none", () => {
 		const out = notProposedLines([
-			row(3, "no admission slot", { slots: 2, freeSlots: 2 }),
-			row(4, "no admission slot", { slots: 1, freeSlots: null }),
+			buildRow(3, "no admission slot", { slots: 2, freeSlots: 2 }),
+			buildRow(4, "no admission slot", { slots: 1, freeSlots: null }),
 		]);
 		expect(out).toContain("    #3  2 slot(s), as of this run");
 		expect(out).toContain("    #4  free slots unknown, as of this run");
@@ -289,9 +298,9 @@ describe("the NOT PROPOSED lines (#4382)", () => {
 
 	it("caps the printed block, grouped by reason in precedence order", () => {
 		const rows = [
-			row(99, "no admission slot", { slots: 0, freeSlots: 0 }),
+			buildRow(99, "no admission slot", { slots: 0, freeSlots: 0 }),
 			...Array.from({ length: 25 }, (_, n) =>
-				row(n + 1, "no command", { takes: ["human"] }),
+				buildRow(n + 1, "no command", { takes: ["human"] }),
 			),
 		];
 		const out = notProposedLines(rows);
@@ -307,7 +316,7 @@ describe("the NOT PROPOSED lines (#4382)", () => {
 	it("prints none where every frontier issue is in the set", () => {
 		expect(notProposedLines([]).slice(1)).toEqual(["  none"]);
 		expect(
-			notProposedLines([row(1, "no command", { takes: [] })]),
+			notProposedLines([buildRow(1, "no command", { takes: [] })]),
 		).not.toContain("  none");
 	});
 });

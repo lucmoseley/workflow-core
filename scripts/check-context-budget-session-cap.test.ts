@@ -1130,7 +1130,7 @@ describe("rule text a hook hands over after its call (#2144)", () => {
 		fragment("rule-failed", 400);
 		write("scripts/post-latched.js", latched("rule-written"));
 		write("scripts/post-unlatched.js", unlatched("rule-failed"));
-		const hook = (matcher: string, script: string) => ({
+		const buildHook = (matcher: string, script: string) => ({
 			matcher,
 			hooks: [{ command: `"$CLAUDE_PROJECT_DIR"/scripts/${script}` }],
 		});
@@ -1138,8 +1138,8 @@ describe("rule text a hook hands over after its call (#2144)", () => {
 			{},
 			JSON.stringify({
 				hooks: {
-					PostToolUse: [hook("Write|Edit", "post-latched.js")],
-					PostToolUseFailure: [hook("Bash", "post-unlatched.js")],
+					PostToolUse: [buildHook("Write|Edit", "post-latched.js")],
+					PostToolUseFailure: [buildHook("Bash", "post-unlatched.js")],
 				},
 			}),
 		);

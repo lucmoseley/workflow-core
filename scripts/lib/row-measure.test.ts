@@ -192,7 +192,7 @@ describe("summarise", () => {
 	});
 });
 
-const recordedRun = (root: string, steadiness = watched(root)) => ({
+const buildRecordedRun = (root: string, steadiness = watched(root)) => ({
 	sha: "s",
 	at: "2026-11-12T00:00:00Z",
 	tree: null,
@@ -216,7 +216,7 @@ describe("keepRun and readKept", () => {
 		const keep = path.join(tmp, "keep");
 		fs.mkdirSync(root);
 		fs.mkdirSync(keep);
-		const recorded = recordedRun(root);
+		const recorded = buildRecordedRun(root);
 		keepRun(logDir(), recorded, {
 			env: { [KEEP_ENV]: keep },
 			err: quiet,
@@ -234,7 +234,7 @@ describe("keepRun and readKept", () => {
 		const keep = path.join(tmp, "keep");
 		fs.mkdirSync(keep);
 		const dir = logDir();
-		keepRun(dir, recordedRun(tmp), { env: {}, err: quiet });
+		keepRun(dir, buildRecordedRun(tmp), { env: {}, err: quiet });
 		keepRun(dir, null, { env: { [KEEP_ENV]: keep }, err: quiet });
 		expect(readKept(keep)).toEqual([]);
 	});
@@ -243,7 +243,7 @@ describe("keepRun and readKept", () => {
 		const keep = path.join(tmp, "keep");
 		fs.mkdirSync(keep);
 		const said: string[] = [];
-		keepRun(logDir(), recordedRun(tmp), {
+		keepRun(logDir(), buildRecordedRun(tmp), {
 			env: { [KEEP_ENV]: keep },
 			err: { write: (s: string) => said.push(s) },
 		});
@@ -273,7 +273,7 @@ describe("movedSince", () => {
 		const repo = tracked.instantiate(path.join(tmp, "repo"));
 		const keep = path.join(tmp, "keep");
 		fs.mkdirSync(keep);
-		keepRun(logDir(), recordedRun(repo), {
+		keepRun(logDir(), buildRecordedRun(repo), {
 			env: { [KEEP_ENV]: keep },
 			err: quiet,
 		});

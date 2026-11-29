@@ -15,7 +15,7 @@ const { runChecker, startChecker } = require("./checker-run.js");
 const { parseEnvelope } = require("./check-envelope.js");
 
 const sb = freshSandbox();
-const { runEnv, seed, wfc } = morningReviewFixture(
+const { buildRunEnv, seed, wfc } = morningReviewFixture(
 	sb,
 	path.resolve(__dirname, "..", "file-morning-review.js"),
 );
@@ -70,7 +70,7 @@ it.each([
 	"$name prints an envelope of the fake's shape and outcome",
 	async ({ script, run, env, envelope }) => {
 		seed([]);
-		for (const [key, value] of Object.entries({ ...runEnv(), ...env() }))
+		for (const [key, value] of Object.entries({ ...buildRunEnv(), ...env() }))
 			if (value !== undefined && process.env[key] !== value)
 				vi.stubEnv(key, value);
 		const real = await run();

@@ -17,7 +17,12 @@ afterEach(() => {
 	fs.rmSync(root, { recursive: true, force: true });
 });
 
-const rec = (at: string, session: string, warm: number[], cold: number[]) => ({
+const buildRec = (
+	at: string,
+	session: string,
+	warm: number[],
+	cold: number[],
+) => ({
 	at,
 	frontier: warm.length + cold.length,
 	warm: warm.length,
@@ -52,12 +57,12 @@ const report = (...args: string[]) => {
 	return r.out;
 };
 
-const line = (
+const buildLine = (
 	i: number,
 	{ frontier, warm }: { frontier: number; warm: number },
 	rest: Record<string, unknown> = {},
 ) => ({
-	...rec(
+	...buildRec(
 		new Date(Date.parse("2026-08-01T00:00:00Z") + i * 3_600_000).toISOString(),
 		"s",
 		Array.from({ length: warm }, (_, k) => i * 1000 + k),
@@ -70,18 +75,18 @@ const line = (
 });
 
 const runs = (n: number, frontier: number, warm: number) =>
-	Array.from({ length: n }, (_, i) => line(i, { frontier, warm }));
+	Array.from({ length: n }, (_, i) => buildLine(i, { frontier, warm }));
 
 const spread = (
 	n: number,
 	a: { frontier: number; warm: number },
 	b: { frontier: number; warm: number },
-) => Array.from({ length: n }, (_, i) => line(i, i % 2 ? b : a));
+) => Array.from({ length: n }, (_, i) => buildLine(i, i % 2 ? b : a));
 
 describe("reporting the collapsed duplicates", () => {
 	const dupPair = [
-		rec("2026-08-19T08:14:08.000Z", "s1", [1, 2], [3, 4]),
-		rec("2026-08-19T08:14:50.000Z", "s1", [1, 2], [3, 4]),
+		buildRec("2026-08-19T08:14:08.000Z", "s1", [1, 2], [3, 4]),
+		buildRec("2026-08-19T08:14:50.000Z", "s1", [1, 2], [3, 4]),
 	];
 
 	it("says how many lines were collapsed, so the exclusion is not silent", () => {
@@ -147,8 +152,8 @@ describe("reporting a run that carried no fraction", () => {
 	const runRows = (out: string) =>
 		out.slice(out.indexOf("RUNS (oldest first)")).split("\n").slice(1);
 
-	const empty = rec("2026-08-19T09:00:00.000Z", "s1", [], []);
-	const real = rec("2026-08-19T09:30:00.000Z", "s1", [1, 2], [3]);
+	const empty = buildRec("2026-08-19T09:00:00.000Z", "s1", [], []);
+	const real = buildRec("2026-08-19T09:30:00.000Z", "s1", [1, 2], [3]);
 
 	it("marks it apart from a duplicate under --runs, not as counted", () => {
 		write([empty, real]);
@@ -266,22 +271,22 @@ describe("the interval the verdict is judged on", () => {
 describe("what the report qualifies", () => {
 	it("pools over the tickets, not over the runs", () => {
 		write([
-			line(0, { frontier: 100, warm: 50 }),
-			line(1, { frontier: 2, warm: 2 }),
+			buildLine(0, { frontier: 100, warm: 50 }),
+			buildLine(1, { frontier: 2, warm: 2 }),
 		]);
 		expect(report()).toContain("pooled        51.0%  (52 warm of 102");
 	});
 
 	it("shows no cause share where nothing was cold", () => {
-		write([line(0, { frontier: 10, warm: 10 })]);
+		write([buildLine(0, { frontier: 10, warm: 10 })]);
 		expect(report()).toContain("never derived  0 (—)");
 	});
 
 	it("labels the header as entries over distinct tickets, not as tickets alone (mantahostels#1428)", () => {
 		write([
-			line(0, { frontier: 10, warm: 8 }, { session: "s1" }),
+			buildLine(0, { frontier: 10, warm: 8 }, { session: "s1" }),
 			{
-				...line(0, { frontier: 10, warm: 8 }, { session: "s2" }),
+				...buildLine(0, { frontier: 10, warm: 8 }, { session: "s2" }),
 				coldNumbers: [
 					{ n: 9, state: "never" },
 					{ n: 1001, state: "never" },
@@ -294,7 +299,7 @@ describe("what the report qualifies", () => {
 	});
 
 	it("says when a collapse could not be attributed to any session", () => {
-		const first = line(0, { frontier: 10, warm: 5 }, { session: null });
+		const first = buildLine(0, { frontier: 10, warm: 5 }, { session: null });
 		write([
 			first,
 			{ ...first, at: new Date(Date.parse(first.at) + 60_000).toISOString() },
@@ -303,22 +308,22 @@ describe("what the report qualifies", () => {
 	});
 
 	it("flags a degraded run, whose fraction is over a smaller frontier", () => {
-		write([line(0, { frontier: 10, warm: 5 }, { degraded: 1 })]);
+		write([buildLine(0, { frontier: 10, warm: 5 }, { degraded: 1 })]);
 		expect(report()).toContain("1 of these runs was degraded");
 	});
 
 	it("flags warm hits that never got the rename check", () => {
-		write([line(0, { frontier: 10, warm: 5 }, { unrevalidatedWarm: 2 })]);
+		write([buildLine(0, { frontier: 10, warm: 5 }, { unrevalidatedWarm: 2 })]);
 		expect(report()).toContain("2 warm hit(s) skipped the rename check");
 	});
 
 	it("counts a line it could not read rather than dropping it silently", () => {
-		write([line(0, { frontier: 10, warm: 5 }), "{not json", '{"at":"x"}']);
+		write([buildLine(0, { frontier: 10, warm: 5 }), "{not json", '{"at":"x"}']);
 		expect(report()).toContain("2 unreadable line(s) skipped");
 	});
 
 	it("marks each line's duplicate status in --json --runs", () => {
-		const first = line(0, { frontier: 10, warm: 5 });
+		const first = buildLine(0, { frontier: 10, warm: 5 });
 		write([
 			first,
 			{ ...first, at: new Date(Date.parse(first.at) + 300_000).toISOString() },
@@ -334,7 +339,7 @@ describe("what the report qualifies", () => {
 describe("the covered fraction's own floor (mantahostels#1054)", () => {
 	const prewarmed = (n: number) =>
 		Array.from({ length: n }, (_, i) => ({
-			...line(i, { frontier: 4, warm: 2 }),
+			...buildLine(i, { frontier: 4, warm: 2 }),
 			provisional: 2,
 			provisionalNumbers: [i * 1000 + 900, i * 1000 + 901],
 		}));
@@ -376,7 +381,7 @@ describe("the two sides of the pre-warming change (mantahostels#1054)", () => {
 		write([
 			...runs(2, 4, 2),
 			{
-				...line(2, { frontier: 4, warm: 1 }),
+				...buildLine(2, { frontier: 4, warm: 1 }),
 				provisional: 2,
 				provisionalNumbers: [2901, 2902],
 			},
@@ -396,7 +401,7 @@ describe("the two sides of the pre-warming change (mantahostels#1054)", () => {
 		write([
 			...runs(2, 4, 2),
 			{
-				...rec(t(2), "s", [50], [2001, 2002, 2003]),
+				...buildRec(t(2), "s", [50], [2001, 2002, 2003]),
 				provisional: 2,
 				provisionalNumbers: [2901, 2902],
 				unrevalidatedWarm: 0,
@@ -404,7 +409,7 @@ describe("the two sides of the pre-warming change (mantahostels#1054)", () => {
 				putsSinceLastRun: 0,
 			},
 			{
-				...rec(t(3), "s2", [60], [2001]),
+				...buildRec(t(3), "s2", [60], [2001]),
 				provisional: 2,
 				provisionalNumbers: [2901, 2902],
 				unrevalidatedWarm: 0,
@@ -421,7 +426,7 @@ describe("the two sides of the pre-warming change (mantahostels#1054)", () => {
 		write([
 			...runs(2, 4, 2),
 			{
-				...line(2, { frontier: 4, warm: 1 }),
+				...buildLine(2, { frontier: 4, warm: 1 }),
 				at: "not-a-date",
 				provisional: 2,
 				provisionalNumbers: [2901, 2902],
@@ -436,7 +441,7 @@ describe("the two sides of the pre-warming change (mantahostels#1054)", () => {
 describe("the verdict when the log spans the pre-warming split (mantahostels#1327)", () => {
 	const afterFixture = (n: number, warm: number, provisional: number) =>
 		Array.from({ length: n }, (_, k) => ({
-			...line(2 + k, { frontier: 4, warm }),
+			...buildLine(2 + k, { frontier: 4, warm }),
 			provisional,
 			provisionalNumbers: Array.from(
 				{ length: provisional },
@@ -488,7 +493,7 @@ describe("the verdict when the log spans the pre-warming split (mantahostels#132
 		write([
 			...runs(2, 4, 2),
 			...Array.from({ length: 10 }, (_, k) => ({
-				...line(2 + k, { frontier: 4, warm: 0 }),
+				...buildLine(2 + k, { frontier: 4, warm: 0 }),
 				provisional: k % 2 ? 3 : 1,
 				provisionalNumbers: [(2 + k) * 1000 + 900],
 			})),

@@ -15,10 +15,10 @@ import { writeClaudeStub } from "./lib/claude-stub";
 import { spawnLoopHolder } from "./lib/refill-loop-testkit";
 import { runInProcess } from "./lib/run-in-process";
 import {
-	founderRow,
+	buildFounderRow,
+	buildSyntheticRow,
 	STOP_AT,
 	stoppedRows,
-	syntheticRow,
 } from "./lib/synthetic-stop-fixture";
 
 const SCRIPT = path.join(__dirname, "check-ghost-jobs.js");
@@ -764,21 +764,21 @@ describe("SYNTHETIC-STOP — ended by the harness on a synthetic reply (#5324)",
 	});
 
 	it("stays silent once a turn row follows the stop", () => {
-		syntheticJob([...stoppedRows(ago(30)), founderRow("go on", ago(20))]);
+		syntheticJob([...stoppedRows(ago(30)), buildFounderRow("go on", ago(20))]);
 		expect(run().out).not.toContain("SYNTHETIC-STOP");
 	});
 
 	it("stays silent on an API-error or a limit record of the same shape", () => {
 		syntheticJob([
 			...stoppedRows(ago(40)).slice(0, -1),
-			syntheticRow(ago(30), "No response requested.", {
+			buildSyntheticRow(ago(30), "No response requested.", {
 				isApiErrorMessage: true,
 			}),
 		]);
 		expect(run().out).not.toContain("SYNTHETIC-STOP");
 		syntheticJob([
 			...stoppedRows(ago(40)).slice(0, -1),
-			syntheticRow(ago(30), "You've hit your session limit"),
+			buildSyntheticRow(ago(30), "You've hit your session limit"),
 		]);
 		expect(run().out).not.toContain("SYNTHETIC-STOP");
 	});
@@ -810,8 +810,8 @@ describe("SYNTHETIC-STOP — ended by the harness on a synthetic reply (#5324)",
 		expect(run("--notify").out).not.toContain("SYNTHETIC-STOP");
 		syntheticJob([
 			...stoppedRows(ago(60)),
-			founderRow("go on", ago(50)),
-			syntheticRow(ago(15)),
+			buildFounderRow("go on", ago(50)),
+			buildSyntheticRow(ago(15)),
 		]);
 		expect(run("--notify").out).toContain("SYNTHETIC-STOP");
 	});

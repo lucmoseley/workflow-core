@@ -2,7 +2,7 @@
 
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { arbiterCli, freshSandbox, live } from "./arbiter-testkit";
+import { buildArbiterCli, freshSandbox, live } from "./arbiter-testkit";
 import { claimDataFile, parseCliArgs } from "./doc-map-generator";
 import { restoreStderr, spyStderr } from "./write-fd-testkit";
 
@@ -50,7 +50,9 @@ describe("claimDataFile", () => {
 		vi.stubEnv("CLAUDE_CODE_SESSION_ID", "map-writer");
 		const file = path.join(sb.repo, "docs/doc-map-classes.json");
 		live(sb, "map-holder");
-		expect(arbiterCli(sb).cli(["claim", file, "map-holder"]).status).toBe(0);
+		expect(buildArbiterCli(sb).cli(["claim", file, "map-holder"]).status).toBe(
+			0,
+		);
 		const write = spyStderr();
 		const result = claimDataFile(file);
 		restoreStderr();

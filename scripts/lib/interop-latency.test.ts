@@ -59,7 +59,7 @@ function judge(readings: (Reading | null)[], { lands = true } = {}) {
 }
 
 const fast = { s: 0.04, expired: false };
-const slow = (s: number) => ({ s, expired: false });
+const buildSlow = (s: number) => ({ s, expired: false });
 
 describe("judgeBridge", () => {
 	it("reads a fast first query OK, making no second", () => {
@@ -73,14 +73,14 @@ describe("judgeBridge", () => {
 	});
 
 	it("reads one slow query then a fast one as §9's vsock stall, not DEGRADED", () => {
-		const { verdict, records } = judge([slow(10.06), fast]);
+		const { verdict, records } = judge([buildSlow(10.06), fast]);
 		expect(verdict.state).toBe("OK");
 		expect(verdict.okLine).toContain("after one slow query (10.06 s)");
 		expect(records).toEqual([]);
 	});
 
 	it("reads two slow queries DEGRADED and records one line of latencies and evidence", () => {
-		const { verdict, records } = judge([slow(3.9), slow(7.4)]);
+		const { verdict, records } = judge([buildSlow(3.9), buildSlow(7.4)]);
 		expect(verdict).toMatchObject({
 			state: "DEGRADED",
 			latenciesS: [3.9, 7.4],
@@ -111,7 +111,7 @@ describe("judgeBridge", () => {
 	});
 
 	it("names a record that would not write", () => {
-		const { verdict } = judge([slow(4), slow(4)], { lands: false });
+		const { verdict } = judge([buildSlow(4), buildSlow(4)], { lands: false });
 		expect((verdict.warning as string[]).join("\n")).toContain(
 			"The evidence record would not write",
 		);

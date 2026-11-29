@@ -249,10 +249,7 @@
 			"id": "test",
 			"lines": [
 				"the declared test command is RED",
-				{
-					"text": "before the suite gave a verdict, so this commit is refused.",
-					"sites": 2
-				}
+				"before the suite gave a verdict, so this commit is refused."
 			]
 		},
 		{

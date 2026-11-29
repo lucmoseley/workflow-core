@@ -188,5 +188,4 @@ module.exports = {
 	dropContentRef,
 	pinContent,
 	recordContent,
-	readRegionHash,
 };

@@ -71,7 +71,7 @@ const readCalls = () => {
 	return fs.existsSync(at) ? fs.readFileSync(at, "utf8").trim() : "";
 };
 
-const issue = (state: string, comments?: unknown[]) => ({
+const buildIssue = (state: string, comments?: unknown[]) => ({
 	__typename: "Issue",
 	state,
 	...(comments ? { comments: { nodes: comments } } : {}),
@@ -147,14 +147,14 @@ describe("where the block is owed", () => {
 	});
 
 	it("checks a stray block in an interactive session, without asking for a tail", () => {
-		serve({ r0: { n31: issue("CLOSED") } });
+		serve({ r0: { n31: buildIssue("CLOSED") } });
 		expect(run(`Done.\n\n${ITEM}`, { job: false })).toContain("is closed");
-		serve({ r0: { n31: issue("OPEN") } });
+		serve({ r0: { n31: buildIssue("OPEN") } });
 		expect(run(`Done.\n\n${ITEM}`, { job: false })).toBe("");
 	});
 
 	it("passes a block and tail that agree, and reads the message off the transcript", () => {
-		serve({ r0: { n31: issue("OPEN") } });
+		serve({ r0: { n31: buildIssue("OPEN") } });
 		expect(run(RESULT)).toBe("");
 		const t = path.join(dir, "t.jsonl");
 		const r = transcriptRecords("2026-10-09T00:00:00Z");
@@ -172,7 +172,7 @@ describe("where the block is owed", () => {
 
 describe("the shape", () => {
 	it("refuses a block below the status line, naming where it belongs", () => {
-		serve({ r0: { n31: issue("OPEN") } });
+		serve({ r0: { n31: buildIssue("OPEN") } });
 		const reason = run(`Done.\n\nresult: done — waits on you: #31\n\n${ITEM}`);
 		expect(reason).toContain("sits below the status line");
 		expect(reason).toContain("It sits directly above the status line");
@@ -184,7 +184,7 @@ describe("the shape", () => {
 				"waits on you:\n- send the reply\n\nresult: done — waits on you: #31",
 			),
 		).toContain("an item starts with its issue");
-		serve({ r0: { n31: issue("OPEN") } });
+		serve({ r0: { n31: buildIssue("OPEN") } });
 		expect(
 			run(
 				`${ITEM}\nAlso the tests are green.\n\nresult: done — waits on you: #31`,
@@ -213,7 +213,7 @@ describe("the shape", () => {
 	});
 
 	it("refuses an item on the header line, and `nothing` below it, naming the passing shape for each", () => {
-		serve({ r0: { n31: issue("OPEN") } });
+		serve({ r0: { n31: buildIssue("OPEN") } });
 		expect(
 			run("waits on you: - #31 (x)\n\nresult: done — waits on you: #31"),
 		).toContain("each item goes below it, one per line");
@@ -224,7 +224,9 @@ describe("the shape", () => {
 });
 
 describe("the status-line tail", () => {
-	beforeEach(() => serve({ r0: { n31: issue("OPEN"), n32: issue("OPEN") } }));
+	beforeEach(() =>
+		serve({ r0: { n31: buildIssue("OPEN"), n32: buildIssue("OPEN") } }),
+	);
 
 	it("refuses a missing tail, naming the two tail forms", () => {
 		expect(run(`${ITEM}\n\nresult: done`)).toContain(
@@ -288,7 +290,7 @@ describe("the open-check", () => {
 	it.each([
 		[
 			"a closed issue, the ticket just closed among them",
-			{ n31: issue("CLOSED") },
+			{ n31: buildIssue("CLOSED") },
 			"is closed",
 		],
 		[
@@ -327,14 +329,14 @@ describe("the counter", () => {
 
 describe("the posted round", () => {
 	it("passes where a cited issue this session claims holds the round among its newest comments", () => {
-		serve({ r0: { n31: issue("OPEN", [POSTED]) } });
+		serve({ r0: { n31: buildIssue("OPEN", [POSTED]) } });
 		claim(31);
 		expect(run(NEEDS_INPUT)).toBe("");
 		expect(readCalls()).toContain("comments(last: 5)");
 	});
 
 	it("refuses a round on an issue no session claims, naming claim-issue.js for it (#1066)", () => {
-		serve({ r0: { n31: issue("OPEN", [POSTED]) } });
+		serve({ r0: { n31: buildIssue("OPEN", [POSTED]) } });
 		const reason = run(NEEDS_INPUT);
 		expect(reason).toContain(
 			"round sits on #31, which this session holds no claim on",
@@ -349,7 +351,7 @@ describe("the posted round", () => {
 			path.join(dir, ".claude", "workflow-core.json"),
 			JSON.stringify({ tracker: "O/Here" }),
 		);
-		serve({ r0: { n31: issue("OPEN", [POSTED]) } });
+		serve({ r0: { n31: buildIssue("OPEN", [POSTED]) } });
 		expect(run(NEEDS_INPUT)).toContain(
 			`\`node ${coreFile("scripts/claim-issue.js")} 31\``,
 		);
@@ -358,7 +360,7 @@ describe("the posted round", () => {
 	});
 
 	it("refuses a round on an issue only another session claims, offering the claim-issue.js command as the way out", () => {
-		serve({ r0: { n31: issue("OPEN", [POSTED]) } });
+		serve({ r0: { n31: buildIssue("OPEN", [POSTED]) } });
 		claim(31, `${sid}-other`);
 		expect(run(NEEDS_INPUT)).toContain(
 			`\`node ${coreFile("scripts/claim-issue.js")} 31\``,
@@ -367,7 +369,10 @@ describe("the posted round", () => {
 
 	it("passes where any one of several issues holding the round is claimed", () => {
 		serve({
-			r0: { n31: issue("OPEN", [POSTED]), n32: issue("OPEN", [POSTED]) },
+			r0: {
+				n31: buildIssue("OPEN", [POSTED]),
+				n32: buildIssue("OPEN", [POSTED]),
+			},
 		});
 		claim(32);
 		expect(
@@ -381,16 +386,16 @@ describe("the posted round", () => {
 	});
 
 	it("passes a round on an issue outside the tracker, which claim-issue.js cannot claim", () => {
-		serve({ r0: { n31: issue("OPEN", [POSTED]) } });
+		serve({ r0: { n31: buildIssue("OPEN", [POSTED]) } });
 		expect(run(NEEDS_INPUT.replaceAll("#31", "elsewhere/repo#31"))).toBe("");
 	});
 
 	it("refuses where no cited issue holds it, naming the round to post", () => {
-		serve({ r0: { n31: issue("OPEN", []) } });
+		serve({ r0: { n31: buildIssue("OPEN", []) } });
 		const reason = run(NEEDS_INPUT);
 		expect(reason).toContain("no issue the block cites holds it");
 		expect(reason).toContain("`❓ **Q1** Which parser ships first?`");
-		serve({ r0: { n31: issue("OPEN", []) } });
+		serve({ r0: { n31: buildIssue("OPEN", []) } });
 		expect(
 			run(NEEDS_INPUT.replace("**Q1**", "**Q2**"), { sid: `${sid}-q2` }),
 		).toContain("(answer Q2, round posted on the issue)");
@@ -399,7 +404,7 @@ describe("the posted round", () => {
 	it("refuses a posted round with another question's title", () => {
 		serve({
 			r0: {
-				n31: issue("OPEN", [
+				n31: buildIssue("OPEN", [
 					{ ...POSTED, body: "❓ **Q1** Which release first?" },
 				]),
 			},
@@ -416,7 +421,7 @@ describe("the posted round", () => {
 	});
 
 	it("asks for no comments at a `result:` ending", () => {
-		serve({ r0: { n31: issue("OPEN") } });
+		serve({ r0: { n31: buildIssue("OPEN") } });
 		run(RESULT);
 		expect(readCalls()).not.toContain("comments");
 	});
@@ -426,7 +431,9 @@ describe("the hand-off on a posted round (#2391)", () => {
 	const withHandOff = (handOff: string, opts: Partial<StopRun> = {}) => {
 		serve({
 			r0: {
-				n31: issue("OPEN", [{ ...POSTED, body: `${ROUND}\n\n${handOff}` }]),
+				n31: buildIssue("OPEN", [
+					{ ...POSTED, body: `${ROUND}\n\n${handOff}` },
+				]),
 			},
 		});
 		claim(31, opts.sid ?? sid);
@@ -543,7 +550,7 @@ describe("the hand-off on a posted round (#2391)", () => {
 	it("judges the newest comment holding the round, not an older one", () => {
 		serve({
 			r0: {
-				n31: issue("OPEN", [
+				n31: buildIssue("OPEN", [
 					POSTED,
 					{
 						...POSTED,
@@ -586,7 +593,7 @@ describe("the hand-off on a park that asks no round (#2849)", () => {
 		"Q1 on #31 still stands.\n\nwaits on you:\n- #31 (answer Q1, round posted on the issue)\n\nneeds input: answer Q1 on #31 — waits on you: #31";
 	const handoverPark =
 		"Run `! npm run deploy` and send back its last line.\n\nwaits on you:\n- #31 (run the deploy, send back its output)\n\nneeds input: run the deploy — waits on you: #31";
-	const comment = (body: string, createdAt = "2026-10-09T00:00:00Z") => ({
+	const buildComment = (body: string, createdAt = "2026-10-09T00:00:00Z") => ({
 		...POSTED,
 		body,
 		createdAt,
@@ -601,7 +608,7 @@ describe("the hand-off on a park that asks no round (#2849)", () => {
 		["hand-over", handoverPark, deployHandOff],
 	] as const) {
 		it(`refuses a ${park} park whose cited issue carries no hand-off`, () => {
-			serve({ r0: { n31: issue("OPEN", [comment(ROUND)]) } });
+			serve({ r0: { n31: buildIssue("OPEN", [buildComment(ROUND)]) } });
 			const reason = run(message);
 			expect(reason).toContain(
 				"park leaves no well-formed hand-off on its ticket",
@@ -612,7 +619,11 @@ describe("the hand-off on a park that asks no round (#2849)", () => {
 		});
 
 		it(`passes a ${park} park whose cited issue carries a well-formed hand-off`, () => {
-			serve({ r0: { n31: issue("OPEN", [comment(`Parked.\n\n${handOff}`)]) } });
+			serve({
+				r0: {
+					n31: buildIssue("OPEN", [buildComment(`Parked.\n\n${handOff}`)]),
+				},
+			});
 			expect(run(message)).toBe("");
 		});
 	}
@@ -632,8 +643,8 @@ describe("the hand-off on a park that asks no round (#2849)", () => {
 		it("refuses a hand-off posted before this session began, naming both times", () => {
 			serve({
 				r0: {
-					n31: issue("OPEN", [
-						comment(`Parked.\n\n${deployHandOff}`, "2026-10-08T09:00:00Z"),
+					n31: buildIssue("OPEN", [
+						buildComment(`Parked.\n\n${deployHandOff}`, "2026-10-08T09:00:00Z"),
 					]),
 				},
 			});
@@ -649,8 +660,8 @@ describe("the hand-off on a park that asks no round (#2849)", () => {
 		it("passes a hand-off posted in the second this session began", () => {
 			serve({
 				r0: {
-					n31: issue("OPEN", [
-						comment(`Parked.\n\n${deployHandOff}`, "2026-10-09T12:00:01Z"),
+					n31: buildIssue("OPEN", [
+						buildComment(`Parked.\n\n${deployHandOff}`, "2026-10-09T12:00:01Z"),
 					]),
 				},
 			});
@@ -660,8 +671,8 @@ describe("the hand-off on a park that asks no round (#2849)", () => {
 		const handOffAt = (createdAt: string) =>
 			serve({
 				r0: {
-					n31: issue("OPEN", [
-						comment(`Parked.\n\n${deployHandOff}`, createdAt),
+					n31: buildIssue("OPEN", [
+						buildComment(`Parked.\n\n${deployHandOff}`, createdAt),
 					]),
 				},
 			});
@@ -824,7 +835,7 @@ describe("the hand-off on a park that asks no round (#2849)", () => {
 			};
 			const woken = (...since: string[]) => wokenBy(PARKED_PROMPT, ...since);
 			const roundAt = (createdAt: string) =>
-				serve({ r0: { n31: issue("OPEN", [{ ...POSTED, createdAt }]) } });
+				serve({ r0: { n31: buildIssue("OPEN", [{ ...POSTED, createdAt }]) } });
 			const runRound = () => {
 				claim(31);
 				return run(NEEDS_INPUT, { transcript: transcript() });
@@ -868,8 +879,8 @@ describe("the hand-off on a park that asks no round (#2849)", () => {
 				woken();
 				serve({
 					r0: {
-						n31: issue("OPEN", [
-							comment(
+						n31: buildIssue("OPEN", [
+							buildComment(
 								HAND_OFF.replace("Blocked on: Q1", "Blocked on:"),
 								staleAt,
 							),
@@ -909,7 +920,10 @@ describe("the hand-off on a park that asks no round (#2849)", () => {
 				) =>
 					serve({
 						r0: {
-							n31: issue("OPEN", [comment(LoopParkComment, staleAt), ...rest]),
+							n31: buildIssue("OPEN", [
+								buildComment(LoopParkComment, staleAt),
+								...rest,
+							]),
 						},
 					});
 				const expectBothPass = (message: string) => {
@@ -930,7 +944,7 @@ describe("the hand-off on a park that asks no round (#2849)", () => {
 				it("followed, a permission park it cannot repeat passes both guards on its fresh hand-off", () => {
 					wokenBy(Permission, buildToolCallAt(afterResume));
 					parkCommentThen(
-						comment(`Cannot repeat it.\n\n${deployHandOff}`, freshAt),
+						buildComment(`Cannot repeat it.\n\n${deployHandOff}`, freshAt),
 					);
 					expectBothPass(FencedHandover);
 				});
@@ -990,9 +1004,9 @@ describe("the hand-off on a park that asks no round (#2849)", () => {
 				woken(buildToolCallAt(afterResume));
 				serve({
 					r0: {
-						n31: issue("OPEN", [
+						n31: buildIssue("OPEN", [
 							{ ...POSTED, createdAt: staleAt },
-							comment(HAND_OFF, freshAt),
+							buildComment(HAND_OFF, freshAt),
 						]),
 					},
 				});
@@ -1004,8 +1018,8 @@ describe("the hand-off on a park that asks no round (#2849)", () => {
 			fs.writeFileSync(transcript(), '{"type":"summary"}\n');
 			serve({
 				r0: {
-					n31: issue("OPEN", [
-						comment(`Parked.\n\n${deployHandOff}`, "2026-10-08T09:00:00Z"),
+					n31: buildIssue("OPEN", [
+						buildComment(`Parked.\n\n${deployHandOff}`, "2026-10-08T09:00:00Z"),
 					]),
 				},
 			});
@@ -1016,8 +1030,8 @@ describe("the hand-off on a park that asks no round (#2849)", () => {
 	it("refuses a hand-off with an empty `Blocked on:`", () => {
 		serve({
 			r0: {
-				n31: issue("OPEN", [
-					comment(HAND_OFF.replace("Blocked on: Q1", "Blocked on:")),
+				n31: buildIssue("OPEN", [
+					buildComment(HAND_OFF.replace("Blocked on: Q1", "Blocked on:")),
 				]),
 			},
 		});
@@ -1029,9 +1043,11 @@ describe("the hand-off on a park that asks no round (#2849)", () => {
 	it("refuses on the newest cited hand-off, naming its `HEAD` base", () => {
 		serve({
 			r0: {
-				n31: issue("OPEN", [comment(deployHandOff, "2026-10-09T00:00:00Z")]),
-				n32: issue("OPEN", [
-					comment(
+				n31: buildIssue("OPEN", [
+					buildComment(deployHandOff, "2026-10-09T00:00:00Z"),
+				]),
+				n32: buildIssue("OPEN", [
+					buildComment(
 						deployHandOff.replace("abc1234", "HEAD"),
 						"2026-10-10T00:00:00Z",
 					),
@@ -1051,16 +1067,16 @@ describe("the hand-off on a park that asks no round (#2849)", () => {
 	});
 
 	it("refuses a pointer park whose hand-off names another question", () => {
-		serve({ r0: { n31: issue("OPEN", [comment(deployHandOff)]) } });
+		serve({ r0: { n31: buildIssue("OPEN", [buildComment(deployHandOff)]) } });
 		expect(run(pointerPark)).toContain("does not name the round's Q1");
 	});
 
 	it("judges the newest line-opening header, not a later comment quoting it", () => {
 		serve({
 			r0: {
-				n31: issue("OPEN", [
-					comment(deployHandOff),
-					comment(
+				n31: buildIssue("OPEN", [
+					buildComment(deployHandOff),
+					buildComment(
 						"Review: the `**Hand-off:**` above reads well.",
 						"2026-10-10T00:00:00Z",
 					),
@@ -1097,8 +1113,8 @@ describe("the hand-off on a park that asks no round (#2849)", () => {
 		it("refuses a malformed hand-off on the readable one, naming its `HEAD` base", () => {
 			serve({
 				r0: {
-					n31: issue("OPEN", [
-						comment(deployHandOff.replace("abc1234", "HEAD")),
+					n31: buildIssue("OPEN", [
+						buildComment(deployHandOff.replace("abc1234", "HEAD")),
 					]),
 				},
 			});
@@ -1115,7 +1131,9 @@ describe("the hand-off on a park that asks no round (#2849)", () => {
 			);
 			serve({
 				r0: {
-					n31: issue("OPEN", [comment(deployHandOff, "2026-10-08T09:00:00Z")]),
+					n31: buildIssue("OPEN", [
+						buildComment(deployHandOff, "2026-10-08T09:00:00Z"),
+					]),
 				},
 			});
 			expect(run(twoIssuePark, { transcript })).toContain(
@@ -1124,13 +1142,13 @@ describe("the hand-off on a park that asks no round (#2849)", () => {
 		});
 
 		it("passes where the readable one carries no hand-off", () => {
-			serve({ r0: { n31: issue("OPEN", [comment(ROUND)]) } });
+			serve({ r0: { n31: buildIssue("OPEN", [buildComment(ROUND)]) } });
 			expect(run(twoIssuePark)).toBe("");
 		});
 	});
 
 	it("owes none in an interactive session", () => {
-		serve({ r0: { n31: issue("OPEN", []) } });
+		serve({ r0: { n31: buildIssue("OPEN", []) } });
 		expect(run(handoverPark, { job: false })).toBe("");
 	});
 });
@@ -1316,7 +1334,7 @@ describe("the draft-and-act limb (#989)", () => {
 
 	it("fires only where an owed block says `nothing`", () => {
 		const turns = [`${fenced}\n\nYou send this to the host tomorrow.`];
-		serve({ r0: { n31: issue("OPEN") } });
+		serve({ r0: { n31: buildIssue("OPEN") } });
 		expect(endAfter(turns, { message: RESULT })).toBe("");
 		expect(
 			endAfter(turns, {
@@ -1363,7 +1381,7 @@ describe("failing open", () => {
 	});
 
 	it("passes the claim check on an unreadable claim store (#1066)", () => {
-		serve({ r0: { n31: issue("OPEN", [POSTED]) } });
+		serve({ r0: { n31: buildIssue("OPEN", [POSTED]) } });
 		claim(31, `${sid}-other`);
 		const claims = execFileSync(
 			"find",
@@ -1431,14 +1449,14 @@ describe("the checklist of every piece a `needs input:` ending owes (#4206)", ()
 
 	it("passes both guards once every piece it names is written, in one re-send", () => {
 		expect(run(Bare)).toContain(Head);
-		serve({ r0: { n31: issue("OPEN", [POSTED]) } });
+		serve({ r0: { n31: buildIssue("OPEN", [POSTED]) } });
 		claim(31);
 		expect(run(NEEDS_INPUT)).toBe("");
 		expect(priced(NEEDS_INPUT)).toBe("");
 	});
 
 	it("shows what the refusing guard judged met, and the one piece still missing", () => {
-		serve({ r0: { n31: issue("OPEN", [POSTED]) } });
+		serve({ r0: { n31: buildIssue("OPEN", [POSTED]) } });
 		const list = listOf(run(NEEDS_INPUT));
 		expect(list).toContain("**posted** — met.");
 		expect(list).toContain("**claimed** — MISSING");
@@ -1452,7 +1470,7 @@ describe("the checklist of every piece a `needs input:` ending owes (#4206)", ()
 	});
 
 	it("gives a founder hand-over its own shape, judging only its hand-off", () => {
-		serve({ r0: { n31: issue("OPEN", []) } });
+		serve({ r0: { n31: buildIssue("OPEN", []) } });
 		const list = listOf(
 			run(
 				"Run this:\n\n! gh auth login\n\nSend back what it prints.\n\nwaits on you:\n- #31 (run the login)\n\nneeds input: the login — waits on you: #31",
@@ -1532,7 +1550,7 @@ describe("the status line each guard teaches, read by the other (#2374)", () => 
 		];
 		expect(lines.some((l) => l.includes("Q1 above"))).toBe(true);
 		expect(lines.length).toBeGreaterThanOrEqual(5);
-		serve({ r0: { n31: issue("OPEN", [POSTED]) } });
+		serve({ r0: { n31: buildIssue("OPEN", [POSTED]) } });
 		claim(31);
 		for (const line of lines) expect(run(withLine(NEEDS_INPUT, line))).toBe("");
 	});

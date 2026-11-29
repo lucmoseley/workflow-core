@@ -6,10 +6,10 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
 import {
+	buildToolCall,
 	latchesAt,
 	runCore,
 	splitCheckout,
-	toolCall,
 } from "./guard-core-testkit";
 import { treePorts } from "./guard-host-ports.js";
 import { readRuleText } from "./rule-text.js";
@@ -97,7 +97,7 @@ describe("a test write from a session in its own worktree (#4242)", () => {
 	const told = (worktree?: string) =>
 		runCore(
 			"inject-test-rules",
-			toolCall("Write", {
+			buildToolCall("Write", {
 				file_path: path.join(at.worktree, "tests", "a.ts"),
 				content: "x\n",
 			}),

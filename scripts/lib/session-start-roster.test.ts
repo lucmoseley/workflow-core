@@ -205,7 +205,7 @@ describe("readSessionStartRoster", () => {
 	});
 
 	it("names the producers the core plugin wires at an adopter, beside its own (#2445)", () => {
-		const persisting = (script: string) => ({
+		const buildPersisting = (script: string) => ({
 			SessionStart: [
 				{
 					hooks: [
@@ -216,8 +216,8 @@ describe("readSessionStartRoster", () => {
 				},
 			],
 		});
-		useScratchCore(dir, persisting("check-from-plugin.js"));
-		write({ hooks: persisting("check-own.js") });
+		useScratchCore(dir, buildPersisting("check-from-plugin.js"));
+		write({ hooks: buildPersisting("check-own.js") });
 		expect(readSessionStartRoster(dir)).toEqual([
 			{ key: "own", script: "check-own.js" },
 			{ key: "from-plugin", script: "check-from-plugin.js" },

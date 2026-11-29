@@ -114,7 +114,7 @@ function call(
 	};
 }
 
-const inject = (...ids: string[]) => ({ injectRules: ids });
+const buildInject = (...ids: string[]) => ({ injectRules: ids });
 
 describe("injecting a rule", () => {
 	const markersIn = () => fs.readdirSync(path.join(dir, ".claude/tmp/markers"));
@@ -122,37 +122,37 @@ describe("injecting a rule", () => {
 	it("joins two fragments that both fit with one blank line, in the order given", () => {
 		fragment("alpha", 30);
 		fragment("beta", 30);
-		expect(call(inject("alpha", "beta")).out.additionalContext).toBe(
+		expect(call(buildInject("alpha", "beta")).out.additionalContext).toBe(
 			`${"alpha ".padEnd(30, "x")}\n\n${"beta ".padEnd(30, "x")}`,
 		);
 	});
 
 	it("hands a rule again to a different session", () => {
 		fragment("alpha");
-		call(inject("alpha"));
-		expect(call(inject("alpha"), { session: "s2" }).out).not.toBeNull();
+		call(buildInject("alpha"));
+		expect(call(buildInject("alpha"), { session: "s2" }).out).not.toBeNull();
 		expect(markersIn()).toContain(".rule-injected-alpha-main-s2");
 	});
 
 	it("latches `rule:x` and `x` as one, across calls, in either order (mantahostels#2719)", () => {
 		fragment("alpha");
-		expect(call(inject("rule:alpha")).out).not.toBeNull();
+		expect(call(buildInject("rule:alpha")).out).not.toBeNull();
 		expect(markersIn()).toEqual([".rule-injected-alpha-main-s1"]);
-		expect(call(inject("alpha")).out).toBeNull();
-		expect(call(inject("alpha"), { session: "s2" }).out).not.toBeNull();
-		expect(call(inject("rule:alpha"), { session: "s2" }).out).toBeNull();
+		expect(call(buildInject("alpha")).out).toBeNull();
+		expect(call(buildInject("alpha"), { session: "s2" }).out).not.toBeNull();
+		expect(call(buildInject("rule:alpha"), { session: "s2" }).out).toBeNull();
 	});
 
 	it("makes a session id a path segment before it names a marker", () => {
 		fragment("alpha");
-		call(inject("alpha"), { session: "../escape" });
+		call(buildInject("alpha"), { session: "../escape" });
 		expect(markersIn()).toEqual([".rule-injected-alpha-main-___escape"]);
 	});
 
 	it("tells two subagents of the same parent apart (mantahostels#1804)", () => {
 		fragment("alpha");
-		call(inject("alpha"), { agent: "aaa1" });
-		expect(call(inject("alpha"), { agent: "bbb2" }).out).not.toBeNull();
+		call(buildInject("alpha"), { agent: "aaa1" });
+		expect(call(buildInject("alpha"), { agent: "bbb2" }).out).not.toBeNull();
 		expect(markersIn().sort()).toEqual([
 			".rule-injected-alpha-aaaa1-s1",
 			".rule-injected-alpha-abbb2-s1",
@@ -162,7 +162,7 @@ describe("injecting a rule", () => {
 	it("fills the cap exactly where two fragments and their separator reach it", () => {
 		fragment("a", 2000);
 		fragment("b", RULE_CAP - 2002);
-		const { out } = call(inject("a", "b"));
+		const { out } = call(buildInject("a", "b"));
 		expect(Buffer.byteLength(out.additionalContext)).toBe(RULE_CAP);
 		expect(markersIn()).toContain(".rule-injected-b-main-s1");
 	});
@@ -170,7 +170,7 @@ describe("injecting a rule", () => {
 	it("counts the separator against the cap, deferring a fragment one byte over", () => {
 		fragment("a", 2000);
 		fragment("b", RULE_CAP - 2001);
-		expect(call(inject("a", "b")).out.additionalContext).toBe(
+		expect(call(buildInject("a", "b")).out.additionalContext).toBe(
 			"a ".padEnd(2000, "x"),
 		);
 		expect(markersIn()).not.toContain(".rule-injected-b-main-s1");
@@ -216,12 +216,14 @@ describe("injecting a rule", () => {
 		expect(readGuardErrorsLog(config)).toMatch(
 			/guard threw — allowed unchecked: stdout gone/,
 		);
-		expect(call(inject("alpha")).out.additionalContext).toMatch(/^alpha x+$/);
+		expect(call(buildInject("alpha")).out.additionalContext).toMatch(
+			/^alpha x+$/,
+		);
 	});
 
 	it("hands the fragment once per session, latched under the markers dir", () => {
 		fragment("alpha");
-		const first = call(inject("alpha"));
+		const first = call(buildInject("alpha"));
 		expect(first.status).toBe(0);
 		expect(first.out).toEqual({
 			hookEventName: "PreToolUse",
@@ -232,24 +234,24 @@ describe("injecting a rule", () => {
 				path.join(dir, ".claude/tmp/markers/.rule-injected-alpha-main-s1"),
 			),
 		).toBe(true);
-		expect(call(inject("alpha")).out).toBeNull();
+		expect(call(buildInject("alpha")).out).toBeNull();
 	});
 
 	it("tells a subagent apart from its parent (mantahostels#1804)", () => {
 		fragment("alpha");
-		expect(call(inject("alpha")).out).not.toBeNull();
-		expect(call(inject("alpha"), { agent: "x/1" }).out).not.toBeNull();
+		expect(call(buildInject("alpha")).out).not.toBeNull();
+		expect(call(buildInject("alpha"), { agent: "x/1" }).out).not.toBeNull();
 		expect(
 			fs.existsSync(
 				path.join(dir, ".claude/tmp/markers/.rule-injected-alpha-ax_1-s1"),
 			),
 		).toBe(true);
-		expect(call(inject("alpha"), { agent: "x/1" }).out).toBeNull();
+		expect(call(buildInject("alpha"), { agent: "x/1" }).out).toBeNull();
 	});
 
 	it("bares one `rule:` and says a twice-named id once (mantahostels#2719)", () => {
 		fragment("alpha");
-		const { out } = call(inject("rule:alpha", "alpha"));
+		const { out } = call(buildInject("rule:alpha", "alpha"));
 		expect(out.additionalContext).toBe(
 			fs.readFileSync(path.join(store, "alpha.txt"), "utf8"),
 		);
@@ -259,26 +261,26 @@ describe("injecting a rule", () => {
 		fragment("alpha", 30);
 		fragment("beta", RULE_CAP - 20);
 		fragment("gamma", 30);
-		const first = call(inject("alpha", "beta", "gamma"));
+		const first = call(buildInject("alpha", "beta", "gamma"));
 		expect(first.out.additionalContext).toMatch(/^alpha x+$/);
-		const second = call(inject("alpha", "beta", "gamma"));
+		const second = call(buildInject("alpha", "beta", "gamma"));
 		expect(second.out.additionalContext).toMatch(/^beta x+$/);
-		const third = call(inject("alpha", "beta", "gamma"));
+		const third = call(buildInject("alpha", "beta", "gamma"));
 		expect(third.out.additionalContext).toMatch(/^gamma x+$/);
 	});
 
 	it("counts the cap in bytes, not characters", () => {
 		fs.writeFileSync(path.join(store, "wide.txt"), "é".repeat(RULE_CAP / 2));
 		fragment("tail", 2);
-		expect(call(inject("wide", "tail")).out.additionalContext).toBe(
+		expect(call(buildInject("wide", "tail")).out.additionalContext).toBe(
 			"é".repeat(RULE_CAP / 2),
 		);
 	});
 
 	it("emits nothing where every id is latched", () => {
 		fragment("alpha");
-		call(inject("alpha"));
-		const r = call(inject("alpha"));
+		call(buildInject("alpha"));
+		const r = call(buildInject("alpha"));
 		expect(r.status).toBe(0);
 		expect(r.out).toBeNull();
 	});
@@ -318,9 +320,11 @@ describe("a guard's own text and latches beside the rules (#2785)", () => {
 	it("keeps told() and the injection latch apart, in either direction (mantahostels#2275)", () => {
 		fragment("alpha");
 		call({ injectRules: [], prelude: "P", latchAfter: "alpha" });
-		expect(call(inject("alpha")).out.additionalContext).toMatch(/^alpha x+$/);
+		expect(call(buildInject("alpha")).out.additionalContext).toMatch(
+			/^alpha x+$/,
+		);
 		fragment("beta");
-		call(inject("beta"));
+		call(buildInject("beta"));
 		expect(JSON.parse(call({ probe: "beta" }).out.additionalContext).told).toBe(
 			false,
 		);
@@ -384,7 +388,7 @@ describe("a guard's own text and latches beside the rules (#2785)", () => {
 				.additionalContext,
 		).toMatch(/^alpha x+$/);
 		expect(fs.existsSync(marker("beta"))).toBe(false);
-		expect(call(inject("alpha", "beta")).out.additionalContext).toMatch(
+		expect(call(buildInject("alpha", "beta")).out.additionalContext).toMatch(
 			/^beta x+$/,
 		);
 	});
@@ -407,7 +411,7 @@ describe("a guard's own text and latches beside the rules (#2785)", () => {
 
 	it("emits a prelude whole, over the cap, with every id latched", () => {
 		fragment("alpha");
-		call(inject("alpha"));
+		call(buildInject("alpha"));
 		const long = "p".repeat(RULE_CAP + 10);
 		expect(call({ injectRules: ["alpha"], prelude: long }).out).toEqual({
 			hookEventName: "PreToolUse",
@@ -441,7 +445,7 @@ describe("a guard's own text and latches beside the rules (#2785)", () => {
 			hookEventName: "PreToolUse",
 			additionalContext: "P",
 		});
-		const rule = call(inject("a"), { capBroken: true });
+		const rule = call(buildInject("a"), { capBroken: true });
 		expect(rule.out.permissionDecision).toBe("deny");
 		expect(rule.out.permissionDecisionReason).toContain("cap unreadable");
 	});
@@ -562,7 +566,7 @@ describe("a PostToolUse guard (#2785)", () => {
 
 	it("drops an injection, logged, since only PreToolUse reads one", () => {
 		fragment("alpha");
-		const r = call(inject("alpha"), post);
+		const r = call(buildInject("alpha"), post);
 		expect(r.out).toBeNull();
 		expect(readGuardErrorsLog(config)).toContain(
 			"a PostToolUse guard answered a PreToolUse decision",
@@ -608,7 +612,7 @@ describe("a PostToolUse guard (#2785)", () => {
 describe("a store fault refuses the call, as JSON on exit 0 (mantahostels#1762)", () => {
 	it("refuses a doubly-prefixed id as not a rule id, writing no marker", () => {
 		fragment("alpha");
-		const { out } = call(inject("rule:rule:alpha"));
+		const { out } = call(buildInject("rule:rule:alpha"));
 		expect(out.permissionDecision).toBe("deny");
 		expect(out.permissionDecisionReason).toMatch(
 			/"rule:rule:alpha" is not a rule id/,
@@ -618,7 +622,7 @@ describe("a store fault refuses the call, as JSON on exit 0 (mantahostels#1762)"
 
 	it("refuses the whole call where one of several ids is unknown, handing and latching none", () => {
 		fragment("alpha");
-		const { out } = call(inject("alpha", "missing"));
+		const { out } = call(buildInject("alpha", "missing"));
 		expect(out.permissionDecision).toBe("deny");
 		expect(out.additionalContext).toBeUndefined();
 		expect(
@@ -629,7 +633,7 @@ describe("a store fault refuses the call, as JSON on exit 0 (mantahostels#1762)"
 	});
 
 	it("refuses an id no fragment answers to", () => {
-		const r = call(inject("missing"));
+		const r = call(buildInject("missing"));
 		expect(r.status).toBe(0);
 		expect(r.out.permissionDecision).toBe("deny");
 		expect(r.out.permissionDecisionReason).toMatch(
@@ -642,7 +646,7 @@ describe("a store fault refuses the call, as JSON on exit 0 (mantahostels#1762)"
 
 	it("refuses a fragment that alone is over the cap", () => {
 		fragment("huge", RULE_CAP + 1);
-		const r = call(inject("huge"));
+		const r = call(buildInject("huge"));
 		expect(r.out.permissionDecision).toBe("deny");
 		expect(r.out.permissionDecisionReason).toContain(
 			`"huge" resolves to ${RULE_CAP + 1} bytes, from ${RULE_CAP + 1} in ${path.join(store, "huge.txt")}, over the ${RULE_CAP}-byte emission ceiling`,
@@ -655,7 +659,7 @@ describe("a store fault refuses the call, as JSON on exit 0 (mantahostels#1762)"
 	it("names the bytes an include adds to a fragment its own file keeps under the cap (#5439)", () => {
 		fragment("part", RULE_CAP - 2);
 		fs.writeFileSync(path.join(store, "whole.txt"), "lead {rule:part}");
-		const r = call(inject("whole"));
+		const r = call(buildInject("whole"));
 		expect(r.out.permissionDecision).toBe("deny");
 		expect(r.out.permissionDecisionReason).toContain(
 			`"whole" resolves to ${RULE_CAP + 3} bytes, 16 of them ${path.join(store, "whole.txt")}'s own and ${RULE_CAP - 13} added by its {rule:} includes`,
@@ -665,7 +669,9 @@ describe("a store fault refuses the call, as JSON on exit 0 (mantahostels#1762)"
 	it("defers, without refusing, one a higher-priority fragment pushes out", () => {
 		fragment("alpha", 30);
 		fragment("big", RULE_CAP - 10);
-		expect(call(inject("alpha", "big")).out.permissionDecision).toBeUndefined();
+		expect(
+			call(buildInject("alpha", "big")).out.permissionDecision,
+		).toBeUndefined();
 	});
 });
 
@@ -703,7 +709,7 @@ describe("a decision", () => {
 describe("an entry run by hand (#3556)", () => {
 	it("refuses arguments on exit 1 before reading stdin, naming itself and the hook it is", () => {
 		fragment("alpha");
-		const r = call(inject("alpha"), { args: ["3435"] });
+		const r = call(buildInject("alpha"), { args: ["3435"] });
 		expect(r.status).toBe(1);
 		expect(r.out).toBeNull();
 		expect(r.stderr).toBe(
@@ -739,7 +745,7 @@ describe("everything else fails open, on the record (mantahostels#103)", () => {
 		],
 	])("allows a payload of %s, logged", (stdin, record) => {
 		fragment("alpha");
-		const r = call(inject("alpha"), { stdin });
+		const r = call(buildInject("alpha"), { stdin });
 		expect(r).toEqual({ status: 0, stderr: "", out: null });
 		expect(readGuardErrorsLog(config)).toMatch(record);
 	});
@@ -756,7 +762,7 @@ describe("everything else fails open, on the record (mantahostels#103)", () => {
 					CLAUDE_PROJECT_DIR: dir,
 					CLAUDE_CONFIG_DIR: config,
 					WFC_RULES_DIR: store,
-					WFC_TEST_DECISION: JSON.stringify(inject("alpha")),
+					WFC_TEST_DECISION: JSON.stringify(buildInject("alpha")),
 				},
 			});
 			expect([r.status, r.stdout, r.stderr]).toEqual([0, "", ""]);
@@ -769,14 +775,14 @@ describe("everything else fails open, on the record (mantahostels#103)", () => {
 	});
 
 	it("allows an empty payload unrecorded", () => {
-		const r = call(inject("alpha"), { stdin: "" });
+		const r = call(buildInject("alpha"), { stdin: "" });
 		expect(r.out).toBeNull();
 		expect(readGuardErrorsLog(config)).toBe("");
 	});
 
 	it("skips injection where the payload has no session id, logged", () => {
 		fragment("alpha");
-		const r = call(inject("alpha"), { session: null });
+		const r = call(buildInject("alpha"), { session: null });
 		expect(r.out).toBeNull();
 		expect(readGuardErrorsLog(config)).toMatch(/no session_id in payload/);
 	});
@@ -819,7 +825,7 @@ describe("the host's config", () => {
 			JSON.stringify({ contract: 1, disabled: ["guard-fixture.js"] }),
 		);
 		fragment("alpha");
-		expect(call(inject("alpha")).out).toBeNull();
+		expect(call(buildInject("alpha")).out).toBeNull();
 	});
 
 	it("stands down under the name it is given, not its file's, where one is (#2792)", () => {
@@ -838,7 +844,7 @@ describe("the host's config", () => {
 		writeConfig(JSON.stringify({ contract: 1, modules: ["roadmap"] }));
 		fragment("alpha");
 		expect(
-			call({ module: "roadmap", decision: inject("alpha") }).out,
+			call({ module: "roadmap", decision: buildInject("alpha") }).out,
 		).not.toBeNull();
 	});
 
@@ -846,7 +852,7 @@ describe("the host's config", () => {
 		writeConfig("{ broken");
 		fragment("alpha");
 		expect(
-			call({ module: "roadmap", decision: inject("alpha") }).out,
+			call({ module: "roadmap", decision: buildInject("alpha") }).out,
 		).toBeNull();
 		expect(
 			readGuardErrorsLog(config).match(

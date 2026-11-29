@@ -157,12 +157,12 @@ function readTail(bin: string): Side["tail"] {
 			runBoundedRead(bin, ["-k", "-n", TAIL_LINES, "--no-pager", "-o", output])
 				.stdout,
 		);
-	const pair = () => ({ short: read("short-iso"), cat: read("cat") });
-	const first = pair();
+	const buildPair = () => ({ short: read("short-iso"), cat: read("cat") });
+	const first = buildPair();
 	return JSON.stringify(asCat(first.short)) ===
 		JSON.stringify(unindented(first.cat))
 		? first
-		: pair();
+		: buildPair();
 }
 
 function readSide(

@@ -19,7 +19,7 @@ import type { TouchedBase } from "./test-pass-marker.js";
 
 const require = createRequire(import.meta.url);
 const { selectTouched } = require("./touched-tests.js");
-const { MERGE_PARENTS_ENV } = require("./merge-heads.js");
+const MERGE_PARENTS_ENV = "WFC_MERGE_PARENTS";
 const { readUncovered } = require("./push-coverage.js");
 const QUEUE_RUN = path.join(
 	path.dirname(fileURLToPath(import.meta.url)),
@@ -751,7 +751,7 @@ describe("a merge's own content under `head` (#5334)", () => {
 			loadEdges: () => EDGES,
 			renderEdges: () => EDGES,
 		});
-	const githead = ({ main }: { main: string }) => ({
+	const buildGithead = ({ main }: { main: string }) => ({
 		[`GITHEAD_${main}`]: "main",
 	});
 	const unmerged = () => {
@@ -792,7 +792,7 @@ describe("a merge's own content under `head` (#5334)", () => {
 
 	it("reads the parents off GITHEAD_<sha> where git has written no MERGE_HEAD yet, as pre-merge-commit sees them", () => {
 		const premerge = copy("premerge");
-		expect(at(premerge.dir, githead(premerge)).files).toEqual([
+		expect(at(premerge.dir, buildGithead(premerge)).files).toEqual([
 			"lib/a.test.ts",
 		]);
 	});
@@ -876,7 +876,9 @@ process.stdout.write(JSON.stringify({ cwd: process.cwd(), changed: r.changed }))
 
 		it("takes the parents from GITHEAD_<sha> on pre-merge-commit's route", () => {
 			const premerge = copy("premerge");
-			expect(gateRun(premerge.dir, githead(premerge))).toEqual(["lib/a.js"]);
+			expect(gateRun(premerge.dir, buildGithead(premerge))).toEqual([
+				"lib/a.js",
+			]);
 		});
 
 		it("keeps merge parents already handed to it over its checkout's own", () => {

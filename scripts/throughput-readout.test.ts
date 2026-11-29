@@ -8,7 +8,11 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { writeJobRecord } from "./lib/background-start-testkit";
 import { appendTick } from "./lib/concurrency.js";
 import { record } from "./lib/dispatch-ledger.js";
-import { printed, refused, stubGhRoutes } from "./lib/gh-stub";
+import {
+	buildPrintedAnswer,
+	buildRefusedAnswer,
+	stubGhRoutes,
+} from "./lib/gh-stub";
 import { defineTemplate, initGitRepo } from "./lib/git-fixture";
 import { jobDirPath } from "./lib/job-paths.js";
 import { markersDir } from "./lib/marker-root.js";
@@ -44,7 +48,7 @@ function writeMinuteLog(from = T0) {
 }
 
 const day = (closes: { number: number; closedAt: string }[]) =>
-	printed(
+	buildPrintedAnswer(
 		JSON.stringify(
 			closes.map((c) => ({
 				...c,
@@ -321,7 +325,9 @@ it("names a missing minute log with the hours it lacks and still exits 0", () =>
 it("names a day gh failed on, counts none of its closes and still exits 0", () => {
 	writeMinuteLog();
 	const r = run(["--since", SINCE, "--until", UNTIL, "--json"], {
-		"search issues*--closed 2026-11-10 *": refused("HTTP 502: Bad Gateway"),
+		"search issues*--closed 2026-11-10 *": buildRefusedAnswer(
+			"HTTP 502: Bad Gateway",
+		),
 		"search issues*--closed 2026-11-11 *": day([
 			{ number: 2, closedAt: "2026-11-11T01:00:00Z" },
 		]),

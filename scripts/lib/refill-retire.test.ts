@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { relaunched } from "./refill-block-core.js";
-import { fakeIo, logs, record } from "./refill-blocks-fixture";
+import { buildRecord, fakeIo, logs } from "./refill-blocks-fixture";
 import { retireOriginals } from "./refill-retire.js";
 
 type JobLaunch = import("./refill-blocks.js").JobLaunch;
@@ -21,7 +21,7 @@ const UNRETIRED: Unretired = {
 };
 
 const copyLaunch = (over: Record<string, unknown> = {}) =>
-	record({ jobId: COPY_JOB, ...over }) as JobLaunch;
+	buildRecord({ jobId: COPY_JOB, ...over }) as JobLaunch;
 
 const ioAnswering = (...answers: (string | null)[]) =>
 	fakeIo({ retireJob: () => answers.shift() ?? null });

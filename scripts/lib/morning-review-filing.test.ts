@@ -23,7 +23,7 @@ const {
 	ghPort,
 	readCreated,
 	refillFile,
-	runEnv,
+	buildRunEnv,
 	seed,
 	stub,
 	stubRunEnv,
@@ -150,6 +150,15 @@ function tableRepo() {
 	return { git, table, commit };
 }
 
+const row = (job: string, exemplar = "a.js") =>
+	`| ${job} | \`${job}\` | \`${exemplar}\` | §0 | Standards axis criterion |`;
+
+const primitivesSection = (stdout: string) =>
+	stdout.slice(
+		stdout.indexOf("## Primitives"),
+		stdout.indexOf("## Closed tickets"),
+	);
+
 describe("morning-review-filing.js (#2011, #5148)", () => {
 	it("has no WSL currency section where the checker SKIPs: not WSL (#4082)", async () => {
 		seed([]);
@@ -197,7 +206,11 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 				...[30, 20, 10].map((m) => ({ ts: at(m), sessions: 4 })),
 			]),
 		);
-		const tick = (min: number, binding: object | null, ceiling: number) => ({
+		const buildTick = (
+			min: number,
+			binding: object | null,
+			ceiling: number,
+		) => ({
 			at: at(min),
 			live: 4,
 			ceiling,
@@ -206,12 +219,12 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 			memory: null,
 		});
 		const memory = { limit: "memory", why: "the spare pool holds most" };
-		const last = tick(10, null, 6);
+		const last = buildTick(10, null, 6);
 		fs.writeFileSync(
 			path.join(sb.dir, "refill", "concurrency.jsonl"),
 			lines([
-				...[60, 50, 40, 30].map((m) => tick(m, memory, 4)),
-				tick(20, null, 6),
+				...[60, 50, 40, 30].map((m) => buildTick(m, memory, 4)),
+				buildTick(20, null, 6),
 				last,
 			]),
 		);
@@ -257,14 +270,80 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 		);
 		const r = await file({ dryRun: true });
 		expect(r.status).toBe(0);
-		const section = r.stdout.slice(
-			r.stdout.indexOf("## Primitives"),
-			r.stdout.indexOf("## Closed tickets"),
-		);
+		const section = primitivesSection(r.stdout);
 		expect(section).toMatch(/### acme\/wfc\n\n`primitives: /);
 		expect(section).toContain(
 			`2. acme/wfc — local row rewritten (Exemplar): \`'cli-args.js'\` — job \`Argv\` — ${sha}\n3. acme/wfc — local row added: \`'now()'\` — job \`Clock\` — ${sha}\n`,
 		);
+	});
+
+	it("lists a table change once, at its authoring commit, not again at a merge that carries it (#5957)", async () => {
+		seed([]);
+		const { git, table, commit } = tableRepo();
+		const jobs = ["First", "Second", "Third", "Fourth"];
+		commit(table(...jobs.map((j) => row(j))), ago(30));
+		git(["checkout", "-q", "-b", "side"]);
+		const onSide = commit(
+			table(...jobs.map((j) => row(j, j === "Fourth" ? "b.js" : "a.js"))),
+			ago(3),
+		);
+		git(["checkout", "-q", "-"]);
+		const onMain = commit(
+			table(...jobs.map((j) => row(j, j === "First" ? "b.js" : "a.js"))),
+			ago(2),
+		);
+		git(["checkout", "-q", "side"]);
+		git(["merge", "-q", "--no-edit", "-"]);
+		git(["checkout", "-q", "-"]);
+		git(["merge", "-q", "--ff-only", "side"]);
+		const r = await file({ dryRun: true });
+		expect(r.status).toBe(0);
+		const section = primitivesSection(r.stdout);
+		expect(section.match(/row rewritten/g)).toHaveLength(2);
+		expect(section).toContain(`job \`First\` — ${onMain}`);
+		expect(section).toContain(`job \`Fourth\` — ${onSide}`);
+	});
+
+	it("lists the rows of a table added in the repo's root commit, whose log line carries no parent (#5959)", async () => {
+		seed([]);
+		const { table, commit } = tableRepo();
+		const sha = commit(table(row("First")), ago(1));
+		const r = await file({ dryRun: true });
+		expect(r.status).toBe(0);
+		expect(primitivesSection(r.stdout)).toContain(
+			`local row added: \`'First'\` — job \`First\` — ${sha}`,
+		);
+	});
+
+	it("lists a merge once, for the row it writes by hand in a conflict, not for a side it kept or a change it merged clean (#5959)", async () => {
+		seed([]);
+		const { git, table, commit } = tableRepo();
+		const jobs = ["First", "Second", "Third", "Fourth", "Fifth"];
+		const at = (exemplars: Record<string, string>) =>
+			table(...jobs.map((j) => row(j, exemplars[j] ?? "a.js")));
+		commit(at({}), ago(30));
+		git(["checkout", "-q", "-b", "side"]);
+		const onSide = commit(
+			at({ Second: "b.js", Third: "b.js", Fifth: "b.js" }),
+			ago(3),
+		);
+		git(["checkout", "-q", "-"]);
+		const onMain = commit(at({ Second: "c.js", Third: "c.js" }), ago(2));
+		expect(() => git(["merge", "-q", "--no-edit", "side"])).toThrow();
+		const merge = commit(
+			at({ Second: "d.js", Third: "c.js", Fifth: "b.js" }),
+			ago(1),
+		);
+		const r = await file({ dryRun: true });
+		expect(r.status).toBe(0);
+		const section = primitivesSection(r.stdout);
+		expect(section.match(/row rewritten/g)).toHaveLength(6);
+		expect(section.match(new RegExp(` — ${merge}\n`, "g"))).toHaveLength(1);
+		expect(section).toContain(`job \`Second\` — ${merge}`);
+		for (const job of ["Second", "Third", "Fifth"])
+			expect(section).toContain(`job \`${job}\` — ${onSide}`);
+		for (const job of ["Second", "Third"])
+			expect(section).toContain(`job \`${job}\` — ${onMain}`);
 	});
 
 	it("files nothing when today's review issue is already closed, and files the next day", async () => {
@@ -465,8 +544,6 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 
 	describe("an event readable only after a window's reads (#3827)", () => {
 		afterEach(() => vi.useRealTimers());
-		const row = (primitive: string) =>
-			`| ${primitive} | \`${primitive}\` | \`a.js\` | §0 | Standards axis criterion |`;
 
 		it("puts a commit stamped before a window's end that reaches HEAD after it in the next review only", async () => {
 			seed([]);
@@ -576,7 +653,7 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 			const served = path.join(sb.dir, "served", "dv");
 			fs.mkdirSync(served, { recursive: true });
 			emptyRepo.instantiate(served);
-			vi.stubEnv("WFC_REFILL_DIR", runEnv().WFC_REFILL_DIR);
+			vi.stubEnv("WFC_REFILL_DIR", buildRunEnv().WFC_REFILL_DIR);
 			fs.mkdirSync(path.dirname(refillFile("x")), { recursive: true });
 			fs.writeFileSync(
 				refillFile(".refill-loop-control.json"),
@@ -621,7 +698,7 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 			root: string,
 			hold: Partial<Parameters<typeof raiseHold>[1]> = {},
 		) => {
-			vi.stubEnv("WFC_REFILL_DIR", runEnv().WFC_REFILL_DIR);
+			vi.stubEnv("WFC_REFILL_DIR", buildRunEnv().WFC_REFILL_DIR);
 			return raiseHold(root, {
 				kind: "park",
 				act: "repair main",
@@ -758,7 +835,7 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 			writeSecondConfig(
 				JSON.stringify({ contract: 1, founder: "T", ...config }),
 			);
-		const close = (number: number, closedAt: string) => ({
+		const buildClose = (number: number, closedAt: string) => ({
 			number,
 			title: `Close ${number}`,
 			url: `https://github.com/acme/wfc/issues/${number}`,
@@ -769,7 +846,7 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 			expect(body.split(text)).toHaveLength(2);
 		const hidden = (body: string) => body.slice(body.indexOf("<!--"));
 		const bodies = () => readCreated().map((c: { body: string }) => c.body);
-		const previousReview = (body = "") => ({
+		const buildPreviousReview = (body = "") => ({
 			number: 800,
 			title: "Morning review — 2026-10-10",
 			state: "CLOSED",
@@ -808,12 +885,12 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 		];
 
 		it("lists its closes and decisions in the first review to read it, and a repo that read throughout lists each event once", async () => {
-			seed([previousReview()]);
+			seed([buildPreviousReview()]);
 			makeSecond();
 			configureSecond({});
-			const c80 = close(80, "2026-10-10T12:00:00.000Z");
-			const c81 = close(81, "2026-10-11T12:00:00.000Z");
-			const c82 = close(82, "2026-10-12T12:00:00.000Z");
+			const c80 = buildClose(80, "2026-10-10T12:00:00.000Z");
+			const c81 = buildClose(81, "2026-10-11T12:00:00.000Z");
+			const c82 = buildClose(82, "2026-10-12T12:00:00.000Z");
 
 			appendDecision(second(), "2026-10-10T12:00:00.000Z", 3, "Second: failed");
 			appendDecision(wfc(), "2026-10-10T12:00:00.000Z", 3, "Wfc: read");
@@ -895,8 +972,8 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 				);
 
 			it("retries a closes read that fails once, listing its closes with nothing unread", async () => {
-				seed([previousReview()]);
-				stubCloses(close(80, "2026-10-10T12:00:00.000Z"));
+				seed([buildPreviousReview()]);
+				stubCloses(buildClose(80, "2026-10-10T12:00:00.000Z"));
 				fs.writeFileSync(stub("fail-closes-once"), "");
 				await reviewAt(dayTwo);
 				const [body] = bodies();
@@ -908,16 +985,16 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 			});
 
 			it("lists the decisions where closes fail every try, carries the closes alone, and repeats no decision", async () => {
-				seed([previousReview()]);
+				seed([buildPreviousReview()]);
 				appendDecision(wfc(), "2026-10-10T12:00:00.000Z", 3, "Wfc: day one");
-				stubCloses(close(80, "2026-10-10T12:00:00.000Z"));
+				stubCloses(buildClose(80, "2026-10-10T12:00:00.000Z"));
 				fs.writeFileSync(stub("fail-closes"), "");
 				await reviewAt(dayTwo);
 
 				appendDecision(wfc(), "2026-10-11T12:00:00.000Z", 4, "Wfc: day two");
 				stubCloses(
-					close(80, "2026-10-10T12:00:00.000Z"),
-					close(81, "2026-10-11T12:00:00.000Z"),
+					buildClose(80, "2026-10-10T12:00:00.000Z"),
+					buildClose(81, "2026-10-11T12:00:00.000Z"),
 				);
 				fs.rmSync(stub("fail-closes"));
 				await reviewAt(dayThree);
@@ -944,12 +1021,12 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 			});
 
 			it("lists the closes where the ledger will not read, names and carries the decisions, and repeats no close", async () => {
-				seed([previousReview()]);
+				seed([buildPreviousReview()]);
 				appendDecision(wfc(), "2026-10-10T12:00:00.000Z", 3, "Wfc: carried");
 				const text = fs.readFileSync(ledger(), "utf8");
 				fs.rmSync(ledger());
 				fs.mkdirSync(ledger());
-				stubCloses(close(80, "2026-10-10T12:00:00.000Z"));
+				stubCloses(buildClose(80, "2026-10-10T12:00:00.000Z"));
 				await reviewAt(dayTwo);
 
 				fs.rmdirSync(ledger());
@@ -970,7 +1047,7 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 			});
 
 			it("lists a decision a crash prefixed with zero bytes, and names a zeroed record by its neighbours' times (#5765)", async () => {
-				seed([previousReview()]);
+				seed([buildPreviousReview()]);
 				appendDecision(wfc(), "2026-10-10T10:00:00.000Z", 3, "Wfc: before");
 				fs.appendFileSync(ledger(), "\0".repeat(698));
 				appendDecision(wfc(), "2026-10-10T12:00:00.000Z", 4, "Wfc: after");
@@ -986,7 +1063,7 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 			});
 
 			it("lists no zeroed record whose later neighbour predates the window, and still lists one that does not (#5795)", async () => {
-				seed([previousReview()]);
+				seed([buildPreviousReview()]);
 				appendDecision(
 					wfc(),
 					"2026-10-09T10:00:00.000Z",
@@ -1011,7 +1088,7 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 			});
 
 			it("lists a zeroed record whose later neighbour is undated, even after a row dated before the window (#5795)", async () => {
-				seed([previousReview()]);
+				seed([buildPreviousReview()]);
 				appendDecision(
 					wfc(),
 					"2026-10-09T10:00:00.000Z",
@@ -1029,7 +1106,7 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 			});
 
 			it("names a zeroed record's missing neighbour as the ledger's end, and an undated one as undated", async () => {
-				seed([previousReview()]);
+				seed([buildPreviousReview()]);
 				fs.appendFileSync(ledger(), '{"note":"undated"}\n');
 				fs.appendFileSync(ledger(), "\0".repeat(16));
 				stubCloses();
@@ -1043,7 +1120,9 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 			it("keeps each kind's own start where a whole read fails after a part did", async () => {
 				const closesStart = "2026-10-09T07:00:00.000Z";
 				seed([
-					previousReview(`Closes unread since ${closesStart} in second.\n`),
+					buildPreviousReview(
+						`Closes unread since ${closesStart} in second.\n`,
+					),
 				]);
 				makeSecond();
 				configureSecond({});
@@ -1060,11 +1139,11 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 
 		describe("a checkout discovery leaves out (#3834)", () => {
 			it("names one whose config will not parse, on one line, keeps a failed read's start, and lands every event in the first review to read it", async () => {
-				seed([previousReview()]);
+				seed([buildPreviousReview()]);
 				makeSecond();
-				const c80 = close(80, "2026-10-10T12:00:00.000Z");
-				const c81 = close(81, "2026-10-11T12:00:00.000Z");
-				const c82 = close(82, "2026-10-12T12:00:00.000Z");
+				const c80 = buildClose(80, "2026-10-10T12:00:00.000Z");
+				const c81 = buildClose(81, "2026-10-11T12:00:00.000Z");
+				const c82 = buildClose(82, "2026-10-12T12:00:00.000Z");
 
 				configureSecond({});
 				appendDecision(
@@ -1110,7 +1189,7 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 			});
 
 			it("starts one whose config never read at the window it first broke in", async () => {
-				seed([previousReview()]);
+				seed([buildPreviousReview()]);
 				makeSecond();
 				writeSecondConfig("{");
 				await reviewAt("2026-10-11T07:00:00.000Z");
@@ -1124,7 +1203,7 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 
 			it("neither names nor carries one its owner opted out, and drops a start it had carried", async () => {
 				seed([
-					previousReview(
+					buildPreviousReview(
 						"Events unread since 2026-10-09T07:00:00.000Z in second.\n",
 					),
 				]);
@@ -1151,7 +1230,7 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 		describe("a carried checkout discovery no longer lists (#3835)", () => {
 			const carried = "Events unread since 2026-10-09T07:00:00.000Z in second.";
 			const seedCarried = () => {
-				seed([previousReview(`${carried}\n`)]);
+				seed([buildPreviousReview(`${carried}\n`)]);
 				makeSecond();
 				configureSecond({ tracker: "acme/second" });
 			};
@@ -1160,8 +1239,8 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 				"names one with $absence under the same start, and lands its events in the first review to read it",
 				async ({ why, remove, restore }) => {
 					seedCarried();
-					const c80 = close(80, "2026-10-09T12:00:00.000Z");
-					const c81 = close(81, "2026-10-11T12:00:00.000Z");
+					const c80 = buildClose(80, "2026-10-09T12:00:00.000Z");
+					const c81 = buildClose(81, "2026-10-11T12:00:00.000Z");
 					appendDecision(
 						second(),
 						"2026-10-09T12:00:00.000Z",
@@ -1245,7 +1324,7 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 		describe("a checkout's first absence from discovery (#3844)", () => {
 			const firstReview = "2026-10-11T07:00:00.000Z";
 			const seedSecond = (previous: string) => {
-				seed([previousReview(previous)]);
+				seed([buildPreviousReview(previous)]);
 				makeSecond();
 				configureSecond({ tracker: "acme/second" });
 			};
@@ -1254,8 +1333,8 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 				"names one read last review with $absence, and lands the absent window's events in the first review to read it",
 				async ({ why, remove, restore }) => {
 					seedSecond("");
-					const c80 = close(80, "2026-10-10T12:00:00.000Z");
-					const c81 = close(81, "2026-10-11T12:00:00.000Z");
+					const c80 = buildClose(80, "2026-10-10T12:00:00.000Z");
+					const c81 = buildClose(81, "2026-10-11T12:00:00.000Z");
 					appendDecision(
 						second(),
 						"2026-10-10T12:00:00.000Z",
@@ -1380,7 +1459,7 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 	});
 
 	describe("answering reversals after the filing (#3388)", () => {
-		const reviewWithRequest = () => ({
+		const buildReviewWithRequest = () => ({
 			number: 5,
 			title: "Morning review — 2000-01-01",
 			state: "OPEN",
@@ -1399,7 +1478,7 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 				.comments.slice(1);
 
 		const fileAnswering = async (opts: Parameters<typeof file>[0] = {}) => {
-			const env = runEnv();
+			const env = buildRunEnv();
 			for (const key of ["WFC_GH", "STUB_DIR", "WFC_SCRIPT_ROOT"] as const)
 				vi.stubEnv(key, env[key]);
 			const fd2 = spyStderr();
@@ -1415,7 +1494,7 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 		};
 
 		it("exits 1 when the answering fails after a filing, the reply's failure on stderr", async () => {
-			seed([reviewWithRequest()]);
+			seed([buildReviewWithRequest()]);
 			fs.writeFileSync(stub("fail-comment"), "");
 			const r = await fileAnswering();
 			expect(r.status).toBe(1);
@@ -1426,7 +1505,7 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 		});
 
 		it("answers reversals and exits 1 when the filing fails", async () => {
-			seed([reviewWithRequest()]);
+			seed([buildReviewWithRequest()]);
 			fs.writeFileSync(stub("fail-review-create"), "");
 			const r = await fileAnswering();
 			expect(r.status).toBe(1);
@@ -1438,7 +1517,7 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 		});
 
 		it("answers reversals and exits 1 with the stack when the filing throws", async () => {
-			seed([reviewWithRequest()]);
+			seed([buildReviewWithRequest()]);
 			const r = await fileAnswering({
 				fileFails: () => {
 					throw new Error("filer gone");

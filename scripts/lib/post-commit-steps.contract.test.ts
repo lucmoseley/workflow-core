@@ -6,7 +6,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-	arbiterCli,
+	buildArbiterCli,
 	commitAll,
 	freshSandbox,
 	gitRepo,
@@ -21,7 +21,7 @@ const SCRIPTS = path.join(ROOT, "scripts");
 const load = createRequire(__filename);
 
 const sb = freshSandbox();
-const { cli } = arbiterCli(sb);
+const { cli } = buildArbiterCli(sb);
 
 type Env = NodeJS.ProcessEnv;
 interface Run {
@@ -77,7 +77,12 @@ const spawnedNode = (
 const program = (script: string, args: string[], cwd: string, env: Env) =>
 	load(path.join(SCRIPTS, script)).PROGRAM({ cwd, env, args }) as Run;
 
-const bothWays = (script: string, args: string[], cwd: string, env: Env) => ({
+const buildBothWays = (
+	script: string,
+	args: string[],
+	cwd: string,
+	env: Env,
+) => ({
 	inProcess: program(script, args, cwd, env),
 	spawned: spawnedNode(path.join(SCRIPTS, script), args, cwd, env),
 });
@@ -100,7 +105,7 @@ const brokenChecker = () => {
 	fs.writeFileSync(file, 'process.stdout.write("not json {");\n');
 	return file;
 };
-const fault = (file: string) => ({
+const buildFault = (file: string) => ({
 	severity: "FAIL",
 	tag: "UNPRINTED-RULE",
 	message: `${file}:1 — no wired emitter prints this fragment.`,
@@ -108,7 +113,7 @@ const fault = (file: string) => ({
 	file,
 	rule: `rule id "${file}"`,
 });
-const checkersEnv = (checkers: Record<string, string>): Env => ({
+const buildCheckersEnv = (checkers: Record<string, string>): Env => ({
 	...process.env,
 	WFC_SHARED_FAULT_CHECKERS: JSON.stringify(checkers),
 });
@@ -119,15 +124,15 @@ describe("each post-commit program runs in-process exactly as spawned", () => {
 		commit(
 			repo,
 			"envelope.json",
-			JSON.stringify({ findings: [fault("x.txt")] }),
+			JSON.stringify({ findings: [buildFault("x.txt")] }),
 		);
 		const sha = commit(
 			repo,
 			"envelope.json",
-			JSON.stringify({ findings: [fault("x.txt"), fault("y.txt")] }),
+			JSON.stringify({ findings: [buildFault("x.txt"), buildFault("y.txt")] }),
 		);
-		const env = checkersEnv({ "guard-registry": stubChecker() });
-		const r = bothWays("report-new-shared-faults.js", [sha], repo, env);
+		const env = buildCheckersEnv({ "guard-registry": stubChecker() });
+		const r = buildBothWays("report-new-shared-faults.js", [sha], repo, env);
 		expect(r.inProcess.exit).toBe(1);
 		expect(r.inProcess).toEqual(r.spawned);
 	});
@@ -135,17 +140,17 @@ describe("each post-commit program runs in-process exactly as spawned", () => {
 	it("report-new-shared-faults.js: a side that would not read (exit 2)", () => {
 		const repo = seeded();
 		const sha = commit(repo, "a.txt", "a\n");
-		const env = checkersEnv({ "guard-registry": brokenChecker() });
-		const r = bothWays("report-new-shared-faults.js", [sha], repo, env);
+		const env = buildCheckersEnv({ "guard-registry": brokenChecker() });
+		const r = buildBothWays("report-new-shared-faults.js", [sha], repo, env);
 		expect(r.inProcess.exit).toBe(2);
 		expect(r.inProcess).toEqual(r.spawned);
 	});
 
 	it("report-new-shared-faults.js: a root commit and a bad ref", () => {
 		const repo = seeded();
-		const env = checkersEnv({ "guard-registry": stubChecker() });
+		const env = buildCheckersEnv({ "guard-registry": stubChecker() });
 		for (const args of [["HEAD"], ["no-such-ref"], ["a", "b"]]) {
-			const r = bothWays("report-new-shared-faults.js", args, repo, env);
+			const r = buildBothWays("report-new-shared-faults.js", args, repo, env);
 			expect(r.inProcess).toEqual(r.spawned);
 		}
 	});
@@ -181,7 +186,7 @@ describe("each post-commit program runs in-process exactly as spawned", () => {
 			{ ...process.env, CLAUDE_CODE_SESSION_ID: "bob" },
 			scrubbedGitEnv({ ...process.env, CLAUDE_CODE_SESSION_ID: "" }),
 		]) {
-			const r = bothWays("session-arbiter.js", args, repo, env);
+			const r = buildBothWays("session-arbiter.js", args, repo, env);
 			expect(r.inProcess).toEqual(r.spawned);
 		}
 	});
@@ -191,7 +196,7 @@ describe("each post-commit program runs in-process exactly as spawned", () => {
 		const env = { ...process.env, CLAUDE_CODE_SESSION_ID: "alice" };
 		const sha = git(repo, "rev-parse", "HEAD");
 		for (const args of [["record-commit", sha], ["record-commit"]]) {
-			const r = bothWays("session-arbiter.js", args, repo, env);
+			const r = buildBothWays("session-arbiter.js", args, repo, env);
 			expect(r.inProcess).toEqual(r.spawned);
 		}
 		expect(cli(["writes", "--committed"], env).stdout.split("\n")).toContain(
@@ -202,7 +207,7 @@ describe("each post-commit program runs in-process exactly as spawned", () => {
 	it("keep-hook-shims.js --lazy, and a bad flag", () => {
 		const repo = seeded();
 		for (const args of [["--lazy"], [], ["--nope"]]) {
-			const r = bothWays("keep-hook-shims.js", args, repo, process.env);
+			const r = buildBothWays("keep-hook-shims.js", args, repo, process.env);
 			expect(r.inProcess).toEqual(r.spawned);
 		}
 	});

@@ -60,7 +60,7 @@ afterEach(() => {
 	fs.rmSync(dir, { recursive: true, force: true });
 });
 
-const runEnv = (extra: Record<string, string> = {}) => ({
+const buildRunEnv = (extra: Record<string, string> = {}) => ({
 	...process.env,
 	CLAUDE_CONFIG_DIR: seat,
 	CLAUDE_PROJECT_DIR: dir,
@@ -80,7 +80,7 @@ const run = (
 	keptSpawn("fd").spawnSync(process.execPath, [SCRIPT, ...args], {
 		encoding: "utf8",
 		input,
-		env: runEnv(extra),
+		env: buildRunEnv(extra),
 	});
 
 const NOW = "2026-11-17T12:00:00.000Z";
@@ -236,7 +236,7 @@ describe("chrome", () => {
 	const Close8 = buildToolResultRow(
 		"Closed tab 8. Group is now empty (auto-removed).",
 	);
-	const assistant = (id: string) => ({
+	const buildAssistant = (id: string) => ({
 		type: "assistant",
 		message: { id, content: [{ type: "text", text: "closing" }] },
 	});
@@ -340,7 +340,7 @@ describe("chrome", () => {
 	it("interrupts the close turn at a 6th assistant message, then stops the child by signal, the record kept", () => {
 		writeTurns([
 			[Open8, buildResultRow()],
-			["m1", "m2", "m3", "m4", "m5", "m6"].map(assistant),
+			["m1", "m2", "m3", "m4", "m5", "m6"].map(buildAssistant),
 		]);
 		const r = chrome();
 		const row = oneLine(r);
@@ -368,7 +368,7 @@ describe("chrome", () => {
 		writeTurns([
 			[Open8, buildResultRow()],
 			[
-				...["m1", "m2", "m3", "m4", "m5"].map(assistant),
+				...["m1", "m2", "m3", "m4", "m5"].map(buildAssistant),
 				Close8,
 				buildResultRow(),
 			],
@@ -380,7 +380,7 @@ describe("chrome", () => {
 	});
 
 	it("counts a model turn's rows, one per content block, as one assistant message", () => {
-		const block = assistant("m1");
+		const block = buildAssistant("m1");
 		writeTurns([
 			[Open8, buildResultRow()],
 			[block, block, block, block, block, block, Close8, buildResultRow()],
@@ -392,7 +392,7 @@ describe("chrome", () => {
 	});
 
 	it("caps the close turn at its seconds too", () => {
-		writeTurns([[Open8, buildResultRow()], [assistant("m1")]]);
+		writeTurns([[Open8, buildResultRow()], [buildAssistant("m1")]]);
 		const r = chrome({ WFC_CHROME_CLOSE_CAP_MS: "300" });
 		expect(sent().filter((m) => m.type === "control_request")).toHaveLength(1);
 		expect(oneLine(r).tabsLeftOpen).toHaveLength(1);
@@ -534,7 +534,7 @@ describe("chrome", () => {
 				prompt(),
 			],
 			{
-				env: runEnv({ WFC_USER_MANAGER: "yes", WFC_SYSTEMD_RUN: wrap }),
+				env: buildRunEnv({ WFC_USER_MANAGER: "yes", WFC_SYSTEMD_RUN: wrap }),
 				stdio: ["ignore", "pipe", "pipe"],
 			},
 		);
@@ -892,18 +892,18 @@ describe("chrome-close", () => {
 		});
 
 		it("leaves a failed record 6 h, then resumes it", () => {
-			const failed = (since: number) => ({
+			const buildFailed = (since: number) => ({
 				attempts: 1,
 				lastReason: "out of allowance",
 				lastAttemptAt: ago(since),
 			});
-			writeRecordFile(failed(Hour));
+			writeRecordFile(buildFailed(Hour));
 			resumeWith([CLOSED_ROW, buildResultRow()]);
 			expect(line(close(["--sweep"])).skipped).toEqual([
 				{ sessionId: Id, why: expect.stringContaining("failed within 6 h") },
 			]);
 			expect(launched()).toBe(false);
-			writeRecordFile(failed(6 * Hour + 1));
+			writeRecordFile(buildFailed(6 * Hour + 1));
 			expect(line(close(["--sweep"])).swept).toEqual([
 				expect.objectContaining({ sessionId: Id, outcome: "closed" }),
 			]);

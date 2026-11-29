@@ -81,7 +81,7 @@ function killQuietly(pid: number) {
 	ignoreFailure(() => process.kill(pid, "SIGKILL"));
 }
 
-const env = (extra: Record<string, string> = {}) => ({
+const buildEnv = (extra: Record<string, string> = {}) => ({
 	PATH: process.env.PATH ?? "",
 	HOME: home,
 	WFC_REFILL_DIR: refill,
@@ -91,7 +91,7 @@ const env = (extra: Record<string, string> = {}) => ({
 });
 
 const cli = (args: string[], extra: Record<string, string> = {}) =>
-	runInProcessAsync(SCRIPT, args, { env: env(extra) });
+	runInProcessAsync(SCRIPT, args, { env: buildEnv(extra) });
 
 const launch = (extra: Record<string, string> = {}, key = KEY_VAR) =>
 	cli(
@@ -305,7 +305,7 @@ describe("launch", () => {
 	});
 
 	it("leaves the key out of the launching process's own environment", async () => {
-		for (const [k, v] of Object.entries(env())) vi.stubEnv(k, v);
+		for (const [k, v] of Object.entries(buildEnv())) vi.stubEnv(k, v);
 		const launched = launchRun({
 			keyVar: KEY_VAR,
 			cwd: target,

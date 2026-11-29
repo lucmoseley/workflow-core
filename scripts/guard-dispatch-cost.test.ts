@@ -35,7 +35,7 @@ const dispatch = (payload: Payload) =>
 	});
 
 const ls = { tool_name: "Bash", tool_input: { command: "ls" } };
-const write = (rel = "notes.txt", content = "a note\n") => ({
+const buildWrite = (rel = "notes.txt", content = "a note\n") => ({
 	tool_name: "Write",
 	tool_input: { file_path: path.join(fx.repo, rel), content },
 });
@@ -47,6 +47,7 @@ describe("guard-dispatch.js's per-call cost under PreToolUse (#5338)", () => {
 		expect(r.modules).toEqual([
 			"guard-dispatch.js",
 			"lib/agent-poll.js",
+			"lib/ansi-c.js",
 			"lib/atomic-write.js",
 			"lib/bash-write-plan.js",
 			"lib/bg-job.js",
@@ -163,10 +164,11 @@ describe("guard-dispatch.js's per-call cost under PreToolUse (#5338)", () => {
 	});
 
 	it("costs a plain Write these modules and starts", () => {
-		const r = dispatch({ hook_event_name: "PreToolUse", ...write() });
+		const r = dispatch({ hook_event_name: "PreToolUse", ...buildWrite() });
 		// #1497
 		expect(r.modules).toEqual([
 			"guard-dispatch.js",
+			"lib/ansi-c.js",
 			"lib/caught.js",
 			"lib/child-buffer.js",
 			"lib/child-failure.js",
@@ -265,11 +267,12 @@ describe("guard-dispatch.js's per-call cost under PreToolUse (#5338)", () => {
 	it("costs a Write of an ordinary program these modules and starts", () => {
 		const r = dispatch({
 			hook_event_name: "PreToolUse",
-			...write("scripts/tool.js", "module.exports = {};\n"),
+			...buildWrite("scripts/tool.js", "module.exports = {};\n"),
 		});
 		// #1497
 		expect(r.modules).toEqual([
 			"guard-dispatch.js",
+			"lib/ansi-c.js",
 			"lib/caught.js",
 			"lib/child-buffer.js",
 			"lib/child-failure.js",
@@ -396,6 +399,7 @@ describe("guard-dispatch.js's per-call cost under PostToolUse (#5338)", () => {
 			"lib/agent-liveness.js",
 			"lib/agent-poll.js",
 			"lib/always-loaded-pool.js",
+			"lib/ansi-c.js",
 			"lib/arbiter-breaks.js",
 			"lib/arbiter-content.js",
 			"lib/arbiter-core.js",
@@ -542,7 +546,7 @@ describe("guard-dispatch.js's per-call cost under PostToolUse (#5338)", () => {
 	});
 
 	it("costs a plain Write these modules and starts", () => {
-		const call = write();
+		const call = buildWrite();
 		fs.writeFileSync(call.tool_input.file_path, call.tool_input.content);
 		const r = dispatch({
 			hook_event_name: "PostToolUse",

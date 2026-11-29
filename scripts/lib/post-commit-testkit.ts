@@ -76,7 +76,7 @@ export function quietPrograms() {
 	return { ...quiet, check: stubCheck(() => SILENT) };
 }
 
-export const echoArgv = ({ args }: ProgramIo): Result => ({
+export const fakeEchoArgv = ({ args }: ProgramIo): Result => ({
 	exit: 0,
 	stdout: args.map((a) => `${a}\n`).join(""),
 	stderr: "",

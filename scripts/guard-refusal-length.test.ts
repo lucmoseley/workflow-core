@@ -74,8 +74,8 @@ const running =
 		};
 	};
 
-const subagent = (): Setup => ({ payload: { agent_id: "x1" } });
-const dispatched = (): Setup => ({
+const buildSubagent = (): Setup => ({ payload: { agent_id: "x1" } });
+const buildDispatched = (): Setup => ({
 	payload: { hook_event_name: "PreToolUse" },
 });
 
@@ -174,7 +174,7 @@ const ROWS: Row[] = [
 		decision: "warn",
 		input: { command: "sleep 120; wc -c .claude/tmp/agents/a.md" },
 		spent: 3,
-		setup: subagent,
+		setup: buildSubagent,
 		quotes: [CORE],
 		marks: "Timed checks under two minutes apart",
 		measured: 583,
@@ -186,7 +186,7 @@ const ROWS: Row[] = [
 		decision: "warn",
 		input: { command: "sleep 120; scripts/bg-run.sh check suite" },
 		spent: 3,
-		setup: subagent,
+		setup: buildSubagent,
 		quotes: [CORE],
 		marks: "KILLED or UNKNOWN twice",
 		measured: 757,
@@ -198,7 +198,7 @@ const ROWS: Row[] = [
 		decision: "deny",
 		input: { command: "true" },
 		spent: 1,
-		setup: subagent,
+		setup: buildSubagent,
 		quotes: [CORE],
 		marks: "A no-op like `true` waits on nothing",
 		measured: 587,
@@ -211,7 +211,7 @@ const ROWS: Row[] = [
 		tool: "Read",
 		input: { file_path: "/tmp/claude-1000/proj/sess/tasks/bw0192d7i.output" },
 		spent: 2,
-		setup: subagent,
+		setup: buildSubagent,
 		quotes: [CORE],
 		marks: "Re-reading a background job's output file",
 		measured: 611,
@@ -224,7 +224,7 @@ const ROWS: Row[] = [
 		tool: "ListAgents",
 		input: {},
 		spent: 2,
-		setup: subagent,
+		setup: buildSubagent,
 		quotes: [CORE],
 		marks: "Polling ListAgents is a wait loop",
 		measured: 574,
@@ -236,7 +236,7 @@ const ROWS: Row[] = [
 		only: "guard-suite-background",
 		decision: "deny",
 		input: { command: "npm run test &" },
-		setup: dispatched,
+		setup: buildDispatched,
 		quotes: ["npm run test", CORE],
 		marks: "DETACHED INSIDE THE SHELL",
 		measured: 1038,

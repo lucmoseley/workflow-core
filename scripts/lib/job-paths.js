@@ -119,7 +119,6 @@ module.exports = {
 	parseJobDir,
 	readJobDir,
 	readJobRef,
-	jobStateIn,
 	jobStatePath,
 	isAbsentFault,
 	jobStorePath,

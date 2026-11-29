@@ -1,9 +1,8 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { parseRegister } from "./doc-map.js";
+import { registerPaths } from "./doc-map.js";
 import {
-	entryIds,
 	isGeneratorOnlyRegion,
 	isRegioned,
 	nextEntryNumber,
@@ -65,6 +64,9 @@ const MAP = doc(
 
 const ids = (text: string): string[] =>
 	parseRegions(text).map((r: { id: string }) => r.id);
+
+const entryIds = (text: string): string[] =>
+	ids(text).filter((id) => /^B\d+$/.test(id));
 
 describe("parseRegions", () => {
 	it("gives every §B entry its own region, and holds §A in one", () => {
@@ -500,7 +502,7 @@ describe("against a large synthetic map", () => {
 	});
 
 	it("gives its ~150 register rows no region of their own (mantahostels#2422)", () => {
-		expect(parseRegister(syntheticMap).length).toBeGreaterThan(100);
+		expect(registerPaths(syntheticMap).length).toBeGreaterThan(100);
 		expect(
 			ids(syntheticMap).filter((id: string) => id.startsWith("A:")),
 		).toEqual([]);

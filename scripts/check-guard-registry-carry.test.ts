@@ -6,9 +6,9 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	ANCHORS,
+	buildOwnClaimsEnv,
 	committedRepo,
 	hooksWiring,
-	ownClaims,
 	readAnchors,
 	region,
 	removeTemps,
@@ -29,7 +29,7 @@ const ADDED = "scripts/guard-solo.sh";
 const lines = (...ls: string[]) => `${ls.join("\n")}\n`;
 const LIB_A_BODY = ["a1() { :; }", "", "", "", "", "", "a2() { :; }"];
 
-const env = (root: string) => ({
+const buildEnv = (root: string) => ({
 	...process.env,
 	CLAUDE_PROJECT_DIR: root,
 	WFC_RULES_DIR: "",
@@ -67,9 +67,17 @@ const copy = templateOf(() =>
 function mergeRepo() {
 	const root = copy();
 	const git = (...args: string[]) =>
-		execFileSync("git", args, { cwd: root, encoding: "utf8", env: env(root) });
+		execFileSync("git", args, {
+			cwd: root,
+			encoding: "utf8",
+			env: buildEnv(root),
+		});
 	const tryGit = (...args: string[]) =>
-		spawnSync("git", args, { cwd: root, encoding: "utf8", env: env(root) });
+		spawnSync("git", args, {
+			cwd: root,
+			encoding: "utf8",
+			env: buildEnv(root),
+		});
 	git("branch", "-M", "main");
 	git("branch", "side");
 	fs.writeFileSync(
@@ -89,7 +97,7 @@ function mergeRepo() {
 		git("checkout", "-q", branch);
 		for (const [rel, body] of Object.entries(files))
 			fs.writeFileSync(path.join(root, rel), body);
-		if (!stale) reviewIn(root, [GUARD], ownClaims(root));
+		if (!stale) reviewIn(root, [GUARD], buildOwnClaimsEnv(root));
 		git("add", "-A");
 		git("commit", "-qm", `${branch} change`);
 		git("checkout", "-q", "main");
@@ -153,7 +161,7 @@ describe("a merge carries a row whose sides changed different files of its closu
 		const staged = git("show", `:${ANCHORS}`);
 
 		const r = run(root, ["--against", "HEAD"], {
-			env: { ...env(root), WFC_INDEX_FROZEN: "1" },
+			env: { ...buildEnv(root), WFC_INDEX_FROZEN: "1" },
 		});
 
 		expect(r.code).toBe(1);
@@ -281,7 +289,7 @@ describe("a merge carries a row whose sides changed different files of its closu
 		const theirs = JSON.parse(git("show", `side:${ANCHORS}`))[GUARD];
 
 		git("merge", "--no-ff", "--no-commit", "side");
-		const r = run(root, ["--against", "HEAD"], { env: env(root) });
+		const r = run(root, ["--against", "HEAD"], { env: buildEnv(root) });
 
 		expect(r.code).toBe(0);
 		expect(r.json).toHaveProperty("carried", []);
@@ -310,7 +318,7 @@ describe("a merge carries a row whose sides changed different files of its closu
 			hooksWiring(GUARD, ADDED),
 		);
 		git("add", "-A");
-		reviewIn(root, [GUARD, ADDED], ownClaims(root));
+		reviewIn(root, [GUARD, ADDED], buildOwnClaimsEnv(root));
 		git("add", "-A");
 		git("commit", "-qm", "side adds a guard");
 		git("checkout", "-q", "main");
@@ -324,7 +332,7 @@ describe("a merge carries a row whose sides changed different files of its closu
 		sideAddsGuard(repo);
 
 		git("merge", "--no-ff", "--no-commit", "side");
-		const r = run(root, ["--against", "HEAD"], { env: env(root) });
+		const r = run(root, ["--against", "HEAD"], { env: buildEnv(root) });
 
 		expect(r.code, r.report).toBe(0);
 		expect(r.json).toHaveProperty("carried", [ADDED]);
@@ -342,7 +350,7 @@ describe("a merge carries a row whose sides changed different files of its closu
 		);
 
 		git("merge", "--no-ff", "--no-commit", "side");
-		const r = run(root, ["--against", "HEAD"], { env: env(root) });
+		const r = run(root, ["--against", "HEAD"], { env: buildEnv(root) });
 
 		expect(r.code).toBe(1);
 		expect(r.report).toContain(

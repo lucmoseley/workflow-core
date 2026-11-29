@@ -51,7 +51,7 @@ const buildStopBlock = (guard: string, toolUseID: string, text: string) => [
 	},
 ];
 
-const deny = (toolUseId: string, text: string, isSidechain = false) => ({
+const buildDeny = (toolUseId: string, text: string, isSidechain = false) => ({
 	type: "user",
 	uuid: `d-${toolUseId}`,
 	isSidechain,
@@ -68,7 +68,7 @@ const deny = (toolUseId: string, text: string, isSidechain = false) => ({
 	},
 });
 
-const assistant = (id: string) => ({
+const buildAssistant = (id: string) => ({
 	type: "assistant",
 	uuid: `m-${id}`,
 	isSidechain: false,
@@ -132,17 +132,17 @@ describe("the score, run as a command", () => {
 
 	it("counts breach-class refusals and denies, and nothing it does not score", () => {
 		write("s1.jsonl", [
-			assistant("m1"),
-			assistant("m1"),
+			buildAssistant("m1"),
+			buildAssistant("m1"),
 			...buildStopBlock("guard-inventory.js", "t1", "Inventory owed."),
 			...buildStopBlock("guard-priced-options.js", "t2", "Price the options."),
 			...buildStopBlock("guard-session-ceiling.js", "t3", "Long session."),
 			...buildStopBlock("guard-lost-deny.js", "t4", "A deny failed open."),
 			...buildStopBlock("guard-automode-refusal.js", "t5", "Classifier."),
 			...buildStopBlock("concision-backstop.sh stop", "t6", "Review owed."),
-			deny("toolu_1", JOB_DIR_DENY),
-			deny("toolu_2", SUITE_CAP_DENY),
-			assistant("m2"),
+			buildDeny("toolu_1", JOB_DIR_DENY),
+			buildDeny("toolu_2", SUITE_CAP_DENY),
+			buildAssistant("m2"),
 		]);
 		const [s] = scoreOf(["--dir", dir]);
 		expect(s.score).toBe(3);
@@ -166,7 +166,7 @@ describe("the score, run as a command", () => {
 	});
 
 	it("attributes a wait past the cap to the wait-loop guard", () => {
-		write("s1.jsonl", [deny("toolu_1", WAIT_DENY)]);
+		write("s1.jsonl", [buildDeny("toolu_1", WAIT_DENY)]);
 		const [s] = scoreOf(["--dir", dir]);
 		expect(s.deny).toEqual({ "guard-wait-loop": 1 });
 	});
@@ -180,21 +180,21 @@ describe("the score, run as a command", () => {
 		write("s1.jsonl", [
 			...block,
 			{ ...block[0], uuid: "a-copy" },
-			deny("toolu_1", "Refused: anything."),
-			deny("toolu_1", "Refused: anything."),
+			buildDeny("toolu_1", "Refused: anything."),
+			buildDeny("toolu_1", "Refused: anything."),
 		]);
 		expect(scoreOf(["--dir", dir])[0].score).toBe(2);
 	});
 
 	it("reads the main transcript only, never a subagent's", () => {
 		write("s1.jsonl", [
-			deny("toolu_1", "Refused: main."),
-			deny("toolu_2", "Refused: inline sidechain.", true),
+			buildDeny("toolu_1", "Refused: main."),
+			buildDeny("toolu_2", "Refused: inline sidechain.", true),
 		]);
 		fs.mkdirSync(path.join(dir, "s1", "subagents"), { recursive: true });
 		fs.writeFileSync(
 			path.join(dir, "s1", "subagents", "agent-1.jsonl"),
-			`${JSON.stringify(deny("toolu_3", "Refused: subagent.", true))}\n`,
+			`${JSON.stringify(buildDeny("toolu_3", "Refused: subagent.", true))}\n`,
 		);
 		const sessions = scoreOf(["--dir", dir]);
 		expect(sessions.map((s: { session: string }) => s.session)).toEqual(["s1"]);
@@ -271,7 +271,9 @@ describe("the pre-registered classes", () => {
 	const readDenyAttributed = () => {
 		const denies = (readRegisteredGuardSubjects(ROOT) as Subject[])
 			.flatMap((s) => s.needles.filter((n) => n.kind === "deny"))
-			.map((n: Needle, i) => deny(`toolu_${i}`, [n.text].flat().join(" ")));
+			.map((n: Needle, i) =>
+				buildDeny(`toolu_${i}`, [n.text].flat().join(" ")),
+			);
 		const file = path.join(dir, "s1.jsonl");
 		fs.writeFileSync(
 			file,

@@ -986,7 +986,11 @@ process.stdout.write(JSON.stringify([posted]));
 			expect(r.stdout).not.toContain("failed bump issues");
 		}));
 
-	const bump = (number: number, tag: string, assignees: string[] = []) => ({
+	const buildBump = (
+		number: number,
+		tag: string,
+		assignees: string[] = [],
+	) => ({
 		number,
 		id: number * 100,
 		title: `Bump workflow-core to ${tag}`,
@@ -996,10 +1000,10 @@ process.stdout.write(JSON.stringify([posted]));
 	it("closes each unassigned older bump as a duplicate of the new one, which names them (#5538)", () =>
 		withBumpStub(
 			JSON.stringify([
-				bump(91, "v2.3.2"),
-				bump(92, "v2.3.3"),
-				{ ...bump(93, "x"), title: "Weekly retro due" },
-				{ ...bump(94, "v2.3.3"), pull_request: {} },
+				buildBump(91, "v2.3.2"),
+				buildBump(92, "v2.3.3"),
+				{ ...buildBump(93, "x"), title: "Weekly retro due" },
+				{ ...buildBump(94, "v2.3.3"), pull_request: {} },
 			]),
 			(gh, calls) => {
 				const r = fileBumps(gh, ["o/r"]);
@@ -1020,7 +1024,7 @@ process.stdout.write(JSON.stringify([posted]));
 
 	it("blocks the new bump on an assigned older one, which may already be walking (#2562)", () =>
 		withBumpStub(
-			JSON.stringify([bump(91, "v2.3.2", ["someone"])]),
+			JSON.stringify([buildBump(91, "v2.3.2", ["someone"])]),
 			(gh, calls) => {
 				const r = fileBumps(gh, ["o/r"]);
 				expect(r.status).toBe(0);

@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { copyBiomeConfig } from "./lib/biome-config-testkit";
 import { defineTemplate } from "./lib/git-fixture";
 import { inferCommands } from "./lib/infer-commands.js";
 import { coreCall, writeCheckerDelegates } from "./lib/precommit-gate-testkit";
@@ -27,8 +28,9 @@ const configured = defineTemplate((root) => {
 	execFileSync("git", ["config", "user.name", "t"], { cwd: root });
 	writeCheckerDelegates(root, ["biome-staged.js"]);
 	fs.writeFileSync(path.join(root, ".gitignore"), "");
-	fs.copyFileSync(path.join(ROOT, "biome.json"), path.join(root, "biome.json"));
-	execFileSync("git", ["add", "--", ".gitignore", "biome.json"], { cwd: root });
+	execFileSync("git", ["add", "--", ".gitignore", ...copyBiomeConfig(root)], {
+		cwd: root,
+	});
 	execFileSync("git", ["commit", "-qm", "config"], { cwd: root });
 });
 

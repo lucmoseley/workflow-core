@@ -40,8 +40,14 @@ const recorded = (lines: object[]) => {
 };
 const times = <T>(n: number, line: T): T[] =>
 	Array.from({ length: n }, () => line);
-const local = (suiteSeconds: number) => ({ tester: "local", suiteSeconds });
-const actions = (suiteSeconds: number) => ({ tester: "actions", suiteSeconds });
+const buildLocal = (suiteSeconds: number) => ({
+	tester: "local",
+	suiteSeconds,
+});
+const buildActions = (suiteSeconds: number) => ({
+	tester: "actions",
+	suiteSeconds,
+});
 
 const wired = () => {
 	const lines: string[] = [];
@@ -57,7 +63,7 @@ const wired = () => {
 
 it("tests on Actions where the median whole run is over 3 min, naming the median and the count", () => {
 	config();
-	recorded([...times(4, local(60)), ...times(5, local(400))]);
+	recorded([...times(4, buildLocal(60)), ...times(5, buildLocal(400))]);
 	const { kind, tester, lines } = wired();
 	expect(kind).toBe("adopter-actions");
 	expect(tester.parallel).toBe(false);
@@ -69,7 +75,7 @@ it("tests on Actions where the median whole run is over 3 min, naming the median
 it("tests locally where the median is 3 min or under, auto named or absent", () => {
 	for (const extra of [{}, { landingTester: "auto" }]) {
 		config(extra);
-		recorded([...times(5, local(180)), ...times(4, local(900))]);
+		recorded([...times(5, buildLocal(180)), ...times(4, buildLocal(900))]);
 		const { kind, lines } = wired();
 		expect(kind).toBe("local");
 		expect(lines).toEqual([
@@ -81,7 +87,7 @@ it("tests locally where the median is 3 min or under, auto named or absent", () 
 it("tests locally under 5 whole runs, a named run or one with no verdict not counted", () => {
 	config();
 	recorded([
-		...times(4, local(900)),
+		...times(4, buildLocal(900)),
 		{ kind: "named", tester: "local", suiteSeconds: 900 },
 		{ verdict: "unknown", tester: "local", suiteSeconds: 900 },
 	]);
@@ -95,27 +101,27 @@ it("tests locally under 5 whole runs, a named run or one with no verdict not cou
 it("reads a line without a tester as a local run of its samples' span, beside Actions lines, over the newest 20 alone", () => {
 	config();
 	recorded([
-		...times(30, actions(5000)),
+		...times(30, buildActions(5000)),
 		...times(10, { samples: 100 }),
-		...times(10, actions(600)),
+		...times(10, buildActions(600)),
 	]);
 	const { kind, lines } = wired();
 	expect(kind).toBe("adopter-actions");
 	expect(lines[0]).toBe(
 		"tester: actions, the median whole run 400 s over the newest 20 (Actions over 180 s)",
 	);
-	recorded([...times(11, { samples: 30 }), ...times(9, actions(600))]);
+	recorded([...times(11, { samples: 30 }), ...times(9, buildActions(600))]);
 	expect(wired().kind).toBe("local");
 });
 
 it("ignores the record where landingTester pins local or actions", () => {
-	recorded(times(20, local(900)));
+	recorded(times(20, buildLocal(900)));
 	config({ landingTester: "local" });
 	expect(wired()).toMatchObject({
 		kind: "local",
 		lines: ["tester: local, as landingTester pins it"],
 	});
-	recorded(times(20, local(10)));
+	recorded(times(20, buildLocal(10)));
 	config({ landingTester: "actions" });
 	expect(wired()).toMatchObject({
 		kind: "core-actions",

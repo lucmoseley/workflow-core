@@ -28,7 +28,7 @@ import { shellQuote } from "./lib/sh-quote.js";
 
 mutationHoldFixture();
 
-const batchRefuses = (object: string) => ({
+const buildBatchRefusingEnv = (object: string) => ({
 	WFC_GIT: writeFaultyGit(
 		{ words: ["cat-file", "--batch"] },
 		{
@@ -682,7 +682,7 @@ describe("mutation-hold-gate.js — the disable comment (#1909)", () => {
 	it("leaves only the file whose staged copy git will not show to Stryker, named and logged (#2727)", () => {
 		disableAbove("// Stryker disable next-line all");
 		report([]);
-		const r = commit([MONEY], { extra: batchRefuses(`:${MONEY}`) });
+		const r = commit([MONEY], { extra: buildBatchRefusingEnv(`:${MONEY}`) });
 		expect(r.status).toBe(0);
 		expect(r.stderr).toContain(
 			`could not read the added disable comments in ${MONEY}: could not read a staged file: git cat-file failed while fetching ${MONEY} at the index: fatal: stub git will not answer`,
@@ -717,7 +717,9 @@ describe("mutation-hold-gate.js — the disable comment (#1909)", () => {
 
 	it("reads a file whose HEAD copy git will not show as unparseable, still refusing an added unreasoned directive, logged (#2727)", () => {
 		disableAbove("// Stryker disable next-line all");
-		const r = commit([MONEY], { extra: batchRefuses(`HEAD:${MONEY}`) });
+		const r = commit([MONEY], {
+			extra: buildBatchRefusingEnv(`HEAD:${MONEY}`),
+		});
 		expect(r.status).toBe(1);
 		expect(commitCount()).toBe(1);
 		expect(r.stderr).toContain(

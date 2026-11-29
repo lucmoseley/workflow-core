@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { denyRecord as deniedCall } from "./guard-fires-testkit";
+import { buildDenyRecord } from "./guard-fires-testkit";
 
 const {
 	guardKey,
@@ -38,9 +38,10 @@ const SUBJECT = {
 	],
 };
 
-const denyRecord = (text = DENY, isError = true) => deniedCall(text, isError);
+const denyRecord = (text = DENY, isError = true) =>
+	buildDenyRecord(text, isError);
 
-const attachment = (over: Record<string, unknown> = {}) => ({
+const buildAttachment = (over: Record<string, unknown> = {}) => ({
 	type: "attachment",
 	uuid: "a1",
 	timestamp: "2026-08-23T13:44:53.265Z",
@@ -209,21 +210,21 @@ describe("registeredGuards", () => {
 });
 
 describe("mergeHooks and keyOrigins (#940)", () => {
-	const hook = (script: string) => ({
+	const buildHook = (script: string) => ({
 		matcher: "Bash",
 		hooks: [{ command: `"\${CLAUDE_PLUGIN_ROOT}"/scripts/${script}` }],
 	});
 	const sources = [
 		{
 			file: ".claude/settings.json",
-			settings: { hooks: { PreToolUse: [hook("guard-a.sh")] } },
+			settings: { hooks: { PreToolUse: [buildHook("guard-a.sh")] } },
 		},
 		{
 			file: "hooks/hooks.json",
 			settings: {
 				hooks: {
-					PreToolUse: [hook("guard-a.sh"), hook("guard-b.sh")],
-					Stop: [hook("guard-c.sh")],
+					PreToolUse: [buildHook("guard-a.sh"), buildHook("guard-b.sh")],
+					Stop: [buildHook("guard-c.sh")],
 				},
 			},
 		},
@@ -287,7 +288,7 @@ describe("needleIn", () => {
 
 describe("fireSpans — a fire is where the HARNESS wrote the words", () => {
 	it("reads a hook attachment's stdout", () => {
-		expect(fireSpans(attachment())).toEqual([
+		expect(fireSpans(buildAttachment())).toEqual([
 			{
 				route: "hook",
 				text: DENY,
@@ -333,7 +334,7 @@ describe("fireSpans — a fire is where the HARNESS wrote the words", () => {
 
 	it("reads hook_additional_context, whose content is an ARRAY", () => {
 		const spans = fireSpans(
-			attachment({
+			buildAttachment({
 				type: "hook_additional_context",
 				stdout: undefined,
 				content: [DENY],
@@ -344,7 +345,7 @@ describe("fireSpans — a fire is where the HARNESS wrote the words", () => {
 
 	it("reads a Stop block, whose blockingError is an OBJECT wrapping its own string", () => {
 		const spans = fireSpans(
-			attachment({
+			buildAttachment({
 				type: "hook_blocking_error",
 				stdout: undefined,
 				blockingError: {
@@ -421,7 +422,9 @@ describe("recordFires — the mention/fire split", () => {
 
 		it("counts the same fragment on the hook route", () => {
 			const fires = recordFires(
-				attachment({ stdout: `${fragment}\n\nNever \`git checkout\` it.` }),
+				buildAttachment({
+					stdout: `${fragment}\n\nNever \`git checkout\` it.`,
+				}),
 				[branch],
 			);
 			expect(fires.map((f: { needle: string }) => f.needle)).toEqual([
@@ -769,9 +772,9 @@ describe("transcriptFires", () => {
 
 	it("dedupes the two records one warn writes, which share a toolUseID", () => {
 		const text = [
-			line(attachment()),
+			line(buildAttachment()),
 			line(
-				attachment({
+				buildAttachment({
 					type: "hook_additional_context",
 					stdout: undefined,
 					content: [DENY],
@@ -783,19 +786,19 @@ describe("transcriptFires", () => {
 
 	it("counts two fires in two different hook calls", () => {
 		const text = [
-			line(attachment()),
-			line(attachment({ toolUseID: "toolu_02" })),
+			line(buildAttachment()),
+			line(buildAttachment({ toolUseID: "toolu_02" })),
 		].join("\n");
 		expect(transcriptFires(text, [SUBJECT], "main")).toHaveLength(2);
 	});
 
 	it("skips a sidechain record on tier main — a subagent is not this session", () => {
-		const text = line({ ...attachment(), isSidechain: true });
+		const text = line({ ...buildAttachment(), isSidechain: true });
 		expect(transcriptFires(text, [SUBJECT], "main")).toEqual([]);
 	});
 
 	it("reads a sidechain-marked record on tier subagent — it is that subagent's own chain, mantahostels#1779", () => {
-		const text = line({ ...attachment(), isSidechain: true });
+		const text = line({ ...buildAttachment(), isSidechain: true });
 		expect(transcriptFires(text, [SUBJECT], "subagent")).toHaveLength(1);
 	});
 

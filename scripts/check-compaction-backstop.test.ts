@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { page, stubGhRoutes } from "./lib/gh-stub";
+import { buildPage, stubGhRoutes } from "./lib/gh-stub";
 import { defineTemplate } from "./lib/git-fixture";
 import { runInProcess } from "./lib/run-in-process";
 
@@ -40,7 +40,7 @@ afterEach(() => {
 const daysAgo = (n: number) =>
 	new Date(Date.now() - n * 86_400_000).toISOString();
 
-const unit = (number: number, closedDaysAgo: number) => ({
+const buildUnit = (number: number, closedDaysAgo: number) => ({
 	number,
 	state: "closed",
 	closed_at: daysAgo(closedDaysAgo),
@@ -48,27 +48,27 @@ const unit = (number: number, closedDaysAgo: number) => ({
 	parent_issue_url: SPEC_URL,
 	labels: [{ name: "kind:ticket" }],
 });
-const comment = (body: string) => ({ body });
-const sub = (number: number, filedDaysAgo: number, body: string) => ({
+const buildComment = (body: string) => ({ body });
+const buildSub = (number: number, filedDaysAgo: number, body: string) => ({
 	number,
 	state: "open",
 	created_at: daysAgo(filedDaysAgo),
 	body,
 });
 
-const routesFor = (
+const buildRoutesFor = (
 	closed: object[],
 	comments: Record<number, object[]>,
 	subs: object[],
 ) => ({
-	"repos/{owner}/{repo}/issues?state=closed*": page("issuesPage", closed),
+	"repos/{owner}/{repo}/issues?state=closed*": buildPage("issuesPage", closed),
 	...Object.fromEntries(
 		Object.entries(comments).map(([n, rows]) => [
 			`repos/{owner}/{repo}/issues/${n}/comments*`,
-			page("commentsPage", rows),
+			buildPage("commentsPage", rows),
 		]),
 	),
-	[`repos/{owner}/{repo}/issues/${SPEC}/sub_issues*`]: page(
+	[`repos/{owner}/{repo}/issues/${SPEC}/sub_issues*`]: buildPage(
 		"subIssuesPage",
 		subs,
 	),
@@ -84,7 +84,7 @@ const run = (
 	followUps: object[],
 	args: string[] = [],
 ) => {
-	const r = cli(routesFor(closed, comments, [...closed, ...followUps]), [
+	const r = cli(buildRoutesFor(closed, comments, [...closed, ...followUps]), [
 		"--json",
 		...args,
 	]);
@@ -94,16 +94,16 @@ const bin = (report: { bins: { bin: string }[] }, label: string) =>
 	report.bins.find((b) => b.bin === label);
 
 describe("check-compaction-backstop.js", () => {
-	const closed = [unit(101, 10), unit(102, 8)];
+	const closed = [buildUnit(101, 10), buildUnit(102, 8)];
 	const comments = {
 		101: [
-			comment("Backstop.\n\n**Compactions:** 5 (session s1)\n"),
-			comment("Backstop.\n\n- `**Compactions:** 6 (session s1)`\n"),
-			comment(
+			buildComment("Backstop.\n\n**Compactions:** 5 (session s1)\n"),
+			buildComment("Backstop.\n\n- `**Compactions:** 6 (session s1)`\n"),
+			buildComment(
 				"Done; s1 left **Compactions:** 6 (session s1)\n\n**Compactions:** 4 (session s2)\n",
 			),
 		],
-		102: [comment("Done.\n\n**Compactions:** 0\n")],
+		102: [buildComment("Done.\n\n**Compactions:** 0\n")],
 	};
 
 	it("sums a unit built across two sessions into one count", () => {
@@ -116,8 +116,8 @@ describe("check-compaction-backstop.js", () => {
 
 	it("gives a follow-up citing one unit to it alone, by number or by a commit citing it", () => {
 		const { report } = run(closed, comments, [
-			sub(103, 5, "A gap #101 left."),
-			sub(104, 5, `Regressed in ${sha101.slice(0, 9)}.`),
+			buildSub(103, 5, "A gap #101 left."),
+			buildSub(104, 5, `Regressed in ${sha101.slice(0, 9)}.`),
 		]);
 		expect(bin(report, "7–10")).toMatchObject({ followUps: 2, perUnit: 2 });
 		expect(bin(report, "0")).toMatchObject({ followUps: 0 });
@@ -125,20 +125,20 @@ describe("check-compaction-backstop.js", () => {
 
 	it("splits a follow-up citing none evenly across the units closed before it", () => {
 		const { report } = run(closed, comments, [
-			sub(105, 5, "Something the spec missed."),
-			sub(106, 9, "Filed before #102 closed."),
+			buildSub(105, 5, "Something the spec missed."),
+			buildSub(106, 9, "Filed before #102 closed."),
 		]);
 		expect(bin(report, "7–10")).toMatchObject({ followUps: 1.5 });
 		expect(bin(report, "0")).toMatchObject({ followUps: 0.5 });
 	});
 
 	it("splits a follow-up with a unit closed before the window, whose share is binned nowhere", () => {
-		const old = unit(110, 40);
+		const old = buildUnit(110, 40);
 		const r = cli(
-			routesFor(closed, comments, [
+			buildRoutesFor(closed, comments, [
 				...closed,
 				old,
-				sub(111, 2, "Something the spec missed."),
+				buildSub(111, 2, "Something the spec missed."),
 			]),
 			["--json"],
 		);
@@ -149,9 +149,9 @@ describe("check-compaction-backstop.js", () => {
 
 	it("counts a unit with no **Compactions:** line apart, never binned", () => {
 		const { report } = run(
-			[unit(101, 10), unit(107, 3)],
-			{ 101: comments[101], 107: [comment("Closed by hand.")] },
-			[sub(108, 1, "Fixes #107.")],
+			[buildUnit(101, 10), buildUnit(107, 3)],
+			{ 101: comments[101], 107: [buildComment("Closed by hand.")] },
+			[buildSub(108, 1, "Fixes #107.")],
 		);
 		expect(report.unlogged).toBe(1);
 		expect(
@@ -162,7 +162,7 @@ describe("check-compaction-backstop.js", () => {
 
 	it("leaves out a ticket closed before the window", () => {
 		const { report } = run(
-			[unit(101, 40)],
+			[buildUnit(101, 40)],
 			{ 101: comments[101] },
 			[],
 			["--days", "30"],
@@ -171,7 +171,7 @@ describe("check-compaction-backstop.js", () => {
 	});
 
 	it("prints the bins as a report, exit 0", () => {
-		const r = cli(routesFor(closed, comments, closed));
+		const r = cli(buildRoutesFor(closed, comments, closed));
 		expect(r.status).toBe(0);
 		expect(r.stderr).toContain("(the backstop is 10)");
 		expect(r.stderr).toContain("7–10    1 unit(s), 0 follow-up(s), 0 per unit");

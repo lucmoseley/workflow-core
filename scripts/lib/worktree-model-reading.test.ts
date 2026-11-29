@@ -14,7 +14,6 @@ import {
 	repoPath,
 	spread,
 	toolSpans,
-	zeroChecks,
 } from "./worktree-model-reading.js";
 
 const A = "a".repeat(40);
@@ -208,7 +207,7 @@ describe("toolSpans", () => {
 });
 
 describe("landingOutcome", () => {
-	const bash = (command: string, result: string, isError = false) => ({
+	const buildBash = (command: string, result: string, isError = false) => ({
 		name: "Bash",
 		input: { command },
 		start: 0,
@@ -223,36 +222,38 @@ describe("landingOutcome", () => {
 	it("names the merge commit a landing route pushed", () => {
 		expect(
 			landingOutcome(
-				bash(Land, `session checkout: ${Merged}\nlander: started`),
+				buildBash(Land, `session checkout: ${Merged}\nlander: started`),
 			),
 		).toEqual({ kind: "merged", sha: "0123abcd" });
 	});
 
 	it("marks a landing route that errored as failed, so it is counted apart", () => {
-		expect(landingOutcome(bash(Land, Merged, true))).toEqual({
+		expect(landingOutcome(buildBash(Land, Merged, true))).toEqual({
 			kind: "failed",
 		});
 	});
 
 	it("marks a land a neighbour's push beat as moved, off the line session-checkout.js throws (#4446)", () => {
 		expect(
-			landingOutcome(bash(Land, `session checkout: ${MOVED_LINE}`, true)),
+			landingOutcome(buildBash(Land, `session checkout: ${MOVED_LINE}`, true)),
 		).toEqual({ kind: "moved" });
 	});
 
 	it("marks a push with no merge as pushed, and names nothing where nothing landed or it was not the landing route", () => {
 		expect(
 			landingOutcome(
-				bash(
+				buildBash(
 					Land,
 					"session checkout: pushed 0123abcd to queue/implement-9-abc123",
 				),
 			),
 		).toEqual({ kind: "pushed" });
 		expect(
-			landingOutcome(bash(Land, "session checkout: nothing to land")),
+			landingOutcome(buildBash(Land, "session checkout: nothing to land")),
 		).toBeNull();
-		expect(landingOutcome(bash("git merge origin/main", Merged))).toBeNull();
+		expect(
+			landingOutcome(buildBash("git merge origin/main", Merged)),
+		).toBeNull();
 	});
 });
 
@@ -279,9 +280,16 @@ describe("spread", () => {
 	});
 });
 
-describe("zeroChecks", () => {
+describe("render's zero checks", () => {
 	const spreadOf = spread([]);
-	const reading = (over: Record<string, unknown> = {}) => ({
+	const counts = (r: ReturnType<typeof buildReading>) =>
+		render(r, { since: 0, until: 1000 })
+			.text.split("\n")
+			.flatMap((l) => {
+				const m = /^(?:PASS|FAIL) [^:]+: (\d+) — /.exec(l);
+				return m ? [Number(m[1])] : [];
+			});
+	const buildReading = (over: Record<string, unknown> = {}) => ({
 		main: { rows: [], moves: [], foreign: [], unlanded: [], lags: [] },
 		reconcile: { worktrees: 1, entries: [] },
 		refusals: [],
@@ -301,7 +309,7 @@ describe("zeroChecks", () => {
 	});
 
 	it("counts commits off origin/main, never a foreign entry that stranded none", () => {
-		const r = reading({
+		const r = buildReading({
 			main: {
 				rows: [],
 				moves: [],
@@ -310,18 +318,18 @@ describe("zeroChecks", () => {
 				lags: [],
 			},
 		});
-		expect(zeroChecks(r).map((k) => k.count)).toEqual([0, 0, 0, 0]);
-		const one = reading({
+		expect(counts(r)).toEqual([0, 0, 0, 0]);
+		const one = buildReading({
 			main: { rows: [], moves: [], foreign: [], unlanded: [B], lags: [] },
 		});
-		expect(zeroChecks(one)[0]?.count).toBe(1);
+		expect(counts(one)[0]).toBe(1);
 	});
 
 	it("fails the render on any nonzero check, and passes an empty window", () => {
 		const w = { since: 0, until: 1000 };
-		expect(render(reading(), w).failed).toBe(false);
+		expect(render(buildReading(), w).failed).toBe(false);
 		const dirty = render(
-			reading({ dirt: { dirty: ["a.txt"], untracked: 0, touched: [] } }),
+			buildReading({ dirt: { dirty: ["a.txt"], untracked: 0, touched: [] } }),
 			w,
 		);
 		expect(dirty.failed).toBe(true);
@@ -330,7 +338,7 @@ describe("zeroChecks", () => {
 
 	it("reports the landing route's weekly rates against #4229's prediction and #4166's race window", () => {
 		const day = 24 * 60 * 60_000;
-		const r = reading();
+		const r = buildReading();
 		const text = render(
 			{
 				...r,
@@ -344,7 +352,7 @@ describe("zeroChecks", () => {
 		expect(text).toContain(
 			"landing route a week: 490 merged origin/main first, of 630 pushed — below the predicted 491–587 (#4229; against 436 merges on the shared checkout); 70 refused as no fast-forward of the queue ref, 10.0% of 100 push attempt(s)",
 		);
-		expect(render(reading(), { since: 0, until: day }).text).toMatch(
+		expect(render(buildReading(), { since: 0, until: day }).text).toMatch(
 			/0 refused as no fast-forward of the queue ref, — of 0 push attempt/,
 		);
 	});

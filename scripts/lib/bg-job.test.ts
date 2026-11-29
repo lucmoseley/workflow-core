@@ -5,10 +5,10 @@ import { describe, expect, it } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
 import { decide } from "./bg-job.js";
 import {
+	buildToolCall,
 	latchesAt,
 	runCore,
 	splitCheckout,
-	toolCall,
 } from "./guard-core-testkit";
 import { readRuleCap } from "./rule-emission";
 import { readRuleText } from "./rule-text";
@@ -158,7 +158,7 @@ describe("a backgrounded call from a session in its own worktree (#4242)", () =>
 	const fromWorktree = () =>
 		runCore(
 			"guard-bg-job",
-			toolCall("Bash", { command: "sleep 1", run_in_background: true }),
+			buildToolCall("Bash", { command: "sleep 1", run_in_background: true }),
 			{ root: at.main, worktree: at.worktree },
 		).output?.additionalContext ?? "";
 

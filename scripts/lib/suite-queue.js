@@ -12,6 +12,7 @@ const {
 	readPs,
 } = require("./suite-ladder.js");
 const { pidAlive } = require("./arbiter-proc.js");
+const { NODE_OPTIONS_PATTERN } = require("./node-options-pattern.js");
 const {
 	FIELD,
 	readAncestorsOf,
@@ -315,10 +316,22 @@ const RUNNERS = [
 		isRunner: (args) => isNextRunnerLine("build", args),
 		peakMbOf: () => launchChargeMb({ kind: "next-build" }),
 	},
+	{
+		queue: null,
+		isRunner: (args) => isDispatcherLine(args),
+		peakMbOf: () => launchChargeMb({ kind: "precommit-dispatch" }),
+	},
 ];
 
 /** @param {string} args */
 const runnerOf = (args) => RUNNERS.find((r) => r.isRunner(args));
+
+const DISPATCHER_LINE = new RegExp(
+	String.raw`^ *(\S*\/)?node(js)?${NODE_OPTIONS_PATTERN} +(\S*\/)?scripts\/precommit-dispatch\.js( |$)`,
+);
+
+/** @param {string} args */
+const isDispatcherLine = (args) => DISPATCHER_LINE.test(args);
 
 /**
  * @param {string[]} words
@@ -379,6 +392,42 @@ function readUnmarkedRunners(
 			),
 	);
 	return { runners, unmarked };
+}
+
+/**
+ * @param {Pick<ClimbOptions, "queueFs" | "alive" | "ps" | "parentOf">} [options]
+ * @returns {{ live: number[], unread: import("./admission.js").UnreadReserve | null }}
+ */
+function readLiveDispatchers({
+	queueFs = fs,
+	alive = pidAlive,
+	ps = readPs,
+	parentOf = readParentOf,
+} = {}) {
+	/** @type {import("./admission.js").UnreadReserve | null} */
+	let unread = null;
+	const { unmarked } = readUnmarkedRunners(
+		[defaultQueueDir(), ...peerQueueDirs(defaultQueueDir())],
+		{
+			queueFs,
+			alive,
+			onUnread: (what, error) => {
+				if (what === "ps")
+					unread = {
+						why: `one dispatcher's peak: \`ps\` would not list (${error instanceof Error ? error.message : String(error)})`,
+						chargeMb: launchChargeMb({ kind: "precommit-dispatch" }),
+					};
+			},
+			ps,
+			parentOf,
+		},
+	);
+	return {
+		live: unmarked
+			.filter(({ args }) => isDispatcherLine(args))
+			.map(({ pid }) => pid),
+		unread,
+	};
 }
 
 /**
@@ -710,27 +759,6 @@ function queueStamps(file, options = {}) {
 		),
 		climbMb: () =>
 			readPeerClimbMb(options.queueDir ?? defaultQueueDir(), options),
-	};
-}
-
-/**
- * @param {string} role
- * @param {{ queueDir?: string, queueFs?: typeof fs, alive?: (pid: number) => boolean }} [options]
- * @returns {{ records: QueueRecord[], unread: string | null }}
- */
-function readLiveRoleMarkers(
-	role,
-	{ queueDir = defaultQueueDir(), queueFs = fs, alive = pidAlive } = {},
-) {
-	const { markers, error } = readMarkers(queueDir, queueFs);
-	return {
-		records: markers
-			.map((m) => m.record)
-			.filter((r) => r.role === role && !isMarkerStale(r, { alive })),
-		unread:
-			error === null
-				? null
-				: `the suite queue ${queueDir} would not read (${caught(error).message})`,
 	};
 }
 
@@ -1324,14 +1352,23 @@ function queueSeat({
  * @param {string} [queueDir]
  * @returns {{ records: (QueueRecord & { chargeMb: number })[], unread: import("./admission.js").UnreadReserve | null }}
  */
-function readLiveCharged(role, defaultMb, queueDir) {
-	const { records, unread } = readLiveRoleMarkers(role, { queueDir });
+function readLiveCharged(role, defaultMb, queueDir = defaultQueueDir()) {
+	const { markers, error } = readMarkers(queueDir);
 	return {
-		records: records.map((r) => ({
-			...r,
-			chargeMb: Number.isFinite(r.chargeMb) ? Number(r.chargeMb) : defaultMb,
-		})),
-		unread: unread === null ? null : { why: unread, chargeMb: defaultMb },
+		records: markers
+			.map((m) => m.record)
+			.filter((r) => r.role === role && !isMarkerStale(r))
+			.map((r) => ({
+				...r,
+				chargeMb: Number.isFinite(r.chargeMb) ? Number(r.chargeMb) : defaultMb,
+			})),
+		unread:
+			error === null
+				? null
+				: {
+						why: `the suite queue ${queueDir} would not read (${caught(error).message})`,
+						chargeMb: defaultMb,
+					},
 	};
 }
 
@@ -1396,10 +1433,10 @@ module.exports = {
 	isMarkerStale,
 	readMarkers,
 	readLiveCharged,
-	readLiveRoleMarkers,
 	readTestsHeldOnWindows,
 	readTestsHeldOnMemory,
 	readQueuesClimbMb,
+	readLiveDispatchers,
 	queuedRunnerPeakMb,
 	gateDenies,
 	peerClimbTurn,

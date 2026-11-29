@@ -430,7 +430,7 @@ describe("record-divergence.js", () => {
 });
 
 describe("divergence-report.js", () => {
-	const env = () => ({
+	const buildEnv = () => ({
 		...process.env,
 		CLAUDE_CONFIG_DIR: config,
 		WFC_CLAUDE_CONFIG_A: config,
@@ -439,7 +439,7 @@ describe("divergence-report.js", () => {
 	});
 
 	const report = (...args: string[]) => {
-		const r = runInProcess(REPORT, args, { env: env(), cwd: scratch });
+		const r = runInProcess(REPORT, args, { env: buildEnv(), cwd: scratch });
 		expect(r.status).toBe(0);
 		return r.stdout;
 	};
@@ -504,7 +504,7 @@ describe("divergence-report.js", () => {
 	it("refuses a --since it cannot read rather than silently reporting everything", () => {
 		fs.mkdirSync(config, { recursive: true });
 		const r = runInProcess(REPORT, ["--since", "yesterday"], {
-			env: env(),
+			env: buildEnv(),
 			cwd: scratch,
 		});
 		expect(r.status).toBe(2);

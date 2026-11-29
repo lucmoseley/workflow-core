@@ -5,8 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { findOrphanHooks, killReaps, readRegistry } from "./orphan-hooks.js";
-import { buildStatLine, makeProcRoot } from "./proc-fake";
-import { readProcTable, readUptime, USER_HZ } from "./proc-table.js";
+import { buildStatLine, makeProcRoot, USER_HZ } from "./proc-fake";
+import { readProcTable, readUptime } from "./proc-table.js";
 import {
 	isGroupDead,
 	killGroup,
@@ -40,7 +40,7 @@ const hooks = {
 };
 const { invocations, ceilingS } = readRegistry(hooks);
 
-function proc(
+function buildProc(
 	pid: number,
 	argv: string | string[],
 	{ ppid = 1, pgid = pid, ageS = 3600 } = {},
@@ -87,9 +87,9 @@ describe("readRegistry", () => {
 describe("findOrphanHooks", () => {
 	it("takes an orphaned guard's forked subshells, whose group leader is gone, as one group (#2922)", () => {
 		const { reaps } = find([
-			proc(201, `bash ${GUARD}`, { pgid: 100 }),
-			proc(202, `bash ${GUARD}`, { pgid: 100 }),
-			proc(203, "sleep 1", { ppid: 202, pgid: 100 }),
+			buildProc(201, `bash ${GUARD}`, { pgid: 100 }),
+			buildProc(202, `bash ${GUARD}`, { pgid: 100 }),
+			buildProc(203, "sleep 1", { ppid: 202, pgid: 100 }),
 		]);
 		expect(reaps).toHaveLength(1);
 		expect(reaps[0]?.scope).toBe("group");
@@ -98,8 +98,8 @@ describe("findOrphanHooks", () => {
 
 	it("takes a group leader's whole group", () => {
 		const { reaps } = find([
-			proc(300, `/bin/bash ${GUARD}`),
-			proc(301, "node x.js", { ppid: 999, pgid: 300 }),
+			buildProc(300, `/bin/bash ${GUARD}`),
+			buildProc(301, "node x.js", { ppid: 999, pgid: 300 }),
 		]);
 		expect(reaps).toHaveLength(1);
 		expect(reaps[0]?.scope).toBe("group");
@@ -108,9 +108,9 @@ describe("findOrphanHooks", () => {
 
 	it("takes only the orphan's own tree from a group that holds anything else", () => {
 		const { reaps } = find([
-			proc(400, "node harness.js", { ppid: 50 }),
-			proc(401, `bash ${GUARD}`, { pgid: 400 }),
-			proc(402, "sleep 1", { ppid: 401, pgid: 400 }),
+			buildProc(400, "node harness.js", { ppid: 50 }),
+			buildProc(401, `bash ${GUARD}`, { pgid: 400 }),
+			buildProc(402, "sleep 1", { ppid: 401, pgid: 400 }),
 		]);
 		expect(reaps[0]?.scope).toBe("tree");
 		expect(targetsOf(reaps[0] as { targets: Proc[] })).toEqual([401, 402]);
@@ -118,7 +118,7 @@ describe("findOrphanHooks", () => {
 
 	it("matches a compound hook command running as `sh -c`", () => {
 		const { reaps } = find([
-			proc(500, [
+			buildProc(500, [
 				"/bin/sh",
 				"-c",
 				'command -v node >/dev/null 2>&1 && node "/repo"/scripts/audit-escape-lines.js --notify || true',
@@ -129,25 +129,25 @@ describe("findOrphanHooks", () => {
 
 	it("reads WSL's session /init and a systemd as init", () => {
 		const { reaps } = find([
-			proc(352, "/init", { ppid: 1 }),
-			proc(600, `bash ${GUARD}`, { ppid: 352 }),
-			proc(700, "/lib/systemd/systemd --user", { ppid: 1 }),
-			proc(701, `bash ${GUARD}`, { ppid: 700 }),
+			buildProc(352, "/init", { ppid: 1 }),
+			buildProc(600, `bash ${GUARD}`, { ppid: 352 }),
+			buildProc(700, "/lib/systemd/systemd --user", { ppid: 1 }),
+			buildProc(701, `bash ${GUARD}`, { ppid: 700 }),
 		]);
 		expect(reaps.map((r) => r.pid).sort()).toEqual([600, 701]);
 	});
 
 	it("never touches a hook whose Claude process still parents it", () => {
 		const { reaps } = find([
-			proc(800, "claude", { ppid: 1 }),
-			proc(801, `bash ${GUARD}`, { ppid: 800 }),
+			buildProc(800, "claude", { ppid: 1 }),
+			buildProc(801, `bash ${GUARD}`, { ppid: 800 }),
 		]);
 		expect(reaps).toEqual([]);
 	});
 
 	it("never touches a hook run inside the ceiling, and counts it", () => {
 		const { reaps, young } = find([
-			proc(900, `bash ${GUARD}`, { ageS: ceilingS - 1 }),
+			buildProc(900, `bash ${GUARD}`, { ageS: ceilingS - 1 }),
 		]);
 		expect(reaps).toEqual([]);
 		expect(young).toBe(1);
@@ -155,8 +155,8 @@ describe("findOrphanHooks", () => {
 
 	it("takes any orphaned guard by path, registered or not and whatever its arguments (#2922)", () => {
 		const { reaps } = find([
-			proc(1300, "bash /old/checkout/scripts/guard-retired.sh --probe x"),
-			proc(1301, [
+			buildProc(1300, "bash /old/checkout/scripts/guard-retired.sh --probe x"),
+			buildProc(1301, [
 				"/bin/sh",
 				"-c",
 				'node "/repo"/scripts/guard-other.js --flag',
@@ -167,11 +167,11 @@ describe("findOrphanHooks", () => {
 
 	it("spares a hook script's detached child, whose arguments are not the registered ones", () => {
 		const { reaps } = find([
-			proc(
+			buildProc(
 				1000,
 				"node /repo/scripts/audit-escape-lines.js --judge --root /repo",
 			),
-			proc(1002, "node /repo/scripts/not-a-hook.js"),
+			buildProc(1002, "node /repo/scripts/not-a-hook.js"),
 		]);
 		expect(reaps).toEqual([]);
 	});
@@ -179,10 +179,13 @@ describe("findOrphanHooks", () => {
 	it("never matches or kills its own process tree", () => {
 		const { reaps } = find(
 			[
-				proc(1100, `bash ${GUARD}`),
-				proc(1101, "node reap-orphan-hooks.js", { ppid: 1100, pgid: 1100 }),
-				proc(1200, `bash ${GUARD}`, { pgid: 1300 }),
-				proc(1201, "node mine.js", { ppid: 50, pgid: 1300 }),
+				buildProc(1100, `bash ${GUARD}`),
+				buildProc(1101, "node reap-orphan-hooks.js", {
+					ppid: 1100,
+					pgid: 1100,
+				}),
+				buildProc(1200, `bash ${GUARD}`, { pgid: 1300 }),
+				buildProc(1201, "node mine.js", { ppid: 50, pgid: 1300 }),
 			],
 			new Set([1100, 1101, 1201]),
 		);
@@ -200,9 +203,9 @@ describe("killReaps", () => {
 		fake = makeProcRoot();
 		const stat = (pid: number, startTicks: number) =>
 			fake.proc(pid, { stat: buildStatLine(pid, { startTicks }) });
-		const group = proc(10, `bash ${GUARD}`);
-		const recycled = proc(20, `bash ${GUARD}`);
-		const child = proc(21, "sleep 1", { ppid: 20, pgid: 20 });
+		const group = buildProc(10, `bash ${GUARD}`);
+		const recycled = buildProc(20, `bash ${GUARD}`);
+		const child = buildProc(21, "sleep 1", { ppid: 20, pgid: 20 });
 		stat(10, group.startTicks);
 		stat(20, 1);
 		stat(21, child.startTicks);

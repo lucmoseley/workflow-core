@@ -43,7 +43,7 @@ function run(
 	return { code: r.status, out: r.stdout, err: r.stderr };
 }
 
-const regFail = (over: Record<string, unknown> = {}) => ({
+const buildRegFail = (over: Record<string, unknown> = {}) => ({
 	severity: "FAIL",
 	tag: "UNPRINTED-RULE",
 	message: "docs/agents/rules/x.txt:1 — no wired emitter prints this fragment.",
@@ -55,7 +55,7 @@ const regFail = (over: Record<string, unknown> = {}) => ({
 	...over,
 });
 
-const regStale = (anchored: string, now: string) => ({
+const buildRegStale = (anchored: string, now: string) => ({
 	severity: "WARN",
 	tag: "STALE-PROSE",
 	message: `.husky/pre-push — the guard or a library its digest hashes changed since the last review (anchored ${anchored}, now ${now})`,
@@ -65,7 +65,7 @@ const regStale = (anchored: string, now: string) => ({
 	detail: `the guard or a library its digest hashes changed since the last review (anchored ${anchored}, now ${now})`,
 });
 
-const regReprinted = () => ({
+const buildRegReprinted = () => ({
 	severity: "WARN",
 	tag: "REPRINTED",
 	message: "scripts/guard-x.sh — its deny reprints a rule",
@@ -78,7 +78,7 @@ const regReprinted = () => ({
 
 describe("checker-new-faults, guard-registry", () => {
 	it("passes a commit that inherits every FAIL from HEAD", () => {
-		const both = { findings: [regFail(), regStale("aaaa", "bbbb")] };
+		const both = { findings: [buildRegFail(), buildRegStale("aaaa", "bbbb")] };
 
 		const { code, out } = run("guard-registry", both, both);
 
@@ -89,8 +89,8 @@ describe("checker-new-faults, guard-registry", () => {
 	it("refuses a commit that adds a FAIL, naming it", () => {
 		const staged = {
 			findings: [
-				regFail(),
-				regFail({
+				buildRegFail(),
+				buildRegFail({
 					file: "docs/agents/rules/y.txt",
 					rule: 'rule id "y"',
 					message:
@@ -100,7 +100,7 @@ describe("checker-new-faults, guard-registry", () => {
 		};
 
 		const { code, out } = run("guard-registry", staged, {
-			findings: [regFail()],
+			findings: [buildRegFail()],
 		});
 
 		expect(code).toBe(1);
@@ -113,14 +113,14 @@ describe("checker-new-faults, guard-registry", () => {
 			"guard-registry",
 			{
 				findings: [
-					regFail({
+					buildRegFail({
 						file: "b.txt",
 						rule: 'rule id "b"',
 						message: "b.txt:1 — no wired emitter prints this fragment.",
 					}),
 				],
 			},
-			{ findings: [regFail()] },
+			{ findings: [buildRegFail()] },
 		);
 
 		expect(code).toBe(1);
@@ -131,8 +131,8 @@ describe("checker-new-faults, guard-registry", () => {
 	it("passes a commit that changes only a stale-prose anchor hash", () => {
 		const { code, out } = run(
 			"guard-registry",
-			{ findings: [regFail(), regStale("b75160cf", "7c36bffb")] },
-			{ findings: [regFail(), regStale("00000000", "b75160cf")] },
+			{ findings: [buildRegFail(), buildRegStale("b75160cf", "7c36bffb")] },
+			{ findings: [buildRegFail(), buildRegStale("00000000", "b75160cf")] },
 		);
 
 		expect(code).toBe(0);
@@ -142,7 +142,7 @@ describe("checker-new-faults, guard-registry", () => {
 	it("never refuses on an unmarked WARN, however new", () => {
 		const { code } = run(
 			"guard-registry",
-			{ findings: [regStale("aaaa", "bbbb"), regReprinted()] },
+			{ findings: [buildRegStale("aaaa", "bbbb"), buildRegReprinted()] },
 			{ findings: [] },
 		);
 
@@ -152,7 +152,11 @@ describe("checker-new-faults, guard-registry", () => {
 	it("refuses a new staleness warning the checker marks as refusing the commit (#2617)", () => {
 		const { code, out } = run(
 			"guard-registry",
-			{ findings: [{ ...regStale("aaaa", "bbbb"), [REFUSES_COMMIT]: true }] },
+			{
+				findings: [
+					{ ...buildRegStale("aaaa", "bbbb"), [REFUSES_COMMIT]: true },
+				],
+			},
 			{ findings: [] },
 		);
 
@@ -163,15 +167,20 @@ describe("checker-new-faults, guard-registry", () => {
 	});
 
 	it("tells two marked warnings apart by the guard they name", () => {
-		const marked = (guard: string) => ({
-			...regStale("aaaa", "bbbb"),
+		const buildMarked = (guard: string) => ({
+			...buildRegStale("aaaa", "bbbb"),
 			guard,
 			[REFUSES_COMMIT]: true,
 		});
 		const { code } = run(
 			"guard-registry",
-			{ findings: [marked(".husky/pre-push"), marked(".husky/pre-commit")] },
-			{ findings: [marked(".husky/pre-push")] },
+			{
+				findings: [
+					buildMarked(".husky/pre-push"),
+					buildMarked(".husky/pre-commit"),
+				],
+			},
+			{ findings: [buildMarked(".husky/pre-push")] },
 		);
 
 		expect(code).toBe(1);
@@ -179,7 +188,7 @@ describe("checker-new-faults, guard-registry", () => {
 
 	it("does not read a fault as new because an edit above moved its line", () => {
 		const at = (line: number) =>
-			regFail({
+			buildRegFail({
 				line,
 				message: `docs/agents/rules/x.txt:${line} — no wired emitter prints this fragment.`,
 			});
@@ -197,9 +206,11 @@ describe("checker-new-faults, guard-registry", () => {
 		const { code, out } = run(
 			"guard-registry",
 			{
-				findings: [regFail({ tag: "ORPHAN-TRIGGER", kind: "ORPHAN-TRIGGER" })],
+				findings: [
+					buildRegFail({ tag: "ORPHAN-TRIGGER", kind: "ORPHAN-TRIGGER" }),
+				],
 			},
-			{ findings: [regFail()] },
+			{ findings: [buildRegFail()] },
 		);
 
 		expect(code).toBe(1);
@@ -208,7 +219,7 @@ describe("checker-new-faults, guard-registry", () => {
 });
 
 describe("checker-new-faults, guard-test-isolation", () => {
-	const isoFail = (file: string, guards: string[]) => ({
+	const buildIsoFail = (file: string, guards: string[]) => ({
 		severity: "FAIL",
 		tag: "GUARD-TEST-ISOLATION",
 		message: `${file} spawns ${guards.join(", ")} without setting CLAUDE_CONFIG_DIR, so a fail-open it provokes is written to the developer's live guard-errors.log (mantahostels#1452).`,
@@ -219,7 +230,11 @@ describe("checker-new-faults, guard-test-isolation", () => {
 	it("refuses a commit that adds an unisolated test, naming the test and CLAUDE_CONFIG_DIR", () => {
 		const { code, out } = run(
 			"guard-test-isolation",
-			{ findings: [isoFail("scripts/a.test.ts", ["scripts/guard-branch.sh"])] },
+			{
+				findings: [
+					buildIsoFail("scripts/a.test.ts", ["scripts/guard-branch.sh"]),
+				],
+			},
 			{ findings: [] },
 		);
 
@@ -233,13 +248,17 @@ describe("checker-new-faults, guard-test-isolation", () => {
 			"guard-test-isolation",
 			{
 				findings: [
-					isoFail("scripts/a.test.ts", [
+					buildIsoFail("scripts/a.test.ts", [
 						"scripts/guard-branch.sh",
 						"scripts/guard-pull-form.sh",
 					]),
 				],
 			},
-			{ findings: [isoFail("scripts/a.test.ts", ["scripts/guard-branch.sh"])] },
+			{
+				findings: [
+					buildIsoFail("scripts/a.test.ts", ["scripts/guard-branch.sh"]),
+				],
+			},
 		);
 
 		expect(code).toBe(0);
@@ -373,7 +392,7 @@ describe("checker-new-faults, doc-map", () => {
 });
 
 describe("checker-new-faults, website-copy", () => {
-	const tell = (over: Record<string, unknown> = {}) => ({
+	const buildTell = (over: Record<string, unknown> = {}) => ({
 		severity: "FAIL",
 		tag: "AI-VOCAB",
 		message: 'app/page.tsx:12 AI-VOCAB: "crucial" in "a crucial step"',
@@ -387,7 +406,7 @@ describe("checker-new-faults, website-copy", () => {
 	it("refuses a commit that adds a tell, naming it", () => {
 		const { code, out } = run(
 			"website-copy",
-			{ findings: [tell()] },
+			{ findings: [buildTell()] },
 			{ findings: [] },
 		);
 
@@ -396,7 +415,7 @@ describe("checker-new-faults, website-copy", () => {
 	});
 
 	it("passes a tell the baseline already carried", () => {
-		const both = { findings: [tell()] };
+		const both = { findings: [buildTell()] };
 
 		const { code, out } = run("website-copy", both, both);
 
@@ -409,7 +428,7 @@ describe("checker-new-faults, website-copy", () => {
 			"website-copy",
 			{
 				findings: [
-					tell({
+					buildTell({
 						line: 40,
 						context: "another crucial step",
 						message:
@@ -417,7 +436,7 @@ describe("checker-new-faults, website-copy", () => {
 					}),
 				],
 			},
-			{ findings: [tell()] },
+			{ findings: [buildTell()] },
 		);
 
 		expect(code).toBe(0);
@@ -428,8 +447,8 @@ describe("checker-new-faults, website-copy", () => {
 			"website-copy",
 			{
 				findings: [
-					tell(),
-					tell({
+					buildTell(),
+					buildTell({
 						tag: "COPULA",
 						match: "serves as",
 						context: "it serves as a hub",
@@ -438,7 +457,7 @@ describe("checker-new-faults, website-copy", () => {
 					}),
 				],
 			},
-			{ findings: [tell()] },
+			{ findings: [buildTell()] },
 		);
 
 		expect(code).toBe(1);
@@ -449,8 +468,8 @@ describe("checker-new-faults, website-copy", () => {
 	it("reads one of two identical tells being removed as unchanged", () => {
 		const { code } = run(
 			"website-copy",
-			{ findings: [tell()] },
-			{ findings: [tell(), tell({ line: 40 })] },
+			{ findings: [buildTell()] },
+			{ findings: [buildTell(), buildTell({ line: 40 })] },
 		);
 
 		expect(code).toBe(0);
@@ -460,7 +479,7 @@ describe("checker-new-faults, website-copy", () => {
 describe("checker-new-faults, context-budget", () => {
 	const { pool: poolCap, injection: injectionCap } = liveCaps();
 
-	const overPool = (total: number) => ({
+	const buildOverPool = (total: number) => ({
 		severity: "WARN",
 		tag: OVER_POOL,
 		message: `always-loaded pool is ${total} B, over the cap`,
@@ -469,15 +488,15 @@ describe("checker-new-faults, context-budget", () => {
 		cap: poolCap,
 		over: total - poolCap,
 	});
-	const overInjection = (total: number) => ({
-		...overPool(total),
+	const buildOverInjection = (total: number) => ({
+		...buildOverPool(total),
 		tag: OVER_INJECTION,
 		surface: "injection",
 		cap: injectionCap,
 		over: total - injectionCap,
 		message: `injected tracker docs are ${total} B, over the cap`,
 	});
-	const admis = (bytes: number) => ({
+	const buildAdmis = (bytes: number) => ({
 		surface: "pool-files",
 		bytes,
 		message: `ADMISSIBILITY — the pool's own prose is ${bytes} B`,
@@ -486,8 +505,8 @@ describe("checker-new-faults, context-budget", () => {
 	it("refuses a commit that GROWS an already-over-cap pool, naming its new size", () => {
 		const { code, out } = run(
 			"context-budget",
-			{ findings: [overPool(60_000)] },
-			{ findings: [overPool(59_000)] },
+			{ findings: [buildOverPool(60_000)] },
+			{ findings: [buildOverPool(59_000)] },
 		);
 
 		expect(code).toBe(1);
@@ -497,8 +516,8 @@ describe("checker-new-faults, context-budget", () => {
 	it("passes a shed that leaves the pool still over cap", () => {
 		const { code } = run(
 			"context-budget",
-			{ findings: [overPool(59_000)] },
-			{ findings: [overPool(60_000)] },
+			{ findings: [buildOverPool(59_000)] },
+			{ findings: [buildOverPool(60_000)] },
 		);
 
 		expect(code).toBe(0);
@@ -507,7 +526,7 @@ describe("checker-new-faults, context-budget", () => {
 	it("refuses a surface the baseline never breached, naming its size", () => {
 		const { code, out } = run(
 			"context-budget",
-			{ findings: [overPool(60_000)] },
+			{ findings: [buildOverPool(60_000)] },
 			{ findings: [] },
 		);
 
@@ -518,8 +537,8 @@ describe("checker-new-faults, context-budget", () => {
 	it("gates the injection surface as well as the pool", () => {
 		const { code, out } = run(
 			"context-budget",
-			{ findings: [overInjection(9000)] },
-			{ findings: [overInjection(8000)] },
+			{ findings: [buildOverInjection(9000)] },
+			{ findings: [buildOverInjection(8000)] },
 		);
 
 		expect(code).toBe(1);
@@ -529,8 +548,8 @@ describe("checker-new-faults, context-budget", () => {
 	it("compares each surface only against its own family", () => {
 		const { code, out } = run(
 			"context-budget",
-			{ findings: [overPool(59_000), overInjection(9000)] },
-			{ findings: [overPool(60_000)] },
+			{ findings: [buildOverPool(59_000), buildOverInjection(9000)] },
+			{ findings: [buildOverPool(60_000)] },
 		);
 
 		expect(code).toBe(1);
@@ -541,8 +560,8 @@ describe("checker-new-faults, context-budget", () => {
 	it("never gates on `admissibility`, which is a note", () => {
 		const { code } = run(
 			"context-budget",
-			{ admissibility: [admis(poolCap - 2000)] },
-			{ admissibility: [admis(poolCap - 3000)] },
+			{ admissibility: [buildAdmis(poolCap - 2000)] },
+			{ admissibility: [buildAdmis(poolCap - 3000)] },
 		);
 
 		expect(code).toBe(0);
@@ -690,7 +709,7 @@ describe("the profiles against the real checkers", () => {
 
 	it("reads a grown pool total off the real envelope as a new fault", () => {
 		const live = JSON.parse(envelope("check-context-budget.js"));
-		const at = (total: number) => ({
+		const buildAt = (total: number) => ({
 			...live,
 			findings: [
 				{
@@ -703,8 +722,12 @@ describe("the profiles against the real checkers", () => {
 			],
 		});
 
-		expect(run("context-budget", at(60_000), at(59_000)).code).toBe(1);
-		expect(run("context-budget", at(59_000), at(60_000)).code).toBe(0);
+		expect(run("context-budget", buildAt(60_000), buildAt(59_000)).code).toBe(
+			1,
+		);
+		expect(run("context-budget", buildAt(59_000), buildAt(60_000)).code).toBe(
+			0,
+		);
 	});
 
 	it("agrees that --root over a HEAD checkout inherits every live FAIL", () => {

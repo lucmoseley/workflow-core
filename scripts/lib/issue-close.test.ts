@@ -12,16 +12,16 @@ import {
 	ghServe,
 	readGhAnswer,
 } from "./gh-fake";
-import { printed, stubGhRoutes } from "./gh-stub";
+import { buildPrintedAnswer, stubGhRoutes } from "./gh-stub";
 import { defineTemplate } from "./git-fixture";
 import {
+	buildToolCall,
 	runCore,
 	splitCheckout,
-	toolCall,
 	writeHostConfig,
 } from "./guard-core-testkit";
 import { hexShaCommit } from "./hex-sha-fixture";
-import { kitContextFake } from "./kit-context-fake";
+import { fakeKitContext } from "./kit-context-fake";
 import { readRuleText } from "./rule-text";
 
 type Decision = { deny: string } | null;
@@ -30,7 +30,7 @@ const { decide } = require("./issue-close.js") as {
 };
 const { buildHostPorts } = require("./issue-close-host.js") as {
 	buildHostPorts: (env: { root: string }) => Record<string, unknown> & {
-		census: (n: number, ms: number, tree: string) => unknown;
+		census: (n: number, since: string, ms: number, tree: string) => unknown;
 		landing: (
 			n: number,
 			comment: string,
@@ -65,6 +65,7 @@ interface Issue {
 	labels?: string[];
 	parent?: number;
 	subIssues?: { number: number; state: "OPEN" | "CLOSED"; url?: string }[];
+	createdAt?: string;
 }
 
 interface Gh {
@@ -84,6 +85,7 @@ const DEFAULT_ISSUE: Required<Omit<Issue, "parent">> = {
 	body: "",
 	labels: [],
 	subIssues: [],
+	createdAt: "2000-01-01T00:00:00Z",
 };
 
 const ISSUES_URL = "https://github.com/acme/tracker/issues/";
@@ -125,6 +127,7 @@ const ghPort = (setup: Gh) => (args: string[]) => {
 			})),
 		},
 		url: `${ISSUES_URL}${args[2]}`,
+		createdAt: issue.createdAt,
 	};
 	return ghFake(answering(JSON.stringify(payload)))(args);
 };
@@ -138,7 +141,7 @@ const run = (
 ) =>
 	decide(
 		command,
-		kitContextFake({
+		fakeKitContext({
 			...host(),
 			fallbackCwd: shared,
 			vars: { ...process.env },
@@ -164,7 +167,7 @@ const readDenyReason = (command: string, setup: Gh = {}) => {
 	return d.deny;
 };
 
-const newest = (body: string, more: Gh = {}): Gh => ({
+const buildNewest = (body: string, more: Gh = {}): Gh => ({
 	...more,
 	issue: { ...more.issue, comments: [body] },
 });
@@ -248,7 +251,10 @@ describe("the close it denies", () => {
 	});
 
 	it("names the marker and the one-call route in the refusal, so the fix needs no other document", () => {
-		const reason = readDenyReason("gh issue close 12", newest("no line here"));
+		const reason = readDenyReason(
+			"gh issue close 12",
+			buildNewest("no line here"),
+		);
 		expect(reason).toContain("**Outstanding:**");
 		expect(reason).toContain(
 			"node scripts/resolve-ticket.js <n> --comment-file <file>",
@@ -282,7 +288,7 @@ describe("the closes it allows", () => {
 		expect(
 			verdict(
 				"gh issue close 12",
-				newest(
+				buildNewest(
 					"## Resolution\n**Outstanding:** #181 (log rotation), other#182 (the bare-commit warn)\nmore prose",
 				),
 			),
@@ -341,7 +347,7 @@ describe("the Outstanding line it reads", () => {
 	});
 
 	it("refuses a carrier that is closed, missing, or the issue being closed, naming the carrier", () => {
-		const cites = newest("**Outstanding:** #181 (log rotation)");
+		const cites = buildNewest("**Outstanding:** #181 (log rotation)");
 		expect(
 			readDenyReason("gh issue close 12", { ...cites, closed: ["181"] }),
 		).toContain("acme/tracker#181 is closed");
@@ -351,7 +357,7 @@ describe("the Outstanding line it reads", () => {
 		expect(
 			readDenyReason(
 				"gh issue close 12",
-				newest("**Outstanding:** #12 (the rest of this)"),
+				buildNewest("**Outstanding:** #12 (the rest of this)"),
 			),
 		).toContain("acme/tracker#12 is the issue in hand");
 	});
@@ -360,7 +366,9 @@ describe("the Outstanding line it reads", () => {
 		expect(
 			readDenyReason(
 				"gh issue close 12 -R https://github.com/Owner/Other.git",
-				newest("**Outstanding:** #181 (log rotation)", { closed: ["181"] }),
+				buildNewest("**Outstanding:** #181 (log rotation)", {
+					closed: ["181"],
+				}),
 			),
 		).toContain("owner/other#181 is closed");
 	});
@@ -380,7 +388,7 @@ describe("the Outstanding line it reads", () => {
 	});
 
 	it("reads the close's own --comment ahead of the issue's", () => {
-		const lined = newest("**Outstanding:** none");
+		const lined = buildNewest("**Outstanding:** none");
 		expect(
 			verdict(
 				'gh issue close 12 --comment "**Outstanding:** none — fine"',
@@ -397,17 +405,17 @@ describe("the Outstanding line it reads", () => {
 	it("reads the issue's newest comment where the --comment's only marker sits in a fence, as the parser does (#1247)", () => {
 		const fenced =
 			'gh issue close 12 --comment "The form:\n~~~\n**Outstanding:** none\n~~~"';
-		expect(verdict(fenced, newest("**Outstanding:** none"))).toBe("allow");
-		expect(readDenyReason(fenced, newest("Closing now — all done."))).toContain(
-			"#12's newest comment",
-		);
+		expect(verdict(fenced, buildNewest("**Outstanding:** none"))).toBe("allow");
+		expect(
+			readDenyReason(fenced, buildNewest("Closing now — all done.")),
+		).toContain("#12's newest comment");
 	});
 
 	it("allows and records a close whose carriers GitHub could not be asked about", () => {
 		expect(
 			verdict(
 				"gh issue close 12",
-				newest("**Outstanding:** #181 (log rotation)", { gqlFail: true }),
+				buildNewest("**Outstanding:** #181 (log rotation)", { gqlFail: true }),
 			),
 		).toBe("allow");
 		expect(faults.join("\n")).toMatch(
@@ -419,13 +427,15 @@ describe("the Outstanding line it reads", () => {
 		expect(
 			verdict(
 				"gh issue close 12",
-				newest("**Outstanding:** #181 and #182 are left", { gqlFail: true }),
+				buildNewest("**Outstanding:** #181 and #182 are left", {
+					gqlFail: true,
+				}),
 			),
 		).toBe("deny");
 	});
 
 	it("allows and records a --comment it cannot read, never judging the newest comment in its place (#990)", () => {
-		const done = newest("Closing now — all done.");
+		const done = buildNewest("Closing now — all done.");
 		for (const comment of ["**Outstanding:** $LEFT", "$(cat close.md)"]) {
 			faults = [];
 			expect(
@@ -529,7 +539,7 @@ describe("the card's issue it refuses to close by hand", () => {
 			vi.stubEnv(
 				"WFC_GH",
 				stubGhRoutes(dir, {
-					"issue view 12 *": printed(JSON.stringify(issue)),
+					"issue view 12 *": buildPrintedAnswer(JSON.stringify(issue)),
 				}).gh,
 			);
 		});
@@ -538,7 +548,9 @@ describe("the card's issue it refuses to close by hand", () => {
 		const close = () =>
 			runCore(
 				"guard-issue-close",
-				toolCall("Bash", { command: "gh issue close 12 --repo owner/other" }),
+				buildToolCall("Bash", {
+					command: "gh issue close 12 --repo owner/other",
+				}),
 				{ root: at.main, worktree: at.worktree },
 			);
 
@@ -639,7 +651,7 @@ describe("the card's issue it refuses to close by hand", () => {
 });
 
 describe("the acceptance criteria it reads", () => {
-	const lined = (body: string, labels: string[] = []): Gh => ({
+	const buildLined = (body: string, labels: string[] = []): Gh => ({
 		issue: { comments: ["Done.\n**Outstanding:** none."], body, labels },
 	});
 	const unmetBody =
@@ -648,7 +660,7 @@ describe("the acceptance criteria it reads", () => {
 	it("denies a criteria-bearing issue with no kind:ticket, naming each unmet criterion", () => {
 		const reason = readDenyReason(
 			"gh issue close 12",
-			lined(unmetBody, ["takes:implement", "wayfinder:task"]),
+			buildLined(unmetBody, ["takes:implement", "wayfinder:task"]),
 		);
 		expect(reason).toContain(
 			"This closes #12 over acceptance criteria neither ticked nor waived: gh issue close 12\n\n  - [ ] the part that was not\n\nRe-run the close",
@@ -662,13 +674,13 @@ describe("the acceptance criteria it reads", () => {
 		expect(
 			readDenyReason(
 				"gh issue close 12",
-				lined("## Acceptance\tcriteria\n\n- [ ] still open\n"),
+				buildLined("## Acceptance\tcriteria\n\n- [ ] still open\n"),
 			),
 		).toContain("  - [ ] still open");
 		expect(
 			readDenyReason(
 				"gh issue close 12",
-				lined("##\tAcceptance criteria\n\n- [ ] still open\n"),
+				buildLined("##\tAcceptance criteria\n\n- [ ] still open\n"),
 			),
 		).toContain("  - [ ] still open");
 	});
@@ -677,7 +689,7 @@ describe("the acceptance criteria it reads", () => {
 		expect(
 			readDenyReason(
 				"gh issue close 12",
-				lined("## Acceptance\n\n- [ ] still open\n"),
+				buildLined("## Acceptance\n\n- [ ] still open\n"),
 			),
 		).toContain("  - [ ] still open");
 	});
@@ -703,7 +715,7 @@ describe("the acceptance criteria it reads", () => {
 		expect(
 			verdict(
 				"gh issue close 12",
-				lined(
+				buildLined(
 					"## Acceptance criteria\n\n- [x] done\n- [ ] dropped **waived:** out of reach\n",
 				),
 			),
@@ -715,7 +727,7 @@ describe("the acceptance criteria it reads", () => {
 		expect(
 			verdict(
 				"gh issue close 12",
-				lined("## What to build\n\n- [ ] a list that is not criteria\n"),
+				buildLined("## What to build\n\n- [ ] a list that is not criteria\n"),
 			),
 		).toBe("allow");
 		expect(faults).toEqual([]);
@@ -728,6 +740,7 @@ describe("the acceptance criteria it reads", () => {
 			}),
 		).toBe("allow");
 		expect(faults).toEqual([
+			"could not read #12's newest comment for a Census line — census rows unchecked",
 			"could not read #12 — acceptance criteria unchecked",
 		]);
 	});
@@ -746,7 +759,7 @@ describe("the census rows it reads", () => {
 		digestOf: (root: string, rel: string) => string | null;
 	};
 	const guardRel = "scripts/guard-one.sh";
-	const lined = newest("Done.\n**Outstanding:** none.");
+	const lined = buildNewest("Done.\n**Outstanding:** none.");
 
 	const git = (...args: string[]) =>
 		execFileSync(
@@ -819,9 +832,9 @@ describe("the census rows it reads", () => {
 		);
 	});
 
-	it("denies a close whose commit reworded only a rule a measured core's host reaches through a deeper lib (#3167)", () => {
-		const core = "scripts/lib/four.js";
-		const lib = (name: string) => path.join(shared, "scripts/lib", name);
+	const core = "scripts/lib/four.js";
+	const lib = (name: string) => path.join(shared, "scripts/lib", name);
+	const anchorCoreReachingDeeper = () => {
 		fs.mkdirSync(lib(""));
 		fs.writeFileSync(
 			lib("four.js"),
@@ -862,6 +875,10 @@ describe("the census rows it reads", () => {
 		);
 		git("add", "-A");
 		git("commit", "-qm", "anchor the core");
+	};
+
+	it("denies a close whose commit reworded only a rule a measured core's host reaches through a deeper lib (#3167)", () => {
+		anchorCoreReachingDeeper();
 		fs.writeFileSync(
 			path.join(shared, "docs/agents/rules/deep.txt"),
 			"Deeper.\n",
@@ -869,6 +886,48 @@ describe("the census rows it reads", () => {
 		git("commit", "-qam", "Reword the deep rule (#12)");
 		git("update-ref", "refs/remotes/origin/main", "HEAD");
 		expect(readDenyReason("gh issue close 12", lined)).toContain(`  ${core}\n`);
+	});
+
+	it("denies a close whose commit changed only a module deep in a measured core's closure (#5943)", () => {
+		anchorCoreReachingDeeper();
+		fs.writeFileSync(
+			path.join(shared, "docs/agents/rules/deeper.txt"),
+			"Deeper.\n",
+		);
+		git("add", "-A");
+		git("commit", "-qm", "Add the deeper rule");
+		fs.writeFileSync(
+			lib("deeper.js"),
+			'module.exports = { refusal: () => readRuleTextOr("deeper", "x") };\n',
+		);
+		git("commit", "-qam", "Print the deeper rule (#12)");
+		git("update-ref", "refs/remotes/origin/main", "HEAD");
+		expect(readDenyReason("gh issue close 12", lined)).toContain(`  ${core}\n`);
+	});
+
+	it("denies a close whose commit changed only the core manifest a measured core's host comes from (#5943)", () => {
+		anchorCoreReachingDeeper();
+		fs.writeFileSync(
+			lib("guard-cores.json"),
+			JSON.stringify({
+				PreToolUse: [
+					{ name: "four", core: "four.js", tools: "Bash", failure: "open" },
+				],
+			}),
+		);
+		git("commit", "-qam", "Drop the host (#12)");
+		git("update-ref", "refs/remotes/origin/main", "HEAD");
+		expect(readDenyReason("gh issue close 12", lined)).toContain(`  ${core}\n`);
+	});
+
+	it("allows a close whose commit added a module no measured row reaches (#5943)", () => {
+		anchorCoreReachingDeeper();
+		fs.writeFileSync(lib("unrelated.js"), "module.exports = {};\n");
+		git("add", "-A");
+		git("commit", "-qm", "Add an unrelated module (#12)");
+		git("update-ref", "refs/remotes/origin/main", "HEAD");
+		expect(verdict("gh issue close 12", lined)).toBe("allow");
+		expect(faults).toEqual([]);
 	});
 
 	it("allows a close whose --comment carries a Census line", () => {
@@ -886,7 +945,7 @@ describe("the census rows it reads", () => {
 		expect(
 			verdict(
 				"gh issue close 12",
-				newest(
+				buildNewest(
 					"Done.\n**Census:** re-measured under #13.\n**Outstanding:** none.",
 				),
 			),
@@ -898,6 +957,83 @@ describe("the census rows it reads", () => {
 		commit("#!/bin/sh\necho rule two\n", "Reword the guard (gadgets#12)");
 		expect(verdict("gh issue close 12", lined)).toBe("allow");
 		expect(faults).toEqual([]);
+	});
+
+	it("walks only the commits since the issue was created, missing one dated before it (#5947)", () => {
+		reword();
+		expect(
+			verdict(
+				"gh issue close 12",
+				buildNewest("Done.\n**Outstanding:** none.", {
+					issue: { createdAt: "2050-01-01T00:00:00Z" },
+				}),
+			),
+		).toBe("allow");
+		expect(faults).toEqual([]);
+	});
+
+	it("misses a commit dated after the issue but reached only through one dated before it (#5947)", () => {
+		fs.writeFileSync(path.join(shared, guardRel), "#!/bin/sh\necho reworded\n");
+		git("add", "-A");
+		execFileSync(
+			"git",
+			[
+				"-c",
+				"user.email=t@t",
+				"-c",
+				"user.name=t",
+				"commit",
+				"-qm",
+				"Reword the guard (#12)",
+			],
+			{
+				cwd: shared,
+				env: { ...process.env, GIT_COMMITTER_DATE: "2060-01-01T00:00:00Z" },
+			},
+		);
+		execFileSync(
+			"git",
+			[
+				"-c",
+				"user.email=t@t",
+				"-c",
+				"user.name=t",
+				"commit",
+				"-q",
+				"--allow-empty",
+				"-m",
+				"skewed",
+			],
+			{
+				cwd: shared,
+				env: { ...process.env, GIT_COMMITTER_DATE: "2001-01-01T00:00:00Z" },
+			},
+		);
+		git("update-ref", "refs/remotes/origin/main", "HEAD");
+		expect(
+			verdict(
+				"gh issue close 12",
+				buildNewest("Done.\n**Outstanding:** none.", {
+					issue: { createdAt: "2050-01-01T00:00:00Z" },
+				}),
+			),
+		).toBe("allow");
+		expect(faults).toEqual([]);
+	});
+
+	it("fails open, recorded, where the issue gives no creation time to bound the walk (#5947)", () => {
+		reword();
+		expect(
+			verdict(
+				"gh issue close 12",
+				buildNewest("Done.\n**Outstanding:** none.", {
+					issue: { createdAt: "" },
+				}),
+			),
+		).toBe("allow");
+		expect(faults).toEqual([
+			"the census reader gave no verdict on #12 — census rows unchecked",
+		]);
 	});
 
 	it("allows a close naming another repo, whose #12 these commits do not cite", () => {
@@ -914,7 +1050,8 @@ describe("the census rows it reads", () => {
 		reword();
 		expect(
 			verdict("gh issue close 12", lined, {
-				census: (n: number) => host().census(n, 0, shared),
+				census: (n: number, since: string) =>
+					host().census(n, since, 0, shared),
 			}),
 		).toBe("allow");
 		expect(faults).toEqual([
@@ -963,7 +1100,7 @@ describe("the census rows it reads", () => {
 });
 
 describe("the commits the pushed ref lacks (#3101)", () => {
-	const lined = newest("Done.\n**Outstanding:** none.");
+	const lined = buildNewest("Done.\n**Outstanding:** none.");
 	const git = (...args: string[]) =>
 		execFileSync(
 			"git",
@@ -1010,7 +1147,9 @@ describe("the commits the pushed ref lacks (#3101)", () => {
 		expect(
 			verdict(
 				"gh issue close 12",
-				newest("**Unlanded:** a neighbour's cite.\n**Outstanding:** none."),
+				buildNewest(
+					"**Unlanded:** a neighbour's cite.\n**Outstanding:** none.",
+				),
 			),
 		).toBe("allow");
 	});
@@ -1108,14 +1247,14 @@ describe("the commits the pushed ref lacks (#3101)", () => {
 
 describe("the open sub-issues it refuses to strand (#3637)", () => {
 	const Passing = '--comment "**Outstanding:** none"';
-	const parent = (subIssues: Issue["subIssues"]): Gh => ({
+	const buildParent = (subIssues: Issue["subIssues"]): Gh => ({
 		issue: { subIssues },
 	});
 
 	it("refuses a completed close that leaves a child open, naming it and the remedy", () => {
 		const reason = readDenyReason(
 			`gh issue close 12 ${Passing}`,
-			parent([
+			buildParent([
 				{ number: 13, state: "CLOSED" },
 				{ number: 14, state: "OPEN" },
 			]),
@@ -1131,7 +1270,7 @@ describe("the open sub-issues it refuses to strand (#3637)", () => {
 		expect(
 			readDenyReason(
 				'gh issue close 12 --reason "not planned"',
-				parent([{ number: 14, state: "OPEN" }]),
+				buildParent([{ number: 14, state: "OPEN" }]),
 			),
 		).toContain("#14 (child 14)");
 	});
@@ -1140,7 +1279,7 @@ describe("the open sub-issues it refuses to strand (#3637)", () => {
 		expect(
 			readDenyReason(
 				`gh issue close 12 ${Passing}`,
-				parent([
+				buildParent([
 					{
 						number: 7,
 						state: "OPEN",
@@ -1155,7 +1294,7 @@ describe("the open sub-issues it refuses to strand (#3637)", () => {
 		expect(
 			verdict(
 				`gh issue close 12 ${Passing}`,
-				parent([
+				buildParent([
 					{ number: 13, state: "CLOSED" },
 					{ number: 14, state: "CLOSED" },
 				]),
@@ -1206,7 +1345,7 @@ describe("the repo a close names", () => {
 			calls = [];
 			expect(verdict(command), command).toBe("deny");
 			expect(calls, command).toEqual([
-				"issue view 12 --json comments,title,parent,labels,body,subIssues,url --repo owner/other",
+				"issue view 12 --json comments,title,parent,labels,body,subIssues,url,createdAt --repo owner/other",
 			]);
 		}
 	});
@@ -1214,7 +1353,7 @@ describe("the repo a close names", () => {
 	it("names no repo where the close names none", () => {
 		expect(verdict("gh issue close 12")).toBe("deny");
 		expect(calls).toEqual([
-			"issue view 12 --json comments,title,parent,labels,body,subIssues,url",
+			"issue view 12 --json comments,title,parent,labels,body,subIssues,url,createdAt",
 		]);
 	});
 
@@ -1222,12 +1361,12 @@ describe("the repo a close names", () => {
 		expect(
 			verdict(
 				"gh issue close 12 --repo owner/other && gh issue close 12",
-				newest("**Outstanding:** none"),
+				buildNewest("**Outstanding:** none"),
 			),
 		).toBe("allow");
 		expect(calls).toEqual([
-			"issue view 12 --json comments,title,parent,labels,body,subIssues,url --repo owner/other",
-			"issue view 12 --json comments,title,parent,labels,body,subIssues,url",
+			"issue view 12 --json comments,title,parent,labels,body,subIssues,url,createdAt --repo owner/other",
+			"issue view 12 --json comments,title,parent,labels,body,subIssues,url,createdAt",
 		]);
 	});
 
@@ -1493,7 +1632,7 @@ describe("the fail-opens it records", () => {
 describe("the time budget it runs under", () => {
 	it("hands each gh call what is left of the budget, at most 4 s", () => {
 		const timeouts: number[] = [];
-		const gh = ghPort(newest("**Outstanding:** #181 (log rotation)"));
+		const gh = ghPort(buildNewest("**Outstanding:** #181 (log rotation)"));
 		verdict(
 			"gh issue close 12",
 			{},
@@ -1508,6 +1647,23 @@ describe("the time budget it runs under", () => {
 		expect(timeouts).toEqual([4000, 4000]);
 	});
 
+	it("hands the census read what is left of the budget, at most 15 s (#5943)", () => {
+		const caps: number[] = [];
+		const census = (_n: number, _since: string, ms: number) => {
+			caps.push(ms);
+			return { refusal: "" };
+		};
+		verdict("gh issue close 12", buildNewest("**Outstanding:** none."), {
+			census,
+		});
+		verdict(
+			"gh issue close 12",
+			buildNewest("**Outstanding:** none.", { slow: 20_000 }),
+			{ census },
+		);
+		expect(caps).toEqual([15_000, 10_000]);
+	});
+
 	it("allows and records a close whose Outstanding line it has no time left to judge", () => {
 		expect(verdict("gh issue close 12", { slow: 29_500 })).toBe("allow");
 		expect(faults).toEqual([
@@ -1519,7 +1675,7 @@ describe("the time budget it runs under", () => {
 		expect(
 			verdict(
 				"gh issue close 12",
-				newest("**Outstanding:** #181 (x)", { slow: 14_600 }),
+				buildNewest("**Outstanding:** #181 (x)", { slow: 14_600 }),
 			),
 		).toBe("allow");
 		expect(faults).toEqual([

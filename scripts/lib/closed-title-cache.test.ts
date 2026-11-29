@@ -43,7 +43,7 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-const deps = (
+const buildDeps = (
 	over: { now?: number; open?: Row[]; since?: Row[] | Error } = {},
 ) => ({
 	now: () => over.now ?? T0,
@@ -70,7 +70,7 @@ const numbers = (rows: Row[]) =>
 
 describe("the closed-title cache", () => {
 	it("pulls the whole tracker once with no cache, and writes its closed titles", () => {
-		expect(readTrackerTitles("acme/widgets", deps())).toEqual(ALL);
+		expect(readTrackerTitles("acme/widgets", buildDeps())).toEqual(ALL);
 		expect(calls).toEqual(["all"]);
 		expect(warned).toEqual([]);
 		expect(readCached().stamp).toBe("2026-10-24T10:00:00.000Z");
@@ -82,25 +82,25 @@ describe("the closed-title cache", () => {
 	});
 
 	it("reads only the open issues within the refresh interval", () => {
-		readTrackerTitles("acme/widgets", deps());
+		readTrackerTitles("acme/widgets", buildDeps());
 		calls = [];
-		const rows = readTrackerTitles("acme/widgets", deps({ now: INSIDE }));
+		const rows = readTrackerTitles("acme/widgets", buildDeps({ now: INSIDE }));
 		expect(calls).toEqual(["open"]);
 		expect(numbers(rows)).toEqual(numbers(ALL));
 	});
 
 	it("lists an issue opened after the cache was written on the very next call", () => {
-		readTrackerTitles("acme/widgets", deps());
+		readTrackerTitles("acme/widgets", buildDeps());
 		const fresh = { number: 99, state: "OPEN", title: "Generate a sitemap" };
 		const rows = readTrackerTitles(
 			"acme/widgets",
-			deps({ now: T0 + 1000, open: [fresh, ...OPEN] }),
+			buildDeps({ now: T0 + 1000, open: [fresh, ...OPEN] }),
 		);
 		expect(rows).toContainEqual(fresh);
 	});
 
 	it("past the interval merges what changed since the stamp: a close moves in, a reopen moves out", () => {
-		readTrackerTitles("acme/widgets", deps());
+		readTrackerTitles("acme/widgets", buildDeps());
 		calls = [];
 		const later = PAST;
 		const reopened = { number: 8, state: "open", title: ALL[1].title };
@@ -108,7 +108,7 @@ describe("the closed-title cache", () => {
 		const open = [reopened, ...OPEN.filter((r) => r.number !== 9)];
 		const rows = readTrackerTitles(
 			"acme/widgets",
-			deps({ now: later, open, since: [reopened, closed] }),
+			buildDeps({ now: later, open, since: [reopened, closed] }),
 		);
 		expect(calls).toEqual(["open", "since 2026-10-24T09:55:00.000Z"]);
 		expect(readCached().closed).not.toHaveProperty("8");
@@ -132,7 +132,7 @@ describe("the closed-title cache", () => {
 	])("treats a cache holding %s as absent, saying so", (_, bytes) => {
 		fs.mkdirSync(path.dirname(file), { recursive: true });
 		fs.writeFileSync(file, bytes);
-		expect(readTrackerTitles("acme/widgets", deps())).toEqual(ALL);
+		expect(readTrackerTitles("acme/widgets", buildDeps())).toEqual(ALL);
 		expect(calls).toEqual(["all"]);
 		expect(warned).toEqual([
 			"the closed-title cache is unusable — pulling the whole tracker.",
@@ -141,10 +141,10 @@ describe("the closed-title cache", () => {
 	});
 
 	it("warns and scores against the cache it has where the refresh fails", () => {
-		readTrackerTitles("acme/widgets", deps());
+		readTrackerTitles("acme/widgets", buildDeps());
 		const rows = readTrackerTitles(
 			"acme/widgets",
-			deps({ now: PAST, since: new Error("HTTP 502: Bad Gateway") }),
+			buildDeps({ now: PAST, since: new Error("HTTP 502: Bad Gateway") }),
 		);
 		expect(numbers(rows)).toEqual(numbers(ALL));
 		expect(warned).toEqual([
@@ -156,7 +156,7 @@ describe("the closed-title cache", () => {
 	it("throws where there is no cache and the full pull fails", () => {
 		expect(() =>
 			readTrackerTitles("acme/widgets", {
-				...deps(),
+				...buildDeps(),
 				listAll: () => {
 					throw new Error("HTTP 502: Bad Gateway");
 				},
@@ -168,11 +168,11 @@ describe("the closed-title cache", () => {
 		const query = "Generate a sitemap and robots file";
 		const whole = similarOpen(query, ALL);
 		expect(whole.length).toBeGreaterThan(0);
-		readTrackerTitles("acme/widgets", deps());
+		readTrackerTitles("acme/widgets", buildDeps());
 		expect(
 			similarOpen(
 				query,
-				readTrackerTitles("acme/widgets", deps({ now: T0 + 1 })),
+				readTrackerTitles("acme/widgets", buildDeps({ now: T0 + 1 })),
 			),
 		).toEqual(whole);
 	});

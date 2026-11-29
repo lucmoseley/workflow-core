@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { findHungJobs } from "./hung-jobs";
 
-function workingJob(sessionId: string, agedMinutes: number) {
+function buildWorkingJob(sessionId: string, agedMinutes: number) {
 	return {
 		seat: "/nonexistent",
 		job: "job1",
@@ -20,7 +20,7 @@ describe("findHungJobs — the own-session skip (mantahostels#2598)", () => {
 	});
 
 	it("never calls its own caller's job hung, however long it has been silent", () => {
-		const jobs = [workingJob("self-session", 500)];
+		const jobs = [buildWorkingJob("self-session", 500)];
 		const listed = {
 			ids: new Set(["self-session"]),
 			pids: new Map([["self-session", 1]]),
@@ -29,7 +29,7 @@ describe("findHungJobs — the own-session skip (mantahostels#2598)", () => {
 	});
 
 	it("still calls a DIFFERENT session's job hung under the same env", () => {
-		const jobs = [workingJob("someone-else", 500)];
+		const jobs = [buildWorkingJob("someone-else", 500)];
 		const listed = {
 			ids: new Set(["self-session", "someone-else"]),
 			pids: new Map([

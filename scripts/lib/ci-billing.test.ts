@@ -17,7 +17,7 @@ const {
 	dailyMeanBand,
 } = require("./ci-billing.js");
 
-const job = (seconds: number, conclusion = "success") => ({
+const buildJob = (seconds: number, conclusion = "success") => ({
 	conclusion,
 	started_at: "2026-08-14T10:00:00Z",
 	completed_at: new Date(
@@ -31,7 +31,7 @@ const inFlight = {
 	completed_at: null,
 };
 
-const run = (over: Record<string, unknown> = {}) => ({
+const buildRun = (over: Record<string, unknown> = {}) => ({
 	id: 1,
 	event: "push",
 	head_sha: "aaa",
@@ -40,11 +40,11 @@ const run = (over: Record<string, unknown> = {}) => ({
 });
 
 const oneRun = (jobs: unknown[], over: Record<string, unknown> = {}) =>
-	summarise([run(over)], () => jobs);
+	summarise([buildRun(over)], () => jobs);
 
 describe("a job's own minutes", () => {
 	it("measures the job's own start-to-finish", () => {
-		expect(oneRun([job(107)]).actual).toBeCloseTo(107 / 60);
+		expect(oneRun([buildJob(107)]).actual).toBeCloseTo(107 / 60);
 	});
 
 	it("counts a job still in flight as unfinished — not as zero minutes", () => {
@@ -76,22 +76,22 @@ describe("a job's own minutes", () => {
 
 describe("billed minutes — per job, rounded UP", () => {
 	it("rounds a part-minute up to the whole minute", () => {
-		expect(oneRun([job(1)]).billed).toBe(1);
-		expect(oneRun([job(59)]).billed).toBe(1);
-		expect(oneRun([job(61)]).billed).toBe(2);
-		expect(oneRun([job(107)]).billed).toBe(2);
+		expect(oneRun([buildJob(1)]).billed).toBe(1);
+		expect(oneRun([buildJob(59)]).billed).toBe(1);
+		expect(oneRun([buildJob(61)]).billed).toBe(2);
+		expect(oneRun([buildJob(107)]).billed).toBe(2);
 	});
 
 	it("bills nothing for a job the if: guard skipped", () => {
-		expect(oneRun([job(300, "skipped")]).billed).toBe(0);
+		expect(oneRun([buildJob(300, "skipped")]).billed).toBe(0);
 	});
 
 	it("bills a failed job", () => {
-		expect(oneRun([job(90, "failure")]).billed).toBe(2);
+		expect(oneRun([buildJob(90, "failure")]).billed).toBe(2);
 	});
 
 	it("bills a cancelled job for the time it ran", () => {
-		expect(oneRun([job(90, "cancelled")]).billed).toBe(2);
+		expect(oneRun([buildJob(90, "cancelled")]).billed).toBe(2);
 	});
 });
 
@@ -100,8 +100,11 @@ describe("summarise", () => {
 		map[r.id] || [];
 
 	it("totals jobs, actual and billed, and reports the round-up ratio", () => {
-		const runs = [run({ id: 1 }), run({ id: 2, head_sha: "bbb" })];
-		const s = summarise(runs, jobsOf({ 1: [job(61), job(61)], 2: [job(61)] }));
+		const runs = [buildRun({ id: 1 }), buildRun({ id: 2, head_sha: "bbb" })];
+		const s = summarise(
+			runs,
+			jobsOf({ 1: [buildJob(61), buildJob(61)], 2: [buildJob(61)] }),
+		);
 		expect(s.runs).toBe(2);
 		expect(s.jobs).toBe(3);
 		expect(s.actual).toBeCloseTo(3.05, 5);
@@ -110,7 +113,7 @@ describe("summarise", () => {
 	});
 
 	it("counts an unfinished job without billing it, and says how many", () => {
-		const s = summarise([run()], jobsOf({ 1: [job(61), inFlight] }));
+		const s = summarise([buildRun()], jobsOf({ 1: [buildJob(61), inFlight] }));
 		expect(s.jobs).toBe(2);
 		expect(s.unfinished).toBe(1);
 		expect(s.billed).toBe(2);
@@ -118,7 +121,10 @@ describe("summarise", () => {
 	});
 
 	it("counts a skipped job without billing it, and says how many", () => {
-		const s = summarise([run()], jobsOf({ 1: [job(61), job(9, "skipped")] }));
+		const s = summarise(
+			[buildRun()],
+			jobsOf({ 1: [buildJob(61), buildJob(9, "skipped")] }),
+		);
 		expect(s.jobs).toBe(2);
 		expect(s.skipped).toBe(1);
 		expect(s.billed).toBe(2);
@@ -126,13 +132,13 @@ describe("summarise", () => {
 
 	it("collapses the several runs one push fires to a single push", () => {
 		const runs = [
-			run({ id: 1, head_sha: "aaa" }),
-			run({ id: 2, head_sha: "aaa" }),
-			run({ id: 3, head_sha: "bbb" }),
+			buildRun({ id: 1, head_sha: "aaa" }),
+			buildRun({ id: 2, head_sha: "aaa" }),
+			buildRun({ id: 3, head_sha: "bbb" }),
 		];
 		const s = summarise(
 			runs,
-			jobsOf({ 1: [job(30)], 2: [job(30)], 3: [job(30)] }),
+			jobsOf({ 1: [buildJob(30)], 2: [buildJob(30)], 3: [buildJob(30)] }),
 		);
 		expect(s.pushes).toBe(2);
 		expect(s.billedPerPush).toBeCloseTo(1.5, 5);
@@ -140,13 +146,13 @@ describe("summarise", () => {
 
 	it("counts only push-triggered runs as pushes", () => {
 		const runs = [
-			run({ id: 1, event: "push", head_sha: "aaa" }),
-			run({ id: 2, event: "schedule", head_sha: "sss" }),
-			run({ id: 3, event: "workflow_dispatch", head_sha: "ddd" }),
+			buildRun({ id: 1, event: "push", head_sha: "aaa" }),
+			buildRun({ id: 2, event: "schedule", head_sha: "sss" }),
+			buildRun({ id: 3, event: "workflow_dispatch", head_sha: "ddd" }),
 		];
 		const s = summarise(
 			runs,
-			jobsOf({ 1: [job(30)], 2: [job(30)], 3: [job(30)] }),
+			jobsOf({ 1: [buildJob(30)], 2: [buildJob(30)], 3: [buildJob(30)] }),
 		);
 		expect(s.pushes).toBe(1);
 		expect(s.billed).toBe(3);
@@ -154,13 +160,13 @@ describe("summarise", () => {
 
 	it("buckets by UTC day, sorted, with each day's own push count", () => {
 		const runs = [
-			run({ id: 1, created_at: "2026-08-15T23:00:00Z", head_sha: "aaa" }),
-			run({ id: 2, created_at: "2026-08-14T01:00:00Z", head_sha: "bbb" }),
-			run({ id: 3, created_at: "2026-08-14T02:00:00Z", head_sha: "bbb" }),
+			buildRun({ id: 1, created_at: "2026-08-15T23:00:00Z", head_sha: "aaa" }),
+			buildRun({ id: 2, created_at: "2026-08-14T01:00:00Z", head_sha: "bbb" }),
+			buildRun({ id: 3, created_at: "2026-08-14T02:00:00Z", head_sha: "bbb" }),
 		];
 		const s = summarise(
 			runs,
-			jobsOf({ 1: [job(30)], 2: [job(30)], 3: [job(30)] }),
+			jobsOf({ 1: [buildJob(30)], 2: [buildJob(30)], 3: [buildJob(30)] }),
 		);
 		expect(s.perDay.map((d: { day: string }) => d.day)).toEqual([
 			"2026-08-14",
@@ -244,9 +250,9 @@ describe("the day a run is bucketed on", () => {
 
 describe("filterRuns", () => {
 	const runs = [
-		run({ id: 1, event: "push" }),
-		run({ id: 2, event: "pull_request" }),
-		run({ id: 3, event: "schedule" }),
+		buildRun({ id: 1, event: "push" }),
+		buildRun({ id: 2, event: "pull_request" }),
+		buildRun({ id: 3, event: "schedule" }),
 	];
 
 	it("drops the events named and keeps everything else", () => {
@@ -266,13 +272,13 @@ describe("summarise — per-workflow billed split", () => {
 
 	it("splits billed minutes by workflow and gives each its share", () => {
 		const runs = [
-			run({ id: 1, name: "Lint and tests" }),
-			run({ id: 2, name: "Python", head_sha: "bbb" }),
-			run({ id: 3, name: "Lint and tests", head_sha: "ccc" }),
+			buildRun({ id: 1, name: "Lint and tests" }),
+			buildRun({ id: 2, name: "Python", head_sha: "bbb" }),
+			buildRun({ id: 3, name: "Lint and tests", head_sha: "ccc" }),
 		];
 		const s = summarise(
 			runs,
-			jobsOf({ 1: [job(120)], 2: [job(60)], 3: [job(120)] }),
+			jobsOf({ 1: [buildJob(120)], 2: [buildJob(60)], 3: [buildJob(120)] }),
 		);
 		expect(s.perWorkflow).toEqual([
 			{ workflow: "Lint and tests", runs: 2, jobs: 2, billed: 4, pct: 80 },
@@ -282,25 +288,32 @@ describe("summarise — per-workflow billed split", () => {
 
 	it("names an unnamed workflow rather than dropping its minutes", () => {
 		const s = summarise(
-			[run({ id: 1, name: undefined })],
-			jobsOf({ 1: [job(60)] }),
+			[buildRun({ id: 1, name: undefined })],
+			jobsOf({ 1: [buildJob(60)] }),
 		);
 		expect(s.perWorkflow[0].workflow).toBe("(unnamed)");
 		expect(s.perWorkflow[0].billed).toBe(1);
 	});
 
 	it("gives a zero-billed window shares of zero, not NaN", () => {
-		const s = summarise([run({ id: 1, name: "Python" })], jobsOf({ 1: [] }));
+		const s = summarise(
+			[buildRun({ id: 1, name: "Python" })],
+			jobsOf({ 1: [] }),
+		);
 		expect(s.perWorkflow[0].pct).toBe(0);
 	});
 });
 
 describe("foldShareRows", () => {
-	const row = (pct: number, billed = pct, jobs = 1) => ({ pct, billed, jobs });
+	const buildRow = (pct: number, billed = pct, jobs = 1) => ({
+		pct,
+		billed,
+		jobs,
+	});
 
 	it("folds the rows under the threshold into one other line", () => {
 		const { shown, tail } = foldShareRows(
-			[row(80), row(19), row(0.6), row(0.4)],
+			[buildRow(80), buildRow(19), buildRow(0.6), buildRow(0.4)],
 			1,
 		);
 		expect(shown.map((r: { pct: number }) => r.pct)).toEqual([80, 19]);
@@ -308,19 +321,22 @@ describe("foldShareRows", () => {
 	});
 
 	it("keeps a row sitting exactly on the threshold", () => {
-		const { shown, tail } = foldShareRows([row(50), row(1), row(0.9)], 1);
+		const { shown, tail } = foldShareRows(
+			[buildRow(50), buildRow(1), buildRow(0.9)],
+			1,
+		);
 		expect(shown.map((r: { pct: number }) => r.pct)).toEqual([50, 1]);
 		expect(tail).toEqual({ count: 1, jobs: 1, billed: 0.9, pct: 0.9 });
 	});
 
 	it("reports no tail at all when nothing falls under the threshold", () => {
-		const { shown, tail } = foldShareRows([row(60), row(40)], 1);
+		const { shown, tail } = foldShareRows([buildRow(60), buildRow(40)], 1);
 		expect(shown.length).toBe(2);
 		expect(tail).toBeNull();
 	});
 
 	it("folds nothing at a zero threshold, however small the row", () => {
-		const { shown, tail } = foldShareRows([row(99.9), row(0.1)], 0);
+		const { shown, tail } = foldShareRows([buildRow(99.9), buildRow(0.1)], 0);
 		expect(shown.map((r: { pct: number }) => r.pct)).toEqual([99.9, 0.1]);
 		expect(tail).toBeNull();
 	});
@@ -332,13 +348,13 @@ describe("summarise — per-event billed split", () => {
 
 	it("splits billed minutes by trigger event and gives each its share", () => {
 		const runs = [
-			run({ id: 1, event: "push" }),
-			run({ id: 2, event: "pull_request", head_sha: "bbb" }),
-			run({ id: 3, event: "push", head_sha: "ccc" }),
+			buildRun({ id: 1, event: "push" }),
+			buildRun({ id: 2, event: "pull_request", head_sha: "bbb" }),
+			buildRun({ id: 3, event: "push", head_sha: "ccc" }),
 		];
 		const s = summarise(
 			runs,
-			jobsOf({ 1: [job(120)], 2: [job(60)], 3: [job(120)] }),
+			jobsOf({ 1: [buildJob(120)], 2: [buildJob(60)], 3: [buildJob(120)] }),
 		);
 		expect(s.perEvent).toEqual([
 			{ event: "push", runs: 2, jobs: 2, billed: 4, pct: 80 },
@@ -349,10 +365,10 @@ describe("summarise — per-event billed split", () => {
 	it("reports pull_request minutes rather than absorbing them into push", () => {
 		const s = summarise(
 			[
-				run({ id: 1, event: "push" }),
-				run({ id: 2, event: "pull_request", head_sha: "bbb" }),
+				buildRun({ id: 1, event: "push" }),
+				buildRun({ id: 2, event: "pull_request", head_sha: "bbb" }),
 			],
-			jobsOf({ 1: [job(60)], 2: [job(180)] }),
+			jobsOf({ 1: [buildJob(60)], 2: [buildJob(180)] }),
 		);
 		const pr = s.perEvent.find(
 			(e: { event: string }) => e.event === "pull_request",
@@ -363,15 +379,15 @@ describe("summarise — per-event billed split", () => {
 
 	it("names an eventless run rather than dropping its minutes", () => {
 		const s = summarise(
-			[run({ id: 1, event: undefined })],
-			jobsOf({ 1: [job(60)] }),
+			[buildRun({ id: 1, event: undefined })],
+			jobsOf({ 1: [buildJob(60)] }),
 		);
 		expect(s.perEvent[0].event).toBe("(unknown)");
 		expect(s.perEvent[0].billed).toBe(1);
 	});
 
 	it("gives a zero-billed window shares of zero, not NaN", () => {
-		const s = summarise([run({ id: 1 })], jobsOf({ 1: [] }));
+		const s = summarise([buildRun({ id: 1 })], jobsOf({ 1: [] }));
 		expect(s.perEvent[0].pct).toBe(0);
 	});
 });
@@ -379,18 +395,21 @@ describe("summarise — per-event billed split", () => {
 describe("summarise — per-job billed split", () => {
 	const jobsOf = (map: Record<number, unknown[]>) => (r: { id: number }) =>
 		map[r.id] || [];
-	const named = (name: string, seconds: number) => ({ ...job(seconds), name });
+	const buildNamed = (name: string, seconds: number) => ({
+		...buildJob(seconds),
+		name,
+	});
 
 	it("splits billed minutes by job name across workflows", () => {
 		const runs = [
-			run({ id: 1, name: "CI" }),
-			run({ id: 2, name: "document-guards", head_sha: "bbb" }),
+			buildRun({ id: 1, name: "CI" }),
+			buildRun({ id: 2, name: "document-guards", head_sha: "bbb" }),
 		];
 		const s = summarise(
 			runs,
 			jobsOf({
-				1: [named("Lint and tests", 120), named("Python", 60)],
-				2: [named("Document guards", 60)],
+				1: [buildNamed("Lint and tests", 120), buildNamed("Python", 60)],
+				2: [buildNamed("Document guards", 60)],
 			}),
 		);
 		expect(s.perJob).toEqual([
@@ -415,10 +434,10 @@ describe("summarise — per-job billed split", () => {
 	it("labels a job name with the first workflow that used it, and still sums both", () => {
 		const s = summarise(
 			[
-				run({ id: 1, name: "CI" }),
-				run({ id: 2, name: "other", head_sha: "b" }),
+				buildRun({ id: 1, name: "CI" }),
+				buildRun({ id: 2, name: "other", head_sha: "b" }),
 			],
-			jobsOf({ 1: [named("Tests", 60)], 2: [named("Tests", 60)] }),
+			jobsOf({ 1: [buildNamed("Tests", 60)], 2: [buildNamed("Tests", 60)] }),
 		);
 		expect(s.perJob).toEqual([
 			{ job: "Tests", workflow: "CI", jobs: 2, billed: 2, pct: 100 },
@@ -426,14 +445,14 @@ describe("summarise — per-job billed split", () => {
 	});
 
 	it("gives a zero-billed window job shares of zero, not NaN", () => {
-		const s = summarise([run({ id: 1 })], jobsOf({ 1: [] }));
+		const s = summarise([buildRun({ id: 1 })], jobsOf({ 1: [] }));
 		expect(s.perJob).toEqual([]);
-		const z = summarise([run({ id: 1 })], jobsOf({ 1: [job(0)] }));
+		const z = summarise([buildRun({ id: 1 })], jobsOf({ 1: [buildJob(0)] }));
 		expect(z.perJob[0].pct).toBe(0);
 	});
 
 	it("names an unnamed job rather than dropping its minutes", () => {
-		const s = summarise([run({ id: 1 })], jobsOf({ 1: [job(60)] }));
+		const s = summarise([buildRun({ id: 1 })], jobsOf({ 1: [buildJob(60)] }));
 		expect(s.perJob[0].job).toBe("(unnamed)");
 		expect(s.perJob[0].billed).toBe(1);
 	});
@@ -445,9 +464,9 @@ describe("summarise — run attempts", () => {
 	it("counts the runs carrying a second attempt", () => {
 		const s = summarise(
 			[
-				run({ id: 1, run_attempt: 1 }),
-				run({ id: 2, run_attempt: 2 }),
-				run({ id: 3 }),
+				buildRun({ id: 1, run_attempt: 1 }),
+				buildRun({ id: 2, run_attempt: 2 }),
+				buildRun({ id: 3 }),
 			],
 			jobsOf,
 		);
@@ -682,7 +701,7 @@ describe("summarise — a run with no usable timestamp", () => {
 					created_at: "2026-08-14T10:00:00Z",
 				},
 			],
-			() => [job(60)],
+			() => [buildJob(60)],
 		);
 		expect(s.billed).toBe(2);
 		expect(s.perDay.map((d: { day: string }) => d.day)).toEqual(["2026-08-14"]);
@@ -690,17 +709,20 @@ describe("summarise — a run with no usable timestamp", () => {
 });
 
 describe("foldPushes — a push whose file list is incomplete", () => {
-	const c = (sha: string, files: string[]) => ({ sha, files });
+	const buildCommit = (sha: string, files: string[]) => ({ sha, files });
 
 	it("is unclassifiable when any one commit listed no files", () => {
-		const { pushes } = foldPushes([c("m", []), c("d", ["docs/x.md"])], ["d"]);
+		const { pushes } = foldPushes(
+			[buildCommit("m", []), buildCommit("d", ["docs/x.md"])],
+			["d"],
+		);
 		expect(pushes[0].commits).toBe(2);
 		expect(pushes[0].docsOnly).toBeNull();
 	});
 
 	it("still classifies a push whose commits all listed files", () => {
 		const { pushes } = foldPushes(
-			[c("a", ["docs/x.md"]), c("d", [".claude/y.json"])],
+			[buildCommit("a", ["docs/x.md"]), buildCommit("d", [".claude/y.json"])],
 			["d"],
 		);
 		expect(pushes[0].docsOnly).toBe(true);

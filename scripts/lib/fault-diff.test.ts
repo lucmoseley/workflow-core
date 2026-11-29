@@ -22,7 +22,7 @@ const findingsOnly = {
 	label: (i: Finding) => i.message,
 };
 
-const finding = (over: Record<string, unknown> = {}) => ({
+const buildFinding = (over: Record<string, unknown> = {}) => ({
 	severity: "FAIL",
 	tag: "T",
 	file: "a.ts",
@@ -33,29 +33,31 @@ const finding = (over: Record<string, unknown> = {}) => ({
 describe("newFaults", () => {
 	it("compares only the keys the profile names", () => {
 		const staged = {
-			findings: [finding()],
-			other: [finding({ file: "b.ts" })],
+			findings: [buildFinding()],
+			other: [buildFinding({ file: "b.ts" })],
 		};
 
-		expect(newFaults(staged, { findings: [finding()] }, findingsOnly)).toEqual(
-			[],
-		);
+		expect(
+			newFaults(staged, { findings: [buildFinding()] }, findingsOnly),
+		).toEqual([]);
 	});
 
 	it("names a fault the baseline does not carry, through the profile's label", () => {
-		const staged = { findings: [finding(), finding({ file: "b.ts" })] };
+		const staged = {
+			findings: [buildFinding(), buildFinding({ file: "b.ts" })],
+		};
 
-		expect(newFaults(staged, { findings: [finding()] }, findingsOnly)).toEqual([
-			"findings: a.ts is broken",
-		]);
+		expect(
+			newFaults(staged, { findings: [buildFinding()] }, findingsOnly),
+		).toEqual(["findings: a.ts is broken"]);
 	});
 
 	it("ignores the fields identity leaves out", () => {
 		const staged = {
-			findings: [finding({ message: "anchored 7c36 now b751" })],
+			findings: [buildFinding({ message: "anchored 7c36 now b751" })],
 		};
 		const baseline = {
-			findings: [finding({ message: "anchored b751 now 0000" })],
+			findings: [buildFinding({ message: "anchored b751 now 0000" })],
 		};
 
 		expect(newFaults(staged, baseline, findingsOnly)).toEqual([]);
@@ -63,14 +65,16 @@ describe("newFaults", () => {
 
 	it("never gates on a non-gating item, however new it is", () => {
 		const staged = {
-			findings: [finding({ severity: "WARN", file: "new.ts" })],
+			findings: [buildFinding({ severity: "WARN", file: "new.ts" })],
 		};
 
 		expect(newFaults(staged, { findings: [] }, findingsOnly)).toEqual([]);
 	});
 
 	it("never compares an indexOnly item, gating or not, which the baseline side never computes", () => {
-		const staged = { findings: [finding({ tag: "LOOKUP" }), finding()] };
+		const staged = {
+			findings: [buildFinding({ tag: "LOOKUP" }), buildFinding()],
+		};
 		const profile = {
 			...findingsOnly,
 			indexOnly: (i: Finding) => i.tag === "LOOKUP",
@@ -82,8 +86,8 @@ describe("newFaults", () => {
 	});
 
 	it("reads the baseline on the same terms, so a WARN cannot excuse a FAIL", () => {
-		const staged = { findings: [finding()] };
-		const baseline = { findings: [finding({ severity: "WARN" })] };
+		const staged = { findings: [buildFinding()] };
+		const baseline = { findings: [buildFinding({ severity: "WARN" })] };
 
 		expect(newFaults(staged, baseline, findingsOnly)).toEqual([
 			"findings: a.ts is broken",
@@ -91,14 +95,14 @@ describe("newFaults", () => {
 	});
 
 	it("refuses the added fault of a commit that also repaired an inherited one", () => {
-		const staged = { findings: [finding({ file: "b.ts", message: "b" })] };
-		const baseline = { findings: [finding()] };
+		const staged = { findings: [buildFinding({ file: "b.ts", message: "b" })] };
+		const baseline = { findings: [buildFinding()] };
 
 		expect(newFaults(staged, baseline, findingsOnly)).toEqual(["findings: b"]);
 	});
 
 	it("gates every item when the profile names no `gating`", () => {
-		const staged = { findings: [finding({ severity: "WARN" })] };
+		const staged = { findings: [buildFinding({ severity: "WARN" })] };
 
 		expect(
 			newFaults(
@@ -109,13 +113,15 @@ describe("newFaults", () => {
 					identity: findingsOnly.identity,
 				},
 			),
-		).toEqual([`findings: ${JSON.stringify(finding({ severity: "WARN" }))}`]);
+		).toEqual([
+			`findings: ${JSON.stringify(buildFinding({ severity: "WARN" }))}`,
+		]);
 	});
 
 	it("treats a key absent from the baseline as carrying nothing", () => {
-		expect(newFaults({ findings: [finding()] }, {}, findingsOnly)).toEqual([
-			"findings: a.ts is broken",
-		]);
+		expect(newFaults({ findings: [buildFinding()] }, {}, findingsOnly)).toEqual(
+			["findings: a.ts is broken"],
+		);
 	});
 
 	it("skips a key whose staged value is not an array", () => {
@@ -143,7 +149,7 @@ describe("family and worse, for a fault that carries a measurement", () => {
 		worse: (a: { total: number }, b: { total: number }) => a.total > b.total,
 		label: (i: { message: string }) => i.message,
 	};
-	const over = (total: number) => ({
+	const buildOver = (total: number) => ({
 		severity: "WARN",
 		tag: "OVER-POOL",
 		surface: "pool",
@@ -153,34 +159,50 @@ describe("family and worse, for a fault that carries a measurement", () => {
 
 	it("calls a reading that GREW a new fault", () => {
 		expect(
-			newFaults({ findings: [over(600)] }, { findings: [over(500)] }, capped),
+			newFaults(
+				{ findings: [buildOver(600)] },
+				{ findings: [buildOver(500)] },
+				capped,
+			),
 		).toEqual(["findings: pool is 600 B"]);
 	});
 
 	it("calls an unchanged reading inherited", () => {
 		expect(
-			newFaults({ findings: [over(500)] }, { findings: [over(500)] }, capped),
+			newFaults(
+				{ findings: [buildOver(500)] },
+				{ findings: [buildOver(500)] },
+				capped,
+			),
 		).toEqual([]);
 	});
 
 	it("calls a reading that SHED bytes inherited, though it is still over cap", () => {
 		expect(
-			newFaults({ findings: [over(400)] }, { findings: [over(500)] }, capped),
+			newFaults(
+				{ findings: [buildOver(400)] },
+				{ findings: [buildOver(500)] },
+				capped,
+			),
 		).toEqual([]);
 	});
 
 	it("calls a surface the baseline never breached a new fault", () => {
 		expect(
-			newFaults({ findings: [over(600)] }, { findings: [] }, capped),
+			newFaults({ findings: [buildOver(600)] }, { findings: [] }, capped),
 		).toEqual(["findings: pool is 600 B"]);
 	});
 
 	it("compares each surface only against its own family", () => {
-		const inj = { ...over(10), tag: "OVER-INJECTION", surface: "injection" };
+		const inj = {
+			...buildOver(10),
+			tag: "OVER-INJECTION",
+			surface: "injection",
+		};
 		expect(
 			newFaults(
-				{ findings: [over(400), inj] },
-				{ findings: [over(500)] },
+				{ findings: [buildOver(400), inj] },
+				{ findings: [buildOver(500)] },
 				capped,
 			),
 		).toEqual(["findings: pool is 10 B"]);
@@ -189,8 +211,12 @@ describe("family and worse, for a fault that carries a measurement", () => {
 	it("falls back to identity when a profile sets neither", () => {
 		const plain = { keys: capped.keys, identity: capped.identity };
 		expect(
-			newFaults({ findings: [over(400)] }, { findings: [over(500)] }, plain),
-		).toEqual([`findings: ${JSON.stringify(over(400))}`]);
+			newFaults(
+				{ findings: [buildOver(400)] },
+				{ findings: [buildOver(500)] },
+				plain,
+			),
+		).toEqual([`findings: ${JSON.stringify(buildOver(400))}`]);
 	});
 
 	it("refuses a profile that sets `worse` without `family`", () => {
@@ -200,7 +226,11 @@ describe("family and worse, for a fault that carries a measurement", () => {
 			worse: capped.worse,
 		};
 		expect(() =>
-			newFaults({ findings: [over(400)] }, { findings: [over(500)] }, lame),
+			newFaults(
+				{ findings: [buildOver(400)] },
+				{ findings: [buildOver(500)] },
+				lame,
+			),
 		).toThrow(/must set `family` too/);
 	});
 });
@@ -218,7 +248,7 @@ describe("newFaultItems, the item behind the line", () => {
 		): number | undefined => envelope.total,
 		unit: "B",
 	};
-	const over = (total: number) => ({
+	const buildOver = (total: number) => ({
 		severity: "WARN",
 		tag: "OVER-POOL",
 		surface: "pool",
@@ -228,14 +258,18 @@ describe("newFaultItems, the item behind the line", () => {
 
 	it("carries the envelope key, the item itself and the line", () => {
 		expect(
-			newFaultItems({ findings: [over(600)] }, { findings: [] }, capped),
+			newFaultItems({ findings: [buildOver(600)] }, { findings: [] }, capped),
 		).toEqual([
-			{ key: "findings", item: over(600), line: "findings: pool is 600 B" },
+			{
+				key: "findings",
+				item: buildOver(600),
+				line: "findings: pool is 600 B",
+			},
 		]);
 	});
 
 	it("agrees line for line with newFaults, which projects it", () => {
-		const staged = { findings: [over(600), over(700)] };
+		const staged = { findings: [buildOver(600), buildOver(700)] };
 		expect(newFaults(staged, {}, capped)).toEqual(
 			newFaultItems(staged, {}, capped).map((f: { line: string }) => f.line),
 		);
@@ -243,9 +277,9 @@ describe("newFaultItems, the item behind the line", () => {
 
 	it("refuses a profile that sets `measure` without `unit`", () => {
 		const { unit: _unit, ...bare } = capped;
-		expect(() => newFaultItems({ findings: [over(600)] }, {}, bare)).toThrow(
-			/must set `unit` too/,
-		);
+		expect(() =>
+			newFaultItems({ findings: [buildOver(600)] }, {}, bare),
+		).toThrow(/must set `unit` too/);
 	});
 });
 

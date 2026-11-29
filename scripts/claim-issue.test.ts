@@ -4,9 +4,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { assert, describe, expect, it } from "vitest";
 import {
+	buildLiveHolder,
 	freshSandbox,
 	issueClaims,
-	liveHolder,
 	store,
 } from "./lib/arbiter-testkit";
 import { stubGhScript } from "./lib/gh-stub";
@@ -35,7 +35,7 @@ const serve = (apiPath: string, body: object) => {
 	);
 };
 
-const issue = (over: object = {}) => ({
+const buildIssue = (over: object = {}) => ({
 	number: 530,
 	title: "claim-issue: claim a ticket",
 	state: "open",
@@ -123,7 +123,7 @@ const heldBy = (sessionId: string) =>
 	issueClaims.claimIssue(530, { sessionId });
 
 const setUp = () => {
-	serve("repos/acme/widgets/issues/530", issue());
+	serve("repos/acme/widgets/issues/530", buildIssue());
 	serve("repos/acme/widgets/issues/528", parent);
 };
 
@@ -300,7 +300,7 @@ describe("two live sessions racing for one ticket", () => {
 		fs.mkdirSync(store.paths.issueClaimsDir(), { recursive: true });
 		fs.writeFileSync(
 			path.join(store.paths.issueClaimsDir(), ".mutex-530"),
-			JSON.stringify(liveHolder()),
+			JSON.stringify(buildLiveHolder()),
 		);
 		const r = runInProcess(SCRIPT, ["530"], {
 			env: { ...envFor(ME, [ME]), WFC_CLAIM_WAIT_MS: "50" },
@@ -339,7 +339,7 @@ describe("when doubt stands in for an answer", () => {
 
 describe("a closed issue", () => {
 	it("is refused with exit 2 before any write", () => {
-		serve("repos/acme/widgets/issues/530", issue({ state: "closed" }));
+		serve("repos/acme/widgets/issues/530", buildIssue({ state: "closed" }));
 		const r = run();
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain("#530 is closed");
@@ -351,7 +351,7 @@ describe("a closed issue", () => {
 	it("tells a closed watch's judge to judge it unclaimed and reopen before claiming (#5801)", () => {
 		serve(
 			"repos/acme/widgets/issues/530",
-			issue({ state: "closed", labels: [{ name: "watch:closed" }] }),
+			buildIssue({ state: "closed", labels: [{ name: "watch:closed" }] }),
 		);
 		const r = run();
 		expect(r.status).toBe(2);
@@ -377,7 +377,10 @@ describe("what a claim prints", () => {
 	});
 
 	it('says "no parent" plainly for a standalone ticket', () => {
-		serve("repos/acme/widgets/issues/530", issue({ parent_issue_url: null }));
+		serve(
+			"repos/acme/widgets/issues/530",
+			buildIssue({ parent_issue_url: null }),
+		);
 		const r = run();
 		expect(r.status).toBe(0);
 		expect(r.stdout).toContain("No parent: #530 is standalone.");
@@ -439,7 +442,7 @@ describe("usage", () => {
 	});
 
 	it("refuses a pull request with exit 2 before any write", () => {
-		serve("repos/acme/widgets/issues/530", issue({ pull_request: {} }));
+		serve("repos/acme/widgets/issues/530", buildIssue({ pull_request: {} }));
 		const r = run();
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain("#530 is a pull request, not an issue.");
@@ -458,7 +461,7 @@ describe("a gh read that does not answer", () => {
 	});
 
 	it("exits 1 when the parent cannot be read, saying the claim itself stands", () => {
-		serve("repos/acme/widgets/issues/530", issue());
+		serve("repos/acme/widgets/issues/530", buildIssue());
 		const r = run();
 		expect(r.status).toBe(1);
 		expect(r.stderr).toContain("#530 is claimed, but its parent");
@@ -471,7 +474,7 @@ describe("claiming a parked ticket", () => {
 	const parked = () =>
 		serve(
 			"repos/acme/widgets/issues/530",
-			issue({ labels: [{ name: "takes:wayfinder" }, { name: "parked" }] }),
+			buildIssue({ labels: [{ name: "takes:wayfinder" }, { name: "parked" }] }),
 		);
 	const unparked = () =>
 		readGhCalls().some((c) =>

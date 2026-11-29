@@ -48,7 +48,7 @@ const commitIn = (
 const DRIVER = path.resolve(__dirname, "merge-registry-anchors.js");
 
 /* #5501 */
-const ENV = (): NodeJS.ProcessEnv => ({
+const buildEnv = (): NodeJS.ProcessEnv => ({
 	...process.env,
 	CLAUDE_CONFIG_DIR: path.join(tmp, "config"),
 	CLAUDE_PROJECT_DIR: main,
@@ -57,7 +57,7 @@ const ENV = (): NodeJS.ProcessEnv => ({
 });
 
 const run = (cwd: string, ...args: string[]) =>
-	runInProcess(SCRIPT, args, { cwd, env: ENV() });
+	runInProcess(SCRIPT, args, { cwd, env: buildEnv() });
 const core = (name: string) => coreFile(`scripts/${name}`);
 const checkoutRe = () => escapeRe(core("session-checkout.js"));
 
@@ -612,7 +612,7 @@ const installRealHooks = (...hooks: string[]) =>
 	);
 
 const gitAsSession = (cwd: string, ...args: string[]) =>
-	spawnSync("git", args, { cwd, encoding: "utf8", env: ENV() });
+	spawnSync("git", args, { cwd, encoding: "utf8", env: buildEnv() });
 
 const readStoreLock = (name: string) =>
 	fs.readFileSync(path.join(storeOf(name), "lock"), "utf8");
@@ -664,7 +664,7 @@ it("tells a background job to end on `result:` naming its pushed commits as queu
 
 	const r = runInProcess(SCRIPT, ["land"], {
 		cwd: dir,
-		env: { ...ENV(), CLAUDE_JOB_DIR: path.join(tmp, "job") },
+		env: { ...buildEnv(), CLAUDE_JOB_DIR: path.join(tmp, "job") },
 	});
 
 	expect(r.status, r.stderr).toBe(0);
@@ -962,7 +962,7 @@ it("retries a push GitHub refused on its own internal fault, never calling it a 
 
 	const r = runInProcess(SCRIPT, ["land"], {
 		cwd: dir,
-		env: { ...ENV(), WFC_REMOTE_BACKOFF_MS: "1" },
+		env: { ...buildEnv(), WFC_REMOTE_BACKOFF_MS: "1" },
 	});
 
 	expect(r.status).toBe(0);
@@ -982,7 +982,7 @@ it("reports a push GitHub faulted on every try as a fault to land again later, n
 
 	const r = runInProcess(SCRIPT, ["land"], {
 		cwd: dir,
-		env: { ...ENV(), WFC_REMOTE_BACKOFF_MS: "1" },
+		env: { ...buildEnv(), WFC_REMOTE_BACKOFF_MS: "1" },
 	});
 
 	expect(r.status).toBe(1);

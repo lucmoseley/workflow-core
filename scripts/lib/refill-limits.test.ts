@@ -8,16 +8,16 @@ import { isHeld } from "./refill-block-core.js";
 import { actOnIdle, markParked } from "./refill-blocks.js";
 import {
 	type Agents,
-	agent,
 	type BlockIo,
 	blocks,
+	buildAgent,
+	buildRecord,
 	fakeIo,
 	type Launch,
 	logs,
 	MIN,
 	NO_HOLD,
 	NOW,
-	record,
 } from "./refill-blocks-fixture";
 import { buildLimitCapText } from "./refill-decide.js";
 import {
@@ -37,7 +37,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 	const Seat = "/home/u/.claude3";
 	const Since = NOW - 5 * MIN;
 	type Sized = import("./refill-decide.js").SizedSeat;
-	const planSeat = (over: Partial<Sized> = {}): Sized => ({
+	const buildPlanSeat = (over: Partial<Sized> = {}): Sized => ({
 		seat: Seat,
 		week: 50,
 		session: 10,
@@ -50,7 +50,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 		fits: 1,
 		...over,
 	});
-	const fiveHourFull = planSeat({
+	const fiveHourFull = buildPlanSeat({
 		session: 100,
 		sessionFull: true,
 		sessionResets: "2026-10-18T15:00:00Z",
@@ -63,7 +63,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 		limit: { bar: "5-hour", resets: "2026-10-18T15:00:00Z" },
 	};
 	const blocked = (over: Record<string, unknown> = {}) =>
-		record({
+		buildRecord({
 			sessionId: "s-job42",
 			parked: true,
 			block: { cause: "LIMIT", since: Since },
@@ -76,7 +76,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 		launches: Launch[],
 		agents: Agents,
 		{
-			seats = [planSeat()],
+			seats = [buildPlanSeat()],
 			overflow = [],
 			slots = 1,
 			mode = "away",
@@ -124,7 +124,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 		calls.filter((c) => c.startsWith("comment "));
 
 	describe.each(["away", "normal"] as const)("in %s mode", (mode) => {
-		const weekFull = planSeat({
+		const weekFull = buildPlanSeat({
 			week: 100,
 			weekFull: true,
 			weekResets: NOW + DAY,
@@ -139,7 +139,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 				const labelled: string[] = [];
 				const { launches, calls } = limits(
 					[blocked()],
-					[agent("job42", "blocked")],
+					[buildAgent("job42", "blocked")],
 					{
 						seats: [seat],
 						mode,
@@ -169,7 +169,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 		it("resumes a live one: stops, resumes under its seat, comments once", () => {
 			const { launches, calls } = limits(
 				[blocked()],
-				[agent("job42", "blocked")],
+				[buildAgent("job42", "blocked")],
 				{ mode },
 			);
 			expect(calls.slice(0, 2)).toEqual([
@@ -186,12 +186,12 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 	});
 
 	it("names the limit its block text names, the bars only where it names none (#3730)", () => {
-		const seats = [planSeat({ sessionResets: "2026-10-18T15:00:00Z" })];
+		const seats = [buildPlanSeat({ sessionResets: "2026-10-18T15:00:00Z" })];
 		const named = (bar: object) =>
 			comments(
 				limits(
 					[blocked({ block: { cause: "LIMIT", since: Since, ...bar } })],
-					[agent("job42", "blocked")],
+					[buildAgent("job42", "blocked")],
 					{ seats },
 				).calls,
 			)[0];
@@ -221,7 +221,9 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 		expect(out.launches[0]).toMatchObject({ limitHeld: { resumedAt: NOW } });
 		expect(out.launches[1]?.limitHeld).not.toHaveProperty("resumedAt");
 		expect(out.slots).toBe(0);
-		const live = limits([blocked()], [agent("job42", "blocked")], { slots: 0 });
+		const live = limits([blocked()], [buildAgent("job42", "blocked")], {
+			slots: 0,
+		});
 		expect(live.calls).toContain("stop job42");
 		expect(live.slots).toBe(0);
 		expect(live.launches[0]).toMatchObject({ limitHeld: { resumedAt: NOW } });
@@ -278,7 +280,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 	describe("a held one whose resume can never take (#3790)", () => {
 		const failedTo = (failedTries: number) =>
 			held({ limitHeld: { ...LimitHeld, failedTries } });
-		const otherSeat = [planSeat({ seat: "/home/u/.claude2" })];
+		const otherSeat = [buildPlanSeat({ seat: "/home/u/.claude2" })];
 
 		function expectParked(
 			{ launches, calls, slots }: ReturnType<typeof limits>,
@@ -310,7 +312,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 		describe("held on a seat that never reads open (#3793)", () => {
 			const heldFor = (ms: number) =>
 				held({ limitHeld: { ...LimitHeld, at: NOW - ms } });
-			const weekFull = planSeat({
+			const weekFull = buildPlanSeat({
 				week: 100,
 				weekFull: true,
 				weekResets: NOW + DAY,
@@ -452,7 +454,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 			);
 			const reheld = limits(
 				[{ ...settled[0], block: blocked().block } as Launch],
-				[agent("job42", "blocked")],
+				[buildAgent("job42", "blocked")],
 				{ seats: [fiveHourFull] },
 			);
 			expect(isHeld(reheld.launches[0] as Launch)).toBe(true);
@@ -462,7 +464,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 		it("leaves a live one alone off a seat the loop does not read", () => {
 			const { launches, calls } = limits(
 				[blocked()],
-				[agent("job42", "blocked")],
+				[buildAgent("job42", "blocked")],
 				{ seats: otherSeat },
 			);
 			expect(launches[0]).toEqual(blocked());
@@ -471,7 +473,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 	});
 
 	describe("a resume that takes and re-blocks (#3792)", () => {
-		const live = [agent("job42", "blocked")];
+		const live = [buildAgent("job42", "blocked")];
 		const buildDryResumes = (
 			dryResumes: number,
 			over: Record<string, unknown> = {},
@@ -686,7 +688,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 					],
 					[],
 					{
-						seats: [planSeat({ seat: "/other" })],
+						seats: [buildPlanSeat({ seat: "/other" })],
 						io: {
 							recordParked: (_, __, { limitParks }) => {
 								counts.push(limitParks);
@@ -800,7 +802,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 		it("is written on the tick a session is held", () => {
 			const { launches, calls } = limits(
 				[blocked()],
-				[agent("job42", "blocked")],
+				[buildAgent("job42", "blocked")],
 				{ seats },
 			);
 			const until = NOW + LIMIT_HOLD_BOUND_DAYS * DAY;
@@ -954,7 +956,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 
 	it("reads no seat with none limit-blocked", () => {
 		const { io } = fakeIo();
-		const out = actOnLimits([record()], "away", {
+		const out = actOnLimits([buildRecord()], "away", {
 			agents: [],
 			now: NOW,
 			io,
@@ -971,9 +973,9 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 	});
 
 	describe("the tick's live figure (#3778)", () => {
-		const Open = { seats: [planSeat()] };
+		const Open = { seats: [buildPlanSeat()] };
 		const FailedResume = { resumeStopped: () => ({ failed: "no" }) };
-		const live = [agent("job42", "blocked")];
+		const live = [buildAgent("job42", "blocked")];
 		it.each<[string, () => { liveChange: number }, number]>([
 			["a held one resumed adds one", () => limits([held()], [], Open), 1],
 			[
@@ -1042,7 +1044,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 	});
 
 	it("a live one whose resume failed after its stop is held, its target kept", () => {
-		const { launches } = limits([blocked()], [agent("job42", "blocked")], {
+		const { launches } = limits([blocked()], [buildAgent("job42", "blocked")], {
 			io: { resumeStopped: () => ({ failed: "no" }) },
 		});
 		expect(launches[0]).toMatchObject({
@@ -1053,7 +1055,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 	it("a failed stop leaves it live, named, and never resumes", () => {
 		const { launches, calls } = limits(
 			[blocked()],
-			[agent("job42", "blocked")],
+			[buildAgent("job42", "blocked")],
 			{
 				io: {
 					stop: () => ({
@@ -1095,8 +1097,8 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 	it("reads no plan seat's bars for an overflow session on its dir, a marker's launch or the loop's own (#4147)", () => {
 		const { launches, calls } = limits(
 			[blocked({ keyVar: "K2", reason: "parked session's seat" })],
-			[agent("job42", "blocked")],
-			{ seats: [fiveHourFull, planSeat({ seat: "/other" })] },
+			[buildAgent("job42", "blocked")],
+			{ seats: [fiveHourFull, buildPlanSeat({ seat: "/other" })] },
 		);
 		expect(calls).toEqual([]);
 		expect(launches[0]).toMatchObject({ keyVar: "K2", seat: Seat });
@@ -1104,7 +1106,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 	});
 
 	it("an adopter's one seat, no overflow: hold, then resume in place at reset", () => {
-		const first = limits([blocked()], [agent("job42", "blocked")], {
+		const first = limits([blocked()], [buildAgent("job42", "blocked")], {
 			seats: [fiveHourFull],
 		});
 		expect(isHeld(first.launches[0] as Launch)).toBe(true);
@@ -1119,14 +1121,14 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 
 	describe("a move onto an overflow seat (#3736)", () => {
 		const weekFull = (seat: string) =>
-			planSeat({
+			buildPlanSeat({
 				seat,
 				week: 100,
 				weekFull: true,
 				weekRead: { percent: 100, atMs: NOW },
 				fits: null,
 			});
-		const key = (fits: number) => ({
+		const buildKey = (fits: number) => ({
 			seat: Seat,
 			keyVar: "K3",
 			fits,
@@ -1145,10 +1147,10 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 			(mode) => {
 				const { launches, calls } = limits(
 					[weekly()],
-					[agent("job42", "blocked")],
+					[buildAgent("job42", "blocked")],
 					{
 						seats: [weekFull(Seat), weekFull("/other")],
-						overflow: [key(1)],
+						overflow: [buildKey(1)],
 						mode,
 					},
 				);
@@ -1172,9 +1174,9 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 
 		it("hands the move the key and its headroom as the allowance", () => {
 			const targets: unknown[] = [];
-			limits([weekly()], [agent("job42", "blocked")], {
+			limits([weekly()], [buildAgent("job42", "blocked")], {
 				seats: [weekFull(Seat), weekFull("/other")],
-				overflow: [key(1)],
+				overflow: [buildKey(1)],
 				io: {
 					moveSession: (_l, target) => {
 						targets.push(target);
@@ -1194,9 +1196,9 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 		});
 
 		it("moves nothing onto a key whose headroom is unread (#3730)", () => {
-			const { calls } = limits([weekly()], [agent("job42", "blocked")], {
+			const { calls } = limits([weekly()], [buildAgent("job42", "blocked")], {
 				seats: [weekFull(Seat), weekFull("/other")],
-				overflow: [{ ...key(1), headroomUsd: undefined }],
+				overflow: [{ ...buildKey(1), headroomUsd: undefined }],
 			});
 			expect(calls.filter((c) => c.startsWith("move "))).toEqual([]);
 		});
@@ -1204,10 +1206,10 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 		it("holds a 5-hour block while another plan seat is not weekly-full, whatever the key fits", () => {
 			const { launches, calls } = limits(
 				[blocked()],
-				[agent("job42", "blocked")],
+				[buildAgent("job42", "blocked")],
 				{
 					seats: [fiveHourFull, { ...fiveHourFull, seat: "/other" }],
-					overflow: [key(3)],
+					overflow: [buildKey(3)],
 				},
 			);
 			expect(calls.filter((c) => c.startsWith("move "))).toEqual([]);
@@ -1215,7 +1217,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 			expect(launches[0]).toHaveProperty("limitHeld");
 			const one = limits([ledgerHeld()], [], {
 				seats: [fiveHourFull],
-				overflow: [key(3)],
+				overflow: [buildKey(3)],
 				mode: "normal",
 			});
 			expect(one.calls).toEqual([]);
@@ -1226,8 +1228,8 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 		it("holds where every plan seat is weekly-full and the key fits none", () => {
 			const { launches, calls } = limits(
 				[weekly()],
-				[agent("job42", "blocked")],
-				{ seats: [weekFull(Seat)], overflow: [key(0)] },
+				[buildAgent("job42", "blocked")],
+				{ seats: [weekFull(Seat)], overflow: [buildKey(0)] },
 			);
 			expect(calls.filter((c) => c.startsWith("move "))).toEqual([]);
 			expect(launches[0]).toMatchObject({ seat: Seat, limitHeld: {} });
@@ -1237,16 +1239,16 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 			const other = weekly({ jobId: "job43", sessionId: "s-job43" });
 			const { calls } = limits(
 				[weekly(), other],
-				[agent("job42", "blocked"), agent("job43", "blocked")],
-				{ seats: [weekFull(Seat)], overflow: [key(5)], slots: 2 },
+				[buildAgent("job42", "blocked"), buildAgent("job43", "blocked")],
+				{ seats: [weekFull(Seat)], overflow: [buildKey(5)], slots: 2 },
 			);
 			expect(calls.filter((c) => c.startsWith("move "))).toHaveLength(1);
 		});
 
 		it("puts a failed copy back on the plan seat it left, its job, session and no key", () => {
-			const moved = limits([weekly()], [agent("job42", "blocked")], {
+			const moved = limits([weekly()], [buildAgent("job42", "blocked")], {
 				seats: [weekFull(Seat)],
-				overflow: [key(1)],
+				overflow: [buildKey(1)],
 				io: {
 					moveSession: () => ({
 						failed: null,
@@ -1274,9 +1276,9 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 		});
 
 		it("removes the job it left once a copy on the same dir took, never the copy's", () => {
-			const moved = limits([weekly()], [agent("job42", "blocked")], {
+			const moved = limits([weekly()], [buildAgent("job42", "blocked")], {
 				seats: [weekFull(Seat)],
-				overflow: [key(1)],
+				overflow: [buildKey(1)],
 				io: {
 					moveSession: () => ({
 						failed: null,
@@ -1303,7 +1305,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 	});
 
 	describe("a move to another seat (#3734)", () => {
-		const other = () => planSeat({ seat: "/other" });
+		const other = () => buildPlanSeat({ seat: "/other" });
 		const moveLine = (from: string, to: string) => `move job42 ${from} ${to} s`;
 
 		it.each(["away", "normal"] as const)(
@@ -1311,7 +1313,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 			(mode) => {
 				const { launches, calls } = limits(
 					[blocked()],
-					[agent("job42", "blocked")],
+					[buildAgent("job42", "blocked")],
 					{ seats: [fiveHourFull, other()], mode },
 				);
 				expect(calls.indexOf("stop job42")).toBeLessThan(
@@ -1346,7 +1348,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 		it("leaves a failed move held on its old seat, naming why in the log and a comment", () => {
 			const { launches, calls } = limits(
 				[blocked()],
-				[agent("job42", "blocked")],
+				[buildAgent("job42", "blocked")],
 				{
 					seats: [fiveHourFull, other()],
 					io: { moveSession: () => ({ failed: "state failed: nope" }) },
@@ -1366,7 +1368,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 		it("takes a failed move's resume back to the old seat a tick on", () => {
 			const moved = limits(
 				[blocked({ reason: "last typed on" })],
-				[agent("job42", "blocked")],
+				[buildAgent("job42", "blocked")],
 				{ seats: [fiveHourFull, other()] },
 			).launches as Launch[];
 			const { launches, calls } = limits(moved, [], {
@@ -1382,7 +1384,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 		});
 
 		it("settles a move that took, and stops address its new seat", () => {
-			const moved = limits([blocked()], [agent("job42", "blocked")], {
+			const moved = limits([blocked()], [buildAgent("job42", "blocked")], {
 				seats: [fiveHourFull, other()],
 			}).launches as Launch[];
 			const { launches, calls } = limits(moved, [], {
@@ -1394,7 +1396,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 			const stops: string[] = [];
 			const again = limits(
 				[{ ...launches[0], parked: true, block: blocked().block } as Launch],
-				[agent("job42", "blocked")],
+				[buildAgent("job42", "blocked")],
 				{
 					seats: [fiveHourFull, { ...fiveHourFull, seat: "/other" }],
 					io: {
@@ -1410,9 +1412,13 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 		});
 
 		it("dates a moved session's block at the move, keeps the seat it left, and spaces no next move", () => {
-			const { launches } = limits([blocked()], [agent("job42", "blocked")], {
-				seats: [fiveHourFull, other()],
-			});
+			const { launches } = limits(
+				[blocked()],
+				[buildAgent("job42", "blocked")],
+				{
+					seats: [fiveHourFull, other()],
+				},
+			);
 			expect(launches[0]).toMatchObject({
 				block: { since: NOW },
 				limitLeft: [{ seat: Seat, since: Since }],
@@ -1421,7 +1427,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 		});
 
 		it("stops a resume that reads failed a tick on, before going back", () => {
-			const moved = limits([blocked()], [agent("job42", "blocked")], {
+			const moved = limits([blocked()], [buildAgent("job42", "blocked")], {
 				seats: [fiveHourFull, other()],
 			}).launches as Launch[];
 			const stops: string[] = [];
@@ -1442,7 +1448,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 			const twin = blocked({ jobId: "job43" });
 			const { launches, calls } = limits(
 				[blocked(), twin],
-				[agent("job42", "blocked"), agent("job43", "blocked")],
+				[buildAgent("job42", "blocked"), buildAgent("job43", "blocked")],
 				{ seats: [fiveHourFull, other()] },
 			);
 			expect(calls.filter((c) => c.startsWith("move "))).toHaveLength(1);
@@ -1456,33 +1462,43 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 	it("acts on nothing off an unread listing, nor a launch on no plan seat", () => {
 		expect(limits([blocked()], null).calls).toEqual([]);
 		expect(
-			limits([blocked({ seat: "/api" })], [agent("job42", "blocked")]).calls,
+			limits([blocked({ seat: "/api" })], [buildAgent("job42", "blocked")])
+				.calls,
 		).toEqual([]);
 	});
 
 	it("keeps a held launch through a listing that drops it or shows it ended", () => {
-		const causeOf = () => ({ cause: "LIMIT" as const });
-		for (const agents of [[], [agent("job42", "stopped")]]) {
-			const [l] = markParked([held()], agents, causeOf, NOW);
+		const fakeLimitCause = () => ({ cause: "LIMIT" as const });
+		for (const agents of [[], [buildAgent("job42", "stopped")]]) {
+			const [l] = markParked([held()], agents, fakeLimitCause, NOW);
 			expect(l).toMatchObject({ limitHeld: LimitHeld, finishedAt: null });
 		}
 	});
 
 	it("lets go of one the listing shows live again", () => {
-		const causeOf = () => ({ cause: "LIMIT" as const });
-		const [l] = markParked([held()], [agent("job42", "working")], causeOf, NOW);
+		const fakeLimitCause = () => ({ cause: "LIMIT" as const });
+		const [l] = markParked(
+			[held()],
+			[buildAgent("job42", "working")],
+			fakeLimitCause,
+			NOW,
+		);
 		expect(l).not.toHaveProperty("limitHeld");
 	});
 
 	it("leaves the other acts' pass alone: actOnBlocks takes no limit block", () => {
-		const { calls } = blocks([blocked()], [agent("job42", "blocked")], "away");
+		const { calls } = blocks(
+			[blocked()],
+			[buildAgent("job42", "blocked")],
+			"away",
+		);
 		expect(calls).toEqual([]);
 	});
 
 	describe("the unproven cap across a limit restart (#4684)", () => {
 		const Act = NOW - 30 * MIN;
 		const unproven = [0, 1, 2].map((i) =>
-			record({ jobId: `u${i}`, launchedAt: Act + 1 + i }),
+			buildRecord({ jobId: `u${i}`, launchedAt: Act + 1 + i }),
 		);
 		const room = (launches: Launch[]) =>
 			buildLaunchRoom({
@@ -1495,7 +1511,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 		it("leaves a live one resumed in place, with three unproven running, dated by its launch", () => {
 			const { launches, liveChange } = limits(
 				[...unproven, blocked({ launchedAt: Act - 60 * MIN })],
-				[agent("job42", "blocked")],
+				[buildAgent("job42", "blocked")],
 				{ slots: 0 },
 			);
 			expect(launches[3]).toMatchObject({

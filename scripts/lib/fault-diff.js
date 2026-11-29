@@ -170,7 +170,6 @@ const runCli = (name, stagedFile, baselineFile, profile) => {
 };
 
 module.exports = {
-	readEnvelope,
 	newFaultItems,
 	newFaults,
 	runCli,

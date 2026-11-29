@@ -71,9 +71,9 @@ describe("trigger", () => {
 		expect(run(writeMeminfo(1200 * 1024), 1500)).toContain("1200 MB");
 	});
 
-	it("defaults the floor to 2200 MB", () => {
-		expect(run(writeMeminfo(2199 * 1024))).toContain("floor 2200 MB");
-		expect(run(writeMeminfo(2201 * 1024))).toBe("");
+	it("defaults the floor to 2600 MB", () => {
+		expect(run(writeMeminfo(2599 * 1024))).toContain("floor 2600 MB");
+		expect(run(writeMeminfo(2601 * 1024))).toBe("");
 	});
 
 	it("reads MemAvailable, never MemFree", () => {

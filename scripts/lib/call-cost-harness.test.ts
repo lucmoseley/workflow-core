@@ -140,6 +140,18 @@ describe("shellCallCost", () => {
 		]);
 	});
 
+	it("names a node start by its script past a valued option, never by the option (#5936)", () => {
+		const dir = tmpdir();
+		const program = path.join(dir, "valued-option.sh");
+		fs.writeFileSync(
+			program,
+			'#!/bin/sh\nnode --max-semi-space-size=4 -e ""\n',
+			{ mode: 0o755 },
+		);
+		const r = shellCallCost(program, [], { cwd: dir });
+		expect(r.children).toEqual(["node -e"]);
+	});
+
 	it("leaves an unwatched binary out", () => {
 		const r = shellCallCost(SHELL, [], { cwd: tmpdir() });
 		expect(r.children).not.toContain("cat");

@@ -6,16 +6,16 @@ import { headlessStore, writeHeadlessRun } from "./headless-runs-testkit";
 import { batchesOf, buildWouldRunLine, dispatchCall } from "./refill-batch.js";
 import { FULL, pickSeat } from "./refill-decide.js";
 import { actsOf, judgedLaunches } from "./refill-loop.js";
-import { seat } from "./refill-loop-fixture";
+import { buildSeat } from "./refill-loop-fixture";
 
 const NOW = Date.parse("2026-10-18T12:00:00Z");
 const MIN = 60 * 1000;
 
 const planSeat = (name: string, weekFull: boolean) =>
-	seat(name, weekFull ? FULL : 50, 10);
+	buildSeat(name, weekFull ? FULL : 50, 10);
 
 describe("an overflow seat on a plan seat's dir (#3693)", () => {
-	const launch = (over: {
+	const buildLaunch = (over: {
 		keyVar?: string;
 		reason: "overflow" | "soonest reset";
 	}) => ({
@@ -49,9 +49,9 @@ describe("an overflow seat on a plan seat's dir (#3693)", () => {
 
 	it("gets a dispatcher call of its own, which alone names the key", () => {
 		const batches = batchesOf([
-			launch({ reason: "soonest reset" }),
-			launch({ keyVar: "K2", reason: "overflow" }),
-			launch({ keyVar: "K2", reason: "overflow" }),
+			buildLaunch({ reason: "soonest reset" }),
+			buildLaunch({ keyVar: "K2", reason: "overflow" }),
+			buildLaunch({ keyVar: "K2", reason: "overflow" }),
 		]);
 		expect(batches.map((b) => b.length)).toEqual([1, 2]);
 		const [plan, overflow] = batches.map(
@@ -97,7 +97,7 @@ describe("a headless launch's finish (#2611)", () => {
 		fs.rmSync(headlessStore(refill), { recursive: true, force: true }),
 	);
 
-	const launch = (jobId: string, launchedAt = NOW - 10 * MIN) => ({
+	const buildLaunch = (jobId: string, launchedAt = NOW - 10 * MIN) => ({
 		root: "/home/u/wfc",
 		issues: [Number.parseInt(jobId, 16) % 1000],
 		prompt: `/implement ${jobId}`,
@@ -107,7 +107,7 @@ describe("a headless launch's finish (#2611)", () => {
 		launchedAt,
 		finishedAt: null,
 	});
-	const judge = (launches: ReturnType<typeof launch>[]) =>
+	const judge = (launches: ReturnType<typeof buildLaunch>[]) =>
 		judgedLaunches(launches, readLiveAgents(), NOW, {
 			progressOf: (l) =>
 				actsOf(l, ["/home/u/wfc"], (sessionId) => ({
@@ -120,7 +120,10 @@ describe("a headless launch's finish (#2611)", () => {
 	it("is judged by its absence from the listing, its acts read by its launch-time session id", () => {
 		writeHeadlessRun(refill, "0000000b", "session-0000000b");
 		writeHeadlessRun(refill, "0000000a", "session-0000000a", { live: false });
-		const [ended, live] = judge([launch("0000000a"), launch("0000000b")]);
+		const [ended, live] = judge([
+			buildLaunch("0000000a"),
+			buildLaunch("0000000b"),
+		]);
 		expect(ended).toMatchObject({ finishedAt: NOW, acts: { claim: 1 } });
 		expect(live).toMatchObject({ finishedAt: null });
 	});

@@ -4,10 +4,10 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
 import {
+	buildToolCall,
 	runCore,
 	runEventCores,
 	splitCheckout,
-	toolCall,
 } from "./guard-core-testkit";
 import { readRuleText } from "./rule-text.js";
 
@@ -50,7 +50,11 @@ freshSandbox((sb) => {
 const write = (rel: string, top: Record<string, unknown> = {}) =>
 	runCore(
 		"inject-hot-path-cost",
-		toolCall("Write", { file_path: path.join(root, rel), content: "y\n" }, top),
+		buildToolCall(
+			"Write",
+			{ file_path: path.join(root, rel), content: "y\n" },
+			top,
+		),
 		{ root },
 	).output?.additionalContext ?? "";
 
@@ -86,7 +90,7 @@ describe("a write the core does not see", () => {
 	it("is a Bash write to a hot-path program", () => {
 		const said =
 			runEventCores(
-				toolCall("Bash", {
+				buildToolCall("Bash", {
 					command: `echo y > ${path.join(root, "scripts/guard-x.js")}`,
 				}),
 				{ root },

@@ -510,7 +510,7 @@ function install() {
 		if (prov.auditedNode) return [];
 		const cwd = cwdOf(opts);
 		const words = argvOf(opts).slice(1);
-		const git = isGitFile(opts) ? readGitOptions(words, cwd) : null;
+		const git = isGitFile(opts) ? parseGitOptions(words, cwd) : null;
 		const base = git?.moved ?? cwd;
 		const named = handed.from(base);
 		return [
@@ -704,7 +704,7 @@ function install() {
 			if (typeof pid !== "number" || route || prov?.auditedNode) return;
 			const cwd = cwdOf(asked);
 			const base = isGitFile(asked)
-				? readGitOptions(argvOf(asked).slice(1), cwd).moved
+				? parseGitOptions(argvOf(asked).slice(1), cwd).moved
 				: cwd;
 			for (const [descriptor, entry] of stdio.entries())
 				watchEntry(entry, descriptor, pid, base);
@@ -957,7 +957,7 @@ function isGitFile(opts) {
  * @param {string} cwd
  * @returns {GitOptions}
  */
-function readGitOptions(words, cwd) {
+function parseGitOptions(words, cwd) {
 	let moved = cwd;
 	/** @type {Map<number, string>} */
 	const baseOfValue = new Map();

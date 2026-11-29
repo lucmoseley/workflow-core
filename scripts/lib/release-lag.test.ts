@@ -11,7 +11,7 @@ import {
 
 const DAY = 86_400;
 const SOURCE = "d75011fca2a3c2b3108d067bc19fad17a3ab5b77";
-const measured = (days: number) =>
+const buildMeasured = (days: number) =>
 	({ kind: "measured", source: SOURCE, commits: 42, days }) as const;
 
 describe("labelPin", () => {
@@ -25,7 +25,7 @@ describe("labelPin", () => {
 	});
 });
 
-const adopter = (name: string, pin: string, installed: string | null) => ({
+const buildAdopter = (name: string, pin: string, installed: string | null) => ({
 	name,
 	pin,
 	installed,
@@ -35,8 +35,8 @@ describe("formatAdopters", () => {
 	it("states each adopter's pin beside its install, by name", () => {
 		expect(
 			formatAdopters([
-				adopter("b", "v2.0.10", "2.0.9"),
-				adopter("a", "no pin", null),
+				buildAdopter("b", "v2.0.10", "2.0.9"),
+				buildAdopter("a", "no pin", null),
 			]),
 		).toBe(
 			"Adopters, pin / installed: a no pin / not installed, b v2.0.10 / v2.0.9.",
@@ -52,8 +52,8 @@ describe("judgeInstalls", () => {
 	it("names only the adopters whose install is off the pin, pin beside install", () => {
 		expect(
 			judgeInstalls([
-				adopter("level", "v2.3.0", "2.3.0"),
-				adopter("old", "v2.3.0", "2.1.0"),
+				buildAdopter("level", "v2.3.0", "2.3.0"),
+				buildAdopter("old", "v2.3.0", "2.1.0"),
 			]),
 		).toEqual({
 			finding: "INSTALL-OFF-PIN",
@@ -73,11 +73,13 @@ describe("judgeInstalls", () => {
 		["untagged ref main", "2.0.1", false],
 		["no pin", null, false],
 	])("pin %s, installed %s: off the pin %s", (pin, installed, off) => {
-		expect(judgeInstalls([adopter("a", pin, installed)]) !== null).toBe(off);
+		expect(judgeInstalls([buildAdopter("a", pin, installed)]) !== null).toBe(
+			off,
+		);
 	});
 });
 
-const port = ({
+const buildPort = ({
 	message = `Release workflow-core v2.0.1, rendered from ${SOURCE}`,
 	known = true,
 	tipAt = 3 * DAY,
@@ -94,7 +96,7 @@ const port = ({
 
 describe("readLag", () => {
 	it("measures commits and whole days from the tag's source to the tip", () => {
-		expect(readLag(port({ tipAt: 3.9 * DAY }), "v2.0.1", "tip")).toEqual({
+		expect(readLag(buildPort({ tipAt: 3.9 * DAY }), "v2.0.1", "tip")).toEqual({
 			kind: "measured",
 			source: SOURCE,
 			commits: 42,
@@ -103,19 +105,19 @@ describe("readLag", () => {
 	});
 
 	it("reads 0 days where the tip is dated before its source", () => {
-		expect(readLag(port({ tipAt: -DAY }), "v2.0.1", "tip")).toMatchObject({
+		expect(readLag(buildPort({ tipAt: -DAY }), "v2.0.1", "tip")).toMatchObject({
 			days: 0,
 		});
 	});
 
 	it("reads no-source where the message names none", () => {
 		expect(
-			readLag(port({ message: "Release v2.0.1" }), "v2.0.1", "tip"),
+			readLag(buildPort({ message: "Release v2.0.1" }), "v2.0.1", "tip"),
 		).toEqual({ kind: "no-source" });
 	});
 
 	it("reads source-absent where the clone lacks the source", () => {
-		expect(readLag(port({ known: false }), "v2.0.1", "tip")).toEqual({
+		expect(readLag(buildPort({ known: false }), "v2.0.1", "tip")).toEqual({
 			kind: "source-absent",
 			source: SOURCE,
 		});
@@ -124,7 +126,7 @@ describe("readLag", () => {
 
 describe("judgeLag", () => {
 	it("is WITHIN at the threshold, naming commits, days and the short source", () => {
-		const v = judgeLag("v2.0.1", measured(LAG_WARN_DAYS), "A.");
+		const v = judgeLag("v2.0.1", buildMeasured(LAG_WARN_DAYS), "A.");
 		expect(v).toMatchObject({ state: "WITHIN", finding: null });
 		expect(v.line).toBe(
 			`v2.0.1 (from d75011fca2a3) is 42 commit(s) and ${LAG_WARN_DAYS} day(s) behind origin/main. A.`,
@@ -132,7 +134,7 @@ describe("judgeLag", () => {
 	});
 
 	it("is BEHIND past the threshold, naming the release command", () => {
-		const v = judgeLag("v2.0.1", measured(LAG_WARN_DAYS + 1), "A.");
+		const v = judgeLag("v2.0.1", buildMeasured(LAG_WARN_DAYS + 1), "A.");
 		expect(v).toMatchObject({ state: "BEHIND", finding: "RELEASE-LAG" });
 		expect(v.line).toContain(`Past the ${LAG_WARN_DAYS}-day threshold`);
 		expect(v.line).toContain("node scripts/release-plugin.js");

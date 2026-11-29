@@ -91,7 +91,7 @@ describe("startLander", () => {
 });
 
 describe("launcherName (#2478)", () => {
-	const listing = () => ({
+	const buildListing = () => ({
 		agents: [
 			{ sessionId: "aaaaaaaa-1", name: "Implement 2478: Restore the rule" },
 			{ sessionId: "bbbbbbbb-2" },
@@ -100,7 +100,7 @@ describe("launcherName (#2478)", () => {
 	const noPause = () => undefined;
 
 	it("names the launching session by its claude agents name", () => {
-		expect(launcherName(listing, "aaaaaaaa-1", noPause)).toBe(
+		expect(launcherName(buildListing, "aaaaaaaa-1", noPause)).toBe(
 			"Implement 2478: Restore the rule",
 		);
 	});
@@ -110,7 +110,7 @@ describe("launcherName (#2478)", () => {
 			.fn()
 			.mockReturnValueOnce({ agents: [] })
 			.mockReturnValueOnce({ why: "down" })
-			.mockImplementation(listing);
+			.mockImplementation(buildListing);
 		const pause = vi.fn();
 		expect(launcherName(read, "aaaaaaaa-1", pause)).toBe(
 			"Implement 2478: Restore the rule",
@@ -120,7 +120,7 @@ describe("launcherName (#2478)", () => {
 	});
 
 	it("falls back to the id's first 8 characters once five reads name none", () => {
-		const read = vi.fn(listing);
+		const read = vi.fn(buildListing);
 		expect(launcherName(read, "bbbbbbbb-2", noPause)).toBe("session bbbbbbbb");
 		expect(read).toHaveBeenCalledTimes(5);
 	});
@@ -134,13 +134,13 @@ describe("launcherName (#2478)", () => {
 	it("names the session start that launched it as an outliving job, which carries no session id (#4706)", () => {
 		vi.stubEnv("CLAUDE_CODE_SESSION_ID", undefined);
 		vi.stubEnv("WFC_REPORT_OWNER", "aaaaaaaa-1");
-		expect(launcherName(listing, undefined, noPause)).toBe(
+		expect(launcherName(buildListing, undefined, noPause)).toBe(
 			"Implement 2478: Restore the rule",
 		);
 	});
 
 	it("says no session launched it, reading no oracle, outside a session", () => {
-		const read = vi.fn(listing);
+		const read = vi.fn(buildListing);
 		expect(launcherName(read, null, noPause)).toBe("no session");
 		expect(read).not.toHaveBeenCalled();
 	});

@@ -6,8 +6,8 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { writeFaultyGit } from "./git-fault-fake";
 import { defineTemplate, initGitRepo, mkScratchDir } from "./git-fixture";
-import { runCore, toolCall } from "./guard-core-testkit";
-import { kitContextFake } from "./kit-context-fake";
+import { buildToolCall, runCore } from "./guard-core-testkit";
+import { fakeKitContext } from "./kit-context-fake";
 import { shellQuote } from "./sh-quote.js";
 
 type Decision = { deny?: string } | null;
@@ -188,7 +188,7 @@ function run(
 		if (v !== undefined) vars[k] = v;
 	const d = decide(
 		command,
-		kitContextFake({
+		fakeKitContext({
 			fallbackCwd: cwd,
 			vars,
 			isDir: (p: string) =>
@@ -551,7 +551,11 @@ describe("a repo judged against its host registries (#1456)", () => {
 		)}\n`;
 	const needles = (guards: Record<string, unknown> = {}) =>
 		`${JSON.stringify({ guards }, null, "\t")}\n`;
-	const row = (script: string, event = "PreToolUse", matcher = "Bash") => ({
+	const buildRow = (
+		script: string,
+		event = "PreToolUse",
+		matcher = "Bash",
+	) => ({
 		event,
 		id: `scripts/${script}`,
 		matcher,
@@ -564,7 +568,7 @@ describe("a repo judged against its host registries (#1456)", () => {
 		if (seeded) {
 			add(
 				".claude/registrations.json",
-				registrations({ hooks: [row("guard-existing.sh")] }),
+				registrations({ hooks: [buildRow("guard-existing.sh")] }),
 			);
 			add(
 				".claude/guard-fire-needles.json",
@@ -609,7 +613,7 @@ describe("a repo judged against its host registries (#1456)", () => {
 			edit(
 				".claude/registrations.json",
 				registrations({
-					hooks: [row("guard-existing.sh"), row("guard-new.sh")],
+					hooks: [buildRow("guard-existing.sh"), buildRow("guard-new.sh")],
 				}),
 			);
 			edit(
@@ -639,7 +643,7 @@ describe("a repo judged against its host registries (#1456)", () => {
 		edit(
 			".claude/registrations.json",
 			registrations({
-				hooks: [row("guard-existing.sh")],
+				hooks: [buildRow("guard-existing.sh")],
 				registeredElsewhere: { "guard-new.sh": "run by caller.sh (#1)" },
 			}),
 		);
@@ -662,7 +666,7 @@ describe("a repo judged against its host registries (#1456)", () => {
 		edit(
 			".claude/registrations.json",
 			registrations({
-				hooks: [row("guard-existing.sh")],
+				hooks: [buildRow("guard-existing.sh")],
 				calledElsewhere: { "check-new.js": "hand-only (#1)" },
 			}),
 		);
@@ -682,7 +686,7 @@ describe("a repo judged against its host registries (#1456)", () => {
 		edit(
 			".claude/registrations.json",
 			registrations({
-				hooks: [row("guard-existing.sh")],
+				hooks: [buildRow("guard-existing.sh")],
 				calledElsewhere: { "check-new.js": "hand-only (#1)" },
 			}),
 		);
@@ -719,7 +723,9 @@ describe("a repo judged against its host registries (#1456)", () => {
 		expect(v.reason).toContain("scripts/caller.sh");
 		edit(
 			".claude/registrations.json",
-			registrations({ hooks: [row("guard-existing.sh"), row("caller.sh")] }),
+			registrations({
+				hooks: [buildRow("guard-existing.sh"), buildRow("caller.sh")],
+			}),
 		);
 		edit(
 			".claude/guard-fire-needles.json",
@@ -741,7 +747,7 @@ describe("a repo judged against its host registries (#1456)", () => {
 		adopter();
 		edit(
 			".claude/registrations.json",
-			registrations({ hooks: [row("guard-existing.sh", "Stop", "Read")] }),
+			registrations({ hooks: [buildRow("guard-existing.sh", "Stop", "Read")] }),
 		);
 		git(repo, "commit", "-qm", "row first", "--", ".claude/registrations.json");
 		edit(
@@ -765,7 +771,10 @@ describe("a repo judged against its host registries (#1456)", () => {
 		edit(
 			".claude/registrations.json",
 			registrations({
-				hooks: [row("guard-existing.sh"), row("guard-uncommitted-work.js")],
+				hooks: [
+					buildRow("guard-existing.sh"),
+					buildRow("guard-uncommitted-work.js"),
+				],
 			}),
 		);
 		expect(
@@ -778,7 +787,7 @@ describe("a repo judged against its host registries (#1456)", () => {
 		edit(
 			".claude/registrations.json",
 			registrations({
-				hooks: [row("guard-existing.sh")],
+				hooks: [buildRow("guard-existing.sh")],
 				calledElsewhere: { "check-existing.js": "hand-only (#1)" },
 			}),
 		);
@@ -795,7 +804,7 @@ describe("a repo judged against its host registries (#1456)", () => {
 		edit(
 			".claude/registrations.json",
 			registrations({
-				hooks: [row("guard-existing.sh")],
+				hooks: [buildRow("guard-existing.sh")],
 				calledElsewhere: { "check-existing.js": "hand-only (#1)" },
 			}),
 		);
@@ -819,7 +828,7 @@ describe("a repo judged against its host registries (#1456)", () => {
 			);
 			edit(
 				".claude/registrations.json",
-				registrations({ hooks: [row("guard-existing.sh")], ...over }),
+				registrations({ hooks: [buildRow("guard-existing.sh")], ...over }),
 			);
 			edit(
 				".claude/guard-fire-needles.json",
@@ -856,7 +865,7 @@ describe("a repo judged against its host registries (#1456)", () => {
 		it("takes a row whose id names the script without its directory as a pin", () => {
 			guardShortOfItsRow({
 				hooks: [
-					row("guard-existing.sh"),
+					buildRow("guard-existing.sh"),
 					{ event: "PreToolUse", id: "guard-new.sh", matcher: "Bash" },
 				],
 			});
@@ -866,7 +875,7 @@ describe("a repo judged against its host registries (#1456)", () => {
 		it("takes a row whose id holds the script's arguments but not its directory as a pin", () => {
 			guardShortOfItsRow({
 				hooks: [
-					row("guard-existing.sh"),
+					buildRow("guard-existing.sh"),
 					{ event: "PreToolUse", id: "guard-new.sh --mode x", matcher: "Bash" },
 				],
 			});
@@ -886,9 +895,9 @@ describe("a repo judged against its host registries (#1456)", () => {
 				".claude/registrations.json",
 				registrations({
 					hooks: [
-						row("guard-existing.sh"),
-						row("guard-a.sh", "Stop", "Bash"),
-						row("guard-b.sh", "PreToolUse", "Read"),
+						buildRow("guard-existing.sh"),
+						buildRow("guard-a.sh", "Stop", "Bash"),
+						buildRow("guard-b.sh", "PreToolUse", "Read"),
 					],
 				}),
 			);
@@ -948,7 +957,7 @@ describe("a repo judged against its host registries (#1456)", () => {
 			edit(
 				".claude/registrations.json",
 				registrations({
-					hooks: [row("guard-existing.sh")],
+					hooks: [buildRow("guard-existing.sh")],
 					registeredElsewhere: { "check-new.js": "mis-filed (#1)" },
 				}),
 			);
@@ -966,7 +975,7 @@ describe("a repo judged against its host registries (#1456)", () => {
 			edit(
 				".claude/registrations.json",
 				registrations({
-					hooks: [row("guard-existing.sh")],
+					hooks: [buildRow("guard-existing.sh")],
 					registeredElsewhere: { "check-existing.js": "mis-filed (#1)" },
 				}),
 			);
@@ -1579,7 +1588,7 @@ describe("its row fails closed (#4128)", () => {
 	const judged = (command: string) =>
 		runCore(
 			"guard-registry-atomicity",
-			toolCall("Bash", { command }, { cwd: repo }),
+			buildToolCall("Bash", { command }, { cwd: repo }),
 			{ root: repo },
 		);
 

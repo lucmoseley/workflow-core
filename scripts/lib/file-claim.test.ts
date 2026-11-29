@@ -103,7 +103,10 @@ const run = (
 	return { output, logs, names };
 };
 
-const writePayload = (file: string, extra: Record<string, unknown> = {}) => ({
+const buildWritePayload = (
+	file: string,
+	extra: Record<string, unknown> = {},
+) => ({
 	session_id: "s",
 	tool_name: "Edit",
 	tool_input: { file_path: file },
@@ -152,7 +155,7 @@ describe("what it pulls out of the hook payload", () => {
 	};
 
 	it("hands the arbiter the check subcommand and the file", () => {
-		expect(argvOf(writePayload(docMap()))).toEqual([
+		expect(argvOf(buildWritePayload(docMap()))).toEqual([
 			"check",
 			docMap(),
 			"s",
@@ -271,7 +274,9 @@ describe("what it pulls out of the hook payload", () => {
 
 	it("prefers the payload's session_id over the environment", () => {
 		expect(
-			argvOf(writePayload(docMap()), { CLAUDE_CODE_SESSION_ID: "from-env" })[2],
+			argvOf(buildWritePayload(docMap()), {
+				CLAUDE_CODE_SESSION_ID: "from-env",
+			})[2],
 		).toBe("s");
 	});
 
@@ -293,16 +298,16 @@ describe("what it pulls out of the hook payload", () => {
 describe("the arbiter's verdict reaches the tool", () => {
 	it("stays silent on a file nobody holds, having actually looked", () => {
 		live(sb, "a");
-		expectAllowNoDeny(run(writePayload(docMap(), { session_id: "a" })));
+		expectAllowNoDeny(run(buildWritePayload(docMap(), { session_id: "a" })));
 		expect(heldPaths()).toContain("docs/doc-map.md");
 	});
 
 	it("lets a write to a file a live session holds through, warning of the merge conflict and naming the holder (#4249)", () => {
 		live(sb, "alice");
-		run(writePayload(docMap(), { session_id: "alice" }));
+		run(buildWritePayload(docMap(), { session_id: "alice" }));
 		live(sb, "bob");
 
-		const { output } = run(writePayload(docMap(), { session_id: "bob" }));
+		const { output } = run(buildWritePayload(docMap(), { session_id: "bob" }));
 		expect(output?.permissionDecision).toBeUndefined();
 		expect(output?.additionalContext).toContain(
 			"docs/doc-map.md is also held by session alice",
@@ -312,14 +317,18 @@ describe("the arbiter's verdict reaches the tool", () => {
 
 	it("lets the holder keep writing its own file", () => {
 		live(sb, "alice");
-		run(writePayload(docMap(), { session_id: "alice" }));
-		expectAllowNoDeny(run(writePayload(docMap(), { session_id: "alice" })));
+		run(buildWritePayload(docMap(), { session_id: "alice" }));
+		expectAllowNoDeny(
+			run(buildWritePayload(docMap(), { session_id: "alice" })),
+		);
 	});
 
 	it("says nothing about product code", () => {
 		live(sb, "a");
 		const r = run(
-			writePayload(path.join(sb.repo, "app/page.tsx"), { session_id: "a" }),
+			buildWritePayload(path.join(sb.repo, "app/page.tsx"), {
+				session_id: "a",
+			}),
 		);
 		expect(r.output).toBeNull();
 		expect(r.logs).toEqual([]);
@@ -331,7 +340,7 @@ describe("the arbiter's verdict reaches the tool", () => {
 		live(sb, "bob");
 		expectAllowNoDeny(
 			run(
-				writePayload(path.join(sb.repo, "scripts/evidence-audit.py"), {
+				buildWritePayload(path.join(sb.repo, "scripts/evidence-audit.py"), {
 					session_id: "bob",
 				}),
 			),
@@ -363,12 +372,12 @@ describe("the arbiter's verdict reaches the tool", () => {
 			durable: true,
 		});
 		live(sb, "bob");
-		expectAllowNoDeny(run(writePayload(docMap(), { session_id: "bob" })));
+		expectAllowNoDeny(run(buildWritePayload(docMap(), { session_id: "bob" })));
 		expect(holderOf("docs/doc-map.md")).toBe("bob");
 	});
 
 	it("relays a note carrying a field it cannot carry, and names the field dropped (mantahostels#2387)", () => {
-		const r = run(writePayload(docMap()), {
+		const r = run(buildWritePayload(docMap()), {
 			arbiterCheck: standIn(
 				JSON.stringify({
 					hookSpecificOutput: {
@@ -386,7 +395,7 @@ describe("the arbiter's verdict reaches the tool", () => {
 	});
 
 	it("relays a field sitting BESIDE hookSpecificOutput into the log, never in silence", () => {
-		const r = run(writePayload(docMap()), {
+		const r = run(buildWritePayload(docMap()), {
 			arbiterCheck: standIn(
 				JSON.stringify({
 					hookSpecificOutput: {
@@ -404,7 +413,7 @@ describe("the arbiter's verdict reaches the tool", () => {
 	});
 
 	it("allows, logged, on an answer that is not JSON", () => {
-		const r = run(writePayload(docMap()), {
+		const r = run(buildWritePayload(docMap()), {
 			arbiterCheck: standIn("not json"),
 		});
 		expect(r.output).toBeNull();
@@ -433,16 +442,18 @@ describe("the host runs the arbiter as its own process, bounded", () => {
 
 	it("warns through the real arbiter, the whole chain unstubbed", () => {
 		live(sb, "alice");
-		hostRun(writePayload(docMap(), { session_id: "alice" }));
+		hostRun(buildWritePayload(docMap(), { session_id: "alice" }));
 		live(sb, "bob");
-		const { output } = hostRun(writePayload(docMap(), { session_id: "bob" }));
+		const { output } = hostRun(
+			buildWritePayload(docMap(), { session_id: "bob" }),
+		);
 		expect(output?.permissionDecision).toBeUndefined();
 		expect(output?.additionalContext).toContain("also held by session alice");
 	});
 
 	it("allows an Edit whose old_string holds a NUL, which no process can take as an argument", () => {
 		const r = hostRun(
-			writePayload(docMap(), {
+			buildWritePayload(docMap(), {
 				tool_input: { file_path: docMap(), old_string: "a\0b" },
 			}),
 		);
@@ -451,7 +462,10 @@ describe("the host runs the arbiter as its own process, bounded", () => {
 	});
 
 	it("logs an arbiter that exits non-zero, and allows the write", () => {
-		const r = hostRun(writePayload(docMap()), fakeArbiter("process.exit(3)"));
+		const r = hostRun(
+			buildWritePayload(docMap()),
+			fakeArbiter("process.exit(3)"),
+		);
 		expect(r.output).toBeNull();
 		expect(r.logs).toEqual([
 			`arbiter exited 3 on ${docMap()} — write allowed unchecked`,
@@ -465,7 +479,7 @@ describe("the host runs the arbiter as its own process, bounded", () => {
 			throw new Error("the hook registration no longer carries a timeout");
 		const started = Date.now();
 		const r = hostRun(
-			writePayload(docMap()),
+			buildWritePayload(docMap()),
 			fakeArbiter("setTimeout(() => {}, 120000);"),
 		);
 		expect(r.output).toBeNull();
@@ -503,7 +517,7 @@ describe("faults the core cannot see past", () => {
 
 	const sealTheStore = () => {
 		live(sb, "alice");
-		run(writePayload(docMap(), { session_id: "alice" }));
+		run(buildWritePayload(docMap(), { session_id: "alice" }));
 		fs.chmodSync(store.paths.locksDir(), 0o000);
 		live(sb, "bob");
 	};
@@ -514,7 +528,9 @@ describe("faults the core cannot see past", () => {
 		() => {
 			sealTheStore();
 			try {
-				const { output } = run(writePayload(docMap(), { session_id: "bob" }));
+				const { output } = run(
+					buildWritePayload(docMap(), { session_id: "bob" }),
+				);
 				expect(output?.permissionDecision).toBeUndefined();
 				expect(output?.additionalContext).toMatch(/store is unreadable/);
 			} finally {
@@ -528,7 +544,7 @@ describe("faults the core cannot see past", () => {
 		() => {
 			sealTheStore();
 			try {
-				run(writePayload(docMap(), { session_id: "bob" }));
+				run(buildWritePayload(docMap(), { session_id: "bob" }));
 				const claim = readFaults().filter((f) => f.where === "claim");
 				expect(claim).toHaveLength(1);
 				expect(claim[0].what).toMatch(/could not use the lock store/);
@@ -544,7 +560,7 @@ describe("faults the core cannot see past", () => {
 			sealTheStore();
 			try {
 				const { output } = run(
-					writePayload(docMap(), {
+					buildWritePayload(docMap(), {
 						session_id: "bob",
 						tool_input: {
 							file_path: docMap(),
@@ -585,7 +601,9 @@ describe("it hands over the claim rules before the mistake", () => {
 	const injectedOver = (file: string, sessionId: string, writes: number) => {
 		let seen = "";
 		for (let i = 0; i < writes; i++) {
-			const { output } = run(writePayload(file, { session_id: sessionId }));
+			const { output } = run(
+				buildWritePayload(file, { session_id: sessionId }),
+			);
 			if (output === null) continue;
 			seen += `${output.additionalContext ?? ""}\n`;
 		}
@@ -612,7 +630,9 @@ describe("it hands over the claim rules before the mistake", () => {
 
 	const toldGuardAuthoring = (file: string, tool: string) => {
 		live(sb, "a");
-		const r = run(writePayload(file, { session_id: "a", tool_name: tool }));
+		const r = run(
+			buildWritePayload(file, { session_id: "a", tool_name: tool }),
+		);
 		expectAllowNoDeny(r);
 		return (r.output?.additionalContext ?? "").includes(
 			"A NEW GUARD OWES EIGHT SURFACES",
@@ -669,14 +689,14 @@ describe("it hands over the claim rules before the mistake", () => {
 
 	it("sets no permissionDecision on the clean branch", () => {
 		live(sb, "a");
-		const { output } = run(writePayload(plainDoc(), { session_id: "a" }));
+		const { output } = run(buildWritePayload(plainDoc(), { session_id: "a" }));
 		expect(output?.permissionDecision).toBeUndefined();
 		expect(output?.additionalContext).toContain(readRuleText("file-claim"));
 	});
 
 	it("still speaks when the root carries a trailing slash", () => {
 		live(sb, "a");
-		const { output } = run(writePayload(plainDoc(), { session_id: "a" }), {
+		const { output } = run(buildWritePayload(plainDoc(), { session_id: "a" }), {
 			root: `${sb.repo}/`,
 		});
 		expect(output?.additionalContext).toContain(readRuleText("file-claim"));
@@ -690,7 +710,7 @@ describe("it hands over the claim rules before the mistake", () => {
 
 	it("carries an arbiter NOTICE and the cluster in ONE envelope (mantahostels#2369)", () => {
 		live(sb, "a");
-		const first = run(writePayload(docMap(), { session_id: "a" })).output;
+		const first = run(buildWritePayload(docMap(), { session_id: "a" })).output;
 		expect(first?.permissionDecision).toBeUndefined();
 		const said = first?.additionalContext ?? "";
 		expect(said).toContain("claims the WHOLE of");
@@ -711,12 +731,12 @@ describe("it hands over the claim rules before the mistake", () => {
 		"rides with a notice carrying no rule content of its own (mantahostels#2369)",
 		() => {
 			live(sb, "alice");
-			run(writePayload(plainDoc(), { session_id: "alice" }));
+			run(buildWritePayload(plainDoc(), { session_id: "alice" }));
 			fs.chmodSync(store.paths.locksDir(), 0o000);
 			live(sb, "bob");
 			try {
 				const said =
-					run(writePayload(plainDoc(), { session_id: "bob" })).output
+					run(buildWritePayload(plainDoc(), { session_id: "bob" })).output
 						?.additionalContext ?? "";
 				expect(said).toMatch(/store is unreadable/);
 				expect(said).toContain(readRuleText("file-claim"));
@@ -730,7 +750,9 @@ describe("it hands over the claim rules before the mistake", () => {
 		gitRepo(sb);
 		fs.writeFileSync(plainDoc(), "an edit nobody claims\n");
 		live(sb, "alice");
-		const first = run(writePayload(plainDoc(), { session_id: "alice" })).output;
+		const first = run(
+			buildWritePayload(plainDoc(), { session_id: "alice" }),
+		).output;
 		expect(first?.permissionDecision).toBeUndefined();
 		const said = first?.additionalContext ?? "";
 		expect(said).toMatch(/uncommitted changes that no live session claims/);
@@ -754,12 +776,12 @@ describe("it hands over the claim rules before the mistake", () => {
 	it("emits the notice alone, unlatched, where it crowds every rule out", () => {
 		live(sb, "a");
 		const huge = "N".repeat(3999);
-		const r = run(writePayload(plainDoc(), { session_id: "a" }), {
+		const r = run(buildWritePayload(plainDoc(), { session_id: "a" }), {
 			arbiterCheck: standIn(note(huge)),
 		});
 		expect(r.output).toEqual({ additionalContext: huge });
 		expect(readLatchedMarkers()).toEqual([]);
-		const quiet = run(writePayload(plainDoc(), { session_id: "a" }));
+		const quiet = run(buildWritePayload(plainDoc(), { session_id: "a" }));
 		expect(quiet.output?.additionalContext).toContain(
 			readRuleText("file-claim"),
 		);
@@ -772,7 +794,7 @@ describe("it hands over the claim rules before the mistake", () => {
 	])("still says the note on a write %s", (_what, file, ok) => {
 		live(sb, "a");
 		const stdout = note("a note");
-		const r = run(writePayload(file(), { session_id: "a" }), {
+		const r = run(buildWritePayload(file(), { session_id: "a" }), {
 			arbiterCheck: () =>
 				ok ? { ok: true, stdout } : { ok: false, why: "exited 3", stdout },
 		});
@@ -781,7 +803,9 @@ describe("it hands over the claim rules before the mistake", () => {
 
 	const firstEnvelope = (rel: string) => {
 		live(sb, "a");
-		const r = run(writePayload(path.join(sb.repo, rel), { session_id: "a" }));
+		const r = run(
+			buildWritePayload(path.join(sb.repo, rel), { session_id: "a" }),
+		);
 		expectAllowNoDeny(r);
 		return r.output?.additionalContext ?? "";
 	};
@@ -832,7 +856,9 @@ describe("it hands over the claim rules before the mistake", () => {
 			fs.writeFileSync(path.join(sb.repo, "docs/doc-map-classes.json"), "{");
 			live(sb, "a");
 			const r = run(
-				writePayload(path.join(sb.repo, "docs/digest.md"), { session_id: "a" }),
+				buildWritePayload(path.join(sb.repo, "docs/digest.md"), {
+					session_id: "a",
+				}),
 			);
 			expect(r.output?.additionalContext).not.toContain(
 				readRuleText("doc-authority-class"),
@@ -849,7 +875,9 @@ describe("it hands over the claim rules before the mistake", () => {
 			});
 			live(sb, "a");
 			const r = run(
-				writePayload(path.join(sb.repo, "docs/digest.md"), { session_id: "a" }),
+				buildWritePayload(path.join(sb.repo, "docs/digest.md"), {
+					session_id: "a",
+				}),
 			);
 			expect(r.output?.additionalContext).not.toContain(
 				readRuleText("doc-authority-class"),
@@ -941,7 +969,7 @@ describe("it hands over the claim rules before the mistake", () => {
 				const ctx = firstEnvelope(rel);
 				expect(ctx).toBe(readRuleText("writing-for-agents"));
 				expect(
-					run(writePayload(path.join(sb.repo, rel), { session_id: "a" }))
+					run(buildWritePayload(path.join(sb.repo, rel), { session_id: "a" }))
 						.output,
 				).toBeNull();
 			},
@@ -961,8 +989,11 @@ describe("it hands over the claim rules before the mistake", () => {
 	it("says nothing on a path outside both tiers", () => {
 		live(sb, "a");
 		expect(
-			run(writePayload(path.join(sb.repo, "app/page.tsx"), { session_id: "a" }))
-				.output,
+			run(
+				buildWritePayload(path.join(sb.repo, "app/page.tsx"), {
+					session_id: "a",
+				}),
+			).output,
 		).toBeNull();
 	});
 
@@ -970,7 +1001,7 @@ describe("it hands over the claim rules before the mistake", () => {
 		live(sb, "a");
 		expect(
 			run(
-				writePayload(path.join(sb.repo, ".claude/tmp/scratch.md"), {
+				buildWritePayload(path.join(sb.repo, ".claude/tmp/scratch.md"), {
 					session_id: "a",
 				}),
 			).output,
@@ -979,10 +1010,10 @@ describe("it hands over the claim rules before the mistake", () => {
 
 	it("carries the held-file warning ahead of the cluster (#4249)", () => {
 		live(sb, "alice");
-		run(writePayload(docMap(), { session_id: "alice" }));
+		run(buildWritePayload(docMap(), { session_id: "alice" }));
 		live(sb, "bob");
 
-		const { output } = run(writePayload(docMap(), { session_id: "bob" }));
+		const { output } = run(buildWritePayload(docMap(), { session_id: "bob" }));
 		expect(output?.permissionDecision).toBeUndefined();
 		const said = output?.additionalContext ?? "";
 		expect(said).toContain("also held by session");
@@ -1069,7 +1100,7 @@ describe("it hands over the claim rules before the mistake", () => {
 		const out: (string[] | null)[] = [];
 		for (let i = 0; i < writes; i++) {
 			const { output } = run(
-				writePayload(file, { session_id: sessionId, tool_name: tool }),
+				buildWritePayload(file, { session_id: sessionId, tool_name: tool }),
 			);
 			if (output === null) {
 				out.push(null);
@@ -1245,7 +1276,9 @@ describe("the cases a mutant must not survive (#2788)", () => {
 	});
 
 	it("allows, logged, on JSON that is not a hook object", () => {
-		const r = run(writePayload(docMap()), { arbiterCheck: standIn("null") });
+		const r = run(buildWritePayload(docMap()), {
+			arbiterCheck: standIn("null"),
+		});
 		expect(r.output).toBeNull();
 		expect(r.logs).toEqual([
 			"arbiter answered output that is not a hook object — write allowed unchecked",
@@ -1254,7 +1287,7 @@ describe("the cases a mutant must not survive (#2788)", () => {
 
 	it("relays a note for another event alone, never riding with the rules", () => {
 		live(sb, "a");
-		const r = run(writePayload(plainDoc(), { session_id: "a" }), {
+		const r = run(buildWritePayload(plainDoc(), { session_id: "a" }), {
 			arbiterCheck: standIn(
 				JSON.stringify({
 					hookSpecificOutput: {
@@ -1268,7 +1301,7 @@ describe("the cases a mutant must not survive (#2788)", () => {
 	});
 
 	it("carries the context and names a permission decision as dropped", () => {
-		const r = run(writePayload(docMap()), {
+		const r = run(buildWritePayload(docMap()), {
 			arbiterCheck: standIn(
 				JSON.stringify({
 					hookSpecificOutput: {
@@ -1290,7 +1323,7 @@ describe("the cases a mutant must not survive (#2788)", () => {
 	it("reads a ./-relative path as the tier it names", () => {
 		live(sb, "a");
 		const { output } = run(
-			writePayload("./docs/plain.md", { session_id: "a" }),
+			buildWritePayload("./docs/plain.md", { session_id: "a" }),
 			{
 				arbiterCheck: standIn(""),
 			},
@@ -1304,7 +1337,9 @@ describe("the cases a mutant must not survive (#2788)", () => {
 		fs.writeFileSync(path.join(sb.repo, "docs/doc-map-classes.json"), "[]");
 		live(sb, "a");
 		const r = run(
-			writePayload(path.join(sb.repo, "docs/digest.md"), { session_id: "a" }),
+			buildWritePayload(path.join(sb.repo, "docs/digest.md"), {
+				session_id: "a",
+			}),
 		);
 		expect(r.logs).toEqual([
 			`could not read ${sb.repo}/docs/doc-map-classes.json — authority class of docs/digest.md unchecked: the register is not a JSON object`,
@@ -1314,7 +1349,7 @@ describe("the cases a mutant must not survive (#2788)", () => {
 	it("points only a Write at the new-guard surfaces, never an Edit of an absent guard", () => {
 		live(sb, "a");
 		const r = run(
-			writePayload(path.join(sb.repo, "scripts/guard-new.sh"), {
+			buildWritePayload(path.join(sb.repo, "scripts/guard-new.sh"), {
 				session_id: "a",
 			}),
 		);
@@ -1326,7 +1361,7 @@ describe("the cases a mutant must not survive (#2788)", () => {
 	it("hands a root CLAUDE.md the claim cluster as well as the agent-doc rule", () => {
 		live(sb, "a");
 		const { output } = run(
-			writePayload(path.join(sb.repo, "CLAUDE.md"), { session_id: "a" }),
+			buildWritePayload(path.join(sb.repo, "CLAUDE.md"), { session_id: "a" }),
 		);
 		expect(output?.additionalContext).toContain(
 			readRuleText("claim-bash-route"),
@@ -1350,7 +1385,7 @@ describe("a write from a session in its own worktree (#4242)", () => {
 
 	const envelope = () =>
 		run(
-			writePayload(path.join(at.worktree, "docs/digest.md"), {
+			buildWritePayload(path.join(at.worktree, "docs/digest.md"), {
 				session_id: "a",
 				cwd: at.worktree,
 			}),
@@ -1380,7 +1415,7 @@ describe("a write from a session in its own worktree (#4242)", () => {
 		live(split, session);
 		return runCore(
 			"guard-file-claim",
-			writePayload(path.join(tree, rel), { session_id: session }),
+			buildWritePayload(path.join(tree, rel), { session_id: session }),
 			{ root: at.main, worktree: tree },
 		);
 	};
@@ -1397,7 +1432,9 @@ describe("a write from a session in its own worktree (#4242)", () => {
 		live(split, "bob");
 		const r = runCore(
 			"guard-file-claim",
-			writePayload(path.join(at.main, "docs/plain.md"), { session_id: "bob" }),
+			buildWritePayload(path.join(at.main, "docs/plain.md"), {
+				session_id: "bob",
+			}),
 			{ root: at.main, worktree: at.worktree },
 		);
 		expect(r.output?.permissionDecision).toBeUndefined();

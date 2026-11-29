@@ -107,7 +107,7 @@ const CLOSE = "so the recommendation could flip";
 
 const { counter, seed } = sessionCounters(() => ({ dir, sid }));
 const readLog = () => readJsonl(logPath(dir, ROUND_CHECK_LOG))?.rows ?? [];
-const line = (fields: Record<string, unknown>) => ({
+const buildLine = (fields: Record<string, unknown>) => ({
 	at: expect.any(String),
 	session: sid,
 	repo: path.basename(dir),
@@ -250,8 +250,8 @@ describe("beside the close-rivals limb", () => {
 		expect(stop(round(1, { close: true }))).toContain(CLOSE);
 		expect(stop(round())).toBe("");
 		expect(readLog()).toEqual([
-			line({ kind: "refused", callsBefore: 3, slot: 1 }),
-			line({
+			buildLine({ kind: "refused", callsBefore: 3, slot: 1 }),
+			buildLine({
 				kind: "passed-after-refusal",
 				callsBefore: 3,
 				slot: 1,
@@ -263,8 +263,8 @@ describe("beside the close-rivals limb", () => {
 	});
 
 	const resentLog = () => [
-		line({ kind: "refused", callsBefore: 3, slot: 1 }),
-		line({
+		buildLine({ kind: "refused", callsBefore: 3, slot: 1 }),
+		buildLine({
 			kind: "refused",
 			callsBefore: 3,
 			slot: 2,
@@ -273,7 +273,7 @@ describe("beside the close-rivals limb", () => {
 		}),
 	];
 	const passedLog = () =>
-		line({
+		buildLine({
 			kind: "passed-after-refusal",
 			callsBefore: 3,
 			slot: 2,
@@ -329,7 +329,7 @@ describe("beside the close-rivals limb", () => {
 		seed(ROUND_CHECK_PREFIX, limbOf(ROUND_CHECK_PREFIX).cap);
 		expect(stop(round(1, { close: true }))).toBe("");
 		expect(readLog().at(-1)).toEqual(
-			line({
+			buildLine({
 				kind: "passed-after-refusal",
 				callsBefore: 3,
 				slot: limbOf(ROUND_CHECK_PREFIX).cap,
@@ -355,7 +355,7 @@ describe("cap and ceiling", () => {
 		expect(counter(ROUND_CHECK_PREFIX)).toBe(3);
 		expect(stop(round(4))).toBe("");
 		expect(readLog().find((l: { round: string }) => l.round === "4")).toEqual(
-			line({ round: "4", kind: "passed-at-cap", callsBefore: 0, slot: 3 }),
+			buildLine({ round: "4", kind: "passed-at-cap", callsBefore: 0, slot: 3 }),
 		);
 	});
 
@@ -376,7 +376,7 @@ describe("cap and ceiling", () => {
 		for (let i = 0; i < 3; i++) expect(stop(round())).toContain(UNDER);
 		expect(stop(round())).toBe("");
 		expect(readLog().at(-1)).toEqual(
-			line({
+			buildLine({
 				kind: "passed-after-refusal",
 				callsBefore: 3,
 				slot: 3,
@@ -394,7 +394,7 @@ describe("cap and ceiling", () => {
 		append(...calls(12));
 		expect(stop(round(4))).toBe("");
 		expect(readLog().find((l: { round: string }) => l.round === "4")).toEqual(
-			line({
+			buildLine({
 				round: "4",
 				kind: "passed-at-cap",
 				callsBefore: 0,
@@ -447,9 +447,9 @@ describe("a misshapen round while the shape limb is silent (#1730)", () => {
 		tools: ["Bash"],
 	};
 	const misshapenRefused = () =>
-		line({ kind: "refused-misshapen", ...lineFields });
+		buildLine({ kind: "refused-misshapen", ...lineFields });
 	const fixedPassed = () =>
-		line({ kind: "passed-after-refusal", ...lineFields, resent: true });
+		buildLine({ kind: "passed-after-refusal", ...lineFields, resent: true });
 
 	it("names the shape fault in the under-researched refusal, past the spent ceiling", () => {
 		seed(SESSION_PREFIX, SESSION_MAX);
@@ -548,15 +548,15 @@ describe("the round-check log", () => {
 		append(callAfter("Read"));
 		stop(round());
 		expect(readLog()).toEqual([
-			line({ kind: "refused", callsBefore: 3, slot: 1 }),
-			line({
+			buildLine({ kind: "refused", callsBefore: 3, slot: 1 }),
+			buildLine({
 				kind: "refused",
 				callsBefore: 3,
 				slot: 2,
 				sinceRefusal: 0,
 				tools: [],
 			}),
-			line({
+			buildLine({
 				kind: "passed-after-refusal",
 				callsBefore: 3,
 				slot: 2,
@@ -573,7 +573,7 @@ describe("the round-check log", () => {
 		append(callAfter());
 		expect(stop("Settled it from the config; acting on (A).")).toBe("");
 		expect(readLog().at(-1)).toEqual(
-			line({
+			buildLine({
 				kind: "passed-after-refusal",
 				callsBefore: 3,
 				slot: 1,
@@ -590,7 +590,7 @@ describe("the round-check log", () => {
 		expect(readLog()).toEqual([]);
 		expect(stop(round())).toBe("");
 		expect(readLog()).toEqual([
-			line({
+			buildLine({
 				round: "2",
 				kind: "passed-unrefused",
 				callsBefore: MIN_CALLS,
@@ -598,7 +598,7 @@ describe("the round-check log", () => {
 				resent: false,
 				firstSent: expect.any(String),
 			}),
-			line({
+			buildLine({
 				kind: "passed-unrefused",
 				callsBefore: MIN_CALLS,
 				slot: 0,
@@ -613,7 +613,7 @@ describe("the round-check log", () => {
 		append(...calls(3));
 		expect(stop(round())).toBe("");
 		expect(readLog()).toContainEqual(
-			line({
+			buildLine({
 				kind: "passed-unrefused",
 				callsBefore: MIN_CALLS,
 				slot: 0,
@@ -639,14 +639,14 @@ describe("the round-check log", () => {
 		expect(stop(`${round()}\n\n❓ **Q2** - **X**: pick one.`)).not.toBe("");
 		expect(stop("Settled it from the config; acting on (A).")).toBe("");
 		expect(readLog()).toEqual([
-			line({
+			buildLine({
 				kind: "passed-unrefused",
 				callsBefore: MIN_CALLS,
 				slot: 0,
 				resent: false,
 				firstSent: expect.any(String),
 			}),
-			line({
+			buildLine({
 				round: "2",
 				kind: "passed-unrefused",
 				callsBefore: MIN_CALLS,
@@ -660,7 +660,7 @@ describe("the round-check log", () => {
 	it("passes and logs a null count where the transcript cannot say", () => {
 		expect(stop(round())).toBe("");
 		expect(readLog()).toEqual([
-			line({ kind: "passed-unrefused", callsBefore: null, slot: 0 }),
+			buildLine({ kind: "passed-unrefused", callsBefore: null, slot: 0 }),
 		]);
 		expect(failOpenLog(config)).toContain("guard-priced-options round-check");
 	});
@@ -691,7 +691,11 @@ describe("a pass another Stop hook refuses (#1799)", () => {
 		append(...calls(3));
 		expect(stop(round())).toBe("");
 		expect(readLog()).toEqual([
-			line({ kind: "passed-unrefused", callsBefore: MIN_CALLS + 1, slot: 0 }),
+			buildLine({
+				kind: "passed-unrefused",
+				callsBefore: MIN_CALLS + 1,
+				slot: 0,
+			}),
 		]);
 		expect([...firstDrafts(readLog()).values()]).toEqual([MIN_CALLS + 1]);
 	});
@@ -741,8 +745,12 @@ describe("a pass another Stop hook refuses (#1799)", () => {
 		fs.rmSync(file);
 		expect(stop(round())).toBe("");
 		expect(readLog()).toEqual([
-			line({ kind: "passed-unrefused", callsBefore: MIN_CALLS + 1, slot: 0 }),
-			line({ kind: "passed-unrefused", callsBefore: null, slot: 0 }),
+			buildLine({
+				kind: "passed-unrefused",
+				callsBefore: MIN_CALLS + 1,
+				slot: 0,
+			}),
+			buildLine({ kind: "passed-unrefused", callsBefore: null, slot: 0 }),
 		]);
 	});
 

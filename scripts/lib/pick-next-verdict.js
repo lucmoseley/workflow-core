@@ -36,7 +36,7 @@ const { URGENT_LABEL } = require("./urgent-label.js");
  * @property {import("./blocker-graph").Edge[]} [blockedBy]
  * @property {unknown} [depsUnknown]
  * @property {ReturnType<typeof blockerGraph.proseOf> & {unparsed: ReturnType<typeof import("./prose-blockers.js").unparsedBlockersOf>}} [proseBlocked]
- * @property {{label: string, native: boolean}[]} [openBlockers]
+ * @property {import("./blocker-graph.js").BlockerRow[]} [openBlockers]
  * @property {number} [reach]
  * @property {ReturnType<typeof labelAge>|null} [urgency]
  * @property {import("./blocker-graph").Via|null} [urgentVia]
@@ -79,6 +79,13 @@ const { URGENT_LABEL } = require("./urgent-label.js");
 
 // guess, lucmoseley/mantahostels#956
 const WAITING_STALL_DAYS = 7;
+
+/** @type {Record<import("./blocker-graph.js").BlockerVia, string>} */
+const BLOCKER_NOTE = {
+	native: "",
+	prose: " (prose only)",
+	queued: " (closed, its commits queued but not on main)",
+};
 
 /**
  * @param {import("./blocker-graph").Graph} graph
@@ -202,7 +209,7 @@ const TO_SPEC_LABEL = takesLabel("to-spec");
 /**
  * @param {DepsResolved} i
  * @param {EnrichContext} ctx
- * @param {{openBlockers: {label: string, native: boolean}[], dispatchReason: string|null, resolved: ReturnType<typeof resolveGate>}} facts
+ * @param {{openBlockers: import("./blocker-graph.js").BlockerRow[], dispatchReason: string|null, resolved: ReturnType<typeof resolveGate>}} facts
  * @returns {{category: ExclusionCategory, text: string}|null}
  */
 function exclusionOf(i, ctx, facts) {
@@ -219,7 +226,7 @@ function exclusionOf(i, ctx, facts) {
 		return {
 			category: "blocked",
 			text: `blocked by ${openBlockers
-				.map((b) => (b.native ? b.label : `${b.label} (prose only)`))
+				.map((b) => `${b.label}${BLOCKER_NOTE[b.via]}`)
 				.join(", ")}`,
 		};
 	if (claims.held.has(i.number))

@@ -69,7 +69,7 @@ interface Exit {
 	joined?: { pid: number; session: string | null };
 }
 
-const exit = (e: Exit) => ({
+const buildExit = (e: Exit) => ({
 	reason: "opened",
 	kind: "bare",
 	session: "s-1",
@@ -82,7 +82,7 @@ const exit = (e: Exit) => ({
 const log = (...exits: Exit[]) =>
 	fs.appendFileSync(
 		exitLog,
-		exits.map((e) => `${JSON.stringify(exit(e))}\n`).join(""),
+		exits.map((e) => `${JSON.stringify(buildExit(e))}\n`).join(""),
 	);
 
 const waited = (hours: number) => log({ at: NOW - HOUR, waitS: hours * 3600 });
@@ -242,14 +242,18 @@ describe("a wait that joined a queued same-key `tsc` run (#5639)", () => {
 });
 
 describe("each launching session's wall-clock wait (#5740)", () => {
-	const elevenMin = (e: Partial<Exit> = {}) => ({
+	const buildElevenMin = (e: Partial<Exit> = {}) => ({
 		at: NOW - HOUR,
 		waitS: 660,
 		...e,
 	});
 
 	it("counts one session's three runs waiting the same 11 min once", () => {
-		log(elevenMin({ pid: 1 }), elevenMin({ pid: 2 }), elevenMin({ pid: 3 }));
+		log(
+			buildElevenMin({ pid: 1 }),
+			buildElevenMin({ pid: 2 }),
+			buildElevenMin({ pid: 3 }),
+		);
 		const out = dryRun();
 		expect(out).toMatch(
 			/\*\*0\.2 h\*\* of suite queue wait .* over 3 queued run\(s\): each launching session's wall-clock wait, its overlapping waits counted once, summed across sessions\. Summed per run, the wait is 0\.6 h\./,
@@ -259,14 +263,17 @@ describe("each launching session's wall-clock wait (#5740)", () => {
 	});
 
 	it("counts two sessions each waiting the same 11 min twice", () => {
-		log(elevenMin({ session: "a" }), elevenMin({ session: "b", pid: 2 }));
+		log(
+			buildElevenMin({ session: "a" }),
+			buildElevenMin({ session: "b", pid: 2 }),
+		);
 		expect(dryRun()).toContain("Dry run: 0.4 h of session wall-clock");
 	});
 
 	it("counts runs with no session each on its own, by pid", () => {
 		log(
-			elevenMin({ session: null, pid: 1 }),
-			elevenMin({ session: null, pid: 2 }),
+			buildElevenMin({ session: null, pid: 1 }),
+			buildElevenMin({ session: null, pid: 2 }),
 		);
 		expect(dryRun()).toContain("Dry run: 0.4 h of session wall-clock");
 	});
@@ -291,15 +298,19 @@ describe("each launching session's wall-clock wait (#5740)", () => {
 	});
 
 	it("gives the daily series as the session wall-clock figure", () => {
-		log(elevenMin({ pid: 1 }), elevenMin({ pid: 2 }), elevenMin({ pid: 3 }));
+		log(
+			buildElevenMin({ pid: 1 }),
+			buildElevenMin({ pid: 2 }),
+			buildElevenMin({ pid: 3 }),
+		);
 		const out = dryRun();
 		expect(out).toContain("| Day | Runs | Session wall-clock wait (h) |");
 		expect(out).toMatch(/\| \d{4}-\d{2}-\d{2} \(to now\) \| 3 \| 0\.2 \|/);
 	});
 
 	it("counts a joined wait inside its own session's union", () => {
-		log(elevenMin({ kind: "tsc", pid: 1 }), {
-			...elevenMin({ kind: "tsc", pid: 2 }),
+		log(buildElevenMin({ kind: "tsc", pid: 1 }), {
+			...buildElevenMin({ kind: "tsc", pid: 2 }),
 			joined: { pid: 9, session: "other" },
 		});
 		expect(dryRun()).toContain("Dry run: 0.2 h of session wall-clock");
@@ -412,7 +423,7 @@ describe("the body carries #1157 Q7's breakdown", () => {
 	it("says how many records a crash zeroed, apart from the lines that would not parse (#5775)", () => {
 		fs.appendFileSync(
 			exitLog,
-			`\0\0\0${JSON.stringify(exit({ at: NOW - HOUR, waitS: 60 }))}\n`,
+			`\0\0\0${JSON.stringify(buildExit({ at: NOW - HOUR, waitS: 60 }))}\n`,
 		);
 		const out = dryRun();
 		expect(out).toContain("1 log record(s) zeroed by a crash are not counted.");

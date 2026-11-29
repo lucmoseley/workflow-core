@@ -252,7 +252,7 @@ process.exit(0);
 const why = p.tool_name !== "Bash" ? null : p.tool_input.command === "locked" ? ${JSON.stringify(Fault)} : p.tool_input.command === "merits" ? "Refused: rule:x" : null;
 if (why) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: why } }));
 `;
-		const bash = (command: string) => ({
+		const buildBash = (command: string) => ({
 			tool_name: "Bash",
 			tool_input: { command },
 		});
@@ -261,7 +261,7 @@ if (why) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventNa
 			writeGuardEntry(Judging);
 
 			expect(readProbeFailure(repo)).toBeNull();
-			expect(readReplayFailure(repo, bash("locked"))).toBe(
+			expect(readReplayFailure(repo, buildBash("locked"))).toBe(
 				`refused a replayed Bash: ${Fault}`,
 			);
 		});
@@ -269,7 +269,7 @@ if (why) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventNa
 		it("passes a call refused only on its merits", () => {
 			writeGuardEntry(Judging);
 
-			expect(readReplayFailure(repo, bash("merits"))).toBeNull();
+			expect(readReplayFailure(repo, buildBash("merits"))).toBeNull();
 		});
 	});
 });

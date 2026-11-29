@@ -58,7 +58,7 @@ describe("the marker mode — one resolver for every reader", () => {
 
 describe("readBurnState — what the switch left on the machine", () => {
 	let home: string;
-	const env = () => ({
+	const buildEnv = () => ({
 		HOME: home,
 		WFC_BURN_MARKER: path.join(home, "marker"),
 	});
@@ -69,7 +69,7 @@ describe("readBurnState — what the switch left on the machine", () => {
 			JSON.stringify(settings),
 		);
 	};
-	const markerOn = () => fs.writeFileSync(env().WFC_BURN_MARKER, "");
+	const markerOn = () => fs.writeFileSync(buildEnv().WFC_BURN_MARKER, "");
 	beforeEach(() => {
 		vi.stubEnv("WFC_MODEL_ROUTING", FIXTURE);
 		home = fs.mkdtempSync(path.join(os.tmpdir(), "burn-state-"));
@@ -81,7 +81,7 @@ describe("readBurnState — what the switch left on the machine", () => {
 	it("reads off, every plan agreeing, where each holds the standard writes", () => {
 		plan(".claude", STANDARD);
 		plan(".claude2", { ...STANDARD, keep: 1 });
-		expect(readBurnState(env())).toEqual({
+		expect(readBurnState(buildEnv())).toEqual({
 			on: false,
 			disagreeing: [],
 			error: null,
@@ -91,7 +91,7 @@ describe("readBurnState — what the switch left on the machine", () => {
 	it("names a plan off the routing file's model", () => {
 		plan(".claude", STANDARD);
 		plan(".claude2", { ...STANDARD, model: "hand-set" });
-		expect(readBurnState(env()).disagreeing).toEqual([
+		expect(readBurnState(buildEnv()).disagreeing).toEqual([
 			path.join(".claude2", "settings.json"),
 		]);
 	});
@@ -100,7 +100,7 @@ describe("readBurnState — what the switch left on the machine", () => {
 		markerOn();
 		plan(".claude", STANDARD);
 		plan(".claude2", { ...STANDARD, model: "hand-set" });
-		const state = readBurnState(env());
+		const state = readBurnState(buildEnv());
 		expect(state.on).toBe(true);
 		expect(state.disagreeing).toEqual([path.join(".claude2", "settings.json")]);
 	});
@@ -122,7 +122,7 @@ describe("readBurnState — what the switch left on the machine", () => {
 				other: { effortLevel: "low" },
 			},
 		});
-		expect(readBurnState(env()).disagreeing.sort()).toEqual([
+		expect(readBurnState(buildEnv()).disagreeing.sort()).toEqual([
 			path.join(".claude", "settings.json"),
 			path.join(".claude2", "settings.json"),
 		]);
@@ -140,7 +140,7 @@ describe("readBurnState — what the switch left on the machine", () => {
 			path.join(home, "gone.json"),
 			path.join(home, ".claude3", "settings.json"),
 		);
-		expect(readBurnState(env()).disagreeing).toEqual([
+		expect(readBurnState(buildEnv()).disagreeing).toEqual([
 			path.join(".claude", "settings.json"),
 		]);
 	});
@@ -148,9 +148,9 @@ describe("readBurnState — what the switch left on the machine", () => {
 	it("counts a file that will not parse as disagreeing, either way", () => {
 		fs.mkdirSync(path.join(home, ".claude"));
 		fs.writeFileSync(path.join(home, ".claude", "settings.json"), "{");
-		expect(readBurnState(env()).disagreeing).toHaveLength(1);
+		expect(readBurnState(buildEnv()).disagreeing).toHaveLength(1);
 		markerOn();
-		expect(readBurnState(env()).disagreeing).toHaveLength(1);
+		expect(readBurnState(buildEnv()).disagreeing).toHaveLength(1);
 	});
 
 	it("claims no state, and says why, where the marker cannot be placed", () => {
@@ -164,7 +164,7 @@ describe("readBurnState — what the switch left on the machine", () => {
 		const broken = path.join(home, "routing.json");
 		fs.writeFileSync(broken, "{");
 		vi.stubEnv("WFC_MODEL_ROUTING", broken);
-		const state = readBurnState(env());
+		const state = readBurnState(buildEnv());
 		expect(state.on).toBeNull();
 		expect(state.error).toContain(broken);
 	});

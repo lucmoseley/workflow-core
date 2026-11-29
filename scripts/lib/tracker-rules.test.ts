@@ -31,7 +31,7 @@ afterEach(() => {
 
 type Payload = Record<string, unknown>;
 
-const bash = (command: string, session = "test"): Payload => ({
+const buildBash = (command: string, session = "test"): Payload => ({
 	session_id: session,
 	tool_name: "Bash",
 	tool_input: { command },
@@ -289,7 +289,7 @@ const idsIn = (ctx: string) => {
 
 describe("each mapped shape is handed its row's rules, and refused nothing", () => {
 	it.each(MAPPED)("%s — %s", (command, ids) => {
-		const out = emission(bash(command));
+		const out = emission(buildBash(command));
 		expect(out).not.toBeNull();
 		expect(out.permissionDecision).toBeUndefined();
 		expect(idsIn(out.additionalContext)).toEqual(ids);
@@ -306,7 +306,7 @@ describe("each mapped shape is handed its row's rules, and refused nothing", () 
 		],
 		["gh issue create --title t | tee out.txt", "a creation piped somewhere"],
 	])("%s is handed the creation rules — %s", (command) => {
-		const out = emission(bash(command));
+		const out = emission(buildBash(command));
 		expect(idsIn(out.additionalContext)).toContain("create-command-shape");
 	});
 
@@ -323,8 +323,10 @@ describe("each mapped shape is handed its row's rules, and refused nothing", () 
 			"gh issue comment 5 --body x",
 			"node scripts/issue-body.js tick 5 --match x",
 		])("%s is handed its bare rules", (command) => {
-			const bare = idsIn(emission(bash(command)).additionalContext);
-			const wrapped = emission(bash(`${before}${command}${after}`, "wrapped"));
+			const bare = idsIn(emission(buildBash(command)).additionalContext);
+			const wrapped = emission(
+				buildBash(`${before}${command}${after}`, "wrapped"),
+			);
 			expect(bare.length).toBeGreaterThan(0);
 			expect(idsIn(wrapped.additionalContext)).toEqual(bare);
 		});
@@ -334,12 +336,14 @@ describe("each mapped shape is handed its row's rules, and refused nothing", () 
 		["gh -R o/r issue close 5", "close-outstanding-line"],
 		["gh issue create --help --title t", "create-command-shape"],
 	])("%s is handed its row's rules (#5012)", (command, id) => {
-		expect(idsIn(emission(bash(command)).additionalContext)).toContain(id);
+		expect(idsIn(emission(buildBash(command)).additionalContext)).toContain(id);
 	});
 
 	it("reads a body path past gh's own -R (#5012)", () => {
 		const out = emission(
-			bash("gh -R o/r issue comment 5 --body-file $CLAUDE_JOB_DIR/tmp/b.md"),
+			buildBash(
+				"gh -R o/r issue comment 5 --body-file $CLAUDE_JOB_DIR/tmp/b.md",
+			),
 		);
 		expect(idsIn(out.additionalContext)).toContain("gh-job-dir-unreadable");
 	});
@@ -348,7 +352,7 @@ describe("each mapped shape is handed its row's rules, and refused nothing", () 
 		const job = path.join(dir, ".claude", "jobs", "abc");
 		fs.mkdirSync(job, { recursive: true });
 		const out = emission(
-			bash(
+			buildBash(
 				`flock /l -c "cd ${job} && gh issue comment 5 --body-file tmp/b.md"`,
 			),
 			{ cwd: dir, env: { CLAUDE_JOB_DIR: job } },
@@ -363,7 +367,7 @@ describe("each mapped shape is handed its row's rules, and refused nothing", () 
 		"%s, an endpoint named only in a flag's value, is not a dependency call (#4030)",
 		(command) => {
 			expect(
-				idsIn(emission(bash(command))?.additionalContext ?? ""),
+				idsIn(emission(buildBash(command))?.additionalContext ?? ""),
 			).not.toContain("dependency-edge-false-success");
 		},
 	);
@@ -377,7 +381,7 @@ describe("each mapped shape is handed its row's rules, and refused nothing", () 
 		const idsInJobTree = (command: string) => {
 			const job = jobTree();
 			return idsIn(
-				emission(bash(command), {
+				emission(buildBash(command), {
 					cwd: job,
 					env: { CLAUDE_JOB_DIR: job },
 				})?.additionalContext ?? "",
@@ -393,7 +397,9 @@ describe("each mapped shape is handed its row's rules, and refused nothing", () 
 
 		it("judges a ~/ job-dir path on its shape where HOME is empty (#4611)", () => {
 			const out = emission(
-				bash("gh issue comment 5 --body-file ~/.claude2/jobs/abc/tmp/b.md"),
+				buildBash(
+					"gh issue comment 5 --body-file ~/.claude2/jobs/abc/tmp/b.md",
+				),
 				{ cwd: dir, env: { HOME: "" } },
 			);
 			expect(idsIn(out?.additionalContext ?? "")).toContain(
@@ -403,7 +409,9 @@ describe("each mapped shape is handed its row's rules, and refused nothing", () 
 
 		it("follows a cd into the job tree from outside it", () => {
 			const out = emission(
-				bash("cd $CLAUDE_JOB_DIR && gh issue comment 5 --body-file tmp/b.md"),
+				buildBash(
+					"cd $CLAUDE_JOB_DIR && gh issue comment 5 --body-file tmp/b.md",
+				),
 				{ cwd: dir, env: { CLAUDE_JOB_DIR: jobTree() } },
 			);
 			expect(idsIn(out.additionalContext)).toContain("gh-job-dir-unreadable");
@@ -452,7 +460,9 @@ describe("each mapped shape is handed its row's rules, and refused nothing", () 
 	});
 
 	it("hands a `waiting:` edit its vocabulary and the role table in one envelope, and nothing on the next label edit (#2023)", () => {
-		const edit = bash("gh issue edit 2497 --remove-label=waiting:external");
+		const edit = buildBash(
+			"gh issue edit 2497 --remove-label=waiting:external",
+		);
 		const first = emission(edit);
 		expect(first.permissionDecision).toBeUndefined();
 		expect(idsIn(first.additionalContext)).toEqual([
@@ -463,7 +473,9 @@ describe("each mapped shape is handed its row's rules, and refused nothing", () 
 	});
 
 	it("fits `urgent` and the `waiting:` vocabulary in one envelope when one edit names both (#2023)", () => {
-		const edit = bash("gh issue edit 2497 --add-label urgent,waiting:external");
+		const edit = buildBash(
+			"gh issue edit 2497 --add-label urgent,waiting:external",
+		);
 		expect(idsIn(emission(edit).additionalContext)).toEqual([
 			"urgent-label",
 			"waiting-external-vocabulary",
@@ -471,18 +483,18 @@ describe("each mapped shape is handed its row's rules, and refused nothing", () 
 	});
 
 	it("frames the rules by naming where they are authored", () => {
-		const ctx = emission(bash(CREATE)).additionalContext;
+		const ctx = emission(buildBash(CREATE)).additionalContext;
 		expect(ctx).toContain("docs/agents/issue-tracker.md");
 		expect(ctx).toContain("the vendored defaults are not this repo's");
 	});
 
 	it("emits in priority order, so a truncated delivery keeps the costliest rule", () => {
-		const ids = idsIn(emission(bash(CREATE)).additionalContext);
+		const ids = idsIn(emission(buildBash(CREATE)).additionalContext);
 		expect(ids[0]).toBe("create-command-shape");
 	});
 
 	it("spends little of the cap on the widest row, so a later id still fits", () => {
-		const ctx = emission(bash(CREATE)).additionalContext;
+		const ctx = emission(buildBash(CREATE)).additionalContext;
 		expect(Buffer.byteLength(ctx, "utf8")).toBeLessThan(RULE_CAP);
 	});
 });
@@ -555,7 +567,7 @@ describe("the issue-body.js limb knows every subcommand the script has", () => {
 		expect(declared.length).toBeGreaterThan(4);
 		const told = declared.filter((sub) => {
 			const out = emission(
-				bash(`node scripts/issue-body.js ${sub} 1`, `sess-${sub}`),
+				buildBash(`node scripts/issue-body.js ${sub} 1`, `sess-${sub}`),
 			);
 			return (
 				out !== null &&
@@ -568,20 +580,22 @@ describe("the issue-body.js limb knows every subcommand the script has", () => {
 
 describe("it says it once", () => {
 	it("is silent on a session's second creation, and speaks to a new session", () => {
-		expect(emission(bash(CREATE, "sess-A"))).not.toBeNull();
-		expect(emission(bash(CREATE, "sess-A"))).toBeNull();
-		expect(emission(bash(CREATE, "sess-B"))).not.toBeNull();
+		expect(emission(buildBash(CREATE, "sess-A"))).not.toBeNull();
+		expect(emission(buildBash(CREATE, "sess-A"))).toBeNull();
+		expect(emission(buildBash(CREATE, "sess-B"))).not.toBeNull();
 	});
 
 	it.each(MAPPED)("%s is silent the second time — %s", (command) => {
 		const session = `sess-${command.length}-${command.slice(-6)}`;
-		expect(emission(bash(command, session))).not.toBeNull();
-		expect(emission(bash(command, session))).toBeNull();
+		expect(emission(buildBash(command, session))).not.toBeNull();
+		expect(emission(buildBash(command, session))).toBeNull();
 	});
 
 	it("a shape whose ids a session has not met still speaks to it", () => {
-		expect(emission(bash(CREATE, "sess-mixed"))).not.toBeNull();
-		const out = emission(bash("gh issue close 1 --comment x", "sess-mixed"));
+		expect(emission(buildBash(CREATE, "sess-mixed"))).not.toBeNull();
+		const out = emission(
+			buildBash("gh issue close 1 --comment x", "sess-mixed"),
+		);
 		expect(idsIn(out.additionalContext)).toEqual([
 			"close-outstanding-line",
 			"ticket-criteria-unticked",
@@ -589,9 +603,9 @@ describe("it says it once", () => {
 	});
 
 	it("a subagent under a session already told is told too", () => {
-		expect(emission(bash(CREATE, "sess-C"))).not.toBeNull();
+		expect(emission(buildBash(CREATE, "sess-C"))).not.toBeNull();
 		expect(
-			emission({ ...bash(CREATE, "sess-C"), agent_id: "sub-1" }),
+			emission({ ...buildBash(CREATE, "sess-C"), agent_id: "sub-1" }),
 		).not.toBeNull();
 	});
 });
@@ -604,16 +618,16 @@ describe("the prelude's latch is written after the emission", () => {
 		);
 
 	it("marks it once the envelope has gone out", () => {
-		expect(emission(bash(CREATE))).not.toBeNull();
+		expect(emission(buildBash(CREATE))).not.toBeNull();
 		expect(fs.existsSync(preludeMarker())).toBe(true);
 	});
 
 	it("leaves it unmarked where the envelope will not render, so the framing is still owed", () => {
 		vi.stubEnv("WFC_RULES_DIR", fs.mkdtempSync(path.join(dir, "store-")));
-		expect(emission(bash(CREATE)).permissionDecision).toBe("deny");
+		expect(emission(buildBash(CREATE)).permissionDecision).toBe("deny");
 		expect(fs.existsSync(preludeMarker())).toBe(false);
 		vi.unstubAllEnvs();
-		const out = emission(bash(CREATE));
+		const out = emission(buildBash(CREATE));
 		expect(out.additionalContext).toContain("docs/agents/issue-tracker.md");
 	});
 });
@@ -672,7 +686,7 @@ describe("a command the table does not map is handed nothing", () => {
 			"the script's own READ, which writes nothing and so has no success signal",
 		],
 	])("%s emits nothing — %s", (command) => {
-		expect(emission(bash(command))).toBeNull();
+		expect(emission(buildBash(command))).toBeNull();
 	});
 
 	it("a payload with no tool input at all is handed nothing", () => {
@@ -704,7 +718,7 @@ describe("what it cannot resolve, it records and allows", () => {
 
 	it("refuses the call when the fragment cannot be read, naming the leading rule id", () => {
 		vi.stubEnv("WFC_RULES_DIR", fs.mkdtempSync(path.join(dir, "store-")));
-		const out = emission(bash(CREATE));
+		const out = emission(buildBash(CREATE));
 		expect(out.permissionDecision).toBe("deny");
 		expect(out.permissionDecisionReason).toContain("gh-job-dir-unreadable");
 		expect(out.permissionDecisionReason).toMatch(/^guard-tracker-rules: /);
@@ -724,7 +738,8 @@ describe("the wiring reaches the non-`gh` shape", () => {
 		expect(rows[0]).not.toHaveProperty("if");
 		expect(
 			idsIn(
-				emission(bash("node scripts/issue-body.js tick 1")).additionalContext,
+				emission(buildBash("node scripts/issue-body.js tick 1"))
+					.additionalContext,
 			),
 		).toEqual(["issue-body-success-signal"]);
 	});
@@ -739,7 +754,7 @@ describe("in a plugin install (#1010)", () => {
 		vi.stubEnv("WFC_SCRIPT_ROOT", core);
 		vi.stubEnv("WFC_RULES_DIR", STORE);
 		const ctx = emission(
-			bash("gh issue close 1 --comment x", "sess-install"),
+			buildBash("gh issue close 1 --comment x", "sess-install"),
 		).additionalContext;
 		expect(ctx).toContain(
 			`${core}/docs/agents/issue-tracker.md and ${core}/docs/agents/triage-labels.md are their home`,
@@ -749,7 +764,7 @@ describe("in a plugin install (#1010)", () => {
 
 describe("the cases a mutant must not survive (#2792)", () => {
 	const ids = (command: string, opts?: Parameters<typeof emission>[1]) => {
-		const out = emission(bash(command), opts);
+		const out = emission(buildBash(command), opts);
 		return out === null ? [] : idsIn(out.additionalContext);
 	};
 
@@ -787,7 +802,7 @@ describe("the cases a mutant must not survive (#2792)", () => {
 			"a quoted script word, which the masked gate never sees (mantahostels#2652)",
 		],
 	])("%s emits nothing — %s", (command) => {
-		expect(emission(bash(command))).toBeNull();
+		expect(emission(buildBash(command))).toBeNull();
 	});
 
 	it("reads the singular sub-issue endpoint with a query string", () => {
@@ -859,7 +874,7 @@ describe("a session in its own worktree (#4242)", () => {
 	});
 
 	const fromWorktree = () =>
-		runCore(CORE, bash(CREATE, "sess-wt"), {
+		runCore(CORE, buildBash(CREATE, "sess-wt"), {
 			root: at.main,
 			worktree: at.worktree,
 		}).output;

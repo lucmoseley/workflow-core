@@ -8,9 +8,9 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import {
 	ANCHORS,
 	build,
+	buildOwnClaimsEnv,
 	committedRepo,
 	hooksWiring,
-	ownClaims,
 	region,
 	removeTemps,
 	reviewEnv,
@@ -132,7 +132,7 @@ describe("--touched-by <rev>, the post-commit notice (#2375)", () => {
 			path.join(root, "scripts", "guard-amend.sh"),
 			"#!/bin/sh\nexit 1\n",
 		);
-		reviewIn(root, ["scripts/guard-amend.sh"], ownClaims(root));
+		reviewIn(root, ["scripts/guard-amend.sh"], buildOwnClaimsEnv(root));
 		commit("scripts/guard-amend.sh", "#!/bin/sh\nexit 1\n", [ANCHORS]);
 		const r = touched(root);
 		expect(r.code).toBe(0);
@@ -334,7 +334,7 @@ describe("scripts/landing-registry-gate.js refuses only the faults a queue push 
 			path.join(root, "scripts/lib/deny.sh"),
 			"deny() { exit 0; }\n",
 		);
-		reviewIn(root, [], ownClaims(root));
+		reviewIn(root, [], buildOwnClaimsEnv(root));
 		git("add", "-A");
 		expect(preCommit(root).code).toBe(0);
 		const anchorsOnA = read(ANCHORS);

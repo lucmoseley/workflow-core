@@ -111,18 +111,18 @@ describe("dropTicketFiler", () => {
 	}
 
 	it("finds the lowest-numbered open ticket whose title starts with the branch's prefix, whatever sha it was filed at, and none where only a near name does", () => {
-		const titled = (number: number, title: string) => ({ number, title });
+		const buildTitled = (number: number, title: string) => ({ number, title });
 		const near = [
-			titled(5, "Fix queue/wt-10, dropped by the queue lander: x"),
-			titled(6, "Fix queue/wt-1-b, dropped by the queue lander: x"),
+			buildTitled(5, "Fix queue/wt-10, dropped by the queue lander: x"),
+			buildTitled(6, "Fix queue/wt-1-b, dropped by the queue lander: x"),
 		];
 
 		expect(dropFiler([], {}, near).found()).toBeNull();
 		expect(
 			dropFiler([], {}, [
 				...near,
-				titled(8, "Fix queue/wt-1, dropped by the queue lander: y"),
-				titled(7, "Fix queue/wt-1, dropped by the queue lander: x"),
+				buildTitled(8, "Fix queue/wt-1, dropped by the queue lander: y"),
+				buildTitled(7, "Fix queue/wt-1, dropped by the queue lander: x"),
 			]).found(),
 		).toBe(7);
 	});

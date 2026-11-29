@@ -35,11 +35,11 @@ function line(obj: unknown): string {
 	return JSON.stringify(obj);
 }
 
-function assistant(content: unknown[]) {
+function buildAssistant(content: unknown[]) {
 	return { type: "assistant", message: { content } };
 }
 
-const said = (text: string) => line(assistant([{ type: "text", text }]));
+const said = (text: string) => line(buildAssistant([{ type: "text", text }]));
 
 function configDirOf(jobs: Record<string, unknown>): string {
 	const dir = tempDir("rescue-cfg-");

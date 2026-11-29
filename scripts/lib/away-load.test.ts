@@ -16,7 +16,7 @@ import { awayLoadGate } from "./away-load-fixture";
 
 const AWAY_S = 900;
 const NOW = 1_800_000_000;
-const reading = (
+const buildReading = (
 	idleS: number | null,
 	availMb = 1500,
 	ageS = 10,
@@ -39,45 +39,51 @@ const base = {
 
 describe("decide", () => {
 	it("starts after 15 minutes with no input, and not before", () => {
-		expect(decide({ ...base, reading: reading(AWAY_S) }).kind).toBe("start");
-		expect(decide({ ...base, reading: reading(AWAY_S - 1) }).kind).toBe("none");
+		expect(decide({ ...base, reading: buildReading(AWAY_S) }).kind).toBe(
+			"start",
+		);
+		expect(decide({ ...base, reading: buildReading(AWAY_S - 1) }).kind).toBe(
+			"none",
+		);
 	});
 
 	it("never starts on a reading older than memwatch's bound, or with no input time", () => {
-		expect(decide({ ...base, reading: reading(5000, 1500, 121) }).kind).toBe(
-			"none",
-		);
-		expect(decide({ ...base, reading: reading(null) }).kind).toBe("none");
+		expect(
+			decide({ ...base, reading: buildReading(5000, 1500, 121) }).kind,
+		).toBe("none");
+		expect(decide({ ...base, reading: buildReading(null) }).kind).toBe("none");
 	});
 
 	it("stops on input, on a reading past 75 s, and on no input time", () => {
 		const running = { ...base, running: true };
-		expect(decide({ ...running, reading: reading(30) })).toMatchObject({
+		expect(decide({ ...running, reading: buildReading(30) })).toMatchObject({
 			kind: "stop",
 			why: expect.stringContaining("input"),
 		});
-		expect(decide({ ...running, reading: reading(5000, 1500, 76) }).kind).toBe(
+		expect(
+			decide({ ...running, reading: buildReading(5000, 1500, 76) }).kind,
+		).toBe("stop");
+		expect(
+			decide({ ...running, reading: buildReading(5000, 1500, 75) }).kind,
+		).toBe("none");
+		expect(decide({ ...running, reading: null }).kind).toBe("stop");
+		expect(decide({ ...running, reading: buildReading(null) }).kind).toBe(
 			"stop",
 		);
-		expect(decide({ ...running, reading: reading(5000, 1500, 75) }).kind).toBe(
-			"none",
-		);
-		expect(decide({ ...running, reading: null }).kind).toBe("stop");
-		expect(decide({ ...running, reading: reading(null) }).kind).toBe("stop");
 	});
 
 	it("runs through input during a hand start, then by the usual rules", () => {
 		const hand = { ...base, handUntil: NOW + 60 };
-		expect(decide({ ...hand, reading: reading(0) }).kind).toBe("start");
-		expect(decide({ ...hand, running: true, reading: reading(0) }).kind).toBe(
-			"none",
-		);
+		expect(decide({ ...hand, reading: buildReading(0) }).kind).toBe("start");
+		expect(
+			decide({ ...hand, running: true, reading: buildReading(0) }).kind,
+		).toBe("none");
 		expect(
 			decide({
 				...base,
 				handUntil: NOW - 1,
 				running: true,
-				reading: reading(0),
+				reading: buildReading(0),
 			}).kind,
 		).toBe("stop");
 	});
@@ -87,83 +93,90 @@ describe("decide", () => {
 			...base,
 			running: true,
 			gateCount: GATE.minutes,
-			reading: reading(5000),
+			reading: buildReading(5000),
 		});
 		expect(met).toEqual({
 			kind: "finish",
 			why: "the gate met (clean): 988 of 988 precondition minutes (#5473)",
 		});
-		expect(decide({ ...base, done: "met", reading: reading(5000) }).kind).toBe(
-			"none",
-		);
 		expect(
-			decide({ ...base, running: true, done: "met", reading: reading(5000) })
-				.kind,
+			decide({ ...base, done: "met", reading: buildReading(5000) }).kind,
+		).toBe("none");
+		expect(
+			decide({
+				...base,
+				running: true,
+				done: "met",
+				reading: buildReading(5000),
+			}).kind,
 		).toBe("stop");
 	});
 
 	it("starts with no gate armed only by hand, and stops a run whose gate is gone", () => {
 		const unarmed = { ...base, gate: null };
-		expect(decide({ ...unarmed, reading: reading(5000) }).kind).toBe("none");
+		expect(decide({ ...unarmed, reading: buildReading(5000) }).kind).toBe(
+			"none",
+		);
 		expect(
-			decide({ ...unarmed, running: true, reading: reading(5000) }),
+			decide({ ...unarmed, running: true, reading: buildReading(5000) }),
 		).toEqual({ kind: "stop", why: "no gate armed" });
 		expect(
-			decide({ ...unarmed, handUntil: NOW + 60, reading: reading(0) }).kind,
+			decide({ ...unarmed, handUntil: NOW + 60, reading: buildReading(0) })
+				.kind,
 		).toBe("start");
 	});
 });
 
 describe("holdStep", () => {
 	it("adds the excess over the band's aim in holders of 128 MB at most", () => {
-		expect(holdStep(reading(5000, 1500), [])).toEqual({
+		expect(holdStep(buildReading(5000, 1500), [])).toEqual({
 			add: [128, 128, 128, 128, 128, 64],
 		});
 	});
 
 	it("does nothing inside the band", () => {
-		expect(holdStep(reading(5000, 800), [{ mb: 64 }])).toBeNull();
-		expect(holdStep(reading(5000, 890), [{ mb: 64 }])).toBeNull();
+		expect(holdStep(buildReading(5000, 800), [{ mb: 64 }])).toBeNull();
+		expect(holdStep(buildReading(5000, 890), [{ mb: 64 }])).toBeNull();
 	});
 
 	it("drops the newest holders under the band until about the shortfall is freed", () => {
 		const held = [{ mb: 128 }, { mb: 128 }, { mb: 128 }, { mb: 128 }];
-		const step = holdStep(reading(5000, 700), held);
+		const step = holdStep(buildReading(5000, 700), held);
 		expect(step).toEqual({ drop: [held[3]] });
-		expect(holdStep(reading(5000, 600), held)).toEqual({
+		expect(holdStep(buildReading(5000, 600), held)).toEqual({
 			drop: [held[3], held[2]],
 		});
-		expect(holdStep(reading(5000, 700), [])).toBeNull();
+		expect(holdStep(buildReading(5000, 700), [])).toBeNull();
 	});
 
 	it("adds nothing past the commit line or the total bound", () => {
-		expect(holdStep(reading(5000, 1500, 10, 85), [])).toBeNull();
-		expect(holdStep(reading(5000, 1500), [{ mb: 7980 }])).toBeNull();
-		expect(holdStep(reading(5000, 1500), [{ mb: 7800 }])).toEqual({
+		expect(holdStep(buildReading(5000, 1500, 10, 85), [])).toBeNull();
+		expect(holdStep(buildReading(5000, 1500), [{ mb: 7980 }])).toBeNull();
+		expect(holdStep(buildReading(5000, 1500), [{ mb: 7800 }])).toEqual({
 			add: [128, 64],
 		});
 	});
 });
 
 describe("workersFor", () => {
-	const minute = (busyPct: number | null, load1: number | null = 8) => ({
+	const buildMinute = (busyPct: number | null, load1: number | null = 8) => ({
 		ts: "t",
 		busyPct,
 		load1,
 	});
 	it("adds workers under 580% busy, up to seven", () => {
-		expect(workersFor(minute(300), 0)).toBe(4);
-		expect(workersFor(minute(100), 5)).toBe(7);
+		expect(workersFor(buildMinute(300), 0)).toBe(4);
+		expect(workersFor(buildMinute(100), 5)).toBe(7);
 	});
 	it("holds between 580% and 720%, and sheds one over it", () => {
-		expect(workersFor(minute(650), 3)).toBe(3);
-		expect(workersFor(minute(760), 3)).toBe(2);
+		expect(workersFor(buildMinute(650), 3)).toBe(3);
+		expect(workersFor(buildMinute(760), 3)).toBe(2);
 	});
 	it("sheds one at load1 20, clear of the load ceiling", () => {
-		expect(workersFor(minute(300, 20), 3)).toBe(2);
+		expect(workersFor(buildMinute(300, 20), 3)).toBe(2);
 	});
 	it("leaves the count on a minute with no CPU delta", () => {
-		expect(workersFor(minute(null), 3)).toBe(3);
+		expect(workersFor(buildMinute(null), 3)).toBe(3);
 	});
 });
 

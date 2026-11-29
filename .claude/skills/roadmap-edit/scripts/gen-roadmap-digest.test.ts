@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { withHostConfig } from "../../../../scripts/lib/config-testkit";
 import { runInProcess } from "../../../../scripts/lib/run-in-process.js";
-import { card, roadmapHtml, run, SCRIPTS_DIR } from "./roadmap-fixture";
+import { buildCard, roadmapHtml, run, SCRIPTS_DIR } from "./roadmap-fixture";
 
 const SCRIPT = "gen-roadmap-digest.js";
 
@@ -21,8 +21,8 @@ beforeAll(() => {
 	fs.writeFileSync(
 		fixture,
 		roadmapHtml([
-			card({ id: "alpha", t: "Alpha <b>card</b>" }),
-			card({
+			buildCard({ id: "alpha", t: "Alpha <b>card</b>" }),
+			buildCard({
 				id: "beta",
 				p: 1,
 				needs: ["alpha"],
@@ -129,7 +129,7 @@ describe("--out", () => {
 		fs.writeFileSync(
 			legFixture,
 			roadmapHtml([
-				card({
+				buildCard({
 					id: "gamma",
 					m: [
 						["design", "max"],
@@ -162,7 +162,7 @@ describe("large roadmap compaction", () => {
 			const id = `card-${i}`;
 			const phase = i % 2;
 			const needs = i > 0 ? [`card-${i - 1}`] : [];
-			return card({
+			return buildCard({
 				id,
 				p: phase,
 				t: `Realistic roadmap card title ${i}`,

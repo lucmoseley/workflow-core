@@ -20,7 +20,7 @@ const {
 	START_MARK_ENV,
 } = require("./tree-drift.js");
 
-const lock = (
+const buildLock = (
 	filePath: string,
 	sessionId: string,
 	extra: Record<string, unknown> = {},
@@ -422,7 +422,9 @@ describe("neighbourDirty", () => {
 		write("src/a.js", "half-written\n");
 		const before = readTreeSnapshot(repo);
 
-		expect(neighbourDirty(before, [lock("src/a.js", "them")], "me")).toEqual([
+		expect(
+			neighbourDirty(before, [buildLock("src/a.js", "them")], "me"),
+		).toEqual([
 			{ path: "src/a.js", sessionId: "them", pid: 4242, dead: false },
 		]);
 	});
@@ -431,7 +433,9 @@ describe("neighbourDirty", () => {
 		write("src/new.js", "half-written\n");
 		const before = readTreeSnapshot(repo);
 
-		expect(neighbourDirty(before, [lock("src/new.js", "them")], "me")).toEqual([
+		expect(
+			neighbourDirty(before, [buildLock("src/new.js", "them")], "me"),
+		).toEqual([
 			{ path: "src/new.js", sessionId: "them", pid: 4242, dead: false },
 		]);
 	});
@@ -440,7 +444,9 @@ describe("neighbourDirty", () => {
 		write("src/a.js", "my own work\n");
 		const before = readTreeSnapshot(repo);
 
-		expect(neighbourDirty(before, [lock("src/a.js", "me")], "me")).toBeNull();
+		expect(
+			neighbourDirty(before, [buildLock("src/a.js", "me")], "me"),
+		).toBeNull();
 	});
 
 	it("says nothing about a dirty file under no claim at all", () => {
@@ -453,7 +459,9 @@ describe("neighbourDirty", () => {
 	it("says nothing about a claimed file that is clean", () => {
 		const before = readTreeSnapshot(repo);
 
-		expect(neighbourDirty(before, [lock("src/a.js", "them")], "me")).toBeNull();
+		expect(
+			neighbourDirty(before, [buildLock("src/a.js", "them")], "me"),
+		).toBeNull();
 	});
 
 	it("names a dead holder's file, which breaks a run just the same", () => {
@@ -464,7 +472,7 @@ describe("neighbourDirty", () => {
 			neighbourDirty(
 				before,
 				[
-					lock("src/a.js", "them", {
+					buildLock("src/a.js", "them", {
 						alive: false,
 						claimedAt: new Date().toISOString(),
 					}),
@@ -477,7 +485,7 @@ describe("neighbourDirty", () => {
 	const t0 = Date.parse("2026-08-17T00:00:00.000Z");
 	const deadClaimMaxAgeMs = 24 * 60 * 60 * 1000;
 	const deadAt = (extra: Record<string, unknown> = {}) =>
-		lock("src/a.js", "them", {
+		buildLock("src/a.js", "them", {
 			alive: false,
 			claimedAt: new Date(t0).toISOString(),
 			...extra,
@@ -513,7 +521,11 @@ describe("neighbourDirty", () => {
 		).toISOString();
 
 		expect(
-			neighbourDirty(before, [lock("src/a.js", "them", { claimedAt })], "me"),
+			neighbourDirty(
+				before,
+				[buildLock("src/a.js", "them", { claimedAt })],
+				"me",
+			),
 		).toHaveLength(1);
 	});
 
@@ -524,7 +536,12 @@ describe("neighbourDirty", () => {
 		expect(
 			neighbourDirty(
 				before,
-				[lock("src/a.js", "them", { alive: false, claimedAt: "not a date" })],
+				[
+					buildLock("src/a.js", "them", {
+						alive: false,
+						claimedAt: "not a date",
+					}),
+				],
 				"me",
 			),
 		).toHaveLength(1);
@@ -543,7 +560,9 @@ describe("neighbourDirty", () => {
 		write("src/a.js", "half-written\n");
 		const before = readTreeSnapshot(repo);
 
-		expect(neighbourDirty(before, [lock("src/a.js", "them")], "")).toBeNull();
+		expect(
+			neighbourDirty(before, [buildLock("src/a.js", "them")], ""),
+		).toBeNull();
 	});
 
 	it("says nothing when the claim store could not be read", () => {
@@ -554,7 +573,9 @@ describe("neighbourDirty", () => {
 	});
 
 	it("says nothing when there is no snapshot to compare against", () => {
-		expect(neighbourDirty(null, [lock("src/a.js", "them")], "me")).toBeNull();
+		expect(
+			neighbourDirty(null, [buildLock("src/a.js", "them")], "me"),
+		).toBeNull();
 	});
 
 	it("orders by path, so the list is stable between runs", () => {
@@ -565,7 +586,7 @@ describe("neighbourDirty", () => {
 		expect(
 			neighbourDirty(
 				before,
-				[lock("src/b.js", "them"), lock("src/a.js", "them")],
+				[buildLock("src/b.js", "them"), buildLock("src/a.js", "them")],
 				"me",
 			).map((e: { path: string }) => e.path),
 		).toEqual(["src/a.js", "src/b.js"]);

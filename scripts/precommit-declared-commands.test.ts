@@ -409,7 +409,7 @@ function biomeFixture(
 	return { root, run: () => run(root, GATES.check_staged) };
 }
 
-const declaresBiome = (script: string) => ({
+const buildDeclaresBiome = (script: string) => ({
 	scripts: { "check:staged": script },
 	devDependencies: { "@biomejs/biome": "2.0.0" },
 });
@@ -424,7 +424,7 @@ describe("the pre-commit check_staged gate on a biome check --staged command (#2
 	it("refuses an npm run whose script maps, naming the mapped command, before the script runs", () => {
 		const { run: commit } = biomeFixture(
 			"npm run check:staged",
-			declaresBiome("biome check --staged --no-errors-on-unmatched"),
+			buildDeclaresBiome("biome check --staged --no-errors-on-unmatched"),
 		);
 		const { code, out, ran } = commit();
 		expect(code).toBe(1);
@@ -457,7 +457,9 @@ describe("the pre-commit check_staged gate on a biome check --staged command (#2
 	it("refuses a write-flag script the same way, leaving its worktree file unwritten", () => {
 		const { root, run: commit } = biomeFixture(
 			"npm run check:staged",
-			declaresBiome("biome check --staged --write --no-errors-on-unmatched"),
+			buildDeclaresBiome(
+				"biome check --staged --write --no-errors-on-unmatched",
+			),
 		);
 		const { code, out, ran } = commit();
 		expect(code).toBe(1);
@@ -474,7 +476,7 @@ describe("the pre-commit check_staged gate on a biome check --staged command (#2
 		(verb) => {
 			const { run: commit } = biomeFixture(
 				`${verb} check:staged`,
-				declaresBiome("biome check --staged --no-errors-on-unmatched"),
+				buildDeclaresBiome("biome check --staged --no-errors-on-unmatched"),
 			);
 			const { code, out, ran } = commit();
 			expect(code).toBe(1);
@@ -486,7 +488,7 @@ describe("the pre-commit check_staged gate on a biome check --staged command (#2
 	it("refuses a declared check_staged that is itself biome check --staged", () => {
 		const { run: commit } = biomeFixture(
 			"biome check --staged --no-errors-on-unmatched",
-			declaresBiome("unused"),
+			buildDeclaresBiome("unused"),
 		);
 		const { code, out, ran } = commit();
 		expect(code).toBe(1);
@@ -541,7 +543,10 @@ describe("the pre-commit check_staged gate on a biome check --staged command (#2
 	it.each(["b\\iome check --staged", "bi''ome check --staged"])(
 		"refuses %s, whose quoting hides the word biome, before it runs (#3414)",
 		(command) => {
-			const { run: commit } = biomeFixture(command, declaresBiome("unused"));
+			const { run: commit } = biomeFixture(
+				command,
+				buildDeclaresBiome("unused"),
+			);
 			const { code, out, ran } = commit();
 			expect(code).toBe(1);
 			expect(out).toContain("quotes or backslash-escapes a word");
@@ -556,7 +561,10 @@ describe("the pre-commit check_staged gate on a biome check --staged command (#2
 	])(
 		"refuses %s, whose expansion may hide the word biome, before it runs (#3445)",
 		(command) => {
-			const { run: commit } = biomeFixture(command, declaresBiome("unused"));
+			const { run: commit } = biomeFixture(
+				command,
+				buildDeclaresBiome("unused"),
+			);
 			const { code, out, ran } = commit();
 			expect(code).toBe(1);
 			expect(out).toContain("cannot be read");
@@ -683,7 +691,7 @@ describe("the pre-commit check_staged gate on a biome check --staged command (#2
 		(command) => {
 			const { root, run: commit } = biomeFixture(
 				command,
-				declaresBiome("unused"),
+				buildDeclaresBiome("unused"),
 			);
 			fs.writeFileSync(path.join(root, "scripts/my-check.sh"), MARKER_STUB);
 			const { code, out, ran } = commit();

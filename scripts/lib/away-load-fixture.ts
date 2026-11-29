@@ -18,7 +18,7 @@ export function writeMemwatchReading(
 	writeFileAtomic(file, `${at} ${availMb} 1 2 60 100 ${idleS}\n`);
 }
 
-export function awayLoadEnv(
+export function buildAwayLoadEnv(
 	dir: string,
 	bins: { testlimit: string; taskkill: string; tasklist: string },
 ) {

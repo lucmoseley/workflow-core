@@ -5,8 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
-import { runCore, splitCheckout, toolCall } from "./guard-core-testkit";
-import { kitContextFake } from "./kit-context-fake";
+import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
+import { fakeKitContext } from "./kit-context-fake";
 
 type Decision = { deny: string } | null;
 
@@ -57,7 +57,7 @@ function harness(over: Over = {}) {
 	const logs: string[] = [];
 	const reads: { p: string; maxBytes: number }[] = [];
 	const read = fakeReader(over.scripts ?? SCRIPTS, PROJ);
-	const ctx = kitContextFake({
+	const ctx = fakeKitContext({
 		cwd: "cwd" in over ? over.cwd : PROJ,
 		fallbackCwd: over.fallbackCwd ?? "/fallback",
 		log: (what: string) => logs.push(what),
@@ -282,6 +282,13 @@ describe("what counts as a generator", () => {
 		expect(refusal("yes 2>&1")).toBe(refused8("yes 2>&1"));
 		expect(refusal("yes &> x")).toBe(refused8("yes &> x"));
 		expect(refusal("yes >| x")).toBe(refused8("yes >| x"));
+	});
+
+	it("reads a typed parse-mark byte as typed (#5920)", () => {
+		for (const mark of ["\x01", "\x02", "\x03", "\x04", "\x05"]) {
+			expect(refusal(`yes ${mark}| head`)).toBeNull();
+			expect(refusal(`yes ${mark}`)).toContain(G);
+		}
 	});
 
 	it("reads a busy loop's body as builtins only", () => {
@@ -742,10 +749,14 @@ describe("a script run from a session in its own worktree (#4242)", () => {
 
 	const loadScript = "yes > /dev/null &\n";
 	const verdict = () =>
-		runCore("guard-cpu-load", toolCall("Bash", { command: "bash load.sh" }), {
-			root: at.main,
-			worktree: at.worktree,
-		}).output?.permissionDecision;
+		runCore(
+			"guard-cpu-load",
+			buildToolCall("Bash", { command: "bash load.sh" }),
+			{
+				root: at.main,
+				worktree: at.worktree,
+			},
+		).output?.permissionDecision;
 
 	it("reads the worktree's script, refusing the generator it holds", () => {
 		fs.writeFileSync(path.join(at.worktree, "load.sh"), loadScript);

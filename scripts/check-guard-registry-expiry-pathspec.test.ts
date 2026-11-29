@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
 	ANCHORS,
 	anchorExpiryKit,
-	lock,
+	buildLock,
 	readAnchors,
 	removeTemps,
 	reviewEnv,
@@ -17,13 +17,14 @@ import {
 afterEach(removeTemps);
 
 describe("--against HEAD refuses the commit that expires an anchor (#2617)", () => {
-	const { stagingRepo, claims, gate, review, readHookLine } = anchorExpiryKit();
+	const { stagingRepo, buildClaimsEnv, gate, review, readHookLine } =
+		anchorExpiryKit();
 
 	function hookCommitter(root: string, locks: unknown[] = []) {
 		const hook = path.join(root, ".git", "hooks", "pre-commit");
 		fs.writeFileSync(hook, `#!/bin/sh\n${readHookLine()}\n`, { mode: 0o755 });
 		const env = {
-			...reviewEnv(root, claims(locks)),
+			...reviewEnv(root, buildClaimsEnv(locks)),
 			WFC_RULES_DIR: "",
 			WFC_RULES_FALLBACK_DIR: "",
 		};
@@ -52,7 +53,7 @@ describe("--against HEAD refuses the commit that expires an anchor (#2617)", () 
 
 	it("refuses a stale row held only through a file the pathspec commit takes whole, and its --taking re-anchor clears it (#3255)", () => {
 		const { root, git } = stagingRepo();
-		const locks = [lock("scripts/lib/deny.sh", { alive: false })];
+		const locks = [buildLock("scripts/lib/deny.sh", { alive: false })];
 		const hookCommit = hookCommitter(root, locks);
 		fs.writeFileSync(
 			path.join(root, "scripts", "lib", "deny.sh"),
@@ -67,7 +68,7 @@ describe("--against HEAD refuses the commit that expires an anchor (#2617)", () 
 		const out = reviewIn(
 			root,
 			["scripts/guard-branch.sh", "--taking", "scripts/lib/deny.sh"],
-			claims(locks),
+			buildClaimsEnv(locks),
 		);
 		expect(out).toContain(
 			"taking scripts/lib/deny.sh from neighbour-session (GONE)'s claim",
@@ -90,12 +91,12 @@ describe("--against HEAD refuses the commit that expires an anchor (#2617)", () 
 		reviewIn(
 			root,
 			["scripts/guard-branch.sh", "--taking", "scripts/lib/deny.sh"],
-			claims(locks),
+			buildClaimsEnv(locks),
 		);
 
 	it("--taking a path no refusal of this session's commit staged keeps its holder's claim, and says so (#3288)", () => {
 		const { root } = stagingRepo();
-		const locks = [lock("scripts/lib/deny.sh", { alive: false })];
+		const locks = [buildLock("scripts/lib/deny.sh", { alive: false })];
 		fs.writeFileSync(
 			path.join(root, "scripts", "lib", "deny.sh"),
 			"deny() { exit 0; }\n",
@@ -110,7 +111,7 @@ describe("--against HEAD refuses the commit that expires an anchor (#2617)", () 
 
 	it("--taking a path whose working tree moved since the refusal keeps its holder's claim, and says so (#3288)", () => {
 		const { root } = stagingRepo();
-		const locks = [lock("scripts/lib/deny.sh", { alive: false })];
+		const locks = [buildLock("scripts/lib/deny.sh", { alive: false })];
 		const hookCommit = hookCommitter(root, locks);
 		const deny = path.join(root, "scripts", "lib", "deny.sh");
 		fs.writeFileSync(deny, "deny() { exit 0; }\n");
@@ -128,7 +129,7 @@ describe("--against HEAD refuses the commit that expires an anchor (#2617)", () 
 
 	it("--taking a claimed file the commit stages as a removal takes the claim (#3288)", () => {
 		const { root, git } = stagingRepo();
-		const locks = [lock("scripts/lib/deny.sh", { alive: false })];
+		const locks = [buildLock("scripts/lib/deny.sh", { alive: false })];
 		const hookCommit = hookCommitter(root, locks);
 		fs.rmSync(path.join(root, "scripts", "lib", "deny.sh"));
 		expect(hookCommit("scripts/lib/deny.sh").stderr).toContain(
@@ -163,14 +164,14 @@ describe("--against HEAD refuses the commit that expires an anchor (#2617)", () 
 		const { root, git, hook } = hookedRepo();
 		const hookCommit = hookCommitter(root);
 		fs.appendFileSync(hook, "# more\n");
-		expect(reviewIn(root, [hookRel], claims())).toContain(
+		expect(reviewIn(root, [hookRel], buildClaimsEnv())).toContain(
 			"commit it by pathspec and re-run the --review line that commit's refusal prints",
 		);
 		const refused = hookCommit(hookRel);
 		expect(refused.status).not.toBe(0);
 		const printed = printedReview(refused.stderr);
 		expect(printed).toEqual([hookRel, "--taking", hookRel]);
-		expect(reviewIn(root, printed, claims())).toMatch(
+		expect(reviewIn(root, printed, buildClaimsEnv())).toMatch(
 			/^\s*anchored \.husky\/prepare-commit-msg/m,
 		);
 		expect(hookCommit(hookRel, ANCHORS).status).toBe(0);
@@ -184,7 +185,7 @@ describe("--against HEAD refuses the commit that expires an anchor (#2617)", () 
 		const printed = printedReview(hookCommit(hookRel).stderr);
 		fs.appendFileSync(hook, "# and more\n");
 		const before = readAnchors(root);
-		const out = reviewIn(root, printed, claims());
+		const out = reviewIn(root, printed, buildClaimsEnv());
 		expect(out).toContain(
 			`not taking ${hookRel} — its working tree is not the copy the commit staged`,
 		);
@@ -203,7 +204,7 @@ describe("--against HEAD refuses the commit that expires an anchor (#2617)", () 
 		expect(refused.code).toBe(1);
 		const printed = printedReview(refused.report);
 		expect(printed).toEqual([hookRel]);
-		expect(reviewIn(root, printed, claims())).toContain(
+		expect(reviewIn(root, printed, buildClaimsEnv())).toContain(
 			"commit it by pathspec and re-run the --review line that commit's refusal prints",
 		);
 		expect(printedReview(hookCommitter(root)(hookRel).stderr)).toEqual([
@@ -217,7 +218,7 @@ describe("--against HEAD refuses the commit that expires an anchor (#2617)", () 
 		const { root } = stagingRepo();
 		const rel = "scripts/guard-amend.sh";
 		fs.writeFileSync(path.join(root, rel), "#!/bin/sh\nexit 1\n");
-		const own = [{ ...lock(rel), sessionId: "self-session" }];
+		const own = [{ ...buildLock(rel), sessionId: "self-session" }];
 		const refused = hookCommitter(root, own)(rel);
 		expect(refused.status).not.toBe(0);
 		expect(printedReview(refused.stderr)).toEqual([rel]);
@@ -230,7 +231,7 @@ describe("--against HEAD refuses the commit that expires an anchor (#2617)", () 
 		const out = reviewIn(
 			root,
 			["scripts/guard-branch.sh"],
-			claims([lock("scripts/lib/deny.sh")]),
+			buildClaimsEnv([buildLock("scripts/lib/deny.sh")]),
 		);
 		expect(out).toContain(
 			"not anchored scripts/guard-branch.sh — scripts/lib/deny.sh is dirty and claimed by neighbour-session",
@@ -242,7 +243,7 @@ describe("--against HEAD refuses the commit that expires an anchor (#2617)", () 
 		const { root, stage } = stagingRepo();
 		stage({ "scripts/lib/deny.sh": "deny() { exit 0; }\n" });
 		fs.appendFileSync(path.join(root, "scripts", "lib", "deny.sh"), "# more\n");
-		const r = gate(root, [lock("scripts/lib/deny.sh", { alive: false })]);
+		const r = gate(root, [buildLock("scripts/lib/deny.sh", { alive: false })]);
 		expect(r.code).toBe(0);
 		expect(r.report).toContain(
 			"not refusing scripts/guard-branch.sh — scripts/lib/deny.sh is dirty and claimed by neighbour-session (GONE)",

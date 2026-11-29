@@ -1225,16 +1225,16 @@ describe("a mod's TypeScript in a fixture (#933)", () => {
 		const modY = ".claude/skills/mod-y";
 		const contractOf = (mod: string, key: string) =>
 			`declare module "claude-code" {\n\tinterface PluginState {\n\t\t"${mod}": {\n\t\t\t${key}: number;\n\t\t};\n\t}\n}\n`;
-		const tree = (yKey: string) => ({
+		const buildModTree = (yKey: string) => ({
 			[`${modDir}/types/index.d.ts`]: contractOf("mod-x", "r"),
 			[`${modY}/.claude-plugin/plugin.json`]: JSON.stringify({ name: "mod-y" }),
 			[`${modY}/types/index.d.ts`]: contractOf("mod-y", yKey),
 		});
-		render(tree("s"), hostTypes);
+		render(buildModTree("s"), hostTypes);
 		expect(
 			fs.readFileSync(path.join(tmp, "out", HOST_CONTRACT), "utf8"),
 		).toContain('"host": {\n\t\t\tr: number;\n\t\t\ts: number;\n\t\t};');
-		expect(() => render(tree("r"), hostTypes)).toThrow(
+		expect(() => render(buildModTree("r"), hostTypes)).toThrow(
 			`${modY}/types/index.d.ts and ${modDir}/types/index.d.ts both declare the state key r`,
 		);
 	});

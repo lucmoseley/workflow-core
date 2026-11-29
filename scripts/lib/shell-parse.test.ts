@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { parseFileAliases } from "./git-alias.js";
 import { fakeTreeClassifier } from "./git-tree-fake.js";
 import { noop } from "./noop.js";
+import { escapeRe } from "./regex-group.js";
 import { Lexer } from "./shell-lexer.js";
 import type {
 	Command,
@@ -25,7 +26,7 @@ import {
 	walkCommands,
 	walkGit,
 } from "./shell-parse.js";
-import { literal, QUOTED } from "./shell-words.js";
+import { literal, QUOTED, SENTINEL_BYTE } from "./shell-words.js";
 
 const braced = (inner: string) => `$\{${inner}}`;
 const DIR = "/fx";
@@ -35,7 +36,7 @@ const ELSEWHERE = `${DIR}/elsewhere`;
 
 const ENV = { CLAUDE_PROJECT_DIR: SHARED };
 
-const ports = (over: Partial<WalkPorts> = {}): WalkPorts => ({
+const buildPorts = (over: Partial<WalkPorts> = {}): WalkPorts => ({
 	cwd: "/start",
 	fallbackCwd: SHARED,
 	vars: {},
@@ -49,7 +50,11 @@ const walkMap = <T>(
 	over: Partial<WalkPorts> = {},
 ): T[] => {
 	const out: T[] = [];
-	walkCommands(parseCommand(command), (cmd) => out.push(fn(cmd)), ports(over));
+	walkCommands(
+		parseCommand(command),
+		(cmd) => out.push(fn(cmd)),
+		buildPorts(over),
+	);
 	return out;
 };
 
@@ -408,7 +413,7 @@ describe("walkCommands", () => {
 			() => {
 				n++;
 			},
-			ports(),
+			buildPorts(),
 		);
 		expect(n).toBe(3);
 	});
@@ -508,10 +513,10 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		walkCommands(
 			parsed,
 			(c) => {
-				walkCommands(parsed, noop, ports());
+				walkCommands(parsed, noop, buildPorts());
 				seen.push(`${c.words[0]}=${c.cwd}`);
 			},
-			ports(),
+			buildPorts(),
 		);
 		expect(seen).toEqual(["cd=/start", "gh=/a", "cd=/a", "gh=/x"]);
 	});
@@ -792,19 +797,58 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 });
 
 describe("escapeShield — one shield for every escape-aware split (#5116)", () => {
-	const { shield, unshield } = escapeShield(";$");
+	const shieldOf = escapeShield(";$");
 
 	it("hides an escaped character of its set and restores it", () => {
-		const shielded = shield("a\\; b; \\$x \\&");
-		expect(shielded).not.toMatch(/\\[;$]/);
-		expect(shielded).toContain("b;");
-		expect(shielded).toContain("\\&");
-		expect(unshield(shielded)).toBe("a\\; b; \\$x \\&");
+		const { text, unshield } = shieldOf("a\\; b; \\$x \\&");
+		expect(text).not.toMatch(/\\[;$]/);
+		expect(text).toContain("b;");
+		expect(text).toContain("\\&");
+		expect(unshield(text)).toBe("a\\; b; \\$x \\&");
 	});
 
-	it("leaves a stand-in no escape holds as it was typed", () => {
-		const raw = "\ue000 \\\\\ue000";
-		expect(unshield(shield(raw))).toBe(raw);
+	it("holds under a stand-in the text lacks, so a typed one comes back as typed (#5920)", () => {
+		const typed = "\\\ue000 \\\ue001";
+		const raw = `\ue000 ${typed} \\;`;
+		const { text, unshield } = shieldOf(raw);
+		expect(text).not.toContain("\\;");
+		expect(text.slice(0, -1)).toBe(`\ue000 ${typed} \\`);
+		expect(unshield(text)).toBe(raw);
+	});
+});
+
+describe("parseCommand — a typed mark byte parses as typed (#5920)", () => {
+	const Neutral = "\x06";
+	const spanToken = new RegExp(
+		`${escapeRe(QUOTED)}[0-9]+${SENTINEL_BYTE}`,
+		"g",
+	);
+	const shapes = [
+		(m: string) => `echo a${m}b${m}; gh y`,
+		(m: string) => `echo \\${m} ${m}( gh y ) && gh z`,
+		(m: string) => `echo "x${m}" ${m}a${m}c${m}; gh y | gh z`,
+		(m: string) => `${m}a gh y\n${m}o gh z`,
+		(m: string) => `echo 'open ${m}`,
+	];
+	it.each([
+		["the span sentinel", "\x01"],
+		["the scope mark", "\x02"],
+		["the & hold", "\x03"],
+		["the | hold", "\x04"],
+		["the operator mark", "\x05"],
+	])("reads %s as any other byte", (_name, mark) => {
+		for (const shape of shapes) {
+			const typed = parseCommand(shape(mark));
+			const plain = parseCommand(shape(Neutral));
+			expect(typed.masked.replace(spanToken, "")).not.toContain(mark);
+			expect(typed.segments.map((s) => asWritten(s, typed.spans))).toEqual(
+				plain.segments.map((s) =>
+					asWritten(s, plain.spans).replaceAll(Neutral, mark),
+				),
+			);
+			expect(typed.joins).toEqual(plain.joins);
+			expect(asWritten(typed.masked, typed.spans)).toBe(shape(mark));
+		}
 	});
 });
 
@@ -1028,7 +1072,7 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 				expect(cmd.runs()).toBe(first);
 				expect(parsed.spans.length).toBe(spans);
 			},
-			ports(),
+			buildPorts(),
 		);
 	});
 });
@@ -1043,7 +1087,7 @@ describe("Command.runs — a -c string's cds stand its commands where the walk w
 			(cmd) => {
 				for (const run of cmd.runs()) out.push(run.dirs());
 			},
-			ports({ cwd: "/h", isDir }),
+			buildPorts({ cwd: "/h", isDir }),
 		);
 		return out;
 	};
@@ -1093,7 +1137,7 @@ describe("Command.redirects — redirections out of the words and into a lookup 
 				for (const r of c.redirects())
 					out += `  ${r.fd} ${r.kind} ${literal(r.target, parsed.spans).text} ${r.path || "<none>"}\n`;
 			},
-			ports({ cwd: from, bareRedirects: bare }),
+			buildPorts({ cwd: from, bareRedirects: bare }),
 		);
 		return out;
 	};
@@ -1258,6 +1302,137 @@ describe("Command.writeTargets — every write spelling the guard tier reads (#1
 	])("reads %s as its write and delete targets", (command, expected) => {
 		expect(targets(command)).toBe(expected);
 	});
+
+	it.each([
+		["tee $'a\\nb'", "/start/a\nb"],
+		["tee 'a\nb'", "/start/a\nb"],
+		["cd 'd\ne' && tee f", "/start/d\ne/f"],
+	])(
+		"keeps %s's target whole across its newline, as tee -a o p keeps each of its own (#5964)",
+		(command, path) => {
+			const rows = walkMap(command, (c) => c.writeTargets()).flat();
+			expect(rows.map((r) => r.path)).toEqual([path]);
+		},
+	);
+
+	it.each([
+		["perl $'-pi' -e 1 f", "write f /start/f\n"],
+		["sed $'-i' s/a/b/ f", "write f /start/f\n"],
+		["sed '-i' s/a/b/ f", "write f /start/f\n"],
+		["tee $'x'", "write x /start/x\n"],
+		['tee $"x"', "write x /start/x\n"],
+		["tee $'\\x41\\047b'", "write A'b /start/A'b\n"],
+		["tee $$'x'", "write $$x <none>\n"],
+		["rm '--' '-x'", "delete -x /start/-x\n"],
+		["git 'restore' f", "write f /start/f\n"],
+		["tee -- '-x'", "write -x /start/-x\n"],
+		["tee -- -x", "write -x /start/-x\n"],
+		["cp '--target-directory=d' f", "write d/f /start/d/f\n"],
+		["cp $'--target-directory=d' f", "write d/f /start/d/f\n"],
+		["d=/etc; cp '--target-directory=$d' f", "write $d/f <none>\n"],
+		["d=/etc; cp $'--target-directory=\\x24d' f", "write $d/f <none>\n"],
+		["HOME=/h; cp '--target-directory=~' f", "write ~/f <none>\n"],
+	])(
+		"reads the quoted words of %s as the shell hands them over (#5951)",
+		(command, expected) => {
+			expect(targets(command)).toBe(expected);
+		},
+	);
+
+	it.each([
+		["sed -i 's|a|c|' sub/f.js", "write sub/f.js /start/sub/f.js\n"],
+		["sed -i.bak s/a/b/ f", "write f /start/f\n"],
+		["sed -ie s/a/b/ f", "write f /start/f\n"],
+		["sed --in-place s/a/b/ f g", "write f /start/f\nwrite g /start/g\n"],
+		["sed --in-pl s/a/b/ f", "write f /start/f\n"],
+		["sed s/a/b/ -i f", "write f /start/f\n"],
+		["sed -i -e s/a/b/ -e s/c/d/ f", "write f /start/f\n"],
+		["sed -n -i -es/a/b/ f", "write f /start/f\n"],
+		["sed -i -f prog.sed f", "write f /start/f\n"],
+		["sed -i --expression=s/a/b/ f", "write f /start/f\n"],
+		["sed -i --expression s/a/b/ f", "write f /start/f\n"],
+		["sed -i --expr=s/a/b/ f", "write f /start/f\n"],
+		["sed -i --fil=p.sed f", "write f /start/f\n"],
+		["sed -i --posix -s s/a/b/ f", "write f /start/f\n"],
+		[
+			"sed -i --unknown-opt s/a/b/ f",
+			"write s/a/b/ /start/s/a/b\nwrite f /start/f\n",
+		],
+		["sed -i -l 80 s/a/b/ f", "write f /start/f\n"],
+		["sed -i -- s/a/b/ -f", "write -f /start/-f\n"],
+		["perl -i -pe 's|a|c|' f", "write f /start/f\n"],
+		["perl -pi -e s/a/b/ f", "write f /start/f\n"],
+		["perl -pie s.pl f", "write f /start/f\n"],
+		["perl -i.bak -n s.pl f", "write f /start/f\n"],
+		["perl -i -Ilib -pe 1 f", "write f /start/f\n"],
+		["perl -i -I lib -pe 1 f", "write f /start/f\n"],
+		["perl -pi -F, -e1 f", "write f /start/f\n"],
+		["perl -pi -Mstrict -e1 f", "write f /start/f\n"],
+		["perl -i -0pe s/a/b/ -e s/c/d/ f", "write f /start/f\n"],
+		["perl -0777pi -e1 f", "write f /start/f\n"],
+		["perl -0x1Fpi -e1 f", "write f /start/f\n"],
+		["perl -lpi -e1 f", "write f /start/f\n"],
+		["perl -d:Trace -pi -e 1 f", "write f /start/f\n"],
+		["perl -dt=Trace -i -pe 1 f", "write f /start/f\n"],
+		["perl -dpi -e 1 f", "write f /start/f\n"],
+		["perl -i -pe 1 f -n", "write f /start/f\nwrite -n /start/-n\n"],
+	])(
+		"reads %s as writing only its file operands, never its program (#5942)",
+		(command, expected) => {
+			expect(targets(command)).toBe(expected);
+		},
+	);
+
+	it.each([
+		"perl -CSDpi -e1 f",
+		"perl -C7pi -e1 f",
+		"perl -Ci -pe 1 f",
+		"perl -Dpi -e1 f",
+	])(
+		"reads %s as no write: -C or -D takes the rest of its bundle, -i included (#5944)",
+		(command) => {
+			expect(targets(command)).toBe("");
+		},
+	);
+
+	it.each(["perl -CSD -i -pe 1 f", "perl -C7 -pi -e1 f", "perl -D -i -pe 1 f"])(
+		"reads %s as writing f once -i stands outside the -C or -D bundle (#5944)",
+		(command) => {
+			expect(targets(command)).toBe("write f /start/f\n");
+		},
+	);
+
+	it.each([
+		"perl -pi -e 1 f",
+		"perl '-pi' -e 1 f",
+		'perl "-pi" -e 1 f',
+		"sed -i s/a/b/ f",
+		"sed '-i' s/a/b/ f",
+	])(
+		"reads %s as writing f: a switch word is judged on its text, quoted or not (#5948)",
+		(command) => {
+			expect(targets(command)).toBe("write f /start/f\n");
+		},
+	);
+
+	it.each([
+		"perl '-CSD -i' -pe 1 f",
+		"perl '-D -i' -pe 1 f",
+		"perl '-F, -pi' -e1 f",
+		"perl '-CSD   -pi' -e1 f",
+	])(
+		"reads %s as writing f: perl's -C, -D or -F ends at a space (#5948)",
+		(command) => {
+			expect(targets(command)).toBe("write f /start/f\n");
+		},
+	);
+
+	it.each(["perl '-D x -i' -pe 1 f", "perl '-D\t-i' -pe 1 f"])(
+		"reads %s as no write: -D reads no later -i unless spaces then a dash precede it (#5948)",
+		(command) => {
+			expect(targets(command)).toBe("");
+		},
+	);
 
 	it("resolves a target through the cwd and the command's own assignments, and leaves an unknown one empty", () => {
 		expect(targets("cd sub && tee x")).toBe("write x /start/sub/x\n");
@@ -1911,7 +2086,7 @@ const walkGitWith = (
 			run.out += `${bracket([call.segment, call.sub, call.tree, ...call.args])}\n`;
 		},
 		{
-			...ports({ fallbackCwd: SHARED, vars: ENV }),
+			...buildPorts({ fallbackCwd: SHARED, vars: ENV }),
 			treeClass,
 			log: (what, detail) => {
 				run.logged.push(what);
@@ -2228,10 +2403,10 @@ describe('walkGit, scope "shared"', () => {
 		walkGit(
 			parsed,
 			(c) => calls.push(bracket([c.sub, c.tree])),
-			{ ...ports(), treeClass, log: () => undefined },
+			{ ...buildPorts(), treeClass, log: () => undefined },
 			{ subs: ["checkout"], noun: "branch move", scope: "shared" },
 		);
-		walkCommands(parsed, (c) => calls.push(bracket(c.words)), ports());
+		walkCommands(parsed, (c) => calls.push(bracket(c.words)), buildPorts());
 		expect(calls).toEqual([
 			`[checkout][${SHARED}]`,
 			"[git][checkout][x]",
@@ -2732,7 +2907,7 @@ describe("path resolution through the git walk", () => {
 					() => {
 						inner = walkGitRun(command, { scope });
 					},
-					{ ...ports(), treeClass, log: () => undefined },
+					{ ...buildPorts(), treeClass, log: () => undefined },
 					{
 						subs: ["checkout"],
 						noun: "branch move",
@@ -2978,7 +3153,7 @@ describe("--empty-unset reads a provably empty target as the cwd (#310, #325)", 
 				() => {
 					inner = walkGitRun(command, { scope });
 				},
-				{ ...ports(), treeClass, log: () => undefined },
+				{ ...buildPorts(), treeClass, log: () => undefined },
 				{
 					subs: ["checkout"],
 					noun: "branch move",

@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { REFILL_STATE_FILE } from "./refill-dir.js";
-import { MIN, NOW, record } from "./refill-loop-fixture";
+import { buildRecord, MIN, NOW } from "./refill-loop-fixture";
 import {
 	batchLaunching,
 	bootResumed,
@@ -23,10 +23,10 @@ import {
 import { loopStateOf } from "./refill-state-testkit";
 
 const launch = (over: Record<string, unknown> = {}) =>
-	loopStateOf({ launches: [record(over)] }).launches[0];
+	loopStateOf({ launches: [buildRecord(over)] }).launches[0];
 
 const FULL: LoopState = loopStateOf({
-	launches: [record()],
+	launches: [buildRecord()],
 	lastTick: { at: NOW, summary: "a tick", skipped: [], idle: null },
 	stopped: { at: NOW, reason: "explicit", detail: "d" },
 	heldAt: NOW - MIN,
@@ -44,6 +44,7 @@ const FULL: LoopState = loopStateOf({
 	},
 	probeBrokenRoots: ["/r"],
 	seatTriedAt: { "/s": NOW },
+	loggedOut: { "/s": NOW - MIN },
 	bootedAt: NOW - 2 * MIN,
 	sameBootRestart: true,
 	bootId: "boot-a",
@@ -61,6 +62,7 @@ const tickOwned = {
 	goalProgress: null,
 	probeBrokenRoots: [],
 	seatTriedAt: {},
+	loggedOut: {},
 	bootedAt: undefined,
 	sameBootRestart: undefined,
 };
@@ -191,7 +193,7 @@ describe("launchRecorded (#4180)", () => {
 });
 
 describe("the tick's writes", () => {
-	const read = loopStateOf({ launches: [record({ jobId: "a" })] });
+	const read = loopStateOf({ launches: [buildRecord({ jobId: "a" })] });
 
 	it("batchLaunching puts the batch and its count on record", () => {
 		const launching = {
@@ -255,10 +257,10 @@ describe("parseState's launch rows", () => {
 	it("drops a malformed row and logs it", () => {
 		const lines: string[] = [];
 		const { launches } = loopStateOf(
-			{ launches: [record(), { jobId: "x" }, null] },
+			{ launches: [buildRecord(), { jobId: "x" }, null] },
 			(l) => lines.push(l),
 		);
-		expect(launches).toEqual([record()]);
+		expect(launches).toEqual([buildRecord()]);
 		expect(lines).toHaveLength(2);
 		expect(lines[0]).toMatch(/dropped a malformed launch row: {"jobId":"x"}/);
 	});
@@ -312,24 +314,28 @@ describe("the state file", () => {
 		const a = launch({ jobId: "a" });
 		updateState(launchRecorded(a), ignore);
 		updateState(runHeld(NOW, "boot-a"), ignore);
-		const toCopy: Transition = (s) => ({
+		const buildToCopy: Transition = (s) => ({
 			...s,
 			launches: s.launches.map((l) => ({ ...l, jobId: "b", copiedFrom: "a" })),
 		});
-		updateState(toCopy, ignore);
+		updateState(buildToCopy, ignore);
 		const rows = fs
 			.readFileSync(path.join(dir, ".refill-jobs.jsonl"), "utf8")
 			.trim()
 			.split("\n")
 			.map((line) => JSON.parse(line));
-		const rowOf = (jobId: string, ended?: boolean) => ({
+		const buildRowOf = (jobId: string, ended?: boolean) => ({
 			at: expect.any(String),
 			repo: a.root,
 			seat: a.seat,
 			jobId,
 			...(ended ? { endedAt: expect.any(String) } : {}),
 		});
-		expect(rows).toEqual([rowOf("a"), rowOf("b"), rowOf("a", true)]);
+		expect(rows).toEqual([
+			buildRowOf("a"),
+			buildRowOf("b"),
+			buildRowOf("a", true),
+		]);
 	});
 
 	it("writes nothing for a transition that changes nothing", () => {

@@ -30,7 +30,7 @@ afterEach(() => {
 	fs.rmSync(home, { recursive: true, force: true });
 });
 
-function crumb(over: Record<string, unknown> = {}) {
+function buildCrumb(over: Record<string, unknown> = {}) {
 	return {
 		outcome: "message",
 		source: "payload",
@@ -42,7 +42,7 @@ function crumb(over: Record<string, unknown> = {}) {
 	};
 }
 
-const blindLine = crumb({
+const blindLine = buildCrumb({
 	outcome: "empty-message",
 	source: null,
 	payloadLen: null,
@@ -104,20 +104,20 @@ const tags = (args: string[] = []) =>
 
 describe("guards that are reading what they judge", () => {
 	it("finds nothing when every invocation took its text off the payload", () => {
-		spread(GUARD, 60, crumb());
-		spread(OTHER, 60, crumb());
+		spread(GUARD, 60, buildCrumb());
+		spread(OTHER, 60, buildCrumb());
 		expect(tags()).toEqual([]);
 	});
 
 	it("says nothing at all under --notify", () => {
-		spread(GUARD, 60, crumb());
+		spread(GUARD, 60, buildCrumb());
 		expect(run(["--notify"]).stdout).toBe("");
 	});
 
 	it("allows the 3.6% of turns that legitimately end with no text (mantahostels#1291)", () => {
-		spread(GUARD, 59, crumb());
+		spread(GUARD, 59, buildCrumb());
 		write(GUARD, "session-quiet", [
-			crumb({ outcome: "empty-message", source: null, payloadLen: null }),
+			buildCrumb({ outcome: "empty-message", source: null, payloadLen: null }),
 		]);
 		expect(tags()).toEqual([]);
 	});
@@ -134,7 +134,7 @@ describe("guards that are reading what they judge", () => {
 });
 
 describe("a guard that has gone blind again (mantahostels#1254)", () => {
-	const blind = crumb({
+	const blind = buildCrumb({
 		outcome: "empty-message",
 		source: null,
 		payloadLen: null,
@@ -163,7 +163,7 @@ describe("a guard that has gone blind again (mantahostels#1254)", () => {
 
 	it("reports a rate far below the defect's own, being far above a healthy one", () => {
 		const lines = Array.from({ length: 60 }, (_, i) =>
-			i < 20 ? blind : crumb(),
+			i < 20 ? blind : buildCrumb(),
 		);
 		write(GUARD, "session-mixed", lines);
 		expect(tags()).toContain("FAIL:BLIND");
@@ -176,7 +176,7 @@ describe("a guard that has gone blind again (mantahostels#1254)", () => {
 
 	it("reports one guard blind while its sibling reads fine", () => {
 		spread(GUARD, 60, blind);
-		spread(OTHER, 30, crumb());
+		spread(OTHER, 30, buildCrumb());
 		const messages = run(["--json"]).env.findings.map((f) => f.message);
 		expect(messages).toHaveLength(1);
 		expect(messages[0]).toContain(GUARD);
@@ -185,17 +185,17 @@ describe("a guard that has gone blind again (mantahostels#1254)", () => {
 
 describe("the routes that say the fix itself is failing (mantahostels#1275, mantahostels#1273)", () => {
 	it("warns when the payload stopped carrying the field and the fallback fired", () => {
-		spread(GUARD, 60, crumb());
+		spread(GUARD, 60, buildCrumb());
 		write(GUARD, "session-fb", [
-			crumb({ source: "transcript", payloadLen: null, transcriptLen: 88 }),
+			buildCrumb({ source: "transcript", payloadLen: null, transcriptLen: 88 }),
 		]);
 		expect(tags()).toContain("WARN:FALLBACK");
 	});
 
 	it("fails IMPOSSIBLE on a payload route that still read an empty message, saying it took text off the payload and citing its ticket", () => {
-		spread(GUARD, 60, crumb());
+		spread(GUARD, 60, buildCrumb());
 		write(GUARD, "session-x", [
-			crumb({ outcome: "empty-message", payloadLen: 0 }),
+			buildCrumb({ outcome: "empty-message", payloadLen: 0 }),
 		]);
 		expect(tags()).toContain("FAIL:IMPOSSIBLE");
 		const finding = run(["--json"]).env.findings.find(
@@ -228,8 +228,8 @@ describe("a guard that has stopped running", () => {
 	const old = new Date(Date.now() - 9 * 86_400_000).toISOString();
 
 	it("reports a guard with a history and nothing inside the window", () => {
-		spread(GUARD, 60, crumb());
-		write(OTHER, "session-old", [crumb({ at: old })]);
+		spread(GUARD, 60, buildCrumb());
+		write(OTHER, "session-old", [buildCrumb({ at: old })]);
 		const finding = run(["--json"]).env.findings.find(
 			(f) => f.tag === "SILENT",
 		);
@@ -237,13 +237,13 @@ describe("a guard that has stopped running", () => {
 	});
 
 	it("says nothing on a machine nobody worked on, where every guard is silent", () => {
-		write(GUARD, "session-old", [crumb({ at: old })]);
-		write(OTHER, "session-old", [crumb({ at: old })]);
+		write(GUARD, "session-old", [buildCrumb({ at: old })]);
+		write(OTHER, "session-old", [buildCrumb({ at: old })]);
 		expect(tags()).toEqual([]);
 	});
 
 	it("widens with --days, so an old sample is judged rather than called silent", () => {
-		write(GUARD, "session-old", [crumb({ at: old })]);
+		write(GUARD, "session-old", [buildCrumb({ at: old })]);
 		expect(tags(["--days", "30"])).toEqual([]);
 	});
 });
@@ -258,7 +258,7 @@ describe("records it must not choke on", () => {
 	});
 
 	it("keeps reading past a torn line, and says it found one", () => {
-		spread(GUARD, 60, crumb());
+		spread(GUARD, 60, buildCrumb());
 		fs.appendFileSync(
 			path.join(crumbs, `.hook-ran-${GUARD}-session-s-0`),
 			'{"guard":"gua',
@@ -269,10 +269,10 @@ describe("records it must not choke on", () => {
 	});
 
 	it("keeps reading past a record zeroed by a crash, and says it found one apart from a torn line (#5775)", () => {
-		spread(GUARD, 60, crumb());
+		spread(GUARD, 60, buildCrumb());
 		fs.appendFileSync(
 			path.join(crumbs, `.hook-ran-${GUARD}-session-s-0`),
-			`\0\0\0${JSON.stringify(crumb())}\n`,
+			`\0\0\0${JSON.stringify(buildCrumb())}\n`,
 		);
 		const { findings } = run(["--json"]).env;
 		const finding = findings.find((f) => f.tag === "ZEROED");
@@ -284,11 +284,11 @@ describe("records it must not choke on", () => {
 	});
 
 	it("treats an undateable line as history, never as evidence about now", () => {
-		spread(GUARD, 60, crumb());
+		spread(GUARD, 60, buildCrumb());
 		spread(
 			GUARD,
 			60,
-			crumb({
+			buildCrumb({
 				outcome: "empty-message",
 				source: null,
 				payloadLen: null,
@@ -327,7 +327,7 @@ describe("records it must not choke on", () => {
 });
 
 describe("what --notify says twice", () => {
-	const blind = crumb({
+	const blind = buildCrumb({
 		outcome: "empty-message",
 		source: null,
 		payloadLen: null,
@@ -340,8 +340,8 @@ describe("what --notify says twice", () => {
 	});
 
 	it("does not re-say a fault whose only change is one more occurrence", () => {
-		spread(GUARD, 60, crumb());
-		const fallback = crumb({
+		spread(GUARD, 60, buildCrumb());
+		const fallback = buildCrumb({
 			source: "transcript",
 			payloadLen: null,
 			transcriptLen: 88,
@@ -412,8 +412,8 @@ describe("the guard name as it sits on disk (mantahostels#2545)", () => {
 	const old = new Date(Date.now() - 9 * 86_400_000).toISOString();
 
 	it("folds a suffixed record onto the guard that wrote it", () => {
-		write(`${GUARD}.js`, "session-old", [crumb({ at: old })]);
-		spread(GUARD, 60, crumb());
+		write(`${GUARD}.js`, "session-old", [buildCrumb({ at: old })]);
+		spread(GUARD, 60, buildCrumb());
 		expect(tags()).toEqual([]);
 	});
 
@@ -427,7 +427,7 @@ describe("the guard name as it sits on disk (mantahostels#2545)", () => {
 
 describe("a guard whose healthy case is finding nothing", () => {
 	const lost = "guard-lost-deny";
-	const found = crumb({ outcome: "no-finding", source: null });
+	const found = buildCrumb({ outcome: "no-finding", source: null });
 
 	it("reads no-finding as a verdict reached, not a verdict missed", () => {
 		spread(lost, 60, found);
@@ -445,7 +445,7 @@ describe("the ceiling guard's stand-down (#1786)", () => {
 		spread(
 			"guard-session-ceiling",
 			60,
-			crumb({ outcome: "inventory-stand-down", source: null }),
+			buildCrumb({ outcome: "inventory-stand-down", source: null }),
 		);
 		expect(tags()).toEqual([]);
 	});
@@ -456,7 +456,7 @@ describe("a breadcrumb swept while the report was reading it", () => {
 		fs.symlinkSync(path.join(crumbs, "gone"), path.join(crumbs, name));
 
 	it("skips it rather than reporting a file it cannot read", () => {
-		spread(GUARD, 60, crumb());
+		spread(GUARD, 60, buildCrumb());
 		dangle(`.hook-ran-${GUARD}-session-swept`);
 		expect(tags()).toEqual([]);
 	});
@@ -469,7 +469,7 @@ describe("a breadcrumb swept while the report was reading it", () => {
 	});
 
 	it("says how many were skipped on a tree with nothing else wrong", () => {
-		spread(GUARD, 60, crumb());
+		spread(GUARD, 60, buildCrumb());
 		dangle(`.hook-ran-${GUARD}-session-swept`);
 		expect(run(["--json"]).env.summary).toMatch(
 			/1 breadcrumb\(s\) fewer than were listed/,
@@ -485,7 +485,7 @@ describe("a breadcrumb swept while the report was reading it", () => {
 	});
 
 	it("still reports a breadcrumb that fails to read for any other reason", () => {
-		spread(GUARD, 60, crumb());
+		spread(GUARD, 60, buildCrumb());
 		const unreadable = path.join(crumbs, `.hook-ran-${GUARD}-session-locked`);
 		fs.mkdirSync(unreadable);
 		expect(tags()).toContain("WARN:UNREADABLE");

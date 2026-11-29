@@ -47,7 +47,7 @@ function writeJob(
 	);
 }
 
-const launchOf = (
+const buildLaunchOf = (
 	seat: string,
 	jobId: string,
 	over: Partial<SeatedLaunch> = {},
@@ -181,7 +181,7 @@ describe("a breaker trial's landing reads (#5300)", () => {
 
 	it("reads a session's commits, none where it made none, and null where its ledger will not read", () => {
 		const repo = repoAt("repo");
-		const l = launchOf(path.join(tmp, "seat"), "j1", { root: repo });
+		const l = buildLaunchOf(path.join(tmp, "seat"), "j1", { root: repo });
 		const read = tickRead(repo);
 		expect(read.commitsOf(l)).toEqual([]);
 		fs.mkdirSync(paths.commitLedger("j1-session", repo), { recursive: true });
@@ -192,7 +192,7 @@ describe("a breaker trial's landing reads (#5300)", () => {
 		const repo = repoAt("repo");
 		const seat = path.join(tmp, "seat");
 		const read = tickRead(repo);
-		const l = launchOf(seat, "j1", { root: repo });
+		const l = buildLaunchOf(seat, "j1", { root: repo });
 		expect(read.queueOf(l)).toEqual({
 			state: "unread",
 			why: "its job record names no worktree",
@@ -251,7 +251,7 @@ describe("a breaker trial's landing reads (#5300)", () => {
 					depth: 2,
 				}),
 			);
-		const l = launchOf(seat, "j1", { root: repo });
+		const l = buildLaunchOf(seat, "j1", { root: repo });
 		return { repo, name, l, push, log, unqueue, batch };
 	}
 
@@ -323,7 +323,7 @@ describe("a breaker trial's landing reads (#5300)", () => {
 			JSON.stringify({ cwd: tree }),
 		);
 		expect(
-			tickRead(repo).queueOf(launchOf(seat, "j1", { root: repo })),
+			tickRead(repo).queueOf(buildLaunchOf(seat, "j1", { root: repo })),
 		).toMatchObject({
 			state: "unread",
 			why: expect.stringMatching(/^its queue ref will not read: .*origin/),
@@ -344,7 +344,7 @@ describe("a checkout's loop sessions (#5289)", () => {
 			const start = LO + i * 20 * 60_000;
 			writeJob(seat, `j${i}`, start);
 			return {
-				...launchOf(seat, `j${i}`),
+				...buildLaunchOf(seat, `j${i}`),
 				prompt: "/implement 1",
 				launchedAt: start,
 				finishedAt: null as number | null,
@@ -368,7 +368,7 @@ describe("a checkout's loop sessions (#5289)", () => {
 	it("counts a job's last row only to the end the record gives it", () => {
 		const seat = path.join(tmp, "seat");
 		writeJob(seat, "killed", HI - 3 * HOUR, { minutes: 0, last: "working" });
-		const l = launchOf(seat, "killed", {
+		const l = buildLaunchOf(seat, "killed", {
 			finishedAt: HI - 3 * HOUR + 10 * 60_000,
 		});
 		recordJobs([], [l], { now: HI, log: ignore });
@@ -379,8 +379,8 @@ describe("a checkout's loop sessions (#5289)", () => {
 		const seat = path.join(tmp, "seat");
 		writeJob(seat, "orig", HI - 2.5 * HOUR, { minutes: 0, last: "working" });
 		writeJob(seat, "copy", HI - 2 * HOUR);
-		const orig = launchOf(seat, "orig", { finishedAt: null });
-		const copy = launchOf(seat, "copy", {
+		const orig = buildLaunchOf(seat, "orig", { finishedAt: null });
+		const copy = buildLaunchOf(seat, "copy", {
 			copiedFrom: "orig",
 			pastSessionIds: ["orig-session"],
 			finishedAt: null,
@@ -404,7 +404,7 @@ describe("a checkout's loop sessions (#5289)", () => {
 			path.join(dir, "timeline.jsonl"),
 			`${row(HI - 2 * HOUR)}\n{"at":1}\n${row(HI - 1.5 * HOUR)}\n`,
 		);
-		const l = launchOf(seat, "j1", {
+		const l = buildLaunchOf(seat, "j1", {
 			finishedAt: HI - 1.5 * HOUR + 10 * 60_000,
 		});
 		expect(hoursOf([l])).toBeCloseTo(0.5 + 10 / 60);
@@ -414,7 +414,7 @@ describe("a checkout's loop sessions (#5289)", () => {
 		const seat = path.join(tmp, "seat");
 		writeJob(seat, "j1", HI - 2 * HOUR);
 		writeJob(seat, "other", HI - 2 * HOUR);
-		const l = launchOf(seat, "j1");
+		const l = buildLaunchOf(seat, "j1");
 		recordJobs(
 			[],
 			[l, { root: "/srv/other", seat, jobId: "other", finishedAt: null }],
@@ -425,7 +425,7 @@ describe("a checkout's loop sessions (#5289)", () => {
 
 	it("counts no hours for a job whose directory is gone", () => {
 		const seat = path.join(tmp, "seat");
-		expect(hoursOf([launchOf(seat, "gone")])).toBe(0);
+		expect(hoursOf([buildLaunchOf(seat, "gone")])).toBe(0);
 	});
 
 	it("counts no hours for a job whose timeline will not stat or read, and names it (#5301)", () => {
@@ -437,7 +437,7 @@ describe("a checkout's loop sessions (#5289)", () => {
 		fs.chmodSync(dir, 0o000);
 		fs.chmodSync(file, 0o000);
 		try {
-			const launches = [launchOf(seat, "j1"), launchOf(seat, "j2")];
+			const launches = [buildLaunchOf(seat, "j1"), buildLaunchOf(seat, "j2")];
 			expect(windowOf(launches)).toMatchObject({
 				workingHours: 0,
 				timelinesUnread: [
@@ -467,7 +467,7 @@ describe("a checkout's loop sessions (#5289)", () => {
 	it("counts the launches alone where the record will not read, and says so", () => {
 		const seat = path.join(tmp, "seat");
 		writeJob(seat, "j1", HI - 2 * HOUR);
-		const l = launchOf(seat, "j1");
+		const l = buildLaunchOf(seat, "j1");
 		fs.mkdirSync(path.join(tmp, "refill", ".refill-jobs.jsonl"));
 		expect(windowOf([l])).toMatchObject({ workingHours: 0.5, jobsRead: false });
 		const read = readThroughput({
@@ -495,7 +495,11 @@ describe("readThroughputWindow", () => {
 				`${row(start)}\n${row(start + 30 * 60_000)}\n`,
 			);
 		}
-		const launch = (jobId: string, launchedAt: number, root = "/srv/dv") => ({
+		const buildLaunch = (
+			jobId: string,
+			launchedAt: number,
+			root = "/srv/dv",
+		) => ({
 			root,
 			issues: [1],
 			jobId,
@@ -504,7 +508,11 @@ describe("readThroughputWindow", () => {
 			finishedAt: launchedAt + HOUR,
 			seat,
 		});
-		const ev = (at: number, event: "open" | "reopen", repo = "/srv/dv") => ({
+		const buildEv = (
+			at: number,
+			event: "open" | "reopen",
+			repo = "/srv/dv",
+		) => ({
 			at: new Date(at).toISOString(),
 			repo,
 			event,
@@ -513,18 +521,18 @@ describe("readThroughputWindow", () => {
 		});
 		appendBreakerEvents(
 			[
-				ev(LO - HOUR, "open"),
-				ev(HI - HOUR, "reopen"),
-				ev(HI - HOUR, "open", "/srv/other"),
+				buildEv(LO - HOUR, "open"),
+				buildEv(HI - HOUR, "reopen"),
+				buildEv(HI - HOUR, "open", "/srv/other"),
 			],
 			{ log: () => undefined, now: () => HI + HOUR },
 		);
 		const [dv] = readThroughputWindow({
 			roots: ["/srv/dv"],
 			launches: [
-				launch("in", HI - 2 * HOUR),
-				launch("before", LO - 3 * HOUR),
-				launch("in", HI - 2 * HOUR, "/srv/other"),
+				buildLaunch("in", HI - 2 * HOUR),
+				buildLaunch("before", LO - 3 * HOUR),
+				buildLaunch("in", HI - 2 * HOUR, "/srv/other"),
 			],
 			lo: LO,
 			hi: HI,
@@ -537,7 +545,7 @@ describe("readThroughputWindow", () => {
 			timelinesUnread: [],
 			gateRuns: null,
 			state: { state: "open", since: HI - HOUR },
-			events: [ev(HI - HOUR, "reopen")],
+			events: [buildEv(HI - HOUR, "reopen")],
 		});
 	});
 });

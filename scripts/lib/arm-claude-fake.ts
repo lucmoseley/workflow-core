@@ -37,7 +37,7 @@ export interface ArmClaudeOptions {
 	stop?: (job: string, n: number) => Outcome | "noJob";
 }
 
-const answer = (status: number, stdout = "", stderr = ""): Answer => ({
+const buildAnswer = (status: number, stdout = "", stderr = ""): Answer => ({
 	status,
 	stdout,
 	stderr,
@@ -45,7 +45,7 @@ const answer = (status: number, stdout = "", stderr = ""): Answer => ({
 
 const recordedStop = (kind: "ok" | "noJob", job: string): Answer => {
 	const r = stops.stops[kind];
-	return answer(
+	return buildAnswer(
 		r.status,
 		r.stdout.replaceAll(r.id, job),
 		r.stderr.replaceAll(r.id, job),
@@ -70,11 +70,11 @@ export function createArmClaudeFake(opts: ArmClaudeOptions = {}) {
 			path: o.env?.PATH,
 		});
 		const outcome = opts.launch?.(launches.length) ?? "ok";
-		if (outcome !== "ok") return answer(1, "", `${outcome.fail}\n`);
+		if (outcome !== "ok") return buildAnswer(1, "", `${outcome.fail}\n`);
 		const job = launchedJob(launches.length);
 		jobs.push(job);
 		const { stdout, stderr } = buildRecordedAnswer(job, "positional");
-		return answer(0, stdout, stderr);
+		return buildAnswer(0, stdout, stderr);
 	};
 
 	const onStop = (job: string) => {
@@ -82,20 +82,20 @@ export function createArmClaudeFake(opts: ArmClaudeOptions = {}) {
 		const outcome = opts.stop?.(job, stopped.length) ?? "ok";
 		if (outcome === "ok" || outcome === "noJob")
 			return recordedStop(outcome, job);
-		return answer(1, "", `${outcome.fail}\n`);
+		return buildAnswer(1, "", `${outcome.fail}\n`);
 	};
 
 	const onVersion = (bin: string) =>
 		opts.silent?.includes(bin)
-			? answer(1)
-			: answer(0, `${FAKE_VERSION} (Claude Code)\n`);
+			? buildAnswer(1)
+			: buildAnswer(0, `${FAKE_VERSION} (Claude Code)\n`);
 
 	const onAuth = (args: string[], o: CallOpts) => {
 		const r = runInProcess(AUTH_STATUS_FAKE, args, {
 			cwd: o.cwd ?? path.parse(process.cwd()).root,
 			env: o.env ?? process.env,
 		});
-		return answer(r.status, r.stdout, r.stderr);
+		return buildAnswer(r.status, r.stdout, r.stderr);
 	};
 
 	const onAgents = (o: CallOpts) => {
@@ -103,7 +103,9 @@ export function createArmClaudeFake(opts: ArmClaudeOptions = {}) {
 		const rows = opts.listing
 			? opts.listing(o.env?.CLAUDE_CONFIG_DIR, listings)
 			: [];
-		return rows === null ? answer(1) : answer(0, JSON.stringify(rows));
+		return rows === null
+			? buildAnswer(1)
+			: buildAnswer(0, JSON.stringify(rows));
 	};
 
 	const spawn = (bin: string, args: string[], o: CallOpts): Answer => {

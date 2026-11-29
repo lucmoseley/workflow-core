@@ -62,7 +62,7 @@ const buildTree = () => buildTreeIn(dir);
 
 const BASELINE = "scripts/instruction-surface-anchors.json";
 
-const baseline = (over: Record<string, unknown> = {}) => ({
+const buildBaseline = (over: Record<string, unknown> = {}) => ({
 	measuredAt: { date: "2026-08-28", census: "#1716", standing: "#1771" },
 	poolFiles: {
 		"CLAUDE.md": 1000,
@@ -90,7 +90,7 @@ const baseline = (over: Record<string, unknown> = {}) => ({
 });
 
 const writeBaseline = (over: Record<string, unknown> = {}) => {
-	write(BASELINE, JSON.stringify(baseline(over), null, "\t"));
+	write(BASELINE, JSON.stringify(buildBaseline(over), null, "\t"));
 	run("--rebaseline", "--no-claim");
 	if (Object.keys(over).length > 0) {
 		const live = JSON.parse(fs.readFileSync(path.join(dir, BASELINE), "utf8"));
@@ -117,9 +117,9 @@ const anchorLibCore = () => {
 	write(
 		BASELINE,
 		JSON.stringify(
-			baseline({
+			buildBaseline({
 				guards: {
-					...baseline().guards,
+					...buildBaseline().guards,
 					[LIB_CORE]: {
 						digest: "",
 						verdict: "at need",
@@ -663,7 +663,7 @@ describe("the behavioural verdicts", () => {
 		write(
 			BASELINE,
 			JSON.stringify(
-				baseline({
+				buildBaseline({
 					guards: {
 						"scripts/guard-one.sh": { digest: "0", verdict: "at need" },
 					},
@@ -687,7 +687,7 @@ describe("the behavioural verdicts", () => {
 			write(
 				BASELINE,
 				JSON.stringify(
-					baseline({
+					buildBaseline({
 						guards: {
 							[jsGuard]: {
 								digest: "",
@@ -776,9 +776,9 @@ describe("the behavioural verdicts", () => {
 			write(
 				BASELINE,
 				JSON.stringify(
-					baseline({
+					buildBaseline({
 						guards: {
-							...baseline().guards,
+							...buildBaseline().guards,
 							[core]: { digest, verdict: "at need", selfSufficient: "yes" },
 						},
 					}),
@@ -822,7 +822,7 @@ describe("the behavioural verdicts", () => {
 			write(
 				BASELINE,
 				JSON.stringify(
-					baseline({
+					buildBaseline({
 						guards: Object.fromEntries(
 							guards.map((rel) => [
 								rel,
@@ -902,9 +902,9 @@ describe("the behavioural verdicts", () => {
 			write(
 				BASELINE,
 				JSON.stringify(
-					baseline({
+					buildBaseline({
 						guards: {
-							...baseline().guards,
+							...buildBaseline().guards,
 							[wrapper]: {
 								digest: "",
 								verdict: "at need",
@@ -1046,9 +1046,9 @@ describe("the behavioural verdicts", () => {
 			write(
 				BASELINE,
 				JSON.stringify(
-					baseline({
+					buildBaseline({
 						guards: {
-							...baseline().guards,
+							...buildBaseline().guards,
 							[core]: {
 								digest: "",
 								verdict: "at need",
@@ -1363,7 +1363,7 @@ describe("reading git rather than the working tree", () => {
 		write(".claude/settings.json", settings({ PreToolUse: 5 }));
 		git("add", "-A");
 		git("commit", "-q", "-m", "self-plugin");
-		write(BASELINE, JSON.stringify(baseline(), null, "\t"));
+		write(BASELINE, JSON.stringify(buildBaseline(), null, "\t"));
 		asCore("--rebaseline", "--no-claim");
 		write("self-plugin/hooks/hooks.json", settings({ PreToolUse: 3, Stop: 1 }));
 		expect(asCore()).not.toMatch(/HOOK-COUNT/);
@@ -1392,7 +1392,7 @@ describe("reading git rather than the working tree", () => {
 		write("scripts/guard-two.sh", "#!/bin/sh\necho reworded\n");
 		git("add", "-A");
 		git("commit", "-q", "-m", "reword");
-		write(BASELINE, JSON.stringify(baseline(), null, "\t"));
+		write(BASELINE, JSON.stringify(buildBaseline(), null, "\t"));
 		run("--rebaseline", "--no-claim", "--at", measuredAt);
 		expect(run().out).toMatch(/GUARD-CHANGED/);
 	});
@@ -1674,7 +1674,7 @@ describe("reading git rather than the working tree", () => {
 			);
 			writeBaseline({
 				guards: {
-					...baseline().guards,
+					...buildBaseline().guards,
 					"scripts/guard-three.js": {
 						digest: "",
 						verdict: "at need",
@@ -1693,6 +1693,101 @@ describe("reading git rather than the working tree", () => {
 			expect(r.out).toMatch(/GUARD-CHANGED\s+scripts\/guard-three\.js/);
 			expect(r.out).toContain(
 				"scripts/guard-three.js (through scripts/lib/three.js)",
+			);
+			expect(r.out).toContain("--rebaseline --only scripts/guard-three.js");
+		});
+
+		it("says nothing where the commit reached a guard's closure but moved no digest (#5955)", () => {
+			write(
+				"scripts/guard-three.js",
+				'const { decide } = require("./lib/three.js");\nrun({ decide });\n',
+			);
+			write(
+				"scripts/lib/three.js",
+				"module.exports = { decide: () => null };\n",
+			);
+			writeBaseline({
+				guards: {
+					...buildBaseline().guards,
+					"scripts/guard-three.js": {
+						digest: "",
+						verdict: "at need",
+						selfSufficient: "yes",
+					},
+				},
+			});
+			run("--rebaseline", "--no-claim");
+			commit("anchor");
+			write("scripts/guard-two.sh", "#!/bin/sh\necho a neighbour reword\n");
+			commit("neighbour");
+			write(
+				"scripts/lib/three.js",
+				"// Decides nothing yet.\nmodule.exports = { decide: () => null };\n",
+			);
+			commit("comment the core");
+			expect(run("--touched-by", "HEAD").out).toMatch(/^OK: /m);
+			write(
+				"scripts/guard-two.sh",
+				"#!/bin/sh\n# A comment.\necho a neighbour reword\n",
+			);
+			commit("comment the stale guard");
+			expect(run("--touched-by", "HEAD").out).toMatch(/^OK: /m);
+			write("scripts/guard-two.sh", "#!/bin/sh\necho reworded\n");
+			write(
+				"scripts/lib/three.js",
+				"// Still decides nothing.\nmodule.exports = { decide: () => null };\n",
+			);
+			commit("reword one, comment the other");
+			const r = run("--touched-by", "HEAD");
+			expect(r.out).toContain("WARN: 1 census row this commit expired");
+			expect(r.out).not.toContain("guard-three.js");
+		});
+
+		it("names a guard a root commit changed, reading no parent from disk (#5955)", () => {
+			writeBaseline();
+			commit("anchor");
+			git("checkout", "-q", "--orphan", "fresh");
+			write("scripts/guard-two.sh", "#!/bin/sh\necho reworded\n");
+			commit("a root commit");
+			const r = run("--touched-by", "HEAD");
+			expect(r.out).toMatch(/GUARD-CHANGED\s+scripts\/guard-two\.sh/);
+		});
+
+		it("names a measured wrapper whose closure the commit changed only deep inside (#5943)", () => {
+			write(
+				"scripts/guard-three.js",
+				'const { decide } = require("./lib/three.js");\nrun({ decide });\n',
+			);
+			write(
+				"scripts/lib/three.js",
+				'const { refusal } = require("./deep.js");\nmodule.exports = { decide: () => refusal() };\n',
+			);
+			write(
+				"scripts/lib/deep.js",
+				'module.exports = { refusal: () => readRuleTextOr("deep", "x") };\n',
+			);
+			write("docs/agents/rules/deep.txt", "Deep.\n");
+			write("docs/agents/rules/deeper.txt", "Deeper.\n");
+			writeBaseline({
+				guards: {
+					...buildBaseline().guards,
+					"scripts/guard-three.js": {
+						digest: "",
+						verdict: "at need",
+						selfSufficient: "yes",
+					},
+				},
+			});
+			run("--rebaseline", "--no-claim");
+			commit("anchor");
+			write(
+				"scripts/lib/deep.js",
+				'module.exports = { refusal: () => readRuleTextOr("deeper", "x") };\n',
+			);
+			commit("print the deeper rule");
+			const r = run("--touched-by", "HEAD");
+			expect(r.out).toContain(
+				"scripts/guard-three.js (through scripts/lib/deep.js)",
 			);
 			expect(r.out).toContain("--rebaseline --only scripts/guard-three.js");
 		});

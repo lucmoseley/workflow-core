@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeTreeClassifier } from "./git-tree-fake.js";
-import { kitContextFake } from "./kit-context-fake";
+import { fakeKitContext } from "./kit-context-fake";
 import {
 	buildPassingRegistry,
 	type Call,
@@ -15,7 +15,7 @@ import {
 	type Registry,
 	writeRegistryStubs,
 } from "./npm-registry-fake";
-import { treePortsFake } from "./tree-ports-fake";
+import { fakeTreePorts } from "./tree-ports-fake";
 
 const { decide } = require("./npm-install.js") as {
 	decide: (command: string, ctx: object) => { deny: string } | null;
@@ -80,10 +80,10 @@ const CASES: {
 ];
 
 function verdictOf(port: Port, pkg: string, answer: Call): string | null {
-	const ctx = kitContextFake({
+	const ctx = fakeKitContext({
 		isDir: () => true,
 		treeClass: fakeTreeClassifier({ "/repo": "shared" }),
-		tree: () => treePortsFake({ "package.json": "{}" }),
+		tree: () => fakeTreePorts({ "package.json": "{}" }),
 		pathExists: () => false,
 		linkTarget: () => null,
 		npmView: () => npmViewAnswer(PASSING),

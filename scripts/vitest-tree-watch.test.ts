@@ -105,7 +105,7 @@ describe("a red run's timing (mantahostels#2182)", () => {
 describe("a red run's failures already red on its base (#3624)", () => {
 	const tree = sandboxTree();
 	const test = "scripts/a.test.ts";
-	const scope = (file: string) => ({
+	const buildScope = (file: string) => ({
 		modulesRun: 1,
 		modulesTotal: 9,
 		tests: 1,
@@ -128,13 +128,13 @@ describe("a red run's failures already red on its base (#3624)", () => {
 				at: "2026-01-01T00:00:00.000Z",
 				treeAtEnd: tree.sha,
 				closure: [test],
-				scope: scope(path.join(sb.repo, test)),
+				scope: buildScope(path.join(sb.repo, test)),
 			},
 			{ root: sb.repo },
 		);
 		fillRunReport({
 			outcome: false,
-			scope: scope(path.join(sb.repo, test)),
+			scope: buildScope(path.join(sb.repo, test)),
 			attestation: { closure: [test], selected: [test], base },
 		});
 

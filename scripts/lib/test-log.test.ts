@@ -143,7 +143,7 @@ describe("a session's record of its finished runs (#1575)", () => {
 		fs.mkdirSync(dirPath(r), { recursive: true });
 		return r;
 	};
-	const run = (log: string, pid: number) => ({
+	const buildRun = (log: string, pid: number) => ({
 		log,
 		pid,
 		startedAt: "2026-10-14T09:00:00.000Z",
@@ -158,9 +158,9 @@ describe("a session's record of its finished runs (#1575)", () => {
 
 	it("reads back every run appended, oldest first, and no other session's", () => {
 		const r = root();
-		expect(recordRun(r, "s1", run("/a.log", 1))).toBe(true);
-		recordRun(r, "s2", run("/b.log", 2));
-		recordRun(r, "s1", run("/c.log", 3));
+		expect(recordRun(r, "s1", buildRun("/a.log", 1))).toBe(true);
+		recordRun(r, "s2", buildRun("/b.log", 2));
+		recordRun(r, "s1", buildRun("/c.log", 3));
 		expect(readRuns(r, "s1").map((x: { log: string }) => x.log)).toEqual([
 			"/a.log",
 			"/c.log",
@@ -170,12 +170,14 @@ describe("a session's record of its finished runs (#1575)", () => {
 	it("skips a malformed line and reads a missing record as none", () => {
 		const r = root();
 		expect(readRuns(r, "s1")).toEqual([]);
-		recordRun(r, "s1", run("/a.log", 1));
+		recordRun(r, "s1", buildRun("/a.log", 1));
 		fs.appendFileSync(runsPath(r, "s1"), '{"log": "/cut\n');
 		expect(readRuns(r, "s1")).toHaveLength(1);
 	});
 
 	it("reports a record it could not write, never throws", () => {
-		expect(recordRun("/does/not/exist", "s1", run("/a.log", 1))).toBe(false);
+		expect(recordRun("/does/not/exist", "s1", buildRun("/a.log", 1))).toBe(
+			false,
+		);
 	});
 });

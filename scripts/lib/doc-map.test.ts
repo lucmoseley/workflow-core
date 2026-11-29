@@ -63,7 +63,6 @@ const {
 	malformedExemptionMarkers,
 	staleExemptionMarkers,
 	parseEntries,
-	parseRegister,
 	duplicateSidecarKeys,
 	unresolvedSectionRefs,
 	PROSE_CAP_WORDS,
@@ -173,7 +172,7 @@ describe("citationMatcher", () => {
 	});
 });
 
-describe("parseRegister", () => {
+describe("the register's rows", () => {
 	const map = [
 		"# Doc map",
 		"",
@@ -197,11 +196,9 @@ describe("parseRegister", () => {
 	].join("\n");
 
 	it("reads each row's paths and its class cell", () => {
-		expect(parseRegister(map)).toEqual([
-			{ paths: ["docs/a.md"], cls: "`free-edit`" },
-			{ paths: ["docs/b.md", "docs/c.md"], cls: "`binary-asset`" },
-			{ paths: ["docs/d.md"], cls: "`derived`" },
-		]);
+		const paths = ["docs/a.md", "docs/b.md", "docs/c.md", "docs/d.md"];
+		expect(registerPaths(map)).toEqual(paths);
+		expect(exemptSet(map, paths)).toEqual(new Set(["docs/b.md", "docs/c.md"]));
 	});
 
 	it("ignores tables outside Section A", () => {
@@ -232,7 +229,7 @@ describe("parseRegister", () => {
 	});
 
 	it("returns no rows where there is no Section A heading", () => {
-		expect(parseRegister("# Doc map\n\n| `docs/a.md` | x | `y` |\n")).toEqual(
+		expect(registerPaths("# Doc map\n\n| `docs/a.md` | x | `y` |\n")).toEqual(
 			[],
 		);
 	});
@@ -327,6 +324,15 @@ process.stdout.write(JSON.stringify(r));`,
 	}
 };
 
+const exemptSet = (
+	text: string,
+	files: string[],
+	sidecar?: Record<string, unknown>,
+) => {
+	const scanned = new Set(scopeIn({ text, files, sidecar }).files);
+	return new Set(files.filter((f) => !scanned.has(f)));
+};
+
 describe("scanScope's class exemptions", () => {
 	it("exempts the binary class and nothing else", () => {
 		const { files, exemptCount } = scopeIn({
@@ -352,16 +358,7 @@ describe("scanScope's class exemptions", () => {
 	});
 });
 
-describe("the class sidecar as parseRegister's class source", () => {
-	const exemptSet = (
-		text: string,
-		files: string[],
-		sidecar?: Record<string, unknown>,
-	) => {
-		const scanned = new Set(scopeIn({ text, files, sidecar }).files);
-		return new Set(files.filter((f) => !scanned.has(f)));
-	};
-
+describe("the class sidecar as the register's class source", () => {
 	it("names the same file the repo-relative SIDECAR_PATH does", () => {
 		const regions = fs.readFileSync("scripts/lib/doc-map-regions.js", "utf8");
 		expect(regions).toContain(`SIDECAR_PATH = "docs/${CLASSES_FILE}"`);
@@ -375,23 +372,28 @@ describe("the class sidecar as parseRegister's class source", () => {
 			"",
 			"## Section B",
 		].join("\n");
-		const [rowFromSidecar] = parseRegister(map, {
-			"docs/a.md": { class: "binary-asset", classQualifier: null },
-		});
-		expect(rowFromSidecar.cls).toBe("binary-asset");
-		expect(parseRegister(map)[0].cls).toBe("`free-edit`");
+		const files = ["docs/a.md"];
+		expect(
+			exemptSet(map, files, {
+				"docs/a.md": { class: "binary-asset", classQualifier: null },
+			}),
+		).toEqual(new Set(files));
+		expect(exemptSet(map, files)).toEqual(new Set());
 	});
 
 	it("keeps a row's own cell where the sidecar does not key it", () => {
 		const map = [
 			"## Section A",
 			"",
-			"| `docs/a.md` | a doc | `free-edit` | Direct |",
+			"| `docs/a.md` | a doc | `binary-asset` | Direct |",
 			"",
 			"## Section B",
 		].join("\n");
-		expect(parseRegister(map, { "docs/b.md": { class: "derived" } })[0].cls) //
-			.toBe("`free-edit`");
+		expect(
+			exemptSet(map, ["docs/a.md"], {
+				"docs/b.md": { class: "free-edit", classQualifier: null },
+			}),
+		).toEqual(new Set(["docs/a.md"]));
 	});
 
 	it("carries a qualifier through, so `includes` still answers the same", () => {
@@ -399,13 +401,13 @@ describe("the class sidecar as parseRegister's class source", () => {
 			"| `docs/a.md` | a doc | `free-edit` | Direct |",
 		]);
 		expect(
-			parseRegister(map, {
+			exemptSet(map, ["docs/a.md"], {
 				"docs/a.md": {
-					class: "source-of-truth",
+					class: "binary-asset",
 					classQualifier: "\u00b7 consumer",
 				},
-			})[0].cls,
-		).toBe("source-of-truth \u00b7 consumer");
+			}),
+		).toEqual(new Set(["docs/a.md"]));
 	});
 
 	it("exempts every file the markdown route did", () => {
@@ -440,7 +442,7 @@ describe("the class sidecar as parseRegister's class source", () => {
 			"",
 			"## Section B",
 		].join("\n");
-		expect(parseRegister(map)[0].cls).not.toBe("`binary-asset`");
+		expect(exemptSet(map, ["docs/a.md"])).toEqual(new Set());
 	});
 
 	it("falls back to the tracked sidecar where none sits beside the map", () => {
@@ -2048,31 +2050,31 @@ describe("the data-file loaders", () => {
 		});
 
 		it("errors on a malformed allowlist, saying what is wrong with it", () => {
-			const entry = (allowlist: unknown) => ({
+			const buildEntry = (allowlist: unknown) => ({
 				B1: {
 					needles: [{ needle: "$18", scanned: true }],
 					allowlist,
 				},
 			});
 			expect(() =>
-				loadSupersededNeedles(fixture(entry([{ path: "docs/a.md" }]))),
+				loadSupersededNeedles(fixture(buildEntry([{ path: "docs/a.md" }]))),
 			).toThrow(/states neither lines nor anchors/);
 			expect(() =>
 				loadSupersededNeedles(
-					fixture(entry([{ path: "docs/a.md", lines: ["L91"] }])),
+					fixture(buildEntry([{ path: "docs/a.md", lines: ["L91"] }])),
 				),
 			).toThrow(/lines is not an array/);
 			expect(() =>
-				loadSupersededNeedles(fixture(entry([{ path: "", lines: [] }]))),
+				loadSupersededNeedles(fixture(buildEntry([{ path: "", lines: [] }]))),
 			).toThrow(/allowlist path/);
 			expect(() =>
 				loadSupersededNeedles(
-					fixture(entry([{ path: "docs/a.md", lines: [0] }])),
+					fixture(buildEntry([{ path: "docs/a.md", lines: [0] }])),
 				),
 			).toThrow(/lines is not an array/);
 			expect(() =>
 				loadSupersededNeedles(
-					fixture(entry([{ path: "docs/a.md", lines: [], note: "x" }])),
+					fixture(buildEntry([{ path: "docs/a.md", lines: [], note: "x" }])),
 				),
 			).toThrow(/unknown field\(s\) note/);
 		});
@@ -2437,28 +2439,28 @@ describe("the data-file loaders", () => {
 		});
 
 		it("errors on a malformed allowlist, saying what is wrong with it", () => {
-			const entry = (allowlist: unknown) => ({
+			const buildEntry = (allowlist: unknown) => ({
 				B1: { phrases: [{ literal: "x y" }], allowlist },
 			});
 			expect(() =>
-				loadRetiredVocabulary(fixture(entry([{ path: "docs/a.md" }]))),
+				loadRetiredVocabulary(fixture(buildEntry([{ path: "docs/a.md" }]))),
 			).toThrow(/states neither lines nor anchors/);
 			expect(() =>
 				loadRetiredVocabulary(
-					fixture(entry([{ path: "docs/a.md", lines: ["L91"] }])),
+					fixture(buildEntry([{ path: "docs/a.md", lines: ["L91"] }])),
 				),
 			).toThrow(/lines is not an array/);
 			expect(() =>
-				loadRetiredVocabulary(fixture(entry([{ path: "", lines: [] }]))),
+				loadRetiredVocabulary(fixture(buildEntry([{ path: "", lines: [] }]))),
 			).toThrow(/allowlist path/);
 			expect(() =>
 				loadRetiredVocabulary(
-					fixture(entry([{ path: "docs/a.md", lines: [0] }])),
+					fixture(buildEntry([{ path: "docs/a.md", lines: [0] }])),
 				),
 			).toThrow(/lines is not an array/);
 			expect(() =>
 				loadRetiredVocabulary(
-					fixture(entry([{ path: "docs/a.md", lines: [], note: "x" }])),
+					fixture(buildEntry([{ path: "docs/a.md", lines: [], note: "x" }])),
 				),
 			).toThrow(/unknown field\(s\) note/);
 		});
@@ -3006,7 +3008,7 @@ describe("the new-entry cap's git readers", () => {
 });
 
 describe("Section A rendering", () => {
-	const entry = (over: Record<string, unknown> = {}) => ({
+	const buildEntry = (over: Record<string, unknown> = {}) => ({
 		section: "Research runs",
 		class: "free-edit",
 		classQualifier: null,
@@ -3046,7 +3048,8 @@ describe("Section A rendering", () => {
 			.find((l: string) => l.startsWith(`| \`${p}\` |`)) ??
 		expect.fail(`no rendered row for ${p}`);
 
-	const defaultRole = (p: string) => renderedRow(p, entry()).split(" | ")[1];
+	const defaultRole = (p: string) =>
+		renderedRow(p, buildEntry()).split(" | ")[1];
 
 	describe("the default Role", () => {
 		it("names a research note by its stem and its directory's kind", () => {
@@ -3089,7 +3092,7 @@ describe("Section A rendering", () => {
 
 	describe("a rendered row", () => {
 		it("defaults Role, Update route and Consumes from the class", () => {
-			expect(renderedRow("docs/research/foo.md", entry())).toBe(
+			expect(renderedRow("docs/research/foo.md", buildEntry())).toBe(
 				"| `docs/research/foo.md` | Foo — research run | " +
 					"`free-edit` | Direct | — |",
 			);
@@ -3099,7 +3102,7 @@ describe("Section A rendering", () => {
 			expect(
 				renderedRow(
 					"docs/research/foo.md",
-					entry({
+					buildEntry({
 						role: "⚠ superseded by bar.md",
 						route: "Never edit — it predates the result",
 						consumes: [
@@ -3126,7 +3129,7 @@ describe("Section A rendering", () => {
 			expect(
 				renderedRow(
 					"docs/brand-assets/*",
-					entry({ class: "binary-asset", role }),
+					buildEntry({ class: "binary-asset", role }),
 				),
 			).toBe(
 				`| \`docs/brand-assets/*\` | ${role} | \`binary-asset\` | Replace the file | — |`,
@@ -3147,7 +3150,7 @@ describe("Section A rendering", () => {
 			expect(
 				renderedRow(
 					"AGENTS.md",
-					entry({
+					buildEntry({
 						class: "source-of-truth",
 						classQualifier: "(for code rules) · consumer (for invariants)",
 					}),
@@ -3160,7 +3163,7 @@ describe("Section A rendering", () => {
 		it("escapes a `|` inside a class qualifier, which §A invites (mantahostels#2507)", () => {
 			const line = renderedRow(
 				"docs/research/foo.md",
-				entry({ classQualifier: "· restates `a | b`" }),
+				buildEntry({ classQualifier: "· restates `a | b`" }),
 			);
 			expect(line).toContain("`a \\| b`");
 			expect(line.split(/(?<!\\)\|/)).toHaveLength(7);
@@ -3169,7 +3172,7 @@ describe("Section A rendering", () => {
 		it("escapes a `|` inside a cell, which would otherwise split the row (mantahostels#1863)", () => {
 			const line = renderedRow(
 				"docs/research/foo.md",
-				entry({ role: "it split pipelines on a bare `|`" }),
+				buildEntry({ role: "it split pipelines on a bare `|`" }),
 			);
 			expect(line).toContain("bare `\\|`");
 			expect(line.split(/(?<!\\)\|/)).toHaveLength(7);
@@ -3178,7 +3181,7 @@ describe("Section A rendering", () => {
 		it("escapes a `\\` before a `|`, which would otherwise unescape the break (#3364)", () => {
 			const line = renderedRow(
 				"docs/research/foo.md",
-				entry({ role: "quotes `a \\| b`" }),
+				buildEntry({ role: "quotes `a \\| b`" }),
 			);
 			expect(line).toContain("`a \\\\\\| b`");
 			expect(line.match(/(?<!\\)(?:\\\\)*\|/g)).toHaveLength(6);
@@ -3188,7 +3191,7 @@ describe("Section A rendering", () => {
 			expect(
 				renderedRow(
 					"docs/research/foo.md",
-					entry({
+					buildEntry({
 						consumes: [
 							{ kind: "path", ref: "scripts/toggle-mode.sh" },
 							{ kind: "glob", ref: "docs/research/*" },
@@ -3209,7 +3212,7 @@ describe("Section A rendering", () => {
 			expect(
 				renderedRow(
 					"docs/research/foo.md",
-					entry({
+					buildEntry({
 						consumes: [
 							{ kind: "path", ref: "a.md", gloss: "the loop it delegates to" },
 							{ kind: "figure", ref: "B7" },
@@ -3222,7 +3225,7 @@ describe("Section A rendering", () => {
 		it("escapes a `|` inside a composed Consumes cell (mantahostels#1863)", () => {
 			const line = renderedRow(
 				"docs/research/foo.md",
-				entry({
+				buildEntry({
 					consumes: [{ kind: "note", ref: "a | b", gloss: "split | here" }],
 				}),
 			);
@@ -3232,20 +3235,20 @@ describe("Section A rendering", () => {
 
 		it("renders a null Consumes as the em dash, as 63 rows rely on", () => {
 			expect(
-				renderedRow("docs/research/foo.md", entry({ consumes: null })),
+				renderedRow("docs/research/foo.md", buildEntry({ consumes: null })),
 			).toMatch(/ \| — \|$/);
 		});
 	});
 
 	describe("pair-scope prefixes (mantahostels#2647)", () => {
-		const cell = (consumes: unknown[]) => ({
+		const buildCell = (consumes: unknown[]) => ({
 			"docs/research/foo.md": { class: "hand-written", consumes },
 		});
 
 		it("accepts a prefix naming the reference immediately before it", () => {
 			expect(
 				pairScopeFaults(
-					cell([
+					buildCell([
 						{ kind: "figure", ref: "B243" },
 						{
 							kind: "issue",
@@ -3259,7 +3262,7 @@ describe("Section A rendering", () => {
 
 		it("reports a prefix naming a reference that is not the one before it", () => {
 			const faults = pairScopeFaults(
-				cell([
+				buildCell([
 					{ kind: "figure", ref: "B243" },
 					{ kind: "issue", ref: "99" },
 					{
@@ -3276,7 +3279,7 @@ describe("Section A rendering", () => {
 
 		it("reports a prefix on the cell's first reference, which has no neighbour", () => {
 			const faults = pairScopeFaults(
-				cell([
+				buildCell([
 					{ kind: "issue", ref: "1564", gloss: "with §B243: nothing precedes" },
 				]),
 			);
@@ -3287,7 +3290,7 @@ describe("Section A rendering", () => {
 		it("compares against the printed form, so a path prefix takes its backticks", () => {
 			expect(
 				pairScopeFaults(
-					cell([
+					buildCell([
 						{ kind: "path", ref: "a.md" },
 						{ kind: "path", ref: "b.md", gloss: "with `a.md`: the pair" },
 					]),
@@ -3295,7 +3298,7 @@ describe("Section A rendering", () => {
 			).toEqual([]);
 			expect(
 				pairScopeFaults(
-					cell([
+					buildCell([
 						{ kind: "figure", ref: "B1" },
 						{ kind: "path", ref: "b.md", gloss: "with `B1`: the pair" },
 					]),
@@ -3306,7 +3309,7 @@ describe("Section A rendering", () => {
 		it("reads prose opening `with ` as prose, not a malformed prefix", () => {
 			expect(
 				pairScopeFaults(
-					cell([
+					buildCell([
 						{ kind: "figure", ref: "B1" },
 						{
 							kind: "path",
@@ -3321,7 +3324,7 @@ describe("Section A rendering", () => {
 		it("leaves an element of an unknown kind to the shape assertion", () => {
 			expect(
 				pairScopeFaults(
-					cell([
+					buildCell([
 						{ kind: "figure", ref: "B1" },
 						{ kind: "card", ref: "x", gloss: "with §B9: the pair" },
 					]),
@@ -3332,7 +3335,7 @@ describe("Section A rendering", () => {
 		it("leaves a plural-worded gloss alone — it carries its own scope", () => {
 			expect(
 				pairScopeFaults(
-					cell([
+					buildCell([
 						{ kind: "issue", ref: "467" },
 						{ kind: "issue", ref: "557", gloss: "the severance rulings" },
 					]),
@@ -3342,7 +3345,7 @@ describe("Section A rendering", () => {
 
 		it("reads the prefix only at the gloss's head, never mid-sentence", () => {
 			const firstFaults = (gloss?: unknown) =>
-				pairScopeFaults(cell([{ kind: "issue", ref: "1564", gloss }]));
+				pairScopeFaults(buildCell([{ kind: "issue", ref: "1564", gloss }]));
 			expect(firstFaults("the rule it works with §B243: not a prefix")).toEqual(
 				[],
 			);
@@ -3365,7 +3368,7 @@ describe("Section A rendering", () => {
 		const tableSection = "Book notes";
 		const tableMap = (rows: string[]) => map(rows, tableSection);
 		const tableEntry = (over: Record<string, unknown> = {}) =>
-			entry({ section: tableSection, ...over });
+			buildEntry({ section: tableSection, ...over });
 
 		it("replaces the table's rows and leaves every other byte alone", () => {
 			const before = tableMap([
@@ -3429,9 +3432,9 @@ describe("Section A rendering", () => {
 		it("leaves a §A carrying no register table untouched", () => {
 			const noTable =
 				"# Doc map\n\n## Section A\n\nprose only\n\n## Section B\n";
-			expect(renderSectionA(noTable, { "docs/research/a.md": entry() })).toBe(
-				noTable,
-			);
+			expect(
+				renderSectionA(noTable, { "docs/research/a.md": buildEntry() }),
+			).toBe(noTable);
 		});
 	});
 
@@ -3439,7 +3442,10 @@ describe("Section A rendering", () => {
 		it("renders paths as a marked list carrying the class once", () => {
 			const out = renderSectionA(
 				map(["| `docs/research/old.md` | long role prose | x | y | z |"]),
-				{ "docs/research/a.md": entry(), "docs/research/b.md": entry() },
+				{
+					"docs/research/a.md": buildEntry(),
+					"docs/research/b.md": buildEntry(),
+				},
 			);
 			expect(out).toContain("<!-- register-list: free-edit -->");
 			expect(out).toContain("- `docs/research/a.md`");
@@ -3451,7 +3457,7 @@ describe("Section A rendering", () => {
 
 		it("drops the role, route and consumes a table row would have carried", () => {
 			const out = renderSectionA(map([]), {
-				"docs/research/a.md": entry({
+				"docs/research/a.md": buildEntry({
 					role: "an abstract nobody looks up",
 					route: "Edit through the research skill",
 					consumes: [{ kind: "issue", ref: "2743" }],
@@ -3463,19 +3469,19 @@ describe("Section A rendering", () => {
 
 		it("is idempotent, so a second generator run makes no diff", () => {
 			const sidecar = {
-				"docs/research/b.md": entry(),
-				"docs/research/a.md": entry(),
+				"docs/research/b.md": buildEntry(),
+				"docs/research/a.md": buildEntry(),
 			};
 			const once = renderSectionA(map([]), sidecar);
 			expect(renderSectionA(once, sidecar)).toBe(once);
 		});
 
 		it("re-renders an already-listed subsection, picking up a new path", () => {
-			const sidecar = { "docs/research/a.md": entry() };
+			const sidecar = { "docs/research/a.md": buildEntry() };
 			const once = renderSectionA(map([]), sidecar);
 			const twice = renderSectionA(once, {
 				...sidecar,
-				"docs/research/b.md": entry(),
+				"docs/research/b.md": buildEntry(),
 			});
 			expect(twice).toContain("- `docs/research/b.md`");
 			expect(twice.match(/<!-- register-list:/g)).toHaveLength(1);
@@ -3484,31 +3490,27 @@ describe("Section A rendering", () => {
 
 		it("falls back to the table where the rows disagree on a class", () => {
 			const out = renderSectionA(map([]), {
-				"docs/research/a.md": entry(),
-				"docs/research/b.md": entry({ class: "hand-written" }),
+				"docs/research/a.md": buildEntry(),
+				"docs/research/b.md": buildEntry({ class: "hand-written" }),
 			});
 			expect(out).toContain(REGISTER_HEADER);
 			expect(out).not.toContain("<!-- register-list:");
 		});
 
-		it("keeps every listed path and its class readable to the parser", () => {
+		it("keeps every listed path readable to the parser", () => {
 			const out = renderSectionA(map([]), {
-				"docs/research/a.md": entry(),
-				"docs/research/b.md": entry(),
+				"docs/research/a.md": buildEntry(),
+				"docs/research/b.md": buildEntry(),
 			});
 			expect(registerPaths(out)).toEqual([
 				"docs/research/a.md",
 				"docs/research/b.md",
 			]);
-			expect(parseRegister(out).map((r: { cls: string }) => r.cls)).toEqual([
-				"free-edit",
-				"free-edit",
-			]);
 		});
 
 		it("keeps a listed binary-asset file exempt from the wording scans", () => {
 			const out = renderSectionA(map([]), {
-				"docs/research/a.md": entry({ class: "binary-asset" }),
+				"docs/research/a.md": buildEntry({ class: "binary-asset" }),
 			});
 			const { files, exemptCount } = scopeIn({
 				text: out,
@@ -3557,8 +3559,8 @@ describe("Section A rendering", () => {
 
 			it("leaves the later subsection's prose, heading and rows standing", () => {
 				const out = renderSectionA(unclosed, {
-					"docs/research/a.md": entry(),
-					"docs/notes/b.md": entry({
+					"docs/research/a.md": buildEntry(),
+					"docs/notes/b.md": buildEntry({
 						section: "Book notes",
 						class: "hand-written",
 					}),
@@ -3590,8 +3592,8 @@ describe("Section A rendering", () => {
 				].join("\n"),
 			);
 			const out = renderSectionA(twoLists, {
-				"docs/research/a.md": entry(),
-				"docs/research/b.md": entry(),
+				"docs/research/a.md": buildEntry(),
+				"docs/research/b.md": buildEntry(),
 			});
 			expect(out.match(/<!-- register-list:/g)).toHaveLength(1);
 			expect(out).toContain("- `docs/research/a.md`");
@@ -3599,10 +3601,12 @@ describe("Section A rendering", () => {
 		});
 
 		it("re-renders a list under a heading no longer in LIST_SECTIONS as a table", () => {
-			const listed = renderSectionA(map([]), { "docs/research/a.md": entry() });
+			const listed = renderSectionA(map([]), {
+				"docs/research/a.md": buildEntry(),
+			});
 			const moved = listed.replace("### Research runs", "### Book notes");
 			const out = renderSectionA(moved, {
-				"docs/research/a.md": entry({ section: "Book notes" }),
+				"docs/research/a.md": buildEntry({ section: "Book notes" }),
 			});
 			expect(out).toContain(REGISTER_HEADER);
 			expect(out).not.toContain("<!-- register-list:");
@@ -3610,8 +3614,8 @@ describe("Section A rendering", () => {
 
 		it("is idempotent on the mixed-class fallback too", () => {
 			const sidecar = {
-				"docs/research/a.md": entry(),
-				"docs/research/b.md": entry({ class: "hand-written" }),
+				"docs/research/a.md": buildEntry(),
+				"docs/research/b.md": buildEntry({ class: "hand-written" }),
 			};
 			const once = renderSectionA(map([]), sidecar);
 			expect(renderSectionA(once, sidecar)).toBe(once);
@@ -3619,7 +3623,7 @@ describe("Section A rendering", () => {
 
 		it("falls back to the table on an empty class, which no marker can carry", () => {
 			const out = renderSectionA(map([]), {
-				"docs/research/a.md": entry({ class: "" }),
+				"docs/research/a.md": buildEntry({ class: "" }),
 			});
 			expect(out).toContain(REGISTER_HEADER);
 			expect(out).not.toContain("<!-- register-list:");
@@ -3642,7 +3646,7 @@ describe("Section A rendering", () => {
 				(_, i) => `w${i}`,
 			).join(" ");
 			expect(
-				overCapRoles({ "docs/research/a.md": entry({ role: over }) }),
+				overCapRoles({ "docs/research/a.md": buildEntry({ role: over }) }),
 			).toEqual([
 				{ path: "docs/research/a.md", words: ROLE_CAP_WORDS + 5, excess: 5 },
 			]);
@@ -3654,8 +3658,8 @@ describe("Section A rendering", () => {
 			);
 			expect(
 				overCapRoles({
-					"docs/research/a.md": entry({ role: at }),
-					"docs/research/b.md": entry(),
+					"docs/research/a.md": buildEntry({ role: at }),
+					"docs/research/b.md": buildEntry(),
 				}),
 			).toEqual([]);
 		});
@@ -3675,27 +3679,27 @@ describe("Section A rendering", () => {
 		};
 
 		it("loads a well-formed sidecar", () => {
-			const f = writeRawSidecar({ "docs/research/a.md": entry() });
+			const f = writeRawSidecar({ "docs/research/a.md": buildEntry() });
 			expect(Object.keys(loadDocClasses(f))).toEqual(["docs/research/a.md"]);
 		});
 
 		it("refuses a class outside the six documented tokens", () => {
 			const f = writeRawSidecar({
-				"docs/research/a.md": entry({ class: "stable" }),
+				"docs/research/a.md": buildEntry({ class: "stable" }),
 			});
 			expect(() => loadDocClasses(f)).toThrow(/not one of/);
 		});
 
 		it("refuses an entry with a key nothing renders", () => {
 			const f = writeRawSidecar({
-				"docs/research/a.md": { ...entry(), authority: "x" },
+				"docs/research/a.md": { ...buildEntry(), authority: "x" },
 			});
 			expect(() => loadDocClasses(f)).toThrow(/authority/);
 		});
 
 		it("refuses an empty section, which would render a headingless row", () => {
 			const f = writeRawSidecar({
-				"docs/research/a.md": entry({ section: "" }),
+				"docs/research/a.md": buildEntry({ section: "" }),
 			});
 			expect(() => loadDocClasses(f)).toThrow(/section/);
 		});
@@ -3704,10 +3708,10 @@ describe("Section A rendering", () => {
 			expect(() =>
 				loadDocClasses(
 					writeRawSidecar({
-						"docs/research/b.md": entry({
+						"docs/research/b.md": buildEntry({
 							consumes: [{ kind: "path", ref: "a.md", gloss: "why" }],
 						}),
-						"docs/research/c.md": entry({ consumes: null }),
+						"docs/research/c.md": buildEntry({ consumes: null }),
 					}),
 				),
 			).not.toThrow();
@@ -3715,7 +3719,7 @@ describe("Section A rendering", () => {
 
 		it("refuses a string, naming the reference list shape it takes", () => {
 			const f = writeRawSidecar({
-				"docs/research/a.md": entry({ consumes: "`b.md` (a gloss)" }),
+				"docs/research/a.md": buildEntry({ consumes: "`b.md` (a gloss)" }),
 			});
 			expect(() => loadDocClasses(f)).toThrow(
 				/takes a list of \{ kind, ref, gloss\? \} references/,
@@ -3724,7 +3728,7 @@ describe("Section A rendering", () => {
 
 		it("refuses a kind outside the six", () => {
 			const f = writeRawSidecar({
-				"docs/research/a.md": entry({
+				"docs/research/a.md": buildEntry({
 					consumes: [{ kind: "card", ref: "a.md" }],
 				}),
 			});
@@ -3733,7 +3737,7 @@ describe("Section A rendering", () => {
 
 		it("refuses a reference carrying a key nothing renders", () => {
 			const f = writeRawSidecar({
-				"docs/research/a.md": entry({
+				"docs/research/a.md": buildEntry({
 					consumes: [{ kind: "path", ref: "a.md", why: "x" }],
 				}),
 			});
@@ -3744,14 +3748,14 @@ describe("Section A rendering", () => {
 			expect(() =>
 				loadDocClasses(
 					writeRawSidecar({
-						"docs/research/a.md": entry({ consumes: [{ kind: "path" }] }),
+						"docs/research/a.md": buildEntry({ consumes: [{ kind: "path" }] }),
 					}),
 				),
 			).toThrow(/ref/);
 			expect(() =>
 				loadDocClasses(
 					writeRawSidecar({
-						"docs/research/a.md": entry({
+						"docs/research/a.md": buildEntry({
 							consumes: [{ kind: "path", ref: "a.md", gloss: "" }],
 						}),
 					}),
@@ -3761,7 +3765,7 @@ describe("Section A rendering", () => {
 
 		it("refuses a `consumes` present but empty", () => {
 			const f = writeRawSidecar({
-				"docs/research/a.md": entry({ consumes: [] }),
+				"docs/research/a.md": buildEntry({ consumes: [] }),
 			});
 			expect(() => loadDocClasses(f)).toThrow(/non-empty array/);
 		});

@@ -58,7 +58,7 @@ type SeatOver = Partial<{
 	scopedBars: ScopedBarOver[];
 }>;
 
-const scopedBar = (
+const buildScopedBar = (
 	model: string,
 	percent: number,
 	over: Partial<ScopedBarOver> = {},
@@ -72,7 +72,11 @@ const scopedBar = (
 	...over,
 });
 
-const seat = (dir: string, sevenDay: number | null, over: SeatOver = {}) => ({
+const buildSeat = (
+	dir: string,
+	sevenDay: number | null,
+	over: SeatOver = {},
+) => ({
 	dir,
 	accountUuid: `acct-${dir.slice(-1)}`,
 	unread: false,
@@ -88,7 +92,7 @@ const seat = (dir: string, sevenDay: number | null, over: SeatOver = {}) => ({
 });
 
 const seat3 = (over: SeatOver = {}) =>
-	seat(".claude3", BASELINE.sevenDay, {
+	buildSeat(".claude3", BASELINE.sevenDay, {
 		accountUuid: "acct-3",
 		resetsAt: BASELINE.resetsAt,
 		fetchedAtMs: BASELINE.fetchedAtMs,
@@ -97,7 +101,7 @@ const seat3 = (over: SeatOver = {}) =>
 
 describe("trialVerdict — what it refuses to honour", () => {
 	it("honours nothing when no trial is declared, and says so without a reason", () => {
-		const t = trialVerdict([seat(".claude", 100)], { state: "none" }, NOW);
+		const t = trialVerdict([buildSeat(".claude", 100)], { state: "none" }, NOW);
 		expect(t).toEqual({ honoured: false, reason: null });
 	});
 
@@ -113,7 +117,7 @@ describe("trialVerdict — what it refuses to honour", () => {
 
 	it("refuses when the declared account is not among the seats read", () => {
 		const t = trialVerdict(
-			[seat(".claude", 100), seat(".claude2", 100)],
+			[buildSeat(".claude", 100), buildSeat(".claude2", 100)],
 			DECL,
 			NOW,
 		);
@@ -123,7 +127,7 @@ describe("trialVerdict — what it refuses to honour", () => {
 
 	it("refuses when the declared directory and account name different seats", () => {
 		const t = trialVerdict(
-			[seat(".claude", 100), seat3({ dir: ".claude9" })],
+			[buildSeat(".claude", 100), seat3({ dir: ".claude9" })],
 			DECL,
 			NOW,
 		);
@@ -137,7 +141,7 @@ describe("trialVerdict — what it refuses to honour", () => {
 describe("trialVerdict — the trigger over the seats the trial leaves live", () => {
 	it("fires when both remaining seats are exhausted, ignoring the excluded one", () => {
 		const t = trialVerdict(
-			[seat(".claude", 100), seat(".claude2", 100), seat3()],
+			[buildSeat(".claude", 100), buildSeat(".claude2", 100), seat3()],
 			DECL,
 			NOW,
 		);
@@ -149,7 +153,7 @@ describe("trialVerdict — the trigger over the seats the trial leaves live", ()
 
 	it("does not fire when one remaining seat still has allowance", () => {
 		const t = trialVerdict(
-			[seat(".claude", 100), seat(".claude2", 40), seat3()],
+			[buildSeat(".claude", 100), buildSeat(".claude2", 40), seat3()],
 			DECL,
 			NOW,
 		);
@@ -159,8 +163,8 @@ describe("trialVerdict — the trigger over the seats the trial leaves live", ()
 	it("does not fire when the earliest remaining reset is inside the 24h wait", () => {
 		const t = trialVerdict(
 			[
-				seat(".claude", 100, { resetsAt: NEAR }),
-				seat(".claude2", 100),
+				buildSeat(".claude", 100, { resetsAt: NEAR }),
+				buildSeat(".claude2", 100),
 				seat3(),
 			],
 			DECL,
@@ -172,7 +176,7 @@ describe("trialVerdict — the trigger over the seats the trial leaves live", ()
 
 	it("keeps the excluded seat EXCLUDED and never recast as unread (mantahostels#1742)", () => {
 		const t = trialVerdict(
-			[seat(".claude", 100), seat(".claude2", 100), seat3()],
+			[buildSeat(".claude", 100), buildSeat(".claude2", 100), seat3()],
 			DECL,
 			NOW,
 		);
@@ -186,8 +190,8 @@ describe("trialVerdict — the trigger over the seats the trial leaves live", ()
 	it("still lets an UNREAD remaining seat block the fire, recording that the panel is needed (mantahostels#1742)", () => {
 		const t = trialVerdict(
 			[
-				seat(".claude", 100),
-				seat(".claude2", null, { unread: true, accountUuid: null }),
+				buildSeat(".claude", 100),
+				buildSeat(".claude2", null, { unread: true, accountUuid: null }),
 				seat3(),
 			],
 			DECL,
@@ -199,22 +203,27 @@ describe("trialVerdict — the trigger over the seats the trial leaves live", ()
 
 	it("would fire on a seat 3 the trial did not exclude — the blindness mantahostels#2835 opened on", () => {
 		const t = trialVerdict(
-			[seat(".claude", 100), seat(".claude2", 100), seat3()],
+			[buildSeat(".claude", 100), buildSeat(".claude2", 100), seat3()],
 			DECL,
 			NOW,
 		);
 		const { verdict } = require("./seat-utilisation.js");
 		expect(
-			verdict([seat(".claude", 100), seat(".claude2", 100), seat3()], NOW)
-				.fired,
+			verdict(
+				[buildSeat(".claude", 100), buildSeat(".claude2", 100), seat3()],
+				NOW,
+			).fired,
 		).toBe(false);
 		expect(t.verdict.fired).toBe(true);
 	});
 });
 
 const seat3Use = (excluded: ReturnType<typeof seat3>) =>
-	trialVerdict([seat(".claude", 40), seat(".claude2", 40), excluded], DECL, NOW)
-		.use;
+	trialVerdict(
+		[buildSeat(".claude", 40), buildSeat(".claude2", 40), excluded],
+		DECL,
+		NOW,
+	).use;
 
 describe("the trial's read of seat 3's use — void, annotate, or clean (mantahostels#2848 Q3)", () => {
 	it("is clean where seat 3's cache has not moved at all", () => {
@@ -269,7 +278,7 @@ describe("the trial's read of seat 3's use — void, annotate, or clean (mantaho
 	});
 });
 
-const row = (at: string, a: number, b: number, three: SeatOver = {}) => ({
+const buildRow = (at: string, a: number, b: number, three: SeatOver = {}) => ({
 	at,
 	seats: [
 		{ dir: ".claude", accountUuid: "acct-", sevenDay: a, resetsAt: FAR },
@@ -289,8 +298,8 @@ describe("trialReview — the fortnight read back off the daily series", () => {
 	it("passes a fortnight in which the condition never held", () => {
 		const r = trialReview(
 			[
-				row("2026-09-11T00:00:00Z", 40, 50),
-				row("2026-09-20T00:00:00Z", 90, 20),
+				buildRow("2026-09-11T00:00:00Z", 40, 50),
+				buildRow("2026-09-20T00:00:00Z", 90, 20),
 			],
 			DECL,
 		);
@@ -301,8 +310,8 @@ describe("trialReview — the fortnight read back off the daily series", () => {
 	it("fails on a fire the live session start missed, recording the missed fire", () => {
 		const r = trialReview(
 			[
-				row("2026-09-11T00:00:00Z", 40, 50),
-				row("2026-09-14T00:00:00Z", 100, 100),
+				buildRow("2026-09-11T00:00:00Z", 40, 50),
+				buildRow("2026-09-14T00:00:00Z", 100, 100),
 			],
 			DECL,
 		);
@@ -313,7 +322,7 @@ describe("trialReview — the fortnight read back off the daily series", () => {
 
 	it("VOIDS ahead of a fire, because a used seat 3 makes the fire unreadable", () => {
 		const r = trialReview(
-			[row("2026-09-14T00:00:00Z", 100, 100, { sevenDay: 70 })],
+			[buildRow("2026-09-14T00:00:00Z", 100, 100, { sevenDay: 70 })],
 			DECL,
 		);
 		expect(r.kind).toBe("void");
@@ -323,8 +332,8 @@ describe("trialReview — the fortnight read back off the daily series", () => {
 	it("ignores rows outside the declared window, and calls that UNMEASURED", () => {
 		const r = trialReview(
 			[
-				row("2026-09-01T00:00:00Z", 100, 100),
-				row("2026-09-30T00:00:00Z", 100, 100),
+				buildRow("2026-09-01T00:00:00Z", 100, 100),
+				buildRow("2026-09-30T00:00:00Z", 100, 100),
 			],
 			DECL,
 		);
@@ -347,8 +356,8 @@ describe("trialReview — the fortnight read back off the daily series", () => {
 	it("reports readHistory()'s dropped-line count under droppedLines (mantahostels#2871)", () => {
 		const rows = Object.assign(
 			[
-				row("2026-09-11T00:00:00Z", 40, 50),
-				row("2026-09-20T00:00:00Z", 90, 20),
+				buildRow("2026-09-11T00:00:00Z", 40, 50),
+				buildRow("2026-09-20T00:00:00Z", 90, 20),
 			],
 			{ dropped: 3 },
 		);
@@ -358,8 +367,8 @@ describe("trialReview — the fortnight read back off the daily series", () => {
 	it("reports readHistory()'s zeroed-record count under zeroedRecords, apart from droppedLines (#5775)", () => {
 		const rows = Object.assign(
 			[
-				row("2026-09-11T00:00:00Z", 40, 50),
-				row("2026-09-20T00:00:00Z", 90, 20),
+				buildRow("2026-09-11T00:00:00Z", 40, 50),
+				buildRow("2026-09-20T00:00:00Z", 90, 20),
 			],
 			{ dropped: 0, zeroed: 2 },
 		);
@@ -372,8 +381,8 @@ describe("trialReview — the fortnight read back off the daily series", () => {
 		expect(
 			trialReview(
 				[
-					row("2026-09-11T00:00:00Z", 40, 50),
-					row("2026-09-20T00:00:00Z", 90, 20),
+					buildRow("2026-09-11T00:00:00Z", 40, 50),
+					buildRow("2026-09-20T00:00:00Z", 90, 20),
 				],
 				DECL,
 			).droppedLines,
@@ -443,7 +452,7 @@ describe("trialVerdict's basis refusal, and trialReview's gap and annotation han
 			],
 		};
 		const t = trialVerdict(
-			[seat(".claude", 100), seat(".claude2", 100), seat3()],
+			[buildSeat(".claude", 100), buildSeat(".claude2", 100), seat3()],
 			partial,
 			NOW,
 		);
@@ -452,14 +461,14 @@ describe("trialVerdict's basis refusal, and trialReview's gap and annotation han
 	});
 
 	it("measures the largest gap from both edges, not just between readings", () => {
-		const r = trialReview([row("2026-09-12T21:00:00Z", 40, 40)], DECL);
+		const r = trialReview([buildRow("2026-09-12T21:00:00Z", 40, 40)], DECL);
 		expect(Math.round(r.largestGapHours)).toBe(288);
 	});
 
 	it("reports annotations without letting them change the verdict", () => {
 		const r = trialReview(
 			[
-				row("2026-09-12T00:00:00Z", 40, 40, {
+				buildRow("2026-09-12T00:00:00Z", 40, 40, {
 					fetchedAt: "2026-09-12T00:00:00Z",
 				}),
 			],
@@ -473,8 +482,8 @@ describe("trialVerdict's basis refusal, and trialReview's gap and annotation han
 describe("scopedVerdict — #298's second state (#304)", () => {
 	it("fires a model only when every readable seat's bar for it is over ceiling", () => {
 		const seats = [
-			seat(".claude", 16, { scopedBars: [scopedBar("Fable", 100)] }),
-			seat(".claude2", 20, { scopedBars: [scopedBar("Fable", 100)] }),
+			buildSeat(".claude", 16, { scopedBars: [buildScopedBar("Fable", 100)] }),
+			buildSeat(".claude2", 20, { scopedBars: [buildScopedBar("Fable", 100)] }),
 		];
 		const sx = scopedVerdict(seats);
 		expect(sx.fired).toBe(true);
@@ -485,24 +494,24 @@ describe("scopedVerdict — #298's second state (#304)", () => {
 
 	it("never fires while any seat's bar for that model still has headroom", () => {
 		const seats = [
-			seat(".claude", 16, { scopedBars: [scopedBar("Fable", 100)] }),
-			seat(".claude2", 20, { scopedBars: [scopedBar("Fable", 12)] }),
+			buildSeat(".claude", 16, { scopedBars: [buildScopedBar("Fable", 100)] }),
+			buildSeat(".claude2", 20, { scopedBars: [buildScopedBar("Fable", 12)] }),
 		];
 		expect(scopedVerdict(seats).fired).toBe(false);
 	});
 
 	it("vetoes a model a readable seat carries no bar for at all, rather than treating it as spent or as headroom", () => {
 		const seats = [
-			seat(".claude", 16, { scopedBars: [scopedBar("Fable", 100)] }),
-			seat(".claude2", 20, { scopedBars: [] }),
+			buildSeat(".claude", 16, { scopedBars: [buildScopedBar("Fable", 100)] }),
+			buildSeat(".claude2", 20, { scopedBars: [] }),
 		];
 		expect(scopedVerdict(seats).fired).toBe(false);
 	});
 
 	it("holds the fire in total silence on a whole-cache-unread seat, mirroring verdict()'s own split", () => {
 		const seats = [
-			seat(".claude", 16, { scopedBars: [scopedBar("Fable", 100)] }),
-			{ ...seat(".claude2", null), unread: true },
+			buildSeat(".claude", 16, { scopedBars: [buildScopedBar("Fable", 100)] }),
+			{ ...buildSeat(".claude2", null), unread: true },
 		];
 		const sx = scopedVerdict(seats);
 		expect(sx.fired).toBe(false);
@@ -512,8 +521,10 @@ describe("scopedVerdict — #298's second state (#304)", () => {
 
 	it("reads a cache with no numeric seven-day figure as unread too, exactly as verdict() does", () => {
 		const seats = [
-			seat(".claude", 16, { scopedBars: [scopedBar("Fable", 100)] }),
-			seat(".claude2", null, { scopedBars: [scopedBar("Fable", 100)] }),
+			buildSeat(".claude", 16, { scopedBars: [buildScopedBar("Fable", 100)] }),
+			buildSeat(".claude2", null, {
+				scopedBars: [buildScopedBar("Fable", 100)],
+			}),
 		];
 		const sx = scopedVerdict(seats);
 		expect(sx.fired).toBe(false);
@@ -522,11 +533,11 @@ describe("scopedVerdict — #298's second state (#304)", () => {
 
 	it("handles N bars: two models, only the fully-exhausted one fires", () => {
 		const seats = [
-			seat(".claude", 50, {
-				scopedBars: [scopedBar("Fable", 100), scopedBar("Opus", 40)],
+			buildSeat(".claude", 50, {
+				scopedBars: [buildScopedBar("Fable", 100), buildScopedBar("Opus", 40)],
 			}),
-			seat(".claude2", 50, {
-				scopedBars: [scopedBar("Fable", 100), scopedBar("Opus", 30)],
+			buildSeat(".claude2", 50, {
+				scopedBars: [buildScopedBar("Fable", 100), buildScopedBar("Opus", 30)],
 			}),
 		];
 		const sx = scopedVerdict(seats);
@@ -538,8 +549,8 @@ describe("scopedVerdict — #298's second state (#304)", () => {
 	it("never touches the ordinary verdict's fired, allExhausted or panelNeeded", () => {
 		const { verdict } = require("./seat-utilisation.js");
 		const seats = [
-			seat(".claude", 16, { scopedBars: [scopedBar("Fable", 100)] }),
-			seat(".claude2", 20, { scopedBars: [scopedBar("Fable", 100)] }),
+			buildSeat(".claude", 16, { scopedBars: [buildScopedBar("Fable", 100)] }),
+			buildSeat(".claude2", 20, { scopedBars: [buildScopedBar("Fable", 100)] }),
 		];
 		const v = verdict(seats, NOW);
 		expect(v.fired).toBe(false);

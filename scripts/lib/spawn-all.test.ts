@@ -11,7 +11,7 @@ afterEach(() => {
 		fs.rmSync(d, { recursive: true, force: true });
 });
 
-const node = (script: string) => ({
+const buildNode = (script: string) => ({
 	file: process.execPath,
 	args: ["-e", script],
 });
@@ -39,12 +39,14 @@ describe("spawnAllSync (#4297)", () => {
 		() => {
 			const dir = markDir();
 			const r = spawnAllSync([
-				node(`${markThenWait(dir, "first", 2)}\nprocess.stdout.write("first")`),
-				node(
+				buildNode(
+					`${markThenWait(dir, "first", 2)}\nprocess.stdout.write("first")`,
+				),
+				buildNode(
 					`${markThenWait(dir, "second", 1)}\nprocess.stderr.write("why"); process.exit(3)`,
 				),
 				{
-					...node(`process.stdout.write(process.env.SIDE ?? "unset")`),
+					...buildNode(`process.stdout.write(process.env.SIDE ?? "unset")`),
 					env: { ...process.env, SIDE: "baseline" },
 				},
 			]);
@@ -69,8 +71,8 @@ describe("spawnAllSync (#4297)", () => {
 		() => {
 			const dir = markDir();
 			const r = spawnAllSync([
-				node(markThenWait(dir, "a", 2)),
-				node(markThenWait(dir, "b", 2)),
+				buildNode(markThenWait(dir, "a", 2)),
+				buildNode(markThenWait(dir, "b", 2)),
 			]);
 			expect(r.map((x) => x.status)).toEqual([0, 0]);
 		},

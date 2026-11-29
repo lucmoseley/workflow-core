@@ -47,7 +47,7 @@ const echoGuard = () =>
 const sentPayload = (stdout: string) =>
 	JSON.parse(stdout.split("=== guard-branch.sh ===\n")[1].split("\nexit ")[0]);
 
-const killed = (over: object = {}) => ({
+const buildKilled = (over: object = {}) => ({
 	type: "attachment",
 	timestamp: "2026-08-31T07:02:03.606Z",
 	attachment: {
@@ -145,7 +145,7 @@ describe("what it reports", () => {
 		guardFile("guard-branch.sh", true);
 		const file = transcript([
 			fileCall("git worktree add /tmp/w", "toolu_A"),
-			killed(),
+			buildKilled(),
 		]);
 
 		const r = run();
@@ -163,7 +163,7 @@ describe("what it reports", () => {
 
 	it("says the list may be short where a line of the transcript would not parse — mantahostels#3311", () => {
 		guardFile("guard-branch.sh", true);
-		const file = transcript([fileCall("git push", "toolu_A"), killed()]);
+		const file = transcript([fileCall("git push", "toolu_A"), buildKilled()]);
 		halfWritten(file);
 
 		const r = run();
@@ -176,7 +176,7 @@ describe("what it reports", () => {
 
 	it("says the list may be short where a crash zeroed a record of the transcript, apart from a line that would not parse (#5775)", () => {
 		guardFile("guard-branch.sh", true);
-		const file = transcript([fileCall("git push", "toolu_A"), killed()]);
+		const file = transcript([fileCall("git push", "toolu_A"), buildKilled()]);
 		fs.appendFileSync(file, "\0\0\0\0\n");
 
 		const r = run();
@@ -190,7 +190,7 @@ describe("what it reports", () => {
 
 	it("says nothing about skipped lines where the transcript parsed whole", () => {
 		guardFile("guard-branch.sh", true);
-		transcript([fileCall("git push", "toolu_A"), killed()]);
+		transcript([fileCall("git push", "toolu_A"), buildKilled()]);
 
 		const r = run();
 
@@ -202,7 +202,7 @@ describe("what it reports", () => {
 		guardFile("guard-branch.sh", true);
 		transcript([
 			fileCall("git push", "toolu_A"),
-			killed({
+			buildKilled({
 				type: "hook_non_blocking_error",
 				exitCode: 126,
 				durationMs: 12,
@@ -222,8 +222,8 @@ describe("what it reports", () => {
 		guardFile("guard-commit-form.sh", true);
 		transcript([
 			fileCall("git commit -m x", "toolu_A"),
-			killed(),
-			killed({
+			buildKilled(),
+			buildKilled({
 				command: "$CLAUDE_PROJECT_DIR/scripts/guard-commit-form.sh",
 			}),
 		]);
@@ -270,7 +270,10 @@ describe("whether the loss was worth a turn", () => {
 
 	const lost = (guard: string, id: string) => [
 		fileCall("git push", id),
-		killed({ toolUseID: id, command: `$CLAUDE_PROJECT_DIR/scripts/${guard}` }),
+		buildKilled({
+			toolUseID: id,
+			command: `$CLAUDE_PROJECT_DIR/scripts/${guard}`,
+		}),
 	];
 
 	it("prices a guard that has never denied, and says so in the summary", () => {
@@ -318,7 +321,7 @@ describe("whether the loss was worth a turn", () => {
 		guardFile("guard-invented-today.sh", true);
 		transcript([
 			fileCall("git push", "toolu_A"),
-			killed({
+			buildKilled({
 				command: "$CLAUDE_PROJECT_DIR/scripts/guard-invented-today.sh",
 			}),
 		]);
@@ -349,7 +352,7 @@ describe("whether the loss was worth a turn", () => {
 
 	it("dates the figures and names what they were priced against", () => {
 		guardFile("guard-branch.sh", true);
-		transcript([fileCall("git worktree add /tmp/w", "toolu_A"), killed()]);
+		transcript([fileCall("git worktree add /tmp/w", "toolu_A"), buildKilled()]);
 
 		const r = run();
 
@@ -383,7 +386,7 @@ describe("a killed dispatcher call, priced as the cores it admitted — #3272", 
 	) => {
 		transcript([
 			buildToolCall(call.name, call.input, "toolu_A"),
-			killed({ command: "$CLAUDE_PROJECT_DIR/scripts/guard-dispatch.js" }),
+			buildKilled({ command: "$CLAUDE_PROJECT_DIR/scripts/guard-dispatch.js" }),
 		]);
 		const table = path.join(dir, "deny-rates.json");
 		fs.writeFileSync(
@@ -400,7 +403,7 @@ describe("a killed dispatcher call, priced as the cores it admitted — #3272", 
 		return run({ env: { WFC_SCRIPT_ROOT: repo, WFC_DENY_RATES: table } });
 	};
 
-	const zeroed = (over: Record<string, number> = {}) => ({
+	const buildZeroed = (over: Record<string, number> = {}) => ({
 		...Object.fromEntries(admitted.map((c) => [c, 0])),
 		...over,
 	});
@@ -415,7 +418,7 @@ describe("a killed dispatcher call, priced as the cores it admitted — #3272", 
 	});
 
 	it("prices each admitted core, never the dispatcher as unknown", () => {
-		const r = lostDispatch(close, zeroed({ "guard-issue-close": 0.0233 }));
+		const r = lostDispatch(close, buildZeroed({ "guard-issue-close": 0.0233 }));
 
 		expect(r.blocked).toBe(true);
 		expect(r.reason).toContain("guard-dispatch.js — lost on");
@@ -431,7 +434,7 @@ describe("a killed dispatcher call, priced as the cores it admitted — #3272", 
 	it("chases a call whose cores together clear the cut, though none does alone", () => {
 		const r = lostDispatch(
 			close,
-			zeroed({ "guard-issue-close": 0.6, "guard-issue-body": 0.6 }),
+			buildZeroed({ "guard-issue-close": 0.6, "guard-issue-body": 0.6 }),
 		);
 
 		expect(r.reason).toContain("guard-issue-close: denies 0.6% of calls");
@@ -456,14 +459,14 @@ describe("a killed dispatcher call, priced as the cores it admitted — #3272", 
 			JSON.stringify({ disabled: admitted }),
 		);
 
-		const r = lostDispatch(close, zeroed());
+		const r = lostDispatch(close, buildZeroed());
 
 		expect(r.blocked).toBe(false);
 	});
 
 	it("says which cores ran is unknown where the call is gone from the transcript", () => {
 		transcript([
-			killed({ command: "$CLAUDE_PROJECT_DIR/scripts/guard-dispatch.js" }),
+			buildKilled({ command: "$CLAUDE_PROJECT_DIR/scripts/guard-dispatch.js" }),
 		]);
 
 		const r = run({ env: { WFC_SCRIPT_ROOT: repo } });
@@ -495,7 +498,7 @@ describe("what it stays silent on", () => {
 		guardFile("check-issue-labels.js", false);
 		transcript([
 			fileCall("ls", "toolu_A"),
-			killed({
+			buildKilled({
 				command:
 					'command -v node >/dev/null 2>&1 && node "$CLAUDE_PROJECT_DIR"/scripts/check-issue-labels.js --notify || true',
 			}),
@@ -509,7 +512,7 @@ describe("what it stays silent on", () => {
 		guardFile("guard-branch.sh", true);
 		transcript([
 			fileCall("ls", "toolu_A"),
-			killed({ hookEvent: "Stop", hookName: "Stop" }),
+			buildKilled({ hookEvent: "Stop", hookName: "Stop" }),
 		]);
 
 		expect(run().blocked).toBe(false);
@@ -519,7 +522,7 @@ describe("what it stays silent on", () => {
 		guardFile("guard-lost-deny.js", true);
 		transcript([
 			fileCall("ls", "toolu_A"),
-			killed({
+			buildKilled({
 				hookEvent: "Stop",
 				hookName: "Stop",
 				command:
@@ -531,7 +534,7 @@ describe("what it stays silent on", () => {
 	});
 
 	it("says nothing where the guard file is not there to be read", () => {
-		transcript([fileCall("ls", "toolu_A"), killed()]);
+		transcript([fileCall("ls", "toolu_A"), buildKilled()]);
 
 		expect(run().blocked).toBe(false);
 	});
@@ -545,7 +548,7 @@ describe("what it stays silent on", () => {
 
 	it("crumbs the loss but does not block while another Stop hook has blocked", () => {
 		guardFile("guard-branch.sh", true);
-		transcript([fileCall("ls", "toolu_A"), killed()]);
+		transcript([fileCall("ls", "toolu_A"), buildKilled()]);
 
 		const r = run({ payload: { stop_hook_active: true } });
 
@@ -583,7 +586,7 @@ describe("the deny-capable set", () => {
 		transcript([
 			fileCall("ls", "toolu_A"),
 			...rows.map((r) =>
-				killed({ command: `$CLAUDE_PROJECT_DIR/scripts/${r.guard}` }),
+				buildKilled({ command: `$CLAUDE_PROJECT_DIR/scripts/${r.guard}` }),
 			),
 		]);
 
@@ -602,7 +605,7 @@ describe("the deny-capable set", () => {
 	it("counts the real dispatcher, whose file-claim core refuses through the arbiter — #1815", () => {
 		transcript([
 			fileCall("ls", "toolu_A"),
-			killed({
+			buildKilled({
 				hookName: "PreToolUse:Write",
 				command: "$CLAUDE_PROJECT_DIR/scripts/guard-dispatch.js",
 			}),
@@ -617,7 +620,7 @@ describe("the deny-capable set", () => {
 		guardFile("guard-invented-today.sh", true);
 		transcript([
 			fileCall("ls", "toolu_A"),
-			killed({
+			buildKilled({
 				command: "$CLAUDE_PROJECT_DIR/scripts/guard-invented-today.sh",
 			}),
 		]);
@@ -632,7 +635,7 @@ describe("the deny-capable set", () => {
 		);
 		transcript([
 			fileCall("ls", "toolu_A"),
-			killed({ command: "$CLAUDE_PROJECT_DIR/scripts/../outside.sh" }),
+			buildKilled({ command: "$CLAUDE_PROJECT_DIR/scripts/../outside.sh" }),
 		]);
 
 		expect(run().blocked).toBe(false);
@@ -642,7 +645,7 @@ describe("the deny-capable set", () => {
 describe("the dedupe", () => {
 	const oneLoss = () => {
 		guardFile("guard-branch.sh", true);
-		transcript([fileCall("ls", "toolu_A"), killed()]);
+		transcript([fileCall("ls", "toolu_A"), buildKilled()]);
 	};
 
 	it("names each tool call once and never again", () => {
@@ -676,7 +679,7 @@ describe("the dedupe", () => {
 			path.join(dir, `${sid}.jsonl`),
 			`${[
 				JSON.stringify(fileCall("git push", "toolu_B")),
-				JSON.stringify(killed({ toolUseID: "toolu_B" })),
+				JSON.stringify(buildKilled({ toolUseID: "toolu_B" })),
 			].join("\n")}\n`,
 		);
 		const r = run();
@@ -693,7 +696,7 @@ describe("replay", () => {
 		echoGuard();
 		const file = transcript([
 			fileCall("git worktree add /tmp/w", "toolu_A"),
-			killed(),
+			buildKilled(),
 		]);
 
 		const r = replay(file, "toolu_A");
@@ -716,7 +719,7 @@ describe("replay", () => {
 		);
 		const file = transcript([
 			fileCall("git worktree add /tmp/w", "toolu_A"),
-			killed(),
+			buildKilled(),
 		]);
 
 		const r = replay(file, "toolu_A");
@@ -728,7 +731,7 @@ describe("replay", () => {
 		branchGuard('REFUSE_EXIT=2\necho refused >&2\nexit "$REFUSE_EXIT"\n');
 		const file = transcript([
 			fileCall("git worktree add /tmp/w", "toolu_A"),
-			killed(),
+			buildKilled(),
 		]);
 
 		const r = replay(file, "toolu_A");
@@ -745,7 +748,7 @@ describe("replay", () => {
 				`git worktree add /tmp/${"w".repeat(PAST_THE_PIPE_BYTES)}`,
 				"toolu_A",
 			),
-			killed(),
+			buildKilled(),
 		]);
 
 		const r = replay(file, "toolu_A");
@@ -759,7 +762,7 @@ describe("replay", () => {
 		fs.chmodSync(path.join(core, "scripts", "guard-branch.sh"), 0o644);
 		const file = transcript([
 			fileCall("git worktree add /tmp/w", "toolu_A"),
-			killed(),
+			buildKilled(),
 		]);
 
 		const r = replay(file, "toolu_A");
@@ -774,7 +777,7 @@ describe("replay", () => {
 		);
 		const file = transcript([
 			fileCall("git worktree add /tmp/w", "toolu_A"),
-			killed(),
+			buildKilled(),
 		]);
 
 		const r = replay(file, "toolu_A");
@@ -808,7 +811,7 @@ describe("replay", () => {
 		guardFile("guard-branch.sh", true);
 		const file = transcript([
 			fileCall("ls", "toolu_A"),
-			killed({ toolUseID: "toolu_B" }),
+			buildKilled({ toolUseID: "toolu_B" }),
 		]);
 
 		const r = replay(file, "toolu_A");
@@ -830,7 +833,7 @@ describe("in an adopter, whose repo holds none of the guards — #1017", () => {
 
 	it("reads the guard from the core and reports it", () => {
 		guardFile("guard-branch.sh", true);
-		transcript([fileCall("ls", "toolu_A"), killed()]);
+		transcript([fileCall("ls", "toolu_A"), buildKilled()]);
 
 		const r = run();
 
@@ -845,7 +848,7 @@ describe("in an adopter, whose repo holds none of the guards — #1017", () => {
 			path.join(dir, "scripts", "guard-branch.sh"),
 			'{"permissionDecision":"deny"}\n',
 		);
-		transcript([fileCall("ls", "toolu_A"), killed()]);
+		transcript([fileCall("ls", "toolu_A"), buildKilled()]);
 
 		expect(run().blocked).toBe(false);
 	});
@@ -853,7 +856,7 @@ describe("in an adopter, whose repo holds none of the guards — #1017", () => {
 	const ownGuard = (name: string, body: string) =>
 		fs.writeFileSync(path.join(dir, "scripts", name), body);
 	const lostOwn = (name: string) =>
-		killed({ command: `node "$CLAUDE_PROJECT_DIR"/scripts/${name}` });
+		buildKilled({ command: `node "$CLAUDE_PROJECT_DIR"/scripts/${name}` });
 
 	it("reports its own guard that refuses by hand — #1815", () => {
 		ownGuard(
@@ -880,7 +883,7 @@ describe("in an adopter, whose repo holds none of the guards — #1017", () => {
 
 	it("replays the core's guard, with the session's repo as its cwd", () => {
 		echoGuard();
-		const file = transcript([fileCall("ls", "toolu_A"), killed()]);
+		const file = transcript([fileCall("ls", "toolu_A"), buildKilled()]);
 
 		const r = replay(file, "toolu_A");
 

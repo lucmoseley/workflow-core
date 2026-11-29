@@ -27,7 +27,7 @@ const IDLE_MS = IDLE_DAYS * DAY;
 const REPO = "o/core";
 const OTHER = "o/product";
 
-const issue = (number: number, over: Record<string, unknown> = {}) => ({
+const buildIssue = (number: number, over: Record<string, unknown> = {}) => ({
 	number,
 	title: `issue ${number}`,
 	createdAt: NOW - 10 * DAY,
@@ -38,8 +38,8 @@ const issue = (number: number, over: Record<string, unknown> = {}) => ({
 	...over,
 });
 
-const tracker = (
-	issues: ReturnType<typeof issue>[],
+const buildTracker = (
+	issues: ReturnType<typeof buildIssue>[],
 	over: Record<string, unknown> = {},
 ) => ({
 	repo: REPO,
@@ -51,7 +51,7 @@ const tracker = (
 });
 
 const findings = (
-	trackers: ReturnType<typeof tracker>[],
+	trackers: ReturnType<typeof buildTracker>[],
 	launches: Record<string, number> = {},
 	running: string[] = [],
 	holds: Record<
@@ -68,7 +68,7 @@ const findings = (
 	});
 
 const idleNumbers = (
-	trackers: ReturnType<typeof tracker>[],
+	trackers: ReturnType<typeof buildTracker>[],
 	launches: Record<string, number> = {},
 	running: string[] = [],
 ) =>
@@ -77,22 +77,22 @@ const idleNumbers = (
 	);
 
 const container = (number: number, ...children: number[]) =>
-	issue(number, {
+	buildIssue(number, {
 		labels: ["takes:children"],
 		children: children.map((n) => ({ repo: REPO, number: n })),
 	});
 
 describe("findIdleEfforts", () => {
 	it("holds the 2-day boundary on both sides, a never-launched issue ageing from creation", () => {
-		const t = tracker([
-			issue(1, { createdAt: NOW - IDLE_MS }),
-			issue(2, { createdAt: NOW - IDLE_MS - 1 }),
+		const t = buildTracker([
+			buildIssue(1, { createdAt: NOW - IDLE_MS }),
+			buildIssue(2, { createdAt: NOW - IDLE_MS - 1 }),
 		]);
 		expect(idleNumbers([t])).toEqual([2]);
 	});
 
 	it("ages a launched issue from its last launch", () => {
-		const t = tracker([issue(1), issue(2)]);
+		const t = buildTracker([buildIssue(1), buildIssue(2)]);
 		expect(
 			idleNumbers([t], {
 				"o/core#1": NOW - IDLE_MS + 1,
@@ -102,9 +102,9 @@ describe("findIdleEfforts", () => {
 	});
 
 	it("freshens a container from a descendant's launch, a closed one in another repo included", () => {
-		const t = tracker([
+		const t = buildTracker([
 			container(1, 2),
-			issue(2, {
+			buildIssue(2, {
 				labels: ["takes:children"],
 				children: [{ repo: OTHER, number: 9 }],
 			}),
@@ -113,26 +113,30 @@ describe("findIdleEfforts", () => {
 	});
 
 	it("counts a container whose child is running as not idle, however old the launch", () => {
-		const t = tracker([container(1, 2), issue(2)]);
+		const t = buildTracker([container(1, 2), buildIssue(2)]);
 		const old = { "o/core#2": NOW - 5 * DAY };
 		expect(idleNumbers([t], old, ["o/core#2"])).toEqual([]);
 		expect(idleNumbers([t], old)).toEqual([2]);
 	});
 
 	it("leaves out blocked, gated, takes:human and parked issues", () => {
-		const t = tracker([
-			issue(1, { blocked: true }),
-			issue(2, { gated: true }),
-			issue(3, { labels: ["takes:human"] }),
-			issue(4, { labels: ["takes:implement", "parked"] }),
-			issue(5),
+		const t = buildTracker([
+			buildIssue(1, { blocked: true }),
+			buildIssue(2, { gated: true }),
+			buildIssue(3, { labels: ["takes:human"] }),
+			buildIssue(4, { labels: ["takes:implement", "parked"] }),
+			buildIssue(5),
 		]);
 		expect(idleNumbers([t])).toEqual([5]);
 	});
 
 	it("counts a parked issue the loop holds on a full seat past 2 days from the hold's start, naming the hold (#3680)", () => {
 		const parked = { labels: ["takes:implement", "parked"] };
-		const t = tracker([issue(1, parked), issue(2, parked), issue(3, parked)]);
+		const t = buildTracker([
+			buildIssue(1, parked),
+			buildIssue(2, parked),
+			buildIssue(3, parked),
+		]);
 		const why = "parked: its session's seat /s2 is full";
 		const launched = NOW - 5 * DAY;
 		const idle = findings(
@@ -155,7 +159,7 @@ describe("findIdleEfforts", () => {
 
 	it("counts a held issue whose open children all wait (#3838)", () => {
 		const held = { why: "stopped on its limit", since: NOW - 5 * DAY };
-		const t = tracker([container(1, 2), issue(2, { blocked: true })]);
+		const t = buildTracker([container(1, 2), buildIssue(2, { blocked: true })]);
 		expect(
 			findings([t], {}, [], { "o/core#1": held })[0].idle.map(
 				(i: { number: number }) => i.number,
@@ -166,7 +170,7 @@ describe("findIdleEfforts", () => {
 	it("names a launch held stopped on its limit past 2 days, aged from the stop (#3838)", () => {
 		const why = "stopped on its weekly limit (reset unread)";
 		const [{ idle }] = findings(
-			[tracker([issue(1), issue(2), issue(3)])],
+			[buildTracker([buildIssue(1), buildIssue(2), buildIssue(3)])],
 			{ "o/core#1": NOW - 9 * DAY, "o/core#2": NOW - 9 * DAY },
 			[],
 			{
@@ -187,30 +191,30 @@ describe("findIdleEfforts", () => {
 	it("reads a hold under 2 days as its container's activity, so an old launch beneath it does not name the container (#3838)", () => {
 		const held = { why: "stopped on its limit", since: NOW - DAY };
 		const launched = { "o/core#2": NOW - 5 * DAY };
-		const t = tracker([container(1, 2), issue(2)]);
+		const t = buildTracker([container(1, 2), buildIssue(2)]);
 		expect(findings([t], launched, [], { "o/core#2": held })[0].idle).toEqual(
 			[],
 		);
 	});
 
 	it("leaves out a container every open child of which waits, which pick-next never launches", () => {
-		const t = tracker([
+		const t = buildTracker([
 			container(1, 2, 3),
-			issue(2, { blocked: true }),
-			issue(3, { labels: ["takes:human"] }),
+			buildIssue(2, { blocked: true }),
+			buildIssue(3, { labels: ["takes:human"] }),
 		]);
 		expect(idleNumbers([t])).toEqual([]);
 	});
 
 	it("counts a stranding once, at its deepest idle issue, not again at each ancestor", () => {
-		const t = tracker([container(1, 2), container(2, 3), issue(3)]);
+		const t = buildTracker([container(1, 2), container(2, 3), buildIssue(3)]);
 		expect(idleNumbers([t])).toEqual([3]);
 	});
 
 	it("orders a tracker's idle efforts oldest first", () => {
-		const t = tracker([
-			issue(1, { createdAt: NOW - 3 * DAY }),
-			issue(2, { createdAt: NOW - 7 * DAY }),
+		const t = buildTracker([
+			buildIssue(1, { createdAt: NOW - 3 * DAY }),
+			buildIssue(2, { createdAt: NOW - 7 * DAY }),
 		]);
 		expect(idleNumbers([t])).toEqual([2, 1]);
 	});
@@ -221,46 +225,49 @@ describe("findIdleEfforts", () => {
 		[["takes:implement", "waiting:external"], "waiting:external"],
 		[[], "takes:none"],
 	])("gives labels %j the launch filter's skip reason %s", (labels, why) => {
-		expect(findings([tracker([issue(1, { labels })])])[0].idle[0].skip).toBe(
-			why,
-		);
+		expect(
+			findings([buildTracker([buildIssue(1, { labels })])])[0].idle[0].skip,
+		).toBe(why);
 	});
 });
 
 describe("buildIdleLines", () => {
-	const top = (text: string) => ({ text, nested: false });
+	const buildTop = (text: string) => ({ text, nested: false });
 
 	it("gives one line per tracker, naming the oldest and its skip reason", () => {
 		const lines = buildIdleLines(
 			findings([
-				tracker([
-					issue(1, { createdAt: NOW - 3 * DAY }),
-					issue(2, {
+				buildTracker([
+					buildIssue(1, { createdAt: NOW - 3 * DAY }),
+					buildIssue(2, {
 						createdAt: NOW - 5 * DAY,
 						labels: ["takes:implement", "waiting:external"],
 					}),
 				]),
-				tracker([], { repo: "o/quiet" }),
+				buildTracker([], { repo: "o/quiet" }),
 			]),
 			true,
 			[],
 		);
 		expect(lines).toEqual([
-			top(
+			buildTop(
 				"o/core: 2 idle past 2 days; oldest #2 (issue 2), idle 5.0 days; skip reason: waiting:external",
 			),
-			top("o/quiet: none idle past 2 days"),
+			buildTop("o/quiet: none idle past 2 days"),
 		]);
 	});
 
 	it("names each urgent idle issue beneath a tracker the loop does not serve", () => {
 		const lines = buildIdleLines(
 			findings([
-				tracker(
+				buildTracker(
 					[
-						issue(1, { createdAt: NOW - 9 * DAY }),
-						issue(2, { labels: ["takes:implement", "urgent"] }),
-						issue(3, { labels: ["takes:implement", "urgent"], blocked: true }),
+						buildIssue(1, { createdAt: NOW - 9 * DAY }),
+						buildIssue(2, { labels: ["takes:implement", "urgent"] }),
+						buildIssue(3, {
+							labels: ["takes:implement", "urgent"],
+							blocked: true,
+						}),
 					],
 					{ repo: OTHER, served: false },
 				),
@@ -269,7 +276,7 @@ describe("buildIdleLines", () => {
 			[],
 		);
 		expect(lines).toEqual([
-			top(
+			buildTop(
 				"o/product: 2 idle past 2 days (the refill loop does not serve it); oldest #2 (issue 2), idle 10.0 days; skip reason: none, the launch filter passes it",
 			),
 			{ text: "urgent #2 (issue 2), idle 10.0 days", nested: true },
@@ -279,14 +286,14 @@ describe("buildIdleLines", () => {
 	it("names a launch held on its limit beneath the line though an older issue is the oldest (#3838)", () => {
 		const why = "stopped on its weekly limit (reset Fri)";
 		const lines = buildIdleLines(
-			findings([tracker([issue(1), issue(2)])], {}, [], {
+			findings([buildTracker([buildIssue(1), buildIssue(2)])], {}, [], {
 				"o/core#2": { why, since: NOW - 3 * DAY, onLimit: true },
 			}),
 			true,
 			[],
 		);
 		expect(lines).toEqual([
-			top(
+			buildTop(
 				"o/core: 2 idle past 2 days; oldest #1 (issue 1), idle 10.0 days; skip reason: none, the launch filter passes it, so it waits on rank",
 			),
 			{
@@ -301,7 +308,7 @@ describe("buildIdleLines", () => {
 
 		it("names the hold, not rank, for a row the launch filter passes", () => {
 			const [line] = buildIdleLines(
-				findings([tracker([issue(1)], held)]),
+				findings([buildTracker([buildIssue(1)], held)]),
 				true,
 				[],
 			);
@@ -310,14 +317,20 @@ describe("buildIdleLines", () => {
 		});
 
 		it("names the hold for a row the launch filter skips, as the loop checks it first", () => {
-			const [only] = findings([tracker([issue(1, { labels: [] })], held)])[0]
-				.idle;
+			const [only] = findings([
+				buildTracker([buildIssue(1, { labels: [] })], held),
+			])[0].idle;
 			expect(only.skip).toBe(PROBE_HELD);
 		});
 
 		it("names it over a full seat's hold, as the loop checks it first", () => {
 			const [only] = findings(
-				[tracker([issue(1, { labels: ["takes:implement", "parked"] })], held)],
+				[
+					buildTracker(
+						[buildIssue(1, { labels: ["takes:implement", "parked"] })],
+						held,
+					),
+				],
 				{},
 				[],
 				{ "o/core#1": { why: "a full seat's why", since: NOW - 3 * DAY } },
@@ -335,8 +348,11 @@ describe("buildIdleLines", () => {
 				const lines = buildIdleLines(
 					findings(
 						[
-							tracker(
-								[issue(1), issue(2, { labels: ["takes:implement", "parked"] })],
+							buildTracker(
+								[
+									buildIssue(1),
+									buildIssue(2, { labels: ["takes:implement", "parked"] }),
+								],
 								held,
 							),
 						],
@@ -385,7 +401,7 @@ describe("buildIdleLines", () => {
 			over: Record<string, unknown> = {},
 		) =>
 			buildIdleLines(
-				findings([tracker([issue(1)], { loopWait, ...over })]),
+				findings([buildTracker([buildIssue(1)], { loopWait, ...over })]),
 				true,
 				[],
 			)[0].text;
@@ -447,7 +463,9 @@ describe("buildIdleLines", () => {
 
 		it("leaves a row's own reason standing", () => {
 			const [line] = buildIdleLines(
-				findings([tracker([issue(1, { labels: [] })], { loopWait: "paused" })]),
+				findings([
+					buildTracker([buildIssue(1, { labels: [] })], { loopWait: "paused" }),
+				]),
 				true,
 				[],
 			);
@@ -458,7 +476,7 @@ describe("buildIdleLines", () => {
 	describe("a ticket held at the limit-cap parks' cap (#3809)", () => {
 		const parked = { labels: ["takes:implement", "parked"] };
 		const capWhy = "the cap's why";
-		const hold = (over: Record<string, unknown> = {}) => ({
+		const buildHold = (over: Record<string, unknown> = {}) => ({
 			why: capWhy,
 			since: NOW - 3 * DAY,
 			atCap: true,
@@ -467,14 +485,19 @@ describe("buildIdleLines", () => {
 
 		it("names it beneath the line though an older issue is the oldest", () => {
 			const lines = buildIdleLines(
-				findings([tracker([issue(1), issue(2, parked)])], {}, [], {
-					"o/core#2": hold(),
-				}),
+				findings(
+					[buildTracker([buildIssue(1), buildIssue(2, parked)])],
+					{},
+					[],
+					{
+						"o/core#2": buildHold(),
+					},
+				),
 				true,
 				[],
 			);
 			expect(lines).toEqual([
-				top(
+				buildTop(
 					"o/core: 2 idle past 2 days; oldest #1 (issue 1), idle 10.0 days; skip reason: none, the launch filter passes it, so it waits on rank",
 				),
 				{
@@ -486,14 +509,14 @@ describe("buildIdleLines", () => {
 
 		it("names it once where it is the oldest", () => {
 			const lines = buildIdleLines(
-				findings([tracker([issue(2, parked)])], {}, [], {
-					"o/core#2": hold(),
+				findings([buildTracker([buildIssue(2, parked)])], {}, [], {
+					"o/core#2": buildHold(),
 				}),
 				true,
 				[],
 			);
 			expect(lines).toEqual([
-				top(
+				buildTop(
 					`o/core: 1 idle past 2 days; oldest #2 (issue 2), idle 3.0 days; skip reason: ${capWhy}`,
 				),
 			]);
@@ -501,9 +524,14 @@ describe("buildIdleLines", () => {
 
 		it("does not name it before its hold is 2 days old", () => {
 			const lines = buildIdleLines(
-				findings([tracker([issue(1), issue(2, parked)])], {}, [], {
-					"o/core#2": hold({ since: NOW - IDLE_MS }),
-				}),
+				findings(
+					[buildTracker([buildIssue(1), buildIssue(2, parked)])],
+					{},
+					[],
+					{
+						"o/core#2": buildHold({ since: NOW - IDLE_MS }),
+					},
+				),
 				true,
 				[],
 			);
@@ -513,9 +541,14 @@ describe("buildIdleLines", () => {
 
 		it("leaves a full seat's hold, which ends with the seat's reset, in the count", () => {
 			const lines = buildIdleLines(
-				findings([tracker([issue(1), issue(2, parked)])], {}, [], {
-					"o/core#2": hold({ why: "seat full", atCap: undefined }),
-				}),
+				findings(
+					[buildTracker([buildIssue(1), buildIssue(2, parked)])],
+					{},
+					[],
+					{
+						"o/core#2": buildHold({ why: "seat full", atCap: undefined }),
+					},
+				),
 				true,
 				[],
 			);
@@ -526,31 +559,33 @@ describe("buildIdleLines", () => {
 
 	it("says first where no loop runs, so the unserved trackers are not read as out of scope", () => {
 		const lines = buildIdleLines(
-			findings([tracker([], { served: false })]),
+			findings([buildTracker([], { served: false })]),
 			false,
 			[],
 		);
 		expect(lines).toEqual([
-			top(
+			buildTop(
 				"The refill loop is not running, so it serves no tracker. node scripts/refill-loop.js start restarts it.",
 			),
-			top("o/core: none idle past 2 days (the refill loop does not serve it)"),
+			buildTop(
+				"o/core: none idle past 2 days (the refill loop does not serve it)",
+			),
 		]);
 	});
 
 	it("names a tracker that would not read, never as none idle", () => {
 		const lines = buildIdleLines(
-			findings([tracker([], { error: "HTTP 502" })]),
+			findings([buildTracker([], { error: "HTTP 502" })]),
 			true,
 			[],
 		);
-		expect(lines).toEqual([top("o/core: unread — HTTP 502")]);
+		expect(lines).toEqual([buildTop("o/core: unread — HTTP 502")]);
 	});
 });
 
 describe("buildFindingRecords", () => {
 	it("puts a named stop's record ahead of the trackers' (#3892)", () => {
-		const f = findings([tracker([issue(1)])]);
+		const f = findings([buildTracker([buildIssue(1)])]);
 		expect(
 			buildFindingRecords(f, true, []).map((r: { code: string }) => r.code),
 		).toEqual(["REFILL-LOOP-NOT-RUNNING", "IDLE-EFFORTS"]);
@@ -558,9 +593,9 @@ describe("buildFindingRecords", () => {
 
 	it("gives an unread tracker IDLE-EFFORTS-UNREAD and one with idle efforts IDLE-EFFORTS, a quiet one none", () => {
 		const f = findings([
-			tracker([], { error: "HTTP 502" }),
-			tracker([issue(1)], { repo: OTHER }),
-			tracker([], { repo: "o/quiet" }),
+			buildTracker([], { error: "HTTP 502" }),
+			buildTracker([buildIssue(1)], { repo: OTHER }),
+			buildTracker([], { repo: "o/quiet" }),
 		]);
 		expect(buildFindingRecords(f, false, [])).toEqual([
 			{ code: "IDLE-EFFORTS-UNREAD", text: "o/core would not read: HTTP 502" },
@@ -574,7 +609,7 @@ describe("buildFindingRecords", () => {
 });
 
 describe("buildReadings", () => {
-	const ledger = (
+	const buildLedger = (
 		root: string,
 		launchTimes: [number, number][] = [],
 		recent: number[][] = [],
@@ -623,11 +658,14 @@ describe("buildReadings", () => {
 			{
 				repo: REPO,
 				ledgers: [
-					ledger("/r/core", [[1, NOW - 3 * DAY]], [[2]]),
-					ledger("/r/core2", [[1, NOW - DAY]]),
+					buildLedger("/r/core", [[1, NOW - 3 * DAY]], [[2]]),
+					buildLedger("/r/core2", [[1, NOW - DAY]]),
 				],
 			},
-			{ repo: OTHER, ledgers: [ledger("/r/product", [[1, NOW - 5 * DAY]])] },
+			{
+				repo: OTHER,
+				ledgers: [buildLedger("/r/product", [[1, NOW - 5 * DAY]])],
+			},
 		]);
 		expect(r.launches).toEqual(
 			new Map([
@@ -650,7 +688,9 @@ describe("buildReadings", () => {
 	});
 
 	describe("a hold at the limit-cap parks' cap, read from its marker (#3840)", () => {
-		const parkedIssue = issue(7, { labels: ["takes:implement", "parked"] });
+		const parkedIssue = buildIssue(7, {
+			labels: ["takes:implement", "parked"],
+		});
 		const buildCapMarker = (writtenAt: number) => ({
 			issues: [7],
 			writtenAt,
@@ -724,7 +764,7 @@ describe("buildReadings", () => {
 
 		it("reads no hold once the label is off, the marker left behind", () => {
 			const [only] = idleOf(
-				[issue(7, { labels: ["takes:implement"] })],
+				[buildIssue(7, { labels: ["takes:implement"] })],
 				[buildCapMarker(NOW - 3 * DAY)],
 			);
 			expect(only).toMatchObject({ heldAtCap: false, skip: null });
@@ -827,7 +867,7 @@ describe("buildReadings", () => {
 });
 
 describe("parseIssueNodes", () => {
-	const node = (over: Record<string, unknown> = {}) => ({
+	const buildNode = (over: Record<string, unknown> = {}) => ({
 		number: 7,
 		title: "t",
 		createdAt: "2026-10-20T00:00:00Z",
@@ -842,7 +882,7 @@ describe("parseIssueNodes", () => {
 
 	it("reads an issue's labels, creation and sub-issues, other repos' included", () => {
 		const [i] = parse(
-			node({
+			buildNode({
 				subIssues: {
 					nodes: [
 						{
@@ -867,7 +907,7 @@ describe("parseIssueNodes", () => {
 
 	it("reads an open blocker, or a list longer than the query reads, as blocked; a closed one as not", () => {
 		const blocked = (blockedBy: unknown) =>
-			parse(node({ blockedBy }))[0].blocked;
+			parse(buildNode({ blockedBy }))[0].blocked;
 		expect(blocked({ totalCount: 1, nodes: [{ state: "OPEN" }] })).toBe(true);
 		expect(blocked({ totalCount: 26, nodes: [] })).toBe(true);
 		expect(blocked({ totalCount: 1, nodes: [{ state: "CLOSED" }] })).toBe(
@@ -877,7 +917,7 @@ describe("parseIssueNodes", () => {
 
 	it("reads a date gate still ahead as gated, and one passed as not", () => {
 		const gated = (date: string) =>
-			parse(node({ body: `**Gated until:** ${date}` }))[0].gated;
+			parse(buildNode({ body: `**Gated until:** ${date}` }))[0].gated;
 		expect(gated("2026-12-01")).toBe(true);
 		expect(gated("2026-10-01")).toBe(false);
 	});
@@ -910,14 +950,14 @@ describe("buildIdleReport", () => {
 			stoppedRun: null,
 		});
 
-	const idle = (number: number) => ({
+	const buildIdle = (number: number) => ({
 		number,
 		title: `issue ${number}`,
 		idleMs: 3 * DAY,
 		urgent: false,
 		skip: null,
 	});
-	const finding = (
+	const buildFinding = (
 		repo: string,
 		numbers: number[],
 		error: string | null = null,
@@ -925,14 +965,14 @@ describe("buildIdleReport", () => {
 		repo,
 		served: true,
 		error,
-		idle: numbers.map(idle),
+		idle: numbers.map(buildIdle),
 	});
 	const stamp = (day: string, seen: unknown) => JSON.stringify({ day, seen });
 
 	const unservedUrgent = {
-		...finding("o/a", []),
+		...buildFinding("o/a", []),
 		served: false,
-		idle: [{ ...idle(1), urgent: true }],
+		idle: [{ ...buildIdle(1), urgent: true }],
 	};
 
 	it("gives a nested line its indent", () => {
@@ -993,7 +1033,11 @@ describe("buildIdleReport", () => {
 			});
 
 		it("names and stamps it with nothing idle on any tracker", () => {
-			const report = stoppedAtStart([finding("o/a", [])], null, "2026-10-29");
+			const report = stoppedAtStart(
+				[buildFinding("o/a", [])],
+				null,
+				"2026-10-29",
+			);
 			expect(report).toMatchObject({
 				unseen: [],
 				stopUnseen: true,
@@ -1004,7 +1048,7 @@ describe("buildIdleReport", () => {
 
 		it("names it where the day's rows were all shown, keeping their record", () => {
 			const report = stoppedAtStart(
-				[finding("o/a", [1])],
+				[buildFinding("o/a", [1])],
 				stamp("2026-10-29", ["o/a#1"]),
 				"2026-10-29",
 			);
@@ -1022,7 +1066,8 @@ describe("buildIdleReport", () => {
 				NothingNamed,
 			);
 			expect(
-				stoppedAtStart([finding("o/a", [])], signature, "2026-10-30").lines,
+				stoppedAtStart([buildFinding("o/a", [])], signature, "2026-10-30")
+					.lines,
 			).toEqual([stopLine]);
 		});
 
@@ -1035,7 +1080,7 @@ describe("buildIdleReport", () => {
 
 		it("leaves its line off a new row's report once recorded that day", () => {
 			const report = stoppedAtStart(
-				[finding("o/a", [1])],
+				[buildFinding("o/a", [1])],
 				stamp("2026-10-29", [stopKey]),
 				"2026-10-29",
 			);
@@ -1052,9 +1097,9 @@ describe("buildIdleReport", () => {
 		});
 
 		it("is no finding of a live loop", () => {
-			expect(reportAtStart([finding("o/a", [])], null, "2026-10-29")).toEqual(
-				NothingNamed,
-			);
+			expect(
+				reportAtStart([buildFinding("o/a", [])], null, "2026-10-29"),
+			).toEqual(NothingNamed);
 		});
 
 		it("names it on a plain run with no tracker, recording nothing", () => {
@@ -1068,7 +1113,7 @@ describe("buildIdleReport", () => {
 	});
 
 	describe("a damaged file (#3918)", () => {
-		const noticeOn = (delivered: string | null) => ({
+		const buildNoticeOn = (delivered: string | null) => ({
 			stamp: delivered,
 			day: "2026-10-29",
 			held: false,
@@ -1077,10 +1122,10 @@ describe("buildIdleReport", () => {
 
 		it("names it above the trackers, and only an unseen one the same day", () => {
 			const first = buildIdleReport(
-				[finding("o/a", [])],
+				[buildFinding("o/a", [])],
 				true,
 				["/r/state is damaged (x)"],
-				noticeOn(null),
+				buildNoticeOn(null),
 			);
 			expect(first.lines[0]).toBe(
 				"Refill loop file damaged: /r/state is damaged (x)",
@@ -1092,7 +1137,7 @@ describe("buildIdleReport", () => {
 					[],
 					true,
 					["/r/state is damaged (x)"],
-					noticeOn(first.signature),
+					buildNoticeOn(first.signature),
 				),
 			).toEqual(NothingNamed);
 
@@ -1101,7 +1146,7 @@ describe("buildIdleReport", () => {
 					[],
 					true,
 					["/r/state is damaged (x)", "/r/control is damaged (y)"],
-					noticeOn(first.signature),
+					buildNoticeOn(first.signature),
 				).damagedUnseen,
 			).toEqual(["/r/control is damaged (y)"]);
 		});
@@ -1117,7 +1162,7 @@ describe("buildIdleReport", () => {
 	});
 
 	it("names every finding with no stamp, and signs them for the day", () => {
-		const both = [finding("o/a", [1]), finding("o/b", [])];
+		const both = [buildFinding("o/a", [1]), buildFinding("o/b", [])];
 		const { unseen, signature } = reportAtStart(both, null, "2026-10-29");
 		expect(unseen.map((f: { repo: string }) => f.repo)).toEqual(["o/a"]);
 		expect(signature).toBe(stamp("2026-10-29", ["o/a#1"]));
@@ -1126,7 +1171,7 @@ describe("buildIdleReport", () => {
 	it("names nothing delivered the same day, and signs nothing", () => {
 		expect(
 			reportAtStart(
-				[finding("o/a", [1])],
+				[buildFinding("o/a", [1])],
 				stamp("2026-10-29", ["o/a#1"]),
 				"2026-10-29",
 			),
@@ -1135,7 +1180,7 @@ describe("buildIdleReport", () => {
 
 	it("names a tracker whole once it holds a finding undelivered that day", () => {
 		const { unseen, signature } = reportAtStart(
-			[finding("o/a", [1, 2])],
+			[buildFinding("o/a", [1, 2])],
 			stamp("2026-10-29", ["o/a#1"]),
 			"2026-10-29",
 		);
@@ -1146,7 +1191,7 @@ describe("buildIdleReport", () => {
 	});
 
 	it("names a finding again the next day, and an unread tracker once a day", () => {
-		const unread = finding("o/A", [], "HTTP 502");
+		const unread = buildFinding("o/A", [], "HTTP 502");
 		const day1 = reportAtStart([unread], null, "2026-10-29");
 		expect(day1.signature).toBe(stamp("2026-10-29", ["o/a unread"]));
 		expect(
@@ -1158,7 +1203,7 @@ describe("buildIdleReport", () => {
 	});
 
 	it("reads a damaged stamp, or its entries that are no key, as none", () => {
-		const one = [finding("o/a", [1])];
+		const one = [buildFinding("o/a", [1])];
 		expect(reportAtStart(one, "{torn", "2026-10-29").unseen).toHaveLength(1);
 		expect(
 			reportAtStart(one, stamp("2026-10-29", "x"), "2026-10-29").unseen,

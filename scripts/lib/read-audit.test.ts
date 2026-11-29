@@ -151,9 +151,9 @@ const NOTHING = buildVerdictOf({
 	tmps: [],
 	realpath: fs.realpathSync,
 })({ file: "", bin: [], args: [], envPairs: [], audited: false, standing: {} });
-const prov = (is: Record<string, boolean> = {}) => ({ ...NOTHING, ...is });
+const buildProv = (is: Record<string, boolean> = {}) => ({ ...NOTHING, ...is });
 
-const guarded = (root: string) => ({
+const buildGuarded = (root: string) => ({
 	PATH: `${GUARD_DIR}${path.delimiter}${process.env.PATH}`,
 	WFC_HOST_GIT_DIR: git(
 		root,
@@ -334,7 +334,7 @@ describe("what a test file reads, as the audit sees it", () => {
 
 	it("keeps a read-only git call on the checkout's repository to run again, and doubts one moved onto it by -C", () => {
 		const root = checkout();
-		const env = guarded(root);
+		const env = buildGuarded(root);
 		const call = (cwd: string, args: string[]) =>
 			`require("node:child_process").execFileSync("git", ${JSON.stringify(args)}, { cwd: ${JSON.stringify(cwd)} });`;
 		const fixture = fs.realpathSync(
@@ -388,7 +388,9 @@ describe("what a test file reads, as the audit sees it", () => {
 		"doubts a checkout git call a test steered by %s apart from the settled environment (#5017)",
 		(name, set) => {
 			const root = checkout();
-			const log = audited(root, T, lsFiles(root, set), { env: guarded(root) });
+			const log = audited(root, T, lsFiles(root, set), {
+				env: buildGuarded(root),
+			});
 			expect(readAudits(log, root).get(T).doubt).toBe(
 				`a git call (git ls-files -o --exclude-standard) ran under a variable that steers git (${name})`,
 			);
@@ -398,7 +400,10 @@ describe("what a test file reads, as the audit sees it", () => {
 	it("weighs no git call made before the setup settled, which is the setup's own (#5017)", () => {
 		const root = checkout();
 		const body = `${lsFiles(root, { HOME: os.tmpdir() })}\nglobalThis.__wfcReadAudit.settle();`;
-		const log = audited(root, T, body, { env: guarded(root), settle: false });
+		const log = audited(root, T, body, {
+			env: buildGuarded(root),
+			settle: false,
+		});
 		expect(readAudits(log, root).get(T).reads.git).toHaveLength(1);
 	});
 
@@ -409,7 +414,10 @@ describe("what a test file reads, as the audit sees it", () => {
 			`require("node:child_process").execFileSync(process.execPath, ["-e", "globalThis.__wfcReadAudit.settle()"], { env: { ...process.env, HOME: ${home} } });`,
 			lsFiles(root, { HOME: os.tmpdir() }),
 		].join("\n");
-		const log = audited(root, T, body, { env: guarded(root), trace: false });
+		const log = audited(root, T, body, {
+			env: buildGuarded(root),
+			trace: false,
+		});
 		expect(readAudits(log, root).get(T).doubt).toMatch(
 			/ran under a variable that steers git \(HOME\)/,
 		);
@@ -418,7 +426,7 @@ describe("what a test file reads, as the audit sees it", () => {
 	it("keeps a checkout git call under the settled environment, an unsteering variable set, and passes a scratch repository's git under GIT_AUTHOR_NAME (#5017)", () => {
 		const root = checkout();
 		const kept = audited(root, T, lsFiles(root, { WFC_UNSTEERING: "1" }), {
-			env: guarded(root),
+			env: buildGuarded(root),
 		});
 		expect(readAudits(kept, root).get(T).reads.git).toHaveLength(1);
 		const fixture = fs.realpathSync(
@@ -430,7 +438,7 @@ describe("what a test file reads, as the audit sees it", () => {
 			root,
 			T,
 			lsFiles(fixture, { GIT_AUTHOR_NAME: "T", HOME: os.tmpdir() }),
-			{ env: guarded(root) },
+			{ env: buildGuarded(root) },
 		);
 		expect(readAudits(own, root).get(T).reads.git).toEqual([]);
 	});
@@ -1291,7 +1299,7 @@ describe("a guarded git the guard keeps no record of (#5015)", () => {
 		`try { require("node:child_process").execFileSync("git", ${quoted(args)}, { cwd: ${quoted(cwd)}, env: { ...process.env, ...${quoted(env)} }, input: ${quoted(input)}, stdio: ["pipe", "ignore", "ignore"] }); } catch {}`;
 	const judgedRun = (root: string, body: string) =>
 		readAudits(
-			audited(root, T, body, { env: guarded(root), trace: false }),
+			audited(root, T, body, { env: buildGuarded(root), trace: false }),
 			root,
 		).get(T);
 	const settingsFile = ".claude/settings.json";
@@ -1809,12 +1817,12 @@ describe("from a real audited run to a cached row (#4916)", () => {
 		commit(root);
 		git(root, "branch", "side");
 		const body = `require("node:child_process").execFileSync("git", ["rev-parse", "refs/heads/side"], { cwd: ${JSON.stringify(root)} });`;
-		const held = audited(root, T, body, { env: guarded(root) });
+		const held = audited(root, T, body, { env: buildGuarded(root) });
 		commit(root);
 		expect(recordRun(root, held)).toBe(1);
 		expect(isCached(root)).toBe(true);
 
-		const moved = audited(root, T, body, { env: guarded(root) });
+		const moved = audited(root, T, body, { env: buildGuarded(root) });
 		git(root, "update-ref", "refs/heads/side", "HEAD");
 		expect(recordRun(root, moved)).toBe(0);
 	});
@@ -1832,12 +1840,12 @@ describe("from a real audited run to a cached row (#4916)", () => {
 			root,
 			T,
 			call(`{ ...process.env, HOME: ${JSON.stringify(scratch)} }`),
-			{ env: guarded(root) },
+			{ env: buildGuarded(root) },
 		);
 		commit(root);
 		expect(recordRun(root, steered)).toBe(0);
 		const settled = audited(root, T, call("process.env"), {
-			env: guarded(root),
+			env: buildGuarded(root),
 		});
 		commit(root);
 		expect(recordRun(root, settled)).toBe(1);
@@ -1853,11 +1861,11 @@ describe("from a real audited run to a cached row (#4916)", () => {
 		dirs.push(pats);
 		write(pats, "pats", "needle\n");
 		const body = `require("node:child_process").execFileSync("git", ["grep", "-l", "-f", ${JSON.stringify(path.join(pats, "pats"))}], { cwd: ${JSON.stringify(root)} });`;
-		const kept = audited(root, T, body, { env: guarded(root) });
+		const kept = audited(root, T, body, { env: buildGuarded(root) });
 		commit(root);
 		expect(recordRun(root, kept)).toBe(1);
 
-		const gone = audited(root, T, body, { env: guarded(root) });
+		const gone = audited(root, T, body, { env: buildGuarded(root) });
 		fs.rmSync(path.join(pats, "pats"));
 		expect(readAudits(gone, root).get(T).reads.git).toHaveLength(1);
 		expect(recordRun(root, gone)).toBe(0);
@@ -1898,13 +1906,13 @@ describe("a read it cannot charge to one test file records no row for it", () =>
 			);
 		return dir;
 	}
-	const self = (pid: number) => ({ k: "self", owner: "100", pid });
+	const buildSelf = (pid: number) => ({ k: "self", owner: "100", pid });
 
 	it("doubts every file a process ran where it ran two", () => {
 		const root = checkout();
 		const dir = logs({
 			"100.100.jsonl": [
-				self(100),
+				buildSelf(100),
 				{ k: "claim", file: "a.test.ts" },
 				{ k: "claim", file: "b.test.ts" },
 			],
@@ -1918,14 +1926,14 @@ describe("a read it cannot charge to one test file records no row for it", () =>
 		const root = checkout();
 		const dir = logs({
 			"100.100.jsonl": [
-				self(100),
+				buildSelf(100),
 				{ k: "claim", file: "a.test.ts" },
 				{
 					k: "child",
 					file: process.execPath,
 					args: ["x.js"],
 					cwd: os.tmpdir(),
-					prov: prov({ audited: true, auditedNode: true }),
+					prov: buildProv({ audited: true, auditedNode: true }),
 					pid: 101,
 				},
 			],
@@ -1940,14 +1948,14 @@ describe("a read it cannot charge to one test file records no row for it", () =>
 		const traced = (root: string, trace: string | null) => {
 			const dir = logs({
 				"100.100.jsonl": [
-					self(100),
+					buildSelf(100),
 					{ k: "claim", file: "a.test.ts" },
 					{
 						k: "child",
 						file: "tool",
 						args: ["api"],
 						cwd: root,
-						prov: prov(),
+						prov: buildProv(),
 						trace: "t",
 					},
 				],
@@ -2045,14 +2053,14 @@ describe("a read it cannot charge to one test file records no row for it", () =>
 		const root = checkout();
 		const dir = logs({
 			"100.100.jsonl": [
-				self(100),
+				buildSelf(100),
 				{ k: "claim", file: "a.test.ts" },
 				{
 					k: "child",
 					file: "cat",
 					args: ["x"],
 					cwd: root,
-					prov: prov(),
+					prov: buildProv(),
 					within: true,
 				},
 			],
@@ -2063,8 +2071,8 @@ describe("a read it cannot charge to one test file records no row for it", () =>
 	it("doubts a file whose process faulted in its audit", () => {
 		const root = checkout();
 		const dir = logs({
-			"100.100.jsonl": [self(100), { k: "claim", file: "a.test.ts" }],
-			"100.101.jsonl": [self(101), { k: "fault" }],
+			"100.100.jsonl": [buildSelf(100), { k: "claim", file: "a.test.ts" }],
+			"100.101.jsonl": [buildSelf(101), { k: "fault" }],
 		});
 		expect(readAudits(dir, root).get("a.test.ts").doubt).toMatch(/faulted/);
 	});
@@ -2074,7 +2082,7 @@ describe("a read it cannot charge to one test file records no row for it", () =>
 		const sleep = (is: object) =>
 			logs({
 				"100.100.jsonl": [
-					self(100),
+					buildSelf(100),
 					{ k: "claim", file: "a.test.ts" },
 					{
 						k: "child",
@@ -2090,11 +2098,11 @@ describe("a read it cannot charge to one test file records no row for it", () =>
 		expect(readAudits(sleep({}), root).get("a.test.ts").doubt).toMatch(
 			unjudged,
 		);
-		const torn = { prov: { ...prov(), readsNothing: "yes" } };
+		const torn = { prov: { ...buildProv(), readsNothing: "yes" } };
 		expect(readAudits(sleep(torn), root).get("a.test.ts").doubt).toMatch(
 			unjudged,
 		);
-		const blind = { prov: prov({ readsNothing: true }) };
+		const blind = { prov: buildProv({ readsNothing: true }) };
 		expect(readAudits(sleep(blind), root).get("a.test.ts")).toHaveProperty(
 			"reads",
 		);
@@ -2104,7 +2112,7 @@ describe("a read it cannot charge to one test file records no row for it", () =>
 		const root = checkout();
 		const dir = logs({
 			"100.100.jsonl": [
-				self(100),
+				buildSelf(100),
 				{ k: "claim", file: "a.test.ts" },
 				{ k: "minted", p: "scratch" },
 				{ k: "spawned", p: "scratch/x" },
@@ -2118,7 +2126,7 @@ describe("a read it cannot charge to one test file records no row for it", () =>
 	it("doubts a file whose log holds a line that will not parse", () => {
 		const root = checkout();
 		const dir = logs({
-			"100.100.jsonl": [self(100), { k: "claim", file: "a.test.ts" }],
+			"100.100.jsonl": [buildSelf(100), { k: "claim", file: "a.test.ts" }],
 		});
 		fs.appendFileSync(path.join(dir, "100.100.jsonl"), '{"k":"probe","p":');
 		expect(readAudits(dir, root).get("a.test.ts").doubt).toMatch(/faulted/);
@@ -2127,7 +2135,7 @@ describe("a read it cannot charge to one test file records no row for it", () =>
 	it("doubts a file whose log holds a record zeroed by a crash, as it does a torn one (#5775)", () => {
 		const root = checkout();
 		const dir = logs({
-			"100.100.jsonl": [self(100), { k: "claim", file: "a.test.ts" }],
+			"100.100.jsonl": [buildSelf(100), { k: "claim", file: "a.test.ts" }],
 		});
 		fs.appendFileSync(
 			path.join(dir, "100.100.jsonl"),
@@ -2200,22 +2208,22 @@ describe("the reads a row must not rest on unseen (#4790 pass 3)", () => {
 
 	it("doubts a guarded git handed a checkout path from outside, which no record holds", () => {
 		const root = checkout();
-		const call = (args: string[]) => ({
+		const buildCall = (args: string[]) => ({
 			k: "child",
 			file: "git",
 			args,
 			cwd: os.tmpdir(),
-			prov: prov({ audited: true, guard: true, guarded: true }),
+			prov: buildProv({ audited: true, guard: true, guarded: true }),
 			pid: 101,
 		});
-		expect(judged(root, [call(["clone", root, "copy"])], []).doubt).toMatch(
-			/a git call \(git clone .*\) was handed a path in the checkout/,
-		);
+		expect(
+			judged(root, [buildCall(["clone", root, "copy"])], []).doubt,
+		).toMatch(/a git call \(git clone .*\) was handed a path in the checkout/);
 		const compared = ["diff", "--no-index", "x", path.join(root, "scripts/x")];
-		expect(judged(root, [call(compared)], []).doubt).toMatch(
+		expect(judged(root, [buildCall(compared)], []).doubt).toMatch(
 			/was handed a path in the checkout/,
 		);
-		expect(judged(root, [call(["status"])], [])).toHaveProperty("reads");
+		expect(judged(root, [buildCall(["status"])], [])).toHaveProperty("reads");
 	});
 
 	it("doubts a `git` a test wrote in a directory of the guard's name, which is not the guard (#4790 pass 3)", () => {
@@ -2251,52 +2259,52 @@ describe("the reads a row must not rest on unseen (#4790 pass 3)", () => {
 			/a child \(run\.sh \) ran a shell script of the checkout that no tracer followed/,
 		);
 
-		const child = (abs: string, real = abs) => ({
+		const buildChild = (abs: string, real = abs) => ({
 			k: "child",
 			file: abs,
 			bin: [abs, real],
 			args: [],
 			cwd: os.tmpdir(),
-			prov: prov({ ours: true }),
+			prov: buildProv({ ours: true }),
 		});
 		const unread = /a child \(.*\) ran a program of the checkout/;
 		const py = program("scripts/run.py", "#!/usr/bin/env python3\nprint(1)\n");
-		expect(judged(root, [child(py)], []).doubt).toMatch(unread);
+		expect(judged(root, [buildChild(py)], []).doubt).toMatch(unread);
 		const elf = program("scripts/tool", "\x7fELF");
-		expect(judged(root, [child(elf)], []).doubt).toMatch(unread);
+		expect(judged(root, [buildChild(elf)], []).doubt).toMatch(unread);
 		const misnamed = program("scripts/sh.py", "#!/bin/sh\ntrue\n");
-		expect(judged(root, [child(misnamed)], []).doubt).toMatch(unread);
+		expect(judged(root, [buildChild(misnamed)], []).doubt).toMatch(unread);
 		const link = path.join(os.tmpdir(), "elsewhere", "run");
-		expect(judged(root, [child(link, py)], []).doubt).toMatch(unread);
+		expect(judged(root, [buildChild(link, py)], []).doubt).toMatch(unread);
 	});
 
 	it("names the git guard a git call ran through, wherever it stands on PATH, and a shell script a tracer already followed", () => {
 		const core = path.resolve(__dirname, "../..");
 		const guard = path.join(GUARD_DIR, "git");
-		const child = (file: string, bin: string[], how: object) => ({
+		const buildChild = (file: string, bin: string[], how: object) => ({
 			k: "child",
 			file,
 			bin,
 			args: [],
 			cwd: os.tmpdir(),
-			prov: prov({ ours: true, guard: bin[1] === guard }),
+			prov: buildProv({ ours: true, guard: bin[1] === guard }),
 			...how,
 		});
 		const named = [path.relative(core, guard)];
 		expect(
-			judged(core, [child("git", [guard, guard], {})], []).reads.scripts,
+			judged(core, [buildChild("git", [guard, guard], {})], []).reads.scripts,
 		).toEqual(named);
 		const link = path.join(core, "scripts/lib/elsewhere/git");
-		expect(judged(core, [child("git", [link, guard], {})], []).doubt).toMatch(
-			/ran a program of the checkout/,
-		);
+		expect(
+			judged(core, [buildChild("git", [link, guard], {})], []).doubt,
+		).toMatch(/ran a program of the checkout/);
 
 		const root = checkout();
 		write(root, "scripts/run.sh", "#!/bin/bash\ntrue\n");
 		const run = path.join(root, "scripts/run.sh");
 		fs.chmodSync(run, 0o755);
 		expect(
-			judged(root, [child(run, [run, run], { within: true })], []).reads
+			judged(root, [buildChild(run, [run, run], { within: true })], []).reads
 				.scripts,
 		).toEqual(["scripts/run.sh"]);
 	});
@@ -2317,41 +2325,47 @@ describe("the reads a row must not rest on unseen (#4790 pass 3)", () => {
 		expect(reads.scripts).toEqual(["scripts/tool.js"]);
 		expect(reads.files).toContain(".claude/settings.json");
 
-		const child = (isAudited: boolean) => ({
+		const buildChild = (isAudited: boolean) => ({
 			k: "child",
 			file: tool,
 			bin: [tool, tool],
 			args: [],
 			cwd: os.tmpdir(),
-			prov: prov({ audited: isAudited, ours: true }),
+			prov: buildProv({ audited: isAudited, ours: true }),
 			pid: 101,
 		});
-		expect(judged(root, [child(true)], []).doubt).toMatch(/left no audit log/);
-		expect(judged(root, [child(false)], []).doubt).toMatch(/without the audit/);
+		expect(judged(root, [buildChild(true)], []).doubt).toMatch(
+			/left no audit log/,
+		);
+		expect(judged(root, [buildChild(false)], []).doubt).toMatch(
+			/without the audit/,
+		);
 	});
 
 	it("doubts a Python or a shell child handed a checkout script from outside that no tracer followed, and names a shell's that one did (#4790 pass 3)", () => {
 		const root = checkout();
 		write(root, "scripts/run.py", "print(1)\n");
 		write(root, "scripts/run.sh", "true\n");
-		const child = (file: string, script: string, how = {}) => ({
+		const buildChild = (file: string, script: string, how = {}) => ({
 			k: "child",
 			file,
 			args: [path.join(root, script)],
 			cwd: os.tmpdir(),
-			prov: prov(),
+			prov: buildProv(),
 			...how,
 		});
 		expect(
-			judged(root, [child("python3", "scripts/run.py")], []).doubt,
+			judged(root, [buildChild("python3", "scripts/run.py")], []).doubt,
 		).toMatch(
 			/a Python child \(python3 .*run\.py\) ran a checkout script that no tracer followed/,
 		);
 		for (const shell of ["bash", "sh"])
-			expect(judged(root, [child(shell, "scripts/run.sh")], []).doubt).toMatch(
+			expect(
+				judged(root, [buildChild(shell, "scripts/run.sh")], []).doubt,
+			).toMatch(
 				/a shell child \(.*run\.sh\) ran a checkout script that no tracer followed/,
 			);
-		const followed = child("bash", "scripts/run.sh", { within: true });
+		const followed = buildChild("bash", "scripts/run.sh", { within: true });
 		expect(judged(root, [followed], []).reads.scripts).toEqual([
 			"scripts/run.sh",
 		]);

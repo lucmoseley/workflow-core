@@ -1,9 +1,37 @@
 const { GIT_VALUED } = require("./git-options.js");
-const { trimEndRun } = require("./trim-run.js");
+const { decodeAnsiC } = require("./ansi-c.js");
+const { endRun, trimEndRun } = require("./trim-run.js");
 
 const QUOTED = "\x01QSTR\x01";
 
 const SENTINEL_BYTE = "\x01";
+
+const SCOPE_MARK = "\x02";
+
+const AMP_HOLD = "\x03";
+
+const BAR_HOLD = "\x04";
+
+const OP_MARK = "\x05";
+
+const MARK_BYTES = [
+	SENTINEL_BYTE,
+	SCOPE_MARK,
+	AMP_HOLD,
+	BAR_HOLD,
+	OP_MARK,
+].join("");
+
+/** @param {string} text */
+const holdRedirectOps = (text) =>
+	text
+		.replace(/([<>])&/g, `$1${AMP_HOLD}`)
+		.replace(/&>/g, `${AMP_HOLD}>`)
+		.replace(/>\|/g, `>${BAR_HOLD}`);
+
+/** @param {string} text */
+const releaseRedirectOps = (text) =>
+	text.replaceAll(AMP_HOLD, "&").replaceAll(BAR_HOLD, "|");
 
 /** @param {string} recorded */
 const isBareSpan = (recorded) => !["'", '"'].includes(recorded.charAt(0));
@@ -26,7 +54,7 @@ const shellExpands = (word) => word.startsWith("~") || isGlobPattern(word);
  * @param {(lit: string, idx: number | null) => { text: string, stepPast: boolean }} onSpan
  * @returns {{ out: string, rest: string }}
  */
-function readSentinels(text, onSpan) {
+function scanSentinels(text, onSpan) {
 	let s = text;
 	let out = "";
 	while (s.includes(QUOTED)) {
@@ -106,6 +134,19 @@ function hasBraceSplit(bare, open) {
 	return false;
 }
 
+/** @param {string} lit @param {string} recorded */
+function decodeDollarQuote(lit, recorded) {
+	const dollar =
+		!isBareSpan(recorded) &&
+		endRun(parseEscapes(lit, false).bare, "$").length % 2 === 1;
+	if (!dollar) return { lit, recorded };
+	const span = recorded.slice(1);
+	return {
+		lit: lit.slice(0, -1),
+		recorded: recorded.charAt(0) === "'" ? `'${decodeAnsiC(span)}` : recorded,
+	};
+}
+
 /** @param {string} word @param {string[]} spans */
 function literal(word, spans) {
 	/** @type {string | null} */
@@ -118,25 +159,28 @@ function literal(word, spans) {
 		bare += bareText;
 	};
 	/** @param {string} s @param {boolean} double */
-	const readOn = (s, double) => {
+	const appendDecoded = (s, double) => {
 		const r = parseEscapes(s, double);
 		if (head === null && r.at >= 0) head = seen + r.text.slice(0, r.at);
 		append(r.text, r.bare);
 	};
-	const { rest } = readSentinels(word, (lit, idx) => {
-		readOn(lit, false);
-		const recorded = idx === null ? undefined : spans[idx];
-		if (recorded === undefined) {
+	const { rest } = scanSentinels(word, (lit, idx) => {
+		const found = idx === null ? undefined : spans[idx];
+		if (found === undefined) {
+			appendDecoded(lit, false);
 			head ??= seen;
 			return { text: "", stepPast: false };
 		}
+		const quote = decodeDollarQuote(lit, found);
+		appendDecoded(quote.lit, false);
+		const { recorded } = quote;
 		const span = recorded.slice(1);
-		if (isBareSpan(recorded)) readOn(recorded, false);
+		if (isBareSpan(recorded)) appendDecoded(recorded, false);
 		else if (recorded.charAt(0) === "'") append(span, "\0".repeat(span.length));
-		else readOn(span, true);
+		else appendDecoded(span, true);
 		return { text: "", stepPast: true };
 	});
-	readOn(rest, false);
+	appendDecoded(rest, false);
 	const brace = braceAt(bare);
 	// tsc narrows a closure-written variable to its assigned type, blind to the closures' writes: https://github.com/microsoft/TypeScript/issues/9998
 	const exprHead = /** @type {string | null} */ (head);
@@ -917,11 +961,17 @@ module.exports = {
 	ASSIGNMENT_RE,
 	QUOTED,
 	SENTINEL_BYTE,
+	SCOPE_MARK,
+	OP_MARK,
+	MARK_BYTES,
+	holdRedirectOps,
+	releaseRedirectOps,
 	absolute,
 	hasExpansion,
 	isBareSpan,
 	isGlobPattern,
-	readSentinels,
+	scanSentinels,
+	decodeDollarQuote,
 	literal,
 	runText,
 	carriesVar,

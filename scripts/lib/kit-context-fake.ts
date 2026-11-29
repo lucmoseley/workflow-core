@@ -2,7 +2,7 @@ import { fakeTreeClassifier } from "./git-tree-fake.js";
 import type { KitContext } from "./kit-context.js";
 import { readRuleText } from "./rule-text.js";
 
-export function kitContextFake<P extends object = object>(
+export function fakeKitContext<P extends object = object>(
 	over: Partial<KitContext> & P = {} as P,
 ): KitContext & P {
 	return {

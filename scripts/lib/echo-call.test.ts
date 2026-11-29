@@ -11,7 +11,7 @@ import { decide, type EchoContext } from "./echo-call.js";
 import { buildHostPorts } from "./echo-call-host.js";
 import chain from "./echo-chain.js";
 import { fakeTreeClassifier } from "./git-tree-fake.js";
-import { runCore, splitCheckout, toolCall } from "./guard-core-testkit";
+import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
 import { kitContext } from "./kit-context.js";
 import { resolveScriptPaths } from "./script-path.js";
 
@@ -654,15 +654,19 @@ describe("from a linked worktree, the echo chain is the machine's, not a tree's 
 	});
 
 	const judgeFrom = (worktree?: string) =>
-		runCore("guard-echo-call", toolCall("Bash", LS), {
+		runCore("guard-echo-call", buildToolCall("Bash", LS), {
 			root: at.main,
 			...(worktree ? { worktree } : {}),
 		}).output;
 	const recordAtMain = () =>
-		runCore("record-tool-echo", toolCall("Bash", LS, { tool_response: SAME }), {
-			root: at.main,
-			event: "PostToolUse",
-		});
+		runCore(
+			"record-tool-echo",
+			buildToolCall("Bash", LS, { tool_response: SAME }),
+			{
+				root: at.main,
+				event: "PostToolUse",
+			},
+		);
 
 	it("refuses the worktree's third identical call after two answered in the main checkout", () => {
 		for (let i = 0; i < 2; i++) {

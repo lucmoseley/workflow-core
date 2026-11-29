@@ -59,7 +59,7 @@ const keys = async (args: string[] = []) =>
 let n = 0;
 const uuid = () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`;
 
-const chromeCall = (sessionId: string) => ({
+const buildChromeCall = (sessionId: string) => ({
 	type: "assistant",
 	sessionId,
 	message: {
@@ -75,7 +75,7 @@ const chromeCall = (sessionId: string) => ({
 	},
 });
 
-const result = (sessionId: string, ...texts: string[]) => ({
+const buildResult = (sessionId: string, ...texts: string[]) => ({
 	...buildToolResultRow(...texts),
 	sessionId,
 });
@@ -102,8 +102,8 @@ const child = (
 		id,
 		[
 			{ type: "user", sessionId: id, message: { content: "go" } },
-			chromeCall(id),
-			result(id, "Done.", buildTabContext(...tabs)),
+			buildChromeCall(id),
+			buildResult(id, "Done.", buildTabContext(...tabs)),
 		],
 		opts,
 	);
@@ -149,8 +149,8 @@ describe("classing each Chrome child", () => {
 		transcript(
 			id,
 			[
-				chromeCall(id),
-				result(id, "Closed tab 7. Group is now empty (auto-removed)."),
+				buildChromeCall(id),
+				buildResult(id, "Closed tab 7. Group is now empty (auto-removed)."),
 			],
 			{ seat: seatB, at: "2026-11-24T11:00:00Z", name: uuid() },
 		);
@@ -164,8 +164,8 @@ describe("classing each Chrome child", () => {
 		transcript(
 			id,
 			[
-				chromeCall(id),
-				result(id, "This session's tab group no longer exists."),
+				buildChromeCall(id),
+				buildResult(id, "This session's tab group no longer exists."),
 			],
 			{ at: "2026-11-24T11:00:00Z", name: uuid() },
 		);
@@ -197,7 +197,7 @@ describe("classing each Chrome child", () => {
 		const id = uuid();
 		transcript(id, [
 			{ type: "user", sessionId: id, message: { content: "go" } },
-			result(id, "Done.", buildTabContext([3, "https://b.example/", "B"])),
+			buildResult(id, "Done.", buildTabContext([3, "https://b.example/", "B"])),
 		]);
 		const r = await report();
 		expect(r.findings).toEqual([]);

@@ -12,7 +12,7 @@ const NOW = Date.parse("2026-11-06T12:00:00Z");
 const A = "a".repeat(40);
 
 type Event = "enqueue" | "take" | "land" | "drop";
-const row = (min: number, event: Event, name: string) => ({
+const buildRow = (min: number, event: Event, name: string) => ({
 	at: NOW - min * MIN,
 	event,
 	ref: `refs/heads/queue/${name}`,
@@ -21,8 +21,8 @@ const row = (min: number, event: Event, name: string) => ({
 
 const week = (n: number, wait: number) =>
 	Array.from({ length: n }, (_, i) => [
-		row(5000 - i, "enqueue", `r${i}`),
-		row(5000 - i - wait, "land", `r${i}`),
+		buildRow(5000 - i, "enqueue", `r${i}`),
+		buildRow(5000 - i - wait, "land", `r${i}`),
 	])
 		.flat()
 		.sort((a, b) => a.at - b.at);
@@ -110,11 +110,11 @@ describe("buildQueueLine", () => {
 	it("prints the waiting refs, the oldest's wait and the 7-day figures off a canned log", () => {
 		const b = queueBaseline(
 			[
-				row(100, "enqueue", "a"),
-				row(90, "enqueue", "b"),
-				row(80, "take", "a"),
-				row(70, "land", "a"),
-				row(60, "land", "b"),
+				buildRow(100, "enqueue", "a"),
+				buildRow(90, "enqueue", "b"),
+				buildRow(80, "take", "a"),
+				buildRow(70, "land", "a"),
+				buildRow(60, "land", "b"),
 			],
 			NOW,
 		);

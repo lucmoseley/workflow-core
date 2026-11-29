@@ -5,8 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { freshSandbox, sweptMarkers } from "./arbiter-testkit";
-import { runCore, splitCheckout, toolCall } from "./guard-core-testkit";
-import { kitContextFake } from "./kit-context-fake";
+import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
+import { fakeKitContext } from "./kit-context-fake";
 import { MARKERS_REL } from "./marker-root.js";
 
 const A = "aaaaaaaa-1111-2222-3333-444444444444";
@@ -31,7 +31,7 @@ function write(session: string, target: string, payload?: object) {
 	const r = runCore(
 		"guard-scratch-overwrite",
 		(payload as Record<string, unknown> | undefined) ??
-			toolCall(
+			buildToolCall(
 				"Write",
 				{ file_path: target, content: session },
 				{ session_id: session, cwd: repo },
@@ -200,7 +200,7 @@ describe("the cases a mutant must not survive (#2789)", () => {
 		expect(
 			core.decide(
 				scratch("x.md"),
-				kitContextFake({
+				fakeKitContext({
 					session: A,
 					fallbackCwd: repo,
 					scratchRecord: () => null,
@@ -223,7 +223,11 @@ describe("a session in its own worktree (#4242)", () => {
 	const fromWorktree = (target: string) =>
 		runCore(
 			"guard-scratch-overwrite",
-			toolCall("Write", { file_path: target, content: "x" }, { session_id: A }),
+			buildToolCall(
+				"Write",
+				{ file_path: target, content: "x" },
+				{ session_id: A },
+			),
 			{ root: at.main, worktree: at.worktree },
 		).output?.permissionDecision;
 

@@ -69,20 +69,20 @@ describe("the marker", () => {
 	let env: Record<string, string>;
 	let seatA: string;
 	let seatB: string;
-	const list = (text: string) => ({
+	const buildList = (text: string) => ({
 		seats: text
 			.split("\n")
 			.filter(Boolean)
 			.map((seat) => ({ dir: seat, kind: "plan" as const })),
 		errors: [] as string[],
 	});
-	let plans: ReturnType<typeof list>;
+	let plans: ReturnType<typeof buildList>;
 
 	beforeEach(() => {
 		dir = fs.mkdtempSync(path.join(os.tmpdir(), "presence-"));
 		seatA = path.join(dir, "seat-a");
 		seatB = path.join(dir, "seat-b");
-		plans = list(`${seatA}\n${seatB}`);
+		plans = buildList(`${seatA}\n${seatB}`);
 		env = {
 			WFC_PRESENCE_MARKER: path.join(dir, "marker"),
 			CLAUDE_CONFIG_DIR: `${seatB}/`,
@@ -121,7 +121,7 @@ describe("the marker", () => {
 
 	it("reads a seat the seat file does not list as a plan seat as none", () => {
 		markPresent(NOW, env);
-		expect(readLastTypedSeat(list(seatA), env)).toBeNull();
+		expect(readLastTypedSeat(buildList(seatA), env)).toBeNull();
 		const overflow = {
 			seats: [
 				{

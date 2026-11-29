@@ -10,7 +10,7 @@ const gate = (scene: GateScene, allowDelete = false) => {
 };
 
 const REPORT = "FAIL: 1 doc-map problem(s)\n  dead: docs/x.md";
-const failing = (over: GateScene = {}): GateScene => ({
+const buildFailing = (over: GateScene = {}): GateScene => ({
 	check: { status: 1, report: REPORT },
 	...over,
 });
@@ -29,7 +29,7 @@ describe("a readable index", () => {
 	});
 
 	it("refuses with the checker's own exit code, its report replayed first", () => {
-		const { exit, stderr } = gate(failing());
+		const { exit, stderr } = gate(buildFailing());
 		expect(exit).toBe(1);
 		expect(
 			stderr.startsWith(
@@ -42,7 +42,7 @@ describe("a readable index", () => {
 		const broken = "BROKEN: could not walk the plugin root: ENOENT";
 		for (const status of [2, 137]) {
 			const { exit, stderr, calls } = gate(
-				failing({ check: { status, report: broken } }),
+				buildFailing({ check: { status, report: broken } }),
 			);
 			expect(exit).toBe(status);
 			expect(stderr.startsWith(`${broken}\n`)).toBe(true);
@@ -59,7 +59,7 @@ describe("a readable index", () => {
 
 	it("passes a failing check whose every fault is already in HEAD, still replaying the report", () => {
 		const { exit, stderr } = gate(
-			failing({ newFaults: { status: 0, stdout: "", stderr: "" } }),
+			buildFailing({ newFaults: { status: 0, stdout: "", stderr: "" } }),
 		);
 		expect(exit).toBe(0);
 		expect(stderr).toContain(REPORT);
@@ -70,7 +70,7 @@ describe("a readable index", () => {
 
 	it("refuses a fault absent from HEAD, and names it", () => {
 		const { exit, stderr } = gate(
-			failing({
+			buildFailing({
 				newFaults: {
 					status: 1,
 					stdout: "dead: docs/research/brand-new.md\n",
@@ -86,7 +86,7 @@ describe("a readable index", () => {
 
 	it("fails closed when the comparison cannot answer", () => {
 		const { exit, stderr } = gate(
-			failing({
+			buildFailing({
 				newFaults: { status: 2, stdout: "envelope unreadable\n", stderr: "" },
 			}),
 		);
@@ -96,7 +96,7 @@ describe("a readable index", () => {
 
 	it("fails closed when HEAD holds no baseline to compare against", () => {
 		const { exit, stderr, calls } = gate(
-			failing({
+			buildFailing({
 				headHoldsMap: false,
 				newFaults: { status: 0, stdout: "", stderr: "" },
 			}),
@@ -111,7 +111,7 @@ describe("a readable index", () => {
 
 	it("fails closed when there is no HEAD commit to read a baseline from", () => {
 		const { exit, stderr } = gate(
-			failing({
+			buildFailing({
 				headUnborn: true,
 				newFaults: { status: 0, stdout: "", stderr: "" },
 			}),
@@ -121,7 +121,7 @@ describe("a readable index", () => {
 	});
 
 	it("passes --map-dirty to the held and staged runs when the map differs from HEAD, never to the baseline", () => {
-		const { calls } = gate(failing({ mapDiffStatus: 1 }));
+		const { calls } = gate(buildFailing({ mapDiffStatus: 1 }));
 		expect(calls.map((c) => c.args.includes("--map-dirty"))).toEqual([
 			true,
 			true,
@@ -132,14 +132,14 @@ describe("a readable index", () => {
 	it("omits --map-dirty when the map matches HEAD or git cannot say", () => {
 		for (const mapDiffStatus of [0, 128, null])
 			expect(
-				gate(failing({ mapDiffStatus })).calls.some((c) =>
+				gate(buildFailing({ mapDiffStatus })).calls.some((c) =>
 					c.args.includes("--map-dirty"),
 				),
 			).toBe(false);
 	});
 
 	it("runs the baseline under HEAD's index over HEAD's tree, and the staged side under this one", () => {
-		const { calls } = gate(failing());
+		const { calls } = gate(buildFailing());
 		expect(calls.map((c) => c.json)).toEqual([false, true, true]);
 		expect(calls[0].indexFile).toBeUndefined();
 		expect(calls[1].indexFile).toBeUndefined();
@@ -152,7 +152,7 @@ describe("a readable index", () => {
 	it("reads HEAD's map only for a report holding an untracked block", () => {
 		expect(
 			gate(
-				failing({ newFaults: { status: 0, stdout: "", stderr: "" } }),
+				buildFailing({ newFaults: { status: 0, stdout: "", stderr: "" } }),
 			).headMapReads(),
 		).toBe(0);
 		expect(
@@ -187,7 +187,7 @@ describe("a readable index", () => {
 describe("an unreadable index", () => {
 	it("skips with a warning, never running the checker, when the map is in neither HEAD nor the index", () => {
 		const { exit, stderr, calls } = gate(
-			failing({
+			buildFailing({
 				mapInIndex: false,
 				newFaults: { status: 0, stdout: "", stderr: "" },
 			}),
@@ -198,7 +198,7 @@ describe("an unreadable index", () => {
 	});
 
 	it("skips with a warning when the index will not extract", () => {
-		const { exit, stderr, calls } = gate(failing({ extracts: false }));
+		const { exit, stderr, calls } = gate(buildFailing({ extracts: false }));
 		expect(exit).toBe(0);
 		expect(stderr).toBe(SKIP);
 		expect(calls).toEqual([]);
@@ -206,7 +206,10 @@ describe("an unreadable index", () => {
 
 	it("refuses a staged deletion of the map, before the checker runs", () => {
 		const { exit, stderr, calls } = gate(
-			failing({ mapInIndex: false, deletion: { ok: true, deleted: true } }),
+			buildFailing({
+				mapInIndex: false,
+				deletion: { ok: true, deleted: true },
+			}),
 		);
 		expect(exit).toBe(1);
 		expect(stderr).toContain(
@@ -220,7 +223,10 @@ describe("an unreadable index", () => {
 
 	it("lets the deletion through when the escape is set, saying so", () => {
 		const { exit, stderr } = gate(
-			failing({ mapInIndex: false, deletion: { ok: true, deleted: true } }),
+			buildFailing({
+				mapInIndex: false,
+				deletion: { ok: true, deleted: true },
+			}),
 			true,
 		);
 		expect(exit).toBe(0);
@@ -231,7 +237,10 @@ describe("an unreadable index", () => {
 
 	it("warns and passes when git cannot say whether the map is deleted", () => {
 		const { exit, stderr } = gate(
-			failing({ extracts: false, deletion: { ok: false, deleted: false } }),
+			buildFailing({
+				extracts: false,
+				deletion: { ok: false, deleted: false },
+			}),
 		);
 		expect(exit).toBe(0);
 		expect(stderr).toBe(

@@ -49,7 +49,7 @@ const SLOWEST = [
 	{ file: "scripts/new-repo.test.ts", seconds: 167 },
 ];
 
-const marker = (fields: Record<string, unknown> = {}) => ({
+const buildMarker = (fields: Record<string, unknown> = {}) => ({
 	sha: SHA,
 	at: "2026-10-24T09:00:00.000Z",
 	suite: "vitest",
@@ -76,7 +76,7 @@ const secs = (ms: number) => `${Math.round(ms / 1000)} s`;
 
 describe("a green whole suite over the target", () => {
 	it("is named with its sha, duration, target, ceiling, machine reading and slowest files, and exits 0", () => {
-		writeJsonl(store, marker());
+		writeJsonl(store, buildMarker());
 		const r = run();
 		expect(r.status).toBe(0);
 		expect(r.out).toContain("SUITE-MARGIN");
@@ -92,15 +92,15 @@ describe("a green whole suite over the target", () => {
 	});
 
 	it("is named at exactly the target, which is not under it", () => {
-		writeJsonl(store, marker({ durationMs: TARGET_MS }));
+		writeJsonl(store, buildMarker({ durationMs: TARGET_MS }));
 		expect(run().out).toContain("SUITE-MARGIN");
 	});
 
 	it("is judged on the latest run alone", () => {
 		writeJsonl(
 			store,
-			marker(),
-			marker({ sha: "b".repeat(40), durationMs: 1000 }),
+			buildMarker(),
+			buildMarker({ sha: "b".repeat(40), durationMs: 1000 }),
 		);
 		expect(run().out).not.toContain("SUITE-MARGIN");
 	});
@@ -108,7 +108,7 @@ describe("a green whole suite over the target", () => {
 
 describe("a sharded whole suite (#3090)", () => {
 	const half = (index: number, fields: Record<string, unknown> = {}) =>
-		marker({
+		buildMarker({
 			scope: { ...WHOLE, modulesRun: 300, shard: { index, count: 2 } },
 			durationMs: TARGET_MS - 1000,
 			...fields,
@@ -155,7 +155,7 @@ describe("a sharded whole suite (#3090)", () => {
 
 	it("judges only shards at the latest run's count", () => {
 		const thirds = (index: number, fields: Record<string, unknown> = {}) =>
-			marker({
+			buildMarker({
 				scope: { ...WHOLE, modulesRun: 200, shard: { index, count: 3 } },
 				...fields,
 			});
@@ -187,7 +187,7 @@ describe("a sharded whole suite (#3090)", () => {
 			store,
 			half(1, { durationMs: TARGET_MS + 60_000 }),
 			half(2),
-			marker(),
+			buildMarker(),
 		);
 		const out = run().out;
 		expect(out).toContain("green whole suite, at");
@@ -198,7 +198,7 @@ describe("a sharded whole suite (#3090)", () => {
 		writeJsonl(
 			store,
 			half(2, { durationMs: TARGET_MS + 60_000 }),
-			marker({ durationMs: 1000 }),
+			buildMarker({ durationMs: 1000 }),
 			half(1),
 		);
 		const out = run().out;
@@ -231,7 +231,7 @@ describe("a sharded whole suite (#3090)", () => {
 
 	it("reads a shard recorded before #3090 off its argv (#3237)", () => {
 		const old = (index: number, fields: Record<string, unknown> = {}) =>
-			marker({
+			buildMarker({
 				scope: { ...WHOLE, modulesRun: 300, wholeSlot: true },
 				argv: ["--full=push-gate", "--shared", `--shard=${index}/2`],
 				durationMs: TARGET_MS - 1000,
@@ -263,7 +263,7 @@ describe("a sharded whole suite (#3090)", () => {
 
 describe("a ceiling kill in the fail store (#3237)", () => {
 	const killedSha = "c".repeat(40);
-	const kill = (fields: Record<string, unknown> = {}) => ({
+	const buildKill = (fields: Record<string, unknown> = {}) => ({
 		sha: killedSha,
 		at: "2026-10-24T10:00:00.000Z",
 		suite: "vitest",
@@ -276,14 +276,14 @@ describe("a ceiling kill in the fail store (#3237)", () => {
 		...fields,
 	});
 	const half = (index: number) =>
-		marker({
+		buildMarker({
 			scope: { ...WHOLE, modulesRun: 300, shard: { index, count: 2 } },
 			durationMs: TARGET_MS - 1000,
 		});
 
 	it("names a shard killed since its green run, with its sha, duration and what was in flight", () => {
 		writeJsonl(store, half(1), half(2));
-		writeJsonl(failStore, kill());
+		writeJsonl(failStore, buildKill());
 		const r = run();
 		expect(r.status).toBe(0);
 		expect(r.out).toContain("SUITE-MARGIN");
@@ -300,8 +300,8 @@ describe("a ceiling kill in the fail store (#3237)", () => {
 		writeJsonl(store, half(1));
 		writeJsonl(
 			failStore,
-			kill({ argv: ["--full=push-gate", "--shared", "--shard=2/2"] }),
-			kill({
+			buildKill({ argv: ["--full=push-gate", "--shared", "--shard=2/2"] }),
+			buildKill({
 				at: "2026-10-24T11:00:00.000Z",
 				argv: ["--full=push-gate", "--shared", "--shard=2/2"],
 			}),
@@ -312,10 +312,10 @@ describe("a ceiling kill in the fail store (#3237)", () => {
 	});
 
 	it("names a whole run killed with only its recorded `full` to show it whole", () => {
-		writeJsonl(store, marker({ durationMs: 1000 }));
+		writeJsonl(store, buildMarker({ durationMs: 1000 }));
 		writeJsonl(
 			failStore,
-			kill({ argv: [], scope: { full: "dependency-root" } }),
+			buildKill({ argv: [], scope: { full: "dependency-root" } }),
 		);
 		const out = run().out;
 		expect(out).toContain("a whole suite killed at the ceiling");
@@ -325,14 +325,16 @@ describe("a ceiling kill in the fail store (#3237)", () => {
 		writeJsonl(
 			store,
 			half(1),
-			marker({
+			buildMarker({
 				scope: { ...WHOLE, modulesRun: 300, shard: { index: 2, count: 2 } },
 				durationMs: TARGET_MS + 60_000,
 			}),
 		);
 		writeJsonl(
 			failStore,
-			kill({ argv: ["--queue", "--full=other", "--shared", "--logHeapUsage"] }),
+			buildKill({
+				argv: ["--queue", "--full=other", "--shared", "--logHeapUsage"],
+			}),
 		);
 		const out = run().out;
 		expect(out).toContain("a whole suite killed at the ceiling");
@@ -352,33 +354,33 @@ describe("a ceiling kill in the fail store (#3237)", () => {
 		["a stall kill", { ceilingKill: undefined, stalled: true }],
 	])("reports nothing on %s", (_name, fields) => {
 		writeJsonl(store, half(1), half(2));
-		writeJsonl(failStore, kill(fields));
+		writeJsonl(failStore, buildKill(fields));
 		expect(run().out).not.toContain("SUITE-MARGIN");
 	});
 });
 
 describe("silence", () => {
-	const inside = marker({
+	const inside = buildMarker({
 		at: "2026-10-24T08:00:00.000Z",
 		durationMs: TARGET_MS - 1000,
 	});
 	it.each([
-		["one under the target", marker({ durationMs: TARGET_MS - 1000 })],
+		["one under the target", buildMarker({ durationMs: TARGET_MS - 1000 })],
 		[
 			"a part-suite",
-			marker({ scope: { ...WHOLE, full: undefined, fileFilters: ["x"] } }),
+			buildMarker({ scope: { ...WHOLE, full: undefined, fileFilters: ["x"] } }),
 		],
 		[
 			"a whole run narrowed to fewer modules",
-			marker({ scope: { ...WHOLE, modulesRun: 300 } }),
+			buildMarker({ scope: { ...WHOLE, modulesRun: 300 } }),
 		],
 		[
 			"a certificate carrying failures",
-			marker({
+			buildMarker({
 				scope: { ...WHOLE, failures: [{ file: "x.test.ts", tests: ["t"] }] },
 			}),
 		],
-		["a ceiling kill", marker({ ceilingKill: true })],
+		["a ceiling kill", buildMarker({ ceilingKill: true })],
 	])("%s after a green whole suite under the target reads OK", (_name, m) => {
 		writeJsonl(store, inside, m);
 		const r = run();
@@ -390,7 +392,7 @@ describe("silence", () => {
 
 describe("arming the growth budget (#5137)", () => {
 	it("names a green lone whole suite under the target as the run to arm it, in the OK line", () => {
-		writeJsonl(store, marker({ durationMs: TARGET_MS - 1000 }));
+		writeJsonl(store, buildMarker({ durationMs: TARGET_MS - 1000 }));
 		const r = run();
 		expect(r.out).toMatch(
 			new RegExp(
@@ -401,11 +403,11 @@ describe("arming the growth budget (#5137)", () => {
 	});
 
 	it("names none for a lone whole suite over the target, or one run at its own worker count", () => {
-		writeJsonl(store, marker());
+		writeJsonl(store, buildMarker());
 		expect(run().out).not.toContain("arm the growth budget");
 		writeJsonl(
 			store,
-			marker({ durationMs: TARGET_MS - 1000, argv: ["--maxWorkers=8"] }),
+			buildMarker({ durationMs: TARGET_MS - 1000, argv: ["--maxWorkers=8"] }),
 		);
 		expect(run().out).not.toContain("arm the growth budget");
 	});
@@ -416,7 +418,7 @@ describe("nothing judged (#4291)", () => {
 		["an absent store", []],
 		[
 			"a part-suite alone",
-			[marker({ scope: { ...WHOLE, fileFilters: ["x"] } })],
+			[buildMarker({ scope: { ...WHOLE, fileFilters: ["x"] } })],
 		],
 	])(
 		"%s reads as unjudged, a WARN and never OK, with its way out",
@@ -434,7 +436,7 @@ describe("nothing judged (#4291)", () => {
 
 describe("a red run's slowest files (#4291)", () => {
 	const redSha = "d".repeat(40);
-	const red = (fields: Record<string, unknown> = {}) => ({
+	const buildRed = (fields: Record<string, unknown> = {}) => ({
 		sha: redSha,
 		at: "2026-10-24T10:00:00.000Z",
 		suite: "vitest",
@@ -454,7 +456,7 @@ describe("a red run's slowest files (#4291)", () => {
 	});
 
 	it("names a file at or over the target with its run's sha, while no green run is recorded", () => {
-		writeJsonl(failStore, red());
+		writeJsonl(failStore, buildRed());
 		const r = run();
 		expect(r.status).toBe(0);
 		expect(r.out).not.toMatch(/^OK/m);
@@ -472,7 +474,7 @@ describe("a red run's slowest files (#4291)", () => {
 	it("names a file at exactly the target", () => {
 		writeJsonl(
 			failStore,
-			red({
+			buildRed({
 				slowest: [{ file: "scripts/edge.test.ts", seconds: TARGET_MS / 1000 }],
 			}),
 		);
@@ -483,8 +485,8 @@ describe("a red run's slowest files (#4291)", () => {
 	});
 
 	it("names one newer than a green whole suite under the target, beside that run's inside line", () => {
-		writeJsonl(store, marker({ durationMs: TARGET_MS - 1000 }));
-		writeJsonl(failStore, red());
+		writeJsonl(store, buildMarker({ durationMs: TARGET_MS - 1000 }));
+		writeJsonl(failStore, buildRed());
 		const r = run();
 		expect(r.out).toContain(`inside the ${secs(TARGET_MS)} target`);
 		expect(r.out).toContain("scripts/slow-fixture.test.ts took 311.0 s");
@@ -493,7 +495,7 @@ describe("a red run's slowest files (#4291)", () => {
 
 	it("names one between two shards' green runs, whose later green lists only its own files", () => {
 		const half = (index: number, at: string) =>
-			marker({
+			buildMarker({
 				at,
 				scope: { ...WHOLE, modulesRun: 300, shard: { index, count: 2 } },
 				durationMs: TARGET_MS - 1000,
@@ -504,33 +506,33 @@ describe("a red run's slowest files (#4291)", () => {
 			half(1, "2026-10-24T09:00:00.000Z"),
 			half(2, "2026-10-24T11:00:00.000Z"),
 		);
-		writeJsonl(failStore, red());
+		writeJsonl(failStore, buildRed());
 		expect(run().out).toContain("scripts/slow-fixture.test.ts took 311.0 s");
 	});
 
 	it("names one in an undated red run while no green run is recorded", () => {
-		writeJsonl(failStore, red({ at: undefined }));
+		writeJsonl(failStore, buildRed({ at: undefined }));
 		expect(run().out).toContain("scripts/slow-fixture.test.ts took 311.0 s");
 	});
 
 	it.each([
 		[
 			"one older than the latest green whole suite",
-			[red({ at: "2026-10-24T08:00:00.000Z" })],
+			[buildRed({ at: "2026-10-24T08:00:00.000Z" })],
 		],
 		[
 			"a file whose newest red reading is under the target",
 			[
-				red(),
-				red({
+				buildRed(),
+				buildRed({
 					at: "2026-10-24T11:00:00.000Z",
 					slowest: [{ file: "scripts/slow-fixture.test.ts", seconds: 30 }],
 				}),
 			],
 		],
-		["another suite's red", [red({ suite: "pytest" })]],
+		["another suite's red", [buildRed({ suite: "pytest" })]],
 	])("reports nothing on %s", (_n, reds) => {
-		writeJsonl(store, marker({ durationMs: TARGET_MS - 1000 }));
+		writeJsonl(store, buildMarker({ durationMs: TARGET_MS - 1000 }));
 		writeJsonl(failStore, ...reds);
 		const r = run();
 		expect(r.out).not.toContain("SUITE-MARGIN");

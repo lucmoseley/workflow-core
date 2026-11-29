@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-	arbiterCli,
+	buildArbiterCli,
 	commitAll,
 	freshSandbox,
 	gitRepo,
@@ -14,7 +14,7 @@ import {
 import { scrubbedGitEnv } from "./lib/git.js";
 import { buildRunIo, releaseClaimsRow } from "./lib/post-commit-steps.js";
 import {
-	echoArgv,
+	fakeEchoArgv,
 	hookEnv,
 	linkedCommit,
 	plantSentinel,
@@ -47,7 +47,7 @@ const headOf = (repo: { git: (...a: string[]) => Buffer }) =>
 	repo.git("rev-parse", "HEAD").toString().trim();
 
 function runStep(cwd: string, env: NodeJS.ProcessEnv = {}) {
-	const arbiter = stubProgram("session-arbiter.js", echoArgv);
+	const arbiter = stubProgram("session-arbiter.js", fakeEchoArgv);
 	const r = releaseClaimsRow(buildRunIo({ cwd, env: hookEnv(env) }), programs);
 	expect(r.exit).toBe(0);
 	return { ...r, arbiter, argv: r.stdout.split("\n").filter(Boolean) };
@@ -55,7 +55,7 @@ function runStep(cwd: string, env: NodeJS.ProcessEnv = {}) {
 
 async function runRegistry(cwd: string) {
 	quietPrograms();
-	const arbiter = stubProgram("session-arbiter.js", echoArgv);
+	const arbiter = stubProgram("session-arbiter.js", fakeEchoArgv);
 	const r = await runPostCommit({ cwd, env: hookEnv() });
 	expect(r.exit).toBe(0);
 	return { ...r, arbiter };
@@ -199,7 +199,7 @@ describe(".husky/post-commit's release-on-commit step", () => {
 
 describe("the release and the record under a linked worktree's hook redirects", () => {
 	const sb = freshSandbox();
-	const { cli } = arbiterCli(sb);
+	const { cli } = buildArbiterCli(sb);
 
 	it("releases the worktree commit's paths and records it at the main tree", () => {
 		gitRepo(sb);

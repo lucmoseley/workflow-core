@@ -7,8 +7,8 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
 import { defineTemplate, emptyRepoTemplate } from "./git-fixture";
-import { runCore, splitCheckout, toolCall } from "./guard-core-testkit";
-import { kitContextFake } from "./kit-context-fake";
+import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
+import { fakeKitContext } from "./kit-context-fake";
 import { readRuleText } from "./rule-text";
 
 type Decision = { deny: string } | null;
@@ -49,7 +49,7 @@ const run = (
 ) =>
 	decide(
 		command,
-		kitContextFake({
+		fakeKitContext({
 			cwd,
 			fallbackCwd: cwd,
 			vars: { ...ENV, ...vars },
@@ -235,7 +235,7 @@ describe("a write naming no repo, from a directory a wrapper moves it to (#5067)
 	const movedVerdict = (command: string) =>
 		decide(
 			command,
-			kitContextFake({
+			fakeKitContext({
 				cwd: "/srv/tool",
 				vars: ENV,
 				log: (what: string) => faults.push(what),
@@ -394,7 +394,9 @@ describe("a write naming no repo, from a session in its own worktree (#4242)", (
 		]);
 		const out = runCore(
 			"guard-anthropic-report",
-			toolCall("Bash", { command: 'gh issue create --title "x" --body "y"' }),
+			buildToolCall("Bash", {
+				command: 'gh issue create --title "x" --body "y"',
+			}),
 			{ root: at.main, worktree: at.worktree },
 		).output;
 		expect(out?.permissionDecision).toBe("deny");

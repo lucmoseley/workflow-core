@@ -79,7 +79,7 @@ const fragment = (id: string, size = 20) =>
 const readText = (id: string) =>
 	fs.readFileSync(path.join(store, `${id}.txt`), "utf8");
 
-const core = (
+const buildCore = (
 	name: string,
 	decide: Core["decide"],
 	over: Partial<Core> = {},
@@ -99,7 +99,7 @@ const answers = (d: Decision) => () => d;
 // guess, #4126
 const tightCap = 300;
 
-const payload = (over: Record<string, unknown> = {}) => ({
+const buildPayload = (over: Record<string, unknown> = {}) => ({
 	session_id: "s1",
 	tool_name: "Bash",
 	tool_input: { command: "ls" },
@@ -108,7 +108,7 @@ const payload = (over: Record<string, unknown> = {}) => ({
 
 function run(
 	cores: Core[],
-	{ p = payload(), disabled = [] as string[], persistChars = 10_000 } = {},
+	{ p = buildPayload(), disabled = [] as string[], persistChars = 10_000 } = {},
 ) {
 	const r = dispatch(cores, {
 		payload: p,
@@ -127,7 +127,7 @@ function run(
 }
 
 describe("the merge (vendor §PreToolUse decision control)", () => {
-	const rewrite = core(
+	const rewrite = buildCore(
 		"r",
 		answers({ context: "r says", updatedInput: { command: "ls -a" } }),
 	);
@@ -136,8 +136,8 @@ describe("the merge (vendor §PreToolUse decision control)", () => {
 		expect(
 			run([
 				rewrite,
-				core("a", answers({ deny: "why a" })),
-				core("b", answers({ deny: "why b" })),
+				buildCore("a", answers({ deny: "why a" })),
+				buildCore("b", answers({ deny: "why b" })),
 			]),
 		).toEqual({
 			permissionDecision: "deny",
@@ -149,20 +149,22 @@ describe("the merge (vendor §PreToolUse decision control)", () => {
 	it("carries every context beside the permission, and says nothing of nothing", () => {
 		expect(
 			run([
-				core("a", answers({ context: "one" })),
-				core("b", answers({ deny: "no" })),
-				core("c", answers({ context: "two" })),
+				buildCore("a", answers({ context: "one" })),
+				buildCore("b", answers({ deny: "no" })),
+				buildCore("c", answers({ context: "two" })),
 			]),
 		).toEqual({
 			permissionDecision: "deny",
 			permissionDecisionReason: "no",
 			additionalContext: "one\n\ntwo",
 		});
-		expect(run([core("a", answers(null))])).toBeNull();
+		expect(run([buildCore("a", answers(null))])).toBeNull();
 	});
 
 	it("carries one core's rewrite on a merged allow beside another core's context", () => {
-		expect(run([core("a", answers({ context: "note" })), rewrite])).toEqual({
+		expect(
+			run([buildCore("a", answers({ context: "note" })), rewrite]),
+		).toEqual({
 			permissionDecision: "allow",
 			updatedInput: { command: "ls -a" },
 			additionalContext: "note\n\nr says",
@@ -186,13 +188,15 @@ describe("a context's and a deny's own latches", () => {
 		],
 	])("writes %j's latches once it is out", (said, out) => {
 		const latchWrites = [{ name: "warn.mine", text: "" }];
-		expect(run([core("a", answers({ ...said, latchWrites }))])).toEqual(out);
+		expect(run([buildCore("a", answers({ ...said, latchWrites }))])).toEqual(
+			out,
+		);
 		expect(readLatched()).toEqual([".rule-injected-warn.mine-main-s1"]);
 	});
 
 	it("writes no latch for a context the room drops", () => {
 		const latchWrites = [{ name: "warn.mine", text: "" }];
-		run([core("a", answers({ context: "x".repeat(500), latchWrites }))], {
+		run([buildCore("a", answers({ context: "x".repeat(500), latchWrites }))], {
 			persistChars: tightCap,
 		});
 		expect(readLatched()).toEqual([]);
@@ -202,7 +206,7 @@ describe("a context's and a deny's own latches", () => {
 		const latchWrites = [{ name: "warn.mine", text: "" }];
 		run(
 			[
-				core(
+				buildCore(
 					"a",
 					answers({
 						injectRules: [],
@@ -223,8 +227,8 @@ describe("every enabled core runs, none stopping the rest", () => {
 		fragment("alpha");
 		expect(
 			run([
-				core("a", answers({ deny: "refused by a" })),
-				core("b", answers({ injectRules: ["alpha"] })),
+				buildCore("a", answers({ deny: "refused by a" })),
+				buildCore("b", answers({ injectRules: ["alpha"] })),
 			]),
 		).toEqual({
 			permissionDecision: "deny",
@@ -237,8 +241,8 @@ describe("every enabled core runs, none stopping the rest", () => {
 		fragment("alpha");
 		fragment("beta");
 		const cores = [
-			core("a", answers({ injectRules: ["alpha"], prelude: "a says" })),
-			core("b", answers({ injectRules: ["beta"] })),
+			buildCore("a", answers({ injectRules: ["alpha"], prelude: "a says" })),
+			buildCore("b", answers({ injectRules: ["beta"] })),
 		];
 		expect(run(cores)?.additionalContext).toBe(
 			`a says\n\n${readText("alpha")}\n\n${readText("beta")}`,
@@ -248,12 +252,14 @@ describe("every enabled core runs, none stopping the rest", () => {
 
 	it("runs a core narrowed by `if` only on a call a clause admits (#3224)", () => {
 		const narrowed = [
-			core("a", answers({ deny: "refused by a" }), { if: ["Bash(git *)"] }),
+			buildCore("a", answers({ deny: "refused by a" }), {
+				if: ["Bash(git *)"],
+			}),
 		];
 		expect(run(narrowed)).toBeNull();
 		expect(
 			run(narrowed, {
-				p: payload({ tool_input: { command: "cd x && git status" } }),
+				p: buildPayload({ tool_input: { command: "cd x && git status" } }),
 			})?.permissionDecision,
 		).toBe("deny");
 	});
@@ -262,8 +268,8 @@ describe("every enabled core runs, none stopping the rest", () => {
 		fragment("alpha", 60);
 		fragment("beta", 60);
 		const cores = [
-			core("a", answers({ injectRules: ["alpha"] })),
-			core("b", answers({ injectRules: ["beta"] })),
+			buildCore("a", answers({ injectRules: ["alpha"] })),
+			buildCore("b", answers({ injectRules: ["beta"] })),
 		];
 		expect(run(cores, { persistChars: 100 })?.additionalContext).toBe(
 			readText("alpha"),
@@ -284,7 +290,7 @@ describe("every enabled core runs, none stopping the rest", () => {
 			fragment("gamma", size);
 			const out = run(
 				["alpha", "beta", "gamma"].map((id) =>
-					core(id, answers({ injectRules: [id] })),
+					buildCore(id, answers({ injectRules: [id] })),
 				),
 				{ persistChars: 100 },
 			);
@@ -302,7 +308,9 @@ describe("every enabled core runs, none stopping the rest", () => {
 		fragment("r1");
 		const rewritten = { command: "ls -1" };
 		expect(
-			run([core("a", answers({ context: "said", updatedInput: rewritten }))]),
+			run([
+				buildCore("a", answers({ context: "said", updatedInput: rewritten })),
+			]),
 		).toEqual({
 			permissionDecision: "allow",
 			updatedInput: rewritten,
@@ -310,7 +318,7 @@ describe("every enabled core runs, none stopping the rest", () => {
 		});
 		expect(
 			run([
-				core(
+				buildCore(
 					"b",
 					answers({
 						injectRules: ["r1"],
@@ -327,7 +335,7 @@ describe("every enabled core runs, none stopping the rest", () => {
 	});
 
 	it("drops a core's launch answer, logged, as the dispatcher launches nothing", () => {
-		expect(run([core("a", answers({ launch: ["x"] }))])).toBeNull();
+		expect(run([buildCore("a", answers({ launch: ["x"] }))])).toBeNull();
 		expect(logs).toEqual(["a\ta dispatcher core answered a launch — dropped"]);
 	});
 });
@@ -338,9 +346,9 @@ describe("the persist cap (#2733)", () => {
 	const said = (cores: Core[], persistChars = tightCap) =>
 		String(run(cores, { persistChars })?.additionalContext ?? "");
 	const context = (name: string, size: number) =>
-		core(name, answers({ context: name.repeat(size) }));
+		buildCore(name, answers({ context: name.repeat(size) }));
 	const prelude = (name: string, size: number) =>
-		core(name, answers({ injectRules: [], prelude: name.repeat(size) }));
+		buildCore(name, answers({ injectRules: [], prelude: name.repeat(size) }));
 
 	it("names each core whose context did not fit, within the cap, carrying the ones that did", () => {
 		const out = said([
@@ -365,7 +373,10 @@ describe("the persist cap (#2733)", () => {
 	it("names a prelude that did not fit, and its fragments still get their say", () => {
 		fragment("alpha");
 		const out = said([
-			core("a", answers({ injectRules: ["alpha"], prelude: "p".repeat(400) })),
+			buildCore(
+				"a",
+				answers({ injectRules: ["alpha"], prelude: "p".repeat(400) }),
+			),
 		]);
 		expect(out).toBe(`${readText("alpha")}\n\n${notice("a")}`);
 		expect(out.length).toBeLessThanOrEqual(tightCap);
@@ -373,7 +384,7 @@ describe("the persist cap (#2733)", () => {
 
 	it("names a prelude that did not fit when the payload carries no session", () => {
 		const out = run([prelude("a", 400)], {
-			p: payload({ session_id: undefined }),
+			p: buildPayload({ session_id: undefined }),
 			persistChars: tightCap,
 		});
 		expect(out?.additionalContext).toBe(notice("a"));
@@ -383,7 +394,7 @@ describe("the persist cap (#2733)", () => {
 		fragment("alpha", 200);
 		const out = said([
 			context("big", 400),
-			core("b", answers({ injectRules: ["alpha"] })),
+			buildCore("b", answers({ injectRules: ["alpha"] })),
 		]);
 		expect(out).toBe(`${readText("alpha")}\n\n${notice("big")}`);
 		expect(out.length).toBeLessThanOrEqual(tightCap);
@@ -391,7 +402,7 @@ describe("the persist cap (#2733)", () => {
 
 	it("names a dropped core beside a deny, which it does not soften", () => {
 		expect(
-			run([context("big", 400), core("b", answers({ deny: "no" }))], {
+			run([context("big", 400), buildCore("b", answers({ deny: "no" }))], {
 				persistChars: tightCap,
 			}),
 		).toEqual({
@@ -406,7 +417,7 @@ describe("the persist cap (#2733)", () => {
 		expect(
 			said([
 				context("big", 400),
-				core("b", answers({ injectRules: ["alpha"] })),
+				buildCore("b", answers({ injectRules: ["alpha"] })),
 			]),
 		).toBe(notice("big"));
 	});
@@ -419,10 +430,10 @@ describe("the persist cap (#2733)", () => {
 
 	it("carries text that fits, setting no room aside where nothing drops", () => {
 		const text = "x".repeat(tightCap);
-		expect(said([core("a", answers({ context: text }))])).toBe(text);
-		expect(said([core("a", answers({ injectRules: [], prelude: text }))])).toBe(
-			text,
-		);
+		expect(said([buildCore("a", answers({ context: text }))])).toBe(text);
+		expect(
+			said([buildCore("a", answers({ injectRules: [], prelude: text }))]),
+		).toBe(text);
 		expect(logs).toEqual([]);
 	});
 
@@ -437,7 +448,7 @@ describe("the persist cap (#2733)", () => {
 		const names = readDispatchRows("PreToolUse").map((row) => row.name);
 		const out = said(
 			names.map((name) =>
-				core(name, answers({ context: "x".repeat(cap + 1) })),
+				buildCore(name, answers({ context: "x".repeat(cap + 1) })),
 			),
 			cap,
 		);
@@ -448,7 +459,7 @@ describe("the persist cap (#2733)", () => {
 	it("carries a dropped prelude in a refusal, whose reason the room does not bind", () => {
 		const long = "p".repeat(400);
 		const out = run(
-			[core("a", answers({ injectRules: ["absent"], prelude: long }))],
+			[buildCore("a", answers({ injectRules: ["absent"], prelude: long }))],
 			{ persistChars: tightCap },
 		);
 		expect(out?.permissionDecision).toBe("deny");
@@ -458,7 +469,7 @@ describe("the persist cap (#2733)", () => {
 
 	it("sets no room aside on a call whose cores carry only rules", () => {
 		fragment("alpha", tightCap - 1);
-		expect(said([core("a", answers({ injectRules: ["alpha"] }))])).toBe(
+		expect(said([buildCore("a", answers({ injectRules: ["alpha"] }))])).toBe(
 			readText("alpha"),
 		);
 	});
@@ -490,9 +501,9 @@ describe("the rule store under the entry's root (#3142)", () => {
 		const own = path.join(dir, "docs", "agents", "rules");
 		fs.mkdirSync(own, { recursive: true });
 		fs.writeFileSync(path.join(own, "alpha.txt"), "alpha rule");
-		expect(JSON.stringify(run([core("a", decide as Core["decide"])]))).toMatch(
-			/alpha rule/,
-		);
+		expect(
+			JSON.stringify(run([buildCore("a", decide as Core["decide"])])),
+		).toMatch(/alpha rule/);
 	});
 });
 
@@ -500,11 +511,11 @@ describe("gating", () => {
 	it("runs a core only on the tools its row names, matched whole", () => {
 		const seen: string[] = [];
 		const cores = [
-			core("bash", () => {
+			buildCore("bash", () => {
 				seen.push("bash");
 				return null;
 			}),
-			core(
+			buildCore(
 				"write",
 				() => {
 					seen.push("write");
@@ -516,12 +527,12 @@ describe("gating", () => {
 				},
 			),
 		];
-		run(cores, { p: payload({ tool_name: "Bash" }) });
+		run(cores, { p: buildPayload({ tool_name: "Bash" }) });
 		run(cores, {
-			p: payload({ tool_name: "Write", tool_input: { file_path: "/x" } }),
+			p: buildPayload({ tool_name: "Write", tool_input: { file_path: "/x" } }),
 		});
 		run(cores, {
-			p: payload({ tool_name: "WriteX", tool_input: { file_path: "/x" } }),
+			p: buildPayload({ tool_name: "WriteX", tool_input: { file_path: "/x" } }),
 		});
 		expect(seen).toEqual(["bash", "write"]);
 	});
@@ -532,8 +543,8 @@ describe("gating", () => {
 		expect(
 			run(
 				[
-					core("a", answers({ injectRules: ["alpha"] })),
-					core("b", answers({ injectRules: ["beta"] })),
+					buildCore("a", answers({ injectRules: ["alpha"] })),
+					buildCore("b", answers({ injectRules: ["beta"] })),
 				],
 				{ disabled: ["a"] },
 			)?.additionalContext,
@@ -543,7 +554,7 @@ describe("gating", () => {
 	it("runs a module-gated core only where .claude/workflow-core.json lists the module", () => {
 		fragment("alpha");
 		const cores = [
-			core("a", answers({ injectRules: ["alpha"] }), { module: "site" }),
+			buildCore("a", answers({ injectRules: ["alpha"] }), { module: "site" }),
 		];
 		vi.stubEnv("WFC_MODULES", undefined);
 		fs.mkdirSync(path.join(dir, ".claude"), { recursive: true });
@@ -559,10 +570,12 @@ describe("gating", () => {
 		expect(
 			run(
 				[
-					core("a", answers({ deny: "no" }), { field: ["file_path", "path"] }),
-					core("b", answers({ injectRules: ["alpha"] })),
+					buildCore("a", answers({ deny: "no" }), {
+						field: ["file_path", "path"],
+					}),
+					buildCore("b", answers({ injectRules: ["alpha"] })),
 				],
-				{ p: payload({ tool_input: { command: "ls" } }) },
+				{ p: buildPayload({ tool_input: { command: "ls" } }) },
 			),
 		).toEqual({ additionalContext: readText("alpha") });
 		expect(logs).toContain(
@@ -576,9 +589,9 @@ describe("gating", () => {
 			seen.push([ctx.agentLabel, ctx.permissionMode]);
 			return null;
 		};
-		run([core("a", said)]);
-		run([core("a", said)], {
-			p: payload({ agent_id: "x/1", permission_mode: "auto" }),
+		run([buildCore("a", said)]);
+		run([buildCore("a", said)], {
+			p: buildPayload({ agent_id: "x/1", permission_mode: "auto" }),
 		});
 		expect(seen).toEqual([
 			["main", undefined],
@@ -593,8 +606,8 @@ describe("gating", () => {
 			return null;
 		};
 		run([
-			core("a", said, { field: "session_id", top: true }),
-			core("b", said, { field: "session_id" }),
+			buildCore("a", said, { field: "session_id", top: true }),
+			buildCore("b", said, { field: "session_id" }),
 		]);
 		expect(seen).toEqual(["s1"]);
 	});
@@ -608,13 +621,16 @@ describe("failure policy", () => {
 	it("allows past an open core's throw, logged under its name, and runs the rest", () => {
 		fragment("alpha");
 		expect(
-			run([core("a", broken), core("b", answers({ injectRules: ["alpha"] }))]),
+			run([
+				buildCore("a", broken),
+				buildCore("b", answers({ injectRules: ["alpha"] })),
+			]),
 		).toEqual({ additionalContext: readText("alpha") });
 		expect(logs).toEqual(["a\tcore threw — allowed unchecked: core broke"]);
 	});
 
 	it("refuses on a closed core's throw, naming it", () => {
-		expect(run([core("a", broken, { failure: "closed" })])).toEqual({
+		expect(run([buildCore("a", broken, { failure: "closed" })])).toEqual({
 			permissionDecision: "deny",
 			permissionDecisionReason:
 				"a could not judge this call, and it fails closed: core broke",
@@ -628,8 +644,8 @@ describe("failure policy", () => {
 			return null;
 		};
 		expect(
-			run([core("a", repoless, { failure: "closed" })], {
-				p: payload({ cwd: path.join(dir, "nowhere") }),
+			run([buildCore("a", repoless, { failure: "closed" })], {
+				p: buildPayload({ cwd: path.join(dir, "nowhere") }),
 			}),
 		).toBeNull();
 		expect(logs).toEqual([
@@ -640,14 +656,14 @@ describe("failure policy", () => {
 	describe("a core whose module will not load (#4125)", () => {
 		const fault = (name: string) => `${name}.js failed to load`;
 		const unloadable = (name: string, failure: Core["failure"]) =>
-			core(name, answers(null), { failure, loadFault: fault(name) });
+			buildCore(name, answers(null), { failure, loadFault: fault(name) });
 
 		it("allows past an open core's fault, logged under its name, and the rest still decide", () => {
 			fragment("alpha");
 			expect(
 				run([
 					unloadable("a", "open"),
-					core("b", answers({ injectRules: ["alpha"] })),
+					buildCore("b", answers({ injectRules: ["alpha"] })),
 				]),
 			).toEqual({ additionalContext: readText("alpha") });
 			expect(logs).toEqual([
@@ -660,7 +676,7 @@ describe("failure policy", () => {
 			expect(
 				run([
 					unloadable("a", "closed"),
-					core("b", answers({ injectRules: ["alpha"] })),
+					buildCore("b", answers({ injectRules: ["alpha"] })),
 				]),
 			).toEqual({
 				permissionDecision: "deny",
@@ -681,7 +697,7 @@ describe("failure policy", () => {
 		(failure) => {
 			fragment("alpha");
 			const out = run([
-				core("a", answers({ injectRules: ["ghost"] }), { failure }),
+				buildCore("a", answers({ injectRules: ["ghost"] }), { failure }),
 			]);
 			expect(out?.permissionDecision).toBe("deny");
 			expect(out?.permissionDecisionReason).toMatch(
@@ -713,9 +729,9 @@ describe("one adapter set a call", () => {
 				return null;
 			};
 		run([
-			core("a", ask(["rev-parse", "HEAD"])),
-			core("b", ask(["rev-parse", "HEAD"])),
-			core("c", ask(["status"])),
+			buildCore("a", ask(["rev-parse", "HEAD"])),
+			buildCore("b", ask(["rev-parse", "HEAD"])),
+			buildCore("c", ask(["status"])),
 		]);
 		expect(fs.readFileSync(calls, "utf8")).toBe("rev-parse HEAD\nstatus\n");
 	});
@@ -764,7 +780,7 @@ describe("the entry's --only argument", () => {
 				WFC_RULES_DIR: store,
 			},
 			stdin: JSON.stringify({
-				...payload({
+				...buildPayload({
 					tool_input: { command: "sleep 1", run_in_background: true },
 				}),
 				hook_event_name: "PreToolUse",
@@ -808,7 +824,7 @@ describe("the entry's core load", () => {
 			cwd: dir,
 			env: { PATH: process.env.PATH, WFC_RULES_DIR: store },
 			stdin: JSON.stringify(
-				payload({
+				buildPayload({
 					tool_name: "Skill",
 					tool_input: { skill: "tdd" },
 					hook_event_name: "PreToolUse",
@@ -841,7 +857,7 @@ describe("the entry's core load", () => {
 				corePath: (module: string) => string;
 				readDispatchRows: (event: string) => Core[];
 			};
-		const call = payload({ tool_input: { command: "ls" } });
+		const call = buildPayload({ tool_input: { command: "ls" } });
 		const refused = readDispatchRows("PreToolUse")
 			.filter((r) => r.if && !isAdmitted(r, call))
 			.map((r) => corePath(r.core));
@@ -1037,7 +1053,7 @@ describe("the manifest", () => {
 		const ids = ["test-run-cost", "test-time-seam", "test-reads-visible"];
 		for (const id of ids) fragment(id);
 		const out = run(loadCores("PreToolUse"), {
-			p: payload({
+			p: buildPayload({
 				tool_name: "NotebookEdit",
 				tool_input: { notebook_path: `${dir}/tests/a.ipynb` },
 			}),

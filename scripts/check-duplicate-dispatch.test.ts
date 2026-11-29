@@ -239,7 +239,7 @@ describe("the ledger limb — catches a set whose sessions have finished", () =>
 	describe("a row holding past the window (#3785)", () => {
 		const hoursAgo = (h: number) =>
 			new Date(Date.now() - h * 3600 * 1000).toISOString();
-		const held = (heldUntil: string) => ({
+		const buildHeld = (heldUntil: string) => ({
 			ts: hoursAgo(7),
 			issues: [833],
 			prompt: "/implement 833",
@@ -253,25 +253,25 @@ describe("the ledger limb — catches a set whose sessions have finished", () =>
 
 		it("refuses its issue, saying why, until its time", () => {
 			const until = hoursAgo(-24);
-			const r = verdictOn([held(until)]);
+			const r = verdictOn([buildHeld(until)]);
 			expect(r.status).toBe(1);
 			expect(JSON.stringify(r.hits)).toContain(`held until ${until}`);
 		});
 
 		it("refuses it under any other command too", () => {
-			writeLedger([held(hoursAgo(-24))]);
+			writeLedger([buildHeld(hoursAgo(-24))]);
 			expect(verdict("/triage 833").status).toBe(1);
 		});
 
 		it("permits it once its time has passed", () => {
-			const r = verdictOn([held(hoursAgo(1))]);
+			const r = verdictOn([buildHeld(hoursAgo(1))]);
 			expect(r.status).toBe(0);
 			expect(r.hits).toEqual([]);
 		});
 
 		it("stays released by a release row itself aged out of the window", () => {
 			const r = verdictOn([
-				held(hoursAgo(-24)),
+				buildHeld(hoursAgo(-24)),
 				{ ts: hoursAgo(5), released: "job42" },
 			]);
 			expect(r.status).toBe(0);

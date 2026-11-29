@@ -52,8 +52,10 @@ function asExecError(e) {
 const parseErrLine = (raw) => {
 	const e = asExecError(raw);
 	const stderr = (e.stderr || "").toString().trim();
-	if (stderr) return stderr.split("\n").pop() ?? "";
-	return (e.message || "").toString().trim().split("\n")[0] ?? "";
+	if (stderr) return stderr.slice(stderr.lastIndexOf("\n") + 1);
+	const message = (e.message || "").toString().trim();
+	const newline = message.indexOf("\n");
+	return newline === -1 ? message : message.slice(0, newline);
 };
 
 /** @param {unknown} raw */

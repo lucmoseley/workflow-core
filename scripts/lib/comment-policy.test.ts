@@ -7,7 +7,7 @@ import { qualifyCitations } from "./qualify-citations.js";
 
 type Lang = "js" | "py" | "sh";
 
-const facts = (lang: Lang, over: Record<string, unknown> = {}) => ({
+const buildFacts = (lang: Lang, over: Record<string, unknown> = {}) => ({
 	lang,
 	checkJs: true,
 	exports: new Set<string>(),
@@ -24,7 +24,7 @@ const facts = (lang: Lang, over: Record<string, unknown> = {}) => ({
 });
 
 const judge = (source: string, lang: Lang, over = {}) =>
-	judgeSource(source, facts(lang, over));
+	judgeSource(source, buildFacts(lang, over));
 const tags = (source: string, lang: Lang, over = {}) =>
 	judge(source, lang, over).map((b) => `${b.tag}@${b.line}`);
 

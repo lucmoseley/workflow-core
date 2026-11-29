@@ -327,7 +327,6 @@ module.exports = {
 	REGISTER_SECTION,
 	ROW_PREFIX,
 	SIDECAR_PATH,
-	entryIds,
 	isGeneratorOnlyRegion,
 	isRegioned,
 	nextEntryNumber,

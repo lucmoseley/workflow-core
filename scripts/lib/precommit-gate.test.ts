@@ -1,11 +1,12 @@
 // @vitest-environment node
 
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { commandPath } from "./command-path-testkit";
+import { defineCommitFixture } from "./hook-cost-testkit";
 import {
 	registerTempCleanup,
 	stagedRepo,
@@ -183,20 +184,20 @@ describe("staged_gate", () => {
 	const call = (mode: string, exit: string, advice = "") =>
 		`staged_gate demo ${mode} ${exit} 'docs/a.md' 'node check.js "$sg_dir/a.md"' ${shellQuote(advice)}`;
 
-	const withChecker = (code: number) => ({
+	const buildWithChecker = (code: number) => ({
 		committed: { "check.js": checker(code), "docs/a.md": "old\n" },
 		staged: { "docs/a.md": "INDEX\n" },
 	});
 
 	it("passes a green check silently in hold mode", () => {
-		const r = run(call("hold", "status"), withChecker(0));
+		const r = run(call("hold", "status"), buildWithChecker(0));
 
 		expect(r.code).toBe(0);
 		expect(r.output).toBe("");
 	});
 
 	it("lets a green check speak in live mode", () => {
-		expect(run(call("live", "status"), withChecker(0)).output).toContain(
+		expect(run(call("live", "status"), buildWithChecker(0)).output).toContain(
 			"CHECK-RAN",
 		);
 	});
@@ -204,7 +205,7 @@ describe("staged_gate", () => {
 	it("replays the held output and the advice on a failure", () => {
 		const r = run(
 			call("hold", "status", "  Fix: do the thing."),
-			withChecker(1),
+			buildWithChecker(1),
 		);
 
 		expect(r.code).toBe(1);
@@ -213,11 +214,11 @@ describe("staged_gate", () => {
 	});
 
 	it("refuses with the checker's own code, keeping BROKEN distinguishable", () => {
-		expect(run(call("hold", "status"), withChecker(2)).code).toBe(2);
+		expect(run(call("hold", "status"), buildWithChecker(2)).code).toBe(2);
 	});
 
 	it("refuses with the literal code when one is declared", () => {
-		expect(run(call("hold", "1"), withChecker(2)).code).toBe(1);
+		expect(run(call("hold", "1"), buildWithChecker(2)).code).toBe(1);
 	});
 
 	it("warns and passes when the blob is not in the index, naming the check and the path, without running", () => {
@@ -257,7 +258,7 @@ describe("staged_gate", () => {
 	it("returns cleanly from a green check rather than tripping sh -e", () => {
 		const r = run(
 			`${call("hold", "status")}\necho REACHED-THE-NEXT-GATE`,
-			withChecker(0),
+			buildWithChecker(0),
 		);
 
 		expect(r.code).toBe(0);
@@ -521,6 +522,34 @@ describe("skip_undeclared (#1504)", () => {
 	);
 });
 
+describe("index_held (#5889)", () => {
+	const marked = (between: string) =>
+		run(`t="$(index_tree)"\n${between}\nindex_held "$t"\necho HELD`, {
+			committed: { "a.txt": "a\n" },
+			staged: { "b.txt": "b\n" },
+		});
+
+	it("passes an index the steps after the mark left as it was", () => {
+		const { code, output } = marked("echo dirty > a.txt");
+		expect(code).toBe(0);
+		expect(output).toContain("HELD");
+	});
+
+	it("refuses an index a step staged a path into after the mark, naming the path", () => {
+		const { code, output } = marked("echo x > stray && git add stray");
+		expect(code).toBe(1);
+		expect(output).toContain("changed what this commit stages");
+		expect(output).toContain("  A\tstray");
+		expect(output).not.toContain("HELD");
+	});
+
+	it("refuses an index a step unstaged a path from after the mark", () => {
+		const { code, output } = marked("git rm -q --cached b.txt");
+		expect(code).toBe(1);
+		expect(output).toContain("  D\tb.txt");
+	});
+});
+
 describe("the library and the hook", () => {
 	it("is sourced by .husky/pre-commit, above the first gate", () => {
 		const hook = fs.readFileSync(
@@ -532,5 +561,61 @@ describe("the library and the hook", () => {
 		expect(source).toBeGreaterThan(-1);
 		expect(source).toBeLessThan(hook.indexOf("|| skip_undeclared"));
 		expect(source).toBeLessThan(hook.indexOf("if armed "));
+	});
+});
+
+describe("the hook's index hold on a real commit (#5934)", () => {
+	const commitFixture = defineCommitFixture();
+
+	function commit(gitleaksBody: string, local?: string) {
+		const c = commitFixture("index-hold-");
+		temps.push(c.fx.dir);
+		fs.writeFileSync(
+			path.join(c.fx.repo, ".claude", "workflow-core.json"),
+			'{ "contract": 1, "commands": { "check_staged": "git add notes.txt" } }\n',
+		);
+		fs.writeFileSync(path.join(c.wt.wt, "notes.txt"), "a restaged note\n");
+		const stub = path.join(c.fx.dir, "bin", "gitleaks");
+		fs.writeFileSync(stub, `#!/bin/sh\n${gitleaksBody}\n`, { mode: 0o755 });
+		if (local !== undefined) {
+			fs.mkdirSync(path.join(c.wt.wt, ".husky"), { recursive: true });
+			fs.writeFileSync(path.join(c.wt.wt, ".husky", "pre-commit.local"), local);
+		}
+		const r = spawnSync("sh", [path.join(ROOT, ".husky", "pre-commit")], {
+			cwd: c.wt.wt,
+			env: { ...c.env, WFC_GITLEAKS: stub },
+			encoding: "utf8",
+		});
+		const staged = c.wt.git("show", ":notes.txt");
+		const stamp = path.join(c.wt.gitDir, "wfc-precommit-stamp");
+		return {
+			code: r.status,
+			output: `${r.stdout}${r.stderr}`,
+			staged,
+			stamp: fs.existsSync(stamp) ? fs.readFileSync(stamp, "utf8").trim() : "",
+			tree: c.wt.git("write-tree").trim(),
+		};
+	}
+
+	it("passes a commit check_staged restaged, the restage inside the mark", () => {
+		const { code, output, staged } = commit("exit 0");
+		expect(output).not.toContain("changed what this commit stages");
+		expect(code).toBe(0);
+		expect(staged).toBe("a restaged note\n");
+	});
+
+	it("refuses a commit when a gate after the mark stages a path, naming the path", () => {
+		const { code, output } = commit("echo x > stray && git add stray");
+		expect(output).toContain("changed what this commit stages");
+		expect(output).toContain("  A\tstray");
+		expect(code).toBe(1);
+	});
+
+	it("passes a path pre-commit.local stages, stamping the tree the gates judged rather than the one it left", () => {
+		const r = commit("exit 0", "echo y > late && git add late\n");
+		expect(r.output).not.toContain("changed what this commit stages");
+		expect(r.code).toBe(0);
+		expect(r.stamp).not.toBe("");
+		expect(r.stamp).not.toBe(r.tree);
 	});
 });

@@ -45,7 +45,11 @@ const run = (args: string[] = [], stub?: StubGh) => {
 	return { status: r.status ?? -1, out: `${r.stdout ?? ""}${r.stderr ?? ""}` };
 };
 
-const ticket = (number: number, body: string, extra: Partial<Issue> = {}) => ({
+const buildTicket = (
+	number: number,
+	body: string,
+	extra: Partial<Issue> = {},
+) => ({
 	number,
 	body,
 	labels: [{ name: "kind:ticket" }],
@@ -65,7 +69,7 @@ afterEach(() => {
 describe("detection", () => {
 	it("reports a closed ticket whose criteria are all unticked", () => {
 		const stub = stubGh([
-			ticket(
+			buildTicket(
 				52,
 				CRITERIA("- [ ] retractions applied", "- [ ] figures re-derived"),
 			),
@@ -80,7 +84,7 @@ describe("detection", () => {
 
 	it("reports a partially ticked ticket, listing only the unticked ones", () => {
 		const stub = stubGh([
-			ticket(
+			buildTicket(
 				53,
 				CRITERIA("- [x] dateFrom used", "- [ ] import has no side effects"),
 			),
@@ -93,7 +97,7 @@ describe("detection", () => {
 	});
 
 	it("passes a fully ticked ticket", () => {
-		const stub = stubGh([ticket(54, CRITERIA("- [x] one", "- [X] two"))]);
+		const stub = stubGh([buildTicket(54, CRITERIA("- [x] one", "- [X] two"))]);
 		const r = run([], stub);
 		expect(r.out).toContain("OK: no closed ticket has unticked");
 		expect(r.status).toBe(0);
@@ -104,14 +108,14 @@ describe("section scoping", () => {
 	it("ignores task items outside the acceptance-criteria section", () => {
 		const body =
 			"## What to build\n\n- [ ] not a criterion, quoted prose\n\n## Acceptance criteria\n\n- [x] done\n\n## Blocked by\n\n- [ ] #51\n";
-		const r = run([], stubGh([ticket(55, body)]));
+		const r = run([], stubGh([buildTicket(55, body)]));
 		expect(r.out).toContain("OK: no closed ticket has unticked");
 		expect(r.status).toBe(0);
 	});
 
 	it("reads a bare Acceptance heading as the criteria section (#2481)", () => {
 		const body = "## Acceptance\n\n- [x] met\n- [ ] not met\n";
-		const r = run([], stubGh([ticket(58, body)]));
+		const r = run([], stubGh([buildTicket(58, body)]));
 		expect(r.out).toContain("not met");
 		expect(r.status).toBe(1);
 	});
@@ -119,21 +123,21 @@ describe("section scoping", () => {
 	it("does not read a heading that only opens with Acceptance", () => {
 		const body =
 			"## Acceptance notes\n\n- [ ] a stray box\n\n## Acceptance\n\n- [x] met\n";
-		const r = run([], stubGh([ticket(59, body)]));
+		const r = run([], stubGh([buildTicket(59, body)]));
 		expect(r.status).toBe(0);
 	});
 
 	it("stops the section at the next same-level heading", () => {
 		const body =
 			"## Acceptance criteria\n\n- [x] met\n\n## Notes\n\n- [ ] a stray box\n";
-		const r = run([], stubGh([ticket(56, body)]));
+		const r = run([], stubGh([buildTicket(56, body)]));
 		expect(r.status).toBe(0);
 	});
 
 	it("does not stop the section at a deeper heading", () => {
 		const body =
 			"## Acceptance criteria\n\n- [x] met\n\n### Sub-group\n\n- [ ] also a criterion\n";
-		const r = run([], stubGh([ticket(57, body)]));
+		const r = run([], stubGh([buildTicket(57, body)]));
 		expect(r.out).toContain("also a criterion");
 		expect(r.status).toBe(1);
 	});
@@ -142,7 +146,7 @@ describe("section scoping", () => {
 describe("waivers", () => {
 	it("reports a waived criterion without failing", () => {
 		const stub = stubGh([
-			ticket(
+			buildTicket(
 				62,
 				CRITERIA("- [x] one", "- [ ] two **waived:** shipped a third fix"),
 			),
@@ -155,7 +159,7 @@ describe("waivers", () => {
 	});
 
 	it("still fails a waiver marker carrying no reason", () => {
-		const stub = stubGh([ticket(63, CRITERIA("- [ ] two **waived:**"))]);
+		const stub = stubGh([buildTicket(63, CRITERIA("- [ ] two **waived:**"))]);
 		const r = run([], stub);
 		expect(r.out).toContain("UNVERIFIED");
 		expect(r.status).toBe(1);
@@ -163,7 +167,10 @@ describe("waivers", () => {
 
 	it("still fails when an unwaived criterion sits beside a waived one, naming it and the unticked count", () => {
 		const stub = stubGh([
-			ticket(64, CRITERIA("- [ ] plain unticked", "- [ ] **waived:** reason")),
+			buildTicket(
+				64,
+				CRITERIA("- [ ] plain unticked", "- [ ] **waived:** reason"),
+			),
 		]);
 		const r = run([], stub);
 		expect(r.out).toContain("1/2 unticked");
@@ -173,7 +180,10 @@ describe("waivers", () => {
 
 	it("does not treat a criterion merely mentioning waivers as waived", () => {
 		const stub = stubGh([
-			ticket(65, CRITERIA("- [ ] the click-tie is waived for seeded reviews")),
+			buildTicket(
+				65,
+				CRITERIA("- [ ] the click-tie is waived for seeded reviews"),
+			),
 		]);
 		const r = run([], stub);
 		expect(r.out).toContain("UNVERIFIED");
@@ -184,7 +194,9 @@ describe("waivers", () => {
 describe("exclusions", () => {
 	it("skips issues closed as not planned", () => {
 		const stub = stubGh([
-			ticket(58, CRITERIA("- [ ] never done"), { stateReason: "NOT_PLANNED" }),
+			buildTicket(58, CRITERIA("- [ ] never done"), {
+				stateReason: "NOT_PLANNED",
+			}),
 		]);
 		const r = run([], stub);
 		expect(r.out).toContain("OK: no closed ticket has unticked");
@@ -202,7 +214,10 @@ describe("exclusions", () => {
 	});
 
 	it("flags a kind:ticket with no criteria section as NO-CRITERIA, naming the issue, without failing on it", () => {
-		const r = run([], stubGh([ticket(59, "## What to build\n\nStuff.\n")]));
+		const r = run(
+			[],
+			stubGh([buildTicket(59, "## What to build\n\nStuff.\n")]),
+		);
 		expect(r.out).toContain("NO-CRITERIA");
 		expect(r.out).toContain("#59");
 		expect(r.status).toBe(0);
@@ -211,14 +226,14 @@ describe("exclusions", () => {
 
 describe("flags and environment", () => {
 	it("--warn reports but exits 0", () => {
-		const stub = stubGh([ticket(60, CRITERIA("- [ ] unmet"))]);
+		const stub = stubGh([buildTicket(60, CRITERIA("- [ ] unmet"))]);
 		const r = run(["--warn"], stub);
 		expect(r.out).toContain("WARN");
 		expect(r.status).toBe(0);
 	});
 
 	it("--json emits machine-readable findings", () => {
-		const stub = stubGh([ticket(61, CRITERIA("- [ ] unmet"))]);
+		const stub = stubGh([buildTicket(61, CRITERIA("- [ ] unmet"))]);
 		const r = run(["--json"], stub);
 		const parsed = JSON.parse(r.out);
 		expect(parsed.unverifiedCount).toBe(1);

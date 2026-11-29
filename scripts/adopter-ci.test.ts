@@ -115,7 +115,7 @@ const pinStep = steps.find((s) => s.id === "core-pin");
 const coreCheckout = steps.find((s) => s.with?.path === ".workflow-core");
 
 describe("the workflow's pin step and core checkout", () => {
-	const pinned = (source: object, marketplace = "wc") => ({
+	const buildPinned = (source: object, marketplace = "wc") => ({
 		extraKnownMarketplaces: { [marketplace]: { source } },
 		enabledPlugins: {
 			"other@elsewhere": true,
@@ -123,7 +123,7 @@ describe("the workflow's pin step and core checkout", () => {
 		},
 	});
 	const atUrl = (ref: string) =>
-		pinned({
+		buildPinned({
 			source: "url",
 			url: "https://github.com/o/workflow-core.git",
 			ref,
@@ -176,12 +176,12 @@ describe("the workflow's pin step and core checkout", () => {
 
 	it("reads a github source's repo, and a url's whose name holds a dot", () => {
 		expect(
-			runPinStep(pinned({ source: "github", repo: "o/wc", ref: "v3.0.0" }))
+			runPinStep(buildPinned({ source: "github", repo: "o/wc", ref: "v3.0.0" }))
 				.output,
 		).toBe("repo=o/wc\nref=v3.0.0\n");
 		expect(
 			runPinStep(
-				pinned({
+				buildPinned({
 					source: "url",
 					url: "git@github.com:o/work.flow.git",
 					ref: "v3.0.0",
@@ -236,7 +236,7 @@ describe("the workflow's pin step and core checkout", () => {
 
 	it("fails on a source off GitHub, which no runner can check out", () => {
 		const r = runPinStep(
-			pinned({ source: "directory", path: "/x", ref: "v1.4.2" }),
+			buildPinned({ source: "directory", path: "/x", ref: "v1.4.2" }),
 		);
 		expect(r.status).not.toBe(0);
 		expect(r.output).toBe("");

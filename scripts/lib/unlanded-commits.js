@@ -146,5 +146,6 @@ module.exports = {
 	hasUnlandedLine,
 	readNamedCommits,
 	readUnlandedCommits,
+	unlandedOf,
 	unlandedRefusal,
 };

@@ -24,7 +24,7 @@ function minutes(
 	});
 }
 
-function records(over: Partial<Records> = {}): Records {
+function buildRecords(over: Partial<Records> = {}): Records {
 	return {
 		since: T0,
 		until: T0 + 24 * HOUR,
@@ -47,14 +47,14 @@ function records(over: Partial<Records> = {}): Records {
 	};
 }
 
-const close = (number: number, at: number, reason = "COMPLETED") => ({
+const buildClose = (number: number, at: number, reason = "COMPLETED") => ({
 	repo: REPO,
 	number,
 	closedAt: at,
 	reason,
 });
 
-const commit = (
+const buildCommit = (
 	sha: string,
 	at: number,
 	cites: number[],
@@ -71,7 +71,7 @@ const commit = (
 });
 
 const buildSubjectRevert = (sha: string, at: number, subject: string) => ({
-	...commit(sha, at, []),
+	...buildCommit(sha, at, []),
 	subject: `Revert "${subject}"`,
 	revertsSubject: subject,
 });
@@ -85,14 +85,14 @@ const band = (bands: Band[], label: string, era?: string) => {
 describe("throughput readout", () => {
 	it("bands hours by mean sessions and reports total closes per hour and per session-hour", () => {
 		const r = readout(
-			records({
+			buildRecords({
 				minutes: minutes(T0, 24, (t) => ({
 					sessions: t < T0 + 12 * HOUR ? 3 : 6,
 				})),
 				closes: [
-					close(1, T0 + 1 * HOUR),
-					close(2, T0 + 2 * HOUR),
-					close(3, T0 + 13 * HOUR),
+					buildClose(1, T0 + 1 * HOUR),
+					buildClose(2, T0 + 2 * HOUR),
+					buildClose(3, T0 + 13 * HOUR),
 				],
 			}),
 		);
@@ -107,8 +107,11 @@ describe("throughput readout", () => {
 
 	it("never counts a NOT_PLANNED close", () => {
 		const r = readout(
-			records({
-				closes: [close(1, T0 + HOUR), close(2, T0 + HOUR, "NOT_PLANNED")],
+			buildRecords({
+				closes: [
+					buildClose(1, T0 + HOUR),
+					buildClose(2, T0 + HOUR, "NOT_PLANNED"),
+				],
 			}),
 		);
 		expect(band(r.sessions, "3").closes).toBe(1);
@@ -116,14 +119,14 @@ describe("throughput readout", () => {
 
 	it("reports a 1,000-result day as truncated and counts none of its closes", () => {
 		const r = readout(
-			records({
+			buildRecords({
 				until: T0 + 48 * HOUR,
 				minutes: minutes(T0, 48, () => ({ sessions: 3 })),
 				days: [
 					{ date: "2026-11-10", state: "read" },
 					{ date: "2026-11-11", state: "truncated" },
 				],
-				closes: [close(1, T0 + HOUR), close(2, T0 + 30 * HOUR)],
+				closes: [buildClose(1, T0 + HOUR), buildClose(2, T0 + 30 * HOUR)],
 			}),
 		);
 		expect(r.truncatedDays).toEqual(["2026-11-11"]);
@@ -141,7 +144,7 @@ describe("throughput readout", () => {
 			return t < T0 + 12 * HOUR ? 20 : 40;
 		};
 		const r = readout(
-			records({
+			buildRecords({
 				minutes: minutes(T0, 24, (t) => ({
 					sessions: 3,
 					load1: loadAt(t),
@@ -154,31 +157,31 @@ describe("throughput readout", () => {
 			["16–24", 6],
 			["32+", 12],
 		]);
-		const four = readout(records({ cores: 4 }));
+		const four = readout(buildRecords({ cores: 4 }));
 		expect(four.load.map((b) => b.band)).toEqual(["<8"]);
 	});
 
 	it("subtracts a reverted close, counts a revert's revert as standing, and a re-land once", () => {
 		const r = readout(
-			records({
+			buildRecords({
 				closes: [
-					close(1, T0 + HOUR),
-					close(2, T0 + HOUR),
-					close(3, T0 + HOUR),
-					close(4, T0 + 2 * HOUR),
-					close(4, T0 + 5 * HOUR),
+					buildClose(1, T0 + HOUR),
+					buildClose(2, T0 + HOUR),
+					buildClose(3, T0 + HOUR),
+					buildClose(4, T0 + 2 * HOUR),
+					buildClose(4, T0 + 5 * HOUR),
 				],
 				commits: [
-					commit("a", T0, [1]),
-					commit("ra", T0 + 2 * HOUR, [1], "a"),
-					commit("b", T0, [2]),
-					commit("rb", T0 + 2 * HOUR, [2], "b"),
-					commit("rrb", T0 + 3 * HOUR, [2], "rb"),
-					commit("c", T0, [3]),
-					commit("rc", T0 + 2 * HOUR, [3], "c"),
-					commit("c2", T0 + 3 * HOUR, [3]),
-					commit("d", T0, [4]),
-					commit("d2", T0 + 4 * HOUR, [4]),
+					buildCommit("a", T0, [1]),
+					buildCommit("ra", T0 + 2 * HOUR, [1], "a"),
+					buildCommit("b", T0, [2]),
+					buildCommit("rb", T0 + 2 * HOUR, [2], "b"),
+					buildCommit("rrb", T0 + 3 * HOUR, [2], "rb"),
+					buildCommit("c", T0, [3]),
+					buildCommit("rc", T0 + 2 * HOUR, [3], "c"),
+					buildCommit("c2", T0 + 3 * HOUR, [3]),
+					buildCommit("d", T0, [4]),
+					buildCommit("d2", T0 + 4 * HOUR, [4]),
 				],
 			}),
 		);
@@ -191,24 +194,24 @@ describe("throughput readout", () => {
 	});
 
 	it("ties a revert named by subject alone to the commit before it in the log, never a re-land keeping the subject (#5196)", () => {
-		const at = (
+		const buildAt = (
 			sha: string,
 			seq: number,
 			subject: string,
 			cites: number[],
 		) => ({
-			...commit(sha, T0, cites),
+			...buildCommit(sha, T0, cites),
 			seq,
 			subject,
 		});
 		const r = readout(
-			records({
-				closes: [close(1, T0 + 4 * HOUR), close(2, T0 + HOUR)],
+			buildRecords({
+				closes: [buildClose(1, T0 + 4 * HOUR), buildClose(2, T0 + HOUR)],
 				commits: [
-					at("a", 0, "Build it (#1)", [1]),
+					buildAt("a", 0, "Build it (#1)", [1]),
 					{ ...buildSubjectRevert("ra", T0, "Build it (#1)"), seq: 1 },
-					at("a2", 2, "Build it (#1)", [1]),
-					at("b", 3, "Other (#2)", [2]),
+					buildAt("a2", 2, "Build it (#1)", [1]),
+					buildAt("b", 3, "Other (#2)", [2]),
 					{ ...buildSubjectRevert("rb", T0, "Other (#2)"), seq: 4 },
 				],
 			}),
@@ -220,12 +223,12 @@ describe("throughput readout", () => {
 
 	it("names the repos whose commit log went unread and leaves them out of commits per close", () => {
 		const r = readout(
-			records({
+			buildRecords({
 				closes: [
-					close(1, T0 + HOUR),
-					{ ...close(9, T0 + HOUR), repo: "owner/other" },
+					buildClose(1, T0 + HOUR),
+					{ ...buildClose(9, T0 + HOUR), repo: "owner/other" },
 				],
-				commits: [commit("a", T0, [1]), commit("b", T0, [1])],
+				commits: [buildCommit("a", T0, [1]), buildCommit("b", T0, [1])],
 			}),
 		);
 		expect(r.commitsUnread).toEqual([{ repo: "owner/other", closes: 1 }]);
@@ -234,7 +237,7 @@ describe("throughput readout", () => {
 
 	it("reports the share of session time queued from the queue's wait spans", () => {
 		const r = readout(
-			records({
+			buildRecords({
 				queue: [
 					{ st: T0, en: T0 + HOUR },
 					{ st: T0 + 2 * HOUR, en: T0 + 3 * HOUR },
@@ -252,7 +255,7 @@ describe("throughput readout", () => {
 			return { st, en: st + (s - 5) * 10 * MIN };
 		});
 		const r = readout(
-			records({
+			buildRecords({
 				minutes: minutes(T0, 24, (t) => ({ sessions: sessionsAt(t) })),
 				queue,
 			}),
@@ -263,7 +266,7 @@ describe("throughput readout", () => {
 		expect(m?.ci?.[0]).toBeCloseTo(10);
 		expect(m?.ci?.[1]).toBeCloseTo(10);
 		expect(m?.thin).toBe(false);
-		const low = readout(records());
+		const low = readout(buildRecords());
 		expect(low.marginalQueueWait[0]?.slope).toBe(null);
 	});
 
@@ -274,7 +277,7 @@ describe("throughput readout", () => {
 			return { st, en: st + (h < 3 ? 6 : 26) * MIN };
 		});
 		const r = readout(
-			records({
+			buildRecords({
 				until: T0 + 6 * HOUR,
 				minutes: minutes(T0, 6, (t) => ({ sessions: sessionsAt(t) })),
 				queue,
@@ -289,7 +292,7 @@ describe("throughput readout", () => {
 
 	it("reports the median Bash round-trip and hook-timeout refusals per hour", () => {
 		const r = readout(
-			records({
+			buildRecords({
 				transcripts: [
 					{ t: T0 + MIN, bash: [1, 2], hto: 1 },
 					{ t: T0 + 2 * MIN, bash: [9], hto: 2 },
@@ -303,7 +306,7 @@ describe("throughput readout", () => {
 
 	it("shares time by the limb a fresh tick shows binding, and takes its live count where the loop ran", () => {
 		const r = readout(
-			records({
+			buildRecords({
 				ticks: [
 					{ t: T0, live: 3, limit: null, limb: "load" as const },
 					{ t: T0 + 6 * HOUR, live: 3, limit: null, limb: "memory" as const },
@@ -332,7 +335,7 @@ describe("throughput readout", () => {
 
 	it("reads a session with no dispatch row and a non-bg template as hand-opened", () => {
 		const r = readout(
-			records({
+			buildRecords({
 				jobs: [
 					{ id: "hand", template: "claude", st: T0, en: T0 + 2 * HOUR },
 					{ id: "sent", template: "claude", st: T0, en: T0 + HOUR },
@@ -348,7 +351,7 @@ describe("throughput readout", () => {
 
 	it("splits no session-hours where the dispatch log would not read, and names it (#5196)", () => {
 		const r = readout(
-			records({
+			buildRecords({
 				jobs: [{ id: "x", template: "claude", st: T0, en: T0 + HOUR }],
 				dispatched: null,
 			}),
@@ -361,9 +364,9 @@ describe("throughput readout", () => {
 
 	it("splits bands at an era cut", () => {
 		const r = readout(
-			records({
+			buildRecords({
 				eras: [{ label: "after", from: T0 + 10 * HOUR + 30 * MIN }],
-				closes: [close(1, T0 + HOUR), close(2, T0 + 20 * HOUR)],
+				closes: [buildClose(1, T0 + HOUR), buildClose(2, T0 + 20 * HOUR)],
 			}),
 		);
 		expect(r.sessions.map((b) => [b.era, b.band, b.hours])).toEqual([
@@ -375,7 +378,7 @@ describe("throughput readout", () => {
 
 	it("keeps only an hour's covered minutes across a WSL restart", () => {
 		const r = readout(
-			records({
+			buildRecords({
 				minutes: [
 					...minutes(T0, 10, () => ({ sessions: 3 })),
 					...minutes(T0 + 10 * HOUR + 40 * MIN, 14, () => ({
@@ -383,8 +386,8 @@ describe("throughput readout", () => {
 					})).filter((m) => m.t < T0 + 24 * HOUR),
 				],
 				closes: [
-					close(1, T0 + 10 * HOUR + 10 * MIN),
-					close(2, T0 + 10 * HOUR + 50 * MIN),
+					buildClose(1, T0 + 10 * HOUR + 10 * MIN),
+					buildClose(2, T0 + 10 * HOUR + 50 * MIN),
 				],
 			}),
 		);
@@ -401,14 +404,14 @@ describe("throughput readout", () => {
 
 	it("marks a band under 10 hours thin and states no plateau from it", () => {
 		const r = readout(
-			records({
+			buildRecords({
 				minutes: minutes(T0, 24, (t) => ({
 					sessions: t < T0 + 20 * HOUR ? 3 : 6,
 				})),
 				closes: [
-					close(1, T0 + 21 * HOUR),
-					close(2, T0 + 22 * HOUR),
-					close(3, T0 + 5 * HOUR),
+					buildClose(1, T0 + 21 * HOUR),
+					buildClose(2, T0 + 22 * HOUR),
+					buildClose(3, T0 + 5 * HOUR),
 				],
 			}),
 		);
@@ -418,7 +421,7 @@ describe("throughput readout", () => {
 			{ era: "window start", peak: "3", from: "3", none: null },
 		]);
 		const allThin = readout(
-			records({
+			buildRecords({
 				until: T0 + 5 * HOUR,
 				minutes: minutes(T0, 5, () => ({ sessions: 3 })),
 			}),
@@ -428,7 +431,7 @@ describe("throughput readout", () => {
 
 	it("names a source that would not read and drops it from the figures that need it", () => {
 		const r = readout(
-			records({ queue: null, transcripts: null, jobs: null, ticks: null }),
+			buildRecords({ queue: null, transcripts: null, jobs: null, ticks: null }),
 		);
 		const three = band(r.sessions, "3");
 		expect(three.queueShare).toBe(null);

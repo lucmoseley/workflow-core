@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { scriptInExecStart } from "../start-orphan-sweep-timer.js";
+import { runInProcess } from "./run-in-process.js";
 import { writeSystemctl } from "./systemctl-fake";
 import { systemctl } from "./systemd-bins.js";
 
@@ -251,10 +251,32 @@ describe.each(SIDES)("%s", (_name, { bin, units, systemSkip }) => {
 		]).stdout;
 		const argv0 = /argv\[\]=(\S+) /.exec(record)?.[1] ?? "";
 		expect(argv0).not.toBe("");
+		const here = path.join(dir, "exec-start");
+		const sweep = path.join(here, "scripts", "reap-orphan-hooks.js");
+		fs.mkdirSync(path.dirname(sweep), { recursive: true });
+		fs.writeFileSync(sweep, "");
 		const planted = record.replace(
 			/argv\[\]=[^;]*;/,
-			`argv[]=${argv0} /x/scripts/reap-orphan-hooks.js ;`,
+			`argv[]=${argv0} ${sweep} ;`,
 		);
-		expect(scriptInExecStart(planted)).toBe("/x/scripts/reap-orphan-hooks.js");
+		const r = runInProcess(
+			path.join(__dirname, "..", "start-orphan-sweep-timer.js"),
+			[],
+			{
+				env: {
+					...process.env,
+					WFC_SYSTEMCTL: writeSystemctl(here, {
+						units: {
+							"wfc-orphan-sweep.timer": { active: "active" },
+							"wfc-orphan-sweep.service": {
+								properties: { ExecStart: planted },
+							},
+						},
+					}),
+					WFC_SYSTEMD_RUN: path.join(here, "no-such-systemd-run"),
+				},
+			},
+		);
+		expect(r.stdout).toBe(`wfc-orphan-sweep.timer already runs ${sweep}\n`);
 	});
 });

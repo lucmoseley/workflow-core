@@ -108,9 +108,11 @@ const setUp = ({
 	body = BODY,
 	parentLabels = ["wayfinder:map"] as string[] | null,
 	map = MAP,
+	createdAt = "2000-01-01T00:00:00Z",
 } = {}) => {
 	put("issue.json", {
 		number: 534,
+		created_at: createdAt,
 		title,
 		state: "open",
 		labels: labels.map((name) => ({ name })),
@@ -178,7 +180,11 @@ const untouched = () => {
 };
 
 describe("the open sub-issues it refuses to strand (#3637)", () => {
-	const child = (number: number, kidState: string, repo = "acme/widgets") => ({
+	const buildChild = (
+		number: number,
+		kidState: string,
+		repo = "acme/widgets",
+	) => ({
 		number,
 		state: kidState,
 		title: `child ${number}`,
@@ -197,9 +203,9 @@ describe("the open sub-issues it refuses to strand (#3637)", () => {
 		(_, comment, args) => {
 			setUp();
 			put("subs.json", [
-				child(535, "closed"),
-				child(536, "open"),
-				child(9, "open", "acme/other"),
+				buildChild(535, "closed"),
+				buildChild(536, "open"),
+				buildChild(9, "open", "acme/other"),
 			]);
 			const r = run(args, comment);
 			expect(r.status).toBe(2);
@@ -214,7 +220,7 @@ describe("the open sub-issues it refuses to strand (#3637)", () => {
 
 	it("closes once every child is closed", () => {
 		setUp();
-		put("subs.json", [child(535, "closed"), child(536, "closed")]);
+		put("subs.json", [buildChild(535, "closed"), buildChild(536, "closed")]);
 		const r = run(DECISION);
 		expect(r.status).toBe(0);
 		expect(JSON.parse(read("issue.json")).state).toBe("closed");
@@ -771,12 +777,12 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 		fs.mkdirSync(path.join(sb.repo, "scripts"), { recursive: true });
 		fs.writeFileSync(path.join(sb.repo, guardRel), body);
 	};
-	const writeAnchors = () =>
+	const writeAnchors = (root = sb.repo) =>
 		fs.writeFileSync(
-			path.join(sb.repo, "scripts/instruction-surface-anchors.json"),
+			path.join(root, "scripts/instruction-surface-anchors.json"),
 			JSON.stringify({
 				guards: {
-					[guardRel]: { digest: digestOf(sb.repo, guardRel), verdict: "v" },
+					[guardRel]: { digest: digestOf(root, guardRel), verdict: "v" },
 				},
 			}),
 		);
@@ -799,6 +805,46 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 		expect(r.stderr).toContain(`--rebaseline --only ${guardRel}`);
 		expect(r.stderr).toContain("**Census:**");
 		untouched();
+	});
+
+	it("passes where the session's worktree holds the re-anchor the host checkout lacks (#5965; pair: refuses a close whose commit changed what a measured guard prints)", () => {
+		setUp({ parentLabels: null });
+		anchored();
+		writeGuard("#!/bin/sh\necho rule one, reworded\n");
+		commitAll(sb, "Reword the guard (#534)");
+		const wt = path.join(sb.repo, ".claude", "worktrees", "q");
+		execFileSync("git", ["worktree", "add", "-q", "--detach", wt], {
+			cwd: sb.repo,
+		});
+		writeAnchors(wt);
+		execFileSync("git", ["commit", "-qam", "Re-anchor the guard (#534)"], {
+			cwd: wt,
+		});
+		const r = run([], COMMENT, wt);
+		expect(r.stderr).not.toContain("**Census:**");
+		expect(r.status).toBe(0);
+	});
+
+	it("passes a close whose only expiring commit is dated before the issue was created (#5947)", () => {
+		setUp({ parentLabels: null, createdAt: "2050-01-01T00:00:00Z" });
+		anchored();
+		writeGuard("#!/bin/sh\necho rule one, reworded\n");
+		commitAll(sb, "Reword the guard (#534)");
+		const r = run([]);
+		expect(r.status).toBe(0);
+		expect(r.stderr).not.toContain("**Census:**");
+	});
+
+	it("skips the census check, saying so, where the issue gives no creation time (#5947)", () => {
+		setUp({ parentLabels: null, createdAt: "" });
+		anchored();
+		writeGuard("#!/bin/sh\necho rule one, reworded\n");
+		commitAll(sb, "Reword the guard (#534)");
+		const r = run([]);
+		expect(r.status).toBe(0);
+		expect(r.stdout).toContain(
+			"#534: census check skipped — #534 gives no creation time to bound its commit walk (none).",
+		);
 	});
 
 	it("refuses a close whose commit reworded a rule file a measured guard prints (#1914)", () => {

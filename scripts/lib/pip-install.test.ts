@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { kitContextFake } from "./kit-context-fake";
+import { fakeKitContext } from "./kit-context-fake";
 import {
 	buildPassingPyPI,
 	type Get,
@@ -12,7 +12,7 @@ import {
 	statusAnswer,
 } from "./pypi-registry-fake";
 import { readRuleText } from "./rule-text";
-import { treePortsFake } from "./tree-ports-fake";
+import { fakeTreePorts } from "./tree-ports-fake";
 
 const { decide } = require("./pip-install.js") as {
 	decide: (command: string, ctx: object) => { deny: string } | null;
@@ -72,10 +72,10 @@ function harness(reg: Partial<PyPI> = {}, over: Over = {}) {
 	const calls: string[] = [];
 	const full = { ...buildPassingPyPI(NOW), ...reg };
 	const files = over.files ?? FILES;
-	const ctx = kitContextFake({
+	const ctx = fakeKitContext({
 		log: (what: string) => logs.push(what),
 		tree: () =>
-			treePortsFake(files, {
+			fakeTreePorts(files, {
 				git: (args: string[]) => {
 					calls.push(`git ${args.join(" ")}`);
 					const listed =
@@ -885,7 +885,7 @@ describe("the declaring files", () => {
 		]);
 	});
 
-	const withPyproject = (text: string) => ({
+	const buildWithPyproject = (text: string) => ({
 		files: { "pyproject.toml": text },
 	});
 
@@ -910,7 +910,7 @@ describe("the declaring files", () => {
 	])(
 		"reads nothing in a multi-line string as declared: %s (#5241)",
 		(_, text) => {
-			expect(denial("pip install evil", {}, withPyproject(text))).toMatch(
+			expect(denial("pip install evil", {}, buildWithPyproject(text))).toMatch(
 				/does not yet declare — evil/,
 			);
 		},
@@ -919,23 +919,23 @@ describe("the declaring files", () => {
 	it("reads an opener inside a comment as no string (#5241)", () => {
 		const text = `[project]\n# a note """\ndependencies = ["httpx"]\n`;
 		expect(
-			allows("pip install httpx", { created: "404" }, withPyproject(text)),
+			allows("pip install httpx", { created: "404" }, buildWithPyproject(text)),
 		).toBe(true);
 	});
 
 	it("reads on past a multi-line string to the next key (#5241)", () => {
 		const text = `[project]\ndescription = """\nx\n"""\ndependencies = ["httpx"]\n`;
 		expect(
-			allows("pip install httpx", { created: "404" }, withPyproject(text)),
+			allows("pip install httpx", { created: "404" }, buildWithPyproject(text)),
 		).toBe(true);
 	});
 
 	it("reads a CRLF header with a trailing comment as its table, and only its own packages (#5241)", () => {
 		const text = `[project] # main\r\ndependencies = [\r\n  "httpx",\r\n]\r\n`;
 		expect(
-			allows("pip install httpx", { created: "404" }, withPyproject(text)),
+			allows("pip install httpx", { created: "404" }, buildWithPyproject(text)),
 		).toBe(true);
-		expect(denial("pip install evil", {}, withPyproject(text))).toMatch(
+		expect(denial("pip install evil", {}, buildWithPyproject(text))).toMatch(
 			/does not yet declare — evil/,
 		);
 	});

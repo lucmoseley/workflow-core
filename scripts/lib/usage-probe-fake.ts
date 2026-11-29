@@ -1,7 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
-import { SESSION_PREFIX, type SessionBar } from "./session-bar-carry.js";
+import type { SessionBar } from "./session-bar-carry.js";
 import { shellQuote } from "./sh-quote.js";
+
+export const SESSION_PREFIX = "Current session:";
 
 interface Limit {
 	kind: string;
@@ -93,7 +95,7 @@ export function recordedLimit(kind: string): Limit {
 	return limit;
 }
 
-function limitOf(
+function buildLimit(
 	kind: Kind,
 	percent: Percent,
 	fetchedAtMs: number,
@@ -151,7 +153,7 @@ export function buildUsageCache(
 			utilization: {
 				limits: [
 					...byKind(bars).map(([kind, percent]) =>
-						limitOf(kind, percent, fetchedAtMs, resetOf[kind]),
+						buildLimit(kind, percent, fetchedAtMs, resetOf[kind]),
 					),
 					...scoped.map(scopedLimitOf),
 				],

@@ -6,14 +6,14 @@ import { assert, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	AS_ROOT,
 	acquireSeeing,
+	buildDurableHolder,
+	buildLiveHolder,
 	buildLockRecord,
 	core,
 	DEAD,
-	durably,
 	freshSandbox,
 	listedLocks,
 	live,
-	liveHolder,
 	lockFiles,
 	proc,
 	readBreakAt,
@@ -141,7 +141,7 @@ describe("acquire — check and take in one operation", () => {
 	});
 
 	it("is re-entrant for an unidentifiable session's own live lock, not denied", () => {
-		put("docs/doc-map.md", { sessionId: "casper", ...liveHolder() });
+		put("docs/doc-map.md", { sessionId: "casper", ...buildLiveHolder() });
 		const r = store.acquire("docs/doc-map.md", {
 			sessionId: "casper",
 			pid: null,
@@ -182,7 +182,7 @@ describe("acquire — check and take in one operation", () => {
 	});
 
 	it("refuses a REGION under a live whole-file claim that names no session (#1469 Q3)", () => {
-		put("docs/doc-map.md", { sessionId: null, ...liveHolder() });
+		put("docs/doc-map.md", { sessionId: null, ...buildLiveHolder() });
 		expect(store.acquire("docs/doc-map.md#B1", live(sb, "bob")).verdict).toBe(
 			"held",
 		);
@@ -243,9 +243,9 @@ describe("a lock recording a pid that is no longer the session's", () => {
 		expect(r.verdict).toBe("claimed");
 		expect(r.lock?.pid).toBe(process.pid);
 
-		expect(store.acquire("docs/doc-map.md", durably("other")).verdict).toBe(
-			"held",
-		);
+		expect(
+			store.acquire("docs/doc-map.md", buildDurableHolder("other")).verdict,
+		).toBe("held");
 	});
 });
 
@@ -258,7 +258,7 @@ describe("a stale lock whose session id still has a live entry (mantahostels#348
 		registerSession(sb, "resumed", process.pid);
 		staleLockFor("resumed");
 
-		const r = store.acquire("docs/doc-map.md", durably("bob"));
+		const r = store.acquire("docs/doc-map.md", buildDurableHolder("bob"));
 		expect(r.verdict).toBe("held");
 		expect(r.lock?.sessionId).toBe("resumed");
 	});
@@ -268,7 +268,7 @@ describe("a stale lock whose session id still has a live entry (mantahostels#348
 		const p = staleLockFor("resumed");
 		const before = JSON.parse(fs.readFileSync(p, "utf8"));
 
-		store.acquire("docs/doc-map.md", durably("bob"));
+		store.acquire("docs/doc-map.md", buildDurableHolder("bob"));
 
 		const after = JSON.parse(fs.readFileSync(p, "utf8"));
 		expect(after.pid).toBe(process.pid);
@@ -278,32 +278,32 @@ describe("a stale lock whose session id still has a live entry (mantahostels#348
 
 	it("breaks it when the id has no registry entry at all", () => {
 		staleLockFor("unregistered");
-		expect(store.acquire("docs/doc-map.md", durably("bob")).verdict).toBe(
-			"claimed",
-		);
+		expect(
+			store.acquire("docs/doc-map.md", buildDurableHolder("bob")).verdict,
+		).toBe("claimed");
 	});
 
 	it("breaks it when every entry for the id is dead", () => {
 		registerSession(sb, "ended", DEAD.pid, { procStart: DEAD.procStart });
 		staleLockFor("ended");
-		expect(store.acquire("docs/doc-map.md", durably("bob")).verdict).toBe(
-			"claimed",
-		);
+		expect(
+			store.acquire("docs/doc-map.md", buildDurableHolder("bob")).verdict,
+		).toBe("claimed");
 	});
 
 	it("breaks it when the live entry carries no procStart", () => {
 		registerSession(sb, "unproveable", process.pid, { procStart: null });
 		staleLockFor("unproveable");
-		expect(store.acquire("docs/doc-map.md", durably("bob")).verdict).toBe(
-			"claimed",
-		);
+		expect(
+			store.acquire("docs/doc-map.md", buildDurableHolder("bob")).verdict,
+		).toBe("claimed");
 	});
 
 	it("breaks a lock carrying no session id, which resolves to nobody", () => {
 		staleLockFor(null);
-		expect(store.acquire("docs/doc-map.md", durably("bob")).verdict).toBe(
-			"claimed",
-		);
+		expect(
+			store.acquire("docs/doc-map.md", buildDurableHolder("bob")).verdict,
+		).toBe("claimed");
 	});
 
 	it("breaks it — and says so — when the registry cannot be read at all", () => {
@@ -313,9 +313,9 @@ describe("a stale lock whose session id still has a live entry (mantahostels#348
 
 		fs.chmodSync(path.join(sb.home, "sessions"), 0o000);
 		try {
-			expect(store.acquire("docs/doc-map.md", durably("bob")).verdict).toBe(
-				"claimed",
-			);
+			expect(
+				store.acquire("docs/doc-map.md", buildDurableHolder("bob")).verdict,
+			).toBe("claimed");
 		} finally {
 			fs.chmodSync(path.join(sb.home, "sessions"), 0o755);
 		}
@@ -328,7 +328,7 @@ describe("a stale lock whose session id still has a live entry (mantahostels#348
 		registerSession(sb, "resumed", process.pid);
 		const p = staleLockFor("resumed");
 
-		store.acquire("docs/doc-map.md", durably("bob"));
+		store.acquire("docs/doc-map.md", buildDurableHolder("bob"));
 
 		expect(JSON.parse(fs.readFileSync(p, "utf8")).bootId).toBe(
 			proc.readCurrentBootId(),
@@ -344,14 +344,14 @@ describe("a stale lock whose session id still has a live entry (mantahostels#348
 		});
 		const p = put("docs/doc-map.md", {
 			sessionId: "someone-else",
-			...liveHolder(),
+			...buildLiveHolder(),
 		});
 		const onDisk = JSON.parse(fs.readFileSync(p, "utf8"));
 
 		const reported = acquireSeeing(
 			"docs/doc-map.md",
 			existing,
-			durably("bob"),
+			buildDurableHolder("bob"),
 		).lock;
 
 		expect(reported?.claimId).toBe(onDisk.claimId);
@@ -378,7 +378,7 @@ describe("contention this session lost every time", () => {
 	it("still refuses a file a LIVE session holds", () => {
 		const me = contend("docs/doc-map.md", {
 			sessionId: "alice",
-			...liveHolder(),
+			...buildLiveHolder(),
 		});
 		expect(store.acquire("docs/doc-map.md", me, 0).verdict).toBe("held");
 	});
@@ -416,7 +416,7 @@ describe("a lock broken on the final retry", () => {
 	it("still returns held for a live holder, having spent its whole budget", () => {
 		const me = claimant("docs/doc-map.md", {
 			sessionId: "alice",
-			...liveHolder(),
+			...buildLiveHolder(),
 		});
 		const r = store.acquire("docs/doc-map.md", me, 3);
 		expect(r.verdict).toBe("held");
@@ -431,7 +431,7 @@ describe("readLocks — a record that will not parse", () => {
 	};
 
 	it("surfaces it in place, so the readable records beside it survive", () => {
-		put("docs/doc-map.md", { sessionId: "alice", ...liveHolder() });
+		put("docs/doc-map.md", { sessionId: "alice", ...buildLiveHolder() });
 		planted("deadbeefcafe0002.json", "");
 		const locks = store.readLocks();
 		assert(locks);
@@ -459,7 +459,7 @@ describe("readLocks — a record that will not parse", () => {
 	});
 
 	it("settles: a record finished during the pause is a lock, not a fault", () => {
-		put("docs/doc-map.md", { sessionId: "alice", ...liveHolder() });
+		put("docs/doc-map.md", { sessionId: "alice", ...buildLiveHolder() });
 		planted("deadbeefcafe0003.json", '{"path":"docs/PRD.md","sessi');
 		const locks = store.readLocks(() =>
 			planted(
@@ -538,8 +538,8 @@ describe("readLocks — a record that will not parse", () => {
 	});
 
 	it("resolves the lock directory once, however many records it judges", () => {
-		put("docs/doc-map.md", { sessionId: "alice", ...liveHolder() });
-		put("docs/PRD.md", { sessionId: "bob", ...liveHolder() });
+		put("docs/doc-map.md", { sessionId: "alice", ...buildLiveHolder() });
+		put("docs/PRD.md", { sessionId: "bob", ...buildLiveHolder() });
 		planted("deadbeefcafe0007.json", "");
 		const spy = vi.spyOn(core.paths, "locksDir");
 		try {
@@ -563,7 +563,7 @@ describe("debris — what a process killed mid-break leaves behind", () => {
 	const sweep = () =>
 		store.acquire("docs/swept.md", {
 			sessionId: "sweeper",
-			...liveHolder(),
+			...buildLiveHolder(),
 			durable: false,
 		});
 	const plant = (name: string, ageMs: number) => {
@@ -625,7 +625,7 @@ describe("debris — what a process killed mid-break leaves behind", () => {
 				buildLockRecord({
 					path: "docs/doc-map.md",
 					sessionId: "victim",
-					...liveHolder(),
+					...buildLiveHolder(),
 					claimId: "stranded",
 				}),
 			),
@@ -725,7 +725,7 @@ describe("debris — what a process killed mid-break leaves behind", () => {
 				buildLockRecord({
 					path: "docs/doc-map.md",
 					sessionId: "first",
-					...liveHolder(),
+					...buildLiveHolder(),
 				}),
 			),
 		);
@@ -765,7 +765,8 @@ describe("the break path — a lock that changed between the read and the rename
 		existing.claimId = JSON.parse(fs.readFileSync(p, "utf8")).claimId;
 
 		expect(
-			acquireSeeing("docs/doc-map.md", existing, durably("bob")).verdict,
+			acquireSeeing("docs/doc-map.md", existing, buildDurableHolder("bob"))
+				.verdict,
 		).toBe("claimed");
 		expect(readLockAt(p).sessionId).toBe("bob");
 		expect(readAsides()).toEqual([]);
@@ -773,9 +774,16 @@ describe("the break path — a lock that changed between the read and the rename
 
 	it("puts back a lock that turned live between the read and the rename", () => {
 		const existing = buildLockRecord({ path: "docs/doc-map.md", ...DEAD });
-		const p = put("docs/doc-map.md", { ...liveHolder(), claimId: "fresh" });
+		const p = put("docs/doc-map.md", {
+			...buildLiveHolder(),
+			claimId: "fresh",
+		});
 
-		const r = acquireSeeing("docs/doc-map.md", existing, durably("bob"));
+		const r = acquireSeeing(
+			"docs/doc-map.md",
+			existing,
+			buildDurableHolder("bob"),
+		);
 		expect(r.verdict).toBe("held");
 		expect(r.lock?.claimId).toBe("fresh");
 		expect(JSON.parse(fs.readFileSync(p, "utf8")).claimId).toBe("fresh");
@@ -788,7 +796,8 @@ describe("the break path — a lock that changed between the read and the rename
 		fs.writeFileSync(p, "{not json");
 
 		expect(
-			acquireSeeing("docs/doc-map.md", existing, durably("bob")).lock,
+			acquireSeeing("docs/doc-map.md", existing, buildDurableHolder("bob"))
+				.lock,
 		).toBeNull();
 		expect(fs.readFileSync(p, "utf8")).toBe("{not json");
 	});
@@ -798,7 +807,8 @@ describe("the break path — a lock that changed between the read and the rename
 		const p = put("docs/doc-map.md", { ...DEAD, claimId: "different" });
 
 		expect(
-			acquireSeeing("docs/doc-map.md", existing, durably("bob")).verdict,
+			acquireSeeing("docs/doc-map.md", existing, buildDurableHolder("bob"))
+				.verdict,
 		).toBe("claimed");
 		expect(readLockAt(p).sessionId).toBe("bob");
 	});
@@ -929,7 +939,11 @@ describe("a lock record that will never parse (mantahostels#1691)", () => {
 		registerSession(sb, "a", process.pid);
 		const p = corrupt("");
 		const good = JSON.stringify(
-			buildLockRecord({ path: rel, sessionId: "mid-write", ...liveHolder() }),
+			buildLockRecord({
+				path: rel,
+				sessionId: "mid-write",
+				...buildLiveHolder(),
+			}),
 		);
 		const ready = path.join(sb.dir, "child-ready");
 		const go = path.join(sb.dir, "go");
@@ -968,11 +982,11 @@ describe("a lock record that will never parse (mantahostels#1691)", () => {
 	it("puts back a record that turned readable between the judgement and the rename", () => {
 		const p = corrupt("{not json");
 		const good = JSON.stringify(
-			buildLockRecord({ path: rel, ...liveHolder(), claimId: "fresh" }),
+			buildLockRecord({ path: rel, ...buildLiveHolder(), claimId: "fresh" }),
 		);
 		const rename = onBreakRename(() => fs.writeFileSync(p, good));
 		try {
-			expect(store.acquire(rel, durably("a")).verdict).toBe("held");
+			expect(store.acquire(rel, buildDurableHolder("a")).verdict).toBe("held");
 		} finally {
 			rename.mockRestore();
 		}
@@ -986,7 +1000,9 @@ describe("a lock record that will never parse (mantahostels#1691)", () => {
 			const p = corrupt("{not json");
 			const rename = onBreakRename(() => fs.chmodSync(p, 0o000));
 			try {
-				expect(store.acquire(rel, durably("a")).verdict).toBe("unknown");
+				expect(store.acquire(rel, buildDurableHolder("a")).verdict).toBe(
+					"unknown",
+				);
 				expect(fs.existsSync(store.paths.lock(rel))).toBe(true);
 			} finally {
 				rename.mockRestore();
@@ -1151,10 +1167,11 @@ describe("readHeldBy — the paths one session holds", () => {
 
 describe("a claim meets an overlapping lock on the regioned map (#1492)", () => {
 	const map = "docs/doc-map.md";
-	const claim = (subject: string) => store.acquire(subject, durably("bob"));
+	const claim = (subject: string) =>
+		store.acquire(subject, buildDurableHolder("bob"));
 
 	it("is held by another session's live whole-file lock", () => {
-		put(map, { sessionId: "alice", ...liveHolder() });
+		put(map, { sessionId: "alice", ...buildLiveHolder() });
 		expect(claim(`${map}#B1`)).toMatchObject({
 			verdict: "held",
 			lock: { sessionId: "alice", path: map },
@@ -1162,7 +1179,7 @@ describe("a claim meets an overlapping lock on the regioned map (#1492)", () => 
 	});
 
 	it("takes the asker's own overlapping lock as cover, never as the holder", () => {
-		put(map, { sessionId: "bob", ...liveHolder() });
+		put(map, { sessionId: "bob", ...buildLiveHolder() });
 		expect(claim(`${map}#B1`).verdict).toBe("claimed");
 	});
 
@@ -1185,17 +1202,17 @@ describe("a claim meets an overlapping lock on the regioned map (#1492)", () => 
 	);
 
 	it("is not held by a live lock on some other path", () => {
-		put("docs/other.md", { sessionId: "alice", ...liveHolder() });
+		put("docs/other.md", { sessionId: "alice", ...buildLiveHolder() });
 		expect(claim(`${map}#B1`).verdict).toBe("claimed");
 	});
 
 	it("never meets across two different regions", () => {
-		put(`${map}#B1`, { sessionId: "alice", ...liveHolder() });
+		put(`${map}#B1`, { sessionId: "alice", ...buildLiveHolder() });
 		expect(claim(`${map}#B2`).verdict).toBe("claimed");
 	});
 
 	it("meets a region claim from the whole file", () => {
-		put(`${map}#B1`, { sessionId: "alice", ...liveHolder() });
+		put(`${map}#B1`, { sessionId: "alice", ...buildLiveHolder() });
 		expect(claim(map)).toMatchObject({
 			verdict: "held",
 			lock: { path: `${map}#B1` },
@@ -1203,7 +1220,7 @@ describe("a claim meets an overlapping lock on the regioned map (#1492)", () => 
 	});
 
 	it("counts a live lock naming no session as a holder (#1469 Q3)", () => {
-		put(map, { sessionId: null, ...liveHolder() });
+		put(map, { sessionId: null, ...buildLiveHolder() });
 		expect(claim(`${map}#B1`)).toMatchObject({
 			verdict: "held",
 			lock: { sessionId: null },

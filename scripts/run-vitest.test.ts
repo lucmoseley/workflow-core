@@ -20,7 +20,7 @@ import {
 } from "vitest";
 import { tmpRootWithMarkers } from "./lib/admission-testkit";
 import {
-	arbiterCli,
+	buildArbiterCli,
 	freshSandbox,
 	live as liveSession,
 } from "./lib/arbiter-testkit";
@@ -38,6 +38,9 @@ import { gitIn, gitTrimmedIn } from "./lib/repo-tree-testkit";
 import { shellQuote } from "./lib/sh-quote.js";
 import { stubLaunch } from "./lib/suite-handoff-testkit";
 import { WHOLE_SLOT_BOUND } from "./lib/whole-slot-bound";
+
+const CEILING_ENV = "WFC_SUITE_CEILING_MS";
+const PACKAGE_JSON = "package.json";
 
 const require = createRequire(import.meta.url);
 
@@ -1379,11 +1382,7 @@ describe("the stall ceiling from the environment", () => {
 
 describe("the suite ceiling", () => {
 	const { readFailures } = require("./lib/test-pass-marker.js");
-	const {
-		CEILING_CLOSE,
-		CEILING_ENV,
-		CEILING_MS,
-	} = require("./lib/suite-ceiling.js");
+	const { CEILING_CLOSE, CEILING_MS } = require("./lib/suite-ceiling.js");
 
 	async function run(
 		root: string,
@@ -2169,11 +2168,7 @@ describe("the run-cost report after the suite's summary (#1883)", () => {
 });
 
 describe("`--changed`, expanded against the read graph (mantahostels#2095)", () => {
-	const {
-		changedFlag,
-		expandChanged,
-		PACKAGE_JSON,
-	} = require("./lib/changed-selection.js");
+	const { changedFlag, expandChanged } = require("./lib/changed-selection.js");
 	const { isFullRun, EDGES_FILE } = require("./lib/test-pass-marker.js");
 	const fullSuiteCost = /~\d+s wall run/;
 
@@ -2985,7 +2980,7 @@ describe("`--changed`, expanded against the read graph (mantahostels#2095)", () 
 			it("leaves on the bare run, before the gate opens, once a push moves origin/main to a base the diff empties against (#2408)", async () => {
 				const root = repo();
 				fs.writeFileSync(path.join(root, "a.test.ts"), "");
-				const edges = () => ({ "docs/fixture-doc.md": ["a.test.ts"] });
+				const buildEdges = () => ({ "docs/fixture-doc.md": ["a.test.ts"] });
 				const w = pushWorld("origin/main");
 				const { spawnFn, calls } = spawnReturning({ code: 0 });
 				const loadHold = vi.fn(() => Promise.resolve(true));
@@ -2998,8 +2993,8 @@ describe("`--changed`, expanded against the read graph (mantahostels#2095)", () 
 						root,
 						fs: fakeFs(),
 						execFn: w.fn,
-						loadEdges: edges,
-						renderEdges: edges,
+						loadEdges: buildEdges,
+						renderEdges: buildEdges,
 						out: { write: (s: string) => out.push(s) },
 						err: { write: () => true },
 						queueDir: qdir(),
@@ -3354,7 +3349,7 @@ describe("the test:changed route flag on the spawned child (mantahostels#2303)",
 
 describe("the launch record each route hands the child (#1596)", () => {
 	it("hands the child every field an explicit --changed run sets, the plan's diff and base included", async () => {
-		const plan = () => ({
+		const buildPlan = () => ({
 			argv: ["a.test.ts"],
 			files: ["a.test.ts"],
 			own: ["a.test.ts"],
@@ -3365,7 +3360,7 @@ describe("the launch record each route hands the child (#1596)", () => {
 			banner: "selection\n",
 		});
 		const argv = [SHARED_FLAG, "--changed", "HEAD~1"];
-		expect(readLaunch(await childEnv(argv, { expand: plan }))).toEqual({
+		expect(readLaunch(await childEnv(argv, { expand: buildPlan }))).toEqual({
 			admissible: true,
 			isolated: false,
 			viaChanged: true,
@@ -3525,7 +3520,7 @@ describe("the launch record each route hands the child (#1596)", () => {
 });
 
 describe("the package.json bail-out, narrowed for an allow-listed key set (mantahostels#2160)", () => {
-	const { expandChanged, PACKAGE_JSON } = require("./lib/changed-selection.js");
+	const { expandChanged } = require("./lib/changed-selection.js");
 	const fullSuiteCost = /~\d+s wall run/;
 
 	const probePath = "/tmp/wfc-vitest-probe-test.mts";
@@ -3588,7 +3583,7 @@ describe("the package.json bail-out, narrowed for an allow-listed key set (manta
 			err: { write: () => true },
 		});
 
-	const scriptsOnly = () => ({
+	const buildScriptsOnly = () => ({
 		io: exec({
 			changed: [PACKAGE_JSON],
 			selects: ["a.test.ts"],
@@ -3634,7 +3629,7 @@ describe("the package.json bail-out, narrowed for an allow-listed key set (manta
 	});
 
 	it("hands the probe a --config override where every changed key is allow-listed", () => {
-		const { io, fs: fsImpl } = scriptsOnly();
+		const { io, fs: fsImpl } = buildScriptsOnly();
 		const got = plan(io, fsImpl);
 		expect(got.narrowed).toBe(true);
 		expect(listCall(io)).toEqual([
@@ -3649,7 +3644,7 @@ describe("the package.json bail-out, narrowed for an allow-listed key set (manta
 	});
 
 	it("writes an override that SPREADS the real config and FILTERS its own triggers, rather than replacing them", () => {
-		const { io, fs: fsImpl } = scriptsOnly();
+		const { io, fs: fsImpl } = buildScriptsOnly();
 		plan(io, fsImpl);
 		const source = fsImpl.written[probePath];
 		expect(source).toContain("...base");
@@ -3662,7 +3657,7 @@ describe("the package.json bail-out, narrowed for an allow-listed key set (manta
 	});
 
 	const written = (probeConfig?: string) => {
-		const { io, fs: fsImpl } = scriptsOnly();
+		const { io, fs: fsImpl } = buildScriptsOnly();
 		expandChanged(["--changed"], {
 			root: "/repo",
 			bin: "/repo/node_modules/.bin/vitest",
@@ -3699,7 +3694,7 @@ describe("the package.json bail-out, narrowed for an allow-listed key set (manta
 	});
 
 	it("removes the scratch file once the probe has answered", () => {
-		const { io, fs: fsImpl } = scriptsOnly();
+		const { io, fs: fsImpl } = buildScriptsOnly();
 		plan(io, fsImpl);
 		expect(fsImpl.unlinked).toEqual([probePath]);
 	});
@@ -3763,7 +3758,7 @@ describe("the package.json bail-out, narrowed for an allow-listed key set (manta
 	});
 
 	it("never lets the probe's --config reach the real `vitest run` invocation", () => {
-		const { io, fs: fsImpl } = scriptsOnly();
+		const { io, fs: fsImpl } = buildScriptsOnly();
 		const got = plan(io, fsImpl);
 		expect(got.narrowed).toBe(true);
 		expect(got.argv).not.toContain("--config");
@@ -3866,7 +3861,7 @@ describe("the package.json bail-out, narrowed for an allow-listed key set (manta
 
 	describe("what the banner claims", () => {
 		it("drops the whole-suite claim on a run that was narrowed", () => {
-			const { io, fs: fsImpl } = scriptsOnly();
+			const { io, fs: fsImpl } = buildScriptsOnly();
 			const got = plan(io, fsImpl);
 			expect(got.banner).not.toContain("selects effectively the");
 			expect(got.banner).not.toMatch(fullSuiteCost);
@@ -3949,7 +3944,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 		return path.join(instance, "repo");
 	}
 
-	function ledgerOf(written: string[] | null, locks: unknown[] = []) {
+	function buildLedgerOf(written: string[] | null, locks: unknown[] = []) {
 		return {
 			readWritesBy: () => written,
 			readLocks: () => locks,
@@ -3969,7 +3964,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 			const code = await main(["--full=coverage"], {
 				root: dir,
 				pid: 4242,
-				ledger: ledgerOf([]),
+				ledger: buildLedgerOf([]),
 				out,
 				err,
 				fs: fakeFs(),
@@ -4000,7 +3995,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 				const exit = await main(["--full=coverage"], {
 					root: dir,
 					pid: 4243,
-					ledger: ledgerOf([]),
+					ledger: buildLedgerOf([]),
 					out: sink(),
 					err: sink(),
 					fs: fakeFs(),
@@ -4026,6 +4021,36 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 				fs.existsSync(path.join(dir, "node_modules", ".bin", "vitest")),
 			).toBe(true);
 			expect(fs.existsSync(made.dir)).toBe(false);
+		});
+
+		it("checks a snapshot out into its own index, not the one a git hook exports (#5889)", () => {
+			const dir = repoWithDeps();
+			fs.writeFileSync(path.join(dir, "stray"), "untracked\n");
+			const tree = gitTrimmedIn(dir, "write-tree");
+			gitIn(dir, "add", "stray");
+			const snapshot = gitTrimmedIn(dir, "write-tree");
+			gitIn(dir, "rm", "-q", "--cached", "stray");
+			vi.stubEnv("GIT_INDEX_FILE", path.join(dir, ".git", "index"));
+			const made = createIsolated(dir, { pid: 4271, tree: snapshot });
+			vi.stubEnv("GIT_INDEX_FILE", undefined);
+			expect(made.error).toBe(null);
+			if (made.dir === null) return;
+			removeIsolated(dir, made.dir, { err: sink() });
+			expect(gitTrimmedIn(dir, "write-tree")).toBe(tree);
+		});
+
+		it("adds a HEAD worktree without checking it out into the index a git hook exports (#5934)", () => {
+			const dir = repoWithDeps();
+			fs.writeFileSync(path.join(dir, "stray"), "staged\n");
+			gitIn(dir, "add", "stray");
+			const staged = gitTrimmedIn(dir, "write-tree");
+			vi.stubEnv("GIT_INDEX_FILE", path.join(dir, ".git", "index"));
+			const made = createIsolated(dir, { pid: 4272 });
+			vi.stubEnv("GIT_INDEX_FILE", undefined);
+			expect(made.error).toBe(null);
+			if (made.dir === null) return;
+			removeIsolated(dir, made.dir, { err: sink() });
+			expect(gitTrimmedIn(dir, "write-tree")).toBe(staged);
 		});
 
 		function declaring(dir: string, links: string[], onDisk: string[]) {
@@ -4175,7 +4200,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 			await main(["--full=coverage"], {
 				root: dir,
 				pid: 4260,
-				ledger: ledgerOf([]),
+				ledger: buildLedgerOf([]),
 				out: sink(),
 				err: sink(),
 				fs: fakeFs(),
@@ -4203,7 +4228,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 			await main(["--full=coverage"], {
 				root: dir,
 				pid: 4261,
-				ledger: ledgerOf([]),
+				ledger: buildLedgerOf([]),
 				out,
 				err: sink(),
 				fs: fakeFs(),
@@ -4237,7 +4262,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 				root: dir,
 				pid: 4247,
 				sessionId: "mine",
-				ledger: ledgerOf(["kept.txt"]),
+				ledger: buildLedgerOf(["kept.txt"]),
 				out: sink(),
 				err,
 				fs: fakeFs(),
@@ -4268,7 +4293,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 				root: dir,
 				pid: 4248,
 				sessionId: "mine",
-				ledger: ledgerOf(["something-else.ts"]),
+				ledger: buildLedgerOf(["something-else.ts"]),
 				out: sink(),
 				err,
 				fs: fakeFs(),
@@ -4293,7 +4318,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 				root: dir,
 				pid: 4263,
 				sessionId: "mine",
-				ledger: ledgerOf(["brand-new.test.ts"]),
+				ledger: buildLedgerOf(["brand-new.test.ts"]),
 				out: sink(),
 				err,
 				fs: fakeFs(),
@@ -4316,7 +4341,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 				root: dir,
 				pid: 4264,
 				sessionId: "mine",
-				ledger: ledgerOf(["unrelated.ts"]),
+				ledger: buildLedgerOf(["unrelated.ts"]),
 				out: sink(),
 				err: sink(),
 				fs: fakeFs(),
@@ -4354,7 +4379,9 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 
 	describe("attribution", () => {
 		it("bills nothing to a session that cannot be named", () => {
-			expect(attributeDirty(["a", "b"], { ledger: ledgerOf(null) })).toEqual({
+			expect(
+				attributeDirty(["a", "b"], { ledger: buildLedgerOf(null) }),
+			).toEqual({
 				mine: [],
 				theirs: ["a", "b"],
 				quoted: [],
@@ -4364,7 +4391,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 		it("bills every uncommitted path of a session's own worktree, the ledger aside (#3786)", () => {
 			const own = {
 				sessionId: "mine",
-				ledger: ledgerOf([]),
+				ledger: buildLedgerOf([]),
 				untracked: ["scratch.txt"],
 				ownTree: true,
 			};
@@ -4389,7 +4416,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 			expect(
 				attributeDirty(["shared.ts", "solo.ts"], {
 					sessionId: "mine",
-					ledger: ledgerOf(["shared.ts", "solo.ts"], [lock]),
+					ledger: buildLedgerOf(["shared.ts", "solo.ts"], [lock]),
 				}),
 			).toEqual({ mine: ["solo.ts"], theirs: ["shared.ts"], quoted: [] });
 		});
@@ -4407,14 +4434,14 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 				attributeDirty(["shared.ts"], {
 					sessionId: "mine",
 					tree: "/here",
-					ledger: ledgerOf(["shared.ts"], [lock]),
+					ledger: buildLedgerOf(["shared.ts"], [lock]),
 				}),
 			).toEqual({ mine: ["shared.ts"], theirs: [], quoted: [] });
 		});
 
 		it("subtracts a path whose own hunks have all landed, and nothing where that read throws (#2539)", () => {
 			const landed = {
-				...ledgerOf(["landed.ts", "pending.ts"]),
+				...buildLedgerOf(["landed.ts", "pending.ts"]),
 				readLandedBy: () => new Set(["landed.ts"]),
 			};
 			expect(
@@ -4429,7 +4456,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 			});
 
 			const unread = {
-				...ledgerOf(["landed.ts"]),
+				...buildLedgerOf(["landed.ts"]),
 				readLandedBy: () => {
 					throw new Error("store unreadable");
 				},
@@ -4487,7 +4514,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 				expect(
 					attributeDirty(["new.ts", "old.ts", "gone.ts"], {
 						sessionId: "mine",
-						ledger: ledgerOf(["new.ts"]),
+						ledger: buildLedgerOf(["new.ts"]),
 						renames: [{ path: "new.ts", source: "old.ts" }],
 					}),
 				).toEqual({
@@ -4502,7 +4529,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 					attributeDirty(["new.ts", "old.ts"], {
 						sessionId: "mine",
 						ledger: {
-							...ledgerOf([]),
+							...buildLedgerOf([]),
 							readSelectsBy: () => [{ path: "old.ts", at: 2000 }],
 						},
 						renames: [{ path: "new.ts", source: "old.ts" }],
@@ -4519,7 +4546,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 				expect(
 					attributeDirty(["new.ts", "old.ts", "w.ts"], {
 						sessionId: "mine",
-						ledger: ledgerOf(["w.ts"]),
+						ledger: buildLedgerOf(["w.ts"]),
 						renames: [{ path: "new.ts", source: "old.ts" }],
 					}),
 				).toEqual({ mine: ["w.ts"], theirs: ["new.ts", "old.ts"], quoted: [] });
@@ -4527,8 +4554,8 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 		});
 
 		describe("a quoted path (#1220)", () => {
-			const quotes = (entries: { path: string; at: number }[]) => ({
-				...ledgerOf([]),
+			const buildQuotes = (entries: { path: string; at: number }[]) => ({
+				...buildLedgerOf([]),
 				readSelectsBy: () => entries,
 			});
 
@@ -4536,7 +4563,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 				expect(
 					attributeDirty(["q.ts", "other.ts"], {
 						sessionId: "mine",
-						ledger: quotes([{ path: "q.ts", at: 2000 }]),
+						ledger: buildQuotes([{ path: "q.ts", at: 2000 }]),
 						committedAt: () => 1000,
 					}),
 				).toEqual({ mine: ["q.ts"], theirs: ["other.ts"], quoted: ["q.ts"] });
@@ -4546,7 +4573,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 				expect(
 					attributeDirty(["q.ts"], {
 						sessionId: "mine",
-						ledger: quotes([{ path: "q.ts", at: 500 }]),
+						ledger: buildQuotes([{ path: "q.ts", at: 500 }]),
 						committedAt: () => 1000,
 					}),
 				).toEqual({ mine: [], theirs: ["q.ts"], quoted: [] });
@@ -4556,7 +4583,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 				expect(
 					attributeDirty(["q.ts"], {
 						sessionId: "mine",
-						ledger: quotes([{ path: "q.ts", at: 2000 }]),
+						ledger: buildQuotes([{ path: "q.ts", at: 2000 }]),
 					}),
 				).toEqual({ mine: [], theirs: ["q.ts"], quoted: [] });
 			});
@@ -4573,7 +4600,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 					attributeDirty(["q.ts"], {
 						sessionId: "mine",
 						ledger: {
-							...quotes([{ path: "q.ts", at: 2000 }]),
+							...buildQuotes([{ path: "q.ts", at: 2000 }]),
 							readLocks: () => [lock],
 						},
 						committedAt: () => 0,
@@ -4586,7 +4613,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 				attributeDirty(["q.ts", "w.ts"], {
 					sessionId: "mine",
 					ledger: {
-						...quotes([
+						...buildQuotes([
 							{ path: "q.ts", at: 1 },
 							{ path: "w.ts", at: 1 },
 							{ path: "clean.ts", at: 1 },
@@ -4610,7 +4637,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 			const code = await main([isolatedFlag, "--changed"], {
 				root: repoWithDeps(),
 				pid: 4262,
-				ledger: ledgerOf([]),
+				ledger: buildLedgerOf([]),
 				out: sink(),
 				err,
 				fs: fakeFs(),
@@ -4631,7 +4658,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 			const code = await main([isolatedFlag, ...argv(dir)], {
 				root: dir,
 				pid: 4263,
-				ledger: ledgerOf([]),
+				ledger: buildLedgerOf([]),
 				out: sink(),
 				err,
 				fs: fakeFs(),
@@ -4722,7 +4749,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 			await main([isolatedFlag], {
 				root: dir,
 				pid: 4252,
-				ledger: ledgerOf([]),
+				ledger: buildLedgerOf([]),
 				out: sink(),
 				err: sink(),
 				fs: fakeFs(),
@@ -4743,7 +4770,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 			await main([fullWithCause], {
 				root: dir,
 				pid: 4266,
-				ledger: ledgerOf([]),
+				ledger: buildLedgerOf([]),
 				out: sink(),
 				err: sink(),
 				fs: fakeFs(),
@@ -4762,7 +4789,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 			await main([fullWithCause], {
 				root: dir,
 				pid: 4268,
-				ledger: ledgerOf([]),
+				ledger: buildLedgerOf([]),
 				out: sink(),
 				err: sink(),
 				fs: fakeFs(),
@@ -4785,7 +4812,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 			await main([fullWithCause], {
 				root: dir,
 				pid: 4267,
-				ledger: ledgerOf([]),
+				ledger: buildLedgerOf([]),
 				out: sink(),
 				err: sink(),
 				fs: fakeFs(),
@@ -4803,7 +4830,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 			await main(["--queue", fullWithCause], {
 				root: dir,
 				pid: 4256,
-				ledger: ledgerOf([]),
+				ledger: buildLedgerOf([]),
 				gate: () => false,
 				queueDir: qdir(),
 				out: sink(),
@@ -4825,7 +4852,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 			await main([isolatedFlag, fullWithCause], {
 				root: dir,
 				pid: 4257,
-				ledger: ledgerOf([]),
+				ledger: buildLedgerOf([]),
 				out: sink(),
 				err: sink(),
 				fs: fakeFs(),
@@ -5027,7 +5054,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 			await main([isolatedFlag, "-t", "corpus"], {
 				root: dir,
 				pid: 4272,
-				ledger: ledgerOf([]),
+				ledger: buildLedgerOf([]),
 				out: sink(),
 				err: sink(),
 				fs: fakeFs(),
@@ -5140,7 +5167,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 					const code = await main([...argv], {
 						root: dir,
 						pid: 6101,
-						ledger: ledgerOf([]),
+						ledger: buildLedgerOf([]),
 						execFn: exec(),
 						loadEdges: () => ({}),
 						renderEdges: () => ({}),
@@ -5276,7 +5303,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 			}
 
 			const ledger = (dir: string) =>
-				ledgerOf(
+				buildLedgerOf(
 					["mine.txt", "gone.txt", "brand-new.test.ts", "held.txt"],
 					[
 						{
@@ -5570,7 +5597,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 					root: dir,
 					pid: 5409,
 					sessionId: "mine",
-					ledger: ledgerOf(
+					ledger: buildLedgerOf(
 						["new.test.ts"],
 						[
 							{
@@ -5798,7 +5825,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 			});
 
 			describe("`npm run test:changed`, in the same snapshot (#1217)", () => {
-				const readers = () => ({
+				const buildReaders = () => ({
 					"mine.txt": ["mine.test.ts"],
 					"held.txt": ["held.test.ts"],
 					"orphan.txt": ["orphan.test.ts"],
@@ -5809,7 +5836,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 					const { code, seen } = await runSeeing(dir, ["--changed"], {
 						pid: 5413,
 						sessionId: "mine",
-						renderEdges: readers,
+						renderEdges: buildReaders,
 					});
 					expect(code).toBe(0);
 					expect(seen.cwd).toBe(worktreeOf(dir, 5413));
@@ -5840,8 +5867,8 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 							sessionId: "mine",
 							renderEdges: () =>
 								joined.mock.calls.length === 0
-									? readers()
-									: { ...readers(), "mine.txt": WHOLE_SLOT_TESTS },
+									? buildReaders()
+									: { ...buildReaders(), "mine.txt": WHOLE_SLOT_TESTS },
 							queueDir: qdir(),
 							queueFs: { ...fs, writeFileSync: joined },
 							gateRead,
@@ -5874,7 +5901,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 						pid: 5419,
 						sessionId: "mine",
 						renderEdges: () => ({
-							...readers(),
+							...buildReaders(),
 							[EDGES_FILE]: ["manifest.test.ts"],
 						}),
 						claimFn: (file: string) => {
@@ -5976,7 +6003,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 					await runSeeing(dir, ["--changed"], {
 						pid: 5414,
 						sessionId: "mine",
-						renderEdges: readers,
+						renderEdges: buildReaders,
 						spawnFn: (_bin: string, a: string[]) => {
 							argv.push(a);
 							return fakeChild({ code: 0 });
@@ -6019,7 +6046,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 			});
 
 			describe("a file an inline python/node program quoted (#1220)", () => {
-				const quoting = (dir: string, at: number) => ({
+				const buildQuoting = (dir: string, at: number) => ({
 					...ledger(dir),
 					readSelectsBy: () => [{ path: "orphan.txt", at }],
 				});
@@ -6029,7 +6056,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 					const { err } = await runSeeing(dir, ["--isolated", "x.test.ts"], {
 						pid: 5420,
 						sessionId: "mine",
-						ledger: quoting(dir, Date.now() + 60_000),
+						ledger: buildQuoting(dir, Date.now() + 60_000),
 					});
 					expect(err).toContain("REFUSED");
 					expect(err).not.toContain("orphan.txt");
@@ -6077,7 +6104,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 			return { dir, r: ranges[variant] };
 		}
 
-		const commitLedgerOf = (ledgers: Record<string, string[] | null>) => ({
+		const buildCommitLedgerOf = (ledgers: Record<string, string[] | null>) => ({
 			ledgerRoot: () => "/main",
 			readCommitsBy: (id: string) => (id in ledgers ? ledgers[id] : []),
 			readOwnersOf: (commits: string[]) =>
@@ -6147,7 +6174,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 			const { dir, r } = withOwnRange("plain");
 			const run = await runSeeing(dir, ["--changed", r.base], {
 				sessionId: "me",
-				commitLedger: commitLedgerOf({ me: [r.mine], them: [r.theirs] }),
+				commitLedger: buildCommitLedgerOf({ me: [r.mine], them: [r.theirs] }),
 			});
 			expect(run.args).toContain("theirs.test.js");
 			expect(readLaunch(run.env).changedPaths).toContain("theirs.js");
@@ -6158,7 +6185,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 			const r = ownRange(dir);
 			const run = await runSeeing(dir, ["--changed", r.base], {
 				sessionId: "me",
-				commitLedger: commitLedgerOf({ me: [r.mine], them: [r.theirs] }),
+				commitLedger: buildCommitLedgerOf({ me: [r.mine], them: [r.theirs] }),
 			});
 			expect(run.code).toBe(0);
 			expect(run.out).toContain(
@@ -6172,7 +6199,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 			const { dir, r } = withOwnRange("plain");
 			const run = await runSeeing(dir, ["--changed", r.base], {
 				sessionId: "me",
-				commitLedger: commitLedgerOf({ me: [r.mine] }),
+				commitLedger: buildCommitLedgerOf({ me: [r.mine] }),
 			});
 			expect(run.out).not.toContain("NEIGHBOURS' COMMITS");
 		});
@@ -6185,8 +6212,8 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 				const r = ownRange(dir);
 				const run = await runSeeing(dir, ["--changed"], {
 					sessionId: "me",
-					ledger: ledgerOf([]),
-					commitLedger: commitLedgerOf({ me: [r.mine], them: [r.theirs] }),
+					ledger: buildLedgerOf([]),
+					commitLedger: buildCommitLedgerOf({ me: [r.mine], them: [r.theirs] }),
 				});
 				expect(run.code).toBe(0);
 				expect(run.out).toContain("Nothing to run.");
@@ -6199,7 +6226,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 				const { dir, r } = withOwnRange("plain");
 				const run = await runSeeing(dir, [SHARED_FLAG, "--changed"], {
 					sessionId: "me",
-					commitLedger: commitLedgerOf({ me: [r.mine], them: [r.theirs] }),
+					commitLedger: buildCommitLedgerOf({ me: [r.mine], them: [r.theirs] }),
 				});
 				expect(run.out).toContain(note);
 			});
@@ -6209,7 +6236,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 				fs.writeFileSync(path.join(dir, "mine.js"), "dirty\n");
 				const selecting = await runSeeing(dir, [SHARED_FLAG, "--changed"], {
 					sessionId: "me",
-					commitLedger: commitLedgerOf({ me: [r.mine], them: [r.theirs] }),
+					commitLedger: buildCommitLedgerOf({ me: [r.mine], them: [r.theirs] }),
 				});
 				expect(selecting.args).toContain("mine.test.js");
 				expect(selecting.out).not.toContain(note);
@@ -6217,7 +6244,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 				gitIn(dir, "update-ref", "refs/remotes/origin/main", "HEAD");
 				const pushed = await runSeeing(dir, [SHARED_FLAG, "--changed"], {
 					sessionId: "me",
-					commitLedger: commitLedgerOf({ me: [r.mine], them: [r.theirs] }),
+					commitLedger: buildCommitLedgerOf({ me: [r.mine], them: [r.theirs] }),
 				});
 				expect(pushed.out).not.toContain(note);
 			});
@@ -6249,7 +6276,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 					dir,
 					["--queue", ...(shared ? [SHARED_FLAG] : []), ...argv],
 					{
-						ledger: ledgerOf([]),
+						ledger: buildLedgerOf([]),
 						sessionId: "me",
 						queueDir: qdir(),
 						queueFs: { ...fs, writeFileSync: joined },
@@ -6285,8 +6312,8 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 					let adds = 0;
 					const run = await runSeeing(dir, argv, {
 						sessionId: "me",
-						ledger: ledgerOf([]),
-						commitLedger: commitLedgerOf({ me: [r.mine] }),
+						ledger: buildLedgerOf([]),
+						commitLedger: buildCommitLedgerOf({ me: [r.mine] }),
 						execFn: (file: string, args: string[], opts: { cwd: string }) => {
 							if (
 								args[0] === "worktree" &&
@@ -6316,7 +6343,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 				root: dir,
 				pid: 4264,
 				sessionId: "mine",
-				ledger: ledgerOf(paths),
+				ledger: buildLedgerOf(paths),
 				out: sink(),
 				err,
 				fs: fakeFs(),
@@ -6758,7 +6785,7 @@ describe("the read-edge manifest a snapshot run brings up to date first (#1860)"
 			}
 			liveSession(sb, "edges-holder");
 			expect(
-				arbiterCli(sb).cli([
+				buildArbiterCli(sb).cli([
 					"claim",
 					path.join(sb.repo, EDGES_FILE),
 					"edges-holder",
@@ -7041,7 +7068,7 @@ describe("the bare run takes only the touched tests (#2930)", () => {
 		const Anchors = "scripts/instruction-surface-anchors.json";
 		const Checker = "scripts/check-instruction-surface.test.ts";
 		const Reader = "lib/reader.test.ts";
-		const edges = () => ({ [Anchors]: [Checker, Reader] });
+		const buildEdges = () => ({ [Anchors]: [Checker, Reader] });
 		const anchorsTemplate = defineTemplate((dir) => {
 			touchedTemplate.instantiate(dir);
 			fs.mkdirSync(path.join(dir, "scripts"));
@@ -7064,7 +7091,7 @@ describe("the bare run takes only the touched tests (#2930)", () => {
 		}
 
 		it("launches its checker test alone, says what was left to the lander and hands the list to the run's record", async () => {
-			const { out, spawned } = await launch(regenerated(), edges);
+			const { out, spawned } = await launch(regenerated(), buildEdges);
 			expect(spawned).toHaveLength(1);
 			expect(spawned[0].args.slice(-2)).toEqual(["--passWithNoTests", Checker]);
 			expect(out).toContain("LEFT TO THE LANDER — 1 test file(s)");
@@ -7078,7 +7105,7 @@ describe("the bare run takes only the touched tests (#2930)", () => {
 			const dir = regenerated();
 			fs.writeFileSync(path.join(dir, "vitest.config.ts"), "export {};\n");
 			const { execFileSync } = require("node:child_process");
-			const { code, out, spawned } = await launch(dir, edges, [], {
+			const { code, out, spawned } = await launch(dir, buildEdges, [], {
 				execFn: (cmd: string, args: string[], opts: object) =>
 					args[0] === "list" ? `${Reader}\n` : execFileSync(cmd, args, opts),
 			});
@@ -7103,7 +7130,9 @@ describe("the bare run takes only the touched tests (#2930)", () => {
 		});
 
 		it("leaves a run naming its files as typed: the reader runs by name", async () => {
-			const { out, spawned } = await launch(regenerated(), edges, [Reader]);
+			const { out, spawned } = await launch(regenerated(), buildEdges, [
+				Reader,
+			]);
 			expect(spawned).toHaveLength(1);
 			expect(spawned[0].args.at(-1)).toBe(Reader);
 			expect(spawned[0].args).not.toContain(Checker);
@@ -7112,7 +7141,7 @@ describe("the bare run takes only the touched tests (#2930)", () => {
 		});
 
 		it("leaves the whole suite whole: `--full` hands vitest no file", async () => {
-			const { out, spawned } = await launch(regenerated(), edges, [
+			const { out, spawned } = await launch(regenerated(), buildEdges, [
 				`${FULL_FLAG}=other`,
 			]);
 			expect(spawned).toHaveLength(1);

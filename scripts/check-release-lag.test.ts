@@ -263,7 +263,7 @@ describe("an adopter's main checkout behind origin/main (#5845)", () => {
 		return root;
 	};
 
-	const snapshot = (root: string) => ({
+	const buildSnapshot = (root: string) => ({
 		head: gitIn(root, ["rev-parse", "HEAD"]),
 		status: gitIn(root, ["status", "--porcelain", "-uall"]),
 		hook: fs.readFileSync(path.join(root, "hook.js"), "utf8"),
@@ -277,7 +277,7 @@ describe("an adopter's main checkout behind origin/main (#5845)", () => {
 		fs.writeFileSync(path.join(root, "hook.js"), "half-written\n");
 		const old = NOW_S - 5 * HOUR;
 		fs.utimesSync(path.join(root, "hook.js"), old, old);
-		const before = snapshot(root);
+		const before = buildSnapshot(root);
 
 		const r = run(["--notify"]);
 
@@ -288,7 +288,7 @@ describe("an adopter's main checkout behind origin/main (#5845)", () => {
 		expect(r.stdout).toContain("move each to its session's own worktree");
 		expect(r.stdout).toMatch(/\n {2}hook\.js — 5h old; last writer unknown/);
 		expect(r.stdout).not.toContain("level's main checkout");
-		expect(snapshot(root)).toEqual(before);
+		expect(buildSnapshot(root)).toEqual(before);
 	});
 
 	it("reports one behind with nothing blocking as clear, leaving a landed copy for the levelling pass to discard", () => {
@@ -296,7 +296,7 @@ describe("an adopter's main checkout behind origin/main (#5845)", () => {
 		addAdopter("lagging", "v1.0.0");
 		const root = fallBehind("lagging", 2);
 		fs.writeFileSync(path.join(root, "hook.js"), "v3\n");
-		const before = snapshot(root);
+		const before = buildSnapshot(root);
 
 		const r = run(["--notify"]);
 
@@ -304,14 +304,14 @@ describe("an adopter's main checkout behind origin/main (#5845)", () => {
 		expect(r.stdout).toContain(
 			"MAIN-BEHIND — lagging's main checkout is 2 commit(s) behind origin/main (fetched 2h ago):\nclear: the next levelling pass takes main to origin/main, after discarding hook.js, which origin/main holds byte for byte — `node scripts/level-main.js` runs one now",
 		);
-		expect(snapshot(root)).toEqual(before);
+		expect(buildSnapshot(root)).toEqual(before);
 	});
 
 	it("reports one behind with a clean tree as clear, naming no discard", () => {
 		buildCore({ lagDays: 1 });
 		addAdopter("clean", "v1.0.0");
 		const root = fallBehind("clean", 1);
-		const before = snapshot(root);
+		const before = buildSnapshot(root);
 
 		const r = run(["--notify"]);
 
@@ -319,7 +319,7 @@ describe("an adopter's main checkout behind origin/main (#5845)", () => {
 		expect(r.stdout).toContain(
 			"MAIN-BEHIND — clean's main checkout is 1 commit(s) behind origin/main (fetched 2h ago):\nclear: the next levelling pass takes main to origin/main — `node scripts/level-main.js` runs one now",
 		);
-		expect(snapshot(root)).toEqual(before);
+		expect(buildSnapshot(root)).toEqual(before);
 	});
 
 	it("gives no finding for a level main checkout", () => {

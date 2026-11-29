@@ -243,12 +243,12 @@ describe("the host and the real git, unnamed", () => {
 		expect(r.status, r.stderr).toBe(0);
 	});
 
-	const onPath = (dirs: string[], rest = process.env.PATH) => ({
+	const buildOnPath = (dirs: string[], rest = process.env.PATH) => ({
 		WFC_HOST_GIT_DIR: hostCommon,
 		PATH: [...dirs, rest].join(path.delimiter),
 	});
 	const expectResolvesPastGuard = (dirs: string[]) => {
-		const r = shim(["rev-parse", "HEAD"], host, onPath(dirs));
+		const r = shim(["rev-parse", "HEAD"], host, buildOnPath(dirs));
 		expect(
 			r.error,
 			"the shim and a git on PATH called each other",
@@ -283,7 +283,7 @@ describe("the host and the real git, unnamed", () => {
 		const r = shim(
 			["update-ref", "refs/heads/x", "HEAD"],
 			host,
-			onPath([callsBack(), path.dirname(SHIM)]),
+			buildOnPath([callsBack(), path.dirname(SHIM)]),
 		);
 		expectRefused(r, "update-ref");
 	});
@@ -335,7 +335,11 @@ describe("the host and the real git, unnamed", () => {
 			.split(path.delimiter)
 			.filter((d) => d !== path.dirname(SHIM))
 			.join(path.delimiter);
-		const r = shim(["rev-parse", "HEAD"], host, onPath([callsBack()], rest));
+		const r = shim(
+			["rev-parse", "HEAD"],
+			host,
+			buildOnPath([callsBack()], rest),
+		);
 		expect(
 			r.error,
 			"the shim and a git on PATH called each other",

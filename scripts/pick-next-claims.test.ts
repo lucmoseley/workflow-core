@@ -4,7 +4,6 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { IDLE_PAIR_MB } from "./lib/admission.js";
 import {
 	writeAdopterCheckout,
 	writeIssueClaim,
@@ -45,7 +44,7 @@ describe("admission", () => {
 			),
 		);
 		expect(r.out).toMatch(
-			/live draw\s+2 live session\(s\): mean 858 MB \+ 1\.645 × σ 218 MB − 1280 MB they already hold/,
+			/live draw\s+2 live session\(s\): mean 858 MB \+ 1\.645 × σ 218 MB \+ skew 0 MB − 1280 MB they already hold/,
 		);
 		expect(r.out).toMatch(/free slots\s+3/);
 		expect(r.out).toMatch(/START ONE NOW/);
@@ -203,7 +202,7 @@ describe("admission", () => {
 			...FIXTURE_DRAW,
 			reclaimable: 0,
 			reclaimableError: null,
-			reservedMb: IDLE_PAIR_MB,
+			reservedMb: 106,
 			reservedError: null,
 			budgetMb: 1872,
 			drawNeedMb: -63,

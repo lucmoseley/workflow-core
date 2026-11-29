@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { fakeTreeClassifier } from "./git-tree-fake.js";
-import { kitContextFake } from "./kit-context-fake";
+import { fakeKitContext } from "./kit-context-fake";
 import { escapeRe } from "./regex-group.js";
 
 type Answer =
@@ -60,7 +60,7 @@ function harness(over: Over = {}) {
 	const logs: string[] = [];
 	const reviewed: string[] = [];
 	const owed = fakeReviewOwed(over.answer ?? "none");
-	const ctx = kitContextFake({
+	const ctx = fakeKitContext({
 		fallbackCwd: over.cwd ?? SHARED,
 		vars: over.vars ?? {},
 		isDir: () => true,

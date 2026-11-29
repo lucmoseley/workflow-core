@@ -106,6 +106,7 @@ const KNOWN_KEYS = [
 	"commentMarkers",
 	"sessionMeanMb",
 	"sessionSigmaMb",
+	"sessionSkew",
 	"gateSeatMb",
 	"fullTestShards",
 	"landingTester",
@@ -174,6 +175,7 @@ const unsetCommands = () =>
  * @property {string[]} [commentMarkers]
  * @property {number} [sessionMeanMb]
  * @property {number} [sessionSigmaMb]
+ * @property {number} [sessionSkew]
  * @property {number} [gateSeatMb]
  * @property {LandingTester} landingTester
  * @property {number} [fullTestShards]
@@ -226,6 +228,10 @@ const warnOnce = (line, say = (l) => writeFd(2, `${l}\n`)) => {
 /** @param {unknown} v @returns {v is number} */
 const isPositiveInt = (v) =>
 	typeof v === "number" && Number.isInteger(v) && v > 0;
+
+/** @param {unknown} v @returns {v is number} */
+const isNonNegativeNumber = (v) =>
+	typeof v === "number" && Number.isFinite(v) && v >= 0;
 
 /** @param {unknown} v */
 const isPlainObject = (v) =>
@@ -827,6 +833,12 @@ function readConfig({
 		isPositiveInt,
 		"a positive integer",
 	);
+	const sessionSkew = readKey(
+		cfg,
+		"sessionSkew",
+		isNonNegativeNumber,
+		"a non-negative number",
+	);
 	const gateSeatMb = readKey(
 		cfg,
 		"gateSeatMb",
@@ -954,6 +966,7 @@ function readConfig({
 		commentMarkers,
 		sessionMeanMb,
 		sessionSigmaMb,
+		sessionSkew,
 		gateSeatMb,
 		fullTestShards,
 		landingTester,

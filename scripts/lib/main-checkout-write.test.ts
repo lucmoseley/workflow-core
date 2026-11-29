@@ -5,7 +5,7 @@ import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
 import { defineTemplate, emptyRepoTemplate } from "./git-fixture";
-import { runCore, splitCheckout, toolCall } from "./guard-core-testkit";
+import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
 
 let at: { main: string; worktree: string };
 
@@ -23,7 +23,7 @@ const run = (
 	input: Record<string, unknown>,
 	from: { worktree?: string; cwd?: string } = { worktree: at.worktree },
 ) =>
-	runCore(name, toolCall(tool, input), { root: at.main, ...from }).output
+	runCore(name, buildToolCall(tool, input), { root: at.main, ...from }).output
 		?.permissionDecisionReason ?? null;
 
 const refusal = (

@@ -39,7 +39,7 @@ const job = (sessionId: string, cwd: string) => {
 	);
 };
 
-const listing = (
+const buildListing = (
 	sessions: Record<string, string>,
 	terminal: string[] = [],
 ): ListedSessions => ({
@@ -63,7 +63,7 @@ const read = (
 
 describe("readOwningSessionState", () => {
 	it("reads working where a listed, unended session's cwd lies in the queue ref's worktree", () => {
-		expect(read(() => listing({ s1: path.join(tree, "scripts") }))).toBe(
+		expect(read(() => buildListing({ s1: path.join(tree, "scripts") }))).toBe(
 			"working",
 		);
 	});
@@ -71,23 +71,23 @@ describe("readOwningSessionState", () => {
 	it("reads working off a job record's cwd where the oracle lists the session with none", () => {
 		job("s1-session", tree);
 
-		expect(read(() => listing({ "s1-session": "" }))).toBe("working");
+		expect(read(() => buildListing({ "s1-session": "" }))).toBe("working");
 	});
 
 	it("reads stopped where the owning session is terminal", () => {
-		expect(read(() => listing({ s1: tree }, ["s1"]))).toBe("stopped");
+		expect(read(() => buildListing({ s1: tree }, ["s1"]))).toBe("stopped");
 	});
 
 	it("reads stopped where the session a job record names is no longer listed", () => {
 		job("s1-session", tree);
 
-		expect(read(() => listing({ other: path.join(root, "elsewhere") }))).toBe(
-			"stopped",
-		);
+		expect(
+			read(() => buildListing({ other: path.join(root, "elsewhere") })),
+		).toBe("stopped");
 	});
 
 	it("reads stopped, asking no listing, where the worktree is gone from git's list or from disk", () => {
-		const listed = vi.fn(() => listing({ s1: tree }));
+		const listed = vi.fn(() => buildListing({ s1: tree }));
 
 		expect(read(listed, () => [])).toBe("stopped");
 		fs.rmSync(tree, { recursive: true });
@@ -101,15 +101,15 @@ describe("readOwningSessionState", () => {
 
 		expect(
 			read(
-				() => listing({ s1: other }),
+				() => buildListing({ s1: other }),
 				() => [tree, other],
 			),
 		).toBe("stopped");
 	});
 
 	it("says nothing where the read stands, working or stopped", () => {
-		read(() => listing({ s1: tree }));
-		read(() => listing({ s1: tree }, ["s1"]));
+		read(() => buildListing({ s1: tree }));
+		read(() => buildListing({ s1: tree }, ["s1"]));
 
 		expect(said).toEqual([]);
 	});
@@ -123,7 +123,7 @@ describe("readOwningSessionState", () => {
 		).toBe("stopped");
 		expect(
 			read(
-				() => listing({ s1: tree }),
+				() => buildListing({ s1: tree }),
 				() => null,
 			),
 		).toBe("stopped");

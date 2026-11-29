@@ -78,7 +78,7 @@ const issues = (from: number, n: number, title = "Some fault") =>
 const assign = (list: Issue[], id: string) =>
 	Object.fromEntries(list.map((i) => [`${REPO}#${i.number}`, id]));
 
-const kind = (id: string, firstSeen = "2026-01-01"): Kind => ({
+const buildKind = (id: string, firstSeen = "2026-01-01"): Kind => ({
 	id,
 	meaning: `${id} meaning`,
 	firstSeen,
@@ -225,7 +225,7 @@ describe("counting", () => {
 			weekly(2, { filed: [] }),
 			weekly(1, { kinds: { b: { count: 9, share: 0.2 } } }),
 		];
-		const r = run({ issues: issues(1, 1), runs, kinds: [kind("a")] });
+		const r = run({ issues: issues(1, 1), runs, kinds: [buildKind("a")] });
 		expect(r.json.kinds[0].points).toEqual([4, 0]);
 		expect(r.json.kinds[0].limits.mean).toBe(2);
 	});
@@ -234,7 +234,7 @@ describe("counting", () => {
 		const r = run({
 			issues: issues(1, 1),
 			runs: history("a", [4, 4, 4, 4]),
-			kinds: [kind("a")],
+			kinds: [buildKind("a")],
 		});
 		expect(r.json.kinds[0].limits).toEqual({
 			points: 4,
@@ -251,13 +251,13 @@ describe("counting", () => {
 		const at19 = run({
 			issues: issues(1, 1),
 			runs: history("a", alt(19)),
-			kinds: [kind("a")],
+			kinds: [buildKind("a")],
 		});
 		expect(at19.json.kinds[0].limits.method).toBe("c-chart");
 		const at20 = run({
 			issues: issues(1, 1),
 			runs: history("a", alt(20)),
-			kinds: [kind("a")],
+			kinds: [buildKind("a")],
 		});
 		const l = at20.json.kinds[0].limits;
 		expect(l.method).toBe("xmr");
@@ -362,7 +362,7 @@ describe("triggers", () => {
 		const r = run({
 			issues: [...hot, ...issues(100, 89, "Other")],
 			runs: history("a", [4, 4, 4, 4]),
-			kinds: [kind("a"), kind("rest")],
+			kinds: [buildKind("a"), buildKind("rest")],
 			assigned: {
 				...assign(hot, "a"),
 				...assign(issues(100, 89, "Other"), "rest"),
@@ -378,7 +378,7 @@ describe("triggers", () => {
 		const r = run({
 			issues: nine,
 			runs: history("fresh", [1, 2, 3, 4, 5]),
-			kinds: [kind("fresh", "2026-11-03")],
+			kinds: [buildKind("fresh", "2026-11-03")],
 			assigned: assign(nine, "fresh"),
 		});
 		const row = rowOf(r, "fresh");
@@ -394,7 +394,7 @@ describe("triggers", () => {
 			rowOf(
 				run({
 					issues: ten,
-					kinds: [kind("fresh", firstSeen)],
+					kinds: [buildKind("fresh", firstSeen)],
 					assigned: assign(ten, "fresh"),
 					end: "2026-11-09T23:30:00.000Z",
 				}),
@@ -409,7 +409,7 @@ describe("triggers", () => {
 		const r = run({
 			issues: ten,
 			runs: history("fresh", [1, 2, 3, 4, 5]),
-			kinds: [kind("fresh", "2026-11-03")],
+			kinds: [buildKind("fresh", "2026-11-03")],
 			assigned: assign(ten, "fresh"),
 		});
 		expect(r.json.triggers.candidates).toEqual([
@@ -428,7 +428,7 @@ describe("triggers", () => {
 		const rest = issues(100, 88, "Other");
 		const base = {
 			issues: [...hot, ...rest],
-			kinds: [kind("a"), kind("rest")],
+			kinds: [buildKind("a"), buildKind("rest")],
 			assigned: { ...assign(hot, "a"), ...assign(rest, "rest") },
 		};
 		const six = run({ ...base, runs: history("a", [7, 8, 9, 10, 11]) });
@@ -472,7 +472,7 @@ describe("triggers", () => {
 		const r = run({
 			issues: all,
 			runs,
-			kinds: sizes.map(([id]) => kind(id)),
+			kinds: sizes.map(([id]) => buildKind(id)),
 			assigned,
 		});
 		expect(
@@ -496,7 +496,7 @@ describe("triggers", () => {
 			return run({
 				issues: [...hot, ...rest],
 				runs,
-				kinds: [kind("a"), kind("rest")],
+				kinds: [buildKind("a"), buildKind("rest")],
 				assigned: { ...assign(hot, "a"), ...assign(rest, "rest") },
 			});
 		};
@@ -514,13 +514,13 @@ describe("triggers", () => {
 		const list = issues(1, 3);
 		const r = run({
 			issues: list,
-			kinds: [kind("a")],
+			kinds: [buildKind("a")],
 			assigned: { [`${REPO}#1`]: "a" },
 		});
 		expect(r.json.triggers.unassigned).toEqual([`${REPO}#2`, `${REPO}#3`]);
 		const off = run({
 			issues: list,
-			kinds: [kind("a")],
+			kinds: [buildKind("a")],
 			assigned: { [`${REPO}#1`]: "zzz" },
 		});
 		expect(off.status).toBe(1);

@@ -3,12 +3,12 @@
 import { describe, expect, it } from "vitest";
 import { notInTree } from "./patch-in-tree.js";
 
-const regular = (text: string) => ({ text, blob: "", modes: ["100644"] });
+const buildRegular = (text: string) => ({ text, blob: "", modes: ["100644"] });
 
 const section = (...hunks: string[]) =>
 	`diff --git a/f b/f\n--- a/f\n+++ b/f\n${hunks.join("")}`;
 
-const judge = (s: string, text: string) => notInTree(s, regular(text));
+const judge = (s: string, text: string) => notInTree(s, buildRegular(text));
 
 describe("notInTree on a file's hunks", () => {
 	it("passes a tree holding each hunk's lines at its line", () => {
@@ -52,46 +52,52 @@ describe("notInTree", () => {
 	it("names a file not on disk whose hunks add lines, and passes one that holds them", () => {
 		const s = section("@@ -0,0 +1 @@\n+a\n");
 		expect(notInTree(s, null)).toBe("not on disk");
-		expect(notInTree(s, regular("a\n"))).toBeNull();
-		expect(notInTree(s, regular("b\n"))).toBe("lacks the lines of hunk +1");
+		expect(notInTree(s, buildRegular("a\n"))).toBeNull();
+		expect(notInTree(s, buildRegular("b\n"))).toBe(
+			"lacks the lines of hunk +1",
+		);
 	});
 
 	it("names a new empty file not on disk", () => {
 		const s =
 			"diff --git a/f b/f\nnew file mode 100644\nindex 0000000..e69de29\n";
 		expect(notInTree(s, null)).toBe("not on disk");
-		expect(notInTree(s, regular(""))).toBeNull();
+		expect(notInTree(s, buildRegular(""))).toBeNull();
 	});
 
 	it("names a deleted file still on disk", () => {
 		const s =
 			"diff --git a/f b/f\ndeleted file mode 100644\n--- a/f\n+++ /dev/null\n@@ -1 +0,0 @@\n-a\n";
-		expect(notInTree(s, regular("a\n"))).toBe("deleted, still on disk");
+		expect(notInTree(s, buildRegular("a\n"))).toBe("deleted, still on disk");
 		expect(notInTree(s, null)).toBeNull();
 	});
 
 	it("names a rename whose new name is not on disk, its old name not read", () => {
 		const s =
 			"diff --git a/o b/n\nsimilarity index 100%\nrename from o\nrename to n\n";
-		expect(notInTree(s, regular("x\n"))).toBeNull();
+		expect(notInTree(s, buildRegular("x\n"))).toBeNull();
 		expect(notInTree(s, null)).toBe("not on disk");
 	});
 });
 
 describe("notInTree on a section with no text hunk (#4339)", () => {
-	const held = (modes: string[], blob = "") => ({ text: "x\n", blob, modes });
+	const buildHeld = (modes: string[], blob = "") => ({
+		text: "x\n",
+		blob,
+		modes,
+	});
 	const chmod = "diff --git a/f b/f\nold mode 100644\nnew mode 100755\n";
 
 	it("names a mode change the tree's file does not have", () => {
-		expect(notInTree(chmod, held(["100755"]))).toBeNull();
-		expect(notInTree(chmod, held(["100644"]))).toBe(
+		expect(notInTree(chmod, buildHeld(["100755"]))).toBeNull();
+		expect(notInTree(chmod, buildHeld(["100644"]))).toBe(
 			"mode 100644, the patch gives 100755",
 		);
 		expect(notInTree(chmod, null)).toBe("not on disk");
 	});
 
 	it("passes any mode the tree's file may be read as, and names the rest", () => {
-		const either = held(["100644", "100755"]);
+		const either = buildHeld(["100644", "100755"]);
 		expect(notInTree(chmod, either)).toBeNull();
 		const link = "diff --git a/f b/f\nold mode 100644\nnew mode 120000\n";
 		expect(notInTree(link, either)).toBe(
@@ -102,7 +108,7 @@ describe("notInTree on a section with no text hunk (#4339)", () => {
 	it("names a new file whose mode differs", () => {
 		const s =
 			"diff --git a/f b/f\nnew file mode 100755\nindex 0000000..e69de29\n";
-		expect(notInTree(s, held(["100644"]))).toBe(
+		expect(notInTree(s, buildHeld(["100644"]))).toBe(
 			"mode 100644, the patch gives 100755",
 		);
 	});
@@ -111,13 +117,13 @@ describe("notInTree on a section with no text hunk (#4339)", () => {
 		const body =
 			"GIT binary patch\nliteral 1\nIc${{Tm1^@s6u4c^\n\nliteral 1\nIc${{Tm1^@s6u4c^\n";
 		const s = `diff --git a/f b/f\nindex 1111111..abcdef0\n${body}`;
-		expect(notInTree(s, held(["100644"], "abcdef0123"))).toBeNull();
-		expect(notInTree(s, held(["100644"], "1111111999"))).toBe(
+		expect(notInTree(s, buildHeld(["100644"], "abcdef0123"))).toBeNull();
+		expect(notInTree(s, buildHeld(["100644"], "1111111999"))).toBe(
 			"blob 1111111, the patch gives abcdef0",
 		);
 		expect(notInTree(s, null)).toBe("not on disk");
-		expect(notInTree(`diff --git a/f b/f\n${body}`, held(["100644"]))).toBe(
-			"a binary section with no index line to check it by",
-		);
+		expect(
+			notInTree(`diff --git a/f b/f\n${body}`, buildHeld(["100644"])),
+		).toBe("a binary section with no index line to check it by");
 	});
 });
