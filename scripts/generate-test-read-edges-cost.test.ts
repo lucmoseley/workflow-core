@@ -75,6 +75,7 @@ describe("generate-test-read-edges.js --check's per-call cost (#5746)", () => {
 			"lib/outcome-error.js",
 			"lib/program-libs.js",
 			"lib/qualify-citations.js",
+			"lib/read-edges-narrow.js",
 			"lib/read-edges-render.js",
 			"lib/regex-group.js",
 			"lib/repo-path.js",
@@ -93,6 +94,7 @@ describe("generate-test-read-edges.js --check's per-call cost (#5746)", () => {
 		]);
 		expect(r.children).toEqual([
 			"git ls-files",
+			"git rev-parse",
 			"git diff",
 			"git rev-parse",
 			"git ls-files",
