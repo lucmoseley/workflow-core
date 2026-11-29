@@ -11,12 +11,12 @@ const USAGE =
 
 const adapters = {
 	production: () => hostPorts(),
-	testkit: () => fx.corePorts(),
+	testkit: () => fx.buildCorePorts(),
 };
 
 describe.each(Object.entries(adapters))("the %s ports", (_name, ports) => {
 	const buildAt = () => ({
-		env: fx.baseEnv({ CLAUDE_CONFIG_DIR: path.join(fx.dir, "cfg") }),
+		env: fx.buildBaseEnv({ CLAUDE_CONFIG_DIR: path.join(fx.dir, "cfg") }),
 		cwd: fx.dir,
 	});
 

@@ -18,7 +18,7 @@ export const loadedCores = (event: string) => {
 	return cores;
 };
 
-export const toolCall = (
+export const buildToolCall = (
 	tool: string,
 	input: Record<string, unknown>,
 	top: Record<string, unknown> = {},

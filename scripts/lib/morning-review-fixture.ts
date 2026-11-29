@@ -200,7 +200,7 @@ export function morningReviewFixture(
 			path.join(wfc(), ".claude", "workflow-core.json"),
 			JSON.stringify({ contract: 1, founder: "T", tracker: "acme/wfc" }),
 		);
-		const entry = (at: string, issue: number, question: string) => ({
+		const buildEntry = (at: string, issue: number, question: string) => ({
 			at,
 			repo: "acme/wfc",
 			issue,
@@ -220,7 +220,7 @@ export function morningReviewFixture(
 				"markers",
 				"delegated-decisions.jsonl",
 			),
-			`${[entry(ago(30), 1, "Before the window"), entry(ago(2), 2, "Inside the window")].map((e) => JSON.stringify(e)).join("\n")}\n{"at": "torn\n`,
+			`${[buildEntry(ago(30), 1, "Before the window"), buildEntry(ago(2), 2, "Inside the window")].map((e) => JSON.stringify(e)).join("\n")}\n{"at": "torn\n`,
 		);
 		fs.mkdirSync(path.join(sb.dir, "gh"), { recursive: true });
 		fs.writeFileSync(stub("reviews.json"), JSON.stringify(reviews));
@@ -260,7 +260,7 @@ export function morningReviewFixture(
 	const heldGh = () =>
 		stubGhHandler(path.join(sb.dir, "held"), `{${Hold}}\n${Handler}`).env;
 
-	const runEnv = () => ({
+	const buildRunEnv = () => ({
 		...process.env,
 		...stubGhScript(sb.dir, live().server.script).env,
 		HOME: home(),
@@ -281,7 +281,7 @@ export function morningReviewFixture(
 		});
 
 	const stubRunEnv = () => {
-		const env = runEnv();
+		const env = buildRunEnv();
 		for (const key of [
 			"HOME",
 			"CLAUDE_PROJECT_DIR",
@@ -297,7 +297,7 @@ export function morningReviewFixture(
 	const run = (argv: string[] = [], env: Record<string, string> = {}) =>
 		runInProcessAsync(script, argv, {
 			cwd: wfc(),
-			env: { ...runEnv(), ...env },
+			env: { ...buildRunEnv(), ...env },
 		});
 
 	const readCreated = () =>
@@ -314,7 +314,7 @@ export function morningReviewFixture(
 		readCreated,
 		refillFile,
 		run,
-		runEnv,
+		buildRunEnv,
 		seed,
 		stub,
 		stubRunEnv,

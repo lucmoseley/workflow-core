@@ -11,7 +11,7 @@ import {
 	type GhAnswer,
 	readGhAnswer,
 } from "./lib/gh-fake";
-import { page, type RouteAnswer, stubGhRoutes } from "./lib/gh-stub";
+import { buildPage, type RouteAnswer, stubGhRoutes } from "./lib/gh-stub";
 import { runInProcessAsync } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "check-issue-cycles.js");
@@ -83,7 +83,7 @@ const stubGh = ({
 		routes[`repos/${repoOf(i)}/issues/${i.number}/dependencies/blocked_by`] =
 			i.failBlockers
 				? failedRead(i.failBlockers)
-				: page(
+				: buildPage(
 						"blockedByPage",
 						(i.blockedBy ?? []).map((b) => ({
 							...b,
@@ -92,7 +92,7 @@ const stubGh = ({
 					);
 	Object.assign(routes, issueRoutes(issues));
 	for (const p of issues)
-		routes[`repos/${repoOf(p)}/issues/${p.number}/sub_issues`] = page(
+		routes[`repos/${repoOf(p)}/issues/${p.number}/sub_issues`] = buildPage(
 			"subIssuesPage",
 			issues
 				.filter((c) => c.parent === p.number && repoOf(c) === repoOf(p))
@@ -105,7 +105,7 @@ const stubGh = ({
 	for (const repo of corpus)
 		routes[`repos/${repo}/issues?*state=open*`] =
 			failList[repo] ??
-			page(
+			buildPage(
 				"issuesPage",
 				issues
 					.filter((i) => repoOf(i) === repo && !i.unlisted && !i.closed)

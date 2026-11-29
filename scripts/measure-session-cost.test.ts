@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { arbiterCli, freshSandbox, live } from "./lib/arbiter-testkit";
+import { buildArbiterCli, freshSandbox, live } from "./lib/arbiter-testkit";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "measure-session-cost.js");
@@ -156,7 +156,9 @@ describe("the claim --write takes on the table, against the real arbiter (#4403)
 		ledger(["aaaaaa11"]);
 		const table = path.join(dir, "docs", "data", "session-cost-table.json");
 		live(sb, "cost-holder");
-		expect(arbiterCli(sb).cli(["claim", table, "cost-holder"]).status).toBe(0);
+		expect(
+			buildArbiterCli(sb).cli(["claim", table, "cost-holder"]).status,
+		).toBe(0);
 
 		const r = runInProcess(SCRIPT, ["--write", "--config-dir", seat], {
 			cwd: dir,

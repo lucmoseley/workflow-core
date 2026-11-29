@@ -58,18 +58,18 @@ export type RouteAnswer =
 	| { kind: string; value: unknown; slurp?: boolean }
 	| GhAnswer;
 
-export const page = (kind: string, rows: unknown[]): RouteAnswer => ({
+export const buildPage = (kind: string, rows: unknown[]): RouteAnswer => ({
 	kind,
 	value: [rows],
 });
 
-export const printed = (stdout = ""): GhAnswer => ({
+export const buildPrinted = (stdout = ""): GhAnswer => ({
 	status: 0,
 	stdout,
 	stderr: "",
 });
 
-export const refused = (stderr: string): GhAnswer => ({
+export const buildRefused = (stderr: string): GhAnswer => ({
 	status: 1,
 	stdout: "",
 	stderr: `${stderr}\n`,
@@ -78,7 +78,7 @@ export const refused = (stderr: string): GhAnswer => ({
 const routeAnswer = (a: RouteAnswer): GhAnswer => {
 	if ("status" in a) return a;
 	const body = asRecorded(a.kind, a.value);
-	return printed(a.slurp ? `[${body}]` : body);
+	return buildPrinted(a.slurp ? `[${body}]` : body);
 };
 
 const casePattern = (key: string) => key.split("*").map(shellQuote).join("*");
@@ -108,9 +108,9 @@ function linkListNode(
 ): HeldNode {
 	if ("status" in a) return a.status === 0 ? node : null;
 	if (node === null) return null;
-	const rows = (a.value as Parameters<typeof blockerRow>[0][][])
+	const rows = (a.value as Parameters<typeof buildBlockerRow>[0][][])
 		.flat()
-		.map(blockerRow);
+		.map(buildBlockerRow);
 	return { ...node, [field]: rows };
 }
 
@@ -132,7 +132,7 @@ function buildLinkNodes(routes: Record<string, RouteAnswer>) {
 	return nodes;
 }
 
-const blockerRow = (r: {
+const buildBlockerRow = (r: {
 	number: number;
 	state: string;
 	repository_url?: string;

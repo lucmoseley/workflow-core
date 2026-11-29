@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { kitContextFake } from "./kit-context-fake";
+import { fakeKitContext } from "./kit-context-fake";
 import { dirPath, recordRun } from "./test-log.js";
 
 const { decide } = require("./lost-verdict.js") as {
@@ -73,7 +73,7 @@ const run = (
 		logged.push(detail ? `${what}: ${detail}` : what);
 	return decide(
 		command,
-		kitContextFake({
+		fakeKitContext({
 			...buildHostPorts({ root: project, payload: full, log }),
 			now: () => NOW,
 			cwd: project,

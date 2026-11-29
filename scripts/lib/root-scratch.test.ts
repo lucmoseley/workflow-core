@@ -8,10 +8,10 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
 import { defineTemplate } from "./git-fixture";
 import {
+	buildToolCall,
 	type CoreRun,
 	runCore,
 	splitCheckout,
-	toolCall,
 } from "./guard-core-testkit";
 import { runInProcess } from "./run-in-process.js";
 
@@ -71,7 +71,7 @@ function run(
 ): Verdict {
 	const { output } = runCore(
 		"guard-root-scratch",
-		toolCall(
+		buildToolCall(
 			"Bash",
 			{ command },
 			{
@@ -112,7 +112,7 @@ describe("the lines its refusal takes from the rule store (#4129)", () => {
 function runTool(tool: "Write" | "Edit" | "NotebookEdit", target: string) {
 	const { output } = runCore(
 		"guard-root-scratch",
-		toolCall(
+		buildToolCall(
 			tool,
 			tool === "NotebookEdit"
 				? { notebook_path: target, new_source: "" }
@@ -500,7 +500,7 @@ describe("a stray from a session in its own worktree (#4242)", () => {
 		refusalOf(
 			runCore(
 				"guard-root-scratch",
-				toolCall("Write", {
+				buildToolCall("Write", {
 					file_path: path.join(at.worktree, ".i4242.out"),
 					content: "x\n",
 				}),

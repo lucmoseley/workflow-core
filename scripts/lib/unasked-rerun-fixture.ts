@@ -33,7 +33,7 @@ const template = defineTemplate((root) => {
 	gitTrimmedIn(root, "update-ref", "refs/remotes/origin/main", "HEAD");
 });
 
-export const narrowedIn = (
+export const buildNarrowedIn = (
 	tree: string,
 	sha: string,
 	rels: string[],
@@ -89,7 +89,7 @@ export function rerunFixture() {
 	}
 
 	const narrowedOn = (sha: string, rels: string[], at: string) =>
-		narrowedIn(f.project, sha, rels, at);
+		buildNarrowedIn(f.project, sha, rels, at);
 
 	const writeLines = (store: string, entries: unknown[]) =>
 		fs.writeFileSync(
@@ -114,7 +114,7 @@ export function rerunFixture() {
 		};
 	}
 
-	const redAtBase = (at: string) => ({
+	const buildRedAtBase = (at: string) => ({
 		sha: git("rev-parse", "origin/main"),
 		at,
 		suite: "vitest",
@@ -192,7 +192,7 @@ export function rerunFixture() {
 		writeStore,
 		writeReds,
 		redOn,
-		redAtBase,
+		buildRedAtBase,
 		writeLedger,
 		writeCommits,
 		attestedHead,

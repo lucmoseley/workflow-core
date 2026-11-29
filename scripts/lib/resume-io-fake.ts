@@ -23,7 +23,7 @@ export const SAVED_FLAGS = [
 	"Implement 7: a title",
 ];
 
-const ran = (stdout: string, stderr = ""): ChildRun => ({
+const buildRan = (stdout: string, stderr = ""): ChildRun => ({
 	status: 0,
 	stdout,
 	stderr,
@@ -34,7 +34,7 @@ const ran = (stdout: string, stderr = ""): ChildRun => ({
 
 const launched = (kind: ResumeKind): ChildRun => {
 	const r = buildRekeyedResponse(kind, JOB, FAKE_COPY);
-	return ran(r.stdout, r.stderr);
+	return buildRan(r.stdout, r.stderr);
 };
 
 const FIRST_LAUNCH: OverflowLaunch = {
@@ -97,8 +97,8 @@ export const ANSWERS = {
 		woke: launched("woke"),
 		continued: launched("continued"),
 		ownId: launched("ownId"),
-		removed: ran(`removed ${JOB}\n`),
-		noJob: ran("no job named"),
+		removed: buildRan(`removed ${JOB}\n`),
+		noJob: buildRan("no job named"),
 	},
 	readJobRecord: {
 		copyWorking: { state: "working", sessionId: COPY_SESSION },
@@ -180,7 +180,7 @@ export const ANSWERS = {
 		},
 	},
 	moveIssueClaim: {
-		moved: ran(`Moved the claim on #7 to session ${COPY_SESSION}.`),
+		moved: buildRan(`Moved the claim on #7 to session ${COPY_SESSION}.`),
 	},
 	movePassMarkers: {
 		moved: null,

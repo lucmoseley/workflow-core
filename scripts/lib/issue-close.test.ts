@@ -12,16 +12,16 @@ import {
 	ghServe,
 	readGhAnswer,
 } from "./gh-fake";
-import { printed, stubGhRoutes } from "./gh-stub";
+import { buildPrinted, stubGhRoutes } from "./gh-stub";
 import { defineTemplate } from "./git-fixture";
 import {
+	buildToolCall,
 	runCore,
 	splitCheckout,
-	toolCall,
 	writeHostConfig,
 } from "./guard-core-testkit";
 import { hexShaCommit } from "./hex-sha-fixture";
-import { kitContextFake } from "./kit-context-fake";
+import { fakeKitContext } from "./kit-context-fake";
 import { readRuleText } from "./rule-text";
 
 type Decision = { deny: string } | null;
@@ -141,7 +141,7 @@ const run = (
 ) =>
 	decide(
 		command,
-		kitContextFake({
+		fakeKitContext({
 			...host(),
 			fallbackCwd: shared,
 			vars: { ...process.env },
@@ -539,7 +539,7 @@ describe("the card's issue it refuses to close by hand", () => {
 			vi.stubEnv(
 				"WFC_GH",
 				stubGhRoutes(dir, {
-					"issue view 12 *": printed(JSON.stringify(issue)),
+					"issue view 12 *": buildPrinted(JSON.stringify(issue)),
 				}).gh,
 			);
 		});
@@ -548,7 +548,9 @@ describe("the card's issue it refuses to close by hand", () => {
 		const close = () =>
 			runCore(
 				"guard-issue-close",
-				toolCall("Bash", { command: "gh issue close 12 --repo owner/other" }),
+				buildToolCall("Bash", {
+					command: "gh issue close 12 --repo owner/other",
+				}),
 				{ root: at.main, worktree: at.worktree },
 			);
 

@@ -7,7 +7,10 @@ const NEIGHBOUR = "4444444444444444444444444444444444444444";
 const TREE = "5555555555555555555555555555555555555555";
 const ROOT_GIT_DIR = "/repo/.git";
 
-const narrowed = (/** @type {string} */ sha, /** @type {string} */ at) => ({
+const buildNarrowed = (
+	/** @type {string} */ sha,
+	/** @type {string} */ at,
+) => ({
 	sha,
 	at,
 	suite: "vitest",
@@ -31,7 +34,7 @@ const narrowed = (/** @type {string} */ sha, /** @type {string} */ at) => ({
 });
 
 const classedRed = (/** @type {string} */ sha, /** @type {string} */ at) => {
-	const run = narrowed(sha, at);
+	const run = buildNarrowed(sha, at);
 	return {
 		...run,
 		base: BASE,
@@ -173,7 +176,7 @@ const ANSWERS = {
 						suite: "vitest",
 						attested: true,
 						members: [
-							{ marker: narrowed(HEAD, "RUN-A"), match: { by: "sha" } },
+							{ marker: buildNarrowed(HEAD, "RUN-A"), match: { by: "sha" } },
 						],
 						note: null,
 					},
@@ -194,7 +197,7 @@ const ANSWERS = {
 						attested: true,
 						members: [
 							{
-								marker: narrowed(HEAD, "RUN-C"),
+								marker: buildNarrowed(HEAD, "RUN-C"),
 								match: { by: "tree", tree: TREE, closureSize: 1 },
 							},
 						],
@@ -256,7 +259,7 @@ const ANSWERS = {
 						suite: "vitest",
 						attested: true,
 						members: [
-							{ marker: narrowed(HEAD, "RUN-A"), match: { by: "sha" } },
+							{ marker: buildNarrowed(HEAD, "RUN-A"), match: { by: "sha" } },
 						],
 						note: null,
 					},

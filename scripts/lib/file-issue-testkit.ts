@@ -32,7 +32,11 @@ export const LABELS = [
 export const DECLARED = ["--origin", "triage", "--no-fault"];
 const DECLARATION_FLAGS = ["--origin", "--no-fault", "--fault-signature"];
 
-export const issue = (number: number, labels: string[], over: object = {}) => ({
+export const buildIssue = (
+	number: number,
+	labels: string[],
+	over: object = {},
+) => ({
 	number,
 	title: `issue ${number}`,
 	state: "open",
@@ -133,7 +137,7 @@ export function fileIssueKit() {
 			"repos/acme/widgets/labels",
 			LABELS.map((name) => ({ name })),
 		);
-		serve("repos/acme/widgets/issues/528", issue(528, parentLabels, over));
+		serve("repos/acme/widgets/issues/528", buildIssue(528, parentLabels, over));
 		serve("repos/acme/widgets/issues/528/sub_issues", [[]]);
 	};
 
@@ -314,10 +318,17 @@ export function declarationFixtures(kit: ReturnType<typeof fileIssueKit>) {
 					.filter(Boolean)
 					.map((l) => JSON.parse(l))
 			: [];
-	const regexSig = (pattern: string, scope = "main") => ({
+	const buildRegexSig = (pattern: string, scope = "main") => ({
 		signature: { kind: "regex", pattern, scope },
 		prediction: "the hold denials stop",
 		case: { session: Session, line: 2 },
 	});
-	return { Session, seatTranscript, sigFile, declaring, readLog, regexSig };
+	return {
+		Session,
+		seatTranscript,
+		sigFile,
+		declaring,
+		readLog,
+		buildRegexSig,
+	};
 }

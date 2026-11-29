@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readAllowance, STALE_MS } from "./allowance";
 import { decideTick, FULL, hasRoom } from "./refill-decide.js";
-import { MIN, NOW, row, seat } from "./refill-loop-fixture";
+import { buildRow, buildSeat, MIN, NOW } from "./refill-loop-fixture";
 import { seatIdOf } from "./refill-seats.js";
 import {
 	buildLoggedOutLines,
@@ -29,7 +29,7 @@ import { buildUsageCache } from "./usage-probe-fake";
 const NO_TRIES = { triedAt: {}, now: NOW };
 
 const planSeat = (name: string, weekFull: boolean) =>
-	seat(name, weekFull ? FULL : 50, 10);
+	buildSeat(name, weekFull ? FULL : 50, 10);
 
 const buildOverflowSeat = (dir: string) => ({
 	dir,
@@ -270,7 +270,7 @@ describe("a seat's reading (#2606)", () => {
 });
 
 function sizedRead(
-	readings: ReturnType<typeof seat>[],
+	readings: ReturnType<typeof buildSeat>[],
 	slots: number,
 	sizeOf: (s: string, members: number) => number | null,
 ) {
@@ -415,29 +415,33 @@ describe("the seats due a read for the panel's figures (#4060)", () => {
 });
 
 describe("which seats are refreshed", () => {
-	const probedOn = (readings: ReturnType<typeof seat>[]) =>
+	const probedOn = (readings: ReturnType<typeof buildSeat>[]) =>
 		sizedRead(readings, 2, () => 1).probed;
 
 	it("refreshes a stale seat ahead of a fresh one, so failover keeps order", () => {
-		expect(probedOn([seat("a", null, null), seat("b", 10, 10)])).toEqual([
-			["a"],
-		]);
+		expect(
+			probedOn([buildSeat("a", null, null), buildSeat("b", 10, 10)]),
+		).toEqual([["a"]]);
 	});
 
 	it("reads a stale seat behind a full one rather than waiting on it", () => {
-		expect(probedOn([seat("a", 100, 10), seat("b", null, 5)])).toEqual([["b"]]);
+		expect(
+			probedOn([buildSeat("a", 100, 10), buildSeat("b", null, 5)]),
+		).toEqual([["b"]]);
 	});
 
 	it("refreshes nothing past a seat past the cap's threshold but under 100% (#2278)", () => {
-		expect(probedOn([seat("a", 98, 10), seat("b", null, null)])).toEqual([]);
+		expect(
+			probedOn([buildSeat("a", 98, 10), buildSeat("b", null, null)]),
+		).toEqual([]);
 	});
 
 	it("passes a seat full on a cached bar unread (#2606)", () => {
 		expect(
 			probedOn([
-				{ ...seat("a", null, null), weekFull: true },
-				{ ...seat("b", null, null), sessionFull: true },
-				seat("c", null, null),
+				{ ...buildSeat("a", null, null), weekFull: true },
+				{ ...buildSeat("b", null, null), sessionFull: true },
+				buildSeat("c", null, null),
 			]),
 		).toEqual([["c"]]);
 	});
@@ -456,7 +460,7 @@ describe("which seats the cap is sized on (#2278)", () => {
 	it("sizes seats with room in order up to the first that sizes", () => {
 		const { asked, sizeOf } = sizer({ b: 1, c: 2 });
 		const out = sizedRead(
-			[seat("a", 100, 10), seat("b", 98, 10), seat("c", 10, 10)],
+			[buildSeat("a", 100, 10), buildSeat("b", 98, 10), buildSeat("c", 10, 10)],
 			3,
 			sizeOf,
 		).seats;
@@ -471,7 +475,7 @@ describe("which seats the cap is sized on (#2278)", () => {
 	it("falls through a seat the cap sizes 0 to the next with room (#2432)", () => {
 		const { asked, sizeOf } = sizer({ a: 0, b: 2 });
 		const out = sizedRead(
-			[seat("a", 98, 10), seat("b", 10, 10), seat("c", 10, 10)],
+			[buildSeat("a", 98, 10), buildSeat("b", 10, 10), buildSeat("c", 10, 10)],
 			2,
 			sizeOf,
 		).seats;
@@ -485,13 +489,13 @@ describe("which seats the cap is sized on (#2278)", () => {
 
 	it("moves past a seat whose cap cannot be sized", () => {
 		const { asked, sizeOf } = sizer({ b: 2 });
-		sizedRead([seat("a", 98, 10), seat("b", 10, 10)], 2, sizeOf);
+		sizedRead([buildSeat("a", 98, 10), buildSeat("b", 10, 10)], 2, sizeOf);
 		expect(asked).toEqual(["a:2", "b:2"]);
 	});
 
 	it("sizes nothing with no slot free", () => {
 		const { asked, sizeOf } = sizer({ a: 1 });
-		const out = sizedRead([seat("a", 98, 10)], 0, sizeOf).seats;
+		const out = sizedRead([buildSeat("a", 98, 10)], 0, sizeOf).seats;
 		expect(asked).toEqual([]);
 		expect(out[0].fits).toBe(0);
 	});
@@ -505,10 +509,10 @@ describe("a tick's seat read past a seat sized 0 (#2432)", () => {
 			probed,
 			asked,
 			read: (usage: Map<string, string>) => [
-				seat("a", 98, 10),
+				buildSeat("a", 98, 10),
 				probeReads && usage.has("b")
-					? seat("b", 10, 10)
-					: seat("b", null, null),
+					? buildSeat("b", 10, 10)
+					: buildSeat("b", null, null),
 			],
 			probe: (seats: string[]) => {
 				probed.push(seats);
@@ -557,7 +561,7 @@ describe("the launch walk's retry of a seat whose probe failed (#4074)", () => {
 	function walk(triedMs?: number) {
 		const probed: string[][] = [];
 		const { seats } = readSizedSeats(1, {
-			read: () => [seat("a", null, null), seat("b", 10, 10)],
+			read: () => [buildSeat("a", null, null), buildSeat("b", 10, 10)],
 			probe: (stale: string[]) => {
 				probed.push(stale);
 				return { usage: new Map(stale.map((s) => [s, ""])), probes: [] };
@@ -607,7 +611,7 @@ describe("a logged-out plan seat (#5940)", () => {
 		const probed: string[][] = [];
 		const asked: string[] = [];
 		const { seats } = readSizedSeats(1, {
-			read: () => [seat("a", null, null), seat("b", 10, 10)],
+			read: () => [buildSeat("a", null, null), buildSeat("b", 10, 10)],
 			probe: (stale: string[]) => {
 				probed.push(stale);
 				return {
@@ -650,8 +654,10 @@ describe("a move's seat reading (#3734)", () => {
 		const asked: string[] = [];
 		const { seats } = readSizedSeats(1, {
 			read: (usage: Map<string, string>) => [
-				seat("own", 10, 10),
-				usage.has("other") ? seat("other", 10, 10) : seat("other", null, null),
+				buildSeat("own", 10, 10),
+				usage.has("other")
+					? buildSeat("other", 10, 10)
+					: buildSeat("other", null, null),
 			],
 			probe: (stale: string[]) => {
 				probed.push(stale);
@@ -678,8 +684,8 @@ describe("a tick's seat read in launch order (#3740)", () => {
 		const asked: string[] = [];
 		const out = readSizedSeats(2, {
 			read: (usage: Map<string, string>) => [
-				seat("a", 10, 10),
-				usage.has("b") ? seat("b", 10, 10) : seat("b", null, null),
+				buildSeat("a", 10, 10),
+				usage.has("b") ? buildSeat("b", 10, 10) : buildSeat("b", null, null),
 			],
 			probe: (seats: string[]) => {
 				probed.push(seats);
@@ -822,7 +828,7 @@ describe("the cap's launch count (#2278)", () => {
 			const { seats } = readSizedSeats(2, {
 				read: () =>
 					Object.entries(weeks).map(([name, week]) =>
-						seat(dirs[name], week, 10),
+						buildSeat(dirs[name], week, 10),
 					),
 				probe: (stale: string[]) => ({
 					usage: new Map(stale.map((s) => [s, ""])),
@@ -846,7 +852,7 @@ describe("the cap's launch count (#2278)", () => {
 				mode: "away" as const,
 				runFrom: NOW - 4 * 60 * MIN,
 				stopRequested: false,
-				frontier: [1, 2, 3].map((number) => row("wfc", number)),
+				frontier: [1, 2, 3].map((number) => buildRow("wfc", number)),
 				retroBundles: [],
 				running: [],
 				freeSlots: 2,
@@ -1091,7 +1097,7 @@ describe("the reads both callers share (#4218)", () => {
 
 describe("sizeParkerSeats (#3669, #4147)", () => {
 	const buildReading = (name: string, fits: number | null, week = 10) => ({
-		...seat(name, week, 10),
+		...buildSeat(name, week, 10),
 		fits,
 	});
 	const buildParker = (name: string, keyVar?: string) => ({

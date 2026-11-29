@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RefusedCall } from "./block-cause.js";
 import { CORE_FAULT_TEXT } from "./core-fault.js";
 import { readGhAnswer } from "./gh-fake";
-import { page, printed, stubGhRoutes } from "./gh-stub";
+import { buildPage, buildPrinted, stubGhRoutes } from "./gh-stub";
 import { writeFaultyGit } from "./git-fault-fake";
 import {
 	ISSUE,
@@ -82,19 +82,21 @@ const serve = ({
 	const { gh } = stubGhRoutes(
 		routes,
 		{
-			"issue list *": printed(JSON.stringify(open)),
+			"issue list *": buildPrinted(JSON.stringify(open)),
 			"repos/o/r/labels": isFiling
-				? page("labelsPage", [
+				? buildPage("labelsPage", [
 						{ name: "takes:triage" },
 						{ name: "origin:incident" },
 					])
 				: readGhAnswer(LOGGED_OUT),
-			"issue create *": printed(`https://github.com/o/r/issues/${ISSUE}\n`),
-			...(isClosing ? { [`issue close ${ISSUE} *`]: printed("") } : {}),
+			"issue create *": buildPrinted(
+				`https://github.com/o/r/issues/${ISSUE}\n`,
+			),
+			...(isClosing ? { [`issue close ${ISSUE} *`]: buildPrinted("") } : {}),
 			...Object.fromEntries(
 				Object.entries(states).map(([n, state]) => [
 					`issue view ${n} *`,
-					printed(`${state}\n`),
+					buildPrinted(`${state}\n`),
 				]),
 			),
 			"*": readGhAnswer(LOGGED_OUT),

@@ -9,7 +9,7 @@ import { plan } from "./bash-write-plan.js";
 import { decide } from "./claimed-bash-write.js";
 import { buildHostPorts } from "./claimed-bash-write-host.js";
 import { cutWorktree, defineTemplate } from "./git-fixture";
-import { runCore, splitCheckout, toolCall } from "./guard-core-testkit";
+import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
 import { hostAdapters } from "./guard-host-ports.js";
 import { registrationsOf } from "./hook-wiring";
 import { kitContext } from "./kit-context.js";
@@ -969,7 +969,7 @@ describe("a restore from a session in its own worktree (#4242)", () => {
 	});
 
 	const told = () =>
-		runCore(NAME, toolCall("Bash", { command: "git restore -- a.md" }), {
+		runCore(NAME, buildToolCall("Bash", { command: "git restore -- a.md" }), {
 			root: at.main,
 			worktree: at.worktree,
 		}).output?.additionalContext ?? "";
@@ -990,7 +990,7 @@ describe("a restore from a session in its own worktree (#4242)", () => {
 		const write = (rel: string) =>
 			runCore(
 				NAME,
-				toolCall(
+				buildToolCall(
 					"Bash",
 					{ command: `echo hi > ${rel}` },
 					{ session_id: "mine" },
@@ -1015,7 +1015,7 @@ describe("a restore from a session in its own worktree (#4242)", () => {
 		return (
 			runCore(
 				NAME,
-				toolCall(
+				buildToolCall(
 					"Bash",
 					{ command: `echo hi > ${rel}` },
 					{ session_id: "mine" },

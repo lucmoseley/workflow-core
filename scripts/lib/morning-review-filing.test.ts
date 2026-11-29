@@ -23,7 +23,7 @@ const {
 	ghPort,
 	readCreated,
 	refillFile,
-	runEnv,
+	buildRunEnv,
 	seed,
 	stub,
 	stubRunEnv,
@@ -653,7 +653,7 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 			const served = path.join(sb.dir, "served", "dv");
 			fs.mkdirSync(served, { recursive: true });
 			emptyRepo.instantiate(served);
-			vi.stubEnv("WFC_REFILL_DIR", runEnv().WFC_REFILL_DIR);
+			vi.stubEnv("WFC_REFILL_DIR", buildRunEnv().WFC_REFILL_DIR);
 			fs.mkdirSync(path.dirname(refillFile("x")), { recursive: true });
 			fs.writeFileSync(
 				refillFile(".refill-loop-control.json"),
@@ -698,7 +698,7 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 			root: string,
 			hold: Partial<Parameters<typeof raiseHold>[1]> = {},
 		) => {
-			vi.stubEnv("WFC_REFILL_DIR", runEnv().WFC_REFILL_DIR);
+			vi.stubEnv("WFC_REFILL_DIR", buildRunEnv().WFC_REFILL_DIR);
 			return raiseHold(root, {
 				kind: "park",
 				act: "repair main",
@@ -1478,7 +1478,7 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 				.comments.slice(1);
 
 		const fileAnswering = async (opts: Parameters<typeof file>[0] = {}) => {
-			const env = runEnv();
+			const env = buildRunEnv();
 			for (const key of ["WFC_GH", "STUB_DIR", "WFC_SCRIPT_ROOT"] as const)
 				vi.stubEnv(key, env[key]);
 			const fd2 = spyStderr();

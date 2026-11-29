@@ -4,11 +4,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
-import { runCore, splitCheckout, toolCall } from "./guard-core-testkit";
-import { kitContextFake } from "./kit-context-fake";
+import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
+import { fakeKitContext } from "./kit-context-fake";
 import { gitTrimmedIn } from "./repo-tree-testkit";
 import { storePath } from "./test-pass-marker.js";
-import { narrowedIn } from "./unasked-rerun-fixture";
+import { buildNarrowedIn } from "./unasked-rerun-fixture";
 
 interface Verdict {
 	deny?: string;
@@ -69,7 +69,7 @@ function run(
 ) {
 	return decide(
 		command,
-		kitContextFake({
+		fakeKitContext({
 			cwd: CWD,
 			fallbackCwd: CWD,
 			vars,
@@ -377,13 +377,13 @@ describe("from a session in a linked worktree, the certificates are the main che
 		fs.mkdirSync(path.dirname(storePath(root)), { recursive: true });
 		fs.writeFileSync(
 			storePath(root),
-			`${JSON.stringify(narrowedIn(at.worktree, head, ["a.js"], "RUN-A"))}\n`,
+			`${JSON.stringify(buildNarrowedIn(at.worktree, head, ["a.js"], "RUN-A"))}\n`,
 		);
 	};
 	const rerun = () =>
 		runCore(
 			"guard-unasked-rerun",
-			toolCall("Bash", { command: "npm run test" }),
+			buildToolCall("Bash", { command: "npm run test" }),
 			{ root: at.main, worktree: at.worktree },
 		);
 

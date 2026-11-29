@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-	card,
+	buildCard,
 	roadmapHtml,
 } from "../.claude/skills/roadmap-edit/scripts/roadmap-fixture";
 import {
@@ -200,10 +200,10 @@ const ROADMAP_ISSUE = {
 	label: ROADMAP_LABEL,
 };
 
-const writeRoadmap = (cards: Parameters<typeof card>[0][]) =>
+const writeRoadmap = (cards: Parameters<typeof buildCard>[0][]) =>
 	fs.writeFileSync(
 		path.join(dir, "docs/reference-roadmap.html"),
-		roadmapHtml(cards.map((c) => card(c))),
+		roadmapHtml(cards.map((c) => buildCard(c))),
 	);
 const REDSUITE_ISSUE = {
 	number: 2299,

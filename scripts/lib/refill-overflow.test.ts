@@ -6,13 +6,13 @@ import { headlessStore, writeHeadlessRun } from "./headless-runs-testkit";
 import { batchesOf, buildWouldRunLine, dispatchCall } from "./refill-batch.js";
 import { FULL, pickSeat } from "./refill-decide.js";
 import { actsOf, judgedLaunches } from "./refill-loop.js";
-import { seat } from "./refill-loop-fixture";
+import { buildSeat } from "./refill-loop-fixture";
 
 const NOW = Date.parse("2026-10-18T12:00:00Z");
 const MIN = 60 * 1000;
 
 const planSeat = (name: string, weekFull: boolean) =>
-	seat(name, weekFull ? FULL : 50, 10);
+	buildSeat(name, weekFull ? FULL : 50, 10);
 
 describe("an overflow seat on a plan seat's dir (#3693)", () => {
 	const buildLaunch = (over: {

@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stubGhScript } from "./lib/gh-stub";
-import { runCore, toolCall } from "./lib/guard-core-testkit";
+import { buildToolCall, runCore } from "./lib/guard-core-testkit";
 import { parseHoldId } from "./lib/repo-hold-fixture";
 import { HAND_OFF, POSTED, ROUND } from "./lib/round-ending-fixture";
 import { runInProcess } from "./lib/run-in-process.js";
@@ -46,7 +46,7 @@ const raise = () =>
 const postRound = (ticket: number, job: string, session: string) =>
 	runCore(
 		"guard-round-holds",
-		toolCall(
+		buildToolCall(
 			"Bash",
 			{ command: `gh issue comment ${ticket} --body-file ${dir}/round.md` },
 			{ session_id: session },

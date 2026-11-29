@@ -20,7 +20,7 @@ import {
 } from "vitest";
 import { tmpRootWithMarkers } from "./lib/admission-testkit";
 import {
-	arbiterCli,
+	buildArbiterCli,
 	freshSandbox,
 	live as liveSession,
 } from "./lib/arbiter-testkit";
@@ -6785,7 +6785,7 @@ describe("the read-edge manifest a snapshot run brings up to date first (#1860)"
 			}
 			liveSession(sb, "edges-holder");
 			expect(
-				arbiterCli(sb).cli([
+				buildArbiterCli(sb).cli([
 					"claim",
 					path.join(sb.repo, EDGES_FILE),
 					"edges-holder",

@@ -72,7 +72,7 @@ const MEMINFO_NO_HOLD = buildMeminfo({
 	swapFreeMb: 2048,
 });
 
-export const loopEnv = (over: NodeJS.ProcessEnv): NodeJS.ProcessEnv => ({
+export const buildLoopEnv = (over: NodeJS.ProcessEnv): NodeJS.ProcessEnv => ({
 	...process.env,
 	WFC_REFILL_DIR: dir,
 	WFC_MEMINFO: at("meminfo"),
@@ -234,7 +234,7 @@ export const run = (slots: number, over: NodeJS.ProcessEnv = {}) => {
 		["run"],
 		{
 			cwd: dir,
-			env: loopEnv({ FAKE_SLOTS: String(slots), ...over }),
+			env: buildLoopEnv({ FAKE_SLOTS: String(slots), ...over }),
 		},
 	);
 	const forget = () => {
@@ -431,5 +431,5 @@ export const untilLoopEnded = () =>
 export const commandFromRepo = (...argv: string[]) =>
 	runInProcessAsync(path.join(scripts, "refill-loop.js"), argv, {
 		cwd: dir,
-		env: loopEnv({ FAKE_SLOTS: "1", CLAUDE_PROJECT_DIR: repo }),
+		env: buildLoopEnv({ FAKE_SLOTS: "1", CLAUDE_PROJECT_DIR: repo }),
 	});

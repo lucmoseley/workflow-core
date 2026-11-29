@@ -14,7 +14,7 @@ import { buildBgBranch, writeClaudeStub } from "./lib/claude-stub";
 import { ledgerPath, readOverflowLookup } from "./lib/dispatch-ledger.js";
 import { buildFiledLine } from "./lib/filed-line.js";
 import { readGhAnswer } from "./lib/gh-fake";
-import { printed, stubGhRoutes } from "./lib/gh-stub";
+import { buildPrinted, stubGhRoutes } from "./lib/gh-stub";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { HOLD_PROMPT, LIMIT_PROMPT, MOVED_PROMPT } from "./lib/loop-prompts.js";
 import { projectSlug } from "./lib/project-slug.js";
@@ -22,11 +22,11 @@ import {
 	arbiterAs,
 	at,
 	buildBlockedJobRecord,
+	buildLoopEnv,
 	dir,
 	fakeResumeClaude,
 	LISTED,
 	launchState,
-	loopEnv,
 	markerPath,
 	oneTick,
 	polled,
@@ -86,7 +86,7 @@ describe("a repo hold on the real tick (#3857)", () => {
 	const hold = (...args: string[]) =>
 		runInProcess(path.join(__dirname, "repo-hold.js"), args, {
 			cwd: repo,
-			env: loopEnv({
+			env: buildLoopEnv({
 				CLAUDE_PROJECT_DIR: repo,
 				CLAUDE_JOB_DIR: "",
 				CLAUDE_CODE_SESSION_ID: "",
@@ -138,9 +138,9 @@ describe("a probe hold on the real tick (#3860)", () => {
 		return stubGhRoutes(
 			at("gh-routes"),
 			{
-				"issue list *": printed("[]"),
-				[`issue close ${Issue} *`]: printed(""),
-				"issue edit *": printed(""),
+				"issue list *": buildPrinted("[]"),
+				[`issue close ${Issue} *`]: buildPrinted(""),
+				"issue edit *": buildPrinted(""),
 				"*": readGhAnswer(LOGGED_OUT),
 			},
 			{ log: at("gh-calls") },
@@ -204,7 +204,7 @@ process.stdout.write(${JSON.stringify(`${buildFiledLine(Issue, `https://github.c
 				["status"],
 				{
 					cwd: dir,
-					env: loopEnv({}),
+					env: buildLoopEnv({}),
 				},
 			)
 		).stdout;
@@ -213,7 +213,7 @@ process.stdout.write(${JSON.stringify(`${buildFiledLine(Issue, `https://github.c
 		const shown = keptSpawn("concurrent").execFileSync(
 			process.execPath,
 			[path.join(scripts, "refill-loop.js"), "status", "--json"],
-			{ cwd: dir, env: loopEnv({}), encoding: "utf8" },
+			{ cwd: dir, env: buildLoopEnv({}), encoding: "utf8" },
 		);
 		const status = { ...JSON.parse(shown), running: true, crashed: false };
 		const answer = async () => ({
@@ -332,7 +332,7 @@ node ${shellQuote(path.join(scripts, "request-stop.js"))}\n`,
 				["attach", "probe"],
 				{
 					cwd: repo,
-					env: loopEnv({
+					env: buildLoopEnv({
 						CLAUDE_PROJECT_DIR: repo,
 						CLAUDE_JOB_DIR: path.join(seat, "jobs", job),
 						CLAUDE_CODE_SESSION_ID: "",
@@ -377,7 +377,7 @@ node ${shellQuote(path.join(scripts, "request-stop.js"))}\n`,
 		const held = await runInProcessAsync(
 			path.join(scripts, "refill-loop.js"),
 			["dry-run"],
-			{ cwd: dir, env: loopEnv({ FAKE_SLOTS: "1" }) },
+			{ cwd: dir, env: buildLoopEnv({ FAKE_SLOTS: "1" }) },
 		);
 
 		expect(held.stdout).not.toContain("/implement 5");
@@ -679,7 +679,7 @@ describe("the sessions parked on a cleared repo hold (#3863)", () => {
 	const holdAs = (job: string | null, ...args: string[]) =>
 		runInProcess(path.join(__dirname, "repo-hold.js"), args, {
 			cwd: repo,
-			env: loopEnv({
+			env: buildLoopEnv({
 				CLAUDE_PROJECT_DIR: repo,
 				CLAUDE_JOB_DIR: job ? path.join(seat, "jobs", job) : "",
 				CLAUDE_CODE_SESSION_ID: "",
@@ -716,7 +716,7 @@ describe("the sessions parked on a cleared repo hold (#3863)", () => {
 		fs.mkdirSync(at("gh-routes"), { recursive: true });
 		gh = stubGhRoutes(
 			at("gh-routes"),
-			{ "*": printed("") },
+			{ "*": buildPrinted("") },
 			{ log: at("gh-calls") },
 		).gh;
 		stub(
@@ -814,12 +814,12 @@ describe("a repo hold's phone notice on the real tick (#3871)", () => {
 		return stubGhRoutes(
 			at("gh-routes"),
 			{
-				"issue list *": printed("[]"),
-				[`issue close ${Issue} *`]: printed(""),
-				"issue edit *": printed(""),
-				[`issue view ${Issue} *`]: printed(JSON.stringify({ comments })),
-				"run list *": printed("[]"),
-				"workflow run *": printed(""),
+				"issue list *": buildPrinted("[]"),
+				[`issue close ${Issue} *`]: buildPrinted(""),
+				"issue edit *": buildPrinted(""),
+				[`issue view ${Issue} *`]: buildPrinted(JSON.stringify({ comments })),
+				"run list *": buildPrinted("[]"),
+				"workflow run *": buildPrinted(""),
 				"*": readGhAnswer(LOGGED_OUT),
 			},
 			{ log: at("gh-log") },
@@ -848,7 +848,7 @@ describe("a repo hold's phone notice on the real tick (#3871)", () => {
 			await runInProcessAsync(
 				path.join(scripts, "refill-loop.js"),
 				["status"],
-				{ cwd: dir, env: loopEnv({}) },
+				{ cwd: dir, env: buildLoopEnv({}) },
 			)
 		).stdout;
 

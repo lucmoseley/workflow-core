@@ -3,7 +3,7 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
-import { runCore, splitCheckout, toolCall } from "./guard-core-testkit";
+import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
 
 let at: { main: string; worktree: string };
 
@@ -14,7 +14,7 @@ freshSandbox((sb) => {
 const verdict = (opts: { worktree?: string }) =>
 	runCore(
 		"guard-pull-form",
-		toolCall("Bash", { command: "git reset --hard HEAD~1" }),
+		buildToolCall("Bash", { command: "git reset --hard HEAD~1" }),
 		{ root: at.main, ...opts },
 	).output?.permissionDecision;
 

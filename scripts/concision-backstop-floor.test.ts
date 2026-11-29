@@ -6,9 +6,9 @@ import { describe, expect, it } from "vitest";
 import {
 	BIG_CODE,
 	backstopFixture,
+	buildEnv,
 	cfg,
 	dir,
-	env,
 	git,
 	implementRan,
 	ME,
@@ -85,7 +85,7 @@ describe("the /implement floor — mantahostels#2769", () => {
 					hook_event_name: "UserPromptSubmit",
 					prompt: "/implement 2769",
 				}),
-				env: { ...env(), CLAUDE_CONFIG_DIR: cfg, WFC_GH: "false" },
+				env: { ...buildEnv(), CLAUDE_CONFIG_DIR: cfg, WFC_GH: "false" },
 			},
 		);
 		expect(injected.status).toBe(0);

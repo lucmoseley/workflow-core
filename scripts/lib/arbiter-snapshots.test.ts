@@ -4,11 +4,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { assert, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+	buildNoSessions,
 	finished,
 	freshSandbox,
 	listedLocks,
 	live,
-	noSessions,
 	readLockAt,
 	store,
 } from "./arbiter-testkit";
@@ -272,7 +272,7 @@ describe("the snapshot sweep — per-session state goes with the session (mantah
 		live(sb, "alice");
 		seed("alice", pastWeek);
 
-		store.pruneAll(noSessions);
+		store.pruneAll(buildNoSessions);
 		expect(fs.existsSync(snapshot("alice"))).toBe(true);
 	});
 
@@ -280,7 +280,7 @@ describe("the snapshot sweep — per-session state goes with the session (mantah
 		finished(sb, "bob");
 		seed("bob", pastWeek);
 
-		store.pruneAll(noSessions);
+		store.pruneAll(buildNoSessions);
 		expect(fs.existsSync(snapshot("bob"))).toBe(false);
 	});
 });

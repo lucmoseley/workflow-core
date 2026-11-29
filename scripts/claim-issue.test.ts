@@ -4,9 +4,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { assert, describe, expect, it } from "vitest";
 import {
+	buildLiveHolder,
 	freshSandbox,
 	issueClaims,
-	liveHolder,
 	store,
 } from "./lib/arbiter-testkit";
 import { stubGhScript } from "./lib/gh-stub";
@@ -300,7 +300,7 @@ describe("two live sessions racing for one ticket", () => {
 		fs.mkdirSync(store.paths.issueClaimsDir(), { recursive: true });
 		fs.writeFileSync(
 			path.join(store.paths.issueClaimsDir(), ".mutex-530"),
-			JSON.stringify(liveHolder()),
+			JSON.stringify(buildLiveHolder()),
 		);
 		const r = runInProcess(SCRIPT, ["530"], {
 			env: { ...envFor(ME, [ME]), WFC_CLAIM_WAIT_MS: "50" },

@@ -2,7 +2,7 @@ import path from "node:path";
 import type { TreePorts } from "./guard-host-ports.js";
 import { relativeUnder } from "./is-under.js";
 
-export function treePortsFake(
+export function fakeTreePorts(
 	files: Record<string, string | Error>,
 	over: Partial<Pick<TreePorts, "git">> = {},
 ): TreePorts {

@@ -3,7 +3,12 @@ import { afterEach, beforeEach } from "vitest";
 import type { Sandbox } from "./arbiter-testkit";
 import { makeProcRoot } from "./proc-fake";
 import { createRescuePorts } from "./rescue-ports-fake";
-import { holderRow, type Row, type Run, rescueKit } from "./rescue-testkit";
+import {
+	buildHolderRow,
+	type Row,
+	type Run,
+	rescueKit,
+} from "./rescue-testkit";
 
 const { ENTRIES, parseArgs } = require("./rescue-cli.js") as {
 	ENTRIES: Record<string, () => (args: object, ports: object) => Promise<Run>>;
@@ -48,7 +53,7 @@ export function rescueCoreKit(sb: Sandbox) {
 
 	const ghostJob = (
 		intent: string,
-		rows: Row[] = [holderRow({ pid: undefined })],
+		rows: Row[] = [buildHolderRow({ pid: undefined })],
 	) => {
 		files.ghostJob(intent, rows, world.ports.now());
 		lists([

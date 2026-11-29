@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
-import { runCore, splitCheckout, toolCall } from "./guard-core-testkit";
+import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
 
 let at: { main: string; worktree: string };
 let tmp: string;
@@ -19,7 +19,7 @@ freshSandbox((sb) => {
 const record = (worktree?: string) =>
 	runCore(
 		"record-tool-echo",
-		toolCall(
+		buildToolCall(
 			"Bash",
 			{ command: "ls" },
 			{ tool_response: { stdout: "a.md", stderr: "", interrupted: false } },

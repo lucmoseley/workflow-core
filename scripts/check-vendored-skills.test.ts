@@ -8,9 +8,9 @@ import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { GH_NOT_FOUND, GH_VALIDATION_FAILED } from "./lib/gh-fake";
 import {
-	printed,
+	buildPrinted,
+	buildRefused,
 	type RouteAnswer,
-	refused,
 	stubGhRoutes,
 } from "./lib/gh-stub";
 import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture";
@@ -551,10 +551,10 @@ interface Gh {
 }
 
 const content = (text: string) =>
-	printed(`${Buffer.from(text).toString("base64")}\n`);
+	buildPrinted(`${Buffer.from(text).toString("base64")}\n`);
 
 const buildRefusing = (stderr: string): Gh => ({
-	routes: { "*": refused(stderr) },
+	routes: { "*": buildRefused(stderr) },
 });
 
 const GH_422: Gh = { routes: { "*": GH_VALIDATION_FAILED } };
@@ -576,7 +576,7 @@ function buildAnswering(
 }
 
 const buildLicenceFailing = (stderr: string): Gh => ({
-	routes: { "*/license*": refused(stderr), "*": content(SKILL) },
+	routes: { "*/license*": buildRefused(stderr), "*": content(SKILL) },
 });
 
 function readEndpoints(log: string, kind: "contents" | "license") {
@@ -852,7 +852,7 @@ describe("check-vendored-skills --upstream, over the CLI", () => {
 		const r = runUpstream(root, {
 			routes: {
 				"*RECIPES*": GH_NOT_FOUND,
-				"*": refused("gh: could not resolve host"),
+				"*": buildRefused("gh: could not resolve host"),
 			},
 		});
 		expect([...r.tags].sort()).toEqual([

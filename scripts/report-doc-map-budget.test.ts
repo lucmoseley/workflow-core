@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { printed, refused, stubGhRoutes } from "./lib/gh-stub";
+import { buildPrinted, buildRefused, stubGhRoutes } from "./lib/gh-stub";
 import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture";
 import { fakeIssueBody } from "./lib/issue-body-testkit";
 import { runInProcess } from "./lib/run-in-process";
@@ -304,12 +304,12 @@ const stubGh = (fx: ReturnType<typeof fixture>) =>
 	stubGhRoutes(
 		fx.root,
 		{
-			"issue list*": printed(fx.issues),
-			"issue view*": printed(fx.issueBody.body()),
-			"issue create*": printed("https://github.com/o/r/issues/999\n"),
+			"issue list*": buildPrinted(fx.issues),
+			"issue view*": buildPrinted(fx.issueBody.body()),
+			"issue create*": buildPrinted("https://github.com/o/r/issues/999\n"),
 			"issue edit*": fx.ghEditExitCode
-				? { ...refused("label edit refused"), status: fx.ghEditExitCode }
-				: printed(),
+				? { ...buildRefused("label edit refused"), status: fx.ghEditExitCode }
+				: buildPrinted(),
 		},
 		{ log: fx.argvLog, failing: fx.ghRefuses },
 	);

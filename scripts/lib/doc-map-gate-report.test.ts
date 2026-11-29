@@ -8,9 +8,9 @@ import { REPLAY_MARKERS, UNTRACKED_BLOCKS } from "./doc-map-gate-markers.js";
 import { greenReport } from "./doc-map-gate-report.js";
 import {
 	syntheticDocMap as buildDocMap,
+	buildSidecarEntry,
 	emptyDataFile,
 	registerRow,
-	sidecarEntry,
 	syntheticSidecar,
 	writeSidecar,
 } from "./doc-map-testkit";
@@ -351,8 +351,8 @@ function syntheticDocMapDir(prefix: string): { dir: string; map: string } {
 			),
 			(p) =>
 				p === RESEARCH_PATH
-					? sidecarEntry({ section: "Research runs" })
-					: sidecarEntry({ class: "source-of-truth" }),
+					? buildSidecarEntry({ section: "Research runs" })
+					: buildSidecarEntry({ class: "source-of-truth" }),
 		),
 	);
 	return { dir, map: syntheticDocMap() };

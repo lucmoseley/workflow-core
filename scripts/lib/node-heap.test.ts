@@ -4,10 +4,10 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
 import {
+	buildToolCall,
 	latchesAt,
 	runCore,
 	splitCheckout,
-	toolCall,
 } from "./guard-core-testkit";
 import { decide } from "./node-heap.js";
 import { readRuleText } from "./rule-text";
@@ -55,7 +55,7 @@ describe("a heap flag from a session in its own worktree (#4242)", () => {
 	const fromWorktree = () =>
 		runCore(
 			"guard-node-heap",
-			toolCall("Bash", {
+			buildToolCall("Bash", {
 				command: "NODE_OPTIONS=--max-old-space-size=2048 node x.js",
 			}),
 			{

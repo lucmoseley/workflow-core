@@ -6,16 +6,16 @@ import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
 import {
+	buildToolCall,
 	runCore,
 	splitCheckout,
-	toolCall,
 	writeHostConfig,
 } from "./guard-core-testkit";
-import { kitContextFake } from "./kit-context-fake";
+import { fakeKitContext } from "./kit-context-fake";
 import { markersDir } from "./marker-root.js";
 import type { PartAdmission, PartPeak } from "./part-suite-peak.js";
 import type { ClimbScope } from "./suite-queue.js";
-import { treePortsFake } from "./tree-ports-fake";
+import { fakeTreePorts } from "./tree-ports-fake";
 import { ensureProof } from "./verdict-probe.js";
 import { WHOLE_SLOT_BOUND } from "./whole-slot-bound";
 import type { WindowsRead } from "./windows-memory.js";
@@ -137,7 +137,7 @@ interface Over {
 }
 
 function harness(over: Over = {}) {
-	return kitContextFake({
+	return fakeKitContext({
 		cwd: "/repo",
 		moduleOn: (m: string) => (over.modules ?? []).includes(m),
 		log: (what: string, detail?: string) =>
@@ -175,7 +175,7 @@ function harness(over: Over = {}) {
 			return over.plain ?? { plain: false };
 		},
 		tree: () =>
-			treePortsFake(
+			fakeTreePorts(
 				pkg === null
 					? {}
 					: { "package.json": JSON.stringify({ scripts: pkg }) },
@@ -891,10 +891,14 @@ describe("its row fails closed (#4128)", () => {
 	const judged = (command: string, throwing?: string) => {
 		const root = fs.mkdtempSync(path.join(os.tmpdir(), "suite-row-"));
 		try {
-			return runCore("guard-suite-concurrency", toolCall("Bash", { command }), {
-				root,
-				throwing,
-			});
+			return runCore(
+				"guard-suite-concurrency",
+				buildToolCall("Bash", { command }),
+				{
+					root,
+					throwing,
+				},
+			);
 		} finally {
 			fs.rmSync(root, { recursive: true, force: true });
 		}
@@ -2713,7 +2717,7 @@ describe("a whole-suite launch from a session in its own worktree (#4242)", () =
 	const told = () =>
 		runCore(
 			"guard-suite-concurrency",
-			toolCall("Bash", { command: "npm run test" }),
+			buildToolCall("Bash", { command: "npm run test" }),
 			{
 				root: at.main,
 				worktree: at.worktree,

@@ -4,8 +4,8 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
 import { fakeTreeClassifier } from "./git-tree-fake.js";
-import { runCore, splitCheckout, toolCall } from "./guard-core-testkit";
-import { kitContextFake } from "./kit-context-fake";
+import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
+import { fakeKitContext } from "./kit-context-fake";
 
 type Decision = { deny: string } | null;
 
@@ -24,7 +24,7 @@ interface Over {
 }
 
 const ctxFor = (over: Over = {}) =>
-	kitContextFake({
+	fakeKitContext({
 		isDir: () => true,
 		treeClass: fakeTreeClassifier({ "/repo": "shared" }),
 		...over,
@@ -202,7 +202,7 @@ describe("from a linked worktree, its rule is read from the main checkout's stor
 		fs.writeFileSync(path.join(rules, `${id}.txt`), `${text}\n`);
 	};
 	const fromWorktree = (command: string) =>
-		runCore("guard-hook-escape", toolCall("Bash", { command }), {
+		runCore("guard-hook-escape", buildToolCall("Bash", { command }), {
 			root: at.main,
 			worktree: at.worktree,
 		}).output;

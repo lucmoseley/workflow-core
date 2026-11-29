@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { kitContextFake } from "./kit-context-fake";
+import { fakeKitContext } from "./kit-context-fake";
 import { readRuleText } from "./rule-text";
 
 const { decide } = require("./failed-call-rules.js") as {
@@ -18,7 +18,7 @@ const run = (
 	const logged: string[] = [];
 	const out = decide(
 		String(payload.hook_event_name),
-		kitContextFake({
+		fakeKitContext({
 			payload,
 			ruleText,
 			log: (what: string) => logged.push(what),

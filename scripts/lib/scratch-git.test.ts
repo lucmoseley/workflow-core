@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
-import { runCore, splitCheckout, toolCall } from "./guard-core-testkit";
+import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
 
 let dir: string;
 let repo: string;
@@ -61,7 +61,7 @@ function script(body: string, where = ".claude/tmp", name?: string) {
 function refusal(command: string): string | null {
 	const { output } = runCore(
 		"guard-scratch-git",
-		toolCall("Bash", { command }),
+		buildToolCall("Bash", { command }),
 		{ root: repo },
 	);
 	return output?.permissionDecision === "deny"
@@ -262,7 +262,7 @@ describe("a script run from a session in its own worktree (#4242)", () => {
 	const verdict = () =>
 		runCore(
 			"guard-scratch-git",
-			toolCall("Bash", { command: "bash probe.sh" }),
+			buildToolCall("Bash", { command: "bash probe.sh" }),
 			{
 				root: at.main,
 				worktree: at.worktree,

@@ -6,7 +6,7 @@ import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { freshSandbox, store } from "./arbiter-testkit";
 import { defineTemplate, emptyRepoTemplate } from "./git-fixture";
-import { kitContextFake } from "./kit-context-fake";
+import { fakeKitContext } from "./kit-context-fake";
 
 const { decide } = require("./gh-acts.js") as {
 	decide: (command: string, ctx: object) => null;
@@ -57,7 +57,7 @@ const run = (
 	const recordAct = ports.recordAct as (act: string, sid: string) => void;
 	return decide(
 		command,
-		kitContextFake({
+		fakeKitContext({
 			...ports,
 			recordAct: (act: string, sid: string) => {
 				handed.push(act);

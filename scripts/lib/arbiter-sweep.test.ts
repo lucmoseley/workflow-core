@@ -4,10 +4,10 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-	durably,
+	buildDurableHolder,
+	buildNoSessions,
 	finished,
 	freshSandbox,
-	noSessions,
 	store,
 } from "./arbiter-testkit";
 
@@ -44,7 +44,7 @@ describe("pruneAll — the session-start sweep as one call (mantahostels#1796)",
 		const claim = readSoleEntry(store.paths.issueClaimsDir());
 		age(claim, pastWeek);
 
-		store.recordWant("issue #1796", durably("bob"));
+		store.recordWant("issue #1796", buildDurableHolder("bob"));
 		const want = readSoleEntry(store.paths.wantsDir());
 		age(want, pastBackstop);
 
@@ -53,7 +53,7 @@ describe("pruneAll — the session-start sweep as one call (mantahostels#1796)",
 
 	it("clears each aged table family, and the markers and issue claims, in one call", () => {
 		const seeded = seedAll();
-		store.pruneAll(noSessions);
+		store.pruneAll(buildNoSessions);
 		for (const [family, file] of Object.entries(seeded))
 			expect([family, fs.existsSync(file)]).toEqual([family, false]);
 	});
@@ -63,7 +63,7 @@ describe("pruneAll — the session-start sweep as one call (mantahostels#1796)",
 		fs.rmSync(path.join(sb.home, "sessions"), { recursive: true, force: true });
 		fs.writeFileSync(path.join(sb.home, "sessions"), "not a directory");
 
-		store.pruneAll(noSessions);
+		store.pruneAll(buildNoSessions);
 
 		for (const file of [seeded.marker, seeded.snapshot, seeded.claim])
 			expect(fs.existsSync(file)).toBe(true);

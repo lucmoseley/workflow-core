@@ -33,7 +33,7 @@ import { writeClaudeStub } from "./lib/claude-stub";
 import { commandPath } from "./lib/command-path-testkit";
 import { coreFile } from "./lib/core-path-testkit";
 import { throughFullPipe } from "./lib/full-pipe-testkit";
-import { printed as ghPrinted } from "./lib/gh-stub";
+import { buildPrinted } from "./lib/gh-stub";
 import { writeFaultyGit } from "./lib/git-fault-fake";
 import { runCore } from "./lib/guard-core-testkit";
 import { keptSpawn } from "./lib/kept-spawn.js";
@@ -55,7 +55,7 @@ const sb = freshSandbox();
 const buildOracleKey = (bin: string) =>
 	JSON.stringify([bin, fs.realpathSync(sb.home)]);
 
-const CLOSED = { "*": ghPrinted('{"state":"CLOSED"}\n') };
+const CLOSED = { "*": buildPrinted('{"state":"CLOSED"}\n') };
 
 const writeOracle = (bin: string, answer: AgentsAnswer, callLog?: string) => {
 	fs.mkdirSync(path.dirname(bin), { recursive: true });

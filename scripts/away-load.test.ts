@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { pidAlive } from "./lib/arbiter-proc.js";
 import {
-	awayLoadEnv,
+	buildAwayLoadEnv,
 	epoch,
 	awayLoadEvents as events,
 	writeAwayLoadGate,
@@ -44,7 +44,7 @@ function rig(name: string) {
 	};
 	const env = {
 		CLAUDE_PROJECT_DIR: tmp,
-		...awayLoadEnv(dir, tasks),
+		...buildAwayLoadEnv(dir, tasks),
 		WFC_SYSTEMCTL: writeSystemctl(dir, {}),
 		WFC_AWAY_LOAD_WORKER: `echo $$ >> "${files.workers}"; exec sleep 600`,
 		WFC_AWAY_LOAD_REPOS_ROOT: path.join(dir, "home"),

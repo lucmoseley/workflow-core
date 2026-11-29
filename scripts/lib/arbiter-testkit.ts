@@ -128,7 +128,7 @@ export function removeSandbox(
 	}
 }
 
-export const arbiterCli = (sb: Sandbox) => ({
+export const buildArbiterCli = (sb: Sandbox) => ({
 	cli: (args: string[], env: Record<string, string> = {}) =>
 		runInProcess(SCRIPT, args, {
 			cwd: sb.repo,
@@ -259,11 +259,11 @@ export function commitAll(sb: Sandbox, message = "seed") {
 	);
 }
 
-export const noSessions = () => ({ ids: new Set<string>() });
+export const buildNoSessions = () => ({ ids: new Set<string>() });
 
 export const DEAD = { pid: 999_999, procStart: "1" };
 
-export const liveHolder = () => ({
+export const buildLiveHolder = () => ({
 	pid: process.pid,
 	procStart: proc.readProcStartOf(process.pid),
 });
@@ -342,9 +342,9 @@ export function acquireSeeing(
 	}
 }
 
-export const durably = (sessionId: string) => ({
+export const buildDurableHolder = (sessionId: string) => ({
 	sessionId,
-	...liveHolder(),
+	...buildLiveHolder(),
 	durable: true,
 });
 

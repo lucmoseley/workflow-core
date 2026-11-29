@@ -1,6 +1,6 @@
 export const STOP_AT = "2026-11-17T02:47:07.916Z";
 
-export const toolCallRow = (timestamp = "2026-11-17T02:46:33.802Z") => ({
+export const buildToolCallRow = (timestamp = "2026-11-17T02:46:33.802Z") => ({
 	type: "assistant",
 	isSidechain: false,
 	uuid: "a1",
@@ -12,7 +12,7 @@ export const toolCallRow = (timestamp = "2026-11-17T02:46:33.802Z") => ({
 	},
 });
 
-export const replyRow = (
+export const buildReplyRow = (
 	text: string,
 	timestamp = "2026-11-17T02:46:33.802Z",
 ) => ({
@@ -27,7 +27,7 @@ export const replyRow = (
 	},
 });
 
-export const toolResultRow = (timestamp = "2026-11-17T02:46:35.662Z") => ({
+export const buildToolResultRow = (timestamp = "2026-11-17T02:46:35.662Z") => ({
 	type: "user",
 	isSidechain: false,
 	uuid: "u1",
@@ -38,12 +38,12 @@ export const toolResultRow = (timestamp = "2026-11-17T02:46:35.662Z") => ({
 	},
 });
 
-export const apiRequestRow = (timestamp = "2026-11-17T02:46:35.881Z") => ({
+export const buildApiRequestRow = (timestamp = "2026-11-17T02:46:35.881Z") => ({
 	type: "api-request",
 	timestamp,
 });
 
-export const syntheticRow = (
+export const buildSyntheticRow = (
 	timestamp = STOP_AT,
 	text = "No response requested.",
 	over: Record<string, unknown> = {},
@@ -63,7 +63,7 @@ export const syntheticRow = (
 	...over,
 });
 
-export const founderRow = (
+export const buildFounderRow = (
 	text = "Why was this session stopped?",
 	timestamp = "2026-11-17T02:47:13.683Z",
 ) => ({
@@ -77,13 +77,13 @@ export const founderRow = (
 });
 
 export const stoppedRows = (at = STOP_AT) => [
-	toolCallRow(),
-	toolResultRow(),
-	apiRequestRow(),
-	syntheticRow(at),
+	buildToolCallRow(),
+	buildToolResultRow(),
+	buildApiRequestRow(),
+	buildSyntheticRow(at),
 ];
 
-export const doneJob = (over: Record<string, unknown> = {}) => ({
+export const buildDoneJob = (over: Record<string, unknown> = {}) => ({
 	state: "done",
 	detail: "done",
 	tempo: "idle",

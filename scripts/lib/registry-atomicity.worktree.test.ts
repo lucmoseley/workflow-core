@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
-import { runCore, splitCheckout, toolCall } from "./guard-core-testkit";
+import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
 
 let at: { main: string; worktree: string };
 
@@ -20,7 +20,7 @@ const newChecker = (root: string) => {
 const verdict = () =>
 	runCore(
 		"guard-registry-atomicity",
-		toolCall("Bash", {
+		buildToolCall("Bash", {
 			command: 'node scripts/commit-paths.js -m "x" -- scripts/check-new.js',
 		}),
 		{ root: at.main, worktree: at.worktree },

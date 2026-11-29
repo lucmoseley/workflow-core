@@ -13,7 +13,7 @@ import {
 import { committedRepoTemplate, defineTemplate } from "./git-fixture";
 import { readParkedBy, writeParkedBy } from "./parked.js";
 import { REFILL_STATE_FILE } from "./refill-dir.js";
-import { record } from "./refill-loop-fixture";
+import { buildRecord } from "./refill-loop-fixture";
 
 const AGED_MS = 25 * 60 * 60 * 1000;
 
@@ -86,7 +86,7 @@ describe("marker sweep — the backstop's per-session files in the repo root", (
 			vi.stubEnv("WFC_REFILL_DIR", sb.home);
 			fs.writeFileSync(
 				path.join(sb.home, REFILL_STATE_FILE),
-				JSON.stringify({ launches: launches.map((l) => record(l)) }),
+				JSON.stringify({ launches: launches.map((l) => buildRecord(l)) }),
 			);
 		};
 		afterEach(() => {

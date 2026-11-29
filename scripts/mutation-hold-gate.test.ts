@@ -5,6 +5,7 @@ import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { stampFile, writeStamp } from "./lib/commit-key.js";
 import {
+	buildGitRefusesEnv,
 	COMMIT_KEY,
 	COMMIT_PATHS,
 	CONFIG,
@@ -18,7 +19,6 @@ import {
 	expectRuleAppended,
 	GATES_END,
 	git,
-	gitRefuses,
 	HOLD_BLOCK,
 	hooks,
 	INSTALL,
@@ -767,7 +767,7 @@ describe("mutation-hold-gate.js — its own faults", () => {
 		],
 		[
 			"git that will not answer",
-			() => ({ paths: [MONEY], extra: gitRefuses() }),
+			() => ({ paths: [MONEY], extra: buildGitRefusesEnv() }),
 			"could not list the staged paths",
 		],
 		[

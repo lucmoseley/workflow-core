@@ -6,7 +6,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-	arbiterCli,
+	buildArbiterCli,
 	commitAll,
 	freshSandbox,
 	gitRepo,
@@ -21,7 +21,7 @@ const SCRIPTS = path.join(ROOT, "scripts");
 const load = createRequire(__filename);
 
 const sb = freshSandbox();
-const { cli } = arbiterCli(sb);
+const { cli } = buildArbiterCli(sb);
 
 type Env = NodeJS.ProcessEnv;
 interface Run {

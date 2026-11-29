@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { writeClaudeStub } from "./claude-stub";
-import { GH_LOGGED_OUT_STDERR, printed, stubGhRoutes } from "./gh-stub";
+import { buildPrinted, GH_LOGGED_OUT_STDERR, stubGhRoutes } from "./gh-stub";
 
 const { resolveTopic } = require("./refill-panel-topic.js");
 
@@ -41,7 +41,7 @@ describe("resolveTopic", () => {
 		fs.mkdirSync(path.join(dir, "bin"));
 		fs.mkdirSync(path.join(dir, "wc"));
 		const { gh } = stubGhRoutes(dir, {
-			"issue list*": printed(JSON.stringify(OPEN)),
+			"issue list*": buildPrinted(JSON.stringify(OPEN)),
 		});
 		vi.stubEnv("WFC_GH", gh);
 		const { ...rest } = process.env;
@@ -134,7 +134,7 @@ describe("resolveTopic", () => {
 		const calls = path.join(dir, "gh-calls");
 		const { gh } = stubGhRoutes(
 			dir,
-			{ "issue list*": printed("[]") },
+			{ "issue list*": buildPrinted("[]") },
 			{ log: calls },
 		);
 		vi.stubEnv("WFC_GH", gh);

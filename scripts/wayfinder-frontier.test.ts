@@ -13,7 +13,12 @@ import {
 	store,
 } from "./lib/arbiter-testkit";
 import { GH_NOT_FOUND, subIssuesAnswer } from "./lib/gh-fake";
-import { page, printed, type RouteAnswer, stubGhRoutes } from "./lib/gh-stub";
+import {
+	buildPage,
+	buildPrinted,
+	type RouteAnswer,
+	stubGhRoutes,
+} from "./lib/gh-stub";
 import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture";
 import { runInProcess, runInProcessAsync } from "./lib/run-in-process.js";
 
@@ -68,7 +73,7 @@ function fakeGh(routes: Record<string, unknown>, fails: string[] = []) {
 function pageOf(p: string, rows: unknown): RouteAnswer {
 	if (p.endsWith("/sub_issues")) return subIssuesAnswer(rows as unknown[]);
 	if (p.endsWith("/dependencies/blocked_by"))
-		return page("blockedByPage", rows as unknown[]);
+		return buildPage("blockedByPage", rows as unknown[]);
 	throw new Error(`no recorded answer for route ${p}`);
 }
 
@@ -617,8 +622,8 @@ describe("wayfinder-frontier — the issues the frontier query may drop (mantaho
 		it("refuses a blocker read that exits 0 having printed nothing, and prints no frontier", async () => {
 			fakeClaude(["alice"]);
 			const gh = stubGhRoutes(sb.dir, {
-				graphql: printed(),
-				"*": printed(),
+				graphql: buildPrinted(),
+				"*": buildPrinted(),
 			}).gh;
 			const r = await mapAsAlice(1080, gh);
 			expect(r.status).toBe(1);

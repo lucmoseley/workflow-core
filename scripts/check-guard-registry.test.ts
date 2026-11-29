@@ -7,9 +7,9 @@ import {
 	ACTING_ROW,
 	asRoot,
 	build,
+	buildImplicitRows,
 	hooksWiring,
 	IMPLICIT_MANIFEST,
-	implicitRows,
 	REAL_SCRIPT,
 	region,
 	removeTemps,
@@ -80,7 +80,7 @@ describe("false enforcement claims — the reason the script exists", () => {
 			),
 			files: {
 				".husky/pre-commit": "exit 0\n",
-				...implicitRows({
+				...buildImplicitRows({
 					".husky/pre-commit": {
 						IMPLICIT: "runs the gate stack on every commit.",
 						JUSTIFIED:
@@ -652,7 +652,9 @@ describe("assertion 4 — the hook `if` narrowing (mantahostels#2212, #5541)", (
 	const body = "#!/usr/bin/env bash\nexit 0\n";
 
 	const rowFor = (script: string, ifs?: string[]) =>
-		implicitRows({ [script]: { ...ACTING_ROW, ...(ifs ? { IF: ifs } : {}) } });
+		buildImplicitRows({
+			[script]: { ...ACTING_ROW, ...(ifs ? { IF: ifs } : {}) },
+		});
 
 	const undeclared = {
 		claude: region(rule),
@@ -901,7 +903,7 @@ describe("assertion 4 — the hook `if` narrowing (mantahostels#2212, #5541)", (
 			claude: region(rule),
 			files: {
 				[guard]: body,
-				...implicitRows({ [guard]: { ...ACTING_ROW, IF: "Bash(*git*)" } }),
+				...buildImplicitRows({ [guard]: { ...ACTING_ROW, IF: "Bash(*git*)" } }),
 				[SELF_PLUGIN_HOOKS]: wiringWithIf(guard, "Bash(*git*)"),
 			},
 		});

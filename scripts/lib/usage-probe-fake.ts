@@ -95,7 +95,7 @@ export function recordedLimit(kind: string): Limit {
 	return limit;
 }
 
-function limitOf(
+function buildLimit(
 	kind: Kind,
 	percent: Percent,
 	fetchedAtMs: number,
@@ -153,7 +153,7 @@ export function buildUsageCache(
 			utilization: {
 				limits: [
 					...byKind(bars).map(([kind, percent]) =>
-						limitOf(kind, percent, fetchedAtMs, resetOf[kind]),
+						buildLimit(kind, percent, fetchedAtMs, resetOf[kind]),
 					),
 					...scoped.map(scopedLimitOf),
 				],

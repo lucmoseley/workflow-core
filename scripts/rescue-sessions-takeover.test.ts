@@ -5,8 +5,8 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { freshSandbox, issueClaims } from "./lib/arbiter-testkit";
 import {
+	buildHolderRow,
 	EXIT,
-	holderRow,
 	PID,
 	rescueKit,
 	SHORT,
@@ -38,8 +38,12 @@ const ghBefore = () => [
 ];
 
 const frozenHolder = () => {
-	lists([holderRow()]);
-	lists([holderRow({ state: "stopped" })], plan(), "agents-after-stop.json");
+	lists([buildHolderRow()]);
+	lists(
+		[buildHolderRow({ state: "stopped" })],
+		plan(),
+		"agents-after-stop.json",
+	);
 	writeTranscript([said("Delegated the suite.\n\nwaiting: the suite run")]);
 	jobState({
 		state: "working",

@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { fakeIo, logs } from "./refill-blocks-fixture";
 import { parkOverBudget } from "./refill-budget.js";
-import { NOW, record } from "./refill-loop-fixture";
+import { buildRecord, NOW } from "./refill-loop-fixture";
 
 type Launch = import("./refill-loop.js").LoopLaunch;
 type ThroughputRead = import("./refill-breaker.js").ThroughputRead;
@@ -31,7 +31,7 @@ const buildGateRun = (minutesAgo: number, session = "s-job42"): GateRun => ({
 
 const buildLive = (over: Partial<Launch> = {}) =>
 	({
-		...record({ sessionId: "s-job42", launchedAt: LAUNCHED }),
+		...buildRecord({ sessionId: "s-job42", launchedAt: LAUNCHED }),
 		...over,
 	}) as Launch;
 

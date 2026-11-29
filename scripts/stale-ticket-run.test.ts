@@ -7,9 +7,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildAgentsBranch } from "./lib/agents-stop-fake";
 import { writeClaudeStub } from "./lib/claude-stub";
 import {
-	printed,
+	buildPrinted,
+	buildRefused,
 	type RouteAnswer,
-	refused,
 	stubGhRoutes,
 } from "./lib/gh-stub";
 import { mkScratchDir } from "./lib/git-fixture";
@@ -105,21 +105,21 @@ const BODY_READ = "issue view 2 --repo o/a --json body";
 
 function stubGh(extra: Record<string, RouteAnswer>) {
 	const base: Record<string, RouteAnswer> = {
-		"repos/o/a": printed(JSON.stringify({ full_name: "o/a" })),
-		"repos/o/core": printed(JSON.stringify({ full_name: "o/core" })),
-		"repos/o/a/issues?state=open&per_page=100": printed(
+		"repos/o/a": buildPrinted(JSON.stringify({ full_name: "o/a" })),
+		"repos/o/core": buildPrinted(JSON.stringify({ full_name: "o/core" })),
+		"repos/o/a/issues?state=open&per_page=100": buildPrinted(
 			JSON.stringify([ISSUES]),
 		),
-		"repos/o/a/issues/8": printed("closed\n"),
-		[`${BODY_READ} --jq .body`]: printed(GATED),
-		[BODY_READ]: printed(JSON.stringify({ body: GATED })),
+		"repos/o/a/issues/8": buildPrinted("closed\n"),
+		[`${BODY_READ} --jq .body`]: buildPrinted(GATED),
+		[BODY_READ]: buildPrinted(JSON.stringify({ body: GATED })),
 	};
 	const fallbacks: Record<string, RouteAnswer> = {
-		"issue create *": printed("https://github.com/o/core/issues/77\n"),
-		"issue comment *": printed(),
-		"label create *": printed(),
-		"issue list *": printed("[]\n"),
-		"repos/*": printed("[]\n"),
+		"issue create *": buildPrinted("https://github.com/o/core/issues/77\n"),
+		"issue comment *": buildPrinted(),
+		"label create *": buildPrinted(),
+		"issue list *": buildPrinted("[]\n"),
+		"repos/*": buildPrinted("[]\n"),
 	};
 	return stubGhRoutes(
 		dir,
@@ -234,7 +234,7 @@ describe("stale-ticket-run", () => {
 
 	it("warns of a failed act, records only the acts that landed, and files the hub listing it as failed", async () => {
 		const r = await run([], {
-			routes: { [BODY_READ]: refused("gh refused") },
+			routes: { [BODY_READ]: buildRefused("gh refused") },
 		});
 		expect(r.status).toBe(0);
 		expect(r.stderr).toContain(
@@ -270,8 +270,8 @@ describe("stale-ticket-run", () => {
 		);
 		const r = await run([], {
 			routes: {
-				[BODY_READ]: refused("gh refused"),
-				"issue view 40 --repo o/core --json state": printed(
+				[BODY_READ]: buildRefused("gh refused"),
+				"issue view 40 --repo o/core --json state": buildPrinted(
 					JSON.stringify({ state: "OPEN" }),
 				),
 			},

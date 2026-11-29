@@ -14,7 +14,7 @@ import { readProcStartOf } from "./lib/arbiter-proc.js";
 import { writeClaudeStub } from "./lib/claude-stub";
 import { writeCostTable } from "./lib/cost-table-testkit";
 import { ledgerPath, record as recordDispatch } from "./lib/dispatch-ledger.js";
-import { printed, stubGhRoutes } from "./lib/gh-stub";
+import { buildPrinted, stubGhRoutes } from "./lib/gh-stub";
 import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture";
 import { writeHeadlessRun } from "./lib/headless-runs-testkit";
 import { keptSpawn } from "./lib/kept-spawn.js";
@@ -23,6 +23,7 @@ import { REAL_PROC } from "./lib/proc-root.js";
 import { killGroup, startOrphan } from "./lib/process-fixture";
 import {
 	at,
+	buildLoopEnv,
 	commandFromRepo,
 	dir,
 	fakeResumeClaude,
@@ -30,7 +31,6 @@ import {
 	launchState,
 	liveRun,
 	loopControlFile,
-	loopEnv,
 	markerPath,
 	POLL_MS,
 	polled,
@@ -82,7 +82,7 @@ const runAsProcess = (slots: number) => {
 		[path.join(scripts, "refill-loop.js"), "run"],
 		{
 			cwd: dir,
-			env: loopEnv({ FAKE_SLOTS: String(slots) }),
+			env: buildLoopEnv({ FAKE_SLOTS: String(slots) }),
 			stdio: "ignore",
 		},
 	);
@@ -200,7 +200,7 @@ kill -9 $PPID\n`,
 		const killed = keptSpawn("signal").spawn(
 			process.execPath,
 			[path.join(scripts, "refill-loop.js"), "run"],
-			{ cwd: dir, env: loopEnv({ FAKE_SLOTS: "1" }), stdio: "ignore" },
+			{ cwd: dir, env: buildLoopEnv({ FAKE_SLOTS: "1" }), stdio: "ignore" },
 		);
 		const signal = await new Promise((done) =>
 			killed.on("exit", (_, sig) => done(sig)),
@@ -378,7 +378,7 @@ process.stdout.write("filed #900");\n`,
 				process.execPath,
 				[runner, start],
 				{
-					env: loopEnv({}),
+					env: buildLoopEnv({}),
 					detached: true,
 					stdio: "ignore",
 				},
@@ -391,7 +391,7 @@ process.stdout.write("filed #900");\n`,
 				[runner, start],
 				{
 					encoding: "utf8",
-					env: loopEnv({}),
+					env: buildLoopEnv({}),
 					timeout: SETTLE_MS,
 				},
 			);
@@ -506,7 +506,7 @@ const runDry = () => {
 	writeKeyCostTable();
 	return runInProcessAsync(path.join(scripts, "refill-loop.js"), ["dry-run"], {
 		cwd: dir,
-		env: loopEnv({ FAKE_SLOTS: "1" }),
+		env: buildLoopEnv({ FAKE_SLOTS: "1" }),
 	});
 };
 
@@ -899,8 +899,8 @@ describe("a parked launch (#2699)", () => {
 			at("gh-routes"),
 			{
 				"issue list --repo o/r --state closed --label parked *":
-					printed('[{"number":12}]'),
-				"*": printed(),
+					buildPrinted('[{"number":12}]'),
+				"*": buildPrinted(),
 			},
 			{ log: at("gh-calls") },
 		);
@@ -923,7 +923,7 @@ describe("a parked launch (#2699)", () => {
 					stdout: "",
 					stderr: "HTTP 502\n",
 				},
-				"*": printed(),
+				"*": buildPrinted(),
 			},
 			{ log: at("gh-calls") },
 		);
@@ -964,7 +964,7 @@ describe("a parked launch (#2699)", () => {
 		const holdCli = (args: string[], jobDir: string) =>
 			runInProcess(path.join(__dirname, "repo-hold.js"), args, {
 				cwd: repo,
-				env: loopEnv({
+				env: buildLoopEnv({
 					CLAUDE_PROJECT_DIR: repo,
 					CLAUDE_JOB_DIR: jobDir,
 					CLAUDE_CODE_SESSION_ID: "",
@@ -1016,7 +1016,7 @@ describe("a daemon whose cwd is outside every checkout (#2937)", () => {
 		});
 
 	const dryRun = () => {
-		const env = loopEnv({ FAKE_SLOTS: "1" });
+		const env = buildLoopEnv({ FAKE_SLOTS: "1" });
 		delete env.CLAUDE_PROJECT_DIR;
 		delete env.WFC_REPO_ROOT;
 		delete env.WFC_SESSION_COST_TABLE;
@@ -1409,7 +1409,7 @@ describe("a paused loop on the real tick (#3856)", () => {
 		keptSpawn("concurrent").spawnSync(
 			process.execPath,
 			[path.join(scripts, "refill-loop.js"), "set", flag],
-			{ cwd: dir, env: loopEnv({}), encoding: "utf8" },
+			{ cwd: dir, env: buildLoopEnv({}), encoding: "utf8" },
 		);
 
 	it("clears a stop recorded before this run once it holds the pidfile (#3861)", async () => {
@@ -1492,7 +1492,7 @@ describe("a control change on the real tick, under a held lock (#4846, #4188)", 
 			path.join(repo, ".claude", "workflow-core.json"),
 			JSON.stringify({ refillLoop: false }),
 		);
-		const holder = spawnIdleHolder(loopEnv({}));
+		const holder = spawnIdleHolder(buildLoopEnv({}));
 		try {
 			fs.writeFileSync(`${controlFile()}.lock`, String(holder.pid));
 			const running = run(1);

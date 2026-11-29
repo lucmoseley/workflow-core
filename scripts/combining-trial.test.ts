@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { PDB, PDB_KEY, writeCdb } from "./lib/cdb-fake";
 import { readText } from "./lib/file-read.js";
-import { printed, stubGhRoutes } from "./lib/gh-stub";
+import { buildPrinted, stubGhRoutes } from "./lib/gh-stub";
 import { writePowershell } from "./lib/powershell-fake";
 import { runInProcess } from "./lib/run-in-process.js";
 import { writeSchtasks } from "./lib/schtasks-fake";
@@ -60,7 +60,7 @@ const buildEnvWith = ({
 	WFC_GH: stubGhRoutes(
 		dir,
 		Object.fromEntries(
-			[5743, 77].map((n) => [commentArgs(n), printed(COMMENT_URL)]),
+			[5743, 77].map((n) => [commentArgs(n), buildPrinted(COMMENT_URL)]),
 		),
 		{ log: path.join(dir, "gh.log"), bodies: path.join(dir, "gh.bodies") },
 	).gh,
