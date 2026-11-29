@@ -90,6 +90,22 @@ describe("each exit", () => {
 	});
 });
 
+describe("a command word typed quoted, past the dispatcher's gate (#5976)", () => {
+	it.each([
+		'"gh" -R anthropics/claude-code issue create',
+		'g"h" -R anthropics/claude-code issue create',
+		"$'gh' -R anthropics/claude-code issue create",
+	])("refuses %s", (command) => {
+		expect(emission(command).permissionDecision).toBe("deny");
+	});
+
+	it("still passes a read", () => {
+		expect(
+			emission('"gh" issue view 5 --repo anthropics/claude-code'),
+		).toBeNull();
+	});
+});
+
 describe("each input channel", () => {
 	it("reads GH_REPO from the hook's environment", () => {
 		expect(

@@ -52,6 +52,29 @@ describe("clausesAdmit", () => {
 		expect(r.status).toBe(0);
 	});
 
+	it.each([
+		['"gh" issue create', true],
+		['g"h" issue create', true],
+		["$'gh' issue create", true],
+		["$'\\x67h' issue create", true],
+		["'g'h issue create", true],
+		['$"gh" issue create', true],
+		["\\gh issue create", true],
+		['cd x && "gh" issue close 5', true],
+		["gh\t-R a/b issue create", true],
+		['"gh"\t-R a/b issue create', true],
+		["gh>/dev/null issue create", true],
+		['"gh">/dev/null issue create', true],
+		["gh<<<x issue create", true],
+		['"g h" issue create', false],
+		["echo '$gh' x", false],
+	])(
+		"reads a quoted command word as bash runs it (#5976): %j",
+		(command, admitted) => {
+			expect(clausesAdmit(["Bash(gh *)"], "Bash", command)).toBe(admitted);
+		},
+	);
+
 	it("matches a glob across lines", () => {
 		expect(clausesAdmit(["Bash(*npm *)"], "Bash", "ls\nnpm test")).toBe(true);
 	});
