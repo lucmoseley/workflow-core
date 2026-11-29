@@ -7,12 +7,12 @@ const {
 	lastLineTerminator,
 } = require("./line-terminators.js");
 const { requiredGroup } = require("./regex-group.js");
+const { statusSignal } = require("./signal-status.js");
 
 const CLEARED = "retry-failed-files: cleared by one retry:";
 const STILL_FAILING = "retry-failed-files: still failing after one retry:";
 const EX_TEMPFAIL = 75;
 const SUITE_NOT_RUN_EXIT = EX_TEMPFAIL;
-const SHELL_SIGNAL_BASE = 128;
 
 const VITEST_FAIL = /^\s*FAIL\s+(\S+)/;
 const PYTEST_FAIL = /^(?:FAILED|ERROR)\s+([^\s:]+)/;
@@ -208,8 +208,8 @@ function withError(failure, text) {
  */
 function noVerdictWhy(code) {
 	if (code === null) return "was killed or timed out before it ended";
-	if (code > SHELL_SIGNAL_BASE)
-		return `ended on signal ${code - SHELL_SIGNAL_BASE} (exit ${code})`;
+	const signal = statusSignal(code);
+	if (signal !== null) return `ended on signal ${signal} (exit ${code})`;
 	if (code === SUITE_NOT_RUN_EXIT)
 		return `exited ${SUITE_NOT_RUN_EXIT}, refused before the suite ran`;
 	return null;

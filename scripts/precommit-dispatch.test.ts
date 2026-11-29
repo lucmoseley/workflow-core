@@ -16,6 +16,7 @@ import {
 import { GATES } from "./lib/precommit-gates.js";
 import { isDead } from "./lib/process-fixture";
 import { escapeRe } from "./lib/regex-group.js";
+import { signalStatus } from "./lib/signal-status.js";
 
 const temps = registerTempCleanup();
 
@@ -349,7 +350,7 @@ describe("the hook's dispatcher line", () => {
 
 	it("exits 128 + n where a member signals the dispatcher, loading no row after it (#5188)", () => {
 		const r = hook(SCRIPT, { act: `${ALL[0]}:signal` });
-		expect(r.code).toBe(128 + 15);
+		expect(r.code).toBe(signalStatus("SIGTERM"));
 		expect(r.loaded).toEqual([ALL[0]]);
 		expect(r.err).toContain(STOPPED_LINE);
 	});
@@ -361,7 +362,7 @@ describe("the hook's dispatcher line", () => {
 		const r = await hookSignalled(ALL[at] ?? "", "SIGINT");
 		expect(at).toBeGreaterThan(-1);
 		expect(r.shell.signal ?? r.shell.code).toBe(
-			r.shell.signal ? "SIGINT" : 128 + 2,
+			r.shell.signal ? "SIGINT" : signalStatus("SIGINT"),
 		);
 		expect(r.scratch).toEqual([]);
 		expect(r.loaded).toEqual(ALL.slice(0, at + 1));
@@ -373,7 +374,7 @@ describe("the hook's dispatcher line", () => {
 			GATES.some((g) => g.kind === "program" && g.script === `scripts/${n}.js`),
 		);
 		const r = hook(SCRIPT, { act: `${ALL[at]}:hang` });
-		expect(r.code).toBe(128 + 15);
+		expect(r.code).toBe(signalStatus("SIGTERM"));
 		expect(r.loaded).toEqual(ALL.slice(0, at + 1));
 	});
 
@@ -384,7 +385,7 @@ describe("the hook's dispatcher line", () => {
 			mode: 0o755,
 		});
 		const r = hook(SCRIPT, { env: { WFC_GIT: git } });
-		expect(r.code).toBe(128 + 15);
+		expect(r.code).toBe(signalStatus("SIGTERM"));
 		expect(r.loaded).toEqual([]);
 		expect(r.err).toContain(STOPPED_LINE);
 	});

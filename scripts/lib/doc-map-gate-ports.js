@@ -5,14 +5,14 @@ const path = require("node:path");
 const { CHILD_MAX_BUFFER } = require("./child-buffer.js");
 const { gitBinary, gitSpawnOptions } = require("./git.js");
 const { substituted } = require("./precommit-gate-verdicts.js");
+const { childStatus, signalStatus } = require("./signal-status.js");
 
 /**
  * @param {import("node:child_process").SpawnSyncReturns<unknown>} run
  * @param {number} otherwise
  */
 const shellStatus = (run, otherwise) =>
-	run.status ??
-	(run.signal ? 128 + os.constants.signals[run.signal] : otherwise);
+	childStatus(run.status, run.signal, otherwise);
 
 const HOOK_SIGNALS = new Set(["SIGHUP", "SIGINT", "SIGTERM"]);
 
@@ -20,7 +20,7 @@ class Interrupted extends Error {
 	/** @param {NodeJS.Signals} signal */
 	constructor(signal) {
 		super(`interrupted by ${signal}`);
-		this.status = 128 + os.constants.signals[signal];
+		this.status = signalStatus(signal);
 	}
 }
 

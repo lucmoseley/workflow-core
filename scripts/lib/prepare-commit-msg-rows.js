@@ -1,6 +1,5 @@
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
-const { constants } = require("node:os");
 const path = require("node:path");
 const {
 	commitRoute,
@@ -16,6 +15,7 @@ const { readHookGitDir } = require("./hook-entry.js");
 const { dispatch } = require("./precommit-dispatch.js");
 const { precommitStamp, takePrecommitStamp } = require("./precommit-stamp.js");
 const { takeHookPause } = require("./run-budgeted.js");
+const { childStatus } = require("./signal-status.js");
 
 const HOOK = "prepare-commit-msg";
 
@@ -102,8 +102,7 @@ function unchecked(file, what) {
 
 /** @param {import("node:child_process").SpawnSyncReturns<unknown>} r */
 function shellStatus(r) {
-	if (r.status !== null) return r.status;
-	return r.signal ? 128 + constants.signals[r.signal] : 1;
+	return childStatus(r.status, r.signal, 1);
 }
 
 /** @type {RowResult} */

@@ -17,6 +17,7 @@ import {
 } from "./precommit-gate-harness";
 import { HOOK, ROOT, writeCheckerDelegates } from "./precommit-gate-testkit";
 import { runInProcess } from "./run-in-process.js";
+import { signalStatus } from "./signal-status.js";
 
 const temps = registerTempCleanup();
 
@@ -356,7 +357,7 @@ describe("writeCheckerDelegates (mantahostels#2073)", () => {
 
 		const result = runInProcess(delegate);
 
-		expect(result.status).toBe(128 + os.constants.signals.SIGTERM);
+		expect(result.status).toBe(signalStatus("SIGTERM"));
 		expect(result.status).not.toBe(1);
 	});
 
