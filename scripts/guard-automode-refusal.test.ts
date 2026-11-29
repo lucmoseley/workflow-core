@@ -32,7 +32,7 @@ const buildResult = (id: string, content: unknown, over: object = {}) => ({
 	},
 });
 
-const buildRefused = (id: string) => ({
+const buildRefusedResult = (id: string) => ({
 	...buildResult(id, DENIAL, { is_error: true }),
 	toolDenialKind: "automode-blocked",
 });
@@ -81,7 +81,7 @@ describe("a turn carrying a refusal", () => {
 		transcript([
 			buildPrompt(),
 			buildBashCall("git push", "toolu_A"),
-			buildRefused("toolu_A"),
+			buildRefusedResult("toolu_A"),
 		]);
 
 		const r = run();
@@ -99,7 +99,7 @@ describe("a turn carrying a refusal", () => {
 		transcript([
 			buildPrompt(),
 			buildBashCall("git push", "toolu_A"),
-			buildRefused("toolu_A"),
+			buildRefusedResult("toolu_A"),
 		]);
 
 		const r = run();
@@ -114,7 +114,7 @@ describe("a turn carrying a refusal", () => {
 		transcript([
 			buildPrompt(),
 			buildBashCall("git push", "toolu_A"),
-			buildRefused("toolu_A"),
+			buildRefusedResult("toolu_A"),
 		]);
 
 		const r = run();
@@ -154,7 +154,7 @@ describe("a turn carrying a refusal", () => {
 		transcript([
 			buildPrompt(),
 			buildBashCall("ls", "toolu_A"),
-			buildRefused("toolu_A"),
+			buildRefusedResult("toolu_A"),
 		]);
 
 		expect(run({ payload: { stop_hook_active: true } }).blocked).toBe(true);
@@ -177,7 +177,7 @@ describe("a turn it passes", () => {
 		transcript([
 			buildPrompt(),
 			buildBashCall("ls", "toolu_A"),
-			buildRefused("toolu_A"),
+			buildRefusedResult("toolu_A"),
 			buildPrompt("next"),
 		]);
 
@@ -188,7 +188,7 @@ describe("a turn it passes", () => {
 		transcript([
 			buildPrompt(),
 			buildBashCall("ls", "toolu_A"),
-			buildRefused("toolu_A"),
+			buildRefusedResult("toolu_A"),
 			{
 				type: "user",
 				isMeta: true,
@@ -220,7 +220,10 @@ describe("a turn it passes", () => {
 		transcript([
 			buildPrompt(),
 			buildBashCall("ls", "toolu_A"),
-			{ ...buildRefused("toolu_A"), toolDenialKind: "automode-unavailable" },
+			{
+				...buildRefusedResult("toolu_A"),
+				toolDenialKind: "automode-unavailable",
+			},
 		]);
 
 		expect(run().blocked).toBe(false);
@@ -235,7 +238,7 @@ describe("a turn it passes", () => {
 				toolDenialKind: "automode-unavailable",
 			},
 			buildBashCall("vercel deploy --prod", "toolu_B"),
-			buildRefused("toolu_B"),
+			buildRefusedResult("toolu_B"),
 		]);
 
 		const { reason } = run();
@@ -262,7 +265,7 @@ describe("the latch", () => {
 		transcript([
 			buildPrompt(),
 			buildBashCall("ls", "toolu_A"),
-			buildRefused("toolu_A"),
+			buildRefusedResult("toolu_A"),
 		]);
 
 		expect(run().blocked).toBe(true);
@@ -273,7 +276,7 @@ describe("the latch", () => {
 		const records = [
 			buildPrompt(),
 			buildBashCall("ls", "toolu_A"),
-			buildRefused("toolu_A"),
+			buildRefusedResult("toolu_A"),
 		];
 		transcript(records);
 		run();
@@ -281,7 +284,7 @@ describe("the latch", () => {
 		transcript([
 			...records,
 			buildBashCall("git push", "toolu_B"),
-			buildRefused("toolu_B"),
+			buildRefusedResult("toolu_B"),
 		]);
 		const r = run();
 
@@ -296,7 +299,7 @@ describe("the cap", () => {
 		transcript([
 			buildPrompt(),
 			buildBashCall("ls", "toolu_A"),
-			buildRefused("toolu_A"),
+			buildRefusedResult("toolu_A"),
 		]);
 		fs.mkdirSync(markersDir(dir), { recursive: true });
 		fs.writeFileSync(
@@ -330,7 +333,7 @@ describe("failing open", () => {
 		transcript([
 			buildPrompt(),
 			buildBashCall("ls", "toolu_A"),
-			buildRefused("toolu_A"),
+			buildRefusedResult("toolu_A"),
 		]);
 
 		const r = run({
@@ -373,7 +376,7 @@ describe("a subagent's stop", () => {
 		agentTranscript([
 			buildPrompt("sweep the hooks"),
 			buildBashCall("sed -i '' .husky/pre-commit", "toolu_S"),
-			buildRefused("toolu_S"),
+			buildRefusedResult("toolu_S"),
 		]);
 
 		const r = subagentRun();
@@ -388,7 +391,7 @@ describe("a subagent's stop", () => {
 		transcript([
 			buildPrompt(),
 			buildBashCall("git push", "toolu_P"),
-			buildRefused("toolu_P"),
+			buildRefusedResult("toolu_P"),
 		]);
 		agentTranscript([
 			buildPrompt("sweep the hooks"),
@@ -403,7 +406,7 @@ describe("a subagent's stop", () => {
 		transcript([
 			buildPrompt(),
 			buildBashCall("git push", "toolu_P"),
-			buildRefused("toolu_P"),
+			buildRefusedResult("toolu_P"),
 		]);
 
 		expect(subagentRun({ agent_transcript_path: undefined }).blocked).toBe(
@@ -415,7 +418,7 @@ describe("a subagent's stop", () => {
 		agentTranscript([
 			buildPrompt(),
 			buildBashCall("ls", "toolu_S"),
-			buildRefused("toolu_S"),
+			buildRefusedResult("toolu_S"),
 		]);
 
 		expect(subagentRun({ agent_id: "../escape" }).blocked).toBe(false);
@@ -425,7 +428,7 @@ describe("a subagent's stop", () => {
 		agentTranscript([
 			buildPrompt(),
 			buildBashCall("ls", "toolu_S"),
-			buildRefused("toolu_S"),
+			buildRefusedResult("toolu_S"),
 		]);
 		fs.mkdirSync(markersDir(dir), { recursive: true });
 		fs.writeFileSync(
