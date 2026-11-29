@@ -10,6 +10,7 @@ const { flagValue, parseOrCode } = require("./lib/cli-args.js");
 const { gitList } = require("./lib/test-read-edges.js");
 const { execGit, GIT_TIMEOUT_MS } = require("./lib/git.js");
 const { OUT, hasHead, render } = require("./lib/read-edges-render.js");
+const { narrowedRender } = require("./lib/read-edges-narrow.js");
 const { shellQuote } = require("./lib/sh-quote.js");
 const { scriptPath } = require("./lib/script-path.js");
 
@@ -238,11 +239,11 @@ function main(argv = process.argv.slice(2)) {
  */
 function checkAt(root, only, write) {
 	if (!hasManifest(root, only)) return 0;
-	const { text, edges, tree, warnings, unseen } = render(root, {
-		index: true,
-		only,
-		sites: true,
-	});
+	const narrowed = only ? undefined : narrowedRender(root, { sites: true });
+	const { text, edges, tree, warnings, unseen } =
+		narrowed && !("why" in narrowed)
+			? narrowed
+			: render(root, { index: true, only, sites: true });
 	for (const w of warnings) write(2, `${OUT}: warning: ${w}\n`);
 	warnUnseen(root, only, unseen, write);
 

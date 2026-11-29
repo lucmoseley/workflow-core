@@ -1317,6 +1317,9 @@ describe("Command.writeTargets — every write spelling the guard tier reads (#1
 		["tee -- -x", "write -x /start/-x\n"],
 		["cp '--target-directory=d' f", "write d/f /start/d/f\n"],
 		["cp $'--target-directory=d' f", "write d/f /start/d/f\n"],
+		["d=/etc; cp '--target-directory=$d' f", "write $d/f <none>\n"],
+		["d=/etc; cp $'--target-directory=\\x24d' f", "write $d/f <none>\n"],
+		["HOME=/h; cp '--target-directory=~' f", "write ~/f <none>\n"],
 	])(
 		"reads the quoted words of %s as the shell hands them over (#5951)",
 		(command, expected) => {

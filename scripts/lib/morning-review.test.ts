@@ -1001,7 +1001,7 @@ describe("primitives (#3465)", () => {
 		sha: string,
 		[before, after]: [string | null, string | null],
 		side = "local",
-	) => ({ sha, side, before, after });
+	) => ({ sha, side, mergeBases: [], parents: [before], after });
 	const buildRepo = (
 		name: string,
 		primitives: { count: unknown; history: object },

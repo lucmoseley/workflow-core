@@ -8,6 +8,7 @@ import {
 	parseBasePaths,
 	parseBreaches,
 	primitivesOutcome,
+	rowChanges,
 } from "./primitives-table.js";
 
 const envelope = (fields: Record<string, unknown>) => JSON.stringify(fields);
@@ -348,5 +349,73 @@ describe("primitivesOutcome", () => {
 			okLine: "2 primitives row(s), every path and § id real.",
 			extraLine: null,
 		});
+	});
+});
+
+describe("rowChanges (#5959)", () => {
+	const table = (exemplars: Record<string, string>) =>
+		doc(
+			"",
+			["First", "Second"]
+				.map(
+					(j) =>
+						`| ${j} | \`${j}\` | \`${exemplars[j] ?? "a.js"}\` | §0 | Standards axis criterion |\n`,
+				)
+				.join(""),
+		);
+	const merge = (
+		mergeBases: Record<string, string>[],
+		parents: Record<string, string>[],
+		after: Record<string, string>,
+	) =>
+		rowChanges({
+			side: "local",
+			mergeBases: mergeBases.map(table),
+			parents: parents.map(table),
+			after: table(after),
+		});
+
+	it("lists nothing at a merge whose parents changed a row alike", () => {
+		expect(
+			merge([{}], [{ First: "b.js" }, { First: "b.js" }], { First: "b.js" }),
+		).toEqual({ changes: [] });
+	});
+
+	it("lists a merge keeping one side of a row its merge bases disagree on as nothing, and one writing a third text as a rewrite", () => {
+		const bases = [{ First: "x.js" }, { First: "y.js" }];
+		const parents = [{ First: "x.js" }, { First: "y.js" }];
+		expect(merge(bases, parents, { First: "y.js" })).toEqual({ changes: [] });
+		expect(merge(bases, parents, { First: "z.js" })).toEqual({
+			changes: [
+				{
+					change: "rewritten",
+					job: "First",
+					primitive: "`First`",
+					cells: ["Exemplar"],
+				},
+			],
+		});
+	});
+
+	it("names the merge base or the parent whose table did not read", () => {
+		const broken = "## Primitives\n\nno table\n";
+		const ok = table({});
+		const unreadable = "its Primitives section holds no table";
+		expect(
+			rowChanges({
+				side: "local",
+				mergeBases: [broken],
+				parents: [ok, ok],
+				after: ok,
+			}),
+		).toEqual({ unreadable: `merge base: ${unreadable}` });
+		expect(
+			rowChanges({
+				side: "local",
+				mergeBases: [ok],
+				parents: [ok, broken],
+				after: ok,
+			}),
+		).toEqual({ unreadable: `parent 2: ${unreadable}` });
 	});
 });
