@@ -1295,11 +1295,21 @@ describe("Command.writeTargets — every write spelling the guard tier reads (#1
 		["git checkout f", ""],
 		["rm -f -- -x", "delete -x /start/-x\n"],
 		["git mv a b", "delete a /start/a\ndelete b /start/b\n"],
-		["tee $'a\\nb'", "write a\nb /start/a\nb\n"],
-		["tee 'a\nb'", "write a\nb /start/a\nb\n"],
 	])("reads %s as its write and delete targets", (command, expected) => {
 		expect(targets(command)).toBe(expected);
 	});
+
+	it.each([
+		["tee $'a\\nb'", "/start/a\nb"],
+		["tee 'a\nb'", "/start/a\nb"],
+		["cd 'd\ne' && tee f", "/start/d\ne/f"],
+	])(
+		"keeps %s's target whole across its newline, as tee -a o p keeps each of its own (#5964)",
+		(command, path) => {
+			const rows = walkMap(command, (c) => c.writeTargets()).flat();
+			expect(rows.map((r) => r.path)).toEqual([path]);
+		},
+	);
 
 	it.each([
 		["perl $'-pi' -e 1 f", "write f /start/f\n"],
