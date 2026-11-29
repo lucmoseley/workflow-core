@@ -82,7 +82,7 @@ const HUMAN_FAULTS = {
 		UNTRIED_FAULTS["SURFACE-UNTRIED"].fix,
 	],
 	"REFUSED-UNTRIED": [
-		`takes:human whose Outside line's only founder act is a refused one, and whose body lists no ${TRIED_MIN_ROUTES} calls tried`,
+		`takes:human whose Outside line's only founder act is a refused one or a Claude Code consent gate, and whose body lists no ${TRIED_MIN_ROUTES} calls tried`,
 		UNTRIED_FAULTS["REFUSED-UNTRIED"].fix,
 	],
 	"NOT-A-FOUNDER-ACT": [
