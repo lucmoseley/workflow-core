@@ -882,6 +882,11 @@ describe("the full-JSON snapshot every run leaves on disk", () => {
 		expect(readSnapshot().openIssues).toBe(1);
 	});
 
+	it("reads the kit's empty queue without a warning (#5966)", async () => {
+		const r = await here({ issues: [{ number: 1, body: "one" }] });
+		expect(r.out).not.toMatch(/could not read the queue refs/);
+	});
+
 	it("names the file it wrote, at the end where a tail still sees it", async () => {
 		const r = await here({ issues: [{ number: 1, body: "one" }] });
 		expect(r.out).toMatch(/FULL JSON OF THIS RUN: .*last-run\.json/);

@@ -28,6 +28,7 @@ interface Fx {
 	issues: FxIssue[];
 	deps?: Record<number, { number: number; state: "open" | "closed" }[]>;
 	failSubIssues?: number[];
+	queued?: number[];
 	timeline?: Record<number, { label: string; days: number; actor?: string }[]>;
 	claims?: Record<number, string>;
 	kept?: boolean;
@@ -94,6 +95,8 @@ async function verdictOf(fx: Fx) {
 					: { ok: true, edges: [] },
 			each: <T, R>(items: T[], fn: (item: T) => Promise<R>) =>
 				Promise.all(items.map(fn)),
+			isQueued: (ref: { number: number }) =>
+				fx.queued?.includes(ref.number) ?? false,
 		},
 	);
 	const withDeps = raw.map((i) => ({
@@ -214,6 +217,18 @@ describe("why an issue is held out of the frontier", () => {
 		});
 		expect(v.order).toEqual([831]);
 		expect(v.of(832).excluded).toBe("blocked by #831 (prose only)");
+	});
+
+	it("excludes an issue whose blocker closed while its cited commits are queued, not on main (#5965)", async () => {
+		const v = await verdictOf({
+			issues: [{ number: 5941 }],
+			deps: { 5941: [{ number: 5958, state: "closed" }] },
+			queued: [5958],
+		});
+		expect(v.order).toEqual([]);
+		expect(v.of(5941).excluded).toBe(
+			"blocked by #5958 (closed, its commits queued but not on main)",
+		);
 	});
 
 	it("excludes an unlabelled open issue with an open child", async () => {
