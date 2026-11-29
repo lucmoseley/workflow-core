@@ -6,7 +6,7 @@ const { parseErrorFirstLine } = require("./first-line.js");
 const { now: clockNow } = require("./clock.js");
 const { readJsonl } = require("./jsonl.js");
 const { refillPath } = require("./refill-dir.js");
-const { CITATION_REPO } = require("./exempt-markers.js");
+const { REPO_QUALIFIER } = require("./exempt-markers.js");
 const { isSameRepo } = require("./issue-ref.js");
 const {
 	UPSTREAM_CODE_REPO,
@@ -261,6 +261,7 @@ const reachableFloor = (a, ratePerDay) =>
 
 const BOUND_ROUND = { issue: 5687, round: 1 };
 const FOUNDER_ROUND_RE = /#(\d+)\s+Q(\d+)\b/g;
+const QUALIFIER_AT_END = new RegExp(`(?:${REPO_QUALIFIER})$`, "i");
 const PASS_CLAUSE_RE = /\bpass\s*=([^;]*)/i;
 const STATED_TIME_RES = [
 	/\((?:about\s+)?(\d+(?:\.\d+)?)\s+(days?|weeks?)\s+at\b/gi,
@@ -276,11 +277,9 @@ const isUpstreamRepo = (repo) =>
  * @param {string} gateRepo
  */
 function isBoundRepoRef(textBefore, gateRepo) {
-	const word = (textBefore.split(/\s/).at(-1) ?? "").replace(/^\W+/, "");
-	const named = word.split("/").slice(-2);
-	if (named.length === 2) return isUpstreamRepo(named.join("/"));
-	if (word.toLowerCase() === CITATION_REPO) return true;
-	return gateRepo === "" || isUpstreamRepo(gateRepo);
+	const named = QUALIFIER_AT_END.exec(textBefore)?.[0];
+	if (named === undefined) return gateRepo === "" || isUpstreamRepo(gateRepo);
+	return !named.includes("/") || isUpstreamRepo(named);
 }
 
 /**

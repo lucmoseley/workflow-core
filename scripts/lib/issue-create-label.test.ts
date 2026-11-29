@@ -1345,6 +1345,36 @@ describe("the check limb (#3487)", () => {
 	});
 });
 
+describe("the count-gate projection limb", () => {
+	const { recordReading } = require("./gate-projection.js");
+	const command = "echo '1 of 15 commits'";
+	let history: string;
+
+	beforeEach(() => {
+		history = fs.mkdtempSync(path.join(os.tmpdir(), "create-projection-"));
+		vi.stubEnv("WFC_GATE_HISTORY", path.join(history, "h.jsonl"));
+		for (const days of [8, 0])
+			recordReading({
+				repo: "o/adopter",
+				issue: null,
+				command,
+				reading: "1 of 15 commits",
+				at: Date.now() - days * 864e5,
+			});
+	});
+	afterEach(() => fs.rmSync(history, { recursive: true, force: true }));
+
+	const create = (basis: string) =>
+		`gh issue create --repo o/adopter --title x --label takes:implement --body-file - <<'BODY'\n**Gated on:** 15 commits — check: \`${command}\` — abandon if: it is dropped\n**Gate basis:** ${basis}\nBODY`;
+
+	it("judges the cite against the --repo the create files into", () => {
+		expect(readDenyReason(create("past workflow-core#5687 Q1"))).toContain(
+			"never at this rate",
+		);
+		expect(verdict(create("set by #5687 Q1"))).toBe("warn");
+	});
+});
+
 describe("the second-map limb (#717)", () => {
 	const create =
 		"gh issue create --title x --label takes:wayfinder --label wayfinder:map --body y";

@@ -308,7 +308,7 @@ function createWord(scan, kind, name, value) {
  * @param {string} segment
  * @param {Creation} made
  */
-function judgeBody(run, segment, { body, route }) {
+function judgeBody(run, segment, { body, route, repo }) {
 	if (body.missing)
 		denyBlank(
 			run,
@@ -329,7 +329,7 @@ function judgeBody(run, segment, { body, route }) {
 It carries ${selfReview}`,
 		);
 	judgeBasis(run, segment, body.text);
-	judgeCheck(run, segment, body.text);
+	judgeCheck(run, segment, body.text, repo);
 }
 
 /**
@@ -381,9 +381,13 @@ It carries ${refusal}`,
  * @param {Run} run
  * @param {string} segment
  * @param {string} text
+ * @param {string} repo
  */
-function judgeCheck(run, segment, text) {
-	const { refusals, warnings } = addedCheckVerdict("", text, { run: false });
+function judgeCheck(run, segment, text, repo) {
+	const { refusals, warnings } = addedCheckVerdict("", text, {
+		run: false,
+		repo: repo || undefined,
+	});
 	if (refusals.length > 0)
 		deny(
 			run.ctx,
