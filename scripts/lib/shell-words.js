@@ -1,4 +1,4 @@
-const { expansionReadings } = require("./shell-expansion.js");
+const { expansionReadings } = require("./if-clause.js");
 const { GIT_VALUED } = require("./git-options.js");
 const { decodeAnsiC } = require("./ansi-c.js");
 const { endRun, trimEndRun } = require("./trim-run.js");
@@ -651,6 +651,8 @@ function dispatchingGhCall(ws, spans) {
 	return gh && !ws.slice(1).some((w) => isHelpWord(w, spans)) ? gh : null;
 }
 
+const WORD_BREAK = "\0";
+
 /**
  * @param {string[]} ws
  * @param {string[]} spans
@@ -669,30 +671,51 @@ function possibleGhCalls(ws, spans, resolve) {
 	for (const head of [
 		...(resolved ? [[resolved]] : []),
 		...[cmd, word.text].flatMap((text) => {
-			const read = expansionReadings(text, "\0");
-			return [[read.empty], read.broken.split("\0"), [read.fallback]];
+			const read = expansionReadings(text, WORD_BREAK);
+			return [[read.empty], read.broken.split(WORD_BREAK), [read.fallback]];
 		}),
 	]) {
 		const kept = head.filter((p) => p !== "");
-		heads.set(kept.join("\0"), kept);
+		heads.set(kept.join(WORD_BREAK), kept);
 	}
 	return [...heads.values()].flatMap(
 		(head) => dispatchingGhCall([...head, ...rest], spans) ?? [],
 	);
 }
 
+const SCOPE_OPEN = `${SCOPE_MARK}(`;
+const SCOPE_CLOSE = `${SCOPE_MARK})`;
+const GLUED_SUBSTITUTION = "{_}";
+
+/** @type {WeakMap<string[], Map<number, number>>} */
+const SCOPE_ENDS = new WeakMap();
+
+/** @param {string[]} segments */
+function matchScopes(segments) {
+	/** @type {Map<number, number>} */
+	const ends = new Map();
+	/** @type {number[]} */
+	const opens = [];
+	segments.forEach((s, i) => {
+		if (s === SCOPE_OPEN) opens.push(i);
+		const open = s === SCOPE_CLOSE ? opens.pop() : undefined;
+		if (open !== undefined) ends.set(open, i);
+	});
+	return ends;
+}
+
 /** @param {string[]} segments @param {number} open */
 function scopeEnd(segments, open) {
-	let depth = 0;
-	for (let i = open; i < segments.length; i++) {
-		if (segments[i] === `${SCOPE_MARK}(`) depth++;
-		else if (segments[i] === `${SCOPE_MARK})` && --depth === 0) return i;
+	let ends = SCOPE_ENDS.get(segments);
+	if (ends === undefined) {
+		ends = matchScopes(segments);
+		SCOPE_ENDS.set(segments, ends);
 	}
-	return -1;
+	return ends.get(open) ?? -1;
 }
 
 /** @param {string} text */
-const endsInDollar = (text) =>
+const isGluedDollar = (text) =>
 	text.endsWith("$") && endRun(text.slice(0, -1), "\\").length % 2 === 0;
 
 /**
@@ -701,13 +724,15 @@ const endsInDollar = (text) =>
  * @param {number} at
  */
 function gluedCommand(segments, at) {
-	let text = segments[at] ?? "";
+	let text = segments[at];
+	if (text === undefined || segments[at - 1] === SCOPE_CLOSE) return null;
 	let i = at;
-	while (endsInDollar(text) && segments[i + 1] === `${SCOPE_MARK}(`) {
+	while (isGluedDollar(text) && segments[i + 1] === SCOPE_OPEN) {
 		const close = scopeEnd(segments, i + 1);
-		if (close < 0) break;
+		const rest = segments[close + 1];
+		if (close < 0 || rest === undefined) break;
 		i = close + 1;
-		text = `${text}{_}${segments[i] ?? ""}`;
+		text = `${text}${GLUED_SUBSTITUTION}${rest}`;
 	}
 	return i === at ? null : text;
 }

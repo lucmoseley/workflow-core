@@ -1,5 +1,4 @@
 const { escapeRe, requiredGroup } = require("./regex-group.js");
-const { expansionReadings } = require("./shell-expansion.js");
 
 /**
  * @param {string} glob
@@ -58,26 +57,146 @@ function readings(text) {
 }
 
 /**
+ * @typedef {{ empty: string, broken: string, fallback: string }} Readings
+ */
+
+const NAME = "[A-Za-z_]\\w*|[@*#?$!-]";
+const NAME_RE = new RegExp(`(?:${NAME}|[0-9])`, "y");
+const OPERAND_RE = new RegExp(`^(?:${NAME}|[0-9]+)(:?[-=+])`, "s");
+
+// guess, #5980: deeper nesting reads as running to the text's end
+const MAX_DEPTH = 8;
+
+/**
+ * #5980
+ * @param {string} text
+ * @param {string} [brk]
+ * @param {number} [depth]
+ * @returns {Readings}
+ */
+function expansionReadings(text, brk = " ", depth = 0) {
+	/** @type {Readings} */
+	const out = { empty: "", broken: "", fallback: "" };
+	let i = 0;
+	while (i < text.length) {
+		const found = expansionAt(text, i, depth);
+		if (found === null) {
+			const c = text.charAt(i);
+			out.empty += c;
+			out.broken += c;
+			out.fallback += c;
+			i++;
+			continue;
+		}
+		out.broken += brk;
+		if (found.operand !== null && depth < MAX_DEPTH)
+			out.fallback += expansionReadings(found.operand, brk, depth + 1).fallback;
+		i = found.end;
+	}
+	return out;
+}
+
+/**
+ * @param {string} text
+ * @param {number} i
+ * @param {number} depth
+ * @returns {{ end: number, operand: string | null } | null}
+ */
+function expansionAt(text, i, depth) {
+	const c = text.charAt(i);
+	if (c === "`")
+		return { end: closeAt(text, i + 1, "`", depth), operand: null };
+	if (c !== "$") return null;
+	const next = text.charAt(i + 1);
+	if (next === "(")
+		return { end: closeAt(text, i + 2, ")", depth), operand: null };
+	if (next === "{") {
+		const end = closeAt(text, i + 2, "}", depth);
+		const m = OPERAND_RE.exec(text.slice(i + 2, end - 1));
+		return {
+			end,
+			operand: m ? text.slice(i + 2 + m[0].length, end - 1) : null,
+		};
+	}
+	NAME_RE.lastIndex = i + 1;
+	const name = NAME_RE.exec(text);
+	return name ? { end: i + 1 + name[0].length, operand: null } : null;
+}
+
+/**
+ * @param {string} text
+ * @param {number} from
+ * @param {string} close
+ * @param {number} depth
+ */
+function closeAt(text, from, close, depth) {
+	if (depth >= MAX_DEPTH) return text.length;
+	const scan = { depth: 0, i: from };
+	for (; scan.i < text.length; scan.i++) {
+		const c = text.charAt(scan.i);
+		if (c === close && scan.depth === 0) return scan.i + 1;
+		if (c === "\\") scan.i++;
+		else if (close !== "`") stepInside(text, scan, close === ")", depth + 1);
+	}
+	return text.length;
+}
+
+/**
+ * @param {string} text
+ * @param {{ depth: number, i: number }} scan
+ * @param {boolean} parens
+ * @param {number} depth
+ */
+function stepInside(text, scan, parens, depth) {
+	const c = text.charAt(scan.i);
+	if (c === "'" || c === '"') {
+		scan.i = quoteEnd(text, scan.i, c);
+		return;
+	}
+	const nested = expansionAt(text, scan.i, depth);
+	if (nested !== null) scan.i = nested.end - 1;
+	else if (parens && c === "(") scan.depth++;
+	else if (parens && c === ")") scan.depth--;
+}
+
+/** @param {string} text @param {number} open @param {string} quote */
+function quoteEnd(text, open, quote) {
+	for (let i = open + 1; i < text.length; i++) {
+		const c = text.charAt(i);
+		if (c === "\\" && quote === '"') i++;
+		else if (c === quote) return i;
+	}
+	return text.length;
+}
+
+/**
  * @typedef {{ close: string, quote: string, buf: string }} Frame
- * @typedef {{ text: string, i: number, frames: Frame[], out: string[] }} Split
+ * @typedef {{ text: string, i: number, root: Frame, stack: Frame[], out: string[] }} Split
  */
 
 const SUBSTITUTION = "$@";
 
 /** @param {string} close @returns {Frame} */
-const frame = (close, buf = "") => ({ close, quote: "", buf });
+const buildFrame = (close, buf = "") => ({ close, quote: "", buf });
 
 /** @param {string} subject */
 function quotedSegments(subject) {
 	/** @type {Split} */
-	const split = { text: subject, i: 0, frames: [frame("")], out: [] };
+	const split = {
+		text: subject,
+		i: 0,
+		root: buildFrame(""),
+		stack: [],
+		out: [],
+	};
 	for (; split.i < subject.length; split.i++) stepSplit(split);
-	while (split.frames.length > 0) closeFrame(split);
+	while (split.stack.length > 0) closeFrame(split);
+	split.out.push(split.root.buf);
 	return split.out;
 }
 
 /** @param {Split} split */
-const top = (split) => /** @type {Frame} */ (split.frames.at(-1));
+const top = (split) => split.stack.at(-1) ?? split.root;
 
 /** @param {Split} split */
 function stepSplit(split) {
@@ -90,11 +209,11 @@ function stepSplit(split) {
 		split.i++;
 	} else if (text.startsWith("$(", i)) {
 		f.buf += SUBSTITUTION;
-		split.frames.push(frame(")"));
+		split.stack.push(buildFrame(")"));
 		split.i++;
 	} else if (c === "`") stepBacktick(split, f);
 	else if (text.startsWith("${", i)) {
-		split.frames.push(frame("}", "${"));
+		split.stack.push(buildFrame("}", "${"));
 		split.i++;
 	} else if (f.quote === '"') {
 		f.buf += c;
@@ -116,7 +235,7 @@ function stepSingle(split, f, c) {
 function stepBacktick(split, f) {
 	if (f.close === "`" && f.quote === "") return closeFrame(split);
 	f.buf += SUBSTITUTION;
-	split.frames.push(frame("`"));
+	split.stack.push(buildFrame("`"));
 }
 
 /** @param {Split} split @param {Frame} f @param {string} c */
@@ -132,7 +251,7 @@ function stepBare(split, f, c) {
 	if (c === ")" && f.close === ")") closeFrame(split);
 	else if (c === "(") {
 		cut(split, f);
-		split.frames.push(frame(")"));
+		split.stack.push(buildFrame(")"));
 	} else if (text.startsWith("&&", i) || text.startsWith("||", i)) {
 		cut(split, f);
 		split.i++;
@@ -154,9 +273,9 @@ function openQuote(split, f, c) {
 
 /** @param {Split} split */
 function closeFrame(split) {
-	const f = /** @type {Frame} */ (split.frames.pop());
-	const parent = split.frames.at(-1);
-	if (f.close === "}" && parent) parent.buf += f.buf;
+	const f = split.stack.pop();
+	if (f === undefined) return;
+	if (f.close === "}") top(split).buf += f.buf;
 	else split.out.push(f.buf);
 }
 
@@ -196,4 +315,9 @@ function clausesAdmit(clauses, tool, subject) {
 	return own.some((re) => texts.some((t) => re.test(t)));
 }
 
-module.exports = { clausesAdmit, globToRegExp, parseIfClause };
+module.exports = {
+	expansionReadings,
+	clausesAdmit,
+	globToRegExp,
+	parseIfClause,
+};

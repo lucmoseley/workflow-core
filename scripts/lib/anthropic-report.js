@@ -72,7 +72,11 @@ function decide(command, ctx) {
 		exported: "",
 		unsettled: false,
 	};
-	const verdict = walkVerdict(run.parsed, (cmd) => judge(run, cmd), ctx);
+	const verdict = walkVerdict(
+		run.parsed,
+		(cmd) => judge(run, cmd, run.parsed.segments),
+		ctx,
+	);
 	if (verdict === undefined && run.unsettled) ctx.log(UNSETTLED);
 	return verdict ?? null;
 }
@@ -126,7 +130,7 @@ function urlRepo(word) {
  * @param {Command} cmd
  * @param {string[]} segments
  */
-function judge(run, cmd, segments = run.parsed.segments) {
+function judge(run, cmd, segments) {
 	if (cmd.words[0] === "export") noteExport(run, cmd.words);
 	for (const { words, wrapperWords, dirs } of cmd.runs()) {
 		for (const gh of possibleGhCalls(words, run.parsed.spans, cmd.resolveWord))

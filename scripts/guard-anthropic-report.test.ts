@@ -142,6 +142,32 @@ describe("a command word an assigned name, default or substitution builds (#5980
 		expect(emission(command).permissionDecision).toBe("deny");
 	});
 
+	it("refuses an assigned word naming the repo in another case", () => {
+		expect(
+			emission("x=gh; $x -R Anthropics/claude-code issue create")
+				.permissionDecision,
+		).toBe("deny");
+	});
+
+	it("logs an assigned word whose repo is built by expansion as allowed unchecked", () => {
+		expect(
+			emission(
+				`x=gh; a=anthro; $x -R ${param("a")}pics/claude-code issue create`,
+			),
+		).toBeNull();
+		expect(readFailOpenRecords(config, dir).map((r) => r[2])).toEqual([
+			"could not read the --repo of a gh issue create — allowed unchecked for an Anthropic repo",
+		]);
+	});
+
+	it("refuses an assigned word whose repo is GH_REPO in the hook's environment", () => {
+		expect(
+			emission("x=gh; $x issue create", {
+				env: { GH_REPO: "anthropics/claude-code" },
+			}).permissionDecision,
+		).toBe("deny");
+	});
+
 	it("still passes a read, and a word that settles as some other command", () => {
 		expect(
 			emission("g$(true)h issue view 5 --repo anthropics/claude-code"),

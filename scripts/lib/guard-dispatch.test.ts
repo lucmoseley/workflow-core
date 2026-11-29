@@ -1002,7 +1002,7 @@ describe("the manifest", () => {
 			"guard-rm-unchecked": ["Bash(*rm *)"],
 			"guard-npm-install": ["Bash(*npm *)", "Bash(*npx *)"],
 			"guard-pip-install": ["Bash(*pip*)", "Bash(*uv *)", "Bash(*uvx*)"],
-			"guard-anthropic-report": ["Bash(*gh *)"],
+			"guard-anthropic-report": ["Bash(*gh *)", "Bash(*$*)", "Bash(*`*)"],
 			"guard-cpu-load": [
 				"Bash(*yes*)",
 				"Bash(*stress*)",

@@ -85,14 +85,23 @@ describe("clausesAdmit", () => {
 		['echo "$(FOO="a;b" "gh" issue close 5)"', true],
 		['echo `FOO="a;b" "gh" issue close 5`', true],
 		['FOO="a;b" "git" status', false],
+	])(
+		"reads a command whole past a quoted separator in its prefix (#5979): %j",
+		(command, admitted) => {
+			expect(clausesAdmit(["Bash(gh *)"], "Bash", command)).toBe(admitted);
+		},
+	);
+
+	it.each([
 		['# it\'s a note\nFOO="a;b" "gh" issue close 5', true],
 		['FOO="a;b" BAR=$(true) "gh" issue close 5', true],
 		['FOO="a;b" BAR=`true` "gh" issue close 5', true],
 		[`A=${param("x:-a;b")} "gh" issue close 5`, true],
 		['FOO=$(echo "a;b") "gh" issue close 5', true],
 		['echo \'#\' && FOO="a;b" "gh" issue close 5', true],
+		['# "gh" issue close 5', false],
 	])(
-		"reads a command whole past a quoted separator in its prefix (#5979): %j",
+		"reads a command past a comment, or a substitution or braced parameter in its prefix (#5980): %j",
 		(command, admitted) => {
 			expect(clausesAdmit(["Bash(gh *)"], "Bash", command)).toBe(admitted);
 		},
@@ -102,17 +111,51 @@ describe("clausesAdmit", () => {
 		[`g${param("x")}h -R a/b issue create`, true],
 		["gh$IFS-R a/b issue create", true],
 		['g"$x"h -R a/b issue create', true],
+		["$EDITOR issue create", false],
+	])(
+		"reads a parameter expansion as empty and as a word break (#5979): %j",
+		(command, admitted) => {
+			expect(clausesAdmit(["Bash(*gh *)"], "Bash", command)).toBe(admitted);
+		},
+	);
+
+	it.each([
 		[`${param("x:-gh")} -R a/b issue create`, true],
 		[`g${param(`x:-${param("y")}`)}h -R a/b issue create`, true],
 		[`g${param('x-"}"')}h -R a/b issue create`, true],
 		["g$(true)h -R a/b issue create", true],
 		["g`true`h -R a/b issue create", true],
-		["$EDITOR issue create", false],
 		[`${param("x:-vi")} issue create`, false],
 	])(
-		"reads a parameter expansion as empty and as a word break (#5979): %j",
+		"reads a default as its operand, and a nested brace or substitution as one expansion (#5980): %j",
 		(command, admitted) => {
 			expect(clausesAdmit(["Bash(*gh *)"], "Bash", command)).toBe(admitted);
+		},
+	);
+
+	it.each([
+		[
+			"nested defaults",
+			`echo ${`${param("a:-")}`.repeat(2000)}${"}".repeat(2000)}`,
+		],
+		["unclosed substitutions", `echo ${"a$(".repeat(3000)}`],
+		["unclosed braces", `echo ${"${".repeat(3000)}`],
+		["backticks", `echo ${"`".repeat(4001)}`],
+	])(
+		"reads %s without overflow or a super-linear scan (#5980)",
+		(_, subject) => {
+			const r = spawnSync(
+				process.execPath,
+				[
+					"-e",
+					`require(${JSON.stringify(require.resolve("./if-clause.js"))}).clausesAdmit(["Bash(gh *)"], "Bash", process.argv[1])`,
+					subject,
+				],
+				// guess, far above a linear read and below the quadratic one #5980's review measured, #2188
+				{ timeout: 10_000 },
+			);
+			expect(r.signal).toBeNull();
+			expect(r.status).toBe(0);
 		},
 	);
 
