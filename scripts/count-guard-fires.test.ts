@@ -14,7 +14,12 @@ const {
 const { readRunningHooks } = require("./lib/core-hooks.js");
 // code-edges loads: ../self-plugin/hooks/hooks.json
 // code-edges loads: ../hooks/hooks.json
-const { rows, scan, parseSince } = require("./count-guard-fires.js");
+const {
+	CORE_ONLY_HOOKS,
+	rows,
+	scan,
+	parseSince,
+} = require("./count-guard-fires.js");
 
 const ROOT = path.resolve(__dirname, "..");
 const needles = JSON.parse(
@@ -43,6 +48,17 @@ describe("the guard set is derived from the core's registration", () => {
 
 	it("registers no entry for a hook the core does not run", () => {
 		expect(registryDrift(needles, settings).stale).toEqual([]);
+	});
+
+	it("lists as core-only every keyed hook the shipped plugin does not register (#5999)", () => {
+		const shipped = {
+			hooks: JSON.parse(
+				fs.readFileSync(path.join(ROOT, "hooks", "hooks.json"), "utf8"),
+			).hooks,
+		};
+		expect(registryDrift(needles, shipped).stale.sort()).toEqual(
+			[...CORE_ONLY_HOOKS].sort(),
+		);
 	});
 
 	it("names a hook wired with no entry, rather than counting it as zero", () => {
@@ -350,7 +366,7 @@ describe("the CLI, run as a command", () => {
 			expect(out).toContain("1         1  2026-08-17  guard-dispatch.js");
 		});
 
-		it("reads the core's self-plugin hooks missing here as no drift", () => {
+		it("reads the core's self-plugin hooks missing here as no drift, unlike a stale host key (#5999)", () => {
 			const { err, code } = run(["--dir", corpus], host);
 			expect(code).toBe(0);
 			expect(err).not.toContain("self-plugin-canary.sh has an entry");
