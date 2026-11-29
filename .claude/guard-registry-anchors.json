@@ -46,7 +46,7 @@
 	"scripts/concision-backstop.sh": "609dc7a1f994a4e4",
 	"scripts/cutover-main-checkout.js": "8db32d890e441f59",
 	"scripts/guard-automode-refusal.js": "7316e0d4c9a326b6",
-	"scripts/guard-dispatch.js": "fba87265f3b10844",
+	"scripts/guard-dispatch.js": "b5547c66d2f777ca",
 	"scripts/guard-exhausted-map.js": "ff442a18e688babf",
 	"scripts/guard-failed-call-rules.js": "e2041193e9d3da39",
 	"scripts/guard-held-ticket.js": "36d53852c0a1fdf5",
