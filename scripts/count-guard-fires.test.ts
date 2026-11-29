@@ -350,6 +350,13 @@ describe("the CLI, run as a command", () => {
 			expect(out).toContain("1         1  2026-08-17  guard-dispatch.js");
 		});
 
+		it("reads the core's self-plugin hooks missing here as no drift", () => {
+			const { err, code } = run(["--dir", corpus], host);
+			expect(code).toBe(0);
+			expect(err).not.toContain("self-plugin-canary.sh has an entry");
+			expect(err).not.toContain("write-self-plugin-marker.sh has an entry");
+		});
+
 		it("names the file an unkeyed hook is registered in", () => {
 			const { err, code } = run(["--dir", corpus], host);
 			expect(code).toBe(0);

@@ -21,6 +21,8 @@ const {
 	sessionKeyFor,
 } = require("./lib/guard-fires");
 const {
+	CANARY_COMMAND,
+	MARKER_WRITER,
 	readHostHookSources,
 	mergeHooks,
 	pluginHooksFile,
@@ -43,6 +45,10 @@ const CORE = path.join(__dirname, "..");
 const PLUGIN_HOOKS = pluginHooksFile(CORE);
 const CORE_IS_HOST = fs.realpathSync(CORE) === hostRoot();
 const HOST_NEEDLES = hostNeedlesFile(hostRoot());
+// #5999
+const CORE_ONLY = CORE_IS_HOST
+	? []
+	: [path.basename(CANARY_COMMAND), MARKER_WRITER];
 
 /**
  * @param {string} text
@@ -532,7 +538,7 @@ function warnDrift(drift, origins, hostKeys) {
 			`⚠ ${key} is registered in ${from.join(" and ")} with no entry in ${home} — it is not counted at all, and its absence below is not a zero.\n`,
 		);
 	}
-	for (const key of drift.stale)
+	for (const key of drift.stale.filter((k) => !CORE_ONLY.includes(k)))
 		writeFd(
 			2,
 			`⚠ ${key} has an entry in ${hostKeys.includes(key) ? HOST_NEEDLES : CORE_NEEDLES} but no hook file here registers it — its needles are scanned for nothing. Remove the entry, or register the hook.\n`,
