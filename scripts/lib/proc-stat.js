@@ -1,4 +1,4 @@
-const fs = require("node:fs");
+const { readText } = require("./file-read.js");
 const { procRoot } = require("./proc-root.js");
 
 // https://man7.org/linux/man-pages/man5/proc_pid_stat.5.html
@@ -26,11 +26,8 @@ function parseStatFields(stat) {
  * @returns {string[] | null}
  */
 function readStatFields(pid, proc = procRoot()) {
-	try {
-		return parseStatFields(fs.readFileSync(`${proc}/${pid}/stat`, "utf8"));
-	} catch {
-		return null;
-	}
+	const read = readText(`${proc}/${pid}/stat`);
+	return read.state === "read" ? parseStatFields(read.data) : null;
 }
 
 /**

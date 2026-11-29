@@ -77,14 +77,10 @@ function readProcTable(root) {
  * @param {number} pid
  */
 function readStartTicks(root, pid) {
-	try {
-		const parsed = parseStat(
-			fs.readFileSync(path.join(root, String(pid), "stat"), "utf8"),
-		);
-		return parsed && parsed.state !== "Z" ? parsed.startTicks : null;
-	} catch {
-		return null;
-	}
+	const read = readText(path.join(root, String(pid), "stat"));
+	if (read.state !== "read") return null;
+	const parsed = parseStat(read.data);
+	return parsed && parsed.state !== "Z" ? parsed.startTicks : null;
 }
 
 /**
@@ -99,14 +95,10 @@ function readArgv(pid, root = "/proc") {
 
 /** @param {string} root */
 function readUptime(root) {
-	try {
-		const s = Number.parseFloat(
-			fs.readFileSync(path.join(root, "uptime"), "utf8"),
-		);
-		return Number.isFinite(s) ? s : null;
-	} catch {
-		return null;
-	}
+	const read = readText(path.join(root, "uptime"));
+	if (read.state !== "read") return null;
+	const s = Number.parseFloat(read.data);
+	return Number.isFinite(s) ? s : null;
 }
 
 /**
