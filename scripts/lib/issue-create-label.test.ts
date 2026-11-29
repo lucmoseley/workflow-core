@@ -1370,10 +1370,13 @@ describe("the count-gate projection limb", () => {
 	const create = (basis: string) =>
 		`gh issue create --repo o/adopter --title x --label takes:implement --body-file - <<'BODY'\n**Gated on:** 15 commits — check: \`${command}\` — abandon if: it is dropped\n**Gate basis:** ${basis}\nBODY`;
 
-	it("judges the cite against the --repo the create files into", () => {
+	it("refuses workflow-core's bound cite on a create into an adopter", () => {
 		expect(readDenyReason(create("past workflow-core#5687 Q1"))).toContain(
 			"never at this rate",
 		);
+	});
+
+	it("reads a bare #5687 Q1 as the --repo adopter's own founder round", () => {
 		expect(verdict(create("set by #5687 Q1"))).toBe("warn");
 	});
 });

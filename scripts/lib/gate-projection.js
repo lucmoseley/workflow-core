@@ -261,6 +261,7 @@ const reachableFloor = (a, ratePerDay) =>
 
 const BOUND_ROUND = { issue: 5687, round: 1 };
 const FOUNDER_ROUND_RE = /#(\d+)\s+Q(\d+)\b/g;
+const GITHUB_SLUG_MAX = 140;
 const QUALIFIER_AT_END = new RegExp(`(?:${REPO_QUALIFIER})$`, "i");
 const PASS_CLAUSE_RE = /\bpass\s*=([^;]*)/i;
 const STATED_TIME_RES = [
@@ -277,7 +278,7 @@ const isUpstreamRepo = (repo) =>
  * @param {string} gateRepo
  */
 function isBoundRepoRef(textBefore, gateRepo) {
-	const named = QUALIFIER_AT_END.exec(textBefore)?.[0];
+	const named = QUALIFIER_AT_END.exec(textBefore.slice(-GITHUB_SLUG_MAX))?.[0];
 	if (named === undefined) return gateRepo === "" || isUpstreamRepo(gateRepo);
 	return !named.includes("/") || isUpstreamRepo(named);
 }
