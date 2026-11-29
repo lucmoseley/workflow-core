@@ -26,6 +26,8 @@ finding). Paraphrase counts, not just a verbatim repetition.
     that Claude *does* do work on carries no `m`; it does not carry `"—"`.
   - Leg-scoped: `m:[["<step>","max"]]` — only the departing legs are named; a
     leg with no entry runs the default.
+
+  `validate.js` warns on an unrecognised `m` code.
 - `mn` — one-line model-note. **Its subject is the `m` choice and the execution
   surface, and nothing else.** A **builder guardrail is not that subject however
   execution-flavoured it reads** — "pull the vendor's current API reference

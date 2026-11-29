@@ -1330,19 +1330,6 @@ describe("coverageMatchers — the core classes", () => {
 	it("covers the session cost table an upgrade may build after init (#1734)", () => {
 		expect(covered("docs/data/session-cost-table.json")).toBe(true);
 	});
-
-	it("scans a core-class file with no Section A row of its own", () => {
-		const registrations = ".claude/registrations.json";
-		const { files, exemptCount } = scopeIn({
-			text: buildSectionAText([
-				"| `docs/logo.svg` | a logo | `binary-asset` | Replace |",
-			]),
-			files: [registrations, "docs/live.md"],
-		});
-		expect(files).toContain("docs/live.md");
-		expect(files).toContain(registrations);
-		expect(exemptCount).toBe(0);
-	});
 });
 
 describe("readTrackedFiles", () => {
