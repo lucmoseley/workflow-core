@@ -396,12 +396,27 @@
 	},
 	{
 		"verdict": "pass",
-		"reason": "passes accepting terms, which terms carries now bare accept counts for nothing (#5974)",
+		"reason": "passes accepting terms, a list act (#5974)",
 		"body": "**Outside Claude Code:** accept the terms.\n\n**Close when:** the founder records the outcome here."
 	},
 	{
 		"verdict": "pass",
 		"reason": "passes the refused-act wording naming Claude Code's permission check, with a two-item Tried: list, unchanged by the gate (#5974)",
 		"body": "**Outside Claude Code:** an act Claude Code's automatic permission check refused — the writes to the mantahostels tracker.\n\n**Tried:**\n- `gh issue edit 12 --add-label x`: refused as a write to another repo\n- `gh api` on the same issue: refused the same way\n\n**Close when:** the founder records the outcome here."
+	},
+	{
+		"verdict": "REFUSED-UNTRIED",
+		"reason": "refuses a Claude Code consent gate named in the plural, the trust prompts on two seats (#5975 review)",
+		"body": "**Outside Claude Code:** accept the trust prompts on the two seats the refill loop launches from.\n\n**Close when:** the founder records the outcome here."
+	},
+	{
+		"verdict": "REFUSED-UNTRIED",
+		"reason": "refuses a Claude Code launch under CLAUDE_CONFIG_DIR, its first-run trust prompt the act, with no Tried: list (#5974)",
+		"body": "**Outside Claude Code:** launch `CLAUDE_CONFIG_DIR=~/.claude3 claude` once in the watch-digest folder.\n\n**Close when:** the founder records the outcome here."
+	},
+	{
+		"verdict": "pass",
+		"reason": "passes a Claude Code consent gate beside another list act, since the gate is not its only founder act (#5975 review)",
+		"body": "**Outside Claude Code:** pay the seat invoice, then accept the trust prompt.\n\n**Close when:** the founder records the outcome here."
 	}
 ]

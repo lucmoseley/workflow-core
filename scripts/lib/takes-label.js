@@ -103,7 +103,7 @@ const OBSERVE_WORD = new RegExp(
 const SESSION_SURFACE =
 	/(?<![a-z0-9])(agents? view|wc[1-3]|sessions?|terminals?|desktop app(?:lication)?s?)(?![a-z0-9])/i;
 const CLAUDE_CODE_GATE =
-	/(?<![a-z0-9_])(?:trust (?:prompt|dialog)|workspace[- ]trust|trust (?:the|this) (?:folder|files|workspace)|permission prompt|claude_config_dir)(?![a-z0-9_])/i;
+	/(?<![a-z0-9_])(?:trust\s+(?:prompts?|dialogs?)|workspace[- ]trust|trust\s+(?:the|this)\s+(?:folder|files|workspace)|permission\s+prompts?|claude_config_dir)(?![a-z0-9_])/i;
 const SCREEN_DOABLE =
 	/^(?:send|email|e-mail|message|messaging|reply|replied|replies|post|submit|form|call|phone|phoning|refused)/i;
 
@@ -190,22 +190,23 @@ function outsideLineFault(body) {
  * @returns {"SURFACE-UNTRIED"|"NOT-A-FOUNDER-ACT"|"OBSERVE-ONLY"|"REFUSED-UNTRIED"|null}
  */
 function actFault(act, tried) {
-	if (CLAUDE_CODE_GATE.test(act))
-		return tried < TRIED_MIN_ROUTES ? "REFUSED-UNTRIED" : null;
-	return actWordFault(act, tried);
-}
-
-/**
- * @param {string} act
- * @param {number} tried
- * @returns {"SURFACE-UNTRIED"|"NOT-A-FOUNDER-ACT"|"OBSERVE-ONLY"|"REFUSED-UNTRIED"|null}
- */
-function actWordFault(act, tried) {
 	const words = [
 		...act
 			.replace(new RegExp(SESSION_SURFACE.source, "gi"), " ")
 			.matchAll(FOUNDER_ACT_WORD),
 	].map((m) => m[0]);
+	if (CLAUDE_CODE_GATE.test(act) && words.every((w) => REFUSED_WORD.test(w)))
+		return tried < TRIED_MIN_ROUTES ? "REFUSED-UNTRIED" : null;
+	return actWordFault(act, tried, words);
+}
+
+/**
+ * @param {string} act
+ * @param {number} tried
+ * @param {string[]} words
+ * @returns {"SURFACE-UNTRIED"|"NOT-A-FOUNDER-ACT"|"OBSERVE-ONLY"|"REFUSED-UNTRIED"|null}
+ */
+function actWordFault(act, tried, words) {
 	const observeOnly = OBSERVE_WORD.test(act) && !FOUNDER_DEED_WORD.test(act);
 	if (SESSION_SURFACE.test(act) && words.every((w) => SCREEN_DOABLE.test(w))) {
 		if (tried < TRIED_MIN_ROUTES) return "SURFACE-UNTRIED";
