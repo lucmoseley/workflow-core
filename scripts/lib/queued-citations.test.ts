@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-const { readQueuedCitations } = createRequire(__filename)(
+const { isQueuedFrom, readQueuedCitations } = createRequire(__filename)(
 	"./queued-citations.js",
 );
 
@@ -16,8 +16,12 @@ let work: string;
 let reader: string;
 
 const gitIn = (cwd: string, ...args: string[]) =>
+	gitWith(cwd, process.env, args);
+
+const gitWith = (cwd: string, env: NodeJS.ProcessEnv, args: string[]) =>
 	execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...args], {
 		cwd,
+		env,
 		encoding: "utf8",
 	}).trim();
 
@@ -27,11 +31,7 @@ const commit = (message: string, date?: string) => {
 	const env = date
 		? { ...process.env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date }
 		: process.env;
-	execFileSync(
-		"git",
-		["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", message],
-		{ cwd: work, env },
-	);
+	gitWith(work, env, ["commit", "-qm", message]);
 	return gitIn(work, "rev-parse", "HEAD");
 };
 
@@ -115,5 +115,35 @@ describe("readQueuedCitations (#5965)", () => {
 		gitIn(reader, "remote", "set-url", "origin", path.join(base, "gone.git"));
 		const r = readQueuedCitations(reader);
 		expect(r.ok).toBe(false);
+	});
+});
+
+describe("isQueuedFrom (#5965)", () => {
+	const own = "me/served";
+
+	it("holds this repo's queued issues alone", () => {
+		const isQueued = isQueuedFrom(
+			{ ok: true, issues: new Set([7]) },
+			own,
+			() => {
+				throw new Error("no warning owed");
+			},
+		);
+		expect(isQueued({ repo: own, number: 7 })).toBe(true);
+		expect(isQueued({ repo: own, number: 8 })).toBe(false);
+		expect(isQueued({ repo: "o/y", number: 7 })).toBe(false);
+	});
+
+	it("warns on an unread queue and holds nothing", () => {
+		const lines: string[] = [];
+		const isQueued = isQueuedFrom(
+			{ ok: false, why: "HTTP 502" },
+			own,
+			(l: string) => lines.push(l),
+		);
+		expect(isQueued({ repo: own, number: 7 })).toBe(false);
+		expect(lines).toEqual([
+			"WARNING: could not read the queue refs (HTTP 502); a closed blocker whose commits are queued but not on main counts as cleared this run.\n",
+		]);
 	});
 });

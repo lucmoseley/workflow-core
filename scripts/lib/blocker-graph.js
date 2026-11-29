@@ -15,9 +15,10 @@ const { judgeProseRefs, proseRefsOf } = require("./prose-blockers.js");
  * @property {(ref: IssueRef) => Promise<IssueRead>} issue
  * @property {(ref: IssueRef) => Promise<EdgesRead>} subIssues
  * @property {<T, R>(items: T[], fn: (item: T) => Promise<R>) => Promise<R[]>} each
- * @property {(ref: IssueRef) => boolean} queued #5965
+ * @property {(ref: IssueRef) => boolean} isQueued
  */
 /** @typedef {"native" | "prose" | "queued"} BlockerVia */
+/** @typedef {{label: string, via: BlockerVia}} BlockerRow */
 /**
  * @typedef {object} Node
  * @property {IssueRef} ref
@@ -42,12 +43,12 @@ const inRepo = (ref, home) => ({
 
 /**
  * @param {boolean} open
- * @param {BlockerVia} as
+ * @param {BlockerVia} openVia
  * @param {boolean} queued
  * @returns {BlockerVia|null}
  */
-function holdingVia(open, as, queued) {
-	if (open) return as;
+function holdingVia(open, openVia, queued) {
+	if (open) return openVia;
 	return queued ? "queued" : null;
 }
 
@@ -97,7 +98,7 @@ async function blockerGraph(served, ownRepo, read) {
 			const k = refKey(b);
 			named.add(k);
 			if (!isServed(b)) known.set(k, { ...e, ...b });
-			const via = holdingVia(e.state === "open", "native", read.queued(b));
+			const via = holdingVia(e.state === "open", "native", read.isQueued(b));
 			if (via) out.push({ key: k, ref: b, via });
 		}
 		const prose = proseRefsOf(body).map((r) => inRepo(r, ref.repo));
@@ -110,7 +111,7 @@ async function blockerGraph(served, ownRepo, read) {
 		const closed = new Set(judged.closed.map(refKey));
 		for (const r of prose) {
 			const k = refKey(r);
-			const via = holdingVia(!closed.has(k), "prose", read.queued(r));
+			const via = holdingVia(!closed.has(k), "prose", read.isQueued(r));
 			if (via && !named.has(k)) out.push({ key: k, ref: r, via });
 		}
 		return { blockers: out, prose: judged };
@@ -441,7 +442,7 @@ const servedNode = (graph, n) =>
 /**
  * @param {Graph} graph
  * @param {number} n
- * @returns {{label: string, via: BlockerVia}[]}
+ * @returns {BlockerRow[]}
  */
 function openBlockersOf(graph, n) {
 	const node = servedNode(graph, n);

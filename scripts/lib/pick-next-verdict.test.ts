@@ -95,7 +95,7 @@ async function verdictOf(fx: Fx) {
 					: { ok: true, edges: [] },
 			each: <T, R>(items: T[], fn: (item: T) => Promise<R>) =>
 				Promise.all(items.map(fn)),
-			queued: (ref: { number: number }) =>
+			isQueued: (ref: { number: number }) =>
 				fx.queued?.includes(ref.number) ?? false,
 		},
 	);

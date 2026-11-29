@@ -87,7 +87,7 @@ const graphOf = (
 		},
 		each: <T, R>(items: T[], fn: (item: T) => Promise<R>) =>
 			Promise.all(items.map(fn)),
-		queued: (ref: { repo: string; number: number }) =>
+		isQueued: (ref: { repo: string; number: number }) =>
 			fake.queued?.includes(`${ref.repo}#${ref.number}`) ?? false,
 	};
 	return blockerGraph(

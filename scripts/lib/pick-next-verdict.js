@@ -36,7 +36,7 @@ const { URGENT_LABEL } = require("./urgent-label.js");
  * @property {import("./blocker-graph").Edge[]} [blockedBy]
  * @property {unknown} [depsUnknown]
  * @property {ReturnType<typeof blockerGraph.proseOf> & {unparsed: ReturnType<typeof import("./prose-blockers.js").unparsedBlockersOf>}} [proseBlocked]
- * @property {{label: string, via: import("./blocker-graph.js").BlockerVia}[]} [openBlockers]
+ * @property {import("./blocker-graph.js").BlockerRow[]} [openBlockers]
  * @property {number} [reach]
  * @property {ReturnType<typeof labelAge>|null} [urgency]
  * @property {import("./blocker-graph").Via|null} [urgentVia]
@@ -209,7 +209,7 @@ const TO_SPEC_LABEL = takesLabel("to-spec");
 /**
  * @param {DepsResolved} i
  * @param {EnrichContext} ctx
- * @param {{openBlockers: {label: string, via: import("./blocker-graph.js").BlockerVia}[], dispatchReason: string|null, resolved: ReturnType<typeof resolveGate>}} facts
+ * @param {{openBlockers: import("./blocker-graph.js").BlockerRow[], dispatchReason: string|null, resolved: ReturnType<typeof resolveGate>}} facts
  * @returns {{category: ExclusionCategory, text: string}|null}
  */
 function exclusionOf(i, ctx, facts) {

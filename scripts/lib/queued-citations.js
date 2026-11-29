@@ -1,4 +1,5 @@
 const { caught } = require("./caught.js");
+const { isInOtherRepo } = require("./issue-ref.js");
 const { citedIssues } = require("./cited-issues.js");
 const { execGit } = require("./git.js");
 const { QUEUE_HEADS, REMOTE, VERIFIED_BRANCH } = require("./landing-refs.js");
@@ -12,12 +13,11 @@ const QUEUE_READ_TIMEOUT_MS = 60 * 1000;
 const MAIN_HEAD = `refs/heads/${VERIFIED_BRANCH}`;
 const RECORD = "\x1e";
 
-// #5965
 /**
  * @param {Git} git
  * @returns {Set<number>}
  */
-function queuedCitationsOf(git) {
+function readCitedThrough(git) {
 	const heads = git(["ls-remote", REMOTE, MAIN_HEAD, `${QUEUE_HEADS}*`])
 		.split("\n")
 		.map((line) => line.split("\t"))
@@ -78,11 +78,31 @@ function readQueuedCitations(root) {
 				timeout: QUEUE_READ_TIMEOUT_MS,
 			}),
 		);
-	try {
-		return { ok: true, issues: queuedCitationsOf(git) };
-	} catch (e) {
-		return { ok: false, why: caught(e).message };
-	}
+	/** @returns {QueuedRead} */
+	const once = () => {
+		try {
+			return { ok: true, issues: readCitedThrough(git) };
+		} catch (e) {
+			return { ok: false, why: caught(e).message };
+		}
+	};
+	const first = once();
+	return first.ok ? first : once();
 }
 
-module.exports = { readQueuedCitations };
+/**
+ * @param {QueuedRead} read
+ * @param {string|null} ownRepo
+ * @param {(line: string) => void} warn
+ * @returns {(ref: import("./issue-ref.js").IssueRef) => boolean}
+ */
+function isQueuedFrom(read, ownRepo, warn) {
+	if (read.ok)
+		return (ref) => !isInOtherRepo(ref, ownRepo) && read.issues.has(ref.number);
+	warn(
+		`WARNING: could not read the queue refs (${read.why}); a closed blocker whose commits are queued but not on main counts as cleared this run.\n`,
+	);
+	return () => false;
+}
+
+module.exports = { isQueuedFrom, readQueuedCitations };

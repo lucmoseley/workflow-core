@@ -66,7 +66,10 @@ const { resolveGoal } = require("./lib/goal-set.js");
 const { goalRefRepo } = require("./lib/goal-ref-repo.js");
 const { buildGoalRefusal, parseGoalForm } = require("./lib/refill-goal.js");
 const { snapshotFile } = require("./lib/pick-next-snapshot.js");
-const { readQueuedCitations } = require("./lib/queued-citations.js");
+const {
+	isQueuedFrom,
+	readQueuedCitations,
+} = require("./lib/queued-citations.js");
 const {
 	dispatchableFloorOf,
 	noCommandOf,
@@ -1850,18 +1853,12 @@ const ownRepoOf = (issues) => issues.find((i) => i.repo)?.repo ?? listRepo();
  * @param {string|null} ownRepo
  * @returns {(ref: import("./lib/issue-ref").IssueRef) => boolean}
  */
-function queuedIn(ownRepo) {
-	if (REPO !== REPO_DEFAULT) return () => false;
-	const read = readQueuedCitations(REPO_ROOT);
-	if (!read.ok) {
-		writeFd(
-			2,
-			`WARNING: could not read the queue refs (${read.why}); a closed blocker whose commits are queued but not on main counts as cleared this run.\n`,
-		);
-		return () => false;
-	}
-	return (ref) => !isInOtherRepo(ref, ownRepo) && read.issues.has(ref.number);
-}
+const readIsQueued = (ownRepo) =>
+	REPO === REPO_DEFAULT
+		? isQueuedFrom(readQueuedCitations(REPO_ROOT), ownRepo, (line) =>
+				writeFd(2, line),
+			)
+		: () => false;
 
 /**
  * @param {Enriching[]} issues
@@ -1902,7 +1899,7 @@ async function resolveBlockers(issues, byNumber) {
 			issue: readIssueIn,
 			subIssues: readSubIssuesOf,
 			each: (items, fn) => mapLimit(items, ISSUE_READ_CONCURRENCY, fn),
-			queued: queuedIn(ownRepo),
+			isQueued: readIsQueued(ownRepo),
 		},
 	);
 
