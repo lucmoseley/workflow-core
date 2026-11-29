@@ -603,14 +603,15 @@ def analyse(args):
     pooled = summarise(working)
     print("\n## every repo pooled — one working session's draw (MB)")
     print_summary("working_total", pooled)
-    if pooled["skew"] is None:
+    if pooled["sd"] is None:
         return
+    skew = pooled["skew"] or 0
     print(
         f"\n## the aggregate check — live sessions summed per sample instant against "
         f"N × {pooled['mean']:,.0f} + {DRAW_Z} × {pooled['sd']:,.0f} × √N "
-        f"+ {skew_shift(pooled['sd'], pooled['skew']):,.0f} for skewness {pooled['skew']:.2f} (MB)"
+        f"+ {skew_shift(pooled['sd'], skew):,.0f} for skewness {skew:.2f} (MB)"
     )
-    for r in aggregate_rows(session_rows, pooled["mean"], pooled["sd"], pooled["skew"]):
+    for r in aggregate_rows(session_rows, pooled["mean"], pooled["sd"], skew):
         print(
             f"  N {r['sessions']:3}  ticks {r['ticks']:5}  measured p95 {mb_text(r['p95'])}  "
             f"model {mb_text(r['model'])}"

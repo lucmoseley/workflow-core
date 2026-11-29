@@ -243,6 +243,26 @@ describe("the skew term (#5967)", () => {
 		expect(shift).toBeCloseTo(161.7, 1);
 	});
 
+	it("sums the live sessions' moments with k launches' of another skew", () => {
+		const symmetric = { ...pooled, sigmaMb: 100, skew: 0 };
+		const f = measured(roomy, one, {
+			live: buildLive([symmetric]),
+			host: pooled,
+		});
+		const k = f.byMemory;
+		const variance = 100 ** 2 + k * 378 ** 2;
+		const third = k * 1.61 * 378 ** 3;
+		expect(k).toBeGreaterThan(0);
+		expect(f.needAtMb).toBe(
+			Math.ceil(
+				658 +
+					k * 658 +
+					1.645 * Math.sqrt(variance) +
+					(((1.645 ** 2 - 1) / 6) * third) / variance,
+			),
+		);
+	});
+
 	it("adds nothing where nothing is drawn", () => {
 		expect(skewShiftMb(0, 0)).toBe(0);
 	});
