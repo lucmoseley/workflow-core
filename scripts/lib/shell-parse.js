@@ -965,8 +965,7 @@ function bareMentions(name, subject) {
  * @returns {{ path: string } | { empty: true } | null}
  */
 function pathArg(word, scope) {
-	scope.emptyNames = [];
-	const raw = expandTilde(word, scope);
+	const raw = openWord(word, scope);
 	if (raw === null) return null;
 	if (isResolvable(raw)) return { path: raw };
 	if (!raw) return null;
@@ -974,6 +973,12 @@ function pathArg(word, scope) {
 	if (out === null) return null;
 	if (out) return isResolvable(out) ? { path: out } : null;
 	return raw.includes(QUOTED) ? { empty: true } : null;
+}
+
+/** @param {string} word @param {Scope} scope */
+function openWord(word, scope) {
+	scope.emptyNames = [];
+	return expandTilde(word, scope);
 }
 
 /** @param {string} word @param {Scope} scope */
@@ -1021,8 +1026,7 @@ function resolveWord(word, scope) {
  * @param {Scope} scope
  */
 function settleWord(word, scope) {
-	scope.emptyNames = [];
-	const raw = expandTilde(word, scope);
+	const raw = openWord(word, scope);
 	if (raw === null || isResolvable(raw)) return raw;
 	return expandMasked(raw, scope);
 }

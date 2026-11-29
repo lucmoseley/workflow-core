@@ -671,7 +671,9 @@ function possibleGhCalls(ws, spans, settle) {
 	const settled = settle(cmd);
 	const braced = settled === null ? null : braceWords(settled);
 	const heads = new Map();
-	for (const head of braced ? [braced] : guessedHeads(cmd, word.text)) {
+	for (const head of braced
+		? [braced]
+		: [["gh"], ...guessedHeads(cmd, word.text)]) {
 		const kept = head.filter((p) => p !== "");
 		heads.set(kept.join(WORD_BREAK), kept);
 	}
@@ -683,7 +685,6 @@ function possibleGhCalls(ws, spans, settle) {
 /** @param {string} raw @param {string} text @returns {string[][]} */
 function guessedHeads(raw, text) {
 	return [
-		["gh"],
 		...[raw, text].flatMap((t) => {
 			const read = expansionReadings(t, WORD_BREAK);
 			return [[read.empty], read.broken.split(WORD_BREAK), [read.fallback]];
@@ -708,8 +709,8 @@ function braceWords(text) {
 				(alt) =>
 					requiredGroup(m, 1, BRACE_RE) + alt + requiredGroup(m, 3, BRACE_RE),
 			);
-	const braced = text.includes("{") && /,|\.\./.test(text);
-	return braced ? null : [text];
+	const unexpandable = text.includes("{") && /,|\.\./.test(text);
+	return unexpandable ? null : [text];
 }
 
 const SCOPE_OPEN = `${SCOPE_MARK}(`;

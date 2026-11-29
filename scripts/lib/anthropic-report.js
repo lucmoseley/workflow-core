@@ -191,9 +191,7 @@ function judgeFlagForm(run, cmd, group, { args: words, repo: before }) {
 		repo: (before && capturedRead(before)) ?? "",
 		hidden: before !== null && !before.known,
 	};
-	let at = 0;
-	for (let step = groupRepoStep(scan, at); step; step = groupRepoStep(scan, at))
-		at += step;
+	const at = subcommandAt(scan);
 	const sub = captured(run, args[at] ?? "");
 	if (!sub || READS.has(`${group}:${sub}`)) return;
 	for (let i = at + 1; i < args.length; ) {
@@ -225,9 +223,9 @@ function judgeFlagForm(run, cmd, group, { args: words, repo: before }) {
  * @param {number} i
  */
 function readArg(scan, i) {
-	const word = captured(scan.run, scan.args[i] ?? "") ?? "";
+	const word = argAt(scan, i);
 	if (word === "--") return 0;
-	const repoStep = readRepoFlag(scan, i, word);
+	const repoStep = groupRepoStep(scan, i);
 	if (repoStep !== null) return repoStep;
 	if (TEXT_FLAGS.has(word)) return i + 1 < scan.args.length ? 2 : 0;
 	const url = word.startsWith("-") ? null : urlRepo(word);
@@ -240,8 +238,20 @@ function readArg(scan, i) {
  * @param {Scan} scan
  * @param {number} i
  */
-const groupRepoStep = (scan, i) =>
-	readRepoFlag(scan, i, captured(scan.run, scan.args[i] ?? "") ?? "");
+const groupRepoStep = (scan, i) => readRepoFlag(scan, i, argAt(scan, i));
+
+/** @param {Scan} scan */
+function subcommandAt(scan) {
+	let at = 0;
+	for (;;) {
+		const step = groupRepoStep(scan, at);
+		if (!step) return at;
+		at += step;
+	}
+}
+
+/** @param {Scan} scan @param {number} i */
+const argAt = (scan, i) => captured(scan.run, scan.args[i] ?? "") ?? "";
 
 const LONG_REPO_RE = /^--repo=(.*)$/s;
 const SHORT_REPO_RE = /^-R(.+)$/s;

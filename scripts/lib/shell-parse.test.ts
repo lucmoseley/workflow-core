@@ -351,6 +351,14 @@ describe("walkCommands", () => {
 		).toEqual(["UNSET"]);
 	});
 
+	it("reads $_ as unknown, never from the hook's environment (#5981)", () => {
+		expect(
+			walkMap("echo gh; $_ x", (c) => c.settleWord("$_"), {
+				vars: { _: "/usr/bin/node" },
+			}),
+		).toEqual([null, null]);
+	});
+
 	it("skips a segment that runs nothing", () => {
 		expect(walkMap("gh api ;  ; gh api", (c) => c.words)).toHaveLength(2);
 	});

@@ -221,7 +221,7 @@ describe("a command word holding an expansion the reader cannot settle, read as 
 	});
 });
 
-describe("a repo flag between the group and its subcommand", () => {
+describe("a repo flag between the group and its subcommand (#5981)", () => {
 	it.each([
 		"gh issue -R anthropics/claude-code create",
 		"gh pr --repo anthropics/claude-code comment 5 -b x",
