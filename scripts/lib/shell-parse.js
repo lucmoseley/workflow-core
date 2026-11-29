@@ -564,7 +564,7 @@ function heredocSkips(text, lines) {
 	const skips = new Map();
 	let start = 0;
 	text.split("\n").forEach((line, n) => {
-		if (lines.includes(n)) skips.set(start, start + line.length);
+		if (line !== "" && lines.includes(n)) skips.set(start, start + line.length);
 		start += line.length + 1;
 	});
 	return skips;
