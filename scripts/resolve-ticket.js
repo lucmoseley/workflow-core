@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 const fs = require("node:fs");
 const { scriptPath } = require("./lib/script-path.js");
-const { hostRoot, worktreeRoot } = require("./lib/host-root.js");
+const { worktreeRoot } = require("./lib/host-root.js");
 const { buildLineRe, hasLine } = require("./lib/marker-line.js");
 const { writeFd } = require("./lib/write-fd.js");
 const issueBody = require("./issue-body.js");
@@ -273,7 +273,7 @@ function checkNoOpenChildOrFail(repo, n) {
 function checkCensusOrFail(comment, issue, n) {
 	if (hasCensusLine(comment)) return;
 	checkRefusalOrFail("census", n, () => {
-		const rows = readExpiredRows(hostRoot(), n, {
+		const rows = readExpiredRows(worktreeRoot(), n, {
 			since: issue.createdAt,
 		});
 		return rows.length > 0 ? censusRefusal(n, rows) : "";
