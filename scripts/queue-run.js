@@ -35,6 +35,7 @@ const {
 } = require("./lib/suite-queue.js");
 const { captureRun, joinOrSeat, readJoinKey } = require("./lib/tsc-join.js");
 const { unwrapArgv } = require("./lib/shell-parse.js");
+const { SUITE_NOT_RUN_EXIT } = require("./lib/suite-output.js");
 const {
 	TSC_BUSY_EXIT,
 	TSC_NO_WAIT_ENV,
@@ -256,7 +257,7 @@ function exitStatus(code, signal) {
 /** @param {object} gate */
 const waitOn = (gate) => () => gate;
 
-const refusedRun = () => 1;
+const refusedRun = () => SUITE_NOT_RUN_EXIT;
 
 /** @param {{ gate: (climbMb: number) => import("./lib/gate-wait.js").GateDenial | null }} gate */
 const tryOn = (gate) => (/** @type {Stamps} */ stamps) => {

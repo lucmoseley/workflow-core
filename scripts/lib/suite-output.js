@@ -12,6 +12,7 @@ const CLEARED = "retry-failed-files: cleared by one retry:";
 const STILL_FAILING = "retry-failed-files: still failing after one retry:";
 const EX_TEMPFAIL = 75;
 const SUITE_NOT_RUN_EXIT = EX_TEMPFAIL;
+const SHELL_SIGNAL_BASE = 128;
 
 const VITEST_FAIL = /^\s*FAIL\s+(\S+)/;
 const PYTEST_FAIL = /^(?:FAILED|ERROR)\s+([^\s:]+)/;
@@ -201,8 +202,22 @@ function withError(failure, text) {
 	failure.signature = buildSignature(text);
 }
 
+/**
+ * @param {number | null} code
+ * @returns {string | null}
+ */
+function noVerdictWhy(code) {
+	if (code === null) return "was killed or timed out before it ended";
+	if (code > SHELL_SIGNAL_BASE)
+		return `ended on signal ${code - SHELL_SIGNAL_BASE} (exit ${code})`;
+	if (code === SUITE_NOT_RUN_EXIT)
+		return `exited ${SUITE_NOT_RUN_EXIT}, refused before the suite ran`;
+	return null;
+}
+
 module.exports = {
 	CLEARED,
+	noVerdictWhy,
 	parseFailingFiles,
 	parseFailingTests,
 	parsePlainLines,

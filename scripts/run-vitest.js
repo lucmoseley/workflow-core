@@ -1971,7 +1971,8 @@ async function runSeated({
 				},
 			})
 			.finally(peer.release);
-		if (outcome === "refused") return SUITE_NOT_RUN_EXIT;
+		const refusal = refusalExit(outcome);
+		if (refusal !== null) return refusal;
 		const code = await run({
 			escalationRequeues: true,
 			onSpawn: seat.spawned,
@@ -2150,6 +2151,14 @@ function openRunRecord(argv) {
 	return recordInFlight({ session, args: argv });
 }
 
+/**
+ * @param {() => Promise<boolean>} hold
+ * @param {() => Promise<number>} start
+ * @returns {Promise<number>}
+ */
+const runPastLoadHold = (hold, start) =>
+	hold().then((go) => (go ? start() : SUITE_NOT_RUN_EXIT));
+
 if (require.main === module) {
 	const argv = process.argv.slice(2);
 	const refusal =
@@ -2166,18 +2175,15 @@ if (require.main === module) {
 		openWrapperMemory(argv);
 		const dropRunRecord = openRunRecord(argv);
 		process.once("exit", dropRunRecord);
-		holdForLoad()
-			.then((go) =>
-				go
-					? main(process.argv.slice(2), {
-							loadHold: () => holdForLoad(),
-							readAdmission: readDirectAdmission,
-							...(process.env.WFC_RUN_VITEST_BIN
-								? { bin: process.env.WFC_RUN_VITEST_BIN }
-								: {}),
-						})
-					: SUITE_NOT_RUN_EXIT,
-			)
+		runPastLoadHold(holdForLoad, () =>
+			main(process.argv.slice(2), {
+				loadHold: () => holdForLoad(),
+				readAdmission: readDirectAdmission,
+				...(process.env.WFC_RUN_VITEST_BIN
+					? { bin: process.env.WFC_RUN_VITEST_BIN }
+					: {}),
+			}),
+		)
 			// process.exit can cut a pending stdout write on a pipe short: https://nodejs.org/api/process.html#processexit
 			.then((code) => {
 				takeWrapperMemory()?.discard();
@@ -2191,4 +2197,4 @@ if (require.main === module) {
 	}
 }
 
-module.exports = { main };
+module.exports = { main, runPastLoadHold };

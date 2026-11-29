@@ -17,6 +17,7 @@ import { writePsStub } from "./lib/ps-stub";
 import { runInProcessAsync } from "./lib/run-in-process.js";
 import { WHOLE_SUITE_WORKERS, weighCarried } from "./lib/suite-bounded";
 import { rungMb } from "./lib/suite-ladder";
+import { SUITE_NOT_RUN_EXIT } from "./lib/suite-output.js";
 
 const TSC_PEAK_MB = launchChargeMb({ kind: "tsc" });
 const TSC7_PEAK_MB = launchChargeMb({ kind: "tsc", major: 7 });
@@ -1458,7 +1459,7 @@ describe("queue-run.js", () => {
 					out: { write: (s: string) => out.push(s) },
 				}),
 			);
-			expect(code).toBe(1);
+			expect(code).toBe(SUITE_NOT_RUN_EXIT);
 			expect(f.spawned).toEqual([]);
 			expect(out.join("")).toMatch(
 				new RegExp(`MemAvailable 1000 MB against the ~${tscRung} MB rung`),
@@ -2078,7 +2079,7 @@ describe("queue-run.js", () => {
 				await h.poll();
 				h.clock.mono = 11_000;
 				await h.poll();
-				expect(await b.code).toBe(1);
+				expect(await b.code).toBe(SUITE_NOT_RUN_EXIT);
 				expect(b.out.join("")).toMatch(
 					/the type-check pid 181 this request joined had not started after 10s/,
 				);
@@ -2115,7 +2116,7 @@ describe("queue-run.js", () => {
 				).toBe(2000);
 				h.clock.mono = 11_000;
 				await h.poll();
-				expect(await b.code).toBe(1);
+				expect(await b.code).toBe(SUITE_NOT_RUN_EXIT);
 				const rows = h.f.readLog();
 				expect(rows).toEqual([
 					expect.objectContaining({ reason: "refused" }),

@@ -10,7 +10,7 @@ const { readText } = require("./file-read.js");
 const { markersDir } = require("./marker-root.js");
 const { coreRoot, docPath } = require("./script-path.js");
 const { shellQuote } = require("./sh-quote.js");
-const { parseFailingFiles, SUITE_NOT_RUN_EXIT } = require("./suite-output.js");
+const { noVerdictWhy, parseFailingFiles } = require("./suite-output.js");
 
 const PROBE_VAR = "WFC_VERDICT_PROBE";
 const RECORD = "verdict-proof.json";
@@ -21,8 +21,6 @@ const PROBE_TIMEOUT_MS = 600_000;
 const PROBE_MAX_BUFFER = 64 * 1024 * 1024;
 // #5327 guess
 const KEPT_KEYS = 16;
-
-const SHELL_SIGNAL_BASE = 128;
 
 const NPM_SCRIPT = /^npm\s+(?:(?:test|t)|run(?:-script)?\s+(\S+))(?=\s|$)/;
 
@@ -241,27 +239,22 @@ function shellRun(line, { cwd, env }) {
  * @param {string} which
  * @returns {string | null}
  */
-function unrunWhy(r, which) {
-	if (r.code === null)
-		return `the ${which} run was killed or timed out before it ended`;
-	if (r.code > SHELL_SIGNAL_BASE)
-		return `the ${which} run ended on signal ${r.code - SHELL_SIGNAL_BASE} (exit ${r.code})`;
-	if (r.code === SUITE_NOT_RUN_EXIT)
-		return `the ${which} run exited ${SUITE_NOT_RUN_EXIT}, refused before the suite ran`;
-	return null;
+function inconclusiveWhy(r, which) {
+	const why = noVerdictWhy(r.code);
+	return why === null ? null : `the ${which} run ${why}`;
 }
 
 /**
  * @param {{ root: string, command: string, canary: string, run?: Runner,
  *   env?: NodeJS.ProcessEnv }} at
  * @returns {{ outcome: "pass" } | { outcome: "fail", clause: string } |
- *   { outcome: "unrun", why: string }}
+ *   { outcome: "inconclusive", why: string }}
  */
 function probe({ root, command, canary, run = shellRun, env = process.env }) {
 	const line = `${command} ${shellQuote(canary)}`;
 	const red = run(line, { cwd: root, env: { ...env, [PROBE_VAR]: "1" } });
-	const redUnrun = unrunWhy(red, "red");
-	if (redUnrun !== null) return { outcome: "unrun", why: redUnrun };
+	const redWhy = inconclusiveWhy(red, "red");
+	if (redWhy !== null) return { outcome: "inconclusive", why: redWhy };
 	if (red.code === 0)
 		return {
 			outcome: "fail",
@@ -281,8 +274,8 @@ function probe({ root, command, canary, run = shellRun, env = process.env }) {
 		};
 	const { [PROBE_VAR]: _, ...plain } = env;
 	const green = run(line, { cwd: root, env: plain });
-	const greenUnrun = unrunWhy(green, "green");
-	if (greenUnrun !== null) return { outcome: "unrun", why: greenUnrun };
+	const greenWhy = inconclusiveWhy(green, "green");
+	if (greenWhy !== null) return { outcome: "inconclusive", why: greenWhy };
 	if (green.code !== 0)
 		return {
 			outcome: "fail",
@@ -321,7 +314,7 @@ function ensureProof({
 		`verdict probe: running \`${command} ${canary}\` with and without ${PROBE_VAR}=1`,
 	);
 	const result = probe({ root, command, canary, run });
-	if (result.outcome === "unrun") {
+	if (result.outcome === "inconclusive") {
 		say(
 			`verdict probe: inconclusive, nothing recorded — ${result.why}; the next commit probes again`,
 		);

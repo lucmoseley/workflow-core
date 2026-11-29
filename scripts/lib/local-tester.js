@@ -18,10 +18,10 @@ const {
 const { writeFd } = require("./write-fd.js");
 const { CEILING_LINE } = require("./suite-ceiling.js");
 const {
+	noVerdictWhy,
 	parseFailingFiles,
 	parseFailingTests,
 	parsePlainLines,
-	SUITE_NOT_RUN_EXIT,
 } = require("./suite-output.js");
 const {
 	chargeMb: launchChargeMb,
@@ -440,8 +440,8 @@ async function runInSlot(
 		if (r.code === null)
 			return `${command} was killed by ${r.signal ?? "an unknown signal"}`;
 		if (r.code === 0) continue;
-		if (r.code === SUITE_NOT_RUN_EXIT)
-			return `${command} refused before the suite ran (exit ${SUITE_NOT_RUN_EXIT})`;
+		const noVerdict = noVerdictWhy(r.code);
+		if (noVerdict !== null) return `${command} ${noVerdict}`;
 		const files = parseFailingFiles(r.out).filter((f) =>
 			fs.existsSync(path.join(dir, f)),
 		);

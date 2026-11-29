@@ -47,7 +47,7 @@ const require = createRequire(import.meta.url);
 
 const { REFUSAL_NAMED_MAX } = require("./lib/dirty-tree.js");
 const { dirPath } = require("./lib/test-log.js");
-const { main } = require("./run-vitest.js");
+const { main, runPastLoadHold } = require("./run-vitest.js");
 const { launchEnv, readLaunch } = require("./lib/suite-handoff.js");
 const { keptSpawn } = require("./lib/kept-spawn.js");
 const { START_MARK_ENV } = require("./lib/tree-drift.js");
@@ -419,11 +419,11 @@ describe("what it hands vitest", () => {
 describe("`--queue`, which waits for the suite-count cap (mantahostels#2024)", () => {
 	const quiet = { write: () => true };
 
-	const run = async (argv: string[], extra: Record<string, unknown>) => {
+	const runCoded = async (argv: string[], extra: Record<string, unknown>) => {
 		const { spawnFn, calls } = spawnReturning({ code: 0 });
 		const stdout = vi.spyOn(process.stdout, "write").mockReturnValue(true);
 		try {
-			await main(argv, {
+			const code = await main(argv, {
 				spawnFn,
 				root: repo(),
 				fs: fakeFs(),
@@ -431,11 +431,13 @@ describe("`--queue`, which waits for the suite-count cap (mantahostels#2024)", (
 				queueDir: qdir(),
 				...extra,
 			});
+			return { calls, code };
 		} finally {
 			stdout.mockRestore();
 		}
-		return calls;
 	};
+	const run = async (argv: string[], extra: Record<string, unknown>) =>
+		(await runCoded(argv, extra)).calls;
 
 	it("consumes the flag rather than handing it to vitest", async () => {
 		const calls = await run(["--queue", "-t", "corpus"], {
@@ -546,10 +548,19 @@ describe("`--queue`, which waits for the suite-count cap (mantahostels#2024)", (
 		expect(said.join("")).toMatch(/gate still denies on memory/);
 	});
 
+	it("exits SUITE_NOT_RUN_EXIT, starting nothing, where the entry's load hold refuses (#5983)", async () => {
+		const start = vi.fn(() => Promise.resolve(0));
+		expect(await runPastLoadHold(() => Promise.resolve(false), start)).toBe(
+			SUITE_NOT_RUN_EXIT,
+		);
+		expect(start).not.toHaveBeenCalled();
+		expect(await runPastLoadHold(() => Promise.resolve(true), start)).toBe(0);
+	});
+
 	it("re-reads the load after the gate opens, and spawns nothing on a refusal (#834)", async () => {
 		const order: string[] = [];
 		let closed = 1;
-		const calls = await run(["--queue", ...WHOLE], {
+		const { calls, code } = await runCoded(["--queue", ...WHOLE], {
 			gate: () => {
 				order.push("gate");
 				return closed-- > 0;
@@ -562,6 +573,7 @@ describe("`--queue`, which waits for the suite-count cap (mantahostels#2024)", (
 		});
 		expect(order).toEqual(["gate", "gate", "load"]);
 		expect(calls).toHaveLength(0);
+		expect(code).toBe(SUITE_NOT_RUN_EXIT);
 	});
 
 	it("reads the gate again after the load hold, before it runs (#2622)", async () => {
@@ -696,8 +708,12 @@ describe("`--queue`, which waits for the suite-count cap (mantahostels#2024)", (
 				timeoutMs: -1,
 				out: { write: (s: string) => said.push(s) },
 			});
-			const calls = await run(["--queue", SHARED_FLAG, "scripts/a.test.ts"], o);
+			const { calls, code } = await runCoded(
+				["--queue", SHARED_FLAG, "scripts/a.test.ts"],
+				o,
+			);
 			expect(calls).toHaveLength(0);
+			expect(code).toBe(SUITE_NOT_RUN_EXIT);
 			expect(said.join("")).toMatch(/gate still denies on memory/);
 			expect(readQueueMarkers(o.queueDir)).toEqual(["wfc-suite-queue-20.json"]);
 			expect(readJsonl(o.queueLog)).toMatchObject([

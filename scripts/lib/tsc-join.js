@@ -1,4 +1,5 @@
 const fs = require("node:fs");
+const { SUITE_NOT_RUN_EXIT } = require("./suite-output.js");
 const { gitTopLevel } = require("./host-root.js");
 const { deref } = require("./deref.js");
 const { monotonicMs } = require("./clock.js");
@@ -271,7 +272,7 @@ async function follow(target, j, dropMarker) {
 			following = false;
 			refuseJoin(j, run, clock() - j.asked.mono, joined);
 			end();
-			return { code: 1 };
+			return { code: SUITE_NOT_RUN_EXIT };
 		}
 		return null;
 	};
