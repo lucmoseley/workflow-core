@@ -319,7 +319,12 @@ describe("a check the write does not add", () => {
 });
 
 describe("a count gate projected from its reading history (#5861)", () => {
-	const { recordReading, readHistory } = require("./gate-projection.js");
+	const {
+		judgeBound,
+		recordReading,
+		readHistory,
+	} = require("./gate-projection.js");
+	const { qualifyProse } = require("./qualify-citations.js");
 	const { readHostTracker } = require("./refill-repos.js");
 	const { hostRoot } = require("./host-root.js");
 	const repo = readHostTracker(hostRoot()) ?? "";
@@ -378,9 +383,7 @@ describe("a count gate projected from its reading history (#5861)", () => {
 		);
 	});
 
-	it("refuses the bound's cite as an adopter's copy prints it, there too", () => {
-		const { qualifyProse } = require("./qualify-citations.js");
-		const { judgeBound } = require("./gate-projection.js");
+	it("prints a bound cite that an adopter's gate still reads as the bound", () => {
 		seed(8, "0 of 15 commits");
 		const shipped = qualifyProse(judge("15 commits, #5687", false).refusals[0]);
 		const cite = shipped.match(/[\w-]+#\d+ Q\d+/)?.[0];

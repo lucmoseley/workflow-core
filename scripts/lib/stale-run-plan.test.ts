@@ -678,6 +678,12 @@ describe("planStaleRun: the catalogue", () => {
 		at: Date.parse(daysAgo(d)),
 		counts: [{ a, b: 50, since: Date.parse(daysAgo(since)) }],
 	});
+	const boundGate = buildGate("x reaches 50", "the wait set at #5687 Q1");
+	const boundHistory = [
+		buildGateRow(8, 1, 8),
+		buildGateRow(2, 4, 2),
+		buildGateRow(0, 5, 0),
+	];
 
 	it("C1/C7: a count reading unmoved over its window is data not accruing", () => {
 		const p = buildCountGatePlan("3 of 50", [
@@ -741,20 +747,17 @@ describe("planStaleRun: the catalogue", () => {
 		expect(classOf(unmoved, 1)).toEqual(["C1", "C7"]);
 	});
 
-	it("a basis citing only the bound's own round lists on workflow-core's own tracker, and reads as a founder round in an adopter", () => {
-		const bound = buildGate("x reaches 50", "the wait set at #5687 Q1");
-		const history = [
-			buildGateRow(8, 1, 8),
-			buildGateRow(2, 4, 2),
-			buildGateRow(0, 5, 0),
-		];
-		const own = buildCountGatePlan("5 of 50", history, bound, {
+	it("a basis citing only the bound's own round lists on workflow-core's own tracker", () => {
+		const p = buildCountGatePlan("5 of 50", boundHistory, boundGate, {
 			tracker: UPSTREAM_TRACKER,
 		});
-		expect(classOf(own, 1)).toEqual(["C1", "C7"]);
-		const adopter = buildCountGatePlan("5 of 50", history, bound);
-		expect(adopter.lines).toEqual([]);
-		expect(adopter.filings).toEqual([]);
+		expect(classOf(p, 1)).toEqual(["C1", "C7"]);
+	});
+
+	it("a basis citing #5687 Q1 in an adopter reads as its own founder round", () => {
+		const p = buildCountGatePlan("5 of 50", boundHistory, boundGate);
+		expect(p.lines).toEqual([]);
+		expect(p.filings).toEqual([]);
 	});
 
 	it("a flat count reading on under a week of history lists nothing", () => {

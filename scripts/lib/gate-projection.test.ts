@@ -13,6 +13,7 @@ const {
 	reachableFloor,
 	judgeBound,
 } = require("./gate-projection.js");
+const { UPSTREAM_TRACKER } = require("./workflow-core-config.js");
 
 const NOW = Date.parse("2026-11-28T00:00:00Z");
 const daysAgo = (d: number) => NOW - d * DAY_MS;
@@ -149,12 +150,11 @@ describe("a count whose series reset under a day ago", () => {
 	});
 });
 
-describe("a founder round cited against the bound (#5861)", () => {
-	const Tracker = "lucmoseley/workflow-core-tracker";
-	const Adopter = "o/adopter";
+describe("a founder round cited against the bound", () => {
+	const adopter = "o/adopter";
 	const rows = rowsOf([[8, 0]]);
 	const counts = [{ a: 1, b: 15 }];
-	const verdictFor = (basis: string, repo = Tracker) =>
+	const verdictFor = (basis: string, repo = UPSTREAM_TRACKER) =>
 		judgeBound(rows, counts, { basis: `15 commits, ${basis}`, repo, now: NOW })
 			.verdict;
 
@@ -170,6 +170,8 @@ describe("a founder round cited against the bound (#5861)", () => {
 		"see ruling-#5687 Q1",
 		"(see #4925)#5687 Q1",
 		"past the bound(#5687 Q1)",
+		"past either/or(#5687 Q1)",
+		"see:lucmoseley/workflow-core-tracker#5687 Q1",
 	])("does not exempt the bound's own ruling: %s", (basis) => {
 		expect(verdictFor(basis)).toBe("unreachable");
 	});
@@ -187,8 +189,8 @@ describe("a founder round cited against the bound (#5861)", () => {
 	});
 
 	it("reads a bare cite in an adopter as the adopter's own round", () => {
-		expect(verdictFor("set by #5687 Q1", Adopter)).toBe("pass");
-		expect(verdictFor("past workflow-core#5687 Q1", Adopter)).toBe(
+		expect(verdictFor("set by #5687 Q1", adopter)).toBe("pass");
+		expect(verdictFor("past workflow-core#5687 Q1", adopter)).toBe(
 			"unreachable",
 		);
 	});

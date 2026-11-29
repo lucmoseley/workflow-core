@@ -377,15 +377,15 @@ function checkFiling(io, ports, parsed) {
 			"the body is empty — nothing to act on. Write the body into the file, or pipe it in with --body-file -.",
 			2,
 		);
-	const bodyStop = checkBody(io, ports, opts.labels, body);
+	const repo = readTracker(io);
+	if (isStop(repo)) return repo;
+	const bodyStop = checkBody(io, ports, { repo, labels: opts.labels, body });
 	if (bodyStop) return bodyStop;
 	const declared = checkSignatureFile(io, opts.signatureFile);
 	if (isStop(declared)) return declared;
 	const causes = resolveCauses(io, ports, parsed.lists["--caused-by"]);
 	if (isStop(causes)) return causes;
 
-	const repo = readTracker(io);
-	if (isStop(repo)) return repo;
 	const mapStop = checkSecondMap(io, ports, repo, opts.labels);
 	if (mapStop) return mapStop;
 
@@ -557,11 +557,10 @@ function logSignature(io, pending, issue) {
 /**
  * @param {Streams} io
  * @param {FileIssuePorts} ports
- * @param {string[]} labels
- * @param {string} body
+ * @param {{repo: string, labels: string[], body: string}} filing
  * @returns {Stop | null}
  */
-function checkBody(io, ports, labels, body) {
+function checkBody(io, ports, { repo, labels, body }) {
 	if (labels.includes(HUMAN_LABEL))
 		io.raw(`${readRuleText("founder-deliverable")}\n\n`);
 	const takes = takesRefusal(labels, body);
@@ -577,7 +576,7 @@ function checkBody(io, ports, labels, body) {
 	const { refusal, advice } = ports.judge(body);
 	if (refusal) return io.fail(`Nothing filed: the body carries ${refusal}`, 2);
 	if (advice) io.raw(`${advice}\n\n`);
-	const checks = addedCheckVerdict("", body, { run: true });
+	const checks = addedCheckVerdict("", body, { run: true, repo });
 	for (const w of checks.warnings) io.warn(w);
 	if (checks.refusals.length > 0)
 		return io.fail(`Nothing filed: ${checks.refusals.join(" ")}`, 2);
