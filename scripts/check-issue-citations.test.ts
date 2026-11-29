@@ -7,8 +7,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { withHostConfig } from "./lib/config-testkit";
 import {
 	buildPage,
-	buildPrinted,
-	buildRefused,
+	buildPrintedAnswer,
+	buildRefusedAnswer,
 	type RouteAnswer,
 	type StubGh,
 	stubGhRoutes,
@@ -328,7 +328,7 @@ describe("incremental read (#5355)", () => {
 	const issue8 = { number: 8, body: `[A title](${URL_(32)})` };
 	const issue9 = { number: 9, body: `[Another title](${URL_(33)})` };
 	const probe = (n: number, repo = "owner/repo") =>
-		buildPrinted(
+		buildPrintedAnswer(
 			JSON.stringify({
 				...buildIssueRow({ number: n }),
 				repository_url: `https://api.github.com/repos/${repo}`,
@@ -356,7 +356,7 @@ describe("incremental read (#5355)", () => {
 		const r = await run(
 			[],
 			stubSince([], {
-				[`${API}/comments/77`]: buildRefused("gh: Not Found (HTTP 404)"),
+				[`${API}/comments/77`]: buildRefusedAnswer("gh: Not Found (HTTP 404)"),
 			}),
 		);
 		expect(r.status).toBe(0);
@@ -367,7 +367,9 @@ describe("incremental read (#5355)", () => {
 		await run([], stubGh([issue8]));
 		const r = await run(
 			[],
-			stubSince([], { [`${API}/8`]: buildRefused("gh: Gone (HTTP 410)") }),
+			stubSince([], {
+				[`${API}/8`]: buildRefusedAnswer("gh: Gone (HTTP 410)"),
+			}),
 		);
 		expect(r.status).toBe(0);
 		expect(r.out).toContain("OK:");
@@ -413,7 +415,7 @@ describe("incremental read (#5355)", () => {
 		const r = await run(
 			[],
 			stubGhRoutes(dir, {
-				[SINCE_ISSUES]: buildRefused("gh: HTTP 504: Gateway Timeout"),
+				[SINCE_ISSUES]: buildRefusedAnswer("gh: HTTP 504: Gateway Timeout"),
 			}),
 		);
 		expect(r.status).toBe(2);

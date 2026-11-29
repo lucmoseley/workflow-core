@@ -8,7 +8,7 @@ import {
 	buildCard,
 	roadmapHtml,
 } from "../.claude/skills/roadmap-edit/scripts/roadmap-fixture";
-import { buildPrinted, stubGhRoutes } from "./lib/gh-stub";
+import { buildPrintedAnswer, stubGhRoutes } from "./lib/gh-stub";
 import { fakeIssueBody } from "./lib/issue-body-testkit";
 import { runInProcess } from "./lib/run-in-process";
 
@@ -185,10 +185,12 @@ const stubGh = (fx: ReturnType<typeof fixture>) =>
 	stubGhRoutes(
 		fx.root,
 		{
-			"issue list*": buildPrinted(fx.issues),
-			"issue view*": buildPrinted(fx.issueBody.body()),
-			"issue create*": buildPrinted("https://github.com/o/r/issues/999\n"),
-			"issue edit*": buildPrinted(),
+			"issue list*": buildPrintedAnswer(fx.issues),
+			"issue view*": buildPrintedAnswer(fx.issueBody.body()),
+			"issue create*": buildPrintedAnswer(
+				"https://github.com/o/r/issues/999\n",
+			),
+			"issue edit*": buildPrintedAnswer(),
 		},
 		{ log: fx.argvLog, failing: fx.ghRefuses },
 	);

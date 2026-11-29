@@ -63,13 +63,13 @@ export const buildPage = (kind: string, rows: unknown[]): RouteAnswer => ({
 	value: [rows],
 });
 
-export const buildPrinted = (stdout = ""): GhAnswer => ({
+export const buildPrintedAnswer = (stdout = ""): GhAnswer => ({
 	status: 0,
 	stdout,
 	stderr: "",
 });
 
-export const buildRefused = (stderr: string): GhAnswer => ({
+export const buildRefusedAnswer = (stderr: string): GhAnswer => ({
 	status: 1,
 	stdout: "",
 	stderr: `${stderr}\n`,
@@ -78,7 +78,7 @@ export const buildRefused = (stderr: string): GhAnswer => ({
 const routeAnswer = (a: RouteAnswer): GhAnswer => {
 	if ("status" in a) return a;
 	const body = asRecorded(a.kind, a.value);
-	return buildPrinted(a.slurp ? `[${body}]` : body);
+	return buildPrintedAnswer(a.slurp ? `[${body}]` : body);
 };
 
 const casePattern = (key: string) => key.split("*").map(shellQuote).join("*");

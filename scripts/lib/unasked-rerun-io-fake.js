@@ -7,7 +7,7 @@ const NEIGHBOUR = "4444444444444444444444444444444444444444";
 const TREE = "5555555555555555555555555555555555555555";
 const ROOT_GIT_DIR = "/repo/.git";
 
-const buildNarrowed = (
+const buildNarrowedCertificate = (
 	/** @type {string} */ sha,
 	/** @type {string} */ at,
 ) => ({
@@ -34,7 +34,7 @@ const buildNarrowed = (
 });
 
 const classedRed = (/** @type {string} */ sha, /** @type {string} */ at) => {
-	const run = buildNarrowed(sha, at);
+	const run = buildNarrowedCertificate(sha, at);
 	return {
 		...run,
 		base: BASE,
@@ -176,7 +176,10 @@ const ANSWERS = {
 						suite: "vitest",
 						attested: true,
 						members: [
-							{ marker: buildNarrowed(HEAD, "RUN-A"), match: { by: "sha" } },
+							{
+								marker: buildNarrowedCertificate(HEAD, "RUN-A"),
+								match: { by: "sha" },
+							},
 						],
 						note: null,
 					},
@@ -197,7 +200,7 @@ const ANSWERS = {
 						attested: true,
 						members: [
 							{
-								marker: buildNarrowed(HEAD, "RUN-C"),
+								marker: buildNarrowedCertificate(HEAD, "RUN-C"),
 								match: { by: "tree", tree: TREE, closureSize: 1 },
 							},
 						],
@@ -259,7 +262,10 @@ const ANSWERS = {
 						suite: "vitest",
 						attested: true,
 						members: [
-							{ marker: buildNarrowed(HEAD, "RUN-A"), match: { by: "sha" } },
+							{
+								marker: buildNarrowedCertificate(HEAD, "RUN-A"),
+								match: { by: "sha" },
+							},
 						],
 						note: null,
 					},

@@ -8,7 +8,7 @@ import { buildAgentsBranch, buildJobRow } from "./lib/agents-stop-fake";
 import { writeClaudeStub } from "./lib/claude-stub";
 import { writeCostTable } from "./lib/cost-table-testkit";
 import { readText } from "./lib/file-read.js";
-import { buildPrinted, stubGhRoutes } from "./lib/gh-stub";
+import { buildPrintedAnswer, stubGhRoutes } from "./lib/gh-stub";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { withPanelSource } from "./lib/refill-commands.js";
 import { writeCheckout } from "./lib/refill-loop-fixture";
@@ -185,8 +185,10 @@ describe("start ensures a process runs (#3868)", () => {
 		);
 	const stubbedGh = () =>
 		stubGhRoutes(dir, {
-			"issue view 500 *": buildPrinted(JSON.stringify({ state: "CLOSED" })),
-			"issue view *": buildPrinted(JSON.stringify({ state: "OPEN" })),
+			"issue view 500 *": buildPrintedAnswer(
+				JSON.stringify({ state: "CLOSED" }),
+			),
+			"issue view *": buildPrintedAnswer(JSON.stringify({ state: "OPEN" })),
 		}).env;
 	const start = (...argv: string[]) =>
 		runEnv({ ...stubbedGh(), CLAUDE_PROJECT_DIR: core }, "start", ...argv);
@@ -1575,8 +1577,10 @@ describe("the goal (#3864)", () => {
 				stdout: "",
 				stderr: "GraphQL: Could not resolve to an issue\n",
 			},
-			"issue view 500 *": buildPrinted(JSON.stringify({ state: "CLOSED" })),
-			"issue view *": buildPrinted(JSON.stringify({ state: "OPEN" })),
+			"issue view 500 *": buildPrintedAnswer(
+				JSON.stringify({ state: "CLOSED" }),
+			),
+			"issue view *": buildPrintedAnswer(JSON.stringify({ state: "OPEN" })),
 		}).env;
 	const setGoalEnv = (extra: Record<string, string>, ...argv: string[]) =>
 		runEnv({ ...fakeGh(), ...extra }, "set", ...argv);

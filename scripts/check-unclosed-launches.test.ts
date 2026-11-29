@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { buildPrinted, stubGhRoutes } from "./lib/gh-stub";
+import { buildPrintedAnswer, stubGhRoutes } from "./lib/gh-stub";
 import { runInProcessAsync } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "check-unclosed-launches.js");
@@ -39,7 +39,7 @@ async function run(launches: object[], open: object[] | null) {
 	);
 	const stub = stubGhRoutes(
 		dir,
-		{ "issue list*": buildPrinted(JSON.stringify(open ?? [])) },
+		{ "issue list*": buildPrintedAnswer(JSON.stringify(open ?? [])) },
 		{ failing: open === null },
 	);
 	const r = await runInProcessAsync(SCRIPT, [], {

@@ -9,7 +9,7 @@ import { freshSandbox, gitRepo, store } from "./lib/arbiter-testkit";
 import { GH_NOT_FOUND } from "./lib/gh-fake";
 import {
 	buildPage,
-	buildPrinted,
+	buildPrintedAnswer,
 	type RouteAnswer,
 	stubGhRoutes,
 } from "./lib/gh-stub";
@@ -103,10 +103,10 @@ function stubGh(
 	};
 	routes["issue view * --json labels *"] = labelsFail
 		? GH_NOT_FOUND
-		: buildPrinted(labels.map((l) => `${l}\n`).join(""));
-	routes["issue view * --json body *"] = buildPrinted(body);
-	routes["issue comment *"] = buildPrinted();
-	routes["issue edit *"] = buildPrinted();
+		: buildPrintedAnswer(labels.map((l) => `${l}\n`).join(""));
+	routes["issue view * --json body *"] = buildPrintedAnswer(body);
+	routes["issue comment *"] = buildPrintedAnswer();
+	routes["issue edit *"] = buildPrintedAnswer();
 	ghBin = stubGhRoutes(sb.dir, routes, { log: ghCallsFile }).gh;
 }
 
@@ -211,9 +211,9 @@ describe("parking", () => {
 				},
 			},
 			"repo view*": { kind: "repoView", value: { nameWithOwner: "acme/app" } },
-			"issue view * --json labels *": buildPrinted("takes:implement\n"),
-			"issue comment *": buildPrinted(),
-			"issue edit *": buildPrinted(),
+			"issue view * --json labels *": buildPrintedAnswer("takes:implement\n"),
+			"issue comment *": buildPrintedAnswer(),
+			"issue edit *": buildPrintedAnswer(),
 		}).gh;
 		const bare = runInProcess(ARBITER, ["release-issue", "9"], {
 			cwd: sb.repo,

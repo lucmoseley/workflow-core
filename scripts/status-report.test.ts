@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { withStatusScript } from "./lib/adopter-skeleton.js";
-import { buildPrinted, stubGhRoutes } from "./lib/gh-stub";
+import { buildPrintedAnswer, stubGhRoutes } from "./lib/gh-stub";
 import { runInProcessAsync } from "./lib/run-in-process.js";
 import { buildSeatEnv } from "./lib/seat-testkit";
 
@@ -47,7 +47,7 @@ const buildCleanCoreEnv = () => {
 	write("scripts/check-out.js", CLEAN_CHECK);
 	fs.mkdirSync(path.join(dir, "gh"));
 	const gh = stubGhRoutes(path.join(dir, "gh"), {
-		"issue list*": buildPrinted(
+		"issue list*": buildPrintedAnswer(
 			JSON.stringify([
 				{
 					number: 7,
@@ -58,7 +58,7 @@ const buildCleanCoreEnv = () => {
 				},
 			]),
 		),
-		"issue view 7 --json comments": buildPrinted(
+		"issue view 7 --json comments": buildPrintedAnswer(
 			JSON.stringify({
 				comments: [{ body: "**Filed:** 3 heresies: #8, #9, #10" }],
 			}),

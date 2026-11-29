@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { GH_LOGGED_OUT } from "./lib/gh-fake";
-import { buildPrinted, stubGhRoutes, stubGhScript } from "./lib/gh-stub";
+import { buildPrintedAnswer, stubGhRoutes, stubGhScript } from "./lib/gh-stub";
 
 const HOOK = path.resolve(__dirname, "name-issue-session.sh");
 const { compactPayloads } =
@@ -25,7 +25,8 @@ afterEach(() => {
 
 function stubGh(mode: "ok" | "slow" | "fail"): string {
 	if (mode === "slow") return stubGhScript(dir, "#!/bin/sh\nsleep 120\n").gh;
-	const answer = mode === "ok" ? buildPrinted(`${TITLE}\n`) : GH_LOGGED_OUT;
+	const answer =
+		mode === "ok" ? buildPrintedAnswer(`${TITLE}\n`) : GH_LOGGED_OUT;
 	return stubGhRoutes(dir, { "*": answer }, { log: argvLog() }).gh;
 }
 
@@ -344,7 +345,7 @@ describe("an interactive session is found in the registry CLAUDE_CONFIG_DIR name
 
 describe("a long title is truncated rather than filling the list column", () => {
 	function withTitle(title: string, env: Record<string, string> = {}): string {
-		const { gh } = stubGhRoutes(dir, { "*": buildPrinted(`${title}\n`) });
+		const { gh } = stubGhRoutes(dir, { "*": buildPrintedAnswer(`${title}\n`) });
 		const jobDir = fs.mkdtempSync(path.join(dir, "job-trunc-"));
 		fs.writeFileSync(
 			path.join(jobDir, "state.json"),

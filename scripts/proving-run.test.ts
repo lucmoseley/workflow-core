@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { buildPrinted } from "./lib/gh-stub";
+import { buildPrintedAnswer } from "./lib/gh-stub";
 import { Arena } from "./proving-run";
 import { GUARDS, guardExists } from "./proving-session";
 
@@ -193,7 +193,10 @@ describe("mantahostels#60/mantahostels#73 — mutual deadlock on uncommitted edi
 		"after: a guarded claim makes no gh lookup at all",
 		() => {
 			const marker = path.join(a.dir, "gh-was-called");
-			a.ghStub({ "*": buildPrinted('{"state":"OPEN"}\n') }, { log: marker });
+			a.ghStub(
+				{ "*": buildPrintedAnswer('{"state":"OPEN"}\n') },
+				{ log: marker },
+			);
 
 			const r = alice.runGuard(
 				GUARDS.fileClaim,

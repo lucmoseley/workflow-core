@@ -8,7 +8,7 @@ import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
 import { fakeKitContext } from "./kit-context-fake";
 import { gitTrimmedIn } from "./repo-tree-testkit";
 import { storePath } from "./test-pass-marker.js";
-import { buildNarrowedIn } from "./unasked-rerun-fixture";
+import { buildNarrowedCertificateIn } from "./unasked-rerun-fixture";
 
 interface Verdict {
 	deny?: string;
@@ -377,7 +377,7 @@ describe("from a session in a linked worktree, the certificates are the main che
 		fs.mkdirSync(path.dirname(storePath(root)), { recursive: true });
 		fs.writeFileSync(
 			storePath(root),
-			`${JSON.stringify(buildNarrowedIn(at.worktree, head, ["a.js"], "RUN-A"))}\n`,
+			`${JSON.stringify(buildNarrowedCertificateIn(at.worktree, head, ["a.js"], "RUN-A"))}\n`,
 		);
 	};
 	const rerun = () =>

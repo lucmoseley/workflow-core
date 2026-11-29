@@ -14,7 +14,7 @@ import { buildBgBranch, writeClaudeStub } from "./lib/claude-stub";
 import { ledgerPath, readOverflowLookup } from "./lib/dispatch-ledger.js";
 import { buildFiledLine } from "./lib/filed-line.js";
 import { readGhAnswer } from "./lib/gh-fake";
-import { buildPrinted, stubGhRoutes } from "./lib/gh-stub";
+import { buildPrintedAnswer, stubGhRoutes } from "./lib/gh-stub";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { HOLD_PROMPT, LIMIT_PROMPT, MOVED_PROMPT } from "./lib/loop-prompts.js";
 import { projectSlug } from "./lib/project-slug.js";
@@ -138,9 +138,9 @@ describe("a probe hold on the real tick (#3860)", () => {
 		return stubGhRoutes(
 			at("gh-routes"),
 			{
-				"issue list *": buildPrinted("[]"),
-				[`issue close ${Issue} *`]: buildPrinted(""),
-				"issue edit *": buildPrinted(""),
+				"issue list *": buildPrintedAnswer("[]"),
+				[`issue close ${Issue} *`]: buildPrintedAnswer(""),
+				"issue edit *": buildPrintedAnswer(""),
 				"*": readGhAnswer(LOGGED_OUT),
 			},
 			{ log: at("gh-calls") },
@@ -716,7 +716,7 @@ describe("the sessions parked on a cleared repo hold (#3863)", () => {
 		fs.mkdirSync(at("gh-routes"), { recursive: true });
 		gh = stubGhRoutes(
 			at("gh-routes"),
-			{ "*": buildPrinted("") },
+			{ "*": buildPrintedAnswer("") },
 			{ log: at("gh-calls") },
 		).gh;
 		stub(
@@ -814,12 +814,14 @@ describe("a repo hold's phone notice on the real tick (#3871)", () => {
 		return stubGhRoutes(
 			at("gh-routes"),
 			{
-				"issue list *": buildPrinted("[]"),
-				[`issue close ${Issue} *`]: buildPrinted(""),
-				"issue edit *": buildPrinted(""),
-				[`issue view ${Issue} *`]: buildPrinted(JSON.stringify({ comments })),
-				"run list *": buildPrinted("[]"),
-				"workflow run *": buildPrinted(""),
+				"issue list *": buildPrintedAnswer("[]"),
+				[`issue close ${Issue} *`]: buildPrintedAnswer(""),
+				"issue edit *": buildPrintedAnswer(""),
+				[`issue view ${Issue} *`]: buildPrintedAnswer(
+					JSON.stringify({ comments }),
+				),
+				"run list *": buildPrintedAnswer("[]"),
+				"workflow run *": buildPrintedAnswer(""),
 				"*": readGhAnswer(LOGGED_OUT),
 			},
 			{ log: at("gh-log") },

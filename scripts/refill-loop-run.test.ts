@@ -14,7 +14,7 @@ import { readProcStartOf } from "./lib/arbiter-proc.js";
 import { writeClaudeStub } from "./lib/claude-stub";
 import { writeCostTable } from "./lib/cost-table-testkit";
 import { ledgerPath, record as recordDispatch } from "./lib/dispatch-ledger.js";
-import { buildPrinted, stubGhRoutes } from "./lib/gh-stub";
+import { buildPrintedAnswer, stubGhRoutes } from "./lib/gh-stub";
 import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture";
 import { writeHeadlessRun } from "./lib/headless-runs-testkit";
 import { keptSpawn } from "./lib/kept-spawn.js";
@@ -899,8 +899,8 @@ describe("a parked launch (#2699)", () => {
 			at("gh-routes"),
 			{
 				"issue list --repo o/r --state closed --label parked *":
-					buildPrinted('[{"number":12}]'),
-				"*": buildPrinted(),
+					buildPrintedAnswer('[{"number":12}]'),
+				"*": buildPrintedAnswer(),
 			},
 			{ log: at("gh-calls") },
 		);
@@ -923,7 +923,7 @@ describe("a parked launch (#2699)", () => {
 					stdout: "",
 					stderr: "HTTP 502\n",
 				},
-				"*": buildPrinted(),
+				"*": buildPrintedAnswer(),
 			},
 			{ log: at("gh-calls") },
 		);

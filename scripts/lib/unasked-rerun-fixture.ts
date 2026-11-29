@@ -33,7 +33,7 @@ const template = defineTemplate((root) => {
 	gitTrimmedIn(root, "update-ref", "refs/remotes/origin/main", "HEAD");
 });
 
-export const buildNarrowedIn = (
+export const buildNarrowedCertificateIn = (
 	tree: string,
 	sha: string,
 	rels: string[],
@@ -89,7 +89,7 @@ export function rerunFixture() {
 	}
 
 	const narrowedOn = (sha: string, rels: string[], at: string) =>
-		buildNarrowedIn(f.project, sha, rels, at);
+		buildNarrowedCertificateIn(f.project, sha, rels, at);
 
 	const writeLines = (store: string, entries: unknown[]) =>
 		fs.writeFileSync(

@@ -17,14 +17,14 @@ import {
 afterEach(removeTemps);
 
 describe("--against HEAD refuses the commit that expires an anchor (#2617)", () => {
-	const { stagingRepo, buildClaims, gate, review, readHookLine } =
+	const { stagingRepo, buildClaimsEnv, gate, review, readHookLine } =
 		anchorExpiryKit();
 
 	function hookCommitter(root: string, locks: unknown[] = []) {
 		const hook = path.join(root, ".git", "hooks", "pre-commit");
 		fs.writeFileSync(hook, `#!/bin/sh\n${readHookLine()}\n`, { mode: 0o755 });
 		const env = {
-			...reviewEnv(root, buildClaims(locks)),
+			...reviewEnv(root, buildClaimsEnv(locks)),
 			WFC_RULES_DIR: "",
 			WFC_RULES_FALLBACK_DIR: "",
 		};
@@ -68,7 +68,7 @@ describe("--against HEAD refuses the commit that expires an anchor (#2617)", () 
 		const out = reviewIn(
 			root,
 			["scripts/guard-branch.sh", "--taking", "scripts/lib/deny.sh"],
-			buildClaims(locks),
+			buildClaimsEnv(locks),
 		);
 		expect(out).toContain(
 			"taking scripts/lib/deny.sh from neighbour-session (GONE)'s claim",
@@ -91,7 +91,7 @@ describe("--against HEAD refuses the commit that expires an anchor (#2617)", () 
 		reviewIn(
 			root,
 			["scripts/guard-branch.sh", "--taking", "scripts/lib/deny.sh"],
-			buildClaims(locks),
+			buildClaimsEnv(locks),
 		);
 
 	it("--taking a path no refusal of this session's commit staged keeps its holder's claim, and says so (#3288)", () => {
@@ -164,14 +164,14 @@ describe("--against HEAD refuses the commit that expires an anchor (#2617)", () 
 		const { root, git, hook } = hookedRepo();
 		const hookCommit = hookCommitter(root);
 		fs.appendFileSync(hook, "# more\n");
-		expect(reviewIn(root, [hookRel], buildClaims())).toContain(
+		expect(reviewIn(root, [hookRel], buildClaimsEnv())).toContain(
 			"commit it by pathspec and re-run the --review line that commit's refusal prints",
 		);
 		const refused = hookCommit(hookRel);
 		expect(refused.status).not.toBe(0);
 		const printed = printedReview(refused.stderr);
 		expect(printed).toEqual([hookRel, "--taking", hookRel]);
-		expect(reviewIn(root, printed, buildClaims())).toMatch(
+		expect(reviewIn(root, printed, buildClaimsEnv())).toMatch(
 			/^\s*anchored \.husky\/prepare-commit-msg/m,
 		);
 		expect(hookCommit(hookRel, ANCHORS).status).toBe(0);
@@ -185,7 +185,7 @@ describe("--against HEAD refuses the commit that expires an anchor (#2617)", () 
 		const printed = printedReview(hookCommit(hookRel).stderr);
 		fs.appendFileSync(hook, "# and more\n");
 		const before = readAnchors(root);
-		const out = reviewIn(root, printed, buildClaims());
+		const out = reviewIn(root, printed, buildClaimsEnv());
 		expect(out).toContain(
 			`not taking ${hookRel} — its working tree is not the copy the commit staged`,
 		);
@@ -204,7 +204,7 @@ describe("--against HEAD refuses the commit that expires an anchor (#2617)", () 
 		expect(refused.code).toBe(1);
 		const printed = printedReview(refused.report);
 		expect(printed).toEqual([hookRel]);
-		expect(reviewIn(root, printed, buildClaims())).toContain(
+		expect(reviewIn(root, printed, buildClaimsEnv())).toContain(
 			"commit it by pathspec and re-run the --review line that commit's refusal prints",
 		);
 		expect(printedReview(hookCommitter(root)(hookRel).stderr)).toEqual([
@@ -231,7 +231,7 @@ describe("--against HEAD refuses the commit that expires an anchor (#2617)", () 
 		const out = reviewIn(
 			root,
 			["scripts/guard-branch.sh"],
-			buildClaims([buildLock("scripts/lib/deny.sh")]),
+			buildClaimsEnv([buildLock("scripts/lib/deny.sh")]),
 		);
 		expect(out).toContain(
 			"not anchored scripts/guard-branch.sh — scripts/lib/deny.sh is dirty and claimed by neighbour-session",

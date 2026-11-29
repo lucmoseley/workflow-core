@@ -29,7 +29,7 @@ import {
 } from "./gh-fake";
 import {
 	buildLinkReadArms,
-	buildPrinted,
+	buildPrintedAnswer,
 	serveGhStub,
 	stubGhRoutes,
 	stubGhScript,
@@ -594,7 +594,7 @@ describe("live: computed answers", () => {
 		const outside = fs.mkdtempSync(path.join(dir, "no-checkout-"));
 		const { gh } = stubGhRoutes(
 			fs.mkdtempSync(path.join(dir, "routes-")),
-			{ [`repos/${readTracker()}`]: buildPrinted(readTracker()) },
+			{ [`repos/${readTracker()}`]: buildPrintedAnswer(readTracker()) },
 			{ checkoutRepos: { [checkout]: readTracker() } },
 		);
 		const ask = (bin: string, cwd: string) =>

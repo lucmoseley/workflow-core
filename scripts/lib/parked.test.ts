@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { buildPrinted, stubGhRoutes } from "./gh-stub";
+import { buildPrintedAnswer, stubGhRoutes } from "./gh-stub";
 import {
 	moveParkedBy,
 	readParkedBy,
@@ -168,8 +168,8 @@ describe("unparkClosed (#3940)", () => {
 
 	it("clears each closed issue, reporting one the label would not leave", () => {
 		const { cleared, failed } = withGh({
-			[ListRoute]: buildPrinted('[{"number":12},{"number":13}]'),
-			"issue edit 12 *": buildPrinted(),
+			[ListRoute]: buildPrintedAnswer('[{"number":12},{"number":13}]'),
+			"issue edit 12 *": buildPrintedAnswer(),
 			"issue edit 13 *": fail,
 		});
 		expect(cleared).toEqual([12]);

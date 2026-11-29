@@ -7,8 +7,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildAgentsBranch } from "./lib/agents-stop-fake";
 import { writeClaudeStub } from "./lib/claude-stub";
 import {
-	buildPrinted,
-	buildRefused,
+	buildPrintedAnswer,
+	buildRefusedAnswer,
 	type RouteAnswer,
 	stubGhRoutes,
 } from "./lib/gh-stub";
@@ -105,21 +105,23 @@ const BODY_READ = "issue view 2 --repo o/a --json body";
 
 function stubGh(extra: Record<string, RouteAnswer>) {
 	const base: Record<string, RouteAnswer> = {
-		"repos/o/a": buildPrinted(JSON.stringify({ full_name: "o/a" })),
-		"repos/o/core": buildPrinted(JSON.stringify({ full_name: "o/core" })),
-		"repos/o/a/issues?state=open&per_page=100": buildPrinted(
+		"repos/o/a": buildPrintedAnswer(JSON.stringify({ full_name: "o/a" })),
+		"repos/o/core": buildPrintedAnswer(JSON.stringify({ full_name: "o/core" })),
+		"repos/o/a/issues?state=open&per_page=100": buildPrintedAnswer(
 			JSON.stringify([ISSUES]),
 		),
-		"repos/o/a/issues/8": buildPrinted("closed\n"),
-		[`${BODY_READ} --jq .body`]: buildPrinted(GATED),
-		[BODY_READ]: buildPrinted(JSON.stringify({ body: GATED })),
+		"repos/o/a/issues/8": buildPrintedAnswer("closed\n"),
+		[`${BODY_READ} --jq .body`]: buildPrintedAnswer(GATED),
+		[BODY_READ]: buildPrintedAnswer(JSON.stringify({ body: GATED })),
 	};
 	const fallbacks: Record<string, RouteAnswer> = {
-		"issue create *": buildPrinted("https://github.com/o/core/issues/77\n"),
-		"issue comment *": buildPrinted(),
-		"label create *": buildPrinted(),
-		"issue list *": buildPrinted("[]\n"),
-		"repos/*": buildPrinted("[]\n"),
+		"issue create *": buildPrintedAnswer(
+			"https://github.com/o/core/issues/77\n",
+		),
+		"issue comment *": buildPrintedAnswer(),
+		"label create *": buildPrintedAnswer(),
+		"issue list *": buildPrintedAnswer("[]\n"),
+		"repos/*": buildPrintedAnswer("[]\n"),
 	};
 	return stubGhRoutes(
 		dir,
@@ -234,7 +236,7 @@ describe("stale-ticket-run", () => {
 
 	it("warns of a failed act, records only the acts that landed, and files the hub listing it as failed", async () => {
 		const r = await run([], {
-			routes: { [BODY_READ]: buildRefused("gh refused") },
+			routes: { [BODY_READ]: buildRefusedAnswer("gh refused") },
 		});
 		expect(r.status).toBe(0);
 		expect(r.stderr).toContain(
@@ -270,8 +272,8 @@ describe("stale-ticket-run", () => {
 		);
 		const r = await run([], {
 			routes: {
-				[BODY_READ]: buildRefused("gh refused"),
-				"issue view 40 --repo o/core --json state": buildPrinted(
+				[BODY_READ]: buildRefusedAnswer("gh refused"),
+				"issue view 40 --repo o/core --json state": buildPrintedAnswer(
 					JSON.stringify({ state: "OPEN" }),
 				),
 			},

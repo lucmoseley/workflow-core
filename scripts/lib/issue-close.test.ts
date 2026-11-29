@@ -12,7 +12,7 @@ import {
 	ghServe,
 	readGhAnswer,
 } from "./gh-fake";
-import { buildPrinted, stubGhRoutes } from "./gh-stub";
+import { buildPrintedAnswer, stubGhRoutes } from "./gh-stub";
 import { defineTemplate } from "./git-fixture";
 import {
 	buildToolCall,
@@ -539,7 +539,7 @@ describe("the card's issue it refuses to close by hand", () => {
 			vi.stubEnv(
 				"WFC_GH",
 				stubGhRoutes(dir, {
-					"issue view 12 *": buildPrinted(JSON.stringify(issue)),
+					"issue view 12 *": buildPrintedAnswer(JSON.stringify(issue)),
 				}).gh,
 			);
 		});

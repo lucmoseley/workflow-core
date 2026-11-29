@@ -28,7 +28,8 @@ const { DISPATCH_ENTRY, MANIFEST_REL } = require("./lib/guard-cores.js") as {
 afterEach(removeTemps);
 
 describe("--against HEAD refuses the commit that expires an anchor (#2617)", () => {
-	const { stagingRepo, buildClaims, gate, review, added } = anchorExpiryKit();
+	const { stagingRepo, buildClaimsEnv, gate, review, added } =
+		anchorExpiryKit();
 	it("refuses a library change that expires a guard's anchor, naming the path, its rule, the --review line and the pathspec", () => {
 		const { root, stage } = stagingRepo();
 		stage({ "scripts/lib/deny.sh": "deny() { exit 0; }\n" });
@@ -108,7 +109,7 @@ describe("--against HEAD refuses the commit that expires an anchor (#2617)", () 
 		const out = reviewIn(
 			root,
 			["scripts/guard-branch.sh", "scripts/guard-amend.sh"],
-			buildClaims([buildLock("scripts/lib/deny.sh")]),
+			buildClaimsEnv([buildLock("scripts/lib/deny.sh")]),
 		);
 		expect(out).toContain(
 			"not anchored scripts/guard-branch.sh — scripts/lib/deny.sh is dirty and claimed by neighbour-session",
@@ -128,7 +129,7 @@ describe("--against HEAD refuses the commit that expires an anchor (#2617)", () 
 		temps.push(failing.dir);
 		const r = run(root, ["--against", "HEAD"], {
 			cwd: root,
-			env: { ...buildClaims(), WFC_GIT: failing.git },
+			env: { ...buildClaimsEnv(), WFC_GIT: failing.git },
 		});
 		expect(r.code).toBe(1);
 		expect(r.report).toContain(
@@ -237,7 +238,7 @@ describe("--against HEAD refuses the commit that expires an anchor (#2617)", () 
 					[SELF_PLUGIN_HOOKS]: hooksWiring(guard),
 				},
 			},
-			(repo) => reviewIn(repo, [], buildClaims()),
+			(repo) => reviewIn(repo, [], buildClaimsEnv()),
 		);
 		expect(gate(root).code).toBe(0);
 		fs.writeFileSync(path.join(root, manifest), rows("a", "b"));

@@ -15,7 +15,7 @@ import {
 import { GH_NOT_FOUND, subIssuesAnswer } from "./lib/gh-fake";
 import {
 	buildPage,
-	buildPrinted,
+	buildPrintedAnswer,
 	type RouteAnswer,
 	stubGhRoutes,
 } from "./lib/gh-stub";
@@ -622,8 +622,8 @@ describe("wayfinder-frontier — the issues the frontier query may drop (mantaho
 		it("refuses a blocker read that exits 0 having printed nothing, and prints no frontier", async () => {
 			fakeClaude(["alice"]);
 			const gh = stubGhRoutes(sb.dir, {
-				graphql: buildPrinted(),
-				"*": buildPrinted(),
+				graphql: buildPrintedAnswer(),
+				"*": buildPrintedAnswer(),
 			}).gh;
 			const r = await mapAsAlice(1080, gh);
 			expect(r.status).toBe(1);

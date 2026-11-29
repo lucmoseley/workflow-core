@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { buildPrinted, stubGhRoutes, stubGhScript } from "./lib/gh-stub";
+import { buildPrintedAnswer, stubGhRoutes, stubGhScript } from "./lib/gh-stub";
 import { runInProcessAsync } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "check-primitives.js");
@@ -46,7 +46,7 @@ const sweepGh = (
 	],
 ) =>
 	stubGhRoutes(path.join(dir, "gh"), {
-		"issue list*": buildPrinted(
+		"issue list*": buildPrintedAnswer(
 			JSON.stringify([
 				{
 					number: 7,
@@ -57,7 +57,9 @@ const sweepGh = (
 				},
 			]),
 		),
-		"issue view 7 --json comments": buildPrinted(JSON.stringify({ comments })),
+		"issue view 7 --json comments": buildPrintedAnswer(
+			JSON.stringify({ comments }),
+		),
 	});
 
 const run = async (
@@ -323,7 +325,7 @@ describe("check-primitives", () => {
 			const core = path.join(dir, "core");
 			plugin(core);
 			const gh = stubGhRoutes(path.join(dir, "gh"), {
-				"issue list*": buildPrinted(
+				"issue list*": buildPrintedAnswer(
 					JSON.stringify([
 						{
 							number: 7,
@@ -351,7 +353,7 @@ describe("check-primitives", () => {
 			const core = path.join(dir, "core");
 			plugin(core);
 			const gh = stubGhRoutes(path.join(dir, "gh"), {
-				"issue list*": buildPrinted("[]"),
+				"issue list*": buildPrintedAnswer("[]"),
 			});
 			const r = await run(core, core, [], gh);
 			expect(r.out).toContain(

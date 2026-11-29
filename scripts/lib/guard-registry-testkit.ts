@@ -152,7 +152,7 @@ export function ownLocks(root: string, session: string, except: string[] = []) {
 		.map((rel) => ({ ...buildLock(rel), sessionId: session }));
 }
 
-export function buildOwnClaims(root: string, session = "self-session") {
+export function buildOwnClaimsEnv(root: string, session = "self-session") {
 	return {
 		CLAUDE_CODE_SESSION_ID: session,
 		WFC_ANCHOR_LOCKS: JSON.stringify(ownLocks(root, session)),
@@ -269,7 +269,7 @@ export function templateOf(make: () => string): () => string {
 
 export function anchorExpiryKit() {
 	const copy = templateOf(() =>
-		committedRepo(TWO_GUARDS, (r) => reviewIn(r, [], buildClaims())),
+		committedRepo(TWO_GUARDS, (r) => reviewIn(r, [], buildClaimsEnv())),
 	);
 
 	function stagingRepo() {
@@ -284,16 +284,16 @@ export function anchorExpiryKit() {
 		return { root, git, stage };
 	}
 
-	function buildClaims(locks: unknown[] = []) {
+	function buildClaimsEnv(locks: unknown[] = []) {
 		return {
 			CLAUDE_CODE_SESSION_ID: "self-session",
 			WFC_ANCHOR_LOCKS: JSON.stringify(locks),
 		};
 	}
 	const gate = (root: string, locks: unknown[] = []) =>
-		run(root, ["--against", "HEAD"], { env: buildClaims(locks) });
+		run(root, ["--against", "HEAD"], { env: buildClaimsEnv(locks) });
 	const review = (root: string, paths: string[]) =>
-		reviewIn(root, paths, buildOwnClaims(root));
+		reviewIn(root, paths, buildOwnClaimsEnv(root));
 	const readHookLine = () => {
 		const row = GATES.find((g) => g.id === "guard-registry");
 		if (!row)
@@ -304,5 +304,5 @@ export function anchorExpiryKit() {
 		r.json.findings
 			.filter((f) => (f as { tag?: string }).tag === "NEW-FAULT")
 			.map((f) => f.message);
-	return { stagingRepo, buildClaims, gate, review, readHookLine, added };
+	return { stagingRepo, buildClaimsEnv, gate, review, readHookLine, added };
 }
