@@ -57,8 +57,8 @@ function readings(text) {
 }
 
 /**
- * @typedef {{ empty: string, broken: string, fallback: string, deep: boolean }} Readings
- * @typedef {{ depth: number, cap: { deep: boolean } }} Nest
+ * @typedef {{ empty: string, broken: string, fallback: string }} Readings
+ * @typedef {{ depth: number }} Nest
  */
 
 const NAME = "[A-Za-z_]\\w*|[@*#?$!-]";
@@ -69,7 +69,7 @@ const OPERAND_RE = new RegExp(`^(?:${NAME}|[0-9]+)(:?[-=+])`, "s");
 const MAX_DEPTH = 8;
 
 /** @param {Nest} nest @returns {Nest} */
-const deeper = (nest) => ({ depth: nest.depth + 1, cap: nest.cap });
+const deeper = (nest) => ({ depth: nest.depth + 1 });
 
 /**
  * #5980
@@ -78,8 +78,7 @@ const deeper = (nest) => ({ depth: nest.depth + 1, cap: nest.cap });
  * @returns {Readings}
  */
 function expansionReadings(text, brk = " ") {
-	const nest = { depth: 0, cap: { deep: false } };
-	return { ...readAt(text, brk, nest), deep: nest.cap.deep };
+	return readAt(text, brk, { depth: 0 });
 }
 
 /** @param {string} text @param {string} brk @param {Nest} nest */
@@ -97,8 +96,7 @@ function readAt(text, brk, nest) {
 			continue;
 		}
 		out.broken += brk;
-		if (found.operand !== null && nest.depth >= MAX_DEPTH) nest.cap.deep = true;
-		else if (found.operand !== null)
+		if (found.operand !== null && nest.depth < MAX_DEPTH)
 			out.fallback += readAt(found.operand, brk, deeper(nest)).fallback;
 		i = found.end;
 	}
@@ -138,10 +136,7 @@ function expansionAt(text, i, nest) {
  * @param {Nest} nest
  */
 function closeAt(text, from, close, nest) {
-	if (nest.depth >= MAX_DEPTH) {
-		nest.cap.deep = true;
-		return text.length;
-	}
+	if (nest.depth >= MAX_DEPTH) return text.length;
 	const scan = { depth: 0, i: from };
 	for (; scan.i < text.length; scan.i++) {
 		const c = text.charAt(scan.i);

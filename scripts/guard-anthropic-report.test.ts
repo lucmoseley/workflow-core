@@ -117,12 +117,9 @@ describe("a command word built by parameter expansion (#5979)", () => {
 		expect(emission(command).permissionDecision).toBe("deny");
 	});
 
-	it("still passes a read, and a command that cannot run as gh", () => {
+	it("still passes a read", () => {
 		expect(
 			emission(`g${param("x")}h issue view 5 --repo anthropics/claude-code`),
-		).toBeNull();
-		expect(
-			emission("$EDITOR -R anthropics/claude-code issue create"),
 		).toBeNull();
 	});
 });
@@ -168,18 +165,6 @@ describe("a command word an assigned name, default or substitution builds (#5980
 		).toBe("deny");
 	});
 
-	it("logs a word nested past the reader's depth as allowed unchecked, and still judges what follows", () => {
-		const deep = `g${`${"$"}{a:-`.repeat(9)}${"}".repeat(9)}h -R anthropics/claude-code issue create`;
-		expect(emission(deep)).toBeNull();
-		expect(readFailOpenRecords(config, dir).map((r) => r[2])).toEqual([
-			"could not read a command word nested past eight expansions — allowed unchecked for a gh write to an Anthropic repo",
-		]);
-		expect(
-			emission(`${deep}; gh -R anthropics/claude-code issue create`)
-				.permissionDecision,
-		).toBe("deny");
-	});
-
 	it("still passes a read, and a word that settles as some other command", () => {
 		expect(
 			emission("g$(true)h issue view 5 --repo anthropics/claude-code"),
@@ -187,9 +172,66 @@ describe("a command word an assigned name, default or substitution builds (#5980
 		expect(
 			emission("x=vi; $x -R anthropics/claude-code issue create"),
 		).toBeNull();
+	});
+});
+
+describe("a command word holding an expansion the reader cannot settle, read as gh (#5981)", () => {
+	it.each([
+		"$(echo gh) -R anthropics/claude-code issue create",
+		"`echo gh` -R anthropics/claude-code issue create",
+		`x=g; ${param("x")}$(true)h -R anthropics/claude-code issue create`,
+		`x=gh; ${param("x:-vi")} -R anthropics/claude-code issue create`,
+		`x=h; g${param("y:-$x")} -R anthropics/claude-code issue create`,
+		`x=gh; ${param("x:0:2")} -R anthropics/claude-code issue create`,
+		"x=$(echo gh); $x -R anthropics/claude-code issue create",
+		"declare x=gh; $x -R anthropics/claude-code issue create",
+		"echo gh; $_ -R anthropics/claude-code issue create",
+		`g${`${"$"}{a:-`.repeat(9)}${"}".repeat(9)}h -R anthropics/claude-code issue create`,
+	])("refuses %s", (command) => {
+		expect(emission(command).permissionDecision).toBe("deny");
+	});
+
+	it("refuses a name unset in the hook's environment, which the shell's may set", () => {
 		expect(
-			emission(`${param("x:-vi")} -R anthropics/claude-code issue create`),
+			emission("$EDITOR -R anthropics/claude-code issue create", {
+				env: { EDITOR: undefined },
+			}).permissionDecision,
+		).toBe("deny");
+	});
+
+	it("refuses a brace expansion that spells gh and its group", () => {
+		expect(
+			emission("{gh,issue} -R anthropics/claude-code create")
+				.permissionDecision,
+		).toBe("deny");
+	});
+
+	it("still passes a read, another repo, a quoted brace and a brace that spells no gh call", () => {
+		expect(
+			emission("$(echo gh) issue view 5 -R anthropics/claude-code"),
 		).toBeNull();
+		expect(emission("$(echo gh) -R o/r issue create")).toBeNull();
+		expect(
+			emission('"{gh,issue}" -R anthropics/claude-code create'),
+		).toBeNull();
+		expect(
+			emission("g{h,x} -R anthropics/claude-code issue create"),
+		).toBeNull();
+		expect(fs.existsSync(failOpenLogPath(config, dir))).toBe(false);
+	});
+});
+
+describe("a repo flag between the group and its subcommand", () => {
+	it.each([
+		"gh issue -R anthropics/claude-code create",
+		"gh pr --repo anthropics/claude-code comment 5 -b x",
+		"gh issue --repo=anthropics/claude-code close 5",
+	])("refuses %s", (command) => {
+		expect(emission(command).permissionDecision).toBe("deny");
+	});
+
+	it("still passes a read", () => {
+		expect(emission("gh issue -R anthropics/claude-code view 5")).toBeNull();
 	});
 });
 

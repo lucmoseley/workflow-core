@@ -2,6 +2,7 @@ const { expansionReadings } = require("./if-clause.js");
 const { GIT_VALUED } = require("./git-options.js");
 const { decodeAnsiC } = require("./ansi-c.js");
 const { endRun, trimEndRun } = require("./trim-run.js");
+const { requiredGroup } = require("./regex-group.js");
 
 const QUOTED = "\x01QSTR\x01";
 
@@ -654,27 +655,23 @@ function dispatchingGhCall(ws, spans) {
 const WORD_BREAK = "\0";
 
 /**
+ * #5981
  * @param {string[]} ws
  * @param {string[]} spans
- * @param {(word: string) => string | null} [resolve]
+ * @param {(word: string) => string | null} settle
  * @returns {GhCall[]}
  */
-function possibleGhCalls(ws, spans, resolve) {
+function possibleGhCalls(ws, spans, settle) {
 	const gh = dispatchingGhCall(ws, spans);
 	if (gh) return [gh];
 	const [cmd, ...rest] = ws;
 	if (cmd === undefined) return [];
 	const word = literal(cmd, spans);
 	if (word.known) return [];
-	const resolved = resolve?.(cmd);
+	const settled = settle(cmd);
+	const braced = settled === null ? null : braceWords(settled);
 	const heads = new Map();
-	for (const head of [
-		...(resolved ? [[resolved]] : []),
-		...[cmd, word.text].flatMap((text) => {
-			const read = expansionReadings(text, WORD_BREAK);
-			return [[read.empty], read.broken.split(WORD_BREAK), [read.fallback]];
-		}),
-	]) {
+	for (const head of braced ? [braced] : guessedHeads(cmd, word.text)) {
 		const kept = head.filter((p) => p !== "");
 		heads.set(kept.join(WORD_BREAK), kept);
 	}
@@ -683,11 +680,37 @@ function possibleGhCalls(ws, spans, resolve) {
 	);
 }
 
-/** @param {string} word @param {string[]} spans */
-const isTooDeep = (word, spans) =>
-	[word, literal(word, spans).text].some(
-		(text) => expansionReadings(text).deep,
-	);
+/** @param {string} raw @param {string} text @returns {string[][]} */
+function guessedHeads(raw, text) {
+	return [
+		["gh"],
+		...[raw, text].flatMap((t) => {
+			const read = expansionReadings(t, WORD_BREAK);
+			return [[read.empty], read.broken.split(WORD_BREAK), [read.fallback]];
+		}),
+	];
+}
+
+const BRACE_RE = /^([^{}]*)\{([^{}]*)\}([^{}]*)$/;
+
+/**
+ * #5981
+ * @param {string} text
+ * @returns {string[] | null}
+ */
+function braceWords(text) {
+	const m = BRACE_RE.exec(text);
+	const list = m ? requiredGroup(m, 2, BRACE_RE) : "";
+	if (m && list.includes(","))
+		return list
+			.split(",")
+			.map(
+				(alt) =>
+					requiredGroup(m, 1, BRACE_RE) + alt + requiredGroup(m, 3, BRACE_RE),
+			);
+	const braced = text.includes("{") && /,|\.\./.test(text);
+	return braced ? null : [text];
+}
 
 const SCOPE_OPEN = `${SCOPE_MARK}(`;
 const SCOPE_CLOSE = `${SCOPE_MARK})`;
@@ -1076,7 +1099,6 @@ module.exports = {
 	ghCall,
 	dispatchingGhCall,
 	possibleGhCalls,
-	isTooDeep,
 	gluedCommand,
 	stepGhFlags,
 	valueAfter,

@@ -911,9 +911,13 @@ const NAME = "[A-Za-z_][A-Za-z0-9_]*";
 const NAME_RE = new RegExp(`^${NAME}$`);
 const NAME_PREFIX_RE = new RegExp(`^${NAME}`);
 
-/** @param {string} name @param {Scope} scope */
+/**
+ * #5981
+ * @param {string} name
+ * @param {Scope} scope
+ */
 function lookupVar(name, scope) {
-	if (!NAME_RE.test(name) || scope.dead.has(name)) return null;
+	if (!NAME_RE.test(name) || name === "_" || scope.dead.has(name)) return null;
 	let val = scope.locals.get(name);
 	if (val === "" && isProvablyEmpty(name, 1, scope)) return "";
 	if (!scope.locals.has(name)) {
@@ -1012,6 +1016,18 @@ function resolveWord(word, scope) {
 }
 
 /**
+ * #5981
+ * @param {string} word
+ * @param {Scope} scope
+ */
+function settleWord(word, scope) {
+	scope.emptyNames = [];
+	const raw = expandTilde(word, scope);
+	if (raw === null || isResolvable(raw)) return raw;
+	return expandMasked(raw, scope);
+}
+
+/**
  * @typedef {object} Redirect
  * @property {string} fd
  * @property {string} kind
@@ -1040,6 +1056,7 @@ function resolveWord(word, scope) {
  * @property {() => Redirect[]} redirects
  * @property {(words?: string[], cwd?: string) => WriteTarget[]} writeTargets
  * @property {(word: string) => string | null} resolveWord
+ * @property {(word: string) => string | null} settleWord
  * @property {(name: string) => boolean} assigned
  */
 
@@ -1356,6 +1373,7 @@ function walkCommands(parsed, fn, ports) {
 						isDir: ports.isDir,
 					}),
 				resolveWord: (word) => resolveWord(word, scope),
+				settleWord: (word) => settleWord(word, scope),
 				assigned: (name) => scope.locals.has(name),
 			});
 			if (ran) stepCwd(walk, own, segIdx, ports.isDir);
