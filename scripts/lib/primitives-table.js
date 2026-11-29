@@ -393,17 +393,94 @@ const buildRowChange = (change, { job, primitive }, cells = []) => ({
 });
 
 /**
+ * @param {Row | undefined} a
+ * @param {Row | undefined} b
+ */
+const isSameRow = (a, b) =>
+	a === b ||
+	(a !== undefined &&
+		b !== undefined &&
+		a.job === b.job &&
+		Object.values(CELL_KEYS).every((k) => a[k] === b[k]));
+
+/**
+ * @param {(Row | undefined)[]} baseRows
+ * @param {(Row | undefined)[]} parentRows
+ * @param {Row | undefined} kept
+ * @returns {Row | undefined}
+ */
+function mergedRow(baseRows, parentRows, kept) {
+	const [was, ...otherBases] = baseRows;
+	if (otherBases.every((r) => isSameRow(r, was))) {
+		const changed = parentRows.filter((r) => !isSameRow(r, was));
+		if (changed.length === 0) return was;
+		if (changed.every((r) => isSameRow(r, changed[0]))) return changed[0];
+	}
+	return parentRows.some((r) => isSameRow(r, kept)) ? kept : parentRows[0];
+}
+
+/**
+ * #5959
+ * @param {Map<string, Row>[]} bases
+ * @param {Map<string, Row>[]} parents
+ * @param {Map<string, Row>} after
+ * @returns {Map<string, Row>}
+ */
+function inheritedRows(bases, parents, after) {
+	/** @type {Map<string, Row>} */
+	const rows = new Map();
+	for (const key of new Set(
+		[...bases, ...parents].flatMap((m) => [...m.keys()]),
+	)) {
+		const row = mergedRow(
+			bases.map((b) => b.get(key)),
+			parents.map((p) => p.get(key)),
+			after.get(key),
+		);
+		if (row) rows.set(key, row);
+	}
+	return rows;
+}
+
+/**
  * @param {Side} side
- * @param {string | null} before
- * @param {string | null} after
+ * @param {[label: string, text: string | null][]} texts
+ * @returns {{ rows: Map<string, Row>[] } | { unreadable: string }}
+ */
+function rowsOfEach(side, texts) {
+	/** @type {Map<string, Row>[]} */
+	const rows = [];
+	for (const [label, text] of texts) {
+		const r = rowsByJob(side, text);
+		if ("unreadable" in r) return { unreadable: `${label}: ${r.unreadable}` };
+		rows.push(r.rows);
+	}
+	return { rows };
+}
+
+/**
+ * @param {{ side: Side, mergeBases: (string | null)[],
+ *   parents: (string | null)[], after: string | null }} commit
  * @returns {{ changes: RowChange[] } | { unreadable: string }}
  */
-function rowChanges(side, before, after) {
-	const was = rowsByJob(side, before);
-	if ("unreadable" in was) return { unreadable: `before: ${was.unreadable}` };
+function rowChanges({ side, mergeBases, parents, after }) {
+	const bases = rowsOfEach(
+		side,
+		mergeBases.map((text) => ["merge base", text]),
+	);
+	if ("unreadable" in bases) return bases;
+	const parentRows = rowsOfEach(
+		side,
+		parents.map((text, i) => [
+			parents.length === 1 ? "before" : `parent ${i + 1}`,
+			text,
+		]),
+	);
+	if ("unreadable" in parentRows) return parentRows;
 	const is = rowsByJob(side, after);
 	if ("unreadable" in is) return { unreadable: `after: ${is.unreadable}` };
-	const [prior, next] = [was.rows, is.rows];
+	const next = is.rows;
+	const prior = inheritedRows(bases.rows, parentRows.rows, next);
 	/** @type {RowChange[]} */
 	const changes = [];
 	for (const [key, row] of next) {
