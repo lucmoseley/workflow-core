@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { FIELD, parseStatFields, readAncestorsOf } = require("./proc-stat.js");
+const { readText } = require("./file-read.js");
 const { trimEndRun } = require("./trim-run.js");
 
 // https://man7.org/linux/man-pages/man5/proc.5.html
@@ -10,6 +11,10 @@ const USER_HZ = 100;
  * @typedef {{ pid: number, ppid: number, pgid: number, startTicks: number,
  *   argv: string[] }} Proc
  */
+
+/** @param {string} cmdline */
+const parseCmdline = (cmdline) =>
+	trimEndRun(cmdline, "\0").split("\0").filter(Boolean);
 
 /** @param {string} stat */
 function parseStat(stat) {
@@ -58,7 +63,7 @@ function readProcTable(root) {
 			continue;
 		}
 		if (parsed.state === "Z" || parsed.state === "X") continue;
-		const argv = trimEndRun(cmdline, "\0").split("\0").filter(Boolean);
+		const argv = parseCmdline(cmdline);
 		if (argv.length === 0) continue;
 		const pid = Number(entry);
 		const { ppid, pgid, startTicks } = parsed;
@@ -88,15 +93,8 @@ function readStartTicks(root, pid) {
  * @returns {string[]|null}
  */
 function readArgv(pid, root = "/proc") {
-	try {
-		const cmdline = fs.readFileSync(
-			path.join(root, String(pid), "cmdline"),
-			"utf8",
-		);
-		return trimEndRun(cmdline, "\0").split("\0").filter(Boolean);
-	} catch {
-		return null;
-	}
+	const read = readText(path.join(root, String(pid), "cmdline"));
+	return read.state === "read" ? parseCmdline(read.data) : null;
 }
 
 /** @param {string} root */

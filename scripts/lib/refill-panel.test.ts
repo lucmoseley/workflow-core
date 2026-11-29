@@ -259,23 +259,23 @@ describe("the panel's rows", () => {
 		);
 	});
 
-	it("counts headless claude --print runs on their own, never as idle (#5973)", () => {
+	it("counts claude --print runs on their own, never as idle (#5973)", () => {
 		const line1 = (concurrency: object) =>
 			summary(
 				rowsOf({
 					status: { ...RUNNING, concurrency: { ...concurrency, waiting: [] } },
 				}),
 			)[2][0];
-		expect(line1({ live: 5, ceiling: 5, working: 2, headless: 3 })).toBe(
-			"2 working · 3 headless runs · 0 idle · room for 0",
+		expect(line1({ live: 5, ceiling: 5, working: 2, printRuns: 3 })).toBe(
+			"2 working · 3 print runs · 0 idle · room for 0",
 		);
-		expect(line1({ live: 7, ceiling: 9, working: 2, headless: 1 })).toBe(
-			"2 working · 1 headless run · 4 idle · room for 2",
+		expect(line1({ live: 7, ceiling: 9, working: 2, printRuns: 1 })).toBe(
+			"2 working · 1 print run · 4 idle · room for 2",
 		);
-		expect(line1({ live: 7, ceiling: 9, working: 2, headless: 0 })).toBe(
+		expect(line1({ live: 7, ceiling: 9, working: 2, printRuns: 0 })).toBe(
 			"2 working · 5 idle · room for 2",
 		);
-		expect(line1({ live: 7, ceiling: 9, working: null, headless: null })).toBe(
+		expect(line1({ live: 7, ceiling: 9, working: null, printRuns: null })).toBe(
 			"? working · ? idle · room for 2",
 		);
 	});

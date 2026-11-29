@@ -37,7 +37,7 @@ const NO_CONCURRENCY = {
 	live: null,
 	ceiling: null,
 	working: null,
-	headless: null,
+	printRuns: null,
 	waiting: [],
 };
 
