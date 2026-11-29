@@ -6,8 +6,8 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { writeFaultyGit } from "./git-fault-fake";
 import { defineTemplate, initGitRepo, mkScratchDir } from "./git-fixture";
-import { runCore, toolCall } from "./guard-core-testkit";
-import { kitContextFake } from "./kit-context-fake";
+import { buildToolCall, runCore } from "./guard-core-testkit";
+import { fakeKitContext } from "./kit-context-fake";
 import { shellQuote } from "./sh-quote.js";
 
 type Decision = { deny?: string } | null;
@@ -188,7 +188,7 @@ function run(
 		if (v !== undefined) vars[k] = v;
 	const d = decide(
 		command,
-		kitContextFake({
+		fakeKitContext({
 			fallbackCwd: cwd,
 			vars,
 			isDir: (p: string) =>
@@ -1588,7 +1588,7 @@ describe("its row fails closed (#4128)", () => {
 	const judged = (command: string) =>
 		runCore(
 			"guard-registry-atomicity",
-			toolCall("Bash", { command }, { cwd: repo }),
+			buildToolCall("Bash", { command }, { cwd: repo }),
 			{ root: repo },
 		);
 

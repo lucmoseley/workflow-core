@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { coreFile } from "./lib/core-path-testkit";
-import { page, stubGhRoutes } from "./lib/gh-stub";
+import { buildPage, stubGhRoutes } from "./lib/gh-stub";
 import { writeFaultyGit } from "./lib/git-fault-fake";
 import { defineTemplate } from "./lib/git-fixture";
 import { runInProcess } from "./lib/run-in-process";
@@ -80,16 +80,19 @@ describe("spec-commits CLI", () => {
 		Object.fromEntries(
 			Object.entries(rowsByIssue).map(([n, rows]) => [
 				`repos/{owner}/{repo}/issues/${n}/${route}`,
-				page(kind, rows),
+				buildPage(kind, rows),
 			]),
 		);
 
 	const stub = (kids: unknown[]) =>
 		stubGhRoutes(dir, {
-			"repos/{owner}/{repo}/issues/10/sub_issues": page("subIssuesPage", kids),
+			"repos/{owner}/{repo}/issues/10/sub_issues": buildPage(
+				"subIssuesPage",
+				kids,
+			),
 			...routes(held, "sub_issues", "subIssuesPage"),
 			...routes(comments, "comments", "commentsPage"),
-			"*/comments": page("commentsPage", []),
+			"*/comments": buildPage("commentsPage", []),
 			"repos/{owner}/{repo}/issues/10": {
 				kind: "issue",
 				value: {

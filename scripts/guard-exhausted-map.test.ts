@@ -5,7 +5,11 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { freshSandbox, issueClaims } from "./lib/arbiter-testkit";
 import { subIssuesAnswer } from "./lib/gh-fake";
-import { printed, type RouteAnswer, stubGhRoutes } from "./lib/gh-stub";
+import {
+	buildPrintedAnswer,
+	type RouteAnswer,
+	stubGhRoutes,
+} from "./lib/gh-stub";
 import { NEEDS_INPUT, POSTED, ROUND } from "./lib/round-ending-fixture";
 import { readStopGuardReason } from "./lib/stop-guard-testkit";
 
@@ -74,7 +78,7 @@ const EXHAUSTED = {
 
 const ROUND_POSTED = {
 	...EXHAUSTED,
-	graphql: printed(
+	graphql: buildPrintedAnswer(
 		JSON.stringify({
 			data: {
 				r0: {

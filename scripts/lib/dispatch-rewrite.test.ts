@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
 import { decide } from "./dispatch-rewrite.js";
 import { latchesAt, runCore, splitCheckout } from "./guard-core-testkit";
-import { kitContextFake } from "./kit-context-fake";
+import { fakeKitContext } from "./kit-context-fake";
 import { runInProcessAsync } from "./run-in-process.js";
 
 const FILE = "/repo/.claude/tmp/agents/d-0badf00d.md";
@@ -29,7 +29,7 @@ function rewrite(
 	const logged: string[] = [];
 	const out = decide(
 		"",
-		kitContextFake({
+		fakeKitContext({
 			sessionModel: () => model,
 			input: input as Record<string, unknown>,
 			env: {
@@ -245,7 +245,7 @@ describe("a routed-away session, in either mode (#4992)", () => {
 	it("refuses a fork, whose model no field moves, with the rule and the model to name instead", () => {
 		const out = decide(
 			"",
-			kitContextFake({
+			fakeKitContext({
 				sessionModel: () => Away,
 				input: { subagent_type: "fork", prompt: "p", description: "d" },
 				env: { WFC_BURN_MARKER: "/burn-marker", HOME: "/home/u" },

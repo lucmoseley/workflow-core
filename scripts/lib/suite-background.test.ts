@@ -6,9 +6,9 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
 import {
+	buildToolCall,
 	runCore,
 	splitCheckout,
-	toolCall,
 	writeHostConfig,
 } from "./guard-core-testkit";
 
@@ -940,7 +940,7 @@ describe("lib/suite-background.js", () => {
 	])("re-issues %s as typed, and logs it (#5890)", (_, command) => {
 		const { output, logs } = runCore(
 			"guard-suite-background",
-			toolCall("Bash", { command }),
+			buildToolCall("Bash", { command }),
 			{ root: dir },
 		);
 		expect(output?.permissionDecision).toBe("deny");
@@ -1018,7 +1018,7 @@ describe("lib/suite-background.js", () => {
 	it("leaves a timed script holding an expansion it cannot re-quote unjudged, and logs it", () => {
 		const { output, logs } = runCore(
 			"guard-suite-background",
-			toolCall("Bash", {
+			buildToolCall("Bash", {
 				command: 'flock /l -c "echo \\"x\\" $Y; timeout 590 npm run test"',
 			}),
 			{ root: dir },
@@ -1077,7 +1077,7 @@ describe("a queued suite detached from a session in its own worktree (#4242)", (
 	const queuedVerdict = () =>
 		runCore(
 			"guard-suite-background",
-			toolCall("Bash", {
+			buildToolCall("Bash", {
 				command: "node scripts/queue-run.js -- npm run test &",
 			}),
 			{ root: at.main, worktree: at.worktree },
@@ -1101,7 +1101,7 @@ describe("a queued suite detached from a session in its own worktree (#4242)", (
 		const detached = () =>
 			runCore(
 				"guard-suite-background",
-				toolCall("Bash", { command: "node scripts/build-site.js &" }),
+				buildToolCall("Bash", { command: "node scripts/build-site.js &" }),
 				{ root: at.main, worktree: at.worktree },
 			).output?.permissionDecision;
 		declare(at.worktree, ["scripts/build-site.js"]);

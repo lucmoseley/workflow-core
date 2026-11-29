@@ -41,7 +41,7 @@ export interface Row {
 	pid?: number;
 }
 
-export const holderRow = (over: Partial<Row> = {}): Row => ({
+export const buildHolderRow = (over: Partial<Row> = {}): Row => ({
 	sessionId: SID,
 	kind: "background",
 	state: "working",
@@ -136,7 +136,7 @@ export function rescueKit(sb: Sandbox) {
 
 	const ghostJob = (
 		intent: string,
-		rows: Row[] = [holderRow({ pid: undefined })],
+		rows: Row[] = [buildHolderRow({ pid: undefined })],
 		now = Date.now(),
 	) => {
 		lists([

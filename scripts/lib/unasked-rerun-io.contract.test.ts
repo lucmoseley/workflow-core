@@ -266,13 +266,16 @@ const SITUATIONS: Record<string, Record<string, () => unknown>> = {
 		},
 		attestedRed: () => {
 			const sha = fx.commitTouching("a.js");
-			fx.writeReds(fx.redAtBase("RUN-0"), fx.redOn(sha, ["a.js"], "RUN-R"));
+			fx.writeReds(
+				fx.buildRedAtBase("RUN-0"),
+				fx.redOn(sha, ["a.js"], "RUN-R"),
+			);
 			return io().attestation(sha, ["a.js"]);
 		},
 		attestedTwoReds: () => {
 			const sha = fx.commitTouching("a.js", "b.js");
 			fx.writeReds(
-				fx.redAtBase("RUN-0"),
+				fx.buildRedAtBase("RUN-0"),
 				fx.redOn(sha, ["a.js"], "RUN-R"),
 				fx.redOn(sha, ["b.js"], "RUN-S"),
 			);
@@ -365,7 +368,7 @@ describe("which red runs stand beside the certificates (#3633)", () => {
 	it("admits no red that recorded no base", () => {
 		const sha = fx.commitTouching("a.js");
 		fx.writeReds(
-			fx.redAtBase("RUN-0"),
+			fx.buildRedAtBase("RUN-0"),
 			fx.redOn(sha, ["a.js"], "RUN-R", false),
 		);
 		expect(deciders(sha, ["a.js"])).toBeNull();
@@ -383,7 +386,7 @@ describe("which red runs stand beside the certificates (#3633)", () => {
 
 	it("admits no pytest red", () => {
 		const sha = fx.commitTouching("a.js");
-		fx.writeReds(fx.redAtBase("RUN-0"), {
+		fx.writeReds(fx.buildRedAtBase("RUN-0"), {
 			...fx.redOn(sha, ["a.js"], "RUN-R"),
 			suite: "pytest",
 		});
@@ -392,7 +395,7 @@ describe("which red runs stand beside the certificates (#3633)", () => {
 
 	it("admits no red whose tree the tip no longer holds", () => {
 		const sha = fx.commitTouching("a.js");
-		fx.writeReds(fx.redAtBase("RUN-0"), fx.redOn(sha, ["a.js"], "RUN-R"));
+		fx.writeReds(fx.buildRedAtBase("RUN-0"), fx.redOn(sha, ["a.js"], "RUN-R"));
 		fs.writeFileSync(path.join(f.project, "a.js"), "moved on\n");
 		fx.git("commit", "-q", "-am", "moved on");
 		expect(deciders(fx.git("rev-parse", "HEAD"), ["a.js"])).toBeNull();
@@ -400,14 +403,14 @@ describe("which red runs stand beside the certificates (#3633)", () => {
 
 	it("lets a newer certificate decide a path over a red", () => {
 		const sha = fx.commitTouching("a.js");
-		fx.writeReds(fx.redAtBase("RUN-0"), fx.redOn(sha, ["a.js"], "RUN-R"));
+		fx.writeReds(fx.buildRedAtBase("RUN-0"), fx.redOn(sha, ["a.js"], "RUN-R"));
 		fx.writeStore(fx.narrowedOn(sha, ["a.js"], "RUN-Z"));
 		expect(deciders(sha, ["a.js"])).toEqual(["RUN-Z"]);
 	});
 
 	it("combines a red with a certificate over a selection neither covers alone", () => {
 		const sha = fx.commitTouching("a.js", "b.js");
-		fx.writeReds(fx.redAtBase("RUN-0"), fx.redOn(sha, ["a.js"], "RUN-R"));
+		fx.writeReds(fx.buildRedAtBase("RUN-0"), fx.redOn(sha, ["a.js"], "RUN-R"));
 		fx.writeStore(fx.narrowedOn(sha, ["b.js"], "RUN-A"));
 		expect(deciders(sha, null)?.sort()).toEqual(["RUN-A", "RUN-R"]);
 	});
@@ -440,20 +443,20 @@ describe("which red runs stand beside the certificates (#3633)", () => {
 	it("admits a full red run whose every failure was already red on its launch's base", () => {
 		const sha = fx.commitTouching("a.js");
 		const red = fullRed(sha, fx.git("rev-parse", "origin/main"));
-		fx.writeReds(fx.redAtBase(earlier), red);
+		fx.writeReds(fx.buildRedAtBase(earlier), red);
 		expect(deciders(sha, ["a.js"])).toEqual([red.at]);
 	});
 
 	it("admits no full red run whose launch resolved no base", () => {
 		const sha = fx.commitTouching("a.js");
-		fx.writeReds(fx.redAtBase(earlier), fullRed(sha, null));
+		fx.writeReds(fx.buildRedAtBase(earlier), fullRed(sha, null));
 		expect(deciders(sha, ["a.js"])).toBeNull();
 	});
 
 	it("admits no red carrying an error no failing test names", () => {
 		const sha = fx.commitTouching("a.js");
 		const red = fx.redOn(sha, ["a.js"], "RUN-R");
-		fx.writeReds(fx.redAtBase("RUN-0"), {
+		fx.writeReds(fx.buildRedAtBase("RUN-0"), {
 			...red,
 			scope: { ...red.scope, errors: 1 },
 		});
@@ -463,7 +466,7 @@ describe("which red runs stand beside the certificates (#3633)", () => {
 	it("names a newer certificate over an older red of wider reach", () => {
 		const sha = fx.commitTouching("a.js", "b.js");
 		fx.writeReds(
-			fx.redAtBase("RUN-0"),
+			fx.buildRedAtBase("RUN-0"),
 			fx.redOn(sha, ["a.js", "b.js"], "RUN-R"),
 		);
 		fx.writeStore(fx.narrowedOn(sha, ["a.js"], "RUN-Z"));
@@ -484,7 +487,7 @@ describe("which red runs stand beside the certificates (#3633)", () => {
 
 	it("answers a git read that times out while classing as timed out", () => {
 		const sha = fx.commitTouching("a.js");
-		fx.writeReds(fx.redAtBase("RUN-0"), fx.redOn(sha, ["a.js"], "RUN-R"));
+		fx.writeReds(fx.buildRedAtBase("RUN-0"), fx.redOn(sha, ["a.js"], "RUN-R"));
 		const stub = path.join(f.dir, "tree-slow-git");
 		fs.writeFileSync(
 			stub,

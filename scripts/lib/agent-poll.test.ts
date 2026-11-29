@@ -9,7 +9,7 @@ import { buildHostPorts } from "./agent-poll-host.js";
 import { freshSandbox } from "./arbiter-testkit";
 import type { CoreDecision } from "./core-contract.js";
 import { fakeTreeClassifier } from "./git-tree-fake.js";
-import { runCore, splitCheckout, toolCall } from "./guard-core-testkit";
+import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
 import { kitContext } from "./kit-context.js";
 import { WAIT_SLOT } from "./wait-text.js";
 
@@ -833,7 +833,7 @@ describe("from a linked worktree, the poll window is the machine's, not a tree's
 	});
 
 	const readFrom = (worktree?: string) =>
-		runCore("guard-agent-poll", toolCall("Read", { file_path: OUT }), {
+		runCore("guard-agent-poll", buildToolCall("Read", { file_path: OUT }), {
 			root: at.main,
 			...(worktree ? { worktree } : {}),
 			env: { TMPDIR: tmp },

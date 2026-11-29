@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
-import { runCore, splitCheckout, toolCall } from "./guard-core-testkit";
+import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
 
 const WEDGED_13H =
 	"until grep -q '######## T5' /tmp/tenure.log && ! pgrep -f 'tenure.js' >/dev/null; do sleep 3; done";
@@ -363,7 +363,7 @@ describe("from a linked worktree, its rule is read from the main checkout's stor
 		fs.writeFileSync(path.join(rules, `${id}.txt`), `${text}\n`);
 	};
 	const fromWorktree = (command: string) =>
-		runCore("guard-wait-loop", toolCall("Bash", { command }), {
+		runCore("guard-wait-loop", buildToolCall("Bash", { command }), {
 			root: at.main,
 			worktree: at.worktree,
 		}).output;

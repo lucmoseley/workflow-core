@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
-import { runCore, splitCheckout, toolCall } from "./guard-core-testkit";
+import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
 
 let at: { main: string; worktree: string };
 
@@ -18,7 +18,7 @@ const UNTRACKED = "names path(s) git does not track yet";
 const said = () => {
 	const out = runCore(
 		"guard-commit-form",
-		toolCall("Bash", { command: 'git commit -m "x" -- new.md' }),
+		buildToolCall("Bash", { command: 'git commit -m "x" -- new.md' }),
 		{ root: at.main, worktree: at.worktree },
 	).output;
 	return String(out?.additionalContext ?? out?.permissionDecisionReason ?? "");
@@ -50,7 +50,9 @@ describe("a commit from a worktree reads the host's rule layer at the main check
 		return (
 			runCore(
 				"guard-commit-form",
-				toolCall("Bash", { command: 'git commit -m "Closes #12" -- a.md' }),
+				buildToolCall("Bash", {
+					command: 'git commit -m "Closes #12" -- a.md',
+				}),
 				{ root: at.main, worktree: at.worktree },
 			).output?.permissionDecisionReason ?? ""
 		);
@@ -76,7 +78,7 @@ describe("an amend from a worktree is judged on the worktree's HEAD (#4384)", ()
 	const amend = () =>
 		runCore(
 			"guard-commit-form",
-			toolCall("Bash", { command: "git commit --amend --no-edit" }),
+			buildToolCall("Bash", { command: "git commit --amend --no-edit" }),
 			{ root: at.main, worktree: at.worktree },
 		).output;
 
@@ -99,7 +101,7 @@ describe("`git commit -a` from a worktree is denied, its subagents sharing it", 
 	const Sweeps = "This commit form sweeps in every dirty tracked file";
 
 	const decision = (command: string) =>
-		runCore("guard-commit-form", toolCall("Bash", { command }), {
+		runCore("guard-commit-form", buildToolCall("Bash", { command }), {
 			root: at.main,
 			worktree: at.worktree,
 		}).output;

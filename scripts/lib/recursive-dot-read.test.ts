@@ -8,10 +8,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
 import { defineTemplate, emptyRepoTemplate } from "./git-fixture";
 import {
+	buildToolCall,
 	latchesAt,
 	runCore,
 	splitCheckout,
-	toolCall,
 } from "./guard-core-testkit";
 
 let dir: string;
@@ -604,7 +604,7 @@ describe("from a linked worktree, the project directory is the session's tree (#
 	});
 
 	const fromWorktree = (command: string) =>
-		runCore("guard-recursive-dot-read", toolCall("Bash", { command }), {
+		runCore("guard-recursive-dot-read", buildToolCall("Bash", { command }), {
 			root: at.main,
 			worktree: at.worktree,
 		});

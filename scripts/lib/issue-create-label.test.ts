@@ -17,14 +17,14 @@ import {
 } from "./gate-judge-fake";
 import { ghFake, readGhAnswer } from "./gh-fake";
 import {
+	buildToolCall,
 	latchesAt,
 	runCore,
 	splitCheckout,
-	toolCall,
 } from "./guard-core-testkit";
 import { isAdmitted, readManifest } from "./guard-cores.js";
 import { UNFILLED_DESTINATION } from "./issue-gate";
-import { kitContextFake } from "./kit-context-fake";
+import { fakeKitContext } from "./kit-context-fake";
 import { readRuleText } from "./rule-text";
 import { CLOSE_WHEN_LINE, outsideLineFault } from "./takes-label";
 
@@ -91,7 +91,7 @@ const run = (
 ) =>
 	decide(
 		command,
-		kitContextFake({
+		fakeKitContext({
 			fallbackCwd: cwd,
 			vars: { ...process.env },
 			isDir: (p: string) =>
@@ -2243,7 +2243,7 @@ describe("a session in its own worktree (#4242)", () => {
 	it("refuses an unlabelled create as from the main checkout, latching nothing", () => {
 		const out = runCore(
 			"guard-issue-create-label",
-			toolCall("Bash", {
+			buildToolCall("Bash", {
 				command: 'gh issue create --title "A thing" --body "some prose"',
 			}),
 			{ root: at.main, worktree: at.worktree },

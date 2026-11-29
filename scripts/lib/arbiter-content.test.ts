@@ -4,16 +4,16 @@ import fs from "node:fs";
 import path from "node:path";
 import { assert, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+	buildDurableHolder,
 	buildLockRecord,
+	buildNoSessions,
 	commitAll,
 	content,
-	durably,
 	freshSandbox,
 	gitRepo,
 	listedLocks,
 	live,
 	lockFiles,
-	noSessions,
 	readLockAt,
 	registerSession,
 	store,
@@ -171,7 +171,7 @@ describe("content identity — what the file held when its claimant last touched
 			});
 			expect(readRefs()).toHaveLength(2);
 
-			store.pruneAll(noSessions);
+			store.pruneAll(buildNoSessions);
 			expect(readRefs()).toEqual([liveRef]);
 		});
 
@@ -181,7 +181,7 @@ describe("content identity — what the file held when its claimant last touched
 			fs.rmSync(store.paths.locksDir(), { recursive: true, force: true });
 			fs.writeFileSync(store.paths.locksDir(), "not a directory");
 
-			store.pruneAll(noSessions);
+			store.pruneAll(buildNoSessions);
 			expect(readRefs()).toEqual(before);
 			expect(fs.readFileSync(sb.errorLog(), "utf8")).toContain("pruneBlobRefs");
 		});
@@ -211,7 +211,7 @@ describe("content identity — what the file held when its claimant last touched
 				for (const n of ["dead-1", "dead-2", "dead-3"]) pin(n);
 				lock("dead-2", past);
 
-				store.pruneAll(noSessions);
+				store.pruneAll(buildNoSessions);
 				expect(readRefs()).toEqual([liveRef]);
 				expect(fs.existsSync(lockFile("dead-2"))).toBe(false);
 			});
@@ -222,7 +222,7 @@ describe("content identity — what the file held when its claimant last touched
 				for (const n of ["dead-1", "dead-2", "dead-3"]) pin(n);
 				lock("dead-2", 1000);
 
-				store.pruneAll(noSessions);
+				store.pruneAll(buildNoSessions);
 				expect(readRefs().sort()).toEqual(
 					[liveRef, "refs/arbiter/dead-2"].sort(),
 				);
@@ -234,7 +234,7 @@ describe("content identity — what the file held when its claimant last touched
 				const id = readLock().claimId;
 				lock(id, past);
 
-				store.pruneAll(noSessions);
+				store.pruneAll(buildNoSessions);
 				expect(readRefs()).toEqual([`refs/arbiter/${id}`]);
 				expect(fs.existsSync(lockFile(id))).toBe(false);
 			});
@@ -245,7 +245,7 @@ describe("content identity — what the file held when its claimant last touched
 				execFileSync("git", ["pack-refs", "--all"], { cwd: sb.repo });
 				fs.writeFileSync(path.join(sb.repo, ".git", "packed-refs.lock"), "");
 
-				store.pruneAll(noSessions);
+				store.pruneAll(buildNoSessions);
 				expect(readRefs()).toContain("refs/arbiter/dead-1");
 				expect(fs.readFileSync(sb.errorLog(), "utf8")).toMatch(
 					/pruneBlobRefs[\s\S]*update-ref --stdin refused 1 orphan pin[\s\S]*packed-refs\.lock/,
@@ -483,7 +483,7 @@ describe("content identity on a region claim", () => {
 	});
 
 	const claimB1 = () => {
-		const me = durably("alice");
+		const me = buildDurableHolder("alice");
 		registerSession(sb, "alice", process.pid);
 		store.acquire(`${docMap}#B1`, store.identify("alice"));
 		store.recordContent(`${docMap}#B1`, store.identify("alice"));

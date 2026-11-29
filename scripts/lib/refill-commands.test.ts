@@ -12,15 +12,15 @@ import {
 	planStart,
 } from "./refill-commands.js";
 import {
-	away,
+	buildAwayConfig,
+	buildIssuesGoal,
+	buildNormalConfig,
+	buildRecord,
 	DV,
-	issuesGoal,
 	type Launch,
 	MH,
 	MIN,
 	NOW,
-	normal,
-	record,
 	WFC,
 } from "./refill-loop-fixture";
 import { loopStateOf } from "./refill-state-testkit";
@@ -45,20 +45,20 @@ describe("what status prints", () => {
 		runFrom: NOW - 60 * MIN,
 		stopRequested: false,
 		seats: ["/home/u/.claude3", "/home/u/.claude2"],
-		scope: normal(
+		scope: buildNormalConfig(
 			[WFC, MH],
-			issuesGoal(["workflow-core", 116], ["workflow-core", 117]),
+			buildIssuesGoal(["workflow-core", 116], ["workflow-core", 117]),
 		),
 	};
 	const state = {
 		launches: [
-			record({
+			buildRecord({
 				launchedAt: NOW - 150 * MIN,
 				prompt: "/implement 2",
 				finishedAt: NOW - 100 * MIN,
 			}),
-			record({ launchedAt: NOW - 120 * MIN, prompt: "/implement 1" }),
-			record({ launchedAt: NOW - 30 * MIN, finishedAt: NOW }),
+			buildRecord({ launchedAt: NOW - 120 * MIN, prompt: "/implement 1" }),
+			buildRecord({ launchedAt: NOW - 30 * MIN, finishedAt: NOW }),
 		],
 		lastTick: { at: NOW, summary: "idle: no free slot" },
 		stopped: {
@@ -113,7 +113,7 @@ describe("what status prints", () => {
 		expect(out).not.toContain("died:");
 	});
 	it("counts a park the loop stopped as parked, and says it stopped it (#2699)", () => {
-		const stopped = record({
+		const stopped = buildRecord({
 			launchedAt: NOW - 20 * MIN,
 			prompt: "/implement 9",
 			finishedAt: NOW,
@@ -207,7 +207,7 @@ describe("what status prints", () => {
 			control,
 			state: {
 				...state,
-				launches: [record({ launchedAt: NOW, sessionId: "sess-9" })],
+				launches: [buildRecord({ launchedAt: NOW, sessionId: "sess-9" })],
 			},
 			pid: 123,
 			served,
@@ -234,7 +234,7 @@ describe("what status prints", () => {
 		const awayOut = buildStatusLines({
 			seats: NO_SEATS,
 			now: NOW,
-			control: { ...control, scope: away([DV]) },
+			control: { ...control, scope: buildAwayConfig([DV]) },
 			state,
 			pid: 123,
 			served,
@@ -294,7 +294,7 @@ describe("the launch lines status shows (#2850)", () => {
 				runFrom: NOW - 60 * MIN,
 				stopRequested: false,
 				seats: [],
-				scope: normal([DV]),
+				scope: buildNormalConfig([DV]),
 			},
 			state: {
 				launches,
@@ -315,12 +315,12 @@ describe("the launch lines status shows (#2850)", () => {
 		}).join("\n");
 
 	it("shows a resumed-idle launch's idle start, and its resumes once made", () => {
-		expect(statusOf([record({ idleSince: NOW - 3 * MIN })])).toContain(
+		expect(statusOf([buildRecord({ idleSince: NOW - 3 * MIN })])).toContain(
 			"resumed-idle since 2026-10-18T11:57:00.000Z, not yet resumed",
 		);
 		expect(
 			statusOf([
-				record({
+				buildRecord({
 					idleSince: NOW - 9 * MIN,
 					idleResumes: { tries: 1, triedAt: NOW - 4 * MIN },
 				}),
@@ -338,7 +338,7 @@ describe("the launch lines status shows (#2850)", () => {
 			cwd: "/",
 			tries: 0,
 		} as const;
-		expect(statusOf([record({ stepResume })])).toContain(
+		expect(statusOf([buildRecord({ stepResume })])).toContain(
 			"killed by a restart, resumed through admission",
 		);
 	});
@@ -351,7 +351,7 @@ describe("the launch lines status shows (#2850)", () => {
 			cwd: "/",
 			tries: 0,
 		} as const;
-		expect(statusOf([record({ stepResume })])).toContain(
+		expect(statusOf([buildRecord({ stepResume })])).toContain(
 			"stopped under the swap hold since 2026-10-18T11:54:00.000Z, resumed through admission once it clears",
 		);
 	});
@@ -363,7 +363,7 @@ describe("the launch lines status shows (#2850)", () => {
 			cwd: "/",
 			limit: { bar: "weekly", resets: "2026-10-20T00:00:00.000Z" },
 		};
-		expect(statusOf([record({ limitHeld })])).toContain(
+		expect(statusOf([buildRecord({ limitHeld })])).toContain(
 			"stopped since 2026-10-18T11:54:00.000Z on its weekly limit (reset 2026-10-20T00:00:00.000Z), resumed once its seat reads under the cut",
 		);
 	});
@@ -374,12 +374,12 @@ describe("the launch lines status shows (#2850)", () => {
 			sub: "transient",
 			since: NOW - 8 * MIN,
 		};
-		expect(statusOf([record({ block })])).toContain(
+		expect(statusOf([buildRecord({ block })])).toContain(
 			"0 of 16 tries, next at 2026-10-18T11:52:00.000Z",
 		);
 		expect(
 			statusOf([
-				record({
+				buildRecord({
 					block,
 					resumes: { tries: 2, triedAt: NOW - 2 * MIN, nextAt: NOW + 8 * MIN },
 				}),
@@ -387,7 +387,7 @@ describe("the launch lines status shows (#2850)", () => {
 		).toContain("2 of 16 tries, next at 2026-10-18T12:08:00.000Z");
 		expect(
 			statusOf([
-				record({
+				buildRecord({
 					block,
 					resumes: {
 						tries: 1,
@@ -401,46 +401,46 @@ describe("the launch lines status shows (#2850)", () => {
 	});
 
 	it("counts a resumed-idle launch as running", () => {
-		expect(statusOf([record({ idleSince: NOW - MIN })])).toContain(
+		expect(statusOf([buildRecord({ idleSince: NOW - MIN })])).toContain(
 			"1 running, 0 parked",
 		);
 	});
 
 	it("lists a parked, resuming, resumed-idle or hand-off-owed launch behind ten newer finished ones", () => {
 		const newer = Array.from({ length: 10 }, (_, i) =>
-			record({
+			buildRecord({
 				prompt: `/implement ${100 + i}`,
 				launchedAt: NOW - (20 - i) * MIN,
 				finishedAt: NOW - MIN,
 			}),
 		);
 		const older = [
-			record({
+			buildRecord({
 				prompt: "/implement 1",
 				launchedAt: NOW - 50 * MIN,
 				parked: true,
 			}),
-			record({
+			buildRecord({
 				prompt: "/implement 2",
 				launchedAt: NOW - 49 * MIN,
 				block: { cause: "API_ERROR", sub: "transient", since: NOW },
 			}),
-			record({
+			buildRecord({
 				prompt: "/implement 3",
 				launchedAt: NOW - 48 * MIN,
 				idleSince: NOW - MIN,
 			}),
-			record({
+			buildRecord({
 				prompt: "/implement 4",
 				launchedAt: NOW - 47 * MIN,
 				finishedAt: NOW,
 			}),
-			record({
+			buildRecord({
 				prompt: "/implement 5",
 				launchedAt: NOW - 46 * MIN,
 				parkStopped: NOW - MIN,
 			}),
-			record({
+			buildRecord({
 				prompt: "/implement 6",
 				launchedAt: NOW - 45 * MIN,
 				handOffTries: 1,
@@ -465,7 +465,7 @@ describe("a launch row's seat and reason (#3732)", () => {
 		runFrom: NOW - 60 * MIN,
 		stopRequested: false,
 		seats: [],
-		scope: normal([DV]),
+		scope: buildNormalConfig([DV]),
 	};
 	const buildStateOf = (launches: Launch[]) => ({
 		launches,
@@ -482,7 +482,7 @@ describe("a launch row's seat and reason (#3732)", () => {
 		loggedOut: {},
 	});
 	const seat = `${process.env.HOME}/.claude2`;
-	const typed = record({ seat, reason: "last typed on" });
+	const typed = buildRecord({ seat, reason: "last typed on" });
 
 	it("names the seat as a tilde path and why it was picked, in status", () => {
 		const out = buildStatusLines({
@@ -497,7 +497,7 @@ describe("a launch row's seat and reason (#3732)", () => {
 	});
 
 	it("reads moved from <seat> on a moved session's row, on the seat it went to (#3734)", () => {
-		const moved = record({
+		const moved = buildRecord({
 			seat,
 			reason: "moved from ~/.claude3",
 		});
@@ -516,7 +516,7 @@ describe("a launch row's seat and reason (#3732)", () => {
 		const json = buildStatusJson({
 			seats: NO_SEATS,
 			control,
-			state: buildStateOf([typed, record({ seat })]),
+			state: buildStateOf([typed, buildRecord({ seat })]),
 			pid: 1,
 			codeSha: null,
 			candidates: [],
@@ -622,11 +622,15 @@ describe("a handed-off launch (#2659)", () => {
 				runFrom: NOW - 60 * MIN,
 				stopRequested: false,
 				seats: [],
-				scope: normal([DV]),
+				scope: buildNormalConfig([DV]),
 			},
 			state: {
 				launches: [
-					record({ finishedAt: NOW, handedOff: NOW, launchedAt: NOW - MIN }),
+					buildRecord({
+						finishedAt: NOW,
+						handedOff: NOW,
+						launchedAt: NOW - MIN,
+					}),
 				],
 				lastTick: null,
 				stopped: null,
@@ -990,7 +994,7 @@ describe("planSet's resume with no process (#3861)", () => {
 		runFrom: 5,
 		stopRequested: false,
 		seats: ["/seat"],
-		scope: away(["/repo"], issuesGoal(["/repo", 7])),
+		scope: buildAwayConfig(["/repo"], buildIssuesGoal(["/repo", 7])),
 	};
 	const NowMs = 100;
 	const resume = (over: Record<string, unknown>, running: boolean) =>
@@ -1036,7 +1040,7 @@ describe("a set's switch to away (#3870)", () => {
 			runFrom: 5,
 			stopRequested: false,
 			seats: ["/s"],
-			scope: normal(["/repo"]),
+			scope: buildNormalConfig(["/repo"]),
 		};
 		const plan = planSet(
 			{ control: back, damaged: null },
@@ -1063,7 +1067,7 @@ describe("a set unticks a repo its owner opted out (#4188)", () => {
 		runFrom: 5,
 		stopRequested: false,
 		seats: ["/s"],
-		scope: normal(["/h/core", "/h/books"]),
+		scope: buildNormalConfig(["/h/core", "/h/books"]),
 	};
 	const set = (ask: object) =>
 		planSet({ control, damaged: null }, ask, {
@@ -1086,7 +1090,7 @@ describe("the launch hold a manual /pick-next takes (#4354)", () => {
 		runFrom: 5,
 		stopRequested: false,
 		seats: ["/s"],
-		scope: normal([WFC]),
+		scope: buildNormalConfig([WFC]),
 	};
 	const Minute = 60_000;
 	const set = (
@@ -1266,7 +1270,7 @@ describe("planStart (#3868)", () => {
 		const paused = { by: "founder" as const, at: 4 };
 		const stopped = {
 			...stored,
-			scope: away(["/h/manta"], issuesGoal(["/h/manta", 5])),
+			scope: buildAwayConfig(["/h/manta"], buildIssuesGoal(["/h/manta", 5])),
 			stopRequested: true,
 			stopRequestedAt: 6,
 			paused,

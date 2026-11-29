@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { arbiterCli, freshSandbox, live } from "./arbiter-testkit";
+import { buildArbiterCli, freshSandbox, live } from "./arbiter-testkit";
 import { mkScratchDir } from "./git-fixture";
 import { claimByArbiter, releaseByArbiter } from "./script-claim";
 
@@ -74,9 +74,9 @@ describe("claimByArbiter", () => {
 			vi.stubEnv("CLAUDE_CODE_SESSION_ID", "claim-writer");
 			const file = path.join(sb.repo, "docs/x.md");
 			live(sb, "claim-holder");
-			expect(arbiterCli(sb).cli(["claim", file, "claim-holder"]).status).toBe(
-				0,
-			);
+			expect(
+				buildArbiterCli(sb).cli(["claim", file, "claim-holder"]).status,
+			).toBe(0);
 			const r = claimByArbiter(file, { cwd: sb.repo });
 			expect(r.claimed).toBe(true);
 			expect(r.claimed && r.warning).toContain("claim-holder");

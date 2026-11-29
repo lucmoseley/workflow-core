@@ -8,21 +8,21 @@ import { NET_PROBE_OFFLINE_LINE } from "./net-probe-fake";
 import { logNetWaits } from "./refill-blocks.js";
 import {
 	type BlockIo,
+	buildRecord,
 	fakeIo,
 	type Launch,
 	logs,
 	MIN,
 	NO_HOLD,
 	NOW,
-	record,
 } from "./refill-blocks-fixture";
 import { actOnOutside } from "./refill-outside.js";
 import { escapeRe } from "./regex-group.js";
 import {
-	doneJob,
-	founderRow,
+	buildDoneJob,
+	buildFounderRow,
+	buildSyntheticRow,
 	stoppedRows,
-	syntheticRow,
 } from "./synthetic-stop-fixture";
 
 const SEAT = "/home/u/.claude";
@@ -234,7 +234,7 @@ it("at the cap stops trying, says so, and neither parks, labels, comments on nor
 
 it("takes up no loop launch, no print-mode run and none blocked on anything but a transient API error", () => {
 	const l = loop();
-	l.tick(NOW, { launches: [record({ jobId: "f1" })] });
+	l.tick(NOW, { launches: [buildRecord({ jobId: "f1" })] });
 	l.tick(NOW, { rows: [{ ...buildRow(), kind: "headless" }] });
 	l.tick(NOW, { reading: { cause: "API_ERROR", sub: "auth" } });
 	l.tick(NOW, { reading: { cause: "QUESTION" } as Reading });
@@ -558,7 +558,10 @@ function syntheticLoop(start: { job: unknown; rows: unknown }) {
 const minutesAgo = (m: number) => new Date(NOW - m * MIN).toISOString();
 
 it("types the synthetic resume into a done outside session once the quiet window passes, twice, then logs the give-up", () => {
-	const l = syntheticLoop({ job: doneJob(), rows: stoppedRows(minutesAgo(2)) });
+	const l = syntheticLoop({
+		job: buildDoneJob(),
+		rows: stoppedRows(minutesAgo(2)),
+	});
 	l.tick(NOW, { rows: [buildRow("done")] });
 	expect(typed(l.calls)).toBe(0);
 	l.tick(NOW + 4 * MIN, { rows: [buildRow("done")] });
@@ -575,8 +578,11 @@ it("types the synthetic resume into a done outside session once the quiet window
 
 it("leaves a done outside session alone once a turn row follows its stop, the founder's included", () => {
 	const l = syntheticLoop({
-		job: doneJob(),
-		rows: [...stoppedRows(minutesAgo(10)), founderRow("go on", minutesAgo(1))],
+		job: buildDoneJob(),
+		rows: [
+			...stoppedRows(minutesAgo(10)),
+			buildFounderRow("go on", minutesAgo(1)),
+		],
 	});
 	l.tick(NOW, { rows: [buildRow("done")] });
 	expect(typed(l.calls)).toBe(0);
@@ -584,9 +590,12 @@ it("leaves a done outside session alone once a turn row follows its stop, the fo
 });
 
 it("relaunches an outside session the reaper stopped, by --bg --resume alone", () => {
-	const l = syntheticLoop({ job: doneJob(), rows: stoppedRows(minutesAgo(2)) });
+	const l = syntheticLoop({
+		job: buildDoneJob(),
+		rows: stoppedRows(minutesAgo(2)),
+	});
 	l.tick(NOW, { rows: [buildRow("done")] });
-	l.read.job = doneJob({ state: "stopped" });
+	l.read.job = buildDoneJob({ state: "stopped" });
 	l.tick(NOW + 4 * MIN, { rows: [] });
 	expect(l.calls).toContain("resume f1");
 	expect(l.calls).not.toContain("stop f1");
@@ -595,17 +604,17 @@ it("relaunches an outside session the reaper stopped, by --bg --resume alone", (
 
 it("carries the count across stops a resume ran straight into, and logs the give-up at the cap", () => {
 	const l = syntheticLoop({
-		job: doneJob(),
+		job: buildDoneJob(),
 		rows: stoppedRows(minutesAgo(10)),
 	});
 	const endsAgain = (m: number) => {
 		l.read.rows = [
 			...stoppedRows(minutesAgo(10)),
-			founderRow(
+			buildFounderRow(
 				"[refill loop] resume",
 				new Date(NOW + (m - 1) * MIN).toISOString(),
 			),
-			syntheticRow(new Date(NOW + m * MIN).toISOString()),
+			buildSyntheticRow(new Date(NOW + m * MIN).toISOString()),
 		];
 	};
 	l.tick(NOW, { rows: [buildRow("done")] });
@@ -625,7 +634,7 @@ it("carries the count across stops a resume ran straight into, and logs the give
 });
 
 it("acts on nothing where the outside session's transcript is unread", () => {
-	const l = syntheticLoop({ job: doneJob(), rows: null });
+	const l = syntheticLoop({ job: buildDoneJob(), rows: null });
 	l.tick(NOW, { rows: [buildRow("done")] });
 	expect(typed(l.calls)).toBe(0);
 	expect(l.calls).not.toContain("stop f1");
@@ -664,7 +673,7 @@ function reapedLoop(start: { job: unknown; rows: unknown }) {
 
 it("resumes by --bg --resume alone an outside session the reaper stopped before the loop read its synthetic stop", () => {
 	const l = reapedLoop({
-		job: doneJob({ state: "stopped" }),
+		job: buildDoneJob({ state: "stopped" }),
 		rows: stoppedRows(minutesAgo(20)),
 	});
 	l.entry(NOW - MIN);
@@ -688,8 +697,11 @@ it("resumes by --bg --resume alone an outside session the reaper stopped before 
 
 it("reads each journal entry once, by its key, and takes up none that is no synthetic stop", () => {
 	const l = reapedLoop({
-		job: doneJob({ state: "stopped" }),
-		rows: [...stoppedRows(minutesAgo(20)), founderRow("go on", minutesAgo(1))],
+		job: buildDoneJob({ state: "stopped" }),
+		rows: [
+			...stoppedRows(minutesAgo(20)),
+			buildFounderRow("go on", minutesAgo(1)),
+		],
 	});
 	l.entry(NOW - MIN);
 	l.tick(NOW);
@@ -702,7 +714,7 @@ it("reads each journal entry once, by its key, and takes up none that is no synt
 
 it("starts no fresh count off the journal for a session whose resumes of that stop are spent, and drops the record once the journal would", () => {
 	const l = reapedLoop({
-		job: doneJob({ state: "stopped" }),
+		job: buildDoneJob({ state: "stopped" }),
 		rows: stoppedRows(minutesAgo(20)),
 	});
 	const { sessionId, id, name, cwd } = buildRow("stopped");
@@ -741,7 +753,7 @@ it("starts no fresh count off the journal for a session whose resumes of that st
 
 it("takes up no loop launch the reaper stopped", () => {
 	const l = reapedLoop({
-		job: doneJob({ state: "stopped" }),
+		job: buildDoneJob({ state: "stopped" }),
 		rows: stoppedRows(minutesAgo(20)),
 	});
 	l.entry(NOW - MIN);
@@ -751,7 +763,7 @@ it("takes up no loop launch the reaper stopped", () => {
 });
 
 it("acts on nothing, and says so, where a reaped session's reading will not read", () => {
-	const l = reapedLoop({ job: doneJob({ state: "stopped" }), rows: null });
+	const l = reapedLoop({ job: buildDoneJob({ state: "stopped" }), rows: null });
 	l.entry(NOW - MIN);
 	l.tick(NOW);
 	expect(l.calls).not.toContain("resume f1");
@@ -762,7 +774,7 @@ it("acts on nothing, and says so, where a reaped session's reading will not read
 
 it("takes up a reaped session whose record the loop dropped as it left the listing", () => {
 	const l = reapedLoop({
-		job: doneJob({ state: "stopped" }),
+		job: buildDoneJob({ state: "stopped" }),
 		rows: stoppedRows(minutesAgo(20)),
 	});
 	l.io.writeOutside([
@@ -782,7 +794,7 @@ it("takes up a reaped session whose record the loop dropped as it left the listi
 
 it("takes up no reaped job of a launch's past session", () => {
 	const l = reapedLoop({
-		job: doneJob({ state: "stopped" }),
+		job: buildDoneJob({ state: "stopped" }),
 		rows: stoppedRows(minutesAgo(20)),
 	});
 	l.entry(NOW - MIN);
@@ -793,8 +805,11 @@ it("takes up no reaped job of a launch's past session", () => {
 
 it("reads an entry a slower reaper run wrote after a later-stamped one was read", () => {
 	const l = reapedLoop({
-		job: doneJob({ state: "stopped" }),
-		rows: [...stoppedRows(minutesAgo(20)), founderRow("go on", minutesAgo(1))],
+		job: buildDoneJob({ state: "stopped" }),
+		rows: [
+			...stoppedRows(minutesAgo(20)),
+			buildFounderRow("go on", minutesAgo(1)),
+		],
 	});
 	l.entry(NOW - MIN);
 	l.tick(NOW);

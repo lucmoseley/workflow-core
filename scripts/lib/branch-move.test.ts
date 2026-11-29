@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { fakeTreeClassifier } from "./git-tree-fake.js";
-import { kitContextFake } from "./kit-context-fake";
+import { fakeKitContext } from "./kit-context-fake";
 
 type Decision =
 	| { deny: string }
@@ -40,7 +40,7 @@ const treeClass = fakeTreeClassifier(LAYOUT);
 
 function harness(over: Over = {}) {
 	const logs: string[] = [];
-	const ctx = kitContextFake({
+	const ctx = fakeKitContext({
 		fallbackCwd: over.cwd ?? SHARED,
 		vars: over.vars ?? {},
 		isDir: () => true,

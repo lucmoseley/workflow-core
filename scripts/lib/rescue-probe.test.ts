@@ -6,8 +6,8 @@ import { describe, expect, it } from "vitest";
 import { freshSandbox, issueClaims } from "./arbiter-testkit";
 import { rescueCoreKit } from "./rescue-core-kit";
 import {
+	buildHolderRow,
 	EXIT,
-	holderRow,
 	MODEL_LIMIT_LINE,
 	PID,
 	SESSION_LIMIT_LINE,
@@ -40,7 +40,7 @@ const subagent = (dir = plan()) =>
 const calling = (command: string) => JSON.stringify(buildBashCall(command));
 
 const frozenHolder = () => {
-	lists([holderRow()]);
+	lists([buildHolderRow()]);
 	writeTranscript([said("Delegated the suite.\n\nwaiting: the suite run")]);
 	jobState({ inFlight: { tasks: 0, queued: 0 } });
 	proc(PID, 1, 1000, "claude");
@@ -78,7 +78,7 @@ describe("probe: the verdict table, first match wins", () => {
 
 	it("UNKNOWN where the listing does not name this session, the self-test kept (#3525)", async () => {
 		frozenHolder();
-		world().listsRaw(plan(), [holderRow()]);
+		world().listsRaw(plan(), [buildHolderRow()]);
 		const r = await probe();
 		expect(r.status).toBe(EXIT.UNKNOWN);
 		expect(r.stdout).toContain("does not list this very session");
@@ -104,7 +104,7 @@ describe("probe: the verdict table, first match wins", () => {
 
 	it("ENDED when the oracle lists it terminal, even with its pid gone", async () => {
 		frozenHolder();
-		lists([holderRow({ state: "stopped" })]);
+		lists([buildHolderRow({ state: "stopped" })]);
 		removeProc(PID);
 		const r = await probe();
 		expect(r.status).toBe(EXIT.ENDED);
@@ -113,7 +113,7 @@ describe("probe: the verdict table, first match wins", () => {
 
 	it("ASKING when the oracle says needs_input", async () => {
 		frozenHolder();
-		lists([holderRow({ state: "needs_input" })]);
+		lists([buildHolderRow({ state: "needs_input" })]);
 		const r = await probe();
 		expect(r.status).toBe(EXIT.ASKING);
 		expect(r.stdout).toContain("oracle state needs_input");
@@ -127,7 +127,7 @@ describe("probe: the verdict table, first match wins", () => {
 		"LIMITED when the oracle says blocked and its job record says %s (%s)",
 		async (detail) => {
 			frozenHolder();
-			lists([holderRow({ state: "blocked" })]);
+			lists([buildHolderRow({ state: "blocked" })]);
 			jobState({ state: "blocked", detail });
 			const r = await probe();
 			expect(verdictOf(r)).toBe("LIMITED");
@@ -144,7 +144,7 @@ describe("probe: the verdict table, first match wins", () => {
 		],
 	])("ASKING when the oracle says blocked on %s", async (_, detail) => {
 		frozenHolder();
-		lists([holderRow({ state: "blocked" })]);
+		lists([buildHolderRow({ state: "blocked" })]);
 		jobState({ state: "blocked", detail });
 		const r = await probe();
 		expect(r.status).toBe(EXIT.ASKING);
@@ -153,7 +153,7 @@ describe("probe: the verdict table, first match wins", () => {
 
 	it("ASKING where the limit message is in another session's job record under the same short id", async () => {
 		frozenHolder();
-		lists([holderRow({ state: "blocked" })]);
+		lists([buildHolderRow({ state: "blocked" })]);
 		jobState({
 			state: "blocked",
 			detail: WEEKLY_LIMIT_LINE,
@@ -192,7 +192,7 @@ describe("probe: the verdict table, first match wins", () => {
 
 	it("not ENDED when a non-background session reports done", async () => {
 		frozenHolder();
-		lists([holderRow({ kind: "interactive", state: "done" })]);
+		lists([buildHolderRow({ kind: "interactive", state: "done" })]);
 		const r = await probe();
 		expect(r.status).toBe(EXIT.FROZEN);
 		expect(r.stdout).toContain("kind interactive");
@@ -271,7 +271,7 @@ describe("probe: finding the plan", () => {
 	it("UNKNOWN when one plan's dir will not read, though another lists the holder (#3512)", async () => {
 		frozenHolder();
 		world().failing(plan());
-		lists([holderRow()], plan(".claude2"));
+		lists([buildHolderRow()], plan(".claude2"));
 		const r = await probe();
 		expect(r.status).toBe(EXIT.UNKNOWN);
 		expect(r.stdout).toContain("the listing would not read");
@@ -280,7 +280,7 @@ describe("probe: finding the plan", () => {
 	it("finds the holder on a second plan, SLOW, reading each plan's dir once per sample (#3525)", async () => {
 		const two = plan(".claude2");
 		lists([]);
-		lists([holderRow()], two);
+		lists([buildHolderRow()], two);
 		writeTranscript([said("waiting: a subagent")], two);
 		jobState({ inFlight: { tasks: 0, queued: 0 } }, two);
 		proc(PID, 1, 1000, "claude");
@@ -295,8 +295,8 @@ describe("probe: finding the plan", () => {
 
 	it("reads the transcript off the plan whose records hold it, where every plan lists it (#1146)", async () => {
 		const two = plan(".claude2");
-		lists([holderRow()]);
-		lists([holderRow()], two);
+		lists([buildHolderRow()]);
+		lists([buildHolderRow()], two);
 		writeTranscript(
 			[said("Delegated the suite.\n\nwaiting: the suite run")],
 			two,
@@ -312,8 +312,8 @@ describe("probe: finding the plan", () => {
 
 	it("passes over another session's job record under the same short id on the caller's plan (#1146)", async () => {
 		const two = plan(".claude2");
-		lists([holderRow()]);
-		lists([holderRow()], two);
+		lists([buildHolderRow()]);
+		lists([buildHolderRow()], two);
 		const other = path.join(plan(), "projects", "p", "other.jsonl");
 		fs.mkdirSync(path.dirname(other), { recursive: true });
 		fs.writeFileSync(other, `${said("result: done")}\n`);
@@ -332,8 +332,8 @@ describe("probe: finding the plan", () => {
 
 	it("reads a transcript on one plan while its job record sits on another (#1146)", async () => {
 		const two = plan(".claude2");
-		lists([holderRow()]);
-		lists([holderRow()], two);
+		lists([buildHolderRow()]);
+		lists([buildHolderRow()], two);
 		jobState({ inFlight: { tasks: 0, queued: 0 } });
 		fs.rmSync(transcript(), { force: true });
 		writeTranscript(
@@ -436,7 +436,7 @@ describe("probe: naming the holder", () => {
 
 	it("refuses this session's own id", async () => {
 		frozenHolder();
-		lists([holderRow(), { sessionId: "sandbox", state: "working" }]);
+		lists([buildHolderRow(), { sessionId: "sandbox", state: "working" }]);
 		const r = await probe(["--session", "sandbox"]);
 		expect(r.status).toBe(EXIT.REFUSED);
 		expect(r.stderr).toContain("is this session");
@@ -484,7 +484,7 @@ describe("probe: GHOST, off the first sample alone", () => {
 
 	it("not GHOST where no listed agent carries a pid: that is a changed shape", async () => {
 		ghostJob("/implement 620");
-		lists([holderRow({ pid: undefined })]);
+		lists([buildHolderRow({ pid: undefined })]);
 		const r = await probe(["--session", SID]);
 		expect(r.status).toBe(EXIT.UNKNOWN);
 		expect(world().readsOf(plan())).toBe(2);

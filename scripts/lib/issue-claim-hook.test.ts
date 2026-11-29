@@ -7,7 +7,7 @@ import {
 	issueClaims,
 	listedClaims,
 } from "./arbiter-testkit";
-import { kitContextFake } from "./kit-context-fake";
+import { fakeKitContext } from "./kit-context-fake";
 
 const { decideClaim, decideRelease } = require("./issue-claim-hook.js") as {
 	decideClaim: (command: string, ctx: object) => null;
@@ -38,7 +38,7 @@ function ctx({ sessionId = "sess-1", envSession = "", tool = "Bash" }: Call) {
 	const payload: Record<string, unknown> = { tool_name: tool };
 	if (sessionId !== null) payload.session_id = sessionId;
 	const log = () => undefined;
-	return kitContextFake({
+	return fakeKitContext({
 		...buildHostPorts({ root: sb.repo, payload, log }),
 		envSession,
 		tool,

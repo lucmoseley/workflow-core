@@ -23,7 +23,7 @@ const {
 	readCreated,
 	refillFile,
 	run,
-	runEnv,
+	buildRunEnv,
 	seed,
 	stub,
 	wfc,
@@ -52,7 +52,7 @@ const writeTrackerConfig = (root: string, tracker: string) => {
 function runFromClone() {
 	const clone = emptyRepo.instantiate(path.join(sb.dir, "clone"));
 	writeTrackerConfig(clone, "Acme/WFC");
-	const { CLAUDE_PROJECT_DIR: _harnessOnly, ...env } = runEnv();
+	const { CLAUDE_PROJECT_DIR: _harnessOnly, ...env } = buildRunEnv();
 	return runInProcess(SCRIPT, [], { cwd: clone, env });
 }
 
@@ -315,7 +315,7 @@ describe("answer-review-reversals.js (#2017)", () => {
 				[holderScript],
 				{
 					cwd: wfc(),
-					env: { ...runEnv(), ...heldGh() },
+					env: { ...buildRunEnv(), ...heldGh() },
 					stdio: "ignore",
 				},
 			);

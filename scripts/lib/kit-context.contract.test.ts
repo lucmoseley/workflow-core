@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import type { KitContext } from "./kit-context.js";
-import { kitContextFake } from "./kit-context-fake";
+import { fakeKitContext } from "./kit-context-fake";
 import { readRuleText } from "./rule-text.js";
 
 const { kitContext, sharedReaders } =
@@ -25,7 +25,7 @@ const PAYLOAD = {
 };
 
 const sides: [string, KitContext][] = [
-	["the fake", kitContextFake()],
+	["the fake", fakeKitContext()],
 	["the kit", real(PAYLOAD)],
 ];
 
@@ -36,13 +36,13 @@ const kinds = (ctx: object) =>
 			.map(([k, v]) => [k, typeof v]),
 	);
 
-describe("kitContextFake against the kit's context (§G7)", () => {
+describe("fakeKitContext against the kit's context (§G7)", () => {
 	it("offers the same ports, each of the same kind", () => {
-		expect(kinds(kitContextFake())).toEqual(kinds(real(PAYLOAD)));
+		expect(kinds(fakeKitContext())).toEqual(kinds(real(PAYLOAD)));
 	});
 
 	it("leaves the walk's cwd unset where the payload carries none", () => {
-		expect(kitContextFake().cwd).toBeUndefined();
+		expect(fakeKitContext().cwd).toBeUndefined();
 		expect(real(PAYLOAD).cwd).toBeUndefined();
 	});
 
@@ -89,6 +89,6 @@ describe("kitContextFake against the kit's context (§G7)", () => {
 	it("tells an unkeyed payload apart, which the fake is set to by hand", () => {
 		const { session_id: _, ...unkeyed } = PAYLOAD;
 		expect(real(unkeyed).key).toBeNull();
-		expect(kitContextFake({ key: null }).key).toBeNull();
+		expect(fakeKitContext({ key: null }).key).toBeNull();
 	});
 });

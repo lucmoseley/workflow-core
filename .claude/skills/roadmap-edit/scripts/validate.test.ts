@@ -7,7 +7,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	AHEAD_MIN,
-	card,
+	buildCard,
 	EARLIER_DAY_MIN,
 	roadmapHtml,
 	run,
@@ -53,7 +53,7 @@ describe("argument handling", () => {
 	});
 
 	it("rejects --original with no path after it", () => {
-		const file = write("r.html", roadmapHtml([card({ id: "a" })]));
+		const file = write("r.html", roadmapHtml([buildCard({ id: "a" })]));
 		const r = run(SCRIPT, [file, "--original"]);
 		expect(r.status).toBe(1);
 		expect(r.stderr).toContain("--original was given without a path");
@@ -67,7 +67,7 @@ describe("argument handling", () => {
 
 describe("--original: omitted versus unreadable", () => {
 	it("passes and skips the scope diff when --original is omitted", () => {
-		const file = write("ok.html", roadmapHtml([card({ id: "a" })]));
+		const file = write("ok.html", roadmapHtml([buildCard({ id: "a" })]));
 		const r = run(SCRIPT, [file]);
 		expect(r.status).toBe(0);
 		expect(r.stdout).toContain("OK —");
@@ -75,7 +75,7 @@ describe("--original: omitted versus unreadable", () => {
 	});
 
 	it("fails hard when --original is supplied but unreadable, saying the scope diff did not run", () => {
-		const file = write("ok2.html", roadmapHtml([card({ id: "a" })]));
+		const file = write("ok2.html", roadmapHtml([buildCard({ id: "a" })]));
 		const r = run(SCRIPT, [file, "--original", path.join(dir, "gone.html")]);
 		expect(r.status).toBe(1);
 		expect(r.stdout).toContain("ERRORS");
@@ -84,7 +84,7 @@ describe("--original: omitted versus unreadable", () => {
 	});
 
 	it("fails when --original exists but is not a roadmap", () => {
-		const file = write("ok3.html", roadmapHtml([card({ id: "a" })]));
+		const file = write("ok3.html", roadmapHtml([buildCard({ id: "a" })]));
 		const junk = write("junk.html", "<html>not a roadmap</html>");
 		const r = run(SCRIPT, [file, "--original", junk]);
 		expect(r.status).toBe(1);
@@ -96,11 +96,14 @@ describe("scope diff", () => {
 	it("reports added and removed ids against the baseline", () => {
 		const before = write(
 			"before.html",
-			roadmapHtml([card({ id: "keep" }), card({ id: "drop" })]),
+			roadmapHtml([buildCard({ id: "keep" }), buildCard({ id: "drop" })]),
 		);
 		const after = write(
 			"after.html",
-			roadmapHtml([card({ id: "keep" }), card({ id: "new" })], "v5.1"),
+			roadmapHtml(
+				[buildCard({ id: "keep" }), buildCard({ id: "new" })],
+				"v5.1",
+			),
 		);
 		const r = run(SCRIPT, [after, "--original", before]);
 		expect(r.status).toBe(0);
@@ -110,10 +113,10 @@ describe("scope diff", () => {
 	});
 
 	it("warns when the version did not move", () => {
-		const before = write("b2.html", roadmapHtml([card({ id: "a" })]));
+		const before = write("b2.html", roadmapHtml([buildCard({ id: "a" })]));
 		const after = write(
 			"a2.html",
-			roadmapHtml([card({ id: "a" }), card({ id: "b" })]),
+			roadmapHtml([buildCard({ id: "a" }), buildCard({ id: "b" })]),
 		);
 		const r = run(SCRIPT, [after, "--original", before]);
 		expect(r.status).toBe(0);
@@ -127,11 +130,11 @@ describe("card shape ceiling", () => {
 	it("warns on a body this edit grew past the ceiling, naming the card, both word counts and the rule section", () => {
 		const before = write(
 			"cs-before.html",
-			roadmapHtml([card({ id: "a", b: words(10) })]),
+			roadmapHtml([buildCard({ id: "a", b: words(10) })]),
 		);
 		const after = write(
 			"cs-after.html",
-			roadmapHtml([card({ id: "a", b: words(300) })], "v5.1"),
+			roadmapHtml([buildCard({ id: "a", b: words(300) })], "v5.1"),
 		);
 		const r = run(SCRIPT, [after, "--original", before]);
 		expect(r.status).toBe(0);
@@ -143,11 +146,11 @@ describe("card shape ceiling", () => {
 	it("warns on any net growth of a body already over the ceiling, naming the card and both word counts", () => {
 		const before = write(
 			"cs-b9.html",
-			roadmapHtml([card({ id: "a", b: words(900) })]),
+			roadmapHtml([buildCard({ id: "a", b: words(900) })]),
 		);
 		const after = write(
 			"cs-a9.html",
-			roadmapHtml([card({ id: "a", b: words(910) })], "v5.1"),
+			roadmapHtml([buildCard({ id: "a", b: words(910) })], "v5.1"),
 		);
 		const r = run(SCRIPT, [after, "--original", before]);
 		expect(r.status).toBe(0);
@@ -155,11 +158,11 @@ describe("card shape ceiling", () => {
 	});
 
 	it("warns on a new card over the ceiling, which baselines at zero, naming the card and its word count", () => {
-		const before = write("cs-b2.html", roadmapHtml([card({ id: "a" })]));
+		const before = write("cs-b2.html", roadmapHtml([buildCard({ id: "a" })]));
 		const after = write(
 			"cs-a2.html",
 			roadmapHtml(
-				[card({ id: "a" }), card({ id: "new", b: words(300) })],
+				[buildCard({ id: "a" }), buildCard({ id: "new", b: words(300) })],
 				"v5.1",
 			),
 		);
@@ -169,11 +172,11 @@ describe("card shape ceiling", () => {
 	});
 
 	it("stays silent on an oversized body this edit left alone", () => {
-		const big = card({ id: "a", b: words(900) });
+		const big = buildCard({ id: "a", b: words(900) });
 		const before = write("cs-b3.html", roadmapHtml([big]));
 		const after = write(
 			"cs-a3.html",
-			roadmapHtml([big, card({ id: "b" })], "v5.1"),
+			roadmapHtml([big, buildCard({ id: "b" })], "v5.1"),
 		);
 		const r = run(SCRIPT, [after, "--original", before]);
 		expect(r.status).toBe(0);
@@ -183,11 +186,11 @@ describe("card shape ceiling", () => {
 	it("warns on an oversized body this edit shortened but left over, naming the card and both word counts", () => {
 		const before = write(
 			"cs-b4.html",
-			roadmapHtml([card({ id: "a", b: words(900) })]),
+			roadmapHtml([buildCard({ id: "a", b: words(900) })]),
 		);
 		const after = write(
 			"cs-a4.html",
-			roadmapHtml([card({ id: "a", b: words(400) })], "v5.1"),
+			roadmapHtml([buildCard({ id: "a", b: words(400) })], "v5.1"),
 		);
 		const r = run(SCRIPT, [after, "--original", before]);
 		expect(r.status).toBe(0);
@@ -197,12 +200,12 @@ describe("card shape ceiling", () => {
 	it("warns on an oversized body reworded at the same length, naming the card and both word counts", () => {
 		const before = write(
 			"cs-b10.html",
-			roadmapHtml([card({ id: "a", b: words(900) })]),
+			roadmapHtml([buildCard({ id: "a", b: words(900) })]),
 		);
 		const after = write(
 			"cs-a10.html",
 			roadmapHtml(
-				[card({ id: "a", b: `<p>${"other ".repeat(900).trim()}</p>` })],
+				[buildCard({ id: "a", b: `<p>${"other ".repeat(900).trim()}</p>` })],
 				"v5.1",
 			),
 		);
@@ -214,11 +217,11 @@ describe("card shape ceiling", () => {
 	it("stays silent on an oversized body when only another field changed", () => {
 		const before = write(
 			"cs-b11.html",
-			roadmapHtml([card({ id: "a", b: words(900), mn: "old" })]),
+			roadmapHtml([buildCard({ id: "a", b: words(900), mn: "old" })]),
 		);
 		const after = write(
 			"cs-a11.html",
-			roadmapHtml([card({ id: "a", b: words(900), mn: "new" })], "v5.1"),
+			roadmapHtml([buildCard({ id: "a", b: words(900), mn: "new" })], "v5.1"),
 		);
 		const r = run(SCRIPT, [after, "--original", before]);
 		expect(r.status).toBe(0);
@@ -228,11 +231,11 @@ describe("card shape ceiling", () => {
 	it("stays silent on an oversized body trimmed under the ceiling", () => {
 		const before = write(
 			"cs-b12.html",
-			roadmapHtml([card({ id: "a", b: words(900) })]),
+			roadmapHtml([buildCard({ id: "a", b: words(900) })]),
 		);
 		const after = write(
 			"cs-a12.html",
-			roadmapHtml([card({ id: "a", b: words(250) })], "v5.1"),
+			roadmapHtml([buildCard({ id: "a", b: words(250) })], "v5.1"),
 		);
 		const r = run(SCRIPT, [after, "--original", before]);
 		expect(r.status).toBe(0);
@@ -242,11 +245,11 @@ describe("card shape ceiling", () => {
 	it("stays silent where growth stops short of the ceiling", () => {
 		const before = write(
 			"cs-b5.html",
-			roadmapHtml([card({ id: "a", b: words(10) })]),
+			roadmapHtml([buildCard({ id: "a", b: words(10) })]),
 		);
 		const after = write(
 			"cs-a5.html",
-			roadmapHtml([card({ id: "a", b: words(250) })], "v5.1"),
+			roadmapHtml([buildCard({ id: "a", b: words(250) })], "v5.1"),
 		);
 		const r = run(SCRIPT, [after, "--original", before]);
 		expect(r.status).toBe(0);
@@ -255,10 +258,10 @@ describe("card shape ceiling", () => {
 
 	it("counts words, not tags", () => {
 		const padded = `<p>${"word ".repeat(240)}${"<br> ".repeat(60)}</p>`;
-		const before = write("cs-b6.html", roadmapHtml([card({ id: "a" })]));
+		const before = write("cs-b6.html", roadmapHtml([buildCard({ id: "a" })]));
 		const after = write(
 			"cs-a6.html",
-			roadmapHtml([card({ id: "a", b: padded })], "v5.1"),
+			roadmapHtml([buildCard({ id: "a", b: padded })], "v5.1"),
 		);
 		const r = run(SCRIPT, [after, "--original", before]);
 		expect(r.status).toBe(0);
@@ -267,10 +270,10 @@ describe("card shape ceiling", () => {
 
 	it("counts words, not entities", () => {
 		const padded = `${"word ".repeat(240)}${"&nbsp; ".repeat(30)}${"&#8212; ".repeat(31)}`;
-		const before = write("cs-b8.html", roadmapHtml([card({ id: "a" })]));
+		const before = write("cs-b8.html", roadmapHtml([buildCard({ id: "a" })]));
 		const after = write(
 			"cs-a8.html",
-			roadmapHtml([card({ id: "a", b: padded })], "v5.1"),
+			roadmapHtml([buildCard({ id: "a", b: padded })], "v5.1"),
 		);
 		const r = run(SCRIPT, [after, "--original", before]);
 		expect(r.status).toBe(0);
@@ -280,7 +283,7 @@ describe("card shape ceiling", () => {
 	it("does not run at all without --original", () => {
 		const after = write(
 			"cs-a7.html",
-			roadmapHtml([card({ id: "a", b: words(900) })]),
+			roadmapHtml([buildCard({ id: "a", b: words(900) })]),
 		);
 		const r = run(SCRIPT, [after]);
 		expect(r.status).toBe(0);
@@ -291,18 +294,18 @@ describe("card shape ceiling", () => {
 describe("the mn, c.x and log ceilings", () => {
 	const buildCallout = (x: string) => ({ type: "flag", k: "tag", x });
 	const buildDone = (over: { id: string; log?: string }) => ({
-		...card({ ...over, state: "done" }),
+		...buildCard({ ...over, state: "done" }),
 		log: over.log ?? "shipped",
 	});
 
 	it("warns on an mn this edit grew past 30 words, naming the card, both word counts and what an mn holds", () => {
 		const before = write(
 			"mn-b1.html",
-			roadmapHtml([card({ id: "a", mn: plain(5) })]),
+			roadmapHtml([buildCard({ id: "a", mn: plain(5) })]),
 		);
 		const after = write(
 			"mn-a1.html",
-			roadmapHtml([card({ id: "a", mn: plain(31) })], "v5.1"),
+			roadmapHtml([buildCard({ id: "a", mn: plain(31) })], "v5.1"),
 		);
 		const r = run(SCRIPT, [after, "--original", before]);
 		expect(r.status).toBe(0);
@@ -313,10 +316,10 @@ describe("the mn, c.x and log ceilings", () => {
 	});
 
 	it("stays silent on an mn of exactly 30 words", () => {
-		const before = write("mn-b2.html", roadmapHtml([card({ id: "a" })]));
+		const before = write("mn-b2.html", roadmapHtml([buildCard({ id: "a" })]));
 		const after = write(
 			"mn-a2.html",
-			roadmapHtml([card({ id: "a", mn: plain(30) })], "v5.1"),
+			roadmapHtml([buildCard({ id: "a", mn: plain(30) })], "v5.1"),
 		);
 		const r = run(SCRIPT, [after, "--original", before]);
 		expect(r.status).toBe(0);
@@ -326,11 +329,11 @@ describe("the mn, c.x and log ceilings", () => {
 	it("warns on an over-cap mn this edit shortened but left over, naming the card and both word counts", () => {
 		const before = write(
 			"mn-b3.html",
-			roadmapHtml([card({ id: "a", mn: plain(80) })]),
+			roadmapHtml([buildCard({ id: "a", mn: plain(80) })]),
 		);
 		const after = write(
 			"mn-a3.html",
-			roadmapHtml([card({ id: "a", mn: plain(50) })], "v5.1"),
+			roadmapHtml([buildCard({ id: "a", mn: plain(50) })], "v5.1"),
 		);
 		const r = run(SCRIPT, [after, "--original", before]);
 		expect(r.status).toBe(0);
@@ -342,11 +345,11 @@ describe("the mn, c.x and log ceilings", () => {
 	it("warns on a c.x this edit grew past 80 words, naming the card, both word counts and what a callout holds", () => {
 		const before = write(
 			"cx-b1.html",
-			roadmapHtml([card({ id: "a", c: buildCallout(plain(10)) })]),
+			roadmapHtml([buildCard({ id: "a", c: buildCallout(plain(10)) })]),
 		);
 		const after = write(
 			"cx-a1.html",
-			roadmapHtml([card({ id: "a", c: buildCallout(plain(81)) })], "v5.1"),
+			roadmapHtml([buildCard({ id: "a", c: buildCallout(plain(81)) })], "v5.1"),
 		);
 		const r = run(SCRIPT, [after, "--original", before]);
 		expect(r.status).toBe(0);
@@ -357,10 +360,10 @@ describe("the mn, c.x and log ceilings", () => {
 	});
 
 	it("stays silent on a c.x of exactly 80 words", () => {
-		const before = write("cx-b3.html", roadmapHtml([card({ id: "a" })]));
+		const before = write("cx-b3.html", roadmapHtml([buildCard({ id: "a" })]));
 		const after = write(
 			"cx-a3.html",
-			roadmapHtml([card({ id: "a", c: buildCallout(plain(80)) })], "v5.1"),
+			roadmapHtml([buildCard({ id: "a", c: buildCallout(plain(80)) })], "v5.1"),
 		);
 		const r = run(SCRIPT, [after, "--original", before]);
 		expect(r.status).toBe(0);
@@ -393,10 +396,10 @@ describe("the mn, c.x and log ceilings", () => {
 	});
 
 	it("does not throw on a card with no c, no log and no mn", () => {
-		const before = write("nil-b.html", roadmapHtml([card({ id: "a" })]));
+		const before = write("nil-b.html", roadmapHtml([buildCard({ id: "a" })]));
 		const after = write(
 			"nil-a.html",
-			roadmapHtml([card({ id: "a" }), card({ id: "b" })], "v5.1"),
+			roadmapHtml([buildCard({ id: "a" }), buildCard({ id: "b" })], "v5.1"),
 		);
 		const r = run(SCRIPT, [after, "--original", before]);
 		expect(r.status).toBe(0);
@@ -404,12 +407,12 @@ describe("the mn, c.x and log ceilings", () => {
 	});
 
 	it("counts words in c.x, not tags", () => {
-		const before = write("cx-b2.html", roadmapHtml([card({ id: "a" })]));
+		const before = write("cx-b2.html", roadmapHtml([buildCard({ id: "a" })]));
 		const after = write(
 			"cx-a2.html",
 			roadmapHtml(
 				[
-					card({
+					buildCard({
 						id: "a",
 						c: buildCallout(`<p>${plain(78)}</p>${"<br> ".repeat(20)}`),
 					}),
@@ -427,7 +430,7 @@ describe("structural checks", () => {
 	it("fails on a duplicate id, naming it", () => {
 		const file = write(
 			"dup.html",
-			roadmapHtml([card({ id: "a" }), card({ id: "a" })]),
+			roadmapHtml([buildCard({ id: "a" }), buildCard({ id: "a" })]),
 		);
 		const r = run(SCRIPT, [file]);
 		expect(r.status).toBe(1);
@@ -437,7 +440,7 @@ describe("structural checks", () => {
 	it("fails on a needs pointing at a missing id", () => {
 		const file = write(
 			"dep.html",
-			roadmapHtml([card({ id: "a", needs: ["ghost"] })]),
+			roadmapHtml([buildCard({ id: "a", needs: ["ghost"] })]),
 		);
 		const r = run(SCRIPT, [file]);
 		expect(r.status).toBe(1);
@@ -448,8 +451,8 @@ describe("structural checks", () => {
 		const file = write(
 			"order.html",
 			roadmapHtml([
-				card({ id: "first", needs: ["second"] }),
-				card({ id: "second" }),
+				buildCard({ id: "first", needs: ["second"] }),
+				buildCard({ id: "second" }),
 			]),
 		);
 		const r = run(SCRIPT, [file]);
@@ -460,7 +463,7 @@ describe("structural checks", () => {
 	it("fails on a done card with no log", () => {
 		const file = write(
 			"nolog.html",
-			roadmapHtml([card({ id: "a", state: "done" })]),
+			roadmapHtml([buildCard({ id: "a", state: "done" })]),
 		);
 		const r = run(SCRIPT, [file]);
 		expect(r.status).toBe(1);
@@ -471,7 +474,7 @@ describe("structural checks", () => {
 		const file = write(
 			"label.html",
 			roadmapHtml([
-				card({
+				buildCard({
 					id: "a",
 					c: { type: "flag", k: "a label far too long to render", x: "why" },
 				}),
@@ -485,7 +488,7 @@ describe("structural checks", () => {
 	it("fails on a non-done card with no dw, naming the card", () => {
 		const file = write(
 			"nodw.html",
-			roadmapHtml([card({ id: "a", dw: undefined })]),
+			roadmapHtml([buildCard({ id: "a", dw: undefined })]),
 		);
 		const r = run(SCRIPT, [file]);
 		expect(r.status).toBe(1);
@@ -496,7 +499,7 @@ describe("structural checks", () => {
 		const file = write(
 			"done-nodw.html",
 			roadmapHtml([
-				card({ id: "a", state: "done", log: "shipped", dw: undefined }),
+				buildCard({ id: "a", state: "done", log: "shipped", dw: undefined }),
 			]),
 		);
 		const r = run(SCRIPT, [file]);
@@ -509,7 +512,7 @@ describe("why: the roadmap's first ERROR-severity prose check (mantahostels#3186
 	it("fails the moment why exceeds 40 words, with no --original needed, naming the card and its word count", () => {
 		const file = write(
 			"why-over.html",
-			roadmapHtml([card({ id: "a", why: plain(41) })]),
+			roadmapHtml([buildCard({ id: "a", why: plain(41) })]),
 		);
 		const r = run(SCRIPT, [file]);
 		expect(r.status).toBe(1);
@@ -519,7 +522,7 @@ describe("why: the roadmap's first ERROR-severity prose check (mantahostels#3186
 	it("stays silent on why of exactly 40 words", () => {
 		const file = write(
 			"why-ok.html",
-			roadmapHtml([card({ id: "a", why: plain(40) })]),
+			roadmapHtml([buildCard({ id: "a", why: plain(40) })]),
 		);
 		const r = run(SCRIPT, [file]);
 		expect(r.status).toBe(0);
@@ -527,7 +530,10 @@ describe("why: the roadmap's first ERROR-severity prose check (mantahostels#3186
 	});
 
 	it("is silent when why is absent — it's optional", () => {
-		const file = write("why-absent.html", roadmapHtml([card({ id: "a" })]));
+		const file = write(
+			"why-absent.html",
+			roadmapHtml([buildCard({ id: "a" })]),
+		);
 		const r = run(SCRIPT, [file]);
 		expect(r.status).toBe(0);
 		expect(r.stdout).not.toContain("why is");
@@ -538,11 +544,11 @@ describe("dw's touch-gated WARN ceiling (60 words, mantahostels#3190)", () => {
 	it("warns on a dw this edit grew past 60 words, naming the card, both word counts and what a dw holds", () => {
 		const before = write(
 			"dw-b1.html",
-			roadmapHtml([card({ id: "a", dw: plain(5) })]),
+			roadmapHtml([buildCard({ id: "a", dw: plain(5) })]),
 		);
 		const after = write(
 			"dw-a1.html",
-			roadmapHtml([card({ id: "a", dw: plain(61) })], "v5.1"),
+			roadmapHtml([buildCard({ id: "a", dw: plain(61) })], "v5.1"),
 		);
 		const r = run(SCRIPT, [after, "--original", before]);
 		expect(r.status).toBe(0);
@@ -555,10 +561,10 @@ describe("dw's touch-gated WARN ceiling (60 words, mantahostels#3190)", () => {
 	});
 
 	it("stays silent on a dw of exactly 60 words", () => {
-		const before = write("dw-b2.html", roadmapHtml([card({ id: "a" })]));
+		const before = write("dw-b2.html", roadmapHtml([buildCard({ id: "a" })]));
 		const after = write(
 			"dw-a2.html",
-			roadmapHtml([card({ id: "a", dw: plain(60) })], "v5.1"),
+			roadmapHtml([buildCard({ id: "a", dw: plain(60) })], "v5.1"),
 		);
 		const r = run(SCRIPT, [after, "--original", before]);
 		expect(r.status).toBe(0);
@@ -568,11 +574,11 @@ describe("dw's touch-gated WARN ceiling (60 words, mantahostels#3190)", () => {
 	it("warns on an over-cap dw this edit shortened but left over, naming the card and both word counts", () => {
 		const before = write(
 			"dw-b3.html",
-			roadmapHtml([card({ id: "a", dw: plain(80) })]),
+			roadmapHtml([buildCard({ id: "a", dw: plain(80) })]),
 		);
 		const after = write(
 			"dw-a3.html",
-			roadmapHtml([card({ id: "a", dw: plain(61) })], "v5.1"),
+			roadmapHtml([buildCard({ id: "a", dw: plain(61) })], "v5.1"),
 		);
 		const r = run(SCRIPT, [after, "--original", before]);
 		expect(r.status).toBe(0);
@@ -584,7 +590,7 @@ describe("capOk exemption discipline (mantahostels#3189)", () => {
 	it("warns MALFORMED EXEMPTION on a key outside the four ceilinged fields, naming the card and the key", () => {
 		const file = write(
 			"capok-badkey.html",
-			roadmapHtml([card({ id: "a", capOk: { dw: 1234 } })]),
+			roadmapHtml([buildCard({ id: "a", capOk: { dw: 1234 } })]),
 		);
 		const r = run(SCRIPT, [file]);
 		expect(r.status).toBe(0);
@@ -596,7 +602,7 @@ describe("capOk exemption discipline (mantahostels#3189)", () => {
 	it("warns MALFORMED EXEMPTION on a non-positive-integer value, naming the card, the field and the value", () => {
 		const file = write(
 			"capok-badval.html",
-			roadmapHtml([card({ id: "a", capOk: { mn: 0 } })]),
+			roadmapHtml([buildCard({ id: "a", capOk: { mn: 0 } })]),
 		);
 		const r = run(SCRIPT, [file]);
 		expect(r.status).toBe(0);
@@ -608,7 +614,9 @@ describe("capOk exemption discipline (mantahostels#3189)", () => {
 	it("warns STALE EXEMPTION when the named field is at or under its ceiling, naming the card, the field and its word count", () => {
 		const file = write(
 			"capok-stale.html",
-			roadmapHtml([card({ id: "a", mn: "short note", capOk: { mn: 3189 } })]),
+			roadmapHtml([
+				buildCard({ id: "a", mn: "short note", capOk: { mn: 3189 } }),
+			]),
 		);
 		const r = run(SCRIPT, [file]);
 		expect(r.status).toBe(0);
@@ -620,7 +628,7 @@ describe("capOk exemption discipline (mantahostels#3189)", () => {
 	it("stays silent when the exempted field is genuinely over its ceiling", () => {
 		const file = write(
 			"capok-live.html",
-			roadmapHtml([card({ id: "a", mn: plain(31), capOk: { mn: 3189 } })]),
+			roadmapHtml([buildCard({ id: "a", mn: plain(31), capOk: { mn: 3189 } })]),
 		);
 		const r = run(SCRIPT, [file]);
 		expect(r.status).toBe(0);
@@ -630,7 +638,9 @@ describe("capOk exemption discipline (mantahostels#3189)", () => {
 	it("reads `b` for a capOk.b exemption", () => {
 		const file = write(
 			"capok-b.html",
-			roadmapHtml([card({ id: "a", b: "short body", capOk: { b: 3189 } })]),
+			roadmapHtml([
+				buildCard({ id: "a", b: "short body", capOk: { b: 3189 } }),
+			]),
 		);
 		const r = run(SCRIPT, [file]);
 		expect(r.status).toBe(0);
@@ -643,7 +653,7 @@ describe("capOk exemption discipline (mantahostels#3189)", () => {
 		const file = write(
 			"capok-cx.html",
 			roadmapHtml([
-				card({
+				buildCard({
 					id: "a",
 					c: { type: "flag", k: "tag", x: "short callout" },
 					capOk: { "c.x": 3189 },
@@ -660,12 +670,12 @@ describe("capOk exemption discipline (mantahostels#3189)", () => {
 	it("still fires CARD SHAPE on an exempted field that grows past its ceiling", () => {
 		const before = write(
 			"capok-grow-b.html",
-			roadmapHtml([card({ id: "a", mn: plain(31), capOk: { mn: 3189 } })]),
+			roadmapHtml([buildCard({ id: "a", mn: plain(31), capOk: { mn: 3189 } })]),
 		);
 		const after = write(
 			"capok-grow-a.html",
 			roadmapHtml(
-				[card({ id: "a", mn: plain(32), capOk: { mn: 3189 } })],
+				[buildCard({ id: "a", mn: plain(32), capOk: { mn: 3189 } })],
 				"v5.1",
 			),
 		);
@@ -680,12 +690,12 @@ describe("capOk exemption discipline (mantahostels#3189)", () => {
 	it("silences CARD SHAPE on a touch of an exempted field that does not grow it", () => {
 		const before = write(
 			"capok-touch-b.html",
-			roadmapHtml([card({ id: "a", mn: plain(40), capOk: { mn: 3189 } })]),
+			roadmapHtml([buildCard({ id: "a", mn: plain(40), capOk: { mn: 3189 } })]),
 		);
 		const after = write(
 			"capok-touch-a.html",
 			roadmapHtml(
-				[card({ id: "a", mn: plain(35), capOk: { mn: 3189 } })],
+				[buildCard({ id: "a", mn: plain(35), capOk: { mn: 3189 } })],
 				"v5.1",
 			),
 		);
@@ -697,12 +707,12 @@ describe("capOk exemption discipline (mantahostels#3189)", () => {
 	it("does not silence a touch of a field the exemption does not name", () => {
 		const before = write(
 			"capok-other-b.html",
-			roadmapHtml([card({ id: "a", mn: plain(40), capOk: { b: 3189 } })]),
+			roadmapHtml([buildCard({ id: "a", mn: plain(40), capOk: { b: 3189 } })]),
 		);
 		const after = write(
 			"capok-other-a.html",
 			roadmapHtml(
-				[card({ id: "a", mn: plain(35), capOk: { b: 3189 } })],
+				[buildCard({ id: "a", mn: plain(35), capOk: { b: 3189 } })],
 				"v5.1",
 			),
 		);
@@ -714,12 +724,12 @@ describe("capOk exemption discipline (mantahostels#3189)", () => {
 	it("does not let a malformed capOk.dw silence a dw touch", () => {
 		const before = write(
 			"capok-dw-b.html",
-			roadmapHtml([card({ id: "a", dw: plain(70), capOk: { dw: 3189 } })]),
+			roadmapHtml([buildCard({ id: "a", dw: plain(70), capOk: { dw: 3189 } })]),
 		);
 		const after = write(
 			"capok-dw-a.html",
 			roadmapHtml(
-				[card({ id: "a", dw: plain(65), capOk: { dw: 3189 } })],
+				[buildCard({ id: "a", dw: plain(65), capOk: { dw: 3189 } })],
 				"v5.1",
 			),
 		);
@@ -731,11 +741,14 @@ describe("capOk exemption discipline (mantahostels#3189)", () => {
 	it("does not let a malformed capOk value silence a touch", () => {
 		const before = write(
 			"capok-zero-b.html",
-			roadmapHtml([card({ id: "a", mn: plain(40), capOk: { mn: 0 } })]),
+			roadmapHtml([buildCard({ id: "a", mn: plain(40), capOk: { mn: 0 } })]),
 		);
 		const after = write(
 			"capok-zero-a.html",
-			roadmapHtml([card({ id: "a", mn: plain(35), capOk: { mn: 0 } })], "v5.1"),
+			roadmapHtml(
+				[buildCard({ id: "a", mn: plain(35), capOk: { mn: 0 } })],
+				"v5.1",
+			),
 		);
 		const r = run(SCRIPT, [after, "--original", before]);
 		expect(r.status).toBe(0);
@@ -743,7 +756,10 @@ describe("capOk exemption discipline (mantahostels#3189)", () => {
 	});
 
 	it("is silent on a card with no capOk at all", () => {
-		const file = write("capok-none.html", roadmapHtml([card({ id: "a" })]));
+		const file = write(
+			"capok-none.html",
+			roadmapHtml([buildCard({ id: "a" })]),
+		);
 		const r = run(SCRIPT, [file]);
 		expect(r.status).toBe(0);
 		expect(r.stdout).not.toContain("EXEMPTION");
@@ -752,7 +768,7 @@ describe("capOk exemption discipline (mantahostels#3189)", () => {
 
 describe("m-code discipline", () => {
 	it("prints no warning when m is absent", () => {
-		const file = write("no-m.html", roadmapHtml([card({ id: "a" })]));
+		const file = write("no-m.html", roadmapHtml([buildCard({ id: "a" })]));
 		const r = run(SCRIPT, [file]);
 		expect(r.status).toBe(0);
 		expect(r.stdout).not.toContain("no m (model/effort) field");
@@ -761,7 +777,10 @@ describe("m-code discipline", () => {
 	it("accepts the two closed string codes with no m-code warning", () => {
 		const file = write(
 			"good-m.html",
-			roadmapHtml([card({ id: "a", m: "max" }), card({ id: "b", m: "—" })]),
+			roadmapHtml([
+				buildCard({ id: "a", m: "max" }),
+				buildCard({ id: "b", m: "—" }),
+			]),
 		);
 		const r = run(SCRIPT, [file]);
 		expect(r.stdout).not.toContain("unrecognised m code");
@@ -770,7 +789,7 @@ describe("m-code discipline", () => {
 	it("warns on a retired tier spelling", () => {
 		const file = write(
 			"bad-m.html",
-			roadmapHtml([card({ id: "a", m: "S/H" })]),
+			roadmapHtml([buildCard({ id: "a", m: "S/H" })]),
 		);
 		const r = run(SCRIPT, [file]);
 		expect(r.stdout).toContain('has unrecognised m code "S/H"');
@@ -779,7 +798,9 @@ describe("m-code discipline", () => {
 	it("warns on a retired tier spelling carried by a done card (#2344)", () => {
 		const file = write(
 			"done-retired.html",
-			roadmapHtml([card({ id: "a", state: "done", m: "S/H", log: "shipped" })]),
+			roadmapHtml([
+				buildCard({ id: "a", state: "done", m: "S/H", log: "shipped" }),
+			]),
 		);
 		const r = run(SCRIPT, [file]);
 		expect(r.stdout).toContain('has unrecognised m code "S/H"');
@@ -788,7 +809,7 @@ describe("m-code discipline", () => {
 	it("accepts a leg-scoped array whose entries are all max", () => {
 		const file = write(
 			"leg-good.html",
-			roadmapHtml([card({ id: "a", m: [["design", "max"]] })]),
+			roadmapHtml([buildCard({ id: "a", m: [["design", "max"]] })]),
 		);
 		const r = run(SCRIPT, [file]);
 		expect(r.stdout).not.toContain("bad leg-scoped m entry");
@@ -797,7 +818,7 @@ describe("m-code discipline", () => {
 	it("warns on a leg-scoped entry that isn't max", () => {
 		const file = write(
 			"leg-bad.html",
-			roadmapHtml([card({ id: "a", m: [["build", "S/H"]] })]),
+			roadmapHtml([buildCard({ id: "a", m: [["build", "S/H"]] })]),
 		);
 		const r = run(SCRIPT, [file]);
 		expect(r.stdout).toContain("bad leg-scoped m entry");
@@ -808,7 +829,7 @@ describe("docmeta stamp sanity", () => {
 	it("accepts a stamp written now", () => {
 		const file = write(
 			"stamp-now.html",
-			roadmapHtml([card({ id: "a" })], "v5.0", witaStamp()),
+			roadmapHtml([buildCard({ id: "a" })], "v5.0", witaStamp()),
 		);
 		const r = run(SCRIPT, [file]);
 		expect(r.status).toBe(0);
@@ -818,7 +839,7 @@ describe("docmeta stamp sanity", () => {
 	it("fails when the stamp is in the future, naming the Asia/Makassar timezone to stamp in", () => {
 		const file = write(
 			"stamp-future.html",
-			roadmapHtml([card({ id: "a" })], "v5.0", witaStamp(AHEAD_MIN)),
+			roadmapHtml([buildCard({ id: "a" })], "v5.0", witaStamp(AHEAD_MIN)),
 		);
 		const r = run(SCRIPT, [file]);
 		expect(r.status).toBe(1);
@@ -830,7 +851,7 @@ describe("docmeta stamp sanity", () => {
 		const stamp = `${witaStamp().split(",")[0]}, 00:01`;
 		const file = write(
 			"stamp-recent.html",
-			roadmapHtml([card({ id: "a" })], "v5.0", stamp),
+			roadmapHtml([buildCard({ id: "a" })], "v5.0", stamp),
 		);
 		const r = run(SCRIPT, [file]);
 		expect(r.status).toBe(0);
@@ -840,7 +861,7 @@ describe("docmeta stamp sanity", () => {
 	it("warns, without failing, when the stamp carries a past date", () => {
 		const file = write(
 			"stamp-misdated.html",
-			roadmapHtml([card({ id: "a" })], "v5.0", witaStamp(EARLIER_DAY_MIN)),
+			roadmapHtml([buildCard({ id: "a" })], "v5.0", witaStamp(EARLIER_DAY_MIN)),
 		);
 		const r = run(SCRIPT, [file]);
 		expect(r.status).toBe(0);
@@ -850,7 +871,7 @@ describe("docmeta stamp sanity", () => {
 	it("warns as STAMP UNREADABLE when the stamp is not in the expected en-GB form", () => {
 		const file = write(
 			"stamp-junk.html",
-			roadmapHtml([card({ id: "a" })], "v5.0", "2026-08-02T11:36"),
+			roadmapHtml([buildCard({ id: "a" })], "v5.0", "2026-08-02T11:36"),
 		);
 		const r = run(SCRIPT, [file]);
 		expect(r.status).toBe(0);
@@ -862,7 +883,7 @@ describe("validateRoadmap()'s judgeStampDay: false (#1602)", () => {
 	it("leaves a stamp from an earlier day unjudged", () => {
 		const { warnings } = validateRoadmap(
 			roadmapHtml(
-				[card({ id: "a" })],
+				[buildCard({ id: "a" })],
 				`v${EXPECTED_MAJOR}.0`,
 				witaStamp(EARLIER_DAY_MIN),
 			),
@@ -875,7 +896,7 @@ describe("validateRoadmap()'s judgeStampDay: false (#1602)", () => {
 	it("still errors on a stamp in the future", () => {
 		const { errors } = validateRoadmap(
 			roadmapHtml(
-				[card({ id: "a" })],
+				[buildCard({ id: "a" })],
 				`v${EXPECTED_MAJOR}.0`,
 				witaStamp(AHEAD_MIN),
 			),
@@ -888,10 +909,13 @@ describe("validateRoadmap()'s judgeStampDay: false (#1602)", () => {
 
 describe("the report the CLI prints", () => {
 	it("prints every section, in order, for a clean file with a baseline", () => {
-		const before = write("rep-b.html", roadmapHtml([card({ id: "a" })]));
+		const before = write("rep-b.html", roadmapHtml([buildCard({ id: "a" })]));
 		const after = write(
 			"rep-a.html",
-			roadmapHtml([card({ id: "a" }), card({ id: "b", p: 1 })], "v5.1"),
+			roadmapHtml(
+				[buildCard({ id: "a" }), buildCard({ id: "b", p: 1 })],
+				"v5.1",
+			),
 		);
 		const r = run(SCRIPT, [after, "--original", before]);
 		expect(r.status).toBe(0);
@@ -913,7 +937,7 @@ describe("the report the CLI prints", () => {
 	});
 
 	it("says NOT FOUND rather than crashing when the version line is missing", () => {
-		const html = roadmapHtml([card({ id: "a" })]).replace(
+		const html = roadmapHtml([buildCard({ id: "a" })]).replace(
 			/<p class="docmeta">[^<]*<\/p>/,
 			"",
 		);
@@ -925,7 +949,7 @@ describe("the report the CLI prints", () => {
 	it("exits 0 with warnings and no errors, and does not print FAIL", () => {
 		const file = write(
 			"warn-only.html",
-			roadmapHtml([card({ id: "a", m: "S/H" })]),
+			roadmapHtml([buildCard({ id: "a", m: "S/H" })]),
 		);
 		const r = run(SCRIPT, [file]);
 		expect(r.status).toBe(0);
@@ -950,7 +974,7 @@ describe("the report the CLI prints", () => {
 
 	it("prints a FAIL report longer than the pipe buffer whole, verdict line included (#1444)", () => {
 		const cards = Array.from({ length: 2000 }, (_, i) =>
-			card({ id: `c${i}`, needs: [`missing-prerequisite-${i}`] }),
+			buildCard({ id: `c${i}`, needs: [`missing-prerequisite-${i}`] }),
 		);
 		const r = run(SCRIPT, [write("many-errors.html", roadmapHtml(cards))]);
 		expect(r.status).toBe(1);
@@ -967,7 +991,9 @@ describe("the report the CLI prints", () => {
 describe("schema drift on a small roadmap (mantahostels#3519)", () => {
 	const dropped = (n: number) =>
 		validateRoadmap(
-			roadmapHtml(Array.from({ length: n }, (_, i) => card({ id: `c${i}` }))),
+			roadmapHtml(
+				Array.from({ length: n }, (_, i) => buildCard({ id: `c${i}` })),
+			),
 		).warnings.filter((w: string) => w.includes("no longer used anywhere"));
 
 	it("does not call a field retired on a roadmap too small to use it", () => {
@@ -981,7 +1007,7 @@ describe("schema drift on a small roadmap (mantahostels#3519)", () => {
 	it("reports a new field whatever the roadmap's size", () => {
 		const { warnings } = validateRoadmap(
 			roadmapHtml([
-				{ ...card({ id: "a" }), novel: 1 } as ReturnType<typeof card>,
+				{ ...buildCard({ id: "a" }), novel: 1 } as ReturnType<typeof buildCard>,
 			]),
 		);
 		expect(warnings.join("\n")).toContain(
@@ -993,7 +1019,7 @@ describe("schema drift on a small roadmap (mantahostels#3519)", () => {
 describe("VERSION TRIPWIRE pin (#54)", () => {
 	it("takes an injected pin over the core's own EXPECTED_MAJOR", () => {
 		const { warnings } = validateRoadmap(
-			roadmapHtml([card({ id: "a" })], `v${EXPECTED_MAJOR + 2}.0`),
+			roadmapHtml([buildCard({ id: "a" })], `v${EXPECTED_MAJOR + 2}.0`),
 			null,
 			{ expectedMajor: EXPECTED_MAJOR + 2 },
 		);
@@ -1002,7 +1028,7 @@ describe("VERSION TRIPWIRE pin (#54)", () => {
 
 	it("still warns VERSION TRIPWIRE once the roadmap's own major moves past the injected pin", () => {
 		const { warnings } = validateRoadmap(
-			roadmapHtml([card({ id: "a" })], `v${EXPECTED_MAJOR + 3}.0`),
+			roadmapHtml([buildCard({ id: "a" })], `v${EXPECTED_MAJOR + 3}.0`),
 			null,
 			{ expectedMajor: EXPECTED_MAJOR + 2 },
 		);
@@ -1011,7 +1037,7 @@ describe("VERSION TRIPWIRE pin (#54)", () => {
 
 	it("falls back to the core's own pin with no expectedMajor injected and no adopter config on disk", () => {
 		const { warnings } = validateRoadmap(
-			roadmapHtml([card({ id: "a" })], `v${EXPECTED_MAJOR}.0`),
+			roadmapHtml([buildCard({ id: "a" })], `v${EXPECTED_MAJOR}.0`),
 			null,
 			{ root: dir },
 		);
@@ -1105,7 +1131,10 @@ describe("resolveExpectedMajor()'s own read off .claude/workflow-core.json (#54)
 describe("validateRoadmap()", () => {
 	it("returns the verdict as data, with no baseline", () => {
 		const result = validateRoadmap(
-			roadmapHtml([card({ id: "a" }), card({ id: "b", p: 1 })], "v5.4"),
+			roadmapHtml(
+				[buildCard({ id: "a" }), buildCard({ id: "b", p: 1 })],
+				"v5.4",
+			),
 		);
 		expect(result.errors).toEqual([]);
 		expect(result.cardCount).toBe(2);
@@ -1118,7 +1147,7 @@ describe("validateRoadmap()", () => {
 
 	it("names errors and warnings separately", () => {
 		const result = validateRoadmap(
-			roadmapHtml([card({ id: "a" }), card({ id: "a", m: "S/H" })]),
+			roadmapHtml([buildCard({ id: "a" }), buildCard({ id: "a", m: "S/H" })]),
 		);
 		expect(result.errors).toContain('duplicate id "a"');
 		expect(result.warnings.join("\n")).toContain(
@@ -1128,8 +1157,11 @@ describe("validateRoadmap()", () => {
 
 	it("diffs card ids against a baseline passed as HTML", () => {
 		const result = validateRoadmap(
-			roadmapHtml([card({ id: "keep" }), card({ id: "new" })], "v5.1"),
-			roadmapHtml([card({ id: "keep" }), card({ id: "drop" })]),
+			roadmapHtml(
+				[buildCard({ id: "keep" }), buildCard({ id: "new" })],
+				"v5.1",
+			),
+			roadmapHtml([buildCard({ id: "keep" }), buildCard({ id: "drop" })]),
 		);
 		expect(result.added).toEqual(["new"]);
 		expect(result.removed).toEqual(["drop"]);
@@ -1143,7 +1175,7 @@ describe("validateRoadmap()", () => {
 
 	it("treats a baseline handed over as an Error as an error naming the path and the unrun scope diff, not a skip", () => {
 		const result = validateRoadmap(
-			roadmapHtml([card({ id: "a" })]),
+			roadmapHtml([buildCard({ id: "a" })]),
 			new Error("ENOENT: no such file or directory, open '/gone.html'"),
 			{ originalLabel: "/gone.html" },
 		);

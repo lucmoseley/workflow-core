@@ -6,15 +6,15 @@ import path from "node:path";
 import { assert, describe, expect, it, vi } from "vitest";
 import {
 	AS_ROOT,
+	buildDurableHolder,
 	buildLockRecord,
+	buildNoSessions,
 	core,
 	DEAD,
-	durably,
 	freshSandbox,
 	listedLocks,
 	live,
 	markers,
-	noSessions,
 	proc,
 	registerSession,
 	store,
@@ -575,7 +575,7 @@ describe("a store the filesystem refuses — unreadable is not empty (mantahoste
 	d("acquire", () => {
 		it("reports `unknown`, never `claimed`, when it cannot use the store", () => {
 			sealed(store.paths.locksDir(), () => {
-				const got = store.acquire("docs/doc-map.md", durably("bob"));
+				const got = store.acquire("docs/doc-map.md", buildDurableHolder("bob"));
 				expect(got.verdict).toBe("unknown");
 				expect(got.lock).toBeNull();
 			});
@@ -596,7 +596,7 @@ describe("a store the filesystem refuses — unreadable is not empty (mantahoste
 
 		it("logs the fault, so check-guard-errors.js reports the guard is inert", () => {
 			sealed(store.paths.locksDir(), () => {
-				store.acquire("docs/doc-map.md", durably("bob"));
+				store.acquire("docs/doc-map.md", buildDurableHolder("bob"));
 			});
 			expect(fs.readFileSync(store.errorLog(), "utf8")).toMatch(
 				/could not use the lock store for docs\/doc-map\.md/,
@@ -607,9 +607,9 @@ describe("a store the filesystem refuses — unreadable is not empty (mantahoste
 	d("release", () => {
 		it("refuses rather than reporting the claim already gone", () => {
 			sealed(store.paths.locksDir(), () => {
-				expect(store.release("docs/doc-map.md", durably("alice")).verdict).toBe(
-					"unreadable",
-				);
+				expect(
+					store.release("docs/doc-map.md", buildDurableHolder("alice")).verdict,
+				).toBe("unreadable");
 			});
 		});
 	});
@@ -854,7 +854,7 @@ describe("several config dirs — a neighbour plan's sessions registry (mantahos
 		fs.utimesSync(store.paths.snapshot("nextdoor"), when / 1000, when / 1000);
 		liveNextDoor("nextdoor");
 
-		store.pruneAll(noSessions);
+		store.pruneAll(buildNoSessions);
 
 		expect(fs.existsSync(store.paths.snapshot("nextdoor"))).toBe(true);
 	});

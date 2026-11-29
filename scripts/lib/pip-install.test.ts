@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { kitContextFake } from "./kit-context-fake";
+import { fakeKitContext } from "./kit-context-fake";
 import {
 	buildPassingPyPI,
 	type Get,
@@ -12,7 +12,7 @@ import {
 	statusAnswer,
 } from "./pypi-registry-fake";
 import { readRuleText } from "./rule-text";
-import { treePortsFake } from "./tree-ports-fake";
+import { fakeTreePorts } from "./tree-ports-fake";
 
 const { decide } = require("./pip-install.js") as {
 	decide: (command: string, ctx: object) => { deny: string } | null;
@@ -72,10 +72,10 @@ function harness(reg: Partial<PyPI> = {}, over: Over = {}) {
 	const calls: string[] = [];
 	const full = { ...buildPassingPyPI(NOW), ...reg };
 	const files = over.files ?? FILES;
-	const ctx = kitContextFake({
+	const ctx = fakeKitContext({
 		log: (what: string) => logs.push(what),
 		tree: () =>
-			treePortsFake(files, {
+			fakeTreePorts(files, {
 				git: (args: string[]) => {
 					calls.push(`git ${args.join(" ")}`);
 					const listed =

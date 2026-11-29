@@ -7,8 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bareRepoTemplate, defineTemplate } from "./lib/git-fixture";
 import {
 	build,
+	buildOwnClaimsEnv,
 	hooksWiring,
-	ownClaims,
 	region,
 	removeTemps,
 	reviewIn,
@@ -526,7 +526,7 @@ describe("a run", () => {
 			},
 		});
 		fs.cpSync(fixture, work, { recursive: true });
-		const review = () => reviewIn(work, [guard], ownClaims(work));
+		const review = () => reviewIn(work, [guard], buildOwnClaimsEnv(work));
 		review();
 		const base = commit("registry");
 		git(work, "push", "-q", "origin", `${base}:main`);
@@ -599,7 +599,7 @@ describe("a run", () => {
 				},
 			});
 			fs.cpSync(fixture, work, { recursive: true });
-			reviewIn(work, [guard], ownClaims(work));
+			reviewIn(work, [guard], buildOwnClaimsEnv(work));
 			commit("registry");
 			fs.writeFileSync(path.join(work, guard), "#!/bin/sh\nexit 3\n");
 			const main = commit("expire the row");
@@ -633,7 +633,7 @@ describe("a run", () => {
 		it("refuses a batch adding a stale row a clean main lacks, naming its member", () => {
 			const main = staleMain();
 			const clean = pushQueue("fix", main, () =>
-				reviewIn(work, [guard], ownClaims(work)),
+				reviewIn(work, [guard], buildOwnClaimsEnv(work)),
 			);
 			git(work, "push", "-q", "origin", `${clean}:main`);
 			const a = pushQueue("a", clean, () =>
@@ -648,7 +648,7 @@ describe("a run", () => {
 		it("merges a batch carrying the re-anchor", () => {
 			const main = staleMain();
 			const fix = pushQueue("fix", main, () =>
-				reviewIn(work, [guard], ownClaims(work)),
+				reviewIn(work, [guard], buildOwnClaimsEnv(work)),
 			);
 
 			expect(

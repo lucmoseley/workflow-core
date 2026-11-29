@@ -7,9 +7,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { withStatusScript } from "./lib/adopter-skeleton.js";
-import { printed, stubGhRoutes } from "./lib/gh-stub";
+import { buildPrintedAnswer, stubGhRoutes } from "./lib/gh-stub";
 import { runInProcessAsync } from "./lib/run-in-process.js";
-import { seatEnv } from "./lib/seat-testkit";
+import { buildSeatEnv } from "./lib/seat-testkit";
 
 const SCRIPT = path.join(__dirname, "status-report.js");
 
@@ -47,7 +47,7 @@ const buildCleanCoreEnv = () => {
 	write("scripts/check-out.js", CLEAN_CHECK);
 	fs.mkdirSync(path.join(dir, "gh"));
 	const gh = stubGhRoutes(path.join(dir, "gh"), {
-		"issue list*": printed(
+		"issue list*": buildPrintedAnswer(
 			JSON.stringify([
 				{
 					number: 7,
@@ -58,7 +58,7 @@ const buildCleanCoreEnv = () => {
 				},
 			]),
 		),
-		"issue view 7 --json comments": printed(
+		"issue view 7 --json comments": buildPrintedAnswer(
 			JSON.stringify({
 				comments: [{ body: "**Filed:** 3 heresies: #8, #9, #10" }],
 			}),
@@ -136,7 +136,7 @@ describe("a bare run writes nothing; --write reaches the writers (#4449)", () =>
 			env: {
 				...process.env,
 				HOME: home,
-				...seatEnv(home),
+				...buildSeatEnv(home),
 				GITHUB_ACTIONS: "",
 				WFC_HISTORY_TRIM_WATCH: watch,
 			},

@@ -8,10 +8,10 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import {
 	ANCHORS,
 	build,
+	buildLock,
 	committedRepo,
 	type Fixture,
 	hooksWiring,
-	lock,
 	NEIGHBOUR,
 	ownLocks,
 	readAnchors,
@@ -440,7 +440,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 		const out = reviewIn(
 			root,
 			["scripts/guard-a.sh"],
-			buildEnv([lock("scripts/guard-a.sh")]),
+			buildEnv([buildLock("scripts/guard-a.sh")]),
 		);
 		expect(out).toContain("not anchored scripts/guard-a.sh");
 		expect(out).toContain(NEIGHBOUR);
@@ -459,7 +459,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 			root,
 			["scripts/guard-a.sh"],
 			buildEnv([
-				lock("scripts/guard-b.sh"),
+				buildLock("scripts/guard-b.sh"),
 				...ownLocks(root, self, ["scripts/guard-b.sh"]),
 			]),
 		);
@@ -477,7 +477,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 		const out = reviewIn(
 			root,
 			["scripts/guard-a.sh"],
-			buildEnv([lock("scripts/guard-a.sh", { alive: false })]),
+			buildEnv([buildLock("scripts/guard-a.sh", { alive: false })]),
 		);
 		expect(out).toContain("(GONE)");
 		expect(out).toContain("commit or revert the file");
@@ -489,7 +489,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 		reviewIn(root);
 		const before = readAnchors(root);
 		dirty(root, "guard-a.sh");
-		reviewIn(root, [], buildEnv([lock("scripts/guard-a.sh")]));
+		reviewIn(root, [], buildEnv([buildLock("scripts/guard-a.sh")]));
 		expect(readAnchors(root)["scripts/guard-a.sh"]).toBe(
 			before["scripts/guard-a.sh"],
 		);
@@ -567,7 +567,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 		const out = reviewIn(
 			root,
 			["scripts/guard-a.sh", "--own", "scripts/guard-a.sh"],
-			buildEnv([lock("scripts/guard-a.sh")]),
+			buildEnv([buildLock("scripts/guard-a.sh")]),
 		);
 		expect(out).toContain("not anchored scripts/guard-a.sh");
 		expect(readAnchors(root)).toEqual(before);
@@ -753,14 +753,14 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 				["--review", "--sole-writer"],
 				{ env: reviewEnv(root, claimsEnv) },
 			);
-		const held = soleWriter(buildEnv([lock("scripts/guard-b.sh")]));
+		const held = soleWriter(buildEnv([buildLock("scripts/guard-b.sh")]));
 		expect(held.status).toBe(2);
 		expect(held.stdout).toContain(
 			"--sole-writer refused — another session holds a claim in this tree",
 		);
 		const unidentified = soleWriter({
 			CLAUDE_CODE_SESSION_ID: "",
-			WFC_ANCHOR_LOCKS: JSON.stringify([lock("scripts/guard-b.sh")]),
+			WFC_ANCHOR_LOCKS: JSON.stringify([buildLock("scripts/guard-b.sh")]),
 		});
 		expect(unidentified.status).toBe(2);
 		expect(unidentified.stdout).toContain(
@@ -895,7 +895,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 		const before = readAnchors(root);
 		dirty(root, "guard-a.sh");
 		const aged = {
-			...lock("scripts/guard-a.sh", { alive: false }),
+			...buildLock("scripts/guard-a.sh", { alive: false }),
 			claimedAt: "2000-01-01T00:00:00.000Z",
 		};
 		const out = reviewIn(root, ["scripts/guard-a.sh"], buildEnv([aged]));

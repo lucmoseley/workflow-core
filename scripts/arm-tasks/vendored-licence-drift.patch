@@ -3,9 +3,9 @@ index 04daeb84a..43c0bf275
 --- a/scripts/check-vendored-skills.test.ts
 +++ b/scripts/check-vendored-skills.test.ts
 @@ -11,6 +11,7 @@ import {
- 	printed,
+ 	buildPrintedAnswer,
+ 	buildRefusedAnswer,
  	type RouteAnswer,
- 	refused,
 +	stubGhHandler,
  	stubGhRoutes,
  } from "./lib/gh-stub";
@@ -31,12 +31,12 @@ index 04daeb84a..43c0bf275
 +	| { handler: string };
  
  const content = (text: string) =>
- 	printed(`${Buffer.from(text).toString("base64")}\n`);
+ 	buildPrintedAnswer(`${Buffer.from(text).toString("base64")}\n`);
  
 +const CALL = `const line = argv.join(" "); const isLicence = line.includes("/license");`;
 +
  const buildRefusing = (stderr: string): Gh => ({
- 	routes: { "*": refused(stderr) },
+ 	routes: { "*": buildRefusedAnswer(stderr) },
  });
 @@ -565,18 +568,25 @@ function buildAnswering(
  	licence = LICENCE,
@@ -65,7 +65,7 @@ index 04daeb84a..43c0bf275
  }
  
  const buildLicenceFailing = (stderr: string): Gh => ({
--	routes: { "*/license*": refused(stderr), "*": content(SKILL) },
+-	routes: { "*/license*": buildRefusedAnswer(stderr), "*": content(SKILL) },
 +	handler: `${CALL}
 +if (isLicence) { err(${JSON.stringify(`${stderr}\n`)}); exit(1); }
 +out(${JSON.stringify(content(SKILL).stdout)});

@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { GH_LOGGED_OUT, GH_NOT_FOUND } from "./gh-fake";
-import { page, printed, stubGhRoutes } from "./gh-stub";
+import { buildPage, buildPrintedAnswer, stubGhRoutes } from "./gh-stub";
 
 const { blockedByMany } = createRequire(__filename)("./blocked-by-batch.js");
 
@@ -30,8 +30,8 @@ it("routes an api call on its path and fields as a query string, the first match
 		dir,
 		{
 			"*/issues?state=closed*": GH_NOT_FOUND,
-			"*/issues?*": page("issuesPage", [{ number: 4 }]),
-			"*/issues": page("issuesPage", [{ number: 5 }]),
+			"*/issues?*": buildPage("issuesPage", [{ number: 4 }]),
+			"*/issues": buildPage("issuesPage", [{ number: 5 }]),
 		},
 		{ log: log() },
 	);
@@ -61,8 +61,8 @@ it("routes an api call on its path and fields as a query string, the first match
 
 it("keys a field call sent without -X GET as the POST gh makes of it", () => {
 	const { gh } = stubGhRoutes(dir, {
-		"x/issues?*": page("issuesPage", []),
-		"POST x/issues?title=t": printed("{}"),
+		"x/issues?*": buildPage("issuesPage", []),
+		"POST x/issues?title=t": buildPrintedAnswer("{}"),
 	});
 	expect(call(gh, "api", "x/issues", "-f", "title=t").stdout).toBe("{}");
 });
@@ -86,8 +86,9 @@ it("resolves {owner}/{repo} to the repo of the checkout gh runs in, leaving it l
 	const { gh } = stubGhRoutes(
 		dir,
 		{
-			"repos/o/a/issues?state=open": printed("a"),
-			"repos/{owner}/{repo}/issues?state=open": printed("unresolved"),
+			"repos/o/a/issues?state=open": buildPrintedAnswer("a"),
+			"repos/{owner}/{repo}/issues?state=open":
+				buildPrintedAnswer("unresolved"),
 		},
 		{ checkoutRepos: { [a]: "o/a" } },
 	);
@@ -103,8 +104,8 @@ it("resolves {owner}/{repo} to the repo of the checkout gh runs in, leaving it l
 
 it("routes a call on its own command when its --body quotes another call's", () => {
 	const { gh } = stubGhRoutes(dir, {
-		"issue view 2 *": printed("view"),
-		"issue create *": printed("create"),
+		"issue view 2 *": buildPrintedAnswer("view"),
+		"issue create *": buildPrintedAnswer("create"),
 	});
 	const r = call(
 		gh,
@@ -125,7 +126,7 @@ it("fails a call no key matches, naming it", () => {
 
 it("refuses a body holding a key gh's recorded answer lacks", () => {
 	expect(() =>
-		stubGhRoutes(dir, { "*": page("blockedByPage", [{ nope: 1 }]) }),
+		stubGhRoutes(dir, { "*": buildPage("blockedByPage", [{ nope: 1 }]) }),
 	).toThrow("gh never sends blockedByPage[][].nope");
 });
 
@@ -137,7 +138,7 @@ it("answers the batched blockers read from each issue's exact blocked_by route, 
 		stubGhRoutes(
 			dir,
 			{
-				[at(5)]: page("blockedByPage", [{ number: 9, state: "open" }]),
+				[at(5)]: buildPage("blockedByPage", [{ number: 9, state: "open" }]),
 				[at(6)]: GH_NOT_FOUND,
 				"*": GH_NOT_FOUND,
 			},

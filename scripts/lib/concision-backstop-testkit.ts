@@ -24,7 +24,7 @@ export let cfg: string;
 export const git = (...args: string[]) =>
 	execFileSync("git", args, { cwd: repo, encoding: "utf8" });
 
-export const env = () => ({
+export const buildEnv = () => ({
 	...process.env,
 	CLAUDE_PROJECT_DIR: repo,
 	CLAUDE_CONFIG_DIR: cfg,
@@ -56,10 +56,10 @@ const arbiter = (args: string[], e: NodeJS.ProcessEnv, cwd?: string) => {
 };
 
 export const record = (rel: string, sid: string, cwd?: string) =>
-	arbiter(["record", rel, sid], env(), cwd);
+	arbiter(["record", rel, sid], buildEnv(), cwd);
 
 export const ledgerHeadOf = (sid: string) =>
-	ledgerHead(repo, { ...env(), CLAUDE_CODE_SESSION_ID: sid });
+	ledgerHead(repo, { ...buildEnv(), CLAUDE_CODE_SESSION_ID: sid });
 
 export const write = (rel: string, body: string) => {
 	fs.mkdirSync(path.dirname(path.join(repo, rel)), { recursive: true });
@@ -105,7 +105,7 @@ export const spawnBackstop = (
 		cwd: repo,
 		encoding: "utf8",
 		input: JSON.stringify({ session_id: sid }),
-		env: { ...env(), ...extra },
+		env: { ...buildEnv(), ...extra },
 	});
 	if (r.status === null) throw new Error(`backstop did not run: ${r.error}`);
 	return r;
@@ -126,7 +126,7 @@ export const stopIn = (cwd: string, from = cwd) => {
 		cwd: from,
 		encoding: "utf8",
 		input: JSON.stringify({ session_id: ME, cwd }),
-		env: env(),
+		env: buildEnv(),
 	});
 	if (r.status === null) throw new Error(`backstop did not run: ${r.error}`);
 	return r.stdout?.trim() ? (JSON.parse(r.stdout).reason as string) : null;

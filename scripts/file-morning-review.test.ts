@@ -13,7 +13,7 @@ const SCRIPT = path.resolve(__dirname, "file-morning-review.js");
 
 const sb = freshSandbox();
 
-const { ago, readCreated, refillFile, run, runEnv, seed, stub, wfc } =
+const { ago, readCreated, refillFile, run, buildRunEnv, seed, stub, wfc } =
 	morningReviewFixture(sb, SCRIPT);
 
 const lockFile = () => refillFile(".morning-review-filing.pid");
@@ -140,7 +140,7 @@ describe("file-morning-review.js (#2011)", () => {
 				"",
 				"Each tracker's open efforts nothing has launched lately, the oldest, and why the refill loop skips it:",
 				"",
-				`- \`The refill loop is not running, so it serves no tracker. node ${coreFile("scripts/refill-loop.js", runEnv())} start restarts it.\``,
+				`- \`The refill loop is not running, so it serves no tracker. node ${coreFile("scripts/refill-loop.js", buildRunEnv())} start restarts it.\``,
 				"- `acme/wfc: 1 idle past 2 days (the refill loop does not serve it); oldest #12 (Stranded effort), idle 5.0 days; skip reason: none, the launch filter passes it`",
 				"",
 			].join("\n"),
@@ -185,7 +185,7 @@ describe("file-morning-review.js (#2011)", () => {
 								[SCRIPT],
 								{
 									cwd: wfc(),
-									env: { ...runEnv(), CLAUDE_PROJECT_DIR: wfc() },
+									env: { ...buildRunEnv(), CLAUDE_PROJECT_DIR: wfc() },
 									stdio: ["ignore", "ignore", "pipe"],
 								},
 							);

@@ -14,7 +14,7 @@ import {
 	vi,
 } from "vitest";
 import { coreFile } from "./core-path-testkit";
-import { printed, stubGhRoutes } from "./gh-stub";
+import { buildPrintedAnswer, stubGhRoutes } from "./gh-stub";
 import { reportForRun } from "./run-cost-report.js";
 import { runInProcess } from "./run-in-process.js";
 
@@ -295,13 +295,14 @@ describe("the program entry", () => {
 	});
 
 	const routes = {
-		"issue list --state open --limit 1000 --json number,title": printed(
-			JSON.stringify([
-				{ number: 12, title: "Cut old.test.ts" },
-				{ number: 13, title: "Cut bold.test.tsx" },
-				{ number: 14, title: "Something else" },
-			]),
-		),
+		"issue list --state open --limit 1000 --json number,title":
+			buildPrintedAnswer(
+				JSON.stringify([
+					{ number: 12, title: "Cut old.test.ts" },
+					{ number: 13, title: "Cut bold.test.tsx" },
+					{ number: 14, title: "Something else" },
+				]),
+			),
 	};
 
 	const run = (

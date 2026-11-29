@@ -24,9 +24,9 @@ import {
 	type LinkReadAnswers,
 } from "./lib/gh-fake";
 import {
+	buildPrintedAnswer,
+	buildRefusedAnswer,
 	type GhStubServer,
-	printed,
-	refused,
 	serveGhStub,
 	stubGhScript,
 } from "./lib/gh-stub";
@@ -61,14 +61,16 @@ interface Row {
 }
 
 const POSTS: Record<NonNullable<Gh["post"]>, GhAnswer> = {
-	ok: printed('{"number":1}\n'),
-	dup: refused("gh: Sub issue may only have one parent (HTTP 422)"),
-	layers: refused(
+	ok: buildPrintedAnswer('{"number":1}\n'),
+	dup: buildRefusedAnswer("gh: Sub issue may only have one parent (HTTP 422)"),
+	layers: buildRefusedAnswer(
 		"gh: You can't add more than 7 layers of sub-issues (HTTP 422)",
 	),
-	cap: refused("gh: Parent cannot have more than 100 sub-issues (HTTP 422)"),
-	invalid: refused("gh: Validation Failed (HTTP 422)"),
-	err: refused("gh: Bad credentials (HTTP 401)"),
+	cap: buildRefusedAnswer(
+		"gh: Parent cannot have more than 100 sub-issues (HTTP 422)",
+	),
+	invalid: buildRefusedAnswer("gh: Validation Failed (HTTP 422)"),
+	err: buildRefusedAnswer("gh: Bad credentials (HTTP 401)"),
 };
 
 const ANSWERS_FILE = "gh-answers.json";

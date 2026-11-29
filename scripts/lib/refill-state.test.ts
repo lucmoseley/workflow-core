@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { REFILL_STATE_FILE } from "./refill-dir.js";
-import { MIN, NOW, record } from "./refill-loop-fixture";
+import { buildRecord, MIN, NOW } from "./refill-loop-fixture";
 import {
 	batchLaunching,
 	bootResumed,
@@ -23,10 +23,10 @@ import {
 import { loopStateOf } from "./refill-state-testkit";
 
 const launch = (over: Record<string, unknown> = {}) =>
-	loopStateOf({ launches: [record(over)] }).launches[0];
+	loopStateOf({ launches: [buildRecord(over)] }).launches[0];
 
 const FULL: LoopState = loopStateOf({
-	launches: [record()],
+	launches: [buildRecord()],
 	lastTick: { at: NOW, summary: "a tick", skipped: [], idle: null },
 	stopped: { at: NOW, reason: "explicit", detail: "d" },
 	heldAt: NOW - MIN,
@@ -193,7 +193,7 @@ describe("launchRecorded (#4180)", () => {
 });
 
 describe("the tick's writes", () => {
-	const read = loopStateOf({ launches: [record({ jobId: "a" })] });
+	const read = loopStateOf({ launches: [buildRecord({ jobId: "a" })] });
 
 	it("batchLaunching puts the batch and its count on record", () => {
 		const launching = {
@@ -257,10 +257,10 @@ describe("parseState's launch rows", () => {
 	it("drops a malformed row and logs it", () => {
 		const lines: string[] = [];
 		const { launches } = loopStateOf(
-			{ launches: [record(), { jobId: "x" }, null] },
+			{ launches: [buildRecord(), { jobId: "x" }, null] },
 			(l) => lines.push(l),
 		);
-		expect(launches).toEqual([record()]);
+		expect(launches).toEqual([buildRecord()]);
 		expect(lines).toHaveLength(2);
 		expect(lines[0]).toMatch(/dropped a malformed launch row: {"jobId":"x"}/);
 	});

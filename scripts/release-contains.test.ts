@@ -3,7 +3,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { printed, refused, stubGhRoutes } from "./lib/gh-stub";
+import {
+	buildPrintedAnswer,
+	buildRefusedAnswer,
+	stubGhRoutes,
+} from "./lib/gh-stub";
 import {
 	defineTemplate,
 	identityRepoTemplate,
@@ -72,8 +76,9 @@ const settingsPinning = (ref: string) =>
 
 const servingSettings = (settings: string) =>
 	stubGhRoutes(dir, {
-		"repos/o/adopter/contents/.claude/settings.json": printed(settings),
-		"*": refused("gh: Not Found (HTTP 404)"),
+		"repos/o/adopter/contents/.claude/settings.json":
+			buildPrintedAnswer(settings),
+		"*": buildRefusedAnswer("gh: Not Found (HTTP 404)"),
 	}).env;
 
 let first: string;

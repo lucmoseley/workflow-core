@@ -7,7 +7,12 @@ import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { freshSandbox, gitRepo, store } from "./lib/arbiter-testkit";
 import { GH_NOT_FOUND } from "./lib/gh-fake";
-import { page, printed, type RouteAnswer, stubGhRoutes } from "./lib/gh-stub";
+import {
+	buildPage,
+	buildPrintedAnswer,
+	type RouteAnswer,
+	stubGhRoutes,
+} from "./lib/gh-stub";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const { markersDir } = createRequire(__filename)("./lib/marker-root.js");
@@ -79,8 +84,8 @@ function stubGh(
 		routes[`*${failPath}`] = GH_NOT_FOUND;
 		routes[`*${failPath}?*`] = GH_NOT_FOUND;
 	}
-	routes["*/dependencies/blocked_by"] ??= page("blockedByPage", edges);
-	routes["*/issues?*"] ??= page(
+	routes["*/dependencies/blocked_by"] ??= buildPage("blockedByPage", edges);
+	routes["*/issues?*"] ??= buildPage(
 		"issuesPage",
 		[9, ...Object.keys(states).filter((n) => states[Number(n)] === "open")].map(
 			(n) => ({ number: Number(n) }),
@@ -98,10 +103,10 @@ function stubGh(
 	};
 	routes["issue view * --json labels *"] = labelsFail
 		? GH_NOT_FOUND
-		: printed(labels.map((l) => `${l}\n`).join(""));
-	routes["issue view * --json body *"] = printed(body);
-	routes["issue comment *"] = printed();
-	routes["issue edit *"] = printed();
+		: buildPrintedAnswer(labels.map((l) => `${l}\n`).join(""));
+	routes["issue view * --json body *"] = buildPrintedAnswer(body);
+	routes["issue comment *"] = buildPrintedAnswer();
+	routes["issue edit *"] = buildPrintedAnswer();
 	ghBin = stubGhRoutes(sb.dir, routes, { log: ghCallsFile }).gh;
 }
 
@@ -206,9 +211,9 @@ describe("parking", () => {
 				},
 			},
 			"repo view*": { kind: "repoView", value: { nameWithOwner: "acme/app" } },
-			"issue view * --json labels *": printed("takes:implement\n"),
-			"issue comment *": printed(),
-			"issue edit *": printed(),
+			"issue view * --json labels *": buildPrintedAnswer("takes:implement\n"),
+			"issue comment *": buildPrintedAnswer(),
+			"issue edit *": buildPrintedAnswer(),
 		}).gh;
 		const bare = runInProcess(ARBITER, ["release-issue", "9"], {
 			cwd: sb.repo,

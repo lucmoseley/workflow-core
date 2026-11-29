@@ -5,9 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
-import { runCore, splitCheckout, toolCall } from "./guard-core-testkit";
+import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
 import { latchPath } from "./kit-context.js";
-import { kitContextFake } from "./kit-context-fake";
+import { fakeKitContext } from "./kit-context-fake";
 import { TreeUnresolved } from "./tree-or.js";
 
 const braced = (name: string) => `\${${name}}`;
@@ -51,7 +51,7 @@ function run(
 ): Verdict | null {
 	const { output } = runCore(
 		"guard-job-dir-scratch",
-		toolCall(
+		buildToolCall(
 			p.tool,
 			{
 				...(p.command === undefined ? {} : { command: p.command }),
@@ -650,7 +650,7 @@ describe("the cases a mutant must not survive (#2789)", () => {
 		};
 		const out = core.decide(
 			`${JOB_DIR}/tmp/x.out`,
-			kitContextFake({
+			fakeKitContext({
 				tool: "Write",
 				env: {},
 				fallbackCwd: "/",
@@ -696,7 +696,7 @@ describe("a refusal for a session in its own worktree (#4242)", () => {
 	const named = (worktree?: string) =>
 		runCore(
 			"guard-job-dir-scratch",
-			toolCall("Bash", { command: "echo hi > $CLAUDE_JOB_DIR/tmp/x.out" }),
+			buildToolCall("Bash", { command: "echo hi > $CLAUDE_JOB_DIR/tmp/x.out" }),
 			{ root: at.main, worktree, env: { CLAUDE_JOB_DIR: JOB_DIR } },
 		).output?.permissionDecisionReason;
 
@@ -722,7 +722,7 @@ describe("a refusal for a session in its own worktree (#4242)", () => {
 			fs.writeFileSync(latch, "");
 			return runCore(
 				"guard-job-dir-scratch",
-				toolCall(
+				buildToolCall(
 					"Bash",
 					{ command: "echo hi > $CLAUDE_JOB_DIR/tmp/fx/a.out" },
 					{ session_id: sid },

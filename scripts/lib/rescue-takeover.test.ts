@@ -16,8 +16,8 @@ import dispatchLedger from "./dispatch-ledger";
 import { projectSlug } from "./project-slug.js";
 import { rescueCoreKit } from "./rescue-core-kit";
 import {
+	buildHolderRow,
 	EXIT,
-	holderRow,
 	PID,
 	SESSION_LIMIT_LINE,
 	SHORT,
@@ -56,8 +56,8 @@ const readLog = () => log;
 const readComment = () => posted;
 
 const frozenHolder = () => {
-	lists([holderRow()]);
-	lists([holderRow({ state: "stopped" })], plan(), true);
+	lists([buildHolderRow()]);
+	lists([buildHolderRow({ state: "stopped" })], plan(), true);
 	writeTranscript([said("Delegated the suite.\n\nwaiting: the suite run")]);
 	jobState({
 		state: "working",
@@ -97,7 +97,7 @@ const readHolders = () =>
 describe("takeover: a headless overflow holder (#2608)", () => {
 	it("refuses by name with exit 2, sends no `claude stop` and adopts nothing", async () => {
 		frozenHolder();
-		lists([holderRow({ kind: "headless", id: "0123abcd" })]);
+		lists([buildHolderRow({ kind: "headless", id: "0123abcd" })]);
 		const r = await takeover();
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain("headless-sessions.js stop 0123abcd");
@@ -265,10 +265,12 @@ describe("takeover: the success path", () => {
 		fs.renameSync(plan(), two);
 		fs.mkdirSync(path.dirname(storeDir), { recursive: true });
 		fs.renameSync(path.join(two, path.relative(plan(), storeDir)), storeDir);
-		lists([holderRow()], two);
-		lists([holderRow({ state: "stopped" })], two, true);
-		lists([holderRow()]);
-		world().onSeatStop(two, () => lists([holderRow({ state: "stopped" })]));
+		lists([buildHolderRow()], two);
+		lists([buildHolderRow({ state: "stopped" })], two, true);
+		lists([buildHolderRow()]);
+		world().onSeatStop(two, () =>
+			lists([buildHolderRow({ state: "stopped" })]),
+		);
 		jobState({ intent: `/implement ${N}`, cwd: sb.repo }, two);
 		const r = await takeover();
 		expect(r.status).toBe(0);
@@ -284,7 +286,7 @@ describe("takeover: the success path", () => {
 		"stops and adopts a session blocked on %s, the line kept out of its death point (#2158)",
 		async (limit) => {
 			frozenHolder();
-			lists([holderRow({ state: "blocked" })]);
+			lists([buildHolderRow({ state: "blocked" })]);
 			writeTranscript([said("Now the guard tests."), said(limit)]);
 			jobState({
 				state: "blocked",
@@ -317,7 +319,7 @@ describe("takeover: the success path", () => {
 describe("takeover: an ENDED holder still listed is stopped too (#623)", () => {
 	const endedListed = (state = "done", hostSurvives = false) => {
 		frozenHolder();
-		lists([holderRow({ state })]);
+		lists([buildHolderRow({ state })]);
 		lists([], plan(), true);
 		if (!hostSurvives) world().onSeatStop(plan(), () => removeProc(PID));
 	};
@@ -383,7 +385,7 @@ describe("takeover: a stop that does not take leaves the claim untouched", () =>
 
 	it("names the listing's refusal, not a live holder, where the stop's listing omits this session (#3525)", async () => {
 		frozenHolder();
-		world().listsRaw(plan(), [holderRow({ state: "stopped" })], true);
+		world().listsRaw(plan(), [buildHolderRow({ state: "stopped" })], true);
 		const r = await takeover(["--issue", String(N), "--confirm-within", "0.3"]);
 		expect(r.status).toBe(1);
 		expect(r.stderr).toContain(
@@ -397,7 +399,7 @@ describe("takeover: a stop that does not take leaves the claim untouched", () =>
 		frozenHolder();
 		lists(
 			[
-				holderRow({ state: "stopped" }),
+				buildHolderRow({ state: "stopped" }),
 				{ sessionId: "third", state: "working" },
 			],
 			plan(),

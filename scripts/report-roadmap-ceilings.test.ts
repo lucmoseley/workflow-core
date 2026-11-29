@@ -5,10 +5,10 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-	card,
+	buildCard,
 	roadmapHtml,
 } from "../.claude/skills/roadmap-edit/scripts/roadmap-fixture";
-import { printed, stubGhRoutes } from "./lib/gh-stub";
+import { buildPrintedAnswer, stubGhRoutes } from "./lib/gh-stub";
 import { fakeIssueBody } from "./lib/issue-body-testkit";
 import { runInProcess } from "./lib/run-in-process";
 
@@ -37,13 +37,17 @@ const words = (n: number) =>
 describe("overCeilingRows", () => {
 	it("skips done cards", () => {
 		const items = [
-			card({ id: "done-card", state: "done", b: words(ceiling("b") + 10) }),
+			buildCard({
+				id: "done-card",
+				state: "done",
+				b: words(ceiling("b") + 10),
+			}),
 		];
 		expect(overCeilingRows(items)).toEqual([]);
 	});
 
 	it("finds a card over the body ceiling", () => {
-		const items = [card({ id: "over", b: words(ceiling("b") + 5) })];
+		const items = [buildCard({ id: "over", b: words(ceiling("b") + 5) })];
 		const rows = overCeilingRows(items);
 		expect(rows).toHaveLength(1);
 		expect(rows[0]).toMatchObject({
@@ -57,7 +61,7 @@ describe("overCeilingRows", () => {
 
 	it("finds all four other ceilinged fields, not only b", () => {
 		const items = [
-			card({
+			buildCard({
 				id: "multi",
 				mn: words(ceiling("mn") + 1),
 				log: words(ceiling("log") + 2),
@@ -76,9 +80,9 @@ describe("overCeilingRows", () => {
 
 	it("sorts by excess descending", () => {
 		const items = [
-			card({ id: "small", b: words(ceiling("b") + 2) }),
-			card({ id: "big", b: words(ceiling("b") + 20) }),
-			card({ id: "mid", b: words(ceiling("b") + 10) }),
+			buildCard({ id: "small", b: words(ceiling("b") + 2) }),
+			buildCard({ id: "big", b: words(ceiling("b") + 20) }),
+			buildCard({ id: "mid", b: words(ceiling("b") + 10) }),
 		];
 		expect(overCeilingRows(items).map((r: { id: string }) => r.id)).toEqual([
 			"big",
@@ -89,7 +93,7 @@ describe("overCeilingRows", () => {
 
 	it("annotates a capOk exemption without dropping the row (mantahostels#3189)", () => {
 		const items = [
-			card({
+			buildCard({
 				id: "exempt",
 				b: words(ceiling("b") + 5),
 				capOk: { b: 1234 },
@@ -152,7 +156,7 @@ afterEach(() => {
 });
 
 function fixture(opts: {
-	cards: Parameters<typeof card>[0][];
+	cards: Parameters<typeof buildCard>[0][];
 	ghIssueList?: unknown;
 	existingBody?: string;
 	ghRefuses?: boolean;
@@ -163,7 +167,7 @@ function fixture(opts: {
 	fs.mkdirSync(path.join(root, "docs"), { recursive: true });
 	fs.writeFileSync(
 		path.join(root, "docs", "reference-roadmap.html"),
-		roadmapHtml(opts.cards.map((c) => card(c))),
+		roadmapHtml(opts.cards.map((c) => buildCard(c))),
 	);
 
 	const issueBody = fakeIssueBody(root, opts.existingBody);
@@ -181,10 +185,12 @@ const stubGh = (fx: ReturnType<typeof fixture>) =>
 	stubGhRoutes(
 		fx.root,
 		{
-			"issue list*": printed(fx.issues),
-			"issue view*": printed(fx.issueBody.body()),
-			"issue create*": printed("https://github.com/o/r/issues/999\n"),
-			"issue edit*": printed(),
+			"issue list*": buildPrintedAnswer(fx.issues),
+			"issue view*": buildPrintedAnswer(fx.issueBody.body()),
+			"issue create*": buildPrintedAnswer(
+				"https://github.com/o/r/issues/999\n",
+			),
+			"issue edit*": buildPrintedAnswer(),
 		},
 		{ log: fx.argvLog, failing: fx.ghRefuses },
 	);

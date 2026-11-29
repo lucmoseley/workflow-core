@@ -20,7 +20,7 @@ import { writePsStub } from "./ps-stub";
 import { runInProcessAsync } from "./run-in-process";
 import { shellQuote } from "./sh-quote.js";
 
-const kitDefaults = () => ({
+const buildKitDefaults = () => ({
 	dir: "",
 	psOut: "",
 	psFails: false,
@@ -41,7 +41,7 @@ const kitDefaults = () => ({
 	runCwd: null as string | null,
 });
 
-export const kit = kitDefaults();
+export const kit = buildKitDefaults();
 
 export const kitHome = () => path.join(kit.dir, "home");
 
@@ -497,7 +497,7 @@ export function installPickNextHarness() {
 		fs.rmSync(repoOrigin, { recursive: true, force: true });
 	});
 	beforeEach(() => {
-		Object.assign(kit, kitDefaults());
+		Object.assign(kit, buildKitDefaults());
 		kit.dir = fs.mkdtempSync(path.join(os.tmpdir(), "pick-next-test-"));
 		stubRepo([]);
 	});

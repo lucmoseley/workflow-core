@@ -3,7 +3,7 @@
 import path from "node:path";
 import { expect, it } from "vitest";
 import { fakeSymbolicName, fakeTreeClassifier } from "./git-tree-fake.js";
-import { kitContextFake } from "./kit-context-fake";
+import { fakeKitContext } from "./kit-context-fake";
 
 const { decide } = require("./lander-on-push.js") as {
 	decide: (command: string, ctx: object) => unknown;
@@ -18,7 +18,7 @@ const LAUNCH = {
 };
 
 function harness({ branch = "topic", cwd = REPO } = {}) {
-	const ctx = kitContextFake({
+	const ctx = fakeKitContext({
 		fallbackCwd: cwd,
 		isDir: () => true,
 		treeClass: fakeTreeClassifier({ [REPO]: "shared" }),

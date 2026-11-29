@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
-import { runCore, splitCheckout, toolCall } from "./guard-core-testkit";
+import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
 
 let at: { main: string; worktree: string };
 
@@ -17,18 +17,26 @@ freshSandbox((sb) => {
 });
 
 const branchVerdict = (opts: { worktree?: string }) =>
-	runCore("guard-branch", toolCall("Bash", { command: "git checkout side" }), {
-		root: at.main,
-		env: opts.worktree ? {} : { CLAUDE_PROJECT_DIR: at.main },
-		...opts,
-	}).output?.permissionDecision;
+	runCore(
+		"guard-branch",
+		buildToolCall("Bash", { command: "git checkout side" }),
+		{
+			root: at.main,
+			env: opts.worktree ? {} : { CLAUDE_PROJECT_DIR: at.main },
+			...opts,
+		},
+	).output?.permissionDecision;
 
 const reviewText = (opts: { worktree?: string }) =>
-	runCore("inject-review-tier", toolCall("Skill", { skill: "code-review" }), {
-		root: at.main,
-		env: opts.worktree ? {} : { CLAUDE_PROJECT_DIR: at.main },
-		...opts,
-	}).output?.additionalContext ?? "";
+	runCore(
+		"inject-review-tier",
+		buildToolCall("Skill", { skill: "code-review" }),
+		{
+			root: at.main,
+			env: opts.worktree ? {} : { CLAUDE_PROJECT_DIR: at.main },
+			...opts,
+		},
+	).output?.additionalContext ?? "";
 
 const declareIn = (tree: string) => {
 	fs.mkdirSync(path.join(tree, ".claude"), { recursive: true });

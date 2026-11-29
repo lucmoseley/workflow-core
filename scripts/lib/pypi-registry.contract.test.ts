@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { kitContextFake } from "./kit-context-fake";
+import { fakeKitContext } from "./kit-context-fake";
 import {
 	buildPassingPyPI,
 	type Get,
@@ -15,7 +15,7 @@ import {
 	statusAnswer,
 	writePyPIStub,
 } from "./pypi-registry-fake";
-import { treePortsFake } from "./tree-ports-fake";
+import { fakeTreePorts } from "./tree-ports-fake";
 
 const { decide } = require("./pip-install.js") as {
 	decide: (command: string, ctx: object) => { deny: string } | null;
@@ -101,8 +101,8 @@ const CASES: {
 ];
 
 function verdictOf(port: Port, pkg: string, answer: Get): string | null {
-	const ctx = kitContextFake({
-		tree: () => treePortsFake({}),
+	const ctx = fakeKitContext({
+		tree: () => fakeTreePorts({}),
 		pypi: () => pypiAnswer(PASSING),
 		status: () => statusAnswer(PASSING),
 		stats: () => statsAnswer(PASSING),

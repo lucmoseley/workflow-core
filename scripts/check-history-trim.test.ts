@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineTemplate } from "./lib/git-fixture";
 import { gitIn } from "./lib/repo-tree-testkit";
 import { runInProcess } from "./lib/run-in-process";
-import { seatDirs, seatEnv } from "./lib/seat-testkit";
+import { buildSeatEnv, seatDirs } from "./lib/seat-testkit";
 
 const SCRIPT = path.resolve(__dirname, "check-history-trim.js");
 
@@ -285,7 +285,7 @@ describe("end to end", () => {
 			env: {
 				...process.env,
 				HOME: home,
-				...seatEnv(home),
+				...buildSeatEnv(home),
 				WFC_HISTORY_TRIM_WATCH: path.join(home, "w.jsonl"),
 				WFC_NOW: new Date(NOW).toISOString(),
 				...env,
@@ -413,7 +413,7 @@ describe("end to end", () => {
 		const env: Record<string, string | undefined> = {
 			...process.env,
 			HOME: home,
-			...seatEnv(home),
+			...buildSeatEnv(home),
 			WFC_NOW: new Date(NOW).toISOString(),
 			CLAUDE_PROJECT_DIR: repo,
 		};

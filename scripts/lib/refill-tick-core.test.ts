@@ -5,11 +5,11 @@ import { syntheticStopAt } from "./block-cause.js";
 import { fakeIo as blockFake } from "./refill-blocks-fixture";
 import { buildHeldStopText } from "./refill-limits.js";
 import {
+	buildNormalConfig,
+	buildRecord,
 	type Launch,
 	MIN,
 	NOW,
-	normal,
-	record,
 	stateFileFake,
 	WFC,
 } from "./refill-loop-fixture";
@@ -17,9 +17,9 @@ import { actOnOutside } from "./refill-outside.js";
 import { loopStateOf } from "./refill-state-testkit";
 import { admissionRoot, buildFinishLine, runTick } from "./refill-tick-core.js";
 import {
-	doneJob,
-	founderRow,
-	replyRow,
+	buildDoneJob,
+	buildFounderRow,
+	buildReplyRow,
 	stoppedRows,
 } from "./synthetic-stop-fixture";
 
@@ -76,7 +76,7 @@ const buildControl = (over: Partial<Control> = {}): Control => ({
 	runFrom: NOW - 60 * MIN,
 	stopRequested: false,
 	seats: [SEAT],
-	scope: normal([WFC]),
+	scope: buildNormalConfig([WFC]),
 	...over,
 });
 
@@ -263,7 +263,7 @@ const stateOf = (over: Record<string, unknown> = {}) => loopStateOf(over);
 
 const awayControl = () =>
 	buildControl({
-		scope: { ...normal([WFC]), mode: "away" },
+		scope: { ...buildNormalConfig([WFC]), mode: "away" },
 		away: { since: NOW - 60 * MIN },
 	});
 
@@ -295,7 +295,7 @@ const LIMIT_HOLD = {
 	ledgerHeldUntil: NOW + 60 * MIN,
 };
 
-const HELD_LAUNCH = record({
+const HELD_LAUNCH = buildRecord({
 	jobId: "held",
 	issues: [6],
 	seat: SEAT,
@@ -305,14 +305,14 @@ const HELD_LAUNCH = record({
 	limitHeld: LIMIT_HOLD,
 }) as Launch;
 
-const ENDED_HOLD = record({
+const ENDED_HOLD = buildRecord({
 	jobId: "ended",
 	issues: [4],
 	seat: SEAT,
 	limitHeld: { ...LIMIT_HOLD, resumedAt: NOW - 30 * MIN },
 }) as Launch;
 
-const KILLED_RESUME = record({
+const KILLED_RESUME = buildRecord({
 	jobId: "left",
 	issues: [7],
 	resumeStarted: {
@@ -348,7 +348,7 @@ const ANSWERED_PARK = {
 	} satisfies Partial<BlockIo>,
 };
 
-const API_BLOCKED = record({
+const API_BLOCKED = buildRecord({
 	jobId: "api",
 	issues: [5],
 	parked: true,
@@ -356,7 +356,7 @@ const API_BLOCKED = record({
 	resumes: { tries: 1, triedAt: NOW - 10 * MIN, nextAt: NOW - 1000 },
 }) as Launch;
 
-const RESUMED_IDLE = record({
+const RESUMED_IDLE = buildRecord({
 	jobId: "idle",
 	issues: [8],
 	launchedAt: NOW - 60 * MIN,
@@ -410,7 +410,10 @@ describe("the tick's step order (#4212)", () => {
 		const { io, calls } = actingTick({
 			isOptedOut: (root) => root === optedOut,
 		});
-		await tickOf(io, buildControl({ scope: normal([WFC, optedOut]) }));
+		await tickOf(
+			io,
+			buildControl({ scope: buildNormalConfig([WFC, optedOut]) }),
+		);
 		expectOrder(calls, "changeControl", "reap");
 		expectOrder(calls, "reap", "readState");
 		expectOrder(calls, "readState", "adoptKilledLaunches");
@@ -553,7 +556,7 @@ describe("a kill between two steps (#4157, #4180)", () => {
 		expect(left.launching?.batch).toMatchObject([{ issues: [1] }]);
 
 		const adopted: Launch = {
-			...record({ root: WFC, issues: [1], jobId: "job1" }),
+			...buildRecord({ root: WFC, issues: [1], jobId: "job1" }),
 			launchedAt: NOW - MIN,
 		} as Launch;
 		const seenBySettle: LoopState[] = [];
@@ -570,7 +573,7 @@ describe("a kill between two steps (#4157, #4180)", () => {
 	});
 
 	it("leaves the state as the last tick wrote it where the kill lands before the tick's own write", async () => {
-		const prior = stateOf({ launches: [record({ jobId: "old" })] });
+		const prior = stateOf({ launches: [buildRecord({ jobId: "old" })] });
 		const { io, writes } = fakeIo(prior, {
 			readFrontier: async () => {
 				throw new Killed();
@@ -582,7 +585,7 @@ describe("a kill between two steps (#4157, #4180)", () => {
 });
 
 describe("a restart's killed launches on the tick (#3880, #3971)", () => {
-	const killed = record({ sessionId: "s-job42", seat: SEAT }) as Launch;
+	const killed = buildRecord({ sessionId: "s-job42", seat: SEAT }) as Launch;
 	const buildBootPorts = (lines: string[]): Partial<BlockIo> => ({
 		log: (line) => lines.push(line),
 		jobStateOf: () => null,
@@ -687,7 +690,7 @@ describe("a restart's killed launches on the tick (#3880, #3971)", () => {
 
 describe("the unproven cap through the tick (#4223)", () => {
 	const running = [1, 2, 3].map((n) =>
-		record({ jobId: `job${n}`, launchedAt: NOW - 30_000 }),
+		buildRecord({ jobId: `job${n}`, launchedAt: NOW - 30_000 }),
 	);
 	const seats = [
 		SEAT,
@@ -778,7 +781,7 @@ describe("a copy's unretired original through the tick (#4646)", () => {
 		};
 		const { io, calls, disk } = fakeIo(
 			stateOf({
-				launches: [record({ unretired: [unretired] }), API_BLOCKED],
+				launches: [buildRecord({ unretired: [unretired] }), API_BLOCKED],
 			}),
 			LISTED_BLOCKS,
 		);
@@ -789,7 +792,7 @@ describe("a copy's unretired original through the tick (#4646)", () => {
 });
 
 describe("a limit-held launch through the tick (#3735)", () => {
-	const held = record({
+	const held = buildRecord({
 		seat: SEAT,
 		parked: true,
 		block: { cause: "LIMIT", since: NOW - 60 * MIN },
@@ -884,7 +887,7 @@ describe("the checkout the free-slot count is read in (#4962)", () => {
 		});
 		await tickOf(
 			io,
-			buildControl({ scope: normal(["/no-tsc", "/ts7", "/ts6"]) }),
+			buildControl({ scope: buildNormalConfig(["/no-tsc", "/ts7", "/ts6"]) }),
 		);
 		expect(readIn).toEqual(["/ts7"]);
 	});
@@ -1011,7 +1014,10 @@ describe("the seats a tick sizes, in its first served checkout (#2937, #3669, #4
 
 	it("reads the seats in the first served checkout, and in none where the loop serves no checkout (#2937)", async () => {
 		expect((await tickOver([])).roots).toEqual([WFC]);
-		const none = await tickOver([], buildControl({ scope: normal([]) }));
+		const none = await tickOver(
+			[],
+			buildControl({ scope: buildNormalConfig([]) }),
+		);
 		expect(none.roots).toEqual([undefined]);
 	});
 });
@@ -1055,7 +1061,7 @@ describe("the dry-run policy (#4212)", () => {
 	});
 
 	it("calls none of the adapter's acts, previewing the reap (#4356, #4323)", async () => {
-		const { io, calls } = fakeIo(stateOf({ launches: [record()] }));
+		const { io, calls } = fakeIo(stateOf({ launches: [buildRecord()] }));
 		await runTick(io, {
 			dryRun: true,
 			now: NOW,
@@ -1135,7 +1141,7 @@ const controlFileFake = (initial: Control) => {
 };
 
 describe("a control change under the lock (#4846, #4188)", () => {
-	const ticked = () => buildControl({ scope: normal([WFC]) });
+	const ticked = () => buildControl({ scope: buildNormalConfig([WFC]) });
 	const optedOut = { isOptedOut: (root: string) => root === WFC };
 
 	it("goes on over the change a dry run previews, writing and logging none", async () => {
@@ -1187,7 +1193,7 @@ describe("a paused tick (#3856)", () => {
 	const paused = buildControl({ paused: { by: "founder", at: 7 } });
 
 	it("keeps the housekeeping, launches nothing and makes no slot, usage or cap read", async () => {
-		const gone = record({
+		const gone = buildRecord({
 			root: WFC,
 			seat: SEAT,
 			jobId: "gone",
@@ -1238,7 +1244,7 @@ describe("a launch hold through the tick (#4354)", () => {
 	});
 
 	it("keeps the housekeeping, launches nothing and logs the hold as its idle reason", async () => {
-		const gone = record({
+		const gone = buildRecord({
 			root: WFC,
 			seat: SEAT,
 			jobId: "gone",
@@ -1449,7 +1455,7 @@ describe("the checkouts a live tick tends (#3284, #4247, #4248, #4318)", () => {
 		const acts: string[] = [];
 		const holdRoots: string[][] = [];
 		const { io } = fakeIo(
-			stateOf({ launches: [record({ root: gone, jobId: "j9" })] }),
+			stateOf({ launches: [buildRecord({ root: gone, jobId: "j9" })] }),
 			{
 				hasConfig: (root) => root !== gone,
 				superviseLanding: (root) => acts.push(`supervise ${root}`),
@@ -1654,7 +1660,7 @@ describe("the throughput acts through the tick (#5275)", () => {
 		record: events,
 	});
 	const runningFrom = (launchedAt: number) =>
-		record({ root: WFC, jobId: "w1", sessionId: "s-w1", launchedAt });
+		buildRecord({ root: WFC, jobId: "w1", sessionId: "s-w1", launchedAt });
 	const tickWith = async (running: Launch[]) => {
 		const appended: BreakerEvent[] = [];
 		const { io } = fakeIo(stateOf({ launches: running }), {
@@ -1692,7 +1698,7 @@ describe("the throughput acts through the tick (#5275)", () => {
 describe("a launch the harness ended on a synthetic reply, through the tick (#5324)", () => {
 	const stopAt = (minutesAgo: number) =>
 		new Date(NOW - minutesAgo * MIN).toISOString();
-	const Syn = record({
+	const Syn = buildRecord({
 		jobId: "syn",
 		issues: [9],
 		launchedAt: NOW - 60 * MIN,
@@ -1700,7 +1706,7 @@ describe("a launch the harness ended on a synthetic reply, through the tick (#53
 	const synTick = (
 		launch: Launch,
 		{
-			job = doneJob(),
+			job = buildDoneJob(),
 			rows = stoppedRows(stopAt(6)),
 			replied = false,
 		}: { job?: unknown; rows?: unknown; replied?: boolean } = {},
@@ -1720,7 +1726,7 @@ describe("a launch the harness ended on a synthetic reply, through the tick (#53
 	const synOf = (disk: () => LoopState) =>
 		disk().launches.find((l) => l.issues[0] === 9);
 	const typedAt = (minutesAgo: number) =>
-		record({
+		buildRecord({
 			...Syn,
 			synthetic: {
 				at: Date.parse(stopAt(minutesAgo)),
@@ -1755,7 +1761,7 @@ describe("a launch the harness ended on a synthetic reply, through the tick (#53
 
 	it("stands down where the founder typed after the stop, and the launch finishes", async () => {
 		const { io, calls, disk } = synTick(Syn, {
-			rows: [...stoppedRows(stopAt(6)), founderRow("go on", stopAt(1))],
+			rows: [...stoppedRows(stopAt(6)), buildFounderRow("go on", stopAt(1))],
 		});
 		await tickOf(io);
 		expect(calls).not.toContain("blockIo.type");
@@ -1765,7 +1771,10 @@ describe("a launch the harness ended on a synthetic reply, through the tick (#53
 
 	it("stands down where a later turn row follows the stop", async () => {
 		const { io, calls } = synTick(Syn, {
-			rows: [...stoppedRows(stopAt(6)), replyRow("result: done", stopAt(1))],
+			rows: [
+				...stoppedRows(stopAt(6)),
+				buildReplyRow("result: done", stopAt(1)),
+			],
 		});
 		await tickOf(io);
 		expect(calls).not.toContain("blockIo.type");
@@ -1780,10 +1789,10 @@ describe("a launch the harness ended on a synthetic reply, through the tick (#53
 
 	it("takes a typed resume the transcript shows as arrived, stopping nothing", async () => {
 		const { io, calls, disk } = synTick(typedAt(8), {
-			job: doneJob({ state: "working" }),
+			job: buildDoneJob({ state: "working" }),
 			rows: [
 				...stoppedRows(stopAt(8)),
-				founderRow("[refill loop] resume", stopAt(2)),
+				buildFounderRow("[refill loop] resume", stopAt(2)),
 			],
 		});
 		await tickOf(io);
@@ -1793,7 +1802,7 @@ describe("a launch the harness ended on a synthetic reply, through the tick (#53
 
 	it("resumes a job the reaper already stopped straight by --bg --resume", async () => {
 		const { io, calls, lines } = synTick(Syn, {
-			job: doneJob({ state: "stopped" }),
+			job: buildDoneJob({ state: "stopped" }),
 		});
 		await tickOf(io);
 		expect(calls).toContain("blockIo.resumeStopped");
@@ -1825,8 +1834,11 @@ describe("a launch the harness ended on a synthetic reply, through the tick (#53
 				frontier: [],
 				block: {
 					syntheticStopOf: () =>
-						syntheticStopAt({ job: doneJob(), rows: stoppedRows(stopAt(6)) }),
-					jobStateOf: () => doneJob() as never,
+						syntheticStopAt({
+							job: buildDoneJob(),
+							rows: stoppedRows(stopAt(6)),
+						}),
+					jobStateOf: () => buildDoneJob() as never,
 					probeNetwork: () => "offline",
 				},
 			},
@@ -1840,7 +1852,7 @@ describe("a launch the harness ended on a synthetic reply, through the tick (#53
 	});
 
 	it("logs the give-up at the cap, then lets the launch finish", async () => {
-		const capped = record({
+		const capped = buildRecord({
 			...Syn,
 			synthetic: {
 				at: Date.parse(stopAt(20)),
@@ -1872,7 +1884,7 @@ describe("a launch the harness ended on a synthetic reply, through the tick (#53
 	});
 
 	it("starts a fresh count on a later, separate stop, a reply having come between", async () => {
-		const was = record({
+		const was = buildRecord({
 			...Syn,
 			synthetic: {
 				at: Date.parse(stopAt(60)),
@@ -1888,7 +1900,7 @@ describe("a launch the harness ended on a synthetic reply, through the tick (#53
 	});
 
 	it("carries the count to a stop a resume ran straight into, with no reply between", async () => {
-		const was = record({
+		const was = buildRecord({
 			...Syn,
 			synthetic: {
 				at: Date.parse(stopAt(30)),
@@ -1935,8 +1947,11 @@ describe("a launch the harness ended on a synthetic reply, through the tick (#53
 				frontier: [],
 				block: {
 					syntheticStopOf: () =>
-						syntheticStopAt({ job: doneJob(), rows: stoppedRows(stopAt(6)) }),
-					jobStateOf: () => doneJob() as never,
+						syntheticStopAt({
+							job: buildDoneJob(),
+							rows: stoppedRows(stopAt(6)),
+						}),
+					jobStateOf: () => buildDoneJob() as never,
 				},
 			},
 		);
@@ -1948,7 +1963,7 @@ describe("a launch the harness ended on a synthetic reply, through the tick (#53
 	});
 
 	it("resumes a session it did not launch that the reaper stopped before the loop read its stop, off the reaper's journal (#5331)", async () => {
-		const stopped = doneJob({ state: "stopped" });
+		const stopped = buildDoneJob({ state: "stopped" });
 		const { io, calls, lines } = fakeIo(
 			stateOf({ launches: [] }),
 			{
@@ -2001,7 +2016,7 @@ describe("a launch the harness ended on a synthetic reply, through the tick (#53
 
 describe("a billing stop through the tick (#5479)", () => {
 	const billing = (over: Record<string, unknown> = {}) =>
-		record({
+		buildRecord({
 			seat: SEAT,
 			block: {
 				cause: "API_ERROR",
@@ -2056,7 +2071,7 @@ describe("a billing stop through the tick (#5479)", () => {
 		["an overflow launch", billing({ keyVar: "KEY_A" })],
 		[
 			"a stop that is not billing",
-			record({
+			buildRecord({
 				seat: SEAT,
 				block: { cause: "API_ERROR", sub: "auth", since: NOW },
 			}) as Launch,
@@ -2094,7 +2109,10 @@ describe("a held checkout's gate judgement through the tick (#5766)", () => {
 	it.each(held)(
 		"reads the frontier past a %s checkout's judgement and launches the other's row",
 		async (_, controlOver, ioOver) => {
-			const c = buildControl({ scope: normal([WFC, DV]), ...controlOver });
+			const c = buildControl({
+				scope: buildNormalConfig([WFC, DV]),
+				...controlOver,
+			});
 			const { io, calls } = fakeIo(stateOf(), {
 				readControl: () => ({ control: c, damaged: null }),
 				readGateJudgements: () => [judgement],

@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { printed, stubGhRoutes } from "./lib/gh-stub";
+import { buildPrintedAnswer, stubGhRoutes } from "./lib/gh-stub";
 import { initGitRepo } from "./lib/git-fixture";
 import { readGuardErrorsLog } from "./lib/guard-errors-log";
 import { plantLiveLock } from "./lib/pid-lock-testkit";
@@ -73,10 +73,10 @@ const tracker = (
 	stubGhRoutes(
 		base,
 		{
-			"issue list --state closed*": printed(JSON.stringify(closed)),
-			"issue list --state open*": printed(JSON.stringify(open)),
-			"issue view*": printed("an older body"),
-			"issue create*": printed("https://github.com/o/r/issues/999"),
+			"issue list --state closed*": buildPrintedAnswer(JSON.stringify(closed)),
+			"issue list --state open*": buildPrintedAnswer(JSON.stringify(open)),
+			"issue view*": buildPrintedAnswer("an older body"),
+			"issue create*": buildPrintedAnswer("https://github.com/o/r/issues/999"),
 		},
 		{ log: argvLog, failing },
 	).gh;

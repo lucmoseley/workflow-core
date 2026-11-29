@@ -4,16 +4,16 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
 import {
+	buildToolCall,
 	latchesAt,
 	runCore,
 	splitCheckout,
-	toolCall,
 } from "./guard-core-testkit";
 import { decide } from "./headroom-read.js";
-import { kitContextFake } from "./kit-context-fake";
+import { fakeKitContext } from "./kit-context-fake";
 import { readRuleText } from "./rule-text";
 
-const PORTS = kitContextFake({ cwd: "/work", fallbackCwd: "/work" });
+const PORTS = fakeKitContext({ cwd: "/work", fallbackCwd: "/work" });
 const RULE = { injectRules: ["headroom-reap"] };
 
 describe("a memory reading is handed the rule", () => {
@@ -101,10 +101,14 @@ describe("a memory reading from a session in its own worktree (#4242)", () => {
 	});
 
 	const fromWorktree = () =>
-		runCore("guard-headroom-read", toolCall("Bash", { command: "free -m" }), {
-			root: at.main,
-			worktree: at.worktree,
-		}).output?.additionalContext ?? "";
+		runCore(
+			"guard-headroom-read",
+			buildToolCall("Bash", { command: "free -m" }),
+			{
+				root: at.main,
+				worktree: at.worktree,
+			},
+		).output?.additionalContext ?? "";
 
 	it("hands the rule once, latched in the main checkout's marker store", () => {
 		const rule = readRuleText("headroom-reap");

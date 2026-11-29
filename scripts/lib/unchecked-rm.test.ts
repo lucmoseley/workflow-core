@@ -5,8 +5,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
-import { runCore, splitCheckout, toolCall } from "./guard-core-testkit";
-import { kitContextFake } from "./kit-context-fake";
+import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
+import { fakeKitContext } from "./kit-context-fake";
 
 type Decision = {
 	deny: string;
@@ -34,7 +34,7 @@ interface Over {
 
 function harness({ latches = [], isLatchWritable = true, ...over }: Over = {}) {
 	const logs: string[] = [];
-	const ctx = kitContextFake({
+	const ctx = fakeKitContext({
 		isDir: () => true,
 		log: (what: string, detail?: string) =>
 			logs.push(detail ? `${what}\t${detail}` : what),
@@ -391,7 +391,7 @@ describe("from a linked worktree, its latch and rule are the main checkout's (#4
 		fs.writeFileSync(path.join(rules, `${id}.txt`), `${text}\n`);
 	};
 	const fromWorktree = (command: string) =>
-		runCore("guard-rm-unchecked", toolCall("Bash", { command }), {
+		runCore("guard-rm-unchecked", buildToolCall("Bash", { command }), {
 			root: at.main,
 			worktree: at.worktree,
 		}).output;

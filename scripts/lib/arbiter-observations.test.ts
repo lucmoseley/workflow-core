@@ -5,9 +5,9 @@ import path from "node:path";
 import { assert, beforeEach, describe, expect, it } from "vitest";
 import {
 	AS_ROOT,
+	buildNoSessions,
 	freshSandbox,
 	live,
-	noSessions,
 	readLockAt,
 	store,
 } from "./arbiter-testkit";
@@ -141,7 +141,7 @@ describe("a second writer's own content record on a detect-only path (mantahoste
 	it("keeps a second writer's pin through the sweep that collects orphans", () => {
 		holder("alice", "alice's\n");
 		const bob = observer("bob", "bob's\n");
-		store.pruneAll(noSessions);
+		store.pruneAll(buildNoSessions);
 		expect(readRefs()).toHaveLength(2);
 		expect(readBlobContent(bob.blob)).toBe("bob's\n");
 	});
@@ -152,7 +152,7 @@ describe("a second writer's own content record on a detect-only path (mantahoste
 		fs.rmSync(store.paths.observationsDir(), { recursive: true, force: true });
 		fs.writeFileSync(store.paths.observationsDir(), "not a directory");
 
-		store.pruneAll(noSessions);
+		store.pruneAll(buildNoSessions);
 		expect(readRefs()).toHaveLength(2);
 		expect(fs.readFileSync(sb.errorLog(), "utf8")).toContain("pruneBlobRefs");
 	});
@@ -225,7 +225,7 @@ describe("a second writer's own content record on a detect-only path (mantahoste
 			const old = Date.now() - 8 * 24 * 60 * 60 * 1000;
 			fs.utimesSync(file, old / 1000, old / 1000);
 
-			store.pruneAll(noSessions);
+			store.pruneAll(buildNoSessions);
 			expect(fs.existsSync(file)).toBe(false);
 			expect(readRefs()).toEqual([`refs/arbiter/${readLock().claimId}`]);
 		});
@@ -233,7 +233,7 @@ describe("a second writer's own content record on a detect-only path (mantahoste
 		it("keeps a record written against inside the week", () => {
 			holder("alice", "alice's\n");
 			observer("bob", "bob's\n");
-			store.pruneAll(noSessions);
+			store.pruneAll(buildNoSessions);
 			expect(fs.existsSync(store.paths.observation(rel, "bob"))).toBe(true);
 		});
 	});

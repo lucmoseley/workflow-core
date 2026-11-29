@@ -24,15 +24,15 @@ import {
 	summaryOf,
 } from "./refill-loop.js";
 import {
-	away,
+	buildAwayConfig,
+	buildNormalConfig,
+	buildRecord,
+	buildSeat,
 	DV,
 	type Launch,
 	MH,
 	MIN,
 	NOW,
-	normal,
-	record,
-	seat,
 	stateFileFake,
 	WFC,
 } from "./refill-loop-fixture";
@@ -85,11 +85,11 @@ const finished = (
 
 describe("which launches have finished", () => {
 	it("counts a launch whose job left the listing or ended any way", () => {
-		const gone = record({ jobId: "gone" });
+		const gone = buildRecord({ jobId: "gone" });
 		const ended = ["done", "failed", "stopped"].map((state) =>
-			record({ jobId: state }),
+			buildRecord({ jobId: state }),
 		);
-		const working = record({ jobId: "work1" });
+		const working = buildRecord({ jobId: "work1" });
 		const agents = [
 			...["done", "failed", "stopped"].map((state) => buildAgent(state, state)),
 			buildAgent("work1", "working"),
@@ -103,37 +103,40 @@ describe("which launches have finished", () => {
 	});
 
 	it("judges nothing off an unread listing", () => {
-		expect(finished([record({ jobId: "gone" })], null)).toEqual([]);
+		expect(finished([buildRecord({ jobId: "gone" })], null)).toEqual([]);
 	});
 
 	it("waits out a launch too young to be listed yet", () => {
-		expect(finished([record({ launchedAt: NOW - MIN })], [])).toEqual([]);
+		expect(finished([buildRecord({ launchedAt: NOW - MIN })], [])).toEqual([]);
 	});
 
 	it("never judges a launch with no job id, or one already judged", () => {
-		const blind = record({ jobId: null });
-		const done = record({ finishedAt: NOW - MIN });
+		const blind = buildRecord({ jobId: null });
+		const done = buildRecord({ finishedAt: NOW - MIN });
 		expect(judged([blind, done], [])).toEqual([blind, done]);
 	});
 
 	it("never judges a session parked on a question finished (#2118)", () => {
 		expect(
-			finished([record({ jobId: "park1" })], [buildAgent("park1", "blocked")]),
+			finished(
+				[buildRecord({ jobId: "park1" })],
+				[buildAgent("park1", "blocked")],
+			),
 		).toEqual([]);
 	});
 
 	it("holds the unfinished launches with a job id as running", () => {
 		expect(
 			runningOf([
-				record(),
-				record({ issues: [7], finishedAt: NOW }),
-				record({ issues: [8], jobId: null }),
+				buildRecord(),
+				buildRecord({ issues: [7], finishedAt: NOW }),
+				buildRecord({ issues: [8], jobId: null }),
 			]),
 		).toEqual([{ root: "/home/u/design-vault", issues: [42] }]);
 	});
 
 	it("keeps a parked launch's issues from being launched again (#2118)", () => {
-		expect(runningOf([record({ parked: true })])).toEqual([
+		expect(runningOf([buildRecord({ parked: true })])).toEqual([
 			{ root: "/home/u/design-vault", issues: [42] },
 		]);
 	});
@@ -146,7 +149,7 @@ describe("the idle alarm's reading of a limit hold (#3838)", () => {
 		cwd: "/c",
 		limit: { bar: "weekly", resets: "Fri" },
 	};
-	const stopped = record({ issues: [7, 8], limitHeld });
+	const stopped = buildRecord({ issues: [7, 8], limitHeld });
 
 	it("reads a launch stopped on its limit as held from the stop, one row per issue, and not as running", () => {
 		const why = "stopped on its weekly limit (reset Fri)";
@@ -171,7 +174,10 @@ describe("the idle alarm's reading of a limit hold (#3838)", () => {
 
 	it("reads a limit-blocked launch the loop could not stop as held from the block, as no bound parks it", () => {
 		const since = NOW - 5 * 24 * 60 * MIN;
-		const blocked = record({ issues: [9], block: { cause: "LIMIT", since } });
+		const blocked = buildRecord({
+			issues: [9],
+			block: { cause: "LIMIT", since },
+		});
 		expect(limitHoldsOf([blocked])).toEqual([
 			{
 				root: blocked.root,
@@ -186,20 +192,20 @@ describe("the idle alarm's reading of a limit hold (#3838)", () => {
 
 	it("reads a working launch, a question-held one and one resumed from its hold as running, not held", () => {
 		const live = [
-			record({ issues: [1] }),
-			record({
+			buildRecord({ issues: [1] }),
+			buildRecord({
 				issues: [2],
 				parked: true,
 				block: { cause: "QUESTION", since: NOW - MIN },
 			}),
-			record({ issues: [3], limitHeld: { ...limitHeld, resumedAt: NOW } }),
+			buildRecord({ issues: [3], limitHeld: { ...limitHeld, resumedAt: NOW } }),
 		];
 		expect(limitHoldsOf(live)).toEqual([]);
 		expect(runningOffLimitOf(live).flatMap((l) => l.issues)).toEqual([1, 2, 3]);
 	});
 
 	it("reads a finished launch's stale hold as neither", () => {
-		const done = record({ limitHeld, finishedAt: NOW });
+		const done = buildRecord({ limitHeld, finishedAt: NOW });
 		expect(limitHoldsOf([done])).toEqual([]);
 		expect(runningOffLimitOf([done])).toEqual([]);
 	});
@@ -208,21 +214,21 @@ describe("the idle alarm's reading of a limit hold (#3838)", () => {
 describe("which launches are parked on a question (#2118)", () => {
 	it("marks a listed blocked session parked, and clears it once it works again", () => {
 		const out = judged(
-			[record({ jobId: "p" }), record({ jobId: "w", parked: true })],
+			[buildRecord({ jobId: "p" }), buildRecord({ jobId: "w", parked: true })],
 			[buildAgent("p", "blocked"), buildAgent("w", "working")],
 		);
 		expect(out.map((l) => l.parked)).toEqual([true, false]);
 	});
 
 	it("keeps the last word off an unread listing or for an unlisted launch", () => {
-		const was = record({ parked: true, launchedAt: NOW - MIN });
+		const was = buildRecord({ parked: true, launchedAt: NOW - MIN });
 		expect(judged([was], null)).toEqual([was]);
 		expect(judged([was], [])).toEqual([was]);
 	});
 
 	it("leaves finished launches and ones with no job id unmarked", () => {
-		const done = record({ jobId: "p", finishedAt: NOW });
-		const blind = record({ jobId: null });
+		const done = buildRecord({ jobId: "p", finishedAt: NOW });
+		const blind = buildRecord({ jobId: null });
 		expect(judged([done, blind], [buildAgent("p", "blocked")])).toEqual([
 			{ ...done, sessionId: "s-p" },
 			blind,
@@ -234,14 +240,14 @@ describe("a parked launch's block record (#2699)", () => {
 	const blocked = [buildAgent("p", "blocked")];
 
 	it("records the cause read and the tick that first read it", () => {
-		const [out] = judged([record({ jobId: "p" })], blocked, {
+		const [out] = judged([buildRecord({ jobId: "p" })], blocked, {
 			cause: "PERMISSION",
 		});
 		expect(out?.block).toEqual({ cause: "PERMISSION", since: NOW });
 	});
 
 	it("keeps its start while it stays parked, across a change of cause", () => {
-		const was = record({
+		const was = buildRecord({
 			jobId: "p",
 			parked: true,
 			block: { cause: "QUESTION", since: NOW - 30 * MIN },
@@ -253,7 +259,7 @@ describe("a parked launch's block record (#2699)", () => {
 	});
 
 	it("drops it once the session works again", () => {
-		const was = record({
+		const was = buildRecord({
 			jobId: "p",
 			parked: true,
 			block: { cause: "QUESTION", since: NOW - MIN },
@@ -266,25 +272,32 @@ describe("a parked launch's block record (#2699)", () => {
 
 describe("the launched session's id (#2311)", () => {
 	it("takes it from the first listing that shows the job", () => {
-		const out = judged([record({ jobId: "a" })], [buildAgent("a", "working")]);
+		const out = judged(
+			[buildRecord({ jobId: "a" })],
+			[buildAgent("a", "working")],
+		);
 		expect(out[0]).toMatchObject({ sessionId: "s-a", finishedAt: null });
 	});
 
 	it("is on the launch its progress is judged for, where the first listing already shows it ended", () => {
 		const seen: (string | undefined)[] = [];
-		const out = judged([record({ jobId: "a" })], [buildAgent("a", "done")], {
-			progressOf: (l) => {
-				seen.push(l.sessionId);
-				return {};
+		const out = judged(
+			[buildRecord({ jobId: "a" })],
+			[buildAgent("a", "done")],
+			{
+				progressOf: (l) => {
+					seen.push(l.sessionId);
+					return {};
+				},
 			},
-		});
+		);
 		expect(seen).toEqual(["s-a"]);
 		expect(out[0]).toMatchObject({ sessionId: "s-a", finishedAt: NOW });
 	});
 
 	it("leaves a launch unchanged off an unread listing, for an unlisted job or with no job id", () => {
-		const young = record({ jobId: "gone", launchedAt: NOW - MIN });
-		const blind = record({ jobId: null });
+		const young = buildRecord({ jobId: "gone", launchedAt: NOW - MIN });
+		const blind = buildRecord({ jobId: null });
 		expect(judged([young], null)).toEqual([young]);
 		expect(judged([young, blind], [buildAgent("a", "working")])).toEqual([
 			young,
@@ -294,7 +307,7 @@ describe("the launched session's id (#2311)", () => {
 	});
 
 	it("keeps the id first captured", () => {
-		const had = record({ jobId: "a", sessionId: "first" });
+		const had = buildRecord({ jobId: "a", sessionId: "first" });
 		expect(judged([had], [buildAgent("a", "working")])[0].sessionId).toBe(
 			"first",
 		);
@@ -310,9 +323,9 @@ describe("the loop's last act, for the unproven cap (#4223)", () => {
 
 	it("takes the latest act across every launch and each session it ran under", () => {
 		const launches = [
-			record({ sessionId: "now", pastSessionIds: ["mid"] }),
-			record({ sessionId: "old" }),
-			record({}),
+			buildRecord({ sessionId: "now", pastSessionIds: ["mid"] }),
+			buildRecord({ sessionId: "old" }),
+			buildRecord({}),
 		] as Launch[];
 		expect(lastActOf(launches, () => ["r"], buildRead)).toEqual({
 			at: { "/home/u/design-vault": 300 },
@@ -322,8 +335,8 @@ describe("the loop's last act, for the unproven cap (#4223)", () => {
 
 	it("keys each act by its launch's checkout, so one checkout's act is not another's (#5275)", () => {
 		const launches = [
-			record({ sessionId: "mid" }),
-			record({ sessionId: "old", root: "/home/u/workflow-core" }),
+			buildRecord({ sessionId: "mid" }),
+			buildRecord({ sessionId: "old", root: "/home/u/workflow-core" }),
 		] as Launch[];
 		expect(lastActOf(launches, () => ["r"], buildRead).at).toEqual({
 			"/home/u/design-vault": 300,
@@ -332,7 +345,7 @@ describe("the loop's last act, for the unproven cap (#4223)", () => {
 	});
 
 	it("names each store that would not read, reading no act there", () => {
-		const launches = [record({ sessionId: "bad" })] as Launch[];
+		const launches = [buildRecord({ sessionId: "bad" })] as Launch[];
 		expect(lastActOf(launches, () => ["r1", "r2"], buildRead)).toEqual({
 			at: {},
 			unread: [
@@ -364,7 +377,7 @@ describe("a finished launch's progress, from its session's acts ledger (#2312)",
 		);
 
 	const ended = (job: string) =>
-		record({
+		buildRecord({
 			jobId: job,
 			issues: [Number(job.slice(1))],
 			prompt: `/implement ${job.slice(1)}`,
@@ -557,7 +570,7 @@ function settleOnce(
 				runFrom: NOW,
 				stopRequested: false,
 				seats: [],
-				scope: away([]),
+				scope: buildAwayConfig([]),
 			},
 			damaged: null,
 		}),
@@ -731,8 +744,9 @@ describe("a batch on record before its dispatch (#4180)", () => {
 	it("keeps a launch a launcher recorded mid-tick that the tick does not carry (#4232)", () => {
 		const writes: Tick["state"][] = [];
 		const updateState = stateFileFake(loopStateOf(null), writes);
-		const adopted = loopStateOf({ launches: [record({ jobId: "adopted" })] })
-			.launches[0];
+		const adopted = loopStateOf({
+			launches: [buildRecord({ jobId: "adopted" })],
+		}).launches[0];
 		settleOnce(decision, 2, [], {
 			writes,
 			updateState,
@@ -1038,7 +1052,7 @@ describe("a tick's log line (#2362)", () => {
 			freeSlots: 2,
 			seats: [
 				{
-					...seat("/s1", 40, 100),
+					...buildSeat("/s1", 40, 100),
 					sessionResets: "2026-10-18T14:00:00Z",
 					fits: null,
 				},
@@ -1403,7 +1417,7 @@ describe("a tick's log line (#2362)", () => {
 					runFrom: NOW,
 					stopRequested: reads++ > 0,
 					seats: [],
-					scope: away([]),
+					scope: buildAwayConfig([]),
 				},
 				damaged: null,
 			}),
@@ -1462,7 +1476,7 @@ describe("the launches a tick keeps (#3621)", () => {
 					runFrom,
 					stopRequested: false,
 					seats: [],
-					scope: away([]),
+					scope: buildAwayConfig([]),
 				},
 				state,
 				pid: 123,
@@ -1577,7 +1591,7 @@ describe("the control file", () => {
 			runFrom: 5,
 			stopRequested: false,
 			seats: ["/a"],
-			scope: away([]),
+			scope: buildAwayConfig([]),
 		});
 	});
 
@@ -1593,7 +1607,7 @@ describe("the control file", () => {
 			runFrom: 5,
 			stopRequested: false,
 			seats: ["/a"],
-			scope: normal(["/r"]),
+			scope: buildNormalConfig(["/r"]),
 		});
 		expect(control).not.toHaveProperty("paused");
 	});
@@ -1617,7 +1631,7 @@ describe("the control file", () => {
 	});
 
 	it("reads a control with no scope as away mode serving nothing", () => {
-		expect(parseControl({ runFrom: 5 })?.scope).toEqual(away([]));
+		expect(parseControl({ runFrom: 5 })?.scope).toEqual(buildAwayConfig([]));
 	});
 
 	const goalOf = (goal: unknown) =>
@@ -1658,7 +1672,7 @@ describe("the control file", () => {
 			runFrom: 20,
 			stopRequested: false,
 			seats: [],
-			scope: away([]),
+			scope: buildAwayConfig([]),
 		};
 		expect(isRestartedSince(restarted, 10)).toBe(true);
 		expect(isRestartedSince({ ...restarted, stopRequested: true }, 10)).toBe(
@@ -1743,7 +1757,7 @@ describe("a stop landing mid-tick (#2126, #2286)", () => {
 										? { paused: { by: "founder", at: 60 } }
 										: {}),
 									seats: [],
-									scope: away([]),
+									scope: buildAwayConfig([]),
 								},
 								damaged: null,
 							},
@@ -1890,7 +1904,10 @@ describe("the repos a tick serves", () => {
 	it("serves exactly the ticked repos in either mode, dropping one that opted out", () => {
 		const optedOut = (root: string) =>
 			root === MH ? "refillLoop: false" : null;
-		for (const scope of [normal([WFC, MH]), away([WFC, MH])])
+		for (const scope of [
+			buildNormalConfig([WFC, MH]),
+			buildAwayConfig([WFC, MH]),
+		])
 			expect(scopeRoots(scope, optedOut)).toEqual({
 				roots: [WFC],
 				dropped: [{ root: MH, why: "refillLoop: false" }],
@@ -1903,12 +1920,12 @@ describe("unticking a repo its owner opted out (#4188)", () => {
 		runFrom: 1,
 		stopRequested: false,
 		seats: ["/s"],
-		scope: normal([WFC, MH]),
+		scope: buildNormalConfig([WFC, MH]),
 	};
 
 	it("drops the opted-out repo from the ticked set, keeping the rest", () => {
 		expect(controlWithoutOptedOut(control, (r) => r === MH)).toEqual({
-			control: { ...control, scope: normal([WFC]) },
+			control: { ...control, scope: buildNormalConfig([WFC]) },
 			dropped: [MH],
 		});
 	});
@@ -1921,9 +1938,9 @@ describe("unticking a repo its owner opted out (#4188)", () => {
 describe("the checkouts whose landing a tick supervises (#3284)", () => {
 	it("adds each foreign root a launch ran in, finished or not, once", () => {
 		const launches = [
-			record({ root: DV }),
-			record({ root: WFC }),
-			record({ root: DV, finishedAt: NOW }),
+			buildRecord({ root: DV }),
+			buildRecord({ root: WFC }),
+			buildRecord({ root: DV, finishedAt: NOW }),
 		];
 		expect(landingRoots([WFC, MH], launches)).toEqual([WFC, MH, DV]);
 	});
@@ -2237,7 +2254,7 @@ describe("the loop's resumes after a transient API stop (#2705)", () => {
 		since: NOW - 2 * MIN,
 	});
 	const resuming = (over = {}): Launch =>
-		record({
+		buildRecord({
 			jobId: "p",
 			parked: true,
 			block: buildBlock("transient"),
@@ -2257,7 +2274,9 @@ describe("the loop's resumes after a transient API stop (#2705)", () => {
 	const blocked = [buildAgent("p", "blocked")];
 
 	it("keeps an API_ERROR's kind on the block", () => {
-		const [out] = judged([record({ jobId: "p" })], blocked, { sub: "auth" });
+		const [out] = judged([buildRecord({ jobId: "p" })], blocked, {
+			sub: "auth",
+		});
 		expect(out?.block).toEqual({ cause: "API_ERROR", sub: "auth", since: NOW });
 	});
 
@@ -2377,7 +2396,7 @@ describe("a resume the tick's step left held (#3855)", () => {
 						runFrom: NOW,
 						stopRequested: lateStop && writes.length > 0,
 						seats: [],
-						scope: away([]),
+						scope: buildAwayConfig([]),
 					},
 					damaged: null,
 				}),

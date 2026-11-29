@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runInProcess } from "./lib/run-in-process";
-import { seatDirs, seatEnv } from "./lib/seat-testkit";
+import { buildSeatEnv, seatDirs } from "./lib/seat-testkit";
 import { buildUsageCache, type ScopedBar } from "./lib/usage-probe-fake";
 
 const SCRIPT = path.resolve(__dirname, "check-seat-utilisation.js");
@@ -341,7 +341,7 @@ describe("end to end", () => {
 			env: {
 				...process.env,
 				HOME: home,
-				...seatEnv(home),
+				...buildSeatEnv(home),
 				WFC_SEAT_HISTORY: path.join(home, "h.jsonl"),
 				WFC_NOW: new Date(NOW).toISOString(),
 				...env,
@@ -515,7 +515,7 @@ describe("gate 2 — the trial reader (mantahostels#2849)", () => {
 			env: {
 				...process.env,
 				HOME: home,
-				...seatEnv(home),
+				...buildSeatEnv(home),
 				WFC_SEAT_HISTORY: path.join(home, "gate2.jsonl"),
 				WFC_NOW: new Date(NOW).toISOString(),
 				CLAUDE_PROJECT_DIR: home,
@@ -915,7 +915,7 @@ describe("weekly_scoped — the tier-drop notice (#298, #304)", () => {
 				env: {
 					...process.env,
 					HOME: home,
-					...seatEnv(home),
+					...buildSeatEnv(home),
 					WFC_SEAT_HISTORY: path.join(home, "scoped.jsonl"),
 					WFC_NOW: new Date(NOW).toISOString(),
 					...env,

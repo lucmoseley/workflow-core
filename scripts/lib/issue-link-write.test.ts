@@ -5,19 +5,19 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
 import {
+	buildToolCall,
 	latchesAt,
 	runCore,
 	splitCheckout,
-	toolCall,
 } from "./guard-core-testkit";
-import { kitContextFake } from "./kit-context-fake";
+import { fakeKitContext } from "./kit-context-fake";
 
 type Decision = { deny: string } | { injectRules: string[]; prelude: string };
 const { decide } = require("./issue-link-write.js") as {
 	decide: (command: string, ctx: object) => Decision | null;
 };
 const ports = () =>
-	kitContextFake({
+	fakeKitContext({
 		fallbackCwd: "/",
 		isDir: (p: string) =>
 			fs.statSync(p, { throwIfNoEntry: false })?.isDirectory() ?? false,
@@ -209,7 +209,7 @@ describe("through the dispatcher (#5086)", () => {
 	it("refuses the raw link write from a session's own worktree, latching nothing", () => {
 		const out = runCore(
 			"guard-issue-link",
-			toolCall("Bash", {
+			buildToolCall("Bash", {
 				command:
 					"gh api --method POST repos/o/r/issues/12/dependencies/blocked_by -F issue_id=99",
 			}),
@@ -226,7 +226,7 @@ describe("through the dispatcher (#5086)", () => {
 	it("fails closed on a throw of its own", () => {
 		const out = runCore(
 			"guard-issue-link",
-			toolCall("Bash", { command: "gh api repos/o/r/issues/12" }),
+			buildToolCall("Bash", { command: "gh api repos/o/r/issues/12" }),
 			{ root: at.main, worktree: at.worktree, throwing: "boom" },
 		).output;
 		expect(out?.permissionDecision).toBe("deny");

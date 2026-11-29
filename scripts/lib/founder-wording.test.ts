@@ -9,7 +9,7 @@ import { freshSandbox } from "./arbiter-testkit";
 import { defineTemplate, emptyRepoTemplate } from "./git-fixture";
 import { latchesAt, runCore, splitCheckout } from "./guard-core-testkit";
 import { readGuardErrorsLog } from "./guard-errors-log";
-import { kitContextFake } from "./kit-context-fake";
+import { fakeKitContext } from "./kit-context-fake";
 import { runInProcess } from "./run-in-process";
 
 const { decidePrompt } = require("./founder-wording.js") as {
@@ -76,7 +76,7 @@ function injected(
 ): string | undefined {
 	const d = decidePrompt(
 		prompt,
-		kitContextFake({
+		fakeKitContext({
 			...buildHostPorts({ root: host }),
 			log: (what: string) => {
 				logs.push(what);

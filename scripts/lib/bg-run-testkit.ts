@@ -52,7 +52,7 @@ export function readProcessesUnder(dir: string) {
 // #4982
 export const UNTRACED = { WFC_READ_AUDIT_UNTRACED: "1" };
 
-export function env(extra: Record<string, string> = {}) {
+export function buildEnv(extra: Record<string, string> = {}) {
 	return {
 		...process.env,
 		...UNTRACED,
@@ -72,7 +72,7 @@ export const BOUNDED = { timeout: 60_000, killSignal: "SIGKILL" } as const;
 
 export function run(args: string[], extra: Record<string, string> = {}) {
 	return spawnSync(SCRIPT, args, {
-		env: env(extra),
+		env: buildEnv(extra),
 		encoding: "utf8",
 		...BOUNDED,
 	});
@@ -83,7 +83,7 @@ export function check(name: string, extra: Record<string, string> = {}) {
 }
 
 export function runWithout(drop: string[], args: string[]) {
-	const clean: NodeJS.ProcessEnv = { ...env() };
+	const clean: NodeJS.ProcessEnv = { ...buildEnv() };
 	for (const key of drop) delete clean[key];
 	return spawnSync(SCRIPT, args, { env: clean, encoding: "utf8", ...BOUNDED });
 }

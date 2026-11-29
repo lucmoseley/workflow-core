@@ -222,7 +222,7 @@ index 0e772e1678138462b75eec55f73b37d7bb91d221..33c3062c5dd61ea748766308dbf04dd5
 -const readContentsEndpoints = (log: string) =>
 -	fs.existsSync(log)
 +const buildLicenceFailing = (stderr: string): Gh => ({
-+	routes: { "*/license*": refused(stderr), "*": content(SKILL) },
++	routes: { "*/license*": buildRefusedAnswer(stderr), "*": content(SKILL) },
 +});
 +
 +function readEndpoints(log: string, kind: "contents" | "license") {

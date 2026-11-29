@@ -4,12 +4,12 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
 import {
+	buildToolCall,
 	latchesAt,
 	runCore,
 	splitCheckout,
-	toolCall,
 } from "./guard-core-testkit";
-import { kitContextFake } from "./kit-context-fake";
+import { fakeKitContext } from "./kit-context-fake";
 
 interface Decision {
 	injectRules: string[];
@@ -37,7 +37,7 @@ const ctx = ({
 	corePaths?: (t: string) => string;
 	vars?: Record<string, string>;
 } = {}) =>
-	kitContextFake({
+	fakeKitContext({
 		told: (id: string) => {
 			expect(id).toBe("ugrep-pattern");
 			return told;
@@ -253,7 +253,7 @@ describe("from a linked worktree, its latch is the main checkout's (#4242)", () 
 		at = splitCheckout(path.join(sb.dir, "split"));
 	});
 	const fromWorktree = (command: string) =>
-		runCore("guard-ugrep-pattern", toolCall("Bash", { command }), {
+		runCore("guard-ugrep-pattern", buildToolCall("Bash", { command }), {
 			root: at.main,
 			worktree: at.worktree,
 		}).output;

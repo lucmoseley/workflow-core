@@ -17,19 +17,25 @@ interface FixtureGoal {
 	setAt: number;
 }
 
-export const issuesGoal = (...refs: [string, number][]): FixtureGoal => ({
+export const buildIssuesGoal = (...refs: [string, number][]): FixtureGoal => ({
 	form: "issues",
 	text: refs.map(([repo, number]) => `${repo}#${number}`).join(","),
 	refs: refs.map(([repo, number]) => ({ repo, number })),
 	setAt: NOW,
 });
 
-export const normal = (repos: string[], goal: FixtureGoal | null = null) => ({
+export const buildNormalConfig = (
+	repos: string[],
+	goal: FixtureGoal | null = null,
+) => ({
 	mode: "normal" as const,
 	repos,
 	goal,
 });
-export const away = (repos: string[], goal: FixtureGoal | null = null) => ({
+export const buildAwayConfig = (
+	repos: string[],
+	goal: FixtureGoal | null = null,
+) => ({
 	mode: "away" as const,
 	repos,
 	goal,
@@ -50,7 +56,7 @@ export function writeCheckout(
 	return root;
 }
 
-export function record(over: Record<string, unknown> = {}) {
+export function buildRecord(over: Record<string, unknown> = {}) {
 	return {
 		root: "/home/u/design-vault",
 		issues: [42],
@@ -65,7 +71,7 @@ export function record(over: Record<string, unknown> = {}) {
 
 export type Launch = import("./refill-loop.js").LoopLaunch;
 
-export const row = (
+export const buildRow = (
 	root: string,
 	number: number,
 	takes = "implement",
@@ -88,7 +94,7 @@ export const row = (
 	...over,
 });
 
-export const seat = (
+export const buildSeat = (
 	name: string,
 	week: number | null,
 	session: number | null,

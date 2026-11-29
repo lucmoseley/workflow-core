@@ -6,13 +6,13 @@ import { assert, beforeEach, describe, expect, it } from "vitest";
 import {
 	acquireSeeing,
 	breaks,
+	buildDurableHolder,
+	buildLiveHolder,
 	buildLockRecord,
+	buildNoSessions,
 	DEAD,
-	durably,
 	freshSandbox,
 	live,
-	liveHolder,
-	noSessions,
 	readBreakAt,
 	readLockAt,
 	store,
@@ -83,9 +83,11 @@ describe("a broken claim — the clobber the content record could not reach (man
 
 	it("records nothing when the lock went back", () => {
 		const existing = buildLockRecord({ path: rel, ...DEAD });
-		put(rel, { ...liveHolder(), claimId: "fresh" });
+		put(rel, { ...buildLiveHolder(), claimId: "fresh" });
 
-		expect(acquireSeeing(rel, existing, durably("bob")).verdict).toBe("held");
+		expect(
+			acquireSeeing(rel, existing, buildDurableHolder("bob")).verdict,
+		).toBe("held");
 		expect(breaks.readBrokenClaimIds()).toEqual(new Set());
 	});
 
@@ -103,7 +105,7 @@ describe("a broken claim — the clobber the content record could not reach (man
 		breakAs("bob");
 		fs.writeFileSync(abs(), "bob's replacement\n");
 
-		store.pruneAll(noSessions);
+		store.pruneAll(buildNoSessions);
 		execFileSync("git", ["gc", "--prune=now", "-q"], { cwd: sb.repo });
 
 		expect(
@@ -126,7 +128,7 @@ describe("a broken claim — the clobber the content record could not reach (man
 			}),
 		);
 
-		store.pruneAll(noSessions);
+		store.pruneAll(buildNoSessions);
 		expect(fs.existsSync(file)).toBe(false);
 		expect(readRefs()).toEqual([]);
 	});
@@ -154,7 +156,7 @@ describe("a broken claim — the clobber the content record could not reach (man
 		breakAs("bob");
 		fs.writeFileSync(store.paths.break(rel, lock.claimId), "{not json");
 
-		store.pruneAll(noSessions);
+		store.pruneAll(buildNoSessions);
 		expect(readRefs()).toEqual([`refs/arbiter/${lock.claimId}`]);
 	});
 
@@ -171,8 +173,8 @@ describe("a broken claim — the clobber the content record could not reach (man
 	});
 
 	it("keeps both breaks of lock records that would not parse", () => {
-		breaks.recordBreak(rel, null, durably("bob"));
-		breaks.recordBreak(rel, null, durably("bob"));
+		breaks.recordBreak(rel, null, buildDurableHolder("bob"));
+		breaks.recordBreak(rel, null, buildDurableHolder("bob"));
 		expect(fs.readdirSync(store.paths.breaksDir())).toHaveLength(2);
 	});
 
@@ -180,7 +182,7 @@ describe("a broken claim — the clobber the content record could not reach (man
 		const { lock } = staleClaim("alice's work\n");
 		breakAs("bob");
 
-		store.pruneAll(noSessions);
+		store.pruneAll(buildNoSessions);
 		expect(readRefs()).toEqual([`refs/arbiter/${lock.claimId}`]);
 	});
 
@@ -190,7 +192,7 @@ describe("a broken claim — the clobber the content record could not reach (man
 		fs.rmSync(store.paths.breaksDir(), { recursive: true, force: true });
 		fs.writeFileSync(store.paths.breaksDir(), "not a directory");
 
-		store.pruneAll(noSessions);
+		store.pruneAll(buildNoSessions);
 		expect(readRefs()).toEqual([`refs/arbiter/${lock.claimId}`]);
 		expect(fs.readFileSync(sb.errorLog(), "utf8")).toContain("pruneBlobRefs");
 	});

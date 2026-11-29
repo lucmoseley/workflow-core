@@ -33,7 +33,11 @@ import {
 	type GhAnswer,
 	readGhAnswer,
 } from "./lib/gh-fake";
-import { printed, refused, stubGhRoutes } from "./lib/gh-stub";
+import {
+	buildPrintedAnswer,
+	buildRefusedAnswer,
+	stubGhRoutes,
+} from "./lib/gh-stub";
 import { defineTemplate } from "./lib/git-fixture";
 import { initPaths } from "./lib/init-adopter-core.js";
 import { installPathFor } from "./lib/plugin-state.js";
@@ -2095,11 +2099,11 @@ describe("the tracker step on a brand-new tracker (#716)", () => {
 		const stub = stubGhRoutes(
 			dir,
 			{
-				"repo set-default *": setDefault ?? printed(),
-				"issue list *": list ?? printed(issue && `${issue}\n`),
-				"*/sub_issues": sub ?? printed(),
-				"*/dependencies/blocked_by": deps ?? printed(),
-				"repos/*": printed(),
+				"repo set-default *": setDefault ?? buildPrintedAnswer(),
+				"issue list *": list ?? buildPrintedAnswer(issue && `${issue}\n`),
+				"*/sub_issues": sub ?? buildPrintedAnswer(),
+				"*/dependencies/blocked_by": deps ?? buildPrintedAnswer(),
+				"repos/*": buildPrintedAnswer(),
 			},
 			{ log },
 		);
@@ -2149,7 +2153,7 @@ describe("the tracker step on a brand-new tracker (#716)", () => {
 
 	it.each([
 		["403", forbidden],
-		["410", refused("gh: Sub-issues are disabled (HTTP 410)")],
+		["410", buildRefusedAnswer("gh: Sub-issues are disabled (HTTP 410)")],
 	])(
 		"reads a %s as off for this owner, and any other error as gh's own message",
 		(_, off) => {

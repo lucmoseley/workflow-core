@@ -6,9 +6,9 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	ANCHORS,
+	buildOwnClaimsEnv,
 	committedRepo,
 	hooksWiring,
-	ownClaims,
 	readAnchors,
 	region,
 	removeTemps,
@@ -97,7 +97,7 @@ function mergeRepo() {
 		git("checkout", "-q", branch);
 		for (const [rel, body] of Object.entries(files))
 			fs.writeFileSync(path.join(root, rel), body);
-		if (!stale) reviewIn(root, [GUARD], ownClaims(root));
+		if (!stale) reviewIn(root, [GUARD], buildOwnClaimsEnv(root));
 		git("add", "-A");
 		git("commit", "-qm", `${branch} change`);
 		git("checkout", "-q", "main");
@@ -318,7 +318,7 @@ describe("a merge carries a row whose sides changed different files of its closu
 			hooksWiring(GUARD, ADDED),
 		);
 		git("add", "-A");
-		reviewIn(root, [GUARD, ADDED], ownClaims(root));
+		reviewIn(root, [GUARD, ADDED], buildOwnClaimsEnv(root));
 		git("add", "-A");
 		git("commit", "-qm", "side adds a guard");
 		git("checkout", "-q", "main");

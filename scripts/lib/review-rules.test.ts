@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
 import { latchesAt, runCore, splitCheckout } from "./guard-core-testkit";
-import { kitContextFake } from "./kit-context-fake";
+import { fakeKitContext } from "./kit-context-fake";
 
 const { readRuleCap } = require("./rule-emission.js") as {
 	readRuleCap: () => number;
@@ -119,7 +119,7 @@ const decidedLogs = () => {
 	const logs: string[] = [];
 	decide(
 		"code-review",
-		kitContextFake({
+		fakeKitContext({
 			...buildHostPorts({ root: dir }),
 			root: dir,
 			session: "abcdef12-3456",
@@ -514,7 +514,7 @@ describe("the cases a mutant must not survive (#2792)", () => {
 		const logs: string[] = [];
 		decide(
 			"code-review",
-			kitContextFake({
+			fakeKitContext({
 				...buildHostPorts({ root: dir }),
 				root: dir,
 				session: "abcdef12-3456",

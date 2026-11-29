@@ -52,7 +52,7 @@ export function syntheticDocMap(opts: {
 	].join("\n");
 }
 
-export const sidecarEntry = (over: Record<string, unknown> = {}) => ({
+export const buildSidecarEntry = (over: Record<string, unknown> = {}) => ({
 	section: "Docs",
 	class: "free-edit",
 	classQualifier: null,
@@ -65,7 +65,7 @@ export const sidecarEntry = (over: Record<string, unknown> = {}) => ({
 
 export const syntheticSidecar = (
 	paths: string[],
-	entryFor: (file: string, i: number) => unknown = () => sidecarEntry(),
+	entryFor: (file: string, i: number) => unknown = () => buildSidecarEntry(),
 ): Record<string, unknown> =>
 	Object.fromEntries(paths.map((p, i) => [p, entryFor(p, i)]));
 

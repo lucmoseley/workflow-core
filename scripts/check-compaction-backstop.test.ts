@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { page, stubGhRoutes } from "./lib/gh-stub";
+import { buildPage, stubGhRoutes } from "./lib/gh-stub";
 import { defineTemplate } from "./lib/git-fixture";
 import { runInProcess } from "./lib/run-in-process";
 
@@ -61,14 +61,14 @@ const buildRoutesFor = (
 	comments: Record<number, object[]>,
 	subs: object[],
 ) => ({
-	"repos/{owner}/{repo}/issues?state=closed*": page("issuesPage", closed),
+	"repos/{owner}/{repo}/issues?state=closed*": buildPage("issuesPage", closed),
 	...Object.fromEntries(
 		Object.entries(comments).map(([n, rows]) => [
 			`repos/{owner}/{repo}/issues/${n}/comments*`,
-			page("commentsPage", rows),
+			buildPage("commentsPage", rows),
 		]),
 	),
-	[`repos/{owner}/{repo}/issues/${SPEC}/sub_issues*`]: page(
+	[`repos/{owner}/{repo}/issues/${SPEC}/sub_issues*`]: buildPage(
 		"subIssuesPage",
 		subs,
 	),

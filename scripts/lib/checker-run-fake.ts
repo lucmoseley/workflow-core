@@ -1,6 +1,6 @@
 import type { CheckerRun } from "./checker-run.js";
 
-const frame = (checker: string, outcome: string, summary: string) => ({
+const buildFrame = (checker: string, outcome: string, summary: string) => ({
 	checker,
 	outcome,
 	exit: 0,
@@ -12,7 +12,7 @@ const frame = (checker: string, outcome: string, summary: string) => ({
 });
 
 const PRIMITIVES_ENVELOPE = {
-	...frame(
+	...buildFrame(
 		"primitives",
 		"OK",
 		"primitives: 3 enforced, 0 open breaches, 0 gaps",
@@ -22,7 +22,7 @@ const PRIMITIVES_ENVELOPE = {
 };
 
 const IDLE_ENVELOPE = {
-	...frame(
+	...buildFrame(
 		"idle-efforts",
 		"WARN",
 		"The refill loop is not running, so it serves no tracker.",
@@ -32,14 +32,14 @@ const IDLE_ENVELOPE = {
 	damaged: [] as string[],
 };
 
-const WSL_SKIP_ENVELOPE = frame(
+const WSL_SKIP_ENVELOPE = buildFrame(
 	"wsl-currency",
 	"SKIP",
 	"SKIP: the kernel release carries no `microsoft`, so this is not WSL.",
 );
 
 export const WSL_UNREAD_ENVELOPE = {
-	...frame("wsl-currency", "WARN", "WSL currency not read"),
+	...buildFrame("wsl-currency", "WARN", "WSL currency not read"),
 	state: "UNREAD",
 	lines: ["WSL currency not read", "the latest release: "],
 };
@@ -50,7 +50,7 @@ export const CHECKER_ENVELOPES: Record<string, object> = {
 	"check-wsl-currency.js": WSL_SKIP_ENVELOPE,
 };
 
-const printedRun = (envelope: object): CheckerRun => ({
+const buildPrintedRun = (envelope: object): CheckerRun => ({
 	error: null,
 	stdout: `${JSON.stringify(envelope, null, 2)}\n`,
 	status: 0,
@@ -60,7 +60,7 @@ export function checkerFake(envelopes: Record<string, object> = {}) {
 	const runOf = (script: string): CheckerRun => {
 		const envelope = envelopes[script] ?? CHECKER_ENVELOPES[script];
 		if (!envelope) throw new Error(`checker fake: no envelope for ${script}`);
-		return printedRun(envelope);
+		return buildPrintedRun(envelope);
 	};
 	return {
 		runChecker: (script: string) => runOf(script),

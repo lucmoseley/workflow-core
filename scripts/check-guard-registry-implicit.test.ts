@@ -8,8 +8,8 @@ import {
 	ACTING_ROW,
 	ANCHORS,
 	build,
+	buildImplicitRows,
 	IMPLICIT_MANIFEST,
-	implicitRows,
 	type Result,
 	region,
 	removeTemps,
@@ -24,7 +24,7 @@ afterEach(removeTemps);
 describe("implicit behaviours — the second assertion (mantahostels#1261)", () => {
 	const script = "#!/bin/sh\n# Does a thing.\nexit 0\n";
 	const rowFor = (rel: string, row: Record<string, string> = ACTING_ROW) =>
-		implicitRows({ [rel]: row });
+		buildImplicitRows({ [rel]: row });
 
 	function wiredAt(event: string, ...scripts: string[]): string {
 		return JSON.stringify({
@@ -75,7 +75,7 @@ describe("implicit behaviours — the second assertion (mantahostels#1261)", () 
 			claude: rules,
 			files: {
 				"scripts/post-write.sh": script,
-				...implicitRows({ "scripts/post-write.sh": {} }),
+				...buildImplicitRows({ "scripts/post-write.sh": {} }),
 				[SELF_PLUGIN_HOOKS]: wiredAt("PostToolUse", "scripts/post-write.sh"),
 			},
 		});
@@ -372,7 +372,7 @@ describe("implicit behaviours — the second assertion (mantahostels#1261)", () 
 				".husky/post-commit": script,
 				".husky/pre-push": script,
 				".husky/post-merge": script,
-				...implicitRows({
+				...buildImplicitRows({
 					".husky/post-commit": ACTING_ROW,
 					".husky/pre-push": ACTING_ROW,
 					".husky/post-merge": ACTING_ROW,
@@ -401,7 +401,7 @@ describe("implicit behaviours — the second assertion (mantahostels#1261)", () 
 				"scripts/vitest-tree-watch.ts": script,
 				"scripts/vitest-pass-reporter.ts": script,
 				"scripts/vitest-retired.ts": script,
-				...implicitRows({
+				...buildImplicitRows({
 					"scripts/vitest-tree-watch.ts": ACTING_ROW,
 					"scripts/vitest-pass-reporter.ts": ACTING_ROW,
 				}),
@@ -534,7 +534,7 @@ describe("implicit behaviours — the second assertion (mantahostels#1261)", () 
 describe("implicit behaviours share the guards' anchor sidecar (mantahostels#1261)", () => {
 	const rules = region("- A rule. **Unenforceable**: nothing can check it.");
 	const script = "#!/bin/sh\nexit 0\n";
-	const rows = implicitRows({
+	const rows = buildImplicitRows({
 		"scripts/act.sh": {
 			...ACTING_ROW,
 			IMPLICIT: "does a thing to a session that never asked.",
@@ -665,7 +665,7 @@ describe("the roster names what the wiring reached (mantahostels#1261)", () => {
 			files: {
 				"scripts/act.sh": "#!/bin/sh\nexit 0\n",
 				...(annotated
-					? implicitRows({
+					? buildImplicitRows({
 							"scripts/act.sh": {
 								IMPLICIT: "sweeps every session's expired markers.",
 								JUSTIFIED: "fail-safe — an unswept store grows without bound.",

@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { treePorts } from "./guard-host-ports.js";
-import { treePortsFake } from "./tree-ports-fake";
+import { fakeTreePorts } from "./tree-ports-fake";
 
 let dir: string;
 
@@ -22,7 +22,7 @@ describe("a tree's read and repoRel, the host's and the fake's alike", () => {
 		[
 			"the fake's",
 			() =>
-				treePortsFake({
+				fakeTreePorts({
 					"a.md": "x",
 					sub: new Error("EISDIR: illegal operation on a directory"),
 				}),
@@ -36,7 +36,7 @@ describe("a tree's read and repoRel, the host's and the fake's alike", () => {
 
 	it.each([
 		["the host's", () => treePorts(dir)],
-		["the fake's", () => treePortsFake({})],
+		["the fake's", () => fakeTreePorts({})],
 	])(
 		"%s repoRel gives a path under the root relative, and null outside it or for a relative path",
 		(_, tree) => {
