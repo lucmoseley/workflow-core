@@ -1,6 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const { FIELD, parseStatFields, readAncestorsOf } = require("./proc-stat.js");
+const { FIELD, readAncestorsOf, readStatFields } = require("./proc-stat.js");
 const { readText } = require("./file-read.js");
 const { trimEndRun } = require("./trim-run.js");
 
@@ -16,9 +16,8 @@ const USER_HZ = 100;
 const parseCmdline = (cmdline) =>
 	trimEndRun(cmdline, "\0").split("\0").filter(Boolean);
 
-/** @param {string} stat */
-function parseStat(stat) {
-	const fields = parseStatFields(stat);
+/** @param {string[] | null} fields */
+function parseStat(fields) {
 	const state = fields?.[FIELD.state];
 	const ppid = Number(fields?.[FIELD.ppid]);
 	const pgid = Number(fields?.[FIELD.pgrp]);
@@ -48,22 +47,14 @@ function readProcTable(root) {
 	for (const entry of entries) {
 		if (!/^\d+$/.test(entry)) continue;
 		listed++;
-		let stat;
-		let cmdline;
-		try {
-			stat = fs.readFileSync(path.join(root, entry, "stat"), "utf8");
-			cmdline = fs.readFileSync(path.join(root, entry, "cmdline"), "utf8");
-		} catch {
-			unreadable++;
-			continue;
-		}
-		const parsed = parseStat(stat);
-		if (!parsed) {
+		const parsed = parseStat(readStatFields(entry, root));
+		const cmdline = readText(path.join(root, entry, "cmdline"));
+		if (!parsed || cmdline.state !== "read") {
 			unreadable++;
 			continue;
 		}
 		if (parsed.state === "Z" || parsed.state === "X") continue;
-		const argv = parseCmdline(cmdline);
+		const argv = parseCmdline(cmdline.data);
 		if (argv.length === 0) continue;
 		const pid = Number(entry);
 		const { ppid, pgid, startTicks } = parsed;
@@ -77,9 +68,7 @@ function readProcTable(root) {
  * @param {number} pid
  */
 function readStartTicks(root, pid) {
-	const read = readText(path.join(root, String(pid), "stat"));
-	if (read.state !== "read") return null;
-	const parsed = parseStat(read.data);
+	const parsed = parseStat(readStatFields(pid, root));
 	return parsed && parsed.state !== "Z" ? parsed.startTicks : null;
 }
 

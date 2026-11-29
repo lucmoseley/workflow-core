@@ -1,5 +1,5 @@
-const fs = require("node:fs");
 const path = require("node:path");
+const { readText } = require("./file-read.js");
 const { procRoot } = require("./proc-root.js");
 
 /**
@@ -8,15 +8,11 @@ const { procRoot } = require("./proc-root.js");
  * @returns {{ ok: false } | { ok: true, env: Record<string, string> }}
  */
 function readEnviron(pid, proc = procRoot()) {
-	let environ;
-	try {
-		environ = fs.readFileSync(path.join(proc, String(pid), "environ"), "utf8");
-	} catch {
-		return { ok: false };
-	}
+	const read = readText(path.join(proc, String(pid), "environ"));
+	if (read.state !== "read") return { ok: false };
 	/** @type {Record<string, string>} */
 	const env = {};
-	for (const entry of environ.split("\0")) {
+	for (const entry of read.data.split("\0")) {
 		const eq = entry.indexOf("=");
 		if (eq <= 0) continue;
 		const key = entry.slice(0, eq);
