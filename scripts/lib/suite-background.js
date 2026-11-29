@@ -8,11 +8,14 @@ const {
 const {
 	BASH_SPACE,
 	asWritten,
-	isArgumentTail,
+	chainCommand,
+	joinPlaces,
 	maskQuotes,
 	parseCommand,
 	placeSegments,
 	quotedSubstitutions,
+	substitutionChains,
+	unwrap,
 	walkCommands,
 } = require("./shell-parse.js");
 const {
@@ -360,8 +363,16 @@ const PARENT_SNAPSHOT_OVERRUN = `keep working on independent work; with none lef
 const TIMED_TEXT = `This suite is WRAPPED IN A SHELL \`timeout\`, which kills it with no result and no pass/fail marker when the clock runs out — and the clock counts time spent waiting in the \`--queue\` too. The Bash tool's own timeout does not kill it: an overrun is moved to the background and notifies, and you ${WAIT_SLOT} If guard-suite-concurrency refuses the re-issue, take its corrected command. A run naming its own test files is not refused. Genuinely need the shell timeout? Prefix the command with \`WFC_SUITE_TIMEOUT=1\`.`;
 
 /**
+ * @typedef {object} Judged
+ * @property {string} segment
+ * @property {string[]} words
+ * @property {number[]} starts
+ * @property {string[]} leading
+ * @property {() => [import("./shell-words.js").Unwrapped, ...import("./shell-words.js").Unwrapped[]]} runs
+ * @property {number[]} members
+ * @property {(start: number) => { segIdx: number, before: string }} at
  * @typedef {object} Timed
- * @property {number} segIdx
+ * @property {number[]} members
  * @property {string} to
  * @property {number[]} dropped
  * @property {Map<number, string>} respanned
@@ -384,7 +395,12 @@ const TIMED_TEXT = `This suite is WRAPPED IN A SHELL \`timeout\`, which kills it
  * @param {import("./suite-launch.js").LaunchPorts} launchPorts
  */
 function readLaunches(parsed, ctx, launchPorts) {
-	const { spans } = parsed;
+	const { spans, chains, covers } = substitutionChains(parsed);
+	/** @param {string} w */
+	const holdsSubstitution = (w) =>
+		spanIndicesIn(w).some((i) => i >= parsed.spans.length);
+	/** @param {string} w */
+	const spansIn = (w) => spanIndicesIn(w).flatMap((i) => covers.get(i) ?? [i]);
 	/** @param {string} w */
 	const typed = (w) => typedWord(w, spans);
 	let foundSuite = false;
@@ -400,7 +416,7 @@ function readLaunches(parsed, ctx, launchPorts) {
 	/** @type {Detacher[]} */
 	const detachers = [];
 	/**
-	 * @param {import("./shell-parse.js").Command} cmd
+	 * @param {Judged} cmd
 	 * @param {{ run: import("./shell-words.js").Unwrapped }[]} launches
 	 * @param {ScriptRead[]} scriptReads
 	 */
@@ -420,9 +436,10 @@ function readLaunches(parsed, ctx, launchPorts) {
 		for (const at of ats) {
 			const start = cmd.starts[at];
 			if (start === undefined) continue;
+			const { segIdx, before } = cmd.at(start);
 			detachers.push({
-				segIdx: cmd.segIdx,
-				from: asWritten(cmd.segment.slice(0, start), spans).length,
+				segIdx,
+				from: asWritten(before, spans).length,
 				word: asWritten(cmd.words[at] ?? "", spans),
 			});
 		}
@@ -441,7 +458,7 @@ function readLaunches(parsed, ctx, launchPorts) {
 		return launch;
 	};
 	/**
-	 * @param {import("./shell-parse.js").Command} cmd
+	 * @param {Judged} cmd
 	 * @param {import("./shell-words.js").Unwrapped} first
 	 * @param {import("./suite-launch.js").Launch} launch
 	 */
@@ -457,7 +474,7 @@ function readLaunches(parsed, ctx, launchPorts) {
 			.filter(([w = ""]) => afterSlash(literal(w, spans).text) === "timeout");
 	};
 	/**
-	 * @param {import("./shell-parse.js").Command} cmd
+	 * @param {Judged} cmd
 	 * @param {ScriptRun} script
 	 * @returns {ScriptRead}
 	 */
@@ -490,7 +507,7 @@ function readLaunches(parsed, ctx, launchPorts) {
 		};
 	};
 	/**
-	 * @param {import("./shell-parse.js").Command} cmd
+	 * @param {Judged} cmd
 	 * @param {ScriptRead} script
 	 * @returns {ScriptFix | null}
 	 */
@@ -520,7 +537,7 @@ function readLaunches(parsed, ctx, launchPorts) {
 		return null;
 	};
 	/**
-	 * @param {import("./shell-parse.js").Command} cmd
+	 * @param {Judged} cmd
 	 * @param {string[][]} timeouts
 	 * @param {ScriptFix[]} fixes
 	 */
@@ -540,7 +557,7 @@ function readLaunches(parsed, ctx, launchPorts) {
 				return false;
 			}
 			segment = swapped;
-			dropped.push(...gone.flatMap(spanIndicesIn));
+			dropped.push(...gone.flatMap(spansIn));
 			return true;
 		};
 		if (timeouts.length > 0)
@@ -555,37 +572,119 @@ function readLaunches(parsed, ctx, launchPorts) {
 			)
 				requoted.push(fix.body);
 		timed.push({
-			segIdx: cmd.segIdx,
+			members: cmd.members,
 			to: asWritten(segment, spans),
 			dropped,
 			respanned,
 		});
 	};
+	/** @param {Judged} cmd */
+	const judge = (cmd) => {
+		const [first, ...later] = cmd.runs();
+		/** @type {{ run: import("./shell-words.js").Unwrapped, launch: import("./suite-launch.js").Launch }[]} */
+		const launches = [];
+		for (const run of first.words.length === 0 ? later : [first, ...later]) {
+			const launch = noteLaunch(cmd.leading, run);
+			if (launch) launches.push({ run, launch });
+		}
+		const scriptRuns = distinctScripts(launches.map(({ run }) => run)).map(
+			(script) => readScript(cmd, script),
+		);
+		for (const { source } of scriptRuns) scripts.push(source);
+		noteDetachers(cmd, launches, scriptRuns);
+		const [timeouts = []] = launches
+			.map(({ run, launch }) => typedTimeouts(cmd, run, launch))
+			.filter((t) => t.length > 0);
+		const fixes = scriptRuns.flatMap((script) => {
+			const fix = buildScriptFix(cmd, script);
+			return fix ? [fix] : [];
+		});
+		if (timeouts.length > 0 || fixes.length > 0)
+			noteTimed(cmd, timeouts, fixes);
+		judgeAfterSubstitution(cmd, first);
+	};
+	/**
+	 * @param {Judged} cmd
+	 * @param {import("./shell-words.js").Unwrapped} first
+	 */
+	const judgeAfterSubstitution = (cmd, first) => {
+		const [named] = first.words;
+		const at = cmd.words.length - first.words.length;
+		if (named === undefined || cmd.words[at] !== named) return;
+		if (!holdsSubstitution(named)) return;
+		const rest = cmd.words.slice(at + 1);
+		if (timesUnknownLaunch(cmd, first, rest)) {
+			ctx.log(
+				"a shell timeout wraps a substitution standing as the command word, so the launch's words are not known — the deny re-issues the command as typed",
+			);
+			snapshot = false;
+			timed.push({
+				members: cmd.members,
+				to: asWritten(cmd.segment, spans),
+				dropped: [],
+				respanned: new Map(),
+			});
+		}
+		judge({
+			...cmd,
+			words: rest,
+			starts: cmd.starts.slice(at + 1),
+			runs: () => unwrap(rest, spans),
+		});
+	};
+	/**
+	 * @param {Judged} cmd
+	 * @param {import("./shell-words.js").Unwrapped} first
+	 * @param {string[]} rest
+	 */
+	const timesUnknownLaunch = (cmd, { wrapperWords, typedWrappers }, rest) =>
+		!carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, wrapperWords) &&
+		typedWrappers.some(
+			([w]) =>
+				w !== undefined &&
+				afterSlash(literal(cmd.words[w] ?? "", spans).text) === "timeout",
+		) &&
+		["npm", "node"].some((head) => {
+			const words = [head, ...rest];
+			const launch = suiteLaunchKind(words.map(typed), launchPorts);
+			return launch !== null && isUnbounded(launch, words, spans);
+		});
+	/** @type {Set<import("./shell-parse.js").SubstitutionChain>} */
+	const judged = new Set();
 	walkCommands(
 		parsed,
-		(cmd) => {
-			if (isArgumentTail(parsed, cmd.segIdx)) return;
-			const [first, ...later] = cmd.runs();
-			/** @type {{ run: import("./shell-words.js").Unwrapped, launch: import("./suite-launch.js").Launch }[]} */
-			const launches = [];
-			for (const run of first.words.length === 0 ? later : [first, ...later]) {
-				const launch = noteLaunch(cmd.leading, run);
-				if (launch) launches.push({ run, launch });
+		(walked) => {
+			const chain = chains.get(walked.segIdx);
+			if (chain === undefined) {
+				judge({
+					...walked,
+					members: [walked.segIdx],
+					at: (start) => ({
+						segIdx: walked.segIdx,
+						before: walked.segment.slice(0, start),
+					}),
+				});
+				return;
 			}
-			const scriptRuns = distinctScripts(launches.map(({ run }) => run)).map(
-				(script) => readScript(cmd, script),
-			);
-			for (const { source } of scriptRuns) scripts.push(source);
-			noteDetachers(cmd, launches, scriptRuns);
-			const [timeouts = []] = launches
-				.map(({ run, launch }) => typedTimeouts(cmd, run, launch))
-				.filter((t) => t.length > 0);
-			const fixes = scriptRuns.flatMap((script) => {
-				const fix = buildScriptFix(cmd, script);
-				return fix ? [fix] : [];
-			});
-			if (timeouts.length > 0 || fixes.length > 0)
-				noteTimed(cmd, timeouts, fixes);
+			if (judged.has(chain)) return;
+			judged.add(chain);
+			const cmd = chainCommand(chain, spans);
+			if (cmd)
+				judge({
+					...cmd,
+					members: chain.members,
+					at: (start) => {
+						const k = chain.bounds.findLastIndex((b) => b <= start);
+						const segIdx = chain.members[k] ?? walked.segIdx;
+						return {
+							segIdx,
+							before: (parsed.segments[segIdx] ?? "").slice(
+								0,
+								start - (chain.bounds[k] ?? 0),
+							),
+						};
+					},
+				});
 		},
 		ctx,
 	);
@@ -759,7 +858,7 @@ function applyTimed({ text, parsed }, timed, { respanned }, ctx) {
 	let fix = text;
 	let end = text.length;
 	for (const edit of timed
-		.map((t) => placedEdit(text, places[t.segIdx] ?? null, t.to))
+		.map((t) => placedEdit(text, joinPlaces(places, t.members), t.to))
 		.sort((x, y) => (y?.from ?? -1) - (x?.from ?? -1))) {
 		if (edit === null || edit.to > end) {
 			ctx.log(

@@ -29,6 +29,8 @@ const run = (command: string, background?: boolean) =>
 		{ root: dir },
 	).output;
 
+const DEFAULTED = `$${"{"}y:-$(a)}`;
+
 const FIX_OPENER =
 	/^Run instead, in the foreground with the Bash tool's `timeout: (30000|600000)`: /;
 
@@ -744,6 +746,62 @@ describe("lib/suite-background.js", () => {
 				command,
 			).toBe(fix);
 		expect(run("echo $((1+2)) timeout 590 npm run test")).toBeNull();
+	});
+
+	it("reads a timed launch a substitution splits as one command, the substitution one word (#5917)", () => {
+		for (const [command, fix] of [
+			["timeout $(echo 590) npm run test", "npm run test"],
+			["timeout $((60*10)) npm run test", "npm run test"],
+			["timeout `echo 590` npm run test", "npm run test"],
+			[
+				'timeout $(echo "590") npm run test; timeout 5 npm test',
+				"npm run test; npm test",
+			],
+			["x=$(a)b timeout 590 npm run test", "x=$(a)b npm run test"],
+			[
+				`x=${DEFAULTED} timeout 590 npm run test`,
+				`x=${DEFAULTED} npm run test`,
+			],
+			['x=$(a)"$(b)" timeout 590 npm run test', 'x=$(a)"$(b)" npm run test'],
+			[
+				"timeout $(echo 590) npm run test $(echo --queue)",
+				"npm run test $(echo --queue)",
+			],
+			["x=$(a)b nohup npm run test", "x=$(a)b npm run test"],
+		])
+			expect(
+				readDenyReason(command).split("\n")[0].replace(FIX_OPENER, ""),
+				command,
+			).toBe(fix);
+	});
+
+	it("re-issues as typed, and logs it, a timeout whose command word is a substitution (#5917)", () => {
+		for (const command of [
+			"timeout 590 $(echo npm) run test",
+			"timeout 590 `which node` scripts/run-vitest.js",
+		]) {
+			const { output, logs } = runCore(
+				"guard-suite-background",
+				toolCall("Bash", { command }),
+				{ root: dir },
+			);
+			expect(output?.permissionDecision, command).toBe("deny");
+			expect(logs, command).toContain(
+				"a shell timeout wraps a substitution standing as the command word, so the launch's words are not known — the deny re-issues the command as typed",
+			);
+			expect(
+				output?.permissionDecisionReason
+					?.split("\n")[0]
+					.replace(FIX_OPENER, ""),
+				command,
+			).toBe(command);
+		}
+		for (const command of [
+			"timeout 5 $(which curl) example.com",
+			"timeout 590 $(echo npm) run test -- scripts/a.test.ts",
+			"WFC_SUITE_TIMEOUT=1 timeout 590 $(echo npm) run test",
+		])
+			expect(run(command), command).toBeNull();
 	});
 
 	it("strips a timeout whole when a flag value is quoted, and reads a script launch's wrappers from the walk (#5867)", () => {
