@@ -138,12 +138,21 @@ describe("readQueuedCitations (#5965)", () => {
 		]);
 	});
 
-	it("answers not-ok where the remote cannot be read", () => {
+	it("answers not-ok on git's fatal line alone where the remote cannot be read (#5966)", () => {
 		gitIn(reader, "remote", "set-url", "origin", path.join(base, "gone.git"));
 		const r = readQueuedCitations(reader);
 		expect(r.ok).toBe(false);
 		expect(r.why).toMatch(/^fatal: .*gone\.git/);
 		expect(r.why).not.toContain("\n");
+	});
+
+	it("names git's fatal line past a warning it printed first (#5966)", () => {
+		const r = readQueuedCitations(reader, () => {
+			throw Object.assign(new Error("Command failed: git ls-remote"), {
+				stderr: "warning: redirecting to https://x/\nfatal: no route\n",
+			});
+		});
+		expect(r).toEqual({ ok: false, why: "fatal: no route" });
 	});
 });
 

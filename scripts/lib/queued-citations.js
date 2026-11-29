@@ -117,8 +117,11 @@ const liveGit = (root) => (args) =>
  */
 const firstErrLine = (e) => {
 	const err = caught(e);
-	const said = err.stderr?.trim();
-	return (said || err.message).split("\n")[0] ?? "";
+	const text = err.stderr?.trim() || err.message;
+	const fatal = text.match(/^(?:fatal|error): .*$/m);
+	if (fatal) return fatal[0];
+	const nl = text.indexOf("\n");
+	return nl === -1 ? text : text.slice(0, nl);
 };
 
 /**

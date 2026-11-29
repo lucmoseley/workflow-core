@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -483,8 +483,8 @@ export function installPickNextHarness() {
 		);
 		spawnSync("git", ["init", "-q"], { cwd: repoTemplate });
 		repoOrigin = fs.mkdtempSync(path.join(os.tmpdir(), "pick-next-origin-"));
-		spawnSync("git", ["init", "-q", "--bare"], { cwd: repoOrigin });
-		spawnSync("git", ["remote", "add", "origin", repoOrigin], {
+		execFileSync("git", ["init", "-q", "--bare"], { cwd: repoOrigin });
+		execFileSync("git", ["remote", "add", "origin", repoOrigin], {
 			cwd: repoTemplate,
 		});
 	});
