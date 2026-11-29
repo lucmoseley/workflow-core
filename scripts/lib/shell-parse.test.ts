@@ -1295,6 +1295,8 @@ describe("Command.writeTargets — every write spelling the guard tier reads (#1
 		["git checkout f", ""],
 		["rm -f -- -x", "delete -x /start/-x\n"],
 		["git mv a b", "delete a /start/a\ndelete b /start/b\n"],
+		["tee $'a\\nb'", "write a\nb /start/a\nb\n"],
+		["tee 'a\nb'", "write a\nb /start/a\nb\n"],
 	])("reads %s as its write and delete targets", (command, expected) => {
 		expect(targets(command)).toBe(expected);
 	});
