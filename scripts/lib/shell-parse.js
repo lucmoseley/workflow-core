@@ -401,7 +401,7 @@ function skipExec(words, start) {
 function normAbs(p) {
 	/** @type {string[]} */
 	const out = [];
-	for (const part of (p.split("\n")[0] ?? "").split("/")) {
+	for (const part of p.split("/")) {
 		if (part === "" || part === ".") continue;
 		if (part === "..") out.pop();
 		else out.push(part);

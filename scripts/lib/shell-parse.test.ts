@@ -1304,6 +1304,18 @@ describe("Command.writeTargets — every write spelling the guard tier reads (#1
 	});
 
 	it.each([
+		["tee $'a\\nb'", "/start/a\nb"],
+		["tee 'a\nb'", "/start/a\nb"],
+		["cd 'd\ne' && tee f", "/start/d\ne/f"],
+	])(
+		"keeps %s's target whole across its newline, as tee -a o p keeps each of its own (#5964)",
+		(command, path) => {
+			const rows = walkMap(command, (c) => c.writeTargets()).flat();
+			expect(rows.map((r) => r.path)).toEqual([path]);
+		},
+	);
+
+	it.each([
 		["perl $'-pi' -e 1 f", "write f /start/f\n"],
 		["sed $'-i' s/a/b/ f", "write f /start/f\n"],
 		["sed '-i' s/a/b/ f", "write f /start/f\n"],
