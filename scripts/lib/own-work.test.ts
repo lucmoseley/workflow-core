@@ -55,7 +55,7 @@ function range() {
 	return { dir, base, mine, theirs, loose, theirsToo };
 }
 
-function ledgerOf(ledgers: Record<string, string[] | null>) {
+function buildLedgerOf(ledgers: Record<string, string[] | null>) {
 	return {
 		ledgerRoot: () => "/main",
 		readCommitsBy: (id: string) => (id in ledgers ? ledgers[id] : []),
@@ -74,7 +74,7 @@ describe("readOwnPaths' neighbour commits, #1154's rule", () => {
 		const r = range();
 		const own = readOwnPaths(r.dir, r.base, {
 			sessionId: "me",
-			ledger: ledgerOf({ me: [r.mine], them: [r.theirs, r.mine] }),
+			ledger: buildLedgerOf({ me: [r.mine], them: [r.theirs, r.mine] }),
 		});
 		expect(own.dropped).toEqual([r.theirs]);
 		expect(own.kept).toContain(r.mine);
@@ -82,7 +82,7 @@ describe("readOwnPaths' neighbour commits, #1154's rule", () => {
 
 	it("cannot tell with no main worktree, or a ledger whose owners will not read", () => {
 		const r = range();
-		const ledger = ledgerOf({ me: [], them: [r.theirs] });
+		const ledger = buildLedgerOf({ me: [], them: [r.theirs] });
 		const at = (over: object) =>
 			readOwnPaths(r.dir, r.base, {
 				sessionId: "me",
@@ -103,7 +103,7 @@ describe("readOwnPaths' neighbour commits, #1154's rule", () => {
 describe("readOwnPaths, the bare run's own-work path set (#1216)", () => {
 	it("leaves out the paths only a neighbour's commit touched, and keeps unledgered and shared ones", () => {
 		const r = range();
-		const ledger = ledgerOf({
+		const ledger = buildLedgerOf({
 			me: [r.mine],
 			them: [r.theirs, r.theirsToo],
 		});
@@ -118,7 +118,7 @@ describe("readOwnPaths, the bare run's own-work path set (#1216)", () => {
 		fs.writeFileSync(path.join(r.dir, "theirs.js"), "dirty\n");
 		const own = readOwnPaths(r.dir, r.base, {
 			sessionId: "me",
-			ledger: ledgerOf({ me: [r.mine], them: [r.theirs, r.theirsToo] }),
+			ledger: buildLedgerOf({ me: [r.mine], them: [r.theirs, r.theirsToo] }),
 		});
 		expect(own.paths).toContain("theirs.js");
 	});
@@ -129,7 +129,7 @@ describe("readOwnPaths, the bare run's own-work path set (#1216)", () => {
 		fs.writeFileSync(path.join(r.dir, "mine.js"), "0\n");
 		const own = readOwnPaths(r.dir, r.base, {
 			sessionId: "me",
-			ledger: ledgerOf({ me: [r.mine], them: [r.theirs, r.theirsToo] }),
+			ledger: buildLedgerOf({ me: [r.mine], them: [r.theirs, r.theirsToo] }),
 			tip: r.loose,
 		});
 		expect(own.paths).toEqual(["loose.js", "mine.js", "shared.js"]);
@@ -141,7 +141,7 @@ describe("readOwnPaths, the bare run's own-work path set (#1216)", () => {
 		const back = commit(r.dir, { "reverted.js": "0\n" });
 		const own = readOwnPaths(r.dir, r.base, {
 			sessionId: "me",
-			ledger: ledgerOf({ me: [r.mine, back], them: [r.theirs] }),
+			ledger: buildLedgerOf({ me: [r.mine, back], them: [r.theirs] }),
 		});
 		expect(own.paths).not.toContain("reverted.js");
 	});
@@ -150,7 +150,7 @@ describe("readOwnPaths, the bare run's own-work path set (#1216)", () => {
 		const r = range();
 		const own = readOwnPaths(r.dir, r.base, {
 			sessionId: "me",
-			ledger: ledgerOf({ me: [r.mine] }),
+			ledger: buildLedgerOf({ me: [r.mine] }),
 		});
 		expect(own.dropped).toEqual([]);
 		expect(own.paths).toEqual(
@@ -160,12 +160,12 @@ describe("readOwnPaths, the bare run's own-work path set (#1216)", () => {
 
 	it("cannot say with no session id, an unreadable ledger, or a range git will not read", () => {
 		const r = range();
-		const ledger = ledgerOf({ me: [r.mine], them: [r.theirs] });
+		const ledger = buildLedgerOf({ me: [r.mine], them: [r.theirs] });
 		expect(readOwnPaths(r.dir, r.base, { sessionId: "", ledger })).toBeNull();
 		expect(
 			readOwnPaths(r.dir, r.base, {
 				sessionId: "me",
-				ledger: ledgerOf({ me: null }),
+				ledger: buildLedgerOf({ me: null }),
 			}),
 		).toBeNull();
 		expect(
@@ -179,7 +179,7 @@ describe("readOwnPaths byPatch, a review marker's newer base= (#3108)", () => {
 		const r = range();
 		const own = readOwnPaths(r.dir, r.base, {
 			sessionId: "me",
-			ledger: ledgerOf({ me: [r.mine], them: [r.theirs, r.theirsToo] }),
+			ledger: buildLedgerOf({ me: [r.mine], them: [r.theirs, r.theirsToo] }),
 			tip: r.theirsToo,
 			byPatch: true,
 		});
@@ -193,7 +193,10 @@ describe("readOwnPaths byPatch, a review marker's newer base= (#3108)", () => {
 		const before = commit(r.dir, { "loose.js": "1\n" });
 		const own = readOwnPaths(r.dir, r.base, {
 			sessionId: "me",
-			ledger: ledgerOf({ me: [r.mine, before], them: [r.theirs, r.theirsToo] }),
+			ledger: buildLedgerOf({
+				me: [r.mine, before],
+				them: [r.theirs, r.theirsToo],
+			}),
 			tip: r.theirsToo,
 			byPatch: true,
 		});
@@ -215,7 +218,7 @@ describe("readOwnPaths byPatch, a review marker's newer base= (#3108)", () => {
 		const rebased = git(r.dir, "rev-parse", "HEAD");
 		const own = readOwnPaths(r.dir, near, {
 			sessionId: "me",
-			ledger: ledgerOf({ me: [before] }),
+			ledger: buildLedgerOf({ me: [before] }),
 			tip: rebased,
 			byPatch: true,
 		});
@@ -231,7 +234,7 @@ describe("readOwnPaths byPatch, a review marker's newer base= (#3108)", () => {
 		expect(
 			readOwnPaths(r.dir, r.base, {
 				sessionId: "me",
-				ledger: ledgerOf({ me: [r.mine] }),
+				ledger: buildLedgerOf({ me: [r.mine] }),
 				tip: r.theirsToo,
 				byPatch: true,
 				execFn,

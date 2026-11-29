@@ -40,13 +40,13 @@ beforeEach(() => {
 		path.join(dir, ".claude", "workflow-core.json"),
 		JSON.stringify({ tracker: "o/here" }),
 	);
-	serve({ r0: { n31: issue([POSTED]) } });
+	serve({ r0: { n31: buildIssue([POSTED]) } });
 });
 afterEach(() => {
 	fs.rmSync(dir, { recursive: true, force: true });
 });
 
-function issue(comments: unknown[]) {
+function buildIssue(comments: unknown[]) {
 	return { __typename: "Issue", state: "OPEN", comments: { nodes: comments } };
 }
 
@@ -176,7 +176,7 @@ describe("a round posted on an issue this session claims", () => {
 	});
 
 	it("leaves the marker unwritten where the label write fails", () => {
-		serve({ r0: { n31: issue([POSTED]) } }, true);
+		serve({ r0: { n31: buildIssue([POSTED]) } }, true);
 		claim(31);
 		run(NEEDS_INPUT);
 		expect(readEdits()).toHaveLength(1);
@@ -211,14 +211,14 @@ describe("any other ending", () => {
 	});
 
 	it("parks nothing where no cited issue holds the round", () => {
-		serve({ r0: { n31: issue([]) } });
+		serve({ r0: { n31: buildIssue([]) } });
 		claim(31);
 		run(NEEDS_INPUT);
 		expect(readEdits()).toEqual([]);
 	});
 
 	it("parks nothing where the round comment carries no hand-off", () => {
-		serve({ r0: { n31: issue([{ ...POSTED, body: ROUND }]) } });
+		serve({ r0: { n31: buildIssue([{ ...POSTED, body: ROUND }]) } });
 		claim(31);
 		run(NEEDS_INPUT);
 		expect(readEdits()).toEqual([]);

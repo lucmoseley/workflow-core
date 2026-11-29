@@ -15,7 +15,7 @@ const {
 
 const AT = { uuid: "u1", timestamp: "2026-08-20T10:00:00.000Z" };
 
-const skillCall = (skill: string) => ({
+const buildSkillCall = (skill: string) => ({
 	type: "assistant",
 	...AT,
 	message: {
@@ -40,7 +40,7 @@ const buildUserText = (text: string) => ({
 
 describe("what counts as an invocation", () => {
 	it("counts a Skill tool call, by the skill it names", () => {
-		const uses = recordUses(skillCall("concision-pass"));
+		const uses = recordUses(buildSkillCall("concision-pass"));
 		expect(uses).toEqual([
 			expect.objectContaining({
 				kind: "skill",
@@ -52,7 +52,7 @@ describe("what counts as an invocation", () => {
 	});
 
 	it("counts a plugin's copy under the bare skill name", () => {
-		expect(recordUses(skillCall("plugin:tdd"))[0]).toEqual(
+		expect(recordUses(buildSkillCall("plugin:tdd"))[0]).toEqual(
 			expect.objectContaining({ name: "tdd" }),
 		);
 	});

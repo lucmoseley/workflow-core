@@ -40,7 +40,7 @@ describe("clear-rule-latch.sh", () => {
 		return name;
 	};
 
-	const env = (projectDir: string) => ({
+	const buildEnv = (projectDir: string) => ({
 		...process.env,
 		CLAUDE_PROJECT_DIR: projectDir,
 		CLAUDE_CONFIG_DIR: path.join(base, "config"),
@@ -50,7 +50,7 @@ describe("clear-rule-latch.sh", () => {
 		spawnSync(HOOK, [], {
 			input: payload,
 			encoding: "utf8",
-			env: env(projectDir),
+			env: buildEnv(projectDir),
 		});
 
 	const readMarkerNames = () =>
@@ -120,7 +120,7 @@ describe("clear-rule-latch.sh", () => {
 		const readLatchPath = (projectDir: string) =>
 			spawnSync("node", ["-e", MARKER_OF_ONE], {
 				encoding: "utf8",
-				env: env(projectDir),
+				env: buildEnv(projectDir),
 			}).stdout;
 
 		it("clears a latch written under a plainly spelled root", () => {

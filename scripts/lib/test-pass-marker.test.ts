@@ -42,7 +42,7 @@ afterEach(() => {
 		fs.rmSync(dirs.pop() as string, { recursive: true, force: true });
 });
 
-const fullScope = (over: Record<string, unknown> = {}) => ({
+const buildFullScope = (over: Record<string, unknown> = {}) => ({
 	modulesRun: 123,
 	modulesTotal: 123,
 	tests: 900,
@@ -54,7 +54,7 @@ const fullScope = (over: Record<string, unknown> = {}) => ({
 	...over,
 });
 
-const redScope = (
+const buildRedScope = (
 	failures: { file: string; tests: string[] }[],
 	over: Record<string, unknown> = {},
 ) => ({
@@ -80,25 +80,25 @@ const readArchivedShas = (root: string, store?: string) =>
 		.filter(Boolean)
 		.map((l) => JSON.parse(l).sha);
 
-const certificate = (over: Record<string, unknown> = {}) => ({
+const buildCertificate = (over: Record<string, unknown> = {}) => ({
 	sha: "a".repeat(40),
 	at: "2026-08-21T08:00:00.000Z",
 	dirtyAtStart: false,
 	dirtyCount: 0,
 	headMovedDuringRun: false,
 	foreign: [],
-	scope: fullScope(),
+	scope: buildFullScope(),
 	...over,
 });
 
 const unscoped = (over: Record<string, unknown> = {}) => {
-	const { scope: _scope, ...rest } = certificate(over);
+	const { scope: _scope, ...rest } = buildCertificate(over);
 	return rest;
 };
 
 const narrowed = (over: Record<string, unknown> = {}) =>
-	certificate({
-		scope: fullScope({
+	buildCertificate({
+		scope: buildFullScope({
 			modulesRun: 1,
 			tests: 8,
 			passed: 1,
@@ -112,14 +112,14 @@ const narrowed = (over: Record<string, unknown> = {}) =>
 describe("the store", () => {
 	it("round-trips a certificate", () => {
 		const root = sandbox();
-		expect(record(certificate(), { root })).toBe(true);
-		expect(readMarkers({ root })).toEqual([certificate()]);
+		expect(record(buildCertificate(), { root })).toBe(true);
+		expect(readMarkers({ root })).toEqual([buildCertificate()]);
 	});
 
 	it("appends rather than replacing, so a second suite's certificate survives", () => {
 		const root = sandbox();
-		record(certificate(), { root });
-		record(certificate({ sha: "b".repeat(40) }), { root });
+		record(buildCertificate(), { root });
+		record(buildCertificate({ sha: "b".repeat(40) }), { root });
 		expect(readMarkers({ root }).map((m) => m.sha)).toEqual([
 			"a".repeat(40),
 			"b".repeat(40),
@@ -128,9 +128,9 @@ describe("the store", () => {
 
 	it("skips a torn line instead of throwing on it", () => {
 		const root = sandbox();
-		record(certificate(), { root });
+		record(buildCertificate(), { root });
 		fs.appendFileSync(storePath(root), '{"sha":"trunc\n');
-		record(certificate({ sha: "c".repeat(40) }), { root });
+		record(buildCertificate({ sha: "c".repeat(40) }), { root });
 		expect(readMarkers({ root }).map((m) => m.sha)).toEqual([
 			"a".repeat(40),
 			"c".repeat(40),
@@ -150,17 +150,17 @@ describe("the store", () => {
 
 	it("refuses to write a certificate with no sha, and never throws on an unwritable store", () => {
 		const root = sandbox();
-		expect(record(certificate({ sha: null }), { root })).toBe(false);
-		expect(record(certificate(), { root: null })).toBe(false);
+		expect(record(buildCertificate({ sha: null }), { root })).toBe(false);
+		expect(record(buildCertificate(), { root: null })).toBe(false);
 		const blocked = sandbox();
 		fs.mkdirSync(storePath(blocked));
-		expect(record(certificate(), { root: blocked })).toBe(false);
+		expect(record(buildCertificate(), { root: blocked })).toBe(false);
 	});
 
 	it("prunes to the newest `keep` once past the threshold", () => {
 		const root = sandbox();
 		for (let i = 0; i < 12; i++)
-			record(certificate({ sha: String(i).padStart(40, "0") }), {
+			record(buildCertificate({ sha: String(i).padStart(40, "0") }), {
 				root,
 				pruneAt: 10,
 				keep: 4,
@@ -175,15 +175,15 @@ describe("the store", () => {
 		const root = sandbox();
 		const line = (i: number) =>
 			JSON.stringify(
-				certificate({ sha: String(i).padStart(40, "0"), at: fresh() }),
+				buildCertificate({ sha: String(i).padStart(40, "0"), at: fresh() }),
 			);
 		fs.writeFileSync(
 			storePath(root),
 			`${Array.from({ length: 799 }, (_, i) => line(i)).join("\n")}\n`,
 		);
-		record(certificate({ sha: "e".repeat(40), at: fresh() }), { root });
+		record(buildCertificate({ sha: "e".repeat(40), at: fresh() }), { root });
 		expect(readMarkers({ root })).toHaveLength(800);
-		record(certificate({ sha: "f".repeat(40), at: fresh() }), { root });
+		record(buildCertificate({ sha: "f".repeat(40), at: fresh() }), { root });
 		const kept = readMarkers({ root });
 		expect(kept).toHaveLength(400);
 		expect(kept.at(-1)?.sha).toBe("f".repeat(40));
@@ -192,11 +192,14 @@ describe("the store", () => {
 	it("moves what a prune drops into the archive (#1231)", () => {
 		const root = sandbox();
 		for (let i = 0; i < 12; i++)
-			record(certificate({ sha: String(i).padStart(40, "0"), at: fresh() }), {
-				root,
-				pruneAt: 10,
-				keep: 4,
-			});
+			record(
+				buildCertificate({ sha: String(i).padStart(40, "0"), at: fresh() }),
+				{
+					root,
+					pruneAt: 10,
+					keep: 4,
+				},
+			);
 		const archived = readArchivedShas(root);
 		expect(archived).toEqual(
 			[0, 1, 2, 3, 4, 5, 6].map((i) => String(i).padStart(40, "0")),
@@ -213,10 +216,10 @@ describe("the store", () => {
 		).toISOString();
 		fs.writeFileSync(
 			archivePath(root),
-			`${JSON.stringify(certificate({ sha: "a".repeat(40), at: stale }))}\nnot json\n${JSON.stringify(certificate({ sha: "9".repeat(40), at: lastDay }))}\n${JSON.stringify(certificate({ sha: "b".repeat(40), at: fresh() }))}\n`,
+			`${JSON.stringify(buildCertificate({ sha: "a".repeat(40), at: stale }))}\nnot json\n${JSON.stringify(buildCertificate({ sha: "9".repeat(40), at: lastDay }))}\n${JSON.stringify(buildCertificate({ sha: "b".repeat(40), at: fresh() }))}\n`,
 		);
 		for (let i = 0; i < 3; i++)
-			record(certificate({ sha: String(i).repeat(40), at: fresh() }), {
+			record(buildCertificate({ sha: String(i).repeat(40), at: fresh() }), {
 				root,
 				pruneAt: 2,
 				keep: 1,
@@ -251,11 +254,11 @@ describe("the store", () => {
 	it("keeps one copy of a run two racing prunes both archive", () => {
 		const root = sandbox();
 		const line = JSON.stringify(
-			certificate({ sha: "c".repeat(40), at: fresh() }),
+			buildCertificate({ sha: "c".repeat(40), at: fresh() }),
 		);
 		fs.writeFileSync(storePath(root), `${line}\n${line}\n`);
 		fs.writeFileSync(archivePath(root), `${line}\n`);
-		record(certificate({ sha: "d".repeat(40), at: fresh() }), {
+		record(buildCertificate({ sha: "d".repeat(40), at: fresh() }), {
 			root,
 			pruneAt: 2,
 			keep: 1,
@@ -267,7 +270,7 @@ describe("the store", () => {
 		const root = sandbox();
 		fs.mkdirSync(archivePath(root), { recursive: true });
 		const landed = [0, 1, 2].map((i) =>
-			record(certificate({ sha: String(i).repeat(40), at: fresh() }), {
+			record(buildCertificate({ sha: String(i).repeat(40), at: fresh() }), {
 				root,
 				pruneAt: 2,
 				keep: 1,
@@ -288,51 +291,63 @@ const warnsDirty = (marker: Record<string, unknown>) =>
 
 describe("what counts as a clean certificate", () => {
 	it("is a run over a still tree and nothing else", () => {
-		expect(warnsDirty(certificate())).toBe(false);
-		expect(warnsDirty(certificate({ dirtyAtStart: true }))).toBe(true);
-		expect(warnsDirty(certificate({ headMovedDuringRun: true }))).toBe(true);
+		expect(warnsDirty(buildCertificate())).toBe(false);
+		expect(warnsDirty(buildCertificate({ dirtyAtStart: true }))).toBe(true);
+		expect(warnsDirty(buildCertificate({ headMovedDuringRun: true }))).toBe(
+			true,
+		);
 		expect(
-			warnsDirty(certificate({ foreign: [{ path: "a.ts", why: "x" }] })),
+			warnsDirty(buildCertificate({ foreign: [{ path: "a.ts", why: "x" }] })),
 		).toBe(true);
-		expect(warnsDirty(certificate({ startStateUnknown: true }))).toBe(true);
+		expect(warnsDirty(buildCertificate({ startStateUnknown: true }))).toBe(
+			true,
+		);
 	});
 });
 
 describe("what counts as the whole suite (mantahostels#1230)", () => {
 	it("accepts a run that collected every module in the corpus", () => {
-		expect(isFullRun(certificate())).toBe(true);
+		expect(isFullRun(buildCertificate())).toBe(true);
 	});
 
 	it("ignores skipped tests, which a conditional skip makes normal", () => {
-		expect(isFullRun(certificate({ scope: fullScope({ skipped: 400 }) }))).toBe(
-			true,
-		);
+		expect(
+			isFullRun(buildCertificate({ scope: buildFullScope({ skipped: 400 }) })),
+		).toBe(true);
 	});
 
 	it("rejects a name filter even where every module was collected", () => {
 		expect(
-			isFullRun(certificate({ scope: fullScope({ nameFilter: "/ref/" }) })),
+			isFullRun(
+				buildCertificate({ scope: buildFullScope({ nameFilter: "/ref/" }) }),
+			),
 		).toBe(false);
 	});
 
 	it("rejects a path filter even where every module was collected", () => {
 		expect(
 			isFullRun(
-				certificate({ scope: fullScope({ fileFilters: ["a.test.ts"] }) }),
+				buildCertificate({
+					scope: buildFullScope({ fileFilters: ["a.test.ts"] }),
+				}),
 			),
 		).toBe(false);
 	});
 
 	it("rejects a run short of the corpus", () => {
 		expect(
-			isFullRun(certificate({ scope: fullScope({ modulesRun: 122 }) })),
+			isFullRun(
+				buildCertificate({ scope: buildFullScope({ modulesRun: 122 }) }),
+			),
 		).toBe(false);
 	});
 
 	it("rejects a zero corpus, which means the glob never resolved", () => {
 		expect(
 			isFullRun(
-				certificate({ scope: fullScope({ modulesRun: 0, modulesTotal: 0 }) }),
+				buildCertificate({
+					scope: buildFullScope({ modulesRun: 0, modulesTotal: 0 }),
+				}),
 			),
 		).toBe(false);
 	});
@@ -344,8 +359,8 @@ describe("what counts as the whole suite (mantahostels#1230)", () => {
 
 describe("a diff-selected run's certificate (mantahostels#2031)", () => {
 	const changedRun = (ref: string | boolean = "HEAD~1") =>
-		certificate({
-			scope: fullScope({
+		buildCertificate({
+			scope: buildFullScope({
 				modulesRun: 3,
 				tests: 40,
 				passed: 40,
@@ -360,35 +375,40 @@ describe("a diff-selected run's certificate (mantahostels#2031)", () => {
 
 	it("rejects a --changed run that reached every module, on provenance", () => {
 		expect(
-			isFullRun(certificate({ scope: fullScope({ changed: "HEAD~1" }) })),
+			isFullRun(
+				buildCertificate({ scope: buildFullScope({ changed: "HEAD~1" }) }),
+			),
 		).toBe(false);
 	});
 });
 
 describe("both suites answer for themselves (mantahostels#1256)", () => {
 	it("reads a certificate carrying no suite as vitest, so pre-mantahostels#1256 lines still count", () => {
-		expect(suiteOf(certificate())).toBe("vitest");
+		expect(suiteOf(buildCertificate())).toBe("vitest");
 	});
 });
 
 describe("what a session reads off an attested suite", () => {
 	const attestedSha = "a".repeat(40);
 	type Suite = Parameters<typeof attestedReading>[1];
-	const attested = (members: unknown[], note: string | null = null) =>
+	const buildAttested = (members: unknown[], note: string | null = null) =>
 		({ suite: "vitest", attested: true, members, note }) as unknown as Suite;
-	const bySha = (over: Record<string, unknown> = {}) => ({
-		marker: certificate(over),
+	const buildBySha = (over: Record<string, unknown> = {}) => ({
+		marker: buildCertificate(over),
 		match: { by: "sha" },
 	});
 
 	it("names the attesting runs", () => {
-		const text = attestedReading(attestedSha, attested([bySha({ at: "T1" })]));
+		const text = attestedReading(
+			attestedSha,
+			buildAttested([buildBySha({ at: "T1" })]),
+		);
 		expect(text).toContain("✓  VITEST: 1 certificate(s) attest the range:");
 		expect(text).toContain(`T1 on ${attestedSha.slice(0, 12)} — full run`);
 	});
 
 	it("says it judged only what the run would test where narrowed, and calls reds runs on record", () => {
-		const text = attestedReading(attestedSha, attested([bySha()]), {
+		const text = attestedReading(attestedSha, buildAttested([buildBySha()]), {
 			narrowed: true,
 			redsAmongMembers: true,
 		});
@@ -401,10 +421,10 @@ describe("what a session reads off an attested suite", () => {
 		const note = "ℹ  vitest: attested by tree x\n";
 		const tree = attestedReading(
 			attestedSha,
-			attested(
+			buildAttested(
 				[
 					{
-						marker: certificate({ dirtyAtStart: true }),
+						marker: buildCertificate({ dirtyAtStart: true }),
 						match: { by: "tree", tree: "x", closureSize: "*" },
 					},
 				],
@@ -415,7 +435,7 @@ describe("what a session reads off an attested suite", () => {
 		expect(tree).not.toContain("dirty tree");
 		const dirty = attestedReading(
 			attestedSha,
-			attested([bySha({ dirtyAtStart: true, dirtyCount: 2 })]),
+			buildAttested([buildBySha({ dirtyAtStart: true, dirtyCount: 2 })]),
 		);
 		expect(dirty).toContain("dirty tree: the vitest certificate on");
 	});
@@ -423,7 +443,7 @@ describe("what a session reads off an attested suite", () => {
 
 describe("the line a narrowed run prints for itself (mantahostels#1230)", () => {
 	it("prints nothing for a full run", () => {
-		expect(formatFilteredRun(fullScope())).toBeNull();
+		expect(formatFilteredRun(buildFullScope())).toBeNull();
 	});
 
 	it("prints nothing where the reporter could not describe the run", () => {
@@ -432,14 +452,14 @@ describe("the line a narrowed run prints for itself (mantahostels#1230)", () => 
 
 	it("calls a zero corpus filtered, agreeing with isFullRun", () => {
 		expect(
-			formatFilteredRun(fullScope({ modulesRun: 0, modulesTotal: 0 })),
+			formatFilteredRun(buildFullScope({ modulesRun: 0, modulesTotal: 0 })),
 		).toContain("FILTERED RUN");
 	});
 
 	it("names the corpus denominator vitest's own summary does not", () => {
 		expect(
 			formatFilteredRun(
-				fullScope({
+				buildFullScope({
 					modulesRun: 1,
 					tests: 8,
 					passed: 1,
@@ -455,7 +475,7 @@ describe("the line a narrowed run prints for itself (mantahostels#1230)", () => 
 
 	it("speaks for a path-only run, with no name filter to name", () => {
 		const line = formatFilteredRun(
-			fullScope({
+			buildFullScope({
 				modulesRun: 2,
 				tests: 40,
 				skipped: 0,
@@ -473,7 +493,7 @@ describe("the line a narrowed run prints for itself (mantahostels#1230)", () => 
 
 	it("names the files the pass store cached, which neither count nor paths carry (#4894)", () => {
 		const line = formatFilteredRun(
-			fullScope({
+			buildFullScope({
 				modulesRun: 1,
 				tests: 5,
 				skipped: 0,
@@ -924,8 +944,8 @@ describe("the red store (mantahostels#1942)", () => {
 
 describe("an admissible filtered run (mantahostels#2146, mantahostels#2207)", () => {
 	const admissible = (over: Record<string, unknown> = {}) =>
-		certificate({
-			scope: fullScope({
+		buildCertificate({
+			scope: buildFullScope({
 				modulesRun: 4,
 				tests: 40,
 				passed: 40,
@@ -963,14 +983,16 @@ describe("an admissible filtered run (mantahostels#2146, mantahostels#2207)", ()
 	});
 
 	it("leaves the full-run definition alone — mantahostels#1230 stands", () => {
-		const full = certificate({ scope: fullScope({ admissible: true }) });
+		const full = buildCertificate({
+			scope: buildFullScope({ admissible: true }),
+		});
 		expect(isFullRun(full)).toBe(true);
 		expect(isAdmissibleRun(full)).toBe(false);
 	});
 
 	it("is not claimable by the route flag, which attests nothing", () => {
-		const routed = certificate({
-			scope: fullScope({
+		const routed = buildCertificate({
+			scope: buildFullScope({
 				modulesRun: 4,
 				tests: 40,
 				passed: 40,
@@ -995,38 +1017,42 @@ describe("an admissible filtered run (mantahostels#2146, mantahostels#2207)", ()
 
 describe("why a full run was full (mantahostels#3207)", () => {
 	it("leaves isFullRun's verdict unaffected by which reason the scope carries", () => {
-		const bare = isFullRun(certificate());
+		const bare = isFullRun(buildCertificate());
 		for (const reason of FULL_REASONS)
 			expect(
-				isFullRun(certificate({ scope: fullScope({ full: reason }) })),
+				isFullRun(
+					buildCertificate({ scope: buildFullScope({ full: reason }) }),
+				),
 			).toBe(bare);
 	});
 
 	it("carries no full key on a scope built before this change", () => {
-		expect("full" in fullScope()).toBe(false);
+		expect("full" in buildFullScope()).toBe(false);
 	});
 
 	it("rejects a scope claiming both full and admissible", () => {
-		const scope = fullScope({
+		const scope = buildFullScope({
 			modulesRun: 4,
 			fileFilters: ["scripts/lib/test-pass-marker.test.ts"],
 			admissible: true,
 			full: "flag",
 		});
-		expect(isAdmissibleRun(certificate({ scope }))).toBe(false);
+		expect(isAdmissibleRun(buildCertificate({ scope }))).toBe(false);
 	});
 
 	it("still lets a full scope's own admissible flag be ignored, unharmed by the new limb", () => {
 		expect(
 			isFullRun(
-				certificate({ scope: fullScope({ admissible: true, full: "flag" }) }),
+				buildCertificate({
+					scope: buildFullScope({ admissible: true, full: "flag" }),
+				}),
 			),
 		).toBe(true);
 	});
 });
 
 describe("reading the red store back (mantahostels#2205)", () => {
-	const red = (
+	const buildRed = (
 		sha: string,
 		files: string[],
 		scope: Record<string, unknown> = {},
@@ -1034,7 +1060,7 @@ describe("reading the red store back (mantahostels#2205)", () => {
 	) => ({
 		sha,
 		at: new Date().toISOString(),
-		scope: redScope(
+		scope: buildRedScope(
 			files.map((file) => ({ file, tests: ["a case"] })),
 			scope,
 		),
@@ -1044,7 +1070,7 @@ describe("reading the red store back (mantahostels#2205)", () => {
 	it("reads the red store, never the certificate store", () => {
 		const root = sandbox();
 		record({ sha: "a".repeat(40), at: "now" }, { root });
-		recordFailure(red("b".repeat(40), ["one.test.ts"]), { root });
+		recordFailure(buildRed("b".repeat(40), ["one.test.ts"]), { root });
 
 		expect(readFailures({ root }).map((m) => m.sha)).toEqual(["b".repeat(40)]);
 		expect(readMarkers({ root }).map((m) => m.sha)).toEqual(["a".repeat(40)]);
@@ -1092,13 +1118,17 @@ describe("attesting a sha by tree (#189)", () => {
 	};
 
 	const full = (over: Record<string, unknown> = {}) =>
-		certificate({ sha: other, treeAtEnd: treeSha, closure: "*", ...over });
+		buildCertificate({ sha: other, treeAtEnd: treeSha, closure: "*", ...over });
 
 	const narrowedRun = (over: Record<string, unknown> = {}) =>
-		certificate({
+		buildCertificate({
 			sha: other,
 			treeAtEnd: treeSha,
-			scope: fullScope({ modulesRun: 3, changed: baseSha, admissible: true }),
+			scope: buildFullScope({
+				modulesRun: 3,
+				changed: baseSha,
+				admissible: true,
+			}),
 			closure: ["scripts/a.test.ts", "scripts/a.js", "package.json"],
 			changedPaths: ["scripts/a.js"],
 			base: baseSha,
@@ -1136,10 +1166,14 @@ describe("attesting a sha by tree (#189)", () => {
 
 	it("rule 1: a matching sha attests by sha, asking git nothing past the range", () => {
 		const io = scripted();
-		const r = attestationOf(attestedSha, [certificate({ sha: attestedSha })], {
-			root: "/repo",
-			execFn: io.fn,
-		});
+		const r = attestationOf(
+			attestedSha,
+			[buildCertificate({ sha: attestedSha })],
+			{
+				root: "/repo",
+				execFn: io.fn,
+			},
+		);
 		expect(r.judged && r.suites[0]).toMatchObject({
 			attested: true,
 			members: [{ match: { by: "sha" } }],
@@ -1148,12 +1182,16 @@ describe("attesting a sha by tree (#189)", () => {
 	});
 
 	it("rule 2: a certificate lacking treeAtEnd or closure attests no other sha, even over an equal tree", () => {
-		expect(at(certificate({ sha: other, closure: "*" }))).toBe(false);
-		expect(at(certificate({ sha: other, treeAtEnd: treeSha }))).toBe(false);
+		expect(at(buildCertificate({ sha: other, closure: "*" }))).toBe(false);
+		expect(at(buildCertificate({ sha: other, treeAtEnd: treeSha }))).toBe(
+			false,
+		);
 		expect(at(unscoped({ sha: other }))).toBe(false);
 		expect(at(full({ closure: 42 }))).toBe(false);
-		expect(attest(certificate({ sha: other, closure: "*" }))).toBeNull();
-		expect(attest(certificate({ sha: other, treeAtEnd: treeSha }))).toBeNull();
+		expect(attest(buildCertificate({ sha: other, closure: "*" }))).toBeNull();
+		expect(
+			attest(buildCertificate({ sha: other, treeAtEnd: treeSha })),
+		).toBeNull();
 		expect(attest(full({ closure: 42 }))).toBeNull();
 	});
 
@@ -1321,7 +1359,7 @@ describe("attesting a sha by tree (#189)", () => {
 		const after = { head: other, files: {} };
 		const make = (attestation: unknown) =>
 			markerFrom(before, after, null, {
-				scope: fullScope(),
+				scope: buildFullScope(),
 				treeAtEnd: treeSha,
 				sessionId: null,
 				argv: null,
@@ -1402,10 +1440,14 @@ describe("attesting a sha by tree (#189)", () => {
 			dir: string,
 		): Parameters<typeof holdsTestByTree>[0] & { treeAtEnd: string } {
 			const stashed = git(dir, "stash", "create");
-			return certificate({
+			return buildCertificate({
 				sha: git(dir, "rev-parse", "HEAD"),
 				treeAtEnd: git(dir, "rev-parse", `${stashed}^{tree}`),
-				scope: fullScope({ modulesRun: 1, changed: "HEAD", admissible: true }),
+				scope: buildFullScope({
+					modulesRun: 1,
+					changed: "HEAD",
+					admissible: true,
+				}),
 				closure: ["lib.test.ts", "lib.js", "package.json"],
 				changedPaths: git(dir, "diff", "--name-only", "HEAD").split("\n"),
 				base: git(dir, "rev-parse", "HEAD"),
@@ -1605,7 +1647,7 @@ describe("attesting a sha by tree (#189)", () => {
 			const m = {
 				...markerOver(dir),
 				closure: "*" as const,
-				scope: fullScope(),
+				scope: buildFullScope(),
 			};
 			git(dir, "commit", "-q", "-m", "everything", "--", "lib.js");
 			const sha = git(dir, "rev-parse", "HEAD");
@@ -1689,11 +1731,11 @@ describe("certificates composed across sessions (#811, #789)", () => {
 		files: Record<string, string>,
 		{ closure, at }: { closure: string[]; at: string },
 	) =>
-		certificate({
+		buildCertificate({
 			sha: root,
 			at,
 			treeAtEnd: treeWith(dir, root, files),
-			scope: fullScope({ modulesRun: 2, changed: root, admissible: true }),
+			scope: buildFullScope({ modulesRun: 2, changed: root, admissible: true }),
 			closure,
 			changedPaths: Object.keys(files),
 			base: root,
@@ -1759,11 +1801,11 @@ describe("certificates composed across sessions (#811, #789)", () => {
 	it("voids a member whose closure a neighbour's later commit changed, naming what it no longer attests", () => {
 		const { dir, root, a, b, c2 } = twoSessions();
 		const edit = { "a.test.ts": "a.test.ts v1\n" };
-		const n = certificate({
+		const n = buildCertificate({
 			sha: c2,
 			at: "N",
 			treeAtEnd: treeWith(dir, c2, edit),
-			scope: fullScope({ modulesRun: 1, changed: root, admissible: true }),
+			scope: buildFullScope({ modulesRun: 1, changed: root, admissible: true }),
 			closure: ["a.test.ts", "package.json"],
 			changedPaths: ["a.test.ts"],
 			base: root,
@@ -1790,7 +1832,7 @@ describe("certificates composed across sessions (#811, #789)", () => {
 	it("lets one full-run member attest every path in the range", () => {
 		const { dir, a, b, c1 } = twoSessions();
 		const c3 = commit(dir, { "other.txt": "by hand\n" }, "hand commit");
-		const full = certificate({
+		const full = buildCertificate({
 			sha: c1,
 			at: "F",
 			treeAtEnd: git(dir, "rev-parse", `${c3}^{tree}`),
@@ -1805,7 +1847,7 @@ describe("certificates composed across sessions (#811, #789)", () => {
 		const { dir, root, b, c2 } = twoSessions();
 		const handTyped = {
 			...run(dir, root, aEdit, { closure: ["a.js", "a.test.ts"], at: "A" }),
-			scope: fullScope({ modulesRun: 1, fileFilters: ["a.test.ts"] }),
+			scope: buildFullScope({ modulesRun: 1, fileFilters: ["a.test.ts"] }),
 		};
 		expect(
 			vitest(attestationOf(c2, [handTyped, b], { root: dir }))?.attested,
@@ -1827,7 +1869,11 @@ describe("certificates composed across sessions (#811, #789)", () => {
 		]);
 		const py = r.judged && r.suites.find((s) => s.suite === "pytest");
 		expect(py && !py.attested && py.unattested).toEqual([{ path: "pipe.py" }]);
-		const pyCertificate = certificate({ sha: c1, suite: "pytest", at: "P" });
+		const pyCertificate = buildCertificate({
+			sha: c1,
+			suite: "pytest",
+			at: "P",
+		});
 		const both = attestationOf(c1, [v, pyCertificate], { root: dir });
 		expect(both.judged && both.suites.every((s) => s.attested)).toBe(true);
 	});
@@ -1879,7 +1925,7 @@ describe("certificates composed across sessions (#811, #789)", () => {
 				at: "A",
 			});
 			const c1 = commit(dir, aEdit, "A's edit");
-			const full = certificate({
+			const full = buildCertificate({
 				sha: c1,
 				at: "F",
 				treeAtEnd: git(dir, "rev-parse", `${c1}^{tree}`),
@@ -2016,8 +2062,8 @@ describe("a narrowed certificate judged test by test (#1860)", () => {
 		selected: string[];
 		changedPaths: string[];
 	}) =>
-		certificate({
-			scope: fullScope({ modulesRun: 2, changed: "x", admissible: true }),
+		buildCertificate({
+			scope: buildFullScope({ modulesRun: 2, changed: "x", admissible: true }),
 			closure: ["package.json", ...over.selected],
 			imports: Object.fromEntries(
 				over.selected.map((t) => [t, ["vitest.setup.ts"]]),
@@ -2251,12 +2297,12 @@ describe("a narrowed certificate judged test by test (#1860)", () => {
 describe("a red run's recovery command (#3625)", () => {
 	const at = (i: number) =>
 		new Date(Date.now() - 10_000 + i * 1000).toISOString();
-	const red = (i: number, file: string) => ({
+	const buildRed = (i: number, file: string) => ({
 		sha: "a".repeat(40),
 		at: at(i),
-		scope: redScope([{ file, tests: ["fails"] }]),
+		scope: buildRedScope([{ file, tests: ["fails"] }]),
 	});
-	const mine = red(0, "scripts/mine.test.ts");
+	const mine = buildRed(0, "scripts/mine.test.ts");
 	const run = (root: string) =>
 		execFileSync("sh", ["-c", failureRecoveryCommand(root, mine)], {
 			cwd: sandbox(),
@@ -2266,7 +2312,7 @@ describe("a red run's recovery command (#3625)", () => {
 	it("prints this run's failures, not a neighbour's written after it", () => {
 		const root = sandbox();
 		recordFailure(mine, { root });
-		recordFailure(red(1, "scripts/theirs.test.ts"), {
+		recordFailure(buildRed(1, "scripts/theirs.test.ts"), {
 			root,
 		});
 
@@ -2277,7 +2323,7 @@ describe("a red run's recovery command (#3625)", () => {
 		const root = sandbox();
 		recordFailure(mine, { root });
 		for (let i = 1; i <= 3; i++)
-			recordFailure(red(i, "scripts/theirs.test.ts"), {
+			recordFailure(buildRed(i, "scripts/theirs.test.ts"), {
 				root,
 				pruneAt: 3,
 				keep: 2,

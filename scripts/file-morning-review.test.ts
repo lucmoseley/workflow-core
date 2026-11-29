@@ -236,7 +236,7 @@ describe("file-morning-review.js (#2011)", () => {
 	});
 
 	describe("answering reversals on the same run (#3388)", () => {
-		const reviewWithRequest = () => ({
+		const buildReviewWithRequest = () => ({
 			number: 5,
 			title: "Morning review — 2000-01-01",
 			state: "OPEN",
@@ -255,7 +255,7 @@ describe("file-morning-review.js (#2011)", () => {
 				.comments.slice(1);
 
 		it("files today's review and a takes:implement ticket for each unanswered reverse <n>", async () => {
-			seed([reviewWithRequest()]);
+			seed([buildReviewWithRequest()]);
 			const r = await run();
 			expect(r.stderr).toBe("");
 			expect(r.status).toBe(0);
@@ -267,7 +267,7 @@ describe("file-morning-review.js (#2011)", () => {
 		});
 
 		it("files and answers nothing on --dry-run", async () => {
-			seed([reviewWithRequest()]);
+			seed([buildReviewWithRequest()]);
 			const r = await run(["--dry-run"]);
 			expect(r.status).toBe(0);
 			expect(r.stdout).toContain("would file in acme/wfc: Reverse");

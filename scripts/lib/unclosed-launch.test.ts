@@ -80,17 +80,23 @@ describe("the verify prompt (#3782)", () => {
 });
 
 describe("buildRowPrompt (#4351)", () => {
-	const row = (takes: string) => ({ root: "wfc", number: 1, takes: [takes] });
+	const buildRow = (takes: string) => ({
+		root: "wfc",
+		number: 1,
+		takes: [takes],
+	});
 
 	it("checks first on an /implement row whose last launch did not close", () => {
-		expect(buildRowPrompt(row("implement"), [buildLaunch(1)])).toMatch(
+		expect(buildRowPrompt(buildRow("implement"), [buildLaunch(1)])).toMatch(
 			/^\/implement 1 — its last loop launch committed and ended without closing it\. /,
 		);
 	});
 
 	it("types the row's own command otherwise", () => {
-		expect(buildRowPrompt(row("implement"), [])).toBe("/implement 1");
-		expect(buildRowPrompt(row("triage"), [buildLaunch(1)])).toBe("/triage 1");
+		expect(buildRowPrompt(buildRow("implement"), [])).toBe("/implement 1");
+		expect(buildRowPrompt(buildRow("triage"), [buildLaunch(1)])).toBe(
+			"/triage 1",
+		);
 	});
 });
 

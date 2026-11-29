@@ -35,7 +35,7 @@ const v = (minor: number) => `${EXPECTED_MAJOR}.${minor}`;
 
 type Card = Record<string, unknown>;
 
-const card = (over: Card = {}): Card => ({
+const buildCard = (over: Card = {}): Card => ({
 	id: "seed",
 	p: 0,
 	a: ["core"],
@@ -95,7 +95,7 @@ const keepsLadder = (extra: Record<string, unknown> = {}) =>
 
 beforeEach(() => {
 	repo = newRepo("roadmap-valid-test-");
-	stage(HTML, roadmap(v(1), [card()]));
+	stage(HTML, roadmap(v(1), [buildCard()]));
 	git("commit", "-qm", "init");
 });
 afterEach(() => {
@@ -104,7 +104,7 @@ afterEach(() => {
 
 describe("check-roadmap-valid", () => {
 	it("FAILs a card-level error, carrying the validator's own message", () => {
-		stage(HTML, roadmap(v(2), [card({ state: "nope" })]));
+		stage(HTML, roadmap(v(2), [buildCard({ state: "nope" })]));
 		const r = check();
 		expect(r.status).toBe(1);
 		expect(r.stderr).toContain('"seed" has bad state "nope"');
@@ -112,14 +112,14 @@ describe("check-roadmap-valid", () => {
 	});
 
 	it("FAILs a card whose prerequisite does not exist, naming the missing id", () => {
-		stage(HTML, roadmap(v(2), [card({ needs: ["ghost"] })]));
+		stage(HTML, roadmap(v(2), [buildCard({ needs: ["ghost"] })]));
 		const r = check();
 		expect(r.status).toBe(1);
 		expect(r.stderr).toContain('needs missing id "ghost"');
 	});
 
 	it("WARNs without gating on a warnings-only roadmap, naming its version-unchanged finding", () => {
-		stage(HTML, roadmap(v(1), [card({ t: "A retitled card" })]));
+		stage(HTML, roadmap(v(1), [buildCard({ t: "A retitled card" })]));
 		const r = check();
 		expect(r.status).toBe(0);
 		expect(r.stderr).toContain("WARN");
@@ -127,7 +127,7 @@ describe("check-roadmap-valid", () => {
 	});
 
 	it("WARNs on a staged roadmap stamped on an earlier day", () => {
-		stage(HTML, roadmap(v(2), [card()], witaStamp(EARLIER_DAY_MIN)));
+		stage(HTML, roadmap(v(2), [buildCard()], witaStamp(EARLIER_DAY_MIN)));
 		const r = check();
 		expect(r.status).toBe(0);
 		expect(r.stderr).toContain("STAMP MISDATED");
@@ -136,7 +136,10 @@ describe("check-roadmap-valid", () => {
 	it("passes a legitimate card addition, reporting the added id", () => {
 		stage(
 			HTML,
-			roadmap(v(2), [card(), card({ id: "fresh", mn: "note", capOk: {} })]),
+			roadmap(v(2), [
+				buildCard(),
+				buildCard({ id: "fresh", mn: "note", capOk: {} }),
+			]),
 		);
 		const r = check();
 		expect(r.status).toBe(0);
@@ -146,7 +149,7 @@ describe("check-roadmap-valid", () => {
 	});
 
 	it("reports a removed card without gating", () => {
-		stage(HTML, roadmap(v(2), [card({ id: "replacement" })]));
+		stage(HTML, roadmap(v(2), [buildCard({ id: "replacement" })]));
 		const r = check();
 		expect(r.status).toBe(0);
 		expect(r.stderr).toContain("cards removed:");
@@ -154,7 +157,7 @@ describe("check-roadmap-valid", () => {
 	});
 
 	const withGate = (state: string, version: string) =>
-		roadmap(version, [card(), card({ id: "validate-p0", state })]);
+		roadmap(version, [buildCard(), buildCard({ id: "validate-p0", state })]);
 
 	it("WARNs, without gating, when a phase-validation card flips to done, naming the card and pointing at the capacity-procurement ladder", () => {
 		keepsLadder();
@@ -173,9 +176,9 @@ describe("check-roadmap-valid", () => {
 		keepsLadder();
 		const gates = (state: string, version: string) =>
 			roadmap(version, [
-				card(),
-				card({ id: "validate-p0", state }),
-				card({ id: "validate-p1", state }),
+				buildCard(),
+				buildCard({ id: "validate-p0", state }),
+				buildCard({ id: "validate-p1", state }),
 			]);
 		stage(HTML, gates("active", v(2)));
 		git("commit", "-qm", "gates");
@@ -200,11 +203,14 @@ describe("check-roadmap-valid", () => {
 
 	it("stays OK when a gate card is added already done", () => {
 		keepsLadder();
-		stage(HTML, roadmap(v(2), [card()]));
+		stage(HTML, roadmap(v(2), [buildCard()]));
 		git("commit", "-qm", "no gate yet");
 		stage(
 			HTML,
-			roadmap(v(3), [card(), card({ id: "validate-p9", state: "done" })]),
+			roadmap(v(3), [
+				buildCard(),
+				buildCard({ id: "validate-p9", state: "done" }),
+			]),
 		);
 		const r = check();
 		expect(r.status).toBe(0);
@@ -213,9 +219,12 @@ describe("check-roadmap-valid", () => {
 	});
 
 	it("stays OK when an ordinary card goes done", () => {
-		stage(HTML, roadmap(v(2), [card({ id: "ordinary", state: "active" })]));
+		stage(
+			HTML,
+			roadmap(v(2), [buildCard({ id: "ordinary", state: "active" })]),
+		);
 		git("commit", "-qm", "ordinary");
-		stage(HTML, roadmap(v(3), [card({ id: "ordinary", state: "done" })]));
+		stage(HTML, roadmap(v(3), [buildCard({ id: "ordinary", state: "done" })]));
 		const r = check();
 		expect(r.status).toBe(0);
 		expect(r.stderr).toContain("OK:");
@@ -234,7 +243,7 @@ describe("check-roadmap-valid", () => {
 
 	it("validates the very first commit of a repo, which has no HEAD at all", () => {
 		const bare = newRepo("roadmap-valid-nobase-");
-		stageIn(bare, HTML, roadmap(v(1), [card()]));
+		stageIn(bare, HTML, roadmap(v(1), [buildCard()]));
 		const r = check(bare);
 		expect(r.status).toBe(0);
 		expect(r.stderr).toContain("first roadmap commit");
@@ -249,7 +258,7 @@ describe("check-roadmap-valid", () => {
 		spawnSync("git", ["symbolic-ref", "HEAD", "refs/heads/gone"], {
 			cwd: broken,
 		});
-		stageIn(broken, HTML, roadmap(v(1), [card()]));
+		stageIn(broken, HTML, roadmap(v(1), [buildCard()]));
 		const r = check(broken);
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain("BROKEN");
@@ -260,7 +269,7 @@ describe("check-roadmap-valid", () => {
 		const fresh = newRepo("roadmap-valid-first-");
 		stageIn(fresh, "README.md", "x\n");
 		spawnSync("git", ["commit", "-qm", "init"], { cwd: fresh });
-		stageIn(fresh, HTML, roadmap(v(1), [card()]));
+		stageIn(fresh, HTML, roadmap(v(1), [buildCard()]));
 		const r = check(fresh);
 		expect(r.status).toBe(0);
 		expect(r.stderr).toContain("first roadmap commit");
@@ -272,7 +281,7 @@ describe("check-roadmap-valid", () => {
 		const fresh = newRepo("roadmap-valid-first-bad-");
 		stageIn(fresh, "README.md", "x\n");
 		spawnSync("git", ["commit", "-qm", "init"], { cwd: fresh });
-		stageIn(fresh, HTML, roadmap(v(1), [card({ needs: ["ghost"] })]));
+		stageIn(fresh, HTML, roadmap(v(1), [buildCard({ needs: ["ghost"] })]));
 		const r = check(fresh);
 		expect(r.status).toBe(1);
 		expect(r.stderr).toContain('needs missing id "ghost"');
@@ -314,7 +323,7 @@ describe("check-roadmap-valid", () => {
 
 	describe("a commit deleting the roadmap (#5405)", () => {
 		beforeEach(() => {
-			stage(HTML, roadmap(v(2), [card()]));
+			stage(HTML, roadmap(v(2), [buildCard()]));
 			stage(".claude/workflow-core.json", '{ "modules": ["roadmap"] }\n');
 			git("commit", "-q", "-m", "roadmap");
 			git("rm", "-q", HTML);
@@ -360,7 +369,7 @@ describe("check-roadmap-valid", () => {
 	});
 
 	it("judges the staged blob, not the working tree", () => {
-		stage(HTML, roadmap(v(2), [card()]));
+		stage(HTML, roadmap(v(2), [buildCard()]));
 		fs.writeFileSync(
 			path.join(repo, HTML),
 			"<html>half-saved garbage</html>\n",
@@ -371,7 +380,7 @@ describe("check-roadmap-valid", () => {
 	it("is not fooled by an unstaged roadmap change", () => {
 		fs.writeFileSync(
 			path.join(repo, HTML),
-			roadmap(v(2), [card({ state: "nope" })]),
+			roadmap(v(2), [buildCard({ state: "nope" })]),
 		);
 		stage("docs/other.md", "unrelated\n");
 		const r = check();
@@ -380,7 +389,7 @@ describe("check-roadmap-valid", () => {
 	});
 
 	it("annotates its findings for Actions, on stdout", () => {
-		stage(HTML, roadmap(v(2), [card({ state: "nope" })]));
+		stage(HTML, roadmap(v(2), [buildCard({ state: "nope" })]));
 		const r = check(repo, { GITHUB_ACTIONS: "true" });
 		expect(r.status).toBe(1);
 		expect(r.stdout).toContain("::error::");
@@ -390,7 +399,7 @@ describe("check-roadmap-valid", () => {
 
 describe("check-roadmap-valid --tree", () => {
 	it("FAILs a card-level error present only in the working tree, naming the card and its bad state and offering the roadmap-edit skill", () => {
-		put(HTML, roadmap(v(2), [card({ state: "nope" })]));
+		put(HTML, roadmap(v(2), [buildCard({ state: "nope" })]));
 		const r = tree();
 		expect(r.status).toBe(1);
 		expect(r.stderr).toContain('"seed" has bad state "nope"');
@@ -399,14 +408,14 @@ describe("check-roadmap-valid --tree", () => {
 	});
 
 	it("does not claim to be judging any particular ref", () => {
-		put(HTML, roadmap(v(2), [card({ state: "nope" })]));
+		put(HTML, roadmap(v(2), [buildCard({ state: "nope" })]));
 		const r = tree();
 		expect(r.stderr).toContain("in this checkout");
 		expect(r.stderr).not.toContain("on main");
 	});
 
 	it("catches a break index mode SKIPs, nothing being staged", () => {
-		put(HTML, roadmap(v(2), [card({ needs: ["ghost"] })]));
+		put(HTML, roadmap(v(2), [buildCard({ needs: ["ghost"] })]));
 		expect(check().status).toBe(0);
 		expect(check().stderr).toContain("SKIP");
 		expect(tree().status).toBe(1);
@@ -414,15 +423,15 @@ describe("check-roadmap-valid --tree", () => {
 	});
 
 	it("judges the tree, not the staged blob", () => {
-		stage(HTML, roadmap(v(2), [card()]));
-		put(HTML, roadmap(v(2), [card({ state: "nope" })]));
+		stage(HTML, roadmap(v(2), [buildCard()]));
+		put(HTML, roadmap(v(2), [buildCard({ state: "nope" })]));
 		const r = tree();
 		expect(r.status).toBe(1);
 		expect(r.stderr).toContain('"seed" has bad state "nope"');
 	});
 
 	it("WARNs without gating on a warnings-only roadmap, naming its VERSION TRIPWIRE finding", () => {
-		put(HTML, roadmap("9.9", [card()]));
+		put(HTML, roadmap("9.9", [buildCard()]));
 		const r = tree();
 		expect(r.status).toBe(0);
 		expect(r.stderr).toContain("WARN");
@@ -430,7 +439,7 @@ describe("check-roadmap-valid --tree", () => {
 	});
 
 	it("computes no added/removed list and no version-unchanged warning", () => {
-		put(HTML, roadmap(v(1), [card(), card({ id: "fresh" })]));
+		put(HTML, roadmap(v(1), [buildCard(), buildCard({ id: "fresh" })]));
 		const r = tree();
 		expect(r.status).toBe(0);
 		expect(r.stderr).not.toContain("cards added");
@@ -441,7 +450,7 @@ describe("check-roadmap-valid --tree", () => {
 
 	it("needs no HEAD, so it runs in a repo with no commit in it", () => {
 		const bare = newRepo("roadmap-valid-tree-nobase-");
-		put(HTML, roadmap(v(1), [card()]), bare);
+		put(HTML, roadmap(v(1), [buildCard()]), bare);
 		const r = tree(bare);
 		expect(r.status).toBe(0);
 		expect(r.stderr).toContain("OK:");
@@ -449,7 +458,7 @@ describe("check-roadmap-valid --tree", () => {
 	});
 
 	it("passes a roadmap last stamped on an earlier day", () => {
-		put(HTML, roadmap(v(1), [card()], witaStamp(EARLIER_DAY_MIN)));
+		put(HTML, roadmap(v(1), [buildCard()], witaStamp(EARLIER_DAY_MIN)));
 		const r = tree();
 		expect(r.status).toBe(0);
 		expect(r.stderr).not.toContain("STAMP");
@@ -457,7 +466,7 @@ describe("check-roadmap-valid --tree", () => {
 	});
 
 	it("still FAILs a stamp in the future", () => {
-		put(HTML, roadmap(v(1), [card()], witaStamp(AHEAD_MIN)));
+		put(HTML, roadmap(v(1), [buildCard()], witaStamp(AHEAD_MIN)));
 		const r = tree();
 		expect(r.status).toBe(1);
 		expect(r.stderr).toContain("STAMP IN THE FUTURE");
@@ -488,7 +497,7 @@ describe("check-roadmap-valid --tree", () => {
 	});
 
 	it("annotates its findings for Actions, on stdout", () => {
-		put(HTML, roadmap(v(2), [card({ state: "nope" })]));
+		put(HTML, roadmap(v(2), [buildCard({ state: "nope" })]));
 		const r = tree(repo, { GITHUB_ACTIONS: "true" });
 		expect(r.status).toBe(1);
 		expect(r.stdout).toContain("::error::");
@@ -507,7 +516,7 @@ describe("check-roadmap-valid --tree · unrecorded phase boundaries", () => {
 		`${log}\n`;
 
 	const gate = (state: string, id = "validate-p0") =>
-		roadmap(v(1), [card(), card({ id, state })]);
+		roadmap(v(1), [buildCard(), buildCard({ id, state })]);
 
 	beforeEach(() => keepsLadder());
 
@@ -555,9 +564,9 @@ describe("check-roadmap-valid --tree · unrecorded phase boundaries", () => {
 		put(
 			HTML,
 			roadmap(v(1), [
-				card(),
-				card({ id: "validate-p0", state: "done" }),
-				card({ id: "validate-p1", state: "done" }),
+				buildCard(),
+				buildCard({ id: "validate-p0", state: "done" }),
+				buildCard({ id: "validate-p1", state: "done" }),
 			]),
 		);
 		const r = tree();
@@ -630,9 +639,9 @@ describe("check-roadmap-valid --tree · unrecorded phase boundaries", () => {
 		put(
 			HTML,
 			roadmap(v(1), [
-				card(),
-				card({ id: "validate-p0", state: "done" }),
-				card({ id: "validate-p1", state: "done" }),
+				buildCard(),
+				buildCard({ id: "validate-p0", state: "done" }),
+				buildCard({ id: "validate-p1", state: "done" }),
 			]),
 		);
 		expect(tree().stderr).toContain("2 unrecorded phase boundaries");
@@ -643,8 +652,8 @@ describe("check-roadmap-valid --tree · unrecorded phase boundaries", () => {
 		put(
 			HTML,
 			roadmap(v(1), [
-				card({ state: "nope" }),
-				card({ id: "validate-p0", state: "done" }),
+				buildCard({ state: "nope" }),
+				buildCard({ id: "validate-p0", state: "done" }),
 			]),
 		);
 		const r = tree();
@@ -658,7 +667,7 @@ describe("check-roadmap-valid · the ladder the host config declares", () => {
 	const movedPath = "docs/machinery/capacity-procurement-ladder.md";
 	const defaultPath = "docs/capacity-procurement-ladder.md";
 	const withGate = (state: string, version: string) =>
-		roadmap(version, [card(), card({ id: "validate-p0", state })]);
+		roadmap(version, [buildCard(), buildCard({ id: "validate-p0", state })]);
 	const log = (line: string) =>
 		`# Ladder\n\n### Re-assessment log\n\n${line}\n`;
 
@@ -780,7 +789,7 @@ describe("the relocated rule reaches the session whose commit fails", () => {
 		require("./lib/rule-text") as typeof import("./lib/rule-text");
 
 	it("index mode carries the whole rule on a structural error", () => {
-		stage(HTML, roadmap(v(2), [card({ state: "nope" })]));
+		stage(HTML, roadmap(v(2), [buildCard({ state: "nope" })]));
 		const r = check();
 		expect(r.status).toBe(1);
 		expect(r.stderr).toContain(
@@ -789,7 +798,7 @@ describe("the relocated rule reaches the session whose commit fails", () => {
 	});
 
 	it("tree mode carries the same rule", () => {
-		put(HTML, roadmap(v(2), [card({ state: "nope" })]));
+		put(HTML, roadmap(v(2), [buildCard({ state: "nope" })]));
 		const r = tree();
 		expect(r.status).toBe(1);
 		expect(r.stderr).toContain(
@@ -798,7 +807,7 @@ describe("the relocated rule reaches the session whose commit fails", () => {
 	});
 
 	it("routes the fix through a pathspec commit (#1732)", () => {
-		stage(HTML, roadmap(v(2), [card({ state: "nope" })]));
+		stage(HTML, roadmap(v(2), [buildCard({ state: "nope" })]));
 		const { stderr } = check();
 		expect(stderr).toContain("This gate reads the commit's INDEX");
 		expect(stderr).toContain("Then commit it by pathspec:");
@@ -806,7 +815,7 @@ describe("the relocated rule reaches the session whose commit fails", () => {
 	});
 
 	it("says nothing about the rule on a clean roadmap", () => {
-		stage(HTML, roadmap(v(2), [card()]));
+		stage(HTML, roadmap(v(2), [buildCard()]));
 		const r = check();
 		expect(r.status).toBe(0);
 		expect(r.stderr).not.toContain(readRuleText("roadmap-validity"));

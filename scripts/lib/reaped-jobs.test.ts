@@ -15,7 +15,7 @@ const row = {
 	seat: "/home/u/.claude",
 	cwd: "/home/u/work",
 };
-const entry = (at: number) => ({
+const buildEntry = (at: number) => ({
 	at,
 	seat: row.seat,
 	jobId: row.id,
@@ -40,11 +40,11 @@ const NOW = Date.parse("2026-11-17T03:00:00Z");
 
 it("adds an entry, stamped with the run's clock, for each stopped row", () => {
 	expect(journalReapedJobs([row], NOW)).toBeNull();
-	expect(readReapedJobs()).toEqual([entry(NOW)]);
+	expect(readReapedJobs()).toEqual([buildEntry(NOW)]);
 });
 
 it("drops entries older than a day on its next write, and keeps the rest", () => {
-	seed([entry(NOW - 25 * HOUR), entry(NOW - 23 * HOUR)]);
+	seed([buildEntry(NOW - 25 * HOUR), buildEntry(NOW - 23 * HOUR)]);
 	journalReapedJobs([{ ...row, id: "f2" }], NOW);
 	expect(readReapedJobs().map((e) => [e.jobId, e.at])).toEqual([
 		["f1", NOW - 23 * HOUR],

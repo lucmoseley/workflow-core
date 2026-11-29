@@ -6,7 +6,11 @@ import { NOT_A_TREE_VERDICT, newestVerdictRuns } from "./ci-verdict.js";
 
 const ROOT = path.join(__dirname, "..", "..");
 
-const run = (workflowName: string, headSha: string, conclusion: string) => ({
+const buildRun = (
+	workflowName: string,
+	headSha: string,
+	conclusion: string,
+) => ({
 	workflowName,
 	headSha,
 	conclusion,
@@ -15,14 +19,18 @@ const run = (workflowName: string, headSha: string, conclusion: string) => ({
 it.each(["Named rerun", "Landing quiet 14h", "Queue ref waiting 2h"])(
 	"skips a newer red %s and keys on the CI run behind it (#4676)",
 	(name) => {
-		const ci = run("CI", "aaa", "success");
-		expect(newestVerdictRuns([run(name, "bbb", "failure"), ci])).toEqual([ci]);
+		const ci = buildRun("CI", "aaa", "success");
+		expect(newestVerdictRuns([buildRun(name, "bbb", "failure"), ci])).toEqual([
+			ci,
+		]);
 	},
 );
 
 it("keys on a newer red run of a workflow that judges the tree", () => {
-	const red = run("CI", "bbb", "failure");
-	expect(newestVerdictRuns([red, run("CI", "aaa", "success")])).toEqual([red]);
+	const red = buildRun("CI", "bbb", "failure");
+	expect(newestVerdictRuns([red, buildRun("CI", "aaa", "success")])).toEqual([
+		red,
+	]);
 });
 
 it.each([

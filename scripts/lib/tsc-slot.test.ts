@@ -170,13 +170,16 @@ describe("lib/tsc-slot.js", () => {
 
 	it("charges a running `tsc` its own compiler's peak (#4892)", () => {
 		const major = (m: number | null) => () => m;
-		const line = (args: string, pid: number | null = null) => ({ pid, args });
-		expect(runnerPeakMb(line(native7), major(null))).toBe(TSC_PEAKS_MB[7]);
-		expect(runnerPeakMb(line(launcher7), major(7))).toBe(TSC_PEAKS_MB[7]);
+		const buildLine = (args: string, pid: number | null = null) => ({
+			pid,
+			args,
+		});
+		expect(runnerPeakMb(buildLine(native7), major(null))).toBe(TSC_PEAKS_MB[7]);
+		expect(runnerPeakMb(buildLine(launcher7), major(7))).toBe(TSC_PEAKS_MB[7]);
 		const bin = "node /r/node_modules/.bin/tsc";
-		expect(runnerPeakMb(line(bin), major(5))).toBe(TSC_PEAKS_MB[5]);
-		expect(runnerPeakMb(line(bin), major(null))).toBe(HIGHEST_PEAK_MB);
-		expect(runnerPeakMb(line(`${bin}6`), major(6))).toBe(HIGHEST_PEAK_MB);
+		expect(runnerPeakMb(buildLine(bin), major(5))).toBe(TSC_PEAKS_MB[5]);
+		expect(runnerPeakMb(buildLine(bin), major(null))).toBe(HIGHEST_PEAK_MB);
+		expect(runnerPeakMb(buildLine(`${bin}6`), major(6))).toBe(HIGHEST_PEAK_MB);
 	});
 
 	it("reads a relative launcher path against its own process's directory, never the reader's (#4892)", () => {
@@ -309,18 +312,22 @@ describe("lib/tsc-slot.js", () => {
 	});
 
 	it("holds a `tsc` the guest admits while Windows is under its floor (#4557, #4850)", () => {
-		const windows = (mb: number) => ({ state: "fresh" as const, mb, ageS: 30 });
+		const buildWindows = (mb: number) => ({
+			state: "fresh" as const,
+			mb,
+			ageS: 30,
+		});
 		expect(
-			tscDenial(rows("bash -l"), 9000, 100, { windows: windows(749) }),
+			tscDenial(rows("bash -l"), 9000, 100, { windows: buildWindows(749) }),
 		).toEqual({
 			limb: "windows",
 			mb: 749,
 		});
 		expect(
-			tscDenial(rows("bash -l"), 9000, 100, { windows: windows(750) }),
+			tscDenial(rows("bash -l"), 9000, 100, { windows: buildWindows(750) }),
 		).toBeNull();
 		expect(
-			tscDenial(rows("bash -l"), rung5 - 1, 0, { windows: windows(10) }),
+			tscDenial(rows("bash -l"), rung5 - 1, 0, { windows: buildWindows(10) }),
 		).toMatchObject({
 			limb: "memory",
 		});

@@ -44,7 +44,7 @@ interface Remote {
 const placeOf = (p: Placement) =>
 	p.kind === "batch" ? `batch-${p.slot}` : `iso-${p.k}`;
 
-const remoteOf = (
+const buildRemoteOf = (
 	main: string,
 	refs: Record<string, Ref> = {},
 	dropped: Record<string, string> = {},
@@ -55,7 +55,7 @@ const remoteOf = (
 	placed: new Map(),
 });
 
-const freshDisk = () => ({
+const buildFreshDisk = () => ({
 	green: new Set<string>(),
 	greenAt: new Map<string, number>(),
 	verdicts: new Map<string, Verdict>(),
@@ -83,7 +83,7 @@ const freshDisk = () => ({
 	landedAt: [] as { name: string; at: number }[],
 	baseRed: [] as string[],
 });
-type Disk = ReturnType<typeof freshDisk>;
+type Disk = ReturnType<typeof buildFreshDisk>;
 
 const mergeSha = (onto: string, members: readonly Member[]) =>
 	`merge(${onto};${members.map((m) => m.sha).join(",")})`;
@@ -479,10 +479,10 @@ const TICKETED = { state: "ticketed", decidedAt: NOW } as const;
 
 describe("the green path", () => {
 	it("ledgers a batch green after its in-job retry with the files it cleared, and logs one line for the batch (#4558)", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1, onMain: true },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		const cleared = ["scripts/x.test.ts", "scripts/y.test.ts"];
 
 		const { end, said } = await land(remote, disk, {
@@ -502,10 +502,10 @@ describe("the green path", () => {
 	});
 
 	it("lands a lone ref as the integration commit its merge names, and deletes it", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1, onMain: true },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 
 		const { end, actions } = await land(remote, disk);
 
@@ -524,12 +524,12 @@ describe("the green path", () => {
 	});
 
 	it("takes every waiting ref, merges them in push order with the name breaking a tie, and lands the integration commit", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			b: { sha: "b1", pushedAt: 2 },
 			c: { sha: "c1", pushedAt: 1 },
 			a: { sha: "a1", pushedAt: 1, onMain: true },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 
 		const { end, actions } = await land(remote, disk);
 
@@ -543,11 +543,11 @@ describe("the green path", () => {
 	});
 
 	it("merges a batch again onto main where main moved under it since its merge", async () => {
-		const remote = remoteOf("m1", {
+		const remote = buildRemoteOf("m1", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2 },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		const members = [
 			{ name: "a", sha: "a1", pushedAt: 1 },
 			{ name: "b", sha: "b1", pushedAt: 2 },
@@ -581,18 +581,22 @@ describe("a batch's run started before its gate pass (#4573)", () => {
 	];
 	const merges = mergeSha("m0", members);
 	const remote = () =>
-		remoteOf("m0", {
+		buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2 },
 		});
 
 	it("tests the merges the run started on where the gates pass them as merged, cancelling nothing", async () => {
-		const { events, asked, placements } = await land(remote(), freshDisk(), {
-			merge: (onto, ms, _fresh, started) => {
-				started?.(mergeSha(onto, ms));
-				return { kind: "merged", sha: mergeSha(onto, ms) };
+		const { events, asked, placements } = await land(
+			remote(),
+			buildFreshDisk(),
+			{
+				merge: (onto, ms, _fresh, started) => {
+					started?.(mergeSha(onto, ms));
+					return { kind: "merged", sha: mergeSha(onto, ms) };
+				},
 			},
-		});
+		);
 
 		expect(events.indexOf(`start ${merges} at batch-0`)).toBeLessThan(
 			events.indexOf(`ask ${merges}`),
@@ -608,12 +612,16 @@ describe("a batch's run started before its gate pass (#4573)", () => {
 	it("cancels the run where the gates commit edits, and tests the edited sha", async () => {
 		const edited = `${merges}+fixes`;
 		const remoteNow = remote();
-		const { events, asked, placements } = await land(remoteNow, freshDisk(), {
-			merge: (onto, ms, _fresh, started) => {
-				started?.(mergeSha(onto, ms));
-				return { kind: "merged", sha: `${mergeSha(onto, ms)}+fixes` };
+		const { events, asked, placements } = await land(
+			remoteNow,
+			buildFreshDisk(),
+			{
+				merge: (onto, ms, _fresh, started) => {
+					started?.(mergeSha(onto, ms));
+					return { kind: "merged", sha: `${mergeSha(onto, ms)}+fixes` };
+				},
 			},
-		});
+		);
 
 		expect(events).toContain(`cancel ${merges} at batch-0`);
 		expect(placements).toEqual([`batch-0 ${edited}`]);
@@ -625,7 +633,7 @@ describe("a batch's run started before its gate pass (#4573)", () => {
 		let starts = 0;
 		const { events, asked, said, placements } = await land(
 			remote(),
-			freshDisk(),
+			buildFreshDisk(),
 			{
 				merge: (onto, ms, _fresh, started) => {
 					started?.(mergeSha(onto, ms));
@@ -647,11 +655,11 @@ describe("a batch's run started before its gate pass (#4573)", () => {
 	});
 
 	it("cancels the run where the gates refuse, and still drops the member they refuse", async () => {
-		const remoteNow = remoteOf("m0", {
+		const remoteNow = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2, refused: "rule:size-line refused it" },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		const { events } = await land(remoteNow, disk, {
 			merge: (onto, ms, fresh, started) => {
 				if (ms.length > 1) started?.(mergeSha(onto, ms));
@@ -665,11 +673,11 @@ describe("a batch's run started before its gate pass (#4573)", () => {
 	});
 
 	it("cancels at the next merge on the slot a run unlisted when the gates refused, saying it found none then (#4576)", async () => {
-		const remoteNow = remoteOf("m0", {
+		const remoteNow = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2, refused: "rule:size-line refused it" },
 		});
-		const { events, said } = await land(remoteNow, freshDisk(), {
+		const { events, said } = await land(remoteNow, buildFreshDisk(), {
 			merge: (onto, ms, fresh, started) => {
 				started?.(mergeSha(onto, ms));
 				return fakeMerge(remoteNow, onto, ms, fresh);
@@ -690,7 +698,7 @@ describe("a batch's run started before its gate pass (#4573)", () => {
 	});
 
 	it("cancels on a restart's merge a run a crash left unrecorded, keeping the one it tests (#4576)", async () => {
-		const { events, asked } = await land(remote(), freshDisk(), {
+		const { events, asked } = await land(remote(), buildFreshDisk(), {
 			merge: (onto, ms, _fresh, started) => {
 				started?.(mergeSha(onto, ms));
 				return { kind: "merged", sha: mergeSha(onto, ms) };
@@ -706,11 +714,11 @@ describe("a batch's run started before its gate pass (#4573)", () => {
 
 describe("a push during a run", () => {
 	it("joins the next batch: the moved ref is kept and retaken at its new sha with the ref pushed meanwhile", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2 },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		let pushed = false;
 
 		const { end, actions } = await land(remote, disk, {
@@ -737,10 +745,10 @@ describe("a push during a run", () => {
 	});
 
 	it("keeps a ref that moves between the listing and its compare-and-delete, and lands it next", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1, onMain: true },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		let moved = false;
 
 		const { end, actions } = await land(remote, disk, {
@@ -760,10 +768,10 @@ describe("a push during a run", () => {
 
 describe("a landing that changes the lander's own code (#4521)", () => {
 	it("settles its batch, then ends for a fresh run before taking the ref pushed meanwhile", async () => {
-		const remote = remoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
+		const remote = buildRemoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
 		const moved: string[] = [];
 
-		const { end, actions } = await land(remote, freshDisk(), {
+		const { end, actions } = await land(remote, buildFreshDisk(), {
 			verdict: (_, r) => {
 				r.refs.set("b", { sha: "b1", pushedAt: 2 });
 				return { kind: "green", run: 1 };
@@ -787,10 +795,10 @@ describe("a landing that changes the lander's own code (#4521)", () => {
 	});
 
 	it("takes the next batch where the move changed none of its code", async () => {
-		const remote = remoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
+		const remote = buildRemoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
 		let pushed = false;
 
-		const { end, actions } = await land(remote, freshDisk(), {
+		const { end, actions } = await land(remote, buildFreshDisk(), {
 			verdict: (_, r) => {
 				if (!pushed) r.refs.set("b", { sha: "b1", pushedAt: 2 });
 				pushed = true;
@@ -806,10 +814,10 @@ describe("a landing that changes the lander's own code (#4521)", () => {
 
 describe("verdicts", () => {
 	it("never lands on an unknown verdict, keeping the batch for the next run to ask again", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1, onMain: true },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 
 		const { end } = await land(remote, disk, {
 			verdict: () => ({ kind: "unknown", reason: "no run at the sha" }),
@@ -833,11 +841,11 @@ describe("verdicts", () => {
 		);
 
 	it("retakes a member whose ref moved behind a batch that reached no verdict, cancelling its run at the old tip and never asking it again (#5825)", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2 },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		const verdict = (sha: string): Verdict =>
 			sha.includes("a1")
 				? { kind: "unknown", reason: "no run at the sha" }
@@ -866,11 +874,11 @@ describe("verdicts", () => {
 	});
 
 	it("keeps asking a batch that reached no verdict while no member's ref moved", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2 },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		const o: Options = {
 			verdict: () => ({ kind: "unknown", reason: "no run at the sha" }),
 		};
@@ -884,8 +892,8 @@ describe("verdicts", () => {
 	});
 
 	it("waits on a batch whose test is pending when a member's ref moves, and lands the tip it tested", async () => {
-		const remote = remoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
-		const disk = freshDisk();
+		const remote = buildRemoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
+		const disk = buildFreshDisk();
 		const A = "merge(m0;a1)";
 
 		const { actions, pushed } = await land(remote, disk, {
@@ -900,11 +908,11 @@ describe("verdicts", () => {
 	});
 
 	it("isolates a batch whose ledgered verdict is red though a member's ref moved, retaking nothing", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2 },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		const A = "merge(m0;a1,b1)";
 
 		const { actions } = await land(remote, disk, {
@@ -922,8 +930,8 @@ describe("verdicts", () => {
 	});
 
 	it("retakes a follower's moved member once its own integration has no verdict, leaving the head as it was", async () => {
-		const remote = remoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
-		const disk = freshDisk();
+		const remote = buildRemoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
+		const disk = buildFreshDisk();
 		const A = "merge(m0;a1)";
 		const B1 = `merge(${A};b1)`;
 		const B2 = `merge(${A};b2)`;
@@ -948,11 +956,11 @@ describe("verdicts", () => {
 	});
 
 	it("never lands a green naming no CI run where main takes only a sha a run passed", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1, onMain: true },
 		});
 
-		const { end } = await land(remote, freshDisk(), {
+		const { end } = await land(remote, buildFreshDisk(), {
 			verdict: () => ({ kind: "green" }),
 		});
 
@@ -964,10 +972,10 @@ describe("verdicts", () => {
 	});
 
 	it("lands a green reached before a restart without asking the tester again", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1, onMain: true },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		let listings = 0;
 
 		const first = await land(remote, disk, {
@@ -990,10 +998,10 @@ describe("verdicts", () => {
 	});
 
 	it("goes on from a red reached before a restart without testing the whole suite again", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1, onMain: true },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		const red = await land(remote, disk, {
 			verdict: (_, __, files) =>
 				files.length === 0
@@ -1019,12 +1027,12 @@ describe("faults", () => {
 		});
 
 	it("retries a transient fault with the batch kept, testing it once", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1, onMain: true },
 		});
 		let pushes = 0;
 
-		const { end, actions, asked } = await land(remote, freshDisk(), {
+		const { end, actions, asked } = await land(remote, buildFreshDisk(), {
 			fault: (c) => (c === "pushMain" && ++pushes <= 2 ? blip() : undefined),
 		});
 
@@ -1035,12 +1043,12 @@ describe("faults", () => {
 	});
 
 	it("retries a no verdict its tester marks transient with the batch kept, and lands the green that follows", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1, onMain: true },
 		});
 		let shut = 2;
 
-		const { end, actions, asked, said } = await land(remote, freshDisk(), {
+		const { end, actions, asked, said } = await land(remote, buildFreshDisk(), {
 			verdict: () =>
 				shut-- > 0
 					? {
@@ -1064,10 +1072,10 @@ describe("faults", () => {
 	});
 
 	it("exits naming a transient no verdict that outlasts the tries, ledgering none", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1, onMain: true },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 
 		const { end } = await land(remote, disk, {
 			verdict: () => ({
@@ -1087,11 +1095,11 @@ describe("faults", () => {
 	});
 
 	it("retries a spawn fault in a merge, and exits naming a fault that outlasts the tries", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2 },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 
 		const { end, said } = await land(remote, disk, {
 			fault: (c) =>
@@ -1115,13 +1123,13 @@ describe("faults", () => {
 	});
 
 	it("drops the member whose gates ran past their limit and lands the rest, retrying nothing (#5308)", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2 },
 		});
 		const reason = "its gates ran past their 600 s limit and were ended";
 
-		const { end, actions, said } = await land(remote, freshDisk(), {
+		const { end, actions, said } = await land(remote, buildFreshDisk(), {
 			merge: (onto, members, fresh) =>
 				members.some((m) => m.name === "a")
 					? { kind: "refused", name: "a", reason }
@@ -1137,13 +1145,13 @@ describe("faults", () => {
 	});
 
 	it("leaves out a member whose queue ref is withdrawn before a retry merges again, merging the rest (#5308)", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2 },
 		});
 		let merges = 0;
 
-		const { end, actions } = await land(remote, freshDisk(), {
+		const { end, actions } = await land(remote, buildFreshDisk(), {
 			fault: (c) => {
 				if (c !== "mergeMembers" || ++merges > 1) return;
 				remote.refs.delete("b");
@@ -1168,16 +1176,20 @@ describe("faults", () => {
 	});
 
 	it("merges a batch under test again without a member withdrawn meanwhile, so main never takes it (#5316)", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2 },
 		});
 
-		const { end, actions, pushed, asked } = await land(remote, freshDisk(), {
-			onAsk: (sha, r) => {
-				if (sha.includes("b1")) r.refs.delete("b");
+		const { end, actions, pushed, asked } = await land(
+			remote,
+			buildFreshDisk(),
+			{
+				onAsk: (sha, r) => {
+					if (sha.includes("b1")) r.refs.delete("b");
+				},
 			},
-		});
+		);
 
 		expect(end).toEqual(NO_QUEUE);
 		expect(asked[0]).toContain("b1");
@@ -1197,12 +1209,12 @@ describe("faults", () => {
 	});
 
 	it("batches a search's members again without one withdrawn during its rerun, so main never takes it (#5316)", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2 },
 		});
 
-		const { end, actions, pushed } = await land(remote, freshDisk(), {
+		const { end, actions, pushed } = await land(remote, buildFreshDisk(), {
 			verdict: (sha, r, files) => {
 				if (!sha.includes("b1")) return { kind: "green", run: 1 };
 				if (files.length === 0)
@@ -1225,12 +1237,12 @@ describe("faults", () => {
 	});
 
 	it("retries a push GitHub refused on its own internal fault, landing on the try that follows (#4497)", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1, onMain: true },
 		});
 		let pushes = 0;
 
-		const { end } = await land(remote, freshDisk(), {
+		const { end } = await land(remote, buildFreshDisk(), {
 			fault: (c) =>
 				c === "pushMain" && ++pushes === 1
 					? Object.assign(new Error("push"), {
@@ -1245,12 +1257,12 @@ describe("faults", () => {
 	});
 
 	it("exits at once on a fault no retry outlasts, as a refused push to main", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1, onMain: true },
 		});
 		let pushes = 0;
 
-		const { end } = await land(remote, freshDisk(), {
+		const { end } = await land(remote, buildFreshDisk(), {
 			fault: (c) =>
 				c === "pushMain" && ++pushes === 1
 					? Object.assign(new Error("push"), {
@@ -1269,12 +1281,12 @@ describe("faults", () => {
 	});
 
 	it("exits at once on a PushRefused whose stderr quotes a network fault, never retrying it (#4513)", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1, onMain: true },
 		});
 		let pushes = 0;
 
-		const { end } = await land(remote, freshDisk(), {
+		const { end } = await land(remote, buildFreshDisk(), {
 			fault: (c) =>
 				c === "pushMain" && ++pushes === 1
 					? new PushRefused("push", {
@@ -1300,11 +1312,11 @@ const dropsOf = (actions: QueueAction[]) =>
 
 describe("drop and defer", () => {
 	it("drops a member conflicting with main without merging it alone again, files its fix ticket, and lands the rest", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1, conflicts: ["main"] },
 			b: { sha: "b1", pushedAt: 2, onMain: true },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 
 		const { end, actions, said } = await land(remote, disk);
 
@@ -1346,12 +1358,12 @@ describe("drop and defer", () => {
 	});
 
 	it("drops a later member that does not merge onto main alone either, as one a commit gate refuses", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2, refused: "rule:size-line refused it" },
 			c: { sha: "c1", pushedAt: 3 },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 
 		const { end, actions } = await land(remote, disk);
 
@@ -1382,12 +1394,12 @@ describe("drop and defer", () => {
 	});
 
 	it("defers a member conflicting only with an earlier one: a later member still lands in its batch, and it lands in the next", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2, conflicts: ["a"] },
 			c: { sha: "c1", pushedAt: 3 },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 
 		const { end, actions } = await land(remote, disk);
 
@@ -1416,10 +1428,10 @@ describe("drop and defer", () => {
 	});
 
 	it("keeps a ref pushed again after its snapshot queued, still keeping the dropped sha under dropped/<name>", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1, conflicts: ["main"] },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 
 		const { end, actions } = await land(remote, disk, {
 			beforeDelete: (branch, r) => {
@@ -1436,12 +1448,12 @@ describe("drop and defer", () => {
 	});
 
 	it("leaves a dropped/<name> holding an earlier drop to its own ticket, taking dropped/<name>-<sha>", async () => {
-		const remote = remoteOf(
+		const remote = buildRemoteOf(
 			"m0",
 			{ a: { sha: "a1", pushedAt: 1, conflicts: ["main"] } },
 			{ "dropped/a": "a0" },
 		);
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 
 		const { actions } = await land(remote, disk);
 
@@ -1455,12 +1467,12 @@ describe("drop and defer", () => {
 	});
 
 	it("repeats a drop a crash cut short at its own dropped/<name>, keeping the ticket it filed", async () => {
-		const remote = remoteOf(
+		const remote = buildRemoteOf(
 			"m0",
 			{ a: { sha: "a1", pushedAt: 1, conflicts: ["main"] } },
 			{ "dropped/a": "a1" },
 		);
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		const members = [{ name: "a", sha: "a1", pushedAt: 1 }];
 		seed(disk, {
 			...redPathAtRest(),
@@ -1497,11 +1509,11 @@ describe("drop and defer", () => {
 	});
 
 	it("files again, before the run ends, a fix ticket that would not file, having landed the rest", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1, conflicts: ["main"] },
 			b: { sha: "b1", pushedAt: 2, onMain: true },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		let faults = 1;
 
 		const { end, said } = await land(remote, disk, {
@@ -1519,11 +1531,11 @@ describe("drop and defer", () => {
 	});
 
 	it("files again a fix ticket that would not file before a run a batch step ends, as on no verdict", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1, conflicts: ["main"] },
 			b: { sha: "b1", pushedAt: 2, onMain: true },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		let faults = 1;
 
 		const { end, said } = await land(remote, disk, {
@@ -1541,10 +1553,10 @@ describe("drop and defer", () => {
 	});
 
 	it("leaves a fix ticket that fails to file twice to the next run, which files it with no queue ref waiting", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1, conflicts: ["main"] },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 
 		const first = await land(remote, disk, {
 			fileFault: () => new Error("file-issue: refused"),
@@ -1569,11 +1581,11 @@ describe("drop and defer", () => {
 	});
 
 	it("stops the run on a fix ticket the tracker refuses for good, naming the refusal", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1, conflicts: ["main"] },
 			b: { sha: "b1", pushedAt: 2, onMain: true },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		const refusal = "fix ticket for a commit on queue/a not filed: rule:x";
 
 		const { end, said } = await land(remote, disk, {
@@ -1592,11 +1604,11 @@ describe("drop and defer", () => {
 	});
 
 	it("finishes a drop a crash cut short after its records, so the member never lands once it would merge", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1, conflicts: ["main"] },
 			b: { sha: "b1", pushedAt: 2, onMain: true },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 
 		const first = await land(remote, disk, {
 			fault: (call) => (call === "createRef" ? new Error("killed") : undefined),
@@ -1627,11 +1639,11 @@ describe("drop and defer", () => {
 	});
 
 	it("finishes a drop a crash cut short after its drop record but before the batch record, never testing the member again", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2 },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		const a = { name: "a", sha: "a1", pushedAt: 1 };
 		seed(disk, {
 			...redPathAtRest(),
@@ -1686,7 +1698,7 @@ describe("drop and defer", () => {
 });
 
 describe("a drop owed a decision (#4950)", () => {
-	const dropped = (sha: string, over: Partial<Drop> = {}): Drop => ({
+	const buildDropped = (sha: string, over: Partial<Drop> = {}): Drop => ({
 		name: "a",
 		sha,
 		ref: "dropped/a",
@@ -1699,13 +1711,13 @@ describe("a drop owed a decision (#4950)", () => {
 		...over,
 	});
 	const ticketed = (sha: string, ticket: number, over: Partial<Drop> = {}) =>
-		dropped(sha, { ticket, state: "ticketed", ...over });
+		buildDropped(sha, { ticket, state: "ticketed", ...over });
 
 	it("files nothing while the owning session works, and one ticket once it has stopped, with no queue ref waiting", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1, conflicts: ["main"] },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 
 		const first = await land(remote, disk, {
 			owningSessionState: () => "working",
@@ -1750,12 +1762,12 @@ describe("a drop owed a decision (#4950)", () => {
 	] as const)(
 		"decides afresh a sha dropped again after its earlier drop was $was: its dropped ref kept, one ticket filed",
 		async ({ earlier }) => {
-			const remote = remoteOf("m0", {
+			const remote = buildRemoteOf("m0", {
 				a: { sha: "a1", pushedAt: 1, conflicts: ["main"] },
 			});
-			const disk = freshDisk();
+			const disk = buildFreshDisk();
 			disk.tickets.set(7, "closed");
-			disk.drops = [dropped("a1", earlier)];
+			disk.drops = [buildDropped("a1", earlier)];
 
 			const { end } = await land(remote, disk);
 
@@ -1769,9 +1781,9 @@ describe("a drop owed a decision (#4950)", () => {
 	);
 
 	it("settles a drop whose sha main already holds: no ticket, its dropped ref deleted, a settle row", async () => {
-		const remote = remoteOf("m0", {}, { "dropped/a": "a1" });
-		const disk = freshDisk();
-		disk.drops = [dropped("a1")];
+		const remote = buildRemoteOf("m0", {}, { "dropped/a": "a1" });
+		const disk = buildFreshDisk();
+		disk.drops = [buildDropped("a1")];
 
 		const { end } = await land(remote, disk, { onMain: ["a1"] });
 
@@ -1781,7 +1793,7 @@ describe("a drop owed a decision (#4950)", () => {
 		expect(disk.log).toEqual(["settle a@a1"]);
 		expect(disk.drops).toEqual([
 			{
-				...dropped("a1"),
+				...buildDropped("a1"),
 				state: "settled",
 				decidedAt: NOW,
 				settledOn: "m0",
@@ -1791,13 +1803,13 @@ describe("a drop owed a decision (#4950)", () => {
 	});
 
 	it("holds a drop behind a newer push of its queue ref, though its owning session stopped, and settles it once that push lands", async () => {
-		const remote = remoteOf(
+		const remote = buildRemoteOf(
 			"m0",
 			{ a: { sha: "a2", pushedAt: 2, onMain: true } },
 			{ "dropped/a": "a1" },
 		);
-		const disk = freshDisk();
-		disk.drops = [dropped("a1")];
+		const disk = buildFreshDisk();
+		disk.drops = [buildDropped("a1")];
 
 		const { end } = await land(remote, disk);
 
@@ -1812,12 +1824,12 @@ describe("a drop owed a decision (#4950)", () => {
 	});
 
 	it("updates the branch's open ticket on a further drop, naming every dropped ref the branch holds, and files no second", async () => {
-		const remote = remoteOf(
+		const remote = buildRemoteOf(
 			"m0",
 			{ a: { sha: "a2", pushedAt: 2, conflicts: ["main"] } },
 			{ "dropped/a": "a1" },
 		);
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		disk.tickets.set(7, "open");
 		disk.titled.set("a", 7);
 		disk.drops = [ticketed("a1", 7)];
@@ -1843,15 +1855,15 @@ describe("a drop owed a decision (#4950)", () => {
 	});
 
 	it("files one ticket for a branch dropped twice with none, on its newest drop", async () => {
-		const remote = remoteOf(
+		const remote = buildRemoteOf(
 			"m0",
 			{},
 			{ "dropped/a": "a1", "dropped/a-a2": "a2" },
 		);
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		disk.drops = [
-			dropped("a1", { at: NOW - 2 * DAY }),
-			dropped("a2", { ref: "dropped/a-a2" }),
+			buildDropped("a1", { at: NOW - 2 * DAY }),
+			buildDropped("a2", { ref: "dropped/a-a2" }),
 		];
 
 		await land(remote, disk);
@@ -1863,8 +1875,8 @@ describe("a drop owed a decision (#4950)", () => {
 	});
 
 	it("closes the ticket of a ticketed drop whose sha reaches main, naming that main, logs a close row and deletes its dropped ref", async () => {
-		const remote = remoteOf("m9", {}, { "dropped/a": "a1" });
-		const disk = freshDisk();
+		const remote = buildRemoteOf("m9", {}, { "dropped/a": "a1" });
+		const disk = buildFreshDisk();
 		disk.tickets.set(7, "open");
 		disk.drops = [ticketed("a1", 7)];
 
@@ -1884,12 +1896,12 @@ describe("a drop owed a decision (#4950)", () => {
 	});
 
 	it("closes the ticket once for a branch's two ticketed drops when a newer push of its queue ref has landed, deleting both dropped refs", async () => {
-		const remote = remoteOf(
+		const remote = buildRemoteOf(
 			"m0",
 			{},
 			{ "dropped/a": "a1", "dropped/a-a2": "a2" },
 		);
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		disk.tickets.set(7, "open");
 		disk.drops = [
 			ticketed("a1", 7, { at: NOW - 2 * DAY }),
@@ -1906,12 +1918,12 @@ describe("a drop owed a decision (#4950)", () => {
 	});
 
 	it("leaves a ticketed drop's ticket open while only an older drop of its branch is on main", async () => {
-		const remote = remoteOf(
+		const remote = buildRemoteOf(
 			"m0",
 			{},
 			{ "dropped/a": "a1", "dropped/a-a2": "a2" },
 		);
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		disk.tickets.set(7, "open");
 		disk.drops = [
 			ticketed("a1", 7, { at: NOW - 2 * DAY }),
@@ -1930,8 +1942,8 @@ describe("a drop owed a decision (#4950)", () => {
 	});
 
 	it("finishes on rerun a settling a crash cut short after its decision, closing its ticket once and never dropping the member again", async () => {
-		const remote = remoteOf("m0", {}, { "dropped/a": "a1" });
-		const disk = freshDisk();
+		const remote = buildRemoteOf("m0", {}, { "dropped/a": "a1" });
+		const disk = buildFreshDisk();
 		disk.tickets.set(7, "open");
 		disk.drops = [ticketed("a1", 7)];
 
@@ -1960,12 +1972,12 @@ describe("a drop owed a decision (#4950)", () => {
 	});
 
 	it("records the ticket of a filing whose number a crash kept from the drop record, filing no second", async () => {
-		const remote = remoteOf("m0", {}, { "dropped/a": "a1" });
-		const disk = freshDisk();
-		disk.drops = [dropped("a1")];
+		const remote = buildRemoteOf("m0", {}, { "dropped/a": "a1" });
+		const disk = buildFreshDisk();
+		disk.drops = [buildDropped("a1")];
 
 		await land(remote, disk);
-		disk.drops = [dropped("a1")];
+		disk.drops = [buildDropped("a1")];
 		await land(remote, disk);
 
 		expect(disk.filed).toHaveLength(1);
@@ -1975,8 +1987,8 @@ describe("a drop owed a decision (#4950)", () => {
 	});
 
 	it("reports a ticket that will not close, keeps its dropped ref, and closes it on the next run", async () => {
-		const remote = remoteOf("m0", {}, { "dropped/a": "a1" });
-		const disk = freshDisk();
+		const remote = buildRemoteOf("m0", {}, { "dropped/a": "a1" });
+		const disk = buildFreshDisk();
 		disk.tickets.set(7, "open");
 		disk.drops = [ticketed("a1", 7)];
 
@@ -2000,10 +2012,10 @@ describe("a drop owed a decision (#4950)", () => {
 
 describe("a crash after main moved", () => {
 	it("logs the land rows of a batch main holds once on restart, then deletes its refs", async () => {
-		const remote = remoteOf("x1", {
+		const remote = buildRemoteOf("x1", {
 			x: { sha: "x1", pushedAt: 1, onMain: true },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		disk.green.add("x1");
 		disk.log = ["take x@x1"];
 		seed(disk, {
@@ -2031,12 +2043,12 @@ describe("a crash after main moved", () => {
 
 describe("a torn pipeline record (#4905)", () => {
 	const waiting = () =>
-		remoteOf("m0", { a: { sha: "a1", pushedAt: 1, onMain: true } });
+		buildRemoteOf("m0", { a: { sha: "a1", pushedAt: 1, onMain: true } });
 
 	it("moves the record aside before any write, says where, and runs as on an absent record", async () => {
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		disk.torn = true;
-		const absent = await land(waiting(), freshDisk());
+		const absent = await land(waiting(), buildFreshDisk());
 
 		const { end, actions, said } = await land(waiting(), disk);
 
@@ -2051,7 +2063,7 @@ describe("a torn pipeline record (#4905)", () => {
 	});
 
 	it("moves nothing aside and says nothing of the record where it is absent", async () => {
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 
 		const { said } = await land(waiting(), disk);
 
@@ -2061,7 +2073,7 @@ describe("a torn pipeline record (#4905)", () => {
 
 	it("exits naming the failure, and never writes the record, where the move aside fails", async () => {
 		const remote = waiting();
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		disk.torn = true;
 
 		const { end, actions } = await land(remote, disk, {
@@ -2080,7 +2092,7 @@ describe("a torn pipeline record (#4905)", () => {
 });
 
 describe("the reap", () => {
-	const dropOf = (name: string, ticket: number): Drop => ({
+	const buildDropOf = (name: string, ticket: number): Drop => ({
 		name,
 		sha: `${name}1`,
 		ref: `dropped/${name}`,
@@ -2092,12 +2104,16 @@ describe("the reap", () => {
 	});
 
 	it("reaps a dropped ref only the tracker's remote holds there, once its fix ticket closes or its member lands, and one origin holds on origin (#5629)", async () => {
-		const remote = remoteOf("m0", {}, { "dropped/c": "c1" });
-		const disk = freshDisk();
+		const remote = buildRemoteOf("m0", {}, { "dropped/c": "c1" });
+		const disk = buildFreshDisk();
 		disk.tickets.set(1, "closed");
 		disk.tickets.set(2, "open");
 		disk.tickets.set(3, "closed");
-		disk.drops = [dropOf("a", 1), dropOf("b", 2), dropOf("c", 3)];
+		disk.drops = [
+			buildDropOf("a", 1),
+			buildDropOf("b", 2),
+			buildDropOf("c", 3),
+		];
 
 		const { end, actions, tracker } = await land(remote, disk, {
 			onMain: ["b1"],
@@ -2125,11 +2141,11 @@ describe("the reap", () => {
 	});
 
 	it("takes a standing drop whose dropped ref the tracker's remote holds as made, pushing it to origin never, and remakes one it lacks (#5539)", async () => {
-		const remote = remoteOf("m0");
-		const disk = freshDisk();
+		const remote = buildRemoteOf("m0");
+		const disk = buildFreshDisk();
 		disk.tickets.set(1, "open");
 		disk.tickets.set(2, "open");
-		disk.drops = [dropOf("a", 1), dropOf("b", 2)];
+		disk.drops = [buildDropOf("a", 1), buildDropOf("b", 2)];
 
 		const { end, actions } = await land(remote, disk, {
 			trackerDropped: [{ ref: "dropped/a", sha: "a1", remote: "archive" }],
@@ -2143,15 +2159,19 @@ describe("the reap", () => {
 	});
 
 	it("deletes a dropped ref once its fix ticket closes, and keeps one whose ticket is open or unread", async () => {
-		const remote = remoteOf(
+		const remote = buildRemoteOf(
 			"m0",
 			{},
 			{ "dropped/a": "a1", "dropped/b": "b1", "dropped/c": "c1" },
 		);
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		disk.tickets.set(1, "closed");
 		disk.tickets.set(2, "open");
-		disk.drops = [dropOf("a", 1), dropOf("b", 2), dropOf("c", 3)];
+		disk.drops = [
+			buildDropOf("a", 1),
+			buildDropOf("b", 2),
+			buildDropOf("c", 3),
+		];
 
 		const { end, actions, said } = await land(remote, disk);
 
@@ -2174,11 +2194,11 @@ describe("the reap", () => {
 	});
 
 	it("keeps a reaped drop's entry, neither reading its ticket nor dropping it again, until the queue log's retention passes", async () => {
-		const remote = remoteOf("m0", {}, {});
-		const disk = freshDisk();
+		const remote = buildRemoteOf("m0", {}, {});
+		const disk = buildFreshDisk();
 		disk.drops = [
-			{ ...dropOf("a", 1), reapedAt: NOW - 13 * DAY },
-			{ ...dropOf("b", 2), reapedAt: NOW - 15 * DAY },
+			{ ...buildDropOf("a", 1), reapedAt: NOW - 13 * DAY },
+			{ ...buildDropOf("b", 2), reapedAt: NOW - 15 * DAY },
 		];
 
 		const { end, actions, said } = await land(remote, disk);
@@ -2193,14 +2213,14 @@ describe("the reap", () => {
 	});
 
 	it("waits for a batch in flight before it reaps", async () => {
-		const remote = remoteOf(
+		const remote = buildRemoteOf(
 			"m0",
 			{ x: { sha: "x1", pushedAt: 1, onMain: true } },
 			{ "dropped/a": "a1" },
 		);
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		disk.tickets.set(1, "closed");
-		disk.drops = [dropOf("a", 1)];
+		disk.drops = [buildDropOf("a", 1)];
 		seed(disk, {
 			...redPathAtRest(),
 			members: [{ name: "x", sha: "x1", pushedAt: 1 }],
@@ -2226,8 +2246,8 @@ describe("the reap", () => {
 
 describe("a dropped ref the drop record lost (#4498)", () => {
 	it("gets its entry back with the ticket titled for it, and is reaped once that ticket closes", async () => {
-		const remote = remoteOf("m0", {}, { "dropped/a": "a1" });
-		const disk = freshDisk();
+		const remote = buildRemoteOf("m0", {}, { "dropped/a": "a1" });
+		const disk = buildFreshDisk();
 		disk.tickets.set(7, "open");
 		disk.titled.set("a", 7);
 
@@ -2257,8 +2277,8 @@ describe("a dropped ref the drop record lost (#4498)", () => {
 	});
 
 	it("files a ticket for one whose branch holds only a closed ticket, which may be an earlier drop's", async () => {
-		const remote = remoteOf("m0", {}, { "dropped/a": "a1" });
-		const disk = freshDisk();
+		const remote = buildRemoteOf("m0", {}, { "dropped/a": "a1" });
+		const disk = buildFreshDisk();
 		disk.tickets.set(7, "closed");
 		disk.titled.set("a", 7);
 
@@ -2274,8 +2294,8 @@ describe("a dropped ref the drop record lost (#4498)", () => {
 	it("files one ticket for a branch the tracker holds none for, across reruns that lose the record again, each of its dropped refs sharing it", async () => {
 		const sha = "b".repeat(40);
 		const ref = `dropped/a-${sha.slice(0, 9)}`;
-		const remote = remoteOf("m0", {}, { "dropped/a": "a1", [ref]: sha });
-		const disk = freshDisk();
+		const remote = buildRemoteOf("m0", {}, { "dropped/a": "a1", [ref]: sha });
+		const disk = buildFreshDisk();
 
 		await land(remote, disk);
 		disk.drops = [];
@@ -2295,8 +2315,8 @@ describe("a dropped ref the drop record lost (#4498)", () => {
 	});
 
 	it("settles one with no ticket whose sha main already holds: deleted, a settle row, none filed", async () => {
-		const remote = remoteOf("m0", {}, { "dropped/a": "a1" });
-		const disk = freshDisk();
+		const remote = buildRemoteOf("m0", {}, { "dropped/a": "a1" });
+		const disk = buildFreshDisk();
 
 		const { end, actions } = await land(remote, disk, { onMain: ["a1"] });
 
@@ -2309,8 +2329,8 @@ describe("a dropped ref the drop record lost (#4498)", () => {
 	});
 
 	it("files nothing where the tracker cannot be searched, leaving the ref for the next run", async () => {
-		const remote = remoteOf("m0", {}, { "dropped/a": "a1" });
-		const disk = freshDisk();
+		const remote = buildRemoteOf("m0", {}, { "dropped/a": "a1" });
+		const disk = buildFreshDisk();
 
 		const { end, actions, said } = await land(remote, disk, {
 			findFault: () => new Error("gh: search failed"),
@@ -2328,7 +2348,7 @@ describe("a dropped ref the drop record lost (#4498)", () => {
 
 describe("the red path", () => {
 	const RedB = "scripts/b.test.ts";
-	const red = (...files: string[]): Verdict => ({ kind: "red", files });
+	const buildRed = (...files: string[]): Verdict => ({ kind: "red", files });
 	const Green: Verdict = { kind: "green", run: 1 };
 	const redWhereHeld =
 		(...names: string[]) =>
@@ -2337,10 +2357,10 @@ describe("the red path", () => {
 				.filter((n) => sha.includes(`${n}1`))
 				.map((n) => `scripts/${n}.test.ts`)
 				.filter((f) => files.length === 0 || files.includes(f));
-			return failing.length > 0 ? red(...failing) : Green;
+			return failing.length > 0 ? buildRed(...failing) : Green;
 		};
 	const abc = () =>
-		remoteOf("m0", {
+		buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2 },
 			c: { sha: "c1", pushedAt: 3 },
@@ -2348,14 +2368,14 @@ describe("the red path", () => {
 	const Abc = "merge(m0;a1,b1,c1)";
 
 	it("lands a batch whose failing files pass on their rerun, isolating nothing", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2 },
 		});
 
-		const { end, asked } = await land(remote, freshDisk(), {
+		const { end, asked } = await land(remote, buildFreshDisk(), {
 			verdict: (_, __, files) =>
-				files.length === 0 ? red("scripts/x.test.ts") : Green,
+				files.length === 0 ? buildRed("scripts/x.test.ts") : Green,
 		});
 
 		const integration = "merge(m0;a1,b1)";
@@ -2366,11 +2386,11 @@ describe("the red path", () => {
 	});
 
 	it("lands a batch whose rerun passed with no CI run once a whole-suite rerun passes, where main takes only a sha a run passed (#5236)", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2 },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		const integration = "merge(m0;a1,b1)";
 		const verdict = (
 			_: string,
@@ -2379,7 +2399,7 @@ describe("the red path", () => {
 			nth: number,
 		): Verdict => {
 			if (files.length > 0) return { kind: "green", named: 7 };
-			return nth === 1 ? red("scripts/x.test.ts") : Green;
+			return nth === 1 ? buildRed("scripts/x.test.ts") : Green;
 		};
 
 		const { end, asked } = await land(remote, disk, { verdict });
@@ -2395,11 +2415,11 @@ describe("the red path", () => {
 	});
 
 	it("asks the whole-suite rerun after a files rerun green naming no CI run on the next start where the first reached no verdict (#5236)", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2 },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		const integration = "merge(m0;a1,b1)";
 		let started = 1;
 		const verdict = (
@@ -2411,7 +2431,7 @@ describe("the red path", () => {
 			if (files.length > 0) return { kind: "green", named: 7 };
 			if (started === 2) return Green;
 			return nth === 1
-				? red("scripts/x.test.ts")
+				? buildRed("scripts/x.test.ts")
 				: { kind: "unknown", reason: "no run" };
 		};
 
@@ -2430,18 +2450,18 @@ describe("the red path", () => {
 	});
 
 	it("takes a red whole-suite rerun after a files rerun green naming no CI run to the base check (#5236)", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2 },
 		});
 		const integration = "merge(m0;a1,b1)";
 
-		const { asked } = await land(remote, freshDisk(), {
+		const { asked } = await land(remote, buildFreshDisk(), {
 			verdict: (sha, __, files) => {
 				if (sha !== integration) return Green;
 				return files.length > 0
 					? { kind: "green", named: 7 }
-					: red("scripts/x.test.ts");
+					: buildRed("scripts/x.test.ts");
 			},
 		});
 
@@ -2454,18 +2474,18 @@ describe("the red path", () => {
 	});
 
 	it("takes a no-run red whole-suite rerun after a files rerun green naming no CI run to the base check on the files first red (#5236)", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2 },
 		});
 		const integration = "merge(m0;a1,b1)";
 
-		const { asked } = await land(remote, freshDisk(), {
+		const { asked } = await land(remote, buildFreshDisk(), {
 			verdict: (sha, __, files, nth) => {
 				if (sha !== integration) return Green;
 				if (files.length > 0) return { kind: "green", named: 7 };
 				return nth === 1
-					? red("scripts/x.test.ts")
+					? buildRed("scripts/x.test.ts")
 					: { kind: "red", files: [], noRun: true };
 			},
 		});
@@ -2479,15 +2499,17 @@ describe("the red path", () => {
 	});
 
 	it("takes no rerun of a red its own run retried, going straight to the base check (#4545)", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2 },
 		});
 
-		const { asked } = await land(remote, freshDisk(), {
+		const { asked } = await land(remote, buildFreshDisk(), {
 			requiresRun: false,
 			verdict: (sha) =>
-				sha === "m0" ? Green : { ...red("scripts/x.test.ts"), retried: true },
+				sha === "m0"
+					? Green
+					: { ...buildRed("scripts/x.test.ts"), retried: true },
 		});
 
 		const integration = "merge(m0;a1,b1)";
@@ -2495,14 +2517,14 @@ describe("the red path", () => {
 	});
 
 	it("reads main green, running no base check, where main went green within the hour (#4564)", async () => {
-		const remote = remoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
-		const disk = freshDisk();
+		const remote = buildRemoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
+		const disk = buildFreshDisk();
 		disk.green.add("m0");
 		disk.greenAt.set("m0", NOW - 10 * 60 * 1000);
 
 		const { asked } = await land(remote, disk, {
 			requiresRun: false,
-			verdict: (sha) => (sha === "m0" ? Green : red("scripts/x.test.ts")),
+			verdict: (sha) => (sha === "m0" ? Green : buildRed("scripts/x.test.ts")),
 		});
 
 		expect(asked).not.toContain("m0:scripts/x.test.ts");
@@ -2510,29 +2532,29 @@ describe("the red path", () => {
 	});
 
 	it("asks the base check where main went green over an hour ago (#4564)", async () => {
-		const remote = remoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
-		const disk = freshDisk();
+		const remote = buildRemoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
+		const disk = buildFreshDisk();
 		disk.green.add("m0");
 		disk.greenAt.set("m0", NOW - 2 * 60 * 60 * 1000);
 
 		const { asked } = await land(remote, disk, {
 			requiresRun: false,
-			verdict: (sha) => (sha === "m0" ? Green : red("scripts/x.test.ts")),
+			verdict: (sha) => (sha === "m0" ? Green : buildRed("scripts/x.test.ts")),
 		});
 
 		expect(asked).toContain("m0:scripts/x.test.ts");
 	});
 
 	it("lands a batch red only where main is red too on a tester main takes any green of, filing one base-red ticket for those files", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2 },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 
 		const { end, asked, said } = await land(remote, disk, {
 			requiresRun: false,
-			verdict: () => red("scripts/x.test.ts"),
+			verdict: () => buildRed("scripts/x.test.ts"),
 		});
 
 		expect(end).toEqual(NO_QUEUE);
@@ -2544,22 +2566,22 @@ describe("the red path", () => {
 		expect(disk.drops).toEqual([]);
 	});
 
-	const failing = (signature: string): Verdict => ({
+	const buildFailing = (signature: string): Verdict => ({
 		kind: "red",
 		files: ["scripts/x.test.ts"],
 		failures: [{ file: "scripts/x.test.ts", test: "t", signature }],
 	});
 
 	it("reads a failure main shares on another signature as the batch's own, isolating its members and filing no base-red ticket", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2 },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 
 		const { actions } = await land(remote, disk, {
 			requiresRun: false,
-			verdict: (sha) => failing(sha === "m0" ? "on main" : "in the batch"),
+			verdict: (sha) => buildFailing(sha === "m0" ? "on main" : "in the batch"),
 		});
 
 		expect(kinds(actions)).toContain("start-isolation");
@@ -2567,15 +2589,15 @@ describe("the red path", () => {
 	});
 
 	it("reads a repeat of main's failure, on its signature, as main's, filing the base-red ticket and isolating nothing", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2 },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 
 		const { end, actions } = await land(remote, disk, {
 			requiresRun: false,
-			verdict: () => failing("the same"),
+			verdict: () => buildFailing("the same"),
 		});
 
 		expect(end).toEqual(NO_QUEUE);
@@ -2585,13 +2607,13 @@ describe("the red path", () => {
 	});
 
 	it("reads main's failure rerun in another temp dir as main's, filing the base-red ticket and dropping no member (#5727)", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2 },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		const x = "scripts/x.test.ts";
-		const ranIn = (repo: string): Verdict => ({
+		const buildRanIn = (repo: string): Verdict => ({
 			kind: "red",
 			files: [x],
 			failures: parseFailingTests(
@@ -2605,7 +2627,8 @@ describe("the red path", () => {
 
 		const { end, actions } = await land(remote, disk, {
 			requiresRun: false,
-			verdict: (sha) => ranIn(sha === "m0" ? "ledger-SfFJ91" : "ledger-PU2kUQ"),
+			verdict: (sha) =>
+				buildRanIn(sha === "m0" ? "ledger-SfFJ91" : "ledger-PU2kUQ"),
 		});
 
 		expect(end).toEqual(NO_QUEUE);
@@ -2616,11 +2639,11 @@ describe("the red path", () => {
 	});
 
 	it("says on a member dropped for a file main fails differently that main fails it too, and that main passes the rest (#5727)", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2 },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		const [x, y] = ["scripts/x.test.ts", "scripts/y.test.ts"];
 		const batchRed: Verdict = {
 			kind: "red",
@@ -2634,7 +2657,7 @@ describe("the red path", () => {
 		await land(remote, disk, {
 			requiresRun: false,
 			verdict: (sha) => {
-				if (sha === "m0") return failing("on main");
+				if (sha === "m0") return buildFailing("on main");
 				return sha.includes("b1") ? batchRed : Green;
 			},
 		});
@@ -2653,13 +2676,13 @@ describe("the red path", () => {
 	});
 
 	it("holds a batch red only where main is red too where main takes only a sha a CI run passed, ledgering it never green, and lands the fix pushed after", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2 },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		const x = "scripts/x.test.ts";
-		const verdict = (sha: string) => (sha.includes("f1") ? Green : red(x));
+		const verdict = (sha: string) => (sha.includes("f1") ? Green : buildRed(x));
 		const held = {
 			kind: "exit",
 			reason: `held: red only where main at m0 is too, on ${x}, #90; retaken once a new ref waits or main moves`,
@@ -2684,11 +2707,11 @@ describe("the red path", () => {
 	});
 
 	it("runs the base check at main anew on lander/iso-base, never taking the verdict main reached as a batch", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2 },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		disk.verdicts.set(verdictKey("m0", [], 1), Green);
 		disk.verdicts.set(verdictKey("m0", ["scripts/x.test.ts"], 1), Green);
 		const isoAtAsk: (string | undefined)[] = [];
@@ -2697,7 +2720,7 @@ describe("the red path", () => {
 			requiresRun: false,
 			verdict: (sha, r) => {
 				if (sha === "m0") isoAtAsk.push(r.placed.get("iso-base"));
-				return red("scripts/x.test.ts");
+				return buildRed("scripts/x.test.ts");
 			},
 		});
 
@@ -2708,16 +2731,17 @@ describe("the red path", () => {
 		expect(batchIn(disk)?.bases).toContainEqual({
 			sha: "m0",
 			files: ["scripts/x.test.ts"],
-			verdict: red("scripts/x.test.ts"),
+			verdict: buildRed("scripts/x.test.ts"),
 		});
 	});
 
 	it("asks each red batch's base check afresh, so a failure main gained since an earlier batch's check is never blamed on this one (#4501)", async () => {
-		const remote = remoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
-		const disk = freshDisk();
+		const remote = buildRemoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
+		const disk = buildFreshDisk();
 		const x = "scripts/x.test.ts";
 		let turned = false;
-		const verdict = (sha: string) => (sha === "m0" && !turned ? Green : red(x));
+		const verdict = (sha: string) =>
+			sha === "m0" && !turned ? Green : buildRed(x);
 
 		const first = await land(remote, disk, { requiresRun: false, verdict });
 		turned = true;
@@ -2733,7 +2757,7 @@ describe("the red path", () => {
 
 	it("drops the one culprit red alone twice, landing a ref pushed during the search beside it and the passers as a batch of their own (#4556)", async () => {
 		const remote = abc();
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		const isos = ["merge(m0;a1)", "merge(m0;b1)", "merge(m0;c1)"];
 		const base = redWhereHeld("b");
 
@@ -2746,7 +2770,10 @@ describe("the red path", () => {
 				}
 				const v = base(sha, r, files);
 				if (sha !== Abc && sha !== "m0") return v;
-				return red("scripts/x.test.ts", ...(v.kind === "red" ? v.files : []));
+				return buildRed(
+					"scripts/x.test.ts",
+					...(v.kind === "red" ? v.files : []),
+				);
 			},
 		});
 
@@ -2785,7 +2812,7 @@ describe("the red path", () => {
 
 	it("drops two culprits in one isolation and lands the one passer", async () => {
 		const remote = abc();
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 
 		const { end, actions } = await land(remote, disk, {
 			verdict: redWhereHeld("b", "c"),
@@ -2800,13 +2827,13 @@ describe("the red path", () => {
 
 	it("keeps a member red alone once that passes its confirm, landing it with the other passer", async () => {
 		const remote = abc();
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		const culprit = redWhereHeld("c");
 
 		const { end, actions } = await land(remote, disk, {
 			verdict: (sha, r, files, nth) =>
 				sha === "merge(m0;b1)" && nth === 1
-					? red("scripts/c.test.ts")
+					? buildRed("scripts/c.test.ts")
 					: culprit(sha, r, files),
 		});
 
@@ -2821,11 +2848,11 @@ describe("the red path", () => {
 
 	it("settles a collision by landing members one at a time in push order, dropping only the one that brings the failure back", async () => {
 		const remote = abc();
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		const collides = (sha: string) => sha.includes("a1") && sha.includes("b1");
 
 		const { end, actions } = await land(remote, disk, {
-			verdict: (sha) => (collides(sha) ? red("scripts/y.test.ts") : Green),
+			verdict: (sha) => (collides(sha) ? buildRed("scripts/y.test.ts") : Green),
 		});
 
 		expect(end).toEqual(NO_QUEUE);
@@ -2861,11 +2888,11 @@ describe("the red path", () => {
 	});
 
 	it("records a serial step main already holds after a crash, landing it once and going on to the next", async () => {
-		const remote = remoteOf("merge(m0;a1)", {
+		const remote = buildRemoteOf("merge(m0;a1)", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2 },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		disk.green.add("merge(m0;a1)");
 		disk.log = ["take a@a1", "take b@b1"];
 		seed(disk, {
@@ -2892,7 +2919,7 @@ describe("the red path", () => {
 		const { end, actions, asked } = await land(remote, disk, {
 			verdict: (sha) =>
 				sha.includes("a1") && sha.includes("b1")
-					? red("scripts/y.test.ts")
+					? buildRed("scripts/y.test.ts")
 					: Green,
 		});
 
@@ -2914,16 +2941,16 @@ describe("the red path", () => {
 	});
 
 	it("takes a red naming no file through the whole suite: rerun, at main on lander/iso-suite-base, then each member alone on lander/iso-suite-<k>", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2 },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		disk.verdicts.set(verdictKey("m0", [], 1), Green);
 
 		const { end, actions, asked } = await land(remote, disk, {
 			verdict: (sha) =>
-				sha.includes("a1") && sha.includes("b1") ? red() : Green,
+				sha.includes("a1") && sha.includes("b1") ? buildRed() : Green,
 		});
 
 		expect(end).toEqual(NO_QUEUE);
@@ -2948,14 +2975,14 @@ describe("the red path", () => {
 	});
 
 	it("drops a member whose whole suite is red twice alone where the red named no file", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2 },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 
 		const { end, actions } = await land(remote, disk, {
-			verdict: (sha) => (sha.includes("b1") ? red() : Green),
+			verdict: (sha) => (sha.includes("b1") ? buildRed() : Green),
 		});
 
 		expect(end).toEqual(NO_QUEUE);
@@ -2966,11 +2993,11 @@ describe("the red path", () => {
 	});
 
 	it("cites on a dropped member's fix ticket the CI runs red alone, main's run that passed the same files, and each failing test's error, cut to length (#4857)", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2 },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		const error = `expected 1 to be 2 ${"x".repeat(400)}`;
 		const Cut = 300;
 		const aloneRuns: number[] = [];
@@ -3016,14 +3043,14 @@ describe("the red path", () => {
 	});
 
 	it("keeps on a member's drop the type-check errors its red named (#4800)", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2 },
 		});
 		const typecheck = ["b.js(1,1): error TS2304: Cannot find name 'c'."];
 		const typed: Verdict = { kind: "red", files: [], typecheck };
 
-		const { actions } = await land(remote, freshDisk(), {
+		const { actions } = await land(remote, buildFreshDisk(), {
 			verdict: (sha) => (sha.includes("b1") ? typed : Green),
 		});
 
@@ -3040,11 +3067,11 @@ describe("the red path", () => {
 	});
 
 	it("ends a batch whose push run never appears, dropping the member whose tree alone fires none and landing the rest (#4571)", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2 },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		const noRun: Verdict = { kind: "red", files: [], noRun: true };
 
 		const { end, actions } = await land(remote, disk, {
@@ -3059,8 +3086,8 @@ describe("the red path", () => {
 	});
 
 	it("drops a member whose tree fires no run though main went green within the hour, asking main afresh (#4571)", async () => {
-		const remote = remoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
-		const disk = freshDisk();
+		const remote = buildRemoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
+		const disk = buildFreshDisk();
 		disk.greenAt.set("m0", NOW - 10 * 60 * 1000);
 		const noRun: Verdict = { kind: "red", files: [], noRun: true };
 
@@ -3073,8 +3100,8 @@ describe("the red path", () => {
 	});
 
 	it("isolates a no-run red where main is red on a run of its own, rather than holding (#4571)", async () => {
-		const remote = remoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
-		const disk = freshDisk();
+		const remote = buildRemoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
+		const disk = buildFreshDisk();
 		const lint: Verdict = { kind: "red", files: [], jobs: ["Lint and types"] };
 
 		const { actions } = await land(remote, disk, {
@@ -3088,8 +3115,8 @@ describe("the red path", () => {
 	});
 
 	it("holds a batch whose push run never appears where main fires none either, dropping no member (#4571)", async () => {
-		const remote = remoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
-		const disk = freshDisk();
+		const remote = buildRemoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
+		const disk = buildFreshDisk();
 
 		const { end, actions } = await land(remote, disk, {
 			verdict: () => ({ kind: "red", files: [], noRun: true }),
@@ -3102,14 +3129,15 @@ describe("the red path", () => {
 	});
 
 	it("retakes a batch held where main fired no run either once the bound passes, with no new ref, and lands it once Actions fires runs again (#4572)", async () => {
-		const remote = remoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
-		const disk = freshDisk();
-		const outage = () => ({ kind: "red", files: [], noRun: true }) as Verdict;
+		const remote = buildRemoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
+		const disk = buildFreshDisk();
+		const buildOutage = () =>
+			({ kind: "red", files: [], noRun: true }) as Verdict;
 		const Hour = 60 * 60 * 1000;
 
-		await land(remote, disk, { verdict: outage });
+		await land(remote, disk, { verdict: buildOutage });
 		const early = await land(remote, disk, {
-			verdict: outage,
+			verdict: buildOutage,
 			now: NOW + Hour / 2,
 		});
 		expect(early.asked).toEqual([]);
@@ -3124,8 +3152,8 @@ describe("the red path", () => {
 	});
 
 	it("asks main afresh on retaking a no-run hold, never its outage verdict, dropping a member whose tree alone still fires none (#4572)", async () => {
-		const remote = remoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
-		const disk = freshDisk();
+		const remote = buildRemoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
+		const disk = buildFreshDisk();
 		const noRun: Verdict = { kind: "red", files: [], noRun: true };
 
 		await land(remote, disk, { verdict: () => noRun });
@@ -3141,10 +3169,10 @@ describe("the red path", () => {
 	});
 
 	it("holds a red naming no file whose every job main fails too, filing the base-red ticket for the whole suite", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		const lint: Verdict = { kind: "red", files: [], jobs: ["Lint and types"] };
 
 		const { end, asked } = await land(remote, disk, {
@@ -3165,11 +3193,11 @@ describe("the red path", () => {
 	});
 
 	it("resumes an isolation after a restart without merging or testing again what it ledgered", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2 },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		let pushes = 0;
 
 		const first = await land(remote, disk, {
@@ -3191,11 +3219,11 @@ describe("the red path", () => {
 	});
 
 	it("never lands nor drops on an isolation member's unknown verdict, and asks only it again next run", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2 },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		const culprit = redWhereHeld("b");
 
 		const first = await land(remote, disk, {
@@ -3222,11 +3250,11 @@ describe("the red path", () => {
 	});
 
 	it("retries an isolation member's transient no verdict with the batch kept", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2 },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		const culprit = redWhereHeld("b");
 
 		const { end, actions, asked } = await land(remote, disk, {
@@ -3244,7 +3272,7 @@ describe("the red path", () => {
 
 	it("tests isolation members at once on a parallel tester and one at a time on any other", async () => {
 		const run = (parallel?: boolean) =>
-			land(abc(), freshDisk(), {
+			land(abc(), buildFreshDisk(), {
 				verdict: redWhereHeld("b"),
 				...(parallel === undefined ? {} : { parallel }),
 			});
@@ -3258,7 +3286,7 @@ describe("the red path", () => {
 		events.filter((e) => e === `ask ${key}`).length === 2;
 
 	it("asks each member's confirm beside its first run alone on a parallel tester, dropping the culprit on the pair (#4951)", async () => {
-		const { end, actions, peak } = await land(abc(), freshDisk(), {
+		const { end, actions, peak } = await land(abc(), buildFreshDisk(), {
 			parallel: true,
 			verdict: redWhereHeld("b"),
 			gate: pairGate,
@@ -3276,7 +3304,7 @@ describe("the red path", () => {
 		const remote = abc();
 		const culprit = redWhereHeld("b");
 
-		const { end, actions } = await land(remote, freshDisk(), {
+		const { end, actions } = await land(remote, buildFreshDisk(), {
 			parallel: true,
 			gate: pairGate,
 			verdict: (sha, r, files, nth) =>
@@ -3297,7 +3325,7 @@ describe("the red path", () => {
 		// guess, #4951
 		let turns = 0;
 
-		const { end, actions } = await land(remote, freshDisk(), {
+		const { end, actions } = await land(remote, buildFreshDisk(), {
 			parallel: true,
 			gate: (key, events) => {
 				if (!pairGate(key, events)) return false;
@@ -3319,18 +3347,18 @@ describe("the red path", () => {
 	});
 
 	it("asks a whole-suite confirm only once its first run alone is red, as it reruns that run's failed jobs (#4951)", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2 },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		disk.verdicts.set(verdictKey("m0", [], 1), Green);
 		// guess, #4951
 		let turns = 0;
 
 		const { events } = await land(remote, disk, {
 			parallel: true,
-			verdict: (sha) => (sha.includes("b1") ? red() : Green),
+			verdict: (sha) => (sha.includes("b1") ? buildRed() : Green),
 			gate: (key) => key !== "merge(m0;b1)" || ++turns > 20,
 		});
 
@@ -3348,10 +3376,10 @@ describe("a push main refuses", () => {
 		"! [remote rejected] x -> main (push declined due to repository rule violations)";
 
 	it("holds the batch naming the refusal, takes its sha off the green ledger, and never pushes it again", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1, onMain: true },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		let pushes = 0;
 		const refuse = () => {
 			pushes++;
@@ -3380,10 +3408,10 @@ describe("a push main refuses", () => {
 	});
 
 	it("takes a refused sha off the green ledger before anything else, where a crash left its batch unheld and main moved since (#4501)", async () => {
-		const remote = remoteOf("m1", {
+		const remote = buildRemoteOf("m1", {
 			a: { sha: "a1", pushedAt: 1, onMain: true },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		disk.green.add("a1");
 		disk.refused.set("a1", Ruleset);
 		seed(disk, {
@@ -3405,11 +3433,11 @@ describe("a push main refuses", () => {
 	});
 
 	it("lands a serial step whose member main refused before as a new commit, never its own sha (#4501)", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2, onMain: true },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		disk.refused.set("b1", Ruleset);
 
 		const { actions, pushed } = await land(remote, disk, {
@@ -3427,10 +3455,10 @@ describe("a push main refuses", () => {
 	});
 
 	it("merges a lone member main refused as a new commit once retaken, pushing its own sha never again (#4501, the 5 Nov ea01c223e case)", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1, onMain: true },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		const refuse = (sha: string) => (sha === "a1" ? Ruleset : undefined);
 
 		const first = await land(remote, disk, { refuse });
@@ -3445,11 +3473,11 @@ describe("a push main refuses", () => {
 	});
 
 	it("holds any batch whose landing sha main refused before, pushing it never again (#4501)", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2 },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		disk.refused.set("merge(m0;a1,b1)", Ruleset);
 
 		const { end, pushed, actions } = await land(remote, disk);
@@ -3463,11 +3491,11 @@ describe("a push main refuses", () => {
 	});
 
 	it("holds a serial step main refuses, the members before it landed", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2 },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		const step = "merge(merge(m0;a1);b1)";
 
 		const { end } = await land(remote, disk, {
@@ -3493,7 +3521,7 @@ describe("a push main refuses", () => {
 
 describe("a serial step", () => {
 	const remote = () =>
-		remoteOf("m0", {
+		buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2 },
 		});
@@ -3516,7 +3544,7 @@ describe("a serial step", () => {
 
 	it("lands a step red once that passes its confirm, dropping nothing", async () => {
 		const r = remote();
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 
 		const { end, actions, asked } = await land(r, disk, {
 			verdict: collision((sha, _, nth) =>
@@ -3532,7 +3560,7 @@ describe("a serial step", () => {
 
 	it("never drops a step red twice on files the collision did not fail, batching the rest again", async () => {
 		const r = remote();
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 
 		const { actions } = await land(r, disk, {
 			verdict: collision((sha, _, nth) =>
@@ -3553,7 +3581,7 @@ describe("a serial step", () => {
 
 	it("checks a step red twice elsewhere at its own main, and holds where main fails those files too", async () => {
 		const r = remote();
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 
 		const { end, actions, asked } = await land(r, disk, {
 			verdict: collision((sha, files) =>
@@ -3580,7 +3608,7 @@ describe("a serial step", () => {
 	])(
 		"skips a member withdrawn while %s is under test, cancelling only its own step's run, landing the rest (#5318)",
 		async (_, at, cancelled) => {
-			const r = remoteOf("m0", {
+			const r = buildRemoteOf("m0", {
 				a: { sha: "a1", pushedAt: 1 },
 				b: { sha: "b1", pushedAt: 2 },
 				c: { sha: "c1", pushedAt: 3 },
@@ -3589,7 +3617,7 @@ describe("a serial step", () => {
 			let turns = 0;
 			const { end, actions, pushed, asked, events } = await land(
 				r,
-				freshDisk(),
+				buildFreshDisk(),
 				{
 					verdict: (sha) =>
 						sha === "merge(m0;a1,b1,c1)"
@@ -3627,13 +3655,13 @@ describe("a serial step", () => {
 	])(
 		"keeps main where it is when a member is withdrawn between the step's ref read and %s's push, then lands the rest (#5326)",
 		async (_, at, serial, landed) => {
-			const r = remoteOf("m0", {
+			const r = buildRemoteOf("m0", {
 				a: { sha: "a1", pushedAt: 1 },
 				b: { sha: "b1", pushedAt: 2 },
 				...(serial ? { c: { sha: "c1", pushedAt: 3 } } : {}),
 			});
 
-			const disk = freshDisk();
+			const disk = buildFreshDisk();
 			const { end, actions, pushed, said } = await land(r, disk, {
 				...(serial
 					? {
@@ -3673,12 +3701,12 @@ describe("a serial step", () => {
 	);
 
 	it("leases each queue ref at the sha the step read, so a member pushed again before the push lands on the step after (#5326)", async () => {
-		const r = remoteOf("m0", {
+		const r = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2 },
 		});
 		let pushes = 0;
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 
 		const { pushed, said } = await land(r, disk, {
 			beforePush: (_, rem) => {
@@ -3695,11 +3723,13 @@ describe("a serial step", () => {
 
 describe("paths this machine does not take", () => {
 	it("exits where another lander holds the lock, touching nothing", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1, onMain: true },
 		});
 
-		const { end, asked } = await land(remote, freshDisk(), { acquired: false });
+		const { end, asked } = await land(remote, buildFreshDisk(), {
+			acquired: false,
+		});
 
 		expect(end).toEqual({
 			kind: "exit",
@@ -3729,8 +3759,8 @@ describe("the pipeline (#4556)", () => {
 	};
 
 	it("merges a ref pushed while a batch is under test onto that batch's tip, and starts its run before that batch's verdict", async () => {
-		const remote = remoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
-		const disk = freshDisk();
+		const remote = buildRemoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
+		const disk = buildFreshDisk();
 
 		const { end, actions, events } = await land(remote, disk, {
 			parallel: true,
@@ -3759,8 +3789,8 @@ describe("the pipeline (#4556)", () => {
 					: fakeMerge(remote, onto, members, fresh);
 
 		it("keeps the head's ended verdict before taking another step, landing it ahead of a follower's merge", async () => {
-			const remote = remoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
-			const disk = freshDisk();
+			const remote = buildRemoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
+			const disk = buildFreshDisk();
 
 			const { end, actions } = await land(remote, disk, {
 				parallel: true,
@@ -3783,8 +3813,8 @@ describe("the pipeline (#4556)", () => {
 		});
 
 		it("holds the deferred member untaken, through a later take, while the tip it was taken onto is in the line", async () => {
-			const remote = remoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
-			const disk = freshDisk();
+			const remote = buildRemoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
+			const disk = buildFreshDisk();
 			disk.pipeline = { line: [], search: null, depth: 3 };
 			const merge = conflictWithA(remote);
 
@@ -3810,8 +3840,8 @@ describe("the pipeline (#4556)", () => {
 	});
 
 	it("holds a green batch behind one still under test, moving main to each tip in queue order", async () => {
-		const remote = remoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
-		const disk = freshDisk();
+		const remote = buildRemoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
+		const disk = buildFreshDisk();
 
 		const { pushed, events } = await land(remote, disk, {
 			parallel: true,
@@ -3826,11 +3856,11 @@ describe("the pipeline (#4556)", () => {
 	});
 
 	it("cancels and rebuilds on main what follows a red batch, its run started before the red one's isolation ends; and drops the window to one on the red, widening it on each landing", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			c: { sha: "c1", pushedAt: 1 },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		const Ac = "merge(m0;a1,c1)";
 		const stale = `merge(${Ac};b1)`;
 		const rebuilt = "merge(m0;b1)";
@@ -3866,12 +3896,12 @@ describe("the pipeline (#4556)", () => {
 	});
 
 	it("cancels a follower's run on a restart that finds its head red, though this run never asked it", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2 },
 		});
-		const disk = freshDisk();
-		const batch = (name: string, slot: number, onto: string): Batch => ({
+		const disk = buildFreshDisk();
+		const buildBatch = (name: string, slot: number, onto: string): Batch => ({
 			...redPathAtRest(),
 			slot,
 			members: [{ name, sha: `${name}1`, pushedAt: slot + 1 }],
@@ -3882,7 +3912,7 @@ describe("the pipeline (#4556)", () => {
 			phase: "testing",
 		});
 		disk.pipeline = {
-			line: [batch("a", 0, "m0"), batch("b", 1, A)],
+			line: [buildBatch("a", 0, "m0"), buildBatch("b", 1, A)],
 			search: null,
 			depth: 2,
 		};
@@ -3901,8 +3931,8 @@ describe("the pipeline (#4556)", () => {
 	});
 
 	it("keeps the window on a head whose push to main is refused, a refusal saying nothing of the batches", async () => {
-		const remote = remoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
-		const disk = freshDisk();
+		const remote = buildRemoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
+		const disk = buildFreshDisk();
 
 		const { actions, depths } = await land(remote, disk, {
 			parallel: true,
@@ -3914,8 +3944,8 @@ describe("the pipeline (#4556)", () => {
 	});
 
 	it("holds a follower's lone member deferred against the head until the head settles, landing the head on its green (#4839)", async () => {
-		const remote = remoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
-		const disk = freshDisk();
+		const remote = buildRemoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
+		const disk = buildFreshDisk();
 		let alone = 0;
 		const merge = (onto: string, members: readonly Member[]): MergeResult => {
 			if (onto === "m0" && members[0]?.name === "b") alone++;
@@ -3941,8 +3971,8 @@ describe("the pipeline (#4556)", () => {
 	});
 
 	it("takes a deferred member onto the same base again once its ref moves (#4839)", async () => {
-		const remote = remoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
-		const disk = freshDisk();
+		const remote = buildRemoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
+		const disk = buildFreshDisk();
 		let alone = 0;
 		const merge = (onto: string, members: readonly Member[]): MergeResult => {
 			const b = remote.refs.get("b");
@@ -3968,8 +3998,8 @@ describe("the pipeline (#4556)", () => {
 	});
 
 	it("takes a ref behind one batch at a time where the tester is not parallel", async () => {
-		const remote = remoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
-		const disk = freshDisk();
+		const remote = buildRemoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
+		const disk = buildFreshDisk();
 
 		const { actions, events } = await land(remote, disk, { onAsk: pushB });
 
@@ -3983,12 +4013,12 @@ describe("the pipeline (#4556)", () => {
 	});
 
 	it("takes a re-batched search's passers ahead of a ref that waits beside them", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			c: { sha: "c1", pushedAt: 3 },
 			d: { sha: "d1", pushedAt: 2 },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		seed(disk, {
 			...redPathAtRest(),
 			members: [
@@ -4026,11 +4056,11 @@ describe("a base holding gating guard-registry faults (#4807)", () => {
 					};
 
 	it("ends the run saying main is stale and must be re-anchored first, dropping no member", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2 },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 
 		const { end, pushed } = await land(remote, disk, {
 			merge: staleUnlessFixed(remote),
@@ -4046,11 +4076,11 @@ describe("a base holding gating guard-registry faults (#4807)", () => {
 	});
 
 	it("isolates a red batch onto the stale main, its members merged alone taken as merged, so the re-anchor still lands", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			fix: { sha: "f1", pushedAt: 2 },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		const failing = "scripts/a.test.ts";
 
 		const { end, actions } = await land(remote, disk, {
@@ -4067,8 +4097,8 @@ describe("a base holding gating guard-registry faults (#4807)", () => {
 	});
 
 	it("retakes a held batch's member at the tip a later push of the re-anchor moved it to, and lands it (#5436)", async () => {
-		const remote = remoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
-		const disk = freshDisk();
+		const remote = buildRemoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
+		const disk = buildFreshDisk();
 		const staleUntilA2 = (
 			onto: string,
 			ms: readonly Member[],
@@ -4110,11 +4140,11 @@ describe("a base holding gating guard-registry faults (#4807)", () => {
 	});
 
 	it("takes a ref waiting outside a stale-base batch into it, so the re-anchor that ref carries lands, where with none waiting it ends the run saying main is stale (#5681)", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			fix: { sha: "f1", pushedAt: 2 },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		seed(disk, {
 			...redPathAtRest(),
 			members: [{ name: "a", sha: "a1", pushedAt: 1 }],
@@ -4145,11 +4175,11 @@ describe("a base holding gating guard-registry faults (#4807)", () => {
 	});
 
 	it("leaves a held search's members at their held tips out of a stale-base batch, so only a ref pushed since is taken (#5681)", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			h: { sha: "h1", pushedAt: 2 },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 		const at = {
 			...redPathAtRest(),
 			deferred: [],
@@ -4189,12 +4219,12 @@ describe("a base holding gating guard-registry faults (#4807)", () => {
 	});
 
 	it("lands the batch once a ref carrying the re-anchor waits beside the rest", async () => {
-		const remote = remoteOf("m0", {
+		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2 },
 			fix: { sha: "f1", pushedAt: 3 },
 		});
-		const disk = freshDisk();
+		const disk = buildFreshDisk();
 
 		const { end } = await land(remote, disk, {
 			merge: staleUnlessFixed(remote),

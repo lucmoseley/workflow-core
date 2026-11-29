@@ -299,7 +299,7 @@ describe("the swap hold (#2690)", () => {
 		return readSwapHold();
 	};
 
-	it("binds while swap is under 25% free and memory under 2200 MB", () => {
+	it("binds while swap is under 25% free and memory under 2400 MB", () => {
 		expect(holdAt(2100, { totalMb: 2048, freeMb: 245 })).toEqual({
 			held: true,
 			swapFreeMb: 245,
@@ -320,7 +320,7 @@ describe("the swap hold (#2690)", () => {
 
 	it.each([
 		["swap a quarter free", 2100, { totalMb: 2048, freeMb: 512 }],
-		["2200 MB available", 2200, { totalMb: 2048, freeMb: 0 }],
+		["2400 MB available", 2400, { totalMb: 2048, freeMb: 0 }],
 		["no swap", 2100, { totalMb: 0, freeMb: 0 }],
 		["no swap lines", 2100, null],
 	])("holds nothing at %s", (_, mb, swap) => {
@@ -1876,7 +1876,7 @@ describe("the type-check reserve (#5703)", () => {
 			...big,
 			typechecks: [{ pid: process.pid, chargeMb }],
 		});
-		expect(json.typecheckReserveMb).toBe(chargeMb - 147);
+		expect(json.typecheckReserveMb).toBe(chargeMb - 123);
 		expect(json.budgetMb).toBe(without.budgetMb - json.typecheckReserveMb);
 	});
 
@@ -2435,7 +2435,7 @@ describe("the allowance re-read (#293, #294)", () => {
 	it("--skip-allowance admits past a fresh breach, but still holds on memory", () => {
 		const configDir = cacheDir();
 		writeCache(configDir, { session: 100, weeklyAll: 100 });
-		const env = (mb: number) => ({
+		const buildEnv = (mb: number) => ({
 			...process.env,
 			...buildIsolatedEnv(dir, { configDir }),
 			WFC_MEMINFO: meminfo(mb),
@@ -2443,13 +2443,13 @@ describe("the allowance re-read (#293, #294)", () => {
 			WFC_CLAUDE_BIN: claude([SELF, "a-neighbour"]),
 		});
 		const ok = runInProcess(SCRIPT, ["--json", "--skip-allowance"], {
-			env: env(20_000),
+			env: buildEnv(20_000),
 		});
 		expect(ok.status).toBe(0);
 		expect(JSON.parse(ok.stdout).allowanceWarning).toBeNull();
 
 		const low = runInProcess(SCRIPT, ["--json", "--skip-allowance"], {
-			env: env(1),
+			env: buildEnv(1),
 		});
 		expect(low.status).toBe(1);
 		expect(JSON.parse(low.stdout).reason).toMatch(

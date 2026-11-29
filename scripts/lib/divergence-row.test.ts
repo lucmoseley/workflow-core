@@ -65,7 +65,7 @@ function ports(
 	};
 }
 
-const repoAt = (ahead: number, behind: number, top = WORK) => ({
+const buildRepoAt = (ahead: number, behind: number, top = WORK) => ({
 	[top]: { top, refs: { "origin/main": `${ahead}\t${behind}` } },
 });
 
@@ -79,7 +79,7 @@ const PUSH_REJECT = {
 		"! [rejected]        main -> main (fetch first)\nUpdates were rejected because the remote contains work",
 };
 
-const payload = (
+const buildPayload = (
 	command: string,
 	response: unknown = FF_REFUSAL,
 	cwd: unknown = WORK,
@@ -99,8 +99,8 @@ const fields = (row: Row | null) => {
 describe("divergenceRow", () => {
 	it("records a refused ff-only pull with the divergence that caused it", () => {
 		const row = divergenceRow(
-			payload("git pull --ff-only"),
-			ports(repoAt(2, 3)),
+			buildPayload("git pull --ff-only"),
+			ports(buildRepoAt(2, 3)),
 		);
 		expect(row).toEqual({
 			dir: "/cfg/w/work",
@@ -112,40 +112,40 @@ describe("divergenceRow", () => {
 	it("records nothing when switched off", () => {
 		expect(
 			divergenceRow(
-				payload("git pull --ff-only"),
-				ports(repoAt(2, 3), { disabled: true }),
+				buildPayload("git pull --ff-only"),
+				ports(buildRepoAt(2, 3), { disabled: true }),
 			),
 		).toBeNull();
 	});
 
 	it("calls a session with no commits of its own `behind`, not `diverged`", () => {
 		const row = divergenceRow(
-			payload("git pull --ff-only"),
-			ports(repoAt(0, 2)),
+			buildPayload("git pull --ff-only"),
+			ports(buildRepoAt(0, 2)),
 		);
 		expect(fields(row).slice(2, 6)).toEqual(["pull", "0", "2", "behind"]);
 	});
 
 	it("reads a tree with nothing either side as `level`", () => {
 		const row = divergenceRow(
-			payload("git pull --ff-only"),
-			ports(repoAt(0, 0)),
+			buildPayload("git pull --ff-only"),
+			ports(buildRepoAt(0, 0)),
 		);
 		expect(fields(row).slice(3, 6)).toEqual(["0", "0", "level"]);
 	});
 
 	it("records a rejected push, whose behind count is a lower bound", () => {
 		const row = divergenceRow(
-			payload("git push origin main", PUSH_REJECT),
-			ports(repoAt(1, 0)),
+			buildPayload("git push origin main", PUSH_REJECT),
+			ports(buildRepoAt(1, 0)),
 		);
 		expect(fields(row).slice(2, 6)).toEqual(["push", "1", "0", "ahead"]);
 	});
 
 	it("names the first refusal string in probe order, not the first in the text", () => {
 		const row = divergenceRow(
-			payload("git push origin main", PUSH_REJECT),
-			ports(repoAt(1, 0)),
+			buildPayload("git push origin main", PUSH_REJECT),
+			ports(buildRepoAt(1, 0)),
 		);
 		expect(fields(row)[8]).toBe("Updates were rejected because");
 	});
@@ -160,30 +160,36 @@ describe("divergenceRow", () => {
 	])
 		it(`records git's "${marker}" on its own`, () => {
 			const row = divergenceRow(
-				payload("git pull", { stderr: `hint: ${marker}.` }),
-				ports(repoAt(1, 1)),
+				buildPayload("git pull", { stderr: `hint: ${marker}.` }),
+				ports(buildRepoAt(1, 1)),
 			);
 			expect(fields(row)[8]).toBe(marker);
 		});
 
 	it("reads a quoted subcommand, which git runs (#4009)", () => {
 		expect(
-			divergenceRow(payload('git "pull"', FF_REFUSAL), ports(repoAt(1, 1))),
+			divergenceRow(
+				buildPayload('git "pull"', FF_REFUSAL),
+				ports(buildRepoAt(1, 1)),
+			),
 		).not.toBeNull();
 	});
 
 	it("reads git's subcommand past its global options", () => {
 		const row = divergenceRow(
-			payload(`git -c core.pager=cat -C ${WORK} pull --ff-only`),
-			ports(repoAt(1, 1)),
+			buildPayload(`git -c core.pager=cat -C ${WORK} pull --ff-only`),
+			ports(buildRepoAt(1, 1)),
 		);
 		expect(fields(row)[2]).toBe("pull");
 	});
 
 	it("files a `git -C` refusal under the repo it was refused in", () => {
-		const repos = { ...repoAt(0, 0), ...repoAt(2, 3, "/w/elsewhere") };
+		const repos = {
+			...buildRepoAt(0, 0),
+			...buildRepoAt(2, 3, "/w/elsewhere"),
+		};
 		const row = divergenceRow(
-			payload("git -C /w/elsewhere pull --ff-only"),
+			buildPayload("git -C /w/elsewhere pull --ff-only"),
 			ports(repos),
 		);
 		expect(fields(row).slice(1, 6)).toEqual([
@@ -198,8 +204,8 @@ describe("divergenceRow", () => {
 
 	it("resolves a relative `-C` against the command's own cwd", () => {
 		const row = divergenceRow(
-			payload("git -C relative-target pull --ff-only", FF_REFUSAL, "/w"),
-			ports(repoAt(2, 1, "/w/relative-target"), { dirs: ["/w"] }),
+			buildPayload("git -C relative-target pull --ff-only", FF_REFUSAL, "/w"),
+			ports(buildRepoAt(2, 1, "/w/relative-target"), { dirs: ["/w"] }),
 		);
 		expect(fields(row).slice(1, 5)).toEqual([
 			"relative-target",
@@ -211,7 +217,7 @@ describe("divergenceRow", () => {
 
 	it("composes repeated `-C`, as git does", () => {
 		const row = divergenceRow(
-			payload("git -C hop -C ../nested pull --ff-only", FF_REFUSAL, "/w"),
+			buildPayload("git -C hop -C ../nested pull --ff-only", FF_REFUSAL, "/w"),
 			ports(
 				{
 					"/w/hop/../nested": {
@@ -226,20 +232,25 @@ describe("divergenceRow", () => {
 	});
 
 	it("drops the row where the `-C` path does not resolve", () => {
-		const p = ports(repoAt(1, 1));
+		const p = ports(buildRepoAt(1, 1));
 		expect(
-			divergenceRow(payload("git -C $WORKTREE pull --ff-only"), p),
+			divergenceRow(buildPayload("git -C $WORKTREE pull --ff-only"), p),
 		).toBeNull();
-		expect(divergenceRow(payload("git -C ~/x pull --ff-only"), p)).toBeNull();
 		expect(
-			divergenceRow(payload("git -C /no/such pull --ff-only"), p),
+			divergenceRow(buildPayload("git -C ~/x pull --ff-only"), p),
+		).toBeNull();
+		expect(
+			divergenceRow(buildPayload("git -C /no/such pull --ff-only"), p),
 		).toBeNull();
 	});
 
 	it("follows a `cd` before the git call to the repo it moves to", () => {
-		const repos = { ...repoAt(0, 0), ...repoAt(2, 3, "/w/elsewhere") };
+		const repos = {
+			...buildRepoAt(0, 0),
+			...buildRepoAt(2, 3, "/w/elsewhere"),
+		};
 		const row = divergenceRow(
-			payload("git fetch && cd /w/elsewhere && git pull --ff-only"),
+			buildPayload("git fetch && cd /w/elsewhere && git pull --ff-only"),
 			ports(repos),
 		);
 		expect(fields(row)[1]).toBe("elsewhere");
@@ -247,56 +258,56 @@ describe("divergenceRow", () => {
 
 	it("follows a quoted `-C` path, spaces and all", () => {
 		const row = divergenceRow(
-			payload('git -C "/w/a b" pull --ff-only'),
-			ports(repoAt(1, 1, "/w/a b")),
+			buildPayload('git -C "/w/a b" pull --ff-only'),
+			ports(buildRepoAt(1, 1, "/w/a b")),
 		);
 		expect(fields(row)[1]).toBe("a b");
 	});
 
 	it("finds a pull in a later segment of a compound command", () => {
 		const row = divergenceRow(
-			payload("git fetch origin && git pull --ff-only"),
-			ports(repoAt(1, 1)),
+			buildPayload("git fetch origin && git pull --ff-only"),
+			ports(buildRepoAt(1, 1)),
 		);
 		expect(fields(row)[2]).toBe("pull");
 	});
 
 	it("records a pull after an empty segment", () => {
 		const row = divergenceRow(
-			payload("true; ( ); git pull --ff-only"),
-			ports(repoAt(1, 1)),
+			buildPayload("true; ( ); git pull --ff-only"),
+			ports(buildRepoAt(1, 1)),
 		);
 		expect(fields(row)[2]).toBe("pull");
 	});
 
 	it("records the first pull or push of several", () => {
 		const row = divergenceRow(
-			payload("git push origin main || git pull --ff-only", PUSH_REJECT),
-			ports(repoAt(1, 1)),
+			buildPayload("git push origin main || git pull --ff-only", PUSH_REJECT),
+			ports(buildRepoAt(1, 1)),
 		);
 		expect(fields(row)[2]).toBe("push");
 	});
 
 	it("drops the row where the first pull's tree will not resolve, though a later one's would", () => {
 		const row = divergenceRow(
-			payload("git -C $W pull --ff-only; git pull --ff-only"),
-			ports(repoAt(1, 1)),
+			buildPayload("git -C $W pull --ff-only; git pull --ff-only"),
+			ports(buildRepoAt(1, 1)),
 		);
 		expect(row).toBeNull();
 	});
 
 	it("finds no git call inside a quoted commit message, where the bash split found one (#2797)", () => {
 		const row = divergenceRow(
-			payload('git commit -m "a && git pull" && true'),
-			ports(repoAt(1, 1)),
+			buildPayload('git commit -m "a && git pull" && true'),
+			ports(buildRepoAt(1, 1)),
 		);
 		expect(row).toBeNull();
 	});
 
 	it("still finds a pull after a commit whose message holds `&&`", () => {
 		const row = divergenceRow(
-			payload('git commit -m "a && b" && git pull --ff-only'),
-			ports(repoAt(1, 1)),
+			buildPayload('git commit -m "a && b" && git pull --ff-only'),
+			ports(buildRepoAt(1, 1)),
 		);
 		expect(fields(row)[2]).toBe("pull");
 	});
@@ -327,28 +338,31 @@ describe("divergenceRow", () => {
 	] as const) {
 		it(`writes nothing for ${why}`, () => {
 			expect(
-				divergenceRow(payload(command, response), ports(repoAt(1, 1))),
+				divergenceRow(
+					buildPayload(command, response),
+					ports(buildRepoAt(1, 1)),
+				),
 			).toBeNull();
 		});
 	}
 
 	it("writes nothing for a payload that is not a Bash call", () => {
-		const p = ports(repoAt(1, 1));
+		const p = ports(buildRepoAt(1, 1));
 		expect(divergenceRow(null, p)).toBeNull();
-		expect(divergenceRow([payload("git pull")], p)).toBeNull();
+		expect(divergenceRow([buildPayload("git pull")], p)).toBeNull();
 		expect(divergenceRow("git pull", p)).toBeNull();
 		expect(
-			divergenceRow({ ...payload("git pull"), tool_name: "Write" }, p),
+			divergenceRow({ ...buildPayload("git pull"), tool_name: "Write" }, p),
 		).toBeNull();
-		expect(divergenceRow(payload(""), p)).toBeNull();
+		expect(divergenceRow(buildPayload(""), p)).toBeNull();
 		expect(
-			divergenceRow({ ...payload("x"), tool_input: "git pull" }, p),
+			divergenceRow({ ...buildPayload("x"), tool_input: "git pull" }, p),
 		).toBeNull();
 	});
 
 	it("reads tool_output ahead of tool_response, and the whole payload where neither is set", () => {
-		const p = ports(repoAt(1, 1));
-		const { tool_response: _, ...base } = payload("git pull --ff-only");
+		const p = ports(buildRepoAt(1, 1));
+		const { tool_response: _, ...base } = buildPayload("git pull --ff-only");
 		expect(
 			divergenceRow(
 				{
@@ -378,37 +392,37 @@ describe("divergenceRow", () => {
 
 	it("reads a response that is not a string as compact JSON", () => {
 		const row = divergenceRow(
-			payload("git push", { lines: ["x", "fetch first"] }),
-			ports(repoAt(1, 0)),
+			buildPayload("git push", { lines: ["x", "fetch first"] }),
+			ports(buildRepoAt(1, 0)),
 		);
 		expect(fields(row)[8]).toBe("fetch first");
 	});
 
 	it("walks from the directory its sessionDir port names, not the payload's cwd", () => {
 		const p = ports(
-			{ ...repoAt(0, 0), ...repoAt(1, 1, "/hook") },
+			{ ...buildRepoAt(0, 0), ...buildRepoAt(1, 1, "/hook") },
 			{ sessionDir: () => "/hook" },
 		);
-		expect(fields(divergenceRow(payload("git pull"), p))[1]).toBe("hook");
+		expect(fields(divergenceRow(buildPayload("git pull"), p))[1]).toBe("hook");
 	});
 
 	it("drops the row where the session's directory is no directory, filing it under no other (#4271)", () => {
 		const p = ports(
-			{ ...repoAt(0, 0), ...repoAt(1, 1, "/hook") },
+			{ ...buildRepoAt(0, 0), ...buildRepoAt(1, 1, "/hook") },
 			{ sessionDir: () => "/gone" },
 		);
-		expect(divergenceRow(payload("git pull"), p)).toBeNull();
+		expect(divergenceRow(buildPayload("git pull"), p)).toBeNull();
 	});
 
 	it("drops the row where git finds no top level", () => {
 		expect(
-			divergenceRow(payload("git pull"), ports({}, { dirs: [WORK] })),
+			divergenceRow(buildPayload("git pull"), ports({}, { dirs: [WORK] })),
 		).toBeNull();
 	});
 
 	it("names the repository, not the worktree it was refused in", () => {
 		const row = divergenceRow(
-			payload("git pull"),
+			buildPayload("git pull"),
 			ports({
 				[WORK]: {
 					top: "/w/throwaway",
@@ -422,8 +436,8 @@ describe("divergenceRow", () => {
 
 	it("names the top level where git gives no common dir", () => {
 		const row = divergenceRow(
-			payload("git pull"),
-			ports(repoAt(1, 1), { commonDir: () => null }),
+			buildPayload("git pull"),
+			ports(buildRepoAt(1, 1), { commonDir: () => null }),
 		);
 		expect(fields(row)[1]).toBe("work");
 	});
@@ -436,7 +450,7 @@ describe("divergenceRow", () => {
 			},
 		};
 		const row = divergenceRow(
-			payload("git push origin HEAD:landing", PUSH_REJECT),
+			buildPayload("git push origin HEAD:landing", PUSH_REJECT),
 			ports(repos, { pushed: "origin/landing" }),
 		);
 		expect(fields(row).slice(3, 8)).toEqual([
@@ -456,7 +470,7 @@ describe("divergenceRow", () => {
 				upstream: "origin/trunk",
 			},
 		};
-		const row = divergenceRow(payload("git pull"), ports(repos));
+		const row = divergenceRow(buildPayload("git pull"), ports(repos));
 		expect(fields(row).slice(3, 8)).toEqual([
 			"0",
 			"1",
@@ -468,7 +482,7 @@ describe("divergenceRow", () => {
 
 	it("records `unknown` rather than nothing where there is no ref to count against", () => {
 		const row = divergenceRow(
-			payload("git pull --ff-only"),
+			buildPayload("git pull --ff-only"),
 			ports({ [WORK]: { top: WORK, refs: {} } }),
 		);
 		expect(fields(row).slice(3, 8)).toEqual(["-", "-", "unknown", "4", "-"]);
@@ -476,7 +490,7 @@ describe("divergenceRow", () => {
 
 	it("reads counts split by any blank, not a tab alone", () => {
 		const row = divergenceRow(
-			payload("git pull"),
+			buildPayload("git pull"),
 			ports({ [WORK]: { top: WORK, refs: { "origin/main": "2 3" } } }),
 		);
 		expect(fields(row).slice(3, 6)).toEqual(["2", "3", "diverged"]);
@@ -484,7 +498,7 @@ describe("divergenceRow", () => {
 
 	it("records `unknown` where the counts will not read", () => {
 		const row = divergenceRow(
-			payload("git pull"),
+			buildPayload("git pull"),
 			ports({ [WORK]: { top: WORK, refs: { "origin/main": "x y" } } }),
 		);
 		expect(fields(row).slice(3, 6)).toEqual(["-", "-", "unknown"]);
@@ -493,15 +507,15 @@ describe("divergenceRow", () => {
 
 	it("records sessions as `-` where they will not count, and still writes the row", () => {
 		const row = divergenceRow(
-			payload("git pull"),
-			ports(repoAt(1, 1), { sessions: () => null }),
+			buildPayload("git pull"),
+			ports(buildRepoAt(1, 1), { sessions: () => null }),
 		);
 		expect(fields(row)[6]).toBe("-");
 		expect(
 			fields(
 				divergenceRow(
-					payload("git pull"),
-					ports(repoAt(1, 1), { sessions: () => 0 }),
+					buildPayload("git pull"),
+					ports(buildRepoAt(1, 1), { sessions: () => 0 }),
 				),
 			)[6],
 		).toBe("0");
@@ -509,7 +523,7 @@ describe("divergenceRow", () => {
 
 	it("collapses a tab or newline in the repo or ref to a space", () => {
 		const row = divergenceRow(
-			payload("git pull"),
+			buildPayload("git pull"),
 			ports(
 				{
 					[WORK]: {
@@ -530,7 +544,7 @@ describe("divergenceRow", () => {
 describe("landRow", () => {
 	it("records a land a neighbour beat as kind `land`, against the pushed ref", () => {
 		expect(
-			fields(landRow(WORK, PUSH_REJECT.stderr, ports(repoAt(2, 1)))).slice(
+			fields(landRow(WORK, PUSH_REJECT.stderr, ports(buildRepoAt(2, 1)))).slice(
 				1,
 				9,
 			),
@@ -548,13 +562,13 @@ describe("landRow", () => {
 
 	it("records nothing for a push output carrying no refusal, or when switched off", () => {
 		expect(
-			landRow(WORK, "error: hook declined", ports(repoAt(2, 1))),
+			landRow(WORK, "error: hook declined", ports(buildRepoAt(2, 1))),
 		).toBeNull();
 		expect(
 			landRow(
 				WORK,
 				PUSH_REJECT.stderr,
-				ports(repoAt(2, 1), { disabled: true }),
+				ports(buildRepoAt(2, 1), { disabled: true }),
 			),
 		).toBeNull();
 	});
@@ -568,6 +582,8 @@ describe("divergenceRow on PostToolUseFailure", () => {
 			tool_input: { command: "git push origin main" },
 			error: `Exit code 1\n${PUSH_REJECT.stderr}`,
 		};
-		expect(fields(divergenceRow(failed, ports(repoAt(1, 0))))[2]).toBe("push");
+		expect(fields(divergenceRow(failed, ports(buildRepoAt(1, 0))))[2]).toBe(
+			"push",
+		);
 	});
 });

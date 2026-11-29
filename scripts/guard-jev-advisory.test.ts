@@ -104,7 +104,7 @@ async function stub(
 	return `http://127.0.0.1:${addr.port}`;
 }
 
-function both(probability: number, leaves = 0) {
+function buildBoth(probability: number, leaves = 0) {
 	return {
 		puts_choice: { type: "boolean", probability },
 		leaves_problem: { type: "boolean", probability: leaves },
@@ -113,7 +113,7 @@ function both(probability: number, leaves = 0) {
 
 function answerWith(res: ServerResponse, probability: number, leaves = 0) {
 	res.writeHead(200, { "content-type": "application/json" });
-	res.end(JSON.stringify({ answers: both(probability, leaves) }));
+	res.end(JSON.stringify({ answers: buildBoth(probability, leaves) }));
 }
 
 async function answering(
@@ -173,7 +173,7 @@ function gitleaksStub(code: number): string {
 	return file;
 }
 
-function callable(base: string, extra: NodeJS.ProcessEnv = {}) {
+function buildCallable(base: string, extra: NodeJS.ProcessEnv = {}) {
 	return {
 		AI_GATEWAY_API_KEY: "test-key",
 		WFC_JEV_BASE_URL: base,
@@ -188,7 +188,7 @@ const HAS_GITLEAKS =
 
 async function ask(text: string, probability: number, extra = {}, leaves = 0) {
 	const { base, asks } = await answering(probability, leaves);
-	const res = await run(text, callable(base, extra));
+	const res = await run(text, buildCallable(base, extra));
 	return { res, asks };
 }
 
@@ -334,7 +334,7 @@ describe("the warn budget", () => {
 describe("no rate gate (#703)", () => {
 	it("checks a second turn straight after the first", async () => {
 		const { base, asks } = await answering(0.2);
-		const env = callable(base);
+		const env = buildCallable(base);
 		await run(PLAIN, env);
 		await run(`${PLAIN} Again.`, env);
 		expect(asks).toHaveLength(2);
@@ -430,7 +430,7 @@ describe.skipIf(!HAS_GITLEAKS)("the redaction sweep", () => {
 
 	it("runs the sweep before every egress, not only the first", async () => {
 		const { base } = await answering(0.9);
-		const env = callable(base, { WFC_GITLEAKS: "gitleaks" });
+		const env = buildCallable(base, { WFC_GITLEAKS: "gitleaks" });
 		await run(PLAIN, env);
 		await run(WITH_SECRET, env);
 		expect(readLogLines().map((l) => l.outcome)).toEqual([
@@ -569,7 +569,7 @@ describe("what answered (#702)", () => {
 			res.writeHead(200, { "content-type": "application/json" });
 			res.end(
 				JSON.stringify({
-					answers: both(0.2),
+					answers: buildBoth(0.2),
 					model,
 					providerMetadata: {
 						gateway: { routing: { finalProvider: provider } },
@@ -580,7 +580,10 @@ describe("what answered (#702)", () => {
 	}
 
 	it("logs the model and provider the reply names, and the question digest", async () => {
-		await run(PLAIN, callable(await naming("typesafe-ai/jev", "digitalocean")));
+		await run(
+			PLAIN,
+			buildCallable(await naming("typesafe-ai/jev", "digitalocean")),
+		);
 		expect(readLogLines()[0]).toMatchObject({
 			outcome: "clear",
 			model: "typesafe-ai/jev",
@@ -605,7 +608,7 @@ describe("what answered (#702)", () => {
 	});
 
 	it("puts the digest and no model on an outage", async () => {
-		await run(PLAIN, callable(UNREACHABLE));
+		await run(PLAIN, buildCallable(UNREACHABLE));
 		const [line] = readLogLines();
 		expect(line.outcome).toBe("outage");
 		expect(line.questionHash).toMatch(/^[0-9a-f]{12}$/);
@@ -613,7 +616,7 @@ describe("what answered (#702)", () => {
 	});
 
 	it("puts the digest and no model on a reply the SDK could not read", async () => {
-		await run(PLAIN, callable(await malformedStub()));
+		await run(PLAIN, buildCallable(await malformedStub()));
 		const [line] = readLogLines();
 		expect(line.outcome).toBe("malformed");
 		expect(line.questionHash).toMatch(/^[0-9a-f]{12}$/);
@@ -663,7 +666,7 @@ describe("a flagged turn", () => {
 				vi.setSystemTime(Date.now() + 250);
 				answerWith(res, 0.9);
 			});
-			await run(PLAIN, callable(base));
+			await run(PLAIN, buildCallable(base));
 		} finally {
 			vi.useRealTimers();
 		}
@@ -711,7 +714,7 @@ describe("an outage", () => {
 	it("gives up inside the abort ceiling on a stub that never answers", async () => {
 		const base = await stub(neverAnswers);
 		const t0 = Date.now();
-		const res = await run(PLAIN, callable(base, SHORT_ABORT));
+		const res = await run(PLAIN, buildCallable(base, SHORT_ABORT));
 		const elapsed = Date.now() - t0;
 		expect(readLogLines()[0].outcome).toBe("outage");
 		expect(saidBy(res)).toContain("could not reach its vendor");
@@ -723,14 +726,14 @@ describe("an outage", () => {
 	it("hangs the full `ABORT_MS` per attempt where no override is set", async () => {
 		const base = await stub(neverAnswers);
 		const t0 = Date.now();
-		await run(PLAIN, callable(base));
+		await run(PLAIN, buildCallable(base));
 		// #1885
 		expect(Date.now() - t0).toBeGreaterThanOrEqual(ABORT_MS * ATTEMPTS);
 		expect(readLogLines()[0].outcome).toBe("outage");
 	}, 20_000);
 
 	it("reads an unreachable host as an outage, and says so", async () => {
-		const res = await run(PLAIN, callable(UNREACHABLE));
+		const res = await run(PLAIN, buildCallable(UNREACHABLE));
 		expect(readLogLines()[0].outcome).toBe("outage");
 		expect(saidBy(res)).toContain("could not reach its vendor");
 	});
@@ -740,12 +743,12 @@ describe("an outage", () => {
 			res.writeHead(500, { "content-type": "application/json" });
 			res.end(JSON.stringify({ error: { message: "upstream is unwell" } }));
 		});
-		await run(PLAIN, callable(base));
+		await run(PLAIN, buildCallable(base));
 		expect(readLogLines()[0].outcome).toBe("outage");
 	});
 
 	it("notices once a session and logs every time after", async () => {
-		const env = callable(UNREACHABLE);
+		const env = buildCallable(UNREACHABLE);
 		const first = await run(PLAIN, env);
 		const second = await run(PLAIN, env);
 		expect(saidBy(first)).toContain("could not reach its vendor");
@@ -754,7 +757,7 @@ describe("an outage", () => {
 	});
 
 	it("spends its own counter and never the warn budget", async () => {
-		await run(PLAIN, callable(UNREACHABLE));
+		await run(PLAIN, buildCallable(UNREACHABLE));
 		expect(
 			fs.readFileSync(marker(`.jev-advisory-outage-${sid}`), "utf8").trim(),
 		).toBe("1");
@@ -772,7 +775,7 @@ describe("a turn the abort killed", () => {
 			res.writeHead(200, { "content-type": "application/json" });
 			res.end(
 				JSON.stringify({
-					answers: both(probability),
+					answers: buildBoth(probability),
 				}),
 			);
 		});
@@ -782,7 +785,7 @@ describe("a turn the abort killed", () => {
 	it("re-asks once and logs the answer the second attempt gave", async () => {
 		const { base, seen } = await hangingThenAnswering(1, 0.91);
 
-		const res = await run(PLAIN, callable(base, SHORT_ABORT));
+		const res = await run(PLAIN, buildCallable(base, SHORT_ABORT));
 
 		expect(seen.count).toBe(2);
 		expect(readLogLines()).toHaveLength(1);
@@ -794,7 +797,7 @@ describe("a turn the abort killed", () => {
 	it("counts the re-ask against no outage at all", async () => {
 		const { base } = await hangingThenAnswering(1, 0.1);
 
-		await run(PLAIN, callable(base, SHORT_ABORT));
+		await run(PLAIN, buildCallable(base, SHORT_ABORT));
 
 		expect(readLogLines()[0].outcome).toBe("clear");
 		expect(fs.existsSync(marker(`.jev-advisory-outage-${sid}`))).toBe(false);
@@ -803,7 +806,7 @@ describe("a turn the abort killed", () => {
 	it("re-asks no more than once, and says so on the outage", async () => {
 		const { base, seen } = await hangingThenAnswering(9, 0.91);
 
-		await run(PLAIN, callable(base, SHORT_ABORT));
+		await run(PLAIN, buildCallable(base, SHORT_ABORT));
 
 		expect(seen.count).toBe(ATTEMPTS);
 		expect(readLogLines()[0].outcome).toBe("outage");
@@ -811,7 +814,7 @@ describe("a turn the abort killed", () => {
 	}, 20_000);
 
 	it("never re-asks a failure the abort did not cause", async () => {
-		await run(PLAIN, callable(UNREACHABLE));
+		await run(PLAIN, buildCallable(UNREACHABLE));
 
 		expect(readLogLines()[0].outcome).toBe("outage");
 		expect(readLogLines()[0].retries).toBeUndefined();
@@ -825,7 +828,7 @@ describe("a turn the abort killed", () => {
 			);
 		});
 
-		await run(PLAIN, callable(base));
+		await run(PLAIN, buildCallable(base));
 
 		expect(readLogLines()[0].outcome).toBe("malformed");
 		expect(readLogLines()[0].retries).toBeUndefined();
@@ -841,7 +844,7 @@ describe("the abort budget's override (#1024)", () => {
 				res.writeHead(200, { "content-type": "application/json" });
 				res.end(
 					JSON.stringify({
-						answers: both(0.1),
+						answers: buildBoth(0.1),
 					}),
 				);
 			}, afterMs);
@@ -862,7 +865,7 @@ describe("the abort budget's override (#1024)", () => {
 	])("ignores %j and keeps `ABORT_MS`", async (raw, answerAfterMs) => {
 		await run(
 			PLAIN,
-			callable(await answeringSlowly(answerAfterMs), {
+			buildCallable(await answeringSlowly(answerAfterMs), {
 				WFC_JEV_ABORT_MS: raw,
 			}),
 		);
@@ -872,7 +875,9 @@ describe("the abort budget's override (#1024)", () => {
 	it("takes a positive whole number of milliseconds", async () => {
 		await run(
 			PLAIN,
-			callable(await answeringSlowly(slowMs), { WFC_JEV_ABORT_MS: " 250 " }),
+			buildCallable(await answeringSlowly(slowMs), {
+				WFC_JEV_ABORT_MS: " 250 ",
+			}),
 		);
 		expect(readLogLines()[0].outcome).toBe("outage");
 	});
@@ -885,7 +890,7 @@ describe("the abort budget's override (#1024)", () => {
 			setTimeout(() => answerWith(res, 0.1), asked === 1 ? pastTheCapMs : 0);
 		});
 		// #1885
-		await run(PLAIN, callable(base, { WFC_JEV_ABORT_MS: "60000" }));
+		await run(PLAIN, buildCallable(base, { WFC_JEV_ABORT_MS: "60000" }));
 		expect(asked).toBe(ATTEMPTS);
 		expect(readLogLines()[0].outcome).toBe("clear");
 		expect(readLogLines()[0].retries).toBe(1);
@@ -907,21 +912,21 @@ describe("a refused key (#4144)", () => {
 	it.each([401, 403])(
 		"logs a %i as refused and never as an outage",
 		async (status) => {
-			await run(PLAIN, callable(await refusingStub(status)));
+			await run(PLAIN, buildCallable(await refusingStub(status)));
 			const outcomes = readLogLines().map((l) => l.outcome);
 			expect(outcomes).toEqual(["refused"]);
 		},
 	);
 
 	it("names the fix rather than an unreachable vendor", async () => {
-		const res = await run(PLAIN, callable(await refusingStub(401)));
+		const res = await run(PLAIN, buildCallable(await refusingStub(401)));
 		expect(saidBy(res)).toContain("refused its key");
 		expect(saidBy(res)).toContain("write-secret.js");
 		expect(saidBy(res)).not.toContain("could not reach its vendor");
 	});
 
 	it("spends its own counter and neither the outage nor the warn budget", async () => {
-		await run(PLAIN, callable(await refusingStub(401)));
+		await run(PLAIN, buildCallable(await refusingStub(401)));
 		expect(
 			fs.readFileSync(marker(`.jev-advisory-refused-${sid}`), "utf8").trim(),
 		).toBe("1");
@@ -930,7 +935,7 @@ describe("a refused key (#4144)", () => {
 	});
 
 	it("notices once a session and logs every time after", async () => {
-		const env = callable(await refusingStub(401));
+		const env = buildCallable(await refusingStub(401));
 		const first = await run(PLAIN, env);
 		const second = await run(PLAIN, env);
 		expect(saidBy(first)).toContain("refused its key");
@@ -963,18 +968,18 @@ describe("a malformed reply", () => {
 			{ answers: { puts_choice: { type: "boolean", probability: 0.9 } } },
 		],
 	])("is its own outcome on %s", async (_name, body) => {
-		await run(PLAIN, callable(await malformedStub(body)));
+		await run(PLAIN, buildCallable(await malformedStub(body)));
 		expect(readLogLines()[0].outcome).toBe("malformed");
 	});
 
 	it("says it is a repo fix rather than an outage", async () => {
-		const res = await run(PLAIN, callable(await malformedStub()));
+		const res = await run(PLAIN, buildCallable(await malformedStub()));
 		expect(saidBy(res)).toContain("cannot read");
 		expect(saidBy(res)).not.toContain("could not reach its vendor");
 	});
 
 	it("spends neither the warn budget nor the outage counter", async () => {
-		await run(PLAIN, callable(await malformedStub()));
+		await run(PLAIN, buildCallable(await malformedStub()));
 		expect(
 			fs.readFileSync(marker(`.jev-advisory-malformed-${sid}`), "utf8").trim(),
 		).toBe("1");
@@ -983,7 +988,7 @@ describe("a malformed reply", () => {
 	});
 
 	it("notices once a session and logs every time after", async () => {
-		const env = callable(await malformedStub());
+		const env = buildCallable(await malformedStub());
 		const first = await run(PLAIN, env);
 		const second = await run(PLAIN, env);
 		expect(saidBy(first)).toContain("cannot read");
@@ -995,7 +1000,7 @@ describe("a malformed reply", () => {
 	});
 
 	it("never claims an unreachable host answered", async () => {
-		await run(PLAIN, callable(UNREACHABLE));
+		await run(PLAIN, buildCallable(UNREACHABLE));
 		expect(readLogLines()[0].outcome).toBe("outage");
 		expect(fs.existsSync(marker(`.jev-advisory-malformed-${sid}`))).toBe(false);
 	});
@@ -1009,7 +1014,7 @@ describe("a malformed reply", () => {
 			res.write('{"answers":');
 			setTimeout(() => res.socket?.destroy(), 40);
 		});
-		await run(PLAIN, callable(base));
+		await run(PLAIN, buildCallable(base));
 		expect(readLogLines()[0].outcome).toBe("outage");
 	});
 });
@@ -1143,7 +1148,9 @@ describe("the fix-or-file question (#5833)", () => {
 
 	it("never asks a turn a Stop hook already continued", async () => {
 		const { base } = await answering(0.1, 0.99);
-		const res = await run(PLAIN, callable(base), { stop_hook_active: true });
+		const res = await run(PLAIN, buildCallable(base), {
+			stop_hook_active: true,
+		});
 		expect(res.stdout).toBe("");
 		expect(readLogLines()[0]).not.toHaveProperty("fixOrFileConfidence");
 	});
@@ -1172,7 +1179,7 @@ describe("the fix-or-file question (#5833)", () => {
 
 	it("logs what the session did after a notice, on the turn it continued", async () => {
 		const { base } = await answering(0.1, 0.9);
-		await run(PLAIN, callable(base));
+		await run(PLAIN, buildCallable(base));
 		const transcript = path.join(dir, "followup.jsonl");
 		const later = new Date(Date.now() + 60_000).toISOString();
 		fs.writeFileSync(
@@ -1191,7 +1198,7 @@ describe("the fix-or-file question (#5833)", () => {
 				},
 			})}\n`,
 		);
-		await run("Filed it as #12.", callable(base), {
+		await run("Filed it as #12.", buildCallable(base), {
 			stop_hook_active: true,
 			transcript_path: transcript,
 		});

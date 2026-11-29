@@ -20,7 +20,7 @@ const A = "a".repeat(40);
 const B = "b".repeat(40);
 
 type Event = "enqueue" | "take" | "land" | "drop";
-const row = (s: number, event: Event, name: string, sha = A) => ({
+const buildRow = (s: number, event: Event, name: string, sha = A) => ({
 	at: NOW + s * S,
 	event,
 	ref: `refs/heads/queue/${name}`,
@@ -33,10 +33,10 @@ const line = (s: number, text: string) =>
 describe("a queue ref's stay", () => {
 	it("runs from its first take to its land, through a take again", () => {
 		const stays = memberStays([
-			row(0, "enqueue", "x"),
-			row(10, "take", "x"),
-			row(300, "take", "x"),
-			row(500, "land", "x"),
+			buildRow(0, "enqueue", "x"),
+			buildRow(10, "take", "x"),
+			buildRow(300, "take", "x"),
+			buildRow(500, "land", "x"),
 		]);
 
 		expect(stays).toEqual([
@@ -53,11 +53,11 @@ describe("a queue ref's stay", () => {
 
 	it("starts a ref's next stay afresh, and gives none to a drop never taken", () => {
 		const stays = memberStays([
-			row(0, "take", "x"),
-			row(100, "drop", "x"),
-			row(200, "take", "x", B),
-			row(260, "land", "x", B),
-			row(300, "drop", "y"),
+			buildRow(0, "take", "x"),
+			buildRow(100, "drop", "x"),
+			buildRow(200, "take", "x", B),
+			buildRow(260, "land", "x", B),
+			buildRow(300, "drop", "y"),
 		]);
 
 		expect(stays.map((s) => [s.event, s.at - s.take, s.takes])).toEqual([

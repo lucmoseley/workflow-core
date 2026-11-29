@@ -80,7 +80,7 @@ interface Options {
 	permissionMode?: string;
 }
 
-const payloadFor = (command: string, opts: Options) => ({
+const buildPayloadFor = (command: string, opts: Options) => ({
 	session_id: "s-dot-read",
 	tool_name: "Bash",
 	tool_input: { command },
@@ -91,10 +91,14 @@ const payloadFor = (command: string, opts: Options) => ({
 });
 
 const emission = (command: string, opts: Options = {}) => {
-	const r = runCore("guard-recursive-dot-read", payloadFor(command, opts), {
-		root: repo,
-		cwd: dir,
-	});
+	const r = runCore(
+		"guard-recursive-dot-read",
+		buildPayloadFor(command, opts),
+		{
+			root: repo,
+			cwd: dir,
+		},
+	);
 	logs.push(...r.logs);
 	return r.output;
 };

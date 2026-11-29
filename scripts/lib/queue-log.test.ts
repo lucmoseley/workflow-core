@@ -12,14 +12,14 @@ const B = "b".repeat(40);
 const C = "c".repeat(40);
 
 type Event = "enqueue" | "take" | "land" | "drop";
-const row = (min: number, event: Event, name: string, sha: string) => ({
+const buildRow = (min: number, event: Event, name: string, sha: string) => ({
 	at: NOW - min * MIN,
 	event,
 	ref: `refs/heads/queue/${name}`,
 	sha,
 });
 
-const minutes = (rows: ReturnType<typeof row>[]) => {
+const minutes = (rows: ReturnType<typeof buildRow>[]) => {
 	const b = queueBaseline(rows, NOW);
 	const min = (ms: number | null) => (ms === null ? null : ms / MIN);
 	return { ...b, p50Ms: min(b.p50Ms), p90Ms: min(b.p90Ms) };
@@ -29,9 +29,9 @@ describe("time in queue and depth", () => {
 	it("times a land from the enqueue of the sha that landed", () => {
 		expect(
 			minutes([
-				row(50, "enqueue", "x", A),
-				row(40, "take", "x", A),
-				row(20, "land", "x", A),
+				buildRow(50, "enqueue", "x", A),
+				buildRow(40, "take", "x", A),
+				buildRow(20, "land", "x", A),
 			]),
 		).toEqual({ spans: 1, p50Ms: 30, p90Ms: 30, depthP90: 1 });
 	});
@@ -39,11 +39,11 @@ describe("time in queue and depth", () => {
 	it("keeps a push after the take pending, and times it on its own land", () => {
 		expect(
 			minutes([
-				row(60, "enqueue", "x", A),
-				row(50, "take", "x", A),
-				row(45, "enqueue", "x", B),
-				row(30, "land", "x", A),
-				row(10, "land", "x", B),
+				buildRow(60, "enqueue", "x", A),
+				buildRow(50, "take", "x", A),
+				buildRow(45, "enqueue", "x", B),
+				buildRow(30, "land", "x", A),
+				buildRow(10, "land", "x", B),
 			]),
 		).toEqual({ spans: 2, p50Ms: 30, p90Ms: 35, depthP90: 1 });
 	});
@@ -51,11 +51,11 @@ describe("time in queue and depth", () => {
 	it("takes every pending push at or before the sha that left", () => {
 		expect(
 			minutes([
-				row(60, "enqueue", "x", A),
-				row(55, "enqueue", "x", B),
-				row(30, "drop", "x", B),
-				row(20, "enqueue", "x", C),
-				row(10, "land", "x", C),
+				buildRow(60, "enqueue", "x", A),
+				buildRow(55, "enqueue", "x", B),
+				buildRow(30, "drop", "x", B),
+				buildRow(20, "enqueue", "x", C),
+				buildRow(10, "land", "x", C),
 			]),
 		).toEqual(expect.objectContaining({ spans: 2, p50Ms: 10, p90Ms: 30 }));
 	});
@@ -63,9 +63,9 @@ describe("time in queue and depth", () => {
 	it("times a land from the ref's oldest pending push, not the sha that landed", () => {
 		expect(
 			minutes([
-				row(60, "enqueue", "x", A),
-				row(40, "enqueue", "x", B),
-				row(10, "land", "x", B),
+				buildRow(60, "enqueue", "x", A),
+				buildRow(40, "enqueue", "x", B),
+				buildRow(10, "land", "x", B),
 			]),
 		).toEqual(expect.objectContaining({ spans: 1, p50Ms: 50 }));
 	});
@@ -73,15 +73,15 @@ describe("time in queue and depth", () => {
 	it("falls back to the ref's earliest pending push where none names the sha", () => {
 		expect(
 			minutes([
-				row(60, "enqueue", "x", A),
-				row(40, "enqueue", "x", B),
-				row(10, "land", "x", C),
+				buildRow(60, "enqueue", "x", A),
+				buildRow(40, "enqueue", "x", B),
+				buildRow(10, "land", "x", C),
 			]),
 		).toEqual(expect.objectContaining({ spans: 1, p50Ms: 50 }));
 	});
 
 	it("gives no time for a land with no push pending", () => {
-		expect(minutes([row(10, "land", "x", A)])).toEqual({
+		expect(minutes([buildRow(10, "land", "x", A)])).toEqual({
 			spans: 0,
 			p50Ms: null,
 			p90Ms: null,
@@ -92,10 +92,10 @@ describe("time in queue and depth", () => {
 	it("samples the depth at each land or drop alone, the ref leaving counted", () => {
 		const names = Array.from({ length: 9 }, (_, i) => `r${i}`);
 		const rows = [
-			row(100, "enqueue", "x", A),
-			row(90, "land", "x", A),
-			...names.map((n, i) => row(80 - i, "enqueue", n, A)),
-			...names.map((n, i) => row(50 - i, "take", n, A)),
+			buildRow(100, "enqueue", "x", A),
+			buildRow(90, "land", "x", A),
+			...names.map((n, i) => buildRow(80 - i, "enqueue", n, A)),
+			...names.map((n, i) => buildRow(50 - i, "take", n, A)),
 		];
 		expect(minutes(rows).depthP90).toBe(1);
 	});
@@ -104,8 +104,8 @@ describe("time in queue and depth", () => {
 describe("percentiles", () => {
 	it("are nearest-rank, each a value the log holds", () => {
 		const rows = [7, 1, 4, 3].flatMap((wait, i) => [
-			row(100 - 10 * i, "enqueue", `r${i}`, A),
-			row(100 - 10 * i - wait, "land", `r${i}`, A),
+			buildRow(100 - 10 * i, "enqueue", `r${i}`, A),
+			buildRow(100 - 10 * i - wait, "land", `r${i}`, A),
 		]);
 		expect(minutes(rows)).toEqual(
 			expect.objectContaining({ p50Ms: 3, p90Ms: 7 }),
@@ -116,8 +116,8 @@ describe("percentiles", () => {
 describe("queueBaseline", () => {
 	it("reads p50, p90 and the depth p90 exactly off a small log", () => {
 		const rows = [10, 20, 30, 40, 50].flatMap((wait, i) => [
-			row(120 - i, "enqueue", `r${i}`, A),
-			row(120 - i - wait, "land", `r${i}`, A),
+			buildRow(120 - i, "enqueue", `r${i}`, A),
+			buildRow(120 - i - wait, "land", `r${i}`, A),
 		]);
 		const b = queueBaseline(
 			rows.sort((x, y) => x.at - y.at),
@@ -135,10 +135,10 @@ describe("queueBaseline", () => {
 		const week = 7 * 24 * 60;
 		const b = queueBaseline(
 			[
-				row(week + 100, "enqueue", "old", A),
-				row(week + 10, "land", "old", A),
-				row(week + 5, "enqueue", "long", B),
-				row(30, "land", "long", B),
+				buildRow(week + 100, "enqueue", "old", A),
+				buildRow(week + 10, "land", "old", A),
+				buildRow(week + 5, "enqueue", "long", B),
+				buildRow(30, "land", "long", B),
 			],
 			NOW,
 		);
@@ -162,30 +162,30 @@ describe("pendingSince", () => {
 
 	it("dates a ref pushed again from its earliest pending push", () => {
 		const since = pendingSince([
-			row(60, "enqueue", "x", A),
-			row(50, "take", "x", A),
-			row(40, "enqueue", "x", B),
+			buildRow(60, "enqueue", "x", A),
+			buildRow(50, "take", "x", A),
+			buildRow(40, "enqueue", "x", B),
 		]);
 		expect(since.get(x)).toBe(NOW - 60 * MIN);
 	});
 
 	it("dates a ref from the first push after its last land", () => {
 		const since = pendingSince([
-			row(60, "enqueue", "x", A),
-			row(30, "land", "x", A),
-			row(20, "enqueue", "x", B),
-			row(10, "enqueue", "x", C),
+			buildRow(60, "enqueue", "x", A),
+			buildRow(30, "land", "x", A),
+			buildRow(20, "enqueue", "x", B),
+			buildRow(10, "enqueue", "x", C),
 		]);
 		expect(since.get(x)).toBe(NOW - 20 * MIN);
 	});
 
 	it("keeps a push after the landed sha pending, and names no ref with none", () => {
 		const since = pendingSince([
-			row(60, "enqueue", "x", A),
-			row(40, "enqueue", "x", B),
-			row(30, "land", "x", A),
-			row(20, "enqueue", "y", A),
-			row(10, "drop", "y", A),
+			buildRow(60, "enqueue", "x", A),
+			buildRow(40, "enqueue", "x", B),
+			buildRow(30, "land", "x", A),
+			buildRow(20, "enqueue", "y", A),
+			buildRow(10, "drop", "y", A),
 		]);
 		expect(since.get(x)).toBe(NOW - 40 * MIN);
 		expect(since.has("refs/heads/queue/y")).toBe(false);

@@ -42,7 +42,7 @@ const batch = (calls: unknown) =>
 
 const REFUSAL =
 	"<tool_use_error>Skill implement cannot be used with Skill tool due to disable-model-invocation. Ask the user to run /implement themselves — it cannot be invoked via the Skill tool.</tool_use_error>";
-const skill = (response: unknown, tool = "Skill") => ({
+const buildSkill = (response: unknown, tool = "Skill") => ({
 	tool_name: tool,
 	tool_input: { skill: "implement" },
 	tool_use_id: "b",
@@ -85,23 +85,23 @@ describe("a Skill call refused as slash-only", () => {
 					tool_use_id: "a",
 					tool_response: "ok",
 				},
-				skill(REFUSAL),
+				buildSkill(REFUSAL),
 			]).said,
 		).toBe(SKILL_REFUSED);
 	});
 
 	it("reads a result carried as content blocks, not only as a string", () => {
-		expect(batch([skill([{ type: "text", text: REFUSAL }])]).said).toBe(
+		expect(batch([buildSkill([{ type: "text", text: REFUSAL }])]).said).toBe(
 			SKILL_REFUSED,
 		);
 	});
 
 	it.each([
-		["a Skill call that loaded", [skill("Launching skill: tdd")]],
-		["another tool quoting the refusal", [skill(REFUSAL, "Bash")]],
+		["a Skill call that loaded", [buildSkill("Launching skill: tdd")]],
+		["another tool quoting the refusal", [buildSkill(REFUSAL, "Bash")]],
 		["a batch with no calls", []],
 		["a batch whose calls are not a list", "nope"],
-		["a call with no result", [skill(undefined)]],
+		["a call with no result", [buildSkill(undefined)]],
 	])("stays silent on %s", (_, calls) => {
 		expect(batch(calls).said).toBe("");
 	});
@@ -137,7 +137,7 @@ describe("the events it answers", () => {
 
 	it("stays silent, and logs why, where the fragment is empty", () => {
 		const r = run(
-			{ hook_event_name: "PostToolBatch", tool_calls: [skill(REFUSAL)] },
+			{ hook_event_name: "PostToolBatch", tool_calls: [buildSkill(REFUSAL)] },
 			() => "",
 		);
 		expect(r.said).toBe("");

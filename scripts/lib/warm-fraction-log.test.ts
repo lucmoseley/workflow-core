@@ -307,7 +307,7 @@ describe("summarising", () => {
 });
 
 describe("the verdict on mantahostels#385's 60-80%", () => {
-	const at = (f: number, n = 12, ci95: number | null = 0) => ({
+	const buildAt = (f: number, n = 12, ci95: number | null = 0) => ({
 		enough: n >= 10,
 		usableRuns: n,
 		pooled: f,
@@ -316,22 +316,22 @@ describe("the verdict on mantahostels#385's 60-80%", () => {
 	});
 
 	it("states nothing at all under 10 runs, however clear the number looks", () => {
-		expect(verdictOn(at(0.02, 4)).state).toBe("provisional");
-		expect(verdictOn(at(0.99, 9)).state).toBe("provisional");
+		expect(verdictOn(buildAt(0.02, 4)).state).toBe("provisional");
+		expect(verdictOn(buildAt(0.99, 9)).state).toBe("provisional");
 	});
 
 	it("confirms only when the whole band sits inside the claim", () => {
-		expect(verdictOn(at(0.7, 12, 0.05)).state).toBe("confirmed");
-		expect(verdictOn(at(0.7, 12, 0.2)).state).toBe("inconclusive");
+		expect(verdictOn(buildAt(0.7, 12, 0.05)).state).toBe("confirmed");
+		expect(verdictOn(buildAt(0.7, 12, 0.2)).state).toBe("inconclusive");
 	});
 
 	it("refutes only when the band and the claim do not meet", () => {
-		expect(verdictOn(at(0.2, 12, 0.05)).state).toBe("refuted");
-		expect(verdictOn(at(0.95, 12, 0.02)).state).toBe("refuted");
+		expect(verdictOn(buildAt(0.2, 12, 0.05)).state).toBe("refuted");
+		expect(verdictOn(buildAt(0.95, 12, 0.02)).state).toBe("refuted");
 	});
 
 	it("does not refute a low figure whose band still reaches the claim", () => {
-		expect(verdictOn(at(0.55, 12, 0.1)).state).toBe("inconclusive");
+		expect(verdictOn(buildAt(0.55, 12, 0.1)).state).toBe("inconclusive");
 	});
 
 	it("reads the claim from one place, so a report cannot quote a different band", () => {
@@ -457,7 +457,7 @@ describe("which figure the verdict judges", () => {
 });
 
 describe("collapsing duplicate runs", () => {
-	const rec = (
+	const buildRec = (
 		timestamp: string,
 		session: string | null,
 		{
@@ -478,8 +478,14 @@ describe("collapsing duplicate runs", () => {
 
 	it("drops a re-run for --json: same session, same frontier, same split, minutes apart", () => {
 		const runs = [
-			rec("2026-08-19T08:14:08.000Z", "s1", { warm: [1, 2], cold: [3, 4] }),
-			rec("2026-08-19T08:14:50.000Z", "s1", { warm: [1, 2], cold: [3, 4] }),
+			buildRec("2026-08-19T08:14:08.000Z", "s1", {
+				warm: [1, 2],
+				cold: [3, 4],
+			}),
+			buildRec("2026-08-19T08:14:50.000Z", "s1", {
+				warm: [1, 2],
+				cold: [3, 4],
+			}),
 		];
 		const { distinct: kept, collapsed } = partition(runs);
 		expect(kept).toHaveLength(1);
@@ -488,32 +494,56 @@ describe("collapsing duplicate runs", () => {
 
 	it("keeps a genuine second re-pick by the same session, whose split has moved", () => {
 		const runs = [
-			rec("2026-08-19T08:14:08.000Z", "s1", { warm: [1], cold: [2, 3, 4] }),
-			rec("2026-08-19T08:14:50.000Z", "s1", { warm: [1, 2, 3], cold: [4] }),
+			buildRec("2026-08-19T08:14:08.000Z", "s1", {
+				warm: [1],
+				cold: [2, 3, 4],
+			}),
+			buildRec("2026-08-19T08:14:50.000Z", "s1", {
+				warm: [1, 2, 3],
+				cold: [4],
+			}),
 		];
 		expect(partition(runs).distinct).toHaveLength(2);
 	});
 
 	it("keeps a repeat far enough apart to be its own observation of the churn", () => {
 		const runs = [
-			rec("2026-08-19T08:00:00.000Z", "s1", { warm: [1, 2], cold: [3, 4] }),
-			rec("2026-08-19T09:00:00.000Z", "s1", { warm: [1, 2], cold: [3, 4] }),
+			buildRec("2026-08-19T08:00:00.000Z", "s1", {
+				warm: [1, 2],
+				cold: [3, 4],
+			}),
+			buildRec("2026-08-19T09:00:00.000Z", "s1", {
+				warm: [1, 2],
+				cold: [3, 4],
+			}),
 		];
 		expect(partition(runs).distinct).toHaveLength(2);
 	});
 
 	it("keeps a run over a different frontier, however close in time", () => {
 		const runs = [
-			rec("2026-08-19T08:14:08.000Z", "s1", { warm: [1, 2], cold: [3, 4] }),
-			rec("2026-08-19T08:14:10.000Z", "s1", { warm: [1, 2], cold: [3, 5] }),
+			buildRec("2026-08-19T08:14:08.000Z", "s1", {
+				warm: [1, 2],
+				cold: [3, 4],
+			}),
+			buildRec("2026-08-19T08:14:10.000Z", "s1", {
+				warm: [1, 2],
+				cold: [3, 5],
+			}),
 		];
 		expect(partition(runs).distinct).toHaveLength(2);
 	});
 
 	it("collapses a parallel session's near-duplicate too, and says so separately", () => {
 		const runs = [
-			rec("2026-08-19T08:14:08.000Z", "s1", { warm: [1, 2], cold: [3, 4] }),
-			rec("2026-08-19T08:14:50.000Z", "s2", { warm: [1, 2], cold: [3, 4] }),
+			buildRec("2026-08-19T08:14:08.000Z", "s1", {
+				warm: [1, 2],
+				cold: [3, 4],
+			}),
+			buildRec("2026-08-19T08:14:50.000Z", "s2", {
+				warm: [1, 2],
+				cold: [3, 4],
+			}),
 		];
 		const { distinct: kept, collapsed } = partition(runs);
 		expect(kept).toHaveLength(1);
@@ -526,9 +556,18 @@ describe("collapsing duplicate runs", () => {
 
 	it("measures the window from the run it kept, so a stream cannot chain past it", () => {
 		const runs = [
-			rec("2026-08-19T08:00:00.000Z", "s1", { warm: [1, 2], cold: [3, 4] }),
-			rec("2026-08-19T08:08:00.000Z", "s1", { warm: [1, 2], cold: [3, 4] }),
-			rec("2026-08-19T08:16:00.000Z", "s1", { warm: [1, 2], cold: [3, 4] }),
+			buildRec("2026-08-19T08:00:00.000Z", "s1", {
+				warm: [1, 2],
+				cold: [3, 4],
+			}),
+			buildRec("2026-08-19T08:08:00.000Z", "s1", {
+				warm: [1, 2],
+				cold: [3, 4],
+			}),
+			buildRec("2026-08-19T08:16:00.000Z", "s1", {
+				warm: [1, 2],
+				cold: [3, 4],
+			}),
 		];
 		const { distinct: kept, collapsed } = partition(runs);
 		expect(kept).toHaveLength(2);
@@ -545,26 +584,32 @@ describe("collapsing duplicate runs", () => {
 
 	it("keeps a run with no readable timestamp rather than guessing its window", () => {
 		const runs = [
-			rec("nonsense", "s1", { warm: [1, 2], cold: [3, 4] }),
-			rec("nonsense", "s1", { warm: [1, 2], cold: [3, 4] }),
+			buildRec("nonsense", "s1", { warm: [1, 2], cold: [3, 4] }),
+			buildRec("nonsense", "s1", { warm: [1, 2], cold: [3, 4] }),
 		];
 		expect(partition(runs).distinct).toHaveLength(2);
 	});
 
 	it("keeps two runs over the same tickets whose warm and cold sides swapped", () => {
 		const runs = [
-			rec("2026-08-19T08:00:00.000Z", "s1", { warm: [1, 2], cold: [3, 4] }),
-			rec("2026-08-19T08:05:00.000Z", "s1", { warm: [3, 4], cold: [1, 2] }),
+			buildRec("2026-08-19T08:00:00.000Z", "s1", {
+				warm: [1, 2],
+				cold: [3, 4],
+			}),
+			buildRec("2026-08-19T08:05:00.000Z", "s1", {
+				warm: [3, 4],
+				cold: [1, 2],
+			}),
 		];
 		expect(partition(runs).distinct).toHaveLength(2);
 	});
 
 	it("keeps a run whose cold tickets went cold for a new reason", () => {
-		const first = rec("2026-08-19T08:00:00.000Z", "s1", {
+		const first = buildRec("2026-08-19T08:00:00.000Z", "s1", {
 			warm: [1],
 			cold: [2],
 		});
-		const second = rec("2026-08-19T08:05:00.000Z", "s1", {
+		const second = buildRec("2026-08-19T08:05:00.000Z", "s1", {
 			warm: [1],
 			cold: [2],
 		});
@@ -573,11 +618,11 @@ describe("collapsing duplicate runs", () => {
 	});
 
 	it("voids the key on an unreadable issue number rather than shrinking it", () => {
-		const a = rec("2026-08-19T08:00:00.000Z", "s1", {
+		const a = buildRec("2026-08-19T08:00:00.000Z", "s1", {
 			warm: [1, 2],
 			cold: [3],
 		});
-		const b = rec("2026-08-19T08:05:00.000Z", "s1", {
+		const b = buildRec("2026-08-19T08:05:00.000Z", "s1", {
 			warm: [1, 2],
 			cold: [3],
 		});
@@ -589,7 +634,7 @@ describe("collapsing duplicate runs", () => {
 		const at = (m: number) =>
 			`2026-08-19T08:${String(m).padStart(2, "0")}:00.000Z`;
 		const outOfOrder = [at(0), at(30), at(10), at(20)].map((t) =>
-			rec(t, "s1", { warm: [1, 2], cold: [3, 4] }),
+			buildRec(t, "s1", { warm: [1, 2], cold: [3, 4] }),
 		);
 		const kept = partition(outOfOrder).distinct;
 		expect(kept).toHaveLength(2);
@@ -599,8 +644,11 @@ describe("collapsing duplicate runs", () => {
 	it("collapses at exactly the window and keeps a run one millisecond past it", () => {
 		const start = Date.parse("2026-08-19T08:00:00.000Z");
 		const pair = (gap: number) => [
-			rec(new Date(start).toISOString(), "s1", { warm: [1], cold: [2] }),
-			rec(new Date(start + gap).toISOString(), "s1", { warm: [1], cold: [2] }),
+			buildRec(new Date(start).toISOString(), "s1", { warm: [1], cold: [2] }),
+			buildRec(new Date(start + gap).toISOString(), "s1", {
+				warm: [1],
+				cold: [2],
+			}),
 		];
 		expect(partition(pair(DUP_WINDOW_MS)).distinct).toHaveLength(1);
 		expect(partition(pair(DUP_WINDOW_MS + 1)).distinct).toHaveLength(2);
@@ -608,8 +656,8 @@ describe("collapsing duplicate runs", () => {
 
 	it("attributes a collapse to no session where either record names none", () => {
 		const runs = [
-			rec("2026-08-19T08:00:00.000Z", null, { warm: [1], cold: [2] }),
-			rec("2026-08-19T08:05:00.000Z", "s1", { warm: [1], cold: [2] }),
+			buildRec("2026-08-19T08:00:00.000Z", null, { warm: [1], cold: [2] }),
+			buildRec("2026-08-19T08:05:00.000Z", "s1", { warm: [1], cold: [2] }),
 		];
 		expect(partition(runs).collapsed).toMatchObject({
 			total: 1,
@@ -620,15 +668,15 @@ describe("collapsing duplicate runs", () => {
 	});
 
 	it("excludes a duplicate from the pooled fraction and from usableRuns", () => {
-		const cold = rec("2026-08-19T08:00:00.000Z", "s1", {
+		const cold = buildRec("2026-08-19T08:00:00.000Z", "s1", {
 			warm: [1],
 			cold: [2, 3, 4],
 		});
-		const dup = rec("2026-08-19T08:00:30.000Z", "s1", {
+		const dup = buildRec("2026-08-19T08:00:30.000Z", "s1", {
 			warm: [1],
 			cold: [2, 3, 4],
 		});
-		const warm = rec("2026-08-19T09:00:00.000Z", "s2", {
+		const warm = buildRec("2026-08-19T09:00:00.000Z", "s2", {
 			warm: [5, 6, 7],
 			cold: [8],
 		});
@@ -641,7 +689,7 @@ describe("collapsing duplicate runs", () => {
 
 	it("reaches the verdict floor on real observations, not on repeats of one", () => {
 		const runs = Array.from({ length: MIN_RUNS }, (_, i) =>
-			rec(`2026-08-19T08:00:${String(i).padStart(2, "0")}.000Z`, "s1", {
+			buildRec(`2026-08-19T08:00:${String(i).padStart(2, "0")}.000Z`, "s1", {
 				warm: [1, 2],
 				cold: [3, 4],
 			}),
@@ -650,8 +698,12 @@ describe("collapsing duplicate runs", () => {
 	});
 	it("keeps a run something was put before, which cannot be a re-record of the last one", () => {
 		const runs = [
-			rec("2026-08-19T08:00:00.000Z", "s1", { warm: [1], cold: [2] }),
-			rec("2026-08-19T08:05:00.000Z", "s1", { warm: [1], cold: [2], puts: 1 }),
+			buildRec("2026-08-19T08:00:00.000Z", "s1", { warm: [1], cold: [2] }),
+			buildRec("2026-08-19T08:05:00.000Z", "s1", {
+				warm: [1],
+				cold: [2],
+				puts: 1,
+			}),
 		];
 		const { distinct: kept, collapsed } = partition(runs);
 		expect(kept).toHaveLength(2);
@@ -660,8 +712,8 @@ describe("collapsing duplicate runs", () => {
 
 	it("counts a kept run matching a parallel session apart, that being what mantahostels#650 collapsed", () => {
 		const pair = (session: string) => [
-			rec("2026-08-19T08:00:00.000Z", "s1", { warm: [1], cold: [2] }),
-			rec("2026-08-19T08:02:00.000Z", session, {
+			buildRec("2026-08-19T08:00:00.000Z", "s1", { warm: [1], cold: [2] }),
+			buildRec("2026-08-19T08:02:00.000Z", session, {
 				warm: [1],
 				cold: [2],
 				puts: 1,
@@ -679,8 +731,16 @@ describe("collapsing duplicate runs", () => {
 
 	it("collapses a run that recorded a put of zero, and counts that residual apart", () => {
 		const runs = [
-			rec("2026-08-19T08:00:00.000Z", "s1", { warm: [1], cold: [2], puts: 0 }),
-			rec("2026-08-19T08:05:00.000Z", "s1", { warm: [1], cold: [2], puts: 0 }),
+			buildRec("2026-08-19T08:00:00.000Z", "s1", {
+				warm: [1],
+				cold: [2],
+				puts: 0,
+			}),
+			buildRec("2026-08-19T08:05:00.000Z", "s1", {
+				warm: [1],
+				cold: [2],
+				puts: 0,
+			}),
 		];
 		const { distinct: kept, collapsed } = partition(runs);
 		expect(kept).toHaveLength(1);
@@ -689,8 +749,8 @@ describe("collapsing duplicate runs", () => {
 
 	it("collapses a line predating the put count, counted apart from a measured zero", () => {
 		const runs = [
-			rec("2026-08-19T08:00:00.000Z", "s1", { warm: [1], cold: [2] }),
-			rec("2026-08-19T08:05:00.000Z", "s1", { warm: [1], cold: [2] }),
+			buildRec("2026-08-19T08:00:00.000Z", "s1", { warm: [1], cold: [2] }),
+			buildRec("2026-08-19T08:05:00.000Z", "s1", { warm: [1], cold: [2] }),
 		];
 		expect(partition(runs).collapsed).toMatchObject({
 			total: 1,
@@ -700,20 +760,20 @@ describe("collapsing duplicate runs", () => {
 	});
 
 	it("reads the `puts` field two live log lines carry, so they are not treated as unable to say", () => {
-		const withPuts = (timestamp: string, puts: number) => ({
-			...rec(timestamp, "s1", { warm: [1], cold: [2] }),
+		const buildWithPuts = (timestamp: string, puts: number) => ({
+			...buildRec(timestamp, "s1", { warm: [1], cold: [2] }),
 			puts,
 		});
 		const above = [
-			rec("2026-08-19T08:00:00.000Z", "s1", { warm: [1], cold: [2] }),
-			withPuts("2026-08-19T08:05:00.000Z", 1),
+			buildRec("2026-08-19T08:00:00.000Z", "s1", { warm: [1], cold: [2] }),
+			buildWithPuts("2026-08-19T08:05:00.000Z", 1),
 		];
 		expect(partition(above)).toMatchObject({
 			collapsed: { total: 0, keptOnPuts: 1 },
 		});
 		const zero = [
-			rec("2026-08-19T09:00:00.000Z", "s1", { warm: [1], cold: [2] }),
-			withPuts("2026-08-19T09:05:00.000Z", 0),
+			buildRec("2026-08-19T09:00:00.000Z", "s1", { warm: [1], cold: [2] }),
+			buildWithPuts("2026-08-19T09:05:00.000Z", 0),
 		];
 		expect(partition(zero).collapsed).toMatchObject({
 			total: 1,
@@ -724,19 +784,35 @@ describe("collapsing duplicate runs", () => {
 
 	it("anchors the next window on a run kept for its puts, not on the one before it", () => {
 		const runs = [
-			rec("2026-08-19T08:00:00.000Z", "s1", { warm: [1], cold: [2] }),
-			rec("2026-08-19T08:09:00.000Z", "s1", { warm: [1], cold: [2], puts: 2 }),
-			rec("2026-08-19T08:14:00.000Z", "s1", { warm: [1], cold: [2], puts: 0 }),
+			buildRec("2026-08-19T08:00:00.000Z", "s1", { warm: [1], cold: [2] }),
+			buildRec("2026-08-19T08:09:00.000Z", "s1", {
+				warm: [1],
+				cold: [2],
+				puts: 2,
+			}),
+			buildRec("2026-08-19T08:14:00.000Z", "s1", {
+				warm: [1],
+				cold: [2],
+				puts: 0,
+			}),
 		];
 		expect(partition(runs).distinct).toHaveLength(2);
 	});
 
 	it("counts a kept-on-puts run and both collapse residuals in the summary", () => {
 		const s = summarise([
-			rec("2026-08-19T08:00:00.000Z", "s1", { warm: [1], cold: [2] }),
-			rec("2026-08-19T08:01:00.000Z", "s1", { warm: [1], cold: [2] }),
-			rec("2026-08-19T08:02:00.000Z", "s1", { warm: [1], cold: [2], puts: 0 }),
-			rec("2026-08-19T08:03:00.000Z", "s1", { warm: [1], cold: [2], puts: 3 }),
+			buildRec("2026-08-19T08:00:00.000Z", "s1", { warm: [1], cold: [2] }),
+			buildRec("2026-08-19T08:01:00.000Z", "s1", { warm: [1], cold: [2] }),
+			buildRec("2026-08-19T08:02:00.000Z", "s1", {
+				warm: [1],
+				cold: [2],
+				puts: 0,
+			}),
+			buildRec("2026-08-19T08:03:00.000Z", "s1", {
+				warm: [1],
+				cold: [2],
+				puts: 3,
+			}),
 		]);
 		expect(s.usableRuns).toBe(2);
 		expect(s.collapsedRuns).toBe(2);
@@ -961,14 +1037,14 @@ describe("the covered figure's own verdict floor (mantahostels#1054)", () => {
 });
 
 describe("the covered bound, which only ever refutes (mantahostels#1327)", () => {
-	const summaryAt = (
+	const buildSummaryAt = (
 		pooledCovered: number | null,
 		runsWithProvisional: number,
 		coveredCi95: number | null = 0,
 	) => ({ pooledCovered, runsWithProvisional, coveredCi95 });
 
 	it("is provisional wherever coveredVerdictOn itself is", () => {
-		expect(boundVerdictOn(summaryAt(null, 0))).toMatchObject({
+		expect(boundVerdictOn(buildSummaryAt(null, 0))).toMatchObject({
 			state: "provisional",
 			runs: 0,
 			need: MIN_PROVISIONAL_RUNS,
@@ -977,22 +1053,24 @@ describe("the covered bound, which only ever refutes (mantahostels#1327)", () =>
 
 	it("refutes the claim where the WHOLE band falls below the claim's low end", () => {
 		expect(
-			boundVerdictOn(summaryAt(CLAIM.low - 0.01, MIN_PROVISIONAL_RUNS)),
+			boundVerdictOn(buildSummaryAt(CLAIM.low - 0.01, MIN_PROVISIONAL_RUNS)),
 		).toMatchObject({ state: "refuted", point: CLAIM.low - 0.01 });
 	});
 
 	it("does not refute on a point estimate whose band still reaches the claim", () => {
 		expect(
-			boundVerdictOn(summaryAt(CLAIM.low - 0.01, MIN_PROVISIONAL_RUNS, 0.05)),
+			boundVerdictOn(
+				buildSummaryAt(CLAIM.low - 0.01, MIN_PROVISIONAL_RUNS, 0.05),
+			),
 		).toMatchObject({ state: "inconclusive" });
 	});
 
 	it("never confirms — a bound inside or above the claim is only inconclusive", () => {
 		expect(
-			boundVerdictOn(summaryAt(CLAIM.low + 0.05, MIN_PROVISIONAL_RUNS)),
+			boundVerdictOn(buildSummaryAt(CLAIM.low + 0.05, MIN_PROVISIONAL_RUNS)),
 		).toMatchObject({ state: "inconclusive" });
 		expect(
-			boundVerdictOn(summaryAt(0.998, MIN_PROVISIONAL_RUNS)),
+			boundVerdictOn(buildSummaryAt(0.998, MIN_PROVISIONAL_RUNS)),
 		).toMatchObject({ state: "inconclusive", point: 0.998 });
 	});
 });

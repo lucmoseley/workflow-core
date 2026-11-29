@@ -99,7 +99,7 @@ function writeBrokenChecker(mode: "throw" | "garbage"): string {
 	return script;
 }
 
-const fail = (over: Record<string, unknown> = {}) => ({
+const buildFail = (over: Record<string, unknown> = {}) => ({
 	severity: "FAIL",
 	tag: "UNPRINTED-RULE",
 	message: `${over.file ?? "x.txt"}:1 — no wired emitter prints this fragment.`,
@@ -123,9 +123,14 @@ describe("report-new-shared-faults", () => {
 	copyIdentityRepoBeforeEach();
 
 	it("reports a fault the commit added and not one it inherited", () => {
-		commitEnvelope({ findings: [fail()] }, "base");
+		commitEnvelope({ findings: [buildFail()] }, "base");
 		const child = commitEnvelope(
-			{ findings: [fail(), fail({ file: "y.txt", rule: 'rule id "y"' })] },
+			{
+				findings: [
+					buildFail(),
+					buildFail({ file: "y.txt", rule: 'rule id "y"' }),
+				],
+			},
 			"adds y",
 		);
 
@@ -143,7 +148,7 @@ describe("report-new-shared-faults", () => {
 	});
 
 	it("stays silent on a fault the commit only inherited", () => {
-		commitEnvelope({ findings: [fail()] }, "base");
+		commitEnvelope({ findings: [buildFail()] }, "base");
 		fs.writeFileSync(path.join(repo.root, "unrelated.txt"), "x");
 		repo.git("add", "-A");
 		repo.git("commit", "-q", "-m", "unrelated change");
@@ -164,8 +169,8 @@ describe("report-new-shared-faults", () => {
 		commitEnvelope(
 			{
 				findings: [
-					fail({ file: "a.txt", rule: 'rule id "a"' }),
-					fail({ file: "b.txt", rule: 'rule id "b"' }),
+					buildFail({ file: "a.txt", rule: 'rule id "a"' }),
+					buildFail({ file: "b.txt", rule: 'rule id "b"' }),
 				],
 			},
 			"base",
@@ -173,8 +178,8 @@ describe("report-new-shared-faults", () => {
 		const child = commitEnvelope(
 			{
 				findings: [
-					fail({ file: "b.txt", rule: 'rule id "b"' }),
-					fail({ file: "c.txt", rule: 'rule id "c"' }),
+					buildFail({ file: "b.txt", rule: 'rule id "b"' }),
+					buildFail({ file: "c.txt", rule: 'rule id "c"' }),
 				],
 			},
 			"repairs a, adds c",
@@ -195,7 +200,7 @@ describe("report-new-shared-faults", () => {
 
 	it("names what could not be read where the checker throws", () => {
 		commitEnvelope({ findings: [] }, "base");
-		const child = commitEnvelope({ findings: [fail()] }, "adds a fault");
+		const child = commitEnvelope({ findings: [buildFail()] }, "adds a fault");
 
 		const broken = writeBrokenChecker("throw");
 		const { code, out, err } = run(child, {
@@ -210,7 +215,7 @@ describe("report-new-shared-faults", () => {
 
 	it("names what could not be read where the checker emits invalid JSON", () => {
 		commitEnvelope({ findings: [] }, "base");
-		const child = commitEnvelope({ findings: [fail()] }, "adds a fault");
+		const child = commitEnvelope({ findings: [buildFail()] }, "adds a fault");
 
 		const broken = writeBrokenChecker("garbage");
 		const { code, out, err } = run(child, {
@@ -263,7 +268,7 @@ process.stdout.write('{"findings":[]}');
 
 	it("exits 2 naming the failure, never 1, where the checkers' runs as a whole cannot be read", () => {
 		commitEnvelope({ findings: [] }, "base");
-		const child = commitEnvelope({ findings: [fail()] }, "adds x");
+		const child = commitEnvelope({ findings: [buildFail()] }, "adds x");
 		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "report-big-checker-"));
 		temps.push(dir);
 		const checker = path.join(dir, "checker.js");
@@ -287,7 +292,7 @@ process.stdout.write('{"findings":[]}');
 	});
 
 	it("reports a root commit as having nothing to compare, never every fault as new", () => {
-		const root = commitEnvelope({ findings: [fail()] }, "the only commit");
+		const root = commitEnvelope({ findings: [buildFail()] }, "the only commit");
 
 		const broken = writeBrokenChecker("throw");
 		const { code, out, err } = run(root, {
@@ -310,7 +315,7 @@ process.stdout.write('{"findings":[]}');
 
 		repo.git("checkout", "-q", "-b", "topic");
 		commitEnvelope(
-			{ findings: [fail({ file: "topic.txt", rule: 'rule id "topic"' })] },
+			{ findings: [buildFail({ file: "topic.txt", rule: 'rule id "topic"' })] },
 			"topic adds a fault",
 		);
 		const topicTip = repo.git("rev-parse", "HEAD").toString().trim();
@@ -341,7 +346,7 @@ process.stdout.write('{"findings":[]}');
 
 	it("refuses (code 2) over reporting faults where one profile's checker is unreadable, even when another profile found a real fault", () => {
 		commitEnvelope({ findings: [] }, "base");
-		const child = commitEnvelope({ findings: [fail()] }, "adds a fault");
+		const child = commitEnvelope({ findings: [buildFail()] }, "adds a fault");
 
 		const stub = writeStubChecker();
 		const broken = writeBrokenChecker("throw");
@@ -439,7 +444,7 @@ describe("the notice the session reads", () => {
 	function commitOneAddedFault() {
 		commitEnvelope({ findings: [] }, "base");
 		const child = commitEnvelope(
-			{ findings: [fail({ file: "CLAUDE.md", rule: 'rule id "x"' })] },
+			{ findings: [buildFail({ file: "CLAUDE.md", rule: 'rule id "x"' })] },
 			"adds one fault",
 		);
 		return child;
@@ -766,7 +771,7 @@ const listed = spawnSync("git", ["ls-files"], { cwd: root, encoding: "utf8" });
 const known = new Set(listed.status === 0 ? listed.stdout.split("\\n") : []);
 const docs = path.join(root, "docs");
 const files = fs.existsSync(docs) ? fs.readdirSync(docs).map((f) => "docs/" + f) : [];
-const findings = files.filter((f) => !known.has(f)).map((f) => (${fail.toString()})({ file: f }));
+const findings = files.filter((f) => !known.has(f)).map((f) => (${buildFail.toString()})({ file: f }));
 process.stdout.write(JSON.stringify({ findings }));
 `,
 		);

@@ -34,7 +34,7 @@ const calls = () => path.join(dir, "stub-calls.log");
 
 let serve: ReturnType<typeof writeRegistryStubs>;
 
-const env = (
+const buildEnv = (
 	reg: Partial<Registry>,
 	over: NodeJS.ProcessEnv,
 ): NodeJS.ProcessEnv => ({
@@ -53,7 +53,7 @@ const emission = (
 		project: shared,
 		config,
 		cwd: shared,
-		env: env(reg, over),
+		env: buildEnv(reg, over),
 	});
 
 const denial = (

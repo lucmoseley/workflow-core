@@ -401,7 +401,7 @@ function skipExec(words, start) {
 function normAbs(p) {
 	/** @type {string[]} */
 	const out = [];
-	for (const part of (p.split("\n")[0] ?? "").split("/")) {
+	for (const part of p.split("/")) {
 		if (part === "" || part === ".") continue;
 		if (part === "..") out.pop();
 		else out.push(part);
@@ -2728,10 +2728,19 @@ const COMMAND_TARGETS = new Map([
 	[
 		"truncate",
 		(args, add, ctx) =>
-			bareTargets(["-s", "--size", "-r", "--reference"], args, add, ctx),
+			bareTargets(
+				{ mode: "write", skip: ["-s", "--size", "-r", "--reference"] },
+				args,
+				add,
+				ctx,
+			),
 	],
-	["tee", (args, add, ctx) => bareTargets([], args, add, ctx)],
-	["rm", (args, add, ctx) => deleteTargets(args, add, ctx)],
+	[
+		"tee",
+		(args, add, ctx) =>
+			bareTargets({ mode: "write", skip: [] }, args, add, ctx),
+	],
+	["rm", (args, add, ctx) => bareTargets(DELETES, args, add, ctx)],
 	["git", (args, add, ctx) => gitTargets(args, add, ctx)],
 ]);
 
@@ -2747,17 +2756,28 @@ function gitTargets(args, add, ctx) {
 		const staged = texts.includes("--staged") || texts.includes("-S");
 		const worktree = texts.includes("--worktree") || texts.includes("-W");
 		if (!staged || worktree)
-			bareTargets(["-s", "--source", "--pathspec-from-file"], rest, add, ctx);
+			bareTargets(
+				{ mode: "write", skip: ["-s", "--source", "--pathspec-from-file"] },
+				rest,
+				add,
+				ctx,
+			);
 	} else if (verb === "checkout") {
 		const sep = texts.indexOf("--");
 		if (sep >= 0) for (const w of rest.slice(sep + 1)) add("write", w);
-	} else if (verb === "mv" || verb === "rm") deleteTargets(rest, add, ctx);
+	} else if (verb === "mv" || verb === "rm")
+		bareTargets(DELETES, rest, add, ctx);
 }
 
+/** @typedef {{ mode: "write" | "delete", skip: string[] }} BareReading */
+
+/** @type {BareReading} */
+const DELETES = { mode: "delete", skip: [] };
+
 /**
- * @param {string[]} skip @param {string[]} ws @param {AddTarget} add @param {TargetCtx} ctx
+ * @param {BareReading} reading @param {string[]} ws @param {AddTarget} add @param {TargetCtx} ctx
  */
-function bareTargets(skip, ws, add, ctx) {
+function bareTargets({ mode, skip }, ws, add, ctx) {
 	let value = false;
 	let sep = false;
 	for (const w of ws) {
@@ -2774,7 +2794,7 @@ function bareTargets(skip, ws, add, ctx) {
 			value = skip.includes(text);
 			continue;
 		}
-		add("write", w);
+		add(mode, w);
 	}
 }
 
@@ -2932,20 +2952,6 @@ function digitsEnd(w, at) {
 	return end;
 }
 
-/** @param {string[]} ws @param {AddTarget} add @param {TargetCtx} ctx */
-function deleteTargets(ws, add, ctx) {
-	let sep = false;
-	for (const w of ws) {
-		const text = typedText(w, ctx);
-		if (!sep && text === "--") {
-			sep = true;
-			continue;
-		}
-		if (!sep && text.startsWith("-")) continue;
-		add("delete", w);
-	}
-}
-
 /**
  * @param {string} prog
  * @param {string[]} args
@@ -2956,7 +2962,8 @@ function copyTargets(prog, args, add, ctx) {
 	const picked = pickDestination(parseCopyArgs(args, ctx));
 	if (!picked) return;
 	const { srcs, dest } = picked;
-	const dpath = ctx.resolveAbs(dest.text);
+	const dpath =
+		dest.typed && EXPANDS.test(dest.text) ? "" : ctx.resolveAbs(dest.text);
 	const lit = literal(dest.text, ctx.spans).text;
 	if (!lit && !dpath) return;
 	const into = isDirectoryDest(dpath, lit, ctx) || dest.into;
@@ -2970,6 +2977,8 @@ function copyTargets(prog, args, add, ctx) {
 
 const TARGET_DIRECTORY = "--target-directory=";
 
+const EXPANDS = /[$~`\\'"*?[{\s]/;
+
 const COPY_VALUE_FLAGS = new Map([
 	["-t", 1],
 	["--target-directory", 1],
@@ -2980,34 +2989,34 @@ const COPY_VALUE_FLAGS = new Map([
 /** @param {string[]} args @param {TargetCtx} ctx */
 function parseCopyArgs(args, ctx) {
 	let dest = "";
+	let typed = false;
 	/** @type {string[]} */
 	const srcs = [];
 	let value = 0;
 	for (const w of args) {
 		if (value) {
-			if (value === 1) dest = w;
+			if (value === 1) [dest, typed] = [w, false];
 			value = 0;
 			continue;
 		}
 		const text = typedText(w, ctx);
 		const takes = COPY_VALUE_FLAGS.get(text);
 		if (takes) value = takes;
-		else if (text.startsWith(TARGET_DIRECTORY))
-			dest = (w.startsWith(TARGET_DIRECTORY) ? w : text).slice(
-				TARGET_DIRECTORY.length,
-			);
-		else if (!text.startsWith("-")) srcs.push(w);
+		else if (text.startsWith(TARGET_DIRECTORY)) {
+			typed = !w.startsWith(TARGET_DIRECTORY);
+			dest = (typed ? text : w).slice(TARGET_DIRECTORY.length);
+		} else if (!text.startsWith("-")) srcs.push(w);
 	}
-	return { dest, srcs };
+	return { dest, typed, srcs };
 }
 
-/** @param {{ dest: string, srcs: string[] }} parsed */
-function pickDestination({ dest, srcs }) {
-	if (dest) return { srcs, dest: { text: dest, into: true } };
+/** @param {{ dest: string, typed: boolean, srcs: string[] }} parsed */
+function pickDestination({ dest, typed, srcs }) {
+	if (dest) return { srcs, dest: { text: dest, typed, into: true } };
 	if (srcs.length < 2) return null;
 	const last = srcs.pop();
 	if (last === undefined) return null;
-	return { srcs, dest: { text: last, into: srcs.length >= 2 } };
+	return { srcs, dest: { text: last, typed: false, into: srcs.length >= 2 } };
 }
 
 /** @param {string} dpath @param {string} lit @param {TargetCtx} ctx */

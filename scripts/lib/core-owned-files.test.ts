@@ -515,7 +515,7 @@ console.log("n=2 mean=$3");`,
 describe("a new entry's paths (#1540)", () => {
 	const written = "scripts/new-helper.sh";
 	const idle = ".github/new-core.yml";
-	const ctx = () => ({
+	const buildCtx = () => ({
 		root,
 		pluginRoot,
 		dryRun: false,
@@ -536,12 +536,12 @@ describe("a new entry's paths (#1540)", () => {
 	const isPresent = (rel: string) => fs.existsSync(path.join(root, rel));
 
 	it("reach the skeleton pathspec with no other edit", () => {
-		expect(bringCoreFiles(ctx(), added)).toContain(written);
+		expect(bringCoreFiles(buildCtx(), added)).toContain(written);
 		expect(skeletonPaths(isPresent, { entries: added })).toContain(written);
 	});
 
 	it("leave out a declared path the run did not write, since a pathspec naming it fails", () => {
-		bringCoreFiles(ctx(), added);
+		bringCoreFiles(buildCtx(), added);
 		expect(skeletonPaths(isPresent, { entries: added })).not.toContain(idle);
 	});
 
@@ -553,7 +553,7 @@ describe("a new entry's paths (#1540)", () => {
 
 	it("refuses an entry writing a path its paths do not declare, naming both", () => {
 		const entries = [{ ...added[0], paths: [] }];
-		expect(() => bringCoreFiles(ctx(), entries)).toThrow(
+		expect(() => bringCoreFiles(buildCtx(), entries)).toThrow(
 			`bring wrote ${written}, which its entry's paths do not declare`,
 		);
 	});

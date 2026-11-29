@@ -45,8 +45,10 @@ const tree = (files: Record<string, unknown>): string => {
 	return root;
 };
 
-const store = (infoCache: unknown) => ({ profile: { info_cache: infoCache } });
-const account = (email: string) => ({
+const buildStore = (infoCache: unknown) => ({
+	profile: { info_cache: infoCache },
+});
+const buildAccount = (email: string) => ({
 	oauthAccount: { emailAddress: email, displayName: "x" },
 });
 
@@ -57,7 +59,10 @@ interface World {
 
 const run = (
 	command: string,
-	{ claudeJson = account(ACCOUNT), stores = [store(INFO_CACHE)] }: World = {},
+	{
+		claudeJson = buildAccount(ACCOUNT),
+		stores = [buildStore(INFO_CACHE)],
+	}: World = {},
 	bashArgs: string[] = [],
 ) => {
 	const configDir = tree(
@@ -297,16 +302,18 @@ describe("an underivable profile still refuses, naming none (#5339)", () => {
 		["no Local State", { stores: [] }],
 		[
 			"two Local State files",
-			{ stores: [store(INFO_CACHE), store(INFO_CACHE)] },
+			{ stores: [buildStore(INFO_CACHE), buildStore(INFO_CACHE)] },
 		],
 		[
 			"no profile signed in to the account",
-			{ claudeJson: account("nobody@example.test") },
+			{ claudeJson: buildAccount("nobody@example.test") },
 		],
 		[
 			"two profiles signed in to the account",
 			{
-				stores: [store({ ...INFO_CACHE, "Profile 3": { user_name: ACCOUNT } })],
+				stores: [
+					buildStore({ ...INFO_CACHE, "Profile 3": { user_name: ACCOUNT } }),
+				],
 			},
 		],
 		["a Local State with no profile store", { stores: [{ browser: {} }] }],

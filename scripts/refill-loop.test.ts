@@ -35,7 +35,7 @@ afterEach(() => {
 	fs.rmSync(dir, { recursive: true, force: true });
 });
 
-const commandEnv = (extra: Record<string, string> = {}) => ({
+const buildCommandEnv = (extra: Record<string, string> = {}) => ({
 	...process.env,
 	WFC_REFILL_DIR: dir,
 	CLAUDE_PROJECT_DIR: dir,
@@ -45,7 +45,7 @@ const commandEnv = (extra: Record<string, string> = {}) => ({
 	...extra,
 });
 const runEnv = (extra: Record<string, string>, ...argv: string[]) =>
-	runInProcessAsync(SCRIPT, argv, { cwd: dir, env: commandEnv(extra) });
+	runInProcessAsync(SCRIPT, argv, { cwd: dir, env: buildCommandEnv(extra) });
 const run = (...argv: string[]) => runEnv({}, ...argv);
 const AT = "2026-11-10T09:00:00.000Z";
 const AT_MS = Date.parse(AT);
@@ -825,7 +825,7 @@ describe("set (#3856)", () => {
 			[SCRIPT, ...argv],
 			{
 				cwd: dir,
-				env: commandEnv(),
+				env: buildCommandEnv(),
 				stdio: "ignore",
 			},
 		);
@@ -1581,7 +1581,7 @@ describe("the goal (#3864)", () => {
 	const setGoalEnv = (extra: Record<string, string>, ...argv: string[]) =>
 		runEnv({ ...fakeGh(), ...extra }, "set", ...argv);
 	const setGoal = (...argv: string[]) => setGoalEnv({}, ...argv);
-	const ref = (repo: string, number: number) => ({ repo, number });
+	const buildRef = (repo: string, number: number) => ({ repo, number });
 
 	let core: string;
 	let manta: string;
@@ -1601,7 +1601,7 @@ describe("the goal (#3864)", () => {
 		expect(goal).toMatchObject({
 			form: "issues",
 			text: "2518,#2520",
-			refs: [ref("core", 2518), ref("core", 2520)],
+			refs: [buildRef("core", 2518), buildRef("core", 2520)],
 		});
 		expect(goal.setAt).toBe(AT_MS);
 	});
@@ -1629,7 +1629,7 @@ describe("the goal (#3864)", () => {
 		expect(goal).toMatchObject({
 			form: "issues",
 			text: "core#1,manta#2",
-			refs: [ref("core", 1), ref("manta", 2)],
+			refs: [buildRef("core", 1), buildRef("manta", 2)],
 		});
 	});
 
@@ -1673,7 +1673,7 @@ describe("the goal (#3864)", () => {
 		expect(r.status).toBe(0);
 		expect(readControl().scope).toMatchObject({
 			repos: [core, manta],
-			goal: { refs: [ref("manta", 2)] },
+			goal: { refs: [buildRef("manta", 2)] },
 		});
 		const refused = await setGoal("--untick", "manta", "--goal", "manta#3");
 		expect(refused.status).toBe(2);
@@ -1685,13 +1685,17 @@ describe("the goal (#3864)", () => {
 		const books = writeCheckout(dir, "books", { refillLoop: "false" });
 		writeControl({ mode: "normal", repos: [core, books], goal: null });
 		expect((await setGoal("--goal", "#5")).status).toBe(0);
-		expect(readControl().scope.goal).toMatchObject({ refs: [ref("core", 5)] });
+		expect(readControl().scope.goal).toMatchObject({
+			refs: [buildRef("core", 5)],
+		});
 		const refused = await setGoal("--goal", "books#5");
 		expect(refused.status).toBe(2);
 		expect(refused.stderr).toContain(
 			'books#5 is in books, which the loop does not serve: "refillLoop" is not a boolean',
 		);
-		expect(readControl().scope.goal).toMatchObject({ refs: [ref("core", 5)] });
+		expect(readControl().scope.goal).toMatchObject({
+			refs: [buildRef("core", 5)],
+		});
 	});
 
 	it.each([
@@ -1728,7 +1732,7 @@ describe("the goal (#3864)", () => {
 			expect(readControl().scope.goal).toMatchObject({
 				form,
 				text: `${form} #2518`,
-				refs: [ref("core", 2518)],
+				refs: [buildRef("core", 2518)],
 			});
 		},
 	);
@@ -1755,7 +1759,7 @@ describe("the goal (#3864)", () => {
 		expect(readControl().scope.goal).toMatchObject({
 			form: "topic",
 			text: "issues that make the test suite faster",
-			refs: [ref("core", 7), ref("core", 8)],
+			refs: [buildRef("core", 7), buildRef("core", 8)],
 		});
 	});
 
@@ -1799,7 +1803,7 @@ describe("the goal (#3864)", () => {
 		const goal = {
 			form: "issues",
 			text: "1",
-			refs: [ref("core", 1)],
+			refs: [buildRef("core", 1)],
 			setAt: 7,
 		};
 		writeControl({ mode: "normal", repos: [core], goal });

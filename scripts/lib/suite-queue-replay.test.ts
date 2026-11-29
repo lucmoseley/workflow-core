@@ -39,7 +39,7 @@ interface Waiter {
 	limb?: HeldLimb;
 	joined?: { pid: number; session: string | null };
 }
-const exit = (w: Waiter, i: number) => ({
+const buildExit = (w: Waiter, i: number) => ({
 	reason: "refused",
 	kind: "named",
 	session: `s-${i}`,
@@ -58,7 +58,7 @@ interface Run {
 	wholeSlot?: boolean | null;
 	resolvedFiles?: number | null;
 }
-const run = (r: Run) => ({
+const buildRun = (r: Run) => ({
 	kind: "named",
 	session: null,
 	wholeSlot: false,
@@ -71,7 +71,10 @@ const run = (r: Run) => ({
 	en: T0 + r.to * MIN,
 });
 
-const window = (until = 60, eras: { label: string; from: number }[] = []) => ({
+const buildWindow = (
+	until = 60,
+	eras: { label: string; from: number }[] = [],
+) => ({
 	since: T0,
 	until: T0 + until * MIN,
 	eras: eras.map((e) => ({ label: e.label, from: T0 + e.from * MIN })),
@@ -101,14 +104,14 @@ function replayOf({
 } = {}) {
 	return replay(
 		{
-			exits: waiters.map(exit),
-			runs: runs.map(run),
+			exits: waiters.map(buildExit),
+			runs: runs.map(buildRun),
 			mem: new Map(mem),
 			windows: new Map(),
 			unread: { absent: [], unparsed: 0, zeroed: 0 },
 		},
 		{
-			...window(until, eras),
+			...buildWindow(until, eras),
 			...(capFrom === undefined ? {} : { capFrom: T0 + capFrom * MIN }),
 		},
 	);
@@ -127,7 +130,7 @@ describe("the passes the waiters recorded (#3115)", () => {
 			],
 		});
 		expect(r.passes).toEqual({ counted: 2, passing: 1, passed: 2 });
-		expect(render(r, window())).toContain(
+		expect(render(r, buildWindow())).toContain(
 			"Recorded passes: 1 of the 2 waits whose exit line counts its passes opened their turn past 2 older part waiter(s)",
 		);
 	});
@@ -145,14 +148,14 @@ describe("the passes the waiters recorded (#3115)", () => {
 		});
 		expect(r.rungHeldPart).toBe(2);
 		expect(r.pastBoundS).toEqual([(10 * MIN - PART_PASS_AGE_MS) / 1000]);
-		expect(render(r, window())).toContain(
+		expect(render(r, buildWindow())).toContain(
 			`What the bound protects: 1 of the 2 opened part waits the rung (memory or climb) held were still rung-held at PART_PASS_AGE_MS (${PART_PASS_AGE_MS / 1000} s) of age, 50.0%; their rung-held time past it p50 180 s, p90 180 s.`,
 		);
 	});
 
 	it("says where no line counts its passes", () => {
 		const r = replayOf({ waiters: [{ from: 0, to: 5, reason: "opened" }] });
-		expect(render(r, window())).toContain(
+		expect(render(r, buildWindow())).toContain(
 			"no exit line in the window counts its passes",
 		);
 	});
@@ -172,7 +175,7 @@ describe("the peer holds the waiters recorded (#4765)", () => {
 			tsc: { held: 2, heldS: 2460, atBound: 1 },
 			suite: { held: 1, heldS: 30, atBound: 0 },
 		});
-		const said = render(r, window());
+		const said = render(r, buildWindow());
 		expect(said).toContain(
 			"Recorded peer holds, tsc waits: 2 held on an older waiter in the other queue the climb charge holds, 0.68 h, 1 still held at the queue's wait bound (#4765).",
 		);
@@ -269,9 +272,9 @@ describe("a `tsc` wait, on the type-check slot's gate (#3163)", () => {
 			"tsc-memory / tsc": 180,
 			"open / tsc": 180,
 		});
-		expect(render(r, window())).toContain("| tsc-count | 0.05 |");
+		expect(render(r, buildWindow())).toContain("| tsc-count | 0.05 |");
 		const eras = [{ label: "later", from: 4 }];
-		const out = render(replayOf({ ...cfg, eras }), window(60, eras));
+		const out = render(replayOf({ ...cfg, eras }), buildWindow(60, eras));
 		expect(out).toContain(
 			"| tsc-count | tsc-memory | climb | windows | fifo-whole | fifo-part | touched-claim | tsc-fifo |",
 		);
@@ -289,7 +292,7 @@ describe("a `tsc` wait, on the type-check slot's gate (#3163)", () => {
 			mem: blocks(0, 5, 6000),
 		});
 		expect(hoursOf(r.limb)).toMatchObject({ climb: 300 });
-		expect(render(r, window())).toContain("| climb | 0.08 |");
+		expect(render(r, buildWindow())).toContain("| climb | 0.08 |");
 	});
 
 	it("reads no climb where the reading alone is under the rung, or a charge leaves it clear", () => {
@@ -526,7 +529,7 @@ describe("a wait that joined a queued same-key `tsc` run (#5639)", () => {
 	});
 
 	it("reports it apart in the summary and the Sessions table", () => {
-		const out = render(replayOf(cfg), window());
+		const out = render(replayOf(cfg), buildWindow());
 		expect(out).toContain(
 			"1 of the waits joined a queued same-key `tsc` run rather than queue their own, 0.13 h; no limb, run count or match counts them (#5639).",
 		);
@@ -559,7 +562,7 @@ describe("the alarm's figure, each launching session's wall-clock wait (#5740)",
 	});
 
 	it("names both figures in the summary", () => {
-		expect(render(replayOf(cfg), window())).toContain(
+		expect(render(replayOf(cfg), buildWindow())).toContain(
 			"1.00 h inside the window summed per wait; 0.63 h as each launching session's wall-clock wait, its overlapping waits counted once, the figure the queue-wait alarm compares to its limit (#5740).",
 		);
 	});
@@ -573,17 +576,17 @@ describe("the windows limb, the Windows-memory hold (#4782, #4850)", () => {
 			{ from: 0, to: 30, slotFree: true, reason: "timeout" },
 			{ from: 2, to: 10, slotFree: true, reason: "opened" },
 		].map((waiter, i) => {
-			const e = exit(waiter, i);
+			const e = buildExit(waiter, i);
 			return { ...e, at: iso(later(Date.parse(e.at))) };
 		});
 		const runs = [
 			{ from: 30, to: 35, session: "s-0", resolvedFiles: 4 },
 			{ from: 10, to: 11, session: "s-1", resolvedFiles: 1 },
 		].map((spec) => {
-			const x = run(spec);
+			const x = buildRun(spec);
 			return { ...x, st: later(x.st), en: later(x.en) };
 		});
-		const w = window();
+		const w = buildWindow();
 		const r = replay(
 			{
 				exits,
@@ -643,18 +646,18 @@ describe("the peer-climb limb, a younger waiter yielding to a climb-held one (#4
 			[6000, 4500, 10_000 - rung5][Math.floor(m / 10)];
 		const tscWin = chargeMb({ kind: "tsc" }) + DRAW_MARGIN_MB;
 		const win = (m: number) => [tscWin, 2100, tscWin][Math.floor(m / 10)];
-		const w = window();
+		const w = buildWindow();
 		const r = replay(
 			{
 				exits: [
 					{ from: 0, to: 30, slotFree: false, climbMb: 1587 },
 					{ from: 2, to: 30, kind: "tsc", reason: "opened" },
 				].map((waiter, i) => {
-					const e = exit(waiter, i);
+					const e = buildExit(waiter, i);
 					return { ...e, at: iso(shift(Date.parse(e.at))) };
 				}),
 				runs: [{ from: 0, to: 30, session: "s-9", wholeSlot }].map((spec) => {
-					const x = run(spec);
+					const x = buildRun(spec);
 					return { ...x, st: shift(x.st), en: shift(x.en) };
 				}),
 				mem: new Map(
@@ -722,7 +725,7 @@ describe("the rung clamped to MemTotal less earlyoom's line (#5310)", () => {
 				exits: [
 					{ from: 0, to: 10, slotFree: true, reason: "opened", session: "w" },
 				].map((waiter, i) => {
-					const e = exit(waiter, i);
+					const e = buildExit(waiter, i);
 					return { ...e, at: iso(later(Date.parse(e.at))) };
 				}),
 				runs: [
@@ -734,7 +737,7 @@ describe("the rung clamped to MemTotal less earlyoom's line (#5310)", () => {
 						resolvedFiles: 5,
 					})),
 				].map((spec) => {
-					const x = run(spec);
+					const x = buildRun(spec);
 					return { ...x, st: later(x.st), en: later(x.en) };
 				}),
 				mem: new Map(
@@ -746,7 +749,7 @@ describe("the rung clamped to MemTotal less earlyoom's line (#5310)", () => {
 				windows: new Map(),
 				unread: { absent: [], unparsed: 0, zeroed: 0 },
 			},
-			{ ...window(), since: later(T0), until: later(T0 + 60 * MIN) },
+			{ ...buildWindow(), since: later(T0), until: later(T0 + 60 * MIN) },
 		);
 		return r.limb.get("memory") ?? 0;
 	};
@@ -771,7 +774,7 @@ describe("the pass past a head the memory rung holds at rest (#4783)", () => {
 					{ from: 0, to: 30, slotFree: true, reason: "timeout" },
 					{ from: 10, to: 12, slotFree: true, reason: "opened" },
 				].map((waiter, i) => {
-					const e = exit(waiter, i);
+					const e = buildExit(waiter, i);
 					return { ...e, at: iso(later(Date.parse(e.at))) };
 				}),
 				runs: [
@@ -779,7 +782,7 @@ describe("the pass past a head the memory rung holds at rest (#4783)", () => {
 					{ from: 12, to: 13, session: "s-1", resolvedFiles: 1 },
 					...alongside,
 				].map((spec) => {
-					const x = run(spec);
+					const x = buildRun(spec);
 					return { ...x, st: later(x.st), en: later(x.en) };
 				}),
 				mem: new Map(
@@ -791,7 +794,7 @@ describe("the pass past a head the memory rung holds at rest (#4783)", () => {
 				windows: new Map(),
 				unread: { absent: [], unparsed: 0, zeroed: 0 },
 			},
-			{ ...window(), since: later(T0), until: later(T0 + 60 * MIN) },
+			{ ...buildWindow(), since: later(T0), until: later(T0 + 60 * MIN) },
 		);
 		return r;
 	};
@@ -819,7 +822,7 @@ describe("the pass past a head the memory rung holds at rest (#4783)", () => {
 	it("counts a fifo-part hold the bound makes as the bound's cost (#5680)", () => {
 		const r = heldReplay(0);
 		expect(r.boundCostS).toBe(120);
-		expect(render(r, window())).toContain(
+		expect(render(r, buildWindow())).toContain(
 			"The part-pass bound's cost (#5679): with PART_PASS_AGE_MS lifted, 0.03 h of fifo-part and touched-claim time goes, 6.3% of the window's 0.53 h summed wait.",
 		);
 	});
@@ -834,7 +837,7 @@ describe("the named lane and a touched waiter's first claim (#5367)", () => {
 					{ from: 0, to: 30, slotFree: true, kind: "touched" },
 					{ from, to: from + 2, slotFree: true, kind: "named" },
 				].map((waiter, i) => {
-					const e = exit(waiter, i);
+					const e = buildExit(waiter, i);
 					return {
 						...e,
 						at: iso(later(Date.parse(e.at))),
@@ -846,7 +849,7 @@ describe("the named lane and a touched waiter's first claim (#5367)", () => {
 				windows: new Map(),
 				unread: { absent: [], unparsed: 0, zeroed: 0 },
 			},
-			{ ...window(), since: later(T0), until: later(T0 + 60 * MIN) },
+			{ ...buildWindow(), since: later(T0), until: later(T0 + 60 * MIN) },
 		);
 		return r;
 	};
@@ -899,12 +902,12 @@ describe("a part waiter the gate charged its own peak (#5366)", () => {
 				exits: [
 					{ from: 0, to: 10, slotFree: true, reason: "opened", session: "w" },
 				].map((waiter, i) => {
-					const e = exit(waiter, i);
+					const e = buildExit(waiter, i);
 					return { ...e, admission, at: iso(later(Date.parse(e.at))) };
 				}),
 				runs: [{ from: 0, to: 20, session: "a", resolvedFiles: 5 }].map(
 					(spec) => {
-						const x = run(spec);
+						const x = buildRun(spec);
 						return { ...x, st: later(x.st), en: later(x.en) };
 					},
 				),
@@ -917,7 +920,7 @@ describe("a part waiter the gate charged its own peak (#5366)", () => {
 				windows: new Map(),
 				unread: { absent: [], unparsed: 0, zeroed: 0 },
 			},
-			{ ...window(), since: later(T0), until: later(T0 + 60 * MIN) },
+			{ ...buildWindow(), since: later(T0), until: later(T0 + 60 * MIN) },
 		);
 		return r.limb.get("memory") ?? 0;
 	};
@@ -952,7 +955,7 @@ describe("reading the logs", () => {
 
 	it("reads every store and prints the reading with its limits", () => {
 		jsonl(".suite-queue-exits.jsonl", [
-			exit({ from: 0, to: 10, slotFree: false, kind: "bare" }, 1),
+			buildExit({ from: 0, to: 10, slotFree: false, kind: "bare" }, 1),
 		]);
 		fs.appendFileSync(
 			path.join(dir, ".suite-queue-exits.jsonl"),
@@ -1004,7 +1007,7 @@ describe("reading the logs", () => {
 		expect(logs.unread.unparsed).toBe(1);
 		expect(logs.unread.absent).toContain(path.join(dir, "absent.log"));
 
-		const w = window();
+		const w = buildWindow();
 		const out = render(replay(logs, w), w);
 		expect(out).toContain("| count | 0.17 |");
 		expect(out).toContain("| lander push gate | 0.17 |");
@@ -1018,11 +1021,11 @@ describe("reading the logs", () => {
 
 	it("counts a record zeroed by a crash apart from a line that will not parse, and says so (#5775)", () => {
 		jsonl(".suite-queue-exits.jsonl", [
-			exit({ from: 0, to: 10, slotFree: false, kind: "bare" }, 1),
+			buildExit({ from: 0, to: 10, slotFree: false, kind: "bare" }, 1),
 		]);
 		fs.appendFileSync(
 			path.join(dir, ".suite-queue-exits.jsonl"),
-			`\n\0\0\0${JSON.stringify(exit({ from: 20, to: 30, slotFree: false, kind: "bare" }, 2))}\n`,
+			`\n\0\0\0${JSON.stringify(buildExit({ from: 20, to: 30, slotFree: false, kind: "bare" }, 2))}\n`,
 		);
 		const logs = readLogs({
 			markers: dir,
@@ -1033,7 +1036,7 @@ describe("reading the logs", () => {
 		});
 		expect(logs.unread.zeroed).toBe(1);
 		expect(logs.unread.unparsed).toBe(0);
-		const out = render(replay(logs, window()), window());
+		const out = render(replay(logs, buildWindow()), buildWindow());
 		expect(out).toContain(
 			"- 1 log record(s) zeroed by a crash are not counted.",
 		);
@@ -1080,7 +1083,7 @@ describe("reading the logs", () => {
 	it("names a hold by a non-vitest whole run `count`, never `open` (#5450)", () => {
 		const read = (gateRuns: object[], ledger: object[] = []) => {
 			jsonl(".suite-queue-exits.jsonl", [
-				exit({ from: 0, to: 10, slotFree: false, kind: "bare" }, 1),
+				buildExit({ from: 0, to: 10, slotFree: false, kind: "bare" }, 1),
 			]);
 			jsonl(".test-runs.jsonl", ledger);
 			jsonl(".gate-runs.jsonl", gateRuns);
@@ -1091,7 +1094,7 @@ describe("reading the logs", () => {
 				since: T0,
 				until: T0 + 60 * MIN,
 			});
-			return render(replay(logs, window()), window());
+			return render(replay(logs, buildWindow()), buildWindow());
 		};
 		const gate = {
 			at: iso(T0 + 20 * MIN),
@@ -1163,7 +1166,7 @@ describe("the session-cap limb, a session's waiters past its two places (#5595)"
 			slotFree: true,
 		},
 	];
-	const places = (...spans: [number, number][]) => ({
+	const buildPlaces = (...spans: [number, number][]) => ({
 		waiters: spans.flatMap(([from]) => started(from)),
 		runs: spans.map(([from, to]) => ({
 			from,
@@ -1172,7 +1175,7 @@ describe("the session-cap limb, a session's waiters past its two places (#5595)"
 			session: Fan,
 		})),
 	});
-	const wait = (from: number, session: string, kind = "touched") => ({
+	const buildWait = (from: number, session: string, kind = "touched") => ({
 		from,
 		to: 30,
 		kind,
@@ -1183,9 +1186,9 @@ describe("the session-cap limb, a session's waiters past its two places (#5595)"
 		hoursOf(r.sessions.find((x) => x.session === session)?.limbs ?? new Map());
 
 	it("holds a third waiter out of the shared queue, so another session's later waiter opens ahead of it", () => {
-		const fan = places([0, 30], [0, 30]);
+		const fan = buildPlaces([0, 30], [0, 30]);
 		const given = {
-			waiters: [...fan.waiters, wait(1, Fan), wait(5, "other")],
+			waiters: [...fan.waiters, buildWait(1, Fan), buildWait(5, "other")],
 			runs: fan.runs,
 		};
 		const before = replayOf(given);
@@ -1193,15 +1196,15 @@ describe("the session-cap limb, a session's waiters past its two places (#5595)"
 		const after = replayOf({ ...given, capFrom: 0 });
 		expect(limbs(after, Fan)).toEqual({ "session-cap": 1740 });
 		expect(limbs(after, "other")).toEqual({ open: 1500 });
-		expect(render(after, { ...window(), capFrom: T0 })).toContain(
+		expect(render(after, { ...buildWindow(), capFrom: T0 })).toContain(
 			"| session-cap | 0.48 |",
 		);
 	});
 
 	it("lets it in at the back of the queue once a place frees", () => {
-		const fan = places([0, 10], [0, 30]);
+		const fan = buildPlaces([0, 10], [0, 30]);
 		const r = replayOf({
-			waiters: [...fan.waiters, wait(1, Fan), wait(5, "other")],
+			waiters: [...fan.waiters, buildWait(1, Fan), buildWait(5, "other")],
 			runs: fan.runs,
 			capFrom: 0,
 		});
@@ -1210,12 +1213,15 @@ describe("the session-cap limb, a session's waiters past its two places (#5595)"
 	});
 
 	it("caps the `tsc` queue apart from the suite queue, and no waiter without a session", () => {
-		const fan = places([0, 30], [0, 30]);
+		const fan = buildPlaces([0, 30], [0, 30]);
 		const r = replayOf({
 			waiters: [
 				...fan.waiters,
-				wait(1, Fan, "tsc"),
-				...[1, 2, 3].map((from) => ({ ...wait(from, "x"), session: null })),
+				buildWait(1, Fan, "tsc"),
+				...[1, 2, 3].map((from) => ({
+					...buildWait(from, "x"),
+					session: null,
+				})),
 			],
 			runs: fan.runs,
 			capFrom: 0,
@@ -1224,9 +1230,9 @@ describe("the session-cap limb, a session's waiters past its two places (#5595)"
 	});
 
 	it("caps nothing before its commit", () => {
-		const fan = places([0, 30], [0, 30]);
+		const fan = buildPlaces([0, 30], [0, 30]);
 		const r = replayOf({
-			waiters: [...fan.waiters, wait(1, Fan)],
+			waiters: [...fan.waiters, buildWait(1, Fan)],
 			runs: fan.runs,
 		});
 		expect(r.limb.has("session-cap")).toBe(false);
@@ -1249,7 +1255,7 @@ describe("the session-cap limb, a session's waiters past its two places (#5595)"
 			tsc: { held: 1, heldS: 2400, atBound: 1 },
 			suite: { held: 1, heldS: 120, atBound: 0 },
 		});
-		expect(render(r, window())).toContain(
+		expect(render(r, buildWindow())).toContain(
 			"Recorded session-cap holds, tsc waits: 1 held behind their own session's 2 places, 0.67 h, 1 refused at the queue's wait bound (#5595).",
 		);
 	});

@@ -160,7 +160,7 @@ describe("rehydrating a private row from its local transcript (#5833)", () => {
 
 	afterAll(() => fs.rmSync(home, { recursive: true, force: true }));
 
-	const row = (transcript: string, hash = textHash(Reply)) => ({
+	const buildRow = (transcript: string, hash = textHash(Reply)) => ({
 		id: "r",
 		transcript,
 		textHash: hash,
@@ -170,7 +170,7 @@ describe("rehydrating a private row from its local transcript (#5833)", () => {
 		"finds the reply whose hash the row carries, named %s",
 		(transcript) => {
 			const { rows, unresolved } = rehydrate(
-				[row(transcript)],
+				[buildRow(transcript)],
 				transcriptIndex(home),
 			);
 			expect(rows[0].text).toBe(Reply);
@@ -180,7 +180,10 @@ describe("rehydrating a private row from its local transcript (#5833)", () => {
 
 	it("reports a row no transcript reply matches, and leaves it textless", () => {
 		const { rows, unresolved } = rehydrate(
-			[row("claude3__e3fd2f2c", "0000000000000000"), row("claude3__ffffffff")],
+			[
+				buildRow("claude3__e3fd2f2c", "0000000000000000"),
+				buildRow("claude3__ffffffff"),
+			],
 			transcriptIndex(home),
 		);
 		expect(rows.map((r: { text?: string }) => r.text)).toEqual([

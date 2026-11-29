@@ -38,7 +38,7 @@ const checkout = (name: string, tracker: string) => {
 	return root;
 };
 
-const raw = (
+const buildRaw = (
 	number: number,
 	title: string,
 	body: string,
@@ -54,14 +54,14 @@ const raw = (
 	assignees: [],
 });
 const ISSUES = [
-	raw(2, "A gated ticket", GATED, ["takes:implement"]),
-	raw(
+	buildRaw(2, "A gated ticket", GATED, ["takes:implement"]),
+	buildRaw(
 		4,
 		"A ticket on a broken gate",
 		"**Gated on:** the sky turns green — check: `true` — abandon if: never\n**Gate basis:** basis\n",
 		["takes:implement"],
 	),
-	raw(6, "A ticket with no takes label", "", []),
+	buildRaw(6, "A ticket with no takes label", "", []),
 ];
 
 const ENVELOPES: Record<string, unknown> = {

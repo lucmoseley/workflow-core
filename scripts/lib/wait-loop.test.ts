@@ -26,7 +26,7 @@ interface Verdict {
 	reason: string | null;
 }
 
-const payload = (input: Record<string, unknown>) => ({
+const buildPayload = (input: Record<string, unknown>) => ({
 	session_id: "mine",
 	hook_event_name: "PreToolUse",
 	tool_name: "Bash",
@@ -36,7 +36,7 @@ const payload = (input: Record<string, unknown>) => ({
 function run(command: string, extra: Record<string, unknown> = {}): Verdict {
 	const { output } = runCore(
 		"guard-wait-loop",
-		payload({ command, ...extra }),
+		buildPayload({ command, ...extra }),
 		{
 			root,
 		},
@@ -330,7 +330,9 @@ describe("the verdict", () => {
 
 describe("fail-open", () => {
 	it("allows a payload carrying no command, and records that", () => {
-		const { output, logs } = runCore("guard-wait-loop", payload({}), { root });
+		const { output, logs } = runCore("guard-wait-loop", buildPayload({}), {
+			root,
+		});
 		expect(output).toBeNull();
 		expect(logs.join("\n")).toMatch(/no command in payload/);
 	});
@@ -338,7 +340,7 @@ describe("fail-open", () => {
 	it("says nothing about a loop it judged and passed", () => {
 		const { output, logs } = runCore(
 			"guard-wait-loop",
-			payload({
+			buildPayload({
 				command:
 					"timeout 600 bash -c 'until grep -q x /tmp/f; do sleep 5; done'",
 			}),

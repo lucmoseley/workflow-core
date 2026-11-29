@@ -151,7 +151,9 @@ Deriving it: `biome lint --only=<rule>` **cannot** verify a rule's config took e
 - module-scope constants in `SCREAMING_SNAKE` — the `const` + `global` selector cannot tell a literal-valued constant from a `require` or function binding, so a top-level `const maxTries = 3` passes;
 - React components in PascalCase — no selector marks a component;
 - house object keys, type members, and object-literal and interface methods in camelCase — no selector separates them from external keys;
-- `isX`/`hasX` predicates, `buildX` builders, `parseX` parsers, `readX` readers — no selector works by role or by type.
+- `isX`/`hasX` predicates, `buildX` builders, `parseX` parsers, `readX` readers — no selector works by role or by type, bar the one builder shape below.
+
+**The Biome plugin `scripts/biome/test-builder-name.grit` refuses a test-file builder not named `buildX`** (#5941): in a file matching `**/*.{test,spec}.{js,cjs,mjs,jsx,ts,cts,mts,tsx}`, a function whose whole body is an object literal — a concise arrow, or a body that is one `return` of it, through `as` or `satisfies` — unless it is named `buildX`, `readX`, `parseX` or `fakeX` (a fake standing in for an injected port). **Do not raise that shape in such a file**: it is a duplicate. Stay review's: a builder doing work before its `return`, an async or generator builder, a builder held as an object property or class member, and any builder in another file, test-support modules (`*-testkit.*`, `*-fixture.*`, `*-fake.*`) included.
 
 ### A warning is a refusal here
 

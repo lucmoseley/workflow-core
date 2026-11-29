@@ -24,7 +24,7 @@ afterEach(() => {
 });
 
 const transcriptFile = () => path.join(dir, `${sid}.jsonl`);
-const boundary = (uuid: string, trigger = "auto") => ({
+const buildBoundary = (uuid: string, trigger = "auto") => ({
 	type: "system",
 	subtype: "compact_boundary",
 	uuid,
@@ -46,13 +46,13 @@ const compactionSet = () =>
 const setKeys = () =>
 	fs.readFileSync(compactionSet(), "utf8").trim().split("\n");
 
-const sandboxVars = () => ({
+const buildSandboxVars = () => ({
 	CLAUDE_CONFIG_DIR: dir,
 	CLAUDE_PROJECT_DIR: dir,
 	WFC_REPO_ROOT: dir,
 	WFC_DISPATCH_ROOT: dir,
 });
-const sandboxEnv = () => ({ ...process.env, ...sandboxVars() });
+const buildSandboxEnv = () => ({ ...process.env, ...buildSandboxVars() });
 
 const exec = (script: string, payload: object) => {
 	const r = runInProcess(script, [], {
@@ -61,7 +61,7 @@ const exec = (script: string, payload: object) => {
 			transcript_path: transcriptFile(),
 			...payload,
 		}),
-		env: sandboxEnv(),
+		env: buildSandboxEnv(),
 	});
 	expect(r.status).toBe(0);
 	return r.stdout;
@@ -82,7 +82,7 @@ const afterCompact = (source = "compact", extra: object = {}) => {
 
 describe("after an autocompaction", () => {
 	it("tells the model the count, earlier boundaries in the transcript included, and the set agrees", () => {
-		writeTranscript([boundary("c1"), usage]);
+		writeTranscript([buildBoundary("c1"), usage]);
 		preCompact("auto");
 		const told = afterCompact();
 		expect(told).toContain("This session has autocompacted 2 times");
@@ -98,10 +98,10 @@ describe("after an autocompaction", () => {
 	});
 
 	it("keeps the same count once the ceiling guard's Stop has read the new boundary", () => {
-		writeTranscript([boundary("c1"), usage]);
+		writeTranscript([buildBoundary("c1"), usage]);
 		preCompact("auto");
 		afterCompact();
-		writeTranscript([boundary("c1"), boundary("c2"), usage]);
+		writeTranscript([buildBoundary("c1"), buildBoundary("c2"), usage]);
 		exec(GUARD, { hook_event_name: "Stop", last_assistant_message: "x" });
 		expect(setKeys()).toEqual(["c1", "c2"]);
 	});
@@ -133,7 +133,7 @@ describe("a subagent's compaction leaves the parent's count as it was", () => {
 	};
 
 	it("leaves the parent's count unchanged once the parent's next Stop has run", () => {
-		writeTranscript([boundary("c1"), usage]);
+		writeTranscript([buildBoundary("c1"), usage]);
 		exec(GUARD, { hook_event_name: "Stop", last_assistant_message: "x" });
 		subagentCompacts();
 		subagentCompacts();
@@ -142,7 +142,7 @@ describe("a subagent's compaction leaves the parent's count as it was", () => {
 	});
 
 	it("is not counted in what the parent is told at its own next compaction", () => {
-		writeTranscript([boundary("c1"), usage]);
+		writeTranscript([buildBoundary("c1"), usage]);
 		subagentCompacts();
 		subagentCompacts();
 		preCompact("auto");
@@ -151,7 +151,7 @@ describe("a subagent's compaction leaves the parent's count as it was", () => {
 	});
 
 	it("tells the subagent nothing and leaves the set as it was", () => {
-		writeTranscript([boundary("c1"), usage]);
+		writeTranscript([buildBoundary("c1"), usage]);
 		exec(GUARD, { hook_event_name: "Stop", last_assistant_message: "x" });
 		expect(subagentCompacts()).toBe("");
 		expect(setKeys()).toEqual(["c1"]);
@@ -159,7 +159,7 @@ describe("a subagent's compaction leaves the parent's count as it was", () => {
 });
 
 const claim = (issue: number) => {
-	const vars = Object.entries(sandboxVars());
+	const vars = Object.entries(buildSandboxVars());
 	const saved = vars.map(([k]) => [k, process.env[k]] as const);
 	for (const [k, v] of vars) vi.stubEnv(k, v);
 	try {
@@ -178,7 +178,7 @@ const writeStateFile = (issue: number) => {
 };
 const toldAt = (n: number) => {
 	writeTranscript([
-		...Array.from({ length: n - 1 }, (_, i) => boundary(`c${i}`)),
+		...Array.from({ length: n - 1 }, (_, i) => buildBoundary(`c${i}`)),
 		usage,
 	]);
 	preCompact("auto");
@@ -259,7 +259,7 @@ describe("what to do next, by count and build state file (#4410)", () => {
 		claim(77);
 		writeStateFile(77);
 		writeTranscript([
-			...Array.from({ length: 11 }, (_, i) => boundary(`c${i}`)),
+			...Array.from({ length: 11 }, (_, i) => buildBoundary(`c${i}`)),
 			usage,
 		]);
 		preCompact("manual");
@@ -269,7 +269,7 @@ describe("what to do next, by count and build state file (#4410)", () => {
 
 describe("silence", () => {
 	it("is kept after a manual /compact, which adds nothing to the set", () => {
-		writeTranscript([boundary("c1"), usage]);
+		writeTranscript([buildBoundary("c1"), usage]);
 		preCompact("manual");
 		expect(afterCompact()).toBe("");
 		expect(fs.existsSync(compactionSet())).toBe(false);

@@ -73,7 +73,7 @@ afterEach(() => {
 });
 
 const io = () => buildResumeIo((line) => lines.push(line));
-const seatEnv = (over: NodeJS.ProcessEnv = {}) => ({
+const buildSeatEnv = (over: NodeJS.ProcessEnv = {}) => ({
 	...process.env,
 	CLAUDE_CONFIG_DIR: seat,
 	...over,
@@ -104,7 +104,7 @@ function launchAs(kind: ResumeKind | null) {
 	writeClaudeStub(bin, [buildBgBranch({ out, err })]);
 	return io().runClaude(["--bg", "--resume", SESSION, "carry on"], {
 		cwd: root,
-		env: seatEnv(),
+		env: buildSeatEnv(),
 	});
 }
 
@@ -330,9 +330,12 @@ const SITUATIONS: Record<string, Record<string, () => unknown>> = {
 			),
 	},
 	authRefusal: {
-		admitted: () => io().authRefusal({ env: seatEnv(), cwd: root }),
+		admitted: () => io().authRefusal({ env: buildSeatEnv(), cwd: root }),
 		refused: () =>
-			io().authRefusal({ env: seatEnv({ ANTHROPIC_API_KEY: "k" }), cwd: root }),
+			io().authRefusal({
+				env: buildSeatEnv({ ANTHROPIC_API_KEY: "k" }),
+				cwd: root,
+			}),
 	},
 	runClaude: {
 		copy: () => launchAs("copy"),
@@ -341,7 +344,7 @@ const SITUATIONS: Record<string, Record<string, () => unknown>> = {
 		ownId: () => launchAs("ownId"),
 		removed: () => {
 			writeClaudeStub(bin, [buildRmBranch()]);
-			return io().runClaude(["rm", JOB], { cwd: root, env: seatEnv() });
+			return io().runClaude(["rm", JOB], { cwd: root, env: buildSeatEnv() });
 		},
 		noJob: () => launchAs(null),
 	},

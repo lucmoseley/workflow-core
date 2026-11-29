@@ -599,7 +599,7 @@ describe("the launch record that marks a session overflow (#3694)", () => {
 		await dispatch(2, { ...overflowEnv(25), WFC_PROC: "/proc" });
 		const rows = readRecentEntries(fx.dir, 1).entries;
 		const [first, second] = rows.map((e) => String(e.jobId));
-		const row = (jobId: string, allowanceUsd: number) => ({
+		const buildRow = (jobId: string, allowanceUsd: number) => ({
 			kind: "overflow",
 			keyVar: KEY_VAR,
 			jobId,
@@ -607,7 +607,7 @@ describe("the launch record that marks a session overflow (#3694)", () => {
 			allowanceUsd,
 		});
 		expect(readStoredJobIds()).toEqual([first, second].sort());
-		expect(rows).toMatchObject([row(first, 25), row(second, 15)]);
+		expect(rows).toMatchObject([buildRow(first, 25), buildRow(second, 15)]);
 		expect((rows[0] as { sessionId?: string })?.sessionId).toMatch(
 			/^[0-9a-f-]{36}$/,
 		);

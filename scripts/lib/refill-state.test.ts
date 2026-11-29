@@ -314,24 +314,28 @@ describe("the state file", () => {
 		const a = launch({ jobId: "a" });
 		updateState(launchRecorded(a), ignore);
 		updateState(runHeld(NOW, "boot-a"), ignore);
-		const toCopy: Transition = (s) => ({
+		const buildToCopy: Transition = (s) => ({
 			...s,
 			launches: s.launches.map((l) => ({ ...l, jobId: "b", copiedFrom: "a" })),
 		});
-		updateState(toCopy, ignore);
+		updateState(buildToCopy, ignore);
 		const rows = fs
 			.readFileSync(path.join(dir, ".refill-jobs.jsonl"), "utf8")
 			.trim()
 			.split("\n")
 			.map((line) => JSON.parse(line));
-		const rowOf = (jobId: string, ended?: boolean) => ({
+		const buildRowOf = (jobId: string, ended?: boolean) => ({
 			at: expect.any(String),
 			repo: a.root,
 			seat: a.seat,
 			jobId,
 			...(ended ? { endedAt: expect.any(String) } : {}),
 		});
-		expect(rows).toEqual([rowOf("a"), rowOf("b"), rowOf("a", true)]);
+		expect(rows).toEqual([
+			buildRowOf("a"),
+			buildRowOf("b"),
+			buildRowOf("a", true),
+		]);
 	});
 
 	it("writes nothing for a transition that changes nothing", () => {

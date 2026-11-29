@@ -1,0 +1,31 @@
+language js
+
+pattern object_value() {
+	or {
+		JsObjectExpression(),
+		JsParenthesizedExpression(expression=object_value()),
+		TsAsExpression(expression=object_value()),
+		TsSatisfiesExpression(expression=object_value())
+	}
+}
+
+pattern returns_object() {
+	JsFunctionBody(statements=[JsReturnStatement(argument=object_value())])
+}
+
+or {
+	JsVariableDeclarator(id=$name, initializer=JsInitializerClause(expression=$fn)) where {
+		$fn <: or {
+			JsArrowFunctionExpression(body=or {
+				object_value(),
+				returns_object()
+			}),
+			JsFunctionExpression(body=returns_object())
+		}
+	},
+	JsFunctionDeclaration(id=$name, body=returns_object()) as $fn
+} where {
+	$fn <: not r"(?:async|function\s*\*)[\s\S]*",
+	$name <: not r"(?:build|read|parse|fake)[A-Z].*",
+	register_diagnostic(span=$name, message="A function whose whole body is an object literal is a builder, so its name starts `build` (base §G5, #5941).")
+}

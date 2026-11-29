@@ -55,7 +55,7 @@ const writeMap = (rows: string[]) => track(MAP, mapDoc(rows));
 const writeData = (data: Record<string, Figure> | string) =>
 	track(DATA, typeof data === "string" ? data : JSON.stringify(data));
 
-const fanout = (
+const buildFanout = (
 	needles: Needle[] = [
 		{ needle: "28.1%", scanned: true },
 		{ needle: "0.281", scanned: true },
@@ -90,7 +90,7 @@ describe("check-machinery-superseded", () => {
 	it("reports a retired percent share still live in a prose file", () => {
 		track("docs/notes.md", "subagent fan-out is 28.1% of spend\n");
 		writeMap([row("docs/notes.md", "free-edit"), row(MAP, "source-of-truth")]);
-		writeData(fanout());
+		writeData(buildFanout());
 
 		const r = check();
 		expect(r.status).toBe(0);
@@ -104,7 +104,7 @@ describe("check-machinery-superseded", () => {
 	it("matches the decimal spelling of a share in a Python file", () => {
 		track("scripts/measure/scan.py", "FANOUT_SHARE = 0.281\n");
 		writeMap([row(MAP, "source-of-truth")]);
-		writeData(fanout());
+		writeData(buildFanout());
 
 		const r = json();
 		expect(r.outcome).toBe("WARN");
@@ -119,7 +119,7 @@ describe("check-machinery-superseded", () => {
 	it("finds nothing in that file on the percent needle alone", () => {
 		track("scripts/measure/scan.py", "FANOUT_SHARE = 0.281\n");
 		writeMap([row(MAP, "source-of-truth")]);
-		writeData(fanout([{ needle: "28.1%", scanned: true }]));
+		writeData(buildFanout([{ needle: "28.1%", scanned: true }]));
 
 		const r = json();
 		expect(r.outcome).toBe("OK");
@@ -135,7 +135,7 @@ describe("check-machinery-superseded", () => {
 			"| `docs/x.md` | 28.1% of spend | `free-edit` | Direct | — |",
 			row(MAP, "source-of-truth"),
 		]);
-		writeData(fanout());
+		writeData(buildFanout());
 
 		const r = json();
 		expect(r.hits).toHaveLength(1);
@@ -144,7 +144,7 @@ describe("check-machinery-superseded", () => {
 
 	it("reports Section A's hand-written prose", () => {
 		writeMap(["fan-out was 28.1% when this preamble was written"]);
-		writeData(fanout());
+		writeData(buildFanout());
 
 		const r = json();
 		expect(r.hits).toHaveLength(1);
@@ -154,7 +154,7 @@ describe("check-machinery-superseded", () => {
 	it("exempts a file classed binary-asset in Section A", () => {
 		track("docs/history.bin", "measured 28.1% on the day\n");
 		writeMap([row(MAP, "source-of-truth")]);
-		writeData(fanout());
+		writeData(buildFanout());
 
 		const r = check();
 		expect(r.status).toBe(0);
@@ -165,7 +165,7 @@ describe("check-machinery-superseded", () => {
 	it("drives that exemption off the class, not the path", () => {
 		track("docs/history-lookalike.md", "still reads 28.1%\n");
 		writeMap([row("docs/history-lookalike.md", "free-edit"), row(MAP, "s")]);
-		writeData(fanout());
+		writeData(buildFanout());
 
 		expect(json().hits.map((h: { file: string }) => h.file)).toContain(
 			"docs/history-lookalike.md",
@@ -178,7 +178,7 @@ describe("check-machinery-superseded", () => {
 			"the ladder still prices 28.1%\ncorrected 28.1% to 20.0% at #1121\n",
 		);
 		writeMap([row("docs/register.md", "source-of-truth"), row(MAP, "s")]);
-		const data = fanout();
+		const data = buildFanout();
 		data["fanout-share"].allowlist = [
 			{ path: "docs/register.md", anchors: ["corrected"] },
 		];
@@ -202,7 +202,7 @@ describe("check-machinery-superseded", () => {
 	it("reports an anchor that has stopped matching, without gating", () => {
 		track("docs/register.md", "the wording has since changed — 28.1%\n");
 		writeMap([row("docs/register.md", "source-of-truth"), row(MAP, "s")]);
-		const data = fanout();
+		const data = buildFanout();
 		data["fanout-share"].allowlist = [
 			{ path: "docs/register.md", anchors: ["corrected at #1121"] },
 		];
@@ -216,7 +216,7 @@ describe("check-machinery-superseded", () => {
 
 	it("never reports its own data file", () => {
 		writeMap([row(MAP, "source-of-truth"), row(DATA, "source-of-truth")]);
-		writeData(fanout());
+		writeData(buildFanout());
 
 		const r = json();
 		expect(r.outcome).toBe("OK");
@@ -301,7 +301,7 @@ describe("check-machinery-superseded", () => {
 			MAP,
 			mapDoc([]).replace(`${row("docs/history.bin", "binary-asset")}\n`, ""),
 		);
-		writeData(fanout());
+		writeData(buildFanout());
 		expect(check().status).toBe(2);
 	});
 });

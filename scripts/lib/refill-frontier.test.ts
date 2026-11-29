@@ -32,7 +32,7 @@ const refillFrontier = (
 	readBumps: unknown = noBumps,
 ) => buildFrontier(roots, goal, readList, readBumps);
 
-const row = (number: number, over: Record<string, unknown> = {}) => ({
+const buildRow = (number: number, over: Record<string, unknown> = {}) => ({
 	number,
 	bug: false,
 	urgent: false,
@@ -49,7 +49,7 @@ const row = (number: number, over: Record<string, unknown> = {}) => ({
 	...over,
 });
 
-const pulled = (number: number, over: Record<string, unknown> = {}) => ({
+const buildPulled = (number: number, over: Record<string, unknown> = {}) => ({
 	repo: "o/other",
 	number,
 	reach: 1,
@@ -93,8 +93,8 @@ const launchesOf = (frontier: unknown[]) =>
 			`${path.basename(l.root)}#${l.issues.join("+")}`,
 	);
 
-const list = (numbers: number[]) => ({
-	rows: numbers.map((n) => row(n)),
+const buildList = (numbers: number[]) => ({
+	rows: numbers.map((n) => buildRow(n)),
 	retroBundles: [],
 	pulledIn: [],
 	pulledInUnread: [],
@@ -122,7 +122,7 @@ describe("the loop's goal (#3864)", () => {
 			},
 			async (root: string, goal: string | null) => {
 				asked[root] = goal;
-				return list([]);
+				return buildList([]);
 			},
 		);
 		expect(asked).toEqual({ [served]: "2", [other]: "20,21" });
@@ -142,7 +142,7 @@ describe("the loop's goal (#3864)", () => {
 				topic,
 				async (_root: string, goal: string | null) => {
 					asked.push(goal);
-					return list([]);
+					return buildList([]);
 				},
 			);
 		expect(asked).toEqual(["7", "7"]);
@@ -166,7 +166,7 @@ describe("the loop's goal (#3864)", () => {
 				},
 				async (root: string, goal: string | null) => {
 					asked[root] = goal;
-					return list([]);
+					return buildList([]);
 				},
 			);
 			expect(asked).toEqual({
@@ -176,13 +176,13 @@ describe("the loop's goal (#3864)", () => {
 		},
 	);
 
-	const drain = (repo: string) => ({
+	const buildDrain = (repo: string) => ({
 		form: "drain",
 		text: "x",
 		refs: [{ repo, number: 5 }],
 		setAt: 7,
 	});
-	const member = (repo: string, number: number) => ({
+	const buildMember = (repo: string, number: number) => ({
 		repo,
 		number,
 		title: `t${number}`,
@@ -191,30 +191,33 @@ describe("the loop's goal (#3864)", () => {
 	it("counts a set's open, takeable and running members across repos", async () => {
 		const m = await refillFrontier(
 			[served, other],
-			drain(path.basename(served)),
+			buildDrain(path.basename(served)),
 			async (root: string) =>
 				root === served
 					? {
-							...list([1, 2]),
+							...buildList([1, 2]),
 							ownRepo: "o/served",
 							goalSet: {
-								members: [member("o/served", 2), member("o/served", 3)],
+								members: [
+									buildMember("o/served", 2),
+									buildMember("o/served", 3),
+								],
 							},
 							running: [3, 9],
 						}
 					: {
-							...list([20]),
+							...buildList([20]),
 							ownRepo: "o/other",
-							goalSet: { members: [member("o/other", 20)] },
+							goalSet: { members: [buildMember("o/other", 20)] },
 							running: [],
 						},
 		);
 		expect(m.goal).toEqual({
 			setAt: 7,
 			set: [
-				member("o/served", 2),
-				member("o/served", 3),
-				member("o/other", 20),
+				buildMember("o/served", 2),
+				buildMember("o/served", 3),
+				buildMember("o/other", 20),
 			],
 			takeable: 2,
 			running: 1,
@@ -225,23 +228,23 @@ describe("the loop's goal (#3864)", () => {
 	it("never calls an empty set complete where a shortlist failed or the ref's repo went unread", async () => {
 		const failing = await refillFrontier(
 			[served, other],
-			drain(path.basename(served)),
+			buildDrain(path.basename(served)),
 			async (root: string) =>
 				root === served
-					? { ...list([]), goalSet: { members: [] } }
+					? { ...buildList([]), goalSet: { members: [] } }
 					: { error: "x" },
 		);
 		expect(failing.goal).toMatchObject({ set: [], complete: false });
 		const unread = await refillFrontier(
 			[other],
-			drain(path.basename(served)),
-			async () => ({ ...list([]), goalSet: { members: [] } }),
+			buildDrain(path.basename(served)),
+			async () => ({ ...buildList([]), goalSet: { members: [] } }),
 		);
 		expect(unread.goal).toMatchObject({ set: [], complete: false });
 	});
 
 	it("reads no goal where none is set", async () => {
-		const m = await refillFrontier([served], null, async () => list([1]));
+		const m = await refillFrontier([served], null, async () => buildList([1]));
 		expect(m.goal).toBeNull();
 	});
 
@@ -263,9 +266,9 @@ describe("the loop's goal (#3864)", () => {
 				setAt: 1,
 			},
 			async (root: string, goal: string | null) => ({
-				...list([]),
+				...buildList([]),
 				rows: rowsOf[root].map((n) =>
-					goal === String(n) ? { ...row(n), goal: true } : row(n),
+					goal === String(n) ? { ...buildRow(n), goal: true } : buildRow(n),
 				),
 			}),
 		);
@@ -278,9 +281,13 @@ describe("the loop's goal (#3864)", () => {
 describe("a foreign blocker the served shortlist pulls in", () => {
 	it("launches from its own checkout, the rest of that repo left out", async () => {
 		const s = shortlists({
-			[served]: { rows: [row(2)], retroBundles: [], pulledIn: [pulled(20)] },
+			[served]: {
+				rows: [buildRow(2)],
+				retroBundles: [],
+				pulledIn: [buildPulled(20)],
+			},
 			[other]: {
-				rows: [row(20), row(21)],
+				rows: [buildRow(20), buildRow(21)],
 				retroBundles: [{ prompt: "/retro", issues: [21] }],
 				pulledIn: [],
 				pulledInUnread: [],
@@ -298,14 +305,14 @@ describe("a foreign blocker the served shortlist pulls in", () => {
 	it("ranks on the served issues it holds, not its own repo's reach", async () => {
 		const s = shortlists({
 			[served]: {
-				rows: [row(2, { reach: 1 })],
+				rows: [buildRow(2, { reach: 1 })],
 				retroBundles: [],
 				pulledIn: [
-					pulled(20, { reach: 2, holds: ["o/served#1", "o/served#3"] }),
+					buildPulled(20, { reach: 2, holds: ["o/served#1", "o/served#3"] }),
 				],
 			},
 			[other]: {
-				rows: [row(20, { reach: 9 })],
+				rows: [buildRow(20, { reach: 9 })],
 				retroBundles: [],
 				pulledIn: [],
 				pulledInUnread: [],
@@ -320,12 +327,12 @@ describe("a foreign blocker the served shortlist pulls in", () => {
 	it("inherits the tier and chain depth of what it holds across repos, not its own repo's depth (#3222)", async () => {
 		const s = shortlists({
 			[served]: {
-				rows: [row(2, { reach: 3 })],
+				rows: [buildRow(2, { reach: 3 })],
 				retroBundles: [],
-				pulledIn: [pulled(20, { urgent: true, depth: 2 })],
+				pulledIn: [buildPulled(20, { urgent: true, depth: 2 })],
 			},
 			[other]: {
-				rows: [row(20, { depth: 7 })],
+				rows: [buildRow(20, { depth: 7 })],
 				retroBundles: [],
 				pulledIn: [],
 				pulledInUnread: [],
@@ -341,12 +348,12 @@ describe("a foreign blocker the served shortlist pulls in", () => {
 	it("keeps its own repo's age points while depth, closes and reach come from what it holds (#5880)", async () => {
 		const s = shortlists({
 			[served]: {
-				rows: [row(2, { depth: 2 })],
+				rows: [buildRow(2, { depth: 2 })],
 				retroBundles: [],
-				pulledIn: [pulled(20, { depth: 0, reach: 0 })],
+				pulledIn: [buildPulled(20, { depth: 0, reach: 0 })],
 			},
 			[other]: {
-				rows: [row(20, { depth: 7, closes: 3, reach: 9, agePoints: 3 })],
+				rows: [buildRow(20, { depth: 7, closes: 3, reach: 9, agePoints: 3 })],
 				retroBundles: [],
 				pulledIn: [],
 				pulledInUnread: [],
@@ -371,15 +378,15 @@ describe("a foreign blocker the served shortlist pulls in", () => {
 			[served]: {
 				rows: [],
 				retroBundles: [],
-				pulledIn: [pulled(20, { goal: true, depth: 3 })],
+				pulledIn: [buildPulled(20, { goal: true, depth: 3 })],
 			},
 			[third]: {
 				rows: [],
 				retroBundles: [],
-				pulledIn: [pulled(20, { bug: true, urgent: true })],
+				pulledIn: [buildPulled(20, { bug: true, urgent: true })],
 			},
 			[other]: {
-				rows: [row(20)],
+				rows: [buildRow(20)],
 				retroBundles: [],
 				pulledIn: [],
 				pulledInUnread: [],
@@ -396,7 +403,7 @@ describe("a foreign blocker the served shortlist pulls in", () => {
 
 	it("is held, not launched, where its own shortlist leaves it out (#3285)", async () => {
 		const s = shortlists({
-			[served]: { rows: [], retroBundles: [], pulledIn: [pulled(20)] },
+			[served]: { rows: [], retroBundles: [], pulledIn: [buildPulled(20)] },
 			[other]: { rows: [], retroBundles: [], pulledIn: [], pulledInUnread: [] },
 		});
 		const m = await refillFrontier([served], null, s.fn);
@@ -412,8 +419,8 @@ describe("a foreign blocker the served shortlist pulls in", () => {
 
 	it("is held where its served repo's shortlist leaves it out (#3285)", async () => {
 		const s = shortlists({
-			[served]: { rows: [], retroBundles: [], pulledIn: [pulled(20)] },
-			[other]: { rows: [row(21)], retroBundles: [], pulledIn: [] },
+			[served]: { rows: [], retroBundles: [], pulledIn: [buildPulled(20)] },
+			[other]: { rows: [buildRow(21)], retroBundles: [], pulledIn: [] },
 		});
 		const m = await refillFrontier([served, other], null, s.fn);
 		expect(m.frontier.map((r: { number: number }) => r.number)).toEqual([21]);
@@ -422,9 +429,9 @@ describe("a foreign blocker the served shortlist pulls in", () => {
 
 	it("adds its reach to the row where its repo is served already", async () => {
 		const s = shortlists({
-			[served]: { rows: [], retroBundles: [], pulledIn: [pulled(20)] },
+			[served]: { rows: [], retroBundles: [], pulledIn: [buildPulled(20)] },
 			[other]: {
-				rows: [row(20, { reach: 1 })],
+				rows: [buildRow(20, { reach: 1 })],
 				retroBundles: [],
 				pulledIn: [],
 				pulledInUnread: [],
@@ -439,10 +446,10 @@ describe("a foreign blocker the served shortlist pulls in", () => {
 	it("sums its reach across the served repos that pull it in", async () => {
 		const third = path.join(home, "third");
 		const s = shortlists({
-			[served]: { rows: [], retroBundles: [], pulledIn: [pulled(20)] },
-			[third]: { rows: [], retroBundles: [], pulledIn: [pulled(20)] },
+			[served]: { rows: [], retroBundles: [], pulledIn: [buildPulled(20)] },
+			[third]: { rows: [], retroBundles: [], pulledIn: [buildPulled(20)] },
 			[other]: {
-				rows: [row(20)],
+				rows: [buildRow(20)],
 				retroBundles: [],
 				pulledIn: [],
 				pulledInUnread: [],
@@ -463,10 +470,10 @@ describe("a release bump in an unserved adopter (#5847)", () => {
 
 	it("joins the frontier alone, the repo's other issues left out", async () => {
 		const s = shortlists({
-			[served]: list([2]),
+			[served]: buildList([2]),
 			[other]: {
-				...list([]),
-				rows: [row(20, { ...Bump, urgent: true }), row(21)],
+				...buildList([]),
+				rows: [buildRow(20, { ...Bump, urgent: true }), buildRow(21)],
 			},
 		});
 		const m = await refillFrontier([served], null, s.fn, bumpsIn([20]));
@@ -479,7 +486,7 @@ describe("a release bump in an unserved adopter (#5847)", () => {
 	});
 
 	it("costs no shortlist read where the repo holds no open bump", async () => {
-		const s = shortlists({ [served]: list([2]) });
+		const s = shortlists({ [served]: buildList([2]) });
 		const m = await refillFrontier([served], null, s.fn, bumpsIn([]));
 		expect(s.asked).toEqual([served]);
 		expect(m.failed).toEqual([]);
@@ -487,8 +494,8 @@ describe("a release bump in an unserved adopter (#5847)", () => {
 
 	it("appears once where a blocker edge pulls it in too", async () => {
 		const s = shortlists({
-			[served]: { ...list([]), pulledIn: [pulled(20)] },
-			[other]: { ...list([]), rows: [row(20, Bump)] },
+			[served]: { ...buildList([]), pulledIn: [buildPulled(20)] },
+			[other]: { ...buildList([]), rows: [buildRow(20, Bump)] },
 		});
 		const m = await refillFrontier([served], null, s.fn, bumpsIn([20]));
 		expect(s.asked).toEqual([served, other]);
@@ -498,7 +505,7 @@ describe("a release bump in an unserved adopter (#5847)", () => {
 	});
 
 	it("is held, naming it a release bump, where its shortlist leaves it out", async () => {
-		const s = shortlists({ [served]: list([]), [other]: list([]) });
+		const s = shortlists({ [served]: buildList([]), [other]: buildList([]) });
 		const m = await refillFrontier([served], null, s.fn, bumpsIn([20]));
 		expect(m.frontier).toEqual([]);
 		expect(m.held).toEqual([
@@ -511,7 +518,7 @@ describe("a release bump in an unserved adopter (#5847)", () => {
 	});
 
 	it("logs an unread bump query apart from the failed shortlists", async () => {
-		const s = shortlists({ [served]: list([2]) });
+		const s = shortlists({ [served]: buildList([2]) });
 		const m = await refillFrontier([served], null, s.fn, async () => [
 			{ root: other, error: "HTTP 502" },
 		]);
@@ -523,8 +530,8 @@ describe("a release bump in an unserved adopter (#5847)", () => {
 	it("names the launch a release bump on the launch line", async () => {
 		const { buildLaunchLine } = require("./refill-loop.js");
 		const s = shortlists({
-			[served]: list([]),
-			[other]: { ...list([]), rows: [row(20, Bump)] },
+			[served]: buildList([]),
+			[other]: { ...buildList([]), rows: [buildRow(20, Bump)] },
 		});
 		const m = await refillFrontier([served], null, s.fn, bumpsIn([20]));
 		const { launches } = decideTick({
@@ -579,8 +586,8 @@ describe("the unserved adopters' bump read (#5847)", () => {
 		const bumped = adopter("bumped", { tracker: "o/bumped" });
 		ghAnswering('[{"number":20}]');
 		const s = shortlists({
-			[root]: list([2]),
-			[bumped]: { ...list([]), rows: [row(20), row(21)] },
+			[root]: buildList([2]),
+			[bumped]: { ...buildList([]), rows: [buildRow(20), buildRow(21)] },
 		});
 		const m = await buildFrontier([root], null, s.fn);
 		expect(asked()).toEqual([
@@ -601,7 +608,7 @@ describe("the unserved adopters' bump read (#5847)", () => {
 		const root = adopter("served", { tracker: "o/served" });
 		const bumped = adopter("bumped", { tracker: "o/bumped" });
 		ghAnswering("", 1);
-		const s = shortlists({ [root]: list([2]) });
+		const s = shortlists({ [root]: buildList([2]) });
 		const m = await buildFrontier([root], null, s.fn);
 		expect(m.bumpsUnread).toEqual([
 			{ root: bumped, error: expect.any(String) },
@@ -618,7 +625,7 @@ describe("a pulled-in issue held outside the loop", () => {
 				rows: [],
 				retroBundles: [],
 				pulledIn: [
-					pulled(30, {
+					buildPulled(30, {
 						repo: "o/far",
 						root: null,
 						held: "no checkout under /home tracks o/far",
@@ -642,7 +649,11 @@ describe("a pulled-in issue held outside the loop", () => {
 describe("a pulled-in repo whose shortlist fails", () => {
 	it("is reported failed and launches nothing from it", async () => {
 		const s = shortlists({
-			[served]: { rows: [row(2)], retroBundles: [], pulledIn: [pulled(20)] },
+			[served]: {
+				rows: [buildRow(2)],
+				retroBundles: [],
+				pulledIn: [buildPulled(20)],
+			},
 			[other]: { error: "exit 1" },
 		});
 		const m = await refillFrontier([served], null, s.fn);
@@ -678,7 +689,7 @@ describe("a pulled-in issue whose own blockers would not read", () => {
 
 describe("served X blocked by foreign Y, Y by foreign Z (#2427 acceptance)", () => {
 	const servedShortlist = async (zState: "open" | "closed") => {
-		const issue = (repo: string, number: number, state: string) => ({
+		const buildIssue = (repo: string, number: number, state: string) => ({
 			repo,
 			number,
 			state,
@@ -688,10 +699,10 @@ describe("served X blocked by foreign Y, Y by foreign Z (#2427 acceptance)", () 
 			body: "",
 		});
 		const deps: Record<string, unknown[]> = {
-			"o/other#10": [issue("o/other", 20, zState)],
+			"o/other#10": [buildIssue("o/other", 20, zState)],
 		};
 		const graph = await blockerGraph(
-			[{ number: 1, edges: [issue("o/other", 10, "open")], body: "" }],
+			[{ number: 1, edges: [buildIssue("o/other", 10, "open")], body: "" }],
 			"o/served",
 			{
 				blockedBy: async (ref: { repo: string; number: number }) => ({
@@ -718,7 +729,11 @@ describe("served X blocked by foreign Y, Y by foreign Z (#2427 acceptance)", () 
 			null,
 			shortlists({
 				[served]: await servedShortlist("open"),
-				[other]: { rows: [row(10), row(20)], retroBundles: [], pulledIn: [] },
+				[other]: {
+					rows: [buildRow(10), buildRow(20)],
+					retroBundles: [],
+					pulledIn: [],
+				},
 			}).fn,
 		);
 		expect(launchesOf(before.frontier)).toEqual(["other#20"]);
@@ -727,7 +742,7 @@ describe("served X blocked by foreign Y, Y by foreign Z (#2427 acceptance)", () 
 			null,
 			shortlists({
 				[served]: await servedShortlist("closed"),
-				[other]: { rows: [row(10)], retroBundles: [], pulledIn: [] },
+				[other]: { rows: [buildRow(10)], retroBundles: [], pulledIn: [] },
 			}).fn,
 		);
 		expect(launchesOf(after.frontier)).toEqual(["other#10"]);
@@ -737,7 +752,7 @@ describe("served X blocked by foreign Y, Y by foreign Z (#2427 acceptance)", () 
 describe("a checkout whose shortlist timed out (#2677)", () => {
 	it("is unread for the tick, while a healthy one still merges", async () => {
 		const s = shortlists({
-			[served]: { rows: [row(2)], retroBundles: [], pulledIn: [] },
+			[served]: { rows: [buildRow(2)], retroBundles: [], pulledIn: [] },
 			[other]: { error: "timed out after 300 s" },
 		});
 		const m = await refillFrontier([served, other], null, s.fn);

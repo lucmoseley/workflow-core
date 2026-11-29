@@ -51,7 +51,7 @@ function fakeClaude(
 	return bin;
 }
 
-const malformed = (text: string) => ({ malformed: text });
+const buildMalformed = (text: string) => ({ malformed: text });
 
 const answeredAgents = (opts?: Parameters<typeof liveness.listedAgents>[0]) => {
 	const { agents, why } = liveness.listedAgents(opts);
@@ -92,14 +92,14 @@ describe("one seat's own listing (#3512)", () => {
 	});
 
 	it("answers why where the listing is not JSON", () => {
-		fakeClaude(malformed("not json"));
+		fakeClaude(buildMalformed("not json"));
 		const r = liveness.readSeatListing(dir, 1000);
 		assert("why" in r);
 		expect(r.why).toContain("did not return JSON");
 	});
 
 	it("answers why where the listing is not an array", () => {
-		fakeClaude(malformed("{}"));
+		fakeClaude(buildMalformed("{}"));
 		const r = liveness.readSeatListing(dir, 1000);
 		assert("why" in r);
 		expect(r.why).toContain("not the expected array");
@@ -272,7 +272,7 @@ describe("a hook's time budget (#4115)", () => {
 
 describe("the output is not JSON", () => {
 	it("refuses on output that does not parse", () => {
-		fakeClaude(malformed("not json at all"));
+		fakeClaude(buildMalformed("not json at all"));
 		const r = liveness.listedAgents();
 		expect(r.agents).toBeUndefined();
 		expect(r.why).toContain("did not return JSON");
@@ -281,14 +281,14 @@ describe("the output is not JSON", () => {
 
 describe("the output is JSON but not an array", () => {
 	it("refuses on an object, naming what it got", () => {
-		fakeClaude(malformed('{"agents":[{"sessionId":"a"}]}'));
+		fakeClaude(buildMalformed('{"agents":[{"sessionId":"a"}]}'));
 		const r = liveness.listedAgents();
 		expect(r.agents).toBeUndefined();
 		expect(r.why).toContain("returned object, not the expected array");
 	});
 
 	it("refuses on a bare JSON scalar", () => {
-		fakeClaude(malformed("null"));
+		fakeClaude(buildMalformed("null"));
 		expect(liveness.listedAgents().why).toContain("not the expected array");
 	});
 });
@@ -350,7 +350,7 @@ describe("the array is empty", () => {
 
 describe("no record carries a sessionId", () => {
 	it("refuses when every record lacks the field, naming sessionId and the record count", () => {
-		fakeClaude(malformed('[{"pid":1,"status":"busy"},{"pid":2}]'));
+		fakeClaude(buildMalformed('[{"pid":1,"status":"busy"},{"pid":2}]'));
 		const r = liveness.listedAgents();
 		expect(r.agents).toBeUndefined();
 		expect(r.why).toContain("2 agent(s), none of them carrying a sessionId");
@@ -358,7 +358,7 @@ describe("no record carries a sessionId", () => {
 
 	it("refuses when the field is present but empty or not a string", () => {
 		fakeClaude(
-			malformed('[{"sessionId":""},{"sessionId":7},{"sessionId":null}]'),
+			buildMalformed('[{"sessionId":""},{"sessionId":7},{"sessionId":null}]'),
 		);
 		expect(liveness.listedAgents().why).toContain(
 			"none of them carrying a sessionId",
@@ -366,7 +366,7 @@ describe("no record carries a sessionId", () => {
 	});
 
 	it("does not refuse when only some records lack it, and drops those", () => {
-		fakeClaude(malformed('[{"pid":1},{"pid":2,"sessionId":"a"}]'));
+		fakeClaude(buildMalformed('[{"pid":1},{"pid":2,"sessionId":"a"}]'));
 		const r = liveness.listedAgents();
 		expect(r.why).toBeUndefined();
 		assert(r.agents);
@@ -438,18 +438,18 @@ describe("requireSelf: false, the opt-in exemption from the self-test (mantahost
 		["the binary will not run", () => fakeClaude({ exit: 3 }), "would not run"],
 		[
 			"the output is not JSON",
-			() => fakeClaude(malformed("not json")),
+			() => fakeClaude(buildMalformed("not json")),
 			"did not return JSON",
 		],
 		[
 			"the output is not an array",
-			() => fakeClaude(malformed('{"a":1}')),
+			() => fakeClaude(buildMalformed('{"a":1}')),
 			"not the expected array",
 		],
 		["the array is empty", () => fakeClaude([]), "listed no agents at all"],
 		[
 			"no record carries a sessionId",
-			() => fakeClaude(malformed('[{"pid":1}]')),
+			() => fakeClaude(buildMalformed('[{"pid":1}]')),
 			"none of them carrying a sessionId",
 		],
 	])("still refuses when %s", (_name, arrange, fragment) => {
@@ -746,12 +746,12 @@ describe("listedSessionIds", () => {
 
 	it.each([
 		["the binary will not run", () => fakeClaude({ exit: 3 })],
-		["the output is not JSON", () => fakeClaude(malformed("not json"))],
-		["the output is not an array", () => fakeClaude(malformed('{"a":1}'))],
+		["the output is not JSON", () => fakeClaude(buildMalformed("not json"))],
+		["the output is not an array", () => fakeClaude(buildMalformed('{"a":1}'))],
 		["the array is empty", () => fakeClaude([])],
 		[
 			"no record carries a sessionId",
-			() => fakeClaude(malformed('[{"pid":1}]')),
+			() => fakeClaude(buildMalformed('[{"pid":1}]')),
 		],
 		[
 			"the self-test fails",
@@ -798,12 +798,12 @@ describe("sweepSessionIds", () => {
 
 	it.each([
 		["the binary will not run", () => fakeClaude({ exit: 3 })],
-		["the output is not JSON", () => fakeClaude(malformed("not json"))],
-		["the output is not an array", () => fakeClaude(malformed('{"a":1}'))],
+		["the output is not JSON", () => fakeClaude(buildMalformed("not json"))],
+		["the output is not an array", () => fakeClaude(buildMalformed('{"a":1}'))],
 		["the array is empty", () => fakeClaude([])],
 		[
 			"no record carries a sessionId",
-			() => fakeClaude(malformed('[{"pid":1}]')),
+			() => fakeClaude(buildMalformed('[{"pid":1}]')),
 		],
 	])("still refuses when %s", (_name, arrange) => {
 		vi.stubEnv("CLAUDE_CODE_SESSION_ID", "me");
@@ -913,7 +913,7 @@ describe("totality", () => {
 	];
 
 	it.each(payloads)("answers or refuses on %s, never throws", (_n, body) => {
-		fakeClaude(malformed(body));
+		fakeClaude(buildMalformed(body));
 		for (const call of [liveness.listedAgents, liveness.listedSessionIds]) {
 			const r = call();
 			expect(r).toBeTypeOf("object");
@@ -927,7 +927,7 @@ describe("totality", () => {
 
 	it.each(payloads)("refuses on %s inside a session too", (_n, body) => {
 		vi.stubEnv("CLAUDE_CODE_SESSION_ID", "me");
-		fakeClaude(malformed(body));
+		fakeClaude(buildMalformed(body));
 		expect(typeof liveness.listedAgents().why).toBe("string");
 		expect(typeof liveness.listedSessionIds().why).toBe("string");
 	});

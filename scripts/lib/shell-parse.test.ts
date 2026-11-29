@@ -36,7 +36,7 @@ const ELSEWHERE = `${DIR}/elsewhere`;
 
 const ENV = { CLAUDE_PROJECT_DIR: SHARED };
 
-const ports = (over: Partial<WalkPorts> = {}): WalkPorts => ({
+const buildPorts = (over: Partial<WalkPorts> = {}): WalkPorts => ({
 	cwd: "/start",
 	fallbackCwd: SHARED,
 	vars: {},
@@ -50,7 +50,11 @@ const walkMap = <T>(
 	over: Partial<WalkPorts> = {},
 ): T[] => {
 	const out: T[] = [];
-	walkCommands(parseCommand(command), (cmd) => out.push(fn(cmd)), ports(over));
+	walkCommands(
+		parseCommand(command),
+		(cmd) => out.push(fn(cmd)),
+		buildPorts(over),
+	);
 	return out;
 };
 
@@ -409,7 +413,7 @@ describe("walkCommands", () => {
 			() => {
 				n++;
 			},
-			ports(),
+			buildPorts(),
 		);
 		expect(n).toBe(3);
 	});
@@ -509,10 +513,10 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		walkCommands(
 			parsed,
 			(c) => {
-				walkCommands(parsed, noop, ports());
+				walkCommands(parsed, noop, buildPorts());
 				seen.push(`${c.words[0]}=${c.cwd}`);
 			},
-			ports(),
+			buildPorts(),
 		);
 		expect(seen).toEqual(["cd=/start", "gh=/a", "cd=/a", "gh=/x"]);
 	});
@@ -1068,7 +1072,7 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 				expect(cmd.runs()).toBe(first);
 				expect(parsed.spans.length).toBe(spans);
 			},
-			ports(),
+			buildPorts(),
 		);
 	});
 });
@@ -1083,7 +1087,7 @@ describe("Command.runs — a -c string's cds stand its commands where the walk w
 			(cmd) => {
 				for (const run of cmd.runs()) out.push(run.dirs());
 			},
-			ports({ cwd: "/h", isDir }),
+			buildPorts({ cwd: "/h", isDir }),
 		);
 		return out;
 	};
@@ -1133,7 +1137,7 @@ describe("Command.redirects — redirections out of the words and into a lookup 
 				for (const r of c.redirects())
 					out += `  ${r.fd} ${r.kind} ${literal(r.target, parsed.spans).text} ${r.path || "<none>"}\n`;
 			},
-			ports({ cwd: from, bareRedirects: bare }),
+			buildPorts({ cwd: from, bareRedirects: bare }),
 		);
 		return out;
 	};
@@ -1300,6 +1304,18 @@ describe("Command.writeTargets — every write spelling the guard tier reads (#1
 	});
 
 	it.each([
+		["tee $'a\\nb'", "/start/a\nb"],
+		["tee 'a\nb'", "/start/a\nb"],
+		["cd 'd\ne' && tee f", "/start/d\ne/f"],
+	])(
+		"keeps %s's target whole across its newline, as tee -a o p keeps each of its own (#5964)",
+		(command, path) => {
+			const rows = walkMap(command, (c) => c.writeTargets()).flat();
+			expect(rows.map((r) => r.path)).toEqual([path]);
+		},
+	);
+
+	it.each([
 		["perl $'-pi' -e 1 f", "write f /start/f\n"],
 		["sed $'-i' s/a/b/ f", "write f /start/f\n"],
 		["sed '-i' s/a/b/ f", "write f /start/f\n"],
@@ -1313,6 +1329,9 @@ describe("Command.writeTargets — every write spelling the guard tier reads (#1
 		["tee -- -x", "write -x /start/-x\n"],
 		["cp '--target-directory=d' f", "write d/f /start/d/f\n"],
 		["cp $'--target-directory=d' f", "write d/f /start/d/f\n"],
+		["d=/etc; cp '--target-directory=$d' f", "write $d/f <none>\n"],
+		["d=/etc; cp $'--target-directory=\\x24d' f", "write $d/f <none>\n"],
+		["HOME=/h; cp '--target-directory=~' f", "write ~/f <none>\n"],
 	])(
 		"reads the quoted words of %s as the shell hands them over (#5951)",
 		(command, expected) => {
@@ -2067,7 +2086,7 @@ const walkGitWith = (
 			run.out += `${bracket([call.segment, call.sub, call.tree, ...call.args])}\n`;
 		},
 		{
-			...ports({ fallbackCwd: SHARED, vars: ENV }),
+			...buildPorts({ fallbackCwd: SHARED, vars: ENV }),
 			treeClass,
 			log: (what, detail) => {
 				run.logged.push(what);
@@ -2384,10 +2403,10 @@ describe('walkGit, scope "shared"', () => {
 		walkGit(
 			parsed,
 			(c) => calls.push(bracket([c.sub, c.tree])),
-			{ ...ports(), treeClass, log: () => undefined },
+			{ ...buildPorts(), treeClass, log: () => undefined },
 			{ subs: ["checkout"], noun: "branch move", scope: "shared" },
 		);
-		walkCommands(parsed, (c) => calls.push(bracket(c.words)), ports());
+		walkCommands(parsed, (c) => calls.push(bracket(c.words)), buildPorts());
 		expect(calls).toEqual([
 			`[checkout][${SHARED}]`,
 			"[git][checkout][x]",
@@ -2888,7 +2907,7 @@ describe("path resolution through the git walk", () => {
 					() => {
 						inner = walkGitRun(command, { scope });
 					},
-					{ ...ports(), treeClass, log: () => undefined },
+					{ ...buildPorts(), treeClass, log: () => undefined },
 					{
 						subs: ["checkout"],
 						noun: "branch move",
@@ -3134,7 +3153,7 @@ describe("--empty-unset reads a provably empty target as the cwd (#310, #325)", 
 				() => {
 					inner = walkGitRun(command, { scope });
 				},
-				{ ...ports(), treeClass, log: () => undefined },
+				{ ...buildPorts(), treeClass, log: () => undefined },
 				{
 					subs: ["checkout"],
 					noun: "branch move",

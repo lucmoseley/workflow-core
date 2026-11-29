@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 const { judgeCut } = require("./release-due.js");
 
-const file = (version: string, body: string) => ({
+const buildFile = (version: string, body: string) => ({
 	note: `migrations/${version}.md`,
 	version,
 	text: `# ${version}\n\n## Manual steps\n\n${body}`,
@@ -14,8 +14,11 @@ describe("judgeCut", () => {
 		const v = judgeCut({
 			tag: "v1.0.0",
 			notes: [
-				file("v1.1.0", "- [act] One.\n- [choice] Two.\n- [notice] Three.\n"),
-				file("v1.2.0", "- [act] One.\n"),
+				buildFile(
+					"v1.1.0",
+					"- [act] One.\n- [choice] Two.\n- [notice] Three.\n",
+				),
+				buildFile("v1.2.0", "- [act] One.\n"),
 			],
 		});
 		expect(v.due).toBe(true);
@@ -28,8 +31,8 @@ describe("judgeCut", () => {
 		const v = judgeCut({
 			tag: "v1.0.0",
 			notes: [
-				file("v0.9.0", "- [act] Old.\n"),
-				file("v1.0.0", "- [act] Cut.\n"),
+				buildFile("v0.9.0", "- [act] Old.\n"),
+				buildFile("v1.0.0", "- [act] Cut.\n"),
 			],
 		});
 		expect(v.due).toBe(false);
@@ -38,7 +41,7 @@ describe("judgeCut", () => {
 	it("is not due where a newer note carries only notices", () => {
 		const v = judgeCut({
 			tag: "v1.0.0",
-			notes: [file("v1.1.0", "- [notice] Only.\n")],
+			notes: [buildFile("v1.1.0", "- [notice] Only.\n")],
 		});
 		expect(v.due).toBe(false);
 		expect(v.why).toContain("no migration note newer than v1.0.0");

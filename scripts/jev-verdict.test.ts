@@ -49,7 +49,7 @@ function writeLog(lines: Line[], file = logPath(dir)) {
 	fs.writeFileSync(file, lines.map((l) => `${JSON.stringify(l)}\n`).join(""));
 }
 
-function flag(messageHash: string, at = "2026-09-20T10:00:00.000Z"): Line {
+function buildFlag(messageHash: string, at = "2026-09-20T10:00:00.000Z"): Line {
 	return { at, session: "abcdef0123456789", outcome: "flagged", messageHash };
 }
 
@@ -63,7 +63,7 @@ function run(...args: string[]) {
 
 describe("recording a verdict", () => {
 	it("joins it to the flagged turn by hash", () => {
-		writeLog([flag("9cf2bbd42b4a")]);
+		writeLog([buildFlag("9cf2bbd42b4a")]);
 
 		const { status, stdout } = run("9cf2bbd42b4a", "wrong");
 
@@ -75,7 +75,7 @@ describe("recording a verdict", () => {
 	});
 
 	it("takes a unique prefix in place of the whole digest", () => {
-		writeLog([flag("9cf2bbd42b4a")]);
+		writeLog([buildFlag("9cf2bbd42b4a")]);
 
 		expect(run("9cf2bb", "right").status).toBe(0);
 		expect(jevTrial.readVerdicts(dir).get("9cf2bbd42b4a").verdict).toBe(
@@ -84,7 +84,7 @@ describe("recording a verdict", () => {
 	});
 
 	it("keeps the note the founder gave", () => {
-		writeLog([flag("9cf2bbd42b4a")]);
+		writeLog([buildFlag("9cf2bbd42b4a")]);
 
 		run("9cf2bbd42b4a", "right", "it really was a choice");
 
@@ -94,7 +94,7 @@ describe("recording a verdict", () => {
 	});
 
 	it("names the verdict it replaces when one is corrected", () => {
-		writeLog([flag("9cf2bbd42b4a")]);
+		writeLog([buildFlag("9cf2bbd42b4a")]);
 		run("9cf2bbd42b4a", "right");
 
 		const { stdout } = run("9cf2bbd42b4a", "wrong");
@@ -106,8 +106,8 @@ describe("recording a verdict", () => {
 	});
 
 	it("finds a flag that a rotation moved out of the live log", () => {
-		writeLog([flag("aaaaaaaaaaaa")], previousLogPath(dir));
-		writeLog([flag("bbbbbbbbbbbb")]);
+		writeLog([buildFlag("aaaaaaaaaaaa")], previousLogPath(dir));
+		writeLog([buildFlag("bbbbbbbbbbbb")]);
 
 		expect(run("aaaaaaaaaaaa", "right").status).toBe(0);
 	});
@@ -115,7 +115,7 @@ describe("recording a verdict", () => {
 
 describe("what it refuses", () => {
 	it("refuses a hash no flagged turn carries", () => {
-		writeLog([flag("9cf2bbd42b4a")]);
+		writeLog([buildFlag("9cf2bbd42b4a")]);
 
 		const { status, out } = run("deadbeefcafe", "wrong");
 
@@ -125,7 +125,7 @@ describe("what it refuses", () => {
 	});
 
 	it("refuses a prefix matching more than one flagged turn, giving the count and recording no verdict", () => {
-		writeLog([flag("abcdef000001"), flag("abcdef000002")]);
+		writeLog([buildFlag("abcdef000001"), buildFlag("abcdef000002")]);
 
 		const { status, out } = run("abcdef", "wrong");
 
@@ -135,7 +135,7 @@ describe("what it refuses", () => {
 	});
 
 	it("refuses a prefix too short to identify a turn", () => {
-		writeLog([flag("9cf2bbd42b4a")]);
+		writeLog([buildFlag("9cf2bbd42b4a")]);
 
 		const { status, out } = run("9cf2", "wrong");
 
@@ -144,7 +144,7 @@ describe("what it refuses", () => {
 	});
 
 	it("refuses a verdict outside right and wrong", () => {
-		writeLog([flag("9cf2bbd42b4a")]);
+		writeLog([buildFlag("9cf2bbd42b4a")]);
 
 		const { status, out } = run("9cf2bbd42b4a", "unsure");
 
@@ -169,7 +169,10 @@ describe("--list", () => {
 	it("marks a session that straddles the start line as pre-trial throughout, on limb 1", () => {
 		const earlier = new Date(TRIAL_START_MS - 60_000).toISOString();
 		const later = new Date(TRIAL_START_MS + 60_000).toISOString();
-		writeLog([flag("aaaaaaaaaaaa", earlier), flag("bbbbbbbbbbbb", later)]);
+		writeLog([
+			buildFlag("aaaaaaaaaaaa", earlier),
+			buildFlag("bbbbbbbbbbbb", later),
+		]);
 
 		const { stdout } = run("--list");
 
@@ -184,8 +187,8 @@ describe("--list", () => {
 		const inTrial = new Date(TRIAL_START_MS + 60_000).toISOString();
 		const earlier = new Date(TRIAL_START_MS - 60_000).toISOString();
 		writeLog([
-			{ ...flag("aaaaaaaaaaaa", earlier), session: "older" },
-			{ ...flag("bbbbbbbbbbbb", inTrial), session: "newer" },
+			{ ...buildFlag("aaaaaaaaaaaa", earlier), session: "older" },
+			{ ...buildFlag("bbbbbbbbbbbb", inTrial), session: "newer" },
 		]);
 		run("bbbbbbbbbbbb", "wrong");
 
@@ -199,7 +202,7 @@ describe("--list", () => {
 	// #288
 	it("marks a turn between OUTAGE_START and TRIAL_START as limb 2 evidence", () => {
 		const between = new Date(OUTAGE_START_MS + 60_000).toISOString();
-		writeLog([{ ...flag("cccccccccccc", between), session: "straddler" }]);
+		writeLog([{ ...buildFlag("cccccccccccc", between), session: "straddler" }]);
 
 		const { stdout } = run("--list");
 
@@ -208,7 +211,7 @@ describe("--list", () => {
 
 	it("marks a turn before OUTAGE_START as pre-trial on both limbs", () => {
 		const before = new Date(OUTAGE_START_MS - 60_000).toISOString();
-		writeLog([{ ...flag("dddddddddddd", before), session: "earliest" }]);
+		writeLog([{ ...buildFlag("dddddddddddd", before), session: "earliest" }]);
 
 		const { stdout } = run("--list");
 
@@ -218,7 +221,7 @@ describe("--list", () => {
 	// #670
 	it("marks a turn inside limb 2's billing-wall void as void on limb 2", () => {
 		const at = new Date(OUTAGE_VOID_FROM_MS + 60_000).toISOString();
-		writeLog([{ ...flag("eeeeeeeeeeee", at), session: "walled" }]);
+		writeLog([{ ...buildFlag("eeeeeeeeeeee", at), session: "walled" }]);
 
 		const { stdout } = run("--list");
 
@@ -229,13 +232,16 @@ describe("--list", () => {
 		const lines = [];
 		for (let i = 0; i < LIMB1_SESSIONS; i++) {
 			const at = new Date(TRIAL_START_MS + (i + 1) * 60_000).toISOString();
-			lines.push({ ...flag(`${i}`.padStart(12, "0"), at), session: `s${i}` });
+			lines.push({
+				...buildFlag(`${i}`.padStart(12, "0"), at),
+				session: `s${i}`,
+			});
 		}
 		const pastWindow = new Date(
 			TRIAL_START_MS + (LIMB1_SESSIONS + 1) * 60_000,
 		).toISOString();
 		lines.push({
-			...flag("eeeeeeeeeeee", pastWindow),
+			...buildFlag("eeeeeeeeeeee", pastWindow),
 			session: "s-past-window",
 		});
 		writeLog(lines);

@@ -23,7 +23,7 @@ const {
 
 const CANARY = path.resolve(__dirname, "..", "self-plugin-canary.sh");
 
-const stop = (script: string) => ({
+const buildStop = (script: string) => ({
 	Stop: [{ hooks: [{ type: "command", command: script }] }],
 });
 
@@ -66,48 +66,48 @@ afterEach(() => {
 
 describe("readRunningHooks at the core's own checkout", () => {
 	it("reads the self-plugin's file then the settings' canary, not the plugin render (#2473)", () => {
-		write(core, SELF_PLUGIN_HOOKS, { hooks: stop("self.sh") });
-		write(core, ".claude/settings.json", { hooks: stop("canary.sh") });
-		write(core, "hooks/hooks.json", { hooks: stop("render.sh") });
+		write(core, SELF_PLUGIN_HOOKS, { hooks: buildStop("self.sh") });
+		write(core, ".claude/settings.json", { hooks: buildStop("canary.sh") });
+		write(core, "hooks/hooks.json", { hooks: buildStop("render.sh") });
 		expect(readRunningHooks(core, { core })).toEqual({
-			Stop: [...stop("self.sh").Stop, ...stop("canary.sh").Stop],
+			Stop: [...buildStop("self.sh").Stop, ...buildStop("canary.sh").Stop],
 		});
 	});
 
 	it("reads the settings at the same revision as the self-plugin's file", () => {
 		configuredRepo.instantiate(core, "configured");
-		write(core, SELF_PLUGIN_HOOKS, { hooks: stop("self.sh") });
-		write(core, ".claude/settings.json", { hooks: stop("committed.sh") });
+		write(core, SELF_PLUGIN_HOOKS, { hooks: buildStop("self.sh") });
+		write(core, ".claude/settings.json", { hooks: buildStop("committed.sh") });
 		git(core, "add", "-A");
 		git(core, "commit", "-qm", "first");
-		write(core, ".claude/settings.json", { hooks: stop("disk.sh") });
+		write(core, ".claude/settings.json", { hooks: buildStop("disk.sh") });
 		expect(readRunningHooks(core, { core, rev: "HEAD" })).toEqual({
-			Stop: [...stop("self.sh").Stop, ...stop("committed.sh").Stop],
+			Stop: [...buildStop("self.sh").Stop, ...buildStop("committed.sh").Stop],
 		});
 	});
 
 	it("reads the file at a revision, and the index under an empty revision", () => {
 		configuredRepo.instantiate(core, "configured");
-		write(core, SELF_PLUGIN_HOOKS, { hooks: stop("first.sh") });
+		write(core, SELF_PLUGIN_HOOKS, { hooks: buildStop("first.sh") });
 		git(core, "add", "-A");
 		git(core, "commit", "-qm", "first");
-		write(core, SELF_PLUGIN_HOOKS, { hooks: stop("second.sh") });
+		write(core, SELF_PLUGIN_HOOKS, { hooks: buildStop("second.sh") });
 		git(core, "add", "-A");
 		git(core, "commit", "-qm", "second");
-		write(core, SELF_PLUGIN_HOOKS, { hooks: stop("staged.sh") });
+		write(core, SELF_PLUGIN_HOOKS, { hooks: buildStop("staged.sh") });
 		git(core, "add", "-A");
-		write(core, SELF_PLUGIN_HOOKS, { hooks: stop("disk.sh") });
+		write(core, SELF_PLUGIN_HOOKS, { hooks: buildStop("disk.sh") });
 
 		expect(readRunningHooks(core, { core, rev: "HEAD~1" })).toEqual(
-			stop("first.sh"),
+			buildStop("first.sh"),
 		);
 		expect(readRunningHooks(core, { core, rev: "HEAD" })).toEqual(
-			stop("second.sh"),
+			buildStop("second.sh"),
 		);
 		expect(readRunningHooks(core, { core, rev: "" })).toEqual(
-			stop("staged.sh"),
+			buildStop("staged.sh"),
 		);
-		expect(readRunningHooks(core, { core })).toEqual(stop("disk.sh"));
+		expect(readRunningHooks(core, { core })).toEqual(buildStop("disk.sh"));
 	});
 
 	it("throws naming the file where it is absent, on disk or at a revision", () => {
@@ -135,22 +135,22 @@ describe("readRunningHooks at the core's own checkout", () => {
 
 describe("readRunningHooks at an adopter host", () => {
 	it("merges the host's settings with the plugin's file, settings first", () => {
-		write(host, ".claude/settings.json", { hooks: stop("host.sh") });
-		write(core, "hooks/hooks.json", { hooks: stop("plugin.sh") });
-		write(core, SELF_PLUGIN_HOOKS, { hooks: stop("self.sh") });
+		write(host, ".claude/settings.json", { hooks: buildStop("host.sh") });
+		write(core, "hooks/hooks.json", { hooks: buildStop("plugin.sh") });
+		write(core, SELF_PLUGIN_HOOKS, { hooks: buildStop("self.sh") });
 		expect(readRunningHooks(host, { core })).toEqual({
-			Stop: [...stop("host.sh").Stop, ...stop("plugin.sh").Stop],
+			Stop: [...buildStop("host.sh").Stop, ...buildStop("plugin.sh").Stop],
 		});
 	});
 
 	it("names an absent settings file on stderr, and says nothing under quiet (#2462)", () => {
-		write(core, "hooks/hooks.json", { hooks: stop("plugin.sh") });
+		write(core, "hooks/hooks.json", { hooks: buildStop("plugin.sh") });
 		const written = vi
 			.spyOn(fs, "writeSync")
 			.mockImplementation((_fd, data) => Buffer.byteLength(data as string));
 		try {
 			expect(readRunningHooks(host, { core, quiet: true })).toEqual(
-				stop("plugin.sh"),
+				buildStop("plugin.sh"),
 			);
 			expect(written).not.toHaveBeenCalled();
 			readRunningHooks(host, { core });
@@ -169,7 +169,7 @@ describe("readRunningHooks at an adopter host", () => {
 
 	it("refuses a revision, which no caller reads an adopter at", () => {
 		configuredRepo.instantiate(host, "configured");
-		write(host, ".claude/settings.json", { hooks: stop("host.sh") });
+		write(host, ".claude/settings.json", { hooks: buildStop("host.sh") });
 		git(host, "add", "-A");
 		git(host, "commit", "-qm", "first");
 		expect(() => readRunningHooks(host, { core, rev: "HEAD" })).toThrow(
@@ -188,36 +188,36 @@ describe("readRunningHooks at an adopter host", () => {
 describe("ownHooks, the hooks a repo registers itself (#2442)", () => {
 	it("reads the self-plugin's file then the settings' canary at the core, at a revision too (#2572)", () => {
 		configuredRepo.instantiate(core, "configured");
-		write(core, SELF_PLUGIN_HOOKS, { hooks: stop("committed.sh") });
-		write(core, ".claude/settings.json", { hooks: stop("canary.sh") });
+		write(core, SELF_PLUGIN_HOOKS, { hooks: buildStop("committed.sh") });
+		write(core, ".claude/settings.json", { hooks: buildStop("canary.sh") });
 		git(core, "add", "-A");
 		git(core, "commit", "-qm", "first");
-		write(core, SELF_PLUGIN_HOOKS, { hooks: stop("disk.sh") });
-		write(core, ".claude/settings.json", { hooks: stop("settings.sh") });
+		write(core, SELF_PLUGIN_HOOKS, { hooks: buildStop("disk.sh") });
+		write(core, ".claude/settings.json", { hooks: buildStop("settings.sh") });
 		expect(ownHooksFile(core, { core })).toBe(SELF_PLUGIN_HOOKS);
 		expect(readOwnHooks(core, { core })).toEqual({
-			Stop: [...stop("disk.sh").Stop, ...stop("settings.sh").Stop],
+			Stop: [...buildStop("disk.sh").Stop, ...buildStop("settings.sh").Stop],
 		});
 		expect(readOwnHooks(core, { core, rev: "HEAD" })).toEqual({
-			Stop: [...stop("committed.sh").Stop, ...stop("canary.sh").Stop],
+			Stop: [...buildStop("committed.sh").Stop, ...buildStop("canary.sh").Stop],
 		});
 	});
 
 	it("reads an adopter's settings alone, leaving out the plugin's file", () => {
-		write(host, ".claude/settings.json", { hooks: stop("host.sh") });
-		write(core, "hooks/hooks.json", { hooks: stop("plugin.sh") });
+		write(host, ".claude/settings.json", { hooks: buildStop("host.sh") });
+		write(core, "hooks/hooks.json", { hooks: buildStop("plugin.sh") });
 		expect(ownHooksFile(host, { core })).toBe(".claude/settings.json");
-		expect(readOwnHooks(host, { core })).toEqual(stop("host.sh"));
+		expect(readOwnHooks(host, { core })).toEqual(buildStop("host.sh"));
 	});
 
 	it("reads an adopter's settings at a revision", () => {
 		configuredRepo.instantiate(host, "configured");
-		write(host, ".claude/settings.json", { hooks: stop("committed.sh") });
+		write(host, ".claude/settings.json", { hooks: buildStop("committed.sh") });
 		git(host, "add", "-A");
 		git(host, "commit", "-qm", "first");
-		write(host, ".claude/settings.json", { hooks: stop("disk.sh") });
+		write(host, ".claude/settings.json", { hooks: buildStop("disk.sh") });
 		expect(readOwnHooks(host, { core, rev: "HEAD" })).toEqual(
-			stop("committed.sh"),
+			buildStop("committed.sh"),
 		);
 	});
 
@@ -249,23 +249,23 @@ describe("ownHooks, the hooks a repo registers itself (#2442)", () => {
 	});
 
 	it("names the file each of its hooks is in: the self-plugin's then the settings' at the core (#2572)", () => {
-		write(core, SELF_PLUGIN_HOOKS, { hooks: stop("self.sh") });
-		write(core, ".claude/settings.json", { hooks: stop("canary.sh") });
-		write(host, ".claude/settings.json", { hooks: stop("host.sh") });
+		write(core, SELF_PLUGIN_HOOKS, { hooks: buildStop("self.sh") });
+		write(core, ".claude/settings.json", { hooks: buildStop("canary.sh") });
+		write(host, ".claude/settings.json", { hooks: buildStop("host.sh") });
 		expect(readOwnHookSources(core, { core })).toEqual([
 			{
 				file: path.join(core, SELF_PLUGIN_HOOKS),
-				settings: { hooks: stop("self.sh") },
+				settings: { hooks: buildStop("self.sh") },
 			},
 			{
 				file: path.join(core, ".claude/settings.json"),
-				settings: { hooks: stop("canary.sh") },
+				settings: { hooks: buildStop("canary.sh") },
 			},
 		]);
 		expect(readOwnHookSources(host, { core })).toEqual([
 			{
 				file: path.join(host, ".claude/settings.json"),
-				settings: { hooks: stop("host.sh") },
+				settings: { hooks: buildStop("host.sh") },
 			},
 		]);
 	});
@@ -273,32 +273,32 @@ describe("ownHooks, the hooks a repo registers itself (#2442)", () => {
 
 describe("a materialised core revision (#2445)", () => {
 	it("is the core wherever its tree carries the self-plugin's file, on disk and at a revision", () => {
-		write(host, SELF_PLUGIN_HOOKS, { hooks: stop("self.sh") });
-		write(host, ".claude/settings.json", { hooks: stop("settings.sh") });
+		write(host, SELF_PLUGIN_HOOKS, { hooks: buildStop("self.sh") });
+		write(host, ".claude/settings.json", { hooks: buildStop("settings.sh") });
 		const both = {
-			Stop: [...stop("self.sh").Stop, ...stop("settings.sh").Stop],
+			Stop: [...buildStop("self.sh").Stop, ...buildStop("settings.sh").Stop],
 		};
 		expect(ownHooksFile(host, { core })).toBe(SELF_PLUGIN_HOOKS);
 		expect(readOwnHooks(host, { core })).toEqual(both);
 		configuredRepo.instantiate(host, "configured");
 		git(host, "add", "-A");
 		git(host, "commit", "-qm", "first");
-		write(host, SELF_PLUGIN_HOOKS, { hooks: stop("on-disk.sh") });
+		write(host, SELF_PLUGIN_HOOKS, { hooks: buildStop("on-disk.sh") });
 		expect(readOwnHooks(host, { core, rev: "HEAD" })).toEqual(both);
 		expect(readRunningHooks(host, { core, rev: "HEAD" })).toEqual(both);
 	});
 
 	it("is an adopter at a revision that does not carry the file, though the disk does", () => {
 		configuredRepo.instantiate(host, "configured");
-		write(host, ".claude/settings.json", { hooks: stop("settings.sh") });
+		write(host, ".claude/settings.json", { hooks: buildStop("settings.sh") });
 		git(host, "add", "-A");
 		git(host, "commit", "-qm", "first");
-		write(host, SELF_PLUGIN_HOOKS, { hooks: stop("self.sh") });
+		write(host, SELF_PLUGIN_HOOKS, { hooks: buildStop("self.sh") });
 		expect(ownHooksFile(host, { core, rev: "HEAD" })).toBe(
 			".claude/settings.json",
 		);
 		expect(readOwnHooks(host, { core, rev: "HEAD" })).toEqual(
-			stop("settings.sh"),
+			buildStop("settings.sh"),
 		);
 	});
 
@@ -311,7 +311,7 @@ describe("a materialised core revision (#2445)", () => {
 
 	it("throws on a revision git cannot show, never reading it as an adopter", () => {
 		configuredRepo.instantiate(host, "configured");
-		write(host, ".claude/settings.json", { hooks: stop("settings.sh") });
+		write(host, ".claude/settings.json", { hooks: buildStop("settings.sh") });
 		git(host, "add", "-A");
 		git(host, "commit", "-qm", "first");
 		expect(() => readOwnHooks(host, { core, rev: "no-such-rev" })).toThrow(
@@ -322,23 +322,23 @@ describe("a materialised core revision (#2445)", () => {
 
 describe("readHostHookSources, the files registering a host's hooks (#2444)", () => {
 	it("answers the self-plugin's file then the settings at the core, never the plugin's (#2473)", () => {
-		write(core, SELF_PLUGIN_HOOKS, { hooks: stop("self.sh") });
-		write(core, ".claude/settings.json", { hooks: stop("canary.sh") });
-		write(core, "hooks/hooks.json", { hooks: stop("plugin.sh") });
+		write(core, SELF_PLUGIN_HOOKS, { hooks: buildStop("self.sh") });
+		write(core, ".claude/settings.json", { hooks: buildStop("canary.sh") });
+		write(core, "hooks/hooks.json", { hooks: buildStop("plugin.sh") });
 		expect(readHostHookSources(core, { core })).toEqual([
 			{
 				file: path.join(core, SELF_PLUGIN_HOOKS),
-				settings: { hooks: stop("self.sh") },
+				settings: { hooks: buildStop("self.sh") },
 			},
 			{
 				file: path.join(core, ".claude", "settings.json"),
-				settings: { hooks: stop("canary.sh") },
+				settings: { hooks: buildStop("canary.sh") },
 			},
 		]);
 	});
 
 	it("answers an absent settings file at the core as registering nothing", () => {
-		write(core, SELF_PLUGIN_HOOKS, { hooks: stop("self.sh") });
+		write(core, SELF_PLUGIN_HOOKS, { hooks: buildStop("self.sh") });
 		expect(readHostHookSources(core, { core })[1]).toEqual({
 			file: path.join(core, ".claude", "settings.json"),
 			settings: null,
@@ -346,16 +346,16 @@ describe("readHostHookSources, the files registering a host's hooks (#2444)", ()
 	});
 
 	it("answers an adopter's settings, then the plugin's hooks file", () => {
-		write(host, ".claude/settings.json", { hooks: stop("host.sh") });
-		write(core, "hooks/hooks.json", { hooks: stop("plugin.sh") });
+		write(host, ".claude/settings.json", { hooks: buildStop("host.sh") });
+		write(core, "hooks/hooks.json", { hooks: buildStop("plugin.sh") });
 		expect(readHostHookSources(host, { core })).toEqual([
 			{
 				file: path.join(host, ".claude", "settings.json"),
-				settings: { hooks: stop("host.sh") },
+				settings: { hooks: buildStop("host.sh") },
 			},
 			{
 				file: path.join(core, "hooks", "hooks.json"),
-				settings: { hooks: stop("plugin.sh") },
+				settings: { hooks: buildStop("plugin.sh") },
 			},
 		]);
 	});

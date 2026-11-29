@@ -16,7 +16,7 @@ import {
 
 const LIB = path.join(__dirname, "precommit-gate.sh");
 
-const run = (status: number, stdout: string, stderr = "") => ({
+const buildRun = (status: number, stdout: string, stderr = "") => ({
 	status,
 	stdout,
 	stderr,
@@ -24,7 +24,7 @@ const run = (status: number, stdout: string, stderr = "") => ({
 
 describe("the direction verdict", () => {
 	it("passes where every fault is inherited, saying the sweeps still fail on them", () => {
-		const v = directionVerdict("doc-map", "mantahostels#1688", run(0, ""));
+		const v = directionVerdict("doc-map", "mantahostels#1688", buildRun(0, ""));
 		expect(v.pass).toBe(true);
 		expect(v.text).toBe(
 			"pre-commit: every FAIL finding the doc-map check reported above is already in HEAD, so this commit did not cause one — passing (mantahostels#1688).\n" +
@@ -36,7 +36,7 @@ describe("the direction verdict", () => {
 		const v = directionVerdict(
 			"doc-map",
 			"#1",
-			run(1, "dead: a.md\ndead: b.md\n"),
+			buildRun(1, "dead: a.md\ndead: b.md\n"),
 		);
 		expect(v.pass).toBe(false);
 		expect(v.text).toBe(
@@ -45,7 +45,7 @@ describe("the direction verdict", () => {
 	});
 
 	it("fails closed on a clean 1 that names nothing, never reading it as a pass", () => {
-		const v = directionVerdict("doc-map", "#1", run(1, ""));
+		const v = directionVerdict("doc-map", "#1", buildRun(1, ""));
 		expect(v.pass).toBe(false);
 		expect(v.text).toBe(
 			"pre-commit: could not tell inherited doc-map faults from new ones — refusing.\n",
@@ -56,7 +56,7 @@ describe("the direction verdict", () => {
 		const v = directionVerdict(
 			"doc-map",
 			"#1",
-			run(2, "envelope unreadable\n"),
+			buildRun(2, "envelope unreadable\n"),
 		);
 		expect(v.pass).toBe(false);
 		expect(v.text).toBe(
@@ -68,12 +68,14 @@ describe("the direction verdict", () => {
 		const diag =
 			"\npre-commit: the doc-map comparison also wrote to stderr — diagnostics, not findings:\n  | one\n  | two\n";
 		expect(
-			directionVerdict("doc-map", "#1", run(0, "", "one\ntwo\n")).text.endsWith(
-				diag,
-			),
+			directionVerdict(
+				"doc-map",
+				"#1",
+				buildRun(0, "", "one\ntwo\n"),
+			).text.endsWith(diag),
 		).toBe(true);
 		expect(
-			directionVerdict("doc-map", "#1", run(1, "", "one\ntwo\n")).text,
+			directionVerdict("doc-map", "#1", buildRun(1, "", "one\ntwo\n")).text,
 		).toContain(diag);
 	});
 });

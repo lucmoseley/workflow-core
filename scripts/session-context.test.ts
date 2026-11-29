@@ -33,7 +33,7 @@ function writeTranscript(cfg: string, sid: string, ...lines: unknown[]) {
 	);
 }
 
-const turn = (ctx: number, extra: Record<string, unknown> = {}) => ({
+const buildTurn = (ctx: number, extra: Record<string, unknown> = {}) => ({
 	type: "assistant",
 	timestamp: "2026-08-22T04:00:00.000Z",
 	message: {
@@ -60,7 +60,7 @@ const run = (cfg: string, args: string[] = []) =>
 describe("session-context", () => {
 	it("reports the standing context of the last assistant turn", () => {
 		const cfg = configDir();
-		writeTranscript(cfg, SID, turn(50_000), turn(120_000));
+		writeTranscript(cfg, SID, buildTurn(50_000), buildTurn(120_000));
 		const r = run(cfg);
 		expect(r.status).toBe(0);
 		expect(r.stdout).toMatch(/120,000 tokens/);
@@ -71,15 +71,15 @@ describe("session-context", () => {
 		writeTranscript(
 			cfg,
 			SID,
-			turn(120_000),
-			turn(400_000, { isSidechain: true }),
+			buildTurn(120_000),
+			buildTurn(400_000, { isSidechain: true }),
 		);
 		expect(run(cfg).stdout).toMatch(/120,000 tokens/);
 	});
 
 	it("skips a malformed line rather than dying on it", () => {
 		const cfg = configDir();
-		writeTranscript(cfg, SID, turn(120_000), "{not json", "");
+		writeTranscript(cfg, SID, buildTurn(120_000), "{not json", "");
 		const r = run(cfg);
 		expect(r.status).toBe(0);
 		expect(r.stdout).toMatch(/120,000 tokens/);
@@ -87,7 +87,7 @@ describe("session-context", () => {
 
 	it("calls a bundle under the cap safe to extend", () => {
 		const cfg = configDir();
-		writeTranscript(cfg, SID, turn(120_000));
+		writeTranscript(cfg, SID, buildTurn(120_000));
 		const out = run(cfg).stdout;
 		expect(out).toMatch(/UNDER/);
 		expect(out).not.toMatch(/OVER/);
@@ -95,7 +95,7 @@ describe("session-context", () => {
 
 	it("tells a bundle over the cap to stop at this member boundary", () => {
 		const cfg = configDir();
-		writeTranscript(cfg, SID, turn(260_000));
+		writeTranscript(cfg, SID, buildTurn(260_000));
 		const r = run(cfg);
 		expect(r.status).toBe(0);
 		expect(r.stdout).toMatch(/OVER/);
@@ -104,15 +104,15 @@ describe("session-context", () => {
 
 	it("takes a cap override", () => {
 		const cfg = configDir();
-		writeTranscript(cfg, SID, turn(120_000));
+		writeTranscript(cfg, SID, buildTurn(120_000));
 		expect(run(cfg, ["--cap", "100000"]).stdout).toMatch(/OVER/);
 	});
 
 	it("reads the session named in argv over the one in the environment", () => {
 		const cfg = configDir();
 		const other = "99999999-8888-7777-6666-555555555555";
-		writeTranscript(cfg, SID, turn(120_000));
-		writeTranscript(cfg, other, turn(310_000));
+		writeTranscript(cfg, SID, buildTurn(120_000));
+		writeTranscript(cfg, other, buildTurn(310_000));
 		expect(run(cfg, [other]).stdout).toMatch(/310,000 tokens/);
 	});
 
@@ -147,7 +147,7 @@ describe("session-context", () => {
 
 	it("carries the verdict in --json", () => {
 		const cfg = configDir();
-		writeTranscript(cfg, SID, turn(260_000));
+		writeTranscript(cfg, SID, buildTurn(260_000));
 		const j = JSON.parse(run(cfg, ["--json"]).stdout);
 		expect(j).toMatchObject({ tokens: 260_000, cap: 200_000, overCap: true });
 	});

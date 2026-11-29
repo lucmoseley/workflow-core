@@ -47,8 +47,11 @@ function fake(world: World) {
 	return { ports, marks };
 }
 
-const at = (id: string, cwd = ROOT): LiveSession => ({ sessionId: id, cwd });
-const canaryAt = (v: string) => ({ [CANARY]: v, [WRITER]: v });
+const buildAt = (id: string, cwd = ROOT): LiveSession => ({
+	sessionId: id,
+	cwd,
+});
+const buildCanaryAt = (v: string) => ({ [CANARY]: v, [WRITER]: v });
 
 function remark(
 	world: World,
@@ -67,7 +70,7 @@ describe("remarkAroundMove", () => {
 	it("moves without listing a session where the move changes none of the canary's files", () => {
 		const { out, moved } = remark(
 			{
-				revs: { a: canaryAt("1"), b: canaryAt("2") },
+				revs: { a: buildCanaryAt("1"), b: buildCanaryAt("2") },
 				listings: [{ why: "never read" }],
 				passes: () => true,
 			},
@@ -79,8 +82,8 @@ describe("remarkAroundMove", () => {
 
 	it("re-marks each vouched session with the target's writer before moving", () => {
 		const { out, moved, marks } = remark({
-			revs: { a: canaryAt("1"), b: canaryAt("2") },
-			listings: [[at("s1")]],
+			revs: { a: buildCanaryAt("1"), b: buildCanaryAt("2") },
+			listings: [[buildAt("s1")]],
 			passes: (dir, _id, markedBy) =>
 				dir === ROOT || markedBy.includes(SCRATCH),
 		});
@@ -91,8 +94,8 @@ describe("remarkAroundMove", () => {
 
 	it("does not move where the target's canary still refuses a re-marked session", () => {
 		const { out, moved } = remark({
-			revs: { a: canaryAt("1"), b: canaryAt("2") },
-			listings: [[at("s1")]],
+			revs: { a: buildCanaryAt("1"), b: buildCanaryAt("2") },
+			listings: [[buildAt("s1")]],
 			passes: (dir) => dir === ROOT,
 		});
 		expect(moved).toBe(false);
@@ -112,8 +115,8 @@ describe("remarkAroundMove", () => {
 
 	it("gives no marker to a session the current canary already refuses", () => {
 		const { moved, marks } = remark({
-			revs: { a: canaryAt("1"), b: canaryAt("2") },
-			listings: [[at("s1")]],
+			revs: { a: buildCanaryAt("1"), b: buildCanaryAt("2") },
+			listings: [[buildAt("s1")]],
 			passes: () => false,
 		});
 		expect(moved).toBe(true);
@@ -122,8 +125,8 @@ describe("remarkAroundMove", () => {
 
 	it("ignores a session working outside the repository's worktrees", () => {
 		const { marks } = remark({
-			revs: { a: canaryAt("1"), b: canaryAt("2") },
-			listings: [[at("s1", "/elsewhere")]],
+			revs: { a: buildCanaryAt("1"), b: buildCanaryAt("2") },
+			listings: [[buildAt("s1", "/elsewhere")]],
 			passes: () => true,
 		});
 		expect(marks).toEqual({});
@@ -131,7 +134,7 @@ describe("remarkAroundMove", () => {
 
 	it("does not move where the live sessions cannot be listed", () => {
 		const { out, moved } = remark({
-			revs: { a: canaryAt("1"), b: canaryAt("2") },
+			revs: { a: buildCanaryAt("1"), b: buildCanaryAt("2") },
 			listings: [{ why: "the oracle is down" }],
 			passes: () => true,
 		});
@@ -145,8 +148,8 @@ describe("remarkAroundMove", () => {
 	it("does not move a canary that sources a file in a form the re-mark cannot follow", () => {
 		const { out, moved } = remark({
 			revs: {
-				a: canaryAt("1"),
-				b: { ...canaryAt("2"), [CANARY]: 'source "$(dirname x)/y.sh"\n' },
+				a: buildCanaryAt("1"),
+				b: { ...buildCanaryAt("2"), [CANARY]: 'source "$(dirname x)/y.sh"\n' },
 			},
 			listings: [[]],
 			passes: () => true,
@@ -157,8 +160,8 @@ describe("remarkAroundMove", () => {
 
 	it("after the move, re-marks a latecomer the old canary passed and the new one refuses", () => {
 		const { out, marks } = remark({
-			revs: { a: canaryAt("1"), b: canaryAt("2") },
-			listings: [[], [at("late")]],
+			revs: { a: buildCanaryAt("1"), b: buildCanaryAt("2") },
+			listings: [[], [buildAt("late")]],
 			passes: (dir, _id, markedBy) =>
 				dir === SCRATCH || markedBy.includes(ROOT),
 		});
@@ -168,8 +171,8 @@ describe("remarkAroundMove", () => {
 
 	it("names a latecomer still refused after its re-mark", () => {
 		const { out } = remark({
-			revs: { a: canaryAt("1"), b: canaryAt("2") },
-			listings: [[], [at("late")]],
+			revs: { a: buildCanaryAt("1"), b: buildCanaryAt("2") },
+			listings: [[], [buildAt("late")]],
 			passes: (dir) => dir === SCRATCH,
 		});
 		expect(out).toEqual({

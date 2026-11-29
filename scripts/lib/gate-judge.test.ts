@@ -73,12 +73,16 @@ function launch(
 	return judgedBasisFaults(body, { boundMs: LAUNCHED_BOUND_MS, ...opts, env });
 }
 
-const reading = (
+const buildReading = (
 	waits: Record<string, unknown>[] = [],
 	bases: Record<string, unknown>[] = [],
 ) => ({ reading: { waits, bases } });
 
-const wait = (sentence: string, window: string, basisNamesWindow = false) => ({
+const buildWait = (
+	sentence: string,
+	window: string,
+	basisNamesWindow = false,
+) => ({
 	sentence,
 	on: "data",
 	window,
@@ -86,13 +90,13 @@ const wait = (sentence: string, window: string, basisNamesWindow = false) => ({
 });
 
 const WAIT = "Re-measure once those records hold 500 ticks.";
-const NOTHING = reading();
+const NOTHING = buildReading();
 
 describe("a judged wait", () => {
 	it("in a body with no basis is a missing-basis fault, marked as the model's, through the real launcher", () => {
 		const r = launch(
 			`Build it.\n\n${WAIT}\n`,
-			reading([wait(WAIT, "500 ticks")]),
+			buildReading([buildWait(WAIT, "500 ticks")]),
 		);
 		expect(r.faults).toEqual([
 			{ kind: "no-basis", text: WAIT, by: "model", on: "data" },
@@ -107,8 +111,8 @@ describe("a judged wait", () => {
 		const body = `${WAIT}\n\n**Gate basis:** 12 ticks an hour (#7), so 90 ticks a shift.\n`;
 		const r = judge(
 			body,
-			reading(
-				[wait(WAIT, "500 ticks")],
+			buildReading(
+				[buildWait(WAIT, "500 ticks")],
 				[
 					{
 						basis: "12 ticks an hour (#7), so 90 ticks a shift.",
@@ -126,8 +130,8 @@ describe("a judged wait", () => {
 		const body = `${WAIT}\n\n**Gate basis:** 500 ticks is two shifts at the 250 a shift #7 measured.\n`;
 		const r = judge(
 			body,
-			reading(
-				[wait(WAIT, "500 ticks", true)],
+			buildReading(
+				[buildWait(WAIT, "500 ticks", true)],
 				[
 					{
 						basis: "500 ticks is two shifts at the 250 a shift #7 measured.",
@@ -145,7 +149,10 @@ describe("a judged basis", () => {
 	const judged = (basis: string, cls: string, own?: number) =>
 		judge(
 			body(basis),
-			reading([wait(WAIT, "500 ticks", true)], [{ basis, class: cls }]),
+			buildReading(
+				[buildWait(WAIT, "500 ticks", true)],
+				[{ basis, class: cls }],
+			),
 			{ own },
 		).faults;
 
@@ -180,8 +187,8 @@ describe("a judged basis", () => {
 		const basis = "the ticket asks for 500 ticks.";
 		const r = judge(
 			body(basis),
-			reading(
-				[wait(WAIT, "500 ticks", true)],
+			buildReading(
+				[buildWait(WAIT, "500 ticks", true)],
 				[{ basis: "**Gate basis:** the ticket asks", class: "restated" }],
 			),
 		);
@@ -212,7 +219,7 @@ describe("a quote the body does not hold as its own words is dropped", () => {
 			"A session may write `500 ticks` and see the gate refuse it.",
 		],
 	])("drops %s", (_, body, quote) => {
-		const r = judge(body, reading([wait(quote, "500 ticks")]));
+		const r = judge(body, buildReading([buildWait(quote, "500 ticks")]));
 		expect(r.faults).toEqual([]);
 		expect(r.dropped).toBe(1);
 		expect(r.fallback).toBeNull();
@@ -220,7 +227,10 @@ describe("a quote the body does not hold as its own words is dropped", () => {
 
 	it("keeps a sentence that only ends on a code span", () => {
 		const sentence = "Re-measure once 500 ticks are in `ticks.jsonl`";
-		const r = judge(`${sentence}\n`, reading([wait(sentence, "500 ticks")]));
+		const r = judge(
+			`${sentence}\n`,
+			buildReading([buildWait(sentence, "500 ticks")]),
+		);
 		expect(r.faults).toEqual([
 			{ kind: "no-basis", text: sentence, by: "model", on: "data" },
 		]);
@@ -230,8 +240,8 @@ describe("a quote the body does not hold as its own words is dropped", () => {
 	it("drops a basis quote two basis lines hold", () => {
 		const r = judge(
 			`${WAIT}\n\n**Gate basis:** the ticket asks for 500 ticks.\n\n**Gate basis:** the ticket asks for 500 ticks, twice over.\n`,
-			reading(
-				[wait(WAIT, "500 ticks", true)],
+			buildReading(
+				[buildWait(WAIT, "500 ticks", true)],
 				[{ basis: "the ticket asks", class: "restated" }],
 			),
 		);
@@ -242,8 +252,8 @@ describe("a quote the body does not hold as its own words is dropped", () => {
 	it("drops a basis quote no live basis line holds", () => {
 		const r = judge(
 			`${WAIT}\n\n**Gate basis:** 250 ticks a shift (#7), so 500 is two shifts.\n`,
-			reading(
-				[wait(WAIT, "500 ticks", true)],
+			buildReading(
+				[buildWait(WAIT, "500 ticks", true)],
 				[{ basis: "a round figure", class: "asserted" }],
 			),
 		);
@@ -264,7 +274,10 @@ describe("the patterns stay the floor", () => {
 	});
 
 	it("a wait both readings find is raised once, as the patterns'", () => {
-		const r = judge(PatternWait, reading([wait(PatternWait, "a week")]));
+		const r = judge(
+			PatternWait,
+			buildReading([buildWait(PatternWait, "a week")]),
+		);
 		expect(r.faults).toEqual([
 			{ kind: "no-basis", text: "a week after", by: "patterns" },
 		]);
@@ -273,7 +286,7 @@ describe("the patterns stay the floor", () => {
 	it("carries the model's faults beside the patterns'", () => {
 		const r = judge(
 			`${PatternWait}\n\n${WAIT}\n`,
-			reading([wait(WAIT, "500 ticks")]),
+			buildReading([buildWait(WAIT, "500 ticks")]),
 		);
 		expect(r.faults).toEqual([
 			{ kind: "no-basis", text: "a week after", by: "patterns" },
@@ -341,7 +354,7 @@ describe("a failed call leaves the pattern faults alone, with a reason", () => {
 	it("a launch that would not bill the subscription, launching nothing", () => {
 		const r = launch(
 			Body,
-			reading([wait(WAIT, "500 ticks")]),
+			buildReading([buildWait(WAIT, "500 ticks")]),
 			{},
 			{ ANTHROPIC_API_KEY: "k" },
 		);
@@ -359,7 +372,7 @@ describe("an edit", () => {
 	it("that leaves a judged wait untouched raises nothing for it", () => {
 		const r = judge(
 			`Some new context.\n\n${WAIT}\n`,
-			reading([wait(WAIT, "500 ticks")]),
+			buildReading([buildWait(WAIT, "500 ticks")]),
 			{
 				before: Old,
 			},
@@ -371,7 +384,7 @@ describe("an edit", () => {
 		const rewritten = "Re-measure once those records hold 900 ticks.";
 		const r = judge(
 			`Some context.\n\n${rewritten}\n`,
-			reading([wait(rewritten, "900 ticks")]),
+			buildReading([buildWait(rewritten, "900 ticks")]),
 			{ before: Old },
 		);
 		expect(r.faults).toEqual([
@@ -384,7 +397,7 @@ describe("an edit", () => {
 		const rewritten = "Hold the release until those records hold 500 ticks.";
 		const r = judge(
 			`${rewritten}\n\n${basis}\n`,
-			reading([wait(rewritten, "500 ticks")]),
+			buildReading([buildWait(rewritten, "500 ticks")]),
 			{ before: `${WAIT}\n\n${basis}\n` },
 		);
 		expect(r.faults).toEqual([
@@ -393,7 +406,7 @@ describe("an edit", () => {
 	});
 
 	it("that brings a wait out of a fence raises it", () => {
-		const r = judge(`${WAIT}\n`, reading([wait(WAIT, "500 ticks")]), {
+		const r = judge(`${WAIT}\n`, buildReading([buildWait(WAIT, "500 ticks")]), {
 			before: `\`\`\`\n${WAIT}\n\`\`\`\n`,
 		});
 		expect(r.faults).toEqual(model);
@@ -402,7 +415,10 @@ describe("an edit", () => {
 	it("that rewrites a basis raises it, and holds one left as it was", () => {
 		const before = `${WAIT}\n\n**Gate basis:** the ticket asks for 500 ticks.\n`;
 		const cls = (basis: string) =>
-			reading([wait(WAIT, "500 ticks", true)], [{ basis, class: "restated" }]);
+			buildReading(
+				[buildWait(WAIT, "500 ticks", true)],
+				[{ basis, class: "restated" }],
+			);
 		expect(
 			judge(`Edited.\n\n${before}`, cls("the ticket asks for 500 ticks."), {
 				before,
@@ -427,8 +443,8 @@ describe("an edit", () => {
 		const after = `**Gated until:** 2026-11-27\n${basis}\n\n${WAIT}\n`;
 		const r = judge(
 			after,
-			reading(
-				[wait(WAIT, "500 ticks", true)],
+			buildReading(
+				[buildWait(WAIT, "500 ticks", true)],
 				[{ basis: "500 ticks, the count #7 set.", class: "asserted" }],
 			),
 			{ before },
@@ -452,9 +468,9 @@ describe("an edit", () => {
 	});
 
 	it("with no body before it is judged whole", () => {
-		expect(judge(Old, reading([wait(WAIT, "500 ticks")])).faults).toEqual(
-			model,
-		);
+		expect(
+			judge(Old, buildReading([buildWait(WAIT, "500 ticks")])).faults,
+		).toEqual(model);
 	});
 });
 
@@ -467,7 +483,7 @@ describe("the edit rule, one for both readings (#5080)", () => {
 	it("refuses deleting the basis under an old wait, as a create would", () => {
 		const modelled = judge(
 			`${Modelled}\n`,
-			reading([wait(Modelled, "a week")]),
+			buildReading([buildWait(Modelled, "a week")]),
 			{ before: `${Modelled}\n\n${Derived}\n` },
 		);
 		expect(modelled.faults).toEqual([
@@ -483,8 +499,8 @@ describe("the edit rule, one for both readings (#5080)", () => {
 		expect(
 			judge(
 				`${WAIT}\n\n**Gate basis:** ${unnamed}\n`,
-				reading(
-					[wait(WAIT, "500 ticks")],
+				buildReading(
+					[buildWait(WAIT, "500 ticks")],
 					[{ basis: unnamed, class: "derived" }],
 				),
 				{ before: `${WAIT}\n` },
@@ -607,7 +623,7 @@ describe("a write route's reading", () => {
 		"carry no warrant",
 	];
 
-	const Found = reading([wait(WAIT, "500 ticks")]);
+	const Found = buildReading([buildWait(WAIT, "500 ticks")]);
 	it("gives a model fault, a pattern fault, an override and a fallback text the review can count apart", () => {
 		const model = write(`${WAIT}\n`, Found).refusal ?? "";
 		const pattern = write(`${Gate}\n`, NOTHING).refusal ?? "";
@@ -648,8 +664,8 @@ describe("a write route's reading", () => {
 	it("refuses a basis the model reads as asserted, naming question 2", () => {
 		const r = write(
 			`${WAIT}\n**Gate basis:** 500 ticks is plenty\n`,
-			reading(
-				[wait(WAIT, "500 ticks", true)],
+			buildReading(
+				[buildWait(WAIT, "500 ticks", true)],
 				[{ basis: "500 ticks is plenty", class: "asserted" }],
 			),
 		);
@@ -709,7 +725,7 @@ describe("a write route's reading", () => {
 	});
 
 	it("falls back without a call where too little of the bound is left", () => {
-		const r = write(`${WAIT}\n`, reading([wait(WAIT, "500 ticks")]), {
+		const r = write(`${WAIT}\n`, buildReading([buildWait(WAIT, "500 ticks")]), {
 			leftMs: 1000,
 		});
 		expect(r.advice).toContain(
@@ -720,7 +736,9 @@ describe("a write route's reading", () => {
 
 	it("appends one record a call to the log", () => {
 		fs.rmSync(callLogPath(), { force: true });
-		write(`${WAIT}\n`, reading([wait(WAIT, "500 ticks")]), { own: 12 });
+		write(`${WAIT}\n`, buildReading([buildWait(WAIT, "500 ticks")]), {
+			own: 12,
+		});
 		write(`${WAIT}\n`, { exit: 3 });
 		write(`${WAIT}\n${OVERRIDE_LINE}\n`, Found);
 		expect(readJsonl(callLogPath())?.rows).toEqual([
@@ -752,7 +770,7 @@ describe("a write route's reading", () => {
 	it("reads the body with the judge switched off outside a test worker", () => {
 		const r = write(
 			`${WAIT}\n`,
-			reading([wait(WAIT, "500 ticks")]),
+			buildReading([buildWait(WAIT, "500 ticks")]),
 			{},
 			{ WFC_GATE_JUDGE: "off", VITEST_WORKER_ID: "" },
 		);

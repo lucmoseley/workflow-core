@@ -75,7 +75,7 @@ function repo(
 	return dir;
 }
 
-const row = (id: string, more: Partial<StubRow> = {}): StubRow => ({
+const buildRow = (id: string, more: Partial<StubRow> = {}): StubRow => ({
 	id,
 	lander: "batch",
 	arm: { always: true },
@@ -150,13 +150,13 @@ async function run(
 
 describe("arming", () => {
 	it("runs an always row on any commit", async () => {
-		expect((await run([row("a")])).ran).toEqual(["a"]);
+		expect((await run([buildRow("a")])).ran).toEqual(["a"]);
 	});
 
 	it("runs a pattern row only where a staged path matches", async () => {
 		const rows = [
-			row("docs", { arm: { pattern: /^docs\// } }),
-			row("app", { arm: { pattern: /^app\// } }),
+			buildRow("docs", { arm: { pattern: /^docs\// } }),
+			buildRow("app", { arm: { pattern: /^app\// } }),
 		];
 		const dir = repo({}, { "docs/a.md": "a\n" });
 		expect((await run(rows, { dir })).ran).toEqual(["docs"]);
@@ -165,14 +165,14 @@ describe("arming", () => {
 	it("arms on a rename's old path, as staged_names' --no-renames does (#1483)", async () => {
 		const dir = repo({ "docs/a.md": "a\n" }, {});
 		execFileSync("git", ["mv", "docs/a.md", "b.md"], { cwd: dir });
-		const r = await run([row("docs", { arm: { pattern: /^docs\// } })], {
+		const r = await run([buildRow("docs", { arm: { pattern: /^docs\// } })], {
 			dir,
 		});
 		expect(r.ran).toEqual(["docs"]);
 	});
 
 	it("runs a computed row where a member of its list is staged, and not otherwise", async () => {
-		const rows = [row("pool", { arm: { computed: "pool" } })];
+		const rows = [buildRow("pool", { arm: { computed: "pool" } })];
 		const dir = repo({}, { "CLAUDE.md": "x\n" });
 		expect(
 			(await run(rows, { dir, computed: { pool: ["CLAUDE.md"] } })).ran,
@@ -184,7 +184,7 @@ describe("arming", () => {
 
 	it("runs a pattern row on its computed list too, where no path matches the pattern", async () => {
 		const rows = [
-			row("budget", { arm: { pattern: /^docs\//, computed: "pool" } }),
+			buildRow("budget", { arm: { pattern: /^docs\//, computed: "pool" } }),
 		];
 		const dir = repo({}, { "STYLE.md": "x\n" });
 		expect(
@@ -197,7 +197,7 @@ describe("arming", () => {
 
 	it("refuses as the row's BROKEN where its computed list cannot be read, so no row arms on a guess", async () => {
 		const r = await run(
-			[row("lister", { arm: { computed: "gone" } }), row("after")],
+			[buildRow("lister", { arm: { computed: "gone" } }), buildRow("after")],
 			{ computed: { gone: new Error("the lister is gone") } },
 		);
 		expect(r.exit).toBe(2);
@@ -210,8 +210,8 @@ describe("arming", () => {
 	it("goes on past a warn row whose computed list cannot be read, naming it", async () => {
 		const r = await run(
 			[
-				row("lister", { arm: { computed: "gone" }, policy: "warn" }),
-				row("after"),
+				buildRow("lister", { arm: { computed: "gone" }, policy: "warn" }),
+				buildRow("after"),
 			],
 			{ computed: { gone: new Error("the lister is gone") } },
 		);
@@ -223,7 +223,7 @@ describe("arming", () => {
 	});
 
 	it("narrows a live row to added or modified paths still on disk, as armed_live does", async () => {
-		const live = [row("wf", { arm: { pattern: /^wf\//, live: true } })];
+		const live = [buildRow("wf", { arm: { pattern: /^wf\//, live: true } })];
 		const added = repo({}, { "wf/a.yml": "a\n" });
 		expect((await run(live, { dir: added })).ran).toEqual(["wf"]);
 
@@ -238,7 +238,7 @@ describe("arming", () => {
 	it("leaves workflow-permissions unarmed where a commit deletes the last workflow", async () => {
 		const gate = GATES.find((g) => g.id === "workflow-permissions");
 		expect(gate).toBeDefined();
-		const rows = [row("workflow-permissions", { arm: gate?.arm as Arm })];
+		const rows = [buildRow("workflow-permissions", { arm: gate?.arm as Arm })];
 		const wf = ".github/workflows/ci.yml";
 		const deleted = repo({ [wf]: "on: push\n" }, { [wf]: null });
 		expect((await run(rows, { dir: deleted })).ran).toEqual([]);
@@ -251,7 +251,7 @@ describe("arming", () => {
 
 describe("order and output", () => {
 	it("runs rows in registry order, each one's output written as it finishes", async () => {
-		const r = await run([row("one"), row("two"), row("three")]);
+		const r = await run([buildRow("one"), buildRow("two"), buildRow("three")]);
 		expect(r.ran).toEqual(["one", "two", "three"]);
 		expect(r.out).toBe("one out\ntwo out\nthree out\n");
 		expect(r.err).toBe("one err\ntwo err\nthree err\n");
@@ -259,9 +259,9 @@ describe("order and output", () => {
 
 	it("stops at the first gating red, running nothing after it", async () => {
 		const r = await run([
-			row("one"),
-			row("red", { result: { exit: 1, stderr: "FAIL: 1 finding(s)\n" } }),
-			row("after"),
+			buildRow("one"),
+			buildRow("red", { result: { exit: 1, stderr: "FAIL: 1 finding(s)\n" } }),
+			buildRow("after"),
 		]);
 		expect(r.exit).toBe(1);
 		expect(r.ran).toEqual(["one", "red"]);
@@ -269,7 +269,7 @@ describe("order and output", () => {
 	});
 
 	it("passes when every armed row passes", async () => {
-		expect((await run([row("one"), row("two")])).exit).toBe(0);
+		expect((await run([buildRow("one"), buildRow("two")])).exit).toBe(0);
 	});
 });
 
@@ -280,7 +280,10 @@ describe("the exit alphabet", () => {
 		[7, "a program's own code"],
 		[130, "128 + SIGINT"],
 	])("exits %i on a row exiting it (%s)", async (code) => {
-		const r = await run([row("red", { result: { exit: code } }), row("x")]);
+		const r = await run([
+			buildRow("red", { result: { exit: code } }),
+			buildRow("x"),
+		]);
 		expect(r.exit).toBe(code);
 		expect(r.ran).toEqual(["red"]);
 	});
@@ -288,7 +291,7 @@ describe("the exit alphabet", () => {
 
 describe("a caught signal (#5188)", () => {
 	it("lets the row it lands in finish, writing its output, and runs no row after", async () => {
-		const r = await run([row("one"), row("hit"), row("after")], {
+		const r = await run([buildRow("one"), buildRow("hit"), buildRow("after")], {
 			signalIn: "hit",
 		});
 		expect(r.exit).toBe(128 + 15);
@@ -297,18 +300,26 @@ describe("a caught signal (#5188)", () => {
 	});
 
 	it("exits 128 + n where it lands in the last row, which passed", async () => {
-		const r = await run([row("one"), row("last")], { signalIn: "last" });
+		const r = await run([buildRow("one"), buildRow("last")], {
+			signalIn: "last",
+		});
 		expect(r.exit).toBe(128 + 15);
 		expect(r.ran).toEqual(["one", "last"]);
 	});
 
 	it("outranks the red of the row it lands in, and of a warn row", async () => {
-		const red = await run([row("hit", { result: { exit: 1 } }), row("after")], {
-			signalIn: "hit",
-		});
+		const red = await run(
+			[buildRow("hit", { result: { exit: 1 } }), buildRow("after")],
+			{
+				signalIn: "hit",
+			},
+		);
 		expect(red.exit).toBe(128 + 15);
 		const warn = await run(
-			[row("hit", { policy: "warn", result: { exit: 2 } }), row("after")],
+			[
+				buildRow("hit", { policy: "warn", result: { exit: 2 } }),
+				buildRow("after"),
+			],
 			{ signalIn: "hit" },
 		);
 		expect(warn.exit).toBe(128 + 15);
@@ -318,14 +329,20 @@ describe("a caught signal (#5188)", () => {
 
 describe("the failure policy", () => {
 	it("refuses BROKEN on a gate row that throws, naming it, and runs nothing after", async () => {
-		const r = await run([row("crash", { throws: "run" }), row("after")]);
+		const r = await run([
+			buildRow("crash", { throws: "run" }),
+			buildRow("after"),
+		]);
 		expect(r.exit).toBe(2);
 		expect(r.err).toBe("pre-commit: the crash gate threw: crash blew up\n");
 		expect(r.ran).toEqual(["crash"]);
 	});
 
 	it("refuses BROKEN on a gate row whose module will not load, naming it", async () => {
-		const r = await run([row("gone", { throws: "load" }), row("after")]);
+		const r = await run([
+			buildRow("gone", { throws: "load" }),
+			buildRow("after"),
+		]);
 		expect(r.exit).toBe(2);
 		expect(r.err).toBe(
 			"pre-commit: the gone gate could not load: gone will not load\n",
@@ -354,18 +371,18 @@ describe("the failure policy", () => {
 			"BROKEN: no git\n",
 		],
 	])("%s", async (_name, result, exit, printed) => {
-		const r = await run([row("budget", { quietPass: true, result })]);
+		const r = await run([buildRow("budget", { quietPass: true, result })]);
 		expect(r.exit).toBe(exit);
 		expect(r.out + r.err).toBe(printed);
 	});
 
 	it("prints a warn row's red and goes on, never refusing", async () => {
 		const r = await run([
-			row("drift", {
+			buildRow("drift", {
 				policy: "warn",
 				result: { exit: 2, stderr: "BROKEN: drift\n" },
 			}),
-			row("after"),
+			buildRow("after"),
 		]);
 		expect(r.exit).toBe(0);
 		expect(r.err).toBe("BROKEN: drift\nafter err\n");
@@ -376,8 +393,8 @@ describe("the failure policy", () => {
 		"prints one line for a warn row that throws at %s and goes on",
 		async (at) => {
 			const r = await run([
-				row("drift", { policy: "warn", throws: at }),
-				row("after"),
+				buildRow("drift", { policy: "warn", throws: at }),
+				buildRow("after"),
 			]);
 			expect(r.exit).toBe(0);
 			expect(r.err.split("\n")[0]).toMatch(/^pre-commit: the drift gate /);
@@ -388,10 +405,10 @@ describe("the failure policy", () => {
 
 describe("the lander sets (#4545)", () => {
 	const rows = [
-		row("every", { lander: "every" }),
-		row("merge", { lander: "merge" }),
-		row("batch", { lander: "batch" }),
-		row("none", { lander: "none" }),
+		buildRow("every", { lander: "every" }),
+		buildRow("merge", { lander: "merge" }),
+		buildRow("batch", { lander: "batch" }),
+		buildRow("none", { lander: "none" }),
 	];
 
 	it.each([
@@ -413,10 +430,10 @@ describe("the lander sets (#4545)", () => {
 });
 
 describe("a staged list git will not name", () => {
-	const onPaths = row("a", { arm: { pattern: /./ } });
+	const onPaths = buildRow("a", { arm: { pattern: /./ } });
 
 	it("refuses with exit 1 and the staged port's message, running no row", async () => {
-		const r = await run([row("always"), onPaths], { stagedFails: "git" });
+		const r = await run([buildRow("always"), onPaths], { stagedFails: "git" });
 		expect(r.exit).toBe(1);
 		expect(r.ran).toEqual([]);
 		expect(r.err).toBe("pre-commit: git will not list them\n");
@@ -432,14 +449,17 @@ describe("a staged list git will not name", () => {
 
 describe("the staged port, read only where a row arms on a path", () => {
 	it("never reads it where every row arms always", async () => {
-		const r = await run([row("a"), row("b")], { stagedFails: "git" });
+		const r = await run([buildRow("a"), buildRow("b")], { stagedFails: "git" });
 		expect(r.exit).toBe(0);
 		expect(r.ran).toEqual(["a", "b"]);
 		expect(r.stagedReads).toBe(0);
 	});
 
 	it("reads it once, before any row, where one row arms on a path", async () => {
-		const r = await run([row("a"), row("docs", { arm: { pattern: /^d/ } })]);
+		const r = await run([
+			buildRow("a"),
+			buildRow("docs", { arm: { pattern: /^d/ } }),
+		]);
 		expect(r.ran).toEqual(["a"]);
 		expect(r.stagedReads).toBe(1);
 	});
@@ -470,7 +490,7 @@ describe("the staged port, read only where a row arms on a path", () => {
 	}
 
 	it("runs every always row where the hook passes no path port", async () => {
-		expect(await postCommit([row("a"), row("b")])).toEqual({
+		expect(await postCommit([buildRow("a"), buildRow("b")])).toEqual({
 			exit: 0,
 			ran: ["a", "b"],
 			err: "",
@@ -479,7 +499,10 @@ describe("the staged port, read only where a row arms on a path", () => {
 
 	it("refuses BROKEN, exit 2, running no row, where a row arms on a path and the hook passes no staged port", async () => {
 		expect(
-			await postCommit([row("a"), row("docs", { arm: { pattern: /^d/ } })]),
+			await postCommit([
+				buildRow("a"),
+				buildRow("docs", { arm: { pattern: /^d/ } }),
+			]),
 		).toEqual({
 			exit: 2,
 			ran: [],
@@ -489,10 +512,13 @@ describe("the staged port, read only where a row arms on a path", () => {
 
 	it("refuses BROKEN, exit 2, running no row, where a row arms on a path and the hook passes no computed port", async () => {
 		expect(
-			await postCommit([row("a"), row("docs", { arm: { pattern: /^d/ } })], {
-				staged: () => [],
-				exists: () => true,
-			}),
+			await postCommit(
+				[buildRow("a"), buildRow("docs", { arm: { pattern: /^d/ } })],
+				{
+					staged: () => [],
+					exists: () => true,
+				},
+			),
 		).toEqual({
 			exit: 2,
 			ran: [],
@@ -503,12 +529,12 @@ describe("the staged port, read only where a row arms on a path", () => {
 
 describe("route arming", () => {
 	const rows = [
-		row("unless-replay", { when: { unlessRoutes: ["replay"] } }),
-		row("unless-replay-or-merge", {
+		buildRow("unless-replay", { when: { unlessRoutes: ["replay"] } }),
+		buildRow("unless-replay-or-merge", {
 			when: { unlessRoutes: ["replay", "merge"] },
 		}),
-		row("cherry-pick-only", { when: { routes: ["cherry-pick"] } }),
-		row("any-route"),
+		buildRow("cherry-pick-only", { when: { routes: ["cherry-pick"] } }),
+		buildRow("any-route"),
 	];
 
 	it.each([
@@ -537,15 +563,18 @@ describe("route arming", () => {
 
 	it("fails the run on a misspelt route name a matching one ahead of it would hide", async () => {
 		await expect(
-			run([row("typo", { when: { routes: ["cherry-pick", "replays"] } })], {
-				route: "cherry-pick",
-			}),
+			run(
+				[buildRow("typo", { when: { routes: ["cherry-pick", "replays"] } })],
+				{
+					route: "cherry-pick",
+				},
+			),
 		).rejects.toThrow("commit-route.js: 'replays' names no route or route set");
 	});
 
 	it("fails the run where a row names no route or route set", async () => {
 		await expect(
-			run([row("typo", { when: { unlessRoutes: ["replays"] } })], {
+			run([buildRow("typo", { when: { unlessRoutes: ["replays"] } })], {
 				route: "commit",
 			}),
 		).rejects.toThrow("commit-route.js: 'replays' names no route or route set");
@@ -553,7 +582,7 @@ describe("route arming", () => {
 
 	it("reads the post-commit stand-down set by name", async () => {
 		const gated = [
-			row("gated", { when: { unlessRoutes: ["post-commit-stand-down"] } }),
+			buildRow("gated", { when: { unlessRoutes: ["post-commit-stand-down"] } }),
 		];
 		expect((await run(gated, { route: "bisect" })).ran).toEqual([]);
 		expect((await run(gated, { route: "commit" })).ran).toEqual(["gated"]);
@@ -562,9 +591,9 @@ describe("route arming", () => {
 
 describe("hook-fact arming", () => {
 	const rows = [
-		row("message", { when: { facts: ["message-given"] } }),
-		row("no-stamp", { when: { unlessFacts: ["stamp-matches"] } }),
-		row("both", {
+		buildRow("message", { when: { facts: ["message-given"] } }),
+		buildRow("no-stamp", { when: { unlessFacts: ["stamp-matches"] } }),
+		buildRow("both", {
 			when: { facts: ["message-given"], unlessFacts: ["stamp-matches"] },
 		}),
 	];
@@ -582,7 +611,7 @@ describe("hook-fact arming", () => {
 		const dir = repo({}, { "a.txt": "a\n" });
 		await expect(
 			dispatch({
-				rows: [row("message", { when: { facts: ["message-given"] } })],
+				rows: [buildRow("message", { when: { facts: ["message-given"] } })],
 				gates: "all",
 				ports: buildRepoPorts(dir, {
 					load: () => () => ({ exit: 0, stdout: "", stderr: "" }),
@@ -597,7 +626,7 @@ describe("hook-fact arming", () => {
 
 	it("names the hook and its noun in a crash line", async () => {
 		const r = await run(
-			[row("report", { policy: "warn", throws: "run" }), row("next")],
+			[buildRow("report", { policy: "warn", throws: "run" }), buildRow("next")],
 			{ voice: { hook: "post-commit", noun: "step" } },
 		);
 		expect(r.exit).toBe(0);

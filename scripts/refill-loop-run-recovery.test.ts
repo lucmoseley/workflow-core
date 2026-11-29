@@ -969,14 +969,14 @@ describe("a launch stopped by a transient API error (#2705)", () => {
 		);
 	};
 
-	const tried = (over = {}) => ({
+	const buildTried = (over = {}) => ({
 		tries: 1,
 		triedAt: Date.now() - 60 * 1000,
 		nextAt: Date.now() + 3 * 60 * 1000,
 		...over,
 	});
 
-	const heldDue = tried({
+	const heldDue = buildTried({
 		nextAt: Date.now() - 1000,
 		heldAt: Date.now() - 60 * 1000,
 	});

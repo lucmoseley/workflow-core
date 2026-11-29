@@ -289,8 +289,8 @@ describe("card shape ceiling", () => {
 });
 
 describe("the mn, c.x and log ceilings", () => {
-	const callout = (x: string) => ({ type: "flag", k: "tag", x });
-	const done = (over: { id: string; log?: string }) => ({
+	const buildCallout = (x: string) => ({ type: "flag", k: "tag", x });
+	const buildDone = (over: { id: string; log?: string }) => ({
 		...card({ ...over, state: "done" }),
 		log: over.log ?? "shipped",
 	});
@@ -342,11 +342,11 @@ describe("the mn, c.x and log ceilings", () => {
 	it("warns on a c.x this edit grew past 80 words, naming the card, both word counts and what a callout holds", () => {
 		const before = write(
 			"cx-b1.html",
-			roadmapHtml([card({ id: "a", c: callout(plain(10)) })]),
+			roadmapHtml([card({ id: "a", c: buildCallout(plain(10)) })]),
 		);
 		const after = write(
 			"cx-a1.html",
-			roadmapHtml([card({ id: "a", c: callout(plain(81)) })], "v5.1"),
+			roadmapHtml([card({ id: "a", c: buildCallout(plain(81)) })], "v5.1"),
 		);
 		const r = run(SCRIPT, [after, "--original", before]);
 		expect(r.status).toBe(0);
@@ -360,7 +360,7 @@ describe("the mn, c.x and log ceilings", () => {
 		const before = write("cx-b3.html", roadmapHtml([card({ id: "a" })]));
 		const after = write(
 			"cx-a3.html",
-			roadmapHtml([card({ id: "a", c: callout(plain(80)) })], "v5.1"),
+			roadmapHtml([card({ id: "a", c: buildCallout(plain(80)) })], "v5.1"),
 		);
 		const r = run(SCRIPT, [after, "--original", before]);
 		expect(r.status).toBe(0);
@@ -368,10 +368,10 @@ describe("the mn, c.x and log ceilings", () => {
 	});
 
 	it("warns on a log this edit grew past 80 words, naming the card, both word counts and what a log holds", () => {
-		const before = write("log-b1.html", roadmapHtml([done({ id: "a" })]));
+		const before = write("log-b1.html", roadmapHtml([buildDone({ id: "a" })]));
 		const after = write(
 			"log-a1.html",
-			roadmapHtml([done({ id: "a", log: plain(81) })], "v5.1"),
+			roadmapHtml([buildDone({ id: "a", log: plain(81) })], "v5.1"),
 		);
 		const r = run(SCRIPT, [after, "--original", before]);
 		expect(r.status).toBe(0);
@@ -382,10 +382,10 @@ describe("the mn, c.x and log ceilings", () => {
 	});
 
 	it("stays silent on a log of exactly 80 words", () => {
-		const before = write("log-b2.html", roadmapHtml([done({ id: "a" })]));
+		const before = write("log-b2.html", roadmapHtml([buildDone({ id: "a" })]));
 		const after = write(
 			"log-a2.html",
-			roadmapHtml([done({ id: "a", log: plain(80) })], "v5.1"),
+			roadmapHtml([buildDone({ id: "a", log: plain(80) })], "v5.1"),
 		);
 		const r = run(SCRIPT, [after, "--original", before]);
 		expect(r.status).toBe(0);
@@ -411,7 +411,7 @@ describe("the mn, c.x and log ceilings", () => {
 				[
 					card({
 						id: "a",
-						c: callout(`<p>${plain(78)}</p>${"<br> ".repeat(20)}`),
+						c: buildCallout(`<p>${plain(78)}</p>${"<br> ".repeat(20)}`),
 					}),
 				],
 				"v5.1",

@@ -1351,16 +1351,16 @@ describe("the check limb (#3487)", () => {
 describe("the second-map limb (#717)", () => {
 	const create =
 		"gh issue create --title x --label takes:wayfinder --label wayfinder:map --body y";
-	const map = (number: number, destination: string) => ({
+	const buildMap = (number: number, destination: string) => ({
 		number,
 		labels: [{ name: "wayfinder:map" }],
 		body: `## Destination\n\n${destination}\n\n## Notes\n`,
 	});
-	const env = (maps: unknown, extra: Gh = {}): Gh => ({ maps, ...extra });
+	const buildEnv = (maps: unknown, extra: Gh = {}): Gh => ({ maps, ...extra });
 	const listCalls = () => calls;
 
 	it("denies a map while an open map's Destination is unfilled, naming it", () => {
-		const e = env([map(3, UNFILLED_DESTINATION)]);
+		const e = buildEnv([buildMap(3, UNFILLED_DESTINATION)]);
 		expect(verdict(create, shared, e)).toBe("deny");
 		const out = readDenyReason(create, e);
 		expect(out).toContain("second wayfinder map while the first is unfilled");
@@ -1369,10 +1369,10 @@ describe("the second-map limb (#717)", () => {
 	});
 
 	it("allows a map once every open map's Destination is filled", () => {
-		expect(verdict(create, shared, env([map(3, "Ship booking.")]))).toBe(
-			"allow",
-		);
-		expect(verdict(create, shared, env([]))).toBe("allow");
+		expect(
+			verdict(create, shared, buildEnv([buildMap(3, "Ship booking.")])),
+		).toBe("allow");
+		expect(verdict(create, shared, buildEnv([]))).toBe("allow");
 	});
 
 	it("makes its one gh call only for a map, against the create's --repo", () => {
@@ -1380,11 +1380,11 @@ describe("the second-map limb (#717)", () => {
 			verdict(
 				"gh issue create --title x --label takes:implement --body y",
 				shared,
-				env([map(3, UNFILLED_DESTINATION)]),
+				buildEnv([buildMap(3, UNFILLED_DESTINATION)]),
 			),
 		).toBe("allow");
 		expect(listCalls()).toEqual([]);
-		verdict(`${create} --repo acme/widgets`, shared, env([]));
+		verdict(`${create} --repo acme/widgets`, shared, buildEnv([]));
 		expect(listCalls()).toHaveLength(1);
 		expect(listCalls()[0]).toMatch(
 			/^issue list --repo acme\/widgets --label wayfinder:map --state open /,
@@ -1392,17 +1392,21 @@ describe("the second-map limb (#717)", () => {
 	});
 
 	it("reads the repo a -R before the subcommand names (#5012)", () => {
-		verdict(create.replace(/^gh /, "gh -R acme/widgets "), shared, env([]));
+		verdict(
+			create.replace(/^gh /, "gh -R acme/widgets "),
+			shared,
+			buildEnv([]),
+		);
 		expect(listCalls()[0]).toMatch(/^issue list --repo acme\/widgets /);
 	});
 
 	it("runs its call where the create runs, so gh resolves the same repo", () => {
-		verdict(`cd ${elsewhere} && ${create}`, shared, env([]));
+		verdict(`cd ${elsewhere} && ${create}`, shared, buildEnv([]));
 		expect(listCalls()[0]).toContain(`(in ${elsewhere})`);
 	});
 
 	it("fails open, recorded, on an answer it cannot read", () => {
-		for (const e of [env("not json"), env([], { fail: true })]) {
+		for (const e of [buildEnv("not json"), buildEnv([], { fail: true })]) {
 			expect(verdict(create, shared, e)).toBe("allow");
 		}
 		expect(readFaults()).toEqual([
@@ -1412,7 +1416,7 @@ describe("the second-map limb (#717)", () => {
 	});
 
 	it("fails open, recorded, where the create's directory cannot be read (#2796)", () => {
-		expect(verdict(`cd "$D" && ${create}`, shared, env([]))).toBe("allow");
+		expect(verdict(`cd "$D" && ${create}`, shared, buildEnv([]))).toBe("allow");
 		expect(listCalls()).toEqual([]);
 		expect(readFaults()).toEqual([
 			"could not tell which directory a wayfinder:map create runs in — second map unchecked on this create",
@@ -1421,7 +1425,9 @@ describe("the second-map limb (#717)", () => {
 
 	it("fails open, recorded, where the create's directory cannot be entered", () => {
 		const gone = path.join(dir, "gone");
-		expect(verdict(`cd ${gone} && ${create}`, shared, env([]))).toBe("allow");
+		expect(verdict(`cd ${gone} && ${create}`, shared, buildEnv([]))).toBe(
+			"allow",
+		);
 		expect(listCalls()).toEqual([]);
 		expect(readFaults()).toEqual([
 			"could not enter the directory a wayfinder:map create runs in — second map unchecked on this create",
@@ -1433,7 +1439,7 @@ describe("the second-map limb (#717)", () => {
 			`gh api --method POST repos/${repo}/issues -f title=x -f body=y -f 'labels[]=takes:wayfinder' -f 'labels[]=wayfinder:map'`;
 
 		it("refuses as the flag form does, against the endpoint's repo", () => {
-			const e = env([map(3, UNFILLED_DESTINATION)]);
+			const e = buildEnv([buildMap(3, UNFILLED_DESTINATION)]);
 			expect(verdict(rest("acme/widgets"), shared, e)).toBe("deny");
 			expect(
 				readDenyReason(rest("acme/widgets"), e).replace(/: .*\n/, ""),
@@ -1444,13 +1450,19 @@ describe("the second-map limb (#717)", () => {
 
 		it("allows a filled map, and lets gh fill {owner}/{repo} from the cwd", () => {
 			expect(
-				verdict(rest("{owner}/{repo}"), shared, env([map(3, "Ship booking.")])),
+				verdict(
+					rest("{owner}/{repo}"),
+					shared,
+					buildEnv([buildMap(3, "Ship booking.")]),
+				),
 			).toBe("allow");
 			expect(listCalls()[0]).toMatch(/^issue list --label wayfinder:map /);
 		});
 
 		it("fails open, recorded, on a half-placeholder endpoint whose repo it cannot know", () => {
-			expect(verdict(rest("{owner}/widgets"), shared, env([]))).toBe("allow");
+			expect(verdict(rest("{owner}/widgets"), shared, buildEnv([]))).toBe(
+				"allow",
+			);
 			expect(listCalls()).toEqual([]);
 			expect(readFaults()).toEqual([
 				"could not read which repo a wayfinder:map create files into — second map unchecked on this create",
@@ -1459,7 +1471,9 @@ describe("the second-map limb (#717)", () => {
 	});
 
 	it("fails open, recorded, on a --repo it cannot read", () => {
-		expect(verdict(`${create} --repo "$R"`, shared, env([]))).toBe("allow");
+		expect(verdict(`${create} --repo "$R"`, shared, buildEnv([]))).toBe(
+			"allow",
+		);
 		expect(listCalls()).toEqual([]);
 		expect(readFaults()).toEqual([
 			"could not read which repo a wayfinder:map create files into — second map unchecked on this create",
@@ -2091,7 +2105,7 @@ describe("the Close-when limb (#983)", () => {
 	const act = "**Outside Claude Code:** email the hostel.";
 	const create = (body: string) =>
 		`gh issue create --title x --label takes:human --body '${body}'`;
-	const env = (body: string): Gh => ({ body });
+	const buildEnv = (body: string): Gh => ({ body });
 
 	it("denies a create whose body names the act but not what finishes it", () => {
 		const call = create(act);
@@ -2127,8 +2141,8 @@ describe("the Close-when limb (#983)", () => {
 
 	it("denies a relabel onto a body with no Close-when line, naming the issue", () => {
 		const call = "gh issue edit 12 --add-label takes:human";
-		expect(verdict(call, shared, env(act))).toBe("deny");
-		expect(readDenyReason(call, env(act))).toContain(
+		expect(verdict(call, shared, buildEnv(act))).toBe("deny");
+		expect(readDenyReason(call, buildEnv(act))).toContain(
 			`applies \`takes:human\` to #12 ${noClose}`,
 		);
 	});
@@ -2167,7 +2181,7 @@ describe("the founder-act limb (#1097)", () => {
 	const create = (body: string) =>
 		`cat <<'BODY' | gh issue create --title x --label takes:human --body-file -\n${body}\nBODY`;
 	const relabel = "gh issue edit 12 --add-label takes:human";
-	const env = (body: string): Gh => ({ body });
+	const buildEnv = (body: string): Gh => ({ body });
 	const libVerdict = (body: string) =>
 		outsideLineFault(body)?.fault ??
 		(CLOSE_WHEN_LINE.test(body) ? "pass" : "NO-CLOSE-WHEN");
@@ -2176,7 +2190,7 @@ describe("the founder-act limb (#1097)", () => {
 		expect(libVerdict(body)).toBe(want);
 		for (const [call, e] of [
 			[create(body), {}],
-			[relabel, env(body)],
+			[relabel, buildEnv(body)],
 		] as const) {
 			if (want === "pass") {
 				expect(verdict(call, shared, e)).toBe("allow");
@@ -2194,7 +2208,7 @@ describe("the founder-act limb (#1097)", () => {
 			"**Outside Claude Code:** look up the dorm prices on the Bunkward site.\n**Close when:** done";
 		for (const [call, e] of [
 			[create(body), {}],
-			[relabel, env(body)],
+			[relabel, buildEnv(body)],
 		] as const) {
 			const reason = readDenyReason(call, e);
 			expect(reason).toContain(`The acts are: ${readRuleText("founder-acts")}`);

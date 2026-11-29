@@ -170,7 +170,7 @@ describe("from a cwd outside or inside a source-checkout core's repo (#5584)", (
 		expect(sh).toEqual(js);
 		return js;
 	};
-	const absolute = (root: string) => ({
+	const buildAbsolute = (root: string) => ({
 		script: `${root}/${Script}`,
 		doc: `${root}/docs/agents/issue-tracker.md`,
 		text: `node ${root}/${Script}`,
@@ -183,14 +183,14 @@ describe("from a cwd outside or inside a source-checkout core's repo (#5584)", (
 
 	it("names a script and a doc absolute from an adopter, in both twins", () => {
 		const root = fresh(checkoutCore, "core-");
-		expect(both(fresh(emptyRepo, "host-"), root)).toEqual(absolute(root));
+		expect(both(fresh(emptyRepo, "host-"), root)).toEqual(buildAbsolute(root));
 	});
 
 	it("names them absolute in the adopter's commit hook, which exports GIT_DIR, in both twins", () => {
 		const root = fresh(checkoutCore, "core-");
 		const host = fresh(emptyRepo, "host-");
 		expect(both(host, root, { GIT_DIR: path.join(host, ".git") })).toEqual(
-			absolute(root),
+			buildAbsolute(root),
 		);
 	});
 
@@ -212,7 +212,7 @@ describe("from a cwd outside or inside a source-checkout core's repo (#5584)", (
 			recursive: true,
 			force: true,
 		});
-		expect(both(tree, root)).toEqual(absolute(root));
+		expect(both(tree, root)).toEqual(buildAbsolute(root));
 	});
 
 	it("stops at the nearest .git, naming them absolute where it names no repository, in both twins", () => {
@@ -220,7 +220,7 @@ describe("from a cwd outside or inside a source-checkout core's repo (#5584)", (
 		const sub = path.join(root, "sub");
 		fs.mkdirSync(sub);
 		fs.writeFileSync(path.join(sub, ".git"), "not a gitdir line\n");
-		expect(both(sub, root)).toEqual(absolute(root));
+		expect(both(sub, root)).toEqual(buildAbsolute(root));
 	});
 });
 

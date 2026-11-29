@@ -769,7 +769,7 @@ describe("init in a fresh repository", () => {
 					"--marketplace-ref",
 					"v1.1.0",
 				);
-			const row = (projectPath: string, version: string, sha: string) => ({
+			const buildRow = (projectPath: string, version: string, sha: string) => ({
 				projectPath,
 				installPath: "/installed",
 				version,
@@ -788,7 +788,10 @@ describe("init in a fresh repository", () => {
 
 			it("prefers this repo's row and takes no other release's (#955)", () => {
 				let { dir } = repo();
-				registry([row(dir, "1.1.0", "a"), row("/elsewhere", "1.1.0", "e")]);
+				registry([
+					buildRow(dir, "1.1.0", "a"),
+					buildRow("/elsewhere", "1.1.0", "e"),
+				]);
 				let r = record(dir);
 				expect(r.status, r.stderr).toBe(0);
 				expect(r.stdout).toContain(
@@ -797,7 +800,10 @@ describe("init in a fresh repository", () => {
 				expect(r.stdout).not.toContain("e".repeat(40));
 
 				({ dir } = repo());
-				registry([row(dir, "1.0.0", "a"), row("/elsewhere", "1.0.0", "e")]);
+				registry([
+					buildRow(dir, "1.0.0", "a"),
+					buildRow("/elsewhere", "1.0.0", "e"),
+				]);
 				r = record(dir);
 				expect(r.status, r.stderr).toBe(0);
 				expect(r.stdout).toContain(
@@ -807,9 +813,9 @@ describe("init in a fresh repository", () => {
 
 			it("keeps, and prints, the sha a re-render's own file records for the ref (#5826)", () => {
 				const { dir } = repo();
-				registry([row(dir, "1.1.0", "a")]);
+				registry([buildRow(dir, "1.1.0", "a")]);
 				expect(record(dir).status).toBe(0);
-				registry([row(dir, "1.2.0", "n")]);
+				registry([buildRow(dir, "1.2.0", "n")]);
 				const r = record(dir);
 				expect(r.status, r.stderr).toBe(0);
 				expect(r.stdout).toContain(

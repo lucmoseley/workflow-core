@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { commitStates } from "./landing-status.js";
 
-const fakeGit = ({
+const buildFakeGit = ({
 	onMain = [] as string[],
 	onQueue = [] as string[],
 	onHead = [] as string[],
@@ -13,24 +13,24 @@ const fakeGit = ({
 		]?.includes(sha) ?? false,
 });
 
-const stateOf = (sha: string, git: ReturnType<typeof fakeGit>) =>
+const stateOf = (sha: string, git: ReturnType<typeof buildFakeGit>) =>
 	commitStates([sha], git)[0].state;
 
 describe("commitStates", () => {
 	it("reads a commit on the queue ref that reached main as landed", () => {
-		const git = fakeGit({ onMain: ["c"], onQueue: ["c"] });
+		const git = buildFakeGit({ onMain: ["c"], onQueue: ["c"] });
 		expect(stateOf("c", git)).toEqual({ kind: "landed" });
 	});
 
 	it("leaves out a commit HEAD no longer holds and no branch carries, as an amend leaves", () => {
-		const git = fakeGit({ onQueue: ["new"], onHead: ["new"] });
+		const git = buildFakeGit({ onQueue: ["new"], onHead: ["new"] });
 		expect(commitStates(["old", "new"], git)).toEqual([
 			{ sha: "new", state: { kind: "queued" } },
 		]);
 	});
 
 	it("keeps the order given", () => {
-		const git = fakeGit({
+		const git = buildFakeGit({
 			onMain: ["a"],
 			onQueue: ["a", "b"],
 			onHead: ["z"],

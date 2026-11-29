@@ -1064,7 +1064,7 @@ describe("review-hold-gate.js — the marker's other readers", () => {
 		{ length: CODE_THRESHOLD + 1 },
 		(_, i) => `export const x${i} = ${i};\n`,
 	).join("");
-	const hookEnv = (root = repo) => ({
+	const buildHookEnv = (root = repo) => ({
 		...quietEnv(),
 		CLAUDE_PROJECT_DIR: root,
 		TMPDIR: scratch,
@@ -1072,7 +1072,7 @@ describe("review-hold-gate.js — the marker's other readers", () => {
 	const authored = (rel: string, body: string, root = repo) => {
 		write(rel, body, root);
 		const r = runInProcess(ARBITER, ["record", rel, SID], {
-			env: hookEnv(root),
+			env: buildHookEnv(root),
 		});
 		expect(r.stderr).toBe("");
 		expect(r.status).toBe(0);
@@ -1085,7 +1085,7 @@ describe("review-hold-gate.js — the marker's other readers", () => {
 			cwd: root,
 			encoding: "utf8",
 			input: JSON.stringify({ session_id: SID }),
-			env: hookEnv(root),
+			env: buildHookEnv(root),
 		});
 		return r.stdout.trim() ? (JSON.parse(r.stdout).reason as string) : "";
 	};
@@ -1104,7 +1104,7 @@ describe("review-hold-gate.js — the marker's other readers", () => {
 				tool_input: { command: "git push origin main" },
 			}),
 			env: {
-				...hookEnv(),
+				...buildHookEnv(),
 				WFC_PUSH_REVIEW_TIMEOUT_MS: String(ENTRY_BUDGET_MS.PreToolUse),
 			},
 		});
@@ -1139,7 +1139,7 @@ describe("review-hold-gate.js — the marker's other readers", () => {
 			git("add", "-N", "lib/earlier.ts");
 			expect(commit(["lib/earlier.ts"]).status).toBe(0);
 			if (earlierBy === "this session")
-				ledgerHead(repo, { ...hookEnv(), CLAUDE_CODE_SESSION_ID: SID });
+				ledgerHead(repo, { ...buildHookEnv(), CLAUDE_CODE_SESSION_ID: SID });
 			authored(PRICE, code);
 			return start;
 		};
@@ -1781,7 +1781,7 @@ describe("review-tier-trailer.js — the trailer a passing hold leaves (#3664)",
 
 	describe("a stamp in the shared tree, with a neighbour committing (#3906)", () => {
 		const Neighbour = "neighbour-session";
-		const privateEnv = () => ({
+		const buildPrivateEnv = () => ({
 			...quietEnv(),
 			CLAUDE_CODE_SESSION_ID: SID,
 			GIT_INDEX_FILE: path.join(scratch, "private-index"),
@@ -1790,7 +1790,7 @@ describe("review-tier-trailer.js — the trailer a passing hold leaves (#3664)",
 			spawnSync("git", args, {
 				cwd: repo,
 				encoding: "utf8",
-				env: privateEnv(),
+				env: buildPrivateEnv(),
 			}).stdout.trim();
 		const holdAsSession = () => {
 			inPrivate("read-tree", "HEAD");
@@ -1798,7 +1798,10 @@ describe("review-tier-trailer.js — the trailer a passing hold leaves (#3664)",
 			inPrivate("add", "--", SECRET);
 			const tree = inPrivate("write-tree");
 			mark({ tier: "escalated", areas: "secrets", tree, paths: SECRET });
-			const held = runInProcess(GATE, [], { cwd: repo, env: privateEnv() });
+			const held = runInProcess(GATE, [], {
+				cwd: repo,
+				env: buildPrivateEnv(),
+			});
 			expect(held.status).toBe(0);
 			return tree;
 		};
@@ -1815,7 +1818,7 @@ describe("review-tier-trailer.js — the trailer a passing hold leaves (#3664)",
 			fs.writeFileSync(msg, "land\n");
 			const r = runInProcess(Trailer, [msg], {
 				cwd: repo,
-				env: privateEnv(),
+				env: buildPrivateEnv(),
 			});
 			expect(r.stderr).toBe("");
 			expect(r.status).toBe(0);

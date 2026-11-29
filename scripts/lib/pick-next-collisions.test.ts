@@ -8,7 +8,7 @@ const {
 } = require("./pick-next-collisions.js");
 
 const tracked = { ok: true, files: ["scripts/a.js"] };
-const issue = (number: number, assignees: string[] = []) => ({
+const buildIssue = (number: number, assignees: string[] = []) => ({
 	number,
 	assignees,
 	body: "`scripts/a.js`",
@@ -16,8 +16,8 @@ const issue = (number: number, assignees: string[] = []) => ({
 
 describe("frontier and in-flight pairs", () => {
 	it("pairs a candidate only with an issue a live session is on", () => {
-		const one = issue(1);
-		const two = issue(2, ["luc"]);
+		const one = buildIssue(1);
+		const two = buildIssue(2, ["luc"]);
 		const claimed = collisionsOf(
 			annotatePaths([one], tracked),
 			[one, two],
@@ -39,8 +39,8 @@ describe("frontier and in-flight pairs", () => {
 	});
 
 	it("carries the session alongside the assignee, not instead of it", () => {
-		const one = issue(1);
-		const two = issue(2, ["luc"]);
+		const one = buildIssue(1);
+		const two = buildIssue(2, ["luc"]);
 		const { inFlightCollisions } = collisionsOf(
 			annotatePaths([one], tracked),
 			[one, two],
@@ -58,9 +58,13 @@ describe("frontier and in-flight pairs", () => {
 });
 
 describe("the POSSIBLE FILE COLLISIONS lines", () => {
-	const pair = (a: number, b: number, paths: string[]) => ({ a, b, paths });
+	const buildPair = (a: number, b: number, paths: string[]) => ({
+		a,
+		b,
+		paths,
+	});
 	const lines = (
-		collisions: ReturnType<typeof pair>[],
+		collisions: ReturnType<typeof buildPair>[],
 		{ docMapQueue = [] as number[], inFlight = 0 } = {},
 	) =>
 		collisionBlockLines({
@@ -80,9 +84,9 @@ describe("the POSSIBLE FILE COLLISIONS lines", () => {
 
 	it("suppresses a pair sharing only docs/doc-map.md behind a summary count", () => {
 		const out = lines([
-			pair(1, 2, ["docs/doc-map.md"]),
-			pair(1, 3, ["docs/doc-map.md"]),
-			pair(2, 3, ["docs/doc-map.md"]),
+			buildPair(1, 2, ["docs/doc-map.md"]),
+			buildPair(1, 3, ["docs/doc-map.md"]),
+			buildPair(2, 3, ["docs/doc-map.md"]),
 		]);
 		expect(out).not.toMatch(/possible collision:/);
 		expect(out).toMatch(
@@ -92,7 +96,7 @@ describe("the POSSIBLE FILE COLLISIONS lines", () => {
 	});
 
 	it("suppresses a pair sharing only CLAUDE.md, the other ruled stamp path (mantahostels#1301, mantahostels#1312)", () => {
-		const out = lines([pair(1, 2, ["CLAUDE.md"])]);
+		const out = lines([buildPair(1, 2, ["CLAUDE.md"])]);
 		expect(out).not.toMatch(/possible collision:/);
 		expect(out).toMatch(
 			/1 pair sharing only a stamp path \(CLAUDE\.md\) suppressed;/,
@@ -101,19 +105,19 @@ describe("the POSSIBLE FILE COLLISIONS lines", () => {
 	});
 
 	it("does not point a CLAUDE.md-only suppression at the DOC-MAP QUEUE (mantahostels#1312)", () => {
-		const out = lines([pair(1, 2, ["CLAUDE.md"])], { docMapQueue: [3] });
+		const out = lines([buildPair(1, 2, ["CLAUDE.md"])], { docMapQueue: [3] });
 		expect(out).toMatch(
 			/1 pair sharing only a stamp path \(CLAUDE\.md\) suppressed; --json/,
 		);
 		expect(
-			lines([pair(1, 2, ["docs/doc-map.md"])], { docMapQueue: [1] }),
+			lines([buildPair(1, 2, ["docs/doc-map.md"])], { docMapQueue: [1] }),
 		).toMatch(
 			/\(docs\/doc-map\.md\) suppressed — see the DOC-MAP QUEUE below;/,
 		);
 	});
 
 	it("still prints, in full, a pair sharing docs/doc-map.md plus a second path", () => {
-		const out = lines([pair(1, 2, ["docs/doc-map.md", "scripts/a.js"])]);
+		const out = lines([buildPair(1, 2, ["docs/doc-map.md", "scripts/a.js"])]);
 		expect(out).toMatch(
 			/possible collision: #1 <-> #2 on docs\/doc-map\.md, scripts\/a\.js/,
 		);

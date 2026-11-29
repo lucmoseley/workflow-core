@@ -49,7 +49,7 @@ const b = {
 	bases: [{ sha: "m0", files: ["a.ts"], verdict: noFile }],
 };
 
-const holding = (x: unknown) => ({ line: [x], search: x, depth: 1 });
+const buildHolding = (x: unknown) => ({ line: [x], search: x, depth: 1 });
 
 const writeRaw = (value: unknown) =>
 	fs.writeFileSync(
@@ -59,58 +59,58 @@ const writeRaw = (value: unknown) =>
 
 describe("the pipeline record", () => {
 	it("reads back what it wrote", () => {
-		pipelineRecord(file).write(holding(b) as never);
+		pipelineRecord(file).write(buildHolding(b) as never);
 		expect(pipelineRecord(file).read()).toEqual({
 			kind: "read",
-			value: holding(b),
+			value: buildHolding(b),
 		});
 	});
 
 	it("reads a batch written before deferred as having none", () => {
 		const { deferred, ...older } = b;
-		writeRaw(holding(older));
+		writeRaw(buildHolding(older));
 		expect(pipelineRecord(file).read()).toEqual({
 			kind: "read",
-			value: holding({ ...b, deferred: [] }),
+			value: buildHolding({ ...b, deferred: [] }),
 		});
 	});
 
 	it("reads a batch written before bases as having asked none", () => {
 		const { bases, ...older } = b;
-		writeRaw(holding(older));
+		writeRaw(buildHolding(older));
 		expect(pipelineRecord(file).read()).toEqual({
 			kind: "read",
-			value: holding({ ...b, bases: [] }),
+			value: buildHolding({ ...b, bases: [] }),
 		});
 	});
 
 	it("reads a base hold written before retakeAt with none", () => {
 		const { retakeAt, ...hold } = b.hold;
-		writeRaw(holding({ ...b, hold }));
+		writeRaw(buildHolding({ ...b, hold }));
 		expect(pipelineRecord(file).read()).toEqual({
 			kind: "read",
-			value: holding({ ...b, hold }),
+			value: buildHolding({ ...b, hold }),
 		});
 	});
 
 	it("ignores a field it does not know", () => {
-		writeRaw({ ...holding({ ...b, parked: true }), version: 2 });
+		writeRaw({ ...buildHolding({ ...b, parked: true }), version: 2 });
 		expect(pipelineRecord(file).read()).toEqual({
 			kind: "read",
-			value: holding(b),
+			value: buildHolding(b),
 		});
 	});
 
 	it("reads a file that is no pipeline as torn, and a missing one as absent", () => {
 		expect(pipelineRecord(file).read()).toEqual({ kind: "absent" });
 		for (const torn of [
-			holding({ ...b, phase: "parked" }),
-			holding({ ...b, hold: { kind: "refused", main: "m0" } }),
-			holding({ ...b, hold: { ...b.hold, retakeAt: "soon" } }),
-			holding({ ...b, bases: [{ sha: "m0", files: ["a.ts"] }] }),
-			holding({ ...b, bases: null }),
-			holding({ ...b, deferred: [1] }),
-			holding({ ...b, slot: "1" }),
+			buildHolding({ ...b, phase: "parked" }),
+			buildHolding({ ...b, hold: { kind: "refused", main: "m0" } }),
+			buildHolding({ ...b, hold: { ...b.hold, retakeAt: "soon" } }),
+			buildHolding({ ...b, bases: [{ sha: "m0", files: ["a.ts"] }] }),
+			buildHolding({ ...b, bases: null }),
+			buildHolding({ ...b, deferred: [1] }),
+			buildHolding({ ...b, slot: "1" }),
 			{ line: [b], search: null },
 			b,
 			'{"line": [',
@@ -325,7 +325,7 @@ describe("every field a verdict or a cause holds", () => {
 		>,
 	} satisfies Record<Cause["kind"], Cause>;
 
-	const dropOf = (cause: unknown) =>
+	const buildDropOf = (cause: unknown) =>
 		({
 			name: "a",
 			sha: "s0",
@@ -339,8 +339,8 @@ describe("every field a verdict or a cause holds", () => {
 		}) as Drop;
 
 	it.each(Object.values(causes))("reads a $kind cause back whole", (cause) => {
-		dropRecord(file).write([dropOf(cause)]);
-		expect(dropRecord(file).read()).toEqual([dropOf(cause)]);
+		dropRecord(file).write([buildDropOf(cause)]);
+		expect(dropRecord(file).read()).toEqual([buildDropOf(cause)]);
 	});
 
 	it.each(Object.values(causes))(
@@ -359,7 +359,7 @@ describe("every field a verdict or a cause holds", () => {
 				),
 			];
 			for (const [key, bad] of ill) {
-				dropRecord(file).write([dropOf(bad)]);
+				dropRecord(file).write([buildDropOf(bad)]);
 				expect(dropRecord(file).read(), key).toEqual([]);
 			}
 		},

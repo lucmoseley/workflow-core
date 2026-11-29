@@ -20,7 +20,7 @@ function mustRead(checker: string) {
 	return report;
 }
 
-const reportAt = (at: string) => ({
+const buildReportAt = (at: string) => ({
 	checker: "c",
 	outcome: "OK" as const,
 	text: "",
@@ -215,14 +215,14 @@ describe("open-run records and cancellation", () => {
 
 describe("age arithmetic and staleness", () => {
 	it("ageMs measures against `now`, and staleness is exposed and configurable", () => {
-		const report = reportAt(new Date(0).toISOString());
+		const report = buildReportAt(new Date(0).toISOString());
 		expect(notify.ageMs(report, 10_000)).toBe(10_000);
 		expect(notify.isStale(report, 5000, 10_000)).toBe(true);
 		expect(notify.isStale(report, 20_000, 10_000)).toBe(false);
 	});
 
 	it("an unparseable timestamp reads as unknown age and as stale, never as fresh", () => {
-		const report = reportAt("not a date");
+		const report = buildReportAt("not a date");
 		expect(notify.ageMs(report)).toBeNull();
 		expect(notify.isStale(report)).toBe(true);
 	});
@@ -233,17 +233,17 @@ describe("age arithmetic and staleness", () => {
 	});
 
 	it("the bound is exact: equal to the limit is not yet stale", () => {
-		const report = reportAt(new Date(0).toISOString());
+		const report = buildReportAt(new Date(0).toISOString());
 		expect(notify.isStale(report, 10_000, 10_000)).toBe(false);
 		expect(notify.isStale(report, 9999, 10_000)).toBe(true);
 	});
 
 	it("the exported default bound is what isStale actually uses when none is given", () => {
 		const now = 10_000_000;
-		const justInside = reportAt(
+		const justInside = buildReportAt(
 			new Date(now - notify.DEFAULT_STALE_MS + 1).toISOString(),
 		);
-		const justOutside = reportAt(
+		const justOutside = buildReportAt(
 			new Date(now - notify.DEFAULT_STALE_MS - 1).toISOString(),
 		);
 		expect(notify.isStale(justInside, undefined, now)).toBe(false);

@@ -38,7 +38,7 @@ const writeMarketplace = (
 		}),
 	);
 
-const urlSource = (ref: string) => ({
+const buildUrlSource = (ref: string) => ({
 	source: "url",
 	url: `file://${remote}`,
 	ref,
@@ -88,7 +88,7 @@ beforeEach(() => {
 	remote = path.join(dir, "remote");
 
 	writePlugin("1.2.3");
-	writeMarketplace(urlSource("v1.2.3"));
+	writeMarketplace(buildUrlSource("v1.2.3"));
 	git(repo, "add", "-A");
 	git(repo, "commit", "-qm", "init");
 	git(repo, "push", "-q", "origin", "main");
@@ -156,13 +156,13 @@ describe("check-release-pin", () => {
 
 		const bump = (hours: number) => {
 			writePlugin("1.2.3");
-			writeMarketplace(urlSource("v1.2.3"));
+			writeMarketplace(buildUrlSource("v1.2.3"));
 			commitAt("bump", hours);
 		};
 
 		beforeEach(() => {
 			writePlugin("1.2.2");
-			writeMarketplace(urlSource("v1.2.2"));
+			writeMarketplace(buildUrlSource("v1.2.2"));
 			commitAt("release 1.2.2", 100);
 			git(repo, "tag", "v1.2.2");
 			git(repo, "push", "-q", "origin", "v1.2.2");
@@ -263,7 +263,7 @@ describe("check-release-pin", () => {
 	});
 
 	it("fails PIN-MISMATCH when the ref and plugin.json disagree, naming both versions", () => {
-		writeMarketplace(urlSource("v1.2.2"));
+		writeMarketplace(buildUrlSource("v1.2.2"));
 		git(repo, "tag", "v1.2.2");
 		git(repo, "push", "-q", "origin", "v1.2.2");
 		const r = check();
@@ -554,7 +554,7 @@ describe("--pin-only (#4002)", () => {
 	});
 
 	it("skips a branch pin, whose only question needs the remote", () => {
-		writeMarketplace(urlSource("main"));
+		writeMarketplace(buildUrlSource("main"));
 		const r = check("--pin-only", "--remote", path.join(dir, "absent"));
 		expect(r.status).toBe(0);
 		expect(r.out).toContain("which only the remote can judge");

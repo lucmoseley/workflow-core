@@ -18,7 +18,9 @@ const SID = "blocked-session";
 
 const sb = freshSandbox();
 
-function arbiterEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
+function buildArbiterEnv(
+	extra: Record<string, string> = {},
+): NodeJS.ProcessEnv {
 	return {
 		...process.env,
 		CLAUDE_CONFIG_DIR: sb.home,
@@ -31,7 +33,7 @@ function arbiterEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
 function arbiter(...args: string[]): string {
 	const r = runInProcess(ARBITER, args, {
 		cwd: sb.repo,
-		env: arbiterEnv(),
+		env: buildArbiterEnv(),
 		stdin: "",
 	});
 	expect(r.status, r.stderr).toBe(0);
@@ -118,7 +120,7 @@ function run(
 	const r = spawnSync("bash", [SCRIPT, ...args], {
 		cwd: sb.repo,
 		encoding: "utf8",
-		env: { ...arbiterEnv(), WFC_GH: ghBin, ...extraEnv },
+		env: { ...buildArbiterEnv(), WFC_GH: ghBin, ...extraEnv },
 	});
 	return {
 		stdout: r.stdout ?? "",
@@ -210,7 +212,7 @@ describe("parking", () => {
 		}).gh;
 		const bare = runInProcess(ARBITER, ["release-issue", "9"], {
 			cwd: sb.repo,
-			env: { ...arbiterEnv(), WFC_GH: gh },
+			env: { ...buildArbiterEnv(), WFC_GH: gh },
 			stdin: "",
 		});
 		expect(bare.status).toBe(2);

@@ -48,7 +48,7 @@ import {
 } from "./refill-tick-core.js";
 import { settleTick } from "./refill-tick-settle.js";
 
-const agent = (id: string, state: string) => ({
+const buildAgent = (id: string, state: string) => ({
 	sessionId: `s-${id}`,
 	id,
 	kind: "background",
@@ -59,7 +59,7 @@ type Reading = import("./block-cause.js").Reading;
 
 const judged = (
 	launches: Launch[],
-	agents: ReturnType<typeof agent>[] | null,
+	agents: ReturnType<typeof buildAgent>[] | null,
 	{
 		progressOf = () => ({}),
 		cause = "QUESTION",
@@ -77,7 +77,7 @@ const judged = (
 
 const finished = (
 	launches: Launch[],
-	agents: ReturnType<typeof agent>[] | null,
+	agents: ReturnType<typeof buildAgent>[] | null,
 ) =>
 	judged(launches, agents)
 		.filter((l) => l.finishedAt === NOW)
@@ -91,8 +91,8 @@ describe("which launches have finished", () => {
 		);
 		const working = record({ jobId: "work1" });
 		const agents = [
-			...["done", "failed", "stopped"].map((state) => agent(state, state)),
-			agent("work1", "working"),
+			...["done", "failed", "stopped"].map((state) => buildAgent(state, state)),
+			buildAgent("work1", "working"),
 		];
 		expect(finished([gone, ...ended, working], agents)).toEqual([
 			"gone",
@@ -118,7 +118,7 @@ describe("which launches have finished", () => {
 
 	it("never judges a session parked on a question finished (#2118)", () => {
 		expect(
-			finished([record({ jobId: "park1" })], [agent("park1", "blocked")]),
+			finished([record({ jobId: "park1" })], [buildAgent("park1", "blocked")]),
 		).toEqual([]);
 	});
 
@@ -209,7 +209,7 @@ describe("which launches are parked on a question (#2118)", () => {
 	it("marks a listed blocked session parked, and clears it once it works again", () => {
 		const out = judged(
 			[record({ jobId: "p" }), record({ jobId: "w", parked: true })],
-			[agent("p", "blocked"), agent("w", "working")],
+			[buildAgent("p", "blocked"), buildAgent("w", "working")],
 		);
 		expect(out.map((l) => l.parked)).toEqual([true, false]);
 	});
@@ -223,7 +223,7 @@ describe("which launches are parked on a question (#2118)", () => {
 	it("leaves finished launches and ones with no job id unmarked", () => {
 		const done = record({ jobId: "p", finishedAt: NOW });
 		const blind = record({ jobId: null });
-		expect(judged([done, blind], [agent("p", "blocked")])).toEqual([
+		expect(judged([done, blind], [buildAgent("p", "blocked")])).toEqual([
 			{ ...done, sessionId: "s-p" },
 			blind,
 		]);
@@ -231,7 +231,7 @@ describe("which launches are parked on a question (#2118)", () => {
 });
 
 describe("a parked launch's block record (#2699)", () => {
-	const blocked = [agent("p", "blocked")];
+	const blocked = [buildAgent("p", "blocked")];
 
 	it("records the cause read and the tick that first read it", () => {
 		const [out] = judged([record({ jobId: "p" })], blocked, {
@@ -258,7 +258,7 @@ describe("a parked launch's block record (#2699)", () => {
 			parked: true,
 			block: { cause: "QUESTION", since: NOW - MIN },
 		});
-		const [out] = judged([was], [agent("p", "working")]);
+		const [out] = judged([was], [buildAgent("p", "working")]);
 		expect(out?.parked).toBe(false);
 		expect(out).not.toHaveProperty("block");
 	});
@@ -266,13 +266,13 @@ describe("a parked launch's block record (#2699)", () => {
 
 describe("the launched session's id (#2311)", () => {
 	it("takes it from the first listing that shows the job", () => {
-		const out = judged([record({ jobId: "a" })], [agent("a", "working")]);
+		const out = judged([record({ jobId: "a" })], [buildAgent("a", "working")]);
 		expect(out[0]).toMatchObject({ sessionId: "s-a", finishedAt: null });
 	});
 
 	it("is on the launch its progress is judged for, where the first listing already shows it ended", () => {
 		const seen: (string | undefined)[] = [];
-		const out = judged([record({ jobId: "a" })], [agent("a", "done")], {
+		const out = judged([record({ jobId: "a" })], [buildAgent("a", "done")], {
 			progressOf: (l) => {
 				seen.push(l.sessionId);
 				return {};
@@ -286,7 +286,7 @@ describe("the launched session's id (#2311)", () => {
 		const young = record({ jobId: "gone", launchedAt: NOW - MIN });
 		const blind = record({ jobId: null });
 		expect(judged([young], null)).toEqual([young]);
-		expect(judged([young, blind], [agent("a", "working")])).toEqual([
+		expect(judged([young, blind], [buildAgent("a", "working")])).toEqual([
 			young,
 			blind,
 		]);
@@ -295,13 +295,15 @@ describe("the launched session's id (#2311)", () => {
 
 	it("keeps the id first captured", () => {
 		const had = record({ jobId: "a", sessionId: "first" });
-		expect(judged([had], [agent("a", "working")])[0].sessionId).toBe("first");
+		expect(judged([had], [buildAgent("a", "working")])[0].sessionId).toBe(
+			"first",
+		);
 	});
 });
 
 describe("the loop's last act, for the unproven cap (#4223)", () => {
 	const at: Record<string, number> = { old: 100, mid: 300, now: 200 };
-	const read = (id: string, roots: string[]) => ({
+	const buildRead = (id: string, roots: string[]) => ({
 		at: at[id] ?? null,
 		unreadable: id === "bad" ? roots : [],
 	});
@@ -312,7 +314,7 @@ describe("the loop's last act, for the unproven cap (#4223)", () => {
 			record({ sessionId: "old" }),
 			record({}),
 		] as Launch[];
-		expect(lastActOf(launches, () => ["r"], read)).toEqual({
+		expect(lastActOf(launches, () => ["r"], buildRead)).toEqual({
 			at: { "/home/u/design-vault": 300 },
 			unread: [],
 		});
@@ -323,7 +325,7 @@ describe("the loop's last act, for the unproven cap (#4223)", () => {
 			record({ sessionId: "mid" }),
 			record({ sessionId: "old", root: "/home/u/workflow-core" }),
 		] as Launch[];
-		expect(lastActOf(launches, () => ["r"], read).at).toEqual({
+		expect(lastActOf(launches, () => ["r"], buildRead).at).toEqual({
 			"/home/u/design-vault": 300,
 			"/home/u/workflow-core": 100,
 		});
@@ -331,7 +333,7 @@ describe("the loop's last act, for the unproven cap (#4223)", () => {
 
 	it("names each store that would not read, reading no act there", () => {
 		const launches = [record({ sessionId: "bad" })] as Launch[];
-		expect(lastActOf(launches, () => ["r1", "r2"], read)).toEqual({
+		expect(lastActOf(launches, () => ["r1", "r2"], buildRead)).toEqual({
 			at: {},
 			unread: [
 				{ sessionId: "bad", root: "r1" },
@@ -351,8 +353,8 @@ describe("a finished launch's progress, from its session's acts ledger (#2312)",
 			launches.map((l) => {
 				const id = String(l.jobId);
 				return idless.includes(id)
-					? { ...agent(id, "done"), sessionId: "" }
-					: agent(id, "done");
+					? { ...buildAgent(id, "done"), sessionId: "" }
+					: buildAgent(id, "done");
 			}),
 			NOW,
 			{
@@ -386,7 +388,7 @@ describe("a finished launch's progress, from its session's acts ledger (#2312)",
 
 	describe("a parked session resumed in place as a new launch (#3942)", () => {
 		const readBefore = () => readActsSoFar("s-j3", [sb.repo], store.readActsBy);
-		const resumed = (
+		const buildResumed = (
 			job: string,
 			actsBefore: Launch["actsBefore"],
 			over: Partial<Launch> = {},
@@ -399,7 +401,7 @@ describe("a finished launch's progress, from its session's acts ledger (#2312)",
 			expect(before).toEqual({ file: 1, commit: 1 });
 			ledger.recordAct("close owner/repo#3", "s-j3", sb.repo);
 			ledger.recordAct("file owner/repo#4", "s-j3", sb.repo);
-			const [l] = judgedByLedger([resumed("j3", before)]);
+			const [l] = judgedByLedger([buildResumed("j3", before)]);
 			expect(l.acts).toEqual({ file: 1, close: 1 });
 		});
 
@@ -407,7 +409,7 @@ describe("a finished launch's progress, from its session's acts ledger (#2312)",
 			ledger.recordAct("file owner/repo#3", "s-j3", sb.repo);
 			const before = readBefore();
 			const history = judgedByLedger(
-				["j3", "j4", "j5"].map((job) => resumed(job, before)),
+				["j3", "j4", "j5"].map((job) => buildResumed(job, before)),
 			);
 			expect(history.map((r) => r.acts)).toEqual([{}, {}, {}]);
 			expect(buildFinishLine(history[0])).toBe(
@@ -420,7 +422,7 @@ describe("a finished launch's progress, from its session's acts ledger (#2312)",
 			ledger.recordAct("close owner/repo#3", "s-j3", sb.repo);
 			ledger.recordAct("round owner/repo#3", "s-copy", sb.repo);
 			const [l] = judgedByLedger([
-				resumed(
+				buildResumed(
 					"j3",
 					{ file: 1 },
 					{ sessionId: "s-copy", pastSessionIds: ["s-j3"] },
@@ -431,14 +433,14 @@ describe("a finished launch's progress, from its session's acts ledger (#2312)",
 
 		it("is unread where its count at the resume was, not read as progress", () => {
 			ledger.recordAct("file owner/repo#3", "s-j3", sb.repo);
-			const [l] = judgedByLedger([resumed("j3", "unread")]);
+			const [l] = judgedByLedger([buildResumed("j3", "unread")]);
 			expect(l.acts).toBe("unread");
 		});
 
 		it("is unread where a store would not read at its finish, not read as having done nothing", () => {
 			expect(
 				actsOf(
-					{ ...resumed("j3", { file: 1, close: 1 }) },
+					{ ...buildResumed("j3", { file: 1, close: 1 }) },
 					[sb.repo, other()],
 					() => ({ acts: ["file owner/repo#3"], unreadable: [other()] }),
 				),
@@ -509,13 +511,13 @@ describe("a tick's logged-out seats (#5940)", () => {
 	it("logs a seat once as it logs out and records it in the state", () => {
 		const writes: Tick["state"][] = [];
 		const probes = [{ seat: "/s2", outcome: "logged-out" }];
-		const first = settleOnce(idle("idle"), 0, probes, { writes });
+		const first = settleOnce(buildIdle("idle"), 0, probes, { writes });
 		expect(
 			first.lines.filter((l) => l.startsWith("/s2: logged out")),
 		).toHaveLength(1);
 		const state = tickWrite(writes);
 		expect(state.loggedOut).toEqual({ "/s2": NOW });
-		const again = settleOnce(idle("idle"), 0, probes, { state });
+		const again = settleOnce(buildIdle("idle"), 0, probes, { state });
 		expect(again.lines.some((l) => l.includes("logged out —"))).toBe(false);
 	});
 });
@@ -529,7 +531,7 @@ describe("a seat's name (#3732)", () => {
 
 type Tick = Parameters<typeof settleTick>[0];
 type Io = Parameters<typeof settleTick>[1];
-const idle = (reason: string, detail = "") => ({
+const buildIdle = (reason: string, detail = "") => ({
 	launches: [],
 	skipped: [],
 	idle: { reason, detail },
@@ -637,7 +639,7 @@ const tickWrite = (writes: Tick["state"][]) => {
 };
 
 it("refuses every batch behind a parked resume the re-read made wait, naming why (#3872)", () => {
-	const member = (root: string, n: number) => ({
+	const buildMember = (root: string, n: number) => ({
 		root,
 		issues: [n],
 		prompt: `/implement ${n}`,
@@ -649,7 +651,7 @@ it("refuses every batch behind a parked resume the re-read made wait, naming why
 	const reason = "admission's re-read finds no free slot";
 	const { line } = settleOnce(
 		{
-			launches: [member("/a", 1), member("/b", 9)],
+			launches: [buildMember("/a", 1), buildMember("/b", 9)],
 			skipped: [],
 			idle: null,
 			held: [],
@@ -673,7 +675,7 @@ it("refuses every batch behind a parked resume the re-read made wait, naming why
 });
 
 describe("a batch on record before its dispatch (#4180)", () => {
-	const member = (root: string, n: number) => ({
+	const buildMember = (root: string, n: number) => ({
 		root,
 		issues: [n],
 		prompt: `/implement ${n}`,
@@ -682,7 +684,7 @@ describe("a batch on record before its dispatch (#4180)", () => {
 		reason: "soonest reset" as const,
 	});
 	const decision = {
-		launches: [member("/a", 1), member("/b", 9)],
+		launches: [buildMember("/a", 1), buildMember("/b", 9)],
 		skipped: [],
 		idle: null,
 		held: [],
@@ -708,9 +710,15 @@ describe("a batch on record before its dispatch (#4180)", () => {
 			},
 		});
 		expect(seenAtDispatch).toEqual([1, 2]);
-		expect(writes[0].launching).toEqual({ at: NOW, batch: [member("/a", 1)] });
+		expect(writes[0].launching).toEqual({
+			at: NOW,
+			batch: [buildMember("/a", 1)],
+		});
 		expect(writes[0].launches).toEqual([]);
-		expect(writes[1].launching).toEqual({ at: NOW, batch: [member("/b", 9)] });
+		expect(writes[1].launching).toEqual({
+			at: NOW,
+			batch: [buildMember("/b", 9)],
+		});
 		expect(writes[1].launches.map((l) => l.jobId)).toEqual(["job1"]);
 		expect(writes[1].launchCount).toEqual({ from: NOW, count: 1 });
 		expect(writes.at(-1)).not.toHaveProperty("launching");
@@ -749,7 +757,7 @@ describe("a batch on record before its dispatch (#4180)", () => {
 	});
 
 	it("reads a batch in flight back, and drops a malformed one", () => {
-		const launching = { at: NOW, batch: [member("/a", 1)] };
+		const launching = { at: NOW, batch: [buildMember("/a", 1)] };
 		expect(loopStateOf({ launches: [], launching }).launching).toEqual(
 			launching,
 		);
@@ -763,10 +771,10 @@ describe("a batch on record before its dispatch (#4180)", () => {
 			...loopStateOf(null),
 			launches: [],
 			launchCount: { from: NOW - 1000, count: 2 },
-			launching: { at: NOW, batch: [member("/a", 1)] },
+			launching: { at: NOW, batch: [buildMember("/a", 1)] },
 		};
 		const found = {
-			...member("/a", 1),
+			...buildMember("/a", 1),
 			jobId: "j1",
 			launchedAt: NOW,
 			finishedAt: null,
@@ -788,7 +796,7 @@ describe("a batch on record before its dispatch (#4180)", () => {
 describe("the first overflow launch's record (#3767)", () => {
 	const key = "K2";
 	const pastAt = NOW - 3_600_000;
-	const planSeat = (dir: string, percent: number, weekFull: boolean) => ({
+	const buildPlanSeat = (dir: string, percent: number, weekFull: boolean) => ({
 		seat: dir,
 		week: percent,
 		session: 0,
@@ -870,7 +878,7 @@ describe("the first overflow launch's record (#3767)", () => {
 							},
 						}),
 				writes,
-				seats: [planSeat("/h/.claude2", 100, true)],
+				seats: [buildPlanSeat("/h/.claude2", 100, true)],
 				overflow: [
 					{
 						seat: "/h/.claude2",
@@ -1005,11 +1013,11 @@ describe("the first overflow launch's record (#3767)", () => {
 
 describe("a tick's log line (#2362)", () => {
 	it("names the free slots on an idle tick and each probed seat's outcome", () => {
-		expect(logged(idle("no free slot"), 0, [])).toBe(
+		expect(logged(buildIdle("no free slot"), 0, [])).toBe(
 			"idle: no free slot (free slots: 0)",
 		);
 		expect(
-			logged(idle("no plan has room right now"), 2, [
+			logged(buildIdle("no plan has room right now"), 2, [
 				{ seat: "/s2", outcome: "finished" },
 				{ seat: "/s3", outcome: "failed (spawn claude ENOENT)" },
 			]),
@@ -1044,7 +1052,7 @@ describe("a tick's log line (#2362)", () => {
 		expect(logged(d, 2, [])).toBe(`${wait} (free slots: 2)`);
 	});
 
-	const skip = (number: number, why: string) => ({
+	const buildSkip = (number: number, why: string) => ({
 		root: "/r/wfc",
 		number,
 		why,
@@ -1054,10 +1062,10 @@ describe("a tick's log line (#2362)", () => {
 		const decision = {
 			launches: [],
 			skipped: [
-				skip(2463, "already running"),
-				skip(2469, "parked"),
-				skip(2470, "already running"),
-				skip(2471, "takes:triage+implement"),
+				buildSkip(2463, "already running"),
+				buildSkip(2469, "parked"),
+				buildSkip(2470, "already running"),
+				buildSkip(2471, "takes:triage+implement"),
 			],
 			idle: { reason: "nothing launchable", detail: "" },
 			held: [],
@@ -1082,22 +1090,22 @@ describe("a tick's log line (#2362)", () => {
 			goalProgress: Tick["state"]["goalProgress"],
 		) => {
 			const writes: Tick["state"][] = [];
-			logged(idle("nothing launchable"), 3, [], {
+			logged(buildIdle("nothing launchable"), 3, [], {
 				read,
 				writes,
 				state: { ...loopStateOf(null), goalProgress },
 			});
 			return writes[0].goalProgress;
 		};
-		const goal = (set: (typeof member)[]) => ({
+		const buildGoal = (set: (typeof member)[]) => ({
 			rows: 1,
 			ms: 1,
 			goal: { setAt: 7, set, takeable: 0, running: 0, complete: true },
 		});
-		const done = settled(goal([]), null);
+		const done = settled(buildGoal([]), null);
 		expect(done).toMatchObject({ setAt: 7, set: [], doneAt: NOW, readAt: NOW });
 		expect(settled(null, done)).toEqual(done);
-		expect(settled(goal([member]), done)).toMatchObject({
+		expect(settled(buildGoal([member]), done)).toMatchObject({
 			set: [member],
 			doneAt: null,
 		});
@@ -1107,7 +1115,7 @@ describe("a tick's log line (#2362)", () => {
 	describe("the tick's idle reason, the idle alarm's source (#3920)", () => {
 		it("carries any reason decideTick gives through a state round trip", () => {
 			const writes: Tick["state"][] = [];
-			logged(idle("a stop no list names", "; and why"), 3, [], { writes });
+			logged(buildIdle("a stop no list names", "; and why"), 3, [], { writes });
 			const { lastTick } = loopStateOf(JSON.parse(JSON.stringify(writes[0])));
 			expect(lastTick?.idle).toEqual({
 				reason: "a stop no list names",
@@ -1153,13 +1161,13 @@ describe("a tick's log line (#2362)", () => {
 		});
 	});
 
-	const held = skip(2469, "parked: its session's seat /s2 is full");
+	const held = buildSkip(2469, "parked: its session's seat /s2 is full");
 	const kept = { ...held, since: NOW - 60_000 };
 
 	it("records a frontier-reading tick's holds, keeping the start of one held before and stamping a new one now (#3680)", () => {
-		const fresh = skip(2470, "parked: its session's seat /s2 is full");
+		const fresh = buildSkip(2470, "parked: its session's seat /s2 is full");
 		const decision = {
-			...idle("nothing launchable"),
+			...buildIdle("nothing launchable"),
 			held: [held, fresh],
 		};
 		const writes: Tick["state"][] = [];
@@ -1172,7 +1180,7 @@ describe("a tick's log line (#2362)", () => {
 		expect(writes[0].held).toEqual([kept, { ...fresh, since: NOW }]);
 	});
 
-	const heldDecision = { ...idle("nothing launchable"), held: [held] };
+	const heldDecision = { ...buildIdle("nothing launchable"), held: [held] };
 
 	it("keeps a full-seat hold's start across an away tick, so its 2 days do not restart (#3850)", () => {
 		const writes: Tick["state"][] = [];
@@ -1199,7 +1207,7 @@ describe("a tick's log line (#2362)", () => {
 			parkStopped: NOW,
 			parkedAway: true,
 		};
-		settleOnce(idle("nothing launchable"), 1, [], {
+		settleOnce(buildIdle("nothing launchable"), 1, [], {
 			mode: "away",
 			awaySwitch: { since: 7 },
 			past: [parked, { ...parked, jobId: "job8", parkStopped: NOW - 1 }],
@@ -1221,7 +1229,7 @@ describe("a tick's log line (#2362)", () => {
 	it("keeps the last holds across a tick that reads no frontier", () => {
 		const writes: Tick["state"][] = [];
 		const state = { ...loopStateOf(null), held: [kept] };
-		logged(idle("no free slot"), 0, [], { state, writes });
+		logged(buildIdle("no free slot"), 0, [], { state, writes });
 		expect(writes[0].held).toEqual([kept]);
 	});
 
@@ -1235,9 +1243,9 @@ describe("a tick's log line (#2362)", () => {
 		const decision = {
 			launches: [],
 			skipped: [
-				skip(1, "clashes on a.js held by Implement 9"),
-				skip(2, "clashes on b.js held by Implement 8"),
-				skip(3, "parked"),
+				buildSkip(1, "clashes on a.js held by Implement 9"),
+				buildSkip(2, "clashes on b.js held by Implement 8"),
+				buildSkip(3, "parked"),
 			],
 			idle: { reason: "nothing launchable", detail: "" },
 			held: [],
@@ -1252,7 +1260,7 @@ describe("a tick's log line (#2362)", () => {
 					...loopStateOf(null),
 					held: [
 						{
-							...skip(1, "clashes on a.js held by Implement 9"),
+							...buildSkip(1, "clashes on a.js held by Implement 9"),
 							since: NOW - 3_600_000,
 						},
 					],
@@ -1263,10 +1271,10 @@ describe("a tick's log line (#2362)", () => {
 		);
 		expect(tickWrite(writes).held).toEqual([
 			{
-				...skip(1, "clashes on a.js held by Implement 9"),
+				...buildSkip(1, "clashes on a.js held by Implement 9"),
 				since: NOW - 3_600_000,
 			},
-			{ ...skip(2, "clashes on b.js held by Implement 8"), since: NOW },
+			{ ...buildSkip(2, "clashes on b.js held by Implement 8"), since: NOW },
 		]);
 	});
 
@@ -1283,8 +1291,8 @@ describe("a tick's log line (#2362)", () => {
 				},
 			],
 			skipped: [
-				skip(4, "already running"),
-				skip(2, "clashes on a.js with #1 launched this tick"),
+				buildSkip(4, "already running"),
+				buildSkip(2, "clashes on a.js with #1 launched this tick"),
 			],
 			idle: null,
 			held: [],
@@ -1345,7 +1353,7 @@ describe("a tick's log line (#2362)", () => {
 		).toBe("stop: explicit — stop was requested");
 	});
 
-	const wfc = (n: number) => ({
+	const buildWfc = (n: number) => ({
 		root: "/r/wfc",
 		issues: [n],
 		prompt: `/implement ${n}`,
@@ -1356,7 +1364,7 @@ describe("a tick's log line (#2362)", () => {
 
 	it("logs a member the dispatcher refused as refused, with its reason, never as a launch (#2500)", () => {
 		const decision = {
-			launches: [wfc(1), wfc(2)],
+			launches: [buildWfc(1), buildWfc(2)],
 			skipped: [],
 			idle: null,
 			held: [],
@@ -1371,7 +1379,7 @@ describe("a tick's log line (#2362)", () => {
 		expect(line).toBe(
 			"launch wfc /implement 1 on /s2 (soonest reset); refused wfc /implement 2: slots 0 — HOLD: 1840 MB available",
 		);
-		const none = logged({ ...decision, launches: [wfc(2)] }, 1, [], {
+		const none = logged({ ...decision, launches: [buildWfc(2)] }, 1, [], {
 			dispatch: ([b]) => ({
 				launched: [],
 				refused: [{ launch: b, reason: "slots 0 — HOLD: x" }],
@@ -1382,7 +1390,7 @@ describe("a tick's log line (#2362)", () => {
 
 	it("names the members a stop left undispatched, not as launches", () => {
 		const decision = {
-			launches: [wfc(1), { ...wfc(2), root: "/r/mh" }],
+			launches: [buildWfc(1), { ...buildWfc(2), root: "/r/mh" }],
 			skipped: [],
 			idle: null,
 			held: [],
@@ -1417,7 +1425,7 @@ describe("a tick's log line (#2362)", () => {
 });
 
 describe("the launches a tick keeps (#3621)", () => {
-	const at = (n: number, over: Record<string, unknown> = {}) =>
+	const buildAt = (n: number, over: Record<string, unknown> = {}) =>
 		({
 			root: WFC,
 			issues: [n],
@@ -1430,15 +1438,15 @@ describe("the launches a tick keeps (#3621)", () => {
 		}) as Launch;
 	const history = (extra: Launch[]) => [
 		...extra,
-		...Array.from({ length: 50 }, (_, i) => at(100 + i)),
+		...Array.from({ length: 50 }, (_, i) => buildAt(100 + i)),
 	];
 	const kept = (past: Launch[]) =>
-		settleOnce(idle("no free slot"), 0, [], { past }).writes[0].launches;
+		settleOnce(buildIdle("no free slot"), 0, [], { past }).writes[0].launches;
 
 	describe("the launches-since-start count (#3889)", () => {
 		const since = (n: number) =>
 			Array.from({ length: n }, (_, i) =>
-				at(i, { launchedAt: NOW + i, finishedAt: NOW + i + 1 }),
+				buildAt(i, { launchedAt: NOW + i, finishedAt: NOW + i + 1 }),
 			);
 		const printed = (state: Tick["state"], runFrom = NOW) =>
 			buildStatusLines({
@@ -1462,7 +1470,7 @@ describe("the launches a tick keeps (#3621)", () => {
 			}).find((line) => line.startsWith("launches:"));
 		const settled = (
 			state: Tick["state"],
-			decision: Tick["decision"] = idle("no free slot"),
+			decision: Tick["decision"] = buildIdle("no free slot"),
 		) =>
 			tickWrite(
 				settleOnce(decision, 1, [], { state, past: state.launches }).writes,
@@ -1507,36 +1515,36 @@ describe("the launches a tick keeps (#3621)", () => {
 	});
 
 	it("keeps the last 50 finished launches, an older park the loop stopped among those dropped (#3709)", () => {
-		const parked = at(1, { parkStopped: 2 });
-		const out = kept(history([parked, at(3)]));
+		const parked = buildAt(1, { parkStopped: 2 });
+		const out = kept(history([parked, buildAt(3)]));
 		expect(out).toHaveLength(50);
 		expect(out).not.toContain(parked);
 	});
 
 	it("keeps a live launch older than the last 50, in its place, and caps the finished at 50 (#3775)", () => {
-		const live = at(1, { finishedAt: null });
-		const out = kept(history([live, at(3)]));
+		const live = buildAt(1, { finishedAt: null });
+		const out = kept(history([live, buildAt(3)]));
 		expect(out).toHaveLength(51);
 		expect(out[0]).toBe(live);
 		expect(out.filter((l) => l.finishedAt !== null)).toHaveLength(50);
 	});
 
 	it("ranks the finished by when they finished, so a long-held launch just finished stays (#3775)", () => {
-		const late = at(1, { finishedAt: 1000 });
+		const late = buildAt(1, { finishedAt: 1000 });
 		const out = kept(history([late]));
 		expect(out).toHaveLength(50);
 		expect(out[0]).toBe(late);
 	});
 
 	it("keeps a ticket's unclosed launch past the 50, until a later launch of it supersedes it (#3782)", () => {
-		const unclosed = at(1, { acts: { commit: 1 } });
+		const unclosed = buildAt(1, { acts: { commit: 1 } });
 		expect(kept(history([unclosed]))).toContain(unclosed);
-		const superseded = kept(history([unclosed, at(1)]));
+		const superseded = kept(history([unclosed, buildAt(1)]));
 		expect(superseded).not.toContain(unclosed);
 	});
 
 	it("caps an unfinished launch with no job, which no tick can finish", () => {
-		const jobless = at(1, { finishedAt: null, jobId: null });
+		const jobless = buildAt(1, { finishedAt: null, jobId: null });
 		const out = kept(history([jobless]));
 		expect(out).toHaveLength(50);
 		expect(out).not.toContain(jobless);
@@ -1676,7 +1684,7 @@ describe("a stop landing mid-tick (#2126, #2286)", () => {
 		history: [],
 		lastActAt: {},
 	} as Tick["input"];
-	const pick = (n: number) => ({
+	const buildPick = (n: number) => ({
 		root: `/r/repo${n}`,
 		issues: [n],
 		prompt: `/implement ${n}`,
@@ -1704,7 +1712,7 @@ describe("a stop landing mid-tick (#2126, #2286)", () => {
 		const dispatched: string[] = [];
 		const writes: Tick["state"][] = [];
 		const decision = {
-			launches: [pick(1), pick(2)],
+			launches: [buildPick(1), buildPick(2)],
 			skipped: [],
 			idle: null,
 			held: [],
@@ -2029,7 +2037,7 @@ describe("when a tick files the morning review (#2017)", () => {
 
 	describe("the step a tick takes, its child detached (#3765)", () => {
 		const today = "2026-10-19";
-		const ran = (status: number | null) => ({
+		const buildRan = (status: number | null) => ({
 			...filing,
 			today,
 			status,
@@ -2069,7 +2077,7 @@ describe("when a tick files the morning review (#2017)", () => {
 					lastRunOn: "2026-10-18",
 					now: at(9),
 					running: false,
-					finished: ran(0),
+					finished: buildRan(0),
 				}),
 			).toEqual({
 				runOn: today,
@@ -2083,7 +2091,7 @@ describe("when a tick files the morning review (#2017)", () => {
 				lastRunOn: "2026-10-18",
 				now: at(9),
 				running: false,
-				finished: ran(null),
+				finished: buildRan(null),
 			});
 			expect(step.runOn).toBe("2026-10-18");
 			expect(step.lines).toEqual(["morning review: exit null\n  filed #900"]);
@@ -2111,7 +2119,7 @@ describe("a job that never started (#2467)", () => {
 		fs.rmSync(home, { recursive: true, force: true });
 	});
 
-	const job = (id: string, sessionId: string, agedMinutes: number) => ({
+	const buildJob = (id: string, sessionId: string, agedMinutes: number) => ({
 		seat: path.join(home, ".claude2"),
 		job: id,
 		rec: {
@@ -2136,14 +2144,14 @@ describe("a job that never started (#2467)", () => {
 	}
 
 	const live = { sessionId: "s-live", id: "live0001", pid: 4242 };
-	const registry = (...agents: { sessionId: string; pid?: number }[]) => ({
+	const buildRegistry = (...agents: { sessionId: string; pid?: number }[]) => ({
 		agents,
 		faults: [],
 		seats: [path.join(home, ".claude2")],
 	});
 
 	it("stops a working job with no live process and no transcript past the grace, and logs it", () => {
-		const r = run(registry(live), [job("a02186db", "s-ghost", 31)]);
+		const r = run(buildRegistry(live), [buildJob("a02186db", "s-ghost", 31)]);
 		expect(r.stopped).toEqual([`a02186db ${path.join(home, ".claude2")}`]);
 		expect(r.lines).toEqual([
 			expect.stringMatching(
@@ -2154,8 +2162,8 @@ describe("a job that never started (#2467)", () => {
 
 	it("logs a stop that failed with why", () => {
 		const r = run(
-			registry(live),
-			[job("a02186db", "s-ghost", 31)],
+			buildRegistry(live),
+			[buildJob("a02186db", "s-ghost", 31)],
 			"exit 1, No job matching",
 		);
 		expect(r.lines[0]).toMatch(/^could not stop .*: exit 1, No job matching$/);
@@ -2168,7 +2176,7 @@ describe("a job that never started (#2467)", () => {
 				faults: ["/x/sessions would not read (EACCES)"],
 				seats: [],
 			},
-			[job("a02186db", "s-ghost", 31)],
+			[buildJob("a02186db", "s-ghost", 31)],
 		);
 		expect(r).toEqual({
 			stopped: [],
@@ -2180,19 +2188,21 @@ describe("a job that never started (#2467)", () => {
 
 	it("never stops a job whose session is a live headless run (#2608)", () => {
 		const headless = { sessionId: "s-ghost", pid: 4343, kind: "headless" };
-		const r = run(registry(live, headless), [job("a02186db", "s-ghost", 31)]);
+		const r = run(buildRegistry(live, headless), [
+			buildJob("a02186db", "s-ghost", 31),
+		]);
 		expect(r.stopped).toEqual([]);
 	});
 
 	it("never judges a job on a seat with no registry to read", () => {
-		const r = run({ ...registry(live), seats: [] }, [
-			job("a02186db", "s-ghost", 31),
+		const r = run({ ...buildRegistry(live), seats: [] }, [
+			buildJob("a02186db", "s-ghost", 31),
 		]);
 		expect(r).toEqual({ stopped: [], lines: [] });
 	});
 
 	it("stops nothing off an unread job store, saying so", () => {
-		expect(run(registry(live), null)).toEqual({
+		expect(run(buildRegistry(live), null)).toEqual({
 			stopped: [],
 			lines: ["never-started jobs unjudged: no job store would open"],
 		});
@@ -2200,7 +2210,7 @@ describe("a job that never started (#2467)", () => {
 
 	it("never stops the job of the session it runs in", () => {
 		vi.stubEnv("CLAUDE_CODE_SESSION_ID", "s-ghost");
-		const r = run(registry(live), [job("a02186db", "s-ghost", 31)]);
+		const r = run(buildRegistry(live), [buildJob("a02186db", "s-ghost", 31)]);
 		expect(r.stopped).toEqual([]);
 	});
 
@@ -2208,12 +2218,12 @@ describe("a job that never started (#2467)", () => {
 		const projects = path.join(home, ".claude", "projects", "p");
 		fs.mkdirSync(projects, { recursive: true });
 		fs.writeFileSync(path.join(projects, "s-spoke.jsonl"), "{}\n");
-		const done = job("done0001", "s-done", 31);
+		const done = buildJob("done0001", "s-done", 31);
 		done.rec.state = "done";
-		const r = run(registry(live), [
-			job("young001", "s-young", 29),
-			job("live0001", "s-live", 31),
-			job("spoke001", "s-spoke", 31),
+		const r = run(buildRegistry(live), [
+			buildJob("young001", "s-young", 29),
+			buildJob("live0001", "s-live", 31),
+			buildJob("spoke001", "s-spoke", 31),
 			done,
 		]);
 		expect(r).toEqual({ stopped: [], lines: [] });
@@ -2221,20 +2231,30 @@ describe("a job that never started (#2467)", () => {
 });
 
 describe("the loop's resumes after a transient API stop (#2705)", () => {
-	const block = (sub: import("./block-cause.js").ApiErrorKind) => ({
+	const buildBlock = (sub: import("./block-cause.js").ApiErrorKind) => ({
 		cause: "API_ERROR" as const,
 		sub,
 		since: NOW - 2 * MIN,
 	});
 	const resuming = (over = {}): Launch =>
-		record({ jobId: "p", parked: true, block: block("transient"), ...over });
-	const tried = (tries: number, ago: number, dueIn: number, over = {}) => ({
+		record({
+			jobId: "p",
+			parked: true,
+			block: buildBlock("transient"),
+			...over,
+		});
+	const buildTried = (
+		tries: number,
+		ago: number,
+		dueIn: number,
+		over = {},
+	) => ({
 		tries,
 		triedAt: NOW - ago * MIN,
 		nextAt: NOW + dueIn * MIN,
 		...over,
 	});
-	const blocked = [agent("p", "blocked")];
+	const blocked = [buildAgent("p", "blocked")];
 
 	it("keeps an API_ERROR's kind on the block", () => {
 		const [out] = judged([record({ jobId: "p" })], blocked, { sub: "auth" });
@@ -2242,27 +2262,29 @@ describe("the loop's resumes after a transient API stop (#2705)", () => {
 	});
 
 	it("keeps a held launch unfinished, block and all, once its session ends", () => {
-		const held = resuming({ resumes: tried(2, 10, 5, { heldAt: NOW - MIN }) });
-		for (const agents of [[agent("p", "done")], []]) {
+		const held = resuming({
+			resumes: buildTried(2, 10, 5, { heldAt: NOW - MIN }),
+		});
+		for (const agents of [[buildAgent("p", "done")], []]) {
 			const [out] = judged([held], agents);
 			expect(out).toMatchObject({
 				finishedAt: null,
-				block: block("transient"),
+				block: buildBlock("transient"),
 			});
 		}
 	});
 
 	it("judges finished a resuming launch whose session ended with no hold", () => {
 		const [out] = judged(
-			[resuming({ resumes: tried(1, 10, 5) })],
-			[agent("p", "done")],
+			[resuming({ resumes: buildTried(1, 10, 5) })],
+			[buildAgent("p", "done")],
 		);
 		expect(out?.finishedAt).toBe(NOW);
 	});
 
 	it("drops the block, keeping the count, once the session works again", () => {
-		const resumes = tried(3, 10, 5);
-		const [out] = judged([resuming({ resumes })], [agent("p", "working")]);
+		const resumes = buildTried(3, 10, 5);
+		const [out] = judged([resuming({ resumes })], [buildAgent("p", "working")]);
 		expect(out?.block).toBeUndefined();
 		expect(out?.resumes).toEqual(resumes);
 	});

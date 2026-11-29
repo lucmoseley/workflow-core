@@ -80,7 +80,7 @@ const plant = (phrases: Phrase[], allowlist?: Allow[]) => {
 const writeMap = (rows: string[], entries: string[]) =>
 	track(MAP, mapDoc(rows, entries));
 
-const shape = (r: {
+const buildShape = (r: {
 	status: number | null;
 	stdout: string;
 	stderr: string;
@@ -97,7 +97,7 @@ const shape = (r: {
 });
 
 const checkWithin = (timeout: number, ...args: string[]) =>
-	shape(
+	buildShape(
 		keptSpawn("timeout").spawnSync("node", [SCRIPT, ...args], {
 			cwd: repo,
 			encoding: "utf8",
@@ -106,7 +106,7 @@ const checkWithin = (timeout: number, ...args: string[]) =>
 	);
 
 const check = (...args: string[]) =>
-	shape(runInProcess(SCRIPT, args, { cwd: repo }));
+	buildShape(runInProcess(SCRIPT, args, { cwd: repo }));
 
 const repoTemplate = defineTemplate(identityRepoTemplate);
 

@@ -466,7 +466,7 @@ describe("measure-outcome-review.js", () => {
 		expect(out.unwinds.file[0]).toMatchObject({ harm: true, fixSha: sha });
 	});
 
-	const redMain = (sha: string, n: number, comments: string[]) => ({
+	const buildRedMain = (sha: string, n: number, comments: string[]) => ({
 		number: n,
 		title: "The scheduled full-suite run is red on main",
 		labels: ["bug", "ci-red"],
@@ -507,7 +507,7 @@ describe("measure-outcome-review.js", () => {
 				body: `## What to build\n\n- Main: \`${sha}\`\n\nFailing:\n- \`scripts/lib/pypi-registry.contract.test.ts\`\n`,
 				createdAt: d(FIXED + 2),
 			},
-			redMain(sha, 10, [
+			buildRedMain(sha, 10, [
 				`## Triage\n\nNeither commit in the range (${sha.slice(0, 9)}) touches the shell-guard files.`,
 			]),
 		);
@@ -524,7 +524,7 @@ describe("measure-outcome-review.js", () => {
 		const sha = fixedFinding(f);
 		afterFix(f, 5, 0);
 		f.issues.push(
-			redMain(sha, 10, [
+			buildRedMain(sha, 10, [
 				"## Triage\n\nBisected the range.",
 				`**Caused by:** ${sha.slice(0, 9)}`,
 			]),

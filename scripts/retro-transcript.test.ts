@@ -53,13 +53,13 @@ const readTranscript = (stdout: string) =>
 	fs.readFileSync(stdout.split("\n")[0], "utf8").trimEnd().split("\n");
 
 const T = "2026-10-08T09:00:00.000Z";
-const user = (content: unknown, extra: Record<string, unknown> = {}) => ({
+const buildUser = (content: unknown, extra: Record<string, unknown> = {}) => ({
 	type: "user",
 	timestamp: T,
 	message: { role: "user", content },
 	...extra,
 });
-const assistant = (
+const buildAssistant = (
 	content: unknown[],
 	extra: Record<string, unknown> = {},
 ) => ({
@@ -69,15 +69,17 @@ const assistant = (
 	...extra,
 });
 const toolUse = (id: string, name: string, input: Record<string, unknown>) =>
-	assistant([{ type: "tool_use", id, name, input }]);
+	buildAssistant([{ type: "tool_use", id, name, input }]);
 const toolResult = (content: unknown, isError = false) =>
-	user([{ type: "tool_result", tool_use_id: "t", content, is_error: isError }]);
-const attachment = (payload: Record<string, unknown>) => ({
+	buildUser([
+		{ type: "tool_result", tool_use_id: "t", content, is_error: isError },
+	]);
+const buildAttachment = (payload: Record<string, unknown>) => ({
 	type: "attachment",
 	timestamp: T,
 	attachment: payload,
 });
-const system = (subtype: string, extra: Record<string, unknown> = {}) => ({
+const buildSystem = (subtype: string, extra: Record<string, unknown> = {}) => ({
 	type: "system",
 	subtype,
 	timestamp: T,
@@ -85,36 +87,36 @@ const system = (subtype: string, extra: Record<string, unknown> = {}) => ({
 });
 
 const KEPT = [
-	user("please fix the guard", { origin: { kind: "human" } }),
-	assistant([
+	buildUser("please fix the guard", { origin: { kind: "human" } }),
+	buildAssistant([
 		{ type: "thinking", thinking: "DROPPED-THINKING" },
 		{ type: "text", text: "Reading the guard." },
 	]),
 	buildBashCall("npm run lint", "t1", { timestamp: T }),
 	toolResult("lint clean"),
 	toolResult([{ type: "text", text: "boom: no such file" }], true),
-	attachment({
+	buildAttachment({
 		type: "hook_blocking_error",
 		hookName: "PreToolUse:Bash",
 		blockingError: { blockingError: "guard refused the push" },
 	}),
-	attachment({
+	buildAttachment({
 		type: "hook_additional_context",
 		hookName: "PreToolUse:Write",
 		content: ["claim the file first"],
 	}),
-	user("Stop hook feedback:\nanswer the question", { isMeta: true }),
-	system("stop_hook_summary", {
+	buildUser("Stop hook feedback:\nanswer the question", { isMeta: true }),
+	buildSystem("stop_hook_summary", {
 		hookErrors: ["refused a bare marker"],
 		preventedContinuation: false,
 	}),
-	system("compact_boundary", { compactMetadata: { trigger: "auto" } }),
-	assistant([{ type: "text", text: "API Error: stream stalled" }], {
+	buildSystem("compact_boundary", { compactMetadata: { trigger: "auto" } }),
+	buildAssistant([{ type: "text", text: "API Error: stream stalled" }], {
 		isApiErrorMessage: true,
 		error: "server_error",
 	}),
-	system("api_error", { error: { formatted: "No response from API" } }),
-	attachment({
+	buildSystem("api_error", { error: { formatted: "No response from API" } }),
+	buildAttachment({
 		type: "queued_command",
 		commandMode: "prompt",
 		prompt: "short beard only",
@@ -122,29 +124,37 @@ const KEPT = [
 	}),
 ];
 const DROPPED = [
-	user("DROPPED-SUMMARY of the compacted turns", { isCompactSummary: true }),
-	user("<task-notification>DROPPED-NOTIFICATION</task-notification>", {
+	buildUser("DROPPED-SUMMARY of the compacted turns", {
+		isCompactSummary: true,
+	}),
+	buildUser("<task-notification>DROPPED-NOTIFICATION</task-notification>", {
 		origin: { kind: "task-notification" },
 	}),
-	user("DROPPED-PEER message", { isMeta: true, origin: { kind: "peer" } }),
-	user([{ type: "text", text: "DROPPED-SKILL body" }], { isMeta: true }),
-	attachment({ type: "hook_success", content: "DROPPED-HOOK-SUCCESS" }),
-	attachment({
+	buildUser("DROPPED-PEER message", { isMeta: true, origin: { kind: "peer" } }),
+	buildUser([{ type: "text", text: "DROPPED-SKILL body" }], { isMeta: true }),
+	buildAttachment({ type: "hook_success", content: "DROPPED-HOOK-SUCCESS" }),
+	buildAttachment({
 		type: "queued_command",
 		commandMode: "prompt",
 		prompt: "DROPPED-PEER queued",
 		origin: { kind: "peer" },
 	}),
-	attachment({
+	buildAttachment({
 		type: "queued_command",
 		commandMode: "task-notification",
 		prompt: "DROPPED-QUEUED-NOTIFICATION",
 	}),
-	attachment({ type: "total_tokens_reminder", content: "DROPPED-REMINDER" }),
-	system("stop_hook_summary", { hookErrors: [], stopReason: "DROPPED-QUIET" }),
-	system("turn_duration", { durationMs: 1 }),
+	buildAttachment({
+		type: "total_tokens_reminder",
+		content: "DROPPED-REMINDER",
+	}),
+	buildSystem("stop_hook_summary", {
+		hookErrors: [],
+		stopReason: "DROPPED-QUIET",
+	}),
+	buildSystem("turn_duration", { durationMs: 1 }),
 	{ type: "custom-title", customTitle: "DROPPED-TITLE" },
-	{ ...user("DROPPED-SIDECHAIN inline"), isSidechain: true },
+	{ ...buildUser("DROPPED-SIDECHAIN inline"), isSidechain: true },
 ];
 
 describe("reduction", () => {
@@ -173,7 +183,7 @@ describe("reduction", () => {
 	it("drops every dropped kind", () => {
 		const log = sessionLog([
 			...DROPPED,
-			user("only me", { origin: { kind: "human" } }),
+			buildUser("only me", { origin: { kind: "human" } }),
 		]);
 		const r = run([log]);
 		expect(r.status).toBe(0);
@@ -184,8 +194,8 @@ describe("reduction", () => {
 
 	it("labels a refill-loop resume prompt LOOP, never FOUNDER, though its origin is human (#3381)", () => {
 		const log = sessionLog([
-			user(API_PROMPT, { origin: { kind: "human" } }),
-			attachment({
+			buildUser(API_PROMPT, { origin: { kind: "human" } }),
+			buildAttachment({
 				type: "queued_command",
 				commandMode: "prompt",
 				prompt: IDLE_PROMPT,
@@ -204,8 +214,8 @@ describe("reduction", () => {
 	it("labels a script's typed prompt SCRIPT, never FOUNDER, though its origin is human (#4844)", () => {
 		const typed = scriptPrompt("carry on");
 		const log = sessionLog([
-			user(typed, { origin: { kind: "human" } }),
-			attachment({
+			buildUser(typed, { origin: { kind: "human" } }),
+			buildAttachment({
 				type: "queued_command",
 				commandMode: "prompt",
 				prompt: typed,
@@ -264,7 +274,7 @@ describe("token masking (#1031)", () => {
 	it("writes no raw token from a founder line, a tool input, a tool result or a subagent", () => {
 		const log = sessionLog(
 			TOKENS.flatMap(([, token]) => [
-				user(`here is the key ${token} thanks`, {
+				buildUser(`here is the key ${token} thanks`, {
 					origin: { kind: "human" },
 				}),
 				buildBashCall(`echo ${token} > .env`, "t", { timestamp: T }),
@@ -274,7 +284,7 @@ describe("token masking (#1031)", () => {
 		fs.mkdirSync(path.join(logs, SID, "subagents"), { recursive: true });
 		writeLog(path.join(logs, SID, "subagents", "agent-x1.jsonl"), [
 			{
-				...assistant([{ type: "text", text: TOKENS[0][1] }]),
+				...buildAssistant([{ type: "text", text: TOKENS[0][1] }]),
 				isSidechain: true,
 			},
 		]);
@@ -691,7 +701,7 @@ describe("token masking (#1031)", () => {
 		"risk-assessment-for-the-long-hyphenated-phrase-2",
 		`hf_${"Short12"}`,
 	])("leaves %s unmasked", (text) => {
-		const log = sessionLog([user(text, { origin: { kind: "human" } })]);
+		const log = sessionLog([buildUser(text, { origin: { kind: "human" } })]);
 		const r = run([log]);
 		expect(readTranscript(r.stdout)).toEqual([`L1 09:00:00 FOUNDER: ${text}`]);
 		expect(r.stdout).not.toMatch(/masked/);
@@ -700,7 +710,7 @@ describe("token masking (#1031)", () => {
 
 describe("subagent folding", () => {
 	it("exits 1 on a dangling subagent log, leaving a prior --out as it was (#4047)", () => {
-		const log = sessionLog([user("go", { origin: { kind: "human" } })]);
+		const log = sessionLog([buildUser("go", { origin: { kind: "human" } })]);
 		const dir = path.join(logs, SID, "subagents");
 		fs.mkdirSync(dir, { recursive: true });
 		const dangling = path.join(dir, "agent-a.jsonl");
@@ -731,11 +741,14 @@ describe("subagent folding", () => {
 				JSON.stringify(meta),
 			);
 	};
-	const sub = (r: Record<string, unknown>) => ({ ...r, isSidechain: true });
+	const buildSub = (r: Record<string, unknown>) => ({
+		...r,
+		isSidechain: true,
+	});
 
 	it("folds a subagent under its dispatching call, labelled by its description", () => {
 		const log = sessionLog([
-			user("review it", { origin: { kind: "human" } }),
+			buildUser("review it", { origin: { kind: "human" } }),
 			toolUse("toolu_A", "Agent", {
 				description: "Review the diff",
 				subagent_type: "code-reviewer",
@@ -747,9 +760,9 @@ describe("subagent folding", () => {
 			"abc123",
 			{ description: "Review the diff", toolUseId: "toolu_A" },
 			[
-				sub(user("Read the diff")),
-				sub(toolUse("x", "Read", { file_path: "/repo/a.js" })),
-				sub(toolResult("ENOENT", true)),
+				buildSub(buildUser("Read the diff")),
+				buildSub(toolUse("x", "Read", { file_path: "/repo/a.js" })),
+				buildSub(toolResult("ENOENT", true)),
 			],
 		);
 		const r = run([log]);
@@ -767,8 +780,8 @@ describe("subagent folding", () => {
 	});
 
 	it("appends a subagent whose dispatching call is in no log, saying so", () => {
-		const log = sessionLog([user("hi", { origin: { kind: "human" } })]);
-		writeSub("lost1", null, [sub(user("orphan prompt"))]);
+		const log = sessionLog([buildUser("hi", { origin: { kind: "human" } })]);
+		writeSub("lost1", null, [buildSub(buildUser("orphan prompt"))]);
 		const r = run([log]);
 		expect(r.status).toBe(0);
 		expect(readTranscript(r.stdout)).toEqual([

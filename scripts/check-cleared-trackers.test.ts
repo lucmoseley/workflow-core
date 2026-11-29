@@ -238,7 +238,7 @@ const writeBandCorpus = (n: number, overlapping: number) =>
 const writeTopCorpus = (n: number, atLine: number) =>
 	writeTranscript(path.join(SEAT(), "projects", "-p"), topQuestions(n, atLine));
 
-const sweepFixture = (conclusion: "failure" | "success"): Sweep => ({
+const buildSweepFixture = (conclusion: "failure" | "success"): Sweep => ({
 	runs: [
 		{
 			databaseId: 9001,
@@ -440,7 +440,7 @@ describe("check-cleared-trackers", () => {
 		const r = run(
 			[CYCLE_ISSUE, MANUAL_ISSUE, MAP_ISSUE],
 			[],
-			sweepFixture("success"),
+			buildSweepFixture("success"),
 		);
 		expect(r.out).toContain("CLEARED TRACKER (3)");
 		const calls = ghCalls();
@@ -451,7 +451,7 @@ describe("check-cleared-trackers", () => {
 
 	it("reports a red suite with no open ci-red issue as CONDITION-UNFILED (mantahostels#2297)", () => {
 		fixture();
-		const r = run([], [], sweepFixture("failure"));
+		const r = run([], [], buildSweepFixture("failure"));
 		expect(r.out).toContain("CONDITION UNFILED (1)");
 		expect(r.out).toContain(REDSUITE_TITLE);
 		expect(r.out).toContain("No open issue tracks it");
@@ -464,7 +464,7 @@ describe("check-cleared-trackers", () => {
 
 	it("says nothing about a green suite with no ci-red issue open (mantahostels#2297)", () => {
 		fixture();
-		const r = run([], [], sweepFixture("success"));
+		const r = run([], [], buildSweepFixture("success"));
 		expect(r.out).not.toContain("CONDITION UNFILED (");
 	});
 

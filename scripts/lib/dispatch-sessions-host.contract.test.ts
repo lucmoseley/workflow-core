@@ -15,18 +15,22 @@ const adapters = {
 };
 
 describe.each(Object.entries(adapters))("the %s ports", (_name, ports) => {
-	const at = () => ({
+	const buildAt = () => ({
 		env: fx.baseEnv({ CLAUDE_CONFIG_DIR: path.join(fx.dir, "cfg") }),
 		cwd: fx.dir,
 	});
 
 	it("answers a helper with its stdout and exit 0", async () => {
-		const r = await ports().node("lib/model-table.js", ["alias", "opus"], at());
+		const r = await ports().node(
+			"lib/model-table.js",
+			["alias", "opus"],
+			buildAt(),
+		);
 		expect(r).toEqual({ status: 0, stdout: "opus\n", stderr: "" });
 	});
 
 	it("carries a helper's refusal as its exit code", async () => {
-		const r = await ports().node("lib/model-table.js", ["bogus"], at());
+		const r = await ports().node("lib/model-table.js", ["bogus"], buildAt());
 		expect(r.status).toBe(2);
 	});
 
@@ -42,7 +46,7 @@ describe.each(Object.entries(adapters))("the %s ports", (_name, ports) => {
 				"--week-threshold",
 				"90",
 			],
-			{ ...at(), stdin: USAGE },
+			{ ...buildAt(), stdin: USAGE },
 		);
 		expect(r.status, r.stderr).toBe(0);
 		expect(JSON.parse(r.stdout)).toMatchObject({

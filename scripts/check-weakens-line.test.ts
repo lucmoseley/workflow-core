@@ -131,7 +131,7 @@ describe("check-weakens-line (#2235)", () => {
 
 	describe("a removed guard (#5378)", () => {
 		const manifest = "scripts/lib/guard-cores.json";
-		const row = (name: string, core: string) => ({
+		const buildRow = (name: string, core: string) => ({
 			name,
 			core,
 			tools: "Bash",
@@ -139,10 +139,13 @@ describe("check-weakens-line (#2235)", () => {
 			tree: "host",
 		});
 		const cores = (...rows: object[]) => config({ PreToolUse: rows });
-		const kept = row("guard-kept", "kept.js");
+		const kept = buildRow("guard-kept", "kept.js");
 
 		it("refuses a row dropped from guard-cores.json until a Weakens: line names its id", () => {
-			write(manifest, cores(kept, row("guard-last30days", "last30days.js")));
+			write(
+				manifest,
+				cores(kept, buildRow("guard-last30days", "last30days.js")),
+			);
 			seed();
 			write(manifest, cores(kept));
 			const r = commit("drop it");
@@ -154,7 +157,7 @@ describe("check-weakens-line (#2235)", () => {
 		});
 
 		it("refuses a row dropped from one event while its name stays on another", () => {
-			const x = row("guard-x", "x.js");
+			const x = buildRow("guard-x", "x.js");
 			write(manifest, config({ PreToolUse: [kept, x], PostToolUse: [x] }));
 			seed();
 			write(manifest, config({ PreToolUse: [kept], PostToolUse: [x] }));
@@ -166,14 +169,17 @@ describe("check-weakens-line (#2235)", () => {
 		it.each([
 			[
 				"its name, on the same core module",
-				row("guard-recency", "last30days.js"),
+				buildRow("guard-recency", "last30days.js"),
 			],
 			[
 				"its core module, under the same name",
-				row("guard-last30days", "recency.js"),
+				buildRow("guard-last30days", "recency.js"),
 			],
 		])("passes a row renamed in %s", (_, renamed) => {
-			write(manifest, cores(kept, row("guard-last30days", "last30days.js")));
+			write(
+				manifest,
+				cores(kept, buildRow("guard-last30days", "last30days.js")),
+			);
 			seed();
 			write(manifest, cores(kept, renamed));
 			expect(commit("rename it").status).toBe(0);
@@ -446,17 +452,17 @@ describe("check-weakens-line (#2235)", () => {
 	});
 
 	it("refuses a commit run under a gate's WFC_<NAME>_OFF stand-down until a Weakens: line names the variable, and passes one set empty (#2394)", () => {
-		const off = (v: string) => ({ WFC_UPSTREAM_RECORD_OFF: v });
+		const buildOff = (v: string) => ({ WFC_UPSTREAM_RECORD_OFF: v });
 		write("notes.md", "a\n");
 		seed();
 		write("notes.md", "b\n");
-		expect(commit("empty", off("")).status).toBe(0);
+		expect(commit("empty", buildOff("")).status).toBe(0);
 		write("notes.md", "c\n");
-		expectRefused(commit("lock", off("1")), "WFC_UPSTREAM_RECORD_OFF");
+		expectRefused(commit("lock", buildOff("1")), "WFC_UPSTREAM_RECORD_OFF");
 		expect(
 			commit(
 				"lock\n\nWeakens: WFC_UPSTREAM_RECORD_OFF — GitHub down, #1\n",
-				off("1"),
+				buildOff("1"),
 			).status,
 		).toBe(0);
 	});

@@ -395,7 +395,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 
 	const self = "self-session";
 
-	function env(locks: unknown[]): Record<string, string> {
+	function buildEnv(locks: unknown[]): Record<string, string> {
 		return {
 			CLAUDE_CODE_SESSION_ID: self,
 			WFC_ANCHOR_LOCKS: JSON.stringify(locks),
@@ -412,7 +412,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 		const before = fs.readFileSync(path.join(root, ANCHORS), "utf8");
 		dirty(root, "guard-a.sh");
 		dirty(root, "guard-b.sh");
-		reviewIn(root, ["scripts/guard-a.sh"], env(ownLocks(root, self)));
+		reviewIn(root, ["scripts/guard-a.sh"], buildEnv(ownLocks(root, self)));
 		const after = fs.readFileSync(path.join(root, ANCHORS), "utf8");
 		expect(after).not.toBe(before);
 		const strip = (raw: string) =>
@@ -426,10 +426,10 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 	it("counts what the run wrote, not what the anchors file holds (mantahostels#2636)", () => {
 		const root = twoGuards();
 		reviewIn(root);
-		const out = reviewIn(root, ["scripts/guard-a.sh"], env([]));
+		const out = reviewIn(root, ["scripts/guard-a.sh"], buildEnv([]));
 		expect(out).toContain("1 path(s) re-anchored");
 		expect(out).toContain("1 existing entry was left byte-identical");
-		expect(reviewIn(root, [], env([]))).toContain("2 path(s) re-anchored");
+		expect(reviewIn(root, [], buildEnv([]))).toContain("2 path(s) re-anchored");
 	});
 
 	it("will not anchor a path a live neighbour holds dirty, and says whose", () => {
@@ -440,7 +440,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 		const out = reviewIn(
 			root,
 			["scripts/guard-a.sh"],
-			env([lock("scripts/guard-a.sh")]),
+			buildEnv([lock("scripts/guard-a.sh")]),
 		);
 		expect(out).toContain("not anchored scripts/guard-a.sh");
 		expect(out).toContain(NEIGHBOUR);
@@ -458,7 +458,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 		const out = reviewIn(
 			root,
 			["scripts/guard-a.sh"],
-			env([
+			buildEnv([
 				lock("scripts/guard-b.sh"),
 				...ownLocks(root, self, ["scripts/guard-b.sh"]),
 			]),
@@ -477,7 +477,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 		const out = reviewIn(
 			root,
 			["scripts/guard-a.sh"],
-			env([lock("scripts/guard-a.sh", { alive: false })]),
+			buildEnv([lock("scripts/guard-a.sh", { alive: false })]),
 		);
 		expect(out).toContain("(GONE)");
 		expect(out).toContain("commit or revert the file");
@@ -489,7 +489,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 		reviewIn(root);
 		const before = readAnchors(root);
 		dirty(root, "guard-a.sh");
-		reviewIn(root, [], env([lock("scripts/guard-a.sh")]));
+		reviewIn(root, [], buildEnv([lock("scripts/guard-a.sh")]));
 		expect(readAnchors(root)["scripts/guard-a.sh"]).toBe(
 			before["scripts/guard-a.sh"],
 		);
@@ -515,14 +515,14 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 		reviewIn(root);
 		const before = readAnchors(root);
 		dirty(root, "guard-a.sh");
-		const out = reviewIn(root, [], env([]));
+		const out = reviewIn(root, [], buildEnv([]));
 		expect(out).toContain(
 			"not anchored scripts/guard-a.sh — scripts/guard-a.sh is dirty and not claimed by this session",
 		);
 		expect(out).toContain("claim scripts/guard-a.sh if yours (");
 		expect(out).not.toContain("Re-run once the holder releases");
 		expect(readAnchors(root)).toEqual(before);
-		reviewIn(root, [], env(ownLocks(root, self)));
+		reviewIn(root, [], buildEnv(ownLocks(root, self)));
 		expect(readAnchors(root)["scripts/guard-a.sh"]).not.toBe(
 			before["scripts/guard-a.sh"],
 		);
@@ -533,7 +533,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 		reviewIn(root);
 		const before = readAnchors(root);
 		dirty(root, "guard-a.sh");
-		const out = reviewIn(root, ["--sole-writer"], env([]));
+		const out = reviewIn(root, ["--sole-writer"], buildEnv([]));
 		expect(out).toContain("anchored scripts/guard-a.sh @");
 		expect(readAnchors(root)["scripts/guard-a.sh"]).not.toBe(
 			before["scripts/guard-a.sh"],
@@ -548,7 +548,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 		const out = reviewIn(
 			root,
 			["scripts/guard-a.sh", "--own", "scripts/guard-a.sh"],
-			env([]),
+			buildEnv([]),
 		);
 		expect(out).toContain("anchored scripts/guard-a.sh @");
 		expect(readAnchors(root)["scripts/guard-a.sh"]).not.toBe(
@@ -567,7 +567,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 		const out = reviewIn(
 			root,
 			["scripts/guard-a.sh", "--own", "scripts/guard-a.sh"],
-			env([lock("scripts/guard-a.sh")]),
+			buildEnv([lock("scripts/guard-a.sh")]),
 		);
 		expect(out).toContain("not anchored scripts/guard-a.sh");
 		expect(readAnchors(root)).toEqual(before);
@@ -583,7 +583,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 			const root = committedRepo(TWO_GUARDS);
 			const git = (...args: string[]) =>
 				execFileSync("git", args, { cwd: root, encoding: "utf8" });
-			reviewIn(root, [], env([]));
+			reviewIn(root, [], buildEnv([]));
 			git("add", ANCHORS);
 			git("commit", "-qm", "anchor");
 			return { root, git };
@@ -608,7 +608,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 			return reviewIn(
 				root,
 				["scripts/guard-branch.sh", "--own", "scripts/guard-branch.sh"],
-				env([]),
+				buildEnv([]),
 			);
 		}
 
@@ -630,13 +630,13 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 
 		it("names nothing where only this commit's change moved the row", () => {
 			const { root, git } = staleAtHead();
-			reviewIn(root, ["scripts/guard-branch.sh"], env([]));
+			reviewIn(root, ["scripts/guard-branch.sh"], buildEnv([]));
 			git("commit", "-qam", "re-anchor");
 			dirty(root, "guard-amend.sh");
 			const out = reviewIn(
 				root,
 				["scripts/guard-amend.sh", "--own", "scripts/guard-amend.sh"],
-				env([]),
+				buildEnv([]),
 			);
 			expect(out).toContain("anchored scripts/guard-amend.sh @");
 			expect(out).not.toContain("Already stale at HEAD");
@@ -655,7 +655,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 			const out = reviewIn(
 				root,
 				["scripts/guard-amend.sh", "--own", "scripts/guard-amend.sh"],
-				env([]),
+				buildEnv([]),
 			);
 			expect(out).toContain("anchored scripts/guard-amend.sh @");
 			expect(out).not.toContain("Already stale at HEAD");
@@ -664,7 +664,11 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 		it("names a row whose anchor was written stale, saying no input changed since", () => {
 			const { root, git } = anchoredRepo();
 			write(root, "scripts/lib/deny.sh", "deny() { exit 3; }\n");
-			reviewIn(root, ["scripts/guard-branch.sh"], env(ownLocks(root, self)));
+			reviewIn(
+				root,
+				["scripts/guard-branch.sh"],
+				buildEnv(ownLocks(root, self)),
+			);
 			git("commit", "-qm", "anchor from unstaged bytes", "--", ANCHORS);
 			git("checkout", "--", "scripts/lib/deny.sh");
 			const out = reviewBranch(root);
@@ -691,7 +695,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 			git("commit", "-qam", "side changes the library");
 			git("checkout", "-q", "-");
 			git("merge", "-q", "--no-ff", "--no-commit", "side");
-			reviewIn(root, ["scripts/guard-branch.sh"], env([]));
+			reviewIn(root, ["scripts/guard-branch.sh"], buildEnv([]));
 			git("add", ANCHORS);
 			git("commit", "-qm", "merge, re-anchored");
 			const merge = short(git, "HEAD");
@@ -712,7 +716,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 		const r = runInProcess(
 			path.join(root, "scripts", "check-guard-registry.js"),
 			["--review", "scripts/guard-a.sh", "--own", "scripts/guard-a.sh"],
-			{ env: reviewEnv(root, { ...env([]), WFC_ANCHOR_LOCKS: "null" }) },
+			{ env: reviewEnv(root, { ...buildEnv([]), WFC_ANCHOR_LOCKS: "null" }) },
 		);
 		expect(r.status).toBe(2);
 		expect(r.stdout).toContain(
@@ -726,12 +730,12 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 			claude: region("- Hook. **Unenforceable**: `.husky/pre-commit`."),
 			files: { ".husky/pre-commit": "#!/bin/sh\nexit 0\n" },
 		});
-		reviewIn(root, [], env([]));
+		reviewIn(root, [], buildEnv([]));
 		fs.writeFileSync(
 			path.join(root, ".husky/pre-commit"),
 			"#!/bin/sh\nexit 1\n",
 		);
-		const out = reviewIn(root, [".husky/pre-commit"], env([]));
+		const out = reviewIn(root, [".husky/pre-commit"], buildEnv([]));
 		expect(out).toContain(
 			"no claim can name .husky/pre-commit, which the arbiter does not watch",
 		);
@@ -749,7 +753,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 				["--review", "--sole-writer"],
 				{ env: reviewEnv(root, claimsEnv) },
 			);
-		const held = soleWriter(env([lock("scripts/guard-b.sh")]));
+		const held = soleWriter(buildEnv([lock("scripts/guard-b.sh")]));
 		expect(held.status).toBe(2);
 		expect(held.stdout).toContain(
 			"--sole-writer refused — another session holds a claim in this tree",
@@ -762,7 +766,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 		expect(unidentified.stdout).toContain(
 			"--sole-writer refused — another session holds a claim in this tree",
 		);
-		const unread = soleWriter({ ...env([]), WFC_ANCHOR_LOCKS: "null" });
+		const unread = soleWriter({ ...buildEnv([]), WFC_ANCHOR_LOCKS: "null" });
 		expect(unread.status).toBe(2);
 		expect(unread.stdout).toContain(
 			"--sole-writer refused — the claim store would not be read",
@@ -794,7 +798,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 			["mv", "scripts/lib/deny.sh", "scripts/lib/deny-moved.sh"],
 			{ cwd: root },
 		);
-		const out = reviewIn(root, ["scripts/guard-branch.sh"], env([]));
+		const out = reviewIn(root, ["scripts/guard-branch.sh"], buildEnv([]));
 		expect(out).toContain(
 			"scripts/lib/deny.sh is dirty and not claimed by this session",
 		);
@@ -832,7 +836,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 			return root;
 		});
 		const claimAllButIncoming = (root: string) =>
-			env(ownLocks(root, self, ["scripts/lib/extra.sh"]));
+			buildEnv(ownLocks(root, self, ["scripts/lib/extra.sh"]));
 		const review = (root: string) =>
 			reviewIn(root, ["scripts/guard-branch.sh"], claimAllButIncoming(root));
 
@@ -894,7 +898,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 			...lock("scripts/guard-a.sh", { alive: false }),
 			claimedAt: "2000-01-01T00:00:00.000Z",
 		};
-		const out = reviewIn(root, ["scripts/guard-a.sh"], env([aged]));
+		const out = reviewIn(root, ["scripts/guard-a.sh"], buildEnv([aged]));
 		expect(out).toContain("is dirty and not claimed by this session");
 		expect(readAnchors(root)).toEqual(before);
 	});

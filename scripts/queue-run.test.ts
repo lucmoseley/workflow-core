@@ -61,7 +61,7 @@ const fixture = () => {
 					.filter(Boolean)
 					.map((l) => JSON.parse(l))
 			: [];
-	const options = (extra: object = {}) => ({
+	const buildOptions = (extra: object = {}) => ({
 		queueDir: dir,
 		queueLog: log,
 		sessionId: "s1",
@@ -83,7 +83,15 @@ const fixture = () => {
 		},
 		...extra,
 	});
-	return { dir, signals, err, spawned, readMarkers, readLog, options };
+	return {
+		dir,
+		signals,
+		err,
+		spawned,
+		readMarkers,
+		readLog,
+		options: buildOptions,
+	};
 };
 
 const fakeStream = () =>
@@ -901,7 +909,11 @@ describe("queue-run.js", () => {
 		});
 
 		describe("a short gate, a part-suite on its record (#5450)", () => {
-			const run = (runS: number, peakTreeMb: number, outcome = "pass") => ({
+			const buildRun = (
+				runS: number,
+				peakTreeMb: number,
+				outcome = "pass",
+			) => ({
 				repo: gateRepoName(),
 				command: "bash test/all.sh",
 				outcome,
@@ -944,11 +956,11 @@ describe("queue-run.js", () => {
 				};
 			};
 			const five = [
-				run(20, 120),
-				run(34, 189),
-				run(21, 90),
-				run(60, 150),
-				run(19, 80),
+				buildRun(20, 120),
+				buildRun(34, 189),
+				buildRun(21, 90),
+				buildRun(60, 150),
+				buildRun(19, 80),
 			];
 
 			it("starts beside a whole suite, charged the highest of its last 5 peaks", async () => {
@@ -971,10 +983,13 @@ describe("queue-run.js", () => {
 
 			it.each([
 				["4 records", five.slice(1)],
-				["5 records, one with no peak read", [...five.slice(1), run(20, 0)]],
+				[
+					"5 records, one with no peak read",
+					[...five.slice(1), buildRun(20, 0)],
+				],
 				[
 					"a slower run of another command",
-					[...five.slice(1), { ...run(20, 100), command: "other" }],
+					[...five.slice(1), { ...buildRun(20, 100), command: "other" }],
 				],
 			])("waits whole on %s", async (_what, runs) => {
 				const { marker, started } = await seatBeside(runs);
@@ -986,7 +1001,7 @@ describe("queue-run.js", () => {
 			it("waits whole on 5 records with one over 60 s, charged the highest of their peaks (#5591)", async () => {
 				const { marker, started } = await seatBeside([
 					...five.slice(1),
-					run(145, 100),
+					buildRun(145, 100),
 				]);
 				expect(started).toBe(false);
 				expect(marker.part).toBeUndefined();
@@ -1016,7 +1031,7 @@ describe("queue-run.js", () => {
 			it("leaves a `ceiling` outcome out of the 5", async () => {
 				const { marker, started } = await seatBeside([
 					...five.slice(0, 4),
-					run(840, 3000, "ceiling"),
+					buildRun(840, 3000, "ceiling"),
 					five[4] as object,
 				]);
 				expect(started).toBe(true);

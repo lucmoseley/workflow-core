@@ -15,7 +15,7 @@ let home: string;
 const local = () => path.join(host, ".claude", "settings.local.json");
 const project = () => path.join(host, ".claude", "settings.json");
 
-const isolatedEnv = (extra: Record<string, string> = {}) => ({
+const buildIsolatedEnv = (extra: Record<string, string> = {}) => ({
 	PATH: process.env.PATH ?? "",
 	HOME: home,
 	XDG_CONFIG_HOME: home,
@@ -54,7 +54,7 @@ afterEach(() => {
 const run = (...args: string[]) => {
 	const r = runInProcess(SCRIPT, args, {
 		cwd: host,
-		env: isolatedEnv({ CLAUDE_PROJECT_DIR: host }),
+		env: buildIsolatedEnv({ CLAUDE_PROJECT_DIR: host }),
 	});
 	return { status: r.status, stdout: r.stdout, stderr: r.stderr };
 };
@@ -229,7 +229,7 @@ describe("grant-permission", () => {
 		fs.mkdirSync(sub, { recursive: true });
 		const r = runInProcess(SCRIPT, ["Read"], {
 			cwd: sub,
-			env: isolatedEnv(),
+			env: buildIsolatedEnv(),
 		});
 		expect(r.status).toBe(0);
 		expect(readJson(local()).permissions.allow).toEqual(["Read"]);

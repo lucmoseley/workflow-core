@@ -59,7 +59,7 @@ function writeLog(lines: (Line | string)[], file = logPath(dir)) {
 	);
 }
 
-function flag(at: string, over: Partial<Line> = {}): Line {
+function buildFlag(at: string, over: Partial<Line> = {}): Line {
 	return {
 		at,
 		session: "abcdef0123456789",
@@ -123,7 +123,7 @@ describe("check-jev-flags", () => {
 	});
 
 	it("reports a flag by session and timestamp, never by its text", () => {
-		writeLog([flag("2026-09-19T10:00:00.000Z")]);
+		writeLog([buildFlag("2026-09-19T10:00:00.000Z")]);
 
 		const { out, status } = run("--notify");
 
@@ -137,7 +137,7 @@ describe("check-jev-flags", () => {
 
 	it("counts an outage on its own limb of the stop condition", () => {
 		writeLog([
-			flag("2026-09-19T10:00:00.000Z"),
+			buildFlag("2026-09-19T10:00:00.000Z"),
 			{ at: "2026-09-19T10:05:00.000Z", outcome: "outage", session: "s2" },
 		]);
 
@@ -223,19 +223,19 @@ describe("check-jev-flags", () => {
 	});
 
 	it("shows a flag once and stays silent on the next session start", () => {
-		writeLog([flag("2026-09-19T10:00:00.000Z")]);
+		writeLog([buildFlag("2026-09-19T10:00:00.000Z")]);
 
 		expect(run("--notify").out).toContain("JEV-FLAG");
 		expect(run("--notify").out).toBe("");
 	});
 
 	it("reports only what has landed since it last showed anything", () => {
-		writeLog([flag("2026-09-19T10:00:00.000Z")]);
+		writeLog([buildFlag("2026-09-19T10:00:00.000Z")]);
 		run("--notify");
 
 		writeLog([
-			flag("2026-09-19T10:00:00.000Z"),
-			flag("2026-09-19T11:00:00.000Z", { messageHash: "ffff00001111" }),
+			buildFlag("2026-09-19T10:00:00.000Z"),
+			buildFlag("2026-09-19T11:00:00.000Z", { messageHash: "ffff00001111" }),
 		]);
 		const { out } = run("--notify");
 
@@ -245,22 +245,22 @@ describe("check-jev-flags", () => {
 	});
 
 	it("answers a hand run in full, and does not consume the report", () => {
-		writeLog([flag("2026-09-19T10:00:00.000Z")]);
+		writeLog([buildFlag("2026-09-19T10:00:00.000Z")]);
 
 		expect(json().flagged).toBe(1);
 		expect(run("--notify").out).toContain("JEV-FLAG");
 	});
 
 	it("reads the rotated half where a rotation could have hidden a flag", () => {
-		writeLog([flag("2026-09-19T10:00:00.000Z")]);
+		writeLog([buildFlag("2026-09-19T10:00:00.000Z")]);
 		run("--notify");
 
 		writeLog(
-			[flag("2026-09-19T10:30:00.000Z", { messageHash: "aaaabbbbcccc" })],
+			[buildFlag("2026-09-19T10:30:00.000Z", { messageHash: "aaaabbbbcccc" })],
 			previousLogPath(dir),
 		);
 		writeLog([
-			flag("2026-09-19T11:00:00.000Z", { messageHash: "ddddeeeeffff" }),
+			buildFlag("2026-09-19T11:00:00.000Z", { messageHash: "ddddeeeeffff" }),
 		]);
 
 		const { out } = run("--notify");
@@ -271,9 +271,9 @@ describe("check-jev-flags", () => {
 
 	it("does not let a torn line hide the flags around it", () => {
 		writeLog([
-			flag("2026-09-19T10:00:00.000Z"),
+			buildFlag("2026-09-19T10:00:00.000Z"),
 			'{"at":"2026-09-19T10:01:00.000Z","outcome":"flag',
-			flag("2026-09-19T10:02:00.000Z", { messageHash: "999988887777" }),
+			buildFlag("2026-09-19T10:02:00.000Z", { messageHash: "999988887777" }),
 		]);
 
 		const envelope = json();
@@ -284,7 +284,7 @@ describe("check-jev-flags", () => {
 
 	it("counts a record zeroed by a crash apart from a torn line (#5775)", () => {
 		writeLog([
-			flag("2026-09-19T10:00:00.000Z"),
+			buildFlag("2026-09-19T10:00:00.000Z"),
 			`\0\0\0${JSON.stringify({ at: "2026-09-19T10:01:00.000Z", outcome: "skipped-marker" })}`,
 		]);
 
@@ -297,7 +297,7 @@ describe("check-jev-flags", () => {
 	it("passes over a flag carrying no readable timestamp", () => {
 		writeLog([
 			{ at: "not a date", outcome: "flagged", session: "s1" },
-			flag("2026-09-19T10:00:00.000Z"),
+			buildFlag("2026-09-19T10:00:00.000Z"),
 		]);
 
 		expect(json().flagged).toBe(1);
@@ -317,11 +317,11 @@ describe("check-jev-flags", () => {
 
 	it("reads the rotated half on a run that has never stamped", () => {
 		writeLog(
-			[flag("2026-09-19T10:00:00.000Z", { messageHash: "aaaabbbbcccc" })],
+			[buildFlag("2026-09-19T10:00:00.000Z", { messageHash: "aaaabbbbcccc" })],
 			previousLogPath(dir),
 		);
 		writeLog([
-			flag("2026-09-19T11:00:00.000Z", { messageHash: "ddddeeeeffff" }),
+			buildFlag("2026-09-19T11:00:00.000Z", { messageHash: "ddddeeeeffff" }),
 		]);
 
 		const { out } = run("--notify");
@@ -346,7 +346,7 @@ describe("where the trial stands", () => {
 	}
 
 	it("reports both limbs at a session start that has something to show", () => {
-		writeLog([flag(inTrial(10))]);
+		writeLog([buildFlag(inTrial(10))]);
 
 		const { out } = run("--notify");
 
@@ -373,7 +373,7 @@ describe("where the trial stands", () => {
 
 	it("quotes an unjudged flag's stored text with the command that judges it", () => {
 		writeLog([
-			flag(inTrial(10), {
+			buildFlag(inTrial(10), {
 				messageHash: "111111111111",
 				messageText: "Two ways to take this.\n(A) one\n(B) two",
 			}),
@@ -391,7 +391,7 @@ describe("where the trial stands", () => {
 
 	it("quotes nothing for a flag already judged", () => {
 		writeLog([
-			flag(inTrial(10), {
+			buildFlag(inTrial(10), {
 				messageHash: "111111111111",
 				messageText: "Two ways to take this.",
 			}),
@@ -402,7 +402,7 @@ describe("where the trial stands", () => {
 	});
 
 	it("names a flag that carries no text rather than passing over it", () => {
-		writeLog([flag(inTrial(10), { messageHash: "111111111111" })]);
+		writeLog([buildFlag(inTrial(10), { messageHash: "111111111111" })]);
 
 		expect(run("--notify").out).toContain(
 			"(no text stored — logged before #285, so it cannot be judged now)",
@@ -420,8 +420,8 @@ describe("where the trial stands", () => {
 
 	it("says a flag's verdict beside it, and unjudged where there is none", () => {
 		writeLog([
-			flag(inTrial(10), { messageHash: "111111111111" }),
-			flag(inTrial(20), { messageHash: "222222222222", session: "s2" }),
+			buildFlag(inTrial(10), { messageHash: "111111111111" }),
+			buildFlag(inTrial(20), { messageHash: "222222222222", session: "s2" }),
 		]);
 		judge("111111111111", "wrong");
 
@@ -433,12 +433,12 @@ describe("where the trial stands", () => {
 
 	it("names what answered beside the probability, where the line records it (#702)", () => {
 		writeLog([
-			flag(inTrial(10), {
+			buildFlag(inTrial(10), {
 				messageHash: "111111111111",
 				model: "typesafe-ai/jev",
 				provider: "typesafe-ai",
 			}),
-			flag(inTrial(20), { messageHash: "222222222222", session: "s2" }),
+			buildFlag(inTrial(20), { messageHash: "222222222222", session: "s2" }),
 		]);
 
 		const { out } = run("--notify");
@@ -451,7 +451,7 @@ describe("where the trial stands", () => {
 
 	it("trips limb 1 once the wrong flags outrun one in ten", () => {
 		const lines = Array.from({ length: 10 }, (_, i) =>
-			flag(inTrial(10 + i), {
+			buildFlag(inTrial(10 + i), {
 				session: `s${i}`,
 				messageHash: `${i}`.repeat(12),
 			}),
@@ -466,7 +466,7 @@ describe("where the trial stands", () => {
 
 	it("trips limb 2 once the outage-carrying sessions outrun one in ten", () => {
 		writeLog([
-			flag(afterFix(10)),
+			buildFlag(afterFix(10)),
 			{ at: afterFix(20), outcome: "outage", session: "s2" },
 			{ at: afterFix(30), outcome: "outage", session: "s3" },
 		]);
@@ -476,9 +476,9 @@ describe("where the trial stands", () => {
 
 	it("excludes a turn logged before the start line from both limbs", () => {
 		writeLog([
-			flag("2026-09-19T10:00:00.000Z", { session: "old" }),
+			buildFlag("2026-09-19T10:00:00.000Z", { session: "old" }),
 			{ at: "2026-09-19T10:05:00.000Z", outcome: "outage", session: "old" },
-			flag(inTrial(10), { session: "new", messageHash: "aaaaaaaaaaaa" }),
+			buildFlag(inTrial(10), { session: "new", messageHash: "aaaaaaaaaaaa" }),
 		]);
 
 		const { out } = run("--notify");
@@ -489,7 +489,7 @@ describe("where the trial stands", () => {
 	});
 
 	it("leaves the standing unsaid where the verdict store will not read", () => {
-		writeLog([flag(inTrial(10))]);
+		writeLog([buildFlag(inTrial(10))]);
 		fs.mkdirSync(path.join(markers(), ".jev-verdicts.jsonl"));
 
 		const { out } = run("--notify");

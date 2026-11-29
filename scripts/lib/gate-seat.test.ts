@@ -54,7 +54,11 @@ describe("the gate seat's charge", () => {
 });
 
 describe("a repo's measured whole-run peak (#5802)", () => {
-	const run = (command: string, peakTreeMb: number, extra: object = {}) => ({
+	const buildRun = (
+		command: string,
+		peakTreeMb: number,
+		extra: object = {},
+	) => ({
 		repo: "design-vault",
 		command,
 		outcome: "pass",
@@ -63,7 +67,7 @@ describe("a repo's measured whole-run peak (#5802)", () => {
 		...extra,
 	});
 	const five = (command: string, peaks: number[]) =>
-		peaks.map((mb) => run(command, mb));
+		peaks.map((mb) => buildRun(command, mb));
 
 	it("is the highest of each gate command's last 5 measured peaks", () => {
 		const runs = [
@@ -76,17 +80,17 @@ describe("a repo's measured whole-run peak (#5802)", () => {
 	it("reads no run of another repo, a selected subset, or a command short of 5 runs", () => {
 		const runs = [
 			...five("bash test/all.sh", [600, 610, 620, 630, 640]),
-			run("bash test/all.sh", 9000, { selection: "test/a.sh" }),
-			run("bash test/all.sh", 9000, { repo: "other" }),
-			run("bash test/huge.sh", 9000),
+			buildRun("bash test/all.sh", 9000, { selection: "test/a.sh" }),
+			buildRun("bash test/all.sh", 9000, { repo: "other" }),
+			buildRun("bash test/huge.sh", 9000),
 		];
 		expect(wholeRunPeakMb(runs, "design-vault")).toBe(640);
 	});
 
 	it("is null with no command measured 5 times", () => {
-		expect(wholeRunPeakMb([run("bash test/all.sh", 600)], "design-vault")).toBe(
-			null,
-		);
+		expect(
+			wholeRunPeakMb([buildRun("bash test/all.sh", 600)], "design-vault"),
+		).toBe(null);
 	});
 });
 

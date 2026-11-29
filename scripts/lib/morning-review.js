@@ -116,8 +116,8 @@ function parseOneWayDoor(comments) {
  * @typedef {{number: number, title: string} & ({appliedAt: string}
  *   | {appliedAt: null, ageError: string})} ParkedIssue
  * @typedef {import("./primitives-table.js").Side} Side
- * @typedef {{sha: string, side: Side, before: string | null,
- *   after: string | null}} TableCommit
+ * @typedef {{sha: string, side: Side, mergeBases: (string | null)[],
+ *   parents: (string | null)[], after: string | null}} TableCommit
  * @typedef {{count: {line: string} | {why: string},
  *   history: {commits: TableCommit[], tip: string, whyByTime: string | null}
  *   | {why: string}}} PrimitivesReading
@@ -362,7 +362,7 @@ const renderPrimitiveLine = (n, repo, { side, sha }, c) =>
  */
 function renderRowChanges(repo, history, next) {
 	return history.commits.flatMap((commit) => {
-		const read = rowChanges(commit.side, commit.before, commit.after);
+		const read = rowChanges(commit);
 		return "unreadable" in read
 			? [
 					`- ${commit.sha}: the ${commit.side} table did not read — ${quoted(read.unreadable)}`,

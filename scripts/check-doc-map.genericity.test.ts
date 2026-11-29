@@ -173,7 +173,7 @@ const mapDoc = ({ sidecar, entries = [B1, B3], ledger = LEDGER }: MapOpts) =>
 		"",
 	].join("\n");
 
-const doc = (cls: string, extra: Record<string, unknown> = {}) => ({
+const buildDoc = (cls: string, extra: Record<string, unknown> = {}) => ({
 	section: "Docs",
 	class: cls,
 	classQualifier: null,
@@ -183,41 +183,41 @@ const doc = (cls: string, extra: Record<string, unknown> = {}) => ({
 	...extra,
 });
 
-const baseSidecar = (): Sidecar => ({
-	[ADMISSIONS]: doc("derived"),
-	[CLASSES]: doc("source-of-truth"),
-	[RESTATEMENTS]: doc("source-of-truth"),
-	[VOCAB]: doc("source-of-truth"),
-	[SUPERSEDED]: doc("source-of-truth"),
-	[HIGH_WATER]: doc("source-of-truth"),
-	[MAP]: doc("source-of-truth", { reader: "agent" }),
-	"docs/guide.html": doc("derived", {
+const buildBaseSidecar = (): Sidecar => ({
+	[ADMISSIONS]: buildDoc("derived"),
+	[CLASSES]: buildDoc("source-of-truth"),
+	[RESTATEMENTS]: buildDoc("source-of-truth"),
+	[VOCAB]: buildDoc("source-of-truth"),
+	[SUPERSEDED]: buildDoc("source-of-truth"),
+	[HIGH_WATER]: buildDoc("source-of-truth"),
+	[MAP]: buildDoc("source-of-truth", { reader: "agent" }),
+	"docs/guide.html": buildDoc("derived", {
 		reader: "both",
 		consumes: [{ kind: "path", ref: "docs/guide.md" }],
 	}),
-	"docs/guide.md": doc("source-of-truth", {
+	"docs/guide.md": buildDoc("source-of-truth", {
 		reader: "both",
 		consumes: [
 			{ kind: "figure", ref: "B1" },
 			{ kind: "path", ref: "docs/notes.md", gloss: "with §B1: its source" },
 		],
 	}),
-	"docs/notes.md": doc("source-of-truth", { reader: "agent" }),
+	"docs/notes.md": buildDoc("source-of-truth", { reader: "agent" }),
 });
 
-const baseRestatements = () => ({
+const buildBaseRestatements = () => ({
 	B1: {
 		paths: [
 			{ path: "docs/notes.md", locator: 'the line "widget count is 12"' },
 		],
 	},
 });
-const baseHighWater = () => ({ highWaterMark: 2 });
-const baseAdmissions = () => ({
+const buildBaseHighWater = () => ({ highWaterMark: 2 });
+const buildBaseAdmissions = () => ({
 	B1: { settledAt: 1, confirmed: "A", commentUrl: commentUrl(1) },
 	B3: { settledAt: 3, confirmed: "yes", commentUrl: commentUrl(3) },
 });
-const admission = (n: number) => ({
+const buildAdmission = (n: number) => ({
 	settledAt: n,
 	confirmed: "A",
 	commentUrl: commentUrl(n),
@@ -240,12 +240,12 @@ const build = (dir: string) => {
 	c.write("docs/notes.md", "The widget count is 12.\n");
 	c.write("docs/guide.md", "A guide to the widgets.\n");
 	c.write("docs/guide.html", "<p>A guide to the widgets.</p>\n");
-	writeAll(c, { sidecar: baseSidecar() });
-	c.writeJson(RESTATEMENTS, baseRestatements());
+	writeAll(c, { sidecar: buildBaseSidecar() });
+	c.writeJson(RESTATEMENTS, buildBaseRestatements());
 	c.writeJson(SUPERSEDED, {});
 	c.writeJson(VOCAB, {});
-	c.writeJson(HIGH_WATER, baseHighWater());
-	c.writeJson(ADMISSIONS, baseAdmissions());
+	c.writeJson(HIGH_WATER, buildBaseHighWater());
+	c.writeJson(ADMISSIONS, buildBaseAdmissions());
 	c.git("add", "-A");
 	c.commit("base", PAST_GRACE_HOURS);
 	return c;
@@ -262,7 +262,7 @@ const MARKED_B3 = entry("B3", "Gadget rate", words(CAP_WORDS + 20), [
 
 const buildMarked = (dir: string) => {
 	const c = build(dir);
-	writeAll(c, { sidecar: baseSidecar(), entries: [B1, MARKED_B3] });
+	writeAll(c, { sidecar: buildBaseSidecar(), entries: [B1, MARKED_B3] });
 	c.git("add", "-A");
 	c.commit("mark B3", PAST_GRACE_HOURS);
 	return c;
@@ -307,9 +307,9 @@ const readTrackedText = (c: Ctx) =>
 		.map((f) => `${f}\n${c.read(f)}`)
 		.join("\n");
 
-const ghostSidecar = () => ({
-	...baseSidecar(),
-	"docs/ghost.md": doc("source-of-truth", { reader: "agent" }),
+const buildGhostSidecar = () => ({
+	...buildBaseSidecar(),
+	"docs/ghost.md": buildDoc("source-of-truth", { reader: "agent" }),
 });
 
 const B4 = (prose: string) =>
@@ -340,7 +340,7 @@ const cases: Record<string, Case> = {
 	},
 	"DEAD-ENTRY — a register row naming no file, past grace": {
 		fault: (c) => {
-			writeAll(c, { sidecar: ghostSidecar() });
+			writeAll(c, { sidecar: buildGhostSidecar() });
 			c.git("add", "-A");
 			c.commit("ghost row", PAST_GRACE_HOURS);
 		},
@@ -348,7 +348,7 @@ const cases: Record<string, Case> = {
 	},
 	"DEAD-ENTRY-GRACE — the same row inside the grace window": {
 		fault: (c) => {
-			writeAll(c, { sidecar: ghostSidecar() });
+			writeAll(c, { sidecar: buildGhostSidecar() });
 			c.git("add", "-A");
 			c.commit("ghost row", IN_GRACE_HOURS);
 		},
@@ -356,7 +356,7 @@ const cases: Record<string, Case> = {
 	},
 	"UNTRACKED-ENTRY — the row's file is on disk but untracked": {
 		fault: (c) => {
-			writeAll(c, { sidecar: ghostSidecar() });
+			writeAll(c, { sidecar: buildGhostSidecar() });
 			c.git("add", "-A");
 			c.commit("ghost row", PAST_GRACE_HOURS);
 			c.write("docs/ghost.md", "here\n");
@@ -418,7 +418,10 @@ const cases: Record<string, Case> = {
 	"STRAY-ENTRY — a `### B4` below §C": {
 		fault: (c) => {
 			c.write(MAP, `${c.read(MAP)}\n${B4("A figure below §C.")}\n`);
-			c.writeJson(ADMISSIONS, { ...baseAdmissions(), B4: admission(4) });
+			c.writeJson(ADMISSIONS, {
+				...buildBaseAdmissions(),
+				B4: buildAdmission(4),
+			});
 		},
 		expected: "FAIL STRAY-ENTRY",
 	},
@@ -452,8 +455,11 @@ const cases: Record<string, Case> = {
 				"- **Restated in:** none — nothing restates it.",
 				"- **Settled at #2**, 2 January 2026.",
 			]);
-			writeAll(c, { sidecar: baseSidecar(), entries: [B1, B2, B3] });
-			c.writeJson(ADMISSIONS, { ...baseAdmissions(), B2: admission(2) });
+			writeAll(c, { sidecar: buildBaseSidecar(), entries: [B1, B2, B3] });
+			c.writeJson(ADMISSIONS, {
+				...buildBaseAdmissions(),
+				B2: buildAdmission(2),
+			});
 		},
 		expected: "FAIL REUSED-ENTRY-ID",
 	},
@@ -464,10 +470,13 @@ const cases: Record<string, Case> = {
 	"NEW-ENTRY-OVER-CAP — a new entry of 301 prose words": {
 		fault: (c) => {
 			writeAll(c, {
-				sidecar: baseSidecar(),
+				sidecar: buildBaseSidecar(),
 				entries: [B1, B3, B4(words(CAP_WORDS + 1))],
 			});
-			c.writeJson(ADMISSIONS, { ...baseAdmissions(), B4: admission(4) });
+			c.writeJson(ADMISSIONS, {
+				...buildBaseAdmissions(),
+				B4: buildAdmission(4),
+			});
 		},
 		expected: "FAIL NEW-ENTRY-OVER-CAP",
 	},
@@ -476,8 +485,8 @@ const cases: Record<string, Case> = {
 			fault: (c) => {
 				writeAll(c, {
 					sidecar: {
-						...baseSidecar(),
-						"docs/working-contract.md": doc("source-of-truth", {
+						...buildBaseSidecar(),
+						"docs/working-contract.md": buildDoc("source-of-truth", {
 							reader: "agent",
 						}),
 					},
@@ -511,7 +520,7 @@ const cases: Record<string, Case> = {
 	},
 	"ROLE-OVER-CAP — a `role` override of 301 words": {
 		fault: (c) => {
-			const sidecar = baseSidecar();
+			const sidecar = buildBaseSidecar();
 			sidecar["docs/notes.md"].role = words(CAP_WORDS + 1);
 			writeAll(c, { sidecar });
 		},
@@ -519,7 +528,7 @@ const cases: Record<string, Case> = {
 	},
 	"UNKNOWN-CLASS — a class token outside the six": {
 		fault: (c) => {
-			const sidecar = baseSidecar();
+			const sidecar = buildBaseSidecar();
 			sidecar["docs/notes.md"].class = "bogus";
 			writeAll(c, { sidecar });
 		},
@@ -529,7 +538,7 @@ const cases: Record<string, Case> = {
 		{
 			fault: (c) =>
 				writeAll(c, {
-					sidecar: baseSidecar(),
+					sidecar: buildBaseSidecar(),
 					ledger: ledgerOf([
 						"  - #3, 3 January 2026, -20 B, trimmed a paragraph. **Residual:** none. **Trigger:** none nameable — no rule moved.",
 						"  - #2, 2 January 2026, -10 B, trimmed a sentence. **Residual:** none.",
@@ -566,7 +575,7 @@ const cases: Record<string, Case> = {
 	},
 	"DEAD-CONSUMES — a `path` reference to no file, map clean": {
 		fault: (c) => {
-			const sidecar = baseSidecar();
+			const sidecar = buildBaseSidecar();
 			sidecar["docs/guide.html"].consumes = [
 				{ kind: "path", ref: "docs/nowhere.md" },
 			];
@@ -578,7 +587,7 @@ const cases: Record<string, Case> = {
 	},
 	"DEAD-CONSUMES — a `figure` reference to the removed B2": {
 		fault: (c) => {
-			const sidecar = baseSidecar();
+			const sidecar = buildBaseSidecar();
 			sidecar["docs/guide.md"].consumes = [{ kind: "figure", ref: "B2" }];
 			writeAll(c, { sidecar });
 			c.git("add", "-A");
@@ -588,7 +597,7 @@ const cases: Record<string, Case> = {
 	},
 	"MALFORMED-CONSUMES — an unknown `kind`": {
 		fault: (c) => {
-			const sidecar = baseSidecar();
+			const sidecar = buildBaseSidecar();
 			sidecar["docs/guide.md"].consumes = [{ kind: "bogus", ref: "x" }];
 			writeAll(c, { sidecar });
 		},
@@ -596,7 +605,7 @@ const cases: Record<string, Case> = {
 	},
 	"UNTRACKED-CONSUMES — a `path` reference to a file on disk but untracked": {
 		fault: (c) => {
-			const sidecar = baseSidecar();
+			const sidecar = buildBaseSidecar();
 			sidecar["docs/guide.md"].consumes = [
 				{ kind: "path", ref: "docs/pending.md" },
 			];
@@ -609,7 +618,7 @@ const cases: Record<string, Case> = {
 	},
 	"PAIR-SCOPE — a `with #9:` gloss naming the wrong neighbour": {
 		fault: (c) => {
-			const sidecar = baseSidecar();
+			const sidecar = buildBaseSidecar();
 			(sidecar["docs/guide.md"].consumes as Ref[])[1].gloss =
 				"with #9: its source";
 			writeAll(c, { sidecar });
@@ -646,7 +655,7 @@ const cases: Record<string, Case> = {
 	"UNRECORDED-ADMISSION — a new entry with no admission row": {
 		fault: (c) =>
 			writeAll(c, {
-				sidecar: baseSidecar(),
+				sidecar: buildBaseSidecar(),
 				entries: [B1, B3, B4("A new figure.")],
 			}),
 		expected: "FAIL UNRECORDED-ADMISSION",
@@ -661,7 +670,7 @@ const cases: Record<string, Case> = {
 	},
 	"MISSING-READER — a `.md` key with no reader": {
 		fault: (c) => {
-			const sidecar = baseSidecar();
+			const sidecar = buildBaseSidecar();
 			delete sidecar["docs/notes.md"].reader;
 			writeAll(c, { sidecar });
 		},
@@ -669,7 +678,7 @@ const cases: Record<string, Case> = {
 	},
 	"UNKNOWN-READER — a reader outside the three": {
 		fault: (c) => {
-			const sidecar = baseSidecar();
+			const sidecar = buildBaseSidecar();
 			sidecar["docs/notes.md"].reader = "robot";
 			writeAll(c, { sidecar });
 		},
@@ -677,7 +686,7 @@ const cases: Record<string, Case> = {
 	},
 	"READER-ON-NON-PROSE — a reader on a `.json` key": {
 		fault: (c) => {
-			const sidecar = baseSidecar();
+			const sidecar = buildBaseSidecar();
 			sidecar[HIGH_WATER].reader = "agent";
 			writeAll(c, { sidecar });
 		},
@@ -685,7 +694,7 @@ const cases: Record<string, Case> = {
 	},
 	"PAGE-SOURCE — a page whose source is read by `agent` alone": {
 		fault: (c) => {
-			const sidecar = baseSidecar();
+			const sidecar = buildBaseSidecar();
 			sidecar["docs/guide.md"].reader = "agent";
 			writeAll(c, { sidecar });
 		},
@@ -757,7 +766,7 @@ describe("check-doc-map.js against a doc map holding no host string (mantahostel
 	it("the compacted-with-verdict ledger stays green (assertion 20's pass form)", () =>
 		withFresh(template, "doc-map-generic-", (c) => {
 			writeAll(c, {
-				sidecar: baseSidecar(),
+				sidecar: buildBaseSidecar(),
 				ledger: ledgerOf([
 					"  - #3, 3 January 2026, -20 B, trimmed a paragraph. **Residual:** none. **Trigger:** none nameable — no rule moved.",
 					"  - #2, 2 January 2026, -10 B, trimmed a sentence. **Residual:** none. **Verdict: held** — the sentence stayed out for a year.",
