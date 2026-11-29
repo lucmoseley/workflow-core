@@ -1,5 +1,6 @@
 const {
 	QUOTED,
+	SENTINEL_BYTE,
 	hasExpansion,
 	isBareSpan,
 	scanSentinels,
@@ -2173,30 +2174,127 @@ function closingBracket(segments, openIdx) {
 	return segments.length - 1;
 }
 
-/** @param {string[]} segments @param {number} closeIdx */
-function openingBracket(segments, closeIdx) {
-	let depth = 0;
-	for (let i = closeIdx; i >= 0; i--) {
-		if (segments[i] === SCOPE_CLOSE) depth++;
-		else if (segments[i] === SCOPE_OPEN && --depth === 0) return i;
-	}
-	return -1;
+/** @param {string} segment */
+const isSubstitutionOpener = (segment) => /(^|[^\\])(\\\\)*\$$/.test(segment);
+
+/** @param {Place} place */
+const substitutionStart = (place) => (place.backtick ? place.to : place.to - 1);
+
+/**
+ * @typedef {object} SubstitutionChain
+ * @property {number[]} members
+ * @property {string} segment
+ * @property {number[]} bounds
+ */
+
+/**
+ * @param {Parsed} parsed
+ * @returns {{ spans: string[], chains: Map<number, SubstitutionChain>, covers: Map<number, number[]> }}
+ */
+function substitutionChains(parsed) {
+	const { segments, lifted, subject } = parsed;
+	const spans = [...parsed.spans];
+	const places = placeSegments(parsed);
+	/** @type {Map<number, SubstitutionChain>} */
+	const chains = new Map();
+	/** @type {Map<number, number[]>} */
+	const covers = new Map();
+	/** @param {number} at @param {number} next */
+	const hold = (at, next) => {
+		const [from, to] = [places[at], places[next]];
+		const typed =
+			from && to ? subject.slice(substitutionStart(from), to.from) : "$()";
+		return spans.push(typed) - 1;
+	};
+	segments.forEach((_, head) => {
+		if (lifted[head] || chains.has(head)) return;
+		const members = [head];
+		const bounds = [0];
+		let segment = "";
+		for (let sub = substitutionAfter(parsed, head); sub; ) {
+			const { at, open, close, next } = sub;
+			const held = hold(at, next);
+			covers.set(held, spanIndices(segments.slice(open, close), lifted, open));
+			segment += `${(segments[at] ?? "").slice(0, -1)}${QUOTED}${held}${SENTINEL_BYTE}`;
+			members.push(next);
+			bounds.push(segment.length);
+			sub = substitutionAfter(parsed, next);
+		}
+		if (members.length === 1) return;
+		const chain = {
+			members,
+			segment: segment + (segments.at(members.at(-1) ?? head) ?? ""),
+			bounds,
+		};
+		for (const m of members) chains.set(m, chain);
+	});
+	return { spans, chains, covers };
 }
 
-/** @param {Parsed} parsed @param {number} segIdx */
-function isArgumentTail({ segments, joins, spans }, segIdx) {
-	/** @type {string[]} */
-	const before = [];
-	let at = segIdx;
-	while (joins[at] === JOIN.AFTER_CLOSE && segments[at - 1] === SCOPE_CLOSE) {
-		at = openingBracket(segments, at - 1) - 1;
-		if (at < 0) return false;
-		before.unshift(segments[at] ?? "");
+/** @param {Parsed} parsed @param {number} at */
+function substitutionAfter({ segments, joins, lifted }, at) {
+	const open = at + 1;
+	if (!isSubstitutionOpener(segments[at] ?? "")) return null;
+	if (segments[open] !== SCOPE_OPEN || lifted[open]) return null;
+	const close = closingBracket(segments, open);
+	let next = close + 1;
+	while (lifted[next]) next++;
+	return joins[next] === JOIN.AFTER_CLOSE ? { at, open, close, next } : null;
+}
+
+/** @param {string[]} segments @param {boolean[]} lifted @param {number} from */
+function spanIndices(segments, lifted, from) {
+	/** @type {number[]} */
+	const found = [];
+	segments.forEach((segment, i) => {
+		if (lifted[from + i]) return;
+		scanSentinels(segment, (_lit, idx) => {
+			if (idx !== null) found.push(idx);
+			return { text: "", stepPast: true };
+		});
+	});
+	return found;
+}
+
+/**
+ * @param {(Place | null)[]} places
+ * @param {number[]} members
+ * @returns {Place | null}
+ */
+function joinPlaces(places, members) {
+	const placed = members.map((m) => places[m] ?? null);
+	const [first, ...more] = placed;
+	if (first === undefined || first === null) return null;
+	if (more.length === 0) return first;
+	/** @type {number[]} */
+	const textAt = [];
+	let last = first;
+	for (const next of more) {
+		if (next === null) return null;
+		textAt.push(...(last.backtick ? last.textAt : last.textAt.slice(0, -1)));
+		for (let at = substitutionStart(last); at < next.from; at++)
+			textAt.push(at);
+		last = next;
 	}
-	const { words, wi, ran } = commandWords(before.join(""));
-	if (before.length === 0 || !ran) return false;
-	const [named = "$"] = unwrap(words.slice(wi), spans)[0].words;
-	return !named.endsWith("$");
+	textAt.push(...last.textAt);
+	return { from: first.from, to: last.to, backtick: last.backtick, textAt };
+}
+
+/**
+ * @param {SubstitutionChain} chain
+ * @param {string[]} spans
+ */
+function chainCommand({ segment }, spans) {
+	const { words, starts, wi, assignEnd, ran } = commandWords(segment);
+	if (!ran) return null;
+	const own = words.slice(wi);
+	return {
+		segment,
+		words: own,
+		starts: starts.slice(wi),
+		leading: words.slice(0, assignEnd),
+		runs: () => unwrap(own, spans),
+	};
 }
 
 /** @param {Parsed} parsed @param {number} segIdx */
@@ -3416,7 +3514,9 @@ module.exports = {
 	commitPathsArgs,
 	parseCommand,
 	placeSegments,
-	isArgumentTail,
+	substitutionChains,
+	joinPlaces,
+	chainCommand,
 	maskQuotes,
 	quotedSubstitutions,
 	escapeShield,
