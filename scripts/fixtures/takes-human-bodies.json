@@ -368,5 +368,55 @@
 		"verdict": "SURFACE-UNTRIED",
 		"reason": "refuses a verify or make-sure line in the desktop app, the synonyms the first word list missed (#4114); the desktop app is a screen a session drives, so SURFACE-UNTRIED (#4142)",
 		"body": "**Outside Claude Code:** verify the bell sounds in the desktop app, and make sure the taskbar flashes.\n\n**Close when:** the founder records what he heard here."
+	},
+	{
+		"verdict": "REFUSED-UNTRIED",
+		"reason": "refuses #5919's Outside line, a Claude Code workspace-trust prompt, with no Tried: list (#5974)",
+		"body": "**Outside Claude Code:** accept Claude Code's workspace-trust prompt for `/home/lucmo/watch-digest` on the two seats the refill loop launches from.\n\n**Close when:** the founder records the outcome here."
+	},
+	{
+		"verdict": "pass",
+		"reason": "passes #5919's Outside line, a Claude Code workspace-trust prompt, with its two-item Tried: list (#5974)",
+		"body": "**Outside Claude Code:** accept Claude Code's workspace-trust prompt for `/home/lucmo/watch-digest` on the two seats the refill loop launches from.\n\n**Tried:**\n- `tmux -L wd5919 new-session -d … \"CLAUDE_CONFIG_DIR=/home/lucmo/.claude3 claude\"` in `/home/lucmo/watch-digest`: refused by the automatic permission check, \"Undermining Oversight\"\n- a narrower, read-only call to gather the trust rulings: refused the same way\n\n**Close when:** the founder records the outcome here."
+	},
+	{
+		"verdict": "REFUSED-UNTRIED",
+		"reason": "refuses a Claude Code trust prompt in a terminal as a refused act, not a screen to reroute to a session (#5974)",
+		"body": "**Outside Claude Code:** accept the trust prompt in a terminal.\n\n**Close when:** the founder records the outcome here."
+	},
+	{
+		"verdict": "NOT-A-FOUNDER-ACT",
+		"reason": "refuses #5085's sudo and UAC prompts, since bare accept is no founder act and neither is a Claude Code gate (#5974)",
+		"body": "**Outside Claude Code:** accept one sudo password prompt and one Windows UAC prompt.\n\n**Close when:** the founder records the outcome here."
+	},
+	{
+		"verdict": "pass",
+		"reason": "passes accepting an invitation, an invite named in its long form (#5974)",
+		"body": "**Outside Claude Code:** accept the invitation to the Slack workspace.\n\n**Close when:** the founder records the outcome here."
+	},
+	{
+		"verdict": "pass",
+		"reason": "passes accepting terms, a list act (#5974)",
+		"body": "**Outside Claude Code:** accept the terms.\n\n**Close when:** the founder records the outcome here."
+	},
+	{
+		"verdict": "pass",
+		"reason": "passes the refused-act wording naming Claude Code's permission check, with a two-item Tried: list, unchanged by the gate (#5974)",
+		"body": "**Outside Claude Code:** an act Claude Code's automatic permission check refused — the writes to the mantahostels tracker.\n\n**Tried:**\n- `gh issue edit 12 --add-label x`: refused as a write to another repo\n- `gh api` on the same issue: refused the same way\n\n**Close when:** the founder records the outcome here."
+	},
+	{
+		"verdict": "REFUSED-UNTRIED",
+		"reason": "refuses a Claude Code consent gate named in the plural, the trust prompts on two seats (#5975 review)",
+		"body": "**Outside Claude Code:** accept the trust prompts on the two seats the refill loop launches from.\n\n**Close when:** the founder records the outcome here."
+	},
+	{
+		"verdict": "REFUSED-UNTRIED",
+		"reason": "refuses a Claude Code launch under CLAUDE_CONFIG_DIR, its first-run trust prompt the act, with no Tried: list (#5974)",
+		"body": "**Outside Claude Code:** launch `CLAUDE_CONFIG_DIR=~/.claude3 claude` once in the watch-digest folder.\n\n**Close when:** the founder records the outcome here."
+	},
+	{
+		"verdict": "pass",
+		"reason": "passes a Claude Code consent gate beside another list act, since the gate is not its only founder act (#5975 review)",
+		"body": "**Outside Claude Code:** pay the seat invoice, then accept the trust prompt.\n\n**Close when:** the founder records the outcome here."
 	}
 ]

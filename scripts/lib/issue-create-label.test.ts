@@ -2207,7 +2207,8 @@ describe("the founder-act limb (#1097)", () => {
 		"REPO-FILE-ACT": "produces a file in this repository",
 		"NOT-A-FOUNDER-ACT": "names none of the founder's own acts",
 		"SURFACE-UNTRIED": "names a screen a session can drive",
-		"REFUSED-UNTRIED": "names a refused act as its only founder act",
+		"REFUSED-UNTRIED":
+			"names a refused act, or a Claude Code consent gate (a trust or permission prompt), as its only founder act",
 		"OBSERVE-ONLY": "only founder part is to observe a result",
 		"NO-CLOSE-WHEN": "has no **Close when:** line",
 	};

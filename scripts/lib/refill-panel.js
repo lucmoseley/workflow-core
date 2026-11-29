@@ -273,10 +273,19 @@ const buildTurningWord = (on) => `turning ${on ? "on" : "off"}…`;
 const gapOf = (from, less) =>
 	from === null || less === null ? "?" : Math.max(0, from - less);
 
+/** @param {number|null} printRuns */
+const buildPrintRunSegment = (printRuns) =>
+	printRuns ? [`${printRuns} print run${printRuns === 1 ? "" : "s"}`] : [];
+
 /** @param {PanelStatus} status */
-const buildCountText = ({ concurrency: { working, live, ceiling, waiting } }) =>
+const buildCountText = ({
+	concurrency: { working, printRuns, live, ceiling, waiting },
+}) =>
 	[
-		`${working ?? "?"} working · ${gapOf(live, working)} idle · room for ${gapOf(ceiling, live)}`,
+		`${working ?? "?"} working`,
+		...buildPrintRunSegment(printRuns),
+		`${gapOf(live, working === null ? null : working + (printRuns ?? 0))} idle`,
+		`room for ${gapOf(ceiling, live)}`,
 		...(waiting === null
 			? ["? need input elsewhere"]
 			: waiting.map(

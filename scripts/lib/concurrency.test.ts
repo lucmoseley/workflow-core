@@ -26,9 +26,14 @@ const unread = () => {
 	throw new Error("read admission over a fresh tick");
 };
 
+const noArgv = () => null;
+
 const record = (
-	tick: Omit<Parameters<typeof buildTickRecord>[0], "liveChange" | "agents">,
-) => buildTickRecord({ ...tick, liveChange: 0, agents: null });
+	tick: Omit<
+		Parameters<typeof buildTickRecord>[0],
+		"liveChange" | "agents" | "argvOf"
+	>,
+) => buildTickRecord({ ...tick, liveChange: 0, agents: null, argvOf: noArgv });
 
 const buildMinute = (ms: number, sessions: number | null) => ({
 	ts: iso(ms),
@@ -702,6 +707,7 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 				admission: buildAdmission({ slots: 0 }),
 				liveChange: 0,
 				agents: rows,
+				argvOf: noArgv,
 			}).waiting;
 		const buildAsking = (sessionId: string, on: string, cwd?: string) => ({
 			sessionId,
@@ -737,6 +743,7 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 			admission: buildAdmission({ slots: 2 }),
 			liveChange: 2,
 			agents: null,
+			argvOf: noArgv,
 		});
 		const { count } = buildAdmission().memory.live;
 		expect(r.live).toBe(count + 2);
@@ -750,6 +757,7 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 			admission: buildAdmission({ slots: 0 }),
 			liveChange: -1,
 			agents: null,
+			argvOf: noArgv,
 		});
 		const { count } = buildAdmission().memory.live;
 		expect(r.live).toBe(count - 1);
@@ -763,6 +771,7 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 			admission: buildAdmission({ slots: 2 }),
 			liveChange: 2,
 			agents: null,
+			argvOf: noArgv,
 		});
 		const r = readout({
 			ticks: [tick],
@@ -785,9 +794,47 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 			admission: buildAdmission(),
 			liveChange: 0,
 			agents,
+			argvOf: noArgv,
 		});
 		expect(r.working).toBe(2);
 		expect(r.live).toBe(buildAdmission().memory.live.count);
+	});
+
+	it("counts the listing's interactive rows whose process runs claude --print as print runs, apart from working (#5973)", () => {
+		const argvs: Record<number, string[]> = {
+			1: ["claude", "--print", "--output-format", "stream-json", "--", "x"],
+			2: ["claude", "-p", "grade this"],
+			3: ["claude", "--resume", "abc"],
+			4: ["claude", "--", "--print"],
+			6: ["claude", "-pc"],
+			7: ["claude", "--print"],
+		};
+		const agents = [1, 2, 3, 4, 5, 6].map((pid) => ({
+			sessionId: `s${pid}`,
+			pid,
+			kind: "interactive",
+		}));
+		const r = buildTickRecord({
+			input: buildInput(),
+			decision: buildIdle("no free slot"),
+			admission: buildAdmission(),
+			liveChange: 0,
+			agents: [
+				...agents,
+				{ sessionId: "bg", pid: 1, kind: "background", state: "working" },
+				{ sessionId: "s7", pid: 7, kind: "interactive", state: "working" },
+			],
+			argvOf: (pid: number) => argvs[pid] ?? null,
+		});
+		expect(r.printRuns).toBe(3);
+		expect(r.working).toBe(2);
+		expect(
+			record({
+				input: buildInput(),
+				decision: buildIdle("no free slot"),
+				admission: buildAdmission(),
+			}).printRuns,
+		).toBeNull();
 	});
 
 	it("records the working count as null where the listing went unread (#4747)", () => {
@@ -820,13 +867,20 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 
 describe("what status --json carries for the panel (#4062)", () => {
 	let dir: string;
-	const Unread = { live: null, ceiling: null, working: null, waiting: null };
+	const Unread = {
+		live: null,
+		ceiling: null,
+		working: null,
+		printRuns: null,
+		waiting: null,
+	};
 	const line = (over: object = {}, ago = MIN) =>
 		JSON.stringify({
 			at: iso(T0 - ago),
 			live: 9,
 			ceiling: 9,
 			working: 6,
+			printRuns: 2,
 			binding: { limit: "memory", why: "w" },
 			...over,
 		});
@@ -856,8 +910,13 @@ describe("what status --json carries for the panel (#4062)", () => {
 			live: 9,
 			ceiling: 9,
 			working: 6,
+			printRuns: 2,
 			waiting: null,
 		});
+	});
+
+	it("reads a tick recorded before the print-run count as unread on it (#5973)", () => {
+		expect(statusOf(line({ printRuns: undefined })).printRuns).toBeNull();
 	});
 
 	it("takes the newest tick's waiting seats (#5293)", () => {

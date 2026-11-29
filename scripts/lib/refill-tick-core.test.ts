@@ -231,6 +231,7 @@ function fakeIo(
 		runReview: recorded("runReview", (lastRunOn) => lastRunOn),
 		updateState: recorded("updateState", onDisk),
 		readOmittedDirs: () => [],
+		readArgv: () => null,
 		dropSettledLifted: recorded("dropSettledLifted", () => undefined),
 		dropManagerRestart: recorded("dropManagerRestart", () => undefined),
 		appendTick: recorded("appendTick", () => undefined),

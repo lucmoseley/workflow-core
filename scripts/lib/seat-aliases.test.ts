@@ -28,6 +28,7 @@ const aliasOf = (seat: string, cwd: string | null) =>
 			live: 1,
 			ceiling: 2,
 			working: 1,
+			printRuns: 0,
 			waiting: [{ seat: path.join(home, seat), count: 3, cwd }],
 		},
 		readSeatAliases(home),
@@ -88,7 +89,13 @@ describe("withWaitingAliases", () => {
 	it("keeps an unread listing's waiting seats unread", () => {
 		expect(
 			withWaitingAliases(
-				{ live: null, ceiling: null, working: null, waiting: null },
+				{
+					live: null,
+					ceiling: null,
+					working: null,
+					printRuns: null,
+					waiting: null,
+				},
 				readSeatAliases(home),
 			).waiting,
 		).toBeNull();

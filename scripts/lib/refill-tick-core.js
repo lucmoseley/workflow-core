@@ -195,6 +195,7 @@ function stopNeverStarted(registry, jobs, stop) {
  *   readParkMarkers: (root: string) => import("./parked.js").ParkMarkerRead[],
  *   isUntrusted: (seat: string, root: string) => boolean,
  *   readOmittedDirs: (declared: DeclaredSeats) => string[],
+ *   readArgv: (pid: number) => string[]|null,
  * }} TickReads
  * @typedef {{
  *   changeControl: (change: (c: Control) => Control|null) =>
@@ -724,6 +725,7 @@ function settleDecided(
 			admission,
 			liveChange: limitChange + launched,
 			agents: seen.agents,
+			argvOf: io.readArgv,
 		}),
 	);
 	return settled;

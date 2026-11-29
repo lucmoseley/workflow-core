@@ -110,6 +110,7 @@ const {
 } = require("./refill-state.js");
 const refillBatch = require("./refill-batch.js");
 const { isUntrusted } = require("./workspace-trust.js");
+const { readArgv } = require("./proc-table.js");
 const { iso, launchName } = require("./refill-block-core.js");
 const blocks = require("./refill-blocks.js");
 const {
@@ -885,6 +886,7 @@ const productionIo = {
 	readFrontier: refillFrontier,
 	readParkMarkers,
 	isUntrusted,
+	readArgv,
 	launchBatch: launchOrResume,
 	runReview,
 	updateState: (transition) => updateState(transition, log),
