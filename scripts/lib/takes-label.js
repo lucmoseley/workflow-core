@@ -79,7 +79,7 @@ const readFounderActs = () =>
 
 const PLACE_WORDS = "phone|in[ -]person|phone app|iphone";
 const DEED_WORDS =
-	"pay|payment|buy|purchase|subscribe|sign|signature|accept|terms|delete|install|invite|grant|authorise|authorize|oauth|captcha|card|one-time code|two-factor|2fa|otp|verification|call|refused|send|email|e-mail|message|reply|post|submit|apply|application|register|registration|linkedin|profile|form";
+	"pay|payment|buy|purchase|subscribe|sign|signature|terms|delete|install|invite|invitation|grant|authorise|authorize|oauth|captcha|card|one-time code|two-factor|2fa|otp|verification|call|refused|send|email|e-mail|message|reply|post|submit|apply|application|register|registration|linkedin|profile|form";
 const DEED_IRREGULAR =
 	"paid|bought|purchasing|subscribing|deleting|inviting|authorising|authorizing|phoning|messaging|replied|replies|applied|applies";
 /** @param {string} words */
@@ -102,6 +102,8 @@ const OBSERVE_WORD = new RegExp(
 
 const SESSION_SURFACE =
 	/(?<![a-z0-9])(agents? view|wc[1-3]|sessions?|terminals?|desktop app(?:lication)?s?)(?![a-z0-9])/i;
+const CLAUDE_CODE_GATE =
+	/(?<![a-z0-9_])(?:trust (?:prompt|dialog)|workspace[- ]trust|trust (?:the|this) (?:folder|files|workspace)|permission prompt|claude_config_dir)(?![a-z0-9_])/i;
 const SCREEN_DOABLE =
 	/^(?:send|email|e-mail|message|messaging|reply|replied|replies|post|submit|form|call|phone|phoning|refused)/i;
 
@@ -188,6 +190,17 @@ function outsideLineFault(body) {
  * @returns {"SURFACE-UNTRIED"|"NOT-A-FOUNDER-ACT"|"OBSERVE-ONLY"|"REFUSED-UNTRIED"|null}
  */
 function actFault(act, tried) {
+	if (CLAUDE_CODE_GATE.test(act))
+		return tried < TRIED_MIN_ROUTES ? "REFUSED-UNTRIED" : null;
+	return actWordFault(act, tried);
+}
+
+/**
+ * @param {string} act
+ * @param {number} tried
+ * @returns {"SURFACE-UNTRIED"|"NOT-A-FOUNDER-ACT"|"OBSERVE-ONLY"|"REFUSED-UNTRIED"|null}
+ */
+function actWordFault(act, tried) {
 	const words = [
 		...act
 			.replace(new RegExp(SESSION_SURFACE.source, "gi"), " ")
@@ -222,7 +235,7 @@ const UNTRIED_FAULTS = {
 		fix: `Run the browser-ladder skill's routes for that screen; where they fail, add ${TRIED_LIST}, one per route and what it showed (\`rule:takes-label-nuances\`).`,
 	},
 	"REFUSED-UNTRIED": {
-		says: "names a refused act as its only founder act",
+		says: "names a refused act, or a Claude Code consent gate (a trust or permission prompt), as its only founder act",
 		fix: `Add ${TRIED_LIST}, one per call and what the permission check said (\`rule:founder-handover\`, its auto-mode paragraph).`,
 	},
 };
