@@ -807,7 +807,7 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 		untouched();
 	});
 
-	it("passes, unlike the reworded-guard refusal, where the session's worktree holds the re-anchor the host checkout lacks (#5965)", () => {
+	it("passes where the session's worktree holds the re-anchor the host checkout lacks (#5965; pair: refuses a close whose commit changed what a measured guard prints)", () => {
 		setUp({ parentLabels: null });
 		anchored();
 		writeGuard("#!/bin/sh\necho rule one, reworded\n");
