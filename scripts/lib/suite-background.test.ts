@@ -528,20 +528,18 @@ describe("lib/suite-background.js", () => {
 	});
 
 	it("places the segment after a heredoc whose body holds blank lines (#5982)", () => {
-		const TemplateLines = 300; // guess: the "few hundred lines" #5982 closes on
-		const BlankEvery = 7; // guess: any period above 1 spreads blank lines through it, #5982
-		const template = Array.from({ length: TemplateLines }, (_, i) =>
-			i % BlankEvery === 0
+		const templateLines = 300; // guess: the "few hundred lines" #5982 closes on
+		const blankEvery = 7; // guess: any period above 1 spreads blank lines through it, #5982
+		const template = Array.from({ length: templateLines }, (_, i) =>
+			i % blankEvery === 0
 				? ""
 				: `const v${i} = \`$${"{"}a${i}} and $${"{"}b}\`;`,
 		).join("\n");
-		const nested = (tail: string) =>
-			`echo "$(cat <<'EOF'\na\n\nb\nEOF\necho x\n)"; ${tail}`;
-		const inside = (launch: string) =>
-			`echo "$(cat <<'EOF'\na\n\nb\nEOF\n${launch}\n)"`;
-		expect(cutFixLine(readDenyReason(inside("timeout 600 npm run test")))).toBe(
-			`${SNAPSHOT_OPENER}${inside("npm run test")}`,
-		);
+		const substituted = (inner: string, tail = "") =>
+			`echo "$(cat <<'EOF'\na\n\nb\nEOF\n${inner}\n)"${tail}`;
+		expect(
+			cutFixLine(readDenyReason(substituted("timeout 600 npm run test"))),
+		).toBe(`${SNAPSHOT_OPENER}${substituted("npm run test")}`);
 		expect(verdict(`${heredocWrite("a\n\nb")}\necho done`)).toBe("allow");
 		expect(
 			cutFixLine(
@@ -553,9 +551,9 @@ describe("lib/suite-background.js", () => {
 				cutFixLine(readDenyReason(`${heredocWrite(body)}\nnpm run test &`)),
 				body,
 			).toBe(`${SNAPSHOT_OPENER}${heredocWrite(body)}\nnpm run test`);
-		expect(cutFixLine(readDenyReason(nested("npm run test &")))).toBe(
-			`${SNAPSHOT_OPENER}${nested("npm run test")}`,
-		);
+		expect(
+			cutFixLine(readDenyReason(substituted("echo x", "; npm run test &"))),
+		).toBe(`${SNAPSHOT_OPENER}${substituted("echo x", "; npm run test")}`);
 	});
 
 	it("re-issues a typed mark-digit-mark as typed beside a heredoc, as the heredoc case above (#5898)", () => {
