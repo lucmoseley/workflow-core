@@ -142,6 +142,8 @@ describe("readQueuedCitations (#5965)", () => {
 		gitIn(reader, "remote", "set-url", "origin", path.join(base, "gone.git"));
 		const r = readQueuedCitations(reader);
 		expect(r.ok).toBe(false);
+		expect(r.why).toMatch(/^fatal: .*gone\.git/);
+		expect(r.why).not.toContain("\n");
 	});
 });
 

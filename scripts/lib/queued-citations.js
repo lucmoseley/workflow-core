@@ -112,6 +112,16 @@ const liveGit = (root) => (args) =>
 	);
 
 /**
+ * @param {unknown} e
+ * @returns {string}
+ */
+const firstErrLine = (e) => {
+	const err = caught(e);
+	const said = err.stderr?.trim();
+	return (said || err.message).split("\n")[0] ?? "";
+};
+
+/**
  * @param {string} root
  * @param {Git} [git]
  * @returns {QueuedRead}
@@ -120,7 +130,7 @@ function readQueuedCitations(root, git = liveGit(root)) {
 	try {
 		return { ok: true, issues: readQueuedCitedIssues(git) };
 	} catch (e) {
-		return { ok: false, why: caught(e).message };
+		return { ok: false, why: firstErrLine(e) };
 	}
 }
 
