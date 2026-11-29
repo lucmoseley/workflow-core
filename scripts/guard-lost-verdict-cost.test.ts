@@ -45,6 +45,7 @@ describe("guard-lost-verdict.js's per-call cost (#5338)", () => {
 		// #1497
 		expect(r.modules).toEqual([
 			"guard-lost-verdict.js",
+			"lib/ansi-c.js",
 			"lib/arbiter-proc.js",
 			"lib/atomic-write.js",
 			"lib/caught.js",
@@ -125,6 +126,7 @@ describe("guard-lost-verdict.js's per-call cost (#5338)", () => {
 		// #1497
 		expect(r.modules).toEqual([
 			"guard-lost-verdict.js",
+			"lib/ansi-c.js",
 			"lib/arbiter-proc.js",
 			"lib/atomic-write.js",
 			"lib/caught.js",

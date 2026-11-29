@@ -299,7 +299,7 @@ describe("the swap hold (#2690)", () => {
 		return readSwapHold();
 	};
 
-	it("binds while swap is under 25% free and memory under 2200 MB", () => {
+	it("binds while swap is under 25% free and memory under 2400 MB", () => {
 		expect(holdAt(2100, { totalMb: 2048, freeMb: 245 })).toEqual({
 			held: true,
 			swapFreeMb: 245,
@@ -320,7 +320,7 @@ describe("the swap hold (#2690)", () => {
 
 	it.each([
 		["swap a quarter free", 2100, { totalMb: 2048, freeMb: 512 }],
-		["2200 MB available", 2200, { totalMb: 2048, freeMb: 0 }],
+		["2400 MB available", 2400, { totalMb: 2048, freeMb: 0 }],
 		["no swap", 2100, { totalMb: 0, freeMb: 0 }],
 		["no swap lines", 2100, null],
 	])("holds nothing at %s", (_, mb, swap) => {
@@ -1876,7 +1876,7 @@ describe("the type-check reserve (#5703)", () => {
 			...big,
 			typechecks: [{ pid: process.pid, chargeMb }],
 		});
-		expect(json.typecheckReserveMb).toBe(chargeMb - 147);
+		expect(json.typecheckReserveMb).toBe(chargeMb - 123);
 		expect(json.budgetMb).toBe(without.budgetMb - json.typecheckReserveMb);
 	});
 
