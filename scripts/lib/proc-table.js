@@ -82,6 +82,23 @@ function readStartTicks(root, pid) {
 	}
 }
 
+/**
+ * @param {number} pid
+ * @param {string} [root]
+ * @returns {string[]|null}
+ */
+function readArgv(pid, root = "/proc") {
+	try {
+		const cmdline = fs.readFileSync(
+			path.join(root, String(pid), "cmdline"),
+			"utf8",
+		);
+		return trimEndRun(cmdline, "\0").split("\0").filter(Boolean);
+	} catch {
+		return null;
+	}
+}
+
 /** @param {string} root */
 function readUptime(root) {
 	try {
@@ -113,6 +130,7 @@ function ownTree(procs) {
 module.exports = {
 	ageSeconds,
 	ownTree,
+	readArgv,
 	readProcTable,
 	readStartTicks,
 	readUptime,

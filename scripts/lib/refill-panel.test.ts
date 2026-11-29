@@ -259,6 +259,27 @@ describe("the panel's rows", () => {
 		);
 	});
 
+	it("counts headless claude --print runs on their own, never as idle (#5973)", () => {
+		const line1 = (concurrency: object) =>
+			summary(
+				rowsOf({
+					status: { ...RUNNING, concurrency: { ...concurrency, waiting: [] } },
+				}),
+			)[2][0];
+		expect(line1({ live: 5, ceiling: 5, working: 2, headless: 3 })).toBe(
+			"2 working · 3 headless runs · 0 idle · room for 0",
+		);
+		expect(line1({ live: 7, ceiling: 9, working: 2, headless: 1 })).toBe(
+			"2 working · 1 headless run · 4 idle · room for 2",
+		);
+		expect(line1({ live: 7, ceiling: 9, working: 2, headless: 0 })).toBe(
+			"2 working · 5 idle · room for 2",
+		);
+		expect(line1({ live: 7, ceiling: 9, working: null, headless: null })).toBe(
+			"? working · ? idle · room for 2",
+		);
+	});
+
 	it("names each other seat's sessions in needs input on line 1, by the alias that opens it, else the seat, none where none waits, and `?` off an unread listing (#5293)", () => {
 		const line1 = (waiting: object[] | null) =>
 			summary(

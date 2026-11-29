@@ -790,6 +790,40 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 		expect(r.live).toBe(buildAdmission().memory.live.count);
 	});
 
+	it("counts the listing's interactive rows whose process runs claude --print as headless runs, apart from working (#5973)", () => {
+		const argvs: Record<number, string[]> = {
+			1: ["claude", "--print", "--output-format", "stream-json", "--", "x"],
+			2: ["claude", "-p", "grade this"],
+			3: ["claude", "--resume", "abc"],
+			4: ["claude", "--", "--print"],
+		};
+		const agents = [1, 2, 3, 4, 5].map((pid) => ({
+			sessionId: `s${pid}`,
+			pid,
+			kind: "interactive",
+		}));
+		const r = buildTickRecord({
+			input: buildInput(),
+			decision: buildIdle("no free slot"),
+			admission: buildAdmission(),
+			liveChange: 0,
+			agents: [
+				...agents,
+				{ sessionId: "bg", pid: 1, kind: "background", state: "working" },
+			],
+			argvOf: (pid: number) => argvs[pid] ?? null,
+		});
+		expect(r.headless).toBe(2);
+		expect(r.working).toBe(1);
+		expect(
+			record({
+				input: buildInput(),
+				decision: buildIdle("no free slot"),
+				admission: buildAdmission(),
+			}).headless,
+		).toBeNull();
+	});
+
 	it("records the working count as null where the listing went unread (#4747)", () => {
 		const r = record({
 			input: buildInput(),
@@ -820,13 +854,20 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 
 describe("what status --json carries for the panel (#4062)", () => {
 	let dir: string;
-	const Unread = { live: null, ceiling: null, working: null, waiting: null };
+	const Unread = {
+		live: null,
+		ceiling: null,
+		working: null,
+		headless: null,
+		waiting: null,
+	};
 	const line = (over: object = {}, ago = MIN) =>
 		JSON.stringify({
 			at: iso(T0 - ago),
 			live: 9,
 			ceiling: 9,
 			working: 6,
+			headless: 2,
 			binding: { limit: "memory", why: "w" },
 			...over,
 		});
@@ -856,8 +897,13 @@ describe("what status --json carries for the panel (#4062)", () => {
 			live: 9,
 			ceiling: 9,
 			working: 6,
+			headless: 2,
 			waiting: null,
 		});
+	});
+
+	it("reads a tick recorded before the headless count as unread on it (#5973)", () => {
+		expect(statusOf(line({ headless: undefined })).headless).toBeNull();
 	});
 
 	it("takes the newest tick's waiting seats (#5293)", () => {

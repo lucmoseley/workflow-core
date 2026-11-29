@@ -273,10 +273,19 @@ const buildTurningWord = (on) => `turning ${on ? "on" : "off"}…`;
 const gapOf = (from, less) =>
 	from === null || less === null ? "?" : Math.max(0, from - less);
 
+/** @param {number|null} headless */
+const buildHeadlessSegment = (headless) =>
+	headless ? [`${headless} headless run${headless === 1 ? "" : "s"}`] : [];
+
 /** @param {PanelStatus} status */
-const buildCountText = ({ concurrency: { working, live, ceiling, waiting } }) =>
+const buildCountText = ({
+	concurrency: { working, headless, live, ceiling, waiting },
+}) =>
 	[
-		`${working ?? "?"} working · ${gapOf(live, working)} idle · room for ${gapOf(ceiling, live)}`,
+		`${working ?? "?"} working`,
+		...buildHeadlessSegment(headless),
+		`${gapOf(live, working === null ? null : working + (headless ?? 0))} idle`,
+		`room for ${gapOf(ceiling, live)}`,
 		...(waiting === null
 			? ["? need input elsewhere"]
 			: waiting.map(

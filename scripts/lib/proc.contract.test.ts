@@ -17,7 +17,12 @@ import {
 	writeGuestDisk,
 } from "./proc-fake";
 import { FIELD, parseStatFields } from "./proc-stat.js";
-import { ageSeconds, readProcTable, readUptime } from "./proc-table.js";
+import {
+	ageSeconds,
+	readArgv,
+	readProcTable,
+	readUptime,
+} from "./proc-table.js";
 
 const { readCarriedWeight } = require("./suite-handoff.js") as {
 	readCarriedWeight: (
@@ -176,6 +181,9 @@ describe.skipIf(!hasProc)("a fake /proc entry for this process", () => {
 
 		expect(readProcTable(fake.root)?.procs.get(process.pid)).toEqual(live);
 		expect(readUptime(fake.root)).toBe(uptime);
+		expect(readArgv(process.pid, fake.root)).toEqual(argv);
+		expect(readArgv(process.pid)).toEqual(argv);
+		expect(readArgv(2 ** 31 - 1)).toBeNull();
 	});
 });
 

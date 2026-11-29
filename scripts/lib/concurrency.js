@@ -1,6 +1,7 @@
 const { heldFields } = require("./admission-figures.js");
 const { caught } = require("./caught.js");
 const { readJsonl, readLastJsonlRow } = require("./jsonl.js");
+const { readArgv } = require("./proc-table.js");
 const {
 	NOTHING_LAUNCHABLE,
 	PROBE_HOLD_WAIT,
@@ -37,6 +38,7 @@ const SPREAD_CAP = 10;
  * @property {number|null} live
  * @property {number|null} ceiling
  * @property {number|null} working
+ * @property {number|null} [headless]
  * @property {Waiting[]|null} [waiting]
  * @property {Failing|null} binding
  * @property {Failing[]} also
@@ -207,8 +209,29 @@ function failingAt({ input, decision, admission }) {
  * @typedef {{input: import("./refill-decide.js").TickInput,
  *   decision: import("./refill-decide.js").Decision,
  *   admission: AdmissionJson|null, liveChange: number,
- *   agents: import("./agent-liveness.js").AgentRecord[]|null}} Tick
+ *   agents: import("./agent-liveness.js").AgentRecord[]|null,
+ *   argvOf?: (pid: number) => string[]|null}} Tick
  */
+
+/** @param {string[]|null} argv */
+function isPrintArgv(argv) {
+	if (!argv) return false;
+	const end = argv.indexOf("--");
+	const flags = end === -1 ? argv : argv.slice(0, end);
+	return flags.some((a) => a === "--print" || a === "-p");
+}
+
+/**
+ * @param {import("./agent-liveness.js").AgentRecord[]} agents
+ * @param {(pid: number) => string[]|null} argvOf
+ */
+const countPrintRuns = (agents, argvOf) =>
+	agents.filter(
+		(a) =>
+			a.kind === "interactive" &&
+			typeof a.pid === "number" &&
+			isPrintArgv(argvOf(a.pid)),
+	).length;
 
 /**
  * @param {import("./agent-liveness.js").AgentRecord[]} agents
@@ -236,7 +259,7 @@ function waitingOffSeat(agents, typedSeat) {
  * @returns {TickRecord}
  */
 function buildTickRecord(tick) {
-	const { input, admission: a, liveChange, agents } = tick;
+	const { input, admission: a, liveChange, agents, argvOf = readArgv } = tick;
 	const [binding = null, ...also] = failingAt(tick);
 	const count = a?.memory?.live?.count;
 	const admitted = typeof count === "number" ? count : null;
@@ -248,6 +271,7 @@ function buildTickRecord(tick) {
 				? admitted + a.slots
 				: null,
 		working: agents ? agents.filter((r) => r.state === "working").length : null,
+		headless: agents ? countPrintRuns(agents, argvOf) : null,
 		waiting: agents ? waitingOffSeat(agents, input.typedSeat ?? null) : null,
 		binding,
 		also,
@@ -505,6 +529,7 @@ function readConcurrencyStatus(now) {
 		live: tick?.live ?? null,
 		ceiling: tick?.ceiling ?? null,
 		working: tick?.working ?? null,
+		headless: tick?.headless ?? null,
 		waiting: tick?.waiting ?? null,
 	};
 }
