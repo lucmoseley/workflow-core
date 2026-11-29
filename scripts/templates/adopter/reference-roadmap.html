@@ -574,9 +574,8 @@ function render(){
       let mrec='';
       if(it.m){
         const M={"max":["max","Max — one-way call"],"—":["na","Not a Claude task"]};
-        // An unrecognised code (a retired spelling such as S/H) renders as an
-        // error chip (mantahostels#833).
-        const chip=v=>{const e=M[v];if(e)return `<span class="mchip ${e[0]}"><span class="md"></span>${e[1]}</span>`;return `<span class="mchip err"><span class="md"></span>RETIRED m CODE: ${v}</span>`;};
+        // An unrecognised code renders as an error chip (mantahostels#833).
+        const chip=v=>{const e=M[v];if(e)return `<span class="mchip ${e[0]}"><span class="md"></span>${e[1]}</span>`;return `<span class="mchip err"><span class="md"></span>UNRECOGNISED m CODE: ${v}</span>`;};
         let body;
         if(typeof it.m==='string'){body=chip(it.m);}
         else{body=it.m.map(p=>`<span class="mpair"><span class="mk">${p[0]}</span><span class="marrow">→</span>${chip(p[1])}</span>`).join('');}

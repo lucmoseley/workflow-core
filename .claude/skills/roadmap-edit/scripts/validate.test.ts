@@ -786,7 +786,7 @@ describe("m-code discipline", () => {
 		expect(r.stdout).not.toContain("unrecognised m code");
 	});
 
-	it("warns on a retired tier spelling", () => {
+	it("warns on an unrecognised m code", () => {
 		const file = write(
 			"bad-m.html",
 			roadmapHtml([buildCard({ id: "a", m: "S/H" })]),
@@ -795,7 +795,7 @@ describe("m-code discipline", () => {
 		expect(r.stdout).toContain('has unrecognised m code "S/H"');
 	});
 
-	it("warns on a retired tier spelling carried by a done card (#2344)", () => {
+	it("warns on an unrecognised m code carried by a done card (#2344)", () => {
 		const file = write(
 			"done-retired.html",
 			roadmapHtml([
