@@ -797,7 +797,7 @@ describe("m-code discipline", () => {
 
 	it("warns on an unrecognised m code carried by a done card (#2344)", () => {
 		const file = write(
-			"done-retired.html",
+			"done-bad-m.html",
 			roadmapHtml([
 				buildCard({ id: "a", state: "done", m: "S/H", log: "shipped" }),
 			]),

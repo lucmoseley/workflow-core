@@ -574,7 +574,6 @@ function render(){
       let mrec='';
       if(it.m){
         const M={"max":["max","Max — one-way call"],"—":["na","Not a Claude task"]};
-        // An unrecognised code renders as an error chip (mantahostels#833).
         const chip=v=>{const e=M[v];if(e)return `<span class="mchip ${e[0]}"><span class="md"></span>${e[1]}</span>`;return `<span class="mchip err"><span class="md"></span>UNRECOGNISED m CODE: ${v}</span>`;};
         let body;
         if(typeof it.m==='string'){body=chip(it.m);}
