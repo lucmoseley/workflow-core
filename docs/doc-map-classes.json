@@ -1853,6 +1853,54 @@
 		"route": null,
 		"consumes": null
 	},
+	"docs/data/session-memory-2026-11-29/w1/procs.csv.gz": {
+		"section": "Evidence & data",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": "#5950's 45-minute draw sample, 29 Nov 06:40–07:25, its own session left out — recompute with `python3 scripts/sample_session_memory.py analyse docs/data/session-memory-2026-11-29/w1`",
+		"route": null,
+		"consumes": null
+	},
+	"docs/data/session-memory-2026-11-29/w1/samples.csv.gz": {
+		"section": "Evidence & data",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": "#5950's 45-minute draw sample, 29 Nov 06:40–07:25, its own session left out — recompute with `python3 scripts/sample_session_memory.py analyse docs/data/session-memory-2026-11-29/w1`",
+		"route": null,
+		"consumes": null
+	},
+	"docs/data/session-memory-2026-11-29/w1/sessions.csv.gz": {
+		"section": "Evidence & data",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": "#5950's 45-minute draw sample, 29 Nov 06:40–07:25, its own session left out — recompute with `python3 scripts/sample_session_memory.py analyse docs/data/session-memory-2026-11-29/w1`",
+		"route": null,
+		"consumes": null
+	},
+	"docs/data/session-memory-2026-11-29/w2/procs.csv.gz": {
+		"section": "Evidence & data",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": "#5962's second window, 29 Nov 07:54–08:54, its own session left out — recompute with `python3 scripts/sample_session_memory.py analyse docs/data/session-memory-2026-11-29/w2`",
+		"route": null,
+		"consumes": null
+	},
+	"docs/data/session-memory-2026-11-29/w2/samples.csv.gz": {
+		"section": "Evidence & data",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": "#5962's second window, 29 Nov 07:54–08:54, its own session left out — recompute with `python3 scripts/sample_session_memory.py analyse docs/data/session-memory-2026-11-29/w2`",
+		"route": null,
+		"consumes": null
+	},
+	"docs/data/session-memory-2026-11-29/w2/sessions.csv.gz": {
+		"section": "Evidence & data",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": "#5962's second window, 29 Nov 07:54–08:54, its own session left out — recompute with `python3 scripts/sample_session_memory.py analyse docs/data/session-memory-2026-11-29/w2`",
+		"route": null,
+		"consumes": null
+	},
 	"docs/data/suite-file-timings-2026-10-24.csv": {
 		"section": "Evidence & data",
 		"class": "source-of-truth",
