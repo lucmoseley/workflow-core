@@ -1032,6 +1032,7 @@ describe("set (#3856)", () => {
 				live: 9,
 				ceiling: 9,
 				working: 6,
+				printRuns: 2,
 				waiting: [],
 				binding: { limit: "memory", why: "w" },
 			})}\n`,
@@ -1041,6 +1042,7 @@ describe("set (#3856)", () => {
 			live: 9,
 			ceiling: 9,
 			working: 6,
+			printRuns: 2,
 			waiting: [],
 		});
 	});
