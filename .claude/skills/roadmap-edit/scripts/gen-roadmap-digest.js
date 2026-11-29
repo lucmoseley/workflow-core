@@ -173,10 +173,6 @@ lines.push(
 		"leg-scoped step:max. " +
 		"States: active / open / parked / done.",
 );
-lines.push(
-	"⚠ Any other m-code printed below (S/H, O/H, O/M) is retired (mantahostels#831) " +
-		"— validate.js warns on it.",
-);
 lines.push("");
 
 for (const ph of PHASES) {

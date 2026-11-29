@@ -72,8 +72,7 @@
 			"repoPaths": {
 				"mantahostels": [
 					"docs/machinery/delete-zone.md",
-					".claude/skills/business-correspondence/corrections-log.md",
-					"docs/archive/"
+					".claude/skills/business-correspondence/corrections-log.md"
 				],
 				"fantasy-books": [
 					"candidates/rejected.md",

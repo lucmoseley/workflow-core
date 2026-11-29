@@ -1320,16 +1320,8 @@ describe("scanScope", () => {
 });
 
 describe("coverageMatchers — the core classes", () => {
-	const report = "docs/archive/sync-reports/2026-09-26.md";
-	const proposal = "docs/archive/sync-proposals/2026-09-26.md";
 	const covered = (f: string) =>
 		coverageMatchers([]).some((t: (f: string) => boolean) => t(f));
-
-	it("covers the archive folders and nothing else under docs/archive/", () => {
-		expect(covered(report)).toBe(true);
-		expect(covered(proposal)).toBe(true);
-		expect(covered("docs/archive/x.md")).toBe(false);
-	});
 
 	it("covers the context-cost table an upgrade may seed after init (#679)", () => {
 		expect(covered(".claude/plugin-context-cost.json")).toBe(true);
@@ -1339,15 +1331,16 @@ describe("coverageMatchers — the core classes", () => {
 		expect(covered("docs/data/session-cost-table.json")).toBe(true);
 	});
 
-	it("scans an archive file with no key of its own", () => {
+	it("scans a core-class file with no Section A row of its own", () => {
+		const registrations = ".claude/registrations.json";
 		const { files, exemptCount } = scopeIn({
 			text: buildSectionAText([
 				"| `docs/logo.svg` | a logo | `binary-asset` | Replace |",
 			]),
-			files: [report, "docs/live.md"],
+			files: [registrations, "docs/live.md"],
 		});
 		expect(files).toContain("docs/live.md");
-		expect(files).toContain(report);
+		expect(files).toContain(registrations);
 		expect(exemptCount).toBe(0);
 	});
 });
@@ -3069,15 +3062,6 @@ describe("Section A rendering", () => {
 		it("says what a wildcard covers", () => {
 			expect(defaultRole("docs/adr/*")).toBe(
 				"Every file under `docs/adr/` — architecture decision records",
-			);
-		});
-
-		it("gives a manual-sync report or proposal under docs/archive/ its artefact noun (#414)", () => {
-			expect(defaultRole("docs/archive/sync-reports/manual-sync-x.md")).toBe(
-				"Manual sync x — `manual-sync` artefact",
-			);
-			expect(defaultRole("docs/archive/sync-proposals/manual-sync-x.md")).toBe(
-				"Manual sync x — `manual-sync` artefact",
 			);
 		});
 

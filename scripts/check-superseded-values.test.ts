@@ -223,16 +223,16 @@ describe("check-superseded-values", () => {
 	});
 
 	it("drives the exemption off the class, not the path", () => {
-		track("docs/archive/sync-reports/old-run.md", "still reads $18\n");
+		track("docs/notes/old-run.md", "still reads $18\n");
 		writeMap(
-			[row("docs/archive/sync-reports/old-run.md", "free-edit"), row(MAP, "s")],
+			[row("docs/notes/old-run.md", "free-edit"), row(MAP, "s")],
 			[entry("B1", "AOV", "**$18** AOV.")],
 		);
 
 		const r = json();
 		expect(r.outcome).toBe("WARN");
 		expect(r.hits.map((h: { file: string }) => h.file)).toContain(
-			"docs/archive/sync-reports/old-run.md",
+			"docs/notes/old-run.md",
 		);
 	});
 

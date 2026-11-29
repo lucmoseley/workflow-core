@@ -1196,11 +1196,7 @@ describe("init in a fresh repository", () => {
 			).status,
 		).toBe(0);
 		expect(readFiles(governed)).toEqual(readFiles(plain));
-		for (const p of [
-			"docs/archive",
-			"docs/operating-manual.md",
-			"docs/cycle-log.md",
-		])
+		for (const p of ["docs/operating-manual.md", "docs/cycle-log.md"])
 			expect(fs.existsSync(path.join(governed, p))).toBe(false);
 		const readSidecar = (dir: string) =>
 			fs.readFileSync(path.join(dir, "docs/doc-map-classes.json"), "utf8");
