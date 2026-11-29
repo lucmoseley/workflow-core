@@ -807,6 +807,30 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 		untouched();
 	});
 
+	it("reads the session's worktree, where the re-anchor sits ahead of the host checkout (#5965)", () => {
+		setUp({ parentLabels: null });
+		anchored();
+		writeGuard("#!/bin/sh\necho rule one, reworded\n");
+		commitAll(sb, "Reword the guard (#534)");
+		const wt = path.join(sb.repo, ".claude", "worktrees", "q");
+		execFileSync("git", ["worktree", "add", "-q", "--detach", wt], {
+			cwd: sb.repo,
+		});
+		fs.writeFileSync(
+			path.join(wt, "scripts/instruction-surface-anchors.json"),
+			JSON.stringify({
+				guards: {
+					[guardRel]: { digest: digestOf(wt, guardRel), verdict: "v" },
+				},
+			}),
+		);
+		execFileSync("git", ["commit", "-qam", "Re-anchor the guard (#534)"], {
+			cwd: wt,
+		});
+		const r = run([], COMMENT, wt);
+		expect(r.stderr).not.toContain("**Census:**");
+	});
+
 	it("passes a close whose only expiring commit is dated before the issue was created (#5947)", () => {
 		setUp({ parentLabels: null, createdAt: "2050-01-01T00:00:00Z" });
 		anchored();
