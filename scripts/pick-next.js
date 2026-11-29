@@ -67,6 +67,10 @@ const { goalRefRepo } = require("./lib/goal-ref-repo.js");
 const { buildGoalRefusal, parseGoalForm } = require("./lib/refill-goal.js");
 const { snapshotFile } = require("./lib/pick-next-snapshot.js");
 const {
+	buildIsQueued,
+	readQueuedCitations,
+} = require("./lib/queued-citations.js");
+const {
 	dispatchableFloorOf,
 	noCommandOf,
 	notLaunchedOf,
@@ -1846,6 +1850,17 @@ async function listOpenIssuesOrExit() {
 const ownRepoOf = (issues) => issues.find((i) => i.repo)?.repo ?? listRepo();
 
 /**
+ * @param {string|null} ownRepo
+ * @returns {(ref: import("./lib/issue-ref").IssueRef) => boolean}
+ */
+const readIsQueued = (ownRepo) =>
+	REPO === REPO_DEFAULT
+		? buildIsQueued(readQueuedCitations(REPO_ROOT), ownRepo, (line) =>
+				writeFd(2, line),
+			)
+		: () => false;
+
+/**
  * @param {Enriching[]} issues
  * @param {Map<number, Enriching>} byNumber
  * @returns {Promise<{withDeps: DepsResolved[], blockers: import("./lib/blocker-graph").Graph}>}
@@ -1884,6 +1899,7 @@ async function resolveBlockers(issues, byNumber) {
 			issue: readIssueIn,
 			subIssues: readSubIssuesOf,
 			each: (items, fn) => mapLimit(items, ISSUE_READ_CONCURRENCY, fn),
+			isQueued: readIsQueued(ownRepo),
 		},
 	);
 
