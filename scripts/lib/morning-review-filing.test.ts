@@ -300,6 +300,48 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 		expect(section).toContain(`job \`Fourth\` — ${onSide}`);
 	});
 
+	it("lists the rows of a table added in the repo's root commit, whose log line carries no parent (#5959)", async () => {
+		seed([]);
+		const { table, commit } = tableRepo();
+		const sha = commit(table(row("First")), ago(1));
+		const r = await file({ dryRun: true });
+		expect(r.status).toBe(0);
+		expect(primitivesSection(r.stdout)).toContain(
+			`local row added: \`'First'\` — job \`First\` — ${sha}`,
+		);
+	});
+
+	it("lists a merge once, for the row it writes by hand in a conflict, not for a side it kept or a change it merged clean (#5959)", async () => {
+		seed([]);
+		const { git, table, commit } = tableRepo();
+		const jobs = ["First", "Second", "Third", "Fourth", "Fifth"];
+		const at = (exemplars: Record<string, string>) =>
+			table(...jobs.map((j) => row(j, exemplars[j] ?? "a.js")));
+		commit(at({}), ago(30));
+		git(["checkout", "-q", "-b", "side"]);
+		const onSide = commit(
+			at({ Second: "b.js", Third: "b.js", Fifth: "b.js" }),
+			ago(3),
+		);
+		git(["checkout", "-q", "-"]);
+		const onMain = commit(at({ Second: "c.js", Third: "c.js" }), ago(2));
+		expect(() => git(["merge", "-q", "--no-edit", "side"])).toThrow();
+		const merge = commit(
+			at({ Second: "d.js", Third: "c.js", Fifth: "b.js" }),
+			ago(1),
+		);
+		const r = await file({ dryRun: true });
+		expect(r.status).toBe(0);
+		const section = primitivesSection(r.stdout);
+		expect(section.match(/row rewritten/g)).toHaveLength(6);
+		expect(section.match(new RegExp(` — ${merge}\n`, "g"))).toHaveLength(1);
+		expect(section).toContain(`job \`Second\` — ${merge}`);
+		for (const job of ["Second", "Third", "Fifth"])
+			expect(section).toContain(`job \`${job}\` — ${onSide}`);
+		for (const job of ["Second", "Third"])
+			expect(section).toContain(`job \`${job}\` — ${onMain}`);
+	});
+
 	it("files nothing when today's review issue is already closed, and files the next day", async () => {
 		const at = "2026-10-10T07:00:00.000Z";
 		const title = buildReviewTitle(localDate(new Date(at)));
