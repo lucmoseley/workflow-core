@@ -71,11 +71,15 @@ function matchBlobGroups(groups, { cwd, timeout } = {}) {
 	const owner = groups.flatMap((g, i) => g.blobs.map(() => i));
 	if (owner.length === 0) return Promise.resolve(found);
 	return new Promise((resolve, reject) => {
+		const args = ["cat-file", "--batch"];
 		const child = spawn(
 			gitBinary(),
-			["cat-file", "--batch"],
+			args,
 			/** @type {import("node:child_process").SpawnOptionsWithStdioTuple<"pipe", "pipe", "ignore">} */ (
-				gitSpawnOptions({ cwd, timeout, stdio: ["pipe", "pipe", "ignore"] })
+				gitSpawnOptions(
+					{ cwd, timeout, stdio: ["pipe", "pipe", "ignore"] },
+					args,
+				)
 			),
 		);
 		let settled = false;

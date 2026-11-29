@@ -246,7 +246,9 @@ const recordBase = (sid = ME, sha = git("rev-parse", "HEAD")) => {
 };
 
 const record = (file: string, sid = ME, tree = sb.repo) =>
-	core.inTree(tree, () => store.recordWrite(path.resolve(tree, file), sid));
+	core.inRecordTree({ tree }, () =>
+		store.recordWrite(path.resolve(tree, file), sid),
+	);
 
 describe("a session's own change since its base", () => {
 	it("escalates on an unstaged file this session wrote", () => {
@@ -906,7 +908,7 @@ describe("the cases a mutant must not survive (#2792)", () => {
 		);
 	});
 
-	const stubCtx = (over: Record<string, unknown>) => ({
+	const buildStubCtx = (over: Record<string, unknown>) => ({
 		root: "/r",
 		session: "",
 		isFile: () => true,
@@ -928,7 +930,7 @@ describe("the cases a mutant must not survive (#2792)", () => {
 	});
 
 	it("leaves the Artefact paths unsuffixed for a payload with no session", () => {
-		const d = decide("code-review", stubCtx({}) as never) as {
+		const d = decide("code-review", buildStubCtx({}) as never) as {
 			prelude: string;
 		};
 		expect(d.prelude).toContain(
@@ -940,7 +942,7 @@ describe("the cases a mutant must not survive (#2792)", () => {
 		const said: string[] = [];
 		decide(
 			"code-review",
-			stubCtx({
+			buildStubCtx({
 				commonDir: () => {
 					throw new Error("common dir read");
 				},
@@ -954,7 +956,7 @@ describe("the cases a mutant must not survive (#2792)", () => {
 		expect(
 			decide(
 				"code-review",
-				stubCtx({
+				buildStubCtx({
 					staged: () => [],
 					sessionBase: () => "b",
 					billed: () => [SQL],
@@ -968,7 +970,7 @@ describe("the cases a mutant must not survive (#2792)", () => {
 		expect(
 			decide(
 				"code-review",
-				stubCtx({
+				buildStubCtx({
 					session: ME,
 					tree: () => ({ root: "/r/wt" }),
 					commonDir: () => "/c",
@@ -985,7 +987,10 @@ describe("the cases a mutant must not survive (#2792)", () => {
 		const said: string[] = [];
 		decide(
 			"code-review",
-			stubCtx({ ...over, log: (what: string) => said.push(what) }) as never,
+			buildStubCtx({
+				...over,
+				log: (what: string) => said.push(what),
+			}) as never,
 		);
 		return said;
 	};
@@ -1017,7 +1022,7 @@ describe("the cases a mutant must not survive (#2792)", () => {
 		expect(
 			decide(
 				"code-review",
-				stubCtx({
+				buildStubCtx({
 					declared: () => undefined,
 					ruleText: () => "see docs/x.txt",
 					corePaths: (t: string) => `${t} [resolved]`,
@@ -1031,7 +1036,7 @@ describe("the cases a mutant must not survive (#2792)", () => {
 		const narrowing = (declared: unknown) =>
 			decide(
 				"code-review",
-				stubCtx({
+				buildStubCtx({
 					staged: () => [DeclarationPath],
 					declared: () => declared,
 					declaredAt: () => [{ ...RLS, live: false }],
@@ -1055,7 +1060,7 @@ describe("the cases a mutant must not survive (#2792)", () => {
 		it("states the escalated tier on a narrowing committed since the session base", () => {
 			const decision = decide(
 				"code-review",
-				stubCtx({
+				buildStubCtx({
 					session: ME,
 					staged: () => [],
 					sessionBase: () => "BASE",
@@ -1073,7 +1078,7 @@ describe("the cases a mutant must not survive (#2792)", () => {
 		it("adds nothing where the declaration keeps every glob", () => {
 			const decision = decide(
 				"code-review",
-				stubCtx({
+				buildStubCtx({
 					staged: () => [DeclarationPath],
 					declared: () => [{ ...RLS, live: false }],
 					declaredAt: () => [{ ...RLS, live: false }],
@@ -1085,7 +1090,7 @@ describe("the cases a mutant must not survive (#2792)", () => {
 		it("adds nothing where the change does not touch the declaration", () => {
 			const decision = decide(
 				"code-review",
-				stubCtx({
+				buildStubCtx({
 					staged: () => ["app/page.tsx"],
 					declared: () => [],
 					declaredAt: () => [{ ...RLS, live: false }],
@@ -1097,7 +1102,10 @@ describe("the cases a mutant must not survive (#2792)", () => {
 
 	it("states the undeclared line's fallback where the store cannot give it", () => {
 		expect(
-			decide("code-review", stubCtx({ declared: () => undefined }) as never),
+			decide(
+				"code-review",
+				buildStubCtx({ declared: () => undefined }) as never,
+			),
 		).toEqual({
 			context:
 				"No sensitive paths are declared, so no review here can escalate; the rule could not be read from docs/agents/rules/review-sensitive-undeclared.txt. Restore that file from origin/main, or revert the change that removed it, then read it before doing anything else.",

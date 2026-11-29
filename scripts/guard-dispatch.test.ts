@@ -119,7 +119,7 @@ const emission = (
 	{ project = dir, cwd = project }: { project?: string; cwd?: string } = {},
 ) => nodeGuardOutput(ENTRY, payload, { project, config, cwd, env });
 
-const bash = (input: Payload, session = "s1"): Payload => ({
+const buildBash = (input: Payload, session = "s1"): Payload => ({
 	session_id: session,
 	hook_event_name: "PreToolUse",
 	tool_name: "Bash",
@@ -177,7 +177,7 @@ describe("the registration", () => {
 
 describe("each exit path", () => {
 	it("hands a backgrounded Bash call its rule as context on exit 0, latched under the project", () => {
-		const call = bash({ command: "ls -la", run_in_background: true });
+		const call = buildBash({ command: "ls -la", run_in_background: true });
 		expect(emission(call)).toEqual({
 			hookEventName: "PreToolUse",
 			additionalContext: seenRule("killed-background-job"),
@@ -194,15 +194,18 @@ describe("each exit path", () => {
 	});
 
 	it("is silent on exit 0, and writes no record, on a call no core speaks to", () => {
-		expect(emission(bash({ command: "ls" }))).toBeNull();
+		expect(emission(buildBash({ command: "ls" }))).toBeNull();
 		expect(fs.existsSync(failOpenLogPath(config, dir))).toBe(false);
 	});
 
 	it("refuses as permissionDecision JSON on exit 0 where a rule cannot be read (mantahostels#1762)", () => {
 		const empty = fs.mkdtempSync(path.join(dir, "store-"));
-		const out = emission(bash({ command: "ls", run_in_background: true }), {
-			WFC_RULES_DIR: empty,
-		});
+		const out = emission(
+			buildBash({ command: "ls", run_in_background: true }),
+			{
+				WFC_RULES_DIR: empty,
+			},
+		);
 		expect(out.permissionDecision).toBe("deny");
 		expect(out.permissionDecisionReason).toMatch(/^guard-bg-job: /);
 		expect(out.permissionDecisionReason).toContain("killed-background-job");
@@ -241,7 +244,7 @@ describe("each exit path", () => {
 
 		it("refuses through the shim where the kit crashes on a malformed manifest", () => {
 			const at = plantKit({ "guard-cores.json": "{ not json" });
-			const r = spawnLine(bash({ command: "ls" }), { project: at });
+			const r = spawnLine(buildBash({ command: "ls" }), { project: at });
 			expect(r.status).toBe(2);
 			expect(r.stdout).toBe("");
 			expect(r.stderr).toMatch(/^Guard code failed .*JSON/);
@@ -260,7 +263,7 @@ describe("each exit path", () => {
 					],
 				}),
 			});
-			const r = spawnLine(bash({ command: "ls" }), { project: at });
+			const r = spawnLine(buildBash({ command: "ls" }), { project: at });
 			expect(r.status).toBe(2);
 			expect(r.stdout).toBe("");
 			expect(r.stderr).toMatch(/^Guard code failed .*ghost\.js/);
@@ -272,7 +275,7 @@ describe("each exit path", () => {
 		] as const)(
 			"exits 0 past a %s core's load fault, the next core still deciding (#4125)",
 			(failure, permission) => {
-				const row = (name: string, core: string, over = {}) => ({
+				const buildRow = (name: string, core: string, over = {}) => ({
 					name,
 					core,
 					tools: "Bash",
@@ -282,8 +285,8 @@ describe("each exit path", () => {
 				const at = plantKit({
 					"guard-cores.json": JSON.stringify({
 						PreToolUse: [
-							row("broken-core", "broken.js", { failure }),
-							row("next-core", "next.js"),
+							buildRow("broken-core", "broken.js", { failure }),
+							buildRow("next-core", "next.js"),
 						],
 					}),
 					"broken.js": 'throw new Error("load broke");',
@@ -292,7 +295,7 @@ describe("each exit path", () => {
 				});
 				const r = runNodeGuard(
 					path.join(at, "scripts", "guard-dispatch.js"),
-					bash({ command: "ls" }),
+					buildBash({ command: "ls" }),
 					{ project: at, config, cwd: at },
 				);
 				expect(r.status).toBe(0);
@@ -366,7 +369,7 @@ describe("each input channel", () => {
 	});
 
 	it("fails open, exit 0 and silent, where node is not on PATH", () => {
-		const r = spawnLine(bash({ command: "ls", run_in_background: true }), {
+		const r = spawnLine(buildBash({ command: "ls", run_in_background: true }), {
 			env: { PATH: "/nonexistent" },
 		});
 		expect([r.status, r.stdout, r.stderr]).toEqual([0, "", ""]);
@@ -413,7 +416,7 @@ describe("the host's disabled list, read off its config (#2786)", () => {
 		);
 	};
 	const call = (session: string) =>
-		bash(
+		buildBash(
 			{ command: "gh issue close 1 --comment x", run_in_background: true },
 			session,
 		);
@@ -466,7 +469,7 @@ describe("the PostToolUse cores through the hook line (#2787)", () => {
 });
 
 describe("the scratch-path cores through the hook line (#2789)", () => {
-	const write = (filePath: string, session = "s1"): Payload => ({
+	const buildWrite = (filePath: string, session = "s1"): Payload => ({
 		session_id: session,
 		hook_event_name: "PreToolUse",
 		tool_name: "Write",
@@ -476,7 +479,7 @@ describe("the scratch-path cores through the hook line (#2789)", () => {
 	it("refuses a write straight into the job tmp the hook's env names, offering .claude/tmp/ under the project", () => {
 		const job = path.join(dir, "jobs-env", "j1");
 		const out = emission(
-			bash({ command: "echo x > $CLAUDE_JOB_DIR/tmp/a.md" }),
+			buildBash({ command: "echo x > $CLAUDE_JOB_DIR/tmp/a.md" }),
 			{
 				CLAUDE_JOB_DIR: job,
 			},
@@ -493,7 +496,7 @@ describe("the scratch-path cores through the hook line (#2789)", () => {
 	it("allows a write one folder deeper, warning once", () => {
 		const job = path.join(dir, "jobs-env", "j1");
 		const env = { CLAUDE_JOB_DIR: job };
-		const call = bash({ command: "echo x > $CLAUDE_JOB_DIR/tmp/fx/a.md" });
+		const call = buildBash({ command: "echo x > $CLAUDE_JOB_DIR/tmp/fx/a.md" });
 		const first = emission(call, env);
 		expect(first.permissionDecision).toBeUndefined();
 		expect(first.additionalContext).toMatch(/^Warn only, nothing refused/);
@@ -507,13 +510,13 @@ describe("the scratch-path cores through the hook line (#2789)", () => {
 		});
 
 		it("refuses a dot-prefixed stray at the root that git neither ignores nor tracks", () => {
-			const out = emission(write(path.join(dir, ".stray.md")));
+			const out = emission(buildWrite(path.join(dir, ".stray.md")));
 			expect(out.permissionDecision).toBe("deny");
 			expect(out.permissionDecisionReason).toContain(".stray.md");
 		});
 
 		it("allows the same write where .gitignore sanctions the name", () => {
-			expect(emission(write(path.join(dir, ".kept")))).toBeNull();
+			expect(emission(buildWrite(path.join(dir, ".kept")))).toBeNull();
 		});
 	});
 
@@ -521,15 +524,15 @@ describe("the scratch-path cores through the hook line (#2789)", () => {
 		const target = path.join(dir, ".claude", "tmp", "notes.md");
 		fs.mkdirSync(path.dirname(target), { recursive: true });
 		fs.writeFileSync(target, "a neighbour's\n");
-		const first = emission(write(target));
+		const first = emission(buildWrite(target));
 		expect(first.permissionDecision).toBe("deny");
 		expect(first.permissionDecisionReason).toContain("notes-s1.md");
-		expect(emission(write(target))).toBeNull();
+		expect(emission(buildWrite(target))).toBeNull();
 	});
 });
 
 describe("the skill, tracker and publish cores through the hook line (#2792)", () => {
-	const skill = (name: string, extra: Payload = {}): Payload => ({
+	const buildSkill = (name: string, extra: Payload = {}): Payload => ({
 		session_id: "s1",
 		hook_event_name: "PreToolUse",
 		tool_name: "Skill",
@@ -542,7 +545,7 @@ describe("the skill, tracker and publish cores through the hook line (#2792)", (
 	};
 
 	it("refuses a bare code-review where the project has no skill of its own, latching nothing", () => {
-		const out = emission(skill("code-review"));
+		const out = emission(buildSkill("code-review"));
 		expect(out.permissionDecision).toBe("deny");
 		expect(out.permissionDecisionReason).toContain(
 			"this project carries no code-review skill of its own",
@@ -551,7 +554,7 @@ describe("the skill, tracker and publish cores through the hook line (#2792)", (
 	});
 
 	it("hands a namespaced code-review its rules, latched under the project", () => {
-		const out = emission(skill("workflow-core:code-review"));
+		const out = emission(buildSkill("workflow-core:code-review"));
 		expect(out.additionalContext).toContain(
 			"Rules for the code-review you are loading.",
 		);
@@ -559,12 +562,15 @@ describe("the skill, tracker and publish cores through the hook line (#2792)", (
 			".rule-injected-warn.review-rules-prelude-main-s1",
 		);
 		expect(
-			emission(skill("workflow-core:code-review"))?.additionalContext ?? "",
+			emission(buildSkill("workflow-core:code-review"))?.additionalContext ??
+				"",
 		).not.toContain("Rules for the code-review you are loading.");
 	});
 
 	it("hands a gh close its tracker rules and the prelude, each latched", () => {
-		const out = emission(bash({ command: "gh issue close 1 --comment x" }));
+		const out = emission(
+			buildBash({ command: "gh issue close 1 --comment x" }),
+		);
 		expect(out.additionalContext).toContain(
 			readRuleText("close-outstanding-line"),
 		);
@@ -577,20 +583,22 @@ describe("the skill, tracker and publish cores through the hook line (#2792)", (
 
 	it("reaches the tracker core on the issue-body script, not only on gh", () => {
 		expect(
-			emission(bash({ command: "node scripts/issue-body.js tick 1" }))
+			emission(buildBash({ command: "node scripts/issue-body.js tick 1" }))
 				?.additionalContext,
 		).toMatch(/^This call engages tracker rules/);
 	});
 
 	it("refuses a force-push of main, and a plain one as the lander's alone", () => {
 		repoAtDir(mainRepo);
-		const out = emission(bash({ command: "git push --force origin main" }));
+		const out = emission(
+			buildBash({ command: "git push --force origin main" }),
+		);
 		expect(out.permissionDecision).toBe("deny");
 		expect(out.permissionDecisionReason).toMatch(
 			/^This force-pushes `main`: git push --force origin main/,
 		);
 		expect(
-			emission(bash({ command: "git push origin main" }))
+			emission(buildBash({ command: "git push origin main" }))
 				.permissionDecisionReason,
 		).toMatch(/^This pushes to main, which only the lander moves/);
 	});
@@ -598,7 +606,7 @@ describe("the skill, tracker and publish cores through the hook line (#2792)", (
 
 describe("the session-behaviour cores through the hook line (#2790)", () => {
 	it("refuses a self-matching pkill on exit 0", () => {
-		const out = emission(bash({ command: "pkill -f 'node -c'" }));
+		const out = emission(buildBash({ command: "pkill -f 'node -c'" }));
 		expect(out.permissionDecision).toBe("deny");
 		expect(out.permissionDecisionReason).toMatch(
 			/^pkill -f "…" matches the command line of the shell running it/,
@@ -606,14 +614,14 @@ describe("the session-behaviour cores through the hook line (#2790)", () => {
 	});
 
 	it("warns on a self-matching pgrep, and allows one bracketed past its own text", () => {
-		const out = emission(bash({ command: "pgrep -f node" }));
+		const out = emission(buildBash({ command: "pgrep -f node" }));
 		expect(out.permissionDecision).toBeUndefined();
 		expect(out.additionalContext).toContain("so it finds itself");
-		expect(emission(bash({ command: "pgrep -f '[n]ode'" }))).toBeNull();
+		expect(emission(buildBash({ command: "pgrep -f '[n]ode'" }))).toBeNull();
 	});
 
 	it("hands a comm-matched Claude count its rule once a session", () => {
-		const call = bash({ command: "pgrep -c claude" });
+		const call = buildBash({ command: "pgrep -c claude" });
 		expect(emission(call).additionalContext).toContain(
 			seenRule("claude-process-count").trim(),
 		);
@@ -622,10 +630,10 @@ describe("the session-behaviour cores through the hook line (#2790)", () => {
 
 	it("warns on a wait loop with no ceiling, and refuses a wait past 15 minutes", () => {
 		expect(
-			emission(bash({ command: "until test -f done; do sleep 5; done" }))
+			emission(buildBash({ command: "until test -f done; do sleep 5; done" }))
 				.additionalContext,
 		).toContain("This wait loop has no ceiling");
-		const out = emission(bash({ command: "sleep 9984" }));
+		const out = emission(buildBash({ command: "sleep 9984" }));
 		expect(out.permissionDecision).toBe("deny");
 		expect(out.permissionDecisionReason).toContain(
 			"and the limit is 15 minutes.",
@@ -633,7 +641,7 @@ describe("the session-behaviour cores through the hook line (#2790)", () => {
 	});
 
 	it("refuses a suite detached inside the shell", () => {
-		const out = emission(bash({ command: "npm run test &" }));
+		const out = emission(buildBash({ command: "npm run test &" }));
 		expect(out.permissionDecision).toBe("deny");
 		expect(out.permissionDecisionReason).toContain(
 			"This suite is DETACHED INSIDE THE SHELL",
@@ -643,7 +651,7 @@ describe("the session-behaviour cores through the hook line (#2790)", () => {
 	it("spends the day's sweep budget in the git common dir, refusing the fourth fire", () => {
 		repoAtDir(emptyRepo);
 		const env = { WFC_NOW: "2026-10-25T12:00:00Z" };
-		const fire = bash({ command: "gh workflow run scheduled-checks.yml" });
+		const fire = buildBash({ command: "gh workflow run scheduled-checks.yml" });
 		for (let i = 0; i < 3; i++) expect(emission(fire, env)).toBeNull();
 		const out = emission(fire, env);
 		expect(out.permissionDecision).toBe("deny");
@@ -657,7 +665,7 @@ describe("the session-behaviour cores through the hook line (#2790)", () => {
 });
 
 describe("the Agent dispatch cores through the hook line (#2791)", () => {
-	const agent = (input: Payload, extra: Payload = {}): Payload => ({
+	const buildAgent = (input: Payload, extra: Payload = {}): Payload => ({
 		session_id: "s1",
 		hook_event_name: "PreToolUse",
 		tool_name: "Agent",
@@ -670,10 +678,13 @@ describe("the Agent dispatch cores through the hook line (#2791)", () => {
 	it("hands back the rewritten input on an allow, the artefact's directory made and burn mode read from the env's marker", () => {
 		const marker = path.join(dir, "burn-mode");
 		fs.writeFileSync(marker, "");
-		const out = emission(agent({ prompt: "Do the work.", model: "opus" }), {
-			...quiet,
-			WFC_BURN_MARKER: marker,
-		});
+		const out = emission(
+			buildAgent({ prompt: "Do the work.", model: "opus" }),
+			{
+				...quiet,
+				WFC_BURN_MARKER: marker,
+			},
+		);
 		expect(out.permissionDecision).toBe("allow");
 		expect(out.updatedInput.model).toBe("fable");
 		const file = /^Artefact: (\S+)$/m.exec(out.updatedInput.prompt)?.[1];
@@ -687,7 +698,7 @@ describe("the Agent dispatch cores through the hook line (#2791)", () => {
 	});
 
 	it("tells a background job to hold its turn on the watch's own ceiling", () => {
-		const out = emission(agent({ prompt: "Do the work." }), {
+		const out = emission(buildAgent({ prompt: "Do the work." }), {
 			...quiet,
 			CLAUDE_JOB_DIR: path.join(dir, "job"),
 		});
@@ -700,7 +711,7 @@ describe("the Agent dispatch cores through the hook line (#2791)", () => {
 
 	it("refuses a subagent's own Task dispatch with the store's rule", () => {
 		const out = emission(
-			agent({ prompt: "Do it." }, { agent_id: "a1", tool_name: "Task" }),
+			buildAgent({ prompt: "Do it." }, { agent_id: "a1", tool_name: "Task" }),
 			quiet,
 		);
 		expect(out.permissionDecision).toBe("deny");
@@ -714,7 +725,7 @@ describe("the Agent dispatch cores through the hook line (#2791)", () => {
 
 		it("refuses a blind dispatch with the snapshot of the payload's cwd, dropping the rewrite", () => {
 			const out = emission(
-				agent({ prompt: "Score C005 blind. Artefact: .claude/tmp/x.md" }),
+				buildAgent({ prompt: "Score C005 blind. Artefact: .claude/tmp/x.md" }),
 				quiet,
 			);
 			expect(out.permissionDecision).toBe("deny");
@@ -726,7 +737,7 @@ describe("the Agent dispatch cores through the hook line (#2791)", () => {
 		});
 
 		it("passes it where the env turns the snapshot off", () => {
-			const out = emission(agent({ prompt: "Score C005 blind." }), {
+			const out = emission(buildAgent({ prompt: "Score C005 blind." }), {
 				CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS: "1",
 			});
 			expect(out.permissionDecision).toBe("allow");
@@ -742,7 +753,10 @@ describe("the dot-read and wide-read cores through the hook line (#2791)", () =>
 		fs.writeFileSync(path.join(dir, "app", "a.ts"), "x\n");
 		fs.writeFileSync(path.join(dir, ".gitignore"), "scripts\nconfig/\n");
 		git("add", "app/a.ts", ".gitignore");
-		const out = emission({ ...bash({ command: "grep -rn PAT ." }), cwd: dir });
+		const out = emission({
+			...buildBash({ command: "grep -rn PAT ." }),
+			cwd: dir,
+		});
 		expect(out.permissionDecision).toBeUndefined();
 		expect(out.additionalContext).toMatch(
 			/^grep -rn PAT \.gitignore app\n\nThat is your search with its root expanded/,
@@ -759,7 +773,7 @@ describe("the dot-read and wide-read cores through the hook line (#2791)", () =>
 		git("add", "a.ts");
 		const rg = (mode?: string) =>
 			emission({
-				...bash({ command: "rg PAT ." }),
+				...buildBash({ command: "rg PAT ." }),
 				cwd: dir,
 				...(mode ? { permission_mode: mode } : {}),
 			});
@@ -817,7 +831,7 @@ describe("the agent-poll and echo-call cores through the hook line (#2791)", () 
 	});
 
 	it("refuses the third identical Bash call off the PostToolUse recorder's store, clearing the chain through the locked write", () => {
-		const call = bash({ command: "ls" });
+		const call = buildBash({ command: "ls" });
 		const env = { TMPDIR: tmp, WFC_NO_ECHO_CHAIN: "" };
 		for (let i = 0; i < 2; i++) {
 			expect(emission(call, env)).toBeNull();

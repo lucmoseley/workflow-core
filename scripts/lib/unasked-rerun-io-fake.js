@@ -7,7 +7,18 @@ const NEIGHBOUR = "4444444444444444444444444444444444444444";
 const TREE = "5555555555555555555555555555555555555555";
 const ROOT_GIT_DIR = "/repo/.git";
 
-const narrowed = (/** @type {string} */ sha, /** @type {string} */ at) => ({
+/**
+ * @param {string} sha
+ * @param {string} at
+ * @param {string} [treeAtEnd]
+ * @param {string[]} [rels]
+ */
+const buildNarrowedCertificate = (
+	sha,
+	at,
+	treeAtEnd = TREE,
+	rels = ["a.js"],
+) => ({
 	sha,
 	at,
 	suite: "vitest",
@@ -25,13 +36,13 @@ const narrowed = (/** @type {string} */ sha, /** @type {string} */ at) => ({
 		changed: "x",
 		admissible: true,
 	},
-	treeAtEnd: TREE,
-	closure: ["a.js"],
-	changedPaths: ["a.js"],
+	treeAtEnd,
+	closure: rels,
+	changedPaths: rels,
 });
 
 const classedRed = (/** @type {string} */ sha, /** @type {string} */ at) => {
-	const run = narrowed(sha, at);
+	const run = buildNarrowedCertificate(sha, at);
 	return {
 		...run,
 		base: BASE,
@@ -173,7 +184,10 @@ const ANSWERS = {
 						suite: "vitest",
 						attested: true,
 						members: [
-							{ marker: narrowed(HEAD, "RUN-A"), match: { by: "sha" } },
+							{
+								marker: buildNarrowedCertificate(HEAD, "RUN-A"),
+								match: { by: "sha" },
+							},
 						],
 						note: null,
 					},
@@ -194,7 +208,7 @@ const ANSWERS = {
 						attested: true,
 						members: [
 							{
-								marker: narrowed(HEAD, "RUN-C"),
+								marker: buildNarrowedCertificate(HEAD, "RUN-C"),
 								match: { by: "tree", tree: TREE, closureSize: 1 },
 							},
 						],
@@ -256,7 +270,10 @@ const ANSWERS = {
 						suite: "vitest",
 						attested: true,
 						members: [
-							{ marker: narrowed(HEAD, "RUN-A"), match: { by: "sha" } },
+							{
+								marker: buildNarrowedCertificate(HEAD, "RUN-A"),
+								match: { by: "sha" },
+							},
 						],
 						note: null,
 					},
@@ -364,4 +381,12 @@ function fakeIO(picks = {}) {
 	return { io, latches, refusals };
 }
 
-module.exports = { ANSWERS, BASE, fakeIO, HEAD, NEIGHBOUR, ROOT_GIT_DIR };
+module.exports = {
+	ANSWERS,
+	BASE,
+	fakeIO,
+	HEAD,
+	NEIGHBOUR,
+	buildNarrowedCertificate,
+	ROOT_GIT_DIR,
+};

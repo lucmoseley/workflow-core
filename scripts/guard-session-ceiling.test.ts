@@ -890,7 +890,7 @@ describe("every path that cannot read a figure (mantahostels#103 §6, the fail-o
 });
 
 describe("autocompactions (#1032)", () => {
-	const boundary = (uuid: string, trigger = "auto") => ({
+	const buildBoundary = (uuid: string, trigger = "auto") => ({
 		type: "system",
 		subtype: "compact_boundary",
 		uuid,
@@ -903,7 +903,7 @@ describe("autocompactions (#1032)", () => {
 		fs.readFileSync(compactionSet(), "utf8").trim().split("\n");
 
 	it("counts them below every band, blocking nothing and saying nothing", () => {
-		transcript([28_000], [boundary("c1"), boundary("c2")]);
+		transcript([28_000], [buildBoundary("c1"), buildBoundary("c2")]);
 		const seen = run();
 		expect(seen.blocked).toBe(false);
 		expect(seen.notice).toBe("");
@@ -912,13 +912,13 @@ describe("autocompactions (#1032)", () => {
 
 	it("settles the pending key the compact-time hook wrote with the boundary it stood for", () => {
 		fs.writeFileSync(compactionSet(), "c1\npending:2026-10-10T00:00:00Z\n");
-		transcript([28_000], [boundary("c1"), boundary("c2")]);
+		transcript([28_000], [buildBoundary("c1"), buildBoundary("c2")]);
 		run();
 		expect(setKeys()).toEqual(["c1", "c2"]);
 	});
 
 	it("keeps a boundary counted after it scrolls out of the tail", () => {
-		const file = transcript([28_000], [boundary("c1")]);
+		const file = transcript([28_000], [buildBoundary("c1")]);
 		run();
 		const filler = `${JSON.stringify({ type: "user", pad: "x".repeat(4096) })}\n`;
 		const chunk = filler.repeat(400);
@@ -927,7 +927,7 @@ describe("autocompactions (#1032)", () => {
 		fs.appendFileSync(
 			file,
 			[
-				boundary("c2"),
+				buildBoundary("c2"),
 				{ type: "assistant", message: { usage: { input_tokens: 28_000 } } },
 			]
 				.map((r) => `${JSON.stringify(r)}\n`)
@@ -940,14 +940,14 @@ describe("autocompactions (#1032)", () => {
 	it("records a boundary on a Stop it cannot otherwise judge", () => {
 		fs.writeFileSync(
 			path.join(dir, `${sid}.jsonl`),
-			`${JSON.stringify(boundary("c1"))}\n`,
+			`${JSON.stringify(buildBoundary("c1"))}\n`,
 		);
 		expect(run().blocked).toBe(false);
 		expect(fs.readFileSync(compactionSet(), "utf8")).toBe("c1\n");
 	});
 
 	it("never counts the same boundary twice, and says nothing new on a re-read", () => {
-		transcript([28_000], [boundary("c1"), boundary("c2")]);
+		transcript([28_000], [buildBoundary("c1"), buildBoundary("c2")]);
 		run();
 		const again = run();
 		expect(again.notice).toBe("");
@@ -958,7 +958,7 @@ describe("autocompactions (#1032)", () => {
 		turns(PAST_TURN_BAND);
 		fs.appendFileSync(
 			path.join(dir, `${sid}.jsonl`),
-			`${JSON.stringify(boundary("c1"))}\n`,
+			`${JSON.stringify(buildBoundary("c1"))}\n`,
 		);
 		const seen = run();
 		expect(seen.reason).toContain("TURN NOTICE");
@@ -975,7 +975,7 @@ describe("autocompactions (#1032)", () => {
 		fs.writeFileSync(
 			file,
 			[
-				{ ...boundary("s1"), isSidechain: true },
+				{ ...buildBoundary("s1"), isSidechain: true },
 				{
 					type: "assistant",
 					isSidechain: true,
@@ -990,7 +990,7 @@ describe("autocompactions (#1032)", () => {
 	});
 
 	it("leaves a manual /compact uncounted", () => {
-		transcript([28_000], [boundary("m1", "manual")]);
+		transcript([28_000], [buildBoundary("m1", "manual")]);
 		run();
 		expect(fs.existsSync(compactionSet())).toBe(false);
 	});

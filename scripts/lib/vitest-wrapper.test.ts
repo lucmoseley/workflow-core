@@ -5,12 +5,12 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
 import {
+	buildToolCall,
 	latchesAt,
 	runCore,
 	splitCheckout,
-	toolCall,
 } from "./guard-core-testkit";
-import { kitContextFake } from "./kit-context-fake";
+import { fakeKitContext } from "./kit-context-fake";
 import { readRuleText } from "./rule-text";
 
 type Verdict = {
@@ -52,7 +52,7 @@ interface Over {
 }
 
 const ctxOf = ({ told = false, logs, ...over }: Over = {}) =>
-	kitContextFake({
+	fakeKitContext({
 		cwd: "/repo",
 		moduleOn: () => true,
 		log: (what: string) => logs?.push(what),
@@ -320,7 +320,7 @@ describe("a bare vitest run from a session in its own worktree (#4242)", () => {
 	const fromWorktree = () =>
 		runCore(
 			"guard-vitest-wrapper",
-			toolCall("Bash", { command: "npx vitest run a.test.ts" }),
+			buildToolCall("Bash", { command: "npx vitest run a.test.ts" }),
 			{ root: at.main, worktree: at.worktree },
 		).output?.additionalContext ?? "";
 

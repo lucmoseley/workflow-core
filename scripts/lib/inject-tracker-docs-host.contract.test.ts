@@ -99,7 +99,7 @@ describe("the review-tier read", () => {
 	git("add", ".");
 	const env = { CLAUDE_PROJECT_DIR: repo, CLAUDE_CONFIG_DIR: SCRATCH };
 	let n = 0;
-	const query = () => ({
+	const buildQuery = () => ({
 		payload: JSON.stringify({
 			hook_event_name: "PreToolUse",
 			tool_name: "Skill",
@@ -111,8 +111,10 @@ describe("the review-tier read", () => {
 	});
 
 	it("answers the tier a staged sensitive path owes, as the in-process fake does", () => {
-		const real = withStubbedEnv(env, () => production().reviewTier(query()));
-		const fake = withStubbedEnv(env, () => tierPort()(query()));
+		const real = withStubbedEnv(env, () =>
+			production().reviewTier(buildQuery()),
+		);
+		const fake = withStubbedEnv(env, () => tierPort()(buildQuery()));
 		expect(real).toContain("Tier owed: escalated");
 		expect(real).toBe(fake);
 	});
@@ -120,9 +122,9 @@ describe("the review-tier read", () => {
 	it("answers nothing where the tier hook is absent, as the fake does", () => {
 		const missing = path.join(repo, "no-such-hook");
 		const real = withStubbedEnv({ ...env, WFC_REVIEW_TIER_HOOK: missing }, () =>
-			production().reviewTier(query()),
+			production().reviewTier(buildQuery()),
 		);
 		expect(real).toBe("");
-		expect(withStubbedEnv(env, () => tierPort(missing)(query()))).toBe("");
+		expect(withStubbedEnv(env, () => tierPort(missing)(buildQuery()))).toBe("");
 	});
 });

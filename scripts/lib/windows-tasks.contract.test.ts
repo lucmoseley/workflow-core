@@ -6,8 +6,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-	awayLoadEnv,
 	awayLoadEvents,
+	buildAwayLoadEnv,
 	epoch,
 	writeAwayLoadGate,
 	writeMemwatchReading,
@@ -84,7 +84,7 @@ describe.each([
 		async ({ skip }) => {
 			if (!present()) return skip("no Testlimit64.exe or Windows here");
 			const p = bins();
-			const env = awayLoadEnv(dir, p);
+			const env = buildAwayLoadEnv(dir, p);
 			const events = () => awayLoadEvents(env.WFC_AWAY_LOAD_LOG);
 			const kinds = () => events().map((e) => e.event);
 			const image = path.basename(p.testlimit);

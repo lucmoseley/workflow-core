@@ -428,4 +428,4 @@ function report(drift, check, out) {
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));
 
-module.exports = { run, SHARED };
+module.exports = { run };

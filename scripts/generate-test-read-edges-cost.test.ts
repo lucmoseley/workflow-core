@@ -40,7 +40,7 @@ beforeEach(() => {
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 describe("generate-test-read-edges.js --check's per-call cost (#5746)", () => {
-	it("costs a fresh staged manifest these modules and starts, two tests' shared patch fetched once (#5745)", () => {
+	it("costs a fresh staged manifest these modules and starts, two tests' shared patch read in the one batch (#5745, #5946)", () => {
 		const r = callCost(SCRIPT, ["--check"], { cwd: dir });
 		// #1497
 		expect(r.modules).toEqual([
@@ -75,6 +75,7 @@ describe("generate-test-read-edges.js --check's per-call cost (#5746)", () => {
 			"lib/outcome-error.js",
 			"lib/program-libs.js",
 			"lib/qualify-citations.js",
+			"lib/read-edges-narrow.js",
 			"lib/read-edges-render.js",
 			"lib/regex-group.js",
 			"lib/repo-path.js",
@@ -93,10 +94,10 @@ describe("generate-test-read-edges.js --check's per-call cost (#5746)", () => {
 		]);
 		expect(r.children).toEqual([
 			"git ls-files",
+			"git rev-parse",
 			"git diff",
 			"git rev-parse",
 			"git ls-files",
-			"git cat-file",
 			"git cat-file",
 			"git rev-parse",
 			"git ls-files",

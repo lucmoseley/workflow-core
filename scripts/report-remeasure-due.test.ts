@@ -188,7 +188,11 @@ const searches = (fx: ReturnType<typeof fixture>) =>
 		.filter((c) => c[1] === "graphql")
 		.map((c) => c.find((x) => x.startsWith("q=")) ?? "");
 
-const ticket = (number: number, ns: number[], extra: string[] = []): Hit => ({
+const buildTicket = (
+	number: number,
+	ns: number[],
+	extra: string[] = [],
+): Hit => ({
 	number,
 	updated: "2026-11-01",
 	comments: [TIER_LINE, ...ns.map((n) => record(n)), ...extra],
@@ -380,7 +384,7 @@ const readCountLine = (fx: { issueBody: { body: () => string } }) =>
 
 describe("the re-measure trigger", () => {
 	it("is silent below 15 counted commits with no issue filed, and asks the tracker nothing but the search and that issue", () => {
-		const fx = fixture({ hits: { "o/fleet": [ticket(1, range(1, 14))] } });
+		const fx = fixture({ hits: { "o/fleet": [buildTicket(1, range(1, 14))] } });
 		const r = run(fx);
 		expect(r).toEqual({ code: 0, stdout: "", stderr: "" });
 		expect(fx.calls().every((c) => c[1] === "graphql" || c[1] === "list")).toBe(
@@ -393,7 +397,7 @@ describe("the re-measure trigger", () => {
 		const fx = fixture({
 			hits: {
 				[OWN]: [
-					ticket(1, range(1, 20), [bad]),
+					buildTicket(1, range(1, 20), [bad]),
 					{
 						number: 2,
 						updated: "2026-11-01",
@@ -401,8 +405,8 @@ describe("the re-measure trigger", () => {
 					},
 				],
 				"o/fleet": [
-					ticket(3, range(21, 14)),
-					ticket(4, [], [record(35, ["DECLINED: a style nit"])]),
+					buildTicket(3, range(21, 14)),
+					buildTicket(4, [], [record(35, ["DECLINED: a style nit"])]),
 				],
 			},
 		});
@@ -428,8 +432,8 @@ describe("the re-measure trigger", () => {
 	it("refreshes an existing issue below 15 silently, its first line the count less a reverted commit, and never files a second (#3576)", () => {
 		const fx = fixture({
 			hits: {
-				[OWN]: [ticket(1, range(1, 18))],
-				"o/manta": [ticket(2, [19, 20, 21])],
+				[OWN]: [buildTicket(1, range(1, 18))],
+				"o/manta": [buildTicket(2, [19, 20, 21])],
 			},
 			commits: {
 				"o/manta": [
@@ -461,8 +465,8 @@ describe("the re-measure trigger", () => {
 	it("files one issue at 15, pooled across repos, listing each commit's repo, base and tree", () => {
 		const fx = fixture({
 			hits: {
-				"o/fleet": [ticket(1, range(1, 8))],
-				"o/books": [ticket(4, range(9, 7))],
+				"o/fleet": [buildTicket(1, range(1, 8))],
+				"o/books": [buildTicket(4, range(9, 7))],
 			},
 		});
 		const r = run(fx);
@@ -488,7 +492,7 @@ describe("the re-measure trigger", () => {
 		"refreshes an existing %s issue and never files a second",
 		(_, closedAt) => {
 			const fx = fixture({
-				hits: { "o/manta": [ticket(2, range(1, 16))] },
+				hits: { "o/manta": [buildTicket(2, range(1, 16))] },
 				issues: [
 					{
 						number: 77,
@@ -515,7 +519,7 @@ describe("the re-measure trigger", () => {
 		const fx = fixture({
 			hits: {
 				"o/fleet": [
-					ticket(1, range(1, 14), [
+					buildTicket(1, range(1, 14), [
 						`${declined}\n\nAs the earlier review put it:\n- FIXED: something else`,
 					]),
 				],
@@ -528,7 +532,7 @@ describe("the re-measure trigger", () => {
 		const fx = fixture({
 			hits: {
 				"o/fleet": [
-					ticket(1, range(1, 14), [
+					buildTicket(1, range(1, 14), [
 						record(15, ["DECLINED: a rename the precedent rules out"]),
 					]),
 				],
@@ -559,7 +563,7 @@ describe("the re-measure trigger", () => {
 						updated: "2026-11-01",
 						comments: [record(20), "**Review tier:** standard", record(21)],
 					},
-					ticket(5, range(1, 13), [
+					buildTicket(5, range(1, 13), [
 						"Review findings (two-axis /code-review, base bd3ee808):\n- FIXED in 9f1eb8e7: a test title overclaimed",
 						record(14, undefined, sha("c", 14).slice(0, 7)),
 						record(14),
@@ -586,7 +590,7 @@ describe("the re-measure trigger", () => {
 							`${bad}\n- FIXED: a leak in the log line (Focus)`,
 						],
 					},
-					ticket(
+					buildTicket(
 						8,
 						[2],
 						[
@@ -618,14 +622,14 @@ describe("the re-measure trigger", () => {
 		const fx = fixture({
 			hits: {
 				"o/fleet": [
-					ticket(1, [], [buildCutOffRecord(1), record(2)]),
-					ticket(2, [3], [buildCutOffRecord(3)]),
+					buildTicket(1, [], [buildCutOffRecord(1), record(2)]),
+					buildTicket(2, [3], [buildCutOffRecord(3)]),
 					{
 						number: 3,
 						updated: "2026-11-01",
 						comments: ["**Review tier:** standard", buildCutOffRecord(4)],
 					},
-					ticket(
+					buildTicket(
 						4,
 						[],
 						[
@@ -636,8 +640,12 @@ describe("the re-measure trigger", () => {
 							),
 						],
 					),
-					ticket(5, [], [buildCutOffRecord(6), record(6, ["FIXED: a leak"])]),
-					ticket(
+					buildTicket(
+						5,
+						[],
+						[buildCutOffRecord(6), record(6, ["FIXED: a leak"])],
+					),
+					buildTicket(
 						6,
 						[],
 						[
@@ -674,7 +682,7 @@ describe("the re-measure trigger", () => {
 		const fx = fixture({
 			hits: {
 				"o/fleet": [
-					ticket(1, range(1, 13), [
+					buildTicket(1, range(1, 13), [
 						buildCutOffRecord(14),
 						record(14, wholeList),
 						buildCutOffRecord(15, paths),
@@ -706,7 +714,10 @@ describe("the re-measure trigger", () => {
 		const alone = run(
 			fixture({
 				hits: {
-					"o/fleet": [ticket(1, range(1, 14)), ticket(2, [], [noted])],
+					"o/fleet": [
+						buildTicket(1, range(1, 14)),
+						buildTicket(2, [], [noted]),
+					],
 				},
 			}),
 		);
@@ -722,13 +733,13 @@ describe("the re-measure trigger", () => {
 		const fx = fixture({
 			hits: {
 				"o/fleet": [
-					ticket(1, range(1, 14)),
-					ticket(
+					buildTicket(1, range(1, 14)),
+					buildTicket(
 						2,
 						[],
 						[noted, record(15, undefined, undefined, "lib/pricing/quote.ts")],
 					),
-					ticket(
+					buildTicket(
 						3,
 						[],
 						[
@@ -739,7 +750,7 @@ describe("the re-measure trigger", () => {
 							record(16, undefined, undefined, "b.ts a.ts"),
 						],
 					),
-					ticket(4, [], [record(17, undefined, undefined, "b.ts"), stray]),
+					buildTicket(4, [], [record(17, undefined, undefined, "b.ts"), stray]),
 				],
 			},
 		});
@@ -836,15 +847,15 @@ describe("the re-measure trigger", () => {
 		const unheld = "d".repeat(40);
 		fx.setHits({
 			"o/manta": [
-				ticket(1, [], [record(1, undefined, onMain)]),
-				ticket(
+				buildTicket(1, [], [record(1, undefined, onMain)]),
+				buildTicket(
 					2,
 					[],
 					[record(2, undefined, replaced), record(2, undefined, corrected)],
 				),
-				ticket(3, [], [record(3, undefined, queued)]),
-				ticket(4, [], [record(4, undefined, lost)]),
-				ticket(5, [], [record(5, undefined, unheld)]),
+				buildTicket(3, [], [record(3, undefined, queued)]),
+				buildTicket(4, [], [record(4, undefined, lost)]),
+				buildTicket(5, [], [record(5, undefined, unheld)]),
 			],
 		});
 		const r = run(fx);
@@ -892,8 +903,8 @@ describe("the re-measure trigger", () => {
 		);
 		fx.setHits({
 			"o/manta": [
-				ticket(1, [], [record(1, [], onMain)]),
-				ticket(
+				buildTicket(1, [], [record(1, [], onMain)]),
+				buildTicket(
 					2,
 					[],
 					[record(2, [], queued), `**Escaped defect:** ${queued} — a leak`],
@@ -908,7 +919,7 @@ describe("the re-measure trigger", () => {
 	it("counts a disposition line with no space after its dash (#3846)", () => {
 		const tight = record(15, ["x"]).replace("- x (Standards)", "-FIXED: x");
 		const fx = fixture({
-			hits: { "o/fleet": [ticket(1, range(1, 14), [tight])] },
+			hits: { "o/fleet": [buildTicket(1, range(1, 14), [tight])] },
 		});
 		expect(run(fx).stdout).toContain("15 counted commits");
 	});
@@ -1219,7 +1230,7 @@ describe("the re-measure trigger", () => {
 
 	it("refreshes where only this repo's own tracker is unread, its commits never being counted (#3832)", () => {
 		const fx = fixture({
-			hits: { "o/fleet": [ticket(1, [1, 2])] },
+			hits: { "o/fleet": [buildTicket(1, [1, 2])] },
 			issues: FILED,
 			body: buildFiledBody(3),
 		});
@@ -1329,7 +1340,7 @@ exec ${execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim()
 
 	it("holds the tracking issue where an unread tracker would lower its count, and refreshes it where it would not (#3832)", () => {
 		const fx = fixture({
-			hits: { "o/fleet": [ticket(1, [1, 2])] },
+			hits: { "o/fleet": [buildTicket(1, [1, 2])] },
 			issues: FILED,
 			body: buildFiledBody(3),
 		});
@@ -1364,7 +1375,7 @@ exec ${execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim()
 
 	it("holds the tracking issue where a checkout's config will not read, reporting it unread (#3832)", () => {
 		const fx = fixture({
-			hits: { "o/fleet": [ticket(1, [1, 2])] },
+			hits: { "o/fleet": [buildTicket(1, [1, 2])] },
 			issues: FILED,
 			body: buildFiledBody(3),
 		});
@@ -1554,7 +1565,7 @@ exec ${execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim()
 		const fx = fixture({
 			hits: {
 				"o/fleet": [
-					ticket(1, range(1, 13), [
+					buildTicket(1, range(1, 13), [
 						record(14).replace(/([bec]\d{8})/g, "`$1`"),
 					]),
 					{
@@ -1586,7 +1597,7 @@ exec ${execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim()
 		const fx = fixture({
 			hits: {
 				"o/fleet": [
-					ticket(1, range(1, 14), [
+					buildTicket(1, range(1, 14), [
 						record(15).replace(
 							/landed (\S+)/,
 							"landed $1, paths `lib/pricing/quote.ts,lib/pricing/tax.ts`",
@@ -1614,7 +1625,7 @@ exec ${execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim()
 		const fx = fixture({
 			hits: {
 				"o/fleet": [
-					ticket(1, range(1, 15)),
+					buildTicket(1, range(1, 15)),
 					{
 						number: 2,
 						updated: "2026-11-02",
@@ -1632,7 +1643,7 @@ exec ${execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim()
 	it("keeps an earlier record's paths, base and tree over a later pathless record of the same commit (#2083)", () => {
 		const fx = fixture({
 			hits: {
-				"o/fleet": [ticket(1, range(1, 14), [withPaths, record(15)])],
+				"o/fleet": [buildTicket(1, range(1, 14), [withPaths, record(15)])],
 			},
 		});
 		expect(run(fx).stdout).toContain("15 counted commits");
@@ -1662,7 +1673,7 @@ exec ${execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim()
 	const cutOffReview = `${reviewOf(["FIXED: a leak"])}\n- FIXED: a lock (Standards)\n- TICKETED #9: a race (Standards)`;
 	const fileTicket = (others: number, comments: string[]) => {
 		const fx = fixture({
-			hits: { "o/fleet": [ticket(1, range(1, others), comments)] },
+			hits: { "o/fleet": [buildTicket(1, range(1, others), comments)] },
 		});
 		const r = run(fx);
 		expect(r.code).toBe(0);
@@ -1747,7 +1758,7 @@ exec ${execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim()
 			wideDays: 5,
 			hits: {
 				"o/fleet": range(1, 15).map((n) => ({
-					...ticket(n, [n]),
+					...buildTicket(n, [n]),
 					updated: `2026-10-${14 + n}`,
 				})),
 			},
@@ -1773,7 +1784,7 @@ exec ${execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim()
 		const fx = fixture({
 			hits: {
 				"o/fleet": [
-					ticket(1, range(1, 13), [
+					buildTicket(1, range(1, 13), [
 						`${spaced.replace(/\nStandards 1.*$/, "")}\n\n  ${wrapped}`,
 					]),
 				],
@@ -1805,22 +1816,22 @@ exec ${execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim()
 
 	it("drops a commit whose revert is on its tracker's main, but not one whose revert was itself reverted (#3395)", () => {
 		const full = (n: number) => sha("c", n).padEnd(40, "0");
-		const revert = (by: string, of: string) => ({
+		const buildRevert = (by: string, of: string) => ({
 			sha: by,
 			message: `Revert "x"\n\nThis reverts commit ${of}.\n`,
 		});
 		const revertOf7 = "a".repeat(40);
 		const commits = {
 			"o/fleet": [
-				revert(revertOf7, full(7)),
-				revert("d".repeat(40), revertOf7),
+				buildRevert(revertOf7, full(7)),
+				buildRevert("d".repeat(40), revertOf7),
 			],
-			"o/manta": [revert("e".repeat(40), full(17))],
+			"o/manta": [buildRevert("e".repeat(40), full(17))],
 		};
 		const fx = fixture({
 			hits: {
-				"o/fleet": [ticket(1, range(1, 15))],
-				"o/manta": [ticket(2, [17])],
+				"o/fleet": [buildTicket(1, range(1, 15))],
+				"o/manta": [buildTicket(2, [17])],
 			},
 			commits,
 		});
@@ -1838,8 +1849,8 @@ exec ${execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim()
 		).toEqual(["o/fleet", "o/manta"]);
 		const below = fixture({
 			hits: {
-				"o/fleet": [ticket(1, range(1, 14))],
-				"o/manta": [ticket(2, [17])],
+				"o/fleet": [buildTicket(1, range(1, 14))],
+				"o/manta": [buildTicket(2, [17])],
 			},
 			commits,
 		});
@@ -1859,7 +1870,7 @@ exec ${execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim()
 		(_, opts, why) => {
 			const fx = fixture({
 				...opts,
-				hits: { "o/fleet": [ticket(1, range(1, 15))] },
+				hits: { "o/fleet": [buildTicket(1, range(1, 15))] },
 			});
 			const r = run(fx);
 			expect(r.code).toBe(0);
@@ -1876,7 +1887,7 @@ exec ${execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim()
 	it("fails open, logging the fault, where the filing fails (#1698)", () => {
 		const fx = fixture({
 			createFails: true,
-			hits: { "o/fleet": [ticket(1, range(1, 15))] },
+			hits: { "o/fleet": [buildTicket(1, range(1, 15))] },
 		});
 		const r = run(fx);
 		expect(r.code).toBe(0);
@@ -2238,7 +2249,9 @@ describe("a record that loses defects or credits false ones (#3907)", () => {
 		const fx = fixture({ hits: {}, issues: FILED, body: buildFiledBody(1) });
 		trailerCheckout(fx, [{ file: "a.txt" }]);
 		const unheld = "d".repeat(40);
-		fx.setHits({ "o/manta": [ticket(5, [], [record(5, undefined, unheld)])] });
+		fx.setHits({
+			"o/manta": [buildTicket(5, [], [record(5, undefined, unheld)])],
+		});
 		const r = run(fx);
 		expect(r.stderr).toMatch(
 			new RegExp(
@@ -2259,7 +2272,7 @@ describe("a record that loses defects or credits false ones (#3907)", () => {
 		const unheld = "d".repeat(40);
 		fx.setHits({
 			"o/manta": [
-				ticket(
+				buildTicket(
 					5,
 					[],
 					[
@@ -2277,7 +2290,7 @@ describe("a record that loses defects or credits false ones (#3907)", () => {
 		const [held = ""] = trailerCheckout(fx, [{ file: "a.txt" }]);
 		fx.setHits({
 			"o/manta": [
-				ticket(
+				buildTicket(
 					5,
 					[],
 					[record(5, undefined, "d".repeat(40)), record(5, undefined, held)],
@@ -2298,7 +2311,9 @@ describe("a record that loses defects or credits false ones (#3907)", () => {
 		const buildPathsRecord = (paths: string) =>
 			`**Review findings:** base ${first}, reviewed ${second}, landed ${second}, paths ${paths}\n- FIXED: a leak (Focus)`;
 		for (const paths of ["dir/sub", "dir/sub/", "./dir/sub/a.js"]) {
-			fx.setHits({ "o/manta": [ticket(5, [], [buildPathsRecord(paths)])] });
+			fx.setHits({
+				"o/manta": [buildTicket(5, [], [buildPathsRecord(paths)])],
+			});
 			expect(run(fx).stderr).not.toContain("NOT PATHS");
 		}
 	});

@@ -16,7 +16,7 @@ import {
 } from "./lib/headless-run-fake";
 import type { RunRecord } from "./lib/headless-runs.js";
 import { headlessStore, writeHeadlessRun } from "./lib/headless-runs-testkit";
-import { readHeadroom, sendReply, stopRun } from "./lib/overflow-actions.js";
+import { sendReply, stopRun } from "./lib/overflow-actions.js";
 import { openViewer } from "./lib/overflow-viewer.js";
 import { runInProcessAsync } from "./lib/run-in-process.js";
 
@@ -359,7 +359,7 @@ describe("a reply", () => {
 describe("the seat gate", () => {
 	it("refuses a key the seat file does not name", () => {
 		expect(
-			readHeadroom({ ...runOf(AWAITING), keyVar: "WFC_NO_SUCH_KEY" }),
+			sendReply({ ...runOf(AWAITING), keyVar: "WFC_NO_SUCH_KEY" }, "blue"),
 		).toEqual({
 			why: "WFC_NO_SUCH_KEY is not an overflow seat's key in the seat file",
 		});
@@ -367,9 +367,10 @@ describe("the seat gate", () => {
 
 	it("refuses a key the seat file now gives another seat", () => {
 		const elsewhere = path.join(tmp, "home", ".claude3");
-		expect(readHeadroom({ ...runOf(AWAITING), seat: elsewhere })).toEqual({
+		expect(sendReply({ ...runOf(AWAITING), seat: elsewhere }, "blue")).toEqual({
 			why: `${KEY_VAR} is now ${seat}'s key, and the session is on ${elsewhere}`,
 		});
+		expect(readHeadlessCalls(callsLog())).toEqual([]);
 	});
 });
 

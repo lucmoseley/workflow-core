@@ -12,7 +12,7 @@ let root = "";
 beforeEach(() => {
 	root = fs.mkdtempSync(path.join(os.tmpdir(), "verify-persist-replay-"));
 	fs.mkdirSync(path.join(root, ".claude"));
-	const hook = (script: string) => ({
+	const buildHook = (script: string) => ({
 		type: "command",
 		command: `WFC_NOTIFY_PERSIST=1 node "$CLAUDE_PROJECT_DIR"/scripts/${script} --notify`,
 	});
@@ -23,8 +23,8 @@ beforeEach(() => {
 				SessionStart: [
 					{
 						hooks: [
-							hook("check-ci-status.js"),
-							hook("reap-finished-sessions.js"),
+							buildHook("check-ci-status.js"),
+							buildHook("reap-finished-sessions.js"),
 						],
 					},
 				],

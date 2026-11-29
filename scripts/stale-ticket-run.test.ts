@@ -4,6 +4,14 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { buildAgentsBranch } from "./lib/agents-stop-fake";
+import { writeClaudeStub } from "./lib/claude-stub";
+import {
+	buildPrintedAnswer,
+	buildRefusedAnswer,
+	type RouteAnswer,
+	stubGhRoutes,
+} from "./lib/gh-stub";
 import { mkScratchDir } from "./lib/git-fixture";
 import { fakeIssueBody } from "./lib/issue-body-testkit";
 import { runInProcessAsync } from "./lib/run-in-process";
@@ -30,7 +38,7 @@ const checkout = (name: string, tracker: string) => {
 	return root;
 };
 
-const raw = (
+const buildRaw = (
 	number: number,
 	title: string,
 	body: string,
@@ -46,23 +54,15 @@ const raw = (
 	assignees: [],
 });
 const ISSUES = [
-	raw(2, "A gated ticket", GATED, ["takes:implement"]),
-	raw(
+	buildRaw(2, "A gated ticket", GATED, ["takes:implement"]),
+	buildRaw(
 		4,
 		"A ticket on a broken gate",
 		"**Gated on:** the sky turns green — check: `true` — abandon if: never\n**Gate basis:** basis\n",
 		["takes:implement"],
 	),
-	raw(6, "A ticket with no takes label", "", []),
+	buildRaw(6, "A ticket with no takes label", "", []),
 ];
-
-interface Route {
-	is?: string;
-	when?: string;
-	cwd?: string;
-	out?: string;
-	fail?: boolean;
-}
 
 const ENVELOPES: Record<string, unknown> = {
 	"pick-next.js": {
@@ -90,10 +90,10 @@ const ENVELOPES: Record<string, unknown> = {
 	"check-stale-claims.js": { stale: [] },
 };
 
-function seedChildren() {
+function seedChildren(over: Record<string, unknown>) {
 	const children = at("children");
 	fs.mkdirSync(children);
-	for (const [name, envelope] of Object.entries(ENVELOPES))
+	for (const [name, envelope] of Object.entries({ ...ENVELOPES, ...over }))
 		fs.writeFileSync(
 			path.join(children, name),
 			`process.stdout.write(${JSON.stringify(JSON.stringify(envelope))});\n`,
@@ -101,64 +101,78 @@ function seedChildren() {
 	return children;
 }
 
-function writeStub(extra: Route[]) {
-	const list = JSON.stringify([ISSUES]);
-	const routes = [
+const BODY_READ = "issue view 2 --repo o/a --json body";
+
+function stubGh(extra: Record<string, RouteAnswer>) {
+	const base: Record<string, RouteAnswer> = {
+		"repos/o/a": buildPrintedAnswer(JSON.stringify({ full_name: "o/a" })),
+		"repos/o/core": buildPrintedAnswer(JSON.stringify({ full_name: "o/core" })),
+		"repos/o/a/issues?state=open&per_page=100": buildPrintedAnswer(
+			JSON.stringify([ISSUES]),
+		),
+		"repos/o/a/issues/8": buildPrintedAnswer("closed\n"),
+		[`${BODY_READ} --jq .body`]: buildPrintedAnswer(GATED),
+		[BODY_READ]: buildPrintedAnswer(JSON.stringify({ body: GATED })),
+	};
+	const fallbacks: Record<string, RouteAnswer> = {
+		"issue create *": buildPrintedAnswer(
+			"https://github.com/o/core/issues/77\n",
+		),
+		"issue comment *": buildPrintedAnswer(),
+		"label create *": buildPrintedAnswer(),
+		"issue list *": buildPrintedAnswer("[]\n"),
+		"repos/*": buildPrintedAnswer("[]\n"),
+	};
+	return stubGhRoutes(
+		dir,
 		{
-			is: "api repos/{owner}/{repo}",
-			out: JSON.stringify({ full_name: "o/a" }),
+			...base,
+			...extra,
+			...Object.fromEntries(
+				Object.entries(fallbacks).filter(([key]) => !(key in extra)),
+			),
 		},
-		{ when: "repos/{owner}/{repo}/issues", cwd: "/a", out: list },
-		{ when: "api repos/o/a/issues?state=open", out: list },
-		{ when: "api repos/o/a/issues/8 --jq .state", out: "closed" },
-		{ when: "issue view 2 --repo o/a --json body --jq", out: GATED },
 		{
-			when: "issue view 2 --repo o/a --json body",
-			out: JSON.stringify({ body: GATED }),
+			log: at("gh.log"),
+			checkoutRepos: {
+				[at("home", "a")]: "o/a",
+				[at("home", "core")]: "o/core",
+			},
 		},
-		{ when: "issue create", out: "https://github.com/o/core/issues/77" },
-		{ when: "--slurp", out: "[]" },
-	];
-	fs.writeFileSync(at("routes.json"), JSON.stringify([...extra, ...routes]));
-	const stub = at("gh");
-	fs.writeFileSync(
-		stub,
-		`#!/usr/bin/env node
-const fs = require("node:fs");
-const argv = process.argv.slice(2).join(" ");
-fs.appendFileSync(${JSON.stringify(at("gh.log"))}, argv + "\\n");
-const hit = JSON.parse(fs.readFileSync(${JSON.stringify(at("routes.json"))}, "utf8")).find(
-	(r) => (r.is ? argv === r.is : argv.includes(r.when)) && (!r.cwd || process.cwd().endsWith(r.cwd)),
-);
-if (hit && hit.fail) {
-	process.stderr.write("gh refused\\n");
-	process.exit(1);
-}
-process.stdout.write(hit ? hit.out + "\\n" : argv.includes("--json") ? "[]\\n" : "");
-`,
-	);
-	fs.chmodSync(stub, 0o755);
-	return stub;
+	).gh;
 }
 
 async function run(
 	args: string[],
-	{ real = false, routes = [] }: { real?: boolean; routes?: Route[] } = {},
+	{
+		real = false,
+		routes = {},
+		envelopes = {},
+		history = at("refill", ".gate-history.jsonl"),
+	}: {
+		real?: boolean;
+		routes?: Record<string, RouteAnswer>;
+		envelopes?: Record<string, unknown>;
+		history?: string;
+	} = {},
 ) {
 	const issueBody = fakeIssueBody(dir, GATED);
 	const core = at("home", "core");
+	const oracle = writeClaudeStub(at("claude"), [buildAgentsBranch([])]);
 	const r = await runInProcessAsync(SCRIPT, args, {
 		cwd: core,
 		env: {
 			...process.env,
-			...(real ? {} : { WFC_STALE_RUN_CHILDREN: seedChildren() }),
+			...(real ? {} : { WFC_STALE_RUN_CHILDREN: seedChildren(envelopes) }),
+			WFC_GATE_HISTORY: history,
 			WFC_NOW: NOW,
 			HOME: at("home"),
 			CLAUDE_PROJECT_DIR: core,
 			WFC_REPO_ROOT: core,
 			WFC_REFILL_DIR: at("refill"),
-			WFC_GH: writeStub(routes),
+			WFC_GH: stubGh(routes),
 			WFC_ISSUE_BODY: issueBody.script,
+			WFC_CLAUDE_BIN: oracle,
 		},
 	});
 	const log = fs.existsSync(at("gh.log"))
@@ -220,9 +234,9 @@ describe("stale-ticket-run", () => {
 		expect(row.hub.number).toBe(77);
 	});
 
-	it("warns of a failed act, records only the acts that landed, and still files the hub", async () => {
+	it("warns of a failed act, records only the acts that landed, and files the hub listing it as failed", async () => {
 		const r = await run([], {
-			routes: [{ when: "issue view 2 --repo o/a --json body", fail: true }],
+			routes: { [BODY_READ]: buildRefusedAnswer("gh refused") },
 		});
 		expect(r.status).toBe(0);
 		expect(r.stderr).toContain(
@@ -231,6 +245,92 @@ describe("stale-ticket-run", () => {
 		const row = JSON.parse(fs.readFileSync(record(), "utf8").trim());
 		expect(row.acts).toEqual([]);
 		expect(row.hub.number).toBe(77);
+		const hub = r.log.slice(r.log.indexOf("issue create"));
+		expect(hub).toMatch(/## Restored this run\s+None\./);
+		expect(hub).toMatch(
+			/## Failed this run\s+The next run tries[^\n]*\s+- cleared: o\/a#2 gated on o\/a#8, which has closed — failed: /,
+		);
+		expect(hub).not.toContain("gh refused");
+	});
+
+	it("refreshes an open hub it would have closed when an act failed, every line disposed (#5931)", async () => {
+		const disposed = ["o/a#4:C1", "o/a#6:C5"];
+		fs.mkdirSync(at("refill"), { recursive: true });
+		fs.writeFileSync(
+			record(),
+			`${JSON.stringify({
+				date: NOW,
+				repoLines: [],
+				listed: [],
+				owed: [],
+				acts: [],
+				filings: [],
+				hub: { number: 40, keys: [] },
+				disposed,
+				gates: {},
+			})}\n`,
+		);
+		const r = await run([], {
+			routes: {
+				[BODY_READ]: buildRefusedAnswer("gh refused"),
+				"issue view 40 --repo o/core --json state": buildPrintedAnswer(
+					JSON.stringify({ state: "OPEN" }),
+				),
+			},
+		});
+		expect(r.status).toBe(0);
+		expect(r.stderr).not.toContain("hub state unread");
+		expect(r.stdout).toContain("hub: refresh");
+		expect(r.log).not.toMatch(/issue close 40/);
+		expect(r.log).toMatch(/## Failed this run/);
+		const rows = fs.readFileSync(record(), "utf8").trim().split("\n");
+		const row = JSON.parse(rows.at(-1) ?? "{}");
+		expect(row.disposed).toEqual(disposed);
+		expect(row.hub.number).not.toBeNull();
+		expect(row.hub.keys).toEqual(disposed);
+	});
+
+	describe("a count gate's reading history", () => {
+		const Counted = {
+			"check-gates.js": {
+				rows: [
+					{
+						number: 4,
+						state: "READING",
+						reading: "3 of 50",
+						command: "true",
+						closed: false,
+					},
+				],
+			},
+		};
+
+		it("lists a count gate unmoved in the history as data not accruing", async () => {
+			const history = at("refill", ".gate-history.jsonl");
+			fs.mkdirSync(path.dirname(history), { recursive: true });
+			const since = Date.parse(ago(9));
+			fs.writeFileSync(
+				history,
+				`${JSON.stringify({ repo: "o/a", issue: 4, command: "true", at: since, counts: [{ a: 3, b: 50, since }] })}\n`,
+			);
+			const r = await run(["--dry-run"], { envelopes: Counted, history });
+			expect(r.status).toBe(0);
+			expect(r.stdout).toMatch(
+				/^C1 {2}o\/a#4 gate READING: 3 of 50; unmoved 9 d/m,
+			);
+			expect(r.stdout).toMatch(
+				/^C7 {2}o\/a#4 data not accruing \(3 of 50, 9 d\)/m,
+			);
+		});
+
+		it("warns when the history cannot be read, and still completes", async () => {
+			const history = at("refill", "unreadable");
+			fs.mkdirSync(history, { recursive: true });
+			const r = await run(["--dry-run"], { envelopes: Counted, history });
+			expect(r.status).toBe(0);
+			expect(r.stderr).toContain("o/a#4: gate history unread");
+			expect(r.stdout).toMatch(/^o\/a: /m);
+		});
 	});
 
 	it("exits 1 when the host checkout resolves no tracker", async () => {

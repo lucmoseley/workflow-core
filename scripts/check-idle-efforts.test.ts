@@ -51,7 +51,7 @@ function checkout(name: string, tracker: string, ledger: object[] = []) {
 	);
 }
 
-const launch = (n: number, at: number) => ({
+const buildLaunch = (n: number, at: number) => ({
 	ts: ago(at),
 	issues: [n],
 	model: "opus",
@@ -60,7 +60,7 @@ const launch = (n: number, at: number) => ({
 	jobId: `job${n}`,
 });
 
-const node = (number: number, labels = ["takes:implement"]) => ({
+const buildNode = (number: number, labels = ["takes:implement"]) => ({
 	number,
 	title: `issue ${number}`,
 	createdAt: ago(10 * DAY),
@@ -70,7 +70,7 @@ const node = (number: number, labels = ["takes:implement"]) => ({
 	subIssues: { nodes: [] },
 });
 
-function stubGh(issues: Record<string, ReturnType<typeof node>[]>) {
+function stubGh(issues: Record<string, ReturnType<typeof buildNode>[]>) {
 	const fixture = path.join(dir, "fixture.json");
 	fs.writeFileSync(fixture, JSON.stringify(issues));
 	return stubGhScript(
@@ -89,7 +89,7 @@ process.stdout.write(JSON.stringify([{ data: { repository: { issues: { pageInfo:
 }
 
 async function runProgram(
-	issues: Record<string, ReturnType<typeof node>[]>,
+	issues: Record<string, ReturnType<typeof buildNode>[]>,
 	args: string[] = [],
 	source = "startup",
 ) {
@@ -115,7 +115,7 @@ async function runProgram(
 }
 
 async function run(
-	issues: Record<string, ReturnType<typeof node>[]>,
+	issues: Record<string, ReturnType<typeof buildNode>[]>,
 	args?: string[],
 	source?: string,
 ) {
@@ -218,12 +218,15 @@ const DAMAGE_SUMMARY =
 
 describe("check-idle-efforts.js", () => {
 	it("reads a shared tracker once, its latest launch across checkouts, a held launch as running, and a stopped loop as serving nothing", async () => {
-		checkout("core-a", "o/core", [launch(1, 5 * DAY)]);
-		checkout("core-b", "o/core", [launch(1, DAY), launch(2, 30 * 60 * 1000)]);
+		checkout("core-a", "o/core", [buildLaunch(1, 5 * DAY)]);
+		checkout("core-b", "o/core", [
+			buildLaunch(1, DAY),
+			buildLaunch(2, 30 * 60 * 1000),
+		]);
 		checkout("prod", "o/product");
 		const r = await run({
-			"o/core": [node(1), node(2), node(3)],
-			"o/product": [node(8, ["takes:implement", "urgent"])],
+			"o/core": [buildNode(1), buildNode(2), buildNode(3)],
+			"o/product": [buildNode(8, ["takes:implement", "urgent"])],
 		});
 		expect(r.calls.sort()).toEqual(["o/core", "o/product"]);
 		expect(r.out).toContain(STOP_LINE);
@@ -237,11 +240,11 @@ describe("check-idle-efforts.js", () => {
 	it("reads a limit hold's row as no running launch, so a stopped loop's held ticket still alarms (#3785)", async () => {
 		checkout("prod", "o/product", [
 			{
-				...launch(8, 3 * DAY),
+				...buildLaunch(8, 3 * DAY),
 				heldUntil: new Date(Date.now() + 5 * DAY).toISOString(),
 			},
 		]);
-		const r = await run({ "o/product": [node(8)] }, ["--json"]);
+		const r = await run({ "o/product": [buildNode(8)] }, ["--json"]);
 		expect(JSON.parse(r.stdout).trackers).toEqual([
 			expect.objectContaining({
 				repo: "o/product",
@@ -252,13 +255,13 @@ describe("check-idle-efforts.js", () => {
 
 	it("reads a limit hold's row as no launch, so a hold rewritten after a failed resume does not restart its age (#3838)", async () => {
 		checkout("prod", "o/product", [
-			launch(8, 5 * DAY),
+			buildLaunch(8, 5 * DAY),
 			{
-				...launch(8, DAY),
+				...buildLaunch(8, DAY),
 				heldUntil: new Date(NOW + 5 * DAY).toISOString(),
 			},
 		]);
-		const r = await run({ "o/product": [node(8)] }, ["--json"]);
+		const r = await run({ "o/product": [buildNode(8)] }, ["--json"]);
 		expect(JSON.parse(r.stdout).trackers).toEqual([
 			expect.objectContaining({
 				idle: [expect.objectContaining({ number: 8, idleMs: 5 * DAY })],
@@ -269,9 +272,9 @@ describe("check-idle-efforts.js", () => {
 	it("names a live loop's launch held on its limit past 2 days, and leaves a working one and one held under 2 days out (#3838)", async () => {
 		const root = path.join(home, "prod");
 		checkout("prod", "o/product", [
-			launch(1, 9 * DAY),
-			launch(2, 9 * DAY),
-			launch(3, 9 * DAY),
+			buildLaunch(1, 9 * DAY),
+			buildLaunch(2, 9 * DAY),
+			buildLaunch(3, 9 * DAY),
 		]);
 		const refill = path.join(dir, "refill");
 		fs.mkdirSync(refill, { recursive: true });
@@ -304,7 +307,7 @@ describe("check-idle-efforts.js", () => {
 		);
 		await withLiveLoop(refill, async () => {
 			const r = await run({
-				"o/product": [node(1), node(2), node(3)],
+				"o/product": [buildNode(1), buildNode(2), buildNode(3)],
 			});
 			expect(r.out).toContain(
 				"o/product: 1 idle past 2 days (the refill loop does not serve it); oldest #1 (issue 1), idle 5.0 days; skip reason: stopped on its weekly limit (reset Fri)",
@@ -314,7 +317,7 @@ describe("check-idle-efforts.js", () => {
 
 	describe("a parked ticket on its session's full seat, as the loop's state holds it (#3850)", () => {
 		const seedHoldInState = () => {
-			checkout("prod", "o/product", [launch(8, 4 * DAY)]);
+			checkout("prod", "o/product", [buildLaunch(8, 4 * DAY)]);
 			const refill = path.join(dir, "refill");
 			fs.mkdirSync(refill, { recursive: true });
 			fs.writeFileSync(
@@ -336,7 +339,7 @@ describe("check-idle-efforts.js", () => {
 
 		it("names it from its start with a live loop", async () => {
 			await withLiveLoop(seedHoldInState(), async () => {
-				const r = await run({ "o/product": [node(8, PARKED_LABELS)] });
+				const r = await run({ "o/product": [buildNode(8, PARKED_LABELS)] });
 				expect(r.out).toContain(
 					"oldest #8 (issue 8), idle 3.0 days; skip reason: parked: its session's seat /s2 is full",
 				);
@@ -345,7 +348,7 @@ describe("check-idle-efforts.js", () => {
 
 		it("leaves it out with the loop stopped, naming the stop, as no seat is read", async () => {
 			seedHoldInState();
-			const r = await run({ "o/product": [node(8, PARKED_LABELS)] });
+			const r = await run({ "o/product": [buildNode(8, PARKED_LABELS)] });
 			expect(r.out).toContain(STOP_LINE);
 			expect(r.out).toContain("o/product: none idle past 2 days");
 		});
@@ -356,7 +359,7 @@ describe("check-idle-efforts.js", () => {
 			"#8 (issue 8), idle 3.0 days; skip reason: parked: 2 limit-cap";
 
 		function parkedCheckout(limitParks?: number) {
-			checkout("prod", "o/product", [launch(8, 4 * DAY)]);
+			checkout("prod", "o/product", [buildLaunch(8, 4 * DAY)]);
 			const root = path.join(home, "prod");
 			writeParkedBy("s", [8], { root, limitParks });
 			const when = new Date(NOW - 3 * DAY);
@@ -367,7 +370,7 @@ describe("check-idle-efforts.js", () => {
 
 		it("names it with the loop stopped", async () => {
 			parkedCheckout(LIMIT_PARK_CAP);
-			const r = await run({ "o/product": [node(8, PARKED_LABELS)] });
+			const r = await run({ "o/product": [buildNode(8, PARKED_LABELS)] });
 			expect(r.out).toContain(STOP_LINE);
 			expect(r.out).toContain(held);
 		});
@@ -377,7 +380,7 @@ describe("check-idle-efforts.js", () => {
 			const markers = path.join(home, "prod", ".claude", "tmp", "markers");
 			fs.chmodSync(markers, 0o300);
 			try {
-				const r = await run({ "o/product": [node(8, PARKED_LABELS)] });
+				const r = await run({ "o/product": [buildNode(8, PARKED_LABELS)] });
 				expect(r.out).toMatch(/o\/product: unread — EACCES.*scandir/);
 			} finally {
 				fs.chmodSync(markers, 0o700);
@@ -388,7 +391,7 @@ describe("check-idle-efforts.js", () => {
 			const marker = parkedCheckout(LIMIT_PARK_CAP);
 			fs.chmodSync(marker, 0o000);
 			try {
-				const r = await run({ "o/product": [node(8, PARKED_LABELS)] });
+				const r = await run({ "o/product": [buildNode(8, PARKED_LABELS)] });
 				expect(r.out).toMatch(/o\/product: unread — EACCES.*\.parked-s/);
 			} finally {
 				fs.chmodSync(marker, 0o600);
@@ -397,14 +400,14 @@ describe("check-idle-efforts.js", () => {
 
 		it("still leaves out a parked question, its marker holding no count", async () => {
 			parkedCheckout();
-			const r = await run({ "o/product": [node(8, PARKED_LABELS)] });
+			const r = await run({ "o/product": [buildNode(8, PARKED_LABELS)] });
 			expect(r.out).toContain("o/product: none idle past 2 days");
 		});
 	});
 
 	it("emits the same findings under --json", async () => {
 		checkout("prod", "o/product");
-		const r = await run({ "o/product": [node(8)] }, ["--json"]);
+		const r = await run({ "o/product": [buildNode(8)] }, ["--json"]);
 		const json = JSON.parse(r.stdout);
 		expect(json.outcome).toBe("WARN");
 		expect(json.loopRunning).toBe(false);
@@ -427,7 +430,7 @@ describe("check-idle-efforts.js", () => {
 	});
 
 	it("dates a parked issue resumed by the loop from its resume, not its first launch (#3704)", async () => {
-		checkout("core", "o/core", [launch(1, 3 * DAY)]);
+		checkout("core", "o/core", [buildLaunch(1, 3 * DAY)]);
 		const root = path.join(home, "core");
 		const { launched } = launchOrResume(
 			[
@@ -466,7 +469,7 @@ describe("check-idle-efforts.js", () => {
 		expect(readJsonl(ledgerPath(root))?.rows.at(-1)?.ts).toBe(
 			new Date(launched[0].launchedAt).toISOString(),
 		);
-		const r = await run({ "o/core": [node(1)] });
+		const r = await run({ "o/core": [buildNode(1)] });
 		expect(r.out).toContain("o/core: none idle past 2 days");
 	});
 
@@ -475,7 +478,7 @@ describe("check-idle-efforts.js", () => {
 			const refill = serveCore();
 			raiseCoreHold(refill, "probe");
 			await withLiveLoop(refill, async () => {
-				const r = await run({ "o/core": [node(3)] });
+				const r = await run({ "o/core": [buildNode(3)] });
 				expect(r.out).toContain(`skip reason: ${PROBE_HELD}`);
 				expect(r.out).not.toContain("rank");
 			});
@@ -506,7 +509,7 @@ describe("check-idle-efforts.js", () => {
 				}),
 			);
 			await withLiveLoop(refill, async () => {
-				const r = await run({ "o/core": [node(3)] });
+				const r = await run({ "o/core": [buildNode(3)] });
 				expect(r.out).toContain(buildPauseText(paused));
 				expect(r.out).toContain("set --resume");
 				expect(r.out).not.toContain("rank");
@@ -517,11 +520,11 @@ describe("check-idle-efforts.js", () => {
 			const refill = serveCore();
 			await withLiveLoop(refill, async () => {
 				writeLastIdle(refill, "every seat is spent; a resume is due");
-				const spent = await run({ "o/core": [node(3)] });
+				const spent = await run({ "o/core": [buildNode(3)] });
 				expect(spent.out).toContain("every seat is spent; a resume is due");
 				expect(spent.out).not.toContain("rank");
 				writeLastIdle(refill, "no free slot");
-				const slot = await run({ "o/core": [node(3)] });
+				const slot = await run({ "o/core": [buildNode(3)] });
 				expect(slot.out).toContain("so it waits on rank");
 			});
 		});
@@ -536,12 +539,12 @@ describe("check-idle-efforts.js", () => {
 			const refill = serveCore();
 			writeProbeBrokenRoots(refill, [path.join(home, "core")]);
 			await withLiveLoop(refill, async () => {
-				const failing = await run({ "o/core": [node(3)] });
+				const failing = await run({ "o/core": [buildNode(3)] });
 				expect(failing.out).toContain(`skip reason: ${PROBE_HELD}`);
 				expect(failing.out).not.toContain("rank");
 
 				writeProbeBrokenRoots(refill, []);
-				const passing = await run({ "o/core": [node(3)] });
+				const passing = await run({ "o/core": [buildNode(3)] });
 				expect(passing.out).toContain("so it waits on rank");
 			});
 		});
@@ -549,7 +552,7 @@ describe("check-idle-efforts.js", () => {
 		it("still names rank in an unheld served checkout", async () => {
 			const refill = serveCore();
 			await withLiveLoop(refill, async () => {
-				const r = await run({ "o/core": [node(3)] });
+				const r = await run({ "o/core": [buildNode(3)] });
 				expect(r.out).toContain("so it waits on rank");
 			});
 		});
@@ -558,7 +561,7 @@ describe("check-idle-efforts.js", () => {
 			const refill = serveCore();
 			raiseCoreHold(refill, "park");
 			await withLiveLoop(refill, async () => {
-				const r = await run({ "o/core": [node(3)] });
+				const r = await run({ "o/core": [buildNode(3)] });
 				expect(r.out).toContain("so it waits on rank");
 			});
 		});
@@ -567,7 +570,7 @@ describe("check-idle-efforts.js", () => {
 			const refill = serveCore();
 			tearHoldStore(refill);
 			await withLiveLoop(refill, async () => {
-				const r = await run({ "o/core": [node(3)] }, ["--json"]);
+				const r = await run({ "o/core": [buildNode(3)] }, ["--json"]);
 				expect(JSON.parse(r.stdout).findings).toContainEqual(
 					expect.objectContaining({
 						tag: "REFILL-LOOP-FILE-DAMAGED",
@@ -608,7 +611,7 @@ describe("check-idle-efforts.js", () => {
 			const refill = serveCore();
 			tearHoldStore(refill);
 			await withLiveLoop(refill, async () => {
-				const r = await run({ "o/core": [node(3)] });
+				const r = await run({ "o/core": [buildNode(3)] });
 				expect(r.out).toContain(
 					"skip reason: none, the launch filter passes it; a hold store would not read, and the loop reads that as no hold",
 				);
@@ -624,7 +627,7 @@ describe("check-idle-efforts.js", () => {
 			fs.chmodSync(store, 0o300);
 			try {
 				await withLiveLoop(refill, async () => {
-					const r = await run({ "o/core": [node(3)] });
+					const r = await run({ "o/core": [buildNode(3)] });
 					expect(r.out).toMatch(/Refill loop file damaged: .*EACCES/);
 					expect(r.out).toContain(
 						"repair the directory, as no hold in it reads",
@@ -641,7 +644,7 @@ describe("check-idle-efforts.js", () => {
 
 	it("is BROKEN on a bad flag, exit 2, reading no tracker", async () => {
 		checkout("core", "o/core");
-		const r = await runProgram({ "o/core": [node(1)] }, ["--bogus"]);
+		const r = await runProgram({ "o/core": [buildNode(1)] }, ["--bogus"]);
 		expect(r.status).toBe(2);
 		expect(r.stdout).toBe("");
 		expect(r.stderr).toContain("BROKEN: unknown flag: --bogus");
@@ -652,18 +655,18 @@ describe("check-idle-efforts.js", () => {
 	});
 
 	it("is OK where nothing is idle and the loop runs", async () => {
-		checkout("core", "o/core", [launch(1, DAY)]);
+		checkout("core", "o/core", [buildLaunch(1, DAY)]);
 		const refill = path.join(dir, "refill");
 		fs.mkdirSync(refill, { recursive: true });
 		await withLiveLoop(refill, async () => {
-			const r = await run({ "o/core": [node(1)] });
+			const r = await run({ "o/core": [buildNode(1)] });
 			expect(r.out).toContain("OK: no effort idle past 2 days.");
 		});
 	});
 
 	it("warns of a stopped loop on a plain run with nothing idle (#3892)", async () => {
-		checkout("core", "o/core", [launch(1, DAY)]);
-		const r = await run({ "o/core": [node(1)] });
+		checkout("core", "o/core", [buildLaunch(1, DAY)]);
+		const r = await run({ "o/core": [buildNode(1)] });
 		expect(r.out).toContain(STOP_LINE);
 		expect(r.out).toContain("WARN: 1 finding(s)");
 	});
@@ -672,7 +675,7 @@ describe("check-idle-efforts.js", () => {
 describe("at session start (--notify, #3644)", () => {
 	const notify = createRequire(__filename)("./lib/notify-report.js");
 	const delivery = createRequire(__filename)("./lib/delivery-stamp.js");
-	const oneIdle = { "o/core": [node(3)] };
+	const oneIdle = { "o/core": [buildNode(3)] };
 	const stampPath = () => path.join(notify.base(), "idle-efforts.notified");
 	const stubStart = (jobDir?: string) => {
 		for (const [k, v] of Object.entries(buildStartEnv(jobDir)))
@@ -728,7 +731,9 @@ describe("at session start (--notify, #3644)", () => {
 
 	it("names a tracker again the same day once it holds a new finding", async () => {
 		await run(oneIdle, ["--notify"]);
-		const r = await run({ "o/core": [node(3), node(4)] }, ["--notify"]);
+		const r = await run({ "o/core": [buildNode(3), buildNode(4)] }, [
+			"--notify",
+		]);
 		expect(r.stdout).toContain("o/core: 2 idle past 2 days");
 	});
 

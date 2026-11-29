@@ -23,7 +23,7 @@ const {
 	readCreated,
 	refillFile,
 	run,
-	runEnv,
+	buildRunEnv,
 	seed,
 	stub,
 	wfc,
@@ -52,13 +52,13 @@ const writeTrackerConfig = (root: string, tracker: string) => {
 function runFromClone() {
 	const clone = emptyRepo.instantiate(path.join(sb.dir, "clone"));
 	writeTrackerConfig(clone, "Acme/WFC");
-	const { CLAUDE_PROJECT_DIR: _harnessOnly, ...env } = runEnv();
+	const { CLAUDE_PROJECT_DIR: _harnessOnly, ...env } = buildRunEnv();
 	return runInProcess(SCRIPT, [], { cwd: clone, env });
 }
 
 describe("answer-review-reversals.js (#2017)", () => {
 	const Request = "https://github.com/acme/wfc/issues/5#issuecomment-50";
-	const openReview = () => ({
+	const buildOpenReview = () => ({
 		number: 5,
 		title: "Morning review — 2000-01-01",
 		state: "OPEN",
@@ -80,7 +80,7 @@ describe("answer-review-reversals.js (#2017)", () => {
 			.map((c: { body: string }) => c.body);
 
 	it("files a takes:implement ticket carrying the recipe and replies naming it", async () => {
-		seed([openReview()]);
+		seed([buildOpenReview()]);
 		const r = await run();
 		expect(r.stderr).toBe("");
 		expect(r.status).toBe(0);
@@ -107,7 +107,7 @@ describe("answer-review-reversals.js (#2017)", () => {
 	it("files a primitives-table entry's reversal in that entry's repo, off the review line alone (#3465)", async () => {
 		seed([
 			{
-				...openReview(),
+				...buildOpenReview(),
 				body: "## Primitives\n\n### acme/wfc\n\n2. acme/wfc — local row added: `'cli-args.js'` — job `Reading argv` — fff6666\n",
 				comments: [{ url: Request, body: "reverse 2" }],
 			},
@@ -132,7 +132,7 @@ describe("answer-review-reversals.js (#2017)", () => {
 	it("records an entry filed on another repo under the review's tracker (#3829)", async () => {
 		seed([
 			{
-				...openReview(),
+				...buildOpenReview(),
 				body: "## Primitives\n\n### acme/other\n\n2. acme/other — local row added: `'cli-args.js'` — job `Reading argv` — fff6666\n",
 				comments: [{ url: Request, body: "reverse 2" }],
 			},
@@ -149,7 +149,7 @@ describe("answer-review-reversals.js (#2017)", () => {
 	});
 
 	it("reads the record another checkout of the tracker wrote (#3829)", async () => {
-		seed([openReview()]);
+		seed([buildOpenReview()]);
 		fs.writeFileSync(stub("fail-comment"), "");
 		expect((await run()).status).toBe(1);
 		fs.rmSync(stub("fail-comment"));
@@ -164,7 +164,7 @@ describe("answer-review-reversals.js (#2017)", () => {
 	});
 
 	it("files nothing for a request already answered", async () => {
-		seed([openReview()]);
+		seed([buildOpenReview()]);
 		await run();
 		const again = await run();
 		expect(again.status).toBe(0);
@@ -173,7 +173,7 @@ describe("answer-review-reversals.js (#2017)", () => {
 	});
 
 	it("answers a request on a review closed since it was written", async () => {
-		seed([{ ...openReview(), state: "CLOSED" }]);
+		seed([{ ...buildOpenReview(), state: "CLOSED" }]);
 		const r = await run();
 		expect(r.status).toBe(0);
 		expect(readCreated()).toHaveLength(1);
@@ -181,14 +181,14 @@ describe("answer-review-reversals.js (#2017)", () => {
 	});
 
 	it("files once for a review the open and closed reads both return (#3815)", async () => {
-		seed([openReview(), { ...openReview(), state: "CLOSED" }]);
+		seed([buildOpenReview(), { ...buildOpenReview(), state: "CLOSED" }]);
 		expect((await run()).status).toBe(0);
 		const calls = fs.readFileSync(stub("calls.log"), "utf8").split("\n");
 		expect(calls.filter((c) => c.startsWith("issue create"))).toHaveLength(1);
 	});
 
 	it("files once when the reply fails, and replies on the next run", async () => {
-		seed([openReview()]);
+		seed([buildOpenReview()]);
 		fs.writeFileSync(stub("fail-comment"), "");
 		const failed = await run();
 		expect(failed.status).toBe(1);
@@ -203,7 +203,7 @@ describe("answer-review-reversals.js (#2017)", () => {
 	});
 
 	it("names a ticket whose create landed reporting failure, on the next run (#3828)", async () => {
-		seed([openReview()]);
+		seed([buildOpenReview()]);
 		fs.writeFileSync(stub("fail-after-create"), "");
 		const failed = await run();
 		expect(failed.status).toBe(1);
@@ -225,7 +225,7 @@ describe("answer-review-reversals.js (#2017)", () => {
 	});
 
 	it("looks again before filing where the read for a landed ticket comes back empty (#3828)", async () => {
-		const review = openReview();
+		const review = buildOpenReview();
 		seed([review]);
 		fs.writeFileSync(stub("fail-after-create"), "");
 		await run();
@@ -239,7 +239,7 @@ describe("answer-review-reversals.js (#2017)", () => {
 	});
 
 	it("files a reversal whose title another request's ticket already carries (#3828)", async () => {
-		seed([openReview()]);
+		seed([buildOpenReview()]);
 		fs.writeFileSync(
 			stub("created-800.json"),
 			JSON.stringify({
@@ -254,7 +254,7 @@ describe("answer-review-reversals.js (#2017)", () => {
 	});
 
 	it("files nothing where the look for a landed ticket fails (#3828)", async () => {
-		seed([openReview()]);
+		seed([buildOpenReview()]);
 		fs.writeFileSync(stub("fail-issues-since"), "");
 		const r = await run();
 		expect(r.status).toBe(1);
@@ -270,7 +270,7 @@ describe("answer-review-reversals.js (#2017)", () => {
 	])(
 		"files nothing from %s while a live run holds the reversal lock",
 		async (_from, runIt) => {
-			seed([openReview()]);
+			seed([buildOpenReview()]);
 			const holderScript = path.join(
 				sb.dir,
 				"holder",
@@ -304,7 +304,10 @@ describe("answer-review-reversals.js (#2017)", () => {
 		"with %s mid-answer, a run of %s leaves the answering to it (#3815)",
 		async (_holder, _other, holderScript, runOther) => {
 			seed([
-				{ ...openReview(), title: buildReviewTitle(localDate(new Date())) },
+				{
+					...buildOpenReview(),
+					title: buildReviewTitle(localDate(new Date())),
+				},
 			]);
 			fs.writeFileSync(stub("hold-create"), "");
 			const holder = keptSpawn("concurrent").spawn(
@@ -312,7 +315,7 @@ describe("answer-review-reversals.js (#2017)", () => {
 				[holderScript],
 				{
 					cwd: wfc(),
-					env: { ...runEnv(), ...heldGh() },
+					env: { ...buildRunEnv(), ...heldGh() },
 					stdio: "ignore",
 				},
 			);
@@ -338,7 +341,7 @@ describe("answer-review-reversals.js (#2017)", () => {
 	);
 
 	it("takes a reversal lock whose holder is dead", async () => {
-		seed([openReview()]);
+		seed([buildOpenReview()]);
 		fs.writeFileSync(lockFile(), endedPid());
 		expect((await run()).status).toBe(0);
 		expect(readCreated()).toHaveLength(1);
@@ -346,7 +349,7 @@ describe("answer-review-reversals.js (#2017)", () => {
 	});
 
 	it("takes over a reversal lock a live process holds that answers no reversals", async () => {
-		seed([openReview()]);
+		seed([buildOpenReview()]);
 		fs.writeFileSync(lockFile(), String(process.ppid));
 		const r = await run();
 		expect(r.status).toBe(0);

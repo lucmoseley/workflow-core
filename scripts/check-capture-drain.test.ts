@@ -29,7 +29,7 @@ interface Fixture {
 	broken?: boolean;
 }
 
-const capture = (
+const buildCapture = (
 	id: number,
 	issue: number,
 	age: number,
@@ -122,7 +122,7 @@ afterEach(() => {
 });
 
 describe("the drain command it prints (#439)", () => {
-	const stale = { comments: [capture(1, 678, STALE_CAPTURE_DAYS + 5)] };
+	const stale = { comments: [buildCapture(1, 678, STALE_CAPTURE_DAYS + 5)] };
 
 	it("names capture-drain.js repo-relative in a core checkout", () => {
 		const r = run(stale);
@@ -144,7 +144,7 @@ describe("the drain command it prints (#439)", () => {
 
 describe("the age threshold", () => {
 	it("speaks once the oldest undrained capture passes the threshold", () => {
-		const r = run({ comments: [capture(1, 678, STALE_CAPTURE_DAYS + 5)] });
+		const r = run({ comments: [buildCapture(1, 678, STALE_CAPTURE_DAYS + 5)] });
 		expect(r.out).toContain("UNDRAINED CAPTURES");
 		expect(r.out).toContain("#678");
 		expect(r.out).toMatch(new RegExp(`${STALE_CAPTURE_DAYS + 5} days`));
@@ -152,14 +152,14 @@ describe("the age threshold", () => {
 	});
 
 	it("stays silent while every undrained capture is under it", () => {
-		const r = run({ comments: [capture(1, 679, STALE_CAPTURE_DAYS - 1)] });
+		const r = run({ comments: [buildCapture(1, 679, STALE_CAPTURE_DAYS - 1)] });
 		expect(r.status).toBe(0);
 		expect(r.out).toContain("OK");
 		expect(r.out).not.toContain("UNDRAINED CAPTURES");
 	});
 
 	it("does not fire exactly on the threshold, only past it", () => {
-		const r = run({ comments: [capture(1, 679, STALE_CAPTURE_DAYS)] }, [
+		const r = run({ comments: [buildCapture(1, 679, STALE_CAPTURE_DAYS)] }, [
 			"--days",
 			String(STALE_CAPTURE_DAYS + 0.001),
 		]);
@@ -168,32 +168,34 @@ describe("the age threshold", () => {
 
 	it("does not fire on a busy day — six captures, all fresh", () => {
 		const r = run({
-			comments: [1, 2, 3, 4, 5, 6].map((i) => capture(i, 679, 0)),
+			comments: [1, 2, 3, 4, 5, 6].map((i) => buildCapture(i, 679, 0)),
 		});
 		expect(r.out).not.toContain("UNDRAINED CAPTURES");
 		expect(r.out).toContain("6 undrained capture(s)");
 	});
 
 	it("fires on a quiet fortnight — one capture, uncollected", () => {
-		const r = run({ comments: [capture(1, 678, 14)] });
+		const r = run({ comments: [buildCapture(1, 678, 14)] });
 		expect(r.out).toContain("UNDRAINED CAPTURES");
 	});
 
 	it("ignores a drained capture however old it is", () => {
-		const r = run({ comments: [capture(1, 640, 90, true)] });
+		const r = run({ comments: [buildCapture(1, 640, 90, true)] });
 		expect(r.out).toContain("OK");
 		expect(r.out).not.toContain("UNDRAINED CAPTURES");
 	});
 
 	it("ages off the oldest, not the newest", () => {
-		const r = run({ comments: [capture(1, 678, 30), capture(2, 679, 1)] });
+		const r = run({
+			comments: [buildCapture(1, 678, 30), buildCapture(2, 679, 1)],
+		});
 		expect(r.out).toContain("UNDRAINED CAPTURES");
 		expect(r.out).toMatch(/30 days/);
 		expect(r.out).toContain("#678");
 	});
 
 	it("takes --days for a one-off look at a different threshold", () => {
-		const fx = { comments: [capture(1, 678, 10)] };
+		const fx = { comments: [buildCapture(1, 678, 10)] };
 		expect(run(fx, ["--days", "30"]).out).not.toContain("UNDRAINED CAPTURES");
 		expect(run(fx, ["--days", "3"]).out).toContain("UNDRAINED CAPTURES");
 	});
@@ -209,7 +211,7 @@ describe("the paginated read", () => {
 	it("finds a capture that only appears on a later page", () => {
 		const r = run({
 			comments: [],
-			pages: [[capture(1, 679, 1)], [capture(2, 678, 40)]],
+			pages: [[buildCapture(1, 679, 1)], [buildCapture(2, 678, 40)]],
 		});
 		expect(r.out).toContain("UNDRAINED CAPTURES");
 		expect(r.out).toContain("#678");
@@ -220,7 +222,7 @@ describe("the paginated read", () => {
 describe("a timestamp GitHub did not give us", () => {
 	it("reports an unparseable created_at rather than silently ignoring it", () => {
 		const r = run({
-			comments: [{ ...capture(1, 678, 0), rawCreatedAt: "not a date" }],
+			comments: [{ ...buildCapture(1, 678, 0), rawCreatedAt: "not a date" }],
 		});
 		expect(r.out).toContain("UNDRAINED CAPTURES");
 		expect(r.out).toContain("#678");
@@ -229,7 +231,7 @@ describe("a timestamp GitHub did not give us", () => {
 
 describe("the session-start path", () => {
 	it("reads the state file and never calls gh", () => {
-		writeState([capture(1, 678, 30)]);
+		writeState([buildCapture(1, 678, 30)]);
 		const r = run({ comments: [] }, ["--notify"]);
 		expect(r.stdout).toContain("UNDRAINED CAPTURES");
 		expect(r.stdout).toContain("#678");
@@ -237,27 +239,27 @@ describe("the session-start path", () => {
 	});
 
 	it("prints nothing when the state shows nothing overdue", () => {
-		writeState([capture(1, 679, 1)]);
+		writeState([buildCapture(1, 679, 1)]);
 		const r = run({ comments: [] }, ["--notify"]);
 		expect(r.out.trim()).toBe("");
 		expect(r.status).toBe(0);
 	});
 
 	it("prints nothing and calls no gh when there is no state at all", () => {
-		const r = run({ comments: [capture(1, 678, 30)] }, ["--notify"]);
+		const r = run({ comments: [buildCapture(1, 678, 30)] }, ["--notify"]);
 		expect(r.out.trim()).toBe("");
 		expect(r.status).toBe(0);
 		expect(r.calls()).toEqual([]);
 	});
 
 	it("ignores a state file too old to speak for", () => {
-		writeState([capture(1, 678, 30)], 25);
+		writeState([buildCapture(1, 678, 30)], 25);
 		const r = run({ comments: [] }, ["--notify"]);
 		expect(r.out.trim()).toBe("");
 	});
 
 	it("ages the stored capture itself, so a day-old state still reports", () => {
-		writeState([capture(1, 678, 30)], 20);
+		writeState([buildCapture(1, 678, 30)], 20);
 		expect(run({ comments: [] }, ["--notify"]).stdout).toContain(
 			"UNDRAINED CAPTURES",
 		);
@@ -272,7 +274,7 @@ describe("the session-start path", () => {
 describe("--refresh", () => {
 	it("writes the state file and prints nothing overdue", () => {
 		const r = run(
-			{ comments: [capture(1, 678, 30), capture(2, 640, 1, true)] },
+			{ comments: [buildCapture(1, 678, 30), buildCapture(2, 640, 1, true)] },
 			["--refresh"],
 		);
 		expect(r.status).toBe(0);
@@ -286,7 +288,7 @@ describe("--refresh", () => {
 	});
 
 	it("makes one paginated call to the repo-wide comments endpoint", () => {
-		const r = run({ comments: [capture(1, 679, 1)] }, ["--refresh"]);
+		const r = run({ comments: [buildCapture(1, 679, 1)] }, ["--refresh"]);
 		expect(r.calls()).toHaveLength(1);
 		expect(r.calls()[0]).toContain("repos/{owner}/{repo}/issues/comments");
 		expect(r.calls()[0]).toContain("--paginate");
@@ -318,7 +320,7 @@ describe("a gh that fails", () => {
 describe("--json", () => {
 	it("carries the counts and the oldest age", () => {
 		const j = run(
-			{ comments: [capture(1, 678, 30), capture(2, 640, 2, true)] },
+			{ comments: [buildCapture(1, 678, 30), buildCapture(2, 640, 2, true)] },
 			["--json"],
 		).json();
 		expect(j.checker).toBe("capture-drain");

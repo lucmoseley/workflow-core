@@ -8,7 +8,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineTemplate } from "./git-fixture";
 import { type CoreRun, runCore, splitCheckout } from "./guard-core-testkit";
-import { kitContextFake } from "./kit-context-fake";
+import { fakeKitContext } from "./kit-context-fake";
 
 const req = createRequire(__filename);
 const budget = req("./sweep-budget.js");
@@ -292,7 +292,7 @@ describe("what the refusal says where its ports differ", () => {
 		decide: (command: string, ctx: Record<string, unknown>) => unknown;
 	};
 	const ctx = (ruleText: () => string) =>
-		kitContextFake({
+		fakeKitContext({
 			env: { WFC_NOW: NOON },
 			ruleText,
 			corePaths: (s: string) => `[install] ${s}`,

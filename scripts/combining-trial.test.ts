@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { PDB, PDB_KEY, writeCdb } from "./lib/cdb-fake";
 import { readText } from "./lib/file-read.js";
-import { printed, stubGhRoutes } from "./lib/gh-stub";
+import { buildPrintedAnswer, stubGhRoutes } from "./lib/gh-stub";
 import { writePowershell } from "./lib/powershell-fake";
 import { runInProcess } from "./lib/run-in-process.js";
 import { writeSchtasks } from "./lib/schtasks-fake";
@@ -46,7 +46,7 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-const envWith = ({
+const buildEnvWith = ({
 	cdb = {},
 	tasks = {},
 }: {
@@ -60,7 +60,7 @@ const envWith = ({
 	WFC_GH: stubGhRoutes(
 		dir,
 		Object.fromEntries(
-			[5743, 77].map((n) => [commentArgs(n), printed(COMMENT_URL)]),
+			[5743, 77].map((n) => [commentArgs(n), buildPrintedAnswer(COMMENT_URL)]),
 		),
 		{ log: path.join(dir, "gh.log"), bodies: path.join(dir, "gh.bodies") },
 	).gh,
@@ -69,7 +69,7 @@ const envWith = ({
 	WFC_SCHTASKS: writeSchtasks(bin, diag, tasks),
 });
 
-const MORNING_TASKS = () => ({
+const buildMorningTasks = () => ({
 	"Verifier 5743 live dump": {
 		log: "dumps.log",
 		line: `ok path=${dump} bytes=768`,
@@ -89,7 +89,7 @@ describe("combining-trial", () => {
 
 	it("exits 0 on a night after the Verifier pass ended, starting no task", () => {
 		fs.writeFileSync(path.join(diag, "ended.txt"), "");
-		const r = runInProcess(TRIAL, ["night"], { env: envWith() });
+		const r = runInProcess(TRIAL, ["night"], { env: buildEnvWith() });
 		expect(r.status).toBe(0);
 		expect(r.stderr).toContain("the Verifier pass has ended");
 		expect(ghCalls()).toEqual([]);
@@ -97,7 +97,7 @@ describe("combining-trial", () => {
 
 	it("exits 0 on a morning whose dump and off both log, posting the scan's report to gh", () => {
 		const r = runInProcess(TRIAL, ["morning"], {
-			env: envWith({ tasks: MORNING_TASKS() }),
+			env: buildEnvWith({ tasks: buildMorningTasks() }),
 		});
 		expect(r.stderr).toBe("");
 		expect(r.status).toBe(0);
@@ -110,7 +110,7 @@ describe("combining-trial", () => {
 	});
 
 	it("exits 1 on a morning whose tasks cannot start, posting each problem's body to gh", () => {
-		const r = runInProcess(TRIAL, ["morning"], { env: envWith() });
+		const r = runInProcess(TRIAL, ["morning"], { env: buildEnvWith() });
 		expect(r.status).toBe(1);
 		expect(r.stderr).toContain("could not start 'Verifier 5743 live dump': ");
 		expect(ghCalls()).toEqual([commentArgs(5743), commentArgs(5743)]);
@@ -121,7 +121,7 @@ describe("combining-trial", () => {
 
 	it("exits 1 where combining.log cannot be read", () => {
 		fs.mkdirSync(path.join(diag, "combining.log"));
-		const r = runInProcess(TRIAL, ["morning"], { env: envWith() });
+		const r = runInProcess(TRIAL, ["morning"], { env: buildEnvWith() });
 		expect(r.status).toBe(1);
 		expect(r.stderr).toContain("combining-trial: combining.log: EISDIR");
 		expect(ghCalls()).toEqual([]);
@@ -141,7 +141,7 @@ describe("pfn-scan", () => {
 		const r = runInProcess(
 			SCAN,
 			[dump, "--combining", "on all night", "--post", "77"],
-			{ env: envWith() },
+			{ env: buildEnvWith() },
 		);
 		expect(r.stderr).toBe("");
 		expect(r.status).toBe(0);
@@ -152,7 +152,7 @@ describe("pfn-scan", () => {
 
 	it("exits 1 where cdb fails, posting nothing", () => {
 		const r = runInProcess(SCAN, [dump, "--post", "77"], {
-			env: envWith({ cdb: { exit: 3 } }),
+			env: buildEnvWith({ cdb: { exit: 3 } }),
 		});
 		expect(r.status).toBe(1);
 		expect(r.stderr).toBe(

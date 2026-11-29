@@ -20,7 +20,7 @@ const write = (passes: unknown) => {
 	return record;
 };
 
-const pass = (date: string) => ({ date, sha: SHA, issue: "#2500" });
+const buildPass = (date: string) => ({ date, sha: SHA, issue: "#2500" });
 
 const at = (args: string[], extraEnv: Record<string, string> = {}) => {
 	const r = runInProcess(SCRIPT, args, {
@@ -35,7 +35,7 @@ const run = (...extra: string[]) => at(["--record", record, ...extra]);
 const SLACK = ["--headroom", "5000"];
 
 const recordPassReadMargin = (): number => {
-	write([pass("2026-09-28")]);
+	write([buildPass("2026-09-28")]);
 	return JSON.parse(run(...SLACK, "--json").out).margin;
 };
 
@@ -48,14 +48,14 @@ afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 describe("check-always-loaded-pass", () => {
 	it("is OK and silent under --notify when no trigger fires", () => {
-		write([pass("2026-09-20")]);
+		write([buildPass("2026-09-20")]);
 		const r = run(...SLACK, "--notify");
 		expect(r.status).toBe(0);
 		expect(r.out).toBe("");
 	});
 
 	it("names the next due date when it is not due", () => {
-		write([pass("2026-09-20")]);
+		write([buildPass("2026-09-20")]);
 		const r = run(...SLACK);
 		expect(r.status).toBe(0);
 		expect(r.out).toContain("2026-10-20");
@@ -63,7 +63,7 @@ describe("check-always-loaded-pass", () => {
 	});
 
 	it("WARNs once a calendar month has passed, naming the date it fell due", () => {
-		write([pass("2026-08-25")]);
+		write([buildPass("2026-08-25")]);
 		const r = run(...SLACK);
 		expect(r.status).toBe(0);
 		expect(r.out).toContain("a concision pass is due");
@@ -72,7 +72,7 @@ describe("check-always-loaded-pass", () => {
 	});
 
 	it("says a full period was missed once two months have passed", () => {
-		write([pass("2026-07-25")]);
+		write([buildPass("2026-07-25")]);
 		const r = run(...SLACK);
 		expect(r.status).toBe(0);
 		expect(r.out).toContain("full period missed");
@@ -137,7 +137,7 @@ describe("check-always-loaded-pass", () => {
 	});
 
 	it("is BROKEN on a second pass, so a pass replaces the entry rather than appending", () => {
-		write([pass("2026-08-25"), pass("2026-09-20")]);
+		write([buildPass("2026-08-25"), buildPass("2026-09-20")]);
 		const r = run(...SLACK);
 		expect(r.status).toBe(2);
 		expect(r.out).toContain("records 2 passes");
@@ -145,14 +145,14 @@ describe("check-always-loaded-pass", () => {
 	});
 
 	it("is BROKEN on a pass carrying a field beside date, sha and issue", () => {
-		write([{ ...pass("2026-09-20"), files: [] }]);
+		write([{ ...buildPass("2026-09-20"), files: [] }]);
 		const r = run(...SLACK);
 		expect(r.status).toBe(2);
 		expect(r.out).toContain("carries date, sha and issue alone, got files");
 	});
 
 	it("is BROKEN when the budget checker cannot be run", () => {
-		write([pass("2026-09-20")]);
+		write([buildPass("2026-09-20")]);
 		const r = at(["--record", record, "--root", dir], {
 			WFC_BUDGET_SCRIPT_FILE: path.join(dir, "no-such-budget-script.js"),
 		});
@@ -167,7 +167,7 @@ describe("check-always-loaded-pass", () => {
 	};
 
 	it("is BROKEN when the budget checker answers with something else", () => {
-		write([pass("2026-09-20")]);
+		write([buildPass("2026-09-20")]);
 		const file = fakeBudget("no envelope here");
 		const r = at(["--record", record, "--root", dir], {
 			WFC_BUDGET_SCRIPT_FILE: file,
@@ -177,7 +177,7 @@ describe("check-always-loaded-pass", () => {
 	});
 
 	it("is BROKEN when the envelope carries no headroom", () => {
-		write([pass("2026-09-20")]);
+		write([buildPass("2026-09-20")]);
 		const file = fakeBudget(JSON.stringify({ outcome: "OK", cap: 38_000 }));
 		const r = at(["--record", record, "--root", dir], {
 			WFC_BUDGET_SCRIPT_FILE: file,
@@ -187,7 +187,7 @@ describe("check-always-loaded-pass", () => {
 	});
 
 	it("reports the due date, the last pass's sha, the scope and the headroom", () => {
-		write([pass("2026-08-25")]);
+		write([buildPass("2026-08-25")]);
 		const out = run("--headroom", "10").out;
 		expect(out).toContain("2026-09-25");
 		expect(out).toContain(SHA.slice(0, 8));
@@ -196,7 +196,7 @@ describe("check-always-loaded-pass", () => {
 	});
 
 	it("excludes docs/doc-map.md from the scope it reports", () => {
-		write([pass("2026-08-25")]);
+		write([buildPass("2026-08-25")]);
 		const out = run(...SLACK).out;
 		expect(out).toContain("excluded:");
 		expect(out).toMatch(/excluded: *docs\/doc-map\.md/);
@@ -205,12 +205,12 @@ describe("check-always-loaded-pass", () => {
 
 	it("never gates: no input produces a finding that fails a gate", () => {
 		for (const [passes, extra] of [
-			[[pass("2026-09-20")], SLACK],
-			[[pass("2026-08-25")], SLACK],
-			[[pass("2026-05-25")], SLACK],
+			[[buildPass("2026-09-20")], SLACK],
+			[[buildPass("2026-08-25")], SLACK],
+			[[buildPass("2026-05-25")], SLACK],
 			[[], SLACK],
-			[[pass("2026-09-28")], ["--headroom", "0"]],
-			[[pass("2026-09-28")], ["--headroom", "-500"]],
+			[[buildPass("2026-09-28")], ["--headroom", "0"]],
+			[[buildPass("2026-09-28")], ["--headroom", "-500"]],
 		] as [unknown[], string[]][]) {
 			write(passes);
 			const r = run(...extra, "--json");

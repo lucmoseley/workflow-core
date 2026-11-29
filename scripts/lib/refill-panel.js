@@ -5,11 +5,13 @@ const { buildControlImage } = require("./refill-panel-sixel.js");
 const { describeAge } = require("./age-text.js");
 const {
 	FIVE_HOUR_FULL,
+	LAUNCH_HELD,
 	LIMIT_HELD_WAIT,
 	NO_FREE_SLOT,
 	NO_PLAN_ROOM,
 	NOTHING_LAUNCHABLE,
 	PROBE_HOLD_WAIT,
+	UNTRUSTED_HELD,
 	RESUME_DUE_WAIT,
 	RESUMES_TAKE_SLOTS,
 	SHORTLIST_FAILED,
@@ -52,6 +54,7 @@ const WAITING_WORDS = new Map([
 	[NO_PLAN_ROOM, "No plan room"],
 	[FIVE_HOUR_FULL, "5-hour limit full"],
 	[NOTHING_LAUNCHABLE, "No ticket ready"],
+	[UNTRUSTED_HELD, "Repo not trusted on its seat"],
 	[SHORTLIST_FAILED, "Ticket list failed"],
 	[RESUMES_TAKE_SLOTS, "Resuming paused sessions first"],
 	[UNPROVEN_CAP, "Waiting on any session's next act"],
@@ -202,6 +205,8 @@ function buildWaitingRowText(status, now) {
 	if (!reason || reason === NO_FREE_SLOT) return "";
 	if (reason === PROBE_HOLD_WAIT)
 		return `Probe hold${tick?.idle?.detail ?? ""}`;
+	if (reason === LAUNCH_HELD)
+		return `Launches held by${tick?.idle?.detail ?? ""}`;
 	return WAITING_WORDS.get(reason) ?? reason;
 }
 

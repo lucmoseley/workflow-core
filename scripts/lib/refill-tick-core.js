@@ -35,6 +35,7 @@ const { settleTick } = require("./refill-tick-settle.js");
 const { killSettled, withoutLaunching } = require("./refill-state.js");
 const { buildDriftLines } = require("./registry-agents.js");
 const {
+	loggedOutAfter,
 	overflowReadings,
 	seatTriedAfter,
 	sizeParkerSeats,
@@ -182,7 +183,8 @@ function stopNeverStarted(registry, jobs, stop) {
  *     admission: import("./admission.js").AdmissionJson|null},
  *   readSeats: (seats: string[], slots: number, root: string|undefined,
  *     how: {typedSeat: string|null, sizeAll?: boolean,
- *       tries: {triedAt: Record<string, number>, now: number}}) => SeatsRead,
+ *       tries: {triedAt: Record<string, number>, now: number},
+ *       loggedOut: import("./seat-reading.js").LoggedOut}) => SeatsRead,
  *   seatBudget: typeof import("./overflow-budget.js").seatBudget,
  *   capSizer: (root: string|undefined) => Parameters<typeof sizeResumeSeats>[3],
  *   readGateJudgements: () => import("./gate-sweep.js").Judgement[],
@@ -191,6 +193,7 @@ function stopNeverStarted(registry, jobs, stop) {
  *   readFrontier: (roots: string[], goal: import("./refill-loop.js").Scope["goal"]) =>
  *     Promise<Awaited<ReturnType<typeof import("./refill-frontier.js").refillFrontier>>>,
  *   readParkMarkers: (root: string) => import("./parked.js").ParkMarkerRead[],
+ *   isUntrusted: (seat: string, root: string) => boolean,
  *   readOmittedDirs: (declared: DeclaredSeats) => string[],
  * }} TickReads
  * @typedef {{
@@ -455,7 +458,9 @@ const isSeatListRead = (parsed) => parsed !== null && parsed.seats.length > 0;
  * @param {{control: Control, seatListRead: boolean,
  *   before: LoopLaunch[], judged: LoopLaunch[], seen: Seen, served: string[],
  *   declared: DeclaredSeats, typedSeat: string|null,
- *   seatTriedAt: Record<string, number>, lastActAt: Record<string, number>,
+ *   seatTriedAt: Record<string, number>,
+ *   loggedOut: import("./seat-reading.js").LoggedOut,
+ *   lastActAt: Record<string, number>,
  *   breakerRoom: Record<string, number>,
  *   holds: import("./refill-decide.js").TickInput["holds"], acts: LaunchActs}} tick
  */
@@ -471,27 +476,28 @@ function settleRoom(
 		declared,
 		typedSeat,
 		seatTriedAt,
+		loggedOut,
 		lastActAt,
 		breakerRoom,
 		holds,
 		acts,
 	},
 ) {
+	const readAdmission = () =>
+		io.readFreeSlots(admissionRoot(served, io.typecheckPeakMb));
 	if (seen.barred) {
 		acts.releaseEndedHolds(before, judged, seen.io);
 		return {
 			launches: judged,
 			slots: 0,
-			admission: null,
+			admission: control.paused ? null : readAdmission().admission,
 			liveChange: 0,
 			seats: [],
 			probes: [],
 			overflow: [],
 		};
 	}
-	const { slots: free, admission } = io.readFreeSlots(
-		admissionRoot(served, io.typecheckPeakMb),
-	);
+	const { slots: free, admission } = readAdmission();
 	const room = buildLaunchRoom({
 		history: judged,
 		lastActAt,
@@ -515,6 +521,7 @@ function settleRoom(
 				typedSeat,
 				sizeAll: true,
 				tries: { triedAt: seatTriedAt, now: io.now() },
+				loggedOut,
 			});
 			moveProbes.push(...read.probes);
 			return { seats: read.seats, overflow: overflowOf(read.seats) };
@@ -535,6 +542,7 @@ function settleRoom(
 				triedAt: seatTriedAfter(seatTriedAt, moveProbes, io.now()),
 				now: io.now(),
 			},
+			loggedOut: loggedOutAfter(loggedOut, moveProbes, io.now()),
 		},
 	);
 	const walks = [...moveProbes, ...walked];
@@ -567,6 +575,24 @@ function settleRoom(
 function warmRefusedRoots(io, refused, warmed) {
 	for (const root of new Set(refused.map((r) => r.launch.root)))
 		if (!warmed.includes(root) && io.hasConfig(root)) io.startWarmPass(root);
+}
+
+/**
+ * @param {Pick<import("./refill-decide.js").TickInput, "seats"|"overflow">} input
+ * @param {string[]} roots
+ * @param {TickIo["isUntrusted"]} isUntrusted
+ * @returns {import("./refill-decide.js").SeatRoot[]}
+ */
+function readUntrusted({ seats, overflow = [] }, roots, isUntrusted) {
+	const dirs = new Set([
+		...seats.map((s) => s.seat),
+		...overflow.flatMap((o) => (o.seat === null ? [] : [o.seat])),
+	]);
+	return [...dirs].flatMap((seat) =>
+		[...new Set(roots)]
+			.filter((root) => isUntrusted(seat, root))
+			.map((root) => ({ seat, root })),
+	);
 }
 
 /**
@@ -607,6 +633,11 @@ async function decide(io, input, scope) {
 		retroBundles: merged.retroBundles,
 		failedShortlists: merged.failed,
 		parkers,
+		untrusted: readUntrusted(
+			input,
+			[...frontier, ...(input.judgements ?? [])].map((r) => r.root),
+			io.isUntrusted,
+		),
 	});
 	return { decision, read };
 }
@@ -939,6 +970,7 @@ async function runTick(adapter, { dryRun, now, opening }) {
 		declared,
 		typedSeat,
 		seatTriedAt: state.seatTriedAt,
+		loggedOut: state.loggedOut,
 		lastActAt,
 		breakerRoom,
 		holds,
@@ -995,7 +1027,6 @@ async function runTick(adapter, { dryRun, now, opening }) {
 }
 
 module.exports = {
-	billingStopsOf,
 	buildFinishLine,
 	buildReviewSkip,
 	FREE_SLOT_ARGS,

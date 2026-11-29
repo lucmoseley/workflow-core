@@ -11,10 +11,10 @@ import { FileIssueCrash } from "./file-issue-core.js";
 import { NEW } from "./file-issue-gh-fake";
 import {
 	ASSIGN_CALL,
+	buildIssue,
 	declarationFixtures,
 	fileIssueKit,
 	filing,
-	issue,
 	listed,
 	ME,
 	type Row,
@@ -81,6 +81,36 @@ describe("the takes: label", () => {
 	it("files an issue carrying exactly one of the seven", () => {
 		setUp();
 		const r = run(filing(["takes:implement"]));
+		expect(r.status).toBe(0);
+		expect(readCreates()).toHaveLength(1);
+	});
+});
+
+describe("a contradicted label pair (#5935)", () => {
+	const alone = (labels: string[]) =>
+		filing(labels, ["--standalone", "a filing-route test"]);
+
+	it("refuses kind:spec with takes:implement with exit 2, naming both and the why, and calls no gh", () => {
+		setUp();
+		const r = run(alone(["kind:spec", "takes:implement"]));
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain(
+			"takes:implement on a kind:spec — a spec is a parent document, not a unit of work",
+		);
+		expect(r.stderr).toContain("Nothing filed.");
+		expect(readGhCalls()).toEqual([]);
+	});
+
+	it("files kind:spec with takes:to-tickets unchanged", () => {
+		setUp();
+		const r = run(alone(["kind:spec", "takes:to-tickets"]));
+		expect(r.status).toBe(0);
+		expect(readCreates()).toHaveLength(1);
+	});
+
+	it("files a new wayfinder:map with takes:children: the row needs open steps, and a new map has none", () => {
+		setUp();
+		const r = run(alone(["wayfinder:map", "takes:children"]));
 		expect(r.status).toBe(0);
 		expect(readCreates()).toHaveLength(1);
 	});
@@ -353,9 +383,9 @@ describe("a closed parent (#3637)", () => {
 		setUp(["kind:spec"], { state: "closed", parent_issue_url: `${Api}500` });
 		serve(
 			"repos/acme/widgets/issues/500",
-			issue(500, [], { state: "closed", parent_issue_url: `${Api}400` }),
+			buildIssue(500, [], { state: "closed", parent_issue_url: `${Api}400` }),
 		);
-		serve("repos/acme/widgets/issues/400", issue(400, ["wayfinder:map"]));
+		serve("repos/acme/widgets/issues/400", buildIssue(400, ["wayfinder:map"]));
 		const r = run(filing(["takes:implement"]));
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain("#528 is closed");
@@ -370,7 +400,7 @@ describe("a closed parent (#3637)", () => {
 		const r = run(filing(["takes:implement"]));
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain(
-			'No ancestor of #528 in acme/widgets is open: place it under another open issue, or --standalone "<why>".',
+			'No ancestor of #528 in acme/widgets is open and takes children: place it under another open issue, or --standalone "<why>".',
 		);
 		expect(readCreates()).toEqual([]);
 	});
@@ -382,8 +412,54 @@ describe("a closed parent (#3637)", () => {
 		});
 		const r = run(filing(["takes:implement"]));
 		expect(r.status).toBe(2);
-		expect(r.stderr).toContain("No ancestor of #528 in acme/widgets is open");
+		expect(r.stderr).toContain(
+			"No ancestor of #528 in acme/widgets is open and takes children",
+		);
 		expect(readGhCalls().some((c) => c.includes("acme/other"))).toBe(false);
+	});
+});
+
+describe("a parent worked on itself (#5915)", () => {
+	const Api = "https://api.github.com/repos/acme/widgets/issues/";
+
+	it.each([
+		[["takes:implement", "kind:ticket"], "takes:implement"],
+		[["takes:human"], "takes:human"],
+		[["takes:wayfinder", "wayfinder:prototype"], "takes:wayfinder"],
+	])(
+		"refuses a child under %j before any create, naming the nearest ancestor that takes one",
+		(labels, takes) => {
+			setUp(labels, { parent_issue_url: `${Api}500` });
+			serve(
+				"repos/acme/widgets/issues/500",
+				buildIssue(500, ["takes:implement"], { parent_issue_url: `${Api}400` }),
+			);
+			serve("repos/acme/widgets/issues/400", buildIssue(400, ["kind:spec"]));
+			const r = run(filing(["takes:implement"]));
+			expect(r.status).toBe(2);
+			expect(r.stderr).toContain(`#528 is ${takes}, worked on itself`);
+			expect(r.stderr).toContain(
+				'Its nearest open ancestor is #400 (issue 400): --parent 400, or --standalone "<why>".',
+			);
+			expect(readCreates()).toEqual([]);
+		},
+	);
+
+	it.each([
+		[["takes:wayfinder", "wayfinder:map"]],
+		[["takes:children"]],
+		[["kind:spec", "takes:to-tickets"]],
+	])("files a child under %j, which takes children", (labels) => {
+		setUp(labels);
+		const r = run(
+			filing(
+				labels.includes("wayfinder:map")
+					? ["takes:wayfinder", "wayfinder:grilling"]
+					: ["takes:implement"],
+			),
+		);
+		expect(r.status, r.stderr).toBe(0);
+		expect(readCreates()).toHaveLength(1);
 	});
 });
 
@@ -409,7 +485,7 @@ describe("urgent under an urgent chain (#3648)", () => {
 		for (const n of [500, 400, 300])
 			serve(
 				`repos/acme/widgets/issues/${n}`,
-				issue(n, n === carrier ? ["urgent"] : [], {
+				buildIssue(n, n === carrier ? ["urgent"] : [], {
 					parent_issue_url: `${Api}${n - 100}`,
 				}),
 			);
@@ -426,9 +502,9 @@ describe("urgent under an urgent chain (#3648)", () => {
 		setUp(["kind:spec"], { parent_issue_url: `${Api}500` });
 		serve(
 			"repos/acme/widgets/issues/500",
-			issue(500, [], { state: "closed", parent_issue_url: `${Api}400` }),
+			buildIssue(500, [], { state: "closed", parent_issue_url: `${Api}400` }),
 		);
-		serve("repos/acme/widgets/issues/400", issue(400, ["urgent"]));
+		serve("repos/acme/widgets/issues/400", buildIssue(400, ["urgent"]));
 		const r = run(filing(["takes:implement", "urgent"]));
 		expect(r.status).toBe(0);
 		expect(readCreates()).toHaveLength(1);
@@ -439,7 +515,7 @@ describe("urgent under an urgent chain (#3648)", () => {
 		["--standalone", ["--standalone", "cross-cutting"]],
 	])("files under %s", (_, placement) => {
 		setUp(["kind:spec"], { parent_issue_url: `${Api}500` });
-		serve("repos/acme/widgets/issues/500", issue(500, []));
+		serve("repos/acme/widgets/issues/500", buildIssue(500, []));
 		const r = run(filing(["takes:implement", "urgent"], placement));
 		expect(r.status).toBe(0);
 		expect(readCreates()[0]).toContain("--label urgent");
@@ -469,7 +545,7 @@ describe("the family label the parent implies", () => {
 
 	it.each([
 		["a wayfinder:map", ["wayfinder:map", "takes:wayfinder"]],
-		["a map's wayfinder:* child", ["wayfinder:grilling", "takes:wayfinder"]],
+		["a map's wayfinder:* child", ["wayfinder:grilling", "takes:to-spec"]],
 	])(
 		"refuses a child of %s carrying no wayfinder:<type>",
 		(_, parentLabels) => {
@@ -494,7 +570,7 @@ describe("the family label the parent implies", () => {
 		[
 			"kind:spec",
 			"a map's wayfinder:* child",
-			["wayfinder:grilling", "takes:wayfinder"],
+			["wayfinder:grilling", "takes:to-spec"],
 		],
 	])(
 		"files a %s child of %s with no wayfinder:<type>, as /to-spec needs for its own map (#714)",
@@ -514,7 +590,7 @@ describe("the family label the parent implies", () => {
 
 describe("a second map while the first is unfilled (#717)", () => {
 	const openMap = (number: number, destination: string) =>
-		issue(number, ["wayfinder:map", "takes:wayfinder"], {
+		buildIssue(number, ["wayfinder:map", "takes:wayfinder"], {
 			body: `## Destination\n\n${destination}\n\n## Notes\n`,
 		});
 	const mapFiling = () =>
@@ -582,7 +658,7 @@ describe("rule:size-line before a takes:implement filing (#4450)", () => {
 		number: number,
 		body: string,
 		labels = ["takes:implement"],
-	) => issue(number, labels, { body });
+	) => buildIssue(number, labels, { body });
 	const confirmed = (n: string) => [
 		...filing(["takes:implement"]),
 		"--size-line-checked",
@@ -592,7 +668,10 @@ describe("rule:size-line before a takes:implement filing (#4450)", () => {
 	it("refuses a second takes:implement filing in one session, printing the rule, and files it once confirmed", () => {
 		setUp();
 		expect(run(filing(["takes:implement"])).status).toBe(0);
-		serve(`repos/acme/widgets/issues/${NEW}`, issue(NEW, ["takes:implement"]));
+		serve(
+			`repos/acme/widgets/issues/${NEW}`,
+			buildIssue(NEW, ["takes:implement"]),
+		);
 		const r = run(filing(["takes:implement"]));
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain(SIZE_LINE);
@@ -605,8 +684,8 @@ describe("rule:size-line before a takes:implement filing (#4450)", () => {
 	});
 
 	it.each([
-		["closed", issue(NEW, ["takes:implement"], { state: "closed" })],
-		["no takes:implement", issue(NEW, ["takes:triage"])],
+		["closed", buildIssue(NEW, ["takes:implement"], { state: "closed" })],
+		["no takes:implement", buildIssue(NEW, ["takes:triage"])],
 	])("passes over an earlier filing of this session's that is %s", (_, row) => {
 		setUp();
 		expect(run(filing(["takes:implement"])).status).toBe(0);
@@ -637,7 +716,7 @@ describe("rule:size-line before a takes:implement filing (#4450)", () => {
 	it.each([
 		[
 			"closed",
-			issue(540, ["takes:implement"], {
+			buildIssue(540, ["takes:implement"], {
 				state: "closed",
 				body: "src/batch/red-batch.js",
 			}),
@@ -697,8 +776,14 @@ describe("rule:size-line before a takes:implement filing (#4450)", () => {
 });
 
 describe("the filing declarations (#4796)", () => {
-	const { Session, seatTranscript, sigFile, declaring, readLog, regexSig } =
-		declarationFixtures(kit);
+	const {
+		Session,
+		seatTranscript,
+		sigFile,
+		declaring,
+		readLog,
+		buildRegexSig,
+	} = declarationFixtures(kit);
 
 	it("refuses a filing with no --origin, naming the list, and creates nothing", () => {
 		setUp();
@@ -859,7 +944,7 @@ describe("the filing declarations (#4796)", () => {
 		setUp();
 		seatTranscript();
 		const r = run(
-			declaring(["--fault-signature", sigFile(regexSig("never printed"))]),
+			declaring(["--fault-signature", sigFile(buildRegexSig("never printed"))]),
 		);
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain("does not match its case");
@@ -873,7 +958,7 @@ describe("the filing declarations (#4796)", () => {
 		const r = run(
 			declaring([
 				"--fault-signature",
-				sigFile(regexSig("is held by session", "subagent")),
+				sigFile(buildRegexSig("is held by session", "subagent")),
 			]),
 		);
 		expect(r.status).toBe(2);
@@ -883,7 +968,10 @@ describe("the filing declarations (#4796)", () => {
 	it("refuses a case no seat keeps", () => {
 		setUp();
 		const r = run(
-			declaring(["--fault-signature", sigFile(regexSig("is held by session"))]),
+			declaring([
+				"--fault-signature",
+				sigFile(buildRegexSig("is held by session")),
+			]),
 		);
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain(
@@ -941,7 +1029,7 @@ describe("the filing declarations (#4796)", () => {
 			declaring([
 				"--fault-signature",
 				sigFile({
-					...regexSig("push --force"),
+					...buildRegexSig("push --force"),
 					case: { session: Session, line: 3 },
 				}),
 			]),

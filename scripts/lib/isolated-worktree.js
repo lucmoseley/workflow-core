@@ -5,6 +5,7 @@ const {
 	gitBinary,
 	gitSpawnOptions,
 	GIT_TIMEOUT_MS,
+	scrubbedGitEnv,
 } = require("./git.js");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -21,6 +22,21 @@ const { withMergeParents } = require("./merge-heads.js");
 /** @typedef {import("./dirty-tree.js").ExecFn} ExecFn */
 
 const ISOLATED_PREFIX = "isolated-";
+
+/**
+ * @param {string} cwd
+ * @param {"pipe" | "ignore"} stderr
+ */
+const buildIsolatedGitOptions = (cwd, stderr) => ({
+	cwd,
+	encoding: /** @type {const} */ ("utf8"),
+	stdio: /** @type {["ignore", "pipe", "pipe" | "ignore"]} */ ([
+		"ignore",
+		"pipe",
+		stderr,
+	]),
+	timeout: GIT_TIMEOUT_MS,
+});
 
 const SHARED_ARTEFACTS = ["node_modules"];
 
@@ -92,15 +108,11 @@ function removeIsolated(
 ) {
 	unlinkArtefacts(dir, worktreeFs);
 	try {
+		const args = ["worktree", "remove", "--force", dir];
 		execFn(
 			gitBinary(),
-			["worktree", "remove", "--force", dir],
-			gitSpawnOptions({
-				cwd: root,
-				encoding: "utf8",
-				stdio: ["ignore", "pipe", "ignore"],
-				timeout: GIT_TIMEOUT_MS,
-			}),
+			args,
+			gitSpawnOptions(buildIsolatedGitOptions(root, "ignore"), args),
 		);
 	} catch (error) {
 		err.write(
@@ -177,15 +189,11 @@ function pruneWorktreeRegistrations(
 	{ execFn = execFileSync, err = process.stderr } = {},
 ) {
 	try {
+		const args = ["worktree", "prune"];
 		execFn(
 			gitBinary(),
-			["worktree", "prune"],
-			gitSpawnOptions({
-				cwd: root,
-				encoding: "utf8",
-				stdio: ["ignore", "pipe", "ignore"],
-				timeout: GIT_TIMEOUT_MS,
-			}),
+			args,
+			gitSpawnOptions(buildIsolatedGitOptions(root, "ignore"), args),
 		);
 	} catch (error) {
 		err.write(
@@ -215,12 +223,7 @@ function createIsolated(
 		execFn(
 			gitBinary(),
 			args,
-			gitSpawnOptions({
-				cwd,
-				encoding: "utf8",
-				stdio: ["ignore", "pipe", "pipe"],
-				timeout: GIT_TIMEOUT_MS,
-			}),
+			gitSpawnOptions(buildIsolatedGitOptions(cwd, "pipe"), args),
 		);
 	};
 	try {
@@ -285,8 +288,6 @@ function linkArtefacts(root, dir, worktreeFs = fs) {
 
 const QUEUE_RUN = path.join(__dirname, "..", "queue-run.js");
 
-const GIT_REDIRECTS = ["GIT_INDEX_FILE", "GIT_DIR", "GIT_WORK_TREE"];
-
 /**
  * @param {string} root
  * @param {string} tree
@@ -301,8 +302,7 @@ function runInTree(
 	{ env = process.env, onStart, gate = false } = {},
 ) {
 	/** @type {NodeJS.ProcessEnv} */
-	const clean = withMergeParents(root, env);
-	for (const k of GIT_REDIRECTS) delete clean[k];
+	const clean = scrubbedGitEnv(withMergeParents(root, env));
 	/** @type {ExecFn} */
 	const execFn = (file, args, options) =>
 		execFileSync(file, args, { ...options, env: clean });

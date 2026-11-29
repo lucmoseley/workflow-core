@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
-import { runCore, splitCheckout, toolCall } from "./guard-core-testkit";
+import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
 import { raiseHold, readCheckout } from "./repo-holds.js";
 
 const ROUND = "❓ **Q1** Who repairs main?\n\n(A) You.\n";
@@ -14,7 +14,7 @@ const JOB = { CLAUDE_JOB_DIR: "/seat/jobs/abc123" };
 let dir: string;
 
 const check = (command: string, env: Record<string, string> = JOB) =>
-	runCore("guard-round-holds", toolCall("Bash", { command }), {
+	runCore("guard-round-holds", buildToolCall("Bash", { command }), {
 		root: dir,
 		env,
 	});
@@ -131,7 +131,7 @@ describe("where it cannot judge, it passes on the record", () => {
 	it("logs a round no latch can key", () => {
 		const run = runCore(
 			"guard-round-holds",
-			toolCall(
+			buildToolCall(
 				"Bash",
 				{ command: `gh issue comment 31 --body "${ROUND}"` },
 				{ session_id: undefined },
@@ -174,7 +174,9 @@ describe("a background job in its own worktree (#4242)", () => {
 		});
 		const run = runCore(
 			"guard-round-holds",
-			toolCall("Bash", { command: `gh issue comment 31 --body "${ROUND}"` }),
+			buildToolCall("Bash", {
+				command: `gh issue comment 31 --body "${ROUND}"`,
+			}),
 			{ root: at.main, worktree: at.worktree, env: JOB },
 		);
 		expect(denyOf(run)).toContain(hold.id);

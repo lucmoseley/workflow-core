@@ -4,18 +4,18 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
 import {
+	buildToolCall,
 	latchesAt,
 	runCore,
 	splitCheckout,
-	toolCall,
 } from "./guard-core-testkit";
-import { kitContextFake } from "./kit-context-fake";
+import { fakeKitContext } from "./kit-context-fake";
 
 const { decide } = require("./check-sh-rules.js") as {
 	decide: (command: string, ctx: object) => unknown;
 };
 
-const ctx = kitContextFake({ cwd: "/repo", moduleOn: () => true });
+const ctx = fakeKitContext({ cwd: "/repo", moduleOn: () => true });
 
 const TWO = {
 	injectRules: ["shellcheck-not-installed", "shellcheck-source-directive"],
@@ -77,7 +77,7 @@ describe("from a linked worktree, its rule latches are the main checkout's (#424
 		at = splitCheckout(path.join(sb.dir, "split"));
 	});
 	const fromWorktree = (command: string) =>
-		runCore("guard-check-sh", toolCall("Bash", { command }), {
+		runCore("guard-check-sh", buildToolCall("Bash", { command }), {
 			root: at.main,
 			worktree: at.worktree,
 		}).output;

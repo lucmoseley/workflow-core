@@ -23,7 +23,7 @@ import { sleepSync } from "./lib/sleep-sync.js";
 import { isTestKind } from "./lib/test-kind.js";
 
 const fx = dispatchFixture();
-const { stubClaude, baseEnv, readArgvLines, readFakeCalls } = fx;
+const { stubClaude, buildBaseEnv, readArgvLines, readFakeCalls } = fx;
 
 const KEY_VAR = "WFC_TEST_OVERFLOW_KEY";
 const JOB = "0a0b0c0d";
@@ -86,7 +86,7 @@ async function dispatch(
 	env: Record<string, string>,
 	flags: string[] = [],
 ) {
-	const call = dispatchCall(batchOf(n), SCRIPT, baseEnv(env));
+	const call = dispatchCall(batchOf(n), SCRIPT, buildBaseEnv(env));
 	const r = await fx.runCoreUnder([...flags, ...call.args], {
 		cwd: call.cwd,
 		env: call.env,
@@ -105,7 +105,7 @@ function throughLoop(
 ) {
 	return launchBatch(batchOf(n), {
 		dispatcher,
-		env: baseEnv(env),
+		env: buildBaseEnv(env),
 		run: (call) => {
 			const r = spawnSync(call.file, [...flags, ...call.args], {
 				cwd: call.cwd,
@@ -362,7 +362,7 @@ describe("an overflow seat (#2610)", () => {
 		stub({ headless: "hold" });
 		const env = { ...overflowEnv(200), WFC_PROC: "/proc" };
 		const sleep = async () => writeConsoleReading(15, Date.now());
-		const call = dispatchCall(batchOf(2), SCRIPT, baseEnv(env));
+		const call = dispatchCall(batchOf(2), SCRIPT, buildBaseEnv(env));
 		const r = await fx.runCoreUnder(call.args, call, { sleep });
 		expect(r.code).toBe(0);
 		expect(r.stderr).toContain(
@@ -403,7 +403,7 @@ describe("an overflow seat (#2610)", () => {
 		fs.writeFileSync(path.join(fx.dir, "burn-mode"), "");
 		const r = await fx.runCoreUnder(["--dry-run", "opus", "/implement 341"], {
 			cwd: process.cwd(),
-			env: baseEnv({ ...overflowEnv(200), ...ROUTING }),
+			env: buildBaseEnv({ ...overflowEnv(200), ...ROUTING }),
 		});
 		expect(r.code).toBe(0);
 		expect(r.stdout).toContain("headless-sessions.js launch");
@@ -416,7 +416,7 @@ describe("an overflow seat (#2610)", () => {
 		fs.writeFileSync(path.join(fx.dir, "burn-mode"), "");
 		const r = await fx.runCoreUnder(["--dry-run", "sonnet", "/implement 341"], {
 			cwd: process.cwd(),
-			env: baseEnv({ ...overflowEnv(200), ...ROUTING }),
+			env: buildBaseEnv({ ...overflowEnv(200), ...ROUTING }),
 		});
 		expect(r.code).toBe(0);
 		expect(r.stderr).toContain("model table: sonnet -> test-opus-2[1m]");
@@ -431,7 +431,7 @@ describe("an overflow seat (#2610)", () => {
 				["--dry-run", spelling, "/implement 341"],
 				{
 					cwd: process.cwd(),
-					env: baseEnv({ ...overflowEnv(200), ...ROUTING }),
+					env: buildBaseEnv({ ...overflowEnv(200), ...ROUTING }),
 				},
 			);
 			expect(r.code, r.stderr).toBe(0);
@@ -444,7 +444,7 @@ describe("an overflow seat (#2610)", () => {
 			stub();
 			const r = await fx.runCoreUnder([spelling, "/implement 341"], {
 				cwd: fx.dir,
-				env: baseEnv({ ...overflowEnv(200), ...ROUTING }),
+				env: buildBaseEnv({ ...overflowEnv(200), ...ROUTING }),
 			});
 			expect(r.code).toBe(2);
 			expect(r.stderr).toContain(
@@ -539,7 +539,7 @@ describe("an overflow seat (#2610)", () => {
 		stub();
 		const r = await fx.runCoreUnder(["--dry-run", "opus", "/implement 341"], {
 			cwd: process.cwd(),
-			env: baseEnv(overflowEnv(200)),
+			env: buildBaseEnv(overflowEnv(200)),
 		});
 		expect(r.code).toBe(0);
 		expect(r.stdout).toMatch(
@@ -560,7 +560,7 @@ describe("an overflow line naming a dir with no plan line (#3701)", () => {
 		);
 		const r = await fx.runCoreUnder(["--dry-run", "opus", "/implement 341"], {
 			cwd: process.cwd(),
-			env: baseEnv(env),
+			env: buildBaseEnv(env),
 		});
 		expect(r.code).toBe(2);
 		expect(r.stderr).toContain(`${file}:2: ~/.claude2 has no plan seat line`);
@@ -573,7 +573,7 @@ describe("a plan seat on an overflow seat's dir (#3693)", () => {
 		stub();
 		const r = await fx.runCoreUnder(["opus", "/implement 341"], {
 			cwd: fx.dir,
-			env: baseEnv({ ...overflowEnv(200), WFC_SEAT_KEY: "" }),
+			env: buildBaseEnv({ ...overflowEnv(200), WFC_SEAT_KEY: "" }),
 		});
 		expect(r.code).toBe(0);
 		expect(r.stdout).toContain("Allowance OK");
@@ -584,7 +584,7 @@ describe("a plan seat on an overflow seat's dir (#3693)", () => {
 		stub();
 		const r = await fx.runCoreUnder(["opus", "--resume /implement 341"], {
 			cwd: fx.dir,
-			env: baseEnv({ ...overflowEnv(200), WFC_SEAT_KEY: "" }),
+			env: buildBaseEnv({ ...overflowEnv(200), WFC_SEAT_KEY: "" }),
 		});
 		expect(r.code).toBe(0);
 		expect(readBgLaunches()).toEqual(["--bg -- --resume /implement 341"]);
@@ -599,7 +599,7 @@ describe("the launch record that marks a session overflow (#3694)", () => {
 		await dispatch(2, { ...overflowEnv(25), WFC_PROC: "/proc" });
 		const rows = readRecentEntries(fx.dir, 1).entries;
 		const [first, second] = rows.map((e) => String(e.jobId));
-		const row = (jobId: string, allowanceUsd: number) => ({
+		const buildRow = (jobId: string, allowanceUsd: number) => ({
 			kind: "overflow",
 			keyVar: KEY_VAR,
 			jobId,
@@ -607,7 +607,7 @@ describe("the launch record that marks a session overflow (#3694)", () => {
 			allowanceUsd,
 		});
 		expect(readStoredJobIds()).toEqual([first, second].sort());
-		expect(rows).toMatchObject([row(first, 25), row(second, 15)]);
+		expect(rows).toMatchObject([buildRow(first, 25), buildRow(second, 15)]);
 		expect((rows[0] as { sessionId?: string })?.sessionId).toMatch(
 			/^[0-9a-f-]{36}$/,
 		);
@@ -618,7 +618,7 @@ describe("the launch record that marks a session overflow (#3694)", () => {
 		stub();
 		const r = await fx.runCoreUnder(["opus", "/implement 341"], {
 			cwd: fx.dir,
-			env: baseEnv({ ...overflowEnv(200), WFC_SEAT_KEY: "" }),
+			env: buildBaseEnv({ ...overflowEnv(200), WFC_SEAT_KEY: "" }),
 		});
 		expect(r.code).toBe(0);
 		const [entry] = readRecentEntries(fx.dir, 1).entries;

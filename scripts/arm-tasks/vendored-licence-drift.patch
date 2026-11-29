@@ -1,11 +1,11 @@
 diff --git a/scripts/check-vendored-skills.test.ts b/scripts/check-vendored-skills.test.ts
-index 04daeb84a..43c0bf275 100644
+index 04daeb84a..43c0bf275
 --- a/scripts/check-vendored-skills.test.ts
 +++ b/scripts/check-vendored-skills.test.ts
 @@ -11,6 +11,7 @@ import {
- 	printed,
+ 	buildPrintedAnswer,
+ 	buildRefusedAnswer,
  	type RouteAnswer,
- 	refused,
 +	stubGhHandler,
  	stubGhRoutes,
  } from "./lib/gh-stub";
@@ -31,14 +31,14 @@ index 04daeb84a..43c0bf275 100644
 +	| { handler: string };
  
  const content = (text: string) =>
- 	printed(`${Buffer.from(text).toString("base64")}\n`);
+ 	buildPrintedAnswer(`${Buffer.from(text).toString("base64")}\n`);
  
 +const CALL = `const line = argv.join(" "); const isLicence = line.includes("/license");`;
 +
- const refusing = (stderr: string): Gh => ({ routes: { "*": refused(stderr) } });
- 
- const GH_422: Gh = { routes: { "*": GH_VALIDATION_FAILED } };
-@@ -563,18 +566,25 @@ function answering(
+ const buildRefusing = (stderr: string): Gh => ({
+ 	routes: { "*": buildRefusedAnswer(stderr) },
+ });
+@@ -565,18 +568,25 @@ function buildAnswering(
  	licence = LICENCE,
  	missing?: string,
  ): Gh {
@@ -64,8 +64,8 @@ index 04daeb84a..43c0bf275 100644
 +	return { handler };
  }
  
- const licenceFailing = (stderr: string): Gh => ({
--	routes: { "*/license*": refused(stderr), "*": content(SKILL) },
+ const buildLicenceFailing = (stderr: string): Gh => ({
+-	routes: { "*/license*": buildRefusedAnswer(stderr), "*": content(SKILL) },
 +	handler: `${CALL}
 +if (isLicence) { err(${JSON.stringify(`${stderr}\n`)}); exit(1); }
 +out(${JSON.stringify(content(SKILL).stdout)});
@@ -73,7 +73,7 @@ index 04daeb84a..43c0bf275 100644
  });
  
  function readEndpoints(log: string, kind: "contents" | "license") {
-@@ -583,7 +593,7 @@ function readEndpoints(log: string, kind: "contents" | "license") {
+@@ -585,7 +595,7 @@ function readEndpoints(log: string, kind: "contents" | "license") {
  				.readFileSync(log, "utf8")
  				.trim()
  				.split("\n")
@@ -82,17 +82,17 @@ index 04daeb84a..43c0bf275 100644
  				.filter((e) => e.split("/")[3] === kind)
  		: [];
  }
-@@ -694,7 +704,6 @@ describe("check-vendored-skills --upstream, licences (#1951)", () => {
+@@ -699,7 +709,6 @@ describe("check-vendored-skills --upstream, licences (#1951)", () => {
  		const log = path.join(root, "gh.log");
- 		const r = runUpstream(root, answering(SKILL, log));
+ 		const r = runUpstream(root, buildAnswering(SKILL, log));
  		expect(r.tags).toEqual([]);
 -		expect(r.text).toContain("1 licence notice(s)");
  		expect(readEndpoints(log, "license")).toEqual([
  			"repos/mattpocock/skills/license",
  		]);
-@@ -715,17 +724,17 @@ describe("check-vendored-skills --upstream, licences (#1951)", () => {
- 			root,
- 			answering(SKILL, log, "MIT License\n\nCopyright (c) 2027 Someone Else\n"),
+@@ -725,17 +734,17 @@ describe("check-vendored-skills --upstream, licences (#1951)", () => {
+ 				"MIT License\n\nCopyright (c) 2027 Someone Else\n",
+ 			),
  		);
 -		expect(r.tags).toEqual(["UPSTREAM-LICENCE"]);
 -		expect(r.outcome).not.toBe("SKIP");
@@ -106,15 +106,15 @@ index 04daeb84a..43c0bf275 100644
  	it("checks the licence even where no edit is declared", () => {
  		const root = build({ disk: { "a/SKILL.md": SKILL } });
  		const log = path.join(root, "gh.log");
- 		const r = runUpstream(root, answering(SKILL, log, "Apache License\n"));
+ 		const r = runUpstream(root, buildAnswering(SKILL, log, "Apache License\n"));
 -		expect(r.tags).toEqual(["UPSTREAM-LICENCE"]);
 +		expect(r.tags).toHaveLength(1);
 +		expect(r.tags[0]).not.toMatch(/UNREADABLE|GONE/);
  		expect(readContentsEndpoints(log)).toEqual([]);
  	});
  
-@@ -735,10 +744,6 @@ describe("check-vendored-skills --upstream, licences (#1951)", () => {
- 			licenceFailing("gh: could not resolve host"),
+@@ -745,10 +754,6 @@ describe("check-vendored-skills --upstream, licences (#1951)", () => {
+ 			buildLicenceFailing("gh: could not resolve host"),
  		);
  		expect(r.tags).toEqual(["UPSTREAM-UNREADABLE"]);
 -		expect(r.outcome).not.toBe("SKIP");
@@ -124,7 +124,7 @@ index 04daeb84a..43c0bf275 100644
  	});
  
  	it("reads a licence holding a ## heading of its own whole, ending its section only at the next source's heading (#2378)", () => {
-@@ -785,8 +790,12 @@ describe("check-vendored-skills --upstream, licences (#1951)", () => {
+@@ -797,8 +802,12 @@ describe("check-vendored-skills --upstream, licences (#1951)", () => {
  	});
  });
  

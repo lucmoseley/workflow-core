@@ -21,7 +21,7 @@ const fx = dispatchFixture();
 const {
 	stubClaude,
 	stubPath,
-	baseEnv,
+	buildBaseEnv,
 	launchArgv,
 	launchCwds,
 	readArgvLines,
@@ -66,7 +66,7 @@ describe("the session's directory (#4245)", () => {
 		const cut = runInProcess(
 			path.join(path.dirname(SCRIPT), "session-checkout.js"),
 			["cut", "dead-341"],
-			{ cwd: fx.dir, env: baseEnv() },
+			{ cwd: fx.dir, env: buildBaseEnv() },
 		);
 		expect(cut.status, cut.stderr).toBe(0);
 		const dead = cut.stdout.trim();
@@ -131,7 +131,7 @@ describe("the session's directory (#4245)", () => {
 		const warm = runInProcess(
 			path.join(path.dirname(SCRIPT), "session-checkout.js"),
 			["warm"],
-			{ cwd: fx.dir, env: baseEnv(env) },
+			{ cwd: fx.dir, env: buildBaseEnv(env) },
 		);
 		expect(warm.status, warm.stderr).toBe(0);
 		expect(readInstalls()).toHaveLength(1);
@@ -175,7 +175,7 @@ describe("the session's directory (#4245)", () => {
 		stubClaude({});
 		const r = await fx.runCoreUnder(["sonnet", "/implement 341"], {
 			cwd: outside,
-			env: baseEnv(),
+			env: buildBaseEnv(),
 		});
 		fs.rmSync(outside, { recursive: true });
 		expect(r.code).toBe(0);
@@ -249,7 +249,7 @@ describe("the WFC_CLAUDE_BIN fallback (mantahostels#1401)", () => {
 	}
 
 	it("resolves the bare `claude` default through PATH, never the founder's real CLI", async () => {
-		const env = baseEnv({ PATH: `${shadowDir()}:${process.env.PATH}` });
+		const env = buildBaseEnv({ PATH: `${shadowDir()}:${process.env.PATH}` });
 		delete env.WFC_CLAUDE_BIN;
 
 		const r = await fx.runCoreUnder(["--dry-run", "sonnet", "/implement 341"], {
@@ -281,10 +281,28 @@ describe("a launch killed from outside (#5145)", () => {
 		);
 		expect(r.code).toBe(0);
 		expect(r.stderr).toContain(
-			"(claude exited 137; not recorded as launched.)",
+			"REFUSED: /implement 341 — not launching this member.\n  (claude exited 137; not recorded as launched.)",
 		);
 		expect(r.stderr).not.toContain("did not return within");
 		expect(launchArgv()).toContain("/wayfinder 1114");
+	});
+});
+
+describe("a launch the launcher refuses (#5918)", () => {
+	it("carries the launcher's own line under the member's REFUSED header", async () => {
+		stubClaude({});
+		const refusing = path.join(fx.dir, "refusing-claude");
+		fs.writeFileSync(
+			refusing,
+			`#!/bin/bash\n[[ " $* " == *" --bg "* ]] && { echo "Workspace not trusted."; exit 1; }\nexec ${shellQuote(stubPath())} "$@"\n`,
+			{ mode: 0o755 },
+		);
+		const r = await runCore(["opus", "/implement 341"], {
+			WFC_CLAUDE_BIN: refusing,
+		});
+		expect(r.stderr).toContain(
+			"REFUSED: /implement 341 — not launching this member.\n  Workspace not trusted.\n  (claude exited 1; not recorded as launched.)",
+		);
 	});
 });
 

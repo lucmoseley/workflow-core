@@ -39,8 +39,9 @@
 	"admissionGate": true,
 	"refillPanel": true,
 	"polled": ["scripts/refill-loop.js"],
-	"sessionMeanMb": 587,
-	"sessionSigmaMb": 304,
+	"sessionMeanMb": 670,
+	"sessionSigmaMb": 381,
+	"sessionSkew": 1.57,
 	"retro": { "weeklyCount": 1 },
 	"sensitivePaths": [
 		{

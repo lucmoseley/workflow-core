@@ -6,8 +6,8 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
 import { fakeTreeClassifier } from "./git-tree-fake.js";
-import { runCore, splitCheckout, toolCall } from "./guard-core-testkit";
-import { kitContextFake } from "./kit-context-fake";
+import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
+import { fakeKitContext } from "./kit-context-fake";
 import {
 	buildPassingRegistry,
 	type Call,
@@ -16,7 +16,7 @@ import {
 	type Registry,
 } from "./npm-registry-fake";
 import { readRuleText } from "./rule-text";
-import { treePortsFake } from "./tree-ports-fake";
+import { fakeTreePorts } from "./tree-ports-fake";
 
 const { decide } = require("./npm-install.js") as {
 	decide: (command: string, ctx: object) => { deny: string } | null;
@@ -82,13 +82,13 @@ function harness(reg: Partial<Registry> = {}, over: Over = {}) {
 	const logs: string[] = [];
 	const calls: string[] = [];
 	const full = { ...buildPassingRegistry(NOW), ...reg };
-	const ctx = kitContextFake({
+	const ctx = fakeKitContext({
 		vars: over.vars ?? {},
 		isDir: () => true,
 		treeClass: fakeTreeClassifier({ "/repo": "shared" }),
 		log: (what: string, detail?: string) =>
 			logs.push(detail ? `${what}\t${detail}` : what),
-		tree: () => treePortsFake(treeFiles(over)),
+		tree: () => fakeTreePorts(treeFiles(over)),
 		npmView: (pkg: string): Call => {
 			calls.push(`npm view ${pkg} time.created --json`);
 			return npmViewAnswer(full);
@@ -1319,7 +1319,7 @@ describe("an install from a session in its own worktree (#4242)", () => {
 	const verdict = () =>
 		runCore(
 			"guard-npm-install",
-			toolCall("Bash", { command: "npm install left-pad" }),
+			buildToolCall("Bash", { command: "npm install left-pad" }),
 			{ root: at.main, worktree: at.worktree },
 		).output?.permissionDecision;
 

@@ -149,9 +149,13 @@ describe("lib/windows-memory.js", () => {
 	});
 
 	it("holds a launch while Windows is under its floor, and admits one at it (#4850)", () => {
-		const at = (mb: number): WindowsRead => ({ state: "fresh", mb, ageS: 30 });
-		expect(windowsShortfall(at(749))).toEqual({ mb: 749 });
-		expect(windowsShortfall(at(750))).toBeNull();
+		const buildAt = (mb: number): WindowsRead => ({
+			state: "fresh",
+			mb,
+			ageS: 30,
+		});
+		expect(windowsShortfall(buildAt(749))).toEqual({ mb: 749 });
+		expect(windowsShortfall(buildAt(750))).toBeNull();
 	});
 
 	it("admits a launch at a median day's 1,700 MB free with Windows not paging (#4850)", () => {
@@ -161,17 +165,17 @@ describe("lib/windows-memory.js", () => {
 	});
 
 	it("holds a launch while Windows pages at its line, whatever it has free (#4850)", () => {
-		const paging = (pagesIn: number): WindowsRead => ({
+		const buildPaging = (pagesIn: number): WindowsRead => ({
 			state: "fresh",
 			mb: 2638,
 			ageS: 30,
 			pagesIn,
 		});
-		expect(windowsShortfall(paging(100_000))).toEqual({
+		expect(windowsShortfall(buildPaging(100_000))).toEqual({
 			mb: 2638,
 			pagesIn: 100_000,
 		});
-		expect(windowsShortfall(paging(99_999))).toBeNull();
+		expect(windowsShortfall(buildPaging(99_999))).toBeNull();
 	});
 
 	it("prices the guest free memory Windows cannot back above its floor (#4956)", () => {

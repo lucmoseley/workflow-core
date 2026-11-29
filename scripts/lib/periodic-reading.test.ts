@@ -18,7 +18,7 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-const gate = () => ({
+const buildGate = () => ({
 	stamp: path.join(dir, "stamp"),
 	lock: path.join(dir, "lock"),
 	script: SCRIPT,
@@ -28,26 +28,26 @@ const gate = () => ({
 
 describe("periodicReading's lock", () => {
 	it("takes over a lock naming an ended process, and releases its own", () => {
-		plantDeadLock(gate().lock);
-		expect(periodicReading(gate(), () => "read")).toEqual({
+		plantDeadLock(buildGate().lock);
+		expect(periodicReading(buildGate(), () => "read")).toEqual({
 			ran: true,
 			value: "read",
 		});
-		expect(fs.existsSync(gate().lock)).toBe(false);
+		expect(fs.existsSync(buildGate().lock)).toBe(false);
 	});
 
 	it("refuses a live holder running the script, however old its lock", async () => {
-		await plantLiveLock(gate().lock, SCRIPT);
-		expect(periodicReading(gate(), () => "read")).toEqual({
+		await plantLiveLock(buildGate().lock, SCRIPT);
+		expect(periodicReading(buildGate(), () => "read")).toEqual({
 			ran: false,
 			why: "locked",
 		});
-		expect(fs.existsSync(gate().stamp)).toBe(false);
+		expect(fs.existsSync(buildGate().stamp)).toBe(false);
 	});
 
 	it("takes over a live process that runs another script", async () => {
-		await plantLiveLock(gate().lock, "another-report.js");
-		expect(periodicReading(gate(), () => "read").ran).toBe(true);
+		await plantLiveLock(buildGate().lock, "another-report.js");
+		expect(periodicReading(buildGate(), () => "read").ran).toBe(true);
 	});
 
 	it("reads once a round with two takers at one instant over a stale lock", async () => {

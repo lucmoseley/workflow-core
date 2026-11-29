@@ -8,10 +8,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
 import { defineTemplate, emptyRepoTemplate } from "./git-fixture";
 import {
+	buildToolCall,
 	latchesAt,
 	runCore,
 	splitCheckout,
-	toolCall,
 } from "./guard-core-testkit";
 
 let dir: string;
@@ -80,7 +80,7 @@ interface Options {
 	permissionMode?: string;
 }
 
-const payloadFor = (command: string, opts: Options) => ({
+const buildPayloadFor = (command: string, opts: Options) => ({
 	session_id: "s-dot-read",
 	tool_name: "Bash",
 	tool_input: { command },
@@ -91,10 +91,14 @@ const payloadFor = (command: string, opts: Options) => ({
 });
 
 const emission = (command: string, opts: Options = {}) => {
-	const r = runCore("guard-recursive-dot-read", payloadFor(command, opts), {
-		root: repo,
-		cwd: dir,
-	});
+	const r = runCore(
+		"guard-recursive-dot-read",
+		buildPayloadFor(command, opts),
+		{
+			root: repo,
+			cwd: dir,
+		},
+	);
 	logs.push(...r.logs);
 	return r.output;
 };
@@ -600,7 +604,7 @@ describe("from a linked worktree, the project directory is the session's tree (#
 	});
 
 	const fromWorktree = (command: string) =>
-		runCore("guard-recursive-dot-read", toolCall("Bash", { command }), {
+		runCore("guard-recursive-dot-read", buildToolCall("Bash", { command }), {
 			root: at.main,
 			worktree: at.worktree,
 		});

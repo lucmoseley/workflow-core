@@ -49,7 +49,7 @@ afterEach(() => {
 
 type Result = ReturnType<typeof runInProcess>;
 
-const errorLine = (r: Result) => ({
+const buildErrorLine = (r: Result) => ({
 	status: r.status,
 	stdout: r.stdout,
 	error: /^Error: .*$/m.exec(r.stderr)?.[0],
@@ -139,7 +139,7 @@ const SYNC_ONLY: Row[] = [
 	{
 		behaviour: "reports an escaping throw as node does",
 		args: ["throw"],
-		project: errorLine,
+		project: buildErrorLine,
 	},
 	{
 		behaviour: "hands an uncaught throw to the handler the script registered",
@@ -152,7 +152,7 @@ const SYNC_ONLY: Row[] = [
 	{
 		behaviour: "lets a timer left behind a fatal throw pass",
 		args: ["leak-then-throw"],
-		project: errorLine,
+		project: buildErrorLine,
 	},
 ];
 

@@ -27,7 +27,7 @@ afterEach(() => {
 	fs.rmSync(dir, { recursive: true, force: true });
 });
 
-const runEnv = (env: Record<string, string> = {}) => ({
+const buildRunEnv = (env: Record<string, string> = {}) => ({
 	...process.env,
 	CLAUDE_PROJECT_DIR: dir,
 	HOME: home(),
@@ -42,7 +42,7 @@ const runEnv = (env: Record<string, string> = {}) => ({
 	...env,
 });
 const run = (args: string[], env: Record<string, string> = {}) =>
-	runInProcess(SCRIPT, args, { env: runEnv(env) });
+	runInProcess(SCRIPT, args, { env: buildRunEnv(env) });
 
 const waitForFile = async (file: string) => {
 	for (let i = 0; i < 100 && !fs.existsSync(file); i++) await sleep(100);
@@ -270,7 +270,7 @@ describe("--notify", () => {
 				new Promise((resolve) =>
 					keptSpawn("concurrent")
 						.spawn(process.execPath, [SCRIPT, "--notify"], {
-							env: runEnv(),
+							env: buildRunEnv(),
 						})
 						.on("exit", resolve),
 				),

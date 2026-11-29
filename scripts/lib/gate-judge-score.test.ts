@@ -12,20 +12,20 @@ import {
 const WAIT = "Re-measure once those records hold 500 ticks.";
 const aWait = { sentence: WAIT, on: "data", window: "500 ticks" };
 
-const row = (reading: unknown, fallback: string | null = null) => ({
+const buildRow = (reading: unknown, fallback: string | null = null) => ({
 	key: "k",
 	ms: 7000,
 	fallback,
 	reading,
 });
-const found = row({
+const found = buildRow({
 	waits: [{ ...aWait, basisNamesWindow: false }],
 	bases: [],
 });
-const nothing = row({ waits: [], bases: [] });
-const fellBack = row(null, "the judge did not answer within 55 s");
+const nothing = buildRow({ waits: [], bases: [] });
+const fellBack = buildRow(null, "the judge did not answer within 55 s");
 
-const basisCase = (label: string, basis: string, own = 12) => ({
+const buildBasisCase = (label: string, basis: string, own = 12) => ({
 	id: `${label}-1`,
 	label,
 	kind: "audit-window",
@@ -33,7 +33,7 @@ const basisCase = (label: string, basis: string, own = 12) => ({
 	text: `${WAIT}\n\n**Gate basis:** ${basis}\n`,
 });
 const classed = (basis: string, cls: string) =>
-	row({
+	buildRow({
 		waits: [{ ...aWait, basisNamesWindow: true }],
 		bases: [{ basis, class: cls }],
 	});
@@ -41,7 +41,7 @@ const classed = (basis: string, cls: string) =>
 describe("a stored reply read against its body", () => {
 	it("is nothing where the call fell back or the reply fits no schema", () => {
 		expect(judgeRow(WAIT, null, fellBack)).toBeNull();
-		expect(judgeRow(WAIT, null, row({ waits: "none" }))).toBeNull();
+		expect(judgeRow(WAIT, null, buildRow({ waits: "none" }))).toBeNull();
 	});
 
 	it("keeps a live quote, drops one in a fence, under the code's present checks", () => {
@@ -98,16 +98,16 @@ describe("a case over its runs", () => {
 
 	it("counts a restated basis flagged only for its warrant", () => {
 		const basis = "the ticket asks for 500 ticks.";
-		const c = basisCase("restated", basis);
+		const c = buildBasisCase("restated", basis);
 		expect(scoreCase(c, [classed(basis, "restated")]).flagged).toBe(true);
 		expect(scoreCase(c, [classed(basis, "derived")]).flagged).toBe(false);
 	});
 
 	it("counts a derived basis flagged for any fault the reading raises", () => {
 		const basis = "250 ticks a shift (#7), so 500 ticks is two shifts.";
-		const c = basisCase("derived", basis);
+		const c = buildBasisCase("derived", basis);
 		expect(scoreCase(c, [classed(basis, "derived")]).flagged).toBe(false);
-		const unnamed = row({
+		const unnamed = buildRow({
 			waits: [{ ...aWait, basisNamesWindow: false }],
 			bases: [{ basis, class: "derived" }],
 		});
@@ -115,9 +115,9 @@ describe("a case over its runs", () => {
 	});
 
 	it("groups an inherited basis naming no other issue apart, refused by rule", () => {
-		const sourced = basisCase("inherited", "the 500 ticks #7 ruled on.");
+		const sourced = buildBasisCase("inherited", "the 500 ticks #7 ruled on.");
 		expect(scoreCase(sourced, []).group).toBe("inherited");
-		const own = basisCase("inherited", "the 500 ticks #12 set out with.");
+		const own = buildBasisCase("inherited", "the 500 ticks #12 set out with.");
 		const scored = scoreCase(own, [
 			classed("the 500 ticks #12 set out with.", "inherited"),
 		]);
@@ -137,7 +137,7 @@ describe("a corpus body's two readings side by side", () => {
 		const judged = judgeRow(
 			body,
 			12,
-			row({
+			buildRow({
 				waits: [
 					{ ...aWait, basisNamesWindow: false },
 					{

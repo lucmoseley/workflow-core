@@ -4,12 +4,12 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
 import {
+	buildToolCall,
 	latchesAt,
 	runCore,
 	splitCheckout,
-	toolCall,
 } from "./guard-core-testkit";
-import { kitContextFake } from "./kit-context-fake";
+import { fakeKitContext } from "./kit-context-fake";
 import { readRuleText } from "./rule-text";
 
 type Decision = { deny: string } | { injectRules: string[]; prelude: string };
@@ -17,7 +17,7 @@ const { decide } = require("./issue-body-write.js") as {
 	decide: (command: string, ctx: object) => Decision | null;
 };
 const ports = (over: object = {}) =>
-	kitContextFake({
+	fakeKitContext({
 		fallbackCwd: "/",
 		isDir: (p: string) =>
 			fs.statSync(p, { throwIfNoEntry: false })?.isDirectory() ?? false,
@@ -496,7 +496,7 @@ describe("a session in its own worktree (#4242)", () => {
 	it("refuses the raw body write as from the main checkout, latching nothing", () => {
 		const out = runCore(
 			"guard-issue-body",
-			toolCall("Bash", { command: 'gh issue edit 132 --body "x"' }),
+			buildToolCall("Bash", { command: 'gh issue edit 132 --body "x"' }),
 			{ root: at.main, worktree: at.worktree },
 		).output;
 		expect(out?.permissionDecision).toBe("deny");

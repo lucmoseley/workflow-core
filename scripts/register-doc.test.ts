@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { arbiterCli, freshSandbox, live } from "./lib/arbiter-testkit";
+import { buildArbiterCli, freshSandbox, live } from "./lib/arbiter-testkit";
 import { coreFile } from "./lib/core-path-testkit";
 import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.js";
@@ -956,7 +956,7 @@ describe("register-doc", () => {
 			);
 			live(sb, "register-holder");
 			expect(
-				arbiterCli(sb).cli(["claim", subject, "register-holder"]).status,
+				buildArbiterCli(sb).cli(["claim", subject, "register-holder"]).status,
 			).toBe(0);
 
 			const r = runInProcess(

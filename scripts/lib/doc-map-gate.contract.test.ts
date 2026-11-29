@@ -35,8 +35,8 @@ interface RealScene {
 	scene: GateScene;
 }
 
-const check = (status: number, report: string) => ({ status, report });
-const faults = (status: number, stdout: string, stderr = "") => ({
+const buildCheck = (status: number, report: string) => ({ status, report });
+const buildFaults = (status: number, stdout: string, stderr = "") => ({
 	status,
 	stdout,
 	stderr,
@@ -45,7 +45,7 @@ const faults = (status: number, stdout: string, stderr = "") => ({
 function stubCheckers(root: string, scene: GateScene) {
 	const scripts = path.join(root, "scripts");
 	fs.mkdirSync(scripts, { recursive: true });
-	const run = scene.check ?? check(0, "");
+	const run = scene.check ?? buildCheck(0, "");
 	fs.writeFileSync(
 		path.join(scripts, "check-doc-map.js"),
 		`const fs = require("node:fs");
@@ -56,7 +56,7 @@ process.stdout.write(${JSON.stringify(run.report)});
 process.exit(${run.status});
 `,
 	);
-	const nf = scene.newFaults ?? faults(1, "dead: docs/new-fault.md\n");
+	const nf = scene.newFaults ?? buildFaults(1, "dead: docs/new-fault.md\n");
 	fs.writeFileSync(
 		path.join(scripts, "checker-new-faults.js"),
 		`process.stdout.write(${JSON.stringify(nf.stdout)});
@@ -116,7 +116,7 @@ const SCENES: Record<string, RealScene> = {
 			fs.writeFileSync(path.join(root, "docs", "note.md"), "edited\n");
 			git("add", "--", "docs/note.md");
 		},
-		scene: { check: check(0, "OK: doc map covers everything\n") },
+		scene: { check: buildCheck(0, "OK: doc map covers everything\n") },
 	},
 	"passes on inheritance, comparing against HEAD's baseline": {
 		arrange: (git, root) => {
@@ -124,8 +124,8 @@ const SCENES: Record<string, RealScene> = {
 			git("add", "--", "docs/note.md");
 		},
 		scene: {
-			check: check(1, "FAIL: dead entry\n"),
-			newFaults: faults(0, ""),
+			check: buildCheck(1, "FAIL: dead entry\n"),
+			newFaults: buildFaults(0, ""),
 		},
 	},
 	"refuses an added fault, replaying the comparison's stderr as diagnostics": {
@@ -134,8 +134,8 @@ const SCENES: Record<string, RealScene> = {
 			git("add", "--", "docs/note.md");
 		},
 		scene: {
-			check: check(1, "FAIL: dead entry\n"),
-			newFaults: faults(1, "dead: docs/x.md\n", "a warning\n"),
+			check: buildCheck(1, "FAIL: dead entry\n"),
+			newFaults: buildFaults(1, "dead: docs/x.md\n", "a warning\n"),
 		},
 	},
 	"flags a map that differs from HEAD as dirty to the staged runs": {
@@ -143,7 +143,7 @@ const SCENES: Record<string, RealScene> = {
 			fs.writeFileSync(path.join(root, MAP), "map, mid-edit\n");
 			git("add", "--", MAP);
 		},
-		scene: { mapDiffStatus: 1, check: check(1, "FAIL\n") },
+		scene: { mapDiffStatus: 1, check: buildCheck(1, "FAIL\n") },
 	},
 	"refuses with no baseline when HEAD's tree lacks the map": {
 		arrange: (git) => {
@@ -154,12 +154,16 @@ const SCENES: Record<string, RealScene> = {
 		scene: {
 			headHoldsMap: false,
 			mapDiffStatus: 1,
-			check: check(1, "FAIL\n"),
+			check: buildCheck(1, "FAIL\n"),
 		},
 	},
 	"refuses with no baseline when HEAD is unborn": {
 		arrange: (git) => git("update-ref", "-d", "HEAD"),
-		scene: { headUnborn: true, mapDiffStatus: 128, check: check(1, "FAIL\n") },
+		scene: {
+			headUnborn: true,
+			mapDiffStatus: 128,
+			check: buildCheck(1, "FAIL\n"),
+		},
 	},
 	"refuses a staged deletion of the map before any check": {
 		arrange: (git) => git("rm", "-q", "--cached", "--", MAP),
@@ -186,7 +190,7 @@ const SCENES: Record<string, RealScene> = {
 			git("add", "--", "docs/note.md");
 		},
 		scene: {
-			check: check(
+			check: buildCheck(
 				0,
 				"1 doc-map register entr(ies) name a file present on disk but not yet tracked by git:\n  docs/fresh.md\n\nCommit the file, or drop the entry.\n",
 			),

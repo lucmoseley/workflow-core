@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { TreePorts } from "./guard-host-ports.js";
 import { PY_COLLECTED_TEST } from "./test-kind";
-import { treePortsFake } from "./tree-ports-fake";
+import { fakeTreePorts } from "./tree-ports-fake";
 
 const { parseCommand, walkCommands } = require("./shell-parse.js") as {
 	parseCommand: (c: string) => { spans: string[] };
@@ -56,7 +56,7 @@ const scripts: Record<string, string> = {
 const ports = {
 	runners: () => ["scripts/build-site.js"],
 	isWrapperScript: buildIsWrapperScript(
-		() => treePortsFake({ "package.json": JSON.stringify({ scripts }) }),
+		() => fakeTreePorts({ "package.json": JSON.stringify({ scripts }) }),
 		() => undefined,
 	),
 };
@@ -264,7 +264,7 @@ describe("buildIsWrapperScript (#4276)", () => {
 	const reader = (pkg?: string | Error) => {
 		const logs: string[] = [];
 		const tree = vi.fn(() =>
-			treePortsFake(pkg === undefined ? {} : { "package.json": pkg }),
+			fakeTreePorts(pkg === undefined ? {} : { "package.json": pkg }),
 		);
 		return { logs, tree, is: buildIsWrapperScript(tree, (w) => logs.push(w)) };
 	};

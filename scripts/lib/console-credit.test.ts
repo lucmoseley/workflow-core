@@ -146,14 +146,14 @@ describe("isConsoleReadDue", () => {
 		lastAttemptAt: null,
 		runningReadAt: null,
 	};
-	const seat = (over: object = {}) =>
+	const buildSeat = (over: object = {}) =>
 		({
 			seat: "/h/.claude3",
 			weekFull: false,
 			sessionFull: false,
 			...over,
 		}) as Parameters<typeof isConsoleReadDue>[2][number];
-	const due = (over: object, plan = [seat()]) =>
+	const due = (over: object, plan = [buildSeat()]) =>
 		isConsoleReadDue(key, { ...idle, ...over }, plan, Now);
 
 	it("holds off on a key out of use with credit left", () => {
@@ -173,11 +173,13 @@ describe("isConsoleReadDue", () => {
 		["weekly-full", { weekFull: true }],
 		["5-hour-full", { sessionFull: true }],
 	])("holds off while the key's own plan seat is %s", (_, over) => {
-		expect(due({ running: 1 }, [seat(over)])).toBe(false);
+		expect(due({ running: 1 }, [buildSeat(over)])).toBe(false);
 	});
 
 	it("holds off where the key's plan seat is not read", () => {
-		expect(due({ running: 1 }, [seat({ seat: "/h/.claude2" })])).toBe(false);
+		expect(due({ running: 1 }, [buildSeat({ seat: "/h/.claude2" })])).toBe(
+			false,
+		);
 	});
 
 	it("reads at most once in 24 hours", () => {
@@ -189,7 +191,7 @@ describe("isConsoleReadDue", () => {
 describe("read-console-credit.js", () => {
 	let tmp: string;
 	let planDir: string;
-	const seat = () => ({
+	const buildSeat = () => ({
 		dir: planDir,
 		kind: "overflow" as const,
 		keyVar: "WFC_TEST_KEY",
@@ -236,7 +238,7 @@ describe("read-console-credit.js", () => {
 		});
 		expect(code).toBe(0);
 		expect(seen).toEqual([planDir]);
-		const log = readConsoleLog(seat());
+		const log = readConsoleLog(buildSeat());
 		expect(log.reading?.credits).toEqual([ROW]);
 		expect(log.failure).toBeNull();
 	});
@@ -254,9 +256,9 @@ describe("read-console-credit.js", () => {
 		],
 	])("keeps the last reading through %s, and says why", (_, runChild, says) => {
 		main(["WFC_TEST_KEY"], { runChild: succeeded(report(PAGE)) });
-		const held = readConsoleLog(seat()).reading;
+		const held = readConsoleLog(buildSeat()).reading;
 		expect(main(["WFC_TEST_KEY"], { runChild })).toBe(1);
-		const log = readConsoleLog(seat());
+		const log = readConsoleLog(buildSeat());
 		expect(log.reading).toEqual(held);
 		expect(log.failure).toContain(says);
 	});
@@ -266,7 +268,7 @@ describe("read-console-credit.js", () => {
 			runChild: () => ({ status: 1, stdout: "", stderr: "no" }),
 		});
 		main(["WFC_TEST_KEY"], { runChild: succeeded(report(PAGE)) });
-		expect(readConsoleLog(seat()).failure).toBeNull();
+		expect(readConsoleLog(buildSeat()).failure).toBeNull();
 	});
 
 	it("skips a log row that holds no valid reading", () => {
@@ -275,7 +277,7 @@ describe("read-console-credit.js", () => {
 			logFile(),
 			`${JSON.stringify({ at: 1, credits: [{ remainingUsd: "lots" }] })}\n`,
 		);
-		expect(readConsoleLog(seat()).reading?.credits).toEqual([ROW]);
+		expect(readConsoleLog(buildSeat()).reading?.credits).toEqual([ROW]);
 	});
 
 	it("takes a started row as an attempt, not a reading", () => {
@@ -284,7 +286,7 @@ describe("read-console-credit.js", () => {
 			logFile(),
 			`${JSON.stringify({ at: 5, started: true })}\n`,
 		);
-		expect(readConsoleLog(seat())).toEqual({
+		expect(readConsoleLog(buildSeat())).toEqual({
 			reading: null,
 			lastAttemptAt: 5,
 			failure: null,
@@ -322,7 +324,7 @@ describe("read-console-credit.js", () => {
 		]);
 		vi.stubEnv("WFC_CLAUDE_BIN", claude);
 		vi.stubEnv("WFC_DISPATCH_ROOT", root);
-		const budget = seatBudget(seat(), root);
+		const budget = seatBudget(buildSeat(), root);
 		vi.unstubAllEnvs();
 		expect(budget).toMatchObject({
 			creditUsd: 170.02,
@@ -345,6 +347,8 @@ describe("read-console-credit.js", () => {
 		);
 		expect(r.status).toBe(1);
 		expect(r.stderr).toContain("Chrome child failed");
-		expect(readConsoleLog(seat()).failure).toContain("Chrome child failed");
+		expect(readConsoleLog(buildSeat()).failure).toContain(
+			"Chrome child failed",
+		);
 	});
 });

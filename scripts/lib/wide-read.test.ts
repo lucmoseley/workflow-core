@@ -7,12 +7,12 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
 import {
+	buildToolCall,
 	latchesAt,
 	runCore,
 	splitCheckout,
-	toolCall,
 } from "./guard-core-testkit";
-import { kitContextFake } from "./kit-context-fake";
+import { fakeKitContext } from "./kit-context-fake";
 import { MARKERS_REL } from "./marker-root.js";
 import { decide } from "./wide-read.js";
 import { buildHostPorts } from "./wide-read-host.js";
@@ -62,7 +62,7 @@ function run(
 	command: string,
 	env: Record<string, string | undefined> = {},
 ): Verdict {
-	const ctx = kitContextFake({
+	const ctx = fakeKitContext({
 		input: { command },
 		cwd: repo,
 		fallbackCwd: repo,
@@ -552,7 +552,7 @@ describe("the cases a mutant must not survive (#2791)", () => {
 		const said: string[] = [];
 		const d = decide(
 			path.join(repo, "big.md"),
-			kitContextFake({
+			fakeKitContext({
 				tool: "Read",
 				input: { file_path: path.join(repo, "big.md") },
 				fallbackCwd: repo,
@@ -640,11 +640,15 @@ describe("from a linked worktree, the file read is the worktree's (#4242)", () =
 	});
 
 	const catFromWorktree = () =>
-		runCore("guard-wide-read", toolCall("Bash", { command: "cat big.txt" }), {
-			root: at.main,
-			worktree: at.worktree,
-			env: envWith({}),
-		}).output;
+		runCore(
+			"guard-wide-read",
+			buildToolCall("Bash", { command: "cat big.txt" }),
+			{
+				root: at.main,
+				worktree: at.worktree,
+				env: envWith({}),
+			},
+		).output;
 	const big = "x".repeat(WIDE_BYTES * 2);
 
 	it("warns on the worktree's wide file, read from the hook's own directory", () => {
@@ -658,7 +662,7 @@ describe("from a linked worktree, the file read is the worktree's (#4242)", () =
 		fs.writeFileSync(file, big);
 		const out = runCore(
 			"guard-wide-read",
-			toolCall("Read", { file_path: file }),
+			buildToolCall("Read", { file_path: file }),
 			{
 				root: at.main,
 				worktree: at.worktree,
@@ -674,7 +678,7 @@ describe("from a linked worktree, the file read is the worktree's (#4242)", () =
 		const file = path.join(at.worktree, "big.txt");
 		fs.writeFileSync(file, big);
 		const read = () =>
-			runCore("guard-wide-read", toolCall("Read", { file_path: file }), {
+			runCore("guard-wide-read", buildToolCall("Read", { file_path: file }), {
 				root: at.main,
 				worktree: at.worktree,
 				env: envWith({}),

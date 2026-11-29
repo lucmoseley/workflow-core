@@ -128,7 +128,7 @@ describe("fileSpend", () => {
 
 	it("prices each cache write at its own TTL, the max of each across a requestId's records", () => {
 		const file = path.join(dir, "s.jsonl");
-		const split = (m5: number, h1: number) => ({
+		const buildSplit = (m5: number, h1: number) => ({
 			cache_creation_input_tokens: m5 + h1,
 			cache_creation: {
 				ephemeral_5m_input_tokens: m5,
@@ -138,8 +138,8 @@ describe("fileSpend", () => {
 		fs.writeFileSync(
 			file,
 			[
-				turn("r1", "claude-opus-5-5", split(0, 500_000)),
-				turn("r1", "claude-opus-5-5", split(1_000_000, 1_000_000)),
+				turn("r1", "claude-opus-5-5", buildSplit(0, 500_000)),
+				turn("r1", "claude-opus-5-5", buildSplit(1_000_000, 1_000_000)),
 			].join("\n"),
 		);
 		expect(fileSpend(file).usd).toBeCloseTo(13, 6);

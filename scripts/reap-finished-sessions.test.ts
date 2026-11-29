@@ -67,7 +67,7 @@ interface Agent {
 	tempo?: string;
 }
 
-function agent(over: Partial<Agent> = {}): Agent {
+function buildAgent(over: Partial<Agent> = {}): Agent {
 	return {
 		sessionId: "aaaa-1",
 		id: "aaaa",
@@ -101,7 +101,7 @@ function reapWith(over: ReapOverrides = {}) {
 	const records: WrittenRecord[] = [];
 	const verdict = reap({
 		argv: [],
-		listed: { faults: [], seats: ["/s"], agents: [agent()] },
+		listed: { faults: [], seats: ["/s"], agents: [buildAgent()] },
 		claims: { held: new Map<string, string[]>() },
 		self: "the-running-session",
 		now: NOW,
@@ -294,7 +294,7 @@ describe("the claim store, as the run reads it", () => {
 
 	function runWith(holders: string[]) {
 		const listing = holders.map((h) =>
-			agent({ sessionId: h, id: h.replace("-", ""), name: h }),
+			buildAgent({ sessionId: h, id: h.replace("-", ""), name: h }),
 		);
 		const res = runReaper(
 			sandbox,
@@ -387,25 +387,25 @@ describe("gate 1: finished", () => {
 			.gate;
 
 	it("accepts a background session the oracle calls done, whatever its status", () => {
-		expect(gateOf(agent())).toBeNull();
+		expect(gateOf(buildAgent())).toBeNull();
 		// A registry `status: "shell"` emits `done` and `busy` together (mantahostels#768; https://github.com/lucmoseley/workflow-core-tracker/blob/0a69e0d4be03/docs/research/session-state-status-skew.md).
-		expect(gateOf(agent({ status: "busy" }))).toBeNull();
+		expect(gateOf(buildAgent({ status: "busy" }))).toBeNull();
 	});
 
 	it("refuses a working session whatever its status, recording the finished gate", () => {
-		expect(gateOf(agent({ state: "working", status: "busy" }))).toBe(
+		expect(gateOf(buildAgent({ state: "working", status: "busy" }))).toBe(
 			"finished",
 		);
-		expect(gateOf(agent({ state: "working" }))).toBe("finished");
+		expect(gateOf(buildAgent({ state: "working" }))).toBe("finished");
 	});
 
 	it("refuses a done session whose tempo is active", () => {
-		expect(gateOf(agent({ tempo: "active" }))).toBe("finished");
-		expect(gateOf(agent({ tempo: "idle" }))).toBeNull();
+		expect(gateOf(buildAgent({ tempo: "active" }))).toBe("finished");
+		expect(gateOf(buildAgent({ tempo: "idle" }))).toBeNull();
 	});
 
 	it("refuses an interactive record, which carries neither field", () => {
-		expect(gateOf(agent({ kind: "interactive" }))).toBe("finished");
+		expect(gateOf(buildAgent({ kind: "interactive" }))).toBe("finished");
 		expect(
 			gateOf({
 				sessionId: "i-1",
@@ -423,7 +423,7 @@ describe("a headless overflow run (#2608)", () => {
 				listed: {
 					faults: [],
 					seats: ["/s"],
-					agents: [agent({ kind: "headless", state })],
+					agents: [buildAgent({ kind: "headless", state })],
 				},
 			});
 			expect(h.stopped).toEqual([]);
@@ -439,14 +439,14 @@ describe("plan", () => {
 	});
 
 	it("reaps a finished session the oracle also calls busy", () => {
-		const p = run({ agents: [agent({ status: "busy" })] });
+		const p = run({ agents: [buildAgent({ status: "busy" })] });
 		expect(ids(p.reap)).toEqual(["aaaa-1"]);
 		expect(p.kept).toEqual([]);
 	});
 
 	it("never considers a session that is still working", () => {
 		const p = run({
-			agents: [agent({ state: "working", status: "busy" })],
+			agents: [buildAgent({ state: "working", status: "busy" })],
 		});
 		expect(p.reap).toEqual([]);
 		expect(p.kept).toEqual([]);
@@ -513,7 +513,7 @@ describe("plan", () => {
 		const agents: Agent[] = [];
 		const state: Record<string, number> = {};
 		for (let i = 0; i < CAP + 5; i++) {
-			agents.push(agent({ sessionId: `s-${i}`, id: `s${i}` }));
+			agents.push(buildAgent({ sessionId: `s-${i}`, id: `s${i}` }));
 			state[`s-${i}`] = NOW - 1;
 		}
 		const p = run({ agents, state });
@@ -523,10 +523,10 @@ describe("plan", () => {
 
 	it("sorts each finished session into exactly one of reap or kept", () => {
 		const agents = [
-			agent({ sessionId: "reapable" }),
-			agent({ sessionId: "mine" }),
-			agent({ sessionId: "claimed" }),
-			agent({ sessionId: "busy", state: "working", status: "busy" }),
+			buildAgent({ sessionId: "reapable" }),
+			buildAgent({ sessionId: "mine" }),
+			buildAgent({ sessionId: "claimed" }),
+			buildAgent({ sessionId: "busy", state: "working", status: "busy" }),
 		];
 		const state = Object.fromEntries(agents.map((a) => [a.sessionId, NOW - 1]));
 		const p = run({
@@ -543,7 +543,7 @@ describe("plan", () => {
 describe("reap — the degradation paths", () => {
 	const darkSeat = {
 		listed: {
-			agents: [agent()],
+			agents: [buildAgent()],
 			faults: ["/s/sessions would not read (EACCES)"],
 			seats: ["/t"],
 		},
@@ -607,7 +607,7 @@ describe("reap — the degradation paths", () => {
 			listed: {
 				faults: [],
 				seats: ["/s"],
-				agents: [agent({ state: "working", status: "busy" })],
+				agents: [buildAgent({ state: "working", status: "busy" })],
 			},
 		});
 		expect(h.stopped).toEqual([]);
@@ -693,17 +693,17 @@ describe("reap — the degradation paths", () => {
 		});
 	});
 
-	const timedOut = () => ({ ok: false, why: "ETIMEDOUT", timedOut: true });
+	const buildTimedOut = () => ({ ok: false, why: "ETIMEDOUT", timedOut: true });
 
 	it("records no failure for a stop that timed out, so the next run retries it", () => {
-		const h = reapWith({ stop: timedOut });
+		const h = reapWith({ stop: buildTimedOut });
 		expect(h.saved[0]["aaaa-1"]).toBe(NOW - 1);
 		expect(h.out).toContain("reap: could not stop aaaa (ETIMEDOUT)");
 	});
 
 	it("does not hold back a session whose earlier refusal has expired and whose stop now times out", () => {
 		const h = reapWith({
-			stop: timedOut,
+			stop: buildTimedOut,
 			state: { "aaaa-1": { since: NOW - 1, failures: 2, retryAt: NOW - 1 } },
 		});
 		expect(h.saved[0]["aaaa-1"]).toBe(NOW - 1);
@@ -794,7 +794,7 @@ describe("reap — the degradation paths", () => {
 		const listed = {
 			faults: [],
 			seats: ["/s"],
-			agents: [agent({ id: undefined })],
+			agents: [buildAgent({ id: undefined })],
 		};
 		expect(reapWith({ listed }).stopped).toEqual([]);
 		expect(reapWith({ listed, argv: ["--dry-run"] }).out).toContain(
@@ -813,12 +813,12 @@ describe("reap — the degradation paths", () => {
 		expect(h.saved[0]["aaaa-1"]).toBe(NOW);
 	});
 
-	const holding = (paths: string[]) => ({
+	const buildHolding = (paths: string[]) => ({
 		claims: { held: new Map([["aaaa-1", paths]]) },
 	});
 
 	it("names the file claims a stop has just left stale", () => {
-		const h = reapWith(holding(["scripts/x.js"]));
+		const h = reapWith(buildHolding(["scripts/x.js"]));
 		expect(h.out).toContain(
 			"it held 1 file claim(s), now stale and breakable by the next session to claim them: scripts/x.js",
 		);
@@ -826,14 +826,17 @@ describe("reap — the degradation paths", () => {
 
 	it("marks a claimed file that carries uncommitted work", () => {
 		const h = reapWith({
-			...holding(["scripts/x.js", "docs/y.md"]),
+			...buildHolding(["scripts/x.js", "docs/y.md"]),
 			isDirty: (f: string) => f === "docs/y.md",
 		});
 		expect(h.out).toContain("scripts/x.js, docs/y.md (DIRTY)");
 	});
 
 	it("marks nothing where git could not say whether the file is clean", () => {
-		const h = reapWith({ ...holding(["scripts/x.js"]), isDirty: () => null });
+		const h = reapWith({
+			...buildHolding(["scripts/x.js"]),
+			isDirty: () => null,
+		});
 		expect(h.out).toContain(": scripts/x.js");
 		expect(h.out).not.toContain("DIRTY");
 	});
@@ -854,14 +857,17 @@ describe("reap — the degradation paths", () => {
 	});
 
 	it("names the claims a --dry-run would leave stale, without stopping", () => {
-		const h = reapWith({ ...holding(["scripts/x.js"]), argv: ["--dry-run"] });
+		const h = reapWith({
+			...buildHolding(["scripts/x.js"]),
+			argv: ["--dry-run"],
+		});
 		expect(h.stopped).toEqual([]);
 		expect(h.out).toContain("it held 1 file claim(s)");
 	});
 
 	it("says nothing about claims for a session it could not stop", () => {
 		const h = reapWith({
-			...holding(["scripts/x.js"]),
+			...buildHolding(["scripts/x.js"]),
 			stop: () => ({ ok: false, why: "exit 1" }),
 		});
 		expect(h.out).not.toContain("file claim(s)");
@@ -881,7 +887,7 @@ describe("the state file — an unwritable config dir", () => {
 		fs.writeFileSync(blocked, "");
 		const res = runReaper(
 			tmp,
-			registered(tmp, [agent()]),
+			registered(tmp, [buildAgent()]),
 			["--dry-run", "--json"],
 			{
 				env: { CLAUDE_CONFIG_DIR: blocked },
@@ -892,7 +898,7 @@ describe("the state file — an unwritable config dir", () => {
 	});
 
 	it("writes the state where it can", () => {
-		const res = runReaper(tmp, registered(tmp, [agent()]), [
+		const res = runReaper(tmp, registered(tmp, [buildAgent()]), [
 			"--dry-run",
 			"--json",
 		]);
@@ -928,7 +934,7 @@ describe("the SessionStart wiring: the run's own session is not yet registered",
 		return argv ? out : JSON.parse(out);
 	}
 
-	const finished = agent({ sessionId: "other-1", id: "other" });
+	const finished = buildAgent({ sessionId: "other-1", id: "other" });
 
 	it("reaps a due session even though the listing omits this very session", () => {
 		const r = runScript([finished]);
@@ -1101,7 +1107,7 @@ describe("the finish clock, as the run reads it off disk", () => {
 	}
 
 	function reaped() {
-		const res = runReaper(sandbox, registered(sandbox, [agent()]), [
+		const res = runReaper(sandbox, registered(sandbox, [buildAgent()]), [
 			"--dry-run",
 			"--json",
 		]);
@@ -1112,7 +1118,7 @@ describe("the finish clock, as the run reads it off disk", () => {
 	}
 
 	function heldUnreadable() {
-		const res = runReaper(sandbox, registered(sandbox, [agent()]), [
+		const res = runReaper(sandbox, registered(sandbox, [buildAgent()]), [
 			"--dry-run",
 			"--json",
 		]);
@@ -1176,7 +1182,7 @@ describe("the finish clock, as the run reads it off disk", () => {
 				.map((r) => JSON.stringify(r))
 				.join("\n")}\n`,
 		);
-		const res = runReaper(sandbox, registered(sandbox, [agent()]), [
+		const res = runReaper(sandbox, registered(sandbox, [buildAgent()]), [
 			"--dry-run",
 			"--json",
 		]);
@@ -1239,7 +1245,11 @@ describe("the finish clock, as the run reads it off disk", () => {
 			fs.utimesSync(t, ago, ago);
 		};
 		const judged = (argv: string[] = ["--dry-run", "--json"]) =>
-			runReaper(sandbox, registered(sandbox, [agent({ tempo: "idle" })]), argv);
+			runReaper(
+				sandbox,
+				registered(sandbox, [buildAgent({ tempo: "idle" })]),
+				argv,
+			);
 
 		it("keeps it, and the report names the launch", () => {
 			waitingOn();
@@ -1299,11 +1309,11 @@ describe("plan — holding a job whose turn has not visibly ended", () => {
 	});
 
 	it("reaps it fifteen minutes after its last turn row", () => {
-		const at = (ago: number) => ({ ended: false, at: NOW - ago });
-		const held = withTurn(at(15 * Min - 1000), 0).kept[0];
+		const buildAt = (ago: number) => ({ ended: false, at: NOW - ago });
+		const held = withTurn(buildAt(15 * Min - 1000), 0).kept[0];
 		expect([held.gate, held.clock]).toEqual(["turn", "turn-row"]);
 		expect(held.why).toMatch(/last turn row 899s ago/);
-		expect(ids(withTurn(at(15 * Min), 0).reap)).toEqual(["aaaa-1"]);
+		expect(ids(withTurn(buildAt(15 * Min), 0).reap)).toEqual(["aaaa-1"]);
 	});
 
 	it("times a turn row with no timestamp off the finish clock", () => {
@@ -1422,7 +1432,7 @@ describe("the SessionStart wiring: one sighting is enough", () => {
 	});
 	afterEach(() => fs.rmSync(sandbox, { recursive: true, force: true }));
 
-	const finished = agent({
+	const finished = buildAgent({
 		sessionId: "burst-1",
 		id: "burst",
 		name: "a session from the burst",
@@ -1483,7 +1493,7 @@ describe("the SessionStart wiring: a claim does not keep a session", () => {
 		fs.rmSync(project, { recursive: true, force: true });
 	});
 
-	const finished = agent({
+	const finished = buildAgent({
 		sessionId: "holder-1",
 		id: "holder",
 		name: "a finished session sitting on a file",
@@ -1539,7 +1549,7 @@ describe("the SessionStart wiring: a claim does not keep a session", () => {
 });
 
 describe("a stop that failed is not retried at every session start", () => {
-	const failed = (over: Partial<Extract<StateRow, object>> = {}) => ({
+	const buildFailed = (over: Partial<Extract<StateRow, object>> = {}) => ({
 		"aaaa-1": {
 			since: NOW - 1,
 			failures: 1,
@@ -1550,25 +1560,25 @@ describe("a stop that failed is not retried at every session start", () => {
 	});
 
 	it("holds back a session whose stop failed, inside its retry window", () => {
-		const p = run({ state: failed() });
+		const p = run({ state: buildFailed() });
 		expect(p.reap).toEqual([]);
 		expect(p.kept[0].heldBack).toBe(true);
 	});
 
 	it("says how often the stop failed and what the daemon answered", () => {
-		const p = run({ state: failed() });
+		const p = run({ state: buildFailed() });
 		expect(p.kept[0].why).toContain("`claude stop` has failed 1 time(s)");
 		expect(p.kept[0].why).toContain("No job matching 'aaaa'.");
 		expect(p.kept[0].why).toContain("not retried for another 30 minute(s)");
 	});
 
 	it("retries once the retry window has run out", () => {
-		const p = run({ state: failed({ retryAt: NOW - 1 }) });
+		const p = run({ state: buildFailed({ retryAt: NOW - 1 }) });
 		expect(ids(p.reap)).toEqual(["aaaa-1"]);
 	});
 
 	it("retries at the very instant the window expires", () => {
-		const p = run({ state: failed({ retryAt: NOW }) });
+		const p = run({ state: buildFailed({ retryAt: NOW }) });
 		expect(ids(p.reap)).toEqual(["aaaa-1"]);
 	});
 
@@ -1576,7 +1586,7 @@ describe("a stop that failed is not retried at every session start", () => {
 		const agents: Agent[] = [];
 		const state: Record<string, StateRow> = {};
 		for (let i = 0; i < CAP + 2; i++) {
-			agents.push(agent({ sessionId: `s-${i}`, id: `s${i}` }));
+			agents.push(buildAgent({ sessionId: `s-${i}`, id: `s${i}` }));
 			state[`s-${i}`] = NOW - 1;
 		}
 		for (const g of ["s-0", "s-1"])
@@ -1587,14 +1597,14 @@ describe("a stop that failed is not retried at every session start", () => {
 	});
 
 	it("holds the session back rather than reaping it", () => {
-		const p = run({ state: failed() });
+		const p = run({ state: buildFailed() });
 		expect(p.reap).toEqual([]);
 		expect(p.kept[0].heldBack).toBe(true);
 	});
 
 	it("carries the failure record forward untouched while it is held back", () => {
-		const p = run({ state: failed() });
-		expect(p.nextState["aaaa-1"]).toEqual(failed()["aaaa-1"]);
+		const p = run({ state: buildFailed() });
+		expect(p.nextState["aaaa-1"]).toEqual(buildFailed()["aaaa-1"]);
 	});
 
 	it("leaves a session that has never failed on the bare stamp it always had", () => {
@@ -1670,7 +1680,7 @@ describe("the retry window — it doubles, then stops doubling", () => {
 		const row = saved[0]["aaaa-1"] as Extract<StateRow, object>;
 		return row.retryAt - NOW;
 	}
-	const failedBefore = (failures: number) => ({
+	const buildFailedBefore = (failures: number) => ({
 		since: NOW - 1,
 		failures,
 		retryAt: NOW,
@@ -1681,8 +1691,8 @@ describe("the retry window — it doubles, then stops doubling", () => {
 	});
 
 	it("doubles with each consecutive failure", () => {
-		expect(windowAfter(failedBefore(1))).toBe(2 * HOUR);
-		expect(windowAfter(failedBefore(2))).toBe(4 * HOUR);
+		expect(windowAfter(buildFailedBefore(1))).toBe(2 * HOUR);
+		expect(windowAfter(buildFailedBefore(2))).toBe(4 * HOUR);
 	});
 
 	it("treats a nonsensical zeroth failure as the first, not half a window", () => {
@@ -1692,7 +1702,7 @@ describe("the retry window — it doubles, then stops doubling", () => {
 	});
 
 	it("caps at a day, however many times it has failed", () => {
-		expect(windowAfter(failedBefore(98))).toBe(DAY);
+		expect(windowAfter(buildFailedBefore(98))).toBe(DAY);
 	});
 });
 
@@ -1834,7 +1844,7 @@ describe("the run record — what a run that took nothing leaves behind (mantaho
 			listed: {
 				faults: [],
 				seats: ["/s"],
-				agents: [agent({ state: "working", status: "busy" })],
+				agents: [buildAgent({ state: "working", status: "busy" })],
 			},
 		});
 		expect(h.out).toBe("");
@@ -1852,7 +1862,7 @@ describe("the run record — what a run that took nothing leaves behind (mantaho
 				listed: {
 					faults: [],
 					seats: ["/s"],
-					agents: [agent({ state: "working", status: "busy" })],
+					agents: [buildAgent({ state: "working", status: "busy" })],
 				},
 			}).records,
 		);
@@ -1866,14 +1876,14 @@ describe("the run record — what a run that took nothing leaves behind (mantaho
 				faults: [],
 				seats: ["/s"],
 				agents: [
-					agent({
+					buildAgent({
 						sessionId: "w-1",
 						id: "w",
 						state: "working",
 						status: "busy",
 					}),
-					agent({ sessionId: "the-running-session", id: "me" }),
-					agent({ sessionId: "n-1", id: undefined }),
+					buildAgent({ sessionId: "the-running-session", id: "me" }),
+					buildAgent({ sessionId: "n-1", id: undefined }),
 				],
 			},
 			state: {},
@@ -1937,7 +1947,7 @@ describe("a previous run that never finished (mantahostels#1920)", () => {
 			listed: {
 				faults: [],
 				seats: ["/s"],
-				agents: [agent({ state: "working", status: "busy" })],
+				agents: [buildAgent({ state: "working", status: "busy" })],
 			},
 		}).out;
 		expect(out).toContain("never finished");
@@ -2015,7 +2025,7 @@ describe("the run record on disk (mantahostels#1920)", () => {
 	function runOnce(argv: string[]) {
 		const res = runReaper(
 			sandbox,
-			registered(sandbox, [agent({ state: "working", status: "busy" })]),
+			registered(sandbox, [buildAgent({ state: "working", status: "busy" })]),
 			argv,
 		);
 		expect(res.status, "reap-finished-sessions.js must exit 0").toBe(0);
@@ -2154,7 +2164,7 @@ describe("persist mode: the report goes to a file, not to stdout", () => {
 		fs.rmSync(sandbox, { recursive: true, force: true });
 	});
 
-	const finished = agent({ sessionId: "other-1", id: "other" });
+	const finished = buildAgent({ sessionId: "other-1", id: "other" });
 
 	function runWithListing(
 		listing: Agent[],
@@ -2258,7 +2268,7 @@ describe("the pool, read off the registry", () => {
 	});
 	afterEach(() => fs.rmSync(sandbox, { recursive: true, force: true }));
 
-	const done = agent();
+	const done = buildAgent();
 	const jobFile = () => path.join(sandbox, "jobs", "aaaa", "state.json");
 
 	function wouldStop(env: Record<string, string> = {}) {
@@ -2311,7 +2321,7 @@ describe("the pool, read off the registry", () => {
 	});
 
 	it("stops nothing whose job record does not read done", () => {
-		registered(sandbox, [agent({ state: "working" })]);
+		registered(sandbox, [buildAgent({ state: "working" })]);
 		expect(wouldStop()).toEqual([]);
 	});
 
@@ -2336,15 +2346,19 @@ describe("seats other than the run's own (#1571)", () => {
 	});
 	afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
-	const onB = agent({ sessionId: "bbbb-1", id: "bbbb", name: "done on B" });
-	const liveA = agent({
+	const onB = buildAgent({
+		sessionId: "bbbb-1",
+		id: "bbbb",
+		name: "done on B",
+	});
+	const liveA = buildAgent({
 		sessionId: "live-a-1",
 		id: "livea",
 		name: "working on A",
 		state: "working",
 		status: "busy",
 	});
-	const liveB = agent({
+	const liveB = buildAgent({
 		sessionId: "live-b-1",
 		id: "liveb",
 		name: "working on B",

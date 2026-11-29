@@ -17,6 +17,7 @@ import {
 	arbiterAs,
 	at,
 	buildBlockedJobRecord,
+	buildLoopEnv,
 	commandFromRepo,
 	dir,
 	fakeResumeClaude,
@@ -24,7 +25,6 @@ import {
 	launchState,
 	ledgerLaunch,
 	loopControlFile,
-	loopEnv,
 	oneTick,
 	polled,
 	readGhActs,
@@ -333,7 +333,7 @@ describe("boot-resume after a restart (#3878)", () => {
 	const command = commandFromRepo;
 	const readLog = () => readLines(at(".refill-loop.log")).join("\n");
 	const spawnHolder = () => {
-		const holder = spawnIdleHolder(loopEnv({}));
+		const holder = spawnIdleHolder(buildLoopEnv({}));
 		fs.writeFileSync(at(".refill-loop.pid"), String(holder.pid));
 		return holder;
 	};
@@ -390,7 +390,7 @@ describe("boot-resume after a restart (#3878)", () => {
 		const watch = (answers: SystemctlAnswers = {}) =>
 			runInProcessAsync(path.join(scripts, "refill-loop.js"), ["watch"], {
 				cwd: dir,
-				env: loopEnv({
+				env: buildLoopEnv({
 					WFC_SYSTEMCTL: writeSystemctl(at("watch-bin"), answers),
 				}),
 			});
@@ -409,7 +409,7 @@ describe("boot-resume after a restart (#3878)", () => {
 
 		it("stands down while a launch is in flight, its lock live", async () => {
 			writeControl();
-			const launcher = spawnIdleHolder(loopEnv({}));
+			const launcher = spawnIdleHolder(buildLoopEnv({}));
 			fs.writeFileSync(at(".refill-loop-launch.pid"), String(launcher.pid));
 			try {
 				expect((await watch()).status).toBe(0);
@@ -439,7 +439,7 @@ describe("boot-resume after a restart (#3878)", () => {
 			);
 			return runInProcessAsync(path.join(scripts, "refill-loop.js"), argv, {
 				cwd: dir,
-				env: loopEnv({
+				env: buildLoopEnv({
 					FAKE_SLOTS: "1",
 					CLAUDE_PROJECT_DIR: repo,
 					NODE_OPTIONS: `--require ${preload}`,
@@ -626,7 +626,7 @@ describe("the launches a restart killed (#3880)", () => {
 		const killed = keptSpawn("signal").spawn(
 			process.execPath,
 			[path.join(scripts, "refill-loop.js"), "run"],
-			{ cwd: dir, env: loopEnv({ FAKE_SLOTS: "1" }), stdio: "ignore" },
+			{ cwd: dir, env: buildLoopEnv({ FAKE_SLOTS: "1" }), stdio: "ignore" },
 		);
 		const signal = await new Promise((done) =>
 			killed.on("exit", (_, s) => done(s)),
@@ -672,7 +672,7 @@ describe("the launches a restart killed (#3880)", () => {
 		const bootResume = () =>
 			runInProcessAsync(path.join(scripts, "refill-loop.js"), ["boot-resume"], {
 				cwd: dir,
-				env: loopEnv({
+				env: buildLoopEnv({
 					FAKE_SLOTS: "1",
 					CLAUDE_PROJECT_DIR: repo,
 					...outsideSession,
@@ -898,7 +898,7 @@ describe("the launches a restart killed (#3880)", () => {
 			["boot-resume"],
 			{
 				cwd: dir,
-				env: loopEnv({ FAKE_SLOTS: "1", CLAUDE_PROJECT_DIR: repo }),
+				env: buildLoopEnv({ FAKE_SLOTS: "1", CLAUDE_PROJECT_DIR: repo }),
 			},
 		);
 
@@ -969,14 +969,14 @@ describe("a launch stopped by a transient API error (#2705)", () => {
 		);
 	};
 
-	const tried = (over = {}) => ({
+	const buildTried = (over = {}) => ({
 		tries: 1,
 		triedAt: Date.now() - 60 * 1000,
 		nextAt: Date.now() + 3 * 60 * 1000,
 		...over,
 	});
 
-	const heldDue = tried({
+	const heldDue = buildTried({
 		nextAt: Date.now() - 1000,
 		heldAt: Date.now() - 60 * 1000,
 	});

@@ -497,7 +497,7 @@ describe("which job's verdict counts", () => {
 });
 
 describe("the shipped CI workflow's runs (#5383)", () => {
-	const ciRun = (id: number, suite: string | null, createdAt: string) => ({
+	const buildCiRun = (id: number, suite: string | null, createdAt: string) => ({
 		databaseId: id,
 		headSha: "c".repeat(40),
 		url: id === 777 ? CI_URL : `u${id}`,
@@ -509,7 +509,7 @@ describe("the shipped CI workflow's runs (#5383)", () => {
 		const f = fixture({
 			commits: 2,
 			tracks: ["workflow-core-ci.yml"],
-			ciRuns: [ciRun(777, "failure", "2026-08-30T10:00:00Z")],
+			ciRuns: [buildCiRun(777, "failure", "2026-08-30T10:00:00Z")],
 		});
 		expect(run(f)).toContain("Filed");
 		const create = (callOf(f, "create") as string[]).join("\n");
@@ -527,7 +527,7 @@ describe("the shipped CI workflow's runs (#5383)", () => {
 		const f = fixture({
 			commits: 2,
 			tracks: ["workflow-core-ci.yml"],
-			ciRuns: [ciRun(777, "success", "2026-08-30T10:00:00Z")],
+			ciRuns: [buildCiRun(777, "success", "2026-08-30T10:00:00Z")],
 		});
 		expect(run(f)).toContain("nothing to file");
 		expect(callOf(f, "create")).toBeUndefined();
@@ -537,7 +537,7 @@ describe("the shipped CI workflow's runs (#5383)", () => {
 		const f = fixture({
 			commits: 2,
 			tracks: ["scheduled-checks.yml", "workflow-core-ci.yml"],
-			ciRuns: [ciRun(777, "failure", "2026-08-30T10:00:00Z")],
+			ciRuns: [buildCiRun(777, "failure", "2026-08-30T10:00:00Z")],
 		});
 		run(f);
 		const create = (callOf(f, "create") as string[]).join("\n");
@@ -558,7 +558,7 @@ describe("the shipped CI workflow's runs (#5383)", () => {
 					suite: "success",
 				},
 			],
-			ciRuns: [ciRun(777, "failure", "2026-08-30T10:00:00Z")],
+			ciRuns: [buildCiRun(777, "failure", "2026-08-30T10:00:00Z")],
 		});
 		expect(sweepStillRedOf(f).held).toBe(true);
 	});
@@ -642,7 +642,7 @@ describe("ciStillRed", () => {
 		);
 		return JSON.parse(out);
 	};
-	const sweep = (id: number, suite: string | null): Sweep => ({
+	const buildSweep = (id: number, suite: string | null): Sweep => ({
 		databaseId: id,
 		headSha: "a".repeat(40),
 		url: `u${id}`,
@@ -651,15 +651,15 @@ describe("ciStillRed", () => {
 	});
 
 	it("holds while the newest judged suite job is red", () => {
-		expect(stillRed([sweep(1, "failure")]).held).toBe(true);
+		expect(stillRed([buildSweep(1, "failure")]).held).toBe(true);
 	});
 
 	it("clears once the newest judged suite job is green", () => {
-		expect(stillRed([sweep(1, "success")]).held).toBe(false);
+		expect(stillRed([buildSweep(1, "success")]).held).toBe(false);
 	});
 
 	it("clears on a green suite under a red RUN — the filer's own distinction", () => {
-		const f = fixture({ commits: 1, sweeps: [sweep(1, "success")] });
+		const f = fixture({ commits: 1, sweeps: [buildSweep(1, "success")] });
 		fs.writeFileSync(
 			path.join(f.root, "jobs-1.json"),
 			JSON.stringify([
@@ -679,17 +679,17 @@ describe("ciStillRed", () => {
 	});
 
 	it("steps over a cancelled suite job rather than reading it as red", () => {
-		expect(stillRed([sweep(1, "cancelled"), sweep(2, "success")]).held).toBe(
-			false,
-		);
+		expect(
+			stillRed([buildSweep(1, "cancelled"), buildSweep(2, "success")]).held,
+		).toBe(false);
 	});
 
 	it("reads an unknown conclusion as red, never as green", () => {
-		expect(stillRed([sweep(1, "action_required")]).held).toBe(true);
+		expect(stillRed([buildSweep(1, "action_required")]).held).toBe(true);
 	});
 
 	it("throws rather than calling the condition cleared when nothing is judged", () => {
-		expect(() => stillRed([sweep(1, null)])).toThrow();
+		expect(() => stillRed([buildSweep(1, null)])).toThrow();
 	});
 });
 

@@ -222,6 +222,10 @@ function buildSeatName(seat, home = homeDir()) {
 	return rel ? `~/${rel}` : seat;
 }
 
+/** @param {string} seat */
+const buildSignInText = (seat) =>
+	`sign it in with CLAUDE_CONFIG_DIR=${buildSeatName(seat)}, by workflow-core's docs/claude-user-settings.md §Claude login for the founder`;
+
 /**
  * @param {string} seat
  * @returns {import("./refill-decide.js").SeatReason}
@@ -270,6 +274,7 @@ function unlistedSeats(seats) {
 }
 
 module.exports = {
+	buildSignInText,
 	buildMovedReason,
 	buildSeatLabel,
 	buildSeatName,

@@ -4,8 +4,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-	arbiterCli,
 	breaks,
+	buildArbiterCli,
 	buildLockRecord,
 	freshSandbox,
 	live,
@@ -15,7 +15,7 @@ import {
 
 const sb = freshSandbox();
 
-const { cli, readListing } = arbiterCli(sb);
+const { cli, readListing } = buildArbiterCli(sb);
 
 const inRepo = (rel: string) => path.join(sb.repo, rel);
 const readHeldPaths = () =>

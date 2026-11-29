@@ -16,7 +16,7 @@ describe("buildAbsentRepos (#3835)", () => {
 		number: 7,
 		body: `Events unread since ${start} in gone.\nEvents unread since ${start} in listed.\n`,
 	});
-	const missing = () => ({ carried: true, why: "no .git" });
+	const buildMissing = () => ({ carried: true, why: "no .git" });
 	const at = "2026-10-01T07:00:00.000Z";
 	const reads = (
 		sinceAt: string,
@@ -32,7 +32,7 @@ describe("buildAbsentRepos (#3835)", () => {
 		});
 
 	it("carries a missing checkout at its 30th day, with the start it had, and skips one discovery lists", () => {
-		expect(reads(at, "2026-10-31T07:00:00.000Z", missing)).toEqual([
+		expect(reads(at, "2026-10-31T07:00:00.000Z", buildMissing)).toEqual([
 			{
 				reading: null,
 				unread: [{ repo: "gone", why: "no .git" }],
@@ -42,7 +42,7 @@ describe("buildAbsentRepos (#3835)", () => {
 	});
 
 	it("ends one past its 30th day, naming what that gives up", () => {
-		expect(reads(at, "2026-10-31T07:00:00.001Z", missing)).toEqual([
+		expect(reads(at, "2026-10-31T07:00:00.001Z", buildMissing)).toEqual([
 			{
 				reading: null,
 				unread: [
@@ -64,7 +64,7 @@ describe("buildAbsentRepos (#3835)", () => {
 				listed: new Set(),
 				since: SINCE,
 				nowMs: 0,
-				readAbsence: missing,
+				readAbsence: buildMissing,
 			}),
 		).toEqual([]);
 	});

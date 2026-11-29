@@ -841,7 +841,7 @@ describe("isNewlyGated — a gate that is progress (#3301)", () => {
 
 describe("secondMapVerdict — no second map while the first is unfilled (#717)", () => {
 	const mapLabels = ["wayfinder:map", "takes:wayfinder"];
-	const map = (number: number, destination: string) => ({
+	const buildMap = (number: number, destination: string) => ({
 		number,
 		labels: [{ name: "wayfinder:map" }],
 		body: `## Destination\n\n${destination}\n\n## Notes\n\nthe idea\n`,
@@ -849,8 +849,8 @@ describe("secondMapVerdict — no second map while the first is unfilled (#717)"
 
 	it("refuses a map while an open map still reads the placeholder, naming it", () => {
 		const v = secondMapVerdict(mapLabels, () => [
-			map(9, "Ship the booking flow."),
-			map(3, UNFILLED_DESTINATION),
+			buildMap(9, "Ship the booking flow."),
+			buildMap(3, UNFILLED_DESTINATION),
 		]);
 		expect(v.refusal).toContain("#3 is an open wayfinder map");
 		expect(v.refusal).toContain("Fill #3 instead");
@@ -859,8 +859,8 @@ describe("secondMapVerdict — no second map while the first is unfilled (#717)"
 
 	it("names every unfilled map, lowest first", () => {
 		const v = secondMapVerdict(mapLabels, () => [
-			map(12, UNFILLED_DESTINATION),
-			map(4, UNFILLED_DESTINATION),
+			buildMap(12, UNFILLED_DESTINATION),
+			buildMap(4, UNFILLED_DESTINATION),
 		]);
 		expect(v.refusal).toContain("#4, #12 are open wayfinder maps");
 		expect(v.refusal).toContain("Fill #4 instead");
@@ -868,7 +868,9 @@ describe("secondMapVerdict — no second map while the first is unfilled (#717)"
 
 	it("passes once every open map's Destination is filled, or there is none", () => {
 		expect(
-			secondMapVerdict(mapLabels, () => [map(3, "Ship the booking flow.")]),
+			secondMapVerdict(mapLabels, () => [
+				buildMap(3, "Ship the booking flow."),
+			]),
 		).toBeNull();
 		expect(secondMapVerdict(mapLabels, () => [])).toBeNull();
 	});
@@ -877,7 +879,7 @@ describe("secondMapVerdict — no second map while the first is unfilled (#717)"
 		let calls = 0;
 		const read = () => {
 			calls++;
-			return [map(3, UNFILLED_DESTINATION)];
+			return [buildMap(3, UNFILLED_DESTINATION)];
 		};
 		expect(secondMapVerdict(["takes:implement"], read)).toBeNull();
 		expect(calls).toBe(0);
@@ -925,7 +927,7 @@ describe("basisFaults — a cited issue followed one hop (#5007)", () => {
 		comments: string[];
 	}
 	const fixtures = MEASURED as Record<string, Fixture>;
-	const issueOf = (f: Fixture) => ({
+	const buildIssueOf = (f: Fixture) => ({
 		state: f.state.toLowerCase(),
 		texts: [f.body, ...f.comments],
 	});
@@ -933,7 +935,7 @@ describe("basisFaults — a cited issue followed one hop (#5007)", () => {
 		new Map(
 			Object.entries(fixtures)
 				.filter(([n]) => /^\d+$/.test(n))
-				.map(([n, f]) => [`${Tracker}#${n}`, issueOf(f)]),
+				.map(([n, f]) => [`${Tracker}#${n}`, buildIssueOf(f)]),
 		);
 	const judge = (
 		body: string,
@@ -1001,7 +1003,7 @@ describe("basisFaults — a cited issue followed one hop (#5007)", () => {
 
 	const week = "**Gated until:** 2099-01-01 — a week after it lands";
 	const cites = (basis: string) => `${week}\n**Gate basis:** ${basis}`;
-	const issue = (...texts: string[]) => ({ state: "open", texts });
+	const buildIssue = (...texts: string[]) => ({ state: "open", texts });
 	const Count =
 		"**Gate basis:** a week: baseline 27/449 attempts (6.0%, `jq`); pass = 0 refusals in 69 attempts a week";
 	const at = (n: number, i: unknown, repo = Tracker) =>
@@ -1009,11 +1011,14 @@ describe("basisFaults — a cited issue followed one hop (#5007)", () => {
 
 	it("stands on a cited basis naming the window with a count warrant, in the body or a comment", () => {
 		expect(
-			judge(cites("#12 set the week"), 1, at(12, issue(Count))).faults,
+			judge(cites("#12 set the week"), 1, at(12, buildIssue(Count))).faults,
 		).toEqual([]);
 		expect(
-			judge(cites("#12 set the week"), 1, at(12, issue("Plain body.", Count)))
-				.faults,
+			judge(
+				cites("#12 set the week"),
+				1,
+				at(12, buildIssue("Plain body.", Count)),
+			).faults,
 		).toEqual([]);
 	});
 
@@ -1021,27 +1026,31 @@ describe("basisFaults — a cited issue followed one hop (#5007)", () => {
 		const cycle =
 			"**Gate basis:** 7 days: the weekly export, 4 of 28 days carry it (`scripts/export-log.js`)";
 		expect(
-			judge(cites("#12 set a week"), 1, at(12, issue(cycle))).faults,
+			judge(cites("#12 set a week"), 1, at(12, buildIssue(cycle))).faults,
 		).toEqual([]);
 	});
 
 	it("faults a cited issue whose bases name another window, or carry no warrant of their own", () => {
 		const other = Count.replace(/a week/g, "a day");
 		expect(
-			reasons(judge(cites("#12 set a week"), 1, at(12, issue(other))).faults),
+			reasons(
+				judge(cites("#12 set a week"), 1, at(12, buildIssue(other))).faults,
+			),
 		).toEqual([{ ref: "#12", reason: "no-window" }]);
 		const onward = "**Gate basis:** #13 set a week";
 		expect(
-			reasons(judge(cites("#12 set a week"), 1, at(12, issue(onward))).faults),
+			reasons(
+				judge(cites("#12 set a week"), 1, at(12, buildIssue(onward))).faults,
+			),
 		).toEqual([{ ref: "#12", reason: "no-own-warrant" }]);
 	});
 
 	it("stands where any one of a cited issue's bases stands, and any one cited issue", () => {
-		const two = issue("**Gate basis:** #13 set a week", Count);
+		const two = buildIssue("**Gate basis:** #13 set a week", Count);
 		expect(judge(cites("#12 set a week"), 1, at(12, two)).faults).toEqual([]);
 		const issues = new Map([
-			[`${Tracker}#12`, issue("no basis here")],
-			[`${Tracker}#14`, issue(Count)],
+			[`${Tracker}#12`, buildIssue("no basis here")],
+			[`${Tracker}#14`, buildIssue(Count)],
 		]);
 		expect(judge(cites("#12 and #14 set a week"), 1, issues).faults).toEqual(
 			[],
@@ -1063,13 +1072,14 @@ describe("basisFaults — a cited issue followed one hop (#5007)", () => {
 				judge(
 					cites("#12 set a week"),
 					1,
-					at(12, issue(`\`\`\`\n${Count}\n\`\`\``)),
+					at(12, buildIssue(`\`\`\`\n${Count}\n\`\`\``)),
 				).faults,
 			),
 		).toEqual([{ ref: "#12", reason: "no-basis" }]);
 		expect(
 			reasons(
-				judge(cites("#12 set a week"), 1, at(12, issue(`\`${Count}\``))).faults,
+				judge(cites("#12 set a week"), 1, at(12, buildIssue(`\`${Count}\``)))
+					.faults,
 			),
 		).toEqual([{ ref: "#12", reason: "no-basis" }]);
 	});
@@ -1082,7 +1092,7 @@ describe("basisFaults — a cited issue followed one hop (#5007)", () => {
 			{ ref: "#1556 Q9", reason: "no-round" },
 		]);
 		expect(
-			reasons(judge(round, 1, at(1556, issue("`**Q4**` quoted"))).faults),
+			reasons(judge(round, 1, at(1556, buildIssue("`**Q4**` quoted"))).faults),
 		).toEqual([{ ref: "#1556 Q4", reason: "no-round" }]);
 	});
 
@@ -1104,7 +1114,7 @@ describe("basisFaults — a cited issue followed one hop (#5007)", () => {
 			judge(
 				cites("acme/Lib#12 set a week"),
 				1,
-				at(12, issue(Count), "acme/lib"),
+				at(12, buildIssue(Count), "acme/lib"),
 			).faults,
 		).toEqual([]);
 	});

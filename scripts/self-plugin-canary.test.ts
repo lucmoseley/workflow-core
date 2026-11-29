@@ -71,7 +71,7 @@ function call(payload: object | string, env: NodeJS.ProcessEnv = {}) {
 	);
 }
 
-const bash = (session: string, extra: object = {}) => ({
+const buildBash = (session: string, extra: object = {}) => ({
 	session_id: session,
 	hook_event_name: "PreToolUse",
 	tool_name: "Bash",
@@ -114,7 +114,7 @@ describe("a session the self-plugin loaded", () => {
 		"is allowed once the writer has run on a %s start",
 		(source) => {
 			startSession(source);
-			const r = call(bash(SID));
+			const r = call(buildBash(SID));
 			expect(r.status).toBe(0);
 			expect(r.stdout + r.stderr).toBe("");
 		},
@@ -122,7 +122,7 @@ describe("a session the self-plugin loaded", () => {
 
 	it("covers a subagent's call under its parent's session id", () => {
 		startSession("startup");
-		expect(call(bash(SID, { agent_id: "a1b2c3" })).status).toBe(0);
+		expect(call(buildBash(SID, { agent_id: "a1b2c3" })).status).toBe(0);
 	});
 
 	it("reads the marker from CLAUDE_PROJECT_DIR, not the cwd", () => {
@@ -132,7 +132,7 @@ describe("a session the self-plugin loaded", () => {
 			const r = spawnSync(CANARY, [], {
 				cwd: elsewhere,
 				encoding: "utf8",
-				input: JSON.stringify(bash(SID)),
+				input: JSON.stringify(buildBash(SID)),
 				env: { ...process.env, CLAUDE_PROJECT_DIR: repo },
 			});
 			expect(r.status).toBe(0);
@@ -144,18 +144,18 @@ describe("a session the self-plugin loaded", () => {
 
 describe("a session the self-plugin did not load", () => {
 	it("is refused with no marker, naming the setup line and the restart", () => {
-		const r = call(bash(SID));
+		const r = call(buildBash(SID));
 		expectRefused(r);
 		expect(r.stderr).not.toContain("could not check this session");
 	});
 
 	it("is refused where only another session has a marker", () => {
 		startSession("startup", "bbbbbbbb-5555-6666-7777-888888888888");
-		expectRefused(call(bash(SID)));
+		expectRefused(call(buildBash(SID)));
 	});
 
 	it("is refused in a cloud session too: no CLAUDE_CODE_REMOTE exemption", () => {
-		expectRefused(call(bash(SID), { CLAUDE_CODE_REMOTE: "true" }));
+		expectRefused(call(buildBash(SID), { CLAUDE_CODE_REMOTE: "true" }));
 	});
 });
 
@@ -189,7 +189,7 @@ function worktreeOf(main: string) {
 describe("the setup line", () => {
 	it("names the checkout the session runs in, quoted as sh-quote.js quotes it", () => {
 		const main = checkout("main");
-		const r = call(bash(SID), { CLAUDE_PROJECT_DIR: main });
+		const r = call(buildBash(SID), { CLAUDE_PROJECT_DIR: main });
 		expectRefused(r, main);
 		expect(r.stderr).toContain(
 			`\n! claude plugin marketplace add ${shellQuote(`${main}/self-plugin`)} --scope user\n`,
@@ -199,7 +199,7 @@ describe("the setup line", () => {
 	it("names the main checkout from a worktree session (#2461)", () => {
 		const main = checkout("main");
 		const worktree = worktreeOf(main);
-		expectRefused(call(bash(SID), { CLAUDE_PROJECT_DIR: worktree }), main);
+		expectRefused(call(buildBash(SID), { CLAUDE_PROJECT_DIR: worktree }), main);
 	});
 
 	it("lets a worktree session through on the marker its start wrote there (#4487)", () => {
@@ -220,14 +220,14 @@ describe("the setup line", () => {
 		);
 		expect(start.status).toBe(0);
 		expect(fs.existsSync(markerOf(worktree))).toBe(true);
-		const r = call(bash(SID), env);
+		const r = call(buildBash(SID), env);
 		expect(r.status).toBe(0);
 		expect(r.stderr).toBe("");
 	});
 
 	it("pastes a path with a space and a quote as one argument", () => {
 		const main = checkout("the founder's checkout");
-		expectRefused(call(bash(SID), { CLAUDE_PROJECT_DIR: main }), main);
+		expectRefused(call(buildBash(SID), { CLAUDE_PROJECT_DIR: main }), main);
 	});
 
 	it("carries the placeholder where the common dir is not named .git", () => {
@@ -238,13 +238,16 @@ describe("the setup line", () => {
 			{ encoding: "utf8" },
 		);
 		expect(r.status).toBe(0);
-		expectRefused(call(bash(SID), { CLAUDE_PROJECT_DIR: sep }), PLACEHOLDER);
+		expectRefused(
+			call(buildBash(SID), { CLAUDE_PROJECT_DIR: sep }),
+			PLACEHOLDER,
+		);
 	});
 
 	it("carries the placeholder where the root is no git checkout", () => {
 		const plain = path.join(base, "plain");
 		fs.mkdirSync(plain);
-		const r = call(bash(SID), { CLAUDE_PROJECT_DIR: plain });
+		const r = call(buildBash(SID), { CLAUDE_PROJECT_DIR: plain });
 		expectRefused(r, PLACEHOLDER);
 		expect(r.stderr).toContain(`'${PLACEHOLDER}/self-plugin'`);
 	});
@@ -253,7 +256,7 @@ describe("the setup line", () => {
 describe("failing closed", () => {
 	it("refuses an empty session id, even beside a marker", () => {
 		startSession("startup");
-		const r = call(bash(""));
+		const r = call(buildBash(""));
 		expectRefused(r);
 		expect(r.stderr).toContain(
 			"could not check this session (the hook input carried no session id)",
@@ -301,7 +304,7 @@ describe("with lib/script-path.sh not loading (#3798)", () => {
 		["where script-path.sh is a syntax error", "if\n", "main"],
 	])("prints a pasteable setup line %s", (_, quoter, name) => {
 		const main = checkout(name);
-		const r = run(canaryWithQuoter(quoter), JSON.stringify(bash(SID)), {
+		const r = run(canaryWithQuoter(quoter), JSON.stringify(buildBash(SID)), {
 			CLAUDE_PROJECT_DIR: main,
 		});
 		expectRefused(r, main);
@@ -333,7 +336,7 @@ describe("a session the self-plugin loaded from another root (#4712)", () => {
 		const root = path.join(worktree, "self-plugin");
 		const env = { CLAUDE_PROJECT_DIR: worktree, CLAUDE_PLUGIN_ROOT: root };
 		startSession("startup", SID, env);
-		expectMismatch(call(bash(SID), env), root);
+		expectMismatch(call(buildBash(SID), env), root);
 	});
 
 	it("is allowed from a worktree where the plugin root is the main checkout's self-plugin", () => {
@@ -342,7 +345,7 @@ describe("a session the self-plugin loaded from another root (#4712)", () => {
 			CLAUDE_PLUGIN_ROOT: `${repo}/self-plugin/`,
 		};
 		startSession("startup", SID, env);
-		expect(call(bash(SID), env).status).toBe(0);
+		expect(call(buildBash(SID), env).status).toBe(0);
 	});
 
 	it("is allowed where the plugin root reaches the main checkout through a symlink", () => {
@@ -351,12 +354,12 @@ describe("a session the self-plugin loaded from another root (#4712)", () => {
 		startSession("startup", SID, {
 			CLAUDE_PLUGIN_ROOT: path.join(link, "self-plugin"),
 		});
-		expect(call(bash(SID)).status).toBe(0);
+		expect(call(buildBash(SID)).status).toBe(0);
 	});
 
 	it("is refused where the root's last part is not self-plugin", () => {
 		startSession("startup", SID, { CLAUDE_PLUGIN_ROOT: repo });
-		expectMismatch(call(bash(SID)), repo);
+		expectMismatch(call(buildBash(SID)), repo);
 	});
 
 	it("is refused on an empty marker, however old, naming the restart first", () => {
@@ -364,7 +367,7 @@ describe("a session the self-plugin loaded from another root (#4712)", () => {
 		expect(fs.readFileSync(markerOf(repo), "utf8")).toBe("");
 		const before = fs.statSync(CANARY).mtime.getTime() / 1000 - 60;
 		fs.utimesSync(markerOf(repo), before, before);
-		const r = call(bash(SID));
+		const r = call(buildBash(SID));
 		expect(r.status).toBe(2);
 		expect(r.stderr).toMatch(
 			/^Refused: this session's self-plugin marker records no plugin root/,
@@ -378,7 +381,7 @@ describe("a session the self-plugin loaded from another root (#4712)", () => {
 		() => {
 			startSession("startup");
 			fs.chmodSync(markerOf(repo), 0o000);
-			const r = call(bash(SID));
+			const r = call(buildBash(SID));
 			expect(r.status).toBe(2);
 			expect(r.stderr).toMatch(
 				/^The self-plugin canary could not check this session \(\S+ unreadable\)/,
@@ -401,7 +404,7 @@ describe("the marker", () => {
 				),
 			),
 		).toBe(true);
-		expect(call(bash("odd/id")).status).toBe(0);
+		expect(call(buildBash("odd/id")).status).toBe(0);
 	});
 
 	function expectUnwrittenLogged() {

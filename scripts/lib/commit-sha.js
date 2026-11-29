@@ -44,12 +44,15 @@ const execReader = (root, execFn) => (args, noMatch) => {
 		const out = execFn(
 			gitBinary(),
 			args,
-			gitSpawnOptions({
-				cwd: root,
-				encoding: "utf8",
-				stdio: ["ignore", "pipe", "pipe"],
-				timeout: GIT_TIMEOUT_MS,
-			}),
+			gitSpawnOptions(
+				{
+					cwd: root,
+					encoding: "utf8",
+					stdio: ["ignore", "pipe", "pipe"],
+					timeout: GIT_TIMEOUT_MS,
+				},
+				args,
+			),
 		);
 		return { ok: true, out: String(out ?? "") };
 	} catch (e) {

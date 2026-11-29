@@ -6,7 +6,7 @@ const {
 	mergeFrontiers,
 } = require("./frontier-order.js");
 
-const row = (number: number, over: Record<string, unknown> = {}) => ({
+const buildRow = (number: number, over: Record<string, unknown> = {}) => ({
 	number,
 	bug: false,
 	urgent: false,
@@ -29,7 +29,11 @@ const ranked = ({
 describe("compareLevels", () => {
 	it("puts a longer stalled wait above a shorter one, not only a stall above none", () => {
 		expect(
-			[row(1, { stallDays: 20 }), row(2, { stallDays: 60 }), row(3)]
+			[
+				buildRow(1, { stallDays: 20 }),
+				buildRow(2, { stallDays: 60 }),
+				buildRow(3),
+			]
 				.sort(compareLevels)
 				.map((r) => r.number),
 		).toEqual([2, 1, 3]);
@@ -43,12 +47,12 @@ const aged = (
 	days: number,
 	over: Record<string, unknown> = {},
 ) =>
-	row(number, {
+	buildRow(number, {
 		createdAt: daysAgo(days),
 		agePoints: agePointsOf(daysAgo(days), NOW),
 		...over,
 	});
-const order = (rows: ReturnType<typeof row>[]) =>
+const order = (rows: ReturnType<typeof buildRow>[]) =>
 	[...rows].sort(compareLevels).map((r) => r.number);
 
 describe("age points (#5880)", () => {
@@ -56,11 +60,11 @@ describe("age points (#5880)", () => {
 		expect([6, 7, 13, 14, 21].map((d) => agePointsOf(daysAgo(d), NOW))).toEqual(
 			[0, 1, 1, 2, 3],
 		);
-		expect(order([row(1, { depth: 1 }), aged(2, 7)])).toEqual([1, 2]);
-		expect(order([row(1, { depth: 1 }), aged(2, 7, { reach: 1 })])).toEqual([
-			2, 1,
-		]);
-		expect(order([row(1, { depth: 1, reach: 1 }), aged(2, 13)])).toEqual([
+		expect(order([buildRow(1, { depth: 1 }), aged(2, 7)])).toEqual([1, 2]);
+		expect(
+			order([buildRow(1, { depth: 1 }), aged(2, 7, { reach: 1 })]),
+		).toEqual([2, 1]);
+		expect(order([buildRow(1, { depth: 1, reach: 1 }), aged(2, 13)])).toEqual([
 			1, 2,
 		]);
 	});
@@ -72,15 +76,15 @@ describe("age points (#5880)", () => {
 	});
 
 	it("ranks a 6-day row exactly as with no age term", () => {
-		expect(order([aged(1, 6), row(2, { reach: 1 })])).toEqual([2, 1]);
-		expect(order([aged(1, 6, { reach: 1 }), row(2)])).toEqual([1, 2]);
+		expect(order([aged(1, 6), buildRow(2, { reach: 1 })])).toEqual([2, 1]);
+		expect(order([aged(1, 6, { reach: 1 }), buildRow(2)])).toEqual([1, 2]);
 	});
 
 	it("lifts a 21-day leaf over depth plus closes of 2, not over 4", () => {
-		expect(order([row(1, { depth: 1, closes: 1 }), aged(2, 21)])).toEqual([
+		expect(order([buildRow(1, { depth: 1, closes: 1 }), aged(2, 21)])).toEqual([
 			2, 1,
 		]);
-		expect(order([row(1, { depth: 2, closes: 2 }), aged(2, 21)])).toEqual([
+		expect(order([buildRow(1, { depth: 2, closes: 2 }), aged(2, 21)])).toEqual([
 			1, 2,
 		]);
 	});
@@ -93,11 +97,11 @@ describe("age points (#5880)", () => {
 			{ stallDays: 8 },
 			{ asksQuestions: true },
 		])
-			expect(order([aged(1, 700), row(2, over)])).toEqual([2, 1]);
+			expect(order([aged(1, 700), buildRow(2, over)])).toEqual([2, 1]);
 	});
 
 	it("ranks an aged row above a younger one with greater reach", () => {
-		expect(order([row(1, { reach: 9 }), aged(2, 7)])).toEqual([2, 1]);
+		expect(order([buildRow(1, { reach: 9 }), aged(2, 7)])).toEqual([2, 1]);
 	});
 
 	it("lets an old row in one repo beat a younger, deeper row in another once its points pass the depth gap", () => {
@@ -136,19 +140,19 @@ describe("age points (#5880)", () => {
 				root: "b",
 				lastLaunchAt: 2000,
 				retroBundles: [],
-				rows: [row(1, { agePoints: 2 })],
+				rows: [buildRow(1, { agePoints: 2 })],
 			},
 			{
 				root: "c",
 				lastLaunchAt: 1000,
 				retroBundles: [],
-				rows: [row(3, { depth: 1, agePoints: 1 })],
+				rows: [buildRow(3, { depth: 1, agePoints: 1 })],
 			},
 			{
 				root: "a",
 				lastLaunchAt: 1000,
 				retroBundles: [],
-				rows: [row(3, { agePoints: 2 }), row(4, { closes: 2 })],
+				rows: [buildRow(3, { agePoints: 2 }), buildRow(4, { closes: 2 })],
 			},
 		]);
 		expect(ranked(merged)).toEqual(["a#3", "c#3", "a#4", "b#1"]);
@@ -163,10 +167,10 @@ describe("mergeFrontiers (#2003)", () => {
 				lastLaunchAt: null,
 				retroBundles: [],
 				rows: [
-					row(1, { collision: "writes repo files" }),
-					row(2, { reach: 3 }),
-					row(3, { stallDays: 4 }),
-					row(9, { depth: 1 }),
+					buildRow(1, { collision: "writes repo files" }),
+					buildRow(2, { reach: 3 }),
+					buildRow(3, { stallDays: 4 }),
+					buildRow(9, { depth: 1 }),
 				],
 			},
 			{
@@ -174,11 +178,11 @@ describe("mergeFrontiers (#2003)", () => {
 				lastLaunchAt: null,
 				retroBundles: [],
 				rows: [
-					row(4),
-					row(5, { asksQuestions: true }),
-					row(6, { goal: true }),
-					row(7, { urgent: true }),
-					row(8, { bug: true, urgent: true }),
+					buildRow(4),
+					buildRow(5, { asksQuestions: true }),
+					buildRow(6, { goal: true }),
+					buildRow(7, { urgent: true }),
+					buildRow(8, { bug: true, urgent: true }),
 				],
 			},
 		]);
@@ -202,9 +206,9 @@ describe("mergeFrontiers (#2003)", () => {
 				lastLaunchAt: null,
 				retroBundles: [],
 				rows: [
-					row(1, { depth: 2, reach: 9 }),
-					row(2, { depth: 2, closes: 1 }),
-					row(3, { depth: 1, closes: 2, reach: 1 }),
+					buildRow(1, { depth: 2, reach: 9 }),
+					buildRow(2, { depth: 2, closes: 1 }),
+					buildRow(3, { depth: 1, closes: 2, reach: 1 }),
 				],
 			},
 		]);
@@ -213,9 +217,24 @@ describe("mergeFrontiers (#2003)", () => {
 
 	it("gives a full tie to the repo launched least recently, a never-launched repo first", () => {
 		const merged = mergeFrontiers([
-			{ root: "recent", lastLaunchAt: 2000, retroBundles: [], rows: [row(1)] },
-			{ root: "older", lastLaunchAt: 1000, retroBundles: [], rows: [row(9)] },
-			{ root: "never", lastLaunchAt: null, retroBundles: [], rows: [row(5)] },
+			{
+				root: "recent",
+				lastLaunchAt: 2000,
+				retroBundles: [],
+				rows: [buildRow(1)],
+			},
+			{
+				root: "older",
+				lastLaunchAt: 1000,
+				retroBundles: [],
+				rows: [buildRow(9)],
+			},
+			{
+				root: "never",
+				lastLaunchAt: null,
+				retroBundles: [],
+				rows: [buildRow(5)],
+			},
 		]);
 		expect(ranked(merged)).toEqual(["never#5", "older#9", "recent#1"]);
 	});
@@ -226,13 +245,13 @@ describe("mergeFrontiers (#2003)", () => {
 				root: "older",
 				lastLaunchAt: 1000,
 				retroBundles: [],
-				rows: [row(900, { createdAt: "2026-09-01T00:00:00Z" })],
+				rows: [buildRow(900, { createdAt: "2026-09-01T00:00:00Z" })],
 			},
 			{
 				root: "recent",
 				lastLaunchAt: 2000,
 				retroBundles: [],
-				rows: [row(3, { createdAt: "2026-01-01T00:00:00Z" })],
+				rows: [buildRow(3, { createdAt: "2026-01-01T00:00:00Z" })],
 			},
 		]);
 		expect(ranked(merged)).toEqual(["recent#3", "older#900"]);
@@ -240,12 +259,17 @@ describe("mergeFrontiers (#2003)", () => {
 
 	it("passes a row without a date to the repo tie-break", () => {
 		const merged = mergeFrontiers([
-			{ root: "recent", lastLaunchAt: 2000, retroBundles: [], rows: [row(1)] },
+			{
+				root: "recent",
+				lastLaunchAt: 2000,
+				retroBundles: [],
+				rows: [buildRow(1)],
+			},
 			{
 				root: "older",
 				lastLaunchAt: 1000,
 				retroBundles: [],
-				rows: [row(9, { createdAt: "2026-09-01T00:00:00Z" })],
+				rows: [buildRow(9, { createdAt: "2026-09-01T00:00:00Z" })],
 			},
 		]);
 		expect(ranked(merged)).toEqual(["older#9", "recent#1"]);
@@ -257,21 +281,31 @@ describe("mergeFrontiers (#2003)", () => {
 				root: "recent",
 				lastLaunchAt: 2000,
 				retroBundles: [],
-				rows: [row(1, { createdAt: "2026-01-01T00:00:00Z" })],
+				rows: [buildRow(1, { createdAt: "2026-01-01T00:00:00Z" })],
 			},
-			{ root: "older", lastLaunchAt: 1000, retroBundles: [], rows: [row(9)] },
+			{
+				root: "older",
+				lastLaunchAt: 1000,
+				retroBundles: [],
+				rows: [buildRow(9)],
+			},
 		]);
 		expect(ranked(merged)).toEqual(["older#9", "recent#1"]);
 	});
 
 	it("lets a higher sort level beat the repo tie-break", () => {
 		const merged = mergeFrontiers([
-			{ root: "older", lastLaunchAt: 1000, retroBundles: [], rows: [row(1)] },
+			{
+				root: "older",
+				lastLaunchAt: 1000,
+				retroBundles: [],
+				rows: [buildRow(1)],
+			},
 			{
 				root: "recent",
 				lastLaunchAt: 2000,
 				retroBundles: [],
-				rows: [row(2, { reach: 1 })],
+				rows: [buildRow(2, { reach: 1 })],
 			},
 		]);
 		expect(ranked(merged)).toEqual(["recent#2", "older#1"]);
@@ -285,7 +319,7 @@ describe("mergeFrontiers (#2003)", () => {
 				root: "/h/r",
 				lastLaunchAt: null,
 				retroBundles: [],
-				rows: [row(3, { title: "t", takes: ["implement"] })],
+				rows: [buildRow(3, { title: "t", takes: ["implement"] })],
 			},
 		]);
 		expect(only).toMatchObject({
@@ -303,7 +337,7 @@ describe("mergeFrontiers (#2003)", () => {
 			{
 				root: "a",
 				lastLaunchAt: null,
-				rows: [row(4), row(5)],
+				rows: [buildRow(4), buildRow(5)],
 				retroBundles: [bundle],
 			},
 			{ root: "b", lastLaunchAt: null, rows: [], retroBundles: [] },

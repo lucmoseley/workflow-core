@@ -28,6 +28,7 @@ interface Fx {
 	issues: FxIssue[];
 	deps?: Record<number, { number: number; state: "open" | "closed" }[]>;
 	failSubIssues?: number[];
+	queued?: number[];
 	timeline?: Record<number, { label: string; days: number; actor?: string }[]>;
 	claims?: Record<number, string>;
 	kept?: boolean;
@@ -36,7 +37,7 @@ interface Fx {
 	goal?: number[];
 }
 
-const edge = (n: number, state: string) => ({
+const buildEdge = (n: number, state: string) => ({
 	repo: OWN,
 	number: n,
 	state,
@@ -46,7 +47,7 @@ const edge = (n: number, state: string) => ({
 	body: "",
 });
 
-const ledgerEntry = (n: number, over: Record<string, unknown> = {}) => ({
+const buildLedgerEntry = (n: number, over: Record<string, unknown> = {}) => ({
 	ts: daysAgo(0.01),
 	issues: [n],
 	model: "opus",
@@ -69,7 +70,9 @@ async function verdictOf(fx: Fx) {
 		parent: i.parent ? `#${i.parent}` : null,
 		openSubIssues: i.openSubIssues ?? 0,
 		repo: OWN,
-		blockedBy: (fx.deps?.[i.number] ?? []).map((d) => edge(d.number, d.state)),
+		blockedBy: (fx.deps?.[i.number] ?? []).map((d) =>
+			buildEdge(d.number, d.state),
+		),
 		depsUnknown: i.depsUnknown ?? null,
 	}));
 	const failing = async () => ({ ok: false, error: "HTTP 502" });
@@ -92,6 +95,8 @@ async function verdictOf(fx: Fx) {
 					: { ok: true, edges: [] },
 			each: <T, R>(items: T[], fn: (item: T) => Promise<R>) =>
 				Promise.all(items.map(fn)),
+			isQueued: (ref: { number: number }) =>
+				fx.queued?.includes(ref.number) ?? false,
 		},
 	);
 	const withDeps = raw.map((i) => ({
@@ -187,7 +192,7 @@ describe("why an issue is held out of the frontier", () => {
 			deps: { 3: [{ number: 1, state: "open" }] },
 			claims: { 4: "s1" },
 			parentHeld: { 5: { label: "#40", sessionId: "s2" } },
-			dispatched: { 6: [ledgerEntry(6)] },
+			dispatched: { 6: [buildLedgerEntry(6)] },
 		});
 		const reasonAndCategory = (n: number) => [
 			String(v.of(n).excluded).split(" ").slice(0, 2).join(" "),
@@ -212,6 +217,18 @@ describe("why an issue is held out of the frontier", () => {
 		});
 		expect(v.order).toEqual([831]);
 		expect(v.of(832).excluded).toBe("blocked by #831 (prose only)");
+	});
+
+	it("excludes an issue whose blocker closed while its cited commits are queued, not on main (#5965)", async () => {
+		const v = await verdictOf({
+			issues: [{ number: 5941 }],
+			deps: { 5941: [{ number: 5958, state: "closed" }] },
+			queued: [5958],
+		});
+		expect(v.order).toEqual([]);
+		expect(v.of(5941).excluded).toBe(
+			"blocked by #5958 (closed, its commits queued but not on main)",
+		);
 	});
 
 	it("excludes an unlabelled open issue with an open child", async () => {
@@ -324,7 +341,7 @@ describe("why an issue is held out of the frontier", () => {
 	it("excludes a dispatched issue though no session from that launch is still listed", async () => {
 		const v = await verdictOf({
 			issues: [{ number: 2 }],
-			dispatched: { 2: [ledgerEntry(2)] },
+			dispatched: { 2: [buildLedgerEntry(2)] },
 		});
 		expect(v.order).toEqual([]);
 		expect(v.of(2).excluded).toMatch(/^dispatched /);
@@ -335,7 +352,7 @@ describe("why an issue is held out of the frontier", () => {
 		const v = await verdictOf({
 			issues: [{ number: 1 }, { number: 2, assignees: ["someone"] }],
 			claims: { 2: "s1" },
-			dispatched: { 2: [ledgerEntry(2)] },
+			dispatched: { 2: [buildLedgerEntry(2)] },
 		});
 		expect(v.of(2).excluded).toBe("claimed by someone");
 		expect(v.of(2).dispatchHeld).toBe(false);
@@ -398,7 +415,7 @@ describe("assigned but unclaimed", () => {
 	it("never reports a dispatched issue as assigned-but-unclaimed", async () => {
 		const v = await verdictOf({
 			issues: [{ number: 2, assignees: ["someone"] }],
-			dispatched: { 2: [ledgerEntry(2)] },
+			dispatched: { 2: [buildLedgerEntry(2)] },
 		});
 		expect(v.of(2).assignedUnclaimed).toBe(false);
 	});
@@ -525,12 +542,16 @@ describe("the waiting:external escalation", () => {
 		{ number: 3 },
 	];
 	const deps = { 3: [{ number: 2, state: "open" as const }] };
-	const waiting = (days: number) => ({
+	const buildWaiting = (days: number) => ({
 		1: [{ label: "waiting:external", days }],
 	});
 
 	it("leaves a wait under the threshold ranked exactly as an unlabelled one", async () => {
-		const v = await verdictOf({ issues: pair, deps, timeline: waiting(3) });
+		const v = await verdictOf({
+			issues: pair,
+			deps,
+			timeline: buildWaiting(3),
+		});
 		expect(v.order).toEqual([2, 1]);
 		expect(v.of(1).stallDays).toBe(0);
 		expect(waitCell(v.of(1))).toBe("3d");
@@ -540,7 +561,7 @@ describe("the waiting:external escalation", () => {
 		const under = await verdictOf({
 			issues: pair,
 			deps,
-			timeline: waiting(6.9),
+			timeline: buildWaiting(6.9),
 		});
 		expect(under.order).toEqual([2, 1]);
 		expect(waitCell(under.of(1))).toBe("6d");
@@ -548,7 +569,7 @@ describe("the waiting:external escalation", () => {
 		const over = await verdictOf({
 			issues: pair,
 			deps,
-			timeline: waiting(7.1),
+			timeline: buildWaiting(7.1),
 		});
 		expect(over.order).toEqual([1, 2]);
 		expect(waitCell(over.of(1))).toBe("7d!");
@@ -557,13 +578,13 @@ describe("the waiting:external escalation", () => {
 
 describe("kindSetsOf", () => {
 	it("takes a map by its exact label and a spec by `kind:spec`, nothing near either", () => {
-		const issue = (number: number, labels: string[]) =>
+		const buildIssue = (number: number, labels: string[]) =>
 			({ number, labels }) as { number: number; labels: string[] };
 		const sets = kindSetsOf([
-			issue(1, ["wayfinder:map"]),
-			issue(2, ["wayfinder:mapped"]),
-			issue(3, ["kind:spec"]),
-			issue(4, []),
+			buildIssue(1, ["wayfinder:map"]),
+			buildIssue(2, ["wayfinder:mapped"]),
+			buildIssue(3, ["kind:spec"]),
+			buildIssue(4, []),
 		] as never);
 		expect([...sets.mapNumbers]).toEqual([1]);
 		expect([...sets.specNumbers]).toEqual([3]);

@@ -19,12 +19,12 @@ const DENIAL =
 let dir: string;
 let sid: string;
 
-const prompt = (text = "do the thing") => ({
+const buildPrompt = (text = "do the thing") => ({
 	type: "user",
 	message: { role: "user", content: text },
 });
 
-const result = (id: string, content: unknown, over: object = {}) => ({
+const buildResult = (id: string, content: unknown, over: object = {}) => ({
 	type: "user",
 	message: {
 		role: "user",
@@ -32,8 +32,8 @@ const result = (id: string, content: unknown, over: object = {}) => ({
 	},
 });
 
-const refused = (id: string) => ({
-	...result(id, DENIAL, { is_error: true }),
+const buildRefusedResult = (id: string) => ({
+	...buildResult(id, DENIAL, { is_error: true }),
 	toolDenialKind: "automode-blocked",
 });
 
@@ -79,9 +79,9 @@ afterEach(() => {
 describe("a turn carrying a refusal", () => {
 	it("blocks with the founder's refusal paragraph, the call and its reason", () => {
 		transcript([
-			prompt(),
+			buildPrompt(),
 			buildBashCall("git push", "toolu_A"),
-			refused("toolu_A"),
+			buildRefusedResult("toolu_A"),
 		]);
 
 		const r = run();
@@ -97,9 +97,9 @@ describe("a turn carrying a refusal", () => {
 
 	it("carries #1023's bare re-run clause, with its three limits and its pointer", () => {
 		transcript([
-			prompt(),
+			buildPrompt(),
 			buildBashCall("git push", "toolu_A"),
-			refused("toolu_A"),
+			buildRefusedResult("toolu_A"),
 		]);
 
 		const r = run();
@@ -112,9 +112,9 @@ describe("a turn carrying a refusal", () => {
 
 	it("carries #3922's clause: a refused file write remade through Write or Edit is the same act", () => {
 		transcript([
-			prompt(),
+			buildPrompt(),
 			buildBashCall("git push", "toolu_A"),
-			refused("toolu_A"),
+			buildRefusedResult("toolu_A"),
 		]);
 
 		const r = run();
@@ -127,9 +127,9 @@ describe("a turn carrying a refusal", () => {
 
 	it("knows the refusal by its sentence alone, untagged and as text blocks", () => {
 		transcript([
-			prompt(),
+			buildPrompt(),
 			buildBashCall("ls", "toolu_A"),
-			result("toolu_A", [{ type: "text", text: `Error: ${DENIAL}` }], {
+			buildResult("toolu_A", [{ type: "text", text: `Error: ${DENIAL}` }], {
 				is_error: true,
 			}),
 		]);
@@ -139,10 +139,10 @@ describe("a turn carrying a refusal", () => {
 
 	it("knows it by the harness's tag alone, whatever the wording", () => {
 		transcript([
-			prompt(),
+			buildPrompt(),
 			buildBashCall("ls", "toolu_A"),
 			{
-				...result("toolu_A", "Blocked.", { is_error: true }),
+				...buildResult("toolu_A", "Blocked.", { is_error: true }),
 				toolDenialKind: "automode-blocked",
 			},
 		]);
@@ -151,7 +151,11 @@ describe("a turn carrying a refusal", () => {
 	});
 
 	it("still blocks while another Stop hook has sent the turn back", () => {
-		transcript([prompt(), buildBashCall("ls", "toolu_A"), refused("toolu_A")]);
+		transcript([
+			buildPrompt(),
+			buildBashCall("ls", "toolu_A"),
+			buildRefusedResult("toolu_A"),
+		]);
 
 		expect(run({ payload: { stop_hook_active: true } }).blocked).toBe(true);
 	});
@@ -160,9 +164,9 @@ describe("a turn carrying a refusal", () => {
 describe("a turn it passes", () => {
 	it("passes a turn with no refusal", () => {
 		transcript([
-			prompt(),
+			buildPrompt(),
 			buildBashCall("ls", "toolu_A"),
-			result("toolu_A", "a b c"),
+			buildResult("toolu_A", "a b c"),
 		]);
 
 		expect(run().blocked).toBe(false);
@@ -171,10 +175,10 @@ describe("a turn it passes", () => {
 
 	it("passes a refusal from before the last human prompt", () => {
 		transcript([
-			prompt(),
+			buildPrompt(),
 			buildBashCall("ls", "toolu_A"),
-			refused("toolu_A"),
-			prompt("next"),
+			buildRefusedResult("toolu_A"),
+			buildPrompt("next"),
 		]);
 
 		expect(run().blocked).toBe(false);
@@ -182,9 +186,9 @@ describe("a turn it passes", () => {
 
 	it("counts a Stop hook's own feedback as the same turn", () => {
 		transcript([
-			prompt(),
+			buildPrompt(),
 			buildBashCall("ls", "toolu_A"),
-			refused("toolu_A"),
+			buildRefusedResult("toolu_A"),
 			{
 				type: "user",
 				isMeta: true,
@@ -197,10 +201,10 @@ describe("a turn it passes", () => {
 
 	it("passes the classifier giving no verdict, which is no refusal (#5422)", () => {
 		transcript([
-			prompt(),
+			buildPrompt(),
 			buildBashCall("ls", "toolu_A"),
 			{
-				...result(
+				...buildResult(
 					"toolu_A",
 					"The server-side auto mode classifier gave no verdict (error). This is a transient failure of the check, not a judgment about the action.",
 					{ is_error: true },
@@ -214,9 +218,12 @@ describe("a turn it passes", () => {
 
 	it("passes a no-verdict record even where its text is the denial sentence", () => {
 		transcript([
-			prompt(),
+			buildPrompt(),
 			buildBashCall("ls", "toolu_A"),
-			{ ...refused("toolu_A"), toolDenialKind: "automode-unavailable" },
+			{
+				...buildRefusedResult("toolu_A"),
+				toolDenialKind: "automode-unavailable",
+			},
 		]);
 
 		expect(run().blocked).toBe(false);
@@ -224,14 +231,14 @@ describe("a turn it passes", () => {
 
 	it("lists only the refused call where a no-verdict one shares its turn", () => {
 		transcript([
-			prompt(),
+			buildPrompt(),
 			buildBashCall("ls", "toolu_A"),
 			{
-				...result("toolu_A", "No verdict.", { is_error: true }),
+				...buildResult("toolu_A", "No verdict.", { is_error: true }),
 				toolDenialKind: "automode-unavailable",
 			},
 			buildBashCall("vercel deploy --prod", "toolu_B"),
-			refused("toolu_B"),
+			buildRefusedResult("toolu_B"),
 		]);
 
 		const { reason } = run();
@@ -242,9 +249,9 @@ describe("a turn it passes", () => {
 
 	it("passes a result that merely quotes the denial sentence", () => {
 		transcript([
-			prompt(),
+			buildPrompt(),
 			buildBashCall("grep -r classifier ~/.claude3/projects", "toolu_A"),
-			result("toolu_A", `Exit code 1\nx.jsonl: "${DENIAL}"`, {
+			buildResult("toolu_A", `Exit code 1\nx.jsonl: "${DENIAL}"`, {
 				is_error: true,
 			}),
 		]);
@@ -255,7 +262,11 @@ describe("a turn it passes", () => {
 
 describe("the latch", () => {
 	it("shows each refused call once and never again", () => {
-		transcript([prompt(), buildBashCall("ls", "toolu_A"), refused("toolu_A")]);
+		transcript([
+			buildPrompt(),
+			buildBashCall("ls", "toolu_A"),
+			buildRefusedResult("toolu_A"),
+		]);
 
 		expect(run().blocked).toBe(true);
 		expect(run().blocked).toBe(false);
@@ -263,9 +274,9 @@ describe("the latch", () => {
 
 	it("shows a later refusal in the same turn, and only that one", () => {
 		const records = [
-			prompt(),
+			buildPrompt(),
 			buildBashCall("ls", "toolu_A"),
-			refused("toolu_A"),
+			buildRefusedResult("toolu_A"),
 		];
 		transcript(records);
 		run();
@@ -273,7 +284,7 @@ describe("the latch", () => {
 		transcript([
 			...records,
 			buildBashCall("git push", "toolu_B"),
-			refused("toolu_B"),
+			buildRefusedResult("toolu_B"),
 		]);
 		const r = run();
 
@@ -285,7 +296,11 @@ describe("the latch", () => {
 
 describe("the cap", () => {
 	it("stops blocking once the session has had its turns, and marks nothing shown", () => {
-		transcript([prompt(), buildBashCall("ls", "toolu_A"), refused("toolu_A")]);
+		transcript([
+			buildPrompt(),
+			buildBashCall("ls", "toolu_A"),
+			buildRefusedResult("toolu_A"),
+		]);
 		fs.mkdirSync(markersDir(dir), { recursive: true });
 		fs.writeFileSync(
 			path.join(markersDir(dir), `.automode-refusal-nagged-${sid}`),
@@ -315,7 +330,11 @@ describe("failing open", () => {
 	});
 
 	it("points at the rule, never paraphrases it, where the fragment cannot be read", () => {
-		transcript([prompt(), buildBashCall("ls", "toolu_A"), refused("toolu_A")]);
+		transcript([
+			buildPrompt(),
+			buildBashCall("ls", "toolu_A"),
+			buildRefusedResult("toolu_A"),
+		]);
 
 		const r = run({
 			env: { WFC_RULES_DIR: dir, WFC_RULES_FALLBACK_DIR: undefined },
@@ -350,14 +369,14 @@ describe("a subagent's stop", () => {
 
 	it("blocks on a refusal in the subagent's own transcript, the parent's holding none", () => {
 		transcript([
-			prompt(),
+			buildPrompt(),
 			buildBashCall("ls", "toolu_P"),
-			result("toolu_P", "ok"),
+			buildResult("toolu_P", "ok"),
 		]);
 		agentTranscript([
-			prompt("sweep the hooks"),
+			buildPrompt("sweep the hooks"),
 			buildBashCall("sed -i '' .husky/pre-commit", "toolu_S"),
-			refused("toolu_S"),
+			buildRefusedResult("toolu_S"),
 		]);
 
 		const r = subagentRun();
@@ -370,14 +389,14 @@ describe("a subagent's stop", () => {
 
 	it("passes where only the parent's transcript carries a refusal", () => {
 		transcript([
-			prompt(),
+			buildPrompt(),
 			buildBashCall("git push", "toolu_P"),
-			refused("toolu_P"),
+			buildRefusedResult("toolu_P"),
 		]);
 		agentTranscript([
-			prompt("sweep the hooks"),
+			buildPrompt("sweep the hooks"),
 			buildBashCall("ls", "toolu_S"),
-			result("toolu_S", "ok"),
+			buildResult("toolu_S", "ok"),
 		]);
 
 		expect(subagentRun().blocked).toBe(false);
@@ -385,9 +404,9 @@ describe("a subagent's stop", () => {
 
 	it("passes, never reading the parent's transcript, where the payload names no agent transcript", () => {
 		transcript([
-			prompt(),
+			buildPrompt(),
 			buildBashCall("git push", "toolu_P"),
-			refused("toolu_P"),
+			buildRefusedResult("toolu_P"),
 		]);
 
 		expect(subagentRun({ agent_transcript_path: undefined }).blocked).toBe(
@@ -397,9 +416,9 @@ describe("a subagent's stop", () => {
 
 	it("passes an agent id that is no safe file-name part", () => {
 		agentTranscript([
-			prompt(),
+			buildPrompt(),
 			buildBashCall("ls", "toolu_S"),
-			refused("toolu_S"),
+			buildRefusedResult("toolu_S"),
 		]);
 
 		expect(subagentRun({ agent_id: "../escape" }).blocked).toBe(false);
@@ -407,9 +426,9 @@ describe("a subagent's stop", () => {
 
 	it("spends its own block budget, not the parent's", () => {
 		agentTranscript([
-			prompt(),
+			buildPrompt(),
 			buildBashCall("ls", "toolu_S"),
-			refused("toolu_S"),
+			buildRefusedResult("toolu_S"),
 		]);
 		fs.mkdirSync(markersDir(dir), { recursive: true });
 		fs.writeFileSync(

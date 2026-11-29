@@ -31,7 +31,7 @@ afterEach(() => {
 const here = "https://api.github.com/repos/o/r/issues/20";
 const there = "https://api.github.com/repos/o/there/issues/7";
 const MAP = ["wayfinder:map"];
-const held = (claims: Record<number, string>) => ({
+const buildHeld = (claims: Record<number, string>) => ({
 	held: new Map(Object.entries(claims).map(([n, s]) => [Number(n), s])),
 	kept: false,
 	why: null,
@@ -42,7 +42,7 @@ describe("parentVerdictOf", () => {
 		const ctx = {
 			childRepo: "o/r",
 			listed: { ids: new Set(["alice"]) },
-			hostHeld: held({ 20: "alice" }),
+			hostHeld: buildHeld({ 20: "alice" }),
 		};
 		expect(
 			parentVerdictOf(21, { url: here, labels: ["kind:spec"] }, ctx),
@@ -87,7 +87,7 @@ describe("parentVerdictOf", () => {
 				{
 					childRepo: "o/r",
 					listed: { ids: new Set(["alice"]) },
-					hostHeld: held({}),
+					hostHeld: buildHeld({}),
 				},
 			),
 		).toEqual({
@@ -106,7 +106,7 @@ describe("parentVerdictOf", () => {
 				{
 					childRepo: "o/r",
 					listed: { ids: new Set(["alice"]) },
-					hostHeld: held({ 7: "alice" }),
+					hostHeld: buildHeld({ 7: "alice" }),
 				},
 			),
 		).toEqual({

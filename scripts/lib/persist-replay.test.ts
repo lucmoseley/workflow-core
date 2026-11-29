@@ -27,7 +27,7 @@ const WINDOW = {
 };
 const IN_WINDOW = "2026-08-31T12:00:10.000Z";
 
-const report = (over: Record<string, unknown> = {}) => ({
+const buildReport = (over: Record<string, unknown> = {}) => ({
 	checker: "ghost-jobs",
 	outcome: "WARN",
 	text: "two ghosts",
@@ -37,7 +37,7 @@ const report = (over: Record<string, unknown> = {}) => ({
 	...over,
 });
 
-const runResult = (over: Record<string, unknown> = {}) => ({
+const buildRunResult = (over: Record<string, unknown> = {}) => ({
 	stdout: "",
 	stderr: "",
 	code: 0,
@@ -53,7 +53,7 @@ const faultsOf = (
 	rep: Record<string, unknown> | null,
 ) =>
 	replay.judge(producer, {
-		persistRun: runResult(),
+		persistRun: buildRunResult(),
 		controlRun: null,
 		report: rep,
 		runOpen: false,
@@ -63,9 +63,9 @@ const faultsOf = (
 
 const compare = (persisted: string, live: string) =>
 	replay.judge(ghost, {
-		persistRun: runResult(),
-		controlRun: runResult({ stdout: live }),
-		report: report({ text: persisted }),
+		persistRun: buildRunResult(),
+		controlRun: buildRunResult({ stdout: live }),
+		report: buildReport({ text: persisted }),
 		runOpen: false,
 		window: WINDOW,
 		stampSeen: false,
@@ -182,7 +182,7 @@ describe("the producer table against another wiring", () => {
 
 describe("a persisted report's own faults", () => {
 	it("passes a well-formed report", () => {
-		expect(faultsOf(ghost, report())).toEqual([]);
+		expect(faultsOf(ghost, buildReport())).toEqual([]);
 	});
 
 	it("catches a missing report", () => {
@@ -190,13 +190,13 @@ describe("a persisted report's own faults", () => {
 	});
 
 	it("catches a report filed under another checker's name", () => {
-		expect(faultsOf(ghost, report({ checker: "ci-status" })).join()).toMatch(
-			/names checker/,
-		);
+		expect(
+			faultsOf(ghost, buildReport({ checker: "ci-status" })).join(),
+		).toMatch(/names checker/);
 	});
 
 	it("catches an outcome outside the checker alphabet", () => {
-		expect(faultsOf(ghost, report({ outcome: "MAYBE" })).join()).toMatch(
+		expect(faultsOf(ghost, buildReport({ outcome: "MAYBE" })).join()).toMatch(
 			/outside its alphabet/,
 		);
 	});
@@ -207,7 +207,7 @@ describe("a persisted report's own faults", () => {
 		);
 		if (reaper === undefined) throw new Error("no reap-finished-sessions row");
 		const asReaper = (outcome: string) =>
-			faultsOf(reaper, report({ checker: reaper.key, outcome })).join();
+			faultsOf(reaper, buildReport({ checker: reaper.key, outcome })).join();
 		expect(asReaper("WARN")).toBe("");
 		expect(asReaper("SKIP")).toMatch(/outside its alphabet/);
 		expect(asReaper("FAIL")).toMatch(/outside its alphabet/);
@@ -215,12 +215,12 @@ describe("a persisted report's own faults", () => {
 
 	it("catches a report left over from an earlier run", () => {
 		expect(
-			faultsOf(ghost, report({ at: "2026-08-31T09:00:00.000Z" })).join(),
+			faultsOf(ghost, buildReport({ at: "2026-08-31T09:00:00.000Z" })).join(),
 		).toMatch(/outside this run/);
 	});
 
 	it("catches an unparseable timestamp", () => {
-		expect(faultsOf(ghost, report({ at: "yesterday" })).join()).toMatch(
+		expect(faultsOf(ghost, buildReport({ at: "yesterday" })).join()).toMatch(
 			/unparseable/,
 		);
 	});
@@ -229,9 +229,9 @@ describe("a persisted report's own faults", () => {
 describe("judge", () => {
 	it("faults a producer that printed to stdout under persist mode", () => {
 		const r = replay.judge(ghost, {
-			persistRun: runResult({ stdout: "two ghosts\n" }),
+			persistRun: buildRunResult({ stdout: "two ghosts\n" }),
 			controlRun: null,
-			report: report(),
+			report: buildReport(),
 			runOpen: false,
 			window: WINDOW,
 		});
@@ -240,9 +240,9 @@ describe("judge", () => {
 
 	it("faults a control run that was killed rather than reading its silence as a finding", () => {
 		const r = replay.judge(ghost, {
-			persistRun: runResult(),
-			controlRun: runResult({ stdout: "", killed: true, ms: 180_000 }),
-			report: report(),
+			persistRun: buildRunResult(),
+			controlRun: buildRunResult({ stdout: "", killed: true, ms: 180_000 }),
+			report: buildReport(),
 			runOpen: false,
 			window: WINDOW,
 			stampSeen: false,
@@ -253,9 +253,9 @@ describe("judge", () => {
 
 	it("faults an open run record left behind", () => {
 		const r = replay.judge(ghost, {
-			persistRun: runResult(),
+			persistRun: buildRunResult(),
 			controlRun: null,
-			report: report(),
+			report: buildReport(),
 			runOpen: true,
 			window: WINDOW,
 		});
@@ -273,9 +273,9 @@ describe("judge", () => {
 
 	it("reads an empty live report as its stamp holding it back, not as a mismatch", () => {
 		const r = replay.judge(ghost, {
-			persistRun: runResult(),
-			controlRun: runResult({ stdout: "" }),
-			report: report({ text: "two ghosts" }),
+			persistRun: buildRunResult(),
+			controlRun: buildRunResult({ stdout: "" }),
+			report: buildReport({ text: "two ghosts" }),
 			runOpen: false,
 			window: WINDOW,
 			stampSeen: true,
@@ -300,9 +300,9 @@ describe("judge", () => {
 		const r = replay.judge(
 			{ key: "hook-liveness", knownGap: 2277 },
 			{
-				persistRun: runResult(),
-				controlRun: runResult({ stdout: "" }),
-				report: report({
+				persistRun: buildRunResult(),
+				controlRun: buildRunResult({ stdout: "" }),
+				report: buildReport({
 					checker: "hook-liveness",
 					text: "nine wired hooks are failing",
 				}),
@@ -319,9 +319,9 @@ describe("judge", () => {
 		const r = replay.judge(
 			{ key: "ci-status", volatile: true },
 			{
-				persistRun: runResult(),
-				controlRun: runResult({ stdout: "run 4 is red\n" }),
-				report: report({ checker: "ci-status", text: "run 3 is red\n" }),
+				persistRun: buildRunResult(),
+				controlRun: buildRunResult({ stdout: "run 4 is red\n" }),
+				report: buildReport({ checker: "ci-status", text: "run 3 is red\n" }),
 				runOpen: false,
 				window: WINDOW,
 			},

@@ -259,13 +259,13 @@ describe("the scheduler clock (#2779)", () => {
 	});
 
 	describe("that cannot be read (#4092)", () => {
-		const blind = () => ({
+		const buildBlind = () => ({
 			WFC_KERNEL_LOG: logFile(CLEAN),
 			WFC_SCHED_CLOCK: path.join(dir, "absent"),
 		});
 
 		it("is a WARN on a plain run, exiting 0", () => {
-			const r = run([], blind());
+			const r = run([], buildBlind());
 			expect(r.status).toBe(0);
 			expect(r.stderr).toContain("SCHED-CLOCK-UNREADABLE");
 			expect(r.stderr).toContain("WARN: 1 unreadable scheduler clock");
@@ -273,7 +273,7 @@ describe("the scheduler clock (#2779)", () => {
 		});
 
 		it("carries a null clock in the --json envelope", () => {
-			const r = run(["--json"], blind());
+			const r = run(["--json"], buildBlind());
 			expect(JSON.parse(r.stdout)).toMatchObject({
 				outcome: "WARN",
 				clock: null,
@@ -281,11 +281,11 @@ describe("the scheduler clock (#2779)", () => {
 		});
 
 		it("stays silent at session start, the log read or not", () => {
-			const r = run(["--notify"], blind());
+			const r = run(["--notify"], buildBlind());
 			expect(r.status).toBe(0);
 			expect(r.stdout).toBe("");
 			const neither = run(["--notify"], {
-				...blind(),
+				...buildBlind(),
 				WFC_KERNEL_LOG: path.join(dir, "absent-log"),
 			});
 			expect(neither.stdout).toBe("");

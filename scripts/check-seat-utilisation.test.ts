@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runInProcess } from "./lib/run-in-process";
-import { seatDirs, seatEnv } from "./lib/seat-testkit";
+import { buildSeatEnv, seatDirs } from "./lib/seat-testkit";
 import { buildUsageCache, type ScopedBar } from "./lib/usage-probe-fake";
 
 const SCRIPT = path.resolve(__dirname, "check-seat-utilisation.js");
@@ -341,7 +341,7 @@ describe("end to end", () => {
 			env: {
 				...process.env,
 				HOME: home,
-				...seatEnv(home),
+				...buildSeatEnv(home),
 				WFC_SEAT_HISTORY: path.join(home, "h.jsonl"),
 				WFC_NOW: new Date(NOW).toISOString(),
 				...env,
@@ -515,7 +515,7 @@ describe("gate 2 — the trial reader (mantahostels#2849)", () => {
 			env: {
 				...process.env,
 				HOME: home,
-				...seatEnv(home),
+				...buildSeatEnv(home),
 				WFC_SEAT_HISTORY: path.join(home, "gate2.jsonl"),
 				WFC_NOW: new Date(NOW).toISOString(),
 				CLAUDE_PROJECT_DIR: home,
@@ -691,7 +691,12 @@ describe("gate 2 — the trial reader (mantahostels#2849)", () => {
 				path.join(home, "gate2.jsonl"),
 				`${rows.map((r) => JSON.stringify(r)).join("\n")}\n`,
 			);
-		const row = (at: string, a: number, b: number, three: object = {}) => ({
+		const buildRow = (
+			at: string,
+			a: number,
+			b: number,
+			three: object = {},
+		) => ({
 			at,
 			seats: [
 				{
@@ -733,8 +738,8 @@ describe("gate 2 — the trial reader (mantahostels#2849)", () => {
 
 		it("prescribes retiring the seat on a pass, with its coverage", () => {
 			history([
-				row("2026-08-02T00:00:00Z", 40, 50),
-				row("2026-08-09T00:00:00Z", 90, 20),
+				buildRow("2026-08-02T00:00:00Z", 40, 50),
+				buildRow("2026-08-09T00:00:00Z", 90, 20),
 			]);
 			const r = run(closed());
 			expect(r.stdout).toMatch(/GATE 2 TRIAL PASSED/);
@@ -744,8 +749,8 @@ describe("gate 2 — the trial reader (mantahostels#2849)", () => {
 
 		it("names the history records a crash zeroed as a coverage gap (#5775)", () => {
 			history([
-				row("2026-08-02T00:00:00Z", 40, 50),
-				row("2026-08-09T00:00:00Z", 90, 20),
+				buildRow("2026-08-02T00:00:00Z", 40, 50),
+				buildRow("2026-08-09T00:00:00Z", 90, 20),
 			]);
 			fs.appendFileSync(path.join(home, "gate2.jsonl"), "\0\0\0\0\n");
 			const r = run(closed());
@@ -755,7 +760,7 @@ describe("gate 2 — the trial reader (mantahostels#2849)", () => {
 		});
 
 		it("reports a fire the live session start missed, off the series", () => {
-			history([row("2026-08-02T00:00:00Z", 100, 100)]);
+			history([buildRow("2026-08-02T00:00:00Z", 100, 100)]);
 			const r = run(closed());
 			expect(r.stdout).toMatch(/GATE 2 TRIAL FAILED/);
 			expect(r.stdout).toMatch(/RE-ENABLE SEAT 3/);
@@ -763,7 +768,7 @@ describe("gate 2 — the trial reader (mantahostels#2849)", () => {
 		});
 
 		it("voids where seat 3 carried work inside the window", () => {
-			history([row("2026-08-02T00:00:00Z", 40, 40, { sevenDay: 71 })]);
+			history([buildRow("2026-08-02T00:00:00Z", 40, 40, { sevenDay: 71 })]);
 			const r = run(closed());
 			expect(r.stdout).toMatch(/GATE 2 TRIAL VOID/);
 			expect(r.stdout).toMatch(/Re-declare and re-run/i);
@@ -910,7 +915,7 @@ describe("weekly_scoped — the tier-drop notice (#298, #304)", () => {
 				env: {
 					...process.env,
 					HOME: home,
-					...seatEnv(home),
+					...buildSeatEnv(home),
 					WFC_SEAT_HISTORY: path.join(home, "scoped.jsonl"),
 					WFC_NOW: new Date(NOW).toISOString(),
 					...env,

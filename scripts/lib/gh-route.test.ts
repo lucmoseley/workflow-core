@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { judgeFile, judgeTree, kindOf } from "./gh-route.js";
+import { judgeTree } from "./gh-route.js";
 import { isShipped } from "./plugin-tree.js";
 
 const CORE = path.resolve(__dirname, "../..");
@@ -134,16 +134,36 @@ const TEXT_ONLY = 'msg="Apply it; gh issue edit 7"\n';
 
 const SECOND_GH_VAR = ["WFC", "X", "GH"].join("_");
 
-const tags = (rel: string, kind: "node" | "test" | "shell", source: string) =>
-	judgeFile(rel, kind, source).map((f) => [f.tag, f.bin, f.line]);
+const judgeOne = (rel: string, source: string) =>
+	judgeTree([rel], new Set(rel.endsWith(".sh") ? [rel] : []), () => source)
+		.findings;
 
-describe("kindOf", () => {
-	it("reads a listed shell file as shell, a test as test, other code as node, and anything else as none", () => {
-		const shell = new Set(["scripts/a.sh"]);
-		expect(kindOf("scripts/a.sh", shell)).toBe("shell");
-		expect(kindOf("scripts/a.test.ts", shell)).toBe("test");
-		expect(kindOf("scripts/a.js", shell)).toBe("node");
-		expect(kindOf("scripts/a.md", shell)).toBeNull();
+const tags = (rel: string, source: string) =>
+	judgeOne(rel, source).map((f) => [f.tag, f.bin, f.line]);
+
+describe("a file's kind", () => {
+	it("reads a listed shell file as shell, a test as test, other code as node, and anything else not at all", () => {
+		const read: string[] = [];
+		const texts: Record<string, string> = {
+			"scripts/a.sh": "gh issue list\n",
+			"scripts/b.sh": "gh issue list\n",
+			"scripts/a.test.ts": 'spawn("gh", a);\n',
+			"scripts/a.js": 'spawn("gh", a);\n',
+			"scripts/a.md": "gh issue list\n",
+		};
+		const result = judgeTree(
+			Object.keys(texts),
+			new Set(["scripts/a.sh"]),
+			(rel) => {
+				read.push(rel);
+				return texts[rel] ?? "";
+			},
+		);
+		expect(read).toEqual(["scripts/a.sh", "scripts/a.test.ts", "scripts/a.js"]);
+		expect(result.findings.map((f) => [f.file, f.tag])).toEqual([
+			["scripts/a.sh", "SHELL-BARE"],
+			["scripts/a.js", "NODE-COPY"],
+		]);
 	});
 });
 
@@ -340,12 +360,11 @@ describe("judgeTree", () => {
 	});
 });
 
-describe("judgeFile", () => {
+describe("one file's findings", () => {
 	it("names a literal spawn and a second env var read in a Node program, per binary", () => {
 		expect(
 			tags(
 				"scripts/x.js",
-				"node",
 				`spawnSync("gh", []);\nconst c = process.env.WFC_CLAUDE_BIN;\nconst v = process.env.${SECOND_GH_VAR};\n`,
 			),
 		).toEqual([
@@ -357,32 +376,27 @@ describe("judgeFile", () => {
 
 	it("lets the binary's reader read its own var, and a program assign it, and flags gh.js reading it as NODE-COPY", () => {
 		expect(
-			tags(
-				"scripts/lib/gh-binary.js",
-				"node",
-				"const b = process.env.WFC_GH;\n",
-			),
+			tags("scripts/lib/gh-binary.js", "const b = process.env.WFC_GH;\n"),
 		).toEqual([]);
 		expect(
-			tags("scripts/lib/gh.js", "node", "const b = process.env.WFC_GH;\n"),
+			tags("scripts/lib/gh.js", "const b = process.env.WFC_GH;\n"),
 		).toEqual([["NODE-COPY", "gh", 1]]);
 		const assign = `${["process", "env", "WFC_GH"].join(".")} = "/stub";\n`;
-		expect(tags("scripts/x.js", "node", assign)).toEqual([]);
+		expect(tags("scripts/x.js", assign)).toEqual([]);
 	});
 
 	it("lets only gh.js and gh-binary.js reach ghUnrouted, past a mention in a string or comment (#5643)", () => {
 		const reach =
 			'const { ghUnrouted } = require("./gh-binary.js");\nghUnrouted(["api", "user"]);\n';
-		expect(tags("scripts/lib/gh.js", "node", reach)).toEqual([]);
-		expect(tags("scripts/lib/gh-binary.js", "node", reach)).toEqual([]);
-		expect(tags("scripts/lib/config.js", "node", reach)).toEqual([
+		expect(tags("scripts/lib/gh.js", reach)).toEqual([]);
+		expect(tags("scripts/lib/gh-binary.js", reach)).toEqual([]);
+		expect(tags("scripts/lib/config.js", reach)).toEqual([
 			["NODE-COPY", "gh", 1],
 			["NODE-COPY", "gh", 2],
 		]);
 		expect(
 			tags(
 				"scripts/lib/route.js",
-				"node",
 				'// ghUnrouted runs gh\nconst name = "ghUnrouted";\n',
 			),
 		).toEqual([]);
@@ -392,7 +406,6 @@ describe("judgeFile", () => {
 		expect(
 			tags(
 				"scripts/x.sh",
-				"shell",
 				[
 					"# gh issue list",
 					"out=$(gh issue list)",
@@ -420,11 +433,7 @@ describe("judgeFile", () => {
 		["probed with type -P", "type -P gh >/dev/null || exit 0"],
 		["probed with which", "which gh >/dev/null || exit 0"],
 	])("names a shell script running a bare gh %s, with its fix", (_, line) => {
-		const found = judgeFile(
-			"scripts/hook.sh",
-			"shell",
-			`#!/usr/bin/env bash\n${line}\n`,
-		);
+		const found = judgeOne("scripts/hook.sh", `#!/usr/bin/env bash\n${line}\n`);
 		expect(found.map((f) => [f.tag, f.bin, f.line])).toEqual([
 			["SHELL-BARE", "gh", 2],
 		]);
@@ -435,7 +444,6 @@ describe("judgeFile", () => {
 		expect(
 			tags(
 				"scripts/x.js",
-				"node",
 				'// gh-route-exempt: #5540\nexecFileSync("gh", []);\n',
 			),
 		).toEqual([["NODE-COPY", "gh", 2]]);
@@ -453,18 +461,15 @@ describe("judgeFile", () => {
 			'stub("claude");',
 			`env.PATH = \`${sub("binDir")}${sub("path.delimiter")}${sub("process.env.PATH")}\`;`,
 		].join("\n");
-		expect(tags("scripts/a.test.ts", "test", direct)).toEqual([
-			["PATH-STUB", "gh", 2],
-		]);
-		expect(tags("scripts/a.test.ts", "test", helper)).toEqual([
+		expect(tags("scripts/a.test.ts", direct)).toEqual([["PATH-STUB", "gh", 2]]);
+		expect(tags("scripts/a.test.ts", helper)).toEqual([
 			["PATH-STUB", "claude", 5],
 		]);
 	});
 
 	it("keys each finding by its text and its count among identical lines, carrying its fix line", () => {
-		const found = judgeFile(
+		const found = judgeOne(
 			"scripts/x.js",
-			"node",
 			'spawn("gh", a);\nspawn("gh",   a);\n',
 		);
 		expect(found.map((f) => f.match)).toEqual([

@@ -3174,7 +3174,6 @@ module.exports = {
 	loadMachineryNeedles,
 	sectionAMatcher,
 	citationMatcher,
-	parseRegister,
 	registerPaths,
 	registerRowPath,
 	registerRowPaths,

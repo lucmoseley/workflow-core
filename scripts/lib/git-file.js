@@ -43,28 +43,60 @@ function readGitDirCommonDir(gitDir) {
 	return common === null ? gitDir : path.resolve(gitDir, common.trim());
 }
 
+/** @param {string} dir */
+const isGitDir = (dir) =>
+	["HEAD", "objects", "refs"].every((entry) =>
+		fs.existsSync(path.join(dir, entry)),
+	);
+
+/**
+ * @param {string} start
+ * @returns {{top: string, gitDir: string | null} | null}
+ */
+function findDotGit(start) {
+	for (let dir = start; ; dir = path.dirname(dir)) {
+		const found = readDotGitAt(dir);
+		if (found !== undefined) return found;
+		if (path.dirname(dir) === dir) return null;
+	}
+}
+
+/**
+ * @param {string} dir
+ * @returns {{top: string, gitDir: string | null} | undefined}
+ */
+function readDotGitAt(dir) {
+	const dotGit = path.join(dir, ".git");
+	try {
+		const text = fs.readFileSync(dotGit, "utf8");
+		return { top: dir, gitDir: parseGitFileTarget(dir, text) };
+	} catch (err) {
+		const { code } = caught(err);
+		if (code === "EISDIR") return { top: dir, gitDir: dotGit };
+		if (code !== "ENOENT" && code !== "ENOTDIR") throw err;
+		return isGitDir(dir) ? { top: dir, gitDir: dir } : undefined;
+	}
+}
+
 /**
  * @param {string} start
  * @returns {{top: string, common: string | null} | null}
  */
 function readRepoCommonDir(start) {
-	for (let dir = start; ; dir = path.dirname(dir)) {
-		const dotGit = path.join(dir, ".git");
-		let text;
-		try {
-			text = fs.readFileSync(dotGit, "utf8");
-		} catch (err) {
-			const { code } = caught(err);
-			if (code === "EISDIR")
-				return { top: dir, common: readGitDirCommonDir(dotGit) };
-			if (code !== "ENOENT" && code !== "ENOTDIR") throw err;
-			if (path.dirname(dir) === dir) return null;
-			continue;
+	const found = findDotGit(start);
+	return (
+		found && {
+			top: found.top,
+			common: found.gitDir && readGitDirCommonDir(found.gitDir),
 		}
-		const target = parseGitFileTarget(dir, text);
-		return { top: dir, common: target && readGitDirCommonDir(target) };
-	}
+	);
 }
+
+/**
+ * @param {string} start
+ * @returns {string | null}
+ */
+const readWorkTreeGitDir = (start) => findDotGit(start)?.gitDir ?? null;
 
 /** @param {string} root */
 function readGitFileCommonDir(root) {
@@ -163,6 +195,7 @@ module.exports = {
 	readRepoCommonDir,
 	readGitFile,
 	readGitFileCommonDir,
+	readWorkTreeGitDir,
 	readRegisteredTree,
 	readRegistrationCommonDir,
 	readRegistrationFault,

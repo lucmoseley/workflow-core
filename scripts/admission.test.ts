@@ -44,7 +44,7 @@ const FLOOR = 794;
 const rung = (n: 1 | 2 | 3) => SUITE_RESTING_MB[n];
 
 const SCRIPT = path.resolve(__dirname, "admission.js");
-const HOST_DRAW = { sessionMeanMb: 600, sessionSigmaMb: 200 };
+const HOST_DRAW = { sessionMeanMb: 600, sessionSigmaMb: 200, sessionSkew: 0 };
 const HELD = FLOOR + 300;
 const PAIR = 106;
 const GROWN = "other@701";
@@ -142,6 +142,7 @@ interface Machine {
 	states?: Record<string, string>;
 	windowsMb?: number;
 	queueUnreadable?: boolean;
+	psPath?: string;
 }
 
 const WHOLE_LANDER: Lander = { pid: process.pid, chargeMb: 1150 };
@@ -170,6 +171,7 @@ const machineEnv = (m: Machine = {}) => {
 		typechecks = [],
 		states = {},
 		windowsMb,
+		psPath,
 	} = m;
 	const host = writeHostRepo(dir, hostConfig);
 	const minuteLog = path.join(dir, "memwatch-minute.jsonl");
@@ -187,7 +189,7 @@ const machineEnv = (m: Machine = {}) => {
 		MEMWATCH_MINUTE_LOG: minuteLog,
 		...buildIsolatedEnv(dir, { landers, gates, heldRuns, typechecks }),
 		WFC_MEMINFO: meminfo(mb),
-		WFC_PS: ps(psLines, { fails: psFails }),
+		WFC_PS: psPath ?? ps(psLines, { fails: psFails }),
 		WFC_CLAUDE_BIN: claude(sessions, { raw: agentsRaw, cwd: host, states }),
 		WFC_PROC: writeProcRoot(dir, { pss, parents, cwds, environs }),
 		WFC_REAP_SCRIPT: writeReapScript(dir, reaped, {
@@ -251,34 +253,48 @@ describe("slot arithmetic", () => {
 		expect(status).toBe(0);
 	});
 
-	it("prices the host's sessions at its declared draw (#2139)", () => {
+	it("prices the host's sessions at its declared draw, its skew shifting the p95 by (z² − 1)·γ·σ/6 (#2139, #5967)", () => {
+		const declared = {
+			sessionMeanMb: 1000,
+			sessionSigmaMb: 100,
+			sessionSkew: 1.5,
+		};
 		const { json } = run({
 			mb: 2000 + HELD,
 			sessions: [SELF, "other@701"],
 			pss: { "701": mbKb(1000) },
-			hostConfig: { sessionMeanMb: 1000, sessionSigmaMb: 100 },
+			hostConfig: declared,
 		});
 		expect(json.slots).toBe(1);
 		expect(json.reason).toMatch(
-			/; the live sessions' draw and 1 more need 1233 MB at p95/,
+			/; the live sessions' draw and 1 more need 1276 MB at p95/,
 		);
-		expect(
-			run({
-				json: false,
-				hostConfig: { sessionMeanMb: 1000, sessionSigmaMb: 100 },
-			}).stdout,
-		).toMatch(
-			/^session draw +mean 1000 MB, σ 100 MB — this repo's declared sessionMeanMb and sessionSigmaMb/m,
+		expect(run({ json: false, hostConfig: declared }).stdout).toMatch(
+			/^session draw +mean 1000 MB, σ 100 MB, skewness 1\.5 — this repo's declared sessionMeanMb, sessionSigmaMb and sessionSkew/m,
+		);
+	});
+
+	it("reads the pooled skewness where a repo declares its mean and σ alone (#5967)", () => {
+		const { stdout } = run({
+			json: false,
+			hostConfig: { sessionMeanMb: 1000, sessionSigmaMb: 100 },
+		});
+		expect(stdout).toMatch(
+			/^session draw +mean 1000 MB, σ 100 MB, skewness 1\.61 — this repo's declared sessionMeanMb and sessionSigmaMb, its sessions' tools included, and the pooled skewness/m,
 		);
 	});
 
 	it("prints why a malformed declared draw went unread, rather than a silent default (#2139)", () => {
 		const { stdout } = run({
 			json: false,
-			hostConfig: { sessionMeanMb: "1000", sessionSigmaMb: 100 },
+			hostConfig: {
+				sessionMeanMb: "1000",
+				sessionSigmaMb: 100,
+				sessionSkew: -1,
+			},
 		});
 		expect(stdout).toMatch(
-			/^session draw +mean \d+ MB, σ 100 MB — one working session's draw.*a declared figure went unread: "sessionMeanMb" is not a positive integer/m,
+			/^session draw +mean \d+ MB, σ 100 MB, skewness 1\.61 — one working session's draw.*a declared figure went unread: "sessionMeanMb" is not a positive integer.*"sessionSkew" is not a non-negative number/m,
 		);
 	});
 
@@ -297,7 +313,7 @@ describe("the swap hold (#2690)", () => {
 		return readSwapHold();
 	};
 
-	it("binds while swap is under 25% free and memory under 2200 MB", () => {
+	it("binds while swap is under 25% free and memory under 2600 MB", () => {
 		expect(holdAt(2100, { totalMb: 2048, freeMb: 245 })).toEqual({
 			held: true,
 			swapFreeMb: 245,
@@ -318,7 +334,7 @@ describe("the swap hold (#2690)", () => {
 
 	it.each([
 		["swap a quarter free", 2100, { totalMb: 2048, freeMb: 512 }],
-		["2200 MB available", 2200, { totalMb: 2048, freeMb: 0 }],
+		["2600 MB available", 2600, { totalMb: 2048, freeMb: 0 }],
 		["no swap", 2100, { totalMb: 0, freeMb: 0 }],
 		["no swap lines", 2100, null],
 	])("holds nothing at %s", (_, mb, swap) => {
@@ -332,7 +348,7 @@ describe("the lander's suite reserve (#2416)", () => {
 		mb: 6000 + HELD + PAIR,
 		sessions: [SELF, GROWN],
 		pss: GROWN_PSS,
-		hostConfig: { sessionMeanMb: 2000, sessionSigmaMb: 200 },
+		hostConfig: { sessionMeanMb: 2000, sessionSigmaMb: 200, sessionSkew: 0 },
 	};
 
 	it("admits one fewer session while a lander's marker is live", () => {
@@ -544,6 +560,92 @@ describe("the gate-seat reserve (#5274, spec #5273 §2)", () => {
 				`− ${PAIR} pool − ${WHOLE_LANDER.chargeMb} lander − 1800 gate seat − ${FLOOR} floor`,
 			),
 		);
+	});
+});
+
+describe("pre-commit's dispatcher reserve (#5936)", () => {
+	const Peak = launchChargeMb({ kind: "precommit-dispatch" });
+	const Dispatch = "node ./scripts/precommit-dispatch.js";
+	const big = {
+		mb: 3000 + HELD + PAIR,
+		sessions: [SELF, GROWN],
+		pss: GROWN_PSS,
+	};
+	const twoFormatPs = (rows: [number, string][]) =>
+		writePsStub(
+			dir,
+			rows.map(([pid, args]) => `${pid} 1000 ${args}`),
+			{ argsOnly: rows.map(([pid, args]) => `${pid} ${args}`) },
+		);
+
+	it("holds nothing while no dispatcher runs", () => {
+		const { json } = run({ ...big, psPath: twoFormatPs([[701, "claude"]]) });
+		expect(json.dispatcherMb).toBe(0);
+	});
+
+	it("holds a running dispatcher's peak less its tree's PSS, and says so", () => {
+		const without = run(big).json;
+		const running = {
+			...big,
+			psPath: twoFormatPs([
+				[9200, Dispatch],
+				[9201, "git rev-parse HEAD"],
+			]),
+			pss: { ...GROWN_PSS, "9200": mbKb(150), "9201": mbKb(20) },
+			parents: { "9201": "9200" },
+		};
+		const { json } = run(running);
+		const { stdout } = run({ ...running, json: false });
+		expect(json.dispatcherMb).toBe(Peak - 170);
+		expect(json.budgetMb).toBe(without.budgetMb - (Peak - 170));
+		expect(json.reason).toMatch(
+			new RegExp(
+				`holding ${Peak - 170} MB for pre-commit's running dispatchers`,
+			),
+		);
+		expect(stdout).toMatch(
+			new RegExp(`− ${Peak - 170} pre-commit − ${FLOOR} floor`),
+		);
+	});
+
+	it("sums the dispatchers running at once, each floored at nothing", () => {
+		const { json } = run({
+			...big,
+			psPath: twoFormatPs([
+				[9200, Dispatch],
+				[9300, `node --max-semi-space-size=4 ${Dispatch.slice(5)}`],
+				[9400, Dispatch],
+			]),
+			pss: {
+				...GROWN_PSS,
+				"9200": mbKb(100),
+				"9300": mbKb(200),
+				"9400": mbKb(Peak + 50),
+			},
+		});
+		expect(json.dispatcherMb).toBe(Peak - 100 + Peak - 200);
+	});
+
+	it("holds one dispatcher's peak, and says why, where `ps` will not list", () => {
+		const { json } = run({ ...big, psFails: true });
+		expect(json.dispatcherMb).toBe(Peak);
+		expect(json.reason).toMatch(
+			/pre-commit's running dispatchers, as one dispatcher's peak: `ps` would not list/,
+		);
+	});
+
+	it("holds nothing for a dispatcher that has exited, or one a test run started", () => {
+		const { json } = run({
+			...big,
+			psPath: twoFormatPs([
+				[9200, Dispatch],
+				[9500, "node /r/node_modules/.bin/vitest run"],
+				[9501, Dispatch],
+			]),
+			pss: { ...GROWN_PSS, "9501": mbKb(20) },
+			parents: { "9501": "9500" },
+		});
+		expect(json.dispatcherMb).toBe(0);
 	});
 });
 
@@ -976,7 +1078,7 @@ describe("aggregate session draw (#2221)", () => {
 				["c", heavy],
 			]),
 		).toBe(
-			"3 live session(s): mean 2000 MB + 1.645 × σ 424 MB − 0 MB they already hold; 2 with no process, charged in full, 1 more charged nothing until they wake",
+			"3 live session(s): mean 2000 MB + 1.645 × σ 424 MB + skew 137 MB − 0 MB they already hold; 2 with no process, charged in full, 1 more charged nothing until they wake",
 		);
 	});
 
@@ -1080,7 +1182,7 @@ describe("aggregate session draw (#2221)", () => {
 			noProcessCharged: 2,
 		});
 		expect(run({ ...machine, json: false }).stdout).toMatch(
-			/^live draw +5 live session\(s\): mean 1200 MB \+ 1\.645 × σ 283 MB − 0 MB they already hold; 2 with no process, charged in full, 3 more charged nothing until they wake$/m,
+			/^live draw +5 live session\(s\): mean 1200 MB \+ 1\.645 × σ 283 MB \+ skew 0 MB − 0 MB they already hold; 2 with no process, charged in full, 3 more charged nothing until they wake$/m,
 		);
 	});
 
@@ -1127,13 +1229,20 @@ describe("aggregate session draw (#2221)", () => {
 				sessions: 10,
 				meanMb: 6000,
 				varianceMb2: 10 * 200 ** 2,
+				thirdMomentMb3: 0,
 				pssMb: 3230,
 				unread: 0,
 				noProcessCharged: 0,
 				noProcessUncharged: 0,
 				problems: [],
 			},
-			host: { meanMb: 600, sigmaMb: 200, declared: true },
+			host: {
+				meanMb: 600,
+				sigmaMb: 200,
+				skew: 0,
+				declared: true,
+				skewDeclared: true,
+			},
 		});
 		expect(a.drawNeedMb).toBe(3811);
 		expect(a.freeSlots).toBe(0);
@@ -1592,7 +1701,13 @@ describe("the CPU limb (#830)", () => {
 });
 
 describe("admissionFrom's own fallback and wording", () => {
-	const host = { meanMb: 600, sigmaMb: 200, declared: true };
+	const host = {
+		meanMb: 600,
+		sigmaMb: 200,
+		skew: 0,
+		declared: true,
+		skewDeclared: true,
+	};
 	const roomy = { ok: true as const, mb: 4000 + FLOOR };
 	const tight = { ok: true as const, mb: 1300 + HELD };
 	const one = { ok: true as const, sessions: 1 };
@@ -1788,7 +1903,7 @@ describe("the type-check reserve (#5703)", () => {
 			...big,
 			typechecks: [{ pid: process.pid, chargeMb }],
 		});
-		expect(json.typecheckReserveMb).toBe(chargeMb - 147);
+		expect(json.typecheckReserveMb).toBe(chargeMb - 123);
 		expect(json.budgetMb).toBe(without.budgetMb - json.typecheckReserveMb);
 	});
 
@@ -1872,6 +1987,7 @@ describe("selectionAdmission, pick-next.js's readings and verdict", () => {
 				gates: readLiveGateSeats(),
 				heldRuns,
 				typechecks: readLiveTypechecks({ unreadMb: () => 0 }),
+				dispatchers: { live: [], unread: null },
 				testsHeld: 0,
 			},
 		});
@@ -2201,9 +2317,11 @@ describe("text output stays a handful of figures", () => {
 		expect(lines).toHaveLength(8);
 		expect(memory.trim().split("\n")).toHaveLength(9);
 		expect(lines[0]).toMatch(/^available memory\s+4000 MB$/);
-		expect(lines[2]).toMatch(/^session draw\s+mean 600 MB, σ 200 MB — /);
+		expect(lines[2]).toMatch(
+			/^session draw\s+mean 600 MB, σ 200 MB, skewness 0 — /,
+		);
 		expect(lines[3]).toMatch(
-			/^live draw\s+1 live session\(s\): mean 600 MB \+ 1\.645 × σ 200 MB − 0 MB they already hold; 1 with no process, charged in full$/,
+			/^live draw\s+1 live session\(s\): mean 600 MB \+ 1\.645 × σ 200 MB \+ skew 0 MB − 0 MB they already hold; 1 with no process, charged in full$/,
 		);
 		expect(lines[4]).toMatch(/^reclaimable\s+0 MB about to be reaped$/);
 		expect(lines[5]).toMatch(/^slots\s+2 — ADMIT/);
@@ -2346,7 +2464,7 @@ describe("the allowance re-read (#293, #294)", () => {
 	it("--skip-allowance admits past a fresh breach, but still holds on memory", () => {
 		const configDir = cacheDir();
 		writeCache(configDir, { session: 100, weeklyAll: 100 });
-		const env = (mb: number) => ({
+		const buildEnv = (mb: number) => ({
 			...process.env,
 			...buildIsolatedEnv(dir, { configDir }),
 			WFC_MEMINFO: meminfo(mb),
@@ -2354,13 +2472,13 @@ describe("the allowance re-read (#293, #294)", () => {
 			WFC_CLAUDE_BIN: claude([SELF, "a-neighbour"]),
 		});
 		const ok = runInProcess(SCRIPT, ["--json", "--skip-allowance"], {
-			env: env(20_000),
+			env: buildEnv(20_000),
 		});
 		expect(ok.status).toBe(0);
 		expect(JSON.parse(ok.stdout).allowanceWarning).toBeNull();
 
 		const low = runInProcess(SCRIPT, ["--json", "--skip-allowance"], {
-			env: env(1),
+			env: buildEnv(1),
 		});
 		expect(low.status).toBe(1);
 		expect(JSON.parse(low.stdout).reason).toMatch(

@@ -52,7 +52,7 @@ const groupGone = async (pgid: number) => {
 	return !groupAlive(pgid);
 };
 
-const opts = (over: Record<string, unknown> = {}) => ({
+const buildOpts = (over: Record<string, unknown> = {}) => ({
 	cwd: home,
 	env: process.env,
 	timeoutMs: HUNG_CAP_MS,
@@ -65,7 +65,7 @@ describe("a grouped child", () => {
 		const run = await runGrouped(
 			process.execPath,
 			["-e", "process.stdout.write('ok'); process.stderr.write('e\\n')"],
-			opts(),
+			buildOpts(),
 		);
 		expect(run).toEqual({
 			code: 0,
@@ -80,7 +80,11 @@ describe("a grouped child", () => {
 	});
 
 	it("names the spawn code of a file that will not start", async () => {
-		const run = await runGrouped(path.join(home, "no-such-file"), [], opts());
+		const run = await runGrouped(
+			path.join(home, "no-such-file"),
+			[],
+			buildOpts(),
+		);
 		expect(run.spawnCode).toBe("ENOENT");
 		expect(run.code).toBeNull();
 	});
@@ -90,7 +94,7 @@ describe("a grouped child", () => {
 		const run = await runGrouped(
 			process.execPath,
 			[hungStub(pgidFile)],
-			opts(),
+			buildOpts(),
 		);
 		expect(run.killedFor).toBe(`timed out after ${HUNG_CAP_MS / 1000} s`);
 		expect(await groupGone(Number(fs.readFileSync(pgidFile, "utf8")))).toBe(
@@ -105,7 +109,7 @@ describe("a grouped child", () => {
 				"-e",
 				"process.stdout.write('x'.repeat(1000)); setTimeout(() => {}, 120000)",
 			],
-			opts({ maxBuffer: 100 }),
+			buildOpts({ maxBuffer: 100 }),
 		);
 		expect(run.killedFor).toBe("stdout past 100 bytes");
 	});

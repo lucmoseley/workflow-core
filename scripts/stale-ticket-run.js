@@ -12,6 +12,7 @@ const { caught, orFallback } = require("./lib/caught.js");
 const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.js");
 const { now: clockNow } = require("./lib/clock.js");
 const { parseOrExit } = require("./lib/cli-args.js");
+const { readHistory } = require("./lib/gate-projection.js");
 const { recordJudged, runCheckGates } = require("./lib/gate-sweep.js");
 const { gh, ghApiSlurp, ghJson } = require("./lib/gh.js");
 const { hostRoot } = require("./lib/host-root.js");
@@ -288,11 +289,30 @@ async function readCycles(tracker, issues) {
 }
 
 /**
+ * @param {string} tracker
+ * @param {number} number
+ * @param {unknown} command
+ */
+function readGateHistory(tracker, number, command) {
+	try {
+		return readHistory({
+			repo: tracker,
+			issue: number,
+			command: typeof command === "string" ? command : null,
+		});
+	} catch (e) {
+		warn(`${tracker}#${number}: gate history unread (${caught(e).message})`);
+		return [];
+	}
+}
+
+/**
  * @param {string} root
+ * @param {string} tracker
  * @param {{stdout: string} | {error: string}} run
  * @returns {import("./lib/stale-run-plan.js").GateRow[]}
  */
-function readGateRows(root, run) {
+function readGateRows(root, tracker, run) {
 	const rows =
 		"error" in run
 			? undefined
@@ -311,6 +331,7 @@ function readGateRows(root, run) {
 							reading: g.reading,
 							closed: g.closed === true,
 							detail: typeof g.detail === "string" ? g.detail : null,
+							history: readGateHistory(tracker, g.number, g.command),
 						},
 					]
 				: [];
@@ -409,7 +430,7 @@ async function gatherTracked(root, tracker, now) {
 			],
 			root,
 		),
-		gates: readGateRows(root, gateRun),
+		gates: readGateRows(root, tracker, gateRun),
 		checkFindings: FINDING_CHECKS.flatMap((script) =>
 			findingsOf(script, runJson(script, ["--json"], root)),
 		),
@@ -584,17 +605,22 @@ const APPLY = {
 	},
 };
 
-/** @param {Act} a */
+/** @param {Act} a @returns {{done: string} | {failed: string}} */
 function applyAct(a) {
+	let stripped;
 	try {
-		const stripped = /** @type {(a: Act) => boolean|void} */ (APPLY[a.kind])(a);
-		const note = plan.actComment(a, { stripped: stripped === true });
-		if (note) issue(a.repo, note.number, ["comment", "--body", note.text]);
-		return plan.actText(a);
+		stripped = /** @type {(a: Act) => boolean|void} */ (APPLY[a.kind])(a);
 	} catch (e) {
 		warn(`${plan.actText(a)} — failed: ${caught(e).message}`);
-		return null;
+		return { failed: plan.failedText(a, caught(e).message) };
 	}
+	const note = plan.actComment(a, { stripped: stripped === true });
+	try {
+		if (note) issue(a.repo, note.number, ["comment", "--body", note.text]);
+	} catch (e) {
+		warn(`${plan.actText(a)} — its comment not posted: ${caught(e).message}`);
+	}
+	return { done: plan.actText(a) };
 }
 
 const ORIGIN = originLabel("stale-run");
@@ -637,20 +663,28 @@ function file(labelled, { title, body, repo }) {
 
 /**
  * @param {import("./lib/stale-run-plan.js").Plan} p
- * @param {string} coreTracker
+ * @param {import("./lib/stale-run-plan.js").Snapshot} snap
  * @param {Set<string>} labelled
- * @returns {number|null}
+ * @param {import("./lib/stale-run-plan.js").ActOutcomes} acts
  */
-function applyHub(p, coreTracker, labelled) {
-	if (p.hub.action === "close") issue(coreTracker, p.hub.number, ["close"]);
-	if (p.hub.action !== "refresh") return null;
-	const { number, text } = file(labelled, {
-		title: plan.HUB_TITLE,
-		body: p.hub.body,
-		repo: coreTracker,
+function applyHub(p, snap, labelled, acts) {
+	const hub = plan.hubNext(p, snap.hub, acts);
+	say(`hub: ${hub.action}`);
+	if (hub.action === "close") issue(snap.coreTracker, hub.number, ["close"]);
+	let filed = null;
+	if (hub.action === "refresh") {
+		const written = file(labelled, {
+			title: plan.HUB_TITLE,
+			body: plan.buildHubBody(p, acts),
+			repo: snap.coreTracker,
+		});
+		say(written.text);
+		filed = written.number;
+	}
+	return plan.hubAfter(p, hub, {
+		filed,
+		before: snap.hub?.state === "open" ? snap.hub.number : null,
 	});
-	say(text);
-	return number;
 }
 
 /**
@@ -658,7 +692,12 @@ function applyHub(p, coreTracker, labelled) {
  * @param {import("./lib/stale-run-plan.js").Snapshot} snap
  */
 function apply(p, snap) {
-	const acts = p.acts.flatMap((a) => applyAct(a) ?? []);
+	const outcomes = p.acts.map(applyAct);
+	/** @type {import("./lib/stale-run-plan.js").ActOutcomes} */
+	const acts = {
+		done: outcomes.flatMap((o) => ("done" in o ? [o.done] : [])),
+		failed: outcomes.flatMap((o) => ("failed" in o ? [o.failed] : [])),
+	};
 	/** @type {Set<string>} */
 	const labelled = new Set();
 	const filings = p.filings.flatMap((f) => {
@@ -671,11 +710,8 @@ function apply(p, snap) {
 			return [];
 		}
 	});
-	const hub = plan.hubAfter(p.hub, {
-		filed: applyHub(p, snap.coreTracker, labelled),
-		before: snap.hub?.state === "open" ? snap.hub.number : null,
-	});
-	return { acts, filings, hub };
+	const hub = applyHub(p, snap, labelled, acts);
+	return { acts: acts.done, filings, hub };
 }
 
 /** @param {import("./lib/stale-run-plan.js").Plan} p */
@@ -685,7 +721,6 @@ function printPlan(p) {
 	for (const o of p.owed) say(`owed  ${o.text}`);
 	for (const a of p.acts) say(`would: ${plan.actText(a)}`);
 	for (const f of p.filings) say(`would file or refresh: ${f.title}`);
-	say(`hub: ${p.hub.action}`);
 }
 
 /** @param {{dryRun: boolean}} opts @returns {Promise<number>} */
@@ -699,6 +734,7 @@ async function runStaleTicket({ dryRun }) {
 	const p = plan.planStaleRun(snap);
 	printPlan(p);
 	if (dryRun) {
+		say(`hub: ${plan.hubNext(p, snap.hub, plan.NO_OUTCOMES).action}`);
 		say("--dry-run: nothing written.");
 		return 0;
 	}

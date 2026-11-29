@@ -8,7 +8,7 @@ import { buildAgentsBranch, buildJobRow } from "./lib/agents-stop-fake";
 import { writeClaudeStub } from "./lib/claude-stub";
 import { writeCostTable } from "./lib/cost-table-testkit";
 import { readText } from "./lib/file-read.js";
-import { printed, stubGhRoutes } from "./lib/gh-stub";
+import { buildPrintedAnswer, stubGhRoutes } from "./lib/gh-stub";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { withPanelSource } from "./lib/refill-commands.js";
 import { writeCheckout } from "./lib/refill-loop-fixture";
@@ -35,7 +35,7 @@ afterEach(() => {
 	fs.rmSync(dir, { recursive: true, force: true });
 });
 
-const commandEnv = (extra: Record<string, string> = {}) => ({
+const buildCommandEnv = (extra: Record<string, string> = {}) => ({
 	...process.env,
 	WFC_REFILL_DIR: dir,
 	CLAUDE_PROJECT_DIR: dir,
@@ -45,7 +45,7 @@ const commandEnv = (extra: Record<string, string> = {}) => ({
 	...extra,
 });
 const runEnv = (extra: Record<string, string>, ...argv: string[]) =>
-	runInProcessAsync(SCRIPT, argv, { cwd: dir, env: commandEnv(extra) });
+	runInProcessAsync(SCRIPT, argv, { cwd: dir, env: buildCommandEnv(extra) });
 const run = (...argv: string[]) => runEnv({}, ...argv);
 const AT = "2026-11-10T09:00:00.000Z";
 const AT_MS = Date.parse(AT);
@@ -185,8 +185,10 @@ describe("start ensures a process runs (#3868)", () => {
 		);
 	const stubbedGh = () =>
 		stubGhRoutes(dir, {
-			"issue view 500 *": printed(JSON.stringify({ state: "CLOSED" })),
-			"issue view *": printed(JSON.stringify({ state: "OPEN" })),
+			"issue view 500 *": buildPrintedAnswer(
+				JSON.stringify({ state: "CLOSED" }),
+			),
+			"issue view *": buildPrintedAnswer(JSON.stringify({ state: "OPEN" })),
 		}).env;
 	const start = (...argv: string[]) =>
 		runEnv({ ...stubbedGh(), CLAUDE_PROJECT_DIR: core }, "start", ...argv);
@@ -825,7 +827,7 @@ describe("set (#3856)", () => {
 			[SCRIPT, ...argv],
 			{
 				cwd: dir,
-				env: commandEnv(),
+				env: buildCommandEnv(),
 				stdio: "ignore",
 			},
 		);
@@ -1097,8 +1099,9 @@ describe("set (#3856)", () => {
 
 	it("holds launches and releases them, a founder's pause standing through both (#4354)", async () => {
 		writeControl({ paused });
+		const Session = "0f6c2a9e-3b1d-4e57-9a28-7c4d1e5b6f30";
 		const held = await runEnv(
-			{ CLAUDE_CODE_SESSION_ID: "s1", WFC_NOW: AT },
+			{ CLAUDE_CODE_SESSION_ID: Session, WFC_NOW: AT },
 			"set",
 			"--hold-launches",
 			"20",
@@ -1109,11 +1112,11 @@ describe("set (#3856)", () => {
 		);
 		const { launchHold, ...rest } = readControl();
 		expect(rest).toEqual({ ...plainControl, paused });
-		expect(launchHold.holder).toBe("s1");
+		expect(launchHold.holder).toBe(Session);
 		expect(launchHold.until).toBe(AT_MS + 20 * 60_000);
 
 		const released = await runEnv(
-			{ CLAUDE_CODE_SESSION_ID: "s1" },
+			{ CLAUDE_CODE_SESSION_ID: Session },
 			"set",
 			"--release-launches",
 		);
@@ -1574,13 +1577,15 @@ describe("the goal (#3864)", () => {
 				stdout: "",
 				stderr: "GraphQL: Could not resolve to an issue\n",
 			},
-			"issue view 500 *": printed(JSON.stringify({ state: "CLOSED" })),
-			"issue view *": printed(JSON.stringify({ state: "OPEN" })),
+			"issue view 500 *": buildPrintedAnswer(
+				JSON.stringify({ state: "CLOSED" }),
+			),
+			"issue view *": buildPrintedAnswer(JSON.stringify({ state: "OPEN" })),
 		}).env;
 	const setGoalEnv = (extra: Record<string, string>, ...argv: string[]) =>
 		runEnv({ ...fakeGh(), ...extra }, "set", ...argv);
 	const setGoal = (...argv: string[]) => setGoalEnv({}, ...argv);
-	const ref = (repo: string, number: number) => ({ repo, number });
+	const buildRef = (repo: string, number: number) => ({ repo, number });
 
 	let core: string;
 	let manta: string;
@@ -1600,7 +1605,7 @@ describe("the goal (#3864)", () => {
 		expect(goal).toMatchObject({
 			form: "issues",
 			text: "2518,#2520",
-			refs: [ref("core", 2518), ref("core", 2520)],
+			refs: [buildRef("core", 2518), buildRef("core", 2520)],
 		});
 		expect(goal.setAt).toBe(AT_MS);
 	});
@@ -1628,7 +1633,7 @@ describe("the goal (#3864)", () => {
 		expect(goal).toMatchObject({
 			form: "issues",
 			text: "core#1,manta#2",
-			refs: [ref("core", 1), ref("manta", 2)],
+			refs: [buildRef("core", 1), buildRef("manta", 2)],
 		});
 	});
 
@@ -1672,7 +1677,7 @@ describe("the goal (#3864)", () => {
 		expect(r.status).toBe(0);
 		expect(readControl().scope).toMatchObject({
 			repos: [core, manta],
-			goal: { refs: [ref("manta", 2)] },
+			goal: { refs: [buildRef("manta", 2)] },
 		});
 		const refused = await setGoal("--untick", "manta", "--goal", "manta#3");
 		expect(refused.status).toBe(2);
@@ -1684,13 +1689,17 @@ describe("the goal (#3864)", () => {
 		const books = writeCheckout(dir, "books", { refillLoop: "false" });
 		writeControl({ mode: "normal", repos: [core, books], goal: null });
 		expect((await setGoal("--goal", "#5")).status).toBe(0);
-		expect(readControl().scope.goal).toMatchObject({ refs: [ref("core", 5)] });
+		expect(readControl().scope.goal).toMatchObject({
+			refs: [buildRef("core", 5)],
+		});
 		const refused = await setGoal("--goal", "books#5");
 		expect(refused.status).toBe(2);
 		expect(refused.stderr).toContain(
 			'books#5 is in books, which the loop does not serve: "refillLoop" is not a boolean',
 		);
-		expect(readControl().scope.goal).toMatchObject({ refs: [ref("core", 5)] });
+		expect(readControl().scope.goal).toMatchObject({
+			refs: [buildRef("core", 5)],
+		});
 	});
 
 	it.each([
@@ -1727,7 +1736,7 @@ describe("the goal (#3864)", () => {
 			expect(readControl().scope.goal).toMatchObject({
 				form,
 				text: `${form} #2518`,
-				refs: [ref("core", 2518)],
+				refs: [buildRef("core", 2518)],
 			});
 		},
 	);
@@ -1754,7 +1763,7 @@ describe("the goal (#3864)", () => {
 		expect(readControl().scope.goal).toMatchObject({
 			form: "topic",
 			text: "issues that make the test suite faster",
-			refs: [ref("core", 7), ref("core", 8)],
+			refs: [buildRef("core", 7), buildRef("core", 8)],
 		});
 	});
 
@@ -1798,7 +1807,7 @@ describe("the goal (#3864)", () => {
 		const goal = {
 			form: "issues",
 			text: "1",
-			refs: [ref("core", 1)],
+			refs: [buildRef("core", 1)],
 			setAt: 7,
 		};
 		writeControl({ mode: "normal", repos: [core], goal });

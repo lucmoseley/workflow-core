@@ -305,6 +305,20 @@
 	},
 	"overrides": [
 		{
+			"includes": [
+				"**/*.{test,spec}.{js,cjs,mjs,jsx,ts,cts,mts,tsx}",
+				"**/*-{testkit,harness,fixture,stub,fake}.{js,cjs,mjs,jsx,ts,cts,mts,tsx}",
+				"**/*_{testkit,harness,fixture,stub,fake}.{js,cjs,mjs,jsx,ts,cts,mts,tsx}",
+				"**/*.{testkit,harness,fixture,stub,fake}.{js,cjs,mjs,jsx,ts,cts,mts,tsx}",
+				"**/{testkit,harness,fixture,stub,fake}.{js,cjs,mjs,jsx,ts,cts,mts,tsx}",
+				"**/{testkit,harness,fixture,stub,fake}-*.{js,cjs,mjs,jsx,ts,cts,mts,tsx}",
+				"**/{testkit,harness,fixture,stub,fake}_*.{js,cjs,mjs,jsx,ts,cts,mts,tsx}",
+				"**/{testkit,harness,fixture,stub,fake}.*.{js,cjs,mjs,jsx,ts,cts,mts,tsx}",
+				"**/{fixtures,testkit,testkits,stubs,fakes}/**"
+			],
+			"plugins": ["./scripts/biome/test-builder-name.grit"]
+		},
+		{
 			"includes": [".claude/skills/wfc-*/tests/**"],
 			"linter": {
 				"rules": {

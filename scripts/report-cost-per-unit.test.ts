@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { coreFile } from "./lib/core-path-testkit";
-import { printed, stubGhRoutes } from "./lib/gh-stub";
+import { buildPrintedAnswer, stubGhRoutes } from "./lib/gh-stub";
 import { runInProcess } from "./lib/run-in-process";
 
 const SCRIPT = path.join(__dirname, "report-cost-per-unit.js");
@@ -75,10 +75,10 @@ const run = (
 			...Object.fromEntries(
 				Object.entries(gh).map(([date, rows]) => [
 					`issue list*closed:${date} *`,
-					printed(JSON.stringify(rows)),
+					buildPrintedAnswer(JSON.stringify(rows)),
 				]),
 			),
-			"issue list*": printed(
+			"issue list*": buildPrintedAnswer(
 				typeof daily === "string" ? daily : JSON.stringify(daily),
 			),
 		},

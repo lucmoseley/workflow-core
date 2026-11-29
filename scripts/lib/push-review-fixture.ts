@@ -70,7 +70,7 @@ export function reviewFixture() {
 		fs.rmSync(f.dir, { recursive: true, force: true });
 	});
 
-	const arbiterEnv = (sid?: string) => ({
+	const buildArbiterEnv = (sid?: string) => ({
 		...process.env,
 		...(sid ? { CLAUDE_CODE_SESSION_ID: sid } : {}),
 	});
@@ -85,7 +85,7 @@ export function reviewFixture() {
 
 	const recordWrite = (rel: string, sid = ME, tree = f.shared) =>
 		execFileSync("node", [ARBITER, "record", rel, sid], {
-			env: arbiterEnv(),
+			env: buildArbiterEnv(),
 			cwd: tree,
 		});
 
@@ -110,10 +110,10 @@ export function reviewFixture() {
 		recordWrite,
 		commitUnwritten: (rel: string, sid: string) => {
 			commitFile(rel, code(PAST_FLOOR));
-			ledgerHead(f.shared, arbiterEnv(sid));
+			ledgerHead(f.shared, buildArbiterEnv(sid));
 		},
 		ledgerHead: (sid: string, tree = f.shared) =>
-			ledgerHead(tree, arbiterEnv(sid)),
+			ledgerHead(tree, buildArbiterEnv(sid)),
 		marker: (body: string) =>
 			fs.writeFileSync(path.join(markers(), `.codereview-pass-${ME}`), body),
 		declareArea,

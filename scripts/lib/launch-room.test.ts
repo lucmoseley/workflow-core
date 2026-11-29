@@ -12,7 +12,7 @@ type LaunchRecord = import("./refill-decide.js").LaunchRecord;
 
 const NOW = Date.parse("2026-11-16T12:00:00Z");
 const ROOT = "/home/u/repo";
-const running = (n: number): LaunchRecord =>
+const buildRunning = (n: number): LaunchRecord =>
 	({
 		root: ROOT,
 		jobId: `job${n}`,
@@ -26,7 +26,7 @@ const roomOf = (over: Partial<RoomInput> = {}) =>
 
 describe("buildLaunchRoom", () => {
 	it("gives a free checkout the whole unproven run, spent one start at a time", () => {
-		const room = roomOf({ history: [running(1)] });
+		const room = roomOf({ history: [buildRunning(1)] });
 		expect(room.launchLeft(ROOT)).toBe(2);
 		room.spend(ROOT);
 		room.spend(ROOT);

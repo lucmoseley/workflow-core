@@ -134,7 +134,7 @@ describe("the ceiling's notices (#2062)", () => {
 		});
 		return reasons;
 	};
-	const fixture = (tier: Tier) => ({
+	const buildFixture = (tier: Tier) => ({
 		prefix: `.fixture-${tier}-nagged-`,
 		tier,
 		cap: 1,
@@ -143,7 +143,7 @@ describe("the ceiling's notices (#2062)", () => {
 
 	it("names a new outside-ceiling row in all three, by its row alone", () => {
 		const reasons = reasonsWith({
-			...fixture("outside-ceiling"),
+			...buildFixture("outside-ceiling"),
 			recordPrefix: ".fixture-record-",
 		});
 		for (const reason of reasons)

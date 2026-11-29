@@ -1,10 +1,10 @@
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
 import {
+	buildLiveHolder,
 	DEAD,
 	freshSandbox,
 	gitRepo,
-	liveHolder,
 	putLock,
 	registerSession,
 } from "./arbiter-testkit";
@@ -17,7 +17,7 @@ const sb = freshSandbox(gitRepo);
 
 describe("readClaimedElsewhere", () => {
 	it("names a path a live neighbour claims", () => {
-		putLock("docs/b.md", { sessionId: "neighbour", ...liveHolder() });
+		putLock("docs/b.md", { sessionId: "neighbour", ...buildLiveHolder() });
 		expect([...readClaimedElsewhere("me")]).toEqual(["docs/b.md"]);
 	});
 
@@ -33,7 +33,7 @@ describe("readClaimedElsewhere", () => {
 	});
 
 	it("passes over this session's own claim", () => {
-		putLock("docs/b.md", { sessionId: "me", ...liveHolder() });
+		putLock("docs/b.md", { sessionId: "me", ...buildLiveHolder() });
 		expect([...readClaimedElsewhere("me")]).toEqual([]);
 	});
 });

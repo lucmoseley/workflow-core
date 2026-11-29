@@ -148,7 +148,7 @@ describe("registryAgents", () => {
 });
 
 describe("buildDriftLines", () => {
-	const bg = (over: Record<string, unknown> = {}) => ({
+	const buildBg = (over: Record<string, unknown> = {}) => ({
 		sessionId: "s-1",
 		pid: 10,
 		kind: "background",
@@ -157,14 +157,14 @@ describe("buildDriftLines", () => {
 	});
 
 	it("says nothing where the two listings agree", () => {
-		expect(buildDriftLines([bg()], [bg()])).toEqual([]);
+		expect(buildDriftLines([buildBg()], [buildBg()])).toEqual([]);
 	});
 
 	it("names a session listed by one side alone, and one they read differently", () => {
 		expect(
 			buildDriftLines(
-				[bg(), bg({ sessionId: "s-2" })],
-				[bg({ state: "working" }), bg({ sessionId: "s-3" })],
+				[buildBg(), buildBg({ sessionId: "s-2" })],
+				[buildBg({ state: "working" }), buildBg({ sessionId: "s-3" })],
 			),
 		).toEqual([
 			"listing drift: s-1 reads pid 10, state done from the CLI but pid 10, state working from the registry",
@@ -176,8 +176,8 @@ describe("buildDriftLines", () => {
 	it("compares background sessions alone", () => {
 		expect(
 			buildDriftLines(
-				[bg({ kind: "interactive" })],
-				[bg({ kind: "headless" })],
+				[buildBg({ kind: "interactive" })],
+				[buildBg({ kind: "headless" })],
 			),
 		).toEqual([]);
 	});

@@ -64,6 +64,7 @@ const {
 	readTickRefusal,
 } = require("./lib/refill-repos.js");
 const loop = require("./lib/refill-loop.js");
+const { isUntrustedSkip } = require("./lib/refill-decide.js");
 const seatReading = require("./lib/seat-reading.js");
 const {
 	awaitLoopHold,
@@ -317,9 +318,13 @@ const sizingRoot = (served) => served[0] ?? hostRoot();
 
 /**
  * @param {string[]} planSeats
- * @param {{root: string, budgetOf: BudgetOf, at: number, callerSeat?: string}} view
+ * @param {{root: string, budgetOf: BudgetOf, at: number, callerSeat?: string,
+ *   loggedOut: import("./lib/seat-reading.js").LoggedOut}} view
  */
-function readSeatsView(planSeats, { root, budgetOf, at, callerSeat }) {
+function readSeatsView(
+	planSeats,
+	{ root, budgetOf, at, callerSeat, loggedOut },
+) {
 	const declared = readDeclaredSeats();
 	const ceilings = seatReading.ceilingsOf(process.env);
 	const sizeCap = seatReading.capSizer(
@@ -330,7 +335,7 @@ function readSeatsView(planSeats, { root, budgetOf, at, callerSeat }) {
 	const seats = planSeats.map((seat) => {
 		const { bars, reading } = seatReading.readSeat(seat, at);
 		return commands.foreseeSeat({
-			reading,
+			reading: seatReading.markLoggedOut(reading, loggedOut),
 			bars,
 			sizeCap: () => sizeCap(seat, 1),
 			ceilings,
@@ -490,6 +495,7 @@ function start(parsed) {
 						budgetOf: buildShownBudgets(sizingRoot(served)),
 						at,
 						callerSeat: seatDir(configDir(), homeDir()),
+						loggedOut: readState(log).loggedOut,
 					}),
 					at,
 				),
@@ -699,6 +705,7 @@ function status({ flags }) {
 		root,
 		budgetOf,
 		at,
+		loggedOut: state.loggedOut,
 	});
 	const running =
 		pid === null ? null : refillCode.readRunningCode(pid, files.code);
@@ -801,7 +808,9 @@ async function printDryRun() {
 			),
 		);
 	}
-	for (const s of d.skipped) say(`skipped ${loop.buildSkipText(s)}`);
+	for (const line of loop.buildUntrustedTexts(d.skipped)) say(line);
+	for (const s of d.skipped)
+		if (!isUntrustedSkip(s)) say(`skipped ${loop.buildSkipText(s)}`);
 	return 0;
 }
 

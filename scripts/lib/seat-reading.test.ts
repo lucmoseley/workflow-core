@@ -5,11 +5,13 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readAllowance, STALE_MS } from "./allowance";
 import { decideTick, FULL, hasRoom } from "./refill-decide.js";
-import { MIN, NOW, row, seat } from "./refill-loop-fixture";
+import { buildRow, buildSeat, MIN, NOW } from "./refill-loop-fixture";
 import { seatIdOf } from "./refill-seats.js";
 import {
+	buildLoggedOutLines,
 	capSizer,
 	ceilingsOf,
+	loggedOutAfter,
 	overflowReadings,
 	probeOutcome,
 	readSeat,
@@ -27,9 +29,9 @@ import { buildUsageCache } from "./usage-probe-fake";
 const NO_TRIES = { triedAt: {}, now: NOW };
 
 const planSeat = (name: string, weekFull: boolean) =>
-	seat(name, weekFull ? FULL : 50, 10);
+	buildSeat(name, weekFull ? FULL : 50, 10);
 
-const overflowSeat = (dir: string) => ({
+const buildOverflowSeat = (dir: string) => ({
 	dir,
 	kind: "overflow" as const,
 	keyVar: `KEY_${path.basename(dir)}`,
@@ -37,7 +39,7 @@ const overflowSeat = (dir: string) => ({
 	cycleDay: 20,
 });
 
-const budget = (over: Record<string, unknown> = {}) => ({
+const buildBudget = (over: Record<string, unknown> = {}) => ({
 	fit: 5,
 	headroomUsd: 20,
 	settledUsd: 100,
@@ -268,7 +270,7 @@ describe("a seat's reading (#2606)", () => {
 });
 
 function sizedRead(
-	readings: ReturnType<typeof seat>[],
+	readings: ReturnType<typeof buildSeat>[],
 	slots: number,
 	sizeOf: (s: string, members: number) => number | null,
 ) {
@@ -282,6 +284,7 @@ function sizedRead(
 		sizeOf,
 		typedSeat: null,
 		tries: NO_TRIES,
+		loggedOut: {},
 	});
 	return { probed, seats };
 }
@@ -412,29 +415,33 @@ describe("the seats due a read for the panel's figures (#4060)", () => {
 });
 
 describe("which seats are refreshed", () => {
-	const probedOn = (readings: ReturnType<typeof seat>[]) =>
+	const probedOn = (readings: ReturnType<typeof buildSeat>[]) =>
 		sizedRead(readings, 2, () => 1).probed;
 
 	it("refreshes a stale seat ahead of a fresh one, so failover keeps order", () => {
-		expect(probedOn([seat("a", null, null), seat("b", 10, 10)])).toEqual([
-			["a"],
-		]);
+		expect(
+			probedOn([buildSeat("a", null, null), buildSeat("b", 10, 10)]),
+		).toEqual([["a"]]);
 	});
 
 	it("reads a stale seat behind a full one rather than waiting on it", () => {
-		expect(probedOn([seat("a", 100, 10), seat("b", null, 5)])).toEqual([["b"]]);
+		expect(
+			probedOn([buildSeat("a", 100, 10), buildSeat("b", null, 5)]),
+		).toEqual([["b"]]);
 	});
 
 	it("refreshes nothing past a seat past the cap's threshold but under 100% (#2278)", () => {
-		expect(probedOn([seat("a", 98, 10), seat("b", null, null)])).toEqual([]);
+		expect(
+			probedOn([buildSeat("a", 98, 10), buildSeat("b", null, null)]),
+		).toEqual([]);
 	});
 
 	it("passes a seat full on a cached bar unread (#2606)", () => {
 		expect(
 			probedOn([
-				{ ...seat("a", null, null), weekFull: true },
-				{ ...seat("b", null, null), sessionFull: true },
-				seat("c", null, null),
+				{ ...buildSeat("a", null, null), weekFull: true },
+				{ ...buildSeat("b", null, null), sessionFull: true },
+				buildSeat("c", null, null),
 			]),
 		).toEqual([["c"]]);
 	});
@@ -453,7 +460,7 @@ describe("which seats the cap is sized on (#2278)", () => {
 	it("sizes seats with room in order up to the first that sizes", () => {
 		const { asked, sizeOf } = sizer({ b: 1, c: 2 });
 		const out = sizedRead(
-			[seat("a", 100, 10), seat("b", 98, 10), seat("c", 10, 10)],
+			[buildSeat("a", 100, 10), buildSeat("b", 98, 10), buildSeat("c", 10, 10)],
 			3,
 			sizeOf,
 		).seats;
@@ -468,7 +475,7 @@ describe("which seats the cap is sized on (#2278)", () => {
 	it("falls through a seat the cap sizes 0 to the next with room (#2432)", () => {
 		const { asked, sizeOf } = sizer({ a: 0, b: 2 });
 		const out = sizedRead(
-			[seat("a", 98, 10), seat("b", 10, 10), seat("c", 10, 10)],
+			[buildSeat("a", 98, 10), buildSeat("b", 10, 10), buildSeat("c", 10, 10)],
 			2,
 			sizeOf,
 		).seats;
@@ -482,13 +489,13 @@ describe("which seats the cap is sized on (#2278)", () => {
 
 	it("moves past a seat whose cap cannot be sized", () => {
 		const { asked, sizeOf } = sizer({ b: 2 });
-		sizedRead([seat("a", 98, 10), seat("b", 10, 10)], 2, sizeOf);
+		sizedRead([buildSeat("a", 98, 10), buildSeat("b", 10, 10)], 2, sizeOf);
 		expect(asked).toEqual(["a:2", "b:2"]);
 	});
 
 	it("sizes nothing with no slot free", () => {
 		const { asked, sizeOf } = sizer({ a: 1 });
-		const out = sizedRead([seat("a", 98, 10)], 0, sizeOf).seats;
+		const out = sizedRead([buildSeat("a", 98, 10)], 0, sizeOf).seats;
 		expect(asked).toEqual([]);
 		expect(out[0].fits).toBe(0);
 	});
@@ -502,10 +509,10 @@ describe("a tick's seat read past a seat sized 0 (#2432)", () => {
 			probed,
 			asked,
 			read: (usage: Map<string, string>) => [
-				seat("a", 98, 10),
+				buildSeat("a", 98, 10),
 				probeReads && usage.has("b")
-					? seat("b", 10, 10)
-					: seat("b", null, null),
+					? buildSeat("b", 10, 10)
+					: buildSeat("b", null, null),
 			],
 			probe: (seats: string[]) => {
 				probed.push(seats);
@@ -520,6 +527,7 @@ describe("a tick's seat read past a seat sized 0 (#2432)", () => {
 			},
 			typedSeat: null,
 			tries: NO_TRIES,
+			loggedOut: {},
 		};
 	}
 
@@ -553,7 +561,7 @@ describe("the launch walk's retry of a seat whose probe failed (#4074)", () => {
 	function walk(triedMs?: number) {
 		const probed: string[][] = [];
 		const { seats } = readSizedSeats(1, {
-			read: () => [seat("a", null, null), seat("b", 10, 10)],
+			read: () => [buildSeat("a", null, null), buildSeat("b", 10, 10)],
 			probe: (stale: string[]) => {
 				probed.push(stale);
 				return { usage: new Map(stale.map((s) => [s, ""])), probes: [] };
@@ -564,6 +572,7 @@ describe("the launch walk's retry of a seat whose probe failed (#4074)", () => {
 				triedAt: triedMs === undefined ? {} : { a: NOW - triedMs },
 				now: NOW,
 			},
+			loggedOut: {},
 		});
 		return { probed, seats };
 	}
@@ -583,14 +592,72 @@ describe("the launch walk's retry of a seat whose probe failed (#4074)", () => {
 	});
 });
 
+describe("a logged-out plan seat (#5940)", () => {
+	it("is recorded at its first logged-out probe and cleared by a probe that ran", () => {
+		const out = loggedOutAfter({}, [{ seat: "a", outcome: "logged-out" }], NOW);
+		expect(out).toEqual({ a: NOW });
+		expect(
+			loggedOutAfter(out, [{ seat: "a", outcome: "logged-out" }], NOW + MIN),
+		).toEqual({ a: NOW });
+		expect(
+			loggedOutAfter(out, [{ seat: "a", outcome: "timed-out" }], NOW + MIN),
+		).toEqual({ a: NOW });
+		expect(
+			loggedOutAfter(out, [{ seat: "a", outcome: "stopped" }], NOW + MIN),
+		).toEqual({});
+	});
+
+	it("reads with no fit, so nothing launches on it, while a probe still retries it", () => {
+		const probed: string[][] = [];
+		const asked: string[] = [];
+		const { seats } = readSizedSeats(1, {
+			read: () => [buildSeat("a", null, null), buildSeat("b", 10, 10)],
+			probe: (stale: string[]) => {
+				probed.push(stale);
+				return {
+					usage: new Map(stale.map((s) => [s, ""])),
+					probes: stale.map((s) => ({ seat: s, outcome: "logged-out" })),
+				};
+			},
+			sizeOf: (s: string) => {
+				asked.push(s);
+				return 1;
+			},
+			typedSeat: null,
+			tries: NO_TRIES,
+			loggedOut: { b: NOW - MIN },
+		});
+		expect(probed).toEqual([["a"]]);
+		expect(asked).toEqual([]);
+		expect(seats).toMatchObject([
+			{ seat: "a", loggedOut: true, fits: 0 },
+			{ seat: "b", loggedOut: true, fits: 0 },
+		]);
+	});
+
+	it("is logged once as it logs out and once as it signs in again", () => {
+		const home = process.env.HOME || os.homedir();
+		const s = path.join(home, ".claude2");
+		expect(buildLoggedOutLines({}, { [s]: NOW })).toEqual([
+			"~/.claude2: logged out — sign it in with CLAUDE_CONFIG_DIR=~/.claude2, by workflow-core's docs/claude-user-settings.md §Claude login for the founder",
+		]);
+		expect(buildLoggedOutLines({ [s]: NOW }, { [s]: NOW })).toEqual([]);
+		expect(buildLoggedOutLines({ [s]: NOW }, {})).toEqual([
+			"~/.claude2: signed in again",
+		]);
+	});
+});
+
 describe("a move's seat reading (#3734)", () => {
 	it("probes and sizes every seat with room, past the first, the move passing its own seat over", () => {
 		const probed: string[][] = [];
 		const asked: string[] = [];
 		const { seats } = readSizedSeats(1, {
 			read: (usage: Map<string, string>) => [
-				seat("own", 10, 10),
-				usage.has("other") ? seat("other", 10, 10) : seat("other", null, null),
+				buildSeat("own", 10, 10),
+				usage.has("other")
+					? buildSeat("other", 10, 10)
+					: buildSeat("other", null, null),
 			],
 			probe: (stale: string[]) => {
 				probed.push(stale);
@@ -602,6 +669,7 @@ describe("a move's seat reading (#3734)", () => {
 			},
 			typedSeat: "own",
 			tries: NO_TRIES,
+			loggedOut: {},
 			sizeAll: true,
 		});
 		expect(probed).toEqual([["other"]]);
@@ -616,8 +684,8 @@ describe("a tick's seat read in launch order (#3740)", () => {
 		const asked: string[] = [];
 		const out = readSizedSeats(2, {
 			read: (usage: Map<string, string>) => [
-				seat("a", 10, 10),
-				usage.has("b") ? seat("b", 10, 10) : seat("b", null, null),
+				buildSeat("a", 10, 10),
+				usage.has("b") ? buildSeat("b", 10, 10) : buildSeat("b", null, null),
 			],
 			probe: (seats: string[]) => {
 				probed.push(seats);
@@ -629,6 +697,7 @@ describe("a tick's seat read in launch order (#3740)", () => {
 			},
 			typedSeat: "b",
 			tries: NO_TRIES,
+			loggedOut: {},
 		});
 		expect(probed).toEqual([["b"]]);
 		expect(asked).toEqual(["b"]);
@@ -759,7 +828,7 @@ describe("the cap's launch count (#2278)", () => {
 			const { seats } = readSizedSeats(2, {
 				read: () =>
 					Object.entries(weeks).map(([name, week]) =>
-						seat(dirs[name], week, 10),
+						buildSeat(dirs[name], week, 10),
 					),
 				probe: (stale: string[]) => ({
 					usage: new Map(stale.map((s) => [s, ""])),
@@ -771,6 +840,7 @@ describe("the cap's launch count (#2278)", () => {
 				},
 				typedSeat: null,
 				tries: NO_TRIES,
+				loggedOut: {},
 			});
 			expect(lines).toEqual([]);
 			expect(new Set(sized)).toEqual(new Set([2]));
@@ -782,7 +852,7 @@ describe("the cap's launch count (#2278)", () => {
 				mode: "away" as const,
 				runFrom: NOW - 4 * 60 * MIN,
 				stopRequested: false,
-				frontier: [1, 2, 3].map((number) => row("wfc", number)),
+				frontier: [1, 2, 3].map((number) => buildRow("wfc", number)),
 				retroBundles: [],
 				running: [],
 				freeSlots: 2,
@@ -823,7 +893,7 @@ describe("dispatch's cap thresholds", () => {
 });
 
 describe("sizeResumeSeats (#3895)", () => {
-	const reading = (name: string, fits: number | null, week = 10) => ({
+	const buildReading = (name: string, fits: number | null, week = 10) => ({
 		seat: name,
 		week,
 		session: 10,
@@ -835,7 +905,7 @@ describe("sizeResumeSeats (#3895)", () => {
 		weekRead: { percent: null, atMs: null },
 		fits,
 	});
-	const due = (name: string, keyVar?: string) => ({
+	const buildDue = (name: string, keyVar?: string) => ({
 		jobId: `on-${name}`,
 		...seatIdOf({ seat: name, keyVar }),
 		root: "wfc",
@@ -843,8 +913,8 @@ describe("sizeResumeSeats (#3895)", () => {
 		line: "held",
 	});
 	const size = (
-		seats: ReturnType<typeof reading>[],
-		resumable: ReturnType<typeof due>[],
+		seats: ReturnType<typeof buildReading>[],
+		resumable: ReturnType<typeof buildDue>[],
 		slots = 2,
 	) => {
 		const read: string[] = [];
@@ -857,12 +927,17 @@ describe("sizeResumeSeats (#3895)", () => {
 
 	it("sizes no plan seat for a resume due on an overflow seat on its dir (#4147)", () => {
 		expect(
-			size([reading("a", 3), reading("b", null)], [due("b", "K2")]),
+			size(
+				[buildReading("a", 3), buildReading("b", null)],
+				[buildDue("b", "K2")],
+			),
 		).toEqual({ read: [], fits: [3, null] });
 	});
 
 	it("sizes a seat behind the first that has a resume due", () => {
-		expect(size([reading("a", 3), reading("b", null)], [due("b")])).toEqual({
+		expect(
+			size([buildReading("a", 3), buildReading("b", null)], [buildDue("b")]),
+		).toEqual({
 			read: ["b/2"],
 			fits: [3, 1],
 		});
@@ -871,39 +946,47 @@ describe("sizeResumeSeats (#3895)", () => {
 	it("sizes the next seat where the resumes take every fit before it", () => {
 		expect(
 			size(
-				[reading("a", 1), reading("b", null), reading("c", null)],
-				[due("a")],
+				[
+					buildReading("a", 1),
+					buildReading("b", null),
+					buildReading("c", null),
+				],
+				[buildDue("a")],
 			),
 		).toEqual({ read: ["b/2"], fits: [1, 1, null] });
 	});
 
 	it("sizes nothing behind a seat with a fit to spare", () => {
-		expect(size([reading("a", 2), reading("b", null)], [due("a")])).toEqual({
+		expect(
+			size([buildReading("a", 2), buildReading("b", null)], [buildDue("a")]),
+		).toEqual({
 			read: [],
 			fits: [2, null],
 		});
 	});
 
 	it("leaves a seat with no room unsized, due or not", () => {
-		expect(size([reading("a", null, 100)], [due("a")])).toEqual({
+		expect(size([buildReading("a", null, 100)], [buildDue("a")])).toEqual({
 			read: [],
 			fits: [null],
 		});
 	});
 
 	it("reads no cap with no resume due or no slot free", () => {
-		expect(size([reading("a", null)], []).read).toEqual([]);
-		expect(size([reading("a", null)], [due("a")], 0).read).toEqual([]);
+		expect(size([buildReading("a", null)], []).read).toEqual([]);
+		expect(size([buildReading("a", null)], [buildDue("a")], 0).read).toEqual(
+			[],
+		);
 	});
 });
 
 describe("each overflow seat's reading", () => {
-	const list = (...overflow: ReturnType<typeof overflowSeat>[]) => ({
+	const buildList = (...overflow: ReturnType<typeof buildOverflowSeat>[]) => ({
 		seats: [{ dir: "/s/plan", kind: "plan" as const }, ...overflow],
 		errors: [],
 	});
-	const both = list(overflowSeat("/s/x"), overflowSeat("/s/y"));
-	const first = list(overflowSeat("/s/x"));
+	const both = buildList(buildOverflowSeat("/s/x"), buildOverflowSeat("/s/y"));
+	const first = buildList(buildOverflowSeat("/s/x"));
 
 	it("reads no budget while a plan seat is not weekly-full", () => {
 		const read: string[] = [];
@@ -912,7 +995,7 @@ describe("each overflow seat's reading", () => {
 			[planSeat("a", true), planSeat("b", false)],
 			(s) => {
 				read.push(s.dir);
-				return budget();
+				return buildBudget();
 			},
 		);
 		expect(read).toEqual([]);
@@ -922,7 +1005,7 @@ describe("each overflow seat's reading", () => {
 	it("gives each seat's fit and headroom once every plan seat is weekly-full", () => {
 		const fits = [3, 0];
 		const out = overflowReadings(both, [planSeat("a", true)], () =>
-			budget({ fit: fits.shift() }),
+			buildBudget({ fit: fits.shift() }),
 		);
 		const read = { headroomUsd: 20, spentUntil: null, why: null };
 		expect(out).toEqual([
@@ -934,8 +1017,8 @@ describe("each overflow seat's reading", () => {
 	it("marks a key spent until its cycle ends where refused for credit or settled past one reservation", () => {
 		const until = "2026-11-20";
 		for (const b of [
-			budget({ fit: 0, exhausted: true }),
-			budget({ fit: 0, settledUsd: 197, reservedUsd: 0, headroomUsd: 3 }),
+			buildBudget({ fit: 0, exhausted: true }),
+			buildBudget({ fit: 0, settledUsd: 197, reservedUsd: 0, headroomUsd: 3 }),
 		])
 			expect(
 				overflowReadings(first, [planSeat("a", true)], () => b)[0],
@@ -962,7 +1045,7 @@ describe("each overflow seat's reading", () => {
 		const out = overflowReadings(
 			{ seats: [], errors: ["refill-seats:2: missing cycle-day="] },
 			[planSeat("a", true)],
-			() => budget(),
+			() => buildBudget(),
 		);
 		expect(out).toEqual([
 			{
@@ -979,10 +1062,10 @@ describe("a spent key anchored to a Console reading", () => {
 	it("waits on a newer reading, not on the cycle day", () => {
 		const dir = "/h/.claude3";
 		const [reading] = overflowReadings(
-			{ seats: [overflowSeat(dir)], errors: [] },
+			{ seats: [buildOverflowSeat(dir)], errors: [] },
 			[{ weekFull: true } as never],
 			() =>
-				budget({
+				buildBudget({
 					readAt: 1,
 					creditUsd: 2,
 					settledUsd: 0,
@@ -1013,11 +1096,11 @@ describe("the reads both callers share (#4218)", () => {
 });
 
 describe("sizeParkerSeats (#3669, #4147)", () => {
-	const reading = (name: string, fits: number | null, week = 10) => ({
-		...seat(name, week, 10),
+	const buildReading = (name: string, fits: number | null, week = 10) => ({
+		...buildSeat(name, week, 10),
 		fits,
 	});
-	const parker = (name: string, keyVar?: string) => ({
+	const buildParker = (name: string, keyVar?: string) => ({
 		root: "wfc",
 		number: 5,
 		sessionId: "s-5",
@@ -1025,8 +1108,8 @@ describe("sizeParkerSeats (#3669, #4147)", () => {
 		resumeCwd: "wfc",
 	});
 	const size = (
-		seats: ReturnType<typeof reading>[],
-		parkers: ReturnType<typeof parker>[],
+		seats: ReturnType<typeof buildReading>[],
+		parkers: ReturnType<typeof buildParker>[],
 	) => {
 		const read: string[] = [];
 		const out = sizeParkerSeats(seats, parkers, (name, members) => {
@@ -1037,7 +1120,9 @@ describe("sizeParkerSeats (#3669, #4147)", () => {
 	};
 
 	it("sizes a parker's seat with room and no cap for one resume, as a plan seat's", () => {
-		expect(size([reading("a", 3), reading("b", null)], [parker("b")])).toEqual({
+		expect(
+			size([buildReading("a", 3), buildReading("b", null)], [buildParker("b")]),
+		).toEqual({
 			read: ["b/1"],
 			fits: [3, 1],
 		});
@@ -1045,15 +1130,18 @@ describe("sizeParkerSeats (#3669, #4147)", () => {
 
 	it("reads none of a plan seat's cap for a marker naming an overflow key on its dir (#4147)", () => {
 		expect(
-			size([reading("a", 3), reading("b", null)], [parker("b", "K2")]),
+			size(
+				[buildReading("a", 3), buildReading("b", null)],
+				[buildParker("b", "K2")],
+			),
 		).toEqual({ read: [], fits: [3, null] });
 	});
 
 	it("leaves a parker's seat with no room, or one sized already, as it reads", () => {
 		expect(
 			size(
-				[reading("a", 3), reading("b", null, FULL)],
-				[parker("a"), parker("b")],
+				[buildReading("a", 3), buildReading("b", null, FULL)],
+				[buildParker("a"), buildParker("b")],
 			),
 		).toEqual({ read: [], fits: [3, null] });
 	});

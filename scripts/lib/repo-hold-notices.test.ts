@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readGhAnswer } from "./gh-fake";
-import { page, printed, stubGhRoutes } from "./gh-stub";
+import { buildPage, buildPrintedAnswer, stubGhRoutes } from "./gh-stub";
 import {
 	ISSUE,
 	LOGGED_OUT,
@@ -81,18 +81,24 @@ const serve = ({
 	const { gh } = stubGhRoutes(
 		routes,
 		{
-			"issue list *": printed("[]"),
+			"issue list *": buildPrintedAnswer("[]"),
 			"repos/o/r/labels": isFiling
-				? page("labelsPage", [
+				? buildPage("labelsPage", [
 						{ name: "takes:triage" },
 						{ name: "origin:incident" },
 					])
 				: readGhAnswer(LOGGED_OUT),
-			"issue create *": printed(`https://github.com/o/r/issues/${ISSUE}\n`),
-			[`issue close ${ISSUE} *`]: printed(""),
-			[`issue view ${ISSUE} *`]: printed(JSON.stringify({ comments })),
-			"run list *": printed(JSON.stringify(runs)),
-			"workflow run *": isRefusing ? readGhAnswer(LOGGED_OUT) : printed(""),
+			"issue create *": buildPrintedAnswer(
+				`https://github.com/o/r/issues/${ISSUE}\n`,
+			),
+			[`issue close ${ISSUE} *`]: buildPrintedAnswer(""),
+			[`issue view ${ISSUE} *`]: buildPrintedAnswer(
+				JSON.stringify({ comments }),
+			),
+			"run list *": buildPrintedAnswer(JSON.stringify(runs)),
+			"workflow run *": isRefusing
+				? readGhAnswer(LOGGED_OUT)
+				: buildPrintedAnswer(""),
 			"*": readGhAnswer(LOGGED_OUT),
 		},
 		{ log: at("gh-log"), bodies: at("bodies") },

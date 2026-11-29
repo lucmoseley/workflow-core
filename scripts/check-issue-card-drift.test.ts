@@ -77,7 +77,7 @@ const run = (args: string[] = [], stub?: StubGh) => {
 	};
 };
 
-const issue = (
+const buildIssue = (
 	number: number,
 	title: string,
 	parent?: number,
@@ -106,7 +106,7 @@ describe("roadmap parsing", () => {
 			roadmap,
 			roadmapHtml([{ id: "done-card", state: "done" }]),
 		);
-		const stub = stubGh([issue(1, "done-card — finished")], []);
+		const stub = stubGh([buildIssue(1, "done-card — finished")], []);
 		const r = run([], stub);
 		expect(r.out).toContain("OK: no issue/card drift");
 		expect(r.status).toBe(0);
@@ -117,7 +117,7 @@ describe("roadmap parsing", () => {
 			roadmap,
 			'<script>\nconst ITEMS = [\n  {id:"a", s:"done", t:"T"}\n];\n</script>',
 		);
-		const r = run([], stubGh([issue(1, "a — x")], []));
+		const r = run([], stubGh([buildIssue(1, "a — x")], []));
 		expect(r.out).toContain("no card in");
 		expect(r.status).toBe(2);
 	});
@@ -141,14 +141,17 @@ describe("drift detection", () => {
 	});
 
 	it("flags a closed issue whose card is not done as CLOSED-BUT-NOT-DONE, naming the issue", () => {
-		const r = run([], stubGh([issue(7, "active-card — closed early")], []));
+		const r = run(
+			[],
+			stubGh([buildIssue(7, "active-card — closed early")], []),
+		);
 		expect(r.out).toContain("CLOSED-BUT-NOT-DONE");
 		expect(r.out).toContain("#7");
 		expect(r.status).toBe(1);
 	});
 
 	it("flags a done card whose issue is still open as DONE-BUT-STILL-OPEN, naming the issue", () => {
-		const r = run([], stubGh([], [issue(8, "done-card — still open")]));
+		const r = run([], stubGh([], [buildIssue(8, "done-card — still open")]));
 		expect(r.out).toContain("DONE-BUT-STILL-OPEN");
 		expect(r.out).toContain("#8");
 		expect(r.status).toBe(1);
@@ -157,14 +160,20 @@ describe("drift detection", () => {
 	it("reports no drift when both sides agree", () => {
 		const r = run(
 			[],
-			stubGh([issue(9, "done-card — done")], [issue(10, "active-card — open")]),
+			stubGh(
+				[buildIssue(9, "done-card — done")],
+				[buildIssue(10, "active-card — open")],
+			),
 		);
 		expect(r.out).toContain("OK: no issue/card drift");
 		expect(r.status).toBe(0);
 	});
 
 	it("downgrades drift to exit 0 under --warn", () => {
-		const r = run(["--warn"], stubGh([issue(7, "active-card — closed")], []));
+		const r = run(
+			["--warn"],
+			stubGh([buildIssue(7, "active-card — closed")], []),
+		);
 		expect(r.out).toContain("WARN");
 		expect(r.status).toBe(0);
 	});
@@ -179,7 +188,7 @@ describe("titles it will not guess at", () => {
 	});
 
 	it("reports an unparseable title instead of matching on text", () => {
-		const r = run([], stubGh([issue(3, "no separator here")], []));
+		const r = run([], stubGh([buildIssue(3, "no separator here")], []));
 		expect(r.out).toContain("UNPARSEABLE TITLE");
 		expect(r.status).toBe(0);
 	});
@@ -189,9 +198,9 @@ describe("titles it will not guess at", () => {
 			[],
 			stubGh(
 				[
-					issue(3, "no separator here"),
-					issue(5, "a child ticket", 145),
-					issue(6, "another child ticket", 211),
+					buildIssue(3, "no separator here"),
+					buildIssue(5, "a child ticket", 145),
+					buildIssue(6, "another child ticket", 211),
 				],
 				[],
 			),
@@ -204,19 +213,22 @@ describe("titles it will not guess at", () => {
 	});
 
 	it("still reports the count when every unparseable title is parented", () => {
-		const r = run([], stubGh([issue(5, "a child ticket", 145)], []));
+		const r = run([], stubGh([buildIssue(5, "a child ticket", 145)], []));
 		expect(r.out).toContain("UNPARSEABLE TITLE (0 of 1)");
 		expect(r.out).toContain("1 parented, omitted");
 		expect(r.status).toBe(0);
 	});
 
 	it("keeps every parented unparseable issue in the --json payload", () => {
-		const r = run(["--json"], stubGh([issue(5, "a child ticket", 145)], []));
+		const r = run(
+			["--json"],
+			stubGh([buildIssue(5, "a child ticket", 145)], []),
+		);
 		expect(JSON.parse(r.out).unparseableParented).toHaveLength(1);
 	});
 
 	it("reports a title naming no card rather than fuzzy-matching", () => {
-		const r = run([], stubGh([issue(4, "ghost-card — gone")], []));
+		const r = run([], stubGh([buildIssue(4, "ghost-card — gone")], []));
 		expect(r.out).toContain("UNKNOWN CARD");
 		expect(r.status).toBe(0);
 	});
@@ -234,7 +246,10 @@ describe("child tickets are not their card", () => {
 	});
 
 	it("does not read a closed child ticket as its card finishing early", () => {
-		const r = run([], stubGh([issue(7, "active-card — a child", 145)], []));
+		const r = run(
+			[],
+			stubGh([buildIssue(7, "active-card — a child", 145)], []),
+		);
 		expect(r.out).not.toContain("CLOSED-BUT-NOT-DONE");
 		expect(r.out).toContain("CHILD TICKETS (1)");
 		expect(r.out).toContain("1 under #145");
@@ -242,20 +257,23 @@ describe("child tickets are not their card", () => {
 	});
 
 	it("leaves a closed child of a done card out of CHILD TICKETS", () => {
-		const r = run([], stubGh([issue(7, "done-card — a child", 145)], []));
+		const r = run([], stubGh([buildIssue(7, "done-card — a child", 145)], []));
 		expect(r.out).not.toContain("CHILD TICKETS");
 		expect(r.status).toBe(0);
 	});
 
 	it("does not read an open child ticket as its card's issue left open", () => {
-		const r = run([], stubGh([], [issue(8, "done-card — a child", 96)]));
+		const r = run([], stubGh([], [buildIssue(8, "done-card — a child", 96)]));
 		expect(r.out).not.toContain("DONE-BUT-STILL-OPEN");
 		expect(r.out).toContain("CHILD TICKETS (1)");
 		expect(r.status).toBe(0);
 	});
 
 	it("still flags an unparented issue against a card that is not done as CLOSED-BUT-NOT-DONE, naming the issue", () => {
-		const r = run([], stubGh([issue(9, "active-card — the card itself")], []));
+		const r = run(
+			[],
+			stubGh([buildIssue(9, "active-card — the card itself")], []),
+		);
 		expect(r.out).toContain("CLOSED-BUT-NOT-DONE");
 		expect(r.out).toContain("#9");
 		expect(r.status).toBe(1);
@@ -266,9 +284,9 @@ describe("child tickets are not their card", () => {
 			[],
 			stubGh(
 				[
-					issue(1, "active-card — one", 145),
-					issue(2, "active-card — two", 145),
-					issue(3, "active-card — three", 211),
+					buildIssue(1, "active-card — one", 145),
+					buildIssue(2, "active-card — two", 145),
+					buildIssue(3, "active-card — three", 211),
 				],
 				[],
 			),
@@ -293,7 +311,7 @@ describe('"—" / takes:human mismatch (mantahostels#1173)', () => {
 	});
 
 	it('flags a "—" card whose own issue lacks takes:human, naming the issue and its card, without gating', () => {
-		const r = run([], stubGh([], [issue(1, "dash-card — no label")]));
+		const r = run([], stubGh([], [buildIssue(1, "dash-card — no label")]));
 		expect(r.out).toContain('"—" CARD, ISSUE NOT takes:human (1)');
 		expect(r.out).toContain("#1 dash-card");
 		expect(r.status).toBe(0);
@@ -304,7 +322,7 @@ describe('"—" / takes:human mismatch (mantahostels#1173)', () => {
 			[],
 			stubGh(
 				[],
-				[issue(1, "dash-card — labelled", undefined, ["takes:human"])],
+				[buildIssue(1, "dash-card — labelled", undefined, ["takes:human"])],
 			),
 		);
 		expect(r.out).not.toContain('"—" CARD, ISSUE NOT takes:human');
@@ -315,7 +333,7 @@ describe('"—" / takes:human mismatch (mantahostels#1173)', () => {
 			[],
 			stubGh(
 				[],
-				[issue(2, "human-card — labelled", undefined, ["takes:human"])],
+				[buildIssue(2, "human-card — labelled", undefined, ["takes:human"])],
 			),
 		);
 		expect(r.out).toContain('takes:human ISSUE, CARD NOT "—" (1)');
@@ -326,7 +344,7 @@ describe('"—" / takes:human mismatch (mantahostels#1173)', () => {
 	it("does not flag a takes:human CHILD issue under a card with real build work", () => {
 		const r = run(
 			[],
-			stubGh([], [issue(3, "human-card — a child", 999, ["takes:human"])]),
+			stubGh([], [buildIssue(3, "human-card — a child", 999, ["takes:human"])]),
 		);
 		expect(r.out).not.toContain("takes:human ISSUE, CARD NOT");
 	});
@@ -342,8 +360,8 @@ describe('"—" / takes:human mismatch (mantahostels#1173)', () => {
 			stubGh(
 				[],
 				[
-					issue(4, "dash-card — first", undefined, ["takes:human"]),
-					issue(5, "dash-card — second, missing the label"),
+					buildIssue(4, "dash-card — first", undefined, ["takes:human"]),
+					buildIssue(5, "dash-card — second, missing the label"),
 				],
 			),
 		);

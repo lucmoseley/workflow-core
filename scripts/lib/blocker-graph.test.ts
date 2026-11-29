@@ -21,6 +21,7 @@ interface Fake {
 	failIssues?: string[];
 	subIssues?: Record<string, string[]>;
 	failSubIssues?: string[];
+	queued?: string[];
 }
 
 const OWN = "me/served";
@@ -86,6 +87,8 @@ const graphOf = (
 		},
 		each: <T, R>(items: T[], fn: (item: T) => Promise<R>) =>
 			Promise.all(items.map(fn)),
+		isQueued: (ref: { repo: string; number: number }) =>
+			fake.queued?.includes(`${ref.repo}#${ref.number}`) ?? false,
 	};
 	return blockerGraph(
 		Object.entries(served).map(([n, s]) => ({
@@ -115,7 +118,7 @@ describe("the walk into other repos", () => {
 		);
 		expect(pulled(graph)).toEqual(["o/z#20 reach 1 holds me/served#1"]);
 		expect(openBlockersOf(graph, 1)).toEqual([
-			{ label: "o/y#10", native: true },
+			{ label: "o/y#10", via: "native" },
 		]);
 	});
 
@@ -181,7 +184,9 @@ describe("a served issue's own blockers", () => {
 			79: { deps: [`${OWN}#93`] },
 			93: { parent: 79 },
 		});
-		expect(openBlockersOf(graph, 79)).toEqual([{ label: "#93", native: true }]);
+		expect(openBlockersOf(graph, 79)).toEqual([
+			{ label: "#93", via: "native" },
+		]);
 		expect(openBlockersOf(graph, 93)).toEqual([]);
 	});
 
@@ -197,6 +202,35 @@ describe("a served issue's own blockers", () => {
 	});
 });
 
+describe("a closed blocker whose cited commits are queued, not on main (#5965)", () => {
+	it("still holds a served issue on its native edge, offering it to no one", async () => {
+		const { graph } = await graphOf(
+			{ 1: { deps: [`${OWN}#2`] } },
+			{ issues: { [`${OWN}#2`]: { state: "closed" } }, queued: [`${OWN}#2`] },
+		);
+		expect(openBlockersOf(graph, 1)).toEqual([{ label: "#2", via: "queued" }]);
+		expect(pulled(graph)).toEqual([]);
+	});
+
+	it("still holds a served issue on its `**Blocked on**` marker", async () => {
+		const { graph } = await graphOf(
+			{ 1: { body: "**Blocked on** #831." } },
+			{ queued: [`${OWN}#831`] },
+		);
+		expect(openBlockersOf(graph, 1)).toEqual([
+			{ label: "#831", via: "queued" },
+		]);
+	});
+
+	it("lapses once its commits are on main", async () => {
+		const { graph } = await graphOf(
+			{ 1: { deps: [`${OWN}#2`] } },
+			{ issues: { [`${OWN}#2`]: { state: "closed" } } },
+		);
+		expect(openBlockersOf(graph, 1)).toEqual([]);
+	});
+});
+
 describe("a foreign number shared with a served issue", () => {
 	it("credits no reach to the served issue carrying it", async () => {
 		const { graph } = await graphOf({ 1: { deps: ["o/y#5"] }, 5: {} }, {});
@@ -208,7 +242,7 @@ describe("a foreign number shared with a served issue", () => {
 describe("what an issue inherits from what it holds out (#3222)", () => {
 	const urgentOf = (graph: unknown, urgent: number[]) =>
 		inheritance(graph, { urgent: (n: number) => urgent.includes(n) });
-	const own = (number: number) => ({ repo: OWN, number });
+	const buildOwn = (number: number) => ({ repo: OWN, number });
 
 	it("passes a tier along a blocker chain, its depth the longest path", async () => {
 		const { graph } = await graphOf({
@@ -217,7 +251,7 @@ describe("what an issue inherits from what it holds out (#3222)", () => {
 			3: { deps: [`${OWN}#1`] },
 			4: { deps: [`${OWN}#3`] },
 		});
-		expect(urgentOf(graph, [4])(own(1))).toEqual({
+		expect(urgentOf(graph, [4])(buildOwn(1))).toEqual({
 			via: { urgent: { number: 4, path: ["#3", "#4"] } },
 			depth: 2,
 		});
@@ -229,7 +263,7 @@ describe("what an issue inherits from what it holds out (#3222)", () => {
 			2: { deps: [`${OWN}#1`, `${OWN}#3`] },
 			3: { deps: [`${OWN}#2`] },
 		});
-		expect(urgentOf(graph, [3])(own(1))).toEqual({
+		expect(urgentOf(graph, [3])(buildOwn(1))).toEqual({
 			via: { urgent: { number: 3, path: ["#2", "#3"] } },
 			depth: 2,
 		});
@@ -253,7 +287,7 @@ describe("what an issue inherits from what it holds out (#3222)", () => {
 		]) {
 			const of = urgentOf(graph, [5]);
 			for (const n of order)
-				expect(of(own(n))).toEqual(want[n as keyof typeof want]);
+				expect(of(buildOwn(n))).toEqual(want[n as keyof typeof want]);
 		}
 	});
 
@@ -264,7 +298,7 @@ describe("what an issue inherits from what it holds out (#3222)", () => {
 			5: {},
 		});
 		expect(reachOf(graph, 1)).toBe(2);
-		expect(urgentOf(graph, [5])(own(1))).toEqual({
+		expect(urgentOf(graph, [5])(buildOwn(1))).toEqual({
 			via: { urgent: { number: 5, path: ["#2", "#5"] } },
 			depth: 2,
 		});
@@ -277,7 +311,7 @@ describe("what an issue inherits from what it holds out (#3222)", () => {
 			3: {},
 		});
 		expect(reachOf(graph, 1)).toBe(2);
-		expect(urgentOf(graph, [])(own(1)).depth).toBe(2);
+		expect(urgentOf(graph, [])(buildOwn(1)).depth).toBe(2);
 	});
 
 	it("stays finite on a parent cycle, counting both members in reach and none outside it in depth", async () => {
@@ -286,7 +320,7 @@ describe("what an issue inherits from what it holds out (#3222)", () => {
 			2: { parent: 1 },
 		});
 		expect(reachOf(graph, 1)).toBe(2);
-		expect(urgentOf(graph, [])(own(1)).depth).toBe(0);
+		expect(urgentOf(graph, [])(buildOwn(1)).depth).toBe(0);
 		expect(closesOf(graph, 1)).toBe(1);
 	});
 
@@ -297,7 +331,7 @@ describe("what an issue inherits from what it holds out (#3222)", () => {
 			3: { parent: 1 },
 			5: {},
 		});
-		expect(urgentOf(graph, [5])(own(3))).toEqual({
+		expect(urgentOf(graph, [5])(buildOwn(3))).toEqual({
 			via: { urgent: { number: 5, path: ["#1", "#2", "#5"] } },
 			depth: 3,
 		});
@@ -322,7 +356,7 @@ describe("`**Blocked on**` markers naming another repo", () => {
 			{},
 		);
 		expect(openBlockersOf(graph, 1)).toEqual([
-			{ label: "o/y#10", native: false },
+			{ label: "o/y#10", via: "prose" },
 		]);
 		expect(reads.filter((r: string) => r === "issue o/y#10")).toHaveLength(1);
 		expect(pulled(graph)).toEqual(["o/y#10 reach 1 holds me/served#1"]);
@@ -387,7 +421,7 @@ describe("proseOf: a served issue's markers as judged (#3277)", () => {
 			closed: ["#831"],
 			unreadable: [],
 		});
-		expect(openBlockersOf(graph, 1)).toEqual([{ label: "#2", native: false }]);
+		expect(openBlockersOf(graph, 1)).toEqual([{ label: "#2", via: "prose" }]);
 		expect(reads).toEqual([]);
 	});
 
@@ -400,7 +434,7 @@ describe("proseOf: a served issue's markers as judged (#3277)", () => {
 			{ ref: "o/y#12", error: "HTTP 404" },
 		]);
 		expect(openBlockersOf(graph, 1)).toEqual([
-			{ label: "o/y#12", native: false },
+			{ label: "o/y#12", via: "prose" },
 		]);
 	});
 
@@ -410,7 +444,7 @@ describe("proseOf: a served issue's markers as judged (#3277)", () => {
 		});
 		expect(proseOf(graph, 1).open).toEqual(["o/y#10"]);
 		expect(openBlockersOf(graph, 1)).toEqual([
-			{ label: "o/y#10", native: true },
+			{ label: "o/y#10", via: "native" },
 		]);
 		expect(reads.filter((r: string) => r === "issue o/y#10")).toEqual([]);
 	});

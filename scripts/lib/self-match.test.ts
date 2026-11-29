@@ -6,10 +6,10 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
 import {
+	buildToolCall,
 	latchesAt,
 	runCore,
 	splitCheckout,
-	toolCall,
 } from "./guard-core-testkit";
 
 let dir: string;
@@ -448,7 +448,7 @@ describe("from a linked worktree, its rule latch is the main checkout's (#4242)"
 		at = splitCheckout(path.join(sb.dir, "split"));
 	});
 	const fromWorktree = (command: string) =>
-		runCore("guard-self-match", toolCall("Bash", { command }), {
+		runCore("guard-self-match", buildToolCall("Bash", { command }), {
 			root: at.main,
 			worktree: at.worktree,
 		}).output;

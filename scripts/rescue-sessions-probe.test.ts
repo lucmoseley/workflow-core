@@ -5,8 +5,8 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { freshSandbox, issueClaims } from "./lib/arbiter-testkit";
 import {
+	buildHolderRow,
 	EXIT,
-	holderRow,
 	PID,
 	rescueKit,
 	SID,
@@ -18,7 +18,7 @@ const sb = freshSandbox(withTracker);
 const { plan, lists, proc, writeTranscript, jobState, run } = rescueKit(sb);
 
 const frozenHolder = () => {
-	lists([holderRow()]);
+	lists([buildHolderRow()]);
 	writeTranscript([said("Delegated the suite.\n\nwaiting: the suite run")]);
 	jobState({ inFlight: { tasks: 0, queued: 0 } });
 	proc(PID, 1, 1000, "claude");

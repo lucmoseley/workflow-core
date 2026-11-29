@@ -33,7 +33,7 @@ const read = (plan: string) =>
 const modelOf = (plan: string) => read(plan).model;
 const write = (plan: string, json: object) =>
 	fs.writeFileSync(settings(plan), JSON.stringify(json));
-const withModel = (model: string) => ({ model });
+const buildWithModel = (model: string) => ({ model });
 
 const run = (arg: string, asHome = home, routing = FIXTURE) => {
 	const r = spawnSync(SCRIPT, [arg], {
@@ -166,7 +166,7 @@ describe("off", () => {
 
 	it("stops with exit 2, writing nothing and keeping the marker, on a routing file that will not load", () => {
 		run("on");
-		write(".claude", withModel("hand-set"));
+		write(".claude", buildWithModel("hand-set"));
 		const broken = path.join(dir, "routing.json");
 		fs.writeFileSync(broken, "{");
 		const r = run("off", home, broken);
@@ -327,7 +327,7 @@ describe("the plan dirs", () => {
 			settings(".claude2"),
 		);
 		fs.mkdirSync(path.join(home, ".claude-exp-a"));
-		write(".claude-exp-a", withModel("hand-set"));
+		write(".claude-exp-a", buildWithModel("hand-set"));
 		expect(run("on").status).toBe(0);
 		expect(modelOf(".claude")).toBe(MODEL);
 		expect(modelOf(".claude-exp-a")).toBe("hand-set");

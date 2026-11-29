@@ -97,7 +97,7 @@ function world(on: On, w: World = {}) {
 		} as const;
 	});
 	on("process.run", async (_$, e, next) => {
-		const out = (stdout: string) => ({
+		const buildOut = (stdout: string) => ({
 			value: {
 				exitCode: 0,
 				stdout,
@@ -111,20 +111,20 @@ function world(on: On, w: World = {}) {
 			seen.scripts.push(
 				`${next.origin.plugin} ${e.argv[1]} in ${e.init?.cwd} as ${e.init?.env?.CLAUDE_CODE_SESSION_ID}`,
 			);
-			return out(PATHS);
+			return buildOut(PATHS);
 		}
 		if (e.argv.includes("--ci")) {
 			seen.ciRuns++;
 			seen.ciTimeouts.push(e.init?.timeoutMs);
 			if (w.failCiRuns?.includes(seen.ciRuns))
 				return { deny: "process.run timed out" };
-			return out(ciPrints.shift() ?? "");
+			return buildOut(ciPrints.shift() ?? "");
 		}
 		seen.reportRuns++;
 		await heldRuns.shift();
 		if (w.failRuns?.includes(seen.reportRuns))
 			return { deny: "process.run rejected" };
-		return out(prints.shift() ?? "");
+		return buildOut(prints.shift() ?? "");
 	});
 	return { clock, seen };
 }

@@ -4,7 +4,6 @@ import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { STOPPED_LINE } from "./lib/precommit-dispatch.js";
 import { registerTempCleanup, stagedRepo } from "./lib/precommit-gate-harness";
 import {
 	coreCall,
@@ -12,6 +11,7 @@ import {
 	HOOK,
 	HOOK_BOUND_LIB,
 	ROOT,
+	STOPPED_LINE,
 } from "./lib/precommit-gate-testkit";
 import { GATES } from "./lib/precommit-gates.js";
 import { isDead } from "./lib/process-fixture";
@@ -19,7 +19,7 @@ import { escapeRe } from "./lib/regex-group.js";
 
 const temps = registerTempCleanup();
 
-const LINE = `${coreCall("node", "scripts/precommit-dispatch.js")} "$@" || exit "$?"`;
+const LINE = `${coreCall("node --max-semi-space-size=4", "scripts/precommit-dispatch.js")} "$@" || exit "$?"`;
 
 const STUB = `const fs = require("node:fs");
 const path = require("node:path");

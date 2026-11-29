@@ -17,9 +17,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	BOUNDED,
 	bgRunRoot,
+	buildEnv,
 	check,
 	createDirLate,
-	env,
 	expectMidCommand,
 	KILLED_LIFETIME_S,
 	parseFirstLine,
@@ -79,7 +79,7 @@ describe("the detached watcher (mantahostels#2691) — a kill recorded with no `
 			SCRIPT,
 			["run", "unwatched", "sleep", KILLED_LIFETIME_S],
 			{
-				env: env(QUICK_BEAT),
+				env: buildEnv(QUICK_BEAT),
 			},
 		);
 		await untilWatched("unwatched");
@@ -96,7 +96,7 @@ describe("the detached watcher (mantahostels#2691) — a kill recorded with no `
 		skip,
 	}) => {
 		const first = spawn(SCRIPT, ["run", "reused", "sleep", KILLED_LIFETIME_S], {
-			env: env(),
+			env: buildEnv(),
 		});
 		await untilWatched("reused");
 		const firstStarted = startedEpoch("reused");
@@ -109,7 +109,7 @@ describe("the detached watcher (mantahostels#2691) — a kill recorded with no `
 			SCRIPT,
 			["run", "reused", "sh", "-c", runsUntilFile(go)],
 			{
-				env: env(),
+				env: buildEnv(),
 			},
 		);
 		await waitFor(
@@ -136,7 +136,10 @@ describe("the detached watcher (mantahostels#2691) — a kill recorded with no `
 	});
 
 	it("tells the two runs apart when the relaunch shares the old run's launch second (mantahostels#3147)", async () => {
-		const pinnedClockEnv = env({ ...QUICK_BEAT, WFC_BG_NOW: "1700000000" });
+		const pinnedClockEnv = buildEnv({
+			...QUICK_BEAT,
+			WFC_BG_NOW: "1700000000",
+		});
 
 		const { pid: firstPid } = spawnDetached(
 			["run", "samesec", "sh", "-c", `echo up; sleep ${KILLED_LIFETIME_S}`],
@@ -181,7 +184,7 @@ describe("the detached watcher (mantahostels#2691) — a kill recorded with no `
 		const gate = join(root, "gate");
 		const { pid: firstPid } = spawnDetached(
 			["run", "gapped", "sleep", KILLED_LIFETIME_S],
-			env({ ...QUICK_BEAT, WFC_BG_WATCH_GATE: gate }),
+			buildEnv({ ...QUICK_BEAT, WFC_BG_WATCH_GATE: gate }),
 		);
 		let secondPid: number | undefined;
 		try {
@@ -194,7 +197,7 @@ describe("the detached watcher (mantahostels#2691) — a kill recorded with no `
 
 			secondPid = spawnDetached(
 				["run", "gapped", "sleep", KILLED_LIFETIME_S],
-				env(QUICK_BEAT),
+				buildEnv(QUICK_BEAT),
 			).pid;
 			await waitFor(
 				"the relaunch to republish",
@@ -228,7 +231,7 @@ describe("the detached watcher (mantahostels#2691) — a kill recorded with no `
 	it("records SIGTERM as the signal, distinct from an uncatchable SIGKILL's 'unknown'", async () => {
 		const { pid } = spawnDetached(
 			["run", "termed", "sh", "-c", `echo up; sleep ${KILLED_LIFETIME_S}`],
-			env(QUICK_BEAT),
+			buildEnv(QUICK_BEAT),
 		);
 		await untilWatched("termed");
 		await untilPrinted("termed", "up");
@@ -245,7 +248,7 @@ describe("the detached watcher (mantahostels#2691) — a kill recorded with no `
 		const child = spawn(
 			SCRIPT,
 			["run", "aloneterm", "sh", "-c", `echo up; ${runsUntilFile(go)}`],
-			{ env: env() },
+			{ env: buildEnv() },
 		);
 		if (child.pid === undefined) throw new Error("spawn did not return a pid");
 		await untilPrinted("aloneterm", "up");
@@ -269,7 +272,7 @@ describe("the detached watcher (mantahostels#2691) — a kill recorded with no `
 	it("records SIGHUP as the signal, same as the SIGTERM shape above (mantahostels#2749)", async () => {
 		const { pid } = spawnDetached(
 			["run", "hupped", "sh", "-c", `echo up; sleep ${KILLED_LIFETIME_S}`],
-			env(QUICK_BEAT),
+			buildEnv(QUICK_BEAT),
 		);
 		await untilWatched("hupped");
 		await untilPrinted("hupped", "up");
@@ -290,7 +293,7 @@ describe("the detached watcher (mantahostels#2691) — a kill recorded with no `
 				"-c",
 				`trap 'exit 0' TERM; echo trapped; sleep ${KILLED_LIFETIME_S}`,
 			],
-			env(),
+			buildEnv(),
 		);
 		await untilPrinted("caughtterm", "trapped");
 		const done = new Promise<{ status: number | null }>((resolve) => {
@@ -318,7 +321,7 @@ describe("the detached watcher (mantahostels#2691) — a kill recorded with no `
 				"-c",
 				`trap 'exit 143' TERM; echo trapped; sleep ${KILLED_LIFETIME_S}`,
 			],
-			env(QUICK_BEAT),
+			buildEnv(QUICK_BEAT),
 		);
 		await untilWatched("conventional");
 		await untilPrinted("conventional", "trapped");
@@ -339,7 +342,7 @@ describe("the detached watcher (mantahostels#2691) — a kill recorded with no `
 	it("records a kill landing the moment the run publishes, its watcher's fork held late (#2110)", async () => {
 		const { pid } = spawnDetached(
 			["run", "late", "sleep", KILLED_LIFETIME_S],
-			env({ ...QUICK_BEAT, WFC_BG_WATCH_FORK_DELAY_S: "1" }),
+			buildEnv({ ...QUICK_BEAT, WFC_BG_WATCH_FORK_DELAY_S: "1" }),
 		);
 		await waitFor(
 			"late's run to publish",
@@ -609,7 +612,7 @@ describe("the suite ceiling's backstop (#2704)", () => {
 
 	it("kills the named group and the wrapped tree, and check reads a finished, failed ceiling kill", async () => {
 		const child = spawn(SCRIPT, wedged("wedged", 1), {
-			env: env({ ...QUICK_BEAT, WFC_BG_CEILING_GRACE_S: "0" }),
+			env: buildEnv({ ...QUICK_BEAT, WFC_BG_CEILING_GRACE_S: "0" }),
 		});
 		try {
 			await untilPrinted("wedged", "runner report");
@@ -639,7 +642,7 @@ describe("the suite ceiling's backstop (#2704)", () => {
 
 	it("still polls when a late spawn's deadline file lands three polls after launch, and kills the run (#4774)", async () => {
 		const child = spawn(SCRIPT, wedged("late", 1, QUICK_THREE_BEATS_S), {
-			env: env({ ...QUICK_BEAT, WFC_BG_CEILING_GRACE_S: "0" }),
+			env: buildEnv({ ...QUICK_BEAT, WFC_BG_CEILING_GRACE_S: "0" }),
 		});
 		try {
 			await waitFor("the run's status", () => runFile("late", "status") !== "");
@@ -676,7 +679,7 @@ describe("the suite ceiling's backstop (#2704)", () => {
 					`echo "${monoS() - 1} ${elderPid}" > "$${DEADLINE_ENV}"; sleep ${KILLED_LIFETIME_S}`,
 				],
 				{
-					env: env({
+					env: buildEnv({
 						...QUICK_BEAT,
 						WFC_BG_CEILING_GRACE_S: "0",
 						WFC_BG_NOW: launchedLater,
@@ -701,7 +704,7 @@ describe("the suite ceiling's backstop (#2704)", () => {
 	it("holds the grace at 60 s when the environment asks for more", async () => {
 		const graceCapS = 60;
 		const child = spawn(SCRIPT, wedged("stretched", 0), {
-			env: env({
+			env: buildEnv({
 				...QUICK_BEAT,
 				WFC_BG_CEILING_GRACE_S: "999",
 				WFC_BG_MONO: String(monoS() + graceCapS + 1),
@@ -721,7 +724,7 @@ describe("the suite ceiling's backstop (#2704)", () => {
 
 	it("polls at most every 5 s and never past the kill's due time, whatever the heartbeat (#2680)", async () => {
 		const child = spawn(SCRIPT, wedged("slowbeat", -8), {
-			env: env({ WFC_BG_CEILING_GRACE_S: "0", WFC_BG_HEARTBEAT_S: "600" }),
+			env: buildEnv({ WFC_BG_CEILING_GRACE_S: "0", WFC_BG_HEARTBEAT_S: "600" }),
 		});
 		try {
 			await waitFor(
@@ -832,7 +835,7 @@ describe("what it refuses to answer", () => {
 		const oldToken = runFile("reused", "token");
 
 		const child = spawn(SCRIPT, ["run", "reused", "sleep", KILLED_LIFETIME_S], {
-			env: env(),
+			env: buildEnv(),
 		});
 		await waitFor("the re-run to publish", republished("reused", oldToken));
 		expect(check("reused").stdout).toContain("RUNNING");

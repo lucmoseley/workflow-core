@@ -189,8 +189,14 @@ describe("assignment", () => {
 });
 
 describe("a fault signature (#4796)", () => {
-	const { Session, seatTranscript, sigFile, declaring, readLog, regexSig } =
-		declarationFixtures(kit);
+	const {
+		Session,
+		seatTranscript,
+		sigFile,
+		declaring,
+		readLog,
+		buildRegexSig,
+	} = declarationFixtures(kit);
 
 	it("files a matching regex signature and appends its line, stamped from the host clock", () => {
 		setUp();
@@ -198,7 +204,7 @@ describe("a fault signature (#4796)", () => {
 		const r = run(
 			declaring([
 				"--fault-signature",
-				sigFile(regexSig("is held by session \\w+")),
+				sigFile(buildRegexSig("is held by session \\w+")),
 			]),
 			{ extraEnv: { WFC_NOW: "2026-11-13T09:00:00.000Z" } },
 		);

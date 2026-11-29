@@ -1,9 +1,18 @@
 const { AGE_UNIT_DAYS, WAITING_LABEL } = require("./frontier-order.js");
 const { WATCH_CLOSED_LABEL } = require("./watch-label.js");
 const { PARKED_LABEL } = require("./parked.js");
+const { isLoopComment } = require("./loop-comment.js");
 const { takesLabel } = require("./takes-label.js");
 const { URGENT_LABEL } = require("./urgent-label.js");
-const { parseVerdict } = require("./gate-check.js");
+const { NOT_STATED, parseVerdict } = require("./gate-check.js");
+const {
+	BOUND_DAYS,
+	MIN_REFUSE_DAYS,
+	RATE_WINDOW_DAYS,
+	citesOtherFounderRound,
+	parseCounts,
+	project,
+} = require("./gate-projection.js");
 const { gateRefsOf, resolveGate } = require("./issue-gate.js");
 const { refKey } = require("./issue-ref.js");
 const { isTagRef, sameRelease } = require("./plugin-state.js");
@@ -102,7 +111,8 @@ const CLASS_ORDER = /** @type {Cls[]} */ (Object.keys(CLASS_NAMES));
  * @property {EdgeRow[]} subIssues
  * @property {{repo: string, number: number}|null} [parent]
  * @property {TimelineRow[]} [timeline]
- * @typedef {{number: number, state: string, reading: string, closed: boolean, detail?: string|null}} GateRow
+ * @typedef {{number: number, state: string, reading: string, closed: boolean, detail?: string|null,
+ *   history: import("./gate-projection.js").HistoryRow[]}} GateRow
  * @typedef {{issue: number, sessionId: string|null, claimedAt: string}} ClaimRecord
  * @typedef {object} SnapRepo
  * @property {string} root
@@ -142,7 +152,7 @@ const CLASS_ORDER = /** @type {Cls[]} */ (Object.keys(CLASS_NAMES));
  * @property {{number: number, state: "open"|"closed"}|null} hub
  * @property {SnapRepo[]} repos
  * @typedef {{key: string, repo: string, number: number, cls: Cls, sig: string,
- *   text: string, restored: boolean}} Line
+ *   text: string, derived: boolean}} Line
  * @typedef {{key: string, repo: string, number: number, text: string, url: string,
  *   ageDays: number}} OwedLine
  * @typedef {{kind: "discharge", root: string, repo: string, number: number, reading: string,
@@ -152,21 +162,25 @@ const CLASS_ORDER = /** @type {Cls[]} */ (Object.keys(CLASS_NAMES));
  *   | {kind: "release", root: string, repo: string, number: number, assignees: string[], sessionId: string}
  *   | {kind: "retag", root: string, repo: string, numbers: number[]}} Act
  * @typedef {{kind: "cause" | "data-route", tracker: string, root: string|null, title: string, body: string}} Filing
- * @typedef {{action: "refresh", body: string} | {action: "close", number: number} | {action: "none"}} HubNext
+ * @typedef {{action: "refresh"} | {action: "close", number: number} | {action: "none"}} HubNext
+ * @typedef {{done: string[], failed: string[]}} ActOutcomes
  * @typedef {object} Plan
  * @property {string[]} repoLines
  * @property {Line[]} lines
  * @property {OwedLine[]} owed
  * @property {Act[]} acts
  * @property {Filing[]} filings
- * @property {HubNext} hub
- * @property {string[]} hubKeys
  * @property {string[]} disposed
  * @property {Record<string, GateSeen>} gates
  */
 
 /** @param {string} from @param {number} now */
 const daysSince = (from, now) => Math.floor((now - Date.parse(from)) / DAY_MS);
+
+/** @param {number} ms */
+const isoDate = (ms) => new Date(ms).toISOString().slice(0, 10);
+
+const FAILURE_CHARS = 200;
 
 /** @param {string} repo @param {number} n */
 const issueUrl = (repo, n) => `https://github.com/${repo}/issues/${n}`;
@@ -240,11 +254,11 @@ const partyOf = (body) =>
  * @property {Map<number, Line[]>} found
  * @property {Set<number>} excluded
  * @property {Set<string>} closed
- * @typedef {{n: number, cls: Cls, sig: string, text: string, restored?: boolean}} Finding
+ * @typedef {{n: number, cls: Cls, sig: string, text: string, derived?: boolean}} Finding
  */
 
 /** @param {RepoCtx} rc @param {Finding} f */
-function add(rc, { n, cls, sig, text, restored = false }) {
+function add(rc, { n, cls, sig, text, derived = false }) {
 	const line = {
 		key: `${rc.repo}#${n}:${cls}`,
 		repo: rc.repo,
@@ -252,7 +266,7 @@ function add(rc, { n, cls, sig, text, restored = false }) {
 		cls,
 		sig: `${cls} ${sig}`,
 		text: `${rc.repo}#${n} ${text}`,
-		restored,
+		derived,
 	};
 	rc.found.set(n, [...(rc.found.get(n) ?? []), line]);
 }
@@ -321,7 +335,7 @@ function planStaleRun(snap) {
 	planAllStuckBlockers(planned);
 	for (const { rc } of planned) flushLines(rc);
 	planCauses(ctx);
-	return { ...planHub(ctx), gates: ctx.gates };
+	return { ...planDisposal(ctx), gates: ctx.gates };
 }
 
 /** @param {Ctx} ctx @param {SnapRepo} r @param {string} repo */
@@ -443,7 +457,7 @@ function planGate(rc, g) {
 	if (g.closed || !iss || !overFloor(ctx, iss)) return;
 	const d = daysSince(since, ctx.now);
 	if (g.state === "READING") planReading(rc, { g, iss, d, changed });
-	else planRepair(rc, g, iss, d);
+	else if (g.state !== NOT_STATED) planRepair(rc, g, iss, d);
 }
 
 /** @param {RepoCtx} rc @param {GateRow} g @param {string} body */
@@ -476,41 +490,115 @@ function planRepair(rc, g, iss, d) {
 		});
 		return;
 	}
-	add(rc, {
-		n: g.number,
-		cls: "C7",
+	const detail = g.detail ? ` (${oneLine(g.detail)})` : "";
+	notAccruing(rc, iss, {
 		sig: "check source absent",
+		shown,
+		d,
+		why: `gate check reads DEAD because its data source is absent: \`${shown}\`${detail}, for ${d} d`,
+	});
+}
+
+/**
+ * @param {RepoCtx} rc
+ * @param {SnapIssue} iss
+ * @param {{sig: string, shown: string, d: number, why: string}} stall
+ */
+function notAccruing(rc, iss, { sig, shown, d, why }) {
+	add(rc, {
+		n: iss.number,
+		cls: "C7",
+		sig,
 		text: `data not accruing (${shown}, ${d} d)`,
 	});
 	rc.ctx.filings.push({
 		kind: "data-route",
 		tracker: rc.repo,
 		root: rc.r.root,
-		title: `${DATA_ROUTE_PREFIX}#${g.number}`,
-		body: buildDataRouteBody(rc.repo, g, iss, d),
+		title: `${DATA_ROUTE_PREFIX}#${iss.number}`,
+		body: buildDataRouteBody(rc.repo, iss, why),
 	});
+}
+
+/**
+ * @param {Extract<import("./gate-projection.js").Projection, {metAt: unknown}>} p
+ * @param {string} shown
+ */
+function countStall(p, shown) {
+	if (p.unmovedDays >= RATE_WINDOW_DAYS) {
+		const d = Math.floor(p.unmovedDays);
+		return {
+			projected: false,
+			sig: "count gate unmoved",
+			state: `unmoved ${d} d`,
+			d,
+			why: `count gate reads \`${shown}\` and has not moved for ${d} d`,
+		};
+	}
+	if (p.spanDays < MIN_REFUSE_DAYS) return null;
+	const d = Math.floor(p.spanDays);
+	const met = p.metAt === null ? "never" : isoDate(p.metAt);
+	return {
+		projected: true,
+		sig: "count gate projected past bound",
+		state: `projected met ${met}`,
+		d,
+		why: `count gate reads \`${shown}\` and, at its rate over the last ${d} d, is projected to be met ${met}, past the ${BOUND_DAYS}-day bound`,
+	};
+}
+
+/**
+ * @param {RepoCtx} rc @param {GateRow} g @param {SnapIssue} iss @param {string} basis
+ * @returns {"fresh"|"stalled"|"unjudged"}
+ */
+function planCount(rc, g, iss, basis) {
+	const p = project(g.history, parseCounts(g.reading), rc.ctx.now);
+	if (p.verdict === "on-track") return "fresh";
+	const shown = oneLine(g.reading);
+	const stall = p.verdict === "unreachable" ? countStall(p, shown) : null;
+	if (stall === null) return "unjudged";
+	if (stall.projected && citesOtherFounderRound(basis, rc.repo)) return "fresh";
+	add(rc, {
+		n: g.number,
+		cls: "C1",
+		sig: stall.sig,
+		text: `gate READING: ${shown}; ${stall.state}`,
+	});
+	notAccruing(rc, iss, { ...stall, shown });
+	return "stalled";
 }
 
 /** @param {RepoCtx} rc @param {{g: GateRow, iss: SnapIssue, d: number, changed: boolean}} at */
 function planReading(rc, { g, iss, d, changed }) {
 	const shown = oneLine(g.reading);
 	const n = g.number;
-	if (changed && parseVerdict(g.reading) === null)
+	if (changed && parseVerdict(g.reading) === null) {
 		add(rc, {
 			n,
 			cls: "C2",
 			sig: "changed, no verdict",
 			text: "gate reading changed, needs a judge",
 		});
-	else if (!resolveGate(iss.body, rc.ctx.now).basis)
+		return;
+	}
+	const { basis } = resolveGate(iss.body, rc.ctx.now);
+	const counted =
+		parseCounts(g.reading).length > 0
+			? planCount(rc, g, iss, basis ?? "")
+			: "unjudged";
+	if (!basis)
 		add(rc, {
 			n,
 			cls: "C1",
 			sig: "gate states no basis",
 			text: `gate READING states no basis: ${shown}`,
 		});
-	else if (d < GATE_FRESH_DAYS) rc.excluded.add(n);
-	else
+	else if (
+		counted === "fresh" ||
+		(counted === "unjudged" && d < GATE_FRESH_DAYS)
+	)
+		rc.excluded.add(n);
+	else if (counted === "unjudged")
 		add(rc, {
 			n,
 			cls: "C1",
@@ -595,13 +683,6 @@ function planContainer(rc, iss, tags) {
 	const n = iss.number;
 	const kids = iss.subIssues.filter((k) => k.state === "open");
 	if (!iss.labels.includes(CONTAINER_LABEL) && kids.length === 0) return false;
-	if (kids.length > 0)
-		add(rc, {
-			n,
-			cls: "C4",
-			sig: "container held",
-			text: `container held by ${count(kids.length, "open child", "open children")}: ${kids.map((k) => `${k.repo ?? rc.repo}#${k.number}`).join(", ")}`,
-		});
 	for (const t of tags.filter((x) => CONTAINER_TAGS.has(x)))
 		add(rc, { n, cls: "C4", sig: t, text: t });
 	return true;
@@ -673,10 +754,13 @@ function planOwed(rc, iss) {
 	return null;
 }
 
-/** @param {{event: string, created_at: string}[]} tl @param {string|null} since */
+/** @param {TimelineRow[]} tl @param {string|null} since */
 const answeredAfter = (tl, since) =>
 	since !== null &&
-	tl.some((e) => e.event === "commented" && e.created_at > since);
+	tl.some(
+		(e) =>
+			e.event === "commented" && e.created_at > since && !isLoopComment(e.body),
+	);
 
 /** @param {RepoCtx} rc @param {SnapIssue} iss @param {number|null} owedDays */
 function planWaits(rc, iss, owedDays) {
@@ -806,6 +890,7 @@ function planStuckBlockers(rc, iss, named) {
 			n: iss.number,
 			cls: "C3",
 			sig: "stuck blocker",
+			derived: true,
 			text: `blocked by ${theirs.repo}#${ref.number} (${cls}, ${daysSince(blocker.createdAt, rc.ctx.now)} d)`,
 		});
 	}
@@ -829,7 +914,7 @@ function planCycles(rc) {
 				cls: "C3",
 				sig: "C3 cycle",
 				text: `cycle: ${path}`,
-				restored: false,
+				derived: false,
 			},
 		]);
 	}
@@ -840,7 +925,7 @@ function planCauses(ctx) {
 	/** @type {Map<string, Line[]>} */
 	const causes = new Map();
 	for (const l of ctx.lines) {
-		if (l.cls === "unclassified" || l.restored) continue;
+		if (l.cls === "unclassified" || l.derived) continue;
 		causes.set(l.sig, [...(causes.get(l.sig) ?? []), l]);
 	}
 	for (const [sig, ls] of causes)
@@ -855,10 +940,9 @@ function planCauses(ctx) {
 }
 
 /** @param {Ctx} ctx */
-function planHub(ctx) {
+function planDisposal(ctx) {
 	const { snap, lines, owed, acts, filings, repoLines } = ctx;
-	const keys = [...lines.map((l) => l.key), ...owed.map((o) => o.key)];
-	const current = new Set(keys);
+	const current = new Set(hubKeys(ctx));
 	const prevHub = snap.previous?.hub ?? { number: null, keys: [] };
 	const closedNow =
 		snap.hub?.state === "closed" && prevHub.number === snap.hub.number;
@@ -870,32 +954,28 @@ function planHub(ctx) {
 	]
 		.filter((k) => current.has(k))
 		.sort();
-	const disposedSet = new Set(disposed);
-	/** @type {HubNext} */
-	let hub = { action: "none" };
-	if (lines.some((l) => !disposedSet.has(l.key)))
-		hub = {
-			action: "refresh",
-			body: buildHubBody({
-				repoLines,
-				lines,
-				owed,
-				acts,
-				disposed: disposedSet,
-			}),
-		};
-	else if (snap.hub?.state === "open")
-		hub = { action: "close", number: snap.hub.number };
-	return {
-		repoLines,
-		lines,
-		owed,
-		acts,
-		filings,
-		hub,
-		hubKeys: hub.action === "refresh" ? keys : [],
-		disposed,
-	};
+	return { repoLines, lines, owed, acts, filings, disposed };
+}
+
+/** @param {Pick<Plan, "lines" | "owed">} p */
+const hubKeys = (p) => [...p.lines, ...p.owed].map((l) => l.key);
+
+/** @type {ActOutcomes} */
+const NO_OUTCOMES = Object.freeze({ done: [], failed: [] });
+
+/**
+ * @param {Plan} p
+ * @param {Snapshot["hub"]} hub
+ * @param {ActOutcomes} outcomes
+ * @returns {HubNext}
+ */
+function hubNext(p, hub, outcomes) {
+	const disposed = new Set(p.disposed);
+	if (outcomes.failed.length > 0 || p.lines.some((l) => !disposed.has(l.key)))
+		return { action: "refresh" };
+	return hub?.state === "open"
+		? { action: "close", number: hub.number }
+		: { action: "none" };
 }
 
 /**
@@ -965,7 +1045,7 @@ function actComment(a, { stripped }) {
 /**
  * @param {Plan} p
  * @param {Snapshot} snap
- * @param {{acts: string[], filings: string[], hub: number|null}} done
+ * @param {{acts: string[], filings: string[], hub: RunRow["hub"]}} done
  * @returns {RunRow}
  */
 function buildRunRow(p, snap, done) {
@@ -983,25 +1063,40 @@ function buildRunRow(p, snap, done) {
 		owed: p.owed,
 		acts: done.acts,
 		filings: done.filings,
-		hub: { number: done.hub, keys: p.hubKeys },
+		hub: done.hub,
 		disposed: p.disposed,
 		gates: p.gates,
 	};
 }
 
 /**
+ * @param {Plan} p
  * @param {HubNext} hub
  * @param {{filed: number|null, before: number|null}} at
- * @returns {number|null}
+ * @returns {RunRow["hub"]}
  */
-const hubAfter = (hub, { filed, before }) =>
-	hub.action === "refresh" ? (filed ?? before) : null;
+const hubAfter = (p, hub, { filed, before }) =>
+	hub.action === "refresh"
+		? { number: filed ?? before, keys: hubKeys(p) }
+		: { number: null, keys: [] };
 
 /**
- * @param {{repoLines: string[], lines: Line[], owed: OwedLine[], acts: Act[],
- *   disposed: Set<string>}} parts
+ * @param {Act} a
+ * @param {string} message
  */
-function buildHubBody({ repoLines, lines, owed, acts, disposed }) {
+const failedText = (a, message) => {
+	const first = (message.split("\n")[0] ?? "").replaceAll("`", "'");
+	const cut =
+		first.length > FAILURE_CHARS ? `${first.slice(0, FAILURE_CHARS)}…` : first;
+	return `${actText(a)} — failed: \`${cut}\``;
+};
+
+/**
+ * @param {Pick<Plan, "repoLines" | "lines" | "owed" | "disposed">} p
+ * @param {ActOutcomes} acts
+ */
+function buildHubBody({ repoLines, lines, owed, disposed }, { done, failed }) {
+	const disposedSet = new Set(disposed);
 	const byClass = CLASS_ORDER.flatMap((cls) => {
 		const ls = lines.filter((l) => l.cls === cls);
 		return ls.length === 0
@@ -1009,7 +1104,9 @@ function buildHubBody({ repoLines, lines, owed, acts, disposed }) {
 			: [
 					`### ${CLASS_NAMES[cls]}`,
 					"",
-					...ls.map((l) => `- ${l.text}${disposed.has(l.key) ? "" : " (new)"}`),
+					...ls.map(
+						(l) => `- ${l.text}${disposedSet.has(l.key) ? "" : " (new)"}`,
+					),
 					"",
 				];
 	});
@@ -1029,8 +1126,18 @@ function buildHubBody({ repoLines, lines, owed, acts, disposed }) {
 		"",
 		"## Restored this run",
 		"",
-		...(acts.length === 0 ? ["None."] : acts.map((a) => `- ${actText(a)}`)),
+		...(done.length === 0 ? ["None."] : done.map((t) => `- ${t}`)),
 		"",
+		...(failed.length === 0
+			? []
+			: [
+					"## Failed this run",
+					"",
+					"The next run tries each of these again; one listed here two runs running needs a session to fix its cause.",
+					"",
+					...failed.map((t) => `- ${t}`),
+					"",
+				]),
 		buildStandaloneLine(HUB_STANDALONE),
 	].join("\n");
 }
@@ -1048,15 +1155,10 @@ function buildCauseBody(sig, ls) {
 	].join("\n");
 }
 
-/**
- * @param {string} repo
- * @param {GateRow} g
- * @param {SnapIssue} iss
- * @param {number} d
- */
-function buildDataRouteBody(repo, g, iss, d) {
+/** @param {string} repo @param {SnapIssue} iss @param {string} why */
+function buildDataRouteBody(repo, iss, why) {
 	return [
-		`${repo}#${iss.number}'s gate check reads DEAD because its data source is absent: \`${oneLine(g.reading)}\`${g.detail ? ` (${oneLine(g.detail)})` : ""}, for ${d} d. Build the route that collects the data the gate counts, or re-measure the gate if it counts the wrong thing.`,
+		`${repo}#${iss.number}'s ${why}. Build the route that collects the data the gate counts, or re-measure the gate if it counts the wrong thing.`,
 		"",
 		buildStandaloneLine(FILING_STANDALONE),
 	].join("\n");
@@ -1067,12 +1169,16 @@ module.exports = {
 	OWED_FLOOR_DAYS,
 	HUB_TAKES,
 	HUB_TITLE,
+	NO_OUTCOMES,
 	STAMP_ALARM_DAYS,
 	actComment,
 	actText,
 	bodyUnchanged,
+	buildHubBody,
 	buildRunRow,
+	failedText,
 	hubAfter,
+	hubNext,
 	planStaleRun,
 	reopenSteps,
 };

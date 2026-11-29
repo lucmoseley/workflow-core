@@ -19,7 +19,7 @@ import type { TouchedBase } from "./test-pass-marker.js";
 
 const require = createRequire(import.meta.url);
 const { selectTouched } = require("./touched-tests.js");
-const { MERGE_PARENTS_ENV } = require("./merge-heads.js");
+const MERGE_PARENTS_ENV = "WFC_MERGE_PARENTS";
 const { readUncovered } = require("./push-coverage.js");
 const QUEUE_RUN = path.join(
 	path.dirname(fileURLToPath(import.meta.url)),
@@ -751,7 +751,7 @@ describe("a merge's own content under `head` (#5334)", () => {
 			loadEdges: () => EDGES,
 			renderEdges: () => EDGES,
 		});
-	const githead = ({ main }: { main: string }) => ({
+	const buildGithead = ({ main }: { main: string }) => ({
 		[`GITHEAD_${main}`]: "main",
 	});
 	const unmerged = () => {
@@ -792,7 +792,7 @@ describe("a merge's own content under `head` (#5334)", () => {
 
 	it("reads the parents off GITHEAD_<sha> where git has written no MERGE_HEAD yet, as pre-merge-commit sees them", () => {
 		const premerge = copy("premerge");
-		expect(at(premerge.dir, githead(premerge)).files).toEqual([
+		expect(at(premerge.dir, buildGithead(premerge)).files).toEqual([
 			"lib/a.test.ts",
 		]);
 	});
@@ -876,7 +876,9 @@ process.stdout.write(JSON.stringify({ cwd: process.cwd(), changed: r.changed }))
 
 		it("takes the parents from GITHEAD_<sha> on pre-merge-commit's route", () => {
 			const premerge = copy("premerge");
-			expect(gateRun(premerge.dir, githead(premerge))).toEqual(["lib/a.js"]);
+			expect(gateRun(premerge.dir, buildGithead(premerge))).toEqual([
+				"lib/a.js",
+			]);
 		});
 
 		it("keeps merge parents already handed to it over its checkout's own", () => {
@@ -952,6 +954,7 @@ describe("a touched selection over 120 collected files is bounded (#5878)", () =
 	const span = (n: number, from = 0, name = R) =>
 		Array.from({ length: n }, (_, i) => name(from + i));
 	const Sibling = "z/unit.test.ts";
+	const PySibling = "py/test_pbig.py";
 	const Checker = "scripts/lib/generated-rule-copies.test.ts";
 	const ByChecker = "x/bystander.test.ts";
 	const BoundFiles: Record<string, string> = {
@@ -962,6 +965,7 @@ describe("a touched selection over 120 collected files is bounded (#5878)", () =
 		[Sibling]: "export {};\n",
 		"lib/big.js": "module.exports = 1;\n",
 		"py/pbig.py": "B = 1\n",
+		[PySibling]: "import pbig\n",
 		[MANIFEST]: "{}\n",
 		[Checker]: "export {};\n",
 		[ByChecker]: "export {};\n",
@@ -1014,11 +1018,18 @@ describe("a touched selection over 120 collected files is bounded (#5878)", () =
 		expect(r.banner).toContain("TOUCHED TESTS ONLY — 120 test file(s)");
 	});
 
-	it("gives the same files for the same tree and diff twice", () => {
-		const edges = { "hub.md": span(130), "narrow.md": [R(129), R(64)] };
-		expect(pick(["hub.md", "narrow.md"], edges).files).toEqual(
-			pick(["hub.md", "narrow.md"], edges).files,
-		);
+	it("gives the same files for the same tree and diff whatever order the changed paths and their readers arrive in", () => {
+		const r = pick(["hub.md", "narrow.md"], {
+			"hub.md": span(130),
+			"narrow.md": [R(129), R(64)],
+		});
+		expect(
+			pick(["narrow.md", "hub.md"], {
+				"narrow.md": [R(64), R(129)],
+				"hub.md": span(130).reverse(),
+			}).files,
+		).toEqual(r.files);
+		expect(r.files).toEqual([...span(119), R(129)]);
 	});
 
 	it("always keeps a test the session edited, where ranking would drop it", () => {
@@ -1056,11 +1067,11 @@ describe("a touched selection over 120 collected files is bounded (#5878)", () =
 
 	it("breaks a specificity tie by the count of changed paths selecting a file, then by path", () => {
 		const r = pick(["hub.md", "hub2.md"], {
-			"hub.md": span(125),
-			"hub2.md": span(125, 5),
+			"hub.md": span(124),
+			"hub2.md": span(124, 6),
 		});
-		expect(r.files).toEqual(span(120, 5));
-		expect(r.leftOut).toEqual([...span(5), ...span(5, 125)]);
+		expect(r.files).toEqual([...span(2), ...span(118, 6)]);
+		expect(r.leftOut).toEqual([...span(4, 2), ...span(6, 124)]);
 	});
 
 	it("reports a checker-row cut and the bound as two lines, and unions both in leftOut", () => {
@@ -1089,10 +1100,11 @@ describe("a touched selection over 120 collected files is bounded (#5878)", () =
 		expect(r.boundedFrom).toBe(130);
 	});
 
-	it("bounds a bare `npm run test:py` the same way", () => {
+	it("bounds and ranks a bare `npm run test:py` the same way, keeping its sibling-named test", () => {
 		const r = pick(["py/pbig.py"], {}, { suite: "pytest" });
-		expect(r.files).toEqual(span(120, 0, P));
-		expect(r.leftOut).toEqual(span(10, 120, P));
+		expect(r.files).toEqual([...span(119, 0, P), PySibling]);
+		expect(r.leftOut).toEqual(span(11, 119, P));
+		expect(r.boundedFrom).toBe(131);
 		expect(boundLine(r.banner)).toHaveLength(1);
 	});
 

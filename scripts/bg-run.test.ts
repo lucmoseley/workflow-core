@@ -15,10 +15,10 @@ import { describe, expect, it } from "vitest";
 import {
 	BOUNDED,
 	bgRunRoot,
+	buildEnv,
 	CEILING_MS,
 	check,
 	createDirLate,
-	env,
 	expectMidCommand,
 	FAST,
 	KILLED_LIFETIME_S,
@@ -88,7 +88,7 @@ describe("a run that finishes", () => {
 describe("a run that is killed", () => {
 	it("reports KILLED, not DONE, when the wrapper is SIGKILLed mid-command", async () => {
 		const child = spawn(SCRIPT, ["run", "doomed", "sleep", KILLED_LIFETIME_S], {
-			env: env(QUICK_BEAT),
+			env: buildEnv(QUICK_BEAT),
 		});
 		await untilPublished("doomed");
 		expectMidCommand("doomed", child.pid);
@@ -105,7 +105,7 @@ describe("a run that is killed", () => {
 			SCRIPT,
 			["run", "nostatus", "sleep", KILLED_LIFETIME_S],
 			{
-				env: env(QUICK_BEAT),
+				env: buildEnv(QUICK_BEAT),
 			},
 		);
 		await untilPublished("nostatus");
@@ -121,7 +121,7 @@ describe("a run that is killed", () => {
 describe("a run still going", () => {
 	it("reports RUNNING rather than guessing either way", async () => {
 		const child = spawn(SCRIPT, ["run", "live", "sleep", KILLED_LIFETIME_S], {
-			env: env(),
+			env: buildEnv(),
 		});
 		await untilPublished("live");
 
@@ -164,7 +164,7 @@ describe("inline output", () => {
 		run(["run", "big", "sh", "-c", "printf 'AAAAAAAAAA\\nBBBBBBBBBB\\n'"]);
 		const got = run(["check", "big"]);
 		const capped = spawnSync(SCRIPT, ["check", "big"], {
-			env: env({ WFC_BG_INLINE_CAP: "5" }),
+			env: buildEnv({ WFC_BG_INLINE_CAP: "5" }),
 			encoding: "utf8",
 			...BOUNDED,
 		});
@@ -191,7 +191,7 @@ describe("wait", () => {
 
 	function spawnWait(name: string, ceiling: string) {
 		const child = spawn(SCRIPT, ["wait", name, ceiling], {
-			env: env(quickPoll),
+			env: buildEnv(quickPoll),
 		});
 		let stdout = "";
 		child.stdout.on("data", (d) => {
@@ -226,7 +226,7 @@ describe("wait", () => {
 				`${runsUntilFile(go)}; echo late-output`,
 			],
 			{
-				env: env(),
+				env: buildEnv(),
 			},
 		);
 		await untilPublished("midfinish");
@@ -244,7 +244,7 @@ describe("wait", () => {
 
 	it("reports RUNNING once the ceiling expires on a still-live job", async () => {
 		const child = spawn(SCRIPT, ["run", "slow", "sleep", KILLED_LIFETIME_S], {
-			env: env(),
+			env: buildEnv(),
 		});
 		await untilPublished("slow");
 		const got = wait("slow", "1", quickPoll);
@@ -258,7 +258,7 @@ describe("wait", () => {
 			SCRIPT,
 			["run", "midkill", "sleep", KILLED_LIFETIME_S],
 			{
-				env: env(QUICK_BEAT),
+				env: buildEnv(QUICK_BEAT),
 			},
 		);
 		await untilPublished("midkill");
@@ -297,7 +297,7 @@ describe("the run-directory creation race", () => {
 		const child = spawn(
 			SCRIPT,
 			["run", "reallive", "sleep", KILLED_LIFETIME_S],
-			{ env: env() },
+			{ env: buildEnv() },
 		);
 		const got = check("reallive");
 		expect(got.stderr).not.toContain("no run named");
@@ -308,7 +308,7 @@ describe("the run-directory creation race", () => {
 	it("waits out a publish held past MISSING_S for a slow watcher, at the production defaults (#2688)", () => {
 		const { pid } = spawnDetached(
 			["run", "held", "sleep", KILLED_LIFETIME_S],
-			env({ WFC_BG_WATCH_FORK_DELAY_S: "3" }),
+			buildEnv({ WFC_BG_WATCH_FORK_DELAY_S: "3" }),
 		);
 		try {
 			const got = runWithout(
@@ -327,7 +327,7 @@ describe("the run-directory creation race", () => {
 		expect(run(["run", "moved", "true"]).status).toBe(0);
 		const { pid } = spawnDetached(
 			["run", "moved", "sleep", KILLED_LIFETIME_S],
-			env({ WFC_BG_WATCH_FORK_DELAY_S: "3" }),
+			buildEnv({ WFC_BG_WATCH_FORK_DELAY_S: "3" }),
 		);
 		try {
 			await waitFor(
@@ -336,7 +336,10 @@ describe("the run-directory creation race", () => {
 			);
 			const elsewhere = join(root, "elsewhere");
 			mkdirSync(elsewhere);
-			const clean: NodeJS.ProcessEnv = { ...env(), WFC_BG_ROOT: elsewhere };
+			const clean: NodeJS.ProcessEnv = {
+				...buildEnv(),
+				WFC_BG_ROOT: elsewhere,
+			};
 			delete clean.WFC_BG_MISSING_S;
 			delete clean.WFC_BG_MISSING_POLL_S;
 			const got = spawnSync(SCRIPT, ["check", "moved"], {
@@ -354,7 +357,7 @@ describe("the run-directory creation race", () => {
 	it("gives 'wait' the same held-publish grace (#2688)", () => {
 		const { pid } = spawnDetached(
 			["run", "held-wait", "sh", "-c", "exit 0"],
-			env({ WFC_BG_WATCH_FORK_DELAY_S: "3" }),
+			buildEnv({ WFC_BG_WATCH_FORK_DELAY_S: "3" }),
 		);
 		try {
 			const got = runWithout(
@@ -442,7 +445,7 @@ describe("a check overlapping a same-name re-run (#3097)", () => {
 
 	function gatedCheck(name: string, extra: Record<string, string> = {}) {
 		const child = spawn(SCRIPT, ["check", name], {
-			env: env({ WFC_BG_CHECK_GATE: gate(), ...WIDE_MISSING, ...extra }),
+			env: buildEnv({ WFC_BG_CHECK_GATE: gate(), ...WIDE_MISSING, ...extra }),
 		});
 		let stdout = "";
 		let stderr = "";
@@ -524,7 +527,7 @@ describe("a check overlapping a same-name re-run (#3097)", () => {
 	it("puts no kill record in a re-run that publishes between the read and the record", async () => {
 		const { pid: firstPid } = spawnDetached(
 			["run", "rerecorded", "sleep", KILLED_LIFETIME_S],
-			env(),
+			buildEnv(),
 		);
 		let secondPid: number | undefined;
 		let child: ReturnType<typeof gatedCheck>["child"] | undefined;
@@ -544,7 +547,7 @@ describe("a check overlapping a same-name re-run (#3097)", () => {
 
 			secondPid = spawnDetached(
 				["run", "rerecorded", "sleep", KILLED_LIFETIME_S],
-				env(),
+				buildEnv(),
 			).pid;
 			await waitFor(
 				"the re-run to publish",
@@ -579,7 +582,7 @@ describe("the beat-write race (mantahostels#2666)", () => {
 
 	it("never reports 'KILLED before the first beat' for a run barely started", async () => {
 		const straddler = spawn(SCRIPT, ["check", "beat-race"], {
-			env: env(WIDE_MISSING),
+			env: buildEnv(WIDE_MISSING),
 		});
 		let out = "";
 		straddler.stdout.on("data", (d) => {
@@ -591,7 +594,7 @@ describe("the beat-write race (mantahostels#2666)", () => {
 			SCRIPT,
 			["run", "beat-race", "sleep", KILLED_LIFETIME_S],
 			{
-				env: env(),
+				env: buildEnv(),
 			},
 		);
 		const status = await exited;
@@ -607,7 +610,7 @@ describe("what the toucher must not change about the command (mantahostels#2662)
 			SCRIPT,
 			["run", "stdin-echo", "sh", "-c", 'read x; echo "[$x]"'],
 			{
-				env: env(),
+				env: buildEnv(),
 			},
 		);
 		child.stdin.write("hello\n");
@@ -619,7 +622,7 @@ describe("what the toucher must not change about the command (mantahostels#2662)
 
 	it("releases the caller's output pipe when the command returns, not a heartbeat later (#4303)", () => {
 		const got = spawnSync(SCRIPT, ["run", "piped", "true"], {
-			env: env({ WFC_BG_HEARTBEAT_S: "600" }),
+			env: buildEnv({ WFC_BG_HEARTBEAT_S: "600" }),
 			encoding: "utf8",
 			timeout: CEILING_MS,
 			killSignal: "SIGKILL",
@@ -645,7 +648,7 @@ describe("the memory sample's descendant walk (mantahostels#2683)", () => {
 			const proc = spawn(
 				SCRIPT,
 				["run", name, "sh", "-c", `${shellQuote(workerPath)} & wait`],
-				{ env: env(QUICK_BEAT) },
+				{ env: buildEnv(QUICK_BEAT) },
 			);
 
 			let rssKb = 0;
@@ -688,7 +691,7 @@ describe("the memory sample's descendant walk (mantahostels#2683)", () => {
 			SCRIPT,
 			["run", name, "sh", "-c", `${shellQuote(workerPath)} & wait`],
 			{
-				env: env({ ...QUICK_BEAT, WFC_BG_MAX_DESCENDANTS: "1" }),
+				env: buildEnv({ ...QUICK_BEAT, WFC_BG_MAX_DESCENDANTS: "1" }),
 			},
 		);
 
@@ -716,7 +719,7 @@ describe("the kill record (mantahostels#2662)", () => {
 			SCRIPT,
 			["run", "recorded", "sleep", KILLED_LIFETIME_S],
 			{
-				env: env(QUICK_BEAT),
+				env: buildEnv(QUICK_BEAT),
 			},
 		);
 		await waitFor(
@@ -763,7 +766,7 @@ describe("the kill record (mantahostels#2662)", () => {
 	it("sources the death epoch from the beat, and states the heartbeat that bounds it", async () => {
 		const before = Math.floor(Date.now() / 1000);
 		const child = spawn(SCRIPT, ["run", "epochs", "sleep", KILLED_LIFETIME_S], {
-			env: env(),
+			env: buildEnv(),
 		});
 		await untilPublished("epochs");
 		expectMidCommand("epochs", child.pid);
@@ -790,7 +793,7 @@ describe("the kill record (mantahostels#2662)", () => {
 		const launched = Math.floor(Date.now() / 1000) + 60;
 		const { pid } = spawnDetached(
 			["run", "ordered", "sleep", KILLED_LIFETIME_S],
-			env({
+			buildEnv({
 				WFC_BG_NOW: `${launched}+`,
 				WFC_BG_HEARTBEAT_S: "60",
 			}),
@@ -929,7 +932,7 @@ describe("the kill record (mantahostels#2662)", () => {
 			SCRIPT,
 			["run", "checked-twice", "sleep", KILLED_LIFETIME_S],
 			{
-				env: env(QUICK_BEAT),
+				env: buildEnv(QUICK_BEAT),
 			},
 		);
 		await untilPublished("checked-twice");

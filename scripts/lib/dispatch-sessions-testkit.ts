@@ -87,7 +87,7 @@ export interface DispatchFixture {
 	loadavg: string;
 	stubClaude: (opts: StubClaudeOptions) => void;
 	stubPath: () => string;
-	baseEnv: (extra?: Record<string, string>) => NodeJS.ProcessEnv;
+	buildBaseEnv: (extra?: Record<string, string>) => NodeJS.ProcessEnv;
 	launchArgv: () => string | undefined;
 	launchCwds: () => string[];
 	readArgvLines: (f?: string) => string[];
@@ -108,7 +108,7 @@ export interface DispatchFixture {
 		run: { env: NodeJS.ProcessEnv; cwd: string },
 		ports?: Partial<DispatchPorts>,
 	) => Promise<{ stdout: string; stderr: string; code: number }>;
-	corePorts: () => DispatchPorts;
+	buildCorePorts: () => DispatchPorts;
 	sleepArgs: () => string[];
 }
 
@@ -152,7 +152,7 @@ export function dispatchFixture(): DispatchFixture {
 		loadavg: "",
 		stubClaude,
 		stubPath,
-		baseEnv,
+		buildBaseEnv,
 		launchArgv,
 		launchCwds,
 		readArgvLines,
@@ -162,7 +162,7 @@ export function dispatchFixture(): DispatchFixture {
 		run,
 		runCore,
 		runCoreUnder,
-		corePorts,
+		buildCorePorts,
 		sleepArgs,
 	};
 	let psEmpty = "";
@@ -284,7 +284,7 @@ export function dispatchFixture(): DispatchFixture {
 		return path.join(fx.dir, "claude");
 	}
 
-	function baseEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
+	function buildBaseEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
 		return {
 			...process.env,
 			LC_ALL: "C",
@@ -353,7 +353,7 @@ export function dispatchFixture(): DispatchFixture {
 		const r = spawnSync(process.execPath, [SCRIPT, ...args], {
 			cwd: fx.dir,
 			encoding: "utf8",
-			env: baseEnv(extraEnv),
+			env: buildBaseEnv(extraEnv),
 		});
 		return {
 			stdout: r.stdout ?? "",
@@ -367,7 +367,11 @@ export function dispatchFixture(): DispatchFixture {
 		extraEnv: Record<string, string> = {},
 		ports: Partial<DispatchPorts> = {},
 	): Promise<{ stdout: string; stderr: string; code: number }> {
-		return runCoreUnder(args, { env: baseEnv(extraEnv), cwd: fx.dir }, ports);
+		return runCoreUnder(
+			args,
+			{ env: buildBaseEnv(extraEnv), cwd: fx.dir },
+			ports,
+		);
 	}
 
 	function runCoreUnder(
@@ -375,10 +379,10 @@ export function dispatchFixture(): DispatchFixture {
 		under: { env: NodeJS.ProcessEnv; cwd: string },
 		ports: Partial<DispatchPorts> = {},
 	): Promise<{ stdout: string; stderr: string; code: number }> {
-		return dispatch(args, { ...corePorts(), ...ports }, under);
+		return dispatch(args, { ...buildCorePorts(), ...ports }, under);
 	}
 
-	function corePorts(): DispatchPorts {
+	function buildCorePorts(): DispatchPorts {
 		return {
 			node: async (script, argv, { env, cwd, stdin }) => {
 				const file = path.join(SCRIPTS_DIR, script);

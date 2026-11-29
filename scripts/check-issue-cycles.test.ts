@@ -11,7 +11,7 @@ import {
 	type GhAnswer,
 	readGhAnswer,
 } from "./lib/gh-fake";
-import { page, type RouteAnswer, stubGhRoutes } from "./lib/gh-stub";
+import { buildPage, type RouteAnswer, stubGhRoutes } from "./lib/gh-stub";
 import { runInProcessAsync } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "check-issue-cycles.js");
@@ -83,7 +83,7 @@ const stubGh = ({
 		routes[`repos/${repoOf(i)}/issues/${i.number}/dependencies/blocked_by`] =
 			i.failBlockers
 				? failedRead(i.failBlockers)
-				: page(
+				: buildPage(
 						"blockedByPage",
 						(i.blockedBy ?? []).map((b) => ({
 							...b,
@@ -92,7 +92,7 @@ const stubGh = ({
 					);
 	Object.assign(routes, issueRoutes(issues));
 	for (const p of issues)
-		routes[`repos/${repoOf(p)}/issues/${p.number}/sub_issues`] = page(
+		routes[`repos/${repoOf(p)}/issues/${p.number}/sub_issues`] = buildPage(
 			"subIssuesPage",
 			issues
 				.filter((c) => c.parent === p.number && repoOf(c) === repoOf(p))
@@ -105,7 +105,7 @@ const stubGh = ({
 	for (const repo of corpus)
 		routes[`repos/${repo}/issues?*state=open*`] =
 			failList[repo] ??
-			page(
+			buildPage(
 				"issuesPage",
 				issues
 					.filter((i) => repoOf(i) === repo && !i.unlisted && !i.closed)
@@ -147,7 +147,7 @@ const run = async (fx: Fixture, args: string[] = []) => {
 	};
 };
 
-const open = (number: number): Blocker => ({ number, state: "open" });
+const buildOpen = (number: number): Blocker => ({ number, state: "open" });
 
 beforeEach(() => {
 	dir = fs.mkdtempSync(path.join(os.tmpdir(), "issue-cycles-test-"));
@@ -160,8 +160,8 @@ describe("cycles", () => {
 	it("reports a loop made of blocked_by links alone", async () => {
 		const r = await run({
 			issues: [
-				{ number: 1, blockedBy: [open(2)] },
-				{ number: 2, blockedBy: [open(1)] },
+				{ number: 1, blockedBy: [buildOpen(2)] },
+				{ number: 2, blockedBy: [buildOpen(1)] },
 			],
 		});
 		expect(r.status).toBe(0);
@@ -176,9 +176,9 @@ describe("cycles", () => {
 				{ number: 422 },
 				{ number: 453, parent: 422 },
 				{ number: 457, parent: 453 },
-				{ number: 485, parent: 457, blockedBy: [open(424)] },
-				{ number: 424, blockedBy: [open(423)] },
-				{ number: 423, blockedBy: [open(422)] },
+				{ number: 485, parent: 457, blockedBy: [buildOpen(424)] },
+				{ number: 424, blockedBy: [buildOpen(423)] },
+				{ number: 423, blockedBy: [buildOpen(422)] },
 			],
 		});
 		expect(r.status).toBe(0);
@@ -199,7 +199,7 @@ describe("cycles", () => {
 	const adopterBlocked = {
 		number: 3905,
 		repo: "m/t",
-		blockedBy: [{ ...open(5683), repository_url: `${API}/o/r` }],
+		blockedBy: [{ ...buildOpen(5683), repository_url: `${API}/o/r` }],
 	};
 
 	it("reports #5683's loop, a Gated on line on one side and a blocked_by link on the other", async () => {
@@ -246,7 +246,7 @@ describe("cycles", () => {
 			{
 				issues: [
 					{ number: 1, body: gatedOn("#2") },
-					{ number: 2, closed: true, blockedBy: [open(1)] },
+					{ number: 2, closed: true, blockedBy: [buildOpen(1)] },
 				],
 			},
 			["--json"],
@@ -283,9 +283,9 @@ describe("cycles", () => {
 		const r = await run(
 			{
 				issues: [
-					{ number: 1, blockedBy: [open(2)] },
-					{ number: 2, blockedBy: [open(3)] },
-					{ number: 3, blockedBy: [open(1)] },
+					{ number: 1, blockedBy: [buildOpen(2)] },
+					{ number: 2, blockedBy: [buildOpen(3)] },
+					{ number: 3, blockedBy: [buildOpen(1)] },
 				],
 			},
 			["--json"],
@@ -299,10 +299,10 @@ describe("cycles", () => {
 		const r = await run(
 			{
 				issues: [
-					{ number: 1, blockedBy: [open(2)] },
-					{ number: 2, blockedBy: [open(1)] },
+					{ number: 1, blockedBy: [buildOpen(2)] },
+					{ number: 2, blockedBy: [buildOpen(1)] },
 					{ number: 5 },
-					{ number: 6, parent: 5, blockedBy: [open(5)] },
+					{ number: 6, parent: 5, blockedBy: [buildOpen(5)] },
 				],
 			},
 			["--json"],
@@ -313,7 +313,7 @@ describe("cycles", () => {
 	it("does not count a closed blocker as a link", async () => {
 		const r = await run({
 			issues: [
-				{ number: 1, blockedBy: [open(2)] },
+				{ number: 1, blockedBy: [buildOpen(2)] },
 				{ number: 2, blockedBy: [{ number: 1, state: "closed" }] },
 			],
 		});
@@ -324,10 +324,10 @@ describe("cycles", () => {
 	it("does not count another repository's issue of the same number as ours", async () => {
 		const r = await run({
 			issues: [
-				{ number: 1, blockedBy: [open(2)] },
+				{ number: 1, blockedBy: [buildOpen(2)] },
 				{
 					number: 2,
-					blockedBy: [{ ...open(1), repository_url: `${API}/o/x` }],
+					blockedBy: [{ ...buildOpen(1), repository_url: `${API}/o/x` }],
 				},
 				{ number: 1, repo: "o/x", unlisted: true },
 			],
@@ -339,7 +339,7 @@ describe("cycles", () => {
 	it("says OK when there is no loop", async () => {
 		const r = await run({
 			issues: [
-				{ number: 1, blockedBy: [open(2)] },
+				{ number: 1, blockedBy: [buildOpen(2)] },
 				{ number: 2, parent: 3 },
 				{ number: 3 },
 			],
@@ -364,14 +364,14 @@ describe("across trackers (#5070)", () => {
 	const twoRepoLoop: Issue[] = [
 		{
 			number: 3864,
-			blockedBy: [{ ...open(4891), repository_url: `${API}/o/x` }],
+			blockedBy: [{ ...buildOpen(4891), repository_url: `${API}/o/x` }],
 		},
 		{ number: 4891, repo: "o/x" },
 		{
 			number: 4893,
 			repo: "o/x",
 			parent: 4891,
-			blockedBy: [{ ...open(3864), repository_url: `${API}/o/r` }],
+			blockedBy: [{ ...buildOpen(3864), repository_url: `${API}/o/r` }],
 		},
 	];
 
@@ -441,8 +441,8 @@ describe("never gates, never writes", () => {
 	it("exits 0 on a finding — WARN, not FAIL", async () => {
 		const r = await run({
 			issues: [
-				{ number: 1, blockedBy: [open(2)] },
-				{ number: 2, blockedBy: [open(1)] },
+				{ number: 1, blockedBy: [buildOpen(2)] },
+				{ number: 2, blockedBy: [buildOpen(1)] },
 			],
 		});
 		expect(r.status).toBe(0);
@@ -452,7 +452,7 @@ describe("never gates, never writes", () => {
 
 	it("issues nothing but gh api GETs", async () => {
 		const r = await run({
-			issues: [{ number: 1, blockedBy: [open(2)] }, { number: 2 }],
+			issues: [{ number: 1, blockedBy: [buildOpen(2)] }, { number: 2 }],
 		});
 		for (const call of r.calls()) {
 			expect(call.split(" ")[0]).toBe("api");

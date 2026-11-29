@@ -22,14 +22,14 @@ const { takeRunReport, fillRunReport } = createRequire(import.meta.url)(
 
 type State = "passed" | "skipped" | "failed";
 
-const module_ = (moduleId: string, states: State[]) => ({
+const buildTestModule = (moduleId: string, states: State[]) => ({
 	moduleId,
 	children: {
 		allTests: () => states.map((state) => ({ result: () => ({ state }) })),
 	},
 });
 
-const ctx = (over: Record<string, unknown> = {}) => ({
+const buildCtx = (over: Record<string, unknown> = {}) => ({
 	config: { testNamePattern: undefined },
 	filenamePattern: [],
 	globTestSpecifications: async () => [
@@ -87,16 +87,18 @@ afterEach(() => {
 describe("the verdict the reporter records", () => {
 	it("is green only where the run passed with no unhandled error", async () => {
 		const r = new TestPassReporter();
-		r.onInit(ctx());
-		await captured(() => run(r, [module_("a.test.ts", ["passed"])]));
+		r.onInit(buildCtx());
+		await captured(() => run(r, [buildTestModule("a.test.ts", ["passed"])]));
 		expect(takeRunReport().outcome).toBe(true);
 	});
 
 	it("is not green where an error landed outside any test", async () => {
 		const r = new TestPassReporter();
-		r.onInit(ctx());
+		r.onInit(buildCtx());
 		await captured(() =>
-			run(r, [module_("a.test.ts", ["passed"])], "passed", [new Error("boom")]),
+			run(r, [buildTestModule("a.test.ts", ["passed"])], "passed", [
+				new Error("boom"),
+			]),
 		);
 		expect(takeRunReport().outcome).toBe(false);
 	});
@@ -105,11 +107,11 @@ describe("the verdict the reporter records", () => {
 describe("the scope the reporter records (mantahostels#1230)", () => {
 	it("counts each test by the state it finished in", async () => {
 		const r = new TestPassReporter();
-		r.onInit(ctx());
+		r.onInit(buildCtx());
 		await captured(() =>
 			run(r, [
-				module_("a.test.ts", ["passed", "skipped"]),
-				module_("b.test.ts", ["failed", "passed"]),
+				buildTestModule("a.test.ts", ["passed", "skipped"]),
+				buildTestModule("b.test.ts", ["failed", "passed"]),
 			]),
 		);
 		const scope = takeRunReport().scope;
@@ -126,7 +128,7 @@ describe("the scope the reporter records (mantahostels#1230)", () => {
 	it("counts one file run under two pools once, so a full run reads full", async () => {
 		const r = new TestPassReporter();
 		r.onInit(
-			ctx({
+			buildCtx({
 				globTestSpecifications: async () => [
 					{ moduleId: "a.test.ts" },
 					{ moduleId: "a.test.ts" },
@@ -136,9 +138,9 @@ describe("the scope the reporter records (mantahostels#1230)", () => {
 		);
 		await captured(() =>
 			run(r, [
-				module_("a.test.ts", ["passed"]),
-				module_("a.test.ts", ["passed"]),
-				module_("b.test.ts", ["passed"]),
+				buildTestModule("a.test.ts", ["passed"]),
+				buildTestModule("a.test.ts", ["passed"]),
+				buildTestModule("b.test.ts", ["passed"]),
 			]),
 		);
 		const scope = takeRunReport().scope;
@@ -149,12 +151,12 @@ describe("the scope the reporter records (mantahostels#1230)", () => {
 	it("carries the name filter and the path filters it was narrowed by", async () => {
 		const r = new TestPassReporter();
 		r.onInit(
-			ctx({
+			buildCtx({
 				config: { testNamePattern: /ref/ },
 				filenamePattern: ["a.test.ts"],
 			}),
 		);
-		await captured(() => run(r, [module_("a.test.ts", ["passed"])]));
+		await captured(() => run(r, [buildTestModule("a.test.ts", ["passed"])]));
 		const scope = takeRunReport().scope;
 		expect(scope.nameFilter).toBe("/ref/");
 		expect(scope.fileFilters).toEqual(["a.test.ts"]);
@@ -163,41 +165,43 @@ describe("the scope the reporter records (mantahostels#1230)", () => {
 	it("carries the --changed ref off the vitest config, which no path filter records", async () => {
 		const r = new TestPassReporter();
 		r.onInit(
-			ctx({ config: { testNamePattern: undefined, changed: "HEAD~1" } }),
+			buildCtx({ config: { testNamePattern: undefined, changed: "HEAD~1" } }),
 		);
-		await captured(() => run(r, [module_("a.test.ts", ["passed"])]));
+		await captured(() => run(r, [buildTestModule("a.test.ts", ["passed"])]));
 		expect(takeRunReport().scope.changed).toBe("HEAD~1");
 	});
 
 	it("carries a bare --changed flag as true, not just a ref string", async () => {
 		const r = new TestPassReporter();
-		r.onInit(ctx({ config: { testNamePattern: undefined, changed: true } }));
-		await captured(() => run(r, [module_("a.test.ts", ["passed"])]));
+		r.onInit(
+			buildCtx({ config: { testNamePattern: undefined, changed: true } }),
+		);
+		await captured(() => run(r, [buildTestModule("a.test.ts", ["passed"])]));
 		expect(takeRunReport().scope.changed).toBe(true);
 	});
 
 	it("records no --changed ref where the config carried none", async () => {
 		const r = new TestPassReporter();
-		r.onInit(ctx());
-		await captured(() => run(r, [module_("a.test.ts", ["passed"])]));
+		r.onInit(buildCtx());
+		await captured(() => run(r, [buildTestModule("a.test.ts", ["passed"])]));
 		expect(takeRunReport().scope.changed).toBeNull();
 	});
 
 	it("carries the --shard index and count off the vitest config", async () => {
 		const r = new TestPassReporter();
 		r.onInit(
-			ctx({
+			buildCtx({
 				config: { testNamePattern: undefined, shard: { index: 2, count: 2 } },
 			}),
 		);
-		await captured(() => run(r, [module_("a.test.ts", ["passed"])]));
+		await captured(() => run(r, [buildTestModule("a.test.ts", ["passed"])]));
 		expect(takeRunReport().scope.shard).toEqual({ index: 2, count: 2 });
 	});
 
 	it("records no shard on an unsharded run", async () => {
 		const r = new TestPassReporter();
-		r.onInit(ctx());
-		await captured(() => run(r, [module_("a.test.ts", ["passed"])]));
+		r.onInit(buildCtx());
+		await captured(() => run(r, [buildTestModule("a.test.ts", ["passed"])]));
 		expect(takeRunReport().scope).not.toHaveProperty("shard");
 	});
 });
@@ -205,9 +209,9 @@ describe("the scope the reporter records (mantahostels#1230)", () => {
 describe("the line the reporter prints", () => {
 	it("names the corpus denominator on a narrowed run", async () => {
 		const r = new TestPassReporter();
-		r.onInit(ctx({ filenamePattern: ["a.test.ts"] }));
+		r.onInit(buildCtx({ filenamePattern: ["a.test.ts"] }));
 		const out = await captured(() =>
-			run(r, [module_("a.test.ts", ["passed", "skipped"])]),
+			run(r, [buildTestModule("a.test.ts", ["passed", "skipped"])]),
 		);
 		expect(out).toContain("FILTERED RUN");
 		expect(out).toContain("1 of 2 tests in 1 of 2 files");
@@ -215,11 +219,11 @@ describe("the line the reporter prints", () => {
 
 	it("says nothing at all on a full run", async () => {
 		const r = new TestPassReporter();
-		r.onInit(ctx());
+		r.onInit(buildCtx());
 		const out = await captured(() =>
 			run(r, [
-				module_("a.test.ts", ["passed"]),
-				module_("b.test.ts", ["passed"]),
+				buildTestModule("a.test.ts", ["passed"]),
+				buildTestModule("b.test.ts", ["passed"]),
 			]),
 		);
 		expect(out).toBe("");
@@ -230,7 +234,7 @@ describe("a scope the reporter cannot read", () => {
 	it("records none and says so, rather than throwing out of a green run", async () => {
 		const r = new TestPassReporter();
 		r.onInit(
-			ctx({
+			buildCtx({
 				globTestSpecifications: async () => {
 					throw new Error("glob refused");
 				},
@@ -238,7 +242,7 @@ describe("a scope the reporter cannot read", () => {
 		);
 		const out = await captured(() =>
 			expect(
-				run(r, [module_("a.test.ts", ["passed"])]),
+				run(r, [buildTestModule("a.test.ts", ["passed"])]),
 			).resolves.toBeUndefined(),
 		);
 		const report = takeRunReport();
@@ -257,7 +261,7 @@ describe("a scope the reporter cannot read", () => {
 		vi.stubEnv(CACHED_ENV, env[CACHED_ENV]);
 		const r = new TestPassReporter();
 		r.onInit(
-			ctx({
+			buildCtx({
 				globTestSpecifications: async () => {
 					throw new Error("glob refused");
 				},
@@ -265,7 +269,7 @@ describe("a scope the reporter cannot read", () => {
 		);
 		try {
 			const out = await captured(() =>
-				run(r, [module_("a.test.ts", ["passed"])]),
+				run(r, [buildTestModule("a.test.ts", ["passed"])]),
 			);
 			expect(out).toMatch(
 				/SCOPE UNRECORDED .*glob refused; 1 cached, not run .*: b\.test\.ts/,
@@ -277,7 +281,7 @@ describe("a scope the reporter cannot read", () => {
 
 	it("still records the verdict where a module refuses to enumerate its tests", async () => {
 		const r = new TestPassReporter();
-		r.onInit(ctx());
+		r.onInit(buildCtx());
 		await captured(() =>
 			run(r, [
 				{
@@ -297,7 +301,7 @@ describe("a scope the reporter cannot read", () => {
 });
 
 describe("the failing files the reporter records (mantahostels#1942)", () => {
-	const named = (moduleId: string, tests: [string, State][]) => ({
+	const buildNamed = (moduleId: string, tests: [string, State][]) => ({
 		moduleId,
 		children: {
 			allTests: () =>
@@ -307,16 +311,16 @@ describe("the failing files the reporter records (mantahostels#1942)", () => {
 
 	it("names every failing file and test", async () => {
 		const reporter = new TestPassReporter();
-		reporter.onInit(ctx());
+		reporter.onInit(buildCtx());
 		await captured(() =>
 			run(
 				reporter,
 				[
-					named("a.test.ts", [
+					buildNamed("a.test.ts", [
 						["holds the line", "failed"],
 						["is fine", "passed"],
 					]),
-					named("b.test.ts", [["also breaks", "failed"]]),
+					buildNamed("b.test.ts", [["also breaks", "failed"]]),
 				],
 				"failed",
 			),
@@ -330,12 +334,12 @@ describe("the failing files the reporter records (mantahostels#1942)", () => {
 
 	it("groups several failures in one file under that one file", async () => {
 		const reporter = new TestPassReporter();
-		reporter.onInit(ctx());
+		reporter.onInit(buildCtx());
 		await captured(() =>
 			run(
 				reporter,
 				[
-					named("a.test.ts", [
+					buildNamed("a.test.ts", [
 						["first", "failed"],
 						["second", "failed"],
 					]),
@@ -351,13 +355,16 @@ describe("the failing files the reporter records (mantahostels#1942)", () => {
 
 	it("counts on a red the unhandled errors and the files that errored outside any test", async () => {
 		const reporter = new TestPassReporter();
-		reporter.onInit(ctx());
+		reporter.onInit(buildCtx());
 		await captured(() =>
 			run(
 				reporter,
 				[
-					module_("a.test.ts", ["failed"]),
-					{ ...module_("b.test.ts", []), errors: () => [new Error("import")] },
+					buildTestModule("a.test.ts", ["failed"]),
+					{
+						...buildTestModule("b.test.ts", []),
+						errors: () => [new Error("import")],
+					},
 				],
 				"failed",
 				[new Error("unhandled")],
@@ -369,9 +376,9 @@ describe("the failing files the reporter records (mantahostels#1942)", () => {
 
 	it("writes errors: 0 on a red with no module or unhandled error", async () => {
 		const reporter = new TestPassReporter();
-		reporter.onInit(ctx());
+		reporter.onInit(buildCtx());
 		await captured(() =>
-			run(reporter, [module_("a.test.ts", ["failed"])], "failed"),
+			run(reporter, [buildTestModule("a.test.ts", ["failed"])], "failed"),
 		);
 
 		expect(takeRunReport().scope?.errors).toBe(0);
@@ -379,9 +386,9 @@ describe("the failing files the reporter records (mantahostels#1942)", () => {
 
 	it("writes no failures key at all on a green run", async () => {
 		const reporter = new TestPassReporter();
-		reporter.onInit(ctx());
+		reporter.onInit(buildCtx());
 		await captured(() =>
-			run(reporter, [module_("a.test.ts", ["passed", "passed"])]),
+			run(reporter, [buildTestModule("a.test.ts", ["passed", "passed"])]),
 		);
 
 		expect(takeRunReport().scope).not.toHaveProperty("failures");
@@ -389,7 +396,7 @@ describe("the failing files the reporter records (mantahostels#1942)", () => {
 
 	it("records a failing module with no id rather than throwing", async () => {
 		const reporter = new TestPassReporter();
-		reporter.onInit(ctx());
+		reporter.onInit(buildCtx());
 		await captured(() =>
 			run(
 				reporter,
@@ -446,18 +453,18 @@ describe("the run's span", () => {
 	it("is the monotonic time from the run's start to its end (#2829)", async () => {
 		vi.useFakeTimers({ toFake: ["performance"] });
 		const r = new TestPassReporter();
-		r.onInit(ctx());
+		r.onInit(buildCtx());
 		r.onTestRunStart();
 		vi.advanceTimersByTime(394_070);
-		await captured(() => run(r, [module_("a.test.ts", ["passed"])]));
+		await captured(() => run(r, [buildTestModule("a.test.ts", ["passed"])]));
 
 		expect(takeRunReport().elapsedMs).toBe(394_070);
 	});
 
 	it("is unknown where the run's start was never seen (#2829)", async () => {
 		const r = new TestPassReporter();
-		r.onInit(ctx());
-		await captured(() => run(r, [module_("a.test.ts", ["passed"])]));
+		r.onInit(buildCtx());
+		await captured(() => run(r, [buildTestModule("a.test.ts", ["passed"])]));
 
 		expect(takeRunReport().elapsedMs).toBeNull();
 	});
@@ -467,23 +474,23 @@ describe("whether a filtered run is admissible (mantahostels#2146, mantahostels#
 	it("records the launcher's flag on the scope", async () => {
 		stubLaunch({ admissible: true });
 		const r = new TestPassReporter();
-		r.onInit(ctx({ filenamePattern: ["a.test.ts"] }));
-		await captured(() => run(r, [module_("a.test.ts", ["passed"])]));
+		r.onInit(buildCtx({ filenamePattern: ["a.test.ts"] }));
+		await captured(() => run(r, [buildTestModule("a.test.ts", ["passed"])]));
 		expect(takeRunReport().scope.admissible).toBe(true);
 	});
 
 	it("leaves the field off where nothing set the flag", async () => {
 		const r = new TestPassReporter();
-		r.onInit(ctx({ filenamePattern: ["a.test.ts"] }));
-		await captured(() => run(r, [module_("a.test.ts", ["passed"])]));
+		r.onInit(buildCtx({ filenamePattern: ["a.test.ts"] }));
+		await captured(() => run(r, [buildTestModule("a.test.ts", ["passed"])]));
 		expect(takeRunReport().scope).not.toHaveProperty("admissible");
 	});
 
 	it("leaves the field off where the launch says not admissible", async () => {
 		stubLaunch({ admissible: false });
 		const r = new TestPassReporter();
-		r.onInit(ctx({ filenamePattern: ["a.test.ts"] }));
-		await captured(() => run(r, [module_("a.test.ts", ["passed"])]));
+		r.onInit(buildCtx({ filenamePattern: ["a.test.ts"] }));
+		await captured(() => run(r, [buildTestModule("a.test.ts", ["passed"])]));
 		expect(takeRunReport().scope).not.toHaveProperty("admissible");
 	});
 });
@@ -492,15 +499,15 @@ describe("why a full run was full (mantahostels#3207)", () => {
 	it("records the launcher's reason on the scope", async () => {
 		stubLaunch({ full: "flag" });
 		const r = new TestPassReporter();
-		r.onInit(ctx());
-		await captured(() => run(r, [module_("a.test.ts", ["passed"])]));
+		r.onInit(buildCtx());
+		await captured(() => run(r, [buildTestModule("a.test.ts", ["passed"])]));
 		expect(takeRunReport().scope.full).toBe("flag");
 	});
 
 	it("leaves the field off where nothing set the reason", async () => {
 		const r = new TestPassReporter();
-		r.onInit(ctx());
-		await captured(() => run(r, [module_("a.test.ts", ["passed"])]));
+		r.onInit(buildCtx());
+		await captured(() => run(r, [buildTestModule("a.test.ts", ["passed"])]));
 		expect(takeRunReport().scope).not.toHaveProperty("full");
 	});
 });
@@ -509,8 +516,8 @@ describe("why the SESSION typed --full=<cause> (#182)", () => {
 	it("carries the session's cause beside the flag reason", async () => {
 		stubLaunch({ full: "flag", fullCause: "coverage" });
 		const r = new TestPassReporter();
-		r.onInit(ctx());
-		await captured(() => run(r, [module_("a.test.ts", ["passed"])]));
+		r.onInit(buildCtx());
+		await captured(() => run(r, [buildTestModule("a.test.ts", ["passed"])]));
 		const scope = takeRunReport().scope;
 		expect(scope.full).toBe("flag");
 		expect(scope.fullCause).toBe("coverage");
@@ -519,8 +526,8 @@ describe("why the SESSION typed --full=<cause> (#182)", () => {
 	it("records fullCause: null on an escalation route — the cause is the escalation itself", async () => {
 		stubLaunch({ full: "stale-manifest" });
 		const r = new TestPassReporter();
-		r.onInit(ctx());
-		await captured(() => run(r, [module_("a.test.ts", ["passed"])]));
+		r.onInit(buildCtx());
+		await captured(() => run(r, [buildTestModule("a.test.ts", ["passed"])]));
 		const scope = takeRunReport().scope;
 		expect(scope.full).toBe("stale-manifest");
 		expect(scope.fullCause).toBeNull();
@@ -529,16 +536,16 @@ describe("why the SESSION typed --full=<cause> (#182)", () => {
 	it("records fullCause: null where the launch carries no cause", async () => {
 		stubLaunch({ full: "flag" });
 		const r = new TestPassReporter();
-		r.onInit(ctx());
-		await captured(() => run(r, [module_("a.test.ts", ["passed"])]));
+		r.onInit(buildCtx());
+		await captured(() => run(r, [buildTestModule("a.test.ts", ["passed"])]));
 		expect(takeRunReport().scope.fullCause).toBeNull();
 	});
 
 	it("carries no fullCause at all where `full` itself is absent", async () => {
 		stubLaunch({ fullCause: "coverage" });
 		const r = new TestPassReporter();
-		r.onInit(ctx());
-		await captured(() => run(r, [module_("a.test.ts", ["passed"])]));
+		r.onInit(buildCtx());
+		await captured(() => run(r, [buildTestModule("a.test.ts", ["passed"])]));
 		expect(takeRunReport().scope).not.toHaveProperty("fullCause");
 	});
 });
@@ -547,8 +554,8 @@ describe("which command started the run (mantahostels#2303)", () => {
 	const scopeWith = async (launch: Record<string, unknown>) => {
 		stubLaunch(launch);
 		const r = new TestPassReporter();
-		r.onInit(ctx({ filenamePattern: ["a.test.ts"] }));
-		await captured(() => run(r, [module_("a.test.ts", ["passed"])]));
+		r.onInit(buildCtx({ filenamePattern: ["a.test.ts"] }));
+		await captured(() => run(r, [buildTestModule("a.test.ts", ["passed"])]));
 		return takeRunReport().scope;
 	};
 
@@ -634,7 +641,10 @@ describe("the closure the reporter records (#189)", () => {
 		file: string | null;
 		importedModules: Node[];
 	}
-	const node = (file: string | null, ...importedModules: Node[]): Node => ({
+	const buildNode = (
+		file: string | null,
+		...importedModules: Node[]
+	): Node => ({
 		file,
 		importedModules,
 	});
@@ -657,11 +667,11 @@ describe("the closure the reporter records (#189)", () => {
 				},
 			},
 		};
-		const withProject = (moduleId: string, states: State[]) => ({
-			...module_(moduleId, states),
+		const buildWithProject = (moduleId: string, states: State[]) => ({
+			...buildTestModule(moduleId, states),
 			project,
 		});
-		return { withProject };
+		return { withProject: buildWithProject };
 	}
 
 	const repoEdges: Record<string, string[]>[] = [
@@ -711,7 +721,7 @@ describe("the closure the reporter records (#189)", () => {
 	}
 
 	const vitest = (over: Record<string, unknown> = {}) =>
-		ctx({
+		buildCtx({
 			config: { testNamePattern: undefined, root },
 			vite: { config: { configFile: path.join(root, "vitest.config.ts") } },
 			filenamePattern: ["a.test.ts"],
@@ -724,8 +734,8 @@ describe("the closure the reporter records (#189)", () => {
 		r.onInit(vitest({ filenamePattern: [] }));
 		await captured(() =>
 			run(r, [
-				module_("a.test.ts", ["passed"]),
-				module_("b.test.ts", ["passed"]),
+				buildTestModule("a.test.ts", ["passed"]),
+				buildTestModule("b.test.ts", ["passed"]),
 			]),
 		);
 		expect(takeRunReport().attestation).toEqual({ closure: "*" });
@@ -738,8 +748,8 @@ describe("the closure the reporter records (#189)", () => {
 		stubLaunch({ full: "flag", base: "b".repeat(40) });
 		await captured(() =>
 			run(r, [
-				module_("a.test.ts", ["passed"]),
-				module_("b.test.ts", ["passed"]),
+				buildTestModule("a.test.ts", ["passed"]),
+				buildTestModule("b.test.ts", ["passed"]),
 			]),
 		);
 		expect(takeRunReport().attestation).toEqual({
@@ -758,10 +768,12 @@ describe("the closure the reporter records (#189)", () => {
 			graph,
 		);
 		const id = path.join(root, "a.test.ts");
-		const helper = node(path.join(root, "lib", "helper.ts"));
-		const dep = node(path.join(root, "node_modules", "vitest", "index.js"));
-		const outside = node(path.join(os.tmpdir(), "outside.ts"));
-		const cyclic = node(id, helper, dep, outside);
+		const helper = buildNode(path.join(root, "lib", "helper.ts"));
+		const dep = buildNode(
+			path.join(root, "node_modules", "vitest", "index.js"),
+		);
+		const outside = buildNode(path.join(os.tmpdir(), "outside.ts"));
+		const cyclic = buildNode(id, helper, dep, outside);
 		helper.importedModules.push(cyclic);
 		graph[id] = cyclic;
 		const r = new TestPassReporter();
@@ -788,7 +800,7 @@ describe("the closure the reporter records (#189)", () => {
 		const graph: Record<string, Node> = {};
 		const { withProject } = scratch({}, graph);
 		const id = path.join(root, "a.test.ts");
-		graph[id] = node(id);
+		graph[id] = buildNode(id);
 		const handoff = path.join(root, "cached.json");
 		const source = {
 			sha: "c".repeat(40),
@@ -816,7 +828,7 @@ describe("the closure the reporter records (#189)", () => {
 		const graph: Record<string, Node> = {};
 		const { withProject } = scratch({}, graph);
 		const id = path.join(root, "a.test.ts");
-		graph[id] = node(id);
+		graph[id] = buildNode(id);
 		const handoff = path.join(root, "cached.json");
 		const source = {
 			sha: "c".repeat(40),
@@ -840,8 +852,11 @@ describe("the closure the reporter records (#189)", () => {
 		const { withProject } = scratch({}, graph);
 		const a = path.join(root, "a.test.ts");
 		const setup = path.join(root, "vitest.setup.ts");
-		graph[a] = node(a, node(path.join(root, "lib", "helper.ts")));
-		graph[setup] = node(setup, node(path.join(root, "lib", "env.ts")));
+		graph[a] = buildNode(a, buildNode(path.join(root, "lib", "helper.ts")));
+		graph[setup] = buildNode(
+			setup,
+			buildNode(path.join(root, "lib", "env.ts")),
+		);
 		const r = new TestPassReporter();
 		r.onInit(
 			vitest({
@@ -1011,9 +1026,9 @@ describe("the closure the reporter records (#189)", () => {
 
 	it("never reddens the run: a reporter with no root records nothing and stays green", async () => {
 		const r = new TestPassReporter();
-		r.onInit(ctx({ filenamePattern: ["a.test.ts"] }));
+		r.onInit(buildCtx({ filenamePattern: ["a.test.ts"] }));
 		const out = await captured(() =>
-			run(r, [module_("a.test.ts", ["passed"])]),
+			run(r, [buildTestModule("a.test.ts", ["passed"])]),
 		);
 		const report = takeRunReport();
 		expect(report.attestation).toBeNull();

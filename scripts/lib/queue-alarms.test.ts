@@ -20,7 +20,7 @@ let runs: string;
 const git = (cwd: string, args: string[]) =>
 	execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 
-const run = (hour: number, conclusion: string, headSha = main) => ({
+const buildRun = (hour: number, conclusion: string, headSha = main) => ({
 	databaseId: hour,
 	conclusion,
 	createdAt: new Date(Date.UTC(2026, 10, 7, hour)).toISOString(),
@@ -78,7 +78,11 @@ it("reads no run, nor main, where the checkout has no alarm workflow", () => {
 });
 
 it("fires on the failed scheduled runs on main at the remote's main, newest first, counting them", () => {
-	quietRuns([run(9, "failure"), run(8, "failure"), run(7, "failure", OLD)]);
+	quietRuns([
+		buildRun(9, "failure"),
+		buildRun(8, "failure"),
+		buildRun(7, "failure", OLD),
+	]);
 
 	expect(readFiringAlarms(work)).toEqual({
 		main,
@@ -97,15 +101,15 @@ it("fires on the failed scheduled runs on main at the remote's main, newest firs
 });
 
 it("fires on none once main has moved past every failed run", () => {
-	quietRuns([run(9, "failure", OLD)]);
+	quietRuns([buildRun(9, "failure", OLD)]);
 
 	expect(readFiringAlarms(work).alarms).toEqual([]);
 });
 
 it("fires on none where the newest run at main's sha passed, nor on a cancelled one", () => {
-	quietRuns([run(9, "success"), run(8, "failure")]);
+	quietRuns([buildRun(9, "success"), buildRun(8, "failure")]);
 	expect(readFiringAlarms(work).alarms).toEqual([]);
 
-	quietRuns([run(9, "cancelled")]);
+	quietRuns([buildRun(9, "cancelled")]);
 	expect(readFiringAlarms(work).alarms).toEqual([]);
 });

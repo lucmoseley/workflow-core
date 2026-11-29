@@ -4,11 +4,11 @@ import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
 import {
 	breaks,
+	buildLiveHolder,
 	buildLockRecord,
 	core,
 	freshSandbox,
 	live,
-	liveHolder,
 	lockFiles,
 	proc,
 	records,
@@ -202,7 +202,7 @@ describe("a record that parses but is the wrong shape reads as one that will not
 		});
 
 	for (const [kind, body, count] of bodies(
-		{ ...want, ...liveHolder() },
+		{ ...want, ...buildLiveHolder() },
 		{ since: 7 },
 		1,
 		0,

@@ -15,9 +15,9 @@ import {
 	subIssuesAnswer,
 } from "./lib/gh-fake";
 import {
+	buildPage,
 	type CitedFixture,
 	HERE,
-	page,
 	type RouteAnswer,
 	type StubGh,
 	stubGhRoutes,
@@ -81,13 +81,13 @@ const threadRoutes = (issues: Issue[]) => {
 		const last = i.comments?.at(-1);
 		if (i.latestRead === "fail") routes[`${at}/comments?*`] = GH_NOT_FOUND;
 		else if (i.latestRead === "empty")
-			routes[`${at}/comments?*`] = page("commentsPage", []);
+			routes[`${at}/comments?*`] = buildPage("commentsPage", []);
 		else if (last !== undefined)
-			routes[`${at}/comments?*`] = page("commentsPage", [{ body: last }]);
+			routes[`${at}/comments?*`] = buildPage("commentsPage", [{ body: last }]);
 		if (i.blockers === "fail")
 			routes[`${at}/dependencies/blocked_by`] = GH_NOT_FOUND;
 		else if (i.blockers)
-			routes[`${at}/dependencies/blocked_by`] = page(
+			routes[`${at}/dependencies/blocked_by`] = buildPage(
 				"blockedByPage",
 				i.blockers,
 			);
@@ -97,7 +97,7 @@ const threadRoutes = (issues: Issue[]) => {
 
 const NO_EDGES: Record<string, RouteAnswer> = {
 	"*/sub_issues": subIssuesAnswer([]),
-	"*/dependencies/blocked_by": page("blockedByPage", []),
+	"*/dependencies/blocked_by": buildPage("blockedByPage", []),
 };
 
 const stubGh = (
@@ -134,7 +134,7 @@ const stubGh = (
 				? GH_NOT_FOUND
 				: { kind: "issue", value: { number: Number(n), state }, slurp: true };
 	Object.assign(routes, NO_EDGES);
-	routes["repos/{owner}/{repo}/issues?*"] = page("issuesPage", rows);
+	routes["repos/{owner}/{repo}/issues?*"] = buildPage("issuesPage", rows);
 	const callLog = path.join(dir, "calls.log");
 	return {
 		...stubGhRoutes(dir, routes, { log: callLog, failing, cited }),
@@ -971,6 +971,8 @@ describe("a stale takes:children", () => {
 		expect(r.status).toBe(0);
 		expect(r.out).toContain("UNMARKED-CONTAINER");
 		expect(r.out).toContain("#230");
+		expect(r.out).toContain("label it takes:children");
+		expect(r.out).toContain("--replace-parent) or make it standalone");
 	});
 
 	it("stays silent on a map, which is never a container", async () => {
@@ -1260,7 +1262,7 @@ describe("what it asks GitHub for", () => {
 	const stubByState = (issues: Issue[]) => {
 		const rows = issues.map(rowOf);
 		const closedWith = (label: string) =>
-			page(
+			buildPage(
 				"issuesPage",
 				rows.filter(
 					(r) => r.state === "closed" && r.labels.some((l) => l.name === label),
@@ -1271,7 +1273,7 @@ describe("what it asks GitHub for", () => {
 			"*state=all*": GH_NOT_FOUND,
 			"*labels=wayfinder:map*": closedWith("wayfinder:map"),
 			"*labels=kind:spec*": closedWith("kind:spec"),
-			"*state=open*": page(
+			"*state=open*": buildPage(
 				"issuesPage",
 				rows.filter((r) => r.state === "open"),
 			),

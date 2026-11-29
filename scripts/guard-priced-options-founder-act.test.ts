@@ -749,7 +749,7 @@ const parseCheckLine = (reason: string) => {
 
 describe("the secret line it prints", () => {
 	const host = (name = "host") => emptyRepo.instantiate(path.join(dir, name));
-	const shellEnv = () => ({
+	const buildShellEnv = () => ({
 		...process.env,
 		HOME: path.join(dir, "home"),
 		XDG_CONFIG_HOME: "",
@@ -768,7 +768,7 @@ describe("the secret line it prints", () => {
 			cwd: elsewhere,
 			input: "s3cret-value\n",
 			encoding: "utf8",
-			env: shellEnv(),
+			env: buildShellEnv(),
 		});
 	};
 
@@ -786,7 +786,7 @@ describe("the secret line it prints", () => {
 		expect(
 			execFileSync("bash", ["-c", parseCheckLine(reason)], {
 				encoding: "utf8",
-				env: shellEnv(),
+				env: buildShellEnv(),
 			}),
 		).toBe("1\n");
 	});

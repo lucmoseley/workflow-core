@@ -24,7 +24,7 @@ const write = (rel: string) => {
 
 let said: string[];
 
-const ctx = (root: string) =>
+const buildCtx = (root: string) =>
 	({
 		value: (flag: string) => (flag === "--root" ? root : undefined),
 		broken: (message: string) => {
@@ -35,7 +35,9 @@ const ctx = (root: string) =>
 
 const read = (root = dir) => {
 	said = [];
-	return readTrackedScripts(ctx(root), (rel: string) => rel.endsWith(".ts"));
+	return readTrackedScripts(buildCtx(root), (rel: string) =>
+		rel.endsWith(".ts"),
+	);
 };
 
 describe("readTrackedScripts on --root", () => {
@@ -57,7 +59,11 @@ describe("readTrackedScripts on --root", () => {
 		write("docs/d.js");
 		said = [];
 		expect(
-			readTrackedScripts(ctx(dir), (rel: string) => rel.endsWith(".ts"), ""),
+			readTrackedScripts(
+				buildCtx(dir),
+				(rel: string) => rel.endsWith(".ts"),
+				"",
+			),
 		).toEqual({
 			root: dir,
 			files: [".claude/skills/s/b.test.ts", "c.test.ts", "scripts/a.test.ts"],

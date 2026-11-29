@@ -47,8 +47,6 @@ const pathPort = (port) => /** @type {F} */ (port);
 const stoppedLine = (hook, noun) =>
 	`${hook}: a signal stopped the run; no ${noun} ran after it.\n`;
 
-const STOPPED_LINE = stoppedLine("pre-commit", "gate");
-
 /** @type {Record<Lander, GateSet[]>} */
 const SETS = {
 	every: ["all", "merge", "batch"],
@@ -250,5 +248,4 @@ function gateSetOf(value) {
 module.exports = {
 	dispatch,
 	gateSetOf,
-	STOPPED_LINE,
 };

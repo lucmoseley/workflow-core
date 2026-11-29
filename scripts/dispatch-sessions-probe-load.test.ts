@@ -37,7 +37,7 @@ describe("the interop-bridge probe (mantahostels#3111)", () => {
 			{
 				cwd: fx.dir,
 				encoding: "utf8",
-				env: fx.baseEnv({ CLAUDE_INTEROP_REG: fx.regWedged() }),
+				env: fx.buildBaseEnv({ CLAUDE_INTEROP_REG: fx.regWedged() }),
 			},
 		);
 		expect(r.status, r.stderr).toBe(0);

@@ -9,7 +9,7 @@ const ROOT = path.resolve(__dirname, "..", "..");
 const readJson = (...parts: string[]) =>
 	JSON.parse(fs.readFileSync(path.join(ROOT, ...parts), "utf8"));
 
-export const denyRecord = (text: string, isError = true) => ({
+export const buildDenyRecord = (text: string, isError = true) => ({
 	type: "user",
 	uuid: "u1",
 	timestamp: "2026-08-17T13:22:14.026Z",
@@ -25,7 +25,7 @@ export function denyFires(reason: string): string[] {
 		readJson("self-plugin", "hooks", "hooks.json"),
 	);
 	return transcriptFires(
-		JSON.stringify(denyRecord(reason)),
+		JSON.stringify(buildDenyRecord(reason)),
 		subjects,
 		"main",
 	).map((f: { subject: string; needle: string }) => `${f.subject}/${f.needle}`);

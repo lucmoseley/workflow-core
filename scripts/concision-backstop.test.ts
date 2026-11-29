@@ -10,9 +10,9 @@ import { writeClaudeStub } from "./lib/claude-stub";
 import {
 	BIG_CODE,
 	backstopFixture,
+	buildEnv,
 	cfg,
 	dir,
-	env,
 	git,
 	gitAt,
 	INJECTOR,
@@ -143,7 +143,7 @@ describe("attribution — the mantahostels#114 regression", () => {
 						session_id: "injector-twin",
 					}),
 					env: {
-						...env(),
+						...buildEnv(),
 						WFC_SCRIPT_ROOT: core(),
 						WFC_GH: "false",
 						WFC_REVIEW_TIER_HOOK: path.join(dir, "no-tier-hook"),

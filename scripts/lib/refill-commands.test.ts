@@ -12,15 +12,15 @@ import {
 	planStart,
 } from "./refill-commands.js";
 import {
-	away,
+	buildAwayConfig,
+	buildIssuesGoal,
+	buildNormalConfig,
+	buildRecord,
 	DV,
-	issuesGoal,
 	type Launch,
 	MH,
 	MIN,
 	NOW,
-	normal,
-	record,
 	WFC,
 } from "./refill-loop-fixture";
 import { loopStateOf } from "./refill-state-testkit";
@@ -45,20 +45,20 @@ describe("what status prints", () => {
 		runFrom: NOW - 60 * MIN,
 		stopRequested: false,
 		seats: ["/home/u/.claude3", "/home/u/.claude2"],
-		scope: normal(
+		scope: buildNormalConfig(
 			[WFC, MH],
-			issuesGoal(["workflow-core", 116], ["workflow-core", 117]),
+			buildIssuesGoal(["workflow-core", 116], ["workflow-core", 117]),
 		),
 	};
 	const state = {
 		launches: [
-			record({
+			buildRecord({
 				launchedAt: NOW - 150 * MIN,
 				prompt: "/implement 2",
 				finishedAt: NOW - 100 * MIN,
 			}),
-			record({ launchedAt: NOW - 120 * MIN, prompt: "/implement 1" }),
-			record({ launchedAt: NOW - 30 * MIN, finishedAt: NOW }),
+			buildRecord({ launchedAt: NOW - 120 * MIN, prompt: "/implement 1" }),
+			buildRecord({ launchedAt: NOW - 30 * MIN, finishedAt: NOW }),
 		],
 		lastTick: { at: NOW, summary: "idle: no free slot" },
 		stopped: {
@@ -74,6 +74,7 @@ describe("what status prints", () => {
 		goalProgress: null,
 		probeBrokenRoots: [],
 		seatTriedAt: {},
+		loggedOut: {},
 	};
 	const served = [WFC, MH];
 
@@ -112,7 +113,7 @@ describe("what status prints", () => {
 		expect(out).not.toContain("died:");
 	});
 	it("counts a park the loop stopped as parked, and says it stopped it (#2699)", () => {
-		const stopped = record({
+		const stopped = buildRecord({
 			launchedAt: NOW - 20 * MIN,
 			prompt: "/implement 9",
 			finishedAt: NOW,
@@ -206,7 +207,7 @@ describe("what status prints", () => {
 			control,
 			state: {
 				...state,
-				launches: [record({ launchedAt: NOW, sessionId: "sess-9" })],
+				launches: [buildRecord({ launchedAt: NOW, sessionId: "sess-9" })],
 			},
 			pid: 123,
 			served,
@@ -233,7 +234,7 @@ describe("what status prints", () => {
 		const awayOut = buildStatusLines({
 			seats: NO_SEATS,
 			now: NOW,
-			control: { ...control, scope: away([DV]) },
+			control: { ...control, scope: buildAwayConfig([DV]) },
 			state,
 			pid: 123,
 			served,
@@ -272,6 +273,7 @@ describe("what status prints", () => {
 				goalProgress: null,
 				probeBrokenRoots: [],
 				seatTriedAt: {},
+				loggedOut: {},
 			},
 			pid: null,
 			served: [],
@@ -292,7 +294,7 @@ describe("the launch lines status shows (#2850)", () => {
 				runFrom: NOW - 60 * MIN,
 				stopRequested: false,
 				seats: [],
-				scope: normal([DV]),
+				scope: buildNormalConfig([DV]),
 			},
 			state: {
 				launches,
@@ -306,18 +308,19 @@ describe("the launch lines status shows (#2850)", () => {
 				goalProgress: null,
 				probeBrokenRoots: [],
 				seatTriedAt: {},
+				loggedOut: {},
 			},
 			pid: 1,
 			served: [DV],
 		}).join("\n");
 
 	it("shows a resumed-idle launch's idle start, and its resumes once made", () => {
-		expect(statusOf([record({ idleSince: NOW - 3 * MIN })])).toContain(
+		expect(statusOf([buildRecord({ idleSince: NOW - 3 * MIN })])).toContain(
 			"resumed-idle since 2026-10-18T11:57:00.000Z, not yet resumed",
 		);
 		expect(
 			statusOf([
-				record({
+				buildRecord({
 					idleSince: NOW - 9 * MIN,
 					idleResumes: { tries: 1, triedAt: NOW - 4 * MIN },
 				}),
@@ -335,7 +338,7 @@ describe("the launch lines status shows (#2850)", () => {
 			cwd: "/",
 			tries: 0,
 		} as const;
-		expect(statusOf([record({ stepResume })])).toContain(
+		expect(statusOf([buildRecord({ stepResume })])).toContain(
 			"killed by a restart, resumed through admission",
 		);
 	});
@@ -348,7 +351,7 @@ describe("the launch lines status shows (#2850)", () => {
 			cwd: "/",
 			tries: 0,
 		} as const;
-		expect(statusOf([record({ stepResume })])).toContain(
+		expect(statusOf([buildRecord({ stepResume })])).toContain(
 			"stopped under the swap hold since 2026-10-18T11:54:00.000Z, resumed through admission once it clears",
 		);
 	});
@@ -360,7 +363,7 @@ describe("the launch lines status shows (#2850)", () => {
 			cwd: "/",
 			limit: { bar: "weekly", resets: "2026-10-20T00:00:00.000Z" },
 		};
-		expect(statusOf([record({ limitHeld })])).toContain(
+		expect(statusOf([buildRecord({ limitHeld })])).toContain(
 			"stopped since 2026-10-18T11:54:00.000Z on its weekly limit (reset 2026-10-20T00:00:00.000Z), resumed once its seat reads under the cut",
 		);
 	});
@@ -371,12 +374,12 @@ describe("the launch lines status shows (#2850)", () => {
 			sub: "transient",
 			since: NOW - 8 * MIN,
 		};
-		expect(statusOf([record({ block })])).toContain(
+		expect(statusOf([buildRecord({ block })])).toContain(
 			"0 of 16 tries, next at 2026-10-18T11:52:00.000Z",
 		);
 		expect(
 			statusOf([
-				record({
+				buildRecord({
 					block,
 					resumes: { tries: 2, triedAt: NOW - 2 * MIN, nextAt: NOW + 8 * MIN },
 				}),
@@ -384,7 +387,7 @@ describe("the launch lines status shows (#2850)", () => {
 		).toContain("2 of 16 tries, next at 2026-10-18T12:08:00.000Z");
 		expect(
 			statusOf([
-				record({
+				buildRecord({
 					block,
 					resumes: {
 						tries: 1,
@@ -398,46 +401,46 @@ describe("the launch lines status shows (#2850)", () => {
 	});
 
 	it("counts a resumed-idle launch as running", () => {
-		expect(statusOf([record({ idleSince: NOW - MIN })])).toContain(
+		expect(statusOf([buildRecord({ idleSince: NOW - MIN })])).toContain(
 			"1 running, 0 parked",
 		);
 	});
 
 	it("lists a parked, resuming, resumed-idle or hand-off-owed launch behind ten newer finished ones", () => {
 		const newer = Array.from({ length: 10 }, (_, i) =>
-			record({
+			buildRecord({
 				prompt: `/implement ${100 + i}`,
 				launchedAt: NOW - (20 - i) * MIN,
 				finishedAt: NOW - MIN,
 			}),
 		);
 		const older = [
-			record({
+			buildRecord({
 				prompt: "/implement 1",
 				launchedAt: NOW - 50 * MIN,
 				parked: true,
 			}),
-			record({
+			buildRecord({
 				prompt: "/implement 2",
 				launchedAt: NOW - 49 * MIN,
 				block: { cause: "API_ERROR", sub: "transient", since: NOW },
 			}),
-			record({
+			buildRecord({
 				prompt: "/implement 3",
 				launchedAt: NOW - 48 * MIN,
 				idleSince: NOW - MIN,
 			}),
-			record({
+			buildRecord({
 				prompt: "/implement 4",
 				launchedAt: NOW - 47 * MIN,
 				finishedAt: NOW,
 			}),
-			record({
+			buildRecord({
 				prompt: "/implement 5",
 				launchedAt: NOW - 46 * MIN,
 				parkStopped: NOW - MIN,
 			}),
-			record({
+			buildRecord({
 				prompt: "/implement 6",
 				launchedAt: NOW - 45 * MIN,
 				handOffTries: 1,
@@ -462,9 +465,9 @@ describe("a launch row's seat and reason (#3732)", () => {
 		runFrom: NOW - 60 * MIN,
 		stopRequested: false,
 		seats: [],
-		scope: normal([DV]),
+		scope: buildNormalConfig([DV]),
 	};
-	const stateOf = (launches: Launch[]) => ({
+	const buildStateOf = (launches: Launch[]) => ({
 		launches,
 		lastTick: null,
 		stopped: null,
@@ -476,16 +479,17 @@ describe("a launch row's seat and reason (#3732)", () => {
 		goalProgress: null,
 		probeBrokenRoots: [],
 		seatTriedAt: {},
+		loggedOut: {},
 	});
 	const seat = `${process.env.HOME}/.claude2`;
-	const typed = record({ seat, reason: "last typed on" });
+	const typed = buildRecord({ seat, reason: "last typed on" });
 
 	it("names the seat as a tilde path and why it was picked, in status", () => {
 		const out = buildStatusLines({
 			seats: NO_SEATS,
 			now: NOW,
 			control,
-			state: stateOf([typed]),
+			state: buildStateOf([typed]),
 			pid: 1,
 			served: [DV],
 		}).join("\n");
@@ -493,7 +497,7 @@ describe("a launch row's seat and reason (#3732)", () => {
 	});
 
 	it("reads moved from <seat> on a moved session's row, on the seat it went to (#3734)", () => {
-		const moved = record({
+		const moved = buildRecord({
 			seat,
 			reason: "moved from ~/.claude3",
 		});
@@ -501,7 +505,7 @@ describe("a launch row's seat and reason (#3732)", () => {
 			seats: NO_SEATS,
 			now: NOW,
 			control,
-			state: stateOf([moved]),
+			state: buildStateOf([moved]),
 			pid: 1,
 			served: [DV],
 		}).join("\n");
@@ -512,7 +516,7 @@ describe("a launch row's seat and reason (#3732)", () => {
 		const json = buildStatusJson({
 			seats: NO_SEATS,
 			control,
-			state: stateOf([typed, record({ seat })]),
+			state: buildStateOf([typed, buildRecord({ seat })]),
 			pid: 1,
 			codeSha: null,
 			candidates: [],
@@ -551,6 +555,7 @@ describe("status --json for the panel (#3873)", () => {
 				goalProgress: null,
 				probeBrokenRoots: [],
 				seatTriedAt: {},
+				loggedOut: {},
 				...state,
 			},
 			pid: 1,
@@ -617,11 +622,15 @@ describe("a handed-off launch (#2659)", () => {
 				runFrom: NOW - 60 * MIN,
 				stopRequested: false,
 				seats: [],
-				scope: normal([DV]),
+				scope: buildNormalConfig([DV]),
 			},
 			state: {
 				launches: [
-					record({ finishedAt: NOW, handedOff: NOW, launchedAt: NOW - MIN }),
+					buildRecord({
+						finishedAt: NOW,
+						handedOff: NOW,
+						launchedAt: NOW - MIN,
+					}),
 				],
 				lastTick: null,
 				stopped: null,
@@ -633,6 +642,7 @@ describe("a handed-off launch (#2659)", () => {
 				goalProgress: null,
 				probeBrokenRoots: [],
 				seatTriedAt: {},
+				loggedOut: {},
 			},
 			pid: 1,
 			served: [DV],
@@ -643,7 +653,7 @@ describe("a handed-off launch (#2659)", () => {
 
 describe("the seats: line (#3733)", () => {
 	const ceilings = { week: 97, session: 90 };
-	const seat = (
+	const buildSeat = (
 		dir: string,
 		week: number | null,
 		session: number | null,
@@ -693,40 +703,43 @@ describe("the seats: line (#3733)", () => {
 		);
 
 	it("gives readings, the last-typed pick and both limits failing on a seat passed over", () => {
-		const typed = seat(".claude3", 40, 20);
-		const spent = seat(".claude2", 98, 95, { fits: 0 });
+		const typed = buildSeat(".claude3", 40, 20);
+		const spent = buildSeat(".claude2", 98, 95, { fits: 0 });
 		expect(lineOf([spent, typed], typed.seat)).toBe(
 			"seats:     ~/.claude3 week 40% 5h 20%, ~/.claude2 week 98% 5h 95%; next ~/.claude3 (last typed on); passed over ~/.claude2 week 98% ≥ 97%, 5h 95% ≥ 90%",
 		);
 	});
 
 	it("names only the limit that fails, and the soonest-reset reason", () => {
-		const typed = seat(".claude3", 98, 20, { fits: 0 });
-		const other = seat(".claude2", 40, 20);
+		const typed = buildSeat(".claude3", 98, 20, { fits: 0 });
+		const other = buildSeat(".claude2", 40, 20);
 		expect(lineOf([typed, other], typed.seat)).toBe(
 			"seats:     ~/.claude3 week 98% 5h 20%, ~/.claude2 week 40% 5h 20%; next ~/.claude2 (soonest reset); passed over ~/.claude3 week 98% ≥ 97%",
 		);
 	});
 
 	it("names a seat no limit fails on only where the walk passed it, saying why", () => {
-		const capped = seat(".claude3", 80, 20, { fits: 0 });
-		const unread = seat(".claude2", null, null, { fits: null, fresh: false });
-		const open = seat(".claude4", 40, 20);
-		const behind = seat(".claude5", 40, 20);
+		const capped = buildSeat(".claude3", 80, 20, { fits: 0 });
+		const unread = buildSeat(".claude2", null, null, {
+			fits: null,
+			fresh: false,
+		});
+		const open = buildSeat(".claude4", 40, 20);
+		const behind = buildSeat(".claude5", 40, 20);
 		expect(lineOf([capped, unread, open, behind])).toBe(
 			"seats:     ~/.claude3 week 80% 5h 20%, ~/.claude2 week unread 5h unread, ~/.claude4 week 40% 5h 20%, ~/.claude5 week 40% 5h 20%; next ~/.claude4 (soonest reset); passed over ~/.claude3 cap fits no launch; passed over ~/.claude2 unread",
 		);
 	});
 
 	it("says why no seat is next, listing every limit", () => {
-		const a = seat(".claude3", 100, 95, { fits: null });
+		const a = buildSeat(".claude3", 100, 95, { fits: null });
 		expect(lineOf([a])).toBe(
 			"seats:     ~/.claude3 week 100% 5h 95%; next none (every seat is spent); passed over ~/.claude3 week 100% ≥ 97%, 5h 95% ≥ 90%",
 		);
 	});
 
 	it("takes an overflow seat once every plan seat is weekly-full", () => {
-		const full = seat(".claude3", 100, 20, { fits: null });
+		const full = buildSeat(".claude3", 100, 20, { fits: null });
 		const overflow = [
 			{
 				seat: full.seat,
@@ -742,7 +755,7 @@ describe("the seats: line (#3733)", () => {
 	});
 
 	it("adds the seat /pick-next's own launches went on, for start", () => {
-		const open = seat(".claude3", 40, 20);
+		const open = buildSeat(".claude3", 40, 20);
 		expect(
 			lineOf([open], null, { callerSeat: `${process.env.HOME}/.claude2` }),
 		).toBe(
@@ -751,15 +764,19 @@ describe("the seats: line (#3733)", () => {
 	});
 
 	it("marks a seat read off a stale cache with its age", () => {
-		const stale = seat(".claude3", 40, 20, { fresh: false });
+		const stale = buildSeat(".claude3", 40, 20, { fresh: false });
 		expect(lineOf([stale])).toContain(
 			"~/.claude3 week 40% 5h 20% (read 12m ago); next ~/.claude3",
 		);
 	});
 
 	it("names each overflow seat the walk passed by its key, once every plan seat is weekly-full, keys on one dir told apart (#4196)", () => {
-		const full = seat(".claude3", 100, 20, { fits: null });
-		const row = (keyVar: string, fits: number, spentUntil: string | null) => ({
+		const full = buildSeat(".claude3", 100, 20, { fits: null });
+		const buildRow = (
+			keyVar: string,
+			fits: number,
+			spentUntil: string | null,
+		) => ({
 			seat: full.seat,
 			keyVar,
 			fits,
@@ -767,9 +784,9 @@ describe("the seats: line (#3733)", () => {
 			why: null,
 		});
 		const overflow = [
-			row("K2", 0, "2026-11-20"),
-			row("K3", 2, null),
-			row("K4", 2, null),
+			buildRow("K2", 0, "2026-11-20"),
+			buildRow("K3", 2, null),
+			buildRow("K4", 2, null),
 		];
 		const out = buildSeatsLine(
 			buildSeatsView({ seats: [full], overflow, typedSeat: null, ceilings }),
@@ -782,7 +799,7 @@ describe("the seats: line (#3733)", () => {
 	});
 
 	it("tells an overflow pick from the plan seat on its dir (#3693)", () => {
-		const full = seat(".claude3", 100, 20);
+		const full = buildSeat(".claude3", 100, 20);
 		const view = buildSeatsView({
 			seats: [full],
 			overflow: [
@@ -806,7 +823,7 @@ describe("the seats: line (#3733)", () => {
 	});
 
 	it("leaves overflow seats out while a plan seat is not weekly-full", () => {
-		const open = seat(".claude3", 40, 20);
+		const open = buildSeat(".claude3", 40, 20);
 		const overflow = [
 			{
 				seat: open.seat,
@@ -826,7 +843,7 @@ describe("the seats: line (#3733)", () => {
 	});
 
 	it("gives a wait in tilde paths", () => {
-		const held = seat(".claude3", 95, 100, {
+		const held = buildSeat(".claude3", 95, 100, {
 			fits: null,
 			sessionResets: "3pm",
 		});
@@ -843,7 +860,7 @@ describe("the seats: line (#3733)", () => {
 
 	it("carries the week's last figure and read time on each reading", () => {
 		const view = buildSeatsView({
-			seats: [seat(".claude3", null, null, { fits: null, fresh: false })],
+			seats: [buildSeat(".claude3", null, null, { fits: null, fresh: false })],
 			overflow: [],
 			typedSeat: null,
 			ceilings,
@@ -855,7 +872,7 @@ describe("the seats: line (#3733)", () => {
 	});
 
 	it("gives no read time on a week that carries none", () => {
-		const unstamped = seat(".claude3", 100, null, {
+		const unstamped = buildSeat(".claude3", 100, null, {
 			fits: null,
 			fresh: false,
 			weekRead: { percent: 100, atMs: null },
@@ -871,7 +888,11 @@ describe("the seats: line (#3733)", () => {
 
 	describe("a seat foreseen off its cache", () => {
 		const reset = new Date(NOW + 60 * MIN).toISOString();
-		const bar = (percent: number | null, trust: string, resetsAt = reset) => ({
+		const buildBar = (
+			percent: number | null,
+			trust: string,
+			resetsAt = reset,
+		) => ({
 			percent,
 			severity: null,
 			resetsAt,
@@ -880,10 +901,10 @@ describe("the seats: line (#3733)", () => {
 		});
 		it("keeps the week's figure with only the 5-hour bar stale", () => {
 			const out = foreseeSeat({
-				reading: seat(".claude3", 62, null),
+				reading: buildSeat(".claude3", 62, null),
 				bars: {
-					weekly_all: bar(62, "fresh"),
-					session: bar(10, "stale"),
+					weekly_all: buildBar(62, "fresh"),
+					session: buildBar(10, "stale"),
 				} as never,
 				sizeCap: () => 1,
 				ceilings,
@@ -900,7 +921,7 @@ describe("the seats: line (#3733)", () => {
 		) => {
 			const asked: string[] = [];
 			const out = foreseeSeat({
-				reading: seat(".claude3", week, session),
+				reading: buildSeat(".claude3", week, session),
 				bars: bars as never,
 				sizeCap: () => {
 					asked.push("cap");
@@ -911,7 +932,10 @@ describe("the seats: line (#3733)", () => {
 			});
 			return { out, asked };
 		};
-		const fresh = { weekly_all: bar(98, "fresh"), session: bar(20, "fresh") };
+		const fresh = {
+			weekly_all: buildBar(98, "fresh"),
+			session: buildBar(20, "fresh"),
+		};
 
 		it("sizes a fresh seat past the cut as a tick does, so the pick agrees", () => {
 			const { out } = foresee(98, 20, fresh);
@@ -934,8 +958,8 @@ describe("the seats: line (#3733)", () => {
 
 		it("counts a stale bar at its last percent, fitting under the cut", () => {
 			const { out, asked } = foresee(null, null, {
-				weekly_all: bar(40, "stale"),
-				session: bar(20, "stale"),
+				weekly_all: buildBar(40, "stale"),
+				session: buildBar(20, "stale"),
 			});
 			expect(out).toMatchObject({
 				week: 40,
@@ -948,8 +972,8 @@ describe("the seats: line (#3733)", () => {
 
 		it("fits no launch on a stale bar past the cut", () => {
 			const { out } = foresee(null, null, {
-				weekly_all: bar(98, "stale"),
-				session: bar(20, "stale"),
+				weekly_all: buildBar(98, "stale"),
+				session: buildBar(20, "stale"),
 			});
 			expect(out).toMatchObject({ week: 98, fits: 0, fresh: false });
 		});
@@ -957,8 +981,8 @@ describe("the seats: line (#3733)", () => {
 		it("reads a stale bar whose window has reset as unread", () => {
 			const past = new Date(NOW - MIN).toISOString();
 			const { out } = foresee(null, null, {
-				weekly_all: bar(98, "stale", past),
-				session: bar(20, "stale"),
+				weekly_all: buildBar(98, "stale", past),
+				session: buildBar(20, "stale"),
 			});
 			expect(out).toMatchObject({ week: null, session: 20, fits: null });
 		});
@@ -970,7 +994,7 @@ describe("planSet's resume with no process (#3861)", () => {
 		runFrom: 5,
 		stopRequested: false,
 		seats: ["/seat"],
-		scope: away(["/repo"], issuesGoal(["/repo", 7])),
+		scope: buildAwayConfig(["/repo"], buildIssuesGoal(["/repo", 7])),
 	};
 	const NowMs = 100;
 	const resume = (over: Record<string, unknown>, running: boolean) =>
@@ -1016,7 +1040,7 @@ describe("a set's switch to away (#3870)", () => {
 			runFrom: 5,
 			stopRequested: false,
 			seats: ["/s"],
-			scope: normal(["/repo"]),
+			scope: buildNormalConfig(["/repo"]),
 		};
 		const plan = planSet(
 			{ control: back, damaged: null },
@@ -1043,7 +1067,7 @@ describe("a set unticks a repo its owner opted out (#4188)", () => {
 		runFrom: 5,
 		stopRequested: false,
 		seats: ["/s"],
-		scope: normal(["/h/core", "/h/books"]),
+		scope: buildNormalConfig(["/h/core", "/h/books"]),
 	};
 	const set = (ask: object) =>
 		planSet({ control, damaged: null }, ask, {
@@ -1066,7 +1090,7 @@ describe("the launch hold a manual /pick-next takes (#4354)", () => {
 		runFrom: 5,
 		stopRequested: false,
 		seats: ["/s"],
-		scope: normal([WFC]),
+		scope: buildNormalConfig([WFC]),
 	};
 	const Minute = 60_000;
 	const set = (
@@ -1084,10 +1108,11 @@ describe("the launch hold a manual /pick-next takes (#4354)", () => {
 			lines: string[];
 			startFrom: unknown;
 		};
-	const hold = { holder: "s1", until: 7 + 20 * Minute };
+	const S1 = "0f6c2a9e-3b1d-4e57-9a28-7c4d1e5b6f30";
+	const hold = { holder: S1, until: 7 + 20 * Minute };
 
 	it("holds for the minutes asked, naming its end, and starts no process", () => {
-		const plan = set(control, { holdMinutes: 20, holder: "s1" }, false);
+		const plan = set(control, { holdMinutes: 20, holder: S1 }, false);
 		expect(plan.write?.launchHold).toEqual(hold);
 		expect(plan.lines).toEqual([
 			`launches held by a manual /pick-next until ${new Date(hold.until).toISOString()}`,
@@ -1112,9 +1137,9 @@ describe("the launch hold a manual /pick-next takes (#4354)", () => {
 			lines: [expect.stringContaining("unchanged: another session's hold")],
 		});
 		expect(
-			set(held, { holdMinutes: null, holder: "s1" }).write,
+			set(held, { holdMinutes: null, holder: S1 }).write,
 		).not.toHaveProperty("launchHold");
-		const lapsed = { ...control, launchHold: { holder: "s1", until: 7 } };
+		const lapsed = { ...control, launchHold: { holder: S1, until: 7 } };
 		expect(
 			set(lapsed, { holdMinutes: null, holder: "s2" }).write,
 		).not.toHaveProperty("launchHold");
@@ -1142,6 +1167,16 @@ describe("the launch hold a manual /pick-next takes (#4354)", () => {
 		expect(statusAt(8)).toContain("launches held by a manual /pick-next");
 		expect(statusAt(hold.until)).not.toContain("launches held");
 	});
+
+	it("names a script's hold by the script (#5905)", () => {
+		const plan = set(control, {
+			holdMinutes: 20,
+			holder: "wsl-disk-compaction",
+		});
+		expect(plan.lines).toEqual([
+			`launches held by wsl-disk-compaction until ${new Date(hold.until).toISOString()}`,
+		]);
+	});
 });
 
 describe("planStart (#3868)", () => {
@@ -1163,7 +1198,7 @@ describe("planStart (#3868)", () => {
 		readExclusionWhy: () => null,
 		isOptedOut: (_root: string) => false,
 	};
-	const sound = (control: object | null = stored) =>
+	const buildSound = (control: object | null = stored) =>
 		({ control, damaged: null }) as Parameters<typeof planStart>[0];
 	const plan = (
 		read: Parameters<typeof planStart>[0],
@@ -1178,7 +1213,7 @@ describe("planStart (#3868)", () => {
 	])(
 		"under unlessStopped starts as it was after %s, writing nothing",
 		(_n, over, c) => {
-			expect(plan(sound(c), over)).toEqual({
+			expect(plan(buildSound(c), over)).toEqual({
 				write: null,
 				control: stored,
 				action: "start",
@@ -1193,7 +1228,7 @@ describe("planStart (#3868)", () => {
 			[{ ...stored, stopRequested: true, stopRequestedAt: 6 }, {}],
 			[{ ...stored, stopRequested: true }, { stopped: selfStop }],
 		] as const) {
-			expect(plan(sound(control), over)).toMatchObject({
+			expect(plan(buildSound(control), over)).toMatchObject({
 				write: null,
 				action: "stopped",
 				lines: [expect.stringContaining(": left stopped;")],
@@ -1202,7 +1237,7 @@ describe("planStart (#3868)", () => {
 	});
 
 	it("starts a first loop on a fresh control, this checkout ticked", () => {
-		expect(plan(sound(null))).toMatchObject({
+		expect(plan(buildSound(null))).toMatchObject({
 			action: "start",
 			write: {
 				seats: ["/file-seat"],
@@ -1213,17 +1248,17 @@ describe("planStart (#3868)", () => {
 
 	it("unticks a stored repo its owner opted out while the loop was down (#4188)", () => {
 		expect(
-			plan(sound(), { unlessStopped: false, isOptedOut: () => true }),
+			plan(buildSound(), { unlessStopped: false, isOptedOut: () => true }),
 		).toMatchObject({ action: "start", write: { scope: { repos: [] } } });
 	});
 
 	it("takes the seat file's seats only where a plain start ends a stop with no process", () => {
 		const plain = { unlessStopped: false };
-		expect(plan(sound(), plain)).toMatchObject({
+		expect(plan(buildSound(), plain)).toMatchObject({
 			action: "start",
 			write: { seats: ["/file-seat"], runFrom: 100 },
 		});
-		expect(plan(sound(), { ...plain, pid: 9 })).toEqual({
+		expect(plan(buildSound(), { ...plain, pid: 9 })).toEqual({
 			write: null,
 			control: stored,
 			action: "running",
@@ -1235,12 +1270,12 @@ describe("planStart (#3868)", () => {
 		const paused = { by: "founder" as const, at: 4 };
 		const stopped = {
 			...stored,
-			scope: away(["/h/manta"], issuesGoal(["/h/manta", 5])),
+			scope: buildAwayConfig(["/h/manta"], buildIssuesGoal(["/h/manta", 5])),
 			stopRequested: true,
 			stopRequestedAt: 6,
 			paused,
 		};
-		const out = plan(sound(stopped), { unlessStopped: false });
+		const out = plan(buildSound(stopped), { unlessStopped: false });
 		expect(out).toMatchObject({
 			action: "start",
 			write: {
@@ -1257,7 +1292,7 @@ describe("planStart (#3868)", () => {
 
 	it("ends a stop still pending beside a running loop, so a boot resumes it", () => {
 		const pending = { ...stored, stopRequested: true, stopRequestedAt: 6 };
-		const { write } = plan(sound(pending), {
+		const { write } = plan(buildSound(pending), {
 			unlessStopped: false,
 			pid: 9,
 		}) as { write: object };
@@ -1268,14 +1303,14 @@ describe("planStart (#3868)", () => {
 	it("refuses a seat file only where it would write seats", () => {
 		const seatErrors = ["refill-seats:2: missing cycle-day="];
 		for (const [read, over] of [
-			[sound(), { pid: 9, unlessStopped: false }],
-			[sound(), {}],
+			[buildSound(), { pid: 9, unlessStopped: false }],
+			[buildSound(), {}],
 		] as const) {
 			expect(plan(read, { ...over, seatErrors })).not.toHaveProperty("refused");
 		}
 		for (const [read, over] of [
-			[sound(null), {}],
-			[sound(), { unlessStopped: false }],
+			[buildSound(null), {}],
+			[buildSound(), { unlessStopped: false }],
 		] as const) {
 			expect(plan(read, { ...over, seatErrors })).toEqual({
 				refused: {

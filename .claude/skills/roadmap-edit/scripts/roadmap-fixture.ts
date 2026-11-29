@@ -23,7 +23,7 @@ export interface Card {
 	capOk?: Record<string, number>;
 }
 
-export function card(over: Partial<Card> & { id: string }): Card {
+export function buildCard(over: Partial<Card> & { id: string }): Card {
 	return {
 		p: 0,
 		a: ["ops"],

@@ -4,6 +4,7 @@ const { readJsonl, readLastJsonlRow } = require("./jsonl.js");
 const {
 	NOTHING_LAUNCHABLE,
 	PROBE_HOLD_WAIT,
+	UNTRUSTED_HELD,
 	buildIdleText,
 	buildPauseText,
 	buildLaunchHoldText,
@@ -22,6 +23,7 @@ const STALE_MS = 15 * MINUTE_MS;
 const RETAIN_MS = 28 * DAY_MS;
 
 const LOOP_OFF = "loop not running";
+const LAUNCH_HOLD = "launch hold";
 const WINDOWS_MEMORY = "Windows memory";
 const NONE = "none";
 // guess, #3315
@@ -86,7 +88,7 @@ function policyFailing(input, decision) {
 	if (input.paused)
 		return [{ limit: LOOP_OFF, why: buildPauseText(input.paused) }];
 	if (input.launchHold)
-		return [{ limit: LOOP_OFF, why: buildLaunchHoldText(input.launchHold) }];
+		return [{ limit: LAUNCH_HOLD, why: buildLaunchHoldText(input.launchHold) }];
 	if (decision.planWait)
 		return [{ limit: "allowance", why: buildPlanWaitText(decision.planWait) }];
 	/** @type {Failing[]} */
@@ -96,6 +98,8 @@ function policyFailing(input, decision) {
 			limit: "empty frontier",
 			why: "nothing in the frontier is launchable",
 		});
+	if (decision.idle?.reason === UNTRUSTED_HELD)
+		out.push({ limit: "workspace trust", why: buildIdleText(decision.idle) });
 	if (decision.idle?.reason === PROBE_HOLD_WAIT)
 		out.push({ limit: "probe hold", why: buildIdleText(decision.idle) });
 	const pick = input.freeSlots > 0 ? pickSeat(input) : null;

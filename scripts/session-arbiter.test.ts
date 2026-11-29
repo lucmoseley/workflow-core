@@ -33,7 +33,7 @@ import { writeClaudeStub } from "./lib/claude-stub";
 import { commandPath } from "./lib/command-path-testkit";
 import { coreFile } from "./lib/core-path-testkit";
 import { throughFullPipe } from "./lib/full-pipe-testkit";
-import { printed as ghPrinted } from "./lib/gh-stub";
+import { buildPrintedAnswer } from "./lib/gh-stub";
 import { writeFaultyGit } from "./lib/git-fault-fake";
 import { runCore } from "./lib/guard-core-testkit";
 import { keptSpawn } from "./lib/kept-spawn.js";
@@ -55,7 +55,7 @@ const sb = freshSandbox();
 const buildOracleKey = (bin: string) =>
 	JSON.stringify([bin, fs.realpathSync(sb.home)]);
 
-const CLOSED = { "*": ghPrinted('{"state":"CLOSED"}\n') };
+const CLOSED = { "*": buildPrintedAnswer('{"state":"CLOSED"}\n') };
 
 const writeOracle = (bin: string, answer: AgentsAnswer, callLog?: string) => {
 	fs.mkdirSync(path.dirname(bin), { recursive: true });
@@ -2038,7 +2038,7 @@ describe("release-issue on an unfinished build unit, and move-issue (#4535, on #
 	const Unmet = "## Acceptance criteria\n\n- [x] one\n- [ ] two\n";
 	const HoldingOn =
 		"**Gated on:** 368 post-change stays recorded — abandon if: the change is reverted";
-	const unit = ({
+	const buildUnit = ({
 		state = "open",
 		labels = ["kind:ticket", "takes:implement"],
 		body = Unmet,
@@ -2077,7 +2077,7 @@ describe("release-issue on an unfinished build unit, and move-issue (#4535, on #
 
 	it("refuses an open, unparked kind:ticket with an unmet criterion, naming the four exits and keeping the claim", () => {
 		claimAs("alice");
-		fakeGh(sb, { [At]: unit() });
+		fakeGh(sb, { [At]: buildUnit() });
 		const r = release();
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain("refusing to release #645");
@@ -2093,26 +2093,28 @@ describe("release-issue on an unfinished build unit, and move-issue (#4535, on #
 	});
 
 	it.each([
-		["parked", unit({ labels: ["kind:ticket", "parked"] })],
-		["closed", unit({ state: "closed" })],
+		["parked", buildUnit({ labels: ["kind:ticket", "parked"] })],
+		["closed", buildUnit({ state: "closed" })],
 		[
 			"every criterion met",
-			unit({ body: "## Acceptance criteria\n\n- [x] one\n" }),
+			buildUnit({ body: "## Acceptance criteria\n\n- [x] one\n" }),
 		],
 		[
 			"its open criterion waived",
-			unit({
+			buildUnit({
 				body: "## Acceptance criteria\n\n- [ ] two **waived:** out of scope\n",
 			}),
 		],
-		["not a kind:ticket", unit({ labels: ["kind:brief"] })],
+		["not a kind:ticket", buildUnit({ labels: ["kind:brief"] })],
 		[
 			"held by its `**Gated until:**` line (#4991)",
-			unit({ body: `${Unmet}\n**Gated until:** 2999-01-01 — data accrues\n` }),
+			buildUnit({
+				body: `${Unmet}\n**Gated until:** 2999-01-01 — data accrues\n`,
+			}),
 		],
 		[
 			"held by its `**Gated on:**` line (#4991)",
-			unit({ body: `${Unmet}\n${HoldingOn}\n` }),
+			buildUnit({ body: `${Unmet}\n${HoldingOn}\n` }),
 		],
 	])("releases where the issue is %s", (_, answer) => {
 		claimAs("alice");
@@ -2137,7 +2139,7 @@ describe("release-issue on an unfinished build unit, and move-issue (#4535, on #
 		],
 	])("still refuses where the unit carries only %s (#4991)", (_, gate) => {
 		claimAs("alice");
-		fakeGh(sb, { [At]: unit({ body: `${Unmet}\n${gate}\n` }) });
+		fakeGh(sb, { [At]: buildUnit({ body: `${Unmet}\n${gate}\n` }) });
 		const r = release();
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain("refusing to release #645");
@@ -2145,7 +2147,7 @@ describe("release-issue on an unfinished build unit, and move-issue (#4535, on #
 
 	it("releases the claim park-blocked.sh's record names, reading nothing", () => {
 		claimAs("alice");
-		fakeGh(sb, { [At]: unit() });
+		fakeGh(sb, { [At]: buildUnit() });
 		fs.mkdirSync(markersDir(sb.repo), { recursive: true });
 		fs.writeFileSync(
 			path.join(markersDir(sb.repo), ".parked-blocked-alice"),
@@ -2159,7 +2161,7 @@ describe("release-issue on an unfinished build unit, and move-issue (#4535, on #
 
 	it("releases a unit no commit of this session cites, as a bundle's unstarted member, reading nothing", () => {
 		claimAs("alice", { started: false });
-		fakeGh(sb, { [At]: unit() });
+		fakeGh(sb, { [At]: buildUnit() });
 		const r = release();
 		expect(r.status).toBe(0);
 		expect(r.stdout).toMatch(/Released the claim on #645/);
@@ -2168,7 +2170,7 @@ describe("release-issue on an unfinished build unit, and move-issue (#4535, on #
 
 	it("releases a unit only another repo's issue of that number cites as started", () => {
 		claimAs("alice", { cites: "Refs mantahostels#645" });
-		fakeGh(sb, { [At]: unit() });
+		fakeGh(sb, { [At]: buildUnit() });
 		const r = release();
 		expect(r.status).toBe(0);
 		expect(ghCallCount(sb)).toBe(0);
@@ -2185,7 +2187,7 @@ describe("release-issue on an unfinished build unit, and move-issue (#4535, on #
 	it("moves the claim to a running session, the gate aside", () => {
 		claimAs("alice");
 		registerSession(sb, "copy", process.pid);
-		fakeGh(sb, { [At]: unit() });
+		fakeGh(sb, { [At]: buildUnit() });
 		const r = cli(["move-issue", "645", "copy"], {
 			CLAUDE_CODE_SESSION_ID: "alice",
 		});
@@ -2198,7 +2200,7 @@ describe("release-issue on an unfinished build unit, and move-issue (#4535, on #
 
 	it("refuses to move a started unit's claim to a session not running, keeping it", () => {
 		claimAs("alice");
-		fakeGh(sb, { [At]: unit() });
+		fakeGh(sb, { [At]: buildUnit() });
 		const r = cli(["move-issue", "645", "nobody"], {
 			CLAUDE_CODE_SESSION_ID: "alice",
 		});
@@ -2210,7 +2212,7 @@ describe("release-issue on an unfinished build unit, and move-issue (#4535, on #
 
 	it("moves a gated unit's claim to a session not running (#4991)", () => {
 		claimAs("alice");
-		fakeGh(sb, { [At]: unit({ body: `${Unmet}\n${HoldingOn}\n` }) });
+		fakeGh(sb, { [At]: buildUnit({ body: `${Unmet}\n${HoldingOn}\n` }) });
 		const r = cli(["move-issue", "645", "nobody"], {
 			CLAUDE_CODE_SESSION_ID: "alice",
 		});

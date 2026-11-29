@@ -2,8 +2,10 @@ const {
 	QUOTED,
 	hasExpansion,
 	isBareSpan,
-	readSentinels,
+	scanSentinels,
+	decodeDollarQuote,
 	literal,
+	typedWord,
 	commandName,
 	stepGitOptions,
 	isGlobPattern,
@@ -15,6 +17,10 @@ const {
 	gitRunWords,
 	dispatchingGhCall,
 	nodeScriptArgs,
+	SCOPE_MARK,
+	OP_MARK,
+	holdRedirectOps,
+	releaseRedirectOps,
 } = require("./shell-words.js");
 const { expandTildeWord } = require("./home-path.js");
 const {
@@ -39,11 +45,8 @@ const {
 	defineFromConfigWord,
 } = gitAlias;
 
-const SCOPE_MARK = "\x02";
 const SCOPE_OPEN = `${SCOPE_MARK}(`;
 const SCOPE_CLOSE = `${SCOPE_MARK})`;
-
-const OP_MARK = "\x05";
 
 const JOIN = Object.freeze({
 	NONE: "",
@@ -71,24 +74,22 @@ const STAND_IN_BASE = 0xe0_00;
 
 /** @param {string} chars */
 function escapeShield(chars) {
-	/** @param {number} at */
-	const standIn = (at) => String.fromCharCode(STAND_IN_BASE + at);
 	/** @param {string} text @param {(c: string) => string} swap */
 	const swapPairs = (text, swap) =>
 		text.replace(/\\[\s\S]/g, (pair) => `\\${swap(pair.charAt(1))}`);
-	return {
-		/** @param {string} text */
-		shield: (text) =>
-			swapPairs(text, (c) => {
-				const at = chars.indexOf(c);
-				return at < 0 ? c : standIn(at);
-			}),
-		/** @param {string} text */
-		unshield: (text) =>
-			swapPairs(
-				text,
-				(c) => chars.charAt(c.charCodeAt(0) - STAND_IN_BASE) || c,
-			),
+	/** @param {string} text */
+	return (text) => {
+		let code = STAND_IN_BASE;
+		const standIns = [...chars].map(() => {
+			while (text.includes(String.fromCharCode(code))) code++;
+			return String.fromCharCode(code++);
+		});
+		return {
+			text: swapPairs(text, (c) => standIns[chars.indexOf(c)] ?? c),
+			/** @param {string} held */
+			unshield: (held) =>
+				swapPairs(held, (c) => chars.charAt(standIns.indexOf(c)) || c),
+		};
 	};
 }
 
@@ -129,17 +130,16 @@ function flatten(text, mark = false, ops = false) {
 	let inBackticks = false;
 	/** @param {Join} code */
 	const join = (code) => (ops ? `\n${OP_MARK}${code}` : "\n");
-	const flat = FLATTEN_SHIELD.shield(text)
+	const shield = FLATTEN_SHIELD(text);
+	const joined = shield.text
 		.replace(/\\[\s\S]|`/g, (m) => {
 			if (m !== "`") return m;
 			inBackticks = !inBackticks;
 			return inBackticks ? "$(" : ")";
 		})
 		.replace(/&&/g, join(JOIN.AND))
-		.replace(/\|\|/g, join(JOIN.OR))
-		.replace(/([<>])&/g, "$1\x03")
-		.replace(/&>/g, "\x03>")
-		.replace(/>\|/g, ">\x04")
+		.replace(/\|\|/g, join(JOIN.OR));
+	const flat = holdRedirectOps(joined)
 		.replace(/[()]/g, (b) =>
 			mark
 				? `\n${SCOPE_MARK}${b}\n${ops && b === "(" ? `${OP_MARK}${JOIN.OPEN}` : ""}`
@@ -147,10 +147,8 @@ function flatten(text, mark = false, ops = false) {
 		)
 		.replace(/;/g, join(JOIN.SEMI))
 		.replace(/\|&?/g, join(JOIN.PIPE))
-		.replace(/&/g, join(JOIN.BACKGROUND))
-		.replaceAll("\x03", "&")
-		.replaceAll("\x04", "|");
-	return `${FLATTEN_SHIELD.unshield(flat)}\n`;
+		.replace(/&/g, join(JOIN.BACKGROUND));
+	return `${shield.unshield(releaseRedirectOps(flat))}\n`;
 }
 
 /** @param {string} masked */
@@ -403,7 +401,7 @@ function skipExec(words, start) {
 function normAbs(p) {
 	/** @type {string[]} */
 	const out = [];
-	for (const part of (p.split("\n")[0] ?? "").split("/")) {
+	for (const part of p.split("/")) {
 		if (part === "" || part === ".") continue;
 		if (part === "..") out.pop();
 		else out.push(part);
@@ -470,7 +468,7 @@ function parseCommand(subject, spans = []) {
 function maskSubject(subject, spans) {
 	const start = spans.length;
 	const lx = new Lexer(spans);
-	const { commandLines, heredocLines } = readCommandLines(subject, lx);
+	const { commandLines, heredocLines } = parseCommandLines(subject, lx);
 	spans.length = start;
 	const masked = trimEndRun(
 		joinLogicalLines(commandLines, lx, spans).join("\n"),
@@ -493,7 +491,7 @@ const withLifted = (segment, spans) => [
 function liftSubstitutions(segment, spans) {
 	/** @type {string[]} */
 	const lifted = [];
-	readSentinels(segment, (_lit, idx) => {
+	scanSentinels(segment, (_lit, idx) => {
 		const span = idx === null ? undefined : spans[idx];
 		if (span === undefined) return { text: "", stepPast: true };
 		for (const { text: inner } of quotedSubstitutions(span)) {
@@ -640,7 +638,7 @@ function placeLifted(segment, { spans, text }, place, liftedCount) {
 	/** @type {(Place | null)[]} */
 	const places = [];
 	let typedAt = 0;
-	readSentinels(segment, (lit, idx) => {
+	scanSentinels(segment, (lit, idx) => {
 		typedAt += lit.length;
 		const span = idx === null ? undefined : spans[idx];
 		if (span === undefined) return { text: "", stepPast: true };
@@ -715,7 +713,7 @@ function backtickEnd(text, from) {
 }
 
 /** @param {string} subject @param {InstanceType<typeof Lexer>} lx */
-function readCommandLines(subject, lx) {
+function parseCommandLines(subject, lx) {
 	/** @type {number[]} */
 	const heredocLines = [];
 	/** @type {string[]} */
@@ -846,7 +844,7 @@ function isScriptOpen(lx, spans) {
 
 /** @param {string} segment */
 function unmask(segment) {
-	const { out, rest } = readSentinels(segment, (lit, idx) => ({
+	const { out, rest } = scanSentinels(segment, (lit, idx) => ({
 		text: `${lit}"…"`,
 		stepPast: idx !== null,
 	}));
@@ -855,7 +853,7 @@ function unmask(segment) {
 
 /** @param {string} text @param {string[]} spans */
 function asWritten(text, spans) {
-	const { out, rest } = readSentinels(text, (lit, idx) => {
+	const { out, rest } = scanSentinels(text, (lit, idx) => {
 		const span = idx === null ? undefined : spans[idx];
 		if (span === undefined) return { text: `${lit}<quoted>`, stepPast: true };
 		const close = isBareSpan(span) ? "" : span.charAt(0);
@@ -982,13 +980,14 @@ function expandTilde(word, scope) {
 /** @param {string} raw @param {Scope} scope */
 function expandMasked(raw, scope) {
 	let ok = true;
-	const { out, rest } = readSentinels(raw, (lit, idx) => {
-		const recorded = idx === null ? undefined : scope.spans[idx];
-		const head = ok && recorded !== undefined ? expandVars(lit, scope) : null;
+	const { out, rest } = scanSentinels(raw, (lit, idx) => {
+		const found = idx === null ? undefined : scope.spans[idx];
+		const quote = found === undefined ? null : decodeDollarQuote(lit, found);
+		const head = ok && quote !== null ? expandVars(quote.lit, scope) : null;
 		const span =
-			head === null || recorded === undefined
+			head === null || quote === null
 				? null
-				: expandSpan(recorded, scope);
+				: expandSpan(quote.recorded, scope);
 		if (span === null) ok = false;
 		return { text: `${head}${span}`, stepPast: true };
 	});
@@ -1331,7 +1330,7 @@ function walkCommands(parsed, fn, ports) {
 			if (!ran && !(ports.bareRedirects && redirs.length > 0)) return;
 			const own = ran ? words.slice(wi) : [];
 			const leading = words.slice(0, assignEnd);
-			const redirects = () => readRedirects(redirs, scope, abs);
+			const redirects = () => parseRedirects(redirs, scope, abs);
 			/** @param {string} cwd */
 			const at = (cwd) => (/** @type {string} */ word) =>
 				absoluteIn(cwd, word, scope);
@@ -1349,7 +1348,7 @@ function walkCommands(parsed, fn, ports) {
 				}),
 				redirects,
 				writeTargets: (w = own, cwd = cwdOf(walk)) =>
-					writeTargets(w, readRedirects(redirs, scope, at(cwd)), {
+					writeTargets(w, parseRedirects(redirs, scope, at(cwd)), {
 						spans: scope.spans,
 						resolveAbs: at(cwd),
 						resolve: (word) => resolveWord(word, scope),
@@ -1754,7 +1753,7 @@ function walkGit(parsed, fn, ports, opts) {
 		opts.emptyUnset ?? false,
 	);
 	eachSegment(walk, (segment, cw, segIdx) => {
-		const gits = readGitSegment(walk, cw, segIdx, {
+		const gits = parseGitSegment(walk, cw, segIdx, {
 			unwrapped: opts.unwrap ?? false,
 			isDir: ports.isDir,
 		});
@@ -1847,7 +1846,7 @@ function judgeTree(tree, sub, call, { walk, git, ports, opts }) {
  * @param {{ unwrapped: boolean, isDir: (path: string) => boolean }} how
  * @returns {(GitTarget & { sub: string, args: string[] })[]}
  */
-function readGitSegment(walk, { words, wi, assignEnd, ran }, segIdx, how) {
+function parseGitSegment(walk, { words, wi, assignEnd, ran }, segIdx, how) {
 	settleCwdDoubt(walk, segIdx);
 	if (!ran) {
 		markRepoVarsUnread(walk, words, true);
@@ -1869,7 +1868,7 @@ function readGitSegment(walk, { words, wi, assignEnd, ran }, segIdx, how) {
 		(run) => commandName(run.words[0] ?? "") === "git",
 	);
 	const gits = gitRuns.flatMap((run) => {
-		const git = readGitRun(walk, run, { leading, scopes }, how.isDir);
+		const git = parseGitRun(walk, run, { leading, scopes }, how.isDir);
 		return git ? [git] : [];
 	});
 	if (gitRuns.length < runs.length) markRepoVarsUnread(walk, words, false);
@@ -1883,7 +1882,7 @@ function readGitSegment(walk, { words, wi, assignEnd, ran }, segIdx, how) {
  * @param {(path: string) => boolean} isDir
  * @returns {(GitTarget & { sub: string, args: string[] }) | null}
  */
-function readGitRun(walk, run, { leading, scopes }, isDir) {
+function parseGitRun(walk, run, { leading, scopes }, isDir) {
 	const { words: own, chdirs } = run;
 	/** @type {Map<string, GitDirWord>} */
 	const dirEnv = new Map();
@@ -1916,7 +1915,7 @@ function readGitRun(walk, run, { leading, scopes }, isDir) {
 		moveGitTarget(target, resolved, cd.dir, emptyNames);
 		return chdirMove(cd, resolved);
 	});
-	const i = readGitOptions(own, target, {
+	const i = parseGitOptions(own, target, {
 		scope: walk.scope,
 		dirEnv,
 		isDir,
@@ -2248,7 +2247,7 @@ function spanIndices(segments, lifted, from) {
 	const found = [];
 	segments.forEach((segment, i) => {
 		if (lifted[from + i]) return;
-		readSentinels(segment, (_lit, idx) => {
+		scanSentinels(segment, (_lit, idx) => {
 			if (idx !== null) found.push(idx);
 			return { text: "", stepPast: true };
 		});
@@ -2511,7 +2510,7 @@ function stepGitOption(w, next, target, { scope, dirs }) {
 	else if (w === "--work-tree") dirs.workTree = { word: next, scope };
 	else if (w.startsWith("--work-tree="))
 		dirs.workTree = { word: w.slice("--work-tree=".length), scope };
-	else if (w === "-C") readGitDir(next, target, scope);
+	else if (w === "-C") moveGitTargetTo(next, target, scope);
 	else if (w === "-c") defineFromConfigWord(target.aliases, next, spans);
 	else if (w === "--config-env")
 		defineFromConfigEnvWord(target.aliases, next, spans);
@@ -2529,7 +2528,7 @@ function stepGitOption(w, next, target, { scope, dirs }) {
  * @param {{ scope: Scope, dirEnv: Map<string, GitDirWord>,
  *   isDir: (path: string) => boolean }} from
  */
-function readGitOptions(own, target, { scope, dirEnv, isDir }) {
+function parseGitOptions(own, target, { scope, dirEnv, isDir }) {
 	/** @type {GitDirs} */
 	const dirs = {
 		gitDir: dirEnv.get("GIT_DIR"),
@@ -2590,7 +2589,7 @@ function nameRepoTree(gitDir, commonDir, target, isDir) {
 const treeOfGitDir = (dir) => normAbs(dir).replace(/\/\.git$/, "") || "/";
 
 /** @param {string} word @param {GitTarget} target @param {Scope} scope */
-function readGitDir(word, target, scope) {
+function moveGitTargetTo(word, target, scope) {
 	const r = pathArg(word, scope);
 	target.dirMoves.push(r);
 	moveGitTarget(target, r, word, scope.emptyNames);
@@ -2713,8 +2712,8 @@ function unsetText(emptyVars) {
  * @param {(word: string) => string} resolveAbs
  * @returns {Redirect[]}
  */
-function readRedirects(redirs, scope, resolveAbs) {
-	return redirs.map((entry) => readRedirect(entry, scope, resolveAbs));
+function parseRedirects(redirs, scope, resolveAbs) {
+	return redirs.map((entry) => parseRedirect(entry, scope, resolveAbs));
 }
 
 /**
@@ -2723,10 +2722,10 @@ function readRedirects(redirs, scope, resolveAbs) {
  * @param {(word: string) => string} resolveAbs
  * @returns {Redirect}
  */
-function readRedirect({ fd: written, op, target }, scope, resolveAbs) {
+function parseRedirect({ fd: written, op, target }, scope, resolveAbs) {
 	const copy =
 		op === ">&" || op === "<&"
-			? readDescriptorCopy(op, written, target, scope)
+			? parseDescriptorCopy(op, written, target, scope)
 			: null;
 	const kind = copy ? copy.kind : (REDIRECT_KINDS.get(op) ?? "");
 	let fd = copy ? copy.fd : written;
@@ -2755,7 +2754,7 @@ const REDIRECT_KINDS = new Map([
  * @param {string} target
  * @param {Scope} scope
  */
-function readDescriptorCopy(op, fd, target, scope) {
+function parseDescriptorCopy(op, fd, target, scope) {
 	const word = resolveWord(target, scope) ?? "1";
 	if (word === "-") return { kind: "close", fd };
 	if (/^[0-9]+-?$/.test(word)) return { kind: "copy", fd };
@@ -2821,94 +2820,233 @@ function writeTargets(words, redirects, ctx) {
 const COMMAND_TARGETS = new Map([
 	["cp", (args, add, ctx) => copyTargets("cp", args, add, ctx)],
 	["mv", (args, add, ctx) => copyTargets("mv", args, add, ctx)],
-	[
-		"sed",
-		(args, add) => {
-			if (isInPlace("efl", args))
-				bareTargets(["-e", "-f", "--expression", "--file"], args, add);
-		},
-	],
-	[
-		"perl",
-		(args, add) => {
-			if (isInPlace("0CDeEFIlmMx", args))
-				bareTargets(["-e", "-E", "-I", "-m", "-M", "-F"], args, add);
-		},
-	],
+	["sed", (args, add, ctx) => editTargets(SED_SYNTAX, args, add, ctx)],
+	["perl", (args, add, ctx) => editTargets(PERL_SYNTAX, args, add, ctx)],
 	[
 		"truncate",
-		(args, add) =>
-			bareTargets(["-s", "--size", "-r", "--reference"], args, add),
+		(args, add, ctx) =>
+			bareTargets(
+				{ mode: "write", skip: ["-s", "--size", "-r", "--reference"] },
+				args,
+				add,
+				ctx,
+			),
 	],
-	["tee", (args, add) => bareTargets([], args, add)],
-	["rm", (args, add) => deleteTargets(args, add)],
-	["git", (args, add) => gitTargets(args, add)],
+	[
+		"tee",
+		(args, add, ctx) =>
+			bareTargets({ mode: "write", skip: [] }, args, add, ctx),
+	],
+	["rm", (args, add, ctx) => bareTargets(DELETES, args, add, ctx)],
+	["git", (args, add, ctx) => gitTargets(args, add, ctx)],
 ]);
 
-/** @param {string[]} args @param {AddTarget} add */
-function gitTargets(args, add) {
+/** @param {string} w @param {TargetCtx} ctx */
+const typedText = (w, ctx) => typedWord(w, ctx.spans);
+
+/** @param {string[]} args @param {AddTarget} add @param {TargetCtx} ctx */
+function gitTargets(args, add, ctx) {
 	const [sub, ...rest] = args;
-	if (sub === "restore") {
-		const staged = rest.includes("--staged") || rest.includes("-S");
-		const worktree = rest.includes("--worktree") || rest.includes("-W");
+	const texts = rest.map((w) => typedText(w, ctx));
+	const verb = sub === undefined ? "" : typedText(sub, ctx);
+	if (verb === "restore") {
+		const staged = texts.includes("--staged") || texts.includes("-S");
+		const worktree = texts.includes("--worktree") || texts.includes("-W");
 		if (!staged || worktree)
-			bareTargets(["-s", "--source", "--pathspec-from-file"], rest, add);
-	} else if (sub === "checkout") {
-		const sep = rest.indexOf("--");
+			bareTargets(
+				{ mode: "write", skip: ["-s", "--source", "--pathspec-from-file"] },
+				rest,
+				add,
+				ctx,
+			);
+	} else if (verb === "checkout") {
+		const sep = texts.indexOf("--");
 		if (sep >= 0) for (const w of rest.slice(sep + 1)) add("write", w);
-	} else if (sub === "mv" || sub === "rm") deleteTargets(rest, add);
+	} else if (verb === "mv" || verb === "rm")
+		bareTargets(DELETES, rest, add, ctx);
 }
 
-/** @param {string[]} skip @param {string[]} ws @param {AddTarget} add */
-function bareTargets(skip, ws, add) {
+/** @typedef {{ mode: "write" | "delete", skip: string[] }} BareReading */
+
+/** @type {BareReading} */
+const DELETES = { mode: "delete", skip: [] };
+
+/**
+ * @param {BareReading} reading @param {string[]} ws @param {AddTarget} add @param {TargetCtx} ctx
+ */
+function bareTargets({ mode, skip }, ws, add, ctx) {
 	let value = false;
+	let sep = false;
 	for (const w of ws) {
+		const text = typedText(w, ctx);
 		if (value) {
 			value = false;
 			continue;
 		}
-		if (w === "--") continue;
-		if (w.startsWith("-")) {
-			value = skip.includes(w);
-			continue;
-		}
-		add("write", w);
-	}
-}
-
-/** @param {string[]} ws @param {AddTarget} add */
-function deleteTargets(ws, add) {
-	let sep = false;
-	for (const w of ws) {
-		if (!sep && w === "--") {
+		if (!sep && text === "--") {
 			sep = true;
 			continue;
 		}
-		if (!sep && w.startsWith("-")) continue;
-		add("delete", w);
+		if (!sep && text.startsWith("-")) {
+			value = skip.includes(text);
+			continue;
+		}
+		add(mode, w);
 	}
 }
 
-/** @param {string} takesArg @param {string[]} words */
-function isInPlace(takesArg, words) {
-	for (const w of words) {
-		if (w === "--in-place" || w.startsWith("--in-place=")) return true;
-		if (w === "--") return false;
-		if (isShortFlags(w) && hasInPlaceLetter(w, takesArg)) return true;
+/**
+ * @typedef {{ takesWord: boolean, givesProgram: boolean, inPlace: boolean }} LongOption
+ * @typedef {{ inPlace: boolean, givesProgram: boolean, takesNext: boolean }} OptionRead
+ * @typedef {{ takesWord: string, takesRest: string, takesDigits: string,
+ *   takesModule: string, endsAtSpace: string, spaceResumes: boolean,
+ *   givesProgram: string, permutes: boolean,
+ *   long: Map<string, LongOption> }} EditorSyntax
+ */
+
+/** @type {LongOption} */
+const LONG_FLAG = { takesWord: false, givesProgram: false, inPlace: false };
+
+/** @type {EditorSyntax} */
+const SED_SYNTAX = {
+	takesWord: "efl",
+	takesRest: "i",
+	takesDigits: "",
+	takesModule: "",
+	endsAtSpace: "",
+	spaceResumes: false,
+	givesProgram: "ef",
+	permutes: true,
+	long: new Map([
+		["--expression", { ...LONG_FLAG, takesWord: true, givesProgram: true }],
+		["--file", { ...LONG_FLAG, takesWord: true, givesProgram: true }],
+		["--line-length", { ...LONG_FLAG, takesWord: true }],
+		["--in-place", { ...LONG_FLAG, inPlace: true }],
+		...[
+			"--binary",
+			"--debug",
+			"--follow-symlinks",
+			"--help",
+			"--null-data",
+			"--posix",
+			"--quiet",
+			"--regexp-extended",
+			"--sandbox",
+			"--separate",
+			"--silent",
+			"--unbuffered",
+			"--version",
+			"--zero-terminated",
+		].map((name) => /** @type {[string, LongOption]} */ ([name, LONG_FLAG])),
+	]),
+};
+
+/** @type {EditorSyntax} */
+const PERL_SYNTAX = {
+	takesWord: "eEI",
+	takesRest: "imMx",
+	takesDigits: "0l",
+	takesModule: "d",
+	endsAtSpace: "CDF",
+	spaceResumes: true,
+	givesProgram: "eE",
+	permutes: false,
+	long: new Map(),
+};
+
+/**
+ * @param {EditorSyntax} syntax @param {string[]} ws @param {AddTarget} add
+ * @param {TargetCtx} ctx
+ */
+function editTargets(syntax, ws, add, ctx) {
+	/** @type {OptionRead} */
+	const seen = { inPlace: false, givesProgram: false, takesNext: false };
+	let options = true;
+	/** @type {string[]} */
+	const operands = [];
+	for (const w of ws) {
+		const text = typedText(w, ctx);
+		if (seen.takesNext) {
+			seen.takesNext = false;
+		} else if (!options || text === "-" || !text.startsWith("-")) {
+			operands.push(w);
+			options &&= syntax.permutes;
+		} else if (text === "--") {
+			options = false;
+		} else {
+			const opt = parseOption(syntax, text);
+			seen.inPlace ||= opt.inPlace;
+			seen.givesProgram ||= opt.givesProgram;
+			seen.takesNext = opt.takesNext;
+		}
 	}
-	return false;
+	if (!seen.inPlace) return;
+	// #5942
+	for (const w of seen.givesProgram ? operands : operands.slice(1))
+		add("write", w);
 }
 
-/** @param {string} w */
-const isShortFlags = (w) => w.startsWith("-") && !w.startsWith("--");
+/** @param {EditorSyntax} syntax @param {string} w @returns {OptionRead} */
+function parseOption(syntax, w) {
+	if (!w.startsWith("--")) return parseBundle(syntax, w);
+	const [name = "", ...value] = w.split("=");
+	const opt = longOption(syntax.long, name);
+	if (!opt) return { inPlace: false, givesProgram: true, takesNext: false };
+	return {
+		inPlace: opt.inPlace,
+		givesProgram: opt.givesProgram,
+		takesNext: opt.takesWord && value.length === 0,
+	};
+}
 
-/** @param {string} w @param {string} takesArg */
-function hasInPlaceLetter(w, takesArg) {
-	for (const ch of w.slice(1)) {
-		if (ch === "i") return true;
-		if (takesArg.includes(ch)) return false;
+/** @param {Map<string, LongOption>} long @param {string} name */
+function longOption(long, name) {
+	const exact = long.get(name);
+	if (exact) return exact;
+	const [only, ...more] = [...long.keys()].filter((k) => k.startsWith(name));
+	return only && more.length === 0 ? long.get(only) : undefined;
+}
+
+/** @param {EditorSyntax} syntax @param {string} w @returns {OptionRead} */
+function parseBundle(syntax, w) {
+	const read = { inPlace: false, givesProgram: false, takesNext: false };
+	for (let i = 1; i < w.length; i = nextSwitch(syntax, w, i)) {
+		const ch = w.charAt(i);
+		read.inPlace ||= ch === "i";
+		if (syntax.takesWord.includes(ch)) {
+			read.givesProgram = syntax.givesProgram.includes(ch);
+			read.takesNext = i === w.length - 1;
+			break;
+		}
 	}
-	return false;
+	return read;
+}
+
+/** @param {EditorSyntax} syntax @param {string} w @param {number} at */
+function nextSwitch(syntax, w, at) {
+	const ch = w.charAt(at);
+	const end = w.length;
+	if (syntax.takesRest.includes(ch)) return end;
+	if (syntax.takesModule.includes(ch) && /^t?[:=]/.test(w.slice(at + 1)))
+		return end;
+	if (syntax.takesDigits.includes(ch)) return digitsEnd(w, at);
+	if (syntax.endsAtSpace.includes(ch)) {
+		const space = w.indexOf(" ", at);
+		return space < 0 ? end : space;
+	}
+	if (ch !== " " || !syntax.spaceResumes) return at + 1;
+	let i = at;
+	while (w.charAt(i) === " ") i++;
+	return w.charAt(i) === "-" ? i + 1 : end;
+}
+
+/** @param {string} w @param {number} at */
+function digitsEnd(w, at) {
+	const hex = w.charAt(at) === "0" && /[xX]/.test(w.charAt(at + 1));
+	const digit = hex ? /[0-9a-fA-F]/ : /[0-7]/;
+	let end = at + (hex ? 2 : 1);
+	while (end < w.length && digit.test(w.charAt(end))) end++;
+	return end;
 }
 
 /**
@@ -2918,10 +3056,11 @@ function hasInPlaceLetter(w, takesArg) {
  * @param {TargetCtx} ctx
  */
 function copyTargets(prog, args, add, ctx) {
-	const picked = pickDestination(parseCopyArgs(args));
+	const picked = pickDestination(parseCopyArgs(args, ctx));
 	if (!picked) return;
 	const { srcs, dest } = picked;
-	const dpath = ctx.resolveAbs(dest.text);
+	const dpath =
+		dest.typed && EXPANDS.test(dest.text) ? "" : ctx.resolveAbs(dest.text);
 	const lit = literal(dest.text, ctx.spans).text;
 	if (!lit && !dpath) return;
 	const into = isDirectoryDest(dpath, lit, ctx) || dest.into;
@@ -2933,6 +3072,10 @@ function copyTargets(prog, args, add, ctx) {
 	if (!into) add("write", dest.text, dpath);
 }
 
+const TARGET_DIRECTORY = "--target-directory=";
+
+const EXPANDS = /[$~`\\'"*?[{\s]/;
+
 const COPY_VALUE_FLAGS = new Map([
 	["-t", 1],
 	["--target-directory", 1],
@@ -2940,34 +3083,37 @@ const COPY_VALUE_FLAGS = new Map([
 	["--suffix", 2],
 ]);
 
-/** @param {string[]} args */
-function parseCopyArgs(args) {
+/** @param {string[]} args @param {TargetCtx} ctx */
+function parseCopyArgs(args, ctx) {
 	let dest = "";
+	let typed = false;
 	/** @type {string[]} */
 	const srcs = [];
 	let value = 0;
 	for (const w of args) {
 		if (value) {
-			if (value === 1) dest = w;
+			if (value === 1) [dest, typed] = [w, false];
 			value = 0;
 			continue;
 		}
-		const takes = COPY_VALUE_FLAGS.get(w);
+		const text = typedText(w, ctx);
+		const takes = COPY_VALUE_FLAGS.get(text);
 		if (takes) value = takes;
-		else if (w.startsWith("--target-directory="))
-			dest = w.slice(w.indexOf("=") + 1);
-		else if (!w.startsWith("-")) srcs.push(w);
+		else if (text.startsWith(TARGET_DIRECTORY)) {
+			typed = !w.startsWith(TARGET_DIRECTORY);
+			dest = (typed ? text : w).slice(TARGET_DIRECTORY.length);
+		} else if (!text.startsWith("-")) srcs.push(w);
 	}
-	return { dest, srcs };
+	return { dest, typed, srcs };
 }
 
-/** @param {{ dest: string, srcs: string[] }} parsed */
-function pickDestination({ dest, srcs }) {
-	if (dest) return { srcs, dest: { text: dest, into: true } };
+/** @param {{ dest: string, typed: boolean, srcs: string[] }} parsed */
+function pickDestination({ dest, typed, srcs }) {
+	if (dest) return { srcs, dest: { text: dest, typed, into: true } };
 	if (srcs.length < 2) return null;
 	const last = srcs.pop();
 	if (last === undefined) return null;
-	return { srcs, dest: { text: last, into: srcs.length >= 2 } };
+	return { srcs, dest: { text: last, typed: false, into: srcs.length >= 2 } };
 }
 
 /** @param {string} dpath @param {string} lit @param {TargetCtx} ctx */

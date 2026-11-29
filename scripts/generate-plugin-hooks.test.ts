@@ -184,7 +184,7 @@ describe("renderAt", () => {
 	});
 
 	describe("the self-plugin's marker writer", () => {
-		const writer = (prefix: string): Hook => ({
+		const buildWriter = (prefix: string): Hook => ({
 			type: "command",
 			command: `bash ${prefix}${MARKER_WRITER}`,
 		});
@@ -192,7 +192,7 @@ describe("renderAt", () => {
 			type: "command",
 			command: `${MAIN_SCRIPTS}guard.sh`,
 		};
-		const shippedGuard = () => ({
+		const buildShippedGuard = () => ({
 			...guard,
 			command: `${PLUGIN_ROOT}/scripts/guard.sh`,
 		});
@@ -203,13 +203,13 @@ describe("renderAt", () => {
 				expect(
 					render({
 						hooks: {
-							SessionStart: [{ hooks: [writer(spelling), guard] }],
+							SessionStart: [{ hooks: [buildWriter(spelling), guard] }],
 							Stop: [{ hooks: [guard] }],
 						},
 					}),
 				).toEqual({
-					SessionStart: [{ hooks: [shippedGuard()] }],
-					Stop: [{ hooks: [shippedGuard()] }],
+					SessionStart: [{ hooks: [buildShippedGuard()] }],
+					Stop: [{ hooks: [buildShippedGuard()] }],
 				});
 			},
 		);
@@ -219,13 +219,13 @@ describe("renderAt", () => {
 				render({
 					hooks: {
 						SessionStart: [
-							{ matcher: "startup", hooks: [writer(MAIN_SCRIPTS)] },
+							{ matcher: "startup", hooks: [buildWriter(MAIN_SCRIPTS)] },
 						],
 						Stop: [{ hooks: [guard] }, { matcher: "x", hooks: [] }],
 					},
 				}),
 			).toEqual({
-				Stop: [{ hooks: [shippedGuard()] }, { matcher: "x", hooks: [] }],
+				Stop: [{ hooks: [buildShippedGuard()] }, { matcher: "x", hooks: [] }],
 			});
 		});
 

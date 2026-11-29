@@ -45,7 +45,7 @@ const readCalls = () => {
 		: [];
 };
 
-const issue = (state: string, comments?: unknown[]) => ({
+const buildIssue = (state: string, comments?: unknown[]) => ({
 	__typename: "Issue",
 	state,
 	...(comments ? { comments: { nodes: comments } } : {}),
@@ -205,7 +205,7 @@ describe("the inventory and brief block", () => {
 
 describe("the open-check", () => {
 	it("passes an open issue, in one batched call", async () => {
-		serve({ r0: { n5: issue("OPEN") } });
+		serve({ r0: { n5: buildIssue("OPEN") } });
 		const { verdict } = await check("**Outstanding:** #5 (a)");
 		expect(verdict).toMatchObject({
 			ok: true,
@@ -217,14 +217,14 @@ describe("the open-check", () => {
 	});
 
 	it("never reads a ref inside a gist", async () => {
-		serve({ r0: { n5: issue("OPEN") } });
+		serve({ r0: { n5: buildIssue("OPEN") } });
 		await check("**Outstanding:** #5 (after #1977 lands)");
 		expect(readCalls()[0]).toContain("n5:");
 		expect(readCalls()[0]).not.toContain("1977");
 	});
 
 	it("refuses a closed issue, naming its full ref", async () => {
-		serve({ r0: { n5: issue("CLOSED") } });
+		serve({ r0: { n5: buildIssue("CLOSED") } });
 		const { verdict } = await check("**Outstanding:** #5 (a)");
 		expect(verdict.ok).toBe(false);
 		expect(verdict.refusals[0]).toMatchObject({ ref: "o/here#5" });
@@ -232,7 +232,7 @@ describe("the open-check", () => {
 	});
 
 	it("refuses a missing number, read from the partial answer gh prints on a GraphQL error", async () => {
-		serve({ r0: { n5: issue("OPEN"), n9999: null } });
+		serve({ r0: { n5: buildIssue("OPEN"), n9999: null } });
 		const { verdict, log } = await check("**Outstanding:** #5 (a), #9999 (b)");
 		expect(verdict.statuses).toEqual({
 			"o/here#5": "open",
@@ -279,7 +279,7 @@ describe("the open-check", () => {
 	});
 
 	it("fails open on a bare ref where no tracker resolves, marking it unchecked and logging it, still reading a full one", async () => {
-		serve({ r0: { n7: issue("CLOSED") } });
+		serve({ r0: { n7: buildIssue("CLOSED") } });
 		const { verdict, log } = await check(
 			"**Outstanding:** #5 (a), o/far#7 (b)",
 			{ tracker: "not-a-tracker" },
@@ -298,7 +298,7 @@ describe("the open-check", () => {
 	});
 
 	it("fails open on a read past its ceiling, reporting GitHub unreachable and logging it", async () => {
-		serve({ r0: { n5: issue("CLOSED") } }, { sleep: 2 });
+		serve({ r0: { n5: buildIssue("CLOSED") } }, { sleep: 2 });
 		const { verdict, log } = await check("**Outstanding:** #5 (a)", {
 			timeoutMs: 200,
 		});
@@ -308,7 +308,7 @@ describe("the open-check", () => {
 	});
 
 	it("fails open on an unreadable repo alone, naming it, still judging the readable one", async () => {
-		serve({ r0: { n5: issue("CLOSED") }, r1: null });
+		serve({ r0: { n5: buildIssue("CLOSED") }, r1: null });
 		const { verdict, log } = await check(
 			"**Outstanding:** #5 (a), secret#3 (b)",
 		);
@@ -329,8 +329,8 @@ describe("the open-check", () => {
 			url: "u",
 		};
 		serve({
-			r0: { n5: issue("OPEN", [round]) },
-			r1: { n6: issue("OPEN", []) },
+			r0: { n5: buildIssue("OPEN", [round]) },
+			r1: { n6: buildIssue("OPEN", []) },
 		});
 		const { verdict } = await check(
 			"- #5 (answer Q1)\n- far/away#6 (send it)",
@@ -351,7 +351,7 @@ describe("the open-check", () => {
 
 	it("skips a comment GitHub answered as null, as a partial answer allows", async () => {
 		const round = { author: null, body: "❓ **Q1**", createdAt: "t", url: "u" };
-		serve({ r0: { n5: issue("OPEN", [null, round]) } });
+		serve({ r0: { n5: buildIssue("OPEN", [null, round]) } });
 		const { verdict } = await check("- #5 (answer Q1)", {
 			grammar: "block",
 			comments: true,
@@ -364,7 +364,7 @@ describe("the open-check", () => {
 
 describe("the refusal text", () => {
 	it("refuses a closed carrier and renders the reason, then the shape", async () => {
-		serve({ r0: { n5: issue("CLOSED"), n6: issue("OPEN") } });
+		serve({ r0: { n5: buildIssue("CLOSED"), n6: buildIssue("OPEN") } });
 		const { verdict } = await check("**Outstanding:** #5 (a)");
 		expect(verdict.ok).toBe(false);
 		expect(verdict.refusals[0].ref).toBe("o/here#5");

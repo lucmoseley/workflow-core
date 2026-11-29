@@ -13,9 +13,9 @@ const {
 	RUN_BUDGETED,
 	TIMEOUT_EXIT,
 	KILLED_EXIT,
-	APPARATUS_EXIT,
-	APPARATUS_PREFIX,
 } = require("./run-budgeted.js");
+const APPARATUS_EXIT = 125;
+const APPARATUS_PREFIX = "run-budgeted: ";
 
 // guess, #2855
 const BUDGET_MS = 500;

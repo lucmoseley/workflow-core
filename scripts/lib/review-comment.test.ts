@@ -4,12 +4,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { runCore, toolCall } from "./guard-core-testkit";
+import { buildToolCall, runCore } from "./guard-core-testkit";
 
 let dir: string;
 
 const check = (command: string) =>
-	runCore("guard-review-comment", toolCall("Bash", { command }), {
+	runCore("guard-review-comment", buildToolCall("Bash", { command }), {
 		root: dir,
 	});
 

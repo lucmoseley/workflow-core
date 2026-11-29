@@ -49,7 +49,7 @@ describe("a typed goal (#3866)", () => {
 
 describe("a goal's progress (#3866)", () => {
 	const issue = { repo: "o/r", number: 2, title: "t" };
-	const read = (set: (typeof issue)[], complete = true) => ({
+	const buildRead = (set: (typeof issue)[], complete = true) => ({
 		setAt: 7,
 		set,
 		takeable: set.length,
@@ -59,31 +59,33 @@ describe("a goal's progress (#3866)", () => {
 	const goal = { form: "drain" as const, text: "drain #5", refs: [], setAt: 7 };
 
 	it("finishes at the first complete read with nothing open, and keeps that time", () => {
-		const done = buildGoalProgress(null, read([]), 100);
+		const done = buildGoalProgress(null, buildRead([]), 100);
 		expect(done).toMatchObject({ doneAt: 100, readAt: 100 });
-		expect(buildGoalProgress(done, read([]), 200)).toMatchObject({
+		expect(buildGoalProgress(done, buildRead([]), 200)).toMatchObject({
 			doneAt: 100,
 			readAt: 200,
 		});
 	});
 
 	it("does not finish on a read that missed a shortlist", () => {
-		expect(buildGoalProgress(null, read([], false), 100)?.doneAt).toBeNull();
+		expect(
+			buildGoalProgress(null, buildRead([], false), 100)?.doneAt,
+		).toBeNull();
 	});
 
 	it("goes live again when the set gains an open issue", () => {
-		const done = buildGoalProgress(null, read([]), 100);
-		expect(buildGoalProgress(done, read([issue]), 200)?.doneAt).toBeNull();
+		const done = buildGoalProgress(null, buildRead([]), 100);
+		expect(buildGoalProgress(done, buildRead([issue]), 200)?.doneAt).toBeNull();
 	});
 
 	it("forgets a replaced goal's finish", () => {
-		const done = buildGoalProgress(null, read([]), 100);
-		const next = { ...read([]), setAt: 8 };
+		const done = buildGoalProgress(null, buildRead([]), 100);
+		const next = { ...buildRead([]), setAt: 8 };
 		expect(buildGoalProgress(done, next, 200)?.doneAt).toBe(200);
 	});
 
 	it("has none once the goal is cleared, and shows none for a goal no read reached", () => {
-		const done = buildGoalProgress(null, read([]), 100);
+		const done = buildGoalProgress(null, buildRead([]), 100);
 		expect(buildGoalProgress(done, null, 200)).toBeNull();
 		expect(buildGoalLine({ ...goal, setAt: 8 }, done)).not.toContain("—");
 		expect(buildGoalStatus({ ...goal, setAt: 8 }, done)).toMatchObject({
@@ -94,11 +96,11 @@ describe("a goal's progress (#3866)", () => {
 	});
 
 	it("says the counts or the finish on the goal's line", () => {
-		const live = buildGoalProgress(null, read([issue]), 100);
+		const live = buildGoalProgress(null, buildRead([issue]), 100);
 		expect(buildGoalLine(goal, live)).toContain(
 			"— 1 open, 1 takeable, 0 running",
 		);
-		const done = buildGoalProgress(null, read([]), 0);
+		const done = buildGoalProgress(null, buildRead([]), 0);
 		expect(buildGoalLine(goal, done)).toContain(
 			"— done 1970-01-01T00:00:00.000Z; running bare",
 		);
@@ -108,15 +110,15 @@ describe("a goal's progress (#3866)", () => {
 	it("reads a garbled state field as no progress", () => {
 		expect(parseGoalProgress({ set: "x" })).toBeNull();
 		expect(parseGoalProgress({ setAt: 1, set: [] })).toBeNull();
-		const live = buildGoalProgress(null, read([issue]), 100);
+		const live = buildGoalProgress(null, buildRead([issue]), 100);
 		expect(parseGoalProgress({ ...live, set: [{ number: "2" }] })).toBeNull();
 		expect(parseGoalProgress(live)).toEqual(live);
-		const done = buildGoalProgress(null, read([]), 100);
+		const done = buildGoalProgress(null, buildRead([]), 100);
 		expect(parseGoalProgress(done)).toEqual(done);
 	});
 });
 
-const served = (...roots: string[]) => ({ roots, dropped: [] });
+const buildServed = (...roots: string[]) => ({ roots, dropped: [] });
 
 describe("a ref's repo", () => {
 	const bare = { repo: null, number: 5 };
@@ -124,13 +126,16 @@ describe("a ref's repo", () => {
 
 	it("is the one served repo for a bare #N, each ref once", () => {
 		expect(
-			qualifyRefs([bare, { repo: "core", number: 5 }], served("/home/u/core")),
+			qualifyRefs(
+				[bare, { repo: "core", number: 5 }],
+				buildServed("/home/u/core"),
+			),
 		).toEqual([{ repo: "core", number: 5 }]);
 	});
 
 	it("refuses a bare #N unless exactly one repo is served", () => {
 		for (const roots of [[], ["/home/u/core", "/home/u/manta"]])
-			expect(qualifyRefs([bare], served(...roots))).toEqual({
+			expect(qualifyRefs([bare], buildServed(...roots))).toEqual({
 				reason: `#5 names no repo with ${roots.length} repos served`,
 				remedy: "write <repo>#5",
 				box: null,
@@ -159,7 +164,7 @@ describe("a ref's repo", () => {
 
 	it("refuses a ref to an unticked repo, naming it", () => {
 		expect(
-			qualifyRefs([{ repo: "manta", number: 5 }], served("/home/u/core")),
+			qualifyRefs([{ repo: "manta", number: 5 }], buildServed("/home/u/core")),
 		).toEqual({
 			reason: "manta#5 is in manta, which is not ticked",
 			remedy: "tick manta first",
@@ -170,7 +175,7 @@ describe("a ref's repo", () => {
 
 describe("a ref read as an open issue", () => {
 	const asked = [{ repo: "core", number: 5 }];
-	const core = served("/home/u/core");
+	const core = buildServed("/home/u/core");
 
 	it("passes an open issue", () => {
 		expect(qualifyOpenRefs(asked, core, () => ({ state: "OPEN" }))).toEqual(
@@ -198,7 +203,7 @@ describe("a ref read as an open issue", () => {
 
 	it("reads no issue for a ref its repo refuses", () => {
 		expect(
-			qualifyOpenRefs(asked, served("/home/u/manta"), () => {
+			qualifyOpenRefs(asked, buildServed("/home/u/manta"), () => {
 				throw new Error("read");
 			}),
 		).toMatchObject({ remedy: "tick core first", box: "core" });

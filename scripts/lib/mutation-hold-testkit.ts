@@ -207,7 +207,7 @@ export const readLog = () => readGuardErrorsLog(scratch);
 
 export const STUB_GIT_REFUSAL =
 	'echo "fatal: stub git will not answer" >&2; exit 128';
-export const gitRefuses = (
+export const buildGitRefusesEnv = (
 	words = ["diff", "--cached", "--name-only", "--no-renames", "-z"],
 ) => ({
 	WFC_GIT: writeFaultyGit(

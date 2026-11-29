@@ -195,7 +195,7 @@ describe("sensitive-paths — matching", () => {
 
 describe("heldAreas, the review hold's read of what it holds (#3905, #4512)", () => {
 	const Config = ".claude/workflow-core.json";
-	const area = (name: string, globs: string[]) => ({
+	const buildArea = (name: string, globs: string[]) => ({
 		name,
 		description: "d",
 		globs,
@@ -219,11 +219,19 @@ describe("heldAreas, the review hold's read of what it holds (#3905, #4512)", ()
 		JSON.stringify({ contract: 1, founder: "F", sensitivePaths });
 
 	it.each([
-		["an area removed", [area("a", ["x"])], declaring([])],
-		["the key gone", [area("a", ["x"])], declaring()],
-		["a glob removed", [area("a", ["x", "y"])], declaring([area("a", ["x"])])],
-		["a glob swapped", [area("a", ["x"])], declaring([area("a", ["y"])])],
-		["a globless area removed", [area("a", [])], declaring([])],
+		["an area removed", [buildArea("a", ["x"])], declaring([])],
+		["the key gone", [buildArea("a", ["x"])], declaring()],
+		[
+			"a glob removed",
+			[buildArea("a", ["x", "y"])],
+			declaring([buildArea("a", ["x"])]),
+		],
+		[
+			"a glob swapped",
+			[buildArea("a", ["x"])],
+			declaring([buildArea("a", ["y"])]),
+		],
+		["a globless area removed", [buildArea("a", [])], declaring([])],
 	])(
 		"names the area on %s, with the declaration staged",
 		(_, before, after) => {
@@ -233,46 +241,52 @@ describe("heldAreas, the review hold's read of what it holds (#3905, #4512)", ()
 
 	it.each([
 		["undeclared to undeclared", undefined, declaring()],
-		["a glob added", [area("a", ["x"])], declaring([area("a", ["x", "y"])])],
-		["an area added", [], declaring([area("a", ["x"])])],
+		[
+			"a glob added",
+			[buildArea("a", ["x"])],
+			declaring([buildArea("a", ["x", "y"])]),
+		],
+		["an area added", [], declaring([buildArea("a", ["x"])])],
 		[
 			"a reordering",
-			[area("a", ["x", "y"]), area("b", [])],
-			declaring([area("b", []), area("a", ["y", "x"])]),
+			[buildArea("a", ["x", "y"]), buildArea("b", [])],
+			declaring([buildArea("b", []), buildArea("a", ["y", "x"])]),
 		],
 	])("names nothing on %s", (_, before, after) => {
 		expect(names(before, after)).toEqual([]);
 	});
 
 	it("reads no narrowing where the paths do not carry the declaration", () => {
-		expect(names([area("a", ["x"])], declaring([]), ["other"])).toEqual([]);
+		expect(names([buildArea("a", ["x"])], declaring([]), ["other"])).toEqual(
+			[],
+		);
 	});
 
 	it("names the areas either copy matches, sorted and once each", () => {
-		const before = [area("b", ["x"]), area("a", ["y"])];
+		const before = [buildArea("b", ["x"]), buildArea("a", ["y"])];
 		const after = declaring([
-			area("b", ["x"]),
-			area("a", ["y"]),
-			area("c", ["z"]),
+			buildArea("b", ["x"]),
+			buildArea("a", ["y"]),
+			buildArea("c", ["z"]),
 		]);
 		expect(names(before, after, ["x", "z"])).toEqual(["b", "c"]);
 		expect(names(before, after, ["z", "y", "x"])).toEqual(["a", "b", "c"]);
 	});
 
 	it("names the area and the fault where the after copy will not parse and drops it", () => {
-		const r = held([area("a", ["x"])], "{ not json");
+		const r = held([buildArea("a", ["x"])], "{ not json");
 		expect(r.judged).toBe(true);
 		expect(r.areas).toEqual(["a"]);
 		expect(r.fault).toMatch(/^BROKEN: .*workflow-core\.json/);
 	});
 
 	it("names an area only the before copy matches, the declaration unstaged", () => {
-		const after = declaring([area("a", ["y"])]);
-		expect(names([area("a", ["x"])], after, ["x"])).toEqual(["a"]);
+		const after = declaring([buildArea("a", ["y"])]);
+		expect(names([buildArea("a", ["x"])], after, ["x"])).toEqual(["a"]);
 	});
 
 	it("cannot judge where the after copy will not parse and the paths do not carry it", () => {
-		const r = held([area("a", ["x"])], "{ not json", ["x"]);
+		const r = held([buildArea("a", ["x"])], "{ not json", ["x"]);
 		expect(r.judged).toBe(false);
 		expect(r.areas).toEqual([]);
 		expect(r.fault).toContain("BROKEN");

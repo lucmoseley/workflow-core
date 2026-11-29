@@ -11,7 +11,7 @@ const {
 	storeElsewhere,
 } = require("./pick-next-sessions.js");
 
-const listedWith = (ids: string[], finished: string[]) => ({
+const buildListedWith = (ids: string[], finished: string[]) => ({
 	ids: new Set(ids),
 	names: new Map(),
 	finished: new Set(finished),
@@ -21,13 +21,15 @@ const listedWith = (ids: string[], finished: string[]) => ({
 
 describe("the finished-but-resident pool (mantahostels#421)", () => {
 	it("never counts this run's own session as reclaimable", () => {
-		expect(reclaimableFrom(listedWith(["self"], ["self"]), "self")).toEqual({
+		expect(
+			reclaimableFrom(buildListedWith(["self"], ["self"]), "self"),
+		).toEqual({
 			ok: true,
 			count: 0,
 			ids: [],
 		});
 		expect(
-			reclaimableFrom(listedWith(["self", "a"], ["self", "a"]), "self"),
+			reclaimableFrom(buildListedWith(["self", "a"], ["self", "a"]), "self"),
 		).toEqual({ ok: true, count: 1, ids: ["a"] });
 	});
 

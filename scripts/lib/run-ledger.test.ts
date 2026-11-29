@@ -15,7 +15,6 @@ const {
 } = require("./test-pass-marker.js");
 const runMemory = require("./run-memory.js");
 const { DAY_MS } = require("./retained-jsonl.js");
-const { appendEmptyTouchedLine } = require("./run-ledger.js");
 
 // #5722
 const NOW = Date.parse("2026-10-24T12:00:00Z");
@@ -45,7 +44,7 @@ const read = (root: string) =>
 
 const SHA = "a".repeat(40);
 const TREE = "t".repeat(40);
-const marker = (over: Record<string, unknown> = {}) => ({
+const buildMarker = (over: Record<string, unknown> = {}) => ({
 	sha: SHA,
 	at: "2026-10-24T10:00:30.000Z",
 	startedAt: "2026-10-24T10:00:00.000Z",
@@ -59,7 +58,7 @@ const marker = (over: Record<string, unknown> = {}) => ({
 });
 const lineFor = (over: Record<string, unknown>, green = true) => {
 	const root = sandbox();
-	(green ? record : recordFailure)(marker(over), { root });
+	(green ? record : recordFailure)(buildMarker(over), { root });
 	const [line] = read(root);
 	return line;
 };
@@ -86,29 +85,12 @@ describe("the ledger beside the marker stores (#2824)", () => {
 		);
 	});
 
-	it("carries boundedFrom on the empty-touched-run line where one is given, and none where it is null (#5878)", () => {
-		const root = sandbox();
-		const run = {
-			suite: "vitest",
-			sessionId: "s-1",
-			argv: [],
-			leftOut: ["lib/b.test.ts"],
-			touchedBase: "merge-base",
-		};
-		appendEmptyTouchedLine(root, root, { ...run, boundedFrom: 130 });
-		appendEmptyTouchedLine(root, root, { ...run, boundedFrom: null });
-		const [bounded, unbounded] = read(root);
-		expect(bounded).toMatchObject({
-			boundedFrom: 130,
-			leftOut: ["lib/b.test.ts"],
-		});
-		expect(unbounded).not.toHaveProperty("boundedFrom");
-	});
-
 	it("writes one line for a certificate and one for a red marker", () => {
 		const root = sandbox();
-		expect(record(marker(), { root })).toBe(true);
-		expect(recordFailure(marker({ sessionId: null }), { root })).toBe(true);
+		expect(record(buildMarker(), { root })).toBe(true);
+		expect(recordFailure(buildMarker({ sessionId: null }), { root })).toBe(
+			true,
+		);
 		expect(read(root)).toEqual([
 			{
 				startedAt: "2026-10-24T10:00:00.000Z",
@@ -144,21 +126,21 @@ describe("the ledger beside the marker stores (#2824)", () => {
 
 	it("leaves no line for a refused launch, which ran nothing", () => {
 		const root = sandbox();
-		recordFailure(marker({ refused: true }), { root });
+		recordFailure(buildMarker({ refused: true }), { root });
 		expect(fs.existsSync(ledgerOf(root))).toBe(false);
 	});
 
 	it("still lands the marker where the ledger cannot be written", () => {
 		const root = sandbox();
 		fs.mkdirSync(ledgerOf(root), { recursive: true });
-		expect(record(marker(), { root })).toBe(true);
+		expect(record(buildMarker(), { root })).toBe(true);
 		expect(readMarkers({ root })).toHaveLength(1);
 	});
 
 	it("still writes the ledger line where the marker store cannot be written", () => {
 		const root = sandbox();
 		fs.mkdirSync(storePath(root), { recursive: true });
-		expect(record(marker(), { root })).toBe(false);
+		expect(record(buildMarker(), { root })).toBe(false);
 		expect(read(root)).toHaveLength(1);
 	});
 
@@ -173,7 +155,7 @@ describe("the ledger beside the marker stores (#2824)", () => {
 				.map((d) => `${JSON.stringify({ at: ago(d), sha: SHA })}\n`)
 				.join(""),
 		);
-		record(marker({ at: ago(0) }), { root });
+		record(buildMarker({ at: ago(0) }), { root });
 		expect(read(root).map((l) => l.at)).toEqual(
 			[...daysAgo.filter((d) => d <= 30), 0].map(ago),
 		);

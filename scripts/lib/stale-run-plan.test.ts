@@ -4,11 +4,17 @@ import { describe, expect, it } from "vitest";
 const {
 	actComment,
 	bodyUnchanged,
+	buildHubBody,
 	buildRunRow,
+	failedText,
 	hubAfter,
+	hubNext,
+	NO_OUTCOMES,
 	planStaleRun,
 	reopenSteps,
 } = require("./stale-run-plan.js");
+const { UPSTREAM_TRACKER } = require("./workflow-core-config.js");
+const { buildLoopComment } = require("./loop-comment.js");
 
 const NOW = "2026-11-28T06:00:00.000Z";
 const REPO = "o/r";
@@ -18,7 +24,10 @@ const daysAgo = (d: number) =>
 
 type Issue = Record<string, unknown> & { number: number };
 
-const issue = (number: number, over: Record<string, unknown> = {}): Issue => ({
+const buildIssue = (
+	number: number,
+	over: Record<string, unknown> = {},
+): Issue => ({
 	number,
 	title: `issue ${number}`,
 	labels: ["takes:implement"],
@@ -31,7 +40,7 @@ const issue = (number: number, over: Record<string, unknown> = {}): Issue => ({
 	...over,
 });
 
-const repo = (over: Record<string, unknown> = {}) => ({
+const buildRepo = (over: Record<string, unknown> = {}) => ({
 	root: "/h/r",
 	tracker: REPO,
 	fault: null,
@@ -52,7 +61,10 @@ const repo = (over: Record<string, unknown> = {}) => ({
 	...over,
 });
 
-const snap = (repos: unknown[], over: Record<string, unknown> = {}) => ({
+const buildSnapshot = (
+	repos: unknown[],
+	over: Record<string, unknown> = {},
+) => ({
 	now: NOW,
 	coreTracker: CORE,
 	latestRelease: "v2.0.0",
@@ -63,24 +75,30 @@ const snap = (repos: unknown[], over: Record<string, unknown> = {}) => ({
 	...over,
 });
 
-const plan = (repos: unknown[], over: Record<string, unknown> = {}) =>
-	planStaleRun(snap(repos, over));
+const buildPlan = (repos: unknown[], over: Record<string, unknown> = {}) =>
+	planStaleRun(buildSnapshot(repos, over));
+
+const buildHubBodyNoOutcomes = (p: unknown) => buildHubBody(p, NO_OUTCOMES);
+const buildHubNext = (repos: unknown[], over: Record<string, unknown> = {}) => {
+	const s = buildSnapshot(repos, over);
+	return hubNext(planStaleRun(s), s.hub, NO_OUTCOMES);
+};
 
 const texts = (p: { lines: { text: string }[] }) => p.lines.map((l) => l.text);
 const classOf = (p: { lines: { number: number; cls: string }[] }, n: number) =>
 	p.lines.filter((l) => l.number === n).map((l) => l.cls);
 
-const GATE = (cond: string) =>
-	`**Gated on:** ${cond} — check: \`echo x\` — abandon if: never\n**Gate basis:** basis`;
+const buildGate = (cond: string, basis = "basis") =>
+	`**Gated on:** ${cond} — check: \`echo x\` — abandon if: never\n**Gate basis:** ${basis}`;
 
 describe("planStaleRun: repo lines", () => {
 	it("writes a served repo's takeable count and oldest age", () => {
-		const p = plan([
-			repo({
+		const p = buildPlan([
+			buildRepo({
 				frontier: [1, 2],
 				issues: [
-					issue(1, { createdAt: daysAgo(3) }),
-					issue(2, { createdAt: daysAgo(9) }),
+					buildIssue(1, { createdAt: daysAgo(3) }),
+					buildIssue(2, { createdAt: daysAgo(9) }),
 				],
 			}),
 		]);
@@ -88,15 +106,15 @@ describe("planStaleRun: repo lines", () => {
 	});
 
 	it("names a pin behind the latest release before the served set", () => {
-		const p = plan([repo({ served: false, pin: "v1.0.0" })]);
+		const p = buildPlan([buildRepo({ served: false, pin: "v1.0.0" })]);
 		expect(p.repoLines[0]).toBe(
 			"o/r: 0 takeable, oldest 0 d, unserved because pin v1.0.0 is behind latest release v2.0.0",
 		);
 	});
 
 	it("names an open, unlaunched release bump", () => {
-		const p = plan([
-			repo({
+		const p = buildPlan([
+			buildRepo({
 				served: false,
 				pin: "v2.0.0",
 				bumps: [{ number: 7, assigned: false }],
@@ -106,14 +124,14 @@ describe("planStaleRun: repo lines", () => {
 	});
 
 	it("names a repo left out of the served set", () => {
-		expect(plan([repo({ served: false })]).repoLines[0]).toContain(
+		expect(buildPlan([buildRepo({ served: false })]).repoLines[0]).toContain(
 			"unserved because not in the served set",
 		);
 	});
 
 	it("gives a malformed checkout a repo line naming its fault", () => {
-		const p = plan([
-			repo({ tracker: null, fault: "workflow-core.json: bad JSON" }),
+		const p = buildPlan([
+			buildRepo({ tracker: null, fault: "workflow-core.json: bad JSON" }),
 		]);
 		expect(p.repoLines[0]).toBe(
 			"/h/r: 0 takeable, oldest 0 d, unserved because config or tracker fault: workflow-core.json: bad JSON",
@@ -123,12 +141,12 @@ describe("planStaleRun: repo lines", () => {
 
 describe("planStaleRun: selection", () => {
 	it("lists an issue just over 7 days from createdAt, not one at 7", () => {
-		const p = plan([
-			repo({
+		const p = buildPlan([
+			buildRepo({
 				frontier: [1, 2],
 				issues: [
-					issue(1, { createdAt: daysAgo(8) }),
-					issue(2, { createdAt: daysAgo(7) }),
+					buildIssue(1, { createdAt: daysAgo(8) }),
+					buildIssue(2, { createdAt: daysAgo(7) }),
 				],
 			}),
 		]);
@@ -136,35 +154,41 @@ describe("planStaleRun: selection", () => {
 	});
 
 	it("lists an old issue whose updatedAt is fresh", () => {
-		const p = plan([
-			repo({
+		const p = buildPlan([
+			buildRepo({
 				frontier: [1],
-				issues: [issue(1, { updatedAt: NOW, createdAt: daysAgo(30) })],
+				issues: [buildIssue(1, { updatedAt: NOW, createdAt: daysAgo(30) })],
 			}),
 		]);
 		expect(classOf(p, 1)).toEqual(["unclassified"]);
 	});
 
 	it("counts an issue whose only cause is the unserved repo on the repo line", () => {
-		const p = plan([
-			repo({ served: false, frontier: [1], issues: [issue(1)] }),
+		const p = buildPlan([
+			buildRepo({ served: false, frontier: [1], issues: [buildIssue(1)] }),
 		]);
 		expect(p.lines).toEqual([]);
 		expect(p.repoLines[0]).toContain("1 takeable, oldest 10 d");
 	});
 
 	it("leaves out a gate with a fresh reading that states its basis", () => {
-		const p = plan(
+		const p = buildPlan(
 			[
-				repo({
-					issues: [issue(1, { body: GATE("x reaches 5") })],
+				buildRepo({
+					issues: [buildIssue(1, { body: buildGate("x reaches 5") })],
 					gates: [
-						{ number: 1, state: "READING", reading: "2 of 5", closed: false },
+						{
+							number: 1,
+							state: "READING",
+							reading: "2 of 5",
+							closed: false,
+							history: [],
+						},
 					],
 				}),
 			],
 			{
-				previous: prevRow({
+				previous: buildPrevRow({
 					gates: { "o/r#1": { reading: "2 of 5", since: daysAgo(3) } },
 				}),
 			},
@@ -173,35 +197,35 @@ describe("planStaleRun: selection", () => {
 	});
 
 	it("leaves out a Gated until date carrying a reason", () => {
-		const p = plan([
-			repo({
+		const p = buildPlan([
+			buildRepo({
 				issues: [
-					issue(1, { body: "**Gated until:** 2026-12-20 the sale ends" }),
+					buildIssue(1, { body: "**Gated until:** 2026-12-20 the sale ends" }),
 				],
 			}),
 		]);
 		expect(p.lines).toEqual([]);
 	});
 
-	it("lists a container's line and not the container in another class", () => {
-		const p = plan([
-			repo({
+	it("lists no line for a container with an open child, in any class", () => {
+		const p = buildPlan([
+			buildRepo({
 				frontier: [1],
 				issues: [
-					issue(1, {
+					buildIssue(1, {
 						labels: ["takes:children"],
 						subIssues: [{ repo: null, number: 2, state: "open" }],
 					}),
-					issue(2, { createdAt: daysAgo(2) }),
+					buildIssue(2, { createdAt: daysAgo(2) }),
 				],
 				checkFindings: [{ tag: "NO-TAKES", number: 1 }],
 			}),
 		]);
-		expect(texts(p)).toEqual(["o/r#1 container held by 1 open child: o/r#2"]);
+		expect(p.lines).toEqual([]);
 	});
 });
 
-const prevRow = (over: Record<string, unknown> = {}) => ({
+const buildPrevRow = (over: Record<string, unknown> = {}) => ({
 	date: daysAgo(1),
 	repoLines: [],
 	listed: [],
@@ -216,9 +240,9 @@ const prevRow = (over: Record<string, unknown> = {}) => ({
 
 describe("planStaleRun: the catalogue", () => {
 	it("C1: a DEAD check gives its gate state and reading", () => {
-		const p = plan([
-			repo({
-				issues: [issue(1, { body: GATE("x") })],
+		const p = buildPlan([
+			buildRepo({
+				issues: [buildIssue(1, { body: buildGate("x") })],
 				gates: [
 					{
 						number: 1,
@@ -232,36 +256,49 @@ describe("planStaleRun: the catalogue", () => {
 		expect(texts(p)).toEqual(["o/r#1 gate DEAD: exit 1, nothing on stdout"]);
 	});
 
-	it("C1: NO-OUTPUT and NOT-STATED each give their state", () => {
-		const p = plan([
-			repo({
-				issues: [issue(1, { body: GATE("x") }), issue(2, { body: GATE("y") })],
-				gates: [
-					{
-						number: 1,
-						state: "NO-OUTPUT",
-						reading: "exit 0, nothing on stdout",
-						closed: false,
-					},
-					{
-						number: 2,
-						state: "NOT-STATED",
-						reading: "no check",
-						closed: false,
-					},
-				],
+	it("C1: each repair state gives its state and reading", () => {
+		const states = ["NO-OUTPUT", "NOT-A-COMMAND", "OVER-BUDGET"];
+		const p = buildPlan([
+			buildRepo({
+				issues: states.map((_, i) =>
+					buildIssue(i + 1, { body: buildGate("x") }),
+				),
+				gates: states.map((state, i) => ({
+					number: i + 1,
+					state,
+					reading: `${state} reading`,
+					closed: false,
+				})),
 			}),
 		]);
-		expect(texts(p)).toEqual([
-			"o/r#1 gate NO-OUTPUT: exit 0, nothing on stdout",
-			"o/r#2 gate NOT-STATED: no check",
+		expect(texts(p)).toEqual(
+			states.map((state, i) => `o/r#${i + 1} gate ${state}: ${state} reading`),
+		);
+	});
+
+	it("a gate with no check: plans no C1 line or cause, and its other faults still list (#5914)", () => {
+		const handGate = "**Gated on:** x — abandon if: never";
+		const p = buildPlan([
+			buildRepo({
+				issues: [1, 2, 3].map((n) => buildIssue(n, { body: handGate })),
+				gates: [1, 2, 3].map((number) => ({
+					number,
+					state: "NOT-STATED",
+					reading: "no `check:` — judge the condition by hand",
+					closed: false,
+				})),
+				checkFindings: [{ tag: "NO-TAKES", number: 3 }],
+			}),
 		]);
+		expect(texts(p)).toEqual(["o/r#3 NO-TAKES"]);
+		expect(classOf(p, 3)).toEqual(["C5"]);
+		expect(p.filings).toEqual([]);
 	});
 
 	it("C2: a met reading is discharged, a closed watch one reopened too", () => {
-		const p = plan([
-			repo({
-				issues: [issue(1, { body: `x\n${GATE("y")}` })],
+		const p = buildPlan([
+			buildRepo({
+				issues: [buildIssue(1, { body: `x\n${buildGate("y")}` })],
 				gates: [
 					{
 						number: 1,
@@ -281,17 +318,17 @@ describe("planStaleRun: the catalogue", () => {
 	});
 
 	it("C2: a changed reading with no verdict needs a judge", () => {
-		const p = plan(
+		const p = buildPlan(
 			[
-				repo({
-					issues: [issue(1, { body: GATE("x") })],
+				buildRepo({
+					issues: [buildIssue(1, { body: buildGate("x") })],
 					gates: [
 						{ number: 1, state: "READING", reading: "now 4", closed: false },
 					],
 				}),
 			],
 			{
-				previous: prevRow({
+				previous: buildPrevRow({
 					gates: { "o/r#1": { reading: "now 3", since: daysAgo(9) } },
 				}),
 			},
@@ -301,11 +338,13 @@ describe("planStaleRun: the catalogue", () => {
 	});
 
 	it("C3: an open blocker that is itself stuck is named with its class and age", () => {
-		const p = plan([
-			repo({
+		const p = buildPlan([
+			buildRepo({
 				issues: [
-					issue(1, { blockedBy: [{ repo: null, number: 2, state: "open" }] }),
-					issue(2, { createdAt: daysAgo(20) }),
+					buildIssue(1, {
+						blockedBy: [{ repo: null, number: 2, state: "open" }],
+					}),
+					buildIssue(2, { createdAt: daysAgo(20) }),
 				],
 				checkFindings: [{ tag: "NO-TAKES", number: 2 }],
 			}),
@@ -314,9 +353,9 @@ describe("planStaleRun: the catalogue", () => {
 	});
 
 	it("C3: cycles and SHIPPED-GATED / PROSE-BLOCKED findings", () => {
-		const p = plan([
-			repo({
-				issues: [issue(1), issue(2)],
+		const p = buildPlan([
+			buildRepo({
+				issues: [buildIssue(1), buildIssue(2)],
 				checkFindings: [
 					{ tag: "SHIPPED-GATED", number: 1 },
 					{ tag: "PROSE-BLOCKED", number: 2 },
@@ -339,12 +378,16 @@ describe("planStaleRun: the catalogue", () => {
 	});
 
 	it("C3: clears a closed native blocker and a Gated on whose issue closed", () => {
-		const p = plan([
-			repo({
+		const p = buildPlan([
+			buildRepo({
 				issues: [
-					issue(1, { blockedBy: [{ repo: null, number: 9, state: "closed" }] }),
-					issue(2, { body: `keep\n${GATE("#8 closes")}` }),
-					issue(3, { body: GATE("#8 closes and the metric reaches 5") }),
+					buildIssue(1, {
+						blockedBy: [{ repo: null, number: 9, state: "closed" }],
+					}),
+					buildIssue(2, { body: `keep\n${buildGate("#8 closes")}` }),
+					buildIssue(3, {
+						body: buildGate("#8 closes and the metric reaches 5"),
+					}),
 				],
 				closedRefs: ["o/r#8"],
 			}),
@@ -357,11 +400,11 @@ describe("planStaleRun: the catalogue", () => {
 
 	it("C3: leaves a closed native blocker on an issue the run does not list", () => {
 		const closed = [{ repo: null, number: 9, state: "closed" }];
-		const p = plan([
-			repo({
+		const p = buildPlan([
+			buildRepo({
 				issues: [
-					issue(1, { blockedBy: closed, createdAt: daysAgo(3) }),
-					issue(2, { blockedBy: closed }),
+					buildIssue(1, { blockedBy: closed, createdAt: daysAgo(3) }),
+					buildIssue(2, { blockedBy: closed }),
 				],
 				frontier: [2],
 			}),
@@ -372,9 +415,9 @@ describe("planStaleRun: the catalogue", () => {
 	});
 
 	it("a gate the run strips lists no gate line for its issue", () => {
-		const p = plan([
-			repo({
-				issues: [issue(2, { body: GATE("#8 closes") })],
+		const p = buildPlan([
+			buildRepo({
+				issues: [buildIssue(2, { body: buildGate("#8 closes") })],
 				gates: [
 					{
 						number: 2,
@@ -392,11 +435,11 @@ describe("planStaleRun: the catalogue", () => {
 	});
 
 	it("C3: a Gated on whose open issue is stuck names that issue", () => {
-		const p = plan([
-			repo({
+		const p = buildPlan([
+			buildRepo({
 				issues: [
-					issue(1, { body: GATE("#2 closes") }),
-					issue(2, { createdAt: daysAgo(20) }),
+					buildIssue(1, { body: buildGate("#2 closes") }),
+					buildIssue(2, { createdAt: daysAgo(20) }),
 				],
 				checkFindings: [{ tag: "NO-TAKES", number: 2 }],
 			}),
@@ -405,18 +448,18 @@ describe("planStaleRun: the catalogue", () => {
 	});
 
 	it("C3: a stuck blocker on another tracker is named with its own class", () => {
-		const p = plan([
-			repo({
+		const p = buildPlan([
+			buildRepo({
 				issues: [
-					issue(1, {
+					buildIssue(1, {
 						blockedBy: [{ repo: "o/other", number: 5, state: "open" }],
 					}),
 				],
 			}),
-			repo({
+			buildRepo({
 				root: "/h/other",
 				tracker: "o/other",
-				issues: [issue(5, { createdAt: daysAgo(15) })],
+				issues: [buildIssue(5, { createdAt: daysAgo(15) })],
 				checkFindings: [{ tag: "MANY-TAKES", number: 5 }],
 			}),
 		]);
@@ -424,13 +467,13 @@ describe("planStaleRun: the catalogue", () => {
 	});
 
 	it("C4: an undischarged map, an unplaced issue and a child under a closed parent", () => {
-		const p = plan([
-			repo({
+		const p = buildPlan([
+			buildRepo({
 				issues: [
-					issue(1),
-					issue(2),
-					issue(3, { parent: { repo: REPO, number: 9 } }),
-					issue(4, { parent: { repo: REPO, number: 8 } }),
+					buildIssue(1),
+					buildIssue(2),
+					buildIssue(3, { parent: { repo: REPO, number: 9 } }),
+					buildIssue(4, { parent: { repo: REPO, number: 8 } }),
 				],
 				checkFindings: [
 					{ tag: "UNDISCHARGED-MAP", number: 1 },
@@ -448,12 +491,16 @@ describe("planStaleRun: the catalogue", () => {
 	});
 
 	it("C3: names a stuck blocker whatever order its chain is read in", () => {
-		const p = plan([
-			repo({
+		const p = buildPlan([
+			buildRepo({
 				issues: [
-					issue(1, { blockedBy: [{ repo: null, number: 2, state: "open" }] }),
-					issue(2, { blockedBy: [{ repo: null, number: 3, state: "open" }] }),
-					issue(3),
+					buildIssue(1, {
+						blockedBy: [{ repo: null, number: 2, state: "open" }],
+					}),
+					buildIssue(2, {
+						blockedBy: [{ repo: null, number: 3, state: "open" }],
+					}),
+					buildIssue(3),
 				],
 				checkFindings: [{ tag: "NO-TAKES", number: 3 }],
 			}),
@@ -463,14 +510,14 @@ describe("planStaleRun: the catalogue", () => {
 	});
 
 	it("C4: a container under a closed parent, and a container that is an undischarged map", () => {
-		const p = plan([
-			repo({
+		const p = buildPlan([
+			buildRepo({
 				issues: [
-					issue(1, {
+					buildIssue(1, {
 						labels: ["takes:children"],
 						parent: { repo: REPO, number: 9 },
 					}),
-					issue(2, { labels: ["takes:children"] }),
+					buildIssue(2, { labels: ["takes:children"] }),
 				],
 				checkFindings: [{ tag: "UNDISCHARGED-MAP", number: 2 }],
 				closedRefs: ["o/r#9"],
@@ -483,9 +530,9 @@ describe("planStaleRun: the catalogue", () => {
 	});
 
 	it("C4: a stale-container finding and the retag act", () => {
-		const p = plan([
-			repo({
-				issues: [issue(1, { labels: ["takes:children"] })],
+		const p = buildPlan([
+			buildRepo({
+				issues: [buildIssue(1, { labels: ["takes:children"] })],
 				checkFindings: [{ tag: "STALE-CONTAINER", number: 1 }],
 				containerRetags: [1],
 			}),
@@ -497,12 +544,12 @@ describe("planStaleRun: the catalogue", () => {
 	});
 
 	it("C5: label findings, a parked label with no marker, a stale urgent", () => {
-		const p = plan([
-			repo({
+		const p = buildPlan([
+			buildRepo({
 				issues: [
-					issue(1),
-					issue(2, { labels: ["takes:implement", "parked"] }),
-					issue(3, {
+					buildIssue(1),
+					buildIssue(2, { labels: ["takes:implement", "parked"] }),
+					buildIssue(3, {
 						labels: ["takes:human", "urgent"],
 						timeline: [
 							{
@@ -528,15 +575,19 @@ describe("planStaleRun: the catalogue", () => {
 	});
 
 	it("C6: releases only an ended holder's claim, reports a live or unrecorded one", () => {
-		const stale = (number: number) => ({
+		const buildStaleClaim = (number: number) => ({
 			number,
 			ageDays: 20.4,
 			assignees: ["me"],
 		});
-		const p = plan([
-			repo({
-				issues: [issue(1), issue(2), issue(3)],
-				staleClaims: [stale(1), stale(2), stale(3)],
+		const p = buildPlan([
+			buildRepo({
+				issues: [buildIssue(1), buildIssue(2), buildIssue(3)],
+				staleClaims: [
+					buildStaleClaim(1),
+					buildStaleClaim(2),
+					buildStaleClaim(3),
+				],
 				claims: [
 					{ issue: 1, sessionId: "dead-1", claimedAt: daysAgo(20) },
 					{ issue: 2, sessionId: "live-1", claimedAt: daysAgo(20) },
@@ -560,10 +611,10 @@ describe("planStaleRun: the catalogue", () => {
 	});
 
 	it("C6: releases nothing when the live sessions could not be read", () => {
-		const p = plan(
+		const p = buildPlan(
 			[
-				repo({
-					issues: [issue(1)],
+				buildRepo({
+					issues: [buildIssue(1)],
 					staleClaims: [{ number: 1, ageDays: 20, assignees: ["me"] }],
 					claims: [{ issue: 1, sessionId: "dead-1", claimedAt: daysAgo(20) }],
 				}),
@@ -575,9 +626,9 @@ describe("planStaleRun: the catalogue", () => {
 	});
 
 	it("C7: a check DEAD because its source is absent files a data-route ticket", () => {
-		const p = plan([
-			repo({
-				issues: [issue(1, { body: GATE("x") })],
+		const p = buildPlan([
+			buildRepo({
+				issues: [buildIssue(1, { body: buildGate("x") })],
 				gates: [
 					{
 						number: 1,
@@ -602,11 +653,148 @@ describe("planStaleRun: the catalogue", () => {
 		]);
 	});
 
+	const buildCountGatePlan = (
+		reading: string,
+		history: unknown[],
+		body = buildGate("x reaches 50"),
+		{ previous = null as unknown, tracker = REPO } = {},
+	) =>
+		buildPlan(
+			[
+				buildRepo({
+					tracker,
+					issues: [buildIssue(1, { createdAt: daysAgo(20), body })],
+					gates: [
+						{ number: 1, state: "READING", reading, closed: false, history },
+					],
+				}),
+			],
+			{ previous },
+		);
+	const buildGateRow = (d: number, a: number, since: number) => ({
+		repo: REPO,
+		issue: 1,
+		command: "echo x",
+		at: Date.parse(daysAgo(d)),
+		counts: [{ a, b: 50, since: Date.parse(daysAgo(since)) }],
+	});
+
+	it("C1/C7: a count reading unmoved over its window is data not accruing", () => {
+		const p = buildCountGatePlan("3 of 50", [
+			buildGateRow(9, 3, 9),
+			buildGateRow(0, 3, 9),
+		]);
+		expect(texts(p)).toEqual([
+			"o/r#1 gate READING: 3 of 50; unmoved 9 d",
+			"o/r#1 data not accruing (3 of 50, 9 d)",
+		]);
+		expect(p.filings).toMatchObject([
+			{
+				kind: "data-route",
+				tracker: REPO,
+				root: "/h/r",
+				title: "Gate data not accruing: #1",
+			},
+		]);
+		expect(p.filings[0].body).toContain("has not moved for 9 d");
+	});
+
+	it("C1/C7: a count reading projected past its bound is data not accruing", () => {
+		const p = buildCountGatePlan("5 of 50", [
+			buildGateRow(8, 1, 8),
+			buildGateRow(2, 4, 2),
+			buildGateRow(0, 5, 0),
+		]);
+		expect(texts(p)).toEqual([
+			"o/r#1 gate READING: 5 of 50; projected met 2027-02-26",
+			"o/r#1 data not accruing (5 of 50, 7 d)",
+		]);
+		expect(p.filings).toMatchObject([
+			{ kind: "data-route", title: "Gate data not accruing: #1" },
+		]);
+	});
+
+	it("a count reading moving fast enough lists nothing and files nothing", () => {
+		const p = buildCountGatePlan("40 of 50", [
+			buildGateRow(7, 5, 7),
+			buildGateRow(3, 25, 3),
+			buildGateRow(0, 40, 0),
+		]);
+		expect(p.lines).toEqual([]);
+		expect(p.filings).toEqual([]);
+	});
+
+	it("a projection past its bound on a basis citing a founder round lists nothing; unmoved still lists", () => {
+		const ruled = buildGate("x reaches 50", "the wait set at #12 Q2");
+		const projected = buildCountGatePlan(
+			"5 of 50",
+			[buildGateRow(8, 1, 8), buildGateRow(2, 4, 2), buildGateRow(0, 5, 0)],
+			ruled,
+		);
+		expect(projected.lines).toEqual([]);
+		expect(projected.filings).toEqual([]);
+		const unmoved = buildCountGatePlan(
+			"3 of 50",
+			[buildGateRow(9, 3, 9), buildGateRow(0, 3, 9)],
+			ruled,
+		);
+		expect(classOf(unmoved, 1)).toEqual(["C1", "C7"]);
+	});
+
+	it("a basis citing only the bound's own round lists on workflow-core's own tracker, and reads as a founder round in an adopter", () => {
+		const bound = buildGate("x reaches 50", "the wait set at #5687 Q1");
+		const history = [
+			buildGateRow(8, 1, 8),
+			buildGateRow(2, 4, 2),
+			buildGateRow(0, 5, 0),
+		];
+		const own = buildCountGatePlan("5 of 50", history, bound, {
+			tracker: UPSTREAM_TRACKER,
+		});
+		expect(classOf(own, 1)).toEqual(["C1", "C7"]);
+		const adopter = buildCountGatePlan("5 of 50", history, bound);
+		expect(adopter.lines).toEqual([]);
+		expect(adopter.filings).toEqual([]);
+	});
+
+	it("a flat count reading on under a week of history lists nothing", () => {
+		const p = buildCountGatePlan("3 of 50", [
+			buildGateRow(1.5, 3, 1.5),
+			buildGateRow(0, 3, 1.5),
+		]);
+		expect(p.lines).toEqual([]);
+		expect(p.filings).toEqual([]);
+	});
+
+	it("a count reading with no history falls back to the run record's unmoved line", () => {
+		const p = buildCountGatePlan("3 of 50", [], buildGate("x reaches 50"), {
+			previous: buildPrevRow({
+				gates: { "o/r#1": { reading: "3 of 50", since: daysAgo(8) } },
+			}),
+		});
+		expect(texts(p)).toEqual(["o/r#1 gate READING: 3 of 50; unmoved 8 d"]);
+		expect(p.filings).toEqual([]);
+	});
+
+	it("a stalled count gate with no basis gets its basis line and its data-route filing", () => {
+		const p = buildCountGatePlan(
+			"3 of 50",
+			[buildGateRow(9, 3, 9), buildGateRow(0, 3, 9)],
+			"**Gated on:** x reaches 50 — check: `echo x` — abandon if: never",
+		);
+		expect(texts(p)).toEqual([
+			"o/r#1 gate READING: 3 of 50; unmoved 9 d",
+			"o/r#1 data not accruing (3 of 50, 9 d)",
+			"o/r#1 gate READING states no basis: 3 of 50",
+		]);
+		expect(p.filings).toHaveLength(1);
+	});
+
 	it("C8: an unanswered round, a takes:human and a parked question are owed", () => {
-		const p = plan([
-			repo({
+		const p = buildPlan([
+			buildRepo({
 				issues: [
-					issue(1, {
+					buildIssue(1, {
 						timeline: [
 							{
 								event: "commented",
@@ -615,7 +803,7 @@ describe("planStaleRun: the catalogue", () => {
 							},
 						],
 					}),
-					issue(2, {
+					buildIssue(2, {
 						labels: ["takes:human"],
 						timeline: [
 							{
@@ -625,8 +813,8 @@ describe("planStaleRun: the catalogue", () => {
 							},
 						],
 					}),
-					issue(3, { labels: ["takes:implement", "parked"] }),
-					issue(4, {
+					buildIssue(3, { labels: ["takes:implement", "parked"] }),
+					buildIssue(4, {
 						blockedBy: [{ repo: null, number: 1, state: "open" }],
 						createdAt: daysAgo(2),
 					}),
@@ -642,11 +830,59 @@ describe("planStaleRun: the catalogue", () => {
 		expect(p.lines).toEqual([]);
 	});
 
+	const buildParkedRound = (after: { body: string; created_at: string }[]) =>
+		buildIssue(1, {
+			labels: ["takes:implement", "parked"],
+			timeline: [
+				{
+					event: "commented",
+					created_at: daysAgo(9),
+					body: "❓ **Q1** which?",
+				},
+				{
+					event: "labeled",
+					created_at: daysAgo(8.9),
+					label: { name: "parked" },
+				},
+				{
+					event: "commented",
+					created_at: daysAgo(8.8),
+					body: buildLoopComment(
+						"stopped QUESTION park on this issue's session.",
+					),
+				},
+				...after.map((c) => ({ event: "commented", ...c })),
+			],
+		});
+	const buildParkedPlan = (after: { body: string; created_at: string }[]) =>
+		buildPlan([
+			buildRepo({
+				issues: [buildParkedRound(after)],
+				parkMarkers: [{ sessionId: "s", issues: [1], cause: "QUESTION" }],
+			}),
+		]);
+
+	it("C8: the loop's own park comment is no answer, so the parked question is owed, #5912 (C5 false positive)", () => {
+		const p = buildParkedPlan([]);
+		expect(p.owed.map((o: { text: string }) => o.text)).toEqual([
+			`o/r#1 asked ${daysAgo(8.9).slice(0, 10)}, 8 d, holds 0 issues`,
+		]);
+		expect(p.lines).toEqual([]);
+	});
+
+	it("C5: a non-loop comment after the park label answers it", () => {
+		const p = buildParkedPlan([{ created_at: daysAgo(2), body: "B, go." }]);
+		expect(p.owed).toEqual([]);
+		expect(texts(p)).toEqual([
+			"o/r#1 parked, its question has a later comment",
+		]);
+	});
+
 	it("C8: an ask under the founder-owed floor is not listed", () => {
-		const p = plan([
-			repo({
+		const p = buildPlan([
+			buildRepo({
 				issues: [
-					issue(1, {
+					buildIssue(1, {
 						timeline: [
 							{ event: "commented", created_at: daysAgo(3), body: "❓ **Q1**" },
 						],
@@ -658,10 +894,10 @@ describe("planStaleRun: the catalogue", () => {
 	});
 
 	it("C12: waiting:external over 14 d, parked on another cause, the stall alarm", () => {
-		const p = plan([
-			repo({
+		const p = buildPlan([
+			buildRepo({
 				issues: [
-					issue(1, {
+					buildIssue(1, {
 						labels: ["takes:implement", "waiting:external"],
 						body: "**Waiting on:** the bank",
 						timeline: [
@@ -672,8 +908,8 @@ describe("planStaleRun: the catalogue", () => {
 							},
 						],
 					}),
-					issue(2, { labels: ["takes:implement", "parked"] }),
-					issue(3, {
+					buildIssue(2, { labels: ["takes:implement", "parked"] }),
+					buildIssue(3, {
 						title: "Landing queue stalled: main has not moved for 2 h",
 					}),
 				],
@@ -690,11 +926,11 @@ describe("planStaleRun: the catalogue", () => {
 	});
 
 	it("unclassified: takeable over the floor with its claim count", () => {
-		const p = plan([
-			repo({
+		const p = buildPlan([
+			buildRepo({
 				frontier: [1],
 				issues: [
-					issue(1, {
+					buildIssue(1, {
 						timeline: [
 							{ event: "assigned", created_at: daysAgo(8) },
 							{ event: "assigned", created_at: daysAgo(4) },
@@ -708,20 +944,20 @@ describe("planStaleRun: the catalogue", () => {
 });
 
 describe("planStaleRun: filings", () => {
-	const noTakes = (n: number) => ({ tag: "NO-TAKES", number: n });
+	const buildNoTakes = (n: number) => ({ tag: "NO-TAKES", number: n });
 
 	it("files nothing for one issue and one cause ticket for two, across repos", () => {
-		const one = plan([
-			repo({ issues: [issue(1)], checkFindings: [noTakes(1)] }),
+		const one = buildPlan([
+			buildRepo({ issues: [buildIssue(1)], checkFindings: [buildNoTakes(1)] }),
 		]);
 		expect(one.filings).toEqual([]);
-		const two = plan([
-			repo({ issues: [issue(1)], checkFindings: [noTakes(1)] }),
-			repo({
+		const two = buildPlan([
+			buildRepo({ issues: [buildIssue(1)], checkFindings: [buildNoTakes(1)] }),
+			buildRepo({
 				root: "/h/q",
 				tracker: "o/q",
-				issues: [issue(5)],
-				checkFindings: [noTakes(5)],
+				issues: [buildIssue(5)],
+				checkFindings: [buildNoTakes(5)],
 			}),
 		]);
 		expect(two.filings).toMatchObject([
@@ -734,24 +970,83 @@ describe("planStaleRun: filings", () => {
 		expect(two.filings[0].body).toContain("o/q#5 NO-TAKES");
 	});
 
+	const buildBlockedPlan = (tags: [string, string]) =>
+		buildPlan([
+			buildRepo({
+				issues: [
+					buildIssue(1, {
+						blockedBy: [{ repo: null, number: 3, state: "open" }],
+					}),
+					buildIssue(2, {
+						blockedBy: [{ repo: null, number: 4, state: "open" }],
+					}),
+					buildIssue(3),
+					buildIssue(4),
+				],
+				checkFindings: [
+					{ tag: tags[0], number: 3 },
+					{ tag: tags[1], number: 4 },
+				],
+			}),
+		]);
+	const causeTitles = (p: ReturnType<typeof buildPlan>) =>
+		p.filings
+			.filter((f: { kind: string }) => f.kind === "cause")
+			.map((f: { title: string }) => f.title);
+
+	it("files no cause for stuck-blocker lines, which borrow their blocker's class (#5913)", () => {
+		const p = buildBlockedPlan(["NO-TAKES", "UNPLACED"]);
+		expect(texts(p)).toContain("o/r#1 blocked by o/r#3 (C5, 10 d)");
+		expect(texts(p)).toContain("o/r#2 blocked by o/r#4 (C4, 10 d)");
+		expect(causeTitles(p)).toEqual([]);
+	});
+
+	it("still files the blockers' own cause when they share a signature", () => {
+		expect(causeTitles(buildBlockedPlan(["NO-TAKES", "NO-TAKES"]))).toEqual([
+			"Stale-ticket cause: C5 NO-TAKES",
+		]);
+	});
+
+	it("files nothing for two containers with open children, across repos, unlike two NO-TAKES issues (#5911)", () => {
+		const buildParentIssue = (n: number) =>
+			buildIssue(n, {
+				labels: ["takes:children"],
+				subIssues: [{ repo: null, number: n + 1, state: "open" }],
+			});
+		const p = buildPlan([
+			buildRepo({
+				issues: [buildParentIssue(1), buildIssue(2, { createdAt: daysAgo(2) })],
+			}),
+			buildRepo({
+				root: "/h/q",
+				tracker: "o/q",
+				issues: [buildParentIssue(5), buildIssue(6, { createdAt: daysAgo(2) })],
+			}),
+		]);
+		expect(p.lines).toEqual([]);
+		expect(p.filings).toEqual([]);
+	});
+
 	it("files the same title on a second run, so fileOrRefresh refreshes it", () => {
 		const repos = [
-			repo({
-				issues: [issue(1), issue(2)],
-				checkFindings: [noTakes(1), noTakes(2)],
+			buildRepo({
+				issues: [buildIssue(1), buildIssue(2)],
+				checkFindings: [buildNoTakes(1), buildNoTakes(2)],
 			}),
 		];
-		expect(plan(repos).filings[0].title).toBe(
-			plan(repos, { previous: prevRow() }).filings[0].title,
+		expect(buildPlan(repos).filings[0].title).toBe(
+			buildPlan(repos, { previous: buildPrevRow() }).filings[0].title,
 		);
 	});
 });
 
 describe("planStaleRun: review fixes", () => {
 	it("lists no gate line and files nothing for an issue under the floor", () => {
-		const p = plan([
-			repo({
-				issues: [issue(1, { createdAt: daysAgo(2), body: GATE("y") })],
+		const p = buildPlan([
+			buildRepo({
+				issues: [
+					buildIssue(1, { createdAt: daysAgo(2), body: buildGate("y") }),
+				],
 				gates: [
 					{
 						number: 1,
@@ -767,9 +1062,9 @@ describe("planStaleRun: review fixes", () => {
 	});
 
 	it("discharges a closed watch:closed issue with its body read", () => {
-		const p = plan([
-			repo({
-				watched: [issue(3, { body: `x\n${GATE("y")}` })],
+		const p = buildPlan([
+			buildRepo({
+				watched: [buildIssue(3, { body: `x\n${buildGate("y")}` })],
 				gates: [
 					{ number: 3, state: "READING", reading: "5 of 5", closed: true },
 				],
@@ -781,13 +1076,17 @@ describe("planStaleRun: review fixes", () => {
 	});
 
 	it("files no cause for two lines of one signature on one issue", () => {
-		const open = (n: number) => ({ repo: null, number: n, state: "open" });
-		const p = plan([
-			repo({
+		const buildOpenRef = (n: number) => ({
+			repo: null,
+			number: n,
+			state: "open",
+		});
+		const p = buildPlan([
+			buildRepo({
 				issues: [
-					issue(1, { blockedBy: [open(2), open(3)] }),
-					issue(2, { labels: [] }),
-					issue(3, { labels: [] }),
+					buildIssue(1, { blockedBy: [buildOpenRef(2), buildOpenRef(3)] }),
+					buildIssue(2, { labels: [] }),
+					buildIssue(3, { labels: [] }),
 				],
 			}),
 		]);
@@ -799,8 +1098,8 @@ describe("planStaleRun: review fixes", () => {
 	});
 
 	it("reads a parked question answered only by a comment after the label", () => {
-		const parked = (n: number, commentAt: string) =>
-			issue(n, {
+		const buildParkedIssue = (n: number, commentAt: string) =>
+			buildIssue(n, {
 				labels: ["takes:implement", "parked"],
 				timeline: [
 					{ event: "commented", created_at: commentAt },
@@ -811,9 +1110,12 @@ describe("planStaleRun: review fixes", () => {
 					},
 				],
 			});
-		const p = plan([
-			repo({
-				issues: [parked(1, daysAgo(9.5)), parked(2, daysAgo(8))],
+		const p = buildPlan([
+			buildRepo({
+				issues: [
+					buildParkedIssue(1, daysAgo(9.5)),
+					buildParkedIssue(2, daysAgo(8)),
+				],
 				parkMarkers: [{ sessionId: "s", issues: [1, 2] }],
 			}),
 		]);
@@ -826,66 +1128,132 @@ describe("planStaleRun: review fixes", () => {
 
 describe("planStaleRun: the hub issue", () => {
 	const listed = [
-		repo({
-			issues: [issue(1)],
+		buildRepo({
+			issues: [buildIssue(1)],
 			checkFindings: [{ tag: "NO-TAKES", number: 1 }],
 		}),
 	];
 
 	it("is refreshed while an undisposed session-owed line exists", () => {
-		const p = plan(listed);
-		expect(p.hub.action).toBe("refresh");
-		expect(p.hub.body).toContain("o/r#1 NO-TAKES (new)");
-		expect(p.hubKeys).toEqual(["o/r#1:C5"]);
+		const p = buildPlan(listed);
+		expect(buildHubNext(listed)).toEqual({ action: "refresh" });
+		expect(buildHubBodyNoOutcomes(p)).toContain("o/r#1 NO-TAKES (new)");
+		expect(
+			hubAfter(p, { action: "refresh" }, { filed: 77, before: null }),
+		).toEqual({ number: 77, keys: ["o/r#1:C5"] });
 	});
 
 	it("a close disposes its keys, which stay out until the class changes", () => {
-		const closed = plan(listed, {
-			previous: prevRow({ hub: { number: 40, keys: ["o/r#1:C5"] } }),
+		const closing = {
+			previous: buildPrevRow({ hub: { number: 40, keys: ["o/r#1:C5"] } }),
 			hub: { number: 40, state: "closed" },
-		});
+		};
+		const closed = buildPlan(listed, closing);
 		expect(closed.disposed).toEqual(["o/r#1:C5"]);
-		expect(closed.hub).toEqual({ action: "none" });
+		expect(buildHubNext(listed, closing)).toEqual({ action: "none" });
 
-		const later = plan(listed, {
-			previous: prevRow({ disposed: closed.disposed }),
+		expect(
+			buildHubNext(listed, {
+				previous: buildPrevRow({ disposed: closed.disposed }),
+			}),
+		).toEqual({ action: "none" });
+
+		const regated = [
+			buildRepo({
+				issues: [buildIssue(1)],
+				checkFindings: [{ tag: "SHIPPED-GATED", number: 1 }],
+			}),
+		];
+		const after = { previous: buildPrevRow({ disposed: closed.disposed }) };
+		expect(buildPlan(regated, after).disposed).toEqual([]);
+		expect(buildHubNext(regated, after)).toEqual({ action: "refresh" });
+	});
+
+	it("lists the acts done and gives a failed-acts section only when one failed", () => {
+		const p = buildPlan(listed);
+		const clean = buildHubBody(p, { done: ["cleared: o/r#2"], failed: [] });
+		expect(clean).toContain("## Restored this run\n\n- cleared: o/r#2\n");
+		expect(clean).not.toContain("## Failed this run");
+		const failed = buildHubBody(p, {
+			done: [],
+			failed: ["discharged: o/r#3 (met) — failed: refused"],
 		});
-		expect(later.hub).toEqual({ action: "none" });
-
-		const changed = plan(
-			[
-				repo({
-					issues: [issue(1)],
-					checkFindings: [{ tag: "SHIPPED-GATED", number: 1 }],
-				}),
-			],
-			{ previous: prevRow({ disposed: closed.disposed }) },
+		expect(failed).toContain("## Restored this run\n\nNone.\n");
+		expect(failed).toContain("## Failed this run\n\nThe next run tries");
+		expect(failed).toContain(
+			"two runs running needs a session to fix its cause.\n\n- discharged: o/r#3 (met) — failed: refused\n",
 		);
-		expect(changed.disposed).toEqual([]);
-		expect(changed.hub.action).toBe("refresh");
+	});
+
+	it("bounds a failure to its first line, capped, in a code span", () => {
+		const act = {
+			kind: "strip-gate",
+			repo: "o/r",
+			number: 3,
+			blocker: "o/r#8",
+		};
+		expect(failedText(act, "gh `refused`\n## injected @someone")).toBe(
+			"cleared: o/r#3 gated on o/r#8, which has closed — failed: `gh 'refused'`",
+		);
+		expect(failedText(act, "x".repeat(300))).toContain(
+			`\`${"x".repeat(200)}…\``,
+		);
 	});
 
 	it("closes an open hub issue once nothing undisposed is left", () => {
-		const p = plan([repo()], { hub: { number: 40, state: "open" } });
-		expect(p.hub).toEqual({ action: "close", number: 40 });
+		expect(
+			buildHubNext([buildRepo()], { hub: { number: 40, state: "open" } }),
+		).toEqual({
+			action: "close",
+			number: 40,
+		});
+	});
+
+	it("refreshes, not closes or leaves unfiled, a hub with every line disposed when an act failed (#5931)", () => {
+		const failed = { done: [], failed: ["cleared: o/r#2 — failed: `x`"] };
+		const disposedAll = { previous: buildPrevRow({ disposed: ["o/r#1:C5"] }) };
+		const withOpen = buildSnapshot(listed, {
+			...disposedAll,
+			hub: { number: 40, state: "open" },
+		});
+		const p = planStaleRun(withOpen);
+		expect(hubNext(p, withOpen.hub, NO_OUTCOMES)).toEqual({
+			action: "close",
+			number: 40,
+		});
+		const next = hubNext(p, withOpen.hub, failed);
+		expect(next).toEqual({ action: "refresh" });
+		expect(hubAfter(p, next, { filed: null, before: 40 })).toEqual({
+			number: 40,
+			keys: ["o/r#1:C5"],
+		});
+		const unfiled = buildSnapshot(listed, disposedAll);
+		const q = planStaleRun(unfiled);
+		expect(hubNext(q, unfiled.hub, NO_OUTCOMES)).toEqual({ action: "none" });
+		const filed = hubNext(q, unfiled.hub, failed);
+		expect(filed).toEqual({ action: "refresh" });
+		expect(hubAfter(q, filed, { filed: 77, before: null })).toEqual({
+			number: 77,
+			keys: ["o/r#1:C5"],
+		});
 	});
 
 	it("never names who an owed line waits on", () => {
-		const p = plan([
-			repo({
+		const p = buildPlan([
+			buildRepo({
 				issues: [
-					issue(1, { labels: ["takes:human"] }),
-					issue(2, { checkFindings: [] }),
+					buildIssue(1, { labels: ["takes:human"] }),
+					buildIssue(2, { checkFindings: [] }),
 				],
 				checkFindings: [{ tag: "NO-TAKES", number: 2 }],
 			}),
 		]);
-		expect(p.hub.body).not.toMatch(/founder|@/i);
+		expect(buildHubBodyNoOutcomes(p)).not.toMatch(/founder|@/i);
 	});
 });
 
 describe("the executor's decisions", () => {
-	const discharge = (closed: boolean) => ({
+	const buildDischarge = (closed: boolean) => ({
 		kind: "discharge",
 		root: "/h/r",
 		repo: REPO,
@@ -898,11 +1266,11 @@ describe("the executor's decisions", () => {
 	});
 
 	it("reopens a closed discharge and drops its watch label, and leaves an open one", () => {
-		expect(reopenSteps(discharge(true))).toEqual([
+		expect(reopenSteps(buildDischarge(true))).toEqual([
 			["reopen"],
 			["edit", "--remove-label", "watch:closed"],
 		]);
-		expect(reopenSteps(discharge(false))).toEqual([]);
+		expect(reopenSteps(buildDischarge(false))).toEqual([]);
 	});
 
 	it("writes a body only while it still reads as the plan saw it", () => {
@@ -911,12 +1279,12 @@ describe("the executor's decisions", () => {
 	});
 
 	it("comments a kept marker on a discharge whose body changed, and nothing on a kept strip", () => {
-		expect(actComment(discharge(false), { stripped: false })?.text).toContain(
-			"the marker is left for a session to strip",
-		);
-		expect(actComment(discharge(false), { stripped: true })?.text).toContain(
-			"marker is stripped",
-		);
+		expect(
+			actComment(buildDischarge(false), { stripped: false })?.text,
+		).toContain("the marker is left for a session to strip");
+		expect(
+			actComment(buildDischarge(false), { stripped: true })?.text,
+		).toContain("marker is stripped");
 		const strip = {
 			kind: "strip-gate",
 			root: "/h/r",
@@ -938,23 +1306,24 @@ describe("the executor's decisions", () => {
 
 	it("keeps a line's first-listed date across runs and stamps a new one today", () => {
 		const listed = [
-			repo({
-				issues: [issue(1), issue(2)],
+			buildRepo({
+				issues: [buildIssue(1), buildIssue(2)],
 				checkFindings: [
 					{ tag: "NO-TAKES", number: 1 },
 					{ tag: "NO-TAKES", number: 2 },
 				],
 			}),
 		];
-		const s = snap(listed, {
-			previous: prevRow({
+		const s = buildSnapshot(listed, {
+			previous: buildPrevRow({
 				listed: [{ key: "o/r#1:C5", cls: "C5", firstListed: daysAgo(4) }],
 			}),
 		});
-		const row = buildRunRow(planStaleRun(s), s, {
+		const p = planStaleRun(s);
+		const row = buildRunRow(p, s, {
 			acts: [],
 			filings: [],
-			hub: 40,
+			hub: hubAfter(p, { action: "refresh" }, { filed: null, before: 40 }),
 		});
 		expect(row.listed).toEqual([
 			{ key: "o/r#1:C5", cls: "C5", firstListed: daysAgo(4) },
@@ -964,11 +1333,12 @@ describe("the executor's decisions", () => {
 	});
 
 	it("records the hub a refresh names, else the one open before; none after a close", () => {
-		const refresh = { action: "refresh", body: "" };
-		expect(hubAfter(refresh, { filed: 77, before: 40 })).toBe(77);
-		expect(hubAfter(refresh, { filed: null, before: 40 })).toBe(40);
+		const p = buildPlan([buildRepo()]);
+		const refresh = { action: "refresh" };
+		expect(hubAfter(p, refresh, { filed: 77, before: 40 }).number).toBe(77);
+		expect(hubAfter(p, refresh, { filed: null, before: 40 }).number).toBe(40);
 		expect(
-			hubAfter({ action: "close", number: 40 }, { filed: null, before: 40 }),
-		).toBeNull();
+			hubAfter(p, { action: "close", number: 40 }, { filed: null, before: 40 }),
+		).toEqual({ number: null, keys: [] });
 	});
 });

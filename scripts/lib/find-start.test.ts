@@ -3,8 +3,8 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
-import { runCore, splitCheckout, toolCall } from "./guard-core-testkit";
-import { kitContextFake } from "./kit-context-fake";
+import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
+import { fakeKitContext } from "./kit-context-fake";
 
 const { decide } = require("./find-start.js") as {
 	decide: (command: string, ctx: object) => { deny: string } | null;
@@ -24,7 +24,7 @@ interface Over {
 
 function harness({ root = ROOT, ...over }: Over = {}) {
 	const logs: string[] = [];
-	const ctx = kitContextFake({
+	const ctx = fakeKitContext({
 		cwd: PROJECT,
 		isDir: () => true,
 		log: (what: string, detail?: string) =>
@@ -294,7 +294,7 @@ describe("from a linked worktree (#4242)", () => {
 		at = splitCheckout(path.join(sb.dir, "split"));
 	});
 	const fromWorktree = (command: string) =>
-		runCore("guard-root-find", toolCall("Bash", { command }), {
+		runCore("guard-root-find", buildToolCall("Bash", { command }), {
 			root: at.main,
 			worktree: at.worktree,
 		}).output;

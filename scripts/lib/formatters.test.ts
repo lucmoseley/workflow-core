@@ -227,12 +227,12 @@ describe("formatters.js as a program — the pre-commit hook's reading (#1354)",
 		const { code, stdout } = run(["skip-flags"], env, root);
 		return { code, stdout };
 	};
-	const answer = (line: string) => ({ code: 0, stdout: `${line}\n` });
+	const buildAnswer = (line: string) => ({ code: 0, stdout: `${line}\n` });
 
 	it("skips no half where no workflow runs a formatter, however both are missing (#1463)", () => {
-		expect(flags(host())).toEqual(answer("flags:"));
+		expect(flags(host())).toEqual(buildAnswer("flags:"));
 		expect(flags(host("    steps:\n      - run: npm test\n"))).toEqual(
-			answer("flags:"),
+			buildAnswer("flags:"),
 		);
 	});
 
@@ -241,13 +241,13 @@ describe("formatters.js as a program — the pre-commit hook's reading (#1354)",
 			"      - run: npm run lint\n      - run: ruff format --check .\n",
 			{ lint: "npm run lint:sh", "lint:sh": "node scripts/check-shfmt.js" },
 		);
-		expect(flags(ci)).toEqual(answer("flags:--skip-shell\n--skip-python"));
+		expect(flags(ci)).toEqual(buildAnswer("flags:--skip-shell\n--skip-python"));
 	});
 
 	it("skips only the half whose formatter is missing, never one installed", () => {
 		const ci = host("      - run: shfmt -d . && ruff format --check .\n");
 		expect(flags(ci, { WFC_RUFF: "/nonexistent/ruff" })).toEqual(
-			answer("flags:--skip-python"),
+			buildAnswer("flags:--skip-python"),
 		);
 	});
 
@@ -255,13 +255,13 @@ describe("formatters.js as a program — the pre-commit hook's reading (#1354)",
 		const { root } = newRepo("formatters-host-", temps);
 		fs.writeFileSync(path.join(root, "package.json"), "{ not json");
 		expect(flags(root, { WFC_RUFF: process.execPath })).toEqual(
-			answer("flags:"),
+			buildAnswer("flags:"),
 		);
 	});
 
 	it("reads no comment line as running a formatter", () => {
 		const ci = host("      # shfmt and ruff format run elsewhere\n");
-		expect(flags(ci)).toEqual(answer("flags:"));
+		expect(flags(ci)).toEqual(buildAnswer("flags:"));
 	});
 
 	const lint = (root: string) => run(["lint-missing"], neither, root);

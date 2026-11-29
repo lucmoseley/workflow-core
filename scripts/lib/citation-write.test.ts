@@ -14,8 +14,8 @@ import {
 	vi,
 } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
-import { runCore, splitCheckout, toolCall } from "./guard-core-testkit";
-import { kitContextFake } from "./kit-context-fake";
+import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
+import { fakeKitContext } from "./kit-context-fake";
 
 const { decide } = require("./citation-write.js") as {
 	decide: (file: string, ctx: Record<string, unknown>) => unknown;
@@ -79,7 +79,7 @@ const judged = (
 ) =>
 	decide(
 		`${at}/${file}`,
-		kitContextFake({
+		fakeKitContext({
 			...portsAt(at),
 			input: { file_path: `${at}/${file}`, ...input },
 			tool,
@@ -167,7 +167,7 @@ describe("any other write", () => {
 		expect(
 			decide(
 				`${repo}/f.md`,
-				kitContextFake({
+				fakeKitContext({
 					...real,
 					git: (args: string[], noMatch: number[]) =>
 						args[0] === "grep"
@@ -216,7 +216,10 @@ describe("a write from a session in its own worktree (#4242)", () => {
 		}).trim();
 		return runCore(
 			"guard-citation-tracker",
-			toolCall("Write", { file_path: file, content: `See ${cite(2015)}.\n` }),
+			buildToolCall("Write", {
+				file_path: file,
+				content: `See ${cite(2015)}.\n`,
+			}),
 			{
 				root: at.main,
 				worktree,
@@ -239,7 +242,7 @@ describe("a write from a session in its own worktree (#4242)", () => {
 		const told = () =>
 			runCore(
 				"guard-citation-tracker",
-				toolCall("Write", {
+				buildToolCall("Write", {
 					file_path: path.join(at.worktree, "notes.md"),
 					content: `See ${cite(2015)}.\n`,
 				}),

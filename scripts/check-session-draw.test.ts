@@ -57,7 +57,7 @@ describe("check-session-draw.js (#5274)", () => {
 		expect(r.status).toBe(0);
 		expect(out).toContain("UNDECLARED-DRAW");
 		expect(out).toContain("design-vault gates its tests at commit");
-		expect(out).toContain("the pooled 587/304 MB");
+		expect(out).toContain("the pooled 658/378 MB");
 		expect(out).toMatch(
 			/declare both in \S*design-vault\/\.claude\/workflow-core\.json/,
 		);

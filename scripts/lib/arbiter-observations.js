@@ -200,7 +200,6 @@ function observedVersions(rel, sessionId) {
 module.exports = {
 	dropObservation,
 	OBSERVATION_AGE_MS,
-	readObservationEntries,
 	observationState,
 	readObservedBy,
 	readObservedEntriesBy,

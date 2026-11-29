@@ -56,7 +56,7 @@ function writeLoop(launches: object[]) {
 	);
 }
 
-const open = (fields: object) => ({
+const buildOpen = (fields: object) => ({
 	jobId: "ffffffff",
 	sessionId: null,
 	finishedAt: null,
@@ -70,7 +70,7 @@ describe("refill-wake.sh", () => {
 	it("does nothing where the loop's pidfile is absent", () => {
 		fs.writeFileSync(
 			path.join(dir, REFILL_STATE_FILE),
-			JSON.stringify({ launches: [open({ sessionId: SID })] }),
+			JSON.stringify({ launches: [buildOpen({ sessionId: SID })] }),
 		);
 		const r = runHook(SID);
 		expect([r.status, r.stdout, r.stderr]).toEqual([0, "", ""]);
@@ -78,22 +78,22 @@ describe("refill-wake.sh", () => {
 	});
 
 	it("appends the session for an open launch matched by session id", () => {
-		writeLoop([open({ sessionId: SID })]);
+		writeLoop([buildOpen({ sessionId: SID })]);
 		const r = runHook(SID);
 		expect([r.status, r.stdout, r.stderr]).toEqual([0, "", ""]);
 		expect(readWakeLines()[0]).toMatch(new RegExp(`^\\d{13} ${SID}$`));
 	});
 
 	it("matches a launch whose session id is not yet captured by its job id", () => {
-		writeLoop([open({ jobId: SID.slice(0, 8) })]);
+		writeLoop([buildOpen({ jobId: SID.slice(0, 8) })]);
 		runHook(SID);
 		expect(readWakeLines()[0]).toContain(SID);
 	});
 
 	it("does nothing for a session no open launch holds", () => {
 		writeLoop([
-			open({ sessionId: SID, finishedAt: 5 }),
-			open({ sessionId: "other-session" }),
+			buildOpen({ sessionId: SID, finishedAt: 5 }),
+			buildOpen({ sessionId: "other-session" }),
 		]);
 		const r = runHook(SID);
 		expect([r.status, r.stdout, r.stderr]).toEqual([0, "", ""]);
@@ -101,7 +101,7 @@ describe("refill-wake.sh", () => {
 	});
 
 	it("does nothing on a turn end with background work still in flight", () => {
-		writeLoop([open({ sessionId: SID })]);
+		writeLoop([buildOpen({ sessionId: SID })]);
 		const r = runHook(SID, {
 			background_tasks: [{ id: "ba5dof7o6", type: "shell", status: "running" }],
 		});
@@ -110,7 +110,7 @@ describe("refill-wake.sh", () => {
 	});
 
 	it("does nothing on a turn end with a wake-up scheduled", () => {
-		writeLoop([open({ sessionId: SID })]);
+		writeLoop([buildOpen({ sessionId: SID })]);
 		runHook(SID, { session_crons: [{ id: "c1" }] });
 		expect(fs.existsSync(wake)).toBe(false);
 	});
@@ -122,7 +122,7 @@ describe("refill-wake.sh", () => {
 	])(
 		"with background work in flight, wakes on a last line of %j: %s",
 		(marker, wakes) => {
-			writeLoop([open({ sessionId: SID })]);
+			writeLoop([buildOpen({ sessionId: SID })]);
 			runHook(SID, {
 				background_tasks: [
 					{ id: "b4hr6dh8m", type: "shell", status: "running" },
@@ -134,7 +134,7 @@ describe("refill-wake.sh", () => {
 	);
 
 	it("wakes on a payload carrying neither field, as an older Claude Code sends", () => {
-		writeLoop([open({ sessionId: SID })]);
+		writeLoop([buildOpen({ sessionId: SID })]);
 		runHook(SID, { background_tasks: undefined, session_crons: undefined });
 		expect(readWakeLines()[0]).toContain(SID);
 	});
@@ -232,7 +232,7 @@ describe("wakeWatcher on a failed watch", () => {
 });
 
 describe("runTicks", () => {
-	const agent = (sessionId: string, state: string) =>
+	const buildAgent = (sessionId: string, state: string) =>
 		({
 			id: sessionId.slice(0, 8),
 			kind: "background",
@@ -279,7 +279,7 @@ describe("runTicks", () => {
 	])(
 		"re-checks once, after the delay, where the waking session is still listed %s",
 		async (_, state) => {
-			const still = [agent(SID, state)];
+			const still = [buildAgent(SID, state)];
 			const t = ticks([
 				{ done: false, agents: [] },
 				{ done: false, agents: still },
@@ -303,9 +303,9 @@ describe("runTicks", () => {
 	);
 
 	it.each([
-		["listed stopped", [agent(SID, "stopped")]],
-		["parked on a question", [agent(SID, "blocked")]],
-		["not listed", [agent("other-session", "working")]],
+		["listed stopped", [buildAgent(SID, "stopped")]],
+		["parked on a question", [buildAgent(SID, "blocked")]],
+		["not listed", [buildAgent("other-session", "working")]],
 		["on an unread listing", null],
 	])("does not re-check where the waking session is %s", async (_, agents) => {
 		const t = ticks([

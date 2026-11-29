@@ -475,7 +475,7 @@ describe("--partners, each hot file's change-coupling partners over a saved dry 
 });
 
 describe("the threshold in force and its source", () => {
-	const close = (nextThreshold: number) => ({
+	const buildClose = (nextThreshold: number) => ({
 		date: "d",
 		mode: "close",
 		map: "o/r#1",
@@ -493,12 +493,15 @@ describe("the threshold in force and its source", () => {
 	});
 
 	it("is the newest close line's nextThreshold", () => {
-		const r = repo({ record: [close(12_000), close(5000)] });
+		const r = repo({ record: [buildClose(12_000), buildClose(5000)] });
 		expect(run(r, ["--dry-run"]).stdout).toContain("Threshold: 5000 (log:");
 	});
 
 	it("is archScan.threshold, outright, over a close line", () => {
-		const r = repo({ archScan: { threshold: 123 }, record: [close(5000)] });
+		const r = repo({
+			archScan: { threshold: 123 },
+			record: [buildClose(5000)],
+		});
 		expect(run(r, ["--dry-run"]).stdout).toContain(
 			"Threshold: 123 (override: archScan.threshold in",
 		);
@@ -518,7 +521,7 @@ describe("the threshold in force and its source", () => {
 	])(
 		"--next-threshold from a close line's %s at yield %i prints the threshold in force and %i as nextThreshold",
 		(from, y, want) => {
-			const r = repo({ record: from === undefined ? [] : [close(from)] });
+			const r = repo({ record: from === undefined ? [] : [buildClose(from)] });
 			const { code, stdout } = run(r, ["--next-threshold", String(y)]);
 			expect([code, stdout]).toEqual([
 				0,
@@ -528,7 +531,10 @@ describe("the threshold in force and its source", () => {
 	);
 
 	it("--next-threshold recalibrates from the learned threshold, never an override in force, so removing the override resumes the learned one", () => {
-		const r = repo({ archScan: { threshold: 10_000 }, record: [close(5000)] });
+		const r = repo({
+			archScan: { threshold: 10_000 },
+			record: [buildClose(5000)],
+		});
 		expect(JSON.parse(run(r, ["--next-threshold", "1"]).stdout)).toEqual({
 			threshold: 10_000,
 			nextThreshold: 7500,
@@ -636,7 +642,7 @@ describe("refusals", () => {
 });
 
 describe("the daily filing run", () => {
-	const scanLine = (head: string, date = "2026-10-03") => ({
+	const buildScanLine = (head: string, date = "2026-10-03") => ({
 		date,
 		mode: "scan",
 		head,
@@ -707,14 +713,14 @@ describe("the daily filing run", () => {
 		const r = repo({ archScan: { threshold: 1 } });
 		const head = commit(r, { "a.js": 5 });
 		commit(r, { "a.js": 5 });
-		writeRecord(r.root, [scanLine(head)]);
+		writeRecord(r.root, [buildScanLine(head)]);
 
 		const held = run(r, []);
 		expect(held.code).toBe(0);
 		expect(held.stdout).toContain("The scan filed as o/r#7 is in flight");
 		expect(ghCalls(r)).toBe("");
 
-		writeRecord(r.root, [scanLine(head), closeLine]);
+		writeRecord(r.root, [buildScanLine(head), closeLine]);
 		expect(run(r, [], "2026-10-13T06:00:00Z").stdout).toContain(
 			"Filed https://github.com/o/r/issues/999",
 		);
@@ -757,7 +763,7 @@ describe("the daily filing run", () => {
 		const r = repo({ archScan: { threshold: 1 } });
 		const head = commit(r, { "a.js": 50 });
 		commit(r, { "a.js": 2 }, "2026-10-04T00:00:00Z");
-		writeRecord(r.root, [scanLine(head, "2026-10-02"), closeLine]);
+		writeRecord(r.root, [buildScanLine(head, "2026-10-02"), closeLine]);
 		closedDue(r, "2026-10-02T09:00:00Z", "2026-10-06T00:00:00Z");
 
 		const { stdout } = run(r, []);

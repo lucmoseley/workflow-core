@@ -51,7 +51,7 @@ const launch = {
 	reason: "soonest reset" as const,
 };
 
-const entry = (prompt: string, ts: number, jobId: string) => ({
+const buildEntry = (prompt: string, ts: number, jobId: string) => ({
 	ts: new Date(ts).toISOString(),
 	issues: [],
 	model: "opus",
@@ -60,8 +60,8 @@ const entry = (prompt: string, ts: number, jobId: string) => ({
 	jobId,
 });
 
-const seededIo = (
-	entries: ReturnType<typeof entry>[],
+const buildSeededIo = (
+	entries: ReturnType<typeof buildEntry>[],
 ): Parameters<typeof launchBatch>[1] => ({
 	dispatcher: "dispatch.sh",
 	env: {},
@@ -75,7 +75,7 @@ describe("an overflow member's launch record (#4147)", () => {
 	it("keeps its key, the one mark of its seat on a dir a plan seat shares", () => {
 		const r = launchBatch(
 			[{ ...launch, keyVar: "K2", reason: "overflow" as const }],
-			seededIo([entry(launch.prompt, NOW, "j1")]),
+			buildSeededIo([buildEntry(launch.prompt, NOW, "j1")]),
 		);
 		expect(r.launched[0]).toMatchObject({ jobId: "j1", keyVar: "K2" });
 	});
@@ -122,7 +122,7 @@ describe("the dispatcher call for one batch", () => {
 describe("a refused member's reason (#2500)", () => {
 	const reasonFor = (out: string) =>
 		launchBatch([launch], {
-			...seededIo([]),
+			...buildSeededIo([]),
 			run: () => ({ failed: null, out }),
 		}).refused.map((f) => f.reason);
 
@@ -145,7 +145,7 @@ describe("a refused member's reason (#2500)", () => {
 		expect(template).not.toBeNull();
 		const line = `  ${template?.[1]}0 — ${template?.[2]}: 1869 MB available`;
 		const r = launchBatch([launch], {
-			...seededIo([]),
+			...buildSeededIo([]),
 			run: () => ({
 				failed: null,
 				out: `REFUSED: ${launch.prompt} — not launching this member.\n${line}`,
@@ -156,13 +156,23 @@ describe("a refused member's reason (#2500)", () => {
 
 	it("counts a member held on the allowance, slots left, as tried (#5125)", () => {
 		const r = launchBatch([launch], {
-			...seededIo([]),
+			...buildSeededIo([]),
 			run: () => ({
 				failed: null,
 				out: `REFUSED: ${launch.prompt} — not launching this member.\n  slots              2 — HOLD: allowance breach`,
 			}),
 		});
 		expect(r.tried).toEqual([launch]);
+	});
+
+	it("carries the launcher's own line when it exited non-zero (#5918)", () => {
+		const said =
+			"Workspace not trusted. Run `claude` in /home/u/design-vault once and accept the trust prompt, then retry.";
+		expect(
+			reasonFor(
+				`opus  ${said}\n${memberRefused(launch.prompt)}\n  ${said}\n  (claude exited 1; not recorded as launched.)`,
+			),
+		).toEqual([said]);
 	});
 
 	it("keys on the dropped member line dispatch-sessions.js prints", () => {
@@ -215,7 +225,7 @@ done
 	});
 	afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-	const pick = (repo: string, n: number, onSeat = "/s") => ({
+	const buildPick = (repo: string, n: number, onSeat = "/s") => ({
 		root: path.join(dir, repo),
 		issues: [n],
 		prompt: `/implement ${n}`,
@@ -225,7 +235,7 @@ done
 	});
 
 	function settle(
-		launches: ReturnType<typeof pick>[],
+		launches: ReturnType<typeof buildPick>[],
 		plans: Record<string, string>,
 	) {
 		for (const l of launches) fs.mkdirSync(l.root, { recursive: true });
@@ -275,10 +285,18 @@ done
 	}
 
 	it("makes one call per repo, its members in pick order", () => {
-		const r = settle([pick("a", 1), pick("b", 2), pick("a", 3), pick("a", 4)], {
-			a: "launch,launch,launch",
-			b: "launch",
-		});
+		const r = settle(
+			[
+				buildPick("a", 1),
+				buildPick("b", 2),
+				buildPick("a", 3),
+				buildPick("a", 4),
+			],
+			{
+				a: "launch,launch,launch",
+				b: "launch",
+			},
+		);
 		expect(r.calls).toEqual([
 			"opus /implement 1 opus /implement 3 opus /implement 4",
 			"opus /implement 2",
@@ -292,7 +310,9 @@ done
 	});
 
 	it("stamps each member with its own ledger entry's time, not the call's start", () => {
-		const r = settle([pick("a", 1), pick("a", 2)], { a: "launch,launch" });
+		const r = settle([buildPick("a", 1), buildPick("a", 2)], {
+			a: "launch,launch",
+		});
 		const ledger = readRecentEntries(path.join(dir, "a"), 1).entries;
 		expect(r.launched.map((l) => l.launchedAt)).toEqual(
 			ledger.map((e) => Date.parse(e.ts)),
@@ -300,30 +320,41 @@ done
 	});
 
 	it("records every member launched before a non-zero exit", () => {
-		const r = settle([pick("a", 1), pick("a", 2), pick("a", 3)], {
-			a: "launch,die",
-		});
+		const r = settle(
+			[buildPick("a", 1), buildPick("a", 2), buildPick("a", 3)],
+			{
+				a: "launch,die",
+			},
+		);
 		expect(r.launched.map((l) => l.prompt)).toEqual(["/implement 1"]);
 	});
 
 	it("counts only the launched members as tried after a non-zero exit", () => {
-		const failed = settle([pick("a", 1), pick("a", 2), pick("a", 3)], {
-			a: "launch,die",
-		});
+		const failed = settle(
+			[buildPick("a", 1), buildPick("a", 2), buildPick("a", 3)],
+			{
+				a: "launch,die",
+			},
+		);
 		expect(failed.tried).toEqual(["/implement 1"]);
-		const passed = settle([pick("b", 4), pick("b", 5)], { b: "launch,drop" });
+		const passed = settle([buildPick("b", 4), buildPick("b", 5)], {
+			b: "launch,drop",
+		});
 		expect(passed.tried).toEqual(["/implement 4", "/implement 5"]);
 	});
 
 	it("never counts a member refused on admission's HOLD as tried (#5125)", () => {
-		const r = settle([pick("a", 1), pick("a", 2), pick("a", 3)], {
-			a: "launch,refuse,drop",
-		});
+		const r = settle(
+			[buildPick("a", 1), buildPick("a", 2), buildPick("a", 3)],
+			{
+				a: "launch,refuse,drop",
+			},
+		);
 		expect(r.tried).toEqual(["/implement 1", "/implement 3"]);
 	});
 
 	it("splits one repo's picks on two seats into a call per seat", () => {
-		const r = settle([pick("a", 1, "/s1"), pick("a", 2, "/s2")], {
+		const r = settle([buildPick("a", 1, "/s1"), buildPick("a", 2, "/s2")], {
 			a: "launch",
 		});
 		expect(r.calls).toEqual(["opus /implement 1", "opus /implement 2"]);
@@ -331,17 +362,23 @@ done
 	});
 
 	it("times the call out at 10 minutes plus 150 s per member", () => {
-		const r = settle([pick("a", 1), pick("a", 2), pick("b", 3)], {
-			a: "launch,launch",
-			b: "launch",
-		});
+		const r = settle(
+			[buildPick("a", 1), buildPick("a", 2), buildPick("b", 3)],
+			{
+				a: "launch,launch",
+				b: "launch",
+			},
+		);
 		expect(r.timeouts).toEqual([10 * MIN + 2 * 150_000, 10 * MIN + 150_000]);
 	});
 
 	it("skips a refused member and launches the rest of the batch", () => {
-		const r = settle([pick("a", 1), pick("a", 2), pick("a", 3)], {
-			a: "launch,refuse,launch",
-		});
+		const r = settle(
+			[buildPick("a", 1), buildPick("a", 2), buildPick("a", 3)],
+			{
+				a: "launch,refuse,launch",
+			},
+		);
 		expect(r.launched.map((l) => l.prompt)).toEqual([
 			"/implement 1",
 			"/implement 3",
@@ -350,7 +387,13 @@ done
 
 	it("gives each member it launched nothing for the dispatcher's reason line (#2500)", () => {
 		const r = settle(
-			[pick("a", 1), pick("a", 2), pick("a", 3), pick("b", 4), pick("b", 5)],
+			[
+				buildPick("a", 1),
+				buildPick("a", 2),
+				buildPick("a", 3),
+				buildPick("b", 4),
+				buildPick("b", 5),
+			],
 			{ a: "refuse,drop,launch", b: "launch,die" },
 		);
 		expect(r.refused).toEqual([
@@ -364,12 +407,14 @@ done
 	});
 
 	it("never gives a member another member's admission refusal after a failed call", () => {
-		const died = settle([pick("a", 1), pick("a", 2)], { a: "refuse,die" });
+		const died = settle([buildPick("a", 1), buildPick("a", 2)], {
+			a: "refuse,die",
+		});
 		expect(died.refused.map(([, why]) => why)).toEqual([
 			"slots 0 — HOLD: 1840 MB available",
 			"dispatcher exit 5",
 		]);
-		const timedOut = settle([pick("b", 3), pick("b", 4)], {
+		const timedOut = settle([buildPick("b", 3), buildPick("b", 4)], {
 			b: "refuse,timeout",
 		});
 		expect(timedOut.refused[1]).toEqual([
@@ -381,7 +426,7 @@ done
 
 describe("launchBatch's records", () => {
 	it("carries a gate judgement's flag into its record and sets none on a ranking launch (#3092)", () => {
-		const member = (n: number, prompt: string, over = {}) => ({
+		const buildMember = (n: number, prompt: string, over = {}) => ({
 			root: "/home/u/wfc",
 			issues: [n],
 			prompt,
@@ -391,12 +436,12 @@ describe("launchBatch's records", () => {
 			...over,
 		});
 		const batch = [
-			member(2906, "/triage 2906 — judge", { gate: true as const }),
-			member(7, "/implement 7"),
+			buildMember(2906, "/triage 2906 — judge", { gate: true as const }),
+			buildMember(7, "/implement 7"),
 		];
 		const r = launchBatch(
 			batch,
-			seededIo(batch.map((l, i) => entry(l.prompt, NOW, `job${i}`))),
+			buildSeededIo(batch.map((l, i) => buildEntry(l.prompt, NOW, `job${i}`))),
 		);
 		expect(r.launched.map((l) => l.gate)).toEqual([true, undefined]);
 		expect(r.launched[1]).not.toHaveProperty("gate");
@@ -405,7 +450,10 @@ describe("launchBatch's records", () => {
 	it("takes a ledger entry as a launch only from the injected clock's reading on", () => {
 		const member = { ...launch, root: "/home/u/wfc", prompt: "/implement 7" };
 		const at = (ts: number) =>
-			launchBatch([member], seededIo([entry(member.prompt, ts, "job0")]));
+			launchBatch(
+				[member],
+				buildSeededIo([buildEntry(member.prompt, ts, "job0")]),
+			);
 		expect(at(NOW - 1000).launched.map((l) => l.launchedAt)).toEqual([
 			NOW - 1000,
 		]);
@@ -425,7 +473,7 @@ describe("a parked member resumed in place or launched afresh (#3621)", () => {
 		sessionId: "s-1",
 		cwd: "/home/u/design-vault",
 	};
-	const member = (n: number, over: Partial<Launch> = {}): Launch => ({
+	const buildMember = (n: number, over: Partial<Launch> = {}): Launch => ({
 		...launch,
 		issues: [n],
 		prompt: `/implement ${n}`,
@@ -435,7 +483,7 @@ describe("a parked member resumed in place or launched afresh (#3621)", () => {
 		batch: Launch[],
 		resume: Io["resume"],
 		written = true,
-		admit: Io["admitResume"] = () => null,
+		{ admitResume = () => null }: Partial<Pick<Io, "admitResume">> = {},
 	) {
 		const lines: string[] = [];
 		const fresh: Launch[][] = [];
@@ -448,7 +496,7 @@ describe("a parked member resumed in place or launched afresh (#3621)", () => {
 				actsReadAfter.push(resumed.length);
 				return { file: 1 };
 			},
-			admitResume: admit,
+			admitResume,
 			stagger: () => staggers.push(resumed.length),
 			resume: (l, t) => {
 				resumed.push(t);
@@ -475,7 +523,7 @@ describe("a parked member resumed in place or launched afresh (#3621)", () => {
 		});
 		return { out, lines, fresh, resumed, recorded, staggers, actsReadAfter };
 	}
-	const ok: Io["resume"] = () => ({
+	const fakeResume: Io["resume"] = () => ({
 		failed: null,
 		jobId: "j-9",
 		sessionId: "s-2",
@@ -484,20 +532,22 @@ describe("a parked member resumed in place or launched afresh (#3621)", () => {
 
 	it("re-reads admission in the resumed member's own checkout (#4962)", () => {
 		const readIn: string[] = [];
-		const parked = member(1, {
+		const parked = buildMember(1, {
 			root: "/other-repo",
 			parkedRoute: { resume: target },
 		});
-		run([parked], ok, true, (root) => {
-			readIn.push(root);
-			return null;
+		run([parked], fakeResume, true, {
+			admitResume: (root) => {
+				readIn.push(root);
+				return null;
+			},
 		});
 		expect(readIn).toEqual(["/other-repo"]);
 	});
 
 	it("notes the acts read before the resume, and on a copy the session it resumed (#3942, #4101)", () => {
-		const parked = member(1, { parkedRoute: { resume: target } });
-		const woken = run([parked], ok);
+		const parked = buildMember(1, { parkedRoute: { resume: target } });
+		const woken = run([parked], fakeResume);
 		expect(woken.actsReadAfter).toEqual([0]);
 		expect(woken.out.launched[0].actsBefore).toEqual({ file: 1 });
 		const copied = run([parked], () => ({
@@ -515,7 +565,7 @@ describe("a parked member resumed in place or launched afresh (#3621)", () => {
 	});
 
 	it("carries a copy's original that would not retire onto the parked launch (#4646)", () => {
-		const parked = member(1, { parkedRoute: { resume: target } });
+		const parked = buildMember(1, { parkedRoute: { resume: target } });
 		const unretired = {
 			seat: target.seat,
 			sessionId: target.sessionId,
@@ -535,10 +585,13 @@ describe("a parked member resumed in place or launched afresh (#3621)", () => {
 	});
 
 	it("resumes a member routed to its parker on the parker's seat, the rest through one dispatcher call", () => {
-		const parked = member(1, { parkedRoute: { resume: target } });
-		const { out, lines, fresh, resumed } = run([parked, member(2)], ok);
+		const parked = buildMember(1, { parkedRoute: { resume: target } });
+		const { out, lines, fresh, resumed } = run(
+			[parked, buildMember(2)],
+			fakeResume,
+		);
 		expect(resumed).toEqual([target]);
-		expect(fresh).toEqual([[member(2)]]);
+		expect(fresh).toEqual([[buildMember(2)]]);
 		expect(out.launched[0]).toEqual({
 			root: launch.root,
 			issues: [1],
@@ -559,8 +612,8 @@ describe("a parked member resumed in place or launched afresh (#3621)", () => {
 
 	it("records a member its route carried off its parking seat on the seat it went to (#5293)", () => {
 		const moved = { ...target, seat: "/home/u/.claude3", from: target.seat };
-		const parked = member(1, { parkedRoute: { resume: moved } });
-		const { out, resumed } = run([parked], ok);
+		const parked = buildMember(1, { parkedRoute: { resume: moved } });
+		const { out, resumed } = run([parked], fakeResume);
 		expect(resumed).toEqual([moved]);
 		expect(out.launched[0]).toMatchObject({
 			seat: "/home/u/.claude3",
@@ -570,13 +623,13 @@ describe("a parked member resumed in place or launched afresh (#3621)", () => {
 
 	it("refuses a resume the re-read refuses and all behind it, resuming and dispatching nothing past it (#3872)", () => {
 		const parked = (n: number) =>
-			member(n, { parkedRoute: { resume: target } });
+			buildMember(n, { parkedRoute: { resume: target } });
 		let reads = 0;
 		const { out, fresh, resumed, staggers } = run(
-			[parked(1), parked(2), member(3)],
-			ok,
+			[parked(1), parked(2), buildMember(3)],
+			fakeResume,
 			true,
-			() => (reads++ === 0 ? null : "no free slot"),
+			{ admitResume: () => (reads++ === 0 ? null : "no free slot") },
 		);
 		expect(reads).toBe(2);
 		expect(resumed).toHaveLength(1);
@@ -584,22 +637,24 @@ describe("a parked member resumed in place or launched afresh (#3621)", () => {
 		expect(fresh).toEqual([]);
 		expect(out.refused).toEqual([
 			{ launch: parked(2), reason: "no free slot" },
-			{ launch: member(3), reason: "no free slot" },
+			{ launch: buildMember(3), reason: "no free slot" },
 		]);
 	});
 
 	it("asks no re-read for a member routed afresh, which the dispatcher re-reads itself (#3872)", () => {
-		const afresh = member(1, { parkedRoute: { afresh: "no marker" } });
-		const { out, fresh } = run([afresh], ok, true, () => {
-			throw new Error("re-read asked");
+		const afresh = buildMember(1, { parkedRoute: { afresh: "no marker" } });
+		const { out, fresh } = run([afresh], fakeResume, true, {
+			admitResume: () => {
+				throw new Error("re-read asked");
+			},
 		});
 		expect(fresh).toEqual([[afresh]]);
 		expect(out.refused).toEqual([]);
 	});
 
 	it("writes each resume to the dispatch ledger as a launch of its issues, and logs a write that failed (#3704)", () => {
-		const parked = member(1, { parkedRoute: { resume: target } });
-		const { recorded } = run([parked, member(2)], ok);
+		const parked = buildMember(1, { parkedRoute: { resume: target } });
+		const { recorded } = run([parked, buildMember(2)], fakeResume);
 		expect(recorded).toEqual([
 			{
 				issues: [1],
@@ -610,7 +665,7 @@ describe("a parked member resumed in place or launched afresh (#3621)", () => {
 				launchedAt: NOW,
 			},
 		]);
-		const { out, lines } = run([parked], ok, false);
+		const { out, lines } = run([parked], fakeResume, false);
 		expect(out.launched.map((l) => l.jobId)).toEqual(["j-9"]);
 		expect(lines).toContain(
 			"resume of design-vault /implement 1 not written to the dispatch ledger: the idle alarm dates it from its last launch",
@@ -618,7 +673,7 @@ describe("a parked member resumed in place or launched afresh (#3621)", () => {
 	});
 
 	it("makes no dispatcher call where every member resumed, and records no session a copy left unread", () => {
-		const parked = member(1, { parkedRoute: { resume: target } });
+		const parked = buildMember(1, { parkedRoute: { resume: target } });
 		const { out, fresh } = run([parked], () => ({
 			failed: null,
 			jobId: "j-9",
@@ -641,16 +696,16 @@ describe("a parked member resumed in place or launched afresh (#3621)", () => {
 		};
 		const { launched } = launchBatch(
 			[parked],
-			seededIo([entry(launch.prompt, NOW, "j-1")]),
+			buildSeededIo([buildEntry(launch.prompt, NOW, "j-1")]),
 		);
 		expect(launched[0]).toMatchObject({ limitParks: 1 });
 	});
 
 	it("carries a parked member's limit-cap parks on to its resume's record (#3804)", () => {
-		const parked = member(1, {
+		const parked = buildMember(1, {
 			parkedRoute: { resume: target, limitParks: 1 },
 		});
-		const { out } = run([parked], ok);
+		const { out } = run([parked], fakeResume);
 		expect(out.launched[0]).toMatchObject({ jobId: "j-9", limitParks: 1 });
 	});
 
@@ -658,13 +713,13 @@ describe("a parked member resumed in place or launched afresh (#3621)", () => {
 		const resumedOn = (parkCause: string | undefined) =>
 			run(
 				[
-					member(1, {
+					buildMember(1, {
 						parkedRoute: {
 							resume: { ...target, ...(parkCause ? { parkCause } : {}) },
 						},
 					}),
 				],
-				ok,
+				fakeResume,
 			).out.launched[0];
 		for (const cause of ["API_ERROR", "LIMIT"])
 			expect(resumedOn(cause)).toMatchObject({ nothingToRepeat: true });
@@ -673,10 +728,10 @@ describe("a parked member resumed in place or launched afresh (#3621)", () => {
 	});
 
 	it("launches afresh, logged with why, a member routed afresh or whose resume failed", () => {
-		const routed = member(1, {
+		const routed = buildMember(1, {
 			parkedRoute: { afresh: "its session s-1's marker names no job" },
 		});
-		const failing = member(2, { parkedRoute: { resume: target } });
+		const failing = buildMember(2, { parkedRoute: { resume: target } });
 		const { out, lines, fresh, resumed } = run([routed, failing], () => ({
 			failed: "exit 1",
 		}));
@@ -698,17 +753,17 @@ describe("the members of a batch a kill cut off (#4180)", () => {
 		sessionId: "s-1",
 		cwd: "/home/u/design-vault",
 	};
-	const member = (n: number, over: Partial<Launch> = {}): Launch => ({
+	const buildMember = (n: number, over: Partial<Launch> = {}): Launch => ({
 		...launch,
 		issues: [n],
 		prompt: `/implement ${n}`,
 		...over,
 	});
-	const parked = member(1, { parkedRoute: { resume: target } });
+	const parked = buildMember(1, { parkedRoute: { resume: target } });
 	function adopt(
 		batch: Launch[],
 		{
-			entries = [] as ReturnType<typeof entry>[],
+			entries = [] as ReturnType<typeof buildEntry>[],
 			found = null as ReturnType<Io["adoptResumed"]>,
 		} = {},
 	) {
@@ -736,10 +791,10 @@ describe("the members of a batch a kill cut off (#4180)", () => {
 	}
 
 	it("tracks a member the ledger shows launched since, stamped with its entry, and drops one it does not", () => {
-		const { launched, looked } = adopt([member(2), member(3)], {
+		const { launched, looked } = adopt([buildMember(2), buildMember(3)], {
 			entries: [
-				entry("/implement 2", NOW + 5000, "j2"),
-				entry("/implement 3", NOW - 10 * MIN, "old"),
+				buildEntry("/implement 2", NOW + 5000, "j2"),
+				buildEntry("/implement 3", NOW - 10 * MIN, "old"),
 			],
 		});
 		expect(launched).toEqual([
@@ -790,7 +845,7 @@ describe("the members of a batch a kill cut off (#4180)", () => {
 
 	it("writes no second ledger row for a parked resume the ledger already holds", () => {
 		const { launched, recorded } = adopt([parked], {
-			entries: [entry("/implement 1", NOW + 3000, "j-9")],
+			entries: [buildEntry("/implement 1", NOW + 3000, "j-9")],
 			found: { failed: null, jobId: "j-9", sessionId: "s-1", copy: false },
 		});
 		expect(recorded).toEqual([]);
@@ -799,7 +854,7 @@ describe("the members of a batch a kill cut off (#4180)", () => {
 
 	it("looks in the ledger for a parked member whose resume started nothing, as it then launched afresh", () => {
 		const { launched } = adopt([parked], {
-			entries: [entry("/implement 1", NOW + 4000, "fresh")],
+			entries: [buildEntry("/implement 1", NOW + 4000, "fresh")],
 		});
 		expect(launched[0]).toMatchObject({ jobId: "fresh", seat: launch.seat });
 	});

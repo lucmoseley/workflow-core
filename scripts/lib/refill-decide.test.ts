@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { row } from "./refill-loop-fixture";
+import { buildRow } from "./refill-loop-fixture";
 
 const {
 	FULL,
@@ -10,17 +10,31 @@ const {
 	pickMoveSeat,
 	readParkers,
 	isFrontierDependent,
+	isUntrustedSkip,
 } = require("./refill-decide.js");
 
 const buildIdle = (reason: string, detail = "") => ({ reason, detail });
 const { mergeFrontiers } = require("./frontier-order.js");
-const { buildVerifyPrompt } = require("./unclosed-launch.js");
+const { buildRowPrompt } = require("./unclosed-launch.js");
+
+const verifyPrompt1 = buildRowPrompt(
+	{ root: "wfc", number: 1, takes: ["implement"] },
+	[
+		{
+			root: "wfc",
+			issues: [1],
+			prompt: "/implement 1",
+			finishedAt: 1,
+			acts: { commit: 1 },
+		},
+	],
+);
 
 const NOW = Date.parse("2026-10-18T12:00:00Z");
 const HOUR = 60 * 60 * 1000;
 const LIMIT_PARK_CAP = 2;
 
-const seat = (
+const buildSeat = (
 	name: string,
 	week: number | null,
 	session: number | null,
@@ -38,7 +52,7 @@ const seat = (
 	fits,
 });
 
-const finished = (number: number, over: Record<string, unknown> = {}) => ({
+const buildFinished = (number: number, over: Record<string, unknown> = {}) => ({
 	root: "wfc",
 	issues: [number],
 	launchedAt: NOW - 3 * HOUR,
@@ -53,11 +67,11 @@ const tick = (over: Record<string, unknown> = {}) =>
 		mode: "away",
 		runFrom: NOW - 4 * HOUR,
 		stopRequested: false,
-		frontier: [row("wfc", 1), row("wfc", 2), row("wfc", 3)],
+		frontier: [buildRow("wfc", 1), buildRow("wfc", 2), buildRow("wfc", 3)],
 		retroBundles: [],
 		running: [],
 		freeSlots: 2,
-		seats: [seat("~/.claude3", 40, 20), seat("~/.claude2", 10, 10)],
+		seats: [buildSeat("~/.claude3", 40, 20), buildSeat("~/.claude2", 10, 10)],
 		history: [],
 		lastActAt: {},
 		...over,
@@ -67,7 +81,7 @@ const launched = (d: { launches?: { root: string; issues: number[] }[] }) =>
 	(d.launches ?? []).map((l) => `${l.root}#${l.issues.join("+")}`);
 
 describe("a repo hold (#3860)", () => {
-	const frontier = [row("wfc", 1), row("other", 2)];
+	const frontier = [buildRow("wfc", 1), buildRow("other", 2)];
 	const withheld = {
 		root: "wfc",
 		number: 1,
@@ -106,7 +120,7 @@ describe("a repo hold (#3860)", () => {
 
 	it("idles on the probe hold, naming its checkout, issue and age, where it alone skipped every row (#4736)", () => {
 		const d = tick({
-			frontier: [row("/r/wfc", 1)],
+			frontier: [buildRow("/r/wfc", 1)],
 			holds: [
 				{ root: "/r/wfc", kind: "probe", issue: null, raisedAt: null },
 				{
@@ -125,7 +139,7 @@ describe("a repo hold (#3860)", () => {
 
 	it("names a probe not yet stored as raised this tick, its issue unfiled", () => {
 		const d = tick({
-			frontier: [row("/r/wfc", 1)],
+			frontier: [buildRow("/r/wfc", 1)],
 			holds: [{ root: "/r/wfc", kind: "probe", issue: null, raisedAt: null }],
 		});
 
@@ -198,9 +212,9 @@ describe("decideTick's stops and pauses (#2007, #3859)", () => {
 		});
 
 		it("comes ahead of the allowance wait", () => {
-			expect(tick({ paused, seats: [seat("~/.claude3", FULL, 20)] })).toEqual(
-				idle,
-			);
+			expect(
+				tick({ paused, seats: [buildSeat("~/.claude3", FULL, 20)] }),
+			).toEqual(idle);
 		});
 	});
 
@@ -209,7 +223,9 @@ describe("decideTick's stops and pauses (#2007, #3859)", () => {
 	});
 
 	it("launches into a checkout whose last three launches finished with no act (#5767)", () => {
-		const d = tick({ history: [finished(7), finished(8), finished(9)] });
+		const d = tick({
+			history: [buildFinished(7), buildFinished(8), buildFinished(9)],
+		});
 		expect(launched(d)).toEqual(["wfc#1", "wfc#2"]);
 	});
 
@@ -217,13 +233,13 @@ describe("decideTick's stops and pauses (#2007, #3859)", () => {
 		const earliest = NOW + 1000;
 		const d = tick({
 			seats: [
-				{ ...seat("a", 100, 10), weekResets: NOW + 5000 },
+				{ ...buildSeat("a", 100, 10), weekResets: NOW + 5000 },
 				{
-					...seat("b", null, null, null),
+					...buildSeat("b", null, null, null),
 					weekFull: true,
 					weekResets: earliest,
 				},
-				{ ...seat("c", 100, 10), weekResets: null },
+				{ ...buildSeat("c", 100, 10), weekResets: null },
 			],
 		});
 		expect(d).not.toHaveProperty("stop");
@@ -241,31 +257,31 @@ describe("decideTick's stops and pauses (#2007, #3859)", () => {
 	});
 
 	it("waits on the allowance with the reset unread where no seat's will parse", () => {
-		expect(tick({ seats: [seat("a", 100, 10)] })).toMatchObject({
+		expect(tick({ seats: [buildSeat("a", 100, 10)] })).toMatchObject({
 			planWait: { resets: null },
 			idle: buildIdle("a plan resets", ", its time unread"),
 		});
 	});
 
 	it("waits on the allowance ahead of a full house of slots, launching nothing", () => {
-		expect(tick({ seats: [seat("a", 100, 10)], freeSlots: 0 })).toHaveProperty(
-			"planWait.resets",
-			null,
-		);
+		expect(
+			tick({ seats: [buildSeat("a", 100, 10)], freeSlots: 0 }),
+		).toHaveProperty("planWait.resets", null);
 	});
 
 	it("launches on the first tick a bar has reset", () => {
 		expect(
-			tick({ seats: [seat("a", 10, 10)], frontier: [row("/r", 1)] }).launches,
+			tick({ seats: [buildSeat("a", 10, 10)], frontier: [buildRow("/r", 1)] })
+				.launches,
 		).toHaveLength(1);
 	});
 
 	it("waits through a 5-hour cap, naming the seat and its reset, and never stops (#2606)", () => {
 		const d = tick({
 			seats: [
-				seat("a", 100, 10),
+				buildSeat("a", 100, 10),
 				{
-					...seat("b", 50, 100, null),
+					...buildSeat("b", 50, 100, null),
 					sessionResets: "2026-10-18T14:00:00Z",
 				},
 			],
@@ -281,14 +297,14 @@ describe("decideTick's stops and pauses (#2007, #3859)", () => {
 	});
 
 	it("names a 5-hour wait beside the seat with room that holds the tick", () => {
-		const five = { ...seat("a", 40, 100, null), sessionResets: "3pm" };
-		expect(tick({ seats: [five, seat("b", 98, 5, 0)] })).toMatchObject({
+		const five = { ...buildSeat("a", 40, 100, null), sessionResets: "3pm" };
+		expect(tick({ seats: [five, buildSeat("b", 98, 5, 0)] })).toMatchObject({
 			idle: buildIdle(
 				"no plan has room right now",
 				"; the 5-hour bar is full on a until its 5-hour reset 3pm",
 			),
 		});
-		expect(tick({ seats: [five, seat("b", 98, 5, null)] })).toMatchObject({
+		expect(tick({ seats: [five, buildSeat("b", 98, 5, null)] })).toMatchObject({
 			idle: buildIdle(
 				"no plan has room right now",
 				"; the 5-hour bar is full on a until its 5-hour reset 3pm",
@@ -299,8 +315,8 @@ describe("decideTick's stops and pauses (#2007, #3859)", () => {
 	it("names every seat waiting on its 5-hour bar, an unread reset as unread", () => {
 		const d = tick({
 			seats: [
-				{ ...seat("a", 40, 100, null), sessionResets: "3pm" },
-				seat("b", 50, 100),
+				{ ...buildSeat("a", 40, 100, null), sessionResets: "3pm" },
+				buildSeat("b", 50, 100),
 			],
 		});
 		expect(d).toMatchObject({
@@ -312,7 +328,9 @@ describe("decideTick's stops and pauses (#2007, #3859)", () => {
 	});
 
 	it("waits without stopping when a seat with room has no fresh reading", () => {
-		const d = tick({ seats: [seat("a", 100, 10), seat("b", null, 5)] });
+		const d = tick({
+			seats: [buildSeat("a", 100, 10), buildSeat("b", null, 5)],
+		});
 		expect(d).not.toHaveProperty("stop");
 		expect(d).toMatchObject({
 			launches: [],
@@ -321,7 +339,9 @@ describe("decideTick's stops and pauses (#2007, #3859)", () => {
 	});
 
 	it("waits without stopping when a seat with room has no sized cap", () => {
-		const d = tick({ seats: [seat("a", 100, 10), seat("b", 98, 5, null)] });
+		const d = tick({
+			seats: [buildSeat("a", 100, 10), buildSeat("b", 98, 5, null)],
+		});
 		expect(d).not.toHaveProperty("stop");
 		expect(d).toMatchObject({
 			launches: [],
@@ -331,8 +351,8 @@ describe("decideTick's stops and pauses (#2007, #3859)", () => {
 });
 
 describe("decideTick on overflow seats (#2611)", () => {
-	const full = (name: string) => seat(name, 100, 10, null);
-	const overflow = (
+	const full = (name: string) => buildSeat(name, 100, 10, null);
+	const buildOverflow = (
 		name: string,
 		fits: number | null,
 		spentUntil: string | null = null,
@@ -348,7 +368,7 @@ describe("decideTick on overflow seats (#2611)", () => {
 	it("launches on an overflow seat only once every plan seat is weekly-full, on Opus", () => {
 		const d = tick({
 			seats: [full("a"), full("b")],
-			overflow: [overflow("x", 5)],
+			overflow: [buildOverflow("x", 5)],
 		});
 		expect(seats(d)).toEqual(["x", "x"]);
 		expect(d.launches.map((l: { model: string }) => l.model)).toEqual([
@@ -359,8 +379,11 @@ describe("decideTick on overflow seats (#2611)", () => {
 	});
 
 	it("never overflows while a plan seat is not weekly-full, naming it", () => {
-		const five = { ...seat("b", 50, 100, null), sessionResets: "3pm" };
-		const d = tick({ seats: [full("a"), five], overflow: [overflow("x", 5)] });
+		const five = { ...buildSeat("b", 50, 100, null), sessionResets: "3pm" };
+		const d = tick({
+			seats: [full("a"), five],
+			overflow: [buildOverflow("x", 5)],
+		});
 		expect(d).not.toHaveProperty("stop");
 		expect(d).toMatchObject({
 			launches: [],
@@ -372,20 +395,48 @@ describe("decideTick on overflow seats (#2611)", () => {
 		expect(
 			seats(
 				tick({
-					seats: [full("a"), seat("b", 10, 10)],
-					overflow: [overflow("x", 5)],
+					seats: [full("a"), buildSeat("b", 10, 10)],
+					overflow: [buildOverflow("x", 5)],
 				}),
 			),
 		).toEqual(["b", "b"]);
+	});
+
+	it("launches nothing on a logged-out seat, naming it, and keeps overflow shut (#5940)", () => {
+		const out = {
+			...buildSeat("b", 10, 10),
+			loggedOut: true as const,
+			fits: 0,
+		};
+		const d = tick({
+			seats: [full("a"), out],
+			overflow: [buildOverflow("x", 5)],
+		});
+		expect(d).toMatchObject({
+			launches: [],
+			idle: buildIdle(
+				"no plan has room right now",
+				"; logged out: b; no overflow launch: b (logged out) not weekly-full",
+			),
+		});
+	});
+
+	it("overflows past a logged-out seat whose last reading is still weekly-full (#5940)", () => {
+		const out = { ...full("b"), loggedOut: true as const, fits: 0 };
+		expect(
+			seats(
+				tick({ seats: [full("a"), out], overflow: [buildOverflow("x", 5)] }),
+			),
+		).toEqual(["x", "x"]);
 	});
 
 	it("takes the first overflow seat in failover order whose budget fits a launch", () => {
 		const d = tick({
 			seats: [full("a")],
 			overflow: [
-				overflow("x", 0, "2026-11-20"),
-				overflow("y", 3),
-				overflow("z", 9),
+				buildOverflow("x", 0, "2026-11-20"),
+				buildOverflow("y", 3),
+				buildOverflow("z", 9),
 			],
 		});
 		expect(seats(d)).toEqual(["y", "y"]);
@@ -395,7 +446,7 @@ describe("decideTick on overflow seats (#2611)", () => {
 		const d = tick({
 			freeSlots: 3,
 			seats: [full("a")],
-			overflow: [overflow("x", 1)],
+			overflow: [buildOverflow("x", 1)],
 		});
 		expect(launched(d)).toEqual(["wfc#1"]);
 	});
@@ -404,9 +455,9 @@ describe("decideTick on overflow seats (#2611)", () => {
 		const d = tick({
 			seats: [full("a")],
 			overflow: [
-				overflow("x", 0),
-				overflow("y", null),
-				overflow("z", 0, "2026-10-28"),
+				buildOverflow("x", 0),
+				buildOverflow("y", null),
+				buildOverflow("z", 0, "2026-10-28"),
 			],
 		});
 		expect(d).not.toHaveProperty("stop");
@@ -424,8 +475,8 @@ describe("decideTick on overflow seats (#2611)", () => {
 			tick({
 				seats: [full("a"), full("b")],
 				overflow: [
-					overflow("x", 0, "2026-11-20"),
-					overflow("y", 0, "2026-10-28"),
+					buildOverflow("x", 0, "2026-11-20"),
+					buildOverflow("y", 0, "2026-10-28"),
 				],
 			}),
 		).toMatchObject({
@@ -436,7 +487,7 @@ describe("decideTick on overflow seats (#2611)", () => {
 	});
 
 	it("decides as before with no overflow seat declared", () => {
-		for (const plan of [[full("a")], [full("a"), seat("b", 10, 10)]])
+		for (const plan of [[full("a")], [full("a"), buildSeat("b", 10, 10)]])
 			expect(tick({ seats: plan, overflow: [] })).toEqual(
 				tick({ seats: plan }),
 			);
@@ -445,8 +496,12 @@ describe("decideTick on overflow seats (#2611)", () => {
 
 describe("pickMoveSeat (#3735)", () => {
 	const Blocked = NOW - 10 * 60 * 1000;
-	const own = (week: number | null, session: number | null, over = {}) => ({
-		...seat("own", week, session),
+	const buildOwn = (
+		week: number | null,
+		session: number | null,
+		over = {},
+	) => ({
+		...buildSeat("own", week, session),
 		readAt: NOW,
 		...over,
 	});
@@ -465,21 +520,21 @@ describe("pickMoveSeat (#3735)", () => {
 	const api = { seat: "api", fits: 2, spentUntil: null, why: null };
 
 	it("never returns the blocked seat while its limit holds", () => {
-		expect(pick([own(50, FULL, { fits: null })]).seat).toBeNull();
-		expect(pick([own(FULL, 10, { fits: null })]).seat).toBeNull();
-		expect(pick([own(95, 95, { fits: 0 })]).seat).toBeNull();
-		expect(pick([own(null, null, { fits: null })]).seat).toBeNull();
+		expect(pick([buildOwn(50, FULL, { fits: null })]).seat).toBeNull();
+		expect(pick([buildOwn(FULL, 10, { fits: null })]).seat).toBeNull();
+		expect(pick([buildOwn(95, 95, { fits: 0 })]).seat).toBeNull();
+		expect(pick([buildOwn(null, null, { fits: null })]).seat).toBeNull();
 	});
 
 	it("follows the launch order: last typed, then soonest weekly reset (#3734)", () => {
-		const blocked = own(FULL, 10, { fits: null });
+		const blocked = buildOwn(FULL, 10, { fits: null });
 		const later = {
-			...seat("later", 10, 10),
+			...buildSeat("later", 10, 10),
 			weekResets: NOW + 2 * HOUR,
 			fits: 1,
 		};
 		const sooner = {
-			...seat("sooner", 10, 10),
+			...buildSeat("sooner", 10, 10),
 			weekResets: NOW + HOUR,
 			fits: 1,
 		};
@@ -496,32 +551,34 @@ describe("pickMoveSeat (#3735)", () => {
 
 	it("passes over a seat a limit moved it off until a reading since that block (#3734)", () => {
 		const left = [{ seat: "gone", since: Blocked }];
-		const blocked = own(FULL, 10, { fits: null });
-		const gone = (readAt: number) => ({
-			...seat("gone", 10, 10),
+		const blocked = buildOwn(FULL, 10, { fits: null });
+		const buildGone = (readAt: number) => ({
+			...buildSeat("gone", 10, 10),
 			readAt,
 			fits: 1,
 		});
-		expect(pick([blocked, gone(Blocked - 1)], null, { left }).seat).toBeNull();
-		expect(pick([blocked, gone(NOW)], null, { left }).seat).toBe("gone");
+		expect(
+			pick([blocked, buildGone(Blocked - 1)], null, { left }).seat,
+		).toBeNull();
+		expect(pick([blocked, buildGone(NOW)], null, { left }).seat).toBe("gone");
 	});
 
 	it("passes over a reading older than the block, however low it reads", () => {
-		expect(pick([own(50, 50, { readAt: Blocked })]).seat).toBeNull();
-		expect(pick([own(50, 50, { readAt: Blocked - 1 })]).seat).toBeNull();
+		expect(pick([buildOwn(50, 50, { readAt: Blocked })]).seat).toBeNull();
+		expect(pick([buildOwn(50, 50, { readAt: Blocked - 1 })]).seat).toBeNull();
 	});
 
 	it("returns it once a reading since the block shows it under the cut", () => {
-		expect(pick([own(50, 50)]).seat).toBe("own");
+		expect(pick([buildOwn(50, 50)]).seat).toBe("own");
 	});
 
 	it("walks a launch's order: the typed seat, then the soonest reset", () => {
-		const other = seat("other", 10, 10);
-		expect(pick([own(50, 50), other], "other").seat).toBe("other");
-		expect(pick([own(50, 50), other], "own").seat).toBe("own");
+		const other = buildSeat("other", 10, 10);
+		expect(pick([buildOwn(50, 50), other], "other").seat).toBe("other");
+		expect(pick([buildOwn(50, 50), other], "own").seat).toBe("own");
 		expect(
 			pick([
-				{ ...own(50, 50), weekResets: NOW + 2 * HOUR },
+				{ ...buildOwn(50, 50), weekResets: NOW + 2 * HOUR },
 				{ ...other, weekResets: NOW + HOUR },
 			]).seat,
 		).toBe("other");
@@ -529,20 +586,20 @@ describe("pickMoveSeat (#3735)", () => {
 
 	it("takes overflow only once every plan seat is weekly-full", () => {
 		const overflow = { overflow: [api] };
-		const fiveHourOwn = own(50, FULL, { fits: null });
-		const weeklyOther = seat("other", FULL, 10, null);
+		const fiveHourOwn = buildOwn(50, FULL, { fits: null });
+		const weeklyOther = buildSeat("other", FULL, 10, null);
 		expect(pick([fiveHourOwn, weeklyOther], null, overflow).seat).toBeNull();
-		const weeklyOwn = own(FULL, 10, { fits: null });
+		const weeklyOwn = buildOwn(FULL, 10, { fits: null });
 		expect(pick([weeklyOwn, weeklyOther], null, overflow).seat).toBe("api");
 	});
 
 	it("holds a weekly block while another plan seat is full on its 5-hour bar alone, or the key fits none (#3736)", () => {
-		const weeklyOwn = own(FULL, 10, { fits: null });
-		const fiveHourOther = seat("other", 50, FULL, null);
+		const weeklyOwn = buildOwn(FULL, 10, { fits: null });
+		const fiveHourOther = buildSeat("other", 50, FULL, null);
 		expect(
 			pick([weeklyOwn, fiveHourOther], null, { overflow: [api] }).seat,
 		).toBeNull();
-		const weeklyOther = seat("other", FULL, 10, null);
+		const weeklyOther = buildSeat("other", FULL, 10, null);
 		expect(
 			pick([weeklyOwn, weeklyOther], null, {
 				overflow: [{ ...api, fits: 0 }],
@@ -551,7 +608,7 @@ describe("pickMoveSeat (#3735)", () => {
 	});
 
 	it("returns the key of the overflow seat it picks, on a dir a plan seat shares (#3736)", () => {
-		const weeklyOwn = own(FULL, 10, { fits: null });
+		const weeklyOwn = buildOwn(FULL, 10, { fits: null });
 		const onOwnDir = { ...api, seat: "own", keyVar: "K" };
 		expect(pick([weeklyOwn], null, { overflow: [onOwnDir] })).toMatchObject({
 			seat: "own",
@@ -563,8 +620,8 @@ describe("pickMoveSeat (#3735)", () => {
 
 describe("decideTick with a limit-held launch (#3735)", () => {
 	const spent = {
-		seats: [seat("a", FULL, 10, null)],
-		frontier: [row("/r", 1)],
+		seats: [buildSeat("a", FULL, 10, null)],
+		frontier: [buildRow("/r", 1)],
 	};
 
 	it("keeps a run on spent seats alive, so the loop can resume it", () => {
@@ -610,31 +667,40 @@ describe("decideTick with a limit-held launch (#3735)", () => {
 describe("decideTick seats", () => {
 	it("launches on the first seat with both bars under 100%, in failover order", () => {
 		const d = tick({
-			seats: [seat("a", 100, 10), seat("b", 10, 100), seat("c", 99, 89)],
+			seats: [
+				buildSeat("a", 100, 10),
+				buildSeat("b", 10, 100),
+				buildSeat("c", 99, 89),
+			],
 		});
 		expect(d.launches.map((l: { seat: string }) => l.seat)).toEqual(["c", "c"]);
 	});
 
 	it("holds a seat at 98% of the week pickable (#2278)", () => {
-		const d = tick({ seats: [seat("a", 98, 10)] });
+		const d = tick({ seats: [buildSeat("a", 98, 10)] });
 		expect(d).not.toHaveProperty("stop");
 		expect(d.launches.map((l: { seat: string }) => l.seat)).toEqual(["a", "a"]);
 	});
 
 	it("falls through a seat the cap sized 0 to the next with room (#2432)", () => {
-		const d = tick({ seats: [seat("a", 98, 10, 0), seat("b", 10, 10)] });
+		const d = tick({
+			seats: [buildSeat("a", 98, 10, 0), buildSeat("b", 10, 10)],
+		});
 		expect(d.launches.map((l: { seat: string }) => l.seat)).toEqual(["b", "b"]);
 	});
 
 	it("launches no more than the cap would on the seat (#2278)", () => {
-		const d = tick({ freeSlots: 3, seats: [seat("a", 98, 10, 1)] });
+		const d = tick({ freeSlots: 3, seats: [buildSeat("a", 98, 10, 1)] });
 		expect(launched(d)).toEqual(["wfc#1"]);
 	});
 });
 
 describe("decideTick past a seat's billing stop (#5479)", () => {
 	const Min = 60 * 1000;
-	const seats = [seat("~/.claude2", 10, 10), seat("~/.claude3", 40, 20)];
+	const seats = [
+		buildSeat("~/.claude2", 10, 10),
+		buildSeat("~/.claude3", 40, 20),
+	];
 	const stopped = (minutes: number) => [
 		{ seat: "~/.claude2", since: NOW - minutes * Min },
 	];
@@ -661,7 +727,7 @@ describe("decideTick past a seat's billing stop (#5479)", () => {
 	it("still resumes a held session on that seat", () => {
 		const d = tick({
 			freeSlots: 1,
-			seats: [seat("~/.claude2", 10, 10)],
+			seats: [buildSeat("~/.claude2", 10, 10)],
 			billingStops: stopped(10),
 			resumable: [
 				{ jobId: "held", seat: "~/.claude2", at: NOW - Min, line: "held" },
@@ -673,12 +739,12 @@ describe("decideTick past a seat's billing stop (#5479)", () => {
 
 describe("decideTick's seat order and reason (#3732)", () => {
 	const Day = 24 * HOUR;
-	const on = (
+	const buildSeatResettingIn = (
 		name: string,
 		days: number | null,
 		over: Record<string, unknown> = {},
 	) => ({
-		...seat(name, 40, 20),
+		...buildSeat(name, 40, 20),
 		weekResets: days === null ? null : NOW + days * Day,
 		...over,
 	});
@@ -687,20 +753,31 @@ describe("decideTick's seat order and reason (#3732)", () => {
 	];
 
 	it("launches on the seat the founder last typed on first", () => {
-		const d = tick({ seats: [on("a", 3), on("b", 1)], typedSeat: "a" });
+		const d = tick({
+			seats: [buildSeatResettingIn("a", 3), buildSeatResettingIn("b", 1)],
+			typedSeat: "a",
+		});
 		expect(picked(d)).toEqual(["a last typed on"]);
 	});
 
 	it("takes the soonest weekly reset next, once the typed seat is past the cut", () => {
 		const d = tick({
-			seats: [on("a", 1, { fits: 0 }), on("b", 3), on("c", 2)],
+			seats: [
+				buildSeatResettingIn("a", 1, { fits: 0 }),
+				buildSeatResettingIn("b", 3),
+				buildSeatResettingIn("c", 2),
+			],
 			typedSeat: "a",
 		});
 		expect(picked(d)).toEqual(["c soonest reset"]);
 	});
 
 	it("falls back to the soonest reset with no typed seat recorded, or one not listed", () => {
-		const seats = [on("a", 3), on("b", 2), on("c", 5)];
+		const seats = [
+			buildSeatResettingIn("a", 3),
+			buildSeatResettingIn("b", 2),
+			buildSeatResettingIn("c", 5),
+		];
 		expect(picked(tick({ seats }))).toEqual(["b soonest reset"]);
 		expect(picked(tick({ seats, typedSeat: null }))).toEqual([
 			"b soonest reset",
@@ -712,23 +789,43 @@ describe("decideTick's seat order and reason (#3732)", () => {
 
 	it("sorts an unread reset after every read one, ties in seat-file order", () => {
 		expect(
-			picked(tick({ seats: [on("a", null), on("b", 4), on("c", 4)] })),
+			picked(
+				tick({
+					seats: [
+						buildSeatResettingIn("a", null),
+						buildSeatResettingIn("b", 4),
+						buildSeatResettingIn("c", 4),
+					],
+				}),
+			),
 		).toEqual(["b soonest reset"]);
-		expect(picked(tick({ seats: [on("a", null), on("b", null)] }))).toEqual([
-			"a soonest reset",
-		]);
+		expect(
+			picked(
+				tick({
+					seats: [
+						buildSeatResettingIn("a", null),
+						buildSeatResettingIn("b", null),
+					],
+				}),
+			),
+		).toEqual(["a soonest reset"]);
 	});
 
 	it("waits through a 5-hour-full typed seat only where no other seat has room", () => {
-		const five = on("a", 1, {
+		const five = buildSeatResettingIn("a", 1, {
 			session: FULL,
 			sessionFull: true,
 			sessionResets: "3pm",
 		});
-		expect(picked(tick({ seats: [five, on("b", 3)], typedSeat: "a" }))).toEqual(
-			["b soonest reset"],
-		);
-		const d = tick({ seats: [five, on("b", 3, { fits: 0 })], typedSeat: "a" });
+		expect(
+			picked(
+				tick({ seats: [five, buildSeatResettingIn("b", 3)], typedSeat: "a" }),
+			),
+		).toEqual(["b soonest reset"]);
+		const d = tick({
+			seats: [five, buildSeatResettingIn("b", 3, { fits: 0 })],
+			typedSeat: "a",
+		});
 		expect(d).toMatchObject({ launches: [] });
 		expect(d.idle && buildIdleText(d.idle)).toContain(
 			"the 5-hour bar is full on a",
@@ -738,7 +835,7 @@ describe("decideTick's seat order and reason (#3732)", () => {
 	it("overflows only once every plan seat is weekly-full, with its reason", () => {
 		const overflow = [{ seat: "x", fits: 5, spentUntil: null, why: null }];
 		const weekFull = (name: string) =>
-			on(name, 1, { week: FULL, weekFull: true, fits: null });
+			buildSeatResettingIn(name, 1, { week: FULL, weekFull: true, fits: null });
 		expect(
 			picked(
 				tick({
@@ -748,7 +845,11 @@ describe("decideTick's seat order and reason (#3732)", () => {
 				}),
 			),
 		).toEqual(["x overflow"]);
-		const five = on("a", 1, { session: FULL, sessionFull: true, fits: null });
+		const five = buildSeatResettingIn("a", 1, {
+			session: FULL,
+			sessionFull: true,
+			fits: null,
+		});
 		expect(
 			picked(tick({ seats: [five, weekFull("b")], typedSeat: "a", overflow })),
 		).toEqual([]);
@@ -756,7 +857,7 @@ describe("decideTick's seat order and reason (#3732)", () => {
 });
 
 describe("buildLoopWait, the idle alarm's reason no rank launches (#3920)", () => {
-	const spent = { seats: [seat("a", FULL, 10, null)], frontier: [] };
+	const spent = { seats: [buildSeat("a", FULL, 10, null)], frontier: [] };
 	const paused = { by: "founder", at: NOW };
 	const due = { jobId: "j", seat: "a", at: NOW, line: "j held" };
 
@@ -774,7 +875,7 @@ describe("buildLoopWait, the idle alarm's reason no rank launches (#3920)", () =
 		[
 			"a probe hold over every row (#4736)",
 			{
-				frontier: [row("/r/wfc", 1)],
+				frontier: [buildRow("/r/wfc", 1)],
 				holds: [{ root: "/r/wfc", kind: "probe", issue: 9, raisedAt: NOW }],
 			},
 			true,
@@ -805,7 +906,7 @@ describe("buildLoopWait, the idle alarm's reason no rank launches (#3920)", () =
 });
 
 describe("decideTick's resumes of held sessions (#3855)", () => {
-	const held = (jobId: string, at: number, onSeat = "a") => ({
+	const buildHeld = (jobId: string, at: number, onSeat = "a") => ({
 		jobId,
 		seat: onSeat,
 		at,
@@ -813,9 +914,9 @@ describe("decideTick's resumes of held sessions (#3855)", () => {
 	});
 	const jobs = (d: { resumes: { jobId: string }[] }) =>
 		d.resumes.map((r) => r.jobId);
-	const newest = held("new", NOW - HOUR);
-	const middle = held("mid", NOW - 2 * HOUR);
-	const oldest = held("old", NOW - 3 * HOUR);
+	const newest = buildHeld("new", NOW - HOUR);
+	const middle = buildHeld("mid", NOW - 2 * HOUR);
+	const oldest = buildHeld("old", NOW - 3 * HOUR);
 
 	it("orders resumes oldest first, whatever order they were read in", () => {
 		const d = tick({ freeSlots: 3, resumable: [newest, oldest, middle] });
@@ -848,7 +949,7 @@ describe("decideTick's resumes of held sessions (#3855)", () => {
 	it("resumes though no seat fits a launch: a resume goes back to its own seat", () => {
 		const d = tick({
 			freeSlots: 2,
-			seats: [seat("a", 10, FULL, null)],
+			seats: [buildSeat("a", 10, FULL, null)],
 			resumable: [oldest],
 		});
 		expect(jobs(d)).toEqual(["old"]);
@@ -860,14 +961,14 @@ describe("decideTick's resumes of held sessions (#3855)", () => {
 			const onKey = { ...oldest, keyVar: "K2" };
 			const spare = tick({
 				freeSlots: 4,
-				seats: [seat("a", 10, 10, 1)],
+				seats: [buildSeat("a", 10, 10, 1)],
 				resumable: [onKey],
 			});
 			expect(jobs(spare)).toEqual(["old"]);
 			expect(launched(spare)).toEqual(["wfc#1"]);
 			const spent = tick({
 				freeSlots: 4,
-				seats: [seat("a", 10, 10, 0)],
+				seats: [buildSeat("a", 10, 10, 0)],
 				resumable: [onKey],
 			});
 			expect(jobs(spent)).toEqual(["old"]);
@@ -877,7 +978,7 @@ describe("decideTick's resumes of held sessions (#3855)", () => {
 		it("charges a resume to its seat's cap, leaving launches what remains", () => {
 			const d = tick({
 				freeSlots: 4,
-				seats: [seat("a", 10, 10, 2)],
+				seats: [buildSeat("a", 10, 10, 2)],
 				resumable: [oldest],
 			});
 			expect(jobs(d)).toEqual(["old"]);
@@ -887,7 +988,7 @@ describe("decideTick's resumes of held sessions (#3855)", () => {
 		it("launches on the next seat where a resume took the first seat's last fit", () => {
 			const d = tick({
 				freeSlots: 3,
-				seats: [seat("a", 10, 10, 1), seat("b", 10, 10, 1)],
+				seats: [buildSeat("a", 10, 10, 1), buildSeat("b", 10, 10, 1)],
 				resumable: [oldest],
 			}) as { launches: { seat: string }[]; resumes: { jobId: string }[] };
 			expect(jobs(d)).toEqual(["old"]);
@@ -897,18 +998,18 @@ describe("decideTick's resumes of held sessions (#3855)", () => {
 		it("starts a resume only while its seat's cap has a fit, oldest first", () => {
 			const d = tick({
 				freeSlots: 3,
-				seats: [seat("a", 10, 10, 1), seat("b", 10, 10, 1)],
-				resumable: [newest, oldest, held("other", NOW - HOUR, "b")],
+				seats: [buildSeat("a", 10, 10, 1), buildSeat("b", 10, 10, 1)],
+				resumable: [newest, oldest, buildHeld("other", NOW - HOUR, "b")],
 			});
 			expect(jobs(d)).toEqual(["old", "other"]);
 			expect(d).toMatchObject({ launches: [] });
 		});
 
 		it("names the resume its seat's cap holds, beside one another seat starts (#3911)", () => {
-			const onB = held("other", NOW - HOUR, "b");
+			const onB = buildHeld("other", NOW - HOUR, "b");
 			const d = tick({
 				freeSlots: 3,
-				seats: [seat("a", 10, 10, 0), seat("b", 10, 10, 3)],
+				seats: [buildSeat("a", 10, 10, 0), buildSeat("b", 10, 10, 3)],
 				resumable: [oldest, onB],
 			});
 			expect(jobs(d)).toEqual(["other"]);
@@ -918,7 +1019,7 @@ describe("decideTick's resumes of held sessions (#3855)", () => {
 		it("names the resume whose seat an older resume took the last fit of (#3911)", () => {
 			const d = tick({
 				freeSlots: 3,
-				seats: [seat("a", 10, 10, 1)],
+				seats: [buildSeat("a", 10, 10, 1)],
 				resumable: [newest, oldest],
 			});
 			expect(jobs(d)).toEqual(["old"]);
@@ -928,7 +1029,7 @@ describe("decideTick's resumes of held sessions (#3855)", () => {
 		it("names no resume behind the last slot, its seat sized for the slots alone (#3911)", () => {
 			const d = tick({
 				freeSlots: 2,
-				seats: [seat("a", 10, 10, 2)],
+				seats: [buildSeat("a", 10, 10, 2)],
 				resumable: [newest, middle, oldest],
 			});
 			expect(jobs(d)).toEqual(["old", "mid"]);
@@ -938,7 +1039,7 @@ describe("decideTick's resumes of held sessions (#3855)", () => {
 		it("names no resume on a tick with no slot free (#3911)", () => {
 			const d = tick({
 				freeSlots: 0,
-				seats: [seat("a", 10, 10, 0)],
+				seats: [buildSeat("a", 10, 10, 0)],
 				resumable: [oldest],
 			});
 			expect(jobs(d)).toEqual([]);
@@ -948,15 +1049,15 @@ describe("decideTick's resumes of held sessions (#3855)", () => {
 		it("charges nothing for a resume on a seat the tick does not read", () => {
 			const d = tick({
 				freeSlots: 3,
-				seats: [seat("a", 10, 10, 1)],
-				resumable: [held("gone", NOW - HOUR, "elsewhere")],
+				seats: [buildSeat("a", 10, 10, 1)],
+				resumable: [buildHeld("gone", NOW - HOUR, "elsewhere")],
 			});
 			expect(jobs(d)).toEqual(["gone"]);
 			expect(launched(d)).toEqual(["wfc#1"]);
 		});
 
 		describe("beside a parked row whose session is on the same seat", () => {
-			const parkedRow = row("wfc", 7, "implement", {
+			const parkedRow = buildRow("wfc", 7, "implement", {
 				labels: ["takes:implement", "parked"],
 				parkedAt: "2026-10-18T09:00:00Z",
 			});
@@ -969,7 +1070,7 @@ describe("decideTick's resumes of held sessions (#3855)", () => {
 					resumeCwd: "/c",
 				},
 			];
-			const beside = (seats: ReturnType<typeof seat>[]) =>
+			const beside = (seats: ReturnType<typeof buildSeat>[]) =>
 				tick({
 					mode: "normal",
 					freeSlots: 3,
@@ -980,13 +1081,16 @@ describe("decideTick's resumes of held sessions (#3855)", () => {
 				});
 
 			it("starts the swap resume and leaves the parked row waiting, on one fit", () => {
-				const d = beside([seat("a", 10, 10, 1)]);
+				const d = beside([buildSeat("a", 10, 10, 1)]);
 				expect(jobs(d)).toEqual(["old"]);
 				expect(launched(d)).toEqual([]);
 			});
 
 			it("carries the parked row to another seat with a fit once the resume takes its own (#5293)", () => {
-				const d = beside([seat("a", 10, 10, 1), seat("b", 10, 10, 1)]);
+				const d = beside([
+					buildSeat("a", 10, 10, 1),
+					buildSeat("b", 10, 10, 1),
+				]);
 				expect(jobs(d)).toEqual(["old"]);
 				expect(launched(d)).toEqual(["wfc#7"]);
 				expect(d.launches[0].parkedRoute).toEqual({
@@ -995,7 +1099,7 @@ describe("decideTick's resumes of held sessions (#3855)", () => {
 			});
 
 			it("takes both with two fits to spare between them", () => {
-				const d = beside([seat("a", 10, 10, 2)]);
+				const d = beside([buildSeat("a", 10, 10, 2)]);
 				expect(jobs(d)).toEqual(["old"]);
 				expect(launched(d)).toEqual(["wfc#7"]);
 			});
@@ -1004,7 +1108,7 @@ describe("decideTick's resumes of held sessions (#3855)", () => {
 		it("says resumes take the slots when they take the last fit too", () => {
 			const d = tick({
 				freeSlots: 1,
-				seats: [seat("a", 10, 10, 1)],
+				seats: [buildSeat("a", 10, 10, 1)],
 				resumable: [oldest],
 			});
 			expect(jobs(d)).toEqual(["old"]);
@@ -1015,7 +1119,7 @@ describe("decideTick's resumes of held sessions (#3855)", () => {
 	});
 
 	it("keeps a run on spent seats alive for a resume due, as only a running loop makes it", () => {
-		const spent = { seats: [seat("a", FULL, 10, null)] };
+		const spent = { seats: [buildSeat("a", FULL, 10, null)] };
 		expect(tick(spent)).toHaveProperty("planWait.resets", null);
 		const d = tick({ ...spent, freeSlots: 2, resumable: [oldest] });
 		expect(jobs(d)).toEqual(["old"]);
@@ -1053,7 +1157,10 @@ describe("decideTick free slot", () => {
 	});
 
 	it("idles on the slot, not the seat, when none is free and every seat is unread (#2362)", () => {
-		const unread = [seat("a", null, null, null), seat("b", null, null, null)];
+		const unread = [
+			buildSeat("a", null, null, null),
+			buildSeat("b", null, null, null),
+		];
 		expect(tick({ freeSlots: 0, seats: unread })).toMatchObject({
 			launches: [],
 			idle: buildIdle("no free slot"),
@@ -1062,7 +1169,7 @@ describe("decideTick free slot", () => {
 
 	it("names an unsized seat over an unread one behind it, which was never probed (#2362)", () => {
 		const d = tick({
-			seats: [seat("a", 40, 20, null), seat("b", null, null, null)],
+			seats: [buildSeat("a", 40, 20, null), buildSeat("b", null, null, null)],
 		});
 		expect(d).toMatchObject({
 			launches: [],
@@ -1072,7 +1179,11 @@ describe("decideTick free slot", () => {
 
 	it("idles on the cap where it fits no launch on any seat with room (#2362, #2432)", () => {
 		const d = tick({
-			seats: [seat("a", 98, 20, 0), seat("b", 100, 10), seat("c", 10, 10, 0)],
+			seats: [
+				buildSeat("a", 98, 20, 0),
+				buildSeat("b", 100, 10),
+				buildSeat("c", 10, 10, 0),
+			],
 		});
 		expect(d).not.toHaveProperty("stop");
 		expect(d).toMatchObject({
@@ -1093,7 +1204,7 @@ describe("decideTick free slot", () => {
 			),
 		});
 		expect(
-			tick({ frontier: [row("wfc", 1, "human")], failedShortlists }),
+			tick({ frontier: [buildRow("wfc", 1, "human")], failedShortlists }),
 		).toMatchObject({
 			idle: buildIdle(
 				"shortlist failed in",
@@ -1116,7 +1227,10 @@ describe("decideTick free slot", () => {
 	it("idles on the unread seats where a slot is free (#2362)", () => {
 		const d = tick({
 			freeSlots: 2,
-			seats: [seat("a", null, null, null), seat("b", null, null, null)],
+			seats: [
+				buildSeat("a", null, null, null),
+				buildSeat("b", null, null, null),
+			],
 		});
 		expect(d).toMatchObject({
 			launches: [],
@@ -1127,7 +1241,7 @@ describe("decideTick free slot", () => {
 
 describe("decideTick's unproven-launch cap (#4223)", () => {
 	const Act = NOW - HOUR;
-	const running = (jobId: string, launchedAt: number, over = {}) => ({
+	const buildRunning = (jobId: string, launchedAt: number, over = {}) => ({
 		root: "wfc",
 		issues: [90],
 		jobId,
@@ -1136,7 +1250,7 @@ describe("decideTick's unproven-launch cap (#4223)", () => {
 		...over,
 	});
 	const sinceAct = (n: number) =>
-		Array.from({ length: n }, (_, i) => running(`j${i}`, Act + 1 + i));
+		Array.from({ length: n }, (_, i) => buildRunning(`j${i}`, Act + 1 + i));
 	const capIdle = buildIdle(
 		"3 launches since the last act are running",
 		` (wfc last act ${new Date(Act).toISOString()})`,
@@ -1161,23 +1275,26 @@ describe("decideTick's unproven-launch cap (#4223)", () => {
 	});
 
 	it("counts nothing launched before the last act, so an act frees the cap", () => {
-		const proven = [0, 1, 2].map((i) => running(`p${i}`, Act - 1 - i));
+		const proven = [0, 1, 2].map((i) => buildRunning(`p${i}`, Act - 1 - i));
 		const d = tick({ freeSlots: 3, history: proven, lastActAt: { wfc: Act } });
 		expect(launched(d)).toEqual(["wfc#1", "wfc#2", "wfc#3"]);
 	});
 
 	it("counts a launch resumed into a slot since the last act, and passes over finished and park-stopped ones", () => {
 		const history = [
-			running("r", Act - HOUR, { relaunchedAt: Act + 1, slotTakenAt: Act + 1 }),
-			running("f", Act + 1, { finishedAt: NOW - 1 }),
-			running("p", Act + 1, { parkStopped: Act + 2 }),
+			buildRunning("r", Act - HOUR, {
+				relaunchedAt: Act + 1,
+				slotTakenAt: Act + 1,
+			}),
+			buildRunning("f", Act + 1, { finishedAt: NOW - 1 }),
+			buildRunning("p", Act + 1, { parkStopped: Act + 2 }),
 		];
 		const d = tick({ freeSlots: 5, history, lastActAt: { wfc: Act } });
 		expect(launched(d)).toEqual(["wfc#1", "wfc#2"]);
 	});
 
 	it("passes over a restart since the last act that kept its slot (#4684)", () => {
-		const kept = running("k", Act - HOUR, { relaunchedAt: Act + 1 });
+		const kept = buildRunning("k", Act - HOUR, { relaunchedAt: Act + 1 });
 		const d = tick({
 			freeSlots: 5,
 			history: [...sinceAct(2), kept],
@@ -1187,8 +1304,8 @@ describe("decideTick's unproven-launch cap (#4223)", () => {
 	});
 
 	it("passes over a launch stopped on its seat's limit until a resume restarts it", () => {
-		const stopped = running("s", Act + 1, { limitHeld: {} });
-		const resumed = running("r", Act + 1, {
+		const stopped = buildRunning("s", Act + 1, { limitHeld: {} });
+		const resumed = buildRunning("r", Act + 1, {
 			limitHeld: { resumedAt: Act + 2 },
 		});
 		const free = (history: unknown[]) =>
@@ -1200,7 +1317,7 @@ describe("decideTick's unproven-launch cap (#4223)", () => {
 	it("holds every running launch unproven where no act reads", () => {
 		const d = tick({
 			freeSlots: 5,
-			history: [0, 1, 2].map((i) => running(`j${i}`, NOW - 10 * HOUR + i)),
+			history: [0, 1, 2].map((i) => buildRunning(`j${i}`, NOW - 10 * HOUR + i)),
 			lastActAt: {},
 		});
 		expect(d).toMatchObject({
@@ -1213,7 +1330,7 @@ describe("decideTick's unproven-launch cap (#4223)", () => {
 	});
 
 	it("counts a resume against the cap, and names the cap where resumes take its room", () => {
-		const due = (jobId: string) => ({
+		const buildDue = (jobId: string) => ({
 			jobId,
 			seat: "~/.claude3",
 			root: "wfc",
@@ -1222,8 +1339,8 @@ describe("decideTick's unproven-launch cap (#4223)", () => {
 		});
 		const d = tick({
 			freeSlots: 5,
-			history: [...sinceAct(1), running("held", Act + 9)],
-			resumable: [due("held"), due("other")],
+			history: [...sinceAct(1), buildRunning("held", Act + 9)],
+			resumable: [buildDue("held"), buildDue("other")],
 			lastActAt: { wfc: Act },
 		});
 		expect(d.resumes.map((r: { jobId: string }) => r.jobId)).toEqual([
@@ -1240,10 +1357,10 @@ describe("decideTick's unproven-launch cap (#4223)", () => {
 	});
 
 	it("counts each checkout's cap from its own last act (#5275)", () => {
-		const other = (n: number) => ({ ...row("dv", n), root: "dv" });
+		const buildOther = (n: number) => ({ ...buildRow("dv", n), root: "dv" });
 		const d = tick({
 			freeSlots: 5,
-			frontier: [row("wfc", 1), other(2)],
+			frontier: [buildRow("wfc", 1), buildOther(2)],
 			history: sinceAct(3),
 			lastActAt: { wfc: Act, dv: Act },
 		});
@@ -1259,7 +1376,7 @@ describe("decideTick's unproven-launch cap (#4223)", () => {
 	it("names each checkout's hold where different holds skip every row (#5275)", () => {
 		const d = tick({
 			freeSlots: 5,
-			frontier: [row("wfc", 1), { ...row("dv", 2), root: "dv" }],
+			frontier: [buildRow("wfc", 1), { ...buildRow("dv", 2), root: "dv" }],
 			history: sinceAct(3),
 			lastActAt: { wfc: Act },
 			breakerRoom: { dv: 0 },
@@ -1279,9 +1396,9 @@ describe("decideTick's unproven-launch cap (#4223)", () => {
 
 describe("an open throughput breaker (#5275)", () => {
 	const frontier = [
-		row("wfc", 1),
-		row("wfc", 2),
-		{ ...row("dv", 3), root: "dv" },
+		buildRow("wfc", 1),
+		buildRow("wfc", 2),
+		{ ...buildRow("dv", 3), root: "dv" },
 	];
 	const due = {
 		jobId: "j",
@@ -1320,7 +1437,7 @@ describe("an open throughput breaker (#5275)", () => {
 	});
 
 	it("names the breaker where it alone skips every row", () => {
-		const d = tick({ frontier: [row("wfc", 1)], breakerRoom: { wfc: 0 } });
+		const d = tick({ frontier: [buildRow("wfc", 1)], breakerRoom: { wfc: 0 } });
 		expect(d.idle).toEqual(
 			buildIdle(
 				"every launchable checkout is held",
@@ -1335,18 +1452,18 @@ describe("decideTick launch filter", () => {
 		const d = tick({
 			freeSlots: 9,
 			frontier: [
-				row("wfc", 1, "human"),
-				row("wfc", 2, "children"),
-				row("wfc", 3, "implement", {
+				buildRow("wfc", 1, "human"),
+				buildRow("wfc", 2, "children"),
+				buildRow("wfc", 3, "implement", {
 					labels: ["takes:implement", "waiting:external"],
 				}),
-				row("wfc", 4, "wayfinder", {
+				buildRow("wfc", 4, "wayfinder", {
 					labels: ["takes:wayfinder", "parked"],
 				}),
-				row("wfc", 5, "implement", { takes: ["implement", "triage"] }),
-				row("wfc", 6, "implement", { takes: [] }),
-				row("wfc", 8, "triage"),
-				row("wfc", 9, "wayfinder", {
+				buildRow("wfc", 5, "implement", { takes: ["implement", "triage"] }),
+				buildRow("wfc", 6, "implement", { takes: [] }),
+				buildRow("wfc", 8, "triage"),
+				buildRow("wfc", 9, "wayfinder", {
 					labels: ["takes:wayfinder", "wayfinder:grilling"],
 				}),
 			],
@@ -1360,13 +1477,15 @@ describe("decideTick launch filter", () => {
 	it("checks first where the row's latest /implement launch committed and did not close (#3782)", () => {
 		const d = tick({
 			freeSlots: 1,
-			frontier: [row("wfc", 1)],
-			history: [finished(1, { prompt: "/implement 1", acts: { commit: 1 } })],
+			frontier: [buildRow("wfc", 1)],
+			history: [
+				buildFinished(1, { prompt: "/implement 1", acts: { commit: 1 } }),
+			],
 		});
 		expect(d.launches).toEqual([
 			expect.objectContaining({
 				issues: [1],
-				prompt: buildVerifyPrompt(1),
+				prompt: verifyPrompt1,
 			}),
 		]);
 	});
@@ -1374,10 +1493,10 @@ describe("decideTick launch filter", () => {
 	it("hands back plain /implement once a later launch left the row open (#3782)", () => {
 		const d = tick({
 			freeSlots: 1,
-			frontier: [row("wfc", 1)],
+			frontier: [buildRow("wfc", 1)],
 			history: [
-				finished(1, { prompt: "/implement 1", acts: { commit: 1 } }),
-				finished(1, { prompt: buildVerifyPrompt(1), acts: {} }),
+				buildFinished(1, { prompt: "/implement 1", acts: { commit: 1 } }),
+				buildFinished(1, { prompt: verifyPrompt1, acts: {} }),
 			],
 		});
 		expect(d.launches[0].prompt).toBe("/implement 1");
@@ -1386,8 +1505,8 @@ describe("decideTick launch filter", () => {
 	it("tells the next /implement launch to gate first where the last ended with no act (#5399)", () => {
 		const d = tick({
 			freeSlots: 1,
-			frontier: [row("wfc", 1)],
-			history: [finished(1, { prompt: "/implement 1", acts: {} })],
+			frontier: [buildRow("wfc", 1)],
+			history: [buildFinished(1, { prompt: "/implement 1", acts: {} })],
 		});
 		expect(d.launches[0].prompt).toMatch(
 			/^\/implement 1 — .*rule-text\.sh blocked-ticket-gate/,
@@ -1397,8 +1516,10 @@ describe("decideTick launch filter", () => {
 	it("launches a relabelled row on its own command, whatever its last launch did (#3782)", () => {
 		const d = tick({
 			freeSlots: 1,
-			frontier: [row("wfc", 1, "triage")],
-			history: [finished(1, { prompt: "/implement 1", acts: { commit: 1 } })],
+			frontier: [buildRow("wfc", 1, "triage")],
+			history: [
+				buildFinished(1, { prompt: "/implement 1", acts: { commit: 1 } }),
+			],
 		});
 		expect(d.launches[0].prompt).toBe("/triage 1");
 	});
@@ -1408,7 +1529,9 @@ describe("decideTick launch filter", () => {
 			(k, i) =>
 				tick({
 					frontier: [
-						row("wfc", 1 + i, k, { labels: [`takes:${k}`, "wayfinder:map"] }),
+						buildRow("wfc", 1 + i, k, {
+							labels: [`takes:${k}`, "wayfinder:map"],
+						}),
 					],
 				}),
 		);
@@ -1424,7 +1547,7 @@ describe("decideTick launch filter", () => {
 	it("prompts each launchable kind with its own command, every one on Opus", () => {
 		const kinds = ["implement", "wayfinder", "to-spec", "to-tickets", "triage"];
 		const launches = kinds.map(
-			(k, i) => tick({ frontier: [row("wfc", 10 + i, k)] }).launches[0],
+			(k, i) => tick({ frontier: [buildRow("wfc", 10 + i, k)] }).launches[0],
 		);
 		expect(
 			launches.map((l: { prompt: string; model: string }) => [
@@ -1436,7 +1559,7 @@ describe("decideTick launch filter", () => {
 
 	it("skips an issue already running in that repo, not its namesake elsewhere", () => {
 		const d = tick({
-			frontier: [row("wfc", 1), row("dv", 1), row("wfc", 2)],
+			frontier: [buildRow("wfc", 1), buildRow("dv", 1), buildRow("wfc", 2)],
 			running: [{ root: "wfc", issues: [1] }],
 		});
 		expect(launched(d)).toEqual(["dv#1", "wfc#2"]);
@@ -1460,9 +1583,9 @@ describe("decideTick launch filter", () => {
 	it("launches a retro bundle once, with its printed prompt, on Opus", () => {
 		const d = tick({
 			frontier: [
-				row("wfc", 4, "triage"),
-				row("wfc", 5, "triage"),
-				row("wfc", 6),
+				buildRow("wfc", 4, "triage"),
+				buildRow("wfc", 5, "triage"),
+				buildRow("wfc", 6),
 			],
 			retroBundles: [
 				{
@@ -1486,12 +1609,12 @@ describe("decideTick launch filter", () => {
 
 describe("decideTick on parked rows (#3621)", () => {
 	const parked = (number: number, parkedAt: string | null) =>
-		row("wfc", number, "implement", {
+		buildRow("wfc", number, "implement", {
 			labels: ["takes:implement", "parked"],
 			parkedAt,
 		});
 	const frontier = [
-		row("wfc", 1),
+		buildRow("wfc", 1),
 		parked(2, "2026-10-18T09:00:00Z"),
 		parked(3, "2026-10-17T09:00:00Z"),
 	];
@@ -1509,8 +1632,8 @@ describe("decideTick on parked rows (#3621)", () => {
 		const d = tick({
 			mode: "normal",
 			freeSlots: 1,
-			frontier: [row("wfc", 1), parked(2, "2026-10-18T09:00:00Z")],
-			seats: [seat("/s1", 10, 10)],
+			frontier: [buildRow("wfc", 1), parked(2, "2026-10-18T09:00:00Z")],
+			seats: [buildSeat("/s1", 10, 10)],
 			parkers: [
 				{
 					root: "wfc",
@@ -1531,7 +1654,7 @@ describe("decideTick on parked rows (#3621)", () => {
 		const d = tick({
 			mode: "normal",
 			freeSlots: 9,
-			frontier: [row("wfc", 1), row("wfc", 2)],
+			frontier: [buildRow("wfc", 1), buildRow("wfc", 2)],
 			parkers: [
 				{
 					root: "wfc",
@@ -1570,7 +1693,7 @@ describe("decideTick on parked rows (#3621)", () => {
 		const d = tick({
 			mode: "normal",
 			freeSlots: 2,
-			frontier: [row("wfc", 1), parked(2, "2026-10-18T09:00:00Z")],
+			frontier: [buildRow("wfc", 1), parked(2, "2026-10-18T09:00:00Z")],
 			judgements: [judgement],
 		});
 		expect(launched(d)).toEqual(["wfc#2", "wfc#7"]);
@@ -1606,7 +1729,9 @@ describe("decideTick on parked rows (#3621)", () => {
 
 	it("launches an untyped takes:wayfinder ticket, as the morning review is filed, parked or not", () => {
 		const review = (n: number, labels: string[]) =>
-			row("wfc", n, "wayfinder", { labels: ["takes:wayfinder", ...labels] });
+			buildRow("wfc", n, "wayfinder", {
+				labels: ["takes:wayfinder", ...labels],
+			});
 		const d = tick({
 			mode: "normal",
 			freeSlots: 9,
@@ -1620,12 +1745,12 @@ describe("decideTick on parked rows (#3621)", () => {
 });
 
 describe("decideTick on a parked row's session seat (#3669)", () => {
-	const parked = row("wfc", 2, "implement", {
+	const parked = buildRow("wfc", 2, "implement", {
 		labels: ["takes:implement", "parked"],
 		parkedAt: "2026-10-18T09:00:00Z",
 	});
 	const job = { seat: "/s2", jobId: "j2" };
-	const parker = (over: Record<string, unknown> = {}) => ({
+	const buildParker = (over: Record<string, unknown> = {}) => ({
 		root: "wfc",
 		number: 2,
 		job,
@@ -1634,22 +1759,22 @@ describe("decideTick on a parked row's session seat (#3669)", () => {
 		...over,
 	});
 	const on = (
-		s2: ReturnType<typeof seat>,
-		parkers = [parker()],
-		s1 = seat("/s1", 10, 10),
+		s2: ReturnType<typeof buildSeat>,
+		parkers = [buildParker()],
+		s1 = buildSeat("/s1", 10, 10),
 	) =>
 		tick({
 			mode: "normal",
 			freeSlots: 1,
-			frontier: [parked, row("wfc", 1)],
+			frontier: [parked, buildRow("wfc", 1)],
 			seats: [s1, s2],
 			typedSeat: "/s2",
 			parkers,
 		});
 
 	it("carries the oldest parked row to the last-typed seat's one fit, the walk bounded by that seat's cap, naming no held ticket (#3872, #5293)", () => {
-		const at = (number: number) => ({
-			...row("wfc", number, "implement", {
+		const buildAt = (number: number) => ({
+			...buildRow("wfc", number, "implement", {
 				labels: ["takes:implement", "parked"],
 				parkedAt: `2026-10-1${number}T09:00:00Z`,
 			}),
@@ -1657,10 +1782,10 @@ describe("decideTick on a parked row's session seat (#3669)", () => {
 		const d = tick({
 			mode: "normal",
 			freeSlots: 3,
-			frontier: [at(2), at(3), row("wfc", 1)],
-			seats: [seat("/s1", 10, 10, 1), seat("/s2", 40, 20, 2)],
+			frontier: [buildAt(2), buildAt(3), buildRow("wfc", 1)],
+			seats: [buildSeat("/s1", 10, 10, 1), buildSeat("/s2", 40, 20, 2)],
 			typedSeat: "/s1",
-			parkers: [parker(), parker({ number: 3, sessionId: "s-3" })],
+			parkers: [buildParker(), buildParker({ number: 3, sessionId: "s-3" })],
 		});
 		expect(launched(d)).toEqual(["wfc#2"]);
 		expect(d.launches[0].parkedRoute).toEqual({
@@ -1672,9 +1797,9 @@ describe("decideTick on a parked row's session seat (#3669)", () => {
 
 	it("carries a row whose session's seat is full to the next seat with room (#5293)", () => {
 		for (const full of [
-			seat("/s2", 100, 10),
-			seat("/s2", 40, 100),
-			seat("/s2", 40, 20, 0),
+			buildSeat("/s2", 100, 10),
+			buildSeat("/s2", 40, 100),
+			buildSeat("/s2", 40, 20, 0),
 		]) {
 			const d = on(full);
 			expect(launched(d)).toEqual(["wfc#2"]);
@@ -1689,9 +1814,9 @@ describe("decideTick on a parked row's session seat (#3669)", () => {
 			mode: "normal",
 			freeSlots: 1,
 			frontier: [parked],
-			seats: [seat("/s2", 40, 20), seat("/s3", 10, 10)],
+			seats: [buildSeat("/s2", 40, 20), buildSeat("/s3", 10, 10)],
 			typedSeat: "/s3",
-			parkers: [parker()],
+			parkers: [buildParker()],
 		});
 		expect(d.launches[0].parkedRoute).toEqual({
 			resume: { seat: "/s3", from: "/s2", sessionId: "s-2", cwd: "wfc" },
@@ -1699,34 +1824,34 @@ describe("decideTick on a parked row's session seat (#3669)", () => {
 	});
 
 	it("falls back in seat order where the last-typed seat has no room, a launch's order (#5293)", () => {
-		const route = (s1: ReturnType<typeof seat>) =>
+		const route = (s1: ReturnType<typeof buildSeat>) =>
 			tick({
 				mode: "normal",
 				freeSlots: 1,
 				frontier: [parked],
 				seats: [
-					{ ...seat("/s2", 40, 20), weekResets: NOW + 3 * HOUR },
+					{ ...buildSeat("/s2", 40, 20), weekResets: NOW + 3 * HOUR },
 					{ ...s1, weekResets: NOW + HOUR },
-					seat("/s3", 100, 10),
+					buildSeat("/s3", 100, 10),
 				],
 				typedSeat: "/s3",
-				parkers: [parker()],
+				parkers: [buildParker()],
 			}).launches[0].parkedRoute;
-		expect(route(seat("/s1", 10, 10))).toEqual({
+		expect(route(buildSeat("/s1", 10, 10))).toEqual({
 			resume: { seat: "/s1", from: "/s2", sessionId: "s-2", cwd: "wfc" },
 		});
-		expect(route(seat("/s1", 10, 10, 0))).toEqual({
+		expect(route(buildSeat("/s1", 10, 10, 0))).toEqual({
 			resume: { seat: "/s2", sessionId: "s-2", cwd: "wfc" },
 		});
 	});
 
 	it("holds a row whose session's seat is full where no other seat has a fit, and resumes it once its seat has room", () => {
 		for (const full of [
-			seat("/s2", 100, 10),
-			seat("/s2", 40, 100),
-			seat("/s2", 40, 20, 0),
+			buildSeat("/s2", 100, 10),
+			buildSeat("/s2", 40, 100),
+			buildSeat("/s2", 40, 20, 0),
 		]) {
-			const d = on(full, [parker()], seat("/s1", 10, 10, null));
+			const d = on(full, [buildParker()], buildSeat("/s1", 10, 10, null));
 			expect(launched(d)).toEqual([]);
 			expect(d.held).toEqual([
 				{
@@ -1736,7 +1861,7 @@ describe("decideTick on a parked row's session seat (#3669)", () => {
 				},
 			]);
 		}
-		const d = on(seat("/s2", 40, 20, null));
+		const d = on(buildSeat("/s2", 40, 20, null));
 		expect(launched(d)).toEqual(["wfc#2"]);
 		expect(d.launches[0].parkedRoute).toEqual({
 			resume: { seat: "/s2", sessionId: "s-2", cwd: "wfc" },
@@ -1744,20 +1869,20 @@ describe("decideTick on a parked row's session seat (#3669)", () => {
 	});
 
 	it("names a held row for the idle alarm though the walk never reaches it (#3680)", () => {
-		const full = seat("/s2", 100, 10);
+		const full = buildSeat("/s2", 100, 10);
 		const d = tick({
 			mode: "normal",
 			freeSlots: 1,
-			frontier: [parked, row("wfc", 1)],
-			seats: [seat("/s1", 10, 10, null), full],
-			parkers: [parker()],
+			frontier: [parked, buildRow("wfc", 1)],
+			seats: [buildSeat("/s1", 10, 10, null), full],
+			parkers: [buildParker()],
 		});
 		expect(launched(d)).toEqual([]);
 		expect(d.skipped).toEqual([]);
 		expect(d.held).toEqual([
 			{ root: "wfc", number: 2, why: "parked: its session's seat /s2 is full" },
 		]);
-		expect(on(seat("/s2", 40, 20, null)).held).toEqual([]);
+		expect(on(buildSeat("/s2", 40, 20, null)).held).toEqual([]);
 	});
 
 	it("names a held row for the idle alarm on a tick with no slot free (#3919)", () => {
@@ -1765,8 +1890,8 @@ describe("decideTick on a parked row's session seat (#3669)", () => {
 			mode: "normal",
 			freeSlots: 0,
 			frontier: [parked],
-			seats: [seat("/s1", 10, 10, null), seat("/s2", 100, 10)],
-			parkers: [parker()],
+			seats: [buildSeat("/s1", 10, 10, null), buildSeat("/s2", 100, 10)],
+			parkers: [buildParker()],
 		});
 		expect(d).toMatchObject({ idle: buildIdle("no free slot"), launches: [] });
 		expect(d.held).toEqual([
@@ -1775,17 +1900,20 @@ describe("decideTick on a parked row's session seat (#3669)", () => {
 	});
 
 	describe("in away mode (#3850)", () => {
-		const away = (s2: ReturnType<typeof seat>, s1 = seat("/s1", 10, 10)) =>
+		const away = (
+			s2: ReturnType<typeof buildSeat>,
+			s1 = buildSeat("/s1", 10, 10),
+		) =>
 			tick({
 				mode: "away",
 				freeSlots: 1,
 				frontier: [parked],
 				seats: [s1, s2],
-				parkers: [parker()],
+				parkers: [buildParker()],
 			});
 
 		it("names a row on a full seat with no seat to carry it to for the idle alarm, launching no parked row (#2355)", () => {
-			const d = away(seat("/s2", 100, 10), seat("/s1", 10, 10, null));
+			const d = away(buildSeat("/s2", 100, 10), buildSeat("/s1", 10, 10, null));
 			expect(d.held).toEqual([
 				{
 					root: "wfc",
@@ -1797,23 +1925,23 @@ describe("decideTick on a parked row's session seat (#3669)", () => {
 		});
 
 		it("names none where another seat has room to carry it to (#5293)", () => {
-			const d = away(seat("/s2", 100, 10));
+			const d = away(buildSeat("/s2", 100, 10));
 			expect(d.held).toEqual([]);
 			expect(d.skipped).toEqual([{ root: "wfc", number: 2, why: "parked" }]);
 		});
 
 		it("names none once the seat has room: a parked question stays excluded", () => {
-			const d = away(seat("/s2", 40, 20, null));
+			const d = away(buildSeat("/s2", 40, 20, null));
 			expect(d.held).toEqual([]);
 			expect(d.skipped).toEqual([{ root: "wfc", number: 2, why: "parked" }]);
 		});
 	});
 
 	describe("a ticket parked at a limit cap (#3804)", () => {
-		const room = seat("/s2", 40, 20, null);
+		const room = buildSeat("/s2", 40, 20, null);
 
 		it("holds it at the cap in a row, its slot going to the next row, and leaves its reporting to the idle alarm's read of its marker (#3840)", () => {
-			const d = on(room, [parker({ limitParks: LIMIT_PARK_CAP })]);
+			const d = on(room, [buildParker({ limitParks: LIMIT_PARK_CAP })]);
 			expect(launched(d)).toEqual(["wfc#1"]);
 			const why = `parked: ${buildLimitCapText(LIMIT_PARK_CAP)}`;
 			expect(d.skipped).toEqual([{ root: "wfc", number: 2, why }]);
@@ -1821,12 +1949,14 @@ describe("decideTick on a parked row's session seat (#3669)", () => {
 		});
 
 		it("holds it however its session would have routed", () => {
-			const d = on(room, [parker({ limitParks: LIMIT_PARK_CAP, job: null })]);
+			const d = on(room, [
+				buildParker({ limitParks: LIMIT_PARK_CAP, job: null }),
+			]);
 			expect(launched(d)).toEqual(["wfc#1"]);
 		});
 
 		it("resumes it short of the cap, the route carrying the count on", () => {
-			const d = on(room, [parker({ limitParks: LIMIT_PARK_CAP - 1 })]);
+			const d = on(room, [buildParker({ limitParks: LIMIT_PARK_CAP - 1 })]);
 			expect(launched(d)).toEqual(["wfc#2"]);
 			expect(d.launches[0].parkedRoute).toEqual({
 				resume: { seat: "/s2", sessionId: "s-2", cwd: "wfc" },
@@ -1835,7 +1965,7 @@ describe("decideTick on a parked row's session seat (#3669)", () => {
 		});
 
 		it("carries the block its marker names on to the resume (#3949)", () => {
-			const d = on(room, [parker({ parkCause: "PERMISSION" })]);
+			const d = on(room, [buildParker({ parkCause: "PERMISSION" })]);
 			expect(d.launches[0].parkedRoute).toEqual({
 				resume: {
 					seat: "/s2",
@@ -1854,13 +1984,13 @@ describe("decideTick on a parked row's session seat (#3669)", () => {
 	});
 
 	it("launches a row whose parked label has gone on its takes: command, though a marker still lists it (#3872)", () => {
-		const unlabelled = row("wfc", 2, "implement", { parkedAt: null });
+		const unlabelled = buildRow("wfc", 2, "implement", { parkedAt: null });
 		const d = tick({
 			mode: "normal",
 			freeSlots: 1,
 			frontier: [unlabelled],
-			seats: [seat("/s1", 10, 10), seat("/s2", 40, 20, null)],
-			parkers: [parker()],
+			seats: [buildSeat("/s1", 10, 10), buildSeat("/s2", 40, 20, null)],
+			parkers: [buildParker()],
 		});
 		expect(launched(d)).toEqual(["wfc#2"]);
 		expect(d.launches[0]).not.toHaveProperty("parkedRoute");
@@ -1868,31 +1998,31 @@ describe("decideTick on a parked row's session seat (#3669)", () => {
 	});
 
 	it("routes it afresh where no resume is possible: no parker, a marker naming no job, or a seat the loop does not read", () => {
-		const full = seat("/s2", 100, 10);
+		const full = buildSeat("/s2", 100, 10);
 		const afresh = (d: ReturnType<typeof tick>) => d.launches[0].parkedRoute;
 		expect(afresh(on(full, []))).toEqual({
 			afresh: "no session that parked it is recorded",
 		});
-		expect(afresh(on(full, [parker({ job: null })]))).toEqual({
+		expect(afresh(on(full, [buildParker({ job: null })]))).toEqual({
 			afresh: "its session s-2's marker names no job",
 		});
 		expect(
-			afresh(on(full, [parker({ job: { ...job, seat: "/gone" } })])),
+			afresh(on(full, [buildParker({ job: { ...job, seat: "/gone" } })])),
 		).toEqual({ afresh: "its session's seat /gone is not one the loop reads" });
 	});
 
 	describe("a session parked on an overflow seat sharing a plan seat's dir (#4147)", () => {
-		const onKey = parker({ job: { ...job, keyVar: "K2" } });
+		const onKey = buildParker({ job: { ...job, keyVar: "K2" } });
 
 		it("routes it afresh, never to the plan seat's resume", () => {
-			const d = on(seat("/s2", 40, 20, null), [onKey]);
+			const d = on(buildSeat("/s2", 40, 20, null), [onKey]);
 			expect(d.launches[0].parkedRoute).toEqual({
 				afresh: "its session ran on overflow seat key=K2",
 			});
 		});
 
 		it("holds it on no reading of the plan seat, full as that seat reads", () => {
-			const d = on(seat("/s2", 100, 10), [onKey]);
+			const d = on(buildSeat("/s2", 100, 10), [onKey]);
 			expect(d.held).toEqual([]);
 			expect(d.launches[0].parkedRoute).toEqual({
 				afresh: "its session ran on overflow seat key=K2",
@@ -1900,7 +2030,7 @@ describe("decideTick on a parked row's session seat (#3669)", () => {
 		});
 
 		it("still resumes a marker naming no key on that seat, as a plan seat's", () => {
-			const d = on(seat("/s2", 40, 20, null), [parker()]);
+			const d = on(buildSeat("/s2", 40, 20, null), [buildParker()]);
 			expect(d.launches[0].parkedRoute).toMatchObject({
 				resume: { seat: "/s2" },
 			});
@@ -1911,7 +2041,7 @@ describe("decideTick on a parked row's session seat (#3669)", () => {
 describe("decideTick retro bundle with a running member", () => {
 	it("skips the rest of the bundle, naming the running member", () => {
 		const d = tick({
-			frontier: [row("wfc", 5, "triage"), row("wfc", 6)],
+			frontier: [buildRow("wfc", 5, "triage"), buildRow("wfc", 6)],
 			retroBundles: [
 				{ root: "wfc", issues: [4, 5], model: "sonnet", prompt: "p" },
 			],
@@ -1932,15 +2062,15 @@ describe("decideTick ranking", () => {
 				lastLaunchAt: NOW - HOUR,
 				retroBundles: [],
 				rows: [
-					row("busy", 1),
-					row("busy", 2, "wayfinder", { asksQuestions: true }),
+					buildRow("busy", 1),
+					buildRow("busy", 2, "wayfinder", { asksQuestions: true }),
 				],
 			},
 			{
 				root: "quiet",
 				lastLaunchAt: NOW - 9 * HOUR,
 				retroBundles: [],
-				rows: [row("quiet", 3)],
+				rows: [buildRow("quiet", 3)],
 			},
 		]);
 		const d = tick({ frontier, retroBundles, freeSlots: 3 });
@@ -1949,14 +2079,19 @@ describe("decideTick ranking", () => {
 });
 
 describe("decideTick on a predicted write-set clash (#4355)", () => {
-	const writes = (...writeSet: string[]) => ({ writeSet });
+	const buildWrites = (...writeSet: string[]) => ({ writeSet });
 
 	it("skips a row sharing a file with a launch this tick for the next row", () => {
 		const d = tick({
 			frontier: [
-				row("wfc", 1, "implement", writes("scripts/a.js")),
-				row("wfc", 2, "implement", writes("scripts/a.js", "scripts/b.js")),
-				row("wfc", 3, "implement", writes("scripts/c.js")),
+				buildRow("wfc", 1, "implement", buildWrites("scripts/a.js")),
+				buildRow(
+					"wfc",
+					2,
+					"implement",
+					buildWrites("scripts/a.js", "scripts/b.js"),
+				),
+				buildRow("wfc", 3, "implement", buildWrites("scripts/c.js")),
 			],
 		});
 		expect(launched(d)).toEqual(["wfc#1", "wfc#3"]);
@@ -1972,16 +2107,16 @@ describe("decideTick on a predicted write-set clash (#4355)", () => {
 	it("skips a row whose file a running session holds", () => {
 		const d = tick({
 			frontier: [
-				row("wfc", 1, "implement", {
-					...writes("scripts/a.js"),
+				buildRow("wfc", 1, "implement", {
+					...buildWrites("scripts/a.js"),
 					heldBy: {
 						paths: ["scripts/a.js"],
 						session: "Implement 9",
 						sessionId: "s-9",
 					},
 				}),
-				row("wfc", 2),
-				row("wfc", 3),
+				buildRow("wfc", 2),
+				buildRow("wfc", 3),
 			],
 		});
 		expect(launched(d)).toEqual(["wfc#2", "wfc#3"]);
@@ -1998,19 +2133,19 @@ describe("decideTick on a predicted write-set clash (#4355)", () => {
 		const d = tick({
 			mode: "normal",
 			freeSlots: 1,
-			seats: [seat("/s1", 10, 10)],
+			seats: [buildSeat("/s1", 10, 10)],
 			frontier: [
-				row("wfc", 2, "implement", {
+				buildRow("wfc", 2, "implement", {
 					labels: ["takes:implement", "parked"],
 					parkedAt: "2026-10-18T09:00:00Z",
-					...writes("scripts/a.js"),
+					...buildWrites("scripts/a.js"),
 					heldBy: {
 						paths: ["scripts/a.js"],
 						session: "Implement 2",
 						sessionId: "s-2",
 					},
 				}),
-				row("wfc", 1),
+				buildRow("wfc", 1),
 			],
 			parkers: [
 				{
@@ -2029,8 +2164,18 @@ describe("decideTick on a predicted write-set clash (#4355)", () => {
 	it("never skips on a shared stamp path", () => {
 		const d = tick({
 			frontier: [
-				row("wfc", 1, "implement", writes("docs/doc-map.md", "CLAUDE.md")),
-				row("wfc", 2, "implement", writes("docs/doc-map.md", "CLAUDE.md")),
+				buildRow(
+					"wfc",
+					1,
+					"implement",
+					buildWrites("docs/doc-map.md", "CLAUDE.md"),
+				),
+				buildRow(
+					"wfc",
+					2,
+					"implement",
+					buildWrites("docs/doc-map.md", "CLAUDE.md"),
+				),
 			],
 		});
 		expect(launched(d)).toEqual(["wfc#1", "wfc#2"]);
@@ -2040,8 +2185,8 @@ describe("decideTick on a predicted write-set clash (#4355)", () => {
 	it("reads one file in two checkouts as no clash", () => {
 		const d = tick({
 			frontier: [
-				row("wfc", 1, "implement", writes("scripts/a.js")),
-				row("other", 2, "implement", writes("scripts/a.js")),
+				buildRow("wfc", 1, "implement", buildWrites("scripts/a.js")),
+				buildRow("other", 2, "implement", buildWrites("scripts/a.js")),
 			],
 		});
 		expect(launched(d)).toEqual(["wfc#1", "other#2"]);
@@ -2051,17 +2196,17 @@ describe("decideTick on a predicted write-set clash (#4355)", () => {
 		const d = tick({
 			freeSlots: 3,
 			frontier: [
-				row("wfc", 1, "implement", writes("scripts/a.js")),
-				row("wfc", 2, "implement", {
-					...writes("scripts/b.js"),
+				buildRow("wfc", 1, "implement", buildWrites("scripts/a.js")),
+				buildRow("wfc", 2, "implement", {
+					...buildWrites("scripts/b.js"),
 					heldBy: {
 						paths: ["scripts/b.js"],
 						session: "Implement 9",
 						sessionId: "s-9",
 					},
 				}),
-				row("wfc", 3, "implement", writes("scripts/a.js")),
-				row("wfc", 4, "implement", writes("scripts/a.js")),
+				buildRow("wfc", 3, "implement", buildWrites("scripts/a.js")),
+				buildRow("wfc", 4, "implement", buildWrites("scripts/a.js")),
 			],
 		});
 		expect(launched(d)).toEqual(["wfc#1", "wfc#2", "wfc#3"]);
@@ -2079,10 +2224,10 @@ describe("readParkers (#3773)", () => {
 	const Other = "/home/u/other";
 	const Wfc = "/home/u/wfc";
 	const parked = (root: string, number: number) =>
-		row(root, number, "implement", {
+		buildRow(root, number, "implement", {
 			labels: ["takes:implement", "parked"],
 		});
-	const marker = (
+	const buildMarker = (
 		sessionId: string,
 		writtenAt: number,
 		cwd: string | null,
@@ -2098,13 +2243,13 @@ describe("readParkers (#3773)", () => {
 		const readMarkers = (root: string) => {
 			read.push(root);
 			return root === Wfc
-				? [marker("s-old", 1, "/old"), marker("s-new", 2, "/new")]
-				: [{ ...marker("s-o", 1, null), limitParks: 2, cause: "LIMIT" }];
+				? [buildMarker("s-old", 1, "/old"), buildMarker("s-new", 2, "/new")]
+				: [{ ...buildMarker("s-o", 1, null), limitParks: 2, cause: "LIMIT" }];
 		};
 		const frontier = [
 			parked(Wfc, 5),
 			{ ...parked(Wfc, 5), number: 6 },
-			row(Wfc, 5),
+			buildRow(Wfc, 5),
 			parked(Other, 5),
 			parked(Wfc, 5),
 		] as never;
@@ -2155,7 +2300,7 @@ describe("a held checkout's gate judgement beside another's frontier (#5766)", (
 			expect(isFrontierDependent(first)).toBe(true);
 			const d = tick({
 				...held,
-				frontier: [row("wfc", 1)],
+				frontier: [buildRow("wfc", 1)],
 				judgements,
 				freeSlots: 5,
 			});
@@ -2167,10 +2312,96 @@ describe("a held checkout's gate judgement beside another's frontier (#5766)", (
 		["no free slot", { freeSlots: 0 }],
 		["a stop", { stopRequested: true }],
 		["a founder pause", { paused: { by: "founder", at: NOW } }],
-		["no seat with room", { seats: [seat("~/.claude3", 100, 20)] }],
+		["no seat with room", { seats: [buildSeat("~/.claude3", 100, 20)] }],
 	])("reads no frontier past %s, which no candidate weighs in", (_, over) => {
 		expect(
 			isFrontierDependent(tick({ frontier: [], judgements, ...over })),
 		).toBe(false);
+	});
+});
+
+describe("decideTick on a workspace its seat does not trust (#5921)", () => {
+	const untrustedWhy = (d: { skipped: { number: number; why: string }[] }) =>
+		d.skipped.filter(isUntrustedSkip);
+
+	it("skips the untrusted repo's row before slots, giving its slot to the next row, the act named", () => {
+		const d = tick({
+			mode: "normal",
+			freeSlots: 1,
+			frontier: [buildRow("dv", 1), buildRow("wfc", 2)],
+			seats: [buildSeat("/s1", 10, 10)],
+			untrusted: [{ seat: "/s1", root: "dv" }],
+		});
+		expect(launched(d)).toEqual(["wfc#2"]);
+		const [held] = untrustedWhy(d);
+		expect(held?.number).toBe(1);
+		expect(held?.why).toContain("`cd dv && CLAUDE_CONFIG_DIR=/s1 claude`");
+	});
+
+	it("weighs a parked row's trust on the seat it resumes on, not the launch seat", () => {
+		const parked = buildRow("wfc", 2, "implement", {
+			labels: ["takes:implement", "parked"],
+			parkedAt: "2026-10-18T09:00:00Z",
+		});
+		const on = (untrusted: { seat: string; root: string }[]) =>
+			tick({
+				mode: "normal",
+				freeSlots: 1,
+				frontier: [parked, buildRow("wfc", 1)],
+				seats: [buildSeat("/s1", 10, 10), buildSeat("/s2", 40, 20, null)],
+				typedSeat: "/s2",
+				parkers: [
+					{
+						root: "wfc",
+						number: 2,
+						job: { seat: "/s2", jobId: "j2" },
+						sessionId: "s-2",
+						resumeCwd: "wfc",
+					},
+				],
+				untrusted,
+			});
+		const held = on([{ seat: "/s2", root: "wfc" }]);
+		expect(launched(held)).toEqual(["wfc#1"]);
+		expect(held.launches[0].seat).toBe("/s1");
+		expect(untrustedWhy(held).map((s) => s.number)).toEqual([2]);
+		const resumed = on([{ seat: "/s1", root: "wfc" }]);
+		expect(launched(resumed)).toEqual(["wfc#2"]);
+		expect(resumed.launches[0].parkedRoute).toEqual({
+			resume: { seat: "/s2", sessionId: "s-2", cwd: "wfc" },
+		});
+	});
+
+	it("holds a gate judgement into an untrusted repo, launching the frontier row", () => {
+		const d = tick({
+			mode: "normal",
+			freeSlots: 1,
+			frontier: [buildRow("wfc", 1)],
+			judgements: [{ root: "dv", number: 532, prompt: "/triage 532" }],
+			seats: [buildSeat("/s1", 10, 10)],
+			untrusted: [{ seat: "/s1", root: "dv" }],
+		});
+		expect(launched(d)).toEqual(["wfc#1"]);
+		expect(untrustedWhy(d).map((s) => s.number)).toEqual([532]);
+	});
+
+	it("idles naming the trust hold where it skipped every row, and keeps a checkout hold's idle beside one", () => {
+		const all = tick({
+			mode: "normal",
+			frontier: [buildRow("dv", 1), buildRow("dv", 2)],
+			seats: [buildSeat("/s1", 10, 10)],
+			untrusted: [{ seat: "/s1", root: "dv" }],
+		});
+		expect(all.idle).toEqual(
+			buildIdle("every launchable repo is untrusted on its seat", ": dv"),
+		);
+		const beside = tick({
+			mode: "normal",
+			frontier: [buildRow("dv", 1), buildRow("wfc", 2)],
+			seats: [buildSeat("/s1", 10, 10)],
+			untrusted: [{ seat: "/s1", root: "dv" }],
+			holds: [{ root: "wfc", kind: "probe" }],
+		});
+		expect(beside.idle?.reason).toBe("a probe hold stops every launch");
 	});
 });

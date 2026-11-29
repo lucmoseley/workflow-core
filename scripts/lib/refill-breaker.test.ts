@@ -183,7 +183,7 @@ const busy = (
 		...over,
 	}));
 
-const working = (from: number, to: number) => ({
+const buildWorking = (from: number, to: number) => ({
 	rows: Array.from({ length: Math.ceil((to - from) / (30 * MIN)) }, (_, i) => ({
 		at: iso(from + i * 30 * MIN),
 		state: "working",
@@ -226,7 +226,7 @@ const readOf = (
 	};
 };
 
-const event = (
+const buildEvent = (
 	name: BreakerEvent["event"],
 	at: number,
 	over: Partial<BreakerEvent> = {},
@@ -247,7 +247,7 @@ const step = (launches: BreakerLaunch[], read: ThroughputRead, now = NOW) => {
 					[DV]: {
 						...of,
 						sessions: launches.map((l) =>
-							working(l.launchedAt, l.finishedAt ?? now),
+							buildWorking(l.launchedAt, l.finishedAt ?? now),
 						),
 					},
 				}
@@ -314,7 +314,7 @@ describe("the breaker's steps", () => {
 
 	it("counts the hours of sessions no launch it is given names (#5289)", () => {
 		const sessions = Array.from({ length: 3 }, () =>
-			working(NOW - 6 * HOUR, NOW),
+			buildWorking(NOW - 6 * HOUR, NOW),
 		);
 		expect(step([], readOf({ sessions })).events).toEqual([
 			expect.objectContaining({ event: "open", workingHours: 18 }),
@@ -322,7 +322,7 @@ describe("the breaker's steps", () => {
 	});
 
 	it("admits one trial once no loop session runs there, and records the launch that takes it", () => {
-		const record = [event("open", NOW - HOUR)];
+		const record = [buildEvent("open", NOW - HOUR)];
 		const finished = busy(3, NOW - 7 * HOUR, { finishedAt: NOW - 2 * HOUR });
 		expect(step(finished, readOf({ record })).room).toEqual({ [DV]: 1 });
 		const trial = busy(1, NOW - MIN, { jobId: "t", sessionId: "st" });
@@ -338,7 +338,7 @@ describe("the breaker's steps", () => {
 	});
 
 	it("takes no launch without an id for its trial, and waits on none, saying so (#5301)", () => {
-		const record = [event("open", NOW - HOUR)];
+		const record = [buildEvent("open", NOW - HOUR)];
 		const trial = busy(1, NOW - MIN, { jobId: null, sessionId: undefined });
 		expect(step(trial, readOf({ record }))).toEqual({
 			events: [],
@@ -350,7 +350,7 @@ describe("the breaker's steps", () => {
 	});
 
 	it("takes no session that ran before the open for its trial", () => {
-		const record = [event("open", NOW - HOUR)];
+		const record = [buildEvent("open", NOW - HOUR)];
 		expect(step(busy(1, NOW - 2 * HOUR), readOf({ record }))).toEqual({
 			events: [],
 			room: { [DV]: 0 },
@@ -360,8 +360,8 @@ describe("the breaker's steps", () => {
 
 	describe("a trial", () => {
 		const record = [
-			event("open", NOW - 2 * HOUR),
-			event("trial-start", NOW - HOUR, { session: "st", ticket: 400 }),
+			buildEvent("open", NOW - 2 * HOUR),
+			buildEvent("trial-start", NOW - HOUR, { session: "st", ticket: 400 }),
 		];
 		const trial = (over: Partial<BreakerLaunch> = {}) =>
 			busy(1, NOW - HOUR, { jobId: "t", sessionId: "st", ...over });
@@ -475,9 +475,9 @@ describe("the breaker's steps", () => {
 
 	it("counts a closed breaker only from its close", () => {
 		const record = [
-			event("open", NOW - 3 * HOUR),
-			event("trial-start", NOW - 2 * HOUR, { session: "st" }),
-			event("close", NOW - HOUR),
+			buildEvent("open", NOW - 3 * HOUR),
+			buildEvent("trial-start", NOW - 2 * HOUR, { session: "st" }),
+			buildEvent("close", NOW - HOUR),
 		];
 		expect(step(busy(3), readOf({ record })).events).toEqual([]);
 	});
@@ -486,10 +486,10 @@ describe("the breaker's steps", () => {
 describe("the breaker's state off its record, across a restart", () => {
 	it("folds each checkout's own events, a budget park moving nothing", () => {
 		const record = [
-			event("open", NOW - 3 * HOUR),
-			event("trial-start", NOW - 2 * HOUR, { session: "st", ticket: 9 }),
-			event("budget-park", NOW - HOUR, { session: "sx" }),
-			event("open", NOW - HOUR, { repo: "/h/other" }),
+			buildEvent("open", NOW - 3 * HOUR),
+			buildEvent("trial-start", NOW - 2 * HOUR, { session: "st", ticket: 9 }),
+			buildEvent("budget-park", NOW - HOUR, { session: "sx" }),
+			buildEvent("open", NOW - HOUR, { repo: "/h/other" }),
 		];
 		expect(foldBreakerAt(record, DV, NOW)).toEqual({
 			state: "trial",

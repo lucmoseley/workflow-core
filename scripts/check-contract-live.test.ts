@@ -167,17 +167,17 @@ exit(1);`,
 });
 
 describe("contract-live judge", () => {
-	const sweep = (day: number, seen: [string, boolean][]) => ({
+	const buildSweep = (day: number, seen: [string, boolean][]) => ({
 		at: T0 + day * DAY_MS,
 		seen: seen.map(([key, live]) => ({ key, live })),
 	});
 	const empty = { firstAt: 0, newestRun: 0, newestAt: 0, gapAt: 0, cases: {} };
 
 	it("leaves out a case absent from the newest sweep, and forgets one unseen two weeks", () => {
-		let l = fold(empty, 1, sweep(0, [["gone", true]]), false);
-		l = fold(l, 2, sweep(8, [["kept", true]]), false);
+		let l = fold(empty, 1, buildSweep(0, [["gone", true]]), false);
+		l = fold(l, 2, buildSweep(8, [["kept", true]]), false);
 		expect(judge(l).silent).toEqual([]);
-		l = fold(l, 3, sweep(15, [["kept", true]]), false);
+		l = fold(l, 3, buildSweep(15, [["kept", true]]), false);
 		expect(Object.keys(l.cases)).toEqual(["kept"]);
 	});
 });

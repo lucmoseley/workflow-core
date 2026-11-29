@@ -18,13 +18,13 @@ beforeEach(() => {
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 const tracked = { ok: true, files: ["scripts/a.js"] };
-const issue = (number: number, body: string, labels: string[] = []) => ({
+const buildIssue = (number: number, body: string, labels: string[] = []) => ({
 	number,
 	title: `issue ${number}`,
 	body,
 	labels,
 });
-const miss = (number: number, body: string) => ({
+const buildMiss = (number: number, body: string) => ({
 	number,
 	state: "cold",
 	bodyHash: writeSetCache.bodyHash(body),
@@ -33,10 +33,10 @@ const miss = (number: number, body: string) => ({
 
 describe("the prediction stored over each miss (mantahostels#1001)", () => {
 	it("leaves nothing to derive on a first run, so no band read is dispatched", () => {
-		const frontier = [issue(1, "one"), issue(2, "two")];
+		const frontier = [buildIssue(1, "one"), buildIssue(2, "two")];
 		const r = prewarm(dir, frontier, {
 			tracked,
-			split: { warm: [], cold: [miss(1, "one"), miss(2, "two")] },
+			split: { warm: [], cold: [buildMiss(1, "one"), buildMiss(2, "two")] },
 			enabled: true,
 		});
 		expect(r.warm).toEqual([]);
@@ -59,7 +59,7 @@ describe("the prediction stored over each miss (mantahostels#1001)", () => {
 			provisional: true,
 			unrevalidated: false,
 		};
-		const r = prewarm(dir, [issue(1, "one")], {
+		const r = prewarm(dir, [buildIssue(1, "one")], {
 			tracked,
 			split: { warm: [carried], cold: [] },
 			enabled: true,
@@ -70,9 +70,9 @@ describe("the prediction stored over each miss (mantahostels#1001)", () => {
 
 	it("leaves a wayfinder:map issue cold, and says why", () => {
 		const body = "`scripts/a.js`";
-		const r = prewarm(dir, [issue(1, body, ["wayfinder:map"])], {
+		const r = prewarm(dir, [buildIssue(1, body, ["wayfinder:map"])], {
 			tracked,
-			split: { warm: [], cold: [miss(1, body)] },
+			split: { warm: [], cold: [buildMiss(1, body)] },
 			enabled: true,
 		});
 		expect(r.cold.map((c: { number: number }) => c.number)).toEqual([1]);
@@ -96,7 +96,7 @@ describe("the bodies dumped for a band read (mantahostels#409)", () => {
 		const out = path.join(dir, "bodies");
 		dumpBodies(out, [{ number: 1, title: "t", body: "one" }]);
 		expect(fs.readFileSync(path.join(out, "1.md"), "utf8")).toContain(
-			`<!-- body-hash: ${miss(1, "one").bodyHash} -->`,
+			`<!-- body-hash: ${buildMiss(1, "one").bodyHash} -->`,
 		);
 	});
 });
@@ -104,7 +104,7 @@ describe("the bodies dumped for a band read (mantahostels#409)", () => {
 describe("whether the run needs a band read (mantahostels#1485)", () => {
 	it("is true on a cold entry alone, even with nothing nominated", () => {
 		expect(
-			bandReadRequiredOf({ nominated: [] }, { cold: [miss(1, "x")] }),
+			bandReadRequiredOf({ nominated: [] }, { cold: [buildMiss(1, "x")] }),
 		).toBe(true);
 	});
 

@@ -6,10 +6,10 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { withHostConfig } from "./lib/config-testkit";
 import {
-	page,
-	printed,
+	buildPage,
+	buildPrintedAnswer,
+	buildRefusedAnswer,
 	type RouteAnswer,
-	refused,
 	type StubGh,
 	stubGhRoutes,
 } from "./lib/gh-stub";
@@ -38,7 +38,7 @@ const FULL_COMMENTS = `${API}/comments?per_page=100`;
 const SINCE_ISSUES = `${API}?state=all&since=*&per_page=100`;
 const SINCE_COMMENTS = `${API}/comments?since=*&per_page=100`;
 
-const issueRow = (i: Issue) => ({
+const buildIssueRow = (i: Issue) => ({
 	number: i.number,
 	title: i.title ?? `t${i.number}`,
 	body: i.body ?? "",
@@ -58,16 +58,16 @@ const stubGh = (issues: Issue[], { failing = false } = {}) =>
 	stubGhRoutes(
 		dir,
 		{
-			[FULL_ISSUES]: page("issuesPage", issues.map(issueRow)),
-			[FULL_COMMENTS]: page("commentsPage", commentRows(issues)),
+			[FULL_ISSUES]: buildPage("issuesPage", issues.map(buildIssueRow)),
+			[FULL_COMMENTS]: buildPage("commentsPage", commentRows(issues)),
 		},
 		{ failing },
 	);
 
 const stubSince = (issues: Issue[], extra: Record<string, RouteAnswer> = {}) =>
 	stubGhRoutes(dir, {
-		[SINCE_ISSUES]: page("issuesPage", issues.map(issueRow)),
-		[SINCE_COMMENTS]: page("commentsPage", commentRows(issues)),
+		[SINCE_ISSUES]: buildPage("issuesPage", issues.map(buildIssueRow)),
+		[SINCE_COMMENTS]: buildPage("commentsPage", commentRows(issues)),
 		...extra,
 	});
 
@@ -328,9 +328,9 @@ describe("incremental read (#5355)", () => {
 	const issue8 = { number: 8, body: `[A title](${URL_(32)})` };
 	const issue9 = { number: 9, body: `[Another title](${URL_(33)})` };
 	const probe = (n: number, repo = "owner/repo") =>
-		printed(
+		buildPrintedAnswer(
 			JSON.stringify({
-				...issueRow({ number: n }),
+				...buildIssueRow({ number: n }),
 				repository_url: `https://api.github.com/repos/${repo}`,
 			}),
 		);
@@ -356,7 +356,7 @@ describe("incremental read (#5355)", () => {
 		const r = await run(
 			[],
 			stubSince([], {
-				[`${API}/comments/77`]: refused("gh: Not Found (HTTP 404)"),
+				[`${API}/comments/77`]: buildRefusedAnswer("gh: Not Found (HTTP 404)"),
 			}),
 		);
 		expect(r.status).toBe(0);
@@ -367,7 +367,9 @@ describe("incremental read (#5355)", () => {
 		await run([], stubGh([issue8]));
 		const r = await run(
 			[],
-			stubSince([], { [`${API}/8`]: refused("gh: Gone (HTTP 410)") }),
+			stubSince([], {
+				[`${API}/8`]: buildRefusedAnswer("gh: Gone (HTTP 410)"),
+			}),
 		);
 		expect(r.status).toBe(0);
 		expect(r.out).toContain("OK:");
@@ -413,7 +415,7 @@ describe("incremental read (#5355)", () => {
 		const r = await run(
 			[],
 			stubGhRoutes(dir, {
-				[SINCE_ISSUES]: refused("gh: HTTP 504: Gateway Timeout"),
+				[SINCE_ISSUES]: buildRefusedAnswer("gh: HTTP 504: Gateway Timeout"),
 			}),
 		);
 		expect(r.status).toBe(2);

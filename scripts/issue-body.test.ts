@@ -686,7 +686,7 @@ describe("the CLI", () => {
 describe("the model reading of an edit (#4969)", () => {
 	const Wait = "Re-measure over seven days of those records.";
 	const OldWait = "Re-measure once those records hold 500 ticks.";
-	const wait = (sentence: string, window: string) => ({
+	const buildWait = (sentence: string, window: string) => ({
 		sentence,
 		on: "data",
 		window,
@@ -706,7 +706,9 @@ describe("the model reading of an edit (#4969)", () => {
 		});
 	};
 
-	const found = { reading: { waits: [wait(Wait, "seven days")], bases: [] } };
+	const found = {
+		reading: { waits: [buildWait(Wait, "seven days")], bases: [] },
+	};
 
 	it("refuses an edit whose wait only the model reads, printing the template and the override", () => {
 		fs.writeFileSync(store, "## Log\n\nv0\n");
@@ -797,7 +799,7 @@ describe("the model reading of an edit (#4969)", () => {
 	it("prints nothing about an old wait the edit leaves untouched", () => {
 		fs.writeFileSync(store, `${OldWait}\n`);
 		const r = edit(
-			{ reading: { waits: [wait(OldWait, "500 ticks")], bases: [] } },
+			{ reading: { waits: [buildWait(OldWait, "500 ticks")], bases: [] } },
 			"append",
 			"96",
 			"--text",
@@ -814,7 +816,9 @@ describe("the model reading of an edit (#4969)", () => {
 		const r = edit(
 			{
 				reading: {
-					waits: [{ ...wait(OldWait, "500 ticks"), basisNamesWindow: true }],
+					waits: [
+						{ ...buildWait(OldWait, "500 ticks"), basisNamesWindow: true },
+					],
 					bases: [{ basis: rewritten, class: "restated" }],
 				},
 			},
@@ -832,7 +836,7 @@ describe("the model reading of an edit (#4969)", () => {
 	it("refuses what the patterns fault, the model's finding in the same message", () => {
 		fs.writeFileSync(store, "## Log\n\nv0\n");
 		const r = edit(
-			{ reading: { waits: [wait(Wait, "seven days")], bases: [] } },
+			{ reading: { waits: [buildWait(Wait, "seven days")], bases: [] } },
 			"append",
 			"96",
 			"--text",

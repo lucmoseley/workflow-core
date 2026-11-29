@@ -58,11 +58,14 @@ function realPorts(scripts, made, { cwd, env }) {
 			spawnSync(
 				gitBinary(),
 				args,
-				gitSpawnOptions({
-					cwd,
-					stdio: /** @type {const} */ (["ignore", "pipe", "ignore"]),
-					env: extra ? { ...env, ...extra } : env,
-				}),
+				gitSpawnOptions(
+					{
+						cwd,
+						stdio: /** @type {const} */ (["ignore", "pipe", "ignore"]),
+						env: extra ? { ...env, ...extra } : env,
+					},
+					args,
+				),
 			),
 			`git ${args[0]}`,
 		);

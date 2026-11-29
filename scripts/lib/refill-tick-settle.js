@@ -4,6 +4,7 @@ const {
 	buildResumeWaitLine,
 	decideTick,
 	isClashSkip,
+	isUntrustedSkip,
 	isParkRoutingMode,
 	isLaunchBarred,
 } = require("./refill-decide.js");
@@ -13,6 +14,7 @@ const {
 	buildFrontierReadText,
 	buildLaunchLine,
 	buildSkipText,
+	buildUntrustedTexts,
 	handedOffSince,
 	launchesSince,
 	summaryOf,
@@ -23,7 +25,11 @@ const {
 	lateStopped,
 	tickSettled,
 } = require("./refill-state.js");
-const { seatTriedAfter } = require("./seat-reading.js");
+const {
+	buildLoggedOutLines,
+	loggedOutAfter,
+	seatTriedAfter,
+} = require("./seat-reading.js");
 const { unclosedLaunches } = require("./unclosed-launch.js");
 const {
 	buildOverflowStartLines,
@@ -163,9 +169,10 @@ const buildLaunchesLine = (launches) => launches.map(launchName).join("; ");
  */
 function frontierNotes(d, read) {
 	if (read === null) return [];
+	const skipped = d.skipped.filter((s) => !isUntrustedSkip(s));
 	/** @type {Map<string, number>} */
 	const counts = new Map();
-	for (const s of d.skipped) {
+	for (const s of skipped) {
 		const why = isClashSkip(s) ? CLASH_COUNT : s.why;
 		counts.set(why, (counts.get(why) ?? 0) + 1);
 	}
@@ -174,7 +181,7 @@ function frontierNotes(d, read) {
 		...(counts.size > 0
 			? [
 					`skipped ${[...counts].map(([why, n]) => `${n} ${why}`).join(", ")}`,
-					`first ${d.skipped.slice(0, LINE_SKIPS).map(buildSkipText).join(", ")}`,
+					`first ${skipped.slice(0, LINE_SKIPS).map(buildSkipText).join(", ")}`,
 				]
 			: []),
 	];
@@ -198,8 +205,9 @@ function clashNotes(skipped) {
 const buildOutcomeLine = (o) =>
 	[
 		...(o.launched.length > 0 ? [buildLaunchLine(o.launched)] : []),
-		...o.refused.map(
-			(r) => `refused ${buildLaunchesLine([r.launch])}: ${r.reason}`,
+		...[...Map.groupBy(o.refused, (r) => r.reason)].map(
+			([reason, rs]) =>
+				`refused ${buildLaunchesLine(rs.map((r) => r.launch))}: ${reason}`,
 		),
 		...(o.unreached.length > 0
 			? [
@@ -233,6 +241,7 @@ function buildTickLine(
 			: []),
 		...(d.launches.length > 0 && read ? [buildFrontierReadText(read)] : []),
 		...(d.launches.length > 0 ? clashNotes(d.skipped) : []),
+		...buildUntrustedTexts(d.skipped),
 		...(probes.length > 0
 			? [`probed ${probes.map((p) => `${p.seat}: ${p.outcome}`).join(", ")}`]
 			: []),
@@ -240,14 +249,19 @@ function buildTickLine(
 	return `${head}${notes.length > 0 ? ` (${notes.join("; ")})` : ""}`;
 }
 
-/** @param {import("./refill-decide.js").Decision} d */
-const buildCapHeldLines = (d) =>
+/**
+ * @param {import("./refill-decide.js").Decision} d
+ * @param {import("./refill-decide.js").SizedSeat[]} seats
+ */
+const buildCapHeldLines = (d, seats) =>
 	"stop" in d
 		? []
 		: (d.capHeld ?? []).map(({ line, seat }) =>
 				buildResumeWaitLine(
 					line,
-					`the cap on ${buildSeatName(seat)} has no fit left`,
+					seats.some((s) => s.seat === seat && s.loggedOut)
+						? `${buildSeatName(seat)} is logged out`
+						: `the cap on ${buildSeatName(seat)} has no fit left`,
 				),
 			);
 
@@ -286,6 +300,18 @@ function recordOverflowStart(input, launches, since, io) {
 		`first overflow launch on ${buildStartLabel(start)}: ${buildOverflowStartLines(start).join("; ")}`,
 	);
 	return start;
+}
+
+/**
+ * @param {import("./seat-reading.js").LoggedOut} before
+ * @param {import("./seat-reading.js").Probe[]} probes
+ * @param {number} now
+ * @param {(line: string) => void} log
+ */
+function settleLoggedOut(before, probes, now, log) {
+	const after = loggedOutAfter(before, probes, now);
+	for (const line of buildLoggedOutLines(before, after)) log(line);
+	return after;
 }
 
 /**
@@ -433,8 +459,9 @@ function settleTick(
 		resumesDue: dueCount(input),
 		resumesStarted: started,
 	});
-	for (const line of buildCapHeldLines(decision)) io.log(line);
+	for (const line of buildCapHeldLines(decision, input.seats)) io.log(line);
 	io.log(summary);
+	const loggedOut = settleLoggedOut(state.loggedOut, probes, input.now, io.log);
 	const overflowStart = recordOverflowStart(
 		input,
 		[...afterResumes, ...outcome.launched],
@@ -463,6 +490,7 @@ function settleTick(
 				goalProgress: goalProgressAfter(state.goalProgress, read, input.now),
 				probeBrokenRoots,
 				seatTriedAt: seatTriedAfter(state.seatTriedAt, probes, input.now),
+				loggedOut,
 				bootedAt,
 				sameBootRestart,
 			},

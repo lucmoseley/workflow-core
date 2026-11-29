@@ -304,8 +304,8 @@ describe("the acts ledger (#2308)", () => {
 	const commitSha = "c".repeat(40);
 
 	it("reads a session's acts and its commits as one list, every line kept", () => {
-		store.recordAct("round owner/repo#5", "alice");
-		store.recordAct("round owner/repo#5", "alice");
+		ledger.recordAct("round owner/repo#5", "alice");
+		ledger.recordAct("round owner/repo#5", "alice");
 		store.recordCommit(commitSha, "alice");
 
 		expect(store.readActsBy("alice", [sb.repo])).toEqual({
@@ -315,13 +315,15 @@ describe("the acts ledger (#2308)", () => {
 	});
 
 	it("refuses a line that is no act, writing nothing", () => {
-		expect(store.recordAct("close #5", "alice")).toBe(false);
-		expect(store.recordAct("relabel owner/repo#5 urgent", "alice")).toBe(false);
+		expect(ledger.recordAct("close #5", "alice")).toBe(false);
+		expect(ledger.recordAct("relabel owner/repo#5 urgent", "alice")).toBe(
+			false,
+		);
 		expect(store.readActsBy("alice", [sb.repo]).acts).toEqual([]);
 	});
 
 	it("tells a store that would not read from one where the session did nothing", () => {
-		store.recordAct("file owner/repo#9", "alice");
+		ledger.recordAct("file owner/repo#9", "alice");
 		const ledgerFile = store.paths.actLedger("alice", sb.repo);
 		const quiet = path.join(sb.dir, "other-repo");
 		fs.chmodSync(ledgerFile, 0o000);
@@ -344,7 +346,7 @@ describe("the acts ledger (#2308)", () => {
 			at: null,
 			unreadable: [],
 		});
-		store.recordAct("file owner/repo#9", "carol");
+		ledger.recordAct("file owner/repo#9", "carol");
 		store.recordCommit(commitSha, "carol");
 		const actAt = new Date("2026-11-01T10:00:00Z");
 		const commitAt = new Date("2026-11-01T11:00:00Z");
@@ -361,7 +363,7 @@ describe("the acts ledger (#2308)", () => {
 	});
 
 	it("lists a store whose ledgers will not stat as unreadable (#4223)", () => {
-		store.recordAct("file owner/repo#9", "dave");
+		ledger.recordAct("file owner/repo#9", "dave");
 		const dir = store.paths.actsDir(sb.repo);
 		fs.chmodSync(dir, 0o000);
 		try {
@@ -374,8 +376,8 @@ describe("the acts ledger (#2308)", () => {
 	});
 
 	it("is pruned with the commit ledger, sparing a live session", () => {
-		store.recordAct("close owner/repo#1", "alice");
-		store.recordAct("close owner/repo#2", "bob");
+		ledger.recordAct("close owner/repo#1", "alice");
+		ledger.recordAct("close owner/repo#2", "bob");
 		live(sb, "alice");
 		backdate(store.paths.actLedger("alice", sb.repo));
 		backdate(store.paths.actLedger("bob", sb.repo));
@@ -389,7 +391,9 @@ describe("the acts ledger (#2308)", () => {
 
 describe("a write ledger line names its tree (#4457)", () => {
 	const recordIn = (tree: string, rel: string, sessionId: string) =>
-		core.inTree(tree, () => store.recordWrite(path.join(tree, rel), sessionId));
+		core.inRecordTree({ tree }, () =>
+			store.recordWrite(path.join(tree, rel), sessionId),
+		);
 	const wt = () => path.join(sb.dir, "wt");
 
 	it("reads a worktree's writes back in that tree alone", () => {

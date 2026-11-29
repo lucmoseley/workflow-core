@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RefusedCall } from "./block-cause.js";
 import { CORE_FAULT_TEXT } from "./core-fault.js";
 import { readGhAnswer } from "./gh-fake";
-import { page, printed, stubGhRoutes } from "./gh-stub";
+import { buildPage, buildPrintedAnswer, stubGhRoutes } from "./gh-stub";
 import { writeFaultyGit } from "./git-fault-fake";
 import {
 	ISSUE,
@@ -82,19 +82,23 @@ const serve = ({
 	const { gh } = stubGhRoutes(
 		routes,
 		{
-			"issue list *": printed(JSON.stringify(open)),
+			"issue list *": buildPrintedAnswer(JSON.stringify(open)),
 			"repos/o/r/labels": isFiling
-				? page("labelsPage", [
+				? buildPage("labelsPage", [
 						{ name: "takes:triage" },
 						{ name: "origin:incident" },
 					])
 				: readGhAnswer(LOGGED_OUT),
-			"issue create *": printed(`https://github.com/o/r/issues/${ISSUE}\n`),
-			...(isClosing ? { [`issue close ${ISSUE} *`]: printed("") } : {}),
+			"issue create *": buildPrintedAnswer(
+				`https://github.com/o/r/issues/${ISSUE}\n`,
+			),
+			...(isClosing
+				? { [`issue close ${ISSUE} *`]: buildPrintedAnswer("") }
+				: {}),
 			...Object.fromEntries(
 				Object.entries(states).map(([n, state]) => [
 					`issue view ${n} *`,
-					printed(`${state}\n`),
+					buildPrintedAnswer(`${state}\n`),
 				]),
 			),
 			"*": readGhAnswer(LOGGED_OUT),
@@ -783,7 +787,7 @@ describe("the probe hold (#3860)", () => {
 	});
 
 	describe("attachProbeParks (#4226)", () => {
-		const launch = (jobId: string, since: number) => ({
+		const buildLaunch = (jobId: string, since: number) => ({
 			root: repo,
 			issues: [7],
 			prompt: "/implement 7",
@@ -799,7 +803,10 @@ describe("the probe hold (#3860)", () => {
 			serve();
 			breakHead();
 			const { broken } = tick();
-			const launches = [launch("job7", NOW), launch("job6", NOW - MIN)];
+			const launches = [
+				buildLaunch("job7", NOW),
+				buildLaunch("job6", NOW - MIN),
+			];
 			const lines: string[] = [];
 
 			for (const _ of [1, 2])

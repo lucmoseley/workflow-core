@@ -36,8 +36,9 @@ const { voidProof } = require("./verdict-probe.js");
 const { npmBin } = require("./npm-bin.js");
 const { INSTALL_TIMEOUT_MS, LOCKFILE } = require("./npm-ci-staging.js");
 
-const rootlessEnv = () => {
-	const env = { ...process.env };
+/** @param {NodeJS.ProcessEnv} [base] */
+const rootlessEnv = (base = process.env) => {
+	const env = { ...base };
 	delete env.CLAUDE_PROJECT_DIR;
 	delete env.CLAUDE_PLUGIN_ROOT;
 	delete env.WFC_REPO_ROOT;
@@ -64,7 +65,8 @@ const STAMP = path.join("node_modules", ".lander-lock-hash");
  * @typedef {{command: string, args: string[], label?: string,
  *   env?: Record<string, string>}} Run
  * @typedef {(bin: string, args: string[], cwd: string,
- *   opts?: {timeout?: number, maxBuffer?: number}) => void} Exec
+ *   opts?: {timeout?: number, maxBuffer?: number,
+ *   env?: NodeJS.ProcessEnv}) => void} Exec
  * @typedef {object} LocalTesterOptions
  * @property {string} root
  * @property {(slot: {chargeMb: number}) => Promise<Admission>} [admit]
@@ -149,7 +151,7 @@ const execOrThrow = (bin, args, cwd, opts) => {
 		timeout: CHECKOUT_TIMEOUT_MS,
 		...opts,
 		cwd,
-		env: rootlessEnv(),
+		env: rootlessEnv(opts?.env),
 		stdio: ["ignore", "pipe", "pipe"],
 	});
 };
@@ -172,24 +174,22 @@ function whyFailed(err) {
 function checkOut(root, dir, sha, exec) {
 	if (!fs.existsSync(path.join(dir, ".git"))) {
 		fs.rmSync(dir, { recursive: true, force: true });
-		exec(gitBinary(), ["worktree", "prune"], root, gitSpawnOptions());
+		runGit(exec, root, ["worktree", "prune"]);
 		fs.mkdirSync(path.dirname(dir), { recursive: true });
-		exec(
-			gitBinary(),
-			["worktree", "add", "--detach", dir, sha],
-			root,
-			gitSpawnOptions(),
-		);
+		runGit(exec, root, ["worktree", "add", "--detach", dir, sha]);
 		return;
 	}
-	exec(
-		gitBinary(),
-		["checkout", "--quiet", "--detach", "--force", sha],
-		dir,
-		gitSpawnOptions(),
-	);
-	exec(gitBinary(), ["clean", "-ffdq"], dir, gitSpawnOptions());
+	runGit(exec, dir, ["checkout", "--quiet", "--detach", "--force", sha]);
+	runGit(exec, dir, ["clean", "-ffdq"]);
 }
+
+/**
+ * @param {Exec} exec
+ * @param {string} cwd
+ * @param {string[]} args
+ */
+const runGit = (exec, cwd, args) =>
+	exec(gitBinary(), args, cwd, gitSpawnOptions({ cwd }, args));
 
 /**
  * @param {string} dir

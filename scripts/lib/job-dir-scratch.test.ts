@@ -5,9 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
-import { runCore, splitCheckout, toolCall } from "./guard-core-testkit";
+import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
 import { latchPath } from "./kit-context.js";
-import { kitContextFake } from "./kit-context-fake";
+import { fakeKitContext } from "./kit-context-fake";
 import { TreeUnresolved } from "./tree-or.js";
 
 const braced = (name: string) => `\${${name}}`;
@@ -51,7 +51,7 @@ function run(
 ): Verdict | null {
 	const { output } = runCore(
 		"guard-job-dir-scratch",
-		toolCall(
+		buildToolCall(
 			p.tool,
 			{
 				...(p.command === undefined ? {} : { command: p.command }),
@@ -323,6 +323,35 @@ describe("a write behind a wrapper or in a `flock -c` string", () => {
 			).toContain(`lands at ${JOB_DIR}/tmp/`);
 		},
 	);
+});
+
+// #5942
+describe("an in-place sed run from the job's flat tmp folder", () => {
+	const cwd = `${JOB_DIR}/tmp`;
+
+	it.each(["sed -i 's|a|c|'", "sed -i 's/a/b/'", "sed -i -e 's/a/b/'"])(
+		"is silent on %s whose file operand lies outside the job's tmp",
+		(sed) => {
+			expect(
+				bash(`${sed} ${dir}/sub/f.js`, { jobDir: JOB_DIR, cwd }),
+			).toBeNull();
+		},
+	);
+
+	it.each(["sed -i 's|a|c|' sub/f.js", "sed -i 's/a/b/' sub/f.js"])(
+		"never judges the program of %s, whose operand sits in a subfolder of the job's tmp",
+		(command) => {
+			const v = bash(command, { jobDir: JOB_DIR, cwd });
+			expect(v?.kind).not.toBe("deny");
+			expect(v?.text ?? "").not.toMatch(/s\|a\|c\||s\/a\/b/);
+		},
+	);
+
+	it("still refuses its file operand when that lands flat in the job's tmp", () => {
+		expect(
+			refused(bash("sed -i 's|a|c|' f.js", { jobDir: JOB_DIR, cwd })),
+		).toContain(`lands at ${JOB_DIR}/tmp/f.js`);
+	});
 });
 
 // #1030
@@ -621,7 +650,7 @@ describe("the cases a mutant must not survive (#2789)", () => {
 		};
 		const out = core.decide(
 			`${JOB_DIR}/tmp/x.out`,
-			kitContextFake({
+			fakeKitContext({
 				tool: "Write",
 				env: {},
 				fallbackCwd: "/",
@@ -667,7 +696,7 @@ describe("a refusal for a session in its own worktree (#4242)", () => {
 	const named = (worktree?: string) =>
 		runCore(
 			"guard-job-dir-scratch",
-			toolCall("Bash", { command: "echo hi > $CLAUDE_JOB_DIR/tmp/x.out" }),
+			buildToolCall("Bash", { command: "echo hi > $CLAUDE_JOB_DIR/tmp/x.out" }),
 			{ root: at.main, worktree, env: { CLAUDE_JOB_DIR: JOB_DIR } },
 		).output?.permissionDecisionReason;
 
@@ -693,7 +722,7 @@ describe("a refusal for a session in its own worktree (#4242)", () => {
 			fs.writeFileSync(latch, "");
 			return runCore(
 				"guard-job-dir-scratch",
-				toolCall(
+				buildToolCall(
 					"Bash",
 					{ command: "echo hi > $CLAUDE_JOB_DIR/tmp/fx/a.out" },
 					{ session_id: sid },

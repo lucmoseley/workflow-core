@@ -136,7 +136,7 @@ function run(fx: ReturnType<typeof stubs>, args: string[] = []) {
 	return { code: r.status, output: `${r.stdout}${r.stderr}` };
 }
 
-const openTicket = (createdDays: number) => ({
+const buildOpenTicket = (createdDays: number) => ({
 	number: 42,
 	title: CUT_TITLE,
 	labels: [],
@@ -206,7 +206,7 @@ describe("the release cut's filer", () => {
 
 	it("comments a --because trigger on the open cut ticket it refreshes, so a later rewrite of the body keeps it", () => {
 		clone("act");
-		const fx = stubs([openTicket(1)], "old");
+		const fx = stubs([buildOpenTicket(1)], "old");
 		run(fx, ["--because", "v1.0.0 breaks session start"]);
 		expect(fx.calls()).toContain(
 			"issue comment 42 --body **Trigger:** v1.0.0 breaks session start",
@@ -215,7 +215,7 @@ describe("the release cut's filer", () => {
 
 	it("refreshes the open cut ticket rather than filing a second", () => {
 		clone("act");
-		const fx = stubs([openTicket(1)], "old");
+		const fx = stubs([buildOpenTicket(1)], "old");
 		const { code, output } = run(fx);
 		expect(code).toBe(0);
 		expect(fx.calls()).not.toContain("issue create");
@@ -227,7 +227,7 @@ describe("the release cut's filer", () => {
 
 	it("leaves the open cut ticket's body alone while the tag and its due state hold", () => {
 		clone("act");
-		const fx = stubs([openTicket(1)], "old");
+		const fx = stubs([buildOpenTicket(1)], "old");
 		run(fx);
 		fx.issueBody.clearCalls();
 		git(["commit", "-q", "--allow-empty", "-m", "later"], 2 * DAY);
@@ -239,7 +239,7 @@ describe("the release cut's filer", () => {
 
 	it("rewrites an open ticket filed before the last tag to say that cut landed", () => {
 		clone("notice");
-		const fx = stubs([openTicket(-1)], "old");
+		const fx = stubs([buildOpenTicket(-1)], "old");
 		const { code } = run(fx);
 		expect(code).toBe(0);
 		expect(fx.issueBody.calls()).toEqual([
@@ -250,7 +250,7 @@ describe("the release cut's filer", () => {
 
 	it("leaves alone an open ticket filed after the last tag while no trigger stands, such as one a --because run filed", () => {
 		clone("notice");
-		const fx = stubs([openTicket(1)], "old");
+		const fx = stubs([buildOpenTicket(1)], "old");
 		run(fx);
 		expect(fx.issueBody.calls()).toEqual([]);
 	});

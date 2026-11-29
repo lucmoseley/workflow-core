@@ -28,7 +28,7 @@ const TEST_RUN = {
 	repo: "workflow-core",
 };
 
-function kill(at: number, over: Record<string, unknown> = {}) {
+function buildKill(at: number, over: Record<string, unknown> = {}) {
 	return {
 		at: iso(at),
 		pid: 4242,
@@ -48,7 +48,7 @@ function kill(at: number, over: Record<string, unknown> = {}) {
 }
 
 const incidents =
-	(...kills: ReturnType<typeof kill>[]) =>
+	(...kills: ReturnType<typeof buildKill>[]) =>
 	() => ({
 		incidents: [
 			{ kills, first: kills[0].at, last: kills.at(-1)?.at, unjoined: null },
@@ -56,7 +56,7 @@ const incidents =
 		why: null,
 	});
 
-function runFile(mode: string | undefined, from: number, to: number) {
+function buildRunFile(mode: string | undefined, from: number, to: number) {
 	return {
 		session: `s-${mode}`,
 		kind: "named",
@@ -75,10 +75,10 @@ function runFile(mode: string | undefined, from: number, to: number) {
 	};
 }
 const store =
-	(...runs: ReturnType<typeof runFile>[]) =>
+	(...runs: ReturnType<typeof buildRunFile>[]) =>
 	() => ({ runs, why: null });
 
-const NONE = () => ({ incidents: [], why: null });
+const buildNoIncidents = () => ({ incidents: [], why: null });
 
 describe("the peak tripwire", () => {
 	it("starts armed where no state file exists", () => {
@@ -87,7 +87,7 @@ describe("the peak tripwire", () => {
 			wire.gateTripwire({
 				file,
 				now: T0,
-				readIncidents: NONE,
+				readIncidents: buildNoIncidents,
 				readRunFiles: store(),
 			}),
 		).toBeNull();
@@ -99,10 +99,10 @@ describe("the peak tripwire", () => {
 		const got = wire.gateTripwire({
 			file,
 			now: T0 + 10_000,
-			readIncidents: incidents(kill(T0)),
+			readIncidents: incidents(buildKill(T0)),
 			readRunFiles: store(
-				runFile("peak", T0 - 30_000, T0 + 5000),
-				runFile("ladder", T0 - 30_000, T0 + 5000),
+				buildRunFile("peak", T0 - 30_000, T0 + 5000),
+				buildRunFile("ladder", T0 - 30_000, T0 + 5000),
 			),
 			log,
 		});
@@ -129,7 +129,7 @@ describe("the peak tripwire", () => {
 	it("trips on a test-run kill while a run capped at its repo's whole-run peak is live (#5812)", () => {
 		wire.armTripwire({ session: "s0", now: T0 - 60_000, file });
 		const capped = {
-			...runFile("ladder", T0 - 30_000, T0 + 5000),
+			...buildRunFile("ladder", T0 - 30_000, T0 + 5000),
 			session: "s-capped",
 			admission: {
 				mode: "ladder",
@@ -143,7 +143,7 @@ describe("the peak tripwire", () => {
 			wire.gateTripwire({
 				file,
 				now: T0 + 10_000,
-				readIncidents: incidents(kill(T0)),
+				readIncidents: incidents(buildKill(T0)),
 				readRunFiles: () => ({ runs: [capped], why: null }),
 			}),
 		).toMatchObject({ cause: "tripped" });
@@ -160,8 +160,8 @@ describe("the peak tripwire", () => {
 			return wire.gateTripwire({
 				file,
 				now: T0 + 10_000,
-				readIncidents: incidents(kill(T0)),
-				readRunFiles: store(runFile("peak", from, to)),
+				readIncidents: incidents(buildKill(T0)),
+				readRunFiles: store(buildRunFile("peak", from, to)),
 			});
 		};
 		expect(at(T0 - 60_000, T0 - 1000)).toMatchObject({ cause: "tripped" });
@@ -175,10 +175,10 @@ describe("the peak tripwire", () => {
 			wire.gateTripwire({
 				file,
 				now: T0 + 10_000,
-				readIncidents: incidents(kill(T0)),
+				readIncidents: incidents(buildKill(T0)),
 				readRunFiles: store(
-					runFile("ladder", T0 - 30_000, T0 + 5000),
-					runFile(undefined, T0 - 30_000, T0 + 5000),
+					buildRunFile("ladder", T0 - 30_000, T0 + 5000),
+					buildRunFile(undefined, T0 - 30_000, T0 + 5000),
 				),
 			}),
 		).toBeNull();
@@ -187,12 +187,12 @@ describe("the peak tripwire", () => {
 				file,
 				now: T0 + 50_000,
 				readIncidents: incidents(
-					kill(T0 + 40_000, {
+					buildKill(T0 + 40_000, {
 						kind: "node or python process",
 						testRun: null,
 					}),
 				),
-				readRunFiles: store(runFile("peak", T0, T0 + 45_000)),
+				readRunFiles: store(buildRunFile("peak", T0, T0 + 45_000)),
 			}),
 		).toBeNull();
 		expect(wire.readTripwire({ file }).tripwire.state).toBe("armed");
@@ -203,13 +203,13 @@ describe("the peak tripwire", () => {
 		wire.gateTripwire({
 			file,
 			now: T0 + 10_000,
-			readIncidents: incidents(kill(T0)),
-			readRunFiles: store(runFile("peak", T0 - 30_000, T0 + 5000)),
+			readIncidents: incidents(buildKill(T0)),
+			readRunFiles: store(buildRunFile("peak", T0 - 30_000, T0 + 5000)),
 		});
 		const later = wire.gateTripwire({
 			file,
 			now: T0 + 3_600_000,
-			readIncidents: NONE,
+			readIncidents: buildNoIncidents,
 			readRunFiles: store(),
 		});
 		expect(later).toMatchObject({ cause: "tripped" });
@@ -219,8 +219,8 @@ describe("the peak tripwire", () => {
 	it("re-arming resets the state and advances the cursor past the old kill", () => {
 		wire.armTripwire({ session: "s0", now: T0 - 60_000, file });
 		const tripping = {
-			readIncidents: incidents(kill(T0)),
-			readRunFiles: store(runFile("peak", T0 - 30_000, T0 + 5000)),
+			readIncidents: incidents(buildKill(T0)),
+			readRunFiles: store(buildRunFile("peak", T0 - 30_000, T0 + 5000)),
 		};
 		wire.gateTripwire({ file, now: T0 + 10_000, ...tripping });
 		const armed = wire.armTripwire({
@@ -244,7 +244,7 @@ describe("the peak tripwire", () => {
 
 	it("reads the journal at most once per 30 s, by the last check", () => {
 		wire.armTripwire({ session: "s0", now: T0 - 60_000, file });
-		const readIncidents = vi.fn(NONE);
+		const readIncidents = vi.fn(buildNoIncidents);
 		const ports = { file, readIncidents, readRunFiles: store() };
 		wire.gateTripwire({ ...ports, now: T0 });
 		wire.gateTripwire({ ...ports, now: T0 + CHECK_MS - 1 });
@@ -275,7 +275,7 @@ describe("the peak tripwire", () => {
 		const between = wire.gateTripwire({
 			file,
 			now: T0 + 1000,
-			readIncidents: NONE,
+			readIncidents: buildNoIncidents,
 			readRunFiles: store(),
 		});
 		expect(between).toMatchObject({ cause: "journal-unread" });
@@ -285,7 +285,7 @@ describe("the peak tripwire", () => {
 			at: iso(T0),
 			why: "journalctl -u earlyoom: denied",
 		});
-		const readIncidents = vi.fn(NONE);
+		const readIncidents = vi.fn(buildNoIncidents);
 		expect(
 			wire.gateTripwire({
 				file,
@@ -304,7 +304,7 @@ describe("the peak tripwire", () => {
 			wire.gateTripwire({
 				file,
 				now: T0 + 10_000,
-				readIncidents: incidents(kill(T0)),
+				readIncidents: incidents(buildKill(T0)),
 				readRunFiles: () => ({ runs: [], why: "the test run store: EIO" }),
 			}),
 		).toEqual({ cause: "journal-unread", why: "the test run store: EIO" });
@@ -312,7 +312,7 @@ describe("the peak tripwire", () => {
 
 	it("reads a corrupt state file as `state-unread`, leaves it for `arm`, and never throws", () => {
 		fs.writeFileSync(file, "{ torn");
-		const readIncidents = vi.fn(NONE);
+		const readIncidents = vi.fn(buildNoIncidents);
 		const got = wire.gateTripwire({
 			file,
 			now: T0,

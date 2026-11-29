@@ -30,10 +30,12 @@ const {
 	pickSeat,
 	seatHold,
 	isClashSkip,
+	isUntrustedSkip,
 } = require("./refill-decide.js");
 const {
 	buildSeatText,
 	buildSkipText,
+	buildUntrustedTexts,
 	controlInMode,
 	controlWithoutOptedOut,
 	scopeRoots,
@@ -604,6 +606,7 @@ function failingLimits(s, ceilings) {
  */
 function foreseeSeat({ reading, bars, sizeCap, ceilings, now }) {
 	const fresh = reading.week !== null && reading.session !== null;
+	if (reading.loggedOut) return { ...reading, fits: 0, fresh };
 	if (fresh)
 		return {
 			...reading,
@@ -622,6 +625,7 @@ function foreseeSeat({ reading, bars, sizeCap, ceilings, now }) {
 /** @type {Record<import("./refill-decide.js").SeatHold, string>} */
 const HOLD_TEXT = {
 	cut: "week full",
+	loggedOut: "logged out",
 	fiveHour: "5-hour full",
 	unread: "unread",
 	unsized: "cap unsized",
@@ -875,12 +879,14 @@ function buildControlLines(control, state, opts) {
 /** @param {NonNullable<LoopState["lastTick"]>} t */
 function buildLastTickLines(t) {
 	const all = t.skipped ?? [];
+	const listed = all.filter((s) => !isUntrustedSkip(s));
 	const skipped = [
-		...all.filter(isClashSkip),
-		...all.filter((s) => !isClashSkip(s)),
+		...listed.filter(isClashSkip),
+		...listed.filter((s) => !isClashSkip(s)),
 	];
 	return [
 		`last tick: ${iso(t.at)}  ${t.summary}`,
+		...buildUntrustedTexts(all).map((line) => `  ${line}`),
 		...skipped
 			.slice(0, STATUS_SKIPS)
 			.map((s) => `  skipped ${buildSkipText(s)}`),

@@ -1,7 +1,10 @@
 const { execFile, execFileSync, spawnSync } = require("node:child_process");
+const fs = require("node:fs");
+const path = require("node:path");
+const { fileURLToPath } = require("node:url");
 const { promisify } = require("node:util");
 
-const { caught } = require("./caught.js");
+const { caught, orFallback } = require("./caught.js");
 const { CHILD_MAX_BUFFER } = require("./child-buffer.js");
 const { consultMemo, dropKeptReads } = require("./git-read-memo.js");
 const { spawnTimeout } = require("./hook-deadline.js");
@@ -40,19 +43,94 @@ function scrubbedGitEnv(env) {
 
 const gitBinary = () => process.env.WFC_GIT || "git";
 
+const OWN_TREE_OVERRIDES = new Set(["--git-dir", "--work-tree"]);
+
+/**
+ * @param {readonly string[]} args
+ * @param {string} cwd
+ * @returns {{ sub: string | undefined, dir: string, overridden: boolean }}
+ */
+function parseGitTarget(args, cwd) {
+	const { GIT_VALUED } = require("./git-options.js");
+	let dir = cwd;
+	let overridden = false;
+	let i = 0;
+	for (let arg = args[i]; arg?.startsWith("-"); arg = args[i]) {
+		const eq = arg.indexOf("=");
+		if (OWN_TREE_OVERRIDES.has(eq === -1 ? arg : arg.slice(0, eq)))
+			overridden = true;
+		if (!GIT_VALUED.has(arg)) {
+			i += 1;
+			continue;
+		}
+		const value = args[i + 1];
+		if (value === undefined) break;
+		if (arg === "-C") dir = path.resolve(dir, value);
+		i += 2;
+	}
+	return { sub: args[i], dir, overridden };
+}
+
+/**
+ * @param {string} dir
+ * @param {string | undefined} named
+ * @returns {string | null}
+ */
+function readTreeGitDir(dir, named) {
+	const { readWorkTreeGitDir } = require("./git-file.js");
+	return orFallback(() => {
+		const gitDir = named ? path.resolve(dir, named) : readWorkTreeGitDir(dir);
+		return gitDir && fs.realpathSync(gitDir);
+	}, null);
+}
+
+/**
+ * @param {readonly string[]} args
+ * @param {{ cwd?: string | URL }} opts
+ */
+function isAnotherTreeTarget(args, opts) {
+	const here = process.cwd();
+	const cwd = opts.cwd instanceof URL ? fileURLToPath(opts.cwd) : opts.cwd;
+	const target = parseGitTarget(args, path.resolve(here, cwd ?? "."));
+	if (target.overridden || target.sub === "worktree") return true;
+	if (target.dir === here) return false;
+	const own = readTreeGitDir(here, process.env.GIT_DIR);
+	return own === null || own !== readTreeGitDir(target.dir, undefined);
+}
+
+// #5933
+/**
+ * @param {readonly string[]} args
+ * @param {{ cwd?: string | URL, env?: NodeJS.ProcessEnv }} opts
+ * @returns {NodeJS.ProcessEnv | undefined}
+ */
+function buildTargetEnv(args, opts) {
+	const env = opts.env ?? process.env;
+	const inherited = GIT_REDIRECTS.filter(
+		(k) => env[k] !== undefined && env[k] === process.env[k],
+	);
+	if (inherited.length === 0 || !isAnotherTreeTarget(args, opts)) return;
+	const out = { ...env };
+	for (const key of inherited) delete out[key];
+	return out;
+}
+
 /**
  * @template {object} T
- * @param {T} [opts]
+ * @param {T} opts
+ * @param {readonly string[]} args
  * @returns {T & {maxBuffer: number}}
  */
-const gitSpawnOptions = (opts) => {
+const gitSpawnOptions = (opts, args) => {
 	const timeout = spawnTimeout(
-		/** @type {{ timeout?: number } | undefined} */ (opts)?.timeout,
+		/** @type {{ timeout?: number }} */ (opts).timeout,
 	);
+	const env = buildTargetEnv(args, opts);
 	return /** @type {T & {maxBuffer: number}} */ ({
 		maxBuffer: CHILD_MAX_BUFFER,
 		...opts,
 		...(timeout ? { timeout } : {}),
+		...(env ? { env } : {}),
 	});
 };
 
@@ -80,7 +158,7 @@ const gitSpawnOptions = (opts) => {
  * @returns {string | Buffer}
  */
 function execGit(args, opts = {}) {
-	const full = gitSpawnOptions(opts);
+	const full = gitSpawnOptions(opts, args);
 	const read = consultGitMemo(args, full);
 	if (!read) return execFileSync(gitBinary(), args, full);
 	if (opts.stdio === undefined && read.stderr?.length)
@@ -240,7 +318,7 @@ function revParseWithCommonDirOrThrow(cwd, flags, opts = {}) {
  * @returns {import("node:child_process").SpawnSyncReturns<string | Buffer>}
  */
 function spawnGitSync(args, opts = {}) {
-	const full = gitSpawnOptions(opts);
+	const full = gitSpawnOptions(opts, args);
 	return consultGitMemo(args, full) ?? spawnSync(gitBinary(), args, full);
 }
 
@@ -301,7 +379,7 @@ async function execGitAsync(args, opts = {}) {
 	const { stdout, stderr } = await pExecFile(
 		gitBinary(),
 		args,
-		gitSpawnOptions({ encoding: "utf8", ...opts }),
+		gitSpawnOptions({ encoding: "utf8", ...opts }, args),
 	);
 	return { stdout: String(stdout), stderr: String(stderr) };
 }

@@ -14,10 +14,11 @@ const { REVIEW_LABEL } = require("./review-issues.js");
 const { STANDALONE_REASON } = require("./morning-review.js");
 
 const sb = freshSandbox();
-const { ghPort, readCreated, runEnv, seed, stub, wfc } = morningReviewFixture(
-	sb,
-	path.resolve(__dirname, "..", "file-morning-review.js"),
-);
+const { ghPort, readCreated, buildRunEnv, seed, stub, wfc } =
+	morningReviewFixture(
+		sb,
+		path.resolve(__dirname, "..", "file-morning-review.js"),
+	);
 
 const argv = buildScriptFilerArgv({
 	title: "Morning review — 2026-10-10",
@@ -29,7 +30,7 @@ const argv = buildScriptFilerArgv({
 const body = `## Question\n\nWhat stands?\n\n${buildStandaloneLine(STANDALONE_REASON)}\n`;
 
 beforeEach(() => {
-	const env = runEnv();
+	const env = buildRunEnv();
 	for (const key of ["WFC_GH", "STUB_DIR", "HOME", "WFC_REFILL_DIR"] as const)
 		vi.stubEnv(key, env[key]);
 });

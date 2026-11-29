@@ -96,7 +96,7 @@ const run = (
 		},
 	});
 
-const startup = (cwd = main) => ({
+const buildStartup = (cwd = main) => ({
 	session_id: RECORD.sessionId,
 	hook_event_name: "SessionStart",
 	source: "startup",
@@ -159,7 +159,7 @@ afterEach(() => {
 });
 
 it("relaunches a job started in the main checkout in a worktree cut for its prompt, on its own plan, then removes the original", () => {
-	const r = run(startup());
+	const r = run(buildStartup());
 
 	expect(r.status, r.stderr).toBe(0);
 	expect(r.stdout).toBe("");
@@ -183,14 +183,14 @@ it("relaunches a job started in the main checkout in a worktree cut for its prom
 });
 
 it("leaves alone an interactive session, a job already in a worktree, and a compaction", () => {
-	expect(run(startup(), { CLAUDE_JOB_DIR: undefined }).status).toBe(0);
-	expect(run({ ...startup(), source: "compact" }).status).toBe(0);
+	expect(run(buildStartup(), { CLAUDE_JOB_DIR: undefined }).status).toBe(0);
+	expect(run({ ...buildStartup(), source: "compact" }).status).toBe(0);
 	expect(readCalls()).toEqual([]);
 	expect(cutNames()).toEqual([]);
 
 	const linked = path.join(worktrees(), "already-here");
 	git(main, "worktree", "add", "-q", "--detach", linked, "HEAD");
-	expect(run(startup(linked), {}, linked).status).toBe(0);
+	expect(run(buildStartup(linked), {}, linked).status).toBe(0);
 	expect(readCalls()).toEqual([]);
 	expect(cutNames()).toEqual(["already-here"]);
 });
@@ -219,7 +219,7 @@ it("carries each file the prompt names in the job's directory into the worktree,
 	const b = paste("pasted-1d2e3f40.png");
 	writeRecord({ ...RECORD, intent: `/wayfinder why? ${a} and (see ${b}).` });
 
-	const r = run(startup());
+	const r = run(buildStartup());
 
 	expect(r.status, r.stderr).toBe(0);
 	expect(r.stdout).toBe("");
@@ -241,7 +241,7 @@ it("carries a file the prompt names through a symlinked spelling of the job's di
 	const named = path.join(linkedJob, "tmp", "pasted-9f0c82a3.png");
 	writeRecord({ ...RECORD, intent: `/wayfinder why? ${named}` });
 
-	const r = run(startup(), { CLAUDE_JOB_DIR: linkedJob });
+	const r = run(buildStartup(), { CLAUDE_JOB_DIR: linkedJob });
 
 	expect(r.status, r.stderr).toBe(0);
 	const [launch] = readCalls();
@@ -255,7 +255,7 @@ it("relaunches nothing where a file the prompt names will not copy, so removal n
 	fs.mkdirSync(shots, { recursive: true });
 	writeRecord({ ...RECORD, intent: `/wayfinder why? ${shots}` });
 
-	const r = run(startup());
+	const r = run(buildStartup());
 
 	expect(r.status, r.stderr).toBe(0);
 	const told = JSON.parse(r.stdout).hookSpecificOutput.additionalContext;
@@ -281,7 +281,7 @@ it.each([
 		const file = named();
 		writeRecord({ ...RECORD, intent: `/wayfinder why? ${file}` });
 
-		const r = run(startup());
+		const r = run(buildStartup());
 
 		expect(r.status, r.stderr).toBe(0);
 		const [launch] = readCalls();
@@ -291,7 +291,7 @@ it.each([
 
 it("tells the session to work in the cut worktree where the relaunch fails, and removes nothing", () => {
 	writeFakeClaude({ bgFail: "daemon unreachable" });
-	const r = run(startup());
+	const r = run(buildStartup());
 
 	expect(r.status, r.stderr).toBe(0);
 	const [name] = cutNames();
@@ -356,7 +356,7 @@ it.each([
 ])(
 	"relaunches nothing where %s, and tells the session the refusal and to work in the cut worktree",
 	(_, setUp, why) => {
-		const r = run(startup(), setUp());
+		const r = run(buildStartup(), setUp());
 
 		expect(r.status, r.stderr).toBe(0);
 		const told = JSON.parse(r.stdout).hookSpecificOutput.additionalContext;
@@ -383,7 +383,7 @@ it.each([
 				...RECORD,
 				respawnFlags: [...RECORD.respawnFlags, ...settings],
 			});
-		const r = run(startup(), daemonWith({ CLAUDE_CONFIG_DIR: seat }));
+		const r = run(buildStartup(), daemonWith({ CLAUDE_CONFIG_DIR: seat }));
 
 		expect(r.status, r.stderr).toBe(0);
 		expect(r.stdout).toBe("");
@@ -401,7 +401,7 @@ it.each([
 
 it("tells the original to end at once where it cannot be removed after its copy started", () => {
 	writeFakeClaude({ rm: "noJob" });
-	const r = run(startup());
+	const r = run(buildStartup());
 
 	expect(r.status, r.stderr).toBe(0);
 	const told = JSON.parse(r.stdout).hookSpecificOutput.additionalContext;
@@ -420,7 +420,7 @@ it.each([
 	"cuts a worktree for %s and tells it to work there, relaunching nothing",
 	(_, source, record) => {
 		writeRecord(record);
-		const r = run({ ...startup(), source });
+		const r = run({ ...buildStartup(), source });
 
 		expect(r.status, r.stderr).toBe(0);
 		const [name] = cutNames();
@@ -435,7 +435,7 @@ it.each([
 
 it("launches nothing where the cut leaves too little of the hook's timeout for both claude calls", () => {
 	const made: string[] = [];
-	const io = (msLeft: number) => ({
+	const buildIo = (msLeft: number) => ({
 		job: () => ({ root: "/r", intent: "x" }),
 		cut: () => "/r/.claude/worktrees/x-1",
 		msLeft: () => msLeft,
@@ -450,12 +450,12 @@ it("launches nothing where the cut leaves too little of the hook's timeout for b
 		},
 	});
 
-	const late = decide("startup", io(LAUNCH_ROOM_MS - 1) as never);
+	const late = decide("startup", buildIo(LAUNCH_ROOM_MS - 1) as never);
 	expect(late && "context" in late && late.context).toContain(
 		"was cut too late to relaunch the job there.",
 	);
 	expect(made).toEqual([]);
-	expect(decide("startup", io(LAUNCH_ROOM_MS) as never)).toBeNull();
+	expect(decide("startup", buildIo(LAUNCH_ROOM_MS) as never)).toBeNull();
 	expect(made).toEqual(["launch", "rm"]);
 });
 

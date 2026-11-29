@@ -30,21 +30,20 @@ import {
 	resumableOf,
 	resumeHeldLaunches,
 	settleStartedResumes,
-	unknownNews,
 	unparkAnswered,
 } from "./refill-blocks.js";
 import {
 	type Agents,
-	agent,
 	type BlockIo,
 	blocks,
+	buildAgent,
+	buildRecord,
 	fakeIo,
 	type Launch,
 	logs,
 	MIN,
 	NO_HOLD,
 	NOW,
-	record,
 } from "./refill-blocks-fixture";
 import { actOnLimits } from "./refill-limits.js";
 import { judgedLaunches } from "./refill-loop.js";
@@ -56,7 +55,7 @@ const unrecorded = () => undefined;
 
 const ids = (ls: Launch[]) => ls.map((l) => l.jobId);
 
-const sized = (seat: string, full: boolean) => ({
+const buildSized = (seat: string, full: boolean) => ({
 	seat,
 	week: 10,
 	session: full ? 100 : 10,
@@ -71,14 +70,14 @@ const sized = (seat: string, full: boolean) => ({
 
 describe("which parks the loop stops (#2699)", () => {
 	const parkedFor = (cause: Cause, minutes: number, over = {}) =>
-		record({
+		buildRecord({
 			jobId: "p",
 			sessionId: "s-p",
 			parked: true,
 			block: { cause, since: NOW - minutes * MIN },
 			...over,
 		});
-	const blocked = [agent("p", "blocked")];
+	const blocked = [buildAgent("p", "blocked")];
 	const stops = (
 		l: Launch,
 		mode: "away" | "normal",
@@ -191,7 +190,7 @@ describe("which parks the loop stops (#2699)", () => {
 	it("stops nothing the listing no longer shows blocked", () => {
 		expect(stops(parkedFor("QUESTION", 600), "away", [])).toEqual([]);
 		expect(
-			stops(parkedFor("QUESTION", 600), "away", [agent("p", "working")]),
+			stops(parkedFor("QUESTION", 600), "away", [buildAgent("p", "working")]),
 		).toEqual([]);
 	});
 
@@ -322,20 +321,30 @@ describe("which parks the loop stops (#2699)", () => {
 });
 
 describe("the loop's resumes after a transient API stop (#2705)", () => {
-	const block = (sub: import("./block-cause.js").ApiErrorKind) => ({
+	const buildBlock = (sub: import("./block-cause.js").ApiErrorKind) => ({
 		cause: "API_ERROR" as const,
 		sub,
 		since: NOW - 2 * MIN,
 	});
 	const resuming = (over = {}): Launch =>
-		record({ jobId: "p", parked: true, block: block("transient"), ...over });
-	const tried = (tries: number, ago: number, dueIn: number, over = {}) => ({
+		buildRecord({
+			jobId: "p",
+			parked: true,
+			block: buildBlock("transient"),
+			...over,
+		});
+	const buildTried = (
+		tries: number,
+		ago: number,
+		dueIn: number,
+		over = {},
+	) => ({
 		tries,
 		triedAt: NOW - ago * MIN,
 		nextAt: NOW + dueIn * MIN,
 		...over,
 	});
-	const blocked = [agent("p", "blocked")];
+	const blocked = [buildAgent("p", "blocked")];
 	const resumed = (
 		l: Launch,
 		agents: Agents = blocked,
@@ -352,7 +361,7 @@ describe("the loop's resumes after a transient API stop (#2705)", () => {
 	it("makes no resume and checks no typed one on a paused tick (#3856)", () => {
 		for (const l of [
 			resuming(),
-			resuming({ resumes: tried(1, 10, 0, { attachAt: NOW - 10 * MIN }) }),
+			resuming({ resumes: buildTried(1, 10, 0, { attachAt: NOW - 10 * MIN }) }),
 		]) {
 			const { io, calls } = fakeIo();
 			const out = actOnBlocks([l], "away", {
@@ -371,7 +380,7 @@ describe("the loop's resumes after a transient API stop (#2705)", () => {
 		expect(resumed(resuming())).toEqual(["p"]);
 		expect(
 			resumed(
-				resuming({ resumes: tried(1, 10, 0, { heldAt: NOW - MIN }) }),
+				resuming({ resumes: buildTried(1, 10, 0, { heldAt: NOW - MIN }) }),
 				[],
 			),
 		).toEqual(["p-copy"]);
@@ -380,7 +389,7 @@ describe("the loop's resumes after a transient API stop (#2705)", () => {
 
 	it("keeps a held one its resume wakes in place under its own job, never as a copy (#2987)", () => {
 		const { out, calls } = blocks(
-			[resuming({ resumes: tried(1, 10, 0, { heldAt: NOW - MIN }) })],
+			[resuming({ resumes: buildTried(1, 10, 0, { heldAt: NOW - MIN }) })],
 			[],
 			"away",
 			{
@@ -408,10 +417,14 @@ describe("the loop's resumes after a transient API stop (#2705)", () => {
 	});
 
 	it("never resumes before it is due, nor while a typed resume awaits its check", () => {
-		expect(resumed(resuming({ resumes: tried(1, 1, 3) }))).toEqual([]);
+		expect(resumed(resuming({ resumes: buildTried(1, 1, 3) }))).toEqual([]);
 		expect(
 			blocks(
-				[resuming({ resumes: tried(1, 0.5, -1, { attachAt: NOW - MIN / 2 }) })],
+				[
+					resuming({
+						resumes: buildTried(1, 0.5, -1, { attachAt: NOW - MIN / 2 }),
+					}),
+				],
 				blocked,
 				"away",
 			).calls,
@@ -419,21 +432,24 @@ describe("the loop's resumes after a transient API stop (#2705)", () => {
 	});
 
 	it("holds a session blocked again past the retry cycle, until its next resume", () => {
-		expect(held(resuming({ resumes: tried(2, 4, 6) }))).toEqual(["p"]);
-		expect(held(resuming({ resumes: tried(2, 3, 6) }))).toEqual([]);
+		expect(held(resuming({ resumes: buildTried(2, 4, 6) }))).toEqual(["p"]);
+		expect(held(resuming({ resumes: buildTried(2, 3, 6) }))).toEqual([]);
 		expect(
 			blocks(
-				[resuming({ resumes: tried(2, 4, 6, { heldAt: NOW - MIN }) })],
+				[resuming({ resumes: buildTried(2, 4, 6, { heldAt: NOW - MIN }) })],
 				blocked,
 				"away",
 			).calls,
 		).toEqual([]);
-		expect(held(resuming({ resumes: tried(2, 10, 0) }))).toEqual([]);
+		expect(held(resuming({ resumes: buildTried(2, 10, 0) }))).toEqual([]);
 		expect(
-			held(resuming({ resumes: tried(2, 4, 6) }), [agent("p", "working")]),
+			held(resuming({ resumes: buildTried(2, 4, 6) }), [
+				buildAgent("p", "working"),
+			]),
 		).toEqual([]);
 		expect(
-			blocks([resuming({ resumes: tried(2, 4, 6) })], blocked, "away").calls,
+			blocks([resuming({ resumes: buildTried(2, 4, 6) })], blocked, "away")
+				.calls,
 		).toEqual([
 			"stop p",
 			`log stopped design-vault /implement 42 until its next resume, due ${new Date(NOW + 6 * MIN).toISOString()}`,
@@ -445,13 +461,17 @@ describe("the loop's resumes after a transient API stop (#2705)", () => {
 			expect(
 				ids(
 					blocks(
-						[resuming({ block: block(sub) })],
+						[resuming({ block: buildBlock(sub) })],
 						blocked,
 						"normal",
 					).out.filter((o) => o.parkStopped === NOW),
 				),
 			).toEqual(["p"]);
-		const auth = blocks([resuming({ block: block("auth") })], blocked, "away");
+		const auth = blocks(
+			[resuming({ block: buildBlock("auth") })],
+			blocked,
+			"away",
+		);
 		const since = new Date(NOW - 2 * MIN).toISOString();
 		const line = `stopped API_ERROR park design-vault /implement 42 (away mode, blocked since ${since}); labelled parked: #42; left parked until claimed, not on his typing: no session id read`;
 		expect(logs(auth.calls)).toEqual([line]);
@@ -462,7 +482,7 @@ describe("the loop's resumes after a transient API stop (#2705)", () => {
 			block: { cause: "API_ERROR", sub: "auth" },
 		});
 		const at = (tries: number) =>
-			resuming({ resumes: tried(tries, 30, 0, { heldAt: NOW - MIN }) });
+			resuming({ resumes: buildTried(tries, 30, 0, { heldAt: NOW - MIN }) });
 		const capped = blocks([at(RESUME_CAP)], [], "normal");
 		expect(capped.out[0]?.parkStopped).toBe(NOW);
 		expect(capped.calls).not.toContain("resume p");
@@ -484,11 +504,11 @@ describe("the loop's resumes after a transient API stop (#2705)", () => {
 			},
 		};
 		const capped = resuming({
-			resumes: tried(RESUME_CAP, 30, 0, { heldAt: NOW - MIN }),
+			resumes: buildTried(RESUME_CAP, 30, 0, { heldAt: NOW - MIN }),
 		});
 		expect(blocks([capped], [], "normal", noJob).out[0]?.parkStopped).toBe(NOW);
 		const live = blocks(
-			[resuming({ block: block("auth") })],
+			[resuming({ block: buildBlock("auth") })],
 			blocked,
 			"away",
 			noJob,
@@ -507,7 +527,7 @@ describe("the loop's resumes after a transient API stop (#2705)", () => {
 			attachAt: NOW,
 		});
 		const wasHeld = resuming({
-			resumes: tried(1, 4, 0, { heldAt: NOW - MIN }),
+			resumes: buildTried(1, 4, 0, { heldAt: NOW - MIN }),
 		});
 		expect(blocks([wasHeld], [], "away").out[0]?.resumes).toEqual({
 			tries: 2,
@@ -523,9 +543,9 @@ describe("the loop's resumes after a transient API stop (#2705)", () => {
 
 	it("reads a typed resume as arrived only off a later timeline row carrying it", () => {
 		const typed = resuming({
-			resumes: tried(1, 2, 2, { attachAt: NOW - 2 * MIN }),
+			resumes: buildTried(1, 2, 2, { attachAt: NOW - 2 * MIN }),
 		});
-		const row = (at: number, detail: string) => ({
+		const buildRow = (at: number, detail: string) => ({
 			at: new Date(at).toISOString(),
 			state: "blocked",
 			detail,
@@ -536,18 +556,18 @@ describe("the loop's resumes after a transient API stop (#2705)", () => {
 			}).calls.includes("resume p");
 		expect(
 			fellBack([
-				row(NOW - MIN, `${API_PROMPT.slice(0, API_PROMPT.length / 2)}…`),
+				buildRow(NOW - MIN, `${API_PROMPT.slice(0, API_PROMPT.length / 2)}…`),
 			]),
 		).toBe(false);
-		expect(fellBack([row(NOW - 3 * MIN, API_PROMPT)])).toBe(true);
-		expect(fellBack([row(NOW - MIN, IDLE_PROMPT)])).toBe(true);
-		expect(fellBack([row(NOW - MIN, "API Error: 529")])).toBe(true);
+		expect(fellBack([buildRow(NOW - 3 * MIN, API_PROMPT)])).toBe(true);
+		expect(fellBack([buildRow(NOW - MIN, IDLE_PROMPT)])).toBe(true);
+		expect(fellBack([buildRow(NOW - MIN, "API Error: 529")])).toBe(true);
 		expect(fellBack(null)).toBe(true);
 	});
 
 	it("falls back by stop and --bg --resume, the same try, where a typed resume never reached the timeline", () => {
 		const typed = resuming({
-			resumes: tried(1, 2, 2, { attachAt: NOW - 2 * MIN }),
+			resumes: buildTried(1, 2, 2, { attachAt: NOW - 2 * MIN }),
 		});
 		const { out, calls } = blocks([typed], blocked, "normal");
 		const line = `resume 1 of ${RESUME_CAP} after an API error, design-vault /implement 42, by stop and --bg --resume, the typed one unseen, as its copy p-copy (${COPY_WHY}); next due ${new Date(NOW + 2 * MIN).toISOString()}`;
@@ -567,7 +587,7 @@ describe("the loop's resumes after a transient API stop (#2705)", () => {
 
 	it("checks a typed resume once: no act where it arrived, its mark dropped, and none off an unread listing, its mark kept", () => {
 		const attachAt = NOW - 2 * MIN;
-		const typed = resuming({ resumes: tried(1, 2, 2, { attachAt }) });
+		const typed = resuming({ resumes: buildTried(1, 2, 2, { attachAt }) });
 		const arrived = blocks([typed], blocked, "normal", {
 			io: {
 				readTimeline: () => [
@@ -580,10 +600,10 @@ describe("the loop's resumes after a transient API stop (#2705)", () => {
 			},
 		});
 		expect(arrived.calls).toEqual([]);
-		expect(arrived.out[0]?.resumes).toEqual(tried(1, 2, 2));
+		expect(arrived.out[0]?.resumes).toEqual(buildTried(1, 2, 2));
 		const unread = blocks([typed], null, "normal");
 		expect(unread.calls).toEqual([]);
-		expect(unread.out[0]?.resumes).toEqual(tried(1, 2, 2, { attachAt }));
+		expect(unread.out[0]?.resumes).toEqual(buildTried(1, 2, 2, { attachAt }));
 	});
 
 	it("logs and comments a resume with its count, route and next due time, and a morning park as such", () => {
@@ -595,7 +615,7 @@ describe("the loop's resumes after a transient API stop (#2705)", () => {
 			`comment Refill loop: ${line}.`,
 		]);
 		const relaunchFailed = blocks(
-			[resuming({ resumes: tried(1, 4, 0, { heldAt: NOW - MIN }) })],
+			[resuming({ resumes: buildTried(1, 4, 0, { heldAt: NOW - MIN }) })],
 			[],
 			"away",
 			{ io: { resumeStopped: () => ({ failed: "exit 1" }) } },
@@ -609,7 +629,7 @@ describe("the loop's resumes after a transient API stop (#2705)", () => {
 			[
 				resuming({
 					block: {
-						...block("transient"),
+						...buildBlock("transient"),
 						since: new Date(2026, 9, 24, 23, 0).getTime(),
 					},
 				}),
@@ -644,9 +664,9 @@ describe("the resumed-idle launches the loop acts on (#2659, #2978)", () => {
 		const [out] = actOnIdle([l], mode, { agents, now: NOW, io, swapHold });
 		return { out, calls };
 	};
-	const listed = [agent("job42", "working")];
+	const listed = [buildAgent("job42", "working")];
 	const typed = (tries: number, ago: number) =>
-		record({ idleResumes: { tries, triedAt: NOW - ago * MIN } });
+		buildRecord({ idleResumes: { tries, triedAt: NOW - ago * MIN } });
 	const landing = <T>(first: T, then: T) => {
 		let n = 0;
 		return () => (n++ === 0 ? first : then);
@@ -654,14 +674,14 @@ describe("the resumed-idle launches the loop acts on (#2659, #2978)", () => {
 
 	it("types a resume into a working launch 5 min from its restart row, in either mode, and no sooner", () => {
 		for (const mode of ["away", "normal"] as const) {
-			const r = idle(record(), 5, { mode, agents: listed });
+			const r = idle(buildRecord(), 5, { mode, agents: listed });
 			expect(r.calls.slice(0, 2)).toEqual([
 				"type job42",
 				"log resumed design-vault /implement 42, idle since its host's restart, by typing into the live session, try 1 of 2",
 			]);
 			expect(r.out?.idleResumes).toEqual({ tries: 1, triedAt: NOW });
 		}
-		const early = idle(record(), 4.9, { agents: listed });
+		const early = idle(buildRecord(), 4.9, { agents: listed });
 		expect(early.calls).toEqual([]);
 	});
 
@@ -675,7 +695,11 @@ describe("the resumed-idle launches the loop acts on (#2659, #2978)", () => {
 	});
 
 	it("types and hands off nothing on a paused tick, leaving them for the tick after (#3856)", () => {
-		for (const l of [record(), typed(2, 5), record({ handOffTries: 1 })]) {
+		for (const l of [
+			buildRecord(),
+			typed(2, 5),
+			buildRecord({ handOffTries: 1 }),
+		]) {
 			const { io, calls } = fakeIo({ idleSince: idleFor(30) });
 			actOnIdle([l], "away", {
 				agents: listed,
@@ -740,7 +764,7 @@ describe("the resumed-idle launches the loop acts on (#2659, #2978)", () => {
 		const PastWait = 6 * MIN;
 		const PastTries = 16 * MIN;
 		const bootResumed = (over: Record<string, unknown> = {}) =>
-			record({ bootResumedAt: NOW - PastWait, ...over });
+			buildRecord({ bootResumedAt: NOW - PastWait, ...over });
 		const typing = () => {
 			const prompts: string[] = [];
 			const type: BlockIo["type"] = (_l, prompt) => {
@@ -790,14 +814,14 @@ describe("the resumed-idle launches the loop acts on (#2659, #2978)", () => {
 	});
 
 	it("ends the episode of a typed resume answered by a turn, read off the transcript", () => {
-		const row = (type: string, ago: number, over = {}) => ({
+		const buildRow = (type: string, ago: number, over = {}) => ({
 			type,
 			timestamp: new Date(NOW - ago * MIN).toISOString(),
 			...over,
 		});
 		const rows = [
-			row("api-request", 30),
-			row("user", 20, {
+			buildRow("api-request", 30),
+			buildRow("user", 20, {
 				isMeta: true,
 				message: {
 					content: [
@@ -808,21 +832,21 @@ describe("the resumed-idle launches the loop acts on (#2659, #2978)", () => {
 					],
 				},
 			}),
-			row("user", 6),
-			row("api-request", 5.9),
-			row("assistant", 5.8),
+			buildRow("user", 6),
+			buildRow("api-request", 5.9),
+			buildRow("assistant", 5.8),
 		];
-		const off = (seen: object[]): Partial<BlockIo> => ({
+		const buildOff = (seen: object[]): Partial<BlockIo> => ({
 			idleSince: () =>
 				resumedIdleSince({ job: { state: "working" }, rows: seen }),
 			hasTurnedSince: (_, at) => hasTurnedSince(seen, at),
 		});
-		const r = idle(typed(1, 6), null, { agents: listed, io: off(rows) });
+		const r = idle(typed(1, 6), null, { agents: listed, io: buildOff(rows) });
 		expect(r.calls).toEqual([]);
 		expect(r.out).not.toHaveProperty("idleResumes");
 		const unanswered = idle(typed(1, 6), null, {
 			agents: listed,
-			io: off(rows.slice(0, 3)),
+			io: buildOff(rows.slice(0, 3)),
 		});
 		expect(unanswered.calls[0]).toBe("type job42");
 	});
@@ -843,17 +867,18 @@ describe("the resumed-idle launches the loop acts on (#2659, #2978)", () => {
 	});
 
 	it("records when a launch went idle for status, clearing it once it takes a turn (#2850)", () => {
-		const waiting = idle(record(), 2, { agents: listed }).out;
+		const waiting = idle(buildRecord(), 2, { agents: listed }).out;
 		expect(waiting?.idleSince).toBe(NOW - 2 * MIN);
-		expect(idle(record(), 5, { agents: listed }).out?.idleSince).toBe(
+		expect(idle(buildRecord(), 5, { agents: listed }).out?.idleSince).toBe(
 			NOW - 5 * MIN,
 		);
-		expect(idle({ ...record(), ...waiting }, null).out).not.toHaveProperty(
+		expect(idle({ ...buildRecord(), ...waiting }, null).out).not.toHaveProperty(
 			"idleSince",
 		);
-		const resumed = idle(record(), 5, { agents: listed }).out;
+		const resumed = idle(buildRecord(), 5, { agents: listed }).out;
 		expect(
-			idle({ ...record(), ...resumed }, 1, { agents: listed }).out?.idleSince,
+			idle({ ...buildRecord(), ...resumed }, 1, { agents: listed }).out
+				?.idleSince,
 		).toBe(NOW - 5 * MIN);
 	});
 
@@ -866,7 +891,7 @@ describe("the resumed-idle launches the loop acts on (#2659, #2978)", () => {
 	});
 
 	it("types off an unread listing but never stops off one", () => {
-		const first = idle(record(), 5, { agents: null });
+		const first = idle(buildRecord(), 5, { agents: null });
 		expect(first.calls.slice(0, 2)).toEqual([
 			"type job42",
 			"log resumed design-vault /implement 42, idle since its host's restart, by typing into the live session, try 1 of 2",
@@ -880,7 +905,7 @@ describe("the resumed-idle launches the loop acts on (#2659, #2978)", () => {
 	});
 
 	it("counts a resume it could not type, so the hand-off still follows", () => {
-		const r = idle(record(), 5, {
+		const r = idle(buildRecord(), 5, {
 			agents: listed,
 			io: { type: () => "exit 1" },
 		});
@@ -888,17 +913,21 @@ describe("the resumed-idle launches the loop acts on (#2659, #2978)", () => {
 		expect(logs(r.calls)).toEqual([
 			"could not resume design-vault /implement 42, idle since its host's restart, by typing into the live session, try 1 of 2: exit 1",
 		]);
-		const gone = idle(record(), 5, { agents: [agent("job42", "done")] });
+		const gone = idle(buildRecord(), 5, {
+			agents: [buildAgent("job42", "done")],
+		});
 		expect(gone.calls).not.toContain("type job42");
 		expect(gone.out?.idleResumes).toEqual({ tries: 1, triedAt: NOW });
 	});
 
 	it("passes over a finished, park-stopped, API-resuming or hand-off-owed launch", () => {
 		for (const l of [
-			record({ finishedAt: NOW - MIN }),
-			record({ jobId: null }),
-			record({ parkStopped: NOW - MIN }),
-			record({ block: { cause: "API_ERROR", sub: "transient", since: NOW } }),
+			buildRecord({ finishedAt: NOW - MIN }),
+			buildRecord({ jobId: null }),
+			buildRecord({ parkStopped: NOW - MIN }),
+			buildRecord({
+				block: { cause: "API_ERROR", sub: "transient", since: NOW },
+			}),
 		]) {
 			const r = idle(l, 30, { agents: listed });
 			expect(r.calls).toEqual([]);
@@ -932,7 +961,7 @@ describe("the resumed-idle launches the loop acts on (#2659, #2978)", () => {
 	});
 
 	it("retries an owed hand-off without stopping again", () => {
-		const r = idle(record({ handOffTries: 1 }), 30, { agents: listed });
+		const r = idle(buildRecord({ handOffTries: 1 }), 30, { agents: listed });
 		expect(r.calls[0]).toBe("hand-off job42");
 		expect(r.out).toMatchObject({ finishedAt: NOW, handedOff: NOW });
 	});
@@ -947,7 +976,7 @@ describe("the resumed-idle launches the loop acts on (#2659, #2978)", () => {
 		const first = idle(typed(2, 5), 30, { agents: listed, io: failing });
 		expect(first.calls[0]).toBe("stop job42");
 		expect(first.out).toMatchObject({ finishedAt: null, handOffTries: 1 });
-		const last = idle(record({ handOffTries: 2 }), 30, {
+		const last = idle(buildRecord({ handOffTries: 2 }), 30, {
 			agents: listed,
 			io: failing,
 		});
@@ -995,7 +1024,7 @@ describe("the resumed-idle launches the loop acts on (#2659, #2978)", () => {
 		const why =
 			"design-vault /implement 42, restarted by its host, under the swap hold (swap is 300 of 2048 MB free and 1900 MB available)";
 		const held = (over = {}) =>
-			record({
+			buildRecord({
 				idleSince: restartedAt,
 				stepResume: {
 					cause: "swapHeld",
@@ -1041,10 +1070,13 @@ describe("the resumed-idle launches the loop acts on (#2659, #2978)", () => {
 		});
 
 		it("leaves the typed resume unchanged outside the hold", () => {
-			const early = idle(record(), null, { agents: listed, io: restarted });
+			const early = idle(buildRecord(), null, {
+				agents: listed,
+				io: restarted,
+			});
 			expect(early.calls).toEqual([]);
 			expect(early.out?.idleSince).toBe(restartedAt);
-			const due = idle(record(), 5, { agents: listed });
+			const due = idle(buildRecord(), 5, { agents: listed });
 			expect(due.calls[0]).toBe("type job42");
 			expect(due.out).not.toHaveProperty("stepResume");
 		});
@@ -1058,7 +1090,11 @@ describe("the resumed-idle launches the loop acts on (#2659, #2978)", () => {
 					...restarted,
 					stop: () => ({ ok: false, said: null, ...fail }),
 				};
-				const r = idle(record(), null, { agents: listed, io, swapHold: Hold });
+				const r = idle(buildRecord(), null, {
+					agents: listed,
+					io,
+					swapHold: Hold,
+				});
 				expect(logs(r.calls)).toEqual([`could not stop ${why}: ${fail.why}`]);
 				expect(r.out).not.toHaveProperty("stepResume");
 				expect(isHeld(r.out as Launch)).toBe(false);
@@ -1073,7 +1109,7 @@ describe("the resumed-idle launches the loop acts on (#2659, #2978)", () => {
 		});
 
 		it("stops nothing off an unread listing or with no session id to resume it by", () => {
-			const unread = idle(record(), null, {
+			const unread = idle(buildRecord(), null, {
 				agents: null,
 				io: restarted,
 				swapHold: Hold,
@@ -1081,7 +1117,7 @@ describe("the resumed-idle launches the loop acts on (#2659, #2978)", () => {
 			expect(unread.calls).toEqual([
 				`log not stopping ${why}: the listing is unread`,
 			]);
-			const noId = idle(record(), null, {
+			const noId = idle(buildRecord(), null, {
 				agents: listed,
 				io: {
 					...restarted,
@@ -1095,7 +1131,7 @@ describe("the resumed-idle launches the loop acts on (#2659, #2978)", () => {
 		});
 
 		it("keeps a held launch stopped while the hold binds", () => {
-			const stopped = [agent("job42", "stopped")];
+			const stopped = [buildAgent("job42", "stopped")];
 			const r = idle(held(), null, {
 				agents: stopped,
 				io: restarted,
@@ -1107,7 +1143,7 @@ describe("the resumed-idle launches the loop acts on (#2659, #2978)", () => {
 		const resumeDue = (
 			launches: Launch[],
 			{
-				agents = [agent("job42", "stopped")] as Agents,
+				agents = [buildAgent("job42", "stopped")] as Agents,
 				io: over = {} as Partial<BlockIo>,
 				isStopped = (): boolean => false,
 			} = {},
@@ -1162,7 +1198,7 @@ describe("the resumed-idle launches the loop acts on (#2659, #2978)", () => {
 
 		it("resumes none on the clearing tick's idle pass: the decision paces them", () => {
 			const r = idle(held(), null, {
-				agents: [agent("job42", "stopped")],
+				agents: [buildAgent("job42", "stopped")],
 				io: restarted,
 			});
 			expect(r.calls).toEqual([]);
@@ -1233,27 +1269,27 @@ describe("the resumed-idle launches the loop acts on (#2659, #2978)", () => {
 		});
 
 		it("lets go of one the listing shows live again, blocked or working", () => {
-			const unknown = () => ({ cause: "UNKNOWN" as const, why: "" });
+			const fakeUnknownCause = () => ({ cause: "UNKNOWN" as const, why: "" });
 			for (const state of ["working", "blocked"]) {
 				const [out] = markParked(
 					[held()],
-					[agent("job42", state)],
-					unknown,
+					[buildAgent("job42", state)],
+					fakeUnknownCause,
 					NOW,
 				);
 				expect(out).not.toHaveProperty("stepResume");
 			}
 			const [still] = markParked(
 				[held()],
-				[agent("job42", "stopped")],
-				unknown,
+				[buildAgent("job42", "stopped")],
+				fakeUnknownCause,
 				NOW,
 			);
 			expect(still).toEqual(held());
 		});
 
 		it("keeps what it knew of one whose row carries no state, and reads its cause for the log under its launch name (#3200)", () => {
-			const { state: _, ...bare } = agent("job42", "blocked");
+			const { state: _, ...bare } = buildAgent("job42", "blocked");
 			const rows: unknown[] = [];
 			const names: string[] = [];
 			const [out] = markParked(
@@ -1278,7 +1314,7 @@ describe("the resumed-idle launches the loop acts on (#2659, #2978)", () => {
 			const io: Partial<BlockIo> = {
 				resumeStopped: () => ({ failed: "exit 1" }),
 			};
-			const stopped = [agent("job42", "stopped")];
+			const stopped = [buildAgent("job42", "stopped")];
 			const first = resumeDue([held()], { agents: stopped, io });
 			expect(first.launches[0].stepResume?.tries).toBe(1);
 			expect(first.launches[0].finishedAt).toBeNull();
@@ -1297,8 +1333,12 @@ describe("the resumed-idle launches the loop acts on (#2659, #2978)", () => {
 });
 
 describe("releasing an away park's ledger row in normal mode (#3872)", () => {
-	const parkedAway = record({ jobId: "a", parkStopped: NOW, parkedAway: true });
-	const parkedNormal = record({ jobId: "n", parkStopped: NOW });
+	const parkedAway = buildRecord({
+		jobId: "a",
+		parkStopped: NOW,
+		parkedAway: true,
+	});
+	const parkedNormal = buildRecord({ jobId: "n", parkStopped: NOW });
 	const released = (
 		ok = true,
 		mode: "away" | "normal" = "normal",
@@ -1342,7 +1382,7 @@ describe("releasing an away park's ledger row in normal mode (#3872)", () => {
 });
 
 describe("unparkAnswered (#3940)", () => {
-	const marker = (over: Record<string, unknown> = {}) => ({
+	const buildMarker = (over: Record<string, unknown> = {}) => ({
 		sessionId: "s",
 		issues: [42],
 		job: { seat: "/seat", jobId: "j", cwd: "/c" },
@@ -1350,7 +1390,7 @@ describe("unparkAnswered (#3940)", () => {
 		...over,
 	});
 
-	const reply = (text: string) => ({
+	const buildReply = (text: string) => ({
 		type: "assistant",
 		timestamp: new Date(NOW + MIN).toISOString(),
 		message: { model: "claude-opus-5-5", content: [{ type: "text", text }] },
@@ -1358,7 +1398,7 @@ describe("unparkAnswered (#3940)", () => {
 	const touched = { file: "/t", mtimeMs: NOW + MIN };
 
 	const sweep = (
-		markers: ReturnType<typeof marker>[] | null,
+		markers: ReturnType<typeof buildMarker>[] | null,
 		over: Partial<BlockIo> = {},
 		agents: Agents = [],
 	) => {
@@ -1366,7 +1406,7 @@ describe("unparkAnswered (#3940)", () => {
 		const { io, calls } = fakeIo({
 			readParkMarkers: () => markers,
 			findParkTranscript: () => touched,
-			readMainChain: () => [reply("result: done")],
+			readMainChain: () => [buildReply("result: done")],
 			unparkSession: (root, sid, issues) => {
 				unparked.push(`${root} ${sid} ${issues.join(",")}`);
 				return null;
@@ -1378,13 +1418,13 @@ describe("unparkAnswered (#3940)", () => {
 	};
 
 	it("unparks what a marker lists where its session ended unblocked", () => {
-		expect(sweep([marker()]).unparked).toEqual(["/r s 42"]);
+		expect(sweep([buildMarker()]).unparked).toEqual(["/r s 42"]);
 	});
 
 	it("leaves one that parked again or never answered", () => {
 		expect(
-			sweep([marker()], {
-				readMainChain: () => [reply("needs input: which? — #42")],
+			sweep([buildMarker()], {
+				readMainChain: () => [buildReply("needs input: which? — #42")],
 			}).unparked,
 		).toEqual([]);
 	});
@@ -1394,17 +1434,17 @@ describe("unparkAnswered (#3940)", () => {
 			{ findParkTranscript: () => null },
 			{ readMainChain: () => null },
 		])
-			expect(sweep([marker()], over).unparked).toEqual([]);
+			expect(sweep([buildMarker()], over).unparked).toEqual([]);
 	});
 
 	it("reads no transcript untouched since the park, and reads one touched a moment after", () => {
 		const reads: string[] = [];
 		const readMainChain = (file: string) => {
 			reads.push(file);
-			return [reply("result: done")];
+			return [buildReply("result: done")];
 		};
 		const at = (mtimeMs: number) =>
-			sweep([marker()], {
+			sweep([buildMarker()], {
 				findParkTranscript: () => ({ file: "/t", mtimeMs }),
 				readMainChain,
 			}).unparked;
@@ -1417,25 +1457,25 @@ describe("unparkAnswered (#3940)", () => {
 	it("leaves one whose session or job still runs", () => {
 		for (const id of ["s", "j"])
 			expect(
-				sweep([marker()], {}, [
+				sweep([buildMarker()], {}, [
 					{ id, sessionId: id, kind: "background", state: "working" },
 				]).unparked,
 			).toEqual([]);
 	});
 
 	it("reads an ended session in the listing as no longer running", () => {
-		expect(sweep([marker()], {}, [agent("j", "done")]).unparked).toEqual([
-			"/r s 42",
-		]);
+		expect(
+			sweep([buildMarker()], {}, [buildAgent("j", "done")]).unparked,
+		).toEqual(["/r s 42"]);
 	});
 
 	it("does nothing off an unread listing", () => {
-		expect(sweep([marker()], {}, null).unparked).toEqual([]);
+		expect(sweep([buildMarker()], {}, null).unparked).toEqual([]);
 	});
 
 	it("leaves an issue a newer park holds to that park's session", () => {
-		const older = marker({ writtenAt: NOW - MIN, issues: [42, 43] });
-		const newer = marker({ sessionId: "n", job: null });
+		const older = buildMarker({ writtenAt: NOW - MIN, issues: [42, 43] });
+		const newer = buildMarker({ sessionId: "n", job: null });
 		const findParkTranscript = (m: { sessionId: string }) =>
 			m.sessionId === "s" ? touched : null;
 		expect(sweep([older, newer], { findParkTranscript }).unparked).toEqual([
@@ -1448,29 +1488,48 @@ describe("unparkAnswered (#3940)", () => {
 	});
 
 	it("logs a label that would not come off", () => {
-		const { calls } = sweep([marker()], {
+		const { calls } = sweep([buildMarker()], {
 			unparkSession: () => "#42: HTTP 502",
 		});
 		expect(calls.join("\n")).toContain("still labelled parked: #42: HTTP 502");
 	});
 });
 
-describe("unknownNews (#3200)", () => {
-	const unread = (why: string) => ({ cause: "UNKNOWN" as const, why });
-
-	it("logs an UNKNOWN once for each why, and again once a cause has read between", () => {
-		const logged = new Map<string, string>();
-		const news = (r: Parameters<typeof unknownNews>[2]) =>
-			unknownNews(logged, "job42", r);
-		expect(news(unread("no transcript"))).toBe("no transcript");
-		expect(news(unread("no transcript"))).toBeNull();
-		expect(news(unread("no job record"))).toBe("no job record");
-		expect(news({ cause: "QUESTION" })).toBeNull();
-		expect(logged.has("job42")).toBe(false);
-		expect(news(unread("no job record"))).toBe("no job record");
-		expect(unknownNews(logged, "job43", unread("no job record"))).toBe(
+describe("causeReader's unread news (#3200)", () => {
+	it("logs an UNKNOWN once for each why and each job, and again once a cause has read between", () => {
+		const whys: string[] = [];
+		const asked = {
+			state: "blocked",
+			tempo: "blocked",
+			cliVersion: "2.1.300",
+			inFlight: { tasks: 0 },
+		};
+		let job: unknown = null;
+		let tail: Record<string, unknown>[] | null = null;
+		const causeOf = causeReader({
+			readJob: () => job,
+			readTail: () => tail,
+			log: (line) => whys.push(line.split(": ")[1].split(";")[0]),
+		});
+		const row = buildAgent("job42", "blocked") as never;
+		const read = (jobId: string) =>
+			causeOf({ ...buildRecord(), jobId }, row, "design-vault /implement 42");
+		read("job42");
+		read("job42");
+		job = asked;
+		read("job42");
+		tail = [];
+		expect(read("job42").cause).toBe("QUESTION");
+		tail = null;
+		read("job42");
+		read("job42");
+		read("job43");
+		expect(whys).toEqual([
 			"no job record",
-		);
+			"no transcript",
+			"no transcript",
+			"no transcript",
+		]);
 	});
 });
 
@@ -1484,9 +1543,9 @@ describe("causeReader (#3200, #2358 F9)", () => {
 			readTail: () => tail,
 			log: (line) => lines.push(line),
 		});
-		const l = { ...record(), jobId: "job42" };
+		const l = { ...buildRecord(), jobId: "job42" };
 		const name = "design-vault /implement 42";
-		const row = agent("job42", "blocked") as never;
+		const row = buildAgent("job42", "blocked") as never;
 		expect(causeOf(l, row, name).cause).toBe("UNKNOWN");
 		expect(causeOf(l, row, name).cause).toBe("UNKNOWN");
 		expect(lines).toHaveLength(1);
@@ -1541,7 +1600,7 @@ describe("queueing the sessions parked on a lifted repo hold (#3863)", () => {
 	};
 
 	it("keeps a session whose stop failed for the next tick, not yet due", () => {
-		const { out, calls } = queue([agent("p", "blocked")], {
+		const { out, calls } = queue([buildAgent("p", "blocked")], {
 			stop: () => ({
 				ok: false,
 				why: "refused",
@@ -1561,7 +1620,7 @@ describe("queueing the sessions parked on a lifted repo hold (#3863)", () => {
 		const readActsBefore = (root: string, sessionId: string) => ({
 			[`${root} ${sessionId}`]: 2,
 		});
-		const { out } = queue([agent("p", "stopped")], { readActsBefore });
+		const { out } = queue([buildAgent("p", "stopped")], { readActsBefore });
 		expect(out.launches[0]).toMatchObject({
 			sessionId: "s-p",
 			actsBefore: { "/repo s-p": 2 },
@@ -1571,14 +1630,14 @@ describe("queueing the sessions parked on a lifted repo hold (#3863)", () => {
 			readActsBefore,
 		});
 		const known = {
-			...record(),
+			...buildRecord(),
 			root: "/repo",
 			issues: [7],
 			jobId: "p",
 			sessionId: "s-p",
 		};
 		const { launches } = queueLifted([known], [hold], {
-			agents: [agent("p", "stopped")],
+			agents: [buildAgent("p", "stopped")],
 			now: NOW,
 			io,
 			swapHold: NO_HOLD,
@@ -1587,7 +1646,7 @@ describe("queueing the sessions parked on a lifted repo hold (#3863)", () => {
 	});
 
 	it("judges nothing off a marker directory that will not read", () => {
-		const { out } = queue([agent("other", "working")], {
+		const { out } = queue([buildAgent("other", "working")], {
 			readParkMarkers: () => null,
 		});
 		expect(out).toEqual({ launches: [], settled: [] });
@@ -1602,7 +1661,7 @@ describe("queueing the sessions parked on a lifted repo hold (#3863)", () => {
 	it("queues one session once, however many lifts name it", () => {
 		const { io } = fakeIo({ readParkMarkers: () => [marker] });
 		const out = queueLifted([], [hold, { ...hold, id: "def" }], {
-			agents: [agent("other", "working")],
+			agents: [buildAgent("other", "working")],
 			now: NOW,
 			io,
 			swapHold: NO_HOLD,
@@ -1612,14 +1671,14 @@ describe("queueing the sessions parked on a lifted repo hold (#3863)", () => {
 	});
 
 	it("leaves alone a session listed live, and one no marker lists", () => {
-		const live = queue([agent("p", "working")], {});
+		const live = queue([buildAgent("p", "working")], {});
 		expect(live.out.launches).toEqual([]);
 		expect(live.out.settled).toEqual([{ hold, jobs: ["p"] }]);
 		expect(logs(live.calls)).toEqual([
 			"left session p, parked on repo hold abc now cleared alone: it is live",
 		]);
 
-		const answered = queue([agent("other", "working")], {
+		const answered = queue([buildAgent("other", "working")], {
 			readParkMarkers: () => [],
 		});
 		expect(answered.out.launches).toEqual([]);
@@ -1630,7 +1689,7 @@ describe("queueing the sessions parked on a lifted repo hold (#3863)", () => {
 	});
 
 	it("stops a session its blocked round holds, then queues it", () => {
-		const { out, calls } = queue([agent("p", "blocked")], {});
+		const { out, calls } = queue([buildAgent("p", "blocked")], {});
 		expect(calls).toContain("stop p");
 		expect(out.launches[0]).toMatchObject({
 			jobId: "p",
@@ -1646,7 +1705,7 @@ describe("queueing the sessions parked on a lifted repo hold (#3863)", () => {
 	});
 
 	const due = () =>
-		record({
+		buildRecord({
 			jobId: "p",
 			stepResume: {
 				cause: "holdCleared",
@@ -1661,7 +1720,7 @@ describe("queueing the sessions parked on a lifted repo hold (#3863)", () => {
 	it("finishes one due back that its marker no longer lists", () => {
 		const { io, calls } = fakeIo({ readParkMarkers: () => [] });
 		const out = queueLifted([due()], [], {
-			agents: [agent("other", "working")],
+			agents: [buildAgent("other", "working")],
 			now: NOW,
 			io,
 			swapHold: NO_HOLD,
@@ -1677,7 +1736,7 @@ describe("queueing the sessions parked on a lifted repo hold (#3863)", () => {
 		const { io, calls } = fakeIo({ readParkMarkers: () => [marker] });
 		return {
 			out: queueLifted(launches, [hold], {
-				agents: [agent("other", "working")],
+				agents: [buildAgent("other", "working")],
 				now: NOW,
 				io,
 				swapHold: NO_HOLD,
@@ -1688,7 +1747,7 @@ describe("queueing the sessions parked on a lifted repo hold (#3863)", () => {
 
 	it("drops nothingToRepeat with parkStopped (#3949)", () => {
 		const { out } = queueOn([
-			record({
+			buildRecord({
 				jobId: "p",
 				root: "/repo",
 				finishedAt: NOW - MIN,
@@ -1703,14 +1762,22 @@ describe("queueing the sessions parked on a lifted repo hold (#3863)", () => {
 	});
 
 	it("takes up a job's newest record alone, so one session resumes once", () => {
-		const older = record({ jobId: "p", root: "/repo", finishedAt: NOW - MIN });
-		const newer = record({ jobId: "p", root: "/repo", finishedAt: NOW - MIN });
+		const older = buildRecord({
+			jobId: "p",
+			root: "/repo",
+			finishedAt: NOW - MIN,
+		});
+		const newer = buildRecord({
+			jobId: "p",
+			root: "/repo",
+			finishedAt: NOW - MIN,
+		});
 		const { out } = queueOn([older, newer]);
 		expect(out.launches[0]).toBe(older);
 		expect(out.launches[1]).toHaveProperty("stepResume.cause", "holdCleared");
 		const { io, calls } = fakeIo();
 		const seen = {
-			agents: [agent("other", "working")],
+			agents: [buildAgent("other", "working")],
 			now: NOW,
 			io,
 			swapHold: NO_HOLD,
@@ -1728,13 +1795,13 @@ describe("queueing the sessions parked on a lifted repo hold (#3863)", () => {
 
 	it("leaves one handed off, and one whose ticket another live launch holds", () => {
 		const handed = queueOn([
-			record({ jobId: "p", handedOff: NOW, finishedAt: NOW }),
+			buildRecord({ jobId: "p", handedOff: NOW, finishedAt: NOW }),
 		]);
 		expect(handed.out.launches[0]).not.toHaveProperty("stepResume");
 		expect(handed.out.settled).toEqual([{ hold, jobs: ["p"] }]);
 
 		const held = queueOn([
-			record({ jobId: "fresh", root: "/repo", issues: [7] }),
+			buildRecord({ jobId: "fresh", root: "/repo", issues: [7] }),
 		]);
 		expect(ids(held.out.launches)).toEqual(["fresh"]);
 		expect(held.out.settled).toEqual([{ hold, jobs: ["p"] }]);
@@ -1743,14 +1810,14 @@ describe("queueing the sessions parked on a lifted repo hold (#3863)", () => {
 
 	it("carries every issue its marker lists, wider than its launch's", () => {
 		const { out } = queueOn([
-			record({ jobId: "p", issues: [5], finishedAt: NOW - MIN }),
+			buildRecord({ jobId: "p", issues: [5], finishedAt: NOW - MIN }),
 		]);
 		expect(out.launches[0]?.issues).toEqual([5, 7]);
 	});
 
 	it("waits out a swap hold like any other stopped session", () => {
 		const { io } = fakeIo();
-		const seen = { agents: [agent("other", "working")], now: NOW, io };
+		const seen = { agents: [buildAgent("other", "working")], now: NOW, io };
 		expect(
 			resumableOf([due()], { ...seen, swapHold: { held: true } as never }),
 		).toEqual([]);
@@ -1767,7 +1834,7 @@ describe("queueing the sessions parked on a lifted repo hold (#3863)", () => {
 		};
 		const { io } = fakeIo({ unparkSession });
 		const seen = {
-			agents: [agent("other", "working")],
+			agents: [buildAgent("other", "working")],
 			now: NOW,
 			io,
 			swapHold: NO_HOLD,
@@ -1784,11 +1851,11 @@ describe("queueing the sessions parked on a lifted repo hold (#3863)", () => {
 
 describe("queueBootKilled (#3880)", () => {
 	const blockedOn = (cause: string) =>
-		record({ parked: true, block: { cause, since: NOW } });
+		buildRecord({ parked: true, block: { cause, since: NOW } });
 	const killedOf = (
 		l: Launch,
 		over: Partial<BlockIo> = {},
-		agents: Agents = [agent("other", "working")],
+		agents: Agents = [buildAgent("other", "working")],
 	) => {
 		const { io } = fakeIo(over);
 		return queueBootKilled(
@@ -1804,13 +1871,13 @@ describe("queueBootKilled (#3880)", () => {
 	};
 
 	it("leaves one launched since the restart, which the listing may not yet show (#3971)", () => {
-		expect(killedOf(record({ launchedAt: NOW + 1 }))).not.toHaveProperty(
+		expect(killedOf(buildRecord({ launchedAt: NOW + 1 }))).not.toHaveProperty(
 			"stepResume",
 		);
 	});
 
 	it("queues one the listing no longer shows, with its launch's time and target", () => {
-		expect(killedOf(record())).toMatchObject({
+		expect(killedOf(buildRecord())).toMatchObject({
 			stepResume: {
 				cause: "bootKilled",
 				at: NOW - 10 * MIN,
@@ -1824,7 +1891,7 @@ describe("queueBootKilled (#3880)", () => {
 	it("keeps the launch flags its job record saved, before any resume removes it (#4098)", () => {
 		const flags = ["--model", "opus", "--name", "Implement 42: a title"];
 		expect(
-			killedOf(record(), {
+			killedOf(buildRecord(), {
 				resumeTargetOf: () => ({ sessionId: "s", cwd: "/", flags }),
 			}),
 		).toMatchObject({ stepResume: { cause: "bootKilled", flags } });
@@ -1834,20 +1901,20 @@ describe("queueBootKilled (#3880)", () => {
 		"leaves a job that reads %s, ended by itself",
 		(state) => {
 			expect(
-				killedOf(record(), { jobStateOf: () => ({ state }) }),
+				killedOf(buildRecord(), { jobStateOf: () => ({ state }) }),
 			).not.toHaveProperty("stepResume");
 		},
 	);
 
 	it("leaves one still live in the listing", () => {
 		expect(
-			killedOf(record(), {}, [agent("job42", "working")]),
+			killedOf(buildRecord(), {}, [buildAgent("job42", "working")]),
 		).not.toHaveProperty("stepResume");
 	});
 
 	it.each(["failed", null])("queues a job that reads %s", (state) => {
 		const jobStateOf = () => (state ? { state } : null);
-		expect(killedOf(record(), { jobStateOf })).toHaveProperty(
+		expect(killedOf(buildRecord(), { jobStateOf })).toHaveProperty(
 			"stepResume.cause",
 			"bootKilled",
 		);
@@ -1890,7 +1957,7 @@ describe("queueBootKilled (#3880)", () => {
 			},
 		});
 		const seen = {
-			agents: [agent("other", "working")],
+			agents: [buildAgent("other", "working")],
 			now: NOW,
 			io,
 			swapHold: NO_HOLD,
@@ -1906,13 +1973,13 @@ describe("queueBootKilled (#3880)", () => {
 	};
 
 	it("asks one marked unread what it waits on through a second restart (#3980)", () => {
-		const { prompts, out } = resumedWith([record({ blockUnread: true })]);
+		const { prompts, out } = resumedWith([buildRecord({ blockUnread: true })]);
 		expect(prompts).toEqual([BOOT_UNREAD_PROMPT]);
 		expect(out[0]?.blockUnread).toBe(true);
 	});
 
 	it("gives one unmarked the plain resume", () => {
-		const { prompts, out } = resumedWith([record()]);
+		const { prompts, out } = resumedWith([buildRecord()]);
 		expect(prompts).toEqual([BOOT_PROMPT]);
 		expect(out[0]).not.toHaveProperty("blockUnread");
 	});
@@ -1926,7 +1993,7 @@ describe("queueBootKilled (#3880)", () => {
 			tries: 0,
 		} as const;
 		const { prompts } = resumedWith([
-			record({ blockUnread: true, stepResume }),
+			buildRecord({ blockUnread: true, stepResume }),
 		]);
 		expect(prompts).toEqual([BOOT_UNREAD_PROMPT]);
 	});
@@ -1957,11 +2024,11 @@ describe("queueBootKilled (#3880)", () => {
 			cwd: "/",
 			tries: 0,
 		} as const;
-		expect(killedOf(record({ stepResume }))).not.toHaveProperty(
+		expect(killedOf(buildRecord({ stepResume }))).not.toHaveProperty(
 			"stepResume.cause",
 			"bootKilled",
 		);
-		expect(killedOf(record({ handOffTries: 1 }))).not.toHaveProperty(
+		expect(killedOf(buildRecord({ handOffTries: 1 }))).not.toHaveProperty(
 			"stepResume",
 		);
 	});
@@ -1971,12 +2038,12 @@ describe("queueBootKilled (#3880)", () => {
 			resumeTargetOf: () => ({ sessionId: null, cwd: "/" }),
 		});
 		const seen = {
-			agents: [agent("other", "working")],
+			agents: [buildAgent("other", "working")],
 			now: NOW,
 			io,
 			swapHold: NO_HOLD,
 		};
-		const queued = queueBootKilled([record()], seen, NOW);
+		const queued = queueBootKilled([buildRecord()], seen, NOW);
 		expect(calls).not.toContain("hand-off job42");
 		expect(queued[0]).toHaveProperty("stepResume.cause", "bootKilled");
 		const r = resumeHeldLaunches(resumableOf(queued, seen), queued, seen, {
@@ -1993,7 +2060,7 @@ describe("queueBootKilled (#3880)", () => {
 
 describe("the resume step across a kill before the state write (#4157)", () => {
 	const killed = (stamp?: number) =>
-		record({
+		buildRecord({
 			stepResume: {
 				cause: "bootKilled",
 				at: NOW - MIN,
@@ -2011,7 +2078,7 @@ describe("the resume step across a kill before the state write (#4157)", () => {
 		const { io, calls } = fakeIo(over);
 		const lines: string[] = [];
 		const seen = {
-			agents: [agent("other", "working")],
+			agents: [buildAgent("other", "working")],
 			now: NOW,
 			io: { ...io, log: (line: string) => lines.push(line) },
 			swapHold: NO_HOLD,
@@ -2169,7 +2236,7 @@ describe("the resume step across a kill before the state write (#4157)", () => {
 		expect(first.calls).not.toContain("hand-off job42");
 
 		const third = step(
-			record({
+			buildRecord({
 				stepResume: {
 					cause: "bootKilled",
 					at: NOW - MIN,
@@ -2194,7 +2261,7 @@ describe("the resume step across a kill before the state write (#4157)", () => {
 
 describe("the resume step for a session parked on a cleared repo hold (#3863)", () => {
 	const parked = (tries: number) =>
-		record({
+		buildRecord({
 			sessionId: "s-p",
 			stepResume: {
 				cause: "holdCleared",
@@ -2216,7 +2283,7 @@ describe("the resume step for a session parked on a cleared repo hold (#3863)", 
 		});
 		const lines: string[] = [];
 		const seen = {
-			agents: [agent("other", "working")],
+			agents: [buildAgent("other", "working")],
 			now: NOW,
 			io: { ...io, log: (line: string) => lines.push(line) },
 			swapHold: NO_HOLD,
@@ -2264,14 +2331,14 @@ describe("the resume step for a session parked on a cleared repo hold (#3863)", 
 
 	describe("carried to the seat the decision picks (#5293)", () => {
 		const seen = {
-			agents: [agent("other", "working")],
+			agents: [buildAgent("other", "working")],
 			now: NOW,
 			swapHold: NO_HOLD,
 		};
 
 		it("marks a parked session's resume as one the decision may route, and no other cause's", () => {
 			const { io } = fakeIo();
-			const swap = record({
+			const swap = buildRecord({
 				stepResume: {
 					cause: "swapHeld",
 					at: NOW,
@@ -2377,8 +2444,8 @@ describe("the resume step for a session parked on a cleared repo hold (#3863)", 
 });
 
 describe("a boot's resumed session gone from the listing (#3880)", () => {
-	const gone = record({ bootResumedAt: NOW - LISTING_GRACE_MS });
-	const agents = [agent("other", "working")];
+	const gone = buildRecord({ bootResumedAt: NOW - LISTING_GRACE_MS });
+	const agents = [buildAgent("other", "working")];
 	const act = (l: Launch, over: Partial<BlockIo> = {}, tick = {}) => {
 		const { io, calls } = fakeIo(over);
 		const out = actOnIdle([l], "normal", {
@@ -2398,7 +2465,7 @@ describe("a boot's resumed session gone from the listing (#3880)", () => {
 	});
 
 	it("waits out the listing's grace", () => {
-		const fresh = record({ bootResumedAt: NOW - LISTING_GRACE_MS + 1 });
+		const fresh = buildRecord({ bootResumedAt: NOW - LISTING_GRACE_MS + 1 });
 		expect(act(fresh).calls).not.toContain("hand-off job42");
 	});
 
@@ -2418,7 +2485,7 @@ describe("a boot's resumed session gone from the listing (#3880)", () => {
 	])(
 		"is not finished unlisted with %s, so actOnIdle can settle it",
 		(_, over) => {
-			const [judged] = judgedLaunches([record(over)], agents, NOW, {
+			const [judged] = judgedLaunches([buildRecord(over)], agents, NOW, {
 				progressOf: () => ({}),
 				causeOf: () => ({ cause: "QUESTION" }),
 			});
@@ -2443,14 +2510,14 @@ describe("a block's resume across a kill before the state write (#4180)", () => 
 		limit: { bar: "5-hour", resets: "2026-10-18T15:00:00Z" },
 	};
 	const apiBlocked = (over = {}) =>
-		record({
+		buildRecord({
 			parked: true,
 			block: { cause: "API_ERROR", sub: "transient", since: NOW - 2 * MIN },
 			resumes: { tries: 1, triedAt: NOW - 10 * MIN, nextAt: NOW - 1000 },
 			...over,
 		});
 	const limitBlocked = (over = {}) =>
-		record({
+		buildRecord({
 			sessionId: "s-job42",
 			parked: true,
 			block: { cause: "LIMIT", since: NOW - 5 * MIN },
@@ -2471,7 +2538,7 @@ describe("a block's resume across a kill before the state write (#4180)", () => 
 			swapHold: NO_HOLD,
 			typedSeat: null,
 			readMoveSeats: () => ({
-				seats: seats.map((s) => sized(s, full.includes(s))),
+				seats: seats.map((s) => buildSized(s, full.includes(s))),
 				overflow: [],
 			}),
 			seatListRead: true,
@@ -2480,7 +2547,7 @@ describe("a block's resume across a kill before the state write (#4180)", () => 
 		});
 		return { out: out.launches, calls, started };
 	};
-	const stopped = () => ({ state: "stopped" });
+	const buildStopped = () => ({ state: "stopped" });
 	const settle = (l: Launch, over: Partial<BlockIo> = {}) => {
 		const { io, calls } = fakeIo(over);
 		return { ...settleStartedResumes([l], io), calls };
@@ -2617,7 +2684,9 @@ describe("a block's resume across a kill before the state write (#4180)", () => 
 		});
 
 		it("counts a failed try, held for the schedule, where the resume started nothing", () => {
-			const { launches, calls } = settle(apiStarted(), { jobStateOf: stopped });
+			const { launches, calls } = settle(apiStarted(), {
+				jobStateOf: buildStopped,
+			});
 			expect(launches[0]).toMatchObject({
 				jobId: "job42",
 				resumes: { tries: 2, heldAt: NOW - MIN },
@@ -2630,7 +2699,7 @@ describe("a block's resume across a kill before the state write (#4180)", () => 
 		it("counts a failed try where the job store will not tell, saying why", () => {
 			const { launches, calls } = settle(apiStarted(), {
 				adoptResumed: () => ({ unread: "EACCES" }),
-				jobStateOf: stopped,
+				jobStateOf: buildStopped,
 			});
 			expect(launches[0]?.resumes?.heldAt).toBe(NOW - MIN);
 			expect(logs(calls).join("\n")).toMatch(
@@ -2794,7 +2863,7 @@ describe("every route resumes from the cwd resumeTargetOf read (#4414)", () => {
 		});
 		return { io, calls, started, cwds };
 	}
-	const tick = (io: BlockIo, agents: Agents = []) => ({
+	const buildTick = (io: BlockIo, agents: Agents = []) => ({
 		agents,
 		now: NOW,
 		io,
@@ -2802,7 +2871,7 @@ describe("every route resumes from the cwd resumeTargetOf read (#4414)", () => {
 	});
 	function stepOn(l: Launch) {
 		const { io, cwds } = cwdIo(Later);
-		const seen = tick(io, [agent("other", "working")]);
+		const seen = buildTick(io, [buildAgent("other", "working")]);
 		const written: Launch[] = [];
 		resumeHeldLaunches(resumableOf([l], seen), [l], seen, {
 			isStopped: () => false,
@@ -2826,10 +2895,10 @@ describe("every route resumes from the cwd resumeTargetOf read (#4414)", () => {
 	) {
 		const r = cwdIo(cwd, over);
 		const out = actOnLimits([l], "normal", {
-			...tick(r.io, l.limitHeld ? [] : [agent("job42", "blocked")]),
+			...buildTick(r.io, l.limitHeld ? [] : [buildAgent("job42", "blocked")]),
 			typedSeat: null,
 			readMoveSeats: () => ({
-				seats: [OwnSeat, SpareSeat].map((s) => sized(s, full.includes(s))),
+				seats: [OwnSeat, SpareSeat].map((s) => buildSized(s, full.includes(s))),
 				overflow: [],
 			}),
 			seatListRead: true,
@@ -2839,7 +2908,7 @@ describe("every route resumes from the cwd resumeTargetOf read (#4414)", () => {
 		return { ...r, out: out.launches };
 	}
 	const limitBlocked = (over = {}) =>
-		record({
+		buildRecord({
 			root: "/home/u/design-vault",
 			sessionId: "s-own",
 			parked: true,
@@ -2876,7 +2945,7 @@ describe("every route resumes from the cwd resumeTargetOf read (#4414)", () => {
 		const { launches } = queueLifted(
 			[],
 			[hold],
-			tick(io, [agent("other", "working")]),
+			buildTick(io, [buildAgent("other", "working")]),
 		);
 		expect(launches[0]?.stepResume?.cwd).toBe(Own);
 		expectStepFromOwn(launches[0]);
@@ -2886,7 +2955,7 @@ describe("every route resumes from the cwd resumeTargetOf read (#4414)", () => {
 		const { io, cwds, started } = cwdIo(Own);
 		actOnBlocks(
 			[
-				record({
+				buildRecord({
 					parked: true,
 					block: { cause: "API_ERROR", sub: "transient", since: NOW - 2 * MIN },
 					resumes: {
@@ -2898,7 +2967,7 @@ describe("every route resumes from the cwd resumeTargetOf read (#4414)", () => {
 				}),
 			],
 			"normal",
-			tick(io),
+			buildTick(io),
 		);
 		expect(cwds).toEqual([`resume ${Own}`]);
 		expect(started[0]?.resumeStarted?.cwd).toBe(Own);
@@ -2908,10 +2977,10 @@ describe("every route resumes from the cwd resumeTargetOf read (#4414)", () => {
 	it("resumes a session stopped under the swap hold from the cwd it held", () => {
 		const { io } = cwdIo(Own);
 		const [held] = actOnIdle(
-			[record({ idleResumes: { tries: 1, triedAt: NOW - MIN } })],
+			[buildRecord({ idleResumes: { tries: 1, triedAt: NOW - MIN } })],
 			"away",
 			{
-				...tick(io, [agent("job42", "working")]),
+				...buildTick(io, [buildAgent("job42", "working")]),
 				io: { ...io, idleSince: () => NOW - 30 * MIN },
 				swapHold: {
 					held: true,
@@ -2928,8 +2997,8 @@ describe("every route resumes from the cwd resumeTargetOf read (#4414)", () => {
 	it("resumes a session a restart killed from the cwd it queued", () => {
 		const { io } = cwdIo(Own);
 		const [queued] = queueBootKilled(
-			[record()],
-			tick(io, [agent("other", "working")]),
+			[buildRecord()],
+			buildTick(io, [buildAgent("other", "working")]),
 			NOW,
 		);
 		expect(queued?.stepResume?.cwd).toBe(Own);
@@ -2984,13 +3053,13 @@ describe("every route resumes from the cwd resumeTargetOf read (#4414)", () => {
 
 describe("a loop launch's API-error resume and the network and duplicate checks (#4815)", () => {
 	const resuming = (over = {}): Launch =>
-		record({
+		buildRecord({
 			jobId: "p",
 			parked: true,
 			block: { cause: "API_ERROR", sub: "transient", since: NOW - 2 * MIN },
 			...over,
 		});
-	const blocked = [agent("p", "blocked")];
+	const blocked = [buildAgent("p", "blocked")];
 	const Offline = NET_PROBE_OFFLINE_LINE;
 	const typedUnseen = () =>
 		resuming({
@@ -3038,7 +3107,7 @@ describe("a loop launch's API-error resume and the network and duplicate checks 
 						heldAt: NOW - 25 * MIN,
 					},
 				}),
-				[agent("p", "stopped")],
+				[buildAgent("p", "stopped")],
 			],
 		];
 		for (const [l, agents] of cases) {
@@ -3049,7 +3118,7 @@ describe("a loop launch's API-error resume and the network and duplicate checks 
 			expect(logs(calls)).toContain(
 				"design-vault /implement 42's session took a turn since its API-error stop, so it is neither stopped nor copied: its resume counts as arrived",
 			);
-			const working = [agent("p", "working")];
+			const working = [buildAgent("p", "working")];
 			expect(
 				acts(blocks(out, working, "normal", { now: NOW + MIN }).calls),
 			).toEqual([]);
@@ -3065,12 +3134,12 @@ describe("a loop launch's API-error resume and the network and duplicate checks 
 				heldAt: NOW - 25 * MIN,
 			},
 		});
-	const stopped = [agent("p", "stopped")];
-	const rowAt = (ms: number, state: string) => ({
+	const stopped = [buildAgent("p", "stopped")];
+	const buildRowAt = (ms: number, state: string) => ({
 		at: new Date(ms).toISOString(),
 		state,
 	});
-	const reading = (rows: unknown, timeline: unknown) => ({
+	const buildReading = (rows: unknown, timeline: unknown) => ({
 		io: {
 			isResumedSinceStop: (_: unknown, since?: number) =>
 				isResumedSinceApiStop(null, { rows, timeline, since }),
@@ -3088,9 +3157,17 @@ describe("a loop launch's API-error resume and the network and duplicate checks 
 	])(
 		"neither stops nor copies one whose transcript is %s where its timeline worked since the loop first read the stop (#4873)",
 		(_, rows) => {
-			const worked = [rowAt(NOW - 3 * MIN, "working"), rowAt(NOW, "working")];
+			const worked = [
+				buildRowAt(NOW - 3 * MIN, "working"),
+				buildRowAt(NOW, "working"),
+			];
 			for (const [l, agents] of cases) {
-				const { calls } = blocks([l], agents, "normal", reading(rows, worked));
+				const { calls } = blocks(
+					[l],
+					agents,
+					"normal",
+					buildReading(rows, worked),
+				);
 				expect(acts(calls)).toEqual([]);
 				expect(logs(calls)).toContain(
 					"design-vault /implement 42's session took a turn since its API-error stop, so it is neither stopped nor copied: its resume counts as arrived",
@@ -3102,24 +3179,26 @@ describe("a loop launch's API-error resume and the network and duplicate checks 
 	it.each([
 		[
 			"none since the loop first read the stop",
-			[rowAt(NOW - 3 * MIN, "working")],
+			[buildRowAt(NOW - 3 * MIN, "working")],
 		],
 		[
 			"only its own resume's, blocked again after",
-			[rowAt(NOW - MIN, "working"), rowAt(NOW - MIN / 2, "blocked")],
+			[buildRowAt(NOW - MIN, "working"), buildRowAt(NOW - MIN / 2, "blocked")],
 		],
 	])(
 		"stops and relaunches one with no stop row whose read timeline shows %s (#4873)",
 		(_, timeline) => {
 			for (const [l, agents] of cases)
 				expect(
-					acts(blocks([l], agents, "normal", reading(null, timeline)).calls),
+					acts(
+						blocks([l], agents, "normal", buildReading(null, timeline)).calls,
+					),
 				).toEqual(["stop p", "resume p"]);
 		},
 	);
 
 	it("holds the fallback while neither transcript nor timeline can tell, counting a try of its own, and parks at the cap (#4873)", () => {
-		const unknown = reading(null, null);
+		const unknown = buildReading(null, null);
 		const Held =
 			"design-vault /implement 42's transcript shows no API-error stop, and its timeline is unread or the loop holds no time for the stop, so whether its session took a turn since cannot be told: it is neither stopped nor copied this try";
 		const again = blocks([typedUnseen()], blocked, "normal", unknown);
@@ -3158,7 +3237,7 @@ describe("a loop launch's API-error resume and the network and duplicate checks 
 	});
 
 	it("counts a live one's failed typing as a try on an unknown reading, and stops it only to park it at the cap (#4873)", () => {
-		const io = { ...reading(null, null).io, type: () => "attach failed" };
+		const io = { ...buildReading(null, null).io, type: () => "attach failed" };
 		const first = blocks([resuming()], blocked, "normal", { io });
 		expect(acts(first.calls)).toEqual([]);
 		expect(first.out[0]?.resumes).toEqual({
@@ -3195,8 +3274,8 @@ describe("a billing stop's block (#5479)", () => {
 			billing: true as const,
 		};
 		const [out] = markParked(
-			[record()],
-			[agent("job42", "blocked")],
+			[buildRecord()],
+			[buildAgent("job42", "blocked")],
 			() => billing,
 			NOW,
 		);

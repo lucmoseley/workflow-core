@@ -462,20 +462,28 @@ describe("gitignored scratch under a scan root (mantahostels#2243)", () => {
 		expect(r.code).toBe(0);
 	});
 
-	const inRepo = (ignore: string) => ({
+	const buildInRepo = (ignore: string) => ({
 		make: () => gitRepo({ claude, ignore, files }),
 		gitLists: true,
 	});
 	const outsideRepo = { make: () => build({ claude, files }), gitLists: false };
 	it.each([
-		["gitignored", inRepo(".claude/tmp/\n"), ".claude/tmp/s/systemd/private"],
+		[
+			"gitignored",
+			buildInRepo(".claude/tmp/\n"),
+			".claude/tmp/s/systemd/private",
+		],
 		[
 			"gitignored, named like a document",
-			inRepo(".claude/tmp/\n"),
+			buildInRepo(".claude/tmp/\n"),
 			".claude/tmp/s.md",
 		],
-		["not gitignored, named like an emitter", inRepo(""), ".claude/tmp/s.sh"],
-		["standing as a scan root", inRepo(""), "AGENTS.md"],
+		[
+			"not gitignored, named like an emitter",
+			buildInRepo(""),
+			".claude/tmp/s.sh",
+		],
+		["standing as a scan root", buildInRepo(""), "AGENTS.md"],
 		["outside a repo, nested", outsideRepo, ".claude/tmp/s/systemd/private"],
 		["outside a repo, named like an emitter", outsideRepo, ".claude/tmp/s.sh"],
 		["outside a repo, standing as a scan root", outsideRepo, "AGENTS.md"],
@@ -723,7 +731,7 @@ describe("a rule's own guard is judged on git's index, not the disk (#4517)", ()
 		fs.writeFileSync(path.join(other, guard), "#!/usr/bin/env bash\n");
 		return { root, other };
 	};
-	const verdict = (r: Result) => ({
+	const buildVerdict = (r: Result) => ({
 		code: r.code,
 		kinds: r.kinds,
 		warned: r.json.warnings.filter((w) => w.guard === guard),
@@ -731,11 +739,11 @@ describe("a rule's own guard is judged on git's index, not the disk (#4517)", ()
 
 	it("gives the row one verdict and no digest in two worktrees, one holding the guard untracked", () => {
 		const { root, other } = twoWorktrees();
-		const clean = verdict(run(root));
+		const clean = buildVerdict(run(root));
 		const held = run(other);
 
 		expect(clean).toEqual({ code: 1, kinds: ["BROKEN-CLAIM"], warned: [] });
-		expect(verdict(held)).toEqual(clean);
+		expect(buildVerdict(held)).toEqual(clean);
 		expect(held.report).toContain(`\`git add ${guard}\``);
 	});
 

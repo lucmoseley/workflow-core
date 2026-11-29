@@ -296,7 +296,6 @@ function holdRun(io) {
 module.exports = {
 	awaitLoopHold,
 	bootSparedJobs,
-	bootVerdictOf,
 	buildFetchFailedLine,
 	holdRun,
 	isEmptyListingTrusted,

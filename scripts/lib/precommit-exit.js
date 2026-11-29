@@ -186,4 +186,4 @@ const judgeHook = (rel, text) =>
 
 const FIX_LINE = `Fix: ${FIX}`;
 
-module.exports = { FIX_LINE, judgeHook, parseBreaches };
+module.exports = { FIX_LINE, judgeHook };
