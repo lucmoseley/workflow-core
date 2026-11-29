@@ -82,6 +82,8 @@ describe("clausesAdmit", () => {
 		["FOO='a&&b' gh issue close 5", true],
 		["FOO=$'a\\';b' \"gh\" issue close 5", true],
 		['echo "a;b" && FOO="x|y" "gh" issue close 5', true],
+		['echo "$(FOO="a;b" "gh" issue close 5)"', true],
+		['echo `FOO="a;b" "gh" issue close 5`', true],
 		['FOO="a;b" "git" status', false],
 	])(
 		"reads a command whole past a quoted separator in its prefix (#5979): %j",
@@ -93,6 +95,7 @@ describe("clausesAdmit", () => {
 	it.each([
 		[`g${param("x")}h -R a/b issue create`, true],
 		["gh$IFS-R a/b issue create", true],
+		['g"$x"h -R a/b issue create', true],
 		["$EDITOR issue create", false],
 	])(
 		"reads a parameter expansion as empty and as a word break (#5979): %j",

@@ -1,3 +1,4 @@
+const { PARAMETER_RE } = require("./if-clause.js");
 const { GIT_VALUED } = require("./git-options.js");
 const { decodeAnsiC } = require("./ansi-c.js");
 const { endRun, trimEndRun } = require("./trim-run.js");
@@ -650,8 +651,6 @@ function dispatchingGhCall(ws, spans) {
 	return gh && !ws.slice(1).some((w) => isHelpWord(w, spans)) ? gh : null;
 }
 
-const PARAMETER_RE = /\$\{[^}]*\}|\$(?:[A-Za-z_]\w*|[0-9@*#?$!-])/g;
-
 /** @param {string[]} ws @param {string[]} spans @returns {GhCall[]} */
 function possibleGhCalls(ws, spans) {
 	const gh = dispatchingGhCall(ws, spans);
@@ -659,7 +658,7 @@ function possibleGhCalls(ws, spans) {
 	const [cmd, ...rest] = ws;
 	const word = cmd === undefined ? null : literal(cmd, spans);
 	if (!word || word.known) return [];
-	const empty = [word.text.replace(PARAMETER_RE, "")];
+	const empty = [word.text.replace(PARAMETER_RE, "")].filter((p) => p !== "");
 	const broken = word.text.split(PARAMETER_RE).filter((p) => p !== "");
 	const heads =
 		empty.join(" ") === broken.join(" ") ? [empty] : [empty, broken];

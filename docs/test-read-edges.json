@@ -37858,6 +37858,7 @@
 			"scripts/guard-dispatch.test.ts",
 			"scripts/guard-failed-call-rules-cost.test.ts",
 			"scripts/guard-lost-verdict-cost.test.ts",
+			"scripts/guard-priced-options.test.ts",
 			"scripts/guard-suite-concurrency.test.ts",
 			"scripts/install-refill-boot-unit.test.ts",
 			"scripts/lib/core-deny-text.live.test.ts",

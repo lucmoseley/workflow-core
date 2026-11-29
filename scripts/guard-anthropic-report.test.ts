@@ -112,6 +112,7 @@ describe("a command word built by parameter expansion (#5979)", () => {
 	it.each([
 		`g${param("x")}h -R anthropics/claude-code issue create`,
 		"gh$IFS-R anthropics/claude-code issue create",
+		"$X gh -R anthropics/claude-code issue create",
 	])("refuses %s", (command) => {
 		expect(emission(command).permissionDecision).toBe("deny");
 	});
