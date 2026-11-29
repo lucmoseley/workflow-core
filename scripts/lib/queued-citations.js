@@ -1,0 +1,88 @@
+const { caught } = require("./caught.js");
+const { citedIssues } = require("./cited-issues.js");
+const { execGit } = require("./git.js");
+const { QUEUE_HEADS, REMOTE, VERIFIED_BRANCH } = require("./landing-refs.js");
+const { unlandedOf } = require("./unlanded-commits.js");
+
+/** @typedef {(args: string[]) => string} Git */
+/** @typedef {{ok: true, issues: ReadonlySet<number>} | {ok: false, why: string}} QueuedRead */
+
+// guess, #5965
+const QUEUE_READ_TIMEOUT_MS = 60 * 1000;
+const MAIN_HEAD = `refs/heads/${VERIFIED_BRANCH}`;
+const RECORD = "\x1e";
+
+// #5965
+/**
+ * @param {Git} git
+ * @returns {Set<number>}
+ */
+function queuedCitationsOf(git) {
+	const heads = git(["ls-remote", REMOTE, MAIN_HEAD, `${QUEUE_HEADS}*`])
+		.split("\n")
+		.map((line) => line.split("\t"))
+		.filter(([sha, ref]) => sha && ref);
+	const queued = heads.flatMap(([sha, ref]) =>
+		sha && ref?.startsWith(QUEUE_HEADS) ? [sha] : [],
+	);
+	if (queued.length === 0) return new Set();
+	const main = heads.find(([, ref]) => ref === MAIN_HEAD)?.[0];
+	if (main === undefined) throw new Error(`${REMOTE} has no ${MAIN_HEAD}`);
+	git([
+		"fetch",
+		"-q",
+		"--no-tags",
+		"--no-write-fetch-head",
+		REMOTE,
+		main,
+		...queued,
+	]);
+	/** @type {Map<string, {at: string, subject: string}>} */
+	const candidates = new Map();
+	/** @type {Map<string, Set<number>>} */
+	const cites = new Map();
+	const log = git([
+		"log",
+		`--format=%H%x00%at%x00%s%x00%B${RECORD}`,
+		...queued,
+		"--not",
+		main,
+	]);
+	for (const record of log.split(RECORD)) {
+		const [sha, at, subject, message] = record.trim().split("\0");
+		if (!sha || !at || subject === undefined) continue;
+		const cited = citedIssues(message ?? subject);
+		if (cited.size === 0) continue;
+		candidates.set(sha, { at, subject });
+		cites.set(sha, cited);
+	}
+	if (candidates.size === 0) return new Set();
+	return new Set(
+		unlandedOf(git, main, candidates).flatMap((c) => [
+			...(cites.get(c.sha) ?? []),
+		]),
+	);
+}
+
+/**
+ * @param {string} root
+ * @returns {QueuedRead}
+ */
+function readQueuedCitations(root) {
+	/** @type {Git} */
+	const git = (args) =>
+		String(
+			execGit(["-C", root, ...args], {
+				encoding: "utf8",
+				stdio: ["ignore", "pipe", "pipe"],
+				timeout: QUEUE_READ_TIMEOUT_MS,
+			}),
+		);
+	try {
+		return { ok: true, issues: queuedCitationsOf(git) };
+	} catch (e) {
+		return { ok: false, why: caught(e).message };
+	}
+}
+
+module.exports = { readQueuedCitations };

@@ -712,6 +712,7 @@ describe("served X blocked by foreign Y, Y by foreign Z (#2427 acceptance)", () 
 				issue: async () => ({ ok: false, error: "unused" }),
 				each: <T, R>(items: T[], fn: (item: T) => Promise<R>) =>
 					Promise.all(items.map(fn)),
+				queued: () => false,
 			},
 		);
 		const { rows, unread } = pulledInOf(graph);
