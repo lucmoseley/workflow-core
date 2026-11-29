@@ -392,7 +392,7 @@ const TIMED_TEXT = `This suite is WRAPPED IN A SHELL \`timeout\`, which kills it
  * @property {string[]} leading
  * @property {() => [import("./shell-words.js").Unwrapped, ...import("./shell-words.js").Unwrapped[]]} runs
  * @property {number[]} members
- * @property {(start: number) => { segIdx: number, before: string }} at
+ * @property {(start: number) => { segIdx: number, before: string }} locate
  * @typedef {object} Timed
  * @property {number[]} members
  * @property {string} to
@@ -418,9 +418,6 @@ const TIMED_TEXT = `This suite is WRAPPED IN A SHELL \`timeout\`, which kills it
  */
 function findLaunches(parsed, ctx, launchPorts) {
 	const { spans, chains, covers } = substitutionChains(parsed);
-	/** @param {string} w */
-	const holdsSubstitution = (w) =>
-		spanIndicesIn(w).some((i) => i >= parsed.spans.length);
 	/** @param {string} w */
 	const spansIn = (w) => spanIndicesIn(w).flatMap((i) => covers.get(i) ?? [i]);
 	/** @param {string} w */
@@ -458,7 +455,7 @@ function findLaunches(parsed, ctx, launchPorts) {
 		for (const at of ats) {
 			const start = cmd.starts[at];
 			if (start === undefined) continue;
-			const { segIdx, before } = cmd.at(start);
+			const { segIdx, before } = cmd.locate(start);
 			detachers.push({
 				segIdx,
 				from: asWritten(before, spans).length,
@@ -493,8 +490,13 @@ function findLaunches(parsed, ctx, launchPorts) {
 		if (carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, wrapperWords)) return [];
 		return typedWrappers
 			.map((at) => at.map((i) => cmd.words[i] ?? ""))
-			.filter(([w = ""]) => afterSlash(literal(w, spans).text) === "timeout");
+			.filter(([w = ""]) => isTimeoutWord(w));
 	};
+	/** @param {string} w */
+	const isTimeoutWord = (w) => afterSlash(literal(w, spans).text) === "timeout";
+	/** @param {Judged} cmd @param {string} to @param {number[]} dropped @param {Map<number, string>} respanned */
+	const pushTimed = (cmd, to, dropped, respanned) =>
+		timed.push({ members: cmd.members, to, dropped, respanned });
 	/**
 	 * @param {Judged} cmd
 	 * @param {ScriptRun} script
@@ -596,12 +598,7 @@ function findLaunches(parsed, ctx, launchPorts) {
 				)
 			)
 				requoted.bodies.push(fix.body);
-		timed.push({
-			members: cmd.members,
-			to: asWritten(segment, spans),
-			dropped,
-			respanned,
-		});
+		pushTimed(cmd, asWritten(segment, spans), dropped, respanned);
 	};
 	/** @param {Judged} cmd */
 	const judge = (cmd) => {
@@ -636,19 +633,16 @@ function findLaunches(parsed, ctx, launchPorts) {
 		const [named] = first.words;
 		const at = cmd.words.length - first.words.length;
 		if (named === undefined || cmd.words[at] !== named) return;
-		if (!holdsSubstitution(named)) return;
+		if (literal(named, spans).known) return;
 		const rest = cmd.words.slice(at + 1);
-		if (timesUnknownLaunch(cmd, first, rest)) {
+		if (isTimedUnknownLaunch(cmd, first, rest)) {
 			ctx.log(
-				"a shell timeout wraps a substitution standing as the command word, so the launch's words are not known — the deny re-issues the command as typed",
+				"a shell timeout wraps an expansion standing as the command word, so the launch's words are not known — the deny re-issues the command as typed",
 			);
+			foundSuite = true;
 			snapshot = false;
-			timed.push({
-				members: cmd.members,
-				to: asWritten(cmd.segment, spans),
-				dropped: [],
-				respanned: new Map(),
-			});
+			noteDetachers(cmd, [{ run: first }], []);
+			pushTimed(cmd, asWritten(cmd.segment, spans), [], new Map());
 		}
 		judge({
 			...cmd,
@@ -662,15 +656,11 @@ function findLaunches(parsed, ctx, launchPorts) {
 	 * @param {import("./shell-words.js").Unwrapped} first
 	 * @param {string[]} rest
 	 */
-	const timesUnknownLaunch = (cmd, { wrapperWords, typedWrappers }, rest) =>
+	const isTimedUnknownLaunch = (cmd, { wrapperWords, typedWrappers }, rest) =>
 		!carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, wrapperWords) &&
-		typedWrappers.some(
-			([w]) =>
-				w !== undefined &&
-				afterSlash(literal(cmd.words[w] ?? "", spans).text) === "timeout",
-		) &&
-		["npm", "node"].some((head) => {
-			const words = [head, ...rest];
+		typedWrappers.some(([w]) => isTimeoutWord(cmd.words[w ?? -1] ?? "")) &&
+		[[], ["npm"], ["node"]].some((head) => {
+			const words = [...head, ...rest];
 			const launch = suiteLaunchKind(words.map(typed), launchPorts);
 			return launch !== null && isUnbounded(launch, words, spans);
 		});
@@ -684,7 +674,7 @@ function findLaunches(parsed, ctx, launchPorts) {
 				judge({
 					...walked,
 					members: [walked.segIdx],
-					at: (start) => ({
+					locate: (start) => ({
 						segIdx: walked.segIdx,
 						before: walked.segment.slice(0, start),
 					}),
@@ -698,7 +688,7 @@ function findLaunches(parsed, ctx, launchPorts) {
 				judge({
 					...cmd,
 					members: chain.members,
-					at: (start) => {
+					locate: (start) => {
 						const k = chain.bounds.findLastIndex((b) => b <= start);
 						const segIdx = chain.members[k] ?? walked.segIdx;
 						return {

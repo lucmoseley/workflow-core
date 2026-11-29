@@ -822,15 +822,29 @@ describe("lib/suite-background.js", () => {
 				"timeout $(echo 590) npm run test $(echo --queue)",
 				"npm run test $(echo --queue)",
 			],
-			["x=$(a)b nohup npm run test", "x=$(a)b npm run test"],
 		])
 			expect(readFix(command), command).toBe(fix);
 	});
 
-	it("re-issues as typed, and logs it, a timeout whose command word is a substitution (#5917)", () => {
-		for (const command of [
-			"timeout 590 $(echo npm) run test",
-			"timeout 590 `which node` scripts/run-vitest.js",
+	it("reads a detached launch a substitution splits as one command (#5917)", () => {
+		expect(readFix("x=$(a)b nohup npm run test")).toBe("x=$(a)b npm run test");
+	});
+
+	it("re-issues as typed, and logs it, a timeout whose command word is an expansion (#5917)", () => {
+		for (const [command, fix = command] of [
+			["timeout 590 $(echo npm) run test"],
+			["timeout 590 `which node` scripts/run-vitest.js"],
+			['timeout 590 "$(echo npm)" run test'],
+			["timeout 590 $RUNNER run test"],
+			["timeout 590 $(echo env) npm run test"],
+			[
+				"timeout 590 $(echo npm) run test &",
+				"timeout 590 $(echo npm) run test",
+			],
+			[
+				"nohup timeout 590 $(echo npm) run test",
+				"timeout 590 $(echo npm) run test",
+			],
 		]) {
 			const { output, logs } = runCore(
 				"guard-suite-background",
@@ -839,15 +853,19 @@ describe("lib/suite-background.js", () => {
 			);
 			expect(output?.permissionDecision, command).toBe("deny");
 			expect(logs, command).toContain(
-				"a shell timeout wraps a substitution standing as the command word, so the launch's words are not known — the deny re-issues the command as typed",
+				"a shell timeout wraps an expansion standing as the command word, so the launch's words are not known — the deny re-issues the command as typed",
 			);
 			expect(
-				output?.permissionDecisionReason
-					?.split("\n")[0]
-					.replace(FIX_OPENER, ""),
+				cutFixLine(output?.permissionDecisionReason ?? "").replace(
+					FIX_OPENER,
+					"",
+				),
 				command,
-			).toBe(command);
+			).toBe(fix);
 		}
+	});
+
+	it("allows a timeout over an expanded command word whose words make no unbounded launch (#5917)", () => {
 		for (const command of [
 			"timeout 5 $(which curl) example.com",
 			"timeout 590 $(echo npm) run test -- scripts/a.test.ts",

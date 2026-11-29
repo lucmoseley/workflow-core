@@ -1,5 +1,6 @@
 const {
 	QUOTED,
+	SENTINEL_BYTE,
 	hasExpansion,
 	isBareSpan,
 	scanSentinels,
@@ -2174,7 +2175,7 @@ function closingBracket(segments, openIdx) {
 }
 
 /** @param {string} segment */
-const opensSubstitution = (segment) => /(^|[^\\])(\\\\)*\$$/.test(segment);
+const isSubstitutionOpener = (segment) => /(^|[^\\])(\\\\)*\$$/.test(segment);
 
 /** @param {Place} place */
 const substitutionStart = (place) => (place.backtick ? place.to : place.to - 1);
@@ -2214,7 +2215,7 @@ function substitutionChains(parsed) {
 			const { at, open, close, next } = sub;
 			const held = hold(at, next);
 			covers.set(held, spanIndices(segments.slice(open, close), lifted, open));
-			segment += `${(segments[at] ?? "").slice(0, -1)}${QUOTED}${held}\x01`;
+			segment += `${(segments[at] ?? "").slice(0, -1)}${QUOTED}${held}${SENTINEL_BYTE}`;
 			members.push(next);
 			bounds.push(segment.length);
 			sub = substitutionAfter(parsed, next);
@@ -2233,7 +2234,7 @@ function substitutionChains(parsed) {
 /** @param {Parsed} parsed @param {number} at */
 function substitutionAfter({ segments, joins, lifted }, at) {
 	const open = at + 1;
-	if (!opensSubstitution(segments[at] ?? "")) return null;
+	if (!isSubstitutionOpener(segments[at] ?? "")) return null;
 	if (segments[open] !== SCOPE_OPEN || lifted[open]) return null;
 	const close = closingBracket(segments, open);
 	let next = close + 1;
