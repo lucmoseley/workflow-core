@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { admissionFigures } from "./admission-figures";
+import { admissionFigures, skewShiftMb } from "./admission-figures";
 
 const FLOOR = 794;
 const HELD = FLOOR + 300;
@@ -9,7 +9,13 @@ type Readings = NonNullable<Parameters<typeof admissionFigures>[2]>;
 type Procs = Parameters<typeof admissionFigures>[1];
 type Mem = Parameters<typeof admissionFigures>[0];
 
-const host = { meanMb: 600, sigmaMb: 200, declared: true };
+const host = {
+	meanMb: 600,
+	sigmaMb: 200,
+	skew: 0,
+	declared: true,
+	skewDeclared: true,
+};
 const figures = (mem: Mem, procs: Procs, readings: Readings = {}) =>
 	admissionFigures(mem, procs, { host, ...readings });
 const measured = (mem: Mem, procs: Procs, readings?: Readings) => {
@@ -73,6 +79,7 @@ describe("the type-check reserve and the Windows limbs (#4956)", () => {
 			sessions: 2,
 			meanMb: 1200,
 			varianceMb2: 80_000,
+			thirdMomentMb3: 0,
 			pssMb: 1665,
 			unread: 0,
 			noProcessCharged: 0,
@@ -95,6 +102,7 @@ describe("the type-check reserve and the Windows limbs (#4956)", () => {
 			sessions: 5,
 			meanMb: 1200,
 			varianceMb2: 80_000,
+			thirdMomentMb3: 0,
 			pssMb: 0,
 			unread: 0,
 			noProcessCharged: 2,
@@ -185,6 +193,78 @@ describe("one pair per launch (#5704)", () => {
 		const f = measured(roomy, one);
 		expect(f.byMemory).toBe(4);
 		expect(f.needAtMb).toBe(3058);
+	});
+});
+
+describe("the skew term (#5967)", () => {
+	const pooled = {
+		meanMb: 658,
+		sigmaMb: 378,
+		skew: 1.61,
+		declared: false,
+		skewDeclared: false,
+	};
+	const buildLive = (draws: (typeof pooled)[]) => ({
+		sessions: draws.length,
+		meanMb: draws.reduce((s, d) => s + d.meanMb, 0),
+		varianceMb2: draws.reduce((s, d) => s + d.sigmaMb ** 2, 0),
+		thirdMomentMb3: draws.reduce((s, d) => s + d.skew * d.sigmaMb ** 3, 0),
+		pssMb: 0,
+		unread: 0,
+		noProcessCharged: 0,
+		noProcessUncharged: 0,
+		problems: [],
+	});
+
+	it("adds (z² − 1)·γ·σ/6 to one session's normal p95: 173 MB on the pooled draw", () => {
+		const f = measured(roomy, one, { live: buildLive([pooled]), host: pooled });
+		expect(f.drawNeedMb).toBe(1453);
+	});
+
+	it("charges the shift once over the whole sum, the same at every session count", () => {
+		for (const n of [1, 2, 7, 14]) {
+			const live = buildLive(new Array(n).fill(pooled));
+			expect(skewShiftMb(live.varianceMb2, live.thirdMomentMb3)).toBeCloseTo(
+				173.04,
+				1,
+			);
+		}
+	});
+
+	it("weights each repo's skew by its σ³ over the sum's variance", () => {
+		const symmetric = { ...pooled, sigmaMb: 100, skew: 0 };
+		const live = buildLive([pooled, symmetric]);
+		const shift =
+			(((1.645 ** 2 - 1) / 6) * 1.61 * 378 ** 3) / (378 ** 2 + 100 ** 2);
+		expect(skewShiftMb(live.varianceMb2, live.thirdMomentMb3)).toBeCloseTo(
+			shift,
+			6,
+		);
+		expect(shift).toBeCloseTo(161.7, 1);
+	});
+
+	it("sums the live sessions' moments with k launches' of another skew", () => {
+		const symmetric = { ...pooled, sigmaMb: 100, skew: 0 };
+		const f = measured(roomy, one, {
+			live: buildLive([symmetric]),
+			host: pooled,
+		});
+		const k = f.byMemory;
+		const variance = 100 ** 2 + k * 378 ** 2;
+		const third = k * 1.61 * 378 ** 3;
+		expect(k).toBeGreaterThan(0);
+		expect(f.needAtMb).toBe(
+			Math.ceil(
+				658 +
+					k * 658 +
+					1.645 * Math.sqrt(variance) +
+					(((1.645 ** 2 - 1) / 6) * third) / variance,
+			),
+		);
+	});
+
+	it("adds nothing where nothing is drawn", () => {
+		expect(skewShiftMb(0, 0)).toBe(0);
 	});
 });
 

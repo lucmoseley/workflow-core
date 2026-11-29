@@ -2,8 +2,8 @@
 
 _wfc_shell_start_warn() {
   local meminfo="${WFC_MEMINFO:-/proc/meminfo}"
-  # measured 2374 MB, rounded up, equal to admission.js SWAP_HOLD_AVAILABLE_MB, #5950
-  local floor_mb="${WFC_HEADROOM_FLOOR_MB:-2400}"
+  # measured 2547 MB, rounded up, equal to admission.js SWAP_HOLD_AVAILABLE_MB, #5967
+  local floor_mb="${WFC_HEADROOM_FLOOR_MB:-2600}"
   local avail_kb
   avail_kb=$(awk '$1 == "MemAvailable:" { print $2; exit }' "$meminfo" 2>/dev/null)
   case "$avail_kb" in '' | *[!0-9]*) return 0 ;; esac

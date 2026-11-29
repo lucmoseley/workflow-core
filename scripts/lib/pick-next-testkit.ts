@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -233,6 +233,7 @@ export const sessionProcs = (id: string, exe = "claude") => [
 ];
 export const roots: string[] = [];
 let repoTemplate: string;
+let repoOrigin: string;
 export const stubRepo = (files: string[]) => {
 	const root = fs.mkdtempSync(path.join(os.tmpdir(), "pick-next-repo-"));
 	roots.push(root);
@@ -249,7 +250,11 @@ export const stubBrokenRepo = () => {
 	roots.push(kit.repoRoot);
 };
 // #2231
-export const FIXTURE_DRAW = { sessionMeanMb: 429, sessionSigmaMb: 154 };
+export const FIXTURE_DRAW = {
+	sessionMeanMb: 429,
+	sessionSigmaMb: 154,
+	sessionSkew: 0,
+};
 export const WORKING_PAIR_KB = 640 * 1024;
 
 const stubOracle = () => {
@@ -481,8 +486,16 @@ export function installPickNextHarness() {
 			path.join(os.tmpdir(), "pick-next-template-"),
 		);
 		spawnSync("git", ["init", "-q"], { cwd: repoTemplate });
+		repoOrigin = fs.mkdtempSync(path.join(os.tmpdir(), "pick-next-origin-"));
+		execFileSync("git", ["init", "-q", "--bare"], { cwd: repoOrigin });
+		execFileSync("git", ["remote", "add", "origin", repoOrigin], {
+			cwd: repoTemplate,
+		});
 	});
-	afterAll(() => fs.rmSync(repoTemplate, { recursive: true, force: true }));
+	afterAll(() => {
+		fs.rmSync(repoTemplate, { recursive: true, force: true });
+		fs.rmSync(repoOrigin, { recursive: true, force: true });
+	});
 	beforeEach(() => {
 		Object.assign(kit, kitDefaults());
 		kit.dir = fs.mkdtempSync(path.join(os.tmpdir(), "pick-next-test-"));

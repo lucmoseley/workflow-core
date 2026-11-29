@@ -49,6 +49,7 @@ const {
 	DEFAULT_SESSION_DRAW,
 	DRAW_Z,
 	NO_LIVE_DRAW,
+	skewShiftMb,
 	UNDECLARED_DRAW,
 	admissionFigures,
 	heldFields,
@@ -133,8 +134,8 @@ function cpuSlotsRow(cpu) {
  * @typedef {({ ok: true, mb: number }) | { ok: false, error: string }} PoolReserve
  * @typedef {{ ok: true, sessions: number, unvouched: boolean, processes: number | null, processesError: string | null } | { ok: false, error: string, processes: number | null, processesError: string | null }} LiveSessionsResult
  * @typedef {{ held: false } | { held: true, swapFreeMb: number, swapTotalMb: number, availableMb: number }} SwapHold
- * @typedef {{ meanMb: number, sigmaMb: number, declared: boolean, problem?: string }} SessionDraw
- * @typedef {{ sessions: number, meanMb: number, varianceMb2: number, pssMb: number, unread: number, noProcessCharged: number, noProcessUncharged: number, problems: string[], refused?: boolean }} LiveDraw
+ * @typedef {{ meanMb: number, sigmaMb: number, skew: number, declared: boolean, skewDeclared: boolean, problem?: string }} SessionDraw
+ * @typedef {{ sessions: number, meanMb: number, varianceMb2: number, thirdMomentMb3: number, pssMb: number, unread: number, noProcessCharged: number, noProcessUncharged: number, problems: string[], refused?: boolean }} LiveDraw
  * @typedef {{ why: string, chargeMb: number }} UnreadReserve
  * @typedef {{ live: { pid: number, chargeMb: number }[], unread: UnreadReserve | null }} Landers
  * @typedef {{ live: { pid: number, chargeMb: number, spawned: boolean, part: boolean }[], unread: UnreadReserve | null }} Gates
@@ -157,49 +158,50 @@ const REAP_SCRIPT = () =>
  * @returns {SessionDraw}
  */
 function readSessionDraw(root) {
-	const mean = readDeclaredMb(
-		"sessionMeanMb",
-		DEFAULT_SESSION_DRAW.meanMb,
-		root,
-	);
-	const sigma = readDeclaredMb(
+	const mean = readDeclared("sessionMeanMb", DEFAULT_SESSION_DRAW.meanMb, root);
+	const sigma = readDeclared(
 		"sessionSigmaMb",
 		DEFAULT_SESSION_DRAW.sigmaMb,
 		root,
 	);
-	const problems = [mean.problem, sigma.problem].filter(Boolean);
+	const skew = readDeclared("sessionSkew", DEFAULT_SESSION_DRAW.skew, root);
+	const problems = [mean.problem, sigma.problem, skew.problem].filter(Boolean);
 	return {
-		meanMb: mean.mb,
-		sigmaMb: sigma.mb,
+		meanMb: mean.value,
+		sigmaMb: sigma.value,
+		skew: skew.value,
 		declared: mean.declared && sigma.declared,
+		skewDeclared: skew.declared,
 		...(problems.length > 0 ? { problem: problems.join("; ") } : {}),
 	};
 }
 
 /**
- * @param {"sessionMeanMb" | "sessionSigmaMb"} key
+ * @param {"sessionMeanMb" | "sessionSigmaMb" | "sessionSkew"} key
  * @param {number} fallback
  * @param {string} [root]
- * @returns {{ mb: number, declared: boolean, problem?: string }}
+ * @returns {{ value: number, declared: boolean, problem?: string }}
  */
-function readDeclaredMb(key, fallback, root) {
+function readDeclared(key, fallback, root) {
 	try {
 		const config = readConfig({ root, quiet: true });
-		const mb = config[key];
-		if (mb) return { mb, declared: true };
+		const value = config[key];
+		if (value !== undefined) return { value, declared: true };
 		const [fault] = faultsOn(config, key);
 		const problem = fault && buildWarningLine(fault);
-		return { mb: fallback, declared: false, problem };
+		return { value: fallback, declared: false, problem };
 	} catch (e) {
-		return { mb: fallback, declared: false, problem: parseErrLine(e) };
+		return { value: fallback, declared: false, problem: parseErrLine(e) };
 	}
 }
 
 /** @param {SessionDraw} draw */
 function buildSessionDrawLine(draw) {
-	const figures = `mean ${draw.meanMb} MB, σ ${draw.sigmaMb} MB`;
+	const figures = `mean ${draw.meanMb} MB, σ ${draw.sigmaMb} MB, skewness ${draw.skew}`;
+	if (draw.declared && draw.skewDeclared)
+		return `${figures} — this repo's declared sessionMeanMb, sessionSigmaMb and sessionSkew, its sessions' tools included`;
 	if (draw.declared)
-		return `${figures} — this repo's declared sessionMeanMb and sessionSigmaMb, its sessions' tools included`;
+		return `${figures} — this repo's declared sessionMeanMb and sessionSigmaMb, its sessions' tools included, and the pooled skewness (${docPath("environment.md")})`;
 	const line = `${figures} — one working session's draw, its tools included (${docPath("environment.md")})`;
 	return draw.problem
 		? `${line}; a declared figure went unread: ${draw.problem}`
@@ -272,6 +274,7 @@ function liveDraw(
 	const charge = (/** @type {SessionDraw} */ d) => {
 		draw.meanMb += d.meanMb;
 		draw.varianceMb2 += d.sigmaMb ** 2;
+		draw.thirdMomentMb3 += d.skew * d.sigmaMb ** 3;
 	};
 	for (const id of ids) {
 		if (id === me || ended.has(id)) continue;
@@ -307,7 +310,7 @@ function liveDraw(
 function buildLiveDrawLine(live) {
 	if (live.refused)
 		return "unknown — the session listing was refused, so no live session's draw is counted";
-	const line = `${live.sessions} live session(s): mean ${live.meanMb} MB + ${DRAW_Z} × σ ${Math.round(Math.sqrt(live.varianceMb2))} MB − ${live.pssMb} MB they already hold`;
+	const line = `${live.sessions} live session(s): mean ${live.meanMb} MB + ${DRAW_Z} × σ ${Math.round(Math.sqrt(live.varianceMb2))} MB + skew ${Math.round(skewShiftMb(live.varianceMb2, live.thirdMomentMb3))} MB − ${live.pssMb} MB they already hold`;
 	const notes = [
 		...(live.noProcessCharged
 			? [
@@ -515,7 +518,13 @@ const SWAP_HOLD_AVAILABLE_MB =
 		(EARLYOOM_FLOOR_MB +
 			DRAW_MARGIN_MB +
 			DEFAULT_SESSION_DRAW.meanMb +
-			Math.ceil(DRAW_Z * DEFAULT_SESSION_DRAW.sigmaMb)) /
+			Math.ceil(
+				DRAW_Z * DEFAULT_SESSION_DRAW.sigmaMb +
+					skewShiftMb(
+						DEFAULT_SESSION_DRAW.sigmaMb ** 2,
+						DEFAULT_SESSION_DRAW.skew * DEFAULT_SESSION_DRAW.sigmaMb ** 3,
+					),
+			)) /
 			100,
 	) * 100;
 

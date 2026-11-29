@@ -208,6 +208,13 @@ def test_summarise_gives_the_mean_and_sd_the_aggregate_draw_is_declared_from():
     assert m.summarise([400 * 1024])["sd"] is None
 
 
+def test_summarise_gives_the_moment_skewness_sessionskew_is_declared_from():
+    assert round(m.summarise([v * 1024 for v in (1, 2, 3, 10)])["skew"], 4) == 1.0182
+    assert m.summarise([v * 1024 for v in (1, 2, 3)])["skew"] == 0
+    assert m.summarise([5 * 1024] * 3)["skew"] is None
+    assert m.summarise([1024, 2048])["skew"] is None
+
+
 def test_aggregate_sums_each_instant_live_sessions_and_leaves_out_ended_ones():
     rows = [
         {**session_row("wc", "a", 300, 100), "ts": "1", "state": "working"},
@@ -216,11 +223,16 @@ def test_aggregate_sums_each_instant_live_sessions_and_leaves_out_ended_ones():
         {**session_row("wc", "a", 300, 300), "ts": "2", "state": "working"},
         {**session_row("wc", "b", 300, 0), "ts": "2", "state": "working"},
     ]
-    [two] = m.aggregate_rows(rows, mean_mb=400, sd_mb=100)
+    [two] = m.aggregate_rows(rows, mean_mb=400, sd_mb=100, skew=1.61)
     assert two["sessions"] == 2
     assert two["ticks"] == 2
     assert two["p95"] == 900
-    assert round(two["model"], 1) == round(800 + 1.645 * 100 * 2**0.5, 1)
+    shift = (1.645**2 - 1) / 6 * 1.61 * 100
+    assert round(two["model"], 1) == round(800 + 1.645 * 100 * 2**0.5 + shift, 1)
+
+
+def test_the_skew_shift_is_admissions_own():
+    assert round(m.skew_shift(378, 1.61), 2) == 173.04
 
 
 def test_a_nested_session_and_its_subtree_are_left_to_its_own_row():
