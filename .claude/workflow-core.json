@@ -41,6 +41,7 @@
 	"polled": ["scripts/refill-loop.js"],
 	"sessionMeanMb": 670,
 	"sessionSigmaMb": 381,
+	"sessionSkew": 1.57,
 	"retro": { "weeklyCount": 1 },
 	"sensitivePaths": [
 		{

@@ -44,7 +44,7 @@ describe("admission", () => {
 			),
 		);
 		expect(r.out).toMatch(
-			/live draw\s+2 live session\(s\): mean 858 MB \+ 1\.645 × σ 218 MB − 1280 MB they already hold/,
+			/live draw\s+2 live session\(s\): mean 858 MB \+ 1\.645 × σ 218 MB \+ skew 0 MB − 1280 MB they already hold/,
 		);
 		expect(r.out).toMatch(/free slots\s+3/);
 		expect(r.out).toMatch(/START ONE NOW/);

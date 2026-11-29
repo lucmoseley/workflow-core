@@ -44,7 +44,7 @@ const FLOOR = 794;
 const rung = (n: 1 | 2 | 3) => SUITE_RESTING_MB[n];
 
 const SCRIPT = path.resolve(__dirname, "admission.js");
-const HOST_DRAW = { sessionMeanMb: 600, sessionSigmaMb: 200 };
+const HOST_DRAW = { sessionMeanMb: 600, sessionSigmaMb: 200, sessionSkew: 0 };
 const HELD = FLOOR + 300;
 const PAIR = 106;
 const GROWN = "other@701";
@@ -253,34 +253,48 @@ describe("slot arithmetic", () => {
 		expect(status).toBe(0);
 	});
 
-	it("prices the host's sessions at its declared draw (#2139)", () => {
+	it("prices the host's sessions at its declared draw, its skew shifting the p95 by (z² − 1)·γ·σ/6 (#2139, #5967)", () => {
+		const declared = {
+			sessionMeanMb: 1000,
+			sessionSigmaMb: 100,
+			sessionSkew: 1.5,
+		};
 		const { json } = run({
 			mb: 2000 + HELD,
 			sessions: [SELF, "other@701"],
 			pss: { "701": mbKb(1000) },
-			hostConfig: { sessionMeanMb: 1000, sessionSigmaMb: 100 },
+			hostConfig: declared,
 		});
 		expect(json.slots).toBe(1);
 		expect(json.reason).toMatch(
-			/; the live sessions' draw and 1 more need 1233 MB at p95/,
+			/; the live sessions' draw and 1 more need 1276 MB at p95/,
 		);
-		expect(
-			run({
-				json: false,
-				hostConfig: { sessionMeanMb: 1000, sessionSigmaMb: 100 },
-			}).stdout,
-		).toMatch(
-			/^session draw +mean 1000 MB, σ 100 MB — this repo's declared sessionMeanMb and sessionSigmaMb/m,
+		expect(run({ json: false, hostConfig: declared }).stdout).toMatch(
+			/^session draw +mean 1000 MB, σ 100 MB, skewness 1\.5 — this repo's declared sessionMeanMb, sessionSigmaMb and sessionSkew/m,
+		);
+	});
+
+	it("reads the pooled skewness where a repo declares its mean and σ alone (#5967)", () => {
+		const { stdout } = run({
+			json: false,
+			hostConfig: { sessionMeanMb: 1000, sessionSigmaMb: 100 },
+		});
+		expect(stdout).toMatch(
+			/^session draw +mean 1000 MB, σ 100 MB, skewness 1\.61 — this repo's declared sessionMeanMb and sessionSigmaMb, its sessions' tools included, and the pooled skewness/m,
 		);
 	});
 
 	it("prints why a malformed declared draw went unread, rather than a silent default (#2139)", () => {
 		const { stdout } = run({
 			json: false,
-			hostConfig: { sessionMeanMb: "1000", sessionSigmaMb: 100 },
+			hostConfig: {
+				sessionMeanMb: "1000",
+				sessionSigmaMb: 100,
+				sessionSkew: -1,
+			},
 		});
 		expect(stdout).toMatch(
-			/^session draw +mean \d+ MB, σ 100 MB — one working session's draw.*a declared figure went unread: "sessionMeanMb" is not a positive integer/m,
+			/^session draw +mean \d+ MB, σ 100 MB, skewness 1\.61 — one working session's draw.*a declared figure went unread: "sessionMeanMb" is not a positive integer.*"sessionSkew" is not a non-negative number/m,
 		);
 	});
 
@@ -299,7 +313,7 @@ describe("the swap hold (#2690)", () => {
 		return readSwapHold();
 	};
 
-	it("binds while swap is under 25% free and memory under 2400 MB", () => {
+	it("binds while swap is under 25% free and memory under 2600 MB", () => {
 		expect(holdAt(2100, { totalMb: 2048, freeMb: 245 })).toEqual({
 			held: true,
 			swapFreeMb: 245,
@@ -320,7 +334,7 @@ describe("the swap hold (#2690)", () => {
 
 	it.each([
 		["swap a quarter free", 2100, { totalMb: 2048, freeMb: 512 }],
-		["2400 MB available", 2400, { totalMb: 2048, freeMb: 0 }],
+		["2600 MB available", 2600, { totalMb: 2048, freeMb: 0 }],
 		["no swap", 2100, { totalMb: 0, freeMb: 0 }],
 		["no swap lines", 2100, null],
 	])("holds nothing at %s", (_, mb, swap) => {
@@ -334,7 +348,7 @@ describe("the lander's suite reserve (#2416)", () => {
 		mb: 6000 + HELD + PAIR,
 		sessions: [SELF, GROWN],
 		pss: GROWN_PSS,
-		hostConfig: { sessionMeanMb: 2000, sessionSigmaMb: 200 },
+		hostConfig: { sessionMeanMb: 2000, sessionSigmaMb: 200, sessionSkew: 0 },
 	};
 
 	it("admits one fewer session while a lander's marker is live", () => {
@@ -1064,7 +1078,7 @@ describe("aggregate session draw (#2221)", () => {
 				["c", heavy],
 			]),
 		).toBe(
-			"3 live session(s): mean 2000 MB + 1.645 × σ 424 MB − 0 MB they already hold; 2 with no process, charged in full, 1 more charged nothing until they wake",
+			"3 live session(s): mean 2000 MB + 1.645 × σ 424 MB + skew 137 MB − 0 MB they already hold; 2 with no process, charged in full, 1 more charged nothing until they wake",
 		);
 	});
 
@@ -1168,7 +1182,7 @@ describe("aggregate session draw (#2221)", () => {
 			noProcessCharged: 2,
 		});
 		expect(run({ ...machine, json: false }).stdout).toMatch(
-			/^live draw +5 live session\(s\): mean 1200 MB \+ 1\.645 × σ 283 MB − 0 MB they already hold; 2 with no process, charged in full, 3 more charged nothing until they wake$/m,
+			/^live draw +5 live session\(s\): mean 1200 MB \+ 1\.645 × σ 283 MB \+ skew 0 MB − 0 MB they already hold; 2 with no process, charged in full, 3 more charged nothing until they wake$/m,
 		);
 	});
 
@@ -1215,13 +1229,20 @@ describe("aggregate session draw (#2221)", () => {
 				sessions: 10,
 				meanMb: 6000,
 				varianceMb2: 10 * 200 ** 2,
+				thirdMomentMb3: 0,
 				pssMb: 3230,
 				unread: 0,
 				noProcessCharged: 0,
 				noProcessUncharged: 0,
 				problems: [],
 			},
-			host: { meanMb: 600, sigmaMb: 200, declared: true },
+			host: {
+				meanMb: 600,
+				sigmaMb: 200,
+				skew: 0,
+				declared: true,
+				skewDeclared: true,
+			},
 		});
 		expect(a.drawNeedMb).toBe(3811);
 		expect(a.freeSlots).toBe(0);
@@ -1680,7 +1701,13 @@ describe("the CPU limb (#830)", () => {
 });
 
 describe("admissionFrom's own fallback and wording", () => {
-	const host = { meanMb: 600, sigmaMb: 200, declared: true };
+	const host = {
+		meanMb: 600,
+		sigmaMb: 200,
+		skew: 0,
+		declared: true,
+		skewDeclared: true,
+	};
 	const roomy = { ok: true as const, mb: 4000 + FLOOR };
 	const tight = { ok: true as const, mb: 1300 + HELD };
 	const one = { ok: true as const, sessions: 1 };
@@ -2290,9 +2317,11 @@ describe("text output stays a handful of figures", () => {
 		expect(lines).toHaveLength(8);
 		expect(memory.trim().split("\n")).toHaveLength(9);
 		expect(lines[0]).toMatch(/^available memory\s+4000 MB$/);
-		expect(lines[2]).toMatch(/^session draw\s+mean 600 MB, σ 200 MB — /);
+		expect(lines[2]).toMatch(
+			/^session draw\s+mean 600 MB, σ 200 MB, skewness 0 — /,
+		);
 		expect(lines[3]).toMatch(
-			/^live draw\s+1 live session\(s\): mean 600 MB \+ 1\.645 × σ 200 MB − 0 MB they already hold; 1 with no process, charged in full$/,
+			/^live draw\s+1 live session\(s\): mean 600 MB \+ 1\.645 × σ 200 MB \+ skew 0 MB − 0 MB they already hold; 1 with no process, charged in full$/,
 		);
 		expect(lines[4]).toMatch(/^reclaimable\s+0 MB about to be reaped$/);
 		expect(lines[5]).toMatch(/^slots\s+2 — ADMIT/);

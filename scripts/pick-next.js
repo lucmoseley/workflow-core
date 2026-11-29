@@ -493,6 +493,7 @@ function admissionJson(state) {
 		sessionsUnknown: procs.ok ? null : procs.error,
 		sessionMeanMb: host.meanMb,
 		sessionSigmaMb: host.sigmaMb,
+		sessionSkew: host.skew,
 		reclaimable: reclaimable.ok ? reclaimable.count : null,
 		reclaimableError: reclaimable.ok ? null : reclaimable.error,
 		reservedMb: admission.reservedMb,

@@ -28,16 +28,21 @@ const CPU_UNREAD = {
 	unknown: "not read",
 };
 
-// 658 MB mean and 378 MB sigma measured, #5950
-/** @type {{ meanMb: number, sigmaMb: number }} */
-const DEFAULT_SESSION_DRAW = { meanMb: 658, sigmaMb: 378 };
+// 658 MB mean, 378 MB sigma and 1.61 skewness measured, #5950
+/** @type {{ meanMb: number, sigmaMb: number, skew: number }} */
+const DEFAULT_SESSION_DRAW = { meanMb: 658, sigmaMb: 378, skew: 1.61 };
 /** @type {SessionDraw} */
-const UNDECLARED_DRAW = { ...DEFAULT_SESSION_DRAW, declared: false };
+const UNDECLARED_DRAW = {
+	...DEFAULT_SESSION_DRAW,
+	declared: false,
+	skewDeclared: false,
+};
 /** @type {LiveDraw} */
 const NO_LIVE_DRAW = {
 	sessions: 0,
 	meanMb: 0,
 	varianceMb2: 0,
+	thirdMomentMb3: 0,
 	pssMb: 0,
 	unread: 0,
 	noProcessCharged: 0,
@@ -69,16 +74,30 @@ const DRAW_Z = 1.645;
 const cpuCapped = (slots, cpu) =>
 	cpu.slots === null ? slots : Math.min(slots, cpu.slots);
 
+// #5967
+/**
+ * @param {number} varianceMb2
+ * @param {number} thirdMomentMb3
+ */
+const skewShiftMb = (varianceMb2, thirdMomentMb3) =>
+	varianceMb2 > 0
+		? (((DRAW_Z ** 2 - 1) / 6) * thirdMomentMb3) / varianceMb2
+		: 0;
+
 /**
  * @param {LiveDraw} live
  * @param {SessionDraw} host
  * @param {number} k
  */
 function drawNeedFor(live, host, k) {
+	const varianceMb2 = live.varianceMb2 + k * host.sigmaMb ** 2;
+	const thirdMomentMb3 =
+		live.thirdMomentMb3 + k * host.skew * host.sigmaMb ** 3;
 	return Math.ceil(
 		live.meanMb +
 			k * host.meanMb +
-			DRAW_Z * Math.sqrt(live.varianceMb2 + k * host.sigmaMb ** 2) -
+			DRAW_Z * Math.sqrt(varianceMb2) +
+			skewShiftMb(varianceMb2, thirdMomentMb3) -
 			live.pssMb,
 	);
 }
@@ -213,6 +232,7 @@ module.exports = {
 	DEFAULT_SESSION_DRAW,
 	DRAW_Z,
 	NO_LIVE_DRAW,
+	skewShiftMb,
 	UNDECLARED_DRAW,
 	admissionFigures,
 	heldFields,

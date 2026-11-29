@@ -436,12 +436,22 @@ def read_rows(path, int_fields, tally):
     return rows
 
 
+def skewness(mb):
+    if len(mb) < 3:
+        return None
+    mean = statistics.mean(mb)
+    m2 = sum((v - mean) ** 2 for v in mb) / len(mb)
+    m3 = sum((v - mean) ** 3 for v in mb) / len(mb)
+    return m3 / m2**1.5 if m2 else None
+
+
 def summarise(values_kb):
     mb = [v / 1024 for v in values_kb]
     return {
         "n": len(mb),
         "mean": statistics.mean(mb) if mb else None,
         "sd": statistics.stdev(mb) if len(mb) > 1 else None,
+        "skew": skewness(mb),
         "median": statistics.median(mb) if mb else None,
         "p90": percentile(mb, 90),
         "p95": percentile(mb, 95),
@@ -513,7 +523,7 @@ def draw_kb(row):
     return int(row["own_pss_kb"]) + int(row["desc_pss_kb"])
 
 
-def aggregate_rows(session_rows, mean_mb, sd_mb):
+def aggregate_rows(session_rows, mean_mb, sd_mb, skew):
     ticks = defaultdict(list)
     for row in session_rows:
         if row.get("state") in TERMINAL_STATES:
@@ -527,10 +537,15 @@ def aggregate_rows(session_rows, mean_mb, sd_mb):
             "sessions": n,
             "ticks": len(sums),
             "p95": percentile(sums, 95),
-            "model": n * mean_mb + DRAW_Z * sd_mb * n**0.5,
+            "model": n * mean_mb + DRAW_Z * sd_mb * n**0.5 + skew_shift(sd_mb, skew),
         }
         for n, sums in sorted(by_count.items())
     ]
+
+
+# #5967
+def skew_shift(sd_mb, skew):
+    return (DRAW_Z**2 - 1) / 6 * skew * sd_mb
 
 
 def mb_text(v):
@@ -588,13 +603,14 @@ def analyse(args):
     pooled = summarise(working)
     print("\n## every repo pooled — one working session's draw (MB)")
     print_summary("working_total", pooled)
-    if pooled["sd"] is None:
+    if pooled["skew"] is None:
         return
     print(
         f"\n## the aggregate check — live sessions summed per sample instant against "
-        f"N × {pooled['mean']:,.0f} + {DRAW_Z} × {pooled['sd']:,.0f} × √N (MB)"
+        f"N × {pooled['mean']:,.0f} + {DRAW_Z} × {pooled['sd']:,.0f} × √N "
+        f"+ {skew_shift(pooled['sd'], pooled['skew']):,.0f} for skewness {pooled['skew']:.2f} (MB)"
     )
-    for r in aggregate_rows(session_rows, pooled["mean"], pooled["sd"]):
+    for r in aggregate_rows(session_rows, pooled["mean"], pooled["sd"], pooled["skew"]):
         print(
             f"  N {r['sessions']:3}  ticks {r['ticks']:5}  measured p95 {mb_text(r['p95'])}  "
             f"model {mb_text(r['model'])}"
@@ -604,6 +620,7 @@ def analyse(args):
 def print_summary(label, summary):
     print(
         f"  {label:13}  n {summary['n']:6}  mean {mb_text(summary['mean'])}  sd {mb_text(summary['sd'])}  "
+        f"skew {'-' if summary['skew'] is None else format(summary['skew'], '.2f')}  "
         f"median {mb_text(summary['median'])}  p90 {mb_text(summary['p90'])}  "
         f"p95 {mb_text(summary['p95'])}  max {mb_text(summary['max'])}"
     )

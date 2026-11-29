@@ -249,7 +249,11 @@ export const stubBrokenRepo = () => {
 	roots.push(kit.repoRoot);
 };
 // #2231
-export const FIXTURE_DRAW = { sessionMeanMb: 429, sessionSigmaMb: 154 };
+export const FIXTURE_DRAW = {
+	sessionMeanMb: 429,
+	sessionSigmaMb: 154,
+	sessionSkew: 0,
+};
 export const WORKING_PAIR_KB = 640 * 1024;
 
 const stubOracle = () => {

@@ -24,6 +24,18 @@
 			{
 				"needle": "2,200 MB",
 				"scanned": true
+			},
+			{
+				"needle": "2400 MB",
+				"scanned": true
+			},
+			{
+				"needle": "2,400 MB",
+				"scanned": true
+			},
+			{
+				"needle": "658 + 622 = **1,280 MB**",
+				"scanned": true
 			}
 		],
 		"allowlist": [
@@ -51,6 +63,15 @@
 					{
 						"anchor": "the lander's suite reserve holds most (2200 MB)",
 						"needle": "2200 MB"
+					}
+				]
+			},
+			{
+				"path": "scripts/measure-machine/scan_machine.py",
+				"anchors": [
+					{
+						"anchor": "\"3-suite floor (2400 MB)\"",
+						"needle": "2400 MB"
 					}
 				]
 			}
