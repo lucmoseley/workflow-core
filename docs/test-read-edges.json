@@ -3338,7 +3338,6 @@
 			".claude/skills/new-repo/scripts/new-repo-resume.test.ts",
 			".claude/skills/new-repo/scripts/new-repo.test.ts",
 			"scripts/answer-review-reversals.test.ts",
-			"scripts/archive-core-classes.test.ts",
 			"scripts/arm-tasks.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/file-morning-review.test.ts",
@@ -4368,13 +4367,6 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/archive-closed-children.test.ts": [
-			"scripts/lib/generated-rule-copies.test.ts",
-			"scripts/lib/helper-surface.test.ts",
-			"scripts/lib/script-path-scan.test.ts",
-			"scripts/npm-run-hints-scan.test.ts",
-			"scripts/rule-fallback-template.test.ts"
-		],
-		"scripts/archive-core-classes.test.ts": [
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/helper-surface.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
@@ -5888,7 +5880,6 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/check-doc-map.js": [
-			"scripts/archive-core-classes.test.ts",
 			"scripts/bisect-step.test.ts",
 			"scripts/check-doc-map.genericity.test.ts",
 			"scripts/check-doc-map.test.ts",
@@ -9342,7 +9333,6 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/check-superseded-values.js": [
-			"scripts/archive-core-classes.test.ts",
 			"scripts/check-superseded-values.test.ts",
 			"scripts/checker-registrations.test.ts",
 			"scripts/gated-checks.test.ts",
@@ -12684,7 +12674,6 @@
 			".claude/skills/new-repo/scripts/new-repo-resume-hook.test.ts",
 			".claude/skills/new-repo/scripts/new-repo-resume.test.ts",
 			".claude/skills/new-repo/scripts/new-repo.test.ts",
-			"scripts/archive-core-classes.test.ts",
 			"scripts/checker-registrations.test.ts",
 			"scripts/governance-empty-corpus.test.ts",
 			"scripts/init-adopter-commit.test.ts",
@@ -74857,7 +74846,6 @@
 			"scripts/windows-script-tooling-declined.test.ts"
 		],
 		"scripts/register-doc.js": [
-			"scripts/archive-core-classes.test.ts",
 			"scripts/check-doc-map.test.ts",
 			"scripts/checker-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",

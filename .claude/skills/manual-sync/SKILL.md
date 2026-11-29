@@ -131,11 +131,6 @@ is non-empty.
    the roadmap* issue on FAIL, and the
    `npm run status` line from `check-manual-freshness.js`.
 
-   **Archive paths are fixed, not configured.** A run writes no report, but one
-   written by hand goes in `docs/archive/sync-reports/`, a proposal in
-   `docs/archive/sync-proposals/`; no config key moves them and `init` creates
-   neither, so the first write makes the folder (`mkdir -p`).
-
    **Render, if the adopter declares a step.** Run
    `node scripts/lib/workflow-core-config.js manual-render` immediately before
    the commit, after this run's last manual edit — the corrections-line reset
