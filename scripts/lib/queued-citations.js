@@ -15,9 +15,9 @@ const RECORD = "\x1e";
 
 /**
  * @param {Git} git
- * @returns {Set<number>}
+ * @returns {{main: string, queued: string[]}|null}
  */
-function readCitedThrough(git) {
+function readQueueHeads(git) {
 	const heads = git(["ls-remote", REMOTE, MAIN_HEAD, `${QUEUE_HEADS}*`])
 		.split("\n")
 		.map((line) => line.split("\t"))
@@ -25,9 +25,17 @@ function readCitedThrough(git) {
 	const queued = heads.flatMap(([sha, ref]) =>
 		sha && ref?.startsWith(QUEUE_HEADS) ? [sha] : [],
 	);
-	if (queued.length === 0) return new Set();
+	if (queued.length === 0) return null;
 	const main = heads.find(([, ref]) => ref === MAIN_HEAD)?.[0];
 	if (main === undefined) throw new Error(`${REMOTE} has no ${MAIN_HEAD}`);
+	return { main, queued };
+}
+
+/**
+ * @param {Git} git
+ * @param {{main: string, queued: string[]}} heads
+ */
+const fetchHeads = (git, { main, queued }) =>
 	git([
 		"fetch",
 		"-q",
@@ -37,6 +45,32 @@ function readCitedThrough(git) {
 		main,
 		...queued,
 	]);
+
+/**
+ * @param {Git} git
+ * @returns {{main: string, queued: string[]}|null}
+ */
+function readFetchedHeads(git) {
+	const heads = readQueueHeads(git);
+	if (heads === null) return null;
+	try {
+		fetchHeads(git, heads);
+		return heads;
+	} catch {
+		const again = readQueueHeads(git);
+		if (again !== null) fetchHeads(git, again);
+		return again;
+	}
+}
+
+/**
+ * @param {Git} git
+ * @returns {Set<number>}
+ */
+function readQueuedCitedIssues(git) {
+	const heads = readFetchedHeads(git);
+	if (heads === null) return new Set();
+	const { main, queued } = heads;
 	/** @type {Map<string, {at: string, subject: string}>} */
 	const candidates = new Map();
 	/** @type {Map<string, Set<number>>} */
@@ -66,28 +100,28 @@ function readCitedThrough(git) {
 
 /**
  * @param {string} root
+ * @returns {Git}
+ */
+const liveGit = (root) => (args) =>
+	String(
+		execGit(["-C", root, ...args], {
+			encoding: "utf8",
+			stdio: ["ignore", "pipe", "pipe"],
+			timeout: QUEUE_READ_TIMEOUT_MS,
+		}),
+	);
+
+/**
+ * @param {string} root
+ * @param {Git} [git]
  * @returns {QueuedRead}
  */
-function readQueuedCitations(root) {
-	/** @type {Git} */
-	const git = (args) =>
-		String(
-			execGit(["-C", root, ...args], {
-				encoding: "utf8",
-				stdio: ["ignore", "pipe", "pipe"],
-				timeout: QUEUE_READ_TIMEOUT_MS,
-			}),
-		);
-	/** @returns {QueuedRead} */
-	const once = () => {
-		try {
-			return { ok: true, issues: readCitedThrough(git) };
-		} catch (e) {
-			return { ok: false, why: caught(e).message };
-		}
-	};
-	const first = once();
-	return first.ok ? first : once();
+function readQueuedCitations(root, git = liveGit(root)) {
+	try {
+		return { ok: true, issues: readQueuedCitedIssues(git) };
+	} catch (e) {
+		return { ok: false, why: caught(e).message };
+	}
 }
 
 /**
@@ -96,7 +130,7 @@ function readQueuedCitations(root) {
  * @param {(line: string) => void} warn
  * @returns {(ref: import("./issue-ref.js").IssueRef) => boolean}
  */
-function isQueuedFrom(read, ownRepo, warn) {
+function buildIsQueued(read, ownRepo, warn) {
 	if (read.ok)
 		return (ref) => !isInOtherRepo(ref, ownRepo) && read.issues.has(ref.number);
 	warn(
@@ -105,4 +139,4 @@ function isQueuedFrom(read, ownRepo, warn) {
 	return () => false;
 }
 
-module.exports = { isQueuedFrom, readQueuedCitations };
+module.exports = { buildIsQueued, readQueuedCitations };

@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-const { isQueuedFrom, readQueuedCitations } = createRequire(__filename)(
+const { buildIsQueued, readQueuedCitations } = createRequire(__filename)(
 	"./queued-citations.js",
 );
 
@@ -111,6 +111,33 @@ describe("readQueuedCitations (#5965)", () => {
 		expect(queued()).toEqual([]);
 	});
 
+	it("re-lists the heads once where the fetch fails, as when a ref lands and goes between the two", () => {
+		gitIn(work, "checkout", "-qb", "implement-12-abc");
+		commit("Fix the thing (#12)");
+		gitIn(
+			work,
+			"push",
+			"-q",
+			"origin",
+			"HEAD:refs/heads/queue/implement-12-abc",
+		);
+		const calls: string[] = [];
+		let fetches = 0;
+		const r = readQueuedCitations(reader, (args: string[]) => {
+			calls.push(args[0] ?? "");
+			if (args[0] === "fetch" && fetches++ === 0)
+				throw new Error("not our ref");
+			return gitIn(reader, ...args);
+		});
+		expect(r).toEqual({ ok: true, issues: new Set([12]) });
+		expect(calls.slice(0, 4)).toEqual([
+			"ls-remote",
+			"fetch",
+			"ls-remote",
+			"fetch",
+		]);
+	});
+
 	it("answers not-ok where the remote cannot be read", () => {
 		gitIn(reader, "remote", "set-url", "origin", path.join(base, "gone.git"));
 		const r = readQueuedCitations(reader);
@@ -118,11 +145,11 @@ describe("readQueuedCitations (#5965)", () => {
 	});
 });
 
-describe("isQueuedFrom (#5965)", () => {
+describe("buildIsQueued (#5965)", () => {
 	const own = "me/served";
 
 	it("holds this repo's queued issues alone", () => {
-		const isQueued = isQueuedFrom(
+		const isQueued = buildIsQueued(
 			{ ok: true, issues: new Set([7]) },
 			own,
 			() => {
@@ -136,7 +163,7 @@ describe("isQueuedFrom (#5965)", () => {
 
 	it("warns on an unread queue and holds nothing", () => {
 		const lines: string[] = [];
-		const isQueued = isQueuedFrom(
+		const isQueued = buildIsQueued(
 			{ ok: false, why: "HTTP 502" },
 			own,
 			(l: string) => lines.push(l),

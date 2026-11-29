@@ -67,7 +67,7 @@ const { goalRefRepo } = require("./lib/goal-ref-repo.js");
 const { buildGoalRefusal, parseGoalForm } = require("./lib/refill-goal.js");
 const { snapshotFile } = require("./lib/pick-next-snapshot.js");
 const {
-	isQueuedFrom,
+	buildIsQueued,
 	readQueuedCitations,
 } = require("./lib/queued-citations.js");
 const {
@@ -1855,7 +1855,7 @@ const ownRepoOf = (issues) => issues.find((i) => i.repo)?.repo ?? listRepo();
  */
 const readIsQueued = (ownRepo) =>
 	REPO === REPO_DEFAULT
-		? isQueuedFrom(readQueuedCitations(REPO_ROOT), ownRepo, (line) =>
+		? buildIsQueued(readQueuedCitations(REPO_ROOT), ownRepo, (line) =>
 				writeFd(2, line),
 			)
 		: () => false;
