@@ -630,4 +630,4 @@ function main(argv) {
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));
 
-module.exports = { CORE_ONLY_HOOKS, main, rows, render, scan, parseSince };
+module.exports = { main, rows, render, scan, parseSince };
