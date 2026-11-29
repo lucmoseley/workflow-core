@@ -329,7 +329,7 @@ describe("live: read-only calls", () => {
 				"view",
 				"948",
 				"--json",
-				"comments,title,parent,labels,body,subIssues,url,number,state",
+				"comments,title,parent,labels,body,subIssues,url,createdAt,number,state",
 			],
 		},
 		{

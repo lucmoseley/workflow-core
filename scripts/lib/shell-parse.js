@@ -3,7 +3,9 @@ const {
 	hasExpansion,
 	isBareSpan,
 	scanSentinels,
+	decodeDollarQuote,
 	literal,
+	typedWord,
 	commandName,
 	stepGitOptions,
 	isGlobPattern,
@@ -979,12 +981,13 @@ function expandTilde(word, scope) {
 function expandMasked(raw, scope) {
 	let ok = true;
 	const { out, rest } = scanSentinels(raw, (lit, idx) => {
-		const recorded = idx === null ? undefined : scope.spans[idx];
-		const head = ok && recorded !== undefined ? expandVars(lit, scope) : null;
+		const found = idx === null ? undefined : scope.spans[idx];
+		const quote = found === undefined ? null : decodeDollarQuote(lit, found);
+		const head = ok && quote !== null ? expandVars(quote.lit, scope) : null;
 		const span =
-			head === null || recorded === undefined
+			head === null || quote === null
 				? null
-				: expandSpan(recorded, scope);
+				: expandSpan(quote.recorded, scope);
 		if (span === null) ok = false;
 		return { text: `${head}${span}`, stepPast: true };
 	});
@@ -2724,39 +2727,51 @@ const COMMAND_TARGETS = new Map([
 	["perl", (args, add, ctx) => editTargets(PERL_SYNTAX, args, add, ctx)],
 	[
 		"truncate",
-		(args, add) =>
-			bareTargets(["-s", "--size", "-r", "--reference"], args, add),
+		(args, add, ctx) =>
+			bareTargets(["-s", "--size", "-r", "--reference"], args, add, ctx),
 	],
-	["tee", (args, add) => bareTargets([], args, add)],
-	["rm", (args, add) => deleteTargets(args, add)],
-	["git", (args, add) => gitTargets(args, add)],
+	["tee", (args, add, ctx) => bareTargets([], args, add, ctx)],
+	["rm", (args, add, ctx) => deleteTargets(args, add, ctx)],
+	["git", (args, add, ctx) => gitTargets(args, add, ctx)],
 ]);
 
-/** @param {string[]} args @param {AddTarget} add */
-function gitTargets(args, add) {
+/** @param {string} w @param {TargetCtx} ctx */
+const typedText = (w, ctx) => typedWord(w, ctx.spans);
+
+/** @param {string[]} args @param {AddTarget} add @param {TargetCtx} ctx */
+function gitTargets(args, add, ctx) {
 	const [sub, ...rest] = args;
-	if (sub === "restore") {
-		const staged = rest.includes("--staged") || rest.includes("-S");
-		const worktree = rest.includes("--worktree") || rest.includes("-W");
+	const texts = rest.map((w) => typedText(w, ctx));
+	const verb = sub === undefined ? "" : typedText(sub, ctx);
+	if (verb === "restore") {
+		const staged = texts.includes("--staged") || texts.includes("-S");
+		const worktree = texts.includes("--worktree") || texts.includes("-W");
 		if (!staged || worktree)
-			bareTargets(["-s", "--source", "--pathspec-from-file"], rest, add);
-	} else if (sub === "checkout") {
-		const sep = rest.indexOf("--");
+			bareTargets(["-s", "--source", "--pathspec-from-file"], rest, add, ctx);
+	} else if (verb === "checkout") {
+		const sep = texts.indexOf("--");
 		if (sep >= 0) for (const w of rest.slice(sep + 1)) add("write", w);
-	} else if (sub === "mv" || sub === "rm") deleteTargets(rest, add);
+	} else if (verb === "mv" || verb === "rm") deleteTargets(rest, add, ctx);
 }
 
-/** @param {string[]} skip @param {string[]} ws @param {AddTarget} add */
-function bareTargets(skip, ws, add) {
+/**
+ * @param {string[]} skip @param {string[]} ws @param {AddTarget} add @param {TargetCtx} ctx
+ */
+function bareTargets(skip, ws, add, ctx) {
 	let value = false;
+	let sep = false;
 	for (const w of ws) {
+		const text = typedText(w, ctx);
 		if (value) {
 			value = false;
 			continue;
 		}
-		if (w === "--") continue;
-		if (w.startsWith("-")) {
-			value = skip.includes(w);
+		if (!sep && text === "--") {
+			sep = true;
+			continue;
+		}
+		if (!sep && text.startsWith("-")) {
+			value = skip.includes(text);
 			continue;
 		}
 		add("write", w);
@@ -2833,7 +2848,7 @@ function editTargets(syntax, ws, add, ctx) {
 	/** @type {string[]} */
 	const operands = [];
 	for (const w of ws) {
-		const text = literal(w, ctx.spans).text;
+		const text = typedText(w, ctx);
 		if (seen.takesNext) {
 			seen.takesNext = false;
 		} else if (!options || text === "-" || !text.startsWith("-")) {
@@ -2917,15 +2932,16 @@ function digitsEnd(w, at) {
 	return end;
 }
 
-/** @param {string[]} ws @param {AddTarget} add */
-function deleteTargets(ws, add) {
+/** @param {string[]} ws @param {AddTarget} add @param {TargetCtx} ctx */
+function deleteTargets(ws, add, ctx) {
 	let sep = false;
 	for (const w of ws) {
-		if (!sep && w === "--") {
+		const text = typedText(w, ctx);
+		if (!sep && text === "--") {
 			sep = true;
 			continue;
 		}
-		if (!sep && w.startsWith("-")) continue;
+		if (!sep && text.startsWith("-")) continue;
 		add("delete", w);
 	}
 }
@@ -2937,7 +2953,7 @@ function deleteTargets(ws, add) {
  * @param {TargetCtx} ctx
  */
 function copyTargets(prog, args, add, ctx) {
-	const picked = pickDestination(parseCopyArgs(args));
+	const picked = pickDestination(parseCopyArgs(args, ctx));
 	if (!picked) return;
 	const { srcs, dest } = picked;
 	const dpath = ctx.resolveAbs(dest.text);
@@ -2952,6 +2968,8 @@ function copyTargets(prog, args, add, ctx) {
 	if (!into) add("write", dest.text, dpath);
 }
 
+const TARGET_DIRECTORY = "--target-directory=";
+
 const COPY_VALUE_FLAGS = new Map([
 	["-t", 1],
 	["--target-directory", 1],
@@ -2959,8 +2977,8 @@ const COPY_VALUE_FLAGS = new Map([
 	["--suffix", 2],
 ]);
 
-/** @param {string[]} args */
-function parseCopyArgs(args) {
+/** @param {string[]} args @param {TargetCtx} ctx */
+function parseCopyArgs(args, ctx) {
 	let dest = "";
 	/** @type {string[]} */
 	const srcs = [];
@@ -2971,11 +2989,14 @@ function parseCopyArgs(args) {
 			value = 0;
 			continue;
 		}
-		const takes = COPY_VALUE_FLAGS.get(w);
+		const text = typedText(w, ctx);
+		const takes = COPY_VALUE_FLAGS.get(text);
 		if (takes) value = takes;
-		else if (w.startsWith("--target-directory="))
-			dest = w.slice(w.indexOf("=") + 1);
-		else if (!w.startsWith("-")) srcs.push(w);
+		else if (text.startsWith(TARGET_DIRECTORY))
+			dest = (w.startsWith(TARGET_DIRECTORY) ? w : text).slice(
+				TARGET_DIRECTORY.length,
+			);
+		else if (!text.startsWith("-")) srcs.push(w);
 	}
 	return { dest, srcs };
 }

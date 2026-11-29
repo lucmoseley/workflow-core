@@ -1840,8 +1840,10 @@ function addReader(byDoc, p, t) {
 const isTestSupport = (p) => isTestKind(p) && !isJsTestFile(p);
 
 /**
+ * @typedef {{ reads: string[], imports: string[] }} HelperScan
  * @typedef {{ tracked: Set<string>, read: (p: string) => string,
- *  programReads: (p: string) => string[] }} TestScan
+ *  programReads: (p: string) => string[],
+ *  helperScan: (p: string) => HelperScan }} TestScan
  */
 
 /**
@@ -1850,7 +1852,7 @@ const isTestSupport = (p) => isTestKind(p) && !isJsTestFile(p);
  * @param {TestScan} ctx
  * @returns {Set<string>}
  */
-function helperReads(t, source, { tracked, read, programReads }) {
+function helperReads(t, source, { tracked, helperScan }) {
 	const found = new Set();
 	const seen = new Set([t]);
 	const queue = [...importedHelpers(source, t, tracked)];
@@ -1858,16 +1860,33 @@ function helperReads(t, source, { tracked, read, programReads }) {
 		const helper = /** @type {string} */ (queue.pop());
 		if (seen.has(helper)) continue;
 		seen.add(helper);
-		const code = blankComments(read(helper));
-		for (const p of edgesFor(code, tracked, helper)) found.add(p);
-		for (const p of programReads(helper)) found.add(p);
-		if (isTestSupport(helper))
-			queue.push(...importedHelpers(code, helper, tracked));
+		const { reads, imports } = helperScan(helper);
+		for (const p of reads) found.add(p);
+		queue.push(...imports);
 	}
 	return found;
 }
 
-const PROGRAM_LIBS_CALL = /\breadProgramLibs\(/g;
+/**
+ * @param {string} helper
+ * @param {Set<string>} tracked
+ * @param {(p: string) => string} read
+ * @param {(p: string) => string[]} programReads
+ * @returns {HelperScan}
+ */
+function scanHelper(helper, tracked, read, programReads) {
+	const code = blankComments(read(helper));
+	return {
+		reads: [...edgesFor(code, tracked, helper), ...programReads(helper)],
+		imports: isTestSupport(helper)
+			? [...importedHelpers(code, helper, tracked)]
+			: [],
+	};
+}
+
+const PROGRAM_LIBS = "readProgramLibs(";
+
+const PROGRAM_LIBS_CALL = new RegExp(`\\b${escapeRe(PROGRAM_LIBS)}`, "g");
 
 const PROGRAM_DIR = path.posix.dirname("scripts/lib-closure-fixture.ts");
 
@@ -1894,6 +1913,7 @@ function programsCalled(scan, open) {
  * @returns {{ reads: string[], warnings: string[] }}
  */
 function programLibReads(file, source, tracked, read) {
+	if (!source.includes(PROGRAM_LIBS)) return { reads: [], warnings: [] };
 	const code = blankComments(source);
 	/** @type {SiteScan} */
 	const scan = {
@@ -2045,13 +2065,17 @@ function addClosure(byClosure, t, depths) {
 	}
 }
 
-/** @template T @param {(p: string) => T} fn @returns {(p: string) => T} */
+/**
+ * @template T
+ * @param {(p: string) => T} fn
+ * @returns {(p: string) => T}
+ */
 function once(fn) {
 	/** @type {Map<string, T>} */
 	const kept = new Map();
 	return (p) => {
 		let answer = kept.get(p);
-		if (!answer) {
+		if (answer === undefined) {
 			answer = fn(p);
 			kept.set(p, answer);
 		}
@@ -2106,6 +2130,10 @@ function buildDeriver(tracked, read) {
 		warnings.push(...found.warnings);
 		return found.reads;
 	});
+	// #5946
+	const helperScan = once((h) =>
+		scanHelper(h, tracked, read, programReadsOnce),
+	);
 	const coreEdges = buildCoreEdges(tracked, read);
 	/** @type {(t: string, opts?: { sites?: boolean }) => Derivation} */
 	const derive = (t, { sites: findSites = false } = {}) => {
@@ -2115,6 +2143,7 @@ function buildDeriver(tracked, read) {
 			tracked,
 			read,
 			programReads: programReadsOnce,
+			helperScan,
 		});
 		for (const p of coreEdges(t, source, found)) found.add(p);
 		addLaunches(found, t, launchesOnce);
