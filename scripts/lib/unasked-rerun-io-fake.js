@@ -7,7 +7,13 @@ const NEIGHBOUR = "4444444444444444444444444444444444444444";
 const TREE = "5555555555555555555555555555555555555555";
 const ROOT_GIT_DIR = "/repo/.git";
 
-const narrowed = (/** @type {string} */ sha, /** @type {string} */ at) => ({
+/**
+ * @param {string} sha
+ * @param {string} at
+ * @param {string} [treeAtEnd]
+ * @param {string[]} [rels]
+ */
+const narrowed = (sha, at, treeAtEnd = TREE, rels = ["a.js"]) => ({
 	sha,
 	at,
 	suite: "vitest",
@@ -25,9 +31,9 @@ const narrowed = (/** @type {string} */ sha, /** @type {string} */ at) => ({
 		changed: "x",
 		admissible: true,
 	},
-	treeAtEnd: TREE,
-	closure: ["a.js"],
-	changedPaths: ["a.js"],
+	treeAtEnd,
+	closure: rels,
+	changedPaths: rels,
 });
 
 const classedRed = (/** @type {string} */ sha, /** @type {string} */ at) => {
@@ -364,4 +370,12 @@ function fakeIO(picks = {}) {
 	return { io, latches, refusals };
 }
 
-module.exports = { ANSWERS, BASE, fakeIO, HEAD, NEIGHBOUR, ROOT_GIT_DIR };
+module.exports = {
+	ANSWERS,
+	BASE,
+	fakeIO,
+	HEAD,
+	NEIGHBOUR,
+	narrowed,
+	ROOT_GIT_DIR,
+};

@@ -17,6 +17,15 @@ const { paths } = require("./arbiter-core.js") as {
 	};
 };
 
+const { narrowed } = require("./unasked-rerun-io-fake.js") as {
+	narrowed: (
+		sha: string,
+		at: string,
+		treeAtEnd: string,
+		rels: string[],
+	) => Record<string, unknown> & { scope: Record<string, unknown> };
+};
+
 const template = defineTemplate((root) => {
 	fs.mkdirSync(path.join(root, ".claude"), { recursive: true });
 	gitTrimmedIn(root, "init", "-q", "-b", "main");
@@ -38,28 +47,7 @@ export const narrowedIn = (
 	sha: string,
 	rels: string[],
 	at: string,
-) => ({
-	sha,
-	at,
-	suite: "vitest",
-	dirtyAtStart: false,
-	foreign: [],
-	scope: {
-		modulesRun: 1,
-		modulesTotal: 9,
-		tests: 3,
-		passed: 3,
-		skipped: 0,
-		failed: 0,
-		nameFilter: null,
-		fileFilters: [],
-		changed: "x",
-		admissible: true,
-	},
-	treeAtEnd: gitTrimmedIn(tree, "rev-parse", `${sha}^{tree}`),
-	closure: rels,
-	changedPaths: rels,
-});
+) => narrowed(sha, at, gitTrimmedIn(tree, "rev-parse", `${sha}^{tree}`), rels);
 
 export function rerunFixture() {
 	const f = { dir: "", project: "" };
