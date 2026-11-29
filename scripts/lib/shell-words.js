@@ -684,12 +684,10 @@ function possibleGhCalls(ws, spans, settle) {
 
 /** @param {string} raw @param {string} text @returns {string[][]} */
 function guessedHeads(raw, text) {
-	return [
-		...[raw, text].flatMap((t) => {
-			const read = expansionReadings(t, WORD_BREAK);
-			return [[read.empty], read.broken.split(WORD_BREAK), [read.fallback]];
-		}),
-	];
+	return [raw, text].flatMap((t) => {
+		const read = expansionReadings(t, WORD_BREAK);
+		return [[read.empty], read.broken.split(WORD_BREAK), [read.fallback]];
+	});
 }
 
 const BRACE_RE = /^([^{}]*)\{([^{}]*)\}([^{}]*)$/;

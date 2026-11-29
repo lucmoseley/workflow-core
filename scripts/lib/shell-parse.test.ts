@@ -351,12 +351,17 @@ describe("walkCommands", () => {
 		).toEqual(["UNSET"]);
 	});
 
-	it("reads $_ as unknown, never from the hook's environment (#5981)", () => {
+	it("reads $_ as unknown, never from the hook's environment, where another name settles from it (#5981)", () => {
 		expect(
-			walkMap("echo gh; $_ x", (c) => c.settleWord("$_"), {
-				vars: { _: "/usr/bin/node" },
-			}),
-		).toEqual([null, null]);
+			walkMap(
+				"echo gh; $_ x",
+				(c) => [c.settleWord("$_"), c.settleWord("$X")],
+				{ vars: { _: "/usr/bin/node", X: "gh" } },
+			),
+		).toEqual([
+			[null, "gh"],
+			[null, "gh"],
+		]);
 	});
 
 	it("skips a segment that runs nothing", () => {

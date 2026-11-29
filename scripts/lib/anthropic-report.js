@@ -225,7 +225,7 @@ function judgeFlagForm(run, cmd, group, { args: words, repo: before }) {
 function readArg(scan, i) {
 	const word = argAt(scan, i);
 	if (word === "--") return 0;
-	const repoStep = groupRepoStep(scan, i);
+	const repoStep = readRepoFlag(scan, i, word);
 	if (repoStep !== null) return repoStep;
 	if (TEXT_FLAGS.has(word)) return i + 1 < scan.args.length ? 2 : 0;
 	const url = word.startsWith("-") ? null : urlRepo(word);
@@ -238,13 +238,13 @@ function readArg(scan, i) {
  * @param {Scan} scan
  * @param {number} i
  */
-const groupRepoStep = (scan, i) => readRepoFlag(scan, i, argAt(scan, i));
+const subcommandRepoStep = (scan, i) => readRepoFlag(scan, i, argAt(scan, i));
 
 /** @param {Scan} scan */
 function subcommandAt(scan) {
 	let at = 0;
 	for (;;) {
-		const step = groupRepoStep(scan, at);
+		const step = subcommandRepoStep(scan, at);
 		if (!step) return at;
 		at += step;
 	}
