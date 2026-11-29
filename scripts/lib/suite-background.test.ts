@@ -76,6 +76,11 @@ const readDenyReason = (command: string) => {
 	return reason;
 };
 
+const cutFixLine = (reason: string) => reason.split("\nThis suite is ")[0];
+
+const readFix = (command: string) =>
+	cutFixLine(readDenyReason(command)).replace(FIX_OPENER, "");
+
 beforeEach(() => {
 	dir = fs.mkdtempSync(path.join(os.tmpdir(), "suite-background-"));
 });
@@ -269,10 +274,7 @@ describe("lib/suite-background.js", () => {
 				"npm run test -- scripts/nohup-helper.test.ts",
 			],
 		])
-			expect(
-				readDenyReason(command).split("\n")[0].replace(FIX_OPENER, ""),
-				command,
-			).toBe(fix);
+			expect(readFix(command), command).toBe(fix);
 	});
 
 	it("reads a detacher word only where its strip removes it (#5893)", () => {
@@ -300,9 +302,7 @@ describe("lib/suite-background.js", () => {
 			["nohup setsid npm run test", "npm run test"],
 			["nohup -p>log npm run test", ">log npm run test"],
 		]) {
-			const reissue = readDenyReason(command)
-				.split("\n")[0]
-				.replace(FIX_OPENER, "");
+			const reissue = readFix(command);
 			expect(reissue, command).toBe(fix);
 			expect(verdict(reissue), reissue).toBe("allow");
 		}
@@ -347,9 +347,7 @@ describe("lib/suite-background.js", () => {
 			["npm run test & command disown", "npm run test ; command"],
 			["npm run test & echo \x1dnohup x", "npm run test ; echo \x1dnohup x"],
 		]) {
-			const reissue = readDenyReason(command)
-				.split("\n")[0]
-				.replace(FIX_OPENER, "");
+			const reissue = readFix(command);
 			expect(reissue, command).toBe(fix);
 		}
 	});
@@ -449,10 +447,6 @@ describe("lib/suite-background.js", () => {
 	});
 
 	it("rewrites only the words a wrapper took its script from (#5846)", () => {
-		const fixOf = (command: string) =>
-			(readDenyReason(command).split("\n")[0] ?? "").slice(
-				SNAPSHOT_OPENER.length,
-			);
 		for (const [command, fix] of [
 			[
 				'flock "npm run test &" -c "npm run test &"',
@@ -464,16 +458,14 @@ describe("lib/suite-background.js", () => {
 			],
 			["watch -n 5 npm run test '&' true", "watch -n 5 npm run test '' true"],
 		]) {
-			expect(fixOf(command), command).toBe(fix);
+			expect(cutFixLine(readDenyReason(command)), command).toBe(
+				`${SNAPSHOT_OPENER}${fix}`,
+			);
 			expect(verdict(fix), fix).toBe("allow");
 		}
 	});
 
 	it("reads an escaped `&` as a detachment only in a script a wrapper re-reads (#5884)", () => {
-		const fixOf = (command: string) =>
-			(readDenyReason(command).split("\n")[0] ?? "").slice(
-				SNAPSHOT_OPENER.length,
-			);
 		for (const command of [
 			"npm run test \\&",
 			"npm run test -- -t a\\&b",
@@ -497,7 +489,9 @@ describe("lib/suite-background.js", () => {
 			["npm run test -- \\& &", "npm run test -- \\&"],
 			["npm run test \\\\&", "npm run test \\\\"],
 		]) {
-			expect(fixOf(command), command).toBe(fix);
+			expect(cutFixLine(readDenyReason(command)), command).toBe(
+				`${SNAPSHOT_OPENER}${fix}`,
+			);
 			expect(verdict(fix), fix).toBe("allow");
 		}
 	});
@@ -528,9 +522,7 @@ describe("lib/suite-background.js", () => {
 			[`${timedBody}\ntimeout 600 npm run test`, `${timedBody}\nnpm run test`],
 		]) {
 			const reason = readDenyReason(command);
-			expect(reason.split("\nThis suite is ")[0], command).toBe(
-				`${SNAPSHOT_OPENER}${fix}`,
-			);
+			expect(cutFixLine(reason), command).toBe(`${SNAPSHOT_OPENER}${fix}`);
 		}
 	});
 
@@ -542,16 +534,17 @@ describe("lib/suite-background.js", () => {
 				"EOF",
 			].join("\n");
 			const command = `${write}\nnpm run test &`;
-			expect(
-				readDenyReason(command).split("\nThis suite is ")[0],
-				JSON.stringify(mark),
-			).toBe(`${SNAPSHOT_OPENER}${write}\nnpm run test`);
+			expect(cutFixLine(readDenyReason(command)), JSON.stringify(mark)).toBe(
+				`${SNAPSHOT_OPENER}${write}\nnpm run test`,
+			);
 		}
 	});
 
 	it("re-issues a typed byte from each held-text mark's set as typed (#5910)", () => {
-		const fixOf = (command: string) =>
-			run(command)?.permissionDecisionReason?.split("\nThis suite is ")[0];
+		const fixOf = (command: string) => {
+			const reason = run(command)?.permissionDecisionReason;
+			return reason === undefined ? undefined : cutFixLine(reason);
+		};
 		const free = [0xe1_00, 0xe1_01];
 		const families = [
 			[
@@ -765,10 +758,7 @@ describe("lib/suite-background.js", () => {
 			["timeout 590 npm run test &", "npm run test"],
 			["timeout 590 env -S 'npm run test'", "env -S 'npm run test'"],
 		])
-			expect(
-				readDenyReason(command).split("\n")[0].replace(FIX_OPENER, ""),
-				command,
-			).toBe(fix);
+			expect(readFix(command), command).toBe(fix);
 	});
 
 	it("keeps the words after a substitution as arguments of the command holding it (#5897)", () => {
@@ -807,10 +797,7 @@ describe("lib/suite-background.js", () => {
 			],
 			["env $(cat .env) npm run test &", "env $(cat .env) npm run test"],
 		])
-			expect(
-				readDenyReason(command).split("\n")[0].replace(FIX_OPENER, ""),
-				command,
-			).toBe(fix);
+			expect(readFix(command), command).toBe(fix);
 		expect(run("echo $((1+2)) timeout 590 npm run test")).toBeNull();
 	});
 
@@ -832,10 +819,7 @@ describe("lib/suite-background.js", () => {
 				'flock /l -c "npm run test -- --full=pre-push --queue"',
 			],
 		])
-			expect(
-				readDenyReason(command).split("\n")[0].replace(FIX_OPENER, ""),
-				command,
-			).toBe(fix);
+			expect(readFix(command), command).toBe(fix);
 	});
 
 	it("strips a timeout from inside a wrapper's script string, keeping its quotes (#5874)", () => {
@@ -867,10 +851,7 @@ describe("lib/suite-background.js", () => {
 				'flock /l -c "npm run test -- -t $(date)"',
 			],
 		])
-			expect(
-				readDenyReason(command).split("\n")[0].replace(FIX_OPENER, ""),
-				command,
-			).toBe(fix);
+			expect(readFix(command), command).toBe(fix);
 	});
 
 	it("strips a timeout from an ANSI-C quoted script, re-quoting its decoded body in single quotes (#5951)", () => {
@@ -900,10 +881,7 @@ describe("lib/suite-background.js", () => {
 				'flock /l -c "npm run test -- -t `date`"',
 			],
 		])
-			expect(
-				readDenyReason(command).split("\n")[0].replace(FIX_OPENER, ""),
-				command,
-			).toBe(fix);
+			expect(readFix(command), command).toBe(fix);
 	});
 
 	it("drops a timeout at its launch's own place, leaving the same text elsewhere as typed (#5890)", () => {
@@ -947,12 +925,7 @@ describe("lib/suite-background.js", () => {
 				'npm run test -- -t "$(npm run test)"',
 			],
 		])
-			expect(
-				readDenyReason(command)
-					.split("\nThis suite is ")[0]
-					.replace(FIX_OPENER, ""),
-				command,
-			).toBe(fix);
+			expect(readFix(command), command).toBe(fix);
 	});
 
 	it.each([
@@ -1025,18 +998,13 @@ describe("lib/suite-background.js", () => {
 				`WFC_SUITE_DETACH=1 flock /l -c 'echo "x"; npm run test &'`,
 			],
 		])
-			expect(
-				readDenyReason(command).split("\n")[0].replace(FIX_OPENER, ""),
-				command,
-			).toBe(fix);
+			expect(readFix(command), command).toBe(fix);
 	});
 
 	it("reads a typed timeout over a script whose launch is not its first command (#5874)", () => {
-		expect(
-			readDenyReason('timeout 5 flock /l -c "echo x; npm run test"')
-				.split("\n")[0]
-				.replace(FIX_OPENER, ""),
-		).toBe('flock /l -c "echo x; npm run test"');
+		expect(readFix('timeout 5 flock /l -c "echo x; npm run test"')).toBe(
+			'flock /l -c "echo x; npm run test"',
+		);
 	});
 
 	it.each([
