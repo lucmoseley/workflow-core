@@ -3838,6 +3838,9 @@
 		"migrations/v3.2.5.md": [
 			"scripts/lib/migration-note.test.ts"
 		],
+		"migrations/v3.2.6.md": [
+			"scripts/lib/migration-note.test.ts"
+		],
 		"package-lock.json": [
 			".claude/skills/new-repo/scripts/new-repo-copy-mirror.test.ts",
 			".claude/skills/new-repo/scripts/new-repo-copy-resume-hook.test.ts",
