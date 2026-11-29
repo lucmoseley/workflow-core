@@ -168,6 +168,18 @@ describe("a command word an assigned name, default or substitution builds (#5980
 		).toBe("deny");
 	});
 
+	it("logs a word nested past the reader's depth as allowed unchecked, and still judges what follows", () => {
+		const deep = `g${`${"$"}{a:-`.repeat(9)}${"}".repeat(9)}h -R anthropics/claude-code issue create`;
+		expect(emission(deep)).toBeNull();
+		expect(readFailOpenRecords(config, dir).map((r) => r[2])).toEqual([
+			"could not read a command word nested past eight expansions — allowed unchecked for a gh write to an Anthropic repo",
+		]);
+		expect(
+			emission(`${deep}; gh -R anthropics/claude-code issue create`)
+				.permissionDecision,
+		).toBe("deny");
+	});
+
 	it("still passes a read, and a word that settles as some other command", () => {
 		expect(
 			emission("g$(true)h issue view 5 --repo anthropics/claude-code"),

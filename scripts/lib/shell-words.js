@@ -683,6 +683,12 @@ function possibleGhCalls(ws, spans, resolve) {
 	);
 }
 
+/** @param {string} word @param {string[]} spans */
+const isTooDeep = (word, spans) =>
+	[word, literal(word, spans).text].some(
+		(text) => expansionReadings(text).deep,
+	);
+
 const SCOPE_OPEN = `${SCOPE_MARK}(`;
 const SCOPE_CLOSE = `${SCOPE_MARK})`;
 const GLUED_SUBSTITUTION = "{_}";
@@ -1070,6 +1076,7 @@ module.exports = {
 	ghCall,
 	dispatchingGhCall,
 	possibleGhCalls,
+	isTooDeep,
 	gluedCommand,
 	stepGhFlags,
 	valueAfter,

@@ -57,7 +57,8 @@ function readings(text) {
 }
 
 /**
- * @typedef {{ empty: string, broken: string, fallback: string }} Readings
+ * @typedef {{ empty: string, broken: string, fallback: string, deep: boolean }} Readings
+ * @typedef {{ depth: number, cap: { deep: boolean } }} Nest
  */
 
 const NAME = "[A-Za-z_]\\w*|[@*#?$!-]";
@@ -67,19 +68,26 @@ const OPERAND_RE = new RegExp(`^(?:${NAME}|[0-9]+)(:?[-=+])`, "s");
 // guess, #5980: deeper nesting reads as running to the text's end
 const MAX_DEPTH = 8;
 
+/** @param {Nest} nest @returns {Nest} */
+const deeper = (nest) => ({ depth: nest.depth + 1, cap: nest.cap });
+
 /**
  * #5980
  * @param {string} text
  * @param {string} [brk]
- * @param {number} [depth]
  * @returns {Readings}
  */
-function expansionReadings(text, brk = " ", depth = 0) {
-	/** @type {Readings} */
+function expansionReadings(text, brk = " ") {
+	const nest = { depth: 0, cap: { deep: false } };
+	return { ...readAt(text, brk, nest), deep: nest.cap.deep };
+}
+
+/** @param {string} text @param {string} brk @param {Nest} nest */
+function readAt(text, brk, nest) {
 	const out = { empty: "", broken: "", fallback: "" };
 	let i = 0;
 	while (i < text.length) {
-		const found = expansionAt(text, i, depth);
+		const found = expansionAt(text, i, nest);
 		if (found === null) {
 			const c = text.charAt(i);
 			out.empty += c;
@@ -89,8 +97,9 @@ function expansionReadings(text, brk = " ", depth = 0) {
 			continue;
 		}
 		out.broken += brk;
-		if (found.operand !== null && depth < MAX_DEPTH)
-			out.fallback += expansionReadings(found.operand, brk, depth + 1).fallback;
+		if (found.operand !== null && nest.depth >= MAX_DEPTH) nest.cap.deep = true;
+		else if (found.operand !== null)
+			out.fallback += readAt(found.operand, brk, deeper(nest)).fallback;
 		i = found.end;
 	}
 	return out;
@@ -99,19 +108,18 @@ function expansionReadings(text, brk = " ", depth = 0) {
 /**
  * @param {string} text
  * @param {number} i
- * @param {number} depth
+ * @param {Nest} nest
  * @returns {{ end: number, operand: string | null } | null}
  */
-function expansionAt(text, i, depth) {
+function expansionAt(text, i, nest) {
 	const c = text.charAt(i);
-	if (c === "`")
-		return { end: closeAt(text, i + 1, "`", depth), operand: null };
+	if (c === "`") return { end: closeAt(text, i + 1, "`", nest), operand: null };
 	if (c !== "$") return null;
 	const next = text.charAt(i + 1);
 	if (next === "(")
-		return { end: closeAt(text, i + 2, ")", depth), operand: null };
+		return { end: closeAt(text, i + 2, ")", nest), operand: null };
 	if (next === "{") {
-		const end = closeAt(text, i + 2, "}", depth);
+		const end = closeAt(text, i + 2, "}", nest);
 		const m = OPERAND_RE.exec(text.slice(i + 2, end - 1));
 		return {
 			end,
@@ -127,16 +135,19 @@ function expansionAt(text, i, depth) {
  * @param {string} text
  * @param {number} from
  * @param {string} close
- * @param {number} depth
+ * @param {Nest} nest
  */
-function closeAt(text, from, close, depth) {
-	if (depth >= MAX_DEPTH) return text.length;
+function closeAt(text, from, close, nest) {
+	if (nest.depth >= MAX_DEPTH) {
+		nest.cap.deep = true;
+		return text.length;
+	}
 	const scan = { depth: 0, i: from };
 	for (; scan.i < text.length; scan.i++) {
 		const c = text.charAt(scan.i);
 		if (c === close && scan.depth === 0) return scan.i + 1;
 		if (c === "\\") scan.i++;
-		else if (close !== "`") stepInside(text, scan, close === ")", depth + 1);
+		else if (close !== "`") stepInside(text, scan, close === ")", deeper(nest));
 	}
 	return text.length;
 }
@@ -145,15 +156,15 @@ function closeAt(text, from, close, depth) {
  * @param {string} text
  * @param {{ depth: number, i: number }} scan
  * @param {boolean} parens
- * @param {number} depth
+ * @param {Nest} nest
  */
-function stepInside(text, scan, parens, depth) {
+function stepInside(text, scan, parens, nest) {
 	const c = text.charAt(scan.i);
 	if (c === "'" || c === '"') {
 		scan.i = quoteEnd(text, scan.i, c);
 		return;
 	}
-	const nested = expansionAt(text, scan.i, depth);
+	const nested = expansionAt(text, scan.i, nest);
 	if (nested !== null) scan.i = nested.end - 1;
 	else if (parens && c === "(") scan.depth++;
 	else if (parens && c === ")") scan.depth--;

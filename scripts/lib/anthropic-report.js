@@ -12,7 +12,12 @@ const {
 	walkVerdict,
 } = require("./guard-verdict.js");
 const { parseCommand, walkCommands } = require("./shell-parse.js");
-const { gluedCommand, literal, possibleGhCalls } = require("./shell-words.js");
+const {
+	gluedCommand,
+	isTooDeep,
+	literal,
+	possibleGhCalls,
+} = require("./shell-words.js");
 const { requiredGroup } = require("./regex-group.js");
 const { repoSlug } = require("./workflow-core-config.js");
 const { trimEndRun } = require("./trim-run.js");
@@ -55,6 +60,9 @@ const WRITE_METHODS = ["POST", "PUT", "PATCH", "DELETE"];
  * @property {string | null} exported
  * @property {boolean} unsettled
  */
+
+const TOO_DEEP =
+	"could not read a command word nested past eight expansions — allowed unchecked for a gh write to an Anthropic repo";
 
 const UNSETTLED =
 	"could not tell which directory a gh write runs in — its clone's remotes unchecked for an Anthropic repo";
@@ -133,8 +141,11 @@ function urlRepo(word) {
 function judge(run, cmd, segments) {
 	if (cmd.words[0] === "export") noteExport(run, cmd.words);
 	for (const { words, wrapperWords, dirs } of cmd.runs()) {
-		for (const gh of possibleGhCalls(words, run.parsed.spans, cmd.resolveWord))
-			judgeGh(run, cmd, gh, { wrapperWords, dirs });
+		const calls = possibleGhCalls(words, run.parsed.spans, cmd.resolveWord);
+		for (const gh of calls) judgeGh(run, cmd, gh, { wrapperWords, dirs });
+		const [word] = words;
+		if (calls.length === 0 && word && isTooDeep(word, run.parsed.spans))
+			run.ctx.log(TOO_DEEP);
 	}
 	const glued = gluedCommand(segments, cmd.segIdx);
 	if (glued === null) return;
