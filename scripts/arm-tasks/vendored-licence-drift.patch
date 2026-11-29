@@ -18,7 +18,7 @@ index 04daeb84a..43c0bf275
  import { runInProcess } from "./lib/run-in-process.js";
  
  const SCRIPT = path.join(__dirname, "check-vendored-skills.js");
-@@ -545,17 +547,16 @@ function upstreamRoot(source: string) {
+@@ -545,14 +547,15 @@ function upstreamRoot(source: string) {
  
  const LICENCE = "MIT License\n";
  
@@ -33,16 +33,12 @@ index 04daeb84a..43c0bf275
  const content = (text: string) =>
  	printed(`${Buffer.from(text).toString("base64")}\n`);
  
--const buildRefusing = (stderr: string): Gh => ({
--	routes: { "*": refused(stderr) },
--});
 +const CALL = `const line = argv.join(" "); const isLicence = line.includes("/license");`;
 +
-+const buildRefusing = (stderr: string): Gh => ({ routes: { "*": refused(stderr) } });
- 
- const GH_422: Gh = { routes: { "*": GH_VALIDATION_FAILED } };
- 
-@@ -565,18 +566,25 @@ function buildAnswering(
+ const buildRefusing = (stderr: string): Gh => ({
+ 	routes: { "*": refused(stderr) },
+ });
+@@ -565,18 +568,25 @@ function buildAnswering(
  	licence = LICENCE,
  	missing?: string,
  ): Gh {
@@ -77,7 +73,7 @@ index 04daeb84a..43c0bf275
  });
  
  function readEndpoints(log: string, kind: "contents" | "license") {
-@@ -585,7 +593,7 @@ function readEndpoints(log: string, kind: "contents" | "license") {
+@@ -585,7 +595,7 @@ function readEndpoints(log: string, kind: "contents" | "license") {
  				.readFileSync(log, "utf8")
  				.trim()
  				.split("\n")
@@ -86,7 +82,7 @@ index 04daeb84a..43c0bf275
  				.filter((e) => e.split("/")[3] === kind)
  		: [];
  }
-@@ -699,7 +707,6 @@ describe("check-vendored-skills --upstream, licences (#1951)", () => {
+@@ -699,7 +709,6 @@ describe("check-vendored-skills --upstream, licences (#1951)", () => {
  		const log = path.join(root, "gh.log");
  		const r = runUpstream(root, buildAnswering(SKILL, log));
  		expect(r.tags).toEqual([]);
@@ -94,7 +90,7 @@ index 04daeb84a..43c0bf275
  		expect(readEndpoints(log, "license")).toEqual([
  			"repos/mattpocock/skills/license",
  		]);
-@@ -725,17 +732,17 @@ describe("check-vendored-skills --upstream, licences (#1951)", () => {
+@@ -725,17 +734,17 @@ describe("check-vendored-skills --upstream, licences (#1951)", () => {
  				"MIT License\n\nCopyright (c) 2027 Someone Else\n",
  			),
  		);
@@ -117,7 +113,7 @@ index 04daeb84a..43c0bf275
  		expect(readContentsEndpoints(log)).toEqual([]);
  	});
  
-@@ -745,10 +752,6 @@ describe("check-vendored-skills --upstream, licences (#1951)", () => {
+@@ -745,10 +754,6 @@ describe("check-vendored-skills --upstream, licences (#1951)", () => {
  			buildLicenceFailing("gh: could not resolve host"),
  		);
  		expect(r.tags).toEqual(["UPSTREAM-UNREADABLE"]);
@@ -128,7 +124,7 @@ index 04daeb84a..43c0bf275
  	});
  
  	it("reads a licence holding a ## heading of its own whole, ending its section only at the next source's heading (#2378)", () => {
-@@ -797,8 +800,12 @@ describe("check-vendored-skills --upstream, licences (#1951)", () => {
+@@ -797,8 +802,12 @@ describe("check-vendored-skills --upstream, licences (#1951)", () => {
  	});
  });
  
