@@ -777,12 +777,12 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 		fs.mkdirSync(path.join(sb.repo, "scripts"), { recursive: true });
 		fs.writeFileSync(path.join(sb.repo, guardRel), body);
 	};
-	const writeAnchors = () =>
+	const writeAnchors = (root = sb.repo) =>
 		fs.writeFileSync(
-			path.join(sb.repo, "scripts/instruction-surface-anchors.json"),
+			path.join(root, "scripts/instruction-surface-anchors.json"),
 			JSON.stringify({
 				guards: {
-					[guardRel]: { digest: digestOf(sb.repo, guardRel), verdict: "v" },
+					[guardRel]: { digest: digestOf(root, guardRel), verdict: "v" },
 				},
 			}),
 		);
@@ -807,7 +807,7 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 		untouched();
 	});
 
-	it("reads the session's worktree, where the re-anchor sits ahead of the host checkout (#5965)", () => {
+	it("passes, unlike the reworded-guard refusal, where the session's worktree holds the re-anchor the host checkout lacks (#5965)", () => {
 		setUp({ parentLabels: null });
 		anchored();
 		writeGuard("#!/bin/sh\necho rule one, reworded\n");
@@ -816,19 +816,13 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 		execFileSync("git", ["worktree", "add", "-q", "--detach", wt], {
 			cwd: sb.repo,
 		});
-		fs.writeFileSync(
-			path.join(wt, "scripts/instruction-surface-anchors.json"),
-			JSON.stringify({
-				guards: {
-					[guardRel]: { digest: digestOf(wt, guardRel), verdict: "v" },
-				},
-			}),
-		);
+		writeAnchors(wt);
 		execFileSync("git", ["commit", "-qam", "Re-anchor the guard (#534)"], {
 			cwd: wt,
 		});
 		const r = run([], COMMENT, wt);
 		expect(r.stderr).not.toContain("**Census:**");
+		expect(r.status).toBe(0);
 	});
 
 	it("passes a close whose only expiring commit is dated before the issue was created (#5947)", () => {
