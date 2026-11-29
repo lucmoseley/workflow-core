@@ -244,6 +244,34 @@ describe("gitWords (#2383)", () => {
 	});
 });
 
+describe("literal reads $'…' and $\"…\" (#5951)", () => {
+	const text = (command: string) =>
+		one(command, (c, spans) => bracket(c.words.slice(1), spans));
+
+	it.each([
+		["echo $'x'", "[x]"],
+		['echo $"x"', "[x]"],
+		["echo a$'b'c", "[abc]"],
+		["echo $'\\x41\\047\\n\\t'", "[A'\n\t]"],
+		["echo $'it\\'s'", "[it's]"],
+		["echo $'a\\0b'", "[a]"],
+		["echo $'\\q'", "[\\q]"],
+		["echo $$'x'", "[$$x]"],
+		["echo \\$'x'", "[$x]"],
+		["echo $'$x'", "[$x]"],
+	])("reads %s as %s", (command, expected) => {
+		expect(text(command)).toBe(expected);
+	});
+
+	it("reads $'…' as a known word, $\"…\" as unknown where it expands", () => {
+		const known = (command: string) =>
+			one(command, (c, spans) => literal(c.words[1] ?? "", spans).known);
+		expect(known("echo $'x'")).toBe(true);
+		expect(known("echo $'$x'")).toBe(true);
+		expect(known('echo $"$x"')).toBe(false);
+	});
+});
+
 describe("stepGitOptions (#5076)", () => {
 	const step = (command: string) =>
 		each(command, (c, spans) => {

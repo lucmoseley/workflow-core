@@ -81,10 +81,10 @@ describe("the type-check reserve and the Windows limbs (#4956)", () => {
 		};
 		const bare = measured(roomy, one, { live });
 		const f = measured(roomy, one, { live, typecheckChargeMb: 1497 });
-		expect(f.typecheckReserveMb).toBe(1497 - 2 * 147);
+		expect(f.typecheckReserveMb).toBe(1497 - 2 * 123);
 		expect(f.budgetMb).toBe(bare.budgetMb - f.typecheckReserveMb);
 		expect(f.byMemory).toBeLessThan(bare.byMemory);
-		const many = { ...live, sessions: 11 };
+		const many = { ...live, sessions: 13 };
 		expect(
 			measured(roomy, one, { live: many, typecheckChargeMb: 1497 }),
 		).toMatchObject({ typecheckReserveMb: 0, budgetMb: bare.budgetMb });
@@ -104,7 +104,7 @@ describe("the type-check reserve and the Windows limbs (#4956)", () => {
 		expect(
 			measured(roomy, one, { live, typecheckChargeMb: 1497 })
 				.typecheckReserveMb,
-		).toBe(1497 - 2 * 147);
+		).toBe(1497 - 2 * 123);
 	});
 
 	it("takes off the budget the guest free memory Windows cannot back above its floor", () => {

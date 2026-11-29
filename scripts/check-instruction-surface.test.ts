@@ -1697,6 +1697,62 @@ describe("reading git rather than the working tree", () => {
 			expect(r.out).toContain("--rebaseline --only scripts/guard-three.js");
 		});
 
+		it("says nothing where the commit reached a guard's closure but moved no digest (#5955)", () => {
+			write(
+				"scripts/guard-three.js",
+				'const { decide } = require("./lib/three.js");\nrun({ decide });\n',
+			);
+			write(
+				"scripts/lib/three.js",
+				"module.exports = { decide: () => null };\n",
+			);
+			writeBaseline({
+				guards: {
+					...buildBaseline().guards,
+					"scripts/guard-three.js": {
+						digest: "",
+						verdict: "at need",
+						selfSufficient: "yes",
+					},
+				},
+			});
+			run("--rebaseline", "--no-claim");
+			commit("anchor");
+			write("scripts/guard-two.sh", "#!/bin/sh\necho a neighbour reword\n");
+			commit("neighbour");
+			write(
+				"scripts/lib/three.js",
+				"// Decides nothing yet.\nmodule.exports = { decide: () => null };\n",
+			);
+			commit("comment the core");
+			expect(run("--touched-by", "HEAD").out).toMatch(/^OK: /m);
+			write(
+				"scripts/guard-two.sh",
+				"#!/bin/sh\n# A comment.\necho a neighbour reword\n",
+			);
+			commit("comment the stale guard");
+			expect(run("--touched-by", "HEAD").out).toMatch(/^OK: /m);
+			write("scripts/guard-two.sh", "#!/bin/sh\necho reworded\n");
+			write(
+				"scripts/lib/three.js",
+				"// Still decides nothing.\nmodule.exports = { decide: () => null };\n",
+			);
+			commit("reword one, comment the other");
+			const r = run("--touched-by", "HEAD");
+			expect(r.out).toContain("WARN: 1 census row this commit expired");
+			expect(r.out).not.toContain("guard-three.js");
+		});
+
+		it("names a guard a root commit changed, reading no parent from disk (#5955)", () => {
+			writeBaseline();
+			commit("anchor");
+			git("checkout", "-q", "--orphan", "fresh");
+			write("scripts/guard-two.sh", "#!/bin/sh\necho reworded\n");
+			commit("a root commit");
+			const r = run("--touched-by", "HEAD");
+			expect(r.out).toMatch(/GUARD-CHANGED\s+scripts\/guard-two\.sh/);
+		});
+
 		it("names a measured wrapper whose closure the commit changed only deep inside (#5943)", () => {
 			write(
 				"scripts/guard-three.js",

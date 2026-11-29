@@ -47,6 +47,7 @@ describe("guard-dispatch.js's per-call cost under PreToolUse (#5338)", () => {
 		expect(r.modules).toEqual([
 			"guard-dispatch.js",
 			"lib/agent-poll.js",
+			"lib/ansi-c.js",
 			"lib/atomic-write.js",
 			"lib/bash-write-plan.js",
 			"lib/bg-job.js",
@@ -167,6 +168,7 @@ describe("guard-dispatch.js's per-call cost under PreToolUse (#5338)", () => {
 		// #1497
 		expect(r.modules).toEqual([
 			"guard-dispatch.js",
+			"lib/ansi-c.js",
 			"lib/caught.js",
 			"lib/child-buffer.js",
 			"lib/child-failure.js",
@@ -270,6 +272,7 @@ describe("guard-dispatch.js's per-call cost under PreToolUse (#5338)", () => {
 		// #1497
 		expect(r.modules).toEqual([
 			"guard-dispatch.js",
+			"lib/ansi-c.js",
 			"lib/caught.js",
 			"lib/child-buffer.js",
 			"lib/child-failure.js",
@@ -396,6 +399,7 @@ describe("guard-dispatch.js's per-call cost under PostToolUse (#5338)", () => {
 			"lib/agent-liveness.js",
 			"lib/agent-poll.js",
 			"lib/always-loaded-pool.js",
+			"lib/ansi-c.js",
 			"lib/arbiter-breaks.js",
 			"lib/arbiter-content.js",
 			"lib/arbiter-core.js",
