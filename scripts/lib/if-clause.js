@@ -1,3 +1,4 @@
+const { decodeAnsiC } = require("./ansi-c.js");
 const { escapeRe, requiredGroup } = require("./regex-group.js");
 
 /**
@@ -30,6 +31,31 @@ const SEGMENT_RE = /&&|\|\||[;|&\n(`]|\$\(/;
 const PREFIX_RE =
 	/^(?:\s*(?:(?:if|then|elif|else|do|while|until|time|!|\{)(?=\s)|[A-Za-z_]\w*=(?:"(?:[^"\\]|\\.)*"|'[^']*'|\\.|[^\s"'\\])*(?=\s)))*\s*/;
 
+const QUOTING_RE =
+	/'([^']*)'?|\$'((?:\\[\s\S]|[^'\\])*)'?|\$?"((?:\\[\s\S]|[^"\\])*)"?|\\([\s\S]?)/g;
+
+const DOUBLE_ESCAPE_RE = /\\([$`"\\\n])/g;
+
+/** @param {string} c */
+const unescaped = (c) => (c === "\n" ? "" : c);
+
+/** @param {string} _ @param {string} c */
+const unescapedGroup = (_, c) => unescaped(c);
+
+// #5976
+/** @param {string} text */
+const unquote = (text) =>
+	text.replace(QUOTING_RE, (_, ...groups) => readQuoting(groups));
+
+/** @param {Array<string | undefined>} groups */
+function readQuoting([single, ansi, double, escaped = ""]) {
+	if (single !== undefined) return single;
+	if (ansi !== undefined) return decodeAnsiC(ansi);
+	if (double !== undefined)
+		return double.replace(DOUBLE_ESCAPE_RE, unescapedGroup);
+	return unescaped(escaped);
+}
+
 /**
  * @param {string[]} clauses
  * @param {string | undefined} tool
@@ -45,7 +71,7 @@ function clausesAdmit(clauses, tool, subject) {
 	const texts = [
 		subject,
 		...subject.split(SEGMENT_RE).map((s) => s.replace(PREFIX_RE, "")),
-	];
+	].flatMap((t) => [t, unquote(t)]);
 	return own.some((re) => texts.some((t) => re.test(t)));
 }
 
