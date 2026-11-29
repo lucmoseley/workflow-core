@@ -1,4 +1,4 @@
-const { PARAMETER_RE } = require("./if-clause.js");
+const { expansionReadings } = require("./shell-expansion.js");
 const { GIT_VALUED } = require("./git-options.js");
 const { decodeAnsiC } = require("./ansi-c.js");
 const { endRun, trimEndRun } = require("./trim-run.js");
@@ -651,20 +651,65 @@ function dispatchingGhCall(ws, spans) {
 	return gh && !ws.slice(1).some((w) => isHelpWord(w, spans)) ? gh : null;
 }
 
-/** @param {string[]} ws @param {string[]} spans @returns {GhCall[]} */
-function possibleGhCalls(ws, spans) {
+/**
+ * @param {string[]} ws
+ * @param {string[]} spans
+ * @param {(word: string) => string | null} [resolve]
+ * @returns {GhCall[]}
+ */
+function possibleGhCalls(ws, spans, resolve) {
 	const gh = dispatchingGhCall(ws, spans);
 	if (gh) return [gh];
 	const [cmd, ...rest] = ws;
-	const word = cmd === undefined ? null : literal(cmd, spans);
-	if (!word || word.known) return [];
-	const empty = [word.text.replace(PARAMETER_RE, "")].filter((p) => p !== "");
-	const broken = word.text.split(PARAMETER_RE).filter((p) => p !== "");
-	const heads =
-		empty.join(" ") === broken.join(" ") ? [empty] : [empty, broken];
-	return heads.flatMap(
+	if (cmd === undefined) return [];
+	const word = literal(cmd, spans);
+	if (word.known) return [];
+	const resolved = resolve?.(cmd);
+	const heads = new Map();
+	for (const head of [
+		...(resolved ? [[resolved]] : []),
+		...[cmd, word.text].flatMap((text) => {
+			const read = expansionReadings(text, "\0");
+			return [[read.empty], read.broken.split("\0"), [read.fallback]];
+		}),
+	]) {
+		const kept = head.filter((p) => p !== "");
+		heads.set(kept.join("\0"), kept);
+	}
+	return [...heads.values()].flatMap(
 		(head) => dispatchingGhCall([...head, ...rest], spans) ?? [],
 	);
+}
+
+/** @param {string[]} segments @param {number} open */
+function scopeEnd(segments, open) {
+	let depth = 0;
+	for (let i = open; i < segments.length; i++) {
+		if (segments[i] === `${SCOPE_MARK}(`) depth++;
+		else if (segments[i] === `${SCOPE_MARK})` && --depth === 0) return i;
+	}
+	return -1;
+}
+
+/** @param {string} text */
+const endsInDollar = (text) =>
+	text.endsWith("$") && endRun(text.slice(0, -1), "\\").length % 2 === 0;
+
+/**
+ * #5980
+ * @param {string[]} segments
+ * @param {number} at
+ */
+function gluedCommand(segments, at) {
+	let text = segments[at] ?? "";
+	let i = at;
+	while (endsInDollar(text) && segments[i + 1] === `${SCOPE_MARK}(`) {
+		const close = scopeEnd(segments, i + 1);
+		if (close < 0) break;
+		i = close + 1;
+		text = `${text}{_}${segments[i] ?? ""}`;
+	}
+	return i === at ? null : text;
 }
 
 /** @param {string} w @param {string[]} spans */
@@ -1000,6 +1045,7 @@ module.exports = {
 	ghCall,
 	dispatchingGhCall,
 	possibleGhCalls,
+	gluedCommand,
 	stepGhFlags,
 	valueAfter,
 	commitPathsParse,

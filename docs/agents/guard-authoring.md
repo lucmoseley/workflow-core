@@ -64,7 +64,8 @@ bodies are 70–670 lines of bespoke judgement.
      the `guard-issue-phase-scope` and `guard-anthropic-report` cores**, whose
      walkers step past a `timeout`/`env`/`nohup` prefix: anchoring would leave
      `timeout 60 gh issue create` unjudged in silence, so they keep a
-     wrapper-tolerant `Bash(*gh *)`; the `guard-pull-form` and
+     wrapper-tolerant `Bash(*gh *)`, and `guard-anthropic-report` adds
+     `Bash(*anthropics*)`, since no glob settles `x=gh; $x` (#5980); the `guard-pull-form` and
      `guard-registry-atomicity` cores keep `Bash(*git *)` for the same reason
      (#4009, #4879). **Match the `if` to what the guard's own
      walker reads, not to the tool word.** A

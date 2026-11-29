@@ -11,8 +11,8 @@ const {
 	ruleOrFallback,
 	walkVerdict,
 } = require("./guard-verdict.js");
-const { parseCommand } = require("./shell-parse.js");
-const { literal, possibleGhCalls } = require("./shell-words.js");
+const { parseCommand, walkCommands } = require("./shell-parse.js");
+const { gluedCommand, literal, possibleGhCalls } = require("./shell-words.js");
 const { requiredGroup } = require("./regex-group.js");
 const { repoSlug } = require("./workflow-core-config.js");
 const { trimEndRun } = require("./trim-run.js");
@@ -124,13 +124,21 @@ function urlRepo(word) {
 /**
  * @param {Run} run
  * @param {Command} cmd
+ * @param {string[]} segments
  */
-function judge(run, cmd) {
+function judge(run, cmd, segments = run.parsed.segments) {
 	if (cmd.words[0] === "export") noteExport(run, cmd.words);
 	for (const { words, wrapperWords, dirs } of cmd.runs()) {
-		for (const gh of possibleGhCalls(words, run.parsed.spans))
+		for (const gh of possibleGhCalls(words, run.parsed.spans, cmd.resolveWord))
 			judgeGh(run, cmd, gh, { wrapperWords, dirs });
 	}
+	const glued = gluedCommand(segments, cmd.segIdx);
+	if (glued === null) return;
+	const parsed = parseCommand(glued, run.parsed.spans);
+	walkCommands(parsed, (inner) => judge(run, inner, parsed.segments), {
+		...run.ctx,
+		cwd: cmd.cwd,
+	});
 }
 
 /**

@@ -127,6 +127,34 @@ describe("a command word built by parameter expansion (#5979)", () => {
 	});
 });
 
+describe("a command word an assigned name, default or substitution builds (#5980)", () => {
+	it.each([
+		`x=g; ${param("x")}h -R anthropics/claude-code issue create`,
+		"x=gh; $x -R anthropics/claude-code issue create",
+		`${param("x:-gh")} -R anthropics/claude-code issue create`,
+		`g${param(`x:-${param("y")}`)}h -R anthropics/claude-code issue create`,
+		`g${param('x-"}"')}h -R anthropics/claude-code issue create`,
+		"g$(true)h -R anthropics/claude-code issue create",
+		"g`true`h -R anthropics/claude-code issue create",
+		'g"$(true)"h -R anthropics/claude-code issue create',
+		"g$(a)$(b)h -R anthropics/claude-code issue create",
+	])("refuses %s", (command) => {
+		expect(emission(command).permissionDecision).toBe("deny");
+	});
+
+	it("still passes a read, and a word that settles as some other command", () => {
+		expect(
+			emission("g$(true)h issue view 5 --repo anthropics/claude-code"),
+		).toBeNull();
+		expect(
+			emission("x=vi; $x -R anthropics/claude-code issue create"),
+		).toBeNull();
+		expect(
+			emission(`${param("x:-vi")} -R anthropics/claude-code issue create`),
+		).toBeNull();
+	});
+});
+
 describe("each input channel", () => {
 	it("reads GH_REPO from the hook's environment", () => {
 		expect(

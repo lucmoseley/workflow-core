@@ -265,7 +265,7 @@
 			"failure": "closed",
 			"tree": "host",
 			"host": "anthropic-report-host.js",
-			"if": ["Bash(*gh *)"]
+			"if": ["Bash(*gh *)", "Bash(*anthropics*)"]
 		},
 		{
 			"name": "guard-cpu-load",

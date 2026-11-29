@@ -1,4 +1,5 @@
 const { escapeRe, requiredGroup } = require("./regex-group.js");
+const { expansionReadings } = require("./shell-expansion.js");
 
 /**
  * @param {string} glob
@@ -50,93 +51,119 @@ const WORD_END_RE = /\t|(?<![<>])(?=[<>])/g;
 /** @param {string} text */
 const asRead = (text) => unquote(text).replace(WORD_END_RE, " ");
 
-const PARAMETER_RE = /\$\{[^}]*\}|\$(?:[A-Za-z_]\w*|[0-9@*#?$!-])/g;
-
 /** @param {string} text */
 function readings(text) {
-	return [
-		text,
-		text.replace(PARAMETER_RE, ""),
-		text.replace(PARAMETER_RE, " "),
-	].flatMap((t) => [t, asRead(t)]);
+	const { empty, broken, fallback } = expansionReadings(text);
+	return [text, empty, broken, fallback].flatMap((t) => [t, asRead(t)]);
 }
 
 /**
- * @typedef {object} Split
- * @property {string} text
- * @property {number} i
- * @property {string} quote
- * @property {Array<{ quote: string, close: string }>} stack
- * @property {number} start
- * @property {string[]} out
+ * @typedef {{ close: string, quote: string, buf: string }} Frame
+ * @typedef {{ text: string, i: number, frames: Frame[], out: string[] }} Split
  */
+
+const SUBSTITUTION = "$@";
+
+/** @param {string} close @returns {Frame} */
+const frame = (close, buf = "") => ({ close, quote: "", buf });
 
 /** @param {string} subject */
 function quotedSegments(subject) {
 	/** @type {Split} */
-	const split = {
-		text: subject,
-		i: 0,
-		quote: "",
-		stack: [],
-		start: 0,
-		out: [],
-	};
+	const split = { text: subject, i: 0, frames: [frame("")], out: [] };
 	for (; split.i < subject.length; split.i++) stepSplit(split);
-	split.out.push(subject.slice(split.start));
+	while (split.frames.length > 0) closeFrame(split);
 	return split.out;
 }
 
 /** @param {Split} split */
+const top = (split) => /** @type {Frame} */ (split.frames.at(-1));
+
+/** @param {Split} split */
 function stepSplit(split) {
-	const { text, i, quote } = split;
+	const { text, i } = split;
+	const f = top(split);
 	const c = text.charAt(i);
-	if (quote === "'" || quote === "$'") {
-		if (c === "\\" && quote === "$'") split.i++;
-		else if (c === "'") split.quote = "";
-	} else if (c === "\\") split.i++;
-	else if (text.startsWith("$(", i)) openContext(split, 2, ")");
-	else if (c === "`") stepBacktick(split);
-	else if (quote === '"') split.quote = c === '"' ? "" : quote;
-	else stepBare(split, c);
+	if (f.quote === "'" || f.quote === "$'") return stepSingle(split, f, c);
+	if (c === "\\") {
+		f.buf += text.slice(i, i + 2);
+		split.i++;
+	} else if (text.startsWith("$(", i)) {
+		f.buf += SUBSTITUTION;
+		split.frames.push(frame(")"));
+		split.i++;
+	} else if (c === "`") stepBacktick(split, f);
+	else if (text.startsWith("${", i)) {
+		split.frames.push(frame("}", "${"));
+		split.i++;
+	} else if (f.quote === '"') {
+		f.buf += c;
+		if (c === '"') f.quote = "";
+	} else if (f.close === "}") stepBrace(split, f, c);
+	else stepBare(split, f, c);
 }
 
-/** @param {Split} split @param {number} width @param {string} close */
-function openContext(split, width, close) {
-	cut(split, width);
-	split.stack.push({ quote: split.quote, close });
-	split.quote = "";
+/** @param {Split} split @param {Frame} f @param {string} c */
+function stepSingle(split, f, c) {
+	f.buf += c;
+	if (c === "\\" && f.quote === "$'") {
+		f.buf += split.text.charAt(split.i + 1);
+		split.i++;
+	} else if (c === "'") f.quote = "";
+}
+
+/** @param {Split} split @param {Frame} f */
+function stepBacktick(split, f) {
+	if (f.close === "`" && f.quote === "") return closeFrame(split);
+	f.buf += SUBSTITUTION;
+	split.frames.push(frame("`"));
+}
+
+/** @param {Split} split @param {Frame} f @param {string} c */
+function stepBrace(split, f, c) {
+	f.buf += c;
+	if (c === "}") closeFrame(split);
+	else openQuote(split, f, c);
+}
+
+/** @param {Split} split @param {Frame} f @param {string} c */
+function stepBare(split, f, c) {
+	const { text, i } = split;
+	if (c === ")" && f.close === ")") closeFrame(split);
+	else if (c === "(") {
+		cut(split, f);
+		split.frames.push(frame(")"));
+	} else if (text.startsWith("&&", i) || text.startsWith("||", i)) {
+		cut(split, f);
+		split.i++;
+	} else if (/[;|&\n]/.test(c)) cut(split, f);
+	else if (c === "#" && (i === 0 || /[\s;&|()]/.test(text.charAt(i - 1)))) {
+		const end = text.indexOf("\n", i);
+		split.i = (end < 0 ? text.length : end) - 1;
+	} else {
+		f.buf += c;
+		openQuote(split, f, c);
+	}
+}
+
+/** @param {Split} split @param {Frame} f @param {string} c */
+function openQuote(split, f, c) {
+	if (c === "'") f.quote = split.text.charAt(split.i - 1) === "$" ? "$'" : "'";
+	else if (c === '"') f.quote = c;
 }
 
 /** @param {Split} split */
-function stepBacktick(split) {
-	const top = split.stack.at(-1);
-	if (top?.close !== "`" || split.quote !== "")
-		return openContext(split, 1, "`");
-	split.stack.pop();
-	cut(split, 1);
-	split.quote = top.quote;
+function closeFrame(split) {
+	const f = /** @type {Frame} */ (split.frames.pop());
+	const parent = split.frames.at(-1);
+	if (f.close === "}" && parent) parent.buf += f.buf;
+	else split.out.push(f.buf);
 }
 
-/** @param {Split} split @param {string} c */
-function stepBare(split, c) {
-	const { text, i } = split;
-	const top = split.stack.at(-1);
-	if (c === ")" && top?.close === ")") {
-		split.stack.pop();
-		split.quote = top.quote;
-	} else if (c === "(") openContext(split, 1, ")");
-	else if (text.startsWith("&&", i) || text.startsWith("||", i)) cut(split, 2);
-	else if (/[;|&\n]/.test(c)) cut(split, 1);
-	else if (c === "'") split.quote = text.charAt(i - 1) === "$" ? "$'" : "'";
-	else if (c === '"') split.quote = c;
-}
-
-/** @param {Split} split @param {number} width */
-function cut(split, width) {
-	split.out.push(split.text.slice(split.start, split.i));
-	split.start = split.i + width;
-	split.i = split.start - 1;
+/** @param {Split} split @param {Frame} f */
+function cut(split, f) {
+	split.out.push(f.buf);
+	f.buf = "";
 }
 
 /** @param {Array<string | undefined>} groups */
@@ -169,4 +196,4 @@ function clausesAdmit(clauses, tool, subject) {
 	return own.some((re) => texts.some((t) => re.test(t)));
 }
 
-module.exports = { PARAMETER_RE, clausesAdmit, globToRegExp, parseIfClause };
+module.exports = { clausesAdmit, globToRegExp, parseIfClause };
