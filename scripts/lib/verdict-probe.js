@@ -10,7 +10,7 @@ const { readText } = require("./file-read.js");
 const { markersDir } = require("./marker-root.js");
 const { coreRoot, docPath } = require("./script-path.js");
 const { shellQuote } = require("./sh-quote.js");
-const { parseFailingFiles } = require("./suite-output.js");
+const { parseFailingFiles, SUITE_NOT_RUN_EXIT } = require("./suite-output.js");
 
 const PROBE_VAR = "WFC_VERDICT_PROBE";
 const RECORD = "verdict-proof.json";
@@ -21,6 +21,8 @@ const PROBE_TIMEOUT_MS = 600_000;
 const PROBE_MAX_BUFFER = 64 * 1024 * 1024;
 // #5327 guess
 const KEPT_KEYS = 16;
+
+const SHELL_SIGNAL_BASE = 128;
 
 const NPM_SCRIPT = /^npm\s+(?:(?:test|t)|run(?:-script)?\s+(\S+))(?=\s|$)/;
 
@@ -235,38 +237,58 @@ function shellRun(line, { cwd, env }) {
 }
 
 /**
+ * @param {RunResult} r
+ * @param {string} which
+ * @returns {string | null}
+ */
+function unrunWhy(r, which) {
+	if (r.code === null)
+		return `the ${which} run was killed or timed out before it ended`;
+	if (r.code > SHELL_SIGNAL_BASE)
+		return `the ${which} run ended on signal ${r.code - SHELL_SIGNAL_BASE} (exit ${r.code})`;
+	if (r.code === SUITE_NOT_RUN_EXIT)
+		return `the ${which} run exited ${SUITE_NOT_RUN_EXIT}, refused before the suite ran`;
+	return null;
+}
+
+/**
  * @param {{ root: string, command: string, canary: string, run?: Runner,
  *   env?: NodeJS.ProcessEnv }} at
- * @returns {{ ok: true } | { ok: false, clause: string }}
+ * @returns {{ outcome: "pass" } | { outcome: "fail", clause: string } |
+ *   { outcome: "unrun", why: string }}
  */
 function probe({ root, command, canary, run = shellRun, env = process.env }) {
 	const line = `${command} ${shellQuote(canary)}`;
 	const red = run(line, { cwd: root, env: { ...env, [PROBE_VAR]: "1" } });
+	const redUnrun = unrunWhy(red, "red");
+	if (redUnrun !== null) return { outcome: "unrun", why: redUnrun };
 	if (red.code === 0)
 		return {
-			ok: false,
+			outcome: "fail",
 			clause: `it exits 0 on a red: \`${line}\` passed with ${PROBE_VAR}=1, where the canary fails`,
 		};
 	const named = parseFailingFiles(red.out);
 	if (!named.includes(canary))
 		return {
-			ok: false,
+			outcome: "fail",
 			clause: `on a red it prints no \`FAIL <path>\`, \`FAILED <path>::<test>\` or \`ERROR <path>\` line naming the canary ${canary}`,
 		};
 	const others = named.filter((f) => f !== canary);
 	if (others.length > 0)
 		return {
-			ok: false,
+			outcome: "fail",
 			clause: `given ${canary} alone it also named ${others.join(", ")}, so it does not run the files it is given alone`,
 		};
 	const { [PROBE_VAR]: _, ...plain } = env;
 	const green = run(line, { cwd: root, env: plain });
+	const greenUnrun = unrunWhy(green, "green");
+	if (greenUnrun !== null) return { outcome: "unrun", why: greenUnrun };
 	if (green.code !== 0)
 		return {
-			ok: false,
-			clause: `\`${line}\` exits ${green.code ?? "on a signal"} without ${PROBE_VAR}, where the canary passes`,
+			outcome: "fail",
+			clause: `\`${line}\` exits ${green.code} without ${PROBE_VAR}, where the canary passes`,
 		};
-	return { ok: true };
+	return { outcome: "pass" };
 }
 
 /**
@@ -299,16 +321,18 @@ function ensureProof({
 		`verdict probe: running \`${command} ${canary}\` with and without ${PROBE_VAR}=1`,
 	);
 	const result = probe({ root, command, canary, run });
-	recordVerdict(
-		markers,
-		proof.key,
-		result.ok
-			? { verdict: "pass" }
-			: { verdict: "fail", clause: result.clause },
-	);
-	return result.ok
-		? { state: "fresh" }
-		: { state: "failed", clause: result.clause };
+	if (result.outcome === "unrun") {
+		say(
+			`verdict probe: inconclusive, nothing recorded — ${result.why}; the next commit probes again`,
+		);
+		return { state: "stale" };
+	}
+	if (result.outcome === "pass") {
+		recordVerdict(markers, proof.key, { verdict: "pass" });
+		return { state: "fresh" };
+	}
+	recordVerdict(markers, proof.key, { verdict: "fail", clause: result.clause });
+	return { state: "failed", clause: result.clause };
 }
 
 /** @param {string} reason @param {string} [markers] @returns {boolean} */

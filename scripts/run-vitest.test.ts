@@ -37,6 +37,7 @@ import { isDead } from "./lib/process-fixture";
 import { gitIn, gitTrimmedIn } from "./lib/repo-tree-testkit";
 import { shellQuote } from "./lib/sh-quote.js";
 import { stubLaunch } from "./lib/suite-handoff-testkit";
+import { SUITE_NOT_RUN_EXIT } from "./lib/suite-output.js";
 import { WHOLE_SLOT_BOUND } from "./lib/whole-slot-bound";
 
 const CEILING_ENV = "WFC_SUITE_CEILING_MS";
@@ -535,7 +536,7 @@ describe("`--queue`, which waits for the suite-count cap (mantahostels#2024)", (
 			stdout.mockRestore();
 		}
 		expect(calls).toHaveLength(0);
-		expect(code).not.toBe(0);
+		expect(code).toBe(SUITE_NOT_RUN_EXIT);
 		expect(
 			fs.readdirSync(queueDir).filter((f) => f.startsWith("wfc-suite-queue-")),
 		).toEqual([]);

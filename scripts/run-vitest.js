@@ -148,6 +148,7 @@ const {
 } = require("./lib/dirty-tree.js");
 const { shellQuote } = require("./lib/sh-quote.js");
 const { relativeUnder } = require("./lib/is-under.js");
+const { SUITE_NOT_RUN_EXIT } = require("./lib/suite-output.js");
 const {
 	QUEUE_FLAG,
 	FULL_FLAG,
@@ -1732,6 +1733,7 @@ const readTouchedRef = (options, root, execFn) =>
  * @param {() => Promise<import("./lib/gate-wait.js").WaitOutcome>} wait
  * @param {{ err?: { write: (s: string) => unknown } }} options
  * @param {() => void} onRefused
+ * @returns {Promise<import("./lib/gate-wait.js").WaitOutcome | "unnarrowed">}
  */
 async function waitOrRefuse(wait, options, onRefused) {
 	try {
@@ -1740,8 +1742,17 @@ async function waitOrRefuse(wait, options, onRefused) {
 		if (!(error instanceof SelectionFailed)) throw error;
 		onRefused();
 		await refuseNarrowing(options, error);
-		return "refused";
+		return "unnarrowed";
 	}
+}
+
+/**
+ * @param {import("./lib/gate-wait.js").WaitOutcome | "unnarrowed"} outcome
+ * @returns {number | null}
+ */
+function refusalExit(outcome) {
+	if (outcome === "unnarrowed") return 1;
+	return outcome === "refused" ? SUITE_NOT_RUN_EXIT : null;
 }
 
 /**
@@ -1960,7 +1971,7 @@ async function runSeated({
 				},
 			})
 			.finally(peer.release);
-		if (outcome === "refused") return 1;
+		if (outcome === "refused") return SUITE_NOT_RUN_EXIT;
 		const code = await run({
 			escalationRequeues: true,
 			onSpawn: seat.spawned,
@@ -2086,7 +2097,8 @@ function main(argv = process.argv.slice(2), options = {}) {
 					logExit("refused", monotonicMs() - started, seat.stamps.polledHold()),
 			);
 
-			if (outcome === "refused") return 1;
+			const refusal = refusalExit(outcome);
+			if (refusal !== null) return refusal;
 			if (outcome === "run") {
 				const code = await run({
 					escalationRequeues: part,
@@ -2164,7 +2176,7 @@ if (require.main === module) {
 								? { bin: process.env.WFC_RUN_VITEST_BIN }
 								: {}),
 						})
-					: 1,
+					: SUITE_NOT_RUN_EXIT,
 			)
 			// process.exit can cut a pending stdout write on a pipe short: https://nodejs.org/api/process.html#processexit
 			.then((code) => {

@@ -10,6 +10,8 @@ const { requiredGroup } = require("./regex-group.js");
 
 const CLEARED = "retry-failed-files: cleared by one retry:";
 const STILL_FAILING = "retry-failed-files: still failing after one retry:";
+const EX_TEMPFAIL = 75;
+const SUITE_NOT_RUN_EXIT = EX_TEMPFAIL;
 
 const VITEST_FAIL = /^\s*FAIL\s+(\S+)/;
 const PYTEST_FAIL = /^(?:FAILED|ERROR)\s+([^\s:]+)/;
@@ -205,4 +207,5 @@ module.exports = {
 	parseFailingTests,
 	parsePlainLines,
 	STILL_FAILING,
+	SUITE_NOT_RUN_EXIT,
 };

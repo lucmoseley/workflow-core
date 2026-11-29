@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SUITE_NOT_RUN_EXIT } from "./suite-output.js";
 import {
 	buildStaysLine,
 	ensureProof,
@@ -221,5 +222,61 @@ describe("the proof record", () => {
 		expect(s.state).toBe("failed");
 		expect(s.state === "failed" && s.clause).toMatch(/naming no failing file/);
 		expect(voidProof("again", markers)).toBe(false);
+	});
+});
+
+describe("a run that never reached a verdict (#5983)", () => {
+	const buildAt = () => ({ root, command: COMMAND, canary: CANARY, markers });
+	const healthy = (_line: string, { env }: { env: NodeJS.ProcessEnv }) =>
+		env.WFC_VERDICT_PROBE
+			? { code: 1, out: ` FAIL  ${CANARY}\n` }
+			: { code: 0, out: "" };
+	const loadRefused = {
+		code: SUITE_NOT_RUN_EXIT,
+		out: "run-vitest: REFUSED — load1 still 27.81, at or above the 24 ceiling (#830), after 300s.\n",
+	};
+
+	function settles(first: Parameters<typeof ensureProof>[0]["run"]) {
+		const said: string[] = [];
+		expect(
+			ensureProof({ ...buildAt(), run: first, say: (l) => said.push(l) }),
+		).toEqual({ state: "stale" });
+		expect(said.join("\n")).toMatch(/inconclusive, nothing recorded/);
+		expect(proofState(buildAt())).toEqual({ state: "stale" });
+		const run = vi.fn(healthy);
+		expect(ensureProof({ ...buildAt(), run })).toEqual({ state: "fresh" });
+		expect(run).toHaveBeenCalledTimes(2);
+	}
+
+	it("records nothing for a load-refused red, so a healthy run next proves it", () => {
+		settles(() => loadRefused);
+	});
+
+	it("records nothing for a red killed or timed out to a null status", () => {
+		settles(() => ({ code: null, out: "spawnSync sh ETIMEDOUT" }));
+	});
+
+	it.each([
+		["refused", loadRefused],
+		["killed", { code: null, out: "" }],
+	])("records nothing for a %s green", (_kind, green) => {
+		settles((line, opts) =>
+			opts.env.WFC_VERDICT_PROBE ? healthy(line, opts) : green,
+		);
+	});
+
+	it("records nothing for a real shell run ended on a signal", () => {
+		command("kill -9 $$");
+		expect(ensureProof(buildAt())).toEqual({ state: "stale" });
+		command(CONFORMING);
+		expect(ensureProof(buildAt())).toEqual({ state: "fresh" });
+	});
+
+	it("still records a fail where the suite ran and named no failing file", () => {
+		command(
+			`[ -n "$WFC_VERDICT_PROBE" ] && { echo "1 failed"; exit 1; }; exit 0`,
+		);
+		expect(ensureProof(buildAt()).state).toBe("failed");
+		expect(proofState(buildAt()).state).toBe("failed");
 	});
 });

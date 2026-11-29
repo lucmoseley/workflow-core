@@ -13,6 +13,7 @@ import { writePsStub } from "./ps-stub.js";
 import type { QueueTester } from "./queue-lander.js";
 import { shellQuote } from "./sh-quote.js";
 import { EARLYOOM_FLOOR_MB, rungMb } from "./suite-ladder.js";
+import { SUITE_NOT_RUN_EXIT } from "./suite-output.js";
 import { queueSeat } from "./suite-queue.js";
 import { suiteSlot } from "./suite-slot.js";
 import { admitted } from "./suite-slot-fake";
@@ -1072,6 +1073,29 @@ it("marks the verdict proof failed on a red naming no failing file, and leaves i
 	seed();
 	expect((await tester.verdict(BATCH0, nameless)).kind).toBe("unknown");
 	expect(verdict()).toBe("fail");
+});
+
+it("leaves the verdict proof standing where the suite was refused before it ran (#5983)", async () => {
+	const record = path.join(
+		work,
+		".claude",
+		"tmp",
+		"markers",
+		"verdict-proof.json",
+	);
+	fs.mkdirSync(path.dirname(record), { recursive: true });
+	fs.writeFileSync(record, JSON.stringify({ k: { verdict: "pass", at: "" } }));
+	const tester = localTester({
+		root: work,
+		admit: admitted().admit,
+		exec: recordingExec().exec,
+	});
+	config({ commands: { test: `exit ${SUITE_NOT_RUN_EXIT}` } });
+	expect(await tester.verdict(BATCH0, commit("refused"))).toEqual({
+		kind: "unknown",
+		reason: `exit ${SUITE_NOT_RUN_EXIT} refused before the suite ran (exit ${SUITE_NOT_RUN_EXIT})`,
+	});
+	expect(JSON.parse(fs.readFileSync(record, "utf8")).k.verdict).toBe("pass");
 });
 
 const SHARDED_RUNNER = `const fs = require("node:fs");
