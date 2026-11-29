@@ -80,6 +80,9 @@ const readDenyReason = (command: string) => {
 
 const cutFixLine = (reason: string) => reason.split("\nThis suite is ")[0];
 
+const heredocWrite = (body: string) =>
+	["cat > /tmp/x.sh <<'EOF'", body, "EOF"].join("\n");
+
 const readFix = (command: string) =>
 	cutFixLine(readDenyReason(command)).replace(FIX_OPENER, "");
 
@@ -499,11 +502,7 @@ describe("lib/suite-background.js", () => {
 	});
 
 	it("reads no detachment in a heredoc, and re-issues its body unchanged", () => {
-		const write = [
-			"cat > /tmp/x.sh <<'EOF'",
-			'[[ "$c" == [;&|] ]] && nohup sleep 1 &',
-			"EOF",
-		].join("\n");
+		const write = heredocWrite('[[ "$c" == [;&|] ]] && nohup sleep 1 &');
 		const unquoted = write.replace("'EOF'", "EOF");
 		const piped = ["npm run test <<EOF", "a & b", "EOF"].join("\n");
 		const pipedAway = piped.replace("<<EOF", "<<EOF &");
@@ -529,24 +528,31 @@ describe("lib/suite-background.js", () => {
 	});
 
 	it("places the segment after a heredoc whose body holds blank lines (#5982)", () => {
-		const write = (body: string) =>
-			["cat > /tmp/x.sh <<'EOF'", body, "EOF"].join("\n");
-		const template = Array.from({ length: 300 }, (_, i) =>
-			i % 7 === 0 ? "" : `const v${i} = \`$${"{"}a${i}} and $${"{"}b}\`;`,
+		const TemplateLines = 300; // guess: the "few hundred lines" #5982 closes on
+		const BlankEvery = 7; // guess: any period above 1 spreads blank lines through it, #5982
+		const template = Array.from({ length: TemplateLines }, (_, i) =>
+			i % BlankEvery === 0
+				? ""
+				: `const v${i} = \`$${"{"}a${i}} and $${"{"}b}\`;`,
 		).join("\n");
 		const nested = (tail: string) =>
 			`echo "$(cat <<'EOF'\na\n\nb\nEOF\necho x\n)"; ${tail}`;
-		expect(verdict(`${write("a\n\nb")}\necho done`)).toBe("allow");
+		const inside = (launch: string) =>
+			`echo "$(cat <<'EOF'\na\n\nb\nEOF\n${launch}\n)"`;
+		expect(cutFixLine(readDenyReason(inside("timeout 600 npm run test")))).toBe(
+			`${SNAPSHOT_OPENER}${inside("npm run test")}`,
+		);
+		expect(verdict(`${heredocWrite("a\n\nb")}\necho done`)).toBe("allow");
 		expect(
 			cutFixLine(
-				readDenyReason(`${write("a\n\nb")}\ntimeout 600 npm run test`),
+				readDenyReason(`${heredocWrite("a\n\nb")}\ntimeout 600 npm run test`),
 			),
-		).toBe(`${SNAPSHOT_OPENER}${write("a\n\nb")}\nnpm run test`);
+		).toBe(`${SNAPSHOT_OPENER}${heredocWrite("a\n\nb")}\nnpm run test`);
 		for (const body of ["a\n\nb", "a\n\n\n\nb", "\na", template])
 			expect(
-				cutFixLine(readDenyReason(`${write(body)}\nnpm run test &`)),
+				cutFixLine(readDenyReason(`${heredocWrite(body)}\nnpm run test &`)),
 				body,
-			).toBe(`${SNAPSHOT_OPENER}${write(body)}\nnpm run test`);
+			).toBe(`${SNAPSHOT_OPENER}${heredocWrite(body)}\nnpm run test`);
 		expect(cutFixLine(readDenyReason(nested("npm run test &")))).toBe(
 			`${SNAPSHOT_OPENER}${nested("npm run test")}`,
 		);
