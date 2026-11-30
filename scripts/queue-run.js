@@ -1206,7 +1206,6 @@ function spawnGate({
 }
 
 /**
- * #6051
  * @param {number} status
  * @returns {import("./lib/gate-seat.js").GateOutcome}
  */
