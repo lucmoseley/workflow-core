@@ -27,7 +27,7 @@ const buildPorts = (
 	read: (side: "base" | "local") => texts[side],
 	exists: (side: "base" | "local", rel: string) =>
 		files.includes(`${side}:${rel}`),
-	declaresTest,
+	declaresTest: () => declaresTest,
 });
 
 describe("judgePrimitives", () => {

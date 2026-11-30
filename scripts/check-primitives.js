@@ -10,10 +10,6 @@ const { caught } = require("./lib/caught.js");
 const { ghJson } = require("./lib/gh.js");
 const { findTrackingIssue } = require("./lib/tracking-issue.js");
 const { pool } = require("./lib/pool.js");
-const { shellQuote } = require("./lib/sh-quote.js");
-const { buildNoProofReason, proofState } = require("./lib/verdict-probe.js");
-const { readConfig } = require("./lib/workflow-core-config.js");
-const { relativeUnder } = require("./lib/is-under.js");
 const {
 	STANDARDS_DOCS: DOCS,
 	countPrimitives,
@@ -75,6 +71,10 @@ function countBreaches(script, root) {
  * @returns {Promise<Count>}
  */
 function countTestBreaches(file, root, { command, canary }) {
+	// #6031
+	const { shellQuote } = require("./lib/sh-quote.js");
+	const { buildNoProofReason, proofState } = require("./lib/verdict-probe.js");
+	const { relativeUnder } = require("./lib/is-under.js");
 	const rel = relativeUnder(root, file);
 	if (command === null)
 		return Promise.resolve({ unknown: "no `commands.test` is declared" });
@@ -106,10 +106,10 @@ function countTestBreaches(file, root, { command, canary }) {
  * @param {Check[]} checks
  * @param {Record<Side, string>} roots
  * @param {string} root
- * @param {TestCommand} test
+ * @param {() => TestCommand} readTest
  * @returns {Promise<Count[]>}
  */
-async function countAll(checks, roots, root, test) {
+async function countAll(checks, roots, root, readTest) {
 	/** @param {Check} c */
 	const at = (c) => path.join(roots[c.side], c.rel);
 	const counts = await pool(checks, COUNT_WIDTH, (c) =>
@@ -120,7 +120,7 @@ async function countAll(checks, roots, root, test) {
 	// #1517
 	for (const [i, c] of checks.entries())
 		if (c.kind === "test")
-			counts[i] = await countTestBreaches(at(c), root, test);
+			counts[i] = await countTestBreaches(at(c), root, readTest());
 	return counts.map((c) => c ?? { unknown: "no count came back" });
 }
 
@@ -159,18 +159,24 @@ const SPEC = {
 		/** @type {Record<Side, string>} */
 		const roots = { base: plugin, local: root };
 		const inAdopter = !isCoreRoot(root, { core: plugin });
-		/** @type {TestCommand} */
-		let test;
-		try {
-			const cfg = readConfig({ root, quiet: true });
-			test = { command: cfg.commands.test, canary: cfg.testCanary };
-		} catch (e) {
-			return ctx.broken(
-				`the config will not read (${caught(e).message}) — nothing was judged`,
-			);
-		}
+		/** @type {TestCommand | null} */
+		let test = null;
+		// #6031
+		const readTest = () => {
+			if (test) return test;
+			const { readConfig } = require("./lib/workflow-core-config.js");
+			try {
+				const cfg = readConfig({ root, quiet: true });
+				test = { command: cfg.commands.test, canary: cfg.testCanary };
+			} catch (e) {
+				return ctx.broken(
+					`the config will not read (${caught(e).message}) — nothing was judged`,
+				);
+			}
+			return test;
+		};
 		const result = judgePrimitives({
-			declaresTest: test.command !== null,
+			declaresTest: () => readTest().command !== null,
 			read: (side) => {
 				const at = path.join(roots[side], DOCS[side]);
 				try {
@@ -213,7 +219,7 @@ const SPEC = {
 		};
 		if (ctx.has("--paths-only")) return outcome(null);
 		return countPrimitives(result, {
-			countBreaches: (checks) => countAll(checks, roots, root, test),
+			countBreaches: (checks) => countAll(checks, roots, root, readTest),
 			readNewHeresies: () => readNewHeresies(root),
 		}).then(outcome);
 	},

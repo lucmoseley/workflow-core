@@ -345,6 +345,14 @@ describe("check-primitives", () => {
 			expect(r.out).toContain("the config will not read");
 		});
 
+		it("judges a table naming no test where the config will not read (#6031)", async () => {
+			const core = host("");
+			write(core, "docs/code-standards.md", local(""));
+			write(core, ".claude/workflow-core.json", "{");
+			const r = await run(core, core, ["--paths-only"]);
+			expect(r.status).toBe(0);
+		});
+
 		it("FAILs a test row where the repo declares no commands.test", async () => {
 			const core = host("");
 			const r = await run(core, core, ["--paths-only"]);

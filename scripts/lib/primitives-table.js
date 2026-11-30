@@ -1,5 +1,4 @@
 const { requiredGroup } = require("./regex-group.js");
-const { noVerdictWhy } = require("./suite-output.js");
 const { COLLECTED_TEST } = require("./test-kind.js");
 
 const COLUMNS = ["Job", "Primitive", "Exemplar", "Rule", "Enforcing check"];
@@ -32,7 +31,7 @@ const BACKTICKED = /`([^`]+)`/g;
  * @typedef {{
  *   read: (side: Side) => string | null,
  *   exists: (side: Side, rel: string) => boolean,
- *   declaresTest: boolean,
+ *   declaresTest: () => boolean,
  *   countBreaches: (checks: Check[]) => Promise<Count[]>,
  *   readNewHeresies: () => Count,
  * }} Ports
@@ -195,7 +194,8 @@ function judgeRow(row, ids, { exists, declaresTest }) {
 	const out = pathCells(row).flatMap(({ cell, words }) =>
 		pathFaults(row, cell, words, exists),
 	);
-	if (!declaresTest) out.push(...unrunTests(row));
+	const unrun = unrunTests(row);
+	if (unrun.length > 0 && !declaresTest()) out.push(...unrun);
 	const cited = row.rule.match(RULE_ID) ?? [];
 	if (cited.length === 0)
 		out.push(buildFinding(row, "its Rule cell cites no § id"));
@@ -268,6 +268,8 @@ function parseBreaches(stdout, status) {
  * @returns {Count}
  */
 function countTestRun(line, status) {
+	// #6031
+	const { noVerdictWhy } = require("./suite-output.js");
 	const why = noVerdictWhy(status);
 	if (why !== null) return { unknown: `\`${line}\` ${why}` };
 	return status === 0
