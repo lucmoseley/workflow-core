@@ -1,4 +1,5 @@
 const { requiredGroup } = require("./regex-group.js");
+const { isTestKind } = require("./test-kind.js");
 
 const COLUMNS = ["Job", "Primitive", "Exemplar", "Rule", "Enforcing check"];
 
@@ -25,11 +26,13 @@ const BACKTICKED = /`([^`]+)`/g;
  *   primitive: string, cells: string[] }} RowChange
  */
 /** @typedef {{ count: number } | { unknown: string }} Count */
+/** @typedef {{ side: Side, rel: string, kind: "program" | "test" }} Check */
 /**
  * @typedef {{
  *   read: (side: Side) => string | null,
  *   exists: (side: Side, rel: string) => boolean,
- *   countBreaches: (checks: { side: Side, rel: string }[]) => Promise<Count[]>,
+ *   declaresTest: boolean,
+ *   countBreaches: (checks: Check[]) => Promise<Count[]>,
  *   readNewHeresies: () => Count,
  * }} Ports
  */
@@ -146,7 +149,7 @@ const pathCells = (row) => [
 					cell: row.check,
 					words: {
 						noun: "enforcing check",
-						fix: ` — name the program that refuses a breach now, or \`${AXIS_CRITERION}\``,
+						fix: ` — name the program, or a test file \`commands.test\` runs, that refuses a breach now, or \`${AXIS_CRITERION}\``,
 						empty: `its Enforcing check cell names neither a backticked check path nor \`${AXIS_CRITERION}\``,
 					},
 				},
@@ -156,14 +159,31 @@ const pathCells = (row) => [
 
 /**
  * @param {Row} row
- * @param {Set<string>} ids
- * @param {Ports["exists"]} exists
  * @returns {Finding[]}
  */
-function judgeRow(row, ids, exists) {
+const unrunTests = (row) =>
+	isProgramEnforced(row)
+		? backticked(row.check)
+				.filter(isTestKind)
+				.map((rel) =>
+					buildFinding(
+						row,
+						`its enforcing check \`${rel}\` is a test, and this repo declares no \`commands.test\` to run it — declare \`commands.test\` in \`.claude/workflow-core.json\`, or \`${AXIS_CRITERION}\``,
+					),
+				)
+		: [];
+
+/**
+ * @param {Row} row
+ * @param {Set<string>} ids
+ * @param {Pick<Ports, "exists" | "declaresTest">} ports
+ * @returns {Finding[]}
+ */
+function judgeRow(row, ids, { exists, declaresTest }) {
 	const out = pathCells(row).flatMap(({ cell, words }) =>
 		pathFaults(row, cell, words, exists),
 	);
+	if (!declaresTest) out.push(...unrunTests(row));
 	const cited = row.rule.match(RULE_ID) ?? [];
 	if (cited.length === 0)
 		out.push(buildFinding(row, "its Rule cell cites no § id"));
@@ -188,11 +208,15 @@ function judgeRow(row, ids, exists) {
  * @returns {Promise<Count>}
  */
 async function sumBreaches(rows, countBreaches) {
-	/** @type {Map<string, { side: Side, rel: string }>} */
+	/** @type {Map<string, Check>} */
 	const checks = new Map();
 	for (const row of rows.filter(isProgramEnforced))
 		for (const rel of backticked(row.check))
-			checks.set(`${row.side}:${rel}`, { side: row.side, rel });
+			checks.set(`${row.side}:${rel}`, {
+				side: row.side,
+				rel,
+				kind: isTestKind(rel) ? "test" : "program",
+			});
 	const asked = [...checks.values()];
 	const counts = await countBreaches(asked);
 	let total = 0;
@@ -313,7 +337,7 @@ function twinFinding(row, baseJobs) {
 }
 
 /**
- * @param {Pick<Ports, "read" | "exists">} ports
+ * @param {Pick<Ports, "read" | "exists" | "declaresTest">} ports
  * @returns {{ rows: Row[], findings: Finding[], broken: string | null,
  *   unreadable: string[] }}
  */
@@ -335,7 +359,7 @@ function judgePrimitives(ports) {
 	);
 	for (const row of rows) {
 		findings.push(
-			...judgeRow(row, row.side === "base" ? baseIds : localIds, ports.exists),
+			...judgeRow(row, row.side === "base" ? baseIds : localIds, ports),
 		);
 		const twin = twinFinding(row, baseJobs);
 		if (twin) findings.push(twin);

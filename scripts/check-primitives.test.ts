@@ -6,6 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildPrintedAnswer, stubGhRoutes, stubGhScript } from "./lib/gh-stub";
 import { runInProcessAsync } from "./lib/run-in-process.js";
+import { ensureProof } from "./lib/verdict-probe.js";
 
 const SCRIPT = path.resolve(__dirname, "check-primitives.js");
 
@@ -13,6 +14,11 @@ const HEADER =
 	"| Job | Primitive | Exemplar | Rule | Enforcing check |\n|---|---|---|---|---|\n";
 
 let dir: string;
+
+const CANARY = "canary.test.js";
+const TEST_ROW =
+	"| A local job | `x` | `lib/x.ts` | §LX1 | `app/x.test.js` |\n";
+const RUNNER = `if (process.env.WFC_VERDICT_PROBE) { console.log("FAIL " + process.argv[2]); process.exit(1); }\nprocess.exit(require("node:fs").readFileSync(process.argv[2], "utf8").includes("RED") ? 1 : 0);\n`;
 
 const write = (root: string, rel: string, body: string) => {
 	fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
@@ -269,6 +275,72 @@ describe("check-primitives", () => {
 			expect(r.status).toBe(0);
 			expect(r.out).toContain(
 				"open breaches unknown (scripts/check-out.js: it answered BROKEN)",
+			);
+		});
+	});
+
+	describe("a test file as a row's enforcing check, run through commands.test (#6008)", () => {
+		const host = (testBody: string, commands?: object) => {
+			const core = path.join(dir, "core");
+			plugin(core, "");
+			write(core, "docs/code-standards.md", local(TEST_ROW));
+			write(core, "lib/x.ts", "");
+			write(core, "app/x.test.js", testBody);
+			write(core, "run-test.js", RUNNER);
+			write(core, CANARY, "");
+			if (commands)
+				write(
+					core,
+					".claude/workflow-core.json",
+					JSON.stringify({ contract: 1, commands }),
+				);
+			return core;
+		};
+		const declared = { test: "node run-test.js", testCanary: CANARY };
+		const prove = (core: string) => {
+			const markers = path.join(core, ".claude", "tmp", "markers");
+			fs.mkdirSync(markers, { recursive: true });
+			expect(
+				ensureProof({
+					root: core,
+					command: declared.test,
+					canary: CANARY,
+					markers,
+				}),
+			).toEqual({ state: "fresh" });
+		};
+
+		it("counts a green test 0", async () => {
+			const core = host("", declared);
+			prove(core);
+			const r = await run(core, core);
+			expect(r.status).toBe(0);
+			expect(r.out).toContain("1 enforced, 0 open breaches");
+		});
+
+		it("counts a red test unknown, never 1, naming the run", async () => {
+			const core = host("RED", declared);
+			prove(core);
+			const r = await run(core, core);
+			expect(r.out).toContain(
+				"open breaches unknown (app/x.test.js: `node run-test.js app/x.test.js` went red (exit 1))",
+			);
+		});
+
+		it("counts unknown where the verdict probe has not passed, naming why", async () => {
+			const core = host("", declared);
+			const r = await run(core, core);
+			expect(r.out).toContain(
+				"open breaches unknown (app/x.test.js: `commands.test` gives no verdict yet: no fresh verdict proof)",
+			);
+		});
+
+		it("FAILs a test row where the repo declares no commands.test", async () => {
+			const core = host("");
+			const r = await run(core, core, ["--paths-only"]);
+			expect(r.status).toBe(1);
+			expect(r.out).toContain(
+				"its enforcing check `app/x.test.js` is a test, and this repo declares no `commands.test` to run it",
 			);
 		});
 	});

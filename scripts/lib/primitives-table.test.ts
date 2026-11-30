@@ -21,10 +21,12 @@ const doc = (sections: string, rows: string) =>
 const buildPorts = (
 	texts: { base: string | null; local: string | null },
 	files: string[] = [],
+	declaresTest = true,
 ) => ({
 	read: (side: "base" | "local") => texts[side],
 	exists: (side: "base" | "local", rel: string) =>
 		files.includes(`${side}:${rel}`),
+	declaresTest,
 });
 
 describe("judgePrimitives", () => {
@@ -62,7 +64,7 @@ describe("judgePrimitives", () => {
 		);
 		expect(findings.map((f) => f.message)).toEqual([
 			"its exemplar `e.js` does not exist — point the cell at the file that does the job now, or drop the row",
-			"its enforcing check `c.js` does not exist — name the program that refuses a breach now, or `Standards axis criterion`",
+			"its enforcing check `c.js` does not exist — name the program, or a test file `commands.test` runs, that refuses a breach now, or `Standards axis criterion`",
 			"its Rule cell cites no § id",
 			"its Job cell is empty",
 			"its Primitive cell is empty",
@@ -84,6 +86,22 @@ describe("judgePrimitives", () => {
 			"its Exemplar cell names no backticked path",
 			"its exemplar `e.js` does not exist — point the cell at the file that does the job now, or drop the row",
 			"its Enforcing check cell names neither a backticked check path nor `Standards axis criterion`",
+		]);
+	});
+
+	it("names a test-kind enforcing check only where the repo declares no commands.test (#6008)", () => {
+		const texts = {
+			base: doc(BaseIds, ""),
+			local: doc("", "| J | P | `e.js` | §N1 | `app/a.test.tsx` |\n"),
+		};
+		const files = ["local:e.js", "local:app/a.test.tsx"];
+		expect(judgePrimitives(buildPorts(texts, files)).findings).toEqual([]);
+		expect(
+			judgePrimitives(buildPorts(texts, files, false)).findings.map(
+				(f) => f.message,
+			),
+		).toEqual([
+			"its enforcing check `app/a.test.tsx` is a test, and this repo declares no `commands.test` to run it — declare `commands.test` in `.claude/workflow-core.json`, or `Standards axis criterion`",
 		]);
 	});
 
@@ -302,6 +320,24 @@ describe("countPrimitives", () => {
 		);
 		expect(asked).toEqual(["a.js", "b.js"]);
 		expect(line).toContain("2 enforced, 3 open breaches");
+	});
+
+	it("asks a test-kind check path as a test, any other as a program", async () => {
+		const kinds: string[] = [];
+		await countPrimitives(
+			{
+				rows: [buildRow("`scripts/check-a.js`, `app/a.test.tsx`")],
+				unreadable: [],
+			},
+			{
+				countBreaches: async (checks: { kind: string }[]) => {
+					kinds.push(...checks.map((c) => c.kind));
+					return checks.map(() => ({ count: 0 }));
+				},
+				readNewHeresies: buildHeresies,
+			},
+		);
+		expect(kinds).toEqual(["program", "test"]);
 	});
 
 	it("counts nothing where a table is unreadable, naming it for both counts", async () => {
