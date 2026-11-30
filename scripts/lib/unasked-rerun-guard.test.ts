@@ -116,6 +116,9 @@ describe("a bare test run is judged", () => {
 		['npm run "test"', 'npm run "…"'],
 		["timeout 600 npm run test", "timeout 600 npm run test"],
 		["npm run -s test", "npm run -s test"],
+		["npm run test --silent", "npm run test --silent"],
+		["npm test -s -- --queue", "npm test -s -- --queue"],
+		["npm run test -- --", "npm run test -- --"],
 	])("%s, handing the judge the segment as typed", (command, segment) => {
 		expect(run(command)).toEqual(REFUSED);
 		expect(calls).toEqual([{ sessionId: SID, cwd: CWD, command: segment }]);
@@ -171,6 +174,18 @@ describe("never judged", () => {
 		["npm run lint", "a script that is no suite"],
 		["npm test a.test.ts", "a file named with no --"],
 		["node scripts/run-vitest.js", "the runner launched directly"],
+		[
+			"npm --prefix ../other run test",
+			"a run in another package, where the same `npm run test` here is judged (#6065)",
+		],
+		[
+			"npm --workspace=pkg test",
+			"a run in a workspace, where the same `npm test` here is judged (#6065)",
+		],
+		[
+			"npm run test --workspaces",
+			"a run across the workspaces, where the same `npm run test` here is judged (#6065)",
+		],
 		["echo npm run test", "a command merely naming it"],
 	])("%s (%s)", (command) => {
 		expect(run(command)).toBeNull();
