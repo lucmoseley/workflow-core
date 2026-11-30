@@ -277,10 +277,13 @@ describe("a run that never reached a verdict (#5983)", () => {
 			`[ -n "$WFC_VERDICT_PROBE" ] && { echo "1 failed"; exit 1; }; exit 0`,
 		);
 		expect(ensureProof(buildAt()).state).toBe("failed");
-		expect(proofState(buildAt()).state).toBe("failed");
+		const s = proofState(buildAt());
+		expect(s.state === "failed" && s.clause).toMatch(
+			/prints no `FAIL <path>`.*naming the canary/,
+		);
 	});
 
-	it("records nothing where the tree cannot run the command, red and green alike (#5991)", () => {
+	it("records nothing where the green fails too, unlike the named-no-failing-file fail beside a green that passes (#5991)", () => {
 		settles(() => ({ code: 1, out: "MISSING plugin/node_modules — npm ci\n" }));
 	});
 
