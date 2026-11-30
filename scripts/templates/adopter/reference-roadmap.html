@@ -355,7 +355,7 @@
 <footer>
   <div class="wrap">
     <p><b>How to read this.</b> Phases are sequence, not calendar — each gates the next. Every card has a <b>kind</b> (its nature) and a <b>state</b> (where it stands). <b>Kind:</b> <b>Action</b> = a task with a Done-when · <b>Decision</b> = a choice to make or record · <b>Reference</b> = a standing rule or fact you apply, never "finished" · <b>Watch-out</b> = a risk or hard constraint to heed. <b>State:</b> <b>Active</b> = in play now · <b>Open</b> = unresolved, needs a call · <b>Parked</b> = deferred to a future trigger · <b>Done</b> = nothing left for <i>you</i>. A card's <b>Needs</b> line names its <b>nearest prerequisites</b> only (green ✓ = satisfied, coral = still blocking) — tap one to jump to it. The <b>On record</b> block captures what's been decided, discovered, or shipped. Filter remaining work with <b>State → Active</b>.</p>
-    <p><b>To change a card's state</b>, edit <code>state:"active"</code> in its <code>ITEMS</code> entry (<code>"active"</code> / <code>"open"</code> / <code>"parked"</code> / <code>"done"</code>), then re-open the file. To record an outcome, add or extend its <code>log:"…"</code>. To flag a dependency, add <code>needs:["card-id"]</code> using the target's <code>id</code> — the page warns in the browser console if an id is missing or points to a later phase. Granular execution — sub-tasks, assignees, day-to-day — stays in <b>GitHub Issues</b>; this doc tracks kind, state, dependencies and outcomes, not the hour-to-hour. There is deliberately no "in-progress" state: solo, it just becomes a drawer of half-started work, and the active slice already lives in Issues.</p>
+    <p><b>To change a card's state</b>, edit <code>state:"active"</code> in its <code>ITEMS</code> entry (<code>"active"</code> / <code>"open"</code> / <code>"parked"</code> / <code>"done"</code>), then re-open the file. To record an outcome, add or extend its <code>log:"…"</code>. To flag a dependency, add <code>needs:["card-id"]</code> using the target's <code>id</code> — the roadmap check refuses a commit whose <code>needs</code> id is missing or points to a later phase. Granular execution — sub-tasks, assignees, day-to-day — stays in <b>GitHub Issues</b>; this doc tracks kind, state, dependencies and outcomes, not the hour-to-hour. There is deliberately no "in-progress" state: solo, it just becomes a drawer of half-started work, and the active slice already lives in Issues.</p>
     <p><b>The "at a glance" cockpit</b> (Now · Next · Progress) is computed entirely from <code>ITEMS</code> plus one constant, <code>CURRENT_PHASE</code>, at the top of the script. When you finish a phase, bump that one line (<code>0</code>→<code>1</code>…) and the cockpit re-points itself — nothing else to maintain. <b>Now</b> lists the current phase's active work (flagging anything <b>blocked</b> by an unmet prerequisite); <b>Next</b> surfaces the following phase's watch-outs early; <b>Progress</b> shows the state mix and total blocked count. Each card is a launchpad: tap to drop into the matching filtered view below.</p>
     <p><b>The Claude strip</b> at the foot of a card marks only where that card departs from the standing default — most cards carry no strip at all:</p>
     <p class="flegend"><span class="mchip max"><span class="md"></span>Max — one-way call</span><span class="mchip na"><span class="md"></span>Not a Claude task</span></p>
@@ -608,15 +608,14 @@ function render(){
 function wireJumps(){
   document.querySelectorAll('[data-jump]').forEach(el=>{
     el.addEventListener('click',()=>{
-      const target=document.getElementById('card-'+el.dataset.jump);
-      if(!target){ // card hidden by current filter — clear filters first
-        resetAll();
-        setTimeout(()=>{const t2=document.getElementById('card-'+el.dataset.jump);if(t2)jumpTo(t2);},60);
-        return;
-      }
-      jumpTo(target);
+      jumpToCard(el.dataset.jump);
     });
   });
+}
+function jumpToCard(id){
+  let target=document.getElementById('card-'+id);
+  if(!target){ resetAll(); target=document.getElementById('card-'+id); }
+  if(target) jumpTo(target);
 }
 function jumpTo(target){
   target.scrollIntoView({behavior:'smooth',block:'center'});
@@ -757,25 +756,6 @@ function buildGlance(){
   });
 }
 
-// computed-over-manual: warn (don't break) on broken links, forward deps, missing logs
-function validateData(){
-  const ids=new Set(); const issues=[];
-  ITEMS.forEach(i=>{
-    if(!i.id) issues.push(`card "${i.t}" has no id`);
-    else if(ids.has(i.id)) issues.push(`duplicate id "${i.id}"`); else ids.add(i.id);
-  });
-  ITEMS.forEach(i=>{
-    (i.needs||[]).forEach(n=>{
-      const dep=BY_ID[n];
-      if(!dep) issues.push(`"${i.id}" needs missing id "${n}"`);
-      else if(dep.p>i.p) issues.push(`"${i.id}" (P${i.p}) needs "${n}" in later P${dep.p}`);
-    });
-    if(i.state==='done' && !i.log) issues.push(`done card "${i.id}" has no log`);
-  });
-  if(issues.length){console.warn('[roadmap] data issues:',issues);}
-  else{console.log('[roadmap] data OK — '+ITEMS.length+' cards, no broken prerequisites.');}
-}
-
 // id index: built once from ITEMS (can't drift), click an entry to jump to that card
 function buildIdIndex(){
   const groups={};
@@ -794,13 +774,7 @@ function buildIdIndex(){
 document.getElementById('idIndex').addEventListener('click', e=>{
   const entry=e.target.closest('.idx-entry');
   if(!entry) return;
-  const target=document.getElementById('card-'+entry.dataset.jump);
-  if(!target){
-    resetAll();
-    setTimeout(()=>{const t2=document.getElementById('card-'+entry.dataset.jump); if(t2) jumpTo(t2);},60);
-    return;
-  }
-  jumpTo(target);
+  jumpToCard(entry.dataset.jump);
 });
 document.getElementById('idIndexToggle').addEventListener('click',()=>{
   const idx=document.getElementById('idIndex');
@@ -812,7 +786,6 @@ document.getElementById('idIndexToggle').addEventListener('click',()=>{
 
 render();
 buildGlance();
-validateData();
 buildIdIndex();
 
 </script>
