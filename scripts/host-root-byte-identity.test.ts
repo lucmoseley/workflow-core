@@ -172,7 +172,7 @@ describe("hostRoot(), gr_root and host_root() agree", () => {
 	});
 });
 
-describe("mainCheckout() and resolveCore()'s default root name the checkout hostRoot() does", () => {
+describe("mainCheckout() names the checkout hostRoot() does, and resolveCore()'s default root the tree the cwd sits in (#6062)", () => {
 	const readCheckouts = (cwd: string) => {
 		const env = envWith(undefined);
 		delete env.WORKFLOW_CORE_DIR;
@@ -203,22 +203,34 @@ process.stdout.write(JSON.stringify({
 	};
 
 	it.each([
-		["the main checkout's subdirectory", () => path.join(repo, "sub")],
-		["a linked worktree", () => linked],
-		["a linked worktree's subdirectory", () => path.join(linked, "sub")],
+		[
+			"the main checkout's subdirectory",
+			() => path.join(repo, "sub"),
+			() => repo,
+		],
+		["a linked worktree", () => linked, () => linked],
+		[
+			"a linked worktree's subdirectory",
+			() => path.join(linked, "sub"),
+			() => linked,
+		],
 		[
 			"a linked worktree reached through a symlink",
 			() => path.join(linkedLink, "sub"),
+			() => linked,
 		],
-	])("all name the main checkout from %s", (_name, cwdOf) => {
-		expect(readCheckouts(cwdOf())).toEqual({
-			main: repo,
-			adopter: repo,
-			js: repo,
-			sh: repo,
-			py: repo,
-		});
-	});
+	])(
+		"all but the default root name the main checkout from %s",
+		(_name, cwdOf, treeOf) => {
+			expect(readCheckouts(cwdOf())).toEqual({
+				main: repo,
+				adopter: treeOf(),
+				js: repo,
+				sh: repo,
+				py: repo,
+			});
+		},
+	);
 
 	it.each([
 		["the common dir is not named .git", () => sep],
