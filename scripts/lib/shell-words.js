@@ -662,7 +662,7 @@ const GH_COMMANDS = new Set(
 const PRESUMED_GROUPS = ["issue", "pr", "api"];
 
 /**
- * #5981, #6006
+ * #5981, #6006, #6032
  * @param {string[]} ws
  * @param {string[]} spans
  * @param {(word: string) => string | null} settle
@@ -670,24 +670,29 @@ const PRESUMED_GROUPS = ["issue", "pr", "api"];
  */
 function possibleGhCalls(ws, spans, settle) {
 	const gh = dispatchingGhCall(ws, spans);
-	if (gh) return [gh];
-	const [cmd, ...rest] = ws;
-	if (cmd === undefined) return [];
-	const word = literal(cmd, spans);
-	if (word.known) return [];
-	const settled = settle(cmd);
+	const [word, ...rest] = gh ? gh.args : ws;
+	if (word === undefined || literal(word, spans).known) return gh ? [gh] : [];
+	const before = gh ? ws.slice(0, ws.length - gh.args.length) : [];
+	const settled = settle(word);
 	const fields = settled === null ? null : expandFields(settled);
-	if (fields) return callsAfter([fields], rest, spans);
+	if (fields) return callsAfter([[...before, ...fields]], rest, spans);
+	const head = gh ? before : ["gh"];
 	const read = callsAfter(
-		[["gh"], ...guessedHeads(cmd, word.text)],
+		[
+			head,
+			...guessedHeads(word, literal(word, spans).text).map((h) => [
+				...before,
+				...h,
+			]),
+		],
 		rest,
 		spans,
 	);
-	const plain = dispatchingGhCall(["gh", ...rest], spans);
+	const plain = dispatchingGhCall([...head, ...rest], spans);
 	const group = plain?.args[0];
 	if (!plain || (group && GH_COMMANDS.has(literal(group, spans).text)))
 		return read;
-	return [...read, ...presumedCalls(rest, spans)];
+	return [...read, ...presumedCalls(head, rest, spans)];
 }
 
 /**
@@ -707,10 +712,15 @@ function callsAfter(heads, rest, spans) {
 	);
 }
 
-/** @param {string[]} rest @param {string[]} spans @returns {GhCall[]} */
-function presumedCalls(rest, spans) {
+/**
+ * @param {string[]} head
+ * @param {string[]} rest
+ * @param {string[]} spans
+ * @returns {GhCall[]}
+ */
+function presumedCalls(head, rest, spans) {
 	return PRESUMED_GROUPS.flatMap((group) => {
-		const call = dispatchingGhCall(["gh", group, ...rest], spans);
+		const call = dispatchingGhCall([...head, group, ...rest], spans);
 		if (call === null) return [];
 		/** @type {GhCall[]} */
 		const calls = [

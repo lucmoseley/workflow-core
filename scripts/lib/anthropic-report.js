@@ -147,12 +147,28 @@ function urlRepo(word) {
 function judge(run, cmd, segments) {
 	if (cmd.words[0] === "export") noteExport(run, cmd.words);
 	for (const { words, wrapperWords, dirs } of cmd.runs()) {
+		const [head, ...args] = words;
+		if (head !== undefined && literal(head, run.parsed.spans).text === "eval")
+			judgeText(
+				run,
+				cmd,
+				args.map((w) => literal(w, run.parsed.spans).text),
+			);
 		for (const gh of possibleGhCalls(words, run.parsed.spans, cmd.settleWord))
 			judgeGh(run, cmd, gh, { wrapperWords, dirs });
 	}
 	const glued = gluedCommand(segments, cmd.segIdx);
-	if (glued === null) return;
-	const parsed = parseCommand(glued, run.parsed.spans);
+	if (glued !== null) judgeText(run, cmd, [glued]);
+}
+
+/**
+ * #5980, #6032
+ * @param {Run} run
+ * @param {Command} cmd
+ * @param {string[]} words
+ */
+function judgeText(run, cmd, words) {
+	const parsed = parseCommand(words.join(" "), run.parsed.spans);
 	walkCommands(parsed, (inner) => judge(run, inner, parsed.segments), {
 		...run.ctx,
 		cwd: cmd.cwd,
@@ -366,7 +382,7 @@ function judgeUnnamed(run, cmd, onRepo = refuseRepo) {
 function logPresumed(run, _segment, repo) {
 	return open(
 		run.ctx,
-		`could not read whether an unsettled command word supplies a gh group — allowed unchecked for ${repo}`,
+		`could not read whether an unsettled word supplies a gh group — allowed unchecked for ${repo}`,
 	);
 }
 
