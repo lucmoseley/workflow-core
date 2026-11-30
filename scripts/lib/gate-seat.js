@@ -38,7 +38,7 @@ const GATE_PEAK_RUNS = 5;
 const SHORT_GATE_MAX_S = 60;
 const GATE_SELECTION_ENV = "WFC_GATE_SELECTION";
 
-/** @typedef {"pass" | "red" | "ceiling" | "killed"} GateOutcome */
+/** @typedef {"pass" | "red" | "not-run" | "ceiling" | "killed"} GateOutcome */
 /**
  * @typedef {object} GateRun
  * @property {string} at

@@ -1200,9 +1200,19 @@ function spawnGate({
 		if (forced === "ceiling") return close(1, "ceiling");
 		const status = exitStatus(code, signal);
 		if (signal) return close(status, "killed");
-		close(status, status === 0 ? "pass" : "red");
+		close(status, gateOutcome(status));
 	});
 	return running;
+}
+
+/**
+ * #6051
+ * @param {number} status
+ * @returns {import("./lib/gate-seat.js").GateOutcome}
+ */
+function gateOutcome(status) {
+	if (status === 0) return "pass";
+	return status === SUITE_NOT_RUN_EXIT ? "not-run" : "red";
 }
 
 /**

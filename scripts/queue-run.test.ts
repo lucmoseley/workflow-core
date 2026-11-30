@@ -1168,6 +1168,7 @@ describe("queue-run.js", () => {
 
 		it.each([
 			[1, null, "red", 1],
+			[SUITE_NOT_RUN_EXIT, null, "not-run", SUITE_NOT_RUN_EXIT],
 			[null, "SIGTERM", "killed", 143],
 		])(
 			"records an exit of %s / %s as %s",
