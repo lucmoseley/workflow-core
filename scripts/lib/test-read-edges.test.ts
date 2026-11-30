@@ -1483,10 +1483,54 @@ describe("buildManifest's unseen read sites (#1881)", () => {
 		},
 	);
 
+	it("reports nothing for a loop over an array naming a constant that holds a literal (#6064)", () => {
+		const body = `${anchored}const ONE = "${DOC}";\nconst L = [ONE, "${DOC}"];\nfor (const f of L) fs.readFileSync(path.join(ROOT, f));`;
+		expect(sitesOf(body)).toEqual([]);
+	});
+
+	it.each([
+		["holds no literal", "let ONE = pick();"],
+		["is reassigned", `let ONE = "${DOC}";\nONE = pick();`],
+	])(
+		"reports a loop over an array naming a constant that %s (#6064)",
+		(_, decl) => {
+			const body = `${anchored}${decl}\nconst L = [ONE];\nfor (const f of L) fs.readFileSync(path.join(ROOT, f));`;
+			expect(sitesOf(body).map((s) => s.shape)).toEqual([
+				"a path segment held in `f`",
+			]);
+		},
+	);
+
 	it("reports nothing for an it.each table of literals the literal pass reads", () => {
 		const body = `${anchored}it.each(["${DOC}"])("%s", (f) => {\n\tfs.readFileSync(path.join(ROOT, f));\n});`;
 		expect(sitesOf(body)).toEqual([]);
 	});
+
+	it.each([
+		["an inline table", `[[/a, b/, "${DOC}"]]`],
+		["a declared table", "T"],
+	])(
+		"reports nothing for an it.each read of a later column of %s of literal rows (#6064)",
+		(_, table) => {
+			const body = `${anchored}const ONE = "${DOC}";\nconst T = [[1, ONE]] as const;\nit.each(${table})("%s", (n, f: string) => {\n\tfs.readFileSync(path.join(ROOT, f));\n});`;
+			expect(sitesOf(body)).toEqual([]);
+		},
+	);
+
+	it.each([
+		["a row that is no array", `["${DOC}"]`],
+		["a cell that is no literal", "[[1, name]]"],
+		["a row too short", "[[1]]"],
+		["a row holding a spread", `[[...name, "${DOC}"]]`],
+	])(
+		"reports an it.each read of a later column over %s (#6064)",
+		(_, table) => {
+			const body = `${anchored}it.each(${table})("%s", (n, f) => {\n\tfs.readFileSync(path.join(ROOT, f));\n});`;
+			expect(sitesOf(body).map((s) => s.shape)).toEqual([
+				"a path segment held in `f`",
+			]);
+		},
+	);
 
 	it("reports nothing for a read of a file the listing it walks returns (#1886)", () => {
 		const body = `${anchored}for (const f of fs.readdirSync(path.join(ROOT, "${dir}")))\n\tfs.readFileSync(path.join(ROOT, "${dir}", f));`;

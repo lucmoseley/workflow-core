@@ -1,4 +1,4 @@
-const { isNpmRun, scriptOfNpmCommand } = require("./npm-options.js");
+const { scriptOfNpmArgv } = require("./npm-options.js");
 const { JS_TEST_FILE, PY_COLLECTED_TEST } = require("./test-kind.js");
 
 /**
@@ -175,10 +175,9 @@ function nodeLaunch(words, ports) {
  */
 function npmScriptOf(words) {
 	if (afterSlash(words[0] ?? "") !== "npm") return null;
-	const w1 = words[1] ?? "";
-	if (isNpmRun(w1)) return words[2] ? { script: words[2], taken: 3 } : null;
-	const script = w1 === "test:py" ? w1 : scriptOfNpmCommand(w1);
-	return script ? { script, taken: 2 } : null;
+	if (words[1] === "test:py") return { script: "test:py", taken: 2 };
+	const run = scriptOfNpmArgv(words.map((value, i) => ({ value, i })).slice(1));
+	return run ? { script: run.script, taken: run.from.i + 1 } : null;
 }
 
 /** @param {string[]} words @returns {Launch | null} */

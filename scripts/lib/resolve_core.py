@@ -14,9 +14,11 @@ Python 3.10 or later.
 Same lookup, same variables, same messages as resolve-core.js: WORKFLOW_CORE_DIR,
 then WORKFLOW_CORE_CHECKOUT, then the installed plugin's install row for the
 adopter root as spelt, else, where the root is a checkout's top level, for its
-main checkout as git spells it, asking git only where the root has no row. A
-value the CLI never writes — a non-string ref or install path — fails in both,
-naming the pin, but its message text can differ.
+main checkout as git spells it, asking git only where the root has no row. The
+adopter root is `root`, else the top level of the checkout or linked worktree
+the cwd sits in, else the cwd. A value the CLI never writes — a non-string ref
+or install path — fails in both, naming the pin, but its message text can
+differ.
 """
 
 import json
@@ -83,19 +85,25 @@ def _read_git_roots(**options):
     return (os.path.dirname(common) if os.path.basename(common) == ".git" else top, top)
 
 
-def _adopter_root():
-    roots = _read_git_roots()
-    return roots[0] if roots else os.getcwd()
-
-
-def _read_main_checkout(root):
-    # #4117
-    env = {
+def _git_env_of_cwd():
+    return {
         name: value
         for name, value in os.environ.items()
         if name not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR")
     }
-    roots = _read_git_roots(cwd=root, env=env)
+
+
+def _adopter_root():
+    roots = _read_git_roots(env=_git_env_of_cwd())
+    if roots is None:
+        return os.getcwd()
+    _, top = roots
+    return top
+
+
+def _read_main_checkout(root):
+    # #4117
+    roots = _read_git_roots(cwd=root, env=_git_env_of_cwd())
     if roots is None:
         return root
     main, top = roots

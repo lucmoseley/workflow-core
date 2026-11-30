@@ -115,6 +115,7 @@ describe("a bare test run is judged", () => {
 		['npm run test "--queue"', 'npm run test "…"'],
 		['npm run "test"', 'npm run "…"'],
 		["timeout 600 npm run test", "timeout 600 npm run test"],
+		["npm run -s test", "npm run -s test"],
 	])("%s, handing the judge the segment as typed", (command, segment) => {
 		expect(run(command)).toEqual(REFUSED);
 		expect(calls).toEqual([{ sessionId: SID, cwd: CWD, command: segment }]);
@@ -168,7 +169,6 @@ describe("never judged", () => {
 		["npm run test:py", "another suite's script"],
 		["npm run test:watch", "the watcher"],
 		["npm run lint", "a script that is no suite"],
-		["npm run -s test", "a flag before the script"],
 		["npm test a.test.ts", "a file named with no --"],
 		["node scripts/run-vitest.js", "the runner launched directly"],
 		["echo npm run test", "a command merely naming it"],

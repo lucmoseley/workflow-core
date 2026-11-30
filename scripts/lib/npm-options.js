@@ -378,19 +378,30 @@ const isElsewhere = (option) =>
 	option === "--workspaces=true";
 
 /**
+ * @template {{value: string}} W
+ * @param {W[]} argv
+ * @returns {{ script: string, from: W } | undefined}
+ */
+function scriptOfNpmArgv(argv) {
+	const [verb, name] = parseNpmArgv(argv).operands;
+	if (verb === undefined) return;
+	const script = scriptOfNpmCommand(verb.value);
+	if (script) return { script, from: verb.from };
+	return isNpmRun(verb.value) && name
+		? { script: name.value, from: name.from }
+		: undefined;
+}
+
+/**
  * @param {string} line
  * @returns {string | undefined}
  */
 function scriptOfNpmLine(line) {
 	const [head, ...argv] = words(line);
 	if (head !== "npm") return;
-	const { options, operands } = parseNpmArgv(argv.map((value) => ({ value })));
-	const [verb, name] = operands;
-	if (verb === undefined || options.some(isElsewhere)) return;
-	return (
-		scriptOfNpmCommand(verb.value) ??
-		(isNpmRun(verb.value) ? name?.value : undefined)
-	);
+	const given = argv.map((value) => ({ value }));
+	if (parseNpmArgv(given).options.some(isElsewhere)) return;
+	return scriptOfNpmArgv(given)?.script;
 }
 
 // https://github.com/npm/cli/blob/v11.16.0/lib/utils/cmd-list.js
@@ -424,6 +435,7 @@ module.exports = {
 	isNpmRun,
 	npmCanon,
 	parseNpmArgv,
+	scriptOfNpmArgv,
 	scriptOfNpmCommand,
 	scriptOfNpmLine,
 	shorthandExact,

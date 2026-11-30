@@ -1,4 +1,5 @@
 // @vitest-environment node
+// full-sweep-only: #6064
 
 import fs from "node:fs";
 import path from "node:path";
