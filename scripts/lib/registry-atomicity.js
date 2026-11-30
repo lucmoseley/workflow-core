@@ -11,6 +11,7 @@ const {
 	statusRowCheckers,
 } = require("./registrations.js");
 const { CONFIG_PATH } = require("./workflow-core-config.js");
+const { caught } = require("./caught.js");
 const {
 	commitPathsArgs,
 	parseCommand,
@@ -567,10 +568,11 @@ function commitView({ dir, root, repo, landing, landsFrom, ctx }) {
 	};
 
 	/** @type {Set<string> | null | undefined} */
-	let rowed;
+	let statusRows;
 	const readStatusRows = () => {
-		if (rowed === undefined) rowed = readStatusRowsAt(willBody, root, log);
-		return rowed;
+		if (statusRows === undefined)
+			statusRows = readStatusRowsAt(willBody, root, log);
+		return statusRows;
 	};
 
 	return {
@@ -602,15 +604,20 @@ function commitView({ dir, root, repo, landing, landsFrom, ctx }) {
  */
 function readStatusRowsAt(willBody, root, log) {
 	const body = willBody(CONFIG_PATH);
-	const unread = `the ${CONFIG_PATH} this commit leaves in ${root} — every new checker was treated as run by a \`statusChecks\` row and the commit allowed unchecked`;
+	const unjudged =
+		"every new checker was treated as run by a `statusChecks` row and the commit allowed unchecked";
 	if (body === undefined) {
-		log(`could not read ${unread}`);
+		log(
+			`could not read the ${CONFIG_PATH} this commit leaves in ${root} — ${unjudged}`,
+		);
 		return null;
 	}
 	try {
 		return statusRowCheckers({ root, text: body, quiet: true });
-	} catch {
-		log(`could not parse ${unread}`);
+	} catch (e) {
+		log(
+			`could not read the statusChecks rows of the ${CONFIG_PATH} this commit leaves in ${root} (${caught(e).message}) — ${unjudged}`,
+		);
 		return null;
 	}
 }
@@ -795,9 +802,7 @@ function judgeChecker(file, view) {
 		});
 	let missing = "";
 	if (!wired)
-		missing += host
-			? `  - no caller: nothing in .husky/, .github/workflows/, ${regFile}, another scripts/ file or a \`statusChecks\` row in ${CONFIG_PATH} names it after this commit\n`
-			: `  - no caller: nothing in .husky/, .github/workflows/, ${regFile} or another scripts/ file names it after this commit\n`;
+		missing += `  - no caller: nothing in .husky/, .github/workflows/, ${host ? `${regFile}, another scripts/ file or a \`statusChecks\` row in ${CONFIG_PATH}` : `${regFile} or another scripts/ file`} names it after this commit\n`;
 	missing += siblingFault(view, file);
 	if (!missing) return "";
 	const allowEntry = host

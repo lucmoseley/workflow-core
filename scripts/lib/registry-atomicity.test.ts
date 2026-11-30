@@ -783,9 +783,42 @@ describe("a repo judged against its host registries (#1456)", () => {
 			expect(run(commit(landing)).denied).toBe(false);
 			expect(readFaultReasons()).toEqual([
 				expect.stringContaining(
-					"could not parse the .claude/workflow-core.json this commit leaves",
+					"could not read the statusChecks rows of the .claude/workflow-core.json this commit leaves",
 				),
 			]);
+		});
+
+		it("allows the commit where HEAD's copy of the config cannot be read, and records that it did", () => {
+			adopter();
+			add(".claude/workflow-core.json", config([]));
+			git(repo, "add", "--", ".claude/workflow-core.json");
+			git(repo, "commit", "-qm", "config");
+			fs.writeFileSync(
+				looseObject("HEAD:.claude/workflow-core.json"),
+				"not a git object",
+			);
+			add("scripts/check-new.js", "// new\n");
+			add("scripts/check-new.test.ts", "// covered\n");
+			expect(
+				run(commit("scripts/check-new.js scripts/check-new.test.ts")).denied,
+			).toBe(false);
+			expect(readFaultReasons()).toContain(
+				`could not read the .claude/workflow-core.json this commit leaves in ${repo} — every new checker was treated as run by a \`statusChecks\` row and the commit allowed unchecked`,
+			);
+		});
+
+		it.each([
+			["staged with the row, the worktree without", true],
+			["staged without the row, the worktree with", false],
+		])("reads the index's config on a bare commit: %s", (_, stagedRow) => {
+			adopter();
+			add("scripts/check-new.js", "// new\n");
+			add("scripts/check-new.test.ts", "// covered\n");
+			const row = config([["new", "scripts/check-new.js"]]);
+			add(".claude/workflow-core.json", stagedRow ? row : config([]));
+			git(repo, "add", "--", "scripts", ".claude/workflow-core.json");
+			edit(".claude/workflow-core.json", stagedRow ? config([]) : row);
+			expect(run('git commit -m "x"').denied).toBe(!stagedRow);
 		});
 	});
 
