@@ -1054,7 +1054,7 @@ describe("queue-run.js", () => {
 		});
 
 		describe("a gate off the short seat, on the ladder (#6040)", () => {
-			// measured, #6040
+			// measured, #6040: peaks 368-549 MB (the middle three fill in), runs 80-113 s under load
 			const peaks = [368, 549, 410, 455, 502];
 			const HealthPeak = Math.max(...peaks);
 			const slowRuns = peaks.map((peakTreeMb) => ({

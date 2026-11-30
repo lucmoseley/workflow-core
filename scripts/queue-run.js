@@ -520,7 +520,9 @@ function buildOtherWait(options, words) {
 	const charged = chargeMb === undefined ? options : { ...options, chargeMb };
 	const shape = otherRunShape(words);
 	const part = shape === "part";
-	const capped = cappedReads(shape === null ? null : readWholeRunPeak(options));
+	const capped = buildCappedReads(
+		shape === null ? null : readWholeRunPeak(options),
+	);
 	return {
 		queue: options,
 		join: part ? { ...charged, weight: NAMED_FILES_WEIGHT } : charged,
@@ -541,7 +543,7 @@ function buildOtherWait(options, words) {
 /**
  * @param {number | null} capMb
  */
-function cappedReads(capMb) {
+function buildCappedReads(capMb) {
 	/** @type {import("./lib/part-suite-peak.js").PartAdmission | undefined} */
 	let admission;
 	return {
@@ -693,7 +695,7 @@ function buildGateWait(options, words) {
 	const runs = readGateRuns(options, err);
 	const peak = runs === null ? null : measuredGatePeak(runs, holder);
 	const shortMb = peak?.short ? peak.peakMb : null;
-	const capped = cappedReads(
+	const capped = buildCappedReads(
 		runs === null ? null : wholeRunPeakMb(runs, holder.repo),
 	);
 	const unbounded = {
