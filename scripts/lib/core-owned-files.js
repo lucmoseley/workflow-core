@@ -33,11 +33,8 @@ const { seedCoreCost, COST_TABLE } = require("./core-context-cost.js");
 const { ledgerPath } = require("./dispatch-ledger.js");
 const { MARKERS_REL } = require("./marker-root.js");
 const { CORE_DOCS } = require("./core-docs.js");
-const {
-	CI_WORKFLOW,
-	renderCiWorkflow,
-	isCoreWorkflow,
-} = require("./adopter-ci.js");
+const { renderCiWorkflow } = require("./adopter-ci.js");
+const { CI_WORKFLOW, isCoreWorkflow } = require("./ci-workflow.js");
 const {
 	LANDER_NAMED_WORKFLOW,
 	LANDER_SUITE_WORKFLOW,

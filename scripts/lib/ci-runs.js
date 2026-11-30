@@ -1,8 +1,16 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const { CI_COMMANDS, isCoreWorkflow } = require("./adopter-ci.js");
 const { caught } = require("./caught.js");
-const { CONFIG_PATH, readConfig } = require("./workflow-core-config.js");
+const {
+	CI_COMMANDS,
+	CI_WORKFLOW,
+	isCoreWorkflow,
+} = require("./ci-workflow.js");
+const {
+	CI_TOOLS,
+	CONFIG_PATH,
+	readConfig,
+} = require("./workflow-core-config.js");
 const { writeFd } = require("./write-fd.js");
 
 /** @typedef {import("./workflow-core-config.js").CiTool} CiTool */
@@ -61,25 +69,32 @@ function readCiRuns(root) {
 			return `${call} ${expand(body, seen)}`;
 		});
 	const cfg = readConfig({ root, quiet: true });
-	// #6001
-	const coreCommands = CI_COMMANDS.map((c) => cfg.commands[c] ?? "").join("\n");
-	const tools = /** @type {CiTool[]} */ (Object.keys(CI_RUNS));
+	for (const f of cfg.faults)
+		if (f.key === "ciRuns") writeFd(2, `WARN ${CONFIG_PATH}: ${f.text}\n`);
+	const { commands } = cfg;
+	const coreCommands = [
+		...CI_COMMANDS.map((c) => commands[c]),
+		commands.full_test ?? commands.test,
+	].join("\n");
 	const runs = /** @type {Record<CiTool, string[]>} */ (
-		Object.fromEntries(tools.map((t) => [t, /** @type {string[]} */ ([])]))
+		Object.fromEntries(CI_TOOLS.map((t) => [t, /** @type {string[]} */ ([])]))
 	);
 	for (const f of files) {
-		const body = fs.readFileSync(path.join(dir, f), "utf8");
+		const rel = `.github/workflows/${f}`;
+		const body = fs.readFileSync(path.join(root, rel), "utf8");
+		const generated = rel === CI_WORKFLOW && isCoreWorkflow(body);
 		const text = expand(
 			[
 				...body.split("\n").filter((line) => !/^\s*#/.test(line)),
-				isCoreWorkflow(body) ? coreCommands : "",
+				generated ? coreCommands : "",
 			].join("\n"),
 			new Set(),
 		);
-		for (const tool of tools)
-			if (CI_RUNS[tool].test(text)) runs[tool].push(`.github/workflows/${f}`);
+		for (const tool of CI_TOOLS)
+			if (CI_RUNS[tool].test(text)) runs[tool].push(rel);
 	}
-	for (const tool of cfg.ciRuns ?? []) runs[tool].push(`${CONFIG_PATH} ciRuns`);
+	for (const tool of cfg.ciRuns ?? [])
+		runs[tool].push(`CI, through a script file ${CONFIG_PATH}'s ciRuns names`);
 	return runs;
 }
 

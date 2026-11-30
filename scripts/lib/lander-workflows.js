@@ -1,8 +1,5 @@
-const {
-	CORE_MARKER,
-	renderJobEnv,
-	renderSetupSteps,
-} = require("./adopter-ci.js");
+const { renderJobEnv, renderSetupSteps } = require("./adopter-ci.js");
+const { CORE_MARKER } = require("./ci-workflow.js");
 const {
 	ADOPTER_WORKFLOWS,
 	GROUP_STEP,

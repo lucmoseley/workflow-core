@@ -277,9 +277,12 @@ describe("formatters.js as a program — the pre-commit hook's reading (#1354)",
 			expect(stdout).toBe("lint:refuse\n");
 			expect(code).toBe(0);
 			expect(stderr).toMatch(
-				/is not on PATH and no workflow under \.github\/workflows\/ runs ruff check/,
+				/is not on PATH and nothing CI runs reaches ruff check/,
 			);
 			expect(stderr).toContain(`Install it: ${RUFF_INSTALL}`);
+			expect(stderr).toContain(
+				'declare "ciRuns": ["ruffCheck"] in .claude/workflow-core.json',
+			);
 		}
 	});
 

@@ -12,7 +12,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { CI_WORKFLOW } = require("./adopter-ci.js");
+const { CI_WORKFLOW } = require("./ci-workflow.js");
 const { gitOrNull } = require("./git.js");
 const { isCoreHost } = require("./plugin-state.js");
 const { readConfig, resolveKey } = require("./workflow-core-config.js");

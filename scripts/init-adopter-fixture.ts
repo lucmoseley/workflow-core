@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, expect, vi } from "vitest";
-import { CI_WORKFLOW } from "./lib/adopter-ci.js";
+import { CI_WORKFLOW } from "./lib/ci-workflow.js";
 import { skeletonPaths } from "./lib/core-owned-files.js";
 import { defineTemplate, mkDirOutsideRepo } from "./lib/git-fixture";
 import { adopt } from "./lib/init-adopter-core.js";

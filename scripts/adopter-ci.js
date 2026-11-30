@@ -2,7 +2,7 @@
 
 const { spawnSync } = require("node:child_process");
 const path = require("node:path");
-const { CI_COMMANDS } = require("./lib/adopter-ci.js");
+const { CI_COMMANDS } = require("./lib/ci-workflow.js");
 const { hostRoot } = require("./lib/host-root.js");
 const { readRunsAt } = require("./lib/local-tester.js");
 const {

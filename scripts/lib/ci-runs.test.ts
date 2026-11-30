@@ -94,6 +94,37 @@ describe("the generated CI workflow's commands count as what it runs (#6001)", (
 		]);
 	});
 
+	it("reads commands.test, which the generated workflow's suite step runs", () => {
+		const named = host(
+			generated,
+			{ "test:all": "vitest run && ruff check ." },
+			{ commands: { test: "npm run test:all" } },
+		);
+		expect(run(named, ["ruffCheck"]).stdout).toBe(
+			"ci:.github/workflows/workflow-core-ci.yml\n",
+		);
+	});
+
+	it("reads no declared command into another core-owned workflow, such as the lander's", () => {
+		const root = host(
+			{
+				"workflow-core-lander.yml":
+					"# CORE-OWNED. lander\n      - run: node lander-ci.js\n",
+			},
+			{},
+			{ commands: { check: "ruff check ." } },
+		);
+		expect(run(root, ["ruffCheck"]).stdout).toBe("ci:\n");
+	});
+
+	it("warns of a ciRuns entry naming no tool it knows, reading it as absent", () => {
+		const r = run(host(generated, {}, { ciRuns: ["ruff"] }), ["ruffCheck"]);
+		expect(r.stdout).toBe("ci:\n");
+		expect(r.stderr).toMatch(
+			/^WARN \.claude\/workflow-core\.json: "ciRuns" is not /,
+		);
+	});
+
 	it("reads no declared command into a workflow of the repo's own", () => {
 		const root = host(
 			{ "own.yml": "      - run: npm test\n" },
@@ -121,7 +152,10 @@ describe("the generated CI workflow's commands count as what it runs (#6001)", (
 			ciRuns: [...tools],
 		});
 		expect(ci(declared)).toEqual(
-			tools.map(() => "ci:.claude/workflow-core.json ciRuns"),
+			tools.map(
+				() =>
+					"ci:CI, through a script file .claude/workflow-core.json's ciRuns names",
+			),
 		);
 	});
 });

@@ -285,7 +285,7 @@ describe("the pre-commit ruff gate", () => {
 		const { code, output } = runGate(repo);
 		expect(code).toBe(2);
 		expect(output).toMatch(
-			/no workflow under \.github\/workflows\/ runs ruff check, so the ruff gate refused this commit/,
+			/nothing CI runs reaches ruff check, so the ruff gate refused this commit/,
 		);
 		expect(output).toContain(`Install it: ${RUFF_INSTALL}`);
 		expect(output).not.toMatch(/SKIPPED/);

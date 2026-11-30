@@ -339,7 +339,7 @@ function lintMissing() {
 	}
 	writeFd(
 		2,
-		`pre-commit: ${RUFF} is not on PATH and no workflow under .github/workflows/ runs ruff check, so the ruff gate refused this commit.\n` +
+		`pre-commit: ${RUFF} is not on PATH and nothing CI runs reaches ruff check, so the ruff gate refused this commit.\n` +
 			`  Install it: ${RUFF_INSTALL}\n` +
 			`  Or, ${ciRunsHint("ruffCheck")}.\n`,
 	);

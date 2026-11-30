@@ -235,6 +235,9 @@ describe("check-format-staged — a formatter that is not installed (#1354)", ()
 		const { code, output } = check(repo({ "pkg/a.py": PY_BAD }), noRuff);
 		expect(output).toMatch(/BROKEN: cannot run \/nonexistent\/ruff/);
 		expect(output).toContain(`install it: ${RUFF_INSTALL}`);
+		expect(output).toContain(
+			'declare "ciRuns": ["ruffFormat"] in .claude/workflow-core.json',
+		);
 		expect(code).toBe(2);
 	});
 
@@ -242,6 +245,9 @@ describe("check-format-staged — a formatter that is not installed (#1354)", ()
 		const { code, output } = check(repo({ "scripts/a.sh": SH_BAD }), noShfmt);
 		expect(output).toMatch(/BROKEN: @wasm-fmt\/shfmt is not installed/);
 		expect(output).toContain(`install it: ${SHFMT_INSTALL}`);
+		expect(output).toContain(
+			'declare "ciRuns": ["shfmt"] in .claude/workflow-core.json',
+		);
 		expect(code).toBe(2);
 	});
 
