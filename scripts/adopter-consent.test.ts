@@ -10,6 +10,13 @@ import {
 	isDeclined,
 	readPendingConsent,
 } from "./lib/adopter-consent.js";
+import {
+	committedRepoTemplate,
+	cutWorktree,
+	defineTemplate,
+} from "./lib/git-fixture";
+
+const repos = defineTemplate(committedRepoTemplate);
 
 let dir = "";
 
@@ -60,7 +67,7 @@ describe("status", () => {
 		decline(REPO, "v1.1.11");
 		const spy = spyWrites();
 		expect(cliMain(["status", REPO, "v1.1.11"])).toBe(0);
-		const [[fd, raw]] = spy.mock.calls;
+		const [[fd, raw]] = spy.mock.calls.filter(([f]) => f === 1 || f === 2);
 		spy.mockRestore();
 		expect(fd).toBe(1);
 		const printed = JSON.parse(String(raw));
@@ -83,5 +90,18 @@ describe("bad usage", () => {
 		const spy = spyWrites();
 		expect(cliMain(["decline", REPO])).toBe(2);
 		spy.mockRestore();
+	});
+});
+
+describe("a linked worktree", () => {
+	it("keys its accept on the owning checkout, where the reconciler reads it — beside the plain accept above, #6023", () => {
+		const main = fs.realpathSync(repos.instantiate(path.join(dir, "adopter")));
+		const tree = cutWorktree(main);
+		vi.stubEnv("CLAUDE_PROJECT_DIR", tree);
+		const spy = spyWrites();
+		expect(cliMain(["accept", tree, "v1.1.11"])).toBe(0);
+		spy.mockRestore();
+		expect(readPendingConsent(main, "v1.1.11")).not.toBeNull();
+		expect(readPendingConsent(tree, "v1.1.11")).toBeNull();
 	});
 });

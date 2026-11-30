@@ -7,6 +7,7 @@ const {
 	setPendingConsent,
 	isDeclined,
 	readPendingConsent,
+	owningCheckout,
 } = require("./lib/adopter-consent.js");
 
 const USAGE = "usage: adopter-consent.js <decline|accept|status> <repo> <tag>";
@@ -22,12 +23,13 @@ function main(argv) {
 	if (typeof parsed === "number") return parsed;
 	const {
 		command: cmd,
-		positionals: [repo, tag],
+		positionals: [given, tag],
 	} = parsed;
-	if (repo === undefined || tag === undefined)
+	if (given === undefined || tag === undefined)
 		throw new Error(
 			"parseOrCode's min: 2 let a missing <repo> or <tag> through",
 		);
+	const repo = owningCheckout(given);
 
 	if (cmd === "decline") {
 		const ok = decline(repo, tag);

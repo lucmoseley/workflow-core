@@ -4,6 +4,10 @@ const { writeFileAtomic } = require("./atomic-write.js");
 const { configDir: runningConfigDir } = require("./config-dir.js");
 const store = require("./arbiter-store.js");
 const { canHoldState } = require("./can-hold-state.js");
+const { orFallback } = require("./caught.js");
+const { compareVersions } = require("./compare-versions.js");
+const { hostRoot } = require("./host-root.js");
+const { isUnder } = require("./is-under.js");
 
 let baseMemo = { key: "", value: "" };
 
@@ -32,6 +36,21 @@ function base(configDir) {
 	}
 	baseMemo = { key: dirsKey, value };
 	return value;
+}
+
+/**
+ * @param {string} dir
+ * @returns {string}
+ */
+const owningCheckout = (dir) => hostRoot(path.resolve(dir), { env: {} });
+
+/**
+ * @param {string} tag
+ * @returns {number[]|null}
+ */
+function parseTag(tag) {
+	const m = /^v?(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/.exec(tag);
+	return m ? m.slice(1).map(Number) : null;
 }
 
 /** @param {string} s */
@@ -133,25 +152,60 @@ function readPendingConsent(repo, tag, { configDir } = {}) {
 }
 
 /**
- * @param {string} repo
+ * @param {any} record
+ * @param {string} root
  * @param {string} tag
- * @param {{configDir?: string}} [opts]
  * @returns {boolean}
  */
-function clearPendingConsent(repo, tag, { configDir } = {}) {
-	try {
-		fs.unlinkSync(pendingFile(repo, tag, configDir));
-		return true;
-	} catch {
+function isDischarged(record, root, tag) {
+	if (typeof record?.repo !== "string" || typeof record.tag !== "string")
 		return false;
+	const owned =
+		record.repo === root ||
+		(fs.existsSync(record.repo)
+			? owningCheckout(record.repo) === root
+			: isUnder(record.repo, [root]));
+	if (!owned) return false;
+	if (record.tag === tag) return true;
+	const landed = parseTag(tag);
+	const held = parseTag(record.tag);
+	return landed !== null && held !== null && compareVersions(held, landed) < 0;
+}
+
+/**
+ * @param {string} root
+ * @param {string} tag
+ * @param {{configDir?: string}} [opts]
+ * @returns {number}
+ */
+function clearDischargedConsents(root, tag, { configDir } = {}) {
+	const dir = base(configDir);
+	let names;
+	try {
+		names = fs.readdirSync(dir);
+	} catch {
+		return 0;
 	}
+	let cleared = 0;
+	for (const name of names) {
+		if (!name.endsWith(".pending.json")) continue;
+		const file = path.join(dir, name);
+		if (!isDischarged(readJSON(file), root, tag)) continue;
+		const removed = orFallback(() => {
+			fs.unlinkSync(file);
+			return true;
+		}, false);
+		if (removed) cleared++;
+	}
+	return cleared;
 }
 
 module.exports = {
 	base,
+	owningCheckout,
 	decline,
 	isDeclined,
 	setPendingConsent,
 	readPendingConsent,
-	clearPendingConsent,
+	clearDischargedConsents,
 };
