@@ -7,6 +7,7 @@ import path from "node:path";
 import {
 	afterAll,
 	afterEach,
+	beforeAll,
 	beforeEach,
 	describe,
 	expect,
@@ -61,21 +62,31 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
-let built: string | undefined;
-const coreTree = () => {
-	if (!built) {
-		built = fs.mkdtempSync(path.join(os.tmpdir(), "plugin-tree-core-"));
-		buildTree(CORE, path.join(built, "out"));
+const setWriteBit = (root: string, writable: boolean) => {
+	for (const rel of ["", ...fs.readdirSync(root, { recursive: true })]) {
+		const at = path.join(root, String(rel));
+		const stat = fs.lstatSync(at);
+		if (!stat.isSymbolicLink())
+			fs.chmodSync(at, writable ? stat.mode | 0o200 : stat.mode & ~0o222);
 	}
-	return path.join(built, "out");
 };
+let coreTreeDir: string;
+beforeAll(() => {
+	coreTreeDir = path.join(
+		fs.mkdtempSync(path.join(os.tmpdir(), "plugin-tree-core-")),
+		"out",
+	);
+	buildTree(CORE, coreTreeDir);
+	setWriteBit(coreTreeDir, false);
+});
 afterAll(() => {
-	if (built) fs.rmSync(built, { recursive: true, force: true });
+	setWriteBit(coreTreeDir, true);
+	fs.rmSync(path.dirname(coreTreeDir), { recursive: true, force: true });
 });
 
 describe("the tree rendered from the core", () => {
 	it("ships what runs, with no npm or test file and no TypeScript but what vitest or the engine loads", () => {
-		const out = coreTree();
+		const out = coreTreeDir;
 		const shipped = readFiles(out);
 
 		const notices = ".claude/skills/THIRD-PARTY-NOTICES.md";
@@ -175,7 +186,7 @@ describe("the tree rendered from the core", () => {
 	});
 
 	it("ships every agent definition and lists each in the manifest", () => {
-		const out = coreTree();
+		const out = coreTreeDir;
 		const agents = fs
 			.readdirSync(path.join(CORE, ".claude/agents"))
 			.filter((f) => f.endsWith(".md"))
@@ -191,7 +202,7 @@ describe("the tree rendered from the core", () => {
 	});
 
 	it("ships the architecture-scan wrapper beside the vendored skill, every step heading it names still there", () => {
-		const out = coreTree();
+		const out = coreTreeDir;
 		const read = (rel: string) =>
 			fs.readFileSync(
 				path.join(out, ".claude/skills", rel, "SKILL.md"),
@@ -212,7 +223,7 @@ describe("the tree rendered from the core", () => {
 	});
 
 	it("ships the mods' modules, and one contract composing their state under workflow-core (#3251)", () => {
-		const out = coreTree();
+		const out = coreTreeDir;
 		const shipped = readFiles(out);
 
 		expect(shipped).toEqual(expect.arrayContaining(SHIPPED_MOD_TS));
@@ -269,7 +280,7 @@ describe("the tree rendered from the core", () => {
 	});
 
 	it("ships the output style with its script paths untouched", () => {
-		const out = coreTree();
+		const out = coreTreeDir;
 		const shipped = fs.readFileSync(
 			path.join(out, ".claude/output-styles/core-voice.md"),
 			"utf8",
@@ -293,7 +304,7 @@ describe("the tree rendered from the core", () => {
 	];
 
 	it("ships the browser-ladder skill free of this machine's profile, addresses and config dirs", () => {
-		const out = coreTree();
+		const out = coreTreeDir;
 		const skill = path.join(out, ".claude/skills/browser-ladder");
 		expect(fs.existsSync(path.join(skill, "SKILL.md"))).toBe(true);
 		for (const rel of readFiles(skill)) {
@@ -425,7 +436,7 @@ describe("the core-only class (#440)", () => {
 	];
 
 	it("ships nothing that names a left-behind script, bar the pairs excused", () => {
-		const found = readLeftBehindReferences(CORE, coreTree());
+		const found = readLeftBehindReferences(CORE, coreTreeDir);
 		const pair = (ref: string) => ref.replace(/:\d+ -> /, " -> ");
 		expect(found.filter((ref) => !namedNotRun.includes(pair(ref)))).toEqual([]);
 		expect(
@@ -437,7 +448,7 @@ describe("the core-only class (#440)", () => {
 		const adopter = path.join(tmp, "adopter");
 		fs.mkdirSync(adopter);
 		const run = runInProcess(
-			path.join(coreTree(), "scripts", "report-release-due.js"),
+			path.join(coreTreeDir, "scripts", "report-release-due.js"),
 			[],
 			{ env: { ...process.env, WFC_REPO_ROOT: adopter } },
 		);
@@ -453,7 +464,7 @@ describe("the core-only class (#440)", () => {
 			[
 				"-e",
 				"process.stdout.write(JSON.stringify(require(process.argv[1]).readShipped(process.argv[2])))",
-				path.join(coreTree(), "scripts", "lib", "shipped-tickets.js"),
+				path.join(coreTreeDir, "scripts", "lib", "shipped-tickets.js"),
 				adopter,
 			],
 			{ encoding: "utf8" },
@@ -505,7 +516,7 @@ describe("the core-only class (#440)", () => {
 	});
 
 	it("ships left-behind.js, whose isLeftBehind agrees with the build on every script (#6010)", () => {
-		const shipped = new Set(readFiles(coreTree()));
+		const shipped = new Set(readFiles(coreTreeDir));
 		const judged = readFiles(path.join(CORE, "scripts"))
 			.map((f) => `scripts/${f.split(path.sep).join("/")}`)
 			.filter((rel) => !isBuildFiltered(rel));
@@ -523,11 +534,11 @@ describe("the core-only class (#440)", () => {
 				const { resolveCore } = require(process.argv[1]);
 				const { isLeftBehind } = require(path.join(resolveCore(), "scripts/lib/left-behind.js"));
 				process.stdout.write(JSON.stringify(["scripts/measure-turn-band.js", "scripts/release-plugin.js"].map(isLeftBehind)));`,
-				path.join(coreTree(), "scripts/lib/resolve-core.js"),
+				path.join(coreTreeDir, "scripts/lib/resolve-core.js"),
 			],
 			{
 				encoding: "utf8",
-				env: { ...process.env, WORKFLOW_CORE_DIR: coreTree() },
+				env: { ...process.env, WORKFLOW_CORE_DIR: coreTreeDir },
 			},
 		);
 		expect(run.stderr).toBe("");
