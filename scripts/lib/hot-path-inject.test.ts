@@ -9,12 +9,10 @@ import {
 	runEventCores,
 	splitCheckout,
 } from "./guard-core-testkit";
+import { hostAdapters } from "./guard-host-ports.js";
+import { decide } from "./hot-path-inject.js";
 import { kitContext, sharedReaders } from "./kit-context.js";
 import { readRuleText } from "./rule-text.js";
-
-const { decide } = require("./hot-path-inject.js") as {
-	decide: (file: string, ctx: unknown) => unknown;
-};
 
 let root: string;
 
@@ -113,6 +111,8 @@ describe("once the rule is told", () => {
 		});
 		const ctx = {
 			...kitContext({ root, payload, log }, sharedReaders(root, log)),
+			...hostAdapters(root, log),
+			session: "",
 			tree: unread,
 			isFile: unread,
 		};
