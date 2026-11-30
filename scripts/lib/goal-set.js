@@ -41,10 +41,11 @@ function openDescendants(issues, target, ownRepo) {
  * @typedef {{members: import("./refill-goal.js").GoalMember[], ranked: number[], notice: string|null} | {refusal: string}} ResolvedGoal
  */
 
+/** @typedef {{number: number, title: string, parent?: string|null}} GoalIssue */
+
 /**
- * @template {{number: number, title: string, parent?: string|null}} I
  * @param {ReturnType<typeof import("./refill-goal.js").parseGoalForm>} ask
- * @param {I[]} issues
+ * @param {GoalIssue[]} issues
  * @param {import("./blocker-graph.js").Graph} graph
  * @param {(ref: import("./refill-goal.js").AskedRef, ownRepo: string|null) => string|null|undefined} repoOf
  * @returns {ResolvedGoal|null}
@@ -70,7 +71,7 @@ function resolveGoal(ask, issues, graph, repoOf) {
 	const refuse = (ref) => ({
 		refusal: `--goal names ${refLabel(ref, ownRepo)}, another repo's: run it there`,
 	});
-	/** @param {I} i */
+	/** @param {GoalIssue} i */
 	const memberOf = (i) => ({
 		repo: ownRepo,
 		number: i.number,

@@ -346,7 +346,7 @@ const ANSWERS = {
 
 /** @param {Picks} [picks] */
 function fakeIO(picks = {}) {
-	/** @type {<P extends keyof typeof ANSWERS>(port: P) => any} */
+	/** @type {(port: keyof typeof ANSWERS) => any} */
 	const answer = (port) => {
 		const named = /** @type {Record<string, unknown>} */ (ANSWERS[port]);
 		return named[/** @type {string} */ (picks[port] ?? Object.keys(named)[0])];

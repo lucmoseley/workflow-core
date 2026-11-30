@@ -34,7 +34,7 @@ function readCommitSha(read, rev) {
 /**
  * @param {string} prompt
  * @param {Ctx} ctx
- * @returns {Decision}
+ * @returns {Decision | null}
  */
 function decide(prompt, ctx) {
 	if (GIT_OFF.test(ctx.env.CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS ?? ""))
@@ -50,7 +50,7 @@ function decide(prompt, ctx) {
 /**
  * @param {string} prompt
  * @param {Ctx} ctx
- * @returns {Decision}
+ * @returns {Decision | null}
  */
 function judge(prompt, ctx) {
 	const tree = ctx.tree();

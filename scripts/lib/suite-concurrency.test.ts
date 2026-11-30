@@ -30,18 +30,18 @@ type Gate =
 			busy?: number;
 	  }
 	| { limb: "windows"; mb: number; pagesIn?: number };
-type Verdict = {
+interface Verdict {
 	deny?: string;
 	gate?: Gate;
 	injectRules?: string[];
 	skip?: string[];
 	prelude?: string;
 	latchAfter?: string;
-} | null;
+}
 type Plain = { plain: boolean } | { fault: string };
 
 const { decide } = require("./suite-concurrency.js") as {
-	decide: (command: string, ctx: object) => Verdict;
+	decide: (command: string, ctx: object) => Verdict | null;
 };
 const { EARLYOOM_FLOOR_MB, rungMb, suiteRungMb } =
 	require("./suite-ladder.js") as {
@@ -136,7 +136,7 @@ interface Over {
 	noteAdmission?: (admission: PartAdmission) => void;
 }
 
-function harness(over: Over = {}) {
+function harness(over: Over) {
 	return fakeKitContext({
 		cwd: "/repo",
 		moduleOn: (m: string) => (over.modules ?? []).includes(m),
@@ -183,14 +183,14 @@ function harness(over: Over = {}) {
 	});
 }
 
-const textOf = (v: Verdict) => v?.deny ?? v?.prelude ?? "";
+const textOf = (v: Verdict | null) => v?.deny ?? v?.prelude ?? "";
 
-const outcome = (v: Verdict) => {
+const outcome = (v: Verdict | null) => {
 	if (v && "deny" in v) return "deny";
 	return v?.prelude ? "warn" : "allow";
 };
 
-const handed = (v: Verdict) =>
+const handed = (v: Verdict | null) =>
 	(v?.injectRules ?? []).filter((id) => !(v?.skip ?? []).includes(id));
 
 const readRecords = () => logs.join("\n");
@@ -252,7 +252,7 @@ const expectFixFirst = (command: string, reason: string) => {
 	expect(command.replace(" --queue", ""), first).toContain(launch?.[1]);
 };
 
-const fixChecked = (v: Verdict, command: string) => {
+const fixChecked = (v: Verdict | null, command: string) => {
 	if (v?.deny !== undefined) expectFixFirst(command, v.deny);
 	return outcome(v);
 };
@@ -271,7 +271,7 @@ const readDenyReason = (
 	return v?.deny as string;
 };
 
-const warning = (command: string, mb: number, suites = 0, watchers = 0) => {
+const warning = (command: string, mb: number, suites: number, watchers = 0) => {
 	const v = gated(command, mb, suites, watchers).verdict;
 	expect(v).not.toHaveProperty("deny");
 	expect(v?.prelude).toBeTruthy();

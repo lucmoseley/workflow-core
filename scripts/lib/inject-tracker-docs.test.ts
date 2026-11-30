@@ -58,8 +58,8 @@ const FAKE_PORTS: Omit<Ports, "env"> = {
 
 const runRaw = (
 	payload: object | string,
-	env: Record<string, string> = {},
-	{ env: portEnv = {}, ...ports }: Partial<Ports> = {},
+	env: Record<string, string>,
+	{ env: portEnv = {}, ...ports }: Partial<Ports>,
 ): string =>
 	injectTrackerDocs(
 		typeof payload === "string" ? payload : JSON.stringify(payload),

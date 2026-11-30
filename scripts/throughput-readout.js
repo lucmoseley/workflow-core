@@ -22,6 +22,7 @@ const {
 	readJobRecordAt,
 } = require("./lib/job-paths.js");
 const { caught } = require("./lib/caught.js");
+const { asObject } = require("./lib/json-shape.js");
 const { parseJsonl, readJsonl } = require("./lib/jsonl.js");
 const { pythonBin } = require("./lib/python-bin.js");
 const { queueExitLogPath } = require("./lib/queue-exit-log.js");
@@ -244,11 +245,12 @@ function readJobs(seats, since) {
  */
 function readJobRow(seat, id) {
 	const r = readJobRecordAt(jobDirPath(seat, id));
-	if (r.state !== "read" || !r.data) return null;
-	const st = Date.parse(r.data.createdAt);
-	const en = Date.parse(r.data.firstTerminalAt ?? r.data.updatedAt);
+	const data = r.state === "read" ? asObject(r.data) : null;
+	if (!data) return null;
+	const st = Date.parse(String(data.createdAt));
+	const en = Date.parse(String(data.firstTerminalAt ?? data.updatedAt));
 	if (Number.isNaN(st) || Number.isNaN(en)) return null;
-	const { template } = r.data;
+	const { template } = data;
 	return {
 		id,
 		template: typeof template === "string" ? template : null,

@@ -2,6 +2,7 @@
 
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
+const { asObject } = require("./lib/json-shape.js");
 const os = require("node:os");
 const path = require("node:path");
 const { parseArgs } = require("node:util");
@@ -52,7 +53,9 @@ function recordResult() {
 	);
 	if (r.status !== 0)
 		throw new Error(`the judge mode exited ${r.status}: ${r.stderr}`);
-	const { credential_expires_at: _expiry, ...row } = JSON.parse(r.stdout);
+	const reply = asObject(JSON.parse(r.stdout));
+	if (reply === null) throw new Error("the judge mode printed no JSON object");
+	const { credential_expires_at: _expiry, ...row } = reply;
 	return { ...row, ...SYNTHETIC };
 }
 

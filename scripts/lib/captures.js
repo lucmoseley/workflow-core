@@ -4,6 +4,7 @@ const nodePath = require("node:path");
 
 const { ghApiSlurp } = require("./gh");
 const { hostRoot } = require("./host-root.js");
+const { asObject, objectsIn, stringOrUndefined } = require("./json-shape.js");
 
 const MARKER = "**Captured fact:**";
 
@@ -31,7 +32,32 @@ const STALE_CAPTURE_DAYS = 7;
  *   ageDays: number,
  *   drained: boolean,
  * }} Capture
+ * @typedef {Pick<Capture, "id" | "issue" | "url" | "createdAt">} StoredCapture
+ * @typedef {{
+ *   scannedAt: string,
+ *   undrained: StoredCapture[] | undefined,
+ *   ageHours: number,
+ *   stale: boolean,
+ * }} StoredState
  */
+
+/**
+ * @param {Record<string, unknown>} o
+ * @returns {GhComment[]}
+ */
+function parseGhComment(o) {
+	if (typeof o.id !== "number") return [];
+	return [
+		{
+			id: o.id,
+			issue_url: stringOrUndefined(o.issue_url),
+			html_url: stringOrUndefined(o.html_url),
+			body: stringOrUndefined(o.body),
+			created_at: stringOrUndefined(o.created_at),
+			reactions: asObject(o.reactions) ?? undefined,
+		},
+	];
+}
 
 /** @param {GhComment} c */
 const issueNumberOf = (c) =>
@@ -58,13 +84,15 @@ const isDrained = (/** @type {Pick<GhComment, "reactions">} */ c) =>
 
 /** @returns {Capture[]} */
 function fetchCaptures() {
-	const comments = ghApiSlurp([
-		"repos/{owner}/{repo}/issues/comments",
-		"-X",
-		"GET",
-		"-f",
-		"per_page=100",
-	]);
+	const comments = objectsIn(
+		ghApiSlurp([
+			"repos/{owner}/{repo}/issues/comments",
+			"-X",
+			"GET",
+			"-f",
+			"per_page=100",
+		]),
+	).flatMap(parseGhComment);
 
 	const now = Date.now();
 
@@ -72,9 +100,10 @@ function fetchCaptures() {
 	for (const c of comments) {
 		const fact = parseCaptureBody(c.body);
 		if (fact === null) continue;
-		const createdAt = Number.isFinite(Date.parse(c.created_at))
-			? c.created_at
-			: new Date(0).toISOString();
+		const createdAt =
+			c.created_at !== undefined && Number.isFinite(Date.parse(c.created_at))
+				? c.created_at
+				: new Date(0).toISOString();
 		out.push({
 			id: c.id,
 			issue: issueNumberOf(c),
@@ -99,25 +128,52 @@ const STATE_STALE_HOURS = 24;
 // guess, #5529
 const REFRESH_MIN_AGE_HOURS = 1;
 
+/**
+ * @param {unknown} v
+ * @returns {v is StoredCapture}
+ */
+function isStoredCapture(v) {
+	const o = asObject(v);
+	return (
+		o !== null &&
+		typeof o.id === "number" &&
+		typeof o.issue === "number" &&
+		(o.url === undefined || typeof o.url === "string") &&
+		typeof o.createdAt === "string"
+	);
+}
+
+/** @returns {StoredState | null} */
 function readState() {
-	let parsed;
+	/** @type {unknown} */
+	let raw;
 	try {
-		parsed = JSON.parse(fs.readFileSync(STATE_FILE(), "utf8"));
+		raw = JSON.parse(fs.readFileSync(STATE_FILE(), "utf8"));
 	} catch {
 		return null;
 	}
-	const scannedAt = Date.parse(parsed?.scannedAt);
+	const parsed = asObject(raw);
+	if (parsed === null) return null;
+	const scannedAtText = parsed.scannedAt;
+	if (typeof scannedAtText !== "string") return null;
+	const scannedAt = Date.parse(scannedAtText);
 	if (!Number.isFinite(scannedAt)) return null;
-	parsed.ageHours = (Date.now() - scannedAt) / 36e5;
-	parsed.stale = parsed.ageHours > STATE_STALE_HOURS;
-	return parsed;
+	const ageHours = (Date.now() - scannedAt) / 36e5;
+	return {
+		scannedAt: scannedAtText,
+		undrained: Array.isArray(parsed.undrained)
+			? parsed.undrained.filter(isStoredCapture)
+			: undefined,
+		ageHours,
+		stale: ageHours > STATE_STALE_HOURS,
+	};
 }
 
 /**
  * @param {Capture[]} captures
- * @param {number} [now]
+ * @param {number} now
  */
-function writeState(captures, now = Date.now()) {
+function writeState(captures, now) {
 	const undrained = captures.filter((c) => !c.drained);
 	try {
 		fs.writeFileSync(

@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
+const { asObject } = require("./json-shape.js");
 const { readRunReach } = require("./code-edges.js");
 
 const MANIFEST = "scripts/lib/helper-surface.json";
@@ -10,13 +11,13 @@ const MANIFEST = "scripts/lib/helper-surface.json";
  * @returns {Map<string, string>}
  */
 function readSurfaceRoots(manifest) {
-	const { entryPoints, commands } = JSON.parse(
-		fs.readFileSync(manifest, "utf8"),
-	);
+	const surface = asObject(JSON.parse(fs.readFileSync(manifest, "utf8")));
+	if (!surface) throw new Error(`${manifest} is not a JSON object`);
 	const roots = new Map();
-	for (const rel of Object.keys(entryPoints ?? {}))
+	for (const rel of Object.keys(asObject(surface.entryPoints) ?? {}))
 		roots.set(rel, "entry point");
-	for (const rel of Object.keys(commands ?? {})) roots.set(rel, "command");
+	for (const rel of Object.keys(asObject(surface.commands) ?? {}))
+		roots.set(rel, "command");
 	return roots;
 }
 

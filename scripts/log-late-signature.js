@@ -14,6 +14,7 @@ const {
 } = require("./lib/fault-signature.js");
 const { SIGNATURE_LABEL } = require("./lib/signature-label.js");
 const { gh, ghJson, parseErrLine } = require("./lib/gh.js");
+const { asObject } = require("./lib/json-shape.js");
 const { hostRoot, worktreeRoot } = require("./lib/host-root.js");
 const { parseQualifiedRef } = require("./lib/issue-ref.js");
 const { writeFd } = require("./lib/write-fd.js");
@@ -31,15 +32,17 @@ function refuse(msg, code = 2) {
 function readBody({ repo, number }) {
 	try {
 		return String(
-			ghJson([
-				"issue",
-				"view",
-				String(number),
-				"--repo",
-				repo,
-				"--json",
-				"body",
-			]).body ?? "",
+			asObject(
+				ghJson([
+					"issue",
+					"view",
+					String(number),
+					"--repo",
+					repo,
+					"--json",
+					"body",
+				]),
+			)?.body ?? "",
 		);
 	} catch (e) {
 		return refuse(`${repo}#${number} unread: ${parseErrLine(e)}`, 1);

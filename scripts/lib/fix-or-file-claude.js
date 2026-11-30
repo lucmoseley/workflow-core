@@ -1,4 +1,5 @@
 // #5833
+const { asObject } = require("./json-shape.js");
 
 /** @typedef {{type: string, instructions: string, criteria: {true: string, false: string}}} Question */
 
@@ -43,7 +44,7 @@ const claudePrompt = (question, message) =>
  * @returns {{p: number, costUsd: number}}
  */
 function parseClaudeVerdict(stdout) {
-	const out = JSON.parse(stdout);
+	const out = asObject(JSON.parse(stdout));
 	if (out?.is_error) throw new Error(`claude -p failed: ${String(out.result)}`);
 	// measured, #5833: Haiku sometimes reasons first and ends on the number
 	const last = (

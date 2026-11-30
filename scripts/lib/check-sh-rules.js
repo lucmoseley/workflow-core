@@ -9,7 +9,7 @@ function npmScript(words) {
 /**
  * @param {string} command
  * @param {import("./kit-context.js").KitContext} ctx
- * @returns {import("./guard-entry.js").Decision}
+ * @returns {import("./guard-entry.js").Decision | null}
  */
 function decide(command, ctx) {
 	let subject = false;

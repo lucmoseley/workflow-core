@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { compareVersions, parseTag } = require("./compare-versions.js");
 const { execGit } = require("./git.js");
+const { asObject } = require("./json-shape.js");
 const { CONFIG_PATH } = require("./workflow-core-config.js");
 
 /**
@@ -10,8 +11,8 @@ const { CONFIG_PATH } = require("./workflow-core-config.js");
  */
 function parseWalkedTo(text) {
 	try {
-		const doc = JSON.parse(text);
-		return typeof doc.walkedTo === "string" ? doc.walkedTo : null;
+		const walkedTo = asObject(JSON.parse(text))?.walkedTo;
+		return typeof walkedTo === "string" ? walkedTo : null;
 	} catch {
 		return null;
 	}

@@ -70,7 +70,7 @@ const buildRow = (min: number, event: QueueEvent, sha: string, ref = REF) => ({
 	sha,
 });
 
-const buildAlphaBatch = (over: Record<string, unknown> = {}) => ({
+const buildAlphaBatch = (over: Record<string, unknown>) => ({
 	slot: 0,
 	members: [{ name: "alpha", sha: member, pushedAt: 1 }],
 	deferred: [],
@@ -82,7 +82,7 @@ const buildAlphaBatch = (over: Record<string, unknown> = {}) => ({
 	...over,
 });
 
-const buildBatch = (over: Record<string, unknown> = {}) => ({
+const buildBatch = (over: Record<string, unknown>) => ({
 	line: [buildAlphaBatch(over)],
 	search: null,
 	depth: 2,
@@ -107,7 +107,7 @@ const write = (name: string, v: object | string | undefined) => {
 		);
 };
 
-function lines(f: Fixture = {}) {
+function lines(f: Fixture) {
 	write(".queue-lander-batch.json", f.batch);
 	write(".queue-lander-drops.json", f.drops);
 	if (f.green)

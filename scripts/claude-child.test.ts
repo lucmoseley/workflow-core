@@ -60,7 +60,7 @@ afterEach(() => {
 	fs.rmSync(dir, { recursive: true, force: true });
 });
 
-const buildRunEnv = (extra: Record<string, string> = {}) => ({
+const buildRunEnv = (extra: Record<string, string>) => ({
 	...process.env,
 	CLAUDE_CONFIG_DIR: seat,
 	CLAUDE_PROJECT_DIR: dir,

@@ -30,7 +30,7 @@ afterEach(() => {
 	fs.rmSync(dir, { recursive: true, force: true });
 });
 
-const toolUse = (id: string, name: string, input: unknown = {}) =>
+const toolUse = (id: string, name: string, input: unknown) =>
 	JSON.stringify({
 		type: "assistant",
 		message: { content: [{ type: "tool_use", id, name, input }] },

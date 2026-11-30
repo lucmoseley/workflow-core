@@ -196,6 +196,16 @@ describe("config: an arm's config dir", () => {
 		expect(r.err).toContain("--override takes");
 		expect(fs.existsSync(to)).toBe(false);
 	});
+
+	it("refuses without HOME, naming it, and writes nothing", () => {
+		const { seat } = liveLayer();
+		const to = path.join(tmp, "arm-a");
+		const { HOME: _home, ...env } = process.env;
+		const r = run(["config", "--from", seat, "--to", to], env);
+		expect(r.code).toBe(1);
+		expect(r.err).toContain("HOME is not set");
+		expect(fs.existsSync(to)).toBe(false);
+	});
 });
 
 describe("task: one run's sandbox", () => {

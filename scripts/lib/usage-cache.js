@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
+const { asObject, stringOrNull } = require("./json-shape.js");
 
 /**
  * @typedef {{ kind: string | null, percent: number | null, severity: string | null, resetsAt: string | null, model: string | null }} LimitBar
@@ -12,6 +13,7 @@ const { caught } = require("./caught.js");
 
 /** @param {string} configDir @returns {UsageCache} */
 function readUsageCache(configDir) {
+	/** @type {unknown} */
 	let parsed;
 	try {
 		parsed = JSON.parse(
@@ -20,22 +22,28 @@ function readUsageCache(configDir) {
 	} catch (e) {
 		return { state: caught(e).code === "ENOENT" ? "missing" : "unreadable" };
 	}
-	const cache = parsed?.cachedUsageUtilization;
-	if (!cache || typeof cache !== "object") return { state: "unreadable" };
-	const limits = cache.utilization?.limits;
-	const str = (/** @type {unknown} */ v) => (typeof v === "string" ? v : null);
+	const cache = asObject(asObject(parsed)?.cachedUsageUtilization);
+	if (!cache) return { state: "unreadable" };
+	const limits = asObject(cache.utilization)?.limits;
 	const num = (/** @type {unknown} */ v) => (typeof v === "number" ? v : null);
 	return {
 		state: "ok",
 		fetchedAtMs: num(cache.fetchedAtMs),
-		accountUuid: str(cache.accountUuid),
-		bars: (Array.isArray(limits) ? limits : []).map((l) => ({
-			kind: str(l?.kind),
-			percent: num(l?.percent),
-			severity: str(l?.severity),
-			resetsAt: str(l?.resets_at),
-			model: str(l?.scope?.model?.display_name),
-		})),
+		accountUuid: stringOrNull(cache.accountUuid),
+		bars: (Array.isArray(limits) ? limits : []).map(
+			(/** @type {unknown} */ l) => {
+				const bar = asObject(l);
+				return {
+					kind: stringOrNull(bar?.kind),
+					percent: num(bar?.percent),
+					severity: stringOrNull(bar?.severity),
+					resetsAt: stringOrNull(bar?.resets_at),
+					model: stringOrNull(
+						asObject(asObject(bar?.scope)?.model)?.display_name,
+					),
+				};
+			},
+		),
 	};
 }
 

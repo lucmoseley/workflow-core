@@ -2,6 +2,7 @@ const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { asObject } = require("./json-shape.js");
 
 const INJECTOR_SCRIPT = "inject-tracker-docs.js";
 
@@ -12,8 +13,13 @@ const INJECTOR_ENTRY =
 
 /** @returns {number} */
 function injectorTimeoutMs() {
-	const { flattenHooks, pluginHooksFile } = require("./core-hooks.js");
-	const { hooks = {} } = JSON.parse(fs.readFileSync(pluginHooksFile(), "utf8"));
+	const {
+		flattenHooks,
+		pluginHooksFile,
+		readHooksAt,
+	} = require("./core-hooks.js");
+	const file = pluginHooksFile();
+	const hooks = readHooksAt(path.dirname(file), path.basename(file));
 	const seconds = flattenHooks(hooks)
 		.filter((h) => h.command?.includes(INJECTOR_SCRIPT))
 		.map((h) => h.timeout ?? 0);
@@ -79,7 +85,9 @@ function render(root, env, command, timeout) {
 			error: r.error ? String(r.error) : `exit ${r.status}`,
 		};
 	try {
-		const context = JSON.parse(r.stdout).hookSpecificOutput?.additionalContext;
+		const context = asObject(
+			asObject(JSON.parse(r.stdout))?.hookSpecificOutput,
+		)?.additionalContext;
 		if (typeof context !== "string")
 			return { command, chars: null, error: "no additionalContext" };
 		return { command, chars: context.length };

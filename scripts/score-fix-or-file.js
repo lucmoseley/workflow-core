@@ -3,6 +3,7 @@
 
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
+const { asObject } = require("./lib/json-shape.js");
 const os = require("node:os");
 const path = require("node:path");
 const { parseArgs } = require("node:util");
@@ -55,14 +56,23 @@ const ROUTES = ["jev", "claude"];
  */
 function readQuestion(file) {
 	if (!file) return advisory.LEAVES_QUESTION;
-	const q = JSON.parse(fs.readFileSync(file, "utf8"));
+	const q = asObject(JSON.parse(fs.readFileSync(file, "utf8")));
+	const criteria = asObject(q?.criteria);
+	const instructions = q?.instructions;
+	const yes = criteria?.true;
+	const no = criteria?.false;
 	if (
-		typeof q?.instructions !== "string" ||
-		typeof q?.criteria?.true !== "string" ||
-		typeof q?.criteria?.false !== "string"
+		typeof instructions !== "string" ||
+		typeof yes !== "string" ||
+		typeof no !== "string"
 	)
 		throw new Error(`${file}: no instructions with true and false criteria`);
-	return { ...q, type: "boolean" };
+	return {
+		...q,
+		instructions,
+		criteria: { ...criteria, true: yes, false: no },
+		type: "boolean",
+	};
 }
 
 /**
@@ -213,7 +223,7 @@ async function main() {
 module.exports = { main };
 
 if (require.main === module)
-	main().catch((e) => {
+	main().catch((/** @type {unknown} */ e) => {
 		process.stderr.write(`${e instanceof Error ? e.message : String(e)}\n`);
 		process.exitCode = 1;
 	});

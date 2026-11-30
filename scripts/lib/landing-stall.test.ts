@@ -54,7 +54,7 @@ const buildGauge = (since: number | null) => ({
 });
 
 const reading = (
-	over: Partial<Reading> & { since?: number | null } = {},
+	over: Partial<Reading> & { since?: number | null },
 ): Reading => {
 	const { since = stale(6 * 60), ...rest } = over;
 	return {
@@ -71,7 +71,7 @@ const reading = (
 	};
 };
 
-const found = (over: Parameters<typeof reading>[0] = {}) =>
+const found = (over: Parameters<typeof reading>[0]) =>
 	stallFindings(reading(over));
 
 const tags = (over: Parameters<typeof reading>[0]) =>
@@ -368,7 +368,7 @@ describe("stallFindings", () => {
 
 describe("the lander's identity and hang (#5606)", () => {
 	const ago = (ms: number) => new Date(NOW - ms).toISOString();
-	const buildOwnBeat = (over: object = {}, at = ago(STALE_MS + MIN)) => ({
+	const buildOwnBeat = (over: object, at = ago(STALE_MS + MIN)) => ({
 		pid: process.pid,
 		procStart: readProcStartOf(process.pid),
 		bootId: readCurrentBootId(),

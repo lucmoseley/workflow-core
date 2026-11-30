@@ -16,6 +16,7 @@ function buildActionsApi(env) {
 	 * @param {string} path
 	 * @param {RequestInit} init
 	 * @param {number} tries
+	 * @returns {Promise<unknown>}
 	 */
 	const call = async (path, init, tries) => {
 		let last;
@@ -44,4 +45,12 @@ function buildActionsApi(env) {
 	};
 }
 
-module.exports = { buildActionsApi };
+const ACTIONS_VARS = ["GITHUB_API_URL", "GITHUB_REPOSITORY", "GH_TOKEN"];
+
+/**
+ * @param {NodeJS.ProcessEnv} env
+ * @returns {string[]}
+ */
+const missingActionsVars = (env) => ACTIONS_VARS.filter((name) => !env[name]);
+
+module.exports = { buildActionsApi, missingActionsVars };

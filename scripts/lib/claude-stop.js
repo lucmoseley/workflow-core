@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const { configDirs } = require("./arbiter-store");
 const { caught } = require("./caught.js");
+const { asObject } = require("./json-shape.js");
 const headless = require("./headless-runs.js");
 const { jobDirPath, readJobRecordAt, shortJobId } = require("./job-paths.js");
 const { buildSeatEnv, runClaude } = require("./seat-claude.js");
@@ -28,7 +29,7 @@ function readOwnJob(
 ) {
 	for (const seat of seats) {
 		const r = readJobRecordAt(jobDirPath(seat, jobId));
-		const job = r.state === "read" ? r.data : null;
+		const job = r.state === "read" ? asObject(r.data) : null;
 		if (job?.sessionId === sessionId) return { seat, job };
 	}
 	return null;
@@ -47,7 +48,7 @@ function readSeatsFor(jobId, sessionId) {
 	for (const seat of configDirs()) {
 		if (!fs.existsSync(seat)) continue;
 		const r = readJobRecordAt(jobDirPath(seat, jobId));
-		const owner = r.state === "read" ? r.data?.sessionId : undefined;
+		const owner = r.state === "read" ? asObject(r.data)?.sessionId : undefined;
 		if (owner === sessionId) named.push(seat);
 		else if (typeof owner !== "string" || !owner) unknown.push(seat);
 	}

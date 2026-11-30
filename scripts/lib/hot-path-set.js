@@ -3,6 +3,7 @@ const { dataOrThrow } = require("./file-read.js");
 const { relativeUnder } = require("./is-under.js");
 const { requiredGroup } = require("./regex-group.js");
 const { isRepoPathList } = require("./repo-path.js");
+const { asObject } = require("./json-shape.js");
 
 /**
  * @typedef {Pick<import("./guard-host-ports.js").TreePorts, "read"> & { isFile: (rel: string) => boolean }} TreeReader
@@ -127,8 +128,7 @@ function readJson(port, rel) {
 	const text = dataOrThrow(port.read(rel));
 	if (text === null) return null;
 	try {
-		const parsed = JSON.parse(text);
-		return parsed !== null && typeof parsed === "object" ? parsed : null;
+		return asObject(JSON.parse(text));
 	} catch {
 		// #5338
 		return null;

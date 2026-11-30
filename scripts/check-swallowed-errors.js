@@ -16,12 +16,40 @@ const { pythonRouteKind } = require("./lib/python-routes.js");
 const { readConfig } = require("./lib/workflow-core-config.js");
 const { gitTopLevel } = require("./lib/host-root.js");
 const { caught } = require("./lib/caught.js");
+const { asObject } = require("./lib/json-shape.js");
 const { scriptPath } = require("./lib/script-path.js");
 
 /** @typedef {import("./lib/check").Ctx} Ctx */
 /** @typedef {import("./lib/workflow-core-config.js").PythonKind} PythonKind */
 /** @typedef {{ line: number, function: string, caught: string }} Breach */
 /** @typedef {{ name: string, breaches?: Breach[], error?: string }} Result */
+
+/**
+ * @param {unknown} v
+ * @returns {v is Breach}
+ */
+function isBreach(v) {
+	const b = asObject(v);
+	return (
+		typeof b?.line === "number" &&
+		typeof b.function === "string" &&
+		typeof b.caught === "string"
+	);
+}
+
+/**
+ * @param {unknown} v
+ * @returns {v is Result}
+ */
+function isResult(v) {
+	const r = asObject(v);
+	return (
+		typeof r?.name === "string" &&
+		(r.breaches === undefined ||
+			(Array.isArray(r.breaches) && r.breaches.every(isBreach))) &&
+		(r.error === undefined || typeof r.error === "string")
+	);
+}
 
 const WALK = path.join(__dirname, "swallowed_errors.py");
 
@@ -54,14 +82,17 @@ function walk(ctx, sources) {
 			}`,
 		);
 	if (r.status !== 0) ctx.broken(`${WALK} exited ${r.status}: ${r.stderr}`);
+	/** @type {unknown} */
+	let printed;
 	try {
-		const { results } = /** @type {{ results: Result[] }} */ (
-			JSON.parse(r.stdout)
-		);
-		return new Map(results.map((x) => [x.name, x]));
+		printed = JSON.parse(r.stdout);
 	} catch (e) {
 		ctx.broken(`${WALK} printed no JSON: ${caught(e).message}`);
 	}
+	const results = asObject(printed)?.results;
+	if (!Array.isArray(results) || !results.every(isResult))
+		ctx.broken(`${WALK} printed no list of per-file results`);
+	return new Map(results.map((x) => [x.name, x]));
 }
 
 /** @param {Breach[]} bs */

@@ -62,7 +62,7 @@ export function adopterFixtures(prefix: string) {
 		made = [];
 	});
 
-	return function fixture(options: FixtureOptions = {}): AdopterFixture {
+	return function fixture(options: FixtureOptions): AdopterFixture {
 		const {
 			pinRef,
 			pinSource = "url",

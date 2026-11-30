@@ -1,5 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
+const { objectsIn } = require("./json-shape.js");
 
 const ALARMS = /** @type {const} */ ([
 	{ name: "Landing quiet 14h", file: "landing-quiet.yml" },
@@ -14,6 +15,16 @@ const RUN_LIMIT = 24;
  *   headSha: string}} AlarmRun
  * @typedef {{name: string, run: number, at: number, count: number}} FiringAlarm
  */
+
+/**
+ * @param {Record<string, unknown>} r
+ * @returns {r is Record<string, unknown> & AlarmRun}
+ */
+const isAlarmRun = (r) =>
+	typeof r.databaseId === "number" &&
+	(r.conclusion === null || typeof r.conclusion === "string") &&
+	typeof r.createdAt === "string" &&
+	typeof r.headSha === "string";
 
 /**
  * @param {string} name
@@ -72,27 +83,28 @@ function readFiringAlarms(root) {
 	const { VERIFIED_BRANCH } = require("./landing-refs.js");
 	const { codeRepoArgs } = require("./workflow-core-config.js");
 	const alarms = present.flatMap(({ name, file }) => {
-		/** @type {AlarmRun[]} */
-		const runs = JSON.parse(
-			gh(
-				[
-					"run",
-					"list",
-					"--workflow",
-					file,
-					"--branch",
-					VERIFIED_BRANCH,
-					"--event",
-					"schedule",
-					"--limit",
-					String(RUN_LIMIT),
-					"--json",
-					"databaseId,conclusion,createdAt,headSha",
-					...codeRepoArgs({ root }),
-				],
-				{ cwd: root },
+		const runs = objectsIn(
+			JSON.parse(
+				gh(
+					[
+						"run",
+						"list",
+						"--workflow",
+						file,
+						"--branch",
+						VERIFIED_BRANCH,
+						"--event",
+						"schedule",
+						"--limit",
+						String(RUN_LIMIT),
+						"--json",
+						"databaseId,conclusion,createdAt,headSha",
+						...codeRepoArgs({ root }),
+					],
+					{ cwd: root },
+				),
 			),
-		);
+		).filter(isAlarmRun);
 		const firing = firingAlarm(name, runs, main);
 		return firing === null ? [] : [firing];
 	});

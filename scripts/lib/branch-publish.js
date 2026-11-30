@@ -137,7 +137,7 @@ const dependabotMerge = (ctx, segment) => ({
 /**
  * @param {string} command
  * @param {BranchPublishContext} ctx
- * @returns {import("./guard-entry.js").Decision}
+ * @returns {import("./guard-entry.js").Decision | null}
  */
 function decide(command, ctx) {
 	const parsed = parseCommand(command);

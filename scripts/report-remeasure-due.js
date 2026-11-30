@@ -15,6 +15,7 @@ const {
 	SEARCH_CAP,
 } = require("./lib/gh");
 const { readCommit } = require("./lib/commit-sha");
+const { asObject, objectsIn } = require("./lib/json-shape.js");
 const { gitOutcome, gitReader } = require("./lib/git");
 const { matchSensitivePaths } = require("./lib/sensitive-paths");
 const { hostRoot } = require("./lib/host-root");
@@ -88,21 +89,68 @@ const COUNT_LINE = /^(\d+) commits\b/;
  */
 
 /**
+ * @param {unknown} v
+ * @returns {Comment[]}
+ */
+const parseComments = (v) =>
+	objectsIn(v).flatMap(({ body, createdAt }) =>
+		typeof createdAt === "string"
+			? [{ body: typeof body === "string" ? body : "", createdAt }]
+			: [],
+	);
+
+/**
+ * @param {unknown} v
+ * @returns {{ number?: number, comments?: { totalCount: number, nodes: Comment[] } }}
+ */
+function parseSearchNode(v) {
+	const n = asObject(v);
+	const comments = asObject(n?.comments);
+	const totalCount = comments?.totalCount;
+	return {
+		number: typeof n?.number === "number" ? n.number : undefined,
+		comments:
+			comments && typeof totalCount === "number"
+				? { totalCount, nodes: parseComments(comments.nodes) }
+				: undefined,
+	};
+}
+
+/**
  * @param {string} q
  * @param {string | null} after
- * @returns {{ issueCount: number, pageInfo: { hasNextPage: boolean, endCursor: string },
+ * @returns {{ issueCount: number, pageInfo: { hasNextPage: boolean, endCursor: string | null },
  *   nodes: { number?: number, comments?: { totalCount: number, nodes: Comment[] } }[] }}
  */
 function searchPage(q, after) {
-	return ghJson([
-		"api",
-		"graphql",
-		"-f",
-		`query=${SEARCH}`,
-		"-f",
-		`q=${q}`,
-		...(after ? ["-f", `after=${after}`] : []),
-	]).data.search;
+	const search = asObject(
+		asObject(
+			asObject(
+				ghJson([
+					"api",
+					"graphql",
+					"-f",
+					`query=${SEARCH}`,
+					"-f",
+					`q=${q}`,
+					...(after ? ["-f", `after=${after}`] : []),
+				]),
+			)?.data,
+		)?.search,
+	);
+	const issueCount = search?.issueCount;
+	if (!search || typeof issueCount !== "number" || !Array.isArray(search.nodes))
+		throw new Error(`search for ${q} returned no page`);
+	const pageInfo = asObject(search.pageInfo);
+	const endCursor = pageInfo?.endCursor;
+	return {
+		issueCount,
+		pageInfo: {
+			hasNextPage: pageInfo?.hasNextPage === true,
+			endCursor: typeof endCursor === "string" ? endCursor : null,
+		},
+		nodes: search.nodes.map(parseSearchNode),
+	};
 }
 
 /**
@@ -129,7 +177,7 @@ function searchTickets(repo, from, to) {
 		];
 	}
 	const nodes = [...page.nodes];
-	while (page.pageInfo.hasNextPage) {
+	while (page.pageInfo.hasNextPage && page.pageInfo.endCursor !== null) {
 		page = searchPage(q, page.pageInfo.endCursor);
 		nodes.push(...page.nodes);
 	}
@@ -752,22 +800,26 @@ function readRevertedShas(repo) {
 	/** @type {Map<string, string[]>} */
 	const reverts = new Map();
 	const q = `"This reverts commit" repo:${repo} committer-date:>=${FLOOR}`;
-	/** @type {{ total_count: number, items: { sha: string, commit: { message: string } }[] }[]} */
-	const pages = ghApiSlurp([
-		`search/commits?q=${encodeURIComponent(q)}&per_page=${PAGE}`,
-	]);
+	const pages = objectsIn(
+		ghApiSlurp([`search/commits?q=${encodeURIComponent(q)}&per_page=${PAGE}`]),
+	);
 	const first = pages[0];
 	if (!first) throw new Error(`${repo}: revert search returned no page`);
-	const items = pages.flatMap((p) => p.items);
+	const items = pages.flatMap((p) => objectsIn(p.items));
 	if (items.length !== first.total_count)
 		throw new Error(
 			`${repo}: revert search returned ${items.length} of ${first.total_count} hits`,
 		);
-	for (const c of items)
-		for (const m of c.commit.message.matchAll(REVERTS)) {
+	for (const c of items) {
+		const { sha } = c;
+		const message = asObject(c.commit)?.message;
+		if (typeof sha !== "string" || typeof message !== "string")
+			throw new Error(`${repo}: revert search returned a hit with no sha`);
+		for (const m of message.matchAll(REVERTS)) {
 			const target = group(m, 1, REVERTS);
-			reverts.set(target, [...(reverts.get(target) ?? []), c.sha]);
+			reverts.set(target, [...(reverts.get(target) ?? []), sha]);
 		}
+	}
 	/** @param {string} sha @returns {boolean} */
 	const isReverted = (sha) =>
 		(reverts.get(sha) ?? []).some((r) => !isReverted(r));

@@ -40,6 +40,12 @@ const {
 } = require("../../../../scripts/lib/init-adopter-core.js");
 const { installPathFor } = require("../../../../scripts/lib/plugin-state.js");
 const { requiredGroup } = require("../../../../scripts/lib/regex-group.js");
+const {
+	asObject,
+	numberedObjectsIn,
+	objectsIn,
+	stringMembers,
+} = require("../../../../scripts/lib/json-shape.js");
 const { inferCommands } = require("../../../../scripts/lib/infer-commands.js");
 const {
 	readSubjectModules,
@@ -275,13 +281,46 @@ function optionalInputs(v, resume) {
 /** @param {string} clone */
 const recordPath = (clone) => path.join(clone, ".git", RECORD);
 
+const SAVED_TEXT_INPUTS = /** @type {const} */ ([
+	"name",
+	"repo",
+	"prefix",
+	"idea",
+	"oneLiner",
+	"title",
+]);
+
+/** @param {unknown} v */
+const isTextOrNull = (v) => v === null || typeof v === "string";
+
+/**
+ * @param {unknown} v
+ * @returns {Partial<Inputs>|null}
+ */
+function parseSavedInputs(v) {
+	const o = asObject(v);
+	if (!o) return null;
+	/** @type {Partial<Inputs>} */
+	const saved = {};
+	for (const k of SAVED_TEXT_INPUTS) {
+		const value = o[k];
+		if (typeof value === "string") saved[k] = value;
+	}
+	if (Array.isArray(o.corpus)) saved.corpus = stringMembers(o.corpus);
+	if (isTextOrNull(o.specUrl)) saved.specUrl = o.specUrl;
+	if (isTextOrNull(o.source)) saved.source = o.source;
+	return saved;
+}
+
 /**
  * @param {string} clone
  * @returns {Partial<Inputs>|null}
  */
 function readSavedInputs(clone) {
 	try {
-		return JSON.parse(fs.readFileSync(recordPath(clone), "utf8"));
+		return parseSavedInputs(
+			JSON.parse(fs.readFileSync(recordPath(clone), "utf8")),
+		);
 	} catch {
 		return null;
 	}
@@ -407,7 +446,11 @@ function readReleaseTag() {
 	let tag;
 	try {
 		tag = newestTag(
-			ghApiSlurp([`repos/${UPSTREAM_CODE_REPO}/tags`]).map((t) => t.name),
+			stringMembers(
+				objectsIn(ghApiSlurp([`repos/${UPSTREAM_CODE_REPO}/tags`])).map(
+					(t) => t.name,
+				),
+			),
 		);
 	} catch (e) {
 		throw new Stop(
@@ -430,13 +473,9 @@ function readReleaseTag() {
 function repoView(inp) {
 	let view = null;
 	try {
-		view = ghJson([
-			"repo",
-			"view",
-			inp.repo,
-			"--json",
-			"isEmpty,isPrivate,owner",
-		]);
+		view = asObject(
+			ghJson(["repo", "view", inp.repo, "--json", "isEmpty,isPrivate,owner"]),
+		);
 	} catch (e) {
 		if (!/Could not resolve to a Repository/.test(parseErrLine(e)))
 			throw new Stop(`could not read ${inp.repo} (${parseErrLine(e)})`, {
@@ -496,7 +535,9 @@ function preflight(inp, clone) {
 	const repoOurs =
 		view !== null &&
 		(cloneOurs ||
-			(view.isEmpty && view.isPrivate && view.owner?.login === OWNER));
+			(view.isEmpty &&
+				view.isPrivate &&
+				asObject(view.owner)?.login === OWNER));
 	if (view && !repoOurs)
 		throw new Stop(`${inp.repo} already exists`, {
 			code: 2,
@@ -598,21 +639,16 @@ function buildHidingClauses(stuck) {
  */
 
 /**
- * @param {Inputs} inp
- * @param {string} clone
- * @returns {Source}
+ * @param {string} src
+ * @returns {Record<string, unknown>}
  */
-function sourcePreflight(inp, clone) {
-	const src = /** @type {string} */ (inp.source);
-	let view;
+function readSourceView(src) {
 	try {
-		view = ghJson([
-			"repo",
-			"view",
-			src,
-			"--json",
-			"defaultBranchRef,licenseInfo",
-		]);
+		return (
+			asObject(
+				ghJson(["repo", "view", src, "--json", "defaultBranchRef,licenseInfo"]),
+			) ?? {}
+		);
 	} catch (e) {
 		if (/Could not resolve to a Repository/.test(parseErrLine(e)))
 			throw new Stop(`the source repo ${src} is not reachable`, {
@@ -629,13 +665,24 @@ function sourcePreflight(inp, clone) {
 			},
 		);
 	}
-	const branch = view.defaultBranchRef?.name;
-	if (!branch)
+}
+
+/**
+ * @param {Inputs} inp
+ * @param {string} clone
+ * @returns {Source}
+ */
+function sourcePreflight(inp, clone) {
+	const src = /** @type {string} */ (inp.source);
+	const view = readSourceView(src);
+	const branch = asObject(view.defaultBranchRef)?.name;
+	if (typeof branch !== "string" || !branch)
 		throw new Stop(`the source repo ${src} has no commits to copy`, {
 			code: 2,
 			manual: "pick a source repo that holds commits, or none",
 			fresh: true,
 		});
+	const licence = asObject(view.licenseInfo)?.name;
 	const copied = revParse(clone, "refs/heads/main") !== null;
 	const scratch = copied
 		? null
@@ -669,7 +716,7 @@ function sourcePreflight(inp, clone) {
 			: [];
 		return {
 			branch,
-			licence: view.licenseInfo?.name ?? null,
+			licence: typeof licence === "string" ? licence : null,
 			workflows,
 			commands,
 			modules,
@@ -1179,8 +1226,7 @@ function sourceDocs(inp, clone, env, dry = false) {
 			`register the source repo's docs in docs/doc-map.md §A under "${section}", class source-of-truth`,
 		);
 	if (dry && !fs.existsSync(data)) return would();
-	/** @type {Record<string, {section: string}>} */
-	const classes = JSON.parse(fs.readFileSync(data, "utf8"));
+	const classes = asObject(JSON.parse(fs.readFileSync(data, "utf8"))) ?? {};
 	const covered = coverageMatchers(Object.keys(classes));
 	const unregistered = [
 		...new Set(
@@ -1198,7 +1244,7 @@ function sourceDocs(inp, clone, env, dry = false) {
 	if (unregistered.length === 0)
 		return report(
 			"source docs",
-			Object.values(classes).some((e) => e.section === section)
+			Object.values(classes).some((e) => asObject(e)?.section === section)
 				? SKIPPED
 				: "skipped — none in scope",
 		);
@@ -1343,8 +1389,17 @@ function closeDuplicates(inp, kept, dups) {
  */
 const readMapBody = (inp, map) =>
 	String(
-		ghJson(["issue", "view", String(map), "--repo", inp.repo, "--json", "body"])
-			.body,
+		asObject(
+			ghJson([
+				"issue",
+				"view",
+				String(map),
+				"--repo",
+				inp.repo,
+				"--json",
+				"body",
+			]),
+		)?.body,
 	);
 
 /**
@@ -1352,24 +1407,22 @@ const readMapBody = (inp, map) =>
  * @returns {{map: number, dups: number[], body: string}|null}
  */
 function readMapState(inp) {
-	/** @type {{number: number, state: string}[]} */
-	const maps = ghJson([
-		"issue",
-		"list",
-		"--repo",
-		inp.repo,
-		"--label",
-		MAP_LABEL,
-		"--state",
-		"all",
-		"--json",
-		"number,state",
-		"--limit",
-		String(ISSUE_LIST_LIMIT),
-	]).sort(
-		(/** @type {{number: number}} */ a, /** @type {{number: number}} */ b) =>
-			a.number - b.number,
-	);
+	const maps = numberedObjectsIn(
+		ghJson([
+			"issue",
+			"list",
+			"--repo",
+			inp.repo,
+			"--label",
+			MAP_LABEL,
+			"--state",
+			"all",
+			"--json",
+			"number,state",
+			"--limit",
+			String(ISSUE_LIST_LIMIT),
+		]),
+	).sort((a, b) => a.number - b.number);
 	const [first] = maps;
 	if (first === undefined) return null;
 	const map = first.number;
@@ -1465,28 +1518,32 @@ const buildReconcileTitle = (inp) =>
  */
 function reconcileState(inp, map) {
 	const title = buildReconcileTitle(inp);
-	/** @type {{number: number, title: string, state: string}[]} */
-	const children = ghApiSlurp([`repos/${inp.repo}/issues/${map}/sub_issues`]);
+	const children = numberedObjectsIn(
+		ghApiSlurp([`repos/${inp.repo}/issues/${map}/sub_issues`]),
+	);
 	/** @type {Map<number, string>} */
 	const found = new Map();
 	for (const i of [
 		...children,
-		...ghJson([
-			"issue",
-			"list",
-			"--repo",
-			inp.repo,
-			"--label",
-			RECONCILE_LABEL,
-			"--state",
-			"all",
-			"--json",
-			"number,title,state",
-			"--limit",
-			String(ISSUE_LIST_LIMIT),
-		]),
+		...numberedObjectsIn(
+			ghJson([
+				"issue",
+				"list",
+				"--repo",
+				inp.repo,
+				"--label",
+				RECONCILE_LABEL,
+				"--state",
+				"all",
+				"--json",
+				"number,title,state",
+				"--limit",
+				String(ISSUE_LIST_LIMIT),
+			]),
+		),
 	])
-		if (i.title === title) found.set(i.number, i.state.toUpperCase());
+		if (i.title === title && typeof i.state === "string")
+			found.set(i.number, i.state.toUpperCase());
 	const [kept] = [...found.keys()].sort((a, b) => a - b);
 	if (kept === undefined) return null;
 	return {
@@ -1667,24 +1724,32 @@ function projectSection(inp, clone, map, dry = false) {
  */
 function pluginReads(clone, dry = false) {
 	const file = path.join(clone, LOCAL_SETTINGS);
-	/** @type {{permissions?: {allow?: string[]}}} */
-	let settings = {};
+	const manual = `fix or move ~/${path.basename(clone)}/${LOCAL_SETTINGS}`;
+	/** @type {unknown} */
+	let raw = {};
 	if (fs.existsSync(file)) {
 		try {
-			settings = JSON.parse(fs.readFileSync(file, "utf8"));
+			raw = JSON.parse(fs.readFileSync(file, "utf8"));
 		} catch (e) {
 			throw new Stop(`${LOCAL_SETTINGS} does not parse (${String(e)})`, {
 				code: 2,
 				cause: e,
-				manual: `fix or move ~/${path.basename(clone)}/${LOCAL_SETTINGS}`,
+				manual,
 			});
 		}
 	}
+	const settings = asObject(raw);
+	if (!settings)
+		throw new Stop(`${LOCAL_SETTINGS} does not hold a JSON object`, {
+			code: 2,
+			manual,
+		});
+	const permissions = asObject(settings.permissions);
 	const home = os.homedir();
 	const rules = [".claude", ".claude2", ".claude3"].map(
 		(dir) => `Read(/${home}/${dir}/plugins/cache/**)`,
 	);
-	const allow = settings.permissions?.allow ?? [];
+	const allow = stringMembers(permissions?.allow);
 	const missing = rules.filter((r) => !allow.includes(r));
 	if (missing.length === 0) return report("plugin reads", SKIPPED);
 	if (dry)
@@ -1694,7 +1759,7 @@ function pluginReads(clone, dry = false) {
 			`add ${missing.length} Read rules to ${LOCAL_SETTINGS}`,
 		);
 	settings.permissions = {
-		...settings.permissions,
+		...permissions,
 		allow: [...allow, ...missing],
 	};
 	fs.mkdirSync(path.dirname(file), { recursive: true });

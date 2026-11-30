@@ -11,9 +11,11 @@ import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
 import { fakeKitContext } from "./kit-context-fake";
 import { readRuleText } from "./rule-text";
 
-type Decision = { deny: string } | null;
+interface Decision {
+	deny: string;
+}
 const { decide } = require("./anthropic-report.js") as {
-	decide: (command: string, ctx: object) => Decision;
+	decide: (command: string, ctx: object) => Decision | null;
 };
 const { buildHostPorts } = require("./anthropic-report-host.js") as {
 	buildHostPorts: () => { remotes: (cwd: string) => string };
@@ -43,7 +45,7 @@ const { GH_REPO: _, ...ENV } = process.env;
 
 const run = (
 	command: string,
-	cwd = shared,
+	cwd: string,
 	vars: Record<string, string> = {},
 	ruleText: (id: string) => string = readRuleText,
 ) =>

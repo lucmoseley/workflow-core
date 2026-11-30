@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { ignoreFailure } = require("./caught.js");
+const { asObject } = require("./json-shape.js");
 const { trimEndRun } = require("./trim-run.js");
 
 // guess, #2268
@@ -76,8 +77,9 @@ function buildHostPorts(log) {
 					`inject-review-tier outran ${TIER_HOOK_TIMEOUT_S} s — a typed /code-review went without its review tier`,
 				);
 			try {
-				const c = JSON.parse(r.stdout ?? "")?.hookSpecificOutput
-					?.additionalContext;
+				const c = asObject(
+					asObject(JSON.parse(r.stdout ?? ""))?.hookSpecificOutput,
+				)?.additionalContext;
 				return typeof c === "string" ? c : "";
 			} catch {
 				return "";

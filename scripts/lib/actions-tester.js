@@ -38,6 +38,7 @@ const {
 const { markersDir } = require("./marker-root.js");
 const { DAY_MS, appendRetained } = require("./retained-jsonl.js");
 const { writeFd } = require("./write-fd.js");
+const { asObject, objectsIn } = require("./json-shape.js");
 
 /** @typedef {import("./queue-lander.js").Verdict} Verdict */
 /** @typedef {import("./queue-lander.js").QueueTester} QueueTester */
@@ -467,6 +468,67 @@ const stripLogPrefix = (log) =>
 		)
 		.join("\n");
 
+/** @param {unknown} v */
+const isConclusion = (v) => v === null || typeof v === "string";
+
+/**
+ * @param {unknown} v
+ * @returns {v is Run}
+ */
+function isRun(v) {
+	const o = asObject(v);
+	return (
+		o !== null &&
+		typeof o.databaseId === "number" &&
+		typeof o.headSha === "string" &&
+		typeof o.attempt === "number" &&
+		isConclusion(o.conclusion)
+	);
+}
+
+/**
+ * @param {unknown} v
+ * @returns {v is Step}
+ */
+function isStep(v) {
+	const o = asObject(v);
+	return (
+		o !== null &&
+		typeof o.name === "string" &&
+		isConclusion(o.conclusion) &&
+		(o.startedAt === undefined || typeof o.startedAt === "string") &&
+		(o.completedAt === undefined || typeof o.completedAt === "string")
+	);
+}
+
+/**
+ * @param {unknown} v
+ * @returns {v is Job}
+ */
+function isJob(v) {
+	const o = asObject(v);
+	return (
+		o !== null &&
+		typeof o.name === "string" &&
+		isConclusion(o.conclusion) &&
+		(o.databaseId === undefined || typeof o.databaseId === "number") &&
+		(o.steps === undefined || (Array.isArray(o.steps) && o.steps.every(isStep)))
+	);
+}
+
+/**
+ * @template T
+ * @param {unknown} raw
+ * @param {(v: unknown) => v is T} isItem
+ * @param {string} what
+ * @returns {T[]}
+ */
+function parseList(raw, isItem, what) {
+	if (!Array.isArray(raw) || !raw.every(isItem))
+		throw new Error(`gh answered ${what} that is not a list of ${what}`);
+	return raw;
+}
+
 /**
  * @param {string} workflow
  * @param {string} branch
@@ -475,20 +537,24 @@ const stripLogPrefix = (log) =>
  * @returns {Run[]}
  */
 const listRuns = (workflow, branch, limit, filter = []) =>
-	JSON.parse(
-		gh([
-			"run",
-			"list",
-			"--workflow",
-			workflow,
-			"--branch",
-			branch,
-			...filter,
-			"--limit",
-			String(limit),
-			"--json",
-			"databaseId,headSha,attempt,conclusion",
-		]),
+	parseList(
+		JSON.parse(
+			gh([
+				"run",
+				"list",
+				"--workflow",
+				workflow,
+				"--branch",
+				branch,
+				...filter,
+				"--limit",
+				String(limit),
+				"--json",
+				"databaseId,headSha,attempt,conclusion",
+			]),
+		),
+		isRun,
+		"runs",
 	);
 
 /**
@@ -498,7 +564,12 @@ const listRuns = (workflow, branch, limit, filter = []) =>
 function liveReads(root) {
 	return {
 		jobsOf: (run) =>
-			JSON.parse(gh(["run", "view", String(run), "--json", "jobs"])).jobs,
+			parseList(
+				asObject(JSON.parse(gh(["run", "view", String(run), "--json", "jobs"])))
+					?.jobs,
+				isJob,
+				"jobs",
+			),
 		failedLogOf: (run) => gh(["run", "view", String(run), "--log-failed"]),
 		jobLogOf: (job) => gh(["run", "view", "--job", String(job), "--log"]),
 		presentAt: (sha, files) => {
@@ -709,18 +780,30 @@ function readDispatchesToday(file, nowMs) {
 const liveNamedReads = (root, workflow) => ({
 	...liveReads(root),
 	namedRuns: () =>
-		ghJson([
-			"run",
-			"list",
-			"--workflow",
-			workflow,
-			"--event",
-			"workflow_dispatch",
-			"--limit",
-			String(NAMED_RUN_LIST_LIMIT),
-			"--json",
-			"databaseId,displayTitle,conclusion",
-		]),
+		objectsIn(
+			ghJson([
+				"run",
+				"list",
+				"--workflow",
+				workflow,
+				"--event",
+				"workflow_dispatch",
+				"--limit",
+				String(NAMED_RUN_LIST_LIMIT),
+				"--json",
+				"databaseId,displayTitle,conclusion",
+			]),
+		).flatMap(({ databaseId, displayTitle, conclusion }) =>
+			typeof databaseId === "number" && typeof displayTitle === "string"
+				? [
+						{
+							databaseId,
+							displayTitle,
+							conclusion: typeof conclusion === "string" ? conclusion : null,
+						},
+					]
+				: [],
+		),
 	dispatch: ({ sha, files, nonce }) => {
 		gh([
 			"workflow",

@@ -112,12 +112,12 @@ const START_TIMEOUT_MS = 60_000;
 
 /**
  * @param {string} root
- * @param {{ script?: string, args?: string[] }} [o]
+ * @param {{ script?: string, args?: string[] }} o
  * @returns {{ ok: boolean, line: string }}
  */
 function runStartLander(
 	root,
-	{ script = path.join(__dirname, "..", "start-lander.js"), args = [] } = {},
+	{ script = path.join(__dirname, "..", "start-lander.js"), args = [] },
 ) {
 	const r = spawnSync(process.execPath, [script, ...args], {
 		cwd: root,

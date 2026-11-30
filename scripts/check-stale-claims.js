@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 const { runCheck } = require("./lib/check");
+const { objectsIn, stringMembers } = require("./lib/json-shape.js");
 const {
 	ghApiSlurp,
 	ghOpenIssues,
@@ -12,8 +13,6 @@ const {
 } = require("./lib/gh");
 
 /**
- * @typedef {{number: number, title: string, html_url: string, pull_request?: unknown,
- *   assignees: {login: string}[]}} RawIssue
  * @typedef {{event: string, created_at: string}} TimelineEvent
  * @typedef {{number: number, title: string, url: string, assignees: string[]}} Claim
  */
@@ -27,6 +26,36 @@ const WORK_EVENTS = new Set([
 	"committed",
 	"cross-referenced",
 ]);
+
+/**
+ * @param {unknown} rows
+ * @returns {TimelineEvent[]}
+ */
+const parseTimeline = (rows) =>
+	objectsIn(rows).flatMap(({ event, created_at }) =>
+		typeof event === "string" && typeof created_at === "string"
+			? [{ event, created_at }]
+			: [],
+	);
+
+/**
+ * @param {Record<string, unknown>[]} rows
+ * @returns {Claim[]}
+ */
+const parseClaims = (rows) =>
+	rows.flatMap(({ number, title, html_url, pull_request, assignees }) => {
+		const logins = stringMembers(objectsIn(assignees).map((a) => a.login));
+		return !pull_request && logins.length > 0 && typeof number === "number"
+			? [
+					{
+						number,
+						title: typeof title === "string" ? title : "",
+						url: typeof html_url === "string" ? html_url : "",
+						assignees: logins,
+					},
+				]
+			: [];
+	});
 
 /**
  * @param {TimelineEvent[]} events
@@ -46,9 +75,11 @@ function classifyClaim(iss) {
 	/** @type {TimelineEvent[]} */
 	let events = [];
 	try {
-		events = ghApiSlurp([
-			`repos/{owner}/{repo}/issues/${iss.number}/timeline?per_page=100`,
-		]);
+		events = parseTimeline(
+			ghApiSlurp([
+				`repos/{owner}/{repo}/issues/${iss.number}/timeline?per_page=100`,
+			]),
+		);
 	} catch (e) {
 		if (parseGhFailureReason(e) === "unreachable")
 			raiseGhFailure(e, "No stale-claim conclusion drawn.");
@@ -133,23 +164,13 @@ runCheck({
 	name: "stale-claims",
 	usage: "node check-stale-claims.js [--json]",
 	run(ctx) {
-		/** @type {RawIssue[]} */
-		let issues = [];
+		/** @type {Claim[]} */
+		let claimed = [];
 		try {
-			issues = ghOpenIssues();
+			claimed = parseClaims(ghOpenIssues());
 		} catch (e) {
 			raiseGhFailure(e, "No stale-claim conclusion drawn.");
 		}
-
-		const claimed = issues
-			.filter((i) => !i.pull_request)
-			.filter((i) => i.assignees.length)
-			.map((i) => ({
-				number: i.number,
-				title: i.title,
-				url: i.html_url,
-				assignees: i.assignees.map((a) => a.login),
-			}));
 
 		const stale = [];
 		const unreadable = [];

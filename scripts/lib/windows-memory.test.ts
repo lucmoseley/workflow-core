@@ -20,7 +20,7 @@ const {
 	windowsUnbackedMb: (read: WindowsRead, guestFreeMb: number | null) => number;
 	buildWindowsUnreadNote: (read: WindowsRead, what: string) => string | null;
 	minuteLogPath: () => string;
-	readWindowsMemory: (o?: { file?: string; now?: number }) => WindowsRead;
+	readWindowsMemory: (o: { file?: string; now?: number }) => WindowsRead;
 	readWindowsRecorded: (
 		read: () => WindowsRead,
 		log: (what: string) => void,

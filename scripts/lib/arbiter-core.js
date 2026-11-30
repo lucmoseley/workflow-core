@@ -67,7 +67,7 @@ function stateDir() {
 const stateDirFor = (root) =>
 	path.join(storeConfigDir(), "projects", projectSlug(root));
 
-/** @param {string} [root] */
+/** @param {string | undefined} root */
 const stateDirOf = (root) => (root ? stateDirFor(root) : stateDir());
 
 /** @param {string} dir */
@@ -117,7 +117,7 @@ const paths = {
 	/** @param {string} [root] */
 	commitsDir: (root) => path.join(stateDirOf(root), "commits"),
 
-	/** @param {string} [root] */
+	/** @param {string | undefined} root */
 	actsDir: (root) => path.join(stateDirOf(root), "acts"),
 
 	/** @param {string} rel */
@@ -175,7 +175,7 @@ const paths = {
 		path.join(paths.commitsDir(root), `${idSlug(sessionId)}.txt`),
 	/**
 	 * @param {string} sessionId
-	 * @param {string} [root]
+	 * @param {string | undefined} root
 	 */
 	actLedger: (sessionId, root) =>
 		path.join(paths.actsDir(root), `${idSlug(sessionId)}.txt`),
@@ -206,6 +206,7 @@ function readRecord(file) {
 		throw e;
 	}
 	try {
+		/** @type {unknown} */
 		const record = JSON.parse(text);
 		return record && typeof record === "object" ? record : null;
 	} catch {
@@ -228,6 +229,7 @@ function probeRecord(file, guard) {
 		throw e;
 	}
 	try {
+		/** @type {unknown} */
 		const record = JSON.parse(text);
 		return guard(record)
 			? { state: "ok", record }

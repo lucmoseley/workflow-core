@@ -52,7 +52,7 @@ const PATTERN_FLAGS = ["-e", "--regexp", "-f", "--file"];
 /**
  * @param {string} raw
  * @param {DotReadContext} ctx
- * @returns {import("./core-contract.js").CoreDecision}
+ * @returns {import("./core-contract.js").CoreDecision | null}
  */
 function decide(raw, ctx) {
 	if (!/grep|rg|find/.test(raw)) return null;
@@ -97,7 +97,7 @@ function decide(raw, ctx) {
 /**
  * @param {Scene} scene
  * @param {string} mode
- * @returns {import("./core-contract.js").CoreDecision}
+ * @returns {import("./core-contract.js").CoreDecision | null}
  */
 function rewrite({ root, tree, showsPrompt, ctx, judgement }, mode) {
 	const { base } = judgement;

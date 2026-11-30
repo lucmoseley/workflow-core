@@ -22,6 +22,7 @@ import {
 import { type GhStubServer, serveGhStub, stubGhScript } from "./gh-stub";
 
 const { blockedByMany } = require("./blocked-by-batch.js");
+const { readLinksMany } = require("./link-batch.js");
 
 interface Row {
 	number: number;
@@ -29,6 +30,8 @@ interface Row {
 }
 interface Fixture {
 	deps?: Record<number, Row[]>;
+	states?: Record<number, string>;
+	stateless?: number[];
 	nullInBatch?: number[];
 	failRestOnce?: number[];
 	failBatch?: "always" | "once";
@@ -55,12 +58,12 @@ if (argv[1] === "graphql") {
   if (fx.batchAnswers === "empty") return;
   if (fx.batchAnswers === "noRepo") return serveHandlerAnswer(${JSON.stringify(GH_GRAPHQL_NO_REPO)});
   return serveHandlerAnswer(answerLinks(argv, (_repo, n) =>
-    (fx.nullInBatch || []).includes(n) ? null : { blockedBy: (fx.deps || {})[n] || [] }));
+    (fx.nullInBatch || []).includes(n) ? null : { state: (fx.states || {})[n], blockedBy: (fx.deps || {})[n] || [] }));
 }
 const n = Number(argv[1].match(/issues\/(\d+)\/dependencies\/blocked_by/)[1]);
 if ((fx.failRestOnce || []).includes(n) && bump("rest" + n) === 1) return fail();
 out(asRecorded("blockedByPage", [((fx.deps || {})[n] || []).map((e) => ({
-  number: e.number, state: e.state, title: "issue " + e.number,
+  number: e.number, state: (fx.stateless || []).includes(e.number) ? null : e.state, title: "issue " + e.number,
 }))]) + "\n");
 `;
 
@@ -155,4 +158,33 @@ describe("blockedByMany (#2685)", () => {
 			expect(r.of(1)).toMatchObject({ ok: false });
 			expect(r.calls).toEqual(["graphql", "graphql"]);
 		});
+});
+
+describe("link-batch's reads of a malformed answer", () => {
+	it("reads a REST blocker row with no state as broken, never as fewer blockers", async () => {
+		const r = await read([1], {
+			deps: { 1: [{ number: 9, state: "open" }] },
+			nullInBatch: [1],
+			stateless: [9],
+		});
+		expect(r.of(1)).toEqual({
+			ok: false,
+			error: "GitHub listed a row that is not an issue",
+			reason: "broken",
+		});
+		expect(r.calls).toEqual(["graphql", REST(1)]);
+	});
+
+	it("reads an issue state it does not know as null, and a known one lower-cased", async () => {
+		fs.writeFileSync(
+			path.join(dir, "fixture.json"),
+			JSON.stringify({ states: { 1: "pinned", 2: "closed" } }),
+		);
+		const reads = await readLinksMany("o/r", [{ number: 1 }, { number: 2 }], {
+			want: ["blockedBy"],
+		});
+		expect(
+			reads.map((r: { read: { state?: string | null } }) => r.read.state),
+		).toEqual([null, "closed"]);
+	});
 });

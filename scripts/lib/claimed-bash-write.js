@@ -61,7 +61,7 @@ function judge(w, session, ctx) {
 /**
  * @param {string} subject
  * @param {Ctx} ctx
- * @returns {import("./core-contract.js").CoreDecision}
+ * @returns {import("./core-contract.js").CoreDecision | null}
  */
 function decide(subject, ctx) {
 	const w = plan(subject, ctx);

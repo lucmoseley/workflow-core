@@ -45,7 +45,7 @@ function inCheckoutScratch(rel) {
 /**
  * @param {string} subject
  * @param {CoreContext} ctx
- * @returns {Decision}
+ * @returns {Decision | null}
  */
 function decide(subject, ctx) {
 	/** @type {Found} */

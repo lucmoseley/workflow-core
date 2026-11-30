@@ -40,7 +40,7 @@ const judge = (payload: Payload, over: Partial<EchoContext> = {}) =>
 		}),
 	);
 
-const refusal = (d: CoreDecision): { deny: string } | null => {
+const refusal = (d: CoreDecision | null): { deny: string } | null => {
 	if (d === null || "deny" in d) return d;
 	throw new Error(`not a deny: ${JSON.stringify(d)}`);
 };

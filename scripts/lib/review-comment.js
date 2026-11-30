@@ -13,7 +13,7 @@ const { parseCommand } = require("./shell-parse.js");
 /**
  * @param {string} command
  * @param {ReviewCommentContext} ctx
- * @returns {import("./guard-entry.js").Decision}
+ * @returns {import("./guard-entry.js").Decision | null}
  */
 function decide(command, ctx) {
 	const parsed = parseCommand(command);

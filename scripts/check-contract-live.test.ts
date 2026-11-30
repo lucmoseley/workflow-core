@@ -116,8 +116,19 @@ describe("check-contract-live.js", () => {
 		expect(r.out).toMatch(/^OK:/m);
 	});
 
-	it("warns on a ledger that is not one, and begins it again", () => {
-		fs.writeFileSync(ledger, "{}");
+	it.each([
+		["{}"],
+		[
+			JSON.stringify({
+				firstAt: 1,
+				newestRun: 1,
+				newestAt: 1,
+				gapAt: 1,
+				cases: { k: { firstSeen: "x" } },
+			}),
+		],
+	])("warns on a ledger that is not one, and begins it again", (body) => {
+		fs.writeFileSync(ledger, body);
 		writeSweep(1, 0, { [PYPI]: { c: "passed" } });
 		const r = run();
 		expect(r.status).toBe(0);

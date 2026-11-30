@@ -428,7 +428,7 @@ describe("pushes against this checkout's history", () => {
 				},
 			},
 		).trim();
-	const git = (gitArgs: string[], date?: string) => gitAt(dir, gitArgs, date);
+	const git = (gitArgs: string[], date: string) => gitAt(dir, gitArgs, date);
 	const seeded = defineTemplate((at) => {
 		gitAt(at, ["init", "-q"]);
 		gitAt(at, ["commit", "-q", "--allow-empty", "-m", "seed"]);

@@ -7,6 +7,7 @@ const { readText } = require("./file-read.js");
 const { docPath, scriptPath } = require("./script-path.js");
 const { shellQuote } = require("./sh-quote.js");
 const { trimEndRun, trimStartRun } = require("./trim-run.js");
+const { asObject } = require("./json-shape.js");
 
 const MEMBER_REFUSED_TAIL = "— not launching this member.";
 const memberRefused = (/** @type {string} */ prompt) =>
@@ -1101,8 +1102,7 @@ function isFile(file) {
  */
 function parseJson(text) {
 	try {
-		const v = JSON.parse(text);
-		return v !== null && typeof v === "object" ? v : null;
+		return asObject(JSON.parse(text));
 	} catch {
 		return null;
 	}

@@ -1323,7 +1323,7 @@ if (require.main === module)
 		.then((code) => {
 			process.exitCode = code;
 		})
-		.catch((error) => {
+		.catch((/** @type {unknown} */ error) => {
 			process.stderr.write(`${LABEL} crashed: ${error}\n`);
 			process.exitCode = 1;
 		});

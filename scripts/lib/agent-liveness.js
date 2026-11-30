@@ -150,6 +150,7 @@ function runOracle(bin, timeoutMs, dirs) {
  * @returns {{agents: any[]} | {why: string}}
  */
 function parseListing(raw, call) {
+	/** @type {unknown} */
 	let agents;
 	try {
 		agents = JSON.parse(raw);

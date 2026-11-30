@@ -27,7 +27,7 @@ import {
 const { readCarriedWeight } = require("./suite-handoff.js") as {
 	readCarriedWeight: (
 		pid: number | null,
-		proc?: string,
+		proc: string,
 	) => { resolvedFiles: number | null; wholeSlot: boolean } | null;
 };
 

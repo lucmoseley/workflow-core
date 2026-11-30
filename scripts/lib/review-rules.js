@@ -28,7 +28,7 @@ function prelude(ctx, standards) {
 /**
  * @param {string} skill
  * @param {ReviewRulesContext} ctx
- * @returns {import("./guard-entry.js").Decision}
+ * @returns {import("./guard-entry.js").Decision | null}
  */
 function decide(skill, ctx) {
 	if (!ours(skill)) return null;

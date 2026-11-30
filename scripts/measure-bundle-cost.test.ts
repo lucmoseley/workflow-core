@@ -47,7 +47,7 @@ const session = (usage: Record<string, unknown>) => {
 	);
 };
 
-const run = (args: string[] = []) =>
+const run = (args: string[]) =>
 	runInProcess(SCRIPT, args, {
 		env: { ...process.env, WFC_TRANSCRIPT_DIR: corpus },
 	});

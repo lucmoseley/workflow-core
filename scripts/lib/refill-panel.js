@@ -19,7 +19,12 @@ const {
 } = require("./refill-decide.js");
 const { buildProgressText, parseGoalForm } = require("./refill-goal.js");
 const { buildSeatLabel, buildSeatName } = require("./refill-seats.js");
-const { buildNotice, buildNoticeText } = require("./refill-notice.js");
+const {
+	buildNotice,
+	buildNoticeText,
+	isNotice,
+} = require("./refill-notice.js");
+const { asObject } = require("./json-shape.js");
 
 // guess, #2525
 const TOP_ROW = 2;
@@ -117,17 +122,21 @@ const ROLE_STYLES = {
  */
 
 /**
- * @template [Note=PressNote]
- * @returns {PressState<Note>}
+ * @returns {PressState<never>}
  */
 const buildPressState = () => ({ pending: null, note: null });
 
+/**
+ * @returns {{loop: PressState<PressNote>, away: PressState<PressNote>,
+ *   burn: PressState<BurnReport>, goal: PressState<PressNote>,
+ *   repos: Record<string, PressState<PressNote>>}}
+ */
 const buildPresses = () => ({
 	loop: buildPressState(),
 	away: buildPressState(),
-	burn: /** @type {PressState<BurnReport>} */ (buildPressState()),
+	burn: buildPressState(),
 	goal: buildPressState(),
-	repos: /** @type {Record<string, PressState<PressNote>>} */ ({}),
+	repos: {},
 });
 
 /** @typedef {ReturnType<typeof buildPresses>} Presses */
@@ -1078,15 +1087,29 @@ function isLoopPressSettled(pending, status, now) {
 }
 
 /**
+ * @param {unknown} v
+ * @returns {v is PanelStatus}
+ */
+function isPanelStatus(v) {
+	const s = asObject(v);
+	return (
+		typeof s?.running === "boolean" &&
+		Array.isArray(s.repos) &&
+		Array.isArray(s.overflow) &&
+		asObject(s.concurrency) !== null &&
+		asObject(s.seats) !== null
+	);
+}
+
+/**
  * @param {string} stdout
  * @returns {PanelStatus|string}
  */
 function parseStatus(stdout) {
 	try {
+		/** @type {unknown} */
 		const parsed = JSON.parse(stdout);
-		return typeof parsed?.running === "boolean"
-			? parsed
-			: "status --json has no running field";
+		return isPanelStatus(parsed) ? parsed : "status --json is no refill status";
 	} catch (err) {
 		return `status --json: ${caught(err).message}`;
 	}
@@ -1108,10 +1131,10 @@ const buildFailureText = ({ code, stderr }) =>
  * @returns {import("./refill-notice.js").Notice|null}
  */
 function buildSetNote(result) {
-	/** @type {{refused?: import("./refill-notice.js").Notice|null,
-	 *   warning?: import("./refill-notice.js").Notice|null}|null} */
-	const said = orFallback(() => JSON.parse(result.stdout), null);
-	const note = said?.refused ?? said?.warning ?? null;
+	const said = asObject(
+		orFallback(/** @returns {unknown} */ () => JSON.parse(result.stdout), null),
+	);
+	const note = [said?.refused, said?.warning].find(isNotice) ?? null;
 	return note || result.code === 0
 		? note
 		: buildNotice(buildFailureText(result));

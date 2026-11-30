@@ -20,7 +20,7 @@ const REVIEW_SUM = "sum.push-review-warn";
 /**
  * @param {string} command
  * @param {PushContext} ctx
- * @returns {import("./guard-entry.js").Decision}
+ * @returns {import("./guard-entry.js").Decision | null}
  */
 function decide(command, ctx) {
 	let pushed = false;

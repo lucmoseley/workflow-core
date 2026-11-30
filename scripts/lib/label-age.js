@@ -1,3 +1,5 @@
+const { asObject, objectsIn } = require("./json-shape.js");
+
 /**
  * @typedef {{event?: string, label?: {name?: string}, created_at: string,
  *   actor?: {login?: string} | null}} TimelineEvent
@@ -5,12 +7,37 @@
  */
 
 /**
+ * @param {unknown} rows
+ * @returns {TimelineEvent[]}
+ */
+const parseTimelineEvents = (rows) =>
+	objectsIn(rows).flatMap((e) => {
+		if (typeof e.created_at !== "string") return [];
+		const label = asObject(e.label);
+		const actor = asObject(e.actor);
+		const labelName = label?.name;
+		const login = actor?.login;
+		return [
+			{
+				created_at: e.created_at,
+				event: typeof e.event === "string" ? e.event : undefined,
+				label: label
+					? { name: typeof labelName === "string" ? labelName : undefined }
+					: undefined,
+				actor: actor
+					? { login: typeof login === "string" ? login : undefined }
+					: null,
+			},
+		];
+	});
+
+/**
  * @param {Timeline} timeline
  * @param {string} name
- * @param {number} [now]
+ * @param {number} now
  * @returns {{unknown: true, unrecorded: boolean, error: string | undefined}|{unknown?: false, ageDays: number, appliedAt: string, appliedBy: string}}
  */
-function labelAge(timeline, name, now = Date.now()) {
+function labelAge(timeline, name, now) {
 	if (!timeline.ok)
 		return { unknown: true, unrecorded: false, error: timeline.error };
 	const applied =
@@ -33,4 +60,4 @@ function labelAge(timeline, name, now = Date.now()) {
 	};
 }
 
-module.exports = { labelAge };
+module.exports = { labelAge, parseTimelineEvents };

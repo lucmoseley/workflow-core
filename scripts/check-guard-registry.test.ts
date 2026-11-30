@@ -915,7 +915,7 @@ describe("assertion 4 — the hook `if` narrowing (mantahostels#2212, #5541)", (
 	describe("a dispatcher core's manifest row (#3244)", () => {
 		const core = "scripts/lib/x.js";
 
-		function dispatched(ifs?: unknown) {
+		function dispatched(ifs: unknown) {
 			return build({
 				claude: region(`- Rule. **Enforced** (#1): \`${DISPATCH_ENTRY}\`.`),
 				files: {

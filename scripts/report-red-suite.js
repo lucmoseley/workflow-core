@@ -4,6 +4,11 @@ const { writeFd } = require("./lib/write-fd.js");
 const { scriptPath } = require("./lib/script-path.js");
 const { parseOrExit } = require("./lib/cli-args");
 const { gh, ghJson } = require("./lib/gh");
+const {
+	asObject,
+	objectsIn,
+	stringOrUndefined,
+} = require("./lib/json-shape.js");
 const { readRange, renderRange } = require("./lib/commit-range");
 const { createIssue, findTrackingIssue } = require("./lib/tracking-issue");
 const { codeRepoArgs, hostRoot } = require("./lib/workflow-core-config.js");
@@ -63,23 +68,29 @@ const SUITE_JOB = SWEEP.job;
  * @returns {(Run & {verdict: string|null})[]}
  */
 function readRuns(workflow, limit) {
-	/** @type {{databaseId?: number, headSha?: string, url?: string, createdAt?: string}[]} */
-	const rows = ghJson([
-		"run",
-		"list",
-		"--workflow",
-		workflow.file,
-		"--branch",
-		"main",
-		"--limit",
-		String(limit),
-		"--json",
-		"databaseId,headSha,url,createdAt",
-	]);
+	const rows = objectsIn(
+		ghJson([
+			"run",
+			"list",
+			"--workflow",
+			workflow.file,
+			"--branch",
+			"main",
+			"--limit",
+			String(limit),
+			"--json",
+			"databaseId,headSha,url,createdAt",
+		]),
+	);
 	return rows.map((r) => ({
-		...r,
+		headSha: stringOrUndefined(r.headSha),
+		url: stringOrUndefined(r.url),
+		createdAt: stringOrUndefined(r.createdAt),
 		workflow,
-		verdict: jobVerdict(r.databaseId, workflow.job),
+		verdict: jobVerdict(
+			typeof r.databaseId === "number" ? r.databaseId : undefined,
+			workflow.job,
+		),
 	}));
 }
 
@@ -91,13 +102,15 @@ function readRuns(workflow, limit) {
 function jobVerdict(runId, job) {
 	if (!runId) return null;
 	return jobsVerdict(
-		ghJson(["run", "view", String(runId), "--json", "jobs", "--jq", ".jobs"]),
+		objectsIn(
+			ghJson(["run", "view", String(runId), "--json", "jobs", "--jq", ".jobs"]),
+		),
 		job,
 	);
 }
 
 /**
- * @param {{name?: string, conclusion?: string|null}[]} jobs
+ * @param {Record<string, unknown>[]} jobs
  * @param {string} job
  * @returns {string|null}
  */
@@ -132,7 +145,7 @@ function readWindows() {
 	});
 }
 
-/** @param {string} [at] */
+/** @param {string | undefined} at */
 const timeOf = (at) => (at ? Date.parse(at) || 0 : 0);
 
 /** @returns {{held: boolean, detail: string}} */
@@ -269,15 +282,11 @@ function comment(red, green) {
  * @param {string} url
  */
 function isRunNamedOn(number, url) {
-	/** @type {{body?: string, comments?: {body?: string}[]}} */
-	const issue = ghJson([
-		"issue",
-		"view",
-		String(number),
-		"--json",
-		"body,comments",
-	]);
-	return [issue.body, ...(issue.comments || []).map((c) => c.body)].some(
+	const issue =
+		asObject(
+			ghJson(["issue", "view", String(number), "--json", "body,comments"]),
+		) ?? {};
+	return [issue.body, ...objectsIn(issue.comments).map((c) => c.body)].some(
 		(text) => String(text || "").includes(url),
 	);
 }

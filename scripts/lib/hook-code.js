@@ -3,6 +3,7 @@ const path = require("node:path");
 const {
 	flattenHooks,
 	HOST_SETTINGS,
+	parseHooks,
 	SELF_PLUGIN_HOOKS,
 } = require("./core-hooks.js");
 const {
@@ -29,7 +30,11 @@ function readEntryScripts(root, event) {
 	for (const rel of REGISTRATIONS) {
 		const file = path.join(root, rel);
 		if (!fs.existsSync(file)) continue;
-		const hooks = JSON.parse(fs.readFileSync(file, "utf8"))?.hooks ?? {};
+		const hooks = parseHooks(fs.readFileSync(file, "utf8"), {
+			rel,
+			where: root,
+			optional: true,
+		});
 		for (const hook of flattenHooks(hooks))
 			if (event === undefined || hook.event === event)
 				out.push(...parseCommandScripts(hook.command));

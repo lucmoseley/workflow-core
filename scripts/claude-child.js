@@ -520,4 +520,4 @@ async function main() {
 	process.exitCode = r.status ?? 1;
 }
 
-main().catch((e) => fail(caught(e).message, 1));
+main().catch((/** @type {unknown} */ e) => fail(caught(e).message, 1));

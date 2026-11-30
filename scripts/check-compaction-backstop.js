@@ -2,6 +2,11 @@
 const { now, runCheck } = require("./lib/check");
 const { scriptPath } = require("./lib/script-path.js");
 const { ghApiSlurp, parseErrLine } = require("./lib/gh.js");
+const {
+	namedLabels,
+	numberedObjectsIn,
+	objectsIn,
+} = require("./lib/json-shape.js");
 const { execGit } = require("./lib/git.js");
 const { citedIssues } = require("./lib/cited-issues.js");
 const {
@@ -39,21 +44,23 @@ const BINS = [
  *   labels?: { name: string }[] }} SubIssue
  */
 
-/** @param {string} url */
+/** @param {unknown} url */
 const issueOfUrl = (url) => {
-	const m = /\/issues\/(\d+)$/.exec(url ?? "");
+	const m = /\/issues\/(\d+)$/.exec(typeof url === "string" ? url : "");
 	return m ? Number(m[1]) : null;
 };
 
 /**
- * @param {{ body?: string | null }[]} comments
+ * @param {unknown[]} comments
  */
 function sumCompactions(comments) {
 	let unnamed = null;
 	/** @type {Map<string, number>} */
 	const bySession = new Map();
-	for (const { body } of comments)
-		for (const m of (body ?? "").matchAll(COMPACTIONS_LINE_RE)) {
+	for (const { body } of objectsIn(comments))
+		for (const m of (typeof body === "string" ? body : "").matchAll(
+			COMPACTIONS_LINE_RE,
+		)) {
 			const count = Number(m[1]);
 			if (m[2]) bySession.set(m[2], Math.max(bySession.get(m[2]) ?? 0, count));
 			else unnamed = (unnamed ?? 0) + count;
@@ -94,6 +101,27 @@ function cites(text, n, commits) {
 		shas.some((s) => s.startsWith(m[0])),
 	);
 }
+
+/**
+ * @param {unknown[]} rows
+ * @returns {SubIssue[]}
+ */
+const parseSubIssues = (rows) =>
+	numberedObjectsIn(rows).flatMap((i) => {
+		const { number, state, created_at, closed_at, body } = i;
+		return typeof state === "string"
+			? [
+					{
+						number,
+						state,
+						created_at: typeof created_at === "string" ? created_at : "",
+						closed_at: typeof closed_at === "string" ? closed_at : null,
+						body: typeof body === "string" ? body : null,
+						labels: namedLabels(i.labels),
+					},
+				]
+			: [];
+	});
 
 /** @param {SubIssue} s */
 const isClosedTicket = (s) =>
@@ -168,7 +196,7 @@ runCheck({
 		const since = now() - days * DAY_MS;
 		/**
 		 * @param {string[]} args
-		 * @returns {any[]}
+		 * @returns {unknown[]}
 		 */
 		const read = (args) => {
 			try {
@@ -177,16 +205,24 @@ runCheck({
 				return ctx.skip(`the tracker would not answer (${parseErrLine(e)}).`);
 			}
 		};
-		const closed = read([
-			`repos/{owner}/{repo}/issues?state=closed&labels=kind:ticket&since=${new Date(since).toISOString()}&per_page=100`,
-		]).filter(
-			(i) => !i.pull_request && i.closed_at && Date.parse(i.closed_at) >= since,
-		);
+		const closed = numberedObjectsIn(
+			read([
+				`repos/{owner}/{repo}/issues?state=closed&labels=kind:ticket&since=${new Date(since).toISOString()}&per_page=100`,
+			]),
+		).flatMap((i) => {
+			const closedAt = i.closed_at;
+			return !i.pull_request &&
+				typeof closedAt === "string" &&
+				closedAt &&
+				Date.parse(closedAt) >= since
+				? [{ number: i.number, closedAt, parentUrl: i.parent_issue_url }]
+				: [];
+		});
 		/** @type {Unit[]} */
 		const units = closed.map((i) => ({
 			number: i.number,
-			closedAt: Date.parse(i.closed_at),
-			spec: issueOfUrl(i.parent_issue_url),
+			closedAt: Date.parse(i.closedAt),
+			spec: issueOfUrl(i.parentUrl),
 			compactions: sumCompactions(
 				read([`repos/{owner}/{repo}/issues/${i.number}/comments?per_page=100`]),
 			),
@@ -198,7 +234,9 @@ runCheck({
 		const subsBySpec = new Map(
 			specs.map((s) => [
 				/** @type {number} */ (s),
-				read([`repos/{owner}/{repo}/issues/${s}/sub_issues?per_page=100`]),
+				parseSubIssues(
+					read([`repos/{owner}/{repo}/issues/${s}/sub_issues?per_page=100`]),
+				),
 			]),
 		);
 		const earliest = Math.min(

@@ -1,5 +1,6 @@
 const path = require("node:path");
 const { relativeUnder } = require("./is-under.js");
+const { asObject } = require("./json-shape.js");
 
 /** @param {string} file */
 const isNode = (file) =>
@@ -47,9 +48,18 @@ function pairValue(envPairs, name) {
  */
 function parseStanding(text) {
 	try {
-		const { env, gitAt } = JSON.parse(text);
-		if (env === null || typeof env !== "object") throw new Error("no env");
-		return { env, gitAt: Number.isInteger(gitAt) ? gitAt : 0 };
+		const standing = asObject(JSON.parse(text));
+		const env = asObject(standing?.env);
+		if (env === null) throw new Error("no env");
+		/** @type {Record<string, string>} */
+		const vars = {};
+		for (const [k, v] of Object.entries(env))
+			if (typeof v === "string") vars[k] = v;
+		const gitAt = standing?.gitAt;
+		return {
+			env: vars,
+			gitAt: typeof gitAt === "number" && Number.isInteger(gitAt) ? gitAt : 0,
+		};
 	} catch {
 		return { env: {}, gitAt: 0 };
 	}

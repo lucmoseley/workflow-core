@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { parseArgs } = require("node:util");
 const { caught } = require("./caught.js");
+const { asObject } = require("./json-shape.js");
 const { machineMarkerPath } = require("./machine-marker.js");
 const { buildPlanSettings } = require("./model-table.js");
 const { readPlanDirs } = require("./plan-dirs.js");
@@ -56,19 +57,21 @@ function isPresent(file) {
  */
 function readPlanFaults(file) {
 	const want = buildPlanSettings();
-	let settings;
+	/** @type {unknown} */
+	let raw;
 	try {
-		settings = JSON.parse(fs.readFileSync(file, "utf8"));
+		raw = JSON.parse(fs.readFileSync(file, "utf8"));
 	} catch {
 		return { model: "", faults: ["settings will not parse"] };
 	}
+	const settings = asObject(raw);
 	const model = trimmed(settings?.model);
 	/** @type {string[]} */
 	const faults = [];
 	if (model !== want.model)
 		faults.push(`not the routing file's model, ${want.model}`);
 	for (const [id, { effortLevel }] of Object.entries(want.modelSettings)) {
-		const has = settings?.modelSettings?.[id]?.effortLevel;
+		const has = asObject(asObject(settings?.modelSettings)?.[id])?.effortLevel;
 		if (has !== effortLevel)
 			faults.push(
 				`${id} effortLevel=${has ?? "absent"}, not the routing file's effort, ${effortLevel}`,
@@ -110,8 +113,15 @@ if (require.main === module) {
 			writeFd(1, `${markerPath()}\n`);
 			process.exit(0);
 		}
+		const home = process.env.HOME ?? "";
+		if (!home) {
+			writeFd(
+				2,
+				"burn-mode: HOME is not set, so there are no plans to read.\n",
+			);
+			process.exit(2);
+		}
 		if (mode === "plans") {
-			const home = process.env.HOME ?? "";
 			let listed;
 			try {
 				listed = readPlanFiles(home);
@@ -134,12 +144,10 @@ if (require.main === module) {
 		if (mode === "report") {
 			let rows;
 			try {
-				rows = [...readPlanFiles(process.env.HOME ?? "").files].map(
-					([file, name]) => ({
-						name,
-						...readPlanFaults(file),
-					}),
-				);
+				rows = [...readPlanFiles(home).files].map(([file, name]) => ({
+					name,
+					...readPlanFaults(file),
+				}));
 			} catch (err) {
 				writeFd(2, `burn-mode: ${caught(err).message}\n`);
 				process.exit(2);

@@ -1,5 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
+const { asObject } = require("./json-shape.js");
 
 /**
  * @param {string} checks
@@ -8,13 +9,14 @@ const path = require("node:path");
 function armLoadFailureStop(checks) {
 	/** @param {unknown} e */
 	const block = (e) => {
+		/** @type {unknown} */
 		let payload;
 		try {
 			payload = JSON.parse(fs.readFileSync(0, "utf8"));
 		} catch {
 			return;
 		}
-		if (payload?.stop_hook_active) return;
+		if (asObject(payload)?.stop_hook_active) return;
 		const guard = path.basename(process.argv[1] ?? "this guard");
 		const cause = String(e instanceof Error ? e.message : e).split("\n")[0];
 		process.stdout.write(

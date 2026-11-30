@@ -16,7 +16,7 @@ import { shellQuote } from "./lib/sh-quote.js";
 
 const CORE = "guard-push-rules";
 const { readRuleText } = require("./lib/rule-text") as {
-	readRuleText: (id: string, root?: string) => string;
+	readRuleText: (id: string, root: string) => string;
 };
 const { readRuleCap } = require("./lib/rule-emission") as {
 	readRuleCap: () => number;

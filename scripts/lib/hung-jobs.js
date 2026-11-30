@@ -3,11 +3,16 @@ const path = require("node:path");
 const { findNewestTranscript } = require("./transcript");
 const { configDirs } = require("./arbiter-store");
 const { jobStatePath, jobStorePath, rosterPath } = require("./job-paths.js");
+const {
+	asObject,
+	stringOrNull,
+	stringOrUndefined,
+} = require("./json-shape.js");
 
 /**
- * @typedef {any} JobState
- * @typedef {{seat: string} & ({job: string, unreadable: boolean, rec?: undefined} | {job: string, rec: JobState, unreadable?: undefined})} Job
  * @typedef {{state?: string, sessionId?: string, createdAt?: string, updatedAt?: string, intent?: string, detail?: string, cwd?: string}} JobFields
+ * @typedef {JobFields & Record<string, unknown>} JobRecord
+ * @typedef {{seat: string} & ({job: string, unreadable: boolean, rec?: undefined} | {job: string, rec: JobRecord, unreadable?: undefined})} Job
  * @typedef {{ids: Set<string>, pids: Map<string, number>}} Listed
  * @typedef {{file: string | null, minutes: number | null}} Silence
  * @typedef {{job: string, store: string, sessionId: string, intent: string | null, detail: string | null, cwd: string | null, pid: number | null, minutesQuiet: number, transcript: string | null, reason: string, rosterPath: string}} HungJob
@@ -18,6 +23,21 @@ const HUNG_AFTER_MINUTES = 240;
 
 // guess, lucmoseley/mantahostels#2588
 const GHOST_AFTER_MINUTES = 30;
+
+/**
+ * @param {Record<string, unknown>} rec
+ * @returns {JobRecord}
+ */
+const parseJobRecord = (rec) => ({
+	...rec,
+	state: stringOrUndefined(rec.state),
+	sessionId: stringOrUndefined(rec.sessionId),
+	createdAt: stringOrUndefined(rec.createdAt),
+	updatedAt: stringOrUndefined(rec.updatedAt),
+	intent: stringOrUndefined(rec.intent),
+	detail: stringOrUndefined(rec.detail),
+	cwd: stringOrUndefined(rec.cwd),
+});
 
 /** @returns {string[]} */
 function jobSeats() {
@@ -52,15 +72,16 @@ function readJob(seat, job) {
 	} catch {
 		return null;
 	}
-	let rec;
+	/** @type {unknown} */
+	let parsed;
 	try {
-		rec = JSON.parse(raw);
+		parsed = JSON.parse(raw);
 	} catch {
 		return { seat, job, unreadable: true };
 	}
-	if (!rec || typeof rec !== "object" || Array.isArray(rec))
-		return { seat, job, unreadable: true };
-	return { seat, job, rec };
+	const rec = asObject(parsed);
+	if (rec === null) return { seat, job, unreadable: true };
+	return { seat, job, rec: parseJobRecord(rec) };
 }
 
 /** @returns {Job[] | null} */
@@ -200,12 +221,6 @@ function liveWorkingSession(rec, listed, me) {
 	if (!(listed.ids.has(sessionId) && listed.pids.has(sessionId))) return null;
 	return sessionId;
 }
-
-/**
- * @param {unknown} v
- * @returns {string | null}
- */
-const stringOrNull = (v) => (typeof v === "string" ? v : null);
 
 /**
  * @param {{job: string, seat: string, sessionId: string, rec: JobFields,

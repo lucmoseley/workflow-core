@@ -20,6 +20,7 @@ const {
 	sizeLineCandidates,
 } = require("./size-line-check.js");
 const { readSubIssues } = require("./issue-tree.js");
+const { labelNames, numberedObjectsIn, objectsIn } = require("./json-shape.js");
 const { fromEnv } = require("./session-id.js");
 const { takesLabel, takesRefusal } = require("./takes-label.js");
 const {
@@ -38,7 +39,6 @@ const { addedCheckVerdict } = require("./gate-check.js");
 const {
 	assignSelf,
 	claimIfFree,
-	labelNames,
 	readIssue,
 	readParent: readIssueParent,
 	similarTitles,
@@ -747,8 +747,8 @@ function checkKnownLabels(io, ports, repo, labels) {
 	let known;
 	try {
 		known = new Set(
-			ghApiSlurp([`repos/${repo}/labels`], {}, ports.gh).map(
-				(/** @type {{name: string}} */ l) => l.name,
+			objectsIn(ghApiSlurp([`repos/${repo}/labels`], {}, ports.gh)).map(
+				(l) => l.name,
 			),
 		);
 	} catch (e) {
@@ -855,15 +855,18 @@ function readOwnFiledIssues(io, ports, repo) {
 function readSiblings(io, ports, repo, parent) {
 	if (parent === undefined) return [];
 	try {
-		return readSubIssues(parent, repo, {}, ports.gh).map(
-			(
-				/** @type {{number: number, state: string, body?: string, labels?: {name: string}[]}} */ k,
-			) => ({
-				number: k.number,
-				state: k.state,
-				body: k.body ?? "",
-				labels: labelNames(k),
-			}),
+		return numberedObjectsIn(readSubIssues(parent, repo, {}, ports.gh)).flatMap(
+			(k) =>
+				typeof k.state === "string"
+					? [
+							{
+								number: k.number,
+								state: k.state,
+								body: typeof k.body === "string" ? k.body : "",
+								labels: labelNames(k.labels),
+							},
+						]
+					: [],
 		);
 	} catch (e) {
 		io.out(

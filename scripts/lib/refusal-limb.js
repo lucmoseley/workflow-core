@@ -14,15 +14,13 @@ const isObject = (value) =>
 /** @typedef {{ number: string, passedAt: number }} Passed */
 
 /**
- * @template Q
- * @param {Q | Passed} q
+ * @param {unknown} q
  * @returns {q is Passed}
  */
 const isPassed = (q) => isObject(q) && "passedAt" in q;
 
 /**
- * @template Q
- * @param {{ questions: (Q | Passed)[] } | null | "unreadable"} record
+ * @param {{ questions: unknown[] } | null | "unreadable"} record
  * @returns {string[]}
  */
 const passedNumbers = (record) =>
@@ -98,7 +96,7 @@ function refusalLimb({ prefix, limb, skipped, parseQuestion, log }) {
 
 	/**
 	 * @param {string} sessionId
-	 * @param {(Q | Passed)[]} [questions]
+	 * @param {(Q | Passed)[]} questions
 	 */
 	function write(sessionId, questions) {
 		try {

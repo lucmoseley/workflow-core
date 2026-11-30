@@ -719,10 +719,10 @@ function directRows(byGuard, acrossGuards) {
  */
 
 /**
- * @param {ReachOptions} [options]
+ * @param {ReachOptions} options
  * @returns {{ cap: number, tools: Record<string, { bytes: number, ids: string[], guards: GuardFigure[] }>, ratchet: { bytes: number, ids: string[] }, overCap: { id: string, bytes: number, guards: string[] }[], direct: { id: string, bytes: number | null, guards: string[], counted: boolean, latched: LatchState }[], latchFaults: { id: string, guard: string, resolves: boolean, bound: boolean, marked: boolean }[], fragmentBytes: Record<string, number> }}
  */
-function reachableByTool(options = {}) {
+function reachableByTool(options) {
 	const root = options.root ?? hostRoot();
 	const settings = readSettings(options, root);
 	const cap = readRuleCap(options.capFile);

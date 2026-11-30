@@ -71,10 +71,10 @@ function toMs(value) {
 
 /**
  * @param {{timestamp: string}} dispatch
- * @param {{since?: string, until?: string}} [window]
+ * @param {{since?: string, until?: string}} window
  * @returns {boolean}
  */
-function inWindow(dispatch, window = {}) {
+function inWindow(dispatch, window) {
 	const since = toMs(window.since);
 	const until = toMs(window.until);
 	if (since === null && until === null) return true;

@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
+const { asObject } = require("./json-shape.js");
 const { requiredGroup } = require("./regex-group.js");
 
 const LEDGER_PATH = "docs/pool-admission-ledger.json";
@@ -144,32 +145,52 @@ function readPoolItems(root, files) {
 function readLedger(root) {
 	const raw = readIfPresent(root, LEDGER_PATH);
 	if (raw === undefined) return [];
-	const entries = JSON.parse(raw)?.entries;
+	const entries = asObject(JSON.parse(raw))?.entries;
 	if (!Array.isArray(entries))
 		throw new Error(`${LEDGER_PATH} carries no "entries" array`);
-	for (const [i, e] of entries.entries())
-		checkEntry(e, `${LEDGER_PATH} entry ${i}`);
-	return entries;
+	return entries.map((e, i) => parseEntry(e, `${LEDGER_PATH} entry ${i}`));
 }
 
 /**
- * @param {Record<string, unknown>} e
- * @param {string} at
+ * @param {unknown} v
+ * @returns {v is LedgerEntry["route"]}
  */
-function checkEntry(e, at) {
-	for (const key of ["file", "headline", "claim"]) {
-		const v = e?.[key];
-		if (typeof v !== "string" || !v.trim())
-			throw new Error(`${at} has no "${key}"`);
-	}
-	if (typeof e.route !== "string" || !ROUTES.has(e.route))
+const isRoute = (v) => typeof v === "string" && ROUTES.has(v);
+
+/**
+ * @param {Record<string, unknown>} e
+ * @param {string} key
+ * @param {string} at
+ * @returns {string}
+ */
+function requiredText(e, key, at) {
+	const v = e[key];
+	if (typeof v !== "string" || !v.trim())
+		throw new Error(`${at} has no "${key}"`);
+	return v;
+}
+
+/**
+ * @param {unknown} v
+ * @param {string} at
+ * @returns {LedgerEntry}
+ */
+function parseEntry(v, at) {
+	const e = asObject(v) ?? {};
+	const file = requiredText(e, "file", at);
+	const headline = requiredText(e, "headline", at);
+	const claim = requiredText(e, "claim", at);
+	const { route, ticket } = e;
+	if (!isRoute(route))
 		throw new Error(
-			`${at} has route ${JSON.stringify(e.route)} — expected one of ${[...ROUTES].join(", ")}`,
+			`${at} has route ${JSON.stringify(route)} — expected one of ${[...ROUTES].join(", ")}`,
 		);
-	if (e.route === "trigger" && !Number.isInteger(e.ticket))
+	const isTicket = typeof ticket === "number" && Number.isInteger(ticket);
+	if (route === "trigger" && !isTicket)
 		throw new Error(
 			`${at} routes by "trigger" and names no "ticket", the /implement ticket whose guard will print it`,
 		);
+	return { file, headline, claim, route, ...(isTicket ? { ticket } : {}) };
 }
 
 const ABSOLUTE_SCRIPTS_PREFIX =

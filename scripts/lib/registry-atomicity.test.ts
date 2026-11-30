@@ -10,9 +10,11 @@ import { buildToolCall, runCore } from "./guard-core-testkit";
 import { fakeKitContext } from "./kit-context-fake";
 import { shellQuote } from "./sh-quote.js";
 
-type Decision = { deny?: string } | null;
+interface Decision {
+	deny?: string;
+}
 const { decide } = require("./registry-atomicity.js") as {
-	decide: (command: string, ctx: object) => Decision;
+	decide: (command: string, ctx: object) => Decision | null;
 };
 const { buildHostPorts } = require("./registry-atomicity-host.js") as {
 	buildHostPorts: () => object;

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 const fs = require("node:fs");
+const { asObject, stringMembers } = require("./lib/json-shape.js");
 const { capture } = require("./lib/check-sink.js");
 const { writeFd } = require("./lib/write-fd.js");
 
@@ -250,7 +251,15 @@ function checkAt(root, only, write) {
 	const have = tree.tracked.has(OUT) ? tree.read(OUT) : "";
 	if (have === text) return 0;
 
-	const before = have ? (JSON.parse(have).edges ?? {}) : {};
+	/** @type {Record<string, string[]>} */
+	const before = {};
+	if (have) {
+		/** @type {unknown} */
+		const committed = JSON.parse(have);
+		const committedEdges = asObject(asObject(committed)?.edges) ?? {};
+		for (const [k, readers] of Object.entries(committedEdges))
+			before[k] = stringMembers(readers);
+	}
 	const keys = new Set([...Object.keys(before), ...Object.keys(edges)]);
 	const moved = [...keys]
 		.filter((k) => (before[k] ?? []).join("\n") !== (edges[k] ?? []).join("\n"))

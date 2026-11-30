@@ -37,7 +37,11 @@ import { buildPrintedAnswer } from "./lib/gh-stub";
 import { writeFaultyGit } from "./lib/git-fault-fake";
 import { runCore } from "./lib/guard-core-testkit";
 import { keptSpawn } from "./lib/kept-spawn.js";
-import { buildRunIo, releaseClaimsRow } from "./lib/post-commit-steps.js";
+import {
+	buildRunIo,
+	PROGRAMS,
+	releaseClaimsRow,
+} from "./lib/post-commit-steps.js";
 import { runInProcess } from "./lib/run-in-process";
 import { shellQuote } from "./lib/sh-quote.js";
 import { writeSystemdRun } from "./lib/systemd-run-fake";
@@ -57,7 +61,11 @@ const buildOracleKey = (bin: string) =>
 
 const CLOSED = { "*": buildPrintedAnswer('{"state":"CLOSED"}\n') };
 
-const writeOracle = (bin: string, answer: AgentsAnswer, callLog?: string) => {
+const writeOracle = (
+	bin: string,
+	answer: AgentsAnswer | null,
+	callLog?: string,
+) => {
 	fs.mkdirSync(path.dirname(bin), { recursive: true });
 	return writeClaudeStub(bin, [buildAgentsBranch(answer, {}, callLog)]);
 };
@@ -3656,6 +3664,7 @@ describe("releasing once the holder's own hunks have landed (#2148)", () => {
 					GIT_INDEX_FILE: ".git/index",
 				},
 			}),
+			PROGRAMS,
 		);
 
 		expect(r.exit).toBe(0);

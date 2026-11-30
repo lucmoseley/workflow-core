@@ -549,13 +549,13 @@ function install() {
 			return false;
 		return !(Array.isArray(opts?.stdio) && opts.stdio.length > 3);
 	};
-	/** @typedef {{within: true}|{trace: string}|null} Route */
+	/** @typedef {{within: true}|{trace: string}} Route */
 	/**
 	 * @param {Untyped} opts
 	 * @param {Hand[]} hands
 	 * @param {string[]} bin
 	 * @param {Provenance} prov
-	 * @returns {Route}
+	 * @returns {Route | null}
 	 */
 	const routeOf = (opts, hands, bin, prov) => {
 		const cwd = cwdOf(opts);
@@ -615,7 +615,7 @@ function install() {
 	};
 	/**
 	 * @typedef {{opts: Untyped, bin: string[], prov: Provenance|null,
-	 *   route: Route, hands: Hand[], events?: string|null}} Spawn
+	 *   route: Route | null, hands: Hand[], events?: string|null}} Spawn
 	 */
 	/**
 	 * @param {Untyped} asked
@@ -895,15 +895,18 @@ function readStanding(file) {
 function readSettled(file) {
 	if (!file) return new Map();
 	try {
+		/** @type {unknown} */
 		const pairs = JSON.parse(fs.readFileSync(file, "utf8"));
-		return new Map(
-			pairs.filter(
-				(/** @type {unknown} */ p) =>
-					Array.isArray(p) &&
-					typeof p[0] === "string" &&
-					(typeof p[1] === "string" || p[1] === null),
-			),
-		);
+		/** @type {import("./read-audit-handed.js").Settled} */
+		const settled = new Map();
+		if (!Array.isArray(pairs)) return settled;
+		for (const p of pairs) {
+			if (!Array.isArray(p)) continue;
+			const [rel, oid] = p;
+			if (typeof rel === "string" && (typeof oid === "string" || oid === null))
+				settled.set(rel, oid);
+		}
+		return settled;
 	} catch {
 		return new Map();
 	}

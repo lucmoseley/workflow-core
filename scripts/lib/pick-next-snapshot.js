@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
+const { asObject } = require("./json-shape.js");
 const { markersDir } = require("./marker-root.js");
 
 /**
@@ -12,6 +13,52 @@ const { markersDir } = require("./marker-root.js");
  *   frontier?: {number: number}[]}} Snapshot
  */
 
+/**
+ * @param {unknown} v
+ * @param {(row: Record<string, unknown>) => boolean} [isRow]
+ */
+const isRowsOrAbsent = (v, isRow = () => true) =>
+	v === undefined ||
+	(Array.isArray(v) &&
+		v.every((x) => {
+			const row = asObject(x);
+			return typeof row?.number === "number" && isRow(row);
+		}));
+
+/** @param {Record<string, unknown>} row */
+const isReasoned = (row) => {
+	const detail = row.detail === undefined ? {} : asObject(row.detail);
+	return (
+		typeof row.reason === "string" &&
+		detail !== null &&
+		(detail.takes === undefined ||
+			(Array.isArray(detail.takes) &&
+				detail.takes.every((t) => typeof t === "string")))
+	);
+};
+
+/**
+ * @param {unknown} v
+ * @returns {v is Snapshot}
+ */
+function isSnapshot(v) {
+	const s = asObject(v);
+	return (
+		typeof s?.generatedAt === "string" &&
+		typeof s.repo === "string" &&
+		(s.argv === undefined ||
+			(Array.isArray(s.argv) && s.argv.every((a) => typeof a === "string"))) &&
+		isRowsOrAbsent(s.excluded, isReasoned) &&
+		isRowsOrAbsent(s.notLaunched, isReasoned) &&
+		isRowsOrAbsent(
+			s.waiting,
+			(row) => row.days === null || typeof row.days === "number",
+		) &&
+		isRowsOrAbsent(s.parked) &&
+		isRowsOrAbsent(s.frontier)
+	);
+}
+
 /** @param {string} root */
 const snapshotFile = (root) =>
 	path.join(markersDir(root), ".pick-next", "last-run.json");
@@ -22,7 +69,7 @@ const snapshotFile = (root) =>
  * @returns {{snapshot: Snapshot | null, why: string | null}}
  */
 function readSnapshot(root, repo) {
-	/** @type {Snapshot} */
+	/** @type {unknown} */
 	let snapshot;
 	try {
 		snapshot = JSON.parse(fs.readFileSync(snapshotFile(root), "utf8"));
@@ -31,6 +78,8 @@ function readSnapshot(root, repo) {
 			? { snapshot: null, why: null }
 			: { snapshot: null, why: caught(e).message };
 	}
+	if (!isSnapshot(snapshot))
+		return { snapshot: null, why: "it holds no pick-next snapshot" };
 	const otherTracker =
 		snapshot.argv?.includes("--repo") && snapshot.repo !== repo;
 	return { snapshot: otherTracker ? null : snapshot, why: null };

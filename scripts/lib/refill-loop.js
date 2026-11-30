@@ -491,11 +491,10 @@ function withSessionIds(launches, agents) {
 }
 
 /**
- * @template {object} P
  * @param {LoopLaunch[]} launches
  * @param {import("./agent-liveness.js").AgentRecord[]|null} agents
  * @param {number} now
- * @param {{progressOf: (l: LoopLaunch) => P,
+ * @param {{progressOf: (l: LoopLaunch) => object,
  *   causeOf: import("./refill-blocks.js").CauseOf,
  *   isOwedResume?: (l: LoopLaunch) => boolean}} read
  * @returns {LoopLaunch[]}
@@ -512,7 +511,12 @@ function judgedLaunches(
 	);
 	const judged = listed.map((l) =>
 		done.has(l)
-			? { ...l, ...progressOf(l), finishedAt: now, leftListing: true }
+			? {
+					...l,
+					...progressOf(l),
+					finishedAt: now,
+					leftListing: /** @type {const} */ (true),
+				}
 			: l,
 	);
 	return markParked(judged, agents, causeOf, now);

@@ -3,6 +3,7 @@ const path = require("node:path");
 const { parseTag } = require("./compare-versions.js");
 const { configDir: defaultConfigDir } = require("./config-dir.js");
 const { gitOrNull } = require("./git.js");
+const { asObject } = require("./json-shape.js");
 
 /**
  * @typedef {{source?: string, ref?: string, url?: string, path?: string}} MarketplaceSource
@@ -65,15 +66,28 @@ function sameRelease(a, b) {
 }
 
 /**
- * @param {AdopterSettings|null|undefined} settings
+ * @param {unknown} v
+ * @returns {v is MarketplaceSource}
+ */
+function isMarketplaceSource(v) {
+	const o = asObject(v);
+	return (
+		o !== null &&
+		["source", "ref", "url", "path"].every(
+			(k) => o[k] === undefined || typeof o[k] === "string",
+		)
+	);
+}
+
+/**
+ * @param {unknown} settings
  * @param {string|null} pluginName
  * @returns {{marketplace: string|null, ref: string|null, source: MarketplaceSource|null}}
  */
 function findPin(settings, pluginName) {
-	const enabled = settings?.enabledPlugins ?? {};
-	const raw = settings?.extraKnownMarketplaces;
-	const known =
-		raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+	const read = asObject(settings);
+	const enabled = asObject(read?.enabledPlugins) ?? {};
+	const known = asObject(read?.extraKnownMarketplaces) ?? {};
 	for (const key of Object.keys(enabled)) {
 		const [name, marketplace] = key.split("@");
 		if (
@@ -81,7 +95,8 @@ function findPin(settings, pluginName) {
 			marketplace &&
 			Object.hasOwn(known, marketplace)
 		) {
-			const source = known[marketplace]?.source ?? {};
+			const listed = asObject(known[marketplace])?.source;
+			const source = isMarketplaceSource(listed) ? listed : {};
 			return { marketplace, ref: source.ref ?? null, source };
 		}
 	}
@@ -201,14 +216,14 @@ function readRunningPlugin(installPath) {
  * }}
  */
 function readPin(root, pluginName) {
-	const settings = /** @type {AdopterSettings|null} */ (
-		readJsonSafe(path.join(root, ".claude", "settings.json"))
-	);
 	const {
 		marketplace,
 		ref: pinRef,
 		source: pinSource,
-	} = findPin(settings, pluginName);
+	} = findPin(
+		readJsonSafe(path.join(root, ".claude", "settings.json")),
+		pluginName,
+	);
 	const directorySourced = pinSource?.source === "directory";
 	/** @type {"tag" | "unfixed" | null} */
 	let pinRefKind = null;

@@ -8,15 +8,16 @@ import { writeFakeBin } from "./fake-bin";
 import { writePowershell } from "./powershell-fake";
 import {
 	itNamesItsRecorder,
+	type Recording,
 	readRecording,
 	type ToolAnswer,
 } from "./windows-tool-recording";
 
 type Key = "command" | "failing" | "check";
 
-const recorded = readRecording<Record<Key, ToolAnswer>>(
+const recorded = readRecording(
 	path.join(__dirname, "..", "fixtures", "powershell.json"),
-);
+) as Recording<Record<Key, ToolAnswer>>;
 
 const REAL = "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe";
 const DIAG = "/mnt/c/diag/5743";

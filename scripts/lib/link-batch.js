@@ -7,6 +7,13 @@ const {
 } = require("./gh");
 const { caught } = require("./caught.js");
 const { parseRepoOfUrl } = require("./issue-ref.js");
+const {
+	asObject,
+	labelNames,
+	objectsIn,
+	stringMembers,
+	stringOrEmpty,
+} = require("./json-shape.js");
 
 // guess, #5097
 const BATCH = 100;
@@ -27,10 +34,6 @@ const LABELS = 100;
  *   links: Partial<Record<Connection, LinkRow[]>>}
  *   | {ok: false, error: string, reason: "unreachable"|"broken"}} LinksRead
  */
-/**
- * @typedef {any} GhJson
- */
-
 /** @type {Record<Connection, string>} */
 const REST_TAIL = {
 	blockedBy: "dependencies/blocked_by",
@@ -49,47 +52,72 @@ const buildQuery = (numbers) =>
 	" } }";
 
 /**
- * @param {GhJson} i
- * @returns {LinkRow}
+ * @param {unknown} raw
+ * @returns {LinkRow | null}
  */
-const restRow = (i) => ({
-	repo: parseRepoOfUrl(i.repository_url),
-	number: i.number,
-	state: i.state,
-	title: i.title ?? "",
-	url: i.html_url ?? "",
-	labels: (i.labels || []).map((/** @type {GhJson} */ l) =>
-		l.name ? l.name : l,
-	),
-	body: i.body || "",
-});
+function parseRestRow(raw) {
+	const i = asObject(raw);
+	if (!i || typeof i.number !== "number" || typeof i.state !== "string")
+		return null;
+	return {
+		repo: parseRepoOfUrl(stringOrEmpty(i.repository_url)),
+		number: i.number,
+		state: i.state,
+		title: stringOrEmpty(i.title),
+		url: stringOrEmpty(i.html_url),
+		labels: labelNames(i.labels),
+		body: stringOrEmpty(i.body),
+	};
+}
 
 /**
- * @param {GhJson} n
- * @returns {LinkRow}
+ * @param {unknown} raw
+ * @returns {LinkRow | null}
  */
-const nodeRow = (n) => ({
-	repo: n.repository?.nameWithOwner ?? null,
-	number: n.number,
-	state: String(n.state).toLowerCase(),
-	title: n.title ?? "",
-	url: n.url ?? "",
-	labels: (n.labels?.nodes ?? []).map((/** @type {GhJson} */ l) => l.name),
-	body: n.body || "",
-});
+function parseNodeRow(raw) {
+	const n = asObject(raw);
+	if (!n || typeof n.number !== "number") return null;
+	const repo = asObject(n.repository)?.nameWithOwner;
+	return {
+		repo: typeof repo === "string" ? repo : null,
+		number: n.number,
+		state: String(n.state).toLowerCase(),
+		title: stringOrEmpty(n.title),
+		url: stringOrEmpty(n.url),
+		labels: stringMembers(
+			objectsIn(asObject(n.labels)?.nodes).map((l) => l.name),
+		),
+		body: stringOrEmpty(n.body),
+	};
+}
 
 /**
- * @param {GhJson} conn
+ * @param {unknown[]} raws
+ * @param {(raw: unknown) => LinkRow | null} parse
+ * @returns {LinkRow[] | null}
+ */
+function parseAll(raws, parse) {
+	/** @type {LinkRow[]} */
+	const rows = [];
+	for (const raw of raws) {
+		const row = parse(raw);
+		if (!row) return null;
+		rows.push(row);
+	}
+	return rows;
+}
+
+/**
+ * @param {unknown} raw
  * @returns {LinkRow[]|null}
  */
-function rowsOf(conn) {
+function rowsOf(raw) {
+	const conn = asObject(raw);
 	if (!conn || typeof conn.totalCount !== "number") return null;
-	if (
-		!Array.isArray(conn.nodes) ||
-		conn.nodes.some((/** @type {GhJson} */ n) => !n)
-	)
-		return null;
-	return conn.totalCount > conn.nodes.length ? null : conn.nodes.map(nodeRow);
+	if (!Array.isArray(conn.nodes)) return null;
+	return conn.totalCount > conn.nodes.length
+		? null
+		: parseAll(conn.nodes, parseNodeRow);
 }
 
 /**
@@ -103,12 +131,17 @@ const fieldArgs = (key, part) => [
 
 /**
  * @param {string} out
- * @returns {GhJson}
+ * @returns {(Record<string, unknown> & {nameWithOwner: string}) | null}
  */
 function repositoryIn(out) {
 	try {
-		const repository = JSON.parse(out)?.data?.repository;
-		return repository?.nameWithOwner ? repository : null;
+		const repository = asObject(
+			asObject(asObject(JSON.parse(out))?.data)?.repository,
+		);
+		const self = repository?.nameWithOwner;
+		return repository && typeof self === "string" && self
+			? { ...repository, nameWithOwner: self }
+			: null;
 	} catch {
 		return null;
 	}
@@ -157,21 +190,39 @@ async function readRestLinks(repo, n, connection, { strict = false } = {}) {
 		`repos/${repo}/issues/${n}/${REST_TAIL[connection]}`,
 		{ strict },
 	);
-	return r.ok ? { ok: true, rows: r.out.map(restRow) } : r;
+	if (!r.ok) return r;
+	const rows = parseAll(r.out, parseRestRow);
+	return rows
+		? { ok: true, rows }
+		: {
+				ok: false,
+				error: "GitHub listed a row that is not an issue",
+				reason: "broken",
+			};
+}
+
+/**
+ * @param {unknown} v
+ * @returns {"open" | "closed" | null}
+ */
+function parseState(v) {
+	const state = typeof v === "string" ? v.toLowerCase() : "";
+	return state === "open" || state === "closed" ? state : null;
 }
 
 /**
  * @param {string} repo
- * @param {{item: {number: number}, alias: GhJson, self: string}} answered
+ * @param {{item: {number: number}, alias: unknown, self: string}} answered
  * @param {{want: Connection[], strict: boolean}} opts
  * @returns {Promise<LinksRead>}
  */
 async function completeRead(repo, { item, alias, self }, { want, strict }) {
 	const n = item.number;
+	const node = asObject(alias);
 	/** @type {Partial<Record<Connection, LinkRow[]>>} */
 	const links = {};
 	for (const connection of want) {
-		const inline = rowsOf(alias?.[connection]);
+		const inline = rowsOf(node?.[connection]);
 		if (inline) {
 			links[connection] = inline;
 			continue;
@@ -180,10 +231,8 @@ async function completeRead(repo, { item, alias, self }, { want, strict }) {
 		if (!r.ok) return r;
 		links[connection] = r.rows;
 	}
-	const state = alias?.state
-		? /** @type {"open"|"closed"} */ (String(alias.state).toLowerCase())
-		: null;
-	return { ok: true, self, state, body: alias?.body ?? "", links };
+	const state = parseState(node?.state);
+	return { ok: true, self, state, body: stringOrEmpty(node?.body), links };
 }
 
 /**
@@ -194,7 +243,7 @@ async function completeRead(repo, { item, alias, self }, { want, strict }) {
  * @returns {Promise<{item: T, read: LinksRead}[]>}
  */
 async function readLinksMany(repo, items, { want, strict = false }) {
-	/** @type {({item: T, read: LinksRead} | {item: T, alias: GhJson, self: string})[]} */
+	/** @type {({item: T, read: LinksRead} | {item: T, alias: unknown, self: string})[]} */
 	const batched = [];
 	for (let at = 0; at < items.length; at += BATCH) {
 		const batch = items.slice(at, at + BATCH);
@@ -219,4 +268,4 @@ async function readLinksMany(repo, items, { want, strict = false }) {
 	);
 }
 
-module.exports = { readLinksMany, readRestLinks, restRow };
+module.exports = { readLinksMany, readRestLinks, parseRestRow };

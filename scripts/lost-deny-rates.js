@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 const fs = require("node:fs");
+const { asObject } = require("./lib/json-shape.js");
 const { scriptPath } = require("./lib/script-path.js");
 const { caught } = require("./lib/caught.js");
 const { writeFd } = require("./lib/write-fd.js");
@@ -66,15 +67,43 @@ const CORE_HOST = coreHost(HOST);
 const basenameOf = (key) => cutAt(key, " ")[0];
 
 /**
- * @param {Record<string, any>} needles
+ * @param {unknown} v
+ * @returns {v is string[]}
+ */
+const isStringList = (v) =>
+	Array.isArray(v) && v.every((s) => typeof s === "string");
+
+const NEEDLE_KINDS = new Set(["block", "deny", "inject", "notice", "warn"]);
+
+/**
+ * @param {unknown} v
+ * @returns {v is Needle}
+ */
+function isNeedle(v) {
+	const n = asObject(v);
+	return (
+		n !== null &&
+		typeof n.id === "string" &&
+		(typeof n.text === "string" || isStringList(n.text)) &&
+		(n.kind === undefined || NEEDLE_KINDS.has(String(n.kind))) &&
+		(n.core === undefined || typeof n.core === "string") &&
+		(n.routes === undefined || isStringList(n.routes)) &&
+		(n.unless === undefined || isStringList(n.unless))
+	);
+}
+
+/**
+ * @param {unknown} needles
  * @param {Map<string, unknown>} triggers
  * @returns {Map<string, Needle[]>}
  */
 function denyNeedlesByGuard(needles, triggers) {
 	/** @type {Map<string, Needle[]>} */
 	const out = new Map();
-	for (const [key, entry] of Object.entries(needles?.guards ?? {})) {
-		for (const n of entry?.needles ?? []) {
+	const guards = asObject(asObject(needles)?.guards) ?? {};
+	for (const [key, entry] of Object.entries(guards)) {
+		const listed = asObject(entry)?.needles;
+		for (const n of Array.isArray(listed) ? listed.filter(isNeedle) : []) {
 			const guard = n.core ?? basenameOf(key);
 			if (!triggers.has(guard)) continue;
 			out.set(guard, [...(out.get(guard) ?? []), n]);
@@ -892,7 +921,7 @@ function corpusWarnings(corpus) {
 
 /**
  * @param {string} file
- * @returns {{ok: true, value: any} | {ok: false, error: string}}
+ * @returns {{ok: true, value: unknown} | {ok: false, error: string}}
  */
 function readJson(file) {
 	let text;
@@ -905,7 +934,9 @@ function readJson(file) {
 		};
 	}
 	try {
-		return { ok: true, value: JSON.parse(text) };
+		/** @type {unknown} */
+		const value = JSON.parse(text);
+		return { ok: true, value };
 	} catch (e) {
 		return {
 			ok: false,

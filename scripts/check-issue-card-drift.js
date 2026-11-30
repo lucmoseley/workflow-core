@@ -3,6 +3,11 @@
 const fs = require("node:fs");
 const { runCheck } = require("./lib/check");
 const { ghIssueListAll, raiseGhFailure } = require("./lib/gh");
+const {
+	asObject,
+	namedLabels,
+	numberedObjectsIn,
+} = require("./lib/json-shape.js");
 const { takesLabel } = require("./lib/takes-label");
 
 const HUMAN_LABEL = takesLabel("human");
@@ -75,12 +80,33 @@ function cardMaps(items) {
 
 /** @param {string} state @returns {GhIssue[]} */
 const ghIssues = (state) =>
-	ghIssueListAll(`${state} issues`, [
-		"--state",
-		state,
-		"--json",
-		"number,title,state,closedAt,url,parent,labels",
-	]);
+	numberedObjectsIn(
+		ghIssueListAll(`${state} issues`, [
+			"--state",
+			state,
+			"--json",
+			"number,title,state,closedAt,url,parent,labels",
+		]),
+	).flatMap((i) => {
+		const { number, title, closedAt, url } = i;
+		const parent = asObject(i.parent);
+		return typeof i.state === "string"
+			? [
+					{
+						number,
+						title: typeof title === "string" ? title : "",
+						state: i.state,
+						closedAt: typeof closedAt === "string" ? closedAt : null,
+						url: typeof url === "string" ? url : "",
+						parent:
+							typeof parent?.number === "number"
+								? { number: parent.number }
+								: null,
+						labels: namedLabels(i.labels),
+					},
+				]
+			: [];
+	});
 
 /** @param {GhIssue} iss */
 const parentNumber = (iss) => iss.parent?.number ?? null;

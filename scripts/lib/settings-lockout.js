@@ -20,6 +20,7 @@ const {
 } = require("./run-budgeted.js");
 const { VERIFIED_REF } = require("./landing-refs.js");
 const { readText } = require("./file-read.js");
+const { asObject, objectsIn } = require("./json-shape.js");
 const { mainCheckout } = require("./main-checkout.js");
 const { MARKERS_REL, SELF_PLUGIN_PREFIX } = require("./marker-root.js");
 const { writeFd } = require("./write-fd.js");
@@ -39,7 +40,31 @@ const PROBE_CALL = {
 
 /**
  * @typedef {import("./core-hooks.js").HookEntry} HookEntry
+ * @typedef {import("./core-hooks.js").Hook} Hook
  */
+
+/**
+ * @param {unknown} value
+ * @param {string} kind
+ */
+const isAbsentOr = (value, kind) =>
+	value === undefined || typeof value === kind;
+
+/**
+ * @param {unknown} value
+ * @returns {value is Hook}
+ */
+function isHook(value) {
+	const h = asObject(value);
+	return (
+		h !== null &&
+		isAbsentOr(h.type, "string") &&
+		isAbsentOr(h.command, "string") &&
+		isAbsentOr(h.if, "string") &&
+		isAbsentOr(h.timeout, "number") &&
+		isAbsentOr(h.async, "boolean")
+	);
+}
 
 /** @param {string | undefined} matcher */
 function isBashMatched(matcher) {
@@ -52,11 +77,18 @@ function isBashMatched(matcher) {
 }
 
 /**
- * @param {{ hooks?: import("./core-hooks.js").Hooks }} settings
+ * @param {unknown} settings
  * @returns {HookEntry[]}
  */
 function bashLines(settings) {
-	return flattenHooks({ PreToolUse: settings.hooks?.PreToolUse ?? [] }).filter(
+	const groups = asObject(asObject(settings)?.hooks)?.PreToolUse;
+	if (groups !== undefined && !Array.isArray(groups))
+		throw new Error("its PreToolUse hooks are not a list");
+	const PreToolUse = objectsIn(groups).map(({ matcher, hooks: list }) => ({
+		...(typeof matcher === "string" ? { matcher } : {}),
+		hooks: Array.isArray(list) ? list.filter(isHook) : [],
+	}));
+	return flattenHooks({ PreToolUse }).filter(
 		(h) => h.type === "command" && isBashMatched(h.matcher),
 	);
 }
@@ -68,10 +100,10 @@ function bashLines(settings) {
 function decisionOf(stdout) {
 	if (!stdout.trim().startsWith("{")) return null;
 	try {
-		const out = JSON.parse(stdout);
-		return out.hookSpecificOutput?.permissionDecision === "deny" ||
-			out.decision === "block" ||
-			out.continue === false
+		const out = asObject(JSON.parse(stdout));
+		return asObject(out?.hookSpecificOutput)?.permissionDecision === "deny" ||
+			out?.decision === "block" ||
+			out?.continue === false
 			? "deny"
 			: null;
 	} catch {

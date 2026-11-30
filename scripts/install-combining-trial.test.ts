@@ -33,25 +33,25 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-const install = (...argv: string[]) => {
+const installWithout = (unset: string[], ...argv: string[]) => {
+	const env: NodeJS.ProcessEnv = {
+		PATH: `${at("bin")}:${path.dirname(process.execPath)}:/usr/bin:/bin`,
+		HOME: dir,
+		XDG_CONFIG_HOME: at("config"),
+		WFC_SYSTEMCTL: writeSystemctl(at("systemctl")),
+		WFC_POWERSHELL: writePowershell(at("bin")).bin,
+		WFC_WSLPATH: writeWslpath(at("bin")),
+		WFC_DIAG_DIR: at("diag"),
+	};
+	for (const name of unset) delete env[name];
 	const r = spawnSync(
 		"bash",
 		[at("repo/scripts/install-combining-trial.sh"), ...argv],
-		{
-			encoding: "utf8",
-			env: {
-				PATH: `${at("bin")}:${path.dirname(process.execPath)}:/usr/bin:/bin`,
-				HOME: dir,
-				XDG_CONFIG_HOME: at("config"),
-				WFC_SYSTEMCTL: writeSystemctl(at("systemctl")),
-				WFC_POWERSHELL: writePowershell(at("bin")).bin,
-				WFC_WSLPATH: writeWslpath(at("bin")),
-				WFC_DIAG_DIR: at("diag"),
-			},
-		},
+		{ encoding: "utf8", env },
 	);
 	return { ...r, systemctl: systemctlCalls(at("systemctl")) };
 };
+const install = (...argv: string[]) => installWithout([], ...argv);
 
 const onCalendar = (file: string) =>
 	fs
@@ -112,4 +112,16 @@ describe("install-combining-trial", () => {
 			expect(r.systemctl).toEqual([]);
 		},
 	);
+
+	it("refuses with neither XDG_CONFIG_HOME nor HOME, naming HOME, before touching Windows", () => {
+		const r = installWithout(
+			["HOME", "XDG_CONFIG_HOME"],
+			"--first-night",
+			"2026-11-28",
+		);
+		expect(r.status).not.toBe(0);
+		expect(r.stderr).toContain("HOME: is not set");
+		expect(fs.existsSync(at("diag/page-combining.ps1"))).toBe(false);
+		expect(r.systemctl).toEqual([]);
+	});
 });

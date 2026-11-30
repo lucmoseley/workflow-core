@@ -942,7 +942,7 @@ function judge(install, segment, declared, ctx) {
 /**
  * @param {string} command
  * @param {PipInstallContext} ctx
- * @returns {import("./guard-entry.js").Decision}
+ * @returns {import("./guard-entry.js").Decision | null}
  */
 function decide(command, ctx) {
 	const parsed = parseCommand(command);

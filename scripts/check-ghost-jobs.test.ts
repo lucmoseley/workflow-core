@@ -64,7 +64,7 @@ function job(
 	);
 }
 
-function fakeClaude(answer: AgentsAnswer): void {
+function fakeClaude(answer: AgentsAnswer | null): void {
 	writeClaudeStub(path.join(dir, "bin", "claude"), [buildAgentsBranch(answer)]);
 }
 

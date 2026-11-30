@@ -54,7 +54,7 @@ function readStagedStatuses(root) {
 
 /**
  * @param {string} root
- * @param {Map<string, string>} [head]
+ * @param {Map<string, string> | undefined} head
  * @param {Map<string, string>} [staged]
  * @returns {(file: string) => boolean}
  */

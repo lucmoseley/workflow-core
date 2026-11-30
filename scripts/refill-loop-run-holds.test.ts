@@ -171,7 +171,7 @@ process.stdout.write(${JSON.stringify(`${buildFiledLine(Issue, `https://github.c
 	});
 
 	const tickRun = async (
-		gh = "",
+		gh: string,
 		over: NodeJS.ProcessEnv = {},
 		onTicked: () => Promise<void> = async () => undefined,
 	) => {
@@ -180,7 +180,7 @@ process.stdout.write(${JSON.stringify(`${buildFiledLine(Issue, `https://github.c
 	};
 
 	const tickOnState = async (
-		gh = "",
+		gh: string,
 		over: NodeJS.ProcessEnv = {},
 		onTicked: () => Promise<void> = async () => undefined,
 	) => {

@@ -8,6 +8,7 @@ const { orFallback } = require("./caught.js");
 const { compareVersions, parseTag } = require("./compare-versions.js");
 const { hostRoot } = require("./host-root.js");
 const { isUnder } = require("./is-under.js");
+const { asObject } = require("./json-shape.js");
 
 let baseMemo = { key: "", value: "" };
 
@@ -50,11 +51,11 @@ const slug = (s) => String(s).replace(/[^A-Za-z0-9_-]/g, "-");
 /** @param {string} repo @param {string} tag */
 const keyOf = (repo, tag) => `${repo}@${tag}`;
 
-/** @param {string} repo @param {string} tag @param {string} [configDir] */
+/** @param {string} repo @param {string} tag @param {string | undefined} configDir */
 const declineFile = (repo, tag, configDir) =>
 	path.join(base(configDir), `${slug(keyOf(repo, tag))}.decline.json`);
 
-/** @param {string} repo @param {string} tag @param {string} [configDir] */
+/** @param {string} repo @param {string} tag @param {string | undefined} configDir */
 const pendingFile = (repo, tag, configDir) =>
 	path.join(base(configDir), `${slug(keyOf(repo, tag))}.pending.json`);
 
@@ -80,8 +81,7 @@ function readJSON(file) {
 		return null;
 	}
 	try {
-		const obj = JSON.parse(text);
-		return obj && typeof obj === "object" ? obj : null;
+		return asObject(JSON.parse(text));
 	} catch {
 		return null;
 	}
@@ -143,23 +143,24 @@ function readPendingConsent(repo, tag, { configDir } = {}) {
 }
 
 /**
- * @param {any} record
+ * @param {Record<string, unknown> | null} record
  * @param {string} root
  * @param {string} tag
  * @returns {boolean}
  */
 function isDischarged(record, root, tag) {
-	if (typeof record?.repo !== "string" || typeof record.tag !== "string")
-		return false;
+	const repo = record?.repo;
+	const heldTag = record?.tag;
+	if (typeof repo !== "string" || typeof heldTag !== "string") return false;
 	const owned =
-		record.repo === root ||
-		(fs.existsSync(record.repo)
-			? owningCheckout(record.repo) === root
-			: isUnder(record.repo, [root]));
+		repo === root ||
+		(fs.existsSync(repo)
+			? owningCheckout(repo) === root
+			: isUnder(repo, [root]));
 	if (!owned) return false;
-	if (record.tag === tag) return true;
+	if (heldTag === tag) return true;
 	const landed = parseTag(tag);
-	const held = parseTag(record.tag);
+	const held = parseTag(heldTag);
 	return landed !== null && held !== null && compareVersions(held, landed) < 0;
 }
 

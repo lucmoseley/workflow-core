@@ -8,9 +8,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 type Event = "PreToolUse" | "PostToolUse" | "Stop";
 
 interface Deadline {
-	budgetMs: (cap: number, now?: number) => number;
+	budgetMs: (cap: number, now: number) => number;
 	ENTRY_BUDGET_MS: Record<Event, number>;
-	startEntryClock: (event: Event, now?: number) => void;
+	startEntryClock: (event: Event, now: number) => void;
 }
 
 const MODULES = ["./hook-deadline.js", "./git.js", "./gh-binary.js", "./gh.js"];

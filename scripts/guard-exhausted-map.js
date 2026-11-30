@@ -3,6 +3,7 @@
 const { parkTargets } = require("./guard-inventory");
 const { logError, readClaimedIssues } = require("./lib/arbiter-store");
 const { ghJson } = require("./lib/gh");
+const { asObject, objectsIn } = require("./lib/json-shape.js");
 const hookBlock = require("./lib/hook-block");
 const hookMessage = require("./lib/hook-message");
 const { isGateHolding, MAP_LABEL } = require("./lib/issue-gate");
@@ -25,15 +26,14 @@ function isExhaustedMap(tracker, n, deadline) {
 		if (timeout <= 0) throw new Error("read budget spent");
 		return { timeout };
 	};
-	const issue = ghJson(["api", `repos/${tracker}/issues/${n}`], opts());
-	/** @type {string[]} */
-	const labels = (issue.labels ?? []).map(
-		(/** @type {{name: string}} */ l) => l.name,
-	);
+	const issue =
+		asObject(ghJson(["api", `repos/${tracker}/issues/${n}`], opts())) ?? {};
+	const labels = objectsIn(issue.labels).map((l) => l.name);
 	if (issue.state !== "open" || !labels.includes(MAP_LABEL)) return false;
 	if (!labels.includes(TAKES_WAYFINDER) || labels.includes(PARKED_LABEL))
 		return false;
-	if (isGateHolding(issue.body ?? "")) return false;
+	if (isGateHolding(typeof issue.body === "string" ? issue.body : ""))
+		return false;
 	return !readSubIssues(n, tracker, opts()).some(isOpenChild);
 }
 

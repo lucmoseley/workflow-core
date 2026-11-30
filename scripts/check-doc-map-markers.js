@@ -30,16 +30,31 @@ const {
 	sectionBRange,
 } = require("./lib/doc-map");
 const { caught } = require("./lib/caught.js");
+const { asObject, stringOrNull } = require("./lib/json-shape.js");
 
 const CLASSES_FILE = "doc-map-classes.json";
 
-/** @param {string} dataDir */
+/**
+ * @param {string} dataDir
+ * @returns {Record<string, {role: string|null, route: string|null}>}
+ */
 function readClassesBeside(dataDir) {
 	try {
-		const data = JSON.parse(
-			fs.readFileSync(path.join(dataDir, CLASSES_FILE), "utf8"),
+		const data = asObject(
+			JSON.parse(fs.readFileSync(path.join(dataDir, CLASSES_FILE), "utf8")),
 		);
-		return data && typeof data === "object" && !Array.isArray(data) ? data : {};
+		return Object.fromEntries(
+			Object.entries(data ?? {}).map(([p, v]) => {
+				const entry = asObject(v);
+				return /** @type {const} */ ([
+					p,
+					{
+						role: stringOrNull(entry?.role),
+						route: stringOrNull(entry?.route),
+					},
+				]);
+			}),
+		);
 	} catch {
 		return {};
 	}

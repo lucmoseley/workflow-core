@@ -11,7 +11,7 @@ const { parseCommand, walkGit } = require("./shell-parse.js");
 /**
  * @param {string} command
  * @param {LanderContext} ctx
- * @returns {import("./guard-entry.js").Decision}
+ * @returns {import("./guard-entry.js").Decision | null}
  */
 function decide(command, ctx) {
 	const parsed = parseCommand(command);

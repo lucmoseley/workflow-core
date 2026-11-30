@@ -5,6 +5,7 @@ const {
 	shorthandExact,
 	treeCommandOf,
 } = require("./npm-options.js");
+const { asObject } = require("./json-shape.js");
 const { ruleOrFallback, spliceCmd } = require("./guard-verdict.js");
 const {
 	UNREACHABLE,
@@ -137,14 +138,16 @@ function loadDeps(ctx) {
  * @returns {string[] | null}
  */
 function depNames(text) {
-	let pkg;
+	/** @type {unknown} */
+	let parsed;
 	try {
-		pkg = JSON.parse(text);
+		parsed = JSON.parse(text);
 	} catch {
 		return null;
 	}
-	if (pkg === null) return [];
-	if (typeof pkg !== "object" || Array.isArray(pkg)) return null;
+	if (parsed === null) return [];
+	const pkg = asObject(parsed);
+	if (pkg === null) return null;
 	/** @type {Set<string>} */
 	const names = new Set();
 	for (const field of DEP_FIELDS) {
@@ -197,14 +200,16 @@ function binOwner(bin, deps, ctx) {
  * @returns {string | null | false | undefined}
  */
 function carries(text, bin) {
-	let m;
+	/** @type {unknown} */
+	let parsed;
 	try {
-		m = JSON.parse(text);
+		parsed = JSON.parse(text);
 	} catch {
 		return;
 	}
-	if (m === null) return false;
-	if (typeof m !== "object" || Array.isArray(m)) return;
+	if (parsed === null) return false;
+	const m = asObject(parsed);
+	if (m === null) return;
 	const named = typeof m.name === "string" && m.name ? m.name : null;
 	if (m.bin !== null && typeof m.bin === "object" && !Array.isArray(m.bin))
 		return Object.hasOwn(m.bin, bin) ? named : false;
@@ -619,7 +624,7 @@ function judgeNpx(segment, args, st) {
 /**
  * @param {string} command
  * @param {NpmInstallContext} ctx
- * @returns {import("./guard-entry.js").Decision}
+ * @returns {import("./guard-entry.js").Decision | null}
  */
 function decide(command, ctx) {
 	const parsed = parseCommand(command);

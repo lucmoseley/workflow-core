@@ -203,7 +203,7 @@ Three kinds of export are not test-only:
 
 **Program, library and shell.** Every injected seam — a dependency parameter, a port, or an env var standing in for a binary, a file or a clock — has a second adapter beside production's, and a test fake counts. Otherwise an open issue names the caller that will supply one, and the seam cites it as a bare `#N` (K5).
 
-`scripts/lib/suite-queue.js:417` takes *"{ alive = pidAlive, startTime = readStartTimeOf } = {}"*, and its module test fills both with fakes; `scripts/bg-run.sh:26` reads *"${WFC_BG_MEMINFO:-/proc/meminfo}"*, which its test points at a fixture file.
+`scripts/lib/suite-queue.js:495` takes *"{ alive = pidAlive, startTime = readStartTimeOf } = {}"*, and its module test fills both with fakes; `scripts/bg-run.sh:26` reads *"${WFC_BG_MEMINFO:-/proc/meminfo}"*, which its test points at a fixture file.
 
 Where neither fits, remove the seam: create the dependency in place, and let the test reach it another way, through a temp directory, the real clock, or a binary stubbed at its §N7 var (#1374).
 
@@ -225,15 +225,15 @@ Where neither fits, remove the seam: create the dependency in place, and let the
 
 **Every code kind.** Where the repo has a `GLOSSARY.md`, a new name for a concept the glossary defines uses the glossary's term and none of its *Avoid* words.
 
-A homonym, a name for a different concept that happens to share a word, is outside the rule: `unreachableRemedy` at `scripts/lib/gh.js:279` names GitHub not answering, not the glossary's *Unreachable* page.
+A homonym, a name for a different concept that happens to share a word, is outside the rule: `unreachableRemedy` at `scripts/lib/gh.js:310` names GitHub not answering, not the glossary's *Unreachable* page.
 
-The unasked-rerun guard asks whether certificates attest a commit, so its verdict is `attestationOf` (`scripts/lib/test-pass-marker.js:828`), never `coverOf`; a standards file's line pins are read by `parseLinePins` (`scripts/lib/standards-pins.js:115`), never `parsePins` (#1373).
+The unasked-rerun guard asks whether certificates attest a commit, so its verdict is `attestationOf` (`scripts/lib/test-pass-marker.js:832`), never `coverOf`; a standards file's line pins are read by `parseLinePins` (`scripts/lib/standards-pins.js:115`), never `parsePins` (#1373).
 
 ### §G9 · State kept between calls has one writer, or writers named for what each does to it — **judgement**
 
 **Program, library and hook module.** §N9 holds what a function is passed; this holds the state it reaches without being passed: Fowler's Global Data smell, and the other half of his Mutable Data smell (#1308, #1821). That state is a module-scope `let`, a module-scope object, array, Map or Set, or `process.env`. It is written by one function, or only by functions whose names say what each does to it, so a reader finds every write from the declaration. Another module never writes it directly, only through one of those functions. `process.env` has no declaration, so each variable counts as state of its own, and a write through a general setter such as `setEnv` is its caller's. The breach is a second writer named for something else.
 
-`scripts/lib/suite-handoff.js:123-137` keeps `report` behind `fillRunReport` and `takeRunReport`, declared beneath it. `scripts/session-arbiter.js:65-74` keeps its oracle memo behind `listedOnce` and `relistSessions`; `scripts/check-hook-liveness.js:167`'s `saidBeforeElseQueue` names the stamp it queues as well as the question it answers.
+`scripts/lib/suite-handoff.js:156-170` keeps `report` behind `fillRunReport` and `takeRunReport`, declared beneath it. `scripts/session-arbiter.js:65-75` keeps its oracle memo behind `listedOnce` and `relistSessions`; `scripts/check-hook-liveness.js:206`'s `saidBeforeElseQueue` names the stamp it queues as well as the question it answers.
 
 The fixes, best first: return the value, so the caller holds it; pass it in, so the write shows at the call site, where §N9 holds a program to it; or move each write into a function named for it, declared beside the state (Fowler's Encapsulate Variable).
 
@@ -285,6 +285,44 @@ A hot-path program is one the harness or git runs per tool call or per commit, o
 
 Judge (4) from the ticket's comments: a change made for speed with no before/after medians there is the finding. Judge (5) from the change's test files. A good reason to differ: a program with no common path a pin can drive, cited per §G4, under (5); or a guard that must run in its own process for a reason the hook docs give, such as fail-closed isolation or a timeout of its own, cited per §G4, under (2).
 
+### §G14 · A value with a few shapes is a tagged union — **judgement**
+
+*Stack (`tsconfig.json`)*. A value that takes one of a few shapes is a discriminated union, one member per shape, never one type with optional or nullable fields; no field's null depends on another field's. A type alias carries no `| null` or `| undefined`: the missing case is spelled at each use, so a reader sees there whether the value can be missing.
+
+### §G15 · A field or parameter is optional only where most callers omit it — **judgement**
+
+*Stack (`tsconfig.json`)*. A field or parameter every caller must decide on is required, and typed `T | undefined` where absence is a value. Raw input types and normalised types are separate types, so defaults are applied once, at the boundary.
+
+### §G16 · Every type parameter appears at least twice — **hard**
+
+*Stack (`tsconfig.json`)*. A type parameter relates two places, so one used once, or only in the return type, is a type assertion in disguise: write the type it stands for.
+
+### §G17 · A type parameter is constrained to what the body needs — **judgement**
+
+*Stack (`tsconfig.json`)*. Write `<R extends X>`, not `<R>`, where the body uses `X`'s members, so a bad call fails at the call site rather than as an `unknown` inside the body.
+
+### §G18 · The simplest type construct that works — **judgement**
+
+*Stack (`tsconfig.json`)*. A plain type before a generic, a generic before a mapped or conditional type. A complex mapped or conditional type gets a name, so its errors read as that name.
+
+### §G19 · A value whose check matters downstream carries a brand only its checker issues — **judgement**
+
+*Stack (`tsconfig.json`)*. A value that code relies on having been checked — a contained path, a sanitised string — has a branded type, and the checker is the only function that returns it, so an unchecked value cannot reach code that relies on the check.
+
+### §G20 · A variable a run cannot do without is read and checked at the entry point — **judgement**
+
+A required environment variable is read and checked at the program's entry point, before any work, and the error names the variable, so a misconfigured run fails at once and says why. An optional override may be read where it is used.
+
+### §G21 · Inside a `try` with a `catch` or `finally`, a returned promise is awaited — **hard**
+
+*Stack (`tsconfig.json`)*. A function that can `await` writes `return await`, so a rejection is caught by that `catch` and `finally` runs after the promise settles, not before; one that cannot settles the promise before its `finally` runs, or chains the cleanup onto it (`.finally(…)`). Every code kind, tests included.
+
+### §G22 · A value a library types `any` is taken as `unknown` at the call and narrowed before use — **hard**
+
+*Stack (`tsconfig.json`)*. The named sources are `JSON.parse`, `Response.json()` and a `.catch` reason. Each such value is bound to a name declared `unknown` (a TypeScript annotation, or JSDoc `@type {unknown}` in a checked `.js`), or passed straight to a function whose parameter is `unknown`, and narrowed per §T2 before use. A shared helper that wraps one of these sources returns `unknown`, and its callers narrow.
+
+**Test files stay outside the rule** (#6067): a test hands the parsed value to an assertion matcher, and the matcher is the runtime check.
+
 ---
 
 ## §T — library code
@@ -302,7 +340,7 @@ A React component's JSX return type is left to inference — e.g. `export functi
 
 Input from outside the library is narrowed by a runtime check before any code relies on its shape. A type assertion that no runtime check precedes is the breach.
 
-*Stack (`tsconfig.json`)*: zero `any`. Untyped input is modelled `unknown` and narrowed before use — e.g. `Array.isArray`, then a `typeof` check on each element — and only then asserted (`as string[]`).
+*Stack (`tsconfig.json`)*: zero `any`. Untyped input is modelled `unknown` and narrowed before use — e.g. `Array.isArray`, then a `typeof` check on each element — and only then asserted (`as string[]`). A remaining type assertion sits in a type predicate, or in a function whose signature states the checked type, so the unchecked step lives in one place behind a correct signature.
 
 ### §T3 · An invariant breach throws; an expected failure returns as an outcome — **hard**
 
@@ -315,7 +353,7 @@ Input from outside the library is narrowed by a runtime check before any code re
 
 ### §T4 · The `interface` keyword for declared object shapes, `type` for unions and function types — **hard**
 
-*Stack (`tsconfig.json`)*. The rule is the choice between the `interface` keyword and a `type` alias when declaring a named type: an object shape, a type literal `{ … }`, is declared with the `interface` keyword; a union, or a function type such as `type LlmPort = (prompt: string) => Promise<string>`, is a `type`. A type literal written inline in a signature declares nothing, so it is outside the rule (#1406). *Stack (`biome.json`)*: where the local §W hands the object-shape limb to Biome's `style/useConsistentTypeDefinitions` (#1327), a review leaves it to that rule. Biome's recommended `style/useShorthandFunctionType` refuses an `interface` holding only a call signature, so a review raises the function-type limb only where the repo's `biome.json` turns that rule off.
+*Stack (`tsconfig.json`)*. The rule is the choice between the `interface` keyword and a `type` alias when declaring a named type: an object shape, a type literal `{ … }`, is declared with the `interface` keyword; a union, or a function type such as `type LlmPort = (prompt: string) => Promise<string>`, is a `type`. A type literal written inline in a signature declares nothing, so it is outside the rule (#1406). Named object shapes compose with `interface … extends`, not `&`: a property conflict is then an error at the declaration, never a silent `never`. *Stack (`biome.json`)*: where the local §W hands the object-shape limb to Biome's `style/useConsistentTypeDefinitions` (#1327), a review leaves it to that rule. Biome's recommended `style/useShorthandFunctionType` refuses an `interface` holding only a call signature, so a review raises the function-type limb only where the repo's `biome.json` turns that rule off.
 
 ### §T5 · Every field and array in a library is `readonly` — **hard**
 
@@ -323,9 +361,13 @@ Input from outside the library is narrowed by a runtime check before any code re
 
 **Library kind only, on purpose.** A program's or a test's types are not held to it, because `readonly` guards the data a library hands to callers it does not know, and a program's or a test's types stay inside their file; a shared testkit's are read by tests alone (#1317).
 
-### §T6 · No `satisfies`; `as const` narrows, an annotation declares — **hard**
+### §T6 · `as const` narrows, an annotation declares a contract shape, `satisfies` checks a literal's shape — **hard**
 
-*Stack (`tsconfig.json`)*. No `satisfies`. A const object wanting literal narrowing takes `as const`; anything with a declared shape takes an annotation.
+*Stack (`tsconfig.json`)*. Each construct has its case, and none stands in for another:
+
+- `as const` for a const object that wants literal narrowing;
+- an annotation where the declared shape is the contract;
+- `satisfies` where a literal's shape must be checked and its literal type kept.
 
 ### §T7 · Dependencies are injected; the library does no I/O — **judgement**
 
@@ -398,9 +440,9 @@ Three sub-rules a reviewer may cite directly against a program reporting in the 
 
 - **SKIP versus BROKEN turns on subject-versus-apparatus** (`scripts/lib/check.js:17-25`): what the checker is *asking about* is unavailable → SKIP; what it *reads the repo with* failed → BROKEN.
 - **Severity is a property of the finding**; a caller-side cap such as `--warn` lowers the outcome only, never the findings, and cannot cap BROKEN (`scripts/lib/check.js:27-30`).
-- **A bad invocation is BROKEN, never a finding** — a usage error throws `brokenError` rather than raising a finding (`scripts/lib/check.js:296-298`).
+- **A bad invocation is BROKEN, never a finding** — a usage error throws `brokenError` rather than raising a finding (`scripts/lib/check.js:303-305`).
 
-*House, Node programs only*: a `check-*` program delegates its reporting tail to `runCheck` from `scripts/lib/check.js` (mantahostels#994). Its body returns a small record (`{ okLine }` or `{ noun, count, data }`, contract at `scripts/lib/check.js:179-181`), or a Promise of one, which `runCheck` awaits, a rejection reading as a throw (#1586); and `runCheck` owns the exit — a body throws `skipError` or `brokenError` (`scripts/lib/outcome-error.js:16-26`), never exits, and a run's exit code is chosen once, by `exitFor` (`scripts/lib/check.js:1683`). The five outcomes, stated once at `scripts/lib/check.js:10-15`:
+*House, Node programs only*: a `check-*` program delegates its reporting tail to `runCheck` from `scripts/lib/check.js` (mantahostels#994). Its body returns a small record (`{ okLine }` or `{ noun, count, data }`, contract at `scripts/lib/check.js:188-190`), or a Promise of one, which `runCheck` awaits, a rejection reading as a throw (#1586); and `runCheck` owns the exit — a body throws `skipError` or `brokenError` (`scripts/lib/outcome-error.js:16-26`), never exits, and a run's exit code is chosen once, by `exitFor` (`scripts/lib/check.js:1692`). The five outcomes, stated once at `scripts/lib/check.js:10-15`:
 
 ```
 OK      ran, found nothing                            exit 0
@@ -420,7 +462,7 @@ The `guard-*` family swallows every error and exits 0, since breaking a session 
 
 ### §N6 · Output that must survive `process.exit` on a pipe is written synchronously — **hard**
 
-Node programs. On any path whose output precedes a `process.exit` **and** whose stdout may be a pipe — every hook, every checker, and any script an agent runs through Bash — write synchronously, never through `console`: node drops whatever it still has buffered for a pipe at `process.exit` (`scripts/lib/write-fd.js:6-7`), and a hook's stdout is always a pipe, so the report goes through `writeFd`, which loops on `fs.writeSync` (`scripts/lib/write-fd.js:47`). The hazard is the pipe, not the call: a subcommand only a human runs at a terminal is outside it.
+Node programs. On any path whose output precedes a `process.exit` **and** whose stdout may be a pipe — every hook, every checker, and any script an agent runs through Bash — write synchronously, never through `console`: node drops whatever it still has buffered for a pipe at `process.exit` (`scripts/lib/write-fd.js:6-7`), and a hook's stdout is always a pipe, so the report goes through `writeFd`, which loops on `fs.writeSync` (`scripts/lib/write-fd.js:46`). The hazard is the pipe, not the call: a subcommand only a human runs at a terminal is outside it.
 
 A bare `fs.writeSync` is not enough — `scripts/lib/write-fd.js:8-9` *"it drops the tail of a partial write without saying so, and it throws EAGAIN on a full pipe that is non-blocking"*. The writer loops until every byte is taken, waiting out EAGAIN up to a ceiling.
 
@@ -428,7 +470,7 @@ A bare `fs.writeSync` is not enough — `scripts/lib/write-fd.js:8-9` *"it drops
 
 *House, production Node programs only*: a program reads all of its stdin through `readFdAll` from `scripts/lib/read-fd.js`, since `fs.readFileSync(0)` throws EAGAIN on a non-blocking pipe whose writer has not finished (#4017). A bare `fs.readFileSync(0)` is the breach, bar such a program, as `scripts/lib/load-failure-stop.js` is. An inline `node -e` in a shell script that never touches `process.stdin` is outside this.
 
-Stream discipline (`scripts/lib/check.js:32-36`): stdout is for machine readers (a `--json` envelope, Actions `::error::` commands); human text goes to stderr. A `SessionStart` hook inverts it, because its stdout is what is injected into the session — and it exits 0 unconditionally, BROKEN included, because a non-zero `SessionStart` hook is read as broken and dropped (`scripts/lib/check.js:1683`, and `scripts/lib/check.js:1262` for a crash).
+Stream discipline (`scripts/lib/check.js:32-36`): stdout is for machine readers (a `--json` envelope, Actions `::error::` commands); human text goes to stderr. A `SessionStart` hook inverts it, because its stdout is what is injected into the session — and it exits 0 unconditionally, BROKEN included, because a non-zero `SessionStart` hook is read as broken and dropped (`scripts/lib/check.js:1692`, and `scripts/lib/check.js:1264` for a crash).
 
 ### §N7 · An export nothing consumes is a breach, and a binary a test stubs or a machine may lack is injected at one named var — **judgement**
 
@@ -468,7 +510,7 @@ Stream discipline (`scripts/lib/check.js:32-36`): stdout is for machine readers 
 
 ### §N10 · An arbiter record is reached through the arbiter's one reader and one writer — **hard**
 
-*House*. The session arbiter keeps its records (file claims, issue claims, wants, observations, breaks) as JSON files in its state directory, and what a reader does with a torn, absent or refused record is decided once: absent and torn read as no record, a refused read throws (mantahostels#174, `scripts/lib/arbiter-core.js:195-209`). A record's path comes from `paths` in `scripts/lib/arbiter-core.js`, or joins one of its directories to a name that directory's listing returned; its bytes are read through `readRecord`, `probeRecord`, `readRecordOrLog` or `readRecordOrFlag` and written through `writeRecord` or `createOnce`, there or through an arbiter family function built on them, such as `heldIssues` in `scripts/lib/arbiter-issue-claims.js`. A path to a record built by hand, or a record opened with `fs` and parsed in place, is the breach.
+*House*. The session arbiter keeps its records (file claims, issue claims, wants, observations, breaks) as JSON files in its state directory, and what a reader does with a torn, absent or refused record is decided once: absent and torn read as no record, a refused read throws (mantahostels#174, `scripts/lib/arbiter-core.js:200-215`). A record's path comes from `paths` in `scripts/lib/arbiter-core.js`, or joins one of its directories to a name that directory's listing returned; its bytes are read through `readRecord`, `probeRecord`, `readRecordOrLog` or `readRecordOrFlag` and written through `writeRecord` or `createOnce`, there or through an arbiter family function built on them, such as `heldIssues` in `scripts/lib/arbiter-issue-claims.js`. A path to a record built by hand, or a record opened with `fs` and parsed in place, is the breach.
 
 **Outside the rule:** a file in the state directory that holds no arbiter record, read and written by the one module that names its path, such as the ledgers, the error log, `firstSay`'s sentinels, `scripts/lib/notify-report.js`'s reports and `scripts/check-hook-liveness.js`'s state.
 

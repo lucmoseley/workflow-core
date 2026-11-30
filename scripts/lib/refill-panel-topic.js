@@ -2,6 +2,7 @@ const { execFile } = require("node:child_process");
 const path = require("node:path");
 const { promisify } = require("node:util");
 const { caught } = require("./caught.js");
+const { asObject } = require("./json-shape.js");
 const { claudeBin } = require("./claude-bin.js");
 const { ISSUE_LIST_LIMIT, assertWholeTracker, ghAsync } = require("./gh.js");
 const { buildCheckoutEnv, readHostTracker } = require("./refill-repos.js");
@@ -61,15 +62,17 @@ async function readOpenIssues({ name, root }, env) {
 			],
 			{ cwd: root, env: buildCheckoutEnv(root, env) },
 		);
-	const first = JSON.parse(await read());
-	const rows = first.length > 0 ? first : JSON.parse(await read());
-	return assertWholeTracker(rows, `${name}'s open issues`).map(
-		(/** @type {{number: number, title: string}} */ { number, title }) => ({
-			repo: name,
-			number,
-			title,
-		}),
-	);
+	/** @type {unknown} */
+	let rows = JSON.parse(await read());
+	if (!Array.isArray(rows) || rows.length === 0)
+		rows = JSON.parse(await read());
+	if (!Array.isArray(rows)) throw new Error(`gh listed no ${name} issues`);
+	return assertWholeTracker(rows, `${name}'s open issues`).flatMap((row) => {
+		const issue = asObject(row);
+		return typeof issue?.number === "number" && typeof issue.title === "string"
+			? [{ repo: name, number: issue.number, title: issue.title }]
+			: [];
+	});
 }
 
 /**

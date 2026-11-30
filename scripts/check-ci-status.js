@@ -60,6 +60,7 @@ const repoFlag = () =>
 const { NOT_A_TREE_VERDICT, hasVerdict } = require("./lib/ci-verdict.js");
 const { execGit } = require("./lib/git.js");
 const { orFallback } = require("./lib/caught.js");
+const { asObject } = require("./lib/json-shape.js");
 
 const GOOD = new Set(["success", "skipped", "neutral"]);
 
@@ -237,6 +238,21 @@ const newestRun = (runs) =>
 		null,
 	);
 
+/**
+ * @param {unknown} v
+ * @returns {v is Run}
+ */
+const isRun = (v) => typeof asObject(v)?.databaseId === "number";
+
+/**
+ * @param {unknown} v
+ * @returns {v is Workflow & {name: string, state: string}}
+ */
+const isNamedWorkflow = (v) => {
+	const w = asObject(v);
+	return typeof w?.name === "string" && typeof w.state === "string";
+};
+
 /** @param {Workflow} w */
 const workflowFile = (w) => (w.path || "").split("/").pop() || w.name;
 
@@ -245,6 +261,7 @@ function readSweepRuns(deadline) {
 	const timeout = ghTimeout(deadline);
 	if (timeout === null) return null;
 	try {
+		/** @type {unknown} */
 		const rows = JSON.parse(
 			gh(
 				[
@@ -260,7 +277,7 @@ function readSweepRuns(deadline) {
 				{ timeout },
 			),
 		);
-		return Array.isArray(rows) ? rows : null;
+		return Array.isArray(rows) && rows.every(isRun) ? rows : null;
 	} catch {
 		return null;
 	}
@@ -282,18 +299,14 @@ function readInactiveWorkflows(deadline) {
 	const timeout = ghTimeout(deadline);
 	if (timeout === null) return null;
 	try {
+		/** @type {unknown} */
 		const rows = JSON.parse(
 			gh(["workflow", "list", "--all", "--json", "name,state,path"], {
 				timeout,
 			}),
 		);
 		if (!Array.isArray(rows)) return null;
-		return rows.filter(
-			(w) =>
-				typeof w?.name === "string" &&
-				typeof w?.state === "string" &&
-				w.state !== "active",
-		);
+		return rows.filter(isNamedWorkflow).filter((w) => w.state !== "active");
 	} catch {
 		return null;
 	}
@@ -617,6 +630,20 @@ function buildLedgerStateLine(runs, ledger, newestLine) {
  */
 
 /**
+ * @param {unknown} v
+ * @returns {v is Job}
+ */
+const isJob = (v) => {
+	const j = asObject(v);
+	if (typeof j?.name !== "string") return false;
+	if (j.steps === undefined || j.steps === null) return true;
+	return (
+		Array.isArray(j.steps) &&
+		j.steps.every((s) => typeof asObject(s)?.name === "string")
+	);
+};
+
+/**
  * @param {number|string} runId
  * @param {number|null} deadline
  * @returns {RunFailures|null}
@@ -624,17 +651,19 @@ function buildLedgerStateLine(runs, ledger, newestLine) {
 function runFailures(runId, deadline) {
 	const timeout = ghTimeout(deadline);
 	if (timeout === null) return null;
-	let jobs;
+	/** @type {unknown} */
+	let view;
 	try {
-		jobs = JSON.parse(
+		view = JSON.parse(
 			gh(["run", "view", String(runId), "--json", "jobs"], {
 				timeout,
 			}),
-		).jobs;
+		);
 	} catch {
 		return null;
 	}
-	if (!Array.isArray(jobs)) return null;
+	const jobs = asObject(view)?.jobs;
+	if (!Array.isArray(jobs) || !jobs.every(isJob)) return null;
 
 	const failed = failedSteps(jobs);
 
@@ -717,8 +746,9 @@ function readBranchRuns(ctx, branch, deadline) {
 			],
 			{ timeout: branchTimeout },
 		);
+		/** @type {unknown} */
 		const runs = JSON.parse(out);
-		if (!Array.isArray(runs))
+		if (!Array.isArray(runs) || !runs.every(isRun))
 			throw new Error("gh returned JSON that is not a list of runs");
 		return runs;
 	} catch (e) {

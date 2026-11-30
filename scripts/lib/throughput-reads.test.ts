@@ -332,7 +332,7 @@ describe("a breaker trial's landing reads (#5300)", () => {
 });
 
 describe("a checkout's loop sessions (#5289)", () => {
-	const windowOf = (launches: SeatedLaunch[] = []) =>
+	const windowOf = (launches: SeatedLaunch[]) =>
 		readThroughputWindow({ roots: ["/srv/dv"], launches, lo: LO, hi: HI })[0];
 	const hoursOf = (launches: SeatedLaunch[] = []) =>
 		windowOf(launches)?.workingHours;

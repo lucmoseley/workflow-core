@@ -8,11 +8,14 @@ const { isFounderMessage } = require("./tool-calls-since.js");
 const { requiredGroup } = require("./regex-group.js");
 const { caught } = require("./caught.js");
 const { readJsonl } = require("./jsonl.js");
+const { asObject } = require("./json-shape.js");
 
 const ITEMS_NAME = ".escape-audit-items.json";
 const VERDICTS_NAME = ".escape-audit-verdicts.jsonl";
 
 const WINDOWS = /** @type {const} */ (["pre-660", "660", "671", "1061"]);
+/** @type {ReadonlySet<string>} */
+const WINDOW_NAMES = new Set(WINDOWS);
 const PRE_660 = Date.parse("2026-09-27T18:46:00+08:00");
 const AT_660 = Date.parse("2026-09-28T15:30:00+08:00");
 const AT_671 = Date.parse("2026-09-28T19:15:39+08:00");
@@ -360,16 +363,52 @@ function writeItems(root, items, unreadable = 0) {
 /** @typedef {Omit<Item, "text" | "refusedText" | "message" | "calls">} IndexedItem */
 
 /**
+ * @param {unknown} v
+ * @returns {v is IndexedItem}
+ */
+function isIndexedItem(v) {
+	const o = asObject(v);
+	return (
+		o !== null &&
+		typeof o.key === "string" &&
+		typeof o.round === "string" &&
+		typeof o.session === "string" &&
+		typeof o.at === "string" &&
+		typeof o.window === "string" &&
+		WINDOW_NAMES.has(o.window) &&
+		(o.sight === "first" || o.sight === "after-refusal") &&
+		(o.escape === "checked" ||
+			o.escape === "unmeasured" ||
+			o.escape === "both" ||
+			o.escape === "none")
+	);
+}
+
+/**
  * @param {string} root
  * @returns {{ at: string, unreadable?: number, items: IndexedItem[] } | null}
  */
 function readItems(root) {
+	/** @type {unknown} */
+	let raw;
 	try {
-		return JSON.parse(fs.readFileSync(itemsPath(root), "utf8"));
+		raw = JSON.parse(fs.readFileSync(itemsPath(root), "utf8"));
 	} catch (e) {
 		if (caught(e).code === "ENOENT") return null;
 		throw e;
 	}
+	const index = asObject(raw);
+	const at = index?.at;
+	const unreadable = index?.unreadable;
+	const items = index?.items;
+	if (
+		typeof at !== "string" ||
+		(unreadable !== undefined && typeof unreadable !== "number") ||
+		!Array.isArray(items) ||
+		!items.every(isIndexedItem)
+	)
+		throw new Error(`${itemsPath(root)} is not an escape-audit index`);
+	return { at, ...(unreadable !== undefined && { unreadable }), items };
 }
 
 /**

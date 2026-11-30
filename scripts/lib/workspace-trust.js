@@ -1,23 +1,26 @@
 const fs = require("node:fs");
 const path = require("node:path");
+const { asObject } = require("./json-shape.js");
 
 /**
  * @param {string} seat
  * @param {string} dir
  */
 function isUntrusted(seat, dir) {
-	let projects;
+	/** @type {unknown} */
+	let seatConfig;
 	try {
-		projects = JSON.parse(
+		seatConfig = JSON.parse(
 			fs.readFileSync(path.join(seat, ".claude.json"), "utf8"),
-		).projects;
+		);
 	} catch {
 		return false;
 	}
-	if (projects === null || typeof projects !== "object") return false;
+	const projects = asObject(asObject(seatConfig)?.projects);
+	if (projects === null) return false;
 	const isTrusted = (/** @type {string} */ from) => {
 		for (let at = from; ; at = path.dirname(at)) {
-			if (projects[at]?.hasTrustDialogAccepted === true) return true;
+			if (asObject(projects[at])?.hasTrustDialogAccepted === true) return true;
 			if (path.dirname(at) === at) return false;
 		}
 	};

@@ -3,6 +3,7 @@ const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
+const { asObject } = require("./json-shape.js");
 const { curlBin } = require("./registry-call.js");
 const { readSize } = require("./file-size.js");
 const { runCommand } = require("./run-command.js");
@@ -144,8 +145,14 @@ function earlierFlagged(dump) {
 	for (const name of fs.readdirSync(dir)) {
 		if (!name.endsWith(".pfnscan.json") || name === own) continue;
 		try {
-			const j = JSON.parse(fs.readFileSync(path.join(dir, name), "utf8"));
-			for (const f of j.flagged ?? []) seen.add(f.pfn);
+			const flagged =
+				asObject(JSON.parse(fs.readFileSync(path.join(dir, name), "utf8")))
+					?.flagged ?? [];
+			if (!Array.isArray(flagged)) throw new Error("its flagged is no list");
+			for (const f of flagged) {
+				const pfn = asObject(f)?.pfn;
+				if (typeof pfn === "string") seen.add(pfn);
+			}
 		} catch (e) {
 			writeFd(
 				2,

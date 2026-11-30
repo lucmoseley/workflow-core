@@ -409,10 +409,13 @@ describe("report", () => {
 				pair,
 				task,
 				arm,
+				rev: "r0",
+				run: 1,
 				configDir: cfg,
 				repo,
 				sandbox: path.join(tmp, id),
 				job: id,
+				launchedAt: "2026-10-20T10:00:00.000Z",
 				...(hung ? { hung: "2026-10-20T11:30:00.000Z" } : {}),
 			}),
 		);

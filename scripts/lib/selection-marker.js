@@ -4,6 +4,7 @@ const { isSafeId } = require("./safe-id.js");
 const path = require("node:path");
 const idSeam = require("./session-id");
 const { ignoreFailure } = require("./caught.js");
+const { asObject, stringMembers } = require("./json-shape.js");
 
 const MARKER_SUBDIR = path.join(
 	MARKERS_REL,
@@ -111,8 +112,8 @@ function patch(root, sessionId, fields) {
 	const file = markerPath(root, sessionId);
 	if (!file) return false;
 	try {
-		const parsed = JSON.parse(fs.readFileSync(file, "utf8"));
-		if (!parsed || typeof parsed !== "object") return false;
+		const parsed = asObject(JSON.parse(fs.readFileSync(file, "utf8")));
+		if (!parsed) return false;
 		fs.writeFileSync(file, `${JSON.stringify({ ...parsed, ...fields })}\n`);
 	} catch {
 		return false;
@@ -135,22 +136,25 @@ function read(root, sessionId) {
 	} catch {
 		return null;
 	}
+	/** @type {unknown} */
 	let parsed;
 	try {
 		parsed = JSON.parse(raw);
 	} catch {
 		return null;
 	}
-	if (!parsed || typeof parsed !== "object") return null;
-	const keys = parsed.wave?.keys;
+	const marker = asObject(parsed);
+	if (!marker) return null;
+	const keys = asObject(marker.wave)?.keys;
+	/** @param {unknown} v */
+	const intOrNull = (v) =>
+		typeof v === "number" && Number.isInteger(v) ? v : null;
 	return {
-		frontier: Number.isInteger(parsed.frontier) ? parsed.frontier : null,
-		slots: Number.isInteger(parsed.slots) ? parsed.slots : null,
-		noCommand: Number.isInteger(parsed.noCommand) ? parsed.noCommand : null,
-		at: typeof parsed.at === "string" ? parsed.at : null,
-		wave: Array.isArray(keys)
-			? { keys: keys.filter((k) => typeof k === "string") }
-			: null,
+		frontier: intOrNull(marker.frontier),
+		slots: intOrNull(marker.slots),
+		noCommand: intOrNull(marker.noCommand),
+		at: typeof marker.at === "string" ? marker.at : null,
+		wave: Array.isArray(keys) ? { keys: stringMembers(keys) } : null,
 	};
 }
 

@@ -143,8 +143,8 @@ const stubGh = (
 };
 
 const run = async (
-	args: string[] = [],
-	stub?: StubGh,
+	args: string[],
+	stub: StubGh,
 	extra: Record<string, string> = {},
 ) => {
 	const r = await runInProcessAsync(SCRIPT, args, {

@@ -3,6 +3,7 @@
 
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
+const { asObject, stringMembers } = require("./lib/json-shape.js");
 const { writeFd } = require("./lib/write-fd.js");
 const { writeFileAtomic } = require("./lib/atomic-write.js");
 const path = require("node:path");
@@ -112,6 +113,39 @@ const buildJob = ({ job, outcome, summary }) => ({
 	summary,
 });
 
+const JOB_OUTCOMES = new Set([
+	"OK",
+	"SKIP",
+	"WARN",
+	"FAIL",
+	"BROKEN",
+	"MISSING",
+]);
+
+/**
+ * @param {unknown} v
+ * @returns {v is JobOutcome}
+ */
+const isJobOutcome = (v) => typeof v === "string" && JOB_OUTCOMES.has(v);
+
+/**
+ * @param {string} job
+ * @param {Record<string, unknown>} envelope
+ * @returns {Job | null}
+ */
+function jobFromEnvelope(job, envelope) {
+	const { outcome, count, summary } = envelope;
+	if (!isJobOutcome(outcome)) return null;
+	return {
+		job,
+		...envelope,
+		outcome,
+		count: typeof count === "number" ? count : 0,
+		keys: stringMembers(envelope.keys),
+		summary: typeof summary === "string" ? summary : "",
+	};
+}
+
 // #2480
 const STACK_FRAME = /^at\s/;
 const ERROR_LINE = /^(?:Uncaught\s+)?[A-Z]?\w*Error(?:\s\[[A-Z_]+\])?:/;
@@ -194,7 +228,8 @@ function launch(entry, { root, spawn }, limit, extra) {
 	const why = because(r.stderr);
 	if (json) {
 		const envelope = parseEnvelope(r.stdout);
-		if (envelope) return { job, ...envelope };
+		const parsed = envelope && jobFromEnvelope(job, envelope);
+		if (parsed) return parsed;
 		return withStderr(
 			buildJob({
 				job,
@@ -229,8 +264,8 @@ function readJsonObject(file, consequence) {
 		if (caught(e).code !== "ENOENT") logError(WHERE, e);
 		return null;
 	}
-	const value = orFallback(() => JSON.parse(text), undefined);
-	if (value && typeof value === "object" && !Array.isArray(value)) return value;
+	const value = orFallback(() => asObject(JSON.parse(text)), null);
+	if (value !== null) return value;
 	logError(WHERE, `${file} is not a JSON object; ${consequence}`);
 	return null;
 }

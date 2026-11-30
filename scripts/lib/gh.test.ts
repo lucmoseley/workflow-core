@@ -173,6 +173,28 @@ describe("JSON and pagination", () => {
 		expect(ghApiSlurp(["repos/o/r/issues"])).toEqual([{ number: 1 }]);
 	});
 
+	it("ghApiSlurp calls a non-list answer broken", async () => {
+		const { ghApiSlurp, parseGhFailureReason } = await load();
+		inject('#!/bin/sh\necho \'{"message":"x"}\'\n');
+		try {
+			ghApiSlurp(["repos/o/r/issues"]);
+			expect.unreachable();
+		} catch (e) {
+			expect(parseGhFailureReason(e)).toBe("broken");
+		}
+	});
+
+	it("ghDefaultRepo calls an answer naming no repository broken", async () => {
+		const { ghDefaultRepo, parseGhFailureReason } = await load();
+		inject("#!/bin/sh\necho '{}'\n");
+		try {
+			ghDefaultRepo();
+			expect.unreachable();
+		} catch (e) {
+			expect(parseGhFailureReason(e)).toBe("broken");
+		}
+	});
+
 	it("ghApiSlurp passes --paginate --slurp to gh", async () => {
 		const { ghApiSlurp } = await load();
 		inject(`#!/bin/sh\necho "$*" > ${shellQuote(dir)}/args\necho "[]"\n`);

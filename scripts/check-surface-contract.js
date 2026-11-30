@@ -5,6 +5,7 @@ const { runCheck } = require("./lib/check");
 const { TAG_RE, isMajorBump, readLatestTag } = require("./lib/release-tags.js");
 const { MIGRATIONS_DIR } = require("./lib/workflow-core-config.js");
 const { caught } = require("./lib/caught.js");
+const { asObject } = require("./lib/json-shape.js");
 const { execGit } = require("./lib/git.js");
 
 /** @typedef {import("./lib/check").Ctx} Ctx */
@@ -16,28 +17,61 @@ const { execGit } = require("./lib/git.js");
 const MANIFEST = "scripts/lib/helper-surface.json";
 
 /**
+ * @param {unknown} v
+ * @returns {v is EntryPoints}
+ */
+function isEntryPoints(v) {
+	const entries = asObject(v);
+	return (
+		entries !== null &&
+		Object.values(entries).every(
+			(names) =>
+				Array.isArray(names) && names.every((n) => typeof n === "string"),
+		)
+	);
+}
+
+/** @param {unknown} list */
+const isNamedList = (list) =>
+	Array.isArray(list) &&
+	list.every((x) => typeof asObject(x)?.name === "string");
+
+/**
+ * @param {unknown} v
+ * @returns {v is Commands}
+ */
+function isCommands(v) {
+	const commands = asObject(v);
+	return (
+		commands !== null &&
+		Object.values(commands).every((c) => {
+			const command = asObject(c);
+			return (
+				isNamedList(command?.positionals) &&
+				isNamedList(command?.flags) &&
+				asObject(command?.exit) !== null
+			);
+		})
+	);
+}
+
+/**
  * @param {Ctx} ctx
  * @param {string} text
  * @param {string} label
  * @returns {EntryPoints}
  */
 function entryPointsOf(ctx, text, label) {
+	/** @type {unknown} */
 	let parsed;
 	try {
 		parsed = JSON.parse(text);
 	} catch (e) {
 		ctx.broken(`${label} is not JSON — ${caught(e).message}`);
 	}
-	const entries = parsed?.entryPoints;
-	const valid =
-		entries !== null &&
-		typeof entries === "object" &&
-		!Array.isArray(entries) &&
-		Object.values(entries).every(
-			(names) =>
-				Array.isArray(names) && names.every((n) => typeof n === "string"),
-		);
-	if (!valid) ctx.broken(`${label} has no entryPoints object of name lists`);
+	const entries = asObject(parsed)?.entryPoints;
+	if (!isEntryPoints(entries))
+		ctx.broken(`${label} has no entryPoints object of name lists`);
 	return entries;
 }
 
@@ -48,20 +82,10 @@ function entryPointsOf(ctx, text, label) {
  * @returns {Commands}
  */
 function commandsOf(ctx, text, label) {
-	const commands = JSON.parse(text).commands ?? {};
-	const named = (/** @type {unknown} */ list) =>
-		Array.isArray(list) && list.every((x) => typeof x?.name === "string");
-	const valid =
-		typeof commands === "object" &&
-		!Array.isArray(commands) &&
-		Object.values(commands).every(
-			(c) =>
-				named(c?.positionals) &&
-				named(c?.flags) &&
-				c.exit !== null &&
-				typeof c.exit === "object",
-		);
-	if (!valid)
+	/** @type {unknown} */
+	const parsed = JSON.parse(text);
+	const commands = asObject(parsed)?.commands ?? {};
+	if (!isCommands(commands))
 		ctx.broken(
 			`${label}'s commands are not each { positionals, flags, exit } with named positionals and flags`,
 		);
@@ -126,9 +150,10 @@ function removedCommandParts(before, current) {
  * @returns {string}
  */
 function pluginVersion(ctx, pluginText) {
+	/** @type {unknown} */
 	let version;
 	try {
-		version = JSON.parse(pluginText).version;
+		version = asObject(JSON.parse(pluginText))?.version;
 	} catch (e) {
 		ctx.broken(`.claude-plugin/plugin.json is not JSON — ${caught(e).message}`);
 	}

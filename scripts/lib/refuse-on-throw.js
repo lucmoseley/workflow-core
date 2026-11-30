@@ -37,8 +37,8 @@ function watchRepoFault(ctx) {
  * @template {{ treeClass: (dir: string) => string,
  *   log: (what: string, detail?: string) => void }} C
  * @param {string} name
- * @param {(command: string, ctx: C) => import("./guard-entry.js").Decision} decide
- * @returns {(command: string, ctx: C) => import("./guard-entry.js").Decision}
+ * @param {(command: string, ctx: C) => import("./guard-entry.js").Decision | null} decide
+ * @returns {(command: string, ctx: C) => import("./guard-entry.js").Decision | null}
  */
 function refuseOnThrow(name, decide) {
 	return (command, ctx) => {

@@ -4,6 +4,7 @@ const path = require("node:path");
 const { caught } = require("./caught.js");
 const { collect } = require("./file-ci-time.js");
 const { ghJson } = require("./gh.js");
+const { objectsIn } = require("./json-shape.js");
 const { hostRoot } = require("./host-root.js");
 const { VERIFIED_BRANCH } = require("./landing-refs.js");
 const {
@@ -67,21 +68,25 @@ function downloadRun(run, dir, skip) {
  * @returns {{ id: string, completed: boolean }[]}
  */
 function listSweepRuns(skip) {
-	/** @type {{ databaseId: number, status: string }[]} */
+	/** @type {{ databaseId: number, status: unknown }[]} */
 	let listed;
 	try {
-		listed = ghJson([
-			"run",
-			"list",
-			"--workflow",
-			SUITE_WORKFLOW,
-			"--branch",
-			VERIFIED_BRANCH,
-			"--limit",
-			String(RUNS_LISTED),
-			"--json",
-			"databaseId,status",
-		]);
+		listed = objectsIn(
+			ghJson([
+				"run",
+				"list",
+				"--workflow",
+				SUITE_WORKFLOW,
+				"--branch",
+				VERIFIED_BRANCH,
+				"--limit",
+				String(RUNS_LISTED),
+				"--json",
+				"databaseId,status",
+			]),
+		).flatMap(({ databaseId, status }) =>
+			typeof databaseId === "number" ? [{ databaseId, status }] : [],
+		);
 	} catch (e) {
 		skip(
 			`GitHub unreachable listing ${SUITE_WORKFLOW} runs on ${VERIFIED_BRANCH}: ${String(e)}`,

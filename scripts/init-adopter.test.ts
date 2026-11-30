@@ -44,7 +44,7 @@ import { installPathFor } from "./lib/plugin-state.js";
 import { runInProcess } from "./lib/run-in-process.js";
 import { MODULES } from "./lib/workflow-core-config.js";
 
-function fakeClaude(fake: PluginFake = {}) {
+function fakeClaude(fake: PluginFake) {
 	const stub = fs.mkdtempSync(path.join(os.tmpdir(), "adopter-claude-"));
 	made.push(stub);
 	return writeClaudePluginFake(stub, fake);
@@ -1648,6 +1648,14 @@ describe("a complete day-one config (#715)", () => {
 			expect(r.stderr).toContain(said);
 		},
 	);
+
+	it("refuses a workflow-core.json that holds no JSON object, rather than reading it as a config", () => {
+		const { dir } = repo();
+		write(dir, ".claude/workflow-core.json", "[]");
+		const r = init(dir, "--founder", "A Founder", "--no-tracker");
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("workflow-core.json holds no JSON object");
+	});
 
 	it("switches a module on when its config's modules is edited and init re-run (#708 Q4)", () => {
 		const { dir } = initialised();

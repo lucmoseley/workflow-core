@@ -33,7 +33,7 @@ interface Repo {
 	git: (...a: string[]) => string;
 	ran: () => string[];
 	precommitExits: (code: number) => void;
-	stub: (rel: string, name: string, exit?: number, stderr?: string) => void;
+	stub: (rel: string, name: string, exit: number, stderr: string) => void;
 }
 
 const envOf = (root: string): NodeJS.ProcessEnv => {

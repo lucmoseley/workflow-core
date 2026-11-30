@@ -4,6 +4,7 @@ const path = require("node:path");
 const { readSeatListing } = require("./agent-liveness");
 const { capMs } = require("./cap-ms.js");
 const { caught } = require("./caught.js");
+const { asObject, stringMembers } = require("./json-shape.js");
 const { stopOn } = require("./claude-stop.js");
 const { expandHome } = require("./home-path.js");
 const { jobStatePath, jobStorePath } = require("./job-paths.js");
@@ -116,24 +117,33 @@ function readJobs(dir) {
 	let unreadable = 0;
 	for (const short of fs.readdirSync(jobsDir)) {
 		const statePath = jobStatePath(dir, short);
-		let j;
+		/** @type {unknown} */
+		let parsed;
 		try {
-			j = JSON.parse(fs.readFileSync(statePath, "utf8"));
+			parsed = JSON.parse(fs.readFileSync(statePath, "utf8"));
 		} catch (e) {
 			if (caught(e).code !== "ENOENT") unreadable++;
 			continue;
 		}
+		const j = asObject(parsed);
+		if (!j) {
+			unreadable++;
+			continue;
+		}
+		/** @param {unknown} v @param {string} fallback */
+		const textOr = (v, fallback) =>
+			typeof v === "string" && v !== "" ? v : fallback;
 		jobs.push({
 			short,
-			state: j.state || "?",
-			detail: j.detail || "",
-			intent: j.intent || "",
-			name: j.name || "",
-			sessionId: j.sessionId || "",
-			transcript: j.linkScanPath || "",
-			model: modelOf(j.respawnFlags || []),
-			updatedAt: j.updatedAt || "",
-			cwd: j.cwd || "",
+			state: textOr(j.state, "?"),
+			detail: textOr(j.detail, ""),
+			intent: textOr(j.intent, ""),
+			name: textOr(j.name, ""),
+			sessionId: textOr(j.sessionId, ""),
+			transcript: textOr(j.linkScanPath, ""),
+			model: modelOf(stringMembers(j.respawnFlags)),
+			updatedAt: textOr(j.updatedAt, ""),
+			cwd: textOr(j.cwd, ""),
 		});
 	}
 	jobs.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));

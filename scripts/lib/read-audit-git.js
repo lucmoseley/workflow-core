@@ -2,11 +2,12 @@ const path = require("node:path");
 const { withoutGitRedirects } = require("./git-local-env.js");
 const { GIT_VALUED } = require("./git-options.js");
 const { isUnder } = require("./is-under.js");
+const { asObject, stringMembers } = require("./json-shape.js");
 const { GIT_EVENTS, SHOWN_MAX, toPosix } = require("./read-audit-paths.js");
 
 /**
  * @param {readonly unknown[]} words
- * @param {(option: string, at: number) => void} [onOption]
+ * @param {(option: string, at: number) => void} onOption
  * @returns {number}
  */
 function stepGitOptions(words, onOption) {
@@ -248,9 +249,16 @@ function buildGitRunner(root, spawnGit) {
 		if (memo.has(key)) return memo.get(key) ?? null;
 		let id = null;
 		try {
-			const { cwd, args } = JSON.parse(key);
-			const r = spawnGit(args, { cwd: path.join(root, cwd), env });
-			if (!r.error && r.status !== null) id = answerOf(r.status, r.stdout);
+			const call = asObject(JSON.parse(key));
+			const cwd = call?.cwd;
+			const args = call?.args;
+			if (typeof cwd === "string" && Array.isArray(args)) {
+				const r = spawnGit(stringMembers(args), {
+					cwd: path.join(root, cwd),
+					env,
+				});
+				if (!r.error && r.status !== null) id = answerOf(r.status, r.stdout);
+			}
 		} catch {
 			id = null;
 		}

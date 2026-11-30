@@ -8,6 +8,7 @@ const { writeFileAtomic } = require("./atomic-write.js");
  */
 function readJsonOutcome(file) {
 	try {
+		/** @type {unknown} */
 		const value = JSON.parse(fs.readFileSync(file, "utf8"));
 		return { found: true, value, damage: null };
 	} catch (err) {

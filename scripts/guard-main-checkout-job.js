@@ -3,6 +3,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./lib/caught.js");
+const { asObject } = require("./lib/json-shape.js");
 const { run } = require("./lib/guard-entry.js");
 const {
 	parseJobDir,
@@ -55,7 +56,7 @@ const STARTED_HERE =
 /**
  * @param {string} source
  * @param {Ports} io
- * @returns {import("./lib/guard-entry.js").Decision}
+ * @returns {import("./lib/guard-entry.js").Decision | null}
  */
 function decide(source, io) {
 	if (source !== "startup" && source !== "resume") return null;
@@ -168,7 +169,7 @@ function readJob(payload, env) {
 	if (jobDir === null) return null;
 	const ref = parseJobDir(jobDir);
 	if (ref === null) return null;
-	const record = readJobRecordIn(jobDir);
+	const record = asObject(readJobRecordIn(jobDir));
 	if (record === null) return null;
 	const cwd = fs.realpathSync(payload.cwd);
 	const root = mainCheckout(cwd);
@@ -186,8 +187,8 @@ function readJob(payload, env) {
 			: [],
 		short: String(record.daemonShort ?? shortJobId(ref.jobId)),
 		providerEnv: Object.fromEntries(
-			Object.entries(record.providerEnv ?? {}).filter(
-				([, v]) => typeof v === "string",
+			Object.entries(asObject(record.providerEnv) ?? {}).flatMap(([k, v]) =>
+				typeof v === "string" ? [/** @type {const} */ ([k, v])] : [],
 			),
 		),
 	};

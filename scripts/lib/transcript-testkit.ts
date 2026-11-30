@@ -67,7 +67,7 @@ interface BashCallOptions {
 export const buildToolCall = (
 	name: string,
 	input: Record<string, unknown>,
-	id = "t1",
+	id: string,
 	extra: Omit<BashCallOptions, "input"> = {},
 ) => ({
 	type: "assistant",

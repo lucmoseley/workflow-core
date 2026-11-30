@@ -44,7 +44,7 @@ const commit = (message: string, hoursAgo = 0) => {
 	});
 };
 
-const mapDoc = (rows: string[], sectionB = "") =>
+const mapDoc = (rows: string[], sectionB: string) =>
 	[
 		"# Doc map",
 		"",
@@ -2429,6 +2429,16 @@ describe("Section B pointer shape", () => {
 		const r = check();
 		expect(r.status).toBe(1);
 		expect(r.out).toContain("doc-map-superseded.json, which holds no key");
+	});
+
+	it("is BROKEN on a superseded file that holds no object", () => {
+		fixture(entry("B1", pointer(1)), {
+			B1: { paths: [{ path: "docs/notes.md" }] },
+		});
+		write(SUPERSEDED, "[]");
+		const r = check();
+		expect(r.status).toBe(2);
+		expect(r.out).toContain("does not hold an object keyed by figure");
 	});
 
 	it("fails a superseded key whose entry carries no `Supersedes` bullet", () => {

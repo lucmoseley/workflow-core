@@ -8,12 +8,13 @@ index fa23d07763e11717cd64c6274c44d1e98554ca79..3fe88f55464afc7bf6e19a1aaff18a46
 diff --git a/scripts/lib/stryker-comments.js b/scripts/lib/stryker-comments.js
 --- a/scripts/lib/stryker-comments.js
 +++ b/scripts/lib/stryker-comments.js
-@@ -1,9 +1,50 @@
+@@ -1,20 +1,63 @@
  const fs = require("node:fs");
 +const { createRequire } = require("node:module");
  const path = require("node:path");
  const { pathToFileURL } = require("node:url");
  const { caught } = require("./caught.js");
++const { asObject } = require("./json-shape.js");
 +const { parseErrorFirstLine } = require("./first-line.js");
 +const { readFdAll } = require("./read-fd.js");
 +const { writeFd } = require("./write-fd.js");
@@ -59,7 +60,22 @@ diff --git a/scripts/lib/stryker-comments.js b/scripts/lib/stryker-comments.js
  
  /**
   * @param {string} file
-@@ -27,4 +68,114 @@ async function loadStrykerConfig(file) {
+  * @returns {Promise<object>}
+  */
+ async function loadStrykerConfig(file) {
++	/** @type {unknown} */
+ 	let base;
+ 	try {
+-		base = file.endsWith(".json")
+-			? JSON.parse(fs.readFileSync(file, "utf8"))
+-			: (await import(pathToFileURL(path.resolve(file)).href)).default;
++		if (file.endsWith(".json"))
++			base = JSON.parse(fs.readFileSync(file, "utf8"));
++		else base = (await import(pathToFileURL(path.resolve(file)).href)).default;
+ 	} catch (e) {
+ 		throw new Error(`${HOST_CONFIG_FAULT} ${file}: ${caught(e).message}`, {
+ 			cause: e,
+@@ -27,4 +70,154 @@ async function loadStrykerConfig(file) {
  	return base;
  }
  
@@ -161,17 +177,57 @@ diff --git a/scripts/lib/stryker-comments.js b/scripts/lib/stryker-comments.js
 +	return out;
 +}
 +
++/** @param {unknown} value @returns {value is ParseEntry["pieces"][number]} */
++function isParsePiece(value) {
++	const piece = asObject(value);
++	return (
++		typeof piece?.code === "string" &&
++		(piece.kind === "js" || piece.kind === "ts" || piece.kind === "tsx")
++	);
++}
++
++/** @param {unknown} value @returns {value is ParseEntry} */
++function isParseEntry(value) {
++	const entry = asObject(value);
++	return (
++		typeof entry?.id === "string" &&
++		typeof entry.filename === "string" &&
++		Array.isArray(entry.pieces) &&
++		entry.pieces.every(isParsePiece)
++	);
++}
++
++/**
++ * @param {unknown} value
++ * @returns {value is {root: string, strykerConfig: string|null, entries: ParseEntry[]}}
++ */
++function isParseRequest(value) {
++	const request = asObject(value);
++	return (
++		typeof request?.root === "string" &&
++		(request.strykerConfig === null ||
++			typeof request.strykerConfig === "string") &&
++		Array.isArray(request.entries) &&
++		request.entries.every(isParseEntry)
++	);
++}
++
 +/** @param {object} result */
 +function answerAndExit(result) {
 +	writeFd(RESULT_FD, JSON.stringify(result));
 +	process.exit();
 +}
 +
-+if (require.main === module)
-+	readComments(JSON.parse(readFdAll(0).toString("utf8"))).then(
++if (require.main === module) {
++	/** @type {unknown} */
++	const request = JSON.parse(readFdAll(0).toString("utf8"));
++	if (!isParseRequest(request))
++		throw new Error("stryker-comments.js: stdin holds no parse request");
++	readComments(request).then(
 +		(files) => answerAndExit({ files }),
 +		(e) => answerAndExit({ error: parseErrorFirstLine(e) }),
 +	);
++}
 +
 +// Node finds a CommonJS module's named exports for an ESM import only in a literal `module.exports` object: https://nodejs.org/api/esm.html#commonjs-namespaces
 +module.exports = { HOST_CONFIG_FAULT, RESULT_FD, loadStrykerConfig };
@@ -938,7 +994,7 @@ diff --git a/scripts/mutation-hold-gate.js b/scripts/mutation-hold-gate.js
 index 4dd8c16ad5b752f2c4569dfe2fccedfa87e20b21..53e82a0b1a8a5d86e0bbcfefd415b297857b00ca 100644
 --- a/scripts/mutation-hold-gate.js
 +++ b/scripts/mutation-hold-gate.js
-@@ -12,19 +12,26 @@ const { pathToFileURL } = require("node:url");
+@@ -13,19 +13,26 @@ const { pathToFileURL } = require("node:url");
  const { writeFileAtomic } = require("./lib/atomic-write.js");
  const { parseOrCode } = require("./lib/cli-args.js");
  const { caught } = require("./lib/caught.js");
@@ -967,7 +1023,7 @@ index 4dd8c16ad5b752f2c4569dfe2fccedfa87e20b21..53e82a0b1a8a5d86e0bbcfefd415b297
  const { CONFIG_PATH, readConfig } = require("./lib/workflow-core-config.js");
  const { writeFd } = require("./lib/write-fd.js");
  
-@@ -43,8 +50,13 @@ const isMutable = (p) => MUTABLE.test(p) && !TEST_NAME.test(p);
+@@ -44,8 +51,13 @@ const isMutable = (p) => MUTABLE.test(p) && !TEST_NAME.test(p);
  /* #1901 */
  const RED_INITIAL = "There were failed tests in the initial test run";
  
@@ -982,7 +1038,7 @@ index 4dd8c16ad5b752f2c4569dfe2fccedfa87e20b21..53e82a0b1a8a5d86e0bbcfefd415b297
  
  const REFUSING = new Set(["Survived", "NoCoverage"]);
  const PASSING = new Set(["Killed", "Timeout", "Ignored"]);
-@@ -90,7 +102,18 @@ const CORE_DEFAULT = { testRunner: TEST_RUNNER, coverageAnalysis: "perTest" };
+@@ -91,7 +103,18 @@ const CORE_DEFAULT = { testRunner: TEST_RUNNER, coverageAnalysis: "perTest" };
  const POOL = "forks";
  const DISABLE_TYPE_CHECKS = false;
  
@@ -1001,7 +1057,7 @@ index 4dd8c16ad5b752f2c4569dfe2fccedfa87e20b21..53e82a0b1a8a5d86e0bbcfefd415b297
  
  const CACHE_NAME = "wfc-mutation-incremental.json";
  
-@@ -244,8 +267,22 @@ const addedRanges = (hunks) =>
+@@ -245,8 +268,22 @@ const addedRanges = (hunks) =>
  		.map((h) => ({ start: h.newStart, end: h.newStart + h.newCount - 1 }));
  
  /**
@@ -1026,7 +1082,7 @@ index 4dd8c16ad5b752f2c4569dfe2fccedfa87e20b21..53e82a0b1a8a5d86e0bbcfefd415b297
   * @param {string} logLine
   */
  function reportFailOpen(stderrLine, logLine) {
-@@ -254,8 +291,301 @@ function reportFailOpen(stderrLine, logLine) {
+@@ -255,8 +292,361 @@ function reportFailOpen(stderrLine, logLine) {
  }
  
  /**
@@ -1119,15 +1175,75 @@ index 4dd8c16ad5b752f2c4569dfe2fccedfa87e20b21..53e82a0b1a8a5d86e0bbcfefd415b297
 +	});
 +	if (caught(r.error).code === "ETIMEDOUT")
 +		return { error: `timed out after ${timeout} ms` };
++	/** @type {unknown} */
++	let answer;
 +	try {
-+		return JSON.parse(r.output[RESULT_FD] ?? "");
++		answer = JSON.parse(r.output[RESULT_FD] ?? "");
 +	} catch {
-+		return {
++		answer = null;
++	}
++	return (
++		parseChildAnswer(answer) ?? {
 +			error: r.error
 +				? parseErrorFirstLine(r.error)
 +				: parseFirstLine(r.stderr ?? "") || `exit ${r.status}`,
-+		};
++		}
++	);
++}
++
++/**
++ * @param {unknown} v
++ * @returns {v is [number, number]}
++ */
++const isLinePair = (v) =>
++	Array.isArray(v) &&
++	v.length === 2 &&
++	typeof v[0] === "number" &&
++	typeof v[1] === "number";
++
++/**
++ * @param {unknown} v
++ * @returns {v is BabelComment}
++ */
++function isBabelComment(v) {
++	const c = asObject(v);
++	const loc = asObject(c?.loc);
++	return (
++		c !== null &&
++		typeof c.type === "string" &&
++		typeof c.value === "string" &&
++		typeof c.start === "number" &&
++		typeof asObject(loc?.start)?.line === "number" &&
++		typeof asObject(loc?.end)?.line === "number" &&
++		typeof c.block === "number" &&
++		typeof c.blockEnd === "number" &&
++		(c.leads === undefined || typeof c.leads === "number") &&
++		(c.within === undefined ||
++			(Array.isArray(c.within) && c.within.every(isLinePair)))
++	);
++}
++
++/**
++ * @param {unknown} answer
++ * @returns {{files: ReadComments} | {error: string} | null}
++ */
++function parseChildAnswer(answer) {
++	const o = asObject(answer);
++	if (typeof o?.error === "string") return { error: o.error };
++	const listed = asObject(o?.files);
++	if (listed === null) return null;
++	/** @type {ReadComments} */
++	const files = {};
++	for (const [id, value] of Object.entries(listed)) {
++		const entry = asObject(value);
++		if (typeof entry?.error === "string") files[id] = { error: entry.error };
++		else if (
++			Array.isArray(entry?.comments) &&
++			entry.comments.every(isBabelComment)
++		)
++			files[id] = { comments: entry.comments };
 +	}
++	return { files };
 +}
 +
 +/** @param {BabelComment} c */
@@ -1330,7 +1446,7 @@ index 4dd8c16ad5b752f2c4569dfe2fccedfa87e20b21..53e82a0b1a8a5d86e0bbcfefd415b297
   * @param {string[]} lines
   * @param {{start: {line: number, column: number}, end: {line: number, column: number}}} loc
   * @param {string} at
-@@ -558,8 +888,6 @@ function judge(report, ranges) {
+@@ -592,8 +982,6 @@ function judge(report, ranges) {
  }
  
  /**
@@ -1339,7 +1455,7 @@ index 4dd8c16ad5b752f2c4569dfe2fccedfa87e20b21..53e82a0b1a8a5d86e0bbcfefd415b297
   * @param {ConfigCopy[]} copies
   * @param {string[]} staged
   */
-@@ -576,11 +904,16 @@ function readHeldRanges(copies, staged) {
+@@ -610,11 +998,16 @@ function readHeldRanges(copies, staged) {
  		}
  	/** @type {Map<string, LineRange[]>} */
  	const ranges = new Map();
@@ -1359,7 +1475,7 @@ index 4dd8c16ad5b752f2c4569dfe2fccedfa87e20b21..53e82a0b1a8a5d86e0bbcfefd415b297
  }
  
  /**
-@@ -693,6 +1026,16 @@ function readRuleOrPointer() {
+@@ -728,6 +1121,16 @@ function readRuleOrPointer() {
  	);
  }
  
@@ -1376,7 +1492,7 @@ index 4dd8c16ad5b752f2c4569dfe2fccedfa87e20b21..53e82a0b1a8a5d86e0bbcfefd415b297
  /**
   * @param {ReturnType<typeof runStryker>} run
   * @param {string[]} areas
-@@ -744,6 +1087,12 @@ function hold(mode) {
+@@ -779,6 +1182,12 @@ function hold(mode) {
  		const missing = missingToolRefusal(root, HOOK_VOICE);
  		if (missing !== null) return refuse(missing);
  		const tree = gitOr(["write-tree"], "could not read the staged tree").trim();

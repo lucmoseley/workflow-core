@@ -2620,7 +2620,7 @@ describe('walkGit, scope "shared"', () => {
 		const trees = (
 			command: string,
 			cwd: string,
-			vars: Record<string, string> = ENV,
+			vars: Record<string, string>,
 			over: Partial<GitWalkPorts> = {},
 		) => {
 			const run = walkGitWith(

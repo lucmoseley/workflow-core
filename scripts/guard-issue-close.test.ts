@@ -100,7 +100,7 @@ afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 const emission = (
 	command: string,
-	{ env = {}, cwd = dir }: { env?: NodeJS.ProcessEnv; cwd?: string } = {},
+	{ env, cwd = dir }: { env: NodeJS.ProcessEnv; cwd?: string },
 ) =>
 	dispatchCoreOutput(CORE, buildBashPayload(command, "s1"), {
 		project: dir,

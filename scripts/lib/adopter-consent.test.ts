@@ -53,6 +53,14 @@ describe("decline", () => {
 		expect(isDeclined("/home/founder/other-repo", "v1.1.11")).toBe(false);
 	});
 
+	it("reads a decline file holding a JSON array as no decline", () => {
+		decline(REPO, "v1.1.11");
+		for (const name of fs.readdirSync(base()))
+			if (name.endsWith(".decline.json"))
+				fs.writeFileSync(path.join(base(), name), "[]");
+		expect(isDeclined(REPO, "v1.1.11")).toBe(false);
+	});
+
 	it("is permanent — a second read still sees it", () => {
 		decline(REPO, "v1.1.11");
 		expect(isDeclined(REPO, "v1.1.11")).toBe(true);

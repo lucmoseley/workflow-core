@@ -25,6 +25,7 @@ const {
 	selfPluginSetup,
 } = require("./lib/core-hooks.js");
 const { selfPluginRoot } = require("./lib/hook-env.js");
+const { asObject, objectsIn } = require("./lib/json-shape.js");
 
 const CONFIG_USAGE = `Usage: node ${scriptPath("build-arm-sandbox.js")} config --from <config dir> --to <new dir> [--override <path>=<file>]...`;
 const TASK_USAGE = `Usage: node ${scriptPath("build-arm-sandbox.js")} task --repo <repo> --at <rev> --to <new dir> [--revert <sha>]... [--unapply <patch>]... [--issue <n>=<file>]... [--node-modules <dir>] [--config-dir <arm config dir>]`;
@@ -254,8 +255,10 @@ function buildConfig({ flags, lists }) {
 	const from = flagValue(flags, "--from");
 	const to = flagValue(flags, "--to");
 	if (!from || !to) return refuse(CONFIG_USAGE);
+	const home = process.env.HOME;
+	if (!home)
+		return refuse("HOME is not set, so there is no live ~/.claude to copy.");
 	if (!isEmptyOrAbsent(to)) return refuse(`${to} exists and is not empty.`);
-	const home = process.env.HOME || "";
 	const dest = path.resolve(to);
 	const overrides = parseOverrides(lists["--override"] ?? [], dest);
 	if (typeof overrides === "string") return refuse(overrides);
@@ -360,10 +363,9 @@ function refuseMissing(repo, missing) {
 function isSelfPluginEnabled(clone) {
 	const p = path.join(clone, ".claude", "settings.json");
 	if (!fs.existsSync(p)) return false;
-	return (
-		JSON.parse(fs.readFileSync(p, "utf8")).enabledPlugins?.[SELF_PLUGIN_ID] ===
-		true
-	);
+	/** @type {unknown} */
+	const raw = JSON.parse(fs.readFileSync(p, "utf8"));
+	return asObject(asObject(raw)?.enabledPlugins)?.[SELF_PLUGIN_ID] === true;
 }
 
 /**
@@ -372,10 +374,15 @@ function isSelfPluginEnabled(clone) {
  */
 function pointDeclaredSelfMarketplace(settingsFile, dir) {
 	if (!fs.existsSync(settingsFile)) return;
+	/** @type {unknown} */
 	const settings = JSON.parse(fs.readFileSync(settingsFile, "utf8"));
-	const declared = settings.extraKnownMarketplaces?.[SELF_PLUGIN_MARKETPLACE];
+	const declared = asObject(
+		asObject(asObject(settings)?.extraKnownMarketplaces)?.[
+			SELF_PLUGIN_MARKETPLACE
+		],
+	);
 	if (!declared) return;
-	declared.source = { ...declared.source, path: dir };
+	declared.source = { ...asObject(declared.source), path: dir };
 	fs.writeFileSync(settingsFile, `${JSON.stringify(settings, null, 2)}\n`);
 }
 
@@ -390,11 +397,13 @@ function pointSelfPlugin(configDir, clone) {
 		return { unpointed: `the revision has no ${SELF_PLUGIN_DIR}/` };
 	pointDeclaredSelfMarketplace(path.join(configDir, "settings.json"), dir);
 	const knownFile = path.join(configDir, "plugins", "known_marketplaces.json");
-	const known = fs.existsSync(knownFile)
-		? JSON.parse(fs.readFileSync(knownFile, "utf8"))
-		: {};
-	const entry = known[SELF_PLUGIN_MARKETPLACE];
-	if (!entry)
+	/** @type {unknown} */
+	let knownRaw = {};
+	if (fs.existsSync(knownFile))
+		knownRaw = JSON.parse(fs.readFileSync(knownFile, "utf8"));
+	const known = asObject(knownRaw);
+	const entry = asObject(known?.[SELF_PLUGIN_MARKETPLACE]);
+	if (!known || !entry)
 		return {
 			unpointed: `${knownFile} registers no ${SELF_PLUGIN_MARKETPLACE} marketplace`,
 		};
@@ -403,7 +412,7 @@ function pointSelfPlugin(configDir, clone) {
 	known[SELF_PLUGIN_MARKETPLACE] = {
 		...entry,
 		...pointed,
-		source: { ...entry.source, ...pointed.source },
+		source: { ...asObject(entry.source), ...pointed.source },
 	};
 	fs.writeFileSync(knownFile, `${JSON.stringify(known, null, 2)}\n`);
 	const installedFile = path.join(
@@ -412,10 +421,13 @@ function pointSelfPlugin(configDir, clone) {
 		"installed_plugins.json",
 	);
 	if (!fs.existsSync(installedFile)) return { dir };
-	const installed = JSON.parse(fs.readFileSync(installedFile, "utf8"));
-	const records = installed.plugins?.[SELF_PLUGIN_ID];
+	/** @type {unknown} */
+	const installedRaw = JSON.parse(fs.readFileSync(installedFile, "utf8"));
+	const installed = asObject(installedRaw);
+	const records = asObject(installed?.plugins)?.[SELF_PLUGIN_ID];
 	if (Array.isArray(records)) {
-		for (const r of records) if (r.installPath === was) r.installPath = dir;
+		for (const r of objectsIn(records))
+			if (r.installPath === was) r.installPath = dir;
 		fs.writeFileSync(installedFile, `${JSON.stringify(installed, null, 2)}\n`);
 	}
 	return { dir };

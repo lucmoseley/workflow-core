@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-const { now, runCheck } = require("./lib/check");
+const { brokenError, now, runCheck } = require("./lib/check");
 const { scriptPath } = require("./lib/script-path.js");
 
 /**
@@ -15,9 +15,9 @@ const { scriptPath } = require("./lib/script-path.js");
  * @typedef {{number: number, title: string, url: string, body: string|null,
  *   lastEditedAt: string|null, updatedAt?: string,
  *   userContentEdits?: {totalCount?: number}}} IssueNode
- * @typedef {{type?: string, message: string}} GraphQLError
  */
 const { caught } = require("./lib/caught");
+const { asObject, objectsIn, stringOrNull } = require("./lib/json-shape.js");
 const { ghJson, raiseGhFailure } = require("./lib/gh");
 const { loadSettledFile } = require("./lib/host-settled-file");
 const { requireKey } = require("./lib/workflow-core-config");
@@ -245,25 +245,26 @@ ${numbers.map((n) => `    i${n}: issue(number:${n}){ ${fields} }`).join("\n")}
  * @param {string} query
  * @param {Record<string, string|number>} vars
  * @param {{ notFound?: boolean }} [opts]
- * @returns {any}
+ * @returns {unknown}
  */
 function graphql(query, vars, { notFound = false } = {}) {
 	const args = ["api", "graphql", "-f", `query=${query}`];
 	for (const [k, v] of Object.entries(vars)) args.push("-F", `${k}=${v}`);
+	/** @type {Record<string, unknown> | null} */
 	let body;
 	try {
-		body = ghJson(args);
+		body = asObject(ghJson(args));
 	} catch (e) {
 		const printed = notFound ? parsedOutput(e) : null;
 		if (!printed) throw e;
 		body = printed;
 	}
-	const errors = /** @type {GraphQLError[]} */ (
-		Array.isArray(body.errors) ? body.errors : []
-	).filter((e) => !(notFound && e.type === "NOT_FOUND"));
-	if (errors.length === 0) return body.data;
+	const errors = objectsIn(body?.errors).filter(
+		(e) => !(notFound && e.type === "NOT_FOUND"),
+	);
+	if (errors.length === 0) return body?.data;
 
-	const reason = errors.map((e) => e.message).join("; ");
+	const reason = errors.map((e) => String(e.message)).join("; ");
 	const err = /** @type {Error & {stderr?: string}} */ (
 		new Error(`GraphQL: ${reason}`)
 	);
@@ -277,12 +278,84 @@ function graphql(query, vars, { notFound = false } = {}) {
  */
 function parsedOutput(e) {
 	try {
-		const body = JSON.parse(caught(e).stdout ?? "");
-		return body?.data ? body : null;
+		const body = asObject(JSON.parse(caught(e).stdout ?? ""));
+		return body?.data ? { data: body.data, errors: body.errors } : null;
 	} catch {
 		return null;
 	}
 }
+
+/**
+ * @param {unknown} v
+ * @returns {IssueNode | null}
+ */
+function parseIssueNode(v) {
+	const o = asObject(v);
+	if (
+		!o ||
+		typeof o.number !== "number" ||
+		typeof o.title !== "string" ||
+		typeof o.url !== "string"
+	)
+		return null;
+	const edits = asObject(o.userContentEdits);
+	const total = edits?.totalCount;
+	return {
+		number: o.number,
+		title: o.title,
+		url: o.url,
+		body: stringOrNull(o.body),
+		lastEditedAt: stringOrNull(o.lastEditedAt),
+		updatedAt: typeof o.updatedAt === "string" ? o.updatedAt : undefined,
+		userContentEdits: edits
+			? { totalCount: typeof total === "number" ? total : undefined }
+			: undefined,
+	};
+}
+
+/**
+ * @param {unknown} v
+ * @returns {IssueNode[]}
+ */
+const parseIssueNodes = (v) =>
+	Array.isArray(v)
+		? v.flatMap((n) => {
+				const node = parseIssueNode(n);
+				return node ? [node] : [];
+			})
+		: [];
+
+/**
+ * @param {unknown} v
+ * @returns {Revision[]}
+ */
+const parseRevisions = (v) =>
+	objectsIn(v).map((r) => ({
+		editedAt: stringOrNull(r.editedAt),
+		diff: stringOrNull(r.diff),
+	}));
+
+/**
+ * @param {unknown} v
+ * @param {string} what
+ * @returns {{nodes: unknown, hasNextPage: boolean, endCursor: string | null}}
+ */
+function parseConnection(v, what) {
+	const conn = asObject(v);
+	if (!conn || !Array.isArray(conn.nodes))
+		throw brokenError(
+			`GitHub's answer held no list of ${what}, so nothing was checked.`,
+		);
+	const page = asObject(conn.pageInfo);
+	return {
+		nodes: conn.nodes,
+		hasNextPage: page?.hasNextPage === true,
+		endCursor: stringOrNull(page?.endCursor),
+	};
+}
+
+/** @param {unknown} d */
+const repositoryOf = (d) => asObject(asObject(d)?.repository) ?? {};
 
 /**
  * @param {string} query
@@ -299,13 +372,12 @@ function listing(query, isPast) {
 			query,
 			cursor ? { ...trackerVars(), cursor } : trackerVars(),
 		);
-		const conn = d.repository.issues;
-		out.push(...conn.nodes);
-		const last = conn.nodes.at(-1);
+		const conn = parseConnection(repositoryOf(d).issues, "issues");
+		const nodes = parseIssueNodes(conn.nodes);
+		out.push(...nodes);
+		const last = nodes.at(-1);
 		cursor =
-			conn.pageInfo.hasNextPage && !(last && isPast(last))
-				? conn.pageInfo.endCursor
-				: null;
+			conn.hasNextPage && !(last && isPast(last)) ? conn.endCursor : null;
 	} while (cursor);
 	return out;
 }
@@ -351,8 +423,9 @@ function rescanIssues(ctx, numbers, listed) {
 		const d = graphql(batchQuery(chunk, ISSUE_FIELDS), trackerVars(), {
 			notFound: true,
 		});
+		const repository = repositoryOf(d);
 		for (const n of chunk) {
-			const node = d.repository[`i${n}`];
+			const node = parseIssueNode(repository[`i${n}`]);
 			if (node) out.push(node);
 			else ctx.say(`#${n} no longer resolves, so it is not re-scanned.`);
 		}
@@ -398,17 +471,29 @@ function historiesOf(numbers) {
 		batchQuery(numbers, `userContentEdits(first:${REV_PAGE}){ ${EDITS_PAGE} }`),
 		trackerVars(),
 	);
+	const repository = repositoryOf(d);
 	const out = new Map();
 	for (const n of numbers) {
-		let conn = d.repository[`i${n}`].userContentEdits;
-		const revisions = [...conn.nodes];
-		while (conn.pageInfo.hasNextPage) {
-			conn = graphql(HISTORY_QUERY, {
-				...trackerVars(),
-				n,
-				cursor: conn.pageInfo.endCursor,
-			}).repository.issue.userContentEdits;
-			revisions.push(...conn.nodes);
+		const what = `#${n}'s edits`;
+		let conn = parseConnection(
+			asObject(repository[`i${n}`])?.userContentEdits,
+			what,
+		);
+		const revisions = parseRevisions(conn.nodes);
+		while (conn.hasNextPage && conn.endCursor !== null) {
+			conn = parseConnection(
+				asObject(
+					repositoryOf(
+						graphql(HISTORY_QUERY, {
+							...trackerVars(),
+							n,
+							cursor: conn.endCursor,
+						}),
+					).issue,
+				)?.userContentEdits,
+				what,
+			);
+			revisions.push(...parseRevisions(conn.nodes));
 		}
 		out.set(n, revisions.reverse());
 	}

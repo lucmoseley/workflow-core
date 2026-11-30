@@ -8,6 +8,7 @@ const {
 } = require("./arbiter-core.js");
 const { holderAlive, readProcStartOf } = require("./arbiter-proc.js");
 const { caught } = require("./caught.js");
+const { asObject } = require("./json-shape.js");
 const {
 	adminDirOf,
 	fetchShared,
@@ -95,18 +96,32 @@ function isHeldByLiveSession(admin, live) {
 	const file = path.join(admin, HOLDER_RECORD);
 	const read = readText(file);
 	if (read.state === "absent") return false;
-	let record;
+	/** @type {unknown} */
+	let parsed;
 	try {
 		if (read.state === "unreadable") throw read.error;
-		record = JSON.parse(read.data);
+		parsed = JSON.parse(read.data);
 	} catch (err) {
 		throw new Error(`${file} will not parse: ${caught(err).message}`, {
 			cause: err,
 		});
 	}
+	const record = asObject(parsed);
 	if (typeof record?.sessionId !== "string")
 		throw new Error(`${file} names no holder session`);
-	return live === null || live.has(record.sessionId) || holderAlive(record);
+	const { pid, procStart, bootId } = record;
+	return (
+		live === null ||
+		live.has(record.sessionId) ||
+		holderAlive({
+			pid: typeof pid === "number" || typeof pid === "string" ? pid : null,
+			procStart:
+				typeof procStart === "number" || typeof procStart === "string"
+					? procStart
+					: null,
+			bootId: typeof bootId === "string" ? bootId : null,
+		})
+	);
 }
 
 /**

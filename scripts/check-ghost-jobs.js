@@ -19,6 +19,7 @@ const {
 	findHungJobs,
 } = require("./lib/hung-jobs");
 const { jobStorePath, rosterPath } = require("./lib/job-paths.js");
+const { stringMembers } = require("./lib/json-shape.js");
 const {
 	SYNTHETIC_AFTER_MINUTES,
 	findSyntheticStops,
@@ -65,8 +66,7 @@ function readNotified(ctx) {
 	const raw = deliveryStamp.readSeenStamp(ctx, CHECKER);
 	if (raw === null) return new Set();
 	try {
-		const seen = JSON.parse(raw);
-		return new Set(Array.isArray(seen) ? seen : []);
+		return new Set(stringMembers(JSON.parse(raw)));
 	} catch {
 		return new Set();
 	}
@@ -357,8 +357,7 @@ runCheck({
 			return { okLine: "no background jobs are recorded.", data: { jobs: 0 } };
 
 		const working = jobs.filter(
-			/** @returns {j is WorkingJob} */ (j) =>
-				j.rec && j.rec.state === "working",
+			/** @returns {j is WorkingJob} */ (j) => j.rec?.state === "working",
 		);
 		let unreadable = jobs
 			.filter((j) => j.unreadable)

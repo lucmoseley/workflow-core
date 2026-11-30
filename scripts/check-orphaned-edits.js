@@ -38,6 +38,7 @@ const { ownedKey, readOwnedByLive } = require("./lib/orphan-owners.js");
 const { capMs } = require("./lib/cap-ms.js");
 const store = require("./lib/arbiter-store");
 const { caught, orFallback } = require("./lib/caught.js");
+const { asObject } = require("./lib/json-shape.js");
 const { isCutOver } = require("./lib/cutover.js");
 const { VERIFIED_REF } = require("./lib/landing-refs.js");
 const { takesLabel } = require("./lib/takes-label.js");
@@ -163,10 +164,10 @@ function takeFiling(dir, f) {
  * @param {string} marker
  */
 function readFiledStatus(marker) {
-	const ref = orFallback(
-		() => JSON.parse(fs.readFileSync(marker, "utf8")).ref ?? "",
-		"",
-	);
+	const ref = orFallback(() => {
+		const filed = asObject(JSON.parse(fs.readFileSync(marker, "utf8")))?.ref;
+		return typeof filed === "string" ? filed : "";
+	}, "");
 	return ref
 		? `already filed: ${ref}`
 		: "filing in progress or interrupted — search the tracker before filing by hand";

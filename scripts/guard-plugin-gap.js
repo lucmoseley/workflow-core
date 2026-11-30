@@ -2,6 +2,7 @@
 
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
+const { asObject } = require("./lib/json-shape.js");
 const path = require("node:path");
 const { deref } = require("./lib/deref.js");
 const { readPluginState, resolveConfigDir } = require("./lib/plugin-state.js");
@@ -78,9 +79,14 @@ function buildOwedBlock(root, pluginRoot) {
 function readVersionAt(root) {
 	const version = orFallback(
 		() =>
-			JSON.parse(
-				fs.readFileSync(path.join(root, ".claude-plugin/plugin.json"), "utf8"),
-			).version,
+			asObject(
+				JSON.parse(
+					fs.readFileSync(
+						path.join(root, ".claude-plugin/plugin.json"),
+						"utf8",
+					),
+				),
+			)?.version,
 		undefined,
 	);
 	return typeof version === "string" ? version : path.basename(root);
@@ -191,12 +197,16 @@ function buildShimBlock(root) {
 
 /**
  * @param {string} pluginRoot
+ * @returns {string | null}
  */
-function readManifest(pluginRoot) {
+function readPluginName(pluginRoot) {
 	try {
-		return JSON.parse(
-			fs.readFileSync(`${pluginRoot}/.claude-plugin/plugin.json`, "utf8"),
-		);
+		const name = asObject(
+			JSON.parse(
+				fs.readFileSync(`${pluginRoot}/.claude-plugin/plugin.json`, "utf8"),
+			),
+		)?.name;
+		return typeof name === "string" && name !== "" ? name : null;
 	} catch {
 		return null;
 	}
@@ -292,15 +302,15 @@ function buildReport({ root, pluginRoot, runningRoot }) {
 		return text ? `${text}\n\n${standing}` : standing;
 	};
 
-	const plugin = readManifest(pluginRoot);
-	if (!plugin?.name) return join(null);
+	const pluginName = readPluginName(pluginRoot);
+	if (pluginName === null) return join(null);
 
 	const state = readPluginState({ root, pluginRoot });
 	if (!state.pin) return join(null);
 	if (!state.gaps.supplyBehindPin && !state.gaps.installBehindSupply)
 		return join(
-			buildWalkOwedLine(root, state, plugin.name) ??
-				buildMaterialisedNotLiveLine(state, plugin.name),
+			buildWalkOwedLine(root, state, pluginName) ??
+				buildMaterialisedNotLiveLine(state, pluginName),
 		);
 	if (isDeclined(root, state.pin.ref)) return join(null);
 
@@ -309,11 +319,11 @@ function buildReport({ root, pluginRoot, runningRoot }) {
 	if (state.gaps.supplyBehindPin) gaps.push("supply behind pin");
 	if (state.gaps.installBehindSupply) gaps.push("install behind supply");
 	lines.push(
-		`${plugin.name}: ${gaps.join(", ")} — pin is ${state.pin.ref}, ` +
+		`${pluginName}: ${gaps.join(", ")} — pin is ${state.pin.ref}, ` +
 			`supply is on ${state.supply.ref ?? "unresolved"}, ` +
 			`running ${state.runningPlugin?.version ?? "unknown"}.`,
 	);
-	for (const cmd of commandsFor(state, state.pin.marketplace, plugin.name))
+	for (const cmd of commandsFor(state, state.pin.marketplace, pluginName))
 		lines.push(`  ${cmd}`);
 	lines.push(...buildRefConflictLines(state));
 	if (state.contention)
@@ -341,7 +351,7 @@ function buildReport({ root, pluginRoot, runningRoot }) {
 /**
  * @param {string} _source
  * @param {Ports} io
- * @returns {import("./lib/guard-entry.js").Decision}
+ * @returns {import("./lib/guard-entry.js").Decision | null}
  */
 function decide(_source, { root, runningRoot }) {
 	const text = buildReport({

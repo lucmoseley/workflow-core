@@ -84,7 +84,7 @@ interface Envelope {
 	vanished?: number;
 }
 
-function run(args: string[] = []): { env: Envelope; stdout: string } {
+function run(args: string[]): { env: Envelope; stdout: string } {
 	const res = runInProcess(SCRIPT, ["--root", dir, ...args], {
 		env: {
 			...process.env,

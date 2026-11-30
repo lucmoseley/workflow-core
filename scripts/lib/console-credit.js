@@ -3,6 +3,7 @@ const path = require("node:path");
 const { readJsonl } = require("./jsonl.js");
 const { isBudgetSpent } = require("./overflow-budget-core.js");
 const { refillPath } = require("./refill-dir.js");
+const { asObject } = require("./json-shape.js");
 
 /**
  * @typedef {import("./refill-seats.js").OverflowSeat} OverflowSeat
@@ -87,8 +88,7 @@ function parseConsoleRead(stdout, account) {
  */
 function parseObject(text) {
 	try {
-		const v = JSON.parse(text);
-		return typeof v === "object" && v !== null && !Array.isArray(v) ? v : null;
+		return asObject(JSON.parse(text));
 	} catch {
 		return null;
 	}

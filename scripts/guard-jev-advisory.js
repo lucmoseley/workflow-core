@@ -12,6 +12,7 @@ const { guardDisabled } = require("./lib/workflow-core-config");
 const { hasRoundMarker } = require("./lib/round-marker");
 const gateway = require("./lib/jev-gateway.js");
 const { ignoreFailure, orFallback } = require("./lib/caught.js");
+const { asObject } = require("./lib/json-shape.js");
 const { noop } = require("./lib/noop.js");
 const { parseJsonl } = require("./lib/jsonl.js");
 
@@ -431,12 +432,13 @@ function callsSince(text, since) {
 function readFollowUp({ sessionId, payload }) {
 	const file = pendingPath(sessionId);
 	const pending = orFallback(
-		() => JSON.parse(fs.readFileSync(file, "utf8")),
+		() => asObject(JSON.parse(fs.readFileSync(file, "utf8"))),
 		null,
 	);
 	if (!pending) return null;
 	ignoreFailure(() => fs.unlinkSync(file));
-	const since = Date.parse(pending.at);
+	const since =
+		typeof pending.at === "string" ? Date.parse(pending.at) : Number.NaN;
 	const transcript = orFallback(() => {
 		const found = sessionTranscript.resolve(payload ?? {}, sessionId);
 		return found ? sessionTranscript.read(found) : "";

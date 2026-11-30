@@ -2,6 +2,7 @@
 const { parseArgs } = require("node:util");
 const { CONFIG_PATH } = require("./workflow-core-config.js");
 const { orFallback } = require("./caught.js");
+const { asObject } = require("./json-shape.js");
 const { execGit } = require("./git.js");
 
 /**
@@ -10,7 +11,7 @@ const { execGit } = require("./git.js");
  * @returns {boolean | null}
  */
 function listsModule(text, name) {
-	const modules = orFallback(() => JSON.parse(text).modules, null);
+	const modules = orFallback(() => asObject(JSON.parse(text))?.modules, null);
 	return Array.isArray(modules) ? modules.includes(name) : null;
 }
 

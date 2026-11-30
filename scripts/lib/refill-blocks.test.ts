@@ -643,11 +643,11 @@ describe("the loop's resumes after a transient API stop (#2705)", () => {
 });
 
 describe("the resumed-idle launches the loop acts on (#2659, #2978)", () => {
-	const idleFor = (minutes: IdleReading) => () =>
+	const idleFor = (minutes: IdleReading | null) => () =>
 		minutes === null || minutes === "unread" ? minutes : NOW - minutes * MIN;
 	const idle = (
 		l: Launch,
-		minutes: IdleReading,
+		minutes: IdleReading | null,
 		{
 			mode = "away",
 			agents = [],
@@ -763,7 +763,7 @@ describe("the resumed-idle launches the loop acts on (#2659, #2978)", () => {
 		// guess, #3880
 		const PastWait = 6 * MIN;
 		const PastTries = 16 * MIN;
-		const bootResumed = (over: Record<string, unknown> = {}) =>
+		const bootResumed = (over: Record<string, unknown>) =>
 			buildRecord({ bootResumedAt: NOW - PastWait, ...over });
 		const typing = () => {
 			const prompts: string[] = [];
@@ -949,12 +949,12 @@ describe("the resumed-idle launches the loop acts on (#2659, #2978)", () => {
 		);
 		expect(turned).not.toHaveProperty("idleResumes");
 		const done = spared(
-			{ idleSince: landing<IdleReading>(NOW - 30 * MIN, null) },
+			{ idleSince: landing<IdleReading | null>(NOW - 30 * MIN, null) },
 			"its job is no longer idle",
 		);
 		expect(done).not.toHaveProperty("idleResumes");
 		const unread = spared(
-			{ idleSince: landing<IdleReading>(NOW - 30 * MIN, "unread") },
+			{ idleSince: landing<IdleReading | null>(NOW - 30 * MIN, "unread") },
 			"its resumed-idle records are unread",
 		);
 		expect(unread?.idleResumes).toEqual({ tries: 2, triedAt: NOW - 5 * MIN });

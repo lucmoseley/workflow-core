@@ -93,4 +93,15 @@ describe("alarm-notice.js", () => {
 			"::error title=Notice broken::Needs `codeRepo` and `founderNotice` in .claude/workflow-core.json, GITHUB_REPOSITORY, and NOTICE_ISSUE as an issue number.",
 		);
 	});
+
+	it("fails as broken before any API call without the API address and token, naming both", async () => {
+		const out = await run({
+			GITHUB_REPOSITORY: "o/tracker",
+			NOTICE_ISSUE: "7",
+		});
+		expect(out.status).toBe(2);
+		expect(out.stdout).toContain(
+			"::error title=Notice broken::Needs GITHUB_API_URL, GH_TOKEN in the environment.",
+		);
+	});
 });

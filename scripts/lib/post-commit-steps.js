@@ -145,10 +145,10 @@ function unpushedReport(io) {
 
 /**
  * @param {RunIo} io
- * @param {Programs} [programs]
+ * @param {Programs} programs
  * @returns {ProgramResult}
  */
-function newSharedFaultsRow(io, programs = PROGRAMS) {
+function newSharedFaultsRow(io, programs) {
 	const committed = io.readCommitted();
 	if (!committed || io.readTopLevel() === null) return SILENT;
 	const r = runProgramAt(programs, PROGRAM_FILES.newSharedFaults, io, [
@@ -164,35 +164,33 @@ function newSharedFaultsRow(io, programs = PROGRAMS) {
 
 /**
  * @param {string} script
- * @returns {(io: RunIo, programs?: Programs) => Promise<ProgramResult>}
+ * @returns {(io: RunIo, programs: Programs) => Promise<ProgramResult>}
  */
-const touchedByRow =
-	(script) =>
-	async (io, programs = PROGRAMS) => {
-		const toplevel = io.readTopLevel();
-		const committed = io.readCommitted();
-		if (toplevel === null || !committed) return SILENT;
-		const { SPEC } = programs.load(script);
-		if (!SPEC) throw new Error(`${script} exports no SPEC`);
-		const r = await inProgramScope(scrubbed(io), () =>
-			programs.check(SPEC, ["--root", toplevel, "--touched-by", committed], {
-				script: scriptAt(script),
-			}),
-		);
-		const out = trimEndRun(r.stderr, "\n");
-		const said =
-			r.exit === 0
-				? out !== "" && !out.startsWith("OK:")
-				: /passed its [\s\S]* ceiling/.test(out);
-		return said ? { exit: 0, stdout: `${out}\n`, stderr: "" } : SILENT;
-	};
+const touchedByRow = (script) => async (io, programs) => {
+	const toplevel = io.readTopLevel();
+	const committed = io.readCommitted();
+	if (toplevel === null || !committed) return SILENT;
+	const { SPEC } = programs.load(script);
+	if (!SPEC) throw new Error(`${script} exports no SPEC`);
+	const r = await inProgramScope(scrubbed(io), () =>
+		programs.check(SPEC, ["--root", toplevel, "--touched-by", committed], {
+			script: scriptAt(script),
+		}),
+	);
+	const out = trimEndRun(r.stderr, "\n");
+	const said =
+		r.exit === 0
+			? out !== "" && !out.startsWith("OK:")
+			: /passed its [\s\S]* ceiling/.test(out);
+	return said ? { exit: 0, stdout: `${out}\n`, stderr: "" } : SILENT;
+};
 
 /**
  * @param {RunIo} io
- * @param {Programs} [programs]
+ * @param {Programs} programs
  * @returns {ProgramResult}
  */
-function releaseClaimsRow(io, programs = PROGRAMS) {
+function releaseClaimsRow(io, programs) {
 	const committed = io.readCommitted();
 	if (!committed || io.readTopLevel() === null) return SILENT;
 	const listed = git(io, [
@@ -218,10 +216,10 @@ function releaseClaimsRow(io, programs = PROGRAMS) {
 
 /**
  * @param {RunIo} io
- * @param {Programs} [programs]
+ * @param {Programs} programs
  * @returns {ProgramResult}
  */
-function recordCommitRow(io, programs = PROGRAMS) {
+function recordCommitRow(io, programs) {
 	if (!io.env.CLAUDE_CODE_SESSION_ID) return SILENT;
 	const committed = io.readCommitted();
 	if (!committed || io.readTopLevel() === null) return SILENT;
@@ -241,10 +239,10 @@ function recordCommitRow(io, programs = PROGRAMS) {
 
 /**
  * @param {RunIo} io
- * @param {Programs} [programs]
+ * @param {Programs} programs
  * @returns {ProgramResult}
  */
-function keepShimsRow(io, programs = PROGRAMS) {
+function keepShimsRow(io, programs) {
 	if (io.readTopLevel() === null) return SILENT;
 	const r = runProgramAt(programs, PROGRAM_FILES.keepShims, io, ["--lazy"]);
 	return { exit: 0, stdout: r.stdout, stderr: r.stderr };
@@ -274,6 +272,7 @@ function droppedReviewTier(io) {
 }
 
 module.exports = {
+	PROGRAMS,
 	PROGRAM_FILES,
 	buildRunIo,
 	droppedReviewTier,

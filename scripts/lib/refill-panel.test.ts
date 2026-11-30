@@ -1252,6 +1252,17 @@ describe("the press record", () => {
 	});
 });
 
+describe("a status read", () => {
+	it("reads a status --json missing its repos list as a read error", async () => {
+		const { repos: _repos, ...noRepos } = RUNNING;
+		const { run } = runnerOf({ "status --json": showing(noRepos) });
+		const panel = panelOver(run);
+		await panel.refreshStatus();
+		expect(panel.view.status).toBeNull();
+		expect(panel.view.readError).toBe("status --json is no refill status");
+	});
+});
+
 describe("a click on the switch", () => {
 	it("pauses a running loop through `set --pause`", async () => {
 		const { calls, run } = runnerOf({

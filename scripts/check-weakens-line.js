@@ -3,6 +3,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./lib/caught.js");
+const { asObject, objectsIn, stringMembers } = require("./lib/json-shape.js");
 const { recordedLines } = require("./lib/commit-message.js");
 const { runCheck } = require("./lib/check.js");
 const { readCommit } = require("./lib/commit-sha.js");
@@ -126,7 +127,7 @@ function readSides(ctx, change) {
  * @param {string | null} text
  * @param {string} side
  * @param {string} file
- * @returns {any}
+ * @returns {unknown}
  */
 function parseSide(ctx, text, side, file) {
 	if (text === null) return null;
@@ -144,10 +145,11 @@ function parseSide(ctx, text, side, file) {
  * @returns {{ disabled: string[], modules: string[] }}
  */
 function configLists(ctx, text, side) {
-	const value = parseSide(ctx, text, side, CONFIG_PATH);
-	const list = (/** @type {unknown} */ v) =>
-		Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
-	return { disabled: list(value?.disabled), modules: list(value?.modules) };
+	const value = asObject(parseSide(ctx, text, side, CONFIG_PATH));
+	return {
+		disabled: stringMembers(value?.disabled),
+		modules: stringMembers(value?.modules),
+	};
 }
 
 /**
@@ -183,11 +185,13 @@ function modulesOff(ctx, { before, after }) {
  * @returns {{ event: string, name: string, core: string }[]}
  */
 function manifestRows(ctx, text, side) {
-	const value = parseSide(ctx, text, side, MANIFEST_REL);
+	const value = asObject(parseSide(ctx, text, side, MANIFEST_REL));
 	return Object.entries(value ?? {}).flatMap(([event, rows]) =>
-		(Array.isArray(rows) ? rows : [])
-			.filter((r) => typeof r?.name === "string")
-			.map((r) => ({ event, name: r.name, core: String(r.core ?? "") })),
+		objectsIn(rows).flatMap((r) =>
+			typeof r.name === "string"
+				? [{ event, name: r.name, core: String(r.core ?? "") }]
+				: [],
+		),
 	);
 }
 

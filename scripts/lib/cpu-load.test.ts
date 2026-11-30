@@ -8,10 +8,12 @@ import { freshSandbox } from "./arbiter-testkit";
 import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
 import { fakeKitContext } from "./kit-context-fake";
 
-type Decision = { deny: string } | null;
+interface Decision {
+	deny: string;
+}
 
 const { decide } = require("./cpu-load.js") as {
-	decide: (command: string, ctx: object) => Decision;
+	decide: (command: string, ctx: object) => Decision | null;
 };
 const { buildHostPorts } = require("./cpu-load-host.js") as {
 	buildHostPorts: () => {

@@ -382,6 +382,19 @@ describe("the probe hold (#3860)", () => {
 			expect(readFiled()).toHaveLength(0);
 		});
 
+		it("begins anew on a record that is not an object", () => {
+			serve();
+			breakOrigin();
+			tick(NOW);
+			tick(NOW + 10 * MIN);
+			fs.writeFileSync(outageFile(), "null");
+
+			const { text } = tick(NOW + 16 * MIN);
+
+			expect(text).toContain(OutageLine);
+			expect(readFiled()).toHaveLength(0);
+		});
+
 		it("raises at once where a ref fails too", () => {
 			serve();
 			breakOrigin();

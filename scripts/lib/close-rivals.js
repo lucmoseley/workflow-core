@@ -255,7 +255,7 @@ function callsAfterFor(transcript) {
 
 /**
  * @param {string | undefined} transcript
- * @param {() => Corpus} corpus
+ * @param {() => Corpus | null} corpus
  * @returns {(at: number) => RungCounts | null}
  */
 function rungsAfterFor(transcript, corpus) {
@@ -461,7 +461,7 @@ function buildCloseRivalsReason(flagged, houseDecision, isLastRefusal) {
  * @param {QuestionBlock[]} blocks
  * @param {{ transcript?: string, record: RefusalRecord | null,
  *   houseDecision: () => string, silencedShape: ShapeFaults | null,
- *   isLastRefusal: boolean, corpus: () => Corpus }} turn
+ *   isLastRefusal: boolean, corpus: () => Corpus | null }} turn
  * @returns {{reason: string, refused: Refused[],
  *   checks: CloseCheck[], ladderLines: string[]}}
  */
@@ -610,7 +610,7 @@ function passedChecks(checks, capSpent) {
  * @param {string} message
  * @param {{ sessionId: string, transcript?: string,
  *   houseDecision: () => string, silencedShape: ShapeFaults | null,
- *   isLastRefusal: boolean, isLastLadder: boolean, corpus: () => Corpus,
+ *   isLastRefusal: boolean, isLastLadder: boolean, corpus: () => Corpus | null,
  *   roundPasses: string[] }} turn
  * @returns {{ prefix: string, reason: string, rounds: string[],
  *   refusing: string[], onBlocked: (slot: number) => void,
@@ -643,7 +643,7 @@ function closeRivalsTurn(
 		first.lead = lines.slice(0, at);
 	}
 	const skipped = new Set([...passed, ...roundPasses]);
-	/** @type {Corpus | undefined} */
+	/** @type {Corpus | null | undefined} */
 	let trackers;
 	const readCorpus = () => {
 		if (trackers === undefined) trackers = corpus();

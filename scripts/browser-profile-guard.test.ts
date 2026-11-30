@@ -62,7 +62,7 @@ const run = (
 	{
 		claudeJson = buildAccount(ACCOUNT),
 		stores = [buildStore(INFO_CACHE)],
-	}: World = {},
+	}: World,
 	bashArgs: string[] = [],
 ) => {
 	const configDir = tree(

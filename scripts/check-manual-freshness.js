@@ -7,6 +7,7 @@ const { runCheck } = require("./lib/check");
 const { readCommitOrBroken } = require("./lib/commit-sha.js");
 const { requiredGroup } = require("./lib/regex-group");
 const { caught } = require("./lib/caught.js");
+const { asObject } = require("./lib/json-shape.js");
 const { noop } = require("./lib/noop.js");
 const { execGit } = require("./lib/git.js");
 const { trimEndRun } = require("./lib/trim-run.js");
@@ -381,18 +382,21 @@ function assertCorrectionsLog(detail, manual, repoSha) {
 function loadAllowlist(ctx, allowPath) {
 	const allow = new Map();
 	if (!fs.existsSync(allowPath)) return allow;
+	/** @type {unknown} */
 	let data;
 	try {
 		data = JSON.parse(fs.readFileSync(allowPath, "utf8"));
 	} catch (e) {
 		ctx.broken(`cannot parse ${allowPath} — ${caught(e).message}`);
 	}
-	if (!data || !Array.isArray(data.allowlist))
+	const allowlist = asObject(data)?.allowlist;
+	if (!Array.isArray(allowlist))
 		ctx.broken(`${allowPath} has no "allowlist" array`);
-	for (const e of data.allowlist) {
+	for (const row of allowlist) {
+		const e = asObject(row);
 		if (!e || typeof e.token !== "string" || typeof e.reason !== "string")
 			ctx.broken(
-				`${allowPath} entry needs a string "token" and "reason": ${JSON.stringify(e)}`,
+				`${allowPath} entry needs a string "token" and "reason": ${JSON.stringify(row)}`,
 			);
 		if (e.path !== undefined && typeof e.path !== "string")
 			ctx.broken(`${allowPath} entry "${e.token}" has a non-string "path"`);

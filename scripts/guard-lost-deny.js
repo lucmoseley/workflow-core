@@ -38,7 +38,7 @@ const SEEN_PREFIX = ".lost-deny-seen-";
  * @param {string} text
  * @param {"main" | "subagent"} tier
  * @param {PriceOf} priceOf
- * @param {{skipped: number, zeroed: number}} [stats]
+ * @param {{skipped: number, zeroed: number}} stats
  * @returns {Loss[]}
  */
 function lossesIn(text, tier, priceOf, stats) {
@@ -223,7 +223,7 @@ function reportFor(fresh, calls, transcript, { skipped, zeroed }) {
 
 /**
  * @param {{sessionId: string, payload: Payload, root: string,
- *   note: (outcome: string, payload?: Payload) => void}} ctx
+ *   note: (outcome: string, payload: Payload) => void}} ctx
  * @returns {boolean}
  */
 function review({ sessionId: sid, payload, root, note }) {

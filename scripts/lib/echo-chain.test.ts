@@ -262,7 +262,7 @@ describe("the recorder core, read back by the reader", () => {
 
 	const store = (name = "s1.main") => path.join(tmp, "wfc-echo-chain", name);
 
-	const found = (input: Record<string, unknown>, tool = "Bash") => {
+	const found = (input: Record<string, unknown>, tool: string) => {
 		const text = fs.existsSync(store()) ? fs.readFileSync(store(), "utf8") : "";
 		const sig = chain.callSignature(
 			tool,

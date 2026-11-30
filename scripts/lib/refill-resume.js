@@ -229,7 +229,7 @@ function resumeSteps(io) {
 	 * @param {{root: string, seat: string, keyVar?: string}} l
 	 * @param {{sessionId: string, cwd: string}} target
 	 * @param {{jobId: string, sessionId: string|null}} found
-	 * @param {MoveTarget} [move]
+	 * @param {MoveTarget | undefined} move
 	 * @returns {Resumed}
 	 */
 	function recordWoken(l, target, { jobId, sessionId }, move) {
@@ -264,7 +264,7 @@ function resumeSteps(io) {
 	 * @param {string} from
 	 * @param {{jobId: string, sessionId: string|null, cwd: string,
 	 *   why: string}} copy
-	 * @param {MoveTarget} [move]
+	 * @param {MoveTarget | undefined} move
 	 * @returns {Resumed}
 	 */
 	function settleCopy(l, from, copy, move) {
@@ -591,7 +591,7 @@ function resumeSteps(io) {
 	 * @param {{sessionId: string, cwd: string}} target
 	 * @param {number} since
 	 * @param {MoveTarget} [move]
-	 * @returns {Adopted}
+	 * @returns {Adopted | null}
 	 */
 	function adoptResumed(l, target, since, move) {
 		if (l.keyVar) return adoptHeadless(l, target, since, move);
@@ -614,7 +614,7 @@ function resumeSteps(io) {
 	 * @param {{sessionId: string, cwd: string}} target
 	 * @param {number} since
 	 * @param {MoveTarget} [move]
-	 * @returns {Adopted}
+	 * @returns {Adopted | null}
 	 */
 	function adoptHeadless(l, target, since, move) {
 		let run;

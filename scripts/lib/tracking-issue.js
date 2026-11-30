@@ -3,6 +3,11 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { GH_TIMEOUT_MS, gh, ghIssueListAll } = require("./gh");
+const {
+	numberedObjectsIn,
+	objectsIn,
+	stringMembers,
+} = require("./json-shape.js");
 
 const issueBodyScript = () =>
 	process.env.WFC_ISSUE_BODY || path.join(__dirname, "..", "issue-body.js");
@@ -14,7 +19,6 @@ const issueBodyScript = () =>
  * @returns {{ number: number, title: string, labels: string[], closedAt: string | null, createdAt: string } | null}
  */
 function findTrackingIssue({ title, label, repo }, state, opts = {}) {
-	/** @type {{ number: number, title: string, labels: { name: string }[], closedAt?: string | null, createdAt: string }[]} */
 	const rows = ghIssueListAll(
 		"issues",
 		[
@@ -27,14 +31,17 @@ function findTrackingIssue({ title, label, repo }, state, opts = {}) {
 		],
 		opts,
 	);
-	const found = rows.find((r) => r.title === title);
+	const found = numberedObjectsIn(rows).find((r) => r.title === title);
 	if (!found) return null;
 	return {
 		number: found.number,
-		title: found.title,
-		labels: (found.labels || []).map((l) => l.name),
-		closedAt: found.closedAt || null,
-		createdAt: found.createdAt,
+		title,
+		labels: stringMembers(objectsIn(found.labels).map((l) => l.name)),
+		closedAt:
+			typeof found.closedAt === "string" && found.closedAt
+				? found.closedAt
+				: null,
+		createdAt: typeof found.createdAt === "string" ? found.createdAt : "",
 	};
 }
 

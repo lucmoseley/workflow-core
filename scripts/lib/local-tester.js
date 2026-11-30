@@ -66,7 +66,7 @@ const STAMP = path.join("node_modules", ".lander-lock-hash");
  * @typedef {{command: string, args: string[], label?: string,
  *   env?: Record<string, string>}} Run
  * @typedef {(bin: string, args: string[], cwd: string,
- *   opts?: {timeout?: number, maxBuffer?: number,
+ *   opts: {timeout?: number, maxBuffer?: number,
  *   env?: NodeJS.ProcessEnv}) => void} Exec
  * @typedef {object} LocalTesterOptions
  * @property {string} root

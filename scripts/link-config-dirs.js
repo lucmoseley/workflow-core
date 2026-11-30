@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 const fs = require("node:fs");
+const { asObject, objectsIn } = require("./lib/json-shape.js");
 const { writeFd } = require("./lib/write-fd.js");
 const os = require("node:os");
 const path = require("node:path");
@@ -88,10 +89,11 @@ function rehomeRegistries(sibling, canonical) {
 		let parsed;
 		try {
 			text = fs.readFileSync(at, "utf8");
-			parsed = JSON.parse(text);
+			parsed = asObject(JSON.parse(text));
 		} catch {
 			continue;
 		}
+		if (parsed === null) continue;
 		const base = rel.endsWith("installed_plugins.json")
 			? { ...parsed, plugins: {} }
 			: {};
@@ -121,54 +123,65 @@ function rehome(p, sibling, canonical) {
 }
 
 /**
- * @param {any} ours
- * @param {any} theirs
+ * @param {Record<string, unknown>} ours
+ * @param {Record<string, unknown>} theirs
+ * @returns {Record<string, unknown>}
  */
 function newer(ours, theirs) {
-	return String(theirs?.lastUpdated ?? "") > String(ours?.lastUpdated ?? "")
+	return String(theirs.lastUpdated ?? "") > String(ours.lastUpdated ?? "")
 		? theirs
 		: ours;
 }
 
 /**
- * @param {any} ours
- * @param {any} theirs
+ * @param {Record<string, unknown>} ours
+ * @param {Record<string, unknown>} theirs
  * @param {string} sibling
  * @param {string} canonical
+ * @returns {Record<string, unknown>}
  */
 function mergeInstalled(ours, theirs, sibling, canonical) {
-	const out = { ...ours, plugins: { ...(ours.plugins ?? {}) } };
-	const key = (/** @type {any} */ e) => `${e.scope}|${e.projectPath ?? ""}`;
-	for (const [id, entries] of Object.entries(theirs.plugins ?? {})) {
-		const list = [...(out.plugins[id] ?? [])];
-		for (const e of entries) {
+	/** @type {Record<string, unknown>} */
+	const plugins = { ...asObject(ours.plugins) };
+	const out = { ...ours, plugins };
+	const key = (/** @type {Record<string, unknown>} */ e) =>
+		`${e.scope}|${e.projectPath ?? ""}`;
+	for (const [id, entries] of Object.entries(asObject(theirs.plugins) ?? {})) {
+		const list = objectsIn(plugins[id]);
+		for (const e of objectsIn(entries)) {
 			const moved = {
 				...e,
 				installPath: rehome(e.installPath, sibling, canonical),
 			};
 			const i = list.findIndex((o) => key(o) === key(e));
-			if (i === -1) list.push(moved);
-			else list[i] = newer(list[i], moved);
+			const found = list[i];
+			if (found === undefined) list.push(moved);
+			else list[i] = newer(found, moved);
 		}
-		out.plugins[id] = list;
+		plugins[id] = list;
 	}
 	return out;
 }
 
 /**
- * @param {any} ours
- * @param {any} theirs
+ * @param {Record<string, unknown>} ours
+ * @param {Record<string, unknown>} theirs
  * @param {string} sibling
  * @param {string} canonical
+ * @returns {Record<string, unknown>}
  */
 function mergeMarketplaces(ours, theirs, sibling, canonical) {
+	/** @type {Record<string, unknown>} */
 	const out = { ...ours };
-	for (const [name, m] of Object.entries(theirs)) {
+	for (const [name, value] of Object.entries(theirs)) {
+		const m = asObject(value);
+		if (m === null) continue;
 		const moved = {
 			...m,
 			installLocation: rehome(m.installLocation, sibling, canonical),
 		};
-		out[name] = name in out ? newer(out[name], moved) : moved;
+		const prior = asObject(out[name]);
+		out[name] = prior ? newer(prior, moved) : moved;
 	}
 	return out;
 }
@@ -239,12 +252,10 @@ function mergeRegistry(from, to, rel, ctx) {
 	const merge = REGISTRIES[/** @type {keyof typeof REGISTRIES} */ (rel)];
 	if (!merge) return false;
 	try {
-		const merged = merge(
-			JSON.parse(fs.readFileSync(to, "utf8")),
-			JSON.parse(fs.readFileSync(from, "utf8")),
-			ctx.sibling,
-			ctx.canonical,
-		);
+		const ours = asObject(JSON.parse(fs.readFileSync(to, "utf8")));
+		const theirs = asObject(JSON.parse(fs.readFileSync(from, "utf8")));
+		if (ours === null || theirs === null) return false;
+		const merged = merge(ours, theirs, ctx.sibling, ctx.canonical);
 		const pre = unique(path.join(ctx.canonical, BACKUP, rel));
 		fs.mkdirSync(path.dirname(pre), { recursive: true });
 		fs.copyFileSync(to, pre);

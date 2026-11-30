@@ -2,6 +2,7 @@
 // #5865
 const fs = require("node:fs");
 const { writeFd } = require("./lib/write-fd.js");
+const { asObject } = require("./lib/json-shape.js");
 const { buildErrorText, ignoreFailure } = require("./lib/caught.js");
 
 /**
@@ -56,12 +57,20 @@ function readPssMb(pid) {
 
 /** @returns {State} */
 function readState() {
+	/** @type {unknown} */
+	let raw;
 	try {
-		const s = JSON.parse(fs.readFileSync(statePath(), "utf8"));
-		return s && typeof s === "object" && !Array.isArray(s) ? s : {};
+		raw = JSON.parse(fs.readFileSync(statePath(), "utf8"));
 	} catch {
 		return {};
 	}
+	/** @type {State} */
+	const state = {};
+	for (const [id, row] of Object.entries(asObject(raw) ?? {})) {
+		const entry = typeof row === "number" ? row : asObject(row);
+		if (entry !== null) state[id] = entry;
+	}
+	return state;
 }
 
 /** @param {State} state */
@@ -77,14 +86,31 @@ const runPath = () => path.join(configDir(), "wfc-reap-run.json");
 // lucmoseley/mantahostels#1999 guess
 const REAP_LIVE_DEATHS_TO_REPORT = 3;
 
+/**
+ * @param {unknown} v
+ * @returns {v is RunRecord}
+ */
+function isRunRecord(v) {
+	const o = asObject(v);
+	return (
+		o !== null && typeof o.mode === "string" && typeof o.startedAt === "string"
+	);
+}
+
 /** @returns {Record<string, RunRecord>} */
 function readRuns() {
+	/** @type {unknown} */
+	let raw;
 	try {
-		const r = JSON.parse(fs.readFileSync(runPath(), "utf8"));
-		return r && typeof r === "object" && !Array.isArray(r) ? r : {};
+		raw = JSON.parse(fs.readFileSync(runPath(), "utf8"));
 	} catch {
 		return {};
 	}
+	/** @type {Record<string, RunRecord>} */
+	const runs = {};
+	for (const [mode, record] of Object.entries(asObject(raw) ?? {}))
+		if (isRunRecord(record)) runs[mode] = record;
+	return runs;
 }
 
 /** @param {RunRecord} record */

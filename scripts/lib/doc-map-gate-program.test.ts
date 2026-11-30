@@ -765,7 +765,7 @@ describe("a pointer count disagreeing with its sidecar", () => {
 	].join("\n");
 
 	function realCheckerRepo(
-		stated = 2,
+		stated: number,
 		seedPaths = 1,
 		stagedPaths = seedPaths,
 	): string {

@@ -3,6 +3,7 @@ const {
 	readJobDir,
 	readJobRecordIn,
 } = require("./job-paths.js");
+const { asObject } = require("./json-shape.js");
 
 /** @param {NodeJS.ProcessEnv} env */
 const isPrintMode = (env) => env.CLAUDE_CODE_ENTRYPOINT === "sdk-cli";
@@ -12,7 +13,7 @@ const isBackgroundStart = (env) => isBackgroundJob(env) || isPrintMode(env);
 
 /** @param {ReturnType<typeof readJobRecordIn>} record */
 function isHisJobRecord(record) {
-	const template = record?.template;
+	const template = asObject(record)?.template;
 	return typeof template === "string" && template !== "bg";
 }
 
@@ -30,7 +31,7 @@ const isFounderNotice = (checker) => FOUNDER_NOTICES.has(checker);
 
 /**
  * @param {string} checker
- * @param {string} [source]
+ * @param {string | undefined} source
  * @param {NodeJS.ProcessEnv} [env]
  */
 const isFounderNoticeHeld = (checker, source, env = process.env) => {

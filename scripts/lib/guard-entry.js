@@ -19,7 +19,7 @@ const { logger, readPayload } = require("./entry-input.js");
  * @typedef {{ launch: { script: string, log: string } }} Launch
  * @typedef {{ context: string, latchWrites?: { name: string, text: string }[] }} Context
  * @typedef {{ deny: string, latchWrites?: { name: string, text: string }[] }} Deny
- * @typedef {Injection | Deny | Launch | Context | null} Decision
+ * @typedef {Injection | Deny | Launch | Context} Decision
  * @typedef {import("./kit-context.js").KitContext} KitContext
  * @typedef {import("./kit-context.js").PortEnv} PortEnv
  */
@@ -161,7 +161,7 @@ function refuseIfRunByHand(event, byHand) {
  * @template {object} P
  * @param {{ field: string, noun: string, event?: HookEvent,
  *   top?: boolean, name?: string, onThrow?: "refuse", byHand?: string,
- *   decide: (subject: string, ctx: KitContext & P) => Decision,
+ *   decide: (subject: string, ctx: KitContext & P) => Decision | null,
  *   ports?: (env: PortEnv) => P }} spec
  */
 function run({

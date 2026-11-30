@@ -147,7 +147,7 @@ interface Machine {
 
 const WHOLE_LANDER: Lander = { pid: process.pid, chargeMb: 1150 };
 
-const machineEnv = (m: Machine = {}) => {
+const machineEnv = (m: Machine) => {
 	const {
 		mb = 4000,
 		sessions = [SELF],
@@ -203,7 +203,7 @@ const machineEnv = (m: Machine = {}) => {
 	};
 };
 
-const run = (m: Machine = {}) => {
+const run = (m: Machine) => {
 	const { args = [], json = true, queueUnreadable = false } = m;
 	const env = machineEnv(m);
 	const queue = path.join(env.TMPDIR, "wfc-suite-queue");
@@ -1971,7 +1971,7 @@ describe("selectionAdmission, pick-next.js's readings and verdict", () => {
 	afterEach(() => vi.unstubAllEnvs());
 
 	const machine = (
-		m: Machine = {},
+		m: Machine,
 		heldRuns: { pid: number; chargeMb: number; rungMb?: number }[] = [],
 	) => {
 		for (const [k, v] of Object.entries({

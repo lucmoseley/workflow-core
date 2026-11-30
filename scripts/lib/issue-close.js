@@ -78,7 +78,7 @@ const CRITERIA_HEADING_RE = new RegExp(
 /**
  * @param {string} command
  * @param {CloseContext} ctx
- * @returns {Decision}
+ * @returns {Decision | null}
  */
 function decide(command, ctx) {
 	/** @type {Run} */

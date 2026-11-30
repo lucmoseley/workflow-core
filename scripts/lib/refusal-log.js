@@ -10,9 +10,8 @@ const { markersDir } = require("./marker-root.js");
 const logPath = (root, store) => path.join(markersDir(root), store);
 
 /**
- * @template {{ at?: string, session: string, round: string, kind: string }} E
  * @param {string} root
- * @param {E[]} events
+ * @param {{ at?: string, session: string, round: string, kind: string, [field: string]: unknown }[]} events
  * @param {string} store
  */
 function appendEvents(root, events, store) {

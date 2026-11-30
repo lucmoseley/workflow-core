@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { coreRoot } = require("./script-path.js");
 const { caught } = require("./caught.js");
+const { asObject } = require("./json-shape.js");
 const { mainCheckout } = require("./main-checkout.js");
 const { writeFd } = require("./write-fd.js");
 const { execGit } = require("./git.js");
@@ -50,6 +51,7 @@ const CANARY_COMMAND = `${CANARY_MAIN_SCRIPTS}self-plugin-canary.sh`;
  * @returns {{hooks?: Hooks} | null}
  */
 function readHooksFile(p, quiet = false) {
+	/** @type {unknown} */
 	let parsed;
 	try {
 		parsed = JSON.parse(fs.readFileSync(p, "utf8"));
@@ -62,18 +64,61 @@ function readHooksFile(p, quiet = false) {
 			e instanceof SyntaxError ? "is not valid JSON" : "cannot be read";
 		throw new Error(`${p} ${what}: ${caught(e).message}`, { cause: e });
 	}
-	if (parsed?.hooks) listedEvents(parsed.hooks, p);
-	return parsed;
+	const hooks = asObject(parsed)?.hooks;
+	return hooks ? { hooks: parseHookEvents(hooks, p) } : {};
+}
+
+/** @param {unknown} v */
+const isOptionalString = (v) => v === undefined || typeof v === "string";
+
+/**
+ * @param {unknown} v
+ * @returns {v is Hook}
+ */
+function isHook(v) {
+	const o = asObject(v);
+	return (
+		o !== null &&
+		isOptionalString(o.type) &&
+		isOptionalString(o.command) &&
+		isOptionalString(o.if) &&
+		(o.timeout === undefined || typeof o.timeout === "number") &&
+		(o.async === undefined || typeof o.async === "boolean")
+	);
 }
 
 /**
- * @param {Hooks} hooks
- * @param {string} where
+ * @param {unknown} v
+ * @returns {v is {matcher?: string, hooks?: Hook[]}}
  */
-function listedEvents(hooks, where) {
-	for (const [event, groups] of Object.entries(hooks))
-		if (groups != null && !Array.isArray(groups))
+function isHookGroup(v) {
+	const o = asObject(v);
+	return (
+		o !== null &&
+		isOptionalString(o.matcher) &&
+		(o.hooks === undefined || (Array.isArray(o.hooks) && o.hooks.every(isHook)))
+	);
+}
+
+/**
+ * @param {unknown} v
+ * @param {string} where
+ * @returns {Hooks}
+ */
+function parseHookEvents(v, where) {
+	const events = asObject(v);
+	if (events === null) throw new Error(`${where}: its hooks are not an object`);
+	/** @type {Hooks} */
+	const hooks = {};
+	for (const [event, groups] of Object.entries(events)) {
+		if (groups == null) continue;
+		if (!Array.isArray(groups))
 			throw new Error(`${where}: its ${event} hooks are not a list`);
+		if (!groups.every(isHookGroup))
+			throw new Error(`${where}: its ${event} hooks are not hook groups`);
+		hooks[event] = groups;
+	}
+	return hooks;
 }
 
 class MatcherError extends Error {
@@ -152,7 +197,7 @@ function mergeHooks(sources) {
 /**
  * @param {string} root
  * @param {string} rel
- * @param {string} [rev]
+ * @param {string | undefined} rev
  * @returns {string | null}
  */
 function readTextAt(root, rel, rev) {
@@ -181,7 +226,7 @@ function readTextAt(root, rel, rev) {
 
 /**
  * @param {string} root
- * @param {string} [rev]
+ * @param {string | undefined} rev
  */
 function whereOf(root, rev) {
 	return rev === undefined ? root : `${rev || "the index"} in ${root}`;
@@ -193,6 +238,7 @@ function whereOf(root, rev) {
  * @returns {Hooks}
  */
 function parseHooks(text, { rel, where, optional = false }) {
+	/** @type {unknown} */
 	let parsed;
 	try {
 		parsed = JSON.parse(text);
@@ -202,12 +248,11 @@ function parseHooks(text, { rel, where, optional = false }) {
 			{ cause: e },
 		);
 	}
-	const hooks = parsed?.hooks;
+	const hooks = asObject(parsed)?.hooks;
 	if (optional && hooks === undefined) return {};
-	if (hooks === null || typeof hooks !== "object" || Array.isArray(hooks))
+	if (asObject(hooks) === null)
 		throw new Error(`${rel} at ${where} carries no hooks object`);
-	listedEvents(hooks, `${rel} at ${where}`);
-	return hooks;
+	return parseHookEvents(hooks, `${rel} at ${where}`);
 }
 
 /**
@@ -236,7 +281,7 @@ function isCoreRoot(root, { rev, core = coreRoot() } = {}) {
 /**
  * @param {string} root
  * @param {string} rel
- * @param {string} [rev]
+ * @param {string | undefined} rev
  * @returns {boolean}
  */
 function hasPath(root, rel, rev) {
@@ -275,13 +320,10 @@ function isSameDir(a, b) {
 
 /**
  * @param {string} host
- * @param {{rev?: string, core?: string, quiet?: boolean}} [opts]
+ * @param {{rev?: string, core?: string, quiet?: boolean}} opts
  * @returns {ReturnType<typeof readHookSources>}
  */
-function readHostHookSources(
-	host,
-	{ rev, core = coreRoot(), quiet = false } = {},
-) {
+function readHostHookSources(host, { rev, core = coreRoot(), quiet = false }) {
 	if (isCoreRoot(host, { rev, core }))
 		return [
 			{
@@ -448,6 +490,7 @@ module.exports = {
 	toScriptsRel,
 	flattenHooks,
 	readHostHookSources,
+	parseHooks,
 	readHooksAt,
 	isCoreRoot,
 	isToolCovered,

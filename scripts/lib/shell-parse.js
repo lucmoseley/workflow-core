@@ -1316,7 +1316,7 @@ function leadingScopes(walk, leading, segIdx) {
 /**
  * @param {Walk} walk
  * @param {string[]} words
- * @returns {import("./shell-dirs.js").Resolved}
+ * @returns {import("./shell-dirs.js").Resolved | null}
  */
 function moveCwd(walk, words) {
 	const [head = "", arg] = words;
@@ -2473,7 +2473,7 @@ function runCwd(cwds, chdirs, scope, isDir) {
 
 /**
  * @param {Chdir} cd
- * @param {import("./shell-dirs.js").Resolved} resolved
+ * @param {import("./shell-dirs.js").Resolved | null} resolved
  * @returns {import("./shell-dirs.js").Move}
  */
 const chdirMove = ({ dir, read, vars, envReset, ...move }, resolved) => ({

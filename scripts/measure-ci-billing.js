@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 const fs = require("node:fs");
+const { asObject, objectsIn, stringOrNull } = require("./lib/json-shape.js");
 const { writeFd } = require("./lib/write-fd.js");
 const path = require("node:path");
 const { writeFileAtomic } = require("./lib/atomic-write.js");
@@ -130,26 +131,68 @@ function parseArgs(argv) {
 	return /** @type {ParsedArgs} */ (args);
 }
 
-/** @param {any} page */
-const isJudgeablePage = (page) =>
-	page !== null &&
-	(Array.isArray(page.workflow_runs) || Array.isArray(page.jobs));
-
-/** @param {any[]} pages */
-const responseIsFinal = (pages) =>
-	pages.length > 0 &&
-	pages.every(
-		(page) =>
-			isJudgeablePage(page) &&
-			[...(page.workflow_runs || []), ...(page.jobs || [])].every(
-				(item) => item.status === "completed",
-			),
+/** @param {unknown} page */
+function isFinalPage(page) {
+	const o = asObject(page);
+	if (o === null) return false;
+	const runs = Array.isArray(o.workflow_runs) ? o.workflow_runs : null;
+	const jobs = Array.isArray(o.jobs) ? o.jobs : null;
+	if (runs === null && jobs === null) return false;
+	return [...(runs ?? []), ...(jobs ?? [])].every(
+		(item) => asObject(item)?.status === "completed",
 	);
+}
+
+/**
+ * @param {unknown} pages
+ * @returns {pages is unknown[]}
+ */
+const responseIsFinal = (pages) =>
+	Array.isArray(pages) && pages.length > 0 && pages.every(isFinalPage);
+
+/** @param {unknown} v */
+const finiteOrNull = (v) =>
+	typeof v === "number" && Number.isFinite(v) ? v : null;
+
+/** @param {unknown} v */
+const optionalNumber = (v) => (typeof v === "number" ? v : undefined);
+
+/**
+ * @param {unknown} pages
+ * @param {string} key
+ * @returns {Record<string, unknown>[]}
+ */
+const rowsOfPages = (pages, key) =>
+	objectsIn(pages).flatMap((p) => objectsIn(p[key]));
+
+/**
+ * @param {Record<string, unknown>} r
+ * @returns {Run}
+ */
+const parseRun = (r) => ({
+	id: typeof r.id === "string" ? r.id : optionalNumber(r.id),
+	created_at: stringOrNull(r.created_at),
+	name: stringOrNull(r.name),
+	event: stringOrNull(r.event),
+	run_attempt: optionalNumber(r.run_attempt),
+	head_sha: stringOrNull(r.head_sha),
+});
+
+/**
+ * @param {Record<string, unknown>} j
+ * @returns {import("./lib/ci-billing").Job}
+ */
+const parseJob = (j) => ({
+	started_at: stringOrNull(j.started_at),
+	completed_at: stringOrNull(j.completed_at),
+	conclusion: stringOrNull(j.conclusion),
+	name: stringOrNull(j.name),
+});
 
 /**
  * @param {CacheOpts} opts
  * @param {string} apiPath
- * @returns {Promise<{pages: any[], inFlight: boolean}>}
+ * @returns {Promise<{pages: unknown[], inFlight: boolean}>}
  */
 async function cachedGet(opts, apiPath) {
 	const key = apiPath.replace(/[^\w.-]+/g, "_");
@@ -159,6 +202,7 @@ async function cachedGet(opts, apiPath) {
 		const cached = orFallback(() => {
 			const age = Date.now() - fs.statSync(file).mtimeMs;
 			if (age > opts.maxCacheAgeMs) return;
+			/** @type {unknown} */
 			const entry = JSON.parse(fs.readFileSync(file, "utf8"));
 			return responseIsFinal(entry) ? entry : undefined;
 		}, undefined);
@@ -250,12 +294,9 @@ async function fetchRuns(opts, { branch, since, until }) {
 			`repos/${codeRepo()}/actions/runs?${branchFilter}per_page=100&created=${day}..${day}`,
 		);
 		if (inFlight) inFlightSkipped += 1;
-		/** @type {Run[]} */
-		const dayRuns = pages.flatMap(
-			(/** @type {any} */ p) => p.workflow_runs || [],
-		);
-		const dayTotal = pages[0]?.total_count;
-		if (Number.isFinite(dayTotal)) {
+		const dayRuns = rowsOfPages(pages, "workflow_runs").map(parseRun);
+		const dayTotal = finiteOrNull(asObject(pages[0])?.total_count);
+		if (dayTotal !== null) {
 			totalCount += dayTotal;
 			daysCounted += 1;
 			if (dayRuns.length < dayTotal) truncatedDays.push(day);
@@ -370,10 +411,7 @@ async function main() {
 			`repos/${codeRepo()}/actions/runs/${run.id}/jobs?filter=${args.attempts}&per_page=100`,
 		);
 		if (inFlight) inFlightSkipped += 1;
-		jobsByRun.set(
-			run.id,
-			jobs.flatMap((/** @type {any} */ p) => p.jobs || []),
-		);
+		jobsByRun.set(run.id, rowsOfPages(jobs, "jobs").map(parseJob));
 	}
 
 	const summary = summarise(scoped, (run) => jobsByRun.get(run.id) || []);
@@ -476,7 +514,7 @@ async function main() {
 }
 
 if (require.main === module) {
-	main().catch((e) => {
+	main().catch((/** @type {unknown} */ e) => {
 		if (e instanceof CliExit) process.exit(printExit(e));
 		writeFd(2, `${parseErrLine(e)}\n`);
 		process.exit(1);

@@ -247,7 +247,8 @@ function buildCollector(logs, scope, readers) {
 	/** @type {Map<number, ChildEntry>} */
 	const children = new Map();
 	const weighed = () => null;
-	/** @type {{[K in Entry["k"]]: (e: Extract<Entry, {k: K}>) => string|null}} */
+	/** @typedef {{[K in Entry["k"]]: (e: Extract<Entry, {k: K}>) => string|null}} EntryTakers */
+	/** @type {EntryTakers} */
 	const takers = {
 		self: weighed,
 		fault: weighed,

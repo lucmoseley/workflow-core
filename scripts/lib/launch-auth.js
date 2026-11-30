@@ -1,6 +1,7 @@
 const { parseArgs } = require("node:util");
 const { spawnRaw } = require("./child-spawn.js");
 const { claudeBin } = require("./claude-bin.js");
+const { asObject } = require("./json-shape.js");
 const { secretsFile } = require("./env-file.js");
 const { parseDaemonStatus } = require("./daemon-status.js");
 const { buildKeyHelper } = require("./overflow-key.js");
@@ -46,7 +47,15 @@ function readAuthStatus(bin, env, cwd, spawn) {
 	if (r.error)
 		return { why: `\`${bin} auth status\` failed: ${r.error.message}` };
 	try {
-		return { status: JSON.parse(r.stdout) };
+		const read = asObject(JSON.parse(r.stdout));
+		if (read === null) throw new Error("no JSON object");
+		const { authMethod, apiProvider } = read;
+		return {
+			status: {
+				...(typeof authMethod === "string" ? { authMethod } : {}),
+				...(typeof apiProvider === "string" ? { apiProvider } : {}),
+			},
+		};
 	} catch {
 		const said = (r.stderr || r.stdout || "").trim().split("\n")[0];
 		return {
@@ -62,7 +71,7 @@ function readAuthStatus(bin, env, cwd, spawn) {
 function parseSettingsHelper(settings) {
 	if (settings === undefined) return { helper: null };
 	try {
-		return { helper: JSON.parse(settings)?.apiKeyHelper ?? null };
+		return { helper: asObject(JSON.parse(settings))?.apiKeyHelper ?? null };
 	} catch {
 		return {
 			why: "--settings is not inline JSON, so its apiKeyHelper cannot be read",

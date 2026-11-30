@@ -1,4 +1,5 @@
 const { caught } = require("./caught.js");
+const { asObject } = require("./json-shape.js");
 const { dataOrThrow } = require("./file-read.js");
 const { ruleModule } = require("./rule-gates.js");
 const { JS_TEST_FILE } = require("./test-kind.js");
@@ -71,14 +72,10 @@ function editFields(file, ctx) {
 /**
  * @param {Record<string, unknown>} out
  * @param {FileClaimContext} ctx
- * @returns {Decision}
+ * @returns {Decision | null}
  */
 function relay(out, ctx) {
-	const hso = /** @type {Record<string, unknown>} */ (
-		out.hookSpecificOutput && typeof out.hookSpecificOutput === "object"
-			? out.hookSpecificOutput
-			: {}
-	);
+	const hso = asObject(out.hookSpecificOutput) ?? {};
 	const dropped = Object.keys(out).filter((k) => k !== "hookSpecificOutput");
 	const said = hso.additionalContext;
 	for (const k of Object.keys(hso))
@@ -96,34 +93,36 @@ function relay(out, ctx) {
 /**
  * @param {string} stdout
  * @param {FileClaimContext} ctx
- * @returns {{ note: string } | { decision: Decision }}
+ * @returns {{ note: string } | { decision: Decision | null }}
  */
 function readAnswer(stdout, ctx) {
 	if (!stdout.trim()) return { note: "" };
-	let out;
+	/** @type {unknown} */
+	let parsed;
 	try {
-		out = JSON.parse(stdout);
+		parsed = JSON.parse(stdout);
 	} catch {
 		ctx.log(
 			"arbiter answered output that is not JSON — write allowed unchecked",
 		);
 		return { decision: null };
 	}
-	if (!out || typeof out !== "object" || Array.isArray(out)) {
+	const out = asObject(parsed);
+	if (out === null) {
 		ctx.log(
 			"arbiter answered output that is not a hook object — write allowed unchecked",
 		);
 		return { decision: null };
 	}
-	const hso = out.hookSpecificOutput;
+	const hso = asObject(out.hookSpecificOutput);
+	const said = hso?.additionalContext;
 	const isNote =
 		Object.keys(out).join() === "hookSpecificOutput" &&
-		hso &&
-		typeof hso === "object" &&
+		hso !== null &&
 		Object.keys(hso).sort().join() === "additionalContext,hookEventName" &&
 		hso.hookEventName === "PreToolUse" &&
-		typeof hso.additionalContext === "string";
-	if (isNote) return { note: ctx.corePaths(hso.additionalContext) };
+		typeof said === "string";
+	if (isNote) return { note: ctx.corePaths(said) };
 	return { decision: relay(out, ctx) };
 }
 
@@ -136,13 +135,12 @@ function readAuthorityClass(rel, ctx, tree) {
 	try {
 		const text = dataOrThrow(tree.read(CLASSES));
 		if (text === null) return "";
-		const reg = JSON.parse(text);
-		if (!reg || typeof reg !== "object" || Array.isArray(reg))
-			throw new Error("the register is not a JSON object");
-		const row = reg[rel];
-		if (row == null) return "";
-		if (typeof row !== "object")
-			throw new Error(`its ${rel} row is not an object`);
+		const reg = asObject(JSON.parse(text));
+		if (reg === null) throw new Error("the register is not a JSON object");
+		const cell = reg[rel];
+		if (cell == null) return "";
+		const row = typeof cell === "object" ? (asObject(cell) ?? {}) : null;
+		if (row === null) throw new Error(`its ${rel} row is not an object`);
 		const q = row.classQualifier ?? "";
 		if (typeof q !== "string" && q !== false)
 			throw new Error(`its ${rel} classQualifier is not a string`);
@@ -160,7 +158,7 @@ function readAuthorityClass(rel, ctx, tree) {
  * @param {string} file
  * @param {FileClaimContext} ctx
  * @param {string} tree
- * @returns {{ note: string } | { decision: Decision }}
+ * @returns {{ note: string } | { decision: Decision | null }}
  */
 function arbiterAnswer(file, ctx, tree) {
 	const { anchor, anchorLen, newIds } = editFields(file, ctx);
@@ -248,7 +246,7 @@ function scriptRules(rel, agentDoc, creating, note) {
 /**
  * @param {string} file
  * @param {FileClaimContext} ctx
- * @returns {Decision}
+ * @returns {Decision | null}
  */
 function decide(file, ctx) {
 	const creating = ctx.tool === "Write" && !ctx.exists(file);

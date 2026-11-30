@@ -31,10 +31,10 @@ ${setup.map((c) => `          ${c}\n`).join("")}`
 		: "";
 
 /**
- * @param {{ref?: string, setup?: readonly string[]}} [tree]
+ * @param {{ref?: string, setup: readonly string[] | undefined}} tree
  * @returns {string}
  */
-function renderSetupSteps({ ref, setup } = {}) {
+function renderSetupSteps({ ref, setup }) {
 	return `    steps:
       # Full history: the doc-map checks read git log.
       - name: ${CHECKOUT_STEP}

@@ -101,7 +101,7 @@ function resolvedFileCount(argv, readSuite) {
 /**
  * @param {import("./suite-launch.js").Launch} launch
  * @param {string[]} words
- * @param {(word: string) => string} [read]
+ * @param {(word: string) => string} read
  * @returns {number | null}
  */
 function launchTestFileCount(launch, words, read) {

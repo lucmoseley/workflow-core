@@ -17,6 +17,7 @@ const { VERIFIED_REF } = require("./landing-refs.js");
 const { FULL_SHA, commitSha } = require("./commit-sha.js");
 const { vitestList } = require("./vitest-collected.js");
 const { ignoreFailure, orFallback } = require("./caught.js");
+const { asObject } = require("./json-shape.js");
 
 const REGENERATE_EDGES = "Regenerate it: npm run gen:test-read-edges";
 
@@ -27,8 +28,28 @@ class SelectionFailed extends Error {
 
 const liveEdges = (/** @type {string} */ root) => renderReadEdges(root).edges;
 
-const readCommittedEdges = (/** @type {string} */ root) =>
-	JSON.parse(fs.readFileSync(path.join(root, EDGES_FILE), "utf8")).edges ?? {};
+/**
+ * @param {string} root
+ * @returns {Record<string, string[]>}
+ */
+function readCommittedEdges(root) {
+	const manifest = asObject(
+		JSON.parse(fs.readFileSync(path.join(root, EDGES_FILE), "utf8")),
+	);
+	const edges = asObject(manifest?.edges ?? {});
+	if (manifest === null || edges === null)
+		throw new Error(`${EDGES_FILE} holds no edges object`);
+	/** @type {Record<string, string[]>} */
+	const out = {};
+	for (const [file, readers] of Object.entries(edges)) {
+		if (!Array.isArray(readers) || !readers.every((r) => typeof r === "string"))
+			throw new Error(
+				`${EDGES_FILE} gives ${file} readers that are not a list of paths`,
+			);
+		out[file] = readers;
+	}
+	return out;
+}
 
 const PACKAGE_JSON = "package.json";
 // lucmoseley/mantahostels#2031 measured a 292 s run-one wall clock, one run
@@ -137,9 +158,6 @@ function probeConfigSource(root, file) {
  * @returns {string[]|null}
  */
 function changedPackageJsonKeys(root, ref, execFn, fsImpl) {
-	/** @param {unknown} value */
-	const isObject = (value) =>
-		!!value && typeof value === "object" && !Array.isArray(value);
 	try {
 		const oldText = String(
 			runGit(execFn, root, ["show", `${ref ?? "HEAD"}:${PACKAGE_JSON}`]) ?? "",
@@ -147,9 +165,9 @@ function changedPackageJsonKeys(root, ref, execFn, fsImpl) {
 		const newText = String(
 			fsImpl.readFileSync(path.join(root, PACKAGE_JSON), "utf8"),
 		);
-		const before = JSON.parse(oldText);
-		const after = JSON.parse(newText);
-		if (!isObject(before) || !isObject(after)) return null;
+		const before = asObject(JSON.parse(oldText));
+		const after = asObject(JSON.parse(newText));
+		if (before === null || after === null) return null;
 		const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
 		return [...keys].filter(
 			(key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]),
@@ -392,7 +410,7 @@ function vitestRelated({ bin, root, paths, execFn, config, fsImpl, narrowed }) {
  *   renderEdges?: () => Record<string, string[]>,
  *   fs?: ExpandFs, probeConfig?: string,
  *   ownWork?: { paths: string[], carriesUntracked?: boolean }|null,
- *   err?: { write: (s: string) => unknown } }} [options]
+ *   err?: { write: (s: string) => unknown } }} options
  * @returns {{ argv: string[], files: string[], own: string[], added: string[],
  *   admissible: boolean, narrowed: boolean, changed: string[], base: string|null,
  *   banner: string }|null}
@@ -409,7 +427,7 @@ function expandChanged(
 		renderEdges = () => liveEdges(root),
 		ownWork = null,
 		err = process.stderr,
-	} = {},
+	},
 ) {
 	const source = selectionSource(argv);
 	if (!source) return null;

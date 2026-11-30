@@ -3,6 +3,7 @@
 const { spawn, spawnSync } = require("node:child_process");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
+const { asObject } = require("./lib/json-shape.js");
 const path = require("node:path");
 const { caught } = require("./lib/caught.js");
 const { claudeBin } = require("./lib/claude-bin.js");
@@ -173,12 +174,45 @@ function latency(ms) {
 }
 
 /**
+ * @param {unknown} v
+ * @returns {v is import("./lib/gate-judge-score.js").Case & {part: string}}
+ */
+function isPartCase(v) {
+	const c = asObject(v);
+	return (
+		c !== null &&
+		typeof c.id === "string" &&
+		typeof c.label === "string" &&
+		typeof c.kind === "string" &&
+		typeof c.text === "string" &&
+		typeof c.part === "string" &&
+		(c.own === null || typeof c.own === "number")
+	);
+}
+
+/**
+ * @param {unknown} v
+ * @returns {v is {number: number, state: string, body: string}}
+ */
+function isCorpusIssue(v) {
+	const issue = asObject(v);
+	return (
+		issue !== null &&
+		typeof issue.number === "number" &&
+		typeof issue.state === "string" &&
+		typeof issue.body === "string"
+	);
+}
+
+/**
  * @param {{part: string, runs: number, jobs: number, boundMs: number, dir?: string}} opts
  */
 async function validate({ part, runs, jobs, boundMs, dir: given }) {
-	/** @type {(import("./lib/gate-judge-score.js").Case & {part: string})[]} */
-	const cases = JSON.parse(fs.readFileSync(CASES, "utf8")).cases.filter(
-		(/** @type {{part: string}} */ c) => c.part === part,
+	/** @type {unknown} */
+	const fixture = JSON.parse(fs.readFileSync(CASES, "utf8"));
+	const listed = asObject(fixture)?.cases;
+	const cases = (Array.isArray(listed) ? listed : []).filter(
+		(c) => isPartCase(c) && c.part === part,
 	);
 	const prompt = crypto
 		.createHash("sha256")
@@ -280,7 +314,11 @@ function fetchCorpusOnce(dir) {
 	const file = path.join(dir, "all.json");
 	const read = readText(file);
 	if (read.state === "unreadable") throw read.error;
-	if (read.state === "read") return JSON.parse(read.data);
+	if (read.state === "read") {
+		/** @type {unknown} */
+		const cached = JSON.parse(read.data);
+		return Array.isArray(cached) ? cached.filter(isCorpusIssue) : [];
+	}
 	const issues = ghJson([
 		"issue",
 		"list",
@@ -293,7 +331,7 @@ function fetchCorpusOnce(dir) {
 	]);
 	fs.mkdirSync(dir, { recursive: true });
 	fs.writeFileSync(file, JSON.stringify(issues));
-	return issues;
+	return Array.isArray(issues) ? issues.filter(isCorpusIssue) : [];
 }
 
 /** @param {{body: string|null}} issue */

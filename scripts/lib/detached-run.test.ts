@@ -48,6 +48,12 @@ describe("the record itself", () => {
 		expect(readRows()["prune-markers"].finishedAt).toEqual(expect.any(String));
 	});
 
+	it("drops a stored row of the wrong shape when it writes", () => {
+		fs.writeFileSync(file(), JSON.stringify({ "retire-stale-containers": 7 }));
+		mod.recordRun("prune-markers", () => 1);
+		expect(Object.keys(readRows())).toEqual(["prune-markers"]);
+	});
+
 	it("leaves another job's row alone", () => {
 		mod.recordRun("retire-stale-containers", () => 1);
 		mod.recordRun("prune-markers", () => 1);

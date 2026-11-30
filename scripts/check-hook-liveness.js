@@ -19,6 +19,7 @@ const deliveryStamp = require("./lib/delivery-stamp");
 const { hostRoot } = require("./lib/host-root.js");
 const { resolveMarketplace } = require("./lib/plugin-state.js");
 const { caught, ignoreFailure, orFallback } = require("./lib/caught.js");
+const { asObject, objectsIn, stringMembers } = require("./lib/json-shape.js");
 const { readText } = require("./lib/file-read.js");
 const { parseJsonlRow } = require("./lib/jsonl.js");
 const {
@@ -86,10 +87,44 @@ const NEEDLE = Buffer.from('{"type":"hook_');
 
 const CACHE_VERSION = 2;
 
-/** @param {string} file */
+/**
+ * @param {unknown} v
+ * @returns {v is FileEntry}
+ */
+function isFileEntry(v) {
+	const e = asObject(v);
+	return (
+		typeof e?.scanned === "number" &&
+		asObject(e.days) !== null &&
+		asObject(e.bare) !== null
+	);
+}
+
+/**
+ * @param {unknown} v
+ * @returns {v is Cache}
+ */
+function isCache(v) {
+	const c = asObject(v);
+	const files = asObject(c?.files);
+	return (
+		c?.version === CACHE_VERSION &&
+		files !== null &&
+		Object.values(files).every(isFileEntry)
+	);
+}
+
+/**
+ * @param {string} file
+ * @returns {Cache}
+ */
 function readCache(file) {
-	const c = orFallback(() => JSON.parse(fs.readFileSync(file, "utf8")), null);
-	if (c && c.version === CACHE_VERSION && c.files) return c;
+	/** @type {unknown} */
+	const c = orFallback(
+		/** @returns {unknown} */ () => JSON.parse(fs.readFileSync(file, "utf8")),
+		null,
+	);
+	if (isCache(c)) return c;
 	return { version: CACHE_VERSION, files: {} };
 }
 
@@ -620,6 +655,7 @@ function reportFailingHooks(ctx, bad, days, corpus) {
  */
 function readPluginSource(marketplaceDir, name) {
 	const at = path.join(marketplaceDir, ".claude-plugin", "marketplace.json");
+	/** @type {unknown} */
 	let doc;
 	try {
 		doc = JSON.parse(fs.readFileSync(at, "utf8"));
@@ -629,9 +665,7 @@ function readPluginSource(marketplaceDir, name) {
 			unreadable: true,
 		};
 	}
-	const entry = (doc.plugins || []).find(
-		(/** @type {any} */ p) => p && p.name === name,
-	);
+	const entry = objectsIn(asObject(doc)?.plugins).find((p) => p.name === name);
 	if (!entry) return { unverifiable: `${name} is not listed in ${at}` };
 	if (typeof entry.source !== "string")
 		return {
@@ -648,7 +682,9 @@ function isSameManifest(a, b) {
 	if (a === null || b === null) return a === b;
 	const canon = (/** @type {string} */ s) => {
 		try {
-			return JSON.stringify(JSON.parse(s));
+			/** @type {unknown} */
+			const parsed = JSON.parse(s);
+			return JSON.stringify(parsed);
 		} catch {
 			return s;
 		}
@@ -724,6 +760,7 @@ function readEnabledPluginsFor(ctx, cfg, warned) {
 		path.join(repoRoot(), ".claude", "settings.json"),
 		path.join(repoRoot(), ".claude", "settings.local.json"),
 	]) {
+		/** @type {unknown} */
 		let doc;
 		try {
 			doc = JSON.parse(fs.readFileSync(at, "utf8"));
@@ -736,8 +773,8 @@ function readEnabledPluginsFor(ctx, cfg, warned) {
 			if (!ctx.inActions) ctx.say(line);
 			continue;
 		}
-		const ep = doc?.enabledPlugins;
-		if (ep && typeof ep === "object") Object.assign(merged, ep);
+		const ep = asObject(asObject(doc)?.enabledPlugins);
+		if (ep) Object.assign(merged, ep);
 	}
 	return merged;
 }
@@ -749,6 +786,7 @@ function readEnabledPluginsFor(ctx, cfg, warned) {
 function hookTuples(text) {
 	/** @type {Set<string>} */
 	const out = new Set();
+	/** @type {unknown} */
 	let doc;
 	try {
 		doc = JSON.parse(text);
@@ -756,22 +794,30 @@ function hookTuples(text) {
 		return out;
 	}
 	for (const { event, matcher, hook } of wiredHooks(doc))
-		out.add(`${event}\t${matcher?.matcher ?? ""}\t${hook.command}`);
+		out.add(`${event}\t${matcher.matcher ?? ""}\t${hook.command}`);
 	return out;
 }
 
+/** @typedef {{ event: string, matcher: Record<string, unknown>, hook: { command: string, args?: unknown } }} WiredHook */
+
 /**
- * @param {any} doc
- * @returns {Array<{ event: string, matcher: any, hook: any }>}
+ * @param {unknown} doc
+ * @returns {WiredHook[]}
  */
 function wiredHooks(doc) {
-	/** @type {Array<{ event: string, matcher: any, hook: any }>} */
+	/** @type {WiredHook[]} */
 	const out = [];
-	for (const [event, matchers] of Object.entries(doc?.hooks || {}))
-		for (const matcher of Array.isArray(matchers) ? matchers : [])
-			for (const hook of /** @type {any[]} */ (matcher?.hooks || []))
-				if (typeof hook?.command === "string")
-					out.push({ event, matcher, hook });
+	for (const [event, matchers] of Object.entries(
+		asObject(asObject(doc)?.hooks) ?? {},
+	))
+		for (const matcher of objectsIn(matchers))
+			for (const hook of objectsIn(matcher.hooks))
+				if (typeof hook.command === "string")
+					out.push({
+						event,
+						matcher,
+						hook: { command: hook.command, args: hook.args },
+					});
 	return out;
 }
 
@@ -865,21 +911,24 @@ function auditConfigDir(ctx, audit, cfg, scope) {
 	const { root, warnedSettings } = scope;
 	const pluginsDir = path.join(cfg, "plugins");
 	const installed = path.join(pluginsDir, "installed_plugins.json");
-	let doc;
+	/** @type {unknown} */
+	let raw;
 	try {
-		doc = JSON.parse(fs.readFileSync(installed, "utf8"));
+		raw = JSON.parse(fs.readFileSync(installed, "utf8"));
 	} catch {
 		return;
 	}
+	const doc = asObject(raw);
+	if (!doc) return;
 	audit.manifests++;
 	const enabledPlugins = readEnabledPluginsFor(ctx, cfg, warnedSettings);
-	for (const [key, entries] of Object.entries(doc.plugins || {})) {
+	for (const [key, entries] of Object.entries(asObject(doc.plugins) ?? {})) {
 		const at = key.lastIndexOf("@");
 		if (at <= 0) continue;
 		const name = key.slice(0, at);
 		const marketplace = key.slice(at + 1);
 		const marketplaceDir = resolveMarketplaceDir(pluginsDir, marketplace);
-		for (const entry of /** @type {any[]} */ (entries))
+		for (const entry of objectsIn(entries))
 			auditInstall(audit, { key, name, marketplaceDir }, entry, {
 				root,
 				enabledPlugins,
@@ -985,8 +1034,11 @@ function collectDroppedHooks(out, key, up, cache) {
  * @param {string | null} cached
  */
 function collectBrokenPluginPaths(out, key, installPath, cached) {
+	/** @type {unknown} */
 	const cachedDoc =
-		cached === null ? null : orFallback(() => JSON.parse(cached), null);
+		cached === null
+			? null
+			: orFallback(/** @returns {unknown} */ () => JSON.parse(cached), null);
 	for (const { event, hook } of wiredHooks(cachedDoc))
 		for (const { rel, direct } of hookPaths(
 			hook.command,
@@ -1130,7 +1182,7 @@ const INTERPRETER_RE = /^(node|sh|bash|dash|zsh|python(\d+(\.\d+)?)?)$/;
 
 /**
  * @param {string} command
- * @param {string[] | string} [args]
+ * @param {unknown} args
  * @param {string} [rootVar]
  * @returns {Array<{ rel: string, direct: boolean }>}
  */
@@ -1138,7 +1190,7 @@ function hookPaths(command, args, rootVar = "CLAUDE_PROJECT_DIR") {
 	/** @type {string[]} */
 	let argv = [];
 	if (typeof args === "string") argv = [args];
-	else if (Array.isArray(args)) argv = args;
+	else argv = stringMembers(args);
 	const tokens = [...command.split(/\s+/), ...argv].filter(Boolean);
 	/** @type {Array<{ rel: string, direct: boolean }>} */
 	const out = [];
@@ -1366,9 +1418,10 @@ function reapAssertion(ctx) {
 /**
  * @param {string} at
  * @param {string} keyedBy
- * @returns {{ doc: Record<string, any> | null, unreadable: UnreadableRecord | null }}
+ * @returns {{ doc: Record<string, unknown> | null, unreadable: UnreadableRecord | null }}
  */
 function readRunRecord(at, keyedBy) {
+	/** @type {unknown} */
 	let doc;
 	try {
 		doc = JSON.parse(fs.readFileSync(at, "utf8"));
@@ -1381,7 +1434,8 @@ function readRunRecord(at, keyedBy) {
 			};
 		return { doc: null, unreadable: null };
 	}
-	if (!doc || typeof doc !== "object" || Array.isArray(doc))
+	const record = asObject(doc);
+	if (!record)
 		return {
 			doc: null,
 			unreadable: {
@@ -1390,7 +1444,7 @@ function readRunRecord(at, keyedBy) {
 				unread: false,
 			},
 		};
-	return { doc, unreadable: null };
+	return { doc: record, unreadable: null };
 }
 
 /**

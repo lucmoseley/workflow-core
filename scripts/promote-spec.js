@@ -8,22 +8,27 @@ const { runLinkSync } = require("./lib/link-writer.js");
 const {
 	alreadyCommented,
 	isCardOwnIssue,
-	labelNames,
 	readIssue,
 	readParent,
 	releaseOwnClaim,
 	scriptIo,
 } = require("./lib/tracker-ops.js");
 
+const {
+	labelNames,
+	numberedObjectsIn,
+	objectsIn,
+} = require("./lib/json-shape.js");
+
 const USAGE = `usage: node ${scriptPath("promote-spec.js")} <brief>`;
 
 /** @type {import("./lib/tracker-ops.js").ScriptIo} */
 const io = scriptIo("promote-spec");
 
-/** @typedef {{number: number, id: number, state: string, title?: string, html_url?: string, labels?: Array<string|{name: string}>}} SubIssue */
+/** @typedef {{number: number, id: number, state: string, title?: string, html_url?: string, labels: string[]}} SubIssue */
 
 /** @param {SubIssue} raw */
-const isSpec = (raw) => labelNames(raw).includes("kind:spec");
+const isSpec = (raw) => raw.labels.includes("kind:spec");
 
 /**
  * @param {string} repo
@@ -31,16 +36,37 @@ const isSpec = (raw) => labelNames(raw).includes("kind:spec");
  * @returns {SubIssue[]}
  */
 const readSubIssues = (repo, n) =>
-	ghApiSlurp([`repos/${repo}/issues/${n}/sub_issues`]);
+	numberedObjectsIn(
+		ghApiSlurp([`repos/${repo}/issues/${n}/sub_issues`]),
+	).flatMap((o) => {
+		const { number, id, state, title, html_url } = o;
+		return typeof id === "number" && typeof state === "string"
+			? [
+					{
+						number,
+						id,
+						state,
+						title: typeof title === "string" ? title : undefined,
+						html_url: typeof html_url === "string" ? html_url : undefined,
+						labels: labelNames(o.labels),
+					},
+				]
+			: [];
+	});
 
 /**
  * @param {string} repo
  * @param {number} brief
+ * @returns {number[]}
  */
 const readRemovedSubIssues = (repo, brief) =>
-	ghApiSlurp([`repos/${repo}/issues/${brief}/timeline`])
-		.filter((e) => e.event === "sub_issue_removed" && e.sub_issue?.number)
-		.map((e) => /** @type {number} */ (e.sub_issue.number));
+	numberedObjectsIn(
+		objectsIn(ghApiSlurp([`repos/${repo}/issues/${brief}/timeline`]))
+			.filter((e) => e.event === "sub_issue_removed")
+			.map((e) => e.sub_issue),
+	)
+		.filter((sub) => sub.number)
+		.map((sub) => sub.number);
 
 /** @typedef {import("./lib/tracker-ops.js").Issue} Issue */
 

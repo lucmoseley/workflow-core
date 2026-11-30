@@ -34,7 +34,7 @@ function writeLedger(lines: object[]) {
 const readLedgerRow = () =>
 	JSON.parse(fs.readFileSync(ledger.ledgerPath(root), "utf8").trim());
 
-const stubListing = (answer: AgentsAnswer) =>
+const stubListing = (answer: AgentsAnswer | null) =>
 	writeClaudeStub(path.join(root, "claude"), [buildAgentsBranch(answer)]);
 
 const stubOracle = (names: string[]) =>

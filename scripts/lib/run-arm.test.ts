@@ -227,7 +227,19 @@ describe("launch", () => {
 		for (const [i, job] of ["j1", "j2", "j3", "j4"].entries())
 			fs.writeFileSync(
 				path.join(root, "launched", `running-${i}.json`),
-				JSON.stringify({ id: `running-${i}`, configDir: tmp, job }),
+				JSON.stringify({
+					id: `running-${i}`,
+					arm: "A",
+					rev: "r0",
+					configDir: tmp,
+					pair: 99,
+					task: "t1",
+					run: i,
+					sandbox: tmp,
+					repo: tmp,
+					job,
+					launchedAt: new Date(NOW).toISOString(),
+				}),
 			);
 	};
 
@@ -238,6 +250,28 @@ describe("launch", () => {
 		expect(r.code).toBe(1);
 		expect(r.err).toContain("a pair needs 2");
 		expect(k.fake.launches).toHaveLength(0);
+	});
+
+	it("throws on a plan.json that holds no plan, naming the file", () => {
+		const root = planned(path.join(tmp, "p"));
+		const file = path.join(root, "plan.json");
+		fs.writeFileSync(file, JSON.stringify({ seed: 3, runs: [{ id: "x" }] }));
+		expect(() => kit().run(launchArgs(root, "1"))).toThrow(
+			`${file} holds no plan`,
+		);
+	});
+
+	it("throws on a launch record missing a field its type promises, naming the file", () => {
+		const root = planned(path.join(tmp, "p"));
+		fs.mkdirSync(path.join(root, "launched"));
+		const file = path.join(root, "launched", "partial.json");
+		fs.writeFileSync(
+			file,
+			JSON.stringify({ id: "x", configDir: tmp, job: "j1" }),
+		);
+		expect(() => kit().run(launchArgs(root, "1"))).toThrow(
+			`${file} holds no launch record`,
+		);
 	});
 
 	it("starts a pair where admission has exactly two slots", () => {
@@ -773,10 +807,13 @@ describe("report", () => {
 				pair,
 				task,
 				arm: armName,
+				rev: "r0",
+				run: 1,
 				configDir: cfg,
 				repo,
 				sandbox: path.join(tmp, id),
 				job: id,
+				launchedAt: "2026-10-20T10:00:00.000Z",
 				...(hung ? { hung: "2026-10-20T11:30:00.000Z" } : {}),
 			}),
 		);

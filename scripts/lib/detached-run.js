@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { configDir } = require("./config-dir.js");
 const { caught, ignoreFailure } = require("./caught.js");
+const { asObject } = require("./json-shape.js");
 
 const RUN_FILE = "wfc-detached-run.json";
 
@@ -36,11 +37,37 @@ const INFLIGHT_MS = 300_000;
 // guess, lucmoseley/mantahostels#1999
 const DEATHS_TO_REPORT = 3;
 
+/** @param {unknown} v */
+const isOptionalString = (v) => v === undefined || typeof v === "string";
+
+/**
+ * @param {unknown} v
+ * @returns {v is RunRecord}
+ */
+function isRunRecord(v) {
+	const o = asObject(v);
+	return (
+		o !== null &&
+		typeof o.job === "string" &&
+		typeof o.startedAt === "string" &&
+		typeof o.openedSince === "string" &&
+		typeof o.deaths === "number" &&
+		isOptionalString(o.finishedAt) &&
+		isOptionalString(o.lastFinishedAt) &&
+		(o.ok === undefined || typeof o.ok === "boolean") &&
+		isOptionalString(o.error)
+	);
+}
+
 /** @returns {Record<string, RunRecord>} */
 function readRuns() {
 	try {
-		const r = JSON.parse(fs.readFileSync(runPath(), "utf8"));
-		return r && typeof r === "object" && !Array.isArray(r) ? r : {};
+		const rows = asObject(JSON.parse(fs.readFileSync(runPath(), "utf8")));
+		/** @type {Record<string, RunRecord>} */
+		const runs = {};
+		for (const [job, row] of Object.entries(rows ?? {}))
+			if (isRunRecord(row)) runs[job] = row;
+		return runs;
 	} catch {
 		return {};
 	}

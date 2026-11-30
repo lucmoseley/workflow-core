@@ -19,6 +19,7 @@ const {
 } = require("./test-kind.js");
 const { pythonUnseenSites } = require("./python-test-reads.js");
 const { isUnder } = require("./is-under.js");
+const { asObject, objectsIn } = require("./json-shape.js");
 const { programLibs } = require("./program-libs.js");
 const {
 	DISPATCH_ENTRY,
@@ -815,9 +816,11 @@ function readCoresByName(tracked, read) {
 	/** @type {Map<string, string>} */
 	const out = new Map();
 	if (!tracked.has(MANIFEST_REL)) return out;
-	/** @type {import("./guard-cores.js").Manifest} */
+	/** @type {unknown} */
 	const manifest = JSON.parse(read(MANIFEST_REL));
-	for (const { name, core } of Object.values(manifest).flat()) {
+	const rows = Object.values(asObject(manifest) ?? {}).flatMap(objectsIn);
+	for (const { name, core } of rows) {
+		if (typeof name !== "string" || typeof core !== "string") continue;
 		const p = modulePath(core);
 		if (tracked.has(p)) out.set(name, p);
 	}
@@ -1842,9 +1845,9 @@ function isDirUnseen(scan, dirArgs, specs) {
 	});
 }
 
-/** @typedef {{ at: number, shape: string } | null} Found */
+/** @typedef {{ at: number, shape: string }} Found */
 
-/** @param {SiteScan} test @param {RegExpExecArray} m @returns {Found} */
+/** @param {SiteScan} test @param {RegExpExecArray} m @returns {Found | null} */
 function readCallShape(test, m) {
 	const call = readCallArg(test, m);
 	if (!call) return null;
@@ -1869,7 +1872,7 @@ function readCallArg(scan, m) {
 	return arg === undefined ? null : { site, arg };
 }
 
-/** @param {SiteScan} test @param {RegExpExecArray} m @returns {Found} */
+/** @param {SiteScan} test @param {RegExpExecArray} m @returns {Found | null} */
 function listingCallShape(test, m) {
 	const scan = { ...test, site: m.index ?? 0 };
 	const listing = parseGitListing(scan.source, scan.site);

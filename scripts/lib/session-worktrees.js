@@ -106,7 +106,7 @@ function listedOwners(worktrees, listed) {
 
 /**
  * @param {string[]} worktrees
- * @param {ListedCwds} [listed]
+ * @param {ListedCwds} listed
  * @returns {{owners: Map<string, Owner>, unread: string[]}}
  */
 function worktreeOwners(worktrees, listed) {

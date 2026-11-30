@@ -270,16 +270,18 @@ function startGatePids(
 	};
 }
 
+/** @param {unknown} seat @returns {seat is GatePids} */
+const isGatePids = (seat) => holdsObject(seat, "seenAt");
+
 /**
  * @param {string} [dir]
  * @returns {{ seats: GatePids[], why: string | null }}
  */
 function readGatePids(dir = storeDir()) {
-	/** @type {{ items: GatePids[], why: string | null }} */
 	const { items, why } = readStoreFiles({
 		dir,
 		named: (name) => name.startsWith(GATE_FILE_PREFIX),
-		shaped: (seat) => holdsObject(seat, "seenAt"),
+		shaped: isGatePids,
 	});
 	return { seats: items, why };
 }

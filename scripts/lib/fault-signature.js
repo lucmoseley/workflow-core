@@ -293,6 +293,7 @@ function readDeclared(file, { root, seats = configDirs() }) {
 		return {
 			error: `could not read ${file} (${text.state === "absent" ? "absent" : text.message}).`,
 		};
+	/** @type {unknown} */
 	let raw;
 	try {
 		raw = JSON.parse(text.data);

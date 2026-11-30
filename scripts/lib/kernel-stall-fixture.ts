@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
 import { buildKernelLine } from "./journalctl-fake";
+import { asObject, objectsIn } from "./json-shape.js";
 import { runInProcess } from "./run-in-process.js";
 import { writeSchedClock } from "./sched-clock-fake";
 
@@ -46,5 +47,12 @@ export function readStallNow(
 			...env,
 		},
 	});
-	return JSON.parse(r.stdout).stallFigures[0];
+	const out: unknown = JSON.parse(r.stdout);
+	const figure = objectsIn(asObject(out)?.stallFigures)[0];
+	const tS = figure?.tS;
+	const windowsUptimeS = figure?.windowsUptimeS;
+	return {
+		tS: typeof tS === "number" ? tS : null,
+		windowsUptimeS: typeof windowsUptimeS === "number" ? windowsUptimeS : null,
+	};
 }

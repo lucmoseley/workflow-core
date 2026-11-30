@@ -11,6 +11,7 @@ const { writeFileAtomic } = require("./atomic-write.js");
 const { MARKERS_REL } = require("./marker-root.js");
 const { hostRoot } = require("./host-root.js");
 const { writeFd } = require("./write-fd.js");
+const { asObject, numberedObjectsIn } = require("./json-shape.js");
 
 // guess, #2755
 const REFRESH_MS = 60 * 60 * 1000;
@@ -37,6 +38,17 @@ const cacheFile = (repo) =>
 	);
 
 /**
+ * @param {unknown} rows
+ * @returns {Row[]}
+ */
+const parseRows = (rows) =>
+	numberedObjectsIn(rows).flatMap(({ number, title, state }) =>
+		typeof title === "string" && typeof state === "string"
+			? [{ number, title, state }]
+			: [],
+	);
+
+/**
  * @param {string} repo
  * @param {import("./gh.js").GhRun} [run]
  * @returns {Deps}
@@ -44,23 +56,20 @@ const cacheFile = (repo) =>
 function buildGhDeps(repo, run = gh) {
 	/** @param {"all"|"open"} state */
 	const listState = (state) =>
-		ghIssueListAll(
-			state === "all" ? "issues" : "open issues",
-			["--repo", repo, "--state", state, "--json", "number,title,state"],
-			{},
-			run,
+		parseRows(
+			ghIssueListAll(
+				state === "all" ? "issues" : "open issues",
+				["--repo", repo, "--state", state, "--json", "number,title,state"],
+				{},
+				run,
+			),
 		);
 	return {
 		now: Date.now,
 		file: cacheFile(repo),
 		listAll: () => listState("all"),
 		listOpen: () => listState("open"),
-		listSince: (since) =>
-			ghIssuesUpdatedSince(repo, since, run).map((i) => ({
-				number: i.number,
-				title: i.title,
-				state: i.state,
-			})),
+		listSince: (since) => parseRows(ghIssuesUpdatedSince(repo, since, run)),
 		warn: (text) => writeFd(2, `similar-titles: ${text}\n`),
 	};
 }
@@ -83,18 +92,22 @@ function readCache(deps) {
 		return null;
 	};
 	try {
-		const c = JSON.parse(bytes);
-		const closed = c?.closed;
+		const c = asObject(JSON.parse(bytes));
+		const stamp = c?.stamp;
+		const closed = asObject(c?.closed);
 		if (
-			typeof c?.stamp !== "string" ||
-			Number.isNaN(Date.parse(c.stamp)) ||
-			!closed ||
-			typeof closed !== "object" ||
-			Array.isArray(closed) ||
-			!Object.values(closed).every((t) => typeof t === "string")
+			typeof stamp !== "string" ||
+			Number.isNaN(Date.parse(stamp)) ||
+			closed === null
 		)
 			return unusable();
-		return { stamp: c.stamp, closed };
+		/** @type {Record<string, string>} */
+		const titles = {};
+		for (const [n, title] of Object.entries(closed)) {
+			if (typeof title !== "string") return unusable();
+			titles[n] = title;
+		}
+		return { stamp, closed: titles };
 	} catch {
 		return unusable();
 	}
@@ -117,11 +130,11 @@ const isOpen = (r) => r.state.toUpperCase() === "OPEN";
 
 /**
  * @param {string} repo
- * @param {Partial<Deps>} [over]
+ * @param {Partial<Deps>} over
  * @param {import("./gh.js").GhRun} [run]
  * @returns {Row[]}
  */
-function readTrackerTitles(repo, over = {}, run = gh) {
+function readTrackerTitles(repo, over, run = gh) {
 	const deps = { ...buildGhDeps(repo, run), ...over };
 	const stamp = new Date(deps.now()).toISOString();
 	const cache = readCache(deps);

@@ -1,3 +1,5 @@
+const { asObject } = require("./json-shape.js");
+
 /**
  * @typedef {object} ShellGuardPorts
  * @property {(script: string, payload: Record<string, unknown>) => string} runShellGuard
@@ -18,11 +20,11 @@ function payloadFor(ctx) {
 
 /**
  * @param {string} stdout
- * @returns {import("./guard-entry.js").Decision}
+ * @returns {import("./guard-entry.js").Decision | null}
  */
 function relay(stdout) {
 	if (!stdout.trim()) return null;
-	const out = JSON.parse(stdout).hookSpecificOutput ?? {};
+	const out = asObject(asObject(JSON.parse(stdout))?.hookSpecificOutput) ?? {};
 	if (out.permissionDecision === "deny")
 		return { deny: String(out.permissionDecisionReason) };
 	if (typeof out.additionalContext === "string")

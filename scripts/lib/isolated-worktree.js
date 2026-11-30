@@ -141,7 +141,7 @@ function unlinkArtefacts(dir, worktreeFs = fs) {
 
 /**
  * @param {string} root
- * @param {{ execFn?: ExecFn, worktreeFs?: WorktreeFs, err?: { write: (s: string) => unknown }, alive?: (pid: number) => boolean }} [options]
+ * @param {{ execFn?: ExecFn, worktreeFs?: WorktreeFs, err?: { write: (s: string) => unknown }, alive?: (pid: number) => boolean }} options
  * @returns {string[]}
  */
 function sweepIsolated(
@@ -151,7 +151,7 @@ function sweepIsolated(
 		worktreeFs = fs,
 		err = process.stderr,
 		alive = pidAlive,
-	} = {},
+	},
 ) {
 	const base = path.join(root, WORKTREES);
 	/** @type {string[]} */
@@ -183,12 +183,9 @@ function sweepIsolated(
 
 /**
  * @param {string} root
- * @param {{ execFn?: ExecFn, err?: { write: (s: string) => unknown } }} [options]
+ * @param {{ execFn: ExecFn, err: { write: (s: string) => unknown } }} options
  */
-function pruneWorktreeRegistrations(
-	root,
-	{ execFn = execFileSync, err = process.stderr } = {},
-) {
+function pruneWorktreeRegistrations(root, { execFn, err }) {
 	try {
 		const args = ["worktree", "prune"];
 		execFn(
@@ -205,7 +202,7 @@ function pruneWorktreeRegistrations(
 
 /**
  * @param {string} root
- * @param {{ execFn?: ExecFn, worktreeFs?: WorktreeFs, pid?: number, err?: { write: (s: string) => unknown }, tree?: string }} [options]
+ * @param {{ execFn?: ExecFn, worktreeFs?: WorktreeFs, pid?: number, err?: { write: (s: string) => unknown }, tree?: string }} options
  * @returns {{ dir: string, error: null }|{ dir: null, error: string }}
  */
 function createIsolated(
@@ -216,7 +213,7 @@ function createIsolated(
 		pid = process.pid,
 		err = process.stderr,
 		tree,
-	} = {},
+	},
 ) {
 	const dir = path.join(root, WORKTREES, `${ISOLATED_PREFIX}${String(pid)}`);
 	/** @type {(args: string[], cwd: string) => void} */

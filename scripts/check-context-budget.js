@@ -63,6 +63,7 @@ const { asInstall, installStore } = require("./lib/install-probe.js");
 const { AFTER_EVENTS } = require("./lib/hook-events.js");
 const { fragmentLookup } = require("./lib/rule-text");
 const { caught, orFallback } = require("./lib/caught.js");
+const { asObject, stringRecord } = require("./lib/json-shape.js");
 const { readImportedFiles } = require("./lib/pool-imports.js");
 const {
 	INJECTOR_ENTRY,
@@ -204,21 +205,24 @@ const deliveredDescriptionOf = (text, override) =>
  * @returns {Record<string, string> | null}
  */
 function parseSkillOverrides(json) {
-	return settingsObject(json, "skillOverrides");
+	const overrides = settingsObject(json, "skillOverrides");
+	return overrides ? stringRecord(overrides) : null;
 }
 
 /**
  * @param {string} json
  * @param {string} key
- * @returns {Record<string, any> | null}
+ * @returns {Record<string, unknown> | null}
  */
 function settingsObject(json, key) {
+	/** @type {unknown} */
+	let raw;
 	try {
-		const value = JSON.parse(json)?.[key];
-		return value && typeof value === "object" ? value : {};
+		raw = JSON.parse(json);
 	} catch {
 		return null;
 	}
+	return asObject(asObject(raw)?.[key]) ?? {};
 }
 
 const UNPRICED_PLUGIN = "UNPRICED-PLUGIN";
@@ -227,7 +231,7 @@ const UNPRICED_PLUGIN = "UNPRICED-PLUGIN";
 
 /**
  * @param {string} json
- * @returns {Record<string, boolean> | null}
+ * @returns {Record<string, unknown> | null}
  */
 function parseEnabledPlugins(json) {
 	return settingsObject(json, "enabledPlugins");
@@ -235,7 +239,7 @@ function parseEnabledPlugins(json) {
 
 /**
  * @param {string} root
- * @returns {Record<string, boolean>}
+ * @returns {Record<string, unknown>}
  */
 function readEnabledPlugins(root) {
 	return orFallback(
@@ -247,10 +251,25 @@ function readEnabledPlugins(root) {
 	);
 }
 
+/** @typedef {{ tokens?: unknown, measured?: string, uncounted?: string }} PluginCostRow */
+
+/**
+ * @param {unknown} v
+ * @returns {PluginCostRow}
+ */
+function parsePluginCostRow(v) {
+	const r = asObject(v) ?? {};
+	/** @type {PluginCostRow} */
+	const row = { tokens: r.tokens };
+	if (typeof r.measured === "string") row.measured = r.measured;
+	if (typeof r.uncounted === "string") row.uncounted = r.uncounted;
+	return row;
+}
+
 /**
  * @param {Ctx} ctx
  * @param {string} root
- * @returns {Record<string, { tokens?: unknown, measured?: string, uncounted?: string }>}
+ * @returns {Record<string, PluginCostRow>}
  */
 function readPluginCostTable(ctx, root) {
 	/** @type {string | null} */
@@ -261,20 +280,26 @@ function readPluginCostTable(ctx, root) {
 		if (caught(e).code !== "ENOENT")
 			return ctx.broken(`cannot read ${PLUGIN_COST_TABLE}: ${errMessage(e)}`);
 	}
-	/** @type {Record<string, { tokens?: unknown, measured?: string, uncounted?: string }>} */
+	/** @type {Record<string, PluginCostRow>} */
 	let table = {};
 	if (text !== null) {
-		let parsed;
+		/** @type {unknown} */
+		let raw;
 		try {
-			parsed = JSON.parse(text)?.plugins;
+			raw = JSON.parse(text);
 		} catch (e) {
 			return ctx.broken(
 				`${PLUGIN_COST_TABLE} will not parse: ${errMessage(e)}`,
 			);
 		}
-		if (!parsed || typeof parsed !== "object")
+		const parsed = asObject(asObject(raw)?.plugins);
+		if (!parsed)
 			return ctx.broken(`${PLUGIN_COST_TABLE} has no \`plugins\` object`);
-		table = parsed;
+		table = Object.fromEntries(
+			Object.entries(parsed).map(
+				([k, v]) => /** @type {const} */ ([k, parsePluginCostRow(v)]),
+			),
+		);
 	}
 	return table;
 }
@@ -1198,20 +1223,33 @@ function readTicketStates(tickets) {
 		.map((n) => `i${n}: issue(number: ${n}) { state }`)
 		.join(" ");
 	try {
-		const repo = ghJson(
-			[
-				"api",
-				"graphql",
-				"-f",
-				`query=query($o: String!, $n: String!) { repository(owner: $o, name: $n) { ${fields} } }`,
-				"-f",
-				`o=${owner}`,
-				"-f",
-				`n=${name}`,
-			],
-			{ timeout: GH_TIMEOUT_MS },
-		)?.data?.repository;
-		return new Map(tickets.map((n) => [n, repo?.[`i${n}`]?.state]));
+		const repo = asObject(
+			asObject(
+				asObject(
+					ghJson(
+						[
+							"api",
+							"graphql",
+							"-f",
+							`query=query($o: String!, $n: String!) { repository(owner: $o, name: $n) { ${fields} } }`,
+							"-f",
+							`o=${owner}`,
+							"-f",
+							`n=${name}`,
+						],
+						{ timeout: GH_TIMEOUT_MS },
+					),
+				)?.data,
+			)?.repository,
+		);
+		return new Map(
+			tickets.flatMap(
+				/** @returns {[number, string][]} */ (n) => {
+					const state = asObject(repo?.[`i${n}`])?.state;
+					return typeof state === "string" ? [[n, state]] : [];
+				},
+			),
+		);
 	} catch (e) {
 		const [first = ""] = errMessage(e).split("\n");
 		return { error: first };

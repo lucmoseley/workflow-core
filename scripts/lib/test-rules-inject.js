@@ -4,7 +4,7 @@ const { treeOrHost } = require("./tree-or.js");
 /**
  * @param {string} file
  * @param {import("./core-contract.js").CoreContext} ctx
- * @returns {import("./guard-entry.js").Decision}
+ * @returns {import("./guard-entry.js").Decision | null}
  */
 function decide(file, ctx) {
 	const rel = treeOrHost(ctx).repoRel(file);

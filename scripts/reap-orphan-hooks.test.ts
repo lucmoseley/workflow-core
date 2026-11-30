@@ -46,7 +46,7 @@ afterEach(() => {
 });
 
 function run(
-	args: string[] = ["--json"],
+	args: string[],
 	env: Record<string, string> = { WFC_PROC: fixture.root },
 	cwd?: string,
 ) {

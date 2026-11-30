@@ -33,7 +33,7 @@ function addedLines(rel, ctx, tree) {
 /**
  * @param {string} file
  * @param {CoreContext} ctx
- * @returns {import("./guard-entry.js").Decision}
+ * @returns {import("./guard-entry.js").Decision | null}
  */
 function decide(file, ctx) {
 	const written = ctx.input.content ?? ctx.input.new_string;

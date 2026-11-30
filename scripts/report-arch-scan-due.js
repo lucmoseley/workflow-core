@@ -215,10 +215,10 @@ function parseNumstatCount(m, n) {
 /**
  * @param {Start} start
  * @param {string} head
- * @param {string[] | undefined} exclude
+ * @param {string[]} exclude
  * @returns {Array<Map<string, number>>}
  */
-function readWindowCommits(start, head, exclude = []) {
+function readWindowCommits(start, head, exclude) {
 	const range =
 		"sha" in start
 			? [`${start.sha}..${head}`]
@@ -313,12 +313,21 @@ function partnersOf(commits, hot) {
 	);
 }
 
+/** @typedef {{ config: { threshold: number | undefined, exclude: string[] }, file: string }} ArchScanConfig */
+
+/** @returns {ArchScanConfig} */
 function readArchScanConfig() {
 	const c = readConfig();
 	const file = path.relative(hostRoot(), c.file);
 	const fault = archScanFault(c);
 	if (fault) throw new Error(`${file}: ${fault}`);
-	return { config: c.archScan ?? {}, file };
+	return {
+		config: {
+			threshold: c.archScan?.threshold,
+			exclude: c.archScan?.exclude ?? [],
+		},
+		file,
+	};
 }
 
 /** @param {Source} source @param {string} file */
@@ -335,7 +344,7 @@ const buildSourceLine = (source, file) => {
  */
 
 /**
- * @param {{ config: { threshold?: number, exclude?: string[] }, file: string }} archScan
+ * @param {ArchScanConfig} archScan
  * @param {Array<Record<string, unknown>>} rows
  * @param {Start} start
  * @returns {Reading}

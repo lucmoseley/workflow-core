@@ -3,6 +3,7 @@ const path = require("node:path");
 const { run, installFailure } = require("./materialise-plugin.js");
 const { requiredGroup } = require("./regex-group.js");
 const { caught } = require("./caught.js");
+const { asObject } = require("./json-shape.js");
 const { SELF_PLUGIN_ID } = require("./core-hooks.js");
 
 const ALWAYS_ON_RE =
@@ -84,22 +85,25 @@ function readCostTable(tablePath, pluginId, out) {
 	if (!fs.existsSync(tablePath))
 		return { text: null, table: { about: ABOUT, plugins: {} }, indent: "\t" };
 	const text = fs.readFileSync(tablePath, "utf8");
-	let parsed;
+	/** @type {unknown} */
+	let raw;
 	try {
-		parsed = JSON.parse(text);
+		raw = JSON.parse(text);
 	} catch (err) {
 		out(
 			`skipped the ${pluginId} row: ${COST_TABLE} does not parse (${parseErrMessage(err)})`,
 		);
 		return null;
 	}
-	if (!parsed?.plugins || typeof parsed.plugins !== "object") {
+	const parsed = asObject(raw);
+	const plugins = asObject(parsed?.plugins);
+	if (parsed === null || plugins === null) {
 		out(`skipped the ${pluginId} row: ${COST_TABLE} has no \`plugins\` object`);
 		return null;
 	}
-	if (pluginId in parsed.plugins) return null;
+	if (pluginId in plugins) return null;
 	const indent = /^\{\r?\n([ \t]+)"/.exec(text)?.[1] ?? "\t";
-	return { text, table: parsed, indent };
+	return { text, table: { ...parsed, plugins }, indent };
 }
 
 /**
@@ -116,6 +120,7 @@ function seedCoreCost({
 }) {
 	const settingsPath = path.join(root, SETTINGS);
 	if (!fs.existsSync(settingsPath)) return;
+	/** @type {unknown} */
 	let settings;
 	try {
 		settings = JSON.parse(fs.readFileSync(settingsPath, "utf8"));
@@ -125,7 +130,7 @@ function seedCoreCost({
 		);
 		return;
 	}
-	if (settings?.enabledPlugins?.[pluginId] !== true) return;
+	if (asObject(asObject(settings)?.enabledPlugins)?.[pluginId] !== true) return;
 
 	const tablePath = path.join(root, COST_TABLE);
 	const existing = readCostTable(tablePath, pluginId, out);

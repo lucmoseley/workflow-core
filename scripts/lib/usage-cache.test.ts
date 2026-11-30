@@ -26,6 +26,11 @@ describe("readUsageCache (#377 ruling 3)", () => {
 		expect(readUsageCache(dir)).toEqual({ state: "unreadable" });
 	});
 
+	it("reads unreadable where cachedUsageUtilization is a list, not an object", () => {
+		write(JSON.stringify({ cachedUsageUtilization: [] }));
+		expect(readUsageCache(dir)).toEqual({ state: "unreadable" });
+	});
+
 	it("returns every limits[] entry normalised, mistyped fields as null", () => {
 		write(
 			JSON.stringify({

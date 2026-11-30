@@ -1714,7 +1714,7 @@ describe("a stop landing mid-tick (#2126, #2286)", () => {
 		onLaunch = (_n: number, _stop: () => void, _pause: () => void): unknown =>
 			undefined,
 		onReview = (_stop: () => void): unknown => undefined,
-	} = {}) {
+	}) {
 		let stopWritten = stopFirst;
 		const stop = () => {
 			stopWritten = true;
@@ -2253,7 +2253,7 @@ describe("the loop's resumes after a transient API stop (#2705)", () => {
 		sub,
 		since: NOW - 2 * MIN,
 	});
-	const resuming = (over = {}): Launch =>
+	const resuming = (over: Record<string, unknown>): Launch =>
 		buildRecord({
 			jobId: "p",
 			parked: true,

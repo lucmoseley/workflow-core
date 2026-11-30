@@ -88,11 +88,7 @@ interface Iss {
 	labels: string[];
 	parent: number | null;
 }
-const buildIssue = (
-	number: number,
-	labels: string[],
-	over: Partial<Iss> = {},
-) => ({
+const buildIssue = (number: number, labels: string[], over: Partial<Iss>) => ({
 	number,
 	title: `issue ${number}`,
 	state: "open",

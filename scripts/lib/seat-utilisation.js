@@ -163,9 +163,9 @@ function readSeats(now = Date.now(), dirs = configDirs()) {
 
 /**
  * @param {Seat[]} seats
- * @param {number} [now]
+ * @param {number} now
  */
-function verdict(seats, now = Date.now()) {
+function verdict(seats, now) {
 	const unread = seats.filter((s) => s.unread || s.effective === null);
 	const read = seats.filter((s) => !s.unread && s.effective !== null);
 	const resets = read

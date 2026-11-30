@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { isTerminalAgent, listedAgents } = require("./agent-liveness");
 const { caught, ignoreFailure } = require("./caught.js");
+const { asObject } = require("./json-shape.js");
 const { readOwnJob } = require("./claude-stop.js");
 const { readTail } = require("./file-read.js");
 const { readJobRecord, shortJobId } = require("./job-paths.js");
@@ -572,7 +573,7 @@ function readSessionsMatching(id, dirs, listing) {
 		held.add(c.issue);
 	}
 	for (const d of dirs) {
-		const s = readJobRecord(d, shortJobId(id))?.sessionId;
+		const s = asObject(readJobRecord(d, shortJobId(id)))?.sessionId;
 		if (typeof s === "string" && idMatches(s, id)) full.add(s);
 		if (id.length !== 8 && readTranscriptOf(d, id)) full.add(id);
 	}

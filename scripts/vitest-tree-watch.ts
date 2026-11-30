@@ -40,7 +40,7 @@ function disarmAudit(recorded: Record<string, unknown> | null) {
 	auditDir = null;
 }
 
-export function setup(project?: { config?: { root?: string } }) {
+export function setup(project: { config?: { root?: string } }) {
 	const root = project?.config?.root;
 	if (typeof root === "string" && root) treeRoot = root;
 	watch = watchRun(treeRoot);

@@ -1,5 +1,6 @@
 const { spawnSync } = require("node:child_process");
 const { caught } = require("./caught.js");
+const { asObject } = require("./json-shape.js");
 
 // measured 0.05 s for a 15-hour boot's 542 kernel lines, #5304
 const READ_TIMEOUT_MS = 5000;
@@ -53,6 +54,7 @@ function readBoots() {
 		"json",
 	]);
 	if (why !== null) return fail(why);
+	/** @type {unknown} */
 	let listed;
 	try {
 		listed = JSON.parse(stdout);
@@ -62,13 +64,14 @@ function readBoots() {
 	if (!Array.isArray(listed)) return fail("not a JSON array");
 	/** @type {Boot[]} */
 	const boots = [];
-	for (const b of listed) {
+	for (const entry of listed) {
+		const b = asObject(entry);
 		if (
 			typeof b?.boot_id !== "string" ||
 			typeof b.first_entry !== "number" ||
 			typeof b.last_entry !== "number"
 		)
-			return fail(`an entry not a boot: ${JSON.stringify(b)}`);
+			return fail(`an entry not a boot: ${JSON.stringify(entry)}`);
 		boots.push({
 			id: b.boot_id,
 			from: toSecond(b.first_entry / 1000),

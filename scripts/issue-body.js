@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 const fs = require("node:fs");
+const { asObject } = require("./lib/json-shape.js");
 const { writeFd } = require("./lib/write-fd.js");
 const os = require("node:os");
 const path = require("node:path");
@@ -261,6 +262,7 @@ function fetchBody(issue, repo) {
 		"--json",
 		"body",
 	]);
+	/** @type {unknown} */
 	let parsed;
 	try {
 		parsed = JSON.parse(out);
@@ -270,9 +272,10 @@ function fetchBody(issue, repo) {
 			{ cause: e },
 		);
 	}
-	if (typeof parsed.body !== "string")
+	const body = asObject(parsed)?.body;
+	if (typeof body !== "string")
 		throw new Error(`issue ${issue} returned no body field`);
-	return parsed.body.replace(/\r\n/g, "\n");
+	return body.replace(/\r\n/g, "\n");
 }
 
 /**
@@ -398,13 +401,17 @@ function tryCreateLock(file) {
  * @returns {LockHolder | null}
  */
 function readLockHolder(file) {
-	let held;
+	/** @type {unknown} */
+	let raw;
 	try {
-		held = JSON.parse(fs.readFileSync(file, "utf8"));
+		raw = JSON.parse(fs.readFileSync(file, "utf8"));
 	} catch {
 		return null;
 	}
-	return held && typeof held.pid === "number" ? held : null;
+	const held = asObject(raw);
+	return held && typeof held.pid === "number" && typeof held.at === "number"
+		? { pid: held.pid, at: held.at }
+		: null;
 }
 
 /**
@@ -457,8 +464,8 @@ function warnWritingUnlocked(file, why) {
 /** @param {string} file */
 function releaseLock(file) {
 	ignoreFailure(() => {
-		const held = JSON.parse(fs.readFileSync(file, "utf8"));
-		if (held.pid === process.pid) fs.rmSync(file, { force: true });
+		const held = asObject(JSON.parse(fs.readFileSync(file, "utf8")));
+		if (held?.pid === process.pid) fs.rmSync(file, { force: true });
 	});
 }
 

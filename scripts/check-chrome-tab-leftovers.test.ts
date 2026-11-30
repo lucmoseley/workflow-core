@@ -35,7 +35,7 @@ afterEach(() => {
 	fs.rmSync(dir, { recursive: true, force: true });
 });
 
-const run = (args: string[] = []) =>
+const run = (args: string[]) =>
 	runInProcessAsync(SCRIPT, ["--json", ...args], {
 		env: {
 			...process.env,
@@ -110,7 +110,7 @@ const child = (
 	return id;
 };
 
-const record = (sessionId: string, extra: object = {}, sub = "") => {
+const record = (sessionId: string, extra: object, sub = "") => {
 	fs.mkdirSync(path.join(store(), sub), { recursive: true });
 	fs.writeFileSync(
 		path.join(store(), sub, `${sessionId}.json`),

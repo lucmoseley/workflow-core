@@ -53,13 +53,10 @@ const parkLabel = (park) =>
 
 /**
  * @param {ParkInput} input
- * @param {BudgetRule} [rule]
+ * @param {BudgetRule} rule
  * @returns {ParkReplay}
  */
-function replayPark(
-	{ park, repoRuns, suiteCommand, landings },
-	rule = BUDGET_RULE,
-) {
+function replayPark({ park, repoRuns, suiteCommand, landings }, rule) {
 	const parkedAt = Date.parse(park.at);
 	const launch = launchOf(park);
 	const { ids, launchedAt } = launch;

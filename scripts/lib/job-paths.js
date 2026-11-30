@@ -1,6 +1,7 @@
 const path = require("node:path");
 const { caught } = require("./caught.js");
 const { readText } = require("./file-read.js");
+const { asObject } = require("./json-shape.js");
 
 /**
  * @param {NodeJS.ProcessEnv} env
@@ -71,7 +72,7 @@ const isAbsentFault = (err) => ABSENT.has(caught(err).code ?? "");
 
 /**
  * @param {string} jobDir
- * @returns {{state: "absent"} | {state: "read", data: any}
+ * @returns {{state: "absent"} | {state: "read", data: unknown}
  *   | {state: "unreadable", error: unknown, message: string}}
  */
 function readJobRecordAt(jobDir) {
@@ -80,7 +81,9 @@ function readJobRecordAt(jobDir) {
 	if (r.state === "unreadable")
 		return isAbsentFault(r.error) ? { state: "absent" } : r;
 	try {
-		return { state: "read", data: JSON.parse(r.data) };
+		/** @type {unknown} */
+		const data = JSON.parse(r.data);
+		return { state: "read", data };
 	} catch {
 		return { state: "read", data: null };
 	}
@@ -88,7 +91,7 @@ function readJobRecordAt(jobDir) {
 
 /**
  * @param {string} jobDir
- * @returns {any}
+ * @returns {unknown}
  */
 function readJobRecordIn(jobDir) {
 	const r = readJobRecordAt(jobDir);
@@ -99,7 +102,7 @@ function readJobRecordIn(jobDir) {
 /**
  * @param {string} seat
  * @param {string} jobId
- * @returns {any}
+ * @returns {unknown}
  */
 const readJobRecord = (seat, jobId) => readJobRecordIn(jobDirPath(seat, jobId));
 
@@ -109,7 +112,7 @@ const readJobRecord = (seat, jobId) => readJobRecordIn(jobDirPath(seat, jobId));
  * @returns {string|null}
  */
 function readJobCwd(seat, jobId) {
-	const cwd = readJobRecord(seat, jobId)?.cwd;
+	const cwd = asObject(readJobRecord(seat, jobId))?.cwd;
 	return typeof cwd === "string" ? cwd : null;
 }
 

@@ -7,6 +7,7 @@ import { UNOPENED, writeCdb } from "./cdb-fake";
 import { writePowershell } from "./powershell-fake";
 import {
 	itNamesItsRecorder,
+	type Recording,
 	readRecording,
 	type ToolAnswer,
 } from "./windows-tool-recording";
@@ -41,9 +42,9 @@ interface Answer extends ToolAnswer {
 }
 type Key = "identity" | "layout" | "read" | "unread" | "unopened";
 
-const recorded = readRecording<Record<Key, Answer>>(
+const recorded = readRecording(
 	path.join(__dirname, "..", "fixtures", "cdb.json"),
-);
+) as Recording<Record<Key, Answer>>;
 
 // guess, #5813: any short length shows a whole or a short write
 const ASKED = 0x30;

@@ -40,10 +40,10 @@ function ledgerPath(root) {
 
 /**
  * @param {{ kind: PartKind, files: number }} run
- * @param {{ root?: string, file?: string, now?: number, ttlMs?: number }} [options]
+ * @param {{ root?: string, file?: string, now?: number, ttlMs?: number }} options
  * @returns {{ peak: import("./part-suite-peak.js").PartPeak | null } | { why: string }}
  */
-function readPartSuitePeak(run, options = {}) {
+function readPartSuitePeak(run, options) {
 	const now = options.now ?? Date.now();
 	let file;
 	try {

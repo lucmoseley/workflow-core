@@ -67,7 +67,7 @@ esac
 	return stubGhScript(dir, script, { failing });
 };
 
-const run = (args: string[] = [], stub?: StubGh) => {
+const run = (args: string[], stub: StubGh) => {
 	const r = runInProcess(SCRIPT, [...args, roadmap], {
 		env: { ...process.env, ...stub?.env },
 	});

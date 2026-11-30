@@ -28,6 +28,7 @@ const {
 const { requiredGroup } = require("./regex-group.js");
 const { CHILD_MAX_BUFFER } = require("./child-buffer.js");
 const { docPath } = require("./script-path.js");
+const { asObject } = require("./json-shape.js");
 const {
 	DRAW_MARGIN_MB,
 	EARLYOOM_FLOOR_MB,
@@ -179,7 +180,7 @@ function readSessionDraw(root) {
 /**
  * @param {"sessionMeanMb" | "sessionSigmaMb" | "sessionSkew"} key
  * @param {number} fallback
- * @param {string} [root]
+ * @param {string | undefined} root
  * @returns {{ value: number, declared: boolean, problem?: string }}
  */
 function readDeclared(key, fallback, root) {
@@ -485,15 +486,17 @@ function reclaimableMb() {
 			[REAP_SCRIPT(), "--dry-run", "--json"],
 			{ encoding: "utf8", maxBuffer: CHILD_MAX_BUFFER },
 		);
-		const parsed = JSON.parse(out);
-		if (!Array.isArray(parsed.reaped))
+		const reaped = asObject(JSON.parse(out))?.reaped;
+		if (!Array.isArray(reaped))
 			return { ok: false, error: "the reap plan carried no reaped list" };
-		const mb = parsed.reaped.reduce(
-			(/** @type {number} */ n, /** @type {{ pss?: unknown }} */ r) =>
-				n + (typeof r.pss === "number" ? r.pss : 0),
+		const mb = reaped.reduce(
+			(/** @type {number} */ n, /** @type {unknown} */ r) => {
+				const pss = asObject(r)?.pss;
+				return n + (typeof pss === "number" ? pss : 0);
+			},
 			0,
 		);
-		return { ok: true, mb, count: parsed.reaped.length };
+		return { ok: true, mb, count: reaped.length };
 	} catch (e) {
 		return { ok: false, error: parseErrLine(e) };
 	}
@@ -845,13 +848,10 @@ const TREE_PEAK_SAMPLE_MS = 2000;
 
 /**
  * @param {number | undefined} pid
- * @param {{ treePss?: (pid: number) => number, ms?: number }} [options]
+ * @param {{ treePss: (pid: number) => number, ms?: number }} options
  * @returns {{ stop: () => { peakKb: number, samples: number } }}
  */
-function sampleTreePeak(
-	pid,
-	{ treePss = readTreePssKb, ms = TREE_PEAK_SAMPLE_MS } = {},
-) {
+function sampleTreePeak(pid, { treePss, ms = TREE_PEAK_SAMPLE_MS }) {
 	let peakKb = 0;
 	let samples = 0;
 	if (pid === undefined) return { stop: () => ({ peakKb, samples }) };
@@ -1254,9 +1254,9 @@ function lenientNotes(reserved, credited, heldBack) {
 /**
  * @param {MbResult} mem
  * @param {LenientProcs} procs
- * @param {import("./admission-figures.js").AdmissionReadings} [readings]
+ * @param {import("./admission-figures.js").AdmissionReadings} readings
  */
-function admissionFrom(mem, procs, readings = {}) {
+function admissionFrom(mem, procs, readings) {
 	const f = admissionFigures(mem, procs, readings);
 	const { load, cpu, held } = f;
 	const { reservedNote, creditedNote } = lenientNotes(

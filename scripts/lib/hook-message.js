@@ -6,6 +6,7 @@ const sessionId = require("./session-id");
 const { transcriptPath: seatTranscriptPath } = require("./project-slug.js");
 const { configDir } = require("./config-dir.js");
 const { parseJsonl } = require("./jsonl.js");
+const { asObject } = require("./json-shape.js");
 
 /**
  * @typedef {{
@@ -79,6 +80,24 @@ function transcriptPath(input, sid) {
 	return conventionalTranscript(sid);
 }
 
+/**
+ * @param {unknown} v
+ * @returns {v is HookPayload}
+ */
+function isHookPayload(v) {
+	const o = asObject(v);
+	return (
+		o !== null &&
+		[
+			o.session_id,
+			o.last_assistant_message,
+			o.prompt,
+			o.source,
+			o.transcript_path,
+		].every((f) => f === undefined || typeof f === "string")
+	);
+}
+
 /** @returns {HookPayload|null} */
 function readPayload() {
 	let raw;
@@ -88,7 +107,9 @@ function readPayload() {
 		return null;
 	}
 	try {
-		return JSON.parse(raw);
+		/** @type {unknown} */
+		const payload = JSON.parse(raw);
+		return isHookPayload(payload) ? payload : null;
 	} catch {
 		return null;
 	}

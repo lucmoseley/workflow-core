@@ -29,7 +29,7 @@ exit $s`;
  */
 
 /**
- * @param {string} [root]
+ * @param {string} root
  * @returns {string|null}
  */
 function tscPeakLogPath(root) {

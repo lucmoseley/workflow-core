@@ -1,6 +1,8 @@
 /** @typedef {import("./arbiter-store").ListedLock} Lock */
 /** @typedef {Exclude<Lock, { unreadable: true }>} LiveLock */
 
+const { asObject } = require("./json-shape.js");
+
 const WARN_MAX_BYTES = 4000;
 
 // 60 B measured, #5529
@@ -52,6 +54,10 @@ const emptyLedger = () => ({ bytes: 0, pairs: [], pointedAt: null });
 /** @param {unknown} v @returns {v is string} */
 const isString = (v) => typeof v === "string";
 
+/** @param {unknown} v @returns {v is number} */
+const isPositiveFinite = (v) =>
+	typeof v === "number" && Number.isFinite(v) && v > 0;
+
 /**
  * @param {string | null} text
  * @returns {Ledger}
@@ -59,13 +65,14 @@ const isString = (v) => typeof v === "string";
 function readLedger(text) {
 	if (!text) return emptyLedger();
 	try {
-		const d = JSON.parse(text);
-		if (!d || typeof d !== "object") return emptyLedger();
+		const d = asObject(JSON.parse(text));
+		if (d === null) return emptyLedger();
+		const bytes = d.bytes;
+		const pointedAt = d.pointedAt;
 		return {
-			bytes: Number.isFinite(d.bytes) && d.bytes > 0 ? d.bytes : 0,
+			bytes: isPositiveFinite(bytes) ? bytes : 0,
 			pairs: Array.isArray(d.pairs) ? d.pairs.filter(isString) : [],
-			pointedAt:
-				Number.isFinite(d.pointedAt) && d.pointedAt > 0 ? d.pointedAt : null,
+			pointedAt: isPositiveFinite(pointedAt) ? pointedAt : null,
 		};
 	} catch {
 		return emptyLedger();

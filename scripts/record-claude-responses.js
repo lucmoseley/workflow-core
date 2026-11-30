@@ -2,6 +2,7 @@
 
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
+const { asObject } = require("./lib/json-shape.js");
 const path = require("node:path");
 const { parseResumed } = require("./lib/bg-resume.js");
 const { caught } = require("./lib/caught.js");
@@ -58,6 +59,8 @@ function claude(args, timeout) {
 }
 
 /** @typedef {{sessionId: string, state: string} & Record<string, unknown>} Row */
+/** @typedef {import("./lib/session-bar-carry.js").Limit} Limit */
+/** @typedef {import("./lib/session-bar-carry.js").Recording} Recording */
 
 const SYNTHETIC = {
 	id: "5e55101d",
@@ -72,6 +75,17 @@ const SYNTHETIC = {
 	namedId: "5e55a3ed",
 	positionalId: "5e55b05e",
 };
+
+/**
+ * @param {unknown} v
+ * @returns {v is Row}
+ */
+function isRow(v) {
+	const o = asObject(v);
+	return (
+		o !== null && typeof o.sessionId === "string" && typeof o.state === "string"
+	);
+}
 
 /** @param {Row} row */
 const shapeOf = (row) =>
@@ -89,9 +103,12 @@ function listRowKeepingShape(id, kept) {
 	const agents = claude(["agents", "--json"]);
 	if (agents.status !== 0)
 		throw new Error(`claude agents failed: ${agents.stderr}`);
-	const row = JSON.parse(agents.stdout).find(
-		(/** @type {{id: string}} */ a) => a.id === id,
-	);
+	/** @type {unknown} */
+	const listed = JSON.parse(agents.stdout);
+	if (!Array.isArray(listed))
+		throw new Error("claude agents --json printed no list");
+	const found = listed.find((a) => asObject(a)?.id === id);
+	const row = isRow(found) ? found : undefined;
 	if (row?.id === kept) {
 		shapes.set(shapeOf(row), row);
 	}
@@ -196,7 +213,11 @@ async function resumeRemoved(sessionId, original) {
  * @param {string} fails
  */
 const untilRecord = (id, done, fails) =>
-	pollUntil(() => readJobRecord(configDir(), id), done, `job ${id} ${fails}`);
+	pollUntil(
+		() => asObject(readJobRecord(configDir(), id)),
+		done,
+		`job ${id} ${fails}`,
+	);
 
 /**
  * @param {string} prompt
@@ -279,8 +300,13 @@ function stopAll(ids) {
 function lostShapes(rows) {
 	const now = new Set(rows.map(shapeOf));
 	try {
+		/** @type {unknown} */
 		const before = JSON.parse(fs.readFileSync(AGENTS_STOP_FIXTURE, "utf8"));
-		return [...new Set(before.rows.map(shapeOf))].filter((s) => !now.has(s));
+		const recorded = asObject(before)?.rows;
+		if (!Array.isArray(recorded)) throw new Error("it holds no rows");
+		return [...new Set(recorded.filter(isRow).map(shapeOf))].filter(
+			(s) => !now.has(s),
+		);
 	} catch (e) {
 		const c = caught(e);
 		if (c.code !== "ENOENT")
@@ -300,14 +326,49 @@ const SYNTHETIC_USAGE = {
 	fetchedAtMs: 1_700_000_000_000,
 };
 
-/** @param {string} seat */
+/**
+ * @param {unknown} v
+ * @returns {v is Limit}
+ */
+const isLimit = (v) => typeof asObject(v)?.kind === "string";
+
+/**
+ * @param {unknown} v
+ * @returns {v is Recording}
+ */
+function isRecording(v) {
+	const r = asObject(v);
+	const limits = asObject(asObject(r?.cache)?.utilization)?.limits;
+	const bar = asObject(r?.sessionBar);
+	return (
+		r !== null &&
+		typeof r.harness === "string" &&
+		Array.isArray(r.printed) &&
+		r.printed.every((l) => typeof l === "string") &&
+		Array.isArray(limits) &&
+		limits.every(isLimit) &&
+		(r.sessionBar === undefined ||
+			(bar !== null &&
+				typeof bar.harness === "string" &&
+				typeof bar.printed === "string" &&
+				isLimit(bar.limit)))
+	);
+}
+
+/**
+ * @param {string} seat
+ * @returns {Record<string, unknown> & {fetchedAtMs: number}}
+ */
 function readUsageCacheOf(seat) {
-	const cache = JSON.parse(
+	/** @type {unknown} */
+	const claudeJson = JSON.parse(
 		fs.readFileSync(path.join(seat, ".claude.json"), "utf8"),
-	).cachedUsageUtilization;
-	if (typeof cache?.fetchedAtMs !== "number")
+	);
+	const cache = asObject(asObject(claudeJson)?.cachedUsageUtilization);
+	const fetchedAtMs = cache?.fetchedAtMs;
+	if (!cache || typeof fetchedAtMs !== "number")
 		throw new Error(`${seat}/.claude.json holds no stamped usage cache`);
-	return cache;
+	return { ...cache, fetchedAtMs };
 }
 
 async function recordUsage() {
@@ -338,19 +399,33 @@ async function recordUsage() {
 			...cache,
 			...SYNTHETIC_USAGE,
 			utilization: {
-				limits: cache.utilization.limits.filter(
-					(/** @type {{kind: string}} */ l) => USAGE_KINDS.includes(l.kind),
+				limits: limitsOf(cache.utilization).filter((l) =>
+					USAGE_KINDS.includes(l.kind),
 				),
 			},
 		},
 	};
 }
 
+/**
+ * @param {unknown} utilization
+ * @returns {Limit[]}
+ */
+function limitsOf(utilization) {
+	const limits = asObject(utilization)?.limits;
+	return Array.isArray(limits) ? limits.filter(isLimit) : [];
+}
+
+/** @returns {Recording | null} */
 function previousRecording() {
 	const read = readText(USAGE_FIXTURE);
 	if (read.state === "absent") return null;
 	if (read.state === "unreadable") throw read.error;
-	return JSON.parse(read.data);
+	/** @type {unknown} */
+	const recorded = JSON.parse(read.data);
+	if (!isRecording(recorded))
+		throw new Error(`${USAGE_FIXTURE} holds no usage recording`);
+	return recorded;
 }
 
 /**
@@ -551,7 +626,7 @@ async function main() {
 	writeFixture(USAGE_FIXTURE, usage);
 }
 
-main().catch((e) => {
+main().catch((/** @type {unknown} */ e) => {
 	writeFd(2, `${caught(e).message}\n`);
 	process.exit(1);
 });

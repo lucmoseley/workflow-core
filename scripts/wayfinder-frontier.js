@@ -6,6 +6,11 @@ const { scriptPath } = require("./lib/script-path.js");
 const { flagValue, parseOrExit } = require("./lib/cli-args.js");
 const { parseIssueNumber } = require("./lib/issue-number.js");
 const { parseErrLine, ghGetRetrying } = require("./lib/gh");
+const {
+	numberedObjectsIn,
+	objectsIn,
+	stringMembers,
+} = require("./lib/json-shape.js");
 const { blockedByMany } = require("./lib/blocked-by-batch");
 const { resolveGate } = require("./lib/issue-gate");
 const store = require("./lib/arbiter-store");
@@ -89,19 +94,13 @@ async function openChildren(map) {
 		return { error: `could not read the children of #${map} (${r.error})` };
 	return {
 		total: r.out.length,
-		children: r.out
-			.filter(
-				/** @param {{ state: string, pull_request?: unknown }} i */
-				(i) => i.state === "open" && !i.pull_request,
-			)
-			.map(
-				/** @param {{ number: number, body?: string | null, labels?: {name: string}[] }} i */
-				(i) => ({
-					number: i.number,
-					body: i.body ?? "",
-					labels: (i.labels ?? []).map((l) => l.name),
-				}),
-			),
+		children: numberedObjectsIn(r.out)
+			.filter((i) => i.state === "open" && !i.pull_request)
+			.map((i) => ({
+				number: i.number,
+				body: typeof i.body === "string" ? i.body : "",
+				labels: stringMembers(objectsIn(i.labels).map((l) => l.name)),
+			})),
 	};
 }
 

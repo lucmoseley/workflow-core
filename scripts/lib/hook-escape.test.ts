@@ -7,10 +7,12 @@ import { fakeTreeClassifier } from "./git-tree-fake.js";
 import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
 import { fakeKitContext } from "./kit-context-fake";
 
-type Decision = { deny: string } | null;
+interface Decision {
+	deny: string;
+}
 
 const { decide } = require("./hook-escape.js") as {
-	decide: (command: string, ctx: object) => Decision;
+	decide: (command: string, ctx: object) => Decision | null;
 };
 const { readRuleText } = require("./rule-text.js") as {
 	readRuleText: (id: string) => string;

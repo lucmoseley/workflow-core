@@ -3,6 +3,7 @@
 const path = require("node:path");
 const { binaryOf, readWindowsOf } = require("./lib/binary-read.js");
 const { caught } = require("./lib/caught.js");
+const { asObject } = require("./lib/json-shape.js");
 const { readText } = require("./lib/file-read.js");
 const { runCheck } = require("./lib/check");
 const { claudeBin } = require("./lib/claude-bin.js");
@@ -32,7 +33,7 @@ function readEnv(file) {
 	if (read.state === "unreadable")
 		return { bad: `${file} could not be read: ${read.message}` };
 	try {
-		return { env: JSON.parse(read.data).env ?? {} };
+		return { env: asObject(asObject(JSON.parse(read.data))?.env) ?? {} };
 	} catch (e) {
 		return { bad: `${file} does not parse: ${caught(e).message}` };
 	}

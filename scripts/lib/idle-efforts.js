@@ -11,6 +11,12 @@ const { refKey } = require("./issue-ref.js");
 const { isGateHolding } = require("./issue-gate.js");
 const { scriptPath } = require("./script-path.js");
 const { URGENT_LABEL } = require("./urgent-label.js");
+const {
+	asObject,
+	numberedObjectsIn,
+	objectsIn,
+	stringMembers,
+} = require("./json-shape.js");
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 // guess, #3588
@@ -19,8 +25,6 @@ const IDLE_MS = IDLE_DAYS * DAY_MS;
 const HUMAN_LABEL = takesLabel("human");
 const QUERY =
 	"query($owner: String!, $name: String!, $endCursor: String) { repository(owner: $owner, name: $name) { issues(states: OPEN, first: 50, after: $endCursor) { pageInfo { hasNextPage endCursor } nodes { number title createdAt body labels(first: 100) { nodes { name } } blockedBy(first: 25) { totalCount nodes { state } } subIssues(first: 100) { nodes { number state repository { nameWithOwner } } } } } } }";
-
-/** @typedef {any} GhJson */
 
 /** @typedef {{repo: string, number: number}} Ref */
 
@@ -218,37 +222,57 @@ function buildReadings({ rootsOf, trackers, loop, now }) {
 	};
 }
 
-/** @param {GhJson} conn */
-const isBlocked = (conn) =>
-	(conn?.totalCount ?? 0) > (conn?.nodes ?? []).length ||
-	(conn?.nodes ?? []).some((/** @type {GhJson} */ b) => b?.state === "OPEN");
+/** @param {unknown} raw */
+const isBlocked = (raw) => {
+	const conn = asObject(raw);
+	const nodes = Array.isArray(conn?.nodes) ? conn.nodes : [];
+	const total = conn?.totalCount;
+	return (
+		(typeof total === "number" ? total : 0) > nodes.length ||
+		nodes.some((b) => asObject(b)?.state === "OPEN")
+	);
+};
 
 /**
- * @param {GhJson[]} pages
+ * @param {unknown} raw
+ * @param {number} now
+ * @returns {IssueReading}
+ */
+function parseIssueNode(raw, now) {
+	const i = asObject(raw);
+	if (!i || typeof i.number !== "number")
+		throw new Error("gh's GraphQL answer named an issue with no number");
+	const { title, createdAt, body } = i;
+	return {
+		number: i.number,
+		title: typeof title === "string" ? title : "",
+		createdAt:
+			typeof createdAt === "string" ? Date.parse(createdAt) : Number.NaN,
+		labels: stringMembers(
+			objectsIn(asObject(i.labels)?.nodes).map((l) => l.name),
+		),
+		blocked: isBlocked(i.blockedBy),
+		gated: isGateHolding(typeof body === "string" ? body : "", now),
+		children: numberedObjectsIn(asObject(i.subIssues)?.nodes).map((k) => {
+			const repo = asObject(k.repository)?.nameWithOwner;
+			return { repo: typeof repo === "string" ? repo : "", number: k.number };
+		}),
+	};
+}
+
+/**
+ * @param {unknown[]} pages
  * @param {number} now
  * @returns {IssueReading[]}
  */
 function parseIssueNodes(pages, now) {
 	return pages.flatMap((p) => {
-		const issues = p?.data?.repository?.issues?.nodes;
+		const issues = asObject(
+			asObject(asObject(asObject(p)?.data)?.repository)?.issues,
+		)?.nodes;
 		if (!Array.isArray(issues))
 			throw new Error("gh's GraphQL answer named no issues");
-		return issues.map((/** @type {GhJson} */ i) => {
-			return {
-				number: i.number,
-				title: i.title ?? "",
-				createdAt: Date.parse(i.createdAt),
-				labels: (i.labels?.nodes ?? []).map(
-					(/** @type {GhJson} */ l) => l.name,
-				),
-				blocked: isBlocked(i.blockedBy),
-				gated: isGateHolding(i.body ?? "", now),
-				children: (i.subIssues?.nodes ?? []).map((/** @type {GhJson} */ k) => ({
-					repo: k.repository?.nameWithOwner ?? "",
-					number: k.number,
-				})),
-			};
-		});
+		return issues.map((i) => parseIssueNode(i, now));
 	});
 }
 
@@ -525,7 +549,9 @@ const buildDamagedKey = (damage) => `damaged ${damage}`;
  */
 function seenOn(stamp, day) {
 	try {
-		const { day: at, seen } = JSON.parse(stamp ?? "null") ?? {};
+		const parsed = asObject(JSON.parse(stamp ?? "null"));
+		const at = parsed?.day;
+		const seen = parsed?.seen;
 		return new Set(
 			at === day && Array.isArray(seen)
 				? seen.filter((k) => typeof k === "string")

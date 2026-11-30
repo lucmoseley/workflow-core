@@ -30,7 +30,7 @@ beforeEach(() => {
 
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-function run(script: string, input: string, env: NodeJS.ProcessEnv = {}) {
+function run(script: string, input: string, env: NodeJS.ProcessEnv) {
 	return spawnSync(script, [], {
 		cwd: repo,
 		encoding: "utf8",

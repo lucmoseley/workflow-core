@@ -84,7 +84,7 @@ interface Run {
 	displayTitle?: string;
 }
 
-function buildCiRun(over: Partial<Run> = {}): Run {
+function buildCiRun(over: Partial<Run>): Run {
 	return {
 		databaseId: 100,
 		headSha: OTHER,
@@ -139,7 +139,7 @@ const setWorkflows = (rows: { name: string; state: string; path: string }[]) =>
 
 const check = (args: string[], env: Record<string, string> = {}) =>
 	bare([...args, "--write"], env);
-const bare = (args: string[], env: Record<string, string> = {}) =>
+const bare = (args: string[], env: Record<string, string>) =>
 	runInProcess(SCRIPT, args, {
 		env: { ...process.env, WFC_REPO_DIR: RANGE_REPO, ...env },
 		cwd: sb.repo,
@@ -765,7 +765,7 @@ describe("a red run says whether an open issue already covers it (#532)", () => 
 		const loadFailure =
 			"BROKEN: red-suite exited 2: Error: Cannot find module './lib/gone'";
 
-		const setReading = (collectedAt: string, outcome?: string) =>
+		const setReading = (collectedAt: string, outcome: string) =>
 			fs.writeFileSync(
 				reading,
 				JSON.stringify({

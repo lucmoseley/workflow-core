@@ -84,12 +84,12 @@ function isForeignWholeRunning({
  * @param {{ pid?: number }} child
  * @param {WholeProbe & {
  * priority?: Pick<typeof os, "getPriority" | "setPriority">,
- * err?: { write: (s: string) => unknown } }} [options]
+ * err?: { write: (s: string) => unknown } }} options
  * @returns {boolean}
  */
 function yieldToWhole(
 	child,
-	{ priority = os, err = process.stderr, ...probe } = {},
+	{ priority = os, err = process.stderr, ...probe },
 ) {
 	if (!child.pid) return false;
 	try {

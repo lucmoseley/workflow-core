@@ -1,4 +1,5 @@
 const { orFallback } = require("./caught.js");
+const { stringMembers } = require("./json-shape.js");
 const { readStamp } = require("./delivery-stamp");
 
 const UNEXAMINED_STAMP = "unexamined:";
@@ -42,8 +43,11 @@ function readDeliveredKeys(stamp, onCorrupt) {
 	if (raw === null) return null;
 	const held = raw.startsWith(UNEXAMINED_STAMP) ? raw.indexOf("[") : 0;
 	if (held === -1) return null;
-	const keys = orFallback(() => JSON.parse(raw.slice(held)), undefined);
-	if (Array.isArray(keys)) return new Set(keys);
+	const keys = orFallback(
+		/** @returns {unknown} */ () => JSON.parse(raw.slice(held)),
+		undefined,
+	);
+	if (Array.isArray(keys)) return new Set(stringMembers(keys));
 	onCorrupt?.(stamp);
 	return null;
 }

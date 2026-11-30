@@ -2,6 +2,7 @@
 const { gitOutcome } = require("./lib/git.js");
 const { scriptPath } = require("./lib/script-path.js");
 const { ignoreFailure } = require("./lib/caught.js");
+const { asObject } = require("./lib/json-shape.js");
 const fs = require("node:fs");
 const path = require("node:path");
 const {
@@ -322,18 +323,20 @@ function readBaseline(ctx, file) {
 		return ctx.broken(
 			`no baseline at ${file}. Write one with --rebaseline, or point --baseline at it.`,
 		);
+	/** @type {unknown} */
 	let parsed;
 	try {
 		parsed = JSON.parse(text);
 	} catch (e) {
 		return ctx.broken(`${file} will not parse: ${errMessage(e)}`);
 	}
-	const missing = REQUIRED_SECTIONS.filter((k) => !parsed[k]);
+	const baseline = asObject(parsed) ?? {};
+	const missing = REQUIRED_SECTIONS.filter((k) => !baseline[k]);
 	if (missing.length > 0)
 		return ctx.broken(
 			`${file} is missing ${missing.join(", ")} — nothing to compare against.`,
 		);
-	return parsed;
+	return baseline;
 }
 
 /** @typedef {{ rev?: string, only?: Set<string> | null }} RebaselineScope */

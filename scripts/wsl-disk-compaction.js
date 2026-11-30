@@ -12,6 +12,7 @@ const { caught } = require("./lib/caught.js");
 const { now } = require("./lib/check.js");
 const { parseOrCode } = require("./lib/cli-args.js");
 const { ghJson, parseErrLine } = require("./lib/gh.js");
+const { asObject, objectsIn } = require("./lib/json-shape.js");
 const { originLabel } = require("./lib/issue-origin.js");
 const { setLaunchHold } = require("./lib/launch-hold.js");
 const { runCommand } = require("./lib/run-command.js");
@@ -42,7 +43,11 @@ const USAGE = `usage: node ${scriptPath("wsl-disk-compaction.js")} run [--now]`;
 
 const wslExe = () => process.env.WFC_WSL_EXE || WSL_EXE;
 
-/** @param {() => any} read */
+/**
+ * @template T
+ * @param {() => T} read
+ * @returns {T | {why: string}}
+ */
 function ghRead(read) {
 	try {
 		return read();
@@ -90,22 +95,45 @@ function fileTicket(title, body) {
 const sparsePorts = {
 	readInstalled: () => readInstalled(wslExe(), WSL_BUDGET_MS),
 	readIssue: (n) =>
-		ghRead(() =>
-			ghJson([
-				"api",
-				`repos/microsoft/WSL/issues/${n}`,
-				"--jq",
-				"{number, state, state_reason}",
-			]),
-		),
+		ghRead(() => {
+			const issue = asObject(
+				ghJson([
+					"api",
+					`repos/microsoft/WSL/issues/${n}`,
+					"--jq",
+					"{number, state, state_reason}",
+				]),
+			);
+			const { number, state, state_reason } = issue ?? {};
+			if (typeof number !== "number" || typeof state !== "string")
+				throw new Error(`microsoft/WSL#${n} read back with no number or state`);
+			return {
+				number,
+				state,
+				state_reason: typeof state_reason === "string" ? state_reason : null,
+			};
+		}),
 	readReleases: () =>
 		ghRead(() =>
-			ghJson([
-				"api",
-				`repos/microsoft/WSL/releases?per_page=${RELEASES_READ}`,
-				"--jq",
-				"[.[] | {tag_name, body, prerelease, draft}]",
-			]),
+			objectsIn(
+				ghJson([
+					"api",
+					`repos/microsoft/WSL/releases?per_page=${RELEASES_READ}`,
+					"--jq",
+					"[.[] | {tag_name, body, prerelease, draft}]",
+				]),
+			).flatMap(({ tag_name, body, prerelease, draft }) =>
+				typeof tag_name === "string"
+					? [
+							{
+								tag_name,
+								body: typeof body === "string" ? body : null,
+								prerelease: prerelease === true,
+								draft: draft === true,
+							},
+						]
+					: [],
+			),
 		),
 	findFiled: (title) =>
 		ghRead(

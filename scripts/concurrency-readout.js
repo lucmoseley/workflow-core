@@ -10,6 +10,7 @@ const {
 const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.js");
 const { childFailure, childVerdict } = require("./lib/child-failure.js");
 const { writeFd } = require("./lib/write-fd.js");
+const { asObject } = require("./lib/json-shape.js");
 
 // #3496 guess, over ten times one ~5 s run
 const ADMISSION_TIMEOUT_MS = 60_000;
@@ -32,11 +33,34 @@ const readLiveAdmission = () => {
 /** @returns {number | null} */
 function readLiveHeldRun() {
 	try {
-		const { heldRunMb } = JSON.parse(readLiveAdmission().stdout);
-		return Number.isFinite(heldRunMb) ? heldRunMb : null;
+		const heldRunMb = asObject(
+			JSON.parse(readLiveAdmission().stdout),
+		)?.heldRunMb;
+		return typeof heldRunMb === "number" && Number.isFinite(heldRunMb)
+			? heldRunMb
+			: null;
 	} catch {
 		return null;
 	}
+}
+
+/** @param {unknown} v */
+const isCountOrNull = (v) => v === null || typeof v === "number";
+
+/**
+ * @param {unknown} v
+ * @returns {v is import("./lib/concurrency.js").UnlistedRead}
+ */
+function isUnlistedRead(v) {
+	const u = asObject(v);
+	return (
+		u !== null &&
+		isCountOrNull(u.count) &&
+		isCountOrNull(u.mb) &&
+		(u.unknown === undefined ||
+			u.unknown === null ||
+			typeof u.unknown === "string")
+	);
 }
 
 /**
@@ -44,11 +68,13 @@ function readLiveHeldRun() {
  */
 function readLiveUnlisted() {
 	const r = readLiveAdmission();
+	/** @type {import("./lib/concurrency.js").UnlistedRead | null} */
 	let row = null;
 	try {
-		/** @type {Partial<Pick<import("./lib/admission.js").AdmissionJson, "memory">>} */
+		/** @type {unknown} */
 		const verdict = JSON.parse(r.stdout);
-		row = verdict.memory?.unlisted;
+		const unlisted = asObject(asObject(verdict)?.memory)?.unlisted;
+		row = isUnlistedRead(unlisted) ? unlisted : null;
 	} catch {
 		row = null;
 	}

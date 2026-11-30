@@ -57,6 +57,7 @@ function resolveExpectedMajor(warnings, root = hostRoot()) {
 		}
 		return fallback;
 	}
+	/** @type {unknown} */
 	let parsed;
 	try {
 		parsed = JSON.parse(raw);
@@ -672,7 +673,7 @@ const printOut = (line) => writeFd(1, `${line}\n`);
 const printErr = (line) => writeFd(2, `${line}\n`);
 
 /**
- * @param {string} [problem]
+ * @param {string} problem
  * @returns {never}
  */
 function usage(problem) {

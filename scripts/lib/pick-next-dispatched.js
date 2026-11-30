@@ -60,16 +60,9 @@ function dispatchLiveness(rec, listed, jobs) {
 	if (job.unreadable || !job.rec)
 		return { state: "unknown", why: `job record for ${rec.jobId} unreadable` };
 	const jobState = job.rec.state;
-	if (JOB_STATE_TERMINAL.has(jobState))
-		return {
-			state: "finished",
-			detail:
-				typeof job.rec.detail === "string" && job.rec.detail
-					? job.rec.detail
-					: jobState,
-		};
-	const sessionId =
-		typeof job.rec.sessionId === "string" ? job.rec.sessionId : null;
+	if (jobState !== undefined && JOB_STATE_TERMINAL.has(jobState))
+		return { state: "finished", detail: job.rec.detail || jobState };
+	const sessionId = job.rec.sessionId;
 	if (!sessionId)
 		return { state: "unknown", why: "the job record carries no session id" };
 	if (!listed.ids)

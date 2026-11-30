@@ -7,6 +7,7 @@ const { sleepSync } = require("./sleep-sync.js");
 const { caught, ignoreFailure } = require("./caught.js");
 const { budgetMs } = require("./hook-deadline.js");
 const { capMs } = require("./cap-ms.js");
+const { asObject } = require("./json-shape.js");
 
 /** @typedef {{raw: string, at: number}} Hit */
 
@@ -78,8 +79,8 @@ function readRefusal(key) {
 function freshRecord(key, minAt, maxAgeMs = ttlMs()) {
 	if (isDisabled()) return null;
 	try {
-		const rec = JSON.parse(fs.readFileSync(cachePath(key), "utf8"));
-		if (!rec || typeof rec !== "object") return null;
+		const rec = asObject(JSON.parse(fs.readFileSync(cachePath(key), "utf8")));
+		if (!rec) return null;
 		const at = Number(rec.at);
 		if (!Number.isFinite(at)) return null;
 		const age = Date.now() - at;

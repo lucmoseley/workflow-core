@@ -3,6 +3,7 @@
 const crypto = require("node:crypto");
 const { scriptPath } = require("./lib/script-path.js");
 const fs = require("node:fs");
+const { asObject } = require("./lib/json-shape.js");
 const { writeFd } = require("./lib/write-fd.js");
 const path = require("node:path");
 const { listedSessionIds, isListedLive } = require("./lib/agent-liveness");
@@ -106,7 +107,10 @@ function readSettingsAt(root, at) {
 		}).trim();
 	const committed = orFallback(() => {
 		const sha = git(["log", "-1", "--format=%H", `--before=${at}`, "--", rel]);
-		return sha ? JSON.parse(git(["show", `${sha}:${rel}`])) : undefined;
+		if (!sha) return;
+		/** @type {unknown} */
+		const settings = JSON.parse(git(["show", `${sha}:${rel}`]));
+		return settings;
 	}, undefined);
 	if (committed !== undefined) return committed;
 	return readJsonSafe(path.join(root, rel));
@@ -119,14 +123,11 @@ function readSettingsAt(root, at) {
  */
 function readPluginRelease(root, at) {
 	if (isCoreHost(root)) return { release: "self" };
-	const settings =
-		/** @type {import("./lib/plugin-state").AdopterSettings|null} */ (
-			readSettingsAt(root, at)
-		);
+	const settings = readSettingsAt(root, at);
 	const pin = findPin(settings, "workflow-core");
 	if (!pin.marketplace) return null;
-	if (settings?.enabledPlugins?.[`workflow-core@${pin.marketplace}`] !== true)
-		return null;
+	const enabled = asObject(asObject(settings)?.enabledPlugins);
+	if (enabled?.[`workflow-core@${pin.marketplace}`] !== true) return null;
 	return { release: pin.ref };
 }
 

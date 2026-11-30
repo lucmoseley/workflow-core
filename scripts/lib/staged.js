@@ -8,7 +8,7 @@ const { spawnGitSync } = require("./git.js");
 /**
  * @param {string} cmd
  * @param {string[]} args
- * @param {string} [input]
+ * @param {string} input
  */
 function spawn(cmd, args, input) {
 	return withoutLateEpipe(

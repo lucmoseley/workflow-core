@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 const fs = require("node:fs");
+const { asObject, objectsIn } = require("./lib/json-shape.js");
 const os = require("node:os");
 const path = require("node:path");
 const { caught } = require("./lib/caught.js");
@@ -60,7 +61,10 @@ function synthetic(value, swaps) {
 	return swaps.reduce((s, [from, to]) => s.replaceAll(from, to), value);
 }
 
-/** @param {string} file */
+/**
+ * @param {string} file
+ * @returns {unknown}
+ */
 const readJson = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
 
 /** @param {string} what @param {{status: number, stderr: string}} r */
@@ -89,8 +93,14 @@ function main() {
 			"marketplace add",
 			claude(at, ["plugin", "marketplace", "add", core, "--scope", "project"]),
 		);
-		const source = readJson(path.join(at.project, ".claude", "settings.json"))
-			.extraKnownMarketplaces[MARKETPLACE].source;
+		const settings = readJson(
+			path.join(at.project, ".claude", "settings.json"),
+		);
+		const source = asObject(
+			asObject(asObject(settings)?.extraKnownMarketplaces)?.[MARKETPLACE],
+		)?.source;
+		if (source === undefined)
+			throw new Error(`settings.json names no ${MARKETPLACE} source`);
 		const install = mustSucceed(
 			"install",
 			claude(at, ["plugin", "install", PLUGIN_ID, "-y", "--scope", "project"]),
@@ -98,7 +108,11 @@ function main() {
 		const registry = readJson(
 			path.join(at.config, "plugins", "installed_plugins.json"),
 		);
-		const row = registry.plugins[PLUGIN_ID].at(-1);
+		const installed = asObject(registry);
+		const row = objectsIn(asObject(installed?.plugins)?.[PLUGIN_ID]).at(-1);
+		const version = row?.version;
+		if (typeof version !== "string")
+			throw new Error(`installed_plugins.json records no ${PLUGIN_ID} version`);
 		const update = mustSucceed(
 			"update",
 			claude(at, ["plugin", "update", PLUGIN_ID, "--scope", "project", "-y"]),
@@ -126,7 +140,7 @@ function main() {
 			[at.project, SYNTHETIC.project],
 			[absent, SYNTHETIC.absent],
 			[core, SYNTHETIC.pluginRoot],
-			[row.version, SYNTHETIC.version],
+			[version, SYNTHETIC.version],
 		];
 		const recorded = {
 			recordedBy: RECORDED_BY,
@@ -144,7 +158,7 @@ function main() {
 			sideEffects: {
 				marketplaceSource: synthetic(source, swaps),
 				installedPlugins: {
-					version: registry.version,
+					version: installed?.version,
 					row: synthetic(row, swaps),
 				},
 			},

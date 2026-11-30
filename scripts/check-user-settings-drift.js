@@ -13,6 +13,7 @@ const {
 	USER_SETTINGS_SNAPSHOT_DEFAULT,
 } = require("./lib/workflow-core-config");
 const { caught } = require("./lib/caught.js");
+const { asObject } = require("./lib/json-shape.js");
 const { buildPlanSettings } = require("./lib/model-table.js");
 const { copyBlockPattern } = require("./lib/settings-copy");
 const { trimEndRun } = require("./lib/trim-run.js");
@@ -186,7 +187,7 @@ function snapshotAt(ctx) {
 /**
  * @param {Ctx} ctx
  * @param {{ docPath: string, docFile: string, declared: boolean }} snapshot
- * @returns {{ doc: string, docJson: any }}
+ * @returns {{ doc: string, docJson: Record<string, unknown> }}
  */
 function readSnapshot(ctx, { docPath, docFile, declared }) {
 	if (!ctx.args[0] && !declared && !fs.existsSync(docFile))
@@ -207,21 +208,25 @@ function readSnapshot(ctx, { docPath, docFile, declared }) {
 			`no \`\`\`json block found in ${docPath} — the snapshot is what this check exists to verify.`,
 		);
 
-	let docJson;
+	/** @type {unknown} */
+	let parsed;
 	try {
-		docJson = JSON.parse(requiredGroup(match, 1, JSON_BLOCK));
+		parsed = JSON.parse(requiredGroup(match, 1, JSON_BLOCK));
 	} catch (e) {
 		ctx.broken(
 			`the \`\`\`json block in ${docPath} is not valid JSON: ${caught(e).message}`,
 		);
 	}
+	const docJson = asObject(parsed);
+	if (!docJson)
+		ctx.broken(`the \`\`\`json block in ${docPath} is not a JSON object`);
 	return { doc, docJson };
 }
 
 /**
  * @param {Ctx} ctx
  * @param {string} settingsPath
- * @returns {{ liveJson: any } | null}
+ * @returns {{ liveJson: Record<string, unknown> } | null}
  */
 function readLive(ctx, settingsPath) {
 	if (!fs.existsSync(settingsPath))
@@ -231,17 +236,21 @@ function readLive(ctx, settingsPath) {
 				"      this is not a failure. The snapshot's date remains its only signal.",
 		);
 
-	try {
-		return { liveJson: JSON.parse(fs.readFileSync(settingsPath, "utf8")) };
-	} catch (e) {
-		const { message } = caught(e);
-		ctx.warn(
-			"LIVE-UNPARSEABLE",
-			`${settingsPath} is not valid JSON: ${message}`,
-		);
-		ctx.say(`${settingsPath} is not valid JSON: ${message}`);
+	/** @param {string} why */
+	const unparseable = (why) => {
+		ctx.warn("LIVE-UNPARSEABLE", `${settingsPath} ${why}`);
+		ctx.say(`${settingsPath} ${why}`);
 		return null;
+	};
+	/** @type {unknown} */
+	let raw;
+	try {
+		raw = JSON.parse(fs.readFileSync(settingsPath, "utf8"));
+	} catch (e) {
+		return unparseable(`is not valid JSON: ${caught(e).message}`);
 	}
+	const liveJson = asObject(raw);
+	return liveJson ? { liveJson } : unparseable("is not a JSON object");
 }
 
 /**

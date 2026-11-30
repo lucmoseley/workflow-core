@@ -11,6 +11,7 @@ const {
 	requiredGroup,
 } = require("../../../../scripts/lib/regex-group.js");
 const { caught, ignoreFailure } = require("../../../../scripts/lib/caught.js");
+const { objectsIn } = require("../../../../scripts/lib/json-shape.js");
 
 // guess, lucmoseley/mantahostels#1114
 const MAX_COMMITS = 3;
@@ -419,6 +420,7 @@ function ghAxis(needle) {
 			term,
 		};
 	}
+	/** @type {unknown} */
 	let rows;
 	try {
 		rows = JSON.parse(res.stdout || "[]");
@@ -430,7 +432,17 @@ function ghAxis(needle) {
 		};
 	}
 	if (!Array.isArray(rows) || rows.length === 0) return { state: "none", term };
-	return { state: "found", rows: rows.slice(0, MAX_ISSUES), term };
+	return {
+		state: "found",
+		rows: objectsIn(rows)
+			.slice(0, MAX_ISSUES)
+			.map((r) => ({
+				number: r.number,
+				state: r.state,
+				title: typeof r.title === "string" ? r.title : "",
+			})),
+		term,
+	};
 }
 
 /** @param {string} needle */
@@ -479,9 +491,9 @@ function bodyForDisplay(body, matcher) {
  * @param {Commit[]} commits
  * @param {string} heading
  * @param {string | RegExp} needle
- * @param {{ newestFirst?: boolean, printed?: Set<string> }} [opts]
+ * @param {{ newestFirst?: boolean, printed?: Set<string> }} opts
  */
-function printCommits(commits, heading, needle, opts = {}) {
+function printCommits(commits, heading, needle, opts) {
 	const ordered = opts.newestFirst ? [...commits].reverse() : commits;
 	out(`   ${heading}\n`);
 	for (const c of ordered.slice(0, MAX_COMMITS)) {

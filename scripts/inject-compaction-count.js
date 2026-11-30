@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // #5865
 const fs = require("node:fs");
+const { asObject } = require("./lib/json-shape.js");
 const path = require("node:path");
 const hookBlock = require("./lib/hook-block");
 const { readFdAll } = require("./lib/read-fd.js");
@@ -59,7 +60,7 @@ function takeTrigger(sid) {
 }
 
 /**
- * @param {{transcript_path?: string}} payload
+ * @param {{transcript_path?: unknown}} payload
  * @param {string} sid
  * @returns {string}
  */
@@ -106,11 +107,12 @@ function unitOf(sid) {
 function main(raw) {
 	let payload;
 	try {
-		payload = JSON.parse(raw);
+		payload = asObject(JSON.parse(raw));
 	} catch {
 		return;
 	}
-	const sid = payload?.session_id;
+	if (payload === null) return;
+	const sid = payload.session_id;
 	if (typeof sid !== "string" || !/^[\w-]+$/.test(sid)) return;
 	if (isSubagentPayload(payload)) return;
 

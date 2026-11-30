@@ -50,7 +50,7 @@ function recorded(ctx, name, sig, seen) {
 /**
  * @param {string} _session
  * @param {EchoContext} ctx
- * @returns {import("./core-contract.js").CoreDecision}
+ * @returns {import("./core-contract.js").CoreDecision | null}
  */
 function decide(_session, ctx) {
 	const tool = ctx.tool;

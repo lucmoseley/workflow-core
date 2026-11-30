@@ -61,7 +61,7 @@ const buildFinished = (number: number, over: Record<string, unknown> = {}) => ({
 	...over,
 });
 
-const tick = (over: Record<string, unknown> = {}) =>
+const tick = (over: Record<string, unknown>) =>
 	decideTick({
 		now: NOW,
 		mode: "away",

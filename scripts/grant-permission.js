@@ -75,6 +75,7 @@ function readSettings(file) {
 	if (!fs.existsSync(file))
 		return { settings: {}, indent: CLAUDE_CODE_INDENT, trailingNewline: true };
 	const text = fs.readFileSync(file, "utf8");
+	/** @type {unknown} */
 	let parsed;
 	try {
 		parsed = JSON.parse(text);

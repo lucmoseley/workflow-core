@@ -307,7 +307,7 @@ describe("summarising", () => {
 });
 
 describe("the verdict on mantahostels#385's 60-80%", () => {
-	const buildAt = (f: number, n = 12, ci95: number | null = 0) => ({
+	const buildAt = (f: number, n: number, ci95: number | null = 0) => ({
 		enough: n >= 10,
 		usableRuns: n,
 		pooled: f,

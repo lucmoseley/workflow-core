@@ -19,7 +19,7 @@ const {
 	launchPeakMb: (dir: string, launch?: { bin?: string }) => number;
 	runnerPeakMb: (
 		row: { pid: number | null; args: string },
-		readMajor?: (bin: string) => number | null,
+		readMajor: (bin: string) => number | null,
 	) => number;
 	tscDenial: (
 		rows: { pid: number | null; args: string }[] | null,

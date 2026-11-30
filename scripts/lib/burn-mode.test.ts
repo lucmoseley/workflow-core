@@ -183,6 +183,12 @@ describe("the CLI half", () => {
 		expect(r.stdout).toBe("");
 	});
 
+	it.each(["plans", "report"])("%s exits 2 without HOME, naming it", (mode) => {
+		const r = cli([mode], "", { WFC_MODEL_ROUTING: FIXTURE });
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("HOME is not set");
+	});
+
 	it("refuses an unknown flag", () => {
 		expect(cli(["marker", "--brun"]).status).toBe(2);
 	});

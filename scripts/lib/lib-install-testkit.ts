@@ -4,12 +4,12 @@ import path from "node:path";
 export function installLib(
 	dest: string,
 	{
-		keep = () => true,
+		keep,
 		link = false,
 	}: {
-		keep?: (name: string) => boolean;
+		keep: (name: string) => boolean;
 		link?: boolean;
-	} = {},
+	},
 ): void {
 	fs.mkdirSync(dest, { recursive: true });
 	for (const e of fs.readdirSync(__dirname, { withFileTypes: true })) {

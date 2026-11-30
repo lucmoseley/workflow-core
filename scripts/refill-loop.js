@@ -41,6 +41,7 @@ const {
 } = require("./lib/refill-seats.js");
 const wakes = require("./lib/refill-wake.js");
 const { ghJson, parseErrLine } = require("./lib/gh.js");
+const { asObject } = require("./lib/json-shape.js");
 const {
 	buildGoalRefusal,
 	parseAskedRefs,
@@ -281,17 +282,19 @@ function readIssueState(ref) {
 	const root = path.join(homeDir(), ref.repo);
 	const tracker = readHostTracker(root);
 	try {
-		const { state } = ghJson(
-			[
-				"issue",
-				"view",
-				String(ref.number),
-				...(tracker ? ["--repo", tracker] : []),
-				"--json",
-				"state",
-			],
-			{ cwd: root, env: buildCheckoutEnv(root) },
-		);
+		const state = asObject(
+			ghJson(
+				[
+					"issue",
+					"view",
+					String(ref.number),
+					...(tracker ? ["--repo", tracker] : []),
+					"--json",
+					"state",
+				],
+				{ cwd: root, env: buildCheckoutEnv(root) },
+			),
+		)?.state;
 		return { state: String(state) };
 	} catch (err) {
 		return { unread: parseErrLine(err) };
@@ -823,7 +826,9 @@ function startGateSweep(sweeper) {
 		servedRoots(control.scope).roots,
 		Date.now(),
 	);
-	started?.catch((err) => log(`gate sweep failed: ${buildErrorText(err)}`));
+	started?.catch((/** @type {unknown} */ err) =>
+		log(`gate sweep failed: ${buildErrorText(err)}`),
+	);
 }
 
 async function run() {

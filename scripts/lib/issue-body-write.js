@@ -22,7 +22,7 @@ const { QUOTED, isGhCommand } = require("./shell-words.js");
 /**
  * @param {string} command
  * @param {BodyContext} ctx
- * @returns {Decision}
+ * @returns {Decision | null}
  */
 function decide(command, ctx) {
 	/** @type {Run} */

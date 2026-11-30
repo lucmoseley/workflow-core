@@ -2,6 +2,7 @@
 const { spawnSync } = require("node:child_process");
 const { scriptPath } = require("./lib/script-path.js");
 const fs = require("node:fs");
+const { asObject, objectsIn } = require("./lib/json-shape.js");
 const path = require("node:path");
 const { parseOrCode } = require("./lib/cli-args.js");
 const { readText } = require("./lib/file-read.js");
@@ -22,18 +23,19 @@ function readFailedFiles(file, root) {
 	if (read.state === "absent") return { why: `no report at ${file}` };
 	if (read.state === "unreadable")
 		return { why: `the report at ${file} cannot be read: ${read.message}` };
-	/** @type {{testResults?: {name?: unknown, status?: unknown}[]}} */
 	let parsed;
 	try {
-		parsed = JSON.parse(read.data);
+		parsed = asObject(JSON.parse(read.data));
 	} catch {
 		return { why: `the report at ${file} does not parse` };
 	}
+	if (parsed === null)
+		return { why: `the report at ${file} holds no JSON object` };
 	const under = reportRoot(parsed, root, (rel) =>
 		fs.existsSync(path.join(root, rel)),
 	);
 	return {
-		files: (parsed.testResults ?? []).flatMap((r) =>
+		files: objectsIn(parsed.testResults).flatMap((r) =>
 			r.status === "failed" && typeof r.name === "string"
 				? [path.relative(under, r.name)]
 				: [],

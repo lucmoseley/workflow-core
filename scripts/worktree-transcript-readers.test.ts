@@ -101,7 +101,7 @@ afterAll(() => fs.rmSync(home, { recursive: true, force: true }));
 const script = (name: string) => path.join(__dirname, name);
 const run = (name: string, args: string[] = []) =>
 	runInProcess(script(name), args, { env, cwd: main });
-const runAsync = (name: string, args: string[] = []) =>
+const runAsync = (name: string, args: string[]) =>
 	runInProcessAsync(script(name), args, { env, cwd: main });
 
 describe("a worktree session's transcript is read by every transcript reader (#4236)", () => {

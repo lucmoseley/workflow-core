@@ -61,7 +61,7 @@ const stubGh = (
 	);
 };
 
-const run = (args: string[] = [], stub?: StubGh) => {
+const run = (args: string[], stub: StubGh) => {
 	const r = runInProcess(SCRIPT, args, {
 		env: { ...process.env, CLAUDE_PROJECT_DIR: dir, ...stub?.env },
 	});

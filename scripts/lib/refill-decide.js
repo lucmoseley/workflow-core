@@ -515,7 +515,7 @@ function buildProbeHoldDetail(holds, now) {
 /** @param {{labels: string[]}} row */
 const isParked = (row) => row.labels.includes(PARKED_LABEL);
 
-/** @param {"normal"|"away"} [mode] */
+/** @param {"normal"|"away" | undefined} mode */
 const isParkRoutingMode = (mode) => mode === "normal";
 
 /**
@@ -791,14 +791,9 @@ function fill(input, { seat, keyVar, reason }, slots, room) {
 	/**
 	 * @param {string} root @param {number[]} issues @param {string} prompt
 	 * @param {{gate?: boolean, parkedRoute?: Launch["parkedRoute"],
-	 *   releaseBump?: boolean}} [kind]
+	 *   releaseBump?: boolean}} kind
 	 */
-	const launch = (
-		root,
-		issues,
-		prompt,
-		{ gate, parkedRoute, releaseBump } = {},
-	) => {
+	const launch = (root, issues, prompt, { gate, parkedRoute, releaseBump }) => {
 		for (const n of issues) taken.add(key(root, n));
 		room.spend(root);
 		launches.push({

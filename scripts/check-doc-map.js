@@ -84,6 +84,7 @@ const {
 	scriptPath,
 } = require("./lib/script-path");
 const { caught } = require("./lib/caught.js");
+const { asObject } = require("./lib/json-shape.js");
 const {
 	assertionOf,
 	unresolvedCitations,
@@ -124,7 +125,7 @@ const generatorCommand = (name) =>
  * @typedef {import("./lib/doc-map").Entry} Figure
  * @typedef {Record<string, import("./lib/doc-map").RestatementEntry>} Restatements
  * @typedef {ReturnType<typeof figureHeadings>} Headings
- * @typedef {ReturnType<typeof loadDocClasses> | null} Classes
+ * @typedef {ReturnType<typeof loadDocClasses>} Classes
  * @typedef {import("./lib/doc-map-assertions").CitingFile} CitingFile
  */
 
@@ -271,18 +272,15 @@ function readClassSidecar(ctx, { dataDir, underRoot }) {
 				`tracked ${classesFile} — the working tree's bytes, not this ` +
 				"commit's.",
 		);
-	/** @type {Record<string, unknown>} */
-	let classesJson = {};
+	/** @type {unknown} */
+	let parsed = {};
 	try {
-		classesJson = JSON.parse(/** @type {string} */ (classesText));
+		parsed = JSON.parse(/** @type {string} */ (classesText));
 	} catch (e) {
 		ctx.broken(`${classesFile} is not JSON — ${caught(e).message}`);
 	}
-	if (
-		!classesJson ||
-		typeof classesJson !== "object" ||
-		Array.isArray(classesJson)
-	)
+	const classesJson = asObject(parsed);
+	if (!classesJson)
 		ctx.broken(`${classesFile} does not hold an object keyed by path`);
 	const sidecarKeys = Object.keys(classesJson);
 	if (sidecarKeys.length === 0) ctx.broken(`${classesFile} holds no entries`);
@@ -1055,20 +1053,36 @@ const pointerSupersedes =
 
 /**
  * @param {Ctx} ctx
+ * @param {string} file
+ * @param {unknown} raw
+ * @returns {Record<string, unknown> | null}
+ */
+function objectOrAbsent(ctx, file, raw) {
+	if (raw === null) return null;
+	const data = asObject(raw);
+	if (!data) ctx.broken(`${file} does not hold an object keyed by figure`);
+	return data;
+}
+
+/**
+ * @param {Ctx} ctx
  * @param {string} dataDir
  */
 function readSupersededData(ctx, dataDir) {
 	const supersededFile = path.join(dataDir, DATA_FILES.supersededNeedles);
-	/** @type {Record<string, unknown> | null} */
-	let supersededData = null;
+	/** @type {unknown} */
+	let raw = null;
 	try {
-		supersededData = JSON.parse(fs.readFileSync(supersededFile, "utf8"));
+		raw = JSON.parse(fs.readFileSync(supersededFile, "utf8"));
 	} catch (e) {
 		const { code, message } = caught(e);
 		if (code !== "ENOENT")
 			ctx.broken(`superseded data file unreadable — ${message}`);
 	}
-	return { supersededFile, supersededData };
+	return {
+		supersededFile,
+		supersededData: objectOrAbsent(ctx, supersededFile, raw),
+	};
 }
 
 /**
@@ -1077,16 +1091,16 @@ function readSupersededData(ctx, dataDir) {
  */
 function readVocabData(ctx, dataDir) {
 	const vocabFile = path.join(dataDir, DATA_FILES.retiredVocabulary);
-	/** @type {Record<string, { phrases?: unknown[] }> | null} */
-	let vocabData = null;
+	/** @type {unknown} */
+	let raw = null;
 	try {
-		vocabData = JSON.parse(fs.readFileSync(vocabFile, "utf8"));
+		raw = JSON.parse(fs.readFileSync(vocabFile, "utf8"));
 	} catch (e) {
 		const { code, message } = caught(e);
 		if (code !== "ENOENT")
 			ctx.broken(`retired-vocabulary data file unreadable — ${message}`);
 	}
-	return { vocabFile, vocabData };
+	return { vocabFile, vocabData: objectOrAbsent(ctx, vocabFile, raw) };
 }
 
 /**
@@ -1094,7 +1108,7 @@ function readVocabData(ctx, dataDir) {
  *   f: Figure,
  *   restatementData: Restatements,
  *   supersededData: Record<string, unknown> | null,
- *   vocabData: Record<string, { phrases?: unknown[] }> | null,
+ *   vocabData: Record<string, unknown> | null,
  * }} PointerScope
  */
 
@@ -1155,7 +1169,7 @@ function vocabCountFaults({ f, vocabData }) {
 	const vocabText = parseRetiredVocabularyText(f.lines);
 	if (vocabText === null) return [];
 	const m = vocabText.match(/(?<!\d)(\d+)\s+phrases?\b/i);
-	const vocabPhrases = vocabData?.[f.id]?.phrases;
+	const vocabPhrases = asObject(vocabData?.[f.id])?.phrases;
 	if (!m)
 		return [`${f.id} — \`Retired vocabulary\` bullet states no phrase count`];
 	if (Array.isArray(vocabPhrases) && Number(m[1]) !== vocabPhrases.length)
@@ -1524,7 +1538,9 @@ function checkAdmissions(r, figures) {
 	let admissionsData = null;
 	let admissionsAbsent = false;
 	try {
-		admissionsData = JSON.parse(fs.readFileSync(admissionsFile, "utf8"));
+		admissionsData = asObject(
+			JSON.parse(fs.readFileSync(admissionsFile, "utf8")),
+		);
 	} catch (e) {
 		const { code, message } = caught(e);
 		if (code === "ENOENT") admissionsAbsent = true;
@@ -1917,7 +1933,7 @@ function sectionAFaults(mapPath, text, renderedText) {
 
 /**
  * @param {Run} r
- * @param {Classes} classes
+ * @param {Classes | null} classes
  */
 function checkSectionA(r, classes) {
 	const { ctx, text, mapPath, classesFile } = r;
@@ -1955,7 +1971,7 @@ function checkSectionA(r, classes) {
 
 /**
  * @param {Ctx} ctx
- * @param {Classes} classes
+ * @param {Classes | null} classes
  */
 function checkRoleCap(ctx, classes) {
 	const overCapRoleList = classes ? overCapRoles(classes) : [];

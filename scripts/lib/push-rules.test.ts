@@ -11,22 +11,22 @@ type Answer =
 	| "escalated"
 	| "rejected"
 	| "rejectedEscalated";
-type Owed = Record<string, string> | null;
-type Decision = {
+type Owed = Record<string, string>;
+interface Decision {
 	injectRules?: string[];
 	skip?: string[];
 	prelude?: string;
 	latchAfter?: string;
 	latchWrites?: { name: string; text: string }[];
-} | null;
+}
 
 const { decide } = require("./push-rules.js") as {
-	decide: (command: string, ctx: object) => Decision;
+	decide: (command: string, ctx: object) => Decision | null;
 };
 
 const { ANSWERS, fakeReviewOwed } = require("./push-review-fake.js") as {
-	ANSWERS: Record<Answer, Owed>;
-	fakeReviewOwed: (a: Answer) => (tree: string) => Owed;
+	ANSWERS: Record<Answer, Owed | null>;
+	fakeReviewOwed: (a: Answer) => (tree: string) => Owed | null;
 };
 const { readRuleText } = require("./rule-text.js") as {
 	readRuleText: (id: string) => string;
@@ -81,7 +81,7 @@ function harness(over: Over = {}) {
 	return { ctx, logs, reviewed };
 }
 
-const handed = (d: Decision) =>
+const handed = (d: Decision | null) =>
 	(d?.injectRules ?? []).filter((id) => !(d?.skip ?? []).includes(id));
 
 const run = (command: string, over: Over = {}) =>

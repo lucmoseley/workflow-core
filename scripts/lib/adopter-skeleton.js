@@ -299,7 +299,7 @@ const SECRET_DENIES = [
 
 /**
  * @param {{marketplace: string, source: object, plugin: string, outputStyle: string|null}} at
- * @param {Record<string, unknown>} [existing]
+ * @param {Record<string, unknown>} existing
  * @returns {{permissions: {deny: string[]} & Record<string, unknown>,
  *   env: Record<string, unknown>, autoCompactWindow: unknown,
  *   autoMemoryEnabled: unknown,
@@ -307,10 +307,7 @@ const SECRET_DENIES = [
  *   outputStyle: unknown, extraKnownMarketplaces: Record<string, unknown>,
  *   enabledPlugins: Record<string, boolean>} & Record<string, unknown>}
  */
-function settingsKeys(
-	{ marketplace, source, plugin, outputStyle },
-	existing = {},
-) {
+function settingsKeys({ marketplace, source, plugin, outputStyle }, existing) {
 	const env = /** @type {Record<string, unknown>} */ (existing.env ?? {});
 	const permissions = /** @type {{deny?: string[]}} */ (
 		existing.permissions ?? {}
@@ -566,8 +563,9 @@ function withIgnoreBlock(text, lines = IGNORED) {
  */
 function withStatusScript(text) {
 	const body = text.replace(/^\uFEFF/, "");
+	/** @type {unknown} */
 	const manifest = JSON.parse(body);
-	const scripts = manifest?.scripts ?? {};
+	const scripts = isObject(manifest) ? (manifest.scripts ?? {}) : null;
 	if (!isObject(manifest) || !isObject(scripts))
 		throw new Error("it or its `scripts` is not a JSON object");
 	const own = scripts.status;

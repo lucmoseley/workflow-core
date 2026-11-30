@@ -4,6 +4,7 @@ const {
 	scriptOfNpmArgv,
 } = require("./npm-options.js");
 const { JS_TEST_FILE, PY_COLLECTED_TEST } = require("./test-kind.js");
+const { asObject } = require("./json-shape.js");
 
 /**
  * @typedef {"npm-vitest" | "npm-watch" | "npm-py" | "wrapper" | "other"} LaunchKind
@@ -337,7 +338,7 @@ function parsePackageScripts(got, say) {
 		return null;
 	}
 	try {
-		return JSON.parse(got.data)?.scripts ?? {};
+		return asObject(asObject(JSON.parse(got.data))?.scripts) ?? {};
 	} catch {
 		say("package.json is not JSON");
 		return null;

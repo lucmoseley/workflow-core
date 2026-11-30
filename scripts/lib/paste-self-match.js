@@ -39,7 +39,7 @@ function scanPaste(paste, log) {
  * @param {import("./shell-parse.js").Command} c
  * @param {string[]} spans
  * @param {string} paste
- * @param {(what: string, detail?: string) => void} log
+ * @param {(what: string, detail: string) => void} log
  * @returns {PasteFinding | null}
  */
 function judgeSegment(c, spans, paste, log) {

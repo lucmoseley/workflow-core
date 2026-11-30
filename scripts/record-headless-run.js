@@ -211,7 +211,7 @@ async function main() {
 	writeFd(1, `recorded ${FIXTURE}\n`);
 }
 
-main().catch((e) => {
+main().catch((/** @type {unknown} */ e) => {
 	writeFd(2, `${caught(e).message}\n`);
 	process.exit(1);
 });

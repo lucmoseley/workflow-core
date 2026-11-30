@@ -27,7 +27,14 @@ const {
 	resolveKey,
 } = require("./lib/workflow-core-config");
 const { isScriptOrigin, originOfLabels } = require("./lib/issue-origin");
-const { asObject, objectsIn, stringMembers } = require("./lib/json-shape");
+const {
+	asObject,
+	namedLabels,
+	numberedObjectsIn,
+	objectsIn,
+	stringMembers,
+	stringOrUndefined,
+} = require("./lib/json-shape");
 const { parseQualifiedRef } = require("./lib/issue-ref");
 const { readNeedles, readSubagentFiles } = require("./lib/guard-fires");
 const { subagentDirOf } = require("./lib/transcript");
@@ -220,12 +227,13 @@ function readMain(codeRepo, sinceMs, nowMs) {
 	);
 	if (!r.ok) return unread(r.error);
 	const rows = r.out.map(asCommit);
-	if (rows.some((c) => c === null))
+	const commits = rows.flatMap((c) => (c ? [c] : []));
+	if (commits.length < rows.length)
 		return unread("a commit with no sha or date");
-	const commits = /** @type {Commit[]} */ (rows);
 	if (commits.length > 0) return { main: commits[0]?.sha ?? null, commits };
 	const tip = retryingOnceSync(() => ghJson(["api", `${at}&per_page=1`]));
 	if (!tip.ok) return unread(tip.error);
+	if (!Array.isArray(tip.out)) return unread("main's tip read held no list");
 	if (tip.out.length === 0) return { main: null, commits };
 	const head = asCommit(tip.out[0]);
 	if (!head) return unread("main's tip has no sha or date");
@@ -553,7 +561,7 @@ function collectFindings(sigLines, weekly, registry, failures) {
 		.filter(([, lines]) => lines.size > 1)
 		.map(([issue, lines]) => ({
 			issue,
-			lines: [...lines].map((l) => JSON.parse(l)),
+			lines: [...lines].map((l) => parseJsonlRow(l)),
 		}));
 	const conflicted = new Set(conflicts.map((c) => c.issue));
 	/** @param {string} issue @param {number} filedAt */
@@ -723,16 +731,25 @@ function earliestFix(findings, repos) {
 function readFindingIssue(f, failures) {
 	return readOrWhy(
 		`could not read ${f.ref}`,
-		() =>
-			ghJson([
-				"issue",
-				"view",
-				String(f.number),
-				"--repo",
-				f.repo,
-				"--json",
-				"state,createdAt",
-			]),
+		() => {
+			const issue = asObject(
+				ghJson([
+					"issue",
+					"view",
+					String(f.number),
+					"--repo",
+					f.repo,
+					"--json",
+					"state,createdAt",
+				]),
+			);
+			const state = issue?.state;
+			const createdAt = issue?.createdAt;
+			return {
+				state: typeof state === "string" ? state : undefined,
+				createdAt: typeof createdAt === "string" ? createdAt : undefined,
+			};
+		},
 		failures,
 	);
 }
@@ -1217,6 +1234,32 @@ function buildText(r) {
 }
 
 /**
+ * @param {unknown} rows
+ * @returns {IssueRow[]}
+ */
+const parseIssueRows = (rows) =>
+	numberedObjectsIn(rows).flatMap((i) =>
+		typeof i.title === "string"
+			? [
+					{
+						number: i.number,
+						title: i.title,
+						body: stringOrUndefined(i.body),
+						createdAt: stringOrUndefined(i.createdAt),
+						closedAt: stringOrUndefined(i.closedAt),
+						labels: namedLabels(i.labels),
+						comments:
+							i.comments === undefined
+								? undefined
+								: objectsIn(i.comments).map((c) => ({
+										body: String(c.body ?? ""),
+									})),
+					},
+				]
+			: [],
+	);
+
+/**
  * @param {string} tracker
  * @param {string[]} failures
  */
@@ -1226,10 +1269,7 @@ const buildIssueLister =
 	(what, args) =>
 		readOrWhy(
 			`${tracker}: ${what} unread`,
-			() =>
-				/** @type {IssueRow[]} */ (
-					ghIssueListAll(what, ["--repo", tracker, ...args])
-				),
+			() => parseIssueRows(ghIssueListAll(what, ["--repo", tracker, ...args])),
 			failures,
 		);
 

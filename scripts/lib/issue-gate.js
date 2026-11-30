@@ -413,7 +413,7 @@ function isEventAnchor(basis, ref) {
 
 /**
  * @param {string} basis
- * @param {number} [own]
+ * @param {number | undefined} own
  * @returns {RegExpMatchArray[]}
  */
 function otherIssueRefs(basis, own) {
@@ -425,7 +425,7 @@ function otherIssueRefs(basis, own) {
 
 /**
  * @param {string} basis
- * @param {number} [own]
+ * @param {number | undefined} own
  * @returns {"count"|"cycle"|"issue"|null}
  */
 function warrantOf(basis, own) {
@@ -1089,7 +1089,7 @@ function destinationOf(body) {
 }
 
 /**
- * @param {string} [repo]
+ * @param {string | undefined} repo
  * @returns {string[]}
  */
 function openMapsArgs(repo) {

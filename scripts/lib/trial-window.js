@@ -258,10 +258,10 @@ function readTrialWindow(file = LADDER(), host = {}) {
 
 /**
  * @param {TrialDeclaration} decl
- * @param {number} [now]
+ * @param {number} now
  * @returns {"none" | "malformed" | "unreadable" | "pending" | "live" | "ended"}
  */
-function windowPhase(decl, now = Date.now()) {
+function windowPhase(decl, now) {
 	if (decl.state !== "declared") return decl.state;
 	if (now < /** @type {number} */ (decl.startMs)) return "pending";
 	if (now < /** @type {number} */ (decl.endMs)) return "live";

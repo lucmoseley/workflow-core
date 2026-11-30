@@ -44,6 +44,12 @@ const {
 	localParentOf,
 	readSubIssues,
 } = require("./lib/issue-tree");
+const {
+	asObject,
+	labelNames,
+	stringOrEmpty,
+	stringOrUndefined,
+} = require("./lib/json-shape.js");
 const { scriptPath } = require("./lib/script-path");
 const {
 	CLOSE_WHEN_LINE,
@@ -161,15 +167,47 @@ const sayCapped = (ctx, list, line) => {
 };
 
 /**
- * @param {any} iss
- * @returns {string[]}
+ * @typedef {{number: number, title: string, state: string, body: string,
+ *   html_url: string, repository_url?: string, parent_issue_url?: string | null,
+ *   updated_at: string, comments: number, pull_request?: unknown,
+ *   labels: string[]}} Issue
  */
-const namesOf = (iss) =>
-	(iss.labels || []).map((/** @type {any} */ l) => l.name || l);
 
 /**
- * @param {any[]} issues
- * @returns {any[]}
+ * @param {Record<string, unknown>[]} rows
+ * @returns {Issue[]}
+ */
+const parseIssues = (rows) =>
+	rows.flatMap((i) => {
+		const { number, title, state, html_url, comments } = i;
+		if (typeof number !== "number" || typeof state !== "string") return [];
+		const parent = i.parent_issue_url;
+		return [
+			{
+				number,
+				title: stringOrEmpty(title),
+				state,
+				html_url: stringOrEmpty(html_url),
+				body: stringOrEmpty(i.body),
+				repository_url: stringOrUndefined(i.repository_url),
+				parent_issue_url: typeof parent === "string" ? parent : null,
+				updated_at: stringOrEmpty(i.updated_at),
+				comments: typeof comments === "number" ? comments : 0,
+				pull_request: i.pull_request,
+				labels: labelNames(i.labels),
+			},
+		];
+	});
+
+/**
+ * @param {Issue} iss
+ * @returns {string[]}
+ */
+const namesOf = (iss) => iss.labels;
+
+/**
+ * @param {Issue[]} issues
+ * @returns {Issue[]}
  */
 function readClosedParents(issues) {
 	const inHand = new Set(
@@ -183,7 +221,7 @@ function readClosedParents(issues) {
 	if (!missing) return [];
 	const parents = [];
 	for (const rule of RULES)
-		for (const iss of ghClosedIssuesWithLabel(rule.parent))
+		for (const iss of parseIssues(ghClosedIssuesWithLabel(rule.parent)))
 			if (!inHand.has(iss.number)) {
 				inHand.add(iss.number);
 				parents.push(iss);
@@ -192,13 +230,13 @@ function readClosedParents(issues) {
 }
 
 /**
- * @returns {any[]}
+ * @returns {Issue[]}
  */
 function readIssues() {
-	/** @type {any[]} */
+	/** @type {Issue[]} */
 	let issues = [];
 	try {
-		const open = ghOpenIssues();
+		const open = parseIssues(ghOpenIssues());
 		issues = [...open, ...readClosedParents(open)];
 	} catch (e) {
 		raiseGhFailure(e);
@@ -206,7 +244,7 @@ function readIssues() {
 	return issues;
 }
 
-/** @param {any[]} issues */
+/** @param {Issue[]} issues */
 function countOpenChildren(issues) {
 	/** @type {Map<number, number>} */
 	const openChildren = new Map();
@@ -231,7 +269,7 @@ function countOpenChildren(issues) {
 /** @typedef {(severity: string, tag: string, says: string, fix: string) => void} Raise */
 
 /**
- * @param {any} iss
+ * @param {Issue} iss
  * @param {string[]} own
  * @param {TakesFault[]} takesFaults
  * @returns {Raise}
@@ -274,7 +312,7 @@ function checkContradictions(own, openSteps, raise) {
 		raise("FAIL", "CONTRADICTED", describePair(c), PAIR_FIX);
 }
 
-/** @param {any} iss @param {string[]} own @param {Raise} raise */
+/** @param {Issue} iss @param {string[]} own @param {Raise} raise */
 function checkHumanBody(iss, own, raise) {
 	const isHumanErrand = own.includes(HUMAN_LABEL);
 	const humanBody = String(iss.body ?? "");
@@ -299,7 +337,7 @@ function gateMarkerOf(gates) {
 const CITED_STATUS_MS = 60_000;
 
 /**
- * @param {any[]} issues
+ * @param {Issue[]} issues
  * @param {Ctx} ctx
  * @returns {Map<number, import("./lib/issue-gate").BasisFault[]>}
  */
@@ -326,7 +364,7 @@ function readGateCitations(issues, ctx) {
 }
 
 /**
- * @param {any} iss
+ * @param {Issue} iss
  * @param {Raise} raise
  * @param {import("./lib/issue-gate").BasisFault[]} faults
  */
@@ -378,7 +416,7 @@ function checkGates(iss, raise, faults) {
 }
 
 /**
- * @param {any} iss
+ * @param {Issue} iss
  * @param {Raise} raise
  * @param {ReturnType<typeof readShipped>} shipped
  */
@@ -417,7 +455,7 @@ function checkJudgeOverride(iss, raise) {
 	);
 }
 
-/** @param {any} iss @param {string[]} own @param {Raise} raise */
+/** @param {Issue} iss @param {string[]} own @param {Raise} raise */
 function checkHumanIdle(iss, own, raise) {
 	const idleDays = ageDays(iss.updated_at);
 	if (own.includes(HUMAN_LABEL) && idleDays >= HUMAN_REVIEW_DAYS)
@@ -429,7 +467,7 @@ function checkHumanIdle(iss, own, raise) {
 		);
 }
 
-/** @param {any} iss @param {string[]} own @param {Raise} raise */
+/** @param {Issue} iss @param {string[]} own @param {Raise} raise */
 function checkAgentStep(iss, own, raise) {
 	const body = String(iss.body ?? "");
 	if (
@@ -445,9 +483,9 @@ function checkAgentStep(iss, own, raise) {
 		);
 }
 
-/** @param {any} iss @param {Raise} raise */
+/** @param {Issue} iss @param {Raise} raise */
 function checkStaleContainer(iss, raise) {
-	/** @type {any[] | null} */
+	/** @type {Record<string, unknown>[] | null} */
 	let kids = null;
 	try {
 		kids = readSubIssues(iss.number);
@@ -470,7 +508,7 @@ function checkStaleContainer(iss, raise) {
 }
 
 /**
- * @param {any} iss @param {string[]} own @param {number} children
+ * @param {Issue} iss @param {string[]} own @param {number} children
  * @param {Raise} raise
  */
 function checkContainer(iss, own, children, raise) {
@@ -490,7 +528,7 @@ function checkContainer(iss, own, children, raise) {
 }
 
 /**
- * @param {any} iss @param {string[]} own @param {number} specs
+ * @param {Issue} iss @param {string[]} own @param {number} specs
  * @param {Raise} raise
  */
 function checkSpeccedBrief(iss, own, specs, raise) {
@@ -506,7 +544,7 @@ function checkSpeccedBrief(iss, own, specs, raise) {
 }
 
 /**
- * @param {any} iss
+ * @param {Issue} iss
  * @param {string[]} own
  * @param {ChildCounts & {gateFaults: Map<number,
  *   import("./lib/issue-gate").BasisFault[]>,
@@ -528,9 +566,9 @@ function checkTakesFaults(iss, own, counts, raise) {
 }
 
 /**
- * @param {any} iss
+ * @param {Issue} iss
  * @param {string[]} own
- * @param {Map<number, any>} byNumber
+ * @param {Map<number, Issue>} byNumber
  * @returns {Unlabelled[]|null}
  */
 function scanParentFamily(iss, own, byNumber) {
@@ -613,7 +651,7 @@ function reportTakesFaults(ctx, takesFaults) {
 }
 
 /**
- * @param {any} iss
+ * @param {Issue} iss
  * @param {Set<number>} openNumbers
  * @returns {Promise<Parameters<Raise> | null>}
  */
@@ -635,7 +673,7 @@ async function proseBlockedFault(iss, openNumbers) {
 			`latest comment unreadable (${latest.error}), so a prose-only not-ready comment is unjudged`,
 			`re-run, or read it yourself: gh api repos/{owner}/{repo}/issues/${iss.number}/comments`,
 		];
-	const comment = latest.out.at(-1);
+	const comment = asObject(latest.out.at(-1));
 	if (!comment)
 		return [
 			"WARN",
@@ -663,7 +701,7 @@ async function proseBlockedFault(iss, openNumbers) {
 }
 
 /**
- * @param {{iss: any, raise: Raise}[]} commented
+ * @param {{iss: Issue, raise: Raise}[]} commented
  * @param {Set<number>} openNumbers
  */
 async function raiseProseBlocked(commented, openNumbers) {
@@ -684,7 +722,7 @@ const SPEC = {
 	async run(/** @type {Ctx} */ ctx) {
 		const issues = readIssues();
 
-		/** @type {Map<number, any>} */
+		/** @type {Map<number, Issue>} */
 		const byNumber = new Map();
 		for (const iss of issues)
 			if (!iss.pull_request) byNumber.set(iss.number, iss);
@@ -703,7 +741,7 @@ const SPEC = {
 		const unlabelled = [];
 		/** @type {TakesFault[]} */
 		const takesFaults = [];
-		/** @type {{iss: any, raise: Raise}[]} */
+		/** @type {{iss: Issue, raise: Raise}[]} */
 		const commented = [];
 		/** @type {Set<number>} */
 		const openNumbers = new Set();

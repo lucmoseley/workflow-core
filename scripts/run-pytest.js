@@ -2,6 +2,7 @@
 // cli-args-exempt: #5540
 
 const fs = require("node:fs");
+const { asObject, stringMembers } = require("./lib/json-shape.js");
 const os = require("node:os");
 const path = require("node:path");
 
@@ -223,15 +224,53 @@ function handOffPath() {
 	}
 }
 
-/** @param {string} file */
+/**
+ * @param {unknown} raw
+ * @returns {import("./lib/test-pass-marker.js").Scope | null}
+ */
+function parsePytestScope(raw) {
+	const s = asObject(raw);
+	if (
+		s === null ||
+		typeof s.modulesRun !== "number" ||
+		typeof s.modulesTotal !== "number" ||
+		typeof s.tests !== "number" ||
+		typeof s.skipped !== "number"
+	)
+		return null;
+	return {
+		...s,
+		modulesRun: s.modulesRun,
+		modulesTotal: s.modulesTotal,
+		tests: s.tests,
+		skipped: s.skipped,
+		nameFilter: typeof s.nameFilter === "string" ? s.nameFilter : null,
+		fileFilters: stringMembers(s.fileFilters),
+	};
+}
+
+/**
+ * @param {string} file
+ * @returns {{passed: unknown, scope: import("./lib/test-pass-marker.js").Scope | null, fileSeconds: unknown} | null}
+ */
 function readHandOff(file) {
+	/** @type {unknown} */
+	let raw;
 	try {
-		return JSON.parse(fs.readFileSync(file, "utf8"));
+		raw = JSON.parse(fs.readFileSync(file, "utf8"));
 	} catch {
 		return null;
 	} finally {
 		fs.rmSync(path.dirname(file), { recursive: true, force: true });
 	}
+	const result = asObject(raw);
+	return result === null
+		? null
+		: {
+				passed: result.passed,
+				scope: parsePytestScope(result.scope),
+				fileSeconds: result.fileSeconds,
+			};
 }
 
 module.exports = { main };
@@ -239,8 +278,11 @@ module.exports = { main };
 // process.exit can cut a pending stdout write on a pipe short: https://nodejs.org/api/process.html#processexit
 if (require.main === module) {
 	sweepDeadRunRoots("pytest");
-	main().catch((e) => {
-		writeFd(2, `run-pytest: ${e?.stack ?? e}\n`);
+	main().catch((/** @type {unknown} */ e) => {
+		writeFd(
+			2,
+			`run-pytest: ${e instanceof Error && e.stack ? e.stack : String(e)}\n`,
+		);
 		process.exitCode = 1;
 	});
 }

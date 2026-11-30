@@ -124,7 +124,7 @@ const API_FORM_COST =
 /**
  * @param {string} command
  * @param {LabelContext} ctx
- * @returns {Decision}
+ * @returns {Decision | null}
  */
 function decide(command, ctx) {
 	/** @type {Run} */
@@ -689,8 +689,10 @@ function judgeSecondMap(run, cmd, made) {
 		return ctx.log(
 			"could not enter the directory a wayfinder:map create runs in — second map unchecked on this create",
 		);
-	const v = secondMapVerdict([MAP_LABEL], () =>
-		JSON.parse(ctx.gh(openMapsArgs(made.repo), dir)),
+	const v = secondMapVerdict(
+		[MAP_LABEL],
+		/** @returns {unknown} */ () =>
+			JSON.parse(ctx.gh(openMapsArgs(made.repo), dir)),
 	);
 	if (v && "unreadable" in v)
 		return ctx.log(

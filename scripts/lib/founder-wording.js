@@ -153,7 +153,7 @@ function envelope(patterns, ctx, shape) {
 /**
  * @param {string} skill
  * @param {SkillContext} ctx
- * @returns {import("./guard-entry.js").Decision}
+ * @returns {import("./guard-entry.js").Decision | null}
  */
 function decide(skill, ctx) {
 	const fresh = Object.entries(PATTERNS).filter(

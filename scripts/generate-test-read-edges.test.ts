@@ -126,6 +126,14 @@ describe("generate-test-read-edges.js", () => {
 		expect(stderr).toContain("Regenerate it:");
 	});
 
+	it("--check counts a staged manifest row that is no reader list as no readers", () => {
+		write(OUT, JSON.stringify({ edges: { [DOC]: "scripts/reader.test.ts" } }));
+		git("add", "-A");
+		const { status, stderr } = runResult("--check");
+		expect(status).toBe(1);
+		expect(stderr).toContain(`${DOC}: 0 -> 1 reader(s)`);
+	});
+
 	it("--check leaves the manifest alone, so the gate is never a writer", () => {
 		run();
 		write("scripts/late.test.ts", `process.cwd(); read("${DOC}");`);

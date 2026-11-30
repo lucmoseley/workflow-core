@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
+const { asObject } = require("./json-shape.js");
 const { readText } = require("./file-read.js");
 const { execGit } = require("./git.js");
 const { markStart, readChangedSince } = require("./tree-drift.js");
@@ -58,6 +59,23 @@ function keepRun(dir, run, { env = process.env, err = process.stderr } = {}) {
 }
 
 /**
+ * @param {unknown} value
+ * @returns {value is RecordedRun & {keptMark?: unknown}}
+ */
+function isKeptRunFile(value) {
+	const run = asObject(value);
+	return (
+		run !== null &&
+		typeof run.sha === "string" &&
+		typeof run.at === "string" &&
+		typeof run.root === "string" &&
+		Array.isArray(run.files) &&
+		Array.isArray(run.shared) &&
+		typeof run.clean === "boolean"
+	);
+}
+
+/**
  * @param {string} keep
  * @returns {Kept[]}
  */
@@ -69,7 +87,10 @@ function readKept(keep) {
 			const dir = path.join(keep, e.name);
 			const got = readText(path.join(dir, RUN_FILE));
 			if (got.state !== "read") return [];
+			/** @type {unknown} */
 			const run = JSON.parse(got.data);
+			if (!isKeptRunFile(run))
+				throw new Error(`${path.join(dir, RUN_FILE)} is not a kept run`);
 			return [
 				{
 					dir,

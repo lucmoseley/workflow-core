@@ -19,6 +19,7 @@ const {
 } = require("./lib/standards-pins");
 const { execGit } = require("./lib/git.js");
 const { scriptPath } = require("./lib/script-path.js");
+const { stringRecord } = require("./lib/json-shape.js");
 const {
 	MANIFEST_REL,
 	manifestAt,
@@ -165,8 +166,9 @@ const keyOf = (rel, from, to) =>
  */
 function loadAnchors(file) {
 	try {
-		const raw = JSON.parse(fs.readFileSync(path.join(root(), file), "utf8"));
-		return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+		return stringRecord(
+			JSON.parse(fs.readFileSync(path.join(root(), file), "utf8")),
+		);
 	} catch {
 		return {};
 	}
@@ -1126,7 +1128,7 @@ function routeDrift(ctx, docs, read) {
 	if (!docs.includes(DOC)) return { rows: 0, findings: [] };
 	let declared;
 	try {
-		declared = readConfig({ root: root(), quiet: true }).pythonRoutes;
+		declared = readConfig({ root: root(), quiet: true }).pythonRoutes ?? {};
 	} catch (e) {
 		ctx.say(
 			`  ${CONFIG_PATH} could not be read, so pythonRoutes went unchecked against the route table: ${errMessage(e)}\n`,

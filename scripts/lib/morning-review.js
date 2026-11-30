@@ -135,9 +135,9 @@ function parseOneWayDoor(comments) {
  *   holds: OpenHold[], throughput: ThroughputReading, kills: KillReading,
  *   runaways: RunawayReading,
  *   concurrency: ConcurrencyReading,
- *   idle: IdleReading, wslCurrency: WslCurrencyReading,
+ *   idle: IdleReading, wslCurrency: WslCurrencyReading | null,
  *   staleRun: StaleRunReading}} Reading
- * @typedef {{lines: string[]} | {why: string} | null} WslCurrencyReading
+ * @typedef {{lines: string[]} | {why: string}} WslCurrencyReading
  * @typedef {{date: string, repoLines: string[],
  *   owed: {text: string, url: string}[]} | {why: string}} StaleRunReading
  * @typedef {{trackers: import("./idle-efforts.js").TrackerFinding[],
@@ -157,7 +157,7 @@ function parseOneWayDoor(comments) {
 const quoted = (text) => `\`${text.replaceAll("`", "'")}\``;
 
 /**
- * @param {WslCurrencyReading} reading
+ * @param {WslCurrencyReading | null} reading
  * @returns {string[]}
  */
 function renderWslCurrencyLines(reading) {

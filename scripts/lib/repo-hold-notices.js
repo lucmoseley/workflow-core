@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { writeFileAtomic } = require("./atomic-write.js");
 const { caught } = require("./caught.js");
+const { asObject, objectsIn } = require("./json-shape.js");
 const { gh, ghJson, parseErrLine } = require("./gh.js");
 const { refillPath } = require("./refill-dir.js");
 const {
@@ -91,7 +92,8 @@ function tendLastWorked({ agents, isPaused }, now, log) {
  */
 function readLastWorked(file, now, log) {
 	try {
-		const { workedAt, tickedAt } = JSON.parse(fs.readFileSync(file, "utf8"));
+		const { workedAt, tickedAt } =
+			asObject(JSON.parse(fs.readFileSync(file, "utf8"))) ?? {};
 		return typeof workedAt === "number" &&
 			typeof tickedAt === "number" &&
 			now - tickedAt < NOTICE_NO_WORK_MS
@@ -153,12 +155,14 @@ function buildHoldCause(hold, issue) {
  */
 function readProbePage(file, log) {
 	try {
-		const value = JSON.parse(fs.readFileSync(file, "utf8"));
+		const value = asObject(JSON.parse(fs.readFileSync(file, "utf8")));
+		const raisedAt = value?.raisedAt;
+		const at = value?.at;
 		if (
-			(typeof value?.raisedAt === "number" || value?.raisedAt === null) &&
-			typeof value.at === "number"
+			(typeof raisedAt === "number" || raisedAt === null) &&
+			typeof at === "number"
 		)
-			return { raisedAt: value.raisedAt, at: value.at };
+			return { raisedAt, at };
 	} catch (err) {
 		if (caught(err).code === "ENOENT") return null;
 		if (!(err instanceof SyntaxError)) throw err;
@@ -253,7 +257,7 @@ function dispatchNotice(
  */
 function readNoticeSeen({ cause, phase, config, log }) {
 	try {
-		const { comments } = /** @type {{comments: {body: string}[]}} */ (
+		const listed = asObject(
 			ghJson(
 				[
 					"issue",
@@ -265,10 +269,14 @@ function readNoticeSeen({ cause, phase, config, log }) {
 					"comments",
 				],
 				{ timeout: TICK_CALL_TIMEOUT_MS },
-			)
-		);
+			),
+		)?.comments;
+		if (!Array.isArray(listed)) throw new Error("gh listed no comments");
+		const comments = objectsIn(listed);
 		const marker = cause.marker(phase);
-		return comments.some((c) => c.body.includes(marker));
+		return comments.some(
+			(c) => typeof c.body === "string" && c.body.includes(marker),
+		);
 	} catch (e) {
 		log(`${cause.name}: ${phase} notice unconfirmed: ${parseErrLine(e)}`);
 		return null;
@@ -278,7 +286,7 @@ function readNoticeSeen({ cause, phase, config, log }) {
 /** @param {NoticeStep} step */
 function isNoticeRunInFlight({ cause, phase, config, log }) {
 	try {
-		const runs = /** @type {{status: string}[]} */ (
+		const runs = objectsIn(
 			ghJson(
 				[
 					"run",
@@ -291,7 +299,7 @@ function isNoticeRunInFlight({ cause, phase, config, log }) {
 					"status",
 				],
 				{ timeout: TICK_CALL_TIMEOUT_MS },
-			)
+			),
 		);
 		return runs.some((r) => r.status !== "completed");
 	} catch (e) {

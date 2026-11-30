@@ -18,7 +18,7 @@ const buildPlace = ({ jobDir, cwd }: Where) => ({
 	jobDir: jobDir ?? "",
 });
 
-const isJobDir = (p: string, w: Where = {}) => twin.isJobDir(p, buildPlace(w));
+const isJobDir = (p: string, w: Where) => twin.isJobDir(p, buildPlace(w));
 
 describe("isJobDir", () => {
 	describe("the unexpanded spelling, which survives with no variable at all", () => {
@@ -126,7 +126,7 @@ describe("isJobDir", () => {
 	});
 });
 
-const jobRel = (p: string, jobDir?: string, cwd?: string) =>
+const jobRel = (p: string, jobDir: string | undefined, cwd?: string) =>
 	twin.jobRel(p, buildPlace({ jobDir, cwd }));
 
 // #1139

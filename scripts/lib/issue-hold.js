@@ -2,6 +2,7 @@ const { ghDefaultRepo, ghGetRetrying, ghOpenIssues } = require("./gh");
 const { isGateHolding } = require("./issue-gate");
 const { isInOtherRepo } = require("./issue-ref");
 const { judgeProseRefs, proseRefsOf } = require("./prose-blockers");
+const { asObject, numberedObjectsIn, objectsIn } = require("./json-shape.js");
 
 /** @typedef {Parameters<typeof judgeProseRefs>[1]} ProseAt */
 /** @typedef {{number: number, body: string}} IssueBody */
@@ -13,8 +14,12 @@ async function readIssueStrict(ref) {
 		strict: true,
 	});
 	if (!r.ok) return { ok: false, error: r.error };
-	const issue = r.out[0];
-	return issue ? { ok: true, issue } : { ok: false, error: "empty answer" };
+	const issue = asObject(r.out[0]);
+	if (!issue) return { ok: false, error: "empty answer" };
+	const { state } = issue;
+	return typeof state === "string"
+		? { ok: true, issue: { ...issue, state } }
+		: { ok: false, error: "an answer with no state" };
 }
 
 /**
@@ -45,9 +50,7 @@ async function readPaidHold(iss, at) {
 			what: `its blockers are unreadable (${edges.error})`,
 			fix: `re-run, or read them yourself: gh api repos/{owner}/{repo}/issues/${iss.number}/dependencies/blocked_by`,
 		};
-	if (
-		edges.out.some((/** @type {{state?: unknown}} */ b) => b.state === "open")
-	)
+	if (objectsIn(edges.out).some((b) => b.state === "open"))
 		return { ok: true, held: true };
 	const foreign = await judgeProseRefs(
 		proseRefsOf(iss.body).filter((r) => isInOtherRepo(r, at.ownRepo)),
@@ -83,9 +86,13 @@ async function readOwnHold(iss) {
 	try {
 		const ownRepo = refs.some((r) => r.repo) ? ghDefaultRepo() : null;
 		const openLocal = refs.some((r) => !isInOtherRepo(r, ownRepo))
-			? new Set(ghOpenIssues().map((i) => i.number))
+			? new Set(numberedObjectsIn(ghOpenIssues()).map((i) => i.number))
 			: new Set();
-		return readHold(iss, { openLocal, ownRepo, readIssue: readIssueStrict });
+		return await readHold(iss, {
+			openLocal,
+			ownRepo,
+			readIssue: readIssueStrict,
+		});
 	} catch (e) {
 		return {
 			ok: false,

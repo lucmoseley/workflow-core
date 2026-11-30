@@ -5,6 +5,7 @@ const { spawnOutliving } = require("./lib/user-scope.js");
 
 const { configDirs } = require("./lib/arbiter-store");
 const { caught, ignoreFailure } = require("./lib/caught.js");
+const { asObject } = require("./lib/json-shape.js");
 const { runCheck, skipError } = require("./lib/check");
 const { trialLive } = require("./lib/trial-window");
 const { ladderPath } = require("./lib/workflow-core-config");
@@ -167,19 +168,51 @@ function releaseKick(stamp) {
 	ignoreFailure(() => fs.unlinkSync(`${stamp}.claim`));
 }
 
+/** @typedef {ReturnType<typeof serialise>} Episode */
+
+/** @param {unknown} v */
+const isNumberOrNull = (v) => v === null || typeof v === "number";
+
+/**
+ * @param {unknown} v
+ * @returns {v is Episode}
+ */
+function isEpisode(v) {
+	const e = asObject(v);
+	return (
+		typeof e?.start === "string" &&
+		typeof e.end === "string" &&
+		typeof e.hours === "number" &&
+		isNumberOrNull(e.beforeRatio) &&
+		isNumberOrNull(e.afterRatio) &&
+		isNumberOrNull(e.busyRate)
+	);
+}
+
 function readState() {
 	const now = Date.now();
-	let parsed;
+	/** @type {unknown} */
+	let raw;
 	try {
-		parsed = JSON.parse(fs.readFileSync(stateFile(), "utf8"));
+		raw = JSON.parse(fs.readFileSync(stateFile(), "utf8"));
 	} catch {
 		return null;
 	}
-	const sweptAt = Date.parse(parsed?.sweptAt);
+	const parsed = asObject(raw);
+	if (typeof parsed?.sweptAt !== "string") return null;
+	const sweptAt = Date.parse(parsed.sweptAt);
 	if (!Number.isFinite(sweptAt)) return null;
-	parsed.ageHours = (now - sweptAt) / 36e5;
-	parsed.stale = parsed.ageHours > STATE_STALE_HOURS;
-	return parsed;
+	const cached = parsed.episodes ?? [];
+	if (!Array.isArray(cached) || !cached.every(isEpisode)) return null;
+	const ageHours = (now - sweptAt) / 36e5;
+	return {
+		sweptAt: parsed.sweptAt,
+		fileCount: parsed.fileCount,
+		turnCount: parsed.turnCount,
+		episodes: cached,
+		ageHours,
+		stale: ageHours > STATE_STALE_HOURS,
+	};
 }
 
 /**
@@ -360,7 +393,7 @@ function readSweepFromState(ctx) {
 	}
 	if (state.ageHours > REFRESH_MIN_AGE_HOURS) kickRefresh();
 	return {
-		fired: state.episodes || [],
+		fired: state.episodes,
 		sweptAt: state.sweptAt,
 		counts: { fileCount: state.fileCount, turnCount: state.turnCount },
 	};

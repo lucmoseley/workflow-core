@@ -118,7 +118,7 @@ function resume(s, rec, seen) {
 /**
  * @template T
  * @param {Subject<T>} s
- * @param {import("./block-cause.js").IdleReading} at
+ * @param {import("./block-cause.js").IdleReading | null} at
  * @param {"away"|"normal"} mode
  * @param {Tick} seen
  * @returns {T|null}

@@ -12,6 +12,7 @@ const { readClaudeVersionOrWhy } = require("./claude-version.js");
 const { jobDirPath } = require("./job-paths.js");
 const { parseJsonl } = require("./jsonl.js");
 const { orFallback } = require("./caught.js");
+const { asObject } = require("./json-shape.js");
 const {
 	geoComparison,
 	heterogeneity,
@@ -129,9 +130,10 @@ const CLI = {
  * @typedef {Arm & { id: string, pair: number, task: string, run: number, sandbox: string }} Run
  * @typedef {{ path: string, version: string }} Cli
  * @typedef {{ seed: number, cli: Cli, runs: Run[] }} Plan
+ * @typedef {Omit<Plan, "cli"> & { cli?: Cli }} StoredPlan
  * @typedef {Run & { repo: string, job: string, launchedAt: string, hung?: string, limited?: string }} LaunchRecord
  * @typedef {{ sessionId: string, state: string, kind: string }} Job
- * @typedef {Map<string, Job> | null} JobStates
+ * @typedef {Map<string, Job>} JobStates
  * @typedef {{ score: number, versions: string[], assistantMessages: number, stop: Record<string, number>, deny: Record<string, number>, families: { concision: number, environment: number } } | { error: string }} Score
  */
 
@@ -196,28 +198,99 @@ function parseArm(spec) {
 	};
 }
 
-/** @param {Cli | undefined} cli */
-function cliGone(cli) {
+/** @param {Cli | undefined} cli @returns {{ cli: Cli } | { gone: string }} */
+function liveCli(cli) {
 	if (!cli)
-		return "plan.json records no CLI to start pairs on; plan again under a new --root";
+		return {
+			gone: "plan.json records no CLI to start pairs on; plan again under a new --root",
+		};
 	return fs.existsSync(cli.path)
-		? null
-		: `the plan's CLI ${cli.version}, ${cli.path}, is gone, so no pair starts on it; restore that version, or plan again under a new --root`;
+		? { cli }
+		: {
+				gone: `the plan's CLI ${cli.version}, ${cli.path}, is gone, so no pair starts on it; restore that version, or plan again under a new --root`,
+			};
+}
+
+/** @param {unknown} value @returns {value is Run} */
+function isRun(value) {
+	const run = asObject(value);
+	return (
+		run !== null &&
+		["arm", "rev", "configDir", "id", "task", "sandbox"].every(
+			(k) => typeof run[k] === "string",
+		) &&
+		typeof run.pair === "number" &&
+		typeof run.run === "number"
+	);
+}
+
+/** @param {unknown} value @returns {value is StoredPlan} */
+function isPlan(value) {
+	const fields = asObject(value);
+	const cli = asObject(fields?.cli);
+	return (
+		typeof fields?.seed === "number" &&
+		(fields.cli === undefined ||
+			(typeof cli?.path === "string" && typeof cli.version === "string")) &&
+		Array.isArray(fields.runs) &&
+		fields.runs.every(isRun)
+	);
+}
+
+/** @param {unknown} value @returns {value is LaunchRecord} */
+function isLaunchRecord(value) {
+	const rec = asObject(value);
+	return (
+		rec !== null &&
+		isRun(value) &&
+		typeof rec.repo === "string" &&
+		typeof rec.job === "string" &&
+		typeof rec.launchedAt === "string" &&
+		(rec.hung === undefined || typeof rec.hung === "string") &&
+		(rec.limited === undefined || typeof rec.limited === "string")
+	);
+}
+
+/** @param {unknown} value @returns {value is Score} */
+function isScore(value) {
+	const score = asObject(value);
+	if (typeof score?.error === "string") return true;
+	const families = asObject(score?.families);
+	return (
+		typeof score?.score === "number" &&
+		Array.isArray(score.versions) &&
+		score.versions.every((v) => typeof v === "string") &&
+		typeof score.assistantMessages === "number" &&
+		asObject(score.stop) !== null &&
+		asObject(score.deny) !== null &&
+		typeof families?.concision === "number" &&
+		typeof families.environment === "number"
+	);
 }
 
 /**
  * @param {string} root
- * @returns {Plan}
+ * @returns {StoredPlan}
  */
-const readPlan = (root) =>
-	JSON.parse(fs.readFileSync(path.join(root, "plan.json"), "utf8"));
+function readPlan(root) {
+	const file = path.join(root, "plan.json");
+	/** @type {unknown} */
+	const stored = JSON.parse(fs.readFileSync(file, "utf8"));
+	if (!isPlan(stored)) throw new Error(`${file} holds no plan`);
+	return stored;
+}
 
 /**
  * @param {string} root
  * @returns {LaunchRecord[]}
  */
 const readLaunched = (root) =>
-	launchedFiles(root).map((f) => JSON.parse(fs.readFileSync(f, "utf8")));
+	launchedFiles(root).map((f) => {
+		/** @type {unknown} */
+		const rec = JSON.parse(fs.readFileSync(f, "utf8"));
+		if (!isLaunchRecord(rec)) throw new Error(`${f} holds no launch record`);
+		return rec;
+	});
 
 /** @param {string} root */
 function launchedFiles(root) {
@@ -232,19 +305,17 @@ function launchedFiles(root) {
 /** @param {string} configDir @param {string} dir */
 function trust(configDir, dir) {
 	const file = path.join(configDir, ".claude.json");
-	const state = JSON.parse(fs.readFileSync(file, "utf8"));
-	state.projects ??= {};
-	state.projects[dir] = {
-		...state.projects[dir],
-		hasTrustDialogAccepted: true,
-	};
-	writeFileAtomic(file, JSON.stringify(state, null, 2));
+	const state = asObject(JSON.parse(fs.readFileSync(file, "utf8")));
+	if (!state) throw new Error(`${file} is not a JSON object`);
+	const projects = asObject(state.projects) ?? {};
+	projects[dir] = { ...asObject(projects[dir]), hasTrustDialogAccepted: true };
+	writeFileAtomic(file, JSON.stringify({ ...state, projects }, null, 2));
 }
 
-/** @param {LaunchRecord} rec */
+/** @param {{ hung?: unknown, limited?: unknown }} rec */
 const stoppedByRun = (rec) => Boolean(rec.hung || rec.limited);
 
-/** @param {LaunchRecord} rec @param {Map<string, JobStates>} states */
+/** @param {LaunchRecord} rec @param {Map<string, JobStates | null>} states */
 function ended(rec, states) {
 	if (stoppedByRun(rec)) return true;
 	const job = states.get(rec.configDir)?.get(rec.job);
@@ -588,17 +659,23 @@ function prepare(p, run, { issues, nodeModules }) {
 			ok: false,
 			why: `build failed, fix it and launch again: ${built.stderr.trim()}`,
 		};
-	/** @type {{ prompt: string, sandbox: { repo: string } }} */
-	let task;
+	/** @type {{ ok: false, why: string }} */
+	const noTask = {
+		ok: false,
+		why: `the builder printed no task record: ${built.stdout.slice(0, CHILD_ERROR_CHARS)}`,
+	};
+	/** @type {unknown} */
+	let parsed;
 	try {
-		task = JSON.parse(built.stdout);
+		parsed = JSON.parse(built.stdout);
 	} catch {
-		return {
-			ok: false,
-			why: `the builder printed no task record: ${built.stdout.slice(0, CHILD_ERROR_CHARS)}`,
-		};
+		return noTask;
 	}
-	const repo = fs.realpathSync(task.sandbox.repo);
+	const task = asObject(parsed);
+	const sandboxRepo = asObject(task?.sandbox)?.repo;
+	if (typeof task?.prompt !== "string" || typeof sandboxRepo !== "string")
+		return noTask;
+	const repo = fs.realpathSync(sandboxRepo);
 	const local = path.join(repo, ".claude", "settings.local.json");
 	fs.mkdirSync(path.dirname(local), { recursive: true });
 	fs.writeFileSync(
@@ -616,7 +693,8 @@ function readAdmissionSlots(p) {
 		timeout: CALL_TIMEOUT_MS,
 	});
 	try {
-		const reading = JSON.parse(r.stdout);
+		const reading = asObject(JSON.parse(r.stdout));
+		if (!reading) throw new Error("admission printed no object");
 		const slots = Number(reading.slots) || 0;
 		return typeof reading.error === "string"
 			? { slots, why: reading.error }
@@ -633,10 +711,10 @@ function readAdmissionSlots(p) {
  * @param {Ports} p
  * @param {LaunchRecord[]} recs
  * @param {string} bin
- * @returns {Map<string, JobStates>}
+ * @returns {Map<string, JobStates | null>}
  */
 function readStatesByConfigDir(p, recs, bin) {
-	/** @type {Map<string, JobStates>} */
+	/** @type {Map<string, JobStates | null>} */
 	const states = new Map();
 	for (const r of recs)
 		if (!states.has(r.configDir))
@@ -720,8 +798,9 @@ function launch(p, { flags, positionals }) {
 	};
 	let failed = 0;
 	for (const pair of pairs) {
-		const gone = cliGone(cli);
-		if (gone) return refuse(p, `pair ${pair} and after: ${gone}`);
+		const live = liveCli(cli);
+		if ("gone" in live)
+			return refuse(p, `pair ${pair} and after: ${live.gone}`);
 		const members = runs.filter((r) => r.pair === pair);
 		const done = members.filter((r) =>
 			fs.existsSync(path.join(dir, `${r.id}.json`)),
@@ -733,12 +812,15 @@ function launch(p, { flags, positionals }) {
 			failed++;
 			continue;
 		}
-		const held = heldBack(p, at, { size: members.length, bin: cli.path });
+		const held = heldBack(p, at, {
+			size: members.length,
+			bin: live.cli.path,
+		});
 		if (held) {
 			p.err(`✗ pair ${pair} and after: ${held}\n`);
 			return 1;
 		}
-		if (!launchPair(p, members, { dir, opts, bin: cli.path })) failed++;
+		if (!launchPair(p, members, { dir, opts, bin: live.cli.path })) failed++;
 	}
 	return failed === 0 ? 0 : 1;
 }
@@ -788,7 +870,7 @@ function reapHung(p, root, ceilingMs, bin) {
 /**
  * @param {Ports} p
  * @param {import("./cli-args").Parsed["flags"]} flags
- * @param {Plan} plan
+ * @param {{ runs: Run[] }} plan
  * @param {Exclude<ReturnType<typeof runOptions>, string>} o
  */
 function runLimitMs(p, flags, { runs }, o) {
@@ -837,23 +919,40 @@ function stopAtLimit(p, root, bin, { limitMs, pollMs, failed }) {
 	return failed || 1;
 }
 
-/** @param {Ports} p @param {Cli | undefined} cli @param {string} root */
+/**
+ * @param {Ports} p
+ * @param {Cli | undefined} cli
+ * @param {string} root
+ * @returns {{ cli: Cli } | { exit: number }}
+ */
 function refuseGoneCli(p, cli, root) {
-	const gone = cliGone(cli);
-	if (!gone) return null;
+	const live = liveCli(cli);
+	if ("cli" in live) return live;
 	nameStillGoing(p, root);
-	return refuse(p, gone);
+	return { exit: refuse(p, live.gone) };
 }
 
 /** @param {Ports} p @param {string} root */
 function nameStillGoing(p, root) {
 	for (const file of launchedFiles(root)) {
-		/** @type {LaunchRecord | undefined} */
-		const rec = orFallback(
-			() => JSON.parse(fs.readFileSync(file, "utf8")),
-			undefined,
-		);
-		if (!rec?.id || !rec.configDir || !rec.job) {
+		/** @type {Record<string, unknown>} */
+		const rec =
+			asObject(
+				orFallback(
+					/** @returns {unknown} */ () =>
+						JSON.parse(fs.readFileSync(file, "utf8")),
+					undefined,
+				),
+			) ?? {};
+		const { id, configDir, job } = rec;
+		if (
+			typeof id !== "string" ||
+			!id ||
+			typeof configDir !== "string" ||
+			!configDir ||
+			typeof job !== "string" ||
+			!job
+		) {
 			p.err(
 				`✗ ${file} does not name its run, which may still be going: find its job in its arm's \`claude agents\` and \`claude stop\` it\n`,
 			);
@@ -861,7 +960,7 @@ function nameStillGoing(p, root) {
 		}
 		if (!stoppedByRun(rec))
 			p.err(
-				`✗ ${rec.id} may still be going: CLAUDE_CONFIG_DIR=${rec.configDir} claude stop ${rec.job}\n`,
+				`✗ ${id} may still be going: CLAUDE_CONFIG_DIR=${configDir} claude stop ${job}\n`,
 			);
 	}
 }
@@ -982,16 +1081,19 @@ function runLoop(p, { o, planned, limitMs }) {
 	let lastHeld = "";
 	let failed = 0;
 	for (;;) {
-		const exit = refuseGoneCli(p, planned.cli, o.root);
-		if (exit !== null) return exit;
+		const live = refuseGoneCli(p, planned.cli, o.root);
+		if ("exit" in live) return live.exit;
+		const { cli } = live;
 		if (p.clock() - startedAt >= limitMs)
-			return stopAtLimit(p, o.root, planned.cli.path, {
+			return stopAtLimit(p, o.root, cli.path, {
 				...o,
 				limitMs,
 				failed,
 			});
 		const step =
-			failed === 0 ? runPass(p, planned, o) : drainPass(p, planned.cli.path, o);
+			failed === 0
+				? runPass(p, { ...planned, cli }, o)
+				: drainPass(p, cli.path, o);
 		if (typeof step === "number") {
 			failed = step;
 			p.err(
@@ -1012,7 +1114,7 @@ function liveSeatSignedIn(p) {
 		timeout: CALL_TIMEOUT_MS,
 	});
 	try {
-		return JSON.parse(r.stdout).loggedIn === true;
+		return asObject(JSON.parse(r.stdout))?.loggedIn === true;
 	} catch {
 		return null;
 	}
@@ -1022,14 +1124,16 @@ function liveSeatSignedIn(p) {
  * @param {Ports} p
  * @param {string} cmd
  * @param {string[]} args
- * @returns {{ status: number | null, json: any, err?: string }}
+ * @returns {{ status: number | null, json: unknown, err?: string }}
  */
 function runJson(p, cmd, args) {
 	const r = p.node(cmd, args, { env: p.env, timeout: READ_TIMEOUT_MS });
 	const refused = { status: r.status, json: null, err: r.stderr.trim() };
 	if (r.status === 2) return refused;
 	try {
-		return { status: r.status, json: JSON.parse(r.stdout) };
+		/** @type {unknown} */
+		const json = JSON.parse(r.stdout);
+		return { status: r.status, json };
 	} catch {
 		return refused;
 	}
@@ -1038,7 +1142,7 @@ function runJson(p, cmd, args) {
 /**
  * @param {Ports} p
  * @param {LaunchRecord} rec
- * @param {Map<string, JobStates>} states
+ * @param {Map<string, JobStates | null>} states
  * @param {import("./guard-fires").Subject[]} subjects
  */
 function readRun(p, rec, states, subjects) {
@@ -1074,7 +1178,8 @@ function readRun(p, rec, states, subjects) {
 	row.wallMs = readWallMs(transcript);
 	row.secondary = secondaryOf(fs.readFileSync(transcript, "utf8"), subjects);
 	const s = runJson(p, SCORER, ["--file", transcript, "--json"]);
-	row.score = s.json?.[0] ?? { error: s.err || `exit ${s.status}` };
+	const first = Array.isArray(s.json) ? s.json[0] : undefined;
+	row.score = isScore(first) ? first : { error: s.err || `exit ${s.status}` };
 	const a = runJson(p, armTasksCli(p.env), [
 		"accept",
 		rec.task,
@@ -1082,7 +1187,9 @@ function readRun(p, rec, states, subjects) {
 		rec.sandbox,
 		"--json",
 	]);
-	row.accept = a.json ? a.json.pass : { error: a.err || `exit ${a.status}` };
+	const pass = asObject(a.json)?.pass;
+	row.accept =
+		typeof pass === "boolean" ? pass : { error: a.err || `exit ${a.status}` };
 	return row;
 }
 

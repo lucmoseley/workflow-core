@@ -104,7 +104,7 @@ const LISTING_GRACE_MS = 2 * 60 * 1000;
  *   sessionId: string|null, copy: false}|{failed: null, jobId: string,
  *   sessionId: string|null, copy: true, why: string,
  *   unretired?: Unretired}} Resumed
- * @typedef {Extract<Resumed, {failed: null}>|{unread: string}|null} Adopted
+ * @typedef {Extract<Resumed, {failed: null}>|{unread: string}} Adopted
  * @typedef {{kind: "api", route: string, again: boolean}|
  *   (LimitAct & {held: LimitHeld})} StartedAct
  * @typedef {{at: number, sessionId: string, cwd: string, act: StartedAct}} ResumeStarted
@@ -123,8 +123,8 @@ const LISTING_GRACE_MS = 2 * 60 * 1000;
  * @property {(root: string) => string|null} admitResume
  * @property {(l: SessionRef) => {state?: unknown, detail?: unknown}|null} jobStateOf
  * @property {(l: SessionRef) => unknown[]|null} readTimeline
- * @property {(l: JobLaunch) => import("./block-cause.js").IdleReading} idleSince
- * @property {(l: SessionRef) => import("./block-cause.js").IdleReading} syntheticStopOf
+ * @property {(l: JobLaunch) => import("./block-cause.js").IdleReading | null} idleSince
+ * @property {(l: SessionRef) => import("./block-cause.js").IdleReading | null} syntheticStopOf
  * @property {(l: SessionRef, at: number) => boolean} hasTurnedSince
  * @property {(l: SessionRef, at: number) => boolean|null} hasRepliedSince
  * @property {(seat: string, jobId: string) => string|null} readJobCwd
@@ -146,7 +146,7 @@ const LISTING_GRACE_MS = 2 * 60 * 1000;
 /**
  * @typedef {object} BlockActs
  * @property {(l: JobLaunch, target: ResumeTarget & {sessionId: string},
- *   since: number, move?: MoveTarget) => Adopted} adoptResumed
+ *   since: number, move?: MoveTarget) => Adopted | null} adoptResumed
  * @property {(seat: string, jobId: string) =>
  *   import("./claude-stop.js").StopOutcome} stop
  * @property {(l: SessionRef, prompt: string) => string|null} type
@@ -704,7 +704,7 @@ function typedVerdict(attachAt, l, { now, io }) {
  * @param {SessionRef} l
  * @param {string} name
  * @param {BlockIo} io
- * @param {number} [since]
+ * @param {number | undefined} since
  * @returns {boolean|null}
  */
 function isTakenSinceStop(l, name, io, since) {
@@ -943,8 +943,7 @@ const UNSETTLED_STEP_KINDS = Object.values(STEP_CAUSES)
 	.map((row) => row.kind);
 
 /**
- * @template {StepCause} C
- * @param {StepResume<C>} held
+ * @param {StepResume<StepCause>} held
  * @param {JobLaunch} l
  */
 function bindStepCause(held, l) {

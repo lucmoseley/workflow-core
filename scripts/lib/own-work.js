@@ -55,13 +55,13 @@ const lines = (out) =>
  * @param {string} root
  * @param {string} base
  * @param {{ sessionId?: string|null, execFn?: ExecFn, ledger?: CommitLedger,
- *   tip?: string, byPatch?: boolean }} [options]
+ *   tip?: string, byPatch?: boolean }} options
  * @returns {{ dropped: string[], kept: string[], paths: string[] }|null}
  */
 function readOwnPaths(
 	root,
 	base,
-	{ sessionId, execFn, ledger = arbiterLedger, tip, byPatch = false } = {},
+	{ sessionId, execFn, ledger = arbiterLedger, tip, byPatch = false },
 ) {
 	if (!sessionId) return null;
 	const log = gitRead(
@@ -160,7 +160,7 @@ function ownedPaths(dirty, touched, notOwn) {
 /**
  * @param {string} root
  * @param {string} base
- * @param {Parameters<typeof readOwnPaths>[2]} [options]
+ * @param {Parameters<typeof readOwnPaths>[2]} options
  */
 function readOwnWork(root, base, options) {
 	const resolved = readOwnPaths(root, base, options);

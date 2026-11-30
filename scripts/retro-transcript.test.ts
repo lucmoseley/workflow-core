@@ -79,7 +79,7 @@ const buildAttachment = (payload: Record<string, unknown>) => ({
 	timestamp: T,
 	attachment: payload,
 });
-const buildSystem = (subtype: string, extra: Record<string, unknown> = {}) => ({
+const buildSystem = (subtype: string, extra: Record<string, unknown>) => ({
 	type: "system",
 	subtype,
 	timestamp: T,

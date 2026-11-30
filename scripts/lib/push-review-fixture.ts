@@ -7,7 +7,7 @@ import { readShellConst } from "./const-testkit";
 import { declareArea } from "./declare-area-testkit";
 import { defineTemplate, mkScratchDir, trioTemplate } from "./git-fixture";
 
-type Owed = {
+interface Owed {
 	tier: string;
 	files: string;
 	base: string;
@@ -15,14 +15,14 @@ type Owed = {
 	markerMore: string;
 	passFault: string;
 	markerScript: string;
-} | null;
+}
 
 const { reviewOwed } = require("./push-review.js") as {
 	reviewOwed: (o: {
 		sessionId: string;
 		tree: string;
 		log: (what: string, detail?: string) => void;
-	}) => Owed;
+	}) => Owed | null;
 };
 
 const ARBITER = path.resolve(__dirname, "..", "session-arbiter.js");

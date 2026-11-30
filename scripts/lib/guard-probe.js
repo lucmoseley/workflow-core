@@ -15,6 +15,7 @@ const { gitOutcome, gitReader } = require("./git.js");
 const { buildHookEnv, selfPluginRoot } = require("./hook-env.js");
 const { FETCH_TIMEOUT_MS } = require("./pinned-code.js");
 const { sleepSync } = require("./sleep-sync.js");
+const { asObject } = require("./json-shape.js");
 
 /**
  * @typedef {{text: string, isOutage: boolean}} ProbeFailure
@@ -122,7 +123,7 @@ function readGuardRunFailure(root, call, isAnyDeny) {
  */
 function readHookOutput(stdout) {
 	try {
-		return JSON.parse(stdout)?.hookSpecificOutput ?? null;
+		return asObject(asObject(JSON.parse(stdout))?.hookSpecificOutput);
 	} catch {
 		return null;
 	}

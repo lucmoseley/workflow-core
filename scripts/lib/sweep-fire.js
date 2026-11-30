@@ -72,11 +72,11 @@ function refusal({ spent, cap, day }, segment, ctx) {
 /**
  * @param {string} command
  * @param {CoreContext & { spendSweep: (env: CoreContext["env"]) => Spend }} ctx
- * @returns {Decision}
+ * @returns {Decision | null}
  */
 function decide(command, ctx) {
 	const parsed = parseCommand(command);
-	/** @type {Decision} */
+	/** @type {Decision | null} */
 	let verdict = null;
 	walkCommands(
 		parsed,

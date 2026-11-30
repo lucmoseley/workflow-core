@@ -602,7 +602,7 @@ describe("`--queue`, which waits for the suite-count cap (mantahostels#2024)", (
 
 	describe("inside a `queue-run.js --seat` seat (#2918)", () => {
 		const { queueSeat } = require("./lib/suite-queue.js");
-		const seated = (extra: Record<string, unknown> = {}) => {
+		const seated = (extra: Record<string, unknown>) => {
 			const queueDir = qdir();
 			const held = queueSeat({
 				queue: { queueDir, pid: 20 },
@@ -3920,7 +3920,7 @@ function fakeExec({
 	list = [] as string[],
 	failDiff = false,
 	failList = false,
-} = {}) {
+}) {
 	return execAnswering({
 		"origin/main": () => {
 			if (!hasOrigin) throw new Error("unknown revision or path");
@@ -5345,7 +5345,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 			async function runSeeing(
 				dir: string,
 				argv: string[],
-				extra: Record<string, unknown> = {},
+				extra: Record<string, unknown>,
 			) {
 				const seen = {
 					cwd: "",
@@ -7285,5 +7285,28 @@ describe("the bare run takes only the touched tests (#2930)", () => {
 			resolvedFiles: 0,
 			touchedBase: "merge-base",
 		});
+	});
+});
+
+describe("the committed edges manifest", () => {
+	const { readCommittedEdges } = require("./lib/changed-selection.js");
+	const { EDGES_FILE } = require("./lib/test-pass-marker.js");
+
+	it("refuses a manifest whose readers are not a list of paths", () => {
+		const root = fs.mkdtempSync(path.join(os.tmpdir(), "edges-shape-"));
+		try {
+			fs.mkdirSync(path.dirname(path.join(root, EDGES_FILE)), {
+				recursive: true,
+			});
+			fs.writeFileSync(
+				path.join(root, EDGES_FILE),
+				JSON.stringify({ edges: { "docs/a.md": "a.test.ts" } }),
+			);
+			expect(() => readCommittedEdges(root)).toThrow(
+				"readers that are not a list of paths",
+			);
+		} finally {
+			fs.rmSync(root, { recursive: true, force: true });
+		}
 	});
 });

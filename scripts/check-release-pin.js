@@ -7,6 +7,7 @@ const { hostRoot } = require("./lib/host-root.js");
 const { now, runCheck } = require("./lib/check");
 const { requiredGroup } = require("./lib/regex-group.js");
 const { caught } = require("./lib/caught.js");
+const { asObject, objectsIn } = require("./lib/json-shape.js");
 const { compareVersions, parseTag } = require("./lib/compare-versions.js");
 const { execGit } = require("./lib/git.js");
 const { trimEndRun } = require("./lib/trim-run.js");
@@ -229,6 +230,7 @@ const unresolvedTagRemedy = (
  * @param {Ctx} ctx
  * @param {string} root
  * @param {string} at
+ * @returns {unknown}
  */
 function readJson(ctx, root, at) {
 	try {
@@ -498,26 +500,28 @@ runCheck({
 		if (!fs.existsSync(pluginPath) || !fs.existsSync(marketPath))
 			ctx.skip("this repo publishes no plugin — nothing pins a release tag");
 
-		const plugin = readJson(ctx, root, pluginPath);
-		const market = readJson(ctx, root, marketPath);
-		const name = plugin.name;
-		const version = plugin.version;
+		const plugin = asObject(readJson(ctx, root, pluginPath));
+		const market = asObject(readJson(ctx, root, marketPath));
+		const name = plugin?.name;
+		const version = plugin?.version;
 		if (typeof name !== "string" || typeof version !== "string")
 			ctx.broken(".claude-plugin/plugin.json carries no `name` and `version`");
 
-		const entry = (market.plugins ?? []).find(
-			(/** @type {{name?: string}} */ p) => p.name === name,
-		);
+		const entry = objectsIn(market?.plugins).find((p) => p.name === name);
 		if (!entry) return failNoEntry(ctx, name, version);
 
-		const source = entry.source ?? {};
+		const declared = asObject(entry.source) ?? {};
+		const source = {
+			source: declared.source,
+			url: typeof declared.url === "string" ? declared.url : undefined,
+		};
 		if (source.source !== "url") {
 			ctx.skip(
 				`${name} is sourced as \`${source.source ?? "(none)"}\` rather than a URL — no tag to resolve`,
 			);
 		}
 
-		const ref = source.ref;
+		const ref = typeof declared.ref === "string" ? declared.ref : undefined;
 		const expected = `v${version}`;
 
 		if (ref !== undefined && !TAG_RE.test(ref))

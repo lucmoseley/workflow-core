@@ -8,8 +8,15 @@ const { holderAlive, readOwnIdentity } = require("./arbiter-proc.js");
 const { hostRoot } = require("./host-root.js");
 const { projectSlug } = require("./project-slug.js");
 const { pinnedOrFirstUsable } = require("./can-hold-state.js");
+const { asObject } = require("./json-shape.js");
 
 /** @typedef {"OK"|"SKIP"|"WARN"|"FAIL"|"BROKEN"} Outcome */
+
+/** @type {readonly string[]} */
+const OUTCOMES = ["OK", "SKIP", "WARN", "FAIL", "BROKEN"];
+
+/** @param {unknown} v @returns {v is Outcome} */
+const isOutcome = (v) => typeof v === "string" && OUTCOMES.includes(v);
 /**
  * @typedef {{checker: string, outcome: Outcome, text: string, at: string,
  *   durationMs: number|null, stamp: string|null,
@@ -83,6 +90,7 @@ function atomicWriteJSON(file, obj) {
 
 /**
  * @param {string} file
+ * @returns {Record<string, unknown>|null}
  */
 function readJSON(file) {
 	let text;
@@ -92,8 +100,7 @@ function readJSON(file) {
 		return null;
 	}
 	try {
-		const obj = JSON.parse(text);
-		return obj && typeof obj === "object" ? obj : null;
+		return asObject(JSON.parse(text));
 	} catch {
 		return null;
 	}
@@ -136,6 +143,18 @@ function writeReport(
 }
 
 /**
+ * @param {unknown} v
+ * @returns {Record<string, string>}
+ */
+function readStamps(v) {
+	/** @type {Record<string, string>} */
+	const stamps = {};
+	for (const [k, s] of Object.entries(asObject(v) ?? {}))
+		if (typeof s === "string" && s !== "") stamps[k] = s;
+	return stamps;
+}
+
+/**
  * @param {string} checker
  * @returns {Report|null}
  */
@@ -144,33 +163,26 @@ function readReport(checker) {
 	if (
 		!record ||
 		typeof record.checker !== "string" ||
-		typeof record.outcome !== "string" ||
+		!isOutcome(record.outcome) ||
 		typeof record.text !== "string" ||
 		typeof record.at !== "string"
 	)
 		return null;
 	return {
 		checker: record.checker,
-		outcome: /** @type {Outcome} */ (record.outcome),
+		outcome: record.outcome,
 		text: record.text,
 		at: record.at,
 		durationMs:
 			typeof record.durationMs === "number" ? record.durationMs : null,
 		stamp: typeof record.stamp === "string" ? record.stamp : null,
-		stamps:
-			record.stamps &&
-			typeof record.stamps === "object" &&
-			!Array.isArray(record.stamps)
-				? Object.fromEntries(
-						Object.entries(record.stamps).filter(
-							([, v]) => typeof v === "string" && v !== "",
-						),
-					)
-				: {},
+		stamps: readStamps(record.stamps),
 		owner:
 			typeof record.owner === "string" && record.owner ? record.owner : null,
 		maxAgeMs:
-			Number.isFinite(record.maxAgeMs) && record.maxAgeMs > 0
+			typeof record.maxAgeMs === "number" &&
+			Number.isFinite(record.maxAgeMs) &&
+			record.maxAgeMs > 0
 				? record.maxAgeMs
 				: null,
 	};
@@ -240,7 +252,7 @@ function readRun(checker) {
 		procStart:
 			typeof record.procStart === "string" ||
 			typeof record.procStart === "number"
-				? record.procStart
+				? String(record.procStart)
 				: null,
 		bootId: typeof record.bootId === "string" ? record.bootId : null,
 	};

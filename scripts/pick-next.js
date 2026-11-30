@@ -3,7 +3,7 @@
 const { scriptPath } = require("./lib/script-path.js");
 const { buildArbiterCommand } = require("./lib/build-arbiter-command.js");
 const { writeFileAtomic } = require("./lib/atomic-write.js");
-const { isOutcomeError } = require("./lib/check");
+const { brokenError, isOutcomeError } = require("./lib/check");
 const {
 	assertOpenRead,
 	buildCollapsedFailureLine,
@@ -16,6 +16,13 @@ const {
 	mapLimit,
 	unreachableRemedy,
 } = require("./lib/gh");
+const {
+	asObject,
+	labelNames,
+	objectsIn,
+	stringMembers,
+} = require("./lib/json-shape.js");
+const { parseTimelineEvents } = require("./lib/label-age.js");
 const { listedSessionIds } = require("./lib/agent-liveness");
 const { readJobs } = require("./lib/hung-jobs");
 const { buildOverloadText } = require("./lib/cpu-sample");
@@ -207,19 +214,37 @@ async function openIssues() {
 	const read = () => ghGet(`repos/${REPO}/issues?state=open&per_page=100`);
 	let issues = await read();
 	if (issues.length === 0) issues = assertOpenRead(await read(), REPO);
-	return /** @type {Enriching[]} */ (
-		issues
-			.filter((/** @type {any} */ i) => !i.pull_request)
-			.map((/** @type {any} */ i) => ({
-				...edgeOf(i, listRepo()),
-				createdAt: i.created_at,
-				assignees: (i.assignees || []).map((/** @type {any} */ a) => a.login),
-				parent: i.parent_issue_url,
-				openSubIssues:
-					(i.sub_issues_summary?.total ?? 0) -
-					(i.sub_issues_summary?.completed ?? 0),
-			}))
-	);
+	return issues.flatMap((raw) => {
+		const i = asObject(raw);
+		if (i?.pull_request) return [];
+		const issue = i && parseEnriching(i, listRepo());
+		if (!issue)
+			throw brokenError("GitHub listed an open issue that is not an issue");
+		return [issue];
+	});
+}
+
+/** @param {unknown} v */
+const numberOrZero = (v) => (typeof v === "number" ? v : 0);
+
+/**
+ * @param {Record<string, unknown>} i
+ * @param {string|null} home
+ * @returns {Enriching | null}
+ */
+function parseEnriching(i, home) {
+	const edge = edgeOf(i, home);
+	const { created_at, parent_issue_url } = i;
+	if (!edge) return null;
+	const summary = asObject(i.sub_issues_summary);
+	return {
+		...edge,
+		createdAt: typeof created_at === "string" ? created_at : "",
+		assignees: stringMembers(objectsIn(i.assignees).map((a) => a.login)),
+		parent: typeof parent_issue_url === "string" ? parent_issue_url : null,
+		openSubIssues:
+			numberOrZero(summary?.total) - numberOrZero(summary?.completed),
+	};
 }
 
 /**
@@ -229,9 +254,9 @@ async function openIssues() {
 async function readIssueIn(ref) {
 	const r = await ghGetRetrying(`repos/${ref.repo}/issues/${ref.number}`);
 	if (!r.ok) return r;
-	const issue = r.out[0];
+	const issue = edgeOf(r.out[0], ref.repo);
 	if (!issue) return { ok: false, error: "gh printed no issue" };
-	return { ok: true, issue: edgeOf(issue, ref.repo) };
+	return { ok: true, issue };
 }
 
 /**
@@ -244,18 +269,27 @@ async function readSubIssuesOf(ref) {
 		{ strict: true },
 	);
 	if (!r.ok) return r;
-	return { ok: true, edges: r.out.map((i) => edgeOf(i, ref.repo)) };
+	const edges = r.out.map((i) => edgeOf(i, ref.repo));
+	return edges.every((e) => e !== null)
+		? { ok: true, edges }
+		: {
+				ok: false,
+				error: "GitHub listed a sub-issue that is not an issue",
+				reason: "broken",
+			};
 }
 
 /**
  * @param {number} n
- * @returns {Promise<{ok: true, events: any[]} | {ok: false, error: string}>}
+ * @returns {Promise<{ok: true, events: import("./lib/label-age.js").TimelineEvent[]} | {ok: false, error: string}>}
  */
 async function readTimelineOf(n) {
 	const r = await ghGetRetrying(
 		`repos/${REPO}/issues/${n}/timeline?per_page=100`,
 	);
-	return r.ok ? { ok: true, events: r.out } : { ok: false, error: r.error };
+	return r.ok
+		? { ok: true, events: parseTimelineEvents(r.out) }
+		: { ok: false, error: r.error };
 }
 
 const RETRO_LABEL = takesLabel("triage");
@@ -1974,16 +2008,22 @@ async function parentClaims(issues, mapNumbers, claims, listed) {
 		async ({ i, ref }) => {
 			if (!isInOtherRepo(ref, i.repo))
 				return {
-					url: i.parent,
+					url: i.parent ?? undefined,
 					labels: mapNumbers.has(ref.number) ? [MAP_LABEL] : [],
 				};
 			const r = await ghGetRetrying(`repos/${REPO}/issues/${i.number}/parent`);
-			if (r.ok) return r.out[0];
-			return { error: r.error };
+			if (!r.ok) return { error: r.error };
+			const parent = asObject(r.out[0]);
+			if (!parent) return null;
+			const { url, labels } = parent;
+			return {
+				url: typeof url === "string" ? url : undefined,
+				labels: labelNames(labels),
+			};
 		},
 	);
 	for (const [idx, { i }] of withParent.entries()) {
-		const verdict = parentVerdictOf(i.number, reads[idx], {
+		const verdict = parentVerdictOf(i.number, reads[idx] ?? null, {
 			childRepo: i.repo,
 			listed,
 			hostHeld: claims,
@@ -2292,7 +2332,7 @@ async function main() {
 module.exports = { main };
 
 if (require.main === module) {
-	main().catch((e) => {
+	main().catch((/** @type {unknown} */ e) => {
 		writeFd(2, `FAILED: ${parseErrLine(e)}\n`);
 		process.exit(1);
 	});

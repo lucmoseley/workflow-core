@@ -5,6 +5,7 @@ const {
 	readJobRecordAt,
 	shortJobId,
 } = require("./job-paths.js");
+const { asObject } = require("./json-shape.js");
 const { parseJsonl } = require("./jsonl.js");
 const { readWholeLines } = require("./session-transcript.js");
 const { findTranscript } = require("./transcript.js");
@@ -70,14 +71,15 @@ function readCopies(seat, dirs, { skipped, cwd, since, first }) {
 	for (const jobId of dirs) {
 		const r = readJobRecordAt(jobDirPath(seat, jobId));
 		if (r.state === "unreadable") return { unread: r.message };
-		const rec = r.state === "read" ? r.data : null;
-		if (!isCandidate(rec, { skipped, cwd, since })) continue;
-		const file = findTranscript(seat, rec.sessionId);
+		const rec = r.state === "read" ? asObject(r.data) : null;
+		const sessionId = candidateSession(rec, { skipped, cwd, since });
+		if (sessionId === null) continue;
+		const file = findTranscript(seat, sessionId);
 		if (file && readUuidOrNull(file) === first)
 			copies.push({
 				jobId,
-				sessionId: rec.sessionId,
-				createdAt: Date.parse(rec.createdAt),
+				sessionId,
+				createdAt: Date.parse(String(rec?.createdAt)),
 			});
 	}
 	return copies;
@@ -107,25 +109,28 @@ function findWokenInPlace(seat, { sessionId, cwd }, since) {
 	const jobId = shortJobId(sessionId);
 	const r = readJobRecordAt(jobDirPath(seat, jobId));
 	if (r.state === "unreadable") return { unread: r.message };
-	const rec = r.state === "read" ? r.data : null;
+	const rec = r.state === "read" ? asObject(r.data) : null;
 	return rec?.sessionId === sessionId &&
 		rec.cwd === cwd &&
-		!ENDED_STATES.has(rec.state) &&
-		Date.parse(rec.updatedAt) >= since
+		!(typeof rec.state === "string" && ENDED_STATES.has(rec.state)) &&
+		Date.parse(String(rec.updatedAt)) >= since
 		? { jobId, sessionId }
 		: null;
 }
 
 /**
- * @param {any} rec
+ * @param {Record<string, unknown>|null} rec
  * @param {{skipped: Set<string>, cwd: string, since: number}} want
+ * @returns {string|null}
  */
-const isCandidate = (rec, { skipped, cwd, since }) =>
+const candidateSession = (rec, { skipped, cwd, since }) =>
 	typeof rec?.sessionId === "string" &&
 	!skipped.has(rec.sessionId) &&
 	rec.cwd === cwd &&
 	rec.state !== "failed" &&
-	Date.parse(rec.createdAt) >= since;
+	Date.parse(String(rec.createdAt)) >= since
+		? rec.sessionId
+		: null;
 
 /** @param {string} file */
 function readUuidOrNull(file) {

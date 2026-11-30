@@ -41,7 +41,7 @@ function gitTopLevel(cwd, timeoutMs) {
 
 /**
  * @param {string} cwd
- * @param {number} [timeoutMs]
+ * @param {number | undefined} timeoutMs
  * @returns {string}
  */
 function readCheckoutFromGit(cwd, timeoutMs) {

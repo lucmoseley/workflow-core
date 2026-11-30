@@ -4,13 +4,10 @@ import { describe, expect, it } from "vitest";
 import { fakeTreeClassifier } from "./git-tree-fake.js";
 import { fakeKitContext } from "./kit-context-fake";
 
-type Decision =
-	| { deny: string }
-	| { injectRules: string[]; skip: string[] }
-	| null;
+type Decision = { deny: string } | { injectRules: string[]; skip: string[] };
 
 const { decide } = require("./branch-move.js") as {
-	decide: (command: string, ctx: object) => Decision;
+	decide: (command: string, ctx: object) => Decision | null;
 };
 const { readRuleText } = require("./rule-text.js") as {
 	readRuleText: (id: string) => string;

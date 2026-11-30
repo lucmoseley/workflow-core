@@ -82,8 +82,8 @@ const NEXT_LEAD_FREE = [HUGGINGFACE, GITHUB, GITHUB_PAT]
 	.map(buildShortest)
 	.join("|");
 
-/** @param {Shape} shape @param {{ stop?: string, early?: string, guard?: string }} [options] */
-const buildToken = ({ prefix, chars, min }, { stop, early, guard = "" } = {}) =>
+/** @param {Shape} shape @param {{ stop?: string, early?: string, guard?: string }} options */
+const buildToken = ({ prefix, chars, min }, { stop, early, guard = "" }) =>
 	`${prefix}${guard}(?:${buildBodyUnit(chars, early)}){${min},}${
 		stop ? `?(?=(?:${CONTROL})*(?:${stop})|(?!(?:${CONTROL})*${chars}))` : ""
 	}`;
@@ -197,11 +197,11 @@ function maskValues(text, values) {
 }
 
 /**
- * @param {string[]} [names]
+ * @param {string[]} names
  * @param {string[]} [values]
  * @returns {(text: string) => { text: string, count: number }}
  */
-function buildMasker(names = [], values = []) {
+function buildMasker(names, values = []) {
 	let stored = null;
 	if (names.length > 0) {
 		try {

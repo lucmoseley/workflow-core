@@ -245,7 +245,7 @@ const isPositiveInt = (v) =>
 const isNonNegativeNumber = (v) =>
 	typeof v === "number" && Number.isFinite(v) && v >= 0;
 
-/** @param {unknown} v */
+/** @param {unknown} v @returns {v is Record<string, unknown>} */
 const isPlainObject = (v) =>
 	typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -396,6 +396,7 @@ const configError = (file, what, err) =>
  */
 function parseConfigText(text, file) {
 	try {
+		/** @type {unknown} */
 		const parsed = JSON.parse(text);
 		if (!isPlainObject(parsed)) throw new Error("not a JSON object");
 		return parsed;
@@ -1226,8 +1227,8 @@ const brandSheetPath = pathResolver("brandSheetPath");
 const userSettingsSnapshotPath = pathResolver("userSettingsSnapshotPath");
 const pickNextRankingPath = pathResolver("pickNextRankingPath");
 
-/** @param {{root?: string, quiet?: boolean}} [opts] */
-function declaresLadder(opts = {}) {
+/** @param {{root?: string, quiet?: boolean}} opts */
+function declaresLadder(opts) {
 	try {
 		return readConfig(opts).capacityLadder === true;
 	} catch {
@@ -1261,7 +1262,7 @@ const buildCommandUndeclaredLine = (name) =>
 
 /**
  * @param {Module} module
- * @param {ConfigOpts} [opts]
+ * @param {ConfigOpts | undefined} opts
  */
 function moduleOn(module, opts) {
 	if (!MODULES.includes(module)) throw new Error(`no module "${module}"`);
@@ -1308,7 +1309,7 @@ function firstModuleOff(modules, opts) {
 
 /**
  * @param {string} basename
- * @param {{root?: string}} [opts]
+ * @param {{root?: string}} opts
  */
 function guardDisabled(basename, opts) {
 	try {
@@ -1342,7 +1343,7 @@ function readCommandFor(name, opts) {
 
 /**
  * @param {Command} name
- * @param {Parameters<typeof readConfig>[0]} [opts]
+ * @param {Parameters<typeof readConfig>[0]} opts
  * @returns {string|null}
  */
 function readDeclaredCommand(name, opts) {

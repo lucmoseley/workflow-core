@@ -140,7 +140,7 @@ function reportFor(fresh, tier) {
 
 /**
  * @param {{sessionId: string, payload: Payload, root: string,
- *   note: (outcome: string, payload?: Payload) => void}} ctx
+ *   note: (outcome: string, payload: Payload) => void}} ctx
  * @returns {boolean}
  */
 function review({ sessionId: sid, payload, root, note }) {

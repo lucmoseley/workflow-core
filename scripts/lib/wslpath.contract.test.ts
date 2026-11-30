@@ -6,14 +6,15 @@ import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import {
 	itNamesItsRecorder,
+	type Recording,
 	readRecording,
 	type ToolAnswer,
 } from "./windows-tool-recording";
 import { writeWslpath } from "./wslpath-fake";
 
-const recorded = readRecording<{ roundTrip: ToolAnswer[] }>(
+const recorded = readRecording(
 	path.join(__dirname, "..", "fixtures", "wslpath.json"),
-);
+) as Recording<{ roundTrip: ToolAnswer[] }>;
 
 const DUMP = "/mnt/c/diag/5743/dumps/live.dmp";
 

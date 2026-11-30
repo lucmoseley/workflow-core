@@ -1,15 +1,14 @@
+const { asObject } = require("./json-shape.js");
+
 /**
  * @param {string} out
- * @returns {any | null}
+ * @returns {Record<string, unknown> | null}
  */
 function parseEnvelope(out) {
 	const start = out.indexOf("{");
 	if (start === -1) return null;
 	try {
-		const parsed = JSON.parse(out.slice(start));
-		return parsed && typeof parsed === "object" && !Array.isArray(parsed)
-			? parsed
-			: null;
+		return asObject(JSON.parse(out.slice(start)));
 	} catch {
 		return null;
 	}

@@ -143,10 +143,10 @@ function isGitlink(rev, file, cwd, timeout) {
 /**
  * @param {string} rev
  * @param {string} file
- * @param {{ cwd?: string, timeout?: number }} [opts]
+ * @param {{ cwd?: string, timeout?: number }} opts
  * @returns {string|null|undefined}
  */
-function readFileAt(rev, file, { cwd, timeout } = {}) {
+function readFileAt(rev, file, { cwd, timeout }) {
 	const at = rev === "" ? "the index" : rev;
 	const commit = rev === "" ? [] : [`${rev}^{commit}`];
 	const objects = readObjectBatch(
@@ -165,7 +165,7 @@ function readFileAt(rev, file, { cwd, timeout } = {}) {
 /**
  * @param {string} rev
  * @param {string} file
- * @param {{ cwd?: string, timeout?: number }} [opts]
+ * @param {{ cwd?: string, timeout?: number }} opts
  * @returns {string|null}
  */
 function readCommittedFile(rev, file, opts) {

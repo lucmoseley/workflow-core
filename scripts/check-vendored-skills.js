@@ -6,6 +6,7 @@ const path = require("node:path");
 const { runCheck, errMessage } = require("./lib/check");
 const { gh, isNotFound, parseGhFailureReason } = require("./lib/gh");
 const { caught } = require("./lib/caught.js");
+const { asObject } = require("./lib/json-shape.js");
 const {
 	LOCK,
 	NOTICES,
@@ -40,6 +41,36 @@ const COVERED = [LOCK, NOTICES];
  *   edits: Record<string, EditEntry>,
  * }} Sidecar
  */
+
+/**
+ * @param {unknown} v
+ * @returns {v is EditEntry}
+ */
+function isEditEntry(v) {
+	const e = asObject(v);
+	return (
+		typeof e?.editedHash === "string" &&
+		typeof e.issue === "number" &&
+		typeof e.why === "string"
+	);
+}
+
+/**
+ * @param {unknown} v
+ * @returns {v is Sidecar}
+ */
+function isSidecar(v) {
+	const s = asObject(v);
+	const vendored = asObject(s?.vendored);
+	const edits = asObject(s?.edits);
+	return (
+		typeof s?.vendoredAt === "string" &&
+		vendored !== null &&
+		Object.values(vendored).every((h) => typeof h === "string") &&
+		edits !== null &&
+		Object.values(edits).every(isEditEntry)
+	);
+}
 
 /** @param {string | Buffer} bytes */
 const sha256 = (bytes) =>
@@ -157,10 +188,10 @@ function loadSidecar(root) {
 			cause: e,
 		});
 	}
-	const parsed = JSON.parse(raw);
-	if (!parsed || typeof parsed !== "object" || !parsed.vendored)
+	const parsed = asObject(JSON.parse(raw));
+	if (parsed) parsed.edits ||= {};
+	if (!isSidecar(parsed))
 		throw new Error(`${SIDECAR} has no \`vendored\` manifest.`);
-	parsed.edits ||= {};
 	return parsed;
 }
 
@@ -176,10 +207,13 @@ function readLockRoster(root) {
 	/** @type {Record<string, string>} */
 	const hashes = {};
 	try {
-		const skills = JSON.parse(fs.readFileSync(lockFile, "utf8")).skills;
+		const skills = asObject(
+			asObject(JSON.parse(fs.readFileSync(lockFile, "utf8")))?.skills,
+		);
+		if (!skills) throw new Error(`${LOCK} holds no skills map`);
 		locked = Object.keys(skills);
 		for (const [name, e] of Object.entries(skills)) {
-			const h = /** @type {{ computedHash?: unknown }} */ (e)?.computedHash;
+			const h = asObject(e)?.computedHash;
 			if (typeof h === "string") hashes[name] = h;
 		}
 	} catch (e) {
@@ -355,17 +389,20 @@ function revendorFrom(root, rev, from) {
 			`${rev} names no commit in ${from} — fetch the tag there, or check its spelling.`,
 		);
 	const lockFile = path.join(root, LOCK);
+	/** @type {unknown} */
 	const lock = JSON.parse(fs.readFileSync(lockFile, "utf8"));
 	const sidecar = loadSidecar(root);
-	const skills = Object.entries(
-		/** @type {Record<string, { source?: string, skillPath?: string, computedHash?: string }>} */ (
-			lock.skills
-		),
-	).filter(
-		([name, e]) =>
-			e.source === source &&
-			e.skillPath &&
-			fs.existsSync(path.join(root, SKILLS_DIR, name)),
+	const skills = Object.entries(asObject(asObject(lock)?.skills) ?? {}).flatMap(
+		([name, v]) => {
+			const entry = asObject(v);
+			return entry &&
+				entry.source === source &&
+				typeof entry.skillPath === "string" &&
+				entry.skillPath &&
+				fs.existsSync(path.join(root, SKILLS_DIR, name))
+				? [{ name, entry, skillPath: entry.skillPath }]
+				: [];
+		},
 	);
 	if (skills.length === 0)
 		throw new Error(
@@ -375,8 +412,8 @@ function revendorFrom(root, rev, from) {
 	let files = 0;
 	/** @type {string[]} */
 	const moved = [];
-	for (const [name, entry] of skills) {
-		const folder = path.posix.dirname(/** @type {string} */ (entry.skillPath));
+	for (const { name, entry, skillPath } of skills) {
+		const folder = path.posix.dirname(skillPath);
 		const supplied = readUpstreamFolder(clone, sha, folder);
 		if (supplied.length === 0)
 			throw new Error(
@@ -415,15 +452,21 @@ function sortKeys(obj) {
 }
 
 /**
- * @param {Record<string, { source?: string, skillPath?: string }>} lock
+ * @param {Record<string, unknown>} lock
  * @param {string} rel
  * @returns {{ source: string, remotePath: string } | null}
  */
 function remoteFor(lock, rel) {
 	const [, , skill, ...tail] = rel.split("/");
 	if (skill === undefined || tail.length === 0) return null;
-	const entry = lock[skill];
-	if (!entry?.source || !entry?.skillPath) return null;
+	const entry = asObject(lock[skill]);
+	if (
+		typeof entry?.source !== "string" ||
+		typeof entry.skillPath !== "string" ||
+		!entry.source ||
+		!entry.skillPath
+	)
+		return null;
 	return {
 		source: entry.source,
 		remotePath: `${path.posix.dirname(entry.skillPath)}/${tail.join("/")}`,
@@ -452,9 +495,11 @@ function remoteFor(lock, rel) {
  */
 function buildUpstreamReport(root) {
 	const sidecar = loadSidecar(root);
-	const lock = JSON.parse(
-		fs.readFileSync(path.join(root, LOCK), "utf8"),
-	).skills;
+	const lock =
+		asObject(
+			asObject(JSON.parse(fs.readFileSync(path.join(root, LOCK), "utf8")))
+				?.skills,
+		) ?? {};
 	/** @type {UpstreamRow[]} */
 	const rows = [];
 	for (const [rel, entry] of Object.entries(sidecar.edits)) {
@@ -1023,18 +1068,19 @@ function recordFault(file, staged) {
 		if (caught(e).code !== "ENOENT") throw e;
 		return { tag: "RECORD-MISSING", why: `${RECORD} is not staged` };
 	}
-	/** @type {Partial<UpstreamRecord> | null} */
-	let record;
+	/** @type {unknown} */
+	let parsed;
 	try {
-		record = JSON.parse(raw);
+		parsed = JSON.parse(raw);
 	} catch (e) {
 		return {
 			tag: "RECORD-UNREADABLE",
 			why: `the staged ${RECORD} will not parse (${errMessage(e)})`,
 		};
 	}
-	const hashes = record?.sha256;
-	if (!hashes || typeof hashes !== "object")
+	const record = asObject(parsed);
+	const hashes = asObject(record?.sha256);
+	if (!hashes)
 		return {
 			tag: "RECORD-UNREADABLE",
 			why: `the staged ${RECORD} holds no sha256 map`,

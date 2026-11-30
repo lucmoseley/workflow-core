@@ -246,6 +246,10 @@ describe("ownHooks, the hooks a repo registers itself (#2442)", () => {
 		expect(() => readOwnHooks(host, { core })).toThrow(
 			"its Stop hooks are not a list",
 		);
+		write(host, ".claude/settings.json", { hooks: { Stop: [{ matcher: 7 }] } });
+		expect(() => readOwnHooks(host, { core })).toThrow(
+			"its Stop hooks are not hook groups",
+		);
 	});
 
 	it("names the file each of its hooks is in: the self-plugin's then the settings' at the core (#2572)", () => {

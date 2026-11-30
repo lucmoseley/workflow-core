@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { ignoreFailure, orFallback } = require("./caught.js");
 const { readText } = require("./file-read.js");
+const { asObject } = require("./json-shape.js");
 const text = require("./tracker-inject-text.js");
 const { trimEndRun, trimStartRun } = require("./trim-run.js");
 const { escapeRe } = require("./regex-group.js");
@@ -20,12 +21,10 @@ const TOKEN_SEPARATORS = " \t\n\v\f\r,&+";
 
 /** @param {string} stdin */
 function parseFields(stdin) {
-	/** @type {unknown} */
-	const p = orFallback(() => JSON.parse(stdin), null);
 	const obj =
-		p !== null && typeof p === "object" && !Array.isArray(p)
-			? /** @type {Record<string, unknown>} */ (p)
-			: {};
+		asObject(
+			orFallback(/** @returns {unknown} */ () => JSON.parse(stdin), null),
+		) ?? {};
 	/** @param {string} k */
 	const field = (k) => {
 		const v = obj[k];
@@ -55,7 +54,7 @@ function readJobIntent(jobDir) {
 	const file = path.join(jobDir, "state.json");
 	if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) return "";
 	try {
-		const v = JSON.parse(fs.readFileSync(file, "utf8"));
+		const v = asObject(JSON.parse(fs.readFileSync(file, "utf8")));
 		const intent = v?.intent ?? v?.detail ?? "";
 		return trimEndRun(asText(intent), "\n");
 	} catch {
@@ -191,7 +190,7 @@ function coreVoiceLoaded(root, configDir) {
 	]) {
 		let style;
 		try {
-			style = JSON.parse(fs.readFileSync(f, "utf8"))?.outputStyle;
+			style = asObject(JSON.parse(fs.readFileSync(f, "utf8")))?.outputStyle;
 		} catch {
 			continue;
 		}

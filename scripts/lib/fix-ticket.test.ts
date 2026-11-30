@@ -102,8 +102,11 @@ describe("dropTicketFiler", () => {
 			files,
 			ranges,
 			reopened,
-			refresh: (n: number, d: Partial<Drop>, held = HELD) =>
-				tracker.refreshDropTicket(n, { ...DROP, ...d }, held),
+			refresh: (
+				n: number,
+				d: Partial<Drop>,
+				held: { ref: string; sha: string }[],
+			) => tracker.refreshDropTicket(n, { ...DROP, ...d }, held),
 			bodies,
 			comments,
 			closes,

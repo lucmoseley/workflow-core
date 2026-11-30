@@ -242,7 +242,7 @@ describe("a wait that joined a queued same-key `tsc` run (#5639)", () => {
 });
 
 describe("each launching session's wall-clock wait (#5740)", () => {
-	const buildElevenMin = (e: Partial<Exit> = {}) => ({
+	const buildElevenMin = (e: Partial<Exit>) => ({
 		at: NOW - HOUR,
 		waitS: 660,
 		...e,

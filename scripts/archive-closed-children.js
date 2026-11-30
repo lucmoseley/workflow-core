@@ -15,6 +15,7 @@ const {
 	buildArchiveContainerTitle,
 	subIssueTotal,
 } = require("./lib/issue-tree");
+const { numberedObjectsIn } = require("./lib/json-shape.js");
 
 /** @param {string | undefined} state */
 const isClosed = (state) => (state ?? "").toLowerCase() === "closed";
@@ -29,30 +30,54 @@ runCheck({
 /** @typedef {{number: number, id: number, state: string}} Container */
 
 /**
- * @typedef {Container & {title: string, pull_request?: object,
- *   sub_issues_summary?: {total?: number}}} SubIssue
+ * @typedef {Container & {title: string, pull_request?: unknown,
+ *   sub_issues_summary?: unknown}} SubIssue
  */
+
+/**
+ * @param {unknown} rows
+ * @returns {SubIssue[]}
+ */
+function parseSubIssues(rows) {
+	return numberedObjectsIn(rows).flatMap((r) => {
+		const { number, id, state, title, pull_request, sub_issues_summary } = r;
+		return typeof id === "number" && typeof state === "string"
+			? [
+					{
+						number,
+						id,
+						state,
+						title: typeof title === "string" ? title : "",
+						pull_request,
+						sub_issues_summary,
+					},
+				]
+			: [];
+	});
+}
 
 /**
  * @param {string} title
  * @returns {Container | null}
  */
 function findOrphanContainer(title) {
-	/** @type {{number: number, title: string, id: number, state: string}[]} */
+	/** @type {SubIssue[]} */
 	let rows;
 	try {
-		rows = ghJson([
-			"issue",
-			"list",
-			"--state",
-			"all",
-			"--search",
-			`in:title "${title}"`,
-			"--json",
-			"number,title,id,state",
-			"--limit",
-			String(ISSUE_LIST_LIMIT),
-		]);
+		rows = parseSubIssues(
+			ghJson([
+				"issue",
+				"list",
+				"--state",
+				"all",
+				"--search",
+				`in:title "${title}"`,
+				"--json",
+				"number,title,id,state",
+				"--limit",
+				String(ISSUE_LIST_LIMIT),
+			]),
+		);
 	} catch (e) {
 		return raiseGhFailure(
 			e,
@@ -194,7 +219,9 @@ function readMapArg(ctx) {
  */
 function readSubIssues(map, conclusion) {
 	try {
-		return ghApiSlurp([`repos/{owner}/{repo}/issues/${map}/sub_issues`]);
+		return parseSubIssues(
+			ghApiSlurp([`repos/{owner}/{repo}/issues/${map}/sub_issues`]),
+		);
 	} catch (e) {
 		return raiseGhFailure(e, conclusion);
 	}
@@ -325,6 +352,7 @@ function createContainer(ctx, map, title) {
 			`gh issue create printed no issue URL (got '${url}') — no container was created.`,
 		);
 	const number = Number(m[1]);
+	/** @type {unknown} */
 	let id;
 	try {
 		id = ghJson([
@@ -339,6 +367,10 @@ function createContainer(ctx, map, title) {
 			`#${number} was created but its database id could not be read — link and close it by hand.`,
 		);
 	}
+	if (typeof id !== "number")
+		throw brokenError(
+			`#${number} was created but GitHub gave no database id for it — link and close it by hand.`,
+		);
 	ctx.say(`created #${number} ${title}`);
 	return { number, id };
 }

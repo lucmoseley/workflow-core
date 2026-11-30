@@ -6,7 +6,8 @@ const { caught, orFallback } = require("./caught.js");
 const { readCommit } = require("./commit-sha.js");
 const { loadShfmt } = require("./formatters.js");
 const { NO_CEILING } = require("./git-ceiling.js");
-const { MANIFEST_REL } = require("./guard-cores.js");
+const { MANIFEST_REL, parseManifest } = require("./guard-cores.js");
+const { asObject } = require("./json-shape.js");
 const { hasLine } = require("./marker-line.js");
 const { parseEdges, walkReach, walkReachAll } = require("./guard-reach.js");
 const {
@@ -274,7 +275,7 @@ function readManifestAt(snap) {
 	const bytes = readAt(snap, MANIFEST_REL);
 	if (bytes === null) return null;
 	try {
-		return JSON.parse(bytes.toString("utf8"));
+		return parseManifest(JSON.parse(bytes.toString("utf8")));
 	} catch (e) {
 		throw new DigestUnavailable(
 			`${MANIFEST_REL} will not read as a manifest (${caught(e).message}), so the host ports a core composes cannot be read.`,
@@ -669,8 +670,34 @@ function readExpiredRows(root, n, opts) {
 		disk: false,
 	});
 	if (bytes === null) return [];
-	const { guards } = JSON.parse(bytes.toString("utf8"));
-	return readRowsExpiredByTicket(root, guards ?? {}, n, opts);
+	return readRowsExpiredByTicket(
+		root,
+		parseAnchorGuards(JSON.parse(bytes.toString("utf8"))),
+		n,
+		opts,
+	);
+}
+
+/**
+ * @param {unknown} raw
+ * @returns {Record<string, { digest: string }>}
+ */
+function parseAnchorGuards(raw) {
+	const anchors = asObject(raw);
+	if (anchors === null)
+		throw new Error(`${DEFAULT_ANCHORS} is not a JSON object`);
+	const guards = asObject(anchors.guards ?? {});
+	if (guards === null)
+		throw new Error(`${DEFAULT_ANCHORS}'s guards is not a JSON object`);
+	/** @type {Record<string, { digest: string }>} */
+	const out = {};
+	for (const [rel, row] of Object.entries(guards)) {
+		const digest = asObject(row)?.digest;
+		if (typeof digest !== "string")
+			throw new Error(`${DEFAULT_ANCHORS} gives ${rel} no digest`);
+		out[rel] = { digest };
+	}
+	return out;
 }
 
 /**

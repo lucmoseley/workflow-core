@@ -10,6 +10,7 @@ const { readProcStartOf } = require("./lib/arbiter-proc");
 const { rotateLog } = require("./lib/log-rotate");
 const deliveryStamp = require("./lib/delivery-stamp");
 const { caught } = require("./lib/caught.js");
+const { stringRecord } = require("./lib/json-shape.js");
 
 const CHECKER = "guard-errors";
 
@@ -20,8 +21,7 @@ const CHECKER = "guard-errors";
 function readSeen(raw) {
 	if (raw === null) return {};
 	try {
-		const seen = JSON.parse(raw);
-		return seen && typeof seen === "object" && !Array.isArray(seen) ? seen : {};
+		return stringRecord(JSON.parse(raw));
 	} catch {
 		return {};
 	}

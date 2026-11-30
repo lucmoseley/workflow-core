@@ -16,6 +16,7 @@ const { caught } = require("./caught.js");
 const { docPath } = require("./script-path.js");
 const { recordOwnAct } = require("./own-acts.js");
 const { requiredGroup } = require("./regex-group.js");
+const { asObject, objectsIn } = require("./json-shape.js");
 const {
 	selfWorkedRefusal,
 	selfWorkedTakes,
@@ -393,10 +394,21 @@ async function hasBlocker(blocked, blocker) {
 			"--paginate",
 			"--slurp",
 		]);
-		/** @type {{number: number, repository_url?: string}[]} */
-		const rows = out.trim() ? JSON.parse(out).flat() : [];
-		return rows.some((r) =>
-			isSameRef(r.repository_url, r.number, blocker, blocked.repo),
+		/** @type {unknown} */
+		let pages = [];
+		if (out.trim()) pages = JSON.parse(out);
+		return (
+			Array.isArray(pages) &&
+			objectsIn(pages.flat()).some(
+				(r) =>
+					typeof r.number === "number" &&
+					isSameRef(
+						typeof r.repository_url === "string" ? r.repository_url : undefined,
+						r.number,
+						blocker,
+						blocked.repo,
+					),
+			)
 		);
 	} catch {
 		return false;
@@ -577,9 +589,9 @@ function runLinkSync(kind, args, { repo } = {}) {
  */
 function parseOutcome(stdout) {
 	try {
-		const o = JSON.parse(stdout);
+		const o = asObject(JSON.parse(stdout));
 		return o &&
-			typeof o === "object" &&
+			typeof o.code === "number" &&
 			[0, 1, 3].includes(o.code) &&
 			["out", "err", "warning", "reason"].every((k) => typeof o[k] === "string")
 			? /** @type {Outcome} */ (o)
@@ -602,7 +614,7 @@ function main() {
 
 module.exports = { runLinkSync, runCli, main };
 if (require.main === module)
-	main().catch((e) => {
-		process.stderr.write(`link-writer: ${e}\n`);
+	main().catch((/** @type {unknown} */ e) => {
+		process.stderr.write(`link-writer: ${String(e)}\n`);
 		process.exitCode = 1;
 	});

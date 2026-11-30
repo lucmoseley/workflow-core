@@ -167,4 +167,13 @@ describe("seedCoreCost (#679)", () => {
 		expect(fs.readFileSync(tableAt(root), "utf8")).toBe("{ nope");
 		expect(lines[0]).toContain("does not parse");
 	});
+
+	it("leaves a table whose plugins is a list alone", () => {
+		const root = adopter();
+		fs.mkdirSync(path.dirname(tableAt(root)), { recursive: true });
+		fs.writeFileSync(tableAt(root), '{ "plugins": [] }');
+		const { lines } = seed(root);
+		expect(fs.readFileSync(tableAt(root), "utf8")).toBe('{ "plugins": [] }');
+		expect(lines[0]).toContain("has no `plugins` object");
+	});
 });

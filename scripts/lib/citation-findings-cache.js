@@ -15,6 +15,7 @@ const { readText } = require("./file-read.js");
 const { MARKERS_REL } = require("./marker-root.js");
 const { hostRoot } = require("./host-root.js");
 const { writeFd } = require("./write-fd.js");
+const { asObject } = require("./json-shape.js");
 
 /**
  * @typedef {ReturnType<typeof import("./title-first-links").titleFirstLinks>} Links
@@ -36,17 +37,136 @@ const { writeFd } = require("./write-fd.js");
  * @property {(text: string) => void} warn
  */
 
+/**
+ * @param {unknown} v
+ * @returns {v is string | null | undefined}
+ */
+const isOptionalBody = (v) =>
+	v === undefined || v === null || typeof v === "string";
+
+/**
+ * @param {unknown} v
+ * @returns {v is IssueRow}
+ */
+function isIssueRow(v) {
+	const o = asObject(v);
+	return (
+		o !== null &&
+		typeof o.number === "number" &&
+		typeof o.title === "string" &&
+		typeof o.html_url === "string" &&
+		(o.repository_url === undefined || typeof o.repository_url === "string") &&
+		isOptionalBody(o.body) &&
+		(o.pull_request === undefined || asObject(o.pull_request) !== null)
+	);
+}
+
+/**
+ * @param {unknown} v
+ * @returns {v is CommentRow}
+ */
+function isCommentRow(v) {
+	const o = asObject(v);
+	return (
+		o !== null &&
+		typeof o.id === "number" &&
+		typeof o.issue_url === "string" &&
+		isOptionalBody(o.body)
+	);
+}
+
+/**
+ * @param {unknown} v
+ * @returns {v is Finding}
+ */
+function isFinding(v) {
+	const o = asObject(v);
+	return (
+		o !== null &&
+		Array.isArray(o.links) &&
+		o.links.every((l) => {
+			const link = asObject(l);
+			return (
+				link !== null &&
+				typeof link.target === "number" &&
+				typeof link.linkText === "string"
+			);
+		}) &&
+		(o.lines === undefined ||
+			(Array.isArray(o.lines) && o.lines.every((l) => typeof l === "string")))
+	);
+}
+
+/**
+ * @param {unknown} v
+ * @returns {v is Entry}
+ */
+function isEntry(v) {
+	const o = asObject(v);
+	const comments = asObject(o?.comments);
+	return (
+		o !== null &&
+		typeof o.title === "string" &&
+		typeof o.url === "string" &&
+		(o.body === undefined || isFinding(o.body)) &&
+		comments !== null &&
+		Object.values(comments).every(isFinding)
+	);
+}
+
+/**
+ * @param {unknown} v
+ * @returns {v is Cache}
+ */
+function isCache(v) {
+	const c = asObject(v);
+	const issues = asObject(c?.issues);
+	return (
+		c !== null &&
+		typeof c.version === "string" &&
+		typeof c.stamp === "string" &&
+		!Number.isNaN(Date.parse(c.stamp)) &&
+		typeof c.fullStamp === "string" &&
+		issues !== null &&
+		Object.values(issues).every(isEntry)
+	);
+}
+
+/**
+ * @template T
+ * @param {string} apiPath
+ * @param {(v: unknown) => v is T} isRow
+ * @returns {T | null}
+ */
+function probe(apiPath, isRow) {
+	/** @type {unknown} */
+	let row;
+	try {
+		row = JSON.parse(gh(["api", apiPath]));
+	} catch (e) {
+		if (isGone(e)) return null;
+		throw e;
+	}
+	if (!isRow(row))
+		throw new Error(`gh api ${apiPath} answered an unexpected shape`);
+	return row;
+}
+
+/**
+ * @template T
+ * @param {unknown[]} rows
+ * @param {(v: unknown) => v is T} isRow
+ * @param {string} apiPath
+ * @returns {T[]}
+ */
+function everyRow(rows, isRow, apiPath) {
+	if (!rows.every(isRow))
+		throw new Error(`gh api ${apiPath} listed a row of an unexpected shape`);
+	return rows;
+}
+
 /** @param {string} repo */
 function buildGhDeps(repo) {
-	/** @param {string} apiPath */
-	const probe = (apiPath) => {
-		try {
-			return JSON.parse(gh(["api", apiPath]));
-		} catch (e) {
-			if (isGone(e)) return null;
-			throw e;
-		}
-	};
 	/** @param {string[]} fields */
 	const listQuery = (fields) => [
 		"-X",
@@ -55,8 +175,15 @@ function buildGhDeps(repo) {
 		"-f",
 		"per_page=100",
 	];
-	const allIssues = () =>
-		ghApiSlurpAsync([`repos/${repo}/issues`, ...listQuery(["state=all"])]);
+	const allIssues = async () =>
+		everyRow(
+			await ghApiSlurpAsync([
+				`repos/${repo}/issues`,
+				...listQuery(["state=all"]),
+			]),
+			isIssueRow,
+			`repos/${repo}/issues`,
+		);
 	/** @type {Deps} */
 	return {
 		file: path.join(
@@ -75,21 +202,34 @@ function buildGhDeps(repo) {
 					issues.length > 0 ? issues : await allIssues(),
 					repo,
 				),
-				comments,
+				comments: everyRow(
+					comments,
+					isCommentRow,
+					`repos/${repo}/issues/comments`,
+				),
 			};
 		},
 		readSince: (since) => ({
-			issues: ghIssuesUpdatedSince(repo, since),
-			comments: ghApiSlurp([
+			issues: everyRow(
+				ghIssuesUpdatedSince(repo, since),
+				isIssueRow,
+				`repos/${repo}/issues`,
+			),
+			comments: everyRow(
+				ghApiSlurp([
+					`repos/${repo}/issues/comments`,
+					...listQuery([`since=${since}`]),
+				]),
+				isCommentRow,
 				`repos/${repo}/issues/comments`,
-				...listQuery([`since=${since}`]),
-			]),
+			),
 		}),
 		probeIssue: (n) => {
-			const row = probe(`repos/${repo}/issues/${n}`);
+			const row = probe(`repos/${repo}/issues/${n}`, isIssueRow);
 			return row?.repository_url?.endsWith(`/repos/${repo}`) ? row : null;
 		},
-		probeComment: (id) => probe(`repos/${repo}/issues/comments/${id}`),
+		probeComment: (id) =>
+			probe(`repos/${repo}/issues/comments/${id}`, isCommentRow),
 		warn: (text) => writeFd(2, `issue-citations: ${text}\n`),
 	};
 }
@@ -108,16 +248,11 @@ function readCache(deps, version) {
 		);
 		return null;
 	}
-	const c = orFallback(() => JSON.parse(read.data), undefined);
-	if (
-		typeof c?.stamp === "string" &&
-		!Number.isNaN(Date.parse(c.stamp)) &&
-		typeof c.fullStamp === "string" &&
-		c.issues &&
-		typeof c.issues === "object" &&
-		!Array.isArray(c.issues)
-	)
-		return c.version === version ? c : null;
+	const c = orFallback(
+		/** @returns {unknown} */ () => JSON.parse(read.data),
+		undefined,
+	);
+	if (isCache(c)) return c.version === version ? c : null;
 	deps.warn("the citation cache is unusable — reading the whole tracker.");
 	return null;
 }

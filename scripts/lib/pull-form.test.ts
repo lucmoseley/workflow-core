@@ -5,10 +5,12 @@ import { fakeTreeClassifier } from "./git-tree-fake.js";
 import { denyFires } from "./guard-fires-testkit";
 import { fakeKitContext } from "./kit-context-fake";
 
-type Decision = { deny: string } | null;
+interface Decision {
+	deny: string;
+}
 
 const { decide } = require("./pull-form.js") as {
-	decide: (command: string, ctx: object) => Decision;
+	decide: (command: string, ctx: object) => Decision | null;
 };
 const { readRuleText } = require("./rule-text.js") as {
 	readRuleText: (id: string) => string;

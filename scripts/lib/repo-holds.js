@@ -4,6 +4,11 @@ const path = require("node:path");
 const { createHash, randomBytes } = require("node:crypto");
 const { writeFileAtomic } = require("./atomic-write.js");
 const { caught } = require("./caught.js");
+const {
+	asObject,
+	numberedObjectsIn,
+	stringMembers,
+} = require("./json-shape.js");
 const { readText } = require("./file-read.js");
 const { spawnChild } = require("./child-spawn.js");
 const { deref } = require("./deref.js");
@@ -434,17 +439,28 @@ const isNoticePhase = (value) => {
 };
 
 /**
+ * @param {unknown} value
+ * @returns {value is HoldNotice}
+ */
+const isNotice = (value) => {
+	const o = asObject(value);
+	return (
+		o !== null &&
+		isNoticePhase(o.raise) &&
+		isNoticePhase(o.clear) &&
+		typeof o.isUnsetLogged === "boolean"
+	);
+};
+
+/**
  * @param {string} file
  * @returns {HoldNotice}
  */
 function readNotice(file) {
 	try {
+		/** @type {unknown} */
 		const value = JSON.parse(fs.readFileSync(file, "utf8"));
-		return isNoticePhase(value?.raise) &&
-			isNoticePhase(value?.clear) &&
-			typeof value?.isUnsetLogged === "boolean"
-			? value
-			: UNREAD_NOTICE;
+		return isNotice(value) ? value : UNREAD_NOTICE;
 	} catch (err) {
 		return caught(err).code === "ENOENT" ? NO_NOTICE : UNREAD_NOTICE;
 	}
@@ -558,6 +574,7 @@ function readStoreHolds(dir) {
  */
 function readHoldFile(file, name) {
 	try {
+		/** @type {unknown} */
 		const value = JSON.parse(fs.readFileSync(file, "utf8"));
 		return isHold(value, name) ? { hold: value } : { torn: "not a hold" };
 	} catch (err) {
@@ -734,10 +751,9 @@ function removeHold(root, id) {
  */
 function readLiftedRecordJobs(file, log) {
 	try {
-		const { sessions } = JSON.parse(fs.readFileSync(file, "utf8"));
-		return Array.isArray(sessions)
-			? sessions.filter((s) => typeof s === "string")
-			: [];
+		/** @type {unknown} */
+		const record = JSON.parse(fs.readFileSync(file, "utf8"));
+		return stringMembers(asObject(record)?.sessions);
 	} catch (err) {
 		if (caught(err).code === "ENOENT") return [];
 		log(`lifted repo hold unread: ${file}: ${caught(err).message}`);
@@ -807,14 +823,16 @@ function readLiftedHolds(roots, log) {
  */
 function dropRecordJobs(file, settled) {
 	if (settled.length === 0) return;
-	const record = JSON.parse(fs.readFileSync(file, "utf8"));
+	/** @type {unknown} */
+	const parsed = JSON.parse(fs.readFileSync(file, "utf8"));
+	const record = asObject(parsed);
+	if (record === null || !Array.isArray(record.sessions))
+		throw new Error(`lifted repo hold record has no sessions: ${file}`);
 	writeFileAtomic(
 		file,
 		JSON.stringify({
 			...record,
-			sessions: record.sessions.filter(
-				(/** @type {string} */ job) => !settled.includes(job),
-			),
+			sessions: record.sessions.filter((job) => !settled.includes(job)),
 		}),
 	);
 }
@@ -980,6 +998,12 @@ function isCheckPassed(hold, probe, log) {
 }
 
 /**
+ * @param {unknown} value
+ * @returns {value is RefusedCall}
+ */
+const isReplayCall = (value) => typeof asObject(value)?.tool_name === "string";
+
+/**
  * @param {string} root
  * @param {string} id
  * @returns {RefusedCall[]}
@@ -991,8 +1015,9 @@ function readHoldReplays(root, id) {
 		if (read.state === "absent") return [];
 		if (read.state === "unreadable") throw read.error;
 		try {
+			/** @type {unknown} */
 			const call = JSON.parse(read.data);
-			return typeof call?.tool_name === "string" ? [call] : [];
+			return isReplayCall(call) ? [call] : [];
 		} catch {
 			return [];
 		}
@@ -1085,7 +1110,7 @@ const buildProbeIssueBody = (root, failure) =>
  * @returns {number|null}
  */
 function readOpenIssueTitled(root, title) {
-	const rows = /** @type {{number: number, title: string}[]} */ (
+	const rows = numberedObjectsIn(
 		ghJson(
 			[
 				"issue",
@@ -1100,7 +1125,7 @@ function readOpenIssueTitled(root, title) {
 				"number,title",
 			],
 			{ timeout: TICK_CALL_TIMEOUT_MS },
-		)
+		),
 	);
 	return rows.find((r) => r.title === title)?.number ?? null;
 }
@@ -1189,7 +1214,9 @@ function fileProbeIssue(root, hold, failure, log) {
  */
 function readOutageSince(file, now, log) {
 	try {
-		const { since, last } = JSON.parse(fs.readFileSync(file, "utf8"));
+		/** @type {unknown} */
+		const record = JSON.parse(fs.readFileSync(file, "utf8"));
+		const { since, last } = asObject(record) ?? {};
 		return typeof since === "number" &&
 			typeof last === "number" &&
 			now - last <= OUTAGE_HOLD_AFTER_MS

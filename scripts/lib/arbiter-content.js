@@ -152,7 +152,7 @@ function blobExists(sha) {
 
 /**
  * @param {string} rel
- * @returns {ClaimVersions}
+ * @returns {ClaimVersions | null}
  */
 function claimVersions(rel) {
 	const read = core.readRecordOrFlag(

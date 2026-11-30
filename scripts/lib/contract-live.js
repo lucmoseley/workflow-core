@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const { writeFileAtomic } = require("./atomic-write.js");
 const { orFallback } = require("./caught.js");
 const { readText } = require("./file-read.js");
+const { asObject, objectsIn } = require("./json-shape.js");
 const { reportRoot } = require("./suite-timings.js");
 
 const DAY_MS = 86_400_000;
@@ -28,18 +29,39 @@ const emptyLedger = () => ({
 });
 
 /** @param {unknown} v */
-const isLedger = (v) => {
-	const l = /** @type {Record<string, unknown>} */ (v);
+const isNumberOrNull = (v) => v === null || typeof v === "number";
+
+/**
+ * @param {unknown} v
+ * @returns {v is Case}
+ */
+function isCase(v) {
+	const c = asObject(v);
 	return (
-		typeof l === "object" &&
+		c !== null &&
+		typeof c.firstSeen === "number" &&
+		isNumberOrNull(c.lastLive) &&
+		isNumberOrNull(c.lastSkipped) &&
+		typeof c.lastSeen === "number"
+	);
+}
+
+/**
+ * @param {unknown} v
+ * @returns {v is Ledger}
+ */
+function isLedger(v) {
+	const l = asObject(v);
+	const cases = asObject(l?.cases);
+	return (
 		l !== null &&
 		["firstAt", "newestRun", "newestAt", "gapAt"].every(
 			(k) => typeof l[k] === "number",
 		) &&
-		typeof l.cases === "object" &&
-		l.cases !== null
+		cases !== null &&
+		Object.values(cases).every(isCase)
 	);
-};
+}
 
 /**
  * @param {string} file
@@ -50,7 +72,10 @@ function readLedger(file) {
 	if (read.state === "absent") return { ledger: emptyLedger(), fault: null };
 	if (read.state === "unreadable")
 		return { ledger: emptyLedger(), fault: read.message };
-	const parsed = orFallback(() => JSON.parse(read.data), undefined);
+	const parsed = orFallback(
+		/** @returns {unknown} */ () => JSON.parse(read.data),
+		undefined,
+	);
 	if (isLedger(parsed)) return { ledger: parsed, fault: null };
 	return { ledger: emptyLedger(), fault: "not a ledger" };
 }
@@ -77,7 +102,10 @@ function readSweep(dir, root) {
 	/** @type {Seen[]} */
 	const seen = [];
 	for (const f of files) {
-		const report = JSON.parse(fs.readFileSync(path.join(dir, f), "utf8"));
+		const report = asObject(
+			JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")),
+		);
+		if (report === null) throw new Error(`${f} is not a test report object`);
 		if (typeof report.startTime === "number")
 			at = Math.max(at, report.startTime);
 		seen.push(...casesOf(report, root));
@@ -86,7 +114,7 @@ function readSweep(dir, root) {
 }
 
 /**
- * @param {{ testResults?: { name?: string, assertionResults?: { fullName: string, status: string }[] }[] }} report
+ * @param {Record<string, unknown>} report
  * @param {string} root
  * @returns {Seen[]}
  */
@@ -94,11 +122,11 @@ function casesOf(report, root) {
 	const base = reportRoot(report, root, (rel) =>
 		fs.existsSync(path.join(root, rel)),
 	);
-	return (report.testResults ?? []).flatMap((r) => {
+	return objectsIn(report.testResults).flatMap((r) => {
 		const file = path.relative(base, String(r.name ?? ""));
 		if (!CONTRACT.test(file)) return [];
-		return (r.assertionResults ?? []).map((a) => ({
-			key: `${file} > ${a.fullName}`,
+		return objectsIn(r.assertionResults).map((a) => ({
+			key: `${file} > ${String(a.fullName)}`,
 			live: a.status === "passed" || a.status === "failed",
 		}));
 	});

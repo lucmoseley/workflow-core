@@ -4,7 +4,6 @@ const path = require("node:path");
 const { stripVTControlCharacters } = require("node:util");
 const { caught, parseErrorText } = require("./caught.js");
 const {
-	isNetworkFault,
 	isPushFaultText,
 	PushRefused,
 	readGitLines,
@@ -106,14 +105,10 @@ const short = (sha) => sha.slice(0, SHORT_SHA);
  * @param {{wait?: (ms: number) => Promise<void>,
  *   retried?: (retry: number, err: unknown) => void}} deps
  * @param {() => T | Promise<T>} call
- * @param {(err: unknown) => boolean} [isFault]
+ * @param {(err: unknown) => boolean} isFault
  * @returns {Promise<T>}
  */
-async function remote(
-	{ wait = pause, retried },
-	call,
-	isFault = isNetworkFault,
-) {
+async function remote({ wait = pause, retried }, call, isFault) {
 	for (let attempt = 1; ; attempt++) {
 		try {
 			return await call();

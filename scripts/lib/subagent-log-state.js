@@ -1,5 +1,6 @@
 const fs = require("node:fs");
 const { caught, orFallback } = require("./caught.js");
+const { asObject } = require("./json-shape.js");
 const { readLastJsonlRow } = require("./jsonl.js");
 const { readPendingTasks } = require("./pending-tasks.js");
 
@@ -77,7 +78,9 @@ function isHandedBack(log, row) {
 function isMarkedFinished(log) {
 	try {
 		const meta = fs.realpathSync(log).replace(/\.jsonl$/, ".meta.json");
-		return JSON.parse(fs.readFileSync(meta, "utf8"))?.finished === true;
+		return (
+			asObject(JSON.parse(fs.readFileSync(meta, "utf8")))?.finished === true
+		);
 	} catch {
 		return false;
 	}
