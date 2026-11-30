@@ -891,6 +891,7 @@ describe("a part waiter the gate charged its own peak (#5366)", () => {
 		const admission = {
 			mode: "peak",
 			kind: "named",
+			sizedBy: "named",
 			bucket: "1",
 			p99Mb: 609,
 			rungMb: 1750,

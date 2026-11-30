@@ -447,6 +447,7 @@ describe("waitForGate's timeout, judged on the last poll (#2421, #2714)", () => 
 		const admission: PartAdmission = {
 			mode: "peak",
 			kind: "touched",
+			sizedBy: "touched",
 			bucket: "2-4",
 			p99Mb: 900,
 			rungMb: 2000,
@@ -475,7 +476,13 @@ describe("waitForGate's timeout, judged on the last poll (#2421, #2714)", () => 
 				mb: 1500,
 				rungMb: 1750,
 				climbMb: 300,
-				peak: { kind: "named", bucket: "1", p99Mb: 609, samples: 683 },
+				peak: {
+					kind: "named",
+					sizedBy: "named",
+					bucket: "1",
+					p99Mb: 609,
+					samples: 683,
+				},
 			},
 			null,
 		];

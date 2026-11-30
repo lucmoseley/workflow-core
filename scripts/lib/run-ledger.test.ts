@@ -252,6 +252,7 @@ describe("a line's kind, cause and verdict (#2812 runs.py rules)", () => {
 		const peak = {
 			mode: "peak",
 			kind: "named",
+			sizedBy: "named",
 			bucket: "1",
 			p99Mb: 609,
 			rungMb: 1750,

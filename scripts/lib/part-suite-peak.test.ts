@@ -12,19 +12,21 @@ const HOUR = 60 * 60 * 1000;
 
 type Line = Record<string, unknown>;
 
-const line = (over: Partial<Line> & { sum?: number } = {}): Line => {
-	const { sum = 400, ...rest } = over;
+const line = (
+	over: Partial<Line> & { sum?: number; wrapper?: number } = {},
+): Line => {
+	const { sum = 400, wrapper = 200, ...rest } = over;
 	return {
 		kind: "named",
 		wholeSlot: false,
 		resolvedFiles: 1,
 		startedAt: new Date(NOW - HOUR).toISOString(),
-		memory: { peaksMiB: { sum } },
+		memory: { peaksMiB: { sum, wrapper } },
 		...rest,
 	};
 };
 
-const lines = (n: number, over: Partial<Line> = {}) =>
+const lines = (n: number, over: Partial<Line> & { wrapper?: number } = {}) =>
 	Array.from({ length: n }, (_, i) => line({ sum: i + 1, ...over }));
 
 describe("bucketOf", () => {
@@ -36,11 +38,13 @@ describe("bucketOf", () => {
 		[20, "5-20"],
 		[21, "21-120"],
 		[120, "21-120"],
+		[121, ">120"],
+		[5000, ">120"],
 	])("puts %i files in %s", (files, bucket) => {
 		expect(bucketOf(files)).toBe(bucket);
 	});
 
-	it.each([0, 121, Number.NaN])("puts %s files in none", (files) => {
+	it.each([0, 1.5, Number.NaN])("puts %s files in none", (files) => {
 		expect(bucketOf(files)).toBeNull();
 	});
 });
@@ -51,6 +55,7 @@ describe("partSuitePeak", () => {
 	it("is the nearest-rank p99 of the bucket's peaks", () => {
 		expect(partSuitePeak(lines(200), named1)).toEqual({
 			kind: "named",
+			sizedBy: "named",
 			p99Mb: 198,
 			samples: 200,
 			bucket: "1",
@@ -62,12 +67,87 @@ describe("partSuitePeak", () => {
 		expect(partSuitePeak(lines(MIN_SAMPLES - 1), named1)).toBeNull();
 	});
 
-	it("keeps kinds apart", () => {
+	it("sizes each kind from its own runs where both have enough", () => {
 		const mixed = [...lines(30), ...lines(30, { kind: "touched", sum: 9000 })];
 		expect(partSuitePeak(mixed, named1)?.p99Mb).toBe(30);
 		expect(
 			partSuitePeak(mixed, { kind: "touched", files: 1, now: NOW })?.p99Mb,
 		).toBe(9000);
+	});
+
+	const touched1 = { kind: "touched", files: 1, now: NOW } as const;
+
+	const touchedElsewhere = (wrapper = 200) =>
+		lines(30, { kind: "touched", resolvedFiles: 40, wrapper });
+
+	it("borrows the sibling kind's p99 where its own kind is thin, naming the lender (#5994)", () => {
+		expect(
+			partSuitePeak([...lines(30), ...touchedElsewhere()], touched1),
+		).toEqual({
+			kind: "touched",
+			sizedBy: "named",
+			p99Mb: 30,
+			samples: 30,
+			bucket: "1",
+			wrapperGapMb: 0,
+		});
+	});
+
+	it("adds what its own kind's wrapper peaks above the lender's, never less (#5994)", () => {
+		const heavier = [...lines(30), ...touchedElsewhere(380)];
+		expect(partSuitePeak(heavier, touched1)).toMatchObject({
+			p99Mb: 30 + 180,
+			wrapperGapMb: 180,
+		});
+		const lighter = [...lines(30), ...touchedElsewhere(50)];
+		expect(partSuitePeak(lighter, touched1)).toMatchObject({
+			p99Mb: 30,
+			wrapperGapMb: 0,
+		});
+	});
+
+	it("borrows nothing while either kind's wrapper peaks are too few to compare (#5994)", () => {
+		expect(partSuitePeak(lines(30), touched1)).toBeNull();
+		const unmeasured = lines(30, { kind: "touched", resolvedFiles: 40 }).map(
+			(l) => ({ ...l, memory: { peaksMiB: { sum: 1 } } }),
+		);
+		expect(partSuitePeak([...lines(30), ...unmeasured], touched1)).toBeNull();
+	});
+
+	it("keeps its own thin p99 where that is the larger (#5994)", () => {
+		const heavy = lines(3, { kind: "touched", sum: 900 });
+		expect(
+			partSuitePeak([...lines(30), ...touchedElsewhere(), ...heavy], touched1),
+		).toEqual({
+			kind: "touched",
+			sizedBy: "touched",
+			p99Mb: 900,
+			samples: 3,
+			bucket: "1",
+		});
+		const light = [
+			...touchedElsewhere(),
+			...lines(3, { kind: "touched", sum: 10 }),
+		];
+		expect(partSuitePeak([...lines(30), ...light], touched1)?.sizedBy).toBe(
+			"named",
+		);
+	});
+
+	it("is none where neither kind has enough (#5994)", () => {
+		const both = [...lines(29), ...lines(29, { kind: "touched" })];
+		expect(partSuitePeak(both, named1)).toBeNull();
+		expect(partSuitePeak(both, touched1)).toBeNull();
+	});
+
+	it("sizes a run past 120 files from the >120 bucket (#5994)", () => {
+		const big = lines(30, { resolvedFiles: 200, sum: 2600 });
+		expect(
+			partSuitePeak([...lines(30, { resolvedFiles: 120 }), ...big], {
+				...named1,
+				files: 121,
+			}),
+		).toMatchObject({ bucket: ">120", p99Mb: 2600 });
 	});
 
 	it("reads only the run's own bucket", () => {
@@ -89,7 +169,7 @@ describe("partSuitePeak", () => {
 		const excluded = [
 			...lines(10, { memory: null }),
 			...lines(10, { wholeSlot: true }),
-			...lines(10, { kind: "full" }),
+			...lines(30, { kind: "full" }),
 		];
 		expect(partSuitePeak([...lines(29), ...excluded], named1)).toBeNull();
 	});
@@ -117,7 +197,13 @@ describe("readPartSuitePeak", () => {
 		expect(
 			readPartSuitePeak({ kind: "named", files: 1 }, { file, now: NOW }),
 		).toEqual({
-			peak: { kind: "named", p99Mb: 30, samples: 30, bucket: "1" },
+			peak: {
+				kind: "named",
+				sizedBy: "named",
+				p99Mb: 30,
+				samples: 30,
+				bucket: "1",
+			},
 		});
 	});
 

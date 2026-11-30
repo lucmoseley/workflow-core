@@ -2400,6 +2400,7 @@ describe("queueSeat's wait, composing the gate from the launch's words, read and
 		const peak = {
 			mode: "peak",
 			kind: "named",
+			sizedBy: "named",
 			bucket: "1",
 			p99Mb: 609,
 			rungMb: 1750,

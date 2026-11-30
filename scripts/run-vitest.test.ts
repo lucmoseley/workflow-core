@@ -2729,6 +2729,7 @@ describe("`--changed`, expanded against the read graph (mantahostels#2095)", () 
 			const peak = {
 				mode: "peak",
 				kind: "named",
+				sizedBy: "named",
 				bucket: "1",
 				p99Mb: 609,
 				rungMb: 1750,

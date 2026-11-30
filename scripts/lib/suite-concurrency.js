@@ -885,9 +885,13 @@ function memoryVerdict(st, j) {
 					? {
 							peak: {
 								kind: j.peak.kind,
+								sizedBy: j.peak.sizedBy,
 								bucket: j.peak.bucket,
 								p99Mb: j.peak.p99Mb,
 								samples: j.peak.samples,
+								...(j.peak.wrapperGapMb === undefined
+									? {}
+									: { wrapperGapMb: j.peak.wrapperGapMb }),
 							},
 						}
 					: {}),

@@ -2835,7 +2835,7 @@ describe("the Windows-memory hold (#4557, #4850)", () => {
 
 describe("judges a part-suite on its own measured peak (#5366)", () => {
 	const oneWhole = psListing(["node /r/node_modules/.bin/vitest run"]);
-	const Peak: Omit<PartPeak, "kind"> = {
+	const Peak: Omit<PartPeak, "kind" | "sizedBy"> = {
 		p99Mb: 609,
 		samples: 683,
 		bucket: "1",
@@ -2851,7 +2851,7 @@ describe("judges a part-suite on its own measured peak (#5366)", () => {
 		const partPeak =
 			over.partPeak ??
 			((r: { kind: PartPeak["kind"] }) => ({
-				peak: { ...Peak, kind: r.kind },
+				peak: { ...Peak, kind: r.kind, sizedBy: r.kind },
 			}));
 		const { verdict, text } = judge(command, Between, oneWhole, {
 			...over,
@@ -2877,6 +2877,7 @@ describe("judges a part-suite on its own measured peak (#5366)", () => {
 			{
 				mode: "peak",
 				kind: "named",
+				sizedBy: "named",
 				bucket: "1",
 				p99Mb: Peak.p99Mb,
 				rungMb: PeakRung,
@@ -2897,7 +2898,13 @@ describe("judges a part-suite on its own measured peak (#5366)", () => {
 			rungMb: PeakRung,
 			climbMb: 300,
 			busy: WHOLE_SUITE_WORKERS,
-			peak: { kind: "named", bucket: "1", p99Mb: 609, samples: 683 },
+			peak: {
+				kind: "named",
+				sizedBy: "named",
+				bucket: "1",
+				p99Mb: 609,
+				samples: 683,
+			},
 		});
 		for (const figure of [
 			"named part-suite of 1 file(s)",
@@ -2907,6 +2914,35 @@ describe("judges a part-suite on its own measured peak (#5366)", () => {
 		])
 			expect(text).toContain(figure);
 		expect(text).not.toContain("vitest worker(s) its named files");
+	});
+
+	it("names the lending kind where a touched run is charged the named runs' peak (#5994)", () => {
+		const { verdict, text, notes } = run("npm run test", {
+			launchWeight: { resolvedFiles: 1, wholeSlot: false },
+			climb: { all: 300 },
+			partPeak: (r) => ({
+				peak: { ...Peak, kind: r.kind, sizedBy: "named", wrapperGapMb: 180 },
+			}),
+		});
+		expect(notes[0]).toMatchObject({
+			mode: "peak",
+			kind: "touched",
+			sizedBy: "named",
+		});
+		expect(verdict?.gate).toMatchObject({
+			peak: { sizedBy: "named", wrapperGapMb: 180 },
+		});
+		expect(text).toContain(
+			"charged 609 MB: the p99 peak of 683 named runs of that size in 7 days, plus 180 MB its wrapper's median peak runs above theirs",
+		);
+	});
+
+	it("asks the ledger for a run past 120 files rather than calling it unsized (#5994)", () => {
+		const { peakAsked, notes } = run("npm run test", {
+			launchWeight: { resolvedFiles: 300, wholeSlot: false },
+		});
+		expect(peakAsked).toEqual([{ kind: "touched", files: 300 }]);
+		expect(notes[0]).toMatchObject({ mode: "peak" });
 	});
 
 	it("never charges it the ladder's off-rung climb", () => {
