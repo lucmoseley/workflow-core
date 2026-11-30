@@ -258,7 +258,7 @@ describe("a run that never reached a verdict (#5983)", () => {
 			: { code: 0, out: "" };
 	const loadRefused = {
 		code: SUITE_NOT_RUN_EXIT,
-		out: "run-vitest: REFUSED — load1 still 27.81, at or above the 24 ceiling (#830), after 300s.\n",
+		out: "run-vitest: REFUSED — load1 31.2 is at or above the 24 ceiling (#830), and WFC_LOAD_NO_HOLD=1 asks for no load hold (#6038).\n",
 	};
 
 	function settles(first: Parameters<typeof ensureProof>[0]["run"]) {
@@ -287,6 +287,26 @@ describe("a run that never reached a verdict (#5983)", () => {
 	])("records nothing for a %s green", (_kind, green) => {
 		settles((line, opts) =>
 			opts.env.WFC_VERDICT_PROBE ? healthy(line, opts) : green,
+		);
+	});
+
+	it("runs both canary runs with the load hold off, so a hot machine refuses them inside the hook limit (#6038)", () => {
+		const run = vi.fn(healthy);
+		ensureProof({ ...buildAt(), run });
+		expect(run).toHaveBeenCalledTimes(2);
+		for (const [, opts] of run.mock.calls)
+			expect(opts.env.WFC_LOAD_NO_HOLD).toBe("1");
+	});
+
+	it("names the runner's load refusal in its inconclusive line (#6038)", () => {
+		const said: string[] = [];
+		ensureProof({
+			...buildAt(),
+			run: () => loadRefused,
+			say: (l) => said.push(l),
+		});
+		expect(said.join("\n")).toMatch(
+			/inconclusive, nothing recorded — the red run exited 75, refused before the suite ran: run-vitest: REFUSED — load1 31\.2 is at or above the 24 ceiling \(#830\), and WFC_LOAD_NO_HOLD=1 asks for no load hold \(#6038\); the next commit/,
 		);
 	});
 
