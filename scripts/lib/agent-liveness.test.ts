@@ -549,6 +549,7 @@ describe("headless runs (#2608)", () => {
 		writeHeadlessRun(path.join(dir, "refill"), jobId, sessionId, {
 			live,
 			cwd: dir,
+			seat: path.join(dir, "refill", "seat"),
 		});
 
 	it("merges each live run into every listing as a headless record", () => {

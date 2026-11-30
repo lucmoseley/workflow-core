@@ -3,11 +3,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { GH_TIMEOUT_MS, gh, ghIssueListAll } = require("./gh");
-const {
-	numberedObjectsIn,
-	objectsIn,
-	stringMembers,
-} = require("./json-shape.js");
+const { asObject, labelNames, stringOrEmpty } = require("./json-shape.js");
 
 const issueBodyScript = () =>
 	process.env.WFC_ISSUE_BODY || path.join(__dirname, "..", "issue-body.js");
@@ -33,20 +29,19 @@ function readRows({ label, repo }, state, opts) {
 		],
 		opts,
 	);
-	return numberedObjectsIn(rows).flatMap((r) =>
-		typeof r.title === "string"
-			? [
-					{
-						number: r.number,
-						title: r.title,
-						labels: stringMembers(objectsIn(r.labels).map((l) => l.name)),
-						closedAt:
-							typeof r.closedAt === "string" && r.closedAt ? r.closedAt : null,
-						createdAt: typeof r.createdAt === "string" ? r.createdAt : "",
-					},
-				]
-			: [],
-	);
+	return rows.map((row) => {
+		const r = asObject(row);
+		if (typeof r?.number !== "number" || typeof r.title !== "string")
+			throw new Error("gh issue list answered a row with no number or title");
+		return {
+			number: r.number,
+			title: r.title,
+			labels: labelNames(r.labels),
+			closedAt:
+				typeof r.closedAt === "string" && r.closedAt ? r.closedAt : null,
+			createdAt: stringOrEmpty(r.createdAt),
+		};
+	});
 }
 
 /**

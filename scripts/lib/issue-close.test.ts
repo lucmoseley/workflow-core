@@ -139,11 +139,7 @@ const ghPort = (setup: Gh) => (args: string[]) => {
 
 const host = () => buildHostPorts({ root: shared });
 
-const run = (
-	command: string,
-	setup: Gh = {},
-	ports: Record<string, unknown> = {},
-) =>
+const run = (command: string, setup: Gh, ports: Record<string, unknown> = {}) =>
 	decide(
 		command,
 		fakeKitContext({
@@ -385,8 +381,8 @@ describe("a close behind a wrapper or in a shell's -c string", () => {
 			run("gh issue close 12", unticked),
 		);
 		expect(
-			run('bash -c "gh issue close 12 --comment \\"Done, shipped.\\""'),
-		).toEqual(run('gh issue close 12 --comment "Done, shipped."'));
+			run('bash -c "gh issue close 12 --comment \\"Done, shipped.\\""', {}),
+		).toEqual(run('gh issue close 12 --comment "Done, shipped."', {}));
 	});
 
 	it("judges the bare cases it compares against", () => {

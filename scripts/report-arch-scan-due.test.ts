@@ -234,6 +234,21 @@ describe("--dry-run, the active-day reading", () => {
 		);
 	});
 
+	it("fails on a tracker row with no title, rather than reading a build ticket as absent", () => {
+		const r = repo();
+		commit(r, { "a.js": 5 });
+		fs.writeFileSync(
+			r.issues.all,
+			JSON.stringify([{ number: 40, labels: [] }]),
+		);
+
+		const { code, stderr } = run(r, ["--dry-run"]);
+		expect(code).not.toBe(0);
+		expect(stderr).toContain(
+			"gh issue list answered a row with no number or title",
+		);
+	});
+
 	it("names the open due issue and says a filing run would refresh it", () => {
 		const r = repo();
 		commit(r, { "a.js": 5 });
