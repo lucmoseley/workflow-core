@@ -6,6 +6,8 @@ from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
 
+import pytest
+
 import dense_minute as d
 
 T0 = 1_800_000_000
@@ -65,26 +67,38 @@ def test_counts_hook_timeouts_on_any_tool_and_load_refusals_on_bash_only(corpus)
     assert sum(m["refused"] for m in rows.values()) == 1
 
 
-LOAD1 = 31.2
-REFUSING_HOLD = f"""
-const {{ holdForLoad }} = require(process.argv[1]);
-holdForLoad({{
+REFUSING_HOLD = """
+const { holdForLoad } = require(process.argv[1]);
+holdForLoad({
   timeoutMs: 0,
-  read: () => ({{ overloaded: true, load1: {LOAD1}, ceiling: 24 }}),
+  read: () => ({ overloaded: true, load1: 31.2, ceiling: 24 }),
   out: process.stdout,
-  env: {{}},
-}});
+  env: JSON.parse(process.argv[2]),
+});
 """
 
 
-def test_the_refusal_text_is_the_one_run_vitest_prints():
+@pytest.mark.parametrize(
+    ("env", "marker"),
+    [({}, "rule:load-wait"), ({"WFC_LOAD_NO_HOLD": "1"}, "WFC_LOAD_NO_HOLD=1")],
+    ids=["held", "no-hold-6044"],
+)
+def test_counts_each_refusal_hold_for_load_prints(corpus, env, marker):
     printed = subprocess.run(
-        ["node", "-e", REFUSING_HOLD, str(REPO / "scripts/lib/cpu-sample.js")],
+        [
+            "node",
+            "-e",
+            REFUSING_HOLD,
+            str(REPO / "scripts/lib/cpu-sample.js"),
+            json.dumps(env),
+        ],
         capture_output=True,
         text=True,
         check=True,
     ).stdout
-    assert printed.startswith(f"{d.LOAD_REFUSAL} {LOAD1}")
+    assert marker in printed
+    f = corpus("s1", call(1, "Bash", (T0, T0 + 1), printed))
+    assert d.minutes([str(f)], T0, T0 + 600, Counter())[T0]["refused"] == 1
 
 
 def test_reads_only_results_inside_the_window(corpus):
