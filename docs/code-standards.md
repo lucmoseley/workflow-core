@@ -6,7 +6,7 @@ The core's own choices beside the plugin's standards base, `docs/code-standards-
 
 | Path | Base rule | Change | Merit ground | Ticket |
 |---|---|---|---|---|
-| `scripts/templates/adopter/reference-roadmap.html` | §T7 | excepted | no defect behind the rule here: §T7 exists so every branch runs in-process, and this page is a document copied once into an adopter and opened in a browser, which nothing loads in-process; an injected document or timer would be a seam with one adapter, which §G7 removes | #6030 |
+| `scripts/templates/adopter/reference-roadmap.html` | §T7 | excepted | no defect behind the rule here: §T7 exists so every branch runs in-process, and this page's script never runs in either repo: the adopter owns its copy after the one-time copy, and the roadmap tooling evaluates only its `ITEMS` and `AREAS` blocks (`parseRoadmap` in `.claude/skills/roadmap-edit/scripts/validate.js`); an injected document would be a seam with one adapter, which §G7 removes | #6030 |
 
 ## Route rows
 

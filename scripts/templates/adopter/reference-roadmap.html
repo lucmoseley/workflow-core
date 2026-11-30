@@ -368,8 +368,6 @@
    (0→1→…); the at-a-glance cockpit derives everything else from it. */
 const CURRENT_PHASE = 0;
 
-const RESET_SETTLE_MS = 60; // guess, #6030
-
 const AREAS = {
 {{areas}}
 };
@@ -610,15 +608,14 @@ function render(){
 function wireJumps(){
   document.querySelectorAll('[data-jump]').forEach(el=>{
     el.addEventListener('click',()=>{
-      const target=document.getElementById('card-'+el.dataset.jump);
-      if(!target){ // card hidden by current filter — clear filters first
-        resetAll();
-        setTimeout(()=>{const t2=document.getElementById('card-'+el.dataset.jump);if(t2)jumpTo(t2);},RESET_SETTLE_MS);
-        return;
-      }
-      jumpTo(target);
+      jumpToCard(el.dataset.jump);
     });
   });
+}
+function jumpToCard(id){
+  let target=document.getElementById('card-'+id);
+  if(!target){ resetAll(); target=document.getElementById('card-'+id); }
+  if(target) jumpTo(target);
 }
 function jumpTo(target){
   target.scrollIntoView({behavior:'smooth',block:'center'});
@@ -777,13 +774,7 @@ function buildIdIndex(){
 document.getElementById('idIndex').addEventListener('click', e=>{
   const entry=e.target.closest('.idx-entry');
   if(!entry) return;
-  const target=document.getElementById('card-'+entry.dataset.jump);
-  if(!target){
-    resetAll();
-    setTimeout(()=>{const t2=document.getElementById('card-'+entry.dataset.jump); if(t2) jumpTo(t2);},RESET_SETTLE_MS);
-    return;
-  }
-  jumpTo(target);
+  jumpToCard(entry.dataset.jump);
 });
 document.getElementById('idIndexToggle').addEventListener('click',()=>{
   const idx=document.getElementById('idIndex');
