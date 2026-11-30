@@ -205,7 +205,11 @@ function readWindowCommits(start, head, exclude = []) {
 	for (const token of tokens) {
 		const t = token.replace(/^\n/, "");
 		if (t.startsWith("\x01")) {
-			const [sha = "", time = "", message = ""] = t.slice(1).split("\x02");
+			const [sha, time, message] = t.slice(1).split("\x02");
+			if (!sha || !time || message === undefined)
+				throw new Error(
+					`git log: a commit header lacks its sha, time or message: ${JSON.stringify(t)}`,
+				);
 			inCommit = new Map();
 			commits.push({ sha, time: Number(time), message, files: inCommit });
 			continue;
@@ -284,30 +288,51 @@ function readArchScanConfig() {
 }
 
 /**
+ * @typedef {{ kind: "build" | "due", issue: Issue, line: string }} Pending
  * @typedef {{ start: Start, end: { sha: string, ref: string }, hot: HotFile[],
- *   qualifying: Commit | null, build: Issue | null, openBuild: Issue | null,
- *   due: Issue | null }} Reading
+ *   qualifying: Commit | null, build: Issue | null, pending: Pending | null }} Reading
+ * @typedef {{ act: "nothing", why: string }
+ *   | { act: "file" | "refresh", why: string, commit: Commit }} Verdict
  */
+
+/**
+ * @param {string} closedAt
+ * @param {string} end
+ * @returns {Set<string>}
+ */
+function readLandedAfter(closedAt, end) {
+	const before = git([
+		"rev-list",
+		"--first-parent",
+		"-n1",
+		`--before=${closedAt}`,
+		end,
+	]).trim();
+	return new Set(
+		git(["rev-list", before ? `${before}..${end}` : end])
+			.split("\n")
+			.filter(Boolean),
+	);
+}
 
 // #6104
 /**
  * @param {Commit} c
  * @param {Issue | null} build
+ * @param {Set<string> | null} landedAfterClose
  */
-function qualifies(c, build) {
+function qualifies(c, build, landedAfterClose) {
 	if (c.files.size === 0) return false;
 	if (!build) return true;
-	if (new RegExp(`#${build.number}(?!\\d)`).test(c.message)) return false;
-	return build.closedAt === null || c.time * 1000 > Date.parse(build.closedAt);
+	if (new RegExp(`(?<![\\w/])#${build.number}(?!\\d)`).test(c.message))
+		return false;
+	return landedAfterClose === null || landedAfterClose.has(c.sha);
 }
 
-/**
- * @param {{ exclude?: string[] }} config
- * @param {Array<Record<string, unknown>>} rows
- * @returns {Reading}
- */
-function measure(config, rows) {
-	const start = windowStart(rows);
+/** @returns {Reading} */
+function readReading() {
+	const config = readArchScanConfig();
+	const start = windowStart(readRecord());
 	const end = readWindowEnd();
 	const commits = readWindowCommits(start, end.sha, config.exclude);
 	const builds = findTrackingIssuesByPrefix(
@@ -318,15 +343,39 @@ function measure(config, rows) {
 		(/** @type {Issue | null} */ a, b) => (a && a.number > b.number ? a : b),
 		null,
 	);
+	const landed = build?.closedAt
+		? readLandedAfter(build.closedAt, end.sha)
+		: null;
 	return {
 		start,
 		end,
 		hot: tally(commits),
-		qualifying: commits.find((c) => qualifies(c, build)) ?? null,
+		qualifying: commits.find((c) => qualifies(c, build, landed)) ?? null,
 		build,
-		openBuild: builds.find((b) => b.closedAt === null) ?? null,
-		due: openTrackingIssue({ title: TITLE }),
+		pending: readPending(builds),
 	};
+}
+
+/**
+ * @param {Issue[]} builds
+ * @returns {Pending | null}
+ */
+function readPending(builds) {
+	const open = builds.find((b) => b.closedAt === null);
+	if (open)
+		return {
+			kind: "build",
+			issue: open,
+			line: `#${open.number}, the open build ticket "${open.title}"`,
+		};
+	const due = openTrackingIssue({ title: TITLE });
+	if (due)
+		return {
+			kind: "due",
+			issue: due,
+			line: `#${due.number}, the open due issue`,
+		};
+	return null;
 }
 
 /** @param {Start} start */
@@ -347,35 +396,29 @@ const commitText = (c) =>
 
 /**
  * @param {Reading} reading
- * @returns {{ act: "file" | "refresh" | "nothing", why: string }}
+ * @returns {Verdict}
  */
 function verdict(reading) {
-	const { openBuild, qualifying, due } = reading;
-	if (openBuild)
-		return {
-			act: "nothing",
-			why: `#${openBuild.number} is an open build ticket, "${openBuild.title}"`,
-		};
+	const { pending, qualifying } = reading;
+	if (pending?.kind === "build")
+		return { act: "nothing", why: `${pending.line} holds the repo` };
 	if (!qualifying)
 		return {
 			act: "nothing",
 			why: `no non-test code commit since ${buildActiveSinceText(reading)}`,
 		};
-	const commit = `${qualifying.sha} is a non-test code commit since ${buildActiveSinceText(reading)}`;
-	if (due)
+	const why = `${qualifying.sha} is a non-test code commit since ${buildActiveSinceText(reading)}`;
+	if (pending)
 		return {
 			act: "refresh",
-			why: `${commit}, and the due issue #${due.number} is open`,
+			why: `${why}, and the due issue #${pending.issue.number} is open`,
+			commit: qualifying,
 		};
-	return { act: "file", why: `${commit}, and no architecture item is open` };
-}
-
-/** @param {Reading} reading */
-function pendingText({ openBuild, due }) {
-	if (openBuild)
-		return `Pending: #${openBuild.number}, the open build ticket "${openBuild.title}"`;
-	if (due) return `Pending: #${due.number}, the open due issue`;
-	return "Pending: none";
+	return {
+		act: "file",
+		why: `${why}, and no architecture item is open`,
+		commit: qualifying,
+	};
 }
 
 /** @param {number} n */
@@ -392,8 +435,7 @@ const WOULD = {
 };
 
 function dryRun() {
-	const config = readArchScanConfig();
-	const reading = measure(config, readRecord());
+	const reading = readReading();
 	const { act, why } = verdict(reading);
 	const lines = [
 		`Window: since ${buildSinceText(reading.start)} to ${reading.end.sha} (${reading.end.ref})`,
@@ -407,7 +449,7 @@ function dryRun() {
 		reading.qualifying
 			? `Qualifying commit: ${commitText(reading.qualifying)}`
 			: `Qualifying commit: none since ${buildActiveSinceText(reading)}`,
-		pendingText(reading),
+		`Pending: ${reading.pending?.line ?? "none"}`,
 		`A filing run ${WOULD[act]}: ${why}.`,
 		"Dry run: nothing filed.",
 	];
@@ -415,7 +457,7 @@ function dryRun() {
 }
 
 /** @param {Reading} reading @param {Commit} qualifying */
-function body(reading, qualifying) {
+function buildBody(reading, qualifying) {
 	return [
 		"Filed automatically by `scripts/report-arch-scan-due.js`, which reads this repo once a day at session start and rewrites this body at each reading while this issue is open. **Edit it by hand and the next reading silently overwrites it** — put anything you want kept in a comment.",
 		"",
@@ -447,11 +489,10 @@ function body(reading, qualifying) {
 
 /** @returns {string} */
 function fileRun() {
-	const config = readArchScanConfig();
-	const reading = measure(config, readRecord());
-	const { act, why } = verdict(reading);
-	if (act === "nothing" || !reading.qualifying) return `${why}: nothing filed.`;
-	return `${why}. ${fileOrRefresh({ title: TITLE, labels: [LABEL], body: body(reading, reading.qualifying) }).text}`;
+	const reading = readReading();
+	const v = verdict(reading);
+	if (v.act === "nothing") return `${v.why}: nothing filed.`;
+	return `${v.why}. ${fileOrRefresh({ title: TITLE, labels: [LABEL], body: buildBody(reading, v.commit) }).text}`;
 }
 
 function daily() {

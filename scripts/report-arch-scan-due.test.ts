@@ -94,7 +94,7 @@ interface Row {
 	closedAt?: string | null;
 }
 
-function tracker(r: Repo, rows: Row[]) {
+function seedTracker(r: Repo, rows: Row[]) {
 	const full = rows.map((row) => ({
 		labels: [],
 		createdAt: "2026-09-01T00:00:00Z",
@@ -164,20 +164,20 @@ function run(r: Repo, args: string[], at = NOW, dir = r.root) {
 
 const read = (f: string) =>
 	fs.existsSync(f) ? fs.readFileSync(f, "utf8") : "";
-const ghCalls = (r: Repo) => read(r.argvLog);
+const readGhCalls = (r: Repo) => read(r.argvLog);
 const readCreates = (r: Repo) =>
-	ghCalls(r)
+	readGhCalls(r)
 		.split(/\n(?=issue (?:list|view|create|edit) )/)
 		.filter((l) => l.startsWith("issue create"));
 
-const hotRows = (stdout: string) =>
+const parseHotRows = (stdout: string) =>
 	[...stdout.matchAll(/^ +(\d+) commits +([+-]\d+) {2}(.+)$/gm)].map(
 		(m) => `${m[1]} ${m[2]} ${m[3]}`,
 	);
-const qualifying = (stdout: string) =>
+const parseQualifying = (stdout: string) =>
 	/^Qualifying commit: (\S+)/m.exec(stdout)?.[1];
-const writes = (r: Repo) =>
-	ghCalls(r)
+const readGhWrites = (r: Repo) =>
+	readGhCalls(r)
 		.split("\n")
 		.filter((l) => /^issue (?:create|edit|close|comment)/.test(l));
 
@@ -190,14 +190,14 @@ describe("--dry-run, the active-day reading", () => {
 
 		const { code, stdout } = run(r, ["--dry-run"]);
 		expect(code).toBe(0);
-		expect(qualifying(stdout)).toBe(head);
+		expect(parseQualifying(stdout)).toBe(head);
 		expect(stdout).toContain("Pending: none");
 		expect(stdout).toContain(
 			`A filing run would file the due issue: ${head} is a non-test code commit since 2026-09-21T00:00Z (default start), and no architecture item is open.`,
 		);
 		expect(stdout).toContain("Dry run: nothing filed.");
-		expect(ghCalls(r)).toContain("issue list");
-		expect(writes(r)).toEqual([]);
+		expect(readGhCalls(r)).toContain("issue list");
+		expect(readGhWrites(r)).toEqual([]);
 	});
 
 	it("says a filing run would file nothing with no qualifying commit", () => {
@@ -217,24 +217,24 @@ describe("--dry-run, the active-day reading", () => {
 	it("names the open build ticket that holds the repo pending", () => {
 		const r = repo();
 		commit(r, { "a.js": 5 });
-		tracker(r, [{ number: 40, title: BUILD }]);
+		seedTracker(r, [{ number: 40, title: BUILD }]);
 
 		const { stdout } = run(r, ["--dry-run"]);
 		expect(stdout).toContain(`Pending: #40, the open build ticket "${BUILD}"`);
 		expect(stdout).toContain(
-			`A filing run would file nothing: #40 is an open build ticket, "${BUILD}".`,
+			`A filing run would file nothing: #40, the open build ticket "${BUILD}" holds the repo.`,
 		);
 	});
 
 	it("names the open due issue and says a filing run would refresh it", () => {
 		const r = repo();
 		commit(r, { "a.js": 5 });
-		tracker(r, [{ number: 5, title: TITLE }]);
+		seedTracker(r, [{ number: 5, title: TITLE }]);
 
 		const { stdout } = run(r, ["--dry-run"]);
 		expect(stdout).toContain("Pending: #5, the open due issue");
 		expect(stdout).toContain("A filing run would refresh the due issue:");
-		expect(writes(r)).toEqual([]);
+		expect(readGhWrites(r)).toEqual([]);
 	});
 });
 
@@ -281,7 +281,7 @@ describe("--dry-run, which files are hot", () => {
 
 		const { code: status, stdout } = run(r, ["--dry-run"]);
 		expect(status).toBe(0);
-		expect(hotRows(stdout)).toEqual([
+		expect(parseHotRows(stdout)).toEqual([
 			"11 +11 scripts/k11.js",
 			"10 +10 scripts/k10.js",
 			"9 +9 lib/k9.js",
@@ -305,7 +305,7 @@ describe("--dry-run, which files are hot", () => {
 		commit(r, { "new.js": 2 });
 
 		const { stdout } = run(r, ["--dry-run"]);
-		expect(hotRows(stdout)).toEqual(["2 +5 new.js"]);
+		expect(parseHotRows(stdout)).toEqual(["2 +5 new.js"]);
 	});
 
 	it("counts a file moved out of an excluded path by its line change, not its whole body", () => {
@@ -314,7 +314,7 @@ describe("--dry-run, which files are hot", () => {
 		git(r.root, ["mv", "data/big.js", "big.js"]);
 		commit(r, { "big.js": 2 });
 
-		expect(hotRows(run(r, ["--dry-run"]).stdout)).toEqual(["1 +2 big.js"]);
+		expect(parseHotRows(run(r, ["--dry-run"]).stdout)).toEqual(["1 +2 big.js"]);
 	});
 
 	it("leaves out a file deleted by the window's end", () => {
@@ -323,7 +323,9 @@ describe("--dry-run, which files are hot", () => {
 		git(r.root, ["rm", "-q", "gone.js"]);
 		git(r.root, ["commit", "-qm", "rm"]);
 
-		expect(hotRows(run(r, ["--dry-run"]).stdout)).toEqual(["1 +1 kept.js"]);
+		expect(parseHotRows(run(r, ["--dry-run"]).stdout)).toEqual([
+			"1 +1 kept.js",
+		]);
 	});
 });
 
@@ -341,7 +343,7 @@ describe("--dry-run, where the window starts and ends", () => {
 		const { r } = history();
 		const { stdout } = run(r, ["--dry-run"]);
 		expect(stdout).toContain("since 2026-09-21T00:00Z (default start)");
-		expect(hotRows(stdout)).toEqual(["2 +12 a.js"]);
+		expect(parseHotRows(stdout)).toEqual(["2 +12 a.js"]);
 	});
 
 	it("starts at the newest seed line's since", () => {
@@ -351,7 +353,7 @@ describe("--dry-run, where the window starts and ends", () => {
 		]);
 		const { stdout } = run(r, ["--dry-run"]);
 		expect(stdout).toContain("since 2026-09-15T00:00Z (seed line)");
-		expect(hotRows(stdout)).toEqual(["3 +14 a.js"]);
+		expect(parseHotRows(stdout)).toEqual(["3 +14 a.js"]);
 	});
 
 	it("starts at the newest scan line's head, over any seed line, reading old rows that carry growth, threshold and close lines", () => {
@@ -380,8 +382,8 @@ describe("--dry-run, where the window starts and ends", () => {
 		const { code, stdout } = run(r, ["--dry-run"]);
 		expect(code).toBe(0);
 		expect(stdout).toContain(`since ${scanned} (newest scan line)`);
-		expect(hotRows(stdout)).toEqual(["1 +8 a.js"]);
-		expect(qualifying(stdout)).toBe(last);
+		expect(parseHotRows(stdout)).toEqual(["1 +8 a.js"]);
+		expect(parseQualifying(stdout)).toBe(last);
 	});
 
 	it("ends at origin's HEAD where the clone knows one, not the checked-out HEAD", () => {
@@ -389,7 +391,7 @@ describe("--dry-run, where the window starts and ends", () => {
 		git(r.root, ["update-ref", "refs/remotes/origin/HEAD", scanned]);
 		const { stdout } = run(r, ["--dry-run"]);
 		expect(stdout).toContain(`to ${scanned} (refs/remotes/origin/HEAD)`);
-		expect(hotRows(stdout)).toEqual(["1 +4 a.js"]);
+		expect(parseHotRows(stdout)).toEqual(["1 +4 a.js"]);
 	});
 });
 
@@ -417,7 +419,7 @@ describe("--hot-files, a saved dry run read back for the scan line (#1490)", () 
 				(f: { path: string; commits: number; net: number }) =>
 					`${f.commits} ${f.net >= 0 ? "+" : ""}${f.net} ${f.path}`,
 			),
-		).toEqual(hotRows(dry));
+		).toEqual(parseHotRows(dry));
 	});
 
 	it("reads a negative net as a negative number", () => {
@@ -681,7 +683,7 @@ describe("the daily filing run", () => {
 		const r = repo();
 		const scanned = commit(r, { "a.js": 1 });
 		writeRecord(r.root, [buildScanLine(scanned)]);
-		tracker(r, [
+		seedTracker(r, [
 			{ number: 41, title: BUILD, closedAt: "2026-09-01T00:00:00Z" },
 			{ number: 4, title: BUILD, closedAt: "2026-08-01T00:00:00Z" },
 		]);
@@ -690,7 +692,7 @@ describe("the daily filing run", () => {
 		expect(run(r, []).stdout).toContain("nothing filed.");
 		expect(readCreates(r)).toEqual([]);
 
-		const other = commit(r, { "b.js": 1 }, IN, "Fix #410 and #4");
+		const other = commit(r, { "b.js": 1 }, IN, "Fix #410, #4 and o/other#41");
 		const again = run(r, [], "2026-10-13T06:00:00Z");
 		expect(again.stdout).toContain(`${other} is a non-test code commit`);
 		expect(readCreates(r)).toHaveLength(1);
@@ -699,20 +701,20 @@ describe("the daily filing run", () => {
 	it("files nothing while a build ticket is open, even with qualifying commits", () => {
 		const r = repo();
 		commit(r, { "a.js": 5 });
-		tracker(r, [{ number: 40, title: BUILD }]);
+		seedTracker(r, [{ number: 40, title: BUILD }]);
 
 		const { code, stdout } = run(r, []);
 		expect(code).toBe(0);
 		expect(stdout).toContain(
-			`#40 is an open build ticket, "${BUILD}": nothing filed.`,
+			`#40, the open build ticket "${BUILD}" holds the repo: nothing filed.`,
 		);
-		expect(writes(r)).toEqual([]);
+		expect(readGhWrites(r)).toEqual([]);
 	});
 
 	it("refreshes the open due issue's body and files nothing new", () => {
 		const r = repo();
 		commit(r, { "a.js": 5 });
-		tracker(r, [{ number: 5, title: TITLE }]);
+		seedTracker(r, [{ number: 5, title: TITLE }]);
 
 		const { code, stdout } = run(r, []);
 		expect(code).toBe(0);
@@ -726,7 +728,7 @@ describe("the daily filing run", () => {
 		const scanned = commit(r, { "a.js": 1 }, "2026-10-01T00:00:00Z");
 		writeRecord(r.root, [buildScanLine(scanned)]);
 		commit(r, { "b.js": 2 }, "2026-10-02T00:00:00Z");
-		tracker(r, [
+		seedTracker(r, [
 			{ number: 42, title: BUILD, closedAt: "2026-10-03T00:00:00Z" },
 		]);
 
@@ -739,6 +741,26 @@ describe("the daily filing run", () => {
 		expect(run(r, [], "2026-10-13T06:00:00Z").stdout).toContain(
 			`${after} is a non-test code commit`,
 		);
+		expect(readCreates(r)).toHaveLength(1);
+	});
+
+	it("counts a commit made before the build ticket closed that landed after it, by its merge", () => {
+		const r = repo();
+		const scanned = commit(r, { "a.js": 1 }, "2026-10-01T00:00:00Z");
+		writeRecord(r.root, [buildScanLine(scanned)]);
+		git(r.root, ["checkout", "-qb", "side"]);
+		const early = commit(r, { "b.js": 2 }, "2026-10-02T00:00:00Z");
+		git(r.root, ["checkout", "-q", "-"]);
+		seedTracker(r, [
+			{ number: 42, title: BUILD, closedAt: "2026-10-03T00:00:00Z" },
+		]);
+		git(
+			r.root,
+			["merge", "-q", "--no-ff", "-m", "land side", "side"],
+			"2026-10-04T00:00:00Z",
+		);
+
+		expect(run(r, []).stdout).toContain(`${early} is a non-test code commit`);
 		expect(readCreates(r)).toHaveLength(1);
 	});
 
@@ -775,14 +797,14 @@ describe("the daily filing run", () => {
 
 		run(r, []);
 		expect(fs.existsSync(path.join(r.root, ".git", STAMP))).toBe(true);
-		const calls = ghCalls(r);
+		const calls = readGhCalls(r);
 		const again = run(
 			r,
 			[],
 			new Date(Date.parse(NOW) + DAY - 60_000).toISOString(),
 		);
 		expect(again.stdout).toContain("under a day ago; nothing read");
-		expect(ghCalls(r)).toBe(calls);
+		expect(readGhCalls(r)).toBe(calls);
 
 		run(r, [], new Date(Date.parse(NOW) + DAY).toISOString());
 		expect(readCreates(r)).toHaveLength(2);
@@ -810,7 +832,7 @@ describe("the daily filing run", () => {
 		const { code, stdout } = run(r, []);
 		expect(code).toBe(0);
 		expect(stdout).toContain("Another run is reading; nothing read.");
-		expect(ghCalls(r)).toBe("");
+		expect(readGhCalls(r)).toBe("");
 	});
 
 	it.each([
