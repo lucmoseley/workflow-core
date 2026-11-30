@@ -1,10 +1,13 @@
 const path = require("node:path");
 const { chargeMb } = require("./launch-charge.js");
 const { readJsonl } = require("./jsonl.js");
+const { SCRATCH_DIR, isScratch } = require("./scratch-dir.js");
+const { unwrapArgv } = require("./shell-parse.js");
 const { markersDir } = require("./marker-root.js");
 const { DAY_MS, appendRetained } = require("./retained-jsonl.js");
 const { systemdRun } = require("./systemd-bins.js");
 const { repoRoot } = require("./test-pass-marker.js");
+const { tscLaunchBin } = require("./tsc-slot.js");
 
 const TSC_PEAK_LOG = ".tsc-peaks.jsonl";
 // guess, #6022
@@ -28,6 +31,44 @@ exit $s`;
  *   major: number|null, chargeMb: number, capMb?: number|null,
  *   capKilled?: boolean, code: number, wallS: number, command: string }} TscPeak
  */
+
+const SCRATCH_ROOT = SCRATCH_DIR.slice(0, -1);
+
+/** @param {string} target */
+function inScratch(target) {
+	const p = path.posix.normalize(target);
+	return path.posix.isAbsolute(p)
+		? p.includes(`/${SCRATCH_DIR}`) || p.endsWith(`/${SCRATCH_ROOT}`)
+		: p === SCRATCH_ROOT || isScratch(p);
+}
+
+/** @param {string[]} words @returns {string | null} */
+function operandOf(words) {
+	if (tscLaunchBin(words) !== null) {
+		let named = ".";
+		for (const [i, word] of words.entries()) {
+			if (word.startsWith("--project=")) named = word.slice(10);
+			else if (word === "-p" || word === "--project")
+				named = words[i + 1] ?? named;
+		}
+		return named;
+	}
+	if (path.basename(words[0] ?? "") !== "node") return null;
+	return words.slice(1).find((w) => !w.startsWith("-")) ?? null;
+}
+
+/**
+ * @param {readonly string[]} words
+ * @returns {boolean}
+ */
+const hasScratchOperand = (words) =>
+	unwrapArgv([...words]).some((run) => {
+		const operand = operandOf(run.words);
+		return (
+			operand !== null &&
+			inScratch(path.posix.join(...run.chdirs.map((c) => c.dir), operand))
+		);
+	});
 
 /**
  * @param {string} [root]
@@ -151,6 +192,7 @@ module.exports = {
 	PEAK_FD,
 	buildMeasuredArgv,
 	capKills,
+	hasScratchOperand,
 	oomKillsOf,
 	outgrown,
 	peakMbOf,

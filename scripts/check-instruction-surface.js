@@ -515,12 +515,60 @@ function readHookCommandsPlain(
 	return readHookCommands(plainCtx, root, rev);
 }
 
-// #6079
+// #6079, #6099
 const UNMADE_COMMIT_FINISH = new Map([
 	["merge", "git commit"],
 	["cherry-pick", "git cherry-pick --continue"],
 	["revert", "git revert --continue"],
+	["am", "git am --continue"],
 ]);
+
+/**
+ * @param {string} root
+ * @param {string[]} args
+ */
+function readGitOrBroken(root, args) {
+	const r = gitOutcome(["-C", root, ...args], []);
+	if (!r.ok) throw brokenError(`git ${args.join(" ")} failed: ${r.why}`);
+	return r.out.trim();
+}
+
+/**
+ * @param {string} root
+ */
+function isEditStop(root) {
+	const done = readGitOrBroken(root, [
+		"rev-parse",
+		"--path-format=absolute",
+		"--git-path",
+		"rebase-merge/done",
+	]);
+	if (!fs.existsSync(done)) return false;
+	const last = fs.readFileSync(done, "utf8").trim().split("\n").pop() || "";
+	return /^(edit|e)\s/.test(last);
+}
+
+/**
+ * @param {string} root
+ * @param {import("./lib/commit-in-progress.js").InProgress[]} operations
+ * @returns {{ marker: string, what: string, finish: string } | null}
+ */
+function readStoppedRebasePick(root, operations) {
+	const rebase = operations.find(
+		(e) => e.operation === "rebase" || e.operation === "rebase-apply",
+	);
+	if (!rebase || readCommitOrBroken("REBASE_HEAD", root) === null) return null;
+	if (readGitOrBroken(root, ["diff", "--cached", "--name-only", "HEAD"]) === "")
+		return null;
+	return {
+		marker: "REBASE_HEAD, with the index differing from HEAD",
+		what: "rebase",
+		finish:
+			rebase.operation === "rebase" && isEditStop(root)
+				? "git commit --amend"
+				: "git rebase --continue",
+	};
+}
 
 /**
  * @param {string} root
@@ -533,7 +581,7 @@ function readCommitInProgress(root) {
 		const standing = r.operations.find((e) => e.operation === what);
 		if (standing) return { marker: standing.marker, what, finish };
 	}
-	return null;
+	return readStoppedRebasePick(root, r.operations);
 }
 
 /**
@@ -556,7 +604,7 @@ function runRebaseline(ctx, root, file, baseline) {
 	const pending = isGitRepo(root) ? readCommitInProgress(root) : null;
 	if (pending)
 		ctx.usageError(
-			`a ${pending.what} is in progress (${pending.marker}), and the commit it makes does not exist yet: a re-anchor now would record an older tree, and that commit would carry expired rows. Finish the ${pending.what} first (${pending.finish}), then re-anchor and commit ${path.relative(root, file)} (#6079).`,
+			`${/^[aeiou]/.test(pending.what) ? "an" : "a"} ${pending.what} is in progress (${pending.marker}), and the commit it makes does not exist yet: a re-anchor now would record an older tree, and that commit would carry expired rows. Make that commit first (${pending.finish}), then re-anchor and commit ${path.relative(root, file)} (#6079).`,
 		);
 	const rev = ctx.value("--at", "HEAD");
 	if (isGitRepo(root) && readCommitOrBroken(rev, root) === null)

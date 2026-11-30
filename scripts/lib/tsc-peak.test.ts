@@ -7,6 +7,7 @@ import { keptSpawn } from "./kept-spawn.js";
 import {
 	buildMeasuredArgv,
 	capKills,
+	hasScratchOperand,
 	oomKillsOf,
 	outgrown,
 	peakMbOf,
@@ -232,5 +233,28 @@ describe("readTscPeaks", () => {
 			`${JSON.stringify(buildRow(1, true))}\n{"at":"x"}\nnot json\n`,
 		);
 		expect(readTscPeaks(file)).toEqual({ rows: [buildRow(1, true)], bad: 2 });
+	});
+});
+
+describe("hasScratchOperand: a run of a scratch project or script (#6091)", () => {
+	it.each([
+		["tsc", "-p", ".claude/tmp/tsconfig-probe-1.json"],
+		["/r/node_modules/.bin/tsc", "--noEmit", "--project=.claude/tmp/t.json"],
+		["npx", "tsc", "-p", "/r/.claude/tmp/t.json"],
+		["sh", "-c", "cd .claude/tmp && tsc --noEmit"],
+		["/usr/bin/time", "-f", "%M", "node", ".claude/tmp/s1/verify.js", "a.js"],
+		["sh", "-c", "tsc --noEmit; node .claude/tmp/s1/verify.js"],
+	])("is true for %s", (...words) => {
+		expect(hasScratchOperand(words)).toBe(true);
+	});
+
+	it.each([
+		["sh", "-c", "tsc --noEmit && tsc -p tsconfig.strict.json --noEmit"],
+		["sh", "-c", "tsc --noEmit > .claude/tmp/s1/out.txt"],
+		["tsc", "-p", "x.claude/tmp/t.json"],
+		["node", "/r/.claude/worktrees/isolated-1/scripts/queue-run.js"],
+		["node", "-e", "process.exit(7)"],
+	])("is false for %s", (...words) => {
+		expect(hasScratchOperand(words)).toBe(false);
 	});
 });
