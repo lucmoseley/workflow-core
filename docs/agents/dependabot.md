@@ -25,7 +25,7 @@ npm install --ignore-scripts
 
 Commit `package.json` alongside `package-lock.json`.
 
-**A transitive package whose dependent's declared range excludes every patched version is the second exception — `npm update` cannot move it** (lucmoseley/mantahostels#4021, lucmoseley/mantahostels#3845). Add an `overrides` entry to `package.json`, scoped under that dependent so the out-of-range version reaches only the copy the parity check below covers:
+**A transitive package whose dependent's declared range excludes every patched version is the second exception — `npm update` cannot move it** (lucmoseley/mantahostels#4021, lucmoseley/mantahostels#3845). Add an `overrides` entry to `package.json`, scoped under that dependent:
 
 ```json
 "overrides": { "@stryker-mutator/core": { "minimatch": "^11.0.1" } }
@@ -40,7 +40,7 @@ npm install --ignore-scripts
 
 Before committing, run every call the dependent makes into the overridden package under both the old and the new version and show their results match. Add a `comments` entry, `"overrides.<dependent>"`, naming the ticket the fix lands under, and commit `package.json` alongside `package-lock.json`. File a follow-up to drop the override once the dependent's own release takes the fix, gated on that release (lucmoseley/mantahostels#4026).
 
-**In a session worktree, `node scripts/session-checkout.js attach` replaces the `npm install --ignore-scripts` step** in all three recipes: the worktree links a read-only shared store, so the `guard-npm-install` core refuses `npm install` there, and `attach` builds the store the new lockfile names with `npm ci --ignore-scripts`.
+**In a session worktree, `node scripts/session-checkout.js attach` replaces the `npm install --ignore-scripts` step** in all three recipes: `attach` builds the store the new lockfile names with `npm ci --ignore-scripts`.
 
 **Close the PR by deleting its head branch — `git push origin --delete dependabot/npm_and_yarn/<branch>`, the name read off `gh pr view <n> --json headRefName`.** `gh pr close`, a PR comment and the REST issues `PATCH` all answer `403 Resource not accessible by personal access token` (mantahostels#3351, mantahostels#3358).
 
@@ -57,7 +57,7 @@ This repo's `gh` PAT has no `security_events` scope, so `gh api repos/<tracker>/
 
 `npm audit --json` reads the same GitHub advisory database and needs no scope. Tie its findings to the badge by count: where the badge's number and the audit's advisory count agree, they are the same set.
 
-**`npm audit` cannot see a dependency a package vendors into its own tree.** `next` ships `node_modules/next/dist/compiled/browserslist` with no version field at all — unversioned, unreachable by any lockfile change, and invisible to both audit and Dependabot. A vendored copy is fixed only by upgrading the package that bundles it.
+**`npm audit` cannot see a dependency a package vendors into its own tree.** `next` ships `node_modules/next/dist/compiled/browserslist` with no version field at all. A vendored copy is fixed only by upgrading the package that bundles it.
 
 ## Judge exposure before treating an advisory as urgent
 

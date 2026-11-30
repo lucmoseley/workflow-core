@@ -159,6 +159,26 @@ describe("suiteLaunchKind", () => {
 		expect(kindOf(command)).toBe("none");
 	});
 
+	it.each([
+		["npm run --silent test", "npm-vitest|test|4"],
+		["npm --silent run test -- a.test.ts", "npm-vitest|test|4"],
+		["npm -s test", "npm-vitest|test|3"],
+		["npm run --loglevel warn test:py", "npm-py|test:py|5"],
+		["npm run test --silent", "npm-vitest|test|3"],
+		["npm --prefix ../other run test", "npm-vitest|test|5"],
+		["npm run test --workspaces", "npm-vitest|test|3"],
+		["npm --workspace=pkg test", "npm-vitest|test|3"],
+	])(
+		"reads %s, npm options around the script, as a launch: %s (#6059)",
+		(command, kind) => {
+			expect(kindOf(command)).toBe(kind);
+		},
+	);
+
+	it("reads `npm run` with only options as no launch (#6059)", () => {
+		expect(kindOf("npm run --silent")).toBe("none");
+	});
+
 	it("reads each segment on its own", () => {
 		expect(kindOf("npm run build && pytest")).toBe("none\nother||0");
 	});
