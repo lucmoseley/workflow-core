@@ -49,9 +49,9 @@ function repo(opts: { archScan?: unknown; record?: object[] } = {}) {
 	const issues = {
 		open: path.join(base, "open.json"),
 		closed: path.join(base, "closed.json"),
+		all: path.join(base, "all.json"),
 	};
-	fs.writeFileSync(issues.open, "[]");
-	fs.writeFileSync(issues.closed, "[]");
+	for (const f of Object.values(issues)) fs.writeFileSync(f, "[]");
 	fs.writeFileSync(
 		ghStub,
 		[
@@ -60,6 +60,7 @@ function repo(opts: { archScan?: unknown; record?: object[] } = {}) {
 			'case "$1 $2" in',
 			'  "issue list") case "$*" in',
 			`    *"--state closed"*) cat ${shellQuote(issues.closed)} ;;`,
+			`    *"--state all"*) cat ${shellQuote(issues.all)} ;;`,
 			`    *) cat ${shellQuote(issues.open)} ;;`,
 			"  esac ;;",
 			"  \"issue view\") echo 'an older body' ;;",
@@ -87,6 +88,28 @@ function repo(opts: { archScan?: unknown; record?: object[] } = {}) {
 }
 type Repo = ReturnType<typeof repo>;
 
+interface Row {
+	number: number;
+	title: string;
+	closedAt?: string | null;
+}
+
+function tracker(r: Repo, rows: Row[]) {
+	const full = rows.map((row) => ({
+		labels: [],
+		createdAt: "2026-09-01T00:00:00Z",
+		closedAt: null,
+		...row,
+	}));
+	const write = (f: string, keep: (row: (typeof full)[number]) => boolean) =>
+		fs.writeFileSync(f, JSON.stringify(full.filter(keep)));
+	write(r.issues.open, (row) => row.closedAt === null);
+	write(r.issues.closed, (row) => row.closedAt !== null);
+	write(r.issues.all, () => true);
+}
+
+const BUILD = "Architecture scan build: deepen the thing";
+
 function writeRecord(root: string, rows: object[]) {
 	fs.mkdirSync(path.join(root, "docs", "data"), { recursive: true });
 	fs.writeFileSync(
@@ -105,14 +128,19 @@ const git = (root: string, args: string[], date = IN) =>
 const lines = (n: number, tag = "x") =>
 	Array.from({ length: n }, (_, i) => `${tag}${i}\n`).join("");
 
-function commit(r: Repo, add: Record<string, number>, date = IN): string {
+function commit(
+	r: Repo,
+	add: Record<string, number>,
+	date = IN,
+	message = "c",
+): string {
 	for (const [p, n] of Object.entries(add)) {
 		const file = path.join(r.root, p);
 		fs.mkdirSync(path.dirname(file), { recursive: true });
 		fs.appendFileSync(file, lines(n, `${p}:${Date.now()}:`));
 		git(r.root, ["add", "--", p]);
 	}
-	git(r.root, ["commit", "-qm", "c"], date);
+	git(r.root, ["commit", "-qm", message], date);
 	return git(r.root, ["rev-parse", "HEAD"]);
 }
 
@@ -146,49 +174,67 @@ const hotRows = (stdout: string) =>
 	[...stdout.matchAll(/^ +(\d+) commits +([+-]\d+) {2}(.+)$/gm)].map(
 		(m) => `${m[1]} ${m[2]} ${m[3]}`,
 	);
-const growth = (stdout: string) => /^Growth: (-?\d+)/m.exec(stdout)?.[1];
+const qualifying = (stdout: string) =>
+	/^Qualifying commit: (\S+)/m.exec(stdout)?.[1];
+const writes = (r: Repo) =>
+	ghCalls(r)
+		.split("\n")
+		.filter((l) => /^issue (?:create|edit|close|comment)/.test(l));
 
-describe("--dry-run, the growth against the threshold", () => {
-	it.each([
-		[31, "Under the threshold"],
-		[30, "At or over the threshold"],
-		[29, "At or over the threshold"],
-	])(
-		"reads 30 lines of growth against a threshold of %i as: %s",
-		(threshold, verdict) => {
-			const r = repo({ archScan: { threshold } });
-			commit(r, { "a.js": 10 });
-			commit(r, { "a.js": 20 });
-
-			const { code, stdout } = run(r, ["--dry-run"]);
-			expect(code).toBe(0);
-			expect(growth(stdout)).toBe("30");
-			expect(stdout).toContain(`Threshold: ${threshold} (override:`);
-			expect(stdout).toContain(verdict);
-		},
-	);
-
-	it("files nothing and touches gh not at all, even over the threshold", () => {
-		const r = repo({ archScan: { threshold: 1 } });
-		commit(r, { "a.js": 50 });
+describe("--dry-run, the active-day reading", () => {
+	it("names the newest qualifying commit, no pending item, and that a filing run would file, calling gh only to read", () => {
+		const r = repo();
+		commit(r, { "a.js": 5 });
+		const head = commit(r, { "b.js": 1 });
+		commit(r, { "notes.md": 1 });
 
 		const { code, stdout } = run(r, ["--dry-run"]);
 		expect(code).toBe(0);
-		expect(stdout).toContain("At or over the threshold");
+		expect(qualifying(stdout)).toBe(head);
+		expect(stdout).toContain("Pending: none");
+		expect(stdout).toContain(
+			`A filing run would file the due issue: ${head} is a non-test code commit since 2026-09-21T00:00Z (default start), and no architecture item is open.`,
+		);
 		expect(stdout).toContain("Dry run: nothing filed.");
-		expect(fs.existsSync(r.argvLog)).toBe(false);
+		expect(ghCalls(r)).toContain("issue list");
+		expect(writes(r)).toEqual([]);
 	});
-	it("says a filing run would file nothing while a scan is in flight", () => {
-		const r = repo({ archScan: { threshold: 1 } });
-		const head = commit(r, { "a.js": 5 });
-		commit(r, { "a.js": 5 });
-		writeRecord(r.root, [{ date: "d", mode: "scan", head, map: "o/r#7" }]);
+
+	it("says a filing run would file nothing with no qualifying commit", () => {
+		const r = repo();
+		commit(r, { "notes.md": 5, "a.test.ts": 3 });
 
 		const { code, stdout } = run(r, ["--dry-run"]);
 		expect(code).toBe(0);
 		expect(stdout).toContain(
-			"The scan filed as o/r#7 is in flight: a filing run would file nothing.",
+			"Qualifying commit: none since 2026-09-21T00:00Z (default start)",
 		);
+		expect(stdout).toContain(
+			"A filing run would file nothing: no non-test code commit since 2026-09-21T00:00Z (default start).",
+		);
+	});
+
+	it("names the open build ticket that holds the repo pending", () => {
+		const r = repo();
+		commit(r, { "a.js": 5 });
+		tracker(r, [{ number: 40, title: BUILD }]);
+
+		const { stdout } = run(r, ["--dry-run"]);
+		expect(stdout).toContain(`Pending: #40, the open build ticket "${BUILD}"`);
+		expect(stdout).toContain(
+			`A filing run would file nothing: #40 is an open build ticket, "${BUILD}".`,
+		);
+	});
+
+	it("names the open due issue and says a filing run would refresh it", () => {
+		const r = repo();
+		commit(r, { "a.js": 5 });
+		tracker(r, [{ number: 5, title: TITLE }]);
+
+		const { stdout } = run(r, ["--dry-run"]);
+		expect(stdout).toContain("Pending: #5, the open due issue");
+		expect(stdout).toContain("A filing run would refresh the due issue:");
+		expect(writes(r)).toEqual([]);
 	});
 });
 
@@ -247,7 +293,6 @@ describe("--dry-run, which files are hot", () => {
 			"3 +3 k3.cjs",
 			"2 +2 k2.mjs",
 		]);
-		expect(growth(stdout)).toBe("65");
 	});
 
 	it("counts a renamed file by its line change, under its new name", () => {
@@ -285,18 +330,18 @@ describe("--dry-run, which files are hot", () => {
 describe("--dry-run, where the window starts and ends", () => {
 	function history(record?: object[]) {
 		const r = repo({ record });
-		commit(r, { "a.js": 1 }, "2026-09-10T00:00:00Z");
-		commit(r, { "a.js": 2 }, "2026-09-18T00:00:00Z");
+		const s1 = commit(r, { "a.js": 1 }, "2026-09-10T00:00:00Z");
+		const s2 = commit(r, { "a.js": 2 }, "2026-09-18T00:00:00Z");
 		const scanned = commit(r, { "a.js": 4 }, "2026-09-25T00:00:00Z");
-		commit(r, { "a.js": 8 }, "2026-10-01T00:00:00Z");
-		return { r, scanned };
+		const last = commit(r, { "a.js": 8 }, "2026-10-01T00:00:00Z");
+		return { r, s1, s2, scanned, last };
 	}
 
 	it("starts at the default date with no scan or seed line", () => {
 		const { r } = history();
 		const { stdout } = run(r, ["--dry-run"]);
 		expect(stdout).toContain("since 2026-09-21T00:00Z (default start)");
-		expect(growth(stdout)).toBe("12");
+		expect(hotRows(stdout)).toEqual(["2 +12 a.js"]);
 	});
 
 	it("starts at the newest seed line's since", () => {
@@ -306,18 +351,37 @@ describe("--dry-run, where the window starts and ends", () => {
 		]);
 		const { stdout } = run(r, ["--dry-run"]);
 		expect(stdout).toContain("since 2026-09-15T00:00Z (seed line)");
-		expect(growth(stdout)).toBe("14");
+		expect(hotRows(stdout)).toEqual(["3 +14 a.js"]);
 	});
 
-	it("starts at the newest scan line's head, over any seed line", () => {
-		const { r, scanned } = history();
+	it("starts at the newest scan line's head, over any seed line, reading old rows that carry growth, threshold and close lines", () => {
+		const { r, scanned, s1, last } = history();
 		writeRecord(r.root, [
-			{ date: "d", mode: "scan", head: scanned },
+			{
+				date: "d",
+				mode: "scan",
+				head: s1,
+				growth: 9000,
+				threshold: 8750,
+				thresholdSource: "default",
+				map: "o/r#3",
+			},
+			{
+				date: "d",
+				mode: "close",
+				map: "o/r#3",
+				yield: 4,
+				threshold: 8750,
+				nextThreshold: 8750,
+			},
+			{ date: "d", mode: "scan", head: scanned, map: "o/r#7" },
 			{ date: "d", mode: "seed", since: "2026-09-15T00:00Z" },
 		]);
-		const { stdout } = run(r, ["--dry-run"]);
+		const { code, stdout } = run(r, ["--dry-run"]);
+		expect(code).toBe(0);
 		expect(stdout).toContain(`since ${scanned} (newest scan line)`);
-		expect(growth(stdout)).toBe("8");
+		expect(hotRows(stdout)).toEqual(["1 +8 a.js"]);
+		expect(qualifying(stdout)).toBe(last);
 	});
 
 	it("ends at origin's HEAD where the clone knows one, not the checked-out HEAD", () => {
@@ -325,7 +389,7 @@ describe("--dry-run, where the window starts and ends", () => {
 		git(r.root, ["update-ref", "refs/remotes/origin/HEAD", scanned]);
 		const { stdout } = run(r, ["--dry-run"]);
 		expect(stdout).toContain(`to ${scanned} (refs/remotes/origin/HEAD)`);
-		expect(growth(stdout)).toBe("4");
+		expect(hotRows(stdout)).toEqual(["1 +4 a.js"]);
 	});
 });
 
@@ -474,103 +538,12 @@ describe("--partners, each hot file's change-coupling partners over a saved dry 
 	});
 });
 
-describe("the threshold in force and its source", () => {
-	const buildClose = (nextThreshold: number) => ({
-		date: "d",
-		mode: "close",
-		map: "o/r#1",
-		yield: 2,
-		declined: 0,
-		threshold: 8750,
-		nextThreshold,
-	});
-
-	it("is the start value with no close line and no override", () => {
-		const r = repo();
-		expect(run(r, ["--dry-run"]).stdout).toContain(
-			"Threshold: 8750 (default: the start value)",
-		);
-	});
-
-	it("is the newest close line's nextThreshold", () => {
-		const r = repo({ record: [buildClose(12_000), buildClose(5000)] });
-		expect(run(r, ["--dry-run"]).stdout).toContain("Threshold: 5000 (log:");
-	});
-
-	it("is archScan.threshold, outright, over a close line", () => {
-		const r = repo({
-			archScan: { threshold: 123 },
-			record: [buildClose(5000)],
-		});
-		expect(run(r, ["--dry-run"]).stdout).toContain(
-			"Threshold: 123 (override: archScan.threshold in",
-		);
-	});
-
-	it.each([
-		[undefined, 7, 6125],
-		[undefined, 6, 6125],
-		[undefined, 5, 8750],
-		[undefined, 3, 8750],
-		[undefined, 2, 13_125],
-		[undefined, 1, 13_125],
-		[undefined, 0, 17_500],
-		[5000, 6, 4000],
-		[30_000, 0, 40_000],
-		[8751, 6, 6126],
-	])(
-		"--next-threshold from a close line's %s at yield %i prints the threshold in force and %i as nextThreshold",
-		(from, y, want) => {
-			const r = repo({ record: from === undefined ? [] : [buildClose(from)] });
-			const { code, stdout } = run(r, ["--next-threshold", String(y)]);
-			expect([code, stdout]).toEqual([
-				0,
-				`${JSON.stringify({ threshold: from ?? 8750, nextThreshold: want })}\n`,
-			]);
-		},
-	);
-
-	it("--next-threshold recalibrates from the learned threshold, never an override in force, so removing the override resumes the learned one", () => {
-		const r = repo({
-			archScan: { threshold: 10_000 },
-			record: [buildClose(5000)],
-		});
-		expect(JSON.parse(run(r, ["--next-threshold", "1"]).stdout)).toEqual({
-			threshold: 10_000,
-			nextThreshold: 7500,
-		});
-		fs.writeFileSync(
-			path.join(r.root, ".claude", "workflow-core.json"),
-			JSON.stringify({ contract: 1, founder: "F" }),
-		);
-		expect(JSON.parse(run(r, ["--next-threshold", "1"]).stdout)).toEqual({
-			threshold: 5000,
-			nextThreshold: 7500,
-		});
-	});
-});
-
 describe("refusals", () => {
 	it.each([
-		[
-			"both modes",
-			["--dry-run", "--next-threshold", "1"],
-			"Name one mode at most",
-		],
 		[
 			"a dry run named with --hot-files",
 			["--dry-run", "--hot-files", "count.txt"],
 			"Name one mode at most",
-		],
-		[
-			"a yield that is not a whole number",
-			["--next-threshold", "-1"],
-			'a whole number of accepted candidates; got "-1"',
-		],
-		[
-			"a fractional yield",
-			["--next-threshold", "1.5"],
-			'a whole number of accepted candidates; got "1.5"',
 		],
 	])("exits 2 on %s, naming the fault and the usage", (_, args, why) => {
 		const r = repo();
@@ -578,24 +551,36 @@ describe("refusals", () => {
 		expect([code, stdout]).toEqual([2, ""]);
 		expect(stderr).toContain(why);
 		expect(stderr).toContain(
-			`usage: node ${coreFile("scripts/report-arch-scan-due.js")} [--dry-run | --next-threshold <yield> | --hot-files <file> | --partners <file>]`,
+			`usage: node ${coreFile("scripts/report-arch-scan-due.js")} [--dry-run | --hot-files <file> | --partners <file>]`,
 		);
 	});
 
 	it("is BROKEN on a malformed archScan value, naming the file and key, rather than reading it as unset", () => {
-		const r = repo({ archScan: { threshold: "9000" } });
+		const r = repo({ archScan: { exclude: "data/**" } });
 		const { code, stderr } = run(r, ["--dry-run"]);
 		expect(code).toBe(2);
 		expect(stderr).toContain(
-			'BROKEN: .claude/workflow-core.json: "archScan.threshold" is not a positive integer',
+			'BROKEN: .claude/workflow-core.json: "archScan.exclude" is not an array of non-empty strings',
 		);
 	});
 
-	it("warns on an unknown archScan key, quoting it, and still reads", () => {
-		const r = repo({ archScan: { treshold: 10 } });
-		const { code, stderr } = run(r, ["--dry-run"]);
+	it("warns on a stale archScan.threshold as an unknown key, and still reads", () => {
+		const r = repo({ archScan: { threshold: 8750 } });
+		commit(r, { "a.js": 1 });
+		const { code, stdout, stderr } = run(r, ["--dry-run"]);
 		expect(code).toBe(0);
-		expect(stderr).toContain('unknown key "archScan.treshold"');
+		expect(stderr).toContain('unknown key "archScan.threshold"');
+		expect(stdout).toContain("A filing run would file the due issue");
+	});
+
+	it("is BROKEN, filing nothing, on a tracker read that fails", () => {
+		const r = repo();
+		commit(r, { "a.js": 1 });
+		fs.writeFileSync(r.ghStub, GH_FAILING_SCRIPT);
+		const { code, stdout, stderr } = run(r, ["--dry-run"]);
+		expect([code, stdout]).toEqual([2, ""]);
+		expect(stderr).toContain("BROKEN:");
+		expect(stderr).toContain("gh auth login");
 	});
 
 	it("is BROKEN on a run log line that is not JSON, naming its file and line, rather than reading it as never scanned", () => {
@@ -642,137 +627,150 @@ describe("refusals", () => {
 });
 
 describe("the daily filing run", () => {
-	const buildScanLine = (head: string, date = "2026-10-03") => ({
-		date,
-		mode: "scan",
-		head,
-		map: "o/r#7",
-	});
-	const closeLine = {
-		date: "d",
-		mode: "close",
-		map: "o/r#7",
-		nextThreshold: 5000,
-	};
-	function closedDue(r: Repo, createdAt: string, closedAt: string) {
-		fs.writeFileSync(
-			r.issues.closed,
-			JSON.stringify([
-				{ number: 100, title: TITLE, labels: [], closedAt, createdAt },
-			]),
-		);
-	}
+	const buildScanLine = (head: string) => ({ date: "d", mode: "scan", head });
 
-	it("files the due issue at or over the threshold, with the window, the hot files, the total and the instruction", () => {
-		const r = repo({ archScan: { threshold: 30 } });
-		commit(r, { "a.js": 10 });
-		const head = commit(r, { "a.js": 20 });
+	it("files the due issue on a qualifying code commit since the last scan head, with the window, the commit, the hot files and the instruction", () => {
+		const r = repo();
+		const scanned = commit(r, { "a.js": 10 });
+		writeRecord(r.root, [buildScanLine(scanned)]);
+		const head = commit(r, { "a.js": 20 }, IN, "deepen a\n\nbody");
 
 		const { code, stdout } = run(r, []);
 		expect(code).toBe(0);
-		expect(stdout).toContain("Filed https://github.com/o/r/issues/999");
-		const [create] = readCreates(r);
-		expect(readCreates(r)).toHaveLength(1);
+		expect(stdout).toContain(
+			`${head} is a non-test code commit since ${scanned} (newest scan line), and no architecture item is open. Filed https://github.com/o/r/issues/999`,
+		);
+		const creates = readCreates(r);
+		expect(creates).toHaveLength(1);
+		const [create] = creates;
 		expect(create).toContain(`--title ${TITLE}`);
 		expect(create).toContain("--label takes:implement");
+		expect(create).toContain("silently overwrites it");
 		expect(create).toContain(
-			`Window: since 2026-09-21T00:00Z (default start) to ${head}.`,
+			`Window: since ${scanned} (newest scan line) to ${head}.`,
 		);
-		expect(create).toContain("| 2 | +30 | `a.js` |");
 		expect(create).toContain(
-			"**Growth: 30 lines** net over these files, against a threshold of 30 (override: archScan.threshold in",
+			`Qualifying commit: ${head} (2026-10-01T12:00:00.000Z) deepen a`,
 		);
-		expect(create).toContain("run the `architecture-scan` skill");
-		expect(create).toContain("`scan <this issue>`");
+		expect(create).toContain("| 1 | +20 | `a.js` |");
+		expect(create).toContain(
+			"run the `architecture-scan` skill with this issue's number: `scan <this issue>`. It files one `Architecture scan build:` ticket at most",
+		);
+		expect(create).not.toMatch(/[Gg]rowth|[Tt]hreshold/);
 	});
 
-	it("files nothing under the threshold", () => {
-		const r = repo({ archScan: { threshold: 31 } });
-		commit(r, { "a.js": 30 });
+	it.each([
+		["test files", { "a.test.ts": 4, "tests/helper.js": 2 }, {}],
+		["non-code files", { "notes.md": 4, "data.json": 1 }, {}],
+		["archScan.exclude paths", { "data/x.js": 4 }, { exclude: ["data/**"] }],
+	])("files nothing when only %s changed", (_, add, archScan) => {
+		const r = repo({ archScan });
+		const scanned = commit(r, { "a.js": 1 });
+		writeRecord(r.root, [buildScanLine(scanned)]);
+		commit(r, add);
 
 		const { code, stdout } = run(r, []);
 		expect(code).toBe(0);
-		expect(stdout).toContain("under the threshold, nothing filed");
+		expect(stdout).toContain(
+			`no non-test code commit since ${scanned} (newest scan line): nothing filed.`,
+		);
 		expect(readCreates(r)).toEqual([]);
 	});
 
-	it("refreshes the open due issue's body and files nothing new", () => {
-		const r = repo({ archScan: { threshold: 1 } });
+	it("files nothing when the only commits since the last run name the newest build ticket's number, and files on one that does not", () => {
+		const r = repo();
+		const scanned = commit(r, { "a.js": 1 });
+		writeRecord(r.root, [buildScanLine(scanned)]);
+		tracker(r, [
+			{ number: 41, title: BUILD, closedAt: "2026-09-01T00:00:00Z" },
+			{ number: 4, title: BUILD, closedAt: "2026-08-01T00:00:00Z" },
+		]);
+		commit(r, { "a.js": 3 }, IN, "Deepen the thing (#41)");
+
+		expect(run(r, []).stdout).toContain("nothing filed.");
+		expect(readCreates(r)).toEqual([]);
+
+		const other = commit(r, { "b.js": 1 }, IN, "Fix #410 and #4");
+		const again = run(r, [], "2026-10-13T06:00:00Z");
+		expect(again.stdout).toContain(`${other} is a non-test code commit`);
+		expect(readCreates(r)).toHaveLength(1);
+	});
+
+	it("files nothing while a build ticket is open, even with qualifying commits", () => {
+		const r = repo();
 		commit(r, { "a.js": 5 });
-		const row = { number: 5, title: TITLE, labels: [], closedAt: null };
-		fs.writeFileSync(r.issues.open, JSON.stringify([row]));
+		tracker(r, [{ number: 40, title: BUILD }]);
 
 		const { code, stdout } = run(r, []);
 		expect(code).toBe(0);
-		expect(stdout).toContain("Refreshed #5.");
+		expect(stdout).toContain(
+			`#40 is an open build ticket, "${BUILD}": nothing filed.`,
+		);
+		expect(writes(r)).toEqual([]);
+	});
+
+	it("refreshes the open due issue's body and files nothing new", () => {
+		const r = repo();
+		commit(r, { "a.js": 5 });
+		tracker(r, [{ number: 5, title: TITLE }]);
+
+		const { code, stdout } = run(r, []);
+		expect(code).toBe(0);
+		expect(stdout).toContain("and the due issue #5 is open. Refreshed #5.");
 		expect(readCreates(r)).toEqual([]);
 		expect(read(r.bodyLog)).toMatch(/^replace 5 --file /);
 	});
 
-	it("files nothing while the newest scan line has no close line for its map, and files once it has", () => {
-		const r = repo({ archScan: { threshold: 1 } });
-		const head = commit(r, { "a.js": 5 });
-		commit(r, { "a.js": 5 });
-		writeRecord(r.root, [buildScanLine(head)]);
+	it("after the newest build ticket closed, counts only commits after its close time", () => {
+		const r = repo();
+		const scanned = commit(r, { "a.js": 1 }, "2026-10-01T00:00:00Z");
+		writeRecord(r.root, [buildScanLine(scanned)]);
+		commit(r, { "b.js": 2 }, "2026-10-02T00:00:00Z");
+		tracker(r, [
+			{ number: 42, title: BUILD, closedAt: "2026-10-03T00:00:00Z" },
+		]);
 
-		const held = run(r, []);
-		expect(held.code).toBe(0);
-		expect(held.stdout).toContain("The scan filed as o/r#7 is in flight");
-		expect(ghCalls(r)).toBe("");
+		const before = run(r, []);
+		expect(before.stdout).toContain(
+			`no non-test code commit since ${scanned} (newest scan line), and after #42 closed at 2026-10-03T00:00:00Z: nothing filed.`,
+		);
 
-		writeRecord(r.root, [buildScanLine(head), closeLine]);
+		const after = commit(r, { "b.js": 1 }, "2026-10-04T00:00:00Z");
 		expect(run(r, [], "2026-10-13T06:00:00Z").stdout).toContain(
-			"Filed https://github.com/o/r/issues/999",
+			`${after} is a non-test code commit`,
 		);
+		expect(readCreates(r)).toHaveLength(1);
 	});
 
-	it("counts from the close of a due issue no scan followed, so growth it already saw cannot refile it", () => {
-		const r = repo({ archScan: { threshold: 6 } });
-		commit(r, { "a.js": 50 });
-		commit(r, { "a.js": 5 }, "2026-10-08T00:00:00Z");
-		closedDue(r, "2026-10-02T09:00:00Z", "2026-10-05T00:00:00Z");
+	it.each([
+		[
+			"the seed line's since",
+			[{ date: "d", mode: "seed", since: "2026-09-25T00:00Z" }],
+			"2026-09-25T00:00Z (seed line)",
+		],
+		["the default start", undefined, "2026-09-21T00:00Z (default start)"],
+	])(
+		"with no scan line, starts at %s and fires on the first qualifying commit",
+		(_, record, since) => {
+			const r = repo({ record });
+			commit(r, { "a.js": 5 }, "2026-09-20T00:00:00Z");
+			commit(r, { "notes.md": 1 }, "2026-09-26T00:00:00Z");
 
-		const under = run(r, []);
-		expect(under.stdout).toContain(
-			"since 2026-10-05T00:00:00Z (the close of #100, which no scan followed): under the threshold",
-		);
-		expect(readCreates(r)).toEqual([]);
+			expect(run(r, []).stdout).toContain(
+				`no non-test code commit since ${since}`,
+			);
+			expect(readCreates(r)).toEqual([]);
 
-		commit(r, { "a.js": 1 }, "2026-10-09T00:00:00Z");
-		const over = run(r, [], "2026-10-13T06:00:00Z");
-		expect(over.stdout).toContain("Filed https://github.com/o/r/issues/999");
-		expect(readCreates(r)[0]).toContain("| 2 | +6 | `a.js` |");
-	});
-
-	it("keeps counting from that close while the issue refiled from it is open", () => {
-		const r = repo({ archScan: { threshold: 6 } });
-		commit(r, { "a.js": 50 });
-		commit(r, { "a.js": 6 }, "2026-10-08T00:00:00Z");
-		closedDue(r, "2026-10-02T09:00:00Z", "2026-10-05T00:00:00Z");
-		const refiled = { number: 101, title: TITLE, labels: [], closedAt: null };
-		fs.writeFileSync(r.issues.open, JSON.stringify([refiled]));
-
-		const { stdout } = run(r, []);
-		expect(stdout).toContain(
-			"since 2026-10-05T00:00:00Z (the close of #100, which no scan followed). Refreshed #101.",
-		);
-		expect(read(r.bodyLog)).toMatch(/^replace 101 --file /);
-	});
-
-	it("counts from the scan's head, not the close, where a scan line follows the due issue's creation", () => {
-		const r = repo({ archScan: { threshold: 1 } });
-		const head = commit(r, { "a.js": 50 });
-		commit(r, { "a.js": 2 }, "2026-10-04T00:00:00Z");
-		writeRecord(r.root, [buildScanLine(head, "2026-10-02"), closeLine]);
-		closedDue(r, "2026-10-02T09:00:00Z", "2026-10-06T00:00:00Z");
-
-		const { stdout } = run(r, []);
-		expect(stdout).toContain(`since ${head} (newest scan line)`);
-		expect(readCreates(r)[0]).toContain("| 1 | +2 | `a.js` |");
-	});
+			const first = commit(r, { "a.js": 1 }, "2026-09-27T00:00:00Z");
+			expect(run(r, [], "2026-10-13T06:00:00Z").stdout).toContain(
+				`${first} is a non-test code commit since ${since}`,
+			);
+			expect(readCreates(r)).toHaveLength(1);
+		},
+	);
 
 	it("reads at most once a day", () => {
-		const r = repo({ archScan: { threshold: 1 } });
+		const r = repo();
 		commit(r, { "a.js": 5 });
 
 		run(r, []);
@@ -791,7 +789,7 @@ describe("the daily filing run", () => {
 	});
 
 	it("keeps its stamp in the git common directory, which a worktree shares", () => {
-		const r = repo({ archScan: { threshold: 1 } });
+		const r = repo();
 		commit(r, { "a.js": 5 });
 		const tree = path.join(r.base, "tree");
 		git(r.root, ["worktree", "add", "-q", "--detach", tree]);
@@ -802,7 +800,7 @@ describe("the daily filing run", () => {
 	});
 
 	it("reads nothing while another run holds a live lock", async () => {
-		const r = repo({ archScan: { threshold: 1 } });
+		const r = repo();
 		commit(r, { "a.js": 5 });
 		await plantLiveLock(
 			path.join(r.root, ".git", LOCK),
@@ -824,10 +822,10 @@ describe("the daily filing run", () => {
 					JSON.stringify({
 						contract: 1,
 						founder: "F",
-						archScan: { threshold: "9" },
+						archScan: { exclude: [""] },
 					}),
 				),
-			'"archScan.threshold" is not a positive integer',
+			'"archScan.exclude" is not an array of non-empty strings',
 		],
 		[
 			"a run log line that is not JSON",
@@ -852,9 +850,9 @@ describe("the daily filing run", () => {
 			"not a git repository",
 		],
 	])(
-		"fails open on %s: one line in the error log, exit 0",
+		"fails open on %s, filing nothing: one line in the error log, exit 0",
 		(_, breakIt, why) => {
-			const r = repo({ archScan: { threshold: 1 } });
+			const r = repo();
 			commit(r, { "a.js": 5 });
 			breakIt(r);
 

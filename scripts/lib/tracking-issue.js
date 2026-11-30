@@ -7,13 +7,15 @@ const { GH_TIMEOUT_MS, gh, ghIssueListAll } = require("./gh");
 const issueBodyScript = () =>
 	process.env.WFC_ISSUE_BODY || path.join(__dirname, "..", "issue-body.js");
 
+/** @typedef {{ number: number, title: string, labels: string[], closedAt: string | null, createdAt: string }} TrackingRow */
+
 /**
- * @param {{ title: string, label?: string, repo?: string }} spec
+ * @param {{ label?: string, repo?: string }} spec
  * @param {"open" | "closed" | "all"} state
- * @param {import("node:child_process").ExecFileSyncOptions} [opts]
- * @returns {{ number: number, title: string, labels: string[], closedAt: string | null, createdAt: string } | null}
+ * @param {import("node:child_process").ExecFileSyncOptions} opts
+ * @returns {TrackingRow[]}
  */
-function findTrackingIssue({ title, label, repo }, state, opts = {}) {
+function readRows({ label, repo }, state, opts) {
 	/** @type {{ number: number, title: string, labels: { name: string }[], closedAt?: string | null, createdAt: string }[]} */
 	const rows = ghIssueListAll(
 		"issues",
@@ -27,16 +29,34 @@ function findTrackingIssue({ title, label, repo }, state, opts = {}) {
 		],
 		opts,
 	);
-	const found = rows.find((r) => r.title === title);
-	if (!found) return null;
-	return {
-		number: found.number,
-		title: found.title,
-		labels: (found.labels || []).map((l) => l.name),
-		closedAt: found.closedAt || null,
-		createdAt: found.createdAt,
-	};
+	return rows.map((r) => ({
+		number: r.number,
+		title: r.title,
+		labels: (r.labels || []).map((l) => l.name),
+		closedAt: r.closedAt || null,
+		createdAt: r.createdAt,
+	}));
 }
+
+/**
+ * @param {{ title: string, label?: string, repo?: string }} spec
+ * @param {"open" | "closed" | "all"} state
+ * @param {import("node:child_process").ExecFileSyncOptions} [opts]
+ * @returns {TrackingRow | null}
+ */
+const findTrackingIssue = (spec, state, opts = {}) =>
+	readRows(spec, state, opts).find((r) => r.title === spec.title) ?? null;
+
+/**
+ * @param {{ titlePrefix: string, label?: string, repo?: string }} spec
+ * @param {"open" | "closed" | "all"} state
+ * @param {import("node:child_process").ExecFileSyncOptions} [opts]
+ * @returns {TrackingRow[]}
+ */
+const findTrackingIssuesByPrefix = (spec, state, opts = {}) =>
+	readRows(spec, state, opts).filter((r) =>
+		r.title.startsWith(spec.titlePrefix),
+	);
 
 /**
  * @param {{ title: string, label?: string, repo?: string }} spec
@@ -156,6 +176,7 @@ function fileOrRefresh({ title, label, labels, takes, body, repo }) {
 module.exports = {
 	createIssue,
 	findTrackingIssue,
+	findTrackingIssuesByPrefix,
 	openTrackingIssue,
 	refresh,
 	fileOrRefresh,
