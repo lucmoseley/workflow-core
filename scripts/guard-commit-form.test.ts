@@ -271,8 +271,7 @@ describe("each input channel", () => {
 	});
 
 	it("selects the path-gated rules against the directory env -C names (#6083)", () => {
-		fs.mkdirSync(path.join(shared, "docs"), { recursive: true });
-		fs.writeFileSync(path.join(shared, "docs", "doc-map.md"), "map\n");
+		newFile("docs/doc-map.md", "map\n");
 		git(shared, "add", "docs/doc-map.md");
 		git(shared, "commit", "-qm", "fixture");
 		fs.appendFileSync(path.join(shared, "docs", "doc-map.md"), "more\n");
