@@ -12,7 +12,12 @@ const {
 	walkVerdict,
 } = require("./guard-verdict.js");
 const { parseCommand, walkCommands } = require("./shell-parse.js");
-const { gluedCommand, literal, possibleGhCalls } = require("./shell-words.js");
+const {
+	gluedCommand,
+	literal,
+	possibleGhCalls,
+	WORD_BREAK,
+} = require("./shell-words.js");
 const { requiredGroup } = require("./regex-group.js");
 const { repoSlug } = require("./workflow-core-config.js");
 const { trimEndRun } = require("./trim-run.js");
@@ -217,19 +222,19 @@ function judgeFlagForm(
 	{ args: words, repo: before, presumed },
 ) {
 	const args = words.slice(1);
-	const policy = POLICIES[presumed ?? "plain"];
 	/** @type {Scan} */
 	const scan = {
 		run,
 		cmd,
 		args,
-		policy,
+		policy: POLICIES.plain,
 		named: before !== null,
 		repo: (before && capturedRead(before)) ?? "",
 		hidden: before !== null && !before.known,
 	};
 	const write = writeAt(scan, group, presumed);
 	if (write === null) return;
+	scan.policy = POLICIES[write.presumed ?? "plain"];
 	for (let i = write.from; i < args.length; ) {
 		const step = readArg(scan, i);
 		if (step === 0) break;
@@ -241,7 +246,7 @@ function judgeFlagForm(
 			run.ctx,
 			`could not read the --repo of a gh ${write.sub === null ? group : `${group} ${write.sub}`} — allowed unchecked for an Anthropic repo`,
 		);
-	if (anthropicRepo(scan.repo)) policy.named(run, cmd.segment, scan.repo);
+	if (anthropicRepo(scan.repo)) scan.policy.named(run, cmd.segment, scan.repo);
 }
 
 /**
@@ -294,22 +299,29 @@ function readArg(scan, i) {
 const subcommandRepoStep = (scan, i) => readRepoFlag(scan, i, argAt(scan, i));
 
 /**
- * #6006
+ * #6006, #6032
  * @param {Scan} scan
  * @param {string} group
  * @param {GhCall["presumed"]} presumed
- * @returns {{ sub: string | null, from: number } | null}
+ * @returns {{ sub: string | null, from: number, presumed: GhCall["presumed"] } | null}
  */
 function writeAt(scan, group, presumed) {
 	const at = subcommandAt(scan);
-	const sub = captured(scan.run, scan.args[at] ?? "");
+	const word = scan.args[at] ?? "";
+	const sub = captured(scan.run, word) ?? oneField(scan.cmd.settleWord(word));
 	const key = `${group}:${sub}`;
-	if (presumed === "write")
-		return READS.has(key) || WRITES.has(key) ? null : { sub: null, from: at };
+	if (presumed === "write" || sub === null)
+		return READS.has(key) || WRITES.has(key)
+			? null
+			: { sub: null, from: at, presumed: "write" };
 	if (!sub || READS.has(key)) return null;
 	if (presumed && !WRITES.has(key)) return null;
-	return { sub, from: at + 1 };
+	return { sub, from: at + 1, presumed };
 }
+
+/** @param {string | null} settled */
+const oneField = (settled) =>
+	settled === null || settled.includes(WORD_BREAK) ? null : settled;
 
 /** @param {Scan} scan */
 function subcommandAt(scan) {
@@ -382,7 +394,7 @@ function judgeUnnamed(run, cmd, onRepo = refuseRepo) {
 function logPresumed(run, _segment, repo) {
 	return open(
 		run.ctx,
-		`could not read whether an unsettled word supplies a gh group — allowed unchecked for ${repo}`,
+		`could not read whether an unsettled word supplies a gh group or subcommand — allowed unchecked for ${repo}`,
 	);
 }
 
