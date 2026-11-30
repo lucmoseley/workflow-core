@@ -25,9 +25,26 @@ npm install --ignore-scripts
 
 Commit `package.json` alongside `package-lock.json`.
 
+**A transitive package whose dependent's declared range excludes every patched version is the second exception — `npm update` cannot move it** (lucmoseley/mantahostels#4021, lucmoseley/mantahostels#3845). Add an `overrides` entry to `package.json`, scoped under that dependent so the out-of-range version reaches only the copy the parity check below covers:
+
+```json
+"overrides": { "@stryker-mutator/core": { "minimatch": "^11.0.1" } }
+```
+
+Then re-resolve and install:
+
+```
+npm install --package-lock-only --ignore-scripts
+npm install --ignore-scripts
+```
+
+Before committing, run every call the dependent makes into the overridden package under both the old and the new version and show their results match. Add a `comments` entry, `"overrides.<dependent>"`, naming the ticket the fix lands under, and commit `package.json` alongside `package-lock.json`. File a follow-up to drop the override once the dependent's own release takes the fix, gated on that release (lucmoseley/mantahostels#4026).
+
+**In a session worktree, `node scripts/session-checkout.js attach` replaces the `npm install --ignore-scripts` step** in all three recipes: the worktree links a read-only shared store, so the `guard-npm-install` core refuses `npm install` there, and `attach` builds the store the new lockfile names with `npm ci --ignore-scripts`.
+
 **Close the PR by deleting its head branch — `git push origin --delete dependabot/npm_and_yarn/<branch>`, the name read off `gh pr view <n> --json headRefName`.** `gh pr close`, a PR comment and the REST issues `PATCH` all answer `403 Resource not accessible by personal access token` (mantahostels#3351, mantahostels#3358).
 
-`--ignore-scripts` is not optional: <!-- rule:install-scripts-first:begin -->a package's `preinstall` and `postinstall` run as you before anything reads a byte of it<!-- rule:install-scripts-first:end --> (mantahostels#1767). Nothing enforces it on these recipes — `scripts/guard-dispatch.js` (its `guard-npm-install` core) denies only an install naming a package `package.json` lacks.
+`--ignore-scripts` is not optional: <!-- rule:install-scripts-first:begin -->a package's `preinstall` and `postinstall` run as you before anything reads a byte of it<!-- rule:install-scripts-first:end --> (mantahostels#1767). Nothing enforces it on these recipes in the main checkout — `scripts/guard-dispatch.js` (its `guard-npm-install` core) denies an install there only where it names a package `package.json` lacks.
 
 **`npm install` can report `up to date` and leave the old version on disk** while `npm ls` reads the new one out of the lockfile. Check the installed copy directly — `grep -m1 '"version"' node_modules/<pkg>/package.json` — and where it disagrees, `rm -rf node_modules/<pkg>` and install again (mantahostels#3351).
 
