@@ -18,7 +18,7 @@ const { refKey } = require("./issue-ref.js");
 const { isTagRef, sameRelease } = require("./plugin-state.js");
 const { DAY_MS } = require("./retained-jsonl.js");
 const { buildStandaloneLine } = require("./standalone-line.js");
-const { WITA_OFFSET_MS } = require("./wita.js");
+const { witaDayStart } = require("./wita.js");
 
 const FLOOR_DAYS = AGE_UNIT_DAYS;
 // guess, #5857
@@ -146,7 +146,8 @@ const CLASS_ORDER = /** @type {Cls[]} */ (Object.keys(CLASS_NAMES));
  * @property {Record<string, TicketRecord>} [causes]
  * @property {Record<string, string[]>} [causesDisposed]
  * @property {Record<string, GateSeen>} gates
- * @property {Record<string, string>} [takeable]
+ * @property {Record<string, TakeableSince>} [takeable]
+ * @typedef {Record<string, string>} TakeableSince
  * @typedef {{number: number|null, keys: string[]}} TicketRecord
  * @typedef {{number: number, state: "open"|"closed"}} TicketState
  * @typedef {object} Snapshot
@@ -182,7 +183,7 @@ const CLASS_ORDER = /** @type {Cls[]} */ (Object.keys(CLASS_NAMES));
  * @property {Record<string, TicketRecord>} causes
  * @property {Record<string, string[]>} causesDisposed
  * @property {Record<string, GateSeen>} gates
- * @property {Record<string, string>} takeable
+ * @property {Record<string, TakeableSince>} takeable
  */
 
 /** @param {string} from @param {number} now */
@@ -249,7 +250,7 @@ const partyOf = (body) =>
  * @property {number} now
  * @property {Set<string>|null} live
  * @property {Record<string, GateSeen>} gates
- * @property {Record<string, string>} takeableSince
+ * @property {Record<string, TakeableSince>} takeableSince
  * @property {Line[]} lines
  * @property {OwedLine[]} owed
  * @property {Act[]} acts
@@ -339,11 +340,12 @@ function planStaleRun(snap) {
 	/** @type {{rc: RepoCtx, listed: SnapIssue[]}[]} */
 	const planned = [];
 	for (const r of snap.repos) {
-		if (r.fault !== null || !r.tracker)
+		if (r.fault !== null || !r.tracker) {
 			ctx.repoLines.push(
 				`${r.tracker ?? r.root}: 0 takeable, oldest 0 d, unserved because config or tracker fault: ${r.fault ?? "no tracker resolves"}`,
 			);
-		else planned.push(planRepo(ctx, r, r.tracker));
+			if (r.tracker) carryTakeable(ctx, r.tracker);
+		} else planned.push(planRepo(ctx, r, r.tracker));
 	}
 	planAllStuckBlockers(planned);
 	for (const { rc } of planned) flushLines(rc);
@@ -453,31 +455,38 @@ function gateSince(rc, g) {
 	return { since, changed };
 }
 
-/** #6117 @param {RepoCtx} rc */
+/** @param {Ctx} ctx @param {string} repo */
+function carryTakeable(ctx, repo) {
+	const prev = ctx.snap.previous?.takeable?.[repo];
+	if (prev) ctx.takeableSince[repo] = prev;
+}
+
+/** @param {RepoCtx} rc */
 function recordTakeable(rc) {
 	const { ctx, repo, takeable } = rc;
-	const prev = ctx.snap.previous?.takeable;
-	const own = (/** @type {string} */ k) => k.startsWith(`${repo}#`);
 	if (takeable === null) {
-		for (const [k, since] of Object.entries(prev ?? {}))
-			if (own(k)) ctx.takeableSince[k] = since;
+		carryTakeable(ctx, repo);
 		return;
 	}
+	const prev = ctx.snap.previous?.takeable?.[repo];
+	/** @type {TakeableSince} */
+	const since = {};
 	for (const n of takeable) {
-		const key = `${repo}#${n}`;
 		const iss = rc.byNumber.get(n);
-		const kept = prev?.[key];
-		if (kept) ctx.takeableSince[key] = kept;
-		else if (prev) ctx.takeableSince[key] = ctx.snap.now;
-		else if (iss) ctx.takeableSince[key] = releasedAt(iss, ctx.now);
+		const kept = prev?.[n];
+		if (kept) since[n] = kept;
+		// #6117
+		else if (prev) since[n] = ctx.snap.now;
+		else if (iss) since[n] = releasedAt(iss, ctx.now);
 	}
+	ctx.takeableSince[repo] = since;
 }
 
 /** @param {SnapIssue} iss @param {number} now */
 function releasedAt(iss, now) {
 	const { gate } = resolveGate(iss.body, now);
 	if (!gate || gate.malformed || gate.active) return iss.createdAt;
-	const lapsed = Date.parse(`${gate.iso}T00:00:00Z`) - WITA_OFFSET_MS;
+	const lapsed = witaDayStart(Date.parse(`${gate.iso}T00:00:00Z`));
 	return lapsed > Date.parse(iss.createdAt)
 		? new Date(lapsed).toISOString()
 		: iss.createdAt;
@@ -886,7 +895,7 @@ function planUnclassified(rc, iss, owedDays) {
 	const n = iss.number;
 	if (rc.found.has(n) || owedDays !== null || !rc.r.served) return;
 	if (!rc.takeable?.has(n)) return;
-	const since = rc.ctx.takeableSince[`${rc.repo}#${n}`] ?? iss.createdAt;
+	const since = rc.ctx.takeableSince[rc.repo]?.[n] ?? iss.createdAt;
 	const age = daysSince(since, rc.ctx.now);
 	if (age <= FLOOR_DAYS) return;
 	const claims = (iss.timeline ?? []).filter(
