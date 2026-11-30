@@ -17,7 +17,7 @@ const {
 	literal,
 	oneField,
 	possibleGhCalls,
-	WORD_BREAK,
+	settledText,
 } = require("./shell-words.js");
 const { requiredGroup } = require("./regex-group.js");
 const { repoSlug } = require("./workflow-core-config.js");
@@ -160,8 +160,7 @@ function judge(run, cmd, segments) {
 				cmd,
 				args.map(
 					(w) =>
-						cmd.settleWord(w)?.replaceAll(WORD_BREAK, " ") ??
-						literal(w, run.parsed.spans).text,
+						settledText(cmd.settleWord(w)) ?? literal(w, run.parsed.spans).text,
 				),
 			);
 		for (const gh of possibleGhCalls(words, run.parsed.spans, cmd.settleWord))
@@ -257,11 +256,11 @@ function judgeFlagForm(
 /**
  * #6006
  * @param {Scan} scan
- * @param {{ sub: string | null, presumed: GhCall["presumed"] }} write
+ * @param {Write} write
  */
 function judgeUnnamedWrite(scan, { sub, presumed }) {
 	const { run, cmd, args, policy } = scan;
-	if (sub !== null || presumed === "gh-write")
+	if (sub !== null || presumed === "after-gh")
 		return judgeUnnamed(run, cmd, policy.unnamed);
 	const lead = argAt(scan, 0);
 	if (anthropicRepo(lead)) return policy.named(run, cmd.segment, lead);
@@ -309,7 +308,7 @@ const subcommandRepoStep = (scan, i) => readRepoFlag(scan, i, argAt(scan, i));
  * @param {Scan} scan
  * @param {string} group
  * @param {GhCall["presumed"]} presumed
- * @returns {{ sub: string | null, from: number, presumed: GhCall["presumed"] } | null}
+ * @returns {Write | null}
  */
 function writeAt(scan, group, presumed) {
 	const at = subcommandAt(scan);
@@ -324,16 +323,18 @@ function writeAt(scan, group, presumed) {
 		return {
 			sub: null,
 			from: at,
-			presumed: presumed === "group" ? "write" : "gh-write",
+			presumed: presumed === "group" ? "write" : "after-gh",
 		};
 	if (!sub || READS.has(key)) return null;
 	if (presumed && !WRITES.has(key)) return null;
 	return { sub, from: at + 1, presumed };
 }
 
+/** @typedef {{ sub: string | null, from: number, presumed: GhCall["presumed"] }} Write */
+
 /** @param {GhCall["presumed"]} presumed */
 const presumesWrite = (presumed) =>
-	presumed === "write" || presumed === "gh-write";
+	presumed === "write" || presumed === "after-gh";
 
 /** @param {Scan} scan */
 function subcommandAt(scan) {
@@ -417,7 +418,7 @@ const POLICIES = {
 	plain: { named: refuseRepo, unnamed: refuseRepo },
 	group: { named: refuseRepo, unnamed: logPresumed },
 	write: PRESUMED_WRITE,
-	"gh-write": PRESUMED_WRITE,
+	"after-gh": PRESUMED_WRITE,
 };
 
 /**
