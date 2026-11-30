@@ -688,6 +688,25 @@ describe("an adopter's rendered tracker payload (#1956)", () => {
 	});
 });
 
+describe("the core's union, measured outside the core (#6004)", () => {
+	it("reads the same bytes as inside it", () => {
+		vi.stubEnv("WFC_RULES_DIR", CORE_RULES);
+		pool(CAP - 1000);
+		writeTextModule(
+			dir,
+			fs.readFileSync(
+				path.resolve(__dirname, "lib/tracker-inject-text.js"),
+				"utf8",
+			),
+		);
+		const headroomFrom = (cwd: string) =>
+			JSON.parse(
+				runInProcess(SCRIPT, ["--root", dir, "--json"], { cwd }).stdout,
+			).injection.headroom;
+		expect(headroomFrom(dir)).toBe(headroomFrom(path.resolve(__dirname, "..")));
+	});
+});
+
 describe("the injected tracker docs", () => {
 	it("is OK with headroom while the injection is inside its own cap", () => {
 		pool(CAP - 1000);

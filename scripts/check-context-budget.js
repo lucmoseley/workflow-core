@@ -2,7 +2,9 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { worktreeRoot } = require("./lib/host-root.js");
-const { coreFormArbiterCommand } = require("./lib/build-arbiter-command.js");
+const {
+	buildCoreFormArbiterCommand,
+} = require("./lib/build-arbiter-command.js");
 const { runCheck, errMessage } = require("./lib/check");
 const { SELF_PLUGIN_COST } = require("./lib/core-context-cost.js");
 const {
@@ -489,7 +491,9 @@ function injectorParts(t, fragment) {
 			),
 		),
 		longest(
-			commands.map((c) => t.header(c, coreFormArbiterCommand`claim-issue <n>`)),
+			commands.map((c) =>
+				t.header(c, buildCoreFormArbiterCommand`claim-issue <n>`),
+			),
 		),
 		t.WAYFINDER_CLAUSES,
 		longest(Object.keys(t.INDEX).map((c) => t.trackerIndex(c))),

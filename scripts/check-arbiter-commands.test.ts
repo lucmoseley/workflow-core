@@ -74,12 +74,20 @@ describe("check-arbiter-commands", () => {
 		],
 		["a corePath of the arbiter", 'corePath("scripts/session-arbiter.js");\n'],
 		[
+			"a coreScriptPath of the arbiter",
+			'coreScriptPath("session-arbiter.js");\n',
+		],
+		[
 			"a word the tag would quote twice",
 			`const m = buildArbiterCommand\`release ${DOLLAR}{shellQuote(rel)}\`;\n`,
 		],
 		[
 			"a word the env-taking tag would quote twice",
 			`const m = buildArbiterCommandIn(env)\`release ${DOLLAR}{shellQuote(rel)}\`;\n`,
+		],
+		[
+			"a word the core-form tag would quote twice",
+			`const m = buildCoreFormArbiterCommand\`release ${DOLLAR}{shellQuote(rel)}\`;\n`,
 		],
 		[
 			"a literal path with a placeholder",
