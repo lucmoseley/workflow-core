@@ -223,7 +223,7 @@ describe("a command word holding an expansion the reader cannot settle, read as 
 
 describe("an unsettled command word that splits into gh and its group (#6006)", () => {
 	const Presumed =
-		"could not read whether an unsettled command word supplies a gh group — allowed unchecked for anthropics/claude-code";
+		"could not read whether an unsettled word supplies a gh group or subcommand — allowed unchecked for anthropics/claude-code";
 
 	it.each([
 		"$(echo gh issue) -R anthropics/claude-code create",
@@ -285,6 +285,48 @@ describe("an unsettled command word that splits into gh and its group (#6006)", 
 		).toBeNull();
 		expect(
 			emission('x="foo bar"; $x issue create -R anthropics/claude-code'),
+		).toBeNull();
+		expect(fs.existsSync(failOpenLogPath(config, dir))).toBe(false);
+	});
+});
+
+describe("an unsettled or splitting word after a literal gh (#6032)", () => {
+	it.each([
+		'x="issue create"; gh $x -R anthropics/claude-code',
+		"gh {issue,create} -R anthropics/claude-code",
+		"gh $(echo issue) -R anthropics/claude-code create",
+		'eval "$(echo gh issue) create -R anthropics/claude-code"',
+		'eval "gh issue create -R anthropics/claude-code"',
+		"x=create; gh issue $x -R anthropics/claude-code",
+		'c="gh issue create -R anthropics/claude-code"; eval "$c"',
+	])("refuses %s", (command) => {
+		expect(emission(command).permissionDecision).toBe("deny");
+	});
+
+	it.each([
+		"gh $(echo issue create) -R anthropics/claude-code",
+		"gh issue $(echo create) -R anthropics/claude-code",
+		"GH_REPO=anthropics/claude-code gh $(echo issue create)",
+		"export GH_REPO=anthropics/claude-code; gh issue $(echo create)",
+	])(
+		"logs %s, whose output may hold the write, as allowed unchecked",
+		(command) => {
+			expect(emission(command)).toBeNull();
+			expect(readFailOpenRecords(config, dir).map((r) => r[2])).toEqual([
+				"could not read whether an unsettled word supplies a gh group or subcommand — allowed unchecked for anthropics/claude-code",
+			]);
+		},
+	);
+
+	it("still passes a read, a presumed read and another repo", () => {
+		expect(emission("gh issue view 5 -R anthropics/claude-code")).toBeNull();
+		expect(
+			emission("gh $(echo issue) view 5 -R anthropics/claude-code"),
+		).toBeNull();
+		expect(emission("gh $(echo issue) -R o/r create")).toBeNull();
+		expect(emission("gh issue $(echo create) -R o/r")).toBeNull();
+		expect(
+			emission('eval "gh issue view 5 -R anthropics/claude-code"'),
 		).toBeNull();
 		expect(fs.existsSync(failOpenLogPath(config, dir))).toBe(false);
 	});

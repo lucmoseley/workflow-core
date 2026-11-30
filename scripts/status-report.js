@@ -77,6 +77,8 @@ const CHECKS = [
 	["tsc-charge", "check-tsc-charge.js"],
 ];
 
+const CORE_ROW_NAMES = new Set(CHECKS.map(([name]) => name));
+
 const WRITERS = new Set(["band-drift", "history-trim", "orphaned-edits"]);
 
 /** @typedef {import("./lib/status-render.js").Result} Result */
@@ -101,20 +103,13 @@ function buildRows(root) {
 	}));
 	let loaded;
 	try {
-		loaded = loadStatusChecks({ root });
+		loaded = loadStatusChecks({ root, reserved: CORE_ROW_NAMES });
 	} catch (err) {
 		fail(`${caught(err).message} — no adopter rows run`);
 		return rows;
 	}
-	const core = new Set(CHECKS.map(([name]) => name));
-	for (const entry of loaded.statusChecks) {
-		if (core.has(entry[0]))
-			writeFd(
-				2,
-				`WARN ${loaded.file}: "statusChecks" row ${JSON.stringify(entry[0])} is a core row's name — entry dropped\n`,
-			);
-		else rows.push({ entry, dir: root, takesWrite: false });
-	}
+	for (const entry of loaded.statusChecks)
+		rows.push({ entry, dir: root, takesWrite: false });
 	return rows;
 }
 
@@ -190,7 +185,7 @@ async function main() {
 	writeFd(1, render(results));
 }
 
-module.exports = { main };
+module.exports = { CORE_ROW_NAMES, main };
 if (require.main === module)
 	main().catch((err) => {
 		fail(err.message);

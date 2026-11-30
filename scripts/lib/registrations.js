@@ -277,10 +277,16 @@ function stripCommentLines(text) {
 }
 
 /**
- * @param {{checkers: string[], callers: Record<string, string>, elsewhere: Record<string, string>, exists: (rel: string) => boolean}} at
+ * @param {{checkers: string[], callers: Record<string, string>, runByStatusRow: Set<string>, elsewhere: Record<string, string>, exists: (rel: string) => boolean}} at
  * @returns {Fault[]}
  */
-function checkerFaults({ checkers, callers, elsewhere, exists }) {
+function checkerFaults({
+	checkers,
+	callers,
+	runByStatusRow,
+	elsewhere,
+	exists,
+}) {
 	/** @type {Fault[]} */
 	const out = [];
 	const stripped = Object.entries(callers).map(
@@ -288,13 +294,19 @@ function checkerFaults({ checkers, callers, elsewhere, exists }) {
 	);
 	for (const file of checkers) {
 		const rel = `scripts/${file}`;
-		const called = stripped.some(
-			([label, text]) => label !== rel && text.includes(file),
-		);
+		const rowed = runByStatusRow.has(file);
+		const called =
+			rowed ||
+			stripped.some(([label, text]) => label !== rel && text.includes(file));
+		if (rowed && Object.hasOwn(elsewhere, file))
+			out.push({
+				key: `redundant ${file}`,
+				message: `${file} is run by a \`statusChecks\` row in .claude/workflow-core.json, so its \`calledElsewhere\` entry is redundant — remove the entry`,
+			});
 		if (!called && !Object.hasOwn(elsewhere, file))
 			out.push({
 				key: `uncalled ${rel}`,
-				message: `${rel} is run by no husky hook, workflow, .claude/settings.json hook or other script — wire it, or give it a \`calledElsewhere\` entry with its reason`,
+				message: `${rel} is run by no husky hook, workflow, .claude/settings.json hook, other script or \`statusChecks\` row in .claude/workflow-core.json — wire it, or give it a \`calledElsewhere\` entry with its reason`,
 			});
 		out.push(...untestedFaults(file, exists));
 	}
