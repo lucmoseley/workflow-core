@@ -321,20 +321,44 @@ function optionOf(given, eq) {
  * @returns {{options: string[], operands: {value: string, from: W}[]}}
  */
 function parseNpmArgv(argv) {
-	const canon = canonFrom(argv);
-	const cut = canon.findIndex(({ value }) => value === "--");
-	const before = cut < 0 ? canon : canon.slice(0, cut);
+	const split = splitAtCut(canonFrom(argv));
 	return {
-		options: before.filter(isOption).map(({ value }) => value),
-		operands: [
-			...before.filter((c) => !isOption(c)),
-			...(cut < 0 ? [] : canon.slice(cut + 1)),
-		],
+		options: split.before.filter(isOption).map(({ value }) => value),
+		operands: operandsOf(split),
 	};
 }
 
+/**
+ * @template {{value: string}} C
+ * @param {C[]} canon
+ * @returns {{ before: C[], after: C[] }}
+ */
+function splitAtCut(canon) {
+	const cut = canon.findIndex(({ value }) => value === "--");
+	return cut < 0
+		? { before: canon, after: [] }
+		: { before: canon.slice(0, cut), after: canon.slice(cut + 1) };
+}
+
+/**
+ * @template {{value: string}} C
+ * @param {{ before: C[], after: C[] }} split
+ * @returns {C[]}
+ */
+const operandsOf = ({ before, after }) => [
+	...before.filter((c) => !isOption(c)),
+	...after,
+];
+
 /** @param {{value: string}} canon */
 const isOption = ({ value }) => value.startsWith("-");
+
+/**
+ * @param {string[]} canon
+ * @returns {{ value: string, at: number } | undefined}
+ */
+const verbOf = (canon) =>
+	operandsOf(splitAtCut(canon.map((value, at) => ({ value, at }))))[0];
 
 /**
  * @param {string} word
@@ -424,6 +448,12 @@ const TREE_COMMANDS = new Map(
 	}).flatMap(([command, list]) => words(list).map((w) => [w, command])),
 );
 
+// https://github.com/npm/cli/blob/v11.16.0/lib/utils/cmd-list.js
+/**
+ * @param {string} word
+ */
+const isNpmExec = (word) => ["exe", "exec", "x"].includes(word);
+
 /**
  * @param {string} word
  */
@@ -433,6 +463,7 @@ const treeCommandOf = (word) =>
 module.exports = {
 	boolExact,
 	isElsewhere,
+	isNpmExec,
 	isNpmRun,
 	npmCanon,
 	parseNpmArgv,
@@ -441,4 +472,5 @@ module.exports = {
 	scriptOfNpmLine,
 	shorthandExact,
 	treeCommandOf,
+	verbOf,
 };
