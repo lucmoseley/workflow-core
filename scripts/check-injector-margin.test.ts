@@ -67,6 +67,15 @@ describe("check-injector-margin.js", () => {
 		expect(output).toContain("/beta          9000 chars,  1000 left");
 	});
 
+	it("measures a payload with its citations qualified, as the plugin ships it — #6052 (the core measured the union short of an adopter's), paired with 'passes and reports the margin when every payload fits'", () => {
+		seed(moduleOf(["alpha"], `${"x".repeat(9000)} (#530)`));
+
+		const { output } = run();
+		expect(output).toContain(
+			`/alpha         ${9000 + " (workflow-core#530)".length} chars`,
+		);
+	});
+
 	it("fails on a payload at the threshold, which is already persisted, marking it OVER and saying to replace a paste with a pointer", () => {
 		seed(fakeModule(["alpha"], 10_000));
 

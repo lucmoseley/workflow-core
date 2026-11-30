@@ -709,7 +709,7 @@ describe("the core's union, measured outside the core (#6004)", () => {
 });
 
 describe("the core's union, priced as it ships (#6052)", () => {
-	it("reads the same bytes from the core's source as from the citation-qualified copy an adopter installs", () => {
+	it("reads the same bytes from the core's source as from the citation-qualified copy an adopter installs, paired with 'is OK with headroom while the injection is inside its own cap'", () => {
 		vi.stubEnv("WFC_RULES_DIR", CORE_RULES);
 		pool(CAP - 1000);
 		const rel = "scripts/lib/tracker-inject-text.js";
