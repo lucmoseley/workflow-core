@@ -45,7 +45,7 @@ const buildCleanCoreEnv = () => {
 	write("docs/code-standards-base.md", BASE);
 	write("scripts/lib/write-fd.js", "");
 	write("scripts/check-out.js", CLEAN_CHECK);
-	fs.mkdirSync(path.join(dir, "gh"));
+	fs.mkdirSync(path.join(dir, "gh"), { recursive: true });
 	const gh = stubGhRoutes(path.join(dir, "gh"), {
 		"issue list*": buildPrintedAnswer(
 			JSON.stringify([
@@ -154,5 +154,138 @@ describe("a bare run writes nothing; --write reaches the writers (#4449)", () =>
 		const r = await runTrim(["--write"]);
 		expect(r.status).toBe(0);
 		expect(r.recorded).toBe(true);
+	});
+});
+
+const ARGV_CHECK = `process.stdout.write("local argv " + JSON.stringify(process.argv.slice(2)));\n`;
+
+describe("an adopter's own statusChecks rows (#6012)", () => {
+	const buildAdopter = (config?: object) => {
+		const adopter = path.join(dir, "adopter");
+		fs.mkdirSync(path.join(adopter, "scripts", "lib"), { recursive: true });
+		fs.mkdirSync(path.join(adopter, ".claude"), { recursive: true });
+		fs.writeFileSync(
+			path.join(adopter, "scripts", "check-local.js"),
+			ARGV_CHECK,
+		);
+		if (config)
+			fs.writeFileSync(
+				path.join(adopter, ".claude", "workflow-core.json"),
+				JSON.stringify(config),
+			);
+		return adopter;
+	};
+
+	const runIn = (adopter: string, args: string[]) =>
+		runInProcessAsync(SCRIPT, args, {
+			cwd: adopter,
+			env: { ...buildCleanCoreEnv(), CLAUDE_PROJECT_DIR: adopter },
+		});
+
+	it("renders an adopter row in the core's table under npm run status", () => {
+		const env = buildCleanCoreEnv();
+		const adopter = buildAdopter({
+			statusChecks: [["primitives-local", "scripts/check-local.js"]],
+		});
+		fs.writeFileSync(
+			path.join(adopter, "package.json"),
+			withStatusScript("{}\n").body as string,
+		);
+		fs.copyFileSync(
+			path.join(__dirname, "lib", "resolve-core.js"),
+			path.join(adopter, "scripts", "lib", "resolve-core.js"),
+		);
+
+		const r = spawnSync(
+			"npm",
+			["run", "status", "--", "--only", "primitives"],
+			{
+				cwd: adopter,
+				encoding: "utf8",
+				env: {
+					...env,
+					CLAUDE_PROJECT_DIR: adopter,
+					WORKFLOW_CORE_DIR: path.resolve(__dirname, ".."),
+				},
+			},
+		);
+
+		expect(r.stderr).toBe("");
+		expect(r.status).toBe(0);
+		expect(r.stdout).toContain(COUNT_LINE);
+		expect(r.stdout).toContain("▸ primitives-local\nlocal argv []");
+		expect(r.stdout).toContain("2 checker(s) run");
+	});
+
+	it("runs an adopter row alone when --only names only it", async () => {
+		const adopter = buildAdopter({
+			statusChecks: [["local-lint", "scripts/check-local.js", "--deep"]],
+		});
+
+		const r = await runIn(adopter, ["--only", "local-lint"]);
+
+		expect(r.stderr).toBe("");
+		expect(r.status).toBe(0);
+		expect(r.stdout).toContain('▸ local-lint\nlocal argv ["--deep"]');
+		expect(r.stdout).toContain("1 checker(s) run");
+	});
+
+	it("still refuses an --only that matches neither list", async () => {
+		const adopter = buildAdopter({
+			statusChecks: [["local-lint", "scripts/check-local.js"]],
+		});
+
+		const r = await runIn(adopter, ["--only", "no-such-row"]);
+
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain(
+			"status-report: no checker matches --only no-such-row",
+		);
+	});
+
+	it("prints the same report with no statusChecks key as with no config", async () => {
+		const bare = await runIn(buildAdopter(), ["--only", "primitives"]);
+		fs.rmSync(path.join(dir, "adopter"), { recursive: true, force: true });
+		const keyless = await runIn(buildAdopter({ name: "x" }), [
+			"--only",
+			"primitives",
+		]);
+
+		expect(bare.status).toBe(0);
+		expect(keyless.stderr).toBe(bare.stderr);
+		expect(keyless.stdout).toBe(bare.stdout);
+	});
+
+	it("warns on and skips a malformed entry and one clashing with a core row", async () => {
+		const adopter = buildAdopter({
+			statusChecks: [
+				["local-lint", "scripts/check-local.js"],
+				["local-abs", "/etc/passwd"],
+				["local-short"],
+				["primitives", "scripts/check-local.js"],
+			],
+		});
+
+		const r = await runIn(adopter, ["--only", "local"]);
+
+		expect(r.status).toBe(0);
+		expect(r.stderr).toContain('"statusChecks[1]" is not');
+		expect(r.stderr).toContain('"statusChecks[2]" is not');
+		expect(r.stderr).toContain(
+			'"statusChecks" row "primitives" repeats an earlier row\'s name — entry dropped',
+		);
+		expect(r.stdout).toContain("▸ local-lint\nlocal argv []");
+		expect(r.stdout).toContain("1 checker(s) run");
+	});
+
+	it("never hands an adopter row --write", async () => {
+		const adopter = buildAdopter({
+			statusChecks: [["local-lint", "scripts/check-local.js"]],
+		});
+
+		const r = await runIn(adopter, ["--only", "local-lint", "--write"]);
+
+		expect(r.status).toBe(0);
+		expect(r.stdout).toContain("▸ local-lint\nlocal argv []");
 	});
 });
