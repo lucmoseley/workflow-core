@@ -1,6 +1,5 @@
 const path = require("node:path");
 const { stripVTControlCharacters } = require("node:util");
-const { CEILING_LINE } = require("./suite-ceiling.js");
 const { suiteLaunchKind } = require("./suite-launch.js");
 const { parseCommand, walkCommands } = require("./shell-parse.js");
 const { literal } = require("./shell-words.js");
@@ -8,7 +7,7 @@ const { literal } = require("./shell-words.js");
 /**
  * @typedef {object} VerdictPorts
  * @property {Record<string, unknown>} payload
- * @property {string} logRoot
+ * @property {() => string} readLogRoot
  * @property {(session: string) => import("./test-log.js").RunRecord[]} readRuns
  * @property {(file: string) => string} readFile
  * @property {() => number} now
@@ -20,9 +19,6 @@ const { literal } = require("./shell-words.js");
 const VERDICT_RE = /^[^\S\n\r\u2028\u2029]*(Test Files|Tests)\s+\d/m;
 const TEST_LOG_RE = /^TEST LOG: (.+)$/gm;
 
-const BANNER_LINE_RE = new RegExp(
-	`^(FILTERED RUN|SUITE STALLED|${CEILING_LINE})\\b`,
-);
 const FAIL_RE = /^\s*FAIL\s/;
 const EMPTY_RUN_RE = /^FILTERED RUN — ran 0 of 0 tests in 0 of /m;
 // guess, #1575
@@ -71,6 +67,9 @@ function pickRun(runs, since, now) {
  * @returns {string[]}
  */
 function parseVerdictLines(text) {
+	// #6035
+	const { CEILING_LINE } = require("./suite-ceiling.js");
+	const banner = new RegExp(`^(FILTERED RUN|SUITE STALLED|${CEILING_LINE})\\b`);
 	const lines = [];
 	let fails = 0;
 	for (const raw of stripVTControlCharacters(text).split("\n")) {
@@ -78,7 +77,7 @@ function parseVerdictLines(text) {
 		if (FAIL_RE.test(line)) {
 			fails += 1;
 			if (fails > MAX_FAIL_LINES) continue;
-		} else if (!VERDICT_RE.test(line) && !BANNER_LINE_RE.test(line)) continue;
+		} else if (!VERDICT_RE.test(line) && !banner.test(line)) continue;
 		lines.push(line.length > MAX_LINE ? `${line.slice(0, MAX_LINE)}…` : line);
 	}
 	if (fails > MAX_FAIL_LINES)
@@ -152,7 +151,7 @@ function judge(payload, ports) {
 	const output = callOutput(payload);
 	if (output === null || VERDICT_RE.test(stripVTControlCharacters(output)))
 		return {};
-	const root = ports.logRoot;
+	const root = ports.readLogRoot();
 	const shownLog = logFromOutput(output);
 	const found = shownLog
 		? { log: path.resolve(root, shownLog) }

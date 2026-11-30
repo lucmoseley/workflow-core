@@ -1,4 +1,4 @@
-const { COMMENT_SPELLING, readIssueCall } = require("./gh-acts.js");
+const { COMMENT_SPELLING, readIssueCall } = require("./gh-call-acts.js");
 const { isGh } = require("./gh-issue-ref.js");
 const { deny, walkVerdict } = require("./guard-verdict.js");
 const { parseCommand } = require("./shell-parse.js");
