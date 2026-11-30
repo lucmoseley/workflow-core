@@ -249,7 +249,7 @@ const expectFixFirst = (command: string, reason: string) => {
 			/^(?:Run instead|Run the command with this launch in place of its own): (?:[A-Za-z_]\w*=\S* )*node \S*queue-run\.js -- (.+)$/,
 		);
 	expect(launch, `first line for ${command}: ${first}`).toBeTruthy();
-	expect(command, first).toContain(launch?.[1]);
+	expect(command.replace(" --queue", ""), first).toContain(launch?.[1]);
 };
 
 const fixChecked = (v: Verdict, command: string) => {
@@ -1548,6 +1548,16 @@ describe("`--queue` is a lever a session may choose (mantahostels#2024, #155)", 
 		expect(gatedVerdict(WHOLE, 8000, NEIGHBOURS_AT_CAP)).toBe("deny");
 	});
 
+	it("denies `--queue` after the script name, which npm keeps, where `-- --queue` is never refused (#6065)", () => {
+		expect(
+			gatedVerdict(
+				"npm run test --queue -- --changed",
+				8000,
+				NEIGHBOURS_AT_CAP,
+			),
+		).toBe("deny");
+	});
+
 	it("does not exempt a queued launch from the memory ladder", () => {
 		expect(gatedVerdict("npm run test -- --queue", 1000, 0)).toBe("warn");
 	});
@@ -1560,6 +1570,15 @@ describe("`--queue` is a lever a session may choose (mantahostels#2024, #155)", 
 				NEIGHBOURS_AT_CAP,
 			),
 		).toBe("deny");
+	});
+
+	it("hands back `--queue` after `--` where the launch carried npm's, never the swallowed one (#6065)", () => {
+		const out = gated(
+			"npm run test --queue -- --changed",
+			8000,
+			NEIGHBOURS_AT_CAP,
+		).text;
+		expect(out.split("\n")[0]).toContain("npm run test -- --changed --queue");
 	});
 
 	it("names the queue route in the denial, so a session need not invent one", () => {
@@ -2389,7 +2408,7 @@ describe("a plain --full over a tree whose read graph renders is told the lander
 	it("asks the port about the launch's own argv, quoted words read as typed", () => {
 		limbed(`npm "run" "test" -- --full`, "1");
 		limbed("node scripts/run-vitest.js --full", "1");
-		expect(asked).toEqual([["--", "--full"], ["--full"]]);
+		expect(asked).toEqual([["--full"], ["--full"]]);
 	});
 
 	it("stays plain under every wrapper flag the launch carries (#188)", () => {
@@ -2492,6 +2511,8 @@ describe("an adopter's whole-suite launch is handed rule:targeted-runs (#2237)",
 		["npm run test --", "a lone `--` narrows nothing"],
 		["npm run --silent test", "an npm option before the script (#6059)"],
 		["npm --silent test", "an npm option before `test` (#6059)"],
+		["npm run test --silent", "an npm option after the script (#6065)"],
+		["npm run test --queue", "`--queue` after the script, npm's own (#6065)"],
 	])("%s is told — %s", (command) => {
 		expect(told(command, adopter())).toBe(true);
 	});
@@ -2500,6 +2521,7 @@ describe("an adopter's whole-suite launch is handed rule:targeted-runs (#2237)",
 		["npm run test -- scripts/a.test.ts", "a named file"],
 		["npm run test -- -t parses", "a name filter"],
 		["npm run test:changed", "another script"],
+		["npm --prefix ../other run test", "a run in another package (#6065)"],
 	])("%s is not — %s", (command) => {
 		expect(told(command, adopter())).toBe(false);
 	});
