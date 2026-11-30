@@ -20,10 +20,10 @@ if (runTempRoot) process.env.TMPDIR = runTempRoot;
 	}
 ).claimFile(String(expect.getState().testPath));
 
-const { GIT_DIR_VARS } = createRequire(import.meta.url)(
-	"./scripts/lib/read-audit-git.js",
-) as { GIT_DIR_VARS: string[] };
-for (const name of GIT_DIR_VARS) delete process.env[name];
+const { gitLocalEnvVars } = createRequire(import.meta.url)(
+	"./scripts/lib/git-local-env.js",
+) as { gitLocalEnvVars: () => string[] };
+for (const name of gitLocalEnvVars()) delete process.env[name];
 
 delete process.env.WFC_LANDER_RUN;
 delete process.env.WFC_ROWLESS_RUN;
@@ -139,21 +139,11 @@ const SUITE_GIT_CONFIG: Record<string, string> = {
 	"maintenance.auto": "false",
 	"gc.auto": "0",
 };
-let gitConfigCount = Number(process.env.GIT_CONFIG_COUNT ?? 0);
-const presentGitPairs = new Set(
-	Array.from(
-		{ length: gitConfigCount },
-		(_, i) =>
-			`${process.env[`GIT_CONFIG_KEY_${i}`]}=${process.env[`GIT_CONFIG_VALUE_${i}`]}`,
-	),
-);
-for (const [key, value] of Object.entries(SUITE_GIT_CONFIG)) {
-	if (presentGitPairs.has(`${key}=${value}`)) continue;
-	process.env[`GIT_CONFIG_KEY_${gitConfigCount}`] = key;
-	process.env[`GIT_CONFIG_VALUE_${gitConfigCount}`] = value;
-	gitConfigCount++;
-}
-process.env.GIT_CONFIG_COUNT = String(gitConfigCount);
+Object.entries(SUITE_GIT_CONFIG).forEach(([key, value], i) => {
+	process.env[`GIT_CONFIG_KEY_${i}`] = key;
+	process.env[`GIT_CONFIG_VALUE_${i}`] = value;
+});
+process.env.GIT_CONFIG_COUNT = String(Object.keys(SUITE_GIT_CONFIG).length);
 
 (
 	globalThis as { __wfcReadAudit?: { settle: () => void } }

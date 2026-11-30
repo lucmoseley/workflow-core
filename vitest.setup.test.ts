@@ -71,15 +71,13 @@ const runNestedVitest = <T>(
 	return JSON.parse(fs.readFileSync(path.join(out, outFile), "utf8")) as T;
 };
 
-const GIT_LOCATORS = [
-	"GIT_DIR",
-	"GIT_WORK_TREE",
-	"GIT_INDEX_FILE",
-	"GIT_COMMON_DIR",
-	"GIT_OBJECT_DIRECTORY",
-	"GIT_ALTERNATE_OBJECT_DIRECTORIES",
-	"GIT_PREFIX",
-];
+const GIT_LOCALS: string[] = execFileSync(
+	"git",
+	["rev-parse", "--local-env-vars"],
+	{ encoding: "utf8" },
+)
+	.split("\n")
+	.filter(Boolean);
 
 describe("a run started under a worktree's exported git variables (#1677)", () => {
 	let dir: string;
@@ -101,9 +99,13 @@ import fs from "node:fs";
 import path from "node:path";
 test("probe", () => {
 	const out = process.env.PROBE_OUT as string;
-	execFileSync("git", ["init", "-q", path.join(out, "fresh")]);
-	const names = Object.keys(process.env).filter((k) => k.startsWith("GIT_"));
-	fs.writeFileSync(path.join(out, "env.json"), JSON.stringify(names));
+	const fresh = path.join(out, "fresh");
+	execFileSync("git", ["init", "-q", fresh]);
+	execFileSync("git", ["config", "user.email", "t@t"], { cwd: fresh });
+	const seen = Object.fromEntries(
+		Object.entries(process.env).filter(([k]) => k.startsWith("GIT_")),
+	);
+	fs.writeFileSync(path.join(out, "env.json"), JSON.stringify(seen));
 });
 `,
 		);
@@ -111,7 +113,7 @@ test("probe", () => {
 	afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 	const runProbe = (leaked: Record<string, string>, withSetup = true) =>
-		runNestedVitest<string[]>(
+		runNestedVitest<Record<string, string>>(
 			dir,
 			{ ...process.env, ...leaked },
 			"env.json",
@@ -134,22 +136,46 @@ test("probe", () => {
 		expect(readCoreBare()).toBe("false");
 	});
 
-	it("hands the worker none of git's repository-locating variables", () => {
-		const seen = runProbe({
+	it("writes a fixture's identity into the file GIT_CONFIG names without the setup file: the control", () => {
+		const sentinel = path.join(dir, "sentinel.gitconfig");
+		fs.writeFileSync(sentinel, "");
+		runProbe({ GIT_CONFIG: sentinel }, false);
+		expect(fs.readFileSync(sentinel, "utf8")).toContain("t@t");
+	});
+
+	it("leaves the file GIT_CONFIG names unchanged when a fixture sets its identity (#6011)", () => {
+		const sentinel = path.join(dir, "sentinel.gitconfig");
+		fs.writeFileSync(sentinel, "");
+		runProbe({ GIT_CONFIG: sentinel });
+		expect(fs.readFileSync(sentinel, "utf8")).toBe("");
+	});
+
+	it("hands the worker no value of any variable git rev-parse --local-env-vars names", () => {
+		const scratch = path.join(dir, "scratch", ".git");
+		const leaked: Record<string, string> = {
 			GIT_DIR: gitDir,
 			GIT_WORK_TREE: path.join(dir, "wt"),
 			GIT_INDEX_FILE: path.join(gitDir, "index"),
-			GIT_COMMON_DIR: path.join(dir, "scratch", ".git"),
-			GIT_OBJECT_DIRECTORY: path.join(dir, "scratch", ".git", "objects"),
-			GIT_ALTERNATE_OBJECT_DIRECTORIES: path.join(
-				dir,
-				"scratch",
-				".git",
-				"objects",
-			),
+			GIT_COMMON_DIR: scratch,
+			GIT_OBJECT_DIRECTORY: path.join(scratch, "objects"),
+			GIT_ALTERNATE_OBJECT_DIRECTORIES: path.join(scratch, "objects"),
 			GIT_PREFIX: "sub/",
-		});
-		expect(GIT_LOCATORS.filter((name) => seen.includes(name))).toEqual([]);
+			GIT_CONFIG: path.join(dir, "leaked.gitconfig"),
+			GIT_CONFIG_PARAMETERS: "'probe.leak'='1'",
+			GIT_CONFIG_COUNT: "1",
+			GIT_CONFIG_KEY_0: "probe.leak",
+			GIT_CONFIG_VALUE_0: "1",
+			GIT_IMPLICIT_WORK_TREE: "0",
+			GIT_GRAFT_FILE: path.join(dir, "leaked-grafts"),
+			GIT_NO_REPLACE_OBJECTS: "1",
+			GIT_REPLACE_REF_BASE: "refs/leaked/",
+			GIT_SHALLOW_FILE: path.join(dir, "leaked-shallow"),
+		};
+		for (const name of GIT_LOCALS) leaked[name] ??= "leaked";
+		const seen = runProbe(leaked);
+		expect(GIT_LOCALS.filter((name) => seen[name] === leaked[name])).toEqual(
+			[],
+		);
 	});
 });
 

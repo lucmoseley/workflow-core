@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	armingPattern,
 	cutGateFragment,
@@ -277,6 +277,20 @@ describe("newRepo", () => {
 
 		expect(temps).toContain(root);
 		expect(fs.existsSync(root)).toBe(true);
+	});
+
+	it("keeps its identity out of the file a leaked GIT_CONFIG names (#6011)", () => {
+		const { root: holder } = newRepo("harness-", temps);
+		const sentinel = path.join(holder, "sentinel.gitconfig");
+		fs.writeFileSync(sentinel, "");
+		vi.stubEnv("GIT_CONFIG", sentinel);
+		try {
+			const { git } = newRepo("harness-", temps);
+			expect(String(git("config", "--local", "user.email")).trim()).toBe("t@t");
+		} finally {
+			vi.unstubAllEnvs();
+		}
+		expect(fs.readFileSync(sentinel, "utf8")).toBe("");
 	});
 
 	it("hands back a fresh directory each time", () => {
