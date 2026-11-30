@@ -9,6 +9,7 @@ const { readRunReach } = require("./code-edges.js");
 const { isFile } = require("./file-reach.js");
 const { readText } = require("./file-read.js");
 const { markersDir } = require("./marker-root.js");
+const { NPM_RUN_FLAGS } = require("./npm-run.js");
 const { coreRoot, docPath } = require("./script-path.js");
 const { shellQuote } = require("./sh-quote.js");
 const {
@@ -27,7 +28,9 @@ const PROBE_MAX_BUFFER = 64 * 1024 * 1024;
 // #5327 guess
 const KEPT_KEYS = 16;
 
-const NPM_SCRIPT = /^npm\s+(?:(?:test|t)|run(?:-script)?\s+(\S+))(?=\s|$)/;
+const NPM_SCRIPT = new RegExp(
+	String.raw`^npm\s+(?:(?:test|t)|run(?:-script)?${NPM_RUN_FLAGS}\s+([^\s-]\S*))(?=\s|$)`,
+);
 
 /**
  * @typedef {{ code: number | null, out: string }} RunResult
