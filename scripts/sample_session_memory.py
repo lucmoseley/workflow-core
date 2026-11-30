@@ -58,7 +58,7 @@ def command_key(argv):
         head = "python3" if head.startswith("python3") else "python"
     if head in SUBCOMMAND_TOOLS:
         if head == "npm" and rest[:1] == ["run"] and len(rest) > 1:
-            return f"npm run {rest[1]}"
+            return f"{head} run {rest[1]}"
         skip = False
         for arg in rest:
             if skip:
