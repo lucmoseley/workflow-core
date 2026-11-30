@@ -6,10 +6,12 @@ const {
 	boolExact,
 	isNpmRun,
 	npmCanon,
+	npmScriptOf,
 	parseNpmArgv,
 	scriptOfNpmCommand,
 	shorthandExact,
 } = require("./npm-options.js") as {
+	npmScriptOf: (argv: string[]) => string | undefined;
 	boolExact: (flag: string) => boolean;
 	parseNpmArgv: (argv: { value: string; at: number }[]) => {
 		options: string[];
@@ -260,6 +262,24 @@ describe("scriptOfNpmCommand, npm's cmd-list deref of its script commands (#3944
 	it.each(["te", "st", "sta", "star", "re", "run"])(
 		"reads %s as no script command",
 		(word) => expect(scriptOfNpmCommand(word)).toBeUndefined(),
+	);
+});
+
+describe("npmScriptOf, the package script an npm call runs (#6053)", () => {
+	it.each([
+		["run --silent check:py", "check:py"],
+		["run check:py --if-present", "check:py"],
+		["run --prefix . -w pkg lint", "lint"],
+		["run-script -s lint", "lint"],
+		["--silent test", "test"],
+		["t --", "test"],
+	])("reads npm %s as %s", (args, script) =>
+		expect(npmScriptOf(args.split(" "))).toBe(script),
+	);
+
+	it.each(["run", "run --silent", "install", "ci --silent"])(
+		"reads npm %s as running no script",
+		(args) => expect(npmScriptOf(args.split(" "))).toBeUndefined(),
 	);
 });
 

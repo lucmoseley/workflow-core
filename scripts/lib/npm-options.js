@@ -371,6 +371,19 @@ const SCRIPT_COMMANDS = new Map(
  */
 const scriptOfNpmCommand = (word) => SCRIPT_COMMANDS.get(word);
 
+/**
+ * @param {string[]} argv
+ * @returns {string | undefined}
+ */
+function npmScriptOf(argv) {
+	const [verb, name] = parseNpmArgv(argv.map((value) => ({ value }))).operands;
+	if (verb === undefined) return;
+	return (
+		scriptOfNpmCommand(verb.value) ??
+		(isNpmRun(verb.value) ? name?.value : undefined)
+	);
+}
+
 // https://github.com/npm/cli/blob/v11.16.0/lib/utils/cmd-list.js
 const TREE_COMMANDS = new Map(
 	Object.entries({
@@ -401,6 +414,7 @@ module.exports = {
 	boolExact,
 	isNpmRun,
 	npmCanon,
+	npmScriptOf,
 	parseNpmArgv,
 	scriptOfNpmCommand,
 	shorthandExact,
