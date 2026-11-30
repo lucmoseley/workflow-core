@@ -1,4 +1,5 @@
 const vm = require("node:vm");
+const { qualifyCitations } = require("./qualify-citations.js");
 
 const TRACKER_TEXT = "scripts/lib/tracker-inject-text.js";
 
@@ -13,7 +14,8 @@ const EVAL_TIMEOUT_MS = 2000;
 function loadTextModule(source, filename) {
 	const module = { exports: /** @type {Record<string, unknown>} */ ({}) };
 	vm.runInNewContext(
-		source,
+		// #6052
+		qualifyCitations(source, filename),
 		{ module, exports: module.exports },
 		{ filename, timeout: EVAL_TIMEOUT_MS },
 	);

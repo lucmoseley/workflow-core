@@ -438,7 +438,7 @@ describe("the charting terminal condition reaches /wayfinder alone (mantahostels
 	it("routes cross-session scheduling to /pick-next and off the founder", () => {
 		const p = payload();
 		expect(p).toContain(
-			"What runs next across sessions belongs to `/pick-next` and the frontier query",
+			"What runs next or in parallel belongs to `/pick-next` and the frontier query",
 		);
 		expect(p).toContain("Naming the next ticket in order is reporting");
 		expect(p).toContain(

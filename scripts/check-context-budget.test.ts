@@ -15,6 +15,7 @@ import {
 	MIRRORED_FILE,
 	MIRRORED_SECTIONS,
 } from "./lib/machine-mirrored-rules.js";
+import { qualifyCitations } from "./lib/qualify-citations.js";
 import { CORE_RULES } from "./lib/rule-text";
 import { runInProcess } from "./lib/run-in-process.js";
 import {
@@ -704,6 +705,22 @@ describe("the core's union, measured outside the core (#6004)", () => {
 				runInProcess(SCRIPT, ["--root", dir, "--json"], { cwd }).stdout,
 			).injection.headroom;
 		expect(headroomFrom(dir)).toBe(headroomFrom(path.resolve(__dirname, "..")));
+	});
+});
+
+describe("the core's union, priced as it ships (#6052)", () => {
+	it("reads the same bytes from the core's source as from the citation-qualified copy an adopter installs, paired with 'is OK with headroom while the injection is inside its own cap'", () => {
+		vi.stubEnv("WFC_RULES_DIR", CORE_RULES);
+		pool(CAP - 1000);
+		const rel = "scripts/lib/tracker-inject-text.js";
+		const core = fs.readFileSync(path.resolve(__dirname, "..", rel), "utf8");
+		const shipped = qualifyCitations(core, rel);
+		expect(shipped).not.toBe(core);
+		const headroomOf = (source: string) => {
+			writeTextModule(dir, source);
+			return run("--json").json().injection.headroom;
+		};
+		expect(headroomOf(core)).toBe(headroomOf(shipped));
 	});
 });
 
