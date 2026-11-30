@@ -15,7 +15,7 @@ The release tree an adopter installs. Tests, fixtures and TypeScript are left ou
 - `.claude/agents` — the review agents' type.
 - `.claude/skills` — every skill, bar `new-repo`.
 - `scripts` — the guards, checkers and helpers, bar the core-only scripts below.
-- `scripts/measure-turn-band.js` `scripts/bench_suite_concurrency.py` `scripts/measure-bundle-cost.js` `scripts/measure-session-cost.js` `scripts/measure-outcome-review.js` `scripts/measure-ticket-mix.js` — measuring tools a shipped file tells its reader to run, so they ship although their kind stays behind.
+- `scripts/measure-turn-band.js` `scripts/bench_suite_concurrency.py` `scripts/measure-bundle-cost.js` `scripts/measure-session-cost.js` `scripts/measure-outcome-review.js` `scripts/measure-ticket-mix.js` `scripts/sample_session_memory.py` — measuring tools a shipped file tells its reader to run, so they ship although their kind stays behind.
 - `scripts/browser-profile-guard.sh` — refuses a command that would open a URL in a Chrome profile other than the one signed in to the session's account, derived live from `.claude.json` and Chrome's `Local State`.
 - `scripts/machine-figures.sh` — prints the machine's architecture, cores, `MemTotal` and `SwapTotal` at each session start, read live.
 - `scripts/practice-guard.sh` `docs/practice-crafts.md` — the practice guard, which hands over the craft list on a first touch of `docs/practice/`, refuses an off-list note and refuses once a stop whose practice line does not hold up; and the craft list it reads.
