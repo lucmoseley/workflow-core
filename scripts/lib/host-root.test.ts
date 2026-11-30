@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { callCost } from "./call-cost-harness.js";
 import {
 	bareRepoTemplate,
 	defineTemplate,
@@ -136,6 +137,51 @@ describe("the host seam", () => {
 		it("keeps a CLAUDE_PROJECT_DIR naming an unrelated main checkout", () => {
 			fs.writeFileSync(path.join(at.elsewhere, "a.md"), "elsewhere\n");
 			expect(readFromHost(at.wt, at.elsewhere)).toBe("elsewhere\n");
+		});
+
+		describe("the cost of a declared linked worktree, paid once per hook call (#6014)", () => {
+			const costFrom = (
+				projectDir: string,
+				extra: Record<string, string> = {},
+			) => {
+				const probe = path.join(dir, "probe.js");
+				fs.writeFileSync(
+					probe,
+					`process.stdout.write(require(${JSON.stringify(SEAM)}).hostRoot())`,
+				);
+				const env = Object.fromEntries(
+					Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_")),
+				);
+				return callCost(probe, [], {
+					cwd: projectDir,
+					env: { ...env, CLAUDE_PROJECT_DIR: projectDir, ...extra },
+				});
+			};
+
+			it("reads the main checkout from the .git file and commondir, starting no git", () => {
+				const r = costFrom(at.wt);
+				expect(r.stdout).toBe(at.shared);
+				expect(r.children).toEqual([]);
+			});
+
+			it("asks git where the gitdir has no commondir, as a submodule's has none", () => {
+				const tree = path.join(dir, "subtree");
+				fs.mkdirSync(path.join(dir, "modules"));
+				spawnSync("git", [
+					"init",
+					"-q",
+					`--separate-git-dir=${path.join(dir, "modules", "sub")}`,
+					tree,
+				]);
+				const r = costFrom(fs.realpathSync(tree));
+				expect(r.stdout).toBe(fs.realpathSync(tree));
+				expect(r.children).toEqual(["git rev-parse"]);
+			});
+
+			it("asks git where GIT_DIR is set, since it overrides the .git file", () => {
+				const r = costFrom(at.wt, { GIT_DIR: path.join(at.shared, ".git") });
+				expect(r.children).toEqual(["git rev-parse"]);
+			});
 		});
 	});
 

@@ -54,6 +54,29 @@ function owningCheckout(cwd, timeoutMs) {
 	return deref(checkoutOfCommonDir(common) ?? top);
 }
 
+// #6014
+/**
+ * @param {string} dir
+ * @returns {string | null}
+ */
+function checkoutFromFiles(dir) {
+	if (process.env.GIT_DIR || process.env.GIT_COMMON_DIR) return null;
+	return orFallback(() => {
+		const pointer = /^gitdir: ([^\r\n]+)[\r\n]*$/.exec(
+			fs.readFileSync(path.join(dir, ".git"), "utf8"),
+		)?.[1];
+		if (!pointer) return null;
+		const gitDir = deref(path.resolve(dir, pointer));
+		const common = /^([^\r\n]+)[\r\n]*$/.exec(
+			fs.readFileSync(path.join(gitDir, "commondir"), "utf8"),
+		)?.[1];
+		if (!common) return null;
+		return deref(
+			checkoutOfCommonDir(deref(path.resolve(gitDir, common))) ?? dir,
+		);
+	}, null);
+}
+
 /**
  * @param {string} [cwd]
  * @param {{ timeoutMs?: number, onTimeout?: () => void, env?: NodeJS.ProcessEnv }} [opts]
@@ -101,7 +124,7 @@ function declaredHost(dir, timeoutMs, onTimeout) {
 	let value = dir;
 	if (linked) {
 		try {
-			value = owningCheckout(dir, timeoutMs);
+			value = checkoutFromFiles(dir) ?? owningCheckout(dir, timeoutMs);
 		} catch (e) {
 			if (caught(e).code === "ETIMEDOUT") onTimeout?.();
 			return dir;
