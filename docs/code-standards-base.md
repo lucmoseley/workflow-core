@@ -18,7 +18,7 @@ Every rule binds a **code kind**, never a directory. Route each path in the diff
 | shell | any `*.sh`; `.husky/*` | §G + §S, and §N2 |
 | hook module | a mod's hooks module (`.claude/skills/*/hooks/**`); a plugin's entry module (`hooks/register.ts`) | §G, and §N2 |
 | program | the `.js` and `.ts` files under `scripts/**` and `.claude/skills/*/scripts/**`, the modules under `scripts/lib/` included; any other file opening with a shebang | §G + §N |
-| library | `lib/**` and `app/**`, and their `src/` spellings `src/lib/**` and `src/app/**` (#1961), components, layouts and static data tables included; a Next.js Pages Router app's `pages/**` and `src/pages/**` (#2061); a web app's root entry points: `proxy`, `middleware` and `instrumentation`, as `.ts` or `.js`, at the root or under `src/` (#1923); an `.html` file's inline `<script>`, such as the rendered roadmap's `docs/reference-roadmap.html` (#6029) | §G + §T, and §N2 |
+| library | `lib/**` and `app/**`, and their `src/` spellings `src/lib/**` and `src/app/**` (#1961), components, layouts and static data tables included; a Next.js Pages Router app's `pages/**` and `src/pages/**` (#2061); a web app's root entry points: `proxy`, `middleware` and `instrumentation`, as `.ts` or `.js`, at the root or under `src/` (#1923); an `.html` file's inline `<script>` (#6029) | §G + §T, and §N2 |
 
 A path matching several rows takes the first that matches, top down: a test under `scripts/` is a test, and a shell script with a shebang is shell. A code file no row matches binds §G alone: say so in the finding, since the fix is a local route row.
 
