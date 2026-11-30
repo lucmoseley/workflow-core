@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach } from "vitest";
+import { defineKeyedTemplate } from "./git-fixture.js";
 import { shellQuote } from "./sh-quote.js";
 
 export interface AdopterFixture {
@@ -35,25 +36,26 @@ export function writeJson(at: string, doc: unknown) {
 	fs.writeFileSync(at, JSON.stringify(doc));
 }
 
-function gitCloneAt(
-	dir: string,
-	{ tag, branch }: { tag?: string; branch?: string },
-) {
-	fs.mkdirSync(dir, { recursive: true });
-	execSync("git init -q -b main", { cwd: dir });
-	execSync(
-		"git -c user.email=a@a -c user.name=a commit -q --allow-empty -m x",
-		{
-			cwd: dir,
-		},
-	);
-	if (tag) execSync(`git tag ${shellQuote(tag)}`, { cwd: dir });
-	if (branch && branch !== "main")
-		execSync(`git checkout -q -b ${shellQuote(branch)}`, { cwd: dir });
+interface SupplyRef {
+	tag?: string;
+	branch?: string;
 }
 
 export function adopterFixtures(prefix: string) {
 	let made: string[] = [];
+	const supplyClone = defineKeyedTemplate(
+		({ tag, branch }: SupplyRef) =>
+			(dir) => {
+				execSync("git init -q -b main", { cwd: dir });
+				execSync(
+					"git -c user.email=a@a -c user.name=a commit -q --allow-empty -m x",
+					{ cwd: dir },
+				);
+				if (tag) execSync(`git tag ${shellQuote(tag)}`, { cwd: dir });
+				if (branch && branch !== "main")
+					execSync(`git checkout -q -b ${shellQuote(branch)}`, { cwd: dir });
+			},
+	);
 
 	afterEach(() => {
 		for (const dir of made) fs.rmSync(dir, { recursive: true, force: true });
@@ -118,7 +120,10 @@ export function adopterFixtures(prefix: string) {
 			? path.resolve(tmp, marketplaceDir)
 			: clone;
 		if (supplyTag || supplyBranch)
-			gitCloneAt(supplyDir, { tag: supplyTag, branch: supplyBranch });
+			supplyClone.instantiate(supplyDir, {
+				tag: supplyTag,
+				branch: supplyBranch,
+			});
 
 		if (!unregisteredMarketplace) {
 			const dir = supplyDir;
