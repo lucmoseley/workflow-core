@@ -157,10 +157,13 @@ function findBin(dir, name) {
 }
 
 /** @param {string} dir @param {{ bin?: string }} [launch] */
-function launchPeakMb(dir, { bin: name = "tsc" } = {}) {
+function launchMajor(dir, { bin: name = "tsc" } = {}) {
 	const bin = findBin(dir, name);
-	return tscPeakMb(bin === null ? null : readTscMajor(bin));
+	return bin === null ? null : readTscMajor(bin);
 }
+
+/** @param {string} dir @param {{ bin?: string }} [launch] */
+const launchPeakMb = (dir, launch) => tscPeakMb(launchMajor(dir, launch));
 
 /** @param {string} dir */
 function checkoutPeakMb(dir) {
@@ -239,6 +242,7 @@ module.exports = {
 	defaultTscQueueDir,
 	isCutTscRunner,
 	isTscRunner,
+	launchMajor,
 	launchPeakMb,
 	checkoutPeakMb,
 	runnerPeakMb,

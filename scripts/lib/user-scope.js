@@ -303,6 +303,7 @@ function hasOwnScopeHitCap() {
 }
 
 module.exports = {
+	managerAnswersOnce,
 	probeUserScope,
 	spawnOutliving,
 	spawnInRunScope,
