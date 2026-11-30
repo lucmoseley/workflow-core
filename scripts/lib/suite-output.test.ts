@@ -1,6 +1,10 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
-import { parseFailingTests } from "./suite-output.js";
+import { describe, expect, it, vi } from "vitest";
+import {
+	parseFailingTests,
+	runPastLoadHold,
+	SUITE_NOT_RUN_EXIT,
+} from "./suite-output.js";
 
 it("names the failing tests vitest and pytest print, each with its error's first line (#3937)", () => {
 	expect(
@@ -167,5 +171,16 @@ describe("a failure's signature (#3937)", () => {
 				ledgerRed("ledger-PU2kUQ", "null"),
 			);
 		});
+	});
+});
+
+describe("the entry's load hold (#5983)", () => {
+	it("exits SUITE_NOT_RUN_EXIT, starting nothing, where the entry's load hold refuses (#5983)", async () => {
+		const start = vi.fn(() => Promise.resolve(0));
+		expect(await runPastLoadHold(() => Promise.resolve(false), start)).toBe(
+			SUITE_NOT_RUN_EXIT,
+		);
+		expect(start).not.toHaveBeenCalled();
+		expect(await runPastLoadHold(() => Promise.resolve(true), start)).toBe(0);
 	});
 });

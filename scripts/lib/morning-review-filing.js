@@ -47,6 +47,7 @@ const WSL_CURRENCY_SCRIPT = "check-wsl-currency.js";
 /** @typedef {Pick<ReturnType<typeof reviewReads>, "read">} Reads */
 /** @typedef {import("./checker-run.js").CheckerRun} CheckerRun */
 /** @typedef {import("./checker-run.js").Started} Started */
+/** @typedef {ReturnType<typeof readReviewIssues>[number]} ReviewIssue */
 /**
  * @typedef {{
  *   now: () => Date,
@@ -761,8 +762,9 @@ async function fileReview(ctx) {
 }
 
 /**
- * @param {{ctx: Ctx, since: string, why: string | null, previous: any,
- *   reviews: any[], idle: Started, wslCurrency: Started}} at
+ * @param {{ctx: Ctx, since: string, why: string | null,
+ *   previous: ReviewIssue | undefined, reviews: ReviewIssue[], idle: Started,
+ *   wslCurrency: Started}} at
  */
 async function renderWindow({
 	ctx,

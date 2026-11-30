@@ -311,8 +311,23 @@ describe("findPin counts only the marketplaces the settings themselves name (#47
 			enabledPlugins: { [`workflow-core@${marketplace}`]: true },
 			extraKnownMarketplaces: known,
 		};
-		const malformed = settings as unknown as Parameters<typeof findPin>[0];
-		expect(findPin(malformed, "workflow-core")).toEqual(none);
+		expect(findPin(settings, "workflow-core")).toEqual(none);
+	});
+});
+
+describe("findPin reads a pinned source only where every field is a string", () => {
+	it("reads no source, and no ref, where one field is not a string", () => {
+		const settings = {
+			enabledPlugins: { "workflow-core@wc": true },
+			extraKnownMarketplaces: {
+				wc: { source: { source: "github", ref: 1, url: ["u"] } },
+			},
+		};
+		expect(findPin(settings, "workflow-core")).toEqual({
+			marketplace: "wc",
+			ref: null,
+			source: {},
+		});
 	});
 });
 

@@ -172,171 +172,172 @@ const ANSWERS = {
 		timedOut: { selection: null, timedOut: true },
 	},
 	storeFault: { readable: null, absent: "ENOENT", unreadable: "EISDIR" },
-	attestation: {
-		attested: {
-			verdict: {
-				judged: true,
-				base: BASE,
-				range: ["a.js"],
-				within: true,
-				suites: [
-					{
-						suite: "vitest",
-						attested: true,
-						members: [
-							{
-								marker: buildNarrowedCertificate(HEAD, "RUN-A"),
-								match: { by: "sha" },
-							},
-						],
-						note: null,
-					},
-				],
+	attestation:
+		/** @type {Record<string, ReturnType<import("./unasked-rerun.js").JudgeIO["attestation"]>>} */ ({
+			attested: {
+				verdict: {
+					judged: true,
+					base: BASE,
+					range: ["a.js"],
+					within: true,
+					suites: [
+						{
+							suite: "vitest",
+							attested: true,
+							members: [
+								{
+									marker: buildNarrowedCertificate(HEAD, "RUN-A"),
+									match: { by: "sha" },
+								},
+							],
+							note: null,
+						},
+					],
+				},
+				timedOut: false,
+				redFault: null,
 			},
-			timedOut: false,
-			redFault: null,
-		},
-		attestedEdit: {
-			verdict: {
-				judged: true,
-				base: BASE,
-				range: ["c.js"],
-				within: true,
-				suites: [
-					{
-						suite: "vitest",
-						attested: true,
-						members: [
-							{
-								marker: buildNarrowedCertificate(HEAD, "RUN-C"),
-								match: { by: "tree", tree: TREE, closureSize: 1 },
-							},
-						],
-						note: null,
-					},
-				],
+			attestedEdit: {
+				verdict: {
+					judged: true,
+					base: BASE,
+					range: ["c.js"],
+					within: true,
+					suites: [
+						{
+							suite: "vitest",
+							attested: true,
+							members: [
+								{
+									marker: buildNarrowedCertificate(HEAD, "RUN-C"),
+									match: { by: "tree", tree: TREE, closureSize: 1 },
+								},
+							],
+							note: null,
+						},
+					],
+				},
+				timedOut: false,
+				redFault: null,
 			},
-			timedOut: false,
-			redFault: null,
-		},
-		attestedRed: {
-			verdict: {
-				judged: true,
-				base: BASE,
-				range: ["a.js"],
-				within: true,
-				suites: [
-					{
-						suite: "vitest",
-						attested: true,
-						members: [
-							{ marker: classedRed(HEAD, "RUN-R"), match: { by: "sha" } },
-						],
-						note: null,
-					},
-				],
+			attestedRed: {
+				verdict: {
+					judged: true,
+					base: BASE,
+					range: ["a.js"],
+					within: true,
+					suites: [
+						{
+							suite: "vitest",
+							attested: true,
+							members: [
+								{ marker: classedRed(HEAD, "RUN-R"), match: { by: "sha" } },
+							],
+							note: null,
+						},
+					],
+				},
+				timedOut: false,
+				redFault: null,
 			},
-			timedOut: false,
-			redFault: null,
-		},
-		attestedTwoReds: {
-			verdict: {
-				judged: true,
-				base: BASE,
-				range: ["a.js", "b.js"],
-				within: true,
-				suites: [
-					{
-						suite: "vitest",
-						attested: true,
-						members: [
-							{ marker: classedRed(HEAD, "RUN-S"), match: { by: "sha" } },
-							{ marker: classedRed(HEAD, "RUN-R"), match: { by: "sha" } },
-						],
-						note: null,
-					},
-				],
+			attestedTwoReds: {
+				verdict: {
+					judged: true,
+					base: BASE,
+					range: ["a.js", "b.js"],
+					within: true,
+					suites: [
+						{
+							suite: "vitest",
+							attested: true,
+							members: [
+								{ marker: classedRed(HEAD, "RUN-S"), match: { by: "sha" } },
+								{ marker: classedRed(HEAD, "RUN-R"), match: { by: "sha" } },
+							],
+							note: null,
+						},
+					],
+				},
+				timedOut: false,
+				redFault: null,
 			},
-			timedOut: false,
-			redFault: null,
-		},
-		pytestOwed: {
-			verdict: {
-				judged: true,
-				base: BASE,
-				range: ["a.js", "b.py"],
-				suites: [
-					{
-						suite: "vitest",
-						attested: true,
-						members: [
-							{
-								marker: buildNarrowedCertificate(HEAD, "RUN-A"),
-								match: { by: "sha" },
-							},
-						],
-						note: null,
-					},
-					{
-						suite: "pytest",
-						attested: false,
-						unattested: [{ path: "b.py", commit: HEAD }],
-					},
-				],
+			pytestOwed: {
+				verdict: {
+					judged: true,
+					base: BASE,
+					range: ["a.js", "b.py"],
+					suites: [
+						{
+							suite: "vitest",
+							attested: true,
+							members: [
+								{
+									marker: buildNarrowedCertificate(HEAD, "RUN-A"),
+									match: { by: "sha" },
+								},
+							],
+							note: null,
+						},
+						{
+							suite: "pytest",
+							attested: false,
+							unattested: [{ path: "b.py" }],
+						},
+					],
+				},
+				timedOut: false,
+				redFault: null,
 			},
-			timedOut: false,
-			redFault: null,
-		},
-		unattested: {
-			verdict: {
-				judged: true,
-				base: BASE,
-				range: ["a.js"],
-				suites: [
-					{
-						suite: "vitest",
-						attested: false,
-						unattested: [{ path: "a.js", commit: HEAD }],
-					},
-				],
+			unattested: {
+				verdict: {
+					judged: true,
+					base: BASE,
+					range: ["a.js"],
+					suites: [
+						{
+							suite: "vitest",
+							attested: false,
+							unattested: [{ path: "a.js" }],
+						},
+					],
+				},
+				timedOut: false,
+				redFault: null,
 			},
-			timedOut: false,
-			redFault: null,
-		},
-		unattestedRedFault: {
-			verdict: {
-				judged: true,
-				base: BASE,
-				range: ["a.js"],
-				within: true,
-				suites: [
-					{
-						suite: "vitest",
-						attested: false,
-						unattested: [{ path: "a.js", commit: HEAD }],
-					},
-				],
+			unattestedRedFault: {
+				verdict: {
+					judged: true,
+					base: BASE,
+					range: ["a.js"],
+					within: true,
+					suites: [
+						{
+							suite: "vitest",
+							attested: false,
+							unattested: [{ path: "a.js" }],
+						},
+					],
+				},
+				timedOut: false,
+				redFault: "the red store could not be read (1 malformed line(s))",
 			},
-			timedOut: false,
-			redFault: "the red store could not be read (1 malformed line(s))",
-		},
-		unjudged: {
-			verdict: {
-				judged: false,
-				why: `git could not resolve the merge-base of ${HEAD.slice(0, WIDE_SHA)} with origin/main`,
+			unjudged: {
+				verdict: {
+					judged: false,
+					why: `git could not resolve the merge-base of ${HEAD.slice(0, WIDE_SHA)} with origin/main`,
+				},
+				timedOut: false,
+				redFault: null,
 			},
-			timedOut: false,
-			redFault: null,
-		},
-		timedOut: {
-			verdict: {
-				judged: false,
-				why: `git could not resolve the merge-base of ${HEAD.slice(0, WIDE_SHA)} with origin/main`,
+			timedOut: {
+				verdict: {
+					judged: false,
+					why: `git could not resolve the merge-base of ${HEAD.slice(0, WIDE_SHA)} with origin/main`,
+				},
+				timedOut: true,
+				redFault: null,
 			},
-			timedOut: true,
-			redFault: null,
-		},
-	},
+		}),
 	malformed: { none: 0, some: 1 },
 };
 
@@ -346,10 +347,11 @@ const ANSWERS = {
 
 /** @param {Picks} [picks] */
 function fakeIO(picks = {}) {
-	/** @type {(port: keyof typeof ANSWERS) => any} */
+	/** @type {<P extends keyof typeof ANSWERS>(port: P) => (typeof ANSWERS)[P][keyof (typeof ANSWERS)[P]]} */
 	const answer = (port) => {
-		const named = /** @type {Record<string, unknown>} */ (ANSWERS[port]);
-		return named[/** @type {string} */ (picks[port] ?? Object.keys(named)[0])];
+		const named = ANSWERS[port];
+		const pick = picks[port] ?? Object.keys(named)[0];
+		return named[/** @type {keyof typeof named} */ (pick)];
 	};
 	/** @type {{ sessionId: string, at: string }[]} */
 	const latches = [];

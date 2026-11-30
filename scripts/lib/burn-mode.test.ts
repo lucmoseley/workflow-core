@@ -56,6 +56,18 @@ describe("the marker mode — one resolver for every reader", () => {
 	);
 });
 
+describe("a call the program cannot serve", () => {
+	it.each([
+		["no mode", [], /usage: burn-mode\.js marker/],
+		["an unknown mode", ["sideways"], /usage: burn-mode\.js marker/],
+		["an unknown flag", ["marker", "--bogus"], /Unknown option '--bogus'/],
+	])("exits 2 on %s, saying why", (_n, args, why) => {
+		const r = cli(args as string[]);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toMatch(why);
+	});
+});
+
 describe("readBurnState — what the switch left on the machine", () => {
 	let home: string;
 	const buildEnv = () => ({

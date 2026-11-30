@@ -187,7 +187,7 @@ function readHostRegistry(ctx, root) {
 /**
  * @param {Ctx} ctx
  * @param {string} root
- * @param {{hooks: object}} registered
+ * @param {import("./lib/guard-fires.js").HookSettings} registered
  * @returns {R.Fault[]}
  */
 function needleFaults(ctx, root, registered) {

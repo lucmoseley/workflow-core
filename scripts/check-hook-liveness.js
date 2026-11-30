@@ -939,24 +939,33 @@ function auditConfigDir(ctx, audit, cfg, scope) {
 /**
  * @param {ManifestAudit} audit
  * @param {{ key: string, name: string, marketplaceDir: string }} plugin
- * @param {any} entry
+ * @param {Record<string, unknown>} entry
  * @param {{ root: string, enabledPlugins: Record<string, unknown> }} scope
  */
 function auditInstall(audit, plugin, entry, scope) {
 	const { key, name, marketplaceDir } = plugin;
 	const { root, enabledPlugins } = scope;
 	if (entry.scope === "project" && entry.projectPath !== root) return;
+	const { installPath } = entry;
+	if (typeof installPath !== "string") {
+		noteUnverifiable(audit, key, {
+			unverifiable: "its install record names no installPath",
+		});
+		return;
+	}
 	const src = readPluginSource(marketplaceDir, name);
 	if ("unverifiable" in src) {
 		noteUnverifiable(audit, key, src);
 		return;
 	}
-	const up = readUpstreamManifest(marketplaceDir, src.rel, entry.gitCommitSha);
+	const sha =
+		typeof entry.gitCommitSha === "string" ? entry.gitCommitSha : undefined;
+	const up = readUpstreamManifest(marketplaceDir, src.rel, sha);
 	if ("unverifiable" in up) {
 		noteUnverifiable(audit, key, up);
 		return;
 	}
-	const cachedAt = path.join(entry.installPath, "hooks/hooks.json");
+	const cachedAt = path.join(installPath, "hooks/hooks.json");
 	const read = readText(cachedAt);
 	if (read.state === "unreadable") {
 		noteUnverifiable(audit, key, buildUnreadable(cachedAt, read.message));
@@ -969,19 +978,14 @@ function auditInstall(audit, plugin, entry, scope) {
 			text: cached,
 			at: cachedAt,
 		});
-		collectBrokenPluginPaths(
-			audit.brokenPluginPaths,
-			key,
-			entry.installPath,
-			cached,
-		);
+		collectBrokenPluginPaths(audit.brokenPluginPaths, key, installPath, cached);
 	}
 	if (isSameManifest(cached, up.text)) return;
 	audit.diverged.push({
 		key,
 		cachedAt,
 		basis: up.basis,
-		installPath: entry.installPath,
+		installPath,
 		cachedBytes: cached === null ? null : cached.length,
 		upstreamBytes: up.text === null ? null : up.text.length,
 		shape: divergenceShape(cached, up.text),
@@ -1450,16 +1454,18 @@ function readRunRecord(at, keyedBy) {
 /**
  * @param {string} at
  * @param {string} mode
- * @param {any} row
+ * @param {unknown} value
  * @returns {{ open: {at: string, mode: string, startedAt: string, ageMs: number} | null, chronic: {at: string, mode: string, deaths: number, startedAt: string} | null }}
  */
-function classifyReapRow(at, mode, row) {
+function classifyReapRow(at, mode, value) {
 	const neither = { open: null, chronic: null };
+	const row = asObject(value);
 	if (!row) return neither;
 	if (row.finishedAt) return neither;
 	if (typeof row.startedAt !== "string") return neither;
 	const chronic =
 		mode === "live" &&
+		typeof row.deaths === "number" &&
 		Number.isFinite(row.deaths) &&
 		row.deaths >= REAP_LIVE_DEATHS_TO_REPORT
 			? { at, mode, deaths: row.deaths, startedAt: row.startedAt }
@@ -1616,11 +1622,12 @@ function detachedAssertion(ctx) {
 
 /**
  * @param {string} at
- * @param {Record<string, any>} doc
+ * @param {Record<string, unknown>} doc
  * @param {Array<{at: string, job: string, deaths: number, lastFinishedAt: string}>} dead
  */
 function collectDeadJobs(at, doc, dead) {
-	for (const [job, row] of Object.entries(doc)) {
+	for (const [job, value] of Object.entries(doc)) {
+		const row = asObject(value);
 		if (!row) continue;
 		const deaths = Number(row.deaths);
 		if (!Number.isFinite(deaths) || deaths < DEATHS_TO_REPORT) continue;

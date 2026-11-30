@@ -35,6 +35,20 @@ const { buildHookCommandLine } = require("./lib/rule-emission");
 /** @typedef {{ total: number, byEvent: Record<string, number> }} HookCounts */
 /** @typedef {{ distinct: number, own: number, vendored: number, disabled: number }} SkillCounts */
 /** @typedef {{ link: boolean, text: string | null }} SkillEntry */
+/**
+ * @typedef {{
+ *   poolFiles: Record<string, number>,
+ *   poolRules: { total: number },
+ *   hooks: HookCounts,
+ *   hookCommands: Record<string, string>,
+ *   skills: SkillCounts,
+ *   guards: Record<string, GuardAnchor>,
+ *   measuredAt?: { date?: string, census?: string, document?: string },
+ *   [section: string]: unknown,
+ * }} Baseline
+ */
+/** @typedef {import("./lib/check").Ctx} Ctx */
+/** @typedef {Pick<Ctx, "broken">} BrokenCtx */
 
 // guess, lucmoseley/mantahostels#1771
 const DEFAULT_THRESHOLD_PCT = 10;
@@ -83,7 +97,7 @@ function readAt(root, rev = "HEAD") {
 }
 
 /**
- * @param {any} ctx
+ * @param {BrokenCtx} ctx
  * @param {string} root
  * @param {string} [rev]
  * @returns {Record<string, unknown>}
@@ -104,7 +118,7 @@ function readHooks(ctx, root, rev = "HEAD") {
 }
 
 /**
- * @param {any} ctx
+ * @param {BrokenCtx} ctx
  * @param {string} root
  * @param {string} [rev]
  * @returns {HookCounts}
@@ -125,7 +139,7 @@ function hookCounts(ctx, root, rev) {
 }
 
 /**
- * @param {any} ctx
+ * @param {BrokenCtx} ctx
  * @param {string} root
  * @param {string} [rev]
  * @returns {Record<string, string>}
@@ -314,9 +328,9 @@ function perEvent(live, was = {}) {
 }
 
 /**
- * @param {any} ctx
+ * @param {Ctx} ctx
  * @param {string} file
- * @returns {any}
+ * @returns {Baseline}
  */
 function readBaseline(ctx, file) {
 	const text = readIfPresent(file);
@@ -332,19 +346,19 @@ function readBaseline(ctx, file) {
 		return ctx.broken(`${file} will not parse: ${errMessage(e)}`);
 	}
 	const baseline = asObject(parsed) ?? {};
-	const missing = REQUIRED_SECTIONS.filter((k) => !baseline[k]);
+	const missing = REQUIRED_SECTIONS.filter((k) => !asObject(baseline[k]));
 	if (missing.length > 0)
 		return ctx.broken(
-			`${file} is missing ${missing.join(", ")} — nothing to compare against.`,
+			`${file} is missing ${missing.join(", ")}, or holds one that is not an object — nothing to compare against.`,
 		);
-	return baseline;
+	return /** @type {Baseline} */ (baseline);
 }
 
 /** @typedef {{ rev?: string, only?: Set<string> | null }} RebaselineScope */
 
 /**
  * @param {string} root
- * @param {any} baseline
+ * @param {Baseline} baseline
  * @param {RebaselineScope} scope
  * @returns {{ rows: Record<string, GuardAnchor>, anchored: string[], goneNamed: string[] }}
  */
@@ -355,9 +369,7 @@ function rebaselineGuards(root, baseline, { rev, only }) {
 	const anchored = [];
 	/** @type {string[]} */
 	const goneNamed = [];
-	for (const [rel, anchor] of Object.entries(
-		/** @type {Record<string, GuardAnchor>} */ (baseline.guards),
-	)) {
+	for (const [rel, anchor] of Object.entries(baseline.guards)) {
 		if (only && !only.has(rel)) {
 			guards[rel] = anchor;
 			continue;
@@ -375,7 +387,7 @@ function rebaselineGuards(root, baseline, { rev, only }) {
 
 /**
  * @param {string} root
- * @param {any} baseline
+ * @param {Baseline} baseline
  * @param {RebaselineScope} scope
  * @returns {{ rows: Record<string, number>, anchored: string[], goneNamed: string[] }}
  */
@@ -397,7 +409,7 @@ function rebaselinePoolFiles(root, baseline, { rev, only }) {
 	/** @type {string[]} */
 	const goneNamed = [];
 	const rows = {
-		.../** @type {Record<string, number>} */ (baseline.poolFiles),
+		...baseline.poolFiles,
 		...Object.fromEntries(
 			[...only]
 				.filter((k) => k in baseline.poolFiles)
@@ -417,7 +429,7 @@ function rebaselinePoolFiles(root, baseline, { rev, only }) {
 }
 
 /**
- * @param {any} baseline
+ * @param {Baseline} baseline
  * @param {Record<string, string>} liveHookCommands
  * @param {RebaselineScope} scope
  * @returns {{ rows: Record<string, string>, anchored: string[] }}
@@ -426,9 +438,9 @@ function rebaselineHookCommands(baseline, liveHookCommands, { only }) {
 	if (!only) return { rows: liveHookCommands, anchored: [] };
 	const anchored = [...only].filter((k) => k in liveHookCommands);
 	const rows = Object.fromEntries(
-		Object.entries(
-			/** @type {Record<string, string>} */ (baseline.hookCommands),
-		).filter(([k]) => !only.has(k) || k in liveHookCommands),
+		Object.entries(baseline.hookCommands).filter(
+			([k]) => !only.has(k) || k in liveHookCommands,
+		),
 	);
 	for (const k of anchored)
 		rows[k] = /** @type {string} */ (liveHookCommands[k]);
@@ -436,7 +448,7 @@ function rebaselineHookCommands(baseline, liveHookCommands, { only }) {
 }
 
 /**
- * @param {any} baseline
+ * @param {Baseline} baseline
  * @param {Set<string>} only
  * @param {Set<string>} settled
  * @returns {string[]}
@@ -452,9 +464,9 @@ function knownButGone(baseline, only, settled) {
 /**
  * @param {string} root
  * @param {string} file
- * @param {any} baseline
+ * @param {Baseline} baseline
  * @param {{ claim: boolean, rev?: string, only?: Set<string> | null }} opts
- * @returns {{ next: any, anchored: Set<string>, goneNamed: Set<string> }}
+ * @returns {{ next: Baseline, anchored: Set<string>, goneNamed: Set<string> }}
  */
 function rebaseline(root, file, baseline, { claim, rev, only }) {
 	const scope = { rev, only };
@@ -588,10 +600,10 @@ function readCommitInProgress(root) {
 }
 
 /**
- * @param {any} ctx
+ * @param {Ctx} ctx
  * @param {string} root
  * @param {string} file
- * @param {any} baseline
+ * @param {Baseline} baseline
  */
 function runRebaseline(ctx, root, file, baseline) {
 	const only = ctx.has("--only")
@@ -627,9 +639,9 @@ function runRebaseline(ctx, root, file, baseline) {
 }
 
 /**
- * @param {any} ctx
+ * @param {Ctx} ctx
  * @param {string} root
- * @param {any} baseline
+ * @param {Baseline} baseline
  * @param {{ only: Set<string>, rev: string }} scope
  */
 function refuseUnknownOnlyKeys(ctx, root, baseline, { only, rev }) {
@@ -652,7 +664,7 @@ function refuseUnknownOnlyKeys(ctx, root, baseline, { only, rev }) {
 /**
  * @param {Raise} raise
  * @param {HookCounts} hooks
- * @param {any} baseline
+ * @param {Baseline} baseline
  * @param {string} file
  */
 function checkHookCounts(raise, hooks, baseline, file) {
@@ -723,16 +735,14 @@ function buildGoneMessage(key, parsed, successor) {
 /**
  * @param {Raise} raise
  * @param {Record<string, string>} hookCommands
- * @param {any} baseline
+ * @param {Baseline} baseline
  * @returns {Set<string>}
  */
 function checkHookCommandsGone(raise, hookCommands, baseline) {
 	/** @type {Set<string>} */
 	const reportedMoves = new Set();
 
-	for (const [key, was] of Object.entries(
-		/** @type {Record<string, string>} */ (baseline.hookCommands),
-	)) {
+	for (const [key, was] of Object.entries(baseline.hookCommands)) {
 		const parsed = parseHookKey(key);
 		const { event, path: hookPath } = parsed;
 		const now = hookCommands[key];
@@ -772,7 +782,7 @@ function checkHookCommandsGone(raise, hookCommands, baseline) {
 /**
  * @param {Raise} raise
  * @param {Record<string, string>} hookCommands
- * @param {any} baseline
+ * @param {Baseline} baseline
  * @param {Set<string>} reportedMoves
  */
 function checkHookCommandsNew(raise, hookCommands, baseline, reportedMoves) {
@@ -792,7 +802,7 @@ function checkHookCommandsNew(raise, hookCommands, baseline, reportedMoves) {
 /**
  * @param {Raise} raise
  * @param {SkillCounts} skills
- * @param {any} baseline
+ * @param {Baseline} baseline
  */
 function checkSkillCounts(raise, skills, baseline) {
 	for (const key of /** @type {(keyof SkillCounts)[]} */ ([
@@ -813,13 +823,11 @@ function checkSkillCounts(raise, skills, baseline) {
 /**
  * @param {Raise} raise
  * @param {Record<string, number | null>} pool
- * @param {any} baseline
+ * @param {Baseline} baseline
  * @param {number} threshold
  */
 function checkPoolFiles(raise, pool, baseline, threshold) {
-	for (const [rel, was] of Object.entries(
-		/** @type {Record<string, number>} */ (baseline.poolFiles),
-	)) {
+	for (const [rel, was] of Object.entries(baseline.poolFiles)) {
 		const now = pool[rel];
 		if (now === undefined)
 			throw new Error(`readPoolSizes returned no entry for ${rel}`);
@@ -847,12 +855,10 @@ function checkPoolFiles(raise, pool, baseline, threshold) {
 /**
  * @param {Raise} raise
  * @param {Record<string, string | null>} digests
- * @param {any} baseline
+ * @param {Pick<Baseline, "guards">} baseline
  */
 function checkGuards(raise, digests, baseline) {
-	for (const [rel, anchor] of Object.entries(
-		/** @type {Record<string, GuardAnchor>} */ (baseline.guards),
-	)) {
+	for (const [rel, anchor] of Object.entries(baseline.guards)) {
 		const now = digests[rel];
 		if (now === null) {
 			raise(
@@ -882,7 +888,7 @@ function checkGuards(raise, digests, baseline) {
 }
 
 /**
- * @param {any} ctx
+ * @param {Ctx} ctx
  * @param {string} against
  * @param {string} counted
  * @param {string[]} lines
@@ -1021,7 +1027,7 @@ const SPEC = {
 		"--touched-by",
 	],
 	flags: ["--no-claim", "--rebaseline"],
-	run(/** @type {any} */ ctx) {
+	run(ctx) {
 		try {
 			return runChecks(ctx);
 		} catch (e) {

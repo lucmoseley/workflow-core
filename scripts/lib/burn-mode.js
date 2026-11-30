@@ -160,8 +160,13 @@ if (require.main === module) {
 				);
 			process.exit(rows.some((r) => r.faults.length > 0) ? 1 : 0);
 		}
+		writeFd(
+			2,
+			"burn-mode: usage: burn-mode.js marker | plans [--quiet] | report\n",
+		);
 		process.exit(2);
-	} catch {
+	} catch (err) {
+		writeFd(2, `burn-mode: ${caught(err).message}\n`);
 		process.exit(2);
 	}
 }

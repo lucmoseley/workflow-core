@@ -215,12 +215,21 @@ function noVerdictWhy(code) {
 	return null;
 }
 
+/**
+ * @param {() => Promise<boolean>} hold
+ * @param {() => Promise<number>} start
+ * @returns {Promise<number>}
+ */
+const runPastLoadHold = (hold, start) =>
+	hold().then((go) => (go ? start() : SUITE_NOT_RUN_EXIT));
+
 module.exports = {
 	CLEARED,
 	noVerdictWhy,
 	parseFailingFiles,
 	parseFailingTests,
 	parsePlainLines,
+	runPastLoadHold,
 	STILL_FAILING,
 	SUITE_NOT_RUN_EXIT,
 };

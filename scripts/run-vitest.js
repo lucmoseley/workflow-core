@@ -148,7 +148,10 @@ const {
 } = require("./lib/dirty-tree.js");
 const { shellQuote } = require("./lib/sh-quote.js");
 const { relativeUnder } = require("./lib/is-under.js");
-const { SUITE_NOT_RUN_EXIT } = require("./lib/suite-output.js");
+const {
+	SUITE_NOT_RUN_EXIT,
+	runPastLoadHold,
+} = require("./lib/suite-output.js");
 const {
 	QUEUE_FLAG,
 	FULL_FLAG,
@@ -2151,14 +2154,6 @@ function openRunRecord(argv) {
 	return recordInFlight({ session, args: argv });
 }
 
-/**
- * @param {() => Promise<boolean>} hold
- * @param {() => Promise<number>} start
- * @returns {Promise<number>}
- */
-const runPastLoadHold = (hold, start) =>
-	hold().then((go) => (go ? start() : SUITE_NOT_RUN_EXIT));
-
 if (require.main === module) {
 	const argv = process.argv.slice(2);
 	const refusal =
@@ -2197,4 +2192,4 @@ if (require.main === module) {
 	}
 }
 
-module.exports = { main, runPastLoadHold };
+module.exports = { main };
