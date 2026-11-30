@@ -99,8 +99,11 @@ const WHO_CAN_RUN_IT =
 
 const REPO = process.env.WFC_REPO_DIR || hostRoot();
 
-const hasSweepWorkflow = () =>
-	fs.existsSync(path.join(REPO, ".github", "workflows", SWEEP_WORKFLOW));
+/** @param {string} file */
+const hasWorkflow = (file) =>
+	fs.existsSync(path.join(REPO, ".github", "workflows", file));
+
+const hasSweepWorkflow = () => hasWorkflow(SWEEP_WORKFLOW);
 
 /** @param {string|null|undefined} sha */
 const short = (sha) => (sha || "").slice(0, 7);
@@ -1053,13 +1056,26 @@ function sayBisectRange(ctx, branch, broken, { keyed, failuresOf }) {
 		const range = readRange({ ...ends, cwd: REPO });
 		ctx.say("");
 		for (const line of renderRange(range, ends)) ctx.say(line);
-		for (const line of buildBisectAdvice(range, {
-			...ends,
-			workflow: BISECT_WORKFLOW,
-			repoFlag: repoFlag(),
-		}))
-			ctx.say(line);
+		for (const line of bisectAdviceHere(range, ends)) ctx.say(line);
 	}
+}
+
+/**
+ * @param {import("./lib/commit-range.js").RangeResult} range
+ * @param {{good: string, bad: string}} ends
+ * @returns {string[]}
+ */
+function bisectAdviceHere(range, ends) {
+	const advice = buildBisectAdvice(range, {
+		...ends,
+		workflow: BISECT_WORKFLOW,
+		repoFlag: repoFlag(),
+	});
+	if (advice.length === 0 || hasWorkflow(BISECT_WORKFLOW)) return advice;
+	return [
+		"",
+		`No bisect: no .github/workflows/${BISECT_WORKFLOW} in this tree, so read the range above for the commit.`,
+	];
 }
 
 runCheck({

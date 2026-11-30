@@ -30,10 +30,8 @@ const SHAS: string[] = (() => {
 	fs.mkdirSync(path.join(RANGE_REPO, ".github", "workflows"), {
 		recursive: true,
 	});
-	fs.writeFileSync(
-		path.join(RANGE_REPO, ".github", "workflows", "scheduled-checks.yml"),
-		"",
-	);
+	for (const wf of ["scheduled-checks.yml", "bisect.yml"])
+		fs.writeFileSync(path.join(RANGE_REPO, ".github", "workflows", wf), "");
 	for (let i = 0; i <= 16; i++) {
 		fs.writeFileSync(path.join(RANGE_REPO, `f${i}.txt`), String(i));
 		g(["add", "-A"]);
@@ -1267,6 +1265,22 @@ describe("the bisect is offered only where it could tell you something (mantahos
 		const out = check(["--notify"]).stdout;
 		expect(out).toContain("Commit range unavailable");
 		expect(out).toContain("gh workflow run bisect.yml");
+	});
+
+	it("says no bisect workflow is installed where the tree has none (#6002)", () => {
+		const noBisectRepo = fs.mkdtempSync(
+			path.join(os.tmpdir(), "ci-status-nobisect-"),
+		);
+		execFileSync("git", ["clone", "-q", RANGE_REPO, noBisectRepo]);
+		fs.rmSync(path.join(noBisectRepo, ".github", "workflows", "bisect.yml"));
+		redOver(back(4), back(0));
+
+		const out = check(["--notify"], { WFC_REPO_DIR: noBisectRepo }).stdout;
+		expect(out).toContain("4 commit(s) since the last green run");
+		expect(out).toContain(
+			"No bisect: no .github/workflows/bisect.yml in this tree",
+		);
+		expect(out).not.toContain("gh workflow run bisect.yml");
 	});
 });
 
