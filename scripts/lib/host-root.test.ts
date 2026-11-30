@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { callCost } from "./call-cost-harness.js";
 import {
 	bareRepoTemplate,
 	defineTemplate,
@@ -15,6 +16,15 @@ const SEAM = path.join(__dirname, "host-root.js");
 
 const template = defineTemplate(trioTemplate());
 const bareRepo = defineTemplate(bareRepoTemplate);
+const submoduleShaped = defineTemplate((root) => {
+	fs.mkdirSync(path.join(root, "modules"));
+	spawnSync("git", [
+		"init",
+		"-q",
+		`--separate-git-dir=${path.join(root, "modules", "sub")}`,
+		path.join(root, "tree"),
+	]);
+});
 
 describe("the host seam", () => {
 	let dir: string;
@@ -136,6 +146,82 @@ describe("the host seam", () => {
 		it("keeps a CLAUDE_PROJECT_DIR naming an unrelated main checkout", () => {
 			fs.writeFileSync(path.join(at.elsewhere, "a.md"), "elsewhere\n");
 			expect(readFromHost(at.wt, at.elsewhere)).toBe("elsewhere\n");
+		});
+
+		describe("the cost of a declared linked worktree, paid once per hook call (#6014)", () => {
+			const costFrom = (
+				projectDir: string,
+				extra: Record<string, string> = {},
+			) => {
+				const probe = path.join(dir, "probe.js");
+				fs.writeFileSync(
+					probe,
+					`process.stdout.write(require(${JSON.stringify(SEAM)}).hostRoot())`,
+				);
+				const env = Object.fromEntries(
+					Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_")),
+				);
+				return callCost(probe, [], {
+					cwd: projectDir,
+					env: { ...env, CLAUDE_PROJECT_DIR: projectDir, ...extra },
+				});
+			};
+
+			it("reads the main checkout from the .git file and commondir, starting no git", () => {
+				const r = costFrom(at.wt);
+				expect(r.stdout).toBe(at.shared);
+				expect(r.children).toEqual([]);
+			});
+
+			it("asks git where the gitdir has no commondir", () => {
+				const tree = fs.realpathSync(
+					path.join(submoduleShaped.instantiate(path.join(dir, "sm")), "tree"),
+				);
+				const r = costFrom(tree);
+				expect(r.stdout).toBe(tree);
+				expect(r.children).toEqual(["git rev-parse"]);
+			});
+
+			it.each(["GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE"])(
+				"asks git where %s is set, since it overrides the .git file",
+				(name) => {
+					const value =
+						name === "GIT_WORK_TREE" ? at.wt : path.join(at.shared, ".git");
+					const r = costFrom(at.wt, { [name]: value });
+					expect(r.stdout).toBe(at.shared);
+					expect(r.children).toEqual(["git rev-parse"]);
+				},
+			);
+
+			it("asks git where GIT_DIR is set but empty", () => {
+				const r = costFrom(at.wt, { GIT_DIR: "" });
+				expect(r.children).toEqual(["git rev-parse"]);
+			});
+
+			it("resolves a relative gitdir through a symlink physically, as git does", () => {
+				const registration = /^gitdir: (.+)$/m.exec(
+					fs.readFileSync(path.join(at.wt, ".git"), "utf8"),
+				)?.[1];
+				fs.mkdirSync(path.join(dir, "deep", "x"), { recursive: true });
+				fs.symlinkSync(path.join(dir, "deep", "x"), path.join(dir, "hop"));
+				fs.writeFileSync(
+					path.join(at.wt, ".git"),
+					`gitdir: ../hop/../../${path.relative(dir, String(registration))}\n`,
+				);
+				const r = costFrom(at.wt);
+				expect(r.stdout).toBe(at.shared);
+				expect(r.children).toEqual([]);
+			});
+
+			it("asks git where the worktree's gitdir has lost its HEAD", () => {
+				const registration = /^gitdir: (.+)$/m.exec(
+					fs.readFileSync(path.join(at.wt, ".git"), "utf8"),
+				)?.[1];
+				fs.rmSync(path.join(String(registration), "HEAD"));
+				const r = costFrom(at.wt);
+				expect(r.stdout).toBe(at.wt);
+				expect(r.children).toEqual(["git rev-parse"]);
+			});
 		});
 	});
 

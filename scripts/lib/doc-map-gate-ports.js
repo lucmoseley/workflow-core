@@ -5,14 +5,7 @@ const path = require("node:path");
 const { CHILD_MAX_BUFFER } = require("./child-buffer.js");
 const { gitBinary, gitSpawnOptions } = require("./git.js");
 const { substituted } = require("./precommit-gate-verdicts.js");
-
-/**
- * @param {import("node:child_process").SpawnSyncReturns<unknown>} run
- * @param {number} otherwise
- */
-const shellStatus = (run, otherwise) =>
-	run.status ??
-	(run.signal ? 128 + os.constants.signals[run.signal] : otherwise);
+const { childStatus, signalStatus } = require("./signal-status.js");
 
 const HOOK_SIGNALS = new Set(["SIGHUP", "SIGINT", "SIGTERM"]);
 
@@ -20,7 +13,7 @@ class Interrupted extends Error {
 	/** @param {NodeJS.Signals} signal */
 	constructor(signal) {
 		super(`interrupted by ${signal}`);
-		this.status = 128 + os.constants.signals[signal];
+		this.status = signalStatus(signal);
 	}
 }
 
@@ -132,8 +125,10 @@ function realPorts(scripts, made, { cwd, env }) {
 				? { ok: true, deleted: run.stdout.toString().replace(/\0/g, "") !== "" }
 				: { ok: false, deleted: false };
 		},
-		check: (args, out) =>
-			shellStatus(nodeInto("check-doc-map.js", args, out, { err: true }), 1),
+		check: (args, out) => {
+			const run = nodeInto("check-doc-map.js", args, out, { err: true });
+			return childStatus(run.status, run.signal, 1);
+		},
 		checkJson: (args, out, indexFile) => {
 			nodeInto("check-doc-map.js", args, out, { err: false, indexFile });
 		},
@@ -159,7 +154,7 @@ function realPorts(scripts, made, { cwd, env }) {
 				"checker-new-faults.js",
 			);
 			return {
-				status: shellStatus(run, 2),
+				status: childStatus(run.status, run.signal, 2),
 				stdout: run.stdout ?? "",
 				stderr: run.stderr ?? "",
 			};

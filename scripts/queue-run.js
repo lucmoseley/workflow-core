@@ -7,6 +7,7 @@ const path = require("node:path");
 
 const { caught } = require("./lib/caught.js");
 const { noop } = require("./lib/noop.js");
+const { childStatus } = require("./lib/signal-status.js");
 const { parseOrCode } = require("./lib/cli-args.js");
 const { logger } = require("./lib/entry-input.js");
 const { hostRoot } = require("./lib/host-root.js");
@@ -245,9 +246,7 @@ const STDOUT = { write: (s) => writeFd(1, s) };
  * @returns {number}
  */
 function exitStatus(code, signal) {
-	if (code !== null) return code;
-	const number = signal ? os.constants.signals[signal] : undefined;
-	return number ? 128 + number : 1;
+	return childStatus(code, signal, 1);
 }
 
 /** @typedef {keyof typeof SLOT_KINDS} Slot */

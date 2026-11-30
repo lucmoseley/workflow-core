@@ -229,11 +229,12 @@ on_signal() {
   local code=$?
   local sig="$1"
   local sig_num=""
+  local -r shell_signal_base=128
   case "$sig" in
     TERM) sig_num=15 ;;
     HUP) sig_num=1 ;;
   esac
-  if [[ -n "$SIGNAL_DIR" ]] && [[ -n "$sig_num" ]] && [[ "$code" -eq "$((128 + sig_num))" ]]; then
+  if [[ -n "$SIGNAL_DIR" ]] && [[ -n "$sig_num" ]] && [[ "$code" -eq "$((shell_signal_base + sig_num))" ]]; then
     printf '%s\n' "$sig" >"$SIGNAL_DIR/.signal" 2>/dev/null
     trap - TERM HUP
     kill -"$sig" "$$"

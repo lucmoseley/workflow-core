@@ -122,6 +122,7 @@ const KNOWN_KEYS = [
 	"sensitivePaths",
 	"mods",
 	"stepsOwed",
+	"statusChecks",
 ];
 
 /** @returns {Record<Command, string|null>} */
@@ -189,6 +190,7 @@ const unsetCommands = () =>
  * @property {{weeklyCount?: number}} [retro]
  * @property {{threshold?: number, exclude?: string[]}} [archScan]
  * @property {SensitivePath[]} [sensitivePaths]
+ * @property {ReadonlyArray<StatusCheck>} statusChecks
  * @property {string[]} warnings
  * @property {ConfigFault[]} faults
  */
@@ -649,6 +651,55 @@ const DEFAULT_FOCUS = "access control and money logic";
 /** @param {unknown} v @returns {v is string} */
 const isNonEmptyString = (v) => typeof v === "string" && v !== "";
 
+/** @typedef {readonly [string, string, ...string[]]} StatusCheck */
+
+/** @param {unknown} v @returns {v is StatusCheck} */
+const isStatusCheck = (v) =>
+	isStringArray(v) &&
+	v.length >= 2 &&
+	isNonEmptyString(v[0]) &&
+	isRepoPath(v[1]);
+
+/**
+ * @param {RawConfig} cfg
+ * @returns {StatusCheck[]}
+ */
+function readStatusChecks(cfg) {
+	const declared = readKey(cfg, "statusChecks", Array.isArray, "an array");
+	if (!declared) return [];
+	/** @type {StatusCheck[]} */
+	const read = [];
+	const names = new Set();
+	declared.forEach((entry, i) => {
+		if (!isStatusCheck(entry))
+			cfg.warnings.push(
+				`"statusChecks[${i}]" is not [name, script, ...args] strings with a repo-relative script — entry dropped`,
+			);
+		else if (names.has(entry[0]))
+			cfg.warnings.push(
+				`"statusChecks[${i}]" repeats the name ${JSON.stringify(entry[0])} — entry dropped`,
+			);
+		else {
+			names.add(entry[0]);
+			read.push(entry);
+		}
+	});
+	return read;
+}
+
+/**
+ * @param {{root: string}} opts
+ * @returns {{file: string, statusChecks: StatusCheck[]}}
+ */
+function loadStatusChecks({ root }) {
+	const file = path.join(root, CONFIG_PATH);
+	/** @type {RawConfig} */
+	const cfg = { raw: parseConfigFile(file), warnings: [], faults: [] };
+	const statusChecks = readStatusChecks(cfg);
+	for (const w of cfg.warnings) warnOnce(`WARN ${file}: ${w}`);
+	return { file, statusChecks };
+}
+
 /**
  * @param {RawConfig} cfg
  * @returns {SensitivePath[]|undefined}
@@ -895,6 +946,7 @@ function readConfig({
 		);
 
 	const sensitivePaths = readSensitivePaths(cfg);
+	const statusChecks = readStatusChecks(cfg);
 	if (
 		Array.isArray(raw.modules) &&
 		raw.modules.includes("mutation") &&
@@ -980,6 +1032,7 @@ function readConfig({
 		retro,
 		archScan,
 		sensitivePaths,
+		statusChecks,
 		warnings,
 		faults,
 	};
@@ -1421,6 +1474,7 @@ module.exports = {
 	coreHost,
 	hostRoot,
 	readConfig,
+	loadStatusChecks,
 	wholeRunShardCount,
 	resolveKey,
 	resolveCorpus,
