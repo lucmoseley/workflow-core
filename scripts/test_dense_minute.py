@@ -79,9 +79,11 @@ holdForLoad({
 
 
 @pytest.mark.parametrize(
-    "env", [{}, {"WFC_LOAD_NO_HOLD": "1"}], ids=["held", "no-hold"]
+    ("env", "branch"),
+    [({}, "still"), ({"WFC_LOAD_NO_HOLD": "1"}, "WFC_LOAD_NO_HOLD=1")],
+    ids=["held", "no-hold-6044"],
 )
-def test_counts_each_refusal_hold_for_load_prints(corpus, env):
+def test_counts_each_refusal_hold_for_load_prints(corpus, env, branch):
     printed = subprocess.run(
         [
             "node",
@@ -94,6 +96,7 @@ def test_counts_each_refusal_hold_for_load_prints(corpus, env):
         text=True,
         check=True,
     ).stdout
+    assert branch in printed
     f = corpus("s1", call(1, "Bash", (T0, T0 + 1), printed))
     assert d.minutes([str(f)], T0, T0 + 600, Counter())[T0]["refused"] == 1
 
