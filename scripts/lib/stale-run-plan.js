@@ -951,7 +951,6 @@ const unreadRepos = (snap) =>
 	);
 
 /**
- * #5998
  * @param {{was: string[], closed: string[], listed: Set<string>, unread: Set<string>}} at
  * @returns {string[]}
  */
@@ -1006,7 +1005,6 @@ function settleCauses(snap, bySig) {
 }
 
 /**
- * #5998
  * @param {Ctx} ctx
  * @returns {Pick<Plan, "causes" | "causesDisposed">}
  */
