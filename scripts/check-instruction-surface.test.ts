@@ -1397,6 +1397,40 @@ describe("reading git rather than the working tree", () => {
 		expect(run().out).toMatch(/GUARD-CHANGED/);
 	});
 
+	it("refuses to re-anchor mid-merge, writing nothing, and re-anchors once the merge commits (#6079)", () => {
+		writeBaseline();
+		const base = git("rev-parse", "--abbrev-ref", "HEAD").trim();
+		git("checkout", "-q", "-b", "side");
+		write("scripts/guard-two.sh", "#!/bin/sh\necho side wording\n");
+		git("commit", "-q", "-am", "side");
+		git("checkout", "-q", base);
+		write("scripts/guard-two.sh", "#!/bin/sh\necho base wording\n");
+		git("commit", "-q", "-am", "base");
+		expect(() => git("merge", "-q", "side")).toThrow();
+		write("scripts/guard-two.sh", "#!/bin/sh\necho merged wording\n");
+		git("add", "scripts/guard-two.sh");
+		const before = fs.readFileSync(path.join(dir, BASELINE), "utf8");
+
+		for (const args of [[], ["--only", "scripts/guard-two.sh"]]) {
+			const r = run("--rebaseline", "--no-claim", ...args);
+			expect(r.status).toBe(2);
+			expect(r.out).toMatch(/a merge is in progress \(MERGE_HEAD\)/);
+			expect(r.out).toMatch(/Commit the merge first, then re-anchor/);
+			expect(r.out).not.toMatch(/re-anchored/);
+		}
+		expect(fs.readFileSync(path.join(dir, BASELINE), "utf8")).toBe(before);
+
+		git("commit", "-q", "--no-edit");
+		const r = run(
+			"--rebaseline",
+			"--no-claim",
+			"--only",
+			"scripts/guard-two.sh",
+		);
+		expect(r.status).toBe(0);
+		expect(run().out).not.toMatch(/GUARD-CHANGED/);
+	});
+
 	it("ignores an uncommitted hook entry, in the counts and the command texts (#1879)", () => {
 		writeBaseline();
 		write(".claude/settings.json", settings({ PreToolUse: 3, Stop: 1 }));
