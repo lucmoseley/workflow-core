@@ -108,6 +108,8 @@ const LAUNCHES: [string, string][] = [
 	["npm run --loglevel warn test:py", "npm-py|test:py|5"],
 	["npm run test --silent", "npm-vitest|test|3"],
 	["npm --prefix ../other run test", "none"],
+	["npm run test --workspaces", "none"],
+	["npm --workspace=pkg test", "none"],
 	["npm run --silent", "none"],
 	["node scripts/run-vitest.js", "wrapper||2"],
 	["node scripts/run-pytest.js --full", "npm-py||2"],
