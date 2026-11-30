@@ -9,9 +9,8 @@ import {
 	runEventCores,
 	splitCheckout,
 } from "./guard-core-testkit";
+import { kitContext, sharedReaders } from "./kit-context.js";
 import { readRuleText } from "./rule-text.js";
-
-const { kitContext, sharedReaders } = require("./kit-context.js");
 
 const { decide } = require("./hot-path-inject.js") as {
 	decide: (file: string, ctx: unknown) => unknown;
@@ -102,7 +101,7 @@ describe("a write the core does not see", () => {
 });
 
 describe("once the rule is told", () => {
-	it("returns on the latch the injection itself wrote", () => {
+	it("returns before any read on the latch the injection wrote, #6081 (told read the warn latch)", () => {
 		expect(write("scripts/guard-x.js")).not.toBe("");
 		const unread = () => {
 			throw new Error("read after the latch");
@@ -118,19 +117,5 @@ describe("once the rule is told", () => {
 			isFile: unread,
 		};
 		expect(decide(path.join(root, "scripts/guard-x.js"), ctx)).toBeNull();
-	});
-
-	it("returns on the latch before any other read", () => {
-		const unread = () => {
-			throw new Error("read after the latch");
-		};
-		expect(
-			decide(path.join("/x", "scripts/guard-x.js"), {
-				readLatch: (name: string) => (name === "hot-path-cost" ? "" : null),
-				tree: unread,
-				input: {},
-				isFile: unread,
-			}),
-		).toBeNull();
 	});
 });
