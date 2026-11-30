@@ -118,6 +118,7 @@ function run(ctx) {
 	if (page.state === "unreadable")
 		return ctx.broken(`${PAGE} will not read: ${page.message}`);
 	const tree = require("./lib/plugin-tree.js");
+	const { KEPT, LEFT_BEHIND } = require("./lib/left-behind.js");
 	const written = new Set([
 		...initPaths([...MODULES]),
 		...tree.HOST_OWNED_DOCS,
@@ -132,7 +133,7 @@ function run(ctx) {
 	coverageFaults(
 		ctx,
 		all,
-		[...tree.COPIED, ...tree.LEFT_BEHIND, ...tree.KEPT, ...written],
+		[...tree.COPIED, ...LEFT_BEHIND, ...KEPT, ...written],
 		readTopLevelPaths(root, ctx),
 	);
 	for (const f of ctx.findings) ctx.say(`  ${f.message}`);
