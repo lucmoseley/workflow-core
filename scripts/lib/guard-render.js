@@ -3,6 +3,8 @@ const { caught } = require("./caught.js");
 const { agentKey, bare, latchPath, warnId } = require("./kit-context.js");
 const { trimEndRun } = require("./trim-run.js");
 
+const ruleText = () => require("./rule-text.js");
+
 /**
  * @typedef {import("./guard-entry.js").Decision} Decision
  * @typedef {import("./guard-entry.js").Injection} Injection
@@ -103,7 +105,7 @@ function renderInjection(
  * @param {{ name: string, id: string, bytes: number, cap: number, root: string }} over
  */
 function overCapReason({ name, id, bytes, cap, root }) {
-	const file = require("./rule-text.js").fragmentPath(id, root);
+	const file = ruleText().fragmentPath(id, root);
 	const own = Buffer.byteLength(
 		trimEndRun(fs.readFileSync(file, "utf8"), "\n"),
 	);
@@ -126,7 +128,7 @@ const respelled = (text, corePaths) =>
  * @param {string} root
  */
 function readRules(ids, root) {
-	const { readRuleText } = require("./rule-text.js");
+	const { readRuleText } = ruleText();
 	const { readRuleCap } = require("./rule-emission.js");
 	return {
 		cap: ids.length > 0 ? readRuleCap() : Number.POSITIVE_INFINITY,
@@ -150,7 +152,7 @@ const ownLatches = ({ latchAfter, latchWrites = [] }) => [
  */
 function refuseUnreadable(e, { name, log, prelude }) {
 	const msg = caught(e).message;
-	const { RuleMissing } = require("./rule-text.js");
+	const { RuleMissing } = ruleText();
 	log(`rule fragment unreadable — refusing: ${msg}`);
 	return {
 		deny: refusal(
