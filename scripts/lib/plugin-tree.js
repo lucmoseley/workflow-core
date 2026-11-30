@@ -27,6 +27,7 @@ const { isCollectedTestOrConftest } = require("./test-kind.js");
 const { noticeFaults } = require("./vendored-notices.js");
 const { trimStartRun } = require("./trim-run.js");
 const { CORE_DOCS } = require("./core-docs.js");
+const { isLeftBehind, KEPT, LEFT_BEHIND } = require("./left-behind.js");
 
 const PRACTICE_DIR = "docs/practice";
 const CORE_ONLY_PRACTICE = "\n## In workflow-core\n";
@@ -53,34 +54,6 @@ const COPIED = [
 	MIGRATIONS_DIR,
 	ENTRY,
 ];
-const LEFT_BEHIND_CLASS = /^scripts\/(measure[-_]|bench_|probe-|sample_)/;
-const LEFT_BEHIND = new Set([
-	"scripts/check-surface-contract.js",
-	"scripts/generate-plugin-tree.js",
-	"scripts/lib/plugin-tree.js",
-	"scripts/lib/release-tags.js",
-	"scripts/lib/surface-closure.js",
-	"scripts/release-contains.js",
-	"scripts/release-plugin.js",
-	"scripts/idle-maxworkers-bench.sh",
-	"scripts/snapshot-memory.sh",
-	"scripts/typecheck-mods.js",
-	".claude/skills/new-repo",
-]);
-const KEPT = new Set([
-	"scripts/measure-turn-band.js",
-	"scripts/bench_suite_concurrency.py",
-	"scripts/measure-bundle-cost.js",
-	"scripts/measure-session-cost.js",
-	"scripts/measure-outcome-review.js",
-	"scripts/measure-ticket-mix.js",
-]);
-/**
- * @param {string} rel
- * @returns {boolean}
- */
-const isLeftBehind = (rel) =>
-	LEFT_BEHIND.has(rel) || (LEFT_BEHIND_CLASS.test(rel) && !KEPT.has(rel));
 const HOST_OWNED_DOCS = new Set([
 	"docs/doc-map.md",
 	"docs/roadmap-digest.md",

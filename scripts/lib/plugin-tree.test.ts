@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { isLeftBehind } from "./left-behind.js";
 import { buildTree, isShipped } from "./plugin-tree.js";
 import {
 	buildCitableLineTest,
@@ -335,8 +336,9 @@ describe("the tree rendered from the core", () => {
 	});
 });
 
+const LEFT_BEHIND_LIST = "scripts/lib/left-behind.js";
 const TS_OR_SKIPPED_DIR = /\.[cm]?tsx?$|^(fixtures|__pycache__|node_modules)$/;
-const isLeftBehind = (root: string, rel: string) =>
+const isUnshippedScript = (root: string, rel: string) =>
 	!isShipped(root, rel) &&
 	!TS_OR_SKIPPED_DIR.test(path.basename(rel)) &&
 	!isCollectedTestOrConftest(path.basename(rel));
@@ -353,7 +355,7 @@ const readLeftBehindReferences = (root: string, out: string) => {
 						.map((n) => `scripts/lib/${n}`)
 				: [],
 		)
-		.filter((rel) => isLeftBehind(root, rel))
+		.filter((rel) => isUnshippedScript(root, rel))
 		.map((rel) => ({
 			rel,
 			pattern: new RegExp(
@@ -363,10 +365,12 @@ const readLeftBehindReferences = (root: string, out: string) => {
 			),
 		}));
 	return readFiles(out)
-		.filter((f) =>
-			/^(scripts|\.husky|\.claude\/skills|docs\/agents)\/|^hooks\/hooks\.json$/.test(
-				f,
-			),
+		.filter(
+			(f) =>
+				f !== LEFT_BEHIND_LIST &&
+				/^(scripts|\.husky|\.claude\/skills|docs\/agents)\/|^hooks\/hooks\.json$/.test(
+					f,
+				),
 		)
 		.flatMap((f) => {
 			const isComment =
@@ -488,6 +492,39 @@ describe("the core-only class (#440)", () => {
 		expect(shipped("scripts/measure-session-cost.js")).toBe(true);
 		expect(shipped("scripts/lib/measure-x.js")).toBe(true);
 		expect(shipped("scripts/session-arbiter.js")).toBe(true);
+	});
+
+	it("ships left-behind.js, whose isLeftBehind agrees with the build on every script (#6010)", () => {
+		const out = path.join(tmp, "out");
+		buildTree(CORE, out);
+		const built = new Set(readFiles(out));
+		const judged = readFiles(path.join(CORE, "scripts"))
+			.map((f) => `scripts/${f.split(path.sep).join("/")}`)
+			.filter(
+				(rel) =>
+					!rel.split("/").some((s) => TS_OR_SKIPPED_DIR.test(s)) &&
+					!isCollectedTestOrConftest(path.basename(rel)),
+			);
+		expect(judged).toContain("scripts/measure-turn-band.js");
+		expect(judged).toContain("scripts/release-plugin.js");
+		expect(
+			judged.filter((rel) => isLeftBehind(rel) === built.has(rel)),
+		).toEqual([]);
+
+		const run = spawnSync(
+			process.execPath,
+			[
+				"-e",
+				`const path = require("node:path");
+				const { resolveCore } = require(process.argv[1]);
+				const { isLeftBehind } = require(path.join(resolveCore(), "scripts/lib/left-behind.js"));
+				process.stdout.write(JSON.stringify(["scripts/measure-turn-band.js", "scripts/release-plugin.js"].map(isLeftBehind)));`,
+				path.join(out, "scripts/lib/resolve-core.js"),
+			],
+			{ encoding: "utf8", env: { ...process.env, WORKFLOW_CORE_DIR: out } },
+		);
+		expect(run.stderr).toBe("");
+		expect(run.stdout).toBe("[false,true]");
 	});
 });
 
