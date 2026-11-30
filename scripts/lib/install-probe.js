@@ -9,10 +9,13 @@ const {
 	withHostRootSpelling,
 	withRuleStore,
 } = require("./rule-text.js");
+const { machineMarkerPath } = require("./machine-marker.js");
 
-const INSTALL_ROOT_CHARS =
-	`/home/${"u".repeat(32)}/.claude/plugins/cache/workflow-core/workflow-core/10.10.10`
-		.length;
+/* #6077 */
+const INSTALL_ROOT_CHARS = path.join(
+	machineMarkerPath(".guard-code", { HOME: `/home/${"u".repeat(32)}` }),
+	"0".repeat(40),
+).length;
 
 /* #5475: guess. */
 const HOST_ROOT_STANDIN = `/${"h".repeat(INSTALL_ROOT_CHARS - 1)}`;
