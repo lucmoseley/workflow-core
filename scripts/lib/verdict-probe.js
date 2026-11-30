@@ -249,7 +249,7 @@ function inconclusiveWhy(r, which) {
 	if (why === null) return null;
 	const refusal =
 		r.code === SUITE_NOT_RUN_EXIT
-			? r.out.split("\n").findLast((l) => l.includes("REFUSED"))
+			? r.out.split("\n").findLast((l) => l.trim() !== "")
 			: undefined;
 	return `the ${which} run ${why}${refusal ? `: ${refusal.trim().replace(/\.$/, "")}` : ""}`;
 }

@@ -198,7 +198,11 @@ const buildOverloadText = (load) =>
 // guess, #830
 const LOAD_POLL_MS = 15_000;
 const LOAD_HOLD_MS = 5 * 60 * 1000;
+
 const LOAD_NO_HOLD_ENV = "WFC_LOAD_NO_HOLD";
+
+/** @param {string} why */
+const buildRefusedLine = (why) => `run-vitest: REFUSED — ${why}\n`;
 
 /**
  * @param {{ pollMs?: number, timeoutMs?: number, read?: () => LoadReading, sleepFn?: (ms: number) => Promise<void>, out?: { write: (s: string) => unknown }, env?: NodeJS.ProcessEnv }} [options]
@@ -217,7 +221,9 @@ function holdForLoad({
 		const r = read();
 		if (r.overloaded)
 			out.write(
-				`run-vitest: REFUSED — ${buildOverloadText(r)}, and ${LOAD_NO_HOLD_ENV}=1 asks for no load hold (#6038).\n`,
+				buildRefusedLine(
+					`${buildOverloadText(r)}, and ${LOAD_NO_HOLD_ENV}=1 asks for no load hold (#6038).`,
+				),
 			);
 		return Promise.resolve(!r.overloaded);
 	}
@@ -236,8 +242,10 @@ function holdForLoad({
 		}
 		if (Date.now() - started >= timeoutMs) {
 			out.write(
-				`run-vitest: REFUSED — load1 still ${r.load1}, at or above the ${r.ceiling} ceiling (#830), after ${secs()}s. ` +
-					"Re-run the same command later; it holds on load by itself (rule:load-wait).\n",
+				buildRefusedLine(
+					`load1 still ${r.load1}, at or above the ${r.ceiling} ceiling (#830), after ${secs()}s. ` +
+						"Re-run the same command later; it holds on load by itself (rule:load-wait).",
+				),
 			);
 			return Promise.resolve(false);
 		}
