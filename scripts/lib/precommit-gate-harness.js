@@ -2,7 +2,7 @@ const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { withoutGitLocalEnv } = require("./git-local-env.js");
+const { withoutGitRedirects } = require("./git-local-env.js");
 const { requiredGroup } = require("./regex-group.js");
 const { NODE_OPTIONS_PATTERN } = require("./node-options-pattern.js");
 
@@ -207,7 +207,7 @@ function newRepo(prefix, temps) {
 	const git = (...args) =>
 		execFileSync("git", args, {
 			cwd: root,
-			env: withoutGitLocalEnv(process.env),
+			env: withoutGitRedirects(process.env),
 		});
 	git("init", "-q", ".");
 	git("config", "user.email", "t@t");

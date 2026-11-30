@@ -1,15 +1,20 @@
-const { execFileSync } = require("node:child_process");
+const { GIT_TIMEOUT_MS, spawnGitSync } = require("./git.js");
+
+const CONFIG_INJECTION = new Set(["GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT"]);
 
 /** @type {string[] | undefined} */
 let names;
 
 /** @returns {string[]} */
-function gitLocalEnvVars() {
-	names ??= execFileSync("git", ["rev-parse", "--local-env-vars"], {
+function readGitLocalEnvVars() {
+	if (names) return names;
+	const r = spawnGitSync(["rev-parse", "--local-env-vars"], {
 		encoding: "utf8",
-	})
-		.split("\n")
-		.filter(Boolean);
+		timeout: GIT_TIMEOUT_MS,
+	});
+	if (r.error || r.status !== 0)
+		throw r.error ?? new Error(`git rev-parse --local-env-vars: ${r.stderr}`);
+	names = String(r.stdout).split("\n").filter(Boolean);
 	return names;
 }
 
@@ -17,10 +22,11 @@ function gitLocalEnvVars() {
  * @param {NodeJS.ProcessEnv} env
  * @returns {NodeJS.ProcessEnv}
  */
-function withoutGitLocalEnv(env) {
+function withoutGitRedirects(env) {
 	const out = { ...env };
-	for (const name of gitLocalEnvVars()) delete out[name];
+	for (const name of readGitLocalEnvVars())
+		if (!CONFIG_INJECTION.has(name)) delete out[name];
 	return out;
 }
 
-module.exports = { gitLocalEnvVars, withoutGitLocalEnv };
+module.exports = { readGitLocalEnvVars, withoutGitRedirects };

@@ -7,6 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { initGitRepo, mainWorktreeOf } from "./scripts/lib/git-fixture";
+import { readGitLocalEnvVars } from "./scripts/lib/git-local-env.js";
 import { readAudits } from "./scripts/lib/read-audit.js";
 
 const readStartedEnv = (name: string) =>
@@ -71,13 +72,7 @@ const runNestedVitest = <T>(
 	return JSON.parse(fs.readFileSync(path.join(out, outFile), "utf8")) as T;
 };
 
-const GIT_LOCALS: string[] = execFileSync(
-	"git",
-	["rev-parse", "--local-env-vars"],
-	{ encoding: "utf8" },
-)
-	.split("\n")
-	.filter(Boolean);
+const GIT_LOCALS = readGitLocalEnvVars();
 
 describe("a run started under a worktree's exported git variables (#1677)", () => {
 	let dir: string;
@@ -150,7 +145,7 @@ test("probe", () => {
 		expect(fs.readFileSync(sentinel, "utf8")).toBe("");
 	});
 
-	it("hands the worker no value of any variable git rev-parse --local-env-vars names", () => {
+	it("hands the worker none of the variables git rev-parse --local-env-vars names, but the suite's own config count", () => {
 		const scratch = path.join(dir, "scratch", ".git");
 		const leaked: Record<string, string> = {
 			GIT_DIR: gitDir,
@@ -173,9 +168,10 @@ test("probe", () => {
 		};
 		for (const name of GIT_LOCALS) leaked[name] ??= "leaked";
 		const seen = runProbe(leaked);
-		expect(GIT_LOCALS.filter((name) => seen[name] === leaked[name])).toEqual(
-			[],
-		);
+		expect(
+			GIT_LOCALS.filter((name) => name !== "GIT_CONFIG_COUNT" && name in seen),
+		).toEqual([]);
+		expect(seen.GIT_CONFIG_COUNT).toBe("2");
 	});
 });
 

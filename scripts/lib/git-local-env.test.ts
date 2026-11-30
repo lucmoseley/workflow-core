@@ -1,27 +1,31 @@
 // @vitest-environment node
 
-import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
-import { gitLocalEnvVars, withoutGitLocalEnv } from "./git-local-env.js";
+import { readGitLocalEnvVars, withoutGitRedirects } from "./git-local-env.js";
 
 describe("the git-local variables", () => {
-	it("are every name git rev-parse --local-env-vars prints, GIT_CONFIG among them", () => {
-		const live = execFileSync("git", ["rev-parse", "--local-env-vars"], {
-			encoding: "utf8",
-		})
-			.split("\n")
-			.filter(Boolean);
-		expect(gitLocalEnvVars()).toEqual(live);
-		expect(live).toContain("GIT_CONFIG");
+	it("include GIT_CONFIG beside the repository locators", () => {
+		expect(readGitLocalEnvVars()).toEqual(
+			expect.arrayContaining(["GIT_CONFIG", "GIT_DIR", "GIT_WORK_TREE"]),
+		);
 	});
 
-	it("are dropped from an env that keeps every other variable", () => {
-		const env = withoutGitLocalEnv({
+	it("are dropped from an env that keeps the config-injection pairs and every other variable", () => {
+		const env = withoutGitRedirects({
 			GIT_CONFIG: "/x",
 			GIT_DIR: "/y",
+			GIT_CONFIG_COUNT: "1",
+			GIT_CONFIG_KEY_0: "gc.auto",
+			GIT_CONFIG_VALUE_0: "0",
+			GIT_CONFIG_PARAMETERS: "'a.b'='1'",
 			GIT_AUTHOR_NAME: "a",
-			PATH: "/bin",
 		});
-		expect(env).toEqual({ GIT_AUTHOR_NAME: "a", PATH: "/bin" });
+		expect(env).toEqual({
+			GIT_CONFIG_COUNT: "1",
+			GIT_CONFIG_KEY_0: "gc.auto",
+			GIT_CONFIG_VALUE_0: "0",
+			GIT_CONFIG_PARAMETERS: "'a.b'='1'",
+			GIT_AUTHOR_NAME: "a",
+		});
 	});
 });

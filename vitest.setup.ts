@@ -20,10 +20,10 @@ if (runTempRoot) process.env.TMPDIR = runTempRoot;
 	}
 ).claimFile(String(expect.getState().testPath));
 
-const { gitLocalEnvVars } = createRequire(import.meta.url)(
+const { readGitLocalEnvVars } = createRequire(import.meta.url)(
 	"./scripts/lib/git-local-env.js",
-) as { gitLocalEnvVars: () => string[] };
-for (const name of gitLocalEnvVars()) delete process.env[name];
+) as { readGitLocalEnvVars: () => string[] };
+for (const name of readGitLocalEnvVars()) delete process.env[name];
 
 delete process.env.WFC_LANDER_RUN;
 delete process.env.WFC_ROWLESS_RUN;

@@ -33070,7 +33070,8 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/report-new-shared-faults-doc-map.test.ts",
 			"scripts/report-new-shared-faults.test.ts",
-			"scripts/rule-fallback-template.test.ts"
+			"scripts/rule-fallback-template.test.ts",
+			"vitest.setup.test.ts"
 		],
 		"scripts/lib/git-local-env.test.ts": [
 			"scripts/check-guard-errors.test.ts",
