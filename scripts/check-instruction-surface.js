@@ -2,6 +2,7 @@
 const { gitOutcome } = require("./lib/git.js");
 const { scriptPath } = require("./lib/script-path.js");
 const { ignoreFailure } = require("./lib/caught.js");
+const { readInProgress } = require("./lib/commit-in-progress.js");
 const fs = require("node:fs");
 const path = require("node:path");
 const {
@@ -13,7 +14,6 @@ const {
 } = require("./lib/census-digest");
 const { brokenError, runCheck, errMessage } = require("./lib/check");
 const { readCommitOrBroken } = require("./lib/commit-sha.js");
-const { readInProgress } = require("./lib/commit-in-progress.js");
 const { readObjectBatch, listTree } = require("./lib/git-objects");
 const { GIT_MODE } = require("./lib/git-mode.js");
 const { claimDataFile } = require("./lib/doc-map-generator");

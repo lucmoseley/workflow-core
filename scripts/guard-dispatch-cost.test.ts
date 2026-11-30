@@ -401,6 +401,7 @@ describe("guard-dispatch.js's per-call cost under PreToolUse (#5338)", () => {
 			"lib/closing-keyword.js",
 			"lib/commit-form-host.js",
 			"lib/commit-form.js",
+			"lib/commit-in-progress.js",
 			"lib/commit-sha.js",
 			"lib/compare-versions.js",
 			"lib/config-dir.js",
