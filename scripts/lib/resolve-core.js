@@ -21,6 +21,8 @@
  *      from the pin in the root's `.claude/settings.json`. git is asked only
  *      where the root as spelt has no row. `<config>` is CLAUDE_CONFIG_DIR,
  *      else ~/.claude.
+ * The adopter root is `root`, else the top level of the checkout or linked
+ * worktree the cwd sits in, else the cwd.
  * A variable that is set but names no directory fails rather than falling
  * through.
  *
@@ -95,8 +97,15 @@ function readGitRoots({ cwd, env } = {}) {
 	};
 }
 
+function gitEnvOfCwd() {
+	const env = { ...process.env };
+	for (const name of ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR"])
+		delete env[name];
+	return env;
+}
+
 function adopterRoot() {
-	return readGitRoots()?.main ?? process.cwd();
+	return readGitRoots({ env: gitEnvOfCwd() })?.top ?? process.cwd();
 }
 
 /**
@@ -104,10 +113,7 @@ function adopterRoot() {
  * @returns {string}
  */
 function readMainCheckout(root) {
-	const env = { ...process.env };
-	for (const name of ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR"])
-		delete env[name];
-	const roots = readGitRoots({ cwd: root, env });
+	const roots = readGitRoots({ cwd: root, env: gitEnvOfCwd() });
 	return roots && fs.realpathSync(roots.top) === fs.realpathSync(root)
 		? roots.main
 		: root;
