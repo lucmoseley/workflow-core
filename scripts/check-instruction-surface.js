@@ -514,40 +514,39 @@ function readHookCommandsPlain(
 	return readHookCommands(plainCtx, root, rev);
 }
 
-/** @type {[string, string][]} */
+/** @type {{ marker: string, what: string, finish: string }[]} */
 const IN_PROGRESS_MARKERS = [
-	["MERGE_HEAD", "merge"],
-	["CHERRY_PICK_HEAD", "cherry-pick"],
-	["REVERT_HEAD", "revert"],
-	["rebase-merge", "rebase"],
-	["rebase-apply", "rebase or am"],
+	{ marker: "MERGE_HEAD", what: "merge", finish: "git commit" },
+	{
+		marker: "CHERRY_PICK_HEAD",
+		what: "cherry-pick",
+		finish: "git cherry-pick --continue",
+	},
+	{ marker: "REVERT_HEAD", what: "revert", finish: "git revert --continue" },
 ];
 
 /**
  * @param {string} root
- * @returns {{ marker: string, what: string } | null}
+ * @returns {{ marker: string, what: string, finish: string } | null}
  */
-function commitInProgress(root) {
+function readCommitInProgress(root) {
 	const r = gitOutcome(
 		[
 			"-C",
 			root,
 			"rev-parse",
 			"--path-format=absolute",
-			...IN_PROGRESS_MARKERS.flatMap(([m]) => ["--git-path", m]),
+			...IN_PROGRESS_MARKERS.flatMap(({ marker }) => ["--git-path", marker]),
 		],
 		[],
 	);
 	if (!r.ok) throw brokenError(`git rev-parse --git-path failed: ${r.why}`);
 	const paths = r.out.split("\n");
-	const i = IN_PROGRESS_MARKERS.findIndex(
-		(_, j) => paths[j] && fs.existsSync(/** @type {string} */ (paths[j])),
-	);
-	if (i < 0) return null;
-	const [marker, what] = /** @type {[string, string]} */ (
-		IN_PROGRESS_MARKERS[i]
-	);
-	return { marker, what };
+	for (const [i, entry] of IN_PROGRESS_MARKERS.entries()) {
+		const at = paths[i];
+		if (at && fs.existsSync(at)) return entry;
+	}
+	return null;
 }
 
 /**
@@ -567,10 +566,10 @@ function runRebaseline(ctx, root, file, baseline) {
 			)
 		: null;
 	if (only && only.size === 0) ctx.usageError("--only named no key.");
-	const pending = isGitRepo(root) ? commitInProgress(root) : null;
+	const pending = isGitRepo(root) ? readCommitInProgress(root) : null;
 	if (pending)
 		ctx.usageError(
-			`a ${pending.what} is in progress (${pending.marker}), and the commit it makes does not exist yet: a re-anchor now would record an older tree, and that commit would carry expired rows. Commit the ${pending.what} first, then re-anchor and commit ${path.relative(root, file)} (#6079).`,
+			`a ${pending.what} is in progress (${pending.marker}), and the commit it makes does not exist yet: a re-anchor now would record an older tree, and that commit would carry expired rows. Finish the ${pending.what} first (${pending.finish}), then re-anchor and commit ${path.relative(root, file)} (#6079).`,
 		);
 	const rev = ctx.value("--at", "HEAD");
 	if (isGitRepo(root) && readCommitOrBroken(rev, root) === null)

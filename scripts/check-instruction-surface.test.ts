@@ -1415,7 +1415,9 @@ describe("reading git rather than the working tree", () => {
 			const r = run("--rebaseline", "--no-claim", ...args);
 			expect(r.status).toBe(2);
 			expect(r.out).toMatch(/a merge is in progress \(MERGE_HEAD\)/);
-			expect(r.out).toMatch(/Commit the merge first, then re-anchor/);
+			expect(r.out).toMatch(
+				/Finish the merge first \(git commit\), then re-anchor/,
+			);
 			expect(r.out).not.toMatch(/re-anchored/);
 		}
 		expect(fs.readFileSync(path.join(dir, BASELINE), "utf8")).toBe(before);
@@ -1430,6 +1432,25 @@ describe("reading git rather than the working tree", () => {
 		expect(r.status).toBe(0);
 		expect(run().out).not.toMatch(/GUARD-CHANGED/);
 	});
+
+	it.each([
+		["CHERRY_PICK_HEAD", "cherry-pick", "git cherry-pick --continue"],
+		["REVERT_HEAD", "revert", "git revert --continue"],
+	])(
+		"refuses to re-anchor while %s stands, naming how to finish (#6079)",
+		(marker, what, finish) => {
+			writeBaseline();
+			const head = git("rev-parse", "HEAD").trim();
+			fs.writeFileSync(
+				git("rev-parse", "--path-format=absolute", "--git-path", marker).trim(),
+				`${head}\n`,
+			);
+			const r = run("--rebaseline", "--no-claim");
+			expect(r.status).toBe(2);
+			expect(r.out).toContain(`a ${what} is in progress (${marker})`);
+			expect(r.out).toContain(`(${finish})`);
+		},
+	);
 
 	it("ignores an uncommitted hook entry, in the counts and the command texts (#1879)", () => {
 		writeBaseline();
