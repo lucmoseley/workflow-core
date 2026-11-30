@@ -147,12 +147,12 @@ describe("check-main-checkout-cutover.js (#5276)", () => {
 	});
 
 	it("is listed in npm run status", () => {
-		const status = fs.readFileSync(
-			path.join(__dirname, "status-report.js"),
-			"utf8",
-		);
-		expect(status).toContain(
-			'["main-checkout-cutover", "check-main-checkout-cutover.js"]',
-		);
+		const { CHECKS } = require("./lib/status-core-rows.js") as {
+			CHECKS: string[][];
+		};
+		expect(CHECKS).toContainEqual([
+			"main-checkout-cutover",
+			"check-main-checkout-cutover.js",
+		]);
 	});
 });
