@@ -424,6 +424,12 @@ const TREE_COMMANDS = new Map(
 	}).flatMap(([command, list]) => words(list).map((w) => [w, command])),
 );
 
+// https://github.com/npm/cli/blob/v11.16.0/lib/utils/cmd-list.js
+/**
+ * @param {string} word
+ */
+const isNpmExec = (word) => ["exe", "exec", "x"].includes(word);
+
 /**
  * @param {string} word
  */
@@ -433,6 +439,7 @@ const treeCommandOf = (word) =>
 module.exports = {
 	boolExact,
 	isElsewhere,
+	isNpmExec,
 	isNpmRun,
 	npmCanon,
 	parseNpmArgv,
