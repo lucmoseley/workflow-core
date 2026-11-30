@@ -321,36 +321,34 @@ function optionOf(given, eq) {
  * @returns {{options: string[], operands: {value: string, from: W}[]}}
  */
 function parseNpmArgv(argv) {
-	const canon = canonFrom(argv);
+	const split = splitAtCut(canonFrom(argv));
 	return {
-		options: optionsPart(canon)
-			.filter(isOption)
-			.map(({ value }) => value),
-		operands: operandsOf(canon),
+		options: split.before.filter(isOption).map(({ value }) => value),
+		operands: operandsOf(split),
 	};
 }
 
 /**
  * @template {{value: string}} C
  * @param {C[]} canon
+ * @returns {{ before: C[], after: C[] }}
  */
-function optionsPart(canon) {
+function splitAtCut(canon) {
 	const cut = canon.findIndex(({ value }) => value === "--");
-	return cut < 0 ? canon : canon.slice(0, cut);
+	return cut < 0
+		? { before: canon, after: [] }
+		: { before: canon.slice(0, cut), after: canon.slice(cut + 1) };
 }
 
 /**
  * @template {{value: string}} C
- * @param {C[]} canon
+ * @param {{ before: C[], after: C[] }} split
  * @returns {C[]}
  */
-function operandsOf(canon) {
-	const before = optionsPart(canon);
-	return [
-		...before.filter((c) => !isOption(c)),
-		...canon.slice(before.length + 1),
-	];
-}
+const operandsOf = ({ before, after }) => [
+	...before.filter((c) => !isOption(c)),
+	...after,
+];
 
 /** @param {{value: string}} canon */
 const isOption = ({ value }) => value.startsWith("-");
@@ -360,7 +358,7 @@ const isOption = ({ value }) => value.startsWith("-");
  * @returns {{ value: string, at: number } | undefined}
  */
 const verbOf = (canon) =>
-	operandsOf(canon.map((value, at) => ({ value, at })))[0];
+	operandsOf(splitAtCut(canon.map((value, at) => ({ value, at }))))[0];
 
 /**
  * @param {string} word
