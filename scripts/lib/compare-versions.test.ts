@@ -30,10 +30,17 @@ describe("parsing a release tag", () => {
 		expect(parseTag(tag)).toEqual(parts);
 	});
 
-	it.each(["main", "v3", "v3.1", "v3.1.x", "3.1.0.4", "refs/tags/v3.0.0", ""])(
-		"%j names no x.y.z",
-		(tag) => {
-			expect(parseTag(tag)).toBeNull();
-		},
-	);
+	it.each([
+		"main",
+		"v3",
+		"v3.1",
+		"v3.1.x",
+		"3.1.0.4",
+		"refs/tags/v3.0.0",
+		"v3.0.0-",
+		"v3.0.0+a/b",
+		"",
+	])("%j names no x.y.z", (tag) => {
+		expect(parseTag(tag)).toBeNull();
+	});
 });

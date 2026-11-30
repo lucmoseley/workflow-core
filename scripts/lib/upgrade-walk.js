@@ -400,8 +400,7 @@ function probeNotes({
 	lowerBound,
 	walkCeiling,
 }) {
-	const pinIsTag =
-		typeof pinned === "string" && /^v?\d+\.\d+\.\d+$/.test(pinned);
+	const pinIsTag = typeof pinned === "string" && parseTag(pinned) !== null;
 
 	const probed =
 		walkedTo === null && pinIsTag && !isDirectorySourced && walkCeiling !== null

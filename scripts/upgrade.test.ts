@@ -506,24 +506,28 @@ describe("upgrade", () => {
 		expect(readJson(root, ".claude/workflow-core.json").contract).toBe(3);
 	});
 
-	it("walks no note against a branch-name pin, which orders against no tag (#4091)", () => {
-		writeJson(pluginRoot, ".claude-plugin/plugin.json", {
-			name: "workflow-core",
-			version: "3.0.0",
-		});
-		write(
-			pluginRoot,
-			"migrations/v2.1.0.md",
-			note("v2.1.0", { contract: 2 }, "true"),
-		);
-		const settings = readJson(root, ".claude/settings.json");
-		settings.extraKnownMarketplaces.wc.source.ref = "main";
-		writeJson(root, ".claude/settings.json", settings);
+	it.each(["main", "4e1f9a2c", "v2"])(
+		"walks no note against the pin %j, which names no x.y.z and so orders against no tag (#4091, #6025)",
+		(ref) => {
+			writeJson(pluginRoot, ".claude-plugin/plugin.json", {
+				name: "workflow-core",
+				version: "3.0.0",
+			});
+			write(
+				pluginRoot,
+				"migrations/v2.1.0.md",
+				note("v2.1.0", { contract: 2 }, "true"),
+			);
+			const settings = readJson(root, ".claude/settings.json");
+			settings.extraKnownMarketplaces.wc.source.ref = ref;
+			writeJson(root, ".claude/settings.json", settings);
 
-		const lines: string[] = [];
-		upgrade({ root, pluginRoot, out: (l) => lines.push(l) });
-		expect(lines.filter((l) => l.startsWith("applying "))).toEqual([]);
-	});
+			const lines: string[] = [];
+			const r = upgrade({ root, pluginRoot, out: (l) => lines.push(l) });
+			expect(r.status).not.toBe(3);
+			expect(lines.filter((l) => l.startsWith("applying "))).toEqual([]);
+		},
+	);
 
 	it("floors a directory-sourced install with no walkedTo at installed, walking nothing yet, with no pin fabricated (#244)", () => {
 		writeJson(root, ".claude/settings.json", {

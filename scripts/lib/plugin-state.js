@@ -1,5 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
+const { parseTag } = require("./compare-versions.js");
 const { configDir: defaultConfigDir } = require("./config-dir.js");
 const { gitOrNull } = require("./git.js");
 
@@ -48,11 +49,9 @@ function resolveConfigDir(configDir) {
 	return configDir ?? defaultConfigDir();
 }
 
-const TAG_REF = /^v?\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/;
-
 /** @param {string|null|undefined} ref @returns {boolean} */
 function isTagRef(ref) {
-	return typeof ref === "string" && TAG_REF.test(ref);
+	return typeof ref === "string" && parseTag(ref) !== null;
 }
 
 /**
