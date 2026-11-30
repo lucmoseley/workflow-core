@@ -624,7 +624,6 @@ describe("its deliberate limits", () => {
 		["env git checkout -b foo", "env"],
 		["sudo git checkout -b foo", "sudo"],
 		["timeout 5 git checkout -b foo", "timeout"],
-		['sh -c "git checkout -b foo"', "sh -c"],
 	])("%s passes unseen — a move through %s is not read", (command) => {
 		expect(run(command)).toBeNull();
 	});

@@ -1,7 +1,7 @@
 const { refuseOnce } = require("./refuse-once.js");
 const { denyText, ruleOrFallback } = require("./guard-verdict.js");
 const { parseCommand, walkCommands } = require("./shell-parse.js");
-const { literal } = require("./shell-words.js");
+const { SHELLS, literal } = require("./shell-words.js");
 const { trimEndRun } = require("./trim-run.js");
 
 const VAR_SLASH = /^\$\{?[A-Za-z_][A-Za-z0-9_]*\}?\//;
@@ -64,7 +64,8 @@ function scan(subject, ctx) {
 	walkCommands(
 		parsed,
 		({ runs, assigned }) => {
-			for (const run of runs()) judgeRun(run.words, { seen, lit, assigned });
+			for (const run of runs(SHELLS))
+				judgeRun(run.words, { seen, lit, assigned });
 		},
 		ctx,
 	);

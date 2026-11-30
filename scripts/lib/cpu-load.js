@@ -425,7 +425,11 @@ const judgeScript = (at, words, spans, scan) =>
 function judgeScriptWrapper(at, words, spans, scan) {
 	const script = wrapperScript(words, spans);
 	if (script === null)
-		return judgeRuns(at, words, { spans, scan, judged: CAP_WRAPPERS });
+		return judgeRuns(at, words, {
+			spans,
+			scan,
+			judged: [...CAP_WRAPPERS, ...SHELLS],
+		});
 	return scanText(script, at.depth + 1, at.where, scan);
 }
 
@@ -455,7 +459,7 @@ const judge = (at, raw, spans, scan) =>
 	judgeRuns(at, raw, {
 		spans,
 		scan,
-		judged: [...CAP_WRAPPERS, ...SCRIPT_WRAPPERS],
+		judged: [...CAP_WRAPPERS, ...SCRIPT_WRAPPERS, ...SHELLS],
 	});
 
 /**

@@ -18,6 +18,7 @@ const {
 	gitRunWords,
 	dispatchingGhCall,
 	nodeScriptArgs,
+	shellStringAt,
 	SCOPE_MARK,
 	OP_MARK,
 	WORD_BREAK,
@@ -1091,7 +1092,7 @@ function settleWord(word, scope) {
  * @property {string[]} leading
  * @property {string} cwd
  * @property {import("./shell-dirs.js").Dirs} cwds
- * @property {() => [CommandRun, ...CommandRun[]]} runs
+ * @property {(judged?: string[]) => [CommandRun, ...CommandRun[]]} runs
  * @property {() => Redirect[]} redirects
  * @property {(words?: string[], cwd?: string) => WriteTarget[]} writeTargets
  * @property {(word: string) => string | null} resolveWord
@@ -1424,11 +1425,11 @@ function walkCommands(parsed, fn, ports) {
  * @param {string[]} words
  * @param {import("./shell-dirs.js").Dirs} cwds
  * @param {{ scope: Scope, isDir: (path: string) => boolean }} at
- * @returns {() => [CommandRun, ...CommandRun[]]}
+ * @returns {(judged?: string[]) => [CommandRun, ...CommandRun[]]}
  */
 function commandRuns(words, cwds, { scope, isDir }) {
-	/** @type {[CommandRun, ...CommandRun[]] | undefined} */
-	let runs;
+	/** @type {Map<string, [CommandRun, ...CommandRun[]]>} */
+	const byJudged = new Map();
 	/** @param {Unwrapped} run @returns {CommandRun} */
 	const withDirs = (run) => {
 		/** @type {import("./shell-dirs.js").Dirs | undefined} */
@@ -1441,10 +1442,14 @@ function commandRuns(words, cwds, { scope, isDir }) {
 			},
 		};
 	};
-	return () => {
-		if (runs) return runs;
-		const [first, ...later] = unwrap(words, scope.spans);
-		runs = [withDirs(first), ...later.map(withDirs)];
+	return (judged = []) => {
+		const key = judged.join(" ");
+		const known = byJudged.get(key);
+		if (known) return known;
+		const [first, ...later] = unwrap(words, scope.spans, judged);
+		/** @type {[CommandRun, ...CommandRun[]]} */
+		const runs = [withDirs(first), ...later.map(withDirs)];
+		byJudged.set(key, runs);
 		return runs;
 	};
 }
@@ -3393,8 +3398,14 @@ function stripOne(st, first, spans) {
 		drop(st, 3);
 		return "next";
 	}
+	if (st.judged.includes(w)) return "done";
+	const at = shellStringAt(
+		w,
+		st.ws.slice(1).map((x) => literal(x, spans).text),
+	);
+	if (at !== null) return stripShell(st, at + 1, spans);
 	const wrapper = WRAPPERS.get(w);
-	if (!wrapper || st.judged.includes(w)) return "done";
+	if (!wrapper) return "done";
 	st.inEnv = w === "env" || w === "sudo";
 	drop(st, 1);
 	const flagged = st.ws;
@@ -3407,6 +3418,24 @@ function stripOne(st, first, spans) {
 	if (st.ws.length < wrapper.positionals) return "cut";
 	drop(st, wrapper.positionals);
 	return stepAfterFlags(st, wrapper, spans);
+}
+
+/**
+ * #6047
+ * @param {Strip} st
+ * @param {number} at
+ * @param {string[]} spans
+ * @returns {"next"}
+ */
+function stripShell(st, at, spans) {
+	st.inEnv = false;
+	st.script = literal(st.ws[at] ?? "", spans).text;
+	runScript(
+		st,
+		{ script: st.script, from: typedIndices(st.wordAt.slice(at, at + 1)) },
+		spans,
+	);
+	return "next";
 }
 
 /**

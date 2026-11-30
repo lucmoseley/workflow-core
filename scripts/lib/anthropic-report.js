@@ -168,6 +168,47 @@ function judge(run, cmd, segments) {
 	}
 	const glued = gluedCommand(segments, cmd.segIdx);
 	if (glued !== null) judgeText(run, cmd, [glued]);
+	for (const script of runScripts(run, cmd)) judgeGlued(run, cmd, script);
+}
+
+/**
+ * #6047
+ * @param {Run} run
+ * @param {Command} cmd
+ */
+function runScripts(run, cmd) {
+	const texts = cmd
+		.runs()
+		.flatMap(({ scriptWords }) =>
+			scriptWords === null
+				? []
+				: [
+						scriptWords
+							.map((i) => literal(cmd.words[i] ?? "", run.parsed.spans).text)
+							.join(" "),
+					],
+		);
+	return [...new Set(texts)];
+}
+
+/**
+ * #5980, #6047
+ * @param {Run} run
+ * @param {Command} cmd
+ * @param {string} script
+ */
+function judgeGlued(run, cmd, script) {
+	const parsed = parseCommand(script, run.parsed.spans);
+	walkCommands(
+		parsed,
+		(inner) => {
+			const glued = gluedCommand(parsed.segments, inner.segIdx);
+			if (glued !== null) judgeText(run, inner, [glued]);
+			for (const nested of runScripts(run, inner))
+				judgeGlued(run, inner, nested);
+		},
+		{ ...run.ctx, cwd: cmd.cwd },
+	);
 }
 
 /**

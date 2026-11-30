@@ -113,6 +113,10 @@ describe("the registry-atomicity core", () => {
 			"a flock -c string behind another command",
 			"git status; flock /tmp/l -c 'true; git commit -m x -- scripts/check-new.js'",
 		],
+		[
+			"a sh -c string (#6047)",
+			'sh -c "git commit -m x -- scripts/check-new.js"',
+		],
 	])("refuses the hand commit wrapped in %s (#4879)", (_, command) => {
 		addUnwiredChecker();
 		const out = emission(command);
@@ -122,19 +126,12 @@ describe("the registry-atomicity core", () => {
 		);
 	});
 
-	it.each([
-		["sh -c", 'sh -c "git commit -m x -- scripts/check-new.js"'],
-		[
-			"a launcher outside WRAPPERS (chrt)",
-			"chrt 1 git commit -m x -- scripts/check-new.js",
-		],
-	])(
-		"leaves a hand commit behind %s unjudged, as LIMITS says",
-		(_, command) => {
-			addUnwiredChecker();
-			expect(emission(command)).toBeNull();
-		},
-	);
+	it("leaves a hand commit behind a launcher outside WRAPPERS (chrt) unjudged, as LIMITS says", () => {
+		addUnwiredChecker();
+		expect(
+			emission("chrt 1 git commit -m x -- scripts/check-new.js"),
+		).toBeNull();
+	});
 
 	it.each([
 		["a commit", 'git commit -m "x" -- scripts/README.md'],

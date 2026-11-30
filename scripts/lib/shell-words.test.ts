@@ -679,6 +679,34 @@ describe("unwrap reads every command a -c string runs (#4699)", () => {
 	});
 
 	it.each([
+		[`sh -c "true; git push"`, ["true", "git push"]],
+		[`bash -c 'git push' argv0 a b`, ["git push"]],
+		[`/bin/bash -ec "git push"`, ["git push"]],
+		[`bash -o pipefail +o errexit -c "git push"`, ["git push"]],
+		[`bash -c -- "git push"`, ["git push"]],
+		[`zsh -c "nohup git push"`, ["git push"]],
+		[`timeout 5 dash -c "git push"`, ["git push"]],
+		[`sh -c "sh -c 'git push'"`, ["git push"]],
+		["bash script.sh -c x", ["bash script.sh -c x"]],
+		["bash -c", ["bash -c"]],
+		["sh -s -c x", ["sh -s -c x"]],
+		["bash -- -c x", ["bash -- -c x"]],
+	])("reads a shell's -c string as its runs: %s (#6047)", (command, want) => {
+		expect(runs(command)).toEqual(want);
+	});
+
+	it("leaves a shell standing where its caller judges it (#6047)", () => {
+		expect(
+			one(`sh -c "git push"`, (c, spans) =>
+				unwrap(c.words, spans, ["sh"]).map((r) =>
+					r.words.map((w) => literal(w, spans).text),
+				),
+			),
+		).toEqual([["sh", "-c", "git push"]]);
+	});
+
+	it.each([
+		[`bash -c "npm test" argv0`, [2]],
 		['flock "x &" -c "x &"', [3]],
 		['env -C /d flock -n /l --command "npm test"', [7]],
 		[`flock /l -c "flock /m -c 'npm test'"`, [3]],
