@@ -46,6 +46,15 @@ const READS = new Set([
 	"pr:checkout",
 ]);
 
+const WRITES = new Set([
+	..."close comment create delete develop edit lock pin reopen transfer unlock unpin"
+		.split(" ")
+		.map((sub) => `issue:${sub}`),
+	..."close comment create edit lock merge ready reopen revert review unlock update-branch"
+		.split(" ")
+		.map((sub) => `pr:${sub}`),
+]);
+
 const WRITE_METHODS = ["POST", "PUT", "PATCH", "DELETE"];
 
 /**
@@ -161,7 +170,7 @@ function judgeGh(run, cmd, gh, { wrapperWords, dirs }) {
 	};
 	const group = captured(run, gh.args[0] ?? "");
 	if (group === "issue" || group === "pr") judgeFlagForm(run, at, group, gh);
-	else if (group === "api") judgeApi(run, at, gh.args.slice(1));
+	else if (group === "api") judgeApi(run, at, gh);
 }
 
 /**
@@ -180,7 +189,12 @@ function noteExport(run, words) {
  * @param {string} group
  * @param {GhCall} gh
  */
-function judgeFlagForm(run, cmd, group, { args: words, repo: before }) {
+function judgeFlagForm(
+	run,
+	cmd,
+	group,
+	{ args: words, repo: before, presumed },
+) {
 	const args = words.slice(1);
 	/** @type {Scan} */
 	const scan = {
@@ -191,19 +205,19 @@ function judgeFlagForm(run, cmd, group, { args: words, repo: before }) {
 		repo: (before && capturedRead(before)) ?? "",
 		hidden: before !== null && !before.known,
 	};
-	const at = subcommandAt(scan);
-	const sub = captured(run, args[at] ?? "");
-	if (!sub || READS.has(`${group}:${sub}`)) return;
-	for (let i = at + 1; i < args.length; ) {
+	const write = writeAt(scan, group, presumed);
+	if (write === null) return;
+	for (let i = write.from; i < args.length; ) {
 		const step = readArg(scan, i);
 		if (step === 0) break;
 		i += step;
 	}
-	if (!scan.named) return judgeUnnamed(run, cmd);
+	if (!scan.named)
+		return presumed === "write" ? undefined : judgeUnnamed(run, cmd, presumed);
 	if (scan.hidden || scan.repo.includes("$"))
 		return open(
 			run.ctx,
-			`could not read the --repo of a gh ${group} ${sub} — allowed unchecked for an Anthropic repo`,
+			`could not read the --repo of a gh ${[group, write.sub].join(" ").trim()} — allowed unchecked for an Anthropic repo`,
 		);
 	if (anthropicRepo(scan.repo)) refuseRepo(run, cmd.segment, scan.repo);
 }
@@ -239,6 +253,24 @@ function readArg(scan, i) {
  * @param {number} i
  */
 const subcommandRepoStep = (scan, i) => readRepoFlag(scan, i, argAt(scan, i));
+
+/**
+ * #6006
+ * @param {Scan} scan
+ * @param {string} group
+ * @param {GhCall["presumed"]} presumed
+ * @returns {{ sub: string, from: number } | null}
+ */
+function writeAt(scan, group, presumed) {
+	const at = subcommandAt(scan);
+	const sub = captured(scan.run, scan.args[at] ?? "");
+	const read = READS.has(`${group}:${sub}`);
+	if (presumed === "write")
+		return read || WRITES.has(`${group}:${sub}`) ? null : { sub: "", from: at };
+	if (!sub || read) return null;
+	if (presumed && !WRITES.has(`${group}:${sub}`)) return null;
+	return { sub, from: at + 1 };
+}
 
 /** @param {Scan} scan */
 function subcommandAt(scan) {
@@ -279,10 +311,13 @@ function readRepoFlag(scan, i, word) {
 }
 
 /**
+ * #6006
  * @param {Run} run
  * @param {Command} cmd
+ * @param {GhCall["presumed"]} [presumed]
  */
-function judgeUnnamed(run, cmd) {
+function judgeUnnamed(run, cmd, presumed) {
+	const refuse = presumed ? logPresumed : refuseRepo;
 	const env = ghRepoEnv(run, cmd);
 	if (env === null)
 		return open(
@@ -290,11 +325,24 @@ function judgeUnnamed(run, cmd) {
 			"could not read GH_REPO on a gh write — allowed unchecked for an Anthropic repo",
 		);
 	if (env !== "") {
-		if (anthropicRepo(env)) refuseRepo(run, cmd.segment, env);
+		if (anthropicRepo(env)) refuse(run, cmd.segment, env);
 		return;
 	}
 	const repo = cloneRepo(run, cmd);
-	if (repo) refuseRepo(run, cmd.segment, repo);
+	if (repo) refuse(run, cmd.segment, repo);
+}
+
+/**
+ * @param {Run} run
+ * @param {string} _segment
+ * @param {string} repo
+ * @returns {never}
+ */
+function logPresumed(run, _segment, repo) {
+	return open(
+		run.ctx,
+		`could not read whether an unsettled command word supplies a gh group — allowed unchecked for ${repo}`,
+	);
 }
 
 /**
@@ -329,9 +377,10 @@ const REPOS_PATH_RE = /^repos\/([^/]+)\/([^/]+)(\/|$)/;
 /**
  * @param {Run} run
  * @param {Command} cmd
- * @param {string[]} args
+ * @param {GhCall} gh
  */
-function judgeApi(run, cmd, args) {
+function judgeApi(run, cmd, { args: words, presumed }) {
+	const args = words.slice(1);
 	const call = scanApi(args, run.parsed.spans);
 	const method = captured(run, call.method);
 	if (method === "" && !defaultsToPost(call)) return;
@@ -347,7 +396,8 @@ function judgeApi(run, cmd, args) {
 	if (!m) return;
 	const owner = requiredGroup(m, 1, REPOS_PATH_RE);
 	const name = requiredGroup(m, 2, REPOS_PATH_RE);
-	if (/^(\{owner\}|:owner)$/.test(owner)) return judgeUnnamed(run, cmd);
+	if (/^(\{owner\}|:owner)$/.test(owner))
+		return judgeUnnamed(run, cmd, presumed);
 	if (anthropicRepo(`${owner}/${name}`))
 		refuseRepo(run, cmd.segment, `${owner}/${name}`);
 }

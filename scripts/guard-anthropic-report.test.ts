@@ -221,6 +221,46 @@ describe("a command word holding an expansion the reader cannot settle, read as 
 	});
 });
 
+describe("an unsettled command word that splits into gh and its group (#6006)", () => {
+	it.each([
+		"$(echo gh issue) -R anthropics/claude-code create",
+		"$(echo gh issue create) -R anthropics/claude-code",
+		"$(echo gh pr comment) 5 --repo anthropics/claude-code -b x",
+		"$(echo gh api) -X POST repos/anthropics/claude-code/issues",
+		'x="gh issue"; $x -R anthropics/claude-code create',
+		"{gh,{issue,create}} -R anthropics/claude-code",
+		"{{gh,issue},create} -R anthropics/claude-code",
+	])("refuses %s", (command) => {
+		expect(emission(command).permissionDecision).toBe("deny");
+	});
+
+	it("logs a presumed write as allowed unchecked where only the clone names an Anthropic repo", () => {
+		const at = clone("https://github.com/anthropics/claude-code.git");
+		expect(emission("$(echo gh issue) create", { cwd: at })).toBeNull();
+		expect(readFailOpenRecords(config, dir).map((r) => r[2])).toEqual([
+			"could not read whether an unsettled command word supplies a gh group — allowed unchecked for anthropics/claude-code",
+		]);
+	});
+
+	it("passes an ordinary command run in an Anthropic clone silent", () => {
+		const at = clone("https://github.com/anthropics/claude-code.git");
+		expect(emission("$(which python) script.py", { cwd: at })).toBeNull();
+		expect(emission("$(which python) -m pytest", { cwd: at })).toBeNull();
+		expect(fs.existsSync(failOpenLogPath(config, dir))).toBe(false);
+	});
+
+	it("still passes a presumed read, another repo, and a quoted whitespace value", () => {
+		expect(
+			emission("$(echo gh issue) view 5 -R anthropics/claude-code"),
+		).toBeNull();
+		expect(emission("$(echo gh issue) -R o/r create")).toBeNull();
+		expect(
+			emission('x="gh issue"; "$x" -R anthropics/claude-code create'),
+		).toBeNull();
+		expect(fs.existsSync(failOpenLogPath(config, dir))).toBe(false);
+	});
+});
+
 describe("a repo flag between the group and its subcommand (#5981)", () => {
 	it.each([
 		"gh issue -R anthropics/claude-code create",
