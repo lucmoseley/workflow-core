@@ -212,8 +212,6 @@ Push by this repo's push rule.
 
 ## 8. Close the due issue
 
-Tick any criterion the run met:
-`node scripts/issue-body.js tick <due-issue> --match "<criterion>"`. Then
 `node scripts/resolve-ticket.js <due-issue> --comment-file "$R/close.md"`.
 
 The comment names the build ticket, or says none was filed and why; the

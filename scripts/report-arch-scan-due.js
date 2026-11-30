@@ -9,7 +9,7 @@ const path = require("node:path");
 const { failureReason } = require("./lib/check");
 const { flagValue, parseOrExit } = require("./lib/cli-args");
 const { hostRoot } = require("./lib/host-root");
-const { requiredGroup } = require("./lib/regex-group");
+const { escapeRe, requiredGroup } = require("./lib/regex-group");
 const { isTestKind } = require("./lib/test-kind");
 const {
 	fileOrRefresh,
@@ -19,9 +19,11 @@ const {
 const {
 	archScanFault,
 	readConfig,
+	resolveKey,
 	UPSTREAM_TRACKER,
 } = require("./lib/workflow-core-config");
 const { takesLabel } = require("./lib/takes-label");
+const { originLabel } = require("./lib/issue-origin");
 const { execGit } = require("./lib/git.js");
 const { FULL_SHA } = require("./lib/commit-sha.js");
 const { buildStandaloneLine } = require("./lib/standalone-line.js");
@@ -315,34 +317,42 @@ function readLandedAfter(closedAt, end) {
 	);
 }
 
+/**
+ * @param {Issue} build
+ * @param {string | undefined} tracker
+ */
+function buildRefRe(build, tracker) {
+	const own = tracker ? `|(?<=(?<![\\w/])${escapeRe(tracker)})` : "";
+	return new RegExp(`(?:(?<![\\w/])${own})#${build.number}(?!\\d)`, "i");
+}
+
 // #6104
 /**
  * @param {Commit} c
- * @param {Issue | null} build
+ * @param {RegExp | null} buildRef
  * @param {Set<string> | null} landedAfterClose
  */
-function qualifies(c, build, landedAfterClose) {
+function isQualifying(c, buildRef, landedAfterClose) {
 	if (c.files.size === 0) return false;
-	if (!build) return true;
-	if (new RegExp(`(?<![\\w/])#${build.number}(?!\\d)`).test(c.message))
-		return false;
+	if (buildRef?.test(c.message)) return false;
 	return landedAfterClose === null || landedAfterClose.has(c.sha);
 }
 
 /** @returns {Reading} */
-function readReading() {
+function readScanState() {
 	const config = readArchScanConfig();
 	const start = windowStart(readRecord());
 	const end = readWindowEnd();
 	const commits = readWindowCommits(start, end.sha, config.exclude);
 	const builds = findTrackingIssuesByPrefix(
-		{ titlePrefix: BUILD_PREFIX },
+		{ titlePrefix: BUILD_PREFIX, label: originLabel("architecture-scan") },
 		"all",
 	);
 	const build = builds.reduce(
 		(/** @type {Issue | null} */ a, b) => (a && a.number > b.number ? a : b),
 		null,
 	);
+	const tracker = /** @type {string | undefined} */ (resolveKey("tracker"));
 	const landed = build?.closedAt
 		? readLandedAfter(build.closedAt, end.sha)
 		: null;
@@ -350,7 +360,10 @@ function readReading() {
 		start,
 		end,
 		hot: tally(commits),
-		qualifying: commits.find((c) => qualifies(c, build, landed)) ?? null,
+		qualifying:
+			commits.find((c) =>
+				isQualifying(c, build && buildRefRe(build, tracker), landed),
+			) ?? null,
 		build,
 		pending: readPending(builds),
 	};
@@ -391,7 +404,7 @@ const buildActiveSinceText = ({ start, build }) =>
 		: buildSinceText(start);
 
 /** @param {Commit} c */
-const commitText = (c) =>
+const buildCommitText = (c) =>
 	`${c.sha} (${new Date(c.time * 1000).toISOString()}) ${c.message.split("\n")[0]}`;
 
 /**
@@ -428,14 +441,14 @@ const signed = (n) => (n >= 0 ? `+${n}` : String(n));
 const hotRow = (f) =>
 	`  ${String(f.commits).padStart(5)} commits  ${signed(f.net).padStart(7)}  ${f.path}`;
 
-const WOULD = {
+const FILING_RUN_WOULD = {
 	file: "would file the due issue",
 	refresh: "would refresh the due issue",
 	nothing: "would file nothing",
 };
 
 function dryRun() {
-	const reading = readReading();
+	const reading = readScanState();
 	const { act, why } = verdict(reading);
 	const lines = [
 		`Window: since ${buildSinceText(reading.start)} to ${reading.end.sha} (${reading.end.ref})`,
@@ -447,10 +460,10 @@ function dryRun() {
 			: ["  (no code file changed in the window)"]),
 		"",
 		reading.qualifying
-			? `Qualifying commit: ${commitText(reading.qualifying)}`
+			? `Qualifying commit: ${buildCommitText(reading.qualifying)}`
 			: `Qualifying commit: none since ${buildActiveSinceText(reading)}`,
 		`Pending: ${reading.pending?.line ?? "none"}`,
-		`A filing run ${WOULD[act]}: ${why}.`,
+		`A filing run ${FILING_RUN_WOULD[act]}: ${why}.`,
 		"Dry run: nothing filed.",
 	];
 	writeFd(1, `${lines.join("\n")}\n`);
@@ -465,7 +478,7 @@ function buildBody(reading, qualifying) {
 		"",
 		`Window: since ${buildSinceText(reading.start)} to ${reading.end.sha}.`,
 		"",
-		`Qualifying commit: ${commitText(qualifying)}`,
+		`Qualifying commit, since ${buildActiveSinceText(reading)}: ${buildCommitText(qualifying)}`,
 		"",
 		`The ${HOT_COUNT} code files with the most commits in the window:`,
 		"",
@@ -489,7 +502,7 @@ function buildBody(reading, qualifying) {
 
 /** @returns {string} */
 function fileRun() {
-	const reading = readReading();
+	const reading = readScanState();
 	const v = verdict(reading);
 	if (v.act === "nothing") return `${v.why}: nothing filed.`;
 	return `${v.why}. ${fileOrRefresh({ title: TITLE, labels: [LABEL], body: buildBody(reading, v.commit) }).text}`;

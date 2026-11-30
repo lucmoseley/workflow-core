@@ -4,10 +4,11 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { coreFile } from "./lib/core-path-testkit";
+import { readText } from "./lib/file-read.js";
 import { GH_FAILING_SCRIPT } from "./lib/gh-stub";
-import { initGitRepo } from "./lib/git-fixture";
+import { defineTemplate, initGitRepo } from "./lib/git-fixture";
 import { readGuardErrorsLog } from "./lib/guard-errors-log";
 import { plantLiveLock } from "./lib/pid-lock-testkit";
 import { runInProcess } from "./lib/run-in-process";
@@ -21,26 +22,33 @@ const LOCK = ".arch-scan-read.lock";
 const NOW = "2026-10-12T06:00:00Z";
 const DAY = 24 * 3_600_000;
 
-const temps: string[] = [];
-afterEach(() => {
-	for (const t of temps.splice(0))
-		fs.rmSync(t, { recursive: true, force: true });
+const fixture = defineTemplate((at) => {
+	const hooks = path.join(at, "hooks");
+	fs.mkdirSync(hooks);
+	initGitRepo(path.join(at, "repo"), hooks);
+	fs.mkdirSync(path.join(at, "repo", ".claude"));
 });
 
-function repo(opts: { archScan?: unknown; record?: object[] } = {}) {
-	const base = fs.mkdtempSync(path.join(os.tmpdir(), "arch-scan-"));
-	temps.push(base);
+let base: string;
+beforeEach(() => {
+	base = fs.mkdtempSync(path.join(os.tmpdir(), "arch-scan-"));
+	fixture.instantiate(base);
+});
+afterEach(() => {
+	fs.rmSync(base, { recursive: true, force: true });
+});
+
+function repo(
+	opts: { archScan?: unknown; record?: object[]; tracker?: string } = {},
+) {
 	const root = path.join(base, "repo");
-	const hooks = path.join(base, "hooks");
-	fs.mkdirSync(hooks);
-	initGitRepo(root, hooks);
-	fs.mkdirSync(path.join(root, ".claude"));
 	fs.writeFileSync(
 		path.join(root, ".claude", "workflow-core.json"),
 		JSON.stringify({
 			contract: 1,
 			founder: "F",
 			...(opts.archScan === undefined ? {} : { archScan: opts.archScan }),
+			...(opts.tracker === undefined ? {} : { tracker: opts.tracker }),
 		}),
 	);
 	if (opts.record) writeRecord(root, opts.record);
@@ -162,8 +170,10 @@ function run(r: Repo, args: string[], at = NOW, dir = r.root) {
 	return { code: out.status, stdout: out.stdout, stderr: out.stderr };
 }
 
-const read = (f: string) =>
-	fs.existsSync(f) ? fs.readFileSync(f, "utf8") : "";
+const read = (f: string) => {
+	const r = readText(f);
+	return r.state === "read" ? r.data : "";
+};
 const readGhCalls = (r: Repo) => read(r.argvLog);
 const readCreates = (r: Repo) =>
 	readGhCalls(r)
@@ -219,7 +229,8 @@ describe("--dry-run, the active-day reading", () => {
 		commit(r, { "a.js": 5 });
 		seedTracker(r, [{ number: 40, title: BUILD }]);
 
-		const { stdout } = run(r, ["--dry-run"]);
+		const { code, stdout } = run(r, ["--dry-run"]);
+		expect(code).toBe(0);
 		expect(stdout).toContain(`Pending: #40, the open build ticket "${BUILD}"`);
 		expect(stdout).toContain(
 			`A filing run would file nothing: #40, the open build ticket "${BUILD}" holds the repo.`,
@@ -231,7 +242,8 @@ describe("--dry-run, the active-day reading", () => {
 		commit(r, { "a.js": 5 });
 		seedTracker(r, [{ number: 5, title: TITLE }]);
 
-		const { stdout } = run(r, ["--dry-run"]);
+		const { code, stdout } = run(r, ["--dry-run"]);
+		expect(code).toBe(0);
 		expect(stdout).toContain("Pending: #5, the open due issue");
 		expect(stdout).toContain("A filing run would refresh the due issue:");
 		expect(readGhWrites(r)).toEqual([]);
@@ -652,7 +664,7 @@ describe("the daily filing run", () => {
 			`Window: since ${scanned} (newest scan line) to ${head}.`,
 		);
 		expect(create).toContain(
-			`Qualifying commit: ${head} (2026-10-01T12:00:00.000Z) deepen a`,
+			`Qualifying commit, since ${scanned} (newest scan line): ${head} (2026-10-01T12:00:00.000Z) deepen a`,
 		);
 		expect(create).toContain("| 1 | +20 | `a.js` |");
 		expect(create).toContain(
@@ -689,14 +701,41 @@ describe("the daily filing run", () => {
 		]);
 		commit(r, { "a.js": 3 }, IN, "Deepen the thing (#41)");
 
-		expect(run(r, []).stdout).toContain("nothing filed.");
+		const first = run(r, []);
+		expect(first.code).toBe(0);
+		expect(first.stdout).toContain("nothing filed.");
 		expect(readCreates(r)).toEqual([]);
 
-		const other = commit(r, { "b.js": 1 }, IN, "Fix #410, #4 and o/other#41");
+		const other = commit(r, { "b.js": 1 }, IN, "Fix #410 and #4");
 		const again = run(r, [], "2026-10-13T06:00:00Z");
+		expect(again.code).toBe(0);
 		expect(again.stdout).toContain(`${other} is a non-test code commit`);
 		expect(readCreates(r)).toHaveLength(1);
 	});
+
+	it.each([
+		[
+			"the build ticket in the own tracker's full form",
+			"Deepen the thing (O/R#41)",
+			0,
+		],
+		["another tracker's issue of that number", "Fix o/other#41", 1],
+	])(
+		"on a commit naming %s (%s), files %i due issue(s) (#6104)",
+		(_, message, files) => {
+			const r = repo({ tracker: "o/r" });
+			const scanned = commit(r, { "a.js": 1 });
+			writeRecord(r.root, [buildScanLine(scanned)]);
+			seedTracker(r, [
+				{ number: 41, title: BUILD, closedAt: "2026-09-01T00:00:00Z" },
+			]);
+			commit(r, { "a.js": 3 }, IN, message);
+
+			const { code } = run(r, []);
+			expect(code).toBe(0);
+			expect(readCreates(r)).toHaveLength(files);
+		},
+	);
 
 	it("files nothing while a build ticket is open, even with qualifying commits", () => {
 		const r = repo();
@@ -707,6 +746,9 @@ describe("the daily filing run", () => {
 		expect(code).toBe(0);
 		expect(stdout).toContain(
 			`#40, the open build ticket "${BUILD}" holds the repo: nothing filed.`,
+		);
+		expect(readGhCalls(r)).toMatch(
+			/issue list --state all --label origin:architecture-scan /,
 		);
 		expect(readGhWrites(r)).toEqual([]);
 	});
@@ -733,18 +775,19 @@ describe("the daily filing run", () => {
 		]);
 
 		const before = run(r, []);
+		expect(before.code).toBe(0);
 		expect(before.stdout).toContain(
 			`no non-test code commit since ${scanned} (newest scan line), and after #42 closed at 2026-10-03T00:00:00Z: nothing filed.`,
 		);
 
 		const after = commit(r, { "b.js": 1 }, "2026-10-04T00:00:00Z");
-		expect(run(r, [], "2026-10-13T06:00:00Z").stdout).toContain(
-			`${after} is a non-test code commit`,
-		);
+		const again = run(r, [], "2026-10-13T06:00:00Z");
+		expect(again.code).toBe(0);
+		expect(again.stdout).toContain(`${after} is a non-test code commit`);
 		expect(readCreates(r)).toHaveLength(1);
 	});
 
-	it("counts a commit made before the build ticket closed that landed after it, by its merge", () => {
+	it("counts a commit made before the build ticket closed that landed after it, by its merge (#6104)", () => {
 		const r = repo();
 		const scanned = commit(r, { "a.js": 1 }, "2026-10-01T00:00:00Z");
 		writeRecord(r.root, [buildScanLine(scanned)]);
@@ -760,7 +803,9 @@ describe("the daily filing run", () => {
 			"2026-10-04T00:00:00Z",
 		);
 
-		expect(run(r, []).stdout).toContain(`${early} is a non-test code commit`);
+		const { code, stdout } = run(r, []);
+		expect(code).toBe(0);
+		expect(stdout).toContain(`${early} is a non-test code commit`);
 		expect(readCreates(r)).toHaveLength(1);
 	});
 
