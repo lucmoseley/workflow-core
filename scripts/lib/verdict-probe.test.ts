@@ -258,7 +258,7 @@ describe("a run that never reached a verdict (#5983)", () => {
 			: { code: 0, out: "" };
 	const loadRefused = {
 		code: SUITE_NOT_RUN_EXIT,
-		out: "run-vitest: REFUSED — load1 still 27.81, at or above the 24 ceiling (#830), after 300s.\n",
+		out: "run-vitest: REFUSED — load1 31.2 is at or above the 24 ceiling (#830), and WFC_LOAD_NO_HOLD=1 asks for no load hold (#6038).\n",
 	};
 
 	function settles(first: Parameters<typeof ensureProof>[0]["run"]) {
@@ -302,10 +302,7 @@ describe("a run that never reached a verdict (#5983)", () => {
 		const said: string[] = [];
 		ensureProof({
 			...buildAt(),
-			run: () => ({
-				code: SUITE_NOT_RUN_EXIT,
-				out: "run-vitest: REFUSED — load1 31.2 is at or above the 24 ceiling (#830), and WFC_LOAD_NO_HOLD=1 asks for no load hold (#6038).\n",
-			}),
+			run: () => loadRefused,
 			say: (l) => said.push(l),
 		});
 		expect(said.join("\n")).toMatch(
