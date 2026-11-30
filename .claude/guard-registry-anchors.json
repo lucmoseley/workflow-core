@@ -42,7 +42,7 @@
 	"scripts/claim-issue.js": "79afe0e8f3de752d",
 	"scripts/clear-rule-latch.sh": "2c9839bc9faaee04",
 	"scripts/commit-msg-dispatch.js": "7e8881a299385373",
-	"scripts/commit-paths.js": "6039502a7b6a7f59",
+	"scripts/commit-paths.js": "8a5b54aa7c45ff49",
 	"scripts/concision-backstop.sh": "4c8fe732cbdcbc72",
 	"scripts/cutover-main-checkout.js": "0ac3b025efe16439",
 	"scripts/guard-automode-refusal.js": "32eb898198a17925",
