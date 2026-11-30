@@ -1043,6 +1043,94 @@ describe("queue-run.js", () => {
 			});
 		});
 
+		describe("a gate off the short seat, on the ladder (#6040)", () => {
+			// measured, lucmoseley/health-and-fitness#359: 368-549 MB peaks, 80-113 s under load
+			const HealthPeak = 549;
+			const slowRuns = [368, 549, 410, 455, 502].map((peakTreeMb) => ({
+				repo: gateRepoName(),
+				command: "bash test/all.sh",
+				outcome: "pass",
+				runS: 95,
+				peakTreeMb,
+			}));
+			const laddered = (f: ReturnType<typeof fixture>, extra: object = {}) => {
+				const caps: unknown[] = [];
+				const g = gateOptions(f, {
+					gate: undefined,
+					gateRead: (
+						_c: string,
+						_w: unknown,
+						_m: number,
+						reads: { capMb?: number; onAdmission?: (a: object) => void },
+					) => {
+						caps.push(reads.capMb);
+						reads.onAdmission?.({
+							mode: "ladder",
+							cause: "unsized",
+							rungMb: rungMb(reads.capMb ?? 3350),
+							climbMb: 0,
+							...(reads.capMb === undefined ? {} : { capMb: reads.capMb }),
+						});
+						return null;
+					},
+					...extra,
+				});
+				return { g, caps };
+			};
+
+			it("is charged no more than its repo's measured whole-run peak, its exit row and run record carrying the cap", async () => {
+				const f = fixture();
+				const runStore = path.join(f.dir, "runs");
+				const { g, caps } = laddered(f, { runStore });
+				fs.writeFileSync(
+					g.gateLog,
+					slowRuns.map((r) => `${JSON.stringify(r)}\n`).join(""),
+				);
+				const done = main(gateRun, g.options);
+				await tick();
+				expect(caps).toEqual([HealthPeak]);
+				const child = f.spawned[0].child;
+				child.emit("spawn");
+				expect(readRunFiles(runStore).runs).toEqual([
+					expect.objectContaining({
+						kind: "whole",
+						mode: "ladder",
+						admission: expect.objectContaining({ capMb: HealthPeak }),
+					}),
+				]);
+				child.emit("exit", 0, null);
+				expect(await done).toBe(0);
+				expect(readRunFiles(runStore).runs[0].endedAt).toEqual(
+					expect.any(String),
+				);
+				expect(f.readLog()).toEqual([
+					expect.objectContaining({
+						reason: "opened",
+						kind: "gate",
+						admission: expect.objectContaining({ capMb: HealthPeak }),
+					}),
+				]);
+			});
+
+			it("keeps the uncapped rung, and records no capped run, where the gate-run record will not read", async () => {
+				const f = fixture();
+				const gateLog = path.join(f.dir, "unreadable-gate-runs");
+				fs.mkdirSync(gateLog);
+				const runStore = path.join(f.dir, "runs");
+				const { g, caps } = laddered(f, { gateLog, runStore });
+				const done = main(gateRun, g.options);
+				await tick();
+				expect(caps).toEqual([undefined]);
+				f.spawned[0].child.emit("spawn");
+				f.spawned[0].child.emit("exit", 0, null);
+				expect(await done).toBe(0);
+				expect(readRunFiles(runStore).runs).toEqual([]);
+				expect(f.err.join("")).toMatch(
+					/would not read; .* and on the ladder its rung uncapped/,
+				);
+			});
+		});
+
 		it("kills its command at the suite ceiling and reads red", async () => {
 			const f = fixture();
 			const fired: (() => void)[] = [];
