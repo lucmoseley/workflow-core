@@ -1183,6 +1183,19 @@ describe("queue-run.js", () => {
 			},
 		);
 
+		it("records an exit of 75, refused before its suite ran, as not-run where the case above records 1 as red, passing the 75 on (#6051)", async () => {
+			const f = fixture();
+			const g = gateOptions(f);
+			const done = main(gateRun, g.options);
+			await tick();
+			f.spawned[0].child.emit("spawn");
+			f.spawned[0].child.emit("exit", SUITE_NOT_RUN_EXIT, null);
+			expect(await done).toBe(SUITE_NOT_RUN_EXIT);
+			expect(g.readGates()).toEqual([
+				expect.objectContaining({ outcome: "not-run" }),
+			]);
+		});
+
 		it("records its tree's PSS peak, sampled from spawn", async () => {
 			const f = fixture();
 			const samples = [300 * 1024, 900 * 1024, 500 * 1024];

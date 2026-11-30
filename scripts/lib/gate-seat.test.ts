@@ -87,6 +87,14 @@ describe("a repo's measured whole-run peak (#5802)", () => {
 		expect(wholeRunPeakMb(runs, "design-vault")).toBe(640);
 	});
 
+	it("keeps a run refused before its suite ran out of the last 5, unlike the pass runs the highest-of-last-5 case counts (#6051)", () => {
+		const runs = [
+			...five("bash test/all.sh", [900, 610, 620, 630, 640]),
+			buildRun("bash test/all.sh", 40, { outcome: "not-run" }),
+		];
+		expect(wholeRunPeakMb(runs, "design-vault")).toBe(900);
+	});
+
 	it("is null with no command measured 5 times", () => {
 		expect(
 			wholeRunPeakMb([buildRun("bash test/all.sh", 600)], "design-vault"),
