@@ -315,6 +315,22 @@ describe("findPin counts only the marketplaces the settings themselves name (#47
 	});
 });
 
+describe("findPin reads only the string fields of a pinned source", () => {
+	it("drops a ref, or any other field, that is not a string", () => {
+		const settings = {
+			enabledPlugins: { "workflow-core@wc": true },
+			extraKnownMarketplaces: {
+				wc: { source: { source: "github", ref: 1, url: ["u"] } },
+			},
+		};
+		expect(findPin(settings, "workflow-core")).toEqual({
+			marketplace: "wc",
+			ref: null,
+			source: { source: "github" },
+		});
+	});
+});
+
 describe("isCoreHost tells workflow-core from an adopter (#1509)", () => {
 	const roots: string[] = [];
 	afterEach(() => {

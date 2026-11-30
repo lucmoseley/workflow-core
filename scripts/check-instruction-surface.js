@@ -343,10 +343,13 @@ function readBaseline(ctx, file) {
 	} catch (e) {
 		return ctx.broken(`${file} will not parse: ${errMessage(e)}`);
 	}
-	const missing = REQUIRED_SECTIONS.filter((k) => !parsed[k]);
+	const missing = REQUIRED_SECTIONS.filter(
+		(k) =>
+			!parsed[k] || typeof parsed[k] !== "object" || Array.isArray(parsed[k]),
+	);
 	if (missing.length > 0)
 		return ctx.broken(
-			`${file} is missing ${missing.join(", ")} — nothing to compare against.`,
+			`${file} is missing ${missing.join(", ")}, or holds one that is not an object — nothing to compare against.`,
 		);
 	return parsed;
 }

@@ -888,8 +888,7 @@ function auditConfigDir(ctx, audit, cfg, scope) {
 }
 
 /**
- * @typedef {{ scope?: string, projectPath?: string, gitCommitSha?: string,
- *   installPath: string }} InstallEntry
+ * @typedef {NonNullable<import("./lib/plugin-state.js").InstalledPlugins["plugins"]>[string][number]} InstallEntry
  */
 
 /**
@@ -902,6 +901,13 @@ function auditInstall(audit, plugin, entry, scope) {
 	const { key, name, marketplaceDir } = plugin;
 	const { root, enabledPlugins } = scope;
 	if (entry.scope === "project" && entry.projectPath !== root) return;
+	const { installPath } = entry;
+	if (typeof installPath !== "string") {
+		noteUnverifiable(audit, key, {
+			unverifiable: "its install record names no installPath",
+		});
+		return;
+	}
 	const src = readPluginSource(marketplaceDir, name);
 	if ("unverifiable" in src) {
 		noteUnverifiable(audit, key, src);
@@ -912,7 +918,7 @@ function auditInstall(audit, plugin, entry, scope) {
 		noteUnverifiable(audit, key, up);
 		return;
 	}
-	const cachedAt = path.join(entry.installPath, "hooks/hooks.json");
+	const cachedAt = path.join(installPath, "hooks/hooks.json");
 	const read = readText(cachedAt);
 	if (read.state === "unreadable") {
 		noteUnverifiable(audit, key, buildUnreadable(cachedAt, read.message));
@@ -925,19 +931,14 @@ function auditInstall(audit, plugin, entry, scope) {
 			text: cached,
 			at: cachedAt,
 		});
-		collectBrokenPluginPaths(
-			audit.brokenPluginPaths,
-			key,
-			entry.installPath,
-			cached,
-		);
+		collectBrokenPluginPaths(audit.brokenPluginPaths, key, installPath, cached);
 	}
 	if (isSameManifest(cached, up.text)) return;
 	audit.diverged.push({
 		key,
 		cachedAt,
 		basis: up.basis,
-		installPath: entry.installPath,
+		installPath,
 		cachedBytes: cached === null ? null : cached.length,
 		upstreamBytes: up.text === null ? null : up.text.length,
 		shape: divergenceShape(cached, up.text),

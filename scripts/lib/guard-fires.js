@@ -71,14 +71,15 @@ function registeredGuards(settings) {
 	for (const [event, entries] of Object.entries(settings?.hooks ?? {})) {
 		for (const entry of entries ?? []) {
 			for (const h of entry?.hooks ?? []) {
-				const key = guardKey(h?.command ?? "", h?.args);
+				const command = h?.command ?? "";
+				const key = guardKey(command, h?.args);
 				if (!key) continue;
 				out.push({
 					key,
 					event,
 					matcher: entry?.matcher,
 					if: h?.if,
-					command: String(h.command),
+					command,
 				});
 			}
 		}

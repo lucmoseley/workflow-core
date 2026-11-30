@@ -174,7 +174,7 @@ describe("a failure's signature (#3937)", () => {
 	});
 });
 
-describe("runPastLoadHold", () => {
+describe("the entry's load hold (#5983)", () => {
 	it("exits SUITE_NOT_RUN_EXIT, starting nothing, where the entry's load hold refuses (#5983)", async () => {
 		const start = vi.fn(() => Promise.resolve(0));
 		expect(await runPastLoadHold(() => Promise.resolve(false), start)).toBe(

@@ -8,7 +8,7 @@ const { gitOrNull } = require("./git.js");
  * @typedef {{source?: string, ref?: string, url?: string, path?: string}} MarketplaceSource
  * @typedef {Record<string, {source?: MarketplaceSource, installLocation?: string}>} KnownMarketplaces
  * @typedef {{plugins?: Record<string, {projectPath?: string, installPath?: string,
- *   version?: string, gitCommitSha?: string}[]>}} InstalledPlugins
+ *   version?: string, gitCommitSha?: string, scope?: string}[]>}} InstalledPlugins
  * @typedef {{name?: string, version?: string}} PluginManifest
  */
 
@@ -94,14 +94,14 @@ function findPin(settings, pluginName) {
 			marketplace &&
 			Object.hasOwn(known, marketplace)
 		) {
-			const source = /** @type {MarketplaceSource} */ (
-				objectOrEmpty(objectOrEmpty(known[marketplace]).source)
+			const raw = objectOrEmpty(objectOrEmpty(known[marketplace]).source);
+			/** @type {MarketplaceSource} */
+			const source = Object.fromEntries(
+				["source", "ref", "url", "path"].flatMap((k) =>
+					typeof raw[k] === "string" ? [[k, raw[k]]] : [],
+				),
 			);
-			return {
-				marketplace,
-				ref: typeof source.ref === "string" ? source.ref : null,
-				source,
-			};
+			return { marketplace, ref: source.ref ?? null, source };
 		}
 	}
 	return { marketplace: null, ref: null, source: null };
