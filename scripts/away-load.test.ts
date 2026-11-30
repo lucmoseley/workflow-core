@@ -442,6 +442,8 @@ describe("status", () => {
 describe("install", () => {
 	const install = (dir: string, env: Record<string, string>, gitDir: string) =>
 		runInProcessAsync(SCRIPT, ["install"], {
+			// #5933
+			cwd: path.dirname(SCRIPT),
 			env: {
 				...process.env,
 				...env,
