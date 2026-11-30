@@ -1051,6 +1051,41 @@ This guard could not read every dependency's package.json in \`node_modules\` to
 		expect(denial("npx --package biome biome ci .")).toMatch(/by bare name/);
 	});
 
+	describe("through `npm exec`, the command npx wraps (#6066)", () => {
+		it.each([
+			["npm exec -- frobnicate-xyz", "frobnicate-xyz"],
+			["npm x frobnicate-xyz", "frobnicate-xyz"],
+			["npm exe biome ci .", "biome"],
+			["npm --loglevel silent exec biome ci .", "biome"],
+			["npm -- exec biome", "biome"],
+			["npm exec --package=biome -- biome ci .", "biome"],
+			["npm exec biome --package biome", "biome"],
+			["npm exec -p biome ci .", "biome"],
+			["npm exec -- biome --package x", "biome"],
+			["npm exec left-pad", "left-pad"],
+			["/usr/bin/npm exec -- tsc --noEmit", "tsc"],
+		])("denies `%s` on the bare name `%s`", (command, name) => {
+			const why = denial(command);
+			expect(why).toMatch(`This runs \`${name}\` by bare name`);
+			expect(why).toContain(`happens to exist: ${command}\n`);
+		});
+
+		it.each([
+			"npm exec -- js-yaml x",
+			"npm x vitest run",
+			"npm exec --package=typescript -- tsc --noEmit",
+			"npm exec -- @biomejs/biome ci .",
+			"npm exec -- ./scripts/thing.js",
+			"npm exec -p @biomejs/biome biome",
+			"npm exec --help biome",
+			"npm help exec",
+			"npm run exec biome",
+			"npm execute biome",
+		])("allows `%s`", (command) => {
+			expect(allows(command)).toBe(true);
+		});
+	});
+
 	it.each([
 		["npx tsc -p tsconfig.json", "tsc"],
 		["npx biome --package x ci .", "biome"],
@@ -1343,13 +1378,6 @@ describe("its deliberate limits", () => {
 		"sudo npm install left-pad",
 	])(
 		"passes `%s` unseen — only a command's own first word is read",
-		(command) => {
-			expect(allows(command)).toBe(true);
-		},
-	);
-
-	it.each(["npm exec left-pad", "npm x cowsay hi"])(
-		"passes `%s` unread — check 3 covers the npx spelling alone",
 		(command) => {
 			expect(allows(command)).toBe(true);
 		},
