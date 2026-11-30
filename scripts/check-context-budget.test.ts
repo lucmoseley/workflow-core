@@ -688,6 +688,25 @@ describe("an adopter's rendered tracker payload (#1956)", () => {
 	});
 });
 
+describe("the core's union, measured outside the core (#6004)", () => {
+	it("reads the same bytes as inside it", () => {
+		vi.stubEnv("WFC_RULES_DIR", CORE_RULES);
+		pool(CAP - 1000);
+		writeTextModule(
+			dir,
+			fs.readFileSync(
+				path.resolve(__dirname, "lib/tracker-inject-text.js"),
+				"utf8",
+			),
+		);
+		const headroomFrom = (cwd: string) =>
+			JSON.parse(
+				runInProcess(SCRIPT, ["--root", dir, "--json"], { cwd }).stdout,
+			).injection.headroom;
+		expect(headroomFrom(dir)).toBe(headroomFrom(path.resolve(__dirname, "..")));
+	});
+});
+
 describe("the injected tracker docs", () => {
 	it("is OK with headroom while the injection is inside its own cap", () => {
 		pool(CAP - 1000);
@@ -742,6 +761,15 @@ describe("the injected tracker docs", () => {
 					'header: (c) => HEADER + (c === "triage" ? "t".repeat(120) : ""),',
 				),
 			).toBe(380);
+		});
+
+		it("counts the header's arbiter command as the core spells it, outside the core too (#6004)", () => {
+			pool(CAP - 1000);
+			injector(INJECTION_CAP - 500, "header: (c, claim) => HEADER + claim,");
+			const r = runInProcess(SCRIPT, ["--root", dir, "--json"], { cwd: dir });
+			expect(JSON.parse(r.stdout).injection.headroom).toBe(
+				500 - "node scripts/session-arbiter.js claim-issue <n>".length,
+			);
 		});
 
 		it("counts the takes line of every takes-reading command against every other command", () => {

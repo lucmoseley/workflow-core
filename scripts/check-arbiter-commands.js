@@ -17,10 +17,10 @@ const TAG = "buildArbiterCommand";
 const QUOTE = "[\"'`]";
 const HAND_SPELT = new RegExp(
 	[
-		`(?:scriptPath|corePath)\\(\\s*${QUOTE}(?:\\./|scripts/)?${ARBITER}${QUOTE}\\s*\\)`,
+		`(?:scriptPath|coreScriptPath|corePath)\\(\\s*${QUOTE}(?:\\./|scripts/)?${ARBITER}${QUOTE}\\s*\\)`,
 		`${NODE_ARBITER}${ARGUMENTS} +["']?${TOKEN}*\\$\\{`,
 		`${NODE_ARBITER}${ARGUMENTS} ${QUOTE}\\s*\\+`,
-		`${TAG}(?:In\\([^)]*\\))?\`[^\`]*\\$\\{\\s*shellQuote\\(`,
+		`(?:${TAG}(?:In\\([^)]*\\))?|buildCoreFormArbiterCommand)\`[^\`]*\\$\\{\\s*shellQuote\\(`,
 	].join("|"),
 	"g",
 );
