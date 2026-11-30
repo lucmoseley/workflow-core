@@ -148,13 +148,6 @@ function headerIsFullSweepOnly(source, { tokens, comments }) {
 }
 
 /**
- * @param {string} source
- * @returns {boolean}
- */
-const isPythonFullSweepOnly = (source) =>
-	headerIsFullSweepOnly(source, tokenize(source));
-
-/**
  * @param {Token[]} tokens
  * @returns {Set<string> | null}
  */
@@ -757,4 +750,4 @@ function pythonUnseenSites(source, self, tracked) {
 	return sites;
 }
 
-module.exports = { isPythonFullSweepOnly, pythonReads, pythonUnseenSites };
+module.exports = { pythonReads, pythonUnseenSites };

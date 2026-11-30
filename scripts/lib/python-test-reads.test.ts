@@ -1,10 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import {
-	isPythonFullSweepOnly,
-	pythonReads,
-	pythonUnseenSites,
-} from "./python-test-reads.js";
+import { pythonReads, pythonUnseenSites } from "./python-test-reads.js";
 import { buildManifest } from "./test-read-edges.js";
 
 const TEST = "tests/test_training.py";
@@ -51,7 +47,11 @@ describe("pythonReads (#6060)", () => {
 	});
 });
 
-describe("isPythonFullSweepOnly (#6060)", () => {
+const UNSEEN = 'def load(n):\n    open(f"plan/{n}.json")\n';
+const headerSites = (source: string) =>
+	pythonUnseenSites(`${source}${UNSEEN}`, TEST, new Set([TEST]));
+
+describe("pythonUnseenSites' full-sweep-only: header (#6060)", () => {
 	it.each([
 		["a module docstring", '"""Training.\n\nfull-sweep-only: #145\n"""\n'],
 		["a single-quoted docstring", "'full-sweep-only: #145'\nimport os\n"],
@@ -61,7 +61,7 @@ describe("isPythonFullSweepOnly (#6060)", () => {
 			'#!/usr/bin/env python3\n"""Tests."""\n# full-sweep-only: #145\nimport os\n',
 		],
 	])("reads the directive in %s", (_, source) => {
-		expect(isPythonFullSweepOnly(source)).toBe(true);
+		expect(headerSites(source)).toEqual([]);
 	});
 
 	it.each([
@@ -72,7 +72,7 @@ describe("isPythonFullSweepOnly (#6060)", () => {
 		["a string in a function", 'def f():\n    "full-sweep-only: #1"\n'],
 		["prose naming it mid-line", '"""Not full-sweep-only: here."""\n'],
 	])("ignores the directive in %s", (_, source) => {
-		expect(isPythonFullSweepOnly(source)).toBe(false);
+		expect(headerSites(source)).toHaveLength(1);
 	});
 });
 
