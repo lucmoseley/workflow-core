@@ -103,11 +103,11 @@ function isDispatchedOn(row, payload, { disabled, moduleOn }) {
  * @returns {string[]}
  */
 function denyingCoresOn(payload, host) {
+	const { isDenyingCore } = require("./deny-capable.js");
 	return readDispatchRows("PreToolUse")
 		.filter(
 			(row) =>
-				isDispatchedOn(row, payload, host) &&
-				require("./deny-capable.js").isDenyingCore(corePath(row.core)),
+				isDispatchedOn(row, payload, host) && isDenyingCore(corePath(row.core)),
 		)
 		.map((row) => row.name);
 }

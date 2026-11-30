@@ -10,7 +10,7 @@ const HOOK = path.resolve(__dirname, "clear-rule-latch.sh");
 
 const MARKER_OF_ONE = `const fs = require("node:fs");
 const path = require("node:path");
-const { writeLatches } = require(${JSON.stringify(path.resolve(__dirname, "lib/guard-entry.js"))});
+const { writeLatches } = require(${JSON.stringify(path.resolve(__dirname, "lib/guard-render.js"))});
 const { hostRoot } = require(${JSON.stringify(path.resolve(__dirname, "lib/host-root.js"))});
 const { markersDir } = require(${JSON.stringify(path.resolve(__dirname, "lib/marker-root.js"))});
 const root = hostRoot(process.cwd());
