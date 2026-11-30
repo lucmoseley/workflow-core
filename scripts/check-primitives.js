@@ -13,6 +13,8 @@ const { pool } = require("./lib/pool.js");
 const {
 	STANDARDS_DOCS: DOCS,
 	countPrimitives,
+	countTestRun,
+	planTestRun,
 	judgePrimitives,
 	parseBreaches,
 	primitivesOutcome,
@@ -23,10 +25,21 @@ const { SWEEP_TITLE, parseFiledHeresies } = require("./lib/heresy-sweep.js");
 /** @typedef {import("./lib/check").Ctx} Ctx */
 /** @typedef {import("./lib/primitives-table.js").Count} Count */
 /** @typedef {import("./lib/primitives-table.js").Side} Side */
+/** @typedef {import("./lib/primitives-table.js").Check} Check */
+/** @typedef {{ command: string | null, canary: string | null }} TestCommand */
 const { runCheck } = require("./lib/check");
 
 // guess, #4311
 const COUNT_WIDTH = 4;
+// guess, #6008
+const TEST_TIMEOUT_MS = 600_000;
+
+/** @param {string} root */
+const buildChildEnv = (root) => ({
+	...process.env,
+	CLAUDE_PROJECT_DIR: root,
+	GITHUB_ACTIONS: "",
+});
 
 /**
  * @param {string} script
@@ -37,7 +50,7 @@ function countBreaches(script, root) {
 	return new Promise((resolve) => {
 		const child = spawn(process.execPath, [script, "--json", "--warn"], {
 			cwd: root,
-			env: { ...process.env, CLAUDE_PROJECT_DIR: root, GITHUB_ACTIONS: "" },
+			env: buildChildEnv(root),
 			stdio: ["ignore", "pipe", "ignore"],
 		});
 		let out = "";
@@ -50,6 +63,60 @@ function countBreaches(script, root) {
 		);
 		child.on("close", (status) => resolve(parseBreaches(out, status)));
 	});
+}
+
+/**
+ * @param {string} file
+ * @param {string} root
+ * @param {TestCommand} test
+ * @returns {Promise<Count>}
+ */
+function countTestBreaches(file, root, { command, canary }) {
+	// #6031
+	const { proofState } = require("./lib/verdict-probe.js");
+	const { relativeUnder } = require("./lib/is-under.js");
+	const plan = planTestRun({
+		command,
+		rel: relativeUnder(root, file),
+		proof: proofState({ root, command, canary }),
+	});
+	if ("unknown" in plan) return Promise.resolve(plan);
+	const { line } = plan;
+	return new Promise((resolve) => {
+		const child = spawn("sh", ["-c", line], {
+			cwd: root,
+			env: buildChildEnv(root),
+			stdio: "ignore",
+			timeout: TEST_TIMEOUT_MS,
+		});
+		child.on("error", (e) =>
+			resolve({ unknown: `\`${line}\` did not run (${e.message})` }),
+		);
+		child.on("close", (status) => resolve(countTestRun(line, status)));
+	});
+}
+
+/**
+ * @param {Check[]} checks
+ * @param {Record<Side, string>} roots
+ * @param {string} root
+ * @param {() => TestCommand} readTest
+ * @returns {Promise<Count[]>}
+ */
+async function countAll(checks, roots, root, readTest) {
+	/** @param {Check} c */
+	const at = (c) => path.join(roots[c.side], c.rel);
+	/** @type {[Check, Count][]} */
+	const pairs = await pool(
+		checks.filter((c) => c.kind === "program"),
+		COUNT_WIDTH,
+		async (c) => [c, await countBreaches(at(c), root)],
+	);
+	// #1517
+	for (const c of checks.filter((t) => t.kind === "test"))
+		pairs.push([c, await countTestBreaches(at(c), root, readTest())]);
+	const byCheck = new Map(pairs);
+	return checks.map((c) => /** @type {Count} */ (byCheck.get(c)));
 }
 
 /**
@@ -87,7 +154,24 @@ const SPEC = {
 		/** @type {Record<Side, string>} */
 		const roots = { base: plugin, local: root };
 		const inAdopter = !isCoreRoot(root, { core: plugin });
+		/** @type {TestCommand | null} */
+		let test = null;
+		// #6031
+		const readTest = () => {
+			if (test) return test;
+			const { readConfig } = require("./lib/workflow-core-config.js");
+			try {
+				const cfg = readConfig({ root, quiet: true });
+				test = { command: cfg.commands.test, canary: cfg.testCanary };
+			} catch (e) {
+				return ctx.broken(
+					`the config will not read (${caught(e).message}) — repair .claude/workflow-core.json; nothing was judged`,
+				);
+			}
+			return test;
+		};
 		const result = judgePrimitives({
+			declaresTest: () => readTest().command !== null,
 			read: (side) => {
 				const at = path.join(roots[side], DOCS[side]);
 				try {
@@ -130,10 +214,7 @@ const SPEC = {
 		};
 		if (ctx.has("--paths-only")) return outcome(null);
 		return countPrimitives(result, {
-			countBreaches: (checks) =>
-				pool(checks, COUNT_WIDTH, ({ side, rel }) =>
-					countBreaches(path.join(roots[side], rel), root),
-				),
+			countBreaches: (checks) => countAll(checks, roots, root, readTest),
 			readNewHeresies: () => readNewHeresies(root),
 		}).then(outcome);
 	},
