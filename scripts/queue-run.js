@@ -520,29 +520,40 @@ function buildOtherWait(options, words) {
 	const charged = chargeMb === undefined ? options : { ...options, chargeMb };
 	const shape = otherRunShape(words);
 	const part = shape === "part";
-	const capMb = shape === null ? null : readWholeRunPeak(options);
-	/** @type {import("./lib/part-suite-peak.js").PartAdmission | undefined} */
-	let admission;
-	const capped = {
-		...(capMb === null ? {} : { gateCapMb: capMb }),
-		onAdmission: (
-			/** @type {import("./lib/part-suite-peak.js").PartAdmission} */ a,
-		) => {
-			admission = a;
-		},
-	};
+	const capped = cappedReads(shape === null ? null : readWholeRunPeak(options));
 	return {
 		queue: options,
 		join: part ? { ...charged, weight: NAMED_FILES_WEIGHT } : charged,
 		wait: waitOn(
-			shape === null ? {} : { ...(part ? PART_GATE : {}), ...capped },
+			shape === null ? {} : { ...(part ? PART_GATE : {}), ...capped.reads },
 		),
 		refused: refusedRun,
 		sayPlace: sayNoPlace,
-		start: (startWords, launch) =>
-			isCapped(admission)
+		start: (startWords, launch) => {
+			const admission = capped.admission();
+			return isCapped(admission)
 				? startCapped(startWords, launch, admission, part ? "named" : "whole")
-				: spawnCommand(startWords, { handed: null, ...launch }),
+				: spawnCommand(startWords, { handed: null, ...launch });
+		},
+	};
+}
+
+/**
+ * @param {number | null} capMb
+ */
+function cappedReads(capMb) {
+	/** @type {import("./lib/part-suite-peak.js").PartAdmission | undefined} */
+	let admission;
+	return {
+		reads: {
+			...(capMb === null ? {} : { gateCapMb: capMb }),
+			onAdmission: (
+				/** @type {import("./lib/part-suite-peak.js").PartAdmission} */ a,
+			) => {
+				admission = a;
+			},
+		},
+		admission: () => admission,
 	};
 }
 
@@ -602,13 +613,16 @@ function openCapRecord(words, { options, err }, admission, kind) {
 	}
 }
 
+/** @param {Options} options */
+const gateLogOf = (options) =>
+	options.gateLog === undefined ? gateRunLogPath() : options.gateLog;
+
 /**
  * @param {Options} options
  * @returns {number | null}
  */
 function readWholeRunPeak(options) {
-	const file =
-		options.gateLog === undefined ? gateRunLogPath() : options.gateLog;
+	const file = gateLogOf(options);
 	const runs = readGateRunsAt(file);
 	if (runs !== null) return wholeRunPeakMb(runs, gateRepoName());
 	logger(LABEL)(
@@ -679,9 +693,9 @@ function buildGateWait(options, words) {
 	const runs = readGateRuns(options, err);
 	const peak = runs === null ? null : measuredGatePeak(runs, holder);
 	const shortMb = peak?.short ? peak.peakMb : null;
-	const capMb = runs === null ? null : wholeRunPeakMb(runs, holder.repo);
-	/** @type {import("./lib/part-suite-peak.js").PartAdmission | undefined} */
-	let admission;
+	const capped = cappedReads(
+		runs === null ? null : wholeRunPeakMb(runs, holder.repo),
+	);
 	const unbounded = {
 		timeoutMs: Number.POSITIVE_INFINITY,
 		cap: "one whole suite runs at a time (#2680)",
@@ -705,12 +719,7 @@ function buildGateWait(options, words) {
 			shortMb === null
 				? {
 						...unbounded,
-						...(capMb === null ? {} : { gateCapMb: capMb }),
-						onAdmission: (
-							/** @type {import("./lib/part-suite-peak.js").PartAdmission} */ a,
-						) => {
-							admission = a;
-						},
+						...capped.reads,
 						waiting:
 							"waiting for the whole-suite slot as a commit gate, never refused at the wait bound (#5274)",
 					}
@@ -730,7 +739,7 @@ function buildGateWait(options, words) {
 				tree,
 				waitMs: clock() - started,
 				part: shortMb !== null,
-				admission,
+				admission: capped.admission(),
 			}),
 	};
 }
@@ -741,8 +750,7 @@ function buildGateWait(options, words) {
  * @returns {import("./lib/gate-seat.js").GateRun[] | null}
  */
 function readGateRuns(options, err) {
-	const file =
-		options.gateLog === undefined ? gateRunLogPath() : options.gateLog;
+	const file = gateLogOf(options);
 	const runs = readGateRunsAt(file);
 	if (runs === null && file !== null)
 		err.write(
@@ -1027,8 +1035,7 @@ function withExitExtra(logExit, exitExtra) {
  * @param {Omit<import("./lib/gate-seat.js").GateRun, "at" | "repo" | "command" | "session" | "ticket">} measured
  */
 function recordGateRun(options, err, holder, measured) {
-	const file =
-		options.gateLog === undefined ? gateRunLogPath() : options.gateLog;
+	const file = gateLogOf(options);
 	const landed = appendGateRun(file, {
 		at: new Date().toISOString(),
 		repo: holder.repo,
@@ -1153,7 +1160,13 @@ function spawnGate({
 	/** @param {number} code @param {import("./lib/gate-seat.js").GateOutcome} outcome */
 	const close = (code, outcome) => {
 		const { peakKb } = sampler?.stop() ?? { peakKb: 0 };
-		capRecord?.stop();
+		try {
+			capRecord?.stop();
+		} catch (error) {
+			err.write(
+				`${LABEL}: the capped gate's memory record would not close (${caught(error).message}) (#5812).\n`,
+			);
+		}
 		const unrecorded = pids?.stop() ?? null;
 		if (unrecorded)
 			err.write(

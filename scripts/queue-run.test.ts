@@ -16,7 +16,7 @@ import { writeCwd } from "./lib/proc-fake";
 import { writePsStub } from "./lib/ps-stub";
 import { runInProcessAsync } from "./lib/run-in-process.js";
 import { WHOLE_SUITE_WORKERS, weighCarried } from "./lib/suite-bounded";
-import { rungMb } from "./lib/suite-ladder";
+import { rungMb, suiteRungMb } from "./lib/suite-ladder";
 import { SUITE_NOT_RUN_EXIT } from "./lib/suite-output.js";
 import { readTscPeaks } from "./lib/tsc-peak.js";
 
@@ -819,7 +819,13 @@ describe("queue-run.js", () => {
 				let denials = 1;
 				const g = gateOptions(f, {
 					gate: () =>
-						denials-- > 0 ? { limb: "memory", mb: 100, rungMb: 3350 } : false,
+						denials-- > 0
+							? {
+									limb: "memory",
+									mb: 100,
+									rungMb: suiteRungMb(WHOLE_SUITE_WORKERS),
+								}
+							: false,
 					sleepFn: () => {
 						sleep(30_000);
 						return Promise.resolve();
@@ -862,7 +868,11 @@ describe("queue-run.js", () => {
 		it("is never refused at the queue's bound, keeping its place", async () => {
 			const f = fixture();
 			const g = gateOptions(f, {
-				gate: () => ({ limb: "memory", mb: 100, rungMb: 3350 }),
+				gate: () => ({
+					limb: "memory",
+					mb: 100,
+					rungMb: suiteRungMb(WHOLE_SUITE_WORKERS),
+				}),
 				timeoutMs: -1,
 			});
 			main(gateRun, g.options);
@@ -1044,9 +1054,10 @@ describe("queue-run.js", () => {
 		});
 
 		describe("a gate off the short seat, on the ladder (#6040)", () => {
-			// measured, lucmoseley/health-and-fitness#359: 368-549 MB peaks, 80-113 s under load
-			const HealthPeak = 549;
-			const slowRuns = [368, 549, 410, 455, 502].map((peakTreeMb) => ({
+			// measured, #6040
+			const peaks = [368, 549, 410, 455, 502];
+			const HealthPeak = Math.max(...peaks);
+			const slowRuns = peaks.map((peakTreeMb) => ({
 				repo: gateRepoName(),
 				command: "bash test/all.sh",
 				outcome: "pass",
@@ -1067,7 +1078,10 @@ describe("queue-run.js", () => {
 						reads.onAdmission?.({
 							mode: "ladder",
 							cause: "unsized",
-							rungMb: rungMb(reads.capMb ?? 3350),
+							rungMb:
+								reads.capMb === undefined
+									? suiteRungMb(WHOLE_SUITE_WORKERS)
+									: rungMb(reads.capMb),
 							climbMb: 0,
 							...(reads.capMb === undefined ? {} : { capMb: reads.capMb }),
 						});
