@@ -104,7 +104,7 @@
 	"scripts/vitest-json-reporter.ts": "2478370eb441994b",
 	"scripts/vitest-pass-reporter.ts": "556095168d21ae00",
 	"scripts/vitest-temp-root.ts": "2037170023bc9445",
-	"scripts/vitest-tree-watch.ts": "2b6c49bcd3d567cf",
+	"scripts/vitest-tree-watch.ts": "d19558a5f6b9bd70",
 	"scripts/watch-artefact.js": "10a3e0430acde826",
 	"scripts/write-self-plugin-marker.sh": "6b4f2057725054dd"
 }
