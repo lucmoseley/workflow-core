@@ -9,7 +9,7 @@ const { parseErrLine, ghGetRetrying } = require("./lib/gh");
 const { blockedByMany } = require("./lib/blocked-by-batch");
 const { resolveGate } = require("./lib/issue-gate");
 const store = require("./lib/arbiter-store");
-const { execGit } = require("./lib/git.js");
+const { gitTopLevel, hostRoot } = require("./lib/host-root.js");
 const { isRouteStep } = require("./lib/decision-labels.js");
 
 /** @param {string} msg */
@@ -30,18 +30,15 @@ function readRealOrNull(dir) {
 }
 
 function storeElsewhere() {
-	let cwdRoot;
 	try {
-		cwdRoot = execGit(["rev-parse", "--show-toplevel"], {
-			encoding: "utf8",
-			stdio: ["ignore", "pipe", "ignore"],
-		}).trim();
+		gitTopLevel(process.cwd());
 	} catch {
 		return {
 			unknown:
 				"you are not in a git repository, so the claim store's tree cannot be compared with yours",
 		};
 	}
+	const cwdRoot = hostRoot(process.cwd(), { env: {} });
 	const a = readRealOrNull(store.paths.repoRoot());
 	const b = readRealOrNull(cwdRoot);
 	if (!a)
@@ -258,11 +255,11 @@ async function main(argv) {
 	const elsewhere = storeElsewhere();
 	if (elsewhere?.store)
 		say(
-			`the claim store belongs to ${elsewhere.store}, not the tree you are in (${elsewhere.cwd}), so an empty list here means the wrong store was read — not that nothing is claimed.`,
+			`the claim store belongs to ${elsewhere.store}, not your repository's main checkout (${elsewhere.cwd}), so an empty list here means the wrong store was read — not that nothing is claimed.`,
 		);
 	if (elsewhere && map !== null) {
 		say(
-			`${elsewhere.unknown ?? "the claim store belongs to another tree"}, so the claim filter cannot be vouched for and a frontier built on it could offer work another session is already doing. Refusing.`,
+			`${elsewhere.unknown ?? "the claim store belongs to another repository"}, so the claim filter cannot be vouched for and a frontier built on it could offer work another session is already doing. Refusing.`,
 		);
 		return 1;
 	}

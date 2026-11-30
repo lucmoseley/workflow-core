@@ -1,6 +1,7 @@
 // @vitest-environment node
 // full-sweep-only: #5528
 
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -19,7 +20,11 @@ import {
 	type RouteAnswer,
 	stubGhRoutes,
 } from "./lib/gh-stub";
-import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture";
+import {
+	cutWorktree,
+	defineTemplate,
+	emptyRepoTemplate,
+} from "./lib/git-fixture";
 import { runInProcess, runInProcessAsync } from "./lib/run-in-process.js";
 
 const FRONTIER = path.join(__dirname, "wayfinder-frontier.js");
@@ -27,6 +32,25 @@ const emptyRepo = defineTemplate(emptyRepoTemplate);
 const sb = freshSandbox((s) => {
 	emptyRepo.instantiate(s.repo);
 });
+
+function linkedWorktree() {
+	execFileSync(
+		"git",
+		[
+			"-c",
+			"user.name=t",
+			"-c",
+			"user.email=t@t",
+			"commit",
+			"-q",
+			"--allow-empty",
+			"-m",
+			"init",
+		],
+		{ cwd: sb.repo, stdio: "ignore" },
+	);
+	return cutWorktree(sb.repo);
+}
 
 const oracle = () => path.join(sb.dir, "bin", "claude");
 
@@ -252,11 +276,20 @@ describe("wayfinder-frontier — the issues the frontier query may drop (mantaho
 		});
 	});
 
+	it("raises no wrong-store warning from a linked worktree of the repo whose main checkout owns the store (#6100)", async () => {
+		claimBy("bob", "702");
+		fakeClaude(["alice", "bob"]);
+		const r = await asAlice([], linkedWorktree());
+		expect(r.status).toBe(0);
+		expect(r.stdout).toMatch(/^#702\tbob\tsince /m);
+		expect(r.stderr).not.toMatch(/belongs to/);
+	});
+
 	it("announces a claim store belonging to a different tree (mantahostels#703's shape)", async () => {
 		const other = emptyRepo.instantiate(path.join(sb.dir, "elsewhere"));
 		fakeClaude(["alice"]);
 		const r = await asAlice([], other);
-		expect(r.stderr).toMatch(/not the tree you are in/);
+		expect(r.stderr).toMatch(/not your repository's main checkout/);
 		expect(r.stderr).toMatch(/not that nothing is claimed/);
 	});
 
@@ -574,6 +607,29 @@ describe("wayfinder-frontier — the issues the frontier query may drop (mantaho
 			expect(r.stderr).toMatch(/every claim below stands/);
 		});
 
+		it("prints the frontier from a linked worktree of the repo whose main checkout owns the store (#6100)", async () => {
+			claimBy("bob", "1145");
+			fakeClaude(["alice", "bob"]);
+			const gh = fakeGh(
+				mapWith(1080, [
+					[1145, "open"],
+					[1114, "open"],
+				]),
+			);
+			const r = await runInProcessAsync(FRONTIER, ["--map", "1080"], {
+				cwd: linkedWorktree(),
+				env: {
+					...process.env,
+					CLAUDE_CODE_SESSION_ID: "alice",
+					WFC_CLAUDE_BIN: oracle(),
+					WFC_GH: gh,
+				},
+			});
+			expect(r.status).toBe(0);
+			expect(r.stdout).toBe("1114\n");
+			expect(r.stderr).not.toMatch(/belongs to/);
+		});
+
 		it("refuses outright when the claim store belongs to another tree, printing no frontier", async () => {
 			claimBy("bob", "1145");
 			fakeClaude(["alice", "bob"]);
@@ -595,7 +651,7 @@ describe("wayfinder-frontier — the issues the frontier query may drop (mantaho
 			});
 			expect(r.status).toBe(1);
 			expect(r.stdout).toBe("");
-			expect(r.stderr).toMatch(/not the tree you are in/);
+			expect(r.stderr).toMatch(/not your repository's main checkout/);
 			expect(r.stderr).toMatch(/Refusing/);
 		});
 
