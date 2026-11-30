@@ -27,9 +27,11 @@ const {
 	hasNamedTestFiles,
 	isOtherRunner,
 	isQueueable,
+	isSnapshotLaunch,
 	isWholePytestRun,
 	suiteLaunchKind,
 } = require("./suite-launch.js") as {
+	isSnapshotLaunch: (launch: object, words: string[]) => boolean;
 	isQueueable: (words: string[], ports: object) => boolean;
 	hasNamedTestFiles: (words: string[]) => boolean;
 	isWholePytestRun: (argv: string[]) => boolean;
@@ -44,7 +46,8 @@ const {
 	) => {
 		kind: string;
 		script: string;
-		taken: number;
+		ownAt: number[];
+		elsewhere: boolean;
 		queued: boolean;
 	} | null;
 };
@@ -75,7 +78,7 @@ const kindOf = (command: string) => {
 			const l = suiteLaunchKind(typed, ports);
 			out.push(
 				l
-					? `${l.kind}|${l.script}|${l.taken}${l.queued ? "|queued" : ""}`
+					? `${l.kind}|${l.script}|[${l.ownAt.map((i) => typed[i]).join(" ")}]${l.elsewhere ? "|elsewhere" : ""}${l.queued ? "|queued" : ""}`
 					: "none",
 			);
 		},
@@ -85,49 +88,49 @@ const kindOf = (command: string) => {
 };
 
 const LAUNCHES: [string, string][] = [
-	["npm test", "npm-vitest|test|2"],
-	["npm run test", "npm-vitest|test|3"],
-	["npm run test:changed", "npm-vitest|test:changed|3"],
-	["npm run test:watch", "npm-watch|test:watch|3"],
-	["npm test:py", "npm-py|test:py|2"],
-	["npm run test:py", "npm-py|test:py|3"],
-	[`npm run "test"`, "npm-vitest|test|3"],
-	[`npm run 'test:changed' -- --queue`, "npm-vitest|test:changed|3"],
-	[`npm "test"`, "npm-vitest|test|2"],
-	["npm t", "npm-vitest|test|2"],
-	["npm tst", "npm-vitest|test|2"],
-	["npm rum test", "npm-vitest|test|3"],
-	["npm urn test", "npm-vitest|test|3"],
-	["npm run-script test", "npm-vitest|test|3"],
-	["npm run-s test:changed", "npm-vitest|test:changed|3"],
-	["npm runScript test:py", "npm-py|test:py|3"],
-	["/usr/bin/npm run test", "npm-vitest|test|3"],
-	["node scripts/run-vitest.js", "wrapper||2"],
-	["node scripts/run-pytest.js --full", "npm-py||2"],
-	["node /abs/scripts/run-vitest.js a.test.ts", "wrapper||2"],
-	[`node "scripts/run-vitest.js"`, "wrapper||2"],
-	["node --test", "other||0"],
-	["node --test scripts/x.test.js", "other||0"],
-	["pytest", "other||0"],
-	["pytest -q tests/", "other||0"],
-	["python3 -m pytest", "other||0"],
-	["python -m unittest", "other||0"],
-	["python3 scripts/foo.test.py", "other||0"],
-	["python3 tests/test_foo.py", "other||0"],
-	[`python3 "scripts/foo.test.py"`, "other||0"],
-	["node scripts/build-site.js", "other||0"],
-	["node /home/u/fb/scripts/build-site.js", "other||0"],
-	["node scripts/queue-run.js -- node --test", "other||0|queued"],
-	["node /p/scripts/queue-run.js -- pytest -q", "other||0|queued"],
-	["node scripts/queue-run.js pytest", "other||0|queued"],
+	["npm test", "npm-vitest|test|[]"],
+	["npm run test", "npm-vitest|test|[]"],
+	["npm run test:changed", "npm-vitest|test:changed|[]"],
+	["npm run test:watch", "npm-watch|test:watch|[]"],
+	["npm test:py", "npm-py|test:py|[]"],
+	["npm run test:py", "npm-py|test:py|[]"],
+	[`npm run "test"`, "npm-vitest|test|[]"],
+	[`npm run 'test:changed' -- --queue`, "npm-vitest|test:changed|[--queue]"],
+	[`npm "test"`, "npm-vitest|test|[]"],
+	["npm t", "npm-vitest|test|[]"],
+	["npm tst", "npm-vitest|test|[]"],
+	["npm rum test", "npm-vitest|test|[]"],
+	["npm urn test", "npm-vitest|test|[]"],
+	["npm run-script test", "npm-vitest|test|[]"],
+	["npm run-s test:changed", "npm-vitest|test:changed|[]"],
+	["npm runScript test:py", "npm-py|test:py|[]"],
+	["/usr/bin/npm run test", "npm-vitest|test|[]"],
+	["node scripts/run-vitest.js", "wrapper||[]"],
+	["node scripts/run-pytest.js --full", "npm-py||[--full]"],
+	["node /abs/scripts/run-vitest.js a.test.ts", "wrapper||[a.test.ts]"],
+	[`node "scripts/run-vitest.js"`, "wrapper||[]"],
+	["node --test", "other||[]"],
+	["node --test scripts/x.test.js", "other||[]"],
+	["pytest", "other||[]"],
+	["pytest -q tests/", "other||[]"],
+	["python3 -m pytest", "other||[]"],
+	["python -m unittest", "other||[]"],
+	["python3 scripts/foo.test.py", "other||[]"],
+	["python3 tests/test_foo.py", "other||[]"],
+	[`python3 "scripts/foo.test.py"`, "other||[]"],
+	["node scripts/build-site.js", "other||[]"],
+	["node /home/u/fb/scripts/build-site.js", "other||[]"],
+	["node scripts/queue-run.js -- node --test", "other||[]|queued"],
+	["node /p/scripts/queue-run.js -- pytest -q", "other||[]|queued"],
+	["node scripts/queue-run.js pytest", "other||[]|queued"],
 	[
 		"timeout 900 node scripts/queue-run.js -- timeout 600 python3 a.test.py",
-		"other||0|queued",
+		"other||[]|queued",
 	],
-	["node scripts/queue-run.js -- npm run test", "other||0|queued"],
+	["node scripts/queue-run.js -- npm run test", "other||[]|queued"],
 	[
 		"node scripts/queue-run.js -- node scripts/build-site.js",
-		"other||0|queued",
+		"other||[]|queued",
 	],
 ];
 
@@ -160,18 +163,43 @@ describe("suiteLaunchKind", () => {
 	});
 
 	it.each([
-		["npm run --silent test", "npm-vitest|test|4"],
-		["npm --silent run test -- a.test.ts", "npm-vitest|test|4"],
-		["npm -s test", "npm-vitest|test|3"],
-		["npm run --loglevel warn test:py", "npm-py|test:py|5"],
-		["npm run test --silent", "npm-vitest|test|3"],
-		["npm --prefix ../other run test", "npm-vitest|test|5"],
-		["npm run test --workspaces", "npm-vitest|test|3"],
-		["npm --workspace=pkg test", "npm-vitest|test|3"],
+		["npm run --silent test", "npm-vitest|test|[]"],
+		["npm --silent run test -- a.test.ts", "npm-vitest|test|[a.test.ts]"],
+		["npm -s test", "npm-vitest|test|[]"],
+		["npm run --loglevel warn test:py", "npm-py|test:py|[]"],
+		["npm run test --silent", "npm-vitest|test|[]"],
+		["npm --prefix ../other run test", "npm-vitest|test|[]|elsewhere"],
+		["npm run test --workspaces", "npm-vitest|test|[]|elsewhere"],
+		["npm --workspace=pkg test", "npm-vitest|test|[]|elsewhere"],
 	])(
 		"reads %s, npm options around the script, as a launch: %s (#6059)",
 		(command, kind) => {
 			expect(kindOf(command)).toBe(kind);
+		},
+	);
+
+	it.each([
+		["npm run test --queue", "npm-vitest|test|[]"],
+		["npm run test --silent a.test.ts", "npm-vitest|test|[a.test.ts]"],
+		["npm test x.test.ts -s -- --full", "npm-vitest|test|[x.test.ts --full]"],
+		["npm run test -- --silent", "npm-vitest|test|[--silent]"],
+	])(
+		"hands %s's script only its operands and the words after `--`: %s (#6065)",
+		(command, kind) => {
+			expect(kindOf(command)).toBe(kind);
+		},
+	);
+
+	it.each([
+		["npm run test", true],
+		["npm --prefix ../other run test", false],
+		["npm --workspace=pkg test", false],
+	])(
+		"reads %s's snapshot as this tree's only where no npm option sends it elsewhere: %s (#6065)",
+		(command, snapshot) => {
+			const words = command.split(" ");
+			const launch = suiteLaunchKind(words, ports);
+			expect(launch && isSnapshotLaunch(launch, words)).toBe(snapshot);
 		},
 	);
 
@@ -180,7 +208,7 @@ describe("suiteLaunchKind", () => {
 	});
 
 	it("reads each segment on its own", () => {
-		expect(kindOf("npm run build && pytest")).toBe("none\nother||0");
+		expect(kindOf("npm run build && pytest")).toBe("none\nother||[]");
 	});
 });
 

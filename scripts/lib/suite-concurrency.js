@@ -33,6 +33,7 @@ const {
 const {
 	afterSlash,
 	isOtherRunner,
+	launchOwnWords,
 	isWholePytestRun,
 	npmScriptOf,
 	hasNamedTestFiles,
@@ -312,7 +313,13 @@ function launchKey(given) {
 	if (words.at(-1) === "--") words.pop();
 	const run = npmScriptOf(words);
 	const key = run
-		? [afterSlash(words[0] ?? ""), "run", run.script, ...words.slice(run.taken)]
+		? [
+				afterSlash(words[0] ?? ""),
+				...run.elsewhereOptions,
+				"run",
+				run.script,
+				...launchOwnWords(run, words),
+			]
 		: words;
 	return key.join(" ");
 }
@@ -402,11 +409,13 @@ function buildTestSubject(st, launch, words) {
 		s.partKind = partKindOfRoute(route);
 		s.files = st.ctx.launchWeight ? st.ctx.launchWeight.resolvedFiles : files;
 	}
-	s.narrowed = files !== null || (!watch && !hasFullFlag(words));
+	const own = launchOwnWords(launch, words);
+	s.narrowed = files !== null || (!watch && !hasFullFlag(own));
 	s.reaps = launch.kind === "npm-vitest";
 	s.plain = !!launch.script && !st.launchPorts.isWrapperScript(launch.script);
-	if (!watch && !st.fullLaunchWords && hasFullFlag(words))
-		st.fullLaunchWords = words.slice(launch.taken).map(st.typed);
+	s.queued = !s.plain && !watch && hasQueueFlag(own);
+	if (!watch && !st.fullLaunchWords && hasFullFlag(own))
+		st.fullLaunchWords = own.map(st.typed);
 	return s;
 }
 
@@ -455,9 +464,9 @@ function subjectOf(st, words, cmd) {
 	const { segment } = cmd;
 	const launch = launchOf(st, words);
 	if (launch?.kind === "npm-py") {
-		const argv = words
-			.slice(launch.taken)
-			.map((w) => literal(w, st.spans).text);
+		const argv = launchOwnWords(launch, words).map(
+			(w) => literal(w, st.spans).text,
+		);
 		notePytestFigure(st, argv);
 		const whole = isWholePytestRun(argv);
 		return whole
@@ -737,11 +746,7 @@ function judgedOf(st, at, s, readMb) {
 	const busy = running?.workers ?? 0;
 	const watchLimb = watchLimbOf(st, segment);
 	const test = s.kind === "test";
-	const queued =
-		s.queued ||
-		(!(s.other || s.plain) &&
-			s.launchKind !== "npm-watch" &&
-			hasQueueFlag(words));
+	const { queued } = s;
 	const { climbScope, climbMb, reach, peak, capMb } = chargeOf(st, s, {
 		busy,
 		queued,
@@ -798,13 +803,14 @@ function watcherFix(st, j, watchLever) {
 /** @param {St} st @param {Judged} j */
 function queueFix(st, j) {
 	const viaQueueRun = j.s.other || j.s.plain;
+	const typed = unqueued(j.typedLaunch);
 	const flag =
-		j.words[0] === "npm" && !j.words.includes("--")
+		j.words[0] === "npm" && !typed.split(" ").includes("--")
 			? " -- --queue"
 			: " --queue";
 	const launch = viaQueueRun
 		? queuedLaunch(j.launchText, st.spans, st.ctx.scriptPath("queue-run.js"))
-		: `${j.typedLaunch}${flag}`;
+		: `${typed}${flag}`;
 	const waits = viaQueueRun ? "`queue-run.js`" : "`--queue`";
 	const allWatchers = j.watching > 0 && j.watching === j.running?.total;
 	return {
