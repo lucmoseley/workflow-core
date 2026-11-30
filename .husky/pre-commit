@@ -251,7 +251,7 @@ if ! lander_batch && ! lander_tested && { tg_cmd="$(node "${WFC_PLUGIN_ROOT:-.}"
     if [ "$tg_rc" -eq 75 ]; then
       printf '%s\n' "$tg_out" >&2
       echo "pre-commit: the declared test command did not run — '$tg_cmd' was refused before its suite ran (exit 75), on the hold its refusal above names, so nothing judged this commit and it is not red." >&2
-      echo "  Commit again once that hold lifts; there is no test to fix (#6037)." >&2
+      echo "  Commit again once that hold lifts (#6037)." >&2
       exit 1
     fi
     if [ "$tg_rc" -ne 0 ]; then

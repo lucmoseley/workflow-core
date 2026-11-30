@@ -1225,7 +1225,7 @@ function preLockTest(root, index, command, env) {
 		err(r.output);
 		fail(
 			`the declared test command did not run — '${command}' was refused before its suite ran (exit ${SUITE_NOT_RUN_EXIT}), on the hold its refusal above names, so nothing judged this commit and it is not red. Nothing written.
-  Commit the same paths again once that hold lifts; there is no test to fix (#6037).`,
+  Commit the same paths again once that hold lifts (#6037).`,
 			SUITE_NOT_RUN_EXIT,
 		);
 	}
