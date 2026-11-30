@@ -1038,13 +1038,16 @@ describe("a touched selection over 120 collected files is bounded (#5878)", () =
 		expect(r.leftOut).toEqual(span(10, 119));
 	});
 
-	it("runs every edited test where they alone exceed 120, leaving every other selected file out, worded for that case", () => {
-		const r = pick(["hub.md", ...span(125)], { "hub.md": span(130) });
-		expect(r.files).toEqual(span(125));
-		expect(r.leftOut).toEqual(span(5, 125));
+	it("caps the edited tests at 120 where they alone exceed it, ranked as the rest are, leaving every other selected file out, worded for that case (#5995)", () => {
+		const r = pick(["hub.md", "narrow.md", ...span(125)], {
+			"hub.md": span(130),
+			"narrow.md": [R(124)],
+		});
+		expect(r.files).toEqual([...span(119), R(124)]);
+		expect(r.leftOut).toEqual([...span(5, 119), ...span(5, 125)]);
 		expect(r.boundedFrom).toBe(130);
 		expect(boundLine(r.banner)).toEqual([
-			"LEFT TO THE LANDER — this work selects 130 test files, over the touched run's bound of 120, and 125 of them are tests it edited, so all 125 of those run and the lander's full suite runs the other 5 (#5878):",
+			"LEFT TO THE LANDER — this work selects 130 test files, over the touched run's bound of 120, and 125 of them are tests it edited, so only the 120 of those nearest the change run and the lander's full suite runs the other 10 (#5878, #5995):",
 		]);
 	});
 
