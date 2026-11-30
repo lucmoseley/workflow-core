@@ -514,6 +514,41 @@ function readHookCommandsPlain(
 	return readHookCommands(plainCtx, root, rev);
 }
 
+/** @type {{ marker: string, what: string, finish: string }[]} */
+const IN_PROGRESS_MARKERS = [
+	{ marker: "MERGE_HEAD", what: "merge", finish: "git commit" },
+	{
+		marker: "CHERRY_PICK_HEAD",
+		what: "cherry-pick",
+		finish: "git cherry-pick --continue",
+	},
+	{ marker: "REVERT_HEAD", what: "revert", finish: "git revert --continue" },
+];
+
+/**
+ * @param {string} root
+ * @returns {{ marker: string, what: string, finish: string } | null}
+ */
+function readCommitInProgress(root) {
+	const r = gitOutcome(
+		[
+			"-C",
+			root,
+			"rev-parse",
+			"--path-format=absolute",
+			...IN_PROGRESS_MARKERS.flatMap(({ marker }) => ["--git-path", marker]),
+		],
+		[],
+	);
+	if (!r.ok) throw brokenError(`git rev-parse --git-path failed: ${r.why}`);
+	const paths = r.out.split("\n");
+	for (const [i, entry] of IN_PROGRESS_MARKERS.entries()) {
+		const at = paths[i];
+		if (at && fs.existsSync(at)) return entry;
+	}
+	return null;
+}
+
 /**
  * @param {any} ctx
  * @param {string} root
@@ -531,6 +566,11 @@ function runRebaseline(ctx, root, file, baseline) {
 			)
 		: null;
 	if (only && only.size === 0) ctx.usageError("--only named no key.");
+	const pending = isGitRepo(root) ? readCommitInProgress(root) : null;
+	if (pending)
+		ctx.usageError(
+			`a ${pending.what} is in progress (${pending.marker}), and the commit it makes does not exist yet: a re-anchor now would record an older tree, and that commit would carry expired rows. Finish the ${pending.what} first (${pending.finish}), then re-anchor and commit ${path.relative(root, file)} (#6079).`,
+		);
 	const rev = ctx.value("--at", "HEAD");
 	if (isGitRepo(root) && readCommitOrBroken(rev, root) === null)
 		ctx.usageError(`--at ${rev} names no commit git can resolve.`);
