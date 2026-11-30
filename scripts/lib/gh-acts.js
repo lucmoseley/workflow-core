@@ -1,17 +1,6 @@
 const { isGh, sessionOf } = require("./gh-issue-ref.js");
 const { parseCommand, walkCommands } = require("./shell-parse.js");
 
-/**
- * @typedef {object} ActsPorts
- * @property {Record<string, unknown>} payload
- * @property {string} envSession
- * @property {string} home
- * @property {(dir: string) => string} originUrl
- * @property {(path: string) => string | undefined} readFile
- * @property {(act: string, sessionId: string) => void} recordAct
- * @typedef {import("./kit-context.js").KitContext & ActsPorts} ActsContext
- */
-
 /** @param {Record<string, unknown>} payload */
 function callOutput(payload) {
 	const r = /** @type {{ stdout?: unknown, stderr?: unknown }} */ (
@@ -23,7 +12,7 @@ function callOutput(payload) {
 
 /**
  * @param {string} subject
- * @param {ActsContext} ctx
+ * @param {import("./gh-call-acts.js").ActsContext} ctx
  * @returns {null}
  */
 function decide(subject, ctx) {

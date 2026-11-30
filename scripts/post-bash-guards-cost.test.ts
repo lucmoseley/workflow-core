@@ -40,10 +40,12 @@ describe("the PostToolUse Bash guards' per-call cost on a plain call (#6015)", (
 		expect(r.stdout).toBe("");
 		expect(r.modules).toEqual([
 			"lib/ansi-c.js",
+			"lib/body-file.js",
 			"lib/caught.js",
 			"lib/child-buffer.js",
 			"lib/deref.js",
 			"lib/entry-input.js",
+			"lib/file-read.js",
 			"lib/gh-issue-ref.js",
 			"lib/gh-recorder-host.js",
 			"lib/git-alias.js",
@@ -79,6 +81,7 @@ describe("the PostToolUse Bash guards' per-call cost on a plain call (#6015)", (
 		expect(r.stdout).toBe("");
 		expect(r.modules).toEqual([
 			"lib/ansi-c.js",
+			"lib/body-file.js",
 			"lib/build-arbiter-command.js",
 			"lib/caught.js",
 			"lib/child-buffer.js",
@@ -124,10 +127,12 @@ describe("the PostToolUse Bash guards' per-call cost on a plain call (#6015)", (
 		expect(r.stdout).toBe("");
 		expect(r.modules).toEqual([
 			"lib/ansi-c.js",
+			"lib/body-file.js",
 			"lib/caught.js",
 			"lib/child-buffer.js",
 			"lib/deref.js",
 			"lib/entry-input.js",
+			"lib/file-read.js",
 			"lib/gh-acts.js",
 			"lib/gh-issue-ref.js",
 			"lib/gh-recorder-host.js",
@@ -170,6 +175,7 @@ describe("the PostToolUse Bash guards' per-call cost on a plain call (#6015)", (
 			"lib/git-alias.js",
 			"lib/git-options.js",
 			"lib/git-read-memo.js",
+			"lib/git-tree.js",
 			"lib/git.js",
 			"lib/guard-cores.js",
 			"lib/guard-entry.js",
@@ -180,6 +186,7 @@ describe("the PostToolUse Bash guards' per-call cost on a plain call (#6015)", (
 			"lib/kit-context.js",
 			"lib/lander-on-push.js",
 			"lib/main-checkout.js",
+			"lib/push-dests.js",
 			"lib/read-fd.js",
 			"lib/regex-group.js",
 			"lib/repo-path.js",

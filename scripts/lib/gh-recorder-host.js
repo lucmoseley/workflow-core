@@ -1,3 +1,4 @@
+const { readBodyFile } = require("./body-file.js");
 const os = require("node:os");
 const { gitOrNull, HOOK_GIT_TIMEOUT_MS } = require("./git.js");
 
@@ -7,9 +8,11 @@ const readOriginUrl = (dir) =>
 		timeout: HOOK_GIT_TIMEOUT_MS,
 	})?.trim() ?? "";
 
+const issueClaims = () => require("./arbiter-issue-claims.js");
+
 /**
  * @param {import("./kit-context.js").PortEnv} env
- * @returns {import("./gh-acts.js").ActsPorts &
+ * @returns {import("./gh-call-acts.js").ActsPorts &
  *   import("./issue-claim-hook.js").ClaimPorts}
  */
 function buildHostPorts({ root, payload }) {
@@ -20,12 +23,12 @@ function buildHostPorts({ root, payload }) {
 		root,
 		home: os.homedir(),
 		originUrl: readOriginUrl,
-		readFile: (p) => require("./body-file.js").readBodyFile(p),
+		readFile: readBodyFile,
 		claimIssue: (n, sessionId) => {
-			require("./arbiter-issue-claims.js").claimIssue(n, { sessionId });
+			issueClaims().claimIssue(n, { sessionId });
 		},
 		releaseIssue: (n, sessionId) => {
-			require("./arbiter-issue-claims.js").releaseIssue(n, { sessionId });
+			issueClaims().releaseIssue(n, { sessionId });
 		},
 		recordAct: (act, sessionId) => {
 			try {

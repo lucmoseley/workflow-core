@@ -10,15 +10,15 @@ function buildHostPorts({ root, payload, log }) {
 	// #6035
 	/** @type {string | undefined} */
 	let logRoot;
-	const logRootOnce = () => {
+	const readLogRoot = () => {
 		logRoot ??= require("./test-pass-marker.js").repoRoot(root) ?? root;
 		return logRoot;
 	};
 	return {
 		payload,
-		logRoot: logRootOnce,
+		readLogRoot,
 		readRuns: (session) =>
-			require("./test-log.js").readRuns(logRootOnce(), session),
+			require("./test-log.js").readRuns(readLogRoot(), session),
 		readFile: (file) => fs.readFileSync(file, "utf8"),
 		now: Date.now,
 		runners: () => {

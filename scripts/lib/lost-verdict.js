@@ -7,7 +7,7 @@ const { literal } = require("./shell-words.js");
 /**
  * @typedef {object} VerdictPorts
  * @property {Record<string, unknown>} payload
- * @property {() => string} logRoot
+ * @property {() => string} readLogRoot
  * @property {(session: string) => import("./test-log.js").RunRecord[]} readRuns
  * @property {(file: string) => string} readFile
  * @property {() => number} now
@@ -151,7 +151,7 @@ function judge(payload, ports) {
 	const output = callOutput(payload);
 	if (output === null || VERDICT_RE.test(stripVTControlCharacters(output)))
 		return {};
-	const root = ports.logRoot();
+	const root = ports.readLogRoot();
 	const shownLog = logFromOutput(output);
 	const found = shownLog
 		? { log: path.resolve(root, shownLog) }

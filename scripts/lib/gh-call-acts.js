@@ -5,10 +5,26 @@ const {
 	scanApi,
 } = require("./gh-api-call.js");
 const { bodyFileWord, bodyWord, newBody } = require("./gh-body.js");
-const { ISSUE_VALUE_FLAGS, issueWord, repoOf } = require("./gh-issue-ref.js");
+const {
+	ISSUE_VALUE_FLAGS,
+	isGh,
+	issueWord,
+	repoOf,
+} = require("./gh-issue-ref.js");
 const { buildAct } = require("./act-line.js");
 const { hasRoundMarker } = require("./round-marker.js");
 const { literal, scanFlags } = require("./shell-words.js");
+
+/**
+ * @typedef {object} ActsPorts
+ * @property {Record<string, unknown>} payload
+ * @property {string} envSession
+ * @property {string} home
+ * @property {(dir: string) => string} originUrl
+ * @property {(path: string) => string | undefined} readFile
+ * @property {(act: string, sessionId: string) => void} recordAct
+ * @typedef {import("./kit-context.js").KitContext & ActsPorts} ActsContext
+ */
 
 const NO_POST = new Set([
 	"--edit-last",
@@ -154,10 +170,11 @@ function issueActs(sub, call, output) {
 
 /**
  * @param {import("./shell-parse.js").Command} cmd
- * @param {{ subject: string, spans: string[], output: string, ctx: import("./gh-acts.js").ActsContext }} at
+ * @param {{ subject: string, spans: string[], output: string, ctx: ActsContext }} at
  * @returns {{ act: string, body?: string }[]}
  */
 function commandActs({ words, cwd }, { subject, spans, output, ctx }) {
+	if (!isGh(words)) return [];
 	const cwdRepo = () => repoOf(ctx.originUrl(cwd || ctx.fallbackCwd));
 	if (words[1] === "api") {
 		const edge = blockedByPost(words.slice(2), spans, cwdRepo);
@@ -184,7 +201,7 @@ function commandActs({ words, cwd }, { subject, spans, output, ctx }) {
 
 /**
  * @param {import("./shell-parse.js").Command} cmd
- * @param {{ subject: string, spans: string[], output: string, ctx: import("./gh-acts.js").ActsContext }} at
+ * @param {{ subject: string, spans: string[], output: string, ctx: ActsContext }} at
  * @returns {string[]}
  */
 function recordedActs(cmd, at) {
