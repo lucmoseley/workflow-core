@@ -263,6 +263,26 @@ function parseBreaches(stdout, status) {
 }
 
 /**
+ * @param {{ command: string | null, rel: string | null,
+ *   proofWhy: string | null }} input
+ * @returns {{ unknown: string } | { line: string }}
+ */
+function planTestRun({ command, rel, proofWhy }) {
+	if (command === null) return { unknown: "no `commands.test` is declared" };
+	if (rel === null)
+		return {
+			unknown: "it sits outside the host repo, where `commands.test` runs",
+		};
+	if (proofWhy !== null)
+		return {
+			unknown: `\`commands.test\` gives no verdict yet: ${proofWhy}`,
+		};
+	// #6031
+	const { shellQuote } = require("./sh-quote.js");
+	return { line: `${command} ${shellQuote(rel)}` };
+}
+
+/**
  * @param {string} line
  * @param {number | null} status
  * @returns {Count}
@@ -567,6 +587,7 @@ module.exports = {
 	countPrimitives,
 	judgePrimitives,
 	countTestRun,
+	planTestRun,
 	parseBreaches,
 	primitivesOutcome,
 	buildFindingReports,

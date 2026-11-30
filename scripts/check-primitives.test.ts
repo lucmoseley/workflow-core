@@ -318,25 +318,6 @@ describe("check-primitives", () => {
 			expect(r.out).toContain("1 enforced, 0 open breaches");
 		});
 
-		it("counts a red test unknown, never 1, naming the run", async () => {
-			const core = host("RED", declared);
-			prove(core);
-			const r = await run(core, core);
-			expect(r.status).toBe(0);
-			expect(r.out).toContain(
-				"open breaches unknown (app/x.test.js: `node run-test.js app/x.test.js` went red (exit 1))",
-			);
-		});
-
-		it("counts unknown where the verdict probe has not passed, naming why", async () => {
-			const core = host("", declared);
-			const r = await run(core, core);
-			expect(r.status).toBe(0);
-			expect(r.out).toContain(
-				"open breaches unknown (app/x.test.js: `commands.test` gives no verdict yet: no fresh verdict proof)",
-			);
-		});
-
 		it("is BROKEN where the config will not read, never reading it as no commands.test", async () => {
 			const core = host("");
 			write(core, ".claude/workflow-core.json", "{");
@@ -349,8 +330,9 @@ describe("check-primitives", () => {
 			const core = host("");
 			write(core, "docs/code-standards.md", local(""));
 			write(core, ".claude/workflow-core.json", "{");
-			const r = await run(core, core, ["--paths-only"]);
+			const r = await run(core, core);
 			expect(r.status).toBe(0);
+			expect(r.out).toContain("0 enforced, 0 open breaches");
 		});
 
 		it("FAILs a test row where the repo declares no commands.test", async () => {

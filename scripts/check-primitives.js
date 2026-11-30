@@ -14,6 +14,7 @@ const {
 	STANDARDS_DOCS: DOCS,
 	countPrimitives,
 	countTestRun,
+	planTestRun,
 	judgePrimitives,
 	parseBreaches,
 	primitivesOutcome,
@@ -72,22 +73,16 @@ function countBreaches(script, root) {
  */
 function countTestBreaches(file, root, { command, canary }) {
 	// #6031
-	const { shellQuote } = require("./lib/sh-quote.js");
 	const { buildNoProofReason, proofState } = require("./lib/verdict-probe.js");
 	const { relativeUnder } = require("./lib/is-under.js");
-	const rel = relativeUnder(root, file);
-	if (command === null)
-		return Promise.resolve({ unknown: "no `commands.test` is declared" });
-	if (rel === null)
-		return Promise.resolve({
-			unknown: "it sits outside the host repo, where `commands.test` runs",
-		});
 	const proof = proofState({ root, command, canary });
-	if (proof.state !== "fresh")
-		return Promise.resolve({
-			unknown: `\`commands.test\` gives no verdict yet: ${buildNoProofReason(proof)}`,
-		});
-	const line = `${command} ${shellQuote(rel)}`;
+	const plan = planTestRun({
+		command,
+		rel: relativeUnder(root, file),
+		proofWhy: proof.state === "fresh" ? null : buildNoProofReason(proof),
+	});
+	if ("unknown" in plan) return Promise.resolve(plan);
+	const { line } = plan;
 	return new Promise((resolve) => {
 		const child = spawn("sh", ["-c", line], {
 			cwd: root,
@@ -112,16 +107,17 @@ function countTestBreaches(file, root, { command, canary }) {
 async function countAll(checks, roots, root, readTest) {
 	/** @param {Check} c */
 	const at = (c) => path.join(roots[c.side], c.rel);
-	const counts = await pool(checks, COUNT_WIDTH, (c) =>
-		c.kind === "program"
-			? countBreaches(at(c), root)
-			: Promise.resolve(/** @type {Count | null} */ (null)),
+	/** @type {[Check, Count][]} */
+	const pairs = await pool(
+		checks.filter((c) => c.kind === "program"),
+		COUNT_WIDTH,
+		async (c) => [c, await countBreaches(at(c), root)],
 	);
 	// #1517
-	for (const [i, c] of checks.entries())
-		if (c.kind === "test")
-			counts[i] = await countTestBreaches(at(c), root, readTest());
-	return counts.map((c) => c ?? { unknown: "no count came back" });
+	for (const c of checks.filter((t) => t.kind === "test"))
+		pairs.push([c, await countTestBreaches(at(c), root, readTest())]);
+	const byCheck = new Map(pairs);
+	return checks.map((c) => /** @type {Count} */ (byCheck.get(c)));
 }
 
 /**
@@ -170,7 +166,7 @@ const SPEC = {
 				test = { command: cfg.commands.test, canary: cfg.testCanary };
 			} catch (e) {
 				return ctx.broken(
-					`the config will not read (${caught(e).message}) — nothing was judged`,
+					`the config will not read (${caught(e).message}) — repair .claude/workflow-core.json; nothing was judged`,
 				);
 			}
 			return test;

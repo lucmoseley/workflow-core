@@ -8,6 +8,7 @@ import {
 	judgePrimitives,
 	parseBasePaths,
 	parseBreaches,
+	planTestRun,
 	primitivesOutcome,
 	rowChanges,
 } from "./primitives-table.js";
@@ -368,6 +369,31 @@ describe("countPrimitives", () => {
 			},
 		);
 		expect(line).toContain("open breaches unknown (b.js: no count came back)");
+	});
+});
+
+describe("planTestRun", () => {
+	it.each([
+		[
+			{ command: null, rel: "a.test.js", proofWhy: null },
+			{ unknown: "no `commands.test` is declared" },
+		],
+		[
+			{ command: "t", rel: null, proofWhy: null },
+			{ unknown: "it sits outside the host repo, where `commands.test` runs" },
+		],
+		[
+			{ command: "t", rel: "a.test.js", proofWhy: "no fresh verdict proof" },
+			{
+				unknown: "`commands.test` gives no verdict yet: no fresh verdict proof",
+			},
+		],
+		[
+			{ command: "t", rel: "a b.test.js", proofWhy: null },
+			{ line: "t 'a b.test.js'" },
+		],
+	])("plans %o as %o", (input, plan) => {
+		expect(planTestRun(input)).toEqual(plan);
 	});
 });
 
