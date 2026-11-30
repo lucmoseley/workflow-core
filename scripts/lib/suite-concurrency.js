@@ -19,6 +19,7 @@ const {
 } = require("./suite-ladder.js");
 const {
 	bucketOf,
+	peakChargeOfAdmission,
 	partKindOfRoute,
 	peakClause,
 } = require("./part-suite-peak.js");
@@ -883,16 +884,7 @@ function memoryVerdict(st, j) {
 				...(j.running ? { busy: j.busy } : {}),
 				...(j.peak
 					? {
-							peak: {
-								kind: j.peak.kind,
-								sizedBy: j.peak.sizedBy,
-								bucket: j.peak.bucket,
-								p99Mb: j.peak.p99Mb,
-								samples: j.peak.samples,
-								...(j.peak.wrapperGapMb === undefined
-									? {}
-									: { wrapperGapMb: j.peak.wrapperGapMb }),
-							},
+							peak: peakChargeOfAdmission(j.peak),
 						}
 					: {}),
 			},

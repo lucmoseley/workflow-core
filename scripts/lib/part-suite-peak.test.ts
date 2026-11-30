@@ -112,6 +112,13 @@ describe("partSuitePeak", () => {
 			(l) => ({ ...l, memory: { peaksMiB: { sum: 1 } } }),
 		);
 		expect(partSuitePeak([...lines(30), ...unmeasured], touched1)).toBeNull();
+		const unmeasuredLender = lines(30).map((l) => ({
+			...l,
+			memory: { peaksMiB: { sum: 1 } },
+		}));
+		expect(
+			partSuitePeak([...unmeasuredLender, ...touchedElsewhere()], touched1),
+		).toBeNull();
 	});
 
 	it("keeps its own thin p99 where that is the larger (#5994)", () => {

@@ -2,6 +2,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 // guess, #5366
 const WINDOW_MS = 7 * DAY_MS;
 const MIN_SAMPLES = 30;
+// guess, #5994
+const MIN_WRAPPER_SAMPLES = 30;
 // guess, #5362
 const PERCENTILE = 0.99;
 
@@ -27,7 +29,6 @@ const BUCKETS = /** @type {const} */ ([
 	{ label: "2-4", max: 4 },
 	{ label: "5-20", max: 20 },
 	{ label: "21-120", max: 120 },
-	// guess, #5994
 	{ label: ">120", max: Number.POSITIVE_INFINITY },
 ]);
 
@@ -82,10 +83,19 @@ const peakClause = ({
 	p99Mb,
 	samples,
 	wrapperGapMb = 0,
-}) =>
-	sizedBy === kind
-		? `a ${kind} part-suite of ${bucket} file(s), whose p99 peak over ${samples} runs in ${WINDOW_MS / DAY_MS} days is ${p99Mb} MB (#5366)`
-		: `a ${kind} part-suite of ${bucket} file(s), charged ${p99Mb} MB: the p99 peak of ${samples} ${sizedBy} runs of that size in ${WINDOW_MS / DAY_MS} days, plus ${wrapperGapMb} MB its wrapper's median peak runs above theirs, its own kind having under ${MIN_SAMPLES} (#5994)`;
+}) => {
+	const run = `a ${kind} part-suite of ${bucket} file(s)`;
+	const days = WINDOW_MS / DAY_MS;
+	return sizedBy === kind
+		? `${run}, whose p99 peak over ${samples} runs in ${days} days is ${p99Mb} MB (#5366)`
+		: `${run}, charged ${p99Mb} MB: the p99 peak of ${samples} ${sizedBy} runs of that size in ${days} days, plus ${wrapperGapMb} MB its wrapper's median peak runs above theirs, its own kind having under ${MIN_SAMPLES} (#5994)`;
+};
+
+/**
+ * @param {Extract<PartAdmission, { mode: "peak" }>} admission
+ * @returns {PeakCharge}
+ */
+const peakChargeOfAdmission = ({ mode, rungMb, climbMb, ...charge }) => charge;
 
 /** @param {PartKind} kind @returns {PartKind} */
 const siblingOf = (kind) => (kind === "named" ? "touched" : "named");
@@ -94,25 +104,25 @@ const siblingOf = (kind) => (kind === "named" ? "touched" : "named");
  * @typedef {Record<PartKind, number[]>} ByKind
  * @param {readonly LedgerLine[]} lines
  * @param {{ bucket: string, now: number }} at
- * @returns {{ peaks: ByKind, wrappers: ByKind }}
+ * @returns {{ bucketPeaks: ByKind, allWrappers: ByKind }}
  */
 function samplesOf(lines, { bucket, now }) {
 	const since = now - WINDOW_MS;
 	/** @type {ByKind} */
-	const peaks = { named: [], touched: [] };
+	const bucketPeaks = { named: [], touched: [] };
 	/** @type {ByKind} */
-	const wrappers = { named: [], touched: [] };
+	const allWrappers = { named: [], touched: [] };
 	for (const line of lines) {
 		const lineKind = partKindOf(line.kind);
 		if (lineKind === null || line.wholeSlot !== false) continue;
 		const started = Date.parse(String(line.startedAt ?? line.at));
 		if (!(started >= since && started <= now)) continue;
 		const { sum, wrapper } = line.memory?.peaksMiB ?? {};
-		if (isMb(wrapper)) wrappers[lineKind].push(wrapper);
+		if (isMb(wrapper)) allWrappers[lineKind].push(wrapper);
 		if (isMb(sum) && bucketOf(Number(line.resolvedFiles)) === bucket)
-			peaks[lineKind].push(sum);
+			bucketPeaks[lineKind].push(sum);
 	}
-	return { peaks, wrappers };
+	return { bucketPeaks, allWrappers };
 }
 
 /**
@@ -123,27 +133,27 @@ function samplesOf(lines, { bucket, now }) {
 function partSuitePeak(lines, { kind, files, now }) {
 	const bucket = bucketOf(files);
 	if (bucket === null) return null;
-	const { peaks, wrappers } = samplesOf(lines, { bucket, now });
-	const own = peaks[kind];
-	if (own.length >= MIN_SAMPLES) return sized(kind, kind, own, bucket);
+	const { bucketPeaks, allWrappers } = samplesOf(lines, { bucket, now });
+	const own = bucketPeaks[kind];
+	if (own.length >= MIN_SAMPLES) return buildPartPeak(kind, kind, own, bucket);
 	const sibling = siblingOf(kind);
-	const lent = peaks[sibling];
-	const comparable = [wrappers[kind], wrappers[sibling]].every(
-		(w) => w.length >= MIN_SAMPLES,
+	const lent = bucketPeaks[sibling];
+	const comparable = [allWrappers[kind], allWrappers[sibling]].every(
+		(w) => w.length >= MIN_WRAPPER_SAMPLES,
 	);
 	if (lent.length < MIN_SAMPLES || !comparable) return null;
 	const wrapperGapMb = Math.max(
 		0,
-		median(wrappers[kind]) - median(wrappers[sibling]),
+		median(allWrappers[kind]) - median(allWrappers[sibling]),
 	);
-	const lentPeak = sized(kind, sibling, lent, bucket);
+	const lentPeak = buildPartPeak(kind, sibling, lent, bucket);
 	const borrowed = {
 		...lentPeak,
 		p99Mb: lentPeak.p99Mb + wrapperGapMb,
 		wrapperGapMb,
 	};
 	if (own.length === 0) return borrowed;
-	const thin = sized(kind, kind, own, bucket);
+	const thin = buildPartPeak(kind, kind, own, bucket);
 	return thin.p99Mb > borrowed.p99Mb ? thin : borrowed;
 }
 
@@ -163,7 +173,7 @@ const median = (values) => nearestRank(values, 0.5);
  * @param {string} bucket
  * @returns {PartPeak}
  */
-const sized = (kind, sizedBy, peaks, bucket) => ({
+const buildPartPeak = (kind, sizedBy, peaks, bucket) => ({
 	kind,
 	sizedBy,
 	p99Mb: nearestRank(peaks, PERCENTILE),
@@ -177,5 +187,6 @@ module.exports = {
 	partKindOf,
 	partKindOfRoute,
 	partSuitePeak,
+	peakChargeOfAdmission,
 	peakClause,
 };
