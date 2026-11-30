@@ -28,6 +28,7 @@ const { settleTestGate } = require("./lib/test-gate.js");
 const { isHoldArmable, readConfig } = require("./lib/workflow-core-config.js");
 const { durationClock } = require("./lib/clock.js");
 const { runInTree } = require("./lib/isolated-worktree.js");
+const { SUITE_NOT_RUN_EXIT } = require("./lib/suite-output.js");
 const { trimEndRun } = require("./lib/trim-run.js");
 const { readText } = require("./lib/file-read.js");
 const { precommitStamp } = require("./lib/precommit-stamp.js");
@@ -1219,6 +1220,14 @@ function preLockTest(root, index, command, env) {
 	if (r.error !== null) return { why: r.error.trim() };
 	const ms = clockMs() - start;
 	countPreLockMs(ms);
+	if (r.status === SUITE_NOT_RUN_EXIT) {
+		err(r.output);
+		fail(
+			`the declared test command did not run — '${command}' was refused before its suite ran (exit ${SUITE_NOT_RUN_EXIT}), on the hold its refusal above names, so nothing judged this commit and it is not red. Nothing written.
+  Commit the same paths again once that hold lifts; there is no test to fix (#6037).`,
+			3,
+		);
+	}
 	if (r.status !== 0) {
 		err(r.output);
 		if (r.spawnError) err(`${r.spawnError.message}\n`);

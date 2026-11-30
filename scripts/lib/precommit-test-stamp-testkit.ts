@@ -85,6 +85,7 @@ staged="$(git diff --cached --name-only | paste -sd, -)"
 echo "lock=$lock stamp=\${WFC_TEST_STAMP-unset} staged=$staged" >> "$r/stub.log"
 if [ -f "$r/stub-mid.sh" ]; then (RUN_DIR="$(pwd)"; export RUN_DIR; cd "$r" && sh stub-mid.sh); rm -f "$r/stub-mid.sh"; fi
 if [ -f "$r/stub-red" ]; then echo "stub: the widget is broken"; exit 1; fi
+if [ -f "$r/stub-refused" ]; then echo "run-vitest: REFUSED — load1 still 32.58, at or above the 24 ceiling (#830), after 300s." >&2; exit 75; fi
 if [ -f "$r/stub-needs-gen" ] && [ ! -f gen.txt ]; then echo "stub: gen.txt is missing"; exit 1; fi
 case ",$staged," in *,a.txt,*) if [ -e stray.txt ] || grep -qs broken b.txt; then echo "stub: b.txt is broken"; exit 1; fi;; esac
 `;

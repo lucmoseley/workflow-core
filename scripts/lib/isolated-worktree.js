@@ -18,6 +18,7 @@ const { writeFd } = require("./write-fd.js");
 const { readConfig } = require("./workflow-core-config.js");
 const { WORKTREES } = require("./worktree-dirs.js");
 const { withMergeParents } = require("./merge-heads.js");
+const { SUITE_NOT_RUN_EXIT } = require("./suite-output.js");
 
 /** @typedef {import("./dirty-tree.js").ExecFn} ExecFn */
 
@@ -369,7 +370,7 @@ function main(argv) {
 	}
 	writeFd(1, r.output);
 	if (r.spawnError) writeFd(1, `${r.spawnError.message}\n`);
-	return r.status === 0 ? 0 : 3;
+	return r.status === 0 || r.status === SUITE_NOT_RUN_EXIT ? r.status : 3;
 }
 
 if (require.main === module) {

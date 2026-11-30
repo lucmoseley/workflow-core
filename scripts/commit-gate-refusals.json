@@ -249,6 +249,7 @@
 			"id": "test",
 			"lines": [
 				"the declared test command is RED",
+				"was refused before its suite ran (exit 75), on the hold its refusal above names",
 				"before the suite gave a verdict, so this commit is refused."
 			]
 		},

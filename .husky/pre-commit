@@ -234,7 +234,7 @@ if ! lander_batch && ! lander_tested && { tg_cmd="$(node "${WFC_PLUGIN_ROOT:-.}"
     tg_inplace=0
     tg_out="$(command node "${WFC_PLUGIN_ROOT:-.}"/scripts/lib/isolated-worktree.js run --gate "$tg_cmd")" || tg_rc=$?
     case "$tg_rc" in
-      0 | 2 | 3) ;;
+      0 | 2 | 3 | 75) ;;
       *)
         printf '%s\n' "$tg_out" >&2
         echo "pre-commit: scripts/lib/isolated-worktree.js failed (exit $tg_rc) before the suite gave a verdict, so this commit is refused." >&2
@@ -247,6 +247,12 @@ if ! lander_batch && ! lander_tested && { tg_cmd="$(node "${WFC_PLUGIN_ROOT:-.}"
       tg_rc=0
       tg_inplace=1
       tg_out="$(command node "${WFC_PLUGIN_ROOT:-.}"/scripts/queue-run.js --gate --tree "$pc_judged" -- "$tg_cmd" </dev/null)" || tg_rc=$?
+    fi
+    if [ "$tg_rc" -eq 75 ]; then
+      printf '%s\n' "$tg_out" >&2
+      echo "pre-commit: the declared test command did not run — '$tg_cmd' was refused before its suite ran (exit 75), on the hold its refusal above names, so nothing judged this commit and it is not red." >&2
+      echo "  Commit again once that hold lifts; there is no test to fix (#6037)." >&2
+      exit 1
     fi
     if [ "$tg_rc" -ne 0 ]; then
       printf '%s\n' "$tg_out" >&2

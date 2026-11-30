@@ -231,6 +231,39 @@ it("refuses a red pre-lock run with exit 3, the suite's output and the hook's th
 	expect(r.otherWorktrees).toEqual([]);
 });
 
+it("reports a pre-lock run refused before its suite ran as not run, never RED, with exit 3 and the index untouched (#6037)", () => {
+	const f = fixture();
+	fs.writeFileSync(path.join(f.root, "stub-refused"), "");
+	f.edit("a.txt", "changed\n");
+	const r = f.commitPaths();
+	expect(r.code).toBe(3);
+	expect(r.landed).toBe(false);
+	expect(r.indexKept).toBe(true);
+	expect(r.out).toContain("run-vitest: REFUSED — load1 still 32.58");
+	expect(r.out).toContain(
+		"the declared test command did not run — 'sh stub.sh' was refused before its suite ran (exit 75)",
+	);
+	expect(r.out).toContain("Commit the same paths again once that hold lifts");
+	expect(r.out).not.toContain("is RED");
+	expect(r.out).not.toContain("Fix the failing test");
+	expect(r.otherWorktrees).toEqual([]);
+});
+
+it("reports an in-lock run refused before its suite ran as not run, never RED (#6037)", () => {
+	const f = fixture();
+	fs.writeFileSync(path.join(f.root, "stub-refused"), "");
+	f.stage("a.txt", "changed\n");
+	const r = f.commit();
+	expect(r.code).toBe(1);
+	expect(r.landed).toBe(false);
+	expect(r.out).toContain("run-vitest: REFUSED — load1 still 32.58");
+	expect(r.out).toContain(
+		"pre-commit: the declared test command did not run — 'sh stub.sh' was refused before its suite ran (exit 75)",
+	);
+	expect(r.out).not.toContain("is RED");
+	expect(r.out).not.toContain("failed (exit");
+});
+
 it("runs nothing before the lock where the test is gated at push", () => {
 	const f = fixture({
 		config: PUSH,
