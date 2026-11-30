@@ -246,24 +246,14 @@ describe("each input channel", () => {
 	});
 
 	it.each([
-		['sh -c "git commit -am fix"', SWEEPING],
-		["bash -c 'git commit -am fix'", SWEEPING],
-		['zsh -c "git commit -n -m x -- a.md"', NO_VERIFY],
+		['sh -c "git commit -am fix"', SWEEPING, 6075],
+		["bash -c 'git commit -am fix'", SWEEPING, 6075],
+		['zsh -c "git commit -n -m x -- a.md"', NO_VERIFY, 6075],
+		["timeout 30 git commit -am fix", SWEEPING, 6083],
+		["env A=1 git commit -n -m x -- a.md", NO_VERIFY, 6083],
+		["nohup git commit -n -m x -- a.md", NO_VERIFY, 6083],
 	])(
-		"refuses a commit inside a shell -c string with its bare form's reason: %s (#6075)",
-		(command, deny) => {
-			const out = emission(command);
-			expect(out.permissionDecision).toBe("deny");
-			expect(out.permissionDecisionReason).toContain(deny);
-		},
-	);
-
-	it.each([
-		["timeout 30 git commit -am fix", SWEEPING],
-		["env A=1 git commit -n -m x -- a.md", NO_VERIFY],
-		["nohup git commit -n -m x -- a.md", NO_VERIFY],
-	])(
-		"refuses a commit behind a command wrapper with its bare form's reason: %s (#6083)",
+		"refuses a commit inside a shell -c string or behind a command wrapper with its bare form's reason: %s (#%i)",
 		(command, deny) => {
 			const out = emission(command);
 			expect(out.permissionDecision).toBe("deny");
@@ -278,6 +268,25 @@ describe("each input channel", () => {
 			"deny",
 		);
 		expect(emission(command(elsewhere))).toBeNull();
+	});
+
+	it("selects the path-gated rules against the directory env -C names (#6083)", () => {
+		fs.mkdirSync(path.join(shared, "docs"), { recursive: true });
+		fs.writeFileSync(path.join(shared, "docs", "doc-map.md"), "map\n");
+		git(shared, "add", "docs/doc-map.md");
+		git(shared, "commit", "-qm", "fixture");
+		fs.appendFileSync(path.join(shared, "docs", "doc-map.md"), "more\n");
+		const wrapped = emission(
+			"env -C docs git commit -m fix -- doc-map.md",
+			"wrapped",
+		);
+		const bare = emission("git commit -m fix -- doc-map.md", "bare", {
+			cwd: path.join(shared, "docs"),
+		});
+		expect(wrapped.additionalContext).toBe(bare.additionalContext);
+		expect(bare.additionalContext).not.toBe(
+			emission("git commit -m fix -- a.md", "root").additionalContext,
+		);
 	});
 
 	it("stays silent on a command that only names git in an argument (#6075)", () => {
