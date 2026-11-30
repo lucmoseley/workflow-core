@@ -1548,6 +1548,16 @@ describe("`--queue` is a lever a session may choose (mantahostels#2024, #155)", 
 		expect(gatedVerdict(WHOLE, 8000, NEIGHBOURS_AT_CAP)).toBe("deny");
 	});
 
+	it("denies `--queue` after the script name, which npm keeps and the wrapper never sees (#6065)", () => {
+		expect(
+			gatedVerdict(
+				"npm run test --queue -- --changed",
+				8000,
+				NEIGHBOURS_AT_CAP,
+			),
+		).toBe("deny");
+	});
+
 	it("does not exempt a queued launch from the memory ladder", () => {
 		expect(gatedVerdict("npm run test -- --queue", 1000, 0)).toBe("warn");
 	});

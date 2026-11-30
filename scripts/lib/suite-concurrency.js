@@ -413,6 +413,7 @@ function buildTestSubject(st, launch, words) {
 	s.narrowed = files !== null || (!watch && !hasFullFlag(own));
 	s.reaps = launch.kind === "npm-vitest";
 	s.plain = !!launch.script && !st.launchPorts.isWrapperScript(launch.script);
+	s.queued = !s.plain && !watch && hasQueueFlag(own);
 	if (!watch && !st.fullLaunchWords && hasFullFlag(own))
 		st.fullLaunchWords = own.map(st.typed);
 	return s;
@@ -745,11 +746,7 @@ function judgedOf(st, at, s, readMb) {
 	const busy = running?.workers ?? 0;
 	const watchLimb = watchLimbOf(st, segment);
 	const test = s.kind === "test";
-	const queued =
-		s.queued ||
-		(!(s.other || s.plain) &&
-			s.launchKind !== "npm-watch" &&
-			hasQueueFlag(words));
+	const { queued } = s;
 	const { climbScope, climbMb, reach, peak, capMb } = chargeOf(st, s, {
 		busy,
 		queued,
