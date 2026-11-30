@@ -472,7 +472,10 @@ function statusOf(node) {
  * @returns {Comment[]}
  */
 function commentsOf(node) {
-	return objectsIn(asObject(asObject(node)?.comments)?.nodes).map((c) => ({
+	const nodes = asObject(asObject(node)?.comments)?.nodes;
+	if (nodes != null && !Array.isArray(nodes))
+		throw new Error("an issue's comments.nodes is not a list");
+	return objectsIn(nodes).map((c) => ({
 		author: textOrEmpty(asObject(c.author)?.login),
 		body: textOrEmpty(c.body),
 		createdAt: textOrEmpty(c.createdAt),
