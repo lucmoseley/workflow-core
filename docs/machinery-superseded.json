@@ -780,7 +780,17 @@
 				"scanned": false
 			}
 		],
-		"allowlist": []
+		"allowlist": [
+			{
+				"path": "migrations/v3.2.6.md",
+				"anchors": [
+					{
+						"anchor": "μ 587 MB, σ 304 MB to μ 658 MB",
+						"needle": "μ 587 MB, σ 304 MB"
+					}
+				]
+			}
+		]
 	},
 	"statusline-denominator": {
 		"needles": [
@@ -2719,6 +2729,38 @@
 			{
 				"needle": "1,938 MB",
 				"scanned": true
+			},
+			{
+				"needle": "1,497 MB",
+				"scanned": true
+			},
+			{
+				"needle": "1497 MB",
+				"scanned": true
+			},
+			{
+				"needle": "~2.6 GB",
+				"scanned": true
+			}
+		],
+		"allowlist": [
+			{
+				"path": "docs/research/startup-load-before-after-test.md",
+				"anchors": [
+					{
+						"anchor": "4 x 640 MB = 2.6 GB for the sessions",
+						"needle": "~2.6 GB"
+					}
+				]
+			},
+			{
+				"path": "migrations/v2.2.0.md",
+				"anchors": [
+					{
+						"anchor": "waits for its own ~2.6 GB rung",
+						"needle": "~2.6 GB"
+					}
+				]
 			}
 		]
 	},
