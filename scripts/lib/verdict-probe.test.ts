@@ -302,6 +302,21 @@ describe("a run that never reached a verdict (#5983)", () => {
 			`[ -n "$WFC_VERDICT_PROBE" ] && { echo "1 failed"; exit 1; }; exit 0`,
 		);
 		expect(ensureProof(buildAt()).state).toBe("failed");
-		expect(proofState(buildAt()).state).toBe("failed");
+		expect(proofState(buildAt())).toMatchObject({
+			state: "failed",
+			clause: expect.stringMatching(
+				/prints no `FAIL <path>`.*naming the canary/,
+			),
+		});
+	});
+
+	it("records nothing where the green fails too, unlike the fail where the suite ran and named no failing file (#5991)", () => {
+		settles(() => ({ code: 1, out: "MISSING plugin/node_modules — npm ci\n" }));
+	});
+
+	it("still records a fail, running no green, where the red names another file", () => {
+		const run = vi.fn(() => ({ code: 1, out: " FAIL  tests/other.test.ts\n" }));
+		expect(ensureProof({ ...buildAt(), run }).state).toBe("failed");
+		expect(run).toHaveBeenCalledTimes(1);
 	});
 });

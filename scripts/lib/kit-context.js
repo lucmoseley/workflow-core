@@ -1,10 +1,8 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
-const { readText } = require("./file-read.js");
 const { toolOf } = require("./guard-cores.js");
 const { sessionDir } = require("./host-root.js");
-const { markersDir } = require("./marker-root.js");
 const { moduleReader } = require("./workflow-core-config.js");
 const { segment } = require("./review-suffix.js");
 
@@ -59,7 +57,7 @@ function agentKey(payload) {
  */
 const latchPath = (root, id, key) =>
 	path.join(
-		markersDir(root),
+		require("./marker-root.js").markersDir(root),
 		`.rule-injected-${id.replace(/[^A-Za-z0-9_.-]/g, "_")}-${key.agent}-${key.sid}`,
 	);
 
@@ -161,7 +159,7 @@ function kitContext({ root, payload, log }, readers) {
 		readLatch: (name) => {
 			const p = latch(name);
 			if (p === null) return null;
-			const got = readText(p);
+			const got = require("./file-read.js").readText(p);
 			if (got.state === "read") return got.data;
 			if (got.state === "unreadable")
 				log(`latch ${name} unreadable — read as unwritten`, got.message);

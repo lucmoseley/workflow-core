@@ -291,7 +291,7 @@ describe("rule-latch sweep — the .rule-injected- family (mantahostels#1804)", 
 	});
 
 	it("spells the prefix guard-entry.js writes", () => {
-		const { writeLatches } = require("./guard-entry.js");
+		const { writeLatches } = require("./guard-render.js");
 		writeLatches(
 			{ root: sb.repo, payload: { session_id: "s" }, log: () => undefined },
 			[{ name: "one", text: "" }],

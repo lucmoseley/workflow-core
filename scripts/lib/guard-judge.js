@@ -4,7 +4,8 @@ const { CORE_FAULT_TEXT } = require("./core-fault.js");
 const { caught } = require("./caught.js");
 const { watchRepoFault } = require("./refuse-on-throw.js");
 const { withGitReadMemo, withoutGitReadMemo } = require("./git-read-memo.js");
-const { hasOwnText, render, subjectFor } = require("./guard-entry.js");
+const { subjectFor } = require("./guard-entry.js");
+const { hasOwnText, render } = require("./guard-render.js");
 const { kitContext } = require("./kit-context.js");
 const { sessionDir, sessionTree } = require("./host-root.js");
 const { TreeUnresolved } = require("./tree-or.js");
@@ -12,7 +13,7 @@ const { corePath, isDispatchedOn } = require("./guard-cores.js");
 const { treePorts } = require("./guard-host-ports.js");
 
 /**
- * @typedef {import("./guard-entry.js").Latch} Latch
+ * @typedef {import("./guard-render.js").Latch} Latch
  * @typedef {import("./core-contract.js").CoreDecision} CoreDecision
  * @typedef {import("./core-contract.js").Core} Core
  * @typedef {"deny" | "allow"} Permission
