@@ -322,19 +322,45 @@ function optionOf(given, eq) {
  */
 function parseNpmArgv(argv) {
 	const canon = canonFrom(argv);
-	const cut = canon.findIndex(({ value }) => value === "--");
-	const before = cut < 0 ? canon : canon.slice(0, cut);
 	return {
-		options: before.filter(isOption).map(({ value }) => value),
-		operands: [
-			...before.filter((c) => !isOption(c)),
-			...(cut < 0 ? [] : canon.slice(cut + 1)),
-		],
+		options: optionsPart(canon)
+			.filter(isOption)
+			.map(({ value }) => value),
+		operands: operandsOf(canon),
 	};
+}
+
+/**
+ * @template {{value: string}} C
+ * @param {C[]} canon
+ */
+function optionsPart(canon) {
+	const cut = canon.findIndex(({ value }) => value === "--");
+	return cut < 0 ? canon : canon.slice(0, cut);
+}
+
+/**
+ * @template {{value: string}} C
+ * @param {C[]} canon
+ * @returns {C[]}
+ */
+function operandsOf(canon) {
+	const before = optionsPart(canon);
+	return [
+		...before.filter((c) => !isOption(c)),
+		...canon.slice(before.length + 1),
+	];
 }
 
 /** @param {{value: string}} canon */
 const isOption = ({ value }) => value.startsWith("-");
+
+/**
+ * @param {string[]} canon
+ * @returns {{ value: string, at: number } | undefined}
+ */
+const verbOf = (canon) =>
+	operandsOf(canon.map((value, at) => ({ value, at })))[0];
 
 /**
  * @param {string} word
@@ -448,4 +474,5 @@ module.exports = {
 	scriptOfNpmLine,
 	shorthandExact,
 	treeCommandOf,
+	verbOf,
 };

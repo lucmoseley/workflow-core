@@ -5,6 +5,7 @@ const {
 	npmCanon,
 	shorthandExact,
 	treeCommandOf,
+	verbOf,
 } = require("./npm-options.js");
 const { ruleOrFallback, spliceCmd } = require("./guard-verdict.js");
 const {
@@ -587,7 +588,7 @@ function packageOf(name, value) {
  */
 function judgeNpx(segment, args, st) {
 	const words = args.map((w) => literal(w, st.spans).text);
-	return judgeRun(segment, npmCanon(npxPreparse(words)), st);
+	return judgeBareExec(segment, npmCanon(npxPreparse(words)), st);
 }
 
 /**
@@ -599,14 +600,11 @@ function judgeNpx(segment, args, st) {
  */
 function judgeNpmExec(segment, args, st) {
 	const canon = npmCanon(args.map((w) => literal(w, st.spans).text));
-	const cut = canon.indexOf("--");
-	const verb = canon.findIndex(
-		(w, at) => !w.startsWith("-") || (cut >= 0 && at > cut),
-	);
-	if (verb < 0 || !isNpmExec(canon[verb] ?? "")) return null;
-	return judgeRun(
+	const verb = verbOf(canon);
+	if (verb === undefined || !isNpmExec(verb.value)) return null;
+	return judgeBareExec(
 		segment,
-		canon.filter((_, at) => at !== verb),
+		canon.filter((_, at) => at !== verb.at),
 		st,
 	);
 }
@@ -617,7 +615,7 @@ function judgeNpmExec(segment, args, st) {
  * @param {State} st
  * @returns {Verdict | null}
  */
-function judgeRun(segment, canon, st) {
+function judgeBareExec(segment, canon, st) {
 	const { bin, pkgs, helping } = readNpx(canon);
 	if (helping) return null;
 	const named = pkgs.length > 0 ? pkgs : [bin];
