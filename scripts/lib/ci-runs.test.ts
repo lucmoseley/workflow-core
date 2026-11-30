@@ -59,6 +59,21 @@ describe("ci-runs.js as a program — tool_gate's reading (#1629)", () => {
 		});
 	});
 
+	it("reads past an npm flag to the script name, a quote or redirect ending the call (#6053)", () => {
+		const root = host(
+			{
+				"a.yml": "      - run: npm run --silent lint:actions\n",
+				"b.yml": `      - run: bash -c "npm run lint:actions>out.txt"\n`,
+			},
+			{ "lint:actions": "actionlint -color" },
+		);
+		expect(run(root, ["actionlint"])).toEqual({
+			code: 0,
+			stdout: "ci:.github/workflows/a.yml, .github/workflows/b.yml\n",
+			stderr: "",
+		});
+	});
+
 	it("prints a bare `ci:` where no workflow runs it, a comment line not counting", () => {
 		const root = host({ "a.yml": "      # shellcheck runs elsewhere\n" });
 		const { code, stdout } = run(root, ["shellcheck"]);

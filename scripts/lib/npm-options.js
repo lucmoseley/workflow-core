@@ -371,6 +371,28 @@ const SCRIPT_COMMANDS = new Map(
  */
 const scriptOfNpmCommand = (word) => SCRIPT_COMMANDS.get(word);
 
+/** @param {string} option */
+const isElsewhere = (option) =>
+	/^--(?:workspace|prefix)=/.test(option) ||
+	option === "--workspaces" ||
+	option === "--workspaces=true";
+
+/**
+ * @param {string} line
+ * @returns {string | undefined}
+ */
+function scriptOfNpmLine(line) {
+	const [head, ...argv] = words(line);
+	if (head !== "npm") return;
+	const { options, operands } = parseNpmArgv(argv.map((value) => ({ value })));
+	const [verb, name] = operands;
+	if (verb === undefined || options.some(isElsewhere)) return;
+	return (
+		scriptOfNpmCommand(verb.value) ??
+		(isNpmRun(verb.value) ? name?.value : undefined)
+	);
+}
+
 // https://github.com/npm/cli/blob/v11.16.0/lib/utils/cmd-list.js
 const TREE_COMMANDS = new Map(
 	Object.entries({
@@ -403,6 +425,7 @@ module.exports = {
 	npmCanon,
 	parseNpmArgv,
 	scriptOfNpmCommand,
+	scriptOfNpmLine,
 	shorthandExact,
 	treeCommandOf,
 };

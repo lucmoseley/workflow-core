@@ -106,22 +106,25 @@ describe("the proof record", () => {
 		).toEqual({ state: "stale" });
 	});
 
-	it("reads stale once the npm script a command runs changes", () => {
-		const pkg = (script: string) =>
-			fs.writeFileSync(
-				path.join(root, "package.json"),
-				JSON.stringify({ scripts: { test: script } }),
-			);
-		pkg(COMMAND);
-		const at = { root, command: "npm test --", canary: CANARY, markers };
-		const run = (_line: string, { env }: { env: NodeJS.ProcessEnv }) =>
-			env.WFC_VERDICT_PROBE
-				? { code: 1, out: ` FAIL  ${CANARY}` }
-				: { code: 0, out: "" };
-		expect(ensureProof({ ...at, run })).toEqual({ state: "fresh" });
-		pkg(`${COMMAND} --other`);
-		expect(proofState(at)).toEqual({ state: "stale" });
-	});
+	it.each(["npm test --", "npm run --silent test"])(
+		"reads stale once the npm script %s runs changes (#6053)",
+		(npm) => {
+			const pkg = (script: string) =>
+				fs.writeFileSync(
+					path.join(root, "package.json"),
+					JSON.stringify({ scripts: { test: script } }),
+				);
+			pkg(COMMAND);
+			const at = { root, command: npm, canary: CANARY, markers };
+			const run = (_line: string, { env }: { env: NodeJS.ProcessEnv }) =>
+				env.WFC_VERDICT_PROBE
+					? { code: 1, out: ` FAIL  ${CANARY}` }
+					: { code: 0, out: "" };
+			expect(ensureProof({ ...at, run })).toEqual({ state: "fresh" });
+			pkg(`${COMMAND} --other`);
+			expect(proofState(at)).toEqual({ state: "stale" });
+		},
+	);
 
 	function nodeRunner(exitOnRed: number) {
 		fs.writeFileSync(
