@@ -317,8 +317,16 @@ const TOKEN_RE = /[A-Za-z_$][\w$]*/g;
 const DEFINITION_RE =
 	/^(?:const|let|var|function|class|async function)\s+([A-Za-z_$][\w$]*)/gm;
 const MEMBER_RE = /\.\s*([A-Za-z_$][\w$]*)/g;
+const REQUIRE_PATH = String.raw`require\(\s*["'\`](\.[^"'\`]*)["'\`]\s*\)(?!\s*[?.[(])`;
+const SPREAD_REQUIRE_RE = new RegExp(String.raw`\.\.\.\s*${REQUIRE_PATH}`, "g");
+const BOUND_REQUIRE_RE = new RegExp(
+	String.raw`\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*${REQUIRE_PATH}`,
+	"g",
+);
+const SPREAD_NAME_RE = /\.\.\.\s*([A-Za-z_$][\w$]*)(?![\w$])(?!\s*[?.[(])/g;
 const PATH_TAIL_RE = /(?:([/"'`])|(?<![\w-]))([\w-]+(?:\.[\w-]+)*)(?![\w/-])/g;
 const SCRIPT_EXT = /\.[cm]?[jt]sx?$/;
+const INDEX_TAIL = /\/index$/;
 const UNBUILT_CALLER = new RegExp(
 	String.raw`${LINE_START}${JS_COMMENT}\s*Unbuilt caller:.*#\d+`,
 	"im",
@@ -469,18 +477,14 @@ function consumersOf(paths, blocks) {
 function readGatedModules() {
 	const table = readText(GATE_TABLE);
 	if (table === null) return [];
-	return [...firstGroups(GATE_SCRIPT_RE, table)].map((rel) =>
-		path.basename(rel).replace(SCRIPT_EXT, ""),
-	);
+	return [...firstGroups(GATE_SCRIPT_RE, table)].map(moduleName);
 }
 
 /** @returns {string[]} */
 function dispatchedModules() {
 	const own = path.join(root(), MANIFEST_REL);
 	if (manifestAt(root()) !== own) return [];
-	return readDispatchedCores(own).map((rel) =>
-		path.basename(rel).replace(SCRIPT_EXT, ""),
-	);
+	return readDispatchedCores(own).map(moduleName);
 }
 
 /**
@@ -493,14 +497,57 @@ function addConsumer(consumers, rel, text, loaded) {
 	const defined = firstGroups(DEFINITION_RE, text);
 	const read = firstGroups(MEMBER_RE, text);
 	const reachOf = reachFor(text, loaded);
+	creditSpreads(consumers, rel, spreadModules(rel, text));
 	for (const token of new Set(text.match(TOKEN_RE) ?? [])) {
 		if (defined.has(token) && !read.has(token)) continue;
 		if (token === "main" && rel === RUN_IN_PROCESS) continue;
 		const reach = reachOf(token);
 		for (const [exporter, takers] of consumers.get(token) ?? [])
-			if (reach.has(path.basename(exporter).replace(SCRIPT_EXT, "")))
-				takers.add(rel);
+			if (reach.has(moduleName(exporter))) takers.add(rel);
 	}
+}
+
+/**
+ * @param {Map<string, Map<string, Set<string>>>} consumers
+ * @param {string} rel
+ * @param {Set<string>} spread
+ */
+function creditSpreads(consumers, rel, spread) {
+	if (spread.size === 0) return;
+	for (const byExporter of consumers.values())
+		for (const [exporter, takers] of byExporter)
+			if (spread.has(moduleKey(exporter))) takers.add(rel);
+}
+
+/** @param {string} rel */
+const moduleKey = (rel) => rel.replace(SCRIPT_EXT, "").replace(INDEX_TAIL, "");
+
+/** @param {string} rel */
+const moduleName = (rel) => path.basename(rel).replace(SCRIPT_EXT, "");
+
+/**
+ * @param {string} rel
+ * @param {string} text
+ * @returns {Set<string>}
+ */
+function spreadModules(rel, text) {
+	/** @param {string} spec */
+	const resolve = (spec) =>
+		moduleKey(path.posix.join(path.posix.dirname(rel), spec));
+	const spread = new Set(
+		[...firstGroups(SPREAD_REQUIRE_RE, text)].map(resolve),
+	);
+	const bound = new Map(
+		[...text.matchAll(BOUND_REQUIRE_RE)].map((m) => [
+			requiredGroup(m, 1, BOUND_REQUIRE_RE),
+			requiredGroup(m, 2, BOUND_REQUIRE_RE),
+		]),
+	);
+	for (const name of firstGroups(SPREAD_NAME_RE, text)) {
+		const spec = bound.get(name);
+		if (spec !== undefined) spread.add(resolve(spec));
+	}
+	return spread;
 }
 
 /**
