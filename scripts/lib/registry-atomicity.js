@@ -8,7 +8,9 @@ const {
 	buildCommandLine,
 	isPinnedBy,
 	spellSiblingTestsIfUntested,
+	statusRowCheckers,
 } = require("./registrations.js");
+const { CONFIG_PATH } = require("./workflow-core-config.js");
 const {
 	commitPathsArgs,
 	parseCommand,
@@ -564,6 +566,13 @@ function commitView({ dir, root, repo, landing, landsFrom, ctx }) {
 		return host;
 	};
 
+	/** @type {Set<string> | null | undefined} */
+	let rowed;
+	const readStatusRows = () => {
+		if (rowed === undefined) rowed = readStatusRowsAt(willBody, root, log);
+		return rowed;
+	};
+
 	return {
 		dir,
 		root,
@@ -581,7 +590,29 @@ function commitView({ dir, root, repo, landing, landsFrom, ctx }) {
 		willCarry,
 		registries,
 		readHostFacts,
+		readStatusRows,
 	};
+}
+
+/**
+ * @param {(rel: string) => string | null | undefined} willBody
+ * @param {string} root
+ * @param {(what: string) => void} log
+ * @returns {Set<string> | null}
+ */
+function readStatusRowsAt(willBody, root, log) {
+	const body = willBody(CONFIG_PATH);
+	const unread = `the ${CONFIG_PATH} this commit leaves in ${root} — every new checker was treated as run by a \`statusChecks\` row and the commit allowed unchecked`;
+	if (body === undefined) {
+		log(`could not read ${unread}`);
+		return null;
+	}
+	try {
+		return statusRowCheckers({ root, text: body, quiet: true });
+	} catch {
+		log(`could not parse ${unread}`);
+		return null;
+	}
 }
 
 /** @typedef {ReturnType<typeof commitView>} View */
@@ -747,7 +778,9 @@ function callerSurfaces(view) {
  */
 function judgeChecker(file, view) {
 	const { checkerReg, regFile } = view.registries();
+	const host = isHost(checkerReg);
 	const wired =
+		(host && (view.readStatusRows()?.has(file) ?? true)) ||
 		isAllowlisted(view, checkerReg, "calledElsewhere", file) ||
 		callerSurfaces(view).some((cand) => {
 			if (cand === `scripts/${file}`) return false;
@@ -762,10 +795,12 @@ function judgeChecker(file, view) {
 		});
 	let missing = "";
 	if (!wired)
-		missing += `  - no caller: nothing in .husky/, .github/workflows/, ${regFile} or another scripts/ file names it after this commit\n`;
+		missing += host
+			? `  - no caller: nothing in .husky/, .github/workflows/, ${regFile}, another scripts/ file or a \`statusChecks\` row in ${CONFIG_PATH} names it after this commit\n`
+			: `  - no caller: nothing in .husky/, .github/workflows/, ${regFile} or another scripts/ file names it after this commit\n`;
 	missing += siblingFault(view, file);
 	if (!missing) return "";
-	const allowEntry = isHost(checkerReg)
+	const allowEntry = host
 		? `a \`calledElsewhere\` entry to ${checkerReg}, keyed by the file name with its reason,`
 		: "a commented CALLED_ELSEWHERE entry to scripts/checker-registrations.test.ts";
 	return `scripts/${file} is a new checker, and this commit does not carry its wiring:
@@ -773,7 +808,7 @@ function judgeChecker(file, view) {
 ${missing}
 ${wholeRepo(checkerReg, "scripts/checker-registrations.test.ts asserts")}
 
-Name the wiring in the same commit — the hook, workflow or script that calls it, and the sibling test. If it is deliberately hand-only, add ${allowEntry} in THIS commit instead.
+Name the wiring in the same commit — the hook, workflow or script that calls it${host ? `, or a \`statusChecks\` row in ${CONFIG_PATH} naming it` : ""}, and the sibling test. If it is deliberately hand-only, add ${allowEntry} in THIS commit instead.
 
 `;
 }
