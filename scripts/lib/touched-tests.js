@@ -210,7 +210,8 @@ function readSiblingTests(root, changed, isSibling) {
 			p,
 			names
 				.filter((name) => isSibling(name, stem))
-				.map((name) => (dir === "." ? name : `${dir}/${name}`)),
+				.map((name) => (dir === "." ? name : `${dir}/${name}`))
+				.filter((sibling) => sibling !== p),
 		);
 	}
 	return out;
@@ -244,10 +245,9 @@ function boundNearest(files, { own, selecting, siblings }) {
 			selectingPaths.set(t, (selectingPaths.get(t) ?? 0) + 1);
 		}
 	}
-	const kept = files.filter((f) => own.has(f));
-	const ranked = files
-		.filter((f) => !own.has(f))
-		.sort(
+	/** @param {string[]} tests */
+	const rank = (tests) =>
+		tests.sort(
 			(a, b) =>
 				Number(siblings.has(b)) - Number(siblings.has(a)) ||
 				(fewestReaders.get(a) ?? inRun.size) -
@@ -255,13 +255,19 @@ function boundNearest(files, { own, selecting, siblings }) {
 				(selectingPaths.get(b) ?? 0) - (selectingPaths.get(a) ?? 0) ||
 				byCodeUnit(a, b),
 		);
-	const room = Math.max(0, TOUCHED_BOUND - kept.length);
-	const out = ranked.slice(room);
+	const ownRanked = rank(files.filter((f) => own.has(f)));
+	const others = rank(files.filter((f) => !own.has(f)));
+	const room = Math.max(0, TOUCHED_BOUND - ownRanked.length);
+	const out = [...ownRanked.slice(TOUCHED_BOUND), ...others.slice(room)];
 	if (out.length === 0) return { files, bounded: null };
 	const left = new Set(out);
 	return {
 		files: files.filter((f) => !left.has(f)),
-		bounded: { from: files.length, out: out.sort(), ownCount: kept.length },
+		bounded: {
+			from: files.length,
+			out: out.sort(),
+			ownCount: ownRanked.length,
+		},
 	};
 }
 
@@ -579,7 +585,7 @@ function touchedBanner(
 	if (bounded)
 		lines.push(
 			bounded.ownCount > TOUCHED_BOUND
-				? `LEFT TO THE LANDER — this work selects ${bounded.from} test files, over the touched run's bound of ${TOUCHED_BOUND}, and ${bounded.ownCount} of them are tests it edited, so all ${bounded.ownCount} of those run and the lander's full suite runs the other ${bounded.out.length} (#5878):`
+				? `LEFT TO THE LANDER — this work selects ${bounded.from} test files, over the touched run's bound of ${TOUCHED_BOUND}, and ${bounded.ownCount} of them are tests it edited, so only the ${files.length} of those nearest the change run and the lander's full suite runs the other ${bounded.out.length} (#5878, #5995):`
 				: `LEFT TO THE LANDER — this work selects ${bounded.from} test files, over the touched run's bound of ${TOUCHED_BOUND}; the ${files.length} nearest the change run, and the lander's full suite runs the other ${bounded.out.length} (#5878):`,
 			...bounded.out.map((f) => `  ${f}`),
 		);
