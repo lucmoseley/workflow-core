@@ -55,6 +55,11 @@ const WRITES = new Set([
 		.map((sub) => `pr:${sub}`),
 ]);
 
+const WRITE_FLAGS = new Set([
+	"--fill",
+	...[...TEXT_FLAGS].filter((f) => f.startsWith("--")),
+]);
+
 const WRITE_METHODS = ["POST", "PUT", "PATCH", "DELETE"];
 
 /**
@@ -196,11 +201,13 @@ function judgeFlagForm(
 	{ args: words, repo: before, presumed },
 ) {
 	const args = words.slice(1);
+	const policy = POLICIES[presumed ?? "plain"];
 	/** @type {Scan} */
 	const scan = {
 		run,
 		cmd,
 		args,
+		policy,
 		named: before !== null,
 		repo: (before && capturedRead(before)) ?? "",
 		hidden: before !== null && !before.known,
@@ -212,14 +219,29 @@ function judgeFlagForm(
 		if (step === 0) break;
 		i += step;
 	}
-	if (!scan.named)
-		return presumed === "write" ? undefined : judgeUnnamed(run, cmd, presumed);
+	if (!scan.named) return judgeUnnamedWrite(scan, write.sub);
 	if (scan.hidden || scan.repo.includes("$"))
 		return open(
 			run.ctx,
-			`could not read the --repo of a gh ${[group, write.sub].join(" ").trim()} — allowed unchecked for an Anthropic repo`,
+			`could not read the --repo of a gh ${write.sub === null ? group : `${group} ${write.sub}`} — allowed unchecked for an Anthropic repo`,
 		);
-	if (anthropicRepo(scan.repo)) refuseRepo(run, cmd.segment, scan.repo);
+	if (anthropicRepo(scan.repo)) policy.named(run, cmd.segment, scan.repo);
+}
+
+/**
+ * #6006
+ * @param {Scan} scan
+ * @param {string | null} sub
+ */
+function judgeUnnamedWrite(scan, sub) {
+	const { run, cmd, args, policy } = scan;
+	if (sub !== null) return judgeUnnamed(run, cmd, policy.unnamed);
+	const lead = argAt(scan, 0);
+	if (anthropicRepo(lead)) return policy.named(run, cmd.segment, lead);
+	const flagged = args.some((_, i) =>
+		WRITE_FLAGS.has(argAt(scan, i).split("=")[0] ?? ""),
+	);
+	if (flagged) judgeUnnamed(run, cmd, policy.unnamed);
 }
 
 /**
@@ -227,6 +249,7 @@ function judgeFlagForm(
  * @property {Run} run
  * @property {Command} cmd
  * @property {string[]} args
+ * @property {Policy} policy
  * @property {boolean} named
  * @property {string} repo
  * @property {boolean} hidden
@@ -243,7 +266,7 @@ function readArg(scan, i) {
 	if (repoStep !== null) return repoStep;
 	if (TEXT_FLAGS.has(word)) return i + 1 < scan.args.length ? 2 : 0;
 	const url = word.startsWith("-") ? null : urlRepo(word);
-	if (url) refuseRepo(scan.run, scan.cmd.segment, url);
+	if (url) scan.policy.named(scan.run, scan.cmd.segment, url);
 	return 1;
 }
 
@@ -259,16 +282,16 @@ const subcommandRepoStep = (scan, i) => readRepoFlag(scan, i, argAt(scan, i));
  * @param {Scan} scan
  * @param {string} group
  * @param {GhCall["presumed"]} presumed
- * @returns {{ sub: string, from: number } | null}
+ * @returns {{ sub: string | null, from: number } | null}
  */
 function writeAt(scan, group, presumed) {
 	const at = subcommandAt(scan);
 	const sub = captured(scan.run, scan.args[at] ?? "");
-	const read = READS.has(`${group}:${sub}`);
+	const key = `${group}:${sub}`;
 	if (presumed === "write")
-		return read || WRITES.has(`${group}:${sub}`) ? null : { sub: "", from: at };
-	if (!sub || read) return null;
-	if (presumed && !WRITES.has(`${group}:${sub}`)) return null;
+		return READS.has(key) || WRITES.has(key) ? null : { sub: null, from: at };
+	if (!sub || READS.has(key)) return null;
+	if (presumed && !WRITES.has(key)) return null;
 	return { sub, from: at + 1 };
 }
 
@@ -311,13 +334,11 @@ function readRepoFlag(scan, i, word) {
 }
 
 /**
- * #6006
  * @param {Run} run
  * @param {Command} cmd
- * @param {GhCall["presumed"]} [presumed]
+ * @param {OnRepo} [onRepo]
  */
-function judgeUnnamed(run, cmd, presumed) {
-	const refuse = presumed ? logPresumed : refuseRepo;
+function judgeUnnamed(run, cmd, onRepo = refuseRepo) {
 	const env = ghRepoEnv(run, cmd);
 	if (env === null)
 		return open(
@@ -325,12 +346,16 @@ function judgeUnnamed(run, cmd, presumed) {
 			"could not read GH_REPO on a gh write — allowed unchecked for an Anthropic repo",
 		);
 	if (env !== "") {
-		if (anthropicRepo(env)) refuse(run, cmd.segment, env);
+		if (anthropicRepo(env)) onRepo(run, cmd.segment, env);
 		return;
 	}
 	const repo = cloneRepo(run, cmd);
-	if (repo) refuse(run, cmd.segment, repo);
+	if (repo) onRepo(run, cmd.segment, repo);
 }
+
+/** @typedef {(run: Run, segment: string, repo: string) => never} OnRepo */
+
+/** @typedef {{ named: OnRepo, unnamed: OnRepo }} Policy */
 
 /**
  * @param {Run} run
@@ -344,6 +369,13 @@ function logPresumed(run, _segment, repo) {
 		`could not read whether an unsettled command word supplies a gh group — allowed unchecked for ${repo}`,
 	);
 }
+
+/** #6006 @type {Record<"plain" | "group" | "write", Policy>} */
+const POLICIES = {
+	plain: { named: refuseRepo, unnamed: refuseRepo },
+	group: { named: refuseRepo, unnamed: logPresumed },
+	write: { named: logPresumed, unnamed: logPresumed },
+};
 
 /**
  * @param {Run} run
@@ -381,25 +413,37 @@ const REPOS_PATH_RE = /^repos\/([^/]+)\/([^/]+)(\/|$)/;
  */
 function judgeApi(run, cmd, { args: words, presumed }) {
 	const args = words.slice(1);
+	const policy = POLICIES[presumed ?? "plain"];
 	const call = scanApi(args, run.parsed.spans);
-	const method = captured(run, call.method);
-	if (method === "" && !defaultsToPost(call)) return;
-	if (method && !WRITE_METHODS.includes(method.toUpperCase())) return;
+	if (presumed !== "write" && !writesByMethod(run, call)) return;
 	const endpoint = captured(run, call.endpoint);
 	if (endpoint === null)
 		return open(
 			run.ctx,
 			"could not read a gh api endpoint — allowed unchecked for an Anthropic repo",
 		);
-	if (isGraphql(endpoint)) return judgeGraphql(run, cmd, args, call);
+	if (isGraphql(endpoint))
+		return presumed === "write"
+			? undefined
+			: judgeGraphql(run, cmd, args, call);
 	const m = REPOS_PATH_RE.exec(apiPath(endpoint));
 	if (!m) return;
 	const owner = requiredGroup(m, 1, REPOS_PATH_RE);
 	const name = requiredGroup(m, 2, REPOS_PATH_RE);
 	if (/^(\{owner\}|:owner)$/.test(owner))
-		return judgeUnnamed(run, cmd, presumed);
+		return judgeUnnamed(run, cmd, policy.unnamed);
 	if (anthropicRepo(`${owner}/${name}`))
-		refuseRepo(run, cmd.segment, `${owner}/${name}`);
+		policy.named(run, cmd.segment, `${owner}/${name}`);
+}
+
+/**
+ * @param {Run} run
+ * @param {import("./gh-api-call.js").ApiCall} call
+ */
+function writesByMethod(run, call) {
+	const method = captured(run, call.method);
+	if (method === "") return defaultsToPost(call);
+	return !method || WRITE_METHODS.includes(method.toUpperCase());
 }
 
 const NAMES_ANTHROPICS_RE =

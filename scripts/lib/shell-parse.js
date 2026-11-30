@@ -881,10 +881,10 @@ function asWritten(text, spans) {
 /**
  * @param {string} text
  * @param {Scope} scope
- * @param {string | null} [split] #6006
+ * @param {ExpandMode} [mode]
  * @returns {string | null}
  */
-function expandVars(text, scope, split = null) {
+function expandVars(text, scope, mode = "strict") {
 	if (text.includes("$(") || text.includes("`")) return null;
 	let s = text;
 	let out = "";
@@ -893,9 +893,9 @@ function expandVars(text, scope, split = null) {
 		out += s.slice(0, at);
 		const ref = parseVarRef(s.slice(at + 1));
 		if (!ref) return null;
-		const val = lookupVar(ref.name, scope, split !== null);
+		const val = lookupVar(ref.name, scope, mode);
 		if (val === null) return null;
-		out += split ? val.replace(IFS_RUN_RE, split) : val;
+		out += mode === "split" ? val.replace(IFS_RUN_RE, WORD_BREAK) : val;
 		s = ref.rest;
 	}
 	return out + s;
@@ -917,15 +917,20 @@ const NAME = "[A-Za-z_][A-Za-z0-9_]*";
 const NAME_RE = new RegExp(`^${NAME}$`);
 const NAME_PREFIX_RE = new RegExp(`^${NAME}`);
 
+/**
+ * #6006
+ * @typedef {"strict" | "quoted" | "split"} ExpandMode
+ */
+
 const IFS_RUN_RE = /[ \t\n]+/g;
 
 /**
  * #5981, #6006
  * @param {string} name
  * @param {Scope} scope
- * @param {boolean} [splits]
+ * @param {ExpandMode} [mode]
  */
-function lookupVar(name, scope, splits = false) {
+function lookupVar(name, scope, mode = "strict") {
 	if (!NAME_RE.test(name) || name === "_" || scope.dead.has(name)) return null;
 	let val = scope.locals.get(name);
 	if (val === "" && isProvablyEmpty(name, 1, scope)) return "";
@@ -934,9 +939,20 @@ function lookupVar(name, scope, splits = false) {
 		if (val === undefined) return isProvablyEmpty(name, 0, scope) ? "" : null;
 	}
 	if (val === undefined || val === "") return null;
-	const unread = splits ? /[$`'";|&()<>*?[\r\v\f]/ : /[$`'";|&()<>*?\s]/;
-	return unread.test(val) ? null : val;
+	return readValue(val, scope, mode);
 }
+
+/** @param {string} val @param {Scope} scope @param {ExpandMode} mode */
+function readValue(val, scope, mode) {
+	if (mode === "strict") return /[$`'";|&()<>*?\s]/.test(val) ? null : val;
+	if (/[$`'";|&()<>*?[\r\v\f]/.test(val)) return null;
+	return mode === "split" && setsIfs(scope) ? null : val;
+}
+
+/** @param {Scope} scope */
+const setsIfs = (scope) =>
+	/(^|[^A-Za-z0-9_])IFS=/.test(scope.subject) ||
+	(scope.vars.IFS ?? " \t\n") !== " \t\n";
 
 const SOURCING_RE =
 	/(?:(?:^|[;&|(]|then|do|else)[ \t\n\v\f\r]*|\n[ \t\v\f\r]*)(source|\.|eval)[ \t\n\v\f\r]/;
@@ -999,36 +1015,36 @@ function expandTilde(word, scope) {
 /**
  * @param {string} raw
  * @param {Scope} scope
- * @param {string | null} [split]
+ * @param {ExpandMode} [mode]
  */
-function expandMasked(raw, scope, split = null) {
+function expandMasked(raw, scope, mode = "strict") {
 	let ok = true;
 	const { out, rest } = scanSentinels(raw, (lit, idx) => {
 		const found = idx === null ? undefined : scope.spans[idx];
 		const quote = found === undefined ? null : decodeDollarQuote(lit, found);
 		const head =
-			ok && quote !== null ? expandVars(quote.lit, scope, split) : null;
+			ok && quote !== null ? expandVars(quote.lit, scope, mode) : null;
 		const span =
 			head === null || quote === null
 				? null
-				: expandSpan(quote.recorded, scope, split);
+				: expandSpan(quote.recorded, scope, mode);
 		if (span === null) ok = false;
 		return { text: `${head}${span}`, stepPast: true };
 	});
-	const tail = ok ? expandVars(rest, scope, split) : null;
+	const tail = ok ? expandVars(rest, scope, mode) : null;
 	return tail === null ? null : out + tail;
 }
 
 /**
  * @param {string} recorded
  * @param {Scope} scope
- * @param {string | null} [split]
+ * @param {ExpandMode} [mode]
  */
-function expandSpan(recorded, scope, split = null) {
+function expandSpan(recorded, scope, mode = "strict") {
 	if (isBareSpan(recorded)) return recorded;
 	const span = recorded.slice(1);
 	if (recorded.charAt(0) === '"')
-		return expandVars(span, scope, split === null ? null : "");
+		return expandVars(span, scope, mode === "strict" ? "strict" : "quoted");
 	if (recorded.charAt(0) !== "'" || hasExpansion(span)) return null;
 	return span;
 }
@@ -1047,7 +1063,7 @@ function resolveWord(word, scope) {
 function settleWord(word, scope) {
 	const raw = openWord(word, scope);
 	if (raw === null || isResolvable(raw)) return raw;
-	return expandMasked(raw, scope, WORD_BREAK);
+	return expandMasked(raw, scope, "split");
 }
 
 /**

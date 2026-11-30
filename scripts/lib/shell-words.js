@@ -713,8 +713,10 @@ function presumedCalls(rest, spans) {
 		const call = dispatchingGhCall(["gh", group, ...rest], spans);
 		if (call === null) return [];
 		/** @type {GhCall[]} */
-		const calls = [{ ...call, presumed: "group" }];
-		if (group !== "api") calls.push({ ...call, presumed: "write" });
+		const calls = [
+			{ ...call, presumed: "group" },
+			{ ...call, presumed: "write" },
+		];
 		return calls;
 	});
 }
@@ -739,6 +741,7 @@ function guessedHeads(raw, text) {
 	});
 }
 
+// guess, #6006: a gh call spells a few words; 64 bounds a runaway product
 const BRACE_WORDS_CAP = 64;
 
 /**
@@ -782,13 +785,13 @@ function braceList(text, open) {
 			alts.push(text.slice(from, i));
 			from = i + 1;
 		} else if (c === "}" && depth-- === 0)
-			return braceBody(i, [...alts, text.slice(from, i)]);
+			return classifyBrace(i, [...alts, text.slice(from, i)]);
 	}
 	return null;
 }
 
 /** @param {number} close @param {string[]} alts */
-const braceBody = (close, alts) => {
+const classifyBrace = (close, alts) => {
 	if (alts.length > 1) return { close, alts };
 	const body = alts[0] ?? "";
 	return body.includes("..") && !/[{}]/.test(body) ? "sequence" : null;
@@ -875,7 +878,6 @@ const isRepoFlag = (w, spans) => {
 /** @typedef {{ text: string, known: boolean }} GhRepo */
 
 /**
- * #6006
  * @typedef {{ args: string[], repo: GhRepo | null, presumed?: "group" | "write" }} GhCall
  */
 
