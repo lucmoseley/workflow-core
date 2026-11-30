@@ -19,6 +19,7 @@ import { WHOLE_SUITE_WORKERS, weighCarried } from "./lib/suite-bounded";
 import { rungMb, suiteRungMb } from "./lib/suite-ladder";
 import { SUITE_NOT_RUN_EXIT } from "./lib/suite-output.js";
 import { readTscPeaks } from "./lib/tsc-peak.js";
+import { managerAnswersOnce } from "./lib/user-scope.js";
 
 const TSC_PEAK_MB = launchChargeMb({ kind: "tsc" });
 const TSC7_PEAK_MB = launchChargeMb({ kind: "tsc", major: 7 });
@@ -1537,6 +1538,7 @@ describe("queue-run.js", () => {
 	});
 	describe("--tsc, the machine-wide type-check slot (#3163)", () => {
 		const typecheck = ["--tsc", "--", "sh", "-c", "tsc --noEmit"];
+		const emptyRepo = defineTemplate(emptyRepoTemplate);
 		beforeEach(() => {
 			vi.stubEnv("WFC_TSC_SLOT", undefined);
 		});
@@ -1886,6 +1888,7 @@ describe("queue-run.js", () => {
 
 			it("as a program, runs `queue-run.js --tsc` inside its own command once and exits", () => {
 				const f = fixture();
+				const host = emptyRepo.instantiate(path.join(f.dir, "host"));
 				machine(f.dir, ["bash -l"], 9000);
 				const inner = `node ${PROGRAM} --tsc -- node -e "process.exit(7)"`;
 				const { WFC_TSC_SLOT: _held, ...env } = process.env;
@@ -1899,13 +1902,19 @@ describe("queue-run.js", () => {
 						env: {
 							...env,
 							TMPDIR: f.dir,
-							CLAUDE_PROJECT_DIR: f.dir,
+							CLAUDE_PROJECT_DIR: host,
 							CLAUDE_CONFIG_DIR: path.join(f.dir, "config"),
 						},
 					},
 				);
 				expect(r.status).toBe(7);
 				expect(fs.readdirSync(path.join(f.dir, "wfc-tsc-queue"))).toEqual([]);
+				const logged =
+					readTscPeaks(path.join(host, ".claude/tmp/markers/.tsc-peaks.jsonl"))
+						?.rows ?? [];
+				expect(logged).toHaveLength(
+					managerAnswersOnce() && !/peak would not read/.test(r.stderr) ? 1 : 0,
+				);
 			});
 		});
 
@@ -1914,11 +1923,12 @@ describe("queue-run.js", () => {
 				f: ReturnType<typeof fixture>,
 				tree: string,
 				extra: object = {},
+				argv: string[] = typecheck,
 			) => {
 				machine(f.dir, ["bash -l"], 9000);
 				const tscPeakLog = path.join(f.dir, "tsc-peaks.jsonl");
 				const done = main(
-					typecheck,
+					argv,
 					own(f, {
 						tscScope: true,
 						tscPeakLog,
@@ -2075,6 +2085,26 @@ describe("queue-run.js", () => {
 				expect(rows()).toEqual([
 					expect.objectContaining({ capKilled: false, code: 137 }),
 				]);
+			});
+
+			it("logs no peak, and says so, for a scratch project under .claude/tmp/, where the plain `tsc --noEmit` cases above log one (#6091)", async () => {
+				const f = fixture();
+				const { done, rows } = measured(f, f.dir, {}, [
+					"--tsc",
+					"--",
+					"tsc",
+					"-p",
+					".claude/tmp/tsconfig-probe-1.json",
+				]);
+				await tick();
+				f.spawned[0]?.child.emit("spawn");
+				f.spawned[0]?.child.stdio[3]?.emit("data", "98566144\n");
+				f.spawned[0]?.child.emit("exit", 1, null);
+				expect(await done).toBe(1);
+				expect(rows()).toEqual([]);
+				expect(f.err.join("")).toMatch(
+					/scratch project or script .* 94 MB peak is not logged/,
+				);
 			});
 
 			it("records nothing, and says so, where the scope hands back no peak", async () => {

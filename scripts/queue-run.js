@@ -51,6 +51,7 @@ const { isCapped } = require("./lib/part-suite-peak.js");
 const {
 	PEAK_FD,
 	buildMeasuredArgv,
+	hasScratchOperand,
 	oomKillsOf,
 	peakMbOf,
 	recordTscPeak,
@@ -455,6 +456,12 @@ function notePeak(options, err, { words, text, ...reading }) {
 	if (peakMb === null) {
 		err.write(
 			`${LABEL}: this type-check's memory peak would not read from its scope, so it is not recorded (#6022).\n`,
+		);
+		return;
+	}
+	if (hasScratchOperand(words)) {
+		err.write(
+			`${LABEL}: this type-check runs a scratch project or script under .claude/tmp/, so its ${peakMb} MB peak is not logged against the charge (#6091).\n`,
 		);
 		return;
 	}
