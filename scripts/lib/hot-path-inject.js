@@ -26,7 +26,7 @@ function isSpeltAsProgram(rel, text) {
  * @returns {import("./guard-entry.js").Decision}
  */
 function decide(file, ctx) {
-	if (ctx.told("hot-path-cost")) return null;
+	if (ctx.readLatch("hot-path-cost") !== null) return null;
 	const tree = treeOrHost(ctx);
 	const rel = tree.repoRel(file);
 	if (rel === null) return null;
