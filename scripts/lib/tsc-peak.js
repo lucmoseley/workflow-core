@@ -42,7 +42,7 @@ function tscPeakLogPath(root) {
  * #6090
  * @param {number} capMb
  */
-const capProps = (capMb) => [
+const buildCapProps = (capMb) => [
 	"-p",
 	`MemoryMax=${capMb}M`,
 	"-p",
@@ -64,7 +64,7 @@ const buildMeasuredArgv = (words, capMb = null) => [
 	"--collect",
 	"-p",
 	"MemoryAccounting=yes",
-	...(capMb === null ? [] : capProps(capMb)),
+	...(capMb === null ? [] : buildCapProps(capMb)),
 	"--",
 	"sh",
 	"-c",
@@ -126,17 +126,19 @@ function readTscPeaks(file) {
  */
 const outgrown = (
 	rows,
-	charge = (r) => chargeMb({ kind: "tsc", major: r.major, warm: !r.cold }),
+	charge = (r) =>
+		chargeMb({
+			kind: "tsc",
+			major: r.major,
+			warm: typeof r.capMb === "number",
+		}),
 ) =>
 	rows
 		.filter((r) => r.capKilled !== true)
 		.map((r) => ({ ...r, nowMb: charge(r) }))
 		.filter((r) => r.peakMb > r.nowMb);
 
-/**
- * #6090
- * @param {readonly TscPeak[]} rows
- */
+/** @param {readonly TscPeak[]} rows */
 function capKills(rows) {
 	const capped = rows.filter((r) => typeof r.capMb === "number");
 	return {

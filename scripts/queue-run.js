@@ -376,14 +376,14 @@ function buildTscWait(options, words) {
 	};
 	const key = noWait ? null : readJoinKey(words, options.worktree);
 	const slotted = key ? withJoining(plain, options, key) : plain;
-	const ran = { capKilled: false };
+	const capKill = { killed: false };
 	return {
 		...slotted,
 		start: scoped
-			? measuring(slotted.start, options, launched, ran)
+			? measuring(slotted.start, options, launched, capKill)
 			: slotted.start,
 		retry: () => {
-			if (!ran.capKilled) return null;
+			if (!capKill.killed) return null;
 			const cold = coldLaunch(launched);
 			return {
 				options: { ...options, tscLaunch: cold },
@@ -397,11 +397,11 @@ function buildTscWait(options, words) {
  * @param {SlotWait["start"]} start
  * @param {Options} options
  * @param {import("./lib/tsc-slot.js").TscLaunch} launched
- * @param {{ capKilled: boolean }} ran
+ * @param {{ killed: boolean }} capKill
  * @returns {SlotWait["start"]}
  */
 const measuring =
-	(start, options, { warm, capMb, ...launched }, ran) =>
+	(start, options, { warm, capMb, ...launched }, capKill) =>
 	(words, launch) => {
 		const wall = options.clock ?? Date.now;
 		const startedAt = wall();
@@ -413,7 +413,7 @@ const measuring =
 			peakFd: true,
 			settles: () => !capKilled(),
 			finish: (code) => {
-				ran.capKilled = capKilled();
+				capKill.killed = capKilled();
 				try {
 					if (spawned)
 						notePeak(options, launch.err, {
@@ -422,7 +422,7 @@ const measuring =
 							text,
 							cold: !warm,
 							capMb,
-							capKilled: ran.capKilled,
+							capKilled: capKill.killed,
 							code,
 							wallS: Math.round((wall() - startedAt) / 1000),
 						});

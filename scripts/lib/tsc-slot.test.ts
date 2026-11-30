@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -13,7 +14,6 @@ interface TscLaunch {
 
 const {
 	TSC_BUSY_EXIT,
-	buildInfosOf,
 	checkoutPeakMb,
 	coldLaunch,
 	isCutTscRunner,
@@ -24,7 +24,6 @@ const {
 	tscLaunchBin,
 } = require("./tsc-slot.js") as {
 	TSC_BUSY_EXIT: number;
-	buildInfosOf: (dir: string, words: string[]) => string[] | null;
 	checkoutPeakMb: (dir: string) => number;
 	coldLaunch: (launch: TscLaunch) => TscLaunch;
 	isCutTscRunner: (args: string) => boolean;
@@ -432,8 +431,20 @@ describe("tscLaunch: a warm launch's charge and cap (#6090)", () => {
 				path.join(dir, name),
 				`{"version":"${version}","root":[1]}`,
 			);
+		fs.mkdirSync(path.join(dir, "sub"));
+		fs.writeFileSync(path.join(dir, "sub", "tsconfig.json"), "{}");
+		fs.utimesSync(path.join(dir, "sub", "tsconfig.json"), old, old);
+		execFileSync("git", ["init", "-q"], { cwd: dir });
+		execFileSync(
+			"git",
+			["add", "tsconfig.json", "tsconfig.strict.json", "sub"],
+			{
+				cwd: dir,
+			},
+		);
 		info("tsconfig.tsbuildinfo");
 		info("tsconfig.strict.tsbuildinfo");
+		info("sub/tsconfig.tsbuildinfo");
 		return { dir, info };
 	};
 
@@ -446,17 +457,24 @@ describe("tscLaunch: a warm launch's charge and cap (#6090)", () => {
 		}
 	};
 
-	it("reads the build info each tsc pass writes, and none for a pass elsewhere or in build mode", () => {
-		expect(buildInfosOf("/c", Typecheck)).toEqual([
-			"/c/tsconfig.tsbuildinfo",
-			"/c/tsconfig.strict.tsbuildinfo",
-		]);
-		expect(buildInfosOf("/c", ["tsc", "--project=sub"])).toEqual([
-			"/c/sub/tsconfig.tsbuildinfo",
-		]);
-		expect(buildInfosOf("/c", ["sh", "-c", "cd sub && tsc"])).toBeNull();
-		expect(buildInfosOf("/c", ["tsc", "-b"])).toBeNull();
-		expect(buildInfosOf("/c", ["node", "x.js"])).toBeNull();
+	it("reads the build info a pass names with --project=", () => {
+		within(({ dir }) => {
+			expect(
+				tscLaunch(dir, ["tsc", "--project=sub"], { scoped: true }),
+			).toEqual(Warm);
+		});
+	});
+
+	it.each([
+		["a pass in another directory", ["sh", "-c", "cd sub && tsc"]],
+		["a pass in build mode", ["tsc", "-b"]],
+		["a pass with --incremental false", ["tsc", "--incremental", "false"]],
+		["a pass with --incremental=false", ["tsc", "--incremental=false"]],
+		["a command with no tsc pass", ["node", "x.js"]],
+	])("is cold for %s, whose build info is unread", (_name, words) => {
+		within(({ dir }) => {
+			expect(tscLaunch(dir, words, { scoped: true })).toEqual(Cold);
+		});
 	});
 
 	it("charges a warm launch 1,600 MB, held as its cap", () => {
@@ -485,10 +503,23 @@ describe("tscLaunch: a warm launch's charge and cap (#6090)", () => {
 		});
 	});
 
-	it("is cold where a tsconfig*.json changed after a build info was written", () => {
+	it.each([
+		["beside it", "tsconfig.strict.json"],
+		["anywhere in the checkout", "sub/tsconfig.json"],
+	])(
+		"is cold where a tsconfig*.json %s changed after a build info was written",
+		(_where, name) => {
+			within(({ dir }) => {
+				const later = new Date(Date.now() + 60_000);
+				fs.utimesSync(path.join(dir, name), later, later);
+				expect(tscLaunch(dir, Typecheck, { scoped: true })).toEqual(Cold);
+			});
+		},
+	);
+
+	it("is cold outside a git checkout, whose tsconfig*.json files will not list", () => {
 		within(({ dir }) => {
-			const later = new Date(Date.now() + 60_000);
-			fs.utimesSync(path.join(dir, "tsconfig.strict.json"), later, later);
+			fs.rmSync(path.join(dir, ".git"), { recursive: true });
 			expect(tscLaunch(dir, Typecheck, { scoped: true })).toEqual(Cold);
 		});
 	});

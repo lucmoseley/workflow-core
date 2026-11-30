@@ -2036,6 +2036,32 @@ describe("queue-run.js", () => {
 				]);
 			});
 
+			it("hands a request that joined a run its cap killed no result, only the cold run's (#6090)", async () => {
+				const f = fixture();
+				const tree = fs.mkdtempSync(path.join(f.dir, "tree-"));
+				const results: string[] = [];
+				const queueFs = {
+					...fs,
+					renameSync: (from: string, to: string) => {
+						if (to.endsWith(".result.json"))
+							results.push(fs.readFileSync(from, "utf8"));
+						return fs.renameSync(from, to);
+					},
+				};
+				const { done } = measured(f, tree, { tscLaunch: WARM_TSC, queueFs });
+				await tick();
+				f.spawned[0]?.child.emit("spawn");
+				f.spawned[0]?.child.stdio[3]?.emit("data", "1677721600\noom_kill 1\n");
+				f.spawned[0]?.child.emit("exit", 137, null);
+				for (let k = 0; k < 4; k += 1) await tick();
+				expect(results).toEqual([]);
+				f.spawned[1]?.child.emit("spawn");
+				f.spawned[1]?.child.stdio[3]?.emit("data", "1048576\n");
+				f.spawned[1]?.child.emit("exit", 0, null);
+				expect(await done).toBe(0);
+				expect(results.map((r) => JSON.parse(r).code)).toEqual([0]);
+			});
+
 			it("reads a cap kill from the scope's oom_kill count, not from exit 137", async () => {
 				const f = fixture();
 				const tree = fs.mkdtempSync(path.join(f.dir, "tree-"));

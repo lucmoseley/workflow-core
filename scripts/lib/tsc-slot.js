@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { orFallback } = require("./caught.js");
 const { chargeMb, warmTscMb } = require("./launch-charge.js");
 const { escapeRe, requiredGroup } = require("./regex-group.js");
 const { unwrapArgv } = require("./shell-parse.js");
@@ -166,24 +167,28 @@ function findBin(dir, name) {
 }
 
 /** @param {string} dir @param {{ bin?: string }} [launch] */
-function launchPeakMb(dir, { bin: name = "tsc" } = {}) {
-	const bin = findBin(dir, name);
-	return tscPeakMb(bin === null ? null : readTscMajor(bin));
-}
+const launchPeakMb = (dir, { bin = "tsc" } = {}) =>
+	tscLaunch(dir, [bin], { scoped: false }).chargeMb;
 
 const PROJECT_FLAG = /^(?:-p|--project)$/;
 const PROJECT_JOINED = /^--project=(.*)$/;
 const BUILD_FLAG = /^(?:-b|--build)$/;
+const NOT_INCREMENTAL = /^--incremental(?:=false)?$/;
 const LEADING_VERSION = /^\{"version":"([^"]*)"/;
 // guess, #6090
 const LEADING_BYTES = 64;
-const TSCONFIG = /^tsconfig.*\.json$/;
+const CHECKOUT_TSCONFIGS = ":(top,glob)**/tsconfig*.json";
 
 /** @param {string} dir @param {string[]} words @returns {string | null} */
 function projectOf(dir, words) {
 	let named = "tsconfig.json";
 	for (const [i, word] of words.entries()) {
 		if (BUILD_FLAG.test(word)) return null;
+		if (
+			NOT_INCREMENTAL.test(word) &&
+			(words[i + 1] === "false" || word.endsWith("=false"))
+		)
+			return null;
 		const joined = PROJECT_JOINED.exec(word);
 		if (joined) named = requiredGroup(joined, 1, PROJECT_JOINED);
 		else if (PROJECT_FLAG.test(word)) {
@@ -198,12 +203,7 @@ function projectOf(dir, words) {
 		: path.join(project, "tsconfig.json");
 }
 
-/**
- * #6090
- * @param {string} dir
- * @param {readonly string[]} words
- * @returns {string[] | null}
- */
+/** @param {string} dir @param {readonly string[]} words @returns {string[] | null} */
 function buildInfosOf(dir, words) {
 	/** @type {string[]} */
 	const infos = [];
@@ -218,31 +218,31 @@ function buildInfosOf(dir, words) {
 }
 
 /** @param {string} file @returns {string | null} */
-function leadingVersion(file) {
+function readLeadingVersion(file) {
 	const buf = Buffer.alloc(LEADING_BYTES);
-	let fd = null;
+	const fd = fs.openSync(file, "r");
 	try {
-		fd = fs.openSync(file, "r");
 		const read = fs.readSync(fd, buf, 0, LEADING_BYTES, 0);
 		const m = LEADING_VERSION.exec(buf.toString("utf8", 0, read));
 		return m === null ? null : requiredGroup(m, 1, LEADING_VERSION);
-	} catch {
-		return null;
 	} finally {
-		if (fd !== null) fs.closeSync(fd);
+		fs.closeSync(fd);
 	}
 }
 
 /** @param {string} dir @returns {number} */
-function newestConfigMs(dir) {
+function readNewestConfigMs(dir) {
+	const { execGit } = require("./git.js");
+	const listed = String(
+		execGit(["ls-files", "-z", "--", CHECKOUT_TSCONFIGS], { cwd: dir }),
+	);
 	let newest = 0;
-	for (const name of fs.readdirSync(dir).filter((f) => TSCONFIG.test(f)))
-		newest = Math.max(newest, fs.statSync(path.join(dir, name)).mtimeMs);
+	for (const name of listed.split("\0").filter(Boolean))
+		newest = Math.max(newest, fs.statSync(path.resolve(dir, name)).mtimeMs);
 	return newest;
 }
 
 /**
- * #6090
  * @param {string} dir
  * @param {readonly string[]} words
  * @param {string} version
@@ -250,15 +250,14 @@ function newestConfigMs(dir) {
 function isWarm(dir, words, version) {
 	const infos = buildInfosOf(dir, words);
 	if (infos === null) return false;
-	try {
+	return orFallback(() => {
+		const newestConfigMs = readNewestConfigMs(dir);
 		return infos.every(
 			(file) =>
-				leadingVersion(file) === version &&
-				fs.statSync(file).mtimeMs > newestConfigMs(path.dirname(file)),
+				readLeadingVersion(file) === version &&
+				fs.statSync(file).mtimeMs > newestConfigMs,
 		);
-	} catch {
-		return false;
-	}
+	}, false);
 }
 
 /**
@@ -266,7 +265,6 @@ function isWarm(dir, words, version) {
  */
 
 /**
- * #6090
  * @param {string} dir
  * @param {readonly string[]} words
  * @param {{ scoped: boolean }} where
@@ -280,11 +278,11 @@ function tscLaunch(dir, words, { scoped }) {
 		scoped && version !== null && isWarm(dir, words, version)
 			? warmTscMb(major)
 			: null;
-	return coldOr(major, capMb);
+	return buildTscLaunch(major, capMb);
 }
 
 /** @param {number | null} major @param {number | null} capMb @returns {TscLaunch} */
-const coldOr = (major, capMb) => ({
+const buildTscLaunch = (major, capMb) => ({
 	major,
 	warm: capMb !== null,
 	chargeMb: chargeMb({ kind: "tsc", major, warm: capMb !== null }),
@@ -292,8 +290,7 @@ const coldOr = (major, capMb) => ({
 });
 
 /** @param {TscLaunch} launch @returns {TscLaunch} */
-const coldLaunch = ({ major }) => coldOr(major, null);
-
+const coldLaunch = ({ major }) => buildTscLaunch(major, null);
 /** @param {string} dir */
 function checkoutPeakMb(dir) {
 	const bin = findBin(dir, "tsc");
@@ -371,7 +368,6 @@ module.exports = {
 	defaultTscQueueDir,
 	isCutTscRunner,
 	isTscRunner,
-	buildInfosOf,
 	coldLaunch,
 	launchPeakMb,
 	tscLaunch,

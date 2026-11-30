@@ -180,18 +180,26 @@ const buildRow = (peakMb: number, cold: boolean, major: number | null = 7) => ({
 });
 
 describe("outgrown", () => {
-	it("flags any run whose peak is above its own charge today, warm or cold", () => {
+	it("flags any run whose peak is above its own charge today, capped or not", () => {
+		const buildCappedRow = (peakMb: number) => ({
+			...buildRow(peakMb, false),
+			capMb: 1600,
+		});
 		const rows = [
 			buildRow(1850, true),
 			buildRow(1849, true),
-			buildRow(1601, false),
-			buildRow(1600, false),
+			buildCappedRow(1601),
+			buildCappedRow(1600),
 			buildRow(2000, true, 5),
 		];
 		expect(outgrown(rows)).toEqual([
 			{ ...rows[0], nowMb: 1849 },
 			{ ...rows[2], nowMb: 1600 },
 		]);
+	});
+
+	it("judges a warm-labelled run that ran uncapped against the cold charge", () => {
+		expect(outgrown([buildRow(1700, false)])).toEqual([]);
 	});
 
 	it("leaves out a run its cap killed, whose peak is the cap", () => {
