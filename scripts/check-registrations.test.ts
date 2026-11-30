@@ -206,11 +206,37 @@ describe("check-registrations", () => {
 			write(".husky/pre-commit", "\n");
 		});
 
+		const uncalled = "scripts/check-b.js is run by no husky hook";
+		const wayOut = "wire it, or give it a `calledElsewhere` entry";
+
 		it("counts a checker a row names as called, and names it again once the row goes", () => {
 			rowed(["b", "./scripts/check-b.js", "--json"]);
 			expect(run().status).toBe(0);
 			rowed();
-			expect(run().out).toContain("scripts/check-b.js is run by no husky hook");
+			const r = run();
+			expect(r.status).toBe(1);
+			expect(r.out).toContain(uncalled);
+			expect(r.out).toContain(wayOut);
+		});
+
+		it.each([
+			["outside scripts/", ["b", "tools/check-b.js"]],
+			[
+				"under a core row's name, which status-report drops",
+				["primitives", "scripts/check-b.js"],
+			],
+		])("leaves a checker uncalled by a row naming it %s", (_, row) => {
+			rowed(row);
+			const r = run();
+			expect(r.status).toBe(1);
+			expect(r.out).toContain(uncalled);
+		});
+
+		it("judges nothing when the config does not parse", () => {
+			write(".claude/workflow-core.json", "{not json");
+			const r = run();
+			expect(r.status).toBe(2);
+			expect(r.out).toContain("nothing was judged");
 		});
 
 		it("names a calledElsewhere entry a row makes redundant", () => {
@@ -225,7 +251,7 @@ describe("check-registrations", () => {
 			const r = run();
 			expect(r.status).toBe(1);
 			expect(r.out).toContain(
-				"`calledElsewhere` names check-b.js, which a `statusChecks` row",
+				"check-b.js is run by a `statusChecks` row in .claude/workflow-core.json, so its `calledElsewhere` entry is redundant — remove the entry",
 			);
 		});
 
