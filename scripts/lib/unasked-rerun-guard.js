@@ -1,7 +1,7 @@
 const { ruleOrFallback } = require("./guard-verdict.js");
 const { parseCommand, unmask, walkCommands } = require("./shell-parse.js");
 const { literal, typedWord } = require("./shell-words.js");
-const { suiteLaunchKind } = require("./suite-launch.js");
+const { launchOwnWords, suiteLaunchKind } = require("./suite-launch.js");
 const { caught } = require("./caught.js");
 
 /** @type {import("./suite-launch.js").LaunchPorts} */
@@ -34,10 +34,10 @@ function bareSegment(command, ports) {
 			if (found) return;
 			const bare = cmd.runs().find(({ words }) => {
 				const launch = suiteLaunchKind(words.map(typed), LAUNCH_PORTS);
-				if (launch?.kind !== "npm-vitest") return false;
-				return !words
-					.slice(launch.taken)
-					.some((w) => w !== "--" && literal(w, spans).text !== "--queue");
+				if (launch?.kind !== "npm-vitest" || launch.elsewhere) return false;
+				return !launchOwnWords(launch, words).some(
+					(w) => literal(w, spans).text !== "--queue",
+				);
 			});
 			if (bare) found = { segment: cmd.segment, cwd: bare.dirs()[0] };
 		},

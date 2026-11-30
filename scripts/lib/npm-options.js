@@ -432,6 +432,7 @@ const treeCommandOf = (word) =>
 
 module.exports = {
 	boolExact,
+	isElsewhere,
 	isNpmRun,
 	npmCanon,
 	parseNpmArgv,

@@ -1,16 +1,44 @@
-const { scriptOfNpmArgv } = require("./npm-options.js");
+const {
+	isElsewhere,
+	parseNpmArgv,
+	scriptOfNpmArgv,
+} = require("./npm-options.js");
 const { JS_TEST_FILE, PY_COLLECTED_TEST } = require("./test-kind.js");
 
 /**
  * @typedef {"npm-vitest" | "npm-watch" | "npm-py" | "wrapper" | "other"} LaunchKind
- * @typedef {{ kind: LaunchKind, script: string, taken: number,
- *   queued: boolean }} Launch
+ * @typedef {{ kind: LaunchKind, script: string, argv: number[],
+ *   elsewhere: boolean, queued: boolean }} Launch
  * @typedef {object} LaunchPorts
  * @property {() => string[]} runners
  * @property {(script: string) => boolean} isWrapperScript
  */
 
 const afterSlash = (/** @type {string} */ w) => w.slice(w.lastIndexOf("/") + 1);
+
+/** @param {number} from @param {number} to */
+const span = (from, to) =>
+	Array.from({ length: Math.max(0, to - from) }, (_, i) => from + i);
+
+/**
+ * @template T
+ * @param {Pick<Launch, "argv">} launch
+ * @param {T[]} words
+ * @returns {T[]}
+ */
+const launchOwnWords = (launch, words) =>
+	launch.argv.flatMap((i) =>
+		i < words.length ? [/** @type {T} */ (words[i])] : [],
+	);
+
+/** @param {boolean} queued @returns {Launch} */
+const otherLaunch = (queued) => ({
+	kind: "other",
+	script: "",
+	argv: [],
+	elsewhere: false,
+	queued,
+});
 
 /**
  * @param {string[]} words
@@ -144,8 +172,7 @@ const SCRIPT_KINDS = {
  */
 function suiteLaunchKind(words, ports) {
 	if (words.length === 0) return null;
-	if (isOtherRunner(words, ports.runners))
-		return { kind: "other", script: "", taken: 0, queued: false };
+	if (isOtherRunner(words, ports.runners)) return otherLaunch(false);
 	const a0 = afterSlash(words[0] ?? "");
 	if (a0 === "node") return nodeLaunch(words, ports);
 	return a0 === "npm" ? npmLaunch(words) : null;
@@ -159,25 +186,51 @@ function suiteLaunchKind(words, ports) {
 function nodeLaunch(words, ports) {
 	const w1 = words[1] ?? "";
 	if (w1 === "queue-run.js" || w1.endsWith("/queue-run.js"))
-		return isQueuedLaunch(words.slice(2), ports)
-			? { kind: "other", script: "", taken: 0, queued: true }
-			: null;
-	if (w1.endsWith("/run-pytest.js"))
-		return { kind: "npm-py", script: "", taken: 2, queued: false };
-	return w1.endsWith("/run-vitest.js")
-		? { kind: "wrapper", script: "", taken: 2, queued: false }
-		: null;
+		return isQueuedLaunch(words.slice(2), ports) ? otherLaunch(true) : null;
+	/** @param {LaunchKind} kind @returns {Launch} */
+	const node = (kind) => ({
+		kind,
+		script: "",
+		argv: span(2, words.length),
+		elsewhere: false,
+		queued: false,
+	});
+	if (w1.endsWith("/run-pytest.js")) return node("npm-py");
+	return w1.endsWith("/run-vitest.js") ? node("wrapper") : null;
 }
 
+// https://docs.npmjs.com/cli/v11/commands/npm-run-script — a script gets only
+// the operands after its name and every word after `--`
 /**
  * @param {string[]} words
- * @returns {{ script: string, taken: number } | null}
+ * @returns {{ script: string, argv: number[], elsewhere: boolean,
+ *   options: string[] } | null}
  */
 function npmScriptOf(words) {
 	if (afterSlash(words[0] ?? "") !== "npm") return null;
-	if (words[1] === "test:py") return { script: "test:py", taken: 2 };
-	const run = scriptOfNpmArgv(words.map((value, i) => ({ value, i })).slice(1));
-	return run ? { script: run.script, taken: run.from.i + 1 } : null;
+	if (words[1] === "test:py")
+		return {
+			script: "test:py",
+			argv: span(2, words.length),
+			elsewhere: false,
+			options: [],
+		};
+	const given = words.map((value, i) => ({ value, i })).slice(1);
+	const run = scriptOfNpmArgv(given);
+	if (!run) return null;
+	const { options, operands } = parseNpmArgv(given);
+	const at = operands.findIndex(({ from }) => from === run.from);
+	const argv = operands
+		.slice(at + 1)
+		.filter(({ value, from }) => value === from.value)
+		.map(({ from }) => from.i);
+	const away = options.filter(isElsewhere);
+	return {
+		script: run.script,
+		argv,
+		elsewhere: away.length > 0,
+		options: away,
+	};
 }
 
 /** @param {string[]} words @returns {Launch | null} */
@@ -187,7 +240,9 @@ function npmLaunch(words) {
 		run && Object.hasOwn(SCRIPT_KINDS, run.script)
 			? SCRIPT_KINDS[run.script]
 			: undefined;
-	return run && kind ? { kind, ...run, queued: false } : null;
+	if (!run || !kind) return null;
+	const { script, argv, elsewhere } = run;
+	return { kind, script, argv, elsewhere, queued: false };
 }
 
 // lucmoseley/mantahostels#313 measured ~7% gain from `-n 2` on the 2-vCPU CI runner
@@ -257,10 +312,11 @@ function isQueueable(words, ports) {
  */
 const isSnapshotLaunch = (launch, words) => {
 	const { QUEUE_FLAG, isSnapshotArgv } = require("./launch-route.js");
+	const own = launchOwnWords(launch, words);
 	return (
 		(launch.kind === "wrapper" || launch.kind === "npm-vitest") &&
-		!words.includes(QUEUE_FLAG) &&
-		isSnapshotArgv(words)
+		!own.includes(QUEUE_FLAG) &&
+		isSnapshotArgv(own)
 	);
 };
 
@@ -328,6 +384,7 @@ function buildCallsWrapperScript(tree, log) {
 module.exports = {
 	afterSlash,
 	isOtherRunner,
+	launchOwnWords,
 	npmScriptOf,
 	suiteLaunchKind,
 	isQueueable,

@@ -2389,7 +2389,7 @@ describe("a plain --full over a tree whose read graph renders is told the lander
 	it("asks the port about the launch's own argv, quoted words read as typed", () => {
 		limbed(`npm "run" "test" -- --full`, "1");
 		limbed("node scripts/run-vitest.js --full", "1");
-		expect(asked).toEqual([["--", "--full"], ["--full"]]);
+		expect(asked).toEqual([["--full"], ["--full"]]);
 	});
 
 	it("stays plain under every wrapper flag the launch carries (#188)", () => {
@@ -2492,6 +2492,8 @@ describe("an adopter's whole-suite launch is handed rule:targeted-runs (#2237)",
 		["npm run test --", "a lone `--` narrows nothing"],
 		["npm run --silent test", "an npm option before the script (#6059)"],
 		["npm --silent test", "an npm option before `test` (#6059)"],
+		["npm run test --silent", "an npm option after the script (#6065)"],
+		["npm run test --queue", "`--queue` after the script, npm's own (#6065)"],
 	])("%s is told — %s", (command) => {
 		expect(told(command, adopter())).toBe(true);
 	});
@@ -2500,6 +2502,7 @@ describe("an adopter's whole-suite launch is handed rule:targeted-runs (#2237)",
 		["npm run test -- scripts/a.test.ts", "a named file"],
 		["npm run test -- -t parses", "a name filter"],
 		["npm run test:changed", "another script"],
+		["npm --prefix ../other run test", "a run in another package (#6065)"],
 	])("%s is not — %s", (command) => {
 		expect(told(command, adopter())).toBe(false);
 	});
