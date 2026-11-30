@@ -258,6 +258,28 @@ describe("each input channel", () => {
 		},
 	);
 
+	it.each([
+		["timeout 30 git commit -am fix", SWEEPING],
+		["env A=1 git commit -n -m x -- a.md", NO_VERIFY],
+		["nohup git commit -n -m x -- a.md", NO_VERIFY],
+	])(
+		"refuses a commit behind a command wrapper with its bare form's reason: %s (#6083)",
+		(command, deny) => {
+			const out = emission(command);
+			expect(out.permissionDecision).toBe("deny");
+			expect(out.permissionDecisionReason).toContain(deny);
+		},
+	);
+
+	it("judges a commit behind env -C in the directory it names (#6083)", () => {
+		const command = (to: string) => `env -C ${to} git commit -n -m x -- a.md`;
+		const at = { cwd: elsewhere };
+		expect(emission(command(shared), "test", at).permissionDecision).toBe(
+			"deny",
+		);
+		expect(emission(command(elsewhere))).toBeNull();
+	});
+
 	it("stays silent on a command that only names git in an argument (#6075)", () => {
 		expect(emission('grep -n "git commit -am" a.md')).toBeNull();
 	});
