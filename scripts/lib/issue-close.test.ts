@@ -20,6 +20,7 @@ import {
 	splitCheckout,
 	writeHostConfig,
 } from "./guard-core-testkit";
+import { isAdmitted, readManifest } from "./guard-cores.js";
 import { hexShaCommit } from "./hex-sha-fixture";
 import { fakeKitContext } from "./kit-context-fake";
 import { readRuleText } from "./rule-text";
@@ -375,6 +376,15 @@ describe("a close behind a wrapper or in a shell's -c string", () => {
 		},
 	);
 
+	it("judges a close in a double-quoted -c string as the bare close", () => {
+		expect(run('sh -c "gh issue close 12"', unticked)).toEqual(
+			run("gh issue close 12", unticked),
+		);
+		expect(
+			run('bash -c "gh issue close 12 --comment \\"Done, shipped.\\""'),
+		).toEqual(run('gh issue close 12 --comment "Done, shipped."'));
+	});
+
 	it("judges the bare cases it compares against", () => {
 		for (const [close, setup] of closes.slice(0, 3))
 			expect(verdict(close, setup)).toBe("deny");
@@ -391,16 +401,18 @@ describe("a close behind a wrapper or in a shell's -c string", () => {
 		expect(own.some((c) => c.includes("other/repo"))).toBe(true);
 	});
 
+	it("reads the close's own known --repo over a hidden -R before the subcommand", () => {
+		expect(verdict("gh issue close 12 --repo other/repo")).toBe("deny");
+		const own = [...calls];
+		calls = [];
+		expect(verdict('gh -R "$R" issue close 12 --repo other/repo')).toBe("deny");
+		expect(calls).toEqual(own);
+	});
+
 	it("is dispatched on a close that does not open the command", () => {
-		const manifest = JSON.parse(
-			fs.readFileSync(path.join(__dirname, "guard-cores.json"), "utf8"),
+		const row = readManifest().PreToolUse?.find(
+			(r) => r.name === "guard-issue-close",
 		);
-		const [row] = Object.values(manifest)
-			.flat()
-			.filter((r) => (r as { name?: string }).name === "guard-issue-close");
-		const { isAdmitted } = require("./guard-cores.js") as {
-			isAdmitted: (row: unknown, payload: unknown) => boolean;
-		};
 		for (const command of [
 			"gh issue close 12",
 			"env gh issue close 12",
@@ -410,7 +422,8 @@ describe("a close behind a wrapper or in a shell's -c string", () => {
 			"/usr/bin/gh issue close 12",
 		])
 			expect(
-				isAdmitted(row, { tool_name: "Bash", tool_input: { command } }),
+				row !== undefined &&
+					isAdmitted(row, { tool_name: "Bash", tool_input: { command } }),
 			).toBe(true);
 	});
 });

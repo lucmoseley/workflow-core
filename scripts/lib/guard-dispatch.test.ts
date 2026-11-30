@@ -1018,7 +1018,7 @@ describe("the manifest", () => {
 			"guard-check-sh": ["Bash(*shellcheck *)", "Bash(*npm *)"],
 			"guard-issue-body": ["Bash(gh *)"],
 			"guard-issue-link": ["Bash(gh *)"],
-			"guard-issue-close": ["Bash(gh *)"],
+			"guard-issue-close": ["Bash(*gh *)"],
 			"guard-issue-create-label": ["Bash(*gh *)"],
 			"guard-issue-phase-scope": ["Bash(*gh *)"],
 			"guard-headroom-read": ["Bash(*free *)", "Bash(*/proc/meminfo*)"],

@@ -192,7 +192,7 @@ const readReason = (close, text, known) => {
  */
 const readRepo = (close, text, known) => {
 	close.repo = text;
-	if (!known) close.repoHidden = true;
+	close.repoHidden = !known;
 };
 
 /**
