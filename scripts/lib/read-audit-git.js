@@ -1,4 +1,5 @@
 const path = require("node:path");
+const { withoutGitRedirects } = require("./git-local-env.js");
 const { GIT_VALUED } = require("./git-options.js");
 const { isUnder } = require("./is-under.js");
 const { GIT_EVENTS, SHOWN_MAX, toPosix } = require("./read-audit-paths.js");
@@ -25,16 +26,6 @@ const GIT_READS = new RegExp(`^(${GIT_READ_NAMES})$`);
 const GIT_ANSWER_VARS = new RegExp(
 	`^(${GIT_READ_NAMES}|TZ|LANG|LANGUAGE|LC_.*)$`,
 );
-
-const GIT_DIR_VARS = [
-	"GIT_DIR",
-	"GIT_WORK_TREE",
-	"GIT_INDEX_FILE",
-	"GIT_COMMON_DIR",
-	"GIT_OBJECT_DIRECTORY",
-	"GIT_ALTERNATE_OBJECT_DIRECTORIES",
-	"GIT_PREFIX",
-];
 
 /**
  * @typedef {{at: number, steered: string, dir: string, pid: number,
@@ -252,8 +243,7 @@ function gitCallsOf(records, standing, root) {
 function buildGitRunner(root, spawnGit) {
 	/** @type {Map<string, string|null>} */
 	const memo = new Map();
-	const env = { ...process.env };
-	for (const v of GIT_DIR_VARS) delete env[v];
+	const env = withoutGitRedirects(process.env);
 	return (key) => {
 		if (memo.has(key)) return memo.get(key) ?? null;
 		let id = null;
@@ -271,7 +261,6 @@ function buildGitRunner(root, spawnGit) {
 
 module.exports = {
 	buildGitRunner,
-	GIT_DIR_VARS,
 	GIT_READS,
 	keyOf,
 	parseGitRecords,

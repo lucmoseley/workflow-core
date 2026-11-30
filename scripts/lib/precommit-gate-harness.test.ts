@@ -1,9 +1,10 @@
 // @vitest-environment node
 
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	armingPattern,
 	buildTempRepo,
@@ -277,6 +278,32 @@ describe("buildTempRepo", () => {
 
 		expect(temps).toContain(root);
 		expect(fs.existsSync(root)).toBe(true);
+	});
+
+	const leakSentinel = () => {
+		const { root } = buildTempRepo("harness-", temps);
+		const sentinel = path.join(root, "sentinel.gitconfig");
+		fs.writeFileSync(sentinel, "");
+		vi.stubEnv("GIT_CONFIG", sentinel);
+		return { root, sentinel };
+	};
+
+	it("lets a bare git config under a leaked GIT_CONFIG write that file: the control", () => {
+		const { root, sentinel } = leakSentinel();
+		execFileSync("git", ["config", "user.email", "t@t"], { cwd: root });
+		expect(fs.readFileSync(sentinel, "utf8")).toContain("t@t");
+	});
+
+	it("keeps its identity out of the file a leaked GIT_CONFIG names (#6011)", () => {
+		const { sentinel } = leakSentinel();
+		const { git } = buildTempRepo("harness-", temps);
+		expect(String(git("config", "--local", "user.email")).trim()).toBe("t@t");
+		expect(fs.readFileSync(sentinel, "utf8")).toBe("");
+	});
+
+	it("keeps the suite's own git config pairs", () => {
+		const { git } = buildTempRepo("harness-", temps);
+		expect(String(git("config", "--get", "gc.auto")).trim()).toBe("0");
 	});
 
 	it("hands back a fresh directory each time", () => {
