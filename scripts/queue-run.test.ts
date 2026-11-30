@@ -18,6 +18,7 @@ import { runInProcessAsync } from "./lib/run-in-process.js";
 import { WHOLE_SUITE_WORKERS, weighCarried } from "./lib/suite-bounded";
 import { rungMb } from "./lib/suite-ladder";
 import { SUITE_NOT_RUN_EXIT } from "./lib/suite-output.js";
+import { readTscPeaks } from "./lib/tsc-peak.js";
 
 const TSC_PEAK_MB = launchChargeMb({ kind: "tsc" });
 const TSC7_PEAK_MB = launchChargeMb({ kind: "tsc", major: 7 });
@@ -67,6 +68,7 @@ const fixture = () => {
 		queueLog: log,
 		sessionId: "s1",
 		tscPeakMb: TSC_PEAK_MB,
+		tscScope: false,
 		gate: () => false,
 		turn: () => true,
 		sleepFn: () => new Promise(noop),
@@ -102,6 +104,7 @@ class FakeChild extends EventEmitter {
 	killed: string[] = [];
 	stdout = fakeStream();
 	stderr = fakeStream();
+	stdio = [null, this.stdout, this.stderr, fakeStream()];
 	kill(signal: string) {
 		this.killed.push(signal);
 		return true;
@@ -1775,6 +1778,105 @@ describe("queue-run.js", () => {
 				);
 				expect(r.status).toBe(7);
 				expect(fs.readdirSync(path.join(f.dir, "wfc-tsc-queue"))).toEqual([]);
+			});
+		});
+
+		describe("recording each run's cgroup peak (#6022)", () => {
+			const measured = (f: ReturnType<typeof fixture>, tree: string) => {
+				machine(f.dir, ["bash -l"], 9000);
+				const tscPeakLog = path.join(f.dir, "tsc-peaks.jsonl");
+				const done = main(
+					typecheck,
+					own(f, {
+						tscScope: true,
+						tscPeakLog,
+						worktree: { toplevel: tree, cwd: tree },
+					}),
+				);
+				const rows = () => readTscPeaks(tscPeakLog)?.rows ?? [];
+				return { done, rows };
+			};
+
+			it("runs the command in a user scope and logs the peak it hands back, cold with no build info", async () => {
+				const f = fixture();
+				const tree = fs.mkdtempSync(path.join(f.dir, "tree-"));
+				const { done, rows } = measured(f, tree);
+				await tick();
+				const [run] = f.spawned;
+				expect(run?.args.slice(0, 7)).toEqual([
+					"--user",
+					"--scope",
+					"--quiet",
+					"--collect",
+					"-p",
+					"MemoryAccounting=yes",
+					"--",
+				]);
+				expect(run?.args.slice(-3)).toEqual(["sh", "-c", "tsc --noEmit"]);
+				run?.child.emit("spawn");
+				run?.child.stdio[3]?.emit("data", "1938911232\n");
+				run?.child.emit("exit", 2, null);
+				expect(await done).toBe(2);
+				expect(rows()).toEqual([
+					expect.objectContaining({
+						session: "s1",
+						peakMb: 1849,
+						cold: true,
+						chargeMb: TSC_PEAK_MB,
+						code: 2,
+						command: "sh -c tsc --noEmit",
+					}),
+				]);
+			});
+
+			it("calls a run warm where a build info file sits in its directory", async () => {
+				const f = fixture();
+				const tree = fs.mkdtempSync(path.join(f.dir, "tree-"));
+				fs.writeFileSync(path.join(tree, "tsconfig.tsbuildinfo"), "{}");
+				const { done, rows } = measured(f, tree);
+				await tick();
+				f.spawned[0]?.child.emit("spawn");
+				f.spawned[0]?.child.stdio[3]?.emit("data", "1048576\n");
+				f.spawned[0]?.child.emit("exit", 0, null);
+				await done;
+				expect(rows()).toEqual([
+					expect.objectContaining({ peakMb: 1, cold: false }),
+				]);
+			});
+
+			it("records nothing, and says so, where the scope hands back no peak", async () => {
+				const f = fixture();
+				const { done, rows } = measured(f, f.dir);
+				await tick();
+				f.spawned[0]?.child.emit("spawn");
+				f.spawned[0]?.child.emit("exit", 0, null);
+				expect(await done).toBe(0);
+				expect(rows()).toEqual([]);
+				expect(f.err.join("")).toMatch(/peak would not read/);
+			});
+
+			it("says nothing of a peak where the scope never started", async () => {
+				const f = fixture();
+				const { done, rows } = measured(f, f.dir);
+				await tick();
+				f.spawned[0]?.child.emit("error", new Error("ENOENT"));
+				expect(await done).toBe(127);
+				expect(rows()).toEqual([]);
+				expect(f.err.join("")).toMatch(/would not start/);
+				expect(f.err.join("")).not.toMatch(/peak would not read/);
+			});
+
+			it("runs the command bare where no user manager answers", async () => {
+				const f = fixture();
+				machine(f.dir, ["bash -l"], 9000);
+				const done = main(typecheck, own(f));
+				await tick();
+				expect(f.spawned[0]).toMatchObject({
+					command: "sh",
+					args: ["-c", "tsc --noEmit"],
+				});
+				f.spawned[0]?.child.emit("exit", 0, null);
+				expect(await done).toBe(0);
 			});
 		});
 

@@ -74,6 +74,7 @@ const CHECKS = [
 	["compaction-backstop", "check-compaction-backstop.js"],
 	["session-draw", "check-session-draw.js"],
 	["peak-tripwire", "check-peak-tripwire.js"],
+	["tsc-charge", "check-tsc-charge.js"],
 ];
 
 const WRITERS = new Set(["band-drift", "history-trim", "orphaned-edits"]);
