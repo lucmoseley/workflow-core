@@ -21,7 +21,7 @@ const { heldInShape } = require("./read-site-shapes.js");
  * @typedef {{ anchor: number | null, free: string[], fstring: boolean, lits: string[] }} Reading
  * @typedef {{ out: Reading, head: number | null, climb: number, headSeen: boolean,
  *  expr: Token[], scope: number }} ExprState
- * @typedef {"children" | "all" | { glob: string } | { rglob: string }} Listing
+ * @typedef {"children" | "all" | "pathGlob" | { glob: string } | { rglob: string }} Listing
  * @typedef {{ expr: Token[], listing: Listing | null }} CallSite
  * @typedef {{ tracked: Set<string>, reads: Set<string>, bases: string[] }} JudgeContext
  */
@@ -91,8 +91,8 @@ const LIST_FUNCTION_ROWS = [
 	["os.listdir", "children"],
 	["os.scandir", "children"],
 	["os.walk", "all"],
-	["glob.glob", { glob: "" }],
-	["glob.iglob", { glob: "" }],
+	["glob.glob", "pathGlob"],
+	["glob.iglob", "pathGlob"],
 ];
 
 const LIST_FUNCTIONS = new Map(LIST_FUNCTION_ROWS);
@@ -591,7 +591,7 @@ function receiverOf(toks, dot) {
  * @returns {Listing}
  */
 function patternListing(toks, k, t) {
-	const [arg = []] = topLevelItems(toks, k + 1);
+	const arg = firstArgOf(toks, k);
 	const [only] = arg;
 	if (arg.length !== 1 || only?.type !== "str" || only.f) return "all";
 	return t.text === "rglob" ? { rglob: only.text } : { glob: only.text };
@@ -670,11 +670,15 @@ function globRegex(pattern) {
 function listingMatcher(listing, pattern) {
 	if (listing === "all") return () => true;
 	if (listing === "children") return (rest) => !rest.includes("/");
+	if (listing === "pathGlob") {
+		const re = globRegex(pattern);
+		return (rest) => re.test(rest);
+	}
 	if ("rglob" in listing) {
 		const re = globRegex(listing.rglob);
 		return (rest) => re.test(path.posix.basename(rest));
 	}
-	const re = globRegex(listing.glob || pattern);
+	const re = globRegex(listing.glob);
 	return (rest) => re.test(rest);
 }
 
@@ -689,8 +693,7 @@ function listingShape(r, listing, { tracked, reads, bases }) {
 	const cut = segs.findIndex((s) => GLOB_CHAR.test(s));
 	const dirSegs = cut === -1 ? segs : segs.slice(0, cut);
 	const pattern = cut === -1 ? "" : segs.slice(cut).join("/");
-	const isGlob = typeof listing === "object" && "glob" in listing;
-	if (isGlob && !listing.glob && !pattern) return null;
+	if (listing === "pathGlob" && !pattern) return null;
 	const base = bases[Math.min(r.anchor ?? 0, bases.length - 1)];
 	if (base === undefined) throw new Error("a test path with no base directory");
 	const dir = path.posix.normalize(
