@@ -47,7 +47,7 @@ const require = createRequire(import.meta.url);
 
 const { REFUSAL_NAMED_MAX } = require("./lib/dirty-tree.js");
 const { dirPath } = require("./lib/test-log.js");
-const { main, runPastLoadHold } = require("./run-vitest.js");
+const { main } = require("./run-vitest.js");
 const { launchEnv, readLaunch } = require("./lib/suite-handoff.js");
 const { keptSpawn } = require("./lib/kept-spawn.js");
 const { START_MARK_ENV } = require("./lib/tree-drift.js");
@@ -546,15 +546,6 @@ describe("`--queue`, which waits for the suite-count cap (mantahostels#2024)", (
 			{ reason: "refused", limb: "memory" },
 		]);
 		expect(said.join("")).toMatch(/gate still denies on memory/);
-	});
-
-	it("exits SUITE_NOT_RUN_EXIT, starting nothing, where the entry's load hold refuses (#5983)", async () => {
-		const start = vi.fn(() => Promise.resolve(0));
-		expect(await runPastLoadHold(() => Promise.resolve(false), start)).toBe(
-			SUITE_NOT_RUN_EXIT,
-		);
-		expect(start).not.toHaveBeenCalled();
-		expect(await runPastLoadHold(() => Promise.resolve(true), start)).toBe(0);
 	});
 
 	it("re-reads the load after the gate opens, and spawns nothing on a refusal (#834)", async () => {

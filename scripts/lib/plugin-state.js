@@ -6,8 +6,6 @@ const { gitOrNull } = require("./git.js");
 
 /**
  * @typedef {{source?: string, ref?: string, url?: string, path?: string}} MarketplaceSource
- * @typedef {{enabledPlugins?: Record<string, boolean>,
- *   extraKnownMarketplaces?: Record<string, {source?: MarketplaceSource}>}} AdopterSettings
  * @typedef {Record<string, {source?: MarketplaceSource, installLocation?: string}>} KnownMarketplaces
  * @typedef {{plugins?: Record<string, {projectPath?: string, installPath?: string,
  *   version?: string, gitCommitSha?: string}[]>}} InstalledPlugins
@@ -65,24 +63,45 @@ function sameRelease(a, b) {
 }
 
 /**
- * @param {AdopterSettings|null|undefined} settings
+ * @param {unknown} value
+ * @returns {Record<string, unknown>}
+ */
+const objectOrEmpty = (value) =>
+	value && typeof value === "object" && !Array.isArray(value)
+		? /** @type {Record<string, unknown>} */ (value)
+		: {};
+
+/**
+ * @param {unknown} settings
+ * @param {string} pluginId
+ * @returns {boolean}
+ */
+const isPluginEnabled = (settings, pluginId) =>
+	objectOrEmpty(objectOrEmpty(settings).enabledPlugins)[pluginId] === true;
+
+/**
+ * @param {unknown} settings
  * @param {string|null} pluginName
  * @returns {{marketplace: string|null, ref: string|null, source: MarketplaceSource|null}}
  */
 function findPin(settings, pluginName) {
-	const enabled = settings?.enabledPlugins ?? {};
-	const raw = settings?.extraKnownMarketplaces;
-	const known =
-		raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
-	for (const key of Object.keys(enabled)) {
+	const { enabledPlugins, extraKnownMarketplaces } = objectOrEmpty(settings);
+	const known = objectOrEmpty(extraKnownMarketplaces);
+	for (const key of Object.keys(objectOrEmpty(enabledPlugins))) {
 		const [name, marketplace] = key.split("@");
 		if (
 			name === pluginName &&
 			marketplace &&
 			Object.hasOwn(known, marketplace)
 		) {
-			const source = known[marketplace]?.source ?? {};
-			return { marketplace, ref: source.ref ?? null, source };
+			const source = /** @type {MarketplaceSource} */ (
+				objectOrEmpty(objectOrEmpty(known[marketplace]).source)
+			);
+			return {
+				marketplace,
+				ref: typeof source.ref === "string" ? source.ref : null,
+				source,
+			};
 		}
 	}
 	return { marketplace: null, ref: null, source: null };
@@ -201,9 +220,7 @@ function readRunningPlugin(installPath) {
  * }}
  */
 function readPin(root, pluginName) {
-	const settings = /** @type {AdopterSettings|null} */ (
-		readJsonSafe(path.join(root, ".claude", "settings.json"))
-	);
+	const settings = readJsonSafe(path.join(root, ".claude", "settings.json"));
 	const {
 		marketplace,
 		ref: pinRef,
@@ -344,6 +361,7 @@ module.exports = {
 	isCoreHost,
 	shipsPlugin,
 	findPin,
+	isPluginEnabled,
 	readPin,
 	resolveMarketplace,
 	findInstallRecord,

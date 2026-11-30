@@ -112,11 +112,7 @@ function buildCodeCarrier(core, sha, carry) {
  * @param {unknown} settings
  * @returns {string|null}
  */
-const pinRef = (settings) =>
-	findPin(
-		/** @type {import("./lib/plugin-state").AdopterSettings|null} */ (settings),
-		PLUGIN,
-	)?.ref ?? null;
+const pinRef = (settings) => findPin(settings, PLUGIN)?.ref ?? null;
 
 /**
  * @param {string|null} text

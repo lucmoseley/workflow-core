@@ -10,7 +10,12 @@ const { readLiveSessionIds } = require("./lib/arbiter-core");
 const { parseOrExit, exitWith, flagValue, CliExit } = require("./lib/cli-args");
 const { streamRecords } = require("./lib/encoding-use");
 const { readSessionHead, repoRootOf } = require("./lib/session-head.js");
-const { findPin, isCoreHost, readJsonSafe } = require("./lib/plugin-state");
+const {
+	findPin,
+	isCoreHost,
+	isPluginEnabled,
+	readJsonSafe,
+} = require("./lib/plugin-state");
 const { isPrefixedPrompt } = require("./lib/loop-prompts");
 const { readSeatTranscripts } = require("./lib/project-dirs");
 const { seatsFrom } = require("./lib/seat-args");
@@ -119,13 +124,10 @@ function readSettingsAt(root, at) {
  */
 function readPluginRelease(root, at) {
 	if (isCoreHost(root)) return { release: "self" };
-	const settings =
-		/** @type {import("./lib/plugin-state").AdopterSettings|null} */ (
-			readSettingsAt(root, at)
-		);
+	const settings = readSettingsAt(root, at);
 	const pin = findPin(settings, "workflow-core");
 	if (!pin.marketplace) return null;
-	if (settings?.enabledPlugins?.[`workflow-core@${pin.marketplace}`] !== true)
+	if (!isPluginEnabled(settings, `workflow-core@${pin.marketplace}`))
 		return null;
 	return { release: pin.ref };
 }

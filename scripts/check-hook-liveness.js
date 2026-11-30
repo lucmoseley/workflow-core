@@ -879,7 +879,7 @@ function auditConfigDir(ctx, audit, cfg, scope) {
 		const name = key.slice(0, at);
 		const marketplace = key.slice(at + 1);
 		const marketplaceDir = resolveMarketplaceDir(pluginsDir, marketplace);
-		for (const entry of /** @type {any[]} */ (entries))
+		for (const entry of /** @type {InstallEntry[]} */ (entries))
 			auditInstall(audit, { key, name, marketplaceDir }, entry, {
 				root,
 				enabledPlugins,
@@ -888,9 +888,14 @@ function auditConfigDir(ctx, audit, cfg, scope) {
 }
 
 /**
+ * @typedef {{ scope?: string, projectPath?: string, gitCommitSha?: string,
+ *   installPath: string }} InstallEntry
+ */
+
+/**
  * @param {ManifestAudit} audit
  * @param {{ key: string, name: string, marketplaceDir: string }} plugin
- * @param {any} entry
+ * @param {InstallEntry} entry
  * @param {{ root: string, enabledPlugins: Record<string, unknown> }} scope
  */
 function auditInstall(audit, plugin, entry, scope) {
@@ -1364,9 +1369,14 @@ function reapAssertion(ctx) {
  */
 
 /**
+ * @typedef {{ startedAt?: unknown, finishedAt?: unknown, deaths?: unknown,
+ *   lastFinishedAt?: unknown } | null} RunRow
+ */
+
+/**
  * @param {string} at
  * @param {string} keyedBy
- * @returns {{ doc: Record<string, any> | null, unreadable: UnreadableRecord | null }}
+ * @returns {{ doc: Record<string, RunRow> | null, unreadable: UnreadableRecord | null }}
  */
 function readRunRecord(at, keyedBy) {
 	let doc;
@@ -1396,7 +1406,7 @@ function readRunRecord(at, keyedBy) {
 /**
  * @param {string} at
  * @param {string} mode
- * @param {any} row
+ * @param {RunRow} row
  * @returns {{ open: {at: string, mode: string, startedAt: string, ageMs: number} | null, chronic: {at: string, mode: string, deaths: number, startedAt: string} | null }}
  */
 function classifyReapRow(at, mode, row) {
@@ -1406,6 +1416,7 @@ function classifyReapRow(at, mode, row) {
 	if (typeof row.startedAt !== "string") return neither;
 	const chronic =
 		mode === "live" &&
+		typeof row.deaths === "number" &&
 		Number.isFinite(row.deaths) &&
 		row.deaths >= REAP_LIVE_DEATHS_TO_REPORT
 			? { at, mode, deaths: row.deaths, startedAt: row.startedAt }
@@ -1562,7 +1573,7 @@ function detachedAssertion(ctx) {
 
 /**
  * @param {string} at
- * @param {Record<string, any>} doc
+ * @param {Record<string, RunRow>} doc
  * @param {Array<{at: string, job: string, deaths: number, lastFinishedAt: string}>} dead
  */
 function collectDeadJobs(at, doc, dead) {

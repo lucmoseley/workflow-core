@@ -167,10 +167,7 @@ function upgrade({
 		marketplace,
 		ref: pinned,
 		source: pinnedSource,
-	} = findPin(
-		/** @type {import("./plugin-state.js").AdopterSettings} */ (settings),
-		plugin.name,
-	);
+	} = findPin(settings, plugin.name);
 
 	refreshAdopterFiles({
 		root,

@@ -28,6 +28,10 @@ const HOOK_ATTACHMENTS = new Set([
  *   at: string|null, key: string}} Fire
  * @typedef {{file: string, tier: "main" | "subagent"}} TranscriptFile
  * @typedef {import("./transcript.js").TranscriptRecord} TranscriptRecord
+ * @typedef {{ hooks?: import("./core-hooks.js").Hooks }} HookSettings
+ * @typedef {{ needles?: Needle[], [k: string]: unknown }} NeedleEntry
+ * @typedef {{ guards?: Record<string, NeedleEntry>,
+ *   candidates?: Record<string, NeedleEntry>, [k: string]: unknown }} NeedleRegistry
  */
 
 /**
@@ -41,7 +45,7 @@ function argWords(args) {
 
 /**
  * @param {string} command
- * @param {string[] | string} [args]
+ * @param {unknown} [args]
  * @returns {string}
  */
 function guardKey(command, args) {
@@ -59,13 +63,13 @@ function guardKey(command, args) {
 }
 
 /**
- * @param {Record<string, any>} settings
+ * @param {HookSettings} settings
  * @returns {Array<{key: string, event: string, matcher?: string, if?: string, command: string}>}
  */
 function registeredGuards(settings) {
 	const out = [];
 	for (const [event, entries] of Object.entries(settings?.hooks ?? {})) {
-		for (const entry of /** @type {any[]} */ (entries) ?? []) {
+		for (const entry of entries ?? []) {
 			for (const h of entry?.hooks ?? []) {
 				const key = guardKey(h?.command ?? "", h?.args);
 				if (!key) continue;
@@ -74,7 +78,7 @@ function registeredGuards(settings) {
 					event,
 					matcher: entry?.matcher,
 					if: h?.if,
-					command: h.command,
+					command: String(h.command),
 				});
 			}
 		}
@@ -83,7 +87,7 @@ function registeredGuards(settings) {
 }
 
 /**
- * @param {Array<{file: string, settings: Record<string, any> | null}>} sources
+ * @param {Array<{file: string, settings: HookSettings | null}>} sources
  * @returns {Map<string, string[]>}
  */
 function keyOrigins(sources) {
@@ -96,7 +100,7 @@ function keyOrigins(sources) {
 }
 
 /**
- * @param {Record<string, any>} settings
+ * @param {HookSettings} settings
  * @returns {string[]}
  */
 function guardKeys(settings) {
@@ -437,8 +441,8 @@ function tally(fires) {
 }
 
 /**
- * @param {Record<string, any>} needles
- * @param {Record<string, any>} settings
+ * @param {NeedleRegistry} needles
+ * @param {HookSettings} settings
  * @returns {{unkeyed: string[], stale: string[]}}
  */
 function registryDrift(needles, settings) {
@@ -450,9 +454,9 @@ function registryDrift(needles, settings) {
 }
 
 /**
- * @param {Record<string, any>} core
- * @param {Record<string, any> | null} host
- * @returns {{needles: Record<string, any>, hostKeys: string[], clashes: string[], extra: string[]}}
+ * @param {NeedleRegistry} core
+ * @param {NeedleRegistry | null} host
+ * @returns {{needles: NeedleRegistry, hostKeys: string[], clashes: string[], extra: string[]}}
  */
 function mergeNeedles(core, host) {
 	const raw = host?.guards ?? {};
@@ -494,24 +498,24 @@ function readNeedles(root) {
 }
 
 /**
- * @param {Record<string, any>} needles
- * @param {Record<string, any>} settings
+ * @param {NeedleRegistry} needles
+ * @param {HookSettings} settings
  * @returns {Subject[]}
  */
 function subjectsFor(needles, settings) {
 	const subjects = [];
 	for (const key of guardKeys(settings)) {
-		const entry = needles.guards?.[key];
-		if ((entry?.needles?.length ?? 0) > 0)
+		const keyed = needles.guards?.[key]?.needles ?? [];
+		if (keyed.length > 0)
 			subjects.push({
 				id: `guard:${key}`,
 				routes: ["hook", "deny"],
-				needles: entry.needles,
+				needles: keyed,
 			});
 	}
 	for (const [id, cand] of Object.entries(needles.candidates ?? {}))
 		if ((cand?.needles?.length ?? 0) > 0)
-			subjects.push({ id: `cand:${id}`, needles: cand.needles });
+			subjects.push({ id: `cand:${id}`, needles: cand.needles ?? [] });
 	return subjects;
 }
 

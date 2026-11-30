@@ -311,8 +311,7 @@ describe("findPin counts only the marketplaces the settings themselves name (#47
 			enabledPlugins: { [`workflow-core@${marketplace}`]: true },
 			extraKnownMarketplaces: known,
 		};
-		const malformed = settings as unknown as Parameters<typeof findPin>[0];
-		expect(findPin(malformed, "workflow-core")).toEqual(none);
+		expect(findPin(settings, "workflow-core")).toEqual(none);
 	});
 });
 

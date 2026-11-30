@@ -50,10 +50,7 @@ const readAdopterRoots = (home) =>
 function readAdopters(roots) {
 	const pluginsDir = path.join(resolveConfigDir(), "plugins");
 	return roots.map((root) => {
-		const settings =
-			/** @type {import("./lib/plugin-state").AdopterSettings|null} */ (
-				readJsonSafe(path.join(root, ".claude", "settings.json"))
-			);
+		const settings = readJsonSafe(path.join(root, ".claude", "settings.json"));
 		const pin = findPin(settings, PLUGIN);
 		return {
 			name: path.basename(root),
