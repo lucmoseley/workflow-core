@@ -263,6 +263,7 @@ describe("--dry-run, which files are hot", () => {
 			"lib/fake-gh.js",
 			"py/test_d.py",
 			"py/e_test.py",
+			"py/f.test.py",
 			"py/conftest.py",
 			".agents/skills/v.js",
 			"types/g.d.ts",
