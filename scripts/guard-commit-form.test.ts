@@ -244,6 +244,19 @@ describe("each input channel", () => {
 		expect(failOpenLog()).toBe("");
 	});
 
+	it.each([
+		['sh -c "git commit -am fix"', "This commit form sweeps in every dirty"],
+		["bash -c 'git commit -am fix'", "This commit form sweeps in every dirty"],
+		['zsh -c "git commit -n -m x -- a.md"', NO_VERIFY],
+	])(
+		"reaches the core past a wrapper's first word: %s (#6075)",
+		(command, deny) => {
+			const out = emission(command);
+			expect(out.permissionDecision).toBe("deny");
+			expect(out.permissionDecisionReason).toContain(deny);
+		},
+	);
+
 	it("judges the tree the hook runs in, a linked worktree included", () => {
 		expect(
 			emission('git commit -n -m "msg"', "test", { cwd: worktree })
