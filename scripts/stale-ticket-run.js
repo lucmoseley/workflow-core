@@ -720,23 +720,22 @@ function apply(p, snap) {
 	};
 	/** @type {Set<string>} */
 	const labelled = new Set();
-	/** @type {Record<string, import("./lib/stale-run-plan.js").CauseTicket>} */
-	const causes = {};
-	const filings = p.filings.flatMap((f) => {
+	const written = p.filings.map((f) => {
 		try {
-			const written = file(labelled, {
-				title: f.title,
-				body: f.body,
-				repo: f.tracker,
-			});
-			if (f.kind === "cause")
-				causes[f.sig] = { number: written.number, keys: f.keys };
-			return [`${f.title}: ${written.text}`];
+			return file(labelled, { title: f.title, body: f.body, repo: f.tracker });
 		} catch (e) {
 			warn(`${f.title} — not filed: ${caught(e).message}`);
-			return [];
+			return null;
 		}
 	});
+	const filings = p.filings.flatMap((f, i) => {
+		const w = written[i];
+		return w ? [`${f.title}: ${w.text}`] : [];
+	});
+	const causes = plan.filedCauses(
+		p.filings,
+		written.map((w) => w?.number ?? null),
+	);
 	const hub = applyHub(p, snap, labelled, acts);
 	return { acts: acts.done, filings, hub, causes };
 }

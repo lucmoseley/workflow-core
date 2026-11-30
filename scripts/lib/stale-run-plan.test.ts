@@ -7,6 +7,7 @@ const {
 	buildHubBody,
 	buildRunRow,
 	failedText,
+	filedCauses,
 	hubAfter,
 	hubNext,
 	NO_OUTCOMES,
@@ -1045,7 +1046,7 @@ describe("planStaleRun: filings", () => {
 });
 
 describe("planStaleRun: a cause ticket's close (#5998)", () => {
-	const Sig = "C5 NO-TAKES";
+	const noTakesSig = "C5 NO-TAKES";
 	const buildNoTakesRepo = (ns: number[]) =>
 		buildRepo({
 			issues: ns.map((n) => buildIssue(n)),
@@ -1063,12 +1064,12 @@ describe("planStaleRun: a cause ticket's close (#5998)", () => {
 			acts: [],
 			filings: [],
 			hub: hubAfter(p1, { action: "refresh" }, { filed: 40, before: null }),
-			causes: { [Sig]: { number: 50, keys: p1.filings[0].keys } },
+			causes: { [noTakesSig]: { number: 50, keys: p1.filings[0].keys } },
 		});
 		return planStaleRun(
 			buildSnapshot([buildNoTakesRepo(ns)], {
 				previous: row,
-				causes: { [Sig]: { number: 50, state } },
+				causes: { [noTakesSig]: { number: 50, state } },
 				...over,
 			}),
 		);
@@ -1078,14 +1079,16 @@ describe("planStaleRun: a cause ticket's close (#5998)", () => {
 		const p = runTwo([1, 2], "closed");
 		expect(p.filings).toEqual([]);
 		expect(p.lines.map((l: { key: string }) => l.key)).toEqual(keysOf([1, 2]));
-		expect(p.causesDisposed).toEqual({ [Sig]: keysOf([1, 2]) });
+		expect(p.disposed).toEqual([]);
+		expect(hubNext(p, null, NO_OUTCOMES)).toEqual({ action: "refresh" });
+		expect(p.causesDisposed).toEqual({ [noTakesSig]: keysOf([1, 2]) });
 		expect(p.causes).toEqual({});
 	});
 
 	it("refiles once a key the closed ticket did not list appears, listing all three", () => {
 		const p = runTwo([1, 2, 3], "closed");
 		expect(p.filings).toMatchObject([
-			{ kind: "cause", sig: Sig, keys: keysOf([1, 2, 3]) },
+			{ kind: "cause", sig: noTakesSig, keys: keysOf([1, 2, 3]) },
 		]);
 		for (const n of [1, 2, 3])
 			expect(p.filings[0].body).toContain(`o/r#${n} NO-TAKES`);
@@ -1093,8 +1096,10 @@ describe("planStaleRun: a cause ticket's close (#5998)", () => {
 
 	it("still refreshes an open cause ticket, and carries its record", () => {
 		const p = runTwo([1, 2], "open");
-		expect(p.filings).toMatchObject([{ kind: "cause", sig: Sig }]);
-		expect(p.causes).toEqual({ [Sig]: { number: 50, keys: keysOf([1, 2]) } });
+		expect(p.filings).toMatchObject([{ kind: "cause", sig: noTakesSig }]);
+		expect(p.causes).toEqual({
+			[noTakesSig]: { number: 50, keys: keysOf([1, 2]) },
+		});
 		expect(p.causesDisposed).toEqual({});
 	});
 
@@ -1107,34 +1112,62 @@ describe("planStaleRun: a cause ticket's close (#5998)", () => {
 				}),
 			);
 		expect(next([1, 2]).filings).toEqual([]);
-		expect(next([2, 3]).causesDisposed).toEqual({ [Sig]: keysOf([2]) });
-		expect(next([2, 3]).filings).toMatchObject([{ sig: Sig }]);
+		expect(next([2, 3]).causesDisposed).toEqual({ [noTakesSig]: keysOf([2]) });
+		expect(next([2, 3]).filings).toMatchObject([{ sig: noTakesSig }]);
 	});
 
-	it("disposes nothing while the ticket's state is unread", () => {
+	it("files nothing and keeps the record while the ticket's state is unread", () => {
 		const p = runTwo([1, 2], "closed", { causes: {} });
-		expect(p.filings).toMatchObject([{ sig: Sig }]);
-		expect(p.causes).toEqual({ [Sig]: { number: 50, keys: keysOf([1, 2]) } });
+		expect(p.filings).toEqual([]);
+		expect(p.causesDisposed).toEqual({});
+		expect(p.causes).toEqual({
+			[noTakesSig]: { number: 50, keys: keysOf([1, 2]) },
+		});
+	});
+
+	it("keeps a disposed key whose repo went unread this run", () => {
+		const closed = runTwo([1, 2], "closed");
+		const p = planStaleRun(
+			buildSnapshot([buildRepo({ fault: "workflow-core.json: bad JSON" })], {
+				previous: buildPrevRow({ causesDisposed: closed.causesDisposed }),
+			}),
+		);
+		expect(p.causesDisposed).toEqual({ [noTakesSig]: keysOf([1, 2]) });
+	});
+
+	it("records a cause only for a filing that wrote a numbered ticket", () => {
+		const p = runTwo([1, 2, 3], "closed");
+		const data = {
+			kind: "data-route",
+			tracker: REPO,
+			root: "/h/r",
+			title: "t",
+			body: "",
+		};
+		expect(filedCauses([...p.filings, data], [61, 62])).toEqual({
+			[noTakesSig]: { number: 61, keys: keysOf([1, 2, 3]) },
+		});
+		expect(filedCauses(p.filings, [null])).toEqual({});
 	});
 
 	it("records the ticket a run files over the one it carried", () => {
 		const s = buildSnapshot([buildNoTakesRepo([1, 2, 3])], {
 			previous: buildPrevRow({
-				causes: { [Sig]: { number: 50, keys: keysOf([1, 2]) } },
+				causes: { [noTakesSig]: { number: 50, keys: keysOf([1, 2]) } },
 			}),
-			causes: { [Sig]: { number: 50, state: "closed" } },
+			causes: { [noTakesSig]: { number: 50, state: "closed" } },
 		});
 		const p = planStaleRun(s);
 		const row = buildRunRow(p, s, {
 			acts: [],
 			filings: [],
 			hub: hubAfter(p, { action: "refresh" }, { filed: 40, before: null }),
-			causes: { [Sig]: { number: 61, keys: keysOf([1, 2, 3]) } },
+			causes: { [noTakesSig]: { number: 61, keys: keysOf([1, 2, 3]) } },
 		});
 		expect(row.causes).toEqual({
-			[Sig]: { number: 61, keys: keysOf([1, 2, 3]) },
+			[noTakesSig]: { number: 61, keys: keysOf([1, 2, 3]) },
 		});
-		expect(row.causesDisposed).toEqual({ [Sig]: keysOf([1, 2]) });
+		expect(row.causesDisposed).toEqual({ [noTakesSig]: keysOf([1, 2]) });
 	});
 });
 

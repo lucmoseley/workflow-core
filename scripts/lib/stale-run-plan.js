@@ -140,12 +140,12 @@ const CLASS_ORDER = /** @type {Cls[]} */ (Object.keys(CLASS_NAMES));
  * @property {OwedLine[]} owed
  * @property {string[]} acts
  * @property {string[]} filings
- * @property {{number: number|null, keys: string[]}} hub
+ * @property {TicketRecord} hub
  * @property {string[]} disposed
- * @property {Record<string, CauseTicket>} [causes]
+ * @property {Record<string, TicketRecord>} [causes]
  * @property {Record<string, string[]>} [causesDisposed]
  * @property {Record<string, GateSeen>} gates
- * @typedef {{number: number|null, keys: string[]}} CauseTicket
+ * @typedef {{number: number|null, keys: string[]}} TicketRecord
  * @typedef {{number: number, state: "open"|"closed"}} TicketState
  * @typedef {object} Snapshot
  * @property {string} now
@@ -177,7 +177,7 @@ const CLASS_ORDER = /** @type {Cls[]} */ (Object.keys(CLASS_NAMES));
  * @property {Act[]} acts
  * @property {Filing[]} filings
  * @property {string[]} disposed
- * @property {Record<string, CauseTicket>} causes
+ * @property {Record<string, TicketRecord>} causes
  * @property {Record<string, string[]>} causesDisposed
  * @property {Record<string, GateSeen>} gates
  */
@@ -939,26 +939,70 @@ function causeLinesBySig(lines) {
 	return bySig;
 }
 
+/** @param {TicketState|null|undefined} seen @param {number|null} n */
+const closedAt = (seen, n) => seen?.state === "closed" && seen.number === n;
+
+/** @param {Snapshot} snap @returns {Set<string>} */
+const unreadRepos = (snap) =>
+	new Set(
+		snap.repos.flatMap((r) =>
+			r.fault !== null || !r.tracker ? [r.tracker ?? r.root] : [],
+		),
+	);
+
+/**
+ * #5998
+ * @param {{was: string[], closed: string[], listed: Set<string>, unread: Set<string>}} at
+ * @returns {string[]}
+ */
+const foldDisposed = ({ was, closed, listed, unread }) =>
+	[...new Set([...was, ...closed])]
+		.filter((k) => listed.has(k) || unread.has(k.split("#")[0] ?? ""))
+		.sort();
+
 /**
  * @param {Snapshot} snap
- * @returns {{spent: Map<string, Set<string>>, causes: Record<string, CauseTicket>}}
+ * @param {string} sig
+ * @param {string[]} keys
+ * @param {string[]} disposed
  */
-function settleCauseTickets(snap) {
-	const spent = new Map(
-		Object.entries(snap.previous?.causesDisposed ?? {}).map(([sig, keys]) => [
-			sig,
-			new Set(keys),
-		]),
-	);
-	/** @type {Record<string, CauseTicket>} */
+function causeDue(snap, sig, keys, disposed) {
+	const seen = snap.causes[sig];
+	if (seen?.state === "open") return true;
+	if (snap.previous?.causes?.[sig] && !seen) return false;
+	return keys.some((k) => !disposed.includes(k));
+}
+
+/**
+ * @param {Snapshot} snap
+ * @param {Map<string, Line[]>} bySig
+ * @returns {Pick<Plan, "causes" | "causesDisposed">}
+ */
+function settleCauses(snap, bySig) {
+	const unread = unreadRepos(snap);
+	const records = snap.previous?.causes ?? {};
+	const wasDisposed = snap.previous?.causesDisposed ?? {};
+	/** @type {Record<string, TicketRecord>} */
 	const causes = {};
-	for (const [sig, t] of Object.entries(snap.previous?.causes ?? {})) {
-		const seen = snap.causes[sig];
-		if (seen?.state === "closed" && seen.number === t.number)
-			spent.set(sig, new Set([...(spent.get(sig) ?? []), ...t.keys]));
-		else causes[sig] = t;
+	/** @type {Record<string, string[]>} */
+	const causesDisposed = {};
+	for (const sig of new Set([
+		...Object.keys(records),
+		...Object.keys(wasDisposed),
+	])) {
+		const rec = records[sig];
+		const closed =
+			rec && closedAt(snap.causes[sig], rec.number) ? rec.keys : [];
+		if (rec && closed.length === 0) causes[sig] = rec;
+		const disposed = foldDisposed({
+			was: wasDisposed[sig] ?? [],
+			closed,
+			listed: new Set((bySig.get(sig) ?? []).map((l) => l.key)),
+			unread,
+		});
+		if (disposed.length > 0) causesDisposed[sig] = disposed;
 	}
-	return { spent, causes };
+	return { causes, causesDisposed };
 }
 
 /**
@@ -969,13 +1013,11 @@ function settleCauseTickets(snap) {
 function planCauses(ctx) {
 	const { snap } = ctx;
 	const bySig = causeLinesBySig(ctx.lines);
-	const { spent, causes } = settleCauseTickets(snap);
+	const { causes, causesDisposed } = settleCauses(snap, bySig);
 	for (const [sig, ls] of bySig) {
 		if (new Set(ls.map((l) => l.key.split(":")[0])).size < 2) continue;
 		const keys = [...new Set(ls.map((l) => l.key))];
-		const done = spent.get(sig);
-		if (snap.causes[sig]?.state !== "open" && keys.every((k) => done?.has(k)))
-			continue;
+		if (!causeDue(snap, sig, keys, causesDisposed[sig] ?? [])) continue;
 		ctx.filings.push({
 			kind: "cause",
 			sig,
@@ -986,31 +1028,35 @@ function planCauses(ctx) {
 			body: buildCauseBody(sig, ls),
 		});
 	}
-	/** @type {Record<string, string[]>} */
-	const causesDisposed = {};
-	for (const [sig, done] of spent) {
-		const listed = new Set((bySig.get(sig) ?? []).map((l) => l.key));
-		const kept = [...done].filter((k) => listed.has(k)).sort();
-		if (kept.length > 0) causesDisposed[sig] = kept;
-	}
 	return { causes, causesDisposed };
+}
+
+/**
+ * @param {Filing[]} filings
+ * @param {(number|null)[]} numbers
+ * @returns {Record<string, TicketRecord>}
+ */
+function filedCauses(filings, numbers) {
+	/** @type {Record<string, TicketRecord>} */
+	const filed = {};
+	filings.forEach((f, i) => {
+		const n = numbers[i];
+		if (f.kind === "cause" && typeof n === "number" && Number.isInteger(n))
+			filed[f.sig] = { number: n, keys: f.keys };
+	});
+	return filed;
 }
 
 /** @param {Ctx} ctx */
 function planDisposal(ctx) {
 	const { snap, lines, owed, acts, filings, repoLines } = ctx;
-	const current = new Set(hubKeys(ctx));
 	const prevHub = snap.previous?.hub ?? { number: null, keys: [] };
-	const closedNow =
-		snap.hub?.state === "closed" && prevHub.number === snap.hub.number;
-	const disposed = [
-		...new Set([
-			...(snap.previous?.disposed ?? []),
-			...(closedNow ? prevHub.keys : []),
-		]),
-	]
-		.filter((k) => current.has(k))
-		.sort();
+	const disposed = foldDisposed({
+		was: snap.previous?.disposed ?? [],
+		closed: closedAt(snap.hub, prevHub.number) ? prevHub.keys : [],
+		listed: new Set(hubKeys(ctx)),
+		unread: unreadRepos(snap),
+	});
 	return { repoLines, lines, owed, acts, filings, disposed };
 }
 
@@ -1103,7 +1149,7 @@ function actComment(a, { stripped }) {
  * @param {Plan} p
  * @param {Snapshot} snap
  * @param {{acts: string[], filings: string[], hub: RunRow["hub"],
- *   causes: Record<string, CauseTicket>}} done
+ *   causes: Record<string, TicketRecord>}} done
  * @returns {RunRow}
  */
 function buildRunRow(p, snap, done) {
@@ -1237,6 +1283,7 @@ module.exports = {
 	buildHubBody,
 	buildRunRow,
 	failedText,
+	filedCauses,
 	hubAfter,
 	hubNext,
 	planStaleRun,
