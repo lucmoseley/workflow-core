@@ -2490,6 +2490,8 @@ describe("an adopter's whole-suite launch is handed rule:targeted-runs (#2237)",
 		["npm run-script test", "npm's alias for `run`"],
 		["npm rum test", "another alias for `run`"],
 		["npm run test --", "a lone `--` narrows nothing"],
+		["npm run --silent test", "an npm option before the script (#6059)"],
+		["npm --silent test", "an npm option before `test` (#6059)"],
 	])("%s is told — %s", (command) => {
 		expect(told(command, adopter())).toBe(true);
 	});
