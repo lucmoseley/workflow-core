@@ -85,8 +85,8 @@ command (`&&`, `;`, `|`) defeats the match and goes to the classifier.
 
 `scripts/lib/adopter-consent.js` holds both records, machine-locally, keyed
 `<repo>@<tag>`, where `repo` is the adopter's owning checkout (the CLI
-resolves a linked worktree to it, so a bump worktree's accept is the one the
-reconciler reads and clears) and `tag` is the pin ref. `scripts/adopter-consent.js` is the CLI over it. The reporter
+resolves a linked worktree to it) and `tag` is the pin ref.
+`scripts/adopter-consent.js` is the CLI over it. The reporter
 prints both commands verbatim whenever a gap is open. The session records the
 accept itself, once its install commands have run. The decline is only for a
 founder's no:
