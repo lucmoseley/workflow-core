@@ -485,8 +485,13 @@ function readLatestRelease(coreRoot) {
 	}
 }
 
-/** @param {number|null} n @param {string} tracker */
-function readHub(n, tracker) {
+/**
+ * @param {number|null} n
+ * @param {string} tracker
+ * @param {string} what
+ * @returns {import("./lib/stale-run-plan.js").TicketState|null}
+ */
+function readTicketState(n, tracker, what) {
 	if (n === null) return null;
 	try {
 		const { state } = ghJson([
@@ -504,10 +509,24 @@ function readHub(n, tracker) {
 		};
 	} catch (e) {
 		warn(
-			`${tracker}#${n}: hub state unread, so no close disposes its keys (${caught(e).message})`,
+			`${tracker}#${n}: ${what} state unread, so no close disposes its keys (${caught(e).message})`,
 		);
 		return null;
 	}
+}
+
+/**
+ * @param {import("./lib/stale-run-plan.js").RunRow|null} previous
+ * @param {string} tracker
+ */
+function readCauseStates(previous, tracker) {
+	/** @type {Record<string, import("./lib/stale-run-plan.js").TicketState>} */
+	const states = {};
+	for (const [sig, t] of Object.entries(previous?.causes ?? {})) {
+		const state = readTicketState(t.number, tracker, "cause ticket");
+		if (state) states[sig] = state;
+	}
+	return states;
 }
 
 /**
@@ -530,7 +549,8 @@ async function gather({ home, coreRoot, now }) {
 		latestRelease: readLatestRelease(coreRoot),
 		liveSessions: live.ids ? [...live.ids] : null,
 		previous,
-		hub: readHub(previous?.hub.number ?? null, coreTracker),
+		hub: readTicketState(previous?.hub.number ?? null, coreTracker, "hub"),
+		causes: readCauseStates(previous, coreTracker),
 		repos,
 	};
 }
@@ -700,18 +720,24 @@ function apply(p, snap) {
 	};
 	/** @type {Set<string>} */
 	const labelled = new Set();
-	const filings = p.filings.flatMap((f) => {
+	const written = p.filings.map((f) => {
 		try {
-			return [
-				`${f.title}: ${file(labelled, { title: f.title, body: f.body, repo: f.tracker }).text}`,
-			];
+			return file(labelled, { title: f.title, body: f.body, repo: f.tracker });
 		} catch (e) {
 			warn(`${f.title} — not filed: ${caught(e).message}`);
-			return [];
+			return null;
 		}
 	});
+	const filings = p.filings.flatMap((f, i) => {
+		const w = written[i];
+		return w ? [`${f.title}: ${w.text}`] : [];
+	});
+	const causes = plan.filedCauses(
+		p.filings,
+		written.map((w) => w?.number ?? null),
+	);
 	const hub = applyHub(p, snap, labelled, acts);
-	return { acts: acts.done, filings, hub };
+	return { acts: acts.done, filings, hub, causes };
 }
 
 /** @param {import("./lib/stale-run-plan.js").Plan} p */
