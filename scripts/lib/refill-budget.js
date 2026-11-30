@@ -60,6 +60,7 @@ function isSystemicCeiling(run, repoRuns, ids, rule) {
  */
 const neitherFailsNorResets = (run, repoRuns, ids, rule) =>
 	run.outcome === "killed" ||
+	run.outcome === "not-run" ||
 	(run.wallS !== undefined && run.wallS - run.runS > rule.sleepAllowanceS) ||
 	(run.outcome === "ceiling" && isSystemicCeiling(run, repoRuns, ids, rule));
 

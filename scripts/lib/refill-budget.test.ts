@@ -149,9 +149,10 @@ describe("the gate-run budget (#5275, #5471)", () => {
 		expect(tick([buildLive()], readOf(between)).events).toHaveLength(1);
 	});
 
-	it("skips a memory kill and a run that spanned a host sleep: neither fails nor resets the streak", () => {
+	it("skips a memory kill, a run refused before its suite ran (#6051) and a run that spanned a host sleep: none fails or resets the streak", () => {
 		const skipped = [
 			{ ...buildPass(12), outcome: "killed" as const },
+			{ ...buildPass(12), outcome: "not-run" as const },
 			{ ...buildPass(13), wallS: 60 + 61 },
 		];
 		expect(
