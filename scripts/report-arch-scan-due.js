@@ -317,11 +317,12 @@ function readLandedAfter(closedAt, end) {
 	);
 }
 
+// #6104
 /**
  * @param {Issue} build
  * @param {string | undefined} tracker
  */
-function buildRefRe(build, tracker) {
+function buildTicketRefRe(build, tracker) {
 	const own = tracker ? `|(?<=(?<![\\w/])${escapeRe(tracker)})` : "";
 	return new RegExp(`(?:(?<![\\w/])${own})#${build.number}(?!\\d)`, "i");
 }
@@ -352,7 +353,12 @@ function readScanState() {
 		(/** @type {Issue | null} */ a, b) => (a && a.number > b.number ? a : b),
 		null,
 	);
-	const tracker = /** @type {string | undefined} */ (resolveKey("tracker"));
+	const buildRef =
+		build &&
+		buildTicketRefRe(
+			build,
+			/** @type {string | undefined} */ (resolveKey("tracker")),
+		);
 	const landed = build?.closedAt
 		? readLandedAfter(build.closedAt, end.sha)
 		: null;
@@ -360,10 +366,7 @@ function readScanState() {
 		start,
 		end,
 		hot: tally(commits),
-		qualifying:
-			commits.find((c) =>
-				isQualifying(c, build && buildRefRe(build, tracker), landed),
-			) ?? null,
+		qualifying: commits.find((c) => isQualifying(c, buildRef, landed)) ?? null,
 		build,
 		pending: readPending(builds),
 	};
@@ -404,7 +407,7 @@ const buildActiveSinceText = ({ start, build }) =>
 		: buildSinceText(start);
 
 /** @param {Commit} c */
-const buildCommitText = (c) =>
+const buildCommitLine = (c) =>
 	`${c.sha} (${new Date(c.time * 1000).toISOString()}) ${c.message.split("\n")[0]}`;
 
 /**
@@ -460,7 +463,7 @@ function dryRun() {
 			: ["  (no code file changed in the window)"]),
 		"",
 		reading.qualifying
-			? `Qualifying commit: ${buildCommitText(reading.qualifying)}`
+			? `Qualifying commit: ${buildCommitLine(reading.qualifying)}`
 			: `Qualifying commit: none since ${buildActiveSinceText(reading)}`,
 		`Pending: ${reading.pending?.line ?? "none"}`,
 		`A filing run ${FILING_RUN_WOULD[act]}: ${why}.`,
@@ -478,7 +481,7 @@ function buildBody(reading, qualifying) {
 		"",
 		`Window: since ${buildSinceText(reading.start)} to ${reading.end.sha}.`,
 		"",
-		`Qualifying commit, since ${buildActiveSinceText(reading)}: ${buildCommitText(qualifying)}`,
+		`Qualifying commit, since ${buildActiveSinceText(reading)}: ${buildCommitLine(qualifying)}`,
 		"",
 		`The ${HOT_COUNT} code files with the most commits in the window:`,
 		"",

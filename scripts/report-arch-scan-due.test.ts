@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { coreFile } from "./lib/core-path-testkit";
-import { readText } from "./lib/file-read.js";
+import { dataOrThrow, readText } from "./lib/file-read.js";
 import { GH_FAILING_SCRIPT } from "./lib/gh-stub";
 import { defineTemplate, initGitRepo } from "./lib/git-fixture";
 import { readGuardErrorsLog } from "./lib/guard-errors-log";
@@ -170,10 +170,7 @@ function run(r: Repo, args: string[], at = NOW, dir = r.root) {
 	return { code: out.status, stdout: out.stdout, stderr: out.stderr };
 }
 
-const read = (f: string) => {
-	const r = readText(f);
-	return r.state === "read" ? r.data : "";
-};
+const read = (f: string) => dataOrThrow(readText(f)) ?? "";
 const readGhCalls = (r: Repo) => read(r.argvLog);
 const readCreates = (r: Repo) =>
 	readGhCalls(r)
@@ -706,7 +703,7 @@ describe("the daily filing run", () => {
 		expect(first.stdout).toContain("nothing filed.");
 		expect(readCreates(r)).toEqual([]);
 
-		const other = commit(r, { "b.js": 1 }, IN, "Fix #410 and #4");
+		const other = commit(r, { "b.js": 1 }, IN, "Fix #410, #4 and o/other#41");
 		const again = run(r, [], "2026-10-13T06:00:00Z");
 		expect(again.code).toBe(0);
 		expect(again.stdout).toContain(`${other} is a non-test code commit`);
@@ -729,10 +726,15 @@ describe("the daily filing run", () => {
 			seedTracker(r, [
 				{ number: 41, title: BUILD, closedAt: "2026-09-01T00:00:00Z" },
 			]);
-			commit(r, { "a.js": 3 }, IN, message);
+			const sha = commit(r, { "a.js": 3 }, IN, message);
 
-			const { code } = run(r, []);
+			const { code, stdout } = run(r, []);
 			expect(code).toBe(0);
+			expect(stdout).toContain(
+				files
+					? `${sha} is a non-test code commit`
+					: `no non-test code commit since ${scanned} (newest scan line), and after #41 closed at 2026-09-01T00:00:00Z: nothing filed.`,
+			);
 			expect(readCreates(r)).toHaveLength(files);
 		},
 	);
