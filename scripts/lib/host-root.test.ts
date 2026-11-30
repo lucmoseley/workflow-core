@@ -16,6 +16,15 @@ const SEAM = path.join(__dirname, "host-root.js");
 
 const template = defineTemplate(trioTemplate());
 const bareRepo = defineTemplate(bareRepoTemplate);
+const submoduleShaped = defineTemplate((root) => {
+	fs.mkdirSync(path.join(root, "modules"));
+	spawnSync("git", [
+		"init",
+		"-q",
+		`--separate-git-dir=${path.join(root, "modules", "sub")}`,
+		path.join(root, "tree"),
+	]);
+});
 
 describe("the host seam", () => {
 	let dir: string;
@@ -165,21 +174,52 @@ describe("the host seam", () => {
 			});
 
 			it("asks git where the gitdir has no commondir, as a submodule's has none", () => {
-				const tree = path.join(dir, "subtree");
-				fs.mkdirSync(path.join(dir, "modules"));
-				spawnSync("git", [
-					"init",
-					"-q",
-					`--separate-git-dir=${path.join(dir, "modules", "sub")}`,
-					tree,
-				]);
-				const r = costFrom(fs.realpathSync(tree));
-				expect(r.stdout).toBe(fs.realpathSync(tree));
+				const tree = fs.realpathSync(
+					path.join(submoduleShaped.instantiate(path.join(dir, "sm")), "tree"),
+				);
+				const r = costFrom(tree);
+				expect(r.stdout).toBe(tree);
 				expect(r.children).toEqual(["git rev-parse"]);
 			});
 
-			it("asks git where GIT_DIR is set, since it overrides the .git file", () => {
-				const r = costFrom(at.wt, { GIT_DIR: path.join(at.shared, ".git") });
+			it.each(["GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE"])(
+				"asks git where %s is set, since it overrides the .git file",
+				(name) => {
+					const value =
+						name === "GIT_WORK_TREE" ? at.wt : path.join(at.shared, ".git");
+					const r = costFrom(at.wt, { [name]: value });
+					expect(r.stdout).toBe(at.shared);
+					expect(r.children).toEqual(["git rev-parse"]);
+				},
+			);
+
+			it("asks git where GIT_DIR is set but empty", () => {
+				const r = costFrom(at.wt, { GIT_DIR: "" });
+				expect(r.children).toEqual(["git rev-parse"]);
+			});
+
+			it("resolves a relative gitdir through a symlink physically, as git does", () => {
+				const registration = /^gitdir: (.+)$/m.exec(
+					fs.readFileSync(path.join(at.wt, ".git"), "utf8"),
+				)?.[1];
+				fs.mkdirSync(path.join(dir, "deep", "x"), { recursive: true });
+				fs.symlinkSync(path.join(dir, "deep", "x"), path.join(dir, "hop"));
+				fs.writeFileSync(
+					path.join(at.wt, ".git"),
+					`gitdir: ../hop/../../${path.relative(dir, String(registration))}\n`,
+				);
+				const r = costFrom(at.wt);
+				expect(r.stdout).toBe(at.shared);
+				expect(r.children).toEqual([]);
+			});
+
+			it("asks git where the worktree's gitdir has lost its HEAD", () => {
+				const registration = /^gitdir: (.+)$/m.exec(
+					fs.readFileSync(path.join(at.wt, ".git"), "utf8"),
+				)?.[1];
+				fs.rmSync(path.join(String(registration), "HEAD"));
+				const r = costFrom(at.wt);
+				expect(r.stdout).toBe(at.wt);
 				expect(r.children).toEqual(["git rev-parse"]);
 			});
 		});
