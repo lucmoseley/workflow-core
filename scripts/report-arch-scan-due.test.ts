@@ -248,7 +248,7 @@ describe("--dry-run, the active-day reading", () => {
 });
 
 describe("--dry-run, which files are hot", () => {
-	it("takes the ten code files with the most commits, leaving out test kind and its support, vendored, generated, excluded and non-code paths", () => {
+	it("takes the ten code files with the most commits, leaving out test kind and its support, vendored, generated, excluded and non-code paths (#6089 for *.test.py)", () => {
 		const r = repo({ archScan: { exclude: ["data/**"] } });
 		const ignored = [
 			"scripts/a.test.ts",
