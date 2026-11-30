@@ -2614,6 +2614,21 @@ async function actOnPipeline(deps, action, run) {
  */
 async function step(deps, before, log) {
 	const run = keepEnded(deps, before);
+	/**
+	 * @template T
+	 * @param {Map<string, T>} known
+	 * @param {string} key
+	 * @param {() => T} read
+	 * @returns {T}
+	 */
+	const readOnce = (known, key, read) => {
+		const held = known.get(key);
+		if (held !== undefined) return held;
+		deps.beat();
+		const value = read();
+		known.set(key, value);
+		return value;
+	};
 	const { search, line } = run.pipeline;
 	deps.beat(search?.integration ?? line[0]?.integration ?? null);
 	const refs = deps.git.refs();
@@ -2629,26 +2644,20 @@ async function step(deps, before, log) {
 			return deps.git.isAncestor(sha, refs.main);
 		},
 		isTwinnedOnMain: (sha) => {
-			if (refs.main === null) return false;
-			const key = `${sha}@${refs.main}`;
-			const known = run.twinnedOnMain.get(key);
-			if (known !== undefined) return known;
-			deps.beat();
-			const twinned = deps.git.isTwinnedOn(sha, refs.main);
-			run.twinnedOnMain.set(key, twinned);
-			return twinned;
+			const { main } = refs;
+			if (main === null) return false;
+			return readOnce(run.twinnedOnMain, `${sha}@${main}`, () =>
+				deps.git.isTwinnedOn(sha, main),
+			);
 		},
 		hasLandedAfter: (name, at) => {
 			landings ??= deps.landings();
 			return landings.some((l) => l.name === name && l.at > at);
 		},
-		owningSessionStateOf: (name) => {
-			const known = run.owningSessionStates.get(name);
-			if (known === undefined) deps.beat();
-			const state = known ?? deps.owningSessionStateOf(name);
-			run.owningSessionStates.set(name, state);
-			return state;
-		},
+		owningSessionStateOf: (name) =>
+			readOnce(run.owningSessionStates, name, () =>
+				deps.owningSessionStateOf(name),
+			),
 		now: deps.now(),
 		isGreen: (sha) => deps.ledger.has(sha),
 		greenAt: (sha) => deps.ledger.greenAt(sha),

@@ -177,7 +177,6 @@ function isAncestor(root, a, b) {
 	}
 }
 
-// #6054
 /**
  * @param {string} root
  * @param {string} sha

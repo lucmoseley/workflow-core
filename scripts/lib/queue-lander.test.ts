@@ -1918,6 +1918,25 @@ describe("a drop owed a decision (#4950)", () => {
 		]);
 	});
 
+	it("settles an unticketed drop whose every commit reached main as a twin before a queue ref of its name lands (#6054)", async () => {
+		const remote = buildRemoteOf(
+			"m0",
+			{ a: { sha: "a2", pushedAt: 2 } },
+			{ "dropped/a": "a1" },
+		);
+		const disk = buildFreshDisk();
+		disk.drops = [buildDropped("a1")];
+
+		await land(remote, disk, { twinned: ["a1"] });
+
+		expect(disk.filed).toEqual([]);
+		expect(remote.dropped.size).toBe(0);
+		expect(disk.log).toEqual(["settle a@a1", "take a@a2", "land a@a2"]);
+		expect(disk.drops.map((d) => [d.state, d.settledOn])).toEqual([
+			["settled", "m0"],
+		]);
+	});
+
 	it("leaves a ticketed drop standing while one of its commits has no twin on main (#6054)", async () => {
 		const remote = buildRemoteOf("m9", {}, { "dropped/a": "a1" });
 		const disk = buildFreshDisk();
