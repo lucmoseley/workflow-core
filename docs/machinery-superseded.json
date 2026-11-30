@@ -99,6 +99,17 @@
 				"needle": "147 MB for each live session",
 				"scanned": true
 			}
+		],
+		"allowlist": [
+			{
+				"path": "migrations/v3.2.6.md",
+				"anchors": [
+					{
+						"anchor": "μ 587 MB, σ 304 MB to μ 658 MB",
+						"needle": "μ 587 MB, σ 304 MB"
+					}
+				]
+			}
 		]
 	},
 	"stop-block-price": {
@@ -780,17 +791,7 @@
 				"scanned": false
 			}
 		],
-		"allowlist": [
-			{
-				"path": "migrations/v3.2.6.md",
-				"anchors": [
-					{
-						"anchor": "μ 587 MB, σ 304 MB to μ 658 MB",
-						"needle": "μ 587 MB, σ 304 MB"
-					}
-				]
-			}
-		]
+		"allowlist": []
 	},
 	"statusline-denominator": {
 		"needles": [
