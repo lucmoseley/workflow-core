@@ -5,7 +5,6 @@ import { dispatch } from "./precommit-dispatch.js";
 import { existsUnder, readStaged } from "./precommit-dispatch-ports.js";
 import { GATES } from "./precommit-gates.js";
 import { shellQuote } from "./sh-quote.js";
-import { SHELL_SIGNAL_BASE } from "./signal-status.js";
 
 export const ROOT = path.join(__dirname, "..", "..");
 
@@ -179,6 +178,13 @@ export function cutLocalGateBlock(hook: string = HOOK): string {
 	return lines.slice(start, end + 1).join("\n");
 }
 
+export const SIGNAL_STATUS = path.join(
+	ROOT,
+	"scripts",
+	"lib",
+	"signal-status.js",
+);
+
 export function writeCheckerDelegates(root: string, names: string[]): void {
 	for (const name of names) {
 		fs.mkdirSync(path.dirname(path.join(root, "scripts", name)), {
@@ -187,9 +193,9 @@ export function writeCheckerDelegates(root: string, names: string[]): void {
 		fs.writeFileSync(
 			path.join(root, "scripts", name),
 			"const { spawnSync } = require('node:child_process');\n" +
-				"const os = require('node:os');\n" +
+				`const { childStatus } = require(${JSON.stringify(SIGNAL_STATUS)});\n` +
 				`const r = spawnSync(process.execPath, [${JSON.stringify(path.join(ROOT, "scripts", name))}, ...process.argv.slice(2)], { stdio: 'inherit' });\n` +
-				`process.exit(r.status ?? (r.signal ? ${SHELL_SIGNAL_BASE} + os.constants.signals[r.signal] : 1));\n`,
+				"process.exit(childStatus(r.status, r.signal, 1));\n",
 		);
 	}
 }

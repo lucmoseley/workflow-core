@@ -20,6 +20,10 @@ describe("childStatus", () => {
 	it("falls back where the child neither exited nor signalled", () => {
 		expect(childStatus(null, null, 1)).toBe(1);
 	});
+
+	it("falls back on a signal name the platform does not know", () => {
+		expect(childStatus(null, "SIGBOGUS" as NodeJS.Signals, 7)).toBe(7);
+	});
 });
 
 describe("statusSignal", () => {
