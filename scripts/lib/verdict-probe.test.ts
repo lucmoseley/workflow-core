@@ -279,4 +279,13 @@ describe("a run that never reached a verdict (#5983)", () => {
 		expect(ensureProof(buildAt()).state).toBe("failed");
 		expect(proofState(buildAt()).state).toBe("failed");
 	});
+
+	it("records nothing where the tree cannot run the command, red and green alike (#5991)", () => {
+		settles(() => ({ code: 1, out: "MISSING plugin/node_modules — npm ci\n" }));
+	});
+
+	it("still records a fail where the red names another file and the green fails too", () => {
+		command(`echo " FAIL  tests/other.test.ts"; exit 1`);
+		expect(ensureProof(buildAt()).state).toBe("failed");
+	});
 });
