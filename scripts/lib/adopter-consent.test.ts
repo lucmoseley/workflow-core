@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	base,
-	clearPendingConsent,
+	clearDischargedConsents,
 	decline,
 	isDeclined,
 	readPendingConsent,
@@ -68,12 +68,26 @@ describe("pending consent", () => {
 
 	it("clears on a successful materialise and stays cleared", () => {
 		setPendingConsent(REPO, "v1.1.11");
-		expect(clearPendingConsent(REPO, "v1.1.11")).toBe(true);
+		expect(clearDischargedConsents(REPO, "v1.1.11")).toBe(1);
 		expect(readPendingConsent(REPO, "v1.1.11")).toBeNull();
-		expect(clearPendingConsent(REPO, "v1.1.11")).toBe(false);
+		expect(clearDischargedConsents(REPO, "v1.1.11")).toBe(0);
 	});
 
-	it("survives a failed materialise — nothing clears it but clearPendingConsent", () => {
+	it("clears the walk's earlier tags and its worktrees' records, nothing newer or elsewhere", () => {
+		const tree = `${REPO}/.claude/worktrees/implement-12-c3d26a`;
+		const other = `${REPO}-other`;
+		setPendingConsent(REPO, "v1.1.9");
+		setPendingConsent(tree, "v1.1.11");
+		setPendingConsent(REPO, "v1.2.0");
+		setPendingConsent(other, "v1.1.9");
+		expect(clearDischargedConsents(REPO, "v1.1.11")).toBe(2);
+		expect(readPendingConsent(REPO, "v1.1.9")).toBeNull();
+		expect(readPendingConsent(tree, "v1.1.11")).toBeNull();
+		expect(readPendingConsent(REPO, "v1.2.0")).not.toBeNull();
+		expect(readPendingConsent(other, "v1.1.9")).not.toBeNull();
+	});
+
+	it("survives a failed materialise — nothing clears it but clearDischargedConsents", () => {
 		setPendingConsent(REPO, "v1.1.11");
 		expect(readPendingConsent(REPO, "v1.1.11")).not.toBeNull();
 	});
@@ -82,7 +96,7 @@ describe("pending consent", () => {
 describe("nothing expresses an accepted-and-completed state", () => {
 	it('clearing pending leaves no residue readable as "done"', () => {
 		setPendingConsent(REPO, "v1.1.11");
-		clearPendingConsent(REPO, "v1.1.11");
+		clearDischargedConsents(REPO, "v1.1.11");
 		expect(readPendingConsent(REPO, "v1.1.11")).toBeNull();
 		expect(isDeclined(REPO, "v1.1.11")).toBe(false);
 	});

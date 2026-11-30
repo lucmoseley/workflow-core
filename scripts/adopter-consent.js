@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 
+const path = require("node:path");
+const { hostRoot } = require("./lib/host-root.js");
 const { parseOrCode } = require("./lib/cli-args.js");
 const { writeFd } = require("./lib/write-fd.js");
 const {
@@ -22,12 +24,14 @@ function main(argv) {
 	if (typeof parsed === "number") return parsed;
 	const {
 		command: cmd,
-		positionals: [repo, tag],
+		positionals: [given, tag],
 	} = parsed;
-	if (repo === undefined || tag === undefined)
+	if (given === undefined || tag === undefined)
 		throw new Error(
 			"parseOrCode's min: 2 let a missing <repo> or <tag> through",
 		);
+	// #6023
+	const repo = hostRoot(path.resolve(given), { env: {} });
 
 	if (cmd === "decline") {
 		const ok = decline(repo, tag);

@@ -8,7 +8,7 @@ const path = require("node:path");
 const {
 	isDeclined,
 	readPendingConsent,
-	clearPendingConsent,
+	clearDischargedConsents,
 } = require("./lib/adopter-consent.js");
 const { parseOrCode } = require("./lib/cli-args");
 const { scriptPath } = require("./lib/script-path.js");
@@ -319,7 +319,7 @@ function reconcile({ root, pluginRoot, emit }) {
 			};
 		}
 
-		clearPendingConsent(root, tag);
+		clearDischargedConsents(root, tag);
 		say(`${plugin.name}: the next session in ${root} runs ${tag}.`);
 		return { action: "materialised", lines };
 	}

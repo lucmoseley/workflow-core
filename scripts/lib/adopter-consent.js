@@ -4,6 +4,9 @@ const { writeFileAtomic } = require("./atomic-write.js");
 const { configDir: runningConfigDir } = require("./config-dir.js");
 const store = require("./arbiter-store.js");
 const { canHoldState } = require("./can-hold-state.js");
+const { orFallback } = require("./caught.js");
+const { compareVersions } = require("./compare-versions.js");
+const { isUnder } = require("./is-under.js");
 
 let baseMemo = { key: "", value: "" };
 
@@ -132,19 +135,48 @@ function readPendingConsent(repo, tag, { configDir } = {}) {
 	return { repo: record.repo, tag: record.tag, acceptedAt: record.acceptedAt };
 }
 
+/** @param {string} tag @returns {number[]|null} */
+function versionOf(tag) {
+	const m = /^v?(\d+(?:\.\d+)*)$/.exec(tag);
+	return m?.[1] ? m[1].split(".").map(Number) : null;
+}
+
+// #6023
 /**
- * @param {string} repo
+ * @param {string} root
  * @param {string} tag
  * @param {{configDir?: string}} [opts]
- * @returns {boolean}
+ * @returns {number}
  */
-function clearPendingConsent(repo, tag, { configDir } = {}) {
+function clearDischargedConsents(root, tag, { configDir } = {}) {
+	const dir = base(configDir);
+	const landed = versionOf(tag);
+	let names;
 	try {
-		fs.unlinkSync(pendingFile(repo, tag, configDir));
-		return true;
+		names = fs.readdirSync(dir);
 	} catch {
-		return false;
+		return 0;
 	}
+	let cleared = 0;
+	for (const name of names) {
+		if (!name.endsWith(".pending.json")) continue;
+		const file = path.join(dir, name);
+		const record = readJSON(file);
+		if (typeof record?.repo !== "string" || typeof record.tag !== "string")
+			continue;
+		if (!isUnder(record.repo, [root])) continue;
+		const held = versionOf(record.tag);
+		const discharged =
+			record.tag === tag ||
+			(landed !== null && held !== null && compareVersions(held, landed) < 0);
+		if (!discharged) continue;
+		const removed = orFallback(() => {
+			fs.unlinkSync(file);
+			return true;
+		}, false);
+		if (removed) cleared++;
+	}
+	return cleared;
 }
 
 module.exports = {
@@ -153,5 +185,5 @@ module.exports = {
 	isDeclined,
 	setPendingConsent,
 	readPendingConsent,
-	clearPendingConsent,
+	clearDischargedConsents,
 };

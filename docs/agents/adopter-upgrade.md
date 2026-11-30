@@ -84,8 +84,9 @@ command (`&&`, `;`, `|`) defeats the match and goes to the classifier.
 ## The accept and the decline, on disk
 
 `scripts/lib/adopter-consent.js` holds both records, machine-locally, keyed
-`<repo>@<tag>`, where `repo` is the adopter root the session ran in and `tag`
-is the pin ref. `scripts/adopter-consent.js` is the CLI over it. The reporter
+`<repo>@<tag>`, where `repo` is the adopter's owning checkout (the CLI
+resolves a linked worktree to it, so a bump worktree's accept is the one the
+reconciler reads and clears) and `tag` is the pin ref. `scripts/adopter-consent.js` is the CLI over it. The reporter
 prints both commands verbatim whenever a gap is open. The session records the
 accept itself, once its install commands have run. The decline is only for a
 founder's no:
@@ -98,8 +99,10 @@ node scripts/adopter-consent.js decline <repo> <tag>
 A **decline** is permanent for that `<repo>@<tag>` — this reporter checks it
 first and stays silent for exactly that tag; a different tag in the same
 repo, or the same tag in a different adopter, still reports. A **pending
-consent**, written by the accept, is read and cleared by the `SessionEnd`
-materialiser (#247) once its migration walk lands.
+consent**, written by the accept, is read by the `SessionEnd` materialiser
+(#247); once its migration walk lands, it clears every pending record that walk
+discharged — that tag and every earlier one, for the checkout and any path
+under it.
 **Nothing in the store can express "accepted and completed"** — a failed
 materialise leaves the pending record in place, so this reporter (which never
 reads pending, only decline) keeps speaking and the next session runs the

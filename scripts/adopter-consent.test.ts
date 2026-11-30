@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -60,7 +61,7 @@ describe("status", () => {
 		decline(REPO, "v1.1.11");
 		const spy = spyWrites();
 		expect(cliMain(["status", REPO, "v1.1.11"])).toBe(0);
-		const [[fd, raw]] = spy.mock.calls;
+		const [[fd, raw]] = spy.mock.calls.filter(([f]) => f === 1 || f === 2);
 		spy.mockRestore();
 		expect(fd).toBe(1);
 		const printed = JSON.parse(String(raw));
@@ -83,5 +84,34 @@ describe("bad usage", () => {
 		const spy = spyWrites();
 		expect(cliMain(["decline", REPO])).toBe(2);
 		spy.mockRestore();
+	});
+});
+
+describe("a linked worktree", () => {
+	it("keys its accept on the owning checkout, where the reconciler reads it", () => {
+		const main = path.join(dir, "adopter");
+		const tree = path.join(dir, "adopter-wt");
+		const git = (...args: string[]) =>
+			execFileSync("git", args, { cwd: main, stdio: "ignore" });
+		fs.mkdirSync(main);
+		git("init", "-q");
+		git(
+			"-c",
+			"user.name=t",
+			"-c",
+			"user.email=t@t",
+			"commit",
+			"-q",
+			"--allow-empty",
+			"-m",
+			"root",
+		);
+		git("worktree", "add", "-q", tree);
+		const spy = spyWrites();
+		expect(cliMain(["accept", tree, "v1.1.11"])).toBe(0);
+		spy.mockRestore();
+		const owner = fs.realpathSync(main);
+		expect(readPendingConsent(owner, "v1.1.11")).not.toBeNull();
+		expect(readPendingConsent(fs.realpathSync(tree), "v1.1.11")).toBeNull();
 	});
 });
