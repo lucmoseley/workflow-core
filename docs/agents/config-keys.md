@@ -17,7 +17,7 @@ These warn and carry no fault:
 - a `sensitivePaths` entry with no `name` string, which is dropped;
 - a `sensitivePaths` entry repeating another's `name`;
 - a `globs` item that is not a non-empty string, which is dropped;
-- a `statusChecks` entry that is not `[name, script, ...args]` strings with a non-empty name and a repo-relative script, which is dropped;
+- a `statusChecks` entry that is not `[name, script, ...args]` strings with a non-empty name and a repo-relative script, or that repeats an earlier entry's name, which is dropped;
 - `mutation` on with no `sensitivePaths` glob, so the mutation hold never fires.
 
 Either kind of fault on `retro` stops its due report; on `archScan` only a malformed one does. A fault on a key a core-written workflow reads, such as `ci` or `landingTester`, makes upgrade skip that workflow rather than write it from a default.

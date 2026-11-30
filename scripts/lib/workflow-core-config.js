@@ -669,14 +669,35 @@ function readStatusChecks(cfg) {
 	if (!declared) return [];
 	/** @type {StatusCheck[]} */
 	const read = [];
+	const names = new Set();
 	declared.forEach((entry, i) => {
-		if (isStatusCheck(entry)) read.push(entry);
-		else
+		if (!isStatusCheck(entry))
 			cfg.warnings.push(
 				`"statusChecks[${i}]" is not [name, script, ...args] strings with a repo-relative script — entry dropped`,
 			);
+		else if (names.has(entry[0]))
+			cfg.warnings.push(
+				`"statusChecks[${i}]" repeats the name ${JSON.stringify(entry[0])} — entry dropped`,
+			);
+		else {
+			names.add(entry[0]);
+			read.push(entry);
+		}
 	});
 	return read;
+}
+
+/**
+ * @param {{root: string}} opts
+ * @returns {{file: string, statusChecks: StatusCheck[]}}
+ */
+function loadStatusChecks({ root }) {
+	const file = path.join(root, CONFIG_PATH);
+	/** @type {RawConfig} */
+	const cfg = { raw: parseConfigFile(file), warnings: [], faults: [] };
+	const statusChecks = readStatusChecks(cfg);
+	for (const w of cfg.warnings) warnOnce(`WARN ${file}: ${w}`);
+	return { file, statusChecks };
 }
 
 /**
@@ -1453,6 +1474,7 @@ module.exports = {
 	coreHost,
 	hostRoot,
 	readConfig,
+	loadStatusChecks,
 	wholeRunShardCount,
 	resolveKey,
 	resolveCorpus,

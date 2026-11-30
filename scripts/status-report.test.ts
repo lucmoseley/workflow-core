@@ -272,10 +272,35 @@ describe("an adopter's own statusChecks rows (#6012)", () => {
 		expect(r.stderr).toContain('"statusChecks[1]" is not');
 		expect(r.stderr).toContain('"statusChecks[2]" is not');
 		expect(r.stderr).toContain(
-			'"statusChecks" row "primitives" repeats an earlier row\'s name — entry dropped',
+			'"statusChecks" row "primitives" is a core row\'s name — entry dropped',
 		);
 		expect(r.stdout).toContain("▸ local-lint\nlocal argv []");
 		expect(r.stdout).toContain("1 checker(s) run");
+	});
+
+	it("prints none of the config's other warnings", async () => {
+		const adopter = buildAdopter({ bogusKey: 1, retro: 5 });
+
+		const r = await runIn(adopter, ["--only", "primitives"]);
+
+		expect(r.status).toBe(0);
+		expect(r.stderr).toBe("");
+	});
+
+	it("runs the core rows when the config does not parse", async () => {
+		const adopter = buildAdopter();
+		fs.writeFileSync(
+			path.join(adopter, ".claude", "workflow-core.json"),
+			"{not json",
+		);
+
+		const r = await runIn(adopter, ["--only", "primitives"]);
+
+		expect(r.status).toBe(0);
+		expect(r.stdout).toContain(COUNT_LINE);
+		expect(r.stderr).toMatch(
+			/workflow-core\.json does not parse: .* — no adopter rows run/,
+		);
 	});
 
 	it("never hands an adopter row --write", async () => {

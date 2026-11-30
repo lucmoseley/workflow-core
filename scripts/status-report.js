@@ -8,14 +8,14 @@ const { hostRoot } = require("./lib/host-root.js");
 const { caught } = require("./lib/caught.js");
 const { pool } = require("./lib/pool.js");
 const { render } = require("./lib/status-render.js");
-const { CONFIG_PATH, readConfig } = require("./lib/workflow-core-config.js");
+const { loadStatusChecks } = require("./lib/workflow-core-config.js");
 
 const CORE_SCRIPTS = __dirname;
 
 // guess, origin untraced, #5621
 const POOL_WIDTH = 4;
 
-/** @type {ReadonlyArray<readonly [string, string, ...string[]]>} */
+/** @type {ReadonlyArray<import("./lib/workflow-core-config.js").StatusCheck>} */
 const CHECKS = [
 	["guard-errors", "check-guard-errors.js"],
 	["hook-liveness", "check-hook-liveness.js"],
@@ -80,7 +80,7 @@ const WRITERS = new Set(["band-drift", "history-trim", "orphaned-edits"]);
 
 /** @typedef {import("./lib/status-render.js").Result} Result */
 /** @typedef {import("./lib/workflow-core-config.js").StatusCheck} StatusCheck */
-/** @typedef {{entry: StatusCheck, dir: string, writer: boolean}} Row */
+/** @typedef {{entry: StatusCheck, dir: string, takesWrite: boolean}} Row */
 
 /** @param {string} msg */
 function fail(msg) {
@@ -96,26 +96,23 @@ function buildRows(root) {
 	const rows = CHECKS.map((entry) => ({
 		entry,
 		dir: CORE_SCRIPTS,
-		writer: WRITERS.has(entry[0]),
+		takesWrite: WRITERS.has(entry[0]),
 	}));
-	/** @type {ReadonlyArray<StatusCheck>} */
-	let declared = [];
+	let loaded;
 	try {
-		declared = readConfig({ root }).statusChecks;
+		loaded = loadStatusChecks({ root });
 	} catch (err) {
 		fail(`${caught(err).message} — no adopter rows run`);
+		return rows;
 	}
-	const names = new Set(CHECKS.map(([name]) => name));
-	for (const entry of declared) {
-		if (names.has(entry[0])) {
+	const core = new Set(CHECKS.map(([name]) => name));
+	for (const entry of loaded.statusChecks) {
+		if (core.has(entry[0]))
 			writeFd(
 				2,
-				`WARN ${path.join(root, CONFIG_PATH)}: "statusChecks" row ${JSON.stringify(entry[0])} repeats an earlier row's name — entry dropped\n`,
+				`WARN ${loaded.file}: "statusChecks" row ${JSON.stringify(entry[0])} is a core row's name — entry dropped\n`,
 			);
-			continue;
-		}
-		names.add(entry[0]);
-		rows.push({ entry, dir: root, writer: false });
+		else rows.push({ entry, dir: root, takesWrite: false });
 	}
 	return rows;
 }
@@ -125,7 +122,7 @@ function buildRows(root) {
  * @param {boolean} write
  * @returns {Promise<Result>}
  */
-function run({ entry, dir, writer }, write) {
+function run({ entry, dir, takesWrite }, write) {
 	const [name, script, ...args] = entry;
 	return new Promise((resolve) => {
 		const child = spawn(
@@ -133,7 +130,7 @@ function run({ entry, dir, writer }, write) {
 			[
 				path.join(dir, script),
 				...args,
-				...(write && writer ? ["--write"] : []),
+				...(write && takesWrite ? ["--write"] : []),
 			],
 			{
 				cwd: hostRoot(),

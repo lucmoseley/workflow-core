@@ -1561,6 +1561,23 @@ describe("readConfig — statusChecks (#6012)", () => {
 		);
 	});
 
+	it("drops a row repeating an earlier row's name, warning", () => {
+		writeConfig(
+			dir,
+			JSON.stringify({
+				statusChecks: [
+					["local", "a.js"],
+					["local", "b.js"],
+				],
+			}),
+		);
+		const c = readConfig({ root: dir, quiet: true });
+		expect(c.statusChecks).toEqual([["local", "a.js"]]);
+		expect(c.warnings).toEqual([
+			'"statusChecks[1]" repeats the name "local" — entry dropped',
+		]);
+	});
+
 	it("reads a non-array as its default, a malformed fault", () => {
 		writeConfig(dir, JSON.stringify({ statusChecks: { local: "x.js" } }));
 		const c = readConfig({ root: dir, quiet: true });
