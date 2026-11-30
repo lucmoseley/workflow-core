@@ -78,5 +78,8 @@ describe("check-tsc-charge", () => {
 		expect(JSON.stringify(e)).toContain(
 			`2 of 2 \`tsc\` run(s) peaked above their charge, the highest ${CHARGE + 40} MB, warm,`,
 		);
+		expect(r.stdout).toContain(
+			"re-measure a cold `commands.typecheck`, every `*.tsbuildinfo` deleted first, and raise the charge in workflow-core itself (#5997)",
+		);
 	});
 });
