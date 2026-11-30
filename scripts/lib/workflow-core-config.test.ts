@@ -118,6 +118,7 @@ describe("readConfig — defaults", () => {
 			landingTester: "auto",
 			polled: [],
 			alwaysLoaded: undefined,
+			statusChecks: [],
 			warnings: [],
 			faults: [],
 		});
@@ -1525,5 +1526,64 @@ describe("the `pick-next-ranking` verb, pick-next §4's read (#455)", () => {
 		const r = run(config);
 		expect([r.status, r.stdout]).toEqual([0, ".claude/pick-next-ranking.md\n"]);
 		expect(r.stderr).toMatch(/^WARN /);
+	});
+});
+
+describe("readConfig — statusChecks (#6012)", () => {
+	it("reads an absent key as no rows", () => {
+		expect(readConfig({ root: dir, quiet: true }).statusChecks).toEqual([]);
+	});
+
+	it("keeps each well-formed row and drops each malformed one, warning", () => {
+		writeConfig(
+			dir,
+			JSON.stringify({
+				statusChecks: [
+					["local", "scripts/check-local.js", "--deep"],
+					["", "scripts/x.js"],
+					["abs", "/etc/x"],
+					["climb", "../x.js"],
+					["short"],
+					["num", 3],
+					"loose",
+				],
+			}),
+		);
+		const c = readConfig({ root: dir, quiet: true });
+		expect(c.statusChecks).toEqual([
+			["local", "scripts/check-local.js", "--deep"],
+		]);
+		expect(c.warnings).toEqual(
+			[1, 2, 3, 4, 5, 6].map(
+				(i) =>
+					`"statusChecks[${i}]" is not [name, script, ...args] strings with a repo-relative script — entry dropped`,
+			),
+		);
+	});
+
+	it("drops a row repeating an earlier row's name, warning", () => {
+		writeConfig(
+			dir,
+			JSON.stringify({
+				statusChecks: [
+					["local", "a.js"],
+					["local", "b.js"],
+				],
+			}),
+		);
+		const c = readConfig({ root: dir, quiet: true });
+		expect(c.statusChecks).toEqual([["local", "a.js"]]);
+		expect(c.warnings).toEqual([
+			'"statusChecks[1]" repeats the name "local" — entry dropped',
+		]);
+	});
+
+	it("reads a non-array as its default, a malformed fault", () => {
+		writeConfig(dir, JSON.stringify({ statusChecks: { local: "x.js" } }));
+		const c = readConfig({ root: dir, quiet: true });
+		expect(c.statusChecks).toEqual([]);
+		expect(c.faults).toMatchObject([
+			{ key: "statusChecks", kind: "malformed" },
+		]);
 	});
 });
