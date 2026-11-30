@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { execFileSync } from "node:child_process";
 import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
@@ -18,7 +19,7 @@ import { runInProcessAsync } from "./lib/run-in-process.js";
 import { WHOLE_SUITE_WORKERS, weighCarried } from "./lib/suite-bounded";
 import { rungMb, suiteRungMb } from "./lib/suite-ladder";
 import { SUITE_NOT_RUN_EXIT } from "./lib/suite-output.js";
-import { readTscPeaks } from "./lib/tsc-peak.js";
+import { readTscPeaks, tscPeakLogPath } from "./lib/tsc-peak.js";
 
 const TSC_PEAK_MB = launchChargeMb({ kind: "tsc" });
 const TSC7_PEAK_MB = launchChargeMb({ kind: "tsc", major: 7 });
@@ -1886,6 +1887,7 @@ describe("queue-run.js", () => {
 
 			it("as a program, runs `queue-run.js --tsc` inside its own command once and exits", () => {
 				const f = fixture();
+				execFileSync("git", ["init", "-q"], { cwd: f.dir });
 				machine(f.dir, ["bash -l"], 9000);
 				const inner = `node ${PROGRAM} --tsc -- node -e "process.exit(7)"`;
 				const { WFC_TSC_SLOT: _held, ...env } = process.env;
@@ -1906,6 +1908,10 @@ describe("queue-run.js", () => {
 				);
 				expect(r.status).toBe(7);
 				expect(fs.readdirSync(path.join(f.dir, "wfc-tsc-queue"))).toEqual([]);
+				expect(r.stderr).not.toMatch(/peak was not logged/);
+				expect(tscPeakLogPath(f.dir)).toBe(
+					path.join(f.dir, ".claude/tmp/markers/.tsc-peaks.jsonl"),
+				);
 			});
 		});
 
@@ -1914,11 +1920,12 @@ describe("queue-run.js", () => {
 				f: ReturnType<typeof fixture>,
 				tree: string,
 				extra: object = {},
+				argv: string[] = typecheck,
 			) => {
 				machine(f.dir, ["bash -l"], 9000);
 				const tscPeakLog = path.join(f.dir, "tsc-peaks.jsonl");
 				const done = main(
-					typecheck,
+					argv,
 					own(f, {
 						tscScope: true,
 						tscPeakLog,
@@ -2075,6 +2082,26 @@ describe("queue-run.js", () => {
 				expect(rows()).toEqual([
 					expect.objectContaining({ capKilled: false, code: 137 }),
 				]);
+			});
+
+			it("logs no peak, and says so, for a run of a scratch path under .claude/tmp/ (#6091)", async () => {
+				const f = fixture();
+				const { done, rows } = measured(f, f.dir, {}, [
+					"--tsc",
+					"--",
+					"tsc",
+					"-p",
+					".claude/tmp/tsconfig-probe-1.json",
+				]);
+				await tick();
+				f.spawned[0]?.child.emit("spawn");
+				f.spawned[0]?.child.stdio[3]?.emit("data", "98566144\n");
+				f.spawned[0]?.child.emit("exit", 1, null);
+				expect(await done).toBe(1);
+				expect(rows()).toEqual([]);
+				expect(f.err.join("")).toMatch(
+					/scratch path .* 94 MB peak is not logged/,
+				);
 			});
 
 			it("records nothing, and says so, where the scope hands back no peak", async () => {

@@ -29,6 +29,12 @@ exit $s`;
  *   capKilled?: boolean, code: number, wallS: number, command: string }} TscPeak
  */
 
+// #6091
+const SCRATCH_PATH = /(?:^|[\s/'"=])\.claude\/tmp\//;
+
+/** @param {readonly string[]} words */
+const runsScratch = (words) => words.some((w) => SCRATCH_PATH.test(w));
+
 /**
  * @param {string} [root]
  * @returns {string|null}
@@ -156,5 +162,6 @@ module.exports = {
 	peakMbOf,
 	readTscPeaks,
 	recordTscPeak,
+	runsScratch,
 	tscPeakLogPath,
 };
