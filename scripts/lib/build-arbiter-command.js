@@ -1,12 +1,12 @@
-const { scriptPath } = require("./script-path.js");
+const { scriptPath, coreScriptPath } = require("./script-path.js");
 const { shellQuote } = require("./sh-quote.js");
 
 /**
- * @param {NodeJS.ProcessEnv} env
+ * @param {() => string} arbiterPath
  * @returns {(text: TemplateStringsArray, ...words: (string | number | string[])[]) => string}
  */
-const buildArbiterCommandIn =
-	(env) =>
+const buildArbiterCommandAt =
+	(arbiterPath) =>
 	(text, ...words) => {
 		const quoted = words.map((word) =>
 			[word]
@@ -14,9 +14,22 @@ const buildArbiterCommandIn =
 				.map((w) => shellQuote(String(w)))
 				.join(" "),
 		);
-		return `node ${scriptPath("session-arbiter.js", env)} ${String.raw({ raw: text }, ...quoted)}`;
+		return `node ${arbiterPath()} ${String.raw({ raw: text }, ...quoted)}`;
 	};
+
+/** @param {NodeJS.ProcessEnv} env */
+const buildArbiterCommandIn = (env) =>
+	buildArbiterCommandAt(() => scriptPath("session-arbiter.js", env));
 
 const buildArbiterCommand = buildArbiterCommandIn(process.env);
 
-module.exports = { buildArbiterCommand, buildArbiterCommandIn };
+// #6004
+const buildCoreFormArbiterCommand = buildArbiterCommandAt(() =>
+	coreScriptPath("session-arbiter.js"),
+);
+
+module.exports = {
+	buildArbiterCommand,
+	buildArbiterCommandIn,
+	buildCoreFormArbiterCommand,
+};

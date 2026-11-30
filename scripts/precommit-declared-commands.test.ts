@@ -6,7 +6,10 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { BIOME_STAGED_COMMAND } from "./lib/biome-allowlist.js";
-import { newRepo, registerTempCleanup } from "./lib/precommit-gate-harness";
+import {
+	buildTempRepo,
+	registerTempCleanup,
+} from "./lib/precommit-gate-harness";
 import { HOOK, LIB, ROOT } from "./lib/precommit-gate-testkit";
 import {
 	copyRequireClosure,
@@ -39,7 +42,7 @@ const GATES = {
 };
 
 function fixture(config: object | null, staged = "app/x.ts"): string {
-	const { root, git } = newRepo("declared-commands-", temps);
+	const { root, git } = buildTempRepo("declared-commands-", temps);
 	copyRequireClosure(root, ROOT, [
 		"scripts/lib/workflow-core-config.js",
 		"scripts/lib/host-root.js",

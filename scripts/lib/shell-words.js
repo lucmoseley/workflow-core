@@ -2,7 +2,6 @@ const { expansionReadings } = require("./if-clause.js");
 const { GIT_VALUED } = require("./git-options.js");
 const { decodeAnsiC } = require("./ansi-c.js");
 const { endRun, trimEndRun } = require("./trim-run.js");
-const { requiredGroup } = require("./regex-group.js");
 
 const QUOTED = "\x01QSTR\x01";
 
@@ -654,8 +653,16 @@ function dispatchingGhCall(ws, spans) {
 
 const WORD_BREAK = "\0";
 
+const GH_COMMANDS = new Set(
+	"alias api attestation auth browse cache co codespace completion config extension gist gpg-key issue label org pr project release repo ruleset run search secret ssh-key status variable workflow".split(
+		" ",
+	),
+);
+
+const PRESUMED_GROUPS = ["issue", "pr", "api"];
+
 /**
- * #5981
+ * #5981, #6006
  * @param {string[]} ws
  * @param {string[]} spans
  * @param {(word: string) => string | null} settle
@@ -669,17 +676,61 @@ function possibleGhCalls(ws, spans, settle) {
 	const word = literal(cmd, spans);
 	if (word.known) return [];
 	const settled = settle(cmd);
-	const braced = settled === null ? null : braceWords(settled);
-	const heads = new Map();
-	for (const head of braced
-		? [braced]
-		: [["gh"], ...guessedHeads(cmd, word.text)]) {
-		const kept = head.filter((p) => p !== "");
-		heads.set(kept.join(WORD_BREAK), kept);
+	const fields = settled === null ? null : expandFields(settled);
+	if (fields) return callsAfter([fields], rest, spans);
+	const read = callsAfter(
+		[["gh"], ...guessedHeads(cmd, word.text)],
+		rest,
+		spans,
+	);
+	const plain = dispatchingGhCall(["gh", ...rest], spans);
+	const group = plain?.args[0];
+	if (!plain || (group && GH_COMMANDS.has(literal(group, spans).text)))
+		return read;
+	return [...read, ...presumedCalls(rest, spans)];
+}
+
+/**
+ * @param {string[][]} heads
+ * @param {string[]} rest
+ * @param {string[]} spans
+ * @returns {GhCall[]}
+ */
+function callsAfter(heads, rest, spans) {
+	const kept = new Map();
+	for (const head of heads) {
+		const words = head.filter((p) => p !== "");
+		kept.set(words.join(WORD_BREAK), words);
 	}
-	return [...heads.values()].flatMap(
+	return [...kept.values()].flatMap(
 		(head) => dispatchingGhCall([...head, ...rest], spans) ?? [],
 	);
+}
+
+/** @param {string[]} rest @param {string[]} spans @returns {GhCall[]} */
+function presumedCalls(rest, spans) {
+	return PRESUMED_GROUPS.flatMap((group) => {
+		const call = dispatchingGhCall(["gh", group, ...rest], spans);
+		if (call === null) return [];
+		/** @type {GhCall[]} */
+		const calls = [
+			{ ...call, presumed: "group" },
+			{ ...call, presumed: "write" },
+		];
+		return calls;
+	});
+}
+
+/** @param {string} settled @returns {string[] | null} */
+function expandFields(settled) {
+	/** @type {string[]} */
+	const out = [];
+	for (const field of settled.split(WORD_BREAK)) {
+		const words = braceWords(field);
+		if (words === null) return null;
+		out.push(...words);
+	}
+	return out;
 }
 
 /** @param {string} raw @param {string} text @returns {string[][]} */
@@ -690,26 +741,61 @@ function guessedHeads(raw, text) {
 	});
 }
 
-const BRACE_RE = /^([^{}]*)\{([^{}]*)\}([^{}]*)$/;
+// guess, #6006: a gh call spells a few words; 64 bounds a runaway product
+const BRACE_WORDS_CAP = 64;
 
 /**
- * #5981
+ * #5981, #6006
  * @param {string} text
  * @returns {string[] | null}
  */
 function braceWords(text) {
-	const m = BRACE_RE.exec(text);
-	const list = m ? requiredGroup(m, 2, BRACE_RE) : "";
-	if (m && list.includes(","))
-		return list
-			.split(",")
-			.map(
-				(alt) =>
-					requiredGroup(m, 1, BRACE_RE) + alt + requiredGroup(m, 3, BRACE_RE),
-			);
-	const unexpandable = text.includes("{") && /,|\.\./.test(text);
-	return unexpandable ? null : [text];
+	for (let open = text.indexOf("{"); open >= 0; ) {
+		const brace = braceList(text, open);
+		if (brace === "sequence") return null;
+		if (brace === null) {
+			open = text.indexOf("{", open + 1);
+			continue;
+		}
+		const tails = braceWords(text.slice(brace.close + 1));
+		const alts = brace.alts.map(braceWords);
+		if (tails === null || alts.some((a) => a === null)) return null;
+		const words = /** @type {string[][]} */ (alts)
+			.flat()
+			.flatMap((alt) => tails.map((t) => text.slice(0, open) + alt + t));
+		return words.length > BRACE_WORDS_CAP ? null : words;
+	}
+	return [text];
 }
+
+/**
+ * @param {string} text
+ * @param {number} open
+ * @returns {{ close: number, alts: string[] } | "sequence" | null}
+ */
+function braceList(text, open) {
+	/** @type {string[]} */
+	const alts = [];
+	let depth = 0;
+	let from = open + 1;
+	for (let i = from; i < text.length; i++) {
+		const c = text.charAt(i);
+		if (c === "{") depth++;
+		else if (c === "," && depth === 0) {
+			alts.push(text.slice(from, i));
+			from = i + 1;
+		} else if (c === "}" && depth-- === 0)
+			return classifyBrace(i, [...alts, text.slice(from, i)]);
+	}
+	return null;
+}
+
+/** @param {number} close @param {string[]} alts */
+const classifyBrace = (close, alts) => {
+	if (alts.length > 1) return { close, alts };
+	const body = alts[0] ?? "";
+	return body.includes("..") && !/[{}]/.test(body) ? "sequence" : null;
+};
 
 const SCOPE_OPEN = `${SCOPE_MARK}(`;
 const SCOPE_CLOSE = `${SCOPE_MARK})`;
@@ -791,7 +877,9 @@ const isRepoFlag = (w, spans) => {
 
 /** @typedef {{ text: string, known: boolean }} GhRepo */
 
-/** @typedef {{ args: string[], repo: GhRepo | null }} GhCall */
+/**
+ * @typedef {{ args: string[], repo: GhRepo | null, presumed?: "group" | "write" }} GhCall
+ */
 
 /**
  * @param {string[]} words
@@ -1098,6 +1186,7 @@ module.exports = {
 	ghCall,
 	dispatchingGhCall,
 	possibleGhCalls,
+	WORD_BREAK,
 	gluedCommand,
 	stepGhFlags,
 	valueAfter,

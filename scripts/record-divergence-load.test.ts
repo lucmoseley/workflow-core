@@ -49,8 +49,6 @@ describe("record-divergence.js's per-call cost (#2899)", () => {
 			"lib/divergence-row.js",
 			"lib/entry-input.js",
 			"lib/read-fd.js",
-			"lib/sleep-sync.js",
-			"lib/write-fd.js",
 			"record-divergence.js",
 		]);
 		expect(r.children).toEqual([]);

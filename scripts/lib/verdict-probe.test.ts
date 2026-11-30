@@ -258,7 +258,7 @@ describe("a run that never reached a verdict (#5983)", () => {
 			: { code: 0, out: "" };
 	const loadRefused = {
 		code: SUITE_NOT_RUN_EXIT,
-		out: "run-vitest: REFUSED — load1 still 27.81, at or above the 24 ceiling (#830), after 300s.\n",
+		out: "run-vitest: REFUSED — load1 31.2 is at or above the 24 ceiling (#830), and WFC_LOAD_NO_HOLD=1 asks for no load hold (#6038).\n",
 	};
 
 	function settles(first: Parameters<typeof ensureProof>[0]["run"]) {
@@ -290,6 +290,26 @@ describe("a run that never reached a verdict (#5983)", () => {
 		);
 	});
 
+	it("runs both canary runs with the load hold off, so a hot machine refuses them inside the hook limit (#6038)", () => {
+		const run = vi.fn(healthy);
+		ensureProof({ ...buildAt(), run });
+		expect(run).toHaveBeenCalledTimes(2);
+		for (const [, opts] of run.mock.calls)
+			expect(opts.env.WFC_LOAD_NO_HOLD).toBe("1");
+	});
+
+	it("names the runner's load refusal in its inconclusive line (#6038)", () => {
+		const said: string[] = [];
+		ensureProof({
+			...buildAt(),
+			run: () => loadRefused,
+			say: (l) => said.push(l),
+		});
+		expect(said.join("\n")).toMatch(
+			/inconclusive, nothing recorded — the red run exited 75, refused before the suite ran: run-vitest: REFUSED — load1 31\.2 is at or above the 24 ceiling \(#830\), and WFC_LOAD_NO_HOLD=1 asks for no load hold \(#6038\); the next commit/,
+		);
+	});
+
 	it("records nothing for a real shell run ended on a signal", () => {
 		command("kill -9 $$");
 		expect(ensureProof(buildAt())).toEqual({ state: "stale" });
@@ -302,6 +322,21 @@ describe("a run that never reached a verdict (#5983)", () => {
 			`[ -n "$WFC_VERDICT_PROBE" ] && { echo "1 failed"; exit 1; }; exit 0`,
 		);
 		expect(ensureProof(buildAt()).state).toBe("failed");
-		expect(proofState(buildAt()).state).toBe("failed");
+		expect(proofState(buildAt())).toMatchObject({
+			state: "failed",
+			clause: expect.stringMatching(
+				/prints no `FAIL <path>`.*naming the canary/,
+			),
+		});
+	});
+
+	it("records nothing where the green fails too, unlike the fail where the suite ran and named no failing file (#5991)", () => {
+		settles(() => ({ code: 1, out: "MISSING plugin/node_modules — npm ci\n" }));
+	});
+
+	it("still records a fail, running no green, where the red names another file", () => {
+		const run = vi.fn(() => ({ code: 1, out: " FAIL  tests/other.test.ts\n" }));
+		expect(ensureProof({ ...buildAt(), run }).state).toBe("failed");
+		expect(run).toHaveBeenCalledTimes(1);
 	});
 });

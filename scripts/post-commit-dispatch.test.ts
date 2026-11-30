@@ -16,7 +16,10 @@ import {
 	STEPS,
 	stubProgram,
 } from "./lib/post-commit-testkit";
-import { newRepo, registerTempCleanup } from "./lib/precommit-gate-harness";
+import {
+	buildTempRepo,
+	registerTempCleanup,
+} from "./lib/precommit-gate-harness";
 
 const temps = registerTempCleanup();
 const ROOT = path.join(__dirname, "..");
@@ -44,7 +47,7 @@ describe("the registry", () => {
 	});
 
 	it("reads an ordinary commit's top level and the commit once for the whole run (#5214)", async () => {
-		const repo = newRepo("post-commit-reads-", temps);
+		const repo = buildTempRepo("post-commit-reads-", temps);
 		repo.git("commit", "-q", "--allow-empty", "-m", "base");
 		repo.git("update-ref", "refs/remotes/origin/main", "HEAD");
 		fs.writeFileSync(path.join(repo.root, "f.txt"), "f\n");
@@ -78,7 +81,7 @@ describe("the registry", () => {
 	});
 
 	it("runs the hook-shim keeper lazily, its streams passed through", () => {
-		const repo = newRepo("post-commit-shims-", temps);
+		const repo = buildTempRepo("post-commit-shims-", temps);
 		repo.git("commit", "-q", "--allow-empty", "-m", "one");
 		const keeper = stubProgram("keep-hook-shims.js", () => ({
 			exit: 1,
@@ -102,7 +105,7 @@ describe("the registry", () => {
 	});
 
 	it("reads a linked worktree's commit under the redirects git hands its hook, handing no program those redirects and leaving this process as it was", async () => {
-		const repo = newRepo("post-commit-linked-", temps);
+		const repo = buildTempRepo("post-commit-linked-", temps);
 		repo.git("commit", "-q", "--allow-empty", "-m", "one");
 		const { wt, env, redirects } = linkedCommit(repo.root, tmp("linked-"));
 		expect(redirects.GIT_INDEX_FILE).toBeTruthy();
@@ -143,7 +146,7 @@ describe("the registry", () => {
 describe("the real .husky/post-commit, as git fires it", () => {
 	function hookedRepo(pluginRoot = ROOT) {
 		const dir = tmp("post-commit-hook-");
-		const repo = newRepo("post-commit-hook-repo-", temps);
+		const repo = buildTempRepo("post-commit-hook-repo-", temps);
 		repo.git("commit", "-q", "--allow-empty", "-m", "base");
 		repo.git("update-ref", "refs/remotes/origin/main", "HEAD");
 		const hooks = path.join(dir, "hooks");

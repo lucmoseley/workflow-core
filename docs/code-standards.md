@@ -4,7 +4,9 @@ The core's own choices beside the plugin's standards base, `docs/code-standards-
 
 ## Changes to the base
 
-None.
+| Path | Base rule | Change | Merit ground | Ticket |
+|---|---|---|---|---|
+| `scripts/templates/adopter/reference-roadmap.html` | §T7 | excepted | no defect behind the rule here: §T7 exists so every branch runs in-process, and this page's script never runs in either repo: the adopter owns its copy after the one-time copy, and the roadmap tooling evaluates only its `ITEMS` and `AREAS` blocks (`parseRoadmap` in `.claude/skills/roadmap-edit/scripts/validate.js`); an injected document would be a seam with one adapter, which §G7 removes | #6030 |
 
 ## Route rows
 
@@ -13,7 +15,6 @@ None.
 | `scripts/**/test_*.py`, `scripts/**/*_test.py`, `scripts/conftest.py`, `scripts/pytest_pass_plugin.py` | test: pytest's cases and the support files only pytest loads (#1262) |
 | `scripts/**/*.py`, shebang or not | program, the `scripts/lib/` modules included (#1262) |
 | `.claude/skills/*/types/*.d.ts` | hook module: a mod's `$.state` contract, typing the state its hooks module keeps (#3267) |
-| `scripts/templates/**/*.html` | library: an adopter template's inline `<script>`, which renders its page's own static data tables: §G + §T, and §N2, as the base's library row binds them (#6009) |
 | `.agents/skills/**` | none: vendored from `skills-lock.json`; `.agents/vendored-skill-edits.json` records its local edits, to Markdown alone, and its one script is a template agents copy before running (#1828, #5719) |
 
 ## Primitives

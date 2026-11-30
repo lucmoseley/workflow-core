@@ -351,6 +351,14 @@ describe("walkCommands", () => {
 		).toEqual(["UNSET"]);
 	});
 
+	it("settles a blank-holding value into the fields bash splits it into, and none in quotes or holding a glob (#6006)", () => {
+		expect(
+			walkMap('$X; "$X"; $G', (c) => c.settleWord(c.words[0] ?? ""), {
+				vars: { X: " gh  issue", G: "gh *" },
+			}),
+		).toEqual(["\0gh\0issue", " gh  issue", null]);
+	});
+
 	it("reads $_ as unknown, never from the hook's environment, where another name settles from it (#5981)", () => {
 		expect(
 			walkMap(

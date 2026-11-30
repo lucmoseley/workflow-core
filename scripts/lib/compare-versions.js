@@ -10,4 +10,13 @@ function compareVersions(a, b) {
 	return 0;
 }
 
-module.exports = { compareVersions };
+/**
+ * @param {string} tag
+ * @returns {[number, number, number]|null}
+ */
+function parseTag(tag) {
+	const m = /^v?(\d+)\.(\d+)\.(\d+)(?:[-+][0-9A-Za-z.-]+)?$/.exec(tag);
+	return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+}
+
+module.exports = { compareVersions, parseTag };

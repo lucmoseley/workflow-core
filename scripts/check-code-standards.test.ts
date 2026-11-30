@@ -592,6 +592,72 @@ describe("§N7 export blocks", () => {
 			expect(run().out).not.toContain("DEAD-EXPORT");
 		});
 
+		it("counts a spread of the module as consuming every export (#6021)", () => {
+			doc(docline);
+			track(
+				"scripts/lib/thing.js",
+				"function decide() {}\nfunction pick() {}\ndecide();\npick();\n\nmodule.exports = {\n\tdecide,\n\tpick,\n};\n",
+			);
+			track(
+				"scripts/caller.js",
+				'require(path.join(lib, "guard-entry.js")).run({\n\t...require("./lib/thing.js"),\n\tports,\n});\n',
+			);
+			expect(run().out).not.toContain("DEAD-EXPORT");
+		});
+
+		it.each([
+			["a member of the require", 'run({ ...require("./thing")?.extra });\n'],
+			[
+				"a member of a bound name",
+				'const core = require("./thing");\nrun({ ...core .extra });\n',
+			],
+			["a package of the same name", 'run({ ...require("thing") });\n'],
+			[
+				"a same-named module elsewhere",
+				'run({ ...require("./lib/thing") });\n',
+			],
+		])("credits no export to a spread of %s (#6021)", (_, caller) => {
+			doc(docline);
+			track(
+				"scripts/thing.js",
+				"function decide() {}\ndecide();\n\nmodule.exports = {\n\tdecide,\n};\n",
+			);
+			track("scripts/caller.js", caller);
+			expect(run().out).toContain("DEAD-EXPORT  scripts/thing.js  decide");
+		});
+
+		it("counts a spread of a name bound to a bare require of the module (#6021)", () => {
+			doc(docline);
+			track(
+				"scripts/thing.js",
+				"function decide() {}\ndecide();\n\nmodule.exports = {\n\tdecide,\n};\n",
+			);
+			track(
+				"scripts/caller.js",
+				'const core = require("./thing");\nrun({ ...core, ports });\n',
+			);
+			expect(run().out).not.toContain("DEAD-EXPORT");
+		});
+
+		it("credits a spread only to the module spread, not to another the file names (#6021)", () => {
+			doc(docline);
+			track(
+				"scripts/thing.js",
+				"function decide() {}\ndecide();\n\nmodule.exports = {\n\tdecide,\n};\n",
+			);
+			track(
+				"scripts/other.js",
+				"function shout() {}\nshout();\n\nmodule.exports = {\n\tshout,\n};\n",
+			);
+			track(
+				"scripts/caller.js",
+				'const core = require("./other");\nrun({ ...core, ...require("./thing").extra });\n',
+			);
+			const r = run();
+			expect(r.out).toContain("DEAD-EXPORT  scripts/thing.js  decide");
+			expect(r.out).not.toContain("other.js  shout");
+		});
+
 		it("counts a file naming the module in a spawned command", () => {
 			doc(docline);
 			track("scripts/thing.js", review);

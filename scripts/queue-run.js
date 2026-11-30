@@ -42,12 +42,21 @@ const {
 	TSC_NO_WAIT_ENV,
 	TSC_SLOT_ENV,
 	defaultTscQueueDir,
-	launchPeakMb,
+	launchMajor,
 	memoryDenial,
 	tscDenial,
 	tscLaunchBin,
 } = require("./lib/tsc-slot.js");
+const { chargeMb: launchChargeMb } = require("./lib/launch-charge.js");
 const { isCapped } = require("./lib/part-suite-peak.js");
+const {
+	PEAK_FD,
+	isCold,
+	buildMeasuredArgv,
+	peakMbOf,
+	recordTscPeak,
+	tscPeakLogPath,
+} = require("./lib/tsc-peak.js");
 const { rungMb } = require("./lib/suite-ladder.js");
 const { readWindowsRecorded } = require("./lib/windows-memory.js");
 const { writeFd } = require("./lib/write-fd.js");
@@ -214,6 +223,8 @@ const suiteRefusedWith = (why) => (words) => {
  *   sessionId?: string | null,
  *   err?: Out,
  *   tscPeakMb?: number,
+ *   tscScope?: boolean,
+ *   tscPeakLog?: string | null,
  *   gateChargeMb?: number,
  *   gateLog?: string | null,
  *   runStore?: string,
@@ -304,6 +315,7 @@ function sayTscHeld(err) {
  *   options: Options,
  *   err: Out,
  *   finish: (code: number) => void,
+ *   peakFd?: boolean,
  * }} Launch
  */
 
@@ -339,9 +351,9 @@ function buildTscWait(options, words) {
 		...options,
 		queueDir: options.queueDir ?? defaultTscQueueDir(),
 	};
-	const chargeMb =
-		options.tscPeakMb ??
-		launchPeakMb(process.cwd(), { bin: tscLaunchBin(words) ?? "tsc" });
+	const dir = options.worktree?.cwd ?? process.cwd();
+	const major = launchMajor(dir, { bin: tscLaunchBin(words) ?? "tsc" });
+	const chargeMb = options.tscPeakMb ?? launchChargeMb({ kind: "tsc", major });
 	const gate = {
 		gate:
 			options.gate ??
@@ -360,7 +372,91 @@ function buildTscWait(options, words) {
 		start: handing(TSC_SLOT_ENV),
 	};
 	const key = noWait ? null : readJoinKey(words, options.worktree);
-	return key ? withJoining(plain, options, key) : plain;
+	const slotted = key ? withJoining(plain, options, key) : plain;
+	return {
+		...slotted,
+		start: measuring(slotted.start, options, { dir, major, chargeMb }),
+	};
+}
+
+/**
+ * @param {SlotWait["start"]} start
+ * @param {Options} options
+ * @param {{ dir: string, major: number | null, chargeMb: number }} launched
+ * @returns {SlotWait["start"]}
+ */
+const measuring =
+	(start, options, { dir, ...launched }) =>
+	(words, launch) => {
+		const { managerAnswersOnce } = require("./lib/user-scope.js");
+		if (!(options.tscScope ?? managerAnswersOnce()))
+			return start(words, launch);
+		const cold = isCold(dir);
+		const wall = options.clock ?? Date.now;
+		const startedAt = wall();
+		let spawned = false;
+		let text = "";
+		const child = start(buildMeasuredArgv(words), {
+			...launch,
+			peakFd: true,
+			finish: (code) => {
+				try {
+					if (spawned)
+						notePeak(options, launch.err, {
+							...launched,
+							words,
+							text,
+							cold,
+							code,
+							wallS: Math.round((wall() - startedAt) / 1000),
+						});
+				} finally {
+					launch.finish(code);
+				}
+			},
+		});
+		child.once("spawn", () => {
+			spawned = true;
+		});
+		const fd =
+			/** @type {import("node:stream").Readable | null | undefined} */ (
+				child.stdio?.[PEAK_FD]
+			);
+		fd?.setEncoding("utf8");
+		fd?.on("data", (/** @type {string} */ t) => {
+			text += t;
+		});
+		return child;
+	};
+
+/**
+ * @param {Options} options
+ * @param {Out} err
+ * @param {{ words: string[], chargeMb: number, text: string, cold: boolean, major: number | null, code: number, wallS: number }} reading
+ */
+function notePeak(options, err, { words, text, ...reading }) {
+	const peakMb = peakMbOf(text);
+	if (peakMb === null) {
+		err.write(
+			`${LABEL}: this type-check's memory peak would not read from its scope, so it is not recorded (#6022).\n`,
+		);
+		return;
+	}
+	const file =
+		options.tscPeakLog === undefined
+			? tscPeakLogPath(hostRoot())
+			: options.tscPeakLog;
+	const landed = recordTscPeak(file, {
+		at: new Date((options.clock ?? Date.now)()).toISOString(),
+		session: sessionOf(options),
+		peakMb,
+		...reading,
+		command: words.join(" "),
+	});
+	if (!landed && file)
+		err.write(
+			`${LABEL}: this type-check's ${peakMb} MB peak was not logged to ${file}, so the charge check will not count it (#6022).\n`,
+		);
 }
 
 /**
@@ -1092,12 +1188,25 @@ function makeGateSelectionFile(err) {
  *   err: Out,
  *   finish: (code: number) => void,
  *   capture?: ReturnType<typeof captureRun>,
+ *   peakFd?: boolean,
  * }} launch
  */
-function spawnCommand(words, { handed, seat, options, err, finish, capture }) {
+function spawnCommand(
+	words,
+	{ handed, seat, options, err, finish, capture, peakFd },
+) {
 	const [command = "", ...args] = words;
+	/** @type {import("node:child_process").IOType} */
+	const out = capture ? "pipe" : "inherit";
+	/** @type {import("node:child_process").IOType[]} */
+	const stdio = [
+		"inherit",
+		out,
+		out,
+		...(peakFd ? /** @type {const} */ (["pipe"]) : []),
+	];
 	const running = (options.spawnFn ?? spawn)(command, args, {
-		stdio: capture ? ["inherit", "pipe", "pipe"] : "inherit",
+		stdio,
 		...(handed ? { env: { ...process.env, [handed]: seat.ticket } } : {}),
 	});
 	const wall = options.clock ?? Date.now;
@@ -1124,7 +1233,7 @@ function spawnCommand(words, { handed, seat, options, err, finish, capture }) {
 		capture?.close();
 		end(127);
 	});
-	running.once(capture ? "close" : "exit", (code, signal) => {
+	running.once(capture || peakFd ? "close" : "exit", (code, signal) => {
 		if (spawnedAt !== null)
 			capture?.settle({ code, signal, spawnedAt, endedAt: wall() });
 		end(exitStatus(code, signal));

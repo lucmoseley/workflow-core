@@ -2,6 +2,7 @@ const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { withoutGitRedirects } = require("./git-local-env.js");
 const { requiredGroup } = require("./regex-group.js");
 const { NODE_OPTIONS_PATTERN } = require("./node-options-pattern.js");
 
@@ -199,11 +200,15 @@ function expectFixtureSupplies(anchor, supplied, hook = HOOK) {
  * @param {string[]} temps accumulator: the repo's root is pushed here for cleanup
  * @returns {TempRepo}
  */
-function newRepo(prefix, temps) {
+function buildTempRepo(prefix, temps) {
 	const root = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 	temps.push(root);
 	/** @param {string[]} args */
-	const git = (...args) => execFileSync("git", args, { cwd: root });
+	const git = (...args) =>
+		execFileSync("git", args, {
+			cwd: root,
+			env: withoutGitRedirects(process.env),
+		});
 	git("init", "-q", ".");
 	git("config", "user.email", "t@t");
 	git("config", "user.name", "t");
@@ -230,7 +235,7 @@ function writeFiles(root, files) {
  * @returns {TempRepo}
  */
 function stagedRepo(prefix, temps, committed, staged) {
-	const repo = newRepo(prefix, temps);
+	const repo = buildTempRepo(prefix, temps);
 	/** @param {Record<string, string>} files */
 	const put = (files) => {
 		writeFiles(repo.root, files);
@@ -277,7 +282,7 @@ module.exports = {
 	gateHead,
 	gateTmpdir,
 	linkedWorktree,
-	newRepo,
+	buildTempRepo,
 	registerTempCleanup,
 	stagedRepo,
 	writeFiles,

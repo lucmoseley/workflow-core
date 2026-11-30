@@ -65,9 +65,26 @@ def test_counts_hook_timeouts_on_any_tool_and_load_refusals_on_bash_only(corpus)
     assert sum(m["refused"] for m in rows.values()) == 1
 
 
+LOAD1 = 31.2
+REFUSING_HOLD = f"""
+const {{ holdForLoad }} = require(process.argv[1]);
+holdForLoad({{
+  timeoutMs: 0,
+  read: () => ({{ overloaded: true, load1: {LOAD1}, ceiling: 24 }}),
+  out: process.stdout,
+  env: {{}},
+}});
+"""
+
+
 def test_the_refusal_text_is_the_one_run_vitest_prints():
-    source = (REPO / "scripts/lib/cpu-sample.js").read_text()
-    assert d.LOAD_REFUSAL + " ${r.load1}" in source
+    printed = subprocess.run(
+        ["node", "-e", REFUSING_HOLD, str(REPO / "scripts/lib/cpu-sample.js")],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    assert printed.startswith(f"{d.LOAD_REFUSAL} {LOAD1}")
 
 
 def test_reads_only_results_inside_the_window(corpus):
