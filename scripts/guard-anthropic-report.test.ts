@@ -339,6 +339,7 @@ describe("a write inside a sh -c or bash -c string (#6047)", () => {
 		"bash -o pipefail -ec 'cd /tmp && gh issue create -R anthropics/claude-code' argv0",
 		'timeout 5 sh -c "true; gh pr comment 5 -b x -R anthropics/claude-code"',
 		'sh -c "$(echo gh issue) create -R anthropics/claude-code"',
+		'sh -s -c "gh -R anthropics/claude-code issue create"',
 	])("refuses %s", (command) => {
 		expect(emission(command).permissionDecision).toBe("deny");
 	});

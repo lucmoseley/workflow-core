@@ -689,7 +689,9 @@ describe("unwrap reads every command a -c string runs (#4699)", () => {
 		[`sh -c "sh -c 'git push'"`, ["git push"]],
 		["bash script.sh -c x", ["bash script.sh -c x"]],
 		["bash -c", ["bash -c"]],
-		["sh -s -c x", ["sh -s -c x"]],
+		["sh -s -c x", ["x"]],
+		["bash -sc x", ["x"]],
+		["sh -s x", ["sh -s x"]],
 		["bash -- -c x", ["bash -- -c x"]],
 	])("reads a shell's -c string as its runs: %s (#6047)", (command, want) => {
 		expect(runs(command)).toEqual(want);

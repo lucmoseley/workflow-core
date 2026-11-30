@@ -11,6 +11,7 @@ const {
 	OP_MARK,
 	holdRedirectOps,
 	releaseRedirectOps,
+	SHELLS: SHELL_NAMES,
 } = require("./shell-words.js");
 const { trimEndRun } = require("./trim-run.js");
 
@@ -58,7 +59,7 @@ const RELEVANT = [
 	"ksh",
 ];
 
-const SHELLS = ["bash", "sh", "dash", "zsh", "ksh"];
+const SHELLS = [...SHELL_NAMES, "ksh"];
 
 const SCRIPT_WRAPPERS = ["flock", "watch"];
 

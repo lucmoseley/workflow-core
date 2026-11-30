@@ -166,17 +166,26 @@ function judge(run, cmd, segments) {
 		for (const gh of possibleGhCalls(words, run.parsed.spans, cmd.settleWord))
 			judgeGh(run, cmd, gh, { wrapperWords, dirs });
 	}
-	const glued = gluedCommand(segments, cmd.segIdx);
-	if (glued !== null) judgeText(run, cmd, [glued]);
-	for (const script of runScripts(run, cmd)) judgeGlued(run, cmd, script);
+	judgeGluedAt(run, cmd, segments);
+	for (const script of scriptTexts(run, cmd)) judgeGlued(run, cmd, script);
 }
 
 /**
- * #6047
+ * #5980
+ * @param {Run} run
+ * @param {Command} cmd
+ * @param {string[]} segments
+ */
+function judgeGluedAt(run, cmd, segments) {
+	const glued = gluedCommand(segments, cmd.segIdx);
+	if (glued !== null) judgeText(run, cmd, [glued]);
+}
+
+/**
  * @param {Run} run
  * @param {Command} cmd
  */
-function runScripts(run, cmd) {
+function scriptTexts(run, cmd) {
 	const texts = cmd
 		.runs()
 		.flatMap(({ scriptWords }) =>
@@ -202,9 +211,8 @@ function judgeGlued(run, cmd, script) {
 	walkCommands(
 		parsed,
 		(inner) => {
-			const glued = gluedCommand(parsed.segments, inner.segIdx);
-			if (glued !== null) judgeText(run, inner, [glued]);
-			for (const nested of runScripts(run, inner))
+			judgeGluedAt(run, inner, parsed.segments);
+			for (const nested of scriptTexts(run, inner))
 				judgeGlued(run, inner, nested);
 		},
 		{ ...run.ctx, cwd: cmd.cwd },

@@ -334,7 +334,6 @@ function programSource(interpreter, words) {
 }
 
 /**
- * #6047
  * @param {string} shell
  * @param {string[]} words
  * @returns {number | null}
@@ -356,9 +355,8 @@ function shellOperandAt(words) {
 		if (word === "--") return { at: i + 1, inline };
 		if (!isOption(SHELL_FLAGS, word)) return { at: i, inline };
 		const option = parseOption(SHELL_FLAGS, word);
-		if (!("source" in option)) i += option.takesNext ? 1 : 0;
-		else if (option.source === "inline") inline = true;
-		else return { at: words.length, inline: false };
+		if ("source" in option) inline ||= /^-[^-]*c/.test(word);
+		else i += option.takesNext ? 1 : 0;
 	}
 	return { at: words.length, inline };
 }

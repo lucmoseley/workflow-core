@@ -19,6 +19,7 @@ const {
 	dispatchingGhCall,
 	nodeScriptArgs,
 	shellStringAt,
+	SHELLS,
 	SCOPE_MARK,
 	OP_MARK,
 	WORD_BREAK,
@@ -3399,10 +3400,7 @@ function stripOne(st, first, spans) {
 		return "next";
 	}
 	if (st.judged.includes(w)) return "done";
-	const at = shellStringAt(
-		w,
-		st.ws.slice(1).map((x) => literal(x, spans).text),
-	);
+	const at = shellStringIn(st, w, spans);
 	if (at !== null) return stripShell(st, at + 1, spans);
 	const wrapper = WRAPPERS.get(w);
 	if (!wrapper) return "done";
@@ -3419,6 +3417,15 @@ function stripOne(st, first, spans) {
 	drop(st, wrapper.positionals);
 	return stepAfterFlags(st, wrapper, spans);
 }
+
+/** @param {Strip} st @param {string} w @param {string[]} spans */
+const shellStringIn = (st, w, spans) =>
+	SHELLS.includes(w)
+		? shellStringAt(
+				w,
+				st.ws.slice(1).map((x) => literal(x, spans).text),
+			)
+		: null;
 
 /**
  * #6047
