@@ -8,7 +8,6 @@ const { caught, orFallback } = require("./caught.js");
 const { CHILD_MAX_BUFFER } = require("./child-buffer.js");
 const { consultMemo, dropKeptReads } = require("./git-read-memo.js");
 const { spawnTimeout } = require("./hook-deadline.js");
-const { writeFd } = require("./write-fd.js");
 
 const pExecFile = promisify(execFile);
 
@@ -162,7 +161,7 @@ function execGit(args, opts = {}) {
 	const read = consultGitMemo(args, full);
 	if (!read) return execFileSync(gitBinary(), args, full);
 	if (opts.stdio === undefined && read.stderr?.length)
-		writeFd(2, read.stderr.toString());
+		require("./write-fd.js").writeFd(2, read.stderr.toString());
 	return stdoutOrThrow(read, [gitBinary(), ...args]);
 }
 

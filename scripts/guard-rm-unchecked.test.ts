@@ -67,7 +67,7 @@ describe("the refusal, end to end", () => {
 		expect(fs.existsSync(failOpenLogPath(config, dir))).toBe(false);
 	});
 
-	it("passes a re-send whose latch sits at guard-entry.js's latchPath, a subagent's keyed on its agent id", () => {
+	it("passes a re-send whose latch sits at kit-context.js's latchPath, a subagent's keyed on its agent id", () => {
 		fs.mkdirSync(path.join(dir, ".claude", "tmp", "markers"), {
 			recursive: true,
 		});

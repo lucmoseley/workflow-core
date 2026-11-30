@@ -1,12 +1,12 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { GIT_TIMEOUT_MS, execGit } = require("./git.js");
-const { readCommittedFile } = require("./git-objects.js");
 const { isRepoPath, isRepoPathList } = require("./repo-path.js");
 const { hostRoot } = require("./host-root.js");
 const { caught, orFallback } = require("./caught.js");
-const { writeFd } = require("./write-fd.js");
-const { readGhLogin } = require("./gh-binary.js");
+
+/** @type {typeof import("./write-fd.js").writeFd} */
+const writeFd = (fd, text) => require("./write-fd.js").writeFd(fd, text);
 
 const CONFIG_PATH = path.posix.join(".claude", "workflow-core.json");
 
@@ -428,7 +428,9 @@ function parseConfigFile(file) {
 function parseConfigBlob(root, rev, file) {
 	let text;
 	try {
-		text = readCommittedFile(rev, CONFIG_PATH, { cwd: root });
+		text = require("./git-objects.js").readCommittedFile(rev, CONFIG_PATH, {
+			cwd: root,
+		});
 	} catch (err) {
 		throw configError(file, "cannot be read", err);
 	}
@@ -1100,7 +1102,7 @@ function deriveTracker(root) {
 }
 
 function deriveLogin() {
-	const login = orFallback(readGhLogin, "");
+	const login = orFallback(require("./gh-binary.js").readGhLogin, "");
 	return login || undefined;
 }
 
