@@ -200,7 +200,7 @@ function expectFixtureSupplies(anchor, supplied, hook = HOOK) {
  * @param {string[]} temps accumulator: the repo's root is pushed here for cleanup
  * @returns {TempRepo}
  */
-function newRepo(prefix, temps) {
+function buildTempRepo(prefix, temps) {
 	const root = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 	temps.push(root);
 	/** @param {string[]} args */
@@ -235,7 +235,7 @@ function writeFiles(root, files) {
  * @returns {TempRepo}
  */
 function stagedRepo(prefix, temps, committed, staged) {
-	const repo = newRepo(prefix, temps);
+	const repo = buildTempRepo(prefix, temps);
 	/** @param {Record<string, string>} files */
 	const put = (files) => {
 		writeFiles(repo.root, files);
@@ -282,7 +282,7 @@ module.exports = {
 	gateHead,
 	gateTmpdir,
 	linkedWorktree,
-	newRepo,
+	buildTempRepo,
 	registerTempCleanup,
 	stagedRepo,
 	writeFiles,

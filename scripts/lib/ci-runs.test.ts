@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { newRepo, registerTempCleanup } from "./precommit-gate-harness";
+import { buildTempRepo, registerTempCleanup } from "./precommit-gate-harness";
 import { ROOT } from "./precommit-gate-testkit";
 import { runInProcess } from "./run-in-process.js";
 
@@ -17,7 +17,7 @@ const host = (
 	scripts?: Record<string, string>,
 	config?: Record<string, unknown>,
 ) => {
-	const { root } = newRepo("ci-runs-host-", temps);
+	const { root } = buildTempRepo("ci-runs-host-", temps);
 	const dir = path.join(root, ".github", "workflows");
 	fs.mkdirSync(dir, { recursive: true });
 	for (const [name, body] of Object.entries(workflows))

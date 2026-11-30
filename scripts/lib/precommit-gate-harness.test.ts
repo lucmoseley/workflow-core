@@ -7,12 +7,12 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	armingPattern,
+	buildTempRepo,
 	cutGateFragment,
 	expectFixtureSupplies,
 	gateHead,
 	gateTmpdir,
 	linkedWorktree,
-	newRepo,
 	registerTempCleanup,
 	stagedRepo,
 } from "./precommit-gate-harness";
@@ -263,9 +263,9 @@ describe("expectFixtureSupplies", () => {
 	});
 });
 
-describe("newRepo", () => {
+describe("buildTempRepo", () => {
 	it("returns a repo git can commit in", () => {
-		const { root, git } = newRepo("harness-", temps);
+		const { root, git } = buildTempRepo("harness-", temps);
 		fs.writeFileSync(path.join(root, "a.txt"), "a\n");
 		git("add", "--", "a.txt");
 		git("commit", "-qm", "a");
@@ -274,14 +274,14 @@ describe("newRepo", () => {
 	});
 
 	it("registers the root for cleanup rather than removing it itself", () => {
-		const { root } = newRepo("harness-", temps);
+		const { root } = buildTempRepo("harness-", temps);
 
 		expect(temps).toContain(root);
 		expect(fs.existsSync(root)).toBe(true);
 	});
 
 	const leakSentinel = () => {
-		const { root } = newRepo("harness-", temps);
+		const { root } = buildTempRepo("harness-", temps);
 		const sentinel = path.join(root, "sentinel.gitconfig");
 		fs.writeFileSync(sentinel, "");
 		vi.stubEnv("GIT_CONFIG", sentinel);
@@ -296,19 +296,19 @@ describe("newRepo", () => {
 
 	it("keeps its identity out of the file a leaked GIT_CONFIG names (#6011)", () => {
 		const { sentinel } = leakSentinel();
-		const { git } = newRepo("harness-", temps);
+		const { git } = buildTempRepo("harness-", temps);
 		expect(String(git("config", "--local", "user.email")).trim()).toBe("t@t");
 		expect(fs.readFileSync(sentinel, "utf8")).toBe("");
 	});
 
 	it("keeps the suite's own git config pairs", () => {
-		const { git } = newRepo("harness-", temps);
+		const { git } = buildTempRepo("harness-", temps);
 		expect(String(git("config", "--get", "gc.auto")).trim()).toBe("0");
 	});
 
 	it("hands back a fresh directory each time", () => {
-		expect(newRepo("harness-", temps).root).not.toBe(
-			newRepo("harness-", temps).root,
+		expect(buildTempRepo("harness-", temps).root).not.toBe(
+			buildTempRepo("harness-", temps).root,
 		);
 	});
 });
@@ -349,7 +349,7 @@ describe("stagedRepo", () => {
 
 describe("gateTmpdir (#2648)", () => {
 	it("makes a directory inside the repo's own .git that no status reports, and hands the same one back", () => {
-		const { root, git } = newRepo("harness-", temps);
+		const { root, git } = buildTempRepo("harness-", temps);
 		const dir = gateTmpdir(root);
 		fs.writeFileSync(path.join(dir, "wfc-shellcheck.lock"), "");
 
@@ -372,7 +372,7 @@ describe("writeCheckerDelegates (mantahostels#2073)", () => {
 			fixturePath,
 			"process.exit(process.argv[2] === 'refuse' ? 1 : 0);\n",
 		);
-		const { root } = newRepo("delegate-", temps);
+		const { root } = buildTempRepo("delegate-", temps);
 		writeCheckerDelegates(root, [fixtureName]);
 		const delegate = path.join(root, "scripts", fixtureName);
 
@@ -382,7 +382,7 @@ describe("writeCheckerDelegates (mantahostels#2073)", () => {
 
 	it("pins 128 + signal number when the real checker dies to a signal, distinct from a refusal's exit 1 (mantahostels#2128)", () => {
 		fs.writeFileSync(fixturePath, "process.kill(process.pid, 'SIGTERM');\n");
-		const { root } = newRepo("delegate-", temps);
+		const { root } = buildTempRepo("delegate-", temps);
 		writeCheckerDelegates(root, [fixtureName]);
 		const delegate = path.join(root, "scripts", fixtureName);
 
@@ -393,7 +393,7 @@ describe("writeCheckerDelegates (mantahostels#2073)", () => {
 	});
 
 	it("writes a delegate that spawns the real checker and requires only the signal-status library beside it", () => {
-		const { root } = newRepo("delegate-", temps);
+		const { root } = buildTempRepo("delegate-", temps);
 		writeCheckerDelegates(root, [fixtureName]);
 		const body = fs.readFileSync(
 			path.join(root, "scripts", fixtureName),

@@ -125,7 +125,7 @@ const { runInProcess } = lib("run-in-process.js");
 const harness = lib("precommit-gate-harness.js");
 const cleanups = [];
 const temps = harness.registerTempCleanup((fn) => cleanups.push(fn));
-const { root } = harness.newRepo("adopter-repo-", temps);
+const { root } = harness.buildTempRepo("adopter-repo-", temps);
 const hook = "if git diff --cached --quiet -- x; then :; else\\n\\tnode scripts/check-x.js\\nfi\\n";
 harness.expectFixtureSupplies("scripts/check-x.js", ["scripts/check-x.js"], hook);
 fs.writeFileSync(path.join(root, "hi.js"), "console.log('hi');\\n");

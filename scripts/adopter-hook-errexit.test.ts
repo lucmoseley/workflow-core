@@ -6,7 +6,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { HOOKS, renderHookShim } from "./lib/adopter-skeleton";
 import {
-	newRepo,
+	buildTempRepo,
 	registerTempCleanup,
 	stagedRepo,
 } from "./lib/precommit-gate-harness";
@@ -57,7 +57,7 @@ describe("every core hook carries its own errexit (#745)", () => {
 
 describe("an adopter's pre-push under `set -e` (#745)", () => {
 	it("still refuses no push when its plugin holds none of the scripts", () => {
-		const { root } = newRepo("hook-errexit-push-", temps);
+		const { root } = buildTempRepo("hook-errexit-push-", temps);
 		const r = spawnSync("sh", ["-e", path.join(ROOT, ".husky", "pre-push")], {
 			cwd: root,
 			input: "",

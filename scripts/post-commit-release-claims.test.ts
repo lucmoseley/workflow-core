@@ -27,13 +27,16 @@ import {
 	STEPS,
 	stubProgram,
 } from "./lib/post-commit-testkit";
-import { newRepo, registerTempCleanup } from "./lib/precommit-gate-harness";
+import {
+	buildTempRepo,
+	registerTempCleanup,
+} from "./lib/precommit-gate-harness";
 import { commitOverSequencer } from "./lib/precommit-gate-testkit";
 
 const temps = registerTempCleanup();
 
 function hookRepo(prefix: string, files: string[]) {
-	const repo = newRepo(prefix, temps);
+	const repo = buildTempRepo(prefix, temps);
 	for (const f of files) {
 		fs.mkdirSync(path.join(repo.root, path.dirname(f)), { recursive: true });
 		fs.writeFileSync(path.join(repo.root, f), "x");
