@@ -1,4 +1,3 @@
-const { readBodyFile } = require("./body-file.js");
 const os = require("node:os");
 const { gitOrNull, HOOK_GIT_TIMEOUT_MS } = require("./git.js");
 
@@ -14,24 +13,23 @@ const readOriginUrl = (dir) =>
  *   import("./issue-claim-hook.js").ClaimPorts}
  */
 function buildHostPorts({ root, payload }) {
-	const issueClaims = require("./arbiter-issue-claims.js");
-	const { recordAct } = require("./arbiter-ledger.js");
+	// #6035
 	return {
 		payload,
 		envSession: process.env.CLAUDE_CODE_SESSION_ID ?? "",
 		root,
 		home: os.homedir(),
 		originUrl: readOriginUrl,
-		readFile: readBodyFile,
+		readFile: (p) => require("./body-file.js").readBodyFile(p),
 		claimIssue: (n, sessionId) => {
-			issueClaims.claimIssue(n, { sessionId });
+			require("./arbiter-issue-claims.js").claimIssue(n, { sessionId });
 		},
 		releaseIssue: (n, sessionId) => {
-			issueClaims.releaseIssue(n, { sessionId });
+			require("./arbiter-issue-claims.js").releaseIssue(n, { sessionId });
 		},
 		recordAct: (act, sessionId) => {
 			try {
-				recordAct(act, sessionId);
+				require("./arbiter-ledger.js").recordAct(act, sessionId);
 			} catch (e) {
 				require("./arbiter-core.js").logError("record act", e);
 			}

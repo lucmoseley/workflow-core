@@ -1,7 +1,5 @@
 const fs = require("node:fs");
 const { caught } = require("./caught.js");
-const { readRuns } = require("./test-log.js");
-const { repoRoot } = require("./test-pass-marker.js");
 const { readConfig } = require("./workflow-core-config.js");
 
 /**
@@ -9,11 +7,18 @@ const { readConfig } = require("./workflow-core-config.js");
  * @returns {import("./lost-verdict.js").VerdictPorts}
  */
 function buildHostPorts({ root, payload, log }) {
-	const logRoot = repoRoot(root) ?? root;
+	// #6035
+	/** @type {string | undefined} */
+	let logRoot;
+	const logRootOnce = () => {
+		logRoot ??= require("./test-pass-marker.js").repoRoot(root) ?? root;
+		return logRoot;
+	};
 	return {
 		payload,
-		logRoot,
-		readRuns: (session) => readRuns(logRoot, session),
+		logRoot: logRootOnce,
+		readRuns: (session) =>
+			require("./test-log.js").readRuns(logRootOnce(), session),
 		readFile: (file) => fs.readFileSync(file, "utf8"),
 		now: Date.now,
 		runners: () => {

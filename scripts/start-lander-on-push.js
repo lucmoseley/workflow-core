@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 // #5865
 
-const { readSymbolicName } = require("./lib/git-tree.js");
 const { run } = require("./lib/guard-entry.js");
 const { decide } = require("./lib/lander-on-push.js");
 
@@ -10,5 +9,8 @@ run({
 	noun: "lander start",
 	event: "PostToolUse",
 	decide,
-	ports: () => ({ symbolicName: (tree, src) => readSymbolicName(tree, src) }),
+	ports: () => ({
+		symbolicName: (tree, src) =>
+			require("./lib/git-tree.js").readSymbolicName(tree, src),
+	}),
 });

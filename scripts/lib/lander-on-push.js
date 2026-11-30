@@ -1,6 +1,4 @@
 const path = require("node:path");
-const { isQueueHead } = require("./landing-refs.js");
-const { readPush } = require("./push-dests.js");
 const { parseCommand, walkGit } = require("./shell-parse.js");
 
 /**
@@ -20,6 +18,9 @@ function decide(command, ctx) {
 	walkGit(
 		parsed,
 		({ tree, args }) => {
+			// #6035
+			const { readPush } = require("./push-dests.js");
+			const { isQueueHead } = require("./landing-refs.js");
 			const read = readPush(args, parsed.spans, (src) =>
 				ctx.symbolicName(tree, src),
 			);
