@@ -9,8 +9,15 @@ const { parseEdges } = require("./guard-reach.js");
 const { shellOperands } = require("./shell-operands.js");
 const { escapeRe, requiredGroup } = require("./regex-group.js");
 const { byCodeUnit } = require("./by-code-unit.js");
+const { heldInShape } = require("./read-site-shapes.js");
 const { LOADS_BODY, pragmaLine } = require("./code-edges-pragmas.js");
-const { JS_TEST_FILE, isJsTestFile, isTestKind } = require("./test-kind.js");
+const {
+	JS_TEST_FILE,
+	PY_TEST_FILE,
+	isJsTestFile,
+	isTestKind,
+} = require("./test-kind.js");
+const { pythonUnseenSites } = require("./python-test-reads.js");
 const { isUnder } = require("./is-under.js");
 const { programLibs } = require("./program-libs.js");
 const {
@@ -1010,8 +1017,7 @@ function scriptDeps(file, source, tracked) {
 }
 
 const SHAPE = {
-	variable: (/** @type {string} */ name) =>
-		`a path segment held in \`${name}\``,
+	variable: heldInShape,
 	template: "a template literal with an interpolation it cannot resolve",
 	spread: "a spread argument",
 	computed: "a computed path argument",
@@ -2272,10 +2278,24 @@ function buildManifest(tracked, read, { sites = false } = {}) {
 		for (const p of d.found) addReader(byDoc, p, t);
 		if (d.sites.length > 0) unseen[t] = d.sites;
 	}
+	if (sites) addPythonSites(unseen, tracked, read);
 	addNearestReaders(byDoc, byClosure, esmReach(tests, tracked, read));
 	const edges = sortedEdges(byDoc);
 	const anchored = new Set([...byDoc.values()].flatMap((r) => [...r])).size;
 	return { edges, anchored, tests: tests.length, warnings, unseen };
+}
+
+/**
+ * @param {Record<string, Site[]>} unseen
+ * @param {Set<string>} tracked
+ * @param {(p: string) => string} read
+ * @returns {void}
+ */
+function addPythonSites(unseen, tracked, read) {
+	for (const t of [...tracked].filter((p) => PY_TEST_FILE.test(p)).sort()) {
+		const found = pythonUnseenSites(read(t), t, tracked);
+		if (found.length > 0) unseen[t] = found;
+	}
 }
 
 /**

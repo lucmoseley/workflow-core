@@ -7,6 +7,7 @@ const {
 	pytestSiblings,
 } = require("./test-kind.js");
 const { pytestCollected } = require("./pytest-collection.js");
+const { pythonReads } = require("./python-test-reads.js");
 const {
 	directImports,
 	testsReading,
@@ -121,33 +122,6 @@ const pythonImports = (source, self, tracked) =>
 			.flatMap((mod) => pythonCandidates(mod, path.posix.dirname(self)))
 			.filter((p) => tracked.has(p)),
 	);
-
-const PY_LITERAL = /(["'])((?:(?!\1)[^\\\n])*)\1/g;
-
-/**
- * @param {string} source
- * @param {string} self
- * @param {Set<string>} tracked
- * @returns {Set<string>}
- */
-function pythonReads(source, self, tracked) {
-	const named = new Set();
-	for (const [, , text = ""] of source.matchAll(PY_LITERAL))
-		for (const seg of text.split("/")) if (seg) named.add(seg);
-	const dir = path.posix.dirname(self);
-	const prefix = dir === "." ? "" : `${dir}/`;
-	return new Set(
-		[...tracked].filter(
-			(p) =>
-				p !== self &&
-				p.startsWith(prefix) &&
-				p
-					.slice(prefix.length)
-					.split("/")
-					.every((seg) => named.has(seg)),
-		),
-	);
-}
 
 /**
  * @type {Record<"vitest"|"pytest", { isTest: (p: string) => boolean,
