@@ -349,6 +349,24 @@ describe("a keyed template", () => {
 	});
 });
 
+describe("a template whose build throws", () => {
+	const broken = defineTemplate(() => {
+		throw new Error("build failed");
+	});
+	const templateDirs = () =>
+		fs
+			.readdirSync(scratchBase())
+			.filter((name) => name.startsWith("git-fixture-tpl-"));
+
+	it("removes the directory it was building into", () => {
+		const before = templateDirs();
+		expect(() => broken.instantiate(path.join(root, "x"))).toThrow(
+			"build failed",
+		);
+		expect(templateDirs()).toEqual(before);
+	});
+});
+
 describe("the escape hatch", () => {
 	let builds = 0;
 	const template = defineTemplate((dir) => {

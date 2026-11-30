@@ -85,10 +85,7 @@ class Template {
 	constructor(
 		private readonly build: BuildFn,
 		private readonly leakCheckMode: LeakCheckMode,
-		cleanUpAfterAll = true,
-	) {
-		if (cleanUpAfterAll) afterAll(() => this.dispose());
-	}
+	) {}
 
 	dispose(): void {
 		if (this.dir) fs.rmSync(this.dir, { recursive: true, force: true });
@@ -98,7 +95,12 @@ class Template {
 	private ensureBuilt(): string {
 		if (this.dir === null) {
 			const dir = mkScratchDir("git-fixture-tpl-");
-			this.build(dir);
+			try {
+				this.build(dir);
+			} catch (err) {
+				fs.rmSync(dir, { recursive: true, force: true });
+				throw err;
+			}
 			this.dir = dir;
 		}
 		return this.dir;
@@ -396,6 +398,7 @@ export function defineTemplate(
 
 	if (typeof buildOrVariants === "function") {
 		const template = new Template(buildOrVariants, leakCheckMode);
+		afterAll(() => template.dispose());
 		return {
 			instantiate: (destination: string, instOpts?: InstantiateOptions) =>
 				template.instantiate(destination, instOpts),
@@ -405,6 +408,9 @@ export function defineTemplate(
 	const templates = new Map<string, Template>();
 	for (const [name, build] of Object.entries(buildOrVariants))
 		templates.set(name, new Template(build, leakCheckMode));
+	afterAll(() => {
+		for (const template of templates.values()) template.dispose();
+	});
 
 	return {
 		instantiate: (destination, variant, instOpts) => {
@@ -428,7 +434,9 @@ export interface KeyedTemplateHandle<K> {
 	) => string;
 }
 
-export function defineKeyedTemplate<K>(
+export function defineKeyedTemplate<
+	K extends Record<string, string | undefined>,
+>(
 	buildFor: (key: K) => BuildFn,
 	options: DefineTemplateOptions = {},
 ): KeyedTemplateHandle<K> {
@@ -443,7 +451,7 @@ export function defineKeyedTemplate<K>(
 			const id = JSON.stringify(key);
 			let template = templates.get(id);
 			if (!template) {
-				template = new Template(buildFor(key), leakCheckMode, false);
+				template = new Template(buildFor(key), leakCheckMode);
 				templates.set(id, template);
 			}
 			return template.instantiate(destination, instOpts);
