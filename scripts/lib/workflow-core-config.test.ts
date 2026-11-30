@@ -664,6 +664,13 @@ describe("readConfig — each simple key's valid, malformed and absent value (#1
 			'an object of "workflow", "repo" (owner/name, holding the holds\' issues) and "mention" (a login, no @)',
 			undefined,
 		],
+		[
+			"ciRuns",
+			["ruffCheck", "shfmt"],
+			["ruff"],
+			"a non-empty array of the tools CI reaches only through a script file, each one of shfmt, ruffFormat, ruffCheck, shellcheck, actionlint",
+			undefined,
+		],
 		["suiteRunners", ["a.sh"], "a.sh", arrayOfStrings, undefined],
 		[
 			"worktreeLinks",

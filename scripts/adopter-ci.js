@@ -2,6 +2,7 @@
 
 const { spawnSync } = require("node:child_process");
 const path = require("node:path");
+const { CI_COMMANDS } = require("./lib/adopter-ci.js");
 const { hostRoot } = require("./lib/host-root.js");
 const { readRunsAt } = require("./lib/local-tester.js");
 const {
@@ -12,9 +13,6 @@ const {
 const { coreRoot } = require("./lib/script-path.js");
 const { readConfig } = require("./lib/workflow-core-config.js");
 const { writeFd } = require("./lib/write-fd.js");
-
-/** @type {readonly import("./lib/workflow-core-config.js").Command[]} */
-const CI_COMMANDS = ["check", "lint", "typecheck"];
 
 /**
  * @param {string} title

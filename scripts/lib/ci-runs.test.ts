@@ -10,9 +10,12 @@ import { runInProcess } from "./run-in-process.js";
 const temps = registerTempCleanup();
 const PROGRAM = path.join(ROOT, "scripts", "lib", "ci-runs.js");
 
+const { renderCiWorkflow } = require("./adopter-ci.js");
+
 const host = (
 	workflows: Record<string, string>,
 	scripts?: Record<string, string>,
+	config?: Record<string, unknown>,
 ) => {
 	const { root } = newRepo("ci-runs-host-", temps);
 	const dir = path.join(root, ".github", "workflows");
@@ -24,6 +27,13 @@ const host = (
 			path.join(root, "package.json"),
 			JSON.stringify({ scripts }),
 		);
+	if (config) {
+		fs.mkdirSync(path.join(root, ".claude"), { recursive: true });
+		fs.writeFileSync(
+			path.join(root, ".claude", "workflow-core.json"),
+			JSON.stringify(config),
+		);
+	}
 	return root;
 };
 
@@ -61,5 +71,57 @@ describe("ci-runs.js as a program — tool_gate's reading (#1629)", () => {
 		expect(stdout).toBe("");
 		expect(stderr).toMatch(/usage: node ci-runs\.js <shfmt\|.*\|actionlint>/);
 		expect(code).toBe(2);
+	});
+});
+
+describe("the generated CI workflow's commands count as what it runs (#6001)", () => {
+	const generated = {
+		"workflow-core-ci.yml": renderCiWorkflow({ runner: "ubuntu-slim" }),
+	};
+	const tools = ["ruffCheck", "ruffFormat", "shfmt"] as const;
+	const ci = (root: string) => tools.map((t) => run(root, [t]).stdout.trim());
+
+	it("reads commands.check through package.json as a workflow's own text is read", () => {
+		const root = host(
+			generated,
+			{ "check:py": "ruff check . && ruff format --check ." },
+			{ commands: { check: "npm run check:py" } },
+		);
+		expect(ci(root)).toEqual([
+			"ci:.github/workflows/workflow-core-ci.yml",
+			"ci:.github/workflows/workflow-core-ci.yml",
+			"ci:",
+		]);
+	});
+
+	it("reads no declared command into a workflow of the repo's own", () => {
+		const root = host(
+			{ "own.yml": "      - run: npm test\n" },
+			{ "check:py": "ruff check ." },
+			{ commands: { check: "npm run check:py" } },
+		);
+		expect(run(root, ["ruffCheck"]).stdout).toBe("ci:\n");
+	});
+
+	it("takes mantahostels' runner, which names its tools in a script file, at its ciRuns declaration", () => {
+		const scripts = {
+			"check:ci": "node scripts/ci-checks.js",
+			"check:py": "ruff check . && ruff format --check .",
+			"check:sh:format":
+				"node scripts/lib/resolve-core.js scripts/check-shfmt.js",
+		};
+		const commands = { check: "npm run check:ci" };
+		expect(ci(host(generated, scripts, { commands }))).toEqual([
+			"ci:",
+			"ci:",
+			"ci:",
+		]);
+		const declared = host(generated, scripts, {
+			commands,
+			ciRuns: [...tools],
+		});
+		expect(ci(declared)).toEqual(
+			tools.map(() => "ci:.claude/workflow-core.json ciRuns"),
+		);
 	});
 });

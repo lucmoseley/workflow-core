@@ -53,6 +53,13 @@ const OWN_MISSING_LINE = `WARN ${CONFIG_PATH}: no own tracker resolves, so "corp
 const DEPLOYS = /** @type {const} */ (["vercel"]);
 const LANDING_TESTERS = /** @type {const} */ (["auto", "local", "actions"]);
 const CI_RUNNERS = /** @type {const} */ (["ubuntu-slim", "ubuntu-24.04-arm"]);
+const CI_TOOLS = /** @type {const} */ ([
+	"shfmt",
+	"ruffFormat",
+	"ruffCheck",
+	"shellcheck",
+	"actionlint",
+]);
 // GitHub ends a single-CPU runner's job at 15 minutes: https://docs.github.com/en/actions/reference/runners/github-hosted-runners
 const SLIM_MAX_MINUTES = 15;
 
@@ -113,6 +120,7 @@ const KNOWN_KEYS = [
 	"founderNotice",
 	"ci",
 	"ciSetup",
+	"ciRuns",
 	"suiteRunners",
 	"worktreeLinks",
 	"polled",
@@ -137,6 +145,7 @@ const unsetCommands = () =>
 /** @typedef {typeof DEPLOYS[number]} Deploy */
 /** @typedef {typeof LANDING_TESTERS[number]} LandingTester */
 /** @typedef {typeof CI_RUNNERS[number]} CiRunner */
+/** @typedef {typeof CI_TOOLS[number]} CiTool */
 /** @typedef {{runner: CiRunner, timeoutMinutes?: number}} Ci */
 /** @typedef {typeof PYTHON_KINDS[number]} PythonKind */
 /**
@@ -182,6 +191,7 @@ const unsetCommands = () =>
  * @property {number} [fullTestShards]
  * @property {Ci} [ci]
  * @property {string[]} [ciSetup]
+ * @property {CiTool[]} [ciRuns]
  * @property {FounderNotice} [founderNotice]
  * @property {string[]} [suiteRunners]
  * @property {string[]} [worktreeLinks]
@@ -271,6 +281,12 @@ const isCommandList = (v) =>
 
 /** @param {unknown} v @returns {v is string[]} */
 const isTokenList = (v) => isStringArray(v) && v.every((x) => /^\S+$/.test(x));
+
+/** @param {unknown} v @returns {v is CiTool[]} */
+const isCiToolList = (v) =>
+	Array.isArray(v) &&
+	v.length > 0 &&
+	v.every((x) => CI_TOOLS.includes(/** @type {CiTool} */ (x)));
 
 /** @param {unknown} v @returns {v is boolean} */
 const isBoolean = (v) => typeof v === "boolean";
@@ -915,6 +931,12 @@ function readConfig({
 		isCommandList,
 		"a non-empty array of shell commands, each a non-empty string of one line",
 	);
+	const ciRuns = readKey(
+		cfg,
+		"ciRuns",
+		isCiToolList,
+		`a non-empty array of the tools CI reaches only through a script file, each one of ${CI_TOOLS.join(", ")}`,
+	);
 	const founderNotice = readKey(
 		cfg,
 		"founderNotice",
@@ -1024,6 +1046,7 @@ function readConfig({
 		landingTester,
 		ci,
 		ciSetup,
+		ciRuns,
 		founderNotice,
 		suiteRunners,
 		worktreeLinks,
@@ -1501,6 +1524,7 @@ module.exports = {
 	CONFIG_PATH,
 	hasConfig,
 	PYTHON_KINDS,
+	CI_TOOLS,
 	retroFault,
 	faultsOn,
 	archScanFault,

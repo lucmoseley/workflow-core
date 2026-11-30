@@ -4,6 +4,9 @@ const CI_WORKFLOW = ".github/workflows/workflow-core-ci.yml";
 
 const CORE_MARKER = "# CORE-OWNED.";
 
+/** @type {readonly import("./workflow-core-config.js").Command[]} */
+const CI_COMMANDS = ["check", "lint", "typecheck"];
+
 // 2.9 min measured, #5347
 const DEFAULT_TIMEOUT_MINUTES = 15;
 
@@ -145,6 +148,7 @@ ${renderJobEnv()}${renderSetupSteps({ setup })}
 const isCoreWorkflow = (text) => text.startsWith(CORE_MARKER);
 
 module.exports = {
+	CI_COMMANDS,
 	CORE_MARKER,
 	CI_WORKFLOW,
 	renderCiWorkflow,

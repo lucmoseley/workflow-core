@@ -13,6 +13,7 @@ const {
 	shellFinding,
 } = require("./lib/formatters");
 const { caught } = require("./lib/caught.js");
+const { ciRunsHint } = require("./lib/ci-runs.js");
 const { readBlob, spawn, readStagedDiff } = require("./lib/staged");
 const { relativeUnder } = require("./lib/is-under.js");
 const { scriptPath } = require("./lib/script-path.js");
@@ -35,7 +36,7 @@ function checkShell(ctx, shell, { readStagedBlob, refuse }) {
 	const format = loadShfmt();
 	if (!format)
 		ctx.broken(
-			`@wasm-fmt/shfmt is not installed for ${shell.length} staged shell path(s) — install it: ${SHFMT_INSTALL}`,
+			`@wasm-fmt/shfmt is not installed for ${shell.length} staged shell path(s) — install it: ${SHFMT_INSTALL}, or, ${ciRunsHint("shfmt")}`,
 		);
 	let checked = 0;
 	for (const p of shell) {
@@ -66,7 +67,7 @@ function checkPython(ctx, python, { readStagedBlob, refuse }) {
 		const r = spawn(RUFF, args, readStagedBlob(p));
 		if (r.error)
 			ctx.broken(
-				`cannot run ${RUFF} (${r.error.message}) for ${python.length} staged Python path(s) — install it: ${RUFF_INSTALL}`,
+				`cannot run ${RUFF} (${r.error.message}) for ${python.length} staged Python path(s) — install it: ${RUFF_INSTALL}, or, ${ciRunsHint("ruffFormat")}`,
 			);
 		checked++;
 		if (r.status === 1) refuse("UNFORMATTED", p, "not ruff-formatted");

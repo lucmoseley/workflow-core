@@ -22,7 +22,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { createRequire } = require("node:module");
-const { readCiRuns } = require("./ci-runs.js");
+const { ciRunsHint, readCiRuns } = require("./ci-runs.js");
 const { requiredGroup } = require("./regex-group.js");
 const { caught, ignoreFailure, orFallback } = require("./caught.js");
 const { noop } = require("./noop.js");
@@ -340,7 +340,8 @@ function lintMissing() {
 	writeFd(
 		2,
 		`pre-commit: ${RUFF} is not on PATH and no workflow under .github/workflows/ runs ruff check, so the ruff gate refused this commit.\n` +
-			`  Install it: ${RUFF_INSTALL}\n`,
+			`  Install it: ${RUFF_INSTALL}\n` +
+			`  Or, ${ciRunsHint("ruffCheck")}.\n`,
 	);
 	return "refuse";
 }
