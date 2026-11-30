@@ -25,7 +25,6 @@ const AREA = "Strategy & Brand";
 const HEADING =
 	/^## Cycle (\d+) — (\d{4}-\d{2}-\d{2}) (?:→|->) (\d{4}-\d{2}-\d{2})\s*$/;
 const STATUS = /^\*\*Status:\*\*\s*(open|closed)\b/m;
-// #6063
 const PAUSED =
 	/^\*\*Paused:\*\* (\d{4}-\d{2}-\d{2}) — re-ask (\d{4}-\d{2}-\d{2}) — ((?:[\w.-]+(?:\/[\w.-]+)?)?#\d+ Q\d+)\s*$/;
 const PAUSED_SPELLING =
@@ -56,27 +55,24 @@ function parseCycles(text, logPath) {
 			continue;
 		}
 		if (inCycle && line.startsWith("## "))
-			cycles.push(...cycleAt(lines, i, logPath));
+			cycles.push(cycleAt(line, lines, i, logPath));
 	}
 	return { cycles, pause };
 }
 
 /**
+ * @param {string} line
  * @param {string[]} lines
  * @param {number} i
  * @param {string} logPath
- * @returns {Cycle[]}
+ * @returns {Cycle}
  */
-function cycleAt(lines, i, logPath) {
-	const line = lines[i] ?? "";
+function cycleAt(line, lines, i, logPath) {
 	const m = HEADING.exec(line);
-	if (!m) {
-		if (/^## Cycle\b/.test(line))
-			throw new Error(
-				`${logPath}: "${line.trim()}" is not a readable cycle heading. Spell it "## Cycle <n> — YYYY-MM-DD → YYYY-MM-DD".`,
-			);
-		return [];
-	}
+	if (!m)
+		throw new Error(
+			`${logPath}: "${line.trim()}" is not a readable cycle heading. Spell it "## Cycle <n> — YYYY-MM-DD → YYYY-MM-DD".`,
+		);
 	const next = lines.findIndex((l, j) => j > i && l.startsWith("## "));
 	const section = lines
 		.slice(i + 1, next === -1 ? lines.length : next)
@@ -86,15 +82,13 @@ function cycleAt(lines, i, logPath) {
 		throw new Error(
 			`${logPath}: "${line.trim()}" carries no "**Status:** open" or "**Status:** closed" line.`,
 		);
-	return [
-		{
-			n: Number(requiredGroup(m, 1, HEADING)),
-			start: requiredGroup(m, 2, HEADING),
-			end: requiredGroup(m, 3, HEADING),
-			status: requiredGroup(status, 1, STATUS),
-			heading: line.trim(),
-		},
-	];
+	return {
+		n: Number(requiredGroup(m, 1, HEADING)),
+		start: requiredGroup(m, 2, HEADING),
+		end: requiredGroup(m, 3, HEADING),
+		status: requiredGroup(status, 1, STATUS),
+		heading: line.trim(),
+	};
 }
 
 /**
@@ -117,12 +111,23 @@ function pauseOf(line, { logPath, inCycle, seen }) {
 		throw new Error(
 			`${where} is not a readable pause line. Spell it ${PAUSED_SPELLING}.`,
 		);
-	return {
-		since: requiredGroup(m, 1, PAUSED),
-		reask: requiredGroup(m, 2, PAUSED),
-		round: requiredGroup(m, 3, PAUSED),
-	};
+	const since = requiredGroup(m, 1, PAUSED);
+	const reask = requiredGroup(m, 2, PAUSED);
+	for (const d of [since, reask])
+		if (!isCalendarDate(d))
+			throw new Error(`${where} names ${d}, which is no calendar date.`);
+	if (reask <= since)
+		throw new Error(
+			`${where} sets its re-ask date ${reask} no later than its pause date ${since}.`,
+		);
+	return { since, reask, round: requiredGroup(m, 3, PAUSED) };
 }
+
+/** @param {string} d */
+const isCalendarDate = (d) => {
+	const t = Date.parse(`${d}T00:00:00Z`);
+	return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === d;
+};
 
 /**
  * @typedef {{ kind: "empty" | "undeclared" | "paused" | "contradicted" | "ambiguous" | "due" | "current", open: Cycle[], pause: Pause | null }} Verdict
@@ -201,7 +206,7 @@ function body(v, today, logPath) {
 			...(v.pause
 				? [
 						"",
-						`The founder paused the business on ${v.pause.since}, and ${v.pause.round} set ${v.pause.reask} to ask whether it has resumed. Ask once: on a yes, declare the cycle and delete the \`**Paused:**\` line in the same commit; on a no, move its re-ask date to the one the answer sets.`,
+						`The founder paused the business on ${v.pause.since}, and ${v.pause.round} set ${v.pause.reask} to ask whether it has resumed. Ask once: on a yes, declare the cycle and delete the \`**Paused:**\` line in the same commit; on a no, replace its re-ask date and round with the date the answer sets and the round that asked.`,
 					]
 				: []),
 		];
@@ -297,7 +302,7 @@ function main() {
 			`A paused business carries one line outside every cycle section: ${PAUSED_SPELLING},`,
 			"the round being the founder question round that set the re-ask date. Until",
 			"that date the issue stays open but gated; the commit declaring the next cycle",
-			'deletes the line, and a "not yet" moves the date.',
+			'deletes the line, and a "not yet" replaces its date and round with the new ones.',
 		].join("\n"),
 	});
 	exitUnlessModule("governance");
@@ -348,6 +353,5 @@ module.exports = {
 	LABEL,
 	parseCycles,
 	verdict,
-	body,
 	filesNothing,
 };

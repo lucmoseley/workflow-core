@@ -10,7 +10,7 @@ import { fakeIssueBody } from "./lib/issue-body-testkit";
 import { runInProcess } from "./lib/run-in-process";
 import { shellQuote } from "./lib/sh-quote.js";
 
-const { body, parseCycles, verdict } = require("./report-cycle-review-due.js");
+const { parseCycles, verdict } = require("./report-cycle-review-due.js");
 const { basisFaults, isGateHolding } = require("./lib/issue-gate.js");
 
 const SCRIPT = path.join(__dirname, "report-cycle-review-due.js");
@@ -329,6 +329,16 @@ describe("the founder's pause line (#6063)", () => {
 	const log = (...parts: string[]) => parts.join("\n");
 	const read = (text: string, today: string) =>
 		verdict(parseCycles(text, Log), today);
+	const written = (text: string, today: string) => {
+		const fx = fixture({
+			log: text,
+			ghIssueList: [{ number: 42, title: TITLE }],
+			existingBody: "a body from an earlier sweep",
+		});
+		const r = run(fx, today);
+		expect(r.code).toBe(0);
+		return { ...r, fx, body: fx.issueBody.body() };
+	};
 
 	it("reads no pause where the log carries none", () => {
 		expect(parseCycles(closed, Log).pause).toBeNull();
@@ -359,9 +369,10 @@ describe("the founder's pause line (#6063)", () => {
 
 	it("is a contradiction when a cycle is open beside the pause line", () => {
 		const open = cycle(2, "2026-12-01", "2027-02-28", "open");
-		const v = read(log(Pause, open, closed), "2026-12-15");
-		expect(v.kind).toBe("contradicted");
-		const text = body(v, "2026-12-15", Log);
+		expect(read(log(Pause, open, closed), "2026-12-15").kind).toBe(
+			"contradicted",
+		);
+		const text = written(log(Pause, open, closed), "2026-12-15").body;
 		expect(text).toContain(
 			"A cycle is open while the business is marked paused",
 		);
@@ -400,8 +411,7 @@ describe("the founder's pause line (#6063)", () => {
 	});
 
 	describe("the paused body", () => {
-		const v = () => read(log(Pause, closed), "2026-12-01");
-		const text = () => body(v(), "2026-12-01", Log);
+		const text = () => written(log(Pause, closed), "2026-12-01").body;
 
 		it("gates the issue until the re-ask date, with the round as its basis", () => {
 			expect(text()).toContain(
@@ -418,11 +428,7 @@ describe("the founder's pause line (#6063)", () => {
 	});
 
 	it("names the pause and its round in the undeclared body once the re-ask date comes", () => {
-		const text = body(
-			read(log(Pause, closed), "2027-01-17"),
-			"2027-01-17",
-			Log,
-		);
+		const text = written(log(Pause, closed), "2027-01-17").body;
 		expect(text).toContain("## No 90-day cycle is declared");
 		expect(text).toContain(
 			"The founder paused the business on 2026-11-30, and #4029 Q1 set 2027-01-17",
@@ -431,19 +437,31 @@ describe("the founder's pause line (#6063)", () => {
 	});
 
 	it("refreshes the open issue with the gated body while paused", () => {
-		const fx = fixture({
-			log: log(Pause, closed),
-			ghIssueList: [{ number: 42, title: TITLE }],
-			existingBody: "a body from an earlier sweep",
-		});
-
-		const { code, output } = run(fx, "2026-12-01");
-		expect(code).toBe(0);
+		const { output, fx } = written(log(Pause, closed), "2026-12-01");
 		expect(output).toContain("Business paused");
 		expect(fx.issueBody.calls()).toEqual([
 			expect.stringContaining("replace 42"),
 		]);
-		expect(fx.issueBody.body()).toContain("**Gated until:** 2027-01-17");
 		expect(ghCalls(fx)).not.toContain("issue create");
+	});
+
+	it.each([
+		[
+			"a date no calendar has",
+			"**Paused:** 2026-11-30 — re-ask 2027-02-30 — #4029 Q1",
+			/2027-02-30, which is no calendar date/,
+		],
+		[
+			"a re-ask date before the pause",
+			"**Paused:** 2026-11-30 — re-ask 2026-11-01 — #4029 Q1",
+			/no later than its pause date/,
+		],
+		[
+			"a re-ask date on the pause date",
+			"**Paused:** 2026-11-30 — re-ask 2026-11-30 — #4029 Q1",
+			/no later than its pause date/,
+		],
+	])("refuses a pause line with %s", (_, line, why) => {
+		expect(() => parseCycles(log(line, closed), Log)).toThrow(why);
 	});
 });
