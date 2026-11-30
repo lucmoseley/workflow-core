@@ -65,8 +65,15 @@ function readSharesCoreRepo(core, cwd, env) {
  * @returns {string}
  */
 function scriptPath(name, env = process.env) {
-	return isCoreRepo(env) ? `scripts/${name}` : absoluteScriptPath(name, env);
+	return isCoreRepo(env) ? coreScriptPath(name) : absoluteScriptPath(name, env);
 }
+
+/**
+ * #6004
+ * @param {string} name
+ * @returns {string}
+ */
+const coreScriptPath = (name) => `scripts/${name}`;
 
 /**
  * @param {string} name
@@ -161,6 +168,7 @@ module.exports = {
 	coreIsCheckout,
 	isCoreRepo,
 	scriptPath,
+	coreScriptPath,
 	docPath,
 	corePath,
 	expandPastePaths,

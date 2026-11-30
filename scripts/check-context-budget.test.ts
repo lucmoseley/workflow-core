@@ -744,6 +744,15 @@ describe("the injected tracker docs", () => {
 			).toBe(380);
 		});
 
+		it("counts the header's arbiter command as the core spells it, outside the core too (#6004)", () => {
+			pool(CAP - 1000);
+			injector(INJECTION_CAP - 500, "header: (c, claim) => HEADER + claim,");
+			const r = runInProcess(SCRIPT, ["--root", dir, "--json"], { cwd: dir });
+			expect(JSON.parse(r.stdout).injection.headroom).toBe(
+				500 - "node scripts/session-arbiter.js claim-issue <n>".length,
+			);
+		});
+
 		it("counts the takes line of every takes-reading command against every other command", () => {
 			expect(
 				headroomWith(
