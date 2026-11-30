@@ -166,18 +166,28 @@ describe("the routed keys, judged against the routing file", () => {
 });
 
 describe("machine copies of shipped files, against their repo sources (#5344)", () => {
-	const Sources = [
-		["hooks/browser-profile-guard.sh", "scripts/browser-profile-guard.sh"],
-		["hooks/practice-guard.sh", "scripts/practice-guard.sh"],
-		["practice-crafts.md", "docs/practice-crafts.md"],
-	] as const;
+	const Live = {
+		"hooks/browser-profile-guard.sh": "scripts/browser-profile-guard.sh",
+		"hooks/practice-guard.sh": "scripts/practice-guard.sh",
+		"practice-crafts.md": "docs/practice-crafts.md",
+	};
+	const Sources = Object.entries(Live);
+	const sourceText = new Map(
+		Object.values(Live).map((rel) => [
+			rel,
+			fs.readFileSync(path.resolve(__dirname, "..", rel), "utf8"),
+		]),
+	);
 	const writeCopy = (live: string, body: string) => {
 		const at = path.join(dir, ".claude", live);
 		fs.mkdirSync(path.dirname(at), { recursive: true });
 		fs.writeFileSync(at, body);
 	};
-	const source = (rel: string) =>
-		fs.readFileSync(path.resolve(__dirname, "..", rel), "utf8");
+	const source = (rel: string) => {
+		const text = sourceText.get(rel);
+		if (text === undefined) throw new Error(`no source read for ${rel}`);
+		return text;
+	};
 
 	it.each(Sources)("passes a live %s equal to %s", (live, rel) => {
 		writeCopy(live, source(rel));

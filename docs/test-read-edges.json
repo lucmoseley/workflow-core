@@ -68891,6 +68891,7 @@
 			"scripts/lib/check-in-process.contract.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
+			"scripts/lib/inject-tracker-docs.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
@@ -74808,6 +74809,7 @@
 			"scripts/lib/project-slug-scan.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/pre-applypatch-gate.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/pre-merge-commit-gate.test.ts": [
