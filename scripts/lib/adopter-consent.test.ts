@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -12,6 +13,13 @@ import {
 	readPendingConsent,
 	setPendingConsent,
 } from "./adopter-consent.js";
+import {
+	committedRepoTemplate,
+	cutWorktree,
+	defineTemplate,
+} from "./git-fixture";
+
+const repos = defineTemplate(committedRepoTemplate);
 
 let dir = "";
 
@@ -73,7 +81,7 @@ describe("pending consent", () => {
 		expect(clearDischargedConsents(REPO, "v1.1.11")).toBe(0);
 	});
 
-	it("clears the walk's earlier tags and its worktrees' records, nothing newer or elsewhere", () => {
+	it("clears the walk's earlier tags and its vanished worktrees' records, nothing newer or elsewhere — the sweep beside the clear on a successful materialise, #6023", () => {
 		const tree = `${REPO}/.claude/worktrees/implement-12-c3d26a`;
 		const other = `${REPO}-other`;
 		setPendingConsent(REPO, "v1.1.9");
@@ -85,6 +93,22 @@ describe("pending consent", () => {
 		expect(readPendingConsent(tree, "v1.1.11")).toBeNull();
 		expect(readPendingConsent(REPO, "v1.2.0")).not.toBeNull();
 		expect(readPendingConsent(other, "v1.1.9")).not.toBeNull();
+	});
+
+	it("tells a live worktree from a distinct repo by owning checkout, not by path — the sweep beside the clear on a successful materialise, #6023", () => {
+		const root = fs.realpathSync(repos.instantiate(path.join(dir, "adopter")));
+		const outside = cutWorktree(root);
+		const moved = path.join(dir, "outside-wt");
+		fs.renameSync(outside, moved);
+		execFileSync("git", ["worktree", "repair", moved], { cwd: root });
+		const nested = path.join(root, "vendor", "other");
+		fs.mkdirSync(nested, { recursive: true });
+		execFileSync("git", ["init", "-q"], { cwd: nested });
+		setPendingConsent(moved, "v1.1.11");
+		setPendingConsent(nested, "v1.1.11");
+		expect(clearDischargedConsents(root, "v1.1.11")).toBe(1);
+		expect(readPendingConsent(moved, "v1.1.11")).toBeNull();
+		expect(readPendingConsent(nested, "v1.1.11")).not.toBeNull();
 	});
 
 	it("survives a failed materialise — nothing clears it but clearDischargedConsents", () => {

@@ -1,7 +1,5 @@
 #!/usr/bin/env node
 
-const path = require("node:path");
-const { hostRoot } = require("./lib/host-root.js");
 const { parseOrCode } = require("./lib/cli-args.js");
 const { writeFd } = require("./lib/write-fd.js");
 const {
@@ -9,6 +7,7 @@ const {
 	setPendingConsent,
 	isDeclined,
 	readPendingConsent,
+	owningCheckout,
 } = require("./lib/adopter-consent.js");
 
 const USAGE = "usage: adopter-consent.js <decline|accept|status> <repo> <tag>";
@@ -30,8 +29,7 @@ function main(argv) {
 		throw new Error(
 			"parseOrCode's min: 2 let a missing <repo> or <tag> through",
 		);
-	// #6023
-	const repo = hostRoot(path.resolve(given), { env: {} });
+	const repo = owningCheckout(given);
 
 	if (cmd === "decline") {
 		const ok = decline(repo, tag);

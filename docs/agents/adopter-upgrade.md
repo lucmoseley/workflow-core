@@ -101,8 +101,8 @@ first and stays silent for exactly that tag; a different tag in the same
 repo, or the same tag in a different adopter, still reports. A **pending
 consent**, written by the accept, is read by the `SessionEnd` materialiser
 (#247); once its migration walk lands, it clears every pending record that walk
-discharged — that tag and every earlier one, for the checkout and any path
-under it.
+discharged — that tag and every earlier one, for the checkout and its
+worktrees, a vanished path under the checkout counting as one.
 **Nothing in the store can express "accepted and completed"** — a failed
 materialise leaves the pending record in place, so this reporter (which never
 reads pending, only decline) keeps speaking and the next session runs the
