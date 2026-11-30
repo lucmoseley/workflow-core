@@ -6,12 +6,12 @@ const {
 	boolExact,
 	isNpmRun,
 	npmCanon,
-	npmScriptOf,
+	scriptOfNpmArgv,
 	parseNpmArgv,
 	scriptOfNpmCommand,
 	shorthandExact,
 } = require("./npm-options.js") as {
-	npmScriptOf: (argv: string[]) => string | undefined;
+	scriptOfNpmArgv: (argv: string[]) => string | undefined;
 	boolExact: (flag: string) => boolean;
 	parseNpmArgv: (argv: { value: string; at: number }[]) => {
 		options: string[];
@@ -265,7 +265,7 @@ describe("scriptOfNpmCommand, npm's cmd-list deref of its script commands (#3944
 	);
 });
 
-describe("npmScriptOf, the package script an npm call runs (#6053)", () => {
+describe("scriptOfNpmArgv, the package script an npm call runs (#6053)", () => {
 	it.each([
 		["run --silent check:py", "check:py"],
 		["run check:py --if-present", "check:py"],
@@ -274,12 +274,12 @@ describe("npmScriptOf, the package script an npm call runs (#6053)", () => {
 		["--silent test", "test"],
 		["t --", "test"],
 	])("reads npm %s as %s", (args, script) =>
-		expect(npmScriptOf(args.split(" "))).toBe(script),
+		expect(scriptOfNpmArgv(args.split(" "))).toBe(script),
 	);
 
 	it.each(["run", "run --silent", "install", "ci --silent"])(
 		"reads npm %s as running no script",
-		(args) => expect(npmScriptOf(args.split(" "))).toBeUndefined(),
+		(args) => expect(scriptOfNpmArgv(args.split(" "))).toBeUndefined(),
 	);
 });
 

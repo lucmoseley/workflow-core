@@ -375,7 +375,7 @@ const scriptOfNpmCommand = (word) => SCRIPT_COMMANDS.get(word);
  * @param {string[]} argv
  * @returns {string | undefined}
  */
-function npmScriptOf(argv) {
+function scriptOfNpmArgv(argv) {
 	const [verb, name] = parseNpmArgv(argv.map((value) => ({ value }))).operands;
 	if (verb === undefined) return;
 	return (
@@ -414,7 +414,7 @@ module.exports = {
 	boolExact,
 	isNpmRun,
 	npmCanon,
-	npmScriptOf,
+	scriptOfNpmArgv,
 	parseNpmArgv,
 	scriptOfNpmCommand,
 	shorthandExact,

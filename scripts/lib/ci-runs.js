@@ -11,7 +11,7 @@ const {
 	CONFIG_PATH,
 	readConfig,
 } = require("./workflow-core-config.js");
-const { npmScriptOf } = require("./npm-options.js");
+const { scriptOfNpmArgv } = require("./npm-options.js");
 const { writeFd } = require("./write-fd.js");
 
 const NPM_CALL = /\bnpm((?:[ \t]+[^\s;&|()]+)+)/g;
@@ -66,7 +66,7 @@ function readCiRuns(root) {
 	 */
 	const expand = (text, seen) =>
 		text.replace(NPM_CALL, (call, args) => {
-			const name = npmScriptOf(args.trim().split(/\s+/));
+			const name = scriptOfNpmArgv(args.trim().split(/\s+/));
 			const body = name === undefined ? undefined : scripts[name];
 			if (name === undefined || typeof body !== "string" || seen.has(name))
 				return call;
