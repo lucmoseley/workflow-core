@@ -19,14 +19,22 @@ import {
 	type RouteAnswer,
 	stubGhRoutes,
 } from "./lib/gh-stub";
-import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture";
+import {
+	committedRepoTemplate,
+	cutWorktree,
+	defineTemplate,
+	emptyRepoTemplate,
+} from "./lib/git-fixture";
 import { runInProcess, runInProcessAsync } from "./lib/run-in-process.js";
 
 const FRONTIER = path.join(__dirname, "wayfinder-frontier.js");
 const emptyRepo = defineTemplate(emptyRepoTemplate);
+const committedRepo = defineTemplate(committedRepoTemplate);
 const sb = freshSandbox((s) => {
-	emptyRepo.instantiate(s.repo);
+	committedRepo.instantiate(s.repo);
 });
+
+const linkedWorktree = () => cutWorktree(sb.repo);
 
 const oracle = () => path.join(sb.dir, "bin", "claude");
 
@@ -252,11 +260,20 @@ describe("wayfinder-frontier — the issues the frontier query may drop (mantaho
 		});
 	});
 
-	it("announces a claim store belonging to a different tree (mantahostels#703's shape)", async () => {
+	it("raises no wrong-store warning from a linked worktree of the store's repository — the pair of the different-repository announcement below (#6100)", async () => {
+		claimBy("bob", "702");
+		fakeClaude(["alice", "bob"]);
+		const r = await asAlice([], linkedWorktree());
+		expect(r.status).toBe(0);
+		expect(r.stdout).toMatch(/^#702\tbob\tsince /m);
+		expect(r.stderr).not.toMatch(/belongs to/);
+	});
+
+	it("announces a claim store belonging to a different repository (mantahostels#703's shape)", async () => {
 		const other = emptyRepo.instantiate(path.join(sb.dir, "elsewhere"));
 		fakeClaude(["alice"]);
 		const r = await asAlice([], other);
-		expect(r.stderr).toMatch(/not the tree you are in/);
+		expect(r.stderr).toMatch(/not your repository's main checkout/);
 		expect(r.stderr).toMatch(/not that nothing is claimed/);
 	});
 
@@ -574,7 +591,41 @@ describe("wayfinder-frontier — the issues the frontier query may drop (mantaho
 			expect(r.stderr).toMatch(/every claim below stands/);
 		});
 
-		it("refuses outright when the claim store belongs to another tree, printing no frontier", async () => {
+		it.each([
+			["names the main checkout", (_tree: string) => sb.repo],
+			["names the linked worktree", (tree: string) => tree],
+			["is unset", (_tree: string) => undefined],
+		])(
+			"prints the frontier from a linked worktree of the store's repository where CLAUDE_PROJECT_DIR %s — the pair of the other-repository refusal below (#6100)",
+			async (_shape, projectDir) => {
+				claimBy("bob", "1145");
+				fakeClaude(["alice", "bob"]);
+				const gh = fakeGh(
+					mapWith(1080, [
+						[1145, "open"],
+						[1114, "open"],
+					]),
+				);
+				const tree = linkedWorktree();
+				const env: NodeJS.ProcessEnv = {
+					...process.env,
+					CLAUDE_CODE_SESSION_ID: "alice",
+					WFC_CLAUDE_BIN: oracle(),
+					WFC_GH: gh,
+					CLAUDE_PROJECT_DIR: projectDir(tree),
+				};
+				if (env.CLAUDE_PROJECT_DIR === undefined) delete env.CLAUDE_PROJECT_DIR;
+				const r = await runInProcessAsync(FRONTIER, ["--map", "1080"], {
+					cwd: tree,
+					env,
+				});
+				expect(r.status).toBe(0);
+				expect(r.stdout).toBe("1114\n");
+				expect(r.stderr).not.toMatch(/belongs to/);
+			},
+		);
+
+		it("refuses outright when the claim store belongs to another repository, printing no frontier", async () => {
 			claimBy("bob", "1145");
 			fakeClaude(["alice", "bob"]);
 			const other = emptyRepo.instantiate(path.join(sb.dir, "elsewhere-map"));
@@ -595,11 +646,11 @@ describe("wayfinder-frontier — the issues the frontier query may drop (mantaho
 			});
 			expect(r.status).toBe(1);
 			expect(r.stdout).toBe("");
-			expect(r.stderr).toMatch(/not the tree you are in/);
+			expect(r.stderr).toMatch(/not your repository's main checkout/);
 			expect(r.stderr).toMatch(/Refusing/);
 		});
 
-		it("refuses when it cannot even tell whose tree the claim store is, saying it is not in a git repository and printing no frontier", async () => {
+		it("refuses when it cannot even tell whose repository the claim store is, saying it is not in a git repository and printing no frontier", async () => {
 			claimBy("bob", "1145");
 			fakeClaude(["alice", "bob"]);
 			const nowhere = path.join(sb.dir, "not-a-repo");
