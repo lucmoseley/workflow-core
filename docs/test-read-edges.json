@@ -3841,7 +3841,7 @@
 		"migrations/v3.2.6.md": [
 			"scripts/lib/migration-note.test.ts"
 		],
-		"migrations/v3.2.7.md": [
+		"migrations/v3.3.0.md": [
 			"scripts/lib/migration-note.test.ts"
 		],
 		"package-lock.json": [
