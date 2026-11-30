@@ -13,6 +13,7 @@ const {
 } = require("./lib/census-digest");
 const { brokenError, runCheck, errMessage } = require("./lib/check");
 const { readCommitOrBroken } = require("./lib/commit-sha.js");
+const { readInProgress } = require("./lib/commit-in-progress.js");
 const { readObjectBatch, listTree } = require("./lib/git-objects");
 const { GIT_MODE } = require("./lib/git-mode.js");
 const { claimDataFile } = require("./lib/doc-map-generator");
@@ -514,37 +515,23 @@ function readHookCommandsPlain(
 	return readHookCommands(plainCtx, root, rev);
 }
 
-/** @type {{ marker: string, what: string, finish: string }[]} */
-const IN_PROGRESS_MARKERS = [
-	{ marker: "MERGE_HEAD", what: "merge", finish: "git commit" },
-	{
-		marker: "CHERRY_PICK_HEAD",
-		what: "cherry-pick",
-		finish: "git cherry-pick --continue",
-	},
-	{ marker: "REVERT_HEAD", what: "revert", finish: "git revert --continue" },
-];
+// #6079
+const UNMADE_COMMIT_FINISH = new Map([
+	["merge", "git commit"],
+	["cherry-pick", "git cherry-pick --continue"],
+	["revert", "git revert --continue"],
+]);
 
 /**
  * @param {string} root
  * @returns {{ marker: string, what: string, finish: string } | null}
  */
 function readCommitInProgress(root) {
-	const r = gitOutcome(
-		[
-			"-C",
-			root,
-			"rev-parse",
-			"--path-format=absolute",
-			...IN_PROGRESS_MARKERS.flatMap(({ marker }) => ["--git-path", marker]),
-		],
-		[],
-	);
-	if (!r.ok) throw brokenError(`git rev-parse --git-path failed: ${r.why}`);
-	const paths = r.out.split("\n");
-	for (const [i, entry] of IN_PROGRESS_MARKERS.entries()) {
-		const at = paths[i];
-		if (at && fs.existsSync(at)) return entry;
+	const r = readInProgress(root);
+	if (!r.ok) throw brokenError(r.why);
+	for (const { marker, operation } of r.operations) {
+		const finish = UNMADE_COMMIT_FINISH.get(operation);
+		if (finish) return { marker, what: operation, finish };
 	}
 	return null;
 }

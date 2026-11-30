@@ -2,8 +2,9 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { caught } = require("./caught.js");
+const { readInProgress } = require("./commit-in-progress.js");
 const { gitOrNull, HOOK_GIT_TIMEOUT_MS } = require("./git.js");
-const { patchFiles, readGitDir, readTopLevel } = require("./git-tree.js");
+const { patchFiles, readTopLevel } = require("./git-tree.js");
 const { needleDrift } = require("./needle-corpus.js");
 
 /** @param {string[]} args */
@@ -182,18 +183,11 @@ function buildHostPorts() {
 	return {
 		place: (dir) => {
 			const root = readTopLevel(dir);
-			const gitdir = root ? readGitDir(dir) : null;
-			if (!root || !gitdir) return { root: null, midSequence: false };
-			const has = (/** @type {string} */ p) => fs.existsSync(`${gitdir}/${p}`);
-			return {
-				root,
-				midSequence:
-					has("MERGE_HEAD") ||
-					has("rebase-merge") ||
-					has("rebase-apply") ||
-					has("CHERRY_PICK_HEAD") ||
-					has("REVERT_HEAD"),
-			};
+			const r = root
+				? readInProgress(dir, { timeout: HOOK_GIT_TIMEOUT_MS })
+				: null;
+			if (!root || !r?.ok) return { root: null, midSequence: false };
+			return { root, midSequence: r.operations.length > 0 };
 		},
 		repo: openRepo,
 		patchBodies,

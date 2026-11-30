@@ -1,5 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
+const { IN_PROGRESS, inProgressAt } = require("./commit-in-progress.js");
 const { spawnGitSync } = require("./git.js");
 const { trimEndRun } = require("./trim-run.js");
 
@@ -16,15 +17,9 @@ const APPLY_HOOKS = new Set([
 	"post-applypatch",
 ]);
 
-/** @type {[string, string][]} */
-const MARKER_ROUTES = [
-	["rebase-merge", "rebase"],
-	["rebase-apply/rebasing", "rebase-apply"],
-	["rebase-apply", "am"],
-	["CHERRY_PICK_HEAD", "cherry-pick"],
-	["REVERT_HEAD", "revert-continue"],
-	["MERGE_HEAD", "merge"],
-];
+/** @param {import("./commit-in-progress.js").Operation} operation */
+const markerRoute = (operation) =>
+	operation === "revert" ? "revert-continue" : operation;
 
 /**
  * @typedef {object} RouteEnv
@@ -41,12 +36,14 @@ function commitRoute(hook, gitDir, { env = process.env } = {}) {
 	const dir = gitDir || "/nonexistent";
 	const has = (/** @type {string} */ rel) => fs.existsSync(path.join(dir, rel));
 	if (APPLY_HOOKS.has(hook))
-		return has("rebase-apply/rebasing") ? "rebase-apply" : "am";
+		return inProgressAt(dir).some((e) => e.operation === "rebase-apply")
+			? "rebase-apply"
+			: "am";
 	if (hook === "pre-merge-commit") return "merge";
 	if (!HOOKS_WITH_ROWS.has(hook))
 		throw new Error(`commit-route.js: no marker table for the hook '${hook}'`);
-	const marked = MARKER_ROUTES.find(([rel]) => has(rel));
-	if (marked) return marked[1];
+	const [marked] = inProgressAt(dir);
+	if (marked) return markerRoute(marked.operation);
 	if (hook === "pre-commit" && merging(env)) return "merge";
 	if (sequencing(hook, dir)) return "revert-sequence";
 	return has("BISECT_LOG") ? "bisect" : "commit";
@@ -112,7 +109,7 @@ const ROUTE_SETS = new Map([
 ]);
 
 const ROUTES = new Set([
-	...MARKER_ROUTES.map(([, route]) => route),
+	...IN_PROGRESS.map(({ operation }) => markerRoute(operation)),
 	"revert-sequence",
 	"bisect",
 	"commit",
