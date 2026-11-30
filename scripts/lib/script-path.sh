@@ -102,7 +102,7 @@ doc_path() {
 }
 
 resolve_script_paths() {
-  local LC_ALL=C text root out='' pre edge dot dir rest name
+  local LC_ALL=C text root out='' seen='' whole pre edge dot dir rest name
   _sp_read_stdin text
   _sp_root_into root
   if sp_in_core_repo; then
@@ -111,19 +111,22 @@ resolve_script_paths() {
   fi
   local re='(^|[^A-Za-z0-9_./$}-])(\./)?(scripts|docs)/([A-Za-z0-9_*.-][A-Za-z0-9_*./-]*)'
   while [[ "$text" =~ $re ]]; do
+    whole="${BASH_REMATCH[0]}"
     edge="${BASH_REMATCH[1]}"
     dot="${BASH_REMATCH[2]}"
     dir="${BASH_REMATCH[3]}"
     rest="${BASH_REMATCH[4]}"
-    pre="${text%%"${BASH_REMATCH[0]}"*}"
+    pre="${text%%"$whole"*}"
     name="${rest%"${rest##*[!.]}"}"
     out+="$pre$edge"
-    if [[ -n "$name" && "$_SP_HOST_OWNED" != *$'\n'"$dir/$name"$'\n'* && -e "$root/$dir/$name" ]]; then
+    if [[ -n "$name" && "$_SP_HOST_OWNED" != *$'\n'"$dir/$name"$'\n'* && -e "$root/$dir/$name" ]] &&
+      ! [[ "$seen$pre$edge" =~ resolve-core\.js[[:space:]]+$ ]]; then
       out+="$(sp_shell_word "$root/$dir/$name")${rest:${#name}}"
     else
       out+="${dot}$dir/$rest"
     fi
-    text="${text:$((${#pre} + ${#BASH_REMATCH[0]}))}"
+    seen+="$pre$whole"
+    text="${text:$((${#pre} + ${#whole}))}"
   done
   printf '%s' "$out$text"
 }

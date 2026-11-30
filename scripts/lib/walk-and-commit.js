@@ -1,6 +1,5 @@
 const { execFileSync } = require("node:child_process");
 const { execGit } = require("./git.js");
-const fs = require("node:fs");
 const path = require("node:path");
 const { upgrade } = require("./upgrade-walk.js");
 const { measurerFor } = require("./core-context-cost.js");
@@ -9,22 +8,7 @@ const { readDirtyTracked, readUntrackedFiles } = require("./dirty-tree.js");
 const { readStepsOwed } = require("./steps-owed.js");
 const { caught } = require("./caught.js");
 const { noop } = require("./noop.js");
-const { CONFIG_PATH } = require("./workflow-core-config.js");
-
-/**
- * @param {string} root
- * @returns {string|null}
- */
-function readWalkedTo(root) {
-	try {
-		const doc = JSON.parse(
-			fs.readFileSync(path.join(root, CONFIG_PATH), "utf8"),
-		);
-		return typeof doc.walkedTo === "string" ? doc.walkedTo : null;
-	} catch {
-		return null;
-	}
-}
+const { readWalkedTo } = require("./walked-to.js");
 
 /**
  * @param {string[]} args

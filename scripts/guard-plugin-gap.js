@@ -11,6 +11,7 @@ const { ignoreFailure, orFallback } = require("./lib/caught.js");
 const { run } = require("./lib/guard-entry.js");
 const { isDeclined, readPendingConsent } = require("./lib/adopter-consent.js");
 const { readStepsOwed } = require("./lib/steps-owed.js");
+const { walkedThrough } = require("./lib/walked-to.js");
 const { HOOKS, hookRootOf, NO_CORE_FIX } = require("./lib/adopter-skeleton.js");
 const { isHookShim } = require("./lib/hook-shim.js");
 const { shellQuote } = require("./lib/sh-quote.js");
@@ -222,7 +223,12 @@ function buildMaterialisedNotLiveLine(state, name) {
  */
 function buildWalkOwedLine(root, state, name) {
 	const tag = state.pin.ref;
-	if (isDeclined(root, tag) || !readPendingConsent(root, tag)) return null;
+	if (
+		isDeclined(root, tag) ||
+		!readPendingConsent(root, tag) ||
+		walkedThrough(root, tag)
+	)
+		return null;
 	return (
 		`${name}: installed at ${tag}, but its migration walk has not landed. ` +
 		"Walk it in this session, from the repo root, and commit what it writes; the session-end reconciler then finds it done:\n" +

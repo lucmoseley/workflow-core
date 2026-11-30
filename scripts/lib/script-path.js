@@ -129,6 +129,9 @@ function expandPastePaths(text, host, env = process.env) {
 
 const CORE_PATH = /(?<![\w./$}-])(?:\.\/)?(scripts|docs)\/([\w*.-][\w*./-]*)/g;
 
+/* #6028 */
+const RUNNER_ARG = /resolve-core\.js\s+$/;
+
 /** @type {Set<string> | null} */
 let hostOwned = null;
 
@@ -150,11 +153,12 @@ function readHostOwnedPaths() {
  */
 function resolveScriptPaths(text, env = process.env) {
 	if (isCoreRepo(env)) return text;
-	return text.replace(CORE_PATH, (whole, dir, rest) => {
+	return text.replace(CORE_PATH, (whole, dir, rest, at) => {
 		const name = trimEndRun(rest, ".");
 		const file = `${coreRoot(env)}/${dir}/${name}`;
 		if (
 			!name ||
+			RUNNER_ARG.test(text.slice(0, at)) ||
 			readHostOwnedPaths().has(`${dir}/${name}`) ||
 			!fs.existsSync(file)
 		)

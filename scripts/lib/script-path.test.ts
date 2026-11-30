@@ -348,10 +348,15 @@ describe("in a plugin install", () => {
 			(r) => `${r}/scripts/a.js then ${r}/scripts/lib/b.sh`,
 		],
 		["no path at all", () => "no path at all"],
+		[
+			"run `node scripts/lib/resolve-core.js scripts/a.js --dry-run`",
+			(r) =>
+				`run \`node ${r}/scripts/lib/resolve-core.js scripts/a.js --dry-run\``,
+		],
 	];
 
 	it.each(cases)("resolves %j, both twins alike", (text, want) => {
-		const root = install(["a.js", "lib/b.sh"]);
+		const root = install(["a.js", "lib/b.sh", "lib/resolve-core.js"]);
 		vi.stubEnv("WFC_SCRIPT_ROOT", root);
 		expect(resolveScriptPaths(text)).toBe(want(root));
 		expect(bash("resolve_script_paths", { WFC_SCRIPT_ROOT: root }, text)).toBe(

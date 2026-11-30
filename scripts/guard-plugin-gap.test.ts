@@ -239,6 +239,21 @@ describe("guard-plugin-gap.js's corrected reporting (#251)", () => {
 		decline(root, "v1.1.11", { configDir });
 		expect(report({ root, pluginRoot, configDir })).toBeNull();
 	});
+
+	it("names no walk where walkedTo already reaches the pin (#6028)", () => {
+		const { root, pluginRoot, configDir } = fixture({
+			pinRef: "v1.1.11",
+			installedVersion: "1.1.11",
+			supplyTag: "v1.1.11",
+		});
+		setPendingConsent(root, "v1.1.11", { configDir });
+		fs.mkdirSync(path.join(root, ".claude"), { recursive: true });
+		fs.writeFileSync(
+			path.join(root, ".claude", "workflow-core.json"),
+			JSON.stringify({ walkedTo: "v1.1.11" }),
+		);
+		expect(report({ root, pluginRoot, configDir })).toBeNull();
+	});
 });
 
 describe("guard-plugin-gap.js leaves an install at its pin alone (#747)", () => {
