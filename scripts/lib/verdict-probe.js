@@ -3,6 +3,7 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { writeFileAtomic } = require("./atomic-write.js");
 const { caught, orFallback } = require("./caught.js");
+const { LOAD_NO_HOLD_ENV } = require("./cpu-sample.js");
 const { now } = require("./clock.js");
 const { readRunReach } = require("./code-edges.js");
 const { isFile } = require("./file-reach.js");
@@ -10,7 +11,11 @@ const { readText } = require("./file-read.js");
 const { markersDir } = require("./marker-root.js");
 const { coreRoot, docPath } = require("./script-path.js");
 const { shellQuote } = require("./sh-quote.js");
-const { noVerdictWhy, parseFailingFiles } = require("./suite-output.js");
+const {
+	SUITE_NOT_RUN_EXIT,
+	noVerdictWhy,
+	parseFailingFiles,
+} = require("./suite-output.js");
 
 const PROBE_VAR = "WFC_VERDICT_PROBE";
 const RECORD = "verdict-proof.json";
@@ -241,7 +246,12 @@ function shellRun(line, { cwd, env }) {
  */
 function inconclusiveWhy(r, which) {
 	const why = noVerdictWhy(r.code);
-	return why === null ? null : `the ${which} run ${why}`;
+	if (why === null) return null;
+	const refusal =
+		r.code === SUITE_NOT_RUN_EXIT
+			? r.out.split("\n").findLast((l) => l.trim() !== "")
+			: undefined;
+	return `the ${which} run ${why}${refusal ? `: ${refusal.trim().replace(/\.$/, "")}` : ""}`;
 }
 
 /**
@@ -252,7 +262,9 @@ function inconclusiveWhy(r, which) {
  */
 function probe({ root, command, canary, run = shellRun, env = process.env }) {
 	const line = `${command} ${shellQuote(canary)}`;
-	const red = run(line, { cwd: root, env: { ...env, [PROBE_VAR]: "1" } });
+	const { [PROBE_VAR]: _, ...rest } = env;
+	const plain = { ...rest, [LOAD_NO_HOLD_ENV]: "1" };
+	const red = run(line, { cwd: root, env: { ...plain, [PROBE_VAR]: "1" } });
 	const redWhy = inconclusiveWhy(red, "red");
 	if (redWhy !== null) return { outcome: "inconclusive", why: redWhy };
 	if (red.code === 0)
@@ -271,7 +283,6 @@ function probe({ root, command, canary, run = shellRun, env = process.env }) {
 			outcome: "fail",
 			clause: `given ${canary} alone it also named ${others.join(", ")}, so it does not run the files it is given alone`,
 		};
-	const { [PROBE_VAR]: _, ...plain } = env;
 	const green = run(line, { cwd: root, env: plain });
 	const greenWhy = inconclusiveWhy(green, "green");
 	if (greenWhy !== null) return { outcome: "inconclusive", why: greenWhy };
