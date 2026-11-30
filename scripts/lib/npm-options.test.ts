@@ -6,12 +6,11 @@ const {
 	boolExact,
 	isNpmRun,
 	npmCanon,
-	scriptOfNpmArgv,
 	parseNpmArgv,
 	scriptOfNpmCommand,
+	scriptOfNpmLine,
 	shorthandExact,
 } = require("./npm-options.js") as {
-	scriptOfNpmArgv: (argv: string[]) => string | undefined;
 	boolExact: (flag: string) => boolean;
 	parseNpmArgv: (argv: { value: string; at: number }[]) => {
 		options: string[];
@@ -19,6 +18,7 @@ const {
 	};
 	isNpmRun: (word: string) => boolean;
 	scriptOfNpmCommand: (word: string) => string | undefined;
+	scriptOfNpmLine: (line: string) => string | undefined;
 	npmCanon: (argv: string[]) => string[];
 	shorthandExact: (key: string) => string[] | null;
 };
@@ -265,21 +265,29 @@ describe("scriptOfNpmCommand, npm's cmd-list deref of its script commands (#3944
 	);
 });
 
-describe("scriptOfNpmArgv, the package script an npm call runs (#6053)", () => {
+describe("scriptOfNpmLine, the package script an npm call runs (#6053)", () => {
 	it.each([
-		["run --silent check:py", "check:py"],
-		["run check:py --if-present", "check:py"],
-		["run --prefix . -w pkg lint", "lint"],
-		["run-script -s lint", "lint"],
-		["--silent test", "test"],
-		["t --", "test"],
-	])("reads npm %s as %s", (args, script) =>
-		expect(scriptOfNpmArgv(args.split(" "))).toBe(script),
+		["npm run --silent check:py", "check:py"],
+		["npm run check:py --if-present", "check:py"],
+		["npm run --loglevel warn lint", "lint"],
+		["npm run-script -s lint", "lint"],
+		["npm --silent test", "test"],
+		[" npm  t --", "test"],
+	])("reads %j as %s", (line, script) =>
+		expect(scriptOfNpmLine(line)).toBe(script),
 	);
 
-	it.each(["run", "run --silent", "install", "ci --silent"])(
-		"reads npm %s as running no script",
-		(args) => expect(scriptOfNpmArgv(args.split(" "))).toBeUndefined(),
+	it.each([
+		"npm run",
+		"npm run --silent",
+		"npm install",
+		"npm ci --silent",
+		"npm run -w pkg lint",
+		"npm --prefix sub run lint",
+		"npm --ws test",
+		"pnpm run lint",
+	])("reads %j as running no script of this package", (line) =>
+		expect(scriptOfNpmLine(line)).toBeUndefined(),
 	);
 });
 

@@ -371,13 +371,22 @@ const SCRIPT_COMMANDS = new Map(
  */
 const scriptOfNpmCommand = (word) => SCRIPT_COMMANDS.get(word);
 
+/** @param {string} option */
+const isElsewhere = (option) =>
+	/^--(?:workspace|prefix)=/.test(option) ||
+	option === "--workspaces" ||
+	option === "--workspaces=true";
+
 /**
- * @param {string[]} argv
+ * @param {string} line
  * @returns {string | undefined}
  */
-function scriptOfNpmArgv(argv) {
-	const [verb, name] = parseNpmArgv(argv.map((value) => ({ value }))).operands;
-	if (verb === undefined) return;
+function scriptOfNpmLine(line) {
+	const [head, ...argv] = words(line);
+	if (head !== "npm") return;
+	const { options, operands } = parseNpmArgv(argv.map((value) => ({ value })));
+	const [verb, name] = operands;
+	if (verb === undefined || options.some(isElsewhere)) return;
 	return (
 		scriptOfNpmCommand(verb.value) ??
 		(isNpmRun(verb.value) ? name?.value : undefined)
@@ -414,9 +423,9 @@ module.exports = {
 	boolExact,
 	isNpmRun,
 	npmCanon,
-	scriptOfNpmArgv,
 	parseNpmArgv,
 	scriptOfNpmCommand,
+	scriptOfNpmLine,
 	shorthandExact,
 	treeCommandOf,
 };

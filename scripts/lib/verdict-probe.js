@@ -9,7 +9,7 @@ const { readRunReach } = require("./code-edges.js");
 const { isFile } = require("./file-reach.js");
 const { readText } = require("./file-read.js");
 const { markersDir } = require("./marker-root.js");
-const { scriptOfNpmArgv } = require("./npm-options.js");
+const { scriptOfNpmLine } = require("./npm-options.js");
 const { coreRoot, docPath } = require("./script-path.js");
 const { shellQuote } = require("./sh-quote.js");
 const {
@@ -46,8 +46,7 @@ function readAt(root, rel) {
 
 /** @param {string} command @param {string} root */
 function resolvedCommand(command, root) {
-	const [head, ...argv] = command.trim().split(/\s+/);
-	const name = head === "npm" ? scriptOfNpmArgv(argv) : undefined;
+	const name = scriptOfNpmLine(command);
 	if (name === undefined) return command;
 	const script = orFallback(() => {
 		const manifest = readAt(root, "package.json");
