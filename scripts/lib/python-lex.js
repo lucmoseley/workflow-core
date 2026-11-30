@@ -36,7 +36,7 @@ function prefixBefore(source, i) {
  * @param {number} i
  * @returns {{ end: number, text: string, f: boolean } | null}
  */
-function readString(source, i) {
+function scanString(source, i) {
 	const prefix = prefixBefore(source, i);
 	if (prefix === null) return null;
 	const q = source.charAt(i);
@@ -64,7 +64,7 @@ function endLine(st) {
 
 /** @param {LexState} st @returns {Token | null} */
 function lexString(st) {
-	const s = readString(st.source, st.i);
+	const s = scanString(st.source, st.i);
 	if (!s) {
 		st.i++;
 		return null;
@@ -195,12 +195,10 @@ function openAt(tokens, close) {
  * @returns {Token[][]}
  */
 function topLevelItems(tokens, open) {
-	const close = closeAt(tokens, open);
 	/** @type {Token[][]} */
 	const items = [[]];
 	let depth = 0;
-	for (let k = open + 1; k < close; k++) {
-		const t = /** @type {Token} */ (tokens[k]);
+	for (const t of tokens.slice(open + 1, closeAt(tokens, open))) {
 		if (isOpener(t)) depth++;
 		else if (isCloser(t)) depth--;
 		if (depth === 0 && t.type === "op" && t.text === ",") items.push([]);

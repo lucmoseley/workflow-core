@@ -7,17 +7,26 @@ const {
 	tokenize,
 	topLevelItems,
 } = require("./python-lex.js");
+const { relativeUnder } = require("./is-under.js");
+const { heldInShape } = require("./read-site-shapes.js");
 
 /** @typedef {import("./python-lex.js").Token} Token */
+/** @typedef {import("./python-lex.js").Comment} Comment */
 /** @typedef {{ line: number, shape: string }} Site */
 /**
  * @typedef {{ tokens: Token[], scope: number }} Line
  * @typedef {{ start: number, end: number, params: Set<string> }} Scope
  * @typedef {{ scope: number, rhs: Token[] }} Assign
  * @typedef {{ assigns: Map<string, Assign[]>, structural: Set<string>, scopes: Scope[] }} World
- * @typedef {{ anchored: boolean, free: string[], fstring: boolean, lits: string[] }} Reading
- * @typedef {{ out: Reading, headSeen: boolean }} ExprState
+ * @typedef {{ anchor: number | null, free: string[], fstring: boolean, lits: string[] }} Reading
+ * @typedef {{ out: Reading, head: number | null, climb: number, headSeen: boolean,
+ *  expr: Token[], scope: number }} ExprState
+ * @typedef {"children" | "all" | { glob: string } | { rglob: string }} Listing
+ * @typedef {{ expr: Token[], listing: Listing | null }} CallSite
+ * @typedef {{ tracked: Set<string>, reads: Set<string>, bases: string[] }} JudgeContext
  */
+
+const ROOT = Number.POSITIVE_INFINITY;
 
 const KEYWORDS = new Set([
 	"and",
@@ -25,7 +34,11 @@ const KEYWORDS = new Set([
 	"assert",
 	"async",
 	"await",
+	"case",
+	"del",
+	"elif",
 	"else",
+	"except",
 	"False",
 	"for",
 	"if",
@@ -35,12 +48,17 @@ const KEYWORDS = new Set([
 	"None",
 	"not",
 	"or",
+	"raise",
 	"return",
 	"True",
+	"while",
+	"with",
 	"yield",
 ]);
 
 const ANCHOR_CALLS = new Set(["Path.cwd", "pathlib.Path.cwd", "os.getcwd"]);
+
+const CLIMB_CALLS = new Set(["os.path.dirname"]);
 
 const PATH_CALLS = new Set([
 	"Path",
@@ -53,63 +71,88 @@ const PATH_CALLS = new Set([
 	"os.path.abspath",
 	"os.path.realpath",
 	"os.path.normpath",
-	"os.path.dirname",
+	...CLIMB_CALLS,
 ]);
 
 const READ_METHODS = new Set(["read_text", "read_bytes", "open"]);
 
-const LIST_METHODS = new Set(["iterdir", "glob", "rglob", "walk"]);
+/** @type {Map<string, Listing>} */
+const LIST_METHODS = new Map([
+	["iterdir", "children"],
+	["walk", "all"],
+]);
+
+const PATTERN_METHODS = new Set(["glob", "rglob"]);
 
 const READ_FUNCTIONS = new Set(["open", "io.open"]);
 
-const LIST_FUNCTIONS = new Set([
-	"os.listdir",
-	"os.scandir",
-	"os.walk",
-	"glob.glob",
-	"glob.iglob",
-]);
+/** @type {[string, Listing][]} */
+const LIST_FUNCTION_ROWS = [
+	["os.listdir", "children"],
+	["os.scandir", "children"],
+	["os.walk", "all"],
+	["glob.glob", { glob: "" }],
+	["glob.iglob", { glob: "" }],
+];
+
+const LIST_FUNCTIONS = new Map(LIST_FUNCTION_ROWS);
+
+const GLOB_CHAR = /[*?[]/;
 
 const SHAPE = {
-	variable: (/** @type {string} */ name) =>
-		`a path segment held in \`${name}\``,
 	fstring: "an f-string with an interpolation it cannot resolve",
 	listing: (/** @type {string} */ dir) =>
 		`a listing of \`${dir}/\` naming none or only some of its files`,
 };
 
 /** @returns {Reading} */
-const emptyReading = () => ({
-	anchored: false,
+const buildEmptyReading = () => ({
+	anchor: null,
 	free: [],
 	fstring: false,
 	lits: [],
 });
 
 /** @param {string} name @returns {Reading} */
-const freeReading = (name) => ({ ...emptyReading(), free: [name] });
+const buildFreeReading = (name) => ({ ...buildEmptyReading(), free: [name] });
+
+/**
+ * @param {Reading[]} parts
+ * @returns {Reading}
+ */
+const buildMergedReading = (parts) => ({
+	anchor: parts.find((p) => p.anchor !== null)?.anchor ?? null,
+	free: [...new Set(parts.flatMap((p) => p.free))],
+	fstring: parts.some((p) => p.fstring),
+	lits: parts.flatMap((p) => p.lits),
+});
 
 /**
  * @param {string} source
+ * @param {{ tokens: Token[], comments: Comment[] }} lexed
  * @returns {boolean}
  */
-function isPythonFullSweepOnly(source) {
-	const { tokens, comments } = tokenize(source);
-	let first = tokens.findIndex((t) => t.type !== "nl");
+function headerIsFullSweepOnly(source, { tokens, comments }) {
+	const code = tokens.filter((t) => t.type !== "nl");
+	const [doc, afterDoc] = code;
+	const isDoc =
+		doc?.type === "str" && tokens[tokens.indexOf(doc) + 1]?.type === "nl";
 	/** @type {string[]} */
-	const header = [];
-	const doc = tokens[first];
-	if (doc?.type === "str" && tokens[first + 1]?.type === "nl") {
-		header.push(doc.text);
-		const after = first;
-		first = tokens.findIndex((t, k) => k > after && t.type !== "nl");
-	}
-	const until = first === -1 ? source.length : (tokens[first]?.at ?? 0);
+	const header = isDoc ? [doc.text] : [];
+	const firstCode = isDoc ? afterDoc : doc;
+	const until = firstCode ? firstCode.at : source.length;
 	for (const c of comments) if (c.at < until) header.push(c.text);
 	return header
 		.flatMap((h) => h.split("\n"))
 		.some((l) => l.trimStart().startsWith("full-sweep-only:"));
 }
+
+/**
+ * @param {string} source
+ * @returns {boolean}
+ */
+const isPythonFullSweepOnly = (source) =>
+	headerIsFullSweepOnly(source, tokenize(source));
 
 /**
  * @param {Token[]} tokens
@@ -119,12 +162,14 @@ function defParams(tokens) {
 	const at = tokens[0]?.text === "async" ? 1 : 0;
 	if (tokens[at]?.text !== "def" || tokens[at + 1]?.type !== "name")
 		return null;
-	if (tokens[at + 2]?.text !== "(") return new Set();
-	return new Set(
-		topLevelItems(tokens, at + 2)
-			.map((item) => item.find((t) => t.type === "name")?.text ?? "")
-			.filter(Boolean),
-	);
+	/** @type {Set<string>} */
+	const params = new Set();
+	if (tokens[at + 2]?.text !== "(") return params;
+	for (const item of topLevelItems(tokens, at + 2)) {
+		const named = item.find((t) => t.type === "name");
+		if (named) params.add(named.text);
+	}
+	return params;
 }
 
 /**
@@ -134,11 +179,11 @@ function defParams(tokens) {
 function scopeLines(raw) {
 	/** @type {Scope[]} */
 	const scopes = [{ start: 0, end: raw.length, params: new Set() }];
-	/** @type {{ indent: number, scope: number }[]} */
+	/** @type {{ indent: number, scope: Scope, index: number }[]} */
 	const open = [];
 	/** @type {Line[]} */
 	const lines = [];
-	raw.forEach((tokens, n) => {
+	for (const [n, tokens] of raw.entries()) {
 		const indent = tokens[0]?.indent ?? 0;
 		for (
 			let top = open.at(-1);
@@ -146,14 +191,15 @@ function scopeLines(raw) {
 			top = open.at(-1)
 		) {
 			open.pop();
-			/** @type {Scope} */ (scopes[top.scope]).end = n;
+			top.scope.end = n;
 		}
-		lines.push({ tokens, scope: open.at(-1)?.scope ?? 0 });
+		lines.push({ tokens, scope: open.at(-1)?.index ?? 0 });
 		const params = defParams(tokens);
-		if (!params) return;
-		scopes.push({ start: n + 1, end: raw.length, params });
-		open.push({ indent, scope: scopes.length - 1 });
-	});
+		if (!params) continue;
+		const scope = { start: n + 1, end: raw.length, params };
+		scopes.push(scope);
+		open.push({ indent, scope, index: scopes.length - 1 });
+	}
 	return { lines, scopes };
 }
 
@@ -208,18 +254,38 @@ function assignment(tokens) {
 	/** @type {string[]} */
 	const targets = [];
 	let k = 0;
-	while (tokens[k]?.type === "name" && tokens[k + 1]?.text === "=") {
-		targets.push(/** @type {Token} */ (tokens[k]).text);
+	for (
+		let t = tokens[k];
+		t?.type === "name" && tokens[k + 1]?.text === "=";
+		t = tokens[k]
+	) {
+		targets.push(t.text);
 		k += 2;
 	}
-	const annotated = targets.length === 0 && tokens[0]?.type === "name";
+	const [first, second] = tokens;
 	const eq = tokens.findIndex((t) => t.text === "=");
-	if (annotated && tokens[1]?.text === ":" && eq !== -1)
-		return {
-			targets: [/** @type {Token} */ (tokens[0]).text],
-			rhs: tokens.slice(eq + 1),
-		};
+	if (
+		targets.length === 0 &&
+		first?.type === "name" &&
+		second?.text === ":" &&
+		eq !== -1
+	)
+		return { targets: [first.text], rhs: tokens.slice(eq + 1) };
 	return { targets, rhs: tokens.slice(k) };
+}
+
+/**
+ * @param {Token[]} tokens
+ * @returns {string[] | null}
+ */
+function definedNames(tokens) {
+	const head = tokens[0]?.text;
+	if (head === "import" || head === "from") return importedNames(tokens);
+	const at = head === "async" ? 1 : 0;
+	const keyword = tokens[at]?.text;
+	if (keyword !== "def" && keyword !== "class") return null;
+	const named = tokens[at + 1];
+	return named?.type === "name" ? [named.text] : [];
 }
 
 /**
@@ -233,26 +299,15 @@ function buildWorld(lines, scopes) {
 	const structural = new Set();
 	for (const { tokens, scope } of lines) {
 		const defined = definedNames(tokens);
-		for (const n of defined ?? []) structural.add(n);
-		if (defined) continue;
+		if (defined) {
+			for (const n of defined) structural.add(n);
+			continue;
+		}
 		const { targets, rhs } = bindingOf(tokens);
 		for (const n of targets)
 			assigns.set(n, [...(assigns.get(n) ?? []), { scope, rhs }]);
 	}
 	return { assigns, structural, scopes };
-}
-
-/**
- * @param {Token[]} tokens
- * @returns {string[] | null}
- */
-function definedNames(tokens) {
-	const head = tokens[0]?.text ?? "";
-	if (head === "import" || head === "from") return importedNames(tokens);
-	const at = head === "async" ? 1 : 0;
-	if (!["def", "class"].includes(tokens[at]?.text ?? "")) return null;
-	const named = tokens[at + 1];
-	return named?.type === "name" ? [named.text] : [];
 }
 
 /**
@@ -262,30 +317,23 @@ function definedNames(tokens) {
  */
 function enclosing(scopes, scope) {
 	const inner = scopes[scope];
-	if (!inner) return [0];
-	const out = [scope];
-	for (let k = scope - 1; k > 0; k--) {
-		const outer = /** @type {Scope} */ (scopes[k]);
-		if (outer.start <= inner.start && outer.end >= inner.end) out.push(k);
-	}
-	if (scope !== 0) out.push(0);
-	return out;
+	if (!inner || scope === 0) return [0];
+	/** @type {number[]} */
+	const outers = [];
+	for (const [k, outer] of scopes.entries())
+		if (
+			k > 0 &&
+			k < scope &&
+			outer.start <= inner.start &&
+			outer.end >= inner.end
+		)
+			outers.push(k);
+	return [scope, ...outers.reverse(), 0];
 }
 
 /** @param {Reading} r */
 const isOpaque = (r) =>
-	r.free.length === 0 && r.lits.length === 0 && !r.anchored && !r.fstring;
-
-/**
- * @param {Reading[]} parts
- * @returns {Reading}
- */
-const merged = (parts) => ({
-	anchored: parts.some((p) => p.anchored),
-	free: [...new Set(parts.flatMap((p) => p.free))],
-	fstring: parts.some((p) => p.fstring),
-	lits: parts.flatMap((p) => p.lits),
-});
+	r.free.length === 0 && r.lits.length === 0 && r.anchor === null && !r.fstring;
 
 /**
  * @param {Token[]} expr
@@ -305,41 +353,78 @@ function chainAt(expr, k) {
 	};
 }
 
+/**
+ * @param {Token[]} expr
+ * @returns {number}
+ */
+function climbOf(expr) {
+	let up = 0;
+	for (const [k, t] of expr.entries()) {
+		if (expr[k - 1]?.text !== "." || t.type !== "name") continue;
+		const index = expr[k + 2];
+		if (t.text === "parent") up++;
+		else if (
+			t.text === "parents" &&
+			expr[k + 1]?.text === "[" &&
+			index?.type === "num"
+		)
+			up += Number(index.text) + 1;
+	}
+	return up;
+}
+
 /** @param {string} p */
 const isRelative = (p) => p !== "" && !p.startsWith("/") && !p.startsWith("~");
 
 /**
  * @param {ExprState} st
  * @param {Token} t
- * @param {boolean} isHead
  */
-function readString(st, t, isHead) {
-	st.headSeen = true;
+function addStringToken(st, t) {
 	const dynamic = Boolean(t.f) && t.text.includes("{");
-	const fixed = dynamic ? (t.text.split("{")[0] ?? "") : t.text;
+	const fixed = dynamic ? t.text.slice(0, t.text.indexOf("{")) : t.text;
 	if (dynamic) st.out.fstring = true;
 	else st.out.lits.push(t.text);
-	if (isHead && isRelative(fixed)) st.out.anchored = true;
+	if (!st.headSeen && isRelative(fixed)) st.head = ROOT;
+	st.headSeen = true;
+}
+
+/** @param {ExprState} st */
+function addFileToken(st) {
+	if (!st.headSeen) st.head = -1;
+	st.headSeen = true;
+}
+
+/** @param {ExprState} st @param {string} callee */
+function addCallToken(st, callee) {
+	if (!st.headSeen && ANCHOR_CALLS.has(callee)) st.head = ROOT;
+	if (!st.headSeen && CLIMB_CALLS.has(callee)) st.climb++;
+	if (!PATH_CALLS.has(callee)) st.headSeen = true;
+}
+
+/** @param {ExprState} st @param {Reading} r */
+function addVariableToken(st, r) {
+	if (!st.headSeen) st.head = r.anchor;
+	st.headSeen = true;
+	st.out = buildMergedReading([st.out, { ...r, anchor: null }]);
 }
 
 /**
  * @param {Token[]} expr
  * @param {number} k
+ * @param {Token} t
  * @returns {boolean}
  */
-function isInertName(expr, k) {
-	const t = /** @type {Token} */ (expr[k]);
-	return (
-		expr[k - 1]?.text === "." ||
-		expr[k + 1]?.text === "=" ||
-		KEYWORDS.has(t.text)
-	);
-}
+const isInertName = (expr, k, t) =>
+	expr[k - 1]?.text === "." ||
+	expr[k + 1]?.text === "=" ||
+	KEYWORDS.has(t.text);
 
 /**
  * @param {World} world
+ * @returns {(expr: Token[], scope: number) => Reading}
  */
-function buildReader(world) {
+function buildExprReader(world) {
 	/** @type {Set<string>} */
 	const busy = new Set();
 
@@ -348,48 +433,52 @@ function buildReader(world) {
 	 * @param {number} scope
 	 * @returns {Reading}
 	 */
-	const readName = (name, scope) => {
+	const nameReading = (name, scope) => {
 		const key = `${scope}:${name}`;
-		if (busy.has(key)) return emptyReading();
+		if (busy.has(key)) return buildEmptyReading();
 		const all = world.assigns.get(name) ?? [];
 		for (const s of enclosing(world.scopes, scope)) {
 			const here = all.filter((a) => a.scope === s);
 			if (here.length === 0 && world.scopes[s]?.params.has(name))
-				return freeReading(name);
+				return buildFreeReading(name);
 			if (here.length === 0) continue;
 			busy.add(key);
-			const parts = here.map((a) => readExpr(a.rhs, s));
+			const parts = here.map((a) => exprReading(a.rhs, s));
 			busy.delete(key);
-			return parts.some(isOpaque) ? freeReading(name) : merged(parts);
+			return parts.some(isOpaque)
+				? buildFreeReading(name)
+				: buildMergedReading(parts);
 		}
-		return freeReading(name);
+		return buildFreeReading(name);
 	};
 
 	/**
 	 * @param {ExprState} st
-	 * @param {Token[]} expr
 	 * @param {number} k
-	 * @param {number} scope
+	 * @param {Token} t
 	 */
-	const readNameToken = (st, expr, k, scope) => {
-		const t = /** @type {Token} */ (expr[k]);
-		const isHead = !st.headSeen;
+	const addNameToken = (st, k, t) => {
 		if (t.text === "__file__") {
-			st.out.anchored ||= isHead;
+			addFileToken(st);
+			return;
+		}
+		const chain = chainAt(st.expr, k);
+		if (st.expr[chain.end + 1]?.text === "(") addCallToken(st, chain.text);
+		else if (!world.structural.has(t.text))
+			addVariableToken(st, nameReading(t.text, st.scope));
+	};
+
+	/**
+	 * @param {ExprState} st
+	 * @param {number} k
+	 * @param {Token} t
+	 */
+	const addToken = (st, k, t) => {
+		if (t.type === "str") addStringToken(st, t);
+		else if (t.type === "name") {
+			if (!isInertName(st.expr, k, t)) addNameToken(st, k, t);
+		} else if (t.type === "num" || !(isOpener(t) || t.text === "."))
 			st.headSeen = true;
-			return;
-		}
-		const chain = chainAt(expr, k);
-		if (expr[chain.end + 1]?.text === "(") {
-			st.out.anchored ||= isHead && ANCHOR_CALLS.has(chain.text);
-			st.headSeen ||= !PATH_CALLS.has(chain.text);
-			return;
-		}
-		if (world.structural.has(t.text)) return;
-		st.headSeen = true;
-		const r = readName(t.text, scope);
-		st.out.anchored ||= isHead && r.anchored;
-		st.out = merged([st.out, { ...r, anchored: false }]);
 	};
 
 	/**
@@ -397,20 +486,23 @@ function buildReader(world) {
 	 * @param {number} scope
 	 * @returns {Reading}
 	 */
-	const readExpr = (expr, scope) => {
+	const exprReading = (expr, scope) => {
 		/** @type {ExprState} */
-		const st = { out: emptyReading(), headSeen: false };
-		expr.forEach((t, k) => {
-			if (t.type === "str") readString(st, t, !st.headSeen);
-			else if (t.type === "name") {
-				if (!isInertName(expr, k)) readNameToken(st, expr, k, scope);
-			} else if (t.type === "num" || !(isOpener(t) || t.text === "."))
-				st.headSeen = true;
-		});
+		const st = {
+			out: buildEmptyReading(),
+			head: null,
+			climb: 0,
+			headSeen: false,
+			expr,
+			scope,
+		};
+		for (const [k, t] of expr.entries()) addToken(st, k, t);
+		if (st.head !== null)
+			st.out.anchor = Math.max(0, st.head + st.climb + climbOf(expr));
 		return st.out;
 	};
 
-	return readExpr;
+	return exprReading;
 }
 
 /**
@@ -424,25 +516,40 @@ function basesOf(self) {
 		dir !== ".";
 		dir = path.posix.dirname(dir)
 	)
-		out.push(`${dir}/`);
-	out.push("");
+		out.push(dir);
+	out.push(".");
 	return out;
 }
 
 /**
+ * @param {string} base
  * @param {string} p
- * @param {string[]} bases
- * @param {Set<string>} named
+ * @returns {string | null}
  */
-const isNamedFrom = (p, bases, named) =>
-	bases.some(
-		(b) =>
-			p.startsWith(b) &&
-			p
-				.slice(b.length)
-				.split("/")
-				.every((seg) => named.has(seg)),
+const restUnder = (base, p) => (base === "." ? p : relativeUnder(base, p));
+
+/**
+ * @param {Token[]} tokens
+ * @param {string} self
+ * @param {Set<string>} tracked
+ * @returns {Set<string>}
+ */
+function readsFromTokens(tokens, self, tracked) {
+	const named = new Set(
+		tokens
+			.filter((t) => t.type === "str")
+			.flatMap((t) => t.text.split("/"))
+			.filter(Boolean),
 	);
+	const bases = basesOf(self);
+	const isNamed = (/** @type {string} */ p) =>
+		bases.some((b) =>
+			restUnder(b, p)
+				?.split("/")
+				.every((seg) => named.has(seg)),
+		);
+	return new Set([...tracked].filter((p) => p !== self && isNamed(p)));
+}
 
 /**
  * @param {string} source
@@ -450,18 +557,17 @@ const isNamedFrom = (p, bases, named) =>
  * @param {Set<string>} tracked
  * @returns {Set<string>}
  */
-function pythonReads(source, self, tracked) {
-	const named = new Set(
-		tokenize(source)
-			.tokens.filter((t) => t.type === "str")
-			.flatMap((t) => t.text.split("/"))
-			.filter(Boolean),
-	);
-	const bases = basesOf(self);
-	return new Set(
-		[...tracked].filter((p) => p !== self && isNamedFrom(p, bases, named)),
-	);
-}
+const pythonReads = (source, self, tracked) =>
+	readsFromTokens(tokenize(source).tokens, self, tracked);
+
+/**
+ * @param {Token} t
+ * @returns {boolean}
+ */
+const isOperand = (t) =>
+	(t.type === "name" && !KEYWORDS.has(t.text)) ||
+	t.type === "str" ||
+	t.type === "num";
 
 /**
  * @param {Token[]} toks
@@ -470,13 +576,15 @@ function pythonReads(source, self, tracked) {
  */
 function receiverOf(toks, dot) {
 	let k = dot - 1;
-	while (k >= 0) {
-		const t = /** @type {Token} */ (toks[k]);
+	for (let t = toks[k]; t; t = toks[k]) {
 		if (isCloser(t)) k = openAt(toks, k) - 1;
-		else if (t.type === "name" || t.type === "str" || t.type === "num") k--;
+		else if (isOperand(t)) k--;
 		else break;
 		const before = toks[k];
-		const called = before?.type === "name" && isOpener(toks[k + 1]);
+		const called =
+			before?.type === "name" &&
+			!KEYWORDS.has(before.text) &&
+			isOpener(toks[k + 1]);
 		if (before?.text === ".") k--;
 		else if (!called) break;
 	}
@@ -486,63 +594,136 @@ function receiverOf(toks, dot) {
 /**
  * @param {Token[]} toks
  * @param {number} k
- * @param {Set<string>} structural
- * @returns {{ expr: Token[], listing: boolean } | null}
+ * @param {Token} t
+ * @returns {Listing}
  */
-function readCallAt(toks, k, structural) {
-	const t = /** @type {Token} */ (toks[k]);
-	if (t.type !== "name" || toks[k + 1]?.text !== "(") return null;
-	const firstArg = () => topLevelItems(toks, k + 1)[0] ?? [];
-	if (toks[k - 1]?.text !== ".")
-		return READ_FUNCTIONS.has(t.text) && !structural.has(t.text)
-			? { expr: firstArg(), listing: false }
-			: null;
+function patternListing(toks, k, t) {
+	const [arg = []] = topLevelItems(toks, k + 1);
+	const [only] = arg;
+	if (arg.length !== 1 || only?.type !== "str" || only.f) return "all";
+	return t.text === "rglob" ? { rglob: only.text } : { glob: only.text };
+}
+
+/**
+ * @param {Token[]} toks
+ * @param {number} k
+ * @returns {Token[]}
+ */
+function firstArgOf(toks, k) {
+	const [arg = []] = topLevelItems(toks, k + 1);
+	return arg;
+}
+
+/**
+ * @param {Token[]} toks
+ * @param {number} k
+ * @param {Token} t
+ * @param {Set<string>} structural
+ * @returns {CallSite | null}
+ */
+function methodCallSite(toks, k, t, structural) {
 	const base = toks[k - 2];
 	const dotted = base?.type === "name" ? `${base.text}.${t.text}` : "";
-	if (READ_FUNCTIONS.has(dotted) || LIST_FUNCTIONS.has(dotted))
-		return { expr: firstArg(), listing: LIST_FUNCTIONS.has(dotted) };
-	if (!READ_METHODS.has(t.text) && !LIST_METHODS.has(t.text)) return null;
+	const listed = LIST_FUNCTIONS.get(dotted);
+	if (listed || READ_FUNCTIONS.has(dotted))
+		return { expr: firstArgOf(toks, k), listing: listed ?? null };
+	const listing = PATTERN_METHODS.has(t.text)
+		? patternListing(toks, k, t)
+		: (LIST_METHODS.get(t.text) ?? null);
+	if (!listing && !READ_METHODS.has(t.text)) return null;
 	const expr = receiverOf(toks, k - 1);
-	if (expr.length === 1 && structural.has(expr[0]?.text ?? "")) return null;
-	return { expr, listing: LIST_METHODS.has(t.text) };
+	const [single] = expr;
+	if (expr.length === 1 && single && structural.has(single.text)) return null;
+	return { expr, listing };
 }
 
 /**
- * @param {Reading} r
- * @returns {string}
+ * @param {Token[]} toks
+ * @param {number} k
+ * @param {Token} t
+ * @param {Set<string>} structural
+ * @returns {CallSite | null}
  */
-function listedDir(r) {
-	const segs = r.lits.flatMap((l) => l.split("/"));
-	const cut = segs.findIndex((s) => /[*?[]/.test(s));
-	return path.posix
-		.normalize(
-			(cut === -1 ? segs : segs.slice(0, cut)).filter(Boolean).join("/"),
-		)
-		.replace(/^\.\/?/, "")
-		.replace(/\/$/, "");
+function callSiteAt(toks, k, t, structural) {
+	if (t.type !== "name" || toks[k + 1]?.text !== "(") return null;
+	if (toks[k - 1]?.text === ".") return methodCallSite(toks, k, t, structural);
+	return READ_FUNCTIONS.has(t.text) && !structural.has(t.text)
+		? { expr: firstArgOf(toks, k), listing: null }
+		: null;
+}
+
+/**
+ * @param {string} pattern
+ * @returns {RegExp}
+ */
+function globRegex(pattern) {
+	const body = pattern
+		.split(/(\*\*\/?|\*|\?)/)
+		.map((part) => {
+			if (part.startsWith("**")) return "(?:.*/)?";
+			if (part === "*") return "[^/]*";
+			if (part === "?") return "[^/]";
+			return part.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+		})
+		.join("");
+	return new RegExp(`^${body}$`);
+}
+
+/**
+ * @param {Listing} listing
+ * @param {string} pattern
+ * @returns {(rest: string) => boolean}
+ */
+function listingMatcher(listing, pattern) {
+	if (listing === "all") return () => true;
+	if (listing === "children") return (rest) => !rest.includes("/");
+	if ("rglob" in listing) {
+		const re = globRegex(listing.rglob);
+		return (rest) => re.test(path.posix.basename(rest));
+	}
+	const re = globRegex(listing.glob || pattern);
+	return (rest) => re.test(rest);
 }
 
 /**
  * @param {Reading} r
- * @param {boolean} listing
- * @param {{ tracked: Set<string>, reads: Set<string>, bases: string[] }} ctx
+ * @param {Listing} listing
+ * @param {JudgeContext} ctx
  * @returns {string | null}
  */
-function judge(r, listing, { tracked, reads, bases }) {
-	if (!r.anchored) return null;
+function listingShape(r, listing, { tracked, reads, bases }) {
+	const segs = r.lits.flatMap((l) => l.split("/"));
+	const cut = segs.findIndex((s) => GLOB_CHAR.test(s));
+	const dirSegs = cut === -1 ? segs : segs.slice(0, cut);
+	const pattern = cut === -1 ? "" : segs.slice(cut).join("/");
+	const isGlob = typeof listing === "object" && "glob" in listing;
+	if (isGlob && !listing.glob && !pattern) return null;
+	const base = bases[Math.min(r.anchor ?? 0, bases.length - 1)];
+	if (base === undefined) throw new Error("a test path with no base directory");
+	const dir = path.posix.normalize(
+		[base, ...dirSegs].filter(Boolean).join("/"),
+	);
+	const matches = listingMatcher(listing, pattern);
+	const inside = [...tracked].filter((p) => {
+		const rest = restUnder(dir, p);
+		return rest !== null && matches(rest);
+	});
+	if (inside.length === 0 || inside.every((p) => reads.has(p))) return null;
+	return SHAPE.listing(dir);
+}
+
+/**
+ * @param {Reading} r
+ * @param {Listing | null} listing
+ * @param {JudgeContext} ctx
+ * @returns {string | null}
+ */
+function judge(r, listing, ctx) {
+	if (r.anchor === null) return null;
 	const [free] = r.free;
-	if (free) return SHAPE.variable(free);
+	if (free) return heldInShape(free);
 	if (r.fstring) return SHAPE.fstring;
-	if (!listing) return null;
-	const dir = listedDir(r);
-	for (const b of bases) {
-		const prefix = dir ? `${b}${dir}/` : b;
-		const inside = [...tracked].filter((p) => p.startsWith(prefix));
-		if (inside.length === 0) continue;
-		if (inside.every((p) => reads.has(p))) return null;
-		return SHAPE.listing(prefix.replace(/\/$/, "") || ".");
-	}
-	return null;
+	return listing ? listingShape(r, listing, ctx) : null;
 }
 
 /**
@@ -552,24 +733,27 @@ function judge(r, listing, { tracked, reads, bases }) {
  * @returns {Site[]}
  */
 function pythonUnseenSites(source, self, tracked) {
-	const { lines, scopes } = scopeLines(logicalLines(tokenize(source).tokens));
+	const lexed = tokenize(source);
+	if (headerIsFullSweepOnly(source, lexed)) return [];
+	const { lines, scopes } = scopeLines(logicalLines(lexed.tokens));
 	const world = buildWorld(lines, scopes);
-	const readExpr = buildReader(world);
+	const exprReading = buildExprReader(world);
+	/** @type {JudgeContext} */
 	const ctx = {
 		tracked,
-		reads: pythonReads(source, self, tracked),
+		reads: readsFromTokens(lexed.tokens, self, tracked),
 		bases: basesOf(self),
 	};
 	/** @type {Site[]} */
 	const sites = [];
 	for (const { tokens, scope } of lines)
-		tokens.forEach((t, k) => {
-			const call = readCallAt(tokens, k, world.structural);
-			if (!call || call.expr.length === 0) return;
-			const shape = judge(readExpr(call.expr, scope), call.listing, ctx);
+		for (const [k, t] of tokens.entries()) {
+			const call = callSiteAt(tokens, k, t, world.structural);
+			if (!call || call.expr.length === 0) continue;
+			const shape = judge(exprReading(call.expr, scope), call.listing, ctx);
 			if (shape)
 				sites.push({ line: source.slice(0, t.at).split("\n").length, shape });
-		});
+		}
 	return sites;
 }
 

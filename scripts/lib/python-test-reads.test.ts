@@ -153,6 +153,52 @@ describe("pythonUnseenSites (#6060)", () => {
 	});
 });
 
+describe("pythonUnseenSites' anchor, pattern and statement shapes (#6060)", () => {
+	const tracked = new Set([
+		TEST,
+		"data/a.json",
+		"data/b.json",
+		"data/README.md",
+		"tests/data/x.json",
+	]);
+	const root = "ROOT = Path(__file__).resolve().parents[1]\n";
+	const shapesOf = (source: string) =>
+		pythonUnseenSites(source, TEST, tracked).map((s) => s.shape);
+
+	it("judges a listing against the directory its anchor names, not the nearest one holding the path", () => {
+		const listing = 'list((ROOT / "data").glob("*.json"))\n';
+		expect(shapesOf(`${root}N = ("a.json", "b.json")\n${listing}`)).toEqual([]);
+		expect(shapesOf(`${root}N = "x.json"\n${listing}`)).toEqual([
+			"a listing of `data/` naming none or only some of its files",
+		]);
+	});
+
+	it("leaves out the files a listing's glob pattern does not match", () => {
+		expect(
+			shapesOf(
+				`${root}N = ("a.json", "b.json")\nlist((ROOT / "data").glob("*.json"))\n`,
+			),
+		).toEqual([]);
+		expect(
+			shapesOf(
+				`${root}N = ("a.json", "b.json")\nlist((ROOT / "data").iterdir())\n`,
+			),
+		).toEqual(["a listing of `data/` naming none or only some of its files"]);
+	});
+
+	it.each([
+		["with", "    with (ROOT / n).open() as f:\n        f.read()\n"],
+		[
+			"elif",
+			"    if n:\n        pass\n    elif (ROOT / n).read_text():\n        pass\n",
+		],
+	])("reads a receiver opened by %s", (_, body) => {
+		expect(shapesOf(`${root}def load(n):\n${body}`)).toEqual([
+			"a path segment held in `n`",
+		]);
+	});
+});
+
 describe("buildManifest's Python unseen read sites (#6060)", () => {
 	const unseenRead =
 		"REPO = Path(__file__).parents[1]\ndef load(name):\n    return (REPO / name).read_text()\n";

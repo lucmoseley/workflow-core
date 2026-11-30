@@ -9,6 +9,7 @@ const { parseEdges } = require("./guard-reach.js");
 const { shellOperands } = require("./shell-operands.js");
 const { escapeRe, requiredGroup } = require("./regex-group.js");
 const { byCodeUnit } = require("./by-code-unit.js");
+const { heldInShape } = require("./read-site-shapes.js");
 const { LOADS_BODY, pragmaLine } = require("./code-edges-pragmas.js");
 const {
 	JS_TEST_FILE,
@@ -16,10 +17,7 @@ const {
 	isJsTestFile,
 	isTestKind,
 } = require("./test-kind.js");
-const {
-	isPythonFullSweepOnly,
-	pythonUnseenSites,
-} = require("./python-test-reads.js");
+const { pythonUnseenSites } = require("./python-test-reads.js");
 const { isUnder } = require("./is-under.js");
 const { programLibs } = require("./program-libs.js");
 const {
@@ -1019,8 +1017,7 @@ function scriptDeps(file, source, tracked) {
 }
 
 const SHAPE = {
-	variable: (/** @type {string} */ name) =>
-		`a path segment held in \`${name}\``,
+	variable: heldInShape,
 	template: "a template literal with an interpolation it cannot resolve",
 	spread: "a spread argument",
 	computed: "a computed path argument",
@@ -2208,9 +2205,7 @@ function buildManifest(tracked, read, { sites = false } = {}) {
  */
 function addPythonSites(unseen, tracked, read) {
 	for (const t of [...tracked].filter((p) => PY_TEST_FILE.test(p)).sort()) {
-		const source = read(t);
-		if (isPythonFullSweepOnly(source)) continue;
-		const found = pythonUnseenSites(source, t, tracked);
+		const found = pythonUnseenSites(read(t), t, tracked);
 		if (found.length > 0) unseen[t] = found;
 	}
 }
