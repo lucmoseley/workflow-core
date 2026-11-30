@@ -173,7 +173,7 @@ describe("the host seam", () => {
 				expect(r.children).toEqual([]);
 			});
 
-			it("asks git where the gitdir has no commondir, as a submodule's has none", () => {
+			it("asks git where the gitdir has no commondir", () => {
 				const tree = fs.realpathSync(
 					path.join(submoduleShaped.instantiate(path.join(dir, "sm")), "tree"),
 				);
