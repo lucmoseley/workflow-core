@@ -218,9 +218,8 @@ function body(v, today, logPath) {
 			`**Gated until:** ${p.reask} — the founder paused the business on ${p.since}; ask whether it has resumed on this date`,
 			`**Gate basis:** re-ask date ${p.reask} set by the founder at ${p.round}`,
 			"",
-			`\`${logPath}\` declares no open cycle and carries the founder's \`**Paused:**\` line,`,
-			"so no session asks before the gate date. To end the pause sooner, declare a cycle",
-			"and delete that line in the same commit.",
+			`\`${logPath}\` declares no open cycle and carries the founder's \`**Paused:**\` line.`,
+			"To end the pause sooner, declare a cycle and delete that line in the same commit.",
 		];
 	} else if (v.kind === "contradicted") {
 		const p = solePause(v);
@@ -231,7 +230,7 @@ function body(v, today, logPath) {
 			"",
 			...v.open.map((c) => `- ${c.heading}`),
 			"",
-			"One of them is wrong. If the business has resumed, delete the `**Paused:**` line;",
+			"If the business has resumed, delete the `**Paused:**` line;",
 			"if it is paused, close the open cycle.",
 		];
 	} else if (v.kind === "ambiguous") {
