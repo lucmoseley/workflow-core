@@ -1,16 +1,10 @@
 const path = require("node:path");
 const { caught } = require("./caught.js");
-const { compareVersions } = require("./compare-versions.js");
+const { compareVersions, parseTag } = require("./compare-versions.js");
 const { readText } = require("./file-read.js");
 const { readPin } = require("./plugin-state.js");
 
 const ALWAYS_ON = "v3.0.0";
-
-/** @param {string} tag */
-function parseTag(tag) {
-	const m = /^v?(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/.exec(tag);
-	return m ? m.slice(1).map(Number) : null;
-}
 
 const ALWAYS_ON_PARTS = (() => {
 	const parts = parseTag(ALWAYS_ON);

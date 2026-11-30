@@ -11,21 +11,16 @@ const { readInstalledRecord } = require("./plugin-record.js");
 const { appendStepsOwed } = require("./steps-owed.js");
 const { formatConfigJson } = require("./config-json.js");
 const { caught, ignoreFailure } = require("./caught.js");
-const { compareVersions } = require("./compare-versions.js");
+const { compareVersions, parseTag } = require("./compare-versions.js");
 const { noop } = require("./noop.js");
 const { rulePointer } = require("./rule-text.js");
 
-/** @param {string} v @returns {[number, number, number]} */
-function semver(v) {
-	const [maj = 0, min = 0, pat = 0] = v
-		.replace(/^v/, "")
-		.split(".")
-		.map((n) => Number.parseInt(n, 10));
-	return [maj, min, pat];
-}
-
 /** @param {string} a @param {string} b */
-const semverCompare = (a, b) => compareVersions(semver(a), semver(b));
+function semverCompare(a, b) {
+	const pa = parseTag(a);
+	const pb = parseTag(b);
+	return pa && pb ? compareVersions(pa, pb) : Number.NaN;
+}
 
 /**
  * @param {string} root

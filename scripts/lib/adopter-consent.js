@@ -5,7 +5,7 @@ const { configDir: runningConfigDir } = require("./config-dir.js");
 const store = require("./arbiter-store.js");
 const { canHoldState } = require("./can-hold-state.js");
 const { orFallback } = require("./caught.js");
-const { compareVersions } = require("./compare-versions.js");
+const { compareVersions, parseTag } = require("./compare-versions.js");
 const { hostRoot } = require("./host-root.js");
 const { isUnder } = require("./is-under.js");
 
@@ -43,15 +43,6 @@ function base(configDir) {
  * @returns {string}
  */
 const owningCheckout = (dir) => hostRoot(path.resolve(dir), { env: {} });
-
-/**
- * @param {string} tag
- * @returns {number[]|null}
- */
-function parseTag(tag) {
-	const m = /^v?(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/.exec(tag);
-	return m ? m.slice(1).map(Number) : null;
-}
 
 /** @param {string} s */
 const slug = (s) => String(s).replace(/[^A-Za-z0-9_-]/g, "-");

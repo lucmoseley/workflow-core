@@ -7,7 +7,7 @@ const { hostRoot } = require("./lib/host-root.js");
 const { now, runCheck } = require("./lib/check");
 const { requiredGroup } = require("./lib/regex-group.js");
 const { caught } = require("./lib/caught.js");
-const { compareVersions } = require("./lib/compare-versions.js");
+const { compareVersions, parseTag } = require("./lib/compare-versions.js");
 const { execGit } = require("./lib/git.js");
 const { trimEndRun } = require("./lib/trim-run.js");
 
@@ -36,10 +36,9 @@ function semverGt(a, b) {
  * @returns {[number, number, number]}
  */
 function semverParts(v) {
-	const [major, minor, patch] = v.split(".").map(Number);
-	if (major === undefined || minor === undefined || patch === undefined)
-		throw new Error(`semverGt: \`${v}\` has fewer than three parts`);
-	return [major, minor, patch];
+	const parts = parseTag(v);
+	if (parts === null) throw new Error(`semverGt: \`${v}\` names no x.y.z`);
+	return parts;
 }
 
 // guess, #257
