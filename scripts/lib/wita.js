@@ -17,4 +17,4 @@ function calendarDaysSince(day, at = Date.now()) {
 	return (witaDay(at) - day) / 86_400_000;
 }
 
-module.exports = { witaDay, calendarDaysSince };
+module.exports = { WITA_OFFSET_MS, witaDay, calendarDaysSince };

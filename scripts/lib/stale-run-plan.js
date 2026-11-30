@@ -18,6 +18,7 @@ const { refKey } = require("./issue-ref.js");
 const { isTagRef, sameRelease } = require("./plugin-state.js");
 const { DAY_MS } = require("./retained-jsonl.js");
 const { buildStandaloneLine } = require("./standalone-line.js");
+const { WITA_OFFSET_MS } = require("./wita.js");
 
 const FLOOR_DAYS = AGE_UNIT_DAYS;
 // guess, #5857
@@ -145,6 +146,7 @@ const CLASS_ORDER = /** @type {Cls[]} */ (Object.keys(CLASS_NAMES));
  * @property {Record<string, TicketRecord>} [causes]
  * @property {Record<string, string[]>} [causesDisposed]
  * @property {Record<string, GateSeen>} gates
+ * @property {Record<string, string>} [takeable]
  * @typedef {{number: number|null, keys: string[]}} TicketRecord
  * @typedef {{number: number, state: "open"|"closed"}} TicketState
  * @typedef {object} Snapshot
@@ -180,6 +182,7 @@ const CLASS_ORDER = /** @type {Cls[]} */ (Object.keys(CLASS_NAMES));
  * @property {Record<string, TicketRecord>} causes
  * @property {Record<string, string[]>} causesDisposed
  * @property {Record<string, GateSeen>} gates
+ * @property {Record<string, string>} takeable
  */
 
 /** @param {string} from @param {number} now */
@@ -246,6 +249,7 @@ const partyOf = (body) =>
  * @property {number} now
  * @property {Set<string>|null} live
  * @property {Record<string, GateSeen>} gates
+ * @property {Record<string, string>} takeableSince
  * @property {Line[]} lines
  * @property {OwedLine[]} owed
  * @property {Act[]} acts
@@ -323,6 +327,7 @@ function planStaleRun(snap) {
 		now: Date.parse(snap.now),
 		live: snap.liveSessions === null ? null : new Set(snap.liveSessions),
 		gates: {},
+		takeableSince: {},
 		lines: [],
 		owed: [],
 		acts: [],
@@ -343,7 +348,12 @@ function planStaleRun(snap) {
 	planAllStuckBlockers(planned);
 	for (const { rc } of planned) flushLines(rc);
 	const causes = planCauses(ctx);
-	return { ...planDisposal(ctx), ...causes, gates: ctx.gates };
+	return {
+		...planDisposal(ctx),
+		...causes,
+		gates: ctx.gates,
+		takeable: ctx.takeableSince,
+	};
 }
 
 /** @param {Ctx} ctx @param {SnapRepo} r @param {string} repo */
@@ -361,6 +371,7 @@ function planRepo(ctx, r, repo) {
 	};
 	ctx.repoCtx.set(repo.toLowerCase(), rc);
 	ctx.repoLines.push(buildRepoLine(rc));
+	recordTakeable(rc);
 	const open = r.gates.filter((g) => !planMetGate(rc, g));
 	for (const iss of r.issues) planClosedEdges(rc, iss);
 	const restored = new Set(
@@ -440,6 +451,36 @@ function gateSince(rc, g) {
 	const since = prev && !changed ? prev.since : ctx.snap.now;
 	ctx.gates[key] = { reading: g.reading, since };
 	return { since, changed };
+}
+
+/** #6117 @param {RepoCtx} rc */
+function recordTakeable(rc) {
+	const { ctx, repo, takeable } = rc;
+	const prev = ctx.snap.previous?.takeable;
+	const own = (/** @type {string} */ k) => k.startsWith(`${repo}#`);
+	if (takeable === null) {
+		for (const [k, since] of Object.entries(prev ?? {}))
+			if (own(k)) ctx.takeableSince[k] = since;
+		return;
+	}
+	for (const n of takeable) {
+		const key = `${repo}#${n}`;
+		const iss = rc.byNumber.get(n);
+		const kept = prev?.[key];
+		if (kept) ctx.takeableSince[key] = kept;
+		else if (prev) ctx.takeableSince[key] = ctx.snap.now;
+		else if (iss) ctx.takeableSince[key] = releasedAt(iss, ctx.now);
+	}
+}
+
+/** @param {SnapIssue} iss @param {number} now */
+function releasedAt(iss, now) {
+	const { gate } = resolveGate(iss.body, now);
+	if (!gate || gate.malformed || gate.active) return iss.createdAt;
+	const lapsed = Date.parse(`${gate.iso}T00:00:00Z`) - WITA_OFFSET_MS;
+	return lapsed > Date.parse(iss.createdAt)
+		? new Date(lapsed).toISOString()
+		: iss.createdAt;
 }
 
 /** @param {Ctx} ctx @param {SnapIssue} iss */
@@ -845,10 +886,12 @@ function planUnclassified(rc, iss, owedDays) {
 	const n = iss.number;
 	if (rc.found.has(n) || owedDays !== null || !rc.r.served) return;
 	if (!rc.takeable?.has(n)) return;
+	const since = rc.ctx.takeableSince[`${rc.repo}#${n}`] ?? iss.createdAt;
+	const age = daysSince(since, rc.ctx.now);
+	if (age <= FLOOR_DAYS) return;
 	const claims = (iss.timeline ?? []).filter(
 		(e) => e.event === "assigned",
 	).length;
-	const age = daysSince(iss.createdAt, rc.ctx.now);
 	add(rc, {
 		n,
 		cls: "unclassified",
@@ -1170,6 +1213,7 @@ function buildRunRow(p, snap, done) {
 		causes: { ...p.causes, ...done.causes },
 		causesDisposed: p.causesDisposed,
 		gates: p.gates,
+		takeable: p.takeable,
 	};
 }
 

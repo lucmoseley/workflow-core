@@ -946,6 +946,60 @@ describe("planStaleRun: the catalogue", () => {
 		]);
 		expect(texts(p)).toEqual(["o/r#1 takeable 10 d, never picked (claims: 2)"]);
 	});
+
+	const buildReleased = (gatedUntil: string, previous: unknown = null) =>
+		buildPlan(
+			[
+				buildRepo({
+					frontier: [1],
+					issues: [
+						buildIssue(1, {
+							createdAt: daysAgo(12),
+							body: `**Gated until:** ${gatedUntil}`,
+						}),
+					],
+				}),
+			],
+			{ previous },
+		);
+
+	it("unclassified: counts the floor from a lapsed dated gate, not createdAt (#6117)", () => {
+		const today = buildReleased("2026-11-28");
+		expect(today.lines).toEqual([]);
+		expect(today.takeable).toEqual({ "o/r#1": "2026-11-27T16:00:00.000Z" });
+		expect(buildReleased("2026-11-26").lines).toEqual([]);
+		expect(texts(buildReleased("2026-11-19"))).toEqual([
+			"o/r#1 takeable 9 d, never picked (claims: 0)",
+		]);
+	});
+
+	it("unclassified: a carried takeable-since date holds; one the record lacks starts now (#6117)", () => {
+		const carried = (since: string) =>
+			buildReleased(
+				"2026-11-01",
+				buildPrevRow({ takeable: { "o/r#1": since } }),
+			);
+		expect(carried(daysAgo(3)).lines).toEqual([]);
+		expect(carried(daysAgo(3)).takeable).toEqual({ "o/r#1": daysAgo(3) });
+		expect(texts(carried(daysAgo(9)))).toEqual([
+			"o/r#1 takeable 9 d, never picked (claims: 0)",
+		]);
+		const fresh = buildReleased(
+			"2026-11-01",
+			buildPrevRow({ takeable: { "o/r#2": daysAgo(20) } }),
+		);
+		expect(fresh.lines).toEqual([]);
+		expect(fresh.takeable).toEqual({ "o/r#1": NOW });
+	});
+
+	it("unclassified: a frontier error carries the repo's takeable record forward (#6117)", () => {
+		const p = buildPlan([buildRepo({ frontier: { error: "exit 1" } })], {
+			previous: buildPrevRow({
+				takeable: { "o/r#1": daysAgo(5), "o/q#2": daysAgo(6) },
+			}),
+		});
+		expect(p.takeable).toEqual({ "o/r#1": daysAgo(5) });
+	});
 });
 
 describe("planStaleRun: filings", () => {
