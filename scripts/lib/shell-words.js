@@ -662,29 +662,23 @@ const GH_COMMANDS = new Set(
 const PRESUMED_GROUPS = ["issue", "pr", "api"];
 
 /**
- * #5981, #6006, #6032
+ * #5981, #6006
  * @param {string[]} ws
  * @param {string[]} spans
  * @param {(word: string) => string | null} settle
  * @returns {GhCall[]}
  */
 function possibleGhCalls(ws, spans, settle) {
-	const gh = dispatchingGhCall(ws, spans);
-	const [word, ...rest] = gh ? gh.args : ws;
-	if (word === undefined || literal(word, spans).known) return gh ? [gh] : [];
-	const before = gh ? ws.slice(0, ws.length - gh.args.length) : [];
+	const at = unreadWordAt(ws, spans);
+	if (at === null) return [];
+	if ("call" in at) return [at.call];
+	const { before, word, rest, head, write } = at;
 	const settled = settle(word);
 	const fields = settled === null ? null : expandFields(settled);
 	if (fields) return callsAfter([[...before, ...fields]], rest, spans);
-	const head = gh ? before : ["gh"];
+	const guessed = guessedHeads(word, literal(word, spans).text);
 	const read = callsAfter(
-		[
-			head,
-			...guessedHeads(word, literal(word, spans).text).map((h) => [
-				...before,
-				...h,
-			]),
-		],
+		[head, ...guessed.map((h) => [...before, ...h])],
 		rest,
 		spans,
 	);
@@ -692,8 +686,36 @@ function possibleGhCalls(ws, spans, settle) {
 	const group = plain?.args[0];
 	if (!plain || (group && GH_COMMANDS.has(literal(group, spans).text)))
 		return read;
-	return [...read, ...presumedCalls(head, rest, spans)];
+	return [...read, ...presumedCalls(head, rest, spans, write)];
 }
+
+/**
+ * #6032
+ * @param {string[]} ws
+ * @param {string[]} spans
+ * @returns {{ call: GhCall } | UnreadWord | null}
+ */
+function unreadWordAt(ws, spans) {
+	const gh = dispatchingGhCall(ws, spans);
+	if (gh) {
+		const [word, ...rest] = gh.args;
+		if (word === undefined || literal(word, spans).known) return { call: gh };
+		const before = ws.slice(0, ws.length - gh.args.length);
+		return { before, word, rest, head: before, write: "gh-write" };
+	}
+	const [word, ...rest] = ws;
+	if (word === undefined || literal(word, spans).known) return null;
+	return { before: [], word, rest, head: ["gh"], write: "write" };
+}
+
+/**
+ * @typedef {object} UnreadWord
+ * @property {string[]} before
+ * @property {string} word
+ * @property {string[]} rest
+ * @property {string[]} head
+ * @property {"write" | "gh-write"} write
+ */
 
 /**
  * @param {string[][]} heads
@@ -716,20 +738,25 @@ function callsAfter(heads, rest, spans) {
  * @param {string[]} head
  * @param {string[]} rest
  * @param {string[]} spans
+ * @param {UnreadWord["write"]} write
  * @returns {GhCall[]}
  */
-function presumedCalls(head, rest, spans) {
+function presumedCalls(head, rest, spans, write) {
 	return PRESUMED_GROUPS.flatMap((group) => {
 		const call = dispatchingGhCall([...head, group, ...rest], spans);
 		if (call === null) return [];
 		/** @type {GhCall[]} */
 		const calls = [
 			{ ...call, presumed: "group" },
-			{ ...call, presumed: "write" },
+			{ ...call, presumed: write },
 		];
 		return calls;
 	});
 }
+
+/** @param {string | null} settled */
+const oneField = (settled) =>
+	settled === null || settled.includes(WORD_BREAK) ? null : settled;
 
 /** @param {string} settled @returns {string[] | null} */
 function expandFields(settled) {
@@ -888,7 +915,7 @@ const isRepoFlag = (w, spans) => {
 /** @typedef {{ text: string, known: boolean }} GhRepo */
 
 /**
- * @typedef {{ args: string[], repo: GhRepo | null, presumed?: "group" | "write" }} GhCall
+ * @typedef {{ args: string[], repo: GhRepo | null, presumed?: "group" | "write" | "gh-write" }} GhCall
  */
 
 /**
@@ -1196,6 +1223,7 @@ module.exports = {
 	ghCall,
 	dispatchingGhCall,
 	possibleGhCalls,
+	oneField,
 	WORD_BREAK,
 	gluedCommand,
 	stepGhFlags,

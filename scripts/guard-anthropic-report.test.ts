@@ -298,6 +298,7 @@ describe("an unsettled or splitting word after a literal gh (#6032)", () => {
 		'eval "$(echo gh issue) create -R anthropics/claude-code"',
 		'eval "gh issue create -R anthropics/claude-code"',
 		"x=create; gh issue $x -R anthropics/claude-code",
+		'c="gh issue create -R anthropics/claude-code"; eval "$c"',
 	])("refuses %s", (command) => {
 		expect(emission(command).permissionDecision).toBe("deny");
 	});
@@ -305,6 +306,8 @@ describe("an unsettled or splitting word after a literal gh (#6032)", () => {
 	it.each([
 		"gh $(echo issue create) -R anthropics/claude-code",
 		"gh issue $(echo create) -R anthropics/claude-code",
+		"GH_REPO=anthropics/claude-code gh $(echo issue create)",
+		"export GH_REPO=anthropics/claude-code; gh issue $(echo create)",
 	])(
 		"logs %s, whose output may hold the write, as allowed unchecked",
 		(command) => {

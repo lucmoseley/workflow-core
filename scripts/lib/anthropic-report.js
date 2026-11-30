@@ -15,6 +15,7 @@ const { parseCommand, walkCommands } = require("./shell-parse.js");
 const {
 	gluedCommand,
 	literal,
+	oneField,
 	possibleGhCalls,
 	WORD_BREAK,
 } = require("./shell-words.js");
@@ -157,7 +158,11 @@ function judge(run, cmd, segments) {
 			judgeText(
 				run,
 				cmd,
-				args.map((w) => literal(w, run.parsed.spans).text),
+				args.map(
+					(w) =>
+						cmd.settleWord(w)?.replaceAll(WORD_BREAK, " ") ??
+						literal(w, run.parsed.spans).text,
+				),
 			);
 		for (const gh of possibleGhCalls(words, run.parsed.spans, cmd.settleWord))
 			judgeGh(run, cmd, gh, { wrapperWords, dirs });
@@ -167,7 +172,7 @@ function judge(run, cmd, segments) {
 }
 
 /**
- * #5980, #6032
+ * #5980
  * @param {Run} run
  * @param {Command} cmd
  * @param {string[]} words
@@ -227,7 +232,7 @@ function judgeFlagForm(
 		run,
 		cmd,
 		args,
-		policy: POLICIES.plain,
+		policy: POLICIES[presumed ?? "plain"],
 		named: before !== null,
 		repo: (before && capturedRead(before)) ?? "",
 		hidden: before !== null && !before.known,
@@ -240,7 +245,7 @@ function judgeFlagForm(
 		if (step === 0) break;
 		i += step;
 	}
-	if (!scan.named) return judgeUnnamedWrite(scan, write.sub);
+	if (!scan.named) return judgeUnnamedWrite(scan, write);
 	if (scan.hidden || scan.repo.includes("$"))
 		return open(
 			run.ctx,
@@ -252,11 +257,12 @@ function judgeFlagForm(
 /**
  * #6006
  * @param {Scan} scan
- * @param {string | null} sub
+ * @param {{ sub: string | null, presumed: GhCall["presumed"] }} write
  */
-function judgeUnnamedWrite(scan, sub) {
+function judgeUnnamedWrite(scan, { sub, presumed }) {
 	const { run, cmd, args, policy } = scan;
-	if (sub !== null) return judgeUnnamed(run, cmd, policy.unnamed);
+	if (sub !== null || presumed === "gh-write")
+		return judgeUnnamed(run, cmd, policy.unnamed);
 	const lead = argAt(scan, 0);
 	if (anthropicRepo(lead)) return policy.named(run, cmd.segment, lead);
 	const flagged = args.some((_, i) =>
@@ -299,7 +305,7 @@ function readArg(scan, i) {
 const subcommandRepoStep = (scan, i) => readRepoFlag(scan, i, argAt(scan, i));
 
 /**
- * #6006, #6032
+ * #6006
  * @param {Scan} scan
  * @param {string} group
  * @param {GhCall["presumed"]} presumed
@@ -310,18 +316,24 @@ function writeAt(scan, group, presumed) {
 	const word = scan.args[at] ?? "";
 	const sub = captured(scan.run, word) ?? oneField(scan.cmd.settleWord(word));
 	const key = `${group}:${sub}`;
-	if (presumed === "write" || sub === null)
+	if (presumesWrite(presumed))
 		return READS.has(key) || WRITES.has(key)
 			? null
-			: { sub: null, from: at, presumed: "write" };
+			: { sub: null, from: at, presumed };
+	if (sub === null)
+		return {
+			sub: null,
+			from: at,
+			presumed: presumed === "group" ? "write" : "gh-write",
+		};
 	if (!sub || READS.has(key)) return null;
 	if (presumed && !WRITES.has(key)) return null;
 	return { sub, from: at + 1, presumed };
 }
 
-/** @param {string | null} settled */
-const oneField = (settled) =>
-	settled === null || settled.includes(WORD_BREAK) ? null : settled;
+/** @param {GhCall["presumed"]} presumed */
+const presumesWrite = (presumed) =>
+	presumed === "write" || presumed === "gh-write";
 
 /** @param {Scan} scan */
 function subcommandAt(scan) {
@@ -398,11 +410,14 @@ function logPresumed(run, _segment, repo) {
 	);
 }
 
-/** #6006 @type {Record<"plain" | "group" | "write", Policy>} */
+const PRESUMED_WRITE = { named: logPresumed, unnamed: logPresumed };
+
+/** #6006 @type {Record<"plain" | NonNullable<GhCall["presumed"]>, Policy>} */
 const POLICIES = {
 	plain: { named: refuseRepo, unnamed: refuseRepo },
 	group: { named: refuseRepo, unnamed: logPresumed },
-	write: { named: logPresumed, unnamed: logPresumed },
+	write: PRESUMED_WRITE,
+	"gh-write": PRESUMED_WRITE,
 };
 
 /**
@@ -443,7 +458,7 @@ function judgeApi(run, cmd, { args: words, presumed }) {
 	const args = words.slice(1);
 	const policy = POLICIES[presumed ?? "plain"];
 	const call = scanApi(args, run.parsed.spans);
-	if (presumed !== "write" && !writesByMethod(run, call)) return;
+	if (!presumesWrite(presumed) && !writesByMethod(run, call)) return;
 	const endpoint = captured(run, call.endpoint);
 	if (endpoint === null)
 		return open(
@@ -451,7 +466,7 @@ function judgeApi(run, cmd, { args: words, presumed }) {
 			"could not read a gh api endpoint — allowed unchecked for an Anthropic repo",
 		);
 	if (isGraphql(endpoint))
-		return presumed === "write"
+		return presumesWrite(presumed)
 			? undefined
 			: judgeGraphql(run, cmd, args, call);
 	const m = REPOS_PATH_RE.exec(apiPath(endpoint));
