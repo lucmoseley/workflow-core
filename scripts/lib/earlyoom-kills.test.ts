@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { writeHeadlessRun } from "./headless-runs-testkit";
 import {
 	buildEarlyoomBannerLine,
 	buildEarlyoomReadingLine,
@@ -178,26 +179,19 @@ describe("headless runs among the kills (#4143)", () => {
 			),
 		);
 		for (const r of runs) {
-			const runDir = path.join(dir, "refill", ".headless-runs", r.jobId);
-			fs.mkdirSync(runDir, { recursive: true });
-			fs.writeFileSync(
-				path.join(runDir, "run.json"),
-				JSON.stringify({
-					jobId: r.jobId,
-					sessionId: "s",
-					pid: Pid,
-					procStart: "1",
-					bootId:
-						r.bootId === undefined
-							? ONE_BOOT.id.replace(
-									/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,
-									"$1-$2-$3-$4-$5",
-								)
-							: r.bootId,
-					pgid: Pid,
-					launchedAt: r.launchedAt,
-				}),
-			);
+			writeHeadlessRun(path.join(dir, "refill"), r.jobId, "s", {
+				pid: Pid,
+				procStart: "1",
+				bootId:
+					r.bootId === undefined
+						? ONE_BOOT.id.replace(
+								/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,
+								"$1-$2-$3-$4-$5",
+							)
+						: r.bootId,
+				pgid: Pid,
+				launchedAt: r.launchedAt,
+			});
 		}
 	}
 	const victims = () =>
