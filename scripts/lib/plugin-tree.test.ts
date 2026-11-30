@@ -14,6 +14,7 @@ import {
 	it,
 	vi,
 } from "vitest";
+import { isUnder } from "./is-under.js";
 import { isLeftBehind, LEFT_BEHIND } from "./left-behind.js";
 import { buildTree, isShipped } from "./plugin-tree.js";
 import {
@@ -414,7 +415,7 @@ describe("the core-only class (#440)", () => {
 		"scripts/lib/write-scan.js -> scripts/lib/plugin-tree.js",
 		"docs/agents/triage-labels.md -> scripts/release-plugin.js",
 		...[...LEFT_BEHIND]
-			.filter((rel) => rel.startsWith("scripts/"))
+			.filter((rel) => isUnder(rel, ["scripts"]))
 			.map((rel) => `scripts/lib/left-behind.js -> ${rel}`),
 	];
 	let built: string;
@@ -427,8 +428,7 @@ describe("the core-only class (#440)", () => {
 	afterAll(() => fs.rmSync(built, { recursive: true, force: true }));
 
 	it("ships nothing that names a left-behind script, bar the pairs excused", () => {
-		const out = coreOut;
-		const found = readLeftBehindReferences(CORE, out);
+		const found = readLeftBehindReferences(CORE, coreOut);
 		const pair = (ref: string) => ref.replace(/:\d+ -> /, " -> ");
 		expect(found.filter((ref) => !namedNotRun.includes(pair(ref)))).toEqual([]);
 		expect(
@@ -437,11 +437,10 @@ describe("the core-only class (#440)", () => {
 	});
 
 	it("loads a shipped script excused for naming a left-behind one, reaching its adopter skip (#5630)", () => {
-		const out = coreOut;
 		const adopter = path.join(tmp, "adopter");
 		fs.mkdirSync(adopter);
 		const run = runInProcess(
-			path.join(out, "scripts", "report-release-due.js"),
+			path.join(coreOut, "scripts", "report-release-due.js"),
 			[],
 			{ env: { ...process.env, WFC_REPO_ROOT: adopter } },
 		);
@@ -450,7 +449,6 @@ describe("the core-only class (#440)", () => {
 	});
 
 	it("loads the shipped shipped-tickets.js, reading no release in an adopter (#5758)", () => {
-		const out = coreOut;
 		const adopter = path.join(tmp, "adopter");
 		fs.mkdirSync(path.join(adopter, ".git"), { recursive: true });
 		const run = spawnSync(
@@ -458,7 +456,7 @@ describe("the core-only class (#440)", () => {
 			[
 				"-e",
 				"process.stdout.write(JSON.stringify(require(process.argv[1]).readShipped(process.argv[2])))",
-				path.join(out, "scripts", "lib", "shipped-tickets.js"),
+				path.join(coreOut, "scripts", "lib", "shipped-tickets.js"),
 				adopter,
 			],
 			{ encoding: "utf8" },
@@ -510,8 +508,7 @@ describe("the core-only class (#440)", () => {
 	});
 
 	it("ships left-behind.js, whose isLeftBehind agrees with the build on every script (#6010)", () => {
-		const out = coreOut;
-		const shipped = new Set(readFiles(out));
+		const shipped = new Set(readFiles(coreOut));
 		const judged = readFiles(path.join(CORE, "scripts"))
 			.map((f) => `scripts/${f.split(path.sep).join("/")}`)
 			.filter((rel) => !isBuildFiltered(rel));
@@ -529,9 +526,9 @@ describe("the core-only class (#440)", () => {
 				const { resolveCore } = require(process.argv[1]);
 				const { isLeftBehind } = require(path.join(resolveCore(), "scripts/lib/left-behind.js"));
 				process.stdout.write(JSON.stringify(["scripts/measure-turn-band.js", "scripts/release-plugin.js"].map(isLeftBehind)));`,
-				path.join(out, "scripts/lib/resolve-core.js"),
+				path.join(coreOut, "scripts/lib/resolve-core.js"),
 			],
-			{ encoding: "utf8", env: { ...process.env, WORKFLOW_CORE_DIR: out } },
+			{ encoding: "utf8", env: { ...process.env, WORKFLOW_CORE_DIR: coreOut } },
 		);
 		expect(run.stderr).toBe("");
 		expect(run.stdout).toBe("[false,true]");
