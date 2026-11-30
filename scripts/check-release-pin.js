@@ -7,7 +7,7 @@ const { hostRoot } = require("./lib/host-root.js");
 const { now, runCheck } = require("./lib/check");
 const { requiredGroup } = require("./lib/regex-group.js");
 const { caught } = require("./lib/caught.js");
-const { compareVersions } = require("./lib/compare-versions.js");
+const { compareVersions, parseTag } = require("./lib/compare-versions.js");
 const { execGit } = require("./lib/git.js");
 const { trimEndRun } = require("./lib/trim-run.js");
 
@@ -16,9 +16,6 @@ const { trimEndRun } = require("./lib/trim-run.js");
 const TAG_RE = /^v\d+\.\d+\.\d+$/;
 
 const VERSION_RE = /^\d+\.\d+\.\d+$/;
-
-/** @param {string} tag */
-const tagVersion = (tag) => tag.replace(/^v/, "");
 
 const FETCH_REMOTE_RE = /^(\S+)\s+(\S+)\s+\(fetch\)$/;
 
@@ -36,10 +33,9 @@ function semverGt(a, b) {
  * @returns {[number, number, number]}
  */
 function semverParts(v) {
-	const [major, minor, patch] = v.split(".").map(Number);
-	if (major === undefined || minor === undefined || patch === undefined)
-		throw new Error(`semverGt: \`${v}\` has fewer than three parts`);
-	return [major, minor, patch];
+	const parts = parseTag(v);
+	if (parts === null) throw new Error(`semverGt: \`${v}\` names no x.y.z`);
+	return parts;
 }
 
 // guess, #257
@@ -165,9 +161,7 @@ function readCutTagsOnRemote(ctx, root, remote) {
  * @returns {string|null}
  */
 const newestTag = (tags) =>
-	tags
-		.toSorted((a, b) => (semverGt(tagVersion(a), tagVersion(b)) ? 1 : -1))
-		.at(-1) ?? null;
+	tags.toSorted((a, b) => (semverGt(a, b) ? 1 : -1)).at(-1) ?? null;
 
 /**
  * @param {Ctx} ctx
@@ -325,7 +319,7 @@ function judgeNonTagPin(ctx, { root, name, version, source, ref }) {
 	}
 
 	const newest = newestTag(cut.tags);
-	if (newest !== null && semverGt(version, tagVersion(newest))) {
+	if (newest !== null && semverGt(version, newest)) {
 		ctx.fail(
 			"VERSION-AHEAD",
 			`plugin.json says ${version}, ahead of ${newest}, the newest tag ${remote} has, but ${name} is pinned to \`${ref}\`, not a tag`,
@@ -378,8 +372,7 @@ function readBumpCommittedAt(root, ref) {
  * @returns {number|null}
  */
 function judgePendingCut({ root, ref, newest }) {
-	if (newest !== null && !semverGt(tagVersion(ref), tagVersion(newest)))
-		return null;
+	if (newest !== null && !semverGt(ref, newest)) return null;
 	const committedAt = readBumpCommittedAt(root, ref);
 	if (committedAt === null) return null;
 	const hoursLeft = PENDING_CUT_HOURS - (now() / 1000 - committedAt) / 3600;
