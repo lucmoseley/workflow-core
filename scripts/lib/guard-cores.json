@@ -176,7 +176,7 @@
 			"failure": "closed",
 			"tree": "both",
 			"host": "commit-form-host.js",
-			"if": ["Bash(git *)", "Bash(*commit-paths.js*)"]
+			"if": ["Bash(*git *)", "Bash(*commit-paths.js*)"]
 		},
 		{
 			"name": "guard-registry-atomicity",
@@ -313,7 +313,7 @@
 			"failure": "closed",
 			"tree": "both",
 			"host": "issue-close-host.js",
-			"if": ["Bash(gh *)"]
+			"if": ["Bash(*gh *)"]
 		},
 		{
 			"name": "guard-issue-create-label",
