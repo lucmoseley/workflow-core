@@ -120,7 +120,7 @@ function launchTestFileCount(launch, words, read) {
  */
 function launchArgv(launch, words) {
 	if (launch.kind !== "wrapper" && launch.kind !== "npm-vitest") return null;
-	return launch.argv.map((i) => words[i] ?? "");
+	return launch.ownAt.flatMap((i) => words.slice(i, i + 1));
 }
 
 const VITEST_ONESHOT = /[.]bin\/vitest( .*)? (run|--run)( |$)/;

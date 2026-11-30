@@ -7,7 +7,7 @@ const { JS_TEST_FILE, PY_COLLECTED_TEST } = require("./test-kind.js");
 
 /**
  * @typedef {"npm-vitest" | "npm-watch" | "npm-py" | "wrapper" | "other"} LaunchKind
- * @typedef {{ kind: LaunchKind, script: string, argv: number[],
+ * @typedef {{ kind: LaunchKind, script: string, ownAt: number[],
  *   elsewhere: boolean, queued: boolean }} Launch
  * @typedef {object} LaunchPorts
  * @property {() => string[]} runners
@@ -22,20 +22,18 @@ const span = (from, to) =>
 
 /**
  * @template T
- * @param {Pick<Launch, "argv">} launch
+ * @param {Pick<Launch, "ownAt">} launch
  * @param {T[]} words
  * @returns {T[]}
  */
 const launchOwnWords = (launch, words) =>
-	launch.argv.flatMap((i) =>
-		i < words.length ? [/** @type {T} */ (words[i])] : [],
-	);
+	launch.ownAt.flatMap((i) => words.slice(i, i + 1));
 
 /** @param {boolean} queued @returns {Launch} */
-const otherLaunch = (queued) => ({
+const buildOtherLaunch = (queued) => ({
 	kind: "other",
 	script: "",
-	argv: [],
+	ownAt: [],
 	elsewhere: false,
 	queued,
 });
@@ -172,7 +170,7 @@ const SCRIPT_KINDS = {
  */
 function suiteLaunchKind(words, ports) {
 	if (words.length === 0) return null;
-	if (isOtherRunner(words, ports.runners)) return otherLaunch(false);
+	if (isOtherRunner(words, ports.runners)) return buildOtherLaunch(false);
 	const a0 = afterSlash(words[0] ?? "");
 	if (a0 === "node") return nodeLaunch(words, ports);
 	return a0 === "npm" ? npmLaunch(words) : null;
@@ -186,52 +184,54 @@ function suiteLaunchKind(words, ports) {
 function nodeLaunch(words, ports) {
 	const w1 = words[1] ?? "";
 	if (w1 === "queue-run.js" || w1.endsWith("/queue-run.js"))
-		return isQueuedLaunch(words.slice(2), ports) ? otherLaunch(true) : null;
+		return isQueuedLaunch(words.slice(2), ports)
+			? buildOtherLaunch(true)
+			: null;
 	/** @param {LaunchKind} kind @returns {Launch} */
-	const node = (kind) => ({
+	const buildNodeLaunch = (kind) => ({
 		kind,
 		script: "",
-		argv: span(2, words.length),
+		ownAt: span(2, words.length),
 		elsewhere: false,
 		queued: false,
 	});
-	if (w1.endsWith("/run-pytest.js")) return node("npm-py");
-	return w1.endsWith("/run-vitest.js") ? node("wrapper") : null;
+	if (w1.endsWith("/run-pytest.js")) return buildNodeLaunch("npm-py");
+	return w1.endsWith("/run-vitest.js") ? buildNodeLaunch("wrapper") : null;
 }
 
 // https://docs.npmjs.com/cli/v11/commands/npm-run-script — a script gets only
 // the operands after its name and every word after `--`
 /**
  * @param {string[]} words
- * @returns {{ script: string, argv: number[], elsewhere: boolean,
- *   options: string[] } | null}
+ * @returns {{ script: string, ownAt: number[],
+ *   elsewhereOptions: string[] } | null}
  */
 function npmScriptOf(words) {
 	if (afterSlash(words[0] ?? "") !== "npm") return null;
 	if (words[1] === "test:py")
 		return {
 			script: "test:py",
-			argv: span(2, words.length),
-			elsewhere: false,
-			options: [],
+			ownAt: span(2, words.length),
+			elsewhereOptions: [],
 		};
 	const given = words.map((value, i) => ({ value, i })).slice(1);
 	const run = scriptOfNpmArgv(given);
 	if (!run) return null;
 	const { options, operands } = parseNpmArgv(given);
 	const at = operands.findIndex(({ from }) => from === run.from);
-	const argv = operands
+	const ownAt = operands
 		.slice(at + 1)
-		.filter(({ value, from }) => value === from.value)
+		.filter(typedAsOperand)
 		.map(({ from }) => from.i);
-	const away = options.filter(isElsewhere);
 	return {
 		script: run.script,
-		argv,
-		elsewhere: away.length > 0,
-		options: away,
+		ownAt,
+		elsewhereOptions: options.filter(isElsewhere),
 	};
 }
+
+/** @param {{ value: string, from: { value: string } }} operand */
+const typedAsOperand = ({ value, from }) => value === from.value;
 
 /** @param {string[]} words @returns {Launch | null} */
 function npmLaunch(words) {
@@ -241,8 +241,9 @@ function npmLaunch(words) {
 			? SCRIPT_KINDS[run.script]
 			: undefined;
 	if (!run || !kind) return null;
-	const { script, argv, elsewhere } = run;
-	return { kind, script, argv, elsewhere, queued: false };
+	const { script, ownAt, elsewhereOptions } = run;
+	const elsewhere = elsewhereOptions.length > 0;
+	return { kind, script, ownAt, elsewhere, queued: false };
 }
 
 // lucmoseley/mantahostels#313 measured ~7% gain from `-n 2` on the 2-vCPU CI runner
@@ -315,6 +316,7 @@ const isSnapshotLaunch = (launch, words) => {
 	const own = launchOwnWords(launch, words);
 	return (
 		(launch.kind === "wrapper" || launch.kind === "npm-vitest") &&
+		!launch.elsewhere &&
 		!own.includes(QUEUE_FLAG) &&
 		isSnapshotArgv(own)
 	);

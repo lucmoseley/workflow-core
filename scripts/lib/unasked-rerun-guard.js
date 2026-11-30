@@ -36,7 +36,7 @@ function bareSegment(command, ports) {
 				const launch = suiteLaunchKind(words.map(typed), LAUNCH_PORTS);
 				if (launch?.kind !== "npm-vitest" || launch.elsewhere) return false;
 				return !launchOwnWords(launch, words).some(
-					(w) => literal(w, spans).text !== "--queue",
+					(w) => w !== "--" && literal(w, spans).text !== "--queue",
 				);
 			});
 			if (bare) found = { segment: cmd.segment, cwd: bare.dirs()[0] };

@@ -249,7 +249,7 @@ const expectFixFirst = (command: string, reason: string) => {
 			/^(?:Run instead|Run the command with this launch in place of its own): (?:[A-Za-z_]\w*=\S* )*node \S*queue-run\.js -- (.+)$/,
 		);
 	expect(launch, `first line for ${command}: ${first}`).toBeTruthy();
-	expect(command, first).toContain(launch?.[1]);
+	expect(command.replace(" --queue", ""), first).toContain(launch?.[1]);
 };
 
 const fixChecked = (v: Verdict, command: string) => {
@@ -1548,7 +1548,7 @@ describe("`--queue` is a lever a session may choose (mantahostels#2024, #155)", 
 		expect(gatedVerdict(WHOLE, 8000, NEIGHBOURS_AT_CAP)).toBe("deny");
 	});
 
-	it("denies `--queue` after the script name, which npm keeps and the wrapper never sees (#6065)", () => {
+	it("denies `--queue` after the script name, which npm keeps, where `-- --queue` is never refused (#6065)", () => {
 		expect(
 			gatedVerdict(
 				"npm run test --queue -- --changed",
@@ -1570,6 +1570,15 @@ describe("`--queue` is a lever a session may choose (mantahostels#2024, #155)", 
 				NEIGHBOURS_AT_CAP,
 			),
 		).toBe("deny");
+	});
+
+	it("hands back `--queue` after `--` where the launch carried npm's, never the swallowed one (#6065)", () => {
+		const out = gated(
+			"npm run test --queue -- --changed",
+			8000,
+			NEIGHBOURS_AT_CAP,
+		).text;
+		expect(out.split("\n")[0]).toContain("npm run test -- --changed --queue");
 	});
 
 	it("names the queue route in the denial, so a session need not invent one", () => {

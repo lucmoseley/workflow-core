@@ -27,9 +27,11 @@ const {
 	hasNamedTestFiles,
 	isOtherRunner,
 	isQueueable,
+	isSnapshotLaunch,
 	isWholePytestRun,
 	suiteLaunchKind,
 } = require("./suite-launch.js") as {
+	isSnapshotLaunch: (launch: object, words: string[]) => boolean;
 	isQueueable: (words: string[], ports: object) => boolean;
 	hasNamedTestFiles: (words: string[]) => boolean;
 	isWholePytestRun: (argv: string[]) => boolean;
@@ -44,7 +46,7 @@ const {
 	) => {
 		kind: string;
 		script: string;
-		argv: number[];
+		ownAt: number[];
 		elsewhere: boolean;
 		queued: boolean;
 	} | null;
@@ -76,7 +78,7 @@ const kindOf = (command: string) => {
 			const l = suiteLaunchKind(typed, ports);
 			out.push(
 				l
-					? `${l.kind}|${l.script}|[${l.argv.map((i) => typed[i]).join(" ")}]${l.elsewhere ? "|elsewhere" : ""}${l.queued ? "|queued" : ""}`
+					? `${l.kind}|${l.script}|[${l.ownAt.map((i) => typed[i]).join(" ")}]${l.elsewhere ? "|elsewhere" : ""}${l.queued ? "|queued" : ""}`
 					: "none",
 			);
 		},
@@ -185,6 +187,19 @@ describe("suiteLaunchKind", () => {
 		"hands %s's script only its operands and the words after `--`: %s (#6065)",
 		(command, kind) => {
 			expect(kindOf(command)).toBe(kind);
+		},
+	);
+
+	it.each([
+		["npm run test", true],
+		["npm --prefix ../other run test", false],
+		["npm --workspace=pkg test", false],
+	])(
+		"reads %s's snapshot as this tree's only where no npm option sends it elsewhere: %s (#6065)",
+		(command, snapshot) => {
+			const words = command.split(" ");
+			const launch = suiteLaunchKind(words, ports);
+			expect(launch && isSnapshotLaunch(launch, words)).toBe(snapshot);
 		},
 	);
 

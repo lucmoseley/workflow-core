@@ -315,7 +315,7 @@ function launchKey(given) {
 	const key = run
 		? [
 				afterSlash(words[0] ?? ""),
-				...run.options,
+				...run.elsewhereOptions,
 				"run",
 				run.script,
 				...launchOwnWords(run, words),
@@ -803,13 +803,14 @@ function watcherFix(st, j, watchLever) {
 /** @param {St} st @param {Judged} j */
 function queueFix(st, j) {
 	const viaQueueRun = j.s.other || j.s.plain;
+	const typed = unqueued(j.typedLaunch);
 	const flag =
-		j.words[0] === "npm" && !j.words.includes("--")
+		j.words[0] === "npm" && !typed.split(" ").includes("--")
 			? " -- --queue"
 			: " --queue";
 	const launch = viaQueueRun
 		? queuedLaunch(j.launchText, st.spans, st.ctx.scriptPath("queue-run.js"))
-		: `${j.typedLaunch}${flag}`;
+		: `${typed}${flag}`;
 	const waits = viaQueueRun ? "`queue-run.js`" : "`--queue`";
 	const allWatchers = j.watching > 0 && j.watching === j.running?.total;
 	return {
