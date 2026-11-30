@@ -12,6 +12,7 @@ const { killGroup } = require("./grouped-child.js");
 const { budgetMs } = require("./hook-deadline.js");
 const { capMs } = require("./cap-ms.js");
 const { buildSeatEnv } = require("./seat-claude.js");
+const { signalStatus } = require("./signal-status.js");
 const { seatDir } = require("./config-dir.js");
 const headless = require("./headless-runs.js");
 
@@ -72,7 +73,7 @@ done
 exit "$first"
 `;
 
-const OVER_CAP_STATUS = 128 + os.constants.signals.SIGXFSZ;
+const OVER_CAP_STATUS = signalStatus("SIGXFSZ");
 
 /** @returns {string[]} */
 function oracleDirs() {

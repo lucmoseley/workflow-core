@@ -14,7 +14,6 @@ const {
 	KEEP_ENV,
 	WINDOW_DAYS,
 	batchesOf,
-	buildJudge,
 	movedSince,
 	namedRunWeights,
 	readKept,
@@ -22,6 +21,7 @@ const {
 	runKey,
 	summarise,
 } = require("./lib/row-measure.js");
+const { buildJudge } = require("./lib/row-judge.js");
 
 const ROOT = worktreeRoot();
 const DAY_MS = 864e5;

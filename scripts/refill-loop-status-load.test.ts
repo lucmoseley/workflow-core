@@ -209,6 +209,7 @@ describe("refill-loop.js status's per-call cost (#4821)", () => {
 			"lib/session-spend.js",
 			"lib/session-uuid.js",
 			"lib/sh-quote.js",
+			"lib/signal-status.js",
 			"lib/similar-titles.js",
 			"lib/sleep-sync.js",
 			"lib/stamp-paths.js",

@@ -1,4 +1,4 @@
-const { constants } = require("node:os");
+const { signalStatus } = require("./signal-status.js");
 
 /**
  * @returns {() => Promise<number | null>}
@@ -9,7 +9,7 @@ function catchSignals() {
 	/** @param {NodeJS.Signals} name */
 	const record = (name) => {
 		if (code !== null) process.exit(code);
-		code = 128 + constants.signals[name];
+		code = signalStatus(name);
 	};
 	for (const name of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(name, record);
 	return () => new Promise((resolve) => setImmediate(() => resolve(code)));
