@@ -9,8 +9,15 @@ const { parseEdges } = require("./guard-reach.js");
 const { shellOperands } = require("./shell-operands.js");
 const { escapeRe, requiredGroup } = require("./regex-group.js");
 const { byCodeUnit } = require("./by-code-unit.js");
+const { heldInShape } = require("./read-site-shapes.js");
 const { LOADS_BODY, pragmaLine } = require("./code-edges-pragmas.js");
-const { JS_TEST_FILE, isJsTestFile, isTestKind } = require("./test-kind.js");
+const {
+	JS_TEST_FILE,
+	PY_TEST_FILE,
+	isJsTestFile,
+	isTestKind,
+} = require("./test-kind.js");
+const { pythonUnseenSites } = require("./python-test-reads.js");
 const { isUnder } = require("./is-under.js");
 const { programLibs } = require("./program-libs.js");
 const {
@@ -1010,8 +1017,7 @@ function scriptDeps(file, source, tracked) {
 }
 
 const SHAPE = {
-	variable: (/** @type {string} */ name) =>
-		`a path segment held in \`${name}\``,
+	variable: heldInShape,
 	template: "a template literal with an interpolation it cannot resolve",
 	spread: "a spread argument",
 	computed: "a computed path argument",
@@ -1283,10 +1289,11 @@ function arrayHead(scan, e, hops) {
  * @returns {string[] | null}
  */
 function arrayElements(scan, text, hops) {
-	if (!text.startsWith("[") || closeOf(text, 0) !== text.length) return null;
+	const body = bracketBody(text);
+	if (body === null) return null;
 	const lits = [];
-	for (const el of topLevelArgs(text.slice(1, -1))) {
-		const lit = literalArg(el);
+	for (const el of topLevelArgs(body)) {
+		const lit = literalArg(el) ?? namedLiteral(scan, el, hops);
 		const spread = el.startsWith("...")
 			? elementsOfExpr(scan, el.slice(3), hops)
 			: null;
@@ -1295,6 +1302,29 @@ function arrayElements(scan, text, hops) {
 		else return null;
 	}
 	return lits;
+}
+
+/**
+ * @param {SiteScan} scan
+ * @param {string} el
+ * @param {number} hops
+ * @returns {string | null}
+ */
+function namedLiteral(scan, el, hops) {
+	if (!IDENT.test(el)) return null;
+	return soleInit(declaredAs(scan, el, hops, (_, init) => literalArg(init)));
+}
+
+/** @template T @param {T[] | null} inits @returns {T | null} */
+function soleInit(inits) {
+	return inits?.length === 1 ? (inits[0] ?? null) : null;
+}
+
+/** @param {string} text @returns {string | null} */
+function bracketBody(text) {
+	return text.startsWith("[") && closeOf(text, 0) === text.length
+		? text.slice(1, -1)
+		: null;
 }
 
 const WRAPS_ELEMENTS =
@@ -1429,12 +1459,12 @@ function elementBindings(scan, name) {
 	return [
 		...loopBindings(scan, n),
 		...callbackBindings(scan, param),
-		...eachBindings(scan, param),
+		...eachBindings(scan, name),
 	];
 }
 
 /**
- * @typedef {{ collection: string, from: number, to: number }} Binding
+ * @typedef {{ collection: string, from: number, to: number, column?: number }} Binding
  */
 
 /** @param {SiteScan} scan @param {string} n @returns {Binding[]} */
@@ -1477,8 +1507,8 @@ function callbackBindings(scan, param) {
 	return out;
 }
 
-/** @param {SiteScan} scan @param {string} param @returns {Binding[]} */
-function eachBindings(scan, param) {
+/** @param {SiteScan} scan @param {string} name @returns {Binding[]} */
+function eachBindings(scan, name) {
 	const src = scan.source;
 	const out = [];
 	for (const m of src.matchAll(/\b(?:it|test|describe)\.each\(/g)) {
@@ -1489,10 +1519,71 @@ function eachBindings(scan, param) {
 		const from = close + call[0].length - 1;
 		const to = closeOf(src, from);
 		const [, cb] = topLevelArgs(src.slice(from + 1, to - 1));
-		if (cb && new RegExp(`^${param}`).test(cb))
-			out.push({ collection: src.slice(open + 1, close - 1), from, to });
+		const column = cb === undefined ? -1 : eachColumn(cb, name);
+		if (column !== -1)
+			out.push({
+				collection: src.slice(open + 1, close - 1),
+				from,
+				to,
+				column,
+			});
 	}
 	return out;
+}
+
+/** @param {string} cb @param {string} name @returns {number} */
+function eachColumn(cb, name) {
+	const head = /^(?:async\s+)?/.exec(cb)?.[0].length ?? 0;
+	if (cb.charAt(head) === "(") return paramIndex(cb, head, name);
+	const bare = new RegExp(`^${escapeRe(name)}\\s*=>`);
+	return bare.test(cb.slice(head)) ? 0 : -1;
+}
+
+/**
+ * Vitest spreads a row that is an array across the callback's parameters,
+ * and passes any other row whole as the first. https://vitest.dev/api/#test-each
+ * @param {SiteScan} scan
+ * @param {string} table
+ * @param {number} column
+ * @param {number} hops
+ * @returns {Elements | null}
+ */
+function columnElements(scan, table, column, hops) {
+	const whole = column === 0 ? elementsOfExpr(scan, table, hops) : null;
+	if (whole) return whole;
+	const rows = tableRows(scan, table.trim(), hops);
+	if (!rows) return null;
+	const lits = [];
+	for (const row of rows) {
+		const body = bracketBody(row);
+		if (body === null) return null;
+		const cells = topLevelArgs(body);
+		if (cells.some((c) => c.startsWith("..."))) return null;
+		const cell = cells[column];
+		const lit =
+			cell === undefined
+				? null
+				: (literalArg(cell) ?? namedLiteral(scan, cell, hops));
+		if (lit === null) return null;
+		lits.push(lit);
+	}
+	return { lits };
+}
+
+/**
+ * @param {SiteScan} scan
+ * @param {string} expr
+ * @param {number} hops
+ * @returns {string[] | null}
+ */
+function tableRows(scan, expr, hops) {
+	const e = expr.endsWith(" as const")
+		? expr.slice(0, -" as const".length)
+		: expr;
+	const body = bracketBody(e);
+	if (body !== null) return topLevelArgs(body);
+	if (!IDENT.test(e)) return null;
+	return soleInit(declaredAs(scan, e, hops, tableRows));
 }
 
 /** @param {SiteScan} scan @param {string} name @returns {Elements | null} */
@@ -1500,7 +1591,10 @@ function boundElements(scan, name) {
 	const near = elementBindings(scan, name)
 		.filter((b) => b.from < scan.site && scan.site < b.to)
 		.sort((a, b) => b.from - a.from)[0];
-	return near ? elementsOfExpr(scan, near.collection, TRACE_HOPS) : null;
+	if (!near) return null;
+	return near.column === undefined
+		? elementsOfExpr(scan, near.collection, TRACE_HOPS)
+		: columnElements(scan, near.collection, near.column, TRACE_HOPS);
 }
 
 /** @param {SiteScan} scan @param {string} name @returns {Elements | null} */
@@ -2184,10 +2278,24 @@ function buildManifest(tracked, read, { sites = false } = {}) {
 		for (const p of d.found) addReader(byDoc, p, t);
 		if (d.sites.length > 0) unseen[t] = d.sites;
 	}
+	if (sites) addPythonSites(unseen, tracked, read);
 	addNearestReaders(byDoc, byClosure, esmReach(tests, tracked, read));
 	const edges = sortedEdges(byDoc);
 	const anchored = new Set([...byDoc.values()].flatMap((r) => [...r])).size;
 	return { edges, anchored, tests: tests.length, warnings, unseen };
+}
+
+/**
+ * @param {Record<string, Site[]>} unseen
+ * @param {Set<string>} tracked
+ * @param {(p: string) => string} read
+ * @returns {void}
+ */
+function addPythonSites(unseen, tracked, read) {
+	for (const t of [...tracked].filter((p) => PY_TEST_FILE.test(p)).sort()) {
+		const found = pythonUnseenSites(read(t), t, tracked);
+		if (found.length > 0) unseen[t] = found;
+	}
 }
 
 /**

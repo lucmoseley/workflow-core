@@ -762,15 +762,21 @@ describe("the review dispatch sentence (#1618, #1697)", () => {
 	});
 
 	it.each([
-		["lib/inject-tracker-docs.js", /\bfragmentLookup\(host, ports\.env\)/],
-		["lib/tracker-inject-text.js", /\bfragment\("review-dispatch-shape"\)/],
 		[
-			"concision-backstop.sh",
+			"scripts/lib/inject-tracker-docs.js",
+			/\bfragmentLookup\(host, ports\.env\)/,
+		],
+		[
+			"scripts/lib/tracker-inject-text.js",
+			/\bfragment\("review-dispatch-shape"\)/,
+		],
+		[
+			"scripts/concision-backstop.sh",
 			/\brule_(?:text|or_path) review-dispatch-shape\b/,
 		],
 	])("is not spelled in %s, which prints the fragment", (script, spelling) => {
 		const source = fs
-			.readFileSync(path.join(ROOT, "scripts", script), "utf8")
+			.readFileSync(path.join(ROOT, script), "utf8")
 			.replaceAll("\\`", "`");
 		expect(source).toMatch(spelling);
 		expect(source).not.toContain("SINGLE message");
