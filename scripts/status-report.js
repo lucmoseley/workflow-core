@@ -5,15 +5,17 @@ const path = require("node:path");
 const { flagValue, parseOrExit } = require("./lib/cli-args.js");
 const { scriptPath } = require("./lib/script-path.js");
 const { hostRoot } = require("./lib/host-root.js");
+const { caught } = require("./lib/caught.js");
 const { pool } = require("./lib/pool.js");
 const { render } = require("./lib/status-render.js");
+const { loadStatusChecks } = require("./lib/workflow-core-config.js");
 
 const CORE_SCRIPTS = __dirname;
 
 // guess, origin untraced, #5621
 const POOL_WIDTH = 4;
 
-/** @type {ReadonlyArray<readonly [string, string, ...string[]]>} */
+/** @type {ReadonlyArray<import("./lib/workflow-core-config.js").StatusCheck>} */
 const CHECKS = [
 	["guard-errors", "check-guard-errors.js"],
 	["hook-liveness", "check-hook-liveness.js"],
@@ -77,6 +79,8 @@ const CHECKS = [
 const WRITERS = new Set(["band-drift", "history-trim", "orphaned-edits"]);
 
 /** @typedef {import("./lib/status-render.js").Result} Result */
+/** @typedef {import("./lib/workflow-core-config.js").StatusCheck} StatusCheck */
+/** @typedef {{entry: StatusCheck, dir: string, takesWrite: boolean}} Row */
 
 /** @param {string} msg */
 function fail(msg) {
@@ -84,19 +88,49 @@ function fail(msg) {
 }
 
 /**
- * @param {readonly [string, string, ...string[]]} entry
+ * @param {string} root
+ * @returns {Row[]}
+ */
+function buildRows(root) {
+	/** @type {Row[]} */
+	const rows = CHECKS.map((entry) => ({
+		entry,
+		dir: CORE_SCRIPTS,
+		takesWrite: WRITERS.has(entry[0]),
+	}));
+	let loaded;
+	try {
+		loaded = loadStatusChecks({ root });
+	} catch (err) {
+		fail(`${caught(err).message} — no adopter rows run`);
+		return rows;
+	}
+	const core = new Set(CHECKS.map(([name]) => name));
+	for (const entry of loaded.statusChecks) {
+		if (core.has(entry[0]))
+			writeFd(
+				2,
+				`WARN ${loaded.file}: "statusChecks" row ${JSON.stringify(entry[0])} is a core row's name — entry dropped\n`,
+			);
+		else rows.push({ entry, dir: root, takesWrite: false });
+	}
+	return rows;
+}
+
+/**
+ * @param {Row} row
  * @param {boolean} write
  * @returns {Promise<Result>}
  */
-function run(entry, write) {
+function run({ entry, dir, takesWrite }, write) {
 	const [name, script, ...args] = entry;
 	return new Promise((resolve) => {
 		const child = spawn(
 			process.execPath,
 			[
-				path.join(CORE_SCRIPTS, script),
+				path.join(dir, script),
 				...args,
-				...(write && WRITERS.has(name) ? ["--write"] : []),
+				...(write && takesWrite ? ["--write"] : []),
 			],
 			{
 				cwd: hostRoot(),
@@ -136,9 +170,10 @@ async function main() {
 	});
 	const onlyValue = flagValue(flags, "--only") ?? null;
 	const write = flags["--write"] === true;
+	const rows = buildRows(hostRoot());
 	const selected = onlyValue
-		? CHECKS.filter(([name]) => name.includes(onlyValue))
-		: CHECKS;
+		? rows.filter(({ entry: [name] }) => name.includes(onlyValue))
+		: rows;
 	if (selected.length === 0) {
 		fail(`no checker matches --only ${String(onlyValue)}`);
 		process.exit(2);

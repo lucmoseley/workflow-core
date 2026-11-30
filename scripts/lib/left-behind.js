@@ -27,9 +27,8 @@ const KEPT = new Set([
 	"scripts/sample_session_memory.py",
 ]);
 /**
- * The release build's own answer for a repo-relative posix path: true where
- * the plugin leaves it out by name or by class. Test files and skipped
- * directories are not judged here.
+ * True where the release build leaves a repo-relative posix path out of the
+ * plugin. Test files and skipped directories are not judged here.
  * @param {string} rel
  * @returns {boolean}
  */

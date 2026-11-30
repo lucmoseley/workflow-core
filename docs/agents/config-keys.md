@@ -17,6 +17,7 @@ These warn and carry no fault:
 - a `sensitivePaths` entry with no `name` string, which is dropped;
 - a `sensitivePaths` entry repeating another's `name`;
 - a `globs` item that is not a non-empty string, which is dropped;
+- a `statusChecks` entry that is not `[name, script, ...args]` strings with a non-empty name and a repo-relative script, or that repeats an earlier entry's name, which is dropped;
 - `mutation` on with no `sensitivePaths` glob, so the mutation hold never fires.
 
 Either kind of fault on `retro` stops its due report; on `archScan` only a malformed one does. A fault on a key a core-written workflow reads, such as `ci` or `landingTester`, makes upgrade skip that workflow rather than write it from a default.
@@ -47,3 +48,7 @@ Either kind of fault on `retro` stops its due report; on `archScan` only a malfo
 ## `overrides.output_style`
 
 A repo-relative path to the style file, such as `.claude/output-styles/mine.md`, never a bare style name: the value must contain a `/` or `\`, must not be absolute and must not climb out with `..`. `null` or absent loads `.claude/output-styles/core-voice.md`. The `WFC_OUTPUT_STYLE` environment variable, where set, replaces the key; set empty, it reads as `null`.
+
+## `statusChecks`
+
+Rows the adopter adds to `npm run status`: an array of `[name, script, ...args]`, `script` a path from the repo root, run with Node from the repo root like a core row. They render in the core's table after its rows, and `--only` matches across both. A row named like a core row is dropped with a warning. Adopter rows never receive `--write`.

@@ -45,13 +45,43 @@ function gitTopLevel(cwd, timeoutMs) {
  * @param {number} [timeoutMs]
  * @returns {string}
  */
-function owningCheckout(cwd, timeoutMs) {
+function readCheckoutFromGit(cwd, timeoutMs) {
 	const [top = "", common = ""] = revParseWithCommonDirOrThrow(
 		cwd,
 		["--show-toplevel"],
 		{ timeout: timeoutMs },
 	);
 	return deref(checkoutOfCommonDir(common) ?? top);
+}
+
+const GIT_LOCATORS = ["GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE"];
+
+// #6014
+/**
+ * @param {string} dir
+ * @returns {string | null}
+ */
+function readCheckoutFromFiles(dir) {
+	if (GIT_LOCATORS.some((name) => process.env[name] !== undefined)) return null;
+	return orFallback(() => {
+		const pointer = /^gitdir: ([^\r\n]+)[\r\n]*$/.exec(
+			fs.readFileSync(path.join(dir, ".git"), "utf8"),
+		)?.[1];
+		if (!pointer) return null;
+		const gitDir = fs.realpathSync.native(
+			path.isAbsolute(pointer) ? pointer : `${dir}/${pointer}`,
+		);
+		const common = /^([^\r\n]+)[\r\n]*$/.exec(
+			fs.readFileSync(path.join(gitDir, "commondir"), "utf8"),
+		)?.[1];
+		if (!common) return null;
+		const commonDir = fs.realpathSync.native(
+			path.isAbsolute(common) ? common : `${gitDir}/${common}`,
+		);
+		if (![gitDir, commonDir].every((d) => fs.existsSync(path.join(d, "HEAD"))))
+			return null;
+		return deref(checkoutOfCommonDir(commonDir) ?? dir);
+	}, null);
 }
 
 /**
@@ -69,7 +99,7 @@ function hostRoot(
 	if (memo.key === cwd) return memo.value;
 	let value;
 	try {
-		value = owningCheckout(cwd, timeoutMs);
+		value = readCheckoutFromGit(cwd, timeoutMs);
 	} catch (e) {
 		if (caught(e).code === "ETIMEDOUT") onTimeout?.();
 		return deref(cwd);
@@ -101,7 +131,7 @@ function declaredHost(dir, timeoutMs, onTimeout) {
 	let value = dir;
 	if (linked) {
 		try {
-			value = owningCheckout(dir, timeoutMs);
+			value = readCheckoutFromFiles(dir) ?? readCheckoutFromGit(dir, timeoutMs);
 		} catch (e) {
 			if (caught(e).code === "ETIMEDOUT") onTimeout?.();
 			return dir;
