@@ -468,6 +468,7 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 			"lib/marker-root.js",
 			"lib/merge-heads.js",
 			"lib/noop.js",
+			"lib/npm-options.js",
 			"lib/oracle-cache.js",
 			"lib/outcome-error.js",
 			"lib/overflow-notice.js",

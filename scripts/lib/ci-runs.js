@@ -11,13 +11,10 @@ const {
 	CONFIG_PATH,
 	readConfig,
 } = require("./workflow-core-config.js");
-const { NPM_RUN_FLAGS } = require("./npm-run.js");
+const { npmScriptOf } = require("./npm-options.js");
 const { writeFd } = require("./write-fd.js");
 
-const NPM_CALL = new RegExp(
-	String.raw`\bnpm\s+run(?:-script)?${NPM_RUN_FLAGS}\s+([\w:.][\w:.-]*)`,
-	"g",
-);
+const NPM_CALL = /\bnpm((?:[ \t]+[^\s;&|()]+)+)/g;
 
 /** @typedef {import("./workflow-core-config.js").CiTool} CiTool */
 
@@ -68,9 +65,11 @@ function readCiRuns(root) {
 	 * @returns {string}
 	 */
 	const expand = (text, seen) =>
-		text.replace(NPM_CALL, (call, name) => {
-			const body = scripts[name];
-			if (typeof body !== "string" || seen.has(name)) return call;
+		text.replace(NPM_CALL, (call, args) => {
+			const name = npmScriptOf(args.trim().split(/\s+/));
+			const body = name === undefined ? undefined : scripts[name];
+			if (name === undefined || typeof body !== "string" || seen.has(name))
+				return call;
 			seen.add(name);
 			return `${call} ${expand(body, seen)}`;
 		});
