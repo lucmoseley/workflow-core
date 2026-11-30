@@ -14,7 +14,7 @@ from fail_open import expected, fail_open
 from transcript_corpus import counts_line, records_with_lines, seats
 
 HOOK_TIMEOUT = "timed out; blocking because onFailure"
-LOAD_REFUSAL = "run-vitest: REFUSED — load1 still"
+LOAD_REFUSAL = "run-vitest: REFUSED — load1"
 
 
 def transcripts(since):

@@ -1,4 +1,5 @@
 const { requiredGroup } = require("./regex-group.js");
+const { COLLECTED_TEST } = require("./test-kind.js");
 
 const COLUMNS = ["Job", "Primitive", "Exemplar", "Rule", "Enforcing check"];
 
@@ -25,11 +26,13 @@ const BACKTICKED = /`([^`]+)`/g;
  *   primitive: string, cells: string[] }} RowChange
  */
 /** @typedef {{ count: number } | { unknown: string }} Count */
+/** @typedef {{ side: Side, rel: string, kind: "program" | "test" }} Check */
 /**
  * @typedef {{
  *   read: (side: Side) => string | null,
  *   exists: (side: Side, rel: string) => boolean,
- *   countBreaches: (checks: { side: Side, rel: string }[]) => Promise<Count[]>,
+ *   declaresTest: () => boolean,
+ *   countBreaches: (checks: Check[]) => Promise<Count[]>,
  *   readNewHeresies: () => Count,
  * }} Ports
  */
@@ -146,7 +149,7 @@ const pathCells = (row) => [
 					cell: row.check,
 					words: {
 						noun: "enforcing check",
-						fix: ` — name the program that refuses a breach now, or \`${AXIS_CRITERION}\``,
+						fix: ` — name the program, or a test file \`commands.test\` runs, that refuses a breach now, or \`${AXIS_CRITERION}\``,
 						empty: `its Enforcing check cell names neither a backticked check path nor \`${AXIS_CRITERION}\``,
 					},
 				},
@@ -156,14 +159,43 @@ const pathCells = (row) => [
 
 /**
  * @param {Row} row
- * @param {Set<string>} ids
- * @param {Ports["exists"]} exists
+ * @returns {Check[]}
+ */
+const checksOf = (row) =>
+	isProgramEnforced(row)
+		? backticked(row.check).map((rel) => ({
+				side: row.side,
+				rel,
+				kind: COLLECTED_TEST.test(rel) ? "test" : "program",
+			}))
+		: [];
+
+/**
+ * @param {Row} row
  * @returns {Finding[]}
  */
-function judgeRow(row, ids, exists) {
+const unrunTests = (row) =>
+	checksOf(row)
+		.filter((c) => c.kind === "test")
+		.map(({ rel }) =>
+			buildFinding(
+				row,
+				`its enforcing check \`${rel}\` is a test, and this repo declares no \`commands.test\` to run it — declare \`commands.test\` in \`.claude/workflow-core.json\`, or \`${AXIS_CRITERION}\``,
+			),
+		);
+
+/**
+ * @param {Row} row
+ * @param {Set<string>} ids
+ * @param {Pick<Ports, "exists" | "declaresTest">} ports
+ * @returns {Finding[]}
+ */
+function judgeRow(row, ids, { exists, declaresTest }) {
 	const out = pathCells(row).flatMap(({ cell, words }) =>
 		pathFaults(row, cell, words, exists),
 	);
+	const unrun = unrunTests(row);
+	if (unrun.length > 0 && !declaresTest()) out.push(...unrun);
 	const cited = row.rule.match(RULE_ID) ?? [];
 	if (cited.length === 0)
 		out.push(buildFinding(row, "its Rule cell cites no § id"));
@@ -188,11 +220,10 @@ function judgeRow(row, ids, exists) {
  * @returns {Promise<Count>}
  */
 async function sumBreaches(rows, countBreaches) {
-	/** @type {Map<string, { side: Side, rel: string }>} */
+	/** @type {Map<string, Check>} */
 	const checks = new Map();
-	for (const row of rows.filter(isProgramEnforced))
-		for (const rel of backticked(row.check))
-			checks.set(`${row.side}:${rel}`, { side: row.side, rel });
+	for (const check of rows.flatMap(checksOf))
+		checks.set(`${check.side}:${check.rel}`, check);
 	const asked = [...checks.values()];
 	const counts = await countBreaches(asked);
 	let total = 0;
@@ -229,6 +260,42 @@ function parseBreaches(stdout, status) {
 	return {
 		count: envelope.findings.filter((f) => f?.severity === "FAIL").length,
 	};
+}
+
+/**
+ * @param {{ command: string | null, rel: string | null,
+ *   proof: import("./verdict-probe.js").ProofState }} input
+ * @returns {{ unknown: string } | { line: string }}
+ */
+function planTestRun({ command, rel, proof }) {
+	if (command === null) return { unknown: "no `commands.test` is declared" };
+	if (rel === null)
+		return {
+			unknown: "it sits outside the host repo, where `commands.test` runs",
+		};
+	// #6031
+	const { buildNoProofReason } = require("./verdict-probe.js");
+	const { shellQuote } = require("./sh-quote.js");
+	if (proof.state !== "fresh")
+		return {
+			unknown: `\`commands.test\` gives no verdict yet: ${buildNoProofReason(proof)}`,
+		};
+	return { line: `${command} ${shellQuote(rel)}` };
+}
+
+/**
+ * @param {string} line
+ * @param {number | null} status
+ * @returns {Count}
+ */
+function countTestRun(line, status) {
+	// #6031
+	const { noVerdictWhy } = require("./suite-output.js");
+	const why = noVerdictWhy(status);
+	if (why !== null) return { unknown: `\`${line}\` ${why}` };
+	return status === 0
+		? { count: 0 }
+		: { unknown: `\`${line}\` went red (exit ${status})` };
 }
 
 /** @param {Count} c @param {string} noun */
@@ -313,7 +380,7 @@ function twinFinding(row, baseJobs) {
 }
 
 /**
- * @param {Pick<Ports, "read" | "exists">} ports
+ * @param {Pick<Ports, "read" | "exists" | "declaresTest">} ports
  * @returns {{ rows: Row[], findings: Finding[], broken: string | null,
  *   unreadable: string[] }}
  */
@@ -335,7 +402,7 @@ function judgePrimitives(ports) {
 	);
 	for (const row of rows) {
 		findings.push(
-			...judgeRow(row, row.side === "base" ? baseIds : localIds, ports.exists),
+			...judgeRow(row, row.side === "base" ? baseIds : localIds, ports),
 		);
 		const twin = twinFinding(row, baseJobs);
 		if (twin) findings.push(twin);
@@ -520,6 +587,8 @@ module.exports = {
 	parseBasePaths,
 	countPrimitives,
 	judgePrimitives,
+	countTestRun,
+	planTestRun,
 	parseBreaches,
 	primitivesOutcome,
 	buildFindingReports,
