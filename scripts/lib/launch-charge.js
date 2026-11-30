@@ -19,10 +19,10 @@ const NEXT_BUILD_PEAK_MB = 979;
 // measured 462 MB, rounded up, #5950
 const PRECOMMIT_DISPATCH_PEAK_MB = 500;
 
-// measured 2,045 MB (TypeScript 5) and 1,497 MB (7) cgroup memory.peak, #4849 #4892
+// measured 2,045 MB (TypeScript 5) and 1,849 MB (7) cgroup memory.peak, #4849 #5997
 const TSC_PEAKS_MB = new Map([
 	[5, 2045],
-	[7, 1497],
+	[7, 1849],
 ]);
 const TSC_PEAK_MB = Math.max(...TSC_PEAKS_MB.values());
 
