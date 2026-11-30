@@ -7,9 +7,9 @@ import { describe, expect, it } from "vitest";
 import { PROGRAM } from "./lib/doc-map-gate-program.js";
 import { dispatch } from "./lib/precommit-dispatch.js";
 import {
+	buildTempRepo,
 	cutGateScript,
 	expectFixtureSupplies,
-	newRepo,
 	registerTempCleanup,
 	stagedRepo,
 	type TempRepo,
@@ -73,7 +73,7 @@ function fixture(opts: {
 }
 
 function conflicted(): TempRepo {
-	const { root, git } = newRepo("gate-input-deletion-merge-", temps);
+	const { root, git } = buildTempRepo("gate-input-deletion-merge-", temps);
 	for (const c of VERSION_CHECKERS)
 		write(root, c, `console.log("${STUB_MARKER}");\nprocess.exit(1);\n`);
 	write(root, ROADMAP, "html\n");
@@ -425,7 +425,7 @@ describe("apparatus genuinely missing is unchanged", () => {
 	});
 
 	it("skips and passes on the first commit of a fresh repo", () => {
-		const { root, git } = newRepo("gate-input-deletion-fresh-", temps);
+		const { root, git } = buildTempRepo("gate-input-deletion-fresh-", temps);
 		for (const c of VERSION_CHECKERS)
 			write(root, c, `console.log("${STUB_MARKER}");\nprocess.exit(1);\n`);
 		write(root, ROADMAP, "html\n");
@@ -503,7 +503,10 @@ describe("mutations of the library are caught by the cases above", () => {
 });
 
 function badBlobMap(): TempRepo {
-	const { root, git } = newRepo("gate-input-deletion-map-badblob-", temps);
+	const { root, git } = buildTempRepo(
+		"gate-input-deletion-map-badblob-",
+		temps,
+	);
 	for (const c of DOC_MAP_CHECKERS)
 		write(root, c, `console.log("${STUB_MARKER}");\nprocess.exit(1);\n`);
 	write(root, MAP, "map\n");
@@ -519,7 +522,7 @@ function badBlobMap(): TempRepo {
 }
 
 function conflictedMap(): TempRepo {
-	const { root, git } = newRepo("gate-input-deletion-map-merge-", temps);
+	const { root, git } = buildTempRepo("gate-input-deletion-map-merge-", temps);
 	for (const c of DOC_MAP_CHECKERS)
 		write(root, c, `console.log("${STUB_MARKER}");\nprocess.exit(1);\n`);
 	write(root, MAP, "base\n");

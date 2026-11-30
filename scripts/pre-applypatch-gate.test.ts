@@ -8,7 +8,10 @@ import { renderHookShim } from "./lib/adopter-skeleton";
 import { commandPath } from "./lib/command-path-testkit";
 import { defineTemplate, mkScratchDir } from "./lib/git-fixture";
 import { huskyHooks, installHuskyShim } from "./lib/husky-testkit";
-import { newRepo, registerTempCleanup } from "./lib/precommit-gate-harness";
+import {
+	buildTempRepo,
+	registerTempCleanup,
+} from "./lib/precommit-gate-harness";
 import { ROOT } from "./lib/precommit-gate-testkit";
 import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.js";
@@ -514,7 +517,7 @@ describe("an adopter's pre-applypatch, run from the plugin through its shim (#18
 	});
 
 	function adopter() {
-		const { root, git } = newRepo("pre-applypatch-adopter-", temps);
+		const { root, git } = buildTempRepo("pre-applypatch-adopter-", temps);
 		const plugin = fs.mkdtempSync(`${root}-plugin-`);
 		temps.push(plugin);
 		fs.mkdirSync(path.join(plugin, "scripts"));

@@ -7,9 +7,9 @@ import { describe, expect, it } from "vitest";
 import { commandPath } from "./lib/command-path-testkit";
 import { RUFF_INSTALL } from "./lib/formatters.js";
 import {
+	buildTempRepo,
 	cutGateFragment,
 	expectFixtureSupplies,
-	newRepo,
 	registerTempCleanup,
 	stagedRepo,
 	type TempRepo,
@@ -365,7 +365,7 @@ describe("the pre-commit ruff gate", () => {
 
 describe("the ruff config an adopter's gate reads (#106)", () => {
 	function plugin(): string {
-		const { root } = newRepo("ruff-plugin-", temps);
+		const { root } = buildTempRepo("ruff-plugin-", temps);
 		fs.writeFileSync(path.join(root, "ruff.toml"), '[lint]\nselect = ["F"]\n');
 		writeCheckerDelegates(root, [path.basename(CHECKER), CONFIG_READER]);
 		return root;
@@ -407,7 +407,7 @@ describe("the ruff config an adopter's gate reads (#106)", () => {
 
 	it("passes no --config when the plugin root carries no ruff.toml", () => {
 		const repo = fixture({ staged: { [PY]: BODY } });
-		const { root: bare } = newRepo("ruff-bare-plugin-", temps);
+		const { root: bare } = buildTempRepo("ruff-bare-plugin-", temps);
 		expect(runGate(repo, bare).args).not.toContain("--config");
 	});
 });

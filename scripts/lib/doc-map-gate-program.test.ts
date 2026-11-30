@@ -48,7 +48,7 @@ const bareRepoTemplate = defineTemplate((root) => {
 	execFileSync("git", ["config", "user.name", "t"], { cwd: root });
 });
 
-function newRepo(prefix: string, tempDirs: string[]): TempRepo {
+function buildTempRepo(prefix: string, tempDirs: string[]): TempRepo {
 	const root = mkScratchDir(prefix);
 	tempDirs.push(root);
 	try {
@@ -83,7 +83,7 @@ const seededRepoTemplate = defineTemplate((root) => {
 	execFileSync("git", ["commit", "-qm", "seed"], { cwd: root });
 });
 
-function newSeededRepo(tempDirs: string[]): TempRepo {
+function buildSeededRepo(tempDirs: string[]): TempRepo {
 	const root = mkScratchDir("doc-map-gate-");
 	tempDirs.push(root);
 	try {
@@ -185,8 +185,8 @@ function fixture(opts: FixtureOpts): string {
 		opts.docMapInHead !== false &&
 		opts.headMap === undefined;
 	const { root, git } = usesDefaultSeed
-		? newSeededRepo(temps)
-		: newRepo("doc-map-gate-", temps);
+		? buildSeededRepo(temps)
+		: buildTempRepo("doc-map-gate-", temps);
 
 	writeStubs(opts.scriptsDir ?? path.join(root, "scripts"), opts);
 	if (!usesDefaultSeed) seedByHand(root, git, opts);
@@ -646,7 +646,7 @@ describe("the index the checker is handed, extracted by real git", () => {
 
 describe("a pathspec commit's index isolation", () => {
 	it("hides a neighbour's intent-to-add file from the hook", () => {
-		const { root, git } = newRepo("index-isolation-", temps);
+		const { root, git } = buildTempRepo("index-isolation-", temps);
 		git("config", "core.hooksPath", ".githooks");
 		fs.writeFileSync(path.join(root, "base.txt"), "x\n");
 		git("add", "--", "base.txt");
@@ -675,7 +675,7 @@ describe("a pathspec commit's index isolation", () => {
 
 describe("a conflicted index and the pre-commit hook", () => {
 	function conflictedRepo(): { root: string; ran: () => boolean } {
-		const { root, git } = newRepo("conflicted-index-", temps);
+		const { root, git } = buildTempRepo("conflicted-index-", temps);
 		git("config", "core.hooksPath", ".githooks");
 		fs.writeFileSync(path.join(root, "f.txt"), "a\n");
 		git("add", "--", "f.txt");
@@ -769,7 +769,7 @@ describe("a pointer count disagreeing with its sidecar", () => {
 		seedPaths = 1,
 		stagedPaths = seedPaths,
 	): string {
-		const { root, git } = newRepo("doc-map-pointer-", temps);
+		const { root, git } = buildTempRepo("doc-map-pointer-", temps);
 		writeCheckerDelegates(root, realCheckerNames());
 		fs.mkdirSync(path.join(root, "docs"), { recursive: true });
 		fs.writeFileSync(
@@ -942,7 +942,7 @@ describe("a hand-edited Section A row", () => {
 	);
 
 	function renderAgreeingRepo(): string {
-		const { root, git } = newRepo("doc-map-render-", temps);
+		const { root, git } = buildTempRepo("doc-map-render-", temps);
 		writeCheckerDelegates(root, realCheckerNames());
 		fs.mkdirSync(path.join(root, "docs"), { recursive: true });
 		fs.writeFileSync(path.join(root, "docs", "notes.md"), "x\n");
@@ -1020,13 +1020,13 @@ describe("a hand-edited Section A row", () => {
 
 describe("the copied fixture is isolated from its template (mantahostels#2079)", () => {
 	it("a commit made in one copy leaves a fresh copy untouched", () => {
-		const { root, git } = newRepo("doc-map-gate-isolation-", temps);
+		const { root, git } = buildTempRepo("doc-map-gate-isolation-", temps);
 		fs.writeFileSync(path.join(root, "only-here.txt"), "x\n");
 		git("add", "--", "only-here.txt");
 		git("commit", "-qm", "only in this copy");
 		expect(git("log", "--oneline").toString()).toContain("only in this copy");
 
-		const { root: fresh, git: freshGit } = newRepo(
+		const { root: fresh, git: freshGit } = buildTempRepo(
 			"doc-map-gate-isolation-",
 			temps,
 		);
@@ -1040,7 +1040,7 @@ describe("the copied fixture is isolated from its template (mantahostels#2079)",
 	});
 
 	it("a commit made in one seeded copy leaves a fresh seeded copy untouched", () => {
-		const { root, git } = newSeededRepo(temps);
+		const { root, git } = buildSeededRepo(temps);
 		fs.writeFileSync(path.join(root, "only-here.txt"), "x\n");
 		git("add", "--", "only-here.txt");
 		git("commit", "-qm", "only in this copy");
@@ -1048,7 +1048,7 @@ describe("the copied fixture is isolated from its template (mantahostels#2079)",
 		expect(log).toContain("only in this copy");
 		expect(log).toContain("seed");
 
-		const { root: fresh, git: freshGit } = newSeededRepo(temps);
+		const { root: fresh, git: freshGit } = buildSeededRepo(temps);
 		const freshLog = freshGit("log", "--oneline").toString();
 		expect(freshLog).toContain("seed");
 		expect(freshLog).not.toContain("only in this copy");

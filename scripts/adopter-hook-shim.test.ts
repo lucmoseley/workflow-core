@@ -8,7 +8,10 @@ import { describe, expect, it } from "vitest";
 import { HOOKS, renderHookShim } from "./lib/adopter-skeleton";
 import { depsPattern, judgeSource } from "./lib/comment-policy.js";
 import { bareRepoTemplate, defineTemplate } from "./lib/git-fixture";
-import { newRepo, registerTempCleanup } from "./lib/precommit-gate-harness";
+import {
+	buildTempRepo,
+	registerTempCleanup,
+} from "./lib/precommit-gate-harness";
 import { shellQuote } from "./lib/sh-quote.js";
 
 const temps = registerTempCleanup();
@@ -60,7 +63,7 @@ function rootCore(dir: string, log: string) {
 }
 
 function buildAdopter() {
-	const { root: made, git } = newRepo("hook-shim-", temps);
+	const { root: made, git } = buildTempRepo("hook-shim-", temps);
 	const root = fs.realpathSync(made);
 	const work = fs.mkdtempSync(`${root}-work-`);
 	temps.push(work);
@@ -224,7 +227,7 @@ describe("an adopter's hook shims (#1839)", () => {
 	it("hands the core the committed repo as CLAUDE_PROJECT_DIR where an inherited one names another repo (#3307)", () => {
 		const a = buildAdopter();
 		const core = rootCore(path.join(a.work, "core"), a.log);
-		const { root: other } = newRepo("hook-shim-other-", temps);
+		const { root: other } = buildTempRepo("hook-shim-other-", temps);
 		const config = (root: string, cmd: string) => {
 			fs.mkdirSync(path.join(root, ".claude"), { recursive: true });
 			fs.writeFileSync(
@@ -287,7 +290,7 @@ describe("an adopter's hook shims (#1839)", () => {
 	it("unsets an inherited CLAUDE_PROJECT_DIR naming another repo for a push from a bare repository (#3307)", () => {
 		const a = buildAdopter();
 		const core = rootCore(path.join(a.work, "core"), a.log);
-		const { root: other } = newRepo("hook-shim-other-", temps);
+		const { root: other } = buildTempRepo("hook-shim-other-", temps);
 		const bare = path.join(a.work, "bare.git");
 		execFileSync("git", ["clone", "-q", "--bare", a.root, bare], {
 			cwd: a.work,

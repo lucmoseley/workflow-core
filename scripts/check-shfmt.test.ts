@@ -5,7 +5,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { coreFile } from "./lib/core-path-testkit";
 import {
-	newRepo,
+	buildTempRepo,
 	registerTempCleanup,
 	type TempRepo,
 } from "./lib/precommit-gate-harness";
@@ -20,7 +20,7 @@ const OK = "if true; then\n  echo x\nfi\n";
 const BAD = "if true; then\n\techo x\nfi\n";
 
 function repo(files: Record<string, string>): TempRepo {
-	const r = newRepo("shfmt-", temps);
+	const r = buildTempRepo("shfmt-", temps);
 	for (const [rel, body] of Object.entries(files)) {
 		fs.mkdirSync(path.dirname(path.join(r.root, rel)), { recursive: true });
 		fs.writeFileSync(path.join(r.root, rel), body);

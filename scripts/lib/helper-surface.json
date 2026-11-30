@@ -31,7 +31,7 @@
 			"cutGateFragment",
 			"cutGateScript",
 			"expectFixtureSupplies",
-			"newRepo",
+			"buildTempRepo",
 			"registerTempCleanup"
 		],
 		"scripts/lib/precommit-gate.sh": ["staged_gate"],

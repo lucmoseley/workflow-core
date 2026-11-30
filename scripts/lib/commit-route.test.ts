@@ -12,7 +12,7 @@ import {
 	routeName,
 	scanRefusal,
 } from "./commit-route.js";
-import { newRepo, registerTempCleanup } from "./precommit-gate-harness";
+import { buildTempRepo, registerTempCleanup } from "./precommit-gate-harness";
 import { ROOT } from "./precommit-gate-testkit";
 import { shellQuote } from "./sh-quote.js";
 
@@ -45,7 +45,7 @@ function markerHook(hook: string): string {
 type Git = (...args: string[]) => string;
 
 function routeRepo() {
-	const { root } = newRepo("commit-route-", temps);
+	const { root } = buildTempRepo("commit-route-", temps);
 	const log = path.join(root, ".git", "route.log");
 	const hooks = path.join(root, ".git", "marker-hooks");
 	fs.mkdirSync(hooks);
@@ -369,7 +369,7 @@ describe("the route each hook reads, through real git (#1503)", () => {
 });
 
 function gitDir(markers: string[]): string {
-	const { root } = newRepo("commit-route-dir-", temps);
+	const { root } = buildTempRepo("commit-route-dir-", temps);
 	const dir = path.join(root, ".git");
 	for (const m of markers) {
 		const abs = path.join(dir, m);
@@ -383,7 +383,7 @@ function gitDir(markers: string[]): string {
 }
 
 function laid(markers: string[]): string {
-	const { root } = newRepo("commit-route-js-", temps);
+	const { root } = buildTempRepo("commit-route-js-", temps);
 	const git = (...a: string[]) =>
 		execFileSync("git", a, { cwd: root, encoding: "utf8" }).trim();
 	fs.writeFileSync(path.join(root, "f"), "1\n");

@@ -16,7 +16,10 @@ import {
 	STEPS,
 	stubCheck,
 } from "./lib/post-commit-testkit";
-import { newRepo, registerTempCleanup } from "./lib/precommit-gate-harness";
+import {
+	buildTempRepo,
+	registerTempCleanup,
+} from "./lib/precommit-gate-harness";
 
 const temps = registerTempCleanup();
 const load = createRequire(__filename);
@@ -36,7 +39,7 @@ describe.each(CHECKERS)(
 	".husky/post-commit's --touched-by notice from %s",
 	(checker, id) => {
 		function hookRepo(prefix: string) {
-			const repo = newRepo(prefix, temps);
+			const repo = buildTempRepo(prefix, temps);
 			fs.writeFileSync(path.join(repo.root, "a.txt"), "x");
 			repo.git("add", "-A");
 			repo.git("commit", "-q", "-m", "one");

@@ -9,7 +9,7 @@ import { coreFile } from "./lib/core-path-testkit";
 import { emptyDataFile } from "./lib/doc-map-testkit";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import {
-	newRepo,
+	buildTempRepo,
 	registerTempCleanup,
 	type TempRepo,
 } from "./lib/precommit-gate-harness";
@@ -106,7 +106,7 @@ describe("check-doc-map.js's pointer-count fault, sha vs parent", () => {
 		run(ref, { checkers: {}, cwd: root });
 
 	it("reports the pointer fault the commit added, not one it inherited", () => {
-		const repo = newRepo("report-new-shared-faults-dm-added-", temps);
+		const repo = buildTempRepo("report-new-shared-faults-dm-added-", temps);
 		writeDocMapFixture(repo.root, 1);
 		repo.git("add", "-A");
 		repo.git("commit", "-qm", "clean map");
@@ -133,7 +133,7 @@ describe("check-doc-map.js's pointer-count fault, sha vs parent", () => {
 	});
 
 	it("stays silent on a pointer fault the commit only inherited", () => {
-		const repo = newRepo("report-new-shared-faults-dm-inherited-", temps);
+		const repo = buildTempRepo("report-new-shared-faults-dm-inherited-", temps);
 		writeDocMapFixture(repo.root, 2);
 		repo.git("add", "-A");
 		repo.git("commit", "-qm", "map disagrees with its sidecar from the start");
@@ -151,7 +151,7 @@ describe("check-doc-map.js's pointer-count fault, sha vs parent", () => {
 	});
 
 	it("stands the doc-map limb down where the repo carries no map at all", () => {
-		const repo = newRepo("report-new-shared-faults-dm-absent-", temps);
+		const repo = buildTempRepo("report-new-shared-faults-dm-absent-", temps);
 		fs.writeFileSync(path.join(repo.root, "a.txt"), "x\n");
 		repo.git("add", "-A");
 		repo.git("commit", "-qm", "base");
@@ -168,7 +168,10 @@ describe("check-doc-map.js's pointer-count fault, sha vs parent", () => {
 	});
 
 	it("names the sidecar it could not read where one is missing on a side, rather than staying silent", () => {
-		const repo = newRepo("report-new-shared-faults-dm-missing-sidecar-", temps);
+		const repo = buildTempRepo(
+			"report-new-shared-faults-dm-missing-sidecar-",
+			temps,
+		);
 		writeDocMapFixture(repo.root, 1);
 		fs.rmSync(path.join(repo.root, "docs", "doc-map-high-water.json"));
 		repo.git("add", "-A");
@@ -188,7 +191,7 @@ describe("check-doc-map.js's pointer-count fault, sha vs parent", () => {
 	});
 
 	it("reads the real check-doc-map.js envelope of a clean map on both sides as nothing new, not as unreadable", () => {
-		const repo = newRepo("report-new-shared-faults-dm-shape-", temps);
+		const repo = buildTempRepo("report-new-shared-faults-dm-shape-", temps);
 		writeDocMapFixture(repo.root, 1);
 		repo.git("add", "-A");
 		repo.git("commit", "-qm", "clean map");
@@ -201,7 +204,7 @@ describe("check-doc-map.js's pointer-count fault, sha vs parent", () => {
 	});
 
 	it("scopes each reading's git ls-files to its own commit, not always the live checkout", () => {
-		const repo = newRepo("report-new-shared-faults-dm-scope-", temps);
+		const repo = buildTempRepo("report-new-shared-faults-dm-scope-", temps);
 		writeDocMapFixture(repo.root, 1);
 		repo.git("add", "-A");
 		repo.git("commit", "-qm", "base: every doc registered");
@@ -247,7 +250,7 @@ describe("check-doc-map.js's pointer-count fault, sha vs parent", () => {
 		}
 
 		function docMapRepo(prefix: string) {
-			const repo = newRepo(prefix, temps);
+			const repo = buildTempRepo(prefix, temps);
 			writeDocMapFixture(repo.root, 1);
 			repo.git("add", "-A");
 			repo.git("commit", "-qm", "clean map");
@@ -385,7 +388,7 @@ describe("check-doc-map.js's pointer-count fault, sha vs parent", () => {
 		});
 
 		it("sweeps a leftover older than the age backstop even though its pid is live", () => {
-			const repo = newRepo("report-new-shared-faults-aged-", temps);
+			const repo = buildTempRepo("report-new-shared-faults-aged-", temps);
 
 			const aged = path.join(leftoverRoot(), `tree-${process.pid}-aged`);
 			fs.mkdirSync(aged, { recursive: true });

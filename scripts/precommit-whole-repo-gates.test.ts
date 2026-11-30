@@ -8,7 +8,7 @@ import { orFallback } from "./lib/caught.js";
 import { dispatch } from "./lib/precommit-dispatch.js";
 import { factsAt } from "./lib/precommit-dispatch-ports.js";
 import {
-	newRepo,
+	buildTempRepo,
 	registerTempCleanup,
 	stagedRepo,
 } from "./lib/precommit-gate-harness";
@@ -259,7 +259,7 @@ describe("each row's arm, against the hook ERE it replaced", () => {
 });
 
 describe("the --root each side of the comparison is read through", () => {
-	const emptyTree = () => newRepo("empty-root-", temps).root;
+	const emptyTree = () => buildTempRepo("empty-root-", temps).root;
 
 	const runChecker = (checker: string, args: string[]) =>
 		runInProcess(path.join(ROOT, "scripts", checker), args, {
