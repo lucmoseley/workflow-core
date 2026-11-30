@@ -102,15 +102,6 @@ const LAUNCHES: [string, string][] = [
 	["npm run-s test:changed", "npm-vitest|test:changed|3"],
 	["npm runScript test:py", "npm-py|test:py|3"],
 	["/usr/bin/npm run test", "npm-vitest|test|3"],
-	["npm run --silent test", "npm-vitest|test|4"],
-	["npm --silent run test -- a.test.ts", "npm-vitest|test|4"],
-	["npm -s test", "npm-vitest|test|3"],
-	["npm run --loglevel warn test:py", "npm-py|test:py|5"],
-	["npm run test --silent", "npm-vitest|test|3"],
-	["npm --prefix ../other run test", "none"],
-	["npm run test --workspaces", "none"],
-	["npm --workspace=pkg test", "none"],
-	["npm run --silent", "none"],
 	["node scripts/run-vitest.js", "wrapper||2"],
 	["node scripts/run-pytest.js --full", "npm-py||2"],
 	["node /abs/scripts/run-vitest.js a.test.ts", "wrapper||2"],
@@ -166,6 +157,26 @@ describe("suiteLaunchKind", () => {
 
 	it.each(NONES)("reads %s as no launch", (command) => {
 		expect(kindOf(command)).toBe("none");
+	});
+
+	it.each([
+		["npm run --silent test", "npm-vitest|test|4"],
+		["npm --silent run test -- a.test.ts", "npm-vitest|test|4"],
+		["npm -s test", "npm-vitest|test|3"],
+		["npm run --loglevel warn test:py", "npm-py|test:py|5"],
+		["npm run test --silent", "npm-vitest|test|3"],
+		["npm --prefix ../other run test", "npm-vitest|test|5"],
+		["npm run test --workspaces", "npm-vitest|test|3"],
+		["npm --workspace=pkg test", "npm-vitest|test|3"],
+	])(
+		"reads %s, npm options around the script, as a launch: %s (#6059)",
+		(command, kind) => {
+			expect(kindOf(command)).toBe(kind);
+		},
+	);
+
+	it("reads `npm run` with only options as no launch (#6059)", () => {
+		expect(kindOf("npm run --silent")).toBe("none");
 	});
 
 	it("reads each segment on its own", () => {

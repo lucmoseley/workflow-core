@@ -383,9 +383,8 @@ const isElsewhere = (option) =>
  * @returns {{ script: string, from: W } | undefined}
  */
 function scriptOfNpmArgv(argv) {
-	const { options, operands } = parseNpmArgv(argv);
-	const [verb, name] = operands;
-	if (verb === undefined || options.some(isElsewhere)) return;
+	const [verb, name] = parseNpmArgv(argv).operands;
+	if (verb === undefined) return;
 	const script = scriptOfNpmCommand(verb.value);
 	if (script) return { script, from: verb.from };
 	return isNpmRun(verb.value) && name
@@ -400,7 +399,9 @@ function scriptOfNpmArgv(argv) {
 function scriptOfNpmLine(line) {
 	const [head, ...argv] = words(line);
 	if (head !== "npm") return;
-	return scriptOfNpmArgv(argv.map((value) => ({ value })))?.script;
+	const given = argv.map((value) => ({ value }));
+	if (parseNpmArgv(given).options.some(isElsewhere)) return;
+	return scriptOfNpmArgv(given)?.script;
 }
 
 // https://github.com/npm/cli/blob/v11.16.0/lib/utils/cmd-list.js

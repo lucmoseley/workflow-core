@@ -176,8 +176,8 @@ function nodeLaunch(words, ports) {
 function npmScriptOf(words) {
 	if (afterSlash(words[0] ?? "") !== "npm") return null;
 	if (words[1] === "test:py") return { script: "test:py", taken: 2 };
-	const run = scriptOfNpmArgv(words.slice(1).map((value, i) => ({ value, i })));
-	return run ? { script: run.script, taken: run.from.i + 2 } : null;
+	const run = scriptOfNpmArgv(words.map((value, i) => ({ value, i })).slice(1));
+	return run ? { script: run.script, taken: run.from.i + 1 } : null;
 }
 
 /** @param {string[]} words @returns {Launch | null} */
