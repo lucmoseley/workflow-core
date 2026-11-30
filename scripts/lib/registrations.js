@@ -1,5 +1,8 @@
+const path = require("node:path");
 const { isToolCovered, MatcherError } = require("./core-hooks.js");
 const { siblingTests, spellSiblingTests } = require("./test-kind.js");
+const { CORE_ROW_NAMES } = require("./status-core-rows.js");
+const { loadStatusChecks } = require("./workflow-core-config.js");
 
 const HOST_REGISTRATIONS = ".claude/registrations.json";
 
@@ -319,6 +322,25 @@ function checkerFaults({
 	return out;
 }
 
+/**
+ * @param {{root: string, text?: string | null, quiet?: boolean}} at
+ * @returns {Set<string>}
+ */
+function statusRowCheckers({ root, text, quiet }) {
+	const rows = loadStatusChecks({
+		root,
+		reserved: CORE_ROW_NAMES,
+		text,
+		quiet,
+	}).statusChecks;
+	return new Set(
+		rows
+			.map(([, script]) => path.posix.normalize(script))
+			.filter((rel) => path.posix.dirname(rel) === "scripts")
+			.map((rel) => path.posix.basename(rel)),
+	);
+}
+
 /** @param {Record<string, string>} elsewhere */
 const unexplained = (elsewhere) =>
 	Object.entries(elsewhere)
@@ -338,6 +360,7 @@ module.exports = {
 	hookFaults,
 	guardFaults,
 	checkerFaults,
+	statusRowCheckers,
 	spellSiblingTestsIfUntested,
 	unexplained,
 };

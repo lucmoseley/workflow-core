@@ -706,13 +706,16 @@ function readStatusChecks(cfg) {
 }
 
 /**
- * @param {{root: string, reserved: ReadonlySet<string>}} opts
+ * @param {{root: string, reserved: ReadonlySet<string>, text?: string | null, quiet?: boolean}} opts
  * @returns {{file: string, statusChecks: StatusCheck[]}}
  */
-function loadStatusChecks({ root, reserved }) {
+function loadStatusChecks({ root, reserved, text, quiet = false }) {
 	const file = path.join(root, CONFIG_PATH);
+	let raw;
+	if (text === undefined) raw = parseConfigFile(file);
+	else raw = text === null ? {} : parseConfigText(text, file);
 	/** @type {RawConfig} */
-	const cfg = { raw: parseConfigFile(file), warnings: [], faults: [] };
+	const cfg = { raw, warnings: [], faults: [] };
 	const statusChecks = readStatusChecks(cfg).filter(([name]) => {
 		if (!reserved.has(name)) return true;
 		cfg.warnings.push(
@@ -720,7 +723,7 @@ function loadStatusChecks({ root, reserved }) {
 		);
 		return false;
 	});
-	for (const w of cfg.warnings) warnOnce(`WARN ${file}: ${w}`);
+	if (!quiet) for (const w of cfg.warnings) warnOnce(`WARN ${file}: ${w}`);
 	return { file, statusChecks };
 }
 

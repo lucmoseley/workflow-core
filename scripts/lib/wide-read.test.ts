@@ -628,8 +628,9 @@ describe("a dumper behind a launcher (#3519)", () => {
 		).toContain(`matches at least ${WIDE_MATCHES} files`);
 	});
 
-	it("stays silent on a dumper inside a shell's -c string", () => {
-		expect(run('sh -c "cat big.md"')).toEqual(silent);
+	it("judges a dumper inside a shell's -c string like a bare one (#6047)", () => {
+		expect(run('sh -c "cat big.md"')).toEqual(run("cat big.md"));
+		expect(run('sh -c "cat big.md"').warning).toContain("big.md is");
 	});
 });
 

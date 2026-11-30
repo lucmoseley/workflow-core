@@ -18,11 +18,7 @@ const {
 } = require("./lib/core-hooks.js");
 const R = require("./lib/registrations.js");
 const { caught } = require("./lib/caught.js");
-const { CORE_ROW_NAMES } = require("./status-report.js");
-const {
-	CONFIG_PATH,
-	loadStatusChecks,
-} = require("./lib/workflow-core-config.js");
+const { CONFIG_PATH } = require("./lib/workflow-core-config.js");
 
 /** @typedef {import("./lib/check").Ctx} Ctx */
 const { runCheck } = require("./lib/check");
@@ -106,17 +102,11 @@ function readCallerSources(root) {
  * @returns {Set<string>}
  */
 function readStatusRowCheckers(ctx, root) {
-	let rows;
 	try {
-		rows = loadStatusChecks({ root, reserved: CORE_ROW_NAMES }).statusChecks;
+		return R.statusRowCheckers({ root });
 	} catch (e) {
 		return brokenBy(ctx, e);
 	}
-	const named = rows
-		.map(([, script]) => path.posix.normalize(script))
-		.filter((rel) => path.posix.dirname(rel) === "scripts")
-		.map((rel) => path.posix.basename(rel));
-	return new Set(named);
 }
 
 /**

@@ -177,6 +177,7 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 			"lib/signature-label.js",
 			"lib/staged.js",
 			"lib/standards-pins.js",
+			"lib/status-core-rows.js",
 			"lib/test-kind.js",
 			"lib/tracking-issue.js",
 			"lib/transcript.js",
