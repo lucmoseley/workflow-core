@@ -604,7 +604,7 @@ function loadDenial(written, ctx) {
 /**
  * @param {string} command
  * @param {import("./core-contract.js").CoreContext} ctx
- * @returns {import("./core-contract.js").CoreDecision}
+ * @returns {import("./core-contract.js").CoreDecision | null}
  */
 function decide(command, ctx) {
 	const written = unheredoc(command);

@@ -21,9 +21,80 @@ const objectsIn = (v) =>
 
 /**
  * @param {unknown} v
+ * @returns {(Record<string, unknown> & {number: number})[]}
+ */
+const numberedObjectsIn = (v) =>
+	objectsIn(v).flatMap((o) =>
+		typeof o.number === "number" ? [{ ...o, number: o.number }] : [],
+	);
+
+/**
+ * @param {unknown} v
  * @returns {string[]}
  */
 const stringMembers = (v) =>
 	Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
 
-module.exports = { asObject, objectsIn, stringMembers };
+/**
+ * @param {unknown} v
+ * @returns {Record<string, string>}
+ */
+const stringRecord = (v) => {
+	/** @type {Record<string, string>} */
+	const out = {};
+	for (const [k, x] of Object.entries(asObject(v) ?? {}))
+		if (typeof x === "string") out[k] = x;
+	return out;
+};
+
+/**
+ * @param {unknown} v
+ * @returns {string | null}
+ */
+const stringOrNull = (v) => (typeof v === "string" ? v : null);
+
+/**
+ * @param {unknown} v
+ * @returns {string | undefined}
+ */
+const stringOrUndefined = (v) => (typeof v === "string" ? v : undefined);
+
+/**
+ * @param {unknown} v
+ * @returns {string}
+ */
+const stringOrEmpty = (v) => (typeof v === "string" ? v : "");
+
+/**
+ * @param {unknown} v
+ * @returns {string[]}
+ */
+const labelNames = (v) =>
+	Array.isArray(v)
+		? v.flatMap((l) => {
+				const name = typeof l === "string" ? l : asObject(l)?.name;
+				return typeof name === "string" ? [name] : [];
+			})
+		: [];
+
+/**
+ * @param {unknown} v
+ * @returns {{name: string}[]}
+ */
+const namedLabels = (v) =>
+	objectsIn(v).flatMap((l) =>
+		typeof l.name === "string" ? [{ name: l.name }] : [],
+	);
+
+module.exports = {
+	asObject,
+	objectsIn,
+	numberedObjectsIn,
+	stringMembers,
+	stringRecord,
+	stringOrNull,
+	stringOrUndefined,
+	stringOrEmpty,
+	labelNames,
+	namedLabels,
+};

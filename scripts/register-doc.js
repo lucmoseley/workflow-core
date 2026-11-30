@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 const fs = require("node:fs");
+const { asObject } = require("./lib/json-shape.js");
 const { scriptPath } = require("./lib/script-path.js");
 const path = require("node:path");
 const { worktreeRoot } = require("./lib/host-root.js");
@@ -268,6 +269,7 @@ function isReaderFit(docPath, reader) {
  */
 function readConsumes(consumesRaw) {
 	if (consumesRaw === null) return { consumes: null };
+	/** @type {unknown} */
 	let parsed;
 	try {
 		parsed = JSON.parse(consumesRaw);
@@ -415,7 +417,7 @@ function main(argv) {
 
 	const knownSections = new Set(
 		Object.values(sidecar)
-			.map((entry) => /** @type {{ section?: unknown }} */ (entry)?.section)
+			.map((entry) => asObject(entry)?.section)
 			.filter((s) => typeof s === "string"),
 	);
 	const sectionError = unknownSectionError(
@@ -453,7 +455,7 @@ function main(argv) {
  * @param {string} docPath
  * @param {(name: string) => string | null} value
  * @param {(name: string) => boolean} flag
- * @returns {number | { dataFile: string, sidecar: Record<string, any>, refuse: (code: number) => number }}
+ * @returns {number | { dataFile: string, sidecar: Record<string, unknown>, refuse: (code: number) => number }}
  */
 function claimAndRead(docPath, value, flag) {
 	/** @type {string | null} */
@@ -474,7 +476,8 @@ function claimAndRead(docPath, value, flag) {
 	const dataFile =
 		value("--data-file") || path.join(worktreeRoot(), SIDECAR_PATH);
 	try {
-		const sidecar = JSON.parse(fs.readFileSync(dataFile, "utf8"));
+		const sidecar = asObject(JSON.parse(fs.readFileSync(dataFile, "utf8")));
+		if (sidecar === null) throw new Error("it holds no JSON object");
 		return { dataFile, sidecar, refuse };
 	} catch (e) {
 		console.error(
@@ -506,16 +509,23 @@ function setFields(docPath, { role, route }, value, flag) {
 		);
 		return refuse(1);
 	}
+	const entry = asObject(sidecar[docPath]);
+	if (entry === null) {
+		console.error(
+			`register-doc: ${docPath}'s sidecar key holds no object, so ${flagsGiven} has no field to set. Fix the key by hand.`,
+		);
+		return refuse(1);
+	}
 
 	if (role !== null) {
-		const previous = sidecar[docPath].role;
-		sidecar[docPath].role = role;
+		const previous = entry.role;
+		entry.role = role;
 		console.log(`set the role of ${docPath} (${roleWordCount(role)} words)`);
 		if (previous) console.log(`replaced: ${previous}`);
 	}
 	if (route !== null) {
-		const previous = sidecar[docPath].route;
-		sidecar[docPath].route = route;
+		const previous = entry.route;
+		entry.route = route;
 		console.log(`set the route of ${docPath}`);
 		if (previous) console.log(`replaced: ${previous}`);
 	}

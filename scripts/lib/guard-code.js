@@ -3,6 +3,7 @@ const { randomUUID } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const { CORE_FAULT_TEXT } = require("./core-fault.js");
+const { asObject } = require("./json-shape.js");
 const { SELF_PLUGIN_HOOKS } = require("./core-hooks.js");
 const { GIT_TIMEOUT_MS } = require("./git.js");
 const { machineMarkerPath } = require("./machine-marker.js");
@@ -82,12 +83,12 @@ function probeHost(dir) {
 	return dir;
 }
 
-/** @typedef {{fault: string} | {error: string} | null} Probe */
+/** @typedef {{fault: string} | {error: string}} Probe */
 
 /**
  * @param {string} dir
  * @param {string} host
- * @returns {Probe}
+ * @returns {Probe | null}
  */
 function probe(dir, host) {
 	const r = spawnSync(process.execPath, [path.join(dir, PROGRAM)], {
@@ -106,12 +107,16 @@ function probe(dir, host) {
 	if (r.status !== 0) return { fault: `exit ${r.status}, ${whyOf(r)}` };
 	const out = r.stdout.trim();
 	if (out === "") return null;
-	let verdict;
+	/** @type {unknown} */
+	let parsed;
 	try {
-		verdict = JSON.parse(out).hookSpecificOutput ?? {};
+		parsed = JSON.parse(out);
 	} catch {
-		return { fault: `output is not a verdict: ${out.split("\n")[0]}` };
+		parsed = null;
 	}
+	if (parsed === null)
+		return { fault: `output is not a verdict: ${out.split("\n")[0]}` };
+	const verdict = asObject(asObject(parsed)?.hookSpecificOutput) ?? {};
 	const reason = String(verdict.permissionDecisionReason ?? "");
 	return verdict.permissionDecision === "deny" &&
 		reason.includes(CORE_FAULT_TEXT)
@@ -128,7 +133,7 @@ function probe(dir, host) {
  * @param {{repo: string, codeDir: string, files: ReturnType<typeof guardFiles>, log: (line: string) => void}} where
  * @param {string} sha
  * @param {Array<string|null>} keep
- * @returns {{dir: string|null, probe: Probe}}
+ * @returns {{dir: string|null, probe: Probe | null}}
  */
 function probedWorktree({ repo, codeDir, files, log }, sha, keep) {
 	/** @type {string|null} */

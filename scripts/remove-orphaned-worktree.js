@@ -283,6 +283,6 @@ async function main() {
 
 module.exports = { main };
 if (require.main === module)
-	main().catch((e) => {
+	main().catch((/** @type {unknown} */ e) => {
 		io.fail(caught(e).message, 1);
 	});

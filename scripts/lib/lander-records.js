@@ -412,7 +412,9 @@ function readRecordFile(file) {
 	if (r.state === "absent") return { kind: "absent" };
 	if (r.state === "unreadable") throw r.error;
 	try {
-		return { kind: "read", value: JSON.parse(r.data) };
+		/** @type {unknown} */
+		const value = JSON.parse(r.data);
+		return { kind: "read", value };
 	} catch {
 		return { kind: "torn" };
 	}

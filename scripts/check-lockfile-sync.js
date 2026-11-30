@@ -59,6 +59,7 @@ const isObject = (v) =>
  * @returns {Json}
  */
 function parseStaged(ctx, file, text) {
+	/** @type {unknown} */
 	let value;
 	try {
 		value = JSON.parse(text);

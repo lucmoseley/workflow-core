@@ -48,7 +48,7 @@ const generate = () => {
 
 const check = (
 	cwd: string,
-	args: string[] = [],
+	args: string[],
 	env: NodeJS.ProcessEnv = process.env,
 ) => {
 	const r = runInProcess(SCRIPT, args, { cwd, env });

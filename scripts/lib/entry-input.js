@@ -1,5 +1,6 @@
 const { caught, ignoreFailure } = require("./caught.js");
 const { readFdAll } = require("./read-fd.js");
+const { asObject } = require("./json-shape.js");
 
 /**
  * @param {string} name
@@ -45,12 +46,18 @@ function readPayload(noun, log) {
 		});
 	}
 	if (!raw) return null;
+	/** @type {unknown} */
+	let parsed;
 	try {
-		return JSON.parse(raw);
+		parsed = JSON.parse(raw);
 	} catch {
 		log(`payload did not parse as JSON — ${noun} allowed unchecked`);
 		return null;
 	}
+	const payload = asObject(parsed);
+	if (payload === null)
+		log(`payload is not a JSON object — ${noun} allowed unchecked`);
+	return payload;
 }
 
 module.exports = { logger, readPayload };

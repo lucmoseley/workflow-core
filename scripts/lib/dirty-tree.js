@@ -69,10 +69,10 @@ function readDirtyTracked(root, execFn = execProgram) {
 
 /**
  * @param {string} root
- * @param {ExecFn} [execFn]
+ * @param {ExecFn} execFn
  * @returns {{ dirty: string[], renames: { path: string, source: string }[] }|null}
  */
-function readTrackedStatus(root, execFn = execProgram) {
+function readTrackedStatus(root, execFn) {
 	const out = gitRead(TRACKED_STATUS, root, execFn);
 	return out === null ? null : parseTrackedStatus(out);
 }
@@ -128,10 +128,10 @@ function readUntrackedEntries(root) {
 
 /**
  * @param {string} root
- * @param {ExecFn} [execFn]
+ * @param {ExecFn} execFn
  * @returns {boolean}
  */
-function isLinkedWorktree(root, execFn = execProgram) {
+function isLinkedWorktree(root, execFn) {
 	const dirs = parseGitDirs(gitRead(BOTH_DIRS_ARGS, root, execFn));
 	return Boolean(dirs && dirs.gitDir !== dirs.common);
 }

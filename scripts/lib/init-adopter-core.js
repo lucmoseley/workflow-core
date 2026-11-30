@@ -2,6 +2,7 @@
 
 const fs = require("node:fs");
 const { scriptPath } = require("./script-path.js");
+const { asObject } = require("./json-shape.js");
 const path = require("node:path");
 const { readPluginRecord } = require("./plugin-record.js");
 const { claudeBin: resolveClaudeBin } = require("./claude-bin.js");
@@ -305,10 +306,11 @@ function stamp() {
  */
 function readManifest(pluginRoot, file) {
 	try {
-		const parsed = JSON.parse(
-			fs.readFileSync(path.join(pluginRoot, ".claude-plugin", file), "utf8"),
+		return asObject(
+			JSON.parse(
+				fs.readFileSync(path.join(pluginRoot, ".claude-plugin", file), "utf8"),
+			),
 		);
-		return parsed && typeof parsed === "object" ? parsed : null;
 	} catch {
 		return null;
 	}
@@ -420,9 +422,9 @@ class Writer {
 	/**
 	 * @param {string} rel
 	 * @param {string} body
-	 * @param {{once?: boolean, mode?: number}} [opts]
+	 * @param {{once?: boolean, mode?: number}} opts
 	 */
-	write(rel, body, { once = false, mode } = {}) {
+	write(rel, body, { once = false, mode }) {
 		const at = path.join(this.root, rel);
 		const exists = fs.existsSync(at);
 		if (once && exists) {
@@ -1025,7 +1027,7 @@ function probeFeatures({ root, trackerRepo, codeRepo, dryRun, out }) {
 /**
  * @param {string} root
  * @param {string} rel
- * @returns {Record<string, any>|null}
+ * @returns {Record<string, unknown>|null}
  */
 function readKeptJson(root, rel) {
 	let text;
@@ -1035,14 +1037,22 @@ function readKeptJson(root, rel) {
 		if (caught(err).code === "ENOENT") return null;
 		throw err;
 	}
+	/** @type {unknown} */
+	let parsed;
 	try {
-		return JSON.parse(text);
+		parsed = JSON.parse(text);
 	} catch (err) {
 		throw new Error(
 			`${rel} does not parse — fix or move it, then re-run: ${reason(err)}`,
 			{ cause: err },
 		);
 	}
+	const kept = asObject(parsed);
+	if (kept === null)
+		throw new Error(
+			`${rel} holds no JSON object — fix or move it, then re-run`,
+		);
+	return kept;
 }
 
 /**
@@ -1080,9 +1090,10 @@ function fullCorpus(root, extras, bare) {
  * @returns {{ref: string|null, path: string|null}}
  */
 function readKeptSource(root, marketplace) {
-	const source = readKeptJson(root, SETTINGS)?.extraKnownMarketplaces?.[
-		marketplace
-	]?.source;
+	const markets = asObject(
+		readKeptJson(root, SETTINGS)?.extraKnownMarketplaces,
+	);
+	const source = asObject(asObject(markets?.[marketplace])?.source);
 	const ref =
 		(source?.source === "url" || source?.source === "git") &&
 		typeof source.ref === "string"

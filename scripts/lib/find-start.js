@@ -25,7 +25,7 @@ const REFUSAL = `Refused: \`@CMD@\` starts at \`/\`. A find over the whole disk 
 /**
  * @param {string} command
  * @param {FindStartContext} ctx
- * @returns {import("./guard-entry.js").Decision}
+ * @returns {import("./guard-entry.js").Decision | null}
  */
 function decide(command, ctx) {
 	const parsed = parseCommand(command);

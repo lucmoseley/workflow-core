@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 const fs = require("node:fs");
+const { asObject } = require("./lib/json-shape.js");
 const path = require("node:path");
 const readline = require("node:readline");
 const { caught } = require("./lib/caught.js");
@@ -99,11 +100,14 @@ async function readRecords(file) {
 	let unparsed = 0;
 	for await (const line of readLines(file)) {
 		if (!line.trim()) continue;
+		let record;
 		try {
-			records.push(JSON.parse(line));
+			record = asObject(JSON.parse(line));
 		} catch {
-			unparsed++;
+			record = null;
 		}
+		if (record) records.push(record);
+		else unparsed++;
 	}
 	return { records, unparsed };
 }

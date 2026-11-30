@@ -5,6 +5,7 @@ const { readText } = require("./file-read.js");
 const { corpusDirs } = require("./project-dirs.js");
 const { coreRoot } = require("./script-path.js");
 const { readRunningHooks } = require("./core-hooks.js");
+const { asObject } = require("./json-shape.js");
 
 const SHIM = "scripts/run-pinned-guards.js";
 
@@ -368,7 +369,7 @@ const stateless = (pattern) =>
  * @param {RegExp} re
  * @param {ReadSpec} spec
  */
-function stringsMatch(record, re, { reads = "output", tool } = {}) {
+function stringsMatch(record, re, { reads = "output", tool }) {
 	for (const s of READERS[reads](record, tool)) if (re.test(s)) return true;
 	return false;
 }
@@ -480,6 +481,17 @@ function mergeNeedles(core, host) {
 const CORE_NEEDLES = path.join(__dirname, "..", "guard-fire-needles.json");
 
 /**
+ * @param {unknown} raw
+ * @param {string} file
+ * @returns {Record<string, unknown>}
+ */
+function parseNeedles(raw, file) {
+	const needles = asObject(raw);
+	if (needles === null) throw new Error(`${file} is not a needles object`);
+	return needles;
+}
+
+/**
  * @param {string} root
  */
 const hostNeedlesFile = (root) =>
@@ -493,8 +505,13 @@ function readNeedles(root) {
 	const host = readText(hostNeedlesFile(root));
 	if (host.state === "unreadable") throw host.error;
 	return mergeNeedles(
-		JSON.parse(fs.readFileSync(CORE_NEEDLES, "utf8")),
-		host.state === "read" ? JSON.parse(host.data) : null,
+		parseNeedles(
+			JSON.parse(fs.readFileSync(CORE_NEEDLES, "utf8")),
+			CORE_NEEDLES,
+		),
+		host.state === "read"
+			? parseNeedles(JSON.parse(host.data), hostNeedlesFile(root))
+			: null,
 	);
 }
 
@@ -526,12 +543,8 @@ function subjectsFor(needles, settings) {
  */
 function readRegisteredGuardSubjects(root) {
 	const settings = { hooks: readRunningHooks(root) };
-	const needles = JSON.parse(
-		fs.readFileSync(
-			path.join(coreRoot(), "scripts", "guard-fire-needles.json"),
-			"utf8",
-		),
-	);
+	const file = path.join(coreRoot(), "scripts", "guard-fire-needles.json");
+	const needles = parseNeedles(JSON.parse(fs.readFileSync(file, "utf8")), file);
 	return subjectsFor(needles, settings).filter((s) =>
 		s.id.startsWith("guard:"),
 	);

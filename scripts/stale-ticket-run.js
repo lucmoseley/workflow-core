@@ -16,7 +16,12 @@ const { readHistory } = require("./lib/gate-projection.js");
 const { recordJudged, runCheckGates } = require("./lib/gate-sweep.js");
 const { gh, ghApiSlurp, ghJson } = require("./lib/gh.js");
 const { hostRoot } = require("./lib/host-root.js");
-const { asObject, stringMembers } = require("./lib/json-shape.js");
+const {
+	asObject,
+	labelNames,
+	objectsIn,
+	stringMembers,
+} = require("./lib/json-shape.js");
 const { gateRefsOf } = require("./lib/issue-gate.js");
 const { refKey } = require("./lib/issue-ref.js");
 const { readLinksMany } = require("./lib/link-batch.js");
@@ -83,7 +88,7 @@ function runJson(script, args, root) {
 		maxBuffer: CHILD_MAX_BUFFER,
 		timeout: CHECK_TIMEOUT_MS,
 	});
-	const out = asObject(orFallback(() => JSON.parse(r.stdout), null));
+	const out = orFallback(() => asObject(JSON.parse(r.stdout)), null);
 	if (out === null)
 		warn(
 			`${script} in ${root}: no --json envelope (exit ${r.status ?? r.signal})`,
@@ -132,39 +137,58 @@ function readTracker(root) {
 	}
 }
 
-/**
- * @typedef {{number: number, title: string, labels?: (string|{name: string})[],
- *   body?: string|null, created_at: string, updated_at?: string,
- *   assignees?: {login: string}[], parent_issue_url?: string|null,
- *   pull_request?: unknown}} RestIssue
- */
-
 /** @param {string|null|undefined} url @returns {{repo: string, number: number}|null} */
 function parentOf(url) {
 	const m = /repos\/([^/]+\/[^/]+)\/issues\/(\d+)$/.exec(url ?? "");
 	return m ? { repo: String(m[1]), number: Number(m[2]) } : null;
 }
 
-/** @param {RestIssue} raw @returns {SnapIssue} */
-const issueOf = (raw) => ({
-	number: raw.number,
-	title: raw.title,
-	labels: (raw.labels ?? []).map((l) => (typeof l === "string" ? l : l.name)),
-	body: raw.body ?? "",
-	createdAt: raw.created_at,
-	updatedAt: raw.updated_at,
-	assignees: (raw.assignees ?? []).map((a) => a.login),
-	parent: parentOf(raw.parent_issue_url),
-	blockedBy: [],
-	subIssues: [],
-	timeline: [],
-});
+/**
+ * @param {Record<string, unknown>} raw
+ * @returns {SnapIssue[]}
+ */
+function issueOf(raw) {
+	const { number, title, body, created_at, updated_at, parent_issue_url } = raw;
+	if (typeof number !== "number") return [];
+	return [
+		{
+			number,
+			title: typeof title === "string" ? title : "",
+			labels: labelNames(raw.labels),
+			body: typeof body === "string" ? body : "",
+			createdAt: typeof created_at === "string" ? created_at : "",
+			updatedAt: typeof updated_at === "string" ? updated_at : undefined,
+			assignees: stringMembers(objectsIn(raw.assignees).map((a) => a.login)),
+			parent: parentOf(
+				typeof parent_issue_url === "string" ? parent_issue_url : null,
+			),
+			blockedBy: [],
+			subIssues: [],
+			timeline: [],
+		},
+	];
+}
 
 /** @param {string[]} api @param {string} root @returns {SnapIssue[]} */
 const readIssues = (api, root) =>
-	/** @type {RestIssue[]} */ (ghApiSlurp(api, { cwd: root }))
+	objectsIn(ghApiSlurp(api, { cwd: root }))
 		.filter((i) => !i.pull_request)
-		.map(issueOf);
+		.flatMap(issueOf);
+
+/**
+ * @param {Record<string, unknown>} e
+ * @returns {import("./lib/stale-run-plan.js").TimelineRow}
+ */
+function parseTimelineRow(e) {
+	const { event, created_at, body } = e;
+	const label = asObject(e.label)?.name;
+	return {
+		event: typeof event === "string" ? event : "",
+		created_at: typeof created_at === "string" ? created_at : "",
+		body: typeof body === "string" ? body : undefined,
+		label: typeof label === "string" ? { name: label } : undefined,
+	};
+}
 
 /**
  * @param {string} tracker
@@ -210,23 +234,12 @@ function readTimelines(tracker, issues, now) {
 			if (now - Date.parse(iss.createdAt) <= plan.FLOOR_DAYS * DAY_MS)
 				return [];
 			try {
-				const rows =
-					/** @type {import("./lib/stale-run-plan.js").TimelineRow[]} */ (
-						ghApiSlurp([
-							`repos/${tracker}/issues/${iss.number}/timeline?per_page=100`,
-						])
-					);
-				return [
-					[
-						iss.number,
-						rows.map((e) => ({
-							event: e.event,
-							created_at: e.created_at,
-							body: e.body,
-							label: e.label,
-						})),
-					],
-				];
+				const rows = objectsIn(
+					ghApiSlurp([
+						`repos/${tracker}/issues/${iss.number}/timeline?per_page=100`,
+					]),
+				);
+				return [[iss.number, rows.map(parseTimelineRow)]];
 			} catch (e) {
 				warn(
 					`${tracker}#${iss.number}: timeline unread (${caught(e).message})`,
@@ -345,10 +358,9 @@ function readGateRows(root, tracker, run) {
 /** @param {string} root @returns {string|null} */
 function readPin(root) {
 	if (isCoreHost(root)) return null;
-	const settings = asObject(
-		readJsonSafe(path.join(root, ".claude", "settings.json")),
+	return labelPin(
+		findPin(readJsonSafe(path.join(root, ".claude", "settings.json")), PLUGIN),
 	);
-	return labelPin(findPin(settings ?? {}, PLUGIN));
 }
 
 /**
@@ -494,19 +506,21 @@ function readLatestRelease(coreRoot) {
 function readTicketState(n, tracker, what) {
 	if (n === null) return null;
 	try {
-		const { state } = ghJson([
-			"issue",
-			"view",
-			String(n),
-			"--repo",
-			tracker,
-			"--json",
-			"state",
-		]);
-		return {
-			number: n,
-			state: /** @type {"open"|"closed"} */ (String(state).toLowerCase()),
-		};
+		const state = asObject(
+			ghJson([
+				"issue",
+				"view",
+				String(n),
+				"--repo",
+				tracker,
+				"--json",
+				"state",
+			]),
+		)?.state;
+		const lower = String(state).toLowerCase();
+		if (lower !== "open" && lower !== "closed")
+			throw new Error(`state reads ${String(state)}, neither open nor closed`);
+		return { number: n, state: lower };
 	} catch (e) {
 		warn(
 			`${tracker}#${n}: ${what} state unread, so no close disposes its keys (${caught(e).message})`,
@@ -582,7 +596,9 @@ const issue = (repo, n, args) =>
 		...args.slice(1),
 	]);
 
-/** @type {{[K in Act["kind"]]: (a: Extract<Act, {kind: K}>) => boolean|void}} */
+/** @typedef {{[K in Act["kind"]]: (a: Extract<Act, {kind: K}>) => boolean|void}} ActAppliers */
+
+/** @type {ActAppliers} */
 const APPLY = {
 	discharge(a) {
 		for (const step of plan.reopenSteps(a)) issue(a.repo, a.number, step);

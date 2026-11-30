@@ -100,6 +100,8 @@ export interface Fixture {
 	>;
 	failSubIssues?: number[];
 	emptySubIssues?: number[];
+	brokenSubIssues?: number[];
+	brokenListRow?: boolean;
 	dispatched?: Array<{
 		issues: number[];
 		prompt?: string;
@@ -182,6 +184,7 @@ if (/\\/sub_issues/.test(p)) {
   const n = num(/issues\\/(\\d+)\\/sub_issues/);
   if ((fx.failSubIssues || []).includes(n)) return fail();
   if ((fx.emptySubIssues || []).includes(n)) return;
+  if ((fx.brokenSubIssues || []).includes(n)) return out(JSON.stringify([[{ number: "x", state: "open" }]]) + "\\n");
   return page("subIssuesPage", edges((fx.subIssues || {})[n] || []));
 }
 if (/\\/timeline/.test(p)) {
@@ -198,6 +201,7 @@ if (/^repos\\/[^/]+\\/[^/]+$/.test(p))
   return out(asRecorded("repo", { open_issues_count: fx.openCount ?? fx.issues.length }) + "\\n");
 if (/issues\\?state=open/.test(p)) {
   if (fx.failList) return serveHandlerAnswer(${JSON.stringify(GH_LOGGED_OUT)});
+  if (fx.brokenListRow) return out(JSON.stringify([[{ number: "x", state: "open" }]]) + "\\n");
   return page("issuesPage", fx.issues.map((i) => ({
     number: i.number,
     state: "open",

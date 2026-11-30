@@ -314,7 +314,7 @@ describe("from a linked worktree, the snapshot is the worktree's (#4242)", () =>
 		at = splitCheckout(path.join(sb.dir, "split"));
 	});
 
-	const fromWorktree = (prompt: string, top: Record<string, unknown> = {}) =>
+	const fromWorktree = (prompt: string, top: Record<string, unknown>) =>
 		runCore(
 			"guard-blind-dispatch",
 			{

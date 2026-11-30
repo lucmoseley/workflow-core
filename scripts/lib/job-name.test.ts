@@ -43,9 +43,18 @@ it("names a job with no record as unwritten, creating none", () => {
 	expect(fs.existsSync(jobDirPath(seat, "c0de7a11"))).toBe(false);
 });
 
+it("names a record that holds no object as unwritten, leaving it", () => {
+	fs.mkdirSync(jobDirPath(seat, "c0de7a11"), { recursive: true });
+	fs.writeFileSync(jobStatePath(seat, "c0de7a11"), "null");
+	expect(writeJobName(seat, "c0de7a11", "n")).toMatch(/holds no job record/);
+	expect(fs.readFileSync(jobStatePath(seat, "c0de7a11"), "utf8")).toBe("null");
+});
+
 it("loses the name to a harness write that read the record before it, a harness limit (#5609)", () => {
 	seedAutoNamedRecord();
 	const staleRead = readJobRecord(seat, "c0de7a11");
+	if (typeof staleRead !== "object" || staleRead === null)
+		throw new Error("no record");
 	expect(writeJobName(seat, "c0de7a11", "Implement 7: a title")).toBeNull();
 	expect(readJobRecord(seat, "c0de7a11")).toMatchObject({
 		name: "Implement 7: a title",

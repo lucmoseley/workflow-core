@@ -12,6 +12,7 @@ const {
 } = require("./registrations.js");
 const { CONFIG_PATH } = require("./workflow-core-config.js");
 const { caught } = require("./caught.js");
+const { asObject } = require("./json-shape.js");
 const {
 	commitPathsArgs,
 	parseCommand,
@@ -76,7 +77,7 @@ const WHY =
 /**
  * @param {string} command
  * @param {RegistryContext} ctx
- * @returns {import("./guard-entry.js").Decision}
+ * @returns {import("./guard-entry.js").Decision | null}
  */
 function decide(command, ctx) {
 	const parsed = parseCommand(command);
@@ -634,6 +635,15 @@ function readStatusRowsAt(willBody, root, log) {
  */
 
 /**
+ * @param {unknown} value
+ * @returns {value is import("./registrations.js").Row}
+ */
+function isRegistryRow(value) {
+	const row = asObject(value);
+	return typeof row?.id === "string" && typeof row.event === "string";
+}
+
+/**
  * @param {(rel: string) => string | null | undefined} willBody
  * @param {string} dir
  * @param {(what: string) => void} log
@@ -652,7 +662,9 @@ function readHost(willBody, dir, log) {
 			return null;
 		}
 		try {
-			files.push(JSON.parse(body || "{}"));
+			const parsed = asObject(JSON.parse(body || "{}"));
+			if (!parsed) throw new Error("not a JSON object");
+			files.push(parsed);
 		} catch {
 			log(unparsed);
 			return null;
@@ -662,12 +674,7 @@ function readHost(willBody, dir, log) {
 	/** @param {unknown} o */
 	const keys = (o) =>
 		o && typeof o === "object" && !Array.isArray(o) ? Object.keys(o) : [];
-	const rows = /** @type {import("./registrations.js").Row[]} */ (
-		(Array.isArray(j.hooks) ? j.hooks : []).filter(
-			(/** @type {unknown} */ r) =>
-				typeof (/** @type {{ id?: unknown }} */ (r)?.id) === "string",
-		)
-	);
+	const rows = Array.isArray(j.hooks) ? j.hooks.filter(isRegistryRow) : [];
 	/** @type {Map<string, boolean>} */
 	const pins = new Map();
 	try {
@@ -882,7 +889,7 @@ Drop that entry in the SAME commit as the deletion.
  */
 function registrationsIn(text) {
 	try {
-		return registeredGuards(JSON.parse(text)).map((r) => ({
+		return registeredGuards(asObject(JSON.parse(text)) ?? {}).map((r) => ({
 			event: r.event,
 			matcher: r.matcher ?? "",
 			key: r.key,

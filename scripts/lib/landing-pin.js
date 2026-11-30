@@ -3,6 +3,7 @@ const { caught } = require("./caught.js");
 const { compareVersions, parseTag } = require("./compare-versions.js");
 const { readText } = require("./file-read.js");
 const { readPin } = require("./plugin-state.js");
+const { asObject } = require("./json-shape.js");
 
 const ALWAYS_ON = "v3.0.0";
 
@@ -23,8 +24,8 @@ function declaresLanding(root) {
 	if (read.state === "unreadable")
 		return { unread: `${file} would not read (${read.message})` };
 	try {
-		const raw = JSON.parse(read.data);
-		return Array.isArray(raw?.modules) && raw.modules.includes("landing");
+		const modules = asObject(JSON.parse(read.data))?.modules;
+		return Array.isArray(modules) && modules.includes("landing");
 	} catch (err) {
 		return { unread: `${file} would not parse (${caught(err).message})` };
 	}

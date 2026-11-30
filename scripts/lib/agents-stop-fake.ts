@@ -73,7 +73,6 @@ export const buildPermissionRow = (id: string): Row =>
 
 export type AgentsAnswer =
 	| Row[]
-	| null
 	| { exit: number; rows?: Row[] }
 	| { malformed: string }
 	| "hang"
@@ -84,7 +83,7 @@ const HANG_S = 30;
 const printRows = (rows: Row[]) =>
 	`printf '%s' ${shellQuote(JSON.stringify(rows))}`;
 
-const buildListingAnswer = (answer: AgentsAnswer): string => {
+const buildListingAnswer = (answer: AgentsAnswer | null): string => {
 	if (answer === null) return "exit 1";
 	if (answer === "hang") return `exec sleep ${HANG_S}`;
 	if (Array.isArray(answer)) return `${printRows(answer)}; exit 0`;
@@ -100,8 +99,8 @@ const buildListingAnswer = (answer: AgentsAnswer): string => {
 };
 
 export function buildAgentsBranch(
-	answer: AgentsAnswer,
-	bySeat: Record<string, AgentsAnswer> = {},
+	answer: AgentsAnswer | null,
+	bySeat: Record<string, AgentsAnswer | null> = {},
 	callLog?: string,
 ) {
 	const seatCases = Object.entries(bySeat).map(

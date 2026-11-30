@@ -939,9 +939,9 @@ function noteMemoryFigure(st, s, mb) {
 	st.memoryMb = mb;
 }
 
-/** @param {St} st @param {Command} cmd @returns {Verdict | undefined} */
+/** @param {St} st @param {Command} cmd @returns {Verdict | null | undefined} */
 function judge(st, cmd) {
-	/** @type {Verdict | undefined} */
+	/** @type {Verdict | null | undefined} */
 	let verdict;
 	for (const run of cmd.runs()) {
 		verdict = judgeRun(st, cmd, run);
@@ -954,7 +954,7 @@ function judge(st, cmd) {
  * @param {St} st
  * @param {Command} cmd
  * @param {import("./shell-words.js").Unwrapped} run
- * @returns {Verdict | undefined}
+ * @returns {Verdict | null | undefined}
  */
 function judgeRun(st, cmd, { words, scriptWords }) {
 	if (words.length === 0) return;
@@ -990,7 +990,7 @@ function fullLimb(st) {
 	return false;
 }
 
-/** @param {St} st @param {boolean} whole @returns {Verdict} */
+/** @param {St} st @param {boolean} whole @returns {Verdict | null} */
 function injectionOf(st, whole) {
 	if (!(st.ruleSubject || whole) && !st.memoryKind) return null;
 	const limb = fullLimb(st);
@@ -1016,14 +1016,14 @@ function injectionOf(st, whole) {
 /**
  * @param {string} command
  * @param {Ctx} ctx
- * @returns {Verdict}
+ * @returns {Verdict | null}
  */
 function decide(command, ctx) {
 	const parsed = parseCommand(command);
 	const st = buildState(command, parsed, ctx);
 	prePass(st, parsed);
 	const whole = wholeSuiteLaunch(st, parsed);
-	/** @type {Verdict | undefined} */
+	/** @type {Verdict | null | undefined} */
 	let verdict;
 	walkCommands(
 		parsed,

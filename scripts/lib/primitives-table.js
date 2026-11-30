@@ -1,3 +1,4 @@
+const { asObject, objectsIn } = require("./json-shape.js");
 const { requiredGroup } = require("./regex-group.js");
 const { COLLECTED_TEST } = require("./test-kind.js");
 
@@ -246,19 +247,21 @@ async function sumBreaches(rows, countBreaches) {
  * @returns {Count}
  */
 function parseBreaches(stdout, status) {
-	/** @type {{ outcome?: unknown, findings?: unknown } | null} */
-	let envelope;
+	/** @type {unknown} */
+	let parsed;
 	try {
-		envelope = JSON.parse(stdout);
+		parsed = JSON.parse(stdout);
 	} catch {
 		return { unknown: `it printed no --json envelope (exit ${status})` };
 	}
+	const envelope = asObject(parsed);
 	if (envelope?.outcome === "BROKEN") return { unknown: "it answered BROKEN" };
 	if (!Array.isArray(envelope?.findings))
 		return { unknown: "its envelope carries no findings array" };
 	if (envelope.outcome === "SKIP") return { count: 0 };
 	return {
-		count: envelope.findings.filter((f) => f?.severity === "FAIL").length,
+		count: objectsIn(envelope.findings).filter((f) => f.severity === "FAIL")
+			.length,
 	};
 }
 

@@ -5,6 +5,7 @@ const nodePath = require("node:path");
 const { writeFileAtomic } = require("./atomic-write.js");
 const { requiredGroup } = require("./regex-group.js");
 const { caught, ignoreFailure } = require("./caught.js");
+const { asObject } = require("./json-shape.js");
 
 /**
  * @typedef {{issue: number, bodyHash: string, derivedAt: string,
@@ -65,6 +66,28 @@ function withSizeBandKey(e) {
 	return { ...rest, sizeBand: size ?? null };
 }
 
+/**
+ * @param {unknown} value
+ * @param {number} issue
+ * @returns {value is Entry & {size?: string|null}}
+ */
+function isEntry(value, issue) {
+	const e = asObject(value);
+	return (
+		e !== null &&
+		e.issue === issue &&
+		typeof e.bodyHash === "string" &&
+		e.bodyHash !== "" &&
+		isPathList(e.writeSet) &&
+		(e.trackedAtDerive === undefined || isPathList(e.trackedAtDerive)) &&
+		(e.provisional === undefined || typeof e.provisional === "boolean") &&
+		(e.predictedSize === undefined ||
+			e.predictedSize === null ||
+			(typeof e.predictedSize === "string" &&
+				PREDICTED_SIZES.includes(e.predictedSize)))
+	);
+}
+
 /** @param {string} root @param {number|string} n @returns {Entry|null} */
 function readEntry(root, n) {
 	let raw;
@@ -74,21 +97,9 @@ function readEntry(root, n) {
 		return null;
 	}
 	try {
+		/** @type {unknown} */
 		const e = JSON.parse(raw);
-		if (!e || e.issue !== Number(n)) return null;
-		if (typeof e.bodyHash !== "string" || !e.bodyHash) return null;
-		if (!isPathList(e.writeSet)) return null;
-		if (e.trackedAtDerive !== undefined && !isPathList(e.trackedAtDerive))
-			return null;
-		if (e.provisional !== undefined && typeof e.provisional !== "boolean")
-			return null;
-		if (
-			e.predictedSize !== undefined &&
-			e.predictedSize !== null &&
-			!PREDICTED_SIZES.includes(e.predictedSize)
-		)
-			return null;
-		return withSizeBandKey(e);
+		return isEntry(e, Number(n)) ? withSizeBandKey(e) : null;
 	} catch {
 		return null;
 	}

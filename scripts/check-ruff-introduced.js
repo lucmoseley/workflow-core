@@ -8,12 +8,26 @@ const {
 	readStagedDiff,
 } = require("./lib/staged");
 const { caught } = require("./lib/caught.js");
+const { asObject } = require("./lib/json-shape.js");
 const { scriptPath } = require("./lib/script-path.js");
 
 /** @typedef {import("./lib/check").Ctx} Ctx */
 /** @typedef {{ code: string | null, message: string, location?: { row: number, column: number } }} Diagnostic */
 
 const codeOf = (/** @type {Diagnostic} */ d) => d.code ?? "syntax";
+
+/**
+ * @param {unknown} v
+ * @returns {v is Diagnostic}
+ */
+function isDiagnostic(v) {
+	const d = asObject(v);
+	if (d === null || typeof d.message !== "string") return false;
+	if (d.code !== null && typeof d.code !== "string") return false;
+	if (d.location === undefined || d.location === null) return true;
+	const at = asObject(d.location);
+	return typeof at?.row === "number" && typeof at.column === "number";
+}
 
 /**
  * @param {Diagnostic[]} ds
@@ -82,11 +96,16 @@ runCheck({
 			if (r.error) ctx.broken(`cannot run ${RUFF}: ${r.error.message}`);
 			if (r.status !== 0)
 				ctx.broken(`${RUFF} exited ${r.status} on ${name}: ${r.stderr}`);
+			/** @type {unknown} */
+			let diagnostics;
 			try {
-				return JSON.parse(r.stdout);
+				diagnostics = JSON.parse(r.stdout);
 			} catch (e) {
 				ctx.broken(`${RUFF} printed no JSON for ${name}: ${caught(e).message}`);
 			}
+			if (!Array.isArray(diagnostics) || !diagnostics.every(isDiagnostic))
+				ctx.broken(`${RUFF} printed no diagnostic list for ${name}`);
+			return diagnostics;
 		};
 
 		const sources = readRenameSources(ctx);

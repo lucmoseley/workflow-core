@@ -186,6 +186,7 @@ function readJudge(body, { boundMs, env = process.env, judge = launchJudge }) {
 		return {
 			why: `the judge exited ${r.status}${r.stderr.trim() ? `: ${lastLine(r.stderr)}` : ""}`,
 		};
+	/** @type {unknown} */
 	let row;
 	try {
 		row = JSON.parse(r.stdout);
@@ -248,7 +249,7 @@ const isUnwarranted = (b, own) =>
 /**
  * @param {string} body
  * @param {Reading} reading
- * @param {number} [own]
+ * @param {number | undefined} own
  * @returns {{faults: ModelFault[], dropped: number, waits: JudgedWait[],
  *   bases: JudgedBasis[]}}
  */
@@ -336,7 +337,7 @@ function judgedFaultsAdded(patterns, model, write) {
  */
 function judgedBasisFaults(
 	body,
-	{ own, before, boundMs = JUDGE_BOUND_MS, env, patterns: given, judge } = {},
+	{ own, before, boundMs = JUDGE_BOUND_MS, env, patterns: given, judge },
 ) {
 	const text = String(body || "");
 	const write = { body: text, before };

@@ -11,7 +11,7 @@ const QUEUE_EXIT_LOG = ".suite-queue-exits.jsonl";
 const QUEUE_EXIT_RETAIN_MS = 30 * DAY_MS;
 
 /**
- * @param {string} [root]
+ * @param {string} root
  * @returns {string|null}
  */
 function queueExitLogPath(root) {

@@ -3,6 +3,7 @@ const { createRequire } = require("node:module");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { caught } = require("./caught.js");
+const { asObject } = require("./json-shape.js");
 const { parseErrorFirstLine } = require("./first-line.js");
 const { readFdAll } = require("./read-fd.js");
 const { writeFd } = require("./write-fd.js");
@@ -51,11 +52,12 @@ const TSX_PLUGINS = [...TS_PLUGINS, "jsx"];
  * @returns {Promise<object>}
  */
 async function loadStrykerConfig(file) {
+	/** @type {unknown} */
 	let base;
 	try {
-		base = file.endsWith(".json")
-			? JSON.parse(fs.readFileSync(file, "utf8"))
-			: (await import(pathToFileURL(path.resolve(file)).href)).default;
+		if (file.endsWith(".json"))
+			base = JSON.parse(fs.readFileSync(file, "utf8"));
+		else base = (await import(pathToFileURL(path.resolve(file)).href)).default;
 	} catch (e) {
 		throw new Error(`${HOST_CONFIG_FAULT} ${file}: ${caught(e).message}`, {
 			cause: e,
@@ -165,17 +167,57 @@ async function readComments({ root, strykerConfig, entries }) {
 	return out;
 }
 
+/** @param {unknown} value @returns {value is ParseEntry["pieces"][number]} */
+function isParsePiece(value) {
+	const piece = asObject(value);
+	return (
+		typeof piece?.code === "string" &&
+		(piece.kind === "js" || piece.kind === "ts" || piece.kind === "tsx")
+	);
+}
+
+/** @param {unknown} value @returns {value is ParseEntry} */
+function isParseEntry(value) {
+	const entry = asObject(value);
+	return (
+		typeof entry?.id === "string" &&
+		typeof entry.filename === "string" &&
+		Array.isArray(entry.pieces) &&
+		entry.pieces.every(isParsePiece)
+	);
+}
+
+/**
+ * @param {unknown} value
+ * @returns {value is {root: string, strykerConfig: string|null, entries: ParseEntry[]}}
+ */
+function isParseRequest(value) {
+	const request = asObject(value);
+	return (
+		typeof request?.root === "string" &&
+		(request.strykerConfig === null ||
+			typeof request.strykerConfig === "string") &&
+		Array.isArray(request.entries) &&
+		request.entries.every(isParseEntry)
+	);
+}
+
 /** @param {object} result */
 function answerAndExit(result) {
 	writeFd(RESULT_FD, JSON.stringify(result));
 	process.exit();
 }
 
-if (require.main === module)
-	readComments(JSON.parse(readFdAll(0).toString("utf8"))).then(
+if (require.main === module) {
+	/** @type {unknown} */
+	const request = JSON.parse(readFdAll(0).toString("utf8"));
+	if (!isParseRequest(request))
+		throw new Error("stryker-comments.js: stdin holds no parse request");
+	readComments(request).then(
 		(files) => answerAndExit({ files }),
 		(e) => answerAndExit({ error: parseErrorFirstLine(e) }),
 	);
+}
 
 // Node finds a CommonJS module's named exports for an ESM import only in a literal `module.exports` object: https://nodejs.org/api/esm.html#commonjs-namespaces
 module.exports = { HOST_CONFIG_FAULT, RESULT_FD, loadStrykerConfig };

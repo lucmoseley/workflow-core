@@ -12,7 +12,7 @@ function isMemoryRead(words) {
 /**
  * @param {string} command
  * @param {import("./shell-parse.js").WalkPorts} ports
- * @returns {import("./guard-entry.js").Decision}
+ * @returns {import("./guard-entry.js").Decision | null}
  */
 function decide(command, ports) {
 	let reads = false;

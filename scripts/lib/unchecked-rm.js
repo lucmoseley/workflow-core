@@ -27,7 +27,7 @@ const DECLARATION = /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/s;
 /**
  * @param {string} command
  * @param {RmContext} ctx
- * @returns {import("./guard-entry.js").Decision}
+ * @returns {import("./guard-entry.js").Decision | null}
  */
 function decide(command, ctx) {
 	const subject = trimEndRun(command, "\n");

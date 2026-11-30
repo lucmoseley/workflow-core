@@ -61,8 +61,8 @@
  * @typedef {{unreadable: true, reason: "refused"|"unparseable", file: string}} UnreadableRecord
  * @typedef {(LockRecord & {unreadable?: false})|UnreadableRecord} ReadLock
  * @typedef {{sha: string, at: string|null, gone: boolean}} PinnedVersion
- * @typedef {{lock: LockRecord, versions: PinnedVersion[], unreadable?: false}|UnreadableRecord|null} ClaimVersions
- * @typedef {{versions: PinnedVersion[], unreadable?: false}|UnreadableRecord|null} ObservedVersions
+ * @typedef {{lock: LockRecord, versions: PinnedVersion[], unreadable?: false}|UnreadableRecord} ClaimVersions
+ * @typedef {{versions: PinnedVersion[], unreadable?: false}|UnreadableRecord} ObservedVersions
  */
 
 /** @typedef {() => {ids?: Set<string>|null, terminal?: Set<string>|null, why?: string|null}} LivenessOracle */

@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { requiredGroup } = require("./regex-group.js");
+const { asObject } = require("./json-shape.js");
 const { runVerify } = require("./verify-run.js");
 const { CONFIG_PATH, MIGRATIONS_DIR } = require("./workflow-core-config.js");
 const { bringCoreFiles, readIfPresent } = require("./core-owned-files.js");
@@ -31,7 +32,9 @@ function semverCompare(a, b) {
 function readJson(root, rel, fallback = {}) {
 	const at = path.join(root, rel);
 	try {
-		return { path: at, json: JSON.parse(fs.readFileSync(at, "utf8")) };
+		const json = asObject(JSON.parse(fs.readFileSync(at, "utf8")));
+		if (!json) throw new Error("not a JSON object");
+		return { path: at, json };
 	} catch (err) {
 		if (caught(err).code === "ENOENT") return { path: at, json: fallback };
 		throw new Error(`${at} does not parse: ${caught(err).message}`, {
@@ -231,15 +234,19 @@ function upgrade({
  */
 function readPluginManifest(pluginRoot) {
 	try {
-		return {
-			plugin: JSON.parse(
+		const manifest = asObject(
+			JSON.parse(
 				fs.readFileSync(
 					path.join(pluginRoot, ".claude-plugin/plugin.json"),
 					"utf8",
 				),
 			),
-			failure: null,
-		};
+		);
+		const name = manifest?.name;
+		const version = manifest?.version;
+		if (typeof name !== "string" || typeof version !== "string")
+			throw new Error("it names no plugin name and version");
+		return { plugin: { name, version }, failure: null };
 	} catch (err) {
 		return {
 			plugin: null,

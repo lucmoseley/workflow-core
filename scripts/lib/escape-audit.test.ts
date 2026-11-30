@@ -348,6 +348,17 @@ describe("the stores", () => {
 		expect(audit.readItems(dir)).toBeNull();
 	});
 
+	it("throws on an index of the wrong shape, as on one that will not parse", () => {
+		audit.writeItems(dir, []);
+		for (const e of fs.readdirSync(dir, {
+			recursive: true,
+			withFileTypes: true,
+		}))
+			if (e.isFile())
+				fs.writeFileSync(path.join(e.parentPath, e.name), '{"items":7}');
+		expect(() => audit.readItems(dir)).toThrow("is not an escape-audit index");
+	});
+
 	it("keeps the last verdict per key and skips a torn line", () => {
 		audit.appendVerdict(dir, { key: "k", at: IN_660, outcome: "outage" });
 		audit.appendVerdict(dir, { key: "k", at: IN_660, outcome: "bears" });

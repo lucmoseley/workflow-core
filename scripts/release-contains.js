@@ -48,6 +48,7 @@ function readLivePin(repo) {
 	} catch (e) {
 		return { why: `GitHub did not serve its settings: ${parseErrLine(e)}` };
 	}
+	/** @type {unknown} */
 	let settings;
 	try {
 		settings = JSON.parse(raw);

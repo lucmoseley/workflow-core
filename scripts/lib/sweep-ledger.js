@@ -3,6 +3,7 @@
  */
 
 const { gh } = require("./gh.js");
+const { objectsIn } = require("./json-shape.js");
 
 const SWEEP_WORKFLOW = "scheduled-checks.yml";
 
@@ -109,6 +110,7 @@ const slotRunTitle = (at) => `sweep slot ${slotKey(at)}`;
  * @returns {LedgerRun[]}
  */
 function readLedgerRuns(timeout) {
+	/** @type {unknown} */
 	const rows = JSON.parse(
 		gh(
 			[
@@ -128,7 +130,11 @@ function readLedgerRuns(timeout) {
 	);
 	if (!Array.isArray(rows))
 		throw new Error("gh run list answered with no list");
-	return rows;
+	return objectsIn(rows).map(({ createdAt, event, displayTitle }) => ({
+		...(typeof createdAt === "string" ? { createdAt } : {}),
+		...(typeof event === "string" ? { event } : {}),
+		...(typeof displayTitle === "string" ? { displayTitle } : {}),
+	}));
 }
 
 module.exports = {

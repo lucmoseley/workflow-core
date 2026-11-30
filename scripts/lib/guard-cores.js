@@ -1,5 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
+const { asObject } = require("./json-shape.js");
 
 const DISPATCH_ENTRY = "scripts/guard-dispatch.js";
 
@@ -10,18 +11,71 @@ const MANIFEST = path.join(__dirname, "guard-cores.json");
 /**
  * @typedef {import("./workflow-core-config.js").Module} Module
  * @typedef {{ name: string, core: string, tools: string,
- *   failure: "open" | "closed", tree: "session" | "host" | "both",
+ *   failure: "open" | "closed", tree?: "session" | "host" | "both",
  *   module?: Module, host?: string,
  *   if?: string[], denyTiming?: "delayed" }} CoreRow
  * @typedef {Record<string, CoreRow[]>} Manifest
  */
 
 /**
+ * @param {unknown} v
+ * @returns {v is string | undefined}
+ */
+const isOptionalString = (v) => v === undefined || typeof v === "string";
+
+/**
+ * @param {unknown} v
+ * @returns {v is CoreRow}
+ */
+function isCoreRow(v) {
+	const o = asObject(v);
+	return (
+		o !== null &&
+		typeof o.name === "string" &&
+		typeof o.core === "string" &&
+		typeof o.tools === "string" &&
+		(o.failure === "open" || o.failure === "closed") &&
+		(o.tree === undefined ||
+			o.tree === "session" ||
+			o.tree === "host" ||
+			o.tree === "both") &&
+		(o.module === undefined ||
+			require("./workflow-core-config.js").MODULES.some(
+				(/** @type {string} */ m) => m === o.module,
+			)) &&
+		isOptionalString(o.host) &&
+		(o.if === undefined ||
+			(Array.isArray(o.if) && o.if.every((c) => typeof c === "string"))) &&
+		(o.denyTiming === undefined || o.denyTiming === "delayed")
+	);
+}
+
+/**
+ * @param {unknown} raw
+ * @returns {Manifest}
+ */
+function parseManifest(raw) {
+	const groups = asObject(raw);
+	if (groups === null)
+		throw new Error("the guard-core manifest is not an object");
+	/** @type {Manifest} */
+	const manifest = {};
+	for (const [group, rows] of Object.entries(groups)) {
+		if (!Array.isArray(rows) || !rows.every(isCoreRow))
+			throw new Error(
+				`the guard-core manifest's ${group} is not a list of core rows`,
+			);
+		manifest[group] = rows;
+	}
+	return manifest;
+}
+
+/**
  * @param {string} [file]
  * @returns {Manifest}
  */
 function readManifest(file = MANIFEST) {
-	return JSON.parse(fs.readFileSync(file, "utf8"));
+	return parseManifest(JSON.parse(fs.readFileSync(file, "utf8")));
 }
 
 /**
@@ -192,6 +246,7 @@ module.exports = {
 	manifestAt,
 	readManifestRows,
 	modulePath,
+	parseManifest,
 	readDispatchRows,
 	readManifest,
 	toolOf,

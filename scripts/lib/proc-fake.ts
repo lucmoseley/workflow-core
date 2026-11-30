@@ -151,7 +151,7 @@ export function makeProcRoot(uptime = UPTIME) {
 
 	function proc(
 		pid: number,
-		{ argv = "bash", ageS = 3600, stat, ...fields }: ProcSpec = {},
+		{ argv = "bash", ageS = 3600, stat, ...fields }: ProcSpec,
 	) {
 		const dir = path.join(root, String(pid));
 		fs.mkdirSync(dir, { recursive: true });

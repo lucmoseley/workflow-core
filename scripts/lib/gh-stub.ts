@@ -86,26 +86,27 @@ const casePattern = (key: string) => key.split("*").map(shellQuote).join("*");
 const LINK_LIST_ROUTE =
 	/^repos\/([^/*]+\/[^/*]+)\/issues\/(\d+)(?:\/(dependencies\/blocked_by|sub_issues))?$/;
 
-type LinkNode = {
+interface LinkNode {
 	state?: string;
 	body?: string;
 	blockedBy?: unknown[];
 	subIssues?: unknown[];
-} | null;
+}
 
-type HeldNode = LinkNode | undefined;
-
-function issueNode(node: HeldNode, a: RouteAnswer): HeldNode {
+function issueNode(
+	node: LinkNode | null | undefined,
+	a: RouteAnswer,
+): LinkNode | null | undefined {
 	if ("status" in a || node === null) return node;
 	const { state, body } = a.value as { state?: string; body?: string };
 	return { ...node, state, body };
 }
 
 function linkListNode(
-	node: HeldNode,
+	node: LinkNode | null | undefined,
 	a: RouteAnswer,
 	field: "blockedBy" | "subIssues",
-): HeldNode {
+): LinkNode | null | undefined {
 	if ("status" in a) return a.status === 0 ? node : null;
 	if (node === null) return null;
 	const rows = (a.value as Parameters<typeof buildBlockerRow>[0][][])
@@ -115,7 +116,7 @@ function linkListNode(
 }
 
 function buildLinkNodes(routes: Record<string, RouteAnswer>) {
-	const nodes: Record<string, HeldNode> = {};
+	const nodes: Record<string, LinkNode | null | undefined> = {};
 	for (const [key, a] of Object.entries(routes)) {
 		const m = key.match(LINK_LIST_ROUTE);
 		if (!m) continue;

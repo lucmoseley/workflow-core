@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
+const { asObject } = require("./json-shape.js");
 const { pythonBin } = require("./python-bin.js");
 const { requiredGroup } = require("./regex-group.js");
 const { PYTEST_DEFAULT_FILES } = require("./test-kind.js");
@@ -83,16 +84,18 @@ const PYPROJECT_OPTIONS = [
  * @returns {Record<string, string[]>}
  */
 function readPyprojectOptions(file, execFn) {
-	const table = JSON.parse(
-		String(
-			execFn(pythonBin(), ["-I", "-c", PYPROJECT_OPTIONS, file], {
-				encoding: "utf8",
-				stdio: ["ignore", "pipe", "pipe"],
-			}),
+	const table = asObject(
+		JSON.parse(
+			String(
+				execFn(pythonBin(), ["-I", "-c", PYPROJECT_OPTIONS, file], {
+					encoding: "utf8",
+					stdio: ["ignore", "pipe", "pipe"],
+				}),
+			),
 		),
 	);
 	return Object.fromEntries(
-		Object.entries(table).map(([k, v]) => [
+		Object.entries(table ?? {}).map(([k, v]) => [
 			k,
 			Array.isArray(v) ? v.map(String) : String(v).split(/\s+/).filter(Boolean),
 		]),

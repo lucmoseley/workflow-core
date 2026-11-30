@@ -1,5 +1,6 @@
 const fs = require("node:fs");
 const { caught } = require("./caught.js");
+const { asObject } = require("./json-shape.js");
 const { writeFd } = require("./write-fd.js");
 
 /**
@@ -8,8 +9,8 @@ const { writeFd } = require("./write-fd.js");
  */
 const readEnvelope = (file) => {
 	const raw = fs.readFileSync(file, "utf8");
-	const parsed = JSON.parse(raw);
-	if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+	const parsed = asObject(JSON.parse(raw));
+	if (parsed === null)
 		throw new Error(`${file} is not a --json envelope object`);
 	return parsed;
 };

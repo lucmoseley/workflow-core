@@ -15,7 +15,12 @@ const { localDate } = require("./local-date.js");
 const review = require("./morning-review.js");
 const carry = require("./review-carry.js");
 const { readAbsence, discoverRepos, homeDir } = require("./refill-repos.js");
-const { labelAge } = require("./label-age.js");
+const { labelAge, parseTimelineEvents } = require("./label-age.js");
+const {
+	numberedObjectsIn,
+	objectsIn,
+	stringOrEmpty,
+} = require("./json-shape.js");
 const { PARKED_LABEL } = require("./parked.js");
 const { readSnapshot, whyNotLaunched } = require("./pick-next-snapshot.js");
 const { readFiringAlarms } = require("./queue-alarms.js");
@@ -160,14 +165,14 @@ function readDecisions(root, repo, since) {
 }
 
 /**
- * @param {import("./delegated-decision.js").Neighbour} after
+ * @param {import("./delegated-decision.js").Neighbour | null} after
  * @param {string} since
  */
 const isBefore = (after, since) =>
 	after?.at != null && Date.parse(after.at) < Date.parse(since);
 
 /**
- * @param {import("./delegated-decision.js").Neighbour} neighbour
+ * @param {import("./delegated-decision.js").Neighbour | null} neighbour
  * @param {string} edge
  */
 const buildNeighbourText = (neighbour, edge) => {
@@ -183,6 +188,32 @@ const buildZeroedText = (zeroed) =>
 				`between ${buildNeighbourText(before, "the ledger's start")} and ${buildNeighbourText(after, "its end")}`,
 		)
 		.join("; ")}`;
+
+/**
+ * @param {unknown} rows
+ * @returns {import("./morning-review.js").ClosedIssue[]}
+ */
+const parseClosedIssues = (rows) =>
+	numberedObjectsIn(rows).map(({ number, title, url, closedAt, comments }) => ({
+		number,
+		title: stringOrEmpty(title),
+		url: stringOrEmpty(url),
+		closedAt: stringOrEmpty(closedAt),
+		comments: objectsIn(comments).map((c) => ({
+			body: String(c.body ?? ""),
+		})),
+	}));
+
+/**
+ * @param {unknown} rows
+ * @returns {{number: number, title: string, createdAt: string}[]}
+ */
+const parseOpenIssues = (rows) =>
+	numberedObjectsIn(rows).map(({ number, title, createdAt }) => ({
+		number,
+		title: stringOrEmpty(title),
+		createdAt: stringOrEmpty(createdAt),
+	}));
 
 /**
  * @param {Ctx} ctx
@@ -204,7 +235,7 @@ function readCloses(ctx, repo, since) {
 		]),
 	);
 	return read.ok
-		? { closed: read.out, unread: [] }
+		? { closed: parseClosedIssues(read.out), unread: [] }
 		: { closed: null, unread: [{ repo, why: `closes: ${read.error}` }] };
 }
 
@@ -432,8 +463,8 @@ function readHoldTracker(root) {
  */
 function readStalls(ctx, repo) {
 	try {
-		const read = ctx.gh
-			.ghIssueListAll("stall tickets", [
+		const read = numberedObjectsIn(
+			ctx.gh.ghIssueListAll("stall tickets", [
 				"--repo",
 				repo,
 				"--state",
@@ -442,8 +473,10 @@ function readStalls(ctx, repo) {
 				`in:title "${STALL_TITLE}"`,
 				"--json",
 				"number,title",
-			])
-			.filter((/** @type {{title: string}} */ i) => i.title === STALL_TITLE);
+			]),
+		).flatMap(({ number, title }) =>
+			title === STALL_TITLE ? [{ number, title }] : [],
+		);
 		return { read, unread: [] };
 	} catch (e) {
 		return {
@@ -555,7 +588,7 @@ function readStaleRun() {
 
 /**
  * @param {Started} started
- * @returns {Promise<import("./morning-review.js").WslCurrencyReading>}
+ * @returns {Promise<import("./morning-review.js").WslCurrencyReading | null>}
  */
 async function readWslCurrency(started) {
 	const read = judgeEnvelope(WSL_CURRENCY_SCRIPT, await started.settle());
@@ -627,16 +660,18 @@ function readParked(ctx, repo) {
 function readOpenLabelled(ctx, repo, label) {
 	try {
 		return {
-			open: ctx.gh.ghIssueListAll(`${label} issues`, [
-				"--repo",
-				repo,
-				"--state",
-				"open",
-				"--label",
-				label,
-				"--json",
-				"number,title,createdAt",
-			]),
+			open: parseOpenIssues(
+				ctx.gh.ghIssueListAll(`${label} issues`, [
+					"--repo",
+					repo,
+					"--state",
+					"open",
+					"--label",
+					label,
+					"--json",
+					"number,title,createdAt",
+				]),
+			),
 		};
 	} catch (e) {
 		return {
@@ -672,7 +707,9 @@ function readTimelineAge(ctx, repo, number, label) {
 	try {
 		timeline = {
 			ok: true,
-			events: ctx.gh.ghApiSlurp([`repos/${repo}/issues/${number}/timeline`]),
+			events: parseTimelineEvents(
+				ctx.gh.ghApiSlurp([`repos/${repo}/issues/${number}/timeline`]),
+			),
 		};
 	} catch (e) {
 		timeline = { ok: false, error: parseErrLine(e) };

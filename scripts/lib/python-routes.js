@@ -128,10 +128,10 @@ function orderDrift(local, declared) {
 
 /**
  * @param {string} text
- * @param {Record<string, PythonKind> | undefined} declared
+ * @param {Record<string, PythonKind>} declared
  * @returns {{ rows: number, drift: Drift[] }}
  */
-function pythonRouteDrift(text, declared = {}) {
+function pythonRouteDrift(text, declared) {
 	const { rows, unread } = parseRouteRows(text);
 	/** @type {Map<string, RouteRow>} */
 	const local = new Map();

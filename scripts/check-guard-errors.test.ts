@@ -351,7 +351,7 @@ describe("--notify — errors sharing one timestamp", () => {
 });
 
 describe("rotation — bounding a log nothing else trims (mantahostels#181)", () => {
-	const runCapped = (cap: number, args: string[] = []) =>
+	const runCapped = (cap: number, args: string[]) =>
 		run(args, { WFC_ROTATE_AT: String(cap) });
 
 	function fillPast(cap: number, when: Date, what = "jq not found") {

@@ -1078,7 +1078,7 @@ describe("queue-run.js", () => {
 				runS: 95,
 				peakTreeMb,
 			}));
-			const laddered = (f: ReturnType<typeof fixture>, extra: object = {}) => {
+			const laddered = (f: ReturnType<typeof fixture>, extra: object) => {
 				const caps: unknown[] = [];
 				const g = gateOptions(f, {
 					gate: undefined,

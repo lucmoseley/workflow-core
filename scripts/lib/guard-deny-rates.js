@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 
 const { cutAt } = require("./cut-at.js");
+const { asObject } = require("./json-shape.js");
 
 const AS_OF = "5 Sep 2026";
 
@@ -135,7 +136,40 @@ function forGuard(guard) {
  */
 function readRateTable() {
 	const file = process.env.WFC_DENY_RATES;
-	return file ? JSON.parse(fs.readFileSync(file, "utf8")) : RATES;
+	return file
+		? parseRateTable(JSON.parse(fs.readFileSync(file, "utf8")), file)
+		: RATES;
+}
+
+/**
+ * @param {unknown} v
+ * @returns {v is Rate}
+ */
+function isRate(v) {
+	const o = asObject(v);
+	return (
+		o !== null &&
+		["denies", "population", "pct", "lowPct", "highPct"].every(
+			(k) => typeof o[k] === "number",
+		)
+	);
+}
+
+/**
+ * @param {unknown} raw
+ * @param {string} file
+ * @returns {Record<string, Rate>}
+ */
+function parseRateTable(raw, file) {
+	const table = asObject(raw);
+	if (table === null) throw new Error(`${file} is not a rate table object`);
+	/** @type {Record<string, Rate>} */
+	const rates = {};
+	for (const [guard, rate] of Object.entries(table)) {
+		if (!isRate(rate)) throw new Error(`${file} gives ${guard} no rate`);
+		rates[guard] = rate;
+	}
+	return rates;
 }
 
 /**

@@ -1,5 +1,10 @@
 #!/usr/bin/env node
 const fs = require("node:fs");
+const {
+	asObject,
+	numberedObjectsIn,
+	objectsIn,
+} = require("./lib/json-shape.js");
 const { scriptPath } = require("./lib/script-path.js");
 const path = require("node:path");
 const { ghApiSlurp, ghJson, parseErrLine } = require("./lib/gh");
@@ -124,17 +129,21 @@ const twinKey = (c) => `${c.authored} ${c.subject}`;
  * @returns {{ tickets: { number: number, state: string }[], unexpanded: Unexpanded[] }}
  */
 function readTickets(n, repositoryUrl) {
-	const kids = readSubIssues(n)
-		.flatMap((k) =>
-			k.title === buildArchiveContainerTitle(n) ? readSubIssues(k.number) : [k],
-		)
-		.filter((k) => !k.pull_request && k.repository_url === repositoryUrl);
+	const kids = numberedObjectsIn(
+		readSubIssues(n).flatMap((k) =>
+			k.title === buildArchiveContainerTitle(n) && typeof k.number === "number"
+				? readSubIssues(k.number)
+				: [k],
+		),
+	).filter((k) => !k.pull_request && k.repository_url === repositoryUrl);
 	return {
-		tickets: kids.map((k) => ({ number: k.number, state: k.state })),
+		tickets: kids.flatMap((k) =>
+			typeof k.state === "string" ? [{ number: k.number, state: k.state }] : [],
+		),
 		unexpanded: kids
 			.map((k) => ({
 				number: k.number,
-				title: k.title,
+				title: String(k.title ?? ""),
 				total: subIssueTotal(k),
 			}))
 			.filter((u) => u.total > 0),
@@ -149,10 +158,9 @@ function readCloses(tickets) {
 	return tickets
 		.filter((t) => t.state === "closed")
 		.map((t) => {
-			/** @type {string[]} */
-			const bodies = ghApiSlurp([
-				`repos/{owner}/{repo}/issues/${t.number}/comments`,
-			]).map((c) => c.body ?? "");
+			const bodies = objectsIn(
+				ghApiSlurp([`repos/{owner}/{repo}/issues/${t.number}/comments`]),
+			).map((c) => (typeof c.body === "string" ? c.body : ""));
 			const doors = bodies.filter((b) => DOOR_LINE.test(b));
 			const text =
 				doors.length > 0
@@ -308,20 +316,25 @@ const isUnreviewed = (c) => c.twin === null || c.twin.patchDiffers;
  * @returns {Set<string> | null}
  */
 function generatedOf(files) {
-	/** @type {Record<string, { class: string }>} */
 	let classes;
 	try {
-		classes = JSON.parse(
-			fs.readFileSync(
-				path.join(hostRoot(), "docs", "doc-map-classes.json"),
-				"utf8",
+		classes = asObject(
+			JSON.parse(
+				fs.readFileSync(
+					path.join(hostRoot(), "docs", "doc-map-classes.json"),
+					"utf8",
+				),
 			),
 		);
 	} catch {
 		return null;
 	}
+	if (classes === null) return null;
 	const matchers = Object.entries(classes)
-		.filter(([, e]) => GENERATED.has(e.class))
+		.filter(([, e]) => {
+			const cls = asObject(e)?.class;
+			return typeof cls === "string" && GENERATED.has(cls);
+		})
 		.map(([k]) => sectionAMatcher(k));
 	return new Set(files.filter((f) => matchers.some((m) => m(f))));
 }
@@ -536,6 +549,19 @@ function buildTextReport({
 	return `${lines.join("\n")}\n`;
 }
 
+/**
+ * @param {unknown} raw
+ * @returns {{ created_at: string, repository_url: string }}
+ */
+function parseSpec(raw) {
+	const spec = asObject(raw);
+	const createdAt = spec?.created_at;
+	const repositoryUrl = spec?.repository_url;
+	if (typeof createdAt !== "string" || typeof repositoryUrl !== "string")
+		throw new Error("GitHub's answer is not an issue");
+	return { created_at: createdAt, repository_url: repositoryUrl };
+}
+
 /** @param {string[]} argv */
 function main(argv) {
 	const args = readArgs(argv);
@@ -548,7 +574,7 @@ function main(argv) {
 	let unexpanded;
 	let closes;
 	try {
-		spec = ghJson(["api", `repos/{owner}/{repo}/issues/${n}`]);
+		spec = parseSpec(ghJson(["api", `repos/{owner}/{repo}/issues/${n}`]));
 		({ tickets, unexpanded } = readTickets(n, spec.repository_url));
 		closes = readCloses(tickets);
 	} catch (e) {

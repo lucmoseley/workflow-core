@@ -26,7 +26,7 @@ const CORE = table(
 	"| `scripts/**/*.py`, shebang or not | program, the `scripts/lib/` modules included (#1262) |",
 );
 
-const details = (text: string, declared?: Record<string, PythonKind>) =>
+const details = (text: string, declared: Record<string, PythonKind>) =>
 	pythonRouteDrift(text, declared).drift.map(
 		(d) => `${d.line} ${d.glob}: ${d.detail}`,
 	);

@@ -157,7 +157,7 @@ async function main() {
 }
 
 if (require.main === module)
-	main().catch((e) => {
+	main().catch((/** @type {unknown} */ e) => {
 		const { message } = caught(e);
 		writeFd(2, `${e instanceof Error && e.stack ? e.stack : message}\n`);
 		process.exit(1);

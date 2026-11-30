@@ -1,4 +1,5 @@
 import { JsonReporter } from "vitest/reporters";
+import { asObject, objectsIn } from "./lib/json-shape.js";
 
 export default class DurationJsonReporter extends JsonReporter {
 	private durations = new Map<string, number>();
@@ -15,10 +16,9 @@ export default class DurationJsonReporter extends JsonReporter {
 	}
 
 	override async writeReport(report: string) {
-		const parsed = JSON.parse(report) as {
-			testResults?: { name: string; duration?: number }[];
-		};
-		for (const r of parsed.testResults ?? []) {
+		const parsed: unknown = JSON.parse(report);
+		for (const r of objectsIn(asObject(parsed)?.testResults)) {
+			if (typeof r.name !== "string") continue;
 			const duration = this.durations.get(r.name);
 			if (duration !== undefined) r.duration = duration;
 		}

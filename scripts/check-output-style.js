@@ -13,6 +13,7 @@ const {
 	readPluginStyles,
 } = require("./lib/output-styles.js");
 const { caught } = require("./lib/caught.js");
+const { asObject } = require("./lib/json-shape.js");
 
 const SETTINGS = [".claude/settings.local.json", ".claude/settings.json"];
 
@@ -30,7 +31,7 @@ function readDeclaredStyle(ctx, file) {
 		throw err;
 	}
 	try {
-		return JSON.parse(text).outputStyle;
+		return asObject(JSON.parse(text))?.outputStyle;
 	} catch (err) {
 		ctx.broken(`${file} does not parse: ${caught(err).message}`);
 	}

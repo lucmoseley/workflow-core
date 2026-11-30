@@ -36,7 +36,7 @@ function claimTarget(target) {
 }
 
 /**
- * @param {string} [problem]
+ * @param {string} problem
  * @returns {never}
  */
 function usage(problem) {

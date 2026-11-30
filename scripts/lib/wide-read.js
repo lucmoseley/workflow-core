@@ -52,7 +52,7 @@ function thresholds(env) {
 /**
  * @param {string} subject
  * @param {WideReadContext} ctx
- * @returns {import("./guard-entry.js").Decision}
+ * @returns {import("./guard-entry.js").Decision | null}
  */
 function decide(subject, ctx) {
 	const t = thresholds(ctx.env);
@@ -245,7 +245,7 @@ function returnedBytes(file, ctx) {
  * @param {string} file
  * @param {WideReadContext} ctx
  * @param {Thresholds} t
- * @returns {import("./guard-entry.js").Decision}
+ * @returns {import("./guard-entry.js").Decision | null}
  */
 function judgeRead(file, ctx, t) {
 	if (fieldText(ctx.input.limit) !== "") return null;

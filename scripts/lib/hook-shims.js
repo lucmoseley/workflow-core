@@ -1,5 +1,6 @@
 const { toScriptsRel } = require("./core-hooks.js");
 const { trimEndRun } = require("./trim-run.js");
+const { asObject, objectsIn } = require("./json-shape.js");
 
 const MARK = "wfc hook shim (#2879)";
 const EXCLUDE_BEGIN = `# ${MARK}: managed by scripts/keep-hook-shims.js`;
@@ -27,16 +28,17 @@ function earliestStart(listed) {
  * @returns {string[]}
  */
 function scriptPaths(text) {
-	let hooks;
+	/** @type {unknown} */
+	let parsed;
 	try {
-		hooks = JSON.parse(text)?.hooks;
+		parsed = JSON.parse(text);
 	} catch {
 		return [];
 	}
-	const commands = Object.values(hooks ?? {})
-		.flatMap((groups) => (Array.isArray(groups) ? groups : []))
-		.flatMap((group) => group?.hooks ?? [])
-		.map((h) => h?.command)
+	const commands = Object.values(asObject(asObject(parsed)?.hooks) ?? {})
+		.flatMap(objectsIn)
+		.flatMap((group) => objectsIn(group.hooks))
+		.map((h) => h.command)
 		.filter((c) => typeof c === "string");
 	return commands.flatMap((c) =>
 		[...toScriptsRel(c).matchAll(SCRIPT_RE)].map((m) => m[0]),

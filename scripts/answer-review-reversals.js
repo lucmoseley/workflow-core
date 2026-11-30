@@ -6,6 +6,7 @@ const { scriptPath } = require("./lib/script-path.js");
 const path = require("node:path");
 const { parseOrExit } = require("./lib/cli-args.js");
 const { parseErrLine, gh, ghIssuesUpdatedSince } = require("./lib/gh.js");
+const { numberedObjectsIn } = require("./lib/json-shape.js");
 const { caught } = require("./lib/caught.js");
 const { fileThrough } = require("./lib/file-through.js");
 const { findFiledLine } = require("./lib/filed-line.js");
@@ -97,9 +98,9 @@ function buildTicket(root, reviewIssue, request, listed) {
  */
 function findLandedTicket(repo, reviewIssue, request) {
 	const clause = reversal.buildRequestClause(reviewIssue, request);
-	return ghIssuesUpdatedSince(repo, reviewIssue.createdAt).find(
-		(/** @type {{body?: string | null}} */ i) => i.body?.includes(clause),
-	);
+	return numberedObjectsIn(
+		ghIssuesUpdatedSince(repo, reviewIssue.createdAt),
+	).find((i) => typeof i.body === "string" && i.body.includes(clause));
 }
 
 /**

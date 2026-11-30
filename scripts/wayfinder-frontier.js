@@ -6,10 +6,16 @@ const { scriptPath } = require("./lib/script-path.js");
 const { flagValue, parseOrExit } = require("./lib/cli-args.js");
 const { parseIssueNumber } = require("./lib/issue-number.js");
 const { parseErrLine, ghGetRetrying } = require("./lib/gh");
+const {
+	numberedObjectsIn,
+	objectsIn,
+	stringMembers,
+} = require("./lib/json-shape.js");
 const { blockedByMany } = require("./lib/blocked-by-batch");
 const { resolveGate } = require("./lib/issue-gate");
 const store = require("./lib/arbiter-store");
-const { execGit } = require("./lib/git.js");
+const { gitCommonDir } = require("./lib/git.js");
+const { checkoutOfCommonDir } = require("./lib/main-checkout.js");
 const { isRouteStep } = require("./lib/decision-labels.js");
 
 /** @param {string} msg */
@@ -30,29 +36,28 @@ function readRealOrNull(dir) {
 }
 
 function storeElsewhere() {
-	let cwdRoot;
-	try {
-		cwdRoot = execGit(["rev-parse", "--show-toplevel"], {
-			encoding: "utf8",
-			stdio: ["ignore", "pipe", "ignore"],
-		}).trim();
-	} catch {
+	const common = gitCommonDir(process.cwd());
+	if (common === null)
 		return {
 			unknown:
-				"you are not in a git repository, so the claim store's tree cannot be compared with yours",
+				"you are not in a git repository, so the claim store's repository cannot be compared with yours",
 		};
-	}
+	const checkout = checkoutOfCommonDir(common);
+	if (checkout === null)
+		return {
+			unknown: `your repository's git directory (${common}) names no main checkout`,
+		};
 	const a = readRealOrNull(store.paths.repoRoot());
-	const b = readRealOrNull(cwdRoot);
+	const b = readRealOrNull(checkout);
 	if (!a)
 		return {
 			unknown: `the claim store's root (${store.paths.repoRoot()}) does not resolve`,
 		};
 	if (!b)
 		return {
-			unknown: `your own repository root (${cwdRoot}) does not resolve`,
+			unknown: `your repository's main checkout (${checkout}) does not resolve`,
 		};
-	return a === b ? null : { store: a, cwd: b };
+	return a === b ? null : { store: a, checkout: b };
 }
 
 const USAGE =
@@ -89,19 +94,13 @@ async function openChildren(map) {
 		return { error: `could not read the children of #${map} (${r.error})` };
 	return {
 		total: r.out.length,
-		children: r.out
-			.filter(
-				/** @param {{ state: string, pull_request?: unknown }} i */
-				(i) => i.state === "open" && !i.pull_request,
-			)
-			.map(
-				/** @param {{ number: number, body?: string | null, labels?: {name: string}[] }} i */
-				(i) => ({
-					number: i.number,
-					body: i.body ?? "",
-					labels: (i.labels ?? []).map((l) => l.name),
-				}),
-			),
+		children: numberedObjectsIn(r.out)
+			.filter((i) => i.state === "open" && !i.pull_request)
+			.map((i) => ({
+				number: i.number,
+				body: typeof i.body === "string" ? i.body : "",
+				labels: stringMembers(objectsIn(i.labels).map((l) => l.name)),
+			})),
 	};
 }
 
@@ -258,11 +257,11 @@ async function main(argv) {
 	const elsewhere = storeElsewhere();
 	if (elsewhere?.store)
 		say(
-			`the claim store belongs to ${elsewhere.store}, not the tree you are in (${elsewhere.cwd}), so an empty list here means the wrong store was read — not that nothing is claimed.`,
+			`the claim store belongs to ${elsewhere.store}, not your repository's main checkout (${elsewhere.checkout}), so an empty list here means the wrong store was read — not that nothing is claimed.`,
 		);
 	if (elsewhere && map !== null) {
 		say(
-			`${elsewhere.unknown ?? "the claim store belongs to another tree"}, so the claim filter cannot be vouched for and a frontier built on it could offer work another session is already doing. Refusing.`,
+			`${elsewhere.unknown ?? "the claim store belongs to another repository"}, so the claim filter cannot be vouched for and a frontier built on it could offer work another session is already doing. Refusing.`,
 		);
 		return 1;
 	}

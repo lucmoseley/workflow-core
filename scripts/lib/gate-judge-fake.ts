@@ -59,7 +59,7 @@ function planStdout(plan: JudgeFakePlan) {
 
 export function judgeServe(
 	plan: Exclude<JudgeFakePlan, { hang: true }>,
-	prompts: string[] = [],
+	prompts: string[],
 ) {
 	return (prompt: string) => {
 		prompts.push(prompt);

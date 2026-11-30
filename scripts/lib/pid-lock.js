@@ -9,6 +9,7 @@ const {
 } = require("./arbiter-proc.js");
 const { asidePath } = require("./atomic-write.js");
 const { caught } = require("./caught.js");
+const { asObject } = require("./json-shape.js");
 const { REAL_PROC } = require("./proc-root.js");
 const { sleepSync } = require("./sleep-sync.js");
 
@@ -57,14 +58,29 @@ const buildOwnRecord = () => JSON.stringify(readOwnIdentity(REAL_PROC));
  * @returns {HolderRecord|null}
  */
 function parseRecord(text) {
+	/** @type {unknown} */
 	let parsed;
 	try {
 		parsed = JSON.parse(String(text));
 	} catch {
 		return null;
 	}
-	const record = typeof parsed === "number" ? { pid: parsed } : parsed;
-	return Number.isInteger(record?.pid) && record.pid > 0 ? record : null;
+	/** @type {Record<string, unknown>|null} */
+	const record =
+		typeof parsed === "number" ? { pid: parsed } : asObject(parsed);
+	const pid = record?.pid;
+	if (typeof pid !== "number" || !Number.isInteger(pid) || pid <= 0)
+		return null;
+	const procStart = record?.procStart;
+	const bootId = record?.bootId;
+	return {
+		pid,
+		procStart:
+			typeof procStart === "string" || typeof procStart === "number"
+				? String(procStart)
+				: null,
+		bootId: typeof bootId === "string" ? bootId : null,
+	};
 }
 
 /** @param {HolderRecord} record */

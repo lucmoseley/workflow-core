@@ -226,12 +226,12 @@ function buildTopFileLines(commits) {
 
 /**
  * @param {RangeResult} range
- * @param {{good?: string, bad?: string, workflow?: string, repoFlag?: string}} [ends]
+ * @param {{good?: string, bad?: string, workflow?: string, repoFlag?: string}} ends
  * @returns {string[]}
  */
 function buildBisectAdvice(
 	range,
-	{ good, bad, workflow = "bisect.yml", repoFlag = "" } = {},
+	{ good, bad, workflow = "bisect.yml", repoFlag = "" },
 ) {
 	if (range.ok && range.count <= 1) return [];
 	const lead =

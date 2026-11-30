@@ -7,6 +7,7 @@ const { withoutLateEpipe } = require("./child-failure.js");
 const { readFdAll } = require("./read-fd.js");
 const { writeFd } = require("./write-fd.js");
 const { caught } = require("./caught.js");
+const { asObject, stringMembers } = require("./json-shape.js");
 
 const SPAWN_ALL_CONCURRENCY = Math.max(
 	1,
@@ -18,6 +19,37 @@ const SPAWN_ALL_CONCURRENCY = Math.max(
  * @typedef {{ status: number | null, signal: string | null, stdout: string, stderr: string, error?: Error }} JobResult
  * @typedef {Omit<JobResult, "error"> & { error?: string }} WireResult
  */
+
+/** @param {unknown} value @returns {value is WireResult} */
+function isWireResult(value) {
+	const r = asObject(value);
+	return (
+		r !== null &&
+		(r.status === null || typeof r.status === "number") &&
+		(r.signal === null || typeof r.signal === "string") &&
+		typeof r.stdout === "string" &&
+		typeof r.stderr === "string" &&
+		(r.error === undefined || typeof r.error === "string")
+	);
+}
+
+/** @param {unknown} value @returns {value is Job} */
+function isJob(value) {
+	const job = asObject(value);
+	if (job === null || typeof job.file !== "string") return false;
+	if (
+		!Array.isArray(job.args) ||
+		stringMembers(job.args).length !== job.args.length
+	)
+		return false;
+	if (job.cwd !== undefined && typeof job.cwd !== "string") return false;
+	if (job.env === undefined) return true;
+	const env = asObject(job.env);
+	return (
+		env !== null &&
+		Object.values(env).every((v) => v === undefined || typeof v === "string")
+	);
+}
 
 /** @param {Job[]} jobs @returns {JobResult[]} */
 function spawnAllSync(jobs) {
@@ -34,8 +66,12 @@ function spawnAllSync(jobs) {
 		throw new Error(
 			`spawn-all.js exited ${r.status ?? r.signal}: ${r.stderr.trim()}`,
 		);
-	/** @type {WireResult[]} */
+	/** @type {unknown} */
 	const results = JSON.parse(r.stdout);
+	if (!Array.isArray(results) || !results.every(isWireResult))
+		throw new Error(
+			`spawn-all.js answered no result list (${r.stdout.length} bytes on stdout)`,
+		);
 	return results.map(({ error, ...rest }) =>
 		error === undefined ? rest : { ...rest, error: new Error(error) },
 	);
@@ -102,12 +138,15 @@ async function runAll(jobs) {
 }
 
 async function main() {
+	/** @type {unknown} */
 	const jobs = JSON.parse(readFdAll(0).toString("utf8"));
+	if (!Array.isArray(jobs) || !jobs.every(isJob))
+		throw new Error("stdin holds no job list");
 	writeFd(1, JSON.stringify(await runAll(jobs)));
 }
 
 if (require.main === module)
-	main().catch((e) => {
+	main().catch((/** @type {unknown} */ e) => {
 		writeFd(
 			2,
 			`spawn-all.js: ${e instanceof Error ? e.stack : caught(e).message}\n`,

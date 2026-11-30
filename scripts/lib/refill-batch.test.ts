@@ -765,7 +765,7 @@ describe("the members of a batch a kill cut off (#4180)", () => {
 		{
 			entries = [] as ReturnType<typeof buildEntry>[],
 			found = null as ReturnType<Io["adoptResumed"]>,
-		} = {},
+		},
 	) {
 		const lines: string[] = [];
 		const recorded: unknown[] = [];

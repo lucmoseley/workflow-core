@@ -10,7 +10,7 @@ const { buildMovedReason, seatIdOf } = require("./refill-seats.js");
 
 /**
  * @param {string} from
- * @param {string} [to]
+ * @param {string | undefined} to
  * @returns {to is string}
  */
 const isCarried = (from, to) => to !== undefined && to !== from;
@@ -40,11 +40,11 @@ const resumeOnSeat = (io, l, to, { prompt, ids, inPlace }) =>
 /**
  * @template {Seated} L
  * @param {(l: L, ids: SessionIds, since: number, move?: MoveTarget) =>
- *   Adopted} adoptResumed
+ *   Adopted | null} adoptResumed
  * @param {L} l
  * @param {string|undefined} to
  * @param {{ids: SessionIds, since: number}} how
- * @returns {Adopted}
+ * @returns {Adopted | null}
  */
 function adoptOnSeat(adoptResumed, l, to, { ids, since }) {
 	if (!isCarried(l.seat, to)) return adoptResumed(l, ids, since);

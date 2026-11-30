@@ -178,7 +178,7 @@ function readObservedIds() {
 /**
  * @param {string} rel
  * @param {string|null} sessionId
- * @returns {ObservedVersions}
+ * @returns {ObservedVersions | null}
  */
 function observedVersions(rel, sessionId) {
 	const read = probeObservation(rel, sessionId);

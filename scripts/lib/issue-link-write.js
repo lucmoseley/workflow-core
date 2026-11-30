@@ -28,7 +28,7 @@ const WHY =
 /**
  * @param {string} command
  * @param {LinkContext} ctx
- * @returns {Decision}
+ * @returns {Decision | null}
  */
 function decide(command, ctx) {
 	const parsed = parseCommand(command);

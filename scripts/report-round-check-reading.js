@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 const fs = require("node:fs");
+const { asObject } = require("./lib/json-shape.js");
 const { scriptPath } = require("./lib/script-path.js");
 const path = require("node:path");
 const { writeFd } = require("./lib/write-fd.js");
@@ -97,15 +98,29 @@ const SENT_BACK = new Set(["b", "c"]);
  * @typedef {import("./lib/log-reading").Verdict} Verdict
  */
 
+/**
+ * @param {unknown} v
+ * @returns {v is { repo: string, tools_before: number, close: boolean, class: string }}
+ */
+function isBaselineRow(v) {
+	const r = asObject(v);
+	return (
+		r !== null &&
+		typeof r.repo === "string" &&
+		typeof r.tools_before === "number" &&
+		typeof r.close === "boolean" &&
+		typeof r.class === "string"
+	);
+}
+
 /** @returns {Baseline} */
 function readBaseline() {
 	const file = path.join(hostRoot(), BASELINE);
+	/** @type {unknown} */
 	const data = JSON.parse(fs.readFileSync(file, "utf8"));
-	if (!Array.isArray(data?.rows)) throw new Error(`${file} has no rows`);
-	/** @type {{ repo: string, tools_before: number, close: boolean, class: string }[]} */
-	const rows = data.rows.filter(
-		(/** @type {{ close: boolean }} */ r) => r.close === false,
-	);
+	const listed = asObject(data)?.rows;
+	if (!Array.isArray(listed)) throw new Error(`${file} has no rows`);
+	const rows = listed.filter((r) => isBaselineRow(r) && r.close === false);
 	/** @type {Map<string, RepoBase>} */
 	const byRepo = new Map();
 	for (const r of rows) {
@@ -134,9 +149,8 @@ function readBaseline() {
  * @returns {Map<string, string>}
  */
 function readClasses(file) {
-	const data = JSON.parse(fs.readFileSync(file, "utf8"));
-	if (!data || typeof data !== "object" || Array.isArray(data))
-		throw new Error(`${file} is not a JSON object`);
+	const data = asObject(JSON.parse(fs.readFileSync(file, "utf8")));
+	if (data === null) throw new Error(`${file} is not a JSON object`);
 	const entries = Object.entries(data).map(
 		([k, v]) => /** @type {[string, string]} */ ([k, String(v).toLowerCase()]),
 	);

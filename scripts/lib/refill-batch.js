@@ -292,7 +292,7 @@ function buildParkedRecord(l, target, r, { launchedAt, actsBefore }) {
  *   Pick<Parameters<typeof launchBatch>[1], "entriesOf"|"sessionOf"> & {
  *   adoptResumed: (l: import("./refill-decide.js").Launch,
  *     target: import("./refill-decide.js").ResumeTarget, since: number) =>
- *     import("./refill-blocks.js").Adopted}} io
+ *     import("./refill-blocks.js").Adopted | null}} io
  * @returns {import("./refill-loop.js").LoopLaunch[]}
  */
 function adoptLaunching({ at, batch }, io) {

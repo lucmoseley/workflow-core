@@ -611,7 +611,7 @@ describe("buildFindingRecords", () => {
 describe("buildReadings", () => {
 	const buildLedger = (
 		root: string,
-		launchTimes: [number, number][] = [],
+		launchTimes: [number, number][],
 		recent: number[][] = [],
 	) => ({ root, launchTimes: new Map(launchTimes), recent });
 	const read = (
@@ -867,7 +867,7 @@ describe("buildReadings", () => {
 });
 
 describe("parseIssueNodes", () => {
-	const buildNode = (over: Record<string, unknown> = {}) => ({
+	const buildNode = (over: Record<string, unknown>) => ({
 		number: 7,
 		title: "t",
 		createdAt: "2026-10-20T00:00:00Z",

@@ -112,15 +112,16 @@ function buildCodeCarrier(core, sha, carry) {
  * @param {unknown} settings
  * @returns {string|null}
  */
-const pinRef = (settings) => findPin(settings, PLUGIN)?.ref ?? null;
+const pinRef = (settings) => findPin(settings, PLUGIN).ref;
 
 /**
  * @param {string|null} text
  * @returns {unknown}
  */
 function parseJsonOrNull(text) {
+	if (text === null) return null;
 	try {
-		return text === null ? null : JSON.parse(text);
+		return JSON.parse(text);
 	} catch {
 		return null;
 	}

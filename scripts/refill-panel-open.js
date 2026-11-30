@@ -2,6 +2,7 @@
 
 const { spawn, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
+const { asObject } = require("./lib/json-shape.js");
 const path = require("node:path");
 const { pidAlive } = require("./lib/arbiter-proc.js");
 const { ignoreFailure } = require("./lib/caught.js");
@@ -36,6 +37,31 @@ const PANEL_PROGRAM = path.join(__dirname, "refill-panel.js");
 const ROUTE_TIMEOUT_MS = 10_000;
 
 /** @typedef {{ name: string, file: string, args: string[] }} Route */
+
+/**
+ * @param {unknown} v
+ * @returns {v is Route}
+ */
+function isRoute(v) {
+	const o = asObject(v);
+	return (
+		o !== null &&
+		typeof o.name === "string" &&
+		typeof o.file === "string" &&
+		Array.isArray(o.args) &&
+		o.args.every((a) => typeof a === "string")
+	);
+}
+
+/**
+ * @param {string} json
+ * @returns {Route[]}
+ */
+function parseRoutes(json) {
+	/** @type {unknown} */
+	const listed = JSON.parse(json);
+	return Array.isArray(listed) ? listed.filter(isRoute) : [];
+}
 
 /**
  * @param {string | undefined} searchPath
@@ -144,7 +170,7 @@ function main(argv = process.argv.slice(2), ownEnv = process.env, deps = {}) {
 	if (typeof routesJson === "string") {
 		/** @param {string} text */
 		const logLine = (text) => appendLog(text.trimEnd());
-		if (!openByFirstRoute(JSON.parse(routesJson), ownEnv, run, logLine))
+		if (!openByFirstRoute(parseRoutes(routesJson), ownEnv, run, logLine))
 			logLine(`refill-panel-open: no refill panel opened; run: ${printed}`);
 		return 0;
 	}

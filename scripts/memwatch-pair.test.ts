@@ -159,7 +159,7 @@ describe.skipIf(!present).concurrent("memwatch incident block", () => {
 			blocks = twelve(),
 			archived = "",
 			archive = path.join(tmp, `${name}-archive.log`),
-		} = {},
+		},
 	) {
 		const log = path.join(tmp, `${name}.log`);
 		fs.writeFileSync(log, blocks.join(""));
@@ -508,7 +508,7 @@ describe.skipIf(!hasProc || !present).concurrent("memwatch minute line", () => {
 	});
 
 	describe("deltas across lines", () => {
-		async function twoLines(name: string, env: Record<string, string> = {}) {
+		async function twoLines(name: string, env: Record<string, string>) {
 			const minute = path.join(tmp, `${name}.jsonl`);
 			const child = spawn("bash", [MEMWATCH], {
 				env: {

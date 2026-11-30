@@ -146,6 +146,12 @@ function firstFault(r) {
 	]);
 }
 
+/**
+ * @param {unknown} r
+ * @returns {r is Routing}
+ */
+const isRouting = (r) => firstFault(r) === "";
+
 /** @type {Map<string, Routing>} */
 const loaded = new Map();
 
@@ -165,6 +171,7 @@ function loadRouting(env = process.env) {
 			cause: e,
 		});
 	}
+	/** @type {unknown} */
 	let parsed;
 	try {
 		parsed = JSON.parse(text);
@@ -173,8 +180,7 @@ function loadRouting(env = process.env) {
 			cause: e,
 		});
 	}
-	const fault = firstFault(parsed);
-	if (fault) throw new Error(`${file}: ${fault}`);
+	if (!isRouting(parsed)) throw new Error(`${file}: ${firstFault(parsed)}`);
 	loaded.set(file, parsed);
 	return parsed;
 }

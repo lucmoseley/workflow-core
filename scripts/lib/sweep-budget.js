@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
+const { asObject } = require("./json-shape.js");
 const { gitCommonDir } = require("./git.js");
 
 // lucmoseley/mantahostels#3495 guess sized on GitHub Free minutes
@@ -26,11 +27,13 @@ function markerPath(repo) {
 
 /**
  * @param {string} marker
- * @returns {{state: {last?: number, day?: string, count?: number}, error: unknown}}
+ * @returns {{state: Record<string, unknown>, error: unknown}}
  */
 function readState(marker) {
 	try {
-		return { state: JSON.parse(fs.readFileSync(marker, "utf8")), error: null };
+		const state = asObject(JSON.parse(fs.readFileSync(marker, "utf8")));
+		if (!state) throw new Error("not a JSON object");
+		return { state, error: null };
 	} catch (e) {
 		if (caught(e).code === "ENOENT") return { state: {}, error: null };
 		return { state: {}, error: e };
@@ -38,7 +41,7 @@ function readState(marker) {
 }
 
 /**
- * @param {{day?: string, count?: number}} state
+ * @param {{day?: unknown, count?: unknown}} state
  * @param {number} t
  * @returns {number}
  */

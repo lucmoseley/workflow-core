@@ -28,6 +28,7 @@ if [[ ! "$last_night" < "$LAST_MORNING" ]]; then
   exit 2
 fi
 
+unit_dir="${XDG_CONFIG_HOME:-${HOME:?is not set, so there is no ~/.config for the units}/.config}/systemd/user"
 SRC_DIR="${BASH_SOURCE[0]%/*}"
 [[ "$SRC_DIR" == "${BASH_SOURCE[0]}" ]] && SRC_DIR=.
 SRC_DIR="$(cd "$SRC_DIR" && pwd)"
@@ -97,7 +98,6 @@ while [[ ! "$day" > "$LAST_MORNING" ]]; do
 done
 
 SYSTEMCTL="${WFC_SYSTEMCTL:-systemctl}"
-unit_dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 mkdir -p "$unit_dir"
 for run in night morning; do
   # guess, #5907: a night is 3x its wait for combining on; a morning waits up to 65 min, then scans (#5804)

@@ -115,8 +115,8 @@ const ledgerPath = () => {
  */
 
 /**
- * @typedef {{at: string | null} | null} Neighbour
- * @typedef {{before: Neighbour, after: Neighbour}} ZeroedRecord
+ * @typedef {{at: string | null}} Neighbour
+ * @typedef {{before: Neighbour | null, after: Neighbour | null}} ZeroedRecord
  */
 
 /**
@@ -128,7 +128,7 @@ function readLedgerLines(file) {
 	if (!read) return { lines: [], torn: 0, zeroed: [] };
 	/**
 	 * @param {{row: Record<string, unknown>} | undefined} entry
-	 * @returns {Neighbour}
+	 * @returns {Neighbour | null}
 	 */
 	const writtenAt = (entry) => {
 		if (entry === undefined) return null;

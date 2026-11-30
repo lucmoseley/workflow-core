@@ -10,6 +10,11 @@ const {
 	raiseGhFailure,
 } = require("./lib/gh");
 const { takesLabel } = require("./lib/takes-label");
+const {
+	numberedObjectsIn,
+	objectsIn,
+	stringOrUndefined,
+} = require("./lib/json-shape.js");
 
 // GitHub refuses a 101st sub-issue: https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/adding-sub-issues
 const GITHUB_SUB_ISSUE_CAP = 100;
@@ -32,7 +37,27 @@ function sectionHeadName(line) {
 	return name.toLowerCase();
 }
 
-/** @typedef {Partial<import("./lib/gh.js").IssueRow> & {number: number}} GhIssue */
+/**
+ * @typedef {{number: number, title?: string, html_url?: string, body?: string,
+ *   state?: string, pull_request?: unknown, labels: string[]}} GhIssue
+ */
+
+/**
+ * @param {unknown} rows
+ * @returns {GhIssue[]}
+ */
+const parseGhIssues = (rows) =>
+	numberedObjectsIn(rows).map((i) => ({
+		number: i.number,
+		title: stringOrUndefined(i.title),
+		html_url: stringOrUndefined(i.html_url),
+		body: stringOrUndefined(i.body),
+		state: stringOrUndefined(i.state),
+		pull_request: i.pull_request,
+		labels: objectsIn(i.labels).flatMap((l) =>
+			typeof l.name === "string" ? [l.name] : [],
+		),
+	}));
 
 /**
  * @param {string} body
@@ -88,8 +113,8 @@ function openMaps() {
 	/** @type {GhIssue[]} */
 	let maps = [];
 	try {
-		maps = ghOpenIssuesWithLabel("wayfinder:map").filter(
-			(/** @type {GhIssue} */ i) => !i.pull_request,
+		maps = parseGhIssues(ghOpenIssuesWithLabel("wayfinder:map")).filter(
+			(i) => !i.pull_request,
 		);
 	} catch (e) {
 		raiseGhFailure(e, "No open-map conclusion drawn.");
@@ -104,7 +129,9 @@ function openMaps() {
 function readMapChildren(m) {
 	try {
 		return {
-			kids: ghApiSlurp([`repos/{owner}/{repo}/issues/${m.number}/sub_issues`]),
+			kids: parseGhIssues(
+				ghApiSlurp([`repos/{owner}/{repo}/issues/${m.number}/sub_issues`]),
+			),
 		};
 	} catch (e) {
 		if (parseGhFailureReason(e) === "unreachable")
@@ -124,7 +151,7 @@ function readMapChildren(m) {
  * @param {GhIssue} m
  */
 function isRouted(m) {
-	return (m.labels || []).some((l) => ROUTED_LABELS.includes(l.name || ""));
+	return m.labels.some((l) => ROUTED_LABELS.includes(l));
 }
 
 /**
@@ -133,9 +160,7 @@ function isRouted(m) {
  * @param {Findings} findings
  */
 function recordMapFindings(m, kids, findings) {
-	const open = kids.filter(
-		(/** @type {GhIssue} */ k) => k.state === "open" && !k.pull_request,
-	);
+	const open = kids.filter((k) => k.state === "open" && !k.pull_request);
 	if (kids.length === 0) {
 		findings.unreadable.push({
 			number: m.number,
@@ -152,9 +177,7 @@ function recordMapFindings(m, kids, findings) {
 			url: m.html_url,
 		});
 
-	const closed = kids.filter(
-		(/** @type {GhIssue} */ k) => k.state === "closed" && !k.pull_request,
-	);
+	const closed = kids.filter((k) => k.state === "closed" && !k.pull_request);
 	for (const child of closed) {
 		if (!hasPointer(m.body || "", child.number))
 			findings.missingPointers.push({

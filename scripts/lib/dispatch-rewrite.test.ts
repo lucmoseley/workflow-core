@@ -23,7 +23,7 @@ const WATCHER = path.join(__dirname, "..", "watch-artefact.js");
 
 function rewrite(
 	input: unknown,
-	{ file = FILE, burn = false, home = "/home/u", model = "", job = false } = {},
+	{ file = FILE, burn = false, home = "/home/u", model = "", job = false },
 ) {
 	const made: string[] = [];
 	const logged: string[] = [];

@@ -1048,6 +1048,14 @@ describe("the lock is never observable without its holder (mantahostels#139)", (
 		expect(JSON.parse(readSeenMidWrite() ?? "{}").pid).toBe(process.pid);
 	});
 
+	it("judges a lock naming no time of taking as an unnamed holder's", () => {
+		fs.writeFileSync(lockFile(), JSON.stringify({ pid: process.pid }));
+		const r = appendUnder(0);
+		expect(r.stderr).toBe(
+			`issue-body: lock ${lockFile()} is still held by an unnamed holder after 0ms; writing without it\n`,
+		);
+	});
+
 	it("refuses a lock held by a live process, printing that it writes without it (#595)", () => {
 		const held = JSON.stringify({ pid: process.pid, at: Date.now() });
 		fs.writeFileSync(lockFile(), held);

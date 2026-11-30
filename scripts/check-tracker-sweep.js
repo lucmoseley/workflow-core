@@ -12,6 +12,7 @@ const {
 const { gitCommonDirOrThrow } = require("./lib/git.js");
 const { REPO_CHECKS } = require("./lib/repo-checks-registry.js");
 const { caught } = require("./lib/caught.js");
+const { asObject } = require("./lib/json-shape.js");
 
 /**
  * @typedef {{ job?: unknown, outcome?: unknown, keys?: unknown,
@@ -50,6 +51,7 @@ function resultPath(ctx) {
  * @returns {SweepResult}
  */
 function readResult(ctx, file) {
+	/** @type {unknown} */
 	let parsed;
 	let readError = null;
 	let absent = false;
@@ -68,11 +70,17 @@ function readResult(ctx, file) {
 		ctx.broken(
 			`could not read ${file}: ${readError} — delete it, and the next session start's daily reading rewrites it`,
 		);
-	if (!Array.isArray(parsed?.jobs))
+	const result = asObject(parsed);
+	const jobs = result?.jobs;
+	if (!Array.isArray(jobs))
 		ctx.broken(
 			`${file} carries no jobs array — delete it, and the next session start's daily reading rewrites it`,
 		);
-	return parsed;
+	/** @type {SweepJob[]} */
+	const sweepJobs = jobs.map((j) => asObject(j) ?? {});
+	return typeof result?.collectedAt === "string"
+		? { collectedAt: result.collectedAt, jobs: sweepJobs }
+		: { jobs: sweepJobs };
 }
 
 /**

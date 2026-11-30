@@ -30,7 +30,7 @@ afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 const seat = (name: string) => path.join(dir, name);
 
 function both(seats: Record<string, Row[] | null>) {
-	const bySeat: Record<string, AgentsAnswer> = {};
+	const bySeat: Record<string, AgentsAnswer | null> = {};
 	const fake = createRescuePorts(path.join(dir, "proc"));
 	for (const [name, rows] of Object.entries(seats)) {
 		bySeat[seat(name)] = rows;

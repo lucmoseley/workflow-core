@@ -252,6 +252,14 @@ describe("the session-start path", () => {
 		expect(r.calls()).toEqual([]);
 	});
 
+	it("skips a stored row of the wrong shape and reports the rest", () => {
+		writeState([buildCapture(1, 678, 30)]);
+		const state = JSON.parse(fs.readFileSync(STATE(), "utf8"));
+		state.undrained.unshift({ id: "x" });
+		fs.writeFileSync(STATE(), JSON.stringify(state));
+		expect(run({ comments: [] }, ["--notify"]).stdout).toContain("#678");
+	});
+
 	it("ignores a state file too old to speak for", () => {
 		writeState([buildCapture(1, 678, 30)], 25);
 		const r = run({ comments: [] }, ["--notify"]);

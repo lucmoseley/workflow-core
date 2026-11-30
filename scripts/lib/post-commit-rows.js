@@ -9,7 +9,7 @@ const steps = require("./post-commit-steps.js");
  *   script: string,
  *   run: (
  *     io: import("./post-commit-steps.js").RunIo,
- *     programs?: import("./post-commit-steps.js").Programs,
+ *     programs: import("./post-commit-steps.js").Programs,
  *   ) => RowResult | Promise<RowResult>,
  * }} PostCommitRow
  */
@@ -97,11 +97,16 @@ const ROWS = [
  */
 function runPostCommit(
 	io,
-	{ write, interrupted = async () => null, rows, programs },
+	{
+		write,
+		interrupted = async () => null,
+		rows = ROWS,
+		programs = steps.PROGRAMS,
+	},
 ) {
 	const run = steps.buildRunIo(io);
 	return dispatch({
-		rows: rows ?? ROWS,
+		rows,
 		gates: "all",
 		voice: { hook: "post-commit", noun: "step" },
 		ports: {

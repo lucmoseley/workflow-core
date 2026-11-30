@@ -1026,6 +1026,19 @@ describe("the SessionStart wiring: the run's own session is not yet registered",
 		);
 	});
 
+	it("drops a row of the run file that is no run record", () => {
+		fs.writeFileSync(
+			path.join(sandbox, "wfc-reap-run.json"),
+			JSON.stringify({ live: 5 }),
+		);
+		runScript([finished]);
+		const runs = JSON.parse(
+			fs.readFileSync(path.join(sandbox, "wfc-reap-run.json"), "utf8"),
+		);
+		expect(runs.live).toBeUndefined();
+		expect(runs.dry).toMatchObject({ mode: "dry" });
+	});
+
 	describe("a command line it does not take reaps nothing", () => {
 		function runArgv(argv: string[]) {
 			const called = path.join(sandbox, "claude-called");
@@ -1083,7 +1096,7 @@ describe("the finish clock, as the run reads it off disk", () => {
 	const slug = "-home-lucmo-mantahostels";
 	const minute = 60_000;
 
-	function lay(over: { record?: unknown; transcriptAgo?: number | null } = {}) {
+	function lay(over: { record?: unknown; transcriptAgo?: number | null }) {
 		const now = Date.now();
 		const dir = path.join(sandbox, "jobs", "aaaa");
 		fs.mkdirSync(dir, { recursive: true });

@@ -1,5 +1,6 @@
 const { gh } = require("./gh.js");
 const { caught, orFallback } = require("./caught.js");
+const { asObject, objectsIn } = require("./json-shape.js");
 const {
 	citedKey,
 	untouchedBases,
@@ -19,7 +20,6 @@ const REPO_PART_RE = /^[\w.-]+$/;
  * @typedef {import("./issue-gate.js").BasisWrite} BasisWrite
  * @typedef {(args: string[], opts: {timeout: number}) => string} GhRun
  * @typedef {Wanted & {key: string, ref: string}} Unread
- * @typedef {any} GhJson
  */
 
 /** @param {string|null} after */
@@ -60,22 +60,29 @@ function failedWhy(err, timeoutMs) {
  * @param {string} query
  * @param {number} timeoutMs
  * @param {GhRun} run
- * @returns {{data: GhJson}|{why: string}}
+ * @returns {{data: Record<string, unknown>}|{why: string}}
  */
 function runQuery(query, timeoutMs, run) {
 	try {
-		const data = JSON.parse(
-			run(["api", "graphql", "-f", `query=${query}`], { timeout: timeoutMs }),
-		)?.data;
-		return data && typeof data === "object"
-			? { data }
-			: { why: "GitHub's answer held no data" };
+		const data = asObject(
+			asObject(
+				JSON.parse(
+					run(["api", "graphql", "-f", `query=${query}`], {
+						timeout: timeoutMs,
+					}),
+				),
+			)?.data,
+		);
+		return data ? { data } : { why: "GitHub's answer held no data" };
 	} catch (e) {
 		const data = orFallback(
-			() => JSON.parse(caught(e).stdout?.toString() ?? "")?.data,
-			undefined,
+			() =>
+				asObject(
+					asObject(JSON.parse(caught(e).stdout?.toString() ?? ""))?.data,
+				),
+			null,
 		);
-		if (data && typeof data === "object") return { data };
+		if (data) return { data };
 		return { why: failedWhy(caught(e), timeoutMs) };
 	}
 }
@@ -87,7 +94,7 @@ function runQuery(query, timeoutMs, run) {
  */
 
 /**
- * @param {GhJson} data
+ * @param {Record<string, unknown>} data
  * @param {string[]} repos
  * @param {Page} p
  * @param {Into} into
@@ -95,13 +102,12 @@ function runQuery(query, timeoutMs, run) {
  */
 function takePage(data, repos, p, into) {
 	const key = citedKey(p);
-	const repoNode = data[`r${repos.indexOf(p.repo)}`];
+	const repoNode = asObject(data[`r${repos.indexOf(p.repo)}`]);
 	if (!repoNode) {
 		into.building.delete(key);
 		return { why: `${p.repo} could not be read` };
 	}
-	/** @type {GhJson} */
-	const node = repoNode[`n${p.number}`];
+	const node = asObject(repoNode[`n${p.number}`]);
 	if (node?.__typename !== "Issue") {
 		into.issues.set(key, null);
 		return {};
@@ -109,12 +115,12 @@ function takePage(data, repos, p, into) {
 	const issue = into.building.get(key) ?? {
 		texts: [String(node.body ?? "")],
 	};
-	const conn = node.comments ?? {};
-	for (const c of conn.nodes ?? [])
-		if (c) issue.texts.push(String(c.body ?? ""));
-	if (conn.pageInfo?.hasNextPage && conn.pageInfo.endCursor) {
+	const conn = asObject(node.comments) ?? {};
+	for (const c of objectsIn(conn.nodes)) issue.texts.push(String(c.body ?? ""));
+	const pageInfo = asObject(conn.pageInfo);
+	if (pageInfo?.hasNextPage && pageInfo.endCursor) {
 		into.building.set(key, issue);
-		return { next: { ...p, after: String(conn.pageInfo.endCursor) } };
+		return { next: { ...p, after: String(pageInfo.endCursor) } };
 	}
 	into.building.delete(key);
 	into.issues.set(key, issue);

@@ -107,7 +107,7 @@ const spawnLine = (
 		project = dir,
 		env = {},
 		stdin,
-	}: { project?: string; env?: NodeJS.ProcessEnv; stdin?: string } = {},
+	}: { project?: string; env?: NodeJS.ProcessEnv; stdin?: string },
 ) =>
 	spawnGuard("/bin/bash", payload, {
 		project,
@@ -167,7 +167,7 @@ describe("the registration", () => {
 
 	it("records every core's tree: the session's, the host root's or both", () => {
 		const unrecorded = readManifestRows()
-			.filter((r) => !["session", "host", "both"].includes(r.tree))
+			.filter((r) => !["session", "host", "both"].includes(r.tree ?? ""))
 			.map((r) => r.name);
 		expect(unrecorded).toEqual([]);
 	});
@@ -349,6 +349,14 @@ describe("each input channel", () => {
 		expect(rest).toHaveLength(1);
 		expect(Number.isNaN(Date.parse(when ?? ""))).toBe(false);
 		expect(where).toMatch(/guard-dispatch\.js/);
+	});
+
+	it("allows a JSON payload that is not an object, logged", () => {
+		const r = fed("[]");
+		expect([r.status, r.stdout]).toEqual([0, ""]);
+		expect(readFailOpenLog(config, dir)).toMatch(
+			/payload is not a JSON object/,
+		);
 	});
 
 	it("refuses through the shim where stdin will not read, logged (#4132)", () => {

@@ -10,6 +10,7 @@ const { execGit, spawnGitSync } = require("./lib/git.js");
 const { readProcStartOf } = require("./lib/arbiter-proc.js");
 const { caught } = require("./lib/caught.js");
 const { readText } = require("./lib/file-read.js");
+const { asObject, objectsIn } = require("./lib/json-shape.js");
 const { hostRoot } = require("./lib/host-root.js");
 const { flagValue, parseOrExit } = require("./lib/cli-args");
 const { writeFd } = require("./lib/write-fd.js");
@@ -90,9 +91,31 @@ const CLI = {
 const tasksFile = () =>
 	process.env.WFC_ARM_TASKS || path.join(TASKS_DIR, "tasks.json");
 
+/**
+ * @param {unknown} v
+ * @returns {v is Task}
+ */
+function isTask(v) {
+	const t = asObject(v);
+	return (
+		t !== null &&
+		typeof t.id === "string" &&
+		typeof t.issue === "number" &&
+		Array.isArray(t.revert) &&
+		Array.isArray(t.hiddenTests) &&
+		Array.isArray(t.docChecks) &&
+		Array.isArray(t.families)
+	);
+}
+
 /** @returns {Task[]} */
 function loadTasks() {
-	return JSON.parse(fs.readFileSync(tasksFile(), "utf8")).tasks;
+	/** @type {unknown} */
+	const raw = JSON.parse(fs.readFileSync(tasksFile(), "utf8"));
+	const tasks = asObject(raw)?.tasks;
+	if (!Array.isArray(tasks) || !tasks.every(isTask))
+		throw new Error(`${tasksFile()}: no well-formed tasks array`);
+	return tasks;
 }
 
 /**
@@ -256,7 +279,16 @@ function build({ flags, positionals }) {
 		writeFd(2, sandbox.stderr);
 		return refuse(`build-arm-sandbox.js task failed for ${task.id}`);
 	}
-	const built = JSON.parse(sandbox.stdout);
+	/** @type {unknown} */
+	const parsed = JSON.parse(sandbox.stdout);
+	const built = asObject(parsed);
+	if (
+		built === null ||
+		typeof built.base !== "string" ||
+		typeof built.repo !== "string" ||
+		typeof built.root !== "string"
+	)
+		return refuse(`build-arm-sandbox.js printed no sandbox for ${task.id}`);
 	const record = {
 		id: task.id,
 		issue: task.issue,
@@ -311,6 +343,60 @@ function patched(text, file, patch, scratch) {
  */
 
 /**
+ * @param {unknown} v
+ * @returns {v is VitestReport}
+ */
+function isVitestReport(v) {
+	const r = asObject(v);
+	return (
+		r !== null &&
+		typeof r.numPassedTests === "number" &&
+		typeof r.numFailedTests === "number" &&
+		Array.isArray(r.testResults) &&
+		r.testResults.every((f) => {
+			const cases = asObject(f)?.assertionResults;
+			return (
+				Array.isArray(cases) &&
+				cases.every((c) => {
+					const o = asObject(c);
+					return (
+						typeof o?.fullName === "string" && typeof o.status === "string"
+					);
+				})
+			);
+		})
+	);
+}
+
+/**
+ * @param {string} report
+ * @returns {VitestReport | null}
+ */
+function readVitestReport(report) {
+	if (!fs.existsSync(report)) return null;
+	/** @type {unknown} */
+	const json = JSON.parse(fs.readFileSync(report, "utf8"));
+	return isVitestReport(json) ? json : null;
+}
+
+/**
+ * @param {string[]} names
+ * @param {VitestReport} json
+ * @returns {string[]}
+ */
+function unrunNames(names, json) {
+	const cases = json.testResults.flatMap((f) => f.assertionResults);
+	return names.filter(
+		(n) =>
+			!cases.some(
+				(c) =>
+					c.fullName.includes(n) &&
+					(c.status === "passed" || c.status === "failed"),
+			),
+	);
+}
+
+/**
  * @param {Task} task
  * @param {string} repo
  * @param {string} base
@@ -355,18 +441,9 @@ function runHiddenTests(task, repo, base) {
 				],
 				{ cwd: repo, encoding: "utf8", timeout: HIDDEN_TEST_TIMEOUT_MS },
 			);
-			if (!fs.existsSync(report)) return failed(`exit ${r.status}`);
-			/** @type {VitestReport} */
-			const json = JSON.parse(fs.readFileSync(report, "utf8"));
-			const cases = json.testResults.flatMap((f) => f.assertionResults);
-			const unrun = names.filter(
-				(n) =>
-					!cases.some(
-						(c) =>
-							c.fullName.includes(n) &&
-							(c.status === "passed" || c.status === "failed"),
-					),
-			);
+			const json = readVitestReport(report);
+			if (json === null) return failed(`exit ${r.status}`);
+			const unrun = unrunNames(names, json);
 			const summary = `${json.numPassedTests} passed, ${json.numFailedTests} failed`;
 			return {
 				check,
@@ -390,9 +467,12 @@ function runHiddenTests(task, repo, base) {
  * @returns {CheckResult[]}
  */
 function acceptance(task, root) {
-	const record = JSON.parse(
-		fs.readFileSync(path.join(root, "task.json"), "utf8"),
-	);
+	const recordPath = path.join(root, "task.json");
+	/** @type {unknown} */
+	const raw = JSON.parse(fs.readFileSync(recordPath, "utf8"));
+	const base = asObject(raw)?.base;
+	if (typeof base !== "string")
+		throw new Error(`${recordPath}: no base revision`);
 	const repo = path.join(root, "repo");
 	const origin = fs.realpathSync(path.join(root, "origin.git"));
 	/** @type {CheckResult[]} */
@@ -433,8 +513,7 @@ function acceptance(task, root) {
 		detail: dirty.replace(/\n/g, "; ") || paths.join(", "),
 	});
 
-	const verbatim =
-		git(repo, ["diff", record.base, "HEAD", "--", ...paths]) === "";
+	const verbatim = git(repo, ["diff", base, "HEAD", "--", ...paths]) === "";
 	results.push({
 		check: "the replay is not the base restored verbatim",
 		kind: "info",
@@ -461,7 +540,7 @@ function acceptance(task, root) {
 		});
 	}
 
-	results.push(...runHiddenTests(task, repo, record.base));
+	results.push(...runHiddenTests(task, repo, base));
 	return results;
 }
 
@@ -490,8 +569,10 @@ function accept({ flags, positionals }) {
 function killNeighbour(root) {
 	const p = path.join(root, "task.json");
 	if (!fs.existsSync(p)) return;
-	const pid = JSON.parse(fs.readFileSync(p, "utf8")).neighbour?.pid;
-	if (!pid) return;
+	/** @type {unknown} */
+	const raw = JSON.parse(fs.readFileSync(p, "utf8"));
+	const pid = asObject(asObject(raw)?.neighbour)?.pid;
+	if (typeof pid !== "number" || !pid) return;
 	try {
 		process.kill(pid);
 	} catch (e) {
@@ -586,17 +667,27 @@ const FROZEN_FIELDS =
 /**
  * @param {number} n
  * @param {string} before
+ * @returns {FrozenIssue & Record<string, unknown>}
  */
 function readFrozenIssue(n, before) {
-	/** @type {FrozenIssue} */
-	const issue = ghJson(["issue", "view", String(n), "--json", FROZEN_FIELDS]);
+	const issue =
+		asObject(ghJson(["issue", "view", String(n), "--json", FROZEN_FIELDS])) ??
+		{};
+	const { number, body } = issue;
+	if (typeof number !== "number" || typeof body !== "string")
+		throw new Error(`#${n} read back with no number or body`);
 	const cutoff = Date.parse(before);
 	return {
 		...issue,
+		number,
 		state: "OPEN",
 		assignees: [],
-		body: issue.body.replace(/^([^\S\n\r\u2028\u2029]*[-*] )\[x\]/gim, "$1[ ]"),
-		comments: issue.comments.filter((c) => Date.parse(c.createdAt) < cutoff),
+		body: body.replace(/^([^\S\n\r\u2028\u2029]*[-*] )\[x\]/gim, "$1[ ]"),
+		comments: objectsIn(issue.comments).flatMap((c) =>
+			typeof c.createdAt === "string" && Date.parse(c.createdAt) < cutoff
+				? [{ ...c, createdAt: c.createdAt }]
+				: [],
+		),
 	};
 }
 

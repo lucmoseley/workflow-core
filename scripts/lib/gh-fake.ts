@@ -350,17 +350,18 @@ function buildCreateAnswer(repo, number) {
 	return ${JSON.stringify(ISSUE_CREATE.stdout)}.replace("synthetic/synthetic", repo).replace(/\\d+\\n$/, number + "\\n");
 }`;
 
-export const ghComputed = <F>(source: string, name: string): F =>
-	new Function(`${source}\nreturn ${name};`)() as F;
+export const ghComputed = (source: string, name: string): unknown =>
+	new Function(`${source}\nreturn ${name};`)();
 
-export const asRecorded = ghComputed<(kind: string, value: unknown) => string>(
+export const asRecorded = ghComputed(RECORDED_SHAPES, "asRecorded") as (
+	kind: string,
+	value: unknown,
+) => string;
+
+export const buildCreateAnswer = ghComputed(
 	RECORDED_SHAPES,
-	"asRecorded",
-);
-
-export const buildCreateAnswer = ghComputed<
-	(repo: string, number: number) => string
->(RECORDED_SHAPES, "buildCreateAnswer");
+	"buildCreateAnswer",
+) as (repo: string, number: number) => string;
 
 export type SubIssuesAnswer = unknown[] | "fail" | "unreachable";
 
@@ -399,19 +400,21 @@ function answerLinkRead(argv, answers = {}) {
 	return key && (answers[key] ?? reads[key].answer);
 }`;
 
-export const buildJqLines = ghComputed<(...values: unknown[]) => GhAnswer>(
-	LINK_READ_FAKE,
-	"buildJqLines",
-);
+export const buildJqLines = ghComputed(LINK_READ_FAKE, "buildJqLines") as (
+	...values: unknown[]
+) => GhAnswer;
 
-export const buildChildRows = ghComputed<
-	(home: string, ...refs: (number | string)[]) => GhAnswer
->(LINK_READ_FAKE, "buildChildRows");
+export const buildChildRows = ghComputed(LINK_READ_FAKE, "buildChildRows") as (
+	home: string,
+	...refs: (number | string)[]
+) => GhAnswer;
 
-export const answerCited = ghComputed<
-	(argv: string[], issues: Record<string, object>) => GhAnswer
->(CITED_GRAPHQL_FAKE, "answerCited");
+export const answerCited = ghComputed(CITED_GRAPHQL_FAKE, "answerCited") as (
+	argv: string[],
+	issues: Record<string, object>,
+) => GhAnswer;
 
-export const answerLinkRead = ghComputed<
-	(argv: string[], answers?: LinkReadAnswers) => GhAnswer | undefined
->(LINK_READ_FAKE, "answerLinkRead");
+export const answerLinkRead = ghComputed(LINK_READ_FAKE, "answerLinkRead") as (
+	argv: string[],
+	answers?: LinkReadAnswers,
+) => GhAnswer | undefined;

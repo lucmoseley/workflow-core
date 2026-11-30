@@ -1,4 +1,8 @@
-const { readLinksMany, readRestLinks, restRow } = require("./link-batch.js");
+const {
+	readLinksMany,
+	readRestLinks,
+	parseRestRow,
+} = require("./link-batch.js");
 const { isInOtherRepo } = require("./issue-ref.js");
 
 /** @typedef {import("./blocker-graph").Edge} Edge */
@@ -17,11 +21,14 @@ const rowEdge = (row, home, self) => ({
 });
 
 /**
- * @param {any} i
+ * @param {unknown} i
  * @param {string|null} home
- * @returns {Edge}
+ * @returns {Edge | null}
  */
-const edgeOf = (i, home) => rowEdge(restRow(i), home);
+const edgeOf = (i, home) => {
+	const row = parseRestRow(i);
+	return row && rowEdge(row, home);
+};
 
 /**
  * @param {string} repo

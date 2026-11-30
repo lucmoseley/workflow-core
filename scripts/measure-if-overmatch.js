@@ -519,8 +519,10 @@ async function main() {
 }
 
 if (require.main === module) {
-	main().catch((e) => {
-		write(`measure-if-overmatch: ${e.stack || e}\n`);
+	main().catch((/** @type {unknown} */ e) => {
+		write(
+			`measure-if-overmatch: ${e instanceof Error && e.stack ? e.stack : String(e)}\n`,
+		);
 		process.exit(1);
 	});
 }

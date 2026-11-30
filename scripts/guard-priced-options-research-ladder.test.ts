@@ -444,7 +444,7 @@ describe("its cap", () => {
 });
 
 describe("what a passed re-send logs for the reading (#2010)", () => {
-	const clearRound = (top: "A" | "B", why = "a fact found") =>
+	const clearRound = (top: "A" | "B", why: string) =>
 		"❓ **Q1** — Which?\n\nRelation: rivals for one slot\n\n" +
 		`(A) option A\nConfidence: ${top === "A" ? 85 : 15}% (${top === "A" ? "80% - 90%" : "10% - 20%"}). ${why}\n\n` +
 		`(B) option B\nConfidence: ${top === "B" ? 85 : 15}% (${top === "B" ? "80% - 90%" : "10% - 20%"}). ${why}\n\n➡ (${top}).`;

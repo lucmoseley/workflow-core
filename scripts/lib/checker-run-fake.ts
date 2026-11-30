@@ -56,7 +56,7 @@ const buildPrintedRun = (envelope: object): CheckerRun => ({
 	status: 0,
 });
 
-export function checkerFake(envelopes: Record<string, object> = {}) {
+export function checkerFake(envelopes: Record<string, object>) {
 	const runOf = (script: string): CheckerRun => {
 		const envelope = envelopes[script] ?? CHECKER_ENVELOPES[script];
 		if (!envelope) throw new Error(`checker fake: no envelope for ${script}`);

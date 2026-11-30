@@ -262,8 +262,10 @@ function findWrite(subject, ctx) {
  */
 
 /**
- * @type {{ [K in Write["kind"]]: (w: Extract<Write, { kind: K }>) => Refusal }}
+ * @typedef {{ [K in Write["kind"]]: (w: Extract<Write, { kind: K }>) => Refusal }} WriteRefusers
  */
+
+/** @type {WriteRefusers} */
 const REFUSALS = {
 	rel: (w) => ({
 		what: `This writes ${w.rel} in the main checkout`,
@@ -328,7 +330,7 @@ function refusalGround(ctx) {
 /**
  * @param {string} subject
  * @param {CoreContext} ctx
- * @returns {Decision}
+ * @returns {Decision | null}
  */
 function decide(subject, ctx) {
 	try {

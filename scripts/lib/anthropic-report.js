@@ -82,7 +82,7 @@ const UNSETTLED =
 /**
  * @param {string} command
  * @param {ReportContext} ctx
- * @returns {Decision}
+ * @returns {Decision | null}
  */
 function decide(command, ctx) {
 	/** @type {Run} */
@@ -425,9 +425,9 @@ function readRepoFlag(scan, i, word) {
 /**
  * @param {Run} run
  * @param {Command} cmd
- * @param {OnRepo} [onRepo]
+ * @param {OnRepo} onRepo
  */
-function judgeUnnamed(run, cmd, onRepo = refuseRepo) {
+function judgeUnnamed(run, cmd, onRepo) {
 	const env = ghRepoEnv(run, cmd);
 	if (env === null)
 		return open(

@@ -24,14 +24,17 @@ interface Payload {
 	tool_input?: Record<string, unknown>;
 }
 
-type Verdict = { deny: string } | { context: string } | null;
+type Verdict = { deny: string } | { context: string };
 
-const verdict = (d: CoreDecision): Verdict => {
+const verdict = (d: CoreDecision | null): Verdict | null => {
 	if (d === null || "deny" in d || "context" in d) return d;
 	throw new Error(`neither a deny nor a context: ${JSON.stringify(d)}`);
 };
 
-const judge = (payload: Payload, over: Partial<PollContext> = {}): Verdict =>
+const judge = (
+	payload: Payload,
+	over: Partial<PollContext> = {},
+): Verdict | null =>
 	verdict(
 		decide(payload.session_id ?? "", {
 			...kitContext(
@@ -67,14 +70,14 @@ const readOf = (file: string, session = "s1") =>
 const bash = (command: string, session = "s1") =>
 	runTool("Bash", { command }, session);
 
-const expectSilentAllow = (v: Verdict) => expect(v).toBeNull();
+const expectSilentAllow = (v: Verdict | null) => expect(v).toBeNull();
 
-const expectDeny = (v: Verdict) => {
+const expectDeny = (v: Verdict | null) => {
 	expect(v).toHaveProperty("deny");
 	return (v as { deny: string }).deny;
 };
 
-const expectWarn = (v: Verdict) => {
+const expectWarn = (v: Verdict | null) => {
 	expect(v).not.toHaveProperty("deny");
 	expect(v).toHaveProperty("context");
 	return (v as { context: string }).context;
@@ -85,7 +88,7 @@ const parseFirstLine = (text: string) => text.split("\n")[0];
 const stateDir = () => path.join(tmp, "wfc-agent-poll");
 const stateFile = (session = "s1") => path.join(stateDir(), session);
 
-const expectNotCounted = (v: Verdict) => {
+const expectNotCounted = (v: Verdict | null) => {
 	expectSilentAllow(v);
 	expect(fs.existsSync(stateFile())).toBe(false);
 };

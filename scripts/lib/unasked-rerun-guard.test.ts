@@ -21,7 +21,9 @@ interface JudgeInput {
 	cwd: string;
 	command: string;
 }
-type Decision = { deny: string } | null;
+interface Decision {
+	deny: string;
+}
 interface InFlightRun {
 	pid: number;
 	startedAt: number;
@@ -33,7 +35,7 @@ const docPath = (name: string) => `/core/docs/${name}`;
 const UNASKED_RULE_FALLBACK =
 	"An unasked re-run is refused once a session; the rule could not be read from /core/docs/agents/rules/unasked-rerun.txt. Restore that file from origin/main, or revert the change that removed it, then read it before doing anything else.";
 const { decide } = require("./unasked-rerun-guard.js") as {
-	decide: (command: string, ctx: object) => Decision;
+	decide: (command: string, ctx: object) => Decision | null;
 };
 const rules = require("./rule-text.js") as {
 	readRuleText: (id: string, root: string) => string;

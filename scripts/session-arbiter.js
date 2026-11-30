@@ -734,12 +734,12 @@ function cmdRelease(filePath, sessionId, opts = {}) {
 /**
  * @param {string|null} filePath
  * @param {string} sessionId
- * @param {{generator?: boolean, notMine?: boolean}} [opts]
+ * @param {{generator?: boolean, notMine?: boolean}} opts
  */
 function releaseSubject(
 	filePath,
 	sessionId,
-	{ generator = false, notMine = false } = {},
+	{ generator = false, notMine = false },
 ) {
 	const rel = filePath === null ? null : store.claimKey(filePath);
 	if (rel === null || !store.isReleasable(rel)) return 0;

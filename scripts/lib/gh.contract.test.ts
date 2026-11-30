@@ -558,14 +558,12 @@ describe("live: read-only calls", () => {
 });
 
 describe("live: computed answers", () => {
-	const answerGraphql = ghComputed<
-		(
-			argv: string[],
-			closed: string[],
-			missing: string[],
-			missingRepos: string[],
-		) => GhAnswer
-	>(GRAPHQL_FAKE, "answerGraphql");
+	const answerGraphql = ghComputed(GRAPHQL_FAKE, "answerGraphql") as (
+		argv: string[],
+		closed: string[],
+		missing: string[],
+		missingRepos: string[],
+	) => GhAnswer;
 
 	const computedStub = (source: string, call: string, log: string) =>
 		stubGhScript(
@@ -679,12 +677,10 @@ describe("live: computed answers", () => {
 		},
 	);
 
-	const answerLinks = ghComputed<
-		(
-			argv: string[],
-			nodeOf: (repo: string, n: number) => object | null,
-		) => GhAnswer
-	>(LINKS_GRAPHQL_FAKE, "answerLinks");
+	const answerLinks = ghComputed(LINKS_GRAPHQL_FAKE, "answerLinks") as (
+		argv: string[],
+		nodeOf: (repo: string, n: number) => object | null,
+	) => GhAnswer;
 	const linkNodes = (_repo: string, n: number) =>
 		n === 2331
 			? {

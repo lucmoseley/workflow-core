@@ -230,7 +230,7 @@ async function readLanded(tree, files, ref) {
 	const found = await matchBlobGroups(groups, {
 		cwd: tree,
 		timeout: GIT_TIMEOUT_MS,
-	}).catch((e) => {
+	}).catch((/** @type {unknown} */ e) => {
 		logError("landed-edit", e);
 		return groups.map(() => false);
 	});

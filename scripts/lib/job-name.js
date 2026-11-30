@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const { writeFileAtomic } = require("./atomic-write.js");
 const { caught } = require("./caught.js");
+const { asObject } = require("./json-shape.js");
 const { jobStatePath } = require("./job-paths.js");
 
 /**
@@ -12,7 +13,8 @@ const { jobStatePath } = require("./job-paths.js");
 function writeJobName(seat, jobId, name) {
 	const file = jobStatePath(seat, jobId);
 	try {
-		const rec = JSON.parse(fs.readFileSync(file, "utf8"));
+		const rec = asObject(JSON.parse(fs.readFileSync(file, "utf8")));
+		if (rec === null) throw new Error("it holds no job record");
 		writeFileAtomic(
 			file,
 			`${JSON.stringify({ ...rec, name, nameSource: "user" }, null, 2)}\n`,

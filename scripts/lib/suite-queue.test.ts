@@ -27,6 +27,7 @@ const {
 	readQueuesClimbMb,
 	queuedRunnerPeakMb,
 	gateDenies,
+	heldMarker,
 	heldSeat,
 	SEAT_ENV,
 	queueSeat,
@@ -101,7 +102,7 @@ async function polled(
 		clock?: () => number;
 		alive?: (pid: number) => boolean;
 		slots?: number;
-	} = {},
+	},
 	wait: object = {},
 ) {
 	const exits: object[] = [];
@@ -120,7 +121,7 @@ async function polled(
 	return exits[0];
 }
 
-const turnOpen = async (queue: Parameters<typeof polled>[0] = {}) =>
+const turnOpen = async (queue: Parameters<typeof polled>[0]) =>
 	((await polled(queue)) as { reason: string }).reason === "opened";
 
 const buildNoSeats = () => ({
@@ -247,6 +248,37 @@ describe("readMarkers", () => {
 			buildFsImpl({ "wfc-suite-queue-x.json": '{"pid":"11","at":1}' }),
 		);
 		expect(markers).toEqual([]);
+	});
+
+	it("skips a marker whose optional field has the wrong type", () => {
+		const { markers } = readMarkers(
+			"/q",
+			buildFsImpl({
+				"wfc-suite-queue-11.json": '{"pid":11,"at":1,"start":"9"}',
+				"wfc-suite-queue-12.json": '{"pid":12,"at":1,"kind":"whole"}',
+				"wfc-suite-queue-13.json": '{"pid":13,"at":1,"admitted":"yes"}',
+			}),
+		);
+		expect(markers).toEqual([]);
+	});
+
+	it("keeps a marker carrying a tsc holder's fields beside its own", () => {
+		const record = {
+			pid: 11,
+			at: 1,
+			start: 5,
+			kind: "named",
+			session: null,
+			toplevel: "/r",
+			cwd: "/r",
+			command: ["tsc"],
+			admitted: true,
+		};
+		const { markers } = readMarkers(
+			"/q",
+			buildFsImpl({ "wfc-suite-queue-11.json": JSON.stringify(record) }),
+		);
+		expect(markers).toEqual([{ file: "/q/wfc-suite-queue-11.json", record }]);
 	});
 
 	it("reports an unreadable directory as an error, not as an empty list", () => {
@@ -534,6 +566,22 @@ describe("heldSeat, a mutation loop's one seat (#2918)", () => {
 		],
 	])("holds no seat on %s", (_what, file) => {
 		expect(read(file())).toBeNull();
+	});
+
+	it("reads a gate marker, whose time is a date string, as held", () => {
+		const file = path.join(qdir(), "gate.json");
+		fs.writeFileSync(
+			file,
+			JSON.stringify({ pid: 20, at: "2026-12-01T00:00:00.000Z" }),
+		);
+		expect(
+			heldMarker("GATE", {
+				env: { GATE: file },
+				pid: 40,
+				alive: () => true,
+				parentOf,
+			}),
+		).toEqual({ file, record: { pid: 20, at: "2026-12-01T00:00:00.000Z" } });
 	});
 
 	it("walks the real process tree", () => {

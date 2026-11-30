@@ -160,6 +160,7 @@ function exitFinished(code) {
 
 const { CHILD_MAX_BUFFER: MAX_BUFFER } = require("./child-buffer.js");
 const { caught } = require("./caught.js");
+const { asObject } = require("./json-shape.js");
 const { noop } = require("./noop.js");
 const { writeFd } = require("./write-fd.js");
 const { envelope: hookEnvelope } = require("./hook-envelope.js");
@@ -174,6 +175,12 @@ const OUTCOMES = {
 	FAIL: { rank: 2, exit: 1 },
 	BROKEN: { rank: 3, exit: 2 },
 };
+
+/**
+ * @param {unknown} v
+ * @returns {v is Outcome}
+ */
+const isOutcome = (v) => typeof v === "string" && Object.hasOwn(OUTCOMES, v);
 
 /**
  * @typedef {"OK" | "SKIP" | "WARN" | "FAIL" | "BROKEN"} Outcome
@@ -632,17 +639,19 @@ function reread(dir, label, { stream, side, code, sink, env }, args) {
  * @returns {{ outcome: Outcome, summary: string, envelope: Record<string, unknown> }}
  */
 function envelopeOf(stdout, label, exit) {
-	let envelope;
+	/** @type {unknown} */
+	let raw;
 	try {
-		envelope = JSON.parse(stdout);
+		raw = JSON.parse(stdout);
 	} catch (e) {
 		throw brokenError(
 			`this check produced no readable --json envelope over ${label} (exit ${exit}).`,
 			{ cause: e },
 		);
 	}
-	const outcome = /** @type {Outcome} */ (envelope?.outcome);
-	if (!OUTCOMES[outcome])
+	const envelope = asObject(raw);
+	const outcome = envelope?.outcome;
+	if (envelope === null || !isOutcome(outcome))
 		throw brokenError(`this check's envelope over ${label} names no outcome.`);
 	return { outcome, summary: String(envelope.summary ?? ""), envelope };
 }
@@ -1437,7 +1446,7 @@ function finishWhenSettled(ctx, spec, run, persist) {
 	);
 	return run
 		.then((ran) => exitFinished(finish(ctx, spec, ran, persist)))
-		.catch((e) => {
+		.catch((/** @type {unknown} */ e) => {
 			if (finished) throw e;
 			return reportCrash(e);
 		});

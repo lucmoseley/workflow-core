@@ -9,6 +9,11 @@ const { scriptPath } = require("./lib/script-path.js");
 const { parseOrExit } = require("./lib/cli-args.js");
 const notify = require("./lib/notify-report.js");
 const { newestVerdictRuns } = require("./lib/ci-verdict.js");
+const {
+	asObject,
+	objectsIn,
+	stringOrUndefined,
+} = require("./lib/json-shape.js");
 const { gh } = require("./lib/gh.js");
 const { fromEnv } = require("./lib/session-id.js");
 const { caught, ignoreFailure, orFallback } = require("./lib/caught.js");
@@ -193,11 +198,32 @@ function ciRecheck(session) {
 	return isNew ? [`▸ ci-recheck\n${text}`] : [];
 }
 
+/** @typedef {{ databaseId: number, headSha?: string, conclusion?: string|null, workflowName?: string, updatedAt?: string }} GateRun */
+
 /**
- * @returns {{ databaseId: number, headSha?: string, conclusion?: string|null, workflowName?: string, updatedAt?: string }[] | null}
+ * @param {Record<string, unknown>} row
+ * @returns {GateRun[]}
+ */
+function parseGateRun(row) {
+	if (typeof row.databaseId !== "number") return [];
+	return [
+		{
+			databaseId: row.databaseId,
+			headSha: stringOrUndefined(row.headSha),
+			conclusion:
+				row.conclusion === null ? null : stringOrUndefined(row.conclusion),
+			workflowName: stringOrUndefined(row.workflowName),
+			updatedAt: stringOrUndefined(row.updatedAt),
+		},
+	];
+}
+
+/**
+ * @returns {GateRun[] | null}
  */
 function gateRuns() {
 	try {
+		/** @type {unknown} */
 		const runs = JSON.parse(
 			gh(
 				[
@@ -214,7 +240,7 @@ function gateRuns() {
 			),
 		);
 		if (!Array.isArray(runs)) throw new Error("gh returned no list of runs");
-		return runs;
+		return objectsIn(runs).flatMap(parseGateRun);
 	} catch (e) {
 		core.logError("deliver-to-session ci gate", e);
 		return null;
@@ -232,7 +258,7 @@ function recheckEnvelope() {
 	);
 	/** @type {CiEnvelope | null} */
 	const envelope = orFallback(
-		() => (ran.status === 0 ? JSON.parse(ran.stdout) : null),
+		() => (ran.status === 0 ? asObject(JSON.parse(ran.stdout)) : null),
 		null,
 	);
 	if (!envelope || envelope.outcome === "SKIP") {

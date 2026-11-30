@@ -1026,11 +1026,10 @@ function leaveWithdrawn(s, members) {
 }
 
 /**
- * @template {{kind: "fast-forward-main", sha: string}
- *   | {kind: "land-step", sha: string, name: string}} L
  * @param {QueueState} s
  * @param {readonly Member[]} members
- * @param {L} land
+ * @param {{kind: "fast-forward-main", sha: string}
+ *   | {kind: "land-step", sha: string, name: string}} land
  * @returns {Extract<QueueAction, {kind: "fast-forward-main" | "land-step"
  *   | "leave-withdrawn"}>}
  */
@@ -1040,7 +1039,7 @@ function leased(s, members, land) {
 	const leases = s.queue.flatMap(({ name, sha }) =>
 		members.some((m) => m.name === name) ? [{ name, sha }] : [],
 	);
-	return /** @type {Extract<QueueAction, {kind: L["kind"]}>} */ ({
+	return /** @type {Extract<QueueAction, {kind: "fast-forward-main" | "land-step"}>} */ ({
 		...land,
 		leases,
 	});

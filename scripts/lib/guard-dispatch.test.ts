@@ -8,7 +8,7 @@ import { readGuardErrorsLog } from "./guard-errors-log";
 import { runInProcess } from "./run-in-process";
 import { shellQuote } from "./sh-quote.js";
 
-type Decision = Record<string, unknown> | null;
+type Decision = Record<string, unknown>;
 interface Core {
 	name: string;
 	core: string;
@@ -20,7 +20,7 @@ interface Core {
 	top?: boolean;
 	if?: string[];
 	loadFault?: string;
-	decide: (subject: string, ctx: Record<string, unknown>) => Decision;
+	decide: (subject: string, ctx: Record<string, unknown>) => Decision | null;
 }
 const { loadCores } = require("./guard-core-load.js") as {
 	loadCores: (
@@ -94,7 +94,7 @@ const buildCore = (
 	...over,
 });
 
-const answers = (d: Decision) => () => d;
+const answers = (d: Decision | null) => () => d;
 
 // guess, #4126
 const tightCap = 300;

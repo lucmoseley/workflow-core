@@ -176,11 +176,11 @@ function setUp(scriptPath, options) {
 
 /**
  * @param {string} scriptPath
- * @param {string[]} [args]
- * @param {RunOptions & CostOptions} [options]
+ * @param {string[]} args
+ * @param {RunOptions & CostOptions} options
  * @returns {CostResult}
  */
-function callCost(scriptPath, args = [], options = {}) {
+function callCost(scriptPath, args, options) {
 	const { script, root, children, restore } = setUp(scriptPath, options);
 	/** @type {RunResult} */
 	let r;
@@ -195,11 +195,11 @@ function callCost(scriptPath, args = [], options = {}) {
 
 /**
  * @param {string} scriptPath
- * @param {string[]} [args]
- * @param {RunOptions & CostOptions} [options]
+ * @param {string[]} args
+ * @param {RunOptions & CostOptions} options
  * @returns {Promise<CostResult>}
  */
-async function callCostAsync(scriptPath, args = [], options = {}) {
+async function callCostAsync(scriptPath, args, options) {
 	const { script, root, children, restore } = setUp(scriptPath, options);
 	/** @type {RunResult} */
 	let r;
@@ -285,11 +285,11 @@ function* loggedStarts(log) {
 
 /**
  * @param {string} scriptPath
- * @param {string[]} [args]
- * @param {ShellOptions} [options]
+ * @param {string[]} args
+ * @param {ShellOptions} options
  * @returns {ShellCostResult}
  */
-function shellCallCost(scriptPath, args = [], options = {}) {
+function shellCallCost(scriptPath, args, options) {
 	const script = path.resolve(scriptPath);
 	const cwd = options.cwd ?? process.cwd();
 	const env = { ...(options.env ?? process.env) };

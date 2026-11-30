@@ -287,7 +287,10 @@ async function main() {
 module.exports = { main };
 
 if (require.main === module)
-	main().catch((/** @type {any} */ err) => {
-		writeFd(2, `watch-artefact: ${err?.stack ?? err}\n`);
+	main().catch((/** @type {unknown} */ err) => {
+		writeFd(
+			2,
+			`watch-artefact: ${err instanceof Error && err.stack ? err.stack : String(err)}\n`,
+		);
 		process.exit(1);
 	});

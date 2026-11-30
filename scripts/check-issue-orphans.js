@@ -8,6 +8,19 @@ const { scriptPath } = require("./lib/script-path.js");
 const PROVENANCE =
 	/\b(?:split out of|spun out of|carved out of|extracted from|descoped from|surfaced (?:during|in|while implementing)|found while implementing|raised (?:by|in)|follow-?up (?:to|from)|part of|parent map:)\s+#(\d+)/gi;
 
+/**
+ * @param {unknown} raw
+ * @param {unknown} own
+ * @returns {number[]}
+ */
+function claimsOf(raw, own) {
+	const body = typeof raw === "string" ? raw : "";
+	if (hasStandaloneLine(body)) return [];
+	return [
+		...new Set([...body.matchAll(PROVENANCE)].map((m) => Number(m[1]))),
+	].filter((n) => n !== own);
+}
+
 runCheck({
 	name: "issue-orphans",
 	usage: "node check-issue-orphans.js [--warn] [--json]",
@@ -28,12 +41,7 @@ runCheck({
 			if (iss.pull_request) continue;
 			scanned++;
 			if (parentOf(iss.parent_issue_url)) continue;
-			if (hasStandaloneLine(iss.body)) continue;
-			const claims = [
-				...new Set(
-					[...(iss.body || "").matchAll(PROVENANCE)].map((m) => Number(m[1])),
-				),
-			].filter((n) => n !== iss.number);
+			const claims = claimsOf(iss.body, iss.number);
 			if (claims.length > 0)
 				unplaced.push({
 					number: iss.number,

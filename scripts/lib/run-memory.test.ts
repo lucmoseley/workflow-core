@@ -195,6 +195,14 @@ describe("startSampler (#5183)", () => {
 			/^the test run store: 1-1\.json: /,
 		);
 	});
+
+	it("reads no memory and no admission from a run file without pids and peaks", () => {
+		const file = path.join(dir, "run.json");
+		fs.writeFileSync(file, JSON.stringify({ admission: { mode: "peak" } }));
+		const env = { [memory.MEMORY_ENV]: file };
+		expect(memory.readRunMemory(env)).toBeNull();
+		expect(memory.readRunAdmission(env)).toBeNull();
+	});
 });
 
 describe("heldUntil (#5183)", () => {

@@ -55,7 +55,11 @@ async function readIssues(repo, now) {
 		"-f",
 		`query=${QUERY}`,
 	]);
-	return parseIssueNodes(JSON.parse(out), now);
+	/** @type {unknown} */
+	const pages = JSON.parse(out);
+	if (!Array.isArray(pages))
+		throw new Error("gh's GraphQL answer named no issues");
+	return parseIssueNodes(pages, now);
 }
 
 const CHECKER = "idle-efforts";

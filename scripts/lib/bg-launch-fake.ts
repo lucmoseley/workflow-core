@@ -29,7 +29,7 @@ export const UNRECORDED = {
 	refused: { status: 1, stdout: "", stderr: "could not start\n" },
 };
 
-export function buildRecordedAnswer(id: string, kind: LaunchKind = "prompted") {
+export function buildRecordedAnswer(id: string, kind: LaunchKind) {
 	const r = recorded.launches[kind];
 	return {
 		stdout: r.stdout.replaceAll(r.id, id),

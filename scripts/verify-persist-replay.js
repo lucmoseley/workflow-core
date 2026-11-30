@@ -288,8 +288,8 @@ function buildVerdictLine(faultedCount, control) {
 module.exports = { main };
 
 if (require.main === module) {
-	main().catch((e) => {
-		writeFd(2, `${e?.message ?? String(e)}\n`);
+	main().catch((/** @type {unknown} */ e) => {
+		writeFd(2, `${e instanceof Error ? e.message : String(e)}\n`);
 		process.exit(2);
 	});
 }

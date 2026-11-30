@@ -186,8 +186,7 @@ async function runRows(rows, staged, ports, voice) {
 }
 
 /**
- * @template {Row} R
- * @param {Ports<R>} ports
+ * @param {Omit<Ports<Row>, "load">} ports
  * @param {Voice} voice
  * @returns {Promise<{ staged: StagedEntry[] } | { exit: number }>}
  */

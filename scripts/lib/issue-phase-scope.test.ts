@@ -8,9 +8,9 @@ import { freshSandbox } from "./arbiter-testkit";
 import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
 import { fakeKitContext } from "./kit-context-fake";
 
-type Decision = { deny: string } | { injectRules: string[] } | null;
+type Decision = { deny: string } | { injectRules: string[] };
 const { decide } = require("./issue-phase-scope.js") as {
-	decide: (command: string, ctx: object) => Decision;
+	decide: (command: string, ctx: object) => Decision | null;
 };
 const { treePorts } = require("./guard-host-ports.js") as {
 	treePorts: (root: string) => object;

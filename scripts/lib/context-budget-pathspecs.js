@@ -9,7 +9,7 @@ const { SELF_PLUGIN_HOOKS, readOwnHooks } = require("./core-hooks.js");
 const { AFTER_EVENTS } = require("./hook-events.js");
 const { hostRoot } = require("./host-root.js");
 const { TRACKER_TEXT } = require("./load-text-module.js");
-const { MANIFEST_REL } = require("./guard-cores.js");
+const { MANIFEST_REL, parseManifest } = require("./guard-cores.js");
 const {
 	CAP_SOURCE,
 	WIRED_SCRIPT_RE,
@@ -99,7 +99,7 @@ function readRuleSourcePathspecs(rev) {
  */
 function readManifestAtRev(rev) {
 	const [rows] = readBlobsAt(rev, [MANIFEST_REL]);
-	return rows ? JSON.parse(rows) : undefined;
+	return rows ? parseManifest(JSON.parse(rows)) : undefined;
 }
 
 /**

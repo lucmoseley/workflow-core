@@ -11,6 +11,7 @@ const { caught, ignoreFailure } = require("./lib/caught.js");
 const { CHILD_ERROR_CHARS } = require("./lib/child-buffer.js");
 const { claudeBin } = require("./lib/claude-bin.js");
 const { parseJsonl } = require("./lib/jsonl.js");
+const { asObject } = require("./lib/json-shape.js");
 const { launchAuthRefusal } = require("./lib/launch-auth.js");
 const { readClaudeVersion } = require("./lib/claude-version.js");
 const { configDir } = require("./lib/config-dir.js");
@@ -46,6 +47,36 @@ const forVersion = (record, version) =>
  * @typedef {{ passed?: string, last?: Verdict }} State
  */
 
+const VERDICTS = new Set(["green", "red", "unprobed"]);
+
+/**
+ * @param {unknown} v
+ * @returns {v is Verdict}
+ */
+function isVerdict(v) {
+	const r = asObject(v);
+	return (
+		typeof r?.version === "string" &&
+		typeof r.verdict === "string" &&
+		VERDICTS.has(r.verdict) &&
+		Array.isArray(r.reasons) &&
+		r.reasons.every((x) => typeof x === "string") &&
+		typeof r.at === "string"
+	);
+}
+
+/**
+ * @param {Record<string, unknown>} o
+ * @returns {State}
+ */
+function parseState(o) {
+	/** @type {State} */
+	const state = {};
+	if (typeof o.passed === "string") state.passed = o.passed;
+	if (isVerdict(o.last)) state.last = o.last;
+	return state;
+}
+
 /** @returns {{ state: State, fault?: string }} */
 function loadState() {
 	let text;
@@ -56,9 +87,8 @@ function loadState() {
 		return { state: {}, fault: caught(e).message };
 	}
 	try {
-		const state = JSON.parse(text);
-		if (state && typeof state === "object" && !Array.isArray(state))
-			return { state };
+		const state = asObject(JSON.parse(text));
+		if (state) return { state: parseState(state) };
 		return { state: {}, fault: "it holds no JSON object" };
 	} catch (e) {
 		return { state: {}, fault: caught(e).message };

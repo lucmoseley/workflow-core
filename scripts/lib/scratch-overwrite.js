@@ -14,7 +14,7 @@ const { SCRATCH_DIR } = require("./scratch-dir.js");
 /**
  * @param {string} given
  * @param {ScratchContext} ctx
- * @returns {import("./guard-entry.js").Decision}
+ * @returns {import("./guard-entry.js").Decision | null}
  */
 function decide(given, ctx) {
 	if (!given.includes(SCRATCH_DIR)) return null;

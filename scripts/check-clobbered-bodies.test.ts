@@ -146,8 +146,8 @@ const stubGh = (
 };
 
 const run = (
-	args: string[] = [],
-	stub?: StubGh,
+	args: string[],
+	stub: StubGh,
 	extraEnv: Record<string, string> = {},
 ) => {
 	const r = runInProcess(SCRIPT, args, {

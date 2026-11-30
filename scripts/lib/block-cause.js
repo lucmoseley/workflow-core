@@ -65,7 +65,7 @@ const API_NEEDS = new Set([
  *   | {cause: "LOCKED_OUT", lockout: Lockout}
  *   | {cause: "UNKNOWN", why: string}} Reading
  * @typedef {{row: unknown, job: unknown, tail: unknown}} Records
- * @typedef {number|null|"unread"} IdleReading
+ * @typedef {number|"unread"} IdleReading
  */
 
 /** @param {unknown} v @returns {v is Record<string, any>} */
@@ -333,7 +333,7 @@ function isRestartRow(row) {
 
 /**
  * @param {{job: unknown, rows: unknown}} records
- * @returns {IdleReading}
+ * @returns {IdleReading | null}
  */
 function resumedIdleSince({ job, rows }) {
 	if (!isObject(job) || typeof job.state !== "string") return "unread";
@@ -504,7 +504,7 @@ const ENDING_MARKERS = new Set(["result:", "needs input:"]);
 
 /**
  * @param {{job: unknown, rows: unknown}} records
- * @returns {IdleReading}
+ * @returns {IdleReading | null}
  */
 function syntheticStopAt({ job, rows: read }) {
 	if (!isObject(job) || typeof job.state !== "string") return "unread";

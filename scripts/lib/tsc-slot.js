@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { orFallback } = require("./caught.js");
+const { asObject } = require("./json-shape.js");
 const { chargeMb, warmTscMb } = require("./launch-charge.js");
 const { escapeRe, requiredGroup } = require("./regex-group.js");
 const { unwrapArgv } = require("./shell-parse.js");
@@ -127,9 +128,11 @@ function runningTsc(rows) {
 function readTscVersion(binTsc) {
 	try {
 		const pkg = path.dirname(path.dirname(fs.realpathSync(binTsc)));
-		const { version } = JSON.parse(
+		/** @type {unknown} */
+		const manifest = JSON.parse(
 			fs.readFileSync(path.join(pkg, "package.json"), "utf8"),
 		);
+		const version = asObject(manifest)?.version;
 		return typeof version === "string" ? version : null;
 	} catch {
 		return null;

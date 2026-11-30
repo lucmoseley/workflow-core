@@ -97,14 +97,12 @@ function entryOf(state, sessionId, now) {
 	return { since: now, failures: 0, retryAt: 0, lastError: null };
 }
 
-/** @typedef {string|null|undefined} Self */
-
-/** @param {Self} self */
+/** @param {string|null|undefined} self */
 const isSelfUnknown = (self) => self === undefined || self === "";
 
 /**
  * @param {AgentRecord} a
- * @param {Self} self
+ * @param {string|null|undefined} self
  * @returns {KeptRow|null}
  */
 function unaddressableRow(a, self) {
@@ -226,7 +224,7 @@ function pendingHold(a, out) {
 
 /**
  * @param {{agents: AgentRecord[], held: Map<string, string[]>,
- *   self: Self, now: number, state: State,
+ *   self: string|null|undefined, now: number, state: State,
  *   finishAt?: (a: {id?: string, sessionId: string}) => number|null,
  *   lastTurn: (a: {id?: string, sessionId: string}) =>
  *     {ended: boolean, at: number|null}|null,
@@ -484,7 +482,7 @@ function logStopped(done, kept, isDirty, log) {
 /**
  * @param {{argv: string[],
  *   listed: import("./registry-agents.js").RegistryListing,
- *   claims: Claims, self: Self, now: number, state: State,
+ *   claims: Claims, self: string|null|undefined, now: number, state: State,
  *   stop: (id: string, sessionId: string) => StopOutcome,
  *   readPss: (pid: number|null|undefined) => number|null,
  *   saveState: (state: State) => void,

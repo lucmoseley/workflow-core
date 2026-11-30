@@ -26,7 +26,7 @@ const PATHS_LISTED_MAX = 3;
 /**
  * @param {string} skill
  * @param {TierContext} ctx
- * @returns {import("./core-contract.js").CoreDecision}
+ * @returns {import("./core-contract.js").CoreDecision | null}
  */
 function decide(skill, ctx) {
 	if (skill === "code-review:code-review") return null;

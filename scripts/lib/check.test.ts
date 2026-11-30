@@ -617,7 +617,7 @@ describe("an unexpected throw", () => {
 
 const spawnRun = (
 	file: string,
-	args: string[] = [],
+	args: string[],
 	env: Record<string, string> = {},
 ) => {
 	const r = keptSpawn("boundary").spawnSync("node", [file, ...args], {
@@ -920,7 +920,7 @@ runCheck({
 
 	const gate = (
 		head: string,
-		staged?: string,
+		staged: string,
 		{
 			worktree,
 			args = ["--against", "HEAD"],
@@ -1077,7 +1077,7 @@ runCheck({
 	});
 
 	describe("--index (#3687)", () => {
-		const index = (head: string, staged?: string, worktree?: string) =>
+		const index = (head: string, staged: string, worktree?: string) =>
 			gate(head, staged, { worktree, args: ["--index"] });
 
 		it("refuses a staged fault HEAD already carries, which --against would pass", () => {

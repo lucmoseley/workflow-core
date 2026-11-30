@@ -12,6 +12,7 @@ const {
 	langOf,
 } = require("./lib/comment-policy.js");
 const { readText } = require("./lib/file-read.js");
+const { asObject, stringMembers } = require("./lib/json-shape.js");
 const {
 	CONFIG_PATH,
 	buildWarningLine,
@@ -101,7 +102,7 @@ const isRequirements = (rel) =>
  * @param {string[]} requirements
  */
 function readManifestDeps(root, requirements) {
-	const pkg = JSON.parse(readOr(root, "package.json") ?? "{}");
+	const pkg = asObject(JSON.parse(readOr(root, "package.json") ?? "{}")) ?? {};
 	const pyproject = readOr(root, "pyproject.toml") ?? "";
 	const fromPyproject = [
 		...pyproject.matchAll(/dependencies\s*=\s*\[([^\]]*)\]/g),
@@ -111,7 +112,7 @@ function readManifestDeps(root, requirements) {
 		),
 	);
 	return [
-		...PACKAGE_KEYS.flatMap((key) => Object.keys(pkg[key] ?? {})),
+		...PACKAGE_KEYS.flatMap((key) => Object.keys(asObject(pkg[key]) ?? {})),
 		...readRequirementDeps(root, requirements),
 		...fromPyproject,
 	].filter(Boolean);
@@ -122,7 +123,8 @@ function readManifestDeps(root, requirements) {
  * @param {string[]} files
  */
 function readTreeFacts(root, files) {
-	const surface = JSON.parse(readOr(root, SURFACE) ?? "{}");
+	const surface = asObject(JSON.parse(readOr(root, SURFACE) ?? "{}")) ?? {};
+	/** @type {unknown} */
 	const pluginSurface = JSON.parse(fs.readFileSync(PLUGIN_SURFACE, "utf8"));
 	const adrDir = path.join(root, ADR_DIR);
 	const config = readConfig({ root, quiet: true });
@@ -133,11 +135,13 @@ function readTreeFacts(root, files) {
 		}),
 	);
 	return {
-		/** @type {Record<string, string[]>} */
-		entryPoints: surface.entryPoints ?? {},
-		commands: new Set(Object.keys(surface.commands ?? {})),
-		/** @type {Set<string>} */
-		copies: new Set(pluginSurface.copies),
+		entryPoints: Object.fromEntries(
+			Object.entries(asObject(surface.entryPoints) ?? {}).map(
+				([k, v]) => /** @type {const} */ ([k, stringMembers(v)]),
+			),
+		),
+		commands: new Set(Object.keys(asObject(surface.commands) ?? {})),
+		copies: new Set(stringMembers(asObject(pluginSurface)?.copies)),
 		adrs,
 		deps: depsPattern(readManifestDeps(root, files.filter(isRequirements))),
 		checkJs: /"checkJs"\s*:\s*true/.test(readOr(root, "tsconfig.json") ?? ""),

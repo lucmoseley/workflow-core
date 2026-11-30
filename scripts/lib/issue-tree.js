@@ -1,7 +1,8 @@
 const { gh, ghApiSlurp } = require("./gh");
+const { asObject, objectsIn } = require("./json-shape.js");
 
 /**
- * @typedef {{ state?: string, pull_request?: object }} SubIssue
+ * @typedef {{ state?: unknown, pull_request?: unknown }} SubIssue
  */
 
 /**
@@ -20,17 +21,20 @@ function localParentOf(iss) {
  * @param {string} [repo]
  * @param {import("node:child_process").ExecFileSyncOptions} [opts]
  * @param {import("./gh.js").GhRun} [run]
- * @returns {any[]}
+ * @returns {Record<string, unknown>[]}
  */
 const readSubIssues = (n, repo = "{owner}/{repo}", opts = {}, run = gh) =>
-	ghApiSlurp([`repos/${repo}/issues/${n}/sub_issues`], opts, run);
+	objectsIn(ghApiSlurp([`repos/${repo}/issues/${n}/sub_issues`], opts, run));
 
 /** @param {number} map */
 const buildArchiveContainerTitle = (map) =>
 	`Archive: closed children of #${map}`;
 
-/** @param {{ sub_issues_summary?: { total?: number } }} k */
-const subIssueTotal = (k) => k.sub_issues_summary?.total ?? 0;
+/** @param {Record<string, unknown>} k */
+const subIssueTotal = (k) => {
+	const total = asObject(k.sub_issues_summary)?.total;
+	return typeof total === "number" ? total : 0;
+};
 
 /** @param {SubIssue} k */
 const isOpenChild = (k) => k.state === "open" && !k.pull_request;

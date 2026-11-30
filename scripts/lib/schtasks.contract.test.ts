@@ -7,15 +7,16 @@ import { afterAll, describe, expect, it } from "vitest";
 import { writeSchtasks } from "./schtasks-fake";
 import {
 	itNamesItsRecorder,
+	type Recording,
 	readRecording,
 	type ToolAnswer,
 } from "./windows-tool-recording";
 
 type Key = "run" | "missing";
 
-const recorded = readRecording<Record<Key, ToolAnswer>>(
+const recorded = readRecording(
 	path.join(__dirname, "..", "fixtures", "schtasks.json"),
-);
+) as Recording<Record<Key, ToolAnswer>>;
 
 const TASK = "Verifier 5743 combining on";
 

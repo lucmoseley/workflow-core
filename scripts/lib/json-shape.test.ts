@@ -1,7 +1,18 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { asObject, objectsIn, stringMembers } from "./json-shape.js";
+import {
+	asObject,
+	labelNames,
+	namedLabels,
+	numberedObjectsIn,
+	objectsIn,
+	stringMembers,
+	stringOrEmpty,
+	stringOrNull,
+	stringOrUndefined,
+	stringRecord,
+} from "./json-shape.js";
 
 describe("asObject", () => {
 	it("keeps a plain object and refuses null, an array and a scalar", () => {
@@ -24,6 +35,14 @@ describe("objectsIn", () => {
 	});
 });
 
+describe("numberedObjectsIn", () => {
+	it("keeps the object members whose number is a number", () => {
+		expect(
+			numberedObjectsIn([{ number: 1, a: 1 }, { number: "2" }, {}, null]),
+		).toEqual([{ number: 1, a: 1 }]);
+	});
+});
+
 describe("stringMembers", () => {
 	it("keeps an array's string members, empty ones included", () => {
 		expect(stringMembers(["a", 1, "", null])).toEqual(["a", ""]);
@@ -32,5 +51,53 @@ describe("stringMembers", () => {
 	it("gives none for a string or an object, never their contents", () => {
 		expect(stringMembers("a")).toEqual([]);
 		expect(stringMembers({ k: "a" })).toEqual([]);
+	});
+});
+
+describe("stringRecord", () => {
+	it("keeps an object's string-valued entries only", () => {
+		expect(stringRecord({ a: "x", b: 1, c: null, d: "" })).toEqual({
+			a: "x",
+			d: "",
+		});
+	});
+
+	it("gives none for an array or a scalar", () => {
+		expect(stringRecord(["a"])).toEqual({});
+		expect(stringRecord("a")).toEqual({});
+	});
+});
+
+describe("string narrowers", () => {
+	it("keep a string and give each its own stand-in for anything else", () => {
+		expect(stringOrNull("a")).toBe("a");
+		expect(stringOrUndefined("a")).toBe("a");
+		expect(stringOrEmpty("a")).toBe("a");
+		for (const v of [null, undefined, 3, {}, ["a"]]) {
+			expect(stringOrNull(v)).toBeNull();
+			expect(stringOrUndefined(v)).toBeUndefined();
+			expect(stringOrEmpty(v)).toBe("");
+		}
+	});
+});
+
+describe("labelNames", () => {
+	it("reads a name from a string label or a label object, dropping the rest", () => {
+		expect(labelNames(["a", { name: "b" }, { name: 3 }, null, {}])).toEqual([
+			"a",
+			"b",
+		]);
+	});
+
+	it("gives none for a value that is no array", () => {
+		expect(labelNames({ name: "a" })).toEqual([]);
+	});
+});
+
+describe("namedLabels", () => {
+	it("reshapes label objects to their name alone, dropping the nameless", () => {
+		expect(
+			namedLabels([{ name: "a", color: "f00" }, "b", { name: 1 }, null]),
+		).toEqual([{ name: "a" }]);
 	});
 });

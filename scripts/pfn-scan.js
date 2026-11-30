@@ -36,7 +36,7 @@ function postComment(issue, body) {
  * @param {{combining?: string, post?: number}} opts
  * @returns {string}
  */
-function scanAndReport(dump, { combining = "not recorded", post } = {}) {
+function scanAndReport(dump, { combining = "not recorded", post }) {
 	const earlier = earlierFlagged(dump);
 	const scan = scanDump(dump);
 	fs.writeFileSync(

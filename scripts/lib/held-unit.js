@@ -1,6 +1,7 @@
 const { readCommitsBy } = require("./arbiter-store");
 const { gitIn } = require("./arbiter-core");
 const { ghJson } = require("./gh");
+const { asObject, labelNames } = require("./json-shape.js");
 const { isGateHolding } = require("./issue-gate");
 const { PARKED_LABEL } = require("./parked");
 const { scriptPath } = require("./script-path");
@@ -37,9 +38,14 @@ function isUnfinishedUnit(issue) {
  * @param {{timeout: number}} opts
  */
 function isUnfinishedUnitIn(tracker, n, opts) {
-	return isUnfinishedUnit(
-		ghJson(["api", `repos/${tracker}/issues/${n}`], opts),
-	);
+	const issue =
+		asObject(ghJson(["api", `repos/${tracker}/issues/${n}`], opts)) ?? {};
+	const { state, labels, body } = issue;
+	return isUnfinishedUnit({
+		state: typeof state === "string" ? state : undefined,
+		labels: labelNames(labels),
+		body: typeof body === "string" ? body : null,
+	});
 }
 
 /**

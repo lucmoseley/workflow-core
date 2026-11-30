@@ -5,6 +5,11 @@ const { parseFiledLine } = require("./filed-line.js");
 const { buildScriptFilerArgv } = require("./script-filer-argv.js");
 const { parseFirstLine } = require("./first-line.js");
 const { GH_TIMEOUT_MS, gh, ghIssueListAll } = require("./gh.js");
+const {
+	numberedObjectsIn,
+	objectsIn,
+	stringMembers,
+} = require("./json-shape.js");
 const { gateLinesOf } = require("./issue-gate.js");
 const { buildStandaloneLine } = require("./standalone-line.js");
 const { similarTitles } = require("./tracker-ops.js");
@@ -130,20 +135,21 @@ function liveQueueDeps(root) {
 	const repo = () => requireKey("tracker", { root });
 	return {
 		openIssue: (title) => {
-			/** @type {{number: number, title: string, body: string, labels: {name: string}[]}|undefined} */
-			const found = ghIssueListAll("issues", [
-				"--repo",
-				repo(),
-				"--state",
-				"open",
-				"--json",
-				"number,title,labels,body",
-			]).find((/** @type {{title: string}} */ r) => r.title === title);
+			const found = numberedObjectsIn(
+				ghIssueListAll("issues", [
+					"--repo",
+					repo(),
+					"--state",
+					"open",
+					"--json",
+					"number,title,labels,body",
+				]),
+			).find((r) => r.title === title);
 			return found
 				? {
 						number: found.number,
-						labels: found.labels.map((l) => l.name),
-						body: found.body,
+						labels: stringMembers(objectsIn(found.labels).map((l) => l.name)),
+						body: typeof found.body === "string" ? found.body : "",
 					}
 				: null;
 		},

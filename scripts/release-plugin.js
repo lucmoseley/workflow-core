@@ -1,6 +1,11 @@
 #!/usr/bin/env node
 
 const fs = require("node:fs");
+const {
+	asObject,
+	numberedObjectsIn,
+	objectsIn,
+} = require("./lib/json-shape.js");
 const { writeFd } = require("./lib/write-fd.js");
 const os = require("node:os");
 const path = require("node:path");
@@ -82,7 +87,7 @@ function refusal(message) {
  * @param {string} root
  * @param {string} command
  * @param {string} label
- * @param {NodeJS.ProcessEnv} [env]
+ * @param {NodeJS.ProcessEnv} env
  */
 function verifyOrThrow(root, command, label, env) {
 	const result = runVerify(command, {
@@ -109,6 +114,7 @@ function surfaceContractOrThrow(root) {
 		},
 	);
 	if (r.status === 0) return;
+	/** @type {unknown} */
 	let envelope;
 	try {
 		envelope = JSON.parse(r.stdout);
@@ -118,11 +124,10 @@ function surfaceContractOrThrow(root) {
 			{ cause: e },
 		);
 	}
-	const faults = envelope.findings.map(
-		(/** @type {{message: string}} */ f) => f.message,
-	);
+	const report = asObject(envelope);
+	const faults = objectsIn(report?.findings).map((f) => String(f.message));
 	throw new Error(
-		`the helper surface breaks its contract — ${faults.length > 0 ? faults.join("; ") : envelope.summary}`,
+		`the helper surface breaks its contract — ${faults.length > 0 ? faults.join("; ") : String(report?.summary)}`,
 	);
 }
 
@@ -146,18 +151,36 @@ function helperCheck(adopterRoot, pluginRoot, env) {
 }
 
 /**
+ * @param {unknown} v
+ * @returns {{number: number, id: number}}
+ */
+function parseCreatedIssue(v) {
+	const o = asObject(v);
+	if (o === null || typeof o.number !== "number" || typeof o.id !== "number")
+		throw new Error("gh returned no created issue");
+	return { number: o.number, id: o.id };
+}
+
+/**
  * @param {string} root
  * @returns {{plugin: {name: string, version: string}, tag: string}}
  */
 function readReleaseTarget(root) {
 	const show = (/** @type {string} */ f) =>
-		JSON.parse(git(root, ["show", `HEAD:.claude-plugin/${f}`]));
-	const plugin = show("plugin.json");
+		asObject(JSON.parse(git(root, ["show", `HEAD:.claude-plugin/${f}`])));
+	const manifest = show("plugin.json");
+	const name = manifest?.name;
+	const version = manifest?.version;
+	if (typeof name !== "string" || typeof version !== "string")
+		throw new Error(
+			".claude-plugin/plugin.json names no plugin name and version",
+		);
+	const plugin = { name, version };
 	const tag = `v${plugin.version}`;
-	const entry = show("marketplace.json").plugins.find(
-		(/** @type {{name: string}} */ p) => p.name === plugin.name,
+	const entry = objectsIn(show("marketplace.json")?.plugins).find(
+		(p) => p.name === plugin.name,
 	);
-	const ref = entry?.source?.ref;
+	const ref = asObject(entry?.source)?.ref;
 	if (ref !== tag) {
 		throw new Error(
 			`.claude-plugin/marketplace.json pins ${plugin.name} to ${ref ?? "no ref"}, not ${tag}`,
@@ -427,7 +450,6 @@ function fileBumpIssues(repos, tag) {
 			});
 	};
 	for (const repo of repos) {
-		/** @type {{number: number, id: number, title: string, assignees: unknown[]}[]|null} */
 		const older = ghStep(
 			repo,
 			[
@@ -435,8 +457,21 @@ function fileBumpIssues(repos, tag) {
 				`repos/${repo}/issues?state=open&labels=${MIGRATION_LABEL}&per_page=100`,
 			],
 			(args) =>
-				ghApiSlurp(args.slice(1)).filter(
-					(i) => !i.pull_request && i.title.startsWith(BUMP_TITLE),
+				numberedObjectsIn(ghApiSlurp(args.slice(1))).flatMap(
+					({ number, id, title, assignees, pull_request }) =>
+						!pull_request &&
+						typeof id === "number" &&
+						typeof title === "string" &&
+						title.startsWith(BUMP_TITLE)
+							? [
+									{
+										number,
+										id,
+										title,
+										assignees: Array.isArray(assignees) ? assignees : [],
+									},
+								]
+							: [],
 				),
 		);
 		if (older === null) continue;
@@ -465,7 +500,7 @@ function fileBumpIssues(repos, tag) {
 				"-f",
 				`labels[]=${RELEASE_BUMP_LABEL}`,
 			],
-			(args) => JSON.parse(gh(args)),
+			(args) => parseCreatedIssue(JSON.parse(gh(args))),
 		);
 		if (created === null) continue;
 		filed.push(repo);

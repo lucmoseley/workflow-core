@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
+const { asObject } = require("./json-shape.js");
 const { requiredGroup } = require("./regex-group.js");
 
 const CORE_STYLE = "Core voice";
@@ -71,16 +72,13 @@ const pluginOf = (name) => {
  * @returns {{plugin: string, styles: string[]}}
  */
 function readPluginStyles(pluginRoot) {
-	const manifest = JSON.parse(
-		fs.readFileSync(
-			path.join(pluginRoot, ".claude-plugin", "plugin.json"),
-			"utf8",
-		),
-	);
+	const file = path.join(pluginRoot, ".claude-plugin", "plugin.json");
+	const plugin = asObject(JSON.parse(fs.readFileSync(file, "utf8")))?.name;
+	if (typeof plugin !== "string") throw new Error(`${file} names no plugin`);
 	return {
-		plugin: manifest.name,
+		plugin,
 		styles: readStylesIn(path.join(pluginRoot, ".claude", "output-styles")).map(
-			(s) => namespaced(manifest.name, s),
+			(s) => namespaced(plugin, s),
 		),
 	};
 }

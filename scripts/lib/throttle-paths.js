@@ -32,8 +32,8 @@ const historyFile = (env = process.env) =>
 	env.WFC_THROTTLE_HISTORY ||
 	machineFile(".self-throttling-history.jsonl", env);
 
-/** @param {Record<string, string | undefined>} [env] @returns {Record<string, string>} */
-const throttleEnv = (env = process.env) => ({
+/** @param {Record<string, string | undefined>} env @returns {Record<string, string>} */
+const throttleEnv = (env) => ({
 	WFC_THROTTLE_STATE: stateFile(env),
 	WFC_THROTTLE_REFRESH_STAMP: refreshStamp(env),
 	WFC_THROTTLE_HISTORY: historyFile(env),

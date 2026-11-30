@@ -108,4 +108,12 @@ describe("readSnapshot (#2693)", () => {
 		expect(read.snapshot).toBeNull();
 		expect(read.why).toMatch(/JSON/);
 	});
+
+	it("says why where the file holds no snapshot", () => {
+		write(JSON.stringify({ ...snapshot, waiting: [{ days: 3 }] }));
+		expect(readSnapshot(root(), "acme/a")).toEqual({
+			snapshot: null,
+			why: "it holds no pick-next snapshot",
+		});
+	});
 });

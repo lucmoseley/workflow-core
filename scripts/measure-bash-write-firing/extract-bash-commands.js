@@ -74,7 +74,7 @@ async function main() {
 module.exports = { main };
 
 if (require.main === module)
-	main().catch((e) => {
+	main().catch((/** @type {unknown} */ e) => {
 		console.error(e);
 		process.exitCode = 1;
 	});

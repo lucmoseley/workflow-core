@@ -4,6 +4,7 @@ const { hostRoot } = require("./host-root");
 const { parseJsonl } = require("./jsonl.js");
 const { findTranscript, subagentDirOf } = require("./transcript");
 const { orFallback } = require("./caught.js");
+const { asObject } = require("./json-shape.js");
 
 /** @typedef {import("./transcript.js").TranscriptRecord} TranscriptRecord */
 
@@ -309,9 +310,15 @@ function readSessionFiles(mainFile) {
  * @returns {CostTable | null}
  */
 function readCostTable(file = costTableFile()) {
-	const t = orFallback(() => JSON.parse(fs.readFileSync(file, "utf8")), null);
+	const t = asObject(
+		orFallback(
+			/** @returns {unknown} */ () => JSON.parse(fs.readFileSync(file, "utf8")),
+			null,
+		),
+	);
 	if (
-		typeof t?.meanUsd === "number" &&
+		t !== null &&
+		typeof t.meanUsd === "number" &&
 		Array.isArray(t.quantilesUsd) &&
 		t.quantilesUsd.length >= 2 &&
 		t.quantilesUsd.every((/** @type {unknown} */ q) => typeof q === "number") &&
@@ -325,7 +332,7 @@ function readCostTable(file = costTableFile()) {
 				p.every((x) => typeof x === "number"),
 		)
 	)
-		return t;
+		return /** @type {CostTable} */ (t);
 	return null;
 }
 

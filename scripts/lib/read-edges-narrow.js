@@ -21,6 +21,7 @@ const {
 const { isJsTestFile } = require("./test-kind.js");
 const { gitOutcome } = require("./git.js");
 const { readBytes } = require("./file-read.js");
+const { asObject, stringMembers } = require("./json-shape.js");
 
 /** @typedef {import("./test-read-edges.js").Derivation} Derivation */
 
@@ -142,7 +143,11 @@ function openWorld(root, { head, staged, tests }, sites) {
 	const read = buildBlobReader(root, oids);
 	const have = read(OUT);
 	/** @type {Record<string, string[]>} */
-	const committed = JSON.parse(have).edges ?? {};
+	const committed = {};
+	for (const [t, reads] of Object.entries(
+		asObject(asObject(JSON.parse(have))?.edges) ?? {},
+	))
+		committed[t] = stringMembers(reads);
 	if (buildManifestText(committed) !== have)
 		return { why: "the committed manifest is not the generator's render" };
 	for (const t of tests) {
@@ -346,10 +351,10 @@ function applyTest(world, t) {
 
 /**
  * @param {string} root
- * @param {{ sites?: boolean }} [opts]
+ * @param {{ sites?: boolean }} opts
  * @returns {Narrowed | FullOnly}
  */
-function narrowedRender(root, { sites = false } = {}) {
+function narrowedRender(root, { sites = false }) {
 	const shape = readShape(root);
 	if ("why" in shape) return shape;
 	const world = openWorld(root, shape, sites);

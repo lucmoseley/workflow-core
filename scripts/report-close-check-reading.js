@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 const fs = require("node:fs");
+const { asObject } = require("./lib/json-shape.js");
 const { scriptPath } = require("./lib/script-path.js");
 const path = require("node:path");
 const { writeFd } = require("./lib/write-fd.js");
@@ -84,13 +85,15 @@ const RUNG_LABEL = {
  * @returns {Baseline}
  */
 function readBaseline() {
+	/** @type {unknown} */
 	const data = JSON.parse(
 		fs.readFileSync(path.join(hostRoot(), BASELINE), "utf8"),
 	);
-	const rows = /** @type {{ separation_prompt?: unknown }[]} */ (data.rows);
+	const rows = asObject(data)?.rows;
+	if (!Array.isArray(rows)) throw new Error(`${BASELINE} has no rows`);
 	return {
 		rounds: rows.length,
-		prompts: rows.filter((r) => r.separation_prompt != null).length,
+		prompts: rows.filter((r) => asObject(r)?.separation_prompt != null).length,
 	};
 }
 

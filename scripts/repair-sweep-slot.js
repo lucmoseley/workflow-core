@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 const fs = require("node:fs");
+const { asObject } = require("./lib/json-shape.js");
 const path = require("node:path");
 const { buildErrorText, caught } = require("./lib/caught.js");
 const { now } = require("./lib/check.js");
@@ -33,7 +34,7 @@ function dueSlot(t) {
  */
 function readSettled(marker) {
 	try {
-		const slot = JSON.parse(fs.readFileSync(marker, "utf8")).slot;
+		const slot = asObject(JSON.parse(fs.readFileSync(marker, "utf8")))?.slot;
 		return typeof slot === "string" ? slot : null;
 	} catch (e) {
 		if (caught(e).code === "ENOENT") return null;

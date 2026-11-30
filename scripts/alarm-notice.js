@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-const { buildActionsApi } = require("./lib/actions-api.js");
+const { buildActionsApi, missingActionsVars } = require("./lib/actions-api.js");
 const { runNotice } = require("./lib/alarm-notice.js");
 const { readConfig } = require("./lib/workflow-core-config.js");
 
@@ -19,6 +19,13 @@ function main() {
 	) {
 		say(
 			"::error title=Notice broken::Needs `codeRepo` and `founderNotice` in .claude/workflow-core.json, GITHUB_REPOSITORY, and NOTICE_ISSUE as an issue number.",
+		);
+		return Promise.resolve(2);
+	}
+	const missing = missingActionsVars(process.env);
+	if (missing.length > 0) {
+		say(
+			`::error title=Notice broken::Needs ${missing.join(", ")} in the environment.`,
 		);
 		return Promise.resolve(2);
 	}

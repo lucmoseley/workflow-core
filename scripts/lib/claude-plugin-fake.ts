@@ -105,12 +105,12 @@ export const REFUSED_PATH = "/synthetic/absent";
 export const refusalOf = (source: string) =>
 	recorded.responses.refusal.stderr.replace(REFUSED_PATH, source);
 
-export const alwaysOnLine = (figure?: string) =>
+export const alwaysOnLine = (figure: string | undefined) =>
 	figure === undefined
 		? recorded.responses.details.alwaysOn
 		: recorded.responses.details.alwaysOn.replace(/~[\d,.]+k?/, `~${figure}`);
 
-export function writeClaudePluginFake(dir: string, fake: PluginFake = {}) {
+export function writeClaudePluginFake(dir: string, fake: PluginFake) {
 	const { alwaysOn, ...rest } = fake;
 	fs.writeFileSync(
 		path.join(dir, "claude-plugin-fake.json"),

@@ -50,6 +50,10 @@ const FIRST_LAUNCH: OverflowLaunch = {
 	sessionId: SESSION,
 };
 
+type AnswersByPort = {
+	[P in keyof ResumeIo]?: Record<string, ReturnType<ResumeIo[P]>>;
+};
+
 export const ANSWERS = {
 	authRefusal: {
 		admitted: null,
@@ -187,9 +191,7 @@ export const ANSWERS = {
 		live: `${SESSION} is still live`,
 	},
 	moveParkedBy: { moved: undefined },
-} satisfies {
-	[P in keyof ResumeIo]?: Record<string, ReturnType<ResumeIo[P]>>;
-};
+} satisfies AnswersByPort;
 
 export const FAULTS = {
 	overflowLookup: { unreadable: "dispatched.jsonl would not read: EISDIR" },
@@ -211,7 +213,7 @@ export type Picks = {
 	[P in keyof Answers]?: AnswerPick<P> | AnswerPick<P>[];
 };
 
-export function fakeResumeIo(picks: Picks = {}, env?: NodeJS.ProcessEnv) {
+export function fakeResumeIo(picks: Picks, env?: NodeJS.ProcessEnv) {
 	const processEnv = env ?? { PATH: "/bin" };
 	const calls: { port: string; args: unknown[] }[] = [];
 	const lines: string[] = [];

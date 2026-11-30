@@ -14,6 +14,7 @@ const { WIDE_SHA } = require("./git.js");
 const { readDefaultChangedBase } = require("./changed-selection.js");
 const { gitRead, readUntrackedFiles } = require("./dirty-tree.js");
 const { ghJson, parseErrLine } = require("./gh.js");
+const { numberedObjectsIn } = require("./json-shape.js");
 const { hostRoot } = require("./host-root.js");
 const { scriptPath } = require("./script-path.js");
 const { escapeRe } = require("./regex-group.js");
@@ -215,18 +216,22 @@ const openTicketFinder = (root) => {
 function listOpenIssues(root) {
 	try {
 		return {
-			rows: ghJson(
-				[
-					"issue",
-					"list",
-					"--state",
-					"open",
-					"--limit",
-					String(OPEN_ISSUE_LIMIT),
-					"--json",
-					"number,title",
-				],
-				{ cwd: root, timeout: TICKET_TIMEOUT_MS },
+			rows: numberedObjectsIn(
+				ghJson(
+					[
+						"issue",
+						"list",
+						"--state",
+						"open",
+						"--limit",
+						String(OPEN_ISSUE_LIMIT),
+						"--json",
+						"number,title",
+					],
+					{ cwd: root, timeout: TICKET_TIMEOUT_MS },
+				),
+			).flatMap(({ number, title }) =>
+				typeof title === "string" ? [{ number, title }] : [],
 			),
 		};
 	} catch (error) {

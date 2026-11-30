@@ -1,3 +1,5 @@
+const { asObject } = require("./json-shape.js");
+
 const PRECONDITION_BUSY_PCT = 550;
 const PRECONDITION_WIN_MB = 900;
 
@@ -33,14 +35,16 @@ const LOAD1_LINE = 20;
  * @returns {Gate|null}
  */
 function parseGate(text) {
-	let g;
+	/** @type {unknown} */
+	let raw;
 	try {
-		g = JSON.parse(text);
+		raw = JSON.parse(text);
 	} catch {
 		return null;
 	}
-	const isWhole = (/** @type {unknown} */ v) =>
-		typeof v === "number" && Number.isInteger(v) && v > 0;
+	const g = asObject(raw);
+	/** @param {unknown} v @returns {v is number} */
+	const isWhole = (v) => typeof v === "number" && Number.isInteger(v) && v > 0;
 	return g !== null &&
 		isWhole(g.ticket) &&
 		isWhole(g.minutes) &&

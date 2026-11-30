@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 const path = require("node:path");
+const { asObject } = require("./lib/json-shape.js");
 const { scriptPath } = require("./lib/script-path.js");
 const { spawnChild } = require("./lib/child-spawn.js");
 const { parseOrExit } = require("./lib/cli-args.js");
@@ -13,6 +14,21 @@ const USAGE = `usage: node ${scriptPath("refill-review-run.js")} '<reviewStep st
 // #3765 guess
 const REVIEW_TIMEOUT_MS = 30 * 60 * 1000;
 
+/**
+ * @param {unknown} v
+ * @returns {v is import("./lib/refill-loop.js").ReviewStart}
+ */
+function isReviewStart(v) {
+	const o = asObject(v);
+	return (
+		o !== null &&
+		typeof o.due === "boolean" &&
+		typeof o.script === "string" &&
+		typeof o.label === "string" &&
+		typeof o.today === "string"
+	);
+}
+
 function main() {
 	const { positionals } = parseOrExit(process.argv.slice(2), {
 		usage: USAGE,
@@ -21,8 +37,10 @@ function main() {
 	const [start] = positionals;
 	if (start === undefined)
 		throw new Error("parseOrExit passed no reviewStep start despite min: 1");
-	/** @type {import("./lib/refill-loop.js").ReviewStart} */
+	/** @type {unknown} */
 	const run = JSON.parse(start);
+	if (!isReviewStart(run))
+		throw new Error("the reviewStep start is no review start");
 	const files = loopFiles();
 	const lock = pidLock(files.reviewPid, REVIEW_RUNNER);
 	if (!lock.acquire()) return;

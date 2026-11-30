@@ -49,7 +49,7 @@ function bareSegment(command, ports) {
 /**
  * @param {string} command
  * @param {UnaskedContext} ctx
- * @returns {import("./guard-entry.js").Decision}
+ * @returns {import("./guard-entry.js").Decision | null}
  */
 function decide(command, ctx) {
 	const bare = bareSegment(command, ctx);

@@ -28,9 +28,11 @@ const { writeReport } = require("./lib/notify-report.js");
 const {
 	findInstallRecord,
 	findPin,
+	readJsonSafe,
 	readPluginState,
 	resolveConfigDir,
 } = require("./lib/plugin-state.js");
+const { asObject } = require("./lib/json-shape.js");
 const { walkAndCommit } = require("./lib/walk-and-commit.js");
 const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.js");
 const { caught } = require("./lib/caught.js");
@@ -42,18 +44,6 @@ const BUNDLED_WALKER = require.resolve("./lib/walk-and-commit.js");
 
 const PS_BIN = () => process.env.WFC_PS || "ps";
 const PS_LINE = /^(\d+)\s+(\S+)((?:\s.*)?)$/;
-
-/**
- * @param {string} at
- * @returns {any}
- */
-function readJsonSafe(at) {
-	try {
-		return JSON.parse(fs.readFileSync(at, "utf8"));
-	} catch {
-		return null;
-	}
-}
 
 /** @returns {string[][]} */
 function readClaudeSessions() {
@@ -180,10 +170,12 @@ function reconcile({ root, pluginRoot, emit }) {
 		lines.push(line);
 		emit(line);
 	};
-	const plugin = readJsonSafe(
-		path.join(pluginRoot, ".claude-plugin", "plugin.json"),
-	);
-	if (!plugin?.name) return { action: "no-plugin", lines };
+	const pluginName = asObject(
+		readJsonSafe(path.join(pluginRoot, ".claude-plugin", "plugin.json")),
+	)?.name;
+	if (typeof pluginName !== "string" || pluginName === "")
+		return { action: "no-plugin", lines };
+	const plugin = { name: pluginName };
 
 	const cfg = resolveConfigDir();
 	const state = readPluginState({ root, pluginRoot, configDir: cfg });
@@ -218,7 +210,7 @@ function reconcile({ root, pluginRoot, emit }) {
 		);
 
 	const { source } = findPin(
-		readJsonSafe(path.join(root, ".claude", "settings.json")) ?? {},
+		readJsonSafe(path.join(root, ".claude", "settings.json")),
 		plugin.name,
 	);
 	if (!source?.url) {

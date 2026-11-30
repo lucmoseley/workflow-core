@@ -45,7 +45,7 @@ const DROPPED_PREFIX = "dropped/";
 
 /**
  * @param {string|null|undefined} tree
- * @param {string} [root]
+ * @param {string | undefined} root
  * @returns {string|null}
  */
 function ownQueueName(tree, root) {
@@ -104,11 +104,10 @@ const QUEUE_REFSPEC = trackingRefspec(`${QUEUE_PREFIX}*`);
 const QUEUE_TRACKING_GLOB = `refs/remotes/${REMOTE}/${QUEUE_PREFIX}*`;
 
 /**
- * @param {{tree?: string}} [opts]
+ * @param {{tree?: string}} opts
  * @returns {string}
  */
-function pushedRef(opts) {
-	const tree = opts?.tree;
+function pushedRef({ tree }) {
 	if (!tree) return VERIFIED_REF;
 	const own = ownQueueRef(tree);
 	if (own === null) return VERIFIED_REF;
@@ -118,14 +117,14 @@ function pushedRef(opts) {
 }
 
 /**
- * @param {{root?: string, tree?: string}} [opts]
+ * @param {{root?: string, tree?: string}} opts
  * @returns {string}
  */
-function readUnpushedRef(opts) {
+function readUnpushedRef({ root, tree }) {
 	const { execGit } = require("./git.js");
 	const git = (/** @type {string[]} */ args) =>
 		execGit(args, {
-			cwd: opts?.tree ?? opts?.root,
+			cwd: tree ?? root,
 			encoding: "utf8",
 			stdio: ["ignore", "pipe", "ignore"],
 		}).trim();
@@ -141,7 +140,7 @@ function readUnpushedRef(opts) {
 					]),
 		null,
 	);
-	return upstream ?? pushedRef({ tree: opts?.tree });
+	return upstream ?? pushedRef({ tree });
 }
 
 if (require.main === module) {
@@ -153,10 +152,7 @@ if (require.main === module) {
 	);
 	const answer = command === "pushed" ? pushedRef : readUnpushedRef;
 	const [tree] = positionals;
-	require("./write-fd.js").writeFd(
-		1,
-		`${answer(tree ? { tree } : undefined)}\n`,
-	);
+	require("./write-fd.js").writeFd(1, `${answer(tree ? { tree } : {})}\n`);
 }
 
 module.exports = {

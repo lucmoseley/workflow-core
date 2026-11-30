@@ -178,10 +178,10 @@ function parseNumstatCount(m, n) {
 /**
  * @param {Start} start
  * @param {string} head
- * @param {string[] | undefined} exclude
+ * @param {string[]} exclude
  * @returns {Commit[]}
  */
-function readWindowCommits(start, head, exclude = []) {
+function readWindowCommits(start, head, exclude) {
 	const range =
 		"sha" in start
 			? [`${start.sha}..${head}`]
@@ -281,12 +281,13 @@ function partnersOf(commits, hot) {
 	);
 }
 
+/** @returns {{ exclude: string[] }} */
 function readArchScanConfig() {
 	const c = readConfig();
 	const file = path.relative(hostRoot(), c.file);
 	const fault = archScanFault(c);
 	if (fault) throw new Error(`${file}: ${fault}`);
-	return c.archScan ?? {};
+	return { exclude: c.archScan?.exclude ?? [] };
 }
 
 /**

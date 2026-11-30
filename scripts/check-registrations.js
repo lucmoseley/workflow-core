@@ -17,6 +17,7 @@ const {
 	ownHooksFile,
 } = require("./lib/core-hooks.js");
 const R = require("./lib/registrations.js");
+const { asObject } = require("./lib/json-shape.js");
 const { caught } = require("./lib/caught.js");
 const { CONFIG_PATH } = require("./lib/workflow-core-config.js");
 
@@ -38,7 +39,7 @@ function brokenBy(ctx, e) {
  * @param {Ctx} ctx
  * @param {string} root
  * @param {string} rel
- * @returns {any}
+ * @returns {unknown}
  */
 function readJson(ctx, root, rel) {
 	const at = path.join(root, rel);
@@ -140,6 +141,12 @@ function report(ctx, tag, faults) {
 }
 
 /**
+ * @param {unknown} v
+ * @returns {v is R.Registry}
+ */
+const isRegistry = (v) => R.shapeFaults(v).length === 0;
+
+/**
  * @param {Ctx} ctx
  * @param {string} root
  * @returns {R.Registry}
@@ -156,10 +163,9 @@ function readHostRegistry(ctx, root) {
 			},
 		]);
 	else {
-		const shape = R.shapeFaults(json);
-		if (shape.length > 0)
+		if (!isRegistry(json))
 			ctx.broken(
-				`${R.HOST_REGISTRATIONS} ${shape.join("; ")} — nothing was judged`,
+				`${R.HOST_REGISTRATIONS} ${R.shapeFaults(json).join("; ")} — nothing was judged`,
 			);
 		registry = json;
 	}
@@ -185,8 +191,12 @@ function readHostRegistry(ctx, root) {
  * @returns {R.Fault[]}
  */
 function needleFaults(ctx, root, registered) {
-	const host = readJson(ctx, root, R.HOST_NEEDLES)?.guards ?? {};
-	const core = JSON.parse(fs.readFileSync(CORE_NEEDLES, "utf8")).guards;
+	const host =
+		asObject(asObject(readJson(ctx, root, R.HOST_NEEDLES))?.guards) ?? {};
+	const core =
+		asObject(
+			asObject(JSON.parse(fs.readFileSync(CORE_NEEDLES, "utf8")))?.guards,
+		) ?? {};
 	const keys = guardKeys(registered);
 	const file = ownHooksFile(root);
 	return [

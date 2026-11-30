@@ -3,6 +3,11 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { GH_TIMEOUT_MS, gh, ghIssueListAll } = require("./gh");
+const {
+	numberedObjectsIn,
+	objectsIn,
+	stringMembers,
+} = require("./json-shape.js");
 
 const issueBodyScript = () =>
 	process.env.WFC_ISSUE_BODY || path.join(__dirname, "..", "issue-body.js");
@@ -16,7 +21,6 @@ const issueBodyScript = () =>
  * @returns {TrackingRow[]}
  */
 function readRows({ label, repo }, state, opts) {
-	/** @type {{ number: number, title: string, labels: { name: string }[], closedAt?: string | null, createdAt: string }[]} */
 	const rows = ghIssueListAll(
 		"issues",
 		[
@@ -29,13 +33,20 @@ function readRows({ label, repo }, state, opts) {
 		],
 		opts,
 	);
-	return rows.map((r) => ({
-		number: r.number,
-		title: r.title,
-		labels: (r.labels || []).map((l) => l.name),
-		closedAt: r.closedAt || null,
-		createdAt: r.createdAt,
-	}));
+	return numberedObjectsIn(rows).flatMap((r) =>
+		typeof r.title === "string"
+			? [
+					{
+						number: r.number,
+						title: r.title,
+						labels: stringMembers(objectsIn(r.labels).map((l) => l.name)),
+						closedAt:
+							typeof r.closedAt === "string" && r.closedAt ? r.closedAt : null,
+						createdAt: typeof r.createdAt === "string" ? r.createdAt : "",
+					},
+				]
+			: [],
+	);
 }
 
 /**

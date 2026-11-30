@@ -38,7 +38,7 @@ const UNREAD = `: >"$file"`;
 
 export function writeCdb(
 	dir: string,
-	{ exit = 0, reads = true }: { exit?: number; reads?: boolean } = {},
+	{ exit = 0, reads = true }: { exit?: number; reads?: boolean },
 ): string {
 	return writeFakeBin(
 		dir,

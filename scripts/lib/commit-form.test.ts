@@ -27,12 +27,11 @@ import { buildBashPayload } from "./pretool-guard-testkit";
 
 type Decision =
 	| { deny: string }
-	| { injectRules: string[]; skip?: string[]; prelude?: string }
-	| null;
+	| { injectRules: string[]; skip?: string[]; prelude?: string };
 
 const req = createRequire(__filename);
 const { decide } = req("./commit-form.js") as {
-	decide: (command: string, ctx: object) => Decision;
+	decide: (command: string, ctx: object) => Decision | null;
 };
 const { buildHostPorts } = req("./commit-form-host.js") as {
 	buildHostPorts: (env: { root: string }) => object;
@@ -78,7 +77,7 @@ const judge = (
 	cwd = shared,
 	session: string | null = "test",
 	env: Record<string, string> = {},
-): Decision => {
+): Decision | null => {
 	const saved = Object.keys(env).map((k) => [k, process.env[k]] as const);
 	for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
 	try {
@@ -97,7 +96,7 @@ const judge = (
 	}
 };
 
-const said = (d: Decision) => {
+const said = (d: Decision | null) => {
 	if (d === null) return "";
 	return "deny" in d ? d.deny : (d.prelude ?? "");
 };
@@ -109,7 +108,7 @@ const run = (
 	env: Record<string, string> = {},
 ) => said(judge(command, cwd, session, env));
 
-const verdictOf = (d: Decision): Verdict => {
+const verdictOf = (d: Decision | null): Verdict => {
 	if (d === null) return "allow";
 	if ("deny" in d) return "deny";
 	return d.prelude && d.injectRules.length === 0 ? "warn" : "allow";
@@ -132,18 +131,18 @@ const readDenyReason = (
 	return d.deny;
 };
 
-const handed = (d: Decision) => {
+const handed = (d: Decision | null) => {
 	if (d === null || "deny" in d) return [];
 	const skip = new Set(d.skip ?? []);
 	return d.injectRules.filter((id) => !skip.has(id));
 };
 
-const handedText = (d: Decision) =>
+const handedText = (d: Decision | null) =>
 	handed(d)
 		.map((id) => readRuleText(id))
 		.join("\n\n");
 
-const handedProse = (d: Decision) => handedText(d).replace(/\s+/g, " ");
+const handedProse = (d: Decision | null) => handedText(d).replace(/\s+/g, " ");
 
 const logged = () => logs.join("\n");
 

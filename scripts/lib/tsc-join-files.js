@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { ignoreFailure } = require("./caught.js");
 const { escapeRe, requiredGroup } = require("./regex-group.js");
+const { asObject } = require("./json-shape.js");
 
 const JOIN_PREFIX = "wfc-tsc-join-";
 const RUN_PREFIX = "wfc-tsc-run-";
@@ -12,6 +13,23 @@ const RUN_PREFIX = "wfc-tsc-run-";
  * @typedef {{ pid: number, start: number, at: number, session: string | null, run: RunId }} JoinRecord
  * @typedef {{ code: number, signal: NodeJS.Signals | null, spawnedAt: number, endedAt: number }} RunResult
  */
+
+/** @param {unknown} value @returns {value is JoinRecord} */
+const isJoinRecord = (value) => {
+	const record = asObject(value);
+	return (
+		typeof record?.pid === "number" &&
+		typeof asObject(record.run)?.pid === "number"
+	);
+};
+
+/** @param {unknown} value @returns {value is RunResult} */
+const isRunResult = (value) => {
+	const record = asObject(value);
+	return (
+		typeof record?.spawnedAt === "number" && typeof record.code === "number"
+	);
+};
 
 /**
  * @param {string} dir
@@ -52,10 +70,10 @@ function writeJoinMarker(dir, record, queueFs = fs) {
 
 /**
  * @param {string} dir
- * @param {typeof fs} [queueFs]
+ * @param {typeof fs} queueFs
  * @returns {{ file: string, record: JoinRecord }[]}
  */
-function readJoinMarkers(dir, queueFs = fs) {
+function readJoinMarkers(dir, queueFs) {
 	let names;
 	try {
 		names = queueFs.readdirSync(dir);
@@ -68,11 +86,9 @@ function readJoinMarkers(dir, queueFs = fs) {
 		.flatMap((name) => {
 			const file = path.join(dir, name);
 			try {
+				/** @type {unknown} */
 				const record = JSON.parse(String(queueFs.readFileSync(file, "utf8")));
-				return typeof record?.pid === "number" &&
-					typeof record?.run?.pid === "number"
-					? [{ file, record }]
-					: [];
+				return isJoinRecord(record) ? [{ file, record }] : [];
 			} catch {
 				return [];
 			}
@@ -158,13 +174,11 @@ function openCapture(dir, run, { queueFs = fs, say, label }) {
  */
 function readResult(dir, run, queueFs = fs) {
 	try {
+		/** @type {unknown} */
 		const record = JSON.parse(
 			String(queueFs.readFileSync(runFiles(dir, run).result, "utf8")),
 		);
-		return typeof record?.spawnedAt === "number" &&
-			typeof record?.code === "number"
-			? record
-			: null;
+		return isRunResult(record) ? record : null;
 	} catch {
 		return null;
 	}

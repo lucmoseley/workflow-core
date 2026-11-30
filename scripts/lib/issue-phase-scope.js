@@ -49,7 +49,7 @@ const CARD_ID = /^[a-z0-9][a-z0-9-]*$/;
 /**
  * @param {string} command
  * @param {PhaseContext} ctx
- * @returns {Decision}
+ * @returns {Decision | null}
  */
 function decide(command, ctx) {
 	/** @type {Run} */

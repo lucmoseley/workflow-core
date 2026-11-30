@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught");
 const { hostRoot } = require("./host-root");
+const { asObject } = require("./json-shape.js");
 
 /**
  * @param {import("./check").Ctx} ctx
@@ -9,6 +10,7 @@ const { hostRoot } = require("./host-root");
  * @returns {Record<string, unknown>}
  */
 function loadSettledFile(ctx, { file, keyedBy, entryFault }) {
+	/** @type {unknown} */
 	let data;
 	try {
 		data = JSON.parse(fs.readFileSync(path.join(hostRoot(), file), "utf8"));
@@ -19,13 +21,14 @@ function loadSettledFile(ctx, { file, keyedBy, entryFault }) {
 			`${file} unparseable — ${err.message}. Fix its JSON, or delete it to accept nothing.`,
 		);
 	}
-	if (data === null || typeof data !== "object" || Array.isArray(data))
-		ctx.broken(`${file} malformed — not an object keyed by ${keyedBy}`);
-	for (const [key, entry] of Object.entries(data)) {
+	const settled = asObject(data);
+	if (settled === null)
+		return ctx.broken(`${file} malformed — not an object keyed by ${keyedBy}`);
+	for (const [key, entry] of Object.entries(settled)) {
 		const fault = entryFault(key, entry);
 		if (fault) ctx.broken(`${file} malformed — ${fault}`);
 	}
-	return data;
+	return settled;
 }
 
 module.exports = { loadSettledFile };

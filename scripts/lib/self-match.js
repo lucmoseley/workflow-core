@@ -373,7 +373,7 @@ function pgrepWarning(kind, cmd) {
 /**
  * @param {string} whole
  * @param {CoreContext} ctx
- * @returns {CoreDecision}
+ * @returns {CoreDecision | null}
  */
 function decide(whole, ctx) {
 	const parsed = parseCommand(whole);

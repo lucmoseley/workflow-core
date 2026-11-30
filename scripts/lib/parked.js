@@ -4,6 +4,7 @@ const { caught } = require("./caught.js");
 const { parseErrLine, gh, ghIssueListAll } = require("./gh.js");
 const { markersDir } = require("./marker-root.js");
 const { requiredGroup } = require("./regex-group.js");
+const { asObject, numberedObjectsIn } = require("./json-shape.js");
 
 const PARKED_LABEL = "parked";
 
@@ -44,14 +45,14 @@ const BLOCKED_PREFIX = ".parked-blocked-";
 
 /**
  * @param {string} sessionId
- * @param {string} [root]
+ * @param {string | undefined} root
  */
 const markerOf = (sessionId, root) =>
 	path.join(markersDir(root), `${MARKER_PREFIX}${sessionId}`);
 
 /**
  * @param {string} sessionId
- * @param {string} [root]
+ * @param {string | undefined} root
  */
 const blockedRecordOf = (sessionId, root) =>
 	path.join(markersDir(root), `${BLOCKED_PREFIX}${sessionId}`);
@@ -63,10 +64,10 @@ const blockedRecordOf = (sessionId, root) =>
  */
 function readParkedBlockedIssue(sessionId, root) {
 	try {
-		const rec = JSON.parse(
-			fs.readFileSync(blockedRecordOf(sessionId, root), "utf8"),
-		);
-		return Number.isInteger(rec?.issue) ? rec.issue : null;
+		const issue = asObject(
+			JSON.parse(fs.readFileSync(blockedRecordOf(sessionId, root), "utf8")),
+		)?.issue;
+		return typeof issue === "number" && Number.isInteger(issue) ? issue : null;
 	} catch {
 		return null;
 	}
@@ -107,7 +108,7 @@ const readMarkerFile = (file) => parseMarker(fs.readFileSync(file, "utf8"));
 
 /**
  * @param {string} sessionId
- * @param {string} [root]
+ * @param {string | undefined} root
  * @returns {ParkMarker}
  */
 function readParkMarker(sessionId, root) {
@@ -283,8 +284,11 @@ function unparkClosed(repo) {
 		PARKED_LABEL,
 		"--json",
 		"number",
-	]).map((/** @type {{number: number}} */ i) => i.number);
-	return takeLabelsOff(repo, numbers);
+	]);
+	return takeLabelsOff(
+		repo,
+		numberedObjectsIn(numbers).map((i) => i.number),
+	);
 }
 
 module.exports = {

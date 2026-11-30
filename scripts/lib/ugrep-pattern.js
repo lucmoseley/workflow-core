@@ -44,7 +44,7 @@ const NOTE_TAIL =
 /**
  * @param {string} command
  * @param {UgrepContext} ctx
- * @returns {Decision}
+ * @returns {Decision | null}
  */
 function decide(command, ctx) {
 	if (ctx.told(LATCH)) return null;

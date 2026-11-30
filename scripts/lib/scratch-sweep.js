@@ -59,11 +59,11 @@ function writtenAtMs(full, { follow = false } = {}) {
 /**
  * @param {string} dir
  * @param {number} now
- * @param {(full: string) => number|null} [timeOf]
+ * @param {(full: string) => number|null} timeOf
  * @param {string} [rel]
  * @returns {boolean}
  */
-function hasAgedCandidate(dir, now, timeOf = writtenAtMs, rel = "") {
+function hasAgedCandidate(dir, now, timeOf, rel = "") {
 	const { entries } = readEntriesOf(dir);
 	if (!entries) return false;
 	for (const e of entries) {
@@ -133,11 +133,11 @@ function earliestStart(agents) {
 /**
  * @param {string} dir
  * @param {SweepState} sweep
- * @param {object} [level]
+ * @param {object} level
  * @param {Set<string>} [level.exemptNames]
  * @param {string} [level.rel]
  */
-function sweepDir(dir, sweep, { exemptNames, rel = "" } = {}) {
+function sweepDir(dir, sweep, { exemptNames, rel = "" }) {
 	const { entries, fault } = readEntriesOf(dir);
 	if (fault) sweep.failed.push(fault);
 	if (!entries) return;

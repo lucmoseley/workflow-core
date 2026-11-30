@@ -7,7 +7,9 @@ import {
 	unresolvedTreeClassifier,
 } from "./git-tree-fake.js";
 
-type Decision = { deny: string } | null;
+interface Decision {
+	deny: string;
+}
 interface Ctx {
 	treeClass: (dir: string) => string;
 	log: (what: string, detail?: string) => void;
@@ -16,8 +18,8 @@ interface Ctx {
 const { refuseOnThrow } = require("./refuse-on-throw.js") as {
 	refuseOnThrow: (
 		name: string,
-		decide: (command: string, ctx: Ctx) => Decision,
-	) => (command: string, ctx: Ctx) => Decision;
+		decide: (command: string, ctx: Ctx) => Decision | null,
+	) => (command: string, ctx: Ctx) => Decision | null;
 };
 
 const harness = (

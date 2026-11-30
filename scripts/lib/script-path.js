@@ -108,10 +108,10 @@ function absoluteCorePath(rel, env = process.env) {
 
 /**
  * @param {string} name
- * @param {NodeJS.ProcessEnv} [env]
+ * @param {NodeJS.ProcessEnv} env
  * @returns {string}
  */
-function absoluteScriptPath(name, env = process.env) {
+function absoluteScriptPath(name, env) {
 	return absoluteCorePath(`scripts/${name}`, env);
 }
 

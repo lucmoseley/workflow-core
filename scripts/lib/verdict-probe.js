@@ -3,6 +3,7 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { writeFileAtomic } = require("./atomic-write.js");
 const { caught, orFallback } = require("./caught.js");
+const { asObject } = require("./json-shape.js");
 const { LOAD_NO_HOLD_ENV } = require("./cpu-sample.js");
 const { now } = require("./clock.js");
 const { readRunReach } = require("./code-edges.js");
@@ -50,7 +51,8 @@ function resolvedCommand(command, root) {
 	if (name === undefined) return command;
 	const script = orFallback(() => {
 		const manifest = readAt(root, "package.json");
-		const text = manifest && JSON.parse(manifest).scripts?.[name];
+		const text =
+			manifest && asObject(asObject(JSON.parse(manifest))?.scripts)?.[name];
 		return typeof text === "string" ? text : "";
 	}, "");
 	return `${command}\n${script}`;
@@ -164,10 +166,17 @@ function proofKey({ root, command, canary }) {
 /** @param {string} [markers] */
 const recordPath = (markers = markersDir()) => path.join(markers, RECORD);
 
+/** @param {unknown} value @returns {value is Verdict} */
+const isVerdict = (value) => {
+	const verdict = asObject(value)?.verdict;
+	return verdict === "pass" || verdict === "fail";
+};
+
 /** @param {string} markers @returns {ProofRecord} */
 function readProof(markers) {
 	const read = readText(recordPath(markers));
 	if (read.state !== "read") return {};
+	/** @type {unknown} */
 	let parsed;
 	try {
 		parsed = JSON.parse(read.data);
@@ -176,9 +185,8 @@ function readProof(markers) {
 	}
 	/** @type {ProofRecord} */
 	const record = {};
-	if (parsed === null || typeof parsed !== "object") return record;
-	for (const [key, v] of Object.entries(parsed))
-		if (v?.verdict === "pass" || v?.verdict === "fail") record[key] = v;
+	for (const [key, v] of Object.entries(asObject(parsed) ?? {}))
+		if (isVerdict(v)) record[key] = v;
 	return record;
 }
 
@@ -344,8 +352,8 @@ function ensureProof({
 	return { state: "failed", clause: result.clause };
 }
 
-/** @param {string} reason @param {string} [markers] @returns {boolean} */
-function voidProof(reason, markers = markersDir()) {
+/** @param {string} reason @param {string} markers @returns {boolean} */
+function voidProof(reason, markers) {
 	const record = readProof(markers);
 	const passed = Object.keys(record).filter(
 		(k) => record[k]?.verdict === "pass",

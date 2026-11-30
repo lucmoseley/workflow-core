@@ -72,7 +72,7 @@ afterAll(() => {
 });
 
 const buildSpawnOptions = (
-	homeDir = home,
+	homeDir: string,
 	env: Record<string, string> = {},
 ) => ({
 	project: repo,
@@ -1081,7 +1081,7 @@ describe("the machine copy in an adopter that enables the plugin (#5394, #5410)"
 				: JSON.stringify({ enabledPlugins: value, extraKnownMarketplaces }),
 		);
 	};
-	const buildPinned = (ref?: string, name = "workflow-core") => ({
+	const buildPinned = (ref: string | undefined, name = "workflow-core") => ({
 		[name]: {
 			source: {
 				source: "url",
@@ -1093,7 +1093,10 @@ describe("the machine copy in an adopter that enables the plugin (#5394, #5410)"
 	const shipped = buildPinned("v3.0.0");
 	const pluginOn = { "workflow-core@workflow-core": true };
 	const pluginOff = { "workflow-core@workflow-core": false };
-	type Arranged = { env?: NodeJS.ProcessEnv; cwd?: string } | undefined;
+	interface Arranged {
+		env?: NodeJS.ProcessEnv;
+		cwd?: string;
+	}
 	const machineAlone = (
 		line: string,
 		{ stderr, ...arranged }: Arranged & { stderr?: RegExp } = {},
@@ -1155,7 +1158,7 @@ describe("the machine copy in an adopter that enables the plugin (#5394, #5410)"
 		);
 	});
 
-	it.each<[string, () => Arranged]>([
+	it.each<[string, () => Arranged | undefined]>([
 		[
 			"the user settings enable it",
 			() => {
@@ -1248,7 +1251,7 @@ describe("the machine copy in an adopter that enables the plugin (#5394, #5410)"
 		expect(machineAlone(nowhere, arrange())).toBeNull();
 	});
 
-	it.each<[string, () => Arranged, RegExp | undefined]>([
+	it.each<[string, () => Arranged | undefined, RegExp | undefined]>([
 		["no settings enable it", () => undefined, undefined],
 		...(
 			[
@@ -1258,7 +1261,7 @@ describe("the machine copy in an adopter that enables the plugin (#5394, #5410)"
 				["a pre-release of the first release", "v3.0.0-rc.1"],
 				["no ref", undefined],
 			] as const
-		).map(([what, ref]): [string, () => Arranged, undefined] => [
+		).map(([what, ref]): [string, () => Arranged | undefined, undefined] => [
 			`the enabled plugin's marketplace pins ${what}`,
 			() =>
 				writeSettings(settings("settings.json"), pluginOn, buildPinned(ref)),

@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
+const { asObject, stringMembers } = require("./json-shape.js");
 
 class PackageReadError extends Error {
 	/**
@@ -77,20 +78,27 @@ function readPackage(root) {
 			biomeEvident: false,
 		};
 	}
-	let pkg;
+	/** @type {unknown} */
+	let parsed;
 	try {
 		// #4042
-		pkg = JSON.parse(text.replace(/^\uFEFF/, ""));
+		parsed = JSON.parse(text.replace(/^\uFEFF/, ""));
 	} catch (err) {
 		throw new PackageReadError(`${file} does not parse`, { cause: err });
 	}
-	const scripts =
-		pkg?.scripts && typeof pkg.scripts === "object" ? pkg.scripts : {};
+	const pkg = asObject(parsed);
+	/** @type {Record<string, string>} */
+	const scripts = {};
+	for (const [k, s] of Object.entries(asObject(pkg?.scripts) ?? {}))
+		if (typeof s === "string") scripts[k] = s;
 	/** @param {string[]} sections */
 	const hasBiomeIn = (sections) =>
-		sections.some((k) => typeof pkg?.[k]?.["@biomejs/biome"] === "string");
-	const workspaces = Array.isArray(pkg?.workspaces?.packages)
-		? pkg.workspaces.packages
+		sections.some(
+			(k) => typeof asObject(pkg?.[k])?.["@biomejs/biome"] === "string",
+		);
+	const declared = asObject(pkg?.workspaces);
+	const workspaces = Array.isArray(declared?.packages)
+		? declared.packages
 		: pkg?.workspaces;
 	return {
 		name:
@@ -98,16 +106,11 @@ function readPackage(root) {
 				? pkg.name
 				: nameFromFolder(root),
 		scripts,
-		/** @type {string[]} */
-		workspaces: Array.isArray(workspaces)
-			? workspaces.filter((p) => typeof p === "string")
-			: [],
+		workspaces: stringMembers(workspaces),
 		biome: hasBiomeIn(MAPPED_SECTIONS),
 		biomeEvident:
 			hasBiomeIn(EVIDENT_SECTIONS) ||
-			Object.values(scripts).some(
-				(s) => typeof s === "string" && s.includes("biome"),
-			),
+			Object.values(scripts).some((s) => s.includes("biome")),
 	};
 }
 

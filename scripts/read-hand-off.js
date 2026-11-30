@@ -3,6 +3,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { parseErrLine, ghApiSlurp } = require("./lib/gh.js");
+const { objectsIn } = require("./lib/json-shape.js");
 const { spawnGitSync } = require("./lib/git.js");
 const {
 	HEADER,
@@ -101,10 +102,15 @@ function main() {
 	if (n === null) io.fail(USAGE, 2);
 	const repo = io.trackerOrFail();
 
-	/** @type {{body?: string, html_url?: string}[]} */
+	/** @type {{body: string, html_url: unknown}[]} */
 	let comments = [];
 	try {
-		comments = ghApiSlurp([`repos/${repo}/issues/${String(n)}/comments`]);
+		comments = objectsIn(
+			ghApiSlurp([`repos/${repo}/issues/${String(n)}/comments`]),
+		).map((c) => ({
+			body: typeof c.body === "string" ? c.body : "",
+			html_url: c.html_url,
+		}));
 	} catch (e) {
 		io.fail(`could not read #${String(n)}'s comments (${parseErrLine(e)})`, 1);
 	}

@@ -6,6 +6,7 @@ const { writeFd } = require("./lib/write-fd.js");
 const { basename } = require("node:path");
 const { runCheck } = require("./lib/check");
 const { parseErrLine, gh } = require("./lib/gh");
+const { asObject } = require("./lib/json-shape.js");
 const { heldIssues } = require("./lib/arbiter-issue-claims");
 const { holderName, parentVerdictOf } = require("./lib/parent-claims");
 const { readHostTracker } = require("./lib/refill-repos");
@@ -216,12 +217,35 @@ function claimHitOf(n, { live, hostHeld, childRepo }, warnings) {
 }
 
 /**
+ * @param {unknown} raw
+ * @returns {Parameters<typeof parentVerdictOf>[1]}
+ */
+function parseParentRead(raw) {
+	const parent = asObject(raw);
+	if (!parent) return { error: "the parent read was not a JSON object" };
+	const labels = Array.isArray(parent.labels)
+		? parent.labels.flatMap(
+				/** @returns {(string | { name: string })[]} */ (l) => {
+					if (typeof l === "string") return [l];
+					const name = asObject(l)?.name;
+					return typeof name === "string" ? [{ name }] : [];
+				},
+			)
+		: [];
+	return typeof parent.url === "string"
+		? { url: parent.url, labels }
+		: { labels };
+}
+
+/**
  * @param {number} n
  * @returns {Parameters<typeof parentVerdictOf>[1]}
  */
 function readParentOfIssue(n) {
 	try {
-		return JSON.parse(gh(["api", `repos/{owner}/{repo}/issues/${n}/parent`]));
+		return parseParentRead(
+			JSON.parse(gh(["api", `repos/{owner}/{repo}/issues/${n}/parent`])),
+		);
 	} catch (e) {
 		if (/No parent issue found/.test(parseErrLine(e))) return null;
 		return { error: parseErrLine(e) };

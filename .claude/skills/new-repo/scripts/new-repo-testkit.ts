@@ -637,7 +637,7 @@ const steps = (copy: boolean): Step[] => [
 export const STEPS = steps(false);
 export const stepIndex = (step: string, copy = false) =>
 	steps(copy).findIndex(([n]) => n === step);
-export const reported = (copy = false) => [
+export const reported = (copy: boolean) => [
 	...steps(copy).map(([step]) => step),
 	...(copy ? ["reconcile"] : []),
 ];
@@ -756,7 +756,7 @@ export function readEndState(s: Sandbox) {
 	};
 }
 
-export function cleanRun(copy: boolean, { hooks = true } = {}) {
+export function cleanRun(copy: boolean, { hooks = true }) {
 	const s = sandbox({ ...(copy && { source: SOURCE_IGNORE }), hooks });
 	const r = s.run();
 	expect(r.status, r.stdout).toBe(0);

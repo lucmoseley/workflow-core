@@ -8,6 +8,7 @@ const { coreRoot, scriptPath } = require("./lib/script-path.js");
 const { isCoreRoot } = require("./lib/core-hooks.js");
 const { caught } = require("./lib/caught.js");
 const { ghJson } = require("./lib/gh.js");
+const { asObject, objectsIn } = require("./lib/json-shape.js");
 const { findTrackingIssue } = require("./lib/tracking-issue.js");
 const { pool } = require("./lib/pool.js");
 const {
@@ -129,10 +130,13 @@ function readNewHeresies(root) {
 			cwd: root,
 		});
 		if (!closed) return { unknown: `no *${SWEEP_TITLE}* issue has closed yet` };
-		const { comments } = ghJson(
-			["issue", "view", String(closed.number), "--json", "comments"],
-			{ cwd: root },
-		);
+		const comments = objectsIn(
+			asObject(
+				ghJson(["issue", "view", String(closed.number), "--json", "comments"], {
+					cwd: root,
+				}),
+			)?.comments,
+		).map((c) => ({ body: String(c.body ?? "") }));
 		return parseFiledHeresies(closed.number, comments);
 	} catch (e) {
 		const { message } = caught(e);

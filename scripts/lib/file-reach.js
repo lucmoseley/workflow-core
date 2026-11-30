@@ -527,6 +527,7 @@ function keylessBucket(named) {
 function readManifestValues(file, key) {
 	const read = readText(file);
 	if (read.state !== "read") return null;
+	/** @type {unknown} */
 	let data;
 	try {
 		data = JSON.parse(read.data);

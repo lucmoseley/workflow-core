@@ -87,7 +87,7 @@ interface Hang {
 
 function fakePytest(
 	result: unknown,
-	status: number | null = 0,
+	status: number | null,
 	hang?: Hang,
 ): [string, () => PytestCall[]] {
 	const dir = fs.realpathSync(

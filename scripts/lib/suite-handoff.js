@@ -1,6 +1,7 @@
 const { readEnvironVar } = require("./proc-environ.js");
 const { procRoot } = require("./proc-root.js");
 const { orFallback } = require("./caught.js");
+const { asObject } = require("./json-shape.js");
 const {
 	FULL_REASONS,
 	FULL_CAUSES,
@@ -73,8 +74,11 @@ function launchEnv(launch) {
 
 /** @param {Record<string, string|undefined>} [env] @returns {Launch} */
 function readLaunch(env = process.env) {
-	const raw = orFallback(() => JSON.parse(env[LAUNCH_ENV] ?? ""), null);
-	return validLaunch(raw !== null && typeof raw === "object" ? raw : {});
+	const raw = orFallback(
+		/** @returns {unknown} */ () => JSON.parse(env[LAUNCH_ENV] ?? ""),
+		null,
+	);
+	return validLaunch(asObject(raw) ?? {});
 }
 
 /**

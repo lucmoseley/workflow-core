@@ -12,12 +12,12 @@ const EXCLUDING_ATTRS = ["linguist-vendored", "linguist-generated"];
 
 /**
  * @param {string[]} paths
- * @param {AttributeRead} [read]
+ * @param {AttributeRead} read
  * @returns {Set<string>}
  */
 function readAttributeExcluded(
 	paths,
-	{ from = "worktree", timeout, cwd, env } = {},
+	{ from = "worktree", timeout, cwd, env },
 ) {
 	if (paths.length === 0) return new Set();
 	const opts = {

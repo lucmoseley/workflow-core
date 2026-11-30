@@ -315,8 +315,8 @@ describe("findPin counts only the marketplaces the settings themselves name (#47
 	});
 });
 
-describe("findPin reads only the string fields of a pinned source", () => {
-	it("drops a ref, or any other field, that is not a string", () => {
+describe("findPin reads a pinned source only where every field is a string", () => {
+	it("reads no source, and no ref, where one field is not a string", () => {
 		const settings = {
 			enabledPlugins: { "workflow-core@wc": true },
 			extraKnownMarketplaces: {
@@ -326,7 +326,7 @@ describe("findPin reads only the string fields of a pinned source", () => {
 		expect(findPin(settings, "workflow-core")).toEqual({
 			marketplace: "wc",
 			ref: null,
-			source: { source: "github" },
+			source: {},
 		});
 	});
 });

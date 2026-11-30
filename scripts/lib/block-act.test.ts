@@ -217,7 +217,7 @@ describe("the LIMIT row (#3735)", () => {
 			dryResumes: RESUME_CAP,
 			heldAt: NOW - LIMIT_HOLD_BOUND_DAYS * DAY,
 		};
-		const capOf = (over = {}) =>
+		const capOf = (over: Record<string, unknown>) =>
 			buildLimitParkWhy(buildLimited([weekShut], over), NOW);
 		expect(capOf(atAll)).toBe(`${RESUME_CAP} failed resumes or moves`);
 		expect(capOf({ ...atAll, tries: RESUME_CAP - 1 })).toBe(

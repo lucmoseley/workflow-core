@@ -44,6 +44,7 @@ const {
 const { SESSION_COST_TABLE, readCostTableIn } = require("./session-spend.js");
 const { gh, ghJson, parseErrLine } = require("./gh.js");
 const { caught } = require("./caught.js");
+const { asObject, objectsIn } = require("./json-shape.js");
 const { readText, dataOrThrow } = require("./file-read.js");
 const { isUnder } = require("./is-under.js");
 const {
@@ -350,7 +351,9 @@ function bringSettings(ctx) {
 	/** @type {Record<string, unknown>} */
 	let existing = {};
 	try {
-		existing = text === null ? {} : JSON.parse(text);
+		const parsed = text === null ? {} : asObject(JSON.parse(text));
+		if (parsed === null) throw new Error("it is not a JSON object");
+		existing = parsed;
 	} catch (err) {
 		throw new Error(
 			`${SETTINGS} does not parse — fix or move it, then re-run: ${caught(err).message}`,
@@ -543,18 +546,30 @@ const isSameLabel = (have, want) =>
  */
 const ghLabels = (root) => ({
 	list: (repo) =>
-		ghJson(
-			[
-				"label",
-				"list",
-				"--repo",
-				repo,
-				"--json",
-				"name,color,description",
-				"--limit",
-				"1000",
-			],
-			{ cwd: root },
+		objectsIn(
+			ghJson(
+				[
+					"label",
+					"list",
+					"--repo",
+					repo,
+					"--json",
+					"name,color,description",
+					"--limit",
+					"1000",
+				],
+				{ cwd: root },
+			),
+		).flatMap(({ name, color, description }) =>
+			typeof name === "string" && typeof color === "string"
+				? [
+						{
+							name,
+							color,
+							description: typeof description === "string" ? description : "",
+						},
+					]
+				: [],
 		),
 	create: (repo, label) => {
 		gh(

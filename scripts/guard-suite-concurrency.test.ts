@@ -57,7 +57,7 @@ const write = (rel: string, body: string) => {
 	fs.writeFileSync(path.join(root, rel), body);
 };
 
-const buildSeams = (over: Record<string, string | undefined> = {}) => ({
+const buildSeams = (over: Record<string, string | undefined>) => ({
 	WFC_MEMINFO: meminfo,
 	WFC_PS: quietPs,
 	WFC_READ_GRAPH_RENDERS: "0",

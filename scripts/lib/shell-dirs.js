@@ -1,10 +1,10 @@
 /** @typedef {[string, ...string[]]} Dirs */
 
-/** @typedef {{ path: string } | { empty: true } | null} Resolved */
+/** @typedef {{ path: string } | { empty: true }} Resolved */
 
 /**
  * @typedef {object} Move
- * @property {Resolved} resolved
+ * @property {Resolved | null} resolved
  * @property {"always" | "if-dir" | "maybe"} holds
  * @property {boolean} [afterFailed]
  * @property {boolean} [chained]
@@ -28,7 +28,7 @@ const startDirs = (dirs) => ({ dirs, pending: [], went: new Set() });
 
 /**
  * @param {string} at
- * @param {Resolved} resolved
+ * @param {Resolved | null} resolved
  * @returns {string}
  */
 function moveDir(at, resolved) {

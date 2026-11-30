@@ -9,6 +9,7 @@ const {
 	raiseGhFailure,
 } = require("./lib/gh");
 const { resolveGate } = require("./lib/issue-gate");
+const { labelNames, objectsIn } = require("./lib/json-shape.js");
 const { worktreeRoot } = require("./lib/host-root.js");
 const {
 	DEFAULT_TIMEOUT_S,
@@ -28,10 +29,31 @@ const ROW_WIDTH = 160;
 
 const REPO_ROOT = worktreeRoot();
 
-/** @param {{labels?: ({name: string}|string)[]}} iss */
+/** @param {Record<string, unknown>} iss */
 const carriesWatchLabel = (iss) =>
-	(iss.labels ?? []).some(
-		(l) => (typeof l === "string" ? l : l.name) === WATCH_CLOSED_LABEL,
+	labelNames(iss.labels).includes(WATCH_CLOSED_LABEL);
+
+/**
+ * @typedef {{number: number, title: string, html_url: string, body: string, state: string}} GateIssue
+ */
+
+/**
+ * @param {Record<string, unknown>[]} rows
+ * @returns {GateIssue[]}
+ */
+const parseGateIssues = (rows) =>
+	rows.flatMap(({ number, title, html_url, body, state, pull_request }) =>
+		!pull_request && typeof number === "number" && typeof state === "string"
+			? [
+					{
+						number,
+						title: typeof title === "string" ? title : "",
+						html_url: typeof html_url === "string" ? html_url : "",
+						body: typeof body === "string" ? body : "",
+						state,
+					},
+				]
+			: [],
 	);
 
 /** @param {string} reading */
@@ -53,7 +75,7 @@ const WARNED = new Set([...REPAIRS, NOT_STATED]);
  */
 
 /**
- * @param {{number: number, title: string, html_url: string, body: string, state: string}} iss
+ * @param {GateIssue} iss
  * @param {number} timeoutMs
  * @returns {GateRow | null}
  */
@@ -185,11 +207,14 @@ function okLineFor(rows, only) {
 
 /**
  * @param {number | null} only
- * @returns {any[]}
+ * @returns {GateIssue[]}
  */
 function readIssues(only) {
 	if (only === null)
-		return [...ghOpenIssues(), ...ghClosedIssuesWithLabel(WATCH_CLOSED_LABEL)];
+		return parseGateIssues([
+			...ghOpenIssues(),
+			...ghClosedIssuesWithLabel(WATCH_CLOSED_LABEL),
+		]);
 	let iss;
 	try {
 		iss = ghJson(["api", `repos/{owner}/{repo}/issues/${only}`]);
@@ -197,7 +222,10 @@ function readIssues(only) {
 		if (/HTTP (404|410)/.test(parseErrLine(e))) return [];
 		throw e;
 	}
-	return iss.state === "open" || carriesWatchLabel(iss) ? [iss] : [];
+	const rows = objectsIn([iss]);
+	return parseGateIssues(
+		rows.filter((r) => r.state === "open" || carriesWatchLabel(r)),
+	);
 }
 
 /**
@@ -245,7 +273,6 @@ runCheck({
 		/** @type {GateRow[]} */
 		const rows = [];
 		for (const iss of issues) {
-			if (iss.pull_request) continue;
 			const row = gateRow(iss, timeoutS * 1000);
 			if (row) rows.push(row);
 		}

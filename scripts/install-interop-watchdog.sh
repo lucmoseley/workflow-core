@@ -7,6 +7,8 @@ SRC_DIR="${BASH_SOURCE[0]%/*}"
 SRC_DIR="$(cd "$SRC_DIR/win-interop-watchdog" && pwd)"
 PS='/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe'
 SCHTASKS='/mnt/c/Windows/System32/schtasks.exe'
+: "${USER:?is not set, so there is no WSL user for the compaction task}"
+unit_dir="${XDG_CONFIG_HOME:-${HOME:?is not set, so there is no ~/.config for the units}/.config}/systemd/user"
 
 [[ -x "$PS" ]] || {
   echo "error: Windows PowerShell not reachable - is this WSL with interop enabled?" >&2
@@ -92,7 +94,6 @@ for p in "$node_bin" "$repo" "$unit_path"; do
   }
 done
 SYSTEMCTL="${WFC_SYSTEMCTL:-systemctl}"
-unit_dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 mkdir -p "$unit_dir"
 cat >"$unit_dir/wsl-disk-compaction.service" <<UNIT
 [Unit]

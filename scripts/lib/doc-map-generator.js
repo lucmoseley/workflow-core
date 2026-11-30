@@ -78,7 +78,7 @@ function claimDataFile(dataFile, { claimCmd, generator = false } = {}) {
  * AFTER the subject, for claimDataFile's reason.
  *
  * @param {string} subject
- * @param {string | null} [releaseCmd] a stand-in for the arbiter, for tests
+ * @param {string | null} releaseCmd a stand-in for the arbiter, for tests
  * @param {{generator?: boolean}} [opts]
  */
 function releaseClaim(subject, releaseCmd, { generator = false } = {}) {

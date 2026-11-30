@@ -131,6 +131,17 @@ describe.each([
 	});
 });
 
+it("leaves out a listed row that carries no state", () => {
+	const side = fakeSide([
+		{ id: "j-bare" },
+		buildJobRow("j-working", "working"),
+	]);
+	const seat = path.join(dir, "seat");
+	fs.mkdirSync(seat, { recursive: true });
+	const states = arm.readJobStates(buildPortsOn(side.spawn), seat, side.bin);
+	expect(states && [...states.keys()]).toEqual(["j-working"]);
+});
+
 it("refuses each launch environment the auth fake refuses, as the stub's does", () => {
 	for (const [, env] of REFUSED_AUTH)
 		for (const side of [stubSide(ROWS), fakeSide(ROWS)])

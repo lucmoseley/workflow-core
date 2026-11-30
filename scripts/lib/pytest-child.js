@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const { writeFd } = require("./write-fd.js");
+const { asObject } = require("./json-shape.js");
 const { pythonBin } = require("./python-bin.js");
 const { TEST_PY_WORKERS } = require("./suite-launch.js");
 const { spawnInRunScope, endRunScope } = require("./user-scope.js");
@@ -178,16 +179,33 @@ function neverStartedCount(inflight) {
 }
 
 /**
+ * @param {unknown} v
+ * @returns {v is PytestInflight}
+ */
+function isInflight(v) {
+	const o = asObject(v);
+	return (
+		Array.isArray(o?.open) &&
+		o.open.every((row) => {
+			const r = asObject(row);
+			return typeof r?.nodeid === "string" && typeof r.stage === "string";
+		}) &&
+		typeof o.finished === "number" &&
+		Number.isInteger(o.finished) &&
+		(o.collected === null || typeof o.collected === "number")
+	);
+}
+
+/**
  * @param {string|null} file
  * @returns {PytestInflight|null}
  */
 function readInflight(file) {
 	if (!file) return null;
 	try {
+		/** @type {unknown} */
 		const parsed = JSON.parse(fs.readFileSync(file, "utf8"));
-		return Array.isArray(parsed.open) && Number.isInteger(parsed.finished)
-			? parsed
-			: null;
+		return isInflight(parsed) ? parsed : null;
 	} catch {
 		return null;
 	}

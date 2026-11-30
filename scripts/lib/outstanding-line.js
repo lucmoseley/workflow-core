@@ -2,6 +2,7 @@ const { INVENTORY } = require("./inventory-format.js");
 const { gh, parseGhFailureReason, parseErrLine } = require("./gh.js");
 const { requiredGroup } = require("./regex-group.js");
 const { caught, ignoreFailure, orFallback } = require("./caught.js");
+const { asObject, objectsIn } = require("./json-shape.js");
 
 // guess, #911
 const TIMEOUT_MS = 5000;
@@ -34,16 +35,11 @@ const FENCE_RE = /^[ \t]{0,3}(```|~~~)/;
  * @typedef {{reason: string, fragment?: string, ref?: string}} Refusal
  * @typedef {{author: string, body: string, createdAt: string, url: string}} Comment
  * @typedef {"open"|"closed"|"missing"|"pull-request"|"self"|"unchecked"} Status
- * @typedef {{author?: {login?: string} | null, body?: string,
- *   createdAt?: string, url?: string}} CommentNode
- * @typedef {{__typename?: string, state?: string,
- *   comments?: {nodes?: (CommentNode | null)[]}} | null} IssueNode
- * @typedef {Record<string, Record<string, IssueNode> | null>} QueryData
  * @typedef {{ok: boolean, none: boolean, items: Item[], refusals: Refusal[],
  *   unchecked: string[], statuses: Record<string, Status>,
  *   comments: Record<string, Comment[]>, shape: string}} Verdict
- * @typedef {{data: QueryData | null | undefined} | {failed: string, kind: string}} QueryResult
- * @typedef {((where: string, what: string) => void) | null} Log
+ * @typedef {{data: Record<string, unknown> | null} | {failed: string, kind: string}} QueryResult
+ * @typedef {(where: string, what: string) => void} Log
  * @typedef {(args: string[], opts: { timeout: number }) => string} Gh
  */
 
@@ -323,15 +319,24 @@ function buildQuery(byRepo, comments) {
 function runQuery(query, timeoutMs, run = gh) {
 	try {
 		return {
-			data: JSON.parse(
-				run(["api", "graphql", "-f", `query=${query}`], { timeout: timeoutMs }),
-			).data,
+			data: asObject(
+				asObject(
+					JSON.parse(
+						run(["api", "graphql", "-f", `query=${query}`], {
+							timeout: timeoutMs,
+						}),
+					),
+				)?.data,
+			),
 		};
 	} catch (e) {
 		const out = caught(e).stdout?.toString() ?? "";
-		const parsed = orFallback(() => JSON.parse(out), undefined);
-		if (parsed && typeof parsed.data === "object" && parsed.data !== null)
-			return { data: parsed.data };
+		const data = asObject(
+			asObject(
+				orFallback(/** @returns {unknown} */ () => JSON.parse(out), undefined),
+			)?.data,
+		);
+		if (data) return { data };
 		const code = caught(e).code;
 		const kind =
 			code === "ETIMEDOUT" || parseGhFailureReason(e) === "unreachable"
@@ -353,7 +358,7 @@ const REFUSED_STATUS = {
 	"pull-request": "is a pull request, not an issue",
 };
 
-/** @param {string} [tracker] */
+/** @param {string | undefined} tracker */
 function homeOf(tracker) {
 	const t = trackerOf(tracker);
 	return t && /^[^/\s]+\/[^/\s]+$/.test(t) ? t : undefined;
@@ -388,7 +393,7 @@ function readSelfRef(self, home) {
 /**
  * @param {Verdict} verdict
  * @param {string} ref
- * @param {Log} log
+ * @param {Log | null} log
  * @returns {void}
  */
 function markUnresolved(verdict, ref, log) {
@@ -405,7 +410,7 @@ function markUnresolved(verdict, ref, log) {
  * @param {Verdict} verdict
  * @param {Item[]} items
  * @param {string|undefined} selfRef
- * @param {Log} log
+ * @param {Log | null} log
  * @returns {Map<string, Set<number>>}
  */
 function groupForRead(verdict, items, selfRef, log) {
@@ -434,7 +439,7 @@ function groupForRead(verdict, items, selfRef, log) {
 /**
  * @param {Verdict} verdict
  * @param {Item} item
- * @param {Log} log
+ * @param {Log | null} log
  * @returns {void}
  */
 function markUnreadable(verdict, item, log) {
@@ -448,36 +453,41 @@ function markUnreadable(verdict, item, log) {
 	);
 }
 
+/** @param {unknown} v */
+const textOrEmpty = (v) => (typeof v === "string" ? v : "");
+
 /**
- * @param {IssueNode | undefined} node
+ * @param {unknown} node
  * @returns {Status}
  */
 function statusOf(node) {
 	if (!node) return "missing";
-	if (node.__typename === "PullRequest") return "pull-request";
-	return node.state === "OPEN" ? "open" : "closed";
+	const issue = asObject(node);
+	if (issue?.__typename === "PullRequest") return "pull-request";
+	return issue?.state === "OPEN" ? "open" : "closed";
 }
 
 /**
- * @param {IssueNode | undefined} node
+ * @param {unknown} node
  * @returns {Comment[]}
  */
 function commentsOf(node) {
-	return (node?.comments?.nodes ?? [])
-		.filter((c) => c !== null)
-		.map((c) => ({
-			author: c.author?.login ?? "",
-			body: c.body ?? "",
-			createdAt: c.createdAt ?? "",
-			url: c.url ?? "",
-		}));
+	const nodes = asObject(asObject(node)?.comments)?.nodes;
+	if (nodes != null && !Array.isArray(nodes))
+		throw new Error("an issue's comments.nodes is not a list");
+	return objectsIn(nodes).map((c) => ({
+		author: textOrEmpty(asObject(c.author)?.login),
+		body: textOrEmpty(c.body),
+		createdAt: textOrEmpty(c.createdAt),
+		url: textOrEmpty(c.url),
+	}));
 }
 
 /**
  * @param {Verdict} verdict
  * @param {Item[]} items
  * @param {QueryResult} read
- * @param {{repos: string[], comments: boolean, log: Log}} how
+ * @param {{repos: string[], comments: boolean, log: Log | null}} how
  * @returns {void}
  */
 function applyRead(verdict, items, read, how) {
@@ -494,7 +504,7 @@ function applyRead(verdict, items, read, how) {
 			markUnreadable(verdict, item, log);
 			continue;
 		}
-		const node = repoNode[`n${item.number}`];
+		const node = asObject(repoNode)?.[`n${item.number}`];
 		const status = statusOf(node);
 		verdict.statuses[item.ref] = status;
 		if (status !== "open")
@@ -511,7 +521,7 @@ function applyRead(verdict, items, read, how) {
  * @param {{grammar: "outstanding"|"block", tracker?: string | null,
  *   self?: number|string, comments?: boolean,
  *   shapeOnly?: boolean, timeoutMs?: number,
- *   log?: Log, gh?: Gh}} opts
+ *   log?: Log | null, gh?: Gh}} opts
  * @returns {Verdict}
  */
 function judge(text, opts) {

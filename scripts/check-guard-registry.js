@@ -27,6 +27,11 @@ const {
 const { requiredGroup } = require("./lib/regex-group");
 const { caught, ignoreFailure, orFallback } = require("./lib/caught.js");
 const { readText } = require("./lib/file-read.js");
+const {
+	asObject,
+	stringMembers,
+	stringRecord,
+} = require("./lib/json-shape.js");
 const { buildArbiterCommand } = require("./lib/build-arbiter-command.js");
 const { byCodeUnit } = require("./lib/by-code-unit.js");
 const { REFUSES_COMMIT } = require("./lib/refuses-commit.js");
@@ -443,12 +448,13 @@ function dispatcherRowScripts(corpus) {
 
 function readPackageScriptValues() {
 	const pkg = orFallback(
-		() => JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")),
+		() =>
+			asObject(
+				JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")),
+			),
 		null,
 	);
-	if (pkg?.scripts && typeof pkg.scripts === "object")
-		return Object.values(pkg.scripts).filter((v) => typeof v === "string");
-	return [];
+	return stringMembers(Object.values(asObject(pkg?.scripts) ?? {}));
 }
 
 function readDirFiles(/** @type {string} */ dir) {
@@ -1942,8 +1948,19 @@ function loadManifest() {
 		if (caught(e).code !== "ENOENT") throw e;
 		return { entries: new Map(), file, text: "" };
 	}
-	const rules = JSON.parse(text)?.rules ?? {};
-	return { entries: new Map(Object.entries(rules)), file, text };
+	/** @type {unknown} */
+	const raw = JSON.parse(text);
+	const rules = asObject(asObject(raw)?.rules) ?? {};
+	return {
+		entries: new Map(
+			Object.entries(rules).map(([id, rule]) => [
+				id,
+				{ trigger: asObject(rule)?.trigger },
+			]),
+		),
+		file,
+		text,
+	};
 }
 
 /**
@@ -2325,6 +2342,36 @@ function readHeldElsewhere(targets, ours) {
  */
 
 /**
+ * @param {unknown} v
+ * @returns {v is import("./lib/tree-drift.js").Lock}
+ */
+function isLock(v) {
+	const l = asObject(v);
+	if (!l) return false;
+	/** @param {string} key @param {string} type */
+	const holds = (key, type) => l[key] === undefined || typeof l[key] === type;
+	return (
+		holds("path", "string") &&
+		(l.sessionId === null || holds("sessionId", "string")) &&
+		(l.pid === null || holds("pid", "number")) &&
+		holds("alive", "boolean") &&
+		holds("unreadable", "boolean") &&
+		holds("claimedAt", "string") &&
+		holds("tree", "string")
+	);
+}
+
+/**
+ * @param {string} text
+ * @returns {import("./lib/tree-drift.js").Lock[] | null}
+ */
+function parseInjectedLocks(text) {
+	/** @type {unknown} */
+	const raw = JSON.parse(text);
+	return Array.isArray(raw) && raw.every(isLock) ? raw : null;
+}
+
+/**
  * @param {HeldRead} found
  * @param {import("./lib/tree-drift.js").Snapshot | null} snap
  * @param {Set<string>} wanted
@@ -2336,7 +2383,7 @@ function sortClaims(found, snap, wanted, ours) {
 	const injected = process.env.WFC_ANCHOR_LOCKS;
 	/** @type {import("./lib/tree-drift.js").Lock[] | null} */
 	const locks = injected
-		? JSON.parse(injected)
+		? parseInjectedLocks(injected)
 		: require("./lib/arbiter-store.js").listLocks();
 	if (locks === null) return "the claim store would not be read";
 	found.othersLive = locks.some(
@@ -2503,7 +2550,7 @@ function checkTaking(taking) {
 	const file = takingRecordPath();
 	try {
 		if (file && fs.existsSync(file))
-			recorded = JSON.parse(fs.readFileSync(file, "utf8"));
+			recorded = stringRecord(JSON.parse(fs.readFileSync(file, "utf8")));
 	} catch (e) {
 		refused.push(`taking record ${file} unread (${caught(e).message})`);
 	}

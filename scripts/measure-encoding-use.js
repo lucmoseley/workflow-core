@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 const fs = require("node:fs");
+const { asObject } = require("./lib/json-shape.js");
 const { writeFd } = require("./lib/write-fd.js");
 const path = require("node:path");
 const {
@@ -144,9 +145,10 @@ function scan(files) {
 function rows(scanned, bar) {
 	const { skills, unreadable: unreadableRoots } =
 		readSkillInventory(SKILL_ROOTS);
-	const pkg = JSON.parse(
-		fs.readFileSync(path.join(ROOT, "package.json"), "utf8"),
-	);
+	const pkg =
+		asObject(
+			JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")),
+		) ?? {};
 	const npm = npmScripts(pkg);
 
 	/** @param {Map<string, any>} rolled @param {string} id */

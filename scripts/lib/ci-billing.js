@@ -3,7 +3,7 @@ const { cutAt } = require("./cut-at.js");
 /**
  * @typedef {{started_at?: string|null, completed_at?: string|null,
  *   conclusion?: string|null, name?: string|null}} Job
- * @typedef {{id?: number, created_at?: string|null, name?: string|null,
+ * @typedef {{id?: number|string, created_at?: string|null, name?: string|null,
  *   event?: string|null, run_attempt?: number, head_sha?: string|null}} Run
  * @typedef {{jobs: number, billed: number, pct?: number}} ShareRow
  * @typedef {{sha: string, files: string[]}} Commit

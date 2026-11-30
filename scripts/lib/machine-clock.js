@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const { writeFileAtomic } = require("./atomic-write.js");
 const { orFallback } = require("./caught.js");
+const { asObject } = require("./json-shape.js");
 
 /**
  * @typedef {{from: number, to: number, frozen: number}} Wake
@@ -114,8 +115,12 @@ function buildFirstMarker(rec, r) {
  * @returns {MachineClock}
  */
 function recordWake(file, r) {
-	/** @type {Record<string, unknown>|null} */
-	const rec = orFallback(() => JSON.parse(fs.readFileSync(file, "utf8")), null);
+	const rec = asObject(
+		orFallback(
+			/** @returns {unknown} */ () => JSON.parse(fs.readFileSync(file, "utf8")),
+			null,
+		),
+	);
 	const known = isMarker(rec);
 	const next = known ? buildNextMarker(rec, r) : buildFirstMarker(rec, r);
 	const clock = { floor: next.floor, wakes: next.wakes };

@@ -4,6 +4,7 @@ const { scriptPath } = require("./lib/script-path.js");
 const { caught } = require("./lib/caught.js");
 const { parseOrCode } = require("./lib/cli-args.js");
 const { ghJson } = require("./lib/gh.js");
+const { asObject } = require("./lib/json-shape.js");
 const { writeFd } = require("./lib/write-fd.js");
 const {
 	readNewestRun,
@@ -53,9 +54,13 @@ function latestRows(beforeRun) {
 		beforeRun === undefined
 			? Date.now()
 			: Date.parse(
-					readOrThrow(() =>
-						ghJson(["api", `repos/${repo}/actions/runs/${beforeRun}`]),
-					).created_at,
+					String(
+						asObject(
+							readOrThrow(() =>
+								ghJson(["api", `repos/${repo}/actions/runs/${beforeRun}`]),
+							),
+						)?.created_at,
+					),
 				);
 	if (!Number.isFinite(before))
 		throw new Error(`run ${beforeRun} has no creation time`);

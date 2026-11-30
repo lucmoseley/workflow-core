@@ -45,7 +45,7 @@ async function main(argv = process.argv.slice(2)) {
 module.exports = { main };
 
 if (require.main === module)
-	main().catch((e) => {
+	main().catch((/** @type {unknown} */ e) => {
 		writeFd(2, buildCrashLine(e));
 		process.exitCode = 1;
 	});

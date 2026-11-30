@@ -3,12 +3,15 @@ const path = require("node:path");
 const { parseTag } = require("./compare-versions.js");
 const { configDir: defaultConfigDir } = require("./config-dir.js");
 const { gitOrNull } = require("./git.js");
+const { asObject } = require("./json-shape.js");
 
 /**
  * @typedef {{source?: string, ref?: string, url?: string, path?: string}} MarketplaceSource
+ * @typedef {{enabledPlugins?: Record<string, boolean>,
+ *   extraKnownMarketplaces?: Record<string, {source?: MarketplaceSource}>}} AdopterSettings
  * @typedef {Record<string, {source?: MarketplaceSource, installLocation?: string}>} KnownMarketplaces
  * @typedef {{plugins?: Record<string, {projectPath?: string, installPath?: string,
- *   version?: string, gitCommitSha?: string, scope?: string}[]>}} InstalledPlugins
+ *   version?: string, gitCommitSha?: string}[]>}} InstalledPlugins
  * @typedef {{name?: string, version?: string}} PluginManifest
  */
 
@@ -63,21 +66,18 @@ function sameRelease(a, b) {
 }
 
 /**
- * @param {unknown} value
- * @returns {Record<string, unknown>}
+ * @param {unknown} v
+ * @returns {v is MarketplaceSource}
  */
-const objectOrEmpty = (value) =>
-	value && typeof value === "object" && !Array.isArray(value)
-		? /** @type {Record<string, unknown>} */ (value)
-		: {};
-
-/**
- * @param {unknown} settings
- * @param {string} pluginId
- * @returns {boolean}
- */
-const isPluginEnabled = (settings, pluginId) =>
-	objectOrEmpty(objectOrEmpty(settings).enabledPlugins)[pluginId] === true;
+function isMarketplaceSource(v) {
+	const o = asObject(v);
+	return (
+		o !== null &&
+		["source", "ref", "url", "path"].every(
+			(k) => o[k] === undefined || typeof o[k] === "string",
+		)
+	);
+}
 
 /**
  * @param {unknown} settings
@@ -85,22 +85,18 @@ const isPluginEnabled = (settings, pluginId) =>
  * @returns {{marketplace: string|null, ref: string|null, source: MarketplaceSource|null}}
  */
 function findPin(settings, pluginName) {
-	const { enabledPlugins, extraKnownMarketplaces } = objectOrEmpty(settings);
-	const known = objectOrEmpty(extraKnownMarketplaces);
-	for (const key of Object.keys(objectOrEmpty(enabledPlugins))) {
+	const read = asObject(settings);
+	const enabled = asObject(read?.enabledPlugins) ?? {};
+	const known = asObject(read?.extraKnownMarketplaces) ?? {};
+	for (const key of Object.keys(enabled)) {
 		const [name, marketplace] = key.split("@");
 		if (
 			name === pluginName &&
 			marketplace &&
 			Object.hasOwn(known, marketplace)
 		) {
-			const raw = objectOrEmpty(objectOrEmpty(known[marketplace]).source);
-			/** @type {MarketplaceSource} */
-			const source = Object.fromEntries(
-				["source", "ref", "url", "path"].flatMap((k) =>
-					typeof raw[k] === "string" ? [[k, raw[k]]] : [],
-				),
-			);
+			const listed = asObject(known[marketplace])?.source;
+			const source = isMarketplaceSource(listed) ? listed : {};
 			return { marketplace, ref: source.ref ?? null, source };
 		}
 	}
@@ -220,12 +216,14 @@ function readRunningPlugin(installPath) {
  * }}
  */
 function readPin(root, pluginName) {
-	const settings = readJsonSafe(path.join(root, ".claude", "settings.json"));
 	const {
 		marketplace,
 		ref: pinRef,
 		source: pinSource,
-	} = findPin(settings, pluginName);
+	} = findPin(
+		readJsonSafe(path.join(root, ".claude", "settings.json")),
+		pluginName,
+	);
 	const directorySourced = pinSource?.source === "directory";
 	/** @type {"tag" | "unfixed" | null} */
 	let pinRefKind = null;
@@ -361,7 +359,6 @@ module.exports = {
 	isCoreHost,
 	shipsPlugin,
 	findPin,
-	isPluginEnabled,
 	readPin,
 	resolveMarketplace,
 	findInstallRecord,

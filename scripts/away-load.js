@@ -136,7 +136,7 @@ function writeAtomic(file, text) {
  * @param {string} event
  * @param {Record<string, unknown>} fields
  */
-function logEvent(p, event, fields = {}) {
+function logEvent(p, event, fields) {
 	const line = JSON.stringify({
 		ts: new Date().toISOString(),
 		event,

@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
+const { asObject } = require("./json-shape.js");
 const {
 	CI_COMMANDS,
 	CI_WORKFLOW,
@@ -55,8 +56,11 @@ function readCiRuns(root) {
 	/** @type {Record<string, unknown>} */
 	const scripts = unlessAbsent(
 		() =>
-			JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"))
-				.scripts ?? {},
+			asObject(
+				asObject(
+					JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")),
+				)?.scripts,
+			) ?? {},
 		{},
 	);
 	/**

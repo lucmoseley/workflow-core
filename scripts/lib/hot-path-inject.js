@@ -23,7 +23,7 @@ function isSpeltAsProgram(rel, text) {
 /**
  * @param {string} file
  * @param {import("./core-contract.js").CoreContext} ctx
- * @returns {import("./guard-entry.js").Decision}
+ * @returns {import("./guard-entry.js").Decision | null}
  */
 function decide(file, ctx) {
 	if (ctx.readLatch("hot-path-cost") !== null) return null;

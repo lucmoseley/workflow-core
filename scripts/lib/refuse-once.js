@@ -13,7 +13,7 @@ const LATCH_HEX = 16;
  * @param {() => string} refusal.buildDeny
  * @param {import("./kit-context.js").KitContext &
  *   { isLatchWritable: () => boolean }} ctx
- * @returns {import("./guard-entry.js").Decision}
+ * @returns {import("./guard-entry.js").Decision | null}
  */
 function refuseOnce({ prefix, subject, passed, buildDeny }, ctx) {
 	const sum = crypto.createHash("sha1").update(subject).digest("hex");

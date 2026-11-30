@@ -26,7 +26,7 @@ function fromRoot(root, fn) {
 const biomeIn = (root) => path.join(root, "node_modules", ".bin", "biome");
 
 /**
- * @param {{ log: (what: string, detail?: string) => void }} env
+ * @param {{ log: (what: string, detail: string) => void }} env
  * @returns {import("./post-write.js").WritePorts}
  */
 function buildHostPorts({ log }) {

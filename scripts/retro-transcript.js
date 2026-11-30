@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 const fs = require("node:fs");
+const { asObject } = require("./lib/json-shape.js");
 const { scriptPath } = require("./lib/script-path.js");
 const { writeFd } = require("./lib/write-fd.js");
 const path = require("node:path");
@@ -337,18 +338,23 @@ function readSubagentsOf(log) {
 		if (!m) continue;
 		const stem = requiredGroup(m, 1, AGENT_LOG);
 		const file = path.join(dir, name);
-		/** @type {{ toolUseId?: string, description?: string }} */
-		const meta = orFallback(
-			() =>
-				JSON.parse(
-					fs.readFileSync(path.join(dir, `${stem}.meta.json`), "utf8"),
-				),
-			{},
-		);
-		found.set(meta.toolUseId || file, {
+		const meta =
+			orFallback(
+				() =>
+					asObject(
+						JSON.parse(
+							fs.readFileSync(path.join(dir, `${stem}.meta.json`), "utf8"),
+						),
+					),
+				null,
+			) ?? {};
+		const toolUseId = typeof meta.toolUseId === "string" ? meta.toolUseId : "";
+		const description =
+			typeof meta.description === "string" ? meta.description : "";
+		found.set(toolUseId || file, {
 			file,
 			agent: stem.slice("agent-".length),
-			description: meta.description || "(no .meta.json description)",
+			description: description || "(no .meta.json description)",
 		});
 	}
 	return found;

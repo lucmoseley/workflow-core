@@ -564,6 +564,7 @@ describe("headless runs (#2608)", () => {
 				startedAt: 1000,
 				state: "working",
 				kind: "headless",
+				seat: path.join(dir, "refill", "seat"),
 			},
 		]);
 		const ids = answeredIds();

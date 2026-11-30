@@ -11,7 +11,7 @@ const { literal } = require("./shell-words.js");
 /** @typedef {"rulings" | "web" | "subagent"} Rung */
 /** @typedef {import("./tool-calls-since").ToolCall} ToolCall */
 /** @typedef {Record<Rung, number>} RungCounts */
-/** @typedef {string[] | null} Corpus */
+/** @typedef {string[]} Corpus */
 
 /** @type {Rung[]} */
 const RUNGS = ["rulings", "web", "subagent"];
@@ -59,7 +59,7 @@ const SEARCH_VALUE_FLAGS =
 /**
  * @param {string[]} repos
  * @param {string[]} owners
- * @param {Corpus} corpus
+ * @param {Corpus | null} corpus
  */
 function isOnCorpus(repos, owners, corpus) {
 	if (corpus === null) return true;
@@ -76,7 +76,7 @@ function isOnCorpus(repos, owners, corpus) {
 
 /**
  * @param {string[]} args
- * @param {Corpus} corpus
+ * @param {Corpus | null} corpus
  * @param {Expand} expand
  */
 function isRulingsList(args, corpus, expand) {
@@ -92,7 +92,7 @@ function isRulingsList(args, corpus, expand) {
 
 /**
  * @param {string[]} args
- * @param {Corpus} corpus
+ * @param {Corpus | null} corpus
  * @param {Expand} expand
  */
 function isRulingsSearch(args, corpus, expand) {
@@ -151,7 +151,7 @@ function expandLoopVars(value, loops) {
 
 /**
  * @param {string} command
- * @param {Corpus} corpus
+ * @param {Corpus | null} corpus
  */
 function isRulingsCommand(command, corpus) {
 	const parsed = parseCommand(command);
@@ -204,7 +204,7 @@ function isRulingsCommand(command, corpus) {
 
 /**
  * @param {ToolCall} call
- * @param {Corpus} corpus
+ * @param {Corpus | null} corpus
  * @returns {Rung | null}
  */
 function rungOf({ name, input }, corpus) {
@@ -221,7 +221,7 @@ function rungOf({ name, input }, corpus) {
 
 /**
  * @param {ToolCall[]} calls
- * @param {Corpus} corpus
+ * @param {Corpus | null} corpus
  * @returns {RungCounts}
  */
 function rungCounts(calls, corpus) {
@@ -242,7 +242,7 @@ const missingRungs = (counts) => RUNGS.filter((rung) => counts[rung] === 0);
 
 /**
  * @param {Rung[]} missing
- * @param {Corpus} corpus
+ * @param {Corpus | null} corpus
  */
 function buildRungSteps(missing, corpus) {
 	const trackers = corpus
@@ -266,7 +266,7 @@ function buildRungSteps(missing, corpus) {
 
 /**
  * @param {string[]} lines
- * @param {{ missing: Rung[], corpus: Corpus, last: string | null }} opts
+ * @param {{ missing: Rung[], corpus: Corpus | null, last: string | null }} opts
  */
 function buildLadderReason(lines, { missing, corpus, last }) {
 	return (

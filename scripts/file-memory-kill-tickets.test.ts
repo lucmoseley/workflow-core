@@ -5,6 +5,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { freshSandbox } from "./lib/arbiter-testkit";
 import { stubGhScript } from "./lib/gh-stub";
+import { writeHeadlessRun } from "./lib/headless-runs-testkit";
 import { INCIDENT_GH_STUB } from "./lib/incident-gh-stub";
 import {
 	buildEarlyoomReadingLine,
@@ -90,17 +91,11 @@ describe("file-memory-kill-tickets.js (#3094)", () => {
 
 	it("names a victim the headless run store holds as that run, with its job id (#4143)", () => {
 		seed([300]);
-		const runDir = path.join(sb.dir, "refill", ".headless-runs", "0aaaaaaa");
-		fs.mkdirSync(runDir, { recursive: true });
-		fs.writeFileSync(
-			path.join(runDir, "run.json"),
-			JSON.stringify({
-				jobId: "0aaaaaaa",
-				pid: 100,
-				bootId: ONE_BOOT.id,
-				launchedAt: Date.now() - 310 * MIN,
-			}),
-		);
+		writeHeadlessRun(path.join(sb.dir, "refill"), "0aaaaaaa", "s-headless", {
+			pid: 100,
+			bootId: ONE_BOOT.id,
+			launchedAt: Date.now() - 310 * MIN,
+		});
 		expect(run().status).toBe(0);
 		const [created] = readCreated();
 		expect(created.body).toContain("By kind: headless run 1 (job 0aaaaaaa).");

@@ -7,6 +7,7 @@ const { readText } = require("./file-read.js");
 const { endGroup, isGroupAlive } = require("./grouped-child.js");
 const { readJsonl } = require("./jsonl.js");
 const { refillPath } = require("./refill-dir.js");
+const { asObject } = require("./json-shape.js");
 
 // guess, #2607
 const STOP_GRACE_MS = 10_000;
@@ -101,14 +102,46 @@ function readLiveAgents() {
  */
 function readRun(jobId) {
 	if (!JOB_ID.test(jobId)) return null;
+	const file = path.join(storeDir(), jobId, "run.json");
+	/** @type {unknown} */
+	let run;
 	try {
-		return JSON.parse(
-			fs.readFileSync(path.join(storeDir(), jobId, "run.json"), "utf8"),
-		);
+		run = JSON.parse(fs.readFileSync(file, "utf8"));
 	} catch (err) {
 		if (caught(err).code === "ENOENT") return null;
 		throw err;
 	}
+	if (!isRunRecord(run))
+		throw new Error(`${file} is not a headless run record`);
+	return run;
+}
+
+/** @param {unknown} v */
+const isStringOrNull = (v) => v === null || typeof v === "string";
+
+/**
+ * @param {unknown} v
+ * @returns {v is RunRecord}
+ */
+function isRunRecord(v) {
+	const o = asObject(v);
+	return (
+		o !== null &&
+		[
+			"jobId",
+			"sessionId",
+			"seat",
+			"keyVar",
+			"cwd",
+			"prompt",
+			"log",
+			"stderr",
+		].every((k) => typeof o[k] === "string") &&
+		["pid", "pgid", "launchedAt"].every((k) => typeof o[k] === "number") &&
+		isStringOrNull(o.procStart) &&
+		isStringOrNull(o.bootId) &&
+		(o.founderReply === undefined || o.founderReply === true)
+	);
 }
 
 /**

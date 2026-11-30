@@ -430,7 +430,7 @@ function report() {
 module.exports = { main };
 
 if (require.main === module)
-	main().catch((e) => {
+	main().catch((/** @type {unknown} */ e) => {
 		logError("audit-escape-lines", e);
 		process.stderr.write(`audit-escape-lines: ${errMessage(e)}\n`);
 		process.exitCode = 1;

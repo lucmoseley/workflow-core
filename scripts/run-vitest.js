@@ -523,11 +523,11 @@ function withLaunch(options, fields) {
  *    admission?: PartAdmission|null,
  *    readAdmission?: ((words: string[]) => PartAdmission|null)|null,
  *    yieldCpu?: (child: { pid?: number }, options: { err: Writer }) => unknown,
- *    killCarrier?: typeof killPid }} [options]
+ *    killCarrier?: typeof killPid }} options
  * @returns {Promise<number>}
  */
 function runOnce(
-	argv = process.argv.slice(2),
+	argv,
 	{
 		spawnFn = /** @type {typeof import("node:child_process").spawn} */ (
 			spawnInRunScope
@@ -552,7 +552,7 @@ function runOnce(
 		admission: admitted = null,
 		readAdmission = null,
 		...expandOptions
-	} = {},
+	},
 ) {
 	const planned = planRun(
 		argv,
@@ -1318,10 +1318,10 @@ function openWorktree({
 
 /**
  * @param {string[]} argv
- * @param {Parameters<typeof runOnce>[1] & { execFn?: ExecFn, worktreeFs?: WorktreeFs, err?: { write: (s: string) => unknown }, pid?: number, sessionId?: string, ledger?: Ledger, alive?: (pid: number) => boolean }} [options]
+ * @param {Parameters<typeof runOnce>[1] & { execFn?: ExecFn, worktreeFs?: WorktreeFs, err?: { write: (s: string) => unknown }, pid?: number, sessionId?: string, ledger?: Ledger, alive?: (pid: number) => boolean }} options
  * @returns {Promise<number>}
  */
-function runIsolated(argv, options = {}) {
+function runIsolated(argv, options) {
 	const {
 		root = TREE_ROOT,
 		err = process.stderr,
@@ -2113,14 +2113,14 @@ function main(argv = process.argv.slice(2), options = {}) {
 				(options.err ?? process.stderr).write(
 					"--queue: the selection now takes the whole-suite slot it was admitted without — joining the queue again, whole (#2931).\n",
 				);
-				return requeueWhole();
+				return await requeueWhole();
 			}
 			const code = await run({ emptyOnly: true });
 			if (code !== REQUEUE) return code;
 			(options.err ?? process.stderr).write(
 				"--queue: a commit refilled the selection after the re-check — joining the queue again (#1158).\n",
 			);
-			return queued();
+			return await queued();
 		} finally {
 			seat.leave();
 		}
@@ -2184,7 +2184,7 @@ if (require.main === module) {
 				takeWrapperMemory()?.discard();
 				process.exitCode = code;
 			})
-			.catch((error) => {
+			.catch((/** @type {unknown} */ error) => {
 				takeWrapperMemory()?.discard();
 				process.stderr.write(`run-vitest.js crashed: ${error}\n`);
 				process.exitCode = 1;

@@ -93,8 +93,8 @@ function coreLayer(env) {
 	return fallback ? path.resolve(fallback) : null;
 }
 
-/** @param {string} [root] @param {NodeJS.ProcessEnv} [env] @returns {string[]} */
-function rulesDirs(root, env = process.env) {
+/** @param {string | undefined} root @param {NodeJS.ProcessEnv} env @returns {string[]} */
+function rulesDirs(root, env) {
 	const primary = rulesDir(root, env);
 	const second = coreLayer(env);
 	return !second || second === primary ? [primary] : [primary, second];

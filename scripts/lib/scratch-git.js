@@ -127,7 +127,7 @@ function firstUnguarded(lines, on) {
 /**
  * @param {string} command
  * @param {ScratchGitContext} ctx
- * @returns {import("./core-contract.js").CoreDecision}
+ * @returns {import("./core-contract.js").CoreDecision | null}
  */
 function decide(command, ctx) {
 	const runs = scriptRuns(command, ctx, { interpreters: SHELLS }).map(

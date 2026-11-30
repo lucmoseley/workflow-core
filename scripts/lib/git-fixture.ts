@@ -251,7 +251,7 @@ function assertNoTemplatePath(full: string, templateDir: string): void {
 export function copyTemplate(
 	templateDir: string,
 	destination: string,
-	cpSync: typeof fs.cpSync = fs.cpSync,
+	cpSync: typeof fs.cpSync,
 	rebuild?: () => string,
 ): string {
 	const messageOf = (err: unknown): string =>

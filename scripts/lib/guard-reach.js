@@ -71,10 +71,10 @@ const LAUNCH_RE =
 /**
  * @param {string} rel
  * @param {string} text
- * @param {ReadOpts} [opts]
+ * @param {ReadOpts} opts
  * @returns {Edge[]}
  */
-function parseEdges(rel, text, opts = {}) {
+function parseEdges(rel, text, opts) {
 	const ctx = {
 		rel,
 		dir: path.posix.dirname(rel),

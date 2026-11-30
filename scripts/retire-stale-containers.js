@@ -21,6 +21,13 @@ const {
 } = require("./lib/issue-tree");
 
 const { takesLabel } = require("./lib/takes-label");
+const {
+	asObject,
+	namedLabels,
+	numberedObjectsIn,
+	objectsIn,
+	stringOrUndefined,
+} = require("./lib/json-shape.js");
 
 const CONTAINER = takesLabel("children");
 const TRIAGE = takesLabel("triage");
@@ -40,12 +47,33 @@ const buildSpecReviewReason = (n) =>
  *   labels?: { name: string }[],
  *   parent_issue_url?: string | null,
  *   repository_url?: string,
- *   pull_request?: object,
+ *   pull_request?: unknown,
  * }} Issue
  */
 
-/** @param {{ labels?: { name: string }[] }} iss */
-const namesOf = (iss) => (iss.labels || []).map((l) => l.name);
+/** @param {unknown} iss */
+const namesOf = (iss) => objectsIn(asObject(iss)?.labels).map((l) => l.name);
+
+/**
+ * @param {unknown} rows
+ * @returns {Issue[]}
+ */
+const parseIssues = (rows) =>
+	numberedObjectsIn(rows).flatMap((i) =>
+		typeof i.title === "string"
+			? [
+					{
+						number: i.number,
+						title: i.title,
+						state: stringOrUndefined(i.state),
+						labels: namedLabels(i.labels),
+						parent_issue_url: stringOrUndefined(i.parent_issue_url),
+						repository_url: stringOrUndefined(i.repository_url),
+						pull_request: i.pull_request,
+					},
+				]
+			: [],
+	);
 
 /**
  * @param {number} n
@@ -119,7 +147,7 @@ function runBody(ctx) {
 /** @returns {Issue[]} */
 function fetchOpenIssues() {
 	try {
-		return ghOpenIssues();
+		return parseIssues(ghOpenIssues());
 	} catch (e) {
 		return raiseGhFailure(e, "No container was retagged.");
 	}
@@ -158,7 +186,7 @@ function findStale(open, openChildren, warnUnreadable) {
 	for (const iss of open) {
 		if (!namesOf(iss).includes(CONTAINER) || openChildren.get(iss.number))
 			continue;
-		/** @type {Issue[]} */
+		/** @type {Record<string, unknown>[]} */
 		let kids;
 		try {
 			kids = readSubIssues(iss.number);
@@ -252,7 +280,7 @@ function isToTicketsCandidate(iss) {
  */
 function retagToTickets(toTickets, retag, warnUnreadable, retagged) {
 	for (const iss of toTickets) {
-		/** @type {Issue[]} */
+		/** @type {Record<string, unknown>[]} */
 		let kids;
 		try {
 			kids = readSubIssues(iss.number);

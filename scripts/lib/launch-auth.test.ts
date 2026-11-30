@@ -208,6 +208,11 @@ describe("a status that will not read", () => {
 		expect(refusal()).toContain("printed no JSON (exit 1: unknown command)");
 	});
 
+	it("refuses where the status is JSON but no object", () => {
+		fs.writeFileSync(bin, "#!/bin/bash\necho null\n");
+		expect(refusal()).toContain("printed no JSON (exit 0: null)");
+	});
+
 	it("refuses where the binary is missing", () => {
 		fs.rmSync(bin);
 		expect(refusal()).toContain("auth status` failed");

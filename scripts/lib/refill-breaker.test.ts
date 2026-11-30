@@ -388,7 +388,7 @@ describe("the breaker's steps", () => {
 		});
 
 		const ended = () => trial({ finishedAt: NOW - MIN });
-		const committed = (over: Parameters<typeof readOf>[0] = {}) =>
+		const committed = (over: Parameters<typeof readOf>[0]) =>
 			readOf({
 				record,
 				commits: [{ sha: "other", at: NOW - HOUR }],

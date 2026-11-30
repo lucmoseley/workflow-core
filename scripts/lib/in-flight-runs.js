@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { pidAlive } = require("./arbiter-proc.js");
 const { caught, ignoreFailure } = require("./caught.js");
+const { asObject } = require("./json-shape.js");
 const { noop } = require("./noop.js");
 const { durationClock, now } = require("./clock.js");
 const { writeFd } = require("./write-fd.js");
@@ -88,10 +89,17 @@ function recordRun({
  */
 function readRunRecord(file) {
 	try {
-		const record = JSON.parse(String(fs.readFileSync(file, "utf8")));
-		return typeof record?.pid === "number" && typeof record?.at === "number"
-			? record
-			: null;
+		const record = asObject(JSON.parse(String(fs.readFileSync(file, "utf8"))));
+		if (typeof record?.pid !== "number" || typeof record.at !== "number")
+			return null;
+		const { start, session, args } = record;
+		return {
+			pid: record.pid,
+			at: record.at,
+			...(typeof start === "number" ? { start } : {}),
+			...(typeof session === "string" ? { session } : {}),
+			...(Array.isArray(args) ? { args: args.map(String) } : {}),
+		};
 	} catch {
 		return null;
 	}

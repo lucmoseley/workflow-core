@@ -3,6 +3,7 @@
 const crypto = require("node:crypto");
 const { scriptPath } = require("./lib/script-path.js");
 const fs = require("node:fs");
+const { asObject } = require("./lib/json-shape.js");
 const { writeFd } = require("./lib/write-fd.js");
 const path = require("node:path");
 const { listedSessionIds, isListedLive } = require("./lib/agent-liveness");
@@ -10,12 +11,7 @@ const { readLiveSessionIds } = require("./lib/arbiter-core");
 const { parseOrExit, exitWith, flagValue, CliExit } = require("./lib/cli-args");
 const { streamRecords } = require("./lib/encoding-use");
 const { readSessionHead, repoRootOf } = require("./lib/session-head.js");
-const {
-	findPin,
-	isCoreHost,
-	isPluginEnabled,
-	readJsonSafe,
-} = require("./lib/plugin-state");
+const { findPin, isCoreHost, readJsonSafe } = require("./lib/plugin-state");
 const { isPrefixedPrompt } = require("./lib/loop-prompts");
 const { readSeatTranscripts } = require("./lib/project-dirs");
 const { seatsFrom } = require("./lib/seat-args");
@@ -111,7 +107,10 @@ function readSettingsAt(root, at) {
 		}).trim();
 	const committed = orFallback(() => {
 		const sha = git(["log", "-1", "--format=%H", `--before=${at}`, "--", rel]);
-		return sha ? JSON.parse(git(["show", `${sha}:${rel}`])) : undefined;
+		if (!sha) return;
+		/** @type {unknown} */
+		const settings = JSON.parse(git(["show", `${sha}:${rel}`]));
+		return settings;
 	}, undefined);
 	if (committed !== undefined) return committed;
 	return readJsonSafe(path.join(root, rel));
@@ -127,8 +126,8 @@ function readPluginRelease(root, at) {
 	const settings = readSettingsAt(root, at);
 	const pin = findPin(settings, "workflow-core");
 	if (!pin.marketplace) return null;
-	if (!isPluginEnabled(settings, `workflow-core@${pin.marketplace}`))
-		return null;
+	const enabled = asObject(asObject(settings)?.enabledPlugins);
+	if (enabled?.[`workflow-core@${pin.marketplace}`] !== true) return null;
 	return { release: pin.ref };
 }
 

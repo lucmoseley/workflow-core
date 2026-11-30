@@ -11,6 +11,7 @@ const { readHeldClean } = require("./arbiter-locks.js");
 const { caught } = require("./caught.js");
 const { writeFd } = require("./write-fd.js");
 const { shellQuote } = require("./sh-quote.js");
+const { asObject, labelNames, objectsIn } = require("./json-shape.js");
 
 /**
  * @typedef {{number: number, title: string, state: string, labels: string[],
@@ -117,24 +118,25 @@ function scriptIo(name) {
 	};
 }
 
-/** @param {{labels?: Array<string|{name: string}>}} raw @returns {string[]} */
-const labelNames = (raw) =>
-	(raw.labels || []).map((l) => (typeof l === "string" ? l : l.name));
-
-/** @param {string} apiPath @param {import("./gh.js").GhRun} [run] @returns {Issue} */
-function readIssueAt(apiPath, run = gh) {
-	const raw = ghJson(["api", apiPath], {}, run);
+/** @param {string} apiPath @param {import("./gh.js").GhRun} run @returns {Issue} */
+function readIssueAt(apiPath, run) {
+	const raw = asObject(ghJson(["api", apiPath], {}, run)) ?? {};
+	const { number, title, state, body, created_at } = raw;
+	if (typeof number !== "number" || typeof state !== "string")
+		throw new Error(`GitHub's answer for ${apiPath} is not an issue`);
+	const parent = raw.parent_issue_url;
 	return {
-		number: raw.number,
-		title: raw.title,
-		state: raw.state,
-		labels: labelNames(raw),
-		body: raw.body || "",
-		parentPath: raw.parent_issue_url
-			? raw.parent_issue_url.replace(/^https:\/\/api\.github\.com\//, "")
-			: null,
+		number,
+		title: typeof title === "string" ? title : "",
+		state,
+		labels: labelNames(raw.labels),
+		body: typeof body === "string" ? body : "",
+		parentPath:
+			typeof parent === "string" && parent
+				? parent.replace(/^https:\/\/api\.github\.com\//, "")
+				: null,
 		isPullRequest: Boolean(raw.pull_request),
-		createdAt: raw.created_at,
+		createdAt: typeof created_at === "string" ? created_at : "",
 	};
 }
 
@@ -174,9 +176,20 @@ function alreadyCommented(repo, n, comment) {
 
 /** @param {string} repo @param {number} n @returns {Comment[]} */
 function readOwnComments(repo, n) {
-	const login = ghJson(["api", "user"]).login;
-	return ghApiSlurp([`repos/${repo}/issues/${n}/comments`]).filter(
-		(/** @type {{user?: {login?: string}}} */ c) => c.user?.login === login,
+	const login = asObject(ghJson(["api", "user"]))?.login;
+	return objectsIn(ghApiSlurp([`repos/${repo}/issues/${n}/comments`])).flatMap(
+		(c) => {
+			const { body, html_url, created_at } = c;
+			return asObject(c.user)?.login === login && typeof body === "string"
+				? [
+						{
+							body,
+							html_url: typeof html_url === "string" ? html_url : "",
+							created_at: typeof created_at === "string" ? created_at : "",
+						},
+					]
+				: [];
+		},
 	);
 }
 
@@ -284,7 +297,6 @@ module.exports = {
 	collectIo,
 	claimIfFree,
 	isCardOwnIssue,
-	labelNames,
 	findOwnComment,
 	similarTitles,
 	readIssue,

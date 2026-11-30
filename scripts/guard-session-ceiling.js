@@ -223,7 +223,7 @@ function readPendingLaunches(file) {
 
 /**
  * @param {{sessionId: string, payload: Payload,
- *   note: (outcome: string, payload?: Payload) => void}} ctx
+ *   note: (outcome: string, payload: Payload) => void}} ctx
  */
 function review({ sessionId: sid, payload, note }) {
 	const file = sessionTranscript.resolve(payload, sid);

@@ -10,7 +10,7 @@ const SCRIPT = path.resolve(__dirname, "concision-route-report.js");
 
 let dir: string;
 
-const receipt = (sid: string, findings: number, route?: string) =>
+const receipt = (sid: string, findings: number, route: string) =>
 	fs.writeFileSync(
 		path.join(dir, `.concision-pass-${sid}`),
 		`base=${"a".repeat(40)}\nfindings=${findings}\n${route ? `route=${route}\n` : ""}`,

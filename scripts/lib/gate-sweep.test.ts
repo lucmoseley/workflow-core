@@ -504,7 +504,7 @@ describe("never inside a tick", () => {
 
 describe("the decision core launches a queued judgement", () => {
 	const judgement = { root: WFC, number: 2046, prompt: "/triage 2046 — judge" };
-	const tick = (over: Record<string, unknown> = {}) =>
+	const tick = (over: Record<string, unknown>) =>
 		decideTick({
 			now: NOW,
 			runFrom: NOW - 1000,

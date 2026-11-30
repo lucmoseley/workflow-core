@@ -64,14 +64,14 @@ const stubGh = (issues: Issue[], { failing = false } = {}) =>
 		{ failing },
 	);
 
-const stubSince = (issues: Issue[], extra: Record<string, RouteAnswer> = {}) =>
+const stubSince = (issues: Issue[], extra: Record<string, RouteAnswer>) =>
 	stubGhRoutes(dir, {
 		[SINCE_ISSUES]: buildPage("issuesPage", issues.map(buildIssueRow)),
 		[SINCE_COMMENTS]: buildPage("commentsPage", commentRows(issues)),
 		...extra,
 	});
 
-const run = async (args: string[] = [], stub?: StubGh) => {
+const run = async (args: string[], stub: StubGh) => {
 	const r = await runInProcessAsync(SCRIPT, args, {
 		env: { ...process.env, ...stub?.env },
 	});
@@ -407,6 +407,51 @@ describe("incremental read (#5355)", () => {
 		const r = await run([], stubGh([{ number: 8, body: "Clean." }]));
 		expect(r.status).toBe(0);
 		expect(r.out).toContain("Checked all 1 issue(s)");
+	});
+
+	it("rereads the whole tracker when a cached entry has the wrong shape", async () => {
+		await run([], stubGh([issue8]));
+		const cache = JSON.parse(fs.readFileSync(cacheFile(), "utf8"));
+		delete cache.issues[8].comments;
+		fs.writeFileSync(cacheFile(), JSON.stringify(cache));
+		const r = await run([], stubGh([{ number: 8, body: "Clean." }]));
+		expect(r.status).toBe(0);
+		expect(r.out).toContain("Checked all 1 issue(s)");
+	});
+
+	it("is BROKEN on a full read listing an issue row of the wrong shape, never a shorter tracker", async () => {
+		const r = await run(
+			[],
+			stubGhRoutes(dir, {
+				[FULL_ISSUES]: buildPrintedAnswer(
+					JSON.stringify([[{ ...buildIssueRow({ number: 8 }), title: 7 }]]),
+				),
+				[FULL_COMMENTS]: buildPage("commentsPage", []),
+			}),
+		);
+		expect(r.status).toBe(2);
+		expect(r.out).toContain("BROKEN:");
+		expect(r.out).toContain(
+			"gh api repos/owner/repo/issues listed a row of an unexpected shape",
+		);
+	});
+
+	it("is BROKEN on a since read listing a comment row of the wrong shape, and leaves the cache", async () => {
+		await run([], stubGh([issue8]));
+		const before = fs.readFileSync(cacheFile(), "utf8");
+		const r = await run(
+			[],
+			stubSince([], {
+				[SINCE_COMMENTS]: buildPrintedAnswer(
+					JSON.stringify([[{ id: "x", issue_url: `${API}/8`, body: "" }]]),
+				),
+			}),
+		);
+		expect(r.status).toBe(2);
+		expect(r.out).toContain(
+			"gh api repos/owner/repo/issues/comments listed a row of an unexpected shape",
+		);
+		expect(fs.readFileSync(cacheFile(), "utf8")).toBe(before);
 	});
 
 	it("is BROKEN on a failed since read, and leaves the cache for the next run", async () => {

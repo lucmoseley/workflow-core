@@ -13,7 +13,7 @@ const { unmask, walkCommands } = require("./shell-parse.js");
  */
 
 class Stop {
-	/** @param {Decision} decision */
+	/** @param {Decision | null} decision */
 	constructor(decision) {
 		this.decision = decision;
 	}
@@ -23,10 +23,10 @@ class Stop {
  * @param {Parsed} parsed
  * @param {(cmd: Command) => void} judge
  * @param {WalkPorts} ctx
- * @returns {Decision | undefined}
+ * @returns {Decision | null | undefined}
  */
 function walkVerdict(parsed, judge, ctx) {
-	/** @type {Decision | undefined} */
+	/** @type {Decision | null | undefined} */
 	let stopped;
 	try {
 		walkCommands(parsed, judge, ctx);

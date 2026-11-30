@@ -1,5 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
+const { asObject } = require("./json-shape.js");
 
 const ANCHORS = ".claude/guard-registry-anchors.json";
 
@@ -18,6 +19,7 @@ const isRows = (v) =>
  */
 function parseRows(text) {
 	try {
+		/** @type {unknown} */
 		const v = JSON.parse(text);
 		return isRows(v) ? v : null;
 	} catch {
@@ -67,8 +69,7 @@ function implicitRowIn(base, rel) {
  */
 function parseManifest(text) {
 	try {
-		const v = JSON.parse(text);
-		return v !== null && typeof v === "object" && !Array.isArray(v) ? v : {};
+		return asObject(JSON.parse(text)) ?? {};
 	} catch {
 		return {};
 	}

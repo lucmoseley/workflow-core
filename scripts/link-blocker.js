@@ -8,7 +8,7 @@ const main = () => runCli("blocker", process.argv.slice(2));
 module.exports = { main };
 
 if (require.main === module)
-	main().catch((e) => {
+	main().catch((/** @type {unknown} */ e) => {
 		process.stderr.write(`link-blocker: ${e}\n`);
 		process.exitCode = 1;
 	});

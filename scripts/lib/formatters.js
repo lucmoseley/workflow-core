@@ -51,7 +51,7 @@ const SHFMT_INSTALL =
 	"npm install --ignore-scripts --save-dev --save-exact @wasm-fmt/shfmt@0.2.7";
 const RUFF_INSTALL = "python3 -m pip install --only-binary :all: ruff==0.16.4";
 
-/** @typedef {(source: string, path?: string, options?: object) => string} ShfmtFormat */
+/** @typedef {(source: string, path: string, options: object) => string} ShfmtFormat */
 
 /**
  * shfmt's format function, or null where neither the working directory nor

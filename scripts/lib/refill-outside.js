@@ -357,14 +357,11 @@ function syntheticSubject(o, seen) {
 /**
  * @param {Outside} o
  * @param {Tick} seen
- * @param {import("./block-cause.js").IdleReading} [at]
+ * @param {import("./block-cause.js").IdleReading | null} at
  * @returns {Outside}
  */
-const judgeSynthetic = (
-	o,
-	seen,
-	at = seen.io.syntheticStopOf(sessionRefOf(o)),
-) => judgeStop(syntheticSubject(o, seen), at, "normal", seen) ?? o;
+const judgeSynthetic = (o, seen, at) =>
+	judgeStop(syntheticSubject(o, seen), at, "normal", seen) ?? o;
 
 /**
  * @param {Outside|undefined} o

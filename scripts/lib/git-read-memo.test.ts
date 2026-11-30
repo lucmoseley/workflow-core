@@ -220,7 +220,7 @@ describe("one memo's reads", () => {
 });
 
 describe("a replay answers as the caller's own spawn would", () => {
-	const both = <T>(read: () => T) => {
+	const both = (read: () => unknown) => {
 		const plain = read();
 		const [first, replay] = withGitReadMemo(() => [read(), read()]);
 		expect(first).toEqual(plain);

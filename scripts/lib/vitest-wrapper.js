@@ -79,7 +79,7 @@ const wrapperRule = (ctx) =>
 /**
  * @param {string} command
  * @param {WrapperContext} ctx
- * @returns {import("./guard-entry.js").Decision}
+ * @returns {import("./guard-entry.js").Decision | null}
  */
 function decide(command, ctx) {
 	/** @type {{ segment: string, args: string[] }[]} */

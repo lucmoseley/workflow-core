@@ -71,6 +71,25 @@ describe("output style (#1944)", () => {
 		expect(r.stderr).not.toContain("UNKNOWN-OUTPUT-STYLE");
 	});
 
+	it("breaks where the plugin's manifest names no plugin", () => {
+		const core = path.join(config, "core");
+		fs.mkdirSync(path.join(core, ".claude-plugin"), { recursive: true });
+		fs.writeFileSync(path.join(core, ".claude-plugin", "plugin.json"), "{}");
+		settings(".claude/settings.json", { outputStyle: "Explanatory" });
+		const r = runInProcess(SCRIPT, [], {
+			cwd: repo,
+			env: {
+				...process.env,
+				CLAUDE_PROJECT_DIR: repo,
+				CLAUDE_CONFIG_DIR: config,
+				WFC_SCRIPT_ROOT: core,
+				GITHUB_ACTIONS: "",
+			},
+		});
+		expect(r.status).not.toBe(0);
+		expect(r.stderr).toContain("names no plugin");
+	});
+
 	it("skips where no settings file declares a style", () => {
 		settings(".claude/settings.json", { env: {} });
 		const r = run();

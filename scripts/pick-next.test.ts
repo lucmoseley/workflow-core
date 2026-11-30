@@ -256,6 +256,17 @@ describe("what counts as work", () => {
 		expect(r.order()).toEqual([41]);
 	});
 
+	it("reads a sub-issues answer listing a row that is no issue as unreadable, naming why (#3658)", async () => {
+		const r = await run({
+			issues: [{ number: 40, openSubIssues: 1 }, { number: 41 }],
+			brokenSubIssues: [40],
+		});
+		expect(r.order()).toEqual([41]);
+		expect(r.out).toMatch(
+			/sub-issues unreadable \(GitHub listed a sub-issue that is not an issue\)/,
+		);
+	});
+
 	it("drops pull requests, which share the issue number space", async () => {
 		const r = await run({
 			issues: [{ number: 1 }, { number: 2, pull_request: { url: "x" } }],
@@ -804,6 +815,17 @@ describe("when the tracker misbehaves", () => {
 		expect(r.out).toMatch(/FAILED: could not list open issues/);
 		expect(r.out).toMatch(/do not\s+read this as an empty frontier/);
 		expect(r.out).not.toMatch(/TAKEABLE NOW/);
+	});
+});
+
+describe("an issue list holding a row that is no issue", () => {
+	it("fails loudly as broken, never as a shorter frontier", async () => {
+		const r = await run({ issues: [{ number: 1 }], brokenListRow: true });
+		expect(r.status).toBe(1);
+		expect(r.out).toMatch(
+			/FAILED: could not list open issues: GitHub listed an open issue that is not an issue/,
+		);
+		expect(r.out).toMatch(/do not\s+read this as an empty frontier/);
 	});
 });
 

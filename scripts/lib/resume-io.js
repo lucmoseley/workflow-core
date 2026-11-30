@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught, readLogged } = require("./caught.js");
+const { asObject } = require("./json-shape.js");
 const { carryJobFiles, readUserTurnsNaming } = require("./carry-job-files.js");
 const { transcriptPath } = require("./project-slug.js");
 const { claudeBin } = require("./claude-bin.js");
@@ -40,14 +41,14 @@ const buildResumeIo = (log) => ({
 	runClaude,
 	readJobRecord: (seat, jobId) =>
 		readLogged(log, `job ${jobId} on ${seat}`, () =>
-			readJobRecord(seat, jobId),
+			asObject(readJobRecord(seat, jobId)),
 		),
 	findResumed,
 	copyTranscript,
 	hasJobRecord: (seat, jobId) => fs.existsSync(jobDirPath(seat, jobId)),
 	carryJobFiles: (seat, jobId, cwd) => {
 		try {
-			const rec = readJobRecord(seat, jobId);
+			const rec = asObject(readJobRecord(seat, jobId));
 			const turns =
 				typeof rec?.sessionId === "string"
 					? readUserTurnsNaming(

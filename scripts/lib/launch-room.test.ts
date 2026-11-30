@@ -21,7 +21,7 @@ const buildRunning = (n: number): LaunchRecord =>
 	}) as LaunchRecord;
 const probe = { root: ROOT, kind: "probe" as const, issue: 1, raisedAt: NOW };
 
-const roomOf = (over: Partial<RoomInput> = {}) =>
+const roomOf = (over: Partial<RoomInput>) =>
 	buildLaunchRoom({ history: [], lastActAt: {}, ...over });
 
 describe("buildLaunchRoom", () => {

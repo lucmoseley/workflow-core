@@ -11,6 +11,7 @@ const { worktreeRoot } = require("./lib/host-root.js");
 const { caught } = require("./lib/caught.js");
 const { noop } = require("./lib/noop.js");
 const { FULL_SHA } = require("./lib/commit-sha.js");
+const { asObject } = require("./lib/json-shape.js");
 
 const RECORD_FILE = "docs/always-loaded-passes.json";
 
@@ -30,9 +31,15 @@ const MARGIN_BYTES = 268;
 const SCOPE_TAIL = "this repo's own skill, command and agent descriptions";
 const EXCLUDED = "docs/doc-map.md";
 
-/** @param {string} s */
+/**
+ * @param {unknown} s
+ * @returns {s is string}
+ */
 const isDate = (s) => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s);
-/** @param {string} s */
+/**
+ * @param {unknown} s
+ * @returns {s is string}
+ */
 const isSha = (s) => typeof s === "string" && FULL_SHA.test(s);
 
 /**
@@ -67,15 +74,17 @@ function readBudget(ctx, root) {
 					`${err.stderr ? `\n${String(err.stderr).trim()}` : ""}`,
 			);
 	}
-	let d;
+	/** @type {unknown} */
+	let raw;
 	try {
-		d = JSON.parse(out);
+		raw = JSON.parse(out);
 	} catch (e) {
 		ctx.broken(
 			`cannot parse ${BUDGET_SCRIPT}'s --json envelope — ${caught(e).message}`,
 		);
 	}
-	if (typeof d.headroom !== "number" || typeof d.cap !== "number")
+	const d = asObject(raw);
+	if (typeof d?.headroom !== "number" || typeof d.cap !== "number")
 		ctx.broken(
 			`${BUDGET_SCRIPT}'s --json envelope carries no numeric headroom and cap`,
 		);
@@ -85,6 +94,7 @@ function readBudget(ctx, root) {
 /**
  * @param {Ctx} ctx
  * @param {string} file
+ * @returns {Pass | null}
  */
 function readPass(ctx, file) {
 	let raw;
@@ -97,20 +107,21 @@ function readPass(ctx, file) {
 				"cadence is not reset by the repair.",
 		);
 	}
+	/** @type {unknown} */
 	let data;
 	try {
 		data = JSON.parse(raw);
 	} catch (e) {
 		ctx.broken(`cannot parse ${file} — ${caught(e).message}`);
 	}
-	if (!data || !Array.isArray(data.passes))
-		ctx.broken(`${file} has no "passes" array`);
-	if (data.passes.length > 1)
+	const passes = asObject(data)?.passes;
+	if (!Array.isArray(passes)) ctx.broken(`${file} has no "passes" array`);
+	if (passes.length > 1)
 		ctx.broken(
-			`${file} records ${data.passes.length} passes; it holds the newest alone, so replace the entry rather than appending one`,
+			`${file} records ${passes.length} passes; it holds the newest alone, so replace the entry rather than appending one`,
 		);
-	if (data.passes.length === 0) return null;
-	const p = data.passes[0];
+	if (passes.length === 0) return null;
+	const p = asObject(passes[0]);
 	const extra = Object.keys(p ?? {}).filter(
 		(k) => !["date", "sha", "issue"].includes(k),
 	);

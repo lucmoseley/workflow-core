@@ -3,6 +3,7 @@ const path = require("node:path");
 const { STEP_TYPES } = require("./migration-note.js");
 const { formatConfigJson } = require("./config-json.js");
 const { caught } = require("./caught.js");
+const { asObject } = require("./json-shape.js");
 const { CONFIG_PATH } = require("./workflow-core-config.js");
 
 /** @typedef {{tag: string, type: "act"|"choice"|"notice", text: string, declined?: boolean}} StepOwed */
@@ -33,7 +34,9 @@ function configPath(root) {
 function readConfigRaw(root) {
 	const at = configPath(root);
 	try {
-		return { path: at, config: JSON.parse(fs.readFileSync(at, "utf8")) };
+		const config = asObject(JSON.parse(fs.readFileSync(at, "utf8")));
+		if (!config) throw new Error("not a JSON object");
+		return { path: at, config };
 	} catch (err) {
 		if (caught(err).code === "ENOENT") return { path: at, config: {} };
 		throw new Error(`${at} does not parse: ${caught(err).message}`, {

@@ -9,7 +9,7 @@ const { rotateLog } = createRequire(__filename)("./log-rotate.js") as {
 	rotateLog: (
 		logPath: string,
 		readSize: number,
-		options?: { fs?: unknown; limit?: number },
+		options: { fs?: unknown; limit?: number },
 	) => string | null;
 };
 

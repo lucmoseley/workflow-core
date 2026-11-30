@@ -27,6 +27,7 @@ const {
 } = require("./lib/doc-map");
 const { requiredGroup } = require("./lib/regex-group");
 const { caught } = require("./lib/caught.js");
+const { asObject } = require("./lib/json-shape.js");
 const { reportGroupedHits } = require("./lib/grouped-hits");
 
 /**
@@ -113,17 +114,21 @@ function loadRestatementData(ctx, restatementFile, allowEmpty) {
  * @param {Ctx} ctx
  * @param {string} allowFile
  * @param {import("./lib/doc-map").Entry[]} figures
+ * @returns {Record<string, import("./lib/doc-map").AllowlistRow[]>}
  */
 function loadAllowData(ctx, allowFile, figures) {
-	/** @type {Record<string, any>} */
-	let allowData = {};
+	/** @type {unknown} */
+	let raw = {};
 	try {
-		allowData = JSON.parse(fs.readFileSync(allowFile, "utf8"));
+		raw = JSON.parse(fs.readFileSync(allowFile, "utf8"));
 	} catch (e) {
 		const { code, message } = caught(e);
 		if (code !== "ENOENT")
 			ctx.broken(`restatement allowlist unreadable — ${message}`);
 	}
+	const allowData = asObject(raw);
+	if (!allowData)
+		return ctx.broken("restatement allowlist malformed — not a JSON object");
 	assertDataIdsKnown(ctx, allowData, figures, allowFile);
 	try {
 		for (const [id, allowlist] of Object.entries(allowData))
@@ -131,7 +136,9 @@ function loadAllowData(ctx, allowFile, figures) {
 	} catch (e) {
 		ctx.broken(`restatement allowlist malformed — ${caught(e).message}`);
 	}
-	return allowData;
+	return /** @type {Record<string, import("./lib/doc-map").AllowlistRow[]>} */ (
+		allowData
+	);
 }
 
 /**

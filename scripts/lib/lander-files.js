@@ -6,6 +6,7 @@ const { writeFileAtomic } = require("./atomic-write.js");
 const { markersDir } = require("./marker-root.js");
 const { pidLock } = require("./pid-lock.js");
 const { readText } = require("./file-read.js");
+const { asObject } = require("./json-shape.js");
 
 // guess, #2402
 const HEARTBEAT_MS = 60 * 1000;
@@ -121,10 +122,17 @@ function readHeartbeat(file) {
 	const text = readTextOrNull(file);
 	if (text === null) return null;
 	try {
-		const beat = JSON.parse(text);
-		return typeof beat?.pid === "number" && typeof beat.at === "string"
-			? beat
-			: null;
+		const beat = asObject(JSON.parse(text));
+		if (typeof beat?.pid !== "number" || typeof beat.at !== "string")
+			return null;
+		const { procStart, bootId, batch } = beat;
+		return {
+			pid: beat.pid,
+			at: beat.at,
+			batch: typeof batch === "string" ? batch : null,
+			procStart: typeof procStart === "string" ? procStart : null,
+			bootId: typeof bootId === "string" ? bootId : null,
+		};
 	} catch {
 		return null;
 	}

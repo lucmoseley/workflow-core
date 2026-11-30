@@ -7,6 +7,7 @@ const { now } = require("./check.js");
 const { caught, parseErrorText } = require("./caught.js");
 const { CHILD_MAX_BUFFER } = require("./child-buffer.js");
 const { gitCommonDirOrThrow } = require("./git.js");
+const { asObject } = require("./json-shape.js");
 const { readJsonl } = require("./jsonl.js");
 const { noop } = require("./noop.js");
 const { writeFd } = require("./write-fd.js");
@@ -116,7 +117,9 @@ function readEnvelope(r, sha, timeoutMs) {
 	/** @type {Record<string, unknown>} */
 	let envelope;
 	try {
-		envelope = JSON.parse(r.stdout);
+		const parsed = asObject(JSON.parse(r.stdout));
+		if (parsed === null) throw new Error("its envelope is not a JSON object");
+		envelope = parsed;
 	} catch (err) {
 		const last = String(r.stderr ?? r.error?.message ?? "")
 			.trim()

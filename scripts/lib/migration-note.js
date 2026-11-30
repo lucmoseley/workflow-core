@@ -1,5 +1,6 @@
 const { requiredGroup } = require("./regex-group.js");
 const { caught } = require("./caught.js");
+const { asObject } = require("./json-shape.js");
 
 const SECTIONS = /** @type {const} */ ([
 	"What changed",
@@ -145,17 +146,13 @@ function parseResidue(section, faults) {
 		return null;
 	}
 	try {
-		const parsed = JSON.parse(json);
-		if (
-			typeof parsed !== "object" ||
-			parsed === null ||
-			Array.isArray(parsed)
-		) {
+		const parsed = asObject(JSON.parse(json));
+		if (parsed === null) {
 			faults.push('"## Residue" ```json block is not an object');
 			return null;
 		}
 		for (const key of Object.keys(parsed)) {
-			if (!RESIDUE_KEYS.includes(/** @type {any} */ (key)))
+			if (!(/** @type {readonly string[]} */ (RESIDUE_KEYS).includes(key)))
 				faults.push(`"## Residue" names unknown key "${key}"`);
 		}
 		return parsed;

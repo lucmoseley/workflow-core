@@ -33,9 +33,9 @@ const DETAIL_MAX = 300;
 class Unchecked extends Error {
 	/**
 	 * @param {string} what
-	 * @param {{ detail?: string, cause?: unknown }} [opts]
+	 * @param {{ detail?: string, cause?: unknown }} opts
 	 */
-	constructor(what, { detail, cause } = {}) {
+	constructor(what, { detail, cause }) {
 		super(what, { cause });
 		this.detail = detail;
 	}

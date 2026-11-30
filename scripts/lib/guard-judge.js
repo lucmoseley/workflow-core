@@ -59,7 +59,7 @@ function merge(parts) {
  *   logFor: (name: string) => (what: string, detail?: string) => void,
  *   disabled: (name: string) => boolean, persistChars: () => number }} DispatchEnv
  * @typedef {{ latches: Latch[], log: (what: string) => void }} LatchSet
- * @typedef {{ decision: NonNullable<CoreDecision>, name: string,
+ * @typedef {{ decision: CoreDecision, name: string,
  *   env: import("./kit-context.js").PortEnv }} Answer
  * @typedef {{ part?: Part, answer?: Answer }} Judgement
  * @typedef {{ part?: Part, latchSet?: LatchSet, overRoom?: boolean }} Outcome

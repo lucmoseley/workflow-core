@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
 const { isUnder } = require("./is-under.js");
+const { asObject, objectsIn } = require("./json-shape.js");
 const { isCollectedTestOrConftest } = require("./test-kind.js");
 
 const CORPUS_DIRS = [
@@ -17,7 +18,6 @@ const REGISTRY_REL = path.join("scripts", "guard-fire-needles.json");
  * @typedef {{key: string, id: string, text: string}} NeedleText
  * @typedef {NeedleText & {arriving: boolean}} BrokenNeedle
  * @typedef {{broken: BrokenNeedle[], failOpen: string | null}} Drift
- * @typedef {any} RegistryEntry
  */
 /**
  * @template T
@@ -97,7 +97,7 @@ function readCorpusFile(root, p, out) {
 }
 
 /**
- * @param {Record<string, any> | null | undefined} registry
+ * @param {Record<string, unknown> | null} registry
  * @returns {NeedleText[]}
  */
 function needleTexts(registry) {
@@ -114,18 +114,20 @@ function needleTexts(registry) {
 
 /**
  * @param {string} key
- * @param {RegistryEntry} entry
+ * @param {unknown} entry
  * @returns {NeedleText[]}
  */
 function entryTexts(key, entry) {
 	/** @type {NeedleText[]} */
 	const out = [];
-	for (const n of entry?.needles ?? [])
+	for (const n of objectsIn(asObject(entry)?.needles)) {
+		const id = typeof n.id === "string" ? n.id : "";
 		for (const t of [
 			...(Array.isArray(n.text) ? n.text : [n.text]),
-			...(n.unless ?? []),
+			...(Array.isArray(n.unless) ? n.unless : []),
 		])
-			if (typeof t === "string" && t) out.push({ key, id: n.id, text: t });
+			if (typeof t === "string" && t) out.push({ key, id, text: t });
+	}
 	return out;
 }
 
@@ -168,7 +170,7 @@ function needleDrift({ root, landing, readHead, readLanding = null }) {
 }
 
 /**
- * @param {Record<string, RegistryEntry> | null} registry
+ * @param {Record<string, unknown> | null} registry
  * @param {string} afterText
  * @param {string} headText
  * @param {Set<string>} added
@@ -313,7 +315,7 @@ function readLandingRegistryBytes(root, readLanding) {
 
 /**
  * @param {(rel: string) => string | null} readHead
- * @param {Record<string, RegistryEntry> | null} registryAfter
+ * @param {Record<string, unknown> | null} registryAfter
  * @returns {Step<Set<string>>}
  */
 function addedNeedles(readHead, registryAfter) {
@@ -354,11 +356,11 @@ function inCorpus(rel) {
 
 /**
  * @param {() => string} read
- * @returns {{value: Record<string, any> | null, error: string | null}}
+ * @returns {{value: Record<string, unknown> | null, error: string | null}}
  */
 function readRegistry(read) {
 	try {
-		return { value: JSON.parse(read()), error: null };
+		return { value: asObject(JSON.parse(read())), error: null };
 	} catch (e) {
 		return { value: null, error: caught(e).message };
 	}

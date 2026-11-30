@@ -1066,6 +1066,7 @@ function readCachedHandoff(env = process.env, err = process.stderr) {
 	const file = env[CACHED_ENV];
 	if (!file) return null;
 	try {
+		/** @type {unknown} */
 		const parsed = JSON.parse(fs.readFileSync(file, "utf8"));
 		if (Array.isArray(parsed)) return parsed.filter(isCached);
 		throw new Error("it holds no list");

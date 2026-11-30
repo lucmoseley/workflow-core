@@ -160,7 +160,7 @@ function overText(r, subagent, ctx) {
 /**
  * @param {string} session
  * @param {PollContext} ctx
- * @returns {import("./core-contract.js").CoreDecision}
+ * @returns {import("./core-contract.js").CoreDecision | null}
  */
 function decide(session, ctx) {
 	const r = route(ctx);

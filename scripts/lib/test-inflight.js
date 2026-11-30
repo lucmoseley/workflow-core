@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const { markersDir } = require("./marker-root.js");
 const path = require("node:path");
 const { ignoreFailure } = require("./caught.js");
+const { asObject, stringMembers } = require("./json-shape.js");
 
 /**
  * @typedef {{ open: { module: string, stage: string }[], finished: string[],
@@ -102,24 +103,32 @@ function read(root) {
 }
 
 /**
+ * @param {unknown} value
+ * @returns {value is InflightRecord["open"][number]}
+ */
+function isOpenEntry(value) {
+	const entry = asObject(value);
+	return (
+		typeof entry?.module === "string" &&
+		entry.module !== "" &&
+		typeof entry.stage === "string"
+	);
+}
+
+/**
  * @param {string} file
  * @returns {InflightRecord}
  */
 function readRecord(file) {
 	try {
-		const record = JSON.parse(fs.readFileSync(file, "utf8"));
+		const record = asObject(JSON.parse(fs.readFileSync(file, "utf8")));
 		const recordOpen = record?.open;
-		const recordFinished = record?.finished;
 		const recordScheduled = record?.scheduled;
 		return {
-			open: Array.isArray(recordOpen)
-				? recordOpen.filter((r) => r?.module)
-				: [],
-			finished: Array.isArray(recordFinished)
-				? recordFinished.filter((f) => typeof f === "string")
-				: [],
+			open: Array.isArray(recordOpen) ? recordOpen.filter(isOpenEntry) : [],
+			finished: stringMembers(record?.finished),
 			scheduled: Array.isArray(recordScheduled)
-				? recordScheduled.filter((f) => typeof f === "string")
+				? stringMembers(recordScheduled)
 				: null,
 		};
 	} catch {

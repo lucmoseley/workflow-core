@@ -310,6 +310,16 @@ describe("the peak tripwire", () => {
 		).toEqual({ cause: "journal-unread", why: "the test run store: EIO" });
 	});
 
+	it("reads a state file whose trip is not a recorded kill as corrupt", () => {
+		fs.writeFileSync(
+			file,
+			JSON.stringify({ state: "tripped", trip: { pid: "x" } }),
+		);
+		const got = wire.readTripwire({ file });
+		expect(got.tripwire.state).toBe("armed");
+		expect(got.corrupt).toContain("peak-tripwire.json");
+	});
+
 	it("reads a corrupt state file as `state-unread`, leaves it for `arm`, and never throws", () => {
 		fs.writeFileSync(file, "{ torn");
 		const readIncidents = vi.fn(buildNoIncidents);

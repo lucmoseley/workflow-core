@@ -1,5 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
+const { asObject } = require("./json-shape.js");
 
 const NOTICES = ".claude/skills/THIRD-PARTY-NOTICES.md";
 const LOCK = "skills-lock.json";
@@ -8,11 +9,12 @@ const LOCK = "skills-lock.json";
 function readLockedSources(root) {
 	const file = path.join(root, LOCK);
 	if (!fs.existsSync(file)) return null;
-	const skills = JSON.parse(fs.readFileSync(file, "utf8")).skills ?? {};
+	const lock = asObject(JSON.parse(fs.readFileSync(file, "utf8")));
+	if (!lock) throw new Error(`${LOCK} is not a JSON object`);
 	/** @type {Map<string, string[]>} */
 	const bySource = new Map();
-	for (const [name, e] of Object.entries(skills)) {
-		const source = /** @type {{ source?: unknown }} */ (e)?.source;
+	for (const [name, e] of Object.entries(asObject(lock.skills) ?? {})) {
+		const source = asObject(e)?.source;
 		if (typeof source !== "string") continue;
 		bySource.set(source, [...(bySource.get(source) ?? []), name]);
 	}

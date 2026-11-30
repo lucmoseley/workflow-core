@@ -8,13 +8,13 @@ import { freshSandbox } from "./arbiter-testkit";
 import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
 import { fakeKitContext } from "./kit-context-fake";
 
-type Decision = {
+interface Decision {
 	deny: string;
 	latchWrites: { name: string; text: string }[];
-} | null;
+}
 
 const { decide } = require("./unchecked-rm.js") as {
-	decide: (command: string, ctx: object) => Decision;
+	decide: (command: string, ctx: object) => Decision | null;
 };
 const { readRuleText } = require("./rule-text.js") as {
 	readRuleText: (id: string) => string;

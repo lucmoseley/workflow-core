@@ -27,7 +27,7 @@ const {
 
 /** @typedef {{ path: string, at: number }} Quote */
 /**
- * @typedef {{ readWritesBy: (id: string, tree?: string) => string[]|null,
+ * @typedef {{ readWritesBy: (id: string, tree: string) => string[]|null,
  *   readSelectsBy?: (id: string) => Quote[]|null,
  *   readLandedBy?: (id: string) => Set<string>|null }
  *   & import("./neighbour-dirt.js").LockSource} Ledger
@@ -37,7 +37,7 @@ const {
  * @param {string[]} dirty
  * @param {{ sessionId?: string|null, ledger?: Ledger, untracked?: string[],
  *   renames?: { path: string, source: string }[], tree?: string,
- *   committedAt?: (p: string) => number, ownTree?: boolean }} [options]
+ *   committedAt?: (p: string) => number, ownTree?: boolean }} options
  * @returns {{ mine: string[], theirs: string[], quoted: string[] }}
  */
 function attributeDirty(
@@ -50,7 +50,7 @@ function attributeDirty(
 		tree = arbiterStore.treeRoot(),
 		committedAt,
 		ownTree = false,
-	} = {},
+	},
 ) {
 	const byLedger = attributeByLedger(dirty, {
 		sessionId,

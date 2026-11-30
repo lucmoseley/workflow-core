@@ -5,6 +5,7 @@ const path = require("node:path");
 const { caught } = require("./lib/caught.js");
 const { runCheck } = require("./lib/check");
 const { ghJson, parseErrLine } = require("./lib/gh");
+const { asObject, objectsIn } = require("./lib/json-shape.js");
 const { procRoot } = require("./lib/proc-root.js");
 const { RELEASE_READS, judgeCurrency } = require("./lib/wsl-currency.js");
 const {
@@ -29,16 +30,29 @@ function readKernelRelease() {
 }
 
 /**
+ * @template T
  * @param {string[]} args
- * @returns {any}
+ * @param {(raw: unknown) => T} parse
+ * @returns {T | {why: string}}
  */
-function readRelease(args) {
+function readRelease(args, parse) {
 	try {
-		return ghJson(args, { timeout: GH_BUDGET_MS });
+		return parse(ghJson(args, { timeout: GH_BUDGET_MS }));
 	} catch (e) {
 		return { why: parseErrLine(e) };
 	}
 }
+
+/**
+ * @param {unknown} raw
+ * @returns {import("./lib/wsl-currency.js").ReleaseRow[]}
+ */
+const parseReleaseRows = (raw) =>
+	objectsIn(raw).flatMap(({ tag_name, prerelease, draft }) =>
+		typeof tag_name === "string"
+			? [{ tag_name, prerelease: prerelease === true, draft: draft === true }]
+			: [],
+	);
 
 runCheck({
 	name: "wsl-currency",
@@ -48,8 +62,11 @@ runCheck({
 			readKernelRelease,
 			readInstalled: () =>
 				readInstalled(process.env.WFC_WSL_EXE || WSL_EXE, WSL_BUDGET_MS),
-			readLatest: () => readRelease(RELEASE_READS.latest),
-			readReleases: () => readRelease(RELEASE_READS.releases),
+			readLatest: () =>
+				readRelease(RELEASE_READS.latest, (raw) => ({
+					tag_name: asObject(raw)?.tag_name,
+				})),
+			readReleases: () => readRelease(RELEASE_READS.releases, parseReleaseRows),
 		});
 		if (state === "NOT_WSL") ctx.skip(lines.join(" "));
 		if (state === "CURRENT")

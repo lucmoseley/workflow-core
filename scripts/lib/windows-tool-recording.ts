@@ -13,7 +13,7 @@ export interface Recording<R> {
 	responses: R;
 }
 
-export const readRecording = <R>(file: string): Recording<R> =>
+export const readRecording = (file: string): unknown =>
 	JSON.parse(fs.readFileSync(file, "utf8"));
 
 export const itNamesItsRecorder = (r: Recording<unknown>, tool: string) =>

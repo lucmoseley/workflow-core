@@ -113,3 +113,16 @@ it("fires on none where the newest run at main's sha passed, nor on a cancelled 
 	quietRuns([buildRun(9, "cancelled")]);
 	expect(readFiringAlarms(work).alarms).toEqual([]);
 });
+
+it("skips a run row that lacks a run's fields", () => {
+	quietRuns([{ databaseId: 10 }, buildRun(9, "failure")]);
+
+	expect(readFiringAlarms(work).alarms).toEqual([
+		{
+			name: "Landing quiet 14h",
+			run: 9,
+			at: Date.UTC(2026, 10, 7, 9),
+			count: 1,
+		},
+	]);
+});

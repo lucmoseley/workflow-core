@@ -261,6 +261,14 @@ describe("link-config-dirs (#107)", () => {
 		);
 	});
 
+	it("leaves a copied registry that holds no JSON object as it found it", () => {
+		const reg = "plugins/installed_plugins.json";
+		put(path.join(one, "plugins/other"), "o");
+		put(path.join(two, reg), "null");
+		run({ home });
+		expect(fs.readFileSync(path.join(one, reg), "utf8")).toBe("null");
+	});
+
 	it("backs up ~/.claude's own registry before a merge rewrites it (F4)", () => {
 		const reg = "plugins/known_marketplaces.json";
 		put(path.join(one, reg), '{"a":{"lastUpdated":"1"}}');

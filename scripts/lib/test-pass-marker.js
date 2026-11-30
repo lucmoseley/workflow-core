@@ -3,6 +3,7 @@ const { parseJsonl, readJsonl } = require("./jsonl.js");
 const { markersDir } = require("./marker-root.js");
 const path = require("node:path");
 const { ignoreFailure, orFallback } = require("./caught.js");
+const { asObject } = require("./json-shape.js");
 const {
 	execProgram,
 	gitBinary,
@@ -149,8 +150,8 @@ function repoRoot(cwd = process.cwd()) {
 /** @param {string} root @param {string} [store] */
 const storePath = (root, store = STORE) => path.join(markersDir(root), store);
 
-/** @param {string} root @param {string} [store] */
-const archivePath = (root, store = STORE) =>
+/** @param {string} root @param {string} store */
+const archivePath = (root, store) =>
 	`${storePath(root, store).replace(/\.jsonl$/, "")}.archive.jsonl`;
 
 /**
@@ -174,7 +175,7 @@ function archive(root, store, dropped) {
 
 /**
  * @param {Marker} entry
- * @param {{root?: string|null, pruneAt?: number, keep?: number}} [options]
+ * @param {{root?: string|null, pruneAt?: number, keep?: number}} options
  * @returns {boolean}
  */
 function record(entry, options) {
@@ -183,7 +184,7 @@ function record(entry, options) {
 
 /**
  * @param {RunRow} entry
- * @param {{root?: string|null, pruneAt?: number, keep?: number}} [options]
+ * @param {{root?: string|null, pruneAt?: number, keep?: number}} options
  * @returns {boolean}
  */
 function recordFailure(entry, options) {
@@ -221,13 +222,13 @@ function failureRecoveryCommand(root, marker) {
 /**
  * @param {string} store
  * @param {RunRow} entry
- * @param {{root?: string|null, pruneAt?: number, keep?: number}} [options]
+ * @param {{root?: string|null, pruneAt?: number, keep?: number}} options
  * @returns {boolean}
  */
 function append(
 	store,
 	entry,
-	{ root = repoRoot(), pruneAt = PRUNE_AT, keep = KEEP } = {},
+	{ root = repoRoot(), pruneAt = PRUNE_AT, keep = KEEP },
 ) {
 	if (!root || !entry?.sha) return false;
 	appendLedgerLine(root, entry, store === STORE);
@@ -274,10 +275,10 @@ function readMarkers({ root = repoRoot(), store = STORE } = {}) {
 const readStoreFile = (file) => parseStore(file).markers;
 
 /**
- * @param {{root?: string|null, store?: string}} [options]
+ * @param {{root: string|null, store?: string}} options
  * @returns {{malformed: number, total: number}}
  */
-function countMalformed({ root = repoRoot(), store = STORE } = {}) {
+function countMalformed({ root, store = STORE }) {
 	if (!root) return { malformed: 0, total: 0 };
 	const { malformed, total } = parseStore(storePath(root, store));
 	return { malformed, total };
@@ -600,10 +601,10 @@ const lines = (out) =>
  * @typedef {{by: "sha"}|{by: "tree", tree: string, closureSize: number|"*"}} AttestationMatch
  * @param {Marker} m
  * @param {string} sha
- * @param {JudgeOptions} [options]
+ * @param {JudgeOptions} options
  * @returns {AttestationMatch|null}
  */
-function holdsAt(m, sha, options = {}) {
+function holdsAt(m, sha, options) {
 	if (!m || typeof sha !== "string" || !sha) return null;
 	if (m.sha === sha) return { by: "sha" };
 	const { treeAtEnd, closure } = m;
@@ -714,11 +715,13 @@ function shaView(sha, by) {
 	let manifest = null;
 	const read = () => {
 		if (manifest) return manifest;
+		/** @type {unknown} */
 		const parsed = JSON.parse(git(["show", `${sha}:${EDGES_FILE}`]));
 		const byTest = docsByTest(parsed);
-		if (!byTest)
+		const edges = asObject(asObject(parsed)?.edges);
+		if (!byTest || !edges)
 			throw new Error(`${EDGES_FILE} at ${shortSha(sha)} is malformed`);
-		manifest = { edges: parsed.edges, byTest };
+		manifest = { edges, byTest };
 		return manifest;
 	};
 	return {
@@ -786,10 +789,10 @@ function testsHeldAt(m, view) {
  * @param {Marker} m
  * @param {string} test
  * @param {string} sha
- * @param {GitOptions} [options]
+ * @param {GitOptions} options
  * @returns {boolean}
  */
-function holdsTestByTree(m, test, sha, options = {}) {
+function holdsTestByTree(m, test, sha, options) {
 	if (!m.treeAtEnd) return false;
 	if (!(isPerTest(m) && m.imports[test]))
 		return holdsAt({ ...m, sha: "" }, sha, options) !== null;
@@ -821,12 +824,12 @@ function holdsTestByTree(m, test, sha, options = {}) {
  *     why?: string}} SuiteAttestation
  * @param {string} sha
  * @param {Marker[]} markers
- * @param {GitOptions & {within?: string[]|null}} [options]
+ * @param {GitOptions & {within?: string[]|null}} options
  * @returns {{judged: true, base: string, range: string[], suites: SuiteAttestation[],
  *     within?: boolean}
  *   | {judged: false, why: string}}
  */
-function attestationOf(sha, markers, { within = null, ...options } = {}) {
+function attestationOf(sha, markers, { within = null, ...options }) {
 	const ctx = gitContext(options);
 	if (!ctx.root) return { judged: false, why: "no git repository to read" };
 	const { git } = gitReader(ctx);

@@ -104,7 +104,8 @@ function readShown(checker) {
 // lucmoseley/mantahostels#1976
 function readStarts() {
 	const raw = notify.readJSON(startsFile());
-	return Number.isFinite(raw?.starts) ? Number(raw.starts) : 0;
+	const starts = raw?.starts;
+	return typeof starts === "number" && Number.isFinite(starts) ? starts : 0;
 }
 
 /** @param {number} starts */

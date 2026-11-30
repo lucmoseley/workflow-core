@@ -57,9 +57,12 @@ const ROUTE = String.raw`function routeFileIssueGh(argv, input, fs, dir) {
 
 const SOURCE = `${RECORDED_SHAPES}\n${LINK_READ_FAKE}\n${ROUTE}`;
 
-const route = ghComputed<
-	(argv: string[], input: string, fsys: typeof fs, dir: string) => GhAnswer
->(SOURCE, "routeFileIssueGh");
+const route = ghComputed(SOURCE, "routeFileIssueGh") as (
+	argv: string[],
+	input: string,
+	fsys: typeof fs,
+	dir: string,
+) => GhAnswer;
 
 export const fileIssueGh =
 	(dir: string) =>

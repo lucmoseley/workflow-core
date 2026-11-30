@@ -9,7 +9,7 @@ const { ANSWERS } = require("./push-review-fake.js") as {
 
 const { f, commitBy, marker, declareRls, owed } = reviewFixture();
 
-const verdict = (o: Record<string, string> | null) =>
+const verdict = (o: object | null) =>
 	o && { ...o, files: "<files>", base: "<base>" };
 
 const SITUATIONS: Record<string, () => void> = {

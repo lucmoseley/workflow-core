@@ -61,7 +61,7 @@ function readDirtyWorktrees(root = paths.repoRoot()) {
 
 /**
  * @param {DirtyWorktrees["found"]} found
- * @param {ListedCwds} [listed]
+ * @param {ListedCwds} listed
  * @returns {AttributedDirt}
  */
 function attributeWorktreeDirt(found, listed) {
@@ -103,13 +103,13 @@ function readNewestWrite(root, rels) {
 /**
  * @param {WorktreeDirt[]} worktrees
  * @param {Set<string>} listedIds
- * @param {{ hours?: number, terminal?: Set<string> }} [opts]
+ * @param {{ hours?: number, terminal: Set<string> }} opts
  * @returns {{ stranded: WorktreeDirt[], young: number }}
  */
 function classifyWorktrees(
 	worktrees,
 	listedIds,
-	{ hours = STRANDED_AFTER_HOURS, terminal = EMPTY_IDS } = {},
+	{ hours = STRANDED_AFTER_HOURS, terminal },
 ) {
 	const now = Date.now();
 	/** @type {WorktreeDirt[]} */

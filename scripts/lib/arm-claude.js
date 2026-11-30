@@ -2,6 +2,7 @@ const path = require("node:path");
 const { launchAuthRefusal } = require("./launch-auth.js");
 const { buildSeatEnv, runClaude } = require("./seat-claude.js");
 const { throttleEnv } = require("./throttle-paths.js");
+const { asObject } = require("./json-shape.js");
 
 /** @typedef {import("./run-arm.js").Ports} Ports */
 /** @typedef {import("./run-arm.js").Run} Run */
@@ -82,10 +83,25 @@ function start(p, run, { repo, prompt }, bin) {
 }
 
 /**
+ * @param {unknown} v
+ * @returns {v is Job & { id: string }}
+ */
+function isJobRow(v) {
+	const o = asObject(v);
+	return (
+		o !== null &&
+		typeof o.id === "string" &&
+		typeof o.sessionId === "string" &&
+		typeof o.state === "string" &&
+		typeof o.kind === "string"
+	);
+}
+
+/**
  * @param {Ports} p
  * @param {string} configDir
  * @param {string} bin
- * @returns {JobStates}
+ * @returns {JobStates | null}
  */
 function readJobStates(p, configDir, bin) {
 	const r = runClaude(["agents", "--json", "--all"], {
@@ -95,9 +111,10 @@ function readJobStates(p, configDir, bin) {
 		spawn: p.claude,
 	});
 	try {
-		/** @type {(Job & { id: string })[]} */
+		/** @type {unknown} */
 		const rows = JSON.parse(r.stdout);
-		return new Map(rows.map((j) => [j.id, j]));
+		if (!Array.isArray(rows)) return null;
+		return new Map(rows.filter(isJobRow).map((j) => [j.id, j]));
 	} catch {
 		return null;
 	}

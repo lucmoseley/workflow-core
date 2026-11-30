@@ -162,6 +162,18 @@ describe("queue-wait-alarm.js through fetch", () => {
 		expect(out.stdout).toContain("::error title=Queue ref waiting::queue/q0");
 	});
 
+	it("exits 2 before any API call without the environment Actions sets, naming what is missing", async () => {
+		const out = await runInProcessAsync(
+			path.join(ROOT, "scripts/queue-wait-alarm.js"),
+			[],
+			{ env: { PATH: process.env.PATH, GITHUB_REPOSITORY: "owner/repo" } },
+		);
+		expect(out.status).toBe(2);
+		expect(out.stdout).toContain(
+			"::error title=Check broken, not a stall::Needs GITHUB_API_URL, GH_TOKEN in the environment.",
+		);
+	});
+
 	it("exits 2 where the API answers with no list of queue refs", async () => {
 		const out = await throughFetch(async () => ({}));
 		expect(out.status).toBe(2);

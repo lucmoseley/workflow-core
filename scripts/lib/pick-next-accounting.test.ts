@@ -22,7 +22,7 @@ const buildGraph = (over: Record<string, unknown> = {}) => ({
 	nominated: [],
 	...over,
 });
-const buildLaunchState = (over: Record<string, unknown> = {}) => ({
+const buildLaunchState = (over: Record<string, unknown>) => ({
 	frontier: [],
 	graph: buildGraph(),
 	admission: { freeSlots: 10, admit: true },
@@ -202,7 +202,7 @@ describe("the band no command opens (mantahostels#1626)", () => {
 });
 
 describe("the §6 summary (mantahostels#1001)", () => {
-	const run = (over: Record<string, unknown> = {}) =>
+	const run = (over: Record<string, unknown>) =>
 		summaryOf({
 			enriched: [],
 			frontier: [],

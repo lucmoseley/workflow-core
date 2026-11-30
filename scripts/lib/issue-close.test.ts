@@ -25,9 +25,11 @@ import { hexShaCommit } from "./hex-sha-fixture";
 import { fakeKitContext } from "./kit-context-fake";
 import { readRuleText } from "./rule-text";
 
-type Decision = { deny: string } | null;
+interface Decision {
+	deny: string;
+}
 const { decide } = require("./issue-close.js") as {
-	decide: (command: string, ctx: object) => Decision;
+	decide: (command: string, ctx: object) => Decision | null;
 };
 const { buildHostPorts } = require("./issue-close-host.js") as {
 	buildHostPorts: (env: { root: string }) => Record<string, unknown> & {
@@ -49,9 +51,11 @@ const treeAt = (at: string) => () => hostAdapters(at, () => undefined);
 const ISSUE_BODY = path.join(__dirname, "fixtures/gh/issue-body.json");
 const LOGGED_OUT = path.join(__dirname, "fixtures/gh/logged-out.json");
 
-const answerGraphql = ghComputed<
-	(argv: string[], closed: string[], missing: string[]) => GhAnswer
->(GRAPHQL_FAKE, "answerGraphql");
+const answerGraphql = ghComputed(GRAPHQL_FAKE, "answerGraphql") as (
+	argv: string[],
+	closed: string[],
+	missing: string[],
+) => GhAnswer;
 
 let dir: string;
 let shared: string;

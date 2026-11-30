@@ -12,10 +12,10 @@ const ghBinary = () => process.env.WFC_GH || "gh";
 
 /**
  * @param {string[]} args
- * @param {import("node:child_process").ExecFileSyncOptions} [opts]
+ * @param {import("node:child_process").ExecFileSyncOptions} opts
  * @returns {string}
  */
-function ghUnrouted(args, opts = {}) {
+function ghUnrouted(args, opts) {
 	return /** @type {string} */ (
 		execFileSync(ghBinary(), args, {
 			encoding: "utf8",

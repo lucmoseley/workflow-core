@@ -3,6 +3,7 @@
 const { execFileSync, spawnSync } = require("node:child_process");
 const { execGit, gitCommonDirOrThrow, spawnGitSync } = require("./lib/git.js");
 const fs = require("node:fs");
+const { asObject, stringRecord } = require("./lib/json-shape.js");
 const { writeFd } = require("./lib/write-fd.js");
 const os = require("node:os");
 const path = require("node:path");
@@ -49,7 +50,7 @@ const CHECKERS_ENV = "WFC_SHARED_FAULT_CHECKERS";
  */
 const checkersInForce = (cwd) => {
 	const raw = process.env[CHECKERS_ENV];
-	return raw ? JSON.parse(raw) : checkersAt(cwd);
+	return raw ? stringRecord(JSON.parse(raw)) : checkersAt(cwd);
 };
 
 // Node's spawn maxBuffer defaults to 1 MiB: https://nodejs.org/api/child_process.html#child_processspawnsynccommand-args-options
@@ -159,6 +160,7 @@ function parseEnvelope(
 	/** @type {{ error?: Error, status: number|null, stdout: string, stderr: string }} */ r,
 ) {
 	if (r.error) throw new Error(r.error.message);
+	/** @type {unknown} */
 	let parsed;
 	try {
 		parsed = JSON.parse(r.stdout);
@@ -169,9 +171,10 @@ function parseEnvelope(
 			{ cause: e },
 		);
 	}
-	if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+	const envelope = asObject(parsed);
+	if (envelope === null)
 		throw new Error(`not a --json envelope object (exit ${r.status})`);
-	return parsed;
+	return envelope;
 }
 
 /**

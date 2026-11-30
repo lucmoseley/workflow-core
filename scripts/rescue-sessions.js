@@ -34,7 +34,10 @@ async function main(argv = process.argv.slice(2)) {
 module.exports = { main };
 
 if (require.main === module)
-	main().catch((e) => {
-		writeFd(2, `rescue-sessions: ${e?.stack ?? e}\n`);
+	main().catch((/** @type {unknown} */ e) => {
+		writeFd(
+			2,
+			`rescue-sessions: ${e instanceof Error && e.stack ? e.stack : String(e)}\n`,
+		);
 		process.exit(1);
 	});

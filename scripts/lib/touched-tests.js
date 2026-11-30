@@ -452,8 +452,7 @@ function readChanged(at, base, own, execFn) {
 /**
  * @param {string} at
  * @param {Partial<Parameters<typeof readTouchedPaths>[1]> &
- *  Parameters<typeof resolveTouched>[2]} [options]
- */
+ *  Parameters<typeof resolveTouched>[2]} [options]*/
 function selectTouched(
 	at,
 	{ suite, loadEdges, renderEdges, from = "merge-base", ...options } = {},

@@ -1,4 +1,5 @@
 const { ghApiSlurp } = require("./gh.js");
+const { objectsIn } = require("./json-shape.js");
 const { readCommit } = require("./commit-sha.js");
 const { gitOutcome, gitReader } = require("./git.js");
 const { requiredGroup } = require("./regex-group.js");
@@ -438,11 +439,16 @@ function isSuperseded(u, records) {
  * @returns {Comment[]}
  */
 function readTicketComments(repo, n) {
-	return ghApiSlurp([`repos/${repo}/issues/${n}/comments`]).map(
-		(/** @type {{ body: string | null, created_at: string }} */ c) => ({
-			body: c.body ?? "",
-			createdAt: c.created_at,
-		}),
+	return objectsIn(ghApiSlurp([`repos/${repo}/issues/${n}/comments`])).flatMap(
+		({ body, created_at }) =>
+			typeof created_at === "string"
+				? [
+						{
+							body: typeof body === "string" ? body : "",
+							createdAt: created_at,
+						},
+					]
+				: [],
 	);
 }
 

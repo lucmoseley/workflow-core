@@ -55,7 +55,7 @@ const REPO_ROOT = hostRoot();
  * @param {number} liveSpared
  * @param {{count: number, why: string} | null} unverified
  */
-function unnamed(fresh, unreadable, liveSpared = 0, unverified = null) {
+function unnamed(fresh, unreadable, liveSpared, unverified) {
 	const parts = [];
 	if (fresh) parts.push(`${fresh} under 24 hours old`);
 	if (unreadable) parts.push(`${unreadable} whose mtime could not be read`);

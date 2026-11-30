@@ -182,7 +182,7 @@ const consultGitMemo = (args, opts) =>
 /**
  * @param {string} file
  * @param {readonly string[]} args
- * @param {import("node:child_process").ExecFileSyncOptions} [opts]
+ * @param {import("node:child_process").ExecFileSyncOptions} opts
  * @returns {string | Buffer}
  */
 function execProgram(file, args, opts) {
@@ -193,10 +193,10 @@ function execProgram(file, args, opts) {
 
 /**
  * @param {readonly string[]} args
- * @param {Omit<import("node:child_process").ExecFileSyncOptions, "encoding">} [opts]
+ * @param {Omit<import("node:child_process").ExecFileSyncOptions, "encoding">} opts
  * @returns {{ out: string | null, timedOut: boolean }}
  */
-function gitAnswer(args, opts = {}) {
+function gitAnswer(args, opts) {
 	try {
 		const out = execGit(args, {
 			stdio: ["ignore", "pipe", "ignore"],
@@ -276,10 +276,10 @@ function parseGitDirs(out) {
 /**
  * @param {string} cwd
  * @param {readonly string[]} flags
- * @param {Omit<import("node:child_process").ExecFileSyncOptions, "encoding" | "cwd">} [opts]
+ * @param {Omit<import("node:child_process").ExecFileSyncOptions, "encoding" | "cwd">} opts
  * @returns {string[]}
  */
-function revParseWithCommonDirOrThrow(cwd, flags, opts = {}) {
+function revParseWithCommonDirOrThrow(cwd, flags, opts) {
 	return execGit(
 		["rev-parse", "--path-format=absolute", ...flags, "--git-common-dir"],
 		{

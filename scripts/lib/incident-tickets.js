@@ -5,6 +5,7 @@ const { findFiledLine } = require("./filed-line.js");
 const { buildScriptFilerArgv } = require("./script-filer-argv.js");
 const { gh, buildGhReaders, parseErrLine } = require("./gh.js");
 const { gitCommonDir } = require("./git.js");
+const { asObject, numberedObjectsIn } = require("./json-shape.js");
 const { markersDir } = require("./marker-root.js");
 const { pidLock } = require("./pid-lock.js");
 const { takesLabel } = require("./takes-label.js");
@@ -16,10 +17,10 @@ const LABEL = takesLabel("triage");
 // guess, #3094
 const LOOKBACK_MS = 72 * 60 * 60 * 1000;
 
-/** @param {string} file @returns {Record<string, number>} */
+/** @param {string} file @returns {Record<string, unknown>} */
 function readMarker(file) {
 	try {
-		return JSON.parse(fs.readFileSync(file, "utf8"));
+		return asObject(JSON.parse(fs.readFileSync(file, "utf8"))) ?? {};
 	} catch {
 		return {};
 	}
@@ -141,7 +142,6 @@ function fileIncidents({
  * @returns {Map<string, number>}
  */
 function readTicketsByPrefix(repo, what, prefix, run = gh) {
-	/** @type {{number: number, title: string}[]} */
 	const found = buildGhReaders(run).ghIssueListAll(what, [
 		"--repo",
 		repo,
@@ -153,9 +153,12 @@ function readTicketsByPrefix(repo, what, prefix, run = gh) {
 		"number,title",
 	]);
 	return new Map(
-		found
-			.filter((i) => i.title.startsWith(prefix))
-			.map((i) => [i.title, i.number]),
+		numberedObjectsIn(found).flatMap(
+			/** @returns {[string, number][]} */ ({ number, title }) =>
+				typeof title === "string" && title.startsWith(prefix)
+					? [[title, number]]
+					: [],
+		),
 	);
 }
 

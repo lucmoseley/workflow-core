@@ -14,6 +14,7 @@ const {
 } = require("./gh-binary.js");
 const { spawnTimeout } = require("./hook-deadline.js");
 const { codeRepoArgs } = require("./workflow-core-config.js");
+const { asObject, objectsIn } = require("./json-shape.js");
 
 const pExecFile = promisify(execFile);
 
@@ -102,7 +103,7 @@ async function ghAsync(args, opts = {}) {
  * @param {string[]} args
  * @param {import("node:child_process").ExecFileSyncOptions} [opts]
  * @param {GhRun} [run]
- * @returns {any}
+ * @returns {unknown}
  */
 function ghJson(args, opts = {}, run = gh) {
 	return buildGhReaders(run).ghJson(args, opts);
@@ -112,19 +113,21 @@ function ghJson(args, opts = {}, run = gh) {
  * @param {(args: string[], opts?: import("node:child_process").ExecFileSyncOptions) => string} run
  */
 function buildGhReaders(run) {
-	/** @type {(args: string[], opts?: import("node:child_process").ExecFileSyncOptions) => any} */
-	const json = (args, opts = {}) => JSON.parse(run(args, opts));
+	/** @type {(args: string[], opts: import("node:child_process").ExecFileSyncOptions) => unknown} */
+	const json = (args, opts) => JSON.parse(run(args, opts));
 	return {
 		ghJson: json,
-		/** @type {(apiArgs: string[], opts?: import("node:child_process").ExecFileSyncOptions) => any[]} */
+		/** @type {(apiArgs: string[], opts?: import("node:child_process").ExecFileSyncOptions) => unknown[]} */
 		ghApiSlurp: (apiArgs, opts = {}) =>
-			json(["api", ...apiArgs, "--paginate", "--slurp"], opts).flat(),
-		/** @type {(what: string, args: string[], opts?: import("node:child_process").ExecFileSyncOptions) => any[]} */
+			flatPages(json(["api", ...apiArgs, "--paginate", "--slurp"], opts)),
+		/** @type {(what: string, args: string[], opts?: import("node:child_process").ExecFileSyncOptions) => unknown[]} */
 		ghIssueListAll: (what, args, opts = {}) =>
 			assertWholeTracker(
-				json(
-					["issue", "list", ...args, "--limit", String(ISSUE_LIST_LIMIT)],
-					opts,
+				listOf(
+					json(
+						["issue", "list", ...args, "--limit", String(ISSUE_LIST_LIMIT)],
+						opts,
+					),
 				),
 				what,
 			),
@@ -132,17 +135,43 @@ function buildGhReaders(run) {
 }
 
 /**
+ * @param {unknown} parsed
+ * @returns {unknown[]}
+ */
+function listOf(parsed) {
+	if (Array.isArray(parsed)) return parsed;
+	throw brokenError(
+		"gh printed something other than a list. No conclusion drawn from it.",
+	);
+}
+
+/**
+ * @param {unknown} pages
+ * @returns {unknown[]}
+ */
+function flatPages(pages) {
+	return listOf(pages).flat();
+}
+
+/**
  * @param {import("node:child_process").ExecFileSyncOptions} [opts]
  * @returns {string}
  */
-const ghDefaultRepo = (opts = {}) =>
-	ghJson(["repo", "view", "--json", "nameWithOwner"], opts).nameWithOwner;
+const ghDefaultRepo = (opts = {}) => {
+	const name = asObject(
+		ghJson(["repo", "view", "--json", "nameWithOwner"], opts),
+	)?.nameWithOwner;
+	if (typeof name === "string") return name;
+	throw brokenError(
+		"gh repo view named no repository. No conclusion drawn from it.",
+	);
+};
 
 /**
  * @param {string[]} apiArgs
  * @param {import("node:child_process").ExecFileSyncOptions} [opts]
  * @param {GhRun} [run]
- * @returns {any[]}
+ * @returns {unknown[]}
  */
 function ghApiSlurp(apiArgs, opts = {}, run = gh) {
 	return buildGhReaders(run).ghApiSlurp(apiArgs, opts);
@@ -151,17 +180,17 @@ function ghApiSlurp(apiArgs, opts = {}, run = gh) {
 /**
  * @param {string[]} apiArgs
  * @param {import("node:child_process").ExecFileOptions} [opts]
- * @returns {Promise<any[]>}
+ * @returns {Promise<unknown[]>}
  */
 async function ghApiSlurpAsync(apiArgs, opts = {}) {
 	const out = await ghAsync(["api", ...apiArgs, "--paginate", "--slurp"], opts);
-	return out.trim() ? JSON.parse(out).flat() : [];
+	return out.trim() ? flatPages(JSON.parse(out)) : [];
 }
 
 /**
  * @param {string} apiPath
  * @param {{strict?: boolean}} [opts]
- * @returns {Promise<{ok: true, out: any[]} | {ok: false, error: string, reason: "unreachable"|"broken"}>}
+ * @returns {Promise<{ok: true, out: unknown[]} | {ok: false, error: string, reason: "unreachable"|"broken"}>}
  */
 async function ghGetRetrying(apiPath, { strict = false } = {}) {
 	return retryingOnce(async () => {
@@ -170,7 +199,7 @@ async function ghGetRetrying(apiPath, { strict = false } = {}) {
 			if (strict) throw new Error("gh exited 0 having printed nothing");
 			return [];
 		}
-		return JSON.parse(out).flat();
+		return flatPages(JSON.parse(out));
 	});
 }
 
@@ -343,10 +372,10 @@ function buildCollapsedFailureLine(group) {
 /**
  * @template T
  * @param {T[]} rows
- * @param {string} [what]
+ * @param {string} what
  * @returns {T[]}
  */
-function assertWholeTracker(rows, what = "issues") {
+function assertWholeTracker(rows, what) {
 	if (rows.length < ISSUE_LIST_LIMIT) return rows;
 	throw brokenError(
 		`gh returned ${rows.length} ${what} — exactly the --limit ceiling, so\n` +
@@ -356,22 +385,6 @@ function assertWholeTracker(rows, what = "issues") {
 	);
 }
 
-/**
- * @typedef {object} IssueRow
- * @property {number} number
- * @property {string} title
- * @property {"open"|"closed"} state
- * @property {string | null} body
- * @property {{name: string}[]} labels
- * @property {{login: string}[]} assignees
- * @property {string | null} [parent_issue_url]
- * @property {object} [pull_request]
- * @property {string} html_url
- * @property {string} created_at
- * @property {string} updated_at
- * @property {string | null} closed_at
- */
-
 function ghAllIssues() {
 	return ghIssuesInState("all");
 }
@@ -379,7 +392,7 @@ function ghAllIssues() {
 /**
  * @param {"all"|"open"|"closed"} state
  * @param {string[]} [extra]
- * @returns {IssueRow[]}
+ * @returns {Record<string, unknown>[]}
  */
 function ghIssuesInState(state, extra = []) {
 	const read = () =>
@@ -393,9 +406,9 @@ function ghIssuesInState(state, extra = []) {
 			"per_page=100",
 			...extra,
 		]);
-	const rows = read();
+	const rows = objectsIn(read());
 	if (rows.length > 0) return rows;
-	const again = read();
+	const again = objectsIn(read());
 	return state === "closed" || extra.length > 0
 		? again
 		: assertOpenRead(again, "{owner}/{repo}");
@@ -409,7 +422,7 @@ function ghIssuesInState(state, extra = []) {
  */
 function assertOpenRead(rows, repo) {
 	if (rows.length > 0) return rows;
-	const counted = ghJson(["api", `repos/${repo}`]).open_issues_count;
+	const counted = asObject(ghJson(["api", `repos/${repo}`]))?.open_issues_count;
 	if (!counted) return rows;
 	throw brokenError(
 		`gh listed no issues twice, but GitHub counts ${counted} open on the repo,\n` +
@@ -417,14 +430,14 @@ function assertOpenRead(rows, repo) {
 	);
 }
 
-/** @returns {IssueRow[]} */
+/** @returns {Record<string, unknown>[]} */
 function ghOpenIssues() {
 	return ghIssuesInState("open");
 }
 
 /**
  * @param {string} label
- * @returns {IssueRow[]}
+ * @returns {Record<string, unknown>[]}
  */
 function ghOpenIssuesWithLabel(label) {
 	return ghIssuesInState("open", ["-f", `labels=${label}`]);
@@ -432,7 +445,7 @@ function ghOpenIssuesWithLabel(label) {
 
 /**
  * @param {string} label
- * @returns {IssueRow[]}
+ * @returns {Record<string, unknown>[]}
  */
 function ghClosedIssuesWithLabel(label) {
 	return ghIssuesInState("closed", ["-f", `labels=${label}`]);
@@ -445,7 +458,7 @@ const SINCE_SKEW_MS = 5 * 60 * 1000;
  * @param {string} repo
  * @param {string} since
  * @param {GhRun} [run]
- * @returns {IssueRow[]}
+ * @returns {Record<string, unknown>[]}
  */
 function ghIssuesUpdatedSince(repo, since, run = gh) {
 	const read = () =>
@@ -464,8 +477,10 @@ function ghIssuesUpdatedSince(repo, since, run = gh) {
 			{},
 			run,
 		);
-	const rows = read();
-	return (rows.length > 0 ? rows : read()).filter((i) => !i.pull_request);
+	const rows = objectsIn(read());
+	return (rows.length > 0 ? rows : objectsIn(read())).filter(
+		(i) => !i.pull_request,
+	);
 }
 
 /**
@@ -473,7 +488,7 @@ function ghIssuesUpdatedSince(repo, since, run = gh) {
  * @param {string[]} args
  * @param {import("node:child_process").ExecFileSyncOptions} [opts]
  * @param {GhRun} [run]
- * @returns {any[]}
+ * @returns {unknown[]}
  */
 function ghIssueListAll(what, args, opts = {}, run = gh) {
 	return buildGhReaders(run).ghIssueListAll(what, args, opts);

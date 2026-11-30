@@ -6,6 +6,7 @@ const {
 	GIT_TIMEOUT_MS,
 } = require("./lib/git.js");
 const fs = require("node:fs");
+const { asObject } = require("./lib/json-shape.js");
 const os = require("node:os");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
@@ -127,9 +128,9 @@ const STRYKER_PACKAGES = [
 class HoldFaultError extends Error {
 	/**
 	 * @param {string} fault
-	 * @param {{detail?: string, cause?: unknown}} [opts]
+	 * @param {{detail?: string, cause?: unknown}} opts
 	 */
-	constructor(fault, { detail, cause } = {}) {
+	constructor(fault, { detail, cause }) {
 		super(fault, { cause });
 		this.detail = detail;
 	}
@@ -378,15 +379,75 @@ function readCommentsInChild(root, strykerConfig, entries) {
 	});
 	if (caught(r.error).code === "ETIMEDOUT")
 		return { error: `timed out after ${timeout} ms` };
+	/** @type {unknown} */
+	let answer;
 	try {
-		return JSON.parse(r.output[RESULT_FD] ?? "");
+		answer = JSON.parse(r.output[RESULT_FD] ?? "");
 	} catch {
-		return {
+		answer = null;
+	}
+	return (
+		parseChildAnswer(answer) ?? {
 			error: r.error
 				? parseErrorFirstLine(r.error)
 				: parseFirstLine(r.stderr ?? "") || `exit ${r.status}`,
-		};
+		}
+	);
+}
+
+/**
+ * @param {unknown} v
+ * @returns {v is [number, number]}
+ */
+const isLinePair = (v) =>
+	Array.isArray(v) &&
+	v.length === 2 &&
+	typeof v[0] === "number" &&
+	typeof v[1] === "number";
+
+/**
+ * @param {unknown} v
+ * @returns {v is BabelComment}
+ */
+function isBabelComment(v) {
+	const c = asObject(v);
+	const loc = asObject(c?.loc);
+	return (
+		c !== null &&
+		typeof c.type === "string" &&
+		typeof c.value === "string" &&
+		typeof c.start === "number" &&
+		typeof asObject(loc?.start)?.line === "number" &&
+		typeof asObject(loc?.end)?.line === "number" &&
+		typeof c.block === "number" &&
+		typeof c.blockEnd === "number" &&
+		(c.leads === undefined || typeof c.leads === "number") &&
+		(c.within === undefined ||
+			(Array.isArray(c.within) && c.within.every(isLinePair)))
+	);
+}
+
+/**
+ * @param {unknown} answer
+ * @returns {{files: ReadComments} | {error: string} | null}
+ */
+function parseChildAnswer(answer) {
+	const o = asObject(answer);
+	if (typeof o?.error === "string") return { error: o.error };
+	const listed = asObject(o?.files);
+	if (listed === null) return null;
+	/** @type {ReadComments} */
+	const files = {};
+	for (const [id, value] of Object.entries(listed)) {
+		const entry = asObject(value);
+		if (typeof entry?.error === "string") files[id] = { error: entry.error };
+		else if (
+			Array.isArray(entry?.comments) &&
+			entry.comments.every(isBabelComment)
+		)
+			files[id] = { comments: entry.comments };
 	}
+	return { files };
 }
 
 /** @param {BabelComment} c */
@@ -730,7 +791,7 @@ const cachePath = () =>
  * @param {string[]} run.mutate
  * @param {string} run.tree
  * @param {Voice} run.voice
- * @returns {{red: string}|{failed: string}|{report: any}}
+ * @returns {{red: string}|{failed: string}|{report: unknown}}
  */
 function runStryker({ root, work, mutate, tree, voice }) {
 	const reportPath = path.join(work, "mutation-report.json");
@@ -785,24 +846,29 @@ function runStryker({ root, work, mutate, tree, voice }) {
 			cause: e,
 		});
 	}
+	/** @type {unknown} */
+	let report;
 	try {
-		return { report: JSON.parse(text) };
+		report = JSON.parse(text);
 	} catch (e) {
 		throw new HoldFaultError(UNPARSEABLE, {
 			detail: caught(e).message,
 			cause: e,
 		});
 	}
+	return { report };
 }
 
 /**
- * @param {any} m
+ * @param {Record<string, unknown>} m
  * @param {string} at
  * @returns {"pass"|"refuse"|"unjudged"}
  */
 function classify(m, at) {
-	if (PASSING.has(m.status) || LEFT_OUT.has(m.status)) return "pass";
-	if (!REFUSING.has(m.status))
+	const status = typeof m.status === "string" ? m.status : null;
+	if (status !== null && (PASSING.has(status) || LEFT_OUT.has(status)))
+		return "pass";
+	if (status === null || !REFUSING.has(status))
 		throw new HoldFaultError("could not classify a mutant's status", {
 			detail: `${at} ${String(m.status)}`,
 		});
@@ -819,17 +885,26 @@ const isColumn = (c) => Number.isInteger(c) && /** @type {number} */ (c) >= 1;
 
 /**
  * #2250, #2318
- * @param {{start: {line: number, column?: unknown}, end: {line: number, column?: unknown}}} loc
+ * @param {{line: number, column?: unknown}} start
+ * @param {{line: number, column?: unknown}} end
+ * @returns {{start: {line: number, column: number}, end: {line: number, column: number}} | null}
  */
-const isSpan = ({ start, end }) =>
-	isColumn(start.column) &&
-	isColumn(end.column) &&
-	(end.line > start.line ||
-		(end.line === start.line && end.column > start.column));
+function parseSpan(start, end) {
+	const from = start.column;
+	const to = end.column;
+	return isColumn(from) &&
+		isColumn(to) &&
+		(end.line > start.line || (end.line === start.line && to > from))
+		? {
+				start: { line: start.line, column: from },
+				end: { line: end.line, column: to },
+			}
+		: null;
+}
 
 /**
  * @param {string} file
- * @param {any} entry
+ * @param {unknown} entry
  * @param {LineRange[]} rs
  * @returns {{refused: string[], unjudged: string[]}}
  */
@@ -840,30 +915,41 @@ function judgeFile(file, entry, rs) {
 	};
 	const buildUnparseable = () =>
 		new HoldFaultError(UNPARSEABLE, { detail: file });
-	if (!Array.isArray(entry.mutants)) throw buildUnparseable();
+	const read = asObject(entry);
+	const mutants = read?.mutants;
+	if (!Array.isArray(mutants)) throw buildUnparseable();
+	const source = read?.source;
 	/** @type {string[]|undefined} */
 	let lines;
 	const readSourceLines = () => {
 		const got =
 			lines ??
-			(typeof entry.source === "string"
-				? entry.source
-				: readStagedFile(file)
-			).split("\n");
+			(typeof source === "string" ? source : readStagedFile(file)).split("\n");
 		lines = got;
 		return got;
 	};
-	for (const m of entry.mutants) {
-		const loc = m?.location;
+	for (const mutant of mutants) {
+		const m = asObject(mutant);
+		const location = asObject(m?.location);
+		const start = asObject(location?.start);
+		const end = asObject(location?.end);
 		if (
-			typeof loc?.start?.line !== "number" ||
-			typeof loc?.end?.line !== "number"
+			m === null ||
+			start === null ||
+			end === null ||
+			typeof start.line !== "number" ||
+			typeof end.line !== "number"
 		)
 			throw buildUnparseable();
-		if (!rs.some((r) => loc.start.line >= r.start && loc.end.line <= r.end))
-			continue;
+		const startLine = start.line;
+		const endLine = end.line;
+		if (!rs.some((r) => startLine >= r.start && endLine <= r.end)) continue;
 		// #2318
-		if (!isSpan(loc)) throw buildUnparseable();
+		const loc = parseSpan(
+			{ line: startLine, column: start.column },
+			{ line: endLine, column: end.column },
+		);
+		if (loc === null) throw buildUnparseable();
 		const at = `${file}:${loc.start.line}:${loc.start.column}`;
 		const verdict = classify(m, at);
 		if (verdict === "unjudged") out.unjudged.push(at);
@@ -876,7 +962,7 @@ function judgeFile(file, entry, rs) {
 }
 
 /**
- * @param {any} report
+ * @param {unknown} report
  * @param {Map<string, LineRange[]>} ranges
  */
 function judge(report, ranges) {
@@ -884,8 +970,9 @@ function judge(report, ranges) {
 		refused: /** @type {string[]} */ ([]),
 		unjudged: /** @type {string[]} */ ([]),
 	};
+	const files = asObject(asObject(report)?.files);
 	for (const [file, rs] of ranges) {
-		const entry = report?.files?.[file];
+		const entry = files?.[file];
 		if (entry === undefined) continue;
 		const got = judgeFile(file, entry, rs);
 		out.refused.push(...got.refused);
@@ -952,9 +1039,10 @@ const VERIFIED_PARTS = STRYKER_VERSION.split(".").map(Number);
 
 /** @param {string} text */
 function parseOlderVersion(text) {
+	/** @type {unknown} */
 	let version;
 	try {
-		({ version } = JSON.parse(text));
+		version = asObject(JSON.parse(text))?.version;
 	} catch {
 		return null;
 	}
@@ -1169,10 +1257,12 @@ function seed() {
 			writeFd(2, buildUnjudgedRunText(run, SEED_VOICE));
 			return 1;
 		}
-		const results = Object.values(run.report?.files ?? {}).reduce(
-			(n, f) => n + (Array.isArray(f?.mutants) ? f.mutants.length : 0),
-			0,
-		);
+		const results = Object.values(
+			asObject(asObject(run.report)?.files) ?? {},
+		).reduce((/** @type {number} */ n, f) => {
+			const mutants = asObject(f)?.mutants;
+			return n + (Array.isArray(mutants) ? mutants.length : 0);
+		}, 0);
 		writeFd(
 			2,
 			`${SEED_VOICE.prefix}: cached ${results} mutant result(s) at ${cachePath()}.\n`,

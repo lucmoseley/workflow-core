@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { caught } = require("./caught.js");
+const { asObject, objectsIn } = require("./json-shape.js");
 const { gh, ghJson, retryingOnceSync } = require("./gh.js");
 const { resolveKey } = require("./workflow-core-config.js");
 
@@ -20,7 +21,7 @@ const META_PREFIX = "# ";
 const DEFAULT_SLICES = [5, 10, 20, 50, 100];
 
 /**
- * @param {{ testResults?: unknown[] }} report
+ * @param {{ testResults?: unknown }} report
  * @param {string} root
  * @param {(relative: string) => boolean} exists
  * @returns {string}
@@ -40,7 +41,7 @@ function reportRoot(report, root, exists) {
 }
 
 /**
- * @param {{ testResults?: unknown[] }} report
+ * @param {{ testResults?: unknown }} report
  * @param {string} root
  * @returns {{ file: string, seconds: number|null, tests: number, status: string }[]}
  */
@@ -94,7 +95,8 @@ function readReports(source, root) {
 				.map((f) => path.join(source, f))
 		: [source];
 	const rows = files.flatMap((f) => {
-		const report = JSON.parse(fs.readFileSync(f, "utf8"));
+		const report = asObject(JSON.parse(fs.readFileSync(f, "utf8")));
+		if (!report) throw new Error(`${f} is not a JSON object`);
 		return rowsFrom(
 			report,
 			reportRoot(report, root, (rel) => fs.existsSync(path.join(root, rel))),
@@ -111,6 +113,31 @@ const SETTLE_MS = 120_000;
  * @typedef {{ id: number, status: string, conclusion: string|null,
  *   created_at: string, updated_at: string }} ListedRun
  */
+
+/**
+ * @param {unknown} rows
+ * @returns {(ListedRun & { head_sha: string })[]}
+ */
+const parseListedRuns = (rows) =>
+	objectsIn(rows).flatMap((r) => {
+		const { id, status, conclusion, created_at, updated_at, head_sha } = r;
+		return typeof id === "number" &&
+			typeof status === "string" &&
+			typeof created_at === "string" &&
+			typeof updated_at === "string" &&
+			typeof head_sha === "string"
+			? [
+					{
+						id,
+						status,
+						conclusion: typeof conclusion === "string" ? conclusion : null,
+						created_at,
+						updated_at,
+						head_sha,
+					},
+				]
+			: [];
+	});
 
 /**
  * @param {ListedRun[]} runs
@@ -164,13 +191,15 @@ function readSuiteRepo(root) {
  */
 function readNewestRun(repo, before, root, held = () => false) {
 	const iso = new Date(before).toISOString().replace(/\.\d{3}Z$/, "Z");
-	/** @type {(ListedRun & { head_sha: string })[]} */
-	const runs = readOrThrow(
-		() =>
-			ghJson([
-				"api",
-				`repos/${repo}/actions/workflows/${SUITE_WORKFLOW}/runs?status=success&exclude_pull_requests=true&per_page=${RUNS_LISTED}&created=%3C${iso}`,
-			]).workflow_runs,
+	const runs = readOrThrow(() =>
+		parseListedRuns(
+			asObject(
+				ghJson([
+					"api",
+					`repos/${repo}/actions/workflows/${SUITE_WORKFLOW}/runs?status=success&exclude_pull_requests=true&per_page=${RUNS_LISTED}&created=%3C${iso}`,
+				]),
+			)?.workflow_runs,
+		),
 	);
 	const sha = new Map(runs.map((r) => [r.id, r.head_sha]));
 	const work = fs.mkdtempSync(path.join(os.tmpdir(), "suite-timings-"));

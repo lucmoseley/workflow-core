@@ -101,7 +101,7 @@ function replayOf({
 	until = 60,
 	eras = [] as { label: string; from: number }[],
 	capFrom = undefined as number | undefined,
-} = {}) {
+}) {
 	return replay(
 		{
 			exits: waiters.map(buildExit),

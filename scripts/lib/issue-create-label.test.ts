@@ -83,12 +83,7 @@ const ghPort = (setup: Gh) => (args: string[], cwd: string) => {
 	return ghFake(answering(ISSUE_BODY, JSON.stringify({ body, labels })))(args);
 };
 
-const run = (
-	command: string,
-	cwd = shared,
-	setup: Gh = {},
-	clock?: () => number,
-) =>
+const run = (command: string, cwd: string, setup: Gh, clock?: () => number) =>
 	decide(
 		command,
 		fakeKitContext({

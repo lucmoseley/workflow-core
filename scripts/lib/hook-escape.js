@@ -21,7 +21,7 @@ const FRAMING = "This command sets a git-hook escape: @CMD@";
 /**
  * @param {string} command
  * @param {HookEscapeContext} ctx
- * @returns {import("./guard-entry.js").Decision}
+ * @returns {import("./guard-entry.js").Decision | null}
  */
 function decide(command, ctx) {
 	if (!MENTION_RE.test(unquotedText(command))) return null;

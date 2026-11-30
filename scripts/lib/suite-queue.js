@@ -2,6 +2,8 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { caught, ignoreFailure } = require("./caught.js");
+const { asObject } = require("./json-shape.js");
+const { partKindOf } = require("./part-suite-peak.js");
 const { monotonicMs } = require("./clock.js");
 const { GATE_ROLE, GATE_SEAT_DEFAULT_MB } = require("./gate-seat.js");
 const {
@@ -68,12 +70,44 @@ const MARKER_STAMPS = [
  * @typedef {import("./tsc-join-files.js").TscHolder} TscHolder
  * @typedef {import("./part-suite-peak.js").PartKind} PartKind
  * @typedef {{ chargeMb?: number }} SpawnCharge
- * @typedef {{ pid: number, at: number, start?: number, role?: string, chargeMb?: number, memoryRungMb?: number, part?: boolean, kind?: PartKind, files?: number, spawned?: boolean, enteredAt?: number } & Partial<SeatHolder> & { [K in MarkerStamp]?: boolean }} QueueRecord
+ * @typedef {{ pid: number, at: number, start?: number, role?: string, chargeMb?: number, memoryRungMb?: number, part?: boolean, kind?: PartKind, files?: number, spawned?: boolean, enteredAt?: number, session?: string | null } & { [K in MarkerStamp]?: boolean }} QueueRecord
  */
 /**
  * @typedef {Omit<Parameters<typeof waitForGate>[0], "admit" | "gate"> & { gate?: Parameters<typeof waitForGate>[0]["gate"], gateRead?: Parameters<typeof gateDenies>[1], gateWords?: string[], gateWeight?: import("./suite-handoff.js").CarriedWeight | null, gateCapMb?: number }} SeatWaitOptions
  * @typedef {Omit<SeatWaitOptions, "onExit"> & Parameters<typeof queueJoin>[0] & Parameters<typeof readTurn>[0]} QueuedLaunchOptions
  */
+
+/** @type {Record<string, (v: unknown) => boolean>} */
+const QUEUE_RECORD_FIELDS = {
+	start: (v) => typeof v === "number",
+	role: (v) => typeof v === "string",
+	chargeMb: (v) => typeof v === "number",
+	memoryRungMb: (v) => typeof v === "number",
+	part: (v) => typeof v === "boolean",
+	kind: (v) => partKindOf(v) !== null,
+	files: (v) => typeof v === "number",
+	spawned: (v) => typeof v === "boolean",
+	enteredAt: (v) => typeof v === "number",
+	session: (v) => v === null || typeof v === "string",
+	...Object.fromEntries(
+		MARKER_STAMPS.map((stamp) => [
+			stamp,
+			(/** @type {unknown} */ v) => typeof v === "boolean",
+		]),
+	),
+};
+
+/** @param {unknown} value @returns {value is QueueRecord} */
+const isQueueRecord = (value) => {
+	const record = asObject(value);
+	return (
+		typeof record?.pid === "number" &&
+		typeof record.at === "number" &&
+		Object.entries(QUEUE_RECORD_FIELDS).every(
+			([field, holds]) => record[field] === undefined || holds(record[field]),
+		)
+	);
+};
 
 const QUEUE_PREFIX = "wfc-suite-queue-";
 const QUEUE_NAME = "wfc-suite-queue";
@@ -124,14 +158,10 @@ function isUnspawnedAdmission(record) {
 /**
  * @param {string} queueDir
  * @param {(record: QueueRecord) => boolean} keep
- * @param {{ queueFs?: typeof fs, alive?: (pid: number) => boolean }} [options]
+ * @param {{ queueFs?: typeof fs, alive?: (pid: number) => boolean }} options
  * @returns {(QueueRecord & { queue: string })[]}
  */
-function readPeerMarkers(
-	queueDir,
-	keep,
-	{ queueFs = fs, alive = pidAlive } = {},
-) {
+function readPeerMarkers(queueDir, keep, { queueFs = fs, alive = pidAlive }) {
 	return peerQueueDirs(queueDir).flatMap((dir) => {
 		const live = readMarkers(dir, queueFs)
 			.markers.map((m) => m.record)
@@ -167,10 +197,10 @@ function openAdmissions(records, queueDir, { pid, queueFs, alive }) {
 /**
  * @param {string} queueDir
  * @param {Pick<QueueRecord, "pid" | "at">} mine
- * @param {{ queueFs?: typeof fs, alive?: (pid: number) => boolean }} [options]
+ * @param {{ queueFs?: typeof fs, alive?: (pid: number) => boolean }} options
  * @returns {{ pid: number, queue: string }[]}
  */
-function readPeerClimbHeld(queueDir, mine, options = {}) {
+function readPeerClimbHeld(queueDir, mine, options) {
 	return readPeerMarkers(
 		queueDir,
 		(r) =>
@@ -489,14 +519,14 @@ function readMarkers(dir, fsImpl = fs) {
 	for (const name of names) {
 		if (!String(name).startsWith(QUEUE_PREFIX)) continue;
 		const file = path.join(dir, String(name));
+		/** @type {unknown} */
 		let record;
 		try {
 			record = JSON.parse(fsImpl.readFileSync(file, "utf8"));
 		} catch {
 			continue;
 		}
-		if (typeof record?.pid !== "number" || typeof record?.at !== "number")
-			continue;
+		if (!isQueueRecord(record)) continue;
 		markers.push({ file, record });
 	}
 	return { markers, error: null };
@@ -550,11 +580,11 @@ function queueJoin({
  * @param {string} file
  * @param {{ spawned?: true, memoryRungMb?: number, enteredAt?: number } & { [K in MarkerStamp]?: boolean }} fields
  */
-function stampMarker(file, fields, { queueFs = fs } = {}) {
+function stampMarker(file, fields, { queueFs = fs }) {
 	if (!file) return;
 	ignoreFailure(() => {
 		const record = {
-			...JSON.parse(String(queueFs.readFileSync(file, "utf8"))),
+			...asObject(JSON.parse(String(queueFs.readFileSync(file, "utf8")))),
 			...fields,
 		};
 		for (const stamp of MARKER_STAMPS) if (!record[stamp]) delete record[stamp];
@@ -853,10 +883,26 @@ function readLiveTypechecks({
 }
 
 const SEAT_ENV = "WFC_SUITE_SEAT";
+
+/**
+ * @typedef {{ pid: number, start?: number } & Record<string, unknown>} HeldRecord
+ */
+
+/**
+ * @param {unknown} value
+ * @returns {value is HeldRecord}
+ */
+const isHeldRecord = (value) => {
+	const record = asObject(value);
+	return (
+		typeof record?.pid === "number" &&
+		(record.start === undefined || typeof record.start === "number")
+	);
+};
 /**
  * @param {string} envName
- * @param {{ env?: NodeJS.ProcessEnv, queueFs?: typeof fs, pid?: number, alive?: (pid: number) => boolean, startTime?: (pid: number) => number, parentOf?: (pid: number) => number }} [options]
- * @returns {{ file: string, record: QueueRecord } | null}
+ * @param {{ env?: NodeJS.ProcessEnv, queueFs?: typeof fs, pid?: number, alive?: (pid: number) => boolean, startTime?: (pid: number) => number, parentOf?: (pid: number) => number }} options
+ * @returns {{ file: string, record: HeldRecord } | null}
  */
 function heldMarker(
 	envName,
@@ -867,18 +913,19 @@ function heldMarker(
 		alive = pidAlive,
 		startTime = readStartTimeOf,
 		parentOf = readParentOf,
-	} = {},
+	},
 ) {
 	const file = env[envName];
 	if (!file) return null;
-	/** @type {QueueRecord} */
+	/** @type {unknown} */
 	let record;
 	try {
 		record = JSON.parse(String(queueFs.readFileSync(file, "utf8")));
 	} catch {
 		return null;
 	}
-	if (!record || isMarkerStale(record, { alive, startTime })) return null;
+	if (!isHeldRecord(record) || isMarkerStale(record, { alive, startTime }))
+		return null;
 	return readAncestorsOf(pid, { parentOf }).includes(record.pid)
 		? { file, record }
 		: null;
@@ -1152,14 +1199,14 @@ const QUEUE_SIGNALS = { SIGTERM: 143, SIGINT: 130, SIGHUP: 129 };
 /** @typedef {{ onAdmission?: (admission: import("./part-suite-peak.js").PartAdmission) => void, capMb?: number }} GateReads */
 
 /**
- * @param {string[]} [words]
+ * @param {string[]} words
  * @param {(command: string, weight: import("./suite-handoff.js").CarriedWeight | null, climbMb: number, reads: GateReads) => GateDenial | null} [read]
  * @param {import("./suite-handoff.js").CarriedWeight | null} [weight]
  * @param {{ climbMb?: number } & GateReads} [charge]
  * @returns {GateDenial | null}
  */
 function gateDenies(
-	words = [],
+	words,
 	read = (command, carried, climb, reads) =>
 		require("./suite-concurrency-host.js").readGate(command, undefined, {
 			weight: carried,
@@ -1197,14 +1244,14 @@ function gateDenies(
 const signalHosts = new WeakMap();
 
 /**
- * @param {{ emitter?: SignalEmitter, exit?: (code: number) => void, cleanup?: (signal: string) => void }} [options]
+ * @param {{ emitter?: SignalEmitter, exit?: (code: number) => void, cleanup?: (signal: string) => void }} options
  * @returns {SignalHost}
  */
 function armSeatSignals({
 	emitter = process,
 	exit = (code) => process.exit(code),
 	cleanup,
-} = {}) {
+}) {
 	let host = signalHosts.get(emitter);
 	if (!host) {
 		const armed = { seats: new Set(), cleanups: new Set(), exit };
@@ -1237,7 +1284,7 @@ function releaseOnSignal(host, signal, code) {
 }
 
 /**
- * @param {{ queue?: QueueOptions, join?: false | { role?: string, chargeMb?: number, weight?: import("./suite-handoff.js").CarriedWeight, kind?: PartKind, holder?: SeatHolder | TscHolder, session?: string | null, env?: NodeJS.ProcessEnv, clock?: () => number }, waitedMs?: number, turn?: () => boolean, logExit?: (reason: import("./queue-exit-log.js").QueueExitReason, waitMs: number, extra?: object) => void, signals?: true | { emitter?: SignalEmitter, exit?: (code: number) => void, onSignal?: (signal: NodeJS.Signals, code: number) => boolean } }} [options]
+ * @param {{ queue?: QueueOptions, join?: false | { role?: string, chargeMb?: number, weight?: import("./suite-handoff.js").CarriedWeight, kind?: PartKind, holder?: SeatHolder | TscHolder, session?: string | null, env?: NodeJS.ProcessEnv, clock?: () => number }, waitedMs?: number, turn?: () => boolean, logExit?: (reason: import("./queue-exit-log.js").QueueExitReason, waitMs: number, extra: object) => void, signals?: true | { emitter?: SignalEmitter, exit?: (code: number) => void, onSignal?: (signal: NodeJS.Signals, code: number) => boolean } }} options
  */
 function queueSeat({
 	queue = {},
@@ -1246,7 +1293,7 @@ function queueSeat({
 	turn,
 	logExit,
 	signals,
-} = {}) {
+}) {
 	const { file: ticket, placeSession } =
 		join === false
 			? { file: "", placeSession: null }
@@ -1291,7 +1338,7 @@ function queueSeat({
 		host.seats.add(entry);
 	}
 	/**
-	 * @param {Omit<SeatWaitOptions, "onExit"> & { admit?: () => Admission }} [options]
+	 * @param {Omit<SeatWaitOptions, "onExit"> & { admit?: () => Admission }} options
 	 * @returns {Promise<WaitOutcome>}
 	 */
 	const wait = async ({
@@ -1301,7 +1348,7 @@ function queueSeat({
 		gateWeight = null,
 		gateCapMb,
 		...options
-	} = {}) => {
+	}) => {
 		waiting = true;
 		try {
 			const outcome = await waitForGate({
@@ -1431,6 +1478,7 @@ module.exports = {
 	defaultQueueDir,
 	readStartTimeOf,
 	isMarkerStale,
+	isQueueRecord,
 	readMarkers,
 	readLiveCharged,
 	readTestsHeldOnWindows,

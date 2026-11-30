@@ -24,10 +24,10 @@ function readEnviron(pid, proc = procRoot()) {
 /**
  * @param {number | string} pid
  * @param {string[]} keys
- * @param {string} [proc]
+ * @param {string} proc
  * @returns {{ ok: false } | { ok: true, values: Record<string, string | null> }}
  */
-function readEnvironVars(pid, keys, proc = procRoot()) {
+function readEnvironVars(pid, keys, proc) {
 	const read = readEnviron(pid, proc);
 	if (!read.ok) return read;
 	/** @type {Record<string, string | null>} */

@@ -13,19 +13,19 @@ import {
 import { fakeKitContext } from "./kit-context-fake";
 import { readRuleText } from "./rule-text";
 
-type Verdict = {
+interface Verdict {
 	injectRules?: string[];
 	prelude?: string;
 	latchAfter?: string;
 	context?: string;
 	deny?: string;
-} | null;
+}
 
 const WRAPPER_RULE_FALLBACK =
 	"A vitest run outside `scripts/run-vitest.js` has no stall watchdog; the rule could not be read from docs/agents/rules/vitest-wrapper.txt. Restore that file from origin/main, or revert the change that removed it, then read it before doing anything else.";
 
 const { decide } = require("./vitest-wrapper.js") as {
-	decide: (command: string, ctx: object) => Verdict;
+	decide: (command: string, ctx: object) => Verdict | null;
 };
 
 const FRAGMENT = fs

@@ -16,7 +16,7 @@ const REASON =
 /**
  * @param {string} command
  * @param {ChromeMergeContext} ctx
- * @returns {import("./guard-entry.js").Decision}
+ * @returns {import("./guard-entry.js").Decision | null}
  */
 function decide(command, ctx) {
 	if (!command.includes(LAUNCHER)) return null;

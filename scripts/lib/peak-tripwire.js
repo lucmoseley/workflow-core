@@ -6,6 +6,7 @@ const { hostRoot } = require("./host-root.js");
 const { toSecond } = require("./journalctl.js");
 const { markersDir } = require("./marker-root.js");
 const { isCapped } = require("./part-suite-peak.js");
+const { asObject } = require("./json-shape.js");
 const { heldUntil } = require("./run-memory.js");
 const { scriptPath } = require("./script-path.js");
 
@@ -55,6 +56,63 @@ const rearmCommands = () => {
 	return { status: `${cli} status`, arm: `${cli} arm` };
 };
 
+/** @param {unknown} v */
+const isStringOrNull = (v) => v === null || typeof v === "string";
+
+/**
+ * @param {unknown} v
+ * @returns {v is Trip}
+ */
+function isTrip(v) {
+	const t = asObject(v);
+	const run = asObject(t?.testRun);
+	return (
+		typeof t?.at === "string" &&
+		typeof t.pid === "number" &&
+		typeof t.name === "string" &&
+		typeof t.rssMiB === "number" &&
+		typeof run?.role === "string" &&
+		typeof run.kind === "string" &&
+		typeof run.repo === "string"
+	);
+}
+
+/**
+ * @param {unknown} v
+ * @returns {v is LiveRun}
+ */
+function isLiveRun(v) {
+	const r = asObject(v);
+	return (
+		typeof r?.at === "string" &&
+		isStringOrNull(r.session) &&
+		typeof r.kind === "string" &&
+		typeof r.fileCount === "number" &&
+		typeof r.repo === "string"
+	);
+}
+
+/**
+ * @param {unknown} v
+ * @returns {v is Tripwire}
+ */
+function isTripwire(v) {
+	const t = asObject(v);
+	if (t === null || (t.state !== "armed" && t.state !== "tripped"))
+		return false;
+	const unread = asObject(t.unread);
+	return (
+		(t.trip === null || isTrip(t.trip)) &&
+		Array.isArray(t.liveRuns) &&
+		t.liveRuns.every(isLiveRun) &&
+		["trippedAt", "checkedThrough", "checkedAt", "armedBy", "armedAt"].every(
+			(k) => isStringOrNull(t[k]),
+		) &&
+		(t.unread === null ||
+			(typeof unread?.at === "string" && typeof unread.why === "string"))
+	);
+}
+
 /**
  * @param {{ file?: string }} [o]
  * @returns {Read}
@@ -65,13 +123,9 @@ function readTripwire({ file } = {}) {
 		if (text.state === "absent")
 			return { tripwire: { ...ARMED }, corrupt: null };
 		if (text.state === "unreadable") throw text.error;
-		const parsed = JSON.parse(text.data);
-		if (
-			!(parsed instanceof Object) ||
-			(parsed.state !== "armed" && parsed.state !== "tripped")
-		)
-			throw new Error("no armed or tripped state");
-		return { tripwire: { ...ARMED, ...parsed }, corrupt: null };
+		const tripwire = { ...ARMED, ...asObject(JSON.parse(text.data)) };
+		if (!isTripwire(tripwire)) throw new Error("no armed or tripped state");
+		return { tripwire, corrupt: null };
 	} catch (e) {
 		return {
 			tripwire: { ...ARMED },

@@ -1856,7 +1856,7 @@ describe("review-tier-trailer.js — the trailer a passing hold leaves (#3664)",
 		});
 	});
 
-	const runTrailer = (msg: string, env: Record<string, string> = {}) =>
+	const runTrailer = (msg: string, env: Record<string, string>) =>
 		runInProcess(Trailer, [msg], {
 			cwd: repo,
 			env: { ...quietEnv(), ...env },

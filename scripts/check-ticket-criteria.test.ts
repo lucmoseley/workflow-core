@@ -38,7 +38,7 @@ const stubGh = (closed: Issue[], { failing = false } = {}) => {
 	return stubGhScript(dir, catFixture(fixture), { failing });
 };
 
-const run = (args: string[] = [], stub?: StubGh) => {
+const run = (args: string[], stub: StubGh) => {
 	const r = runInProcess(SCRIPT, args, {
 		env: { ...process.env, ...stub?.env },
 	});

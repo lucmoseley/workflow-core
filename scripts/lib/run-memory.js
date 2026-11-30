@@ -253,7 +253,9 @@ function readRunMemory(env = process.env) {
 	const file = env[MEMORY_ENV];
 	if (!file) return null;
 	try {
-		return memoryOf(JSON.parse(fs.readFileSync(file, "utf8")));
+		/** @type {unknown} */
+		const run = JSON.parse(fs.readFileSync(file, "utf8"));
+		return isRunFile(run) ? memoryOf(run) : null;
 	} catch {
 		return null;
 	}
@@ -267,7 +269,9 @@ function readRunAdmission(env = process.env) {
 	const file = env[MEMORY_ENV];
 	if (!file) return null;
 	try {
-		return JSON.parse(fs.readFileSync(file, "utf8")).admission ?? null;
+		/** @type {unknown} */
+		const run = JSON.parse(fs.readFileSync(file, "utf8"));
+		return isRunFile(run) ? (run.admission ?? null) : null;
 	} catch {
 		return null;
 	}
@@ -311,6 +315,7 @@ function readStoreFiles({ named, shaped, dir = storeDir() }) {
 	const items = [];
 	for (const name of names.filter((n) => n.endsWith(".json") && named(n)))
 		try {
+			/** @type {unknown} */
 			const parsed = JSON.parse(fs.readFileSync(path.join(dir, name), "utf8"));
 			if (shaped(parsed)) items.push(parsed);
 		} catch (error) {
@@ -324,15 +329,21 @@ function readStoreFiles({ named, shaped, dir = storeDir() }) {
 }
 
 /**
- * @template T
  * @param {unknown} parsed
  * @param {string} key
- * @returns {parsed is T}
+ * @returns {boolean}
  */
 const holdsObject = (parsed, key) =>
 	parsed instanceof Object &&
 	key in parsed &&
 	/** @type {Record<string, unknown>} */ (parsed)[key] instanceof Object;
+
+/** @param {unknown} run @returns {run is RunFile} */
+const isStoredRun = (run) => holdsObject(run, "workersSeenAt");
+
+/** @param {unknown} parsed @returns {parsed is RunFile} */
+const isRunFile = (parsed) =>
+	holdsObject(parsed, "pids") && holdsObject(parsed, "peaksMiB");
 
 /** @param {number} seen @param {number} lastSample @param {number} sampleMs */
 const seenUntil = (seen, lastSample, sampleMs) =>
@@ -343,7 +354,7 @@ function readRunFiles(dir = storeDir()) {
 	const { items, why } = readStoreFiles({
 		dir,
 		named: (name) => !name.startsWith(GATE_FILE_PREFIX),
-		shaped: (run) => holdsObject(run, "workersSeenAt"),
+		shaped: isStoredRun,
 	});
 	return { runs: items, why };
 }

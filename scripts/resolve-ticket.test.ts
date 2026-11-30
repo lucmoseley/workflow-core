@@ -893,7 +893,15 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 		write(
 			"scripts/lib/guard-cores.json",
 			JSON.stringify({
-				PreToolUse: [{ name: "four", core: "four.js", host: "four-host.js" }],
+				PreToolUse: [
+					{
+						name: "four",
+						core: "four.js",
+						host: "four-host.js",
+						tools: "Bash",
+						failure: "open",
+					},
+				],
 			}),
 		);
 		write("docs/agents/rules/deep.txt", "Deep.\n");

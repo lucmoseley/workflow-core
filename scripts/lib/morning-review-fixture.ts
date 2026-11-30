@@ -16,6 +16,7 @@ import {
 	buildEarlyoomSignalLine,
 	writeJournalctl,
 } from "./journalctl-fake";
+import { asObject, stringMembers } from "./json-shape.js";
 import { runInProcessAsync } from "./run-in-process";
 
 const NOT_FOUND = path.join(__dirname, "fixtures/gh/not-found.json");
@@ -28,6 +29,18 @@ const CREATE_FAILED = path.join(
 	__dirname,
 	"fixtures/gh/issue-create-no-repo.json",
 );
+
+const parseCreated = (text: string) => {
+	const raw: unknown = JSON.parse(text);
+	const created = asObject(raw);
+	if (typeof created?.title !== "string" || typeof created.body !== "string")
+		throw new Error(`a created issue names no title and body: ${text}`);
+	return {
+		title: created.title,
+		labels: stringMembers(created.labels),
+		body: created.body,
+	};
+};
 
 const Handler = `
 ${RECORDED_SHAPES}
@@ -304,7 +317,7 @@ export function morningReviewFixture(
 		fs
 			.readdirSync(path.join(sb.dir, "gh"))
 			.filter((n) => n.startsWith("created-"))
-			.map((n) => JSON.parse(fs.readFileSync(stub(n), "utf8")));
+			.map((n) => parseCreated(fs.readFileSync(stub(n), "utf8")));
 
 	return {
 		ago,

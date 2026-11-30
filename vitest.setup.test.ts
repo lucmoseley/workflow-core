@@ -36,13 +36,13 @@ describe("the Claude config dir a test case sees", () => {
 
 const REPO_ROOT = path.dirname(fileURLToPath(import.meta.url));
 
-const runNestedVitest = <T>(
+const runNestedVitest = (
 	dir: string,
 	env: NodeJS.ProcessEnv,
 	outFile: string,
-	withSetup = true,
+	withSetup: boolean,
 	globalSetup: string[] = [],
-): T => {
+): unknown => {
 	const out = fs.mkdtempSync(path.join(dir, "out-"));
 	const config = path.join(dir, "probe.config.mts");
 	fs.writeFileSync(
@@ -69,7 +69,7 @@ const runNestedVitest = <T>(
 		{ cwd: dir, encoding: "utf8", env: { ...env, PROBE_OUT: out } },
 	);
 	expect(r.status, r.stdout + r.stderr).toBe(0);
-	return JSON.parse(fs.readFileSync(path.join(out, outFile), "utf8")) as T;
+	return JSON.parse(fs.readFileSync(path.join(out, outFile), "utf8"));
 };
 
 const GIT_LOCALS = readGitLocalEnvVars();
@@ -108,12 +108,12 @@ test("probe", () => {
 	afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 	const runProbe = (leaked: Record<string, string>, withSetup = true) =>
-		runNestedVitest<Record<string, string>>(
+		runNestedVitest(
 			dir,
 			{ ...process.env, ...leaked },
 			"env.json",
 			withSetup,
-		);
+		) as Record<string, string>;
 	const readCoreBare = () =>
 		execFileSync(
 			"git",
@@ -214,12 +214,12 @@ test("probe", () => {
 		const env: NodeJS.ProcessEnv = { ...process.env };
 		if (projectDir === undefined) delete env.CLAUDE_PROJECT_DIR;
 		else env.CLAUDE_PROJECT_DIR = projectDir;
-		return runNestedVitest<{
+		return runNestedVitest(dir, env, "host.json", withSetup) as {
 			host: string;
 			worktree: string;
 			spawned: string;
 			entries: string[];
-		}>(dir, env, "host.json", withSetup);
+		};
 	};
 
 	it("reads the main checkout owning this one with the variable unset and no setup file: the control", () => {
@@ -275,9 +275,9 @@ module.exports = () => {
 			.split(path.delimiter)
 			.filter((d) => path.basename(d) !== "host-git-guard")
 			.join(path.delimiter);
-		const log = runNestedVitest<string>(dir, env, "log.json", true, [
+		const log = runNestedVitest(dir, env, "log.json", true, [
 			path.join(dir, "arm.cjs"),
-		]);
+		]) as string;
 		try {
 			const audits = [...readAudits(log, REPO_ROOT).values()];
 			expect(audits).toHaveLength(1);

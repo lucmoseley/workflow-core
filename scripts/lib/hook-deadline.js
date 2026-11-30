@@ -30,7 +30,7 @@ const budgetMs = (cap, now = Date.now()) =>
 		: Math.max(1, Math.min(cap, Math.floor(budget - (now - startedAt))));
 
 /**
- * @param {number} [ms]
+ * @param {number | undefined} ms
  */
 const spawnTimeout = (ms) => {
 	const cut = budgetMs(ms || Number.POSITIVE_INFINITY);

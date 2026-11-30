@@ -28,7 +28,7 @@ const measure = async (records: object[]) => {
 	return JSON.parse(r.stdout);
 };
 
-type Invocation = "bare" | "wrapped" | "pathspelled" | "quoted" | null;
+type Invocation = "bare" | "wrapped" | "pathspelled" | "quoted";
 
 const verdict = async (cmd: string, tool: string) => {
 	const s = (await measure([buildBashCall(cmd, "t1")]))[tool];
@@ -42,7 +42,7 @@ const verdict = async (cmd: string, tool: string) => {
 		.map(([kind]) => kind);
 	expect(moved.length).toBeLessThanOrEqual(1);
 	return {
-		invocation: (moved[0] ?? null) as Invocation,
+		invocation: (moved[0] ?? null) as Invocation | null,
 		anchored: s.matchedAnchored === 1,
 	};
 };

@@ -216,7 +216,7 @@ export function fixture({
 		git("worktree", "list", "--porcelain")
 			.split("\n")
 			.filter((l) => l.startsWith("worktree ") && l !== `worktree ${root}`);
-	const commitPathsArgs = (patch?: string) => [
+	const commitPathsArgs = (patch: string | undefined) => [
 		"-m",
 		"m",
 		...(patch === undefined ? [] : ["--patch", patch]),

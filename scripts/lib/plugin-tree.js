@@ -20,6 +20,7 @@ const { JS_SPEC, jsSpecifier } = require("./file-reach.js");
 const { surfaceClosureFaults } = require("./surface-closure.js");
 const { escapeRe, requiredGroup } = require("./regex-group.js");
 const { isUnder } = require("./is-under.js");
+const { asObject } = require("./json-shape.js");
 const { STANDARDS_DOCS, parseBasePaths } = require("./primitives-table.js");
 const { readText } = require("./file-read.js");
 const { MIGRATIONS_DIR } = require("./workflow-core-config.js");
@@ -160,8 +161,9 @@ function packageRequires(source) {
  * @returns {string}
  */
 function readPluginName(manifest) {
-	const { name } = JSON.parse(fs.readFileSync(manifest, "utf8"));
-	if (!name) throw new Error(`${manifest} names no plugin`);
+	const name = asObject(JSON.parse(fs.readFileSync(manifest, "utf8")))?.name;
+	if (typeof name !== "string" || !name)
+		throw new Error(`${manifest} names no plugin`);
 	return name;
 }
 
@@ -400,7 +402,7 @@ function composeHostContract(root) {
 		}
 	}
 	if (members.length === 0) return { text: null, faults };
-	const { types } = JSON.parse(fs.readFileSync(manifest, "utf8"));
+	const types = asObject(JSON.parse(fs.readFileSync(manifest, "utf8")))?.types;
 	if (types !== `./${HOST_CONTRACT}`)
 		faults.push(
 			`.claude-plugin/plugin.json names "types": ${JSON.stringify(types)}, not the composed ./${HOST_CONTRACT}, so the engine reads no mod's state (#3251)`,

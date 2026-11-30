@@ -2,6 +2,7 @@ const { createHash } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const { orFallback } = require("./caught.js");
+const { asObject, stringMembers } = require("./json-shape.js");
 const { gitRead } = require("./dirty-tree.js");
 const { scriptPath } = require("./script-path.js");
 const { shellQuote } = require("./sh-quote.js");
@@ -86,9 +87,11 @@ function readWorktreeMarkers(commonDir, label) {
 		.filter((n) => n.startsWith(prefix))
 		.flatMap((n) =>
 			orFallback(() => {
-				const m = JSON.parse(fs.readFileSync(path.join(dir, n), "utf8"));
-				return typeof m.ref === "string" && m.ref !== ""
-					? [{ at: Number(m.at), ref: m.ref, dirt: m.dirt ?? [] }]
+				const m = asObject(
+					JSON.parse(fs.readFileSync(path.join(dir, n), "utf8")),
+				);
+				return typeof m?.ref === "string" && m.ref !== ""
+					? [{ at: Number(m.at), ref: m.ref, dirt: stringMembers(m.dirt) }]
 					: [];
 			}, []),
 		);

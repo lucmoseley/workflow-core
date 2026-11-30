@@ -229,6 +229,15 @@ describe("the jobs list reads", () => {
 		expect(out).toContain("1 state file(s) would not parse");
 	});
 
+	it("counts a state file that is not an object as one that would not parse", async () => {
+		const out = await listOf({
+			aaaaaaaa: { state: "blocked", updatedAt: "2026-09-02T10:00:00Z" },
+			bbbbbbbb: "null",
+		});
+		expect(out).toContain("1 job(s) in");
+		expect(out).toContain("1 state file(s) would not parse");
+	});
+
 	it("skips a job directory holding no state file, as a leftover tmp/ is not a job (#1146)", async () => {
 		const cfg = configDirOf({
 			aaaaaaaa: { state: "blocked", updatedAt: "2026-09-02T10:00:00Z" },

@@ -36,7 +36,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
-const freshTracker = (prepare?: () => void) => {
+const freshTracker = (prepare: (() => void) | undefined) => {
 	fs.rmSync(path.dirname(stub("x")), { recursive: true, force: true });
 	seed([]);
 	prepare?.();

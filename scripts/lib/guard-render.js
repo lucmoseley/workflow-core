@@ -14,7 +14,7 @@ const ruleText = () => require("./rule-text.js");
 
 /**
  * @param {string} reason
- * @param {string} [prelude]
+ * @param {string} prelude
  */
 const refusal = (reason, prelude) =>
 	prelude ? `${reason}\n\nThe guard also had this to say:\n${prelude}` : reason;
@@ -28,7 +28,7 @@ const refusal = (reason, prelude) =>
  */
 
 /**
- * @param {NonNullable<Decision>} decision
+ * @param {Decision} decision
  * @param {RenderAt} at
  * @returns {Rendered}
  */
@@ -45,7 +45,7 @@ function render(decision, at) {
 }
 
 /**
- * @param {NonNullable<Decision>} decision
+ * @param {Decision} decision
  */
 const hasOwnText = (decision) =>
 	"context" in decision || ("injectRules" in decision && !!decision.prelude);

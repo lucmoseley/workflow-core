@@ -125,6 +125,14 @@ describe("write / read round-trip", () => {
 		expect(mustRead("check-example").stamps).toEqual({});
 	});
 
+	it("reads a report whose outcome is no known outcome as absent", () => {
+		notify.writeReport("check-example", { outcome: "WARN", text: "x" });
+		const file = notify.reportFile("check-example");
+		const raw = JSON.parse(fs.readFileSync(file, "utf8"));
+		fs.writeFileSync(file, JSON.stringify({ ...raw, outcome: "MAYBE" }));
+		expect(notify.readReport("check-example")).toBeNull();
+	});
+
 	it("writes a file for an OK outcome with empty text, told apart from never-run", () => {
 		expect(notify.readReport("never-run")).toBeNull();
 		notify.writeReport("check-example", { outcome: "OK" });

@@ -43,7 +43,7 @@ const ctxFor = (repo: string) => {
 		write(file, body);
 		git("add", "--", file);
 	};
-	const commit = (message: string, hoursAgo = 0) => {
+	const commit = (message: string, hoursAgo: number) => {
 		const date = new Date(Date.now() - hoursAgo * 3600 * 1000).toISOString();
 		execFileSync("git", ["commit", "-qm", message], {
 			cwd: repo,

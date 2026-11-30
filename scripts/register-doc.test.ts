@@ -418,6 +418,13 @@ describe("register-doc", () => {
 		expect(`${r.stdout}${r.stderr}`).toContain("could not read");
 	});
 
+	it("returns 2 when the data file holds no JSON object", () => {
+		fs.writeFileSync(dataFile, "[]\n");
+		const r = run("docs/x.md", "--class", "free-edit", "--section", "S");
+		expect(r.status).toBe(2);
+		expect(r.out).toContain("could not read");
+	});
+
 	it("refuses a path already registered, naming it, and does not overwrite it", () => {
 		run("docs/x.md", "--class", "free-edit", "--section", "S");
 		const r = run("docs/x.md", "--class", "derived", "--section", "S2");
@@ -471,6 +478,14 @@ describe("register-doc", () => {
 			expect(r.status).toBe(0);
 			expect(r.out).toContain("replaced: First");
 			expect(readData()["docs/x.md"].role).toBe("Second");
+		});
+
+		it("refuses --role alone on a key that holds no object, writing nothing", () => {
+			fs.writeFileSync(dataFile, `${JSON.stringify({ "docs/x.md": "S" })}\n`);
+			const r = run("docs/x.md", "--role", "What it is");
+			expect(r.status).toBe(1);
+			expect(r.out).toContain("docs/x.md's sidecar key holds no object");
+			expect(readData()).toEqual({ "docs/x.md": "S" });
 		});
 
 		it("refuses --role alone on an unregistered key, naming it and writing nothing", () => {

@@ -910,7 +910,7 @@ describe("weekly_scoped — the tier-drop notice (#298, #304)", () => {
 	});
 
 	describe("end to end", () => {
-		const runNotify = (env: Record<string, string> = {}) =>
+		const runNotify = (env: Record<string, string>) =>
 			runInProcess(SCRIPT, ["--notify"], {
 				env: {
 					...process.env,

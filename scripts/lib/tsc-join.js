@@ -9,6 +9,7 @@ const { QUEUE_TIMEOUT_MS } = require("./gate-wait.js");
 const {
 	armSeatSignals,
 	isMarkerStale,
+	isQueueRecord,
 	readMarkers,
 	readStartTimeOf,
 } = require("./suite-queue.js");
@@ -74,7 +75,7 @@ function isSameKey(record, key) {
  *   timeoutMs?: number,
  *   pollMs?: number,
  *   sleepFn?: (ms: number) => Promise<unknown>,
- *   logExit: (reason: import("./queue-exit-log.js").QueueExitReason, waitMs: number, extra?: object) => void,
+ *   logExit: (reason: import("./queue-exit-log.js").QueueExitReason, waitMs: number, extra: object) => void,
  *   out: Out,
  *   stdout: Out,
  *   err: Out,
@@ -155,14 +156,16 @@ function readRun(target, j) {
 	} catch {
 		return null;
 	}
+	/** @type {unknown} */
 	let record;
 	try {
 		record = JSON.parse(text);
 	} catch {
 		return "torn";
 	}
-	return record?.pid === target.record.pid &&
-		record?.start === target.record.start &&
+	return isQueueRecord(record) &&
+		record.pid === target.record.pid &&
+		record.start === target.record.start &&
 		!staleOf(j)(record)
 		? record
 		: null;

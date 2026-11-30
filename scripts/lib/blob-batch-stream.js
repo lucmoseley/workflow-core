@@ -61,10 +61,10 @@ function batchParser(onObject) {
 
 /**
  * @param {{ blobs: string[], test: (body: Buffer) => boolean }[]} groups
- * @param {{ cwd?: string, timeout?: number }} [opts]
+ * @param {{ cwd?: string, timeout?: number }} opts
  * @returns {Promise<boolean[]>}
  */
-function matchBlobGroups(groups, { cwd, timeout } = {}) {
+function matchBlobGroups(groups, { cwd, timeout }) {
 	const found = groups.map(() => false);
 	const settledAll = () =>
 		found.every((hit, i) => hit || !groups[i]?.blobs.length);

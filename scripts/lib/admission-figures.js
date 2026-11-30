@@ -149,7 +149,7 @@ function isGuaranteed(procs, byMemory) {
 /**
  * @param {MbResult} mem
  * @param {LenientProcs | LiveSessionsResult} procs
- * @param {AdmissionReadings} [readings]
+ * @param {AdmissionReadings} readings
  */
 function admissionFigures(
 	mem,
@@ -166,7 +166,7 @@ function admissionFigures(
 		testsHeld = 0,
 		windows = { state: "absent" },
 		guestFreeMb = null,
-	} = {},
+	},
 ) {
 	const inputs = {
 		live,

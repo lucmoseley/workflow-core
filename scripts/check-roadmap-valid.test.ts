@@ -68,7 +68,7 @@ const stageIn = (cwd: string, file: string, body: string) => {
 };
 const stage = (file: string, body: string) => stageIn(repo, file, body);
 
-const run = (args: string[], cwd = repo, extra: NodeJS.ProcessEnv = {}) => {
+const run = (args: string[], cwd: string, extra: NodeJS.ProcessEnv) => {
 	const r = runInProcess(SCRIPT, args, {
 		cwd,
 		env: { ...process.env, ...extra, CLAUDE_PROJECT_DIR: cwd },

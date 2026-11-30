@@ -200,6 +200,20 @@ function registerPaths(text) {
 const CLASSES_FILE = "doc-map-classes.json";
 
 /**
+ * @param {unknown} v
+ * @returns {v is {class?: string, classQualifier?: string|null}}
+ */
+function isSidecarClass(v) {
+	return (
+		isPlainObject(v) &&
+		(v.class === undefined || typeof v.class === "string") &&
+		(v.classQualifier === undefined ||
+			v.classQualifier === null ||
+			typeof v.classQualifier === "string")
+	);
+}
+
+/**
  * @param {string} mapPath
  * @returns {Record<string, {class?: string, classQualifier?: string|null}>|null}
  */
@@ -211,12 +225,14 @@ function readSidecarBeside(mapPath) {
 	];
 	try {
 		const file = candidates.find((f) => fs.existsSync(f)) || candidates[0];
+		/** @type {unknown} */
 		const data = JSON.parse(fs.readFileSync(file, "utf8"));
-		return isPlainObject(data)
-			? /** @type {Record<string, {class?: string, classQualifier?: string|null}>} */ (
-					data
-				)
-			: null;
+		if (!isPlainObject(data)) return null;
+		/** @type {Record<string, {class?: string, classQualifier?: string|null}>} */
+		const classes = {};
+		for (const [p, entry] of Object.entries(data))
+			if (isSidecarClass(entry)) classes[p] = entry;
+		return classes;
 	} catch {
 		return null;
 	}
@@ -775,6 +791,7 @@ function newOverCapEntries(text, mapPath) {
  */
 function parseHighWaterMark(raw) {
 	try {
+		/** @type {unknown} */
 		const parsed = JSON.parse(raw);
 		const mark = isPlainObject(parsed) ? parsed.highWaterMark : undefined;
 		return typeof mark === "number" && Number.isInteger(mark) && mark >= 0
@@ -1576,6 +1593,7 @@ function loadKeyed(
 	{ allowEmpty = false } = {},
 ) {
 	const raw = fs.readFileSync(file, "utf8");
+	/** @type {unknown} */
 	let data;
 	try {
 		data = JSON.parse(raw);
@@ -2332,6 +2350,16 @@ function badClassEntries(parsed) {
 		}));
 }
 
+/**
+ * @param {string} body
+ * @returns {string[]}
+ */
+function decodedKey(body) {
+	/** @type {unknown} */
+	const key = JSON.parse(`"${body}"`);
+	return typeof key === "string" ? [key] : [];
+}
+
 /** @param {string} text */
 function jsonTopLevelKeys(text) {
 	/** @type {string[]} */
@@ -2344,7 +2372,7 @@ function jsonTopLevelKeys(text) {
 			const j = jsonStringEnd(text, i);
 			const k = skipJsonSpace(text, j + 1);
 			if (depth === 1 && text[k] === ":")
-				keys.push(JSON.parse(`"${text.slice(i + 1, j)}"`));
+				keys.push(...decodedKey(text.slice(i + 1, j)));
 			i = j + 1;
 			continue;
 		}

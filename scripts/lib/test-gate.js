@@ -41,10 +41,10 @@ function proofInputs(opts) {
 }
 
 /**
- * @param {import("./workflow-core-config.js").ConfigOpts} [opts]
+ * @param {import("./workflow-core-config.js").ConfigOpts} opts
  * @returns {TestGate}
  */
-function testGate(opts = {}) {
+function testGate(opts) {
 	const at = proofInputs(opts);
 	return gateFor(at.command, proofState(at));
 }

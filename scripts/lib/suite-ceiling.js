@@ -135,13 +135,13 @@ const killPid = (pid, signal) => process.kill(pid, signal);
  * @param {string} key
  * @param {string} value
  * @param {{ proc?: string, self?: number,
- *   kill?: (pid: number, signal: NodeJS.Signals) => unknown }} [options]
+ *   kill?: (pid: number, signal: NodeJS.Signals) => unknown }} options
  * @returns {string|null}
  */
 function killCarrying(
 	key,
 	value,
-	{ proc = procRoot(), self = process.pid, kill = killPid } = {},
+	{ proc = procRoot(), self = process.pid, kill = killPid },
 ) {
 	return killWhere(key, (v) => v === value, { proc, self, kill }).unkilled;
 }
@@ -150,16 +150,16 @@ const OWNER_ENV = "WFC_INFLIGHT_OWNER";
 const KILL_PID_MAX = 2 ** 31 - 1;
 
 /**
- * @param {{ proc?: string, self?: number, alive?: (pid: number) => boolean,
- *   kill?: (pid: number, signal: NodeJS.Signals) => unknown }} [options]
+ * @param {{ proc: string, self?: number, alive?: (pid: number) => boolean,
+ *   kill?: (pid: number, signal: NodeJS.Signals) => unknown }} options
  * @returns {{ killed: { pid: number, owner: number }[], unkilled: string|null }}
  */
 function sweepOrphanedRuns({
-	proc = procRoot(),
+	proc,
 	self = process.pid,
 	alive = pidAlive,
 	kill = killPid,
-} = {}) {
+}) {
 	const { killed, unkilled } = killWhere(
 		OWNER_ENV,
 		(owner) =>
@@ -175,13 +175,14 @@ function sweepOrphanedRuns({
 }
 
 /**
- * @param {{ err?: { write: (s: string) => unknown } } & Parameters<typeof sweepOrphanedRuns>[0]} [options]
+ * @param {{ err?: { write: (s: string) => unknown }, proc?: string } & Omit<Parameters<typeof sweepOrphanedRuns>[0], "proc">} [options]
  */
-function sweepAtStart({ err = process.stderr, ...options } = {}) {
-	const { killed, unkilled } = sweepOrphanedRuns({
-		proc: REAL_PROC,
-		...options,
-	});
+function sweepAtStart({
+	err = process.stderr,
+	proc = REAL_PROC,
+	...options
+} = {}) {
+	const { killed, unkilled } = sweepOrphanedRuns({ ...options, proc });
 	if (killed.length > 0)
 		err.write(
 			`killed ${String(killed.length)} process(es) left by a killed run (wrapper pid ${[...new Set(killed.map((k) => k.owner))].join(", ")}).\n`,

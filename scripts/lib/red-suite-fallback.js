@@ -5,6 +5,7 @@ const path = require("node:path");
 const { caught } = require("./caught.js");
 const { isCoreHost } = require("./plugin-state");
 const { gitCommonDirOrThrow } = require("./git.js");
+const { asObject, objectsIn } = require("./json-shape.js");
 const { resultFile } = require("./repo-checks-reading");
 const { coreRoot } = require("./script-path");
 
@@ -23,25 +24,27 @@ const LAUNCH_COOLDOWN_MS = 3_600_000;
  * @returns {string | null}
  */
 function unfiledBecause(dir, nowMs) {
-	/** @type {{ collectedAt?: string, jobs?: { job?: string, outcome?: string, summary?: string }[] }} */
-	let reading;
+	/** @type {unknown} */
+	let parsed;
 	try {
-		reading = JSON.parse(fs.readFileSync(resultFile(dir), "utf8"));
+		parsed = JSON.parse(fs.readFileSync(resultFile(dir), "utf8"));
 	} catch (e) {
 		return caught(e).code === "ENOENT"
 			? "no daily repo-checks reading exists"
 			: "the daily repo-checks reading will not read";
 	}
-	if (!reading || typeof reading !== "object" || !Array.isArray(reading.jobs))
+	const reading = asObject(parsed);
+	if (!reading || !Array.isArray(reading.jobs))
 		return "the daily repo-checks reading carries no jobs list";
-	const at = Date.parse(reading.collectedAt ?? "");
+	const collectedAt =
+		typeof reading.collectedAt === "string" ? reading.collectedAt : undefined;
+	const at = Date.parse(collectedAt ?? "");
 	if (!Number.isFinite(at) || nowMs - at > READING_STALE_MS)
-		return `the daily repo-checks reading is stale (collected ${reading.collectedAt ?? "at no recorded time"})`;
-	const job = reading.jobs.find((j) => j?.job === JOB);
-	if (!job)
-		return `the daily reading of ${reading.collectedAt} has no ${JOB} job`;
+		return `the daily repo-checks reading is stale (collected ${collectedAt ?? "at no recorded time"})`;
+	const job = objectsIn(reading.jobs).find((j) => j.job === JOB);
+	if (!job) return `the daily reading of ${collectedAt} has no ${JOB} job`;
 	if (job.outcome === "OK") return null;
-	return `the daily reading of ${reading.collectedAt} recorded ${job.summary ?? job.outcome}`;
+	return `the daily reading of ${collectedAt} recorded ${String(job.summary ?? job.outcome)}`;
 }
 
 /** @param {string} file */
