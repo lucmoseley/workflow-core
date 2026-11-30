@@ -17,11 +17,26 @@ const {
 	ownHooksFile,
 } = require("./lib/core-hooks.js");
 const R = require("./lib/registrations.js");
+const { caught } = require("./lib/caught.js");
+const { CORE_ROW_NAMES } = require("./status-report.js");
+const {
+	CONFIG_PATH,
+	loadStatusChecks,
+} = require("./lib/workflow-core-config.js");
 
 /** @typedef {import("./lib/check").Ctx} Ctx */
 const { runCheck } = require("./lib/check");
 
 const CORE_NEEDLES = path.join(__dirname, "guard-fire-needles.json");
+
+/**
+ * @param {Ctx} ctx
+ * @param {unknown} e
+ * @returns {never}
+ */
+function brokenBy(ctx, e) {
+	return ctx.broken(`${caught(e).message} — nothing was judged`);
+}
 
 /**
  * @param {Ctx} ctx
@@ -36,7 +51,7 @@ function readJson(ctx, root, rel) {
 		return JSON.parse(fs.readFileSync(at, "utf8"));
 	} catch (e) {
 		return ctx.broken(
-			`${rel} does not parse as JSON (${e instanceof Error ? e.message : String(e)}) — nothing was judged`,
+			`${rel} does not parse as JSON (${caught(e).message}) — nothing was judged`,
 		);
 	}
 }
@@ -86,6 +101,25 @@ function readCallerSources(root) {
 }
 
 /**
+ * @param {Ctx} ctx
+ * @param {string} root
+ * @returns {Set<string>}
+ */
+function readStatusRowCheckers(ctx, root) {
+	let rows;
+	try {
+		rows = loadStatusChecks({ root, reserved: CORE_ROW_NAMES }).statusChecks;
+	} catch (e) {
+		return brokenBy(ctx, e);
+	}
+	const named = rows
+		.map(([, script]) => path.posix.normalize(script))
+		.filter((rel) => path.posix.dirname(rel) === "scripts")
+		.map((rel) => path.posix.basename(rel));
+	return new Set(named);
+}
+
+/**
  * @param {string} rev
  * @returns {string[]}
  */
@@ -96,6 +130,7 @@ function pathspecs(rev) {
 		HOST_SETTINGS,
 		R.HOST_REGISTRATIONS,
 		R.HOST_NEEDLES,
+		CONFIG_PATH,
 		"scripts",
 		".husky",
 		".github/workflows",
@@ -194,9 +229,7 @@ function settingsFaults(ctx, root) {
 		self = flattenHooks(readHooksAt(root, SELF_PLUGIN_HOOKS));
 		settings = flattenHooks(readSettingsAt(root)?.hooks ?? {});
 	} catch (e) {
-		return ctx.broken(
-			`${e instanceof Error ? e.message : String(e)} — nothing was judged`,
-		);
+		return brokenBy(ctx, e);
 	}
 	const isCanary = (/** @type {import("./lib/core-hooks.js").HookEntry} */ h) =>
 		h.event === "PreToolUse" &&
@@ -253,9 +286,7 @@ const SPEC = {
 		try {
 			hooks = readOwnHooks(root) ?? {};
 		} catch (e) {
-			ctx.broken(
-				`${e instanceof Error ? e.message : String(e)} — nothing was judged`,
-			);
+			brokenBy(ctx, e);
 		}
 		const registered = { hooks };
 		const regs = R.allRegistrations(registered);
@@ -280,6 +311,7 @@ const SPEC = {
 			R.checkerFaults({
 				checkers: readScriptsMatching(root, /^check-.+\.js$/),
 				callers: readCallerSources(root),
+				runByStatusRow: readStatusRowCheckers(ctx, root),
 				elsewhere: registry.calledElsewhere,
 				exists: carried,
 			}),

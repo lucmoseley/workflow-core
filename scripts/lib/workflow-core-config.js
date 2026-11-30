@@ -706,14 +706,20 @@ function readStatusChecks(cfg) {
 }
 
 /**
- * @param {{root: string}} opts
+ * @param {{root: string, reserved: ReadonlySet<string>}} opts
  * @returns {{file: string, statusChecks: StatusCheck[]}}
  */
-function loadStatusChecks({ root }) {
+function loadStatusChecks({ root, reserved }) {
 	const file = path.join(root, CONFIG_PATH);
 	/** @type {RawConfig} */
 	const cfg = { raw: parseConfigFile(file), warnings: [], faults: [] };
-	const statusChecks = readStatusChecks(cfg);
+	const statusChecks = readStatusChecks(cfg).filter(([name]) => {
+		if (!reserved.has(name)) return true;
+		cfg.warnings.push(
+			`"statusChecks" row ${JSON.stringify(name)} is a core row's name — entry dropped`,
+		);
+		return false;
+	});
 	for (const w of cfg.warnings) warnOnce(`WARN ${file}: ${w}`);
 	return { file, statusChecks };
 }
