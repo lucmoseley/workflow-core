@@ -2,6 +2,7 @@
 // cli-args-exempt: #1161
 
 const { spawn, spawnSync } = require("node:child_process");
+const { readInProgress } = require("./lib/commit-in-progress.js");
 const { spawnGitSync } = require("./lib/git.js");
 const fs = require("node:fs");
 const { writeFd } = require("./lib/write-fd.js");
@@ -738,6 +739,8 @@ function runPostCommit() {
 	git(["maintenance", "run", "--auto", "--quiet"], undefined, undefined, env);
 }
 
+const PATCH_REFUSED = new Set(["merge", "cherry-pick", "revert"]);
+
 /**
  * @param {string} cut
  * @param {string[]} whole
@@ -754,12 +757,16 @@ function preparePatch(cut, whole) {
 
 	if (!hasHeadCommit())
 		fail("--patch needs a HEAD to apply the patch to. Nothing written.", 2);
-	for (const ref of ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"])
-		if (git(["rev-parse", "-q", "--verify", ref]).status === 0)
-			fail(
-				`${ref} is set: a merge, cherry-pick or revert is in progress, and --patch commits outside one. Finish or abort it first. Nothing written.`,
-				2,
-			);
+	const pending = readInProgress(root);
+	if (!pending.ok) fail(`${pending.why}. Nothing written.`, 3);
+	const outside = pending.operations.find((e) =>
+		PATCH_REFUSED.has(e.operation),
+	);
+	if (outside)
+		fail(
+			`${outside.marker} is set: a merge, cherry-pick or revert is in progress, and --patch commits outside one. Finish or abort it first. Nothing written.`,
+			2,
+		);
 	return { patch, root, sections };
 }
 

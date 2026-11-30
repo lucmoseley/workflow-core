@@ -21,7 +21,7 @@ const IN_PROGRESS = [
  * @param {(marker: string) => string | undefined} locate
  * @returns {InProgress[]}
  */
-function standing(locate) {
+function readStanding(locate) {
 	const found = IN_PROGRESS.filter(({ marker }) => {
 		const at = locate(marker);
 		return at !== undefined && fs.existsSync(at);
@@ -36,8 +36,8 @@ function standing(locate) {
 /**
  * @param {string} gitDir
  */
-const inProgressAt = (gitDir) =>
-	standing((marker) => path.join(gitDir || "/nonexistent", marker));
+const readInProgressAt = (gitDir) =>
+	gitDir ? readStanding((marker) => path.join(gitDir, marker)) : [];
 
 /**
  * @param {string} dir
@@ -57,15 +57,31 @@ function readInProgress(dir, { timeout } = {}) {
 		undefined,
 		timeout,
 	);
-	if (!r.ok) return { ok: false, why: `git rev-parse --git-path: ${r.why}` };
+	if (!r.ok)
+		return { ok: false, why: `git rev-parse --git-path failed: ${r.why}` };
 	const paths = r.out.split("\n");
 	const byMarker = new Map(
 		IN_PROGRESS.map(({ marker }, i) => [marker, paths[i]]),
 	);
 	return {
 		ok: true,
-		operations: standing((marker) => byMarker.get(marker) || undefined),
+		operations: readStanding((marker) => byMarker.get(marker) || undefined),
 	};
 }
 
-module.exports = { IN_PROGRESS, inProgressAt, readInProgress };
+/**
+ * @param {string} dir
+ * @param {{ timeout?: number }} [opts]
+ * @returns {boolean | null}
+ */
+function readMidSequence(dir, opts) {
+	const r = readInProgress(dir, opts);
+	return r.ok ? r.operations.length > 0 : null;
+}
+
+module.exports = {
+	IN_PROGRESS,
+	readInProgress,
+	readInProgressAt,
+	readMidSequence,
+};

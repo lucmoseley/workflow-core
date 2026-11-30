@@ -529,9 +529,9 @@ const UNMADE_COMMIT_FINISH = new Map([
 function readCommitInProgress(root) {
 	const r = readInProgress(root);
 	if (!r.ok) throw brokenError(r.why);
-	for (const { marker, operation } of r.operations) {
-		const finish = UNMADE_COMMIT_FINISH.get(operation);
-		if (finish) return { marker, what: operation, finish };
+	for (const [what, finish] of UNMADE_COMMIT_FINISH) {
+		const standing = r.operations.find((e) => e.operation === what);
+		if (standing) return { marker: standing.marker, what, finish };
 	}
 	return null;
 }

@@ -1,6 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const { IN_PROGRESS, inProgressAt } = require("./commit-in-progress.js");
+const { IN_PROGRESS, readInProgressAt } = require("./commit-in-progress.js");
 const { spawnGitSync } = require("./git.js");
 const { trimEndRun } = require("./trim-run.js");
 
@@ -36,13 +36,13 @@ function commitRoute(hook, gitDir, { env = process.env } = {}) {
 	const dir = gitDir || "/nonexistent";
 	const has = (/** @type {string} */ rel) => fs.existsSync(path.join(dir, rel));
 	if (APPLY_HOOKS.has(hook))
-		return inProgressAt(dir).some((e) => e.operation === "rebase-apply")
+		return readInProgressAt(dir).some((e) => e.operation === "rebase-apply")
 			? "rebase-apply"
 			: "am";
 	if (hook === "pre-merge-commit") return "merge";
 	if (!HOOKS_WITH_ROWS.has(hook))
 		throw new Error(`commit-route.js: no marker table for the hook '${hook}'`);
-	const [marked] = inProgressAt(dir);
+	const [marked] = readInProgressAt(dir);
 	if (marked) return markerRoute(marked.operation);
 	if (hook === "pre-commit" && merging(env)) return "merge";
 	if (sequencing(hook, dir)) return "revert-sequence";

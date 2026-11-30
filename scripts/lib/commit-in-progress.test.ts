@@ -4,12 +4,16 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { inProgressAt, readInProgress } from "./commit-in-progress.js";
+import { readInProgress, readInProgressAt } from "./commit-in-progress.js";
 import {
 	committedRepoTemplate,
 	cutWorktree,
+	defineTemplate,
+	mkDirOutsideRepo,
 	mkScratchDir,
 } from "./git-fixture";
+
+const committed = defineTemplate(committedRepoTemplate);
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -23,9 +27,9 @@ const gitDirOf = (tree: string) =>
 	}).trim();
 
 function repoWithWorktree() {
-	const root = mkScratchDir("commit-in-progress-");
-	dirs.push(root);
-	committedRepoTemplate(root);
+	const scratch = mkScratchDir("commit-in-progress-");
+	dirs.push(scratch);
+	const root = committed.instantiate(path.join(scratch, "repo"));
 	return { root, wt: cutWorktree(root) };
 }
 
@@ -68,21 +72,20 @@ describe("readInProgress", () => {
 	});
 
 	it("reports git's failure outside a repository rather than none", () => {
-		const bare = mkScratchDir("commit-in-progress-none-");
-		dirs.push(bare);
-		fs.mkdirSync(path.join(bare, "x"));
-		const r = readInProgress(path.join(bare, "x", "missing"));
+		const outside = mkDirOutsideRepo("commit-in-progress-none-");
+		dirs.push(outside);
+		const r = readInProgress(outside);
 		expect(r.ok).toBe(false);
 	});
 });
 
-describe("inProgressAt", () => {
+describe("readInProgressAt", () => {
 	it("reads a hook's git dir directly, and an empty one as none", () => {
 		const { wt } = repoWithWorktree();
 		mark(gitDirOf(wt), "rebase-apply/rebasing");
-		expect(inProgressAt(gitDirOf(wt)).map((e) => e.operation)).toEqual([
+		expect(readInProgressAt(gitDirOf(wt)).map((e) => e.operation)).toEqual([
 			"rebase-apply",
 		]);
-		expect(inProgressAt("")).toEqual([]);
+		expect(readInProgressAt("")).toEqual([]);
 	});
 });

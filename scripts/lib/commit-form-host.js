@@ -1,6 +1,6 @@
 const fs = require("node:fs");
 const { closingRefusal } = require("./closing-keyword.js");
-const { readInProgress } = require("./commit-in-progress.js");
+const { readMidSequence } = require("./commit-in-progress.js");
 const { gitOrNull, HOOK_GIT_TIMEOUT_MS, spawnGitSync } = require("./git.js");
 const { readUnpushedRef } = require("./landing-refs.js");
 const { patchFiles, readTopLevel } = require("./git-tree.js");
@@ -37,10 +37,8 @@ const LS_MODE = {
 function buildHostPorts({ root }) {
 	return {
 		root,
-		midSequence: (dir) => {
-			const r = readInProgress(dir, { timeout: HOOK_GIT_TIMEOUT_MS });
-			return r.ok && r.operations.length > 0;
-		},
+		midSequence: (dir) =>
+			readMidSequence(dir, { timeout: HOOK_GIT_TIMEOUT_MS }) === true,
 		stagedFiles: (dir) => {
 			const born = git(["-C", dir, "rev-parse", "--verify", "--quiet", "HEAD"]);
 			return lines(dir, [

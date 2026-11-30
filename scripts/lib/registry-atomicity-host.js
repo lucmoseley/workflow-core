@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { caught } = require("./caught.js");
-const { readInProgress } = require("./commit-in-progress.js");
+const { readMidSequence } = require("./commit-in-progress.js");
 const { gitOrNull, HOOK_GIT_TIMEOUT_MS } = require("./git.js");
 const { patchFiles, readTopLevel } = require("./git-tree.js");
 const { needleDrift } = require("./needle-corpus.js");
@@ -183,11 +183,12 @@ function buildHostPorts() {
 	return {
 		place: (dir) => {
 			const root = readTopLevel(dir);
-			const r = root
-				? readInProgress(dir, { timeout: HOOK_GIT_TIMEOUT_MS })
+			const midSequence = root
+				? readMidSequence(dir, { timeout: HOOK_GIT_TIMEOUT_MS })
 				: null;
-			if (!root || !r?.ok) return { root: null, midSequence: false };
-			return { root, midSequence: r.operations.length > 0 };
+			if (!root || midSequence === null)
+				return { root: null, midSequence: false };
+			return { root, midSequence };
 		},
 		repo: openRepo,
 		patchBodies,
