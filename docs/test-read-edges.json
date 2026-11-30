@@ -78392,6 +78392,7 @@
 			"scripts/lib/issue-gate.test.ts",
 			"scripts/lib/morning-review-filing.test.ts",
 			"scripts/lib/pass-store.test.ts",
+			"scripts/lib/tsc-slot.test.ts",
 			"scripts/markdown-tooling-declined.test.ts",
 			"scripts/precommit-declared-commands.test.ts",
 			"scripts/tooling-matrix.test.ts"
@@ -78419,6 +78420,7 @@
 			"scripts/lib/issue-create-label.test.ts",
 			"scripts/lib/issue-gate.test.ts",
 			"scripts/lib/morning-review-filing.test.ts",
+			"scripts/lib/tsc-slot.test.ts",
 			"scripts/markdown-tooling-declined.test.ts",
 			"scripts/tooling-matrix.test.ts"
 		],

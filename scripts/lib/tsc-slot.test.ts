@@ -4,17 +4,29 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
+interface TscLaunch {
+	major: number | null;
+	warm: boolean;
+	chargeMb: number;
+	capMb: number | null;
+}
+
 const {
 	TSC_BUSY_EXIT,
+	buildInfosOf,
 	checkoutPeakMb,
+	coldLaunch,
 	isCutTscRunner,
 	launchPeakMb,
 	runnerPeakMb,
 	tscDenial,
+	tscLaunch,
 	tscLaunchBin,
 } = require("./tsc-slot.js") as {
 	TSC_BUSY_EXIT: number;
+	buildInfosOf: (dir: string, words: string[]) => string[] | null;
 	checkoutPeakMb: (dir: string) => number;
+	coldLaunch: (launch: TscLaunch) => TscLaunch;
 	isCutTscRunner: (args: string) => boolean;
 	launchPeakMb: (dir: string, launch?: { bin?: string }) => number;
 	runnerPeakMb: (
@@ -40,6 +52,11 @@ const {
 		rungMb?: number;
 		climbMb?: number;
 	} | null;
+	tscLaunch: (
+		dir: string,
+		words: string[],
+		where: { scoped: boolean },
+	) => TscLaunch;
 	tscLaunchBin: (words: string[]) => string | null;
 };
 const { rungMb } = require("./suite-ladder.js") as {
@@ -379,5 +396,104 @@ describe("TSC_BUSY_EXIT", () => {
 			Number(m[1]),
 		);
 		expect(held).toEqual([TSC_BUSY_EXIT]);
+	});
+});
+
+describe("tscLaunch: a warm launch's charge and cap (#6090)", () => {
+	const Typecheck = [
+		"sh",
+		"-c",
+		"tsc --noEmit --checkers $C && tsc -p tsconfig.strict.json --noEmit && node scripts/typecheck-mods.js",
+	];
+	const Warm = { major: 7, warm: true, chargeMb: 1600, capMb: 1600 };
+	const Cold = { major: 7, warm: false, chargeMb: 1849, capMb: null };
+
+	const checkout = () => {
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tsc-warm-"));
+		const pkg = path.join(dir, "node_modules", "typescript");
+		fs.mkdirSync(path.join(pkg, "bin"), { recursive: true });
+		fs.writeFileSync(
+			path.join(pkg, "package.json"),
+			JSON.stringify({ version: "7.0.2" }),
+		);
+		fs.writeFileSync(path.join(pkg, "bin", "tsc"), "");
+		fs.mkdirSync(path.join(dir, "node_modules", ".bin"));
+		fs.symlinkSync(
+			"../typescript/bin/tsc",
+			path.join(dir, "node_modules", ".bin", "tsc"),
+		);
+		const old = new Date(Date.now() - 60_000);
+		for (const name of ["tsconfig.json", "tsconfig.strict.json"]) {
+			fs.writeFileSync(path.join(dir, name), "{}");
+			fs.utimesSync(path.join(dir, name), old, old);
+		}
+		const info = (name: string, version = "7.0.2") =>
+			fs.writeFileSync(
+				path.join(dir, name),
+				`{"version":"${version}","root":[1]}`,
+			);
+		info("tsconfig.tsbuildinfo");
+		info("tsconfig.strict.tsbuildinfo");
+		return { dir, info };
+	};
+
+	const within = (fn: (c: ReturnType<typeof checkout>) => void) => {
+		const c = checkout();
+		try {
+			fn(c);
+		} finally {
+			fs.rmSync(c.dir, { recursive: true, force: true });
+		}
+	};
+
+	it("reads the build info each tsc pass writes, and none for a pass elsewhere or in build mode", () => {
+		expect(buildInfosOf("/c", Typecheck)).toEqual([
+			"/c/tsconfig.tsbuildinfo",
+			"/c/tsconfig.strict.tsbuildinfo",
+		]);
+		expect(buildInfosOf("/c", ["tsc", "--project=sub"])).toEqual([
+			"/c/sub/tsconfig.tsbuildinfo",
+		]);
+		expect(buildInfosOf("/c", ["sh", "-c", "cd sub && tsc"])).toBeNull();
+		expect(buildInfosOf("/c", ["tsc", "-b"])).toBeNull();
+		expect(buildInfosOf("/c", ["node", "x.js"])).toBeNull();
+	});
+
+	it("charges a warm launch 1,600 MB, held as its cap", () => {
+		within(({ dir }) => {
+			expect(tscLaunch(dir, Typecheck, { scoped: true })).toEqual(Warm);
+		});
+	});
+
+	it("is cold, uncapped, where no user scope can hold the cap", () => {
+		within(({ dir }) => {
+			expect(tscLaunch(dir, Typecheck, { scoped: false })).toEqual(Cold);
+		});
+	});
+
+	it("is cold where one pass's build info is missing, as when pass 1 failed and pass 2 never wrote", () => {
+		within(({ dir }) => {
+			fs.rmSync(path.join(dir, "tsconfig.strict.tsbuildinfo"));
+			expect(tscLaunch(dir, Typecheck, { scoped: true })).toEqual(Cold);
+		});
+	});
+
+	it("is cold where a build info was written by another compiler version", () => {
+		within(({ dir, info }) => {
+			info("tsconfig.tsbuildinfo", "7.0.1");
+			expect(tscLaunch(dir, Typecheck, { scoped: true })).toEqual(Cold);
+		});
+	});
+
+	it("is cold where a tsconfig*.json changed after a build info was written", () => {
+		within(({ dir }) => {
+			const later = new Date(Date.now() + 60_000);
+			fs.utimesSync(path.join(dir, "tsconfig.strict.json"), later, later);
+			expect(tscLaunch(dir, Typecheck, { scoped: true })).toEqual(Cold);
+		});
+	});
+
+	it("turns a warm launch cold for its retry", () => {
+		expect(coldLaunch(Warm)).toEqual(Cold);
 	});
 });

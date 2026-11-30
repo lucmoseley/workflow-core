@@ -22,6 +22,19 @@ import { readTscPeaks } from "./lib/tsc-peak.js";
 
 const TSC_PEAK_MB = launchChargeMb({ kind: "tsc" });
 const TSC7_PEAK_MB = launchChargeMb({ kind: "tsc", major: 7 });
+const TSC7_WARM_MB = launchChargeMb({ kind: "tsc", major: 7, warm: true });
+const buildColdTsc = (chargeMb: number, major: number | null = null) => ({
+	major,
+	warm: false,
+	chargeMb,
+	capMb: null,
+});
+const WARM_TSC = {
+	major: 7,
+	warm: true,
+	chargeMb: TSC7_WARM_MB,
+	capMb: TSC7_WARM_MB,
+};
 
 const tscRung = rungMb(TSC_PEAK_MB);
 
@@ -67,7 +80,7 @@ const fixture = () => {
 		queueDir: dir,
 		queueLog: log,
 		sessionId: "s1",
-		tscPeakMb: TSC_PEAK_MB,
+		tscLaunch: buildColdTsc(TSC_PEAK_MB),
 		tscScope: false,
 		gate: () => false,
 		turn: () => true,
@@ -1596,7 +1609,7 @@ describe("queue-run.js", () => {
 			const mb = rungMb(TSC7_PEAK_MB);
 			expect(mb).toBeLessThan(tscRung);
 			machine(f.dir, ["bash -l"], mb);
-			main(typecheck, own(f, { tscPeakMb: TSC7_PEAK_MB }));
+			main(typecheck, own(f, { tscLaunch: buildColdTsc(TSC7_PEAK_MB, 7) }));
 			await tick();
 			expect(f.spawned).toHaveLength(1);
 			expect(f.readLog()).toEqual([
@@ -1615,7 +1628,7 @@ describe("queue-run.js", () => {
 			main(
 				typecheck,
 				own(f, {
-					tscPeakMb: TSC7_PEAK_MB,
+					tscLaunch: buildColdTsc(TSC7_PEAK_MB, 7),
 					exit: (c: number) => exits.push(c),
 				}),
 			);
@@ -1897,7 +1910,11 @@ describe("queue-run.js", () => {
 		});
 
 		describe("recording each run's cgroup peak (#6022)", () => {
-			const measured = (f: ReturnType<typeof fixture>, tree: string) => {
+			const measured = (
+				f: ReturnType<typeof fixture>,
+				tree: string,
+				extra: object = {},
+			) => {
 				machine(f.dir, ["bash -l"], 9000);
 				const tscPeakLog = path.join(f.dir, "tsc-peaks.jsonl");
 				const done = main(
@@ -1906,6 +1923,7 @@ describe("queue-run.js", () => {
 						tscScope: true,
 						tscPeakLog,
 						worktree: { toplevel: tree, cwd: tree },
+						...extra,
 					}),
 				);
 				const rows = () => readTscPeaks(tscPeakLog)?.rows ?? [];
@@ -1944,18 +1962,92 @@ describe("queue-run.js", () => {
 				]);
 			});
 
-			it("calls a run warm where a build info file sits in its directory", async () => {
+			it("runs a warm launch under its charge as a hard cap, and logs it warm and capped (#6090)", async () => {
 				const f = fixture();
 				const tree = fs.mkdtempSync(path.join(f.dir, "tree-"));
-				fs.writeFileSync(path.join(tree, "tsconfig.tsbuildinfo"), "{}");
-				const { done, rows } = measured(f, tree);
+				const { done, rows } = measured(f, tree, { tscLaunch: WARM_TSC });
+				await tick();
+				const [run] = f.spawned;
+				expect(run?.args.slice(4, 13)).toEqual([
+					"-p",
+					"MemoryAccounting=yes",
+					"-p",
+					`MemoryMax=${TSC7_WARM_MB}M`,
+					"-p",
+					"MemorySwapMax=0",
+					"-p",
+					"OOMPolicy=continue",
+					"--",
+				]);
+				expect(f.readMarkers()).toHaveLength(1);
+				run?.child.emit("spawn");
+				run?.child.stdio[3]?.emit("data", "1048576\noom_kill 0\n");
+				run?.child.emit("exit", 0, null);
+				expect(await done).toBe(0);
+				expect(f.spawned).toHaveLength(1);
+				expect(rows()).toEqual([
+					expect.objectContaining({
+						peakMb: 1,
+						cold: false,
+						chargeMb: TSC7_WARM_MB,
+						capMb: TSC7_WARM_MB,
+						capKilled: false,
+					}),
+				]);
+			});
+
+			it("runs a launch its cap killed once more, cold and uncapped, each run its own row (#6090)", async () => {
+				const f = fixture();
+				const tree = fs.mkdtempSync(path.join(f.dir, "tree-"));
+				const { done, rows } = measured(f, tree, { tscLaunch: WARM_TSC });
+				await tick();
+				const [warm] = f.spawned;
+				warm?.child.emit("spawn");
+				warm?.child.stdio[3]?.emit("data", "1677721600\noom_kill 1\n");
+				warm?.child.emit("exit", 137, null);
+				for (let k = 0; k < 4; k += 1) await tick();
+				expect(f.err.join("")).toMatch(
+					new RegExp(
+						`passed its ${TSC7_WARM_MB} MB cap .* queued again cold, charged ${TSC7_PEAK_MB} MB with no cap`,
+					),
+				);
+				const [, cold] = f.spawned;
+				expect(cold?.args.join(" ")).not.toMatch(/MemoryMax/);
+				cold?.child.emit("spawn");
+				cold?.child.stdio[3]?.emit("data", "1048576\noom_kill 0\n");
+				cold?.child.emit("exit", 0, null);
+				expect(await done).toBe(0);
+				expect(f.spawned).toHaveLength(2);
+				expect(rows()).toEqual([
+					expect.objectContaining({
+						cold: false,
+						chargeMb: TSC7_WARM_MB,
+						capMb: TSC7_WARM_MB,
+						capKilled: true,
+						code: 137,
+					}),
+					expect.objectContaining({
+						cold: true,
+						chargeMb: TSC7_PEAK_MB,
+						capMb: null,
+						capKilled: false,
+						code: 0,
+					}),
+				]);
+			});
+
+			it("reads a cap kill from the scope's oom_kill count, not from exit 137", async () => {
+				const f = fixture();
+				const tree = fs.mkdtempSync(path.join(f.dir, "tree-"));
+				const { done, rows } = measured(f, tree, { tscLaunch: WARM_TSC });
 				await tick();
 				f.spawned[0]?.child.emit("spawn");
-				f.spawned[0]?.child.stdio[3]?.emit("data", "1048576\n");
-				f.spawned[0]?.child.emit("exit", 0, null);
-				await done;
+				f.spawned[0]?.child.stdio[3]?.emit("data", "1048576\noom_kill 0\n");
+				f.spawned[0]?.child.emit("exit", 137, null);
+				expect(await done).toBe(137);
+				expect(f.spawned).toHaveLength(1);
 				expect(rows()).toEqual([
-					expect.objectContaining({ peakMb: 1, cold: false }),
+					expect.objectContaining({ capKilled: false, code: 137 }),
 				]);
 			});
 

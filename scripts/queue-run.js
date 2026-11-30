@@ -41,18 +41,17 @@ const {
 	TSC_BUSY_EXIT,
 	TSC_NO_WAIT_ENV,
 	TSC_SLOT_ENV,
+	coldLaunch,
 	defaultTscQueueDir,
-	launchMajor,
 	memoryDenial,
 	tscDenial,
-	tscLaunchBin,
+	tscLaunch,
 } = require("./lib/tsc-slot.js");
-const { chargeMb: launchChargeMb } = require("./lib/launch-charge.js");
 const { isCapped } = require("./lib/part-suite-peak.js");
 const {
 	PEAK_FD,
-	isCold,
 	buildMeasuredArgv,
+	oomKillsOf,
 	peakMbOf,
 	recordTscPeak,
 	tscPeakLogPath,
@@ -222,7 +221,7 @@ const suiteRefusedWith = (why) => (words) => {
  *   queueLog?: string | null,
  *   sessionId?: string | null,
  *   err?: Out,
- *   tscPeakMb?: number,
+ *   tscLaunch?: import("./lib/tsc-slot.js").TscLaunch,
  *   tscScope?: boolean,
  *   tscPeakLog?: string | null,
  *   gateChargeMb?: number,
@@ -308,6 +307,7 @@ function sayTscHeld(err) {
  *   sayPlace: () => void,
  *   start: (words: string[], launch: Launch) => import("node:child_process").ChildProcess,
  *   joining?: Omit<import("./lib/tsc-join.js").Joining, "logExit" | "signals">,
+ *   retry?: () => { options: Options, why: string } | null,
  * }} SlotWait
  *
  * @typedef {{
@@ -316,6 +316,7 @@ function sayTscHeld(err) {
  *   err: Out,
  *   finish: (code: number) => void,
  *   peakFd?: boolean,
+ *   settles?: () => boolean,
  * }} Launch
  */
 
@@ -352,8 +353,10 @@ function buildTscWait(options, words) {
 		queueDir: options.queueDir ?? defaultTscQueueDir(),
 	};
 	const dir = options.worktree?.cwd ?? process.cwd();
-	const major = launchMajor(dir, { bin: tscLaunchBin(words) ?? "tsc" });
-	const chargeMb = options.tscPeakMb ?? launchChargeMb({ kind: "tsc", major });
+	const { managerAnswersOnce } = require("./lib/user-scope.js");
+	const scoped = options.tscScope ?? managerAnswersOnce();
+	const launched = options.tscLaunch ?? tscLaunch(dir, words, { scoped });
+	const { chargeMb } = launched;
 	const gate = {
 		gate:
 			options.gate ??
@@ -373,40 +376,53 @@ function buildTscWait(options, words) {
 	};
 	const key = noWait ? null : readJoinKey(words, options.worktree);
 	const slotted = key ? withJoining(plain, options, key) : plain;
+	const ran = { capKilled: false };
 	return {
 		...slotted,
-		start: measuring(slotted.start, options, { dir, major, chargeMb }),
+		start: scoped
+			? measuring(slotted.start, options, launched, ran)
+			: slotted.start,
+		retry: () => {
+			if (!ran.capKilled) return null;
+			const cold = coldLaunch(launched);
+			return {
+				options: { ...options, tscLaunch: cold },
+				why: `this warm type-check passed its ${launched.capMb} MB cap and was killed inside its own scope; queued again cold, charged ${cold.chargeMb} MB with no cap (#6090)`,
+			};
+		},
 	};
 }
 
 /**
  * @param {SlotWait["start"]} start
  * @param {Options} options
- * @param {{ dir: string, major: number | null, chargeMb: number }} launched
+ * @param {import("./lib/tsc-slot.js").TscLaunch} launched
+ * @param {{ capKilled: boolean }} ran
  * @returns {SlotWait["start"]}
  */
 const measuring =
-	(start, options, { dir, ...launched }) =>
+	(start, options, { warm, capMb, ...launched }, ran) =>
 	(words, launch) => {
-		const { managerAnswersOnce } = require("./lib/user-scope.js");
-		if (!(options.tscScope ?? managerAnswersOnce()))
-			return start(words, launch);
-		const cold = isCold(dir);
 		const wall = options.clock ?? Date.now;
 		const startedAt = wall();
 		let spawned = false;
 		let text = "";
-		const child = start(buildMeasuredArgv(words), {
+		const capKilled = () => capMb !== null && oomKillsOf(text) > 0;
+		const child = start(buildMeasuredArgv(words, capMb), {
 			...launch,
 			peakFd: true,
+			settles: () => !capKilled(),
 			finish: (code) => {
+				ran.capKilled = capKilled();
 				try {
 					if (spawned)
 						notePeak(options, launch.err, {
 							...launched,
 							words,
 							text,
-							cold,
+							cold: !warm,
+							capMb,
+							capKilled: ran.capKilled,
 							code,
 							wallS: Math.round((wall() - startedAt) / 1000),
 						});
@@ -432,7 +448,7 @@ const measuring =
 /**
  * @param {Options} options
  * @param {Out} err
- * @param {{ words: string[], chargeMb: number, text: string, cold: boolean, major: number | null, code: number, wallS: number }} reading
+ * @param {{ words: string[], chargeMb: number, text: string, cold: boolean, major: number | null, capMb: number | null, capKilled: boolean, code: number, wallS: number }} reading
  */
 function notePeak(options, err, { words, text, ...reading }) {
 	const peakMb = peakMbOf(text);
@@ -995,7 +1011,11 @@ async function run(words, slot, options, err) {
 		child = held
 			? spawnCommand(kind.argv(words), { handed: null, ...launch })
 			: slotted.start(words, launch);
-	return done;
+	const status = await done;
+	const again = slotted.retry?.() ?? null;
+	if (again === null) return status;
+	err.write(`${LABEL}: ${again.why}.\n`);
+	return run(words, slot, again.options, err);
 }
 
 /** @param {Options} options */
@@ -1254,11 +1274,12 @@ function makeGateSelectionFile(err) {
  *   finish: (code: number) => void,
  *   capture?: ReturnType<typeof captureRun>,
  *   peakFd?: boolean,
+ *   settles?: () => boolean,
  * }} launch
  */
 function spawnCommand(
 	words,
-	{ handed, seat, options, err, finish, capture, peakFd },
+	{ handed, seat, options, err, finish, capture, peakFd, settles },
 ) {
 	const [command = "", ...args] = words;
 	/** @type {import("node:child_process").IOType} */
@@ -1299,8 +1320,9 @@ function spawnCommand(
 		end(127);
 	});
 	running.once(capture || peakFd ? "close" : "exit", (code, signal) => {
-		if (spawnedAt !== null)
+		if (spawnedAt !== null && (settles?.() ?? true))
 			capture?.settle({ code, signal, spawnedAt, endedAt: wall() });
+		else capture?.close();
 		end(exitStatus(code, signal));
 	});
 	return running;

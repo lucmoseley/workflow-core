@@ -82,4 +82,39 @@ describe("check-tsc-charge", () => {
 			"re-measure a cold `commands.typecheck`, every `*.tsbuildinfo` deleted first, and raise the charge in workflow-core itself (#5997)",
 		);
 	});
+
+	describe("the share of capped warm runs the cap killed (#6090)", () => {
+		const buildCapped = (killed: boolean) => ({
+			...buildRow(killed ? 1600 : 900, false),
+			chargeMb: 1600,
+			capMb: 1600,
+			capKilled: killed,
+		});
+		const runs = (n: number, killed: number) =>
+			Array.from({ length: n }, (_, i) => buildCapped(i < killed));
+
+		it("reports the share alongside a holding charge", () => {
+			const r = run(runs(10, 1));
+			expect(envelope(r).outcome).toBe("OK");
+			expect(r.stdout).toContain(
+				"the cap killed 1 of 10 capped warm run(s) (10.0%)",
+			);
+		});
+
+		it("warns once the share passes 5% over at least 59 capped runs", () => {
+			const r = run(runs(59, 3));
+			const e = envelope(r);
+			expect(e.outcome).toBe("WARN");
+			expect(JSON.stringify(e)).toContain(
+				"the cap killed 3 of 59 capped warm run(s) (5.1%), past 5% over at least 59",
+			);
+		});
+
+		it.each([
+			["fewer than 59 capped runs", runs(58, 10)],
+			["a share of exactly 5%", runs(60, 3)],
+		])("holds at %s", (_name, rows) => {
+			expect(envelope(run(rows)).outcome).toBe("OK");
+		});
+	});
 });

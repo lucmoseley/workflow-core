@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { keptSpawn } from "./kept-spawn.js";
 import {
 	buildMeasuredArgv,
-	isCold,
+	capKills,
+	oomKillsOf,
 	outgrown,
 	peakMbOf,
 	readTscPeaks,
@@ -29,11 +30,12 @@ const runWrapped = (
 	{
 		signal,
 		scoped = false,
-	}: { signal?: NodeJS.Signals; scoped?: boolean } = {},
+		capMb = null,
+	}: { signal?: NodeJS.Signals; scoped?: boolean; capMb?: number | null } = {},
 ) =>
 	new Promise<{ code: number | null; peak: string; out: string }>((resolve) => {
 		const [cmd = "", ...args] = scoped
-			? buildMeasuredArgv(words)
+			? buildMeasuredArgv(words, capMb)
 			: wrapper(words);
 		const child = keptSpawn(signal ? "signal" : "fd").spawn(cmd, args, {
 			stdio: ["ignore", "pipe", "ignore", "pipe"],
@@ -59,7 +61,7 @@ describe("the in-scope wrapper", () => {
 		]);
 		expect(r.code).toBe(5);
 		expect(r.out).toBe("");
-		expect(r.peak).toMatch(/^(\d+\n)?$/);
+		expect(r.peak).toMatch(/^(\d+\n)?(oom_kill \d+\n)?$/);
 	});
 
 	it("forwards SIGTERM to the command and exits on its status", async () => {
@@ -94,6 +96,24 @@ describe("the in-scope wrapper", () => {
 			const r = await runWrapped(["sh", "-c", "exit 4"], { scoped: true });
 			expect(r.code).toBe(4);
 			expect(peakMbOf(r.peak) ?? 0).toBeGreaterThan(0);
+			expect(oomKillsOf(r.peak)).toBe(0);
+		},
+	);
+
+	it.skipIf(!managerAnswersOnce())(
+		"kills a command past its cap inside the scope, and still hands back the peak and the kill (skipped where no user manager answers)",
+		async () => {
+			const r = await runWrapped(
+				[
+					process.execPath,
+					"-e",
+					"const a = []; for (let i = 0; i < 20; i++) a.push(Buffer.alloc(10 * 1024 * 1024, 1));",
+				],
+				{ scoped: true, capMb: 60 },
+			);
+			expect(r.code).toBe(137);
+			expect(peakMbOf(r.peak)).toBe(60);
+			expect(oomKillsOf(r.peak)).toBeGreaterThan(0);
 		},
 	);
 });
@@ -108,16 +128,42 @@ describe("peakMbOf", () => {
 	});
 });
 
-describe("isCold", () => {
-	it("is cold with no *.tsbuildinfo in the directory, warm with one", () => {
-		fs.writeFileSync(path.join(dir, "tsconfig.json"), "{}");
-		expect(isCold(dir)).toBe(true);
-		fs.writeFileSync(path.join(dir, "tsconfig.strict.tsbuildinfo"), "{}");
-		expect(isCold(dir)).toBe(false);
+describe("buildMeasuredArgv's cap (#6090)", () => {
+	const scopeProps = (argv: string[]) => argv.slice(1, argv.indexOf("--"));
+
+	it("holds a warm launch to its charge as a hard cap, with no swap, and keeps the wrapper alive past a kill", () => {
+		expect(scopeProps(buildMeasuredArgv(["tsc"], 1600))).toEqual([
+			"--user",
+			"--scope",
+			"--quiet",
+			"--collect",
+			"-p",
+			"MemoryAccounting=yes",
+			"-p",
+			"MemoryMax=1600M",
+			"-p",
+			"MemorySwapMax=0",
+			"-p",
+			"OOMPolicy=continue",
+		]);
 	});
 
-	it("is not called cold where the directory will not read", () => {
-		expect(isCold(path.join(dir, "absent"))).toBe(false);
+	it("caps nothing for a cold launch", () => {
+		expect(scopeProps(buildMeasuredArgv(["tsc"]))).not.toContain(
+			"MemorySwapMax=0",
+		);
+		expect(scopeProps(buildMeasuredArgv(["tsc"], null)).join(" ")).not.toMatch(
+			/MemoryMax/,
+		);
+	});
+});
+
+describe("oomKillsOf", () => {
+	it("reads memory.events' oom_kill count from after the peak, 0 where absent", () => {
+		expect(oomKillsOf("62914560\noom_kill 1\n")).toBe(1);
+		expect(oomKillsOf("62914560\noom_kill 0\n")).toBe(0);
+		expect(oomKillsOf("62914560\n")).toBe(0);
+		expect(peakMbOf("62914560\noom_kill 1\n")).toBe(60);
 	});
 });
 
@@ -134,18 +180,38 @@ const buildRow = (peakMb: number, cold: boolean, major: number | null = 7) => ({
 });
 
 describe("outgrown", () => {
-	it("flags any run, cold or warm, whose peak is above its major's charge today", () => {
-		const charge = (major: number | null) => (major === 5 ? 2045 : 1849);
+	it("flags any run whose peak is above its own charge today, warm or cold", () => {
 		const rows = [
 			buildRow(1850, true),
 			buildRow(1849, true),
-			buildRow(2000, false),
+			buildRow(1601, false),
+			buildRow(1600, false),
 			buildRow(2000, true, 5),
 		];
-		expect(outgrown(rows, charge)).toEqual([
+		expect(outgrown(rows)).toEqual([
 			{ ...rows[0], nowMb: 1849 },
-			{ ...rows[2], nowMb: 1849 },
+			{ ...rows[2], nowMb: 1600 },
 		]);
+	});
+
+	it("leaves out a run its cap killed, whose peak is the cap", () => {
+		expect(outgrown([{ ...buildRow(1700, false), capKilled: true }])).toEqual(
+			[],
+		);
+	});
+});
+
+describe("capKills", () => {
+	it("counts only the runs that ran under a cap, and those it killed", () => {
+		const capped = { ...buildRow(900, false), capMb: 1600, capKilled: false };
+		expect(
+			capKills([
+				buildRow(900, false),
+				buildRow(1800, true),
+				capped,
+				{ ...capped, peakMb: 1600, capKilled: true },
+			]),
+		).toEqual({ capped: 2, killed: 1 });
 	});
 });
 
