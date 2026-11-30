@@ -160,6 +160,7 @@ class TransientFault extends Error {}
  * @property {readonly string[]} unfiled
  * @property {readonly string[]} leftToNextRun
  * @property {(sha: string) => boolean} isOnMain
+ * @property {(sha: string) => boolean} isTwinnedOnMain
  * @property {(name: string, at: number) => boolean} hasLandedAfter
  * @property {(name: string) => OwningSessionState} owningSessionStateOf
  * @property {readonly string[]} baseFiled
@@ -1356,7 +1357,8 @@ function dropDecision(s, main, skip) {
 		),
 	);
 	for (const d of standing) {
-		if (s.isOnMain(d.sha)) return settleAction(s, d, main);
+		if (s.isOnMain(d.sha) || s.isTwinnedOnMain(d.sha))
+			return settleAction(s, d, main);
 		const ticketed = d.ticket !== null;
 		if (!ticketed && s.queue.some((q) => q.name === d.name)) continue;
 		if (s.hasLandedAfter(d.name, d.at)) return settleAction(s, d, main);
@@ -1597,6 +1599,7 @@ function stepOrEnd(s) {
  * @property {(sha: string, leases: readonly Lease[]) => PushResult} pushMain
  * @property {(branch: string, sha: string, remote?: string) => boolean} deleteRef
  * @property {(sha: string, of: string) => boolean} isAncestor
+ * @property {(sha: string, of: string) => boolean} isTwinnedOn
  * @property {(branch: string, sha: string) => void} createRef
  * @typedef {object} QueueTracker
  * @property {(d: Drop, held: readonly DroppedRef[]) => {number: number,
@@ -1641,7 +1644,8 @@ function stepOrEnd(s) {
  * @typedef {Pick<QueueState, "pipeline" | "unread" | "unmerged" | "alone"
  *   | "deferrals" | "kept" | "unfiled" | "leftToNextRun" | "isClosed" | "baseFiled"
  *   | "baseTicket" | "superseded"> & {pending: Map<string, Pending>,
- *   acting: Batch|null, owningSessionStates: Map<string, OwningSessionState>}} QueueRun
+ *   acting: Batch|null, owningSessionStates: Map<string, OwningSessionState>,
+ *   twinnedOnMain: Map<string, boolean>}} QueueRun
  * @typedef {{readonly runs: readonly TestRun[],
  *   readonly settled: Promise<Settled>, got: Settled|null}} Pending
  * @typedef {{ok: true, apply: (deps: QueueLanderDeps, run: QueueRun) =>
@@ -2624,6 +2628,16 @@ async function step(deps, before, log) {
 			deps.beat();
 			return deps.git.isAncestor(sha, refs.main);
 		},
+		isTwinnedOnMain: (sha) => {
+			if (refs.main === null) return false;
+			const key = `${sha}@${refs.main}`;
+			const known = run.twinnedOnMain.get(key);
+			if (known !== undefined) return known;
+			deps.beat();
+			const twinned = deps.git.isTwinnedOn(sha, refs.main);
+			run.twinnedOnMain.set(key, twinned);
+			return twinned;
+		},
 		hasLandedAfter: (name, at) => {
 			landings ??= deps.landings();
 			return landings.some((l) => l.name === name && l.at > at);
@@ -2749,6 +2763,7 @@ async function runQueueLander(deps) {
 			unfiled: [],
 			leftToNextRun: [],
 			owningSessionStates: new Map(),
+			twinnedOnMain: new Map(),
 			isClosed: readClosedTickets(deps),
 			baseFiled: [],
 			baseTicket: null,

@@ -117,6 +117,8 @@ interface Options {
 	closeFault?: () => Error | undefined;
 	owningSessionState?: (name: string) => OwningSessionState;
 	onMain?: readonly string[];
+	twinned?: readonly string[];
+	twinAsks?: string[];
 	acquired?: boolean;
 	now?: number;
 	mainMoved?: (sha: string) => boolean;
@@ -230,6 +232,10 @@ async function land(remote: Remote, disk: Disk, o: Options = {}) {
 				return true;
 			},
 			isAncestor: (sha, of) => sha === of || (o.onMain ?? []).includes(sha),
+			isTwinnedOn: (sha, of) => {
+				o.twinAsks?.push(`${sha}@${of}`);
+				return (o.twinned ?? []).includes(sha);
+			},
 			createRef: (branch, sha) => {
 				call("createRef");
 				const held = remote.dropped.get(branch);
@@ -1893,6 +1899,40 @@ describe("a drop owed a decision (#4950)", () => {
 		expect(disk.drops.map((d) => [d.state, d.settledOn, d.reapedAt])).toEqual([
 			["settled", "m9", NOW],
 		]);
+	});
+
+	it("closes the ticket of a ticketed drop whose every commit reached main as a patch-identical twin, though its sha never did (#6054)", async () => {
+		const remote = buildRemoteOf("m9", {}, { "dropped/a": "a1" });
+		const disk = buildFreshDisk();
+		disk.tickets.set(7, "open");
+		disk.drops = [ticketed("a1", 7)];
+
+		const { end } = await land(remote, disk, { twinned: ["a1"] });
+
+		expect(end).toEqual(NO_QUEUE);
+		expect(disk.closed).toEqual([{ ticket: 7, main: "m9" }]);
+		expect(disk.log).toEqual(["close a@a1"]);
+		expect(remote.dropped.size).toBe(0);
+		expect(disk.drops.map((d) => [d.state, d.settledOn])).toEqual([
+			["settled", "m9"],
+		]);
+	});
+
+	it("leaves a ticketed drop standing while one of its commits has no twin on main (#6054)", async () => {
+		const remote = buildRemoteOf("m9", {}, { "dropped/a": "a1" });
+		const disk = buildFreshDisk();
+		disk.tickets.set(7, "open");
+		disk.drops = [ticketed("a1", 7)];
+
+		const twinAsks: string[] = [];
+
+		await land(remote, disk, { twinned: [], twinAsks });
+
+		expect(twinAsks).toEqual(["a1@m9"]);
+		expect(disk.closed).toEqual([]);
+		expect(disk.tickets.get(7)).toBe("open");
+		expect(remote.dropped).toEqual(new Map([["dropped/a", "a1"]]));
+		expect(disk.drops.map((d) => d.state)).toEqual(["ticketed"]);
 	});
 
 	it("closes the ticket once for a branch's two ticketed drops when a newer push of its queue ref has landed, deleting both dropped refs", async () => {

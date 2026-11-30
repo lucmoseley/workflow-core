@@ -24,6 +24,7 @@ const {
 	createRemoteRef,
 	deleteRemoteRef,
 	isAncestor,
+	isTwinnedOn,
 	parseGateRefusal,
 	parseRefusal,
 	pushRemote,
@@ -352,6 +353,7 @@ function queueGit(
 			}
 		},
 		isAncestor: (sha, of) => isAncestor(root, sha, of),
+		isTwinnedOn: (sha, of) => isTwinnedOn(root, sha, of),
 		deleteRef: (branch, sha, remote) => {
 			const gone = deleteRemoteRef(root, branch, sha, remote);
 			if (gone && trackerDropped !== null)

@@ -177,6 +177,17 @@ function isAncestor(root, a, b) {
 	}
 }
 
+// #6054
+/**
+ * @param {string} root
+ * @param {string} sha
+ * @param {string} of
+ */
+function isTwinnedOn(root, sha, of) {
+	const marks = readGit(root, ["cherry", of, sha]).split("\n").filter(Boolean);
+	return marks.length > 0 && marks.every((line) => line.startsWith("- "));
+}
+
 /**
  * @param {string} root
  * @param {string[]} patterns
@@ -321,6 +332,7 @@ module.exports = {
 	GATED_COMMIT_TIMEOUT_MS,
 	LANDER_GIT_TIMEOUT_MS,
 	isAncestor,
+	isTwinnedOn,
 	parseRefusal,
 	parseGateRefusal,
 	PUSH_TIMEOUT_MS,
