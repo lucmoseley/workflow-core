@@ -19,71 +19,152 @@ const LABEL = takesLabel("wayfinder");
 const AREA = "Strategy & Brand";
 
 /** @typedef {{ n: number, start: string, end: string, status: string, heading: string }} Cycle */
+/** @typedef {{ since: string, reask: string, round: string }} Pause */
+/** @typedef {{ cycles: Cycle[], pause: Pause | null }} CycleLog */
 
 const HEADING =
 	/^## Cycle (\d+) — (\d{4}-\d{2}-\d{2}) (?:→|->) (\d{4}-\d{2}-\d{2})\s*$/;
 const STATUS = /^\*\*Status:\*\*\s*(open|closed)\b/m;
+const PAUSED =
+	/^\*\*Paused:\*\* (\d{4}-\d{2}-\d{2}) — re-ask (\d{4}-\d{2}-\d{2}) — ((?:[\w.-]+(?:\/[\w.-]+)?)?#\d+ Q\d+)\s*$/;
+const PAUSED_SPELLING =
+	'"**Paused:** YYYY-MM-DD — re-ask YYYY-MM-DD — <owner>#<n> Q<k>"';
 
 /**
  * @param {string} text
  * @param {string} logPath
- * @returns {Cycle[]}
+ * @returns {CycleLog}
  */
 function parseCycles(text, logPath) {
 	const lines = text.split("\n");
 	/** @type {Cycle[]} */
 	const cycles = [];
+	/** @type {Pause | null} */
+	let pause = null;
 	let fenced = false;
+	let inCycle = false;
 	for (const [i, line] of lines.entries()) {
 		if (line.startsWith("```")) {
 			fenced = !fenced;
 			continue;
 		}
 		if (fenced) continue;
-		const m = HEADING.exec(line);
-		if (!m) {
-			if (/^## Cycle\b/.test(line))
-				throw new Error(
-					`${logPath}: "${line.trim()}" is not a readable cycle heading. Spell it "## Cycle <n> — YYYY-MM-DD → YYYY-MM-DD".`,
-				);
+		if (line.startsWith("## ")) inCycle = /^## Cycle\b/.test(line);
+		if (line.startsWith("**Paused:**")) {
+			pause = pauseOf(line, { logPath, inCycle, seen: pause });
 			continue;
 		}
-		const next = lines.findIndex((l, j) => j > i && l.startsWith("## "));
-		const section = lines
-			.slice(i + 1, next === -1 ? lines.length : next)
-			.join("\n");
-		const status = STATUS.exec(section);
-		if (!status)
-			throw new Error(
-				`${logPath}: "${line.trim()}" carries no "**Status:** open" or "**Status:** closed" line.`,
-			);
-		cycles.push({
-			n: Number(requiredGroup(m, 1, HEADING)),
-			start: requiredGroup(m, 2, HEADING),
-			end: requiredGroup(m, 3, HEADING),
-			status: requiredGroup(status, 1, STATUS),
-			heading: line.trim(),
-		});
+		if (inCycle && line.startsWith("## "))
+			cycles.push(cycleAt(line, lines, i, logPath));
 	}
-	return cycles;
+	return { cycles, pause };
 }
 
 /**
- * @param {Cycle[]} cycles
- * @param {string} today
- * @returns {{ kind: "empty" | "undeclared" | "ambiguous" | "due" | "current", open: Cycle[] }}
+ * @param {string} line
+ * @param {string[]} lines
+ * @param {number} i
+ * @param {string} logPath
+ * @returns {Cycle}
  */
-function verdict(cycles, today) {
-	if (cycles.length === 0) return { kind: "empty", open: [] };
+function cycleAt(line, lines, i, logPath) {
+	const m = HEADING.exec(line);
+	if (!m)
+		throw new Error(
+			`${logPath}: "${line.trim()}" is not a readable cycle heading. Spell it "## Cycle <n> — YYYY-MM-DD → YYYY-MM-DD".`,
+		);
+	const next = lines.findIndex((l, j) => j > i && l.startsWith("## "));
+	const section = lines
+		.slice(i + 1, next === -1 ? lines.length : next)
+		.join("\n");
+	const status = STATUS.exec(section);
+	if (!status)
+		throw new Error(
+			`${logPath}: "${line.trim()}" carries no "**Status:** open" or "**Status:** closed" line.`,
+		);
+	return {
+		n: Number(requiredGroup(m, 1, HEADING)),
+		start: requiredGroup(m, 2, HEADING),
+		end: requiredGroup(m, 3, HEADING),
+		status: requiredGroup(status, 1, STATUS),
+		heading: line.trim(),
+	};
+}
+
+/**
+ * @param {string} line
+ * @param {{ logPath: string, inCycle: boolean, seen: Pause | null }} at
+ * @returns {Pause}
+ */
+function pauseOf(line, { logPath, inCycle, seen }) {
+	const where = `${logPath}: "${line.trim()}"`;
+	if (seen)
+		throw new Error(
+			`${where} is a second pause line. Keep one, spelled ${PAUSED_SPELLING}.`,
+		);
+	if (inCycle)
+		throw new Error(
+			`${where} sits inside a cycle section. Move it outside every "## Cycle" section, spelled ${PAUSED_SPELLING}.`,
+		);
+	const m = PAUSED.exec(line);
+	if (!m)
+		throw new Error(
+			`${where} is not a readable pause line. Spell it ${PAUSED_SPELLING}.`,
+		);
+	const since = requiredGroup(m, 1, PAUSED);
+	const reask = requiredGroup(m, 2, PAUSED);
+	for (const d of [since, reask])
+		if (!isCalendarDate(d))
+			throw new Error(`${where} names ${d}, which is no calendar date.`);
+	if (reask <= since)
+		throw new Error(
+			`${where} sets its re-ask date ${reask} no later than its pause date ${since}.`,
+		);
+	return { since, reask, round: requiredGroup(m, 3, PAUSED) };
+}
+
+/** @param {string} d */
+const isCalendarDate = (d) => {
+	const t = Date.parse(`${d}T00:00:00Z`);
+	return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === d;
+};
+
+/**
+ * @typedef {{ kind: "empty" | "undeclared" | "paused" | "contradicted" | "ambiguous" | "due" | "current", open: Cycle[], pause: Pause | null }} Verdict
+ */
+
+/**
+ * @param {CycleLog} log
+ * @param {string} today
+ * @returns {Verdict}
+ */
+function verdict({ cycles, pause }, today) {
+	if (cycles.length === 0) return { kind: "empty", open: [], pause };
 	const open = cycles.filter((c) => c.status === "open");
 	const [only, ...more] = open;
-	if (only === undefined) return { kind: "undeclared", open };
-	if (more.length > 0) return { kind: "ambiguous", open };
-	return { kind: only.end < today ? "due" : "current", open };
+	if (only === undefined)
+		return {
+			kind: pause && today < pause.reask ? "paused" : "undeclared",
+			open,
+			pause,
+		};
+	if (pause) return { kind: "contradicted", open, pause };
+	if (more.length > 0) return { kind: "ambiguous", open, pause };
+	return { kind: only.end < today ? "due" : "current", open, pause };
 }
 
 /**
- * @param {ReturnType<typeof verdict>} v
+ * @param {Verdict} v
+ * @returns {Pause}
+ */
+function solePause(v) {
+	if (v.pause === null)
+		throw new Error(`a ${v.kind} verdict carries no pause line`);
+	return v.pause;
+}
+
+/**
+ * @param {Verdict} v
  * @returns {Cycle}
  */
 function soleOpen(v) {
@@ -94,7 +175,7 @@ function soleOpen(v) {
 }
 
 /**
- * @param {ReturnType<typeof verdict>} v
+ * @param {Verdict} v
  * @param {string} today
  * @param {string} logPath
  */
@@ -122,6 +203,36 @@ function body(v, today, logPath) {
 			`\`${logPath}\` §Declaring a cycle, fill in the single traction goal and the`,
 			"predictions with their confidence bands, and commit it **before** the start date.",
 			"The commit is the pre-registration; that is the whole mechanism.",
+			...(v.pause
+				? [
+						"",
+						`The founder paused the business on ${v.pause.since}, and ${v.pause.round} set ${v.pause.reask} to ask whether it has resumed. Ask once: on a yes, declare the cycle and delete the \`**Paused:**\` line in the same commit; on a no, replace its re-ask date and round with the date the answer sets and the round that asked.`,
+					]
+				: []),
+		];
+	} else if (v.kind === "paused") {
+		const p = solePause(v);
+		what = [
+			"## The business is paused",
+			"",
+			`**Gated until:** ${p.reask} — the founder paused the business on ${p.since}; ask whether it has resumed on this date`,
+			`**Gate basis:** re-ask date ${p.reask} set by the founder at ${p.round}`,
+			"",
+			`\`${logPath}\` declares no open cycle and carries the founder's \`**Paused:**\` line,`,
+			"so no session asks before the gate date. To end the pause sooner, declare a cycle",
+			"and delete that line in the same commit.",
+		];
+	} else if (v.kind === "contradicted") {
+		const p = solePause(v);
+		what = [
+			"## A cycle is open while the business is marked paused",
+			"",
+			`\`${logPath}\` marks the business paused since ${p.since} (re-ask ${p.reask}, ${p.round}), and has ${v.open.length === 1 ? "a section" : `${v.open.length} sections`} marked \`**Status:** open\`:`,
+			"",
+			...v.open.map((c) => `- ${c.heading}`),
+			"",
+			"One of them is wrong. If the business has resumed, delete the `**Paused:**` line;",
+			"if it is paused, close the open cycle.",
 		];
 	} else if (v.kind === "ambiguous") {
 		what = [
@@ -170,19 +281,29 @@ function body(v, today, logPath) {
 	].join("\n");
 }
 
-/** @param {ReturnType<typeof verdict>["kind"]} kind */
+/** @param {Verdict["kind"]} kind */
 const filesNothing = (kind) => kind === "current" || kind === "empty";
 
 /** @type {Record<string, string>} */
 const HEADLINE = {
 	due: "Cycle review due",
 	ambiguous: "Cycle log is ambiguous",
+	contradicted: "Cycle log contradicts its pause line",
+	paused: "Business paused",
 	undeclared: "No cycle declared",
 };
 
 function main() {
 	parseOrExit(process.argv.slice(2), {
-		usage: `usage: node ${scriptPath("report-cycle-review-due.js")}`,
+		usage: [
+			`usage: node ${scriptPath("report-cycle-review-due.js")}`,
+			"",
+			"Files or refreshes the 90-day cycle review issue from the cycle log.",
+			`A paused business carries one line outside every cycle section: ${PAUSED_SPELLING},`,
+			"the round being the founder question round that set the re-ask date. Until",
+			"that date the issue stays open but gated; the commit declaring the next cycle",
+			'deletes the line, and a "not yet" replaces its date and round with the new ones.',
+		].join("\n"),
 	});
 	exitUnlessModule("governance");
 	const logPath = cycleLogPath();
