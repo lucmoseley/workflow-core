@@ -284,8 +284,9 @@ describe("a run that never reached a verdict (#5983)", () => {
 		settles(() => ({ code: 1, out: "MISSING plugin/node_modules — npm ci\n" }));
 	});
 
-	it("still records a fail where the red names another file and the green fails too", () => {
-		command(`echo " FAIL  tests/other.test.ts"; exit 1`);
-		expect(ensureProof(buildAt()).state).toBe("failed");
+	it("still records a fail, running no green, where the red names another file", () => {
+		const run = vi.fn(() => ({ code: 1, out: " FAIL  tests/other.test.ts\n" }));
+		expect(ensureProof({ ...buildAt(), run }).state).toBe("failed");
+		expect(run).toHaveBeenCalledTimes(1);
 	});
 });

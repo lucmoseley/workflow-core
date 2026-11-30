@@ -277,7 +277,7 @@ function probe({ root, command, canary, run = shellRun, env = process.env }) {
 	if (named.length === 0 && green.code !== 0)
 		return {
 			outcome: "inconclusive",
-			why: `\`${line}\` exits non-zero with and without ${PROBE_VAR}, naming no failing file, so this tree cannot run it at all`,
+			why: `the red run named no failing file and the green run exited ${green.code}, so this tree could not run \`${line}\``,
 		};
 	if (named.length === 0) return { outcome: "fail", clause: unnamed };
 	if (green.code !== 0)
