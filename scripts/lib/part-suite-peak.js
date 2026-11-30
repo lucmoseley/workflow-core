@@ -1,6 +1,7 @@
 const DAY_MS = 24 * 60 * 60 * 1000;
 // guess, #5366
 const WINDOW_MS = 7 * DAY_MS;
+// guess, #5366
 const MIN_SAMPLES = 30;
 // guess, #5994
 const MIN_WRAPPER_SAMPLES = 30;
@@ -65,7 +66,7 @@ function nearestRank(values, p) {
  *   | { mode: "ladder", cause: LadderCause, kind?: PartKind, bucket?: string, rungMb: number, climbMb: number, capMb?: number }} PartAdmission
  */
 
-/** @typedef {Pick<Extract<PartAdmission, { mode: "peak" }>, "kind" | "sizedBy" | "bucket" | "p99Mb" | "samples" | "wrapperGapMb">} PeakCharge */
+/** @typedef {Omit<Extract<PartAdmission, { mode: "peak" }>, "mode" | "rungMb" | "climbMb">} PeakCharge */
 
 /**
  * @param {PartAdmission | null | undefined} a
