@@ -4,8 +4,17 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { isLeftBehind } from "./left-behind.js";
+import {
+	afterAll,
+	afterEach,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
+import { isLeftBehind, LEFT_BEHIND } from "./left-behind.js";
 import { buildTree, isShipped } from "./plugin-tree.js";
 import {
 	buildCitableLineTest,
@@ -336,12 +345,12 @@ describe("the tree rendered from the core", () => {
 	});
 });
 
-const LEFT_BEHIND_LIST = "scripts/lib/left-behind.js";
 const TS_OR_SKIPPED_DIR = /\.[cm]?tsx?$|^(fixtures|__pycache__|node_modules)$/;
+const isBuildFiltered = (rel: string) =>
+	rel.split("/").some((s) => TS_OR_SKIPPED_DIR.test(s)) ||
+	isCollectedTestOrConftest(path.basename(rel));
 const isUnshippedScript = (root: string, rel: string) =>
-	!isShipped(root, rel) &&
-	!TS_OR_SKIPPED_DIR.test(path.basename(rel)) &&
-	!isCollectedTestOrConftest(path.basename(rel));
+	!isShipped(root, rel) && !isBuildFiltered(rel);
 
 const readLeftBehindReferences = (root: string, out: string) => {
 	const scripts = path.join(root, "scripts");
@@ -365,12 +374,10 @@ const readLeftBehindReferences = (root: string, out: string) => {
 			),
 		}));
 	return readFiles(out)
-		.filter(
-			(f) =>
-				f !== LEFT_BEHIND_LIST &&
-				/^(scripts|\.husky|\.claude\/skills|docs\/agents)\/|^hooks\/hooks\.json$/.test(
-					f,
-				),
+		.filter((f) =>
+			/^(scripts|\.husky|\.claude\/skills|docs\/agents)\/|^hooks\/hooks\.json$/.test(
+				f,
+			),
 		)
 		.flatMap((f) => {
 			const isComment =
@@ -406,11 +413,21 @@ describe("the core-only class (#440)", () => {
 		"scripts/check-adopter-boundary.js -> scripts/lib/plugin-tree.js",
 		"scripts/lib/write-scan.js -> scripts/lib/plugin-tree.js",
 		"docs/agents/triage-labels.md -> scripts/release-plugin.js",
+		...[...LEFT_BEHIND]
+			.filter((rel) => rel.startsWith("scripts/"))
+			.map((rel) => `scripts/lib/left-behind.js -> ${rel}`),
 	];
+	let built: string;
+	let coreOut: string;
+	beforeAll(() => {
+		built = fs.mkdtempSync(path.join(os.tmpdir(), "plugin-tree-core-"));
+		coreOut = path.join(built, "out");
+		buildTree(CORE, coreOut);
+	});
+	afterAll(() => fs.rmSync(built, { recursive: true, force: true }));
 
 	it("ships nothing that names a left-behind script, bar the pairs excused", () => {
-		const out = path.join(tmp, "out");
-		buildTree(CORE, out);
+		const out = coreOut;
 		const found = readLeftBehindReferences(CORE, out);
 		const pair = (ref: string) => ref.replace(/:\d+ -> /, " -> ");
 		expect(found.filter((ref) => !namedNotRun.includes(pair(ref)))).toEqual([]);
@@ -420,8 +437,7 @@ describe("the core-only class (#440)", () => {
 	});
 
 	it("loads a shipped script excused for naming a left-behind one, reaching its adopter skip (#5630)", () => {
-		const out = path.join(tmp, "out");
-		buildTree(CORE, out);
+		const out = coreOut;
 		const adopter = path.join(tmp, "adopter");
 		fs.mkdirSync(adopter);
 		const run = runInProcess(
@@ -434,8 +450,7 @@ describe("the core-only class (#440)", () => {
 	});
 
 	it("loads the shipped shipped-tickets.js, reading no release in an adopter (#5758)", () => {
-		const out = path.join(tmp, "out");
-		buildTree(CORE, out);
+		const out = coreOut;
 		const adopter = path.join(tmp, "adopter");
 		fs.mkdirSync(path.join(adopter, ".git"), { recursive: true });
 		const run = spawnSync(
@@ -495,20 +510,15 @@ describe("the core-only class (#440)", () => {
 	});
 
 	it("ships left-behind.js, whose isLeftBehind agrees with the build on every script (#6010)", () => {
-		const out = path.join(tmp, "out");
-		buildTree(CORE, out);
-		const built = new Set(readFiles(out));
+		const out = coreOut;
+		const shipped = new Set(readFiles(out));
 		const judged = readFiles(path.join(CORE, "scripts"))
 			.map((f) => `scripts/${f.split(path.sep).join("/")}`)
-			.filter(
-				(rel) =>
-					!rel.split("/").some((s) => TS_OR_SKIPPED_DIR.test(s)) &&
-					!isCollectedTestOrConftest(path.basename(rel)),
-			);
+			.filter((rel) => !isBuildFiltered(rel));
 		expect(judged).toContain("scripts/measure-turn-band.js");
 		expect(judged).toContain("scripts/release-plugin.js");
 		expect(
-			judged.filter((rel) => isLeftBehind(rel) === built.has(rel)),
+			judged.filter((rel) => isLeftBehind(rel) === shipped.has(rel)),
 		).toEqual([]);
 
 		const run = spawnSync(

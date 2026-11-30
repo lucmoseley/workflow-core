@@ -27,7 +27,7 @@ const { isCollectedTestOrConftest } = require("./test-kind.js");
 const { noticeFaults } = require("./vendored-notices.js");
 const { trimStartRun } = require("./trim-run.js");
 const { CORE_DOCS } = require("./core-docs.js");
-const { isLeftBehind, KEPT, LEFT_BEHIND } = require("./left-behind.js");
+const { isLeftBehind } = require("./left-behind.js");
 
 const PRACTICE_DIR = "docs/practice";
 const CORE_ONLY_PRACTICE = "\n## In workflow-core\n";
@@ -729,6 +729,4 @@ module.exports = {
 	isShipped,
 	COPIED,
 	HOST_OWNED_DOCS,
-	KEPT,
-	LEFT_BEHIND,
 };
