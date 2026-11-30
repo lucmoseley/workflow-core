@@ -51,10 +51,10 @@ const { isCapped } = require("./lib/part-suite-peak.js");
 const {
 	PEAK_FD,
 	buildMeasuredArgv,
+	hasScratchOperand,
 	oomKillsOf,
 	peakMbOf,
 	recordTscPeak,
-	runsScratch,
 	tscPeakLogPath,
 } = require("./lib/tsc-peak.js");
 const { rungMb } = require("./lib/suite-ladder.js");
@@ -459,9 +459,9 @@ function notePeak(options, err, { words, text, ...reading }) {
 		);
 		return;
 	}
-	if (runsScratch(words)) {
+	if (hasScratchOperand(words)) {
 		err.write(
-			`${LABEL}: this type-check runs a scratch path under .claude/tmp/, so its ${peakMb} MB peak is not logged against the charge (#6091).\n`,
+			`${LABEL}: this type-check runs a scratch project or script under .claude/tmp/, so its ${peakMb} MB peak is not logged against the charge (#6091).\n`,
 		);
 		return;
 	}
