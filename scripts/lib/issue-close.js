@@ -6,7 +6,7 @@ const {
 } = require("./guard-verdict.js");
 const { ISSUE_VALUE_FLAGS } = require("./gh-issue-ref.js");
 const { parseCommand } = require("./shell-parse.js");
-const { isGhCommand, literal, scanFlags } = require("./shell-words.js");
+const { ghCall, literal, runText, scanFlags } = require("./shell-words.js");
 const { requiredGroup } = require("./regex-group.js");
 const { repoSlug } = require("./workflow-core-config.js");
 const { ENTRY_BUDGET_MS } = require("./hook-deadline.js");
@@ -27,6 +27,7 @@ const { trimEndRun } = require("./trim-run.js");
  * @typedef {import("./shell-parse.js").Command} Command
  * @typedef {import("./shell-parse.js").Parsed} Parsed
  * @typedef {import("./guard-entry.js").Decision} Decision
+ * @typedef {import("./shell-words.js").GhRepo} GhRepo
  */
 
 const BUDGET_MS = ENTRY_BUDGET_MS.PreToolUse;
@@ -104,10 +105,28 @@ const callBudget = (run, cap = CALL_MS) =>
  * @param {Command} cmd
  */
 function judge(run, cmd) {
-	const [head = "", sub, verb] = cmd.words;
-	if (!isGhCommand(head)) return;
-	if (sub !== "issue" || verb !== "close") return;
-	const close = scanClose(run, cmd.segment, cmd.words.slice(3));
+	for (const unwrapped of cmd.runs()) {
+		const gh = ghCall(unwrapped.words, run.parsed.spans);
+		if (!gh) continue;
+		const [sub, verb] = gh.args;
+		if (sub === "issue" && verb === "close")
+			judgeClose(
+				run,
+				scanClose(
+					run,
+					runText(unwrapped, cmd.segment),
+					gh.args.slice(2),
+					gh.repo,
+				),
+			);
+	}
+}
+
+/**
+ * @param {Run} run
+ * @param {Close} close
+ */
+function judgeClose(run, close) {
 	const notPlanned = abandoned(run, close);
 
 	if (!close.issue) return;
@@ -173,7 +192,7 @@ const readReason = (close, text, known) => {
  */
 const readRepo = (close, text, known) => {
 	close.repo = text;
-	if (!known) close.repoHidden = true;
+	close.repoHidden = !known;
 };
 
 /**
@@ -199,9 +218,10 @@ const CLOSE_READS = new Map([
  * @param {Run} run
  * @param {string} segment
  * @param {string[]} words
+ * @param {GhRepo | null} repo
  * @returns {Close}
  */
-function scanClose(run, segment, words) {
+function scanClose(run, segment, words, repo) {
 	/** @type {Close} */
 	const close = {
 		segment,
@@ -209,8 +229,8 @@ function scanClose(run, segment, words) {
 		hasReason: false,
 		reason: "",
 		reasonHidden: false,
-		repo: "",
-		repoHidden: false,
+		repo: repo?.known ? repo.text : "",
+		repoHidden: repo !== null && !repo.known,
 		comment: "",
 		commentHidden: false,
 	};

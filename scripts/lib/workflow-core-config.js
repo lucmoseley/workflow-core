@@ -198,7 +198,7 @@ const unsetCommands = () =>
  * @property {string[]} polled
  * @property {string[]} [alwaysLoaded]
  * @property {{weeklyCount?: number}} [retro]
- * @property {{threshold?: number, exclude?: string[]}} [archScan]
+ * @property {{exclude?: string[]}} [archScan]
  * @property {SensitivePath[]} [sensitivePaths]
  * @property {ReadonlyArray<StatusCheck>} statusChecks
  * @property {string[]} warnings
@@ -966,18 +966,15 @@ function readConfig({
 			weeklyCount: [isPositiveInt, "a positive integer"],
 		})
 	);
-	const archScan =
-		/** @type {{threshold?: number, exclude?: string[]}|undefined} */ (
-			readSubObject(cfg, "archScan", {
-				threshold: [isPositiveInt, "a positive integer"],
-				exclude: [
-					(v) =>
-						Array.isArray(v) &&
-						v.every((p) => typeof p === "string" && p !== ""),
-					"an array of non-empty strings",
-				],
-			})
-		);
+	const archScan = /** @type {{exclude?: string[]}|undefined} */ (
+		readSubObject(cfg, "archScan", {
+			exclude: [
+				(v) =>
+					Array.isArray(v) && v.every((p) => typeof p === "string" && p !== ""),
+				"an array of non-empty strings",
+			],
+		})
+	);
 
 	const sensitivePaths = readSensitivePaths(cfg);
 	const statusChecks = readStatusChecks(cfg);

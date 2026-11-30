@@ -2,6 +2,7 @@ const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
+const { readInProgress } = require("./commit-in-progress.js");
 const {
 	adminDirOf,
 	CheckoutError,
@@ -173,8 +174,11 @@ function refuseUnlandable(dir, root) {
 }
 
 /** @param {string} dir */
-const isMerging = (dir) =>
-	fs.existsSync(git(["rev-parse", "--git-path", "MERGE_HEAD"], dir));
+function isMerging(dir) {
+	const r = readInProgress(dir);
+	if (!r.ok) throw new CheckoutError(r.why);
+	return r.operations.some((e) => e.operation === "merge");
+}
 
 /** @param {string} dir */
 // #3106

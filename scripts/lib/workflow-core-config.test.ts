@@ -153,7 +153,7 @@ describe("readConfig — defaults", () => {
 			suiteRunners: ["scripts/build-site.js"],
 			alwaysLoaded: ["CLAUDE.md", ".claude/output-styles/mine.md"],
 			retro: { weeklyCount: 3 },
-			archScan: { threshold: 9000, exclude: ["data/**"] },
+			archScan: { exclude: ["data/**"] },
 			sensitivePaths: [
 				{
 					name: "RLS",
@@ -233,9 +233,6 @@ describe("readConfig — defaults", () => {
 	});
 
 	it.each([
-		["threshold", 0, "a positive integer"],
-		["threshold", 8750.5, "a positive integer"],
-		["threshold", "8750", "a positive integer"],
 		["exclude", "data/**", "an array of non-empty strings"],
 		["exclude", ["data/**", ""], "an array of non-empty strings"],
 		["exclude", [7], "an array of non-empty strings"],
@@ -263,11 +260,11 @@ describe("readConfig — defaults", () => {
 	it("warns on an unknown key inside archScan, naming it and keeping the keys it knows (#1362)", () => {
 		writeConfig(
 			dir,
-			JSON.stringify({ archScan: { threshold: 9000, treshold: 1 } }),
+			JSON.stringify({ archScan: { exclude: ["data/**"], threshold: 1 } }),
 		);
 		expect(readConfig({ root: dir, quiet: true })).toMatchObject({
-			archScan: { threshold: 9000 },
-			warnings: ['unknown key "archScan.treshold"'],
+			archScan: { exclude: ["data/**"] },
+			warnings: ['unknown key "archScan.threshold"'],
 		});
 	});
 
@@ -1321,8 +1318,8 @@ describe("which retro and archScan warnings refuse, chosen by fault kind (#1744)
 
 	it.each([
 		[
-			{ archScan: { threshold: "8750" } },
-			'"archScan.threshold" is not a positive integer',
+			{ archScan: { exclude: "data/**" } },
+			'"archScan.exclude" is not an array of non-empty strings',
 		],
 		[{ archScan: ["data/**"] }, '"archScan" is not an object'],
 	])("refuses a malformed archScan of %j", (config, why) => {
@@ -1361,14 +1358,14 @@ describe("which retro and archScan warnings refuse, chosen by fault kind (#1744)
 	it("records each fault's key and kind", () => {
 		writeConfig(
 			dir,
-			JSON.stringify({ archScan: { threshold: 0, treshold: 1 }, retr: {} }),
+			JSON.stringify({ archScan: { exclude: [7], treshold: 1 }, retr: {} }),
 		);
 		expect(readConfig({ root: dir, quiet: true }).faults).toEqual([
 			{ key: "retr", kind: "unknown-key", text: 'unknown key "retr"' },
 			{
-				key: "archScan.threshold",
+				key: "archScan.exclude",
 				kind: "malformed",
-				text: '"archScan.threshold" is not a positive integer',
+				text: '"archScan.exclude" is not an array of non-empty strings',
 			},
 			{
 				key: "archScan.treshold",

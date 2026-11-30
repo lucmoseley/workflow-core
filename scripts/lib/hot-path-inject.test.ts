@@ -9,11 +9,10 @@ import {
 	runEventCores,
 	splitCheckout,
 } from "./guard-core-testkit";
+import { hostAdapters } from "./guard-host-ports.js";
+import { decide } from "./hot-path-inject.js";
+import { kitContext, sharedReaders } from "./kit-context.js";
 import { readRuleText } from "./rule-text.js";
-
-const { decide } = require("./hot-path-inject.js") as {
-	decide: (file: string, ctx: unknown) => unknown;
-};
 
 let root: string;
 
@@ -100,17 +99,23 @@ describe("a write the core does not see", () => {
 });
 
 describe("once the rule is told", () => {
-	it("returns on the latch before any other read", () => {
+	it("returns before any read on the latch the injection wrote, #6081 (told read the warn latch)", () => {
+		expect(write("scripts/guard-x.js")).not.toBe("");
 		const unread = () => {
 			throw new Error("read after the latch");
 		};
-		expect(
-			decide(path.join("/x", "scripts/guard-x.js"), {
-				told: (id: string) => id === "hot-path-cost",
-				tree: unread,
-				input: {},
-				isFile: unread,
-			}),
-		).toBeNull();
+		const log = () => undefined;
+		const payload = buildToolCall("Write", {
+			file_path: path.join(root, "scripts/guard-x.js"),
+			content: "y\n",
+		});
+		const ctx = {
+			...kitContext({ root, payload, log }, sharedReaders(root, log)),
+			...hostAdapters(root, log),
+			session: "",
+			tree: unread,
+			isFile: unread,
+		};
+		expect(decide(path.join(root, "scripts/guard-x.js"), ctx)).toBeNull();
 	});
 });

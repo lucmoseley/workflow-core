@@ -1,9 +1,11 @@
 const path = require("node:path");
 const {
 	boolExact,
+	isNpmExec,
 	npmCanon,
 	shorthandExact,
 	treeCommandOf,
+	verbOf,
 } = require("./npm-options.js");
 const { asObject } = require("./json-shape.js");
 const { ruleOrFallback, spliceCmd } = require("./guard-verdict.js");
@@ -591,7 +593,35 @@ function packageOf(name, value) {
  */
 function judgeNpx(segment, args, st) {
 	const words = args.map((w) => literal(w, st.spans).text);
-	const { bin, pkgs, helping } = readNpx(npmCanon(npxPreparse(words)));
+	return judgeBareExec(segment, npmCanon(npxPreparse(words)), st);
+}
+
+/**
+ * #6066
+ * @param {string} segment
+ * @param {string[]} args
+ * @param {State} st
+ * @returns {Verdict | null}
+ */
+function judgeNpmExec(segment, args, st) {
+	const canon = npmCanon(args.map((w) => literal(w, st.spans).text));
+	const verb = verbOf(canon);
+	if (verb === undefined || !isNpmExec(verb.value)) return null;
+	return judgeBareExec(
+		segment,
+		canon.filter((_, at) => at !== verb.at),
+		st,
+	);
+}
+
+/**
+ * @param {string} segment
+ * @param {string[]} canon
+ * @param {State} st
+ * @returns {Verdict | null}
+ */
+function judgeBareExec(segment, canon, st) {
+	const { bin, pkgs, helping } = readNpx(canon);
 	if (helping) return null;
 	const named = pkgs.length > 0 ? pkgs : [bin];
 	for (const name of named) {
@@ -647,7 +677,10 @@ function decide(command, ctx) {
 			if (verdict !== null) return;
 			const [head = "", ...args] = cmd.words;
 			const name = path.basename(head);
-			if (name === "npm") verdict = judgeNpm(cmd.segment, args, cmd.cwd, st);
+			if (name === "npm")
+				verdict =
+					judgeNpm(cmd.segment, args, cmd.cwd, st) ??
+					judgeNpmExec(cmd.segment, args, st);
 			else if (name === "npx") verdict = judgeNpx(cmd.segment, args, st);
 		},
 		ctx,

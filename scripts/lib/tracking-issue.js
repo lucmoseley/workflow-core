@@ -12,13 +12,15 @@ const {
 const issueBodyScript = () =>
 	process.env.WFC_ISSUE_BODY || path.join(__dirname, "..", "issue-body.js");
 
+/** @typedef {{ number: number, title: string, labels: string[], closedAt: string | null, createdAt: string }} TrackingRow */
+
 /**
- * @param {{ title: string, label?: string, repo?: string }} spec
+ * @param {{ label?: string, repo?: string }} spec
  * @param {"open" | "closed" | "all"} state
- * @param {import("node:child_process").ExecFileSyncOptions} [opts]
- * @returns {{ number: number, title: string, labels: string[], closedAt: string | null, createdAt: string } | null}
+ * @param {import("node:child_process").ExecFileSyncOptions} opts
+ * @returns {TrackingRow[]}
  */
-function findTrackingIssue({ title, label, repo }, state, opts = {}) {
+function readRows({ label, repo }, state, opts) {
 	const rows = ghIssueListAll(
 		"issues",
 		[
@@ -31,19 +33,41 @@ function findTrackingIssue({ title, label, repo }, state, opts = {}) {
 		],
 		opts,
 	);
-	const found = numberedObjectsIn(rows).find((r) => r.title === title);
-	if (!found) return null;
-	return {
-		number: found.number,
-		title,
-		labels: stringMembers(objectsIn(found.labels).map((l) => l.name)),
-		closedAt:
-			typeof found.closedAt === "string" && found.closedAt
-				? found.closedAt
-				: null,
-		createdAt: typeof found.createdAt === "string" ? found.createdAt : "",
-	};
+	return numberedObjectsIn(rows).flatMap((r) =>
+		typeof r.title === "string"
+			? [
+					{
+						number: r.number,
+						title: r.title,
+						labels: stringMembers(objectsIn(r.labels).map((l) => l.name)),
+						closedAt:
+							typeof r.closedAt === "string" && r.closedAt ? r.closedAt : null,
+						createdAt: typeof r.createdAt === "string" ? r.createdAt : "",
+					},
+				]
+			: [],
+	);
 }
+
+/**
+ * @param {{ title: string, label?: string, repo?: string }} spec
+ * @param {"open" | "closed" | "all"} state
+ * @param {import("node:child_process").ExecFileSyncOptions} [opts]
+ * @returns {TrackingRow | null}
+ */
+const findTrackingIssue = (spec, state, opts = {}) =>
+	readRows(spec, state, opts).find((r) => r.title === spec.title) ?? null;
+
+/**
+ * @param {{ titlePrefix: string, label?: string, repo?: string }} spec
+ * @param {"open" | "closed" | "all"} state
+ * @param {import("node:child_process").ExecFileSyncOptions} [opts]
+ * @returns {TrackingRow[]}
+ */
+const findTrackingIssuesByPrefix = (spec, state, opts = {}) =>
+	readRows(spec, state, opts).filter((r) =>
+		r.title.startsWith(spec.titlePrefix),
+	);
 
 /**
  * @param {{ title: string, label?: string, repo?: string }} spec
@@ -163,6 +187,7 @@ function fileOrRefresh({ title, label, labels, takes, body, repo }) {
 module.exports = {
 	createIssue,
 	findTrackingIssue,
+	findTrackingIssuesByPrefix,
 	openTrackingIssue,
 	refresh,
 	fileOrRefresh,

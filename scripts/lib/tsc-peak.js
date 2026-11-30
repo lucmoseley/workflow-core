@@ -1,11 +1,13 @@
-const fs = require("node:fs");
 const path = require("node:path");
 const { chargeMb } = require("./launch-charge.js");
 const { readJsonl } = require("./jsonl.js");
+const { SCRATCH_DIR, isScratch } = require("./scratch-dir.js");
+const { unwrapArgv } = require("./shell-parse.js");
 const { markersDir } = require("./marker-root.js");
 const { DAY_MS, appendRetained } = require("./retained-jsonl.js");
 const { systemdRun } = require("./systemd-bins.js");
 const { repoRoot } = require("./test-pass-marker.js");
+const { tscLaunchBin } = require("./tsc-slot.js");
 
 const TSC_PEAK_LOG = ".tsc-peaks.jsonl";
 // guess, #6022
@@ -19,14 +21,54 @@ trap "kill -s TERM $c 2>/dev/null" INT
 s=0
 while kill -0 $c 2>/dev/null; do wait $c; s=$?; done
 IFS= read -r cg < /proc/self/cgroup
-cat "/sys/fs/cgroup\${cg#0::}/memory.peak" >&${PEAK_FD} 2>/dev/null
+d="/sys/fs/cgroup\${cg#0::}"
+cat "$d/memory.peak" >&${PEAK_FD} 2>/dev/null
+grep '^oom_kill ' "$d/memory.events" >&${PEAK_FD} 2>/dev/null
 exit $s`;
 
 /**
  * @typedef {{ at: string, session: string|null, peakMb: number, cold: boolean,
- *   major: number|null, chargeMb: number, code: number, wallS: number,
- *   command: string }} TscPeak
+ *   major: number|null, chargeMb: number, capMb?: number|null,
+ *   capKilled?: boolean, code: number, wallS: number, command: string }} TscPeak
  */
+
+const SCRATCH_ROOT = SCRATCH_DIR.slice(0, -1);
+
+/** @param {string} target */
+function inScratch(target) {
+	const p = path.posix.normalize(target);
+	return path.posix.isAbsolute(p)
+		? p.includes(`/${SCRATCH_DIR}`) || p.endsWith(`/${SCRATCH_ROOT}`)
+		: p === SCRATCH_ROOT || isScratch(p);
+}
+
+/** @param {string[]} words @returns {string | null} */
+function operandOf(words) {
+	if (tscLaunchBin(words) !== null) {
+		let named = ".";
+		for (const [i, word] of words.entries()) {
+			if (word.startsWith("--project=")) named = word.slice(10);
+			else if (word === "-p" || word === "--project")
+				named = words[i + 1] ?? named;
+		}
+		return named;
+	}
+	if (path.basename(words[0] ?? "") !== "node") return null;
+	return words.slice(1).find((w) => !w.startsWith("-")) ?? null;
+}
+
+/**
+ * @param {readonly string[]} words
+ * @returns {boolean}
+ */
+const hasScratchOperand = (words) =>
+	unwrapArgv([...words]).some((run) => {
+		const operand = operandOf(run.words);
+		return (
+			operand !== null &&
+			inScratch(path.posix.join(...run.chdirs.map((c) => c.dir), operand))
+		);
+	});
 
 /**
  * @param {string} root
@@ -38,10 +80,24 @@ function tscPeakLogPath(root) {
 }
 
 /**
+ * #6090
+ * @param {number} capMb
+ */
+const buildCapProps = (capMb) => [
+	"-p",
+	`MemoryMax=${capMb}M`,
+	"-p",
+	"MemorySwapMax=0",
+	"-p",
+	"OOMPolicy=continue",
+];
+
+/**
  * @param {readonly string[]} words
+ * @param {number | null} [capMb]
  * @returns {string[]}
  */
-const buildMeasuredArgv = (words) => [
+const buildMeasuredArgv = (words, capMb = null) => [
 	systemdRun(),
 	"--user",
 	"--scope",
@@ -49,6 +105,7 @@ const buildMeasuredArgv = (words) => [
 	"--collect",
 	"-p",
 	"MemoryAccounting=yes",
+	...(capMb === null ? [] : buildCapProps(capMb)),
 	"--",
 	"sh",
 	"-c",
@@ -58,26 +115,26 @@ const buildMeasuredArgv = (words) => [
 ];
 
 /**
- * @param {string} dir
- * @returns {boolean}
- */
-function isCold(dir) {
-	try {
-		return !fs.readdirSync(dir).some((f) => f.endsWith(".tsbuildinfo"));
-	} catch {
-		return false;
-	}
-}
-
-/**
  * @param {string} text
  * @returns {number|null}
  */
 function peakMbOf(text) {
-	const bytes = Number(text.trim());
-	return text.trim() !== "" && Number.isSafeInteger(bytes) && bytes > 0
+	const first = (text.split("\n")[0] ?? "").trim();
+	const bytes = Number(first);
+	return first !== "" && Number.isSafeInteger(bytes) && bytes > 0
 		? Math.round(bytes / 1_048_576)
 		: null;
+}
+
+const OOM_KILL_LINE = /^oom_kill (\d+)$/m;
+
+/**
+ * @param {string} text
+ * @returns {number}
+ */
+function oomKillsOf(text) {
+	const m = OOM_KILL_LINE.exec(text);
+	return m === null ? 0 : Number(m[1]);
 }
 
 /**
@@ -105,18 +162,38 @@ function readTscPeaks(file) {
 
 /**
  * @param {readonly TscPeak[]} rows
- * @param {(major: number|null) => number} [charge]
+ * @param {(row: TscPeak) => number} [charge]
  * @returns {(TscPeak & { nowMb: number })[]}
  */
-const outgrown = (rows, charge = (major) => chargeMb({ kind: "tsc", major })) =>
+const outgrown = (
+	rows,
+	charge = (r) =>
+		chargeMb({
+			kind: "tsc",
+			major: r.major,
+			warm: typeof r.capMb === "number",
+		}),
+) =>
 	rows
-		.map((r) => ({ ...r, nowMb: charge(r.major) }))
+		.filter((r) => r.capKilled !== true)
+		.map((r) => ({ ...r, nowMb: charge(r) }))
 		.filter((r) => r.peakMb > r.nowMb);
+
+/** @param {readonly TscPeak[]} rows */
+function capKills(rows) {
+	const capped = rows.filter((r) => typeof r.capMb === "number");
+	return {
+		capped: capped.length,
+		killed: capped.filter((r) => r.capKilled === true).length,
+	};
+}
 
 module.exports = {
 	PEAK_FD,
-	isCold,
 	buildMeasuredArgv,
+	capKills,
+	hasScratchOperand,
+	oomKillsOf,
 	outgrown,
 	peakMbOf,
 	readTscPeaks,

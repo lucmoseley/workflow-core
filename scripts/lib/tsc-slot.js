@@ -1,9 +1,11 @@
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { orFallback } = require("./caught.js");
 const { asObject } = require("./json-shape.js");
-const { chargeMb } = require("./launch-charge.js");
+const { chargeMb, warmTscMb } = require("./launch-charge.js");
 const { escapeRe, requiredGroup } = require("./regex-group.js");
+const { unwrapArgv } = require("./shell-parse.js");
 const { rungMb } = require("./suite-ladder.js");
 const { windowsShortfall } = require("./windows-memory.js");
 
@@ -122,8 +124,8 @@ function runningTsc(rows) {
 		.map(({ pid }) => pid);
 }
 
-/** @param {string} binTsc @returns {number | null} */
-function readTscMajor(binTsc) {
+/** @param {string} binTsc @returns {string | null} */
+function readTscVersion(binTsc) {
 	try {
 		const pkg = path.dirname(path.dirname(fs.realpathSync(binTsc)));
 		/** @type {unknown} */
@@ -131,12 +133,20 @@ function readTscMajor(binTsc) {
 			fs.readFileSync(path.join(pkg, "package.json"), "utf8"),
 		);
 		const version = asObject(manifest)?.version;
-		const major = Number.parseInt(String(version), 10);
-		return Number.isInteger(major) ? major : null;
+		return typeof version === "string" ? version : null;
 	} catch {
 		return null;
 	}
 }
+
+/** @param {string | null} version */
+const majorOf = (version) => {
+	const major = Number.parseInt(String(version), 10);
+	return Number.isInteger(major) ? major : null;
+};
+
+/** @param {string} binTsc @returns {number | null} */
+const readTscMajor = (binTsc) => majorOf(readTscVersion(binTsc));
 
 /**
  * @param {import("./suite-ladder.js").PsRow} row
@@ -160,14 +170,130 @@ function findBin(dir, name) {
 }
 
 /** @param {string} dir @param {{ bin?: string }} [launch] */
-function launchMajor(dir, { bin: name = "tsc" } = {}) {
-	const bin = findBin(dir, name);
-	return bin === null ? null : readTscMajor(bin);
+const launchPeakMb = (dir, { bin = "tsc" } = {}) =>
+	tscLaunch(dir, [bin], { scoped: false }).chargeMb;
+
+const PROJECT_FLAG = /^(?:-p|--project)$/;
+const PROJECT_JOINED = /^--project=(.*)$/;
+const BUILD_FLAG = /^(?:-b|--build)$/;
+const NOT_INCREMENTAL = /^--incremental(?:=false)?$/;
+const LEADING_VERSION = /^\{"version":"([^"]*)"/;
+// guess, #6090
+const LEADING_BYTES = 64;
+const CHECKOUT_TSCONFIGS = ":(top,glob)**/tsconfig*.json";
+
+/** @param {string} dir @param {string[]} words @returns {string | null} */
+function projectOf(dir, words) {
+	let named = "tsconfig.json";
+	for (const [i, word] of words.entries()) {
+		if (BUILD_FLAG.test(word)) return null;
+		if (
+			NOT_INCREMENTAL.test(word) &&
+			(words[i + 1] === "false" || word.endsWith("=false"))
+		)
+			return null;
+		const joined = PROJECT_JOINED.exec(word);
+		if (joined) named = requiredGroup(joined, 1, PROJECT_JOINED);
+		else if (PROJECT_FLAG.test(word)) {
+			const next = words[i + 1];
+			if (next === undefined) return null;
+			named = next;
+		}
+	}
+	const project = path.resolve(dir, named);
+	return project.endsWith(".json")
+		? project
+		: path.join(project, "tsconfig.json");
 }
 
-/** @param {string} dir @param {{ bin?: string }} [launch] */
-const launchPeakMb = (dir, launch) => tscPeakMb(launchMajor(dir, launch));
+/** @param {string} dir @param {readonly string[]} words @returns {string[] | null} */
+function buildInfosOf(dir, words) {
+	/** @type {string[]} */
+	const infos = [];
+	for (const run of unwrapArgv([...words])) {
+		if (tscLaunchBin(run.words) === null) continue;
+		if (run.chdirs.length > 0) return null;
+		const project = projectOf(dir, run.words);
+		if (project === null) return null;
+		infos.push(project.replace(/\.json$/, ".tsbuildinfo"));
+	}
+	return infos.length > 0 ? infos : null;
+}
 
+/** @param {string} file @returns {string | null} */
+function readLeadingVersion(file) {
+	const buf = Buffer.alloc(LEADING_BYTES);
+	const fd = fs.openSync(file, "r");
+	try {
+		const read = fs.readSync(fd, buf, 0, LEADING_BYTES, 0);
+		const m = LEADING_VERSION.exec(buf.toString("utf8", 0, read));
+		return m === null ? null : requiredGroup(m, 1, LEADING_VERSION);
+	} finally {
+		fs.closeSync(fd);
+	}
+}
+
+/** @param {string} dir @returns {number} */
+function readNewestConfigMs(dir) {
+	const { execGit } = require("./git.js");
+	const listed = String(
+		execGit(["ls-files", "-z", "--", CHECKOUT_TSCONFIGS], { cwd: dir }),
+	);
+	let newest = 0;
+	for (const name of listed.split("\0").filter(Boolean))
+		newest = Math.max(newest, fs.statSync(path.resolve(dir, name)).mtimeMs);
+	return newest;
+}
+
+/**
+ * @param {string} dir
+ * @param {readonly string[]} words
+ * @param {string} version
+ */
+function isWarm(dir, words, version) {
+	const infos = buildInfosOf(dir, words);
+	if (infos === null) return false;
+	return orFallback(() => {
+		const newestConfigMs = readNewestConfigMs(dir);
+		return infos.every(
+			(file) =>
+				readLeadingVersion(file) === version &&
+				fs.statSync(file).mtimeMs > newestConfigMs,
+		);
+	}, false);
+}
+
+/**
+ * @typedef {{ major: number | null, warm: boolean, chargeMb: number, capMb: number | null }} TscLaunch
+ */
+
+/**
+ * @param {string} dir
+ * @param {readonly string[]} words
+ * @param {{ scoped: boolean }} where
+ * @returns {TscLaunch}
+ */
+function tscLaunch(dir, words, { scoped }) {
+	const bin = findBin(dir, tscLaunchBin([...words]) ?? "tsc");
+	const version = bin === null ? null : readTscVersion(bin);
+	const major = majorOf(version);
+	const capMb =
+		scoped && version !== null && isWarm(dir, words, version)
+			? warmTscMb(major)
+			: null;
+	return buildTscLaunch(major, capMb);
+}
+
+/** @param {number | null} major @param {number | null} capMb @returns {TscLaunch} */
+const buildTscLaunch = (major, capMb) => ({
+	major,
+	warm: capMb !== null,
+	chargeMb: chargeMb({ kind: "tsc", major, warm: capMb !== null }),
+	capMb,
+});
+
+/** @param {TscLaunch} launch @returns {TscLaunch} */
+const coldLaunch = ({ major }) => buildTscLaunch(major, null);
 /** @param {string} dir */
 function checkoutPeakMb(dir) {
 	const bin = findBin(dir, "tsc");
@@ -245,8 +371,9 @@ module.exports = {
 	defaultTscQueueDir,
 	isCutTscRunner,
 	isTscRunner,
-	launchMajor,
+	coldLaunch,
 	launchPeakMb,
+	tscLaunch,
 	checkoutPeakMb,
 	runnerPeakMb,
 	tscDenial,

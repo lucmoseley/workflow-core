@@ -3,6 +3,7 @@ const { gitOutcome } = require("./lib/git.js");
 const { scriptPath } = require("./lib/script-path.js");
 const { ignoreFailure } = require("./lib/caught.js");
 const { asObject } = require("./lib/json-shape.js");
+const { readInProgress } = require("./lib/commit-in-progress.js");
 const fs = require("node:fs");
 const path = require("node:path");
 const {
@@ -517,6 +518,27 @@ function readHookCommandsPlain(
 	return readHookCommands(plainCtx, root, rev);
 }
 
+// #6079
+const UNMADE_COMMIT_FINISH = new Map([
+	["merge", "git commit"],
+	["cherry-pick", "git cherry-pick --continue"],
+	["revert", "git revert --continue"],
+]);
+
+/**
+ * @param {string} root
+ * @returns {{ marker: string, what: string, finish: string } | null}
+ */
+function readCommitInProgress(root) {
+	const r = readInProgress(root);
+	if (!r.ok) throw brokenError(r.why);
+	for (const [what, finish] of UNMADE_COMMIT_FINISH) {
+		const standing = r.operations.find((e) => e.operation === what);
+		if (standing) return { marker: standing.marker, what, finish };
+	}
+	return null;
+}
+
 /**
  * @param {any} ctx
  * @param {string} root
@@ -534,6 +556,11 @@ function runRebaseline(ctx, root, file, baseline) {
 			)
 		: null;
 	if (only && only.size === 0) ctx.usageError("--only named no key.");
+	const pending = isGitRepo(root) ? readCommitInProgress(root) : null;
+	if (pending)
+		ctx.usageError(
+			`a ${pending.what} is in progress (${pending.marker}), and the commit it makes does not exist yet: a re-anchor now would record an older tree, and that commit would carry expired rows. Finish the ${pending.what} first (${pending.finish}), then re-anchor and commit ${path.relative(root, file)} (#6079).`,
+		);
 	const rev = ctx.value("--at", "HEAD");
 	if (isGitRepo(root) && readCommitOrBroken(rev, root) === null)
 		ctx.usageError(`--at ${rev} names no commit git can resolve.`);

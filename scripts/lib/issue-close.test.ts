@@ -20,6 +20,7 @@ import {
 	splitCheckout,
 	writeHostConfig,
 } from "./guard-core-testkit";
+import { isAdmitted, readManifest } from "./guard-cores.js";
 import { hexShaCommit } from "./hex-sha-fixture";
 import { fakeKitContext } from "./kit-context-fake";
 import { readRuleText } from "./rule-text";
@@ -138,7 +139,11 @@ const ghPort = (setup: Gh) => (args: string[]) => {
 
 const host = () => buildHostPorts({ root: shared });
 
-const run = (command: string, setup: Gh, ports: Record<string, unknown> = {}) =>
+const run = (
+	command: string,
+	setup: Gh = {},
+	ports: Record<string, unknown> = {},
+) =>
 	decide(
 		command,
 		fakeKitContext({
@@ -331,6 +336,99 @@ describe("the closes it allows", () => {
 
 	it("says nothing about an ordinary command", () => {
 		expect(verdict("git status")).toBe("allow");
+	});
+});
+
+// #6076
+describe("a close behind a wrapper or in a shell's -c string", () => {
+	const unticked: Gh = {
+		issue: {
+			comments: ["Done.\n**Outstanding:** none."],
+			body: "## Acceptance criteria\n\n- [ ] the first\n- [ ] the second\n",
+		},
+	};
+	const closes: [string, Gh][] = [
+		['gh issue close 12 --comment "Done, shipped in abc123."', {}],
+		["gh issue close 12", {}],
+		["gh issue close 12", unticked],
+		['gh issue close 12 --comment "Done.\n**Outstanding:** none."', {}],
+		['gh issue close 12 --reason "not planned"', {}],
+	];
+	const wrappers: [string, string][] = [
+		["env @", "env "],
+		["timeout 30 @", "timeout 30 "],
+		["bash -c '@'", ""],
+		["sh -c '@'", ""],
+		["sh -c 'true; @'", ""],
+	];
+	it.each(
+		wrappers.flatMap(([wrap, prefix]) =>
+			closes.map(([close, setup]) => [wrap, close, prefix, setup] as const),
+		),
+	)(
+		"judges `%s` around `%s` as the bare close",
+		(wrap, close, prefix, setup) => {
+			const bare = run(close, setup);
+			const wrapped = run(wrap.replace("@", close), setup);
+			if (bare === null) expect(wrapped).toBeNull();
+			else {
+				const quoted = /^[^"]*/.exec(close)?.[0] ?? "";
+				expect(wrapped?.deny).toBe(
+					bare.deny.replace(`: ${quoted}`, `: ${prefix}${quoted}`),
+				);
+			}
+		},
+	);
+
+	it("judges a close in a double-quoted -c string as the bare close", () => {
+		expect(run('sh -c "gh issue close 12"', unticked)).toEqual(
+			run("gh issue close 12", unticked),
+		);
+		expect(
+			run('bash -c "gh issue close 12 --comment \\"Done, shipped.\\""'),
+		).toEqual(run('gh issue close 12 --comment "Done, shipped."'));
+	});
+
+	it("judges the bare cases it compares against", () => {
+		for (const [close, setup] of closes.slice(0, 3))
+			expect(verdict(close, setup)).toBe("deny");
+		for (const [close, setup] of closes.slice(3))
+			expect(verdict(close, setup)).toBe("allow");
+	});
+
+	it("reads gh's own -R before the subcommand as the close's own --repo", () => {
+		expect(verdict("gh issue close 12 --repo other/repo")).toBe("deny");
+		const own = [...calls];
+		calls = [];
+		expect(verdict("gh -R other/repo issue close 12")).toBe("deny");
+		expect(calls).toEqual(own);
+		expect(own.some((c) => c.includes("other/repo"))).toBe(true);
+	});
+
+	it("reads the close's own known --repo over a hidden -R before the subcommand", () => {
+		expect(verdict("gh issue close 12 --repo other/repo")).toBe("deny");
+		const own = [...calls];
+		calls = [];
+		expect(verdict('gh -R "$R" issue close 12 --repo other/repo')).toBe("deny");
+		expect(calls).toEqual(own);
+	});
+
+	it("is dispatched on a close that does not open the command", () => {
+		const row = readManifest().PreToolUse?.find(
+			(r) => r.name === "guard-issue-close",
+		);
+		for (const command of [
+			"gh issue close 12",
+			"env gh issue close 12",
+			"timeout 30 gh issue close 12",
+			"bash -c 'gh issue close 12'",
+			'sh -c "gh issue close 12"',
+			"/usr/bin/gh issue close 12",
+		])
+			expect(
+				row !== undefined &&
+					isAdmitted(row, { tool_name: "Bash", tool_input: { command } }),
+			).toBe(true);
 	});
 });
 

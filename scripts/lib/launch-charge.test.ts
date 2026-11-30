@@ -25,6 +25,21 @@ describe("lib/launch-charge.js", () => {
 		["pre-commit's dispatcher", { kind: "precommit-dispatch" }, 500],
 		["a TypeScript 5 type-check (#4849)", { kind: "tsc", major: 5 }, 2045],
 		["a TypeScript 7 type-check (#5997)", { kind: "tsc", major: 7 }, 1849],
+		[
+			"a warm TypeScript 7 type-check, its cap (#6090)",
+			{ kind: "tsc", major: 7, warm: true },
+			1600,
+		],
+		[
+			"a warm type-check on a major with no warm figure, cold",
+			{ kind: "tsc", major: 5, warm: true },
+			2045,
+		],
+		[
+			"a warm type-check on an unread compiler, the highest cold",
+			{ kind: "tsc", warm: true },
+			2045,
+		],
 		["a type-check on an unread compiler, the highest", { kind: "tsc" }, 2045],
 		[
 			"a type-check on a major unmeasured, the highest",

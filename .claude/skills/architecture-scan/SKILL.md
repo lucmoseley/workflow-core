@@ -7,8 +7,8 @@ name: architecture-scan
 Wraps the vendored `improve-codebase-architecture` skill
 (`.claude/skills/improve-codebase-architecture/SKILL.md`) so it runs with no
 one there: it follows the vendored explore step as written and replaces every
-step that needs a live human or breaks unattended. Spec: #1348 Part 2. The
-vendored file is never edited.
+step that needs a live human or breaks unattended. One run builds at most one
+thing, its strongest candidate. Spec: #6103. The vendored file is never edited.
 
 **Run it from the scanned repo's checkout.** Every issue it files goes to that
 repo's own tracker. Dates are UTC.
@@ -20,16 +20,16 @@ Read the vendored file first. Its step headings:
 - `### 1. Explore` — **followed as written**, with the hot files as the named
   direction (its "the user named a direction" branch). Its own sub-agent is
   allowed.
-- `### 2. Present candidates as an HTML report` — **replaced** by §5–§7 below:
+- `### 2. Present candidates as an HTML report` — **replaced** by §5 below:
   no HTML file, no temp file, no browser, no question. Kept from it: each
-  candidate's Files, Problem, Solution, Benefits and strength, and its
-  ADR-conflict rule. Dropped: the diagrams and the top recommendation.
-- `### 3. Grilling loop` — **replaced**: it never runs in the scan.
+  candidate's Files, Problem, Solution, Benefits and strength, its top
+  recommendation and its ADR-conflict rule. Dropped: the diagrams.
+- `### 3. Grilling loop` — **replaced**: it never runs. The build ticket's
+  session makes the accept or decline call instead (§5).
 
-## Modes
+## Mode
 
-- **`scan <due-issue>`**, from an *Architecture scan due* issue: §0–§9.
-- **`close <map>`**, from a scan map relabelled `takes:implement`: §Close.
+**`scan <due-issue>`**, from an *Architecture scan due* issue: §0–§8.
 
 ## 0. Scratch
 
@@ -49,15 +49,19 @@ node scripts/report-arch-scan-due.js --dry-run > "$R/count.txt"
 
 A non-zero exit prints a `BROKEN:` line on stderr: stop, comment it on the due
 issue, and leave the issue open. Otherwise `count.txt` pins the run: the
-window's `since` and its 40-hex head, the ten hot files, the growth, and the
-threshold with its source. These hot files, not the due issue's, steer the
-run. A count under the threshold still runs, saying so in §9.
+window's `since` and its 40-hex head, the ten hot files, the newest qualifying
+commit and the pending state. These hot files, not the due issue's, steer the
+run. A reading saying a filing run would file nothing still runs, saying why
+in §8.
 
 ## 2. Search before filing — required
 
 Write each search and what it found to `$R/search.md`.
 
-- **Earlier scan maps:**
+- **Earlier build tickets**, every state:
+  `gh issue list --state all --search '"Architecture scan build:" in:title' --limit 200 --json number,title,state,stateReason,body`.
+  One closed `NOT_PLANNED` is a decline; one closed `COMPLETED` was built.
+- **Earlier scan maps**, the history older runs filed:
   `gh issue list --state all --label wayfinder:map --search '"Architecture scan" in:title' --limit 100 --json number,title,state,body`.
   For each map, its Notes' "already deep" modules, and its children:
   `gh api --paginate repos/{owner}/{repo}/issues/<map>/sub_issues --jq '.[] | {number, title, state, state_reason, body}'`.
@@ -99,74 +103,40 @@ Apply the deletion test to each suspect. Each candidate gets a strength:
 `$R/candidates.md` as it is judged. Then, against `search.md`:
 
 - A candidate matching an earlier decline, an "already deep" note or an ADR is
-  **dropped** — unless the run can say what has changed since. Then it is
-  filed with an **Earlier ruling** note naming the ruling and the change.
+  **dropped** — unless the run can say what has changed since. Then it stays,
+  carrying an **Earlier ruling** note naming the ruling and the change.
 - A finding matching an **open** issue becomes a comment on that issue, and is
   not filed again.
 - A breach of a standards-base rule is neither a candidate nor a defect: on a
   new diff it is `/code-review`'s, and an existing one is the clean-up of the
   spec that adds the rule.
 - A **defect** — a guard that fails open, a gate with no tests — is not a
-  candidate; it goes to §7.
+  candidate; it goes to §6.
 
-## 5. File the map
+## 5. File one build ticket
 
-One issue, filed with `node scripts/file-issue.js`:
+Pick the single strongest candidate: `Strong` before `Worth exploring`, then
+the one the run judges most worth building first, the vendored step's top
+recommendation. Where every candidate is `Speculative`, or none survived §4,
+file nothing and go to §6. The other candidates are filed nowhere.
 
 ```
 node scripts/file-issue.js \
-  --title "Architecture scan, <UTC date>: <one-line summary>" \
-  --label wayfinder:map --label takes:wayfinder \
-  --standalone "Architecture scan (spec lucmoseley/workflow-core-tracker#1348)" \
-  --origin architecture-scan --no-fault --body-file "$R/map.md"
+  --title "Architecture scan build: <the deepening, and the friction it removes>" \
+  --label takes:implement \
+  --standalone "Architecture scan build (spec lucmoseley/workflow-core-tracker#6103)" \
+  --origin architecture-scan --no-fault --body-file "$R/build.md"
 ```
 
-Exit 1 is a `gh` call that did not land: read its message before re-running,
-since a create that landed files a duplicate. Exit 2 listing similar titles:
-read each, and re-run with the `--distinct-from` it names only where none is
-this map.
+The title prefix is what the due report's pending gate and the next run's §2
+find it by: keep it exact. Exit 1 is a `gh` call that did not land: read its
+message before re-running, since a create that landed files a duplicate.
+Exit 2 listing similar titles: read each, and re-run with the
+`--distinct-from` it names only where none is this candidate.
 
-`$R/map.md`:
+`$R/build.md`:
 
 ```markdown
-## Destination
-
-Deepen the modules this scan's accepted candidates name.
-
-## Notes
-
-- Window: <since> to <head>. Growth <n> lines over the hot files, against a threshold of <t> (<source>).
-- Hot files: <path (commits, net)>, one per line.
-- Already deep: <each module the scan judged deep enough, with one clause why>.
-- Each child labelled `wayfinder:grilling` is one deepening candidate. Grill it with the vendored improve-codebase-architecture skill's grilling loop and `domain-modeling`. Accepted: close it as completed and file its build as a `takes:implement`, `kind:ticket`, `wayfinder:task` sub-issue of this map naming the candidate (the type is what `file-issue.js` demands of a map's child, #1489) — accepted candidates are built inside this map, overriding wayfinder's plan-don't-do default. Declined: close it as not planned, offering an ADR where the reason is lasting.
-- Close: the session that resolves this map's last open candidate relabels the map from `takes:wayfinder` to `takes:implement`. The session that then takes it runs the architecture-scan skill's `close <map>` mode, and nothing else.
-
-## Decisions so far
-
-## Not yet specified
-
-## Out of scope
-
-- A breach of a code-standards base rule: `/code-review`'s on a new diff.
-- Defects: filed outside the map, each listed here as §7 files it.
-```
-
-## 6. File one ticket per candidate
-
-```
-node scripts/file-issue.js --title "<the deepening, and the friction it removes>" \
-  --label wayfinder:grilling --label takes:wayfinder --parent <map> \
-  --origin architecture-scan --no-fault --body-file "$R/candidate-<k>.md"
-```
-
-Each body opens with the line `Architecture scan candidate (<owner/name>#<map>)`,
-which §Close counts by, then:
-
-```markdown
-## Question
-
-Deepen <module> as below — accept or decline?
-
 ## Files
 
 ## Problem
@@ -179,21 +149,28 @@ Deepen <module> as below — accept or decline?
 
 ## Strength
 
-<Strong | Worth exploring | Speculative>
+<Strong | Worth exploring>
 
 ## Earlier ruling
 
 <only where §4 kept one: the ruling, and what has changed since>
+
+## Before building
+
+1. Apply the vendored improve-codebase-architecture skill's deletion test to the module this names, at HEAD.
+2. Accept or decline: accept where the deepening passes the deletion test and the Problem still holds; decline where it fails, or where an ADR or earlier ruling stands against it and nothing has changed.
+3. Record the call with `node scripts/record-delegated-decision.js <this issue>`.
+4. Accepted: build it through the normal build flow. Declined: close this issue with `node scripts/resolve-ticket.js <this issue> --reason "not planned" --comment-file <f>`, naming why.
 ```
 
 Propose no interfaces.
 
-## 7. File each defect outside the map
+## 6. File each defect outside the build
 
 ```
 node scripts/file-issue.js --title "<the fix, and the fault it stops>" \
   --label <takes:implement | takes:triage> \
-  --standalone "Architecture scan finding (<owner/name>#<map>)" \
+  --standalone "Architecture scan finding (<owner/name>#<due-issue>)" \
   --origin architecture-scan (--fault-signature "$R/defect-<k>.sig.json" | --no-fault) \
   --body-file "$R/defect-<k>.md"
 ```
@@ -204,24 +181,23 @@ showed it; one that leaves no trace takes `"signature": null` with a `why`.
 A defect read off the code alone, never seen recur, is `--no-fault`.
 
 `takes:implement` where the fix is fully specified, `takes:triage` where it is
-not. The standalone line is what the next run's §2 searches for. Then list
-each defect under the map's Out of scope:
-`node scripts/issue-body.js append-section <map> --heading "Out of scope" --text "- <owner/name>#<n>: <title>"`.
+not. The standalone line is what the next run's §2 searches for. §8's close
+comment lists each.
 
-## 8. Append the scan line
+## 7. Append the scan line
 
 Build one compact line in `$R/record.json`:
 
 ```
-{"date","mode":"scan","head","since","growth","threshold","thresholdSource",
- "hotFiles":[{"path","commits","net"}],"map","candidates","defects":[],"release"}
+{"date","mode":"scan","head","since","hotFiles":[{"path","commits","net"}],
+ "build","candidates","defects":[],"release"}
 ```
 
-- `head`, `since`, `growth`, `threshold` and `thresholdSource` (`default`,
-  `log` or `override`) are `count.txt`'s. `hotFiles`:
+- `head` and `since` are `count.txt`'s. `hotFiles`:
   `node scripts/report-arch-scan-due.js --hot-files "$R/count.txt"`
-- `map` and each `defects` entry are `<owner/name>#<n>`; `candidates` is the
-  count filed in §6.
+- `build` is §5's ticket as `<owner/name>#<n>`, or `null` where none was
+  filed; each `defects` entry is `<owner/name>#<n>`; `candidates` is the count
+  judged in §4.
 - `release`: `self` in workflow-core; elsewhere the `ref` this repo pins the
   plugin to:
   `jq -r '.enabledPlugins as $e | .extraKnownMarketplaces | to_entries[] | select($e["workflow-core@" + .key] == true) | .value.source.ref' .claude/settings.json`.
@@ -234,14 +210,13 @@ node scripts/commit-paths.js -m "<what changed>" -m "<why, then the tally>" -- d
 
 Push by this repo's push rule.
 
-## 9. Close the due issue
+## 8. Close the due issue
 
-Tick any criterion the run met:
-`node scripts/issue-body.js tick <due-issue> --match "<criterion>"`. Then
 `node scripts/resolve-ticket.js <due-issue> --comment-file "$R/close.md"`.
 
-The comment names the map, the candidate and defect counts, the issues §4
-commented on instead of filing, and the record commit, then:
+The comment names the build ticket, or says none was filed and why; the
+candidate and defect counts, each defect listed; the issues §4 commented on
+instead of filing; and the record commit, then:
 
 - `**Door:**` two-way: revert the record commit and close the issues it
   filed.
@@ -251,34 +226,4 @@ commented on instead of filing, and the record commit, then:
   or `none`.
 - `**Practice:**` the Leading practice call: `ran`, `covered`, `skipped` or
   `none-fits`.
-- `**Outstanding:**` the map.
-
-## Close
-
-`close <map>`, when every candidate is resolved and every build is done.
-
-1. **Refuse while any child is open**, builds included: where
-   `gh api --paginate repos/{owner}/{repo}/issues/<map>/sub_issues --jq '.[] | select(.state == "open") | .number'`
-   prints anything, comment the open children on the map and stop.
-2. **Count.** Y is the candidates closed as completed; the declined, those
-   closed as not planned:
-
-   ```
-   gh api --paginate repos/{owner}/{repo}/issues/<map>/sub_issues |
-     jq -s '[.[][] | select(.body // "" | startswith("Architecture scan candidate"))]
-       | {yield: map(select(.state_reason == "completed")) | length,
-          declined: map(select(.state_reason == "not_planned")) | length}'
-   ```
-
-3. **Next threshold:** `node scripts/report-arch-scan-due.js --next-threshold <Y>`.
-   Its stdout is the close line's `{"threshold","nextThreshold"}`.
-4. **Append the close line** —
-   `{"date","mode":"close","map","yield","declined","threshold","nextThreshold"}`
-   — claimed, committed and released as in §8, then push by the repo's rule.
-5. **Close the map** with `node scripts/resolve-ticket.js <map> --comment-file <f>`:
-   Y, the declined, the threshold change and the record commit, with a
-   `**Door:**` line (two-way: revert the record commit and reopen the map), a
-   `**Bound:**` line, a `**Values:**` line (each house or untraced value it
-   relies on, or `none`), a `**Practice:**` line
-   and an `**Outstanding:**` line (none, or what the builds left open
-   elsewhere).
+- `**Outstanding:**` the build ticket, or none.

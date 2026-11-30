@@ -98,17 +98,17 @@
 			{
 				"kind": "path",
 				"ref": "scripts/report-arch-scan-due.js",
-				"gloss": "§1 and §Close: the counter it reads"
+				"gloss": "§1 and §3: the counter it reads"
 			},
 			{
 				"kind": "path",
 				"ref": "docs/data/arch-scan-runs.jsonl",
-				"gloss": "§8 and §Close: which it appends"
+				"gloss": "§7: which it appends"
 			},
 			{
 				"kind": "issue",
-				"ref": "1348",
-				"gloss": "the spec it shipped under"
+				"ref": "6103",
+				"gloss": "the spec of its one-build run"
 			}
 		],
 		"reader": "agent"
@@ -1702,8 +1702,8 @@
 		"section": "Evidence & data",
 		"class": "source-of-truth",
 		"classQualifier": null,
-		"role": "One JSON line per architecture-scan event, oldest first (#1362, spec #1348): a seed line's since, a scan line's head, growth, threshold and hot files, a close line's yield and nextThreshold.",
-		"route": "Appended by the architecture-scan run or close step that produced it, committed by pathspec in that session",
+		"role": "One JSON line per architecture-scan event, oldest first (#1362, spec #1348): a seed line's since; a scan line's head, since, hot files, build ticket, candidate count and defects. Older rows of every mode stay as history.",
+		"route": "Appended by the architecture-scan run that produced it, committed by pathspec in that session",
 		"consumes": [
 			{
 				"kind": "path",

@@ -25,6 +25,8 @@ const TSC_PEAKS_MB = new Map([
 	[7, 1849],
 ]);
 const TSC_PEAK_MB = Math.max(...TSC_PEAKS_MB.values());
+// measured 1,585 MB, the highest of 144 warm runs, rounded up, #6080
+const TSC_WARM_PEAKS_MB = new Map([[7, 1600]]);
 
 // measured 937 MB, the highest of 341 named runs, #3973
 const LANDER_CHARGE_MB = { whole: SUITE_PEAK_MB, named: 940 };
@@ -38,13 +40,20 @@ const NAMED_MEASURED_FILES = 6;
  *   | { kind: "node-test" }
  *   | { kind: "next-build" }
  *   | { kind: "precommit-dispatch" }
- *   | { kind: "tsc", major?: number | null }
+ *   | { kind: "tsc", major?: number | null, warm?: boolean }
  *   | { kind: "lander", files: readonly string[], wholeMb?: number }} Launch
  */
 
 /** @param {readonly string[]} files */
 const isWholeLanderRun = (files) =>
 	files.length === 0 || files.length > NAMED_MEASURED_FILES;
+
+/**
+ * @param {number | null | undefined} major
+ * @returns {number | null}
+ */
+const warmTscMb = (major) =>
+	(major == null ? undefined : TSC_WARM_PEAKS_MB.get(major)) ?? null;
 
 /**
  * @param {Launch} launch
@@ -71,6 +80,7 @@ function chargeMb(launch) {
 			return PRECOMMIT_DISPATCH_PEAK_MB;
 		case "tsc":
 			return (
+				(launch.warm ? warmTscMb(launch.major) : null) ??
 				(launch.major == null ? undefined : TSC_PEAKS_MB.get(launch.major)) ??
 				TSC_PEAK_MB
 			);
@@ -81,4 +91,4 @@ function chargeMb(launch) {
 	}
 }
 
-module.exports = { chargeMb, isWholeLanderRun };
+module.exports = { chargeMb, isWholeLanderRun, warmTscMb };

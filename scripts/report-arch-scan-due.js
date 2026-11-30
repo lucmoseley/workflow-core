@@ -9,12 +9,17 @@ const path = require("node:path");
 const { failureReason } = require("./lib/check");
 const { flagValue, parseOrExit } = require("./lib/cli-args");
 const { hostRoot } = require("./lib/host-root");
-const { requiredGroup } = require("./lib/regex-group");
-const { isTestKind } = require("./lib/test-kind");
-const { fileOrRefresh, findTrackingIssue } = require("./lib/tracking-issue");
+const { escapeRe, requiredGroup } = require("./lib/regex-group");
+const { isCollectedTestOrConftest, isTestKind } = require("./lib/test-kind");
+const {
+	fileOrRefresh,
+	findTrackingIssuesByPrefix,
+	openTrackingIssue,
+} = require("./lib/tracking-issue");
 const {
 	archScanFault,
 	readConfig,
+	resolveKey,
 	UPSTREAM_TRACKER,
 } = require("./lib/workflow-core-config");
 const { takesLabel } = require("./lib/takes-label");
@@ -26,20 +31,18 @@ const { runDailyReading } = require("./lib/daily-reading.js");
 const RECORD = "docs/data/arch-scan-runs.jsonl";
 // #1309
 const DEFAULT_SINCE = "2026-09-21T00:00Z";
-const START_THRESHOLD = 8750;
-const MIN_THRESHOLD = 4000;
-const MAX_THRESHOLD = 40_000;
 const HOT_COUNT = 10;
 // #1310 guess
 const PARTNER_COUNT = 3;
 const NUMSTAT_RE = /^(\d+|-)\t(\d+|-)\t(.*)$/s;
 const TITLE = "Architecture scan due";
+const BUILD_PREFIX = "Architecture scan build:";
 const LABEL = takesLabel("implement");
 
 const CODE_EXT = /\.(?:js|mjs|cjs|ts|tsx|sh|py)$/;
 const GENERATED = /\.(?:d\.ts|min\.js)$/;
 
-const USAGE = `usage: node ${scriptPath("report-arch-scan-due.js")} [--dry-run | --next-threshold <yield> | --hot-files <file> | --partners <file>]`;
+const USAGE = `usage: node ${scriptPath("report-arch-scan-due.js")} [--dry-run | --hot-files <file> | --partners <file>]`;
 const HOT_ROW_RE = /^ +(\d+) commits +([+-]\d+) {2}(.+)$/gm;
 const WINDOW_RE =
 	/^Window: since (.+) \(([^()]*)\) to ([0-9a-f]{40}) \([^()]*\)$/m;
@@ -48,6 +51,7 @@ const WINDOW_RE =
 const isCode = (p) =>
 	(CODE_EXT.test(p) || p.startsWith(".husky/")) &&
 	!isTestKind(p) &&
+	!isCollectedTestOrConftest(p) &&
 	!GENERATED.test(p) &&
 	!p.startsWith(".agents/");
 
@@ -78,7 +82,8 @@ function readRecord() {
 /**
  * @typedef {{ sha: string } | { date: string, from: string }} Start
  * @typedef {{ path: string, commits: number, net: number }} HotFile
- * @typedef {"default" | "log" | "override"} Source
+ * @typedef {{ sha: string, time: number, message: string, files: Map<string, number> }} Commit
+ * @typedef {import("./lib/tracking-issue").TrackingRow} Issue
  */
 
 /**
@@ -105,51 +110,9 @@ function windowStart(rows) {
 
 /**
  * @param {Array<Record<string, unknown>>} rows
- * @param {"seed" | "scan" | "close"} mode
+ * @param {"seed" | "scan"} mode
  */
 const newestRow = (rows, mode) => rows.findLast((r) => r?.mode === mode);
-
-/**
- * @param {Array<Record<string, unknown>>} rows
- * @param {number | undefined} override
- * @returns {{ threshold: number, source: Source }}
- */
-function thresholdInForce(rows, override) {
-	if (override !== undefined)
-		return { threshold: override, source: "override" };
-	return learnedThreshold(rows);
-}
-
-// #1348
-/**
- * @param {Array<Record<string, unknown>>} rows
- * @returns {{ threshold: number, source: Exclude<Source, "override"> }}
- */
-function learnedThreshold(rows) {
-	const close = newestRow(rows, "close");
-	if (!close) return { threshold: START_THRESHOLD, source: "default" };
-	const n = close.nextThreshold;
-	if (typeof n !== "number" || !Number.isInteger(n) || n <= 0)
-		throw new Error(
-			`${RECORD}: the newest close line has no positive-integer "nextThreshold"`,
-		);
-	return { threshold: n, source: "log" };
-}
-
-/**
- * @param {number} threshold
- * @param {number} y
- */
-function recalibrate(threshold, y) {
-	let factor = 2;
-	if (y >= 6) factor = 0.7;
-	else if (y >= 3) factor = 1;
-	else if (y >= 1) factor = 1.5;
-	return Math.min(
-		MAX_THRESHOLD,
-		Math.max(MIN_THRESHOLD, Math.round(threshold * factor)),
-	);
-}
 
 function readWindowEnd() {
 	for (const ref of ["refs/remotes/origin/HEAD", "HEAD"]) {
@@ -216,7 +179,7 @@ function parseNumstatCount(m, n) {
  * @param {Start} start
  * @param {string} head
  * @param {string[]} exclude
- * @returns {Array<Map<string, number>>}
+ * @returns {Commit[]}
  */
 function readWindowCommits(start, head, exclude) {
 	const range =
@@ -228,14 +191,14 @@ function readWindowCommits(start, head, exclude) {
 		"--numstat",
 		"-M",
 		"-z",
-		"--format=%x01%H",
+		"--format=%x01%H%x02%ct%x02%B%x02",
 		...range,
 	]);
 	const counted = readCountedFiles(head, exclude);
 
 	/** @type {Map<string, string>} */
 	const renamedTo = new Map();
-	/** @type {Array<Map<string, number>>} */
+	/** @type {Commit[]} */
 	const commits = [];
 	/** @type {Map<string, number>} */
 	let inCommit = new Map();
@@ -244,8 +207,13 @@ function readWindowCommits(start, head, exclude) {
 	for (const token of tokens) {
 		const t = token.replace(/^\n/, "");
 		if (t.startsWith("\x01")) {
+			const [sha, time, message] = t.slice(1).split("\x02");
+			if (!sha || !time || message === undefined)
+				throw new Error(
+					`git log: a commit header lacks its sha, time or message: ${JSON.stringify(t)}`,
+				);
 			inCommit = new Map();
-			commits.push(inCommit);
+			commits.push({ sha, time: Number(time), message, files: inCommit });
 			continue;
 		}
 		const m = NUMSTAT_RE.exec(t);
@@ -267,14 +235,14 @@ function readWindowCommits(start, head, exclude) {
 }
 
 /**
- * @param {Array<Map<string, number>>} commits
+ * @param {Commit[]} commits
  * @returns {HotFile[]}
  */
 function tally(commits) {
 	/** @type {Map<string, HotFile>} */
 	const files = new Map();
 	for (const commit of commits)
-		for (const [name, net] of commit) {
+		for (const [name, net] of commit.files) {
 			const f = files.get(name) ?? { path: name, commits: 0, net: 0 };
 			f.commits++;
 			f.net += net;
@@ -295,7 +263,7 @@ const busiestFirst = (rows, n) =>
 		.slice(0, n);
 
 /**
- * @param {Array<Map<string, number>>} commits
+ * @param {Commit[]} commits
  * @param {string} hot
  * @returns {Array<{ path: string, commits: number }>}
  */
@@ -303,8 +271,8 @@ function partnersOf(commits, hot) {
 	/** @type {Map<string, number>} */
 	const shared = new Map();
 	for (const commit of commits) {
-		if (!commit.has(hot)) continue;
-		for (const name of commit.keys())
+		if (!commit.files.has(hot)) continue;
+		for (const name of commit.files.keys())
 			if (name !== hot) shared.set(name, (shared.get(name) ?? 0) + 1);
 	}
 	return busiestFirst(
@@ -313,55 +281,118 @@ function partnersOf(commits, hot) {
 	);
 }
 
-/** @typedef {{ config: { threshold: number | undefined, exclude: string[] }, file: string }} ArchScanConfig */
-
-/** @returns {ArchScanConfig} */
+/** @returns {{ exclude: string[] }} */
 function readArchScanConfig() {
 	const c = readConfig();
 	const file = path.relative(hostRoot(), c.file);
 	const fault = archScanFault(c);
 	if (fault) throw new Error(`${file}: ${fault}`);
-	return {
-		config: {
-			threshold: c.archScan?.threshold,
-			exclude: c.archScan?.exclude ?? [],
-		},
-		file,
-	};
+	return { exclude: c.archScan?.exclude ?? [] };
 }
 
-/** @param {Source} source @param {string} file */
-const buildSourceLine = (source, file) => {
-	if (source === "override") return `archScan.threshold in ${file}`;
-	if (source === "log") return `the newest close line in ${RECORD}`;
-	return "the start value";
-};
-
 /**
- * @typedef {{ start: Start, end: { sha: string, ref: string },
- *   hot: HotFile[], growth: number, threshold: number, source: Source,
- *   sourceText: string }} Reading
+ * @typedef {{ kind: "build" | "due", issue: Issue, line: string }} Pending
+ * @typedef {{ start: Start, end: { sha: string, ref: string }, hot: HotFile[],
+ *   qualifying: Commit | null, build: Issue | null, pending: Pending | null }} Reading
+ * @typedef {{ act: "nothing", why: string }
+ *   | { act: "file" | "refresh", why: string, commit: Commit }} Verdict
  */
 
 /**
- * @param {ArchScanConfig} archScan
- * @param {Array<Record<string, unknown>>} rows
- * @param {Start} start
- * @returns {Reading}
+ * @param {string} closedAt
+ * @param {string} end
+ * @returns {Set<string>}
  */
-function measure({ config, file }, rows, start) {
+function readLandedAfter(closedAt, end) {
+	const before = git([
+		"rev-list",
+		"--first-parent",
+		"-n1",
+		`--before=${closedAt}`,
+		end,
+	]).trim();
+	return new Set(
+		git(["rev-list", before ? `${before}..${end}` : end])
+			.split("\n")
+			.filter(Boolean),
+	);
+}
+
+// #6104
+/**
+ * @param {number} number
+ * @param {string | undefined} tracker
+ */
+function buildTicketRefRe(number, tracker) {
+	const own = tracker ? `|(?<=(?<![\\w./-])${escapeRe(tracker)})` : "";
+	return new RegExp(`(?:(?<![\\w/])${own})#${number}(?!\\d)`, "i");
+}
+
+// #6104
+/**
+ * @param {Commit} c
+ * @param {RegExp | null} buildRef
+ * @param {Set<string> | null} landedAfterClose
+ */
+function isQualifying(c, buildRef, landedAfterClose) {
+	if (c.files.size === 0) return false;
+	if (buildRef?.test(c.message)) return false;
+	return landedAfterClose === null || landedAfterClose.has(c.sha);
+}
+
+/** @returns {Reading} */
+function readScanState() {
+	const config = readArchScanConfig();
+	const start = windowStart(readRecord());
 	const end = readWindowEnd();
-	const hot = tally(readWindowCommits(start, end.sha, config.exclude));
-	const { threshold, source } = thresholdInForce(rows, config.threshold);
+	const commits = readWindowCommits(start, end.sha, config.exclude);
+	const builds = findTrackingIssuesByPrefix(
+		{ titlePrefix: BUILD_PREFIX },
+		"all",
+	);
+	const build = builds.reduce(
+		(/** @type {Issue | null} */ a, b) => (a && a.number > b.number ? a : b),
+		null,
+	);
+	const buildRef =
+		build &&
+		buildTicketRefRe(
+			build.number,
+			/** @type {string | undefined} */ (resolveKey("tracker")),
+		);
+	const landed = build?.closedAt
+		? readLandedAfter(build.closedAt, end.sha)
+		: null;
 	return {
 		start,
 		end,
-		hot,
-		growth: hot.reduce((s, f) => s + f.net, 0),
-		threshold,
-		source,
-		sourceText: `${source}: ${buildSourceLine(source, file)}`,
+		hot: tally(commits),
+		qualifying: commits.find((c) => isQualifying(c, buildRef, landed)) ?? null,
+		build,
+		pending: readPending(builds),
 	};
+}
+
+/**
+ * @param {Issue[]} builds
+ * @returns {Pending | null}
+ */
+function readPending(builds) {
+	const open = builds.find((b) => b.closedAt === null);
+	if (open)
+		return {
+			kind: "build",
+			issue: open,
+			line: `#${open.number}, the open build ticket "${open.title}"`,
+		};
+	const due = openTrackingIssue({ title: TITLE });
+	if (due)
+		return {
+			kind: "due",
+			issue: due,
+			line: `#${due.number}, the open due issue`,
+		};
+	return null;
 }
 
 /** @param {Start} start */
@@ -370,6 +401,43 @@ const buildSinceText = (start) =>
 		? `${start.sha} (newest scan line)`
 		: `${start.date} (${start.from})`;
 
+/** @param {Reading} reading */
+const buildActiveSinceText = ({ start, build }) =>
+	build?.closedAt
+		? `${buildSinceText(start)}, and after #${build.number} closed at ${build.closedAt}`
+		: buildSinceText(start);
+
+/** @param {Commit} c */
+const buildCommitLine = (c) =>
+	`${c.sha} (${new Date(c.time * 1000).toISOString()}) ${c.message.split("\n")[0]}`;
+
+/**
+ * @param {Reading} reading
+ * @returns {Verdict}
+ */
+function verdict(reading) {
+	const { pending, qualifying } = reading;
+	if (pending?.kind === "build")
+		return { act: "nothing", why: `${pending.line} holds the repo` };
+	if (!qualifying)
+		return {
+			act: "nothing",
+			why: `no non-test code commit since ${buildActiveSinceText(reading)}`,
+		};
+	const why = `${qualifying.sha} is a non-test code commit since ${buildActiveSinceText(reading)}`;
+	if (pending)
+		return {
+			act: "refresh",
+			why: `${why}, and the due issue #${pending.issue.number} is open`,
+			commit: qualifying,
+		};
+	return {
+		act: "file",
+		why: `${why}, and no architecture item is open`,
+		commit: qualifying,
+	};
+}
+
 /** @param {number} n */
 const signed = (n) => (n >= 0 ? `+${n}` : String(n));
 
@@ -377,17 +445,15 @@ const signed = (n) => (n >= 0 ? `+${n}` : String(n));
 const hotRow = (f) =>
 	`  ${String(f.commits).padStart(5)} commits  ${signed(f.net).padStart(7)}  ${f.path}`;
 
+const FILING_RUN_WOULD = {
+	file: "would file the due issue",
+	refresh: "would refresh the due issue",
+	nothing: "would file nothing",
+};
+
 function dryRun() {
-	const archScan = readArchScanConfig();
-	const rows = readRecord();
-	const reading = measure(archScan, rows, windowStart(rows));
-	const map = scanInFlight(rows);
-	let filing = "Under the threshold: a filing run would file nothing.";
-	if (map)
-		filing = `The scan filed as ${map} is in flight: a filing run would file nothing.`;
-	else if (reading.growth >= reading.threshold)
-		filing =
-			"At or over the threshold: a filing run would file or refresh the due issue.";
+	const reading = readScanState();
+	const { act, why } = verdict(reading);
 	const lines = [
 		`Window: since ${buildSinceText(reading.start)} to ${reading.end.sha} (${reading.end.ref})`,
 		"",
@@ -397,34 +463,26 @@ function dryRun() {
 			? []
 			: ["  (no code file changed in the window)"]),
 		"",
-		`Growth: ${reading.growth} lines net over the hot files`,
-		`Threshold: ${reading.threshold} (${reading.sourceText})`,
-		filing,
+		reading.qualifying
+			? `Qualifying commit: ${buildCommitLine(reading.qualifying)}`
+			: `Qualifying commit: none since ${buildActiveSinceText(reading)}`,
+		`Pending: ${reading.pending?.line ?? "none"}`,
+		`A filing run ${FILING_RUN_WOULD[act]}: ${why}.`,
 		"Dry run: nothing filed.",
 	];
 	writeFd(1, `${lines.join("\n")}\n`);
 }
 
-/**
- * @param {Array<Record<string, unknown>>} rows
- * @returns {string | null}
- */
-function scanInFlight(rows) {
-	const scan = newestRow(rows, "scan");
-	if (!scan) return null;
-	return rows.some((row) => row?.mode === "close" && row.map === scan.map)
-		? null
-		: String(scan.map);
-}
-
-/** @param {Reading} reading */
-function body(reading) {
+/** @param {Reading} reading @param {Commit} qualifying */
+function buildBody(reading, qualifying) {
 	return [
-		"Filed automatically by `scripts/report-arch-scan-due.js`, which reads this repo once a day at session start and rewrites this body at each reading while growth stays at or over the threshold. **Edit it by hand and the next reading silently overwrites it** — put anything you want kept in a comment.",
+		"Filed automatically by `scripts/report-arch-scan-due.js`, which reads this repo once a day at session start and rewrites this body at each reading while this issue is open. **Edit it by hand and the next reading silently overwrites it** — put anything you want kept in a comment.",
 		"",
-		"## This repo's busiest code has grown past its threshold",
+		"## A non-test code commit has landed since the last architecture run",
 		"",
 		`Window: since ${buildSinceText(reading.start)} to ${reading.end.sha}.`,
+		"",
+		`Qualifying commit, since ${buildActiveSinceText(reading)}: ${buildCommitLine(qualifying)}`,
 		"",
 		`The ${HOT_COUNT} code files with the most commits in the window:`,
 		"",
@@ -434,58 +492,24 @@ function body(reading) {
 			(f) => `| ${f.commits} | ${signed(f.net)} | \`${f.path}\` |`,
 		),
 		"",
-		`**Growth: ${reading.growth} lines** net over these files, against a threshold of ${reading.threshold} (${reading.sourceText}).`,
-		"",
 		"## What to do",
 		"",
-		"From this repo's own checkout, run the `architecture-scan` skill with this issue's number: `scan <this issue>`. It files a wayfinder map of deepening candidates, appends a `scan` line to `docs/data/arch-scan-runs.jsonl` and closes this issue.",
+		`From this repo's own checkout, run the \`architecture-scan\` skill with this issue's number: \`scan <this issue>\`. It files one \`${BUILD_PREFIX}\` ticket at most, for the run's strongest candidate, appends a \`scan\` line to \`${RECORD}\` and closes this issue.`,
 		"",
-		"Closed without a scan, this issue is not filed again until growth counted from the close reaches the threshold.",
+		"Closed without a scan, this issue is filed again at the next daily reading, whose window still starts at the last scan.",
 		"",
 		buildStandaloneLine(
-			`the architecture-scan counter's standing condition (${UPSTREAM_TRACKER}#1348).`,
+			`the architecture-scan counter's active-day trigger (${UPSTREAM_TRACKER}#6103).`,
 		),
 	].join("\n");
 }
 
-/**
- * @param {Array<Record<string, unknown>>} rows
- * @returns {Start | null}
- */
-function unscannedCloseStart(rows) {
-	const closed = findTrackingIssue({ title: TITLE }, "closed");
-	if (!closed?.closedAt) return null;
-	const filed = closed.createdAt.slice(0, 10);
-	const scanned = rows.some(
-		(row) =>
-			row?.mode === "scan" &&
-			typeof row.date === "string" &&
-			row.date.slice(0, 10) >= filed,
-	);
-	return scanned
-		? null
-		: {
-				date: closed.closedAt,
-				from: `the close of #${closed.number}, which no scan followed`,
-			};
-}
-
 /** @returns {string} */
 function fileRun() {
-	const archScan = readArchScanConfig();
-	const rows = readRecord();
-	const map = scanInFlight(rows);
-	if (map)
-		return `The scan filed as ${map} is in flight: ${RECORD} holds no close line for it. Nothing filed.`;
-	const reading = measure(
-		archScan,
-		rows,
-		unscannedCloseStart(rows) ?? windowStart(rows),
-	);
-	const figure = `Growth ${reading.growth} against ${reading.threshold} (${reading.source}), since ${buildSinceText(reading.start)}`;
-	if (reading.growth < reading.threshold)
-		return `${figure}: under the threshold, nothing filed.`;
-	return `${figure}. ${fileOrRefresh({ title: TITLE, labels: [LABEL], body: body(reading) }).text}`;
+	const reading = readScanState();
+	const v = verdict(reading);
+	if (v.act === "nothing") return `${v.why}: nothing filed.`;
+	return `${v.why}. ${fileOrRefresh({ title: TITLE, labels: [LABEL], body: buildBody(reading, v.commit) }).text}`;
 }
 
 function daily() {
@@ -494,30 +518,6 @@ function daily() {
 		stamp: ".arch-scan-read",
 		read: fileRun,
 	});
-}
-
-/** @param {string} raw */
-function nextThreshold(raw) {
-	if (!/^\d+$/.test(raw)) {
-		writeFd(
-			2,
-			`--next-threshold takes the scan's yield, a whole number of accepted candidates; got "${raw}"\n\n${USAGE}\n`,
-		);
-		process.exit(2);
-	}
-	const { config } = readArchScanConfig();
-	const rows = readRecord();
-	const inForce = thresholdInForce(rows, config.threshold);
-	const learned = learnedThreshold(rows);
-	const y = Number(raw);
-	writeFd(
-		2,
-		`From ${learned.threshold} (${learned.source}), yield ${y}; ${inForce.threshold} (${inForce.source}) in force.\n`,
-	);
-	writeFd(
-		1,
-		`${JSON.stringify({ threshold: inForce.threshold, nextThreshold: recalibrate(learned.threshold, y) })}\n`,
-	);
 }
 
 /**
@@ -565,7 +565,7 @@ function partners(file) {
 	const commits = readWindowCommits(
 		start,
 		requiredGroup(m, 3, WINDOW_RE),
-		readArchScanConfig().config.exclude,
+		readArchScanConfig().exclude,
 	);
 	writeFd(
 		1,
@@ -578,7 +578,6 @@ function partners(file) {
  */
 const MODES = {
 	"--dry-run": { kind: "boolean", run: () => dryRun() },
-	"--next-threshold": { kind: "value", run: nextThreshold },
 	"--hot-files": { kind: "value", run: hotFiles },
 	"--partners": { kind: "value", run: partners },
 };

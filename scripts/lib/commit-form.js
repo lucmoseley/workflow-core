@@ -669,6 +669,7 @@ function decide(command, ctx) {
 		noun: "commit form",
 		scope: "repo",
 		emptyUnset: true,
+		unwrap: true,
 	});
 	if (j.denied !== null) return { deny: j.denied };
 
