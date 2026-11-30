@@ -277,10 +277,10 @@ function stripCommentLines(text) {
 }
 
 /**
- * @param {{checkers: string[], callers: Record<string, string>, elsewhere: Record<string, string>, exists: (rel: string) => boolean}} at
+ * @param {{checkers: string[], callers: Record<string, string>, rowed: Set<string>, elsewhere: Record<string, string>, exists: (rel: string) => boolean}} at
  * @returns {Fault[]}
  */
-function checkerFaults({ checkers, callers, elsewhere, exists }) {
+function checkerFaults({ checkers, callers, rowed, elsewhere, exists }) {
 	/** @type {Fault[]} */
 	const out = [];
 	const stripped = Object.entries(callers).map(
@@ -288,9 +288,14 @@ function checkerFaults({ checkers, callers, elsewhere, exists }) {
 	);
 	for (const file of checkers) {
 		const rel = `scripts/${file}`;
-		const called = stripped.some(
-			([label, text]) => label !== rel && text.includes(file),
-		);
+		const called =
+			rowed.has(file) ||
+			stripped.some(([label, text]) => label !== rel && text.includes(file));
+		if (rowed.has(file) && Object.hasOwn(elsewhere, file))
+			out.push({
+				key: `redundant ${file}`,
+				message: `\`calledElsewhere\` names ${file}, which a \`statusChecks\` row in .claude/workflow-core.json runs under \`npm run status\` — remove the entry`,
+			});
 		if (!called && !Object.hasOwn(elsewhere, file))
 			out.push({
 				key: `uncalled ${rel}`,

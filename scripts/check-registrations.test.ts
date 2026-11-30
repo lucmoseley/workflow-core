@@ -197,6 +197,46 @@ describe("check-registrations", () => {
 		expect(run().status).toBe(0);
 	});
 
+	describe("a statusChecks row runs its checker (#6046)", () => {
+		const rowed = (...rows: string[][]) =>
+			write(".claude/workflow-core.json", json({ statusChecks: rows }));
+
+		beforeEach(() => {
+			registeredAdopter();
+			write(".husky/pre-commit", "\n");
+		});
+
+		it("counts a checker a row names as called, and names it again once the row goes", () => {
+			rowed(["b", "./scripts/check-b.js", "--json"]);
+			expect(run().status).toBe(0);
+			rowed();
+			expect(run().out).toContain("scripts/check-b.js is run by no husky hook");
+		});
+
+		it("names a calledElsewhere entry a row makes redundant", () => {
+			rowed(["b", "scripts/check-b.js"]);
+			write(
+				".claude/registrations.json",
+				registry({
+					hooks: [buildRow("guard-a.sh")],
+					calledElsewhere: { "check-b.js": "a status row runs it" },
+				}),
+			);
+			const r = run();
+			expect(r.status).toBe(1);
+			expect(r.out).toContain(
+				"`calledElsewhere` names check-b.js, which a `statusChecks` row",
+			);
+		});
+
+		it("reads the row from the base under --against", () => {
+			rowed(["b", "scripts/check-b.js"]);
+			git("add", "-A");
+			git("commit", "-qm", "a status row runs check-b");
+			expect(run("--against", "HEAD").status).toBe(0);
+		});
+	});
+
 	it("never counts a check-<name>.test.js or .spec.js as a checker (#2869)", () => {
 		registeredAdopter();
 		write("scripts/check-b.test.js", "// a second test\n");

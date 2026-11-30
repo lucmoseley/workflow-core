@@ -17,6 +17,10 @@ const {
 	ownHooksFile,
 } = require("./lib/core-hooks.js");
 const R = require("./lib/registrations.js");
+const {
+	CONFIG_PATH,
+	loadStatusChecks,
+} = require("./lib/workflow-core-config.js");
 
 /** @typedef {import("./lib/check").Ctx} Ctx */
 const { runCheck } = require("./lib/check");
@@ -86,6 +90,27 @@ function readCallerSources(root) {
 }
 
 /**
+ * @param {Ctx} ctx
+ * @param {string} root
+ * @returns {Set<string>}
+ */
+function readRowedCheckers(ctx, root) {
+	let rows;
+	try {
+		rows = loadStatusChecks({ root }).statusChecks;
+	} catch (e) {
+		return ctx.broken(
+			`${e instanceof Error ? e.message : String(e)} — nothing was judged`,
+		);
+	}
+	const named = rows
+		.map(([, script]) => path.posix.normalize(script))
+		.filter((rel) => path.posix.dirname(rel) === "scripts")
+		.map((rel) => path.posix.basename(rel));
+	return new Set(named);
+}
+
+/**
  * @param {string} rev
  * @returns {string[]}
  */
@@ -96,6 +121,7 @@ function pathspecs(rev) {
 		HOST_SETTINGS,
 		R.HOST_REGISTRATIONS,
 		R.HOST_NEEDLES,
+		CONFIG_PATH,
 		"scripts",
 		".husky",
 		".github/workflows",
@@ -280,6 +306,7 @@ const SPEC = {
 			R.checkerFaults({
 				checkers: readScriptsMatching(root, /^check-.+\.js$/),
 				callers: readCallerSources(root),
+				rowed: readRowedCheckers(ctx, root),
 				elsewhere: registry.calledElsewhere,
 				exists: carried,
 			}),
