@@ -9,7 +9,7 @@
 	".husky/pre-push": "76415c6bdc48668e",
 	".husky/prepare-commit-msg": "32bdf18075c8d35f",
 	"scripts/audit-escape-lines.js": "daf169de67938c79",
-	"scripts/check-ci-status.js": "8f6568e67543511f",
+	"scripts/check-ci-status.js": "7e8663eead6a1cb8",
 	"scripts/check-citation-tracker.js": "a648a3a9d061aee0",
 	"scripts/check-digest-version.js": "c662dc2eb00ad22f",
 	"scripts/check-doc-map.js": "180d7a7785c01805",

@@ -5,7 +5,15 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	afterAll,
+	afterEach,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
 import { freshSandbox } from "./lib/arbiter-testkit";
 import { GH_FAILING_SCRIPT, stubGhScript } from "./lib/gh-stub";
 import { keptSpawn } from "./lib/kept-spawn.js";
@@ -1267,20 +1275,39 @@ describe("the bisect is offered only where it could tell you something (mantahos
 		expect(out).toContain("gh workflow run bisect.yml");
 	});
 
-	it("says no bisect workflow is installed where the tree has none (#6002)", () => {
+	describe("where the tree has no bisect workflow (#6002)", () => {
 		const noBisectRepo = fs.mkdtempSync(
 			path.join(os.tmpdir(), "ci-status-nobisect-"),
 		);
 		execFileSync("git", ["clone", "-q", RANGE_REPO, noBisectRepo]);
 		fs.rmSync(path.join(noBisectRepo, ".github", "workflows", "bisect.yml"));
-		redOver(back(4), back(0));
+		afterAll(() => fs.rmSync(noBisectRepo, { recursive: true, force: true }));
+		const checkNoBisect = () =>
+			check(["--notify"], { WFC_REPO_DIR: noBisectRepo });
 
-		const out = check(["--notify"], { WFC_REPO_DIR: noBisectRepo }).stdout;
-		expect(out).toContain("4 commit(s) since the last green run");
-		expect(out).toContain(
-			"No bisect: no .github/workflows/bisect.yml in this tree",
-		);
-		expect(out).not.toContain("gh workflow run bisect.yml");
+		it("says none is installed, against 'offers one, plainly, for a range short enough to still read'", () => {
+			redOver(back(4), back(0));
+
+			const r = checkNoBisect();
+			expect(r.status).toBe(0);
+			expect(r.stdout).toContain("4 commit(s) since the last green run");
+			expect(r.stdout).toContain(
+				"No bisect: no .github/workflows/bisect.yml in this tree, so read the range above",
+			);
+			expect(r.stdout).not.toContain("gh workflow run bisect.yml");
+		});
+
+		it("points at no range where the range could not be read, against 'still offers one when the range itself could not be read'", () => {
+			redOver(OTHER, back(0));
+
+			const r = checkNoBisect();
+			expect(r.status).toBe(0);
+			expect(r.stdout).toContain("Commit range unavailable");
+			expect(r.stdout).toContain(
+				"No bisect: no .github/workflows/bisect.yml in this tree.",
+			);
+			expect(r.stdout).not.toContain("gh workflow run bisect.yml");
+		});
 	});
 });
 
