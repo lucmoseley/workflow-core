@@ -62,12 +62,15 @@ function readCiRuns(root) {
 	 * @returns {string}
 	 */
 	const expand = (text, seen) =>
-		text.replace(/\bnpm\s+run(?:-script)?\s+([\w:.-]+)/g, (call, name) => {
-			const body = scripts[name];
-			if (typeof body !== "string" || seen.has(name)) return call;
-			seen.add(name);
-			return `${call} ${expand(body, seen)}`;
-		});
+		text.replace(
+			/\bnpm\s+run(?:-script)?(?:\s+-\S+)*\s+([\w:.][\w:.-]*)/g,
+			(call, name) => {
+				const body = scripts[name];
+				if (typeof body !== "string" || seen.has(name)) return call;
+				seen.add(name);
+				return `${call} ${expand(body, seen)}`;
+			},
+		);
 	const cfg = readConfig({ root, quiet: true });
 	for (const f of cfg.faults)
 		if (f.key === "ciRuns") writeFd(2, `WARN ${CONFIG_PATH}: ${f.text}\n`);
