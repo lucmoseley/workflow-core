@@ -1032,7 +1032,7 @@ describe("a touched selection over 120 collected files is bounded (#5878)", () =
 		expect(r.files).toEqual([...span(119), R(129)]);
 	});
 
-	it("always keeps a test the session edited, where ranking would drop it", () => {
+	it("keeps a test the session edited, under the bound, where ranking would drop it", () => {
 		const r = pick(["hub.md", R(129)], { "hub.md": span(130) });
 		expect(r.files).toEqual([...span(119), R(129)]);
 		expect(r.leftOut).toEqual(span(10, 119));
@@ -1049,6 +1049,14 @@ describe("a touched selection over 120 collected files is bounded (#5878)", () =
 		expect(boundLine(r.banner)).toEqual([
 			"LEFT TO THE LANDER — this work selects 130 test files, over the touched run's bound of 120, and 125 of them are tests it edited, so only the 120 of those nearest the change run and the lander's full suite runs the other 10 (#5878, #5995):",
 		]);
+	});
+
+	it("ranks an edited same-stem sibling first among edited tests over the bound (#5995)", () => {
+		const r = pick(["hub.md", "z/unit.js", Sibling, ...span(125)], {
+			"hub.md": [...span(130), Sibling],
+		});
+		expect(r.files).toEqual([...span(119), Sibling]);
+		expect(r.leftOut).toEqual(span(11, 119));
 	});
 
 	it("ranks a changed path's same-stem sibling above a test that only reads a changed path", () => {

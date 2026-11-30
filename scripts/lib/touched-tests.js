@@ -210,7 +210,8 @@ function readSiblingTests(root, changed, isSibling) {
 			p,
 			names
 				.filter((name) => isSibling(name, stem))
-				.map((name) => (dir === "." ? name : `${dir}/${name}`)),
+				.map((name) => (dir === "." ? name : `${dir}/${name}`))
+				.filter((sibling) => sibling !== p),
 		);
 	}
 	return out;
@@ -254,15 +255,19 @@ function boundNearest(files, { own, selecting, siblings }) {
 				(selectingPaths.get(b) ?? 0) - (selectingPaths.get(a) ?? 0) ||
 				byCodeUnit(a, b),
 		);
-	const edited = rank(files.filter((f) => own.has(f)));
+	const ownRanked = rank(files.filter((f) => own.has(f)));
 	const others = rank(files.filter((f) => !own.has(f)));
-	const room = Math.max(0, TOUCHED_BOUND - edited.length);
-	const out = [...edited.slice(TOUCHED_BOUND), ...others.slice(room)];
+	const room = Math.max(0, TOUCHED_BOUND - ownRanked.length);
+	const out = [...ownRanked.slice(TOUCHED_BOUND), ...others.slice(room)];
 	if (out.length === 0) return { files, bounded: null };
 	const left = new Set(out);
 	return {
 		files: files.filter((f) => !left.has(f)),
-		bounded: { from: files.length, out: out.sort(), ownCount: edited.length },
+		bounded: {
+			from: files.length,
+			out: out.sort(),
+			ownCount: ownRanked.length,
+		},
 	};
 }
 
