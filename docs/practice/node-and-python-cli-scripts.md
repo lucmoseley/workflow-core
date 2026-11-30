@@ -105,6 +105,15 @@ Researched: 2026-11-11 for this section.
 - Report only the unexpected: WARNING is "an indication that something unexpected happened". docs.python.org/3/howto/logging.html §When to use logging [standard or field body]
 - Group repeats: for "multiple errors of the same type", "consider grouping them under a single explanatory header instead of printing many similar-looking lines". clig.dev §Errors [named expert]
 
+## TypeScript files or JSDoc-typed JavaScript
+
+- Node runs erasable TypeScript with no flag from v22.18.0 and v23.6.0, marked stable from v24.12.0 and v25.2.0. It refuses `enum`, namespaces with runtime code, parameter properties and `import =`; imports and `require()` must spell the `.ts` extension; and it refuses any `.ts` file under a `node_modules` path. A `.ts` file with no `"type"` field takes the `.js` rule; `.mts` is always ESM. nodejs.org/api/typescript.html [standard or field body]
+- Node recommends TypeScript 5.8+ with `module: nodenext`, `rewriteRelativeImportExtensions`, `erasableSyntaxOnly` and `verbatimModuleSyntax`. nodejs.org/api/typescript.html [standard or field body]. Matt Pocock: with Node's TypeScript support "turning on erasableSyntaxOnly is a really good option there". totaltypescript.com/erasable-syntax-only [named expert]
+- CommonJS can `require()` an ESM module without a flag from v22.12.0, unless its graph uses top-level `await` (`ERR_REQUIRE_ASYNC_MODULE`). nodejs.org/api/modules.html [standard or field body]
+- JSDoc reaches the same checker, but cannot write call-site type arguments (microsoft/TypeScript#27387) or a non-null assertion (#23405). typescriptlang.org/docs/handbook/jsdoc-supported-types.html [standard or field body]. Rich Harris's case for JSDoc rested on skipping a build step, which type stripping now removes for `.ts` too. devclass.com, 2023-05-11 [named expert]
+- Biome's `noExplicitAny` does not see a JSDoc `{any}`; `eslint-plugin-jsdoc`'s `reject-any-type` (v58.0.0) does, and a check over the TypeScript compiler AST can (`AnyKeyword`, `JSDocAllType` in `jsDoc` nodes). biomejs.dev/linter/rules/no-explicit-any; github.com/gajus/eslint-plugin-jsdoc [standard or field body]. AI agents write `any` about 9x as often as humans. arXiv 2602.17955 [named expert]
+- Migrations write new code in TypeScript at once, and convert the rest leaves-first, or in one pass where the code is already fully typed. slack.engineering/typescript-at-slack; engineeringblog.yelp.com/2026/08/migrating-a-large-flow-monorepo-to-typescript.html [named expert]. Stripe's and Airtable's posts were not read (fetch refused).
+
 ## Tools
 
 - clig.dev names these libraries: "Node: oclif", "Python: Argparse, Click, Typer"; argparse ships with Python 3. clig.dev §Arguments and flags [named expert]
