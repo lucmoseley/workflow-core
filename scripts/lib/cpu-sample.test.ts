@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 
 const {
 	sample,
@@ -271,6 +271,34 @@ describe("holdForLoad, which keeps a suite out of an overloaded machine (#830)",
 	const hot = { overloaded: true, load1: 60, ceiling: 48 };
 	const calm = { overloaded: false, load1: 3, ceiling: 48 };
 	const noSleep = () => Promise.resolve();
+
+	it("refuses at once, never sleeping, when WFC_LOAD_NO_HOLD=1 asks for no hold (#6038)", async () => {
+		const lines: string[] = [];
+		const sleepFn = vi.fn(noSleep);
+		const go = await holdForLoad({
+			read: () => hot,
+			sleepFn,
+			env: { WFC_LOAD_NO_HOLD: "1" },
+			out: { write: (l: string) => lines.push(l) },
+		});
+		expect(go).toBe(false);
+		expect(sleepFn).not.toHaveBeenCalled();
+		expect(lines.join("")).toMatch(
+			/REFUSED — load1 60 is at or above the 48 ceiling \(#830\), and WFC_LOAD_NO_HOLD=1 asks for no load hold/,
+		);
+	});
+
+	it("starts at once below the ceiling when WFC_LOAD_NO_HOLD=1 is set", async () => {
+		const lines: string[] = [];
+		const go = await holdForLoad({
+			read: () => calm,
+			sleepFn: noSleep,
+			env: { WFC_LOAD_NO_HOLD: "1" },
+			out: { write: (l: string) => lines.push(l) },
+		});
+		expect(go).toBe(true);
+		expect(lines).toEqual([]);
+	});
 
 	it("starts at once, silently, below the ceiling", async () => {
 		const lines: string[] = [];

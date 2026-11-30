@@ -198,9 +198,10 @@ const buildOverloadText = (load) =>
 // guess, #830
 const LOAD_POLL_MS = 15_000;
 const LOAD_HOLD_MS = 5 * 60 * 1000;
+const LOAD_NO_HOLD_ENV = "WFC_LOAD_NO_HOLD";
 
 /**
- * @param {{ pollMs?: number, timeoutMs?: number, read?: () => LoadReading, sleepFn?: (ms: number) => Promise<void>, out?: { write: (s: string) => unknown } }} [options]
+ * @param {{ pollMs?: number, timeoutMs?: number, read?: () => LoadReading, sleepFn?: (ms: number) => Promise<void>, out?: { write: (s: string) => unknown }, env?: NodeJS.ProcessEnv }} [options]
  * @returns {Promise<boolean>}
  */
 function holdForLoad({
@@ -210,7 +211,16 @@ function holdForLoad({
 	sleepFn = (/** @type {number} */ ms) =>
 		new Promise((resolve) => setTimeout(resolve, ms)),
 	out = process.stderr,
+	env = process.env,
 } = {}) {
+	if (env[LOAD_NO_HOLD_ENV] === "1") {
+		const r = read();
+		if (r.overloaded)
+			out.write(
+				`run-vitest: REFUSED — ${buildOverloadText(r)}, and ${LOAD_NO_HOLD_ENV}=1 asks for no load hold (#6038).\n`,
+			);
+		return Promise.resolve(!r.overloaded);
+	}
 	const started = Date.now();
 	let announced = false;
 	const secs = () => Math.round((Date.now() - started) / 1000);
@@ -251,4 +261,5 @@ module.exports = {
 	loadCeiling,
 	sessionCeiling,
 	holdForLoad,
+	LOAD_NO_HOLD_ENV,
 };

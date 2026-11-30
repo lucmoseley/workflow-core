@@ -290,6 +290,26 @@ describe("a run that never reached a verdict (#5983)", () => {
 		);
 	});
 
+	it("runs both canary runs with the load hold off, so a hot machine refuses them inside the hook limit (#6038)", () => {
+		const run = vi.fn(healthy);
+		ensureProof({ ...buildAt(), run });
+		expect(run).toHaveBeenCalledTimes(2);
+		for (const [, opts] of run.mock.calls)
+			expect(opts.env.WFC_LOAD_NO_HOLD).toBe("1");
+	});
+
+	it("names the runner's load refusal in its inconclusive line (#6038)", () => {
+		const said: string[] = [];
+		ensureProof({
+			...buildAt(),
+			run: () => loadRefused,
+			say: (l) => said.push(l),
+		});
+		expect(said.join("\n")).toMatch(
+			/inconclusive, nothing recorded — the red run exited 75, refused before the suite ran: run-vitest: REFUSED — load1 still 27\.81/,
+		);
+	});
+
 	it("records nothing for a real shell run ended on a signal", () => {
 		command("kill -9 $$");
 		expect(ensureProof(buildAt())).toEqual({ state: "stale" });
