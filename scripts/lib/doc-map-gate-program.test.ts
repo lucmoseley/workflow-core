@@ -83,7 +83,7 @@ const seededRepoTemplate = defineTemplate((root) => {
 	execFileSync("git", ["commit", "-qm", "seed"], { cwd: root });
 });
 
-function newSeededRepo(tempDirs: string[]): TempRepo {
+function buildSeededRepo(tempDirs: string[]): TempRepo {
 	const root = mkScratchDir("doc-map-gate-");
 	tempDirs.push(root);
 	try {
@@ -185,7 +185,7 @@ function fixture(opts: FixtureOpts): string {
 		opts.docMapInHead !== false &&
 		opts.headMap === undefined;
 	const { root, git } = usesDefaultSeed
-		? newSeededRepo(temps)
+		? buildSeededRepo(temps)
 		: buildTempRepo("doc-map-gate-", temps);
 
 	writeStubs(opts.scriptsDir ?? path.join(root, "scripts"), opts);
@@ -1040,7 +1040,7 @@ describe("the copied fixture is isolated from its template (mantahostels#2079)",
 	});
 
 	it("a commit made in one seeded copy leaves a fresh seeded copy untouched", () => {
-		const { root, git } = newSeededRepo(temps);
+		const { root, git } = buildSeededRepo(temps);
 		fs.writeFileSync(path.join(root, "only-here.txt"), "x\n");
 		git("add", "--", "only-here.txt");
 		git("commit", "-qm", "only in this copy");
@@ -1048,7 +1048,7 @@ describe("the copied fixture is isolated from its template (mantahostels#2079)",
 		expect(log).toContain("only in this copy");
 		expect(log).toContain("seed");
 
-		const { root: fresh, git: freshGit } = newSeededRepo(temps);
+		const { root: fresh, git: freshGit } = buildSeededRepo(temps);
 		const freshLog = freshGit("log", "--oneline").toString();
 		expect(freshLog).toContain("seed");
 		expect(freshLog).not.toContain("only in this copy");
