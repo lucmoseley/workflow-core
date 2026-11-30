@@ -373,23 +373,35 @@ describe("countPrimitives", () => {
 });
 
 describe("planTestRun", () => {
+	const fresh = { state: "fresh" } as const;
+	const noVerdict = "`commands.test` gives no verdict yet: ";
 	it.each([
 		[
-			{ command: null, rel: "a.test.js", proofWhy: null },
+			{ command: null, rel: "a.test.js", proof: fresh },
 			{ unknown: "no `commands.test` is declared" },
 		],
 		[
-			{ command: "t", rel: null, proofWhy: null },
+			{ command: "t", rel: null, proof: fresh },
 			{ unknown: "it sits outside the host repo, where `commands.test` runs" },
 		],
 		[
-			{ command: "t", rel: "a.test.js", proofWhy: "no fresh verdict proof" },
-			{
-				unknown: "`commands.test` gives no verdict yet: no fresh verdict proof",
-			},
+			{ command: "t", rel: "a.test.js", proof: { state: "stale" } as const },
+			{ unknown: `${noVerdict}no fresh verdict proof` },
 		],
 		[
-			{ command: "t", rel: "a b.test.js", proofWhy: null },
+			{ command: "t", rel: "a.test.js", proof: { state: "none" } as const },
+			{ unknown: `${noVerdict}no canary declared (\`commands.testCanary\`)` },
+		],
+		[
+			{
+				command: "t",
+				rel: "a.test.js",
+				proof: { state: "failed", clause: "it passed" } as const,
+			},
+			{ unknown: `${noVerdict}the verdict probe failed: it passed` },
+		],
+		[
+			{ command: "t", rel: "a b.test.js", proof: fresh },
 			{ line: "t 'a b.test.js'" },
 		],
 	])("plans %o as %o", (input, plan) => {

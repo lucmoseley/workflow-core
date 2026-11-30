@@ -264,21 +264,22 @@ function parseBreaches(stdout, status) {
 
 /**
  * @param {{ command: string | null, rel: string | null,
- *   proofWhy: string | null }} input
+ *   proof: import("./verdict-probe.js").ProofState }} input
  * @returns {{ unknown: string } | { line: string }}
  */
-function planTestRun({ command, rel, proofWhy }) {
+function planTestRun({ command, rel, proof }) {
 	if (command === null) return { unknown: "no `commands.test` is declared" };
 	if (rel === null)
 		return {
 			unknown: "it sits outside the host repo, where `commands.test` runs",
 		};
-	if (proofWhy !== null)
-		return {
-			unknown: `\`commands.test\` gives no verdict yet: ${proofWhy}`,
-		};
 	// #6031
+	const { buildNoProofReason } = require("./verdict-probe.js");
 	const { shellQuote } = require("./sh-quote.js");
+	if (proof.state !== "fresh")
+		return {
+			unknown: `\`commands.test\` gives no verdict yet: ${buildNoProofReason(proof)}`,
+		};
 	return { line: `${command} ${shellQuote(rel)}` };
 }
 

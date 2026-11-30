@@ -73,13 +73,12 @@ function countBreaches(script, root) {
  */
 function countTestBreaches(file, root, { command, canary }) {
 	// #6031
-	const { buildNoProofReason, proofState } = require("./lib/verdict-probe.js");
+	const { proofState } = require("./lib/verdict-probe.js");
 	const { relativeUnder } = require("./lib/is-under.js");
-	const proof = proofState({ root, command, canary });
 	const plan = planTestRun({
 		command,
 		rel: relativeUnder(root, file),
-		proofWhy: proof.state === "fresh" ? null : buildNoProofReason(proof),
+		proof: proofState({ root, command, canary }),
 	});
 	if ("unknown" in plan) return Promise.resolve(plan);
 	const { line } = plan;

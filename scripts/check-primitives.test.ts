@@ -323,7 +323,9 @@ describe("check-primitives", () => {
 			write(core, ".claude/workflow-core.json", "{");
 			const r = await run(core, core, ["--paths-only"]);
 			expect(r.status).toBe(2);
-			expect(r.out).toContain("the config will not read");
+			expect(r.out).toMatch(
+				/the config will not read \(.+\) — repair \.claude\/workflow-core\.json; nothing was judged/,
+			);
 		});
 
 		it("judges a table naming no test where the config will not read (#6031)", async () => {
