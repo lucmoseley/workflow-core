@@ -39,7 +39,7 @@ runCheck({
 			return { okLine, data: { okLine, runs: read.rows.length, cold } };
 		}
 		const worst = over.reduce((a, r) => (r.peakMb > a.peakMb ? r : a));
-		const line = `${over.length} of ${read.rows.length} \`tsc\` run(s) peaked above their charge, the highest ${worst.peakMb} MB, ${worst.cold ? "cold" : "warm"}, at ${worst.at} against ${worst.nowMb} MB (${CHARGE}): re-measure a cold \`npm run typecheck\` and raise it (#5997)${torn}.`;
+		const line = `${over.length} of ${read.rows.length} \`tsc\` run(s) peaked above their charge, the highest ${worst.peakMb} MB, ${worst.cold ? "cold" : "warm"}, at ${worst.at} against ${worst.nowMb} MB (${CHARGE}): re-measure a cold type-check and raise it (#5997)${torn}.`;
 		ctx.warn("OUTGROWN", line);
 		ctx.say(line);
 		return {
