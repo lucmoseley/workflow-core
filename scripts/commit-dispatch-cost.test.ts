@@ -560,7 +560,6 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 			"git rev-parse",
 			"git rev-parse",
 			"git rev-parse",
-			"git rev-parse",
 			"git rev-list",
 			"git archive",
 			"tar -xf",
@@ -580,7 +579,6 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 			"git -C",
 			"sh -c",
 			"git -C",
-			"git rev-parse",
 			"git reflog",
 		]);
 	});
