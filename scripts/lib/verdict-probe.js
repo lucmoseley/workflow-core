@@ -263,7 +263,7 @@ function probe({ root, command, canary, run = shellRun, env = process.env }) {
 	const named = parseFailingFiles(red.out);
 	const namedNone = named.length === 0;
 	const unnamedClause = `on a red it prints no \`FAIL <path>\`, \`FAILED <path>::<test>\` or \`ERROR <path>\` line naming the canary ${canary}`;
-	if (!namedNone && !named.includes(canary))
+	if (named.length > 0 && !named.includes(canary))
 		return { outcome: "fail", clause: unnamedClause };
 	const others = named.filter((f) => f !== canary);
 	if (others.length > 0)
