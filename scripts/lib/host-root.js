@@ -9,7 +9,6 @@ const {
 const { caught, ignoreFailure, orFallback } = require("./caught.js");
 const { deref } = require("./deref.js");
 const { checkoutOfCommonDir } = require("./main-checkout.js");
-const { writeFd } = require("./write-fd.js");
 
 /**
  * @param {string} dir
@@ -225,7 +224,7 @@ function resolveCommitHost(cwd = process.cwd()) {
 	} catch (e) {
 		const answer = deref(cwd);
 		ignoreFailure(() =>
-			writeFd(
+			require("./write-fd.js").writeFd(
 				2,
 				`host-root: git named no top level for ${answer}, so the commit host falls back to it, and a marker stored under it may be one the commit's hook never reads (${caught(e).message.split("\n")[0]}).\n`,
 			),

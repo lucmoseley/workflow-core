@@ -1,6 +1,5 @@
 const fs = require("node:fs");
 const { caught } = require("./caught.js");
-const { pauseOrThrow } = require("./write-fd.js");
 
 // guess: one default Linux pipe buffer per read, #3663
 const CHUNK = 64 * 1024;
@@ -22,7 +21,7 @@ function readFdAll(fd) {
 			n = fs.readSync(fd, buf, 0, buf.length, null);
 		} catch (e) {
 			if (caught(e).code !== "EAGAIN") throw e;
-			pauseOrThrow(stall, e);
+			require("./write-fd.js").pauseOrThrow(stall, e);
 			continue;
 		}
 		if (n === 0) return Buffer.concat(chunks);

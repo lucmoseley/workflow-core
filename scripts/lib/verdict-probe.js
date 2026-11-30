@@ -261,11 +261,10 @@ function probe({ root, command, canary, run = shellRun, env = process.env }) {
 			clause: `it exits 0 on a red: \`${line}\` passed with ${PROBE_VAR}=1, where the canary fails`,
 		};
 	const named = parseFailingFiles(red.out);
-	if (!named.includes(canary))
-		return {
-			outcome: "fail",
-			clause: `on a red it prints no \`FAIL <path>\`, \`FAILED <path>::<test>\` or \`ERROR <path>\` line naming the canary ${canary}`,
-		};
+	const namedNone = named.length === 0;
+	const unnamedClause = `on a red it prints no \`FAIL <path>\`, \`FAILED <path>::<test>\` or \`ERROR <path>\` line naming the canary ${canary}`;
+	if (named.length > 0 && !named.includes(canary))
+		return { outcome: "fail", clause: unnamedClause };
 	const others = named.filter((f) => f !== canary);
 	if (others.length > 0)
 		return {
@@ -276,6 +275,13 @@ function probe({ root, command, canary, run = shellRun, env = process.env }) {
 	const green = run(line, { cwd: root, env: plain });
 	const greenWhy = inconclusiveWhy(green, "green");
 	if (greenWhy !== null) return { outcome: "inconclusive", why: greenWhy };
+	if (namedNone)
+		return green.code === 0
+			? { outcome: "fail", clause: unnamedClause }
+			: {
+					outcome: "inconclusive",
+					why: `the red run named no failing file and the green run exited ${green.code}, so this tree could not run \`${line}\``,
+				};
 	if (green.code !== 0)
 		return {
 			outcome: "fail",

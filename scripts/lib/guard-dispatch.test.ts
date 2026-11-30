@@ -47,7 +47,7 @@ const { hostAdapters } = require("./guard-host-ports.js") as {
 	};
 };
 
-const { writeLatches } = require("./guard-entry.js") as {
+const { writeLatches } = require("./guard-render.js") as {
 	writeLatches: (
 		env: {
 			root: string;

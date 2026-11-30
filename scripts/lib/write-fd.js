@@ -16,7 +16,6 @@
  */
 const fs = require("node:fs");
 const { caught } = require("./caught.js");
-const sleep = require("./sleep-sync.js");
 
 // #1641 guess
 const EAGAIN_PAUSE_MS = 10;
@@ -28,7 +27,7 @@ const writeStall = { ms: 0 };
 /** @param {{ ms: number }} stall @param {unknown} fault */
 function pauseOrThrow(stall, fault) {
 	if (stall.ms >= EAGAIN_CEILING_MS) throw fault;
-	sleep.sleepSync(EAGAIN_PAUSE_MS);
+	require("./sleep-sync.js").sleepSync(EAGAIN_PAUSE_MS);
 	stall.ms += EAGAIN_PAUSE_MS;
 }
 

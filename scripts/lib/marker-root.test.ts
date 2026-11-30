@@ -182,10 +182,10 @@ describe("hook-wired writers leave no marker at the host root (F8)", () => {
 		).toBe(true);
 	});
 
-	it("guard-entry.js's writeLatches writes no root dotfile for its latch", () => {
+	it("guard-render.js's writeLatches writes no root dotfile for its latch", () => {
 		const root = freshRoot();
 		const call = `require(${JSON.stringify(
-			path.resolve(__dirname, "guard-entry.js"),
+			path.resolve(__dirname, "guard-render.js"),
 		)}).writeLatches({ root: process.argv[1], payload: { session_id: "probe-sid" }, log: () => process.exit(3) }, [{ name: "file-claim", text: "" }])`;
 		const r = spawnSync("node", ["-e", call, root], { encoding: "utf8" });
 		expect(r.status).toBe(0);

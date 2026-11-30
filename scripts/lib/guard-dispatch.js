@@ -3,7 +3,8 @@ const { HOOK_GIT_TIMEOUT_MS } = require("./git.js");
 const { withGitReadMemo } = require("./git-read-memo.js");
 const { startEntryClock } = require("./hook-deadline.js");
 const { guardDisabled } = require("./workflow-core-config.js");
-const { emit, guardFile, writeLatches } = require("./guard-entry.js");
+const { emit, guardFile } = require("./guard-entry.js");
+const { writeLatches } = require("./guard-render.js");
 const { logger, readPayload } = require("./entry-input.js");
 const { hostRoot } = require("./host-root.js");
 const {
