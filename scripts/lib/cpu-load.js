@@ -11,6 +11,7 @@ const {
 	OP_MARK,
 	holdRedirectOps,
 	releaseRedirectOps,
+	SHELLS: SHELL_NAMES,
 } = require("./shell-words.js");
 const { trimEndRun } = require("./trim-run.js");
 
@@ -40,6 +41,8 @@ const BUSY_BODY = [
 
 const RESERVED = ["do", "then", "else", "elif", "!", "{", "}", "if", "time"];
 
+const SHELLS = [...SHELL_NAMES, "ksh"];
+
 const RELEVANT = [
 	"yes",
 	"stress",
@@ -51,14 +54,8 @@ const RELEVANT = [
 	"eval",
 	"flock",
 	"watch",
-	"bash",
-	"sh",
-	"dash",
-	"zsh",
-	"ksh",
+	...SHELLS,
 ];
-
-const SHELLS = ["bash", "sh", "dash", "zsh", "ksh"];
 
 const SCRIPT_WRAPPERS = ["flock", "watch"];
 
@@ -425,7 +422,11 @@ const judgeScript = (at, words, spans, scan) =>
 function judgeScriptWrapper(at, words, spans, scan) {
 	const script = wrapperScript(words, spans);
 	if (script === null)
-		return judgeRuns(at, words, { spans, scan, judged: CAP_WRAPPERS });
+		return judgeRuns(at, words, {
+			spans,
+			scan,
+			judged: [...CAP_WRAPPERS, ...SHELLS],
+		});
 	return scanText(script, at.depth + 1, at.where, scan);
 }
 
@@ -455,7 +456,7 @@ const judge = (at, raw, spans, scan) =>
 	judgeRuns(at, raw, {
 		spans,
 		scan,
-		judged: [...CAP_WRAPPERS, ...SCRIPT_WRAPPERS],
+		judged: [...CAP_WRAPPERS, ...SCRIPT_WRAPPERS, ...SHELLS],
 	});
 
 /**

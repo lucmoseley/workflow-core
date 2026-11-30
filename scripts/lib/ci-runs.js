@@ -11,10 +11,10 @@ const {
 	CONFIG_PATH,
 	readConfig,
 } = require("./workflow-core-config.js");
-const { scriptOfNpmArgv } = require("./npm-options.js");
+const { scriptOfNpmLine } = require("./npm-options.js");
 const { writeFd } = require("./write-fd.js");
 
-const NPM_CALL = /\bnpm((?:[ \t]+[^\s;&|()]+)+)/g;
+const NPM_CALL = /\bnpm(?:[ \t]+[^\s;&|()<>"'`]+)+/g;
 
 /** @typedef {import("./workflow-core-config.js").CiTool} CiTool */
 
@@ -65,8 +65,8 @@ function readCiRuns(root) {
 	 * @returns {string}
 	 */
 	const expand = (text, seen) =>
-		text.replace(NPM_CALL, (call, args) => {
-			const name = scriptOfNpmArgv(args.trim().split(/\s+/));
+		text.replace(NPM_CALL, (call) => {
+			const name = scriptOfNpmLine(call);
 			const body = name === undefined ? undefined : scripts[name];
 			if (name === undefined || typeof body !== "string" || seen.has(name))
 				return call;

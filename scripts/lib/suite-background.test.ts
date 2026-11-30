@@ -925,6 +925,12 @@ describe("lib/suite-background.js", () => {
 
 	it("strips a timeout from inside a wrapper's script string, keeping its quotes (#5874)", () => {
 		for (const [command, fix] of [
+			['sh -c "timeout 590 npm run test"', 'sh -c "npm run test"'],
+			[
+				'flock /l sh -c "timeout 590 npm run test"',
+				'flock /l sh -c "npm run test"',
+			],
+			["sh -c 'npm run test &'", "sh -c 'npm run test'"],
 			['flock /l -c "timeout 590 npm run test"', 'flock /l -c "npm run test"'],
 			[
 				'timeout 5 flock /l -c "timeout 590 npm run test"',
@@ -1214,15 +1220,11 @@ describe("a queued suite detached from a session in its own worktree (#4242)", (
 });
 
 describe("its deliberate limits", () => {
-	it.each([
-		"sh -c 'npm run test &'",
-		["bash <<'EOF'", "npm run test &", "EOF"].join("\n"),
-	])(
-		"leaves a launch behind a wrapper it does not strip unjudged: `%s`",
-		(command) => {
-			expect(verdict(command)).toBe("allow");
-		},
-	);
+	it("leaves a launch in a shell's heredoc unjudged", () => {
+		expect(verdict(["bash <<'EOF'", "npm run test &", "EOF"].join("\n"))).toBe(
+			"allow",
+		);
+	});
 
 	it.each([
 		"echo 'npm run test' | at now",
@@ -1353,8 +1355,6 @@ describe("its deliberate limits", () => {
 	});
 
 	it.each([
-		'sh -c "timeout 590 npm run test"',
-		'flock /l sh -c "timeout 590 npm run test"',
 		"flock /l -c timeout\\ 590\\ npm\\ run\\ test",
 		'flock /l --command="timeout 590 npm run test"',
 		'flock /l -xc "timeout 590 npm run test"',

@@ -311,6 +311,8 @@ describe("the memory ladder queues a launch under its rung (#2305)", () => {
 	it.each([
 		['flock /l -c "true\nnpm run test"', "npm run test -- --queue"],
 		['flock /l -c "true; npm run test"', "npm run test -- --queue"],
+		['sh -c "npm run test"', "npm run test -- --queue"],
+		['bash -ec "true; npm run test"', "npm run test -- --queue"],
 		[
 			'flock /l -c "npm run test -- a.test.ts"',
 			"npm run test -- a.test.ts --queue",
@@ -3152,15 +3154,15 @@ describe("charges a queued whole non-vitest run no more than its repo's measured
 });
 
 describe("its deliberate limits", () => {
-	it.each([
-		'sh -c "npm run test"',
-		["bash <<'EOF'", "npm run test", "EOF"].join("\n"),
-	])(
-		"walks past a launch behind `%s`, unjudged (mantahostels#2629)",
-		(command) => {
-			expect(gatedVerdict(command, 1000, NEIGHBOURS_AT_CAP)).toBe("allow");
-		},
-	);
+	it("walks past a launch in a shell's heredoc, unjudged (mantahostels#2629)", () => {
+		expect(
+			gatedVerdict(
+				["bash <<'EOF'", "npm run test", "EOF"].join("\n"),
+				1000,
+				NEIGHBOURS_AT_CAP,
+			),
+		).toBe("allow");
+	});
 
 	it("judges `npm test -- --watch` as a one-shot, on the script name alone", () => {
 		expect(readDenyReason("npm test -- --watch", 1000).split("\n")[0]).toBe(

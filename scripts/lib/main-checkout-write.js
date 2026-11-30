@@ -3,7 +3,12 @@ const { buildCutCommand, readCutOver } = require("./cutover.js");
 const { denyText } = require("./guard-verdict.js");
 const { isUnder, relativeUnder } = require("./is-under.js");
 const { lastLineTerminator } = require("./line-terminators.js");
-const { absolute, literal, programSource } = require("./shell-words.js");
+const {
+	SHELLS,
+	absolute,
+	literal,
+	programSource,
+} = require("./shell-words.js");
 const { parseCommand, walkCommands, walkGit } = require("./shell-parse.js");
 const { WORKTREES } = require("./worktree-dirs.js");
 
@@ -170,7 +175,7 @@ function refusedPath(p, ctx, dir = false) {
  * @returns {string | null}
  */
 function interpreterDir(cmd, spans, ctx) {
-	for (const run of cmd.runs()) {
+	for (const run of cmd.runs(SHELLS)) {
 		const words = run.words.map((w) => literal(w, spans).text);
 		for (const cwd of run.dirs()) {
 			const dir = runDir(words, cwd, ctx);

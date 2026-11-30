@@ -332,6 +332,27 @@ describe("an unsettled or splitting word after a literal gh (#6032)", () => {
 	});
 });
 
+describe("a write inside a sh -c or bash -c string (#6047)", () => {
+	it.each([
+		'sh -c "gh -R anthropics/claude-code issue create"',
+		'bash -c "gh issue create -R anthropics/claude-code"',
+		"bash -o pipefail -ec 'cd /tmp && gh issue create -R anthropics/claude-code' argv0",
+		'timeout 5 sh -c "true; gh pr comment 5 -b x -R anthropics/claude-code"',
+		'sh -c "$(echo gh issue) create -R anthropics/claude-code"',
+		'sh -s -c "gh -R anthropics/claude-code issue create"',
+	])("refuses %s", (command) => {
+		expect(emission(command).permissionDecision).toBe("deny");
+	});
+
+	it("passes a read, a script file and another repo's write silent", () => {
+		expect(
+			emission('sh -c "gh issue view 5 -R anthropics/claude-code"'),
+		).toBeNull();
+		expect(emission("bash gh-issue-create.sh")).toBeNull();
+		expect(emission('bash -c "gh issue create -R o/r"')).toBeNull();
+	});
+});
+
 describe("a repo flag between the group and its subcommand (#5981)", () => {
 	it.each([
 		"gh issue -R anthropics/claude-code create",

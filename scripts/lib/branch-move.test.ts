@@ -613,6 +613,7 @@ describe("what a flag makes of the word after it", () => {
 		["git switch -c main", "creating main is no return to it"],
 		["git switch --force-create main", "nor is force-creating it"],
 		["git checkout main a.md", "main with a path is two words, not the repair"],
+		['sh -c "git checkout -b foo"', "a shell's -c string is read (#6047)"],
 	])("%s is a move — %s", (command) => {
 		expect(reason(command)).toContain(MOVED);
 	});
@@ -624,7 +625,6 @@ describe("its deliberate limits", () => {
 		["env git checkout -b foo", "env"],
 		["sudo git checkout -b foo", "sudo"],
 		["timeout 5 git checkout -b foo", "timeout"],
-		['sh -c "git checkout -b foo"', "sh -c"],
 	])("%s passes unseen — a move through %s is not read", (command) => {
 		expect(run(command)).toBeNull();
 	});

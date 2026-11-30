@@ -87,6 +87,8 @@ describe("a find started at / is refused (#1006)", () => {
 		["find /usr/.. -x", "/never"],
 		["find -D", "/"],
 		["find . -x", "/"],
+		["sh -c 'find / -x'", PROJECT],
+		["bash -ec 'cd /; find . -x'", PROJECT],
 	])("reads the start point of %s from %s", (command, cwd) => {
 		expect(judge(command, { cwd })?.deny).toBeDefined();
 	});
@@ -265,7 +267,6 @@ describe("every other start point passes silently", () => {
 		["fd / -x", PROJECT],
 		["xfind / -x", PROJECT],
 		["finder / -x", PROJECT],
-		["sh -c 'find / -x'", PROJECT],
 		["cd - && find . -x", "/"],
 		["cd $UNSET && find . -x", PROJECT],
 		["env -C /usr find . -x", "/"],

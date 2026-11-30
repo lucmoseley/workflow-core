@@ -139,6 +139,7 @@ describe("a suite run whose verdict was cut from its output", () => {
 		"npm runScript test | tail -1",
 		"npm run-s test | tail -1",
 		"timeout 600 npm run test | tail -1",
+		"bash -c 'npm run test | tail -1'",
 	])("reads the launch %j", (command) => {
 		record(SID, writeLog("own.log", OWN_LOG));
 		expect(context(run(command))).toContain("Tests  1 failed | 3 passed (4)");

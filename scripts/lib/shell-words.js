@@ -283,6 +283,10 @@ const INTERPRETER_FLAGS = {
 	zsh: SHELL_FLAGS,
 };
 
+const SHELLS = Object.keys(INTERPRETER_FLAGS).filter(
+	(name) => INTERPRETER_FLAGS[name] === SHELL_FLAGS,
+);
+
 /** @param {string} name */
 function interpreterFlags(name) {
 	if (/^python([0-9].*)?$/.test(name)) return INTERPRETER_FLAGS.python;
@@ -327,6 +331,37 @@ function programSource(interpreter, words) {
 		if (option.takesNext) i++;
 	}
 	return { source: "stdin" };
+}
+
+/**
+ * @param {string} shell
+ * @param {string[]} words
+ * @returns {number | null}
+ */
+function shellStringAt(shell, words) {
+	if (!SHELLS.includes(shell)) return null;
+	const { at, inline } = shellOperandAt(words);
+	return inline && at < words.length ? at : null;
+}
+
+/**
+ * @param {string[]} words
+ * @returns {{ at: number, inline: boolean }}
+ */
+function shellOperandAt(words) {
+	let inline = false;
+	for (let i = 0; i < words.length; i++) {
+		const word = words[i] ?? "";
+		if (word === "--") return { at: i + 1, inline };
+		if (!isOption(SHELL_FLAGS, word)) return { at: i, inline };
+		const option = parseOption(SHELL_FLAGS, word);
+		if ("source" in option)
+			inline ||= [...word.slice(1)].some(
+				(c) => SHELL_FLAGS.program[`-${c}`] === "inline",
+			);
+		else i += option.takesNext ? 1 : 0;
+	}
+	return { at: words.length, inline };
 }
 
 /**
@@ -1221,6 +1256,8 @@ module.exports = {
 	typedWord,
 	isGhCommand,
 	programSource,
+	shellStringAt,
+	SHELLS,
 	stepGitOptions,
 	ghCall,
 	dispatchingGhCall,
