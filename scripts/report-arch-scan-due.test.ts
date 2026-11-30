@@ -715,26 +715,34 @@ describe("the daily filing run", () => {
 			"the build ticket in the own tracker's full form",
 			"Deepen the thing (O/R#41)",
 			0,
+			": nothing filed.",
 		],
-		["another tracker's issue of that number", "Fix o/other#41", 1],
+		[
+			"another tracker's issue of that number",
+			"Fix o/other#41",
+			1,
+			"Filed https://github.com/o/r/issues/999",
+		],
+		[
+			"the same number in a tracker whose name ends in the own one",
+			"Fix my-o/r#41",
+			1,
+			"Filed https://github.com/o/r/issues/999",
+		],
 	])(
 		"on a commit naming %s (%s), files %i due issue(s) (#6104)",
-		(_, message, files) => {
+		(_, message, files, printed) => {
 			const r = repo({ tracker: "o/r" });
 			const scanned = commit(r, { "a.js": 1 });
 			writeRecord(r.root, [buildScanLine(scanned)]);
 			seedTracker(r, [
 				{ number: 41, title: BUILD, closedAt: "2026-09-01T00:00:00Z" },
 			]);
-			const sha = commit(r, { "a.js": 3 }, IN, message);
+			commit(r, { "a.js": 3 }, IN, message);
 
 			const { code, stdout } = run(r, []);
 			expect(code).toBe(0);
-			expect(stdout).toContain(
-				files
-					? `${sha} is a non-test code commit`
-					: `no non-test code commit since ${scanned} (newest scan line), and after #41 closed at 2026-09-01T00:00:00Z: nothing filed.`,
-			);
+			expect(stdout).toContain(printed);
 			expect(readCreates(r)).toHaveLength(files);
 		},
 	);
@@ -748,9 +756,6 @@ describe("the daily filing run", () => {
 		expect(code).toBe(0);
 		expect(stdout).toContain(
 			`#40, the open build ticket "${BUILD}" holds the repo: nothing filed.`,
-		);
-		expect(readGhCalls(r)).toMatch(
-			/issue list --state all --label origin:architecture-scan /,
 		);
 		expect(readGhWrites(r)).toEqual([]);
 	});
@@ -786,7 +791,11 @@ describe("the daily filing run", () => {
 		const again = run(r, [], "2026-10-13T06:00:00Z");
 		expect(again.code).toBe(0);
 		expect(again.stdout).toContain(`${after} is a non-test code commit`);
-		expect(readCreates(r)).toHaveLength(1);
+		expect(readCreates(r)).toEqual([
+			expect.stringContaining(
+				`Qualifying commit, since ${scanned} (newest scan line), and after #42 closed at 2026-10-03T00:00:00Z: ${after}`,
+			),
+		]);
 	});
 
 	it("counts a commit made before the build ticket closed that landed after it, by its merge (#6104)", () => {

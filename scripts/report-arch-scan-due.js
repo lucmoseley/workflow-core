@@ -23,7 +23,6 @@ const {
 	UPSTREAM_TRACKER,
 } = require("./lib/workflow-core-config");
 const { takesLabel } = require("./lib/takes-label");
-const { originLabel } = require("./lib/issue-origin");
 const { execGit } = require("./lib/git.js");
 const { FULL_SHA } = require("./lib/commit-sha.js");
 const { buildStandaloneLine } = require("./lib/standalone-line.js");
@@ -319,12 +318,12 @@ function readLandedAfter(closedAt, end) {
 
 // #6104
 /**
- * @param {Issue} build
+ * @param {number} number
  * @param {string | undefined} tracker
  */
-function buildTicketRefRe(build, tracker) {
-	const own = tracker ? `|(?<=(?<![\\w/])${escapeRe(tracker)})` : "";
-	return new RegExp(`(?:(?<![\\w/])${own})#${build.number}(?!\\d)`, "i");
+function buildTicketRefRe(number, tracker) {
+	const own = tracker ? `|(?<=(?<![\\w./-])${escapeRe(tracker)})` : "";
+	return new RegExp(`(?:(?<![\\w/])${own})#${number}(?!\\d)`, "i");
 }
 
 // #6104
@@ -346,7 +345,7 @@ function readScanState() {
 	const end = readWindowEnd();
 	const commits = readWindowCommits(start, end.sha, config.exclude);
 	const builds = findTrackingIssuesByPrefix(
-		{ titlePrefix: BUILD_PREFIX, label: originLabel("architecture-scan") },
+		{ titlePrefix: BUILD_PREFIX },
 		"all",
 	);
 	const build = builds.reduce(
@@ -356,7 +355,7 @@ function readScanState() {
 	const buildRef =
 		build &&
 		buildTicketRefRe(
-			build,
+			build.number,
 			/** @type {string | undefined} */ (resolveKey("tracker")),
 		);
 	const landed = build?.closedAt
