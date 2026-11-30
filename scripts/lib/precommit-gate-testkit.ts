@@ -178,7 +178,7 @@ export function cutLocalGateBlock(hook: string = HOOK): string {
 	return lines.slice(start, end + 1).join("\n");
 }
 
-export const SIGNAL_STATUS = path.join(
+export const SIGNAL_STATUS_MODULE = path.join(
 	ROOT,
 	"scripts",
 	"lib",
@@ -193,7 +193,7 @@ export function writeCheckerDelegates(root: string, names: string[]): void {
 		fs.writeFileSync(
 			path.join(root, "scripts", name),
 			"const { spawnSync } = require('node:child_process');\n" +
-				`const { childStatus } = require(${JSON.stringify(SIGNAL_STATUS)});\n` +
+				`const { childStatus } = require(${JSON.stringify(SIGNAL_STATUS_MODULE)});\n` +
 				`const r = spawnSync(process.execPath, [${JSON.stringify(path.join(ROOT, "scripts", name))}, ...process.argv.slice(2)], { stdio: 'inherit' });\n` +
 				"process.exit(childStatus(r.status, r.signal, 1));\n",
 		);
