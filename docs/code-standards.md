@@ -6,7 +6,7 @@ The core's own choices beside the plugin's standards base, `docs/code-standards-
 
 | Path | Base rule | Change | Merit ground | Ticket |
 |---|---|---|---|---|
-| `scripts/templates/adopter/reference-roadmap.html` | §T7 | excepted | a stack it cannot fit: the inline `<script>` of one self-contained page opened straight in a browser, with no module, importer or test to inject across; its DOM reads and writes and its 60 ms re-render pause are the page's whole job | #6030 |
+| `scripts/templates/adopter/reference-roadmap.html` | §T7 | excepted | no defect behind the rule here: §T7 exists so every branch runs in-process, and this page is a document copied once into an adopter and opened in a browser, which nothing loads in-process; an injected document or timer would be a seam with one adapter, which §G7 removes | #6030 |
 
 ## Route rows
 
