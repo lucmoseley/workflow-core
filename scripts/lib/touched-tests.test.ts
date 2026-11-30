@@ -69,6 +69,8 @@ const FILES: Record<string, string> = {
 	"scripts/m/sub/load.py": "Z = 1\n",
 	"scripts/m/test_load.py": 'spec(HERE / "sub" / "load.py")\n',
 	"scripts/elsewhere/run.py": "print(2)\n",
+	"plan/state.json": "{}\n",
+	"scripts/m/test_state.py": 'STATE = Path("plan/state.json")\n',
 };
 const EDGES = { "doc.md": ["doc.test.ts"] };
 
@@ -230,6 +232,12 @@ describe("selectTouched", () => {
 			"scripts/m/test_load.py",
 		]);
 		expect(resolvePy(["scripts/elsewhere/run.py"]).files).toEqual([]);
+	});
+
+	it("selects a pytest file naming a changed file by its path from the repo root (#6060)", () => {
+		expect(resolvePy(["plan/state.json"]).files).toEqual([
+			"scripts/m/test_state.py",
+		]);
 	});
 
 	it("keeps pytest's lexical edges where the manifest will not render", () => {
