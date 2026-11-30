@@ -2,7 +2,8 @@ import { execSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, afterEach } from "vitest";
+import { afterEach } from "vitest";
+import { defineKeyedTemplate } from "./git-fixture.js";
 import { shellQuote } from "./sh-quote.js";
 
 export interface AdopterFixture {
@@ -35,50 +36,31 @@ export function writeJson(at: string, doc: unknown) {
 	fs.writeFileSync(at, JSON.stringify(doc));
 }
 
-function gitCloneAt(
-	dir: string,
-	{ tag, branch }: { tag?: string; branch?: string },
-) {
-	fs.mkdirSync(dir, { recursive: true });
-	execSync("git init -q -b main", { cwd: dir });
-	execSync(
-		"git -c user.email=a@a -c user.name=a commit -q --allow-empty -m x",
-		{
-			cwd: dir,
-		},
-	);
-	if (tag) execSync(`git tag ${shellQuote(tag)}`, { cwd: dir });
-	if (branch && branch !== "main")
-		execSync(`git checkout -q -b ${shellQuote(branch)}`, { cwd: dir });
+interface SupplyRef {
+	tag?: string;
+	branch?: string;
 }
 
 export function adopterFixtures(prefix: string) {
 	let made: string[] = [];
-	// measured, #6045: building the supply clone by git was ~110 ms of a ~130 ms case
-	const supplies = new Map<string, string>();
+	const supplyClone = defineKeyedTemplate(
+		({ tag, branch }: SupplyRef) =>
+			(dir) => {
+				execSync("git init -q -b main", { cwd: dir });
+				execSync(
+					"git -c user.email=a@a -c user.name=a commit -q --allow-empty -m x",
+					{ cwd: dir },
+				);
+				if (tag) execSync(`git tag ${shellQuote(tag)}`, { cwd: dir });
+				if (branch && branch !== "main")
+					execSync(`git checkout -q -b ${shellQuote(branch)}`, { cwd: dir });
+			},
+	);
 
 	afterEach(() => {
 		for (const dir of made) fs.rmSync(dir, { recursive: true, force: true });
 		made = [];
 	});
-	afterAll(() => {
-		for (const dir of supplies.values())
-			fs.rmSync(path.dirname(dir), { recursive: true, force: true });
-	});
-
-	const copySupply = (dir: string, ref: { tag?: string; branch?: string }) => {
-		const key = JSON.stringify([ref.tag ?? null, ref.branch ?? null]);
-		let built = supplies.get(key);
-		if (!built) {
-			built = path.join(
-				fs.mkdtempSync(path.join(os.tmpdir(), `${prefix}supply-`)),
-				"clone",
-			);
-			gitCloneAt(built, ref);
-			supplies.set(key, built);
-		}
-		fs.cpSync(built, dir, { recursive: true });
-	};
 
 	return function fixture(options: FixtureOptions = {}): AdopterFixture {
 		const {
@@ -138,7 +120,10 @@ export function adopterFixtures(prefix: string) {
 			? path.resolve(tmp, marketplaceDir)
 			: clone;
 		if (supplyTag || supplyBranch)
-			copySupply(supplyDir, { tag: supplyTag, branch: supplyBranch });
+			supplyClone.instantiate(supplyDir, {
+				tag: supplyTag,
+				branch: supplyBranch,
+			});
 
 		if (!unregisteredMarketplace) {
 			const dir = supplyDir;

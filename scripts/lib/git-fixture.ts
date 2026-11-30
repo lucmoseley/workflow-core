@@ -85,11 +85,14 @@ class Template {
 	constructor(
 		private readonly build: BuildFn,
 		private readonly leakCheckMode: LeakCheckMode,
+		cleanUpAfterAll = true,
 	) {
-		afterAll(() => {
-			if (this.dir) fs.rmSync(this.dir, { recursive: true, force: true });
-			this.dir = null;
-		});
+		if (cleanUpAfterAll) afterAll(() => this.dispose());
+	}
+
+	dispose(): void {
+		if (this.dir) fs.rmSync(this.dir, { recursive: true, force: true });
+		this.dir = null;
 	}
 
 	private ensureBuilt(): string {
@@ -411,6 +414,37 @@ export function defineTemplate(
 					`git-fixture: no variant named "${variant}" — defined: ` +
 						`${[...templates.keys()].join(", ")}`,
 				);
+			}
+			return template.instantiate(destination, instOpts);
+		},
+	};
+}
+
+export interface KeyedTemplateHandle<K> {
+	instantiate: (
+		destination: string,
+		key: K,
+		options?: InstantiateOptions,
+	) => string;
+}
+
+export function defineKeyedTemplate<K>(
+	buildFor: (key: K) => BuildFn,
+	options: DefineTemplateOptions = {},
+): KeyedTemplateHandle<K> {
+	const leakCheckMode = options.leakCheck ?? "always";
+	const templates = new Map<string, Template>();
+	afterAll(() => {
+		for (const template of templates.values()) template.dispose();
+		templates.clear();
+	});
+	return {
+		instantiate: (destination, key, instOpts) => {
+			const id = JSON.stringify(key);
+			let template = templates.get(id);
+			if (!template) {
+				template = new Template(buildFor(key), leakCheckMode, false);
+				templates.set(id, template);
 			}
 			return template.instantiate(destination, instOpts);
 		},
