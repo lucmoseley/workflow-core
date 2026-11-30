@@ -1,17 +1,16 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { compareVersions, parseTag } = require("./compare-versions.js");
+const { execGit } = require("./git.js");
 const { CONFIG_PATH } = require("./workflow-core-config.js");
 
 /**
- * @param {string} root
+ * @param {string} text
  * @returns {string|null}
  */
-function readWalkedTo(root) {
+function parseWalkedTo(text) {
 	try {
-		const doc = JSON.parse(
-			fs.readFileSync(path.join(root, CONFIG_PATH), "utf8"),
-		);
+		const doc = JSON.parse(text);
 		return typeof doc.walkedTo === "string" ? doc.walkedTo : null;
 	} catch {
 		return null;
@@ -19,13 +18,44 @@ function readWalkedTo(root) {
 }
 
 /**
- * #6028
+ * @param {string} root
+ * @returns {string|null}
+ */
+function readWalkedTo(root) {
+	try {
+		return parseWalkedTo(fs.readFileSync(path.join(root, CONFIG_PATH), "utf8"));
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * @param {string} root
+ * @returns {string|null}
+ */
+function readCommittedWalkedTo(root) {
+	try {
+		return parseWalkedTo(
+			String(
+				execGit(["show", `HEAD:${CONFIG_PATH}`], {
+					cwd: root,
+					encoding: "utf8",
+					stdio: ["ignore", "pipe", "ignore"],
+				}),
+			),
+		);
+	} catch {
+		return null;
+	}
+}
+
+/**
  * @param {string} root
  * @param {string} tag
  * @returns {boolean}
  */
-function walkedThrough(root, tag) {
-	const walked = readWalkedTo(root);
+function hasWalkedThrough(root, tag) {
+	const walked = readCommittedWalkedTo(root);
 	if (walked === null) return false;
 	const held = parseTag(walked);
 	const want = parseTag(tag);
@@ -34,4 +64,4 @@ function walkedThrough(root, tag) {
 		: walked === tag;
 }
 
-module.exports = { readWalkedTo, walkedThrough };
+module.exports = { readWalkedTo, hasWalkedThrough };

@@ -110,6 +110,7 @@ resolve_script_paths() {
     return 0
   fi
   local re='(^|[^A-Za-z0-9_./$}-])(\./)?(scripts|docs)/([A-Za-z0-9_*.-][A-Za-z0-9_*./-]*)'
+  # #6028
   while [[ "$text" =~ $re ]]; do
     whole="${BASH_REMATCH[0]}"
     edge="${BASH_REMATCH[1]}"
@@ -120,7 +121,7 @@ resolve_script_paths() {
     name="${rest%"${rest##*[!.]}"}"
     out+="$pre$edge"
     if [[ -n "$name" && "$_SP_HOST_OWNED" != *$'\n'"$dir/$name"$'\n'* && -e "$root/$dir/$name" ]] &&
-      ! [[ "$seen$pre$edge" =~ resolve-core\.js[[:space:]]+$ ]]; then
+      ! [[ "$seen$pre$edge" =~ resolve-core\.js[[:blank:]]+$ ]]; then
       out+="$(sp_shell_word "$root/$dir/$name")${rest:${#name}}"
     else
       out+="${dot}$dir/$rest"

@@ -349,9 +349,13 @@ describe("in a plugin install", () => {
 		],
 		["no path at all", () => "no path at all"],
 		[
-			"run `node scripts/lib/resolve-core.js scripts/a.js --dry-run`",
+			"(#6028) resolve-core.js\nscripts/a.js starts a line",
+			(r) => `(#6028) resolve-core.js\n${r}/scripts/a.js starts a line`,
+		],
+		[
+			"(#6028) run `node scripts/lib/resolve-core.js scripts/a.js --dry-run`",
 			(r) =>
-				`run \`node ${r}/scripts/lib/resolve-core.js scripts/a.js --dry-run\``,
+				`(#6028) run \`node ${r}/scripts/lib/resolve-core.js scripts/a.js --dry-run\``,
 		],
 	];
 

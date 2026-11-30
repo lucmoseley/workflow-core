@@ -240,20 +240,39 @@ describe("guard-plugin-gap.js's corrected reporting (#251)", () => {
 		expect(report({ root, pluginRoot, configDir })).toBeNull();
 	});
 
-	it("names no walk where walkedTo already reaches the pin (#6028)", () => {
-		const { root, pluginRoot, configDir } = fixture({
-			pinRef: "v1.1.11",
-			installedVersion: "1.1.11",
-			supplyTag: "v1.1.11",
-		});
-		setPendingConsent(root, "v1.1.11", { configDir });
+	const walked = (root: string, walkedTo: string, commit: boolean) => {
+		const git = (...args: string[]) =>
+			execFileSync("git", args, { cwd: root, stdio: "ignore" });
+		git("init", "-q");
 		fs.mkdirSync(path.join(root, ".claude"), { recursive: true });
 		fs.writeFileSync(
 			path.join(root, ".claude", "workflow-core.json"),
-			JSON.stringify({ walkedTo: "v1.1.11" }),
+			JSON.stringify({ walkedTo }),
 		);
-		expect(report({ root, pluginRoot, configDir })).toBeNull();
-	});
+		if (!commit) return;
+		git("add", ".claude/workflow-core.json");
+		git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "walk");
+	};
+
+	it.each([
+		["at", "v1.1.11", true, false],
+		["past", "v1.2.0", true, false],
+		["short of", "v1.1.10", true, true],
+		["uncommitted at", "v1.1.11", false, true],
+	])(
+		"against the #5286 case, names the walk only where the committed walkedTo is not at or past the pin: walkedTo %s it (#6028)",
+		(_, walkedTo, commit, named) => {
+			const { root, pluginRoot, configDir } = fixture({
+				pinRef: "v1.1.11",
+				installedVersion: "1.1.11",
+				supplyTag: "v1.1.11",
+			});
+			setPendingConsent(root, "v1.1.11", { configDir });
+			walked(root, walkedTo, commit);
+			const text = report({ root, pluginRoot, configDir }) ?? "";
+			expect(text.includes("its migration walk has not landed")).toBe(named);
+		},
+	);
 });
 
 describe("guard-plugin-gap.js leaves an install at its pin alone (#747)", () => {

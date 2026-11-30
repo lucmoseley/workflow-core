@@ -1,5 +1,4 @@
 // @vitest-environment node
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -7,6 +6,7 @@ import { describe, expect, it } from "vitest";
 
 const { walkCommand } = require("./walk-command.js");
 const { resolveScriptPaths } = require("./script-path.js");
+const { keptSpawn } = require("./kept-spawn.js");
 
 describe("walkCommand (#5286)", () => {
 	it("names the core's own script in a source checkout", () => {
@@ -41,7 +41,7 @@ describe("walkCommand (#5286)", () => {
 			const env = { ...process.env, WFC_SCRIPT_ROOT: install };
 			const printed = resolveScriptPaths(walkCommand(env), env);
 			expect(printed).toMatch(/ scripts\/upgrade\.js$/);
-			const r = spawnSync("sh", ["-c", printed], {
+			const r = keptSpawn("boundary").spawnSync("sh", ["-c", printed], {
 				cwd: install,
 				env: { ...env, WORKFLOW_CORE_DIR: install },
 				encoding: "utf8",
