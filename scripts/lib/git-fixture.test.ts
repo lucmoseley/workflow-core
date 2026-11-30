@@ -7,6 +7,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	copyTemplate,
+	defineKeyedTemplate,
 	defineTemplate,
 	isSkippedFromLeakScan,
 	mkDirOutsideRepo,
@@ -328,6 +329,41 @@ describe("a named-variant template", () => {
 		expect(() => template.instantiate(path.join(root, "x"), "nope")).toThrow(
 			/nope/,
 		);
+	});
+});
+
+describe("a keyed template", () => {
+	const builds: string[] = [];
+	const template = defineKeyedTemplate(({ tag }: { tag: string }) => (dir) => {
+		builds.push(tag);
+		initRepo(dir);
+		git(dir, "tag", tag);
+	});
+
+	it("builds each distinct key once, on first use, and copies it after", () => {
+		for (const [i, tag] of ["v1", "v2", "v1", "v2", "v1"].entries())
+			template.instantiate(path.join(root, `copy-${i}`), { tag });
+		expect(builds).toEqual(["v1", "v2"]);
+		expect(git(path.join(root, "copy-2"), "tag").trim()).toBe("v1");
+		expect(git(path.join(root, "copy-3"), "tag").trim()).toBe("v2");
+	});
+});
+
+describe("a template whose build throws", () => {
+	const broken = defineTemplate(() => {
+		throw new Error("build failed");
+	});
+	const templateDirs = () =>
+		fs
+			.readdirSync(scratchBase())
+			.filter((name) => name.startsWith("git-fixture-tpl-"));
+
+	it("removes the directory it was building into", () => {
+		const before = templateDirs();
+		expect(() => broken.instantiate(path.join(root, "x"))).toThrow(
+			"build failed",
+		);
+		expect(templateDirs()).toEqual(before);
 	});
 });
 
