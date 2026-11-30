@@ -2,25 +2,14 @@ const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const { hostRoot } = require("./host-root.js");
-const { markersDir } = require("./marker-root.js");
 const { guardDisabled } = require("./workflow-core-config.js");
 const { caught } = require("./caught.js");
 const { HOOK_GIT_TIMEOUT_MS } = require("./git.js");
 const { logger, readPayload } = require("./entry-input.js");
-const { trimEndRun } = require("./trim-run.js");
-const { writeFd } = require("./write-fd.js");
-const { AFTER_EVENTS } = require("./hook-events.js");
-const {
-	agentKey,
-	bare,
-	kitContext,
-	latchPath,
-	sharedReaders,
-	warnId,
-} = require("./kit-context.js");
 
 /**
- * @typedef {"PreToolUse" | (typeof AFTER_EVENTS)[number] | "UserPromptSubmit" | "SessionStart"} HookEvent
+ * @typedef {typeof import("./hook-events.js").AFTER_EVENTS} AfterEvents
+ * @typedef {"PreToolUse" | AfterEvents[number] | "UserPromptSubmit" | "SessionStart"} HookEvent
  * @typedef {object} Injection
  * @property {string[]} injectRules
  * @property {string[]} [skip]
@@ -46,7 +35,9 @@ function guardFile() {
  */
 const contextEvent = (named, declared) =>
 	typeof named === "string" &&
-	/** @type {readonly string[]} */ (AFTER_EVENTS).includes(named)
+	/** @type {readonly string[]} */ (
+		require("./hook-events.js").AFTER_EVENTS
+	).includes(named)
 		? /** @type {HookEvent} */ (named)
 		: declared;
 
@@ -55,7 +46,7 @@ const contextEvent = (named, declared) =>
  * @param {Record<string, unknown>} output
  */
 function emit(event, output) {
-	writeFd(
+	require("./write-fd.js").writeFd(
 		1,
 		JSON.stringify(require("./hook-envelope.js").envelope(event, output)),
 	);
@@ -97,6 +88,7 @@ function makeDir(dir) {
  * @returns {string[][]}
  */
 function tabRecords(text, n) {
+	const { trimEndRun } = require("./trim-run.js");
 	return text
 		.split("\n")
 		.slice(0, -1)
@@ -156,6 +148,7 @@ function renderInjection(
 	decision,
 	{ payload, root, name, log, room, corePaths },
 ) {
+	const { agentKey, bare, latchPath } = require("./kit-context.js");
 	const { prelude: written = "" } = decision;
 	const prelude = respelled(written, corePaths);
 	const overRoom = !!prelude && !!room && prelude.length > room();
@@ -204,7 +197,7 @@ function renderInjection(
 function overCapReason({ name, id, bytes, cap, root }) {
 	const file = require("./rule-text.js").fragmentPath(id, root);
 	const own = Buffer.byteLength(
-		trimEndRun(fs.readFileSync(file, "utf8"), "\n"),
+		require("./trim-run.js").trimEndRun(fs.readFileSync(file, "utf8"), "\n"),
 	);
 	const madeOf =
 		bytes > own
@@ -225,6 +218,7 @@ const respelled = (text, corePaths) =>
  * @param {string} root
  */
 function readRules(ids, root) {
+	const { bare } = require("./kit-context.js");
 	const { readRuleText } = require("./rule-text.js");
 	const { readRuleCap } = require("./rule-emission.js");
 	return {
@@ -238,7 +232,9 @@ function readRules(ids, root) {
  * @returns {Latch[]}
  */
 const ownLatches = ({ latchAfter, latchWrites = [] }) => [
-	...(latchAfter ? [{ name: warnId(latchAfter), text: "" }] : []),
+	...(latchAfter
+		? [{ name: require("./kit-context.js").warnId(latchAfter), text: "" }]
+		: []),
 	...latchWrites,
 ];
 
@@ -292,6 +288,7 @@ function fitCap(prelude, want, cap, room) {
  * @param {Latch[]} latches
  */
 function writeLatches({ root, payload, log }, latches) {
+	const { agentKey, latchPath } = require("./kit-context.js");
 	const key = agentKey(payload);
 	if (!key) return;
 	for (const { name, text } of latches) {
@@ -311,6 +308,7 @@ function writeLatches({ root, payload, log }, latches) {
 function startDetached({ script, log: logName }, root, log) {
 	if (!path.isAbsolute(script))
 		throw new Error(`launch script ${script} is no absolute path`);
+	const { markersDir } = require("./marker-root.js");
 	const fd = fs.openSync(path.join(markersDir(root), logName), "a");
 	try {
 		const child = spawn("node", [script], {
@@ -350,7 +348,7 @@ function refuseIfRunByHand(event, byHand) {
 	const instead = byHand
 		? `; run ${require("./script-path.js").resolveScriptPaths(byHand)}`
 		: "";
-	writeFd(
+	require("./write-fd.js").writeFd(
 		2,
 		`${guardFile()}: a ${event} hook, which reads its payload on stdin and takes no arguments — refused before reading stdin, nothing done${instead}\n`,
 	);
@@ -390,6 +388,7 @@ function run({
 			return entryLog(`no ${field} in payload — ${noun} allowed unchecked`);
 		/** @type {PortEnv} */
 		const env = { root, payload, log: entryLog };
+		const { kitContext, sharedReaders } = require("./kit-context.js");
 		const own = ports ? ports(env) : /** @type {P} */ ({});
 		const ctx = kitContext(env, sharedReaders(root, entryLog));
 		const judge =

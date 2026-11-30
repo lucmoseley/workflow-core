@@ -1,7 +1,5 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const { isDenyingCore } = require("./deny-capable.js");
-const { clausesAdmit } = require("./if-clause.js");
 
 const DISPATCH_ENTRY = "scripts/guard-dispatch.js";
 
@@ -77,7 +75,11 @@ function isAdmitted(row, payload) {
 		payload.tool_input
 	);
 	const command = typeof input?.command === "string" ? input.command : "";
-	return clausesAdmit(row.if, toolOf(payload), command);
+	return require("./if-clause.js").clausesAdmit(
+		row.if,
+		toolOf(payload),
+		command,
+	);
 }
 
 /**
@@ -104,7 +106,8 @@ function denyingCoresOn(payload, host) {
 	return readDispatchRows("PreToolUse")
 		.filter(
 			(row) =>
-				isDispatchedOn(row, payload, host) && isDenyingCore(corePath(row.core)),
+				isDispatchedOn(row, payload, host) &&
+				require("./deny-capable.js").isDenyingCore(corePath(row.core)),
 		)
 		.map((row) => row.name);
 }
