@@ -9,6 +9,7 @@ import { dispatch, gateSetOf, type Ports } from "./precommit-dispatch.js";
 import { readStaged } from "./precommit-dispatch-ports.js";
 import { buildRepoPorts, STOPPED_LINE } from "./precommit-gate-testkit";
 import { GATES } from "./precommit-gates.js";
+import { signalStatus } from "./signal-status.js";
 
 type Arm =
 	| { always: true }
@@ -100,7 +101,8 @@ async function run(
 	let stagedReads = 0;
 	const dir = opts.dir ?? repo({}, { "a.txt": "a\n" });
 	const ran: string[] = [];
-	let caught: number | null = opts.stagedFails === "signal" ? 128 + 15 : null;
+	let caught: number | null =
+		opts.stagedFails === "signal" ? signalStatus("SIGTERM") : null;
 	let out = "";
 	let err = "";
 	const exit = await dispatch({
@@ -129,7 +131,7 @@ async function run(
 				if (r.throws === "load") throw new Error(`${r.id} will not load`);
 				return () => {
 					ran.push(r.id);
-					if (r.id === opts.signalIn) caught = 128 + 15;
+					if (r.id === opts.signalIn) caught = signalStatus("SIGTERM");
 					if (r.throws === "run") throw new Error(`${r.id} blew up`);
 					return {
 						exit: r.result?.exit ?? 0,
@@ -294,7 +296,7 @@ describe("a caught signal (#5188)", () => {
 		const r = await run([buildRow("one"), buildRow("hit"), buildRow("after")], {
 			signalIn: "hit",
 		});
-		expect(r.exit).toBe(128 + 15);
+		expect(r.exit).toBe(signalStatus("SIGTERM"));
 		expect(r.ran).toEqual(["one", "hit"]);
 		expect(r.err).toBe(`one err\nhit err\n${STOPPED_LINE}`);
 	});
@@ -303,7 +305,7 @@ describe("a caught signal (#5188)", () => {
 		const r = await run([buildRow("one"), buildRow("last")], {
 			signalIn: "last",
 		});
-		expect(r.exit).toBe(128 + 15);
+		expect(r.exit).toBe(signalStatus("SIGTERM"));
 		expect(r.ran).toEqual(["one", "last"]);
 	});
 
@@ -314,7 +316,7 @@ describe("a caught signal (#5188)", () => {
 				signalIn: "hit",
 			},
 		);
-		expect(red.exit).toBe(128 + 15);
+		expect(red.exit).toBe(signalStatus("SIGTERM"));
 		const warn = await run(
 			[
 				buildRow("hit", { policy: "warn", result: { exit: 2 } }),
@@ -322,7 +324,7 @@ describe("a caught signal (#5188)", () => {
 			],
 			{ signalIn: "hit" },
 		);
-		expect(warn.exit).toBe(128 + 15);
+		expect(warn.exit).toBe(signalStatus("SIGTERM"));
 		expect(warn.ran).toEqual(["hit"]);
 	});
 });
@@ -441,7 +443,7 @@ describe("a staged list git will not name", () => {
 
 	it("exits 128 + n, saying a signal stopped it, where one killed git", async () => {
 		const r = await run([onPaths], { stagedFails: "signal" });
-		expect(r.exit).toBe(128 + 15);
+		expect(r.exit).toBe(signalStatus("SIGTERM"));
 		expect(r.ran).toEqual([]);
 		expect(r.err).toBe(STOPPED_LINE);
 	});

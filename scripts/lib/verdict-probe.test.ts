@@ -196,6 +196,31 @@ describe("the proof record", () => {
 		}
 	});
 
+	it("names a walk gap once where two runner starts reach it (#6016)", () => {
+		fs.writeFileSync(
+			path.join(root, "gap.js"),
+			`require(require("node:path").join(process.argv[2], "x.js"));\n`,
+		);
+		for (const start of ["one.js", "two.js"])
+			fs.writeFileSync(path.join(root, start), `require("./gap.js");\n`);
+		const said: string[] = [];
+		const run = (_line: string, { env }: { env: NodeJS.ProcessEnv }) =>
+			env.WFC_VERDICT_PROBE
+				? { code: 1, out: ` FAIL  ${CANARY}` }
+				: { code: 0, out: "" };
+		ensureProof({
+			root,
+			command: "node one.js && node two.js",
+			canary: CANARY,
+			markers,
+			run,
+			say: (l) => said.push(l),
+		});
+		expect(said.filter((l) => l.includes("gap.js"))).toEqual([
+			expect.stringMatching(/gap\.js holds a load the walk cannot read/),
+		]);
+	});
+
 	it("reads an unreadable record as stale, never fresh", () => {
 		fs.writeFileSync(path.join(markers, "verdict-proof.json"), "{not json");
 		expect(

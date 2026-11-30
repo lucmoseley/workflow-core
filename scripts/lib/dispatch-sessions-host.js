@@ -1,7 +1,7 @@
 const { spawn, spawnSync } = require("node:child_process");
-const os = require("node:os");
 const path = require("node:path");
 const { ignoreFailure } = require("./caught.js");
+const { childStatus, signalStatus } = require("./signal-status.js");
 
 const SCRIPTS = path.resolve(__dirname, "..");
 
@@ -32,8 +32,7 @@ function node(script, args, { env, cwd, stdin }) {
 		maxBuffer: HELPER_OUTPUT_MAX_BYTES,
 	});
 	return {
-		status:
-			r.status ?? 128 + (os.constants.signals[r.signal ?? "SIGKILL"] ?? 9),
+		status: childStatus(r.status, r.signal, signalStatus("SIGKILL")),
 		stdout: r.stdout ?? "",
 		stderr: r.stderr ?? (r.error ? `${r.error.message}\n` : ""),
 	};
@@ -111,7 +110,7 @@ function launch(argv, { cwd, env, timeoutS }) {
 			finish(127);
 		});
 		child.on("exit", (code, signal) => {
-			status = code ?? 128 + (os.constants.signals[signal ?? "SIGKILL"] ?? 9);
+			status = childStatus(code, signal, signalStatus("SIGKILL"));
 			if (timedOut) finish(status);
 		});
 		child.on("close", () => finish(status ?? 1));

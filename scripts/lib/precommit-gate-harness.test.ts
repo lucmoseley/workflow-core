@@ -15,7 +15,12 @@ import {
 	registerTempCleanup,
 	stagedRepo,
 } from "./precommit-gate-harness";
-import { HOOK, ROOT, writeCheckerDelegates } from "./precommit-gate-testkit";
+import {
+	HOOK,
+	ROOT,
+	SIGNAL_STATUS_MODULE,
+	writeCheckerDelegates,
+} from "./precommit-gate-testkit";
 import { runInProcess } from "./run-in-process.js";
 
 const temps = registerTempCleanup();
@@ -356,11 +361,11 @@ describe("writeCheckerDelegates (mantahostels#2073)", () => {
 
 		const result = runInProcess(delegate);
 
-		expect(result.status).toBe(128 + os.constants.signals.SIGTERM);
+		expect(result.status).toBe(143);
 		expect(result.status).not.toBe(1);
 	});
 
-	it("writes a delegate that calls spawnSync and never bare-requires a real repo path", () => {
+	it("writes a delegate that spawns the real checker and requires only the signal-status library beside it", () => {
 		const { root } = newRepo("delegate-", temps);
 		writeCheckerDelegates(root, [fixtureName]);
 		const body = fs.readFileSync(
@@ -372,7 +377,7 @@ describe("writeCheckerDelegates (mantahostels#2073)", () => {
 		const required = [...body.matchAll(/require\(\s*(['"])(.*?)\1\s*\)/g)].map(
 			(m) => m[2],
 		);
-		expect(required).toEqual(["node:child_process", "node:os"]);
+		expect(required).toEqual(["node:child_process", SIGNAL_STATUS_MODULE]);
 	});
 });
 
