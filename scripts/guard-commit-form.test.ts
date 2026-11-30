@@ -85,6 +85,7 @@ const commitRule = () =>
 
 const NO_VERIFY =
 	"This flag skips none of the pre-commit gates on a plain commit or merge";
+const SWEEPING = "This commit form sweeps in every dirty tracked file";
 
 const newFile = (rel: string, text = "new\n") => {
 	fs.mkdirSync(path.dirname(path.join(shared, rel)), { recursive: true });
@@ -242,6 +243,23 @@ describe("each input channel", () => {
 				.permissionDecision,
 		).toBe("deny");
 		expect(failOpenLog()).toBe("");
+	});
+
+	it.each([
+		['sh -c "git commit -am fix"', SWEEPING],
+		["bash -c 'git commit -am fix'", SWEEPING],
+		['zsh -c "git commit -n -m x -- a.md"', NO_VERIFY],
+	])(
+		"refuses a commit inside a shell -c string with its bare form's reason: %s (#6075)",
+		(command, deny) => {
+			const out = emission(command);
+			expect(out.permissionDecision).toBe("deny");
+			expect(out.permissionDecisionReason).toContain(deny);
+		},
+	);
+
+	it("stays silent on a command that only names git in an argument (#6075)", () => {
+		expect(emission('grep -n "git commit -am" a.md')).toBeNull();
 	});
 
 	it("judges the tree the hook runs in, a linked worktree included", () => {
