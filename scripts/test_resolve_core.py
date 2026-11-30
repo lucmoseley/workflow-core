@@ -486,6 +486,27 @@ def test_takes_no_main_checkout_for_a_directory_below_a_checkouts_top_level(
     assert result["value"].endswith(f"install for {inner}")
 
 
+def agreed_from(cwd, env):
+    py, js = (
+        json.loads(
+            subprocess.run(
+                [*cmd, str(lib)],
+                cwd=cwd,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout
+        )
+        for cmd, lib in (
+            ([sys.executable, "-c", PY_RUN], LIB),
+            (["node", "-e", JS_RUN], LIB / "resolve-core.js"),
+        )
+    )
+    assert py == js
+    return py
+
+
 def test_resolves_with_no_harness_variables_from_a_checkout_and_a_linked_worktree(
     adopter, tmp_path
 ):
@@ -497,24 +518,38 @@ def test_resolves_with_no_harness_variables_from_a_checkout_and_a_linked_worktre
     plain = {"PATH": os.environ["PATH"], "HOME": str(home)}
 
     for cwd in (root, worktree):
-        py = subprocess.run(
-            [sys.executable, "-c", PY_RUN, str(LIB)],
-            cwd=cwd,
-            env=plain,
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-        js = subprocess.run(
-            ["node", "-e", JS_RUN, str(LIB / "resolve-core.js")],
-            cwd=cwd,
-            env=plain,
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-        assert json.loads(py.stdout) == json.loads(js.stdout)
-        assert json.loads(py.stdout)["value"] == str(install)
+        assert agreed_from(cwd, plain)["value"] == str(install)
+
+
+def test_reads_the_pin_from_the_linked_worktree_the_cwd_sits_in_not_its_main_checkout(
+    adopter, tmp_path
+):
+    """#6062."""
+    root, config, install = adopter(pin_ref="v1.1.7", installed_version="1.1.8")
+    worktree = _linked_worktree(root, tmp_path)
+    settings = worktree / ".claude" / "settings.json"
+    settings.write_text(settings.read_text().replace("v1.1.7", "v1.1.8"))
+    inner = worktree / "inner"
+    inner.mkdir()
+    env = {"PATH": os.environ["PATH"], "CLAUDE_CONFIG_DIR": str(config)}
+    git_dir = subprocess.run(
+        ["git", "rev-parse", "--absolute-git-dir"],
+        cwd=worktree,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    hook = {**env, "GIT_DIR": git_dir}
+
+    for cwd, cwd_env, warned in (
+        (root, env, True),
+        (worktree, env, False),
+        (inner, env, False),
+        (inner, hook, False),
+    ):
+        out = agreed_from(cwd, cwd_env)
+        assert out["value"] == str(install)
+        assert bool(out["warnings"]) == warned
 
 
 REPO = LIB.parent.parent
