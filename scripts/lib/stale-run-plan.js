@@ -142,14 +142,19 @@ const CLASS_ORDER = /** @type {Cls[]} */ (Object.keys(CLASS_NAMES));
  * @property {string[]} filings
  * @property {{number: number|null, keys: string[]}} hub
  * @property {string[]} disposed
+ * @property {Record<string, CauseTicket>} [causes]
+ * @property {Record<string, string[]>} [causesDisposed]
  * @property {Record<string, GateSeen>} gates
+ * @typedef {{number: number|null, keys: string[]}} CauseTicket
+ * @typedef {{number: number, state: "open"|"closed"}} TicketState
  * @typedef {object} Snapshot
  * @property {string} now
  * @property {string} coreTracker
  * @property {string|null} latestRelease
  * @property {string[]|null} liveSessions
  * @property {RunRow|null} previous
- * @property {{number: number, state: "open"|"closed"}|null} hub
+ * @property {TicketState|null} hub
+ * @property {Record<string, TicketState>} causes
  * @property {SnapRepo[]} repos
  * @typedef {{key: string, repo: string, number: number, cls: Cls, sig: string,
  *   text: string, derived: boolean}} Line
@@ -161,7 +166,8 @@ const CLASS_ORDER = /** @type {Cls[]} */ (Object.keys(CLASS_NAMES));
  *   | {kind: "strip-gate", root: string, repo: string, number: number, blocker: string, body: string, wasBody: string}
  *   | {kind: "release", root: string, repo: string, number: number, assignees: string[], sessionId: string}
  *   | {kind: "retag", root: string, repo: string, numbers: number[]}} Act
- * @typedef {{kind: "cause" | "data-route", tracker: string, root: string|null, title: string, body: string}} Filing
+ * @typedef {{kind: "cause", sig: string, keys: string[], tracker: string, root: null, title: string, body: string}
+ *   | {kind: "data-route", tracker: string, root: string, title: string, body: string}} Filing
  * @typedef {{action: "refresh"} | {action: "close", number: number} | {action: "none"}} HubNext
  * @typedef {{done: string[], failed: string[]}} ActOutcomes
  * @typedef {object} Plan
@@ -171,6 +177,8 @@ const CLASS_ORDER = /** @type {Cls[]} */ (Object.keys(CLASS_NAMES));
  * @property {Act[]} acts
  * @property {Filing[]} filings
  * @property {string[]} disposed
+ * @property {Record<string, CauseTicket>} causes
+ * @property {Record<string, string[]>} causesDisposed
  * @property {Record<string, GateSeen>} gates
  */
 
@@ -334,8 +342,8 @@ function planStaleRun(snap) {
 	}
 	planAllStuckBlockers(planned);
 	for (const { rc } of planned) flushLines(rc);
-	planCauses(ctx);
-	return { ...planDisposal(ctx), gates: ctx.gates };
+	const causes = planCauses(ctx);
+	return { ...planDisposal(ctx), ...causes, gates: ctx.gates };
 }
 
 /** @param {Ctx} ctx @param {SnapRepo} r @param {string} repo */
@@ -920,23 +928,72 @@ function planCycles(rc) {
 	}
 }
 
-/** @param {Ctx} ctx */
-function planCauses(ctx) {
+/** @param {Line[]} lines @returns {Map<string, Line[]>} */
+function causeLinesBySig(lines) {
 	/** @type {Map<string, Line[]>} */
-	const causes = new Map();
-	for (const l of ctx.lines) {
+	const bySig = new Map();
+	for (const l of lines) {
 		if (l.cls === "unclassified" || l.derived) continue;
-		causes.set(l.sig, [...(causes.get(l.sig) ?? []), l]);
+		bySig.set(l.sig, [...(bySig.get(l.sig) ?? []), l]);
 	}
-	for (const [sig, ls] of causes)
-		if (new Set(ls.map((l) => l.key.split(":")[0])).size > 1)
-			ctx.filings.push({
-				kind: "cause",
-				tracker: ctx.snap.coreTracker,
-				root: null,
-				title: `${CAUSE_PREFIX}${sig}`,
-				body: buildCauseBody(sig, ls),
-			});
+	return bySig;
+}
+
+/**
+ * @param {Snapshot} snap
+ * @returns {{spent: Map<string, Set<string>>, causes: Record<string, CauseTicket>}}
+ */
+function settleCauseTickets(snap) {
+	const spent = new Map(
+		Object.entries(snap.previous?.causesDisposed ?? {}).map(([sig, keys]) => [
+			sig,
+			new Set(keys),
+		]),
+	);
+	/** @type {Record<string, CauseTicket>} */
+	const causes = {};
+	for (const [sig, t] of Object.entries(snap.previous?.causes ?? {})) {
+		const seen = snap.causes[sig];
+		if (seen?.state === "closed" && seen.number === t.number)
+			spent.set(sig, new Set([...(spent.get(sig) ?? []), ...t.keys]));
+		else causes[sig] = t;
+	}
+	return { spent, causes };
+}
+
+/**
+ * #5998
+ * @param {Ctx} ctx
+ * @returns {Pick<Plan, "causes" | "causesDisposed">}
+ */
+function planCauses(ctx) {
+	const { snap } = ctx;
+	const bySig = causeLinesBySig(ctx.lines);
+	const { spent, causes } = settleCauseTickets(snap);
+	for (const [sig, ls] of bySig) {
+		if (new Set(ls.map((l) => l.key.split(":")[0])).size < 2) continue;
+		const keys = [...new Set(ls.map((l) => l.key))];
+		const done = spent.get(sig);
+		if (snap.causes[sig]?.state !== "open" && keys.every((k) => done?.has(k)))
+			continue;
+		ctx.filings.push({
+			kind: "cause",
+			sig,
+			keys,
+			tracker: snap.coreTracker,
+			root: null,
+			title: `${CAUSE_PREFIX}${sig}`,
+			body: buildCauseBody(sig, ls),
+		});
+	}
+	/** @type {Record<string, string[]>} */
+	const causesDisposed = {};
+	for (const [sig, done] of spent) {
+		const listed = new Set((bySig.get(sig) ?? []).map((l) => l.key));
+		const kept = [...done].filter((k) => listed.has(k)).sort();
+		if (kept.length > 0) causesDisposed[sig] = kept;
+	}
+	return { causes, causesDisposed };
 }
 
 /** @param {Ctx} ctx */
@@ -1045,7 +1102,8 @@ function actComment(a, { stripped }) {
 /**
  * @param {Plan} p
  * @param {Snapshot} snap
- * @param {{acts: string[], filings: string[], hub: RunRow["hub"]}} done
+ * @param {{acts: string[], filings: string[], hub: RunRow["hub"],
+ *   causes: Record<string, CauseTicket>}} done
  * @returns {RunRow}
  */
 function buildRunRow(p, snap, done) {
@@ -1065,6 +1123,8 @@ function buildRunRow(p, snap, done) {
 		filings: done.filings,
 		hub: done.hub,
 		disposed: p.disposed,
+		causes: { ...p.causes, ...done.causes },
+		causesDisposed: p.causesDisposed,
 		gates: p.gates,
 	};
 }
@@ -1145,7 +1205,7 @@ function buildHubBody({ repoLines, lines, owed, disposed }, { done, failed }) {
 /** @param {string} sig @param {Line[]} ls */
 function buildCauseBody(sig, ls) {
 	return [
-		`The daily stale-ticket run (\`scripts/stale-ticket-run.js\`) found the cause signature \`${sig}\` on ${ls.length} issues in one run. Fix the cause at its source, so that it stops recurring, rather than each issue in turn.`,
+		`The daily stale-ticket run (\`scripts/stale-ticket-run.js\`) found the cause signature \`${sig}\` on ${ls.length} issues in one run. Fix the cause at its source, so that it stops recurring, rather than each issue in turn. Closing this ticket disposes the issues listed here: the run files this signature again only once an issue not listed here carries it.`,
 		"",
 		"## Issues",
 		"",
