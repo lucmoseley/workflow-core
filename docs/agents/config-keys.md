@@ -51,4 +51,4 @@ A repo-relative path to the style file, such as `.claude/output-styles/mine.md`,
 
 ## `statusChecks`
 
-Rows the adopter adds to `npm run status`: an array of `[name, script, ...args]`, `script` a path from the repo root, run with Node from the repo root like a core row. They render in the core's table after its rows, and `--only` matches across both. A row named like a core row, or like an earlier one, is dropped with a warning. Adopter rows never receive `--write`.
+Rows the adopter adds to `npm run status`: an array of `[name, script, ...args]`, `script` a path from the repo root, run with Node from the repo root like a core row. They render in the core's table after its rows, and `--only` matches across both. A row named like a core row is dropped with a warning. Adopter rows never receive `--write`.
