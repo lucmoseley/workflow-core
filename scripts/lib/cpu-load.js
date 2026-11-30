@@ -41,6 +41,8 @@ const BUSY_BODY = [
 
 const RESERVED = ["do", "then", "else", "elif", "!", "{", "}", "if", "time"];
 
+const SHELLS = [...SHELL_NAMES, "ksh"];
+
 const RELEVANT = [
 	"yes",
 	"stress",
@@ -52,14 +54,8 @@ const RELEVANT = [
 	"eval",
 	"flock",
 	"watch",
-	"bash",
-	"sh",
-	"dash",
-	"zsh",
-	"ksh",
+	...SHELLS,
 ];
-
-const SHELLS = [...SHELL_NAMES, "ksh"];
 
 const SCRIPT_WRAPPERS = ["flock", "watch"];
 

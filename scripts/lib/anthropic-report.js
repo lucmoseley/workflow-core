@@ -167,11 +167,10 @@ function judge(run, cmd, segments) {
 			judgeGh(run, cmd, gh, { wrapperWords, dirs });
 	}
 	judgeGluedAt(run, cmd, segments);
-	for (const script of scriptTexts(run, cmd)) judgeGlued(run, cmd, script);
+	for (const script of scriptTexts(run, cmd)) judgeScript(run, cmd, script);
 }
 
 /**
- * #5980
  * @param {Run} run
  * @param {Command} cmd
  * @param {string[]} segments
@@ -206,14 +205,14 @@ function scriptTexts(run, cmd) {
  * @param {Command} cmd
  * @param {string} script
  */
-function judgeGlued(run, cmd, script) {
+function judgeScript(run, cmd, script) {
 	const parsed = parseCommand(script, run.parsed.spans);
 	walkCommands(
 		parsed,
 		(inner) => {
 			judgeGluedAt(run, inner, parsed.segments);
 			for (const nested of scriptTexts(run, inner))
-				judgeGlued(run, inner, nested);
+				judgeScript(run, inner, nested);
 		},
 		{ ...run.ctx, cwd: cmd.cwd },
 	);

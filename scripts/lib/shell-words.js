@@ -355,7 +355,10 @@ function shellOperandAt(words) {
 		if (word === "--") return { at: i + 1, inline };
 		if (!isOption(SHELL_FLAGS, word)) return { at: i, inline };
 		const option = parseOption(SHELL_FLAGS, word);
-		if ("source" in option) inline ||= /^-[^-]*c/.test(word);
+		if ("source" in option)
+			inline ||= [...word.slice(1)].some(
+				(c) => SHELL_FLAGS.program[`-${c}`] === "inline",
+			);
 		else i += option.takesNext ? 1 : 0;
 	}
 	return { at: words.length, inline };
