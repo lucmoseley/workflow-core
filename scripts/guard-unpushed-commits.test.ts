@@ -20,8 +20,8 @@ import {
 	stubProgram,
 } from "./lib/post-commit-testkit";
 import {
+	buildTempRepo,
 	linkedWorktree,
-	newRepo,
 	registerTempCleanup,
 } from "./lib/precommit-gate-harness";
 import { commitOverSequencer } from "./lib/precommit-gate-testkit";
@@ -466,7 +466,7 @@ describe(".husky/post-commit's record step", () => {
 		}));
 
 	function hookRepo() {
-		const repo = newRepo("post-commit-record-", temps);
+		const repo = buildTempRepo("post-commit-record-", temps);
 		repo.git("commit", "-q", "--allow-empty", "-m", "one");
 		return repo;
 	}

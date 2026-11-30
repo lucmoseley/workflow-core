@@ -4,7 +4,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { hookEnv, rowOf, STEPS } from "./lib/post-commit-testkit";
-import { newRepo, registerTempCleanup } from "./lib/precommit-gate-harness";
+import {
+	buildTempRepo,
+	registerTempCleanup,
+} from "./lib/precommit-gate-harness";
 
 const temps = registerTempCleanup();
 
@@ -12,7 +15,7 @@ const Trailer =
 	"Review-Tier: escalated; areas=secrets; base=b; tree=t; paths=s";
 
 function reviewed() {
-	const repo = newRepo("post-commit-review-tier-", temps);
+	const repo = buildTempRepo("post-commit-review-tier-", temps);
 	fs.writeFileSync(path.join(repo.root, "a.txt"), "x");
 	repo.git("add", "-A");
 	repo.git("commit", "-q", "-m", `held\n\n${Trailer}`);
@@ -47,7 +50,7 @@ describe(".husky/post-commit's dropped Review-Tier: notice (#4051)", () => {
 	});
 
 	it("reads the line in any case, with blanks before its colon, on both sides of the amend", () => {
-		const repo = newRepo("post-commit-review-tier-spelt-", temps);
+		const repo = buildTempRepo("post-commit-review-tier-spelt-", temps);
 		fs.writeFileSync(path.join(repo.root, "a.txt"), "a\n");
 		repo.git("add", "-A");
 		repo.git("commit", "-q", "-m", "a\n\nreview-tier  : light");

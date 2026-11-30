@@ -25,7 +25,7 @@ const git = (...args: string[]) => gitIn(repo, ...args);
 
 const configuredRepo = defineTemplate(identityRepoTemplate);
 
-const newRepo = (tag: string) =>
+const buildRoadmapRepo = (tag: string) =>
 	configuredRepo.instantiate(fs.mkdtempSync(path.join(os.tmpdir(), tag)));
 
 const { EXPECTED_MAJOR } = createRequire(import.meta.url)(
@@ -94,7 +94,7 @@ const keepsLadder = (extra: Record<string, unknown> = {}) =>
 	put(CONFIG, JSON.stringify({ capacityLadder: true, ...extra }));
 
 beforeEach(() => {
-	repo = newRepo("roadmap-valid-test-");
+	repo = buildRoadmapRepo("roadmap-valid-test-");
 	stage(HTML, roadmap(v(1), [buildCard()]));
 	git("commit", "-qm", "init");
 });
@@ -242,7 +242,7 @@ describe("check-roadmap-valid", () => {
 	});
 
 	it("validates the very first commit of a repo, which has no HEAD at all", () => {
-		const bare = newRepo("roadmap-valid-nobase-");
+		const bare = buildRoadmapRepo("roadmap-valid-nobase-");
 		stageIn(bare, HTML, roadmap(v(1), [buildCard()]));
 		const r = check(bare);
 		expect(r.status).toBe(0);
@@ -252,7 +252,7 @@ describe("check-roadmap-valid", () => {
 	});
 
 	it("is still BROKEN where HEAD exists and cannot be read", () => {
-		const broken = newRepo("roadmap-valid-badhead-");
+		const broken = buildRoadmapRepo("roadmap-valid-badhead-");
 		stageIn(broken, "README.md", "x\n");
 		spawnSync("git", ["commit", "-qm", "init"], { cwd: broken });
 		spawnSync("git", ["symbolic-ref", "HEAD", "refs/heads/gone"], {
@@ -266,7 +266,7 @@ describe("check-roadmap-valid", () => {
 	});
 
 	it("validates a first roadmap commit, where HEAD exists but holds no roadmap", () => {
-		const fresh = newRepo("roadmap-valid-first-");
+		const fresh = buildRoadmapRepo("roadmap-valid-first-");
 		stageIn(fresh, "README.md", "x\n");
 		spawnSync("git", ["commit", "-qm", "init"], { cwd: fresh });
 		stageIn(fresh, HTML, roadmap(v(1), [buildCard()]));
@@ -278,7 +278,7 @@ describe("check-roadmap-valid", () => {
 	});
 
 	it("still FAILs a card-level error in a first roadmap commit, naming the missing id", () => {
-		const fresh = newRepo("roadmap-valid-first-bad-");
+		const fresh = buildRoadmapRepo("roadmap-valid-first-bad-");
 		stageIn(fresh, "README.md", "x\n");
 		spawnSync("git", ["commit", "-qm", "init"], { cwd: fresh });
 		stageIn(fresh, HTML, roadmap(v(1), [buildCard({ needs: ["ghost"] })]));
@@ -449,7 +449,7 @@ describe("check-roadmap-valid --tree", () => {
 	});
 
 	it("needs no HEAD, so it runs in a repo with no commit in it", () => {
-		const bare = newRepo("roadmap-valid-tree-nobase-");
+		const bare = buildRoadmapRepo("roadmap-valid-tree-nobase-");
 		put(HTML, roadmap(v(1), [buildCard()]), bare);
 		const r = tree(bare);
 		expect(r.status).toBe(0);

@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { RUFF_INSTALL, SHFMT_INSTALL, shellFiles } from "./formatters.js";
-import { newRepo, registerTempCleanup } from "./precommit-gate-harness";
+import { buildTempRepo, registerTempCleanup } from "./precommit-gate-harness";
 import { ROOT } from "./precommit-gate-testkit";
 import { runInProcess } from "./run-in-process.js";
 
@@ -19,7 +19,7 @@ describe("the shell file set (#1828)", () => {
 		paths = Object.keys(files),
 		mode: string[] = [],
 	) => {
-		const { root, git } = newRepo("formatters-shell-", temps);
+		const { root, git } = buildTempRepo("formatters-shell-", temps);
 		for (const [rel, body] of Object.entries(files)) {
 			fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
 			fs.writeFileSync(path.join(root, rel), body);
@@ -83,7 +83,7 @@ describe("the shell file set (#1828)", () => {
 	it.each([[[]], [["--index"]]])(
 		"drops a symlink, whose target is judged at its own path (%j)",
 		(mode) => {
-			const { root, git } = newRepo("formatters-link-", temps);
+			const { root, git } = buildTempRepo("formatters-link-", temps);
 			fs.mkdirSync(path.join(root, ".husky"));
 			fs.writeFileSync(path.join(root, "hook.sh"), "echo\n");
 			fs.symlinkSync(
@@ -100,7 +100,7 @@ describe("the shell file set (#1828)", () => {
 	);
 
 	it("reads the staged blob and staged .gitattributes on --index, never the worktree's", () => {
-		const { root, git } = newRepo("formatters-index-", temps);
+		const { root, git } = buildTempRepo("formatters-index-", temps);
 		fs.mkdirSync(path.join(root, "bin"));
 		fs.writeFileSync(path.join(root, "bin", "run"), "#!/bin/sh\n");
 		fs.writeFileSync(path.join(root, "v.sh"), "echo\n");
@@ -120,7 +120,7 @@ describe("the shell file set (#1828)", () => {
 	});
 
 	it("reads .gitattributes in the checkout cwd names, not this process's own (#4824)", () => {
-		const { root } = newRepo("formatters-cwd-", temps);
+		const { root } = buildTempRepo("formatters-cwd-", temps);
 		fs.writeFileSync(
 			path.join(root, ".gitattributes"),
 			"vendor/** linguist-vendored\n",
@@ -186,7 +186,7 @@ describe("formatters.js as a program — the pre-commit hook's reading (#1354)",
 	const run = (
 		args: string[],
 		env: object = {},
-		hostRoot = newRepo("formatters-host-", temps).root,
+		hostRoot = buildTempRepo("formatters-host-", temps).root,
 	) => {
 		const r = runInProcess(PROGRAM, args, {
 			cwd: hostRoot,
@@ -196,13 +196,13 @@ describe("formatters.js as a program — the pre-commit hook's reading (#1354)",
 	};
 
 	const plugin = () => {
-		const { root } = newRepo("formatters-plugin-", temps);
+		const { root } = buildTempRepo("formatters-plugin-", temps);
 		fs.writeFileSync(path.join(root, "ruff.toml"), "[lint]\n");
 		return root;
 	};
 
 	const host = (workflow?: string, scripts?: Record<string, string>) => {
-		const { root } = newRepo("formatters-host-", temps);
+		const { root } = buildTempRepo("formatters-host-", temps);
 		if (workflow !== undefined) {
 			fs.mkdirSync(path.join(root, ".github", "workflows"), {
 				recursive: true,
@@ -252,7 +252,7 @@ describe("formatters.js as a program — the pre-commit hook's reading (#1354)",
 	});
 
 	it("reads no workflow or package.json where both formatters are installed, so a malformed one cannot refuse", () => {
-		const { root } = newRepo("formatters-host-", temps);
+		const { root } = buildTempRepo("formatters-host-", temps);
 		fs.writeFileSync(path.join(root, "package.json"), "{ not json");
 		expect(flags(root, { WFC_RUFF: process.execPath })).toEqual(
 			buildAnswer("flags:"),
@@ -306,7 +306,7 @@ describe("formatters.js as a program — the pre-commit hook's reading (#1354)",
 	});
 
 	it("prints nothing on `ruff-config` where the host has its own", () => {
-		const { root: hostRoot } = newRepo("formatters-host-", temps);
+		const { root: hostRoot } = buildTempRepo("formatters-host-", temps);
 		fs.writeFileSync(path.join(hostRoot, "ruff.toml"), "[lint]\n");
 		expect(
 			run(["ruff-config"], { WFC_PLUGIN_ROOT: plugin() }, hostRoot).stdout,

@@ -6,8 +6,8 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { commandPath } from "./lib/command-path-testkit";
 import {
+	buildTempRepo,
 	gateTmpdir,
-	newRepo,
 	registerTempCleanup,
 } from "./lib/precommit-gate-harness";
 import { holdLock, ROOT } from "./lib/precommit-gate-testkit";
@@ -21,7 +21,7 @@ const HAS_SHELLCHECK =
 	spawnSync("shellcheck", ["--version"], { stdio: "ignore" }).status === 0;
 
 function fixture() {
-	const { root, git } = newRepo("check-sh-changed-", temps);
+	const { root, git } = buildTempRepo("check-sh-changed-", temps);
 	fs.mkdirSync(path.join(root, "scripts", "lib"), { recursive: true });
 	fs.mkdirSync(path.join(root, ".husky"));
 	fs.writeFileSync(path.join(root, "scripts", "a.sh"), "#!/bin/sh\necho a\n");

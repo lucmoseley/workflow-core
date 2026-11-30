@@ -46,7 +46,7 @@ const repoTemplate = defineTemplate({
 	uncited: seeded("A seed with no citations in it.\n"),
 });
 
-function newRepo(variant: "cited" | "uncited" = "cited"): Repo {
+function buildCitationRepo(variant: "cited" | "uncited" = "cited"): Repo {
 	const root = repoTemplate.instantiate(
 		fs.mkdtempSync(path.join(os.tmpdir(), "cite-tracker-")),
 		variant,
@@ -78,7 +78,7 @@ function run(
 
 describe("the citation prefix gate", () => {
 	it("refuses a staged citation of a number the inherited tracker never used, naming it and its bare form", () => {
-		const repo = newRepo();
+		const repo = buildCitationRepo();
 		repo.stage("notes.md", "Fixed the thing (mantahostels#42).\n");
 
 		const r = run(repo);
@@ -87,7 +87,7 @@ describe("the citation prefix gate", () => {
 	});
 
 	it("passes a staged citation of a number it did use", () => {
-		const repo = newRepo();
+		const repo = buildCitationRepo();
 		repo.stage("notes.md", "As ruled at mantahostels#900.\n");
 
 		const r = run(repo);
@@ -95,7 +95,7 @@ describe("the citation prefix gate", () => {
 	});
 
 	it("passes the bare form, which is what the rule asks for", () => {
-		const repo = newRepo();
+		const repo = buildCitationRepo();
 		repo.stage("notes.md", "Fixed the thing (#42).\n");
 
 		const r = run(repo);
@@ -103,7 +103,7 @@ describe("the citation prefix gate", () => {
 	});
 
 	it("ignores a number above the overlap band", () => {
-		const repo = newRepo();
+		const repo = buildCitationRepo();
 		repo.stage("notes.md", `See mantahostels#${CITATION_CEILING + 1}.\n`);
 
 		const r = run(repo);
@@ -111,7 +111,7 @@ describe("the citation prefix gate", () => {
 	});
 
 	it("judges added lines alone, not the file they land in", () => {
-		const repo = newRepo();
+		const repo = buildCitationRepo();
 		repo.stage("history.md", `${SEED}One more, at mantahostels#900.\n`);
 
 		const r = run(repo);
@@ -119,7 +119,7 @@ describe("the citation prefix gate", () => {
 	});
 
 	it("skips where the baseline commit is not in the repository", () => {
-		const repo = newRepo();
+		const repo = buildCitationRepo();
 		repo.stage("notes.md", "Fixed the thing (mantahostels#42).\n");
 
 		const r = run(repo, [], {
@@ -130,7 +130,7 @@ describe("the citation prefix gate", () => {
 	});
 
 	it("stands down for a commit that sets the defeat", () => {
-		const repo = newRepo();
+		const repo = buildCitationRepo();
 		repo.stage("notes.md", "Fixed the thing (mantahostels#42).\n");
 
 		const r = run(repo, [], { WFC_CITATION_TRACKER_OFF: "1" });
@@ -138,7 +138,7 @@ describe("the citation prefix gate", () => {
 	});
 
 	it("caps the finding below the gating line under --warn, still naming the form the citation should take", () => {
-		const repo = newRepo();
+		const repo = buildCitationRepo();
 		repo.stage("notes.md", "Fixed the thing (mantahostels#42).\n");
 
 		const r = run(repo, ["--warn"]);
@@ -147,7 +147,7 @@ describe("the citation prefix gate", () => {
 	});
 
 	it("leaves the classes sidecar's declared external references alone", () => {
-		const repo = newRepo();
+		const repo = buildCitationRepo();
 		repo.stage(
 			"docs/doc-map-classes.json",
 			'{\n\t"kind": "external",\n\t"ref": "mantahostels#42"\n}\n',
@@ -158,7 +158,7 @@ describe("the citation prefix gate", () => {
 	});
 
 	it("drops a line carrying citation-exempt and an issue pointer", () => {
-		const repo = newRepo();
+		const repo = buildCitationRepo();
 		repo.stage(
 			"notes.md",
 			"See mantahostels#42.  <!-- citation-exempt: #805 -->\n",
@@ -169,7 +169,7 @@ describe("the citation prefix gate", () => {
 	});
 
 	it("keeps a line whose citation-exempt carries prose", () => {
-		const repo = newRepo();
+		const repo = buildCitationRepo();
 		repo.stage(
 			"notes.md",
 			"See mantahostels#42.  <!-- citation-exempt: really the other tracker -->\n",
@@ -181,7 +181,7 @@ describe("the citation prefix gate", () => {
 
 	describe("the owner-qualified form (#1039)", () => {
 		it("passes lucmoseley/mantahostels#N, a deliberate cross-repo reference", () => {
-			const repo = newRepo();
+			const repo = buildCitationRepo();
 			repo.stage(
 				"notes.md",
 				"Filed lucmoseley/mantahostels#3664 and github.com/lucmoseley/mantahostels#3665.\n",
@@ -191,7 +191,7 @@ describe("the citation prefix gate", () => {
 		});
 
 		it("still refuses the bare form of the same number, naming the form the citation should take", () => {
-			const repo = newRepo();
+			const repo = buildCitationRepo();
 			repo.stage("notes.md", "Filed mantahostels#3664.\n");
 
 			const r = run(repo);
@@ -200,7 +200,7 @@ describe("the citation prefix gate", () => {
 		});
 
 		it("judges a bare citation beside an owner-qualified one", () => {
-			const repo = newRepo();
+			const repo = buildCitationRepo();
 			repo.stage(
 				"notes.md",
 				"Filed lucmoseley/mantahostels#3664, see mantahostels#42.\n",
@@ -213,7 +213,7 @@ describe("the citation prefix gate", () => {
 		});
 
 		it("judges as bare an owner glued to the previous citation's digits", () => {
-			const repo = newRepo();
+			const repo = buildCitationRepo();
 			repo.stage(
 				"notes.md",
 				"Filed mantahostels#900lucmoseley/mantahostels#3664.\n",
@@ -227,7 +227,7 @@ describe("the citation prefix gate", () => {
 		it.each(["someone-else", "xlucmoseley"])(
 			"refuses owner %s, naming the citation",
 			(owner) => {
-				const repo = newRepo();
+				const repo = buildCitationRepo();
 				repo.stage("notes.md", `Filed ${owner}/mantahostels#3664.\n`);
 
 				const r = run(repo);
@@ -238,7 +238,7 @@ describe("the citation prefix gate", () => {
 	});
 
 	it("judges an added line that itself begins with ++", () => {
-		const repo = newRepo();
+		const repo = buildCitationRepo();
 		repo.stage(
 			"notes.md",
 			"++ bold (mantahostels#42)\nand mantahostels#43 after it\n",
@@ -261,7 +261,7 @@ describe("the citation prefix gate", () => {
 	});
 
 	it("passes a baseline that holds no prefixed citation at all", () => {
-		const repo = newRepo("uncited");
+		const repo = buildCitationRepo("uncited");
 		repo.stage("notes.md", "Nothing to cite here either.\n");
 
 		const r = run(repo);
@@ -269,7 +269,7 @@ describe("the citation prefix gate", () => {
 	});
 
 	it("passes a number on the inherited-but-uncited allowlist", () => {
-		const repo = newRepo();
+		const repo = buildCitationRepo();
 		repo.stage("notes.md", "The consent ask at mantahostels#78.\n");
 
 		const r = run(repo);
@@ -277,7 +277,7 @@ describe("the citation prefix gate", () => {
 	});
 
 	it("scans the whole tree under --all, not just what is staged", () => {
-		const repo = newRepo();
+		const repo = buildCitationRepo();
 		fs.writeFileSync(
 			path.join(repo.root, "notes.md"),
 			"Fixed the thing (mantahostels#42).\n",
