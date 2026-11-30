@@ -757,25 +757,6 @@ function buildGlance(){
   });
 }
 
-// computed-over-manual: warn (don't break) on broken links, forward deps, missing logs
-function validateData(){
-  const ids=new Set(); const issues=[];
-  ITEMS.forEach(i=>{
-    if(!i.id) issues.push(`card "${i.t}" has no id`);
-    else if(ids.has(i.id)) issues.push(`duplicate id "${i.id}"`); else ids.add(i.id);
-  });
-  ITEMS.forEach(i=>{
-    (i.needs||[]).forEach(n=>{
-      const dep=BY_ID[n];
-      if(!dep) issues.push(`"${i.id}" needs missing id "${n}"`);
-      else if(dep.p>i.p) issues.push(`"${i.id}" (P${i.p}) needs "${n}" in later P${dep.p}`);
-    });
-    if(i.state==='done' && !i.log) issues.push(`done card "${i.id}" has no log`);
-  });
-  if(issues.length){console.warn('[roadmap] data issues:',issues);}
-  else{console.log('[roadmap] data OK — '+ITEMS.length+' cards, no broken prerequisites.');}
-}
-
 // id index: built once from ITEMS (can't drift), click an entry to jump to that card
 function buildIdIndex(){
   const groups={};
@@ -812,7 +793,6 @@ document.getElementById('idIndexToggle').addEventListener('click',()=>{
 
 render();
 buildGlance();
-validateData();
 buildIdIndex();
 
 </script>

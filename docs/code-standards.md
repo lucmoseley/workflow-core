@@ -4,7 +4,9 @@ The core's own choices beside the plugin's standards base, `docs/code-standards-
 
 ## Changes to the base
 
-None.
+| Path | Base rule | Change | Merit ground | Ticket |
+|---|---|---|---|---|
+| `scripts/templates/adopter/reference-roadmap.html` | §T7 | excepted | a stack it cannot fit: the inline `<script>` of one self-contained page opened straight in a browser, with no module, importer or test to inject across; its DOM reads and writes and its 60 ms re-render pause are the page's whole job | #6030 |
 
 ## Route rows
 
