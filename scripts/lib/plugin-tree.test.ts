@@ -80,7 +80,8 @@ beforeAll(() => {
 	setWriteBit(coreTreeDir, false);
 });
 afterAll(() => {
-	setWriteBit(coreTreeDir, true);
+	if (!coreTreeDir) return;
+	if (fs.existsSync(coreTreeDir)) setWriteBit(coreTreeDir, true);
 	fs.rmSync(path.dirname(coreTreeDir), { recursive: true, force: true });
 });
 
