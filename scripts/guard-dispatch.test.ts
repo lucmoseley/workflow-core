@@ -3,7 +3,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { failOpenLogPath, readFailOpenLog } from "./guard-log-fixture";
 import { SELF_PLUGIN_DIR } from "./lib/core-hooks.js";
 import { seenFrom } from "./lib/core-path-testkit";
@@ -37,10 +37,18 @@ const ENTRY = path.join(__dirname, "guard-dispatch.js");
 const linkScripts = () =>
 	fs.symlinkSync(path.resolve(__dirname), path.join(dir, "scripts"));
 
+// #6073
+const pinCoreRoot = () => {
+	const core = path.join(dir, "c");
+	fs.symlinkSync(path.resolve(__dirname, ".."), core);
+	vi.stubEnv("WFC_SCRIPT_ROOT", core);
+};
+
 beforeEach(() => {
 	({ dir, config } = guardDirs("dispatch-entry-"));
 	dir = fs.realpathSync(dir);
 	linkScripts();
+	pinCoreRoot();
 });
 
 const emptyRepo = defineTemplate(emptyRepoTemplate);
