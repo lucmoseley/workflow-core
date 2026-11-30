@@ -629,8 +629,10 @@ describe("a dumper behind a launcher (#3519)", () => {
 	});
 
 	it("judges a dumper inside a shell's -c string like a bare one (#6047)", () => {
-		expect(run('sh -c "cat big.md"')).toEqual(run("cat big.md"));
-		expect(run('sh -c "cat big.md"').warning).toContain("big.md is");
+		const inShell = run('sh -c "cat big.md"');
+		expect(inShell).toEqual(run("cat big.md"));
+		expect(inShell.warning).toContain("big.md is");
+		expect(run('sh -c "cat big.md | head -50"')).toEqual(silent);
 	});
 });
 
