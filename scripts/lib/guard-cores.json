@@ -313,7 +313,7 @@
 			"failure": "closed",
 			"tree": "both",
 			"host": "issue-close-host.js",
-			"if": ["Bash(gh *)"]
+			"if": ["Bash(*gh *)"]
 		},
 		{
 			"name": "guard-issue-create-label",
