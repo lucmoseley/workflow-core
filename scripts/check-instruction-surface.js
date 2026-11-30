@@ -522,6 +522,36 @@ const UNMADE_COMMIT_FINISH = new Map([
 	["revert", "git revert --continue"],
 ]);
 
+// #6099
+const STOPPED_PICK_FINISH = new Map([
+	["rebase", "git rebase --continue"],
+	["rebase-apply", "git rebase --continue"],
+	["am", "git am --continue"],
+]);
+
+/**
+ * @param {string} root
+ * @param {string[]} args
+ */
+function gitOrBroken(root, args) {
+	const r = gitOutcome(["-C", root, ...args], [1]);
+	if (!r.ok) throw brokenError(`git ${args.join(" ")} failed: ${r.why}`);
+	return r.out.trim();
+}
+
+/**
+ * @param {string} root
+ * @param {string} operation
+ */
+function pickStopped(root, operation) {
+	if (
+		operation !== "am" &&
+		gitOrBroken(root, ["rev-parse", "-q", "--verify", "REBASE_HEAD"]) === ""
+	)
+		return false;
+	return gitOrBroken(root, ["diff", "--cached", "--name-only", "HEAD"]) !== "";
+}
+
 /**
  * @param {string} root
  * @returns {{ marker: string, what: string, finish: string } | null}
@@ -532,6 +562,15 @@ function readCommitInProgress(root) {
 	for (const [what, finish] of UNMADE_COMMIT_FINISH) {
 		const standing = r.operations.find((e) => e.operation === what);
 		if (standing) return { marker: standing.marker, what, finish };
+	}
+	for (const { marker, operation } of r.operations) {
+		const finish = STOPPED_PICK_FINISH.get(operation);
+		if (finish && pickStopped(root, operation))
+			return {
+				marker: `${operation === "am" ? marker : "REBASE_HEAD"}, with the index differing from HEAD`,
+				what: operation === "am" ? "git am" : "rebase",
+				finish,
+			};
 	}
 	return null;
 }

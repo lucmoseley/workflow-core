@@ -1452,6 +1452,90 @@ describe("reading git rather than the working tree", () => {
 		},
 	);
 
+	describe("a rebase or am stopped on a pick (#6099)", () => {
+		const reword = (wording: string) =>
+			write("scripts/guard-two.sh", `#!/bin/sh\necho ${wording}\n`);
+		const commitGuard = (msg: string) =>
+			git("commit", "-q", "-m", msg, "--", "scripts/guard-two.sh");
+
+		const divergeOnGuard = () => {
+			writeBaseline();
+			const base = git("rev-parse", "--abbrev-ref", "HEAD").trim();
+			git("checkout", "-q", "-b", "side");
+			reword("side wording");
+			commitGuard("side");
+			git("checkout", "-q", base);
+			reword("base wording");
+			commitGuard("base");
+			git("checkout", "-q", "side");
+			return base;
+		};
+
+		const expectRefused = (what: string, marker: string, finish: string) => {
+			const before = fs.readFileSync(path.join(dir, BASELINE), "utf8");
+			for (const args of [[], ["--only", "scripts/guard-two.sh"]]) {
+				const r = run("--rebaseline", "--no-claim", ...args);
+				expect(r.status).toBe(2);
+				expect(r.out).toContain(
+					`a ${what} is in progress (${marker}, with the index differing from HEAD)`,
+				);
+				expect(r.out).toContain(`Finish the ${what} first (${finish})`);
+				expect(r.out).not.toMatch(/re-anchored/);
+			}
+			expect(fs.readFileSync(path.join(dir, BASELINE), "utf8")).toBe(before);
+		};
+
+		it.each([
+			["the merge backend", []],
+			["the apply backend", ["--apply"]],
+		])(
+			"refuses during a conflicted rebase on %s, unresolved and resolved, and re-anchors once it continues",
+			(_backend, flags) => {
+				const base = divergeOnGuard();
+				expect(() => git("rebase", "-q", ...flags, base)).toThrow();
+				expectRefused("rebase", "REBASE_HEAD", "git rebase --continue");
+				reword("merged wording");
+				git("add", "scripts/guard-two.sh");
+				expectRefused("rebase", "REBASE_HEAD", "git rebase --continue");
+
+				git("-c", "core.editor=true", "rebase", "--continue");
+				const r = run("--rebaseline", "--no-claim");
+				expect(r.status).toBe(0);
+				expect(run().out).not.toMatch(/GUARD-CHANGED/);
+			},
+		);
+
+		it("refuses during a conflicted git am, naming git am --continue", () => {
+			const base = divergeOnGuard();
+			const patch = git("format-patch", "-1", "--stdout", "side");
+			git("checkout", "-q", base);
+			fs.writeFileSync(path.join(dir, "side.patch"), patch);
+			expect(() => git("am", "-3", "-q", "side.patch")).toThrow();
+			expectRefused("git am", "rebase-apply", "git am --continue");
+		});
+
+		it("re-anchors at an edit stop, where HEAD is the commit being amended", () => {
+			writeBaseline();
+			reword("edited wording");
+			commitGuard("edit me");
+			git(
+				"-c",
+				"sequence.editor=sed -i 1s/^pick/edit/",
+				"rebase",
+				"-q",
+				"-i",
+				"HEAD~1",
+			);
+			expect(git("rev-parse", "-q", "--verify", "REBASE_HEAD").trim()).not.toBe(
+				"",
+			);
+			const r = run("--rebaseline", "--no-claim");
+			expect(r.status).toBe(0);
+			expect(r.out).toMatch(/re-anchored/);
+			expect(run().out).not.toMatch(/GUARD-CHANGED/);
+		});
+	});
+
 	it("ignores an uncommitted hook entry, in the counts and the command texts (#1879)", () => {
 		writeBaseline();
 		write(".claude/settings.json", settings({ PreToolUse: 3, Stop: 1 }));
