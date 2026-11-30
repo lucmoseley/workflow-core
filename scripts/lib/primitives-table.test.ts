@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
 	buildFindingReports,
 	countPrimitives,
+	countTestRun,
 	judgePrimitives,
 	parseBasePaths,
 	parseBreaches,
@@ -367,6 +368,21 @@ describe("countPrimitives", () => {
 			},
 		);
 		expect(line).toContain("open breaches unknown (b.js: no count came back)");
+	});
+});
+
+describe("countTestRun", () => {
+	it.each([
+		[0, { count: 0 }],
+		[1, { unknown: "`t a.test.js` went red (exit 1)" }],
+		[75, { unknown: "`t a.test.js` exited 75, refused before the suite ran" }],
+		[137, { unknown: "`t a.test.js` ended on signal 9 (exit 137)" }],
+		[
+			null,
+			{ unknown: "`t a.test.js` was killed or timed out before it ended" },
+		],
+	])("reads exit %s under the verdict contract", (status, count) => {
+		expect(countTestRun("t a.test.js", status)).toEqual(count);
 	});
 });
 

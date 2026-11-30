@@ -1,5 +1,6 @@
 const { requiredGroup } = require("./regex-group.js");
-const { isTestKind } = require("./test-kind.js");
+const { noVerdictWhy } = require("./suite-output.js");
+const { COLLECTED_TEST } = require("./test-kind.js");
 
 const COLUMNS = ["Job", "Primitive", "Exemplar", "Rule", "Enforcing check"];
 
@@ -159,19 +160,30 @@ const pathCells = (row) => [
 
 /**
  * @param {Row} row
+ * @returns {Check[]}
+ */
+const checksOf = (row) =>
+	isProgramEnforced(row)
+		? backticked(row.check).map((rel) => ({
+				side: row.side,
+				rel,
+				kind: COLLECTED_TEST.test(rel) ? "test" : "program",
+			}))
+		: [];
+
+/**
+ * @param {Row} row
  * @returns {Finding[]}
  */
 const unrunTests = (row) =>
-	isProgramEnforced(row)
-		? backticked(row.check)
-				.filter(isTestKind)
-				.map((rel) =>
-					buildFinding(
-						row,
-						`its enforcing check \`${rel}\` is a test, and this repo declares no \`commands.test\` to run it — declare \`commands.test\` in \`.claude/workflow-core.json\`, or \`${AXIS_CRITERION}\``,
-					),
-				)
-		: [];
+	checksOf(row)
+		.filter((c) => c.kind === "test")
+		.map(({ rel }) =>
+			buildFinding(
+				row,
+				`its enforcing check \`${rel}\` is a test, and this repo declares no \`commands.test\` to run it — declare \`commands.test\` in \`.claude/workflow-core.json\`, or \`${AXIS_CRITERION}\``,
+			),
+		);
 
 /**
  * @param {Row} row
@@ -210,13 +222,8 @@ function judgeRow(row, ids, { exists, declaresTest }) {
 async function sumBreaches(rows, countBreaches) {
 	/** @type {Map<string, Check>} */
 	const checks = new Map();
-	for (const row of rows.filter(isProgramEnforced))
-		for (const rel of backticked(row.check))
-			checks.set(`${row.side}:${rel}`, {
-				side: row.side,
-				rel,
-				kind: isTestKind(rel) ? "test" : "program",
-			});
+	for (const check of rows.flatMap(checksOf))
+		checks.set(`${check.side}:${check.rel}`, check);
 	const asked = [...checks.values()];
 	const counts = await countBreaches(asked);
 	let total = 0;
@@ -253,6 +260,19 @@ function parseBreaches(stdout, status) {
 	return {
 		count: envelope.findings.filter((f) => f?.severity === "FAIL").length,
 	};
+}
+
+/**
+ * @param {string} line
+ * @param {number | null} status
+ * @returns {Count}
+ */
+function countTestRun(line, status) {
+	const why = noVerdictWhy(status);
+	if (why !== null) return { unknown: `\`${line}\` ${why}` };
+	return status === 0
+		? { count: 0 }
+		: { unknown: `\`${line}\` went red (exit ${status})` };
 }
 
 /** @param {Count} c @param {string} noun */
@@ -544,6 +564,7 @@ module.exports = {
 	parseBasePaths,
 	countPrimitives,
 	judgePrimitives,
+	countTestRun,
 	parseBreaches,
 	primitivesOutcome,
 	buildFindingReports,
