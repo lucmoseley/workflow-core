@@ -9,11 +9,11 @@ const {
 	withHostRootSpelling,
 	withRuleStore,
 } = require("./rule-text.js");
-const { machineMarkerPath } = require("./machine-marker.js");
+const { guardCodeDir } = require("./guard-code.js");
 
-/* #6077 */
+/* guess, #6077 */
 const INSTALL_ROOT_CHARS = path.join(
-	machineMarkerPath(".guard-code", { HOME: `/home/${"u".repeat(32)}` }),
+	guardCodeDir({ HOME: `/home/${"u".repeat(32)}` }),
 	"0".repeat(40),
 ).length;
 
