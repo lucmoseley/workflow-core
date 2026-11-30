@@ -104,8 +104,8 @@ function runnerStarts(resolved, root) {
  */
 function runnerDigest(resolved, root) {
 	const hash = crypto.createHash("sha256");
-	/** @type {string[]} */
-	const faults = [];
+	/** @type {Set<string>} */
+	const faults = new Set();
 	/** @type {Map<string, (start: string, fault?: (file: string, msg: string) => void) => import("./code-edges.js").RunReach>} */
 	const walkers = new Map();
 	for (const { base, rel } of runnerStarts(resolved, root)) {
@@ -116,14 +116,14 @@ function runnerDigest(resolved, root) {
 		}
 		let reach;
 		try {
-			reach = walk(rel, (file, msg) => faults.push(`${file} ${msg}`));
+			reach = walk(rel, (file, msg) => faults.add(`${file} ${msg}`));
 		} catch (err) {
-			faults.push(`${rel} goes unwalked: ${caught(err).message}`);
+			faults.add(`${rel} goes unwalked: ${caught(err).message}`);
 			continue;
 		}
-		for (const { file } of reach.missing) faults.push(`${file} is missing`);
+		for (const { file } of reach.missing) faults.add(`${file} is missing`);
 		for (const file of [...reach.unread, ...reach.unknown])
-			faults.push(`${file} holds a load the walk cannot read`);
+			faults.add(`${file} holds a load the walk cannot read`);
 		for (const file of reach.files) {
 			const body = readAt(base, file);
 			hash.update(
@@ -132,7 +132,7 @@ function runnerDigest(resolved, root) {
 		}
 	}
 	for (const fault of faults) hash.update(`fault\0${fault}\0`);
-	return { digest: hash.digest("hex"), faults };
+	return { digest: hash.digest("hex"), faults: [...faults] };
 }
 
 /**
