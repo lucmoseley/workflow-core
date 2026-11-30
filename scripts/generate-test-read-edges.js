@@ -99,7 +99,7 @@ const buildSiteLines = (unseen, keep) =>
 const WAYS_OUT =
 	"Name the path as a literal the test or a helper it imports spells, so a " +
 	"change to that file selects the test, or add a `full-sweep-only: #N` " +
-	"line, the issue saying why, to the test's header, leaving its reads to the full run.";
+	"line, the issue saying why, to the test's header, leaving the reads the selector cannot see to the full run.";
 
 /**
  * @param {string} root

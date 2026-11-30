@@ -1,6 +1,6 @@
 const path = require("node:path");
 const { coreRoot } = require("./script-path.js");
-const { JS_TEST_FILE } = require("./test-kind.js");
+const { JS_TEST_FILE, PY_TEST_FILE } = require("./test-kind.js");
 
 const JS_TEST = JS_TEST_FILE.source;
 
@@ -82,7 +82,9 @@ const GATES = [
 		lander: "none",
 		args: ["--check"],
 		arm: {
-			pattern: new RegExp(String.raw`${JS_TEST}|^docs/test-read-edges\.json$`),
+			pattern: new RegExp(
+				String.raw`${JS_TEST}|${PY_TEST_FILE.source}|^docs/test-read-edges\.json$`,
+			),
 		},
 		policy: "gate",
 		kind: "program",
