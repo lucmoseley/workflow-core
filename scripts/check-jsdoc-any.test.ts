@@ -276,12 +276,13 @@ describe("typescript's load (#6254)", () => {
 		expect(held.loaded).toBe(true);
 	});
 
-	it("refuses a JSDoc any behind a `/**` that opens no comment, and one spelt with an escape", async () => {
+	it("refuses a JSDoc any behind a `/**` that opens no comment, one spelt with an escape, and a * after a line-ending {", async () => {
 		put(
 			"scripts/glob.js",
 			'const g = "src/**";\nconst y = a */** @type {any} */ (b);\nmodule.exports = { g, y };\n',
 		);
 		put("scripts/escaped.js", fn("@param {\\u0061ny} a"));
+		put("scripts/margin.js", fn("@param {\n *   string\n * } a"));
 		git("add", "-A");
 
 		const r = await gate();
@@ -289,6 +290,7 @@ describe("typescript's load (#6254)", () => {
 		expect(r.status).toBe(1);
 		expect(r.out).toContain("scripts/glob.js:2");
 		expect(r.out).toContain("scripts/escaped.js:1");
+		expect(r.out).toContain("scripts/margin.js:2");
 	});
 });
 

@@ -56,11 +56,16 @@ function loadTypescript(): { ts: Typescript } | { message: string } {
 const JSDOC_BODY = /\/\*\*(?=([\s\S]*?)\*\/)/g;
 const LINE_STAR = /^[ \t]*\*/gm;
 const ANY_STAR_OR_ESCAPE = /\bany\b|\*|\\u/;
+const BRACE_ENDS_LINE = /\{[ \t]*$/m;
 
 const mayCarryJsdocAny = (text: string): boolean =>
-	[...text.matchAll(JSDOC_BODY)].some((m) =>
-		ANY_STAR_OR_ESCAPE.test((m[1] ?? "").replace(LINE_STAR, "")),
-	);
+	[...text.matchAll(JSDOC_BODY)].some((m) => {
+		const body = m[1] ?? "";
+		return (
+			BRACE_ENDS_LINE.test(body) ||
+			ANY_STAR_OR_ESCAPE.test(body.replace(LINE_STAR, ""))
+		);
+	});
 
 const isTag = (node: Ts.Node): node is Ts.JSDocTag => "tagName" in node;
 
