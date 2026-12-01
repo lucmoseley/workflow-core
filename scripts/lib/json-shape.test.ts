@@ -13,7 +13,7 @@ import {
 	stringOrNull,
 	stringOrUndefined,
 	stringRecord,
-} from "./json-shape.js";
+} from "./json-shape.mts";
 
 describe("asObject", () => {
 	it("keeps a plain object and refuses null, an array and a scalar", () => {

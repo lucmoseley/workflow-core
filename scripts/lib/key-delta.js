@@ -1,5 +1,5 @@
 const { orFallback } = require("./caught.js");
-const { stringMembers } = require("./json-shape.js");
+const { stringMembers } = require("./json-shape.mts");
 const { readStamp } = require("./delivery-stamp");
 
 const UNEXAMINED_STAMP = "unexamined:";

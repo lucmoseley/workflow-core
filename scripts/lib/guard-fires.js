@@ -5,7 +5,7 @@ const { readText } = require("./file-read.js");
 const { corpusDirs } = require("./project-dirs.js");
 const { coreRoot } = require("./script-path.js");
 const { readRunningHooks } = require("./core-hooks.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 
 const SHIM = "scripts/run-pinned-guards.js";
 

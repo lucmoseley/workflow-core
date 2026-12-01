@@ -2,7 +2,7 @@
 const { now, runCheck } = require("./lib/check");
 const { scriptPath } = require("./lib/script-path.js");
 const { ghApiSlurp, parseErrLine } = require("./lib/gh.js");
-const { namedLabels, objectsOrThrow } = require("./lib/json-shape.js");
+const { namedLabels, objectsOrThrow } = require("./lib/json-shape.mts");
 const { execGit } = require("./lib/git.js");
 const { citedIssues } = require("./lib/cited-issues.js");
 const {

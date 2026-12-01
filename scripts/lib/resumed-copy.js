@@ -5,7 +5,7 @@ const {
 	readJobRecordAt,
 	shortJobId,
 } = require("./job-paths.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 const { parseJsonl } = require("./jsonl.js");
 const { readWholeLines } = require("./session-transcript.js");
 const { findTranscript } = require("./transcript.js");

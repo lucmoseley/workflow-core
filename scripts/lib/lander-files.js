@@ -6,7 +6,7 @@ const { writeFileAtomic } = require("./atomic-write.js");
 const { markersDir } = require("./marker-root.js");
 const { pidLock } = require("./pid-lock.js");
 const { readText } = require("./file-read.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 
 // guess, #2402
 const HEARTBEAT_MS = 60 * 1000;

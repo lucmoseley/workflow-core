@@ -3,7 +3,7 @@
 
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
-const { asObject, stringMembers } = require("./lib/json-shape.js");
+const { asObject, stringMembers } = require("./lib/json-shape.mts");
 const { writeFd } = require("./lib/write-fd.js");
 const { writeFileAtomic } = require("./lib/atomic-write.js");
 const path = require("node:path");

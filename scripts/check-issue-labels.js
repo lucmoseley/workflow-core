@@ -49,7 +49,7 @@ const {
 	labelNames,
 	stringOrEmpty,
 	stringOrUndefined,
-} = require("./lib/json-shape.js");
+} = require("./lib/json-shape.mts");
 const { scriptPath } = require("./lib/script-path");
 const {
 	CLOSE_WHEN_LINE,

@@ -11,7 +11,7 @@ const { writeFileAtomic } = require("./atomic-write.js");
 const { MARKERS_REL } = require("./marker-root.js");
 const { hostRoot } = require("./host-root.js");
 const { writeFd } = require("./write-fd.js");
-const { asObject, objectsOrThrow } = require("./json-shape.js");
+const { asObject, objectsOrThrow } = require("./json-shape.mts");
 
 // guess, #2755
 const REFRESH_MS = 60 * 60 * 1000;

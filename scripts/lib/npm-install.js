@@ -7,7 +7,7 @@ const {
 	treeCommandOf,
 	verbOf,
 } = require("./npm-options.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 const { ruleOrFallback, spliceCmd } = require("./guard-verdict.js");
 const {
 	UNREACHABLE,

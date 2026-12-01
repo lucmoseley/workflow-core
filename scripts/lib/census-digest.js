@@ -7,7 +7,7 @@ const { readCommit } = require("./commit-sha.js");
 const { loadShfmt } = require("./formatters.js");
 const { NO_CEILING } = require("./git-ceiling.js");
 const { MANIFEST_REL, parseManifest } = require("./guard-cores.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 const { hasLine } = require("./marker-line.js");
 const { parseEdges, walkReach, walkReachAll } = require("./guard-reach.js");
 const {

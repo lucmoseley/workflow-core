@@ -7,7 +7,7 @@ const { sleepSync } = require("./sleep-sync.mts");
 const { caught, ignoreFailure } = require("./caught.js");
 const { budgetMs } = require("./hook-deadline.js");
 const { capMs } = require("./cap-ms.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 
 /** @typedef {{raw: string, at: number}} Hit */
 

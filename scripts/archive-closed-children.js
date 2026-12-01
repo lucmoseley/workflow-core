@@ -15,7 +15,7 @@ const {
 	buildArchiveContainerTitle,
 	subIssueTotal,
 } = require("./lib/issue-tree");
-const { objectsOrThrow } = require("./lib/json-shape.js");
+const { objectsOrThrow } = require("./lib/json-shape.mts");
 
 /** @param {string | undefined} state */
 const isClosed = (state) => (state ?? "").toLowerCase() === "closed";
@@ -63,7 +63,7 @@ function parseSubIssues(rows, what) {
  */
 function findOrphanContainer(title) {
 	const what = `the issues titled "${title}"`;
-	/** @type {import("./lib/json-shape.js").RowOf<{number: "number"}>[]} */
+	/** @type {import("./lib/json-shape.mts").RowOf<{number: "number"}>[]} */
 	let rows;
 	try {
 		rows = objectsOrThrow(

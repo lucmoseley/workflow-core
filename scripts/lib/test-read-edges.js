@@ -19,7 +19,7 @@ const {
 } = require("./test-kind.mts");
 const { pythonUnseenSites } = require("./python-test-reads.js");
 const { isUnder } = require("./is-under.mts");
-const { asObject, objectsIn } = require("./json-shape.js");
+const { asObject, objectsIn } = require("./json-shape.mts");
 const { programLibs } = require("./program-libs.js");
 const {
 	DISPATCH_ENTRY,

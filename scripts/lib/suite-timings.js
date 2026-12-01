@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { caught } = require("./caught.js");
-const { asObject, objectsOrThrow } = require("./json-shape.js");
+const { asObject, objectsOrThrow } = require("./json-shape.mts");
 const { gh, ghJson, retryingOnceSync } = require("./gh.js");
 const { resolveKey } = require("./workflow-core-config.js");
 

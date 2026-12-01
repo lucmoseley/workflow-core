@@ -12,7 +12,7 @@ const {
 	unreachableRemedy,
 } = require("./lib/gh");
 const { loops, linkText } = require("./lib/wait-graph.js");
-const { objectsOrThrow } = require("./lib/json-shape.js");
+const { objectsOrThrow } = require("./lib/json-shape.mts");
 const { refLabel } = require("./lib/issue-ref.js");
 const { resolveCorpus, resolveKey } = require("./lib/workflow-core-config.js");
 

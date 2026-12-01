@@ -15,7 +15,7 @@ const { gitOutcome, gitReader } = require("./git.js");
 const { buildHookEnv, selfPluginRoot } = require("./hook-env.js");
 const { FETCH_TIMEOUT_MS } = require("./pinned-code.js");
 const { sleepSync } = require("./sleep-sync.mts");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 
 /**
  * @typedef {{text: string, isOutage: boolean}} ProbeFailure

@@ -11,7 +11,7 @@ const {
 	asObject,
 	stringMembers,
 	isOptionalString,
-} = require("./json-shape.js");
+} = require("./json-shape.mts");
 
 const SPAWN_ALL_CONCURRENCY = Math.max(
 	1,

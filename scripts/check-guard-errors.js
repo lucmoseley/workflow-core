@@ -10,7 +10,7 @@ const { readProcStartOf } = require("./lib/arbiter-proc");
 const { rotateLog } = require("./lib/log-rotate");
 const deliveryStamp = require("./lib/delivery-stamp");
 const { caught } = require("./lib/caught.js");
-const { stringRecord } = require("./lib/json-shape.js");
+const { stringRecord } = require("./lib/json-shape.mts");
 
 const CHECKER = "guard-errors";
 

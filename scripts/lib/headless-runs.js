@@ -11,7 +11,7 @@ const {
 	asObject,
 	isOptionalString,
 	isStringOrNull,
-} = require("./json-shape.js");
+} = require("./json-shape.mts");
 
 // guess, #2607
 const STOP_GRACE_MS = 10_000;

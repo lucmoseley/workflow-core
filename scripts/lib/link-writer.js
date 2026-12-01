@@ -16,7 +16,7 @@ const { caught } = require("./caught.js");
 const { docPath } = require("./script-path.js");
 const { recordOwnAct } = require("./own-acts.js");
 const { requiredGroup } = require("./regex-group.mts");
-const { asObject, objectsOrThrow } = require("./json-shape.js");
+const { asObject, objectsOrThrow } = require("./json-shape.mts");
 const {
 	selfWorkedRefusal,
 	selfWorkedTakes,

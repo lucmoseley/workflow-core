@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { configDir } = require("./config-dir.js");
 const { caught, ignoreFailure } = require("./caught.js");
-const { asObject, isOptionalString } = require("./json-shape.js");
+const { asObject, isOptionalString } = require("./json-shape.mts");
 
 const RUN_FILE = "wfc-detached-run.json";
 

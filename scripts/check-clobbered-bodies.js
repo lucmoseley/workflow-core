@@ -21,7 +21,7 @@ const {
 	asObject,
 	objectsOrThrow,
 	stringOrNull,
-} = require("./lib/json-shape.js");
+} = require("./lib/json-shape.mts");
 const { ghJson, raiseGhFailure } = require("./lib/gh");
 const { loadSettledFile } = require("./lib/host-settled-file");
 const { requireKey } = require("./lib/workflow-core-config");

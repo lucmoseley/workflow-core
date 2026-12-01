@@ -4,7 +4,7 @@ const { isSafeId } = require("./safe-id.js");
 const path = require("node:path");
 const idSeam = require("./session-id");
 const { ignoreFailure } = require("./caught.js");
-const { asObject, stringMembers } = require("./json-shape.js");
+const { asObject, stringMembers } = require("./json-shape.mts");
 
 const MARKER_SUBDIR = path.join(
 	MARKERS_REL,

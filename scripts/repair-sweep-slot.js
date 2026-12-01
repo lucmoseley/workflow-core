@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 const fs = require("node:fs");
-const { asObject } = require("./lib/json-shape.js");
+const { asObject } = require("./lib/json-shape.mts");
 const path = require("node:path");
 const { buildErrorText, caught } = require("./lib/caught.js");
 const { now } = require("./lib/check.js");

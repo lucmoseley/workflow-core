@@ -12,7 +12,7 @@ const {
 } = require("./registrations.js");
 const { CONFIG_PATH } = require("./workflow-core-config.js");
 const { caught } = require("./caught.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 const {
 	commitPathsArgs,
 	parseCommand,

@@ -1,4 +1,4 @@
-const { asObject, objectsOrThrow } = require("./json-shape.js");
+const { asObject, objectsOrThrow } = require("./json-shape.mts");
 
 /**
  * @typedef {{event?: string, label?: {name?: string}, created_at: string,

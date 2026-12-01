@@ -9,7 +9,7 @@ const {
 } = require("./arbiter-proc.js");
 const { asidePath } = require("./atomic-write.js");
 const { caught } = require("./caught.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 const { REAL_PROC } = require("./proc-root.mts");
 const { sleepSync } = require("./sleep-sync.mts");
 

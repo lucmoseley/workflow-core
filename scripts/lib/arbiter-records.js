@@ -2,7 +2,7 @@ const {
 	isNumberOrNull,
 	isOptionalString,
 	isStringOrNull,
-} = require("./json-shape.js");
+} = require("./json-shape.mts");
 
 /**
  * @typedef {object} LockRecord

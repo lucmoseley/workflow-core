@@ -9,7 +9,11 @@ const {
 	raiseGhFailure,
 } = require("./lib/gh");
 const { resolveGate } = require("./lib/issue-gate");
-const { asObject, labelNames, objectsOrThrow } = require("./lib/json-shape.js");
+const {
+	asObject,
+	labelNames,
+	objectsOrThrow,
+} = require("./lib/json-shape.mts");
 const { worktreeRoot } = require("./lib/host-root.js");
 const {
 	DEFAULT_TIMEOUT_S,

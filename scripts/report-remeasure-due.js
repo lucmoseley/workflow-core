@@ -15,7 +15,7 @@ const {
 	SEARCH_CAP,
 } = require("./lib/gh");
 const { readCommit } = require("./lib/commit-sha");
-const { asObject, objectsOrThrow } = require("./lib/json-shape.js");
+const { asObject, objectsOrThrow } = require("./lib/json-shape.mts");
 const { gitOutcome, gitReader } = require("./lib/git");
 const { matchSensitivePaths } = require("./lib/sensitive-paths");
 const { hostRoot } = require("./lib/host-root");

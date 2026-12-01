@@ -160,7 +160,7 @@ function exitFinished(code) {
 
 const { CHILD_MAX_BUFFER: MAX_BUFFER } = require("./child-buffer.mts");
 const { caught } = require("./caught.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 const { noop } = require("./noop.js");
 const { writeFd } = require("./write-fd.js");
 const { envelope: hookEnvelope } = require("./hook-envelope.js");

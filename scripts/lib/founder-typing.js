@@ -1,6 +1,6 @@
 const { isHisJobRecord } = require("./background-start.js");
 const { readJobDir, readJobRecordIn } = require("./job-paths.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 const { isPrefixedPrompt } = require("./loop-prompts.js");
 const { isSubagentPayload } = require("./subagent-payload.js");
 

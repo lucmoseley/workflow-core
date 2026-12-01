@@ -7,7 +7,7 @@ const { readText } = require("./file-read.js");
 const { docPath, scriptPath } = require("./script-path.js");
 const { shellQuote } = require("./sh-quote.mts");
 const { trimEndRun, trimStartRun } = require("./trim-run.mts");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 
 const MEMBER_REFUSED_TAIL = "— not launching this member.";
 const memberRefused = (/** @type {string} */ prompt) =>

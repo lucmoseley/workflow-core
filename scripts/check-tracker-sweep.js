@@ -12,7 +12,7 @@ const {
 const { gitCommonDirOrThrow } = require("./lib/git.js");
 const { REPO_CHECKS } = require("./lib/repo-checks-registry.js");
 const { caught } = require("./lib/caught.js");
-const { asObject } = require("./lib/json-shape.js");
+const { asObject } = require("./lib/json-shape.mts");
 
 /**
  * @typedef {{ job?: unknown, outcome?: unknown, keys?: unknown,

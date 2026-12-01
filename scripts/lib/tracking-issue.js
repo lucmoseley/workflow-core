@@ -8,7 +8,7 @@ const {
 	ghIssueListAll,
 	ghIssuesWithLabel,
 } = require("./gh");
-const { asObject, labelNames, stringOrEmpty } = require("./json-shape.js");
+const { asObject, labelNames, stringOrEmpty } = require("./json-shape.mts");
 
 const issueBodyScript = () =>
 	process.env.WFC_ISSUE_BODY || path.join(__dirname, "..", "issue-body.js");

@@ -3,7 +3,7 @@ const path = require("node:path");
 const { parseTag } = require("./compare-versions.js");
 const { configDir: defaultConfigDir } = require("./config-dir.js");
 const { gitOrNull } = require("./git.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 
 /**
  * @typedef {{source?: string, ref?: string, url?: string, path?: string}} MarketplaceSource

@@ -15,7 +15,7 @@ const { readText } = require("./file-read.js");
 const { MARKERS_REL } = require("./marker-root.js");
 const { hostRoot } = require("./host-root.js");
 const { writeFd } = require("./write-fd.js");
-const { asObject, isOptionalStringOrNull } = require("./json-shape.js");
+const { asObject, isOptionalStringOrNull } = require("./json-shape.mts");
 
 /**
  * @typedef {ReturnType<typeof import("./title-first-links").titleFirstLinks>} Links

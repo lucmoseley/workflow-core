@@ -6,7 +6,7 @@ const {
 	GIT_TIMEOUT_MS,
 } = require("./lib/git.js");
 const fs = require("node:fs");
-const { asObject } = require("./lib/json-shape.js");
+const { asObject } = require("./lib/json-shape.mts");
 const os = require("node:os");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");

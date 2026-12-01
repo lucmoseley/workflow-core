@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 const fs = require("node:fs");
-const { asObject } = require("./lib/json-shape.js");
+const { asObject } = require("./lib/json-shape.mts");
 const { scriptPath } = require("./lib/script-path.js");
 const path = require("node:path");
 const { worktreeRoot } = require("./lib/host-root.js");

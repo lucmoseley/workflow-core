@@ -4,7 +4,7 @@ const path = require("node:path");
 const { caught } = require("./caught.js");
 const { collect } = require("./file-ci-time.js");
 const { ghJson } = require("./gh.js");
-const { objectsOrThrow } = require("./json-shape.js");
+const { objectsOrThrow } = require("./json-shape.mts");
 const { hostRoot } = require("./host-root.js");
 const { VERIFIED_BRANCH } = require("./landing-refs.js");
 const {

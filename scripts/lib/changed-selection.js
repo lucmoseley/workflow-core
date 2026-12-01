@@ -20,7 +20,7 @@ const { VERIFIED_REF } = require("./landing-refs.js");
 const { FULL_SHA, commitSha } = require("./commit-sha.js");
 const { vitestList } = require("./vitest-collected.js");
 const { ignoreFailure, orFallback } = require("./caught.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 
 const buildRegenerateHint = () => `Regenerate it: ${buildRegenerateCommand()}`;
 

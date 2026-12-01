@@ -1,5 +1,5 @@
 import { JsonReporter } from "vitest/reporters";
-import { asObject, objectsIn } from "./lib/json-shape.js";
+import { asObject, objectsIn } from "./lib/json-shape.mts";
 
 export default class DurationJsonReporter extends JsonReporter {
 	private durations = new Map<string, number>();

@@ -22,7 +22,7 @@ const {
 	readJobRecordAt,
 } = require("./lib/job-paths.js");
 const { caught } = require("./lib/caught.js");
-const { asObject } = require("./lib/json-shape.js");
+const { asObject } = require("./lib/json-shape.mts");
 const { parseJsonl, readJsonl } = require("./lib/jsonl.js");
 const { pythonBin } = require("./lib/python-bin.js");
 const { queueExitLogPath } = require("./lib/queue-exit-log.js");

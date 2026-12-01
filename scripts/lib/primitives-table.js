@@ -1,4 +1,4 @@
-const { asObject, objectsIn } = require("./json-shape.js");
+const { asObject, objectsIn } = require("./json-shape.mts");
 const { requiredGroup } = require("./regex-group.mts");
 const { COLLECTED_TEST } = require("./test-kind.mts");
 

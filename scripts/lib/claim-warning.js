@@ -1,7 +1,7 @@
 /** @typedef {import("./arbiter-store").ListedLock} Lock */
 /** @typedef {Exclude<Lock, { unreadable: true }>} LiveLock */
 
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 
 const WARN_MAX_BYTES = 4000;
 

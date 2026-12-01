@@ -2,7 +2,7 @@ const { ghDefaultRepo, ghGetRetrying, ghOpenIssues } = require("./gh");
 const { isGateHolding } = require("./issue-gate");
 const { isInOtherRepo } = require("./issue-ref");
 const { judgeProseRefs, proseRefsOf } = require("./prose-blockers");
-const { asObject, objectsOrThrow } = require("./json-shape.js");
+const { asObject, objectsOrThrow } = require("./json-shape.mts");
 
 /** @typedef {Parameters<typeof judgeProseRefs>[1]} ProseAt */
 /** @typedef {{number: number, body: string}} IssueBody */

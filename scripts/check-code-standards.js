@@ -19,7 +19,7 @@ const {
 } = require("./lib/standards-pins");
 const { execGit } = require("./lib/git.js");
 const { scriptPath } = require("./lib/script-path.js");
-const { stringRecord } = require("./lib/json-shape.js");
+const { stringRecord } = require("./lib/json-shape.mts");
 const {
 	MANIFEST_REL,
 	manifestAt,

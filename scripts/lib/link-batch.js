@@ -13,7 +13,7 @@ const {
 	objectsOrThrow,
 	stringMembers,
 	stringOrEmpty,
-} = require("./json-shape.js");
+} = require("./json-shape.mts");
 
 // guess, #5097
 const BATCH = 100;

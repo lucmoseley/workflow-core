@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const { caught } = require("./caught.js");
 const { readTail } = require("./file-read.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 
 /**
  * @typedef {{ rows: Record<string, unknown>[], entries: { row: Record<string, unknown>, line: number }[], bad: number[], zeroed: number[], torn: boolean }} Jsonl

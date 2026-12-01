@@ -3,7 +3,7 @@
 const { parkTargets } = require("./guard-inventory");
 const { logError, readClaimedIssues } = require("./lib/arbiter-store");
 const { ghJson } = require("./lib/gh");
-const { asObject, objectsOrThrow } = require("./lib/json-shape.js");
+const { asObject, objectsOrThrow } = require("./lib/json-shape.mts");
 const hookBlock = require("./lib/hook-block");
 const hookMessage = require("./lib/hook-message");
 const { isGateHolding, MAP_LABEL } = require("./lib/issue-gate");

@@ -5,7 +5,7 @@ const nodePath = require("node:path");
 const { writeFileAtomic } = require("./atomic-write.js");
 const { requiredGroup } = require("./regex-group.mts");
 const { caught, ignoreFailure } = require("./caught.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 
 /**
  * @typedef {{issue: number, bodyHash: string, derivedAt: string,

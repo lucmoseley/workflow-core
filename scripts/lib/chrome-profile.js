@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
 const { readText } = require("./file-read.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 const { readSeatAccount } = require("./seat-account.js");
 const { spawnOutliving } = require("./user-scope.js");
 

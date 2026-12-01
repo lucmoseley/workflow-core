@@ -4,7 +4,7 @@ const { caught } = require("./caught.js");
 const { parseErrLine, gh, ghIssueListAll } = require("./gh.js");
 const { markersDir } = require("./marker-root.js");
 const { requiredGroup } = require("./regex-group.mts");
-const { asObject, objectsOrThrow } = require("./json-shape.js");
+const { asObject, objectsOrThrow } = require("./json-shape.mts");
 
 const PARKED_LABEL = "parked";
 

@@ -41,7 +41,7 @@ const {
 } = require("./lib/refill-seats.js");
 const wakes = require("./lib/refill-wake.js");
 const { ghJson, parseErrLine } = require("./lib/gh.js");
-const { asObject } = require("./lib/json-shape.js");
+const { asObject } = require("./lib/json-shape.mts");
 const {
 	buildGoalRefusal,
 	parseAskedRefs,

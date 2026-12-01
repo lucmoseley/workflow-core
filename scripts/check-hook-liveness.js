@@ -19,7 +19,7 @@ const deliveryStamp = require("./lib/delivery-stamp");
 const { hostRoot } = require("./lib/host-root.js");
 const { resolveMarketplace } = require("./lib/plugin-state.js");
 const { caught, ignoreFailure, orFallback } = require("./lib/caught.js");
-const { asObject, objectsIn, stringMembers } = require("./lib/json-shape.js");
+const { asObject, objectsIn, stringMembers } = require("./lib/json-shape.mts");
 const { readText } = require("./lib/file-read.js");
 const { parseJsonlRow } = require("./lib/jsonl.js");
 const {

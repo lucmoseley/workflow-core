@@ -1,0 +1,85 @@
+export const asObject = (v: unknown): Record<string, unknown> | null =>
+	v !== null && typeof v === "object" && !Array.isArray(v)
+		? (v as Record<string, unknown>)
+		: null;
+
+export const objectsIn = (v: unknown): Record<string, unknown>[] =>
+	Array.isArray(v)
+		? v.flatMap((x) => {
+				const o = asObject(x);
+				return o ? [o] : [];
+			})
+		: [];
+
+export interface FieldKinds {
+	string: string;
+	number: number;
+}
+
+export type FieldSpec = Record<string, keyof FieldKinds>;
+
+export type RowOf<S extends FieldSpec> = Record<string, unknown> & {
+	[K in keyof S]: FieldKinds[S[K]];
+};
+
+export const objectsOrThrow = <S extends FieldSpec = Record<never, never>>(
+	v: unknown,
+	what: string,
+	fields?: S,
+): RowOf<S>[] => {
+	if (!Array.isArray(v)) throw new Error(`${what}: not a list`);
+	return v.map((x, i) => {
+		const o = asObject(x);
+		if (!o) throw new Error(`${what}: row ${i} is not an object`);
+		for (const [field, kind] of Object.entries(fields ?? {}))
+			if (typeof o[field] !== kind)
+				throw new Error(`${what}: row ${i} has no ${kind} ${field}`);
+		return o as RowOf<S>;
+	});
+};
+
+export const stringMembers = (v: unknown): string[] =>
+	Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
+
+export const stringRecord = (v: unknown): Record<string, string> => {
+	const out: Record<string, string> = {};
+	for (const [k, x] of Object.entries(asObject(v) ?? {}))
+		if (typeof x === "string") out[k] = x;
+	return out;
+};
+
+export const stringOrNull = (v: unknown): string | null =>
+	typeof v === "string" ? v : null;
+
+export const stringOrUndefined = (v: unknown): string | undefined =>
+	typeof v === "string" ? v : undefined;
+
+export const isOptionalString = (v: unknown): v is string | undefined =>
+	v === undefined || typeof v === "string";
+
+export const isStringOrNull = (v: unknown): v is string | null =>
+	v === null || typeof v === "string";
+
+export const isNumberOrNull = (v: unknown): v is number | null =>
+	v === null || typeof v === "number";
+
+export const isOptionalStringOrNull = (
+	v: unknown,
+): v is string | null | undefined =>
+	v === undefined || v === null || typeof v === "string";
+
+export const stringOrEmpty = (v: unknown): string =>
+	typeof v === "string" ? v : "";
+
+export const labelNames = (v: unknown): string[] =>
+	Array.isArray(v)
+		? v.flatMap((l) => {
+				const name = typeof l === "string" ? l : asObject(l)?.name;
+				return typeof name === "string" ? [name] : [];
+			})
+		: [];
+
+export const namedLabels = (v: unknown): { name: string }[] =>
+	objectsIn(v).flatMap((l) =>
+		typeof l.name === "string" ? [{ name: l.name }] : [],
+	);

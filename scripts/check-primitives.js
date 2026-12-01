@@ -8,7 +8,7 @@ const { coreRoot, scriptPath } = require("./lib/script-path.js");
 const { isCoreRoot } = require("./lib/core-hooks.js");
 const { caught } = require("./lib/caught.js");
 const { ghJson } = require("./lib/gh.js");
-const { asObject, objectsOrThrow } = require("./lib/json-shape.js");
+const { asObject, objectsOrThrow } = require("./lib/json-shape.mts");
 const { findTrackingIssue } = require("./lib/tracking-issue.js");
 const { pool } = require("./lib/pool.js");
 const {

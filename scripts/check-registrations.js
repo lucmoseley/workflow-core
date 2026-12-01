@@ -17,7 +17,7 @@ const {
 	ownHooksFile,
 } = require("./lib/core-hooks.js");
 const R = require("./lib/registrations.js");
-const { asObject } = require("./lib/json-shape.js");
+const { asObject } = require("./lib/json-shape.mts");
 const { caught } = require("./lib/caught.js");
 const { CONFIG_PATH } = require("./lib/workflow-core-config.js");
 

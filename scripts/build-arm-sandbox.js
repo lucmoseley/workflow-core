@@ -25,7 +25,7 @@ const {
 	selfPluginSetup,
 } = require("./lib/core-hooks.js");
 const { selfPluginRoot } = require("./lib/hook-env.js");
-const { asObject, objectsIn } = require("./lib/json-shape.js");
+const { asObject, objectsIn } = require("./lib/json-shape.mts");
 
 const CONFIG_USAGE = `Usage: node ${scriptPath("build-arm-sandbox.js")} config --from <config dir> --to <new dir> [--override <path>=<file>]...`;
 const TASK_USAGE = `Usage: node ${scriptPath("build-arm-sandbox.js")} task --repo <repo> --at <rev> --to <new dir> [--revert <sha>]... [--unapply <patch>]... [--issue <n>=<file>]... [--node-modules <dir>] [--config-dir <arm config dir>]`;

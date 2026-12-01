@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 const fs = require("node:fs");
-const { asObject, objectsOrThrow, objectsIn } = require("./lib/json-shape.js");
+const { asObject, objectsOrThrow, objectsIn } = require("./lib/json-shape.mts");
 const { writeFd } = require("./lib/write-fd.js");
 const os = require("node:os");
 const path = require("node:path");
@@ -400,7 +400,7 @@ const BUMP_TITLE = "Bump workflow-core to ";
  */
 
 /**
- * @param {import("./lib/json-shape.js").RowOf<{number: "number", id: "number", title: "string"}>} row
+ * @param {import("./lib/json-shape.mts").RowOf<{number: "number", id: "number", title: "string"}>} row
  * @returns {{number: number, id: number, title: string, assignees: unknown[]}[]}
  */
 function parseBumpRow({ number, id, title, assignees, pull_request }) {

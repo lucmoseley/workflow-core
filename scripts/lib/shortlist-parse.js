@@ -1,5 +1,5 @@
 const { caught } = require("./caught.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 
 /** @typedef {import("./refill-decide.js").HeldBy} HeldBy */
 

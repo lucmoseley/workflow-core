@@ -1,7 +1,7 @@
 const { readEnvironVar } = require("./proc-environ.js");
 const { procRoot } = require("./proc-root.mts");
 const { orFallback } = require("./caught.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 const {
 	FULL_REASONS,
 	FULL_CAUSES,

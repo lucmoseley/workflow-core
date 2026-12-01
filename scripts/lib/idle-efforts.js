@@ -11,7 +11,7 @@ const { refKey } = require("./issue-ref.js");
 const { isGateHolding } = require("./issue-gate.js");
 const { scriptPath } = require("./script-path.js");
 const { URGENT_LABEL } = require("./urgent-label.js");
-const { asObject, objectsOrThrow, stringMembers } = require("./json-shape.js");
+const { asObject, objectsOrThrow, stringMembers } = require("./json-shape.mts");
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 // guess, #3588

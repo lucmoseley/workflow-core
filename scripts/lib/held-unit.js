@@ -1,7 +1,7 @@
 const { readCommitsBy } = require("./arbiter-store");
 const { gitIn } = require("./arbiter-core");
 const { ghJson } = require("./gh");
-const { asObject, labelNames } = require("./json-shape.js");
+const { asObject, labelNames } = require("./json-shape.mts");
 const { isGateHolding } = require("./issue-gate");
 const { PARKED_LABEL } = require("./parked");
 const { scriptPath } = require("./script-path");

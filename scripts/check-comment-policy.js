@@ -12,7 +12,7 @@ const {
 	langOf,
 } = require("./lib/comment-policy.js");
 const { readText } = require("./lib/file-read.js");
-const { asObject, stringMembers } = require("./lib/json-shape.js");
+const { asObject, stringMembers } = require("./lib/json-shape.mts");
 const {
 	CONFIG_PATH,
 	buildWarningLine,

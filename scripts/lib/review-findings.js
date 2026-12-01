@@ -1,5 +1,5 @@
 const { ghApiSlurp } = require("./gh.js");
-const { objectsOrThrow } = require("./json-shape.js");
+const { objectsOrThrow } = require("./json-shape.mts");
 const { readCommit } = require("./commit-sha.js");
 const { gitOutcome, gitReader } = require("./git.js");
 const { requiredGroup } = require("./regex-group.mts");

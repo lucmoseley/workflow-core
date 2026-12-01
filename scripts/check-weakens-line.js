@@ -3,7 +3,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./lib/caught.js");
-const { asObject, objectsIn, stringMembers } = require("./lib/json-shape.js");
+const { asObject, objectsIn, stringMembers } = require("./lib/json-shape.mts");
 const { recordedLines } = require("./lib/commit-message.js");
 const { runCheck } = require("./lib/check.js");
 const { readCommit } = require("./lib/commit-sha.js");

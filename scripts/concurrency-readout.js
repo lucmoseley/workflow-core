@@ -14,7 +14,7 @@ const {
 	asObject,
 	isNumberOrNull,
 	isOptionalStringOrNull,
-} = require("./lib/json-shape.js");
+} = require("./lib/json-shape.mts");
 
 // #3496 guess, over ten times one ~5 s run
 const ADMISSION_TIMEOUT_MS = 60_000;

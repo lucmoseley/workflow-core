@@ -1,6 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 
 /**
  * @param {string} seat

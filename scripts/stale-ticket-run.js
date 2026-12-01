@@ -21,7 +21,7 @@ const {
 	labelNames,
 	objectsOrThrow,
 	stringMembers,
-} = require("./lib/json-shape.js");
+} = require("./lib/json-shape.mts");
 const { gateRefsOf } = require("./lib/issue-gate.js");
 const { refKey } = require("./lib/issue-ref.js");
 const { readLinksMany } = require("./lib/link-batch.js");
@@ -144,7 +144,7 @@ function parentOf(url) {
 }
 
 /**
- * @param {import("./lib/json-shape.js").RowOf<{number: "number"}>} raw
+ * @param {import("./lib/json-shape.mts").RowOf<{number: "number"}>} raw
  * @returns {SnapIssue}
  */
 function issueOf(raw) {

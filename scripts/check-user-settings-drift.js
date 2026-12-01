@@ -13,7 +13,7 @@ const {
 	USER_SETTINGS_SNAPSHOT_DEFAULT,
 } = require("./lib/workflow-core-config");
 const { caught } = require("./lib/caught.js");
-const { asObject } = require("./lib/json-shape.js");
+const { asObject } = require("./lib/json-shape.mts");
 const { buildPlanSettings } = require("./lib/model-table.js");
 const { copyBlockPattern } = require("./lib/settings-copy");
 const { trimEndRun } = require("./lib/trim-run.mts");

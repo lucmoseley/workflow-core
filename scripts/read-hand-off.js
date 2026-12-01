@@ -3,7 +3,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { parseErrLine, ghApiSlurp } = require("./lib/gh.js");
-const { objectsOrThrow } = require("./lib/json-shape.js");
+const { objectsOrThrow } = require("./lib/json-shape.mts");
 const { spawnGitSync } = require("./lib/git.js");
 const {
 	HEADER,

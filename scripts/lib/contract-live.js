@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const { writeFileAtomic } = require("./atomic-write.js");
 const { orFallback } = require("./caught.js");
 const { readText } = require("./file-read.js");
-const { asObject, objectsIn, isNumberOrNull } = require("./json-shape.js");
+const { asObject, objectsIn, isNumberOrNull } = require("./json-shape.mts");
 const { reportRoot } = require("./suite-timings.js");
 
 const DAY_MS = 86_400_000;

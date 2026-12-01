@@ -66,7 +66,7 @@ describe("generate-test-read-edges.js --check's per-call cost (#5746)", () => {
 			"lib/host-root.js",
 			"lib/is-under.mts",
 			"lib/js-lex.js",
-			"lib/json-shape.js",
+			"lib/json-shape.mts",
 			"lib/line-scan.js",
 			"lib/local-requires.js",
 			"lib/main-checkout.js",

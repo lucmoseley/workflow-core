@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 const { readText } = require("./file-read.js");
 const { execGit } = require("./git.js");
 const { markStart, readChangedSince } = require("./tree-drift.js");

@@ -16,7 +16,7 @@ import {
 	buildEarlyoomSignalLine,
 	writeJournalctl,
 } from "./journalctl-fake";
-import { asObject, stringMembers } from "./json-shape.js";
+import { asObject, stringMembers } from "./json-shape.mts";
 import { runInProcessAsync } from "./run-in-process";
 
 const NOT_FOUND = path.join(__dirname, "fixtures/gh/not-found.json");

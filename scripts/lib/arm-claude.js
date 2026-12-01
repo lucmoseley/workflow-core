@@ -2,7 +2,7 @@ const path = require("node:path");
 const { launchAuthRefusal } = require("./launch-auth.js");
 const { buildSeatEnv, runClaude } = require("./seat-claude.js");
 const { throttleEnv } = require("./throttle-paths.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 
 /** @typedef {import("./run-arm.js").Ports} Ports */
 /** @typedef {import("./run-arm.js").Run} Run */

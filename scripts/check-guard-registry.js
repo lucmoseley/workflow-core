@@ -31,7 +31,7 @@ const {
 	asObject,
 	stringMembers,
 	stringRecord,
-} = require("./lib/json-shape.js");
+} = require("./lib/json-shape.mts");
 const { buildArbiterCommand } = require("./lib/build-arbiter-command.js");
 const { byCodeUnit } = require("./lib/by-code-unit.js");
 const { REFUSES_COMMIT } = require("./lib/refuses-commit.js");

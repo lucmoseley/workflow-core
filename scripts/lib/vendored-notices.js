@@ -1,6 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 
 const NOTICES = ".claude/skills/THIRD-PARTY-NOTICES.md";
 const LOCK = "skills-lock.json";

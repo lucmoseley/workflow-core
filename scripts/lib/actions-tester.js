@@ -38,7 +38,11 @@ const {
 const { markersDir } = require("./marker-root.js");
 const { DAY_MS, appendRetained } = require("./retained-jsonl.js");
 const { writeFd } = require("./write-fd.js");
-const { asObject, objectsOrThrow, isStringOrNull } = require("./json-shape.js");
+const {
+	asObject,
+	objectsOrThrow,
+	isStringOrNull,
+} = require("./json-shape.mts");
 
 /** @typedef {import("./queue-lander.js").Verdict} Verdict */
 /** @typedef {import("./queue-lander.js").QueueTester} QueueTester */

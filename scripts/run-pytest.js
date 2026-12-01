@@ -2,7 +2,7 @@
 // cli-args-exempt: #5540
 
 const fs = require("node:fs");
-const { asObject, stringMembers } = require("./lib/json-shape.js");
+const { asObject, stringMembers } = require("./lib/json-shape.mts");
 const os = require("node:os");
 const path = require("node:path");
 

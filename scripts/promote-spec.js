@@ -14,7 +14,7 @@ const {
 	scriptIo,
 } = require("./lib/tracker-ops.js");
 
-const { labelNames, objectsOrThrow } = require("./lib/json-shape.js");
+const { labelNames, objectsOrThrow } = require("./lib/json-shape.mts");
 
 const USAGE = `usage: node ${scriptPath("promote-spec.js")} <brief>`;
 

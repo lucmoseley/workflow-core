@@ -21,7 +21,7 @@ const {
 const { isJsTestFile } = require("./test-kind.mts");
 const { gitOutcome } = require("./git.js");
 const { readBytes } = require("./file-read.js");
-const { asObject, stringMembers } = require("./json-shape.js");
+const { asObject, stringMembers } = require("./json-shape.mts");
 
 /** @typedef {import("./test-read-edges.js").Derivation} Derivation */
 

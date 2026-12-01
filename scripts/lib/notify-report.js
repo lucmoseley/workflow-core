@@ -8,7 +8,7 @@ const { holderAlive, readOwnIdentity } = require("./arbiter-proc.js");
 const { hostRoot } = require("./host-root.js");
 const { projectSlug } = require("./project-slug.js");
 const { pinnedOrFirstUsable } = require("./can-hold-state.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 
 /** @typedef {"OK"|"SKIP"|"WARN"|"FAIL"|"BROKEN"} Outcome */
 

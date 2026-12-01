@@ -21,7 +21,7 @@ const {
 	labelNames,
 	objectsOrThrow,
 	stringMembers,
-} = require("./lib/json-shape.js");
+} = require("./lib/json-shape.mts");
 const { parseTimelineEvents } = require("./lib/label-age.js");
 const { listedSessionIds } = require("./lib/agent-liveness");
 const { readJobs } = require("./lib/hung-jobs");

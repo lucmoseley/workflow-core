@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { writeFileAtomic } = require("./atomic-write.js");
 const { caught } = require("./caught.js");
-const { asObject, objectsOrThrow } = require("./json-shape.js");
+const { asObject, objectsOrThrow } = require("./json-shape.mts");
 const { gh, ghJson, parseErrLine } = require("./gh.js");
 const { refillPath } = require("./refill-dir.js");
 const {

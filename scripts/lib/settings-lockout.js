@@ -20,7 +20,7 @@ const {
 } = require("./run-budgeted.js");
 const { VERIFIED_REF } = require("./landing-refs.js");
 const { readText } = require("./file-read.js");
-const { asObject, objectsIn } = require("./json-shape.js");
+const { asObject, objectsIn } = require("./json-shape.mts");
 const { mainCheckout } = require("./main-checkout.js");
 const { MARKERS_REL, SELF_PLUGIN_PREFIX } = require("./marker-root.js");
 const { writeFd } = require("./write-fd.js");

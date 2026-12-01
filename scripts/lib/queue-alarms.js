@@ -1,6 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const { objectsOrThrow } = require("./json-shape.js");
+const { objectsOrThrow } = require("./json-shape.mts");
 
 const ALARMS = /** @type {const} */ ([
 	{ name: "Landing quiet 14h", file: "landing-quiet.yml" },

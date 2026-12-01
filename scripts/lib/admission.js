@@ -28,7 +28,7 @@ const {
 const { requiredGroup } = require("./regex-group.mts");
 const { CHILD_MAX_BUFFER } = require("./child-buffer.mts");
 const { docPath } = require("./script-path.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 const {
 	DRAW_MARGIN_MB,
 	EARLYOOM_FLOOR_MB,

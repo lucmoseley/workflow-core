@@ -45,7 +45,7 @@ const {
 	objectsOrThrow,
 	stringMembers,
 	isStringOrNull,
-} = require("../../../../scripts/lib/json-shape.js");
+} = require("../../../../scripts/lib/json-shape.mts");
 const { inferCommands } = require("../../../../scripts/lib/infer-commands.js");
 const {
 	readSubjectModules,

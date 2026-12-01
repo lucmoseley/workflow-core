@@ -3,7 +3,7 @@
 const { runCheck } = require("./lib/check");
 const { parseGhFailureReason, ghJson, raiseGhFailure } = require("./lib/gh");
 const { CITATION_CEILING } = require("./lib/qualify-citations.js");
-const { objectsOrThrow } = require("./lib/json-shape.js");
+const { objectsOrThrow } = require("./lib/json-shape.mts");
 const {
 	UPSTREAM_TRACKER,
 	resolveKey,

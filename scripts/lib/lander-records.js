@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const { writeFileAtomic } = require("./atomic-write.js");
 const { caught } = require("./caught.js");
 const { readText } = require("./file-read.js");
-const { asObject, isStringOrNull } = require("./json-shape.js");
+const { asObject, isStringOrNull } = require("./json-shape.mts");
 
 /**
  * @typedef {import("./queue-lander.js").Verdict} Verdict

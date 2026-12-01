@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 const { gitCommonDir } = require("./git.js");
 
 // lucmoseley/mantahostels#3495 guess sized on GitHub Free minutes

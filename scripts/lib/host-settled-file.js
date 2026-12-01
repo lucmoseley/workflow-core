@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught");
 const { hostRoot } = require("./host-root");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 
 /**
  * @param {import("./check").Ctx} ctx

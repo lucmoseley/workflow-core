@@ -44,7 +44,7 @@ const {
 const { SESSION_COST_TABLE, readCostTableIn } = require("./session-spend.js");
 const { gh, ghJson, parseErrLine } = require("./gh.js");
 const { caught } = require("./caught.js");
-const { asObject, objectsOrThrow } = require("./json-shape.js");
+const { asObject, objectsOrThrow } = require("./json-shape.mts");
 const { readText, dataOrThrow } = require("./file-read.js");
 const { isUnder } = require("./is-under.mts");
 const {

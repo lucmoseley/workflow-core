@@ -13,7 +13,7 @@ const {
 	asObject,
 	objectsOrThrow,
 	stringOrUndefined,
-} = require("./lib/json-shape.js");
+} = require("./lib/json-shape.mts");
 const { gh } = require("./lib/gh.js");
 const { fromEnv } = require("./lib/session-id.js");
 const { caught, ignoreFailure, orFallback } = require("./lib/caught.js");
@@ -201,7 +201,7 @@ function ciRecheck(session) {
 /** @typedef {{ databaseId: number, headSha?: string, conclusion?: string|null, workflowName?: string, updatedAt?: string }} GateRun */
 
 /**
- * @param {import("./lib/json-shape.js").RowOf<{databaseId: "number"}>} row
+ * @param {import("./lib/json-shape.mts").RowOf<{databaseId: "number"}>} row
  * @returns {GateRun}
  */
 function parseGateRun(row) {

@@ -3,7 +3,7 @@ const {
 	readJobDir,
 	readJobRecordIn,
 } = require("./job-paths.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 
 /** @param {NodeJS.ProcessEnv} env */
 const isPrintMode = (env) => env.CLAUDE_CODE_ENTRYPOINT === "sdk-cli";

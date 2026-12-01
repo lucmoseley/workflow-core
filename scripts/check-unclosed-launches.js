@@ -3,7 +3,7 @@
 const { runCheck } = require("./lib/check");
 const { caught } = require("./lib/caught.js");
 const { ghIssueListAll } = require("./lib/gh");
-const { namedLabels, objectsOrThrow } = require("./lib/json-shape.js");
+const { namedLabels, objectsOrThrow } = require("./lib/json-shape.mts");
 const { PARKED_LABEL } = require("./lib/parked.js");
 const { readState } = require("./lib/refill-state.js");
 const { readHostTracker } = require("./lib/refill-repos");

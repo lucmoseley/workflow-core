@@ -14,7 +14,7 @@ const {
 } = require("./gh-binary.js");
 const { spawnTimeout } = require("./hook-deadline.js");
 const { codeRepoArgs } = require("./workflow-core-config.js");
-const { asObject, objectsOrThrow } = require("./json-shape.js");
+const { asObject, objectsOrThrow } = require("./json-shape.mts");
 
 const pExecFile = promisify(execFile);
 

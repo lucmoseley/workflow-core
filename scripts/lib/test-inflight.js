@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const { markersDir } = require("./marker-root.js");
 const path = require("node:path");
 const { ignoreFailure } = require("./caught.js");
-const { asObject, stringMembers } = require("./json-shape.js");
+const { asObject, stringMembers } = require("./json-shape.mts");
 
 /**
  * @typedef {{ open: { module: string, stage: string }[], finished: string[],

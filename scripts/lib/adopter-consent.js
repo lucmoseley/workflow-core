@@ -8,7 +8,7 @@ const { orFallback } = require("./caught.js");
 const { compareVersions, parseTag } = require("./compare-versions.js");
 const { hostRoot } = require("./host-root.js");
 const { isUnder } = require("./is-under.mts");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 
 let baseMemo = { key: "", value: "" };
 

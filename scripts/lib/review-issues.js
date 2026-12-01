@@ -1,7 +1,7 @@
 const { gh, buildGhReaders } = require("./gh.js");
 const { parseReviewDate } = require("./morning-review.js");
 const { takesLabel } = require("./takes-label.js");
-const { objectsOrThrow } = require("./json-shape.js");
+const { objectsOrThrow } = require("./json-shape.mts");
 
 const REVIEW_LABEL = takesLabel("wayfinder");
 

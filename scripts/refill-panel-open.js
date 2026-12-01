@@ -2,7 +2,7 @@
 
 const { spawn, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
-const { asObject } = require("./lib/json-shape.js");
+const { asObject } = require("./lib/json-shape.mts");
 const path = require("node:path");
 const { pidAlive } = require("./lib/arbiter-proc.js");
 const { ignoreFailure } = require("./lib/caught.js");

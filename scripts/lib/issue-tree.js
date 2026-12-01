@@ -1,5 +1,5 @@
 const { gh, ghApiSlurp } = require("./gh");
-const { asObject, objectsOrThrow } = require("./json-shape.js");
+const { asObject, objectsOrThrow } = require("./json-shape.mts");
 
 /**
  * @typedef {{ state?: unknown, pull_request?: unknown }} SubIssue

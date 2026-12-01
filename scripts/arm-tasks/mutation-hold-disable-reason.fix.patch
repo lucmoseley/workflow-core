@@ -14,7 +14,7 @@ diff --git a/scripts/lib/stryker-comments.js b/scripts/lib/stryker-comments.js
  const path = require("node:path");
  const { pathToFileURL } = require("node:url");
  const { caught } = require("./caught.js");
-+const { asObject } = require("./json-shape.js");
++const { asObject } = require("./json-shape.mts");
 +const { parseErrorFirstLine } = require("./first-line.js");
 +const { readFdAll } = require("./read-fd.js");
 +const { writeFd } = require("./write-fd.js");

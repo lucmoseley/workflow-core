@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { compareVersions, parseTag } = require("./compare-versions.js");
 const { execGit } = require("./git.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 const { CONFIG_PATH } = require("./workflow-core-config.js");
 
 /**

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 const fs = require("node:fs");
-const { asObject, stringMembers } = require("./lib/json-shape.js");
+const { asObject, stringMembers } = require("./lib/json-shape.mts");
 const { capture } = require("./lib/check-sink.js");
 const { writeFd } = require("./lib/write-fd.js");
 

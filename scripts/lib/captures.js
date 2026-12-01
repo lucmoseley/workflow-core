@@ -8,7 +8,7 @@ const {
 	asObject,
 	objectsOrThrow,
 	stringOrUndefined,
-} = require("./json-shape.js");
+} = require("./json-shape.mts");
 
 const MARKER = "**Captured fact:**";
 
@@ -46,7 +46,7 @@ const STALE_CAPTURE_DAYS = 7;
  */
 
 /**
- * @param {import("./json-shape.js").RowOf<{id: "number"}>} o
+ * @param {import("./json-shape.mts").RowOf<{id: "number"}>} o
  * @returns {GhComment}
  */
 function parseGhComment(o) {
