@@ -14,16 +14,14 @@ import {
 	stubRepo,
 } from "./lib/pick-next-testkit";
 import { present } from "./lib/present-testkit";
+import { read as readSelectionMarker } from "./lib/selection-marker.js";
+import { LOG_SUBPATH } from "./lib/warm-fraction-log.js";
 import {
 	bodyHash,
 	cacheDir,
 	readEntry,
 	writeEntry,
 } from "./lib/write-set-cache.js";
-
-const warmFractionLog = require("./lib/warm-fraction-log.js");
-
-import { read as readSelectionMarker } from "./lib/selection-marker.js";
 
 installPickNextHarness();
 
@@ -594,10 +592,7 @@ describe("the write-set cache", () => {
 
 	const readLog = () =>
 		fs
-			.readFileSync(
-				path.join(kit.repoRoot as string, warmFractionLog.LOG_SUBPATH),
-				"utf8",
-			)
+			.readFileSync(path.join(kit.repoRoot as string, LOG_SUBPATH), "utf8")
 			.trim()
 			.split("\n")
 			.map((l) => JSON.parse(l));
@@ -626,8 +621,7 @@ describe("the write-set cache", () => {
 		expect(lines[1].putsSinceLastRun).toBe(1);
 	});
 
-	const logFile = () =>
-		path.join(kit.repoRoot as string, warmFractionLog.LOG_SUBPATH);
+	const logFile = () => path.join(kit.repoRoot as string, LOG_SUBPATH);
 
 	it("writes no line under --no-log", async () => {
 		const r = await here({ issues: [{ number: 1, body: "one" }] }, [

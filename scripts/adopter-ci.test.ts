@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { renderCiWorkflow } from "./lib/adopter-ci.js";
 import { CI_WORKFLOW } from "./lib/ci-workflow.js";
 import { defineTemplate } from "./lib/git-fixture";
+import { renderLanderWorkflows } from "./lib/lander-workflows.js";
 import { noop } from "./lib/noop.js";
 import { runInProcess } from "./lib/run-in-process";
 import { parseJob, type Workflow } from "./lib/workflow-yaml-testkit";
@@ -105,6 +106,31 @@ describe("the shipped tree checks", () => {
 		expect(r.stdout).toContain(
 			'skipped digest-version: module "roadmap" is off',
 		);
+	});
+});
+
+describe("the Node every core-owned workflow sets up", () => {
+	it("is a range from the plugin's engines floor within its major, so no older cached Node satisfies it (#6246)", () => {
+		const floor = JSON.parse(
+			fs.readFileSync(path.resolve(__dirname, "..", "package.json"), "utf8"),
+		).engines.node.replace(/^>=/, "");
+		const bodies = [
+			renderCiWorkflow({ runner: "ubuntu-slim" }),
+			...renderLanderWorkflows({
+				commands: { full_test: "npm test" } as never,
+				fullTestShards: 2,
+				ci: undefined,
+			}).map(({ body }) => body),
+		];
+		const versions = bodies.flatMap((body) =>
+			Object.values((parseJob(body) as unknown as Workflow).jobs).flatMap((j) =>
+				(j.steps ?? [])
+					.filter((s) => s.uses?.startsWith("actions/setup-node@"))
+					.map((s) => s.with?.["node-version"]),
+			),
+		);
+		expect(versions.length).toBeGreaterThanOrEqual(bodies.length);
+		for (const v of versions) expect(v).toBe(`^${floor}`);
 	});
 });
 

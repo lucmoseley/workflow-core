@@ -81,7 +81,7 @@
 	"scripts/queue-run.js": "4822838232dd7582",
 	"scripts/reap-finished-sessions.js": "ad4caa20f95b56d6",
 	"scripts/reap-orphan-hooks.js": "665d3612aba3bc13",
-	"scripts/reconcile-plugin.js": "ee62e7c71c93c763",
+	"scripts/reconcile-plugin.js": "1c120fbe8a4c6ca9",
 	"scripts/record-acts.js": "0a746bed730d2d01",
 	"scripts/record-delegated-decision.js": "b350ea2dc67bf35a",
 	"scripts/record-divergence.js": "1c63db0f4b6bb9b1",
@@ -105,7 +105,7 @@
 	"scripts/vitest-json-reporter.ts": "bbfe52a616ed8e54",
 	"scripts/vitest-pass-reporter.ts": "bb19854105e0a0ca",
 	"scripts/vitest-temp-root.ts": "2037170023bc9445",
-	"scripts/vitest-tree-watch.ts": "4451906af72b13ca",
+	"scripts/vitest-tree-watch.ts": "9dac6519ce6bb366",
 	"scripts/watch-artefact.js": "bc0d1d93b012c3a4",
 	"scripts/write-self-plugin-marker.sh": "6b4f2057725054dd"
 }

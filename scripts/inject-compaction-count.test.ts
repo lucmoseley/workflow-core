@@ -1,14 +1,12 @@
 // @vitest-environment node
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { claimIssue } from "./lib/arbiter-issue-claims.js";
 import { compactPayloads } from "./lib/compact-payload-fixture.js";
 import { markersDir } from "./lib/marker-root.js";
 import { runInProcess } from "./lib/run-in-process.js";
-
-const require_ = createRequire(__filename);
 
 const HOOK = path.join(__dirname, "inject-compaction-count.js");
 const GUARD = path.join(__dirname, "guard-session-ceiling.js");
@@ -163,7 +161,7 @@ const claim = (issue: number) => {
 	const saved = vars.map(([k]) => [k, process.env[k]] as const);
 	for (const [k, v] of vars) vi.stubEnv(k, v);
 	try {
-		require_("./lib/arbiter-issue-claims.js").claimIssue(issue, {
+		claimIssue(issue, {
 			sessionId: sid,
 		});
 	} finally {
