@@ -12,6 +12,7 @@ import {
 	dispatchCoreOutput,
 	runDispatchCore,
 } from "./lib/pretool-guard-testkit";
+import { readRuleText } from "./lib/rule-text.js";
 
 const CORE = "guard-pull-form";
 
@@ -66,9 +67,6 @@ const readDenyReason = (command: string, at: Spawn = {}) => {
 
 const REPAIR = `node ${coreFile("scripts/repair-main.js")}`;
 
-const { readRuleText } = require("./lib/rule-text") as {
-	readRuleText: (id: string) => string;
-};
 const LAND_ROUTE =
 	"Reconcile in your session's own worktree, never in the main checkout";
 

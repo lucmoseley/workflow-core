@@ -2,23 +2,24 @@
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { denyOf } from "./decision-testkit";
 import { defineTemplate } from "./git-fixture";
 import { type CoreRun, runCore, splitCheckout } from "./guard-core-testkit";
 import { fakeKitContext } from "./kit-context-fake";
-
-const req = createRequire(__filename);
-const budget = req("./sweep-budget.js");
-const { readRuleText } = req("./rule-text.js");
-const { buildHostPorts } = req("./sweep-fire-host.js") as {
-	buildHostPorts: (
-		env: { root: string },
-		load?: () => unknown,
-	) => { spendSweep: (env: Record<string, string>) => Record<string, unknown> };
-};
+import { readRuleText } from "./rule-text.js";
+import {
+	AUTOFIRE_DAILY_CAP,
+	markerPath,
+	readState,
+	recordFiring,
+	spentToday,
+} from "./sweep-budget.js";
+import { decide } from "./sweep-fire.js";
+import { buildHostPorts } from "./sweep-fire-host.js";
+import { fakeTreePorts } from "./tree-ports-fake";
 
 const FIRE = "gh workflow run scheduled-checks.yml";
 const NOON = "2026-08-31T12:00:00Z";
@@ -47,15 +48,11 @@ const denial = (
 };
 
 const spent = (at = NOON): number =>
-	budget.spentToday(budget.readState(marker()).state, Date.parse(at));
+	spentToday(readState(marker()).state, Date.parse(at));
 
 const autofire = (at = NOON) => {
 	const t = Date.parse(at);
-	budget.recordFiring(
-		marker(),
-		t,
-		budget.spentToday(budget.readState(marker()).state, t),
-	);
+	recordFiring(marker(), t, spentToday(readState(marker()).state, t));
 };
 
 const mainRepo = defineTemplate((d) => {
@@ -143,7 +140,7 @@ describe("what counts as firing the sweep", () => {
 
 describe("the day's budget", () => {
 	it("allows the cap's worth and denies the one after", () => {
-		for (let i = 1; i <= budget.AUTOFIRE_DAILY_CAP; i++) {
+		for (let i = 1; i <= AUTOFIRE_DAILY_CAP; i++) {
 			expect(denial(FIRE)).toBeNull();
 			expect(spent()).toBe(i);
 		}
@@ -151,36 +148,36 @@ describe("the day's budget", () => {
 	});
 
 	it("spends nothing on the fire it refuses", () => {
-		for (let i = 0; i < budget.AUTOFIRE_DAILY_CAP; i++) autofire();
+		for (let i = 0; i < AUTOFIRE_DAILY_CAP; i++) autofire();
 		expect(denial(FIRE)).not.toBeNull();
-		expect(spent()).toBe(budget.AUTOFIRE_DAILY_CAP);
+		expect(spent()).toBe(AUTOFIRE_DAILY_CAP);
 	});
 
 	it("refuses the second fire of a compound command the day runs out on, having spent the first", () => {
-		for (let i = 1; i < budget.AUTOFIRE_DAILY_CAP; i++) autofire();
+		for (let i = 1; i < AUTOFIRE_DAILY_CAP; i++) autofire();
 		expect(denial(`${FIRE} && gh workflow run ci.yml`)).toMatch(
 			/The command: gh workflow run ci\.yml$/,
 		);
-		expect(spent()).toBe(budget.AUTOFIRE_DAILY_CAP);
+		expect(spent()).toBe(AUTOFIRE_DAILY_CAP);
 	});
 
 	it("refuses a -c string's second fire the day runs out on, having spent the first (#4978)", () => {
-		for (let i = 1; i < budget.AUTOFIRE_DAILY_CAP; i++) autofire();
+		for (let i = 1; i < AUTOFIRE_DAILY_CAP; i++) autofire();
 		expect(denial(`flock /l -c "${FIRE}; ${FIRE}"`)).toMatch(
 			/Today's sweep budget is gone/,
 		);
-		expect(spent()).toBe(budget.AUTOFIRE_DAILY_CAP);
+		expect(spent()).toBe(AUTOFIRE_DAILY_CAP);
 	});
 
 	it("names the first refused fire of a compound command, not a later one", () => {
-		for (let i = 0; i < budget.AUTOFIRE_DAILY_CAP; i++) autofire();
+		for (let i = 0; i < AUTOFIRE_DAILY_CAP; i++) autofire();
 		expect(denial(`${FIRE} && gh workflow run ci.yml`)).toMatch(
 			/The command: gh workflow run scheduled-checks\.yml\s*$/,
 		);
 	});
 
 	it("resets at the UTC day boundary", () => {
-		for (let i = 0; i < budget.AUTOFIRE_DAILY_CAP; i++) autofire(YESTERDAY);
+		for (let i = 0; i < AUTOFIRE_DAILY_CAP; i++) autofire(YESTERDAY);
 		expect(denial(FIRE)).toBeNull();
 		expect(spent()).toBe(1);
 	});
@@ -188,7 +185,7 @@ describe("the day's budget", () => {
 
 describe("one budget, either route", () => {
 	it("counts an autofire against a later hand-fire", () => {
-		for (let i = 0; i < budget.AUTOFIRE_DAILY_CAP; i++) autofire();
+		for (let i = 0; i < AUTOFIRE_DAILY_CAP; i++) autofire();
 		expect(denial(FIRE)).toMatch(/3 of 3 already fired/);
 	});
 
@@ -203,7 +200,7 @@ describe("one budget, either route", () => {
 		"exhausts the day at three with %i of them automatic",
 		(automatic) => {
 			for (let i = 0; i < automatic; i++) autofire();
-			for (let i = automatic; i < budget.AUTOFIRE_DAILY_CAP; i++)
+			for (let i = automatic; i < AUTOFIRE_DAILY_CAP; i++)
 				expect(denial(FIRE)).toBeNull();
 			expect(denial(FIRE)).not.toBeNull();
 		},
@@ -211,19 +208,19 @@ describe("one budget, either route", () => {
 
 	it("writes the marker the autofire reads, in the shared git common dir", () => {
 		expect(denial(FIRE)).toBeNull();
-		expect(marker()).toBe(budget.markerPath(shared));
+		expect(marker()).toBe(markerPath(shared));
 		expect(fs.existsSync(marker())).toBe(true);
 	});
 
 	it("holds the autofire cooldown too, so a session start seconds later fires nothing on top", () => {
 		expect(denial(FIRE)).toBeNull();
-		expect(budget.readState(marker()).state.last).toBe(Date.parse(NOON));
+		expect(readState(marker()).state.last).toBe(Date.parse(NOON));
 	});
 });
 
 describe("what the refusal says", () => {
 	const refusal = () => {
-		for (let i = 0; i < budget.AUTOFIRE_DAILY_CAP; i++) autofire();
+		for (let i = 0; i < AUTOFIRE_DAILY_CAP; i++) autofire();
 		return denial(FIRE) ?? "";
 	};
 
@@ -235,7 +232,7 @@ describe("what the refusal says", () => {
 	});
 
 	it("names the command as typed, its quotes back", () => {
-		for (let i = 0; i < budget.AUTOFIRE_DAILY_CAP; i++) autofire();
+		for (let i = 0; i < AUTOFIRE_DAILY_CAP; i++) autofire();
 		expect(denial('gh workflow run "ci.yml"')).toMatch(
 			/The command: gh workflow run "…"$/,
 		);
@@ -267,9 +264,9 @@ describe("what the refusal says", () => {
 	});
 
 	it("denies a ci.yml fire on the same exhausted day", () => {
-		for (let i = 0; i < budget.AUTOFIRE_DAILY_CAP; i++) autofire();
+		for (let i = 0; i < AUTOFIRE_DAILY_CAP; i++) autofire();
 		expect(denial("gh workflow run ci.yml")).toMatch(/sweep budget is gone/);
-		expect(spent()).toBe(budget.AUTOFIRE_DAILY_CAP);
+		expect(spent()).toBe(AUTOFIRE_DAILY_CAP);
 	});
 
 	it("splices the fragment in, byte for byte", () => {
@@ -288,9 +285,6 @@ describe("what the refusal says", () => {
 });
 
 describe("what the refusal says where its ports differ", () => {
-	const { decide } = req("./sweep-fire.js") as {
-		decide: (command: string, ctx: Record<string, unknown>) => unknown;
-	};
 	const ctx = (ruleText: () => string) =>
 		fakeKitContext({
 			env: { WFC_NOW: NOON },
@@ -298,29 +292,34 @@ describe("what the refusal says where its ports differ", () => {
 			corePaths: (s: string) => `[install] ${s}`,
 			spendSweep: () => ({ out: true, spent: 3, cap: 3, day: "2026-08-31" }),
 			fallbackCwd: "/",
+			...fakeTreePorts({}),
+			tree: () => fakeTreePorts({}),
+			session: "s-fake",
+			exists: () => false,
+			isFile: () => false,
 		});
+	const refusedWith = (ruleText: () => string) => {
+		const deny = denyOf(decide(FIRE, ctx(ruleText)));
+		if (deny === undefined) throw new Error("the fire was not refused");
+		return deny;
+	};
 
 	it("still refuses where the rule store cannot give the fragment, naming its file", () => {
-		const out = decide(
-			FIRE,
-			ctx(() => {
-				throw new Error("no fragment");
-			}),
-		) as { deny: string };
-		expect(out.deny).toContain(
+		const deny = refusedWith(() => {
+			throw new Error("no fragment");
+		});
+		expect(deny).toContain(
 			"the rule could not be read from docs/agents/rules/sweep-fire-budget.txt",
 		);
-		expect(out.deny).toMatch(/The command: gh workflow run/);
+		expect(deny).toMatch(/The command: gh workflow run/);
 	});
 
 	it("spells its paths as an install reaches them", () => {
-		const out = decide(
-			FIRE,
-			ctx(() => "the rule"),
-		) as { deny: string };
-		expect(out.deny.startsWith("[install] Today's sweep budget is gone")).toBe(
-			true,
-		);
+		expect(
+			refusedWith(() => "the rule").startsWith(
+				"[install] Today's sweep budget is gone",
+			),
+		).toBe(true);
 	});
 });
 
@@ -349,7 +348,7 @@ describe("a budget it cannot count refuses nothing", () => {
 	});
 
 	it("still refuses on a day it can count", () => {
-		for (let i = 0; i < budget.AUTOFIRE_DAILY_CAP; i++) autofire();
+		for (let i = 0; i < AUTOFIRE_DAILY_CAP; i++) autofire();
 		const r = run(FIRE);
 		expect(r.output?.permissionDecision).toBe("deny");
 		expect(r.logs).toEqual([]);
@@ -370,7 +369,7 @@ describe("a budget it cannot count refuses nothing", () => {
 		).toEqual({
 			out: false,
 			spent: 1,
-			cap: budget.AUTOFIRE_DAILY_CAP,
+			cap: AUTOFIRE_DAILY_CAP,
 			day: "2026-08-31",
 		});
 	});
@@ -383,14 +382,12 @@ describe("a hand-fire from a session in its own worktree (#4242)", () => {
 	});
 
 	it("spends the main checkout's budget, refusing the fire the main checkout's day has no unit left for", () => {
-		const main = budget.markerPath(at.main);
+		const main = markerPath(at.main);
+		if (main === null)
+			throw new Error("the main checkout names no git common dir");
 		const t = Date.parse(NOON);
-		for (let i = 0; i < budget.AUTOFIRE_DAILY_CAP; i++)
-			budget.recordFiring(
-				main,
-				t,
-				budget.spentToday(budget.readState(main).state, t),
-			);
+		for (let i = 0; i < AUTOFIRE_DAILY_CAP; i++)
+			recordFiring(main, t, spentToday(readState(main).state, t));
 		const { output } = runCore(
 			"guard-sweep-fire",
 			{ session_id: "test", tool_name: "Bash", tool_input: { command: FIRE } },

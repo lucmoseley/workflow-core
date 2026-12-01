@@ -14,6 +14,7 @@ import {
 import { seenFrom } from "./lib/core-path-testkit";
 import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture";
 import { gitIn } from "./lib/repo-tree-testkit";
+import { readRuleText } from "./lib/rule-text.js";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "check-roadmap-valid.js");
@@ -785,9 +786,6 @@ describe("check-roadmap-valid · the ladder the host config declares", () => {
 });
 
 describe("the relocated rule reaches the session whose commit fails", () => {
-	const { readRuleText } =
-		require("./lib/rule-text") as typeof import("./lib/rule-text");
-
 	it("index mode carries the whole rule on a structural error", () => {
 		stage(HTML, roadmap(v(2), [buildCard({ state: "nope" })]));
 		const r = check();

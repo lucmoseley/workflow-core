@@ -3,15 +3,17 @@
 import fs from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { asInstall } from "./install-probe.js";
+
+const {
+	readRuleText,
+}: typeof import("./rule-text.js") = require("./rule-text.js");
 
 const { reachableByTool } = require("./rule-emission.js") as {
 	reachableByTool: (o: { root: string }) => {
 		cap: number;
 		overCap: { id: string; bytes: number; guards: string[] }[];
 	};
-};
-const { asInstall } = require("./install-probe.js") as {
-	asInstall: <T>(root: string, read: () => T) => T;
 };
 
 const REPO = path.resolve(__dirname, "..", "..");
@@ -29,7 +31,6 @@ describe("an injected fragment as an install spells it", () => {
 	});
 
 	it("has its bare citations qualified, as an install's are", () => {
-		const { readRuleText } = require("./rule-text.js");
 		const texts = asInstall(REPO, () =>
 			fs
 				.readdirSync(RULES)

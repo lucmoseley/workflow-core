@@ -13,10 +13,7 @@ import {
 import { defineTemplate, emptyRepoTemplate } from "./git-fixture";
 import { runCore, splitCheckout } from "./guard-core-testkit";
 import { REAL_RUFF } from "./ruff-testkit";
-
-const { readRuleText } = require("./rule-text") as {
-	readRuleText: (id: string) => string;
-};
+import { readRuleText } from "./rule-text.js";
 
 const sb = freshSandbox();
 const REL = "scripts/demo.js";

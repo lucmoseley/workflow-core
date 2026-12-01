@@ -1,36 +1,22 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
+import {
+	injectRulesOf,
+	latchAfterOf,
+	latchWritesOf,
+	preludeOf,
+	skipOf,
+} from "./decision-testkit";
 import { fakeTreeClassifier } from "./git-tree-fake.js";
+import type { Decision } from "./guard-entry.js";
 import { fakeKitContext } from "./kit-context-fake";
+import { ANSWERS, fakeReviewOwed } from "./push-review-fake.js";
+import { decide } from "./push-rules.js";
 import { escapeRe } from "./regex-group.mts";
+import { readRuleText } from "./rule-text.js";
 
-type Answer =
-	| "none"
-	| "standard"
-	| "escalated"
-	| "rejected"
-	| "rejectedEscalated";
-type Owed = Record<string, string>;
-interface Decision {
-	injectRules?: string[];
-	skip?: string[];
-	prelude?: string;
-	latchAfter?: string;
-	latchWrites?: { name: string; text: string }[];
-}
-
-const { decide } = require("./push-rules.js") as {
-	decide: (command: string, ctx: object) => Decision | null;
-};
-
-const { ANSWERS, fakeReviewOwed } = require("./push-review-fake.js") as {
-	ANSWERS: Record<Answer, Owed | null>;
-	fakeReviewOwed: (a: Answer) => (tree: string) => Owed | null;
-};
-const { readRuleText } = require("./rule-text.js") as {
-	readRuleText: (id: string) => string;
-};
+type Answer = keyof typeof ANSWERS;
 
 const SHARED = "/repo";
 const LINKED = "/repo-wt";
@@ -82,7 +68,7 @@ function harness(over: Over = {}) {
 }
 
 const handed = (d: Decision | null) =>
-	(d?.injectRules ?? []).filter((id) => !(d?.skip ?? []).includes(id));
+	(injectRulesOf(d) ?? []).filter((id) => !(skipOf(d) ?? []).includes(id));
 
 const run = (command: string, over: Over = {}) =>
 	decide(command, harness(over).ctx);
@@ -103,7 +89,7 @@ describe("a push is handed its rules, and refused nothing", () => {
 	});
 
 	it("requests every id this trigger owns, in priority order, and no others", () => {
-		expect(run("git push origin main")?.injectRules).toEqual(ALL);
+		expect(injectRulesOf(run("git push origin main"))).toEqual(ALL);
 	});
 
 	it("a push from a linked worktree is handed them too (mantahostels#1213)", () => {
@@ -185,16 +171,17 @@ describe("pushed code no review covers is warned of, never refused (#1163)", () 
 
 	it("is silent where no review is owed, setting no latch", () => {
 		const d = run("git push origin main", { answer: "none" });
-		expect(d?.prelude).toBeUndefined();
-		expect(d?.latchAfter).toBeUndefined();
-		expect(d?.latchWrites).toBeUndefined();
+		expect(preludeOf(d)).toBeUndefined();
+		expect(latchAfterOf(d)).toBeUndefined();
+		expect(latchWritesOf(d)).toBeUndefined();
 	});
 
 	it("warns ahead of the rules, in the adapter's words, with the push still proceeding", () => {
-		const o = ANSWERS.standard as Record<string, string>;
+		const o = ANSWERS.standard;
+		if (!o) throw new Error("the standard answer owes a review");
 		const d = run("git push origin main", { answer: "standard" });
 		expect(d).not.toHaveProperty("deny");
-		expect(d?.prelude).toBe(
+		expect(preludeOf(d)).toBe(
 			`This push carries code this session changed (${o.files}) that no code review covers (#1163). ${o.tierLine} Run the code-review skill with fixed point ${o.base} now, before pushing again; its closing step runs node ${o.markerScript}, which writes ${marker}. This warn is said once a session, once more if the change turns escalated, and again for each marker written after a warn that is rejected.`,
 		);
 		expect(handed(d)).toContain("push-cadence");
@@ -202,7 +189,7 @@ describe("pushed code no review covers is warned of, never refused (#1163)", () 
 
 	it("quotes the validator's fault where the marker is rejected", () => {
 		const d = run("git push origin main", { answer: "rejected" });
-		expect(d?.prelude).toMatch(
+		expect(preludeOf(d)).toMatch(
 			new RegExp(
 				`^The marker ${escapeRe(marker)} was rejected — its base= is not a 40-hex sha, 'main' — so it counts as no review\\. This push`,
 			),
@@ -210,23 +197,24 @@ describe("pushed code no review covers is warned of, never refused (#1163)", () 
 	});
 
 	it("names the marker lines an escalated change adds", () => {
-		expect(run("git push", { answer: "escalated" })?.prelude).toContain(
+		expect(preludeOf(run("git push", { answer: "escalated" }))).toContain(
 			`which writes ${marker}. On this escalated change, record it with --tier escalated`,
 		);
 	});
 
 	it("latches the standard warn, and records the marker it saw beside it", () => {
 		const d = run("git push", { answer: "standard", markerSum: "abc" });
-		expect(d?.latchAfter).toBe("push-review-warn");
-		expect(d?.latchWrites).toEqual([
+		expect(latchAfterOf(d)).toBe("push-review-warn");
+		expect(latchWritesOf(d)).toEqual([
 			{ name: "sum.push-review-warn", text: "abc" },
 		]);
 	});
 
 	it("warns once a session", () => {
 		expect(
-			run("git push", { answer: "standard", told: ["push-review-warn"] })
-				?.prelude,
+			preludeOf(
+				run("git push", { answer: "standard", told: ["push-review-warn"] }),
+			),
 		).toBeUndefined();
 	});
 
@@ -235,22 +223,24 @@ describe("pushed code no review covers is warned of, never refused (#1163)", () 
 			answer: "escalated",
 			told: ["push-review-warn"],
 		});
-		expect(d?.prelude).toContain(warn);
-		expect(d?.latchAfter).toBe("push-review-warn-escalated");
+		expect(preludeOf(d)).toContain(warn);
+		expect(latchAfterOf(d)).toBe("push-review-warn-escalated");
 		const after = harness({
 			answer: "escalated",
 			told: ["push-review-warn", "push-review-warn-escalated"],
 		});
-		expect(decide("git push", after.ctx)?.prelude).toBeUndefined();
+		expect(preludeOf(decide("git push", after.ctx))).toBeUndefined();
 		expect(after.reviewed).toEqual([]);
 	});
 
 	it("an escalated warn already said covers a standard one", () => {
 		expect(
-			run("git push", {
-				answer: "standard",
-				told: ["push-review-warn-escalated"],
-			})?.prelude,
+			preludeOf(
+				run("git push", {
+					answer: "standard",
+					told: ["push-review-warn-escalated"],
+				}),
+			),
 		).toBeUndefined();
 	});
 
@@ -270,42 +260,48 @@ describe("pushed code no review covers is warned of, never refused (#1163)", () 
 				markerSum: "new",
 				latches: { "sum.push-review-warn": "old" },
 			});
-			expect(fresh?.prelude).toContain(
+			expect(preludeOf(fresh)).toContain(
 				`was rejected — ${ANSWERS[answer]?.passFault}`,
 			);
-			expect(fresh?.latchAfter).toBe(latch);
-			expect(fresh?.latchWrites).toEqual([
+			expect(latchAfterOf(fresh)).toBe(latch);
+			expect(latchWritesOf(fresh)).toEqual([
 				{ name: "sum.push-review-warn", text: "new" },
 			]);
 			expect(
-				run("git push", {
-					answer,
-					told,
-					markerSum: "new",
-					latches: { "sum.push-review-warn": "new" },
-				})?.prelude,
+				preludeOf(
+					run("git push", {
+						answer,
+						told,
+						markerSum: "new",
+						latches: { "sum.push-review-warn": "new" },
+					}),
+				),
 			).toBeUndefined();
 		},
 	);
 
 	it("a new marker that passes rearms nothing", () => {
 		expect(
-			run("git push", {
-				answer: "standard",
-				told: ["push-review-warn"],
-				markerSum: "new",
-				latches: { "sum.push-review-warn": "old" },
-			})?.prelude,
+			preludeOf(
+				run("git push", {
+					answer: "standard",
+					told: ["push-review-warn"],
+					markerSum: "new",
+					latches: { "sum.push-review-warn": "old" },
+				}),
+			),
 		).toBeUndefined();
 	});
 
 	it("a marker first seen, with no checksum yet recorded, counts as changed", () => {
 		expect(
-			run("git push", {
-				answer: "rejected",
-				told: ["push-review-warn"],
-				markerSum: "abc",
-			})?.prelude,
+			preludeOf(
+				run("git push", {
+					answer: "rejected",
+					told: ["push-review-warn"],
+					markerSum: "abc",
+				}),
+			),
 		).toContain("was rejected");
 	});
 

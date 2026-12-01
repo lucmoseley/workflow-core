@@ -7,24 +7,18 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
 import { latchesAt, runCore, splitCheckout } from "./guard-core-testkit";
 import { fakeKitContext } from "./kit-context-fake";
+import { decide } from "./review-rules.js";
+import { buildHostPorts } from "./review-rules-host.js";
+import { readRuleText } from "./rule-text.js";
+import { reportForRun } from "./run-cost-report.js";
+import { ticketedRefusal } from "./ticketed-tags.js";
+import { fakeTreePorts } from "./tree-ports-fake";
 
 const { readRuleCap } = require("./rule-emission.js") as {
 	readRuleCap: () => number;
 };
 const RULE_CAP = readRuleCap();
-const { readRuleText } = require("./rule-text.js") as {
-	readRuleText: (id: string) => string;
-};
 const RUN_COST_PREFIX = "RUN COST:";
-const { reportForRun } = require("./run-cost-report.js") as {
-	reportForRun: (root: string, raw: unknown) => string[];
-};
-const { decide } = require("./review-rules.js") as {
-	decide: (skill: string, ctx: Record<string, unknown>) => unknown;
-};
-const { buildHostPorts } = require("./review-rules-host.js") as {
-	buildHostPorts: (env: { root: string }) => { installRoot: string };
-};
 
 const ROOT = path.resolve(__dirname, "..", "..");
 
@@ -120,8 +114,11 @@ const decidedLogs = () => {
 	decide(
 		"code-review",
 		fakeKitContext({
+			...fakeTreePorts({}),
 			...buildHostPorts({ root: dir }),
 			root: dir,
+			tree: () => fakeTreePorts({}),
+			exists: (p: string) => fs.existsSync(p),
 			session: "abcdef12-3456",
 			env: { WFC_SCRIPT_ROOT: core },
 			isFile: (p: string) =>
@@ -351,6 +348,13 @@ describe("any other skill", () => {
 	});
 });
 
+const skipFixFirstClause = () => {
+	const refusal = ticketedRefusal("TICKETED #1\n**Reviewed through:** a1b2c3d");
+	if (refusal === null)
+		throw new Error("an untagged TICKETED line drew no refusal");
+	return /skip fix-first: (.*)\. Rule:/.exec(refusal)?.[1];
+};
+
 describe("the fragments carry what the review needs", () => {
 	it.each([
 		["review-dispatch-shape", 'model: "opus"` on every one'],
@@ -378,16 +382,7 @@ describe("the fragments carry what the review needs", () => {
 		["review-deviations-write", "No departure, no comment."],
 		["review-deviations-write", "**waived:**"],
 		["review-finding-destination", "`**Outstanding:**`"],
-		[
-			"review-finding-destination",
-			/skip fix-first: (.*)\. Rule:/.exec(
-				(
-					require("./ticketed-tags.js") as {
-						ticketedRefusal: (c: string) => string;
-					}
-				).ticketedRefusal("TICKETED #1\n**Reviewed through:** a1b2c3d"),
-			)?.[1],
-		],
+		["review-finding-destination", skipFixFirstClause()],
 		["review-ultra-axis", "NEVER START ONE UNASKED."],
 	])("%s says %j", (id, clause) => {
 		expect(readRuleText(id)).toContain(clause);
@@ -515,8 +510,11 @@ describe("the cases a mutant must not survive (#2792)", () => {
 		decide(
 			"code-review",
 			fakeKitContext({
+				...fakeTreePorts({}),
 				...buildHostPorts({ root: dir }),
 				root: dir,
+				tree: () => fakeTreePorts({}),
+				exists: (p: string) => fs.existsSync(p),
 				session: "abcdef12-3456",
 				env: { WFC_SCRIPT_ROOT: core },
 				isFile: () => true,
