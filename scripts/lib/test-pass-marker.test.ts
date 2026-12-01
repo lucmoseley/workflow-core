@@ -1110,6 +1110,8 @@ describe("attesting a sha by tree (#189)", () => {
 					return `${touched.join("\n")}\n`;
 				case "diff":
 					return `${range.join("\n")}\n`;
+				case undefined:
+					throw new Error("git called with no arguments");
 				default:
 					throw new Error(`unexpected git ${args.join(" ")}`);
 			}

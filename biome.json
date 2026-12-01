@@ -154,6 +154,7 @@
 				"noVueOptionsApi": "error",
 				"noYodaExpression": "error",
 				"useAsConstAssertion": "error",
+				"useArrayLiterals": "error",
 				"useAtIndex": "error",
 				"useCollapsedElseIf": "error",
 				"useCollapsedIf": "error",
@@ -289,16 +290,22 @@
 				}
 			},
 			"nursery": {
+				"noArrayDelete": "error",
 				"noFloatingPromises": "error",
 				"noImpliedEval": "error",
 				"noMisleadingReturnType": "error",
 				"noMisusedPromises": "error",
 				"noUndeclaredClasses": "error",
 				"noUnsafePlusOperands": "error",
+				"noUnsafeUnaryMinus": "error",
 				"useAwaitThenable": "error",
 				"useDisposables": "error",
-				"useExhaustiveSwitchCases": "error",
+				"useExhaustiveSwitchCases": {
+					"level": "error",
+					"options": { "requireExplicitCase": true }
+				},
 				"useIncludes": "error",
+				"usePromiseRejectErrors": "error",
 				"useStringStartsEndsWith": "error"
 			}
 		}
@@ -401,6 +408,26 @@
 						"noMisplacedAssertion": "error",
 						"noUnnecessaryConditions": "error",
 						"useArraySortCompare": "error"
+					}
+				}
+			}
+		},
+		{
+			"includes": [
+				"**/*.{ts,tsx,mts,cts}",
+				"!**/*.{test,spec}.*",
+				"!**/*-{testkit,harness,fixture,stub,fake}.*",
+				"!**/*_{testkit,harness,fixture,stub,fake}.*",
+				"!**/*.{testkit,harness,fixture,stub,fake}.*",
+				"!**/{testkit,harness,fixture,stub,fake}.*",
+				"!**/{testkit,harness,fixture,stub,fake}-*",
+				"!**/{testkit,harness,fixture,stub,fake}_*",
+				"!**/{fixtures,testkit,testkits,stubs,fakes}/**"
+			],
+			"linter": {
+				"rules": {
+					"nursery": {
+						"noUnsafeReturn": "error"
 					}
 				}
 			}

@@ -209,8 +209,8 @@ describe("§W — Biome's effective rule set is wider than biome.json", () => {
 		const explicit = Object.entries(rules)
 			.filter(([group]) => group !== "preset")
 			.reduce((n, [, group]) => n + Object.keys(group as object).length, 0);
-		expect(explicit).toBe(223);
-		expect(Object.keys(rules.nursery)).toHaveLength(11);
+		expect(explicit).toBe(227);
+		expect(Object.keys(rules.nursery)).toHaveLength(14);
 
 		const config = JSON.parse(read("biome.json"));
 		const scoped = config.overrides.find(
@@ -353,6 +353,78 @@ describe("§W — Biome's effective rule set is wider than biome.json", () => {
 				rule,
 			);
 		}
+	});
+
+	it("refuses #6093's settings as §W lists them, noUnsafeReturn in non-test TypeScript only", () => {
+		const rows: [rule: string, source: string][] = [
+			[
+				"nursery/useExhaustiveSwitchCases",
+				'export function f(k: "a" | "b"): number {\n\tswitch (k) {\n\t\tcase "a":\n\t\t\treturn 1;\n\t\tdefault:\n\t\t\treturn 0;\n\t}\n}\n',
+			],
+			[
+				"nursery/usePromiseRejectErrors",
+				'export const p = () => new Promise((_, reject) => reject("no"));\n',
+			],
+			[
+				"nursery/noArrayDelete",
+				"export function f(xs: number[]): void {\n\tdelete xs[0];\n}\n",
+			],
+			["nursery/noUnsafeUnaryMinus", "export const neg = (s: string) => -s;\n"],
+			["style/useArrayLiterals", "export const xs = new Array(1, 2);\n"],
+		];
+		const probe = (i: number) => `scripts/probe-${i}.ts`;
+		const fired = biomeDiagnostics(
+			Object.fromEntries(rows.map(([, source], i) => [probe(i), source])),
+		);
+		for (const [i, [rule]] of rows.entries()) {
+			expectRefusedAtError(
+				fired.filter((d) => d.location?.path === probe(i)),
+				`lint/${rule}`,
+				rule,
+			);
+		}
+
+		const leak =
+			"export function leak(s: string) {\n\treturn JSON.parse(s);\n}\n";
+		const leakJs =
+			"/** @param {string} s */\nfunction leak(s) {\n\treturn JSON.parse(s);\n}\nmodule.exports = { leak };\n";
+		expectVerdicts(
+			"lint/nursery/noUnsafeReturn",
+			[
+				{ label: "a program", probe: "scripts/p.ts", source: leak },
+				{ label: "a library module", probe: "lib/p.ts", source: leak },
+			],
+			[
+				{ label: "a test", probe: "scripts/p.test.ts", source: leak },
+				{ label: "a testkit", probe: "scripts/lib/p-testkit.ts", source: leak },
+				{ label: "a checkJs module", probe: "scripts/p.js", source: leakJs },
+			],
+		);
+
+		const paragraph =
+			read("docs", "code-standards.md")
+				.split("\n")
+				.find((l) => l.startsWith("**#6093's settings refuse repo-wide**")) ??
+			"";
+		const named = [...paragraph.matchAll(/`(\w+\/\w+)`/g)].map((m) => m[1]);
+		expect(named.sort()).toEqual(
+			[
+				...rows.map(([rule]) => rule),
+				"nursery/noUnsafeReturn",
+				"nursery/noMisusedSpread",
+			].sort(),
+		);
+		const config = JSON.parse(read("biome.json"));
+		const levelOf = (setting: unknown) =>
+			typeof setting === "object" && setting !== null && "level" in setting
+				? setting.level
+				: setting;
+		for (const [rule] of rows) {
+			const [group = "", name = ""] = rule.split("/");
+			expect(levelOf(config.linter.rules[group]?.[name]), rule).toBe("error");
+		}
+		expect(config.linter.rules.nursery.noMisusedSpread).toBeUndefined();
+		expect(config.linter.rules.nursery.noUnsafeReturn).toBeUndefined();
 	});
 
 	it("leaves claude-code, which the engine supplies, undeclared under hooks/ and the mods", () => {

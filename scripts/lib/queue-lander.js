@@ -2678,7 +2678,35 @@ async function step(deps, before, log) {
 		case "detach":
 		case "await-verdict":
 			return actOnPipeline(deps, action, run);
-		default:
+		case "adopt-dropped-ref":
+		case "check-base":
+		case "confirm-members":
+		case "defer-member":
+		case "delete-dropped-ref":
+		case "delete-landed-ref":
+		case "drop-member":
+		case "fast-forward-main":
+		case "file-base-red":
+		case "file-fix-ticket":
+		case "hold":
+		case "isolate-members":
+		case "land-step":
+		case "leave-withdrawn":
+		case "merge-alone":
+		case "merge-iso":
+		case "merge-members":
+		case "rebatch-passers":
+		case "record-landed":
+		case "record-step":
+		case "rerun-files":
+		case "retake-member":
+		case "serial-land-step":
+		case "settle-drop":
+		case "start-isolation":
+		case "start-serial":
+		case "take-waiting":
+		case "test-sha":
+		case "unledger":
 			return actOn(deps, action, run, slot);
 	}
 }
