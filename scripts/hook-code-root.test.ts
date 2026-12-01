@@ -15,7 +15,7 @@ import {
 import { CANARY_MAIN_SCRIPTS, MAIN_SCRIPTS } from "./lib/core-hooks-testkit";
 import { initGitRepo } from "./lib/git-fixture";
 import { copyRequireClosure } from "./lib/require-closure-testkit";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const ROOT = path.resolve(__dirname, "..");
 const SID = "aaaaaaaa-1111-2222-3333-444444444444";

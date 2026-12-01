@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 
 export const REG_ABSENT =
 	"ERROR: The system was unable to find the specified registry key or value.";

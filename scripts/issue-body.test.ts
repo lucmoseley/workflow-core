@@ -22,7 +22,7 @@ import { stubGhScript } from "./lib/gh-stub";
 import { readJsonl } from "./lib/jsonl.js";
 import { readRuleText } from "./lib/rule-text";
 import { runInProcess } from "./lib/run-in-process";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 let dir: string;
 let store: string;

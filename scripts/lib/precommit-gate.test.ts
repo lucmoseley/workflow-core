@@ -13,7 +13,7 @@ import {
 	writeFiles,
 } from "./precommit-gate-harness";
 import { CORE_ROOT, LIB, LIB_COMMANDS, ROOT } from "./precommit-gate-testkit";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 
 const temps = registerTempCleanup();
 

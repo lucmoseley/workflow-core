@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 
 const PS_FAILING_SCRIPT =
 	'#!/bin/sh\necho "ps: cannot read /proc" >&2\nexit 1\n';

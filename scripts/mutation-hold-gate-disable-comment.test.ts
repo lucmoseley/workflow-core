@@ -24,7 +24,7 @@ import {
 	scratch,
 	write,
 } from "./lib/mutation-hold-testkit";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 mutationHoldFixture();
 

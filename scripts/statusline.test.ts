@@ -14,7 +14,7 @@ import {
 	it,
 } from "vitest";
 import { copyBlockPattern } from "./lib/settings-copy";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const SGR = new RegExp(`${"\x1b"}\\[[0-9;]*m`, "g");
 

@@ -15,7 +15,7 @@ const { readStepsOwed } = require("./lib/steps-owed.js");
 const { hasWalkedThrough } = require("./lib/walked-to.js");
 const { HOOKS, hookRootOf, NO_CORE_FIX } = require("./lib/adopter-skeleton.js");
 const { isHookShim } = require("./lib/hook-shim.js");
-const { shellQuote } = require("./lib/sh-quote.js");
+const { shellQuote } = require("./lib/sh-quote.mts");
 const {
 	predictedRefConflict,
 	refConflictExplanation,

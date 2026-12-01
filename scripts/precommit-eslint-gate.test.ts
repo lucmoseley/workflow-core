@@ -16,7 +16,7 @@ import {
 	copyRequireClosure,
 	launchedScripts,
 } from "./lib/require-closure-testkit";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const temps = registerTempCleanup();
 

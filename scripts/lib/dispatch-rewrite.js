@@ -7,7 +7,7 @@ const {
 	JOB_WAIT,
 } = require("./dispatch-artefact.js");
 const { tierDeparture, untrackedSearch } = require("./dispatch-rules.js");
-const { shellQuote } = require("./sh-quote.js");
+const { shellQuote } = require("./sh-quote.mts");
 
 /**
  * @typedef {Pick<import("./core-contract.js").CoreContext, "agent" |

@@ -278,7 +278,7 @@ function planTestRun({ command, rel, proof }) {
 		};
 	// #6031
 	const { buildNoProofReason } = require("./verdict-probe.js");
-	const { shellQuote } = require("./sh-quote.js");
+	const { shellQuote } = require("./sh-quote.mts");
 	if (proof.state !== "fresh")
 		return {
 			unknown: `\`commands.test\` gives no verdict yet: ${buildNoProofReason(proof)}`,

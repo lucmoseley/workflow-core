@@ -10,7 +10,7 @@ const issueClaims = require("./arbiter-issue-claims.js");
 const { readHeldClean } = require("./arbiter-locks.js");
 const { caught } = require("./caught.js");
 const { writeFd } = require("./write-fd.js");
-const { shellQuote } = require("./sh-quote.js");
+const { shellQuote } = require("./sh-quote.mts");
 const { asObject, labelNames, objectsOrThrow } = require("./json-shape.js");
 
 /**

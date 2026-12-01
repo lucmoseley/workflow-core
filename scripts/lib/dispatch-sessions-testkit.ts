@@ -26,7 +26,7 @@ import { buildLoadavgLine } from "./proc-fake";
 import { writePsStub } from "./ps-stub";
 import { runInProcess, runInProcessAsync } from "./run-in-process.js";
 import { writeSchedClock } from "./sched-clock-fake";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 import { PROBE_TIMEOUT_MS } from "./usage-probe.js";
 import {
 	buildRefreshBranch,

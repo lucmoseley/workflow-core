@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 const { REFUSAL_NAMED_MAX, readDirtyTracked } = require("./lib/dirty-tree.js");
-const { shellQuote } = require("./lib/sh-quote.js");
+const { shellQuote } = require("./lib/sh-quote.mts");
 const { sessionTree } = require("./lib/host-root.js");
 const hookBlock = require("./lib/hook-block");
 const store = require("./lib/arbiter-store");

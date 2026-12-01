@@ -13,7 +13,7 @@ const {
 	readViewEnv: readProcEnv,
 } = require("./lib/refill-panel-view-env.js");
 const { scriptPath } = require("./lib/script-path.js");
-const { shellQuote } = require("./lib/sh-quote.js");
+const { shellQuote } = require("./lib/sh-quote.mts");
 const { sleepSync } = require("./lib/sleep-sync.mts");
 const { readConfig } = require("./lib/workflow-core-config.js");
 const { noop } = require("./lib/noop.js");

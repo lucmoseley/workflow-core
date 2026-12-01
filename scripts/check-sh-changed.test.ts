@@ -11,7 +11,7 @@ import {
 	registerTempCleanup,
 } from "./lib/precommit-gate-harness";
 import { holdLock, ROOT } from "./lib/precommit-gate-testkit";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const temps = registerTempCleanup();
 const SCRIPT = path.join(ROOT, "scripts", "check-sh-changed.sh");

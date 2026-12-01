@@ -8,7 +8,7 @@ import { pidAlive } from "./lib/arbiter-proc.js";
 import { defineTemplate } from "./lib/git-fixture";
 import { OWN_CORE, seedAdopterTree } from "./lib/lander-testkit";
 import { runInProcess } from "./lib/run-in-process.js";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const START = path.resolve(__dirname, "../scripts/start-lander.js");
 // guess: a lander run here takes well under a second, #2405

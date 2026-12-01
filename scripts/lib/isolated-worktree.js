@@ -10,7 +10,7 @@ const {
 const fs = require("node:fs");
 const path = require("node:path");
 const { pidAlive } = require("./arbiter-proc.js");
-const { shellQuote } = require("./sh-quote.js");
+const { shellQuote } = require("./sh-quote.mts");
 const { caught, ignoreFailure, orFallback } = require("./caught.js");
 const { isUnder } = require("./is-under.mts");
 const { CHILD_MAX_BUFFER } = require("./child-buffer.mts");

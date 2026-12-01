@@ -21,7 +21,7 @@ import {
 } from "./arbiter-testkit";
 import { defineTemplate, emptyRepoTemplate } from "./git-fixture";
 import { noop } from "./noop.js";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 
 const sb = freshSandbox();
 const sandboxRepo = defineTemplate((dir) => {

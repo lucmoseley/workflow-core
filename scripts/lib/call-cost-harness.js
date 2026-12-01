@@ -7,7 +7,7 @@ const { withoutLateEpipe } = require("./child-failure.js");
 const { relativeUnder } = require("./is-under.mts");
 const { splitRunArgv } = require("./run-budgeted-argv.js");
 const { runInProcess, runInProcessAsync } = require("./run-in-process.js");
-const { shellQuote } = require("./sh-quote.js");
+const { shellQuote } = require("./sh-quote.mts");
 
 /** @typedef {import("./run-in-process.js").RunOptions} RunOptions */
 /** @typedef {import("./run-in-process.js").RunResult} RunResult */

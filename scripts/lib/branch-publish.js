@@ -8,7 +8,7 @@ const {
 } = require("./landing-refs.js");
 const { remoteRewindRule } = require("./main-rewind.js");
 const { readPush } = require("./push-dests.js");
-const { shellQuote } = require("./sh-quote.js");
+const { shellQuote } = require("./sh-quote.mts");
 const {
 	ghWords,
 	parseCommand,

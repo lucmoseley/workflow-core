@@ -19,7 +19,7 @@ import {
 } from "./precommit-gate-testkit";
 import { GATES, type PrecommitGate } from "./precommit-gates.js";
 import { runInProcess } from "./run-in-process.js";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 
 const PORTS = "scripts/lib/doc-map-gate-ports.js";
 const PROGRAM_FILE = "scripts/lib/doc-map-gate-program.js";

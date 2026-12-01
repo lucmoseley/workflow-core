@@ -14,7 +14,7 @@ const { coreIsCheckout, resolveScriptPaths } = require("./script-path.js") as {
 	coreIsCheckout: () => boolean;
 	resolveScriptPaths: (text: string) => string;
 };
-const { shellQuote } = require("./sh-quote.js") as {
+const { shellQuote } = require("./sh-quote.mts") as {
 	shellQuote: (s: string) => string;
 };
 

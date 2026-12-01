@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { installCommitMsgHook } from "./lib/commit-msg-testkit";
 import { checkSubject } from "./lib/commit-subject.js";
 import { initGitRepo, mkScratchDir } from "./lib/git-fixture";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const ROOT = path.join(__dirname, "..");
 const RULE = fs

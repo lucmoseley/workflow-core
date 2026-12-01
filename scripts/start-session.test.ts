@@ -8,7 +8,7 @@ import { writeLaunchAnswer } from "./lib/bg-launch-fake";
 import { buildBgBranch, writeClaudeStub } from "./lib/claude-stub";
 import { defineTemplate } from "./lib/git-fixture";
 import { writeReg } from "./lib/reg-fake.js";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const SCRIPT = path.resolve(__dirname, "start-session.sh");
 const JOB_ID = "ab12cd34";

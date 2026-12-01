@@ -8,7 +8,7 @@ import { defineTemplate } from "./lib/git-fixture";
 import { OWN_LOOKUP } from "./lib/husky-shim.js";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { runInProcess } from "./lib/run-in-process.js";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const ROOT = path.resolve(__dirname, "..");
 const HUSKY = path.join(ROOT, "node_modules", "husky", "bin.js");

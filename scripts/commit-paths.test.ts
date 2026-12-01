@@ -16,7 +16,7 @@ import { installLib } from "./lib/lib-install-testkit";
 import { plantSequencer, ROOT } from "./lib/precommit-gate-testkit";
 import { reviewTierStamp } from "./lib/review-tier-stamp.js";
 import { runInProcess } from "./lib/run-in-process";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const SCRIPT = path.resolve(__dirname, "commit-paths.js");
 

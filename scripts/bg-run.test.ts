@@ -45,7 +45,7 @@ import {
 } from "./lib/bg-run-testkit";
 import { ignoreFailure } from "./lib/caught.js";
 import { commandPath } from "./lib/command-path-testkit";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const { waitForGate } = require("./lib/gate-wait.js");
 

@@ -8,7 +8,7 @@ import { writeClaudeStub } from "./lib/claude-stub";
 import { coreFile } from "./lib/core-path-testkit";
 import { writeHeadlessRun } from "./lib/headless-runs-testkit";
 import { runInProcess } from "./lib/run-in-process.js";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const SCRIPT = path.join(__dirname, "list-sessions.js");
 

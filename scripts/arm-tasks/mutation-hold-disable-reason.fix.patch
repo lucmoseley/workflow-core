@@ -277,7 +277,7 @@ index a538d07a98e363a00ce25eaaaed6e8d7dea9da8f..b5df679960da5566a583fa784ada5c9c
 +	scratch,
  	write,
  } from "./lib/mutation-hold-testkit";
-+import { shellQuote } from "./lib/sh-quote.js";
++import { shellQuote } from "./lib/sh-quote.mts";
  
  mutationHoldFixture();
  
@@ -1002,7 +1002,7 @@ index 4dd8c16ad5b752f2c4569dfe2fccedfa87e20b21..53e82a0b1a8a5d86e0bbcfefd415b297
  const { commitRoute, isReplayRoute } = require("./lib/commit-route.js");
  const { readText } = require("./lib/file-read.js");
  const { compareVersions } = require("./lib/compare-versions.js");
- const { shellQuote } = require("./lib/sh-quote.js");
+ const { shellQuote } = require("./lib/sh-quote.mts");
  const { failOpenLogger } = require("./lib/fail-open-logger.js");
 -const { parseErrorFirstLine } = require("./lib/first-line.js");
 +const { parseErrorFirstLine, parseFirstLine } = require("./lib/first-line.js");

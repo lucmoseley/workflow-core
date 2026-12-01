@@ -14,7 +14,7 @@ import {
 	said,
 	withTracker,
 } from "./lib/rescue-testkit";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const CLAIMS_LIB = path.resolve(__dirname, "lib", "arbiter-issue-claims.js");
 const N = 621;

@@ -8,7 +8,7 @@ import { stubGhScript } from "./lib/gh-stub";
 import { API_PROMPT, IDLE_PROMPT, scriptPrompt } from "./lib/loop-prompts.js";
 import { writeParkedBy } from "./lib/parked.js";
 import { runInProcess } from "./lib/run-in-process";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const HOOK = path.join(__dirname, "unpark-on-prompt.js");
 

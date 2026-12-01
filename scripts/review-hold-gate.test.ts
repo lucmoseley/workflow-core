@@ -19,7 +19,7 @@ import { reviewTierStamp } from "./lib/review-tier-stamp.js";
 import { runTrailer as trailerCore } from "./lib/review-tier-trailer.js";
 import { buildTrailerPorts } from "./lib/review-tier-trailer-host.js";
 import { runInProcess } from "./lib/run-in-process";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const GATE = path.resolve(__dirname, "review-hold-gate.js");
 const HOOK_ROOT = path.resolve(__dirname, "lib", "hook-root.sh");

@@ -11,7 +11,7 @@ import {
 	writeSeatHelper,
 } from "./lib/auth-status-fake";
 import { runInProcessAsync } from "./lib/run-in-process.js";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const SCRIPT = path.join(__dirname, "measure-spare-warm.js");
 

@@ -43,7 +43,7 @@ import {
 } from "./lib/mutation-hold-testkit";
 import { HOOK, ROOT } from "./lib/precommit-gate-testkit";
 import { runInProcess } from "./lib/run-in-process";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 mutationHoldFixture();
 

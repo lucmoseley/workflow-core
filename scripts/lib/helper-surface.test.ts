@@ -13,7 +13,7 @@ import {
 import { keptSpawn } from "./kept-spawn.js";
 import { isShipped } from "./plugin-tree.js";
 import { runInProcess, runInProcessAsync } from "./run-in-process.js";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 import { TEST_TIMEOUT_MS } from "./test-ceiling";
 
 const ROOT = path.join(__dirname, "..", "..");

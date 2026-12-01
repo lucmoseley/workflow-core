@@ -7,7 +7,7 @@ import { seenFrom } from "./lib/core-path-testkit";
 import { initGitRepo, mkScratchDir } from "./lib/git-fixture";
 import { GATES } from "./lib/precommit-gates.js";
 import { readRuleText } from "./lib/rule-text.js";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const CHECKER = "scripts/check-lockfile-sync.js";
 const SCRIPT = path.join(__dirname, "check-lockfile-sync.js");

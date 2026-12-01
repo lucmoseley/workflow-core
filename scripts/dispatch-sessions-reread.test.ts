@@ -12,7 +12,7 @@ import {
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { buildLoadavgLine } from "./lib/proc-fake";
 import { writePsStub } from "./lib/ps-stub";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const fx = dispatchFixture();
 const {

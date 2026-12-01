@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const { writeFd } = require("../../../../scripts/lib/write-fd.js");
 const { readCommit } = require("../../../../scripts/lib/commit-sha.js");
 const { execGit, gitReader } = require("../../../../scripts/lib/git.js");
-const { shellQuote } = require("../../../../scripts/lib/sh-quote.js");
+const { shellQuote } = require("../../../../scripts/lib/sh-quote.mts");
 
 // guess, lucmoseley/mantahostels#1147
 const FLOOR = 150;

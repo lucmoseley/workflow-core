@@ -83,7 +83,7 @@ describe("generate-test-read-edges.js --check's per-call cost (#5746)", () => {
 			"lib/rule-emission-calls.js",
 			"lib/rule-text.js",
 			"lib/script-path.js",
-			"lib/sh-quote.js",
+			"lib/sh-quote.mts",
 			"lib/shell-operands.js",
 			"lib/strip-comments.js",
 			"lib/test-kind.js",

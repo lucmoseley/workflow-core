@@ -14,7 +14,7 @@ import { buildBgBranch, writeClaudeStub } from "./lib/claude-stub";
 import { defineTemplate } from "./lib/git-fixture";
 import { STATUS_TIMEOUT_MS } from "./lib/launch-auth.js";
 import { runInProcess } from "./lib/run-in-process.js";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const SCRIPT = path.resolve(__dirname, "guard-main-checkout-job.js");
 const CLAUDE_TIMEOUT_MS = 60_000;

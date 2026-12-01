@@ -17,7 +17,7 @@ import {
 } from "../../../../scripts/lib/gh-stub";
 import { installPathFor } from "../../../../scripts/lib/plugin-state.js";
 import { requiredGroup } from "../../../../scripts/lib/regex-group.mts";
-import { shellQuote } from "../../../../scripts/lib/sh-quote.js";
+import { shellQuote } from "../../../../scripts/lib/sh-quote.mts";
 
 const SCRIPT = path.join(__dirname, "new-repo.js");
 export const IDEA =

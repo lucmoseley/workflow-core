@@ -7,7 +7,7 @@ import { installCommitMsgHook } from "./lib/commit-msg-testkit";
 import { seenFrom } from "./lib/core-path-testkit";
 import { defineTemplate, initGitRepo, mkScratchDir } from "./lib/git-fixture";
 import { readRuleText } from "./lib/rule-text.js";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const ROOT = path.join(__dirname, "..");
 const SCRIPT = path.join(__dirname, "check-weakens-line.js");

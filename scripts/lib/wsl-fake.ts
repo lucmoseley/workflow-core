@@ -5,7 +5,7 @@ import LATEST from "./fixtures/gh/wsl-latest-release.json" with {
 };
 import RELEASES from "./fixtures/gh/wsl-releases.json" with { type: "json" };
 import type { GhAnswer } from "./gh-fake";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 
 export type WslBehaviour =
 	| { version: string }

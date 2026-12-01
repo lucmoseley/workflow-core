@@ -18,7 +18,7 @@ import {
 	editSettings,
 	seedCanary,
 } from "./lib/settings-lockout-testkit";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const SCRIPT = path.resolve(__dirname, "session-checkout.js");
 

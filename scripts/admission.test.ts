@@ -36,7 +36,7 @@ import { readLiveLanders } from "./lib/local-tester";
 import { carrying } from "./lib/proc-fake";
 import { writePsStub } from "./lib/ps-stub";
 import { runInProcess } from "./lib/run-in-process";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 import { readLiveGateSeats, readLiveTypechecks } from "./lib/suite-queue";
 
 const FLOOR = 794;

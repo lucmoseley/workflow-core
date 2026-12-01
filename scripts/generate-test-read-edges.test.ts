@@ -9,7 +9,7 @@ import { coreFile } from "./lib/core-path-testkit";
 import { defineTemplate } from "./lib/git-fixture";
 import { gitIn, writeIn } from "./lib/repo-tree-testkit";
 import { runInProcess } from "./lib/run-in-process";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const SCRIPT = path.resolve(__dirname, "generate-test-read-edges.js");
 const OUT = ["docs", "test-read-edges.json"].join("/");

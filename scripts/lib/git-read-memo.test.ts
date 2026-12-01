@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveRealGit, writeFaultyGit } from "./git-fault-fake";
 import { initGitRepo, mkScratchDir } from "./git-fixture";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 
 const {
 	execGit,

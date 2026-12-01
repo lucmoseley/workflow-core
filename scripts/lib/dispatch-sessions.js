@@ -5,7 +5,7 @@ const { bgLaunchId } = require("./bg-launch-id.js");
 const { claudeBin } = require("./claude-bin.js");
 const { readText } = require("./file-read.js");
 const { docPath, scriptPath } = require("./script-path.js");
-const { shellQuote } = require("./sh-quote.js");
+const { shellQuote } = require("./sh-quote.mts");
 const { trimEndRun, trimStartRun } = require("./trim-run.mts");
 const { asObject } = require("./json-shape.js");
 

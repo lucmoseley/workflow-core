@@ -9,7 +9,7 @@ import {
 	REFUSED_AUTH,
 	writeSeatHelper,
 } from "./auth-status-fake";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 import { probeUsage } from "./usage-probe.js";
 import { buildUsageBranch } from "./usage-probe-fake";
 

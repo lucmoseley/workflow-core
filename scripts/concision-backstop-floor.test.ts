@@ -25,7 +25,7 @@ import { readGuardErrorsLog } from "./lib/guard-errors-log";
 import { readRuleText } from "./lib/rule-text";
 import { runInProcess } from "./lib/run-in-process.js";
 import { docPath } from "./lib/script-path";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 backstopFixture();
 

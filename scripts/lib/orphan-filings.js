@@ -5,7 +5,7 @@ const { orFallback } = require("./caught.js");
 const { asObject, stringMembers } = require("./json-shape.js");
 const { gitRead } = require("./dirty-tree.js");
 const { scriptPath } = require("./script-path.js");
-const { shellQuote } = require("./sh-quote.js");
+const { shellQuote } = require("./sh-quote.mts");
 
 const FILED_DIR = "orphaned-edits-filed";
 

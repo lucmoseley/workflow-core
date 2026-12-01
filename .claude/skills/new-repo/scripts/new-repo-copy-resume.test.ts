@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { shellQuote } from "../../../../scripts/lib/sh-quote.js";
+import { shellQuote } from "../../../../scripts/lib/sh-quote.mts";
 import {
 	cleanRun,
 	newRepoSuite,

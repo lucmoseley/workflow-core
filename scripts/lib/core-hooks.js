@@ -6,7 +6,7 @@ const { asObject, isOptionalString } = require("./json-shape.js");
 const { mainCheckout } = require("./main-checkout.js");
 const { writeFd } = require("./write-fd.js");
 const { execGit } = require("./git.js");
-const { shellQuote } = require("./sh-quote.js");
+const { shellQuote } = require("./sh-quote.mts");
 const { escapeRe } = require("./regex-group.mts");
 
 const SELF_PLUGIN_DIR = "self-plugin";

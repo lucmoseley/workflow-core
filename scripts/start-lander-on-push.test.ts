@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { cutWorktree, defineTemplate, mkScratchDir } from "./lib/git-fixture";
 import { buildBashPayload, spawnGuard } from "./lib/pretool-guard-testkit";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const HOOK = path.resolve(__dirname, "start-lander-on-push.js");
 // guess: far above the hook's sub-second run, #2405

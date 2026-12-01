@@ -11,7 +11,7 @@ const {
 	SHARED_FLAG,
 	launchRoute,
 } = require("./launch-route.js");
-const { shellQuote } = require("./sh-quote.js");
+const { shellQuote } = require("./sh-quote.mts");
 const {
 	defaultQueueDir,
 	isMarkerStale,

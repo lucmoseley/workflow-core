@@ -14,7 +14,7 @@ import {
 } from "./commit-route.js";
 import { buildTempRepo, registerTempCleanup } from "./precommit-gate-harness";
 import { ROOT } from "./precommit-gate-testkit";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 
 const MODULE = path.join(ROOT, "scripts", "lib", "commit-route.js");
 const temps = registerTempCleanup(afterEach);

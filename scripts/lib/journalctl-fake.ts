@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 
 const stamp = (ms: number) =>
 	new Date(ms).toISOString().replace(/\.\d{3}Z$/, "+00:00");

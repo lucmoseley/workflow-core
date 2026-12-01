@@ -12,7 +12,7 @@ import { coreFile } from "./lib/core-path-testkit";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { noop } from "./lib/noop.js";
 import { runInProcess, runInProcessAsync } from "./lib/run-in-process";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 import { copyLibs, readProgramLibs } from "./lib-closure-fixture";
 
 const hookBlock = createRequire(__filename)("./lib/hook-block.js");

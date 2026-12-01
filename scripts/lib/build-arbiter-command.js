@@ -1,5 +1,5 @@
 const { scriptPath, coreScriptPath } = require("./script-path.js");
-const { shellQuote } = require("./sh-quote.js");
+const { shellQuote } = require("./sh-quote.mts");
 
 /**
  * @param {() => string} arbiterPath

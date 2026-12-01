@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { probeNetwork } from "./net-probe.js";
 import { NET_PROBE_OFFLINE_LINE } from "./net-probe-fake";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 
 let dir: string;
 

@@ -112,7 +112,7 @@ describe("the PostToolUse Bash guards' per-call cost on a plain call (#6015)", (
 			"lib/repo-path.js",
 			"lib/review-suffix.js",
 			"lib/script-path.js",
-			"lib/sh-quote.js",
+			"lib/sh-quote.mts",
 			"lib/shell-dirs.js",
 			"lib/shell-lexer.js",
 			"lib/shell-parse.js",

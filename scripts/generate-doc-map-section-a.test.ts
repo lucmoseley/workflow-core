@@ -19,7 +19,7 @@ import {
 	writeSidecar,
 } from "./lib/doc-map-testkit";
 import { runInProcess } from "./lib/run-in-process.js";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const REPO = path.resolve(__dirname, "..");
 const SCRIPT = path.join(REPO, "scripts", "generate-doc-map-section-a.js");

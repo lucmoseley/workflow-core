@@ -22,7 +22,7 @@ import {
 	withTracker,
 } from "./lib/rescue-testkit";
 import { runInProcessAsync } from "./lib/run-in-process.js";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const N = 621;
 const sb = freshSandbox(withTracker);

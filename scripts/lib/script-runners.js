@@ -7,7 +7,7 @@ const {
 } = require("./npm-options.js");
 const { parseSelection, resolveSelection } = require("./npm-workspaces.js");
 const { allCommands, isOpaque, tokenise } = require("./shell-tokens.js");
-const { shellQuote } = require("./sh-quote.js");
+const { shellQuote } = require("./sh-quote.mts");
 
 /** @typedef {import("./shell-tokens.js").Word} Word */
 /** @typedef {import("./shell-tokens.js").Token} Token */

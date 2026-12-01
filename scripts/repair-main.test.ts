@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GIT_TIMEOUT_MS } from "./lib/git.js";
 import { defineTemplate, initGitRepo, mkScratchDir } from "./lib/git-fixture";
 import { runInProcess } from "./lib/run-in-process.js";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const CLI = path.join(__dirname, "repair-main.js");
 const SESSION = "repair-session";

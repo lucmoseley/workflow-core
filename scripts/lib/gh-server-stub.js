@@ -5,7 +5,7 @@ const { writeFd } = require("./write-fd.js");
 const net = require("node:net");
 const vm = require("node:vm");
 const { noop } = require("./noop.js");
-const { shellQuote } = require("./sh-quote.js");
+const { shellQuote } = require("./sh-quote.mts");
 
 const NO_ANSWER = 70;
 

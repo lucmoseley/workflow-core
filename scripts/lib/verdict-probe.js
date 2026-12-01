@@ -12,7 +12,7 @@ const { readText } = require("./file-read.js");
 const { markersDir } = require("./marker-root.js");
 const { scriptOfNpmLine } = require("./npm-options.js");
 const { coreRoot, docPath } = require("./script-path.js");
-const { shellQuote } = require("./sh-quote.js");
+const { shellQuote } = require("./sh-quote.mts");
 const {
 	SUITE_NOT_RUN_EXIT,
 	noVerdictWhy,

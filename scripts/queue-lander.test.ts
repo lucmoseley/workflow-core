@@ -44,7 +44,7 @@ import {
 import { logEnqueue, queueLogFile } from "./lib/queue-log.js";
 import { copyRequireClosure } from "./lib/require-closure-testkit";
 import { runInProcess } from "./lib/run-in-process.js";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 import { restoreStderr, spyStderr } from "./lib/write-fd-testkit";
 
 landerSandbox({ coreHost: true });

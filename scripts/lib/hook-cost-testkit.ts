@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { defineTemplate, mkDirOutsideRepo } from "./git-fixture";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 
 const CHECKOUT = path.resolve(__dirname, "..", "..");
 

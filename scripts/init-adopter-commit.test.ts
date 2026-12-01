@@ -18,7 +18,7 @@ import {
 import { isCutOver } from "./lib/cutover.js";
 import { allRegistrations, buildCommandLine } from "./lib/registrations.js";
 import { runInProcess } from "./lib/run-in-process.js";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 // #224
 const HAS_GITLEAKS = (() => {

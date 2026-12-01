@@ -35,7 +35,7 @@ import {
 	stubGhRoutes,
 	stubGhScript,
 } from "./gh-stub";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 
 const LOGGED_OUT = path.join(__dirname, "fixtures/gh/logged-out.json");
 const ISSUE_BODY = path.join(__dirname, "fixtures/gh/issue-body.json");

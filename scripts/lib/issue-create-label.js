@@ -24,7 +24,7 @@ const {
 	newBody,
 } = require("./gh-body.js");
 const { ISSUE_VALUE_FLAGS, issueWord } = require("./gh-issue-ref.js");
-const { shellQuote } = require("./sh-quote.js");
+const { shellQuote } = require("./sh-quote.mts");
 const {
 	deny,
 	open,

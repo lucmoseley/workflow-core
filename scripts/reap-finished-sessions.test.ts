@@ -19,7 +19,7 @@ import { projectSlug } from "./lib/project-slug.js";
 import type { Candidate, RunRecord } from "./lib/reaper.js";
 import { openedRecord, reap } from "./lib/reaper.js";
 import { runInProcess } from "./lib/run-in-process";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 import { buildBashCall } from "./lib/transcript-testkit";
 
 type ReapInput = Parameters<typeof reap>[0];

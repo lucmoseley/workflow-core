@@ -41,7 +41,7 @@ const {
 	isTreeFileOrDir,
 	treeOf,
 } = require("./lib/tree-members.js");
-const { shellQuote } = require("./lib/sh-quote.js");
+const { shellQuote } = require("./lib/sh-quote.mts");
 const {
 	judgeCarry,
 	readMerge,

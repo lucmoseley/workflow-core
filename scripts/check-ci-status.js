@@ -50,7 +50,7 @@ const {
 
 const deliveryStamp = require("./lib/delivery-stamp");
 const { hostRoot } = require("./lib/host-root.js");
-const { shellQuote } = require("./lib/sh-quote.js");
+const { shellQuote } = require("./lib/sh-quote.mts");
 const { codeRepoArgs } = require("./lib/workflow-core-config.js");
 
 const repoFlag = () =>

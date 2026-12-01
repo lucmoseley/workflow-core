@@ -1,6 +1,6 @@
 import path from "node:path";
 import { coreRoot } from "./script-path.js";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 
 // #5584
 export function seenFrom<T>(cwd: string, read: () => T): T {

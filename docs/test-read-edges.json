@@ -65241,7 +65241,7 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/lib/sh-quote.js": [
+		"scripts/lib/sh-quote.mts": [
 			".claude/skills/new-repo/scripts/new-repo-copy-mirror.test.ts",
 			".claude/skills/new-repo/scripts/new-repo-copy-resume-hook.test.ts",
 			".claude/skills/new-repo/scripts/new-repo-copy-resume.test.ts",

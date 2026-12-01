@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readFailOpenLog } from "./guard-log-fixture";
 import { sweptMarkers } from "./lib/arbiter-testkit";
 import { defineTemplate, initGitRepo } from "./lib/git-fixture";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const CANARY = path.resolve(__dirname, "self-plugin-canary.sh");
 const WRITER = path.resolve(__dirname, "write-self-plugin-marker.sh");
@@ -187,7 +187,7 @@ function worktreeOf(main: string) {
 }
 
 describe("the setup line", () => {
-	it("names the checkout the session runs in, quoted as sh-quote.js quotes it", () => {
+	it("names the checkout the session runs in, quoted as sh-quote.mts quotes it", () => {
 		const main = checkout("main");
 		const r = call(buildBash(SID), { CLAUDE_PROJECT_DIR: main });
 		expectRefused(r, main);

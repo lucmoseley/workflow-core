@@ -10,7 +10,7 @@ import { buildMeminfo } from "./lib/meminfo-fake";
 import { buildLoadavgLine } from "./lib/proc-fake";
 import { writePsStub } from "./lib/ps-stub";
 import { runInProcess, runInProcessAsync } from "./lib/run-in-process";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 import { buildUsageCache } from "./lib/usage-probe-fake";
 
 const SELF = "agents-listing-count";

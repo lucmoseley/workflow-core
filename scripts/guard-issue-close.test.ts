@@ -14,7 +14,7 @@ import {
 	dispatchCoreOutput,
 	guardDirs,
 } from "./lib/pretool-guard-testkit";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const CORE = "guard-issue-close";
 const { readRuleText } = require("./lib/rule-text") as {

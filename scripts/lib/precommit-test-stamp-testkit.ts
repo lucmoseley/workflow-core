@@ -19,7 +19,7 @@ import {
 import { gitIn } from "./repo-tree-testkit";
 import { copyRequireClosure, launchedScripts } from "./require-closure-testkit";
 import { runInProcess } from "./run-in-process";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 
 export const temps = registerTempCleanup();
 

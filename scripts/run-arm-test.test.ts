@@ -18,7 +18,7 @@ import {
 	writeClaudeStub,
 } from "./lib/claude-stub";
 import { runInProcess } from "./lib/run-in-process";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const ROOT = path.resolve(__dirname, "..");
 const cliPath = path.join(ROOT, "scripts", "run-arm-test.js");

@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { coreFile } from "./lib/core-path-testkit";
 import { fakeIssueBody } from "./lib/issue-body-testkit";
 import { runInProcess } from "./lib/run-in-process";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 import { takesRefusal } from "./lib/takes-label";
 
 const SCRIPT = path.join(__dirname, "report-retro-due.js");

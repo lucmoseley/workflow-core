@@ -17,7 +17,7 @@ import {
 	LIB_COMMANDS,
 	ROOT,
 } from "./lib/precommit-gate-testkit";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const temps = registerTempCleanup();
 

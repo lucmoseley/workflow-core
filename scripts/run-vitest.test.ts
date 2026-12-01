@@ -35,7 +35,7 @@ import { noop } from "./lib/noop.js";
 import { writeEnviron } from "./lib/proc-fake";
 import { isDead } from "./lib/process-fixture";
 import { gitIn, gitTrimmedIn } from "./lib/repo-tree-testkit";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 import { stubLaunch } from "./lib/suite-handoff-testkit";
 import { SUITE_NOT_RUN_EXIT } from "./lib/suite-output.js";
 import { WHOLE_SLOT_BOUND } from "./lib/whole-slot-bound";

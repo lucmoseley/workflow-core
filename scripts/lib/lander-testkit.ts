@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, vi } from "vitest";
 import { RECORDED_SHAPES } from "./gh-fake.js";
 import { stubGhScript } from "./gh-stub.js";
 import { runInProcessAsync } from "./run-in-process.js";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 
 const LANDER = path.resolve(__dirname, "../queue-lander.js");
 export const OWN_CORE = path.resolve(__dirname, "../..");

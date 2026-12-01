@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach } from "vitest";
 import { defineKeyedTemplate } from "./git-fixture.js";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 
 export interface AdopterFixture {
 	root: string;
