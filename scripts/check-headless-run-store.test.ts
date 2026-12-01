@@ -58,5 +58,8 @@ describe("check-headless-run-store (#6123)", () => {
 			"REFUSED-RUN",
 		]);
 		expect(r.findings[0].message).toContain(path.join(bad, "run.json"));
+		expect(r.findings[0].message).toContain(
+			"until it is fixed or its run ends",
+		);
 	});
 });
