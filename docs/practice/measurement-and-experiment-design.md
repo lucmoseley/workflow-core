@@ -34,6 +34,8 @@ Researched: 2026-11-10
   | 30 | 0.11 | 0.14 |
 
   The gap closes only as the baseline grows. Per trial, the Fisher form is C(n1, k)/C(n1 + n2, k) <= 1 - C: 3 events in 30 trials needs 50 clean trials, against 107 by the lower-bound target.
+- Where the mix of strata moves between before and after, run the conditional test within each stratum and sum: given each stratum's total, its after count is binomial as above, and the after total's null distribution is the convolution of those binomials. Stata `expoisson` conditions on each stratum's event total the same way [standard or field body]; Hanley, McGill BIOS602 notes on rates, derive the binomial form and its stratified likelihood [named expert]; the stratified Fisher test (PMC3884832) is the per-trial analogue and reduces to Fisher's test at one stratum [named expert].
+- A rate standardised to fixed stratum weights takes the Fay and Feuer gamma interval (Statistics in Medicine 1997), which reduces to the exact Garwood interval at one stratum and is conservative in simulation. SEER*Stat's rate algorithms, SAS `PROC STDRATE` and R `dsrTest` (its default) and `epitools::ageadjust.direct` run it, each tool's own docs [standard or field body]; Fay and Feuer 1997, abstract and CDC WONDER copy read [named expert].
 - Size by the zero-event bounds above only for a question against a stated SLO or target rate. NIST e-Handbook §8.3.1.1 (testing against a stated failure rate) [standard or field body]
 
 ## Stopping rules
