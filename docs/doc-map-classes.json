@@ -1756,7 +1756,7 @@
 		"section": "Evidence & data",
 		"class": "source-of-truth",
 		"classQualifier": null,
-		"role": "#6230's base for #6231 (the concision-reader verifying reading): one row per concision fresh-reader dispatch from 17 Nov to 1 Dec 2026 — repo, launch timestamp and the subagent's wall seconds. A row is a `general-purpose` Haiku Agent dispatch whose prompt names a `tmp/concision-` artefact (#6197's class rule). #6231's Welch test compares its after rows against these.",
+		"role": "#6230's base for #6231 (the concision-reader verifying reading): one row per concision fresh-reader dispatch launched 17 Nov to 1 Dec 2026, UTC — repo, launch timestamp and the subagent's wall seconds. A row is a `general-purpose` Haiku Agent dispatch whose prompt names a `tmp/concision-` artefact (#6197's class rule).",
 		"route": null,
 		"consumes": null
 	},
