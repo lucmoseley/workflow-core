@@ -1,9 +1,6 @@
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import path from "node:path";
-
-const require = createRequire(import.meta.url);
-const { fileReach } = require("./file-reach.js");
+import { fileReach } from "./file-reach.js";
 
 export const ROOT = path.resolve(__dirname, "..", "..");
 

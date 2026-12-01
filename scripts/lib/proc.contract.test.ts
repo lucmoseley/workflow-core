@@ -4,6 +4,8 @@ import { type ChildProcess, spawn } from "node:child_process";
 import fs from "node:fs";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { readTreePssKb } from "./admission.js";
+import { readProcCwd } from "./claude-sessions.js";
+import { sample } from "./cpu-sample.js";
 import { mkScratchDir } from "./git-fixture";
 import {
 	buildLaunchEntry,
@@ -26,12 +28,6 @@ import {
 } from "./proc-table.js";
 import { readCarriedWeight } from "./suite-handoff.js";
 import { readGuestDisk } from "./wsl-disk-host.js";
-
-const { readProcCwd } = require("./claude-sessions.js") as {
-	readProcCwd: (pid: string, proc?: string) => string | null;
-};
-
-import { sample } from "./cpu-sample.js";
 
 const PATH = `PATH=${process.env.PATH ?? "/bin"}`;
 

@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
-
-const {
+import {
 	agePointsOf,
 	compareLevels,
 	mergeFrontiers,
-} = require("./frontier-order.js");
+} from "./frontier-order.js";
 
 const buildRow = (number: number, over: Record<string, unknown> = {}) => ({
 	number,
@@ -20,6 +19,10 @@ const buildRow = (number: number, over: Record<string, unknown> = {}) => ({
 	collision: "comment-only",
 	...over,
 });
+const buildLevels = (row: ReturnType<typeof buildRow>) => ({
+	...row,
+	collision: row.collision !== "comment-only",
+});
 const ranked = ({
 	frontier,
 }: {
@@ -34,6 +37,7 @@ describe("compareLevels", () => {
 				buildRow(2, { stallDays: 60 }),
 				buildRow(3),
 			]
+				.map(buildLevels)
 				.sort(compareLevels)
 				.map((r) => r.number),
 		).toEqual([2, 1, 3]);
@@ -53,7 +57,10 @@ const aged = (
 		...over,
 	});
 const order = (rows: ReturnType<typeof buildRow>[]) =>
-	[...rows].sort(compareLevels).map((r) => r.number);
+	rows
+		.map(buildLevels)
+		.sort(compareLevels)
+		.map((r) => r.number);
 
 describe("age points (#5880)", () => {
 	it("gives one point per full week: none at 6 days, one at 7 and still one at 13", () => {

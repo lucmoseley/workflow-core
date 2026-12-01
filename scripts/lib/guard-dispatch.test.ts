@@ -4,9 +4,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CoreContext, CoreDecision as Decision } from "./core-contract.js";
+import type {
+	Core,
+	CoreDecision as Decision,
+	LoadedCore,
+	UnloadedCore,
+} from "./core-contract.js";
+import { loadCores } from "./guard-core-load.js";
 import {
-	type CoreRow,
 	corePath,
 	isAdmitted,
 	isCoreFor,
@@ -19,26 +24,6 @@ import { writeLatches } from "./guard-render.js";
 import { readHookPersistChars } from "./rule-emission.js";
 import { runInProcess } from "./run-in-process";
 import { shellQuote } from "./sh-quote.mts";
-
-interface Core {
-	name: string;
-	core: string;
-	tools: string;
-	failure: "open" | "closed";
-	module?: CoreRow["module"];
-	field: string | string[];
-	noun: string;
-	top?: boolean;
-	if?: string[];
-	loadFault?: string;
-	decide: (subject: string, ctx: CoreContext) => Decision | null;
-}
-const { loadCores } = require("./guard-core-load.js") as {
-	loadCores: (
-		event: string,
-		options?: { keep?: (row: Core) => boolean; manifest?: string },
-	) => Core[];
-};
 
 let dir: string;
 let store: string;
@@ -63,9 +48,9 @@ const readText = (id: string) =>
 
 const buildCore = (
 	name: string,
-	decide: Core["decide"],
-	over: Partial<Core> = {},
-): Core => ({
+	decide: LoadedCore["decide"],
+	over: Partial<LoadedCore> = {},
+): LoadedCore => ({
 	name,
 	core: `${name}.js`,
 	tools: "Bash",
@@ -462,14 +447,9 @@ describe("the persist cap (#2733)", () => {
 });
 
 describe("the rule store under the entry's root (#3142)", () => {
-	it.each([
+	it.each<[string, LoadedCore["decide"]]>([
 		["an injecting decision", () => ({ injectRules: ["alpha"] })],
-		[
-			"the ruleText port",
-			(_: string, ctx: Record<string, unknown>) => ({
-				deny: (ctx.ruleText as (id: string) => string)("alpha"),
-			}),
-		],
+		["the ruleText port", (_, ctx) => ({ deny: ctx.ruleText("alpha") })],
 	])("reads it through %s", (_, decide) => {
 		vi.stubEnv("WFC_RULES_DIR", "");
 		vi.stubEnv(
@@ -479,9 +459,7 @@ describe("the rule store under the entry's root (#3142)", () => {
 		const own = path.join(dir, "docs", "agents", "rules");
 		fs.mkdirSync(own, { recursive: true });
 		fs.writeFileSync(path.join(own, "alpha.txt"), "alpha rule");
-		expect(
-			JSON.stringify(run([buildCore("a", decide as Core["decide"])])),
-		).toMatch(/alpha rule/);
+		expect(JSON.stringify(run([buildCore("a", decide)]))).toMatch(/alpha rule/);
 	});
 });
 
@@ -633,14 +611,22 @@ describe("failure policy", () => {
 
 	describe("a core whose module will not load (#4125)", () => {
 		const fault = (name: string) => `${name}.js failed to load`;
-		const unloadable = (name: string, failure: Core["failure"]) =>
-			buildCore(name, answers(null), { failure, loadFault: fault(name) });
+		const buildUnloadable = (
+			name: string,
+			failure: Core["failure"],
+		): UnloadedCore => ({
+			name,
+			core: `${name}.js`,
+			tools: "Bash",
+			failure,
+			loadFault: fault(name),
+		});
 
 		it("allows past an open core's fault, logged under its name, and the rest still decide", () => {
 			fragment("alpha");
 			expect(
 				run([
-					unloadable("a", "open"),
+					buildUnloadable("a", "open"),
 					buildCore("b", answers({ injectRules: ["alpha"] })),
 				]),
 			).toEqual({ additionalContext: readText("alpha") });
@@ -653,7 +639,7 @@ describe("failure policy", () => {
 			fragment("alpha");
 			expect(
 				run([
-					unloadable("a", "closed"),
+					buildUnloadable("a", "closed"),
 					buildCore("b", answers({ injectRules: ["alpha"] })),
 				]),
 			).toEqual({
@@ -665,7 +651,9 @@ describe("failure policy", () => {
 		});
 
 		it("says nothing for a disabled core's fault", () => {
-			expect(run([unloadable("a", "closed")], { disabled: ["a"] })).toBeNull();
+			expect(
+				run([buildUnloadable("a", "closed")], { disabled: ["a"] }),
+			).toBeNull();
 			expect(logs).toEqual([]);
 		});
 	});
@@ -854,9 +842,7 @@ describe("the manifest", () => {
 	it("loads every PostToolUse row with its core's decide", () => {
 		const rows = loadCores("PostToolUse");
 		expect(rows).not.toEqual([]);
-		expect(
-			rows.filter((c) => typeof c.decide !== "function").map((c) => c.name),
-		).toEqual([]);
+		expect(rows.filter((c) => !("decide" in c)).map((c) => c.name)).toEqual([]);
 	});
 
 	it("loads each PreToolUse row with its core's field, noun and decide", () => {
@@ -865,7 +851,7 @@ describe("the manifest", () => {
 				c.name,
 				c.tools,
 				c.failure,
-				typeof c.decide,
+				"decide" in c ? typeof c.decide : c.loadFault,
 			]),
 		).toEqual([
 			["guard-bg-job", "Bash", "open", "function"],

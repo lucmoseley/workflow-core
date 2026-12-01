@@ -5,12 +5,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { COUNTERS, parseTypeperf } from "./interop-latency.js";
 import { writeTypeperf } from "./typeperf-fake";
-
-const { COUNTERS, parseTypeperf } = require("./interop-latency.js") as {
-	COUNTERS: string[];
-	parseTypeperf: (stdout: string) => Record<string, number | null>;
-};
 
 const REAL = "/mnt/c/Windows/System32/typeperf.exe";
 const reachable = (() => {

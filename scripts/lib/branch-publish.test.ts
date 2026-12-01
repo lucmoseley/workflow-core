@@ -12,15 +12,12 @@ import {
 	mkScratchDir,
 	trioTemplate,
 } from "./git-fixture";
+import { loadCores } from "./guard-core-load.js";
 import { runCore } from "./guard-core-testkit";
 import { denyFires } from "./guard-fires-testkit";
 import { buildBashPayload } from "./pretool-guard-testkit";
 import { readRuleText } from "./rule-text";
 import { shellQuote } from "./sh-quote.mts";
-
-const { loadCores } = require("./guard-core-load.js") as {
-	loadCores: (event: string) => Record<string, unknown>[];
-};
 
 let dir: string;
 let shared: string;

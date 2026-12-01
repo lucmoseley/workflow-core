@@ -1,10 +1,10 @@
 // @vitest-environment node
 
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { CLOSE_GAP, LOW_TOP } from "./lib/close-rivals.js";
 import { recordsDir } from "./lib/hook-record.js";
 import { markersDir } from "./lib/marker-root.js";
 import { EXEMPT_NAMES } from "./lib/priced-options-testkit";
@@ -19,9 +19,6 @@ import { readProgramLibs } from "./lib-closure-fixture";
 
 const GUARD = path.join(__dirname, "guard-priced-options.js");
 
-const { CLOSE_GAP, LOW_TOP } = createRequire(__filename)(
-	"./lib/close-rivals.js",
-);
 const LIKELY_TOP = LOW_TOP + 10;
 
 const priced = (figure: number) =>

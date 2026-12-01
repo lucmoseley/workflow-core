@@ -1,6 +1,8 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
+import { MARGIN_INPUTS } from "./lib/injector-margin.js";
+import { TRACKER_TEXT } from "./lib/load-text-module.js";
 import { registerTempCleanup, stagedRepo } from "./lib/precommit-gate-harness";
 import {
 	dispatchStubbed,
@@ -11,10 +13,6 @@ import { GATES } from "./lib/precommit-gates.js";
 
 const CHECKER = "scripts/check-injector-margin.js";
 const BUDGET = "scripts/check-context-budget.js";
-const { TRACKER_TEXT } =
-	require("./lib/load-text-module.js") as typeof import("./lib/load-text-module.js");
-const { MARGIN_INPUTS } =
-	require("./lib/injector-margin.js") as typeof import("./lib/injector-margin.js");
 const REVIEW_RULES = MARGIN_INPUTS.filter((rel) =>
 	rel.startsWith("docs/agents/rules/"),
 );
