@@ -14,6 +14,6 @@ Run typechecking regularly, single test files regularly, and the repo's test com
 
 A subagent you dispatch runs its touched files' tests in one call of that command, every touched file as an argument (`<commands.test> <file> <file>…`), when its work is done — never one call per file — and its brief names the command. Per-file runs from parallel agents queue against each other and exhaust memory (#1517).
 
-Once done, use /code-review to review the work — through the Skill tool, `workflow-core:code-review` in a project with no `.claude/skills/code-review/` of its own, where a bare `code-review` is the harness's built-in reviewer (#1165).
+Once done, use /code-review to review the work — through the Skill tool, `workflow-core:code-review` in a project with no `.claude/skills/code-review/` of its own, where a bare `code-review` is the harness's built-in reviewer (#1165). Its order: pin the tree your first commit will carry, dispatch the review axes on it in the background, then test, commit and land in the same turn, then dispose of every finding and record the review.
 
 Commit your work to the current branch.

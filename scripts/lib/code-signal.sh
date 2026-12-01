@@ -4,6 +4,8 @@
 CODE_THRESHOLD=20
 # lucmoseley/mantahostels#2769
 ANY_CHANGE=-1
+# guess, #6216
+REVIEW_IN_FLIGHT_WINDOW_S=1800
 IMPLEMENT_THRESHOLD=$ANY_CHANGE
 CODE=(
   '*.js' '*.mjs' '*.cjs' '*.ts' '*.tsx' '*.jsx' '*.py' '*.sh'
@@ -132,8 +134,19 @@ own_commits_owed() {
   return "$rc"
 }
 
+review_in_flight() {
+  local marker="$1" sid="$2" record at=""
+  record="${marker%/*}/.codereview-inflight-$sid"
+  [[ -f "$record" ]] || return 1
+  IFS= read -r at <"$record"
+  [[ "$at" =~ ^[0-9]+$ ]] || return 1
+  [[ $(($(date +%s) - at)) -lt "$REVIEW_IN_FLIGHT_WINDOW_S" ]] || return 1
+  [[ ! "$marker" -nt "$record" ]]
+}
+
 review_uncovered() {
   local marker="$1" base="$2" mine="$3" threshold="$4" sid="$5" to="${6:-}" valid=1 rc newer_base unseen=""
+  review_in_flight "$marker" "$sid" && return 1
   pass_valid "$marker" "$base"
   rc=$?
   cs_pass_fault="${pass_fault?}" newer_base="${pass_base?}"

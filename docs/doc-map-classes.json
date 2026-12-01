@@ -1729,6 +1729,22 @@
 			}
 		]
 	},
+	"docs/data/claim-to-close-baseline-2026-12-01/labels.json": {
+		"section": "Evidence & data",
+		"class": "generated-only",
+		"classQualifier": null,
+		"role": "The labels #6184 read for every base ticket (null where GitHub resolves none), which set each row's kind; a rerun of the base reads them and fetches nothing live.",
+		"route": "Trimmed from #6184's label cache by #6201; never hand-edited",
+		"consumes": null
+	},
+	"docs/data/claim-to-close-baseline-2026-12-01/windows.jsonl": {
+		"section": "Evidence & data",
+		"class": "generated-only",
+		"classQualifier": null,
+		"role": "#6201's claim-to-close base: one row per closed ticket window on every seat. #6200's lever readings compare an after-window against it with `--compare`.",
+		"route": "`python3 -I scripts/claim_to_close.py --since 2026-11-17T00:00:00Z --until 2026-12-01T14:18:12Z --labels docs/data/claim-to-close-baseline-2026-12-01/labels.json --out <path>` reproduces it byte for byte while the transcripts last (to about 22 Dec 2026); a rule change re-reads it into a new folder, never edits it",
+		"consumes": null
+	},
 	"docs/data/close-rounds-2026-10-09/answered-close-rounds.json": {
 		"section": "Evidence & data",
 		"class": "source-of-truth",
@@ -1742,6 +1758,14 @@
 		"class": "source-of-truth",
 		"classQualifier": null,
 		"role": "#1091's separation-prompt baseline: the 31 founder messages from 27 Sep to 9 Oct 2026 telling a session to check or research more before he picks, each with its text, session and whether it is his stock prompt (23) or not (8). #1091's week-one reporter is to test its stock-prompt regex against it.",
+		"route": null,
+		"consumes": null
+	},
+	"docs/data/concision-reader-wall-2026-12-01/base.csv": {
+		"section": "Evidence & data",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": "#6230's base for #6231 (the concision-reader verifying reading): one row per concision fresh-reader dispatch launched 17 Nov to 1 Dec 2026, UTC — repo, launch timestamp and the subagent's wall seconds. A row is a `general-purpose` Haiku Agent dispatch whose prompt names a `tmp/concision-` artefact (#6197's class rule).",
 		"route": null,
 		"consumes": null
 	},
