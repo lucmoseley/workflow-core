@@ -717,7 +717,11 @@ describe("the concision reader's agent-type pin (#6229)", () => {
 		["rule:implement-closing-steps", closingSteps],
 		["concision-pass/SKILL.md", skill],
 	])("carries no model literal in %s", (_where, read) => {
-		expect(read()).not.toMatch(/model: \\?"/);
+		const text = read();
+		expect(text).not.toMatch(/model: \\?"/);
+		const clause = /[^.]*agent per file[^.]*/i.exec(text.replace(/\s+/g, " "));
+		expect(clause?.[0]).toBeDefined();
+		expect(clause?.[0]).not.toMatch(/\b(?:haiku|sonnet|opus|fable)\b/i);
 	});
 });
 

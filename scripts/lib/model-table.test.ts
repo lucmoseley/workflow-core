@@ -540,10 +540,22 @@ describe("the real routing file — its shape, never its values", () => {
 			}
 		}
 	});
+});
 
-	it("runs the concision reader at `high` (#6197)", () => {
+describe("the concision reader's live class (#6229)", () => {
+	it("runs at `high` by the real routing file's per-class row", () => {
 		expect(loadRouting({ WFC_MODEL_ROUTING: REAL }).classes).toEqual(
 			expect.objectContaining({ "concision-reader": "high" }),
 		);
+	});
+
+	it("is pinned to `haiku` by its shipped definition's frontmatter", () => {
+		const text = fs.readFileSync(
+			path.resolve(__dirname, "../../.claude/agents/concision-reader.md"),
+			"utf8",
+		);
+		const front = /^---\n([\s\S]*?)\n---/.exec(text)?.[1] ?? "";
+		expect(front).toMatch(/^model: haiku$/m);
+		expect(front).not.toMatch(/^(?:effort|tools):/m);
 	});
 });

@@ -4,6 +4,7 @@ const { parseArgs } = require("node:util");
 const { caught } = require("./caught.js");
 const { coreRoot, docPath, scriptPath } = require("./script-path.js");
 const { trimmed } = require("./trimmed.js");
+const { readText } = require("./file-read.js");
 const { writeFd } = require("./write-fd.js");
 
 const ROUTING_FILE = path.join(__dirname, "model-routing.json");
@@ -367,15 +368,20 @@ const AGENTS_DIR = path.join(coreRoot(), ".claude", "agents");
 /** @param {string} type */
 const bareType = (type) => type.replace(/^[\w-]+:/, "");
 
-/** @param {string} type */
-const definitionPath = (type) => path.join(AGENTS_DIR, `${type}.md`);
+/**
+ * @param {string} type
+ * @returns {string | null}
+ */
+const definitionPath = (type) =>
+	/^[\w-]+$/.test(type) ? path.join(AGENTS_DIR, `${type}.md`) : null;
 
 /**
  * @param {string} type
  * @returns {boolean}
  */
 function isShippedType(type) {
-	return /^[\w-]+$/.test(type) && fs.existsSync(definitionPath(type));
+	const file = definitionPath(type);
+	return file !== null && fs.existsSync(file);
 }
 
 /**
@@ -383,15 +389,10 @@ function isShippedType(type) {
  * @returns {string}
  */
 function readDefinitionModel(type) {
-	const bare = bareType(type);
-	if (!/^[\w-]+$/.test(bare)) return "";
-	let text;
-	try {
-		text = fs.readFileSync(definitionPath(bare), "utf8");
-	} catch {
-		return "";
-	}
-	const front = /^---\n([\s\S]*?)\n---/.exec(text)?.[1] ?? "";
+	const file = definitionPath(bareType(type));
+	const read = file === null ? null : readText(file);
+	if (read?.state !== "read") return "";
+	const front = /^---\n([\s\S]*?)\n---/.exec(read.data)?.[1] ?? "";
 	return /^model:\s*([\w-]+)\s*$/m.exec(front)?.[1] ?? "";
 }
 
@@ -401,7 +402,6 @@ function readDefinitionModel(type) {
  */
 function dispatchedModel(call) {
 	const type = trimmed(call.subagent_type);
-	if (type === "fork") return "";
 	const named = trimmed(call.model);
 	if (named === "inherit") return "";
 	return named || (type ? readDefinitionModel(type) : "");
@@ -416,9 +416,10 @@ function dispatchedModel(call) {
 function remapModel(input, burn, inherited = "") {
 	if (input === null || typeof input !== "object") return null;
 	const call = /** @type {Record<string, unknown>} */ (input);
-	const from = dispatchedModel(call);
 	const type = trimmed(call.subagent_type);
-	const classEffort = type === "fork" ? undefined : classEffortOf(type);
+	if (type === "fork") return null;
+	const from = dispatchedModel(call);
+	const classEffort = classEffortOf(type);
 	if (classEffort) return routeClass(call, from, burn, classEffort);
 	return from ? routeNamed(call, from, burn) : pinInherited(call, inherited);
 }
@@ -450,12 +451,15 @@ function routeClass(call, from, burn, effort) {
 	return {
 		input: { ...call, ...(to ? { model: to } : {}), effort },
 		note:
-			`This \`${bare}\` dispatch runs${to ? ` on \`${to}\`` : ""}${moved} at \`${effort}\`: the per-class row \`classes.${bare}\` sets its effort (${scriptPath("lib/model-routing.json")}; ${docPath("effort-guide.md")} §Which model each subagent dispatch runs on).` +
+			`This \`${bare}\` dispatch runs${to ? ` on \`${to}\`` : ""}${moved} at \`${effort}\`: the per-class row \`classes.${bare}\` sets its effort (${standingSource()}).` +
 			(burned
 				? ` Burn mode moved its model (\`${scriptPath("burn-mode.sh")} off\` ends it).`
 				: ""),
 	};
 }
+
+const standingSource = () =>
+	`${scriptPath("lib/model-routing.json")}; ${docPath("effort-guide.md")} §Which model each subagent dispatch runs on`;
 
 /** @param {string} effort */
 const atEffort = (effort) => (effort ? ` at \`${effort}\`` : "");
@@ -465,7 +469,6 @@ const atEffort = (effort) => (effort ? ` at \`${effort}\`` : "");
  * @param {string} inherited
  */
 function pinInherited(call, inherited) {
-	if (trimmed(call.subagent_type) === "fork") return null;
 	if (!isRoutedAway(inherited)) return null;
 	const row = rowOf(false, aliasOf(inherited));
 	const effort = row.effort ?? trimmed(call.effort);
@@ -496,7 +499,7 @@ function routeNamed(call, from, burn) {
 		input: { ...call, model: to, ...(effort ? { effort } : {}) },
 		note: burned
 			? `Burn mode moved this dispatch from ${what} (scripts/burn-mode.sh; \`${scriptPath("burn-mode.sh")} off\` ends it).`
-			: `The standing model table moved this dispatch from ${what} (${scriptPath("lib/model-routing.json")}; ${docPath("effort-guide.md")} §Which model each subagent dispatch runs on).`,
+			: `The standing model table moved this dispatch from ${what} (${standingSource()}).`,
 	};
 }
 
