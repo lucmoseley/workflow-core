@@ -82,6 +82,40 @@ describe("implicit behaviours — the second assertion (mantahostels#1261)", () 
 		expect(run(root).kinds).toEqual(["UNANNOTATED"]);
 	});
 
+	it.each(["js", "mts"])(
+		"reads a node-run .%s hook the way it reads a shell one: no row is UNANNOTATED, an annotated row with no anchor UNANCHORED (#6227)",
+		(ext) => {
+			const rel = `scripts/post-write.${ext}`;
+			const wired = JSON.stringify({
+				hooks: {
+					PostToolUse: [
+						{
+							matcher: "Bash",
+							hooks: [
+								{
+									type: "command",
+									command: `node "$CLAUDE_PROJECT_DIR"/${rel}`,
+								},
+							],
+						},
+					],
+				},
+			});
+			const files = {
+				[rel]: "#!/usr/bin/env node\n",
+				[SELF_PLUGIN_HOOKS]: wired,
+			};
+			expect(run(build({ claude: rules, files })).kinds).toEqual([
+				"UNANNOTATED",
+			]);
+			const r = run(
+				build({ claude: rules, files: { ...files, ...rowFor(rel) } }),
+			);
+			expect(r.code).toBe(0);
+			expect(r.json.warnings.map((w) => w.kind)).toEqual(["UNANCHORED"]);
+		},
+	);
+
 	it("tells a row whose script is not on disk to restore it, not to wire it", () => {
 		const root = build({
 			claude: rules,

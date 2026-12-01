@@ -1864,7 +1864,7 @@ const { readMergeHeadLines } = require("./lib/merge-heads.js");
 const { scriptPath } = require("./lib/script-path.js");
 
 const EMITTER_ROOTS = ["scripts", ".claude"];
-const EMITTER_EXTS = [".js", ".cjs", ".mjs", ".sh"];
+const EMITTER_EXTS = [".js", ".cjs", ".mjs", ".mts", ".sh"];
 
 const EMITTER_SKIP = new Set([...SKIP_DIRS, "worktrees"]);
 
