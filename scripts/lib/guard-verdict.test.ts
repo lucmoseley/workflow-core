@@ -1,11 +1,15 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
+import {
+	deny,
+	denyText,
+	open,
+	ruleOrFallback,
+	walkVerdict,
+} from "./guard-verdict.js";
 import type { Command } from "./shell-parse.js";
 import { parseCommand, walkCommands } from "./shell-parse.js";
-
-const { deny, denyText, open, ruleOrFallback, walkVerdict } =
-	require("./guard-verdict.js") as typeof import("./guard-verdict.js");
 
 const WALK = {
 	cwd: "/repo",

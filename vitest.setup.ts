@@ -1,11 +1,13 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, expect, inject } from "vitest";
 import "@testing-library/jest-dom/vitest";
+import { readGitLocalEnvVars } from "./scripts/lib/git-local-env.js";
+import { claimFile } from "./scripts/lib/run-memory.js";
+import { MODULES, readConfig } from "./scripts/lib/workflow-core-config.js";
 
 /* #6240 */
 process.env.NODE_COMPILE_CACHE ??= path.join(os.tmpdir(), "node-compile-cache");
@@ -17,15 +19,8 @@ if (runTempRoot) process.env.TMPDIR = runTempRoot;
 	globalThis as { __wfcReadAudit?: { claim: (file: string) => void } }
 ).__wfcReadAudit?.claim(String(expect.getState().testPath));
 
-(
-	createRequire(import.meta.url)("./scripts/lib/run-memory.js") as {
-		claimFile: (file: string) => void;
-	}
-).claimFile(String(expect.getState().testPath));
+claimFile(String(expect.getState().testPath));
 
-const { readGitLocalEnvVars } = createRequire(import.meta.url)(
-	"./scripts/lib/git-local-env.js",
-) as { readGitLocalEnvVars: () => string[] };
 for (const name of readGitLocalEnvVars()) delete process.env[name];
 
 delete process.env.WFC_LANDER_RUN;
@@ -122,21 +117,18 @@ process.env.WFC_RULES_DIR ??= path.resolve(
 	"docs/agents/rules",
 );
 
-const config = createRequire(import.meta.url)(
-	"./scripts/lib/workflow-core-config.js",
-);
-process.env.WFC_MODULES ??= config.MODULES.join(",");
+process.env.WFC_MODULES ??= MODULES.join(",");
 
 process.env.WFC_LOAD_CEILING = "";
 
 process.env.WFC_ALWAYS_LOADED ??= (
-	config.readConfig({ root: path.dirname(fileURLToPath(import.meta.url)) })
+	readConfig({ root: path.dirname(fileURLToPath(import.meta.url)) })
 		.alwaysLoaded ?? []
 ).join(",");
 
 process.env.WFC_OUTPUT_STYLE ??=
-	config.readConfig({ root: path.dirname(fileURLToPath(import.meta.url)) })
-		.overrides.output_style ?? "";
+	readConfig({ root: path.dirname(fileURLToPath(import.meta.url)) }).overrides
+		.output_style ?? "";
 
 const SUITE_GIT_CONFIG: Record<string, string> = {
 	"maintenance.auto": "false",

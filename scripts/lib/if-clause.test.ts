@@ -1,13 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
-
-const { clausesAdmit } = require("./if-clause.js") as {
-	clausesAdmit: (
-		clauses: string[],
-		tool: string | undefined,
-		subject: string,
-	) => boolean;
-};
+import { clausesAdmit } from "./if-clause.js";
 
 const param = (name: string) => `$${"{"}${name}}`;
 
