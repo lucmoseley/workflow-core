@@ -15,6 +15,10 @@ const PLUGIN_PREFIX = `"\${CLAUDE_PLUGIN_ROOT}"/scripts/`;
 const MAIN_CHECKOUT_LEFT =
 	/CLAUDE_PROJECT_DIR|\$\{CLAUDE_PLUGIN_ROOT\}"?\/\.\./;
 
+const COMPILE_CACHE = `export NODE_COMPILE_CACHE="\${NODE_COMPILE_CACHE:-\${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}"; `;
+
+const ANY_COMPILE_CACHE = /^export NODE_COMPILE_CACHE="[^"]*"; /;
+
 const DENY_EVENT = "PreToolUse";
 const FAIL_CLOSED = "block";
 
@@ -62,6 +66,12 @@ function registrationLabel(guard, event, matcher, h) {
 	].join(" ");
 }
 
+/** @param {import("./core-hooks.js").Hook} h */
+const guardOf = (h) =>
+	guardKey(h.command ?? "", Array.isArray(h.args) ? h.args : undefined).split(
+		" ",
+	)[0] ?? "";
+
 /**
  * @param {import("./core-hooks.js").Hook} h
  * @param {string} event
@@ -70,8 +80,7 @@ function registrationLabel(guard, event, matcher, h) {
  * @returns {{hook: import("./core-hooks.js").Hook, drift?: string}}
  */
 function failClosedHook(h, event, matcher, isDenyCapable) {
-	const args = Array.isArray(h.args) ? h.args : undefined;
-	const guard = guardKey(h.command ?? "", args).split(" ")[0] ?? "";
+	const guard = guardOf(h);
 	const block = event === DENY_EVENT && guard !== "" && isDenyCapable(guard);
 	if ((h.onFailure === FAIL_CLOSED) === block) return { hook: h };
 	const { onFailure: _dropped, ...rest } = h;
@@ -83,10 +92,10 @@ function failClosedHook(h, event, matcher, isDenyCapable) {
 
 /**
  * @param {import("./core-hooks.js").Hooks} hooks
- * @param {(guard: string) => boolean} isDenyCapable
+ * @param {(h: import("./core-hooks.js").Hook, event: string, matcher: string | undefined) => {hook: import("./core-hooks.js").Hook, drift?: string}} fix
  * @returns {{hooks: import("./core-hooks.js").Hooks, drift: string[]}}
  */
-function withFailClosed(hooks, isDenyCapable) {
+function normalise(hooks, fix) {
 	/** @type {string[]} */
 	const drift = [];
 	/** @type {import("./core-hooks.js").Hooks} */
@@ -95,7 +104,7 @@ function withFailClosed(hooks, isDenyCapable) {
 		out[event] = (groups ?? []).map((group) => ({
 			...group,
 			hooks: (group.hooks ?? []).map((h) => {
-				const r = failClosedHook(h, event, group.matcher, isDenyCapable);
+				const r = fix(h, event, group.matcher);
 				if (r.drift) drift.push(r.drift);
 				return r.hook;
 			}),
@@ -103,6 +112,33 @@ function withFailClosed(hooks, isDenyCapable) {
 	}
 	return { hooks: out, drift };
 }
+
+/**
+ * @param {import("./core-hooks.js").Hooks} hooks
+ * @param {(guard: string) => boolean} isDenyCapable
+ * @returns {{hooks: import("./core-hooks.js").Hooks, drift: string[]}}
+ */
+const withFailClosed = (hooks, isDenyCapable) =>
+	normalise(hooks, (h, event, matcher) =>
+		failClosedHook(h, event, matcher, isDenyCapable),
+	);
+
+/**
+ * @param {import("./core-hooks.js").Hooks} hooks
+ * @returns {{hooks: import("./core-hooks.js").Hooks, drift: string[]}}
+ */
+const withCompileCache = (hooks) =>
+	normalise(hooks, (h, event, matcher) => {
+		if (typeof h.command !== "string" || h.command.startsWith(COMPILE_CACHE))
+			return { hook: h };
+		return {
+			hook: {
+				...h,
+				command: `${COMPILE_CACHE}${h.command.replace(ANY_COMPILE_CACHE, "")}`,
+			},
+			drift: `${registrationLabel(guardOf(h), event, matcher, h)} lacks the NODE_COMPILE_CACHE export`,
+		};
+	});
 
 /**
  * @param {{hooks?: import("./core-hooks.js").Hooks}} source
@@ -149,4 +185,11 @@ function renderAt(root) {
 	);
 }
 
-module.exports = { ENTRY, OUT, renderAt, renderManifest, withFailClosed };
+module.exports = {
+	ENTRY,
+	OUT,
+	renderAt,
+	renderManifest,
+	withCompileCache,
+	withFailClosed,
+};

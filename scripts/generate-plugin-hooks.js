@@ -18,6 +18,7 @@ const {
 	OUT,
 	renderAt,
 	renderManifest,
+	withCompileCache,
 	withFailClosed,
 } = require("./lib/plugin-hooks-render.js");
 
@@ -31,11 +32,17 @@ const SKIP =
 	"SKIP: this repo ships no plugin (.claude-plugin/plugin.json is absent), so there is no hook manifest to render\n";
 
 /** @param {string} root */
-const failClosedAt = (root) =>
-	withFailClosed(
+function normalisedAt(root) {
+	const failClosed = withFailClosed(
 		readHooksAt(root, SELF_PLUGIN_HOOKS),
 		isDenyCapableIn(guardDirs(root, root)),
 	);
+	const cached = withCompileCache(failClosed.hooks);
+	return {
+		hooks: cached.hooks,
+		drift: [...failClosed.drift, ...cached.drift],
+	};
+}
 
 /**
  * @param {string} tree
@@ -43,7 +50,7 @@ const failClosedAt = (root) =>
  * @returns {number}
  */
 function checkAt(tree, write) {
-	const { drift } = failClosedAt(tree);
+	const { drift } = normalisedAt(tree);
 	const rendered = renderAt(tree);
 	const outPath = path.join(tree, OUT);
 	const current = fs.existsSync(outPath)
@@ -91,15 +98,15 @@ function writeAt(root) {
 		writeFd(2, SKIP);
 		return 0;
 	}
-	const failClosed = failClosedAt(root);
+	const normalised = normalisedAt(root);
 	const rendered = renderManifest(
-		{ hooks: failClosed.hooks },
+		{ hooks: normalised.hooks },
 		fs.existsSync(path.join(root, ENTRY)),
 	);
-	if (failClosed.drift.length > 0)
+	if (normalised.drift.length > 0)
 		fs.writeFileSync(
 			path.join(root, SELF_PLUGIN_HOOKS),
-			`${JSON.stringify({ hooks: failClosed.hooks }, null, "\t")}\n`,
+			`${JSON.stringify({ hooks: normalised.hooks }, null, "\t")}\n`,
 		);
 	const outPath = path.join(root, OUT);
 	fs.mkdirSync(path.dirname(outPath), { recursive: true });
