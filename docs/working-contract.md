@@ -12,6 +12,7 @@ How work is sequenced and approved on this project.
 - Queue actionable items at the moment they're agreed — including recommendations buried in prose, not just explicit requests. Audit against that compiled ledger.
 - **Fix or file every problem you find, whether or not your task owns it.** Before the turn ends, either fix it, comment on the open issue that owns it, or file it with `--origin found-in-passing`. A problem named only in a reply is lost, and so is one left to a ticket that has since closed. A finding a subagent reports to you is yours to dispose of. **Advisory** (#5833).
 - **Test a blocker before it ends a turn** — run the command, attempt the edit, check the tool — rather than inferring it can't be done. Where it genuinely can't be finished this session, record the verified reason where the work lives (a ticket comment or new ticket) and keep going on whatever else is reachable.
+- **Send independent tool calls in one response.** Where no call needs another's result — reading several files you already know you need, unrelated searches, independent tracker reads — send them all together. Where a call needs an earlier call's output, wait for it; never guess or placeholder a parameter to make a batch. **Unenforceable**: no hook can tell which calls were independent.
 
 ## Removal means gone
 

@@ -123,6 +123,12 @@
 		},
 		{
 			"file": "docs/working-contract.md",
+			"headline": "Send independent tool calls in one response.",
+			"claim": "A session spends one response per call on reads, searches or tracker reads none of which needs another's result",
+			"route": "no-trigger"
+		},
+		{
+			"file": "docs/working-contract.md",
 			"headline": "No paid research or data APIs.",
 			"claim": "A session buys facts",
 			"route": "no-trigger"
