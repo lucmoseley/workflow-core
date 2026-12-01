@@ -21,10 +21,14 @@ const PAIR_WAIT_MS = 5000;
 // #6128
 /** @type {WakeDeps["launch"]} */
 function launchOutliving(exe, args) {
+	/** @param {string} why */
+	const report = (why) =>
+		writeFd(2, `claude-child: Chrome did not start (${why}).\n`);
 	spawnOutliving(exe, args, { owner: null, ceilingS: null, stdio: "ignore" })
-		.on("error", (e) =>
-			writeFd(2, `claude-child: Chrome did not start (${e.message}).\n`),
-		)
+		.on("error", (e) => report(e.message))
+		.on("exit", (code) => {
+			if (code) report(`its launcher exited ${code}`);
+		})
 		.unref();
 }
 
