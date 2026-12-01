@@ -2,21 +2,28 @@
 
 import crypto from "node:crypto";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+	claudeArgs,
+	claudePrompt,
+	parseClaudeVerdict,
+} from "./lib/fix-or-file-claude.js";
+import type { Scored } from "./lib/fix-or-file-rates.js";
+import {
+	readLabelRows,
+	recordedScores,
+	report,
+} from "./lib/fix-or-file-rates.js";
+import { rehydrate, transcriptIndex } from "./lib/fix-or-file-rehydrate.js";
 import { runInProcessAsync } from "./lib/run-in-process";
-
-const { readLabelRows, recordedScores, report } = createRequire(__filename)(
-	"./lib/fix-or-file-rates.js",
-);
 
 const pct = (cell: string) =>
 	cell === "n/a" ? null : Number(cell.slice(0, -1));
 
-function rowAt(rows: unknown[], threshold: number) {
-	const line = (report(rows) as string[]).find((l) =>
+function rowAt(rows: Scored[], threshold: number) {
+	const line = report(rows).find((l) =>
 		l.trim().startsWith(threshold.toFixed(1)),
 	);
 	const [, tpr, tnr, fires, tp, fp, unjudged, effectiveFp] = (line ?? "")
@@ -48,7 +55,7 @@ const PRIVATE_REPOS = ["mantahostels", "health-and-fitness", "fantasy-books"];
 // #5814
 const PER_LABEL = { min: 30, max: 50 };
 
-const scored = [
+const scored: Scored[] = [
 	{ id: "a", label: true, kind: "lost", p: 0.9 },
 	{ id: "b", label: true, kind: "lost", p: 0.4 },
 	{ id: "c", label: false, kind: "handled", p: 0.6 },
@@ -129,15 +136,8 @@ describe("the committed fix-or-file data (#5827)", () => {
 	});
 });
 
-const { rehydrate, transcriptIndex } = createRequire(__filename)(
-	"./lib/fix-or-file-rehydrate.js",
-);
-
 const textHash = (text: string) =>
 	crypto.createHash("sha256").update(text).digest("hex").slice(0, 16);
-const { claudeArgs, claudePrompt, parseClaudeVerdict } = createRequire(
-	__filename,
-)("./lib/fix-or-file-claude.js");
 
 describe("rehydrating a private row from its local transcript (#5833)", () => {
 	const Reply = "The scan reads main's config, and I left it.";
@@ -160,7 +160,10 @@ describe("rehydrating a private row from its local transcript (#5833)", () => {
 
 	afterAll(() => fs.rmSync(home, { recursive: true, force: true }));
 
-	const buildRow = (transcript: string, hash = textHash(Reply)) => ({
+	const buildRow = (
+		transcript: string,
+		hash = textHash(Reply),
+	): { id: string; transcript: string; textHash: string; text?: string } => ({
 		id: "r",
 		transcript,
 		textHash: hash,
@@ -208,6 +211,7 @@ describe("rehydrating a private row from its local transcript (#5833)", () => {
 		const withText = readLabelRows(NATURAL).find(
 			(r: { text?: string; textHash?: string }) => r.text && r.textHash,
 		);
+		if (!withText?.text) throw new Error("no committed row carries text");
 		expect(textHash(withText.text)).toBe(withText.textHash);
 	});
 });

@@ -4,26 +4,16 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { denyOf } from "./decision-testkit";
 import { writeFaultyGit } from "./git-fault-fake";
 import { defineTemplate, initGitRepo, mkScratchDir } from "./git-fixture";
+import { treeClassifier } from "./git-tree.js";
 import { buildToolCall, runCore } from "./guard-core-testkit";
 import { fakeKitContext } from "./kit-context-fake";
+import type { Repo } from "./registry-atomicity.js";
+import { decide } from "./registry-atomicity.js";
+import { buildHostPorts } from "./registry-atomicity-host.js";
 import { shellQuote } from "./sh-quote.mts";
-
-interface Decision {
-	deny?: string;
-}
-const { decide } = require("./registry-atomicity.js") as {
-	decide: (command: string, ctx: object) => Decision | null;
-};
-const { buildHostPorts } = require("./registry-atomicity-host.js") as {
-	buildHostPorts: () => object;
-};
-const { treeClassifier } = require("./git-tree.js") as {
-	treeClassifier: (
-		root: string,
-	) => (dir: string) => import("./git-tree.js").TreeClass;
-};
 
 function git(cwd: string, ...args: string[]): string {
 	return execFileSync("git", args, { cwd, encoding: "utf8" });
@@ -172,8 +162,6 @@ interface Verdict {
 
 let faults: string[] = [];
 
-type Repo = Record<string, (rel: string) => unknown>;
-
 function run(
 	command: string,
 	cwd = repo,
@@ -181,9 +169,7 @@ function run(
 	wrap: (r: Repo) => Repo = (r) => r,
 ): Verdict {
 	faults = [];
-	const host = buildHostPorts() as {
-		repo: (tree: string, root: string) => Repo;
-	};
+	const host = buildHostPorts();
 	for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
 	let classify:
 		| ((dir: string) => import("./git-tree.js").TreeClass)
@@ -209,7 +195,8 @@ function run(
 			repo: (tree: string, root: string) => wrap(host.repo(tree, root)),
 		}),
 	);
-	return { denied: Boolean(d?.deny), reason: d?.deny ?? "" };
+	const reason = denyOf(d);
+	return { denied: Boolean(reason), reason: reason ?? "" };
 }
 
 const readFaultReasons = () => faults.map((f) => f.split("\t")[0]);

@@ -4,10 +4,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Graph } from "./blocker-graph.js";
 import { writeAdopterCheckout } from "./claim-store-testkit";
-
-const { resolveGoal } = require("./goal-set.js");
-const { goalRefRepo } = require("./goal-ref-repo.js");
+import { goalRefRepo } from "./goal-ref-repo.js";
+import type { ResolvedGoal } from "./goal-set.js";
+import { resolveGoal } from "./goal-set.js";
+import type { AskedRef } from "./refill-goal.js";
 
 const OWN = "o/r";
 const buildIssue = (number: number, parent: number | string | null = null) => ({
@@ -18,6 +20,19 @@ const buildIssue = (number: number, parent: number | string | null = null) => ({
 			: parent,
 });
 const numbers = (issues: { number: number }[]) => issues.map((i) => i.number);
+const buildGraph = (ownRepo: string): Graph => ({
+	nodes: new Map(),
+	holds: new Map(),
+	parentOf: new Map(),
+	openChildren: new Map(),
+	childrenUnread: new Map(),
+	ownRepo,
+});
+const membersOf = (goal: ResolvedGoal | null) => {
+	if (!goal || !("members" in goal))
+		throw new Error(`no members resolved: ${JSON.stringify(goal)}`);
+	return goal.members;
+};
 
 describe("a drain goal's members (#3866)", () => {
 	const map = [
@@ -32,12 +47,14 @@ describe("a drain goal's members (#3866)", () => {
 		ref: { repo: string; number: number },
 	) =>
 		numbers(
-			resolveGoal(
-				{ form: "drain", ref },
-				issues.map((i) => ({ ...i, title: `t${i.number}` })),
-				{ ownRepo: OWN },
-				(asked: { repo: string }) => asked.repo,
-			).members,
+			membersOf(
+				resolveGoal(
+					{ form: "drain", ref },
+					issues.map((i) => ({ ...i, title: `t${i.number}` })),
+					buildGraph(OWN),
+					(asked: AskedRef) => asked.repo,
+				),
+			),
 		);
 
 	it("drains a ref's open descendants at any depth, not the ref or a stranger", () => {
@@ -69,7 +86,7 @@ describe("resolveGoal (#4382)", () => {
 		...i,
 		title: `t${i.number}`,
 	}));
-	const graph = { ownRepo: OWN };
+	const graph = buildGraph(OWN);
 	let home = "";
 	beforeEach(() => {
 		home = fs.mkdtempSync(path.join(os.tmpdir(), "goal-set-"));
@@ -79,7 +96,7 @@ describe("resolveGoal (#4382)", () => {
 	afterEach(() => {
 		fs.rmSync(home, { recursive: true, force: true });
 	});
-	const ownCheckout = (ref: { repo: string | null }, own: string | null) =>
+	const ownCheckout = (ref: AskedRef, own: string | null) =>
 		goalRefRepo(ref, own, path.join(home, "r"));
 
 	it("ranks nothing for a checkout gone from the machine, and says so", () => {

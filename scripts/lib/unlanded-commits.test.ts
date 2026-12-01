@@ -2,7 +2,6 @@
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import {
@@ -15,12 +14,14 @@ import {
 	it,
 } from "vitest";
 import { hexShaCommit, sharedShortShaCommits } from "./hex-sha-fixture";
+import {
+	hasUnlandedLine,
+	readUnlandedCommits,
+	unlandedRefusal,
+} from "./unlanded-commits.js";
 
-const { hasUnlandedLine, readUnlandedCommits, unlandedRefusal } = createRequire(
-	__filename,
-)("./unlanded-commits.js");
-const { CeilingPassed, buildGitCeiling } =
-	createRequire(__filename)("./git-ceiling.js");
+const { buildGitCeiling, CeilingPassed }: typeof import("./git-ceiling.js") =
+	require("./git-ceiling.js");
 
 let template: string;
 let root: string;
