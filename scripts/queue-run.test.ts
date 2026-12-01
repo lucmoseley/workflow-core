@@ -1646,108 +1646,6 @@ describe("queue-run.js", () => {
 			]);
 		});
 
-		describe("under WFC_TSC_NO_WAIT, one try at the slot (#3278)", () => {
-			beforeEach(() => {
-				vi.stubEnv("WFC_TSC_NO_WAIT", "1");
-			});
-
-			it.each([
-				["a `tsc` running", ["node /r/node_modules/.bin/tsc --noEmit"], 9000],
-				["MemAvailable under its rung", ["bash -l"], 1000],
-			])(
-				"exits 75 at once, running nothing and leaving the queue, with %s",
-				async (_held, lines, mb) => {
-					const f = fixture();
-					machine(f.dir, lines, mb);
-					const out: string[] = [];
-					const code = await main(
-						typecheck,
-						own(f, { out: { write: (s: string) => out.push(s) } }),
-					);
-					expect(code).toBe(75);
-					expect(f.spawned).toEqual([]);
-					expect(f.readMarkers()).toEqual([]);
-					expect(out).toEqual([]);
-					expect(f.err.join("")).toBe(
-						"queue-run.js: the type-check slot is held, by a `tsc` running, a suite starting (#3203), MemAvailable, less what a climbing suite has yet to draw (#3416), under its rung, or this session's own two places in the queue (#5595) — not run, as WFC_TSC_NO_WAIT asks (#3278)\n",
-					);
-				},
-			);
-
-			it("marks its exit line as a try, held or admitted (#3803)", async () => {
-				const held = fixture();
-				machine(held.dir, ["node /r/node_modules/.bin/tsc --noEmit"], 9000);
-				await main(typecheck, own(held));
-				expect(held.readLog()).toEqual([
-					expect.objectContaining({ reason: "refused", noWait: true }),
-				]);
-
-				const free = fixture();
-				machine(free.dir, ["bash -l"], 9000);
-				main(typecheck, own(free));
-				await tick();
-				expect(free.readLog()).toEqual([
-					expect.objectContaining({ reason: "opened", noWait: true }),
-				]);
-			});
-
-			it("exits 75 at once, never sleeping a poll, where a rival is admitted on the same poll", async () => {
-				const f = fixture();
-				machine(f.dir, ["bash -l"], 9000);
-				const turn = () => {
-					fs.writeFileSync(
-						path.join(f.dir, "wfc-suite-queue-999999.json"),
-						JSON.stringify({ pid: 999_999, at: 0, admitted: true }),
-					);
-					return true;
-				};
-				const code = await main(typecheck, {
-					...own(f, { alive: () => true }),
-					turn,
-				});
-				expect(code).toBe(75);
-				expect(f.spawned).toEqual([]);
-			});
-
-			it("runs the type-check where the slot is free", async () => {
-				const f = fixture();
-				machine(f.dir, ["bash -l"], 9000);
-				const code = main(typecheck, own(f));
-				await tick();
-				expect(f.spawned).toHaveLength(1);
-				f.spawned[0].child.emit("exit", 0, null);
-				expect(await code).toBe(0);
-			});
-
-			it("exits 75 while a suite is starting, and runs once it is up", async () => {
-				const f = fixture();
-				machine(f.dir, ["bash -l"], 9000);
-				vi.stubEnv("TMPDIR", f.dir);
-				const suites = path.join(f.dir, "wfc-suite-queue");
-				fs.mkdirSync(suites);
-				const suite = path.join(suites, `wfc-suite-queue-${process.ppid}.json`);
-				fs.writeFileSync(
-					suite,
-					JSON.stringify({ pid: process.ppid, at: 0, admitted: true }),
-				);
-				const opts = own(f, { queueDir: undefined, alive: () => true });
-				expect(await main(typecheck, opts)).toBe(75);
-				expect(f.spawned).toEqual([]);
-				fs.writeFileSync(
-					suite,
-					JSON.stringify({
-						pid: process.ppid,
-						at: 0,
-						admitted: true,
-						spawned: true,
-					}),
-				);
-				main(typecheck, opts);
-				await tick();
-				expect(f.spawned).toHaveLength(1);
-			});
-		});
-
 		it("runs two type-checks one after the other", async () => {
 			const f = fixture();
 			machine(f.dir, ["bash -l"], 9000);
@@ -2392,29 +2290,6 @@ describe("queue-run.js", () => {
 				await h.poll();
 				expect(await b.code).toBe(0);
 				expect(h.f.spawned).toHaveLength(1);
-			});
-
-			it("never joins a run that a no-wait try made, nor joins as one", async () => {
-				const h = hub();
-				vi.stubEnv("WFC_TSC_NO_WAIT", "1");
-				h.request(161);
-				await tick();
-				expect(h.f.spawned).toHaveLength(1);
-				vi.stubEnv("WFC_TSC_NO_WAIT", undefined);
-				h.clock.now = 2000;
-				h.request(162, { open: () => false });
-				await tick();
-				expect(h.f.readMarkers()).toEqual([
-					"wfc-suite-queue-161.json",
-					"wfc-suite-queue-162.json",
-				]);
-				h.f.spawned[0].child.emit("spawn");
-				vi.stubEnv("WFC_TSC_NO_WAIT", "1");
-				h.clock.now = 3000;
-				const c = h.request(163, { sessionId: "s2" });
-				await h.poll();
-				expect(h.f.spawned).toHaveLength(2);
-				expect(c.err).toEqual([]);
 			});
 
 			it("runs a nested type-check at once, joining nothing", async () => {

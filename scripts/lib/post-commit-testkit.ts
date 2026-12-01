@@ -3,6 +3,10 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { afterEach, type Mock, vi } from "vitest";
+import {
+	AFTER_ROWS,
+	runAfterCommit as runAfterDispatcher,
+} from "./after-commit-rows.js";
 import { scrubbedGitEnv } from "./git.js";
 import { ROWS, runPostCommit as runDispatcher } from "./post-commit-rows.js";
 import type { Programs } from "./post-commit-steps.js";
@@ -87,9 +91,11 @@ export function hookEnv(extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
 	return { ...env, GIT_INDEX_FILE: ".git/index", ...extra };
 }
 
+export const SYNC_ROWS = ROWS.filter((r) => r.id !== "after-commit");
+
 export async function runPostCommit(
 	io: Io,
-	rows: typeof ROWS = ROWS,
+	rows: typeof ROWS = SYNC_ROWS,
 ): Promise<Result> {
 	const out = { 1: "", 2: "" };
 	const exit = await runDispatcher(io, {
@@ -102,9 +108,37 @@ export async function runPostCommit(
 	return { exit, stdout: out[1], stderr: out[2] };
 }
 
+export const IN_PROCESS_AFTER_ROWS = AFTER_ROWS.filter((r) =>
+	["new-shared-faults", "instruction-surface", "guard-registry"].includes(r.id),
+);
+
+export async function runAfterCommit(
+	io: Io,
+	rows: typeof AFTER_ROWS = IN_PROCESS_AFTER_ROWS,
+): Promise<Result> {
+	const out = { 1: "", 2: "" };
+	const exit = await runAfterDispatcher(io, {
+		rows,
+		programs,
+		committedTree: () => {
+			throw new Error("these rows read no committed tree");
+		},
+		write: (fd: number, text: string) => {
+			out[fd === 1 ? 1 : 2] += text;
+		},
+	});
+	return { exit, stdout: out[1], stderr: out[2] };
+}
+
 export function rowOf(id: string) {
 	const row = ROWS.find((r) => r.id === id);
 	if (!row) throw new Error(`post-commit-rows.js has no ${id} row`);
+	return row;
+}
+
+export function afterRowOf(id: string) {
+	const row = AFTER_ROWS.find((r) => r.id === id);
+	if (!row) throw new Error(`after-commit-rows.js has no ${id} row`);
 	return row;
 }
 

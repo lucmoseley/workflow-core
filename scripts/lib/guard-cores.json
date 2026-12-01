@@ -521,12 +521,12 @@
 			"host": "image-budget-host.js"
 		},
 		{
-			"name": "guard-typecheck-red",
-			"core": "typecheck-red.js",
+			"name": "guard-after-commit",
+			"core": "after-commit-notice.js",
 			"tools": "Bash",
 			"failure": "open",
 			"tree": "host",
-			"host": "typecheck-red-host.js"
+			"host": "after-commit-notice-host.js"
 		}
 	]
 }

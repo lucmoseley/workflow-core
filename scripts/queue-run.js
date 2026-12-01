@@ -38,8 +38,6 @@ const { captureRun, joinOrSeat, readJoinKey } = require("./lib/tsc-join.js");
 const { unwrapArgv } = require("./lib/shell-parse.js");
 const { SUITE_NOT_RUN_EXIT } = require("./lib/suite-output.js");
 const {
-	TSC_BUSY_EXIT,
-	TSC_NO_WAIT_ENV,
 	TSC_SLOT_ENV,
 	coldLaunch,
 	defaultTscQueueDir,
@@ -269,42 +267,13 @@ const waitOn = (gate) => () => gate;
 
 const refusedRun = () => SUITE_NOT_RUN_EXIT;
 
-/** @param {{ gate: (climbMb: number) => import("./lib/gate-wait.js").GateDenial | null }} gate */
-const tryOn = (gate) => (/** @type {Stamps} */ stamps) => {
-	let yielded = false;
-	return {
-		...gate,
-		timeoutMs: 0,
-		out: { write: () => true },
-		sleepFn: () => Promise.resolve(),
-		admit: () => {
-			const admission = stamps.admit();
-			yielded = admission !== "admitted";
-			return admission;
-		},
-		gate: (/** @type {number} */ climbMb) =>
-			yielded ? { limb: "count" } : gate.gate(climbMb),
-	};
-};
-
-/**
- * @param {Out} err
- * @returns {number}
- */
-function sayTscHeld(err) {
-	err.write(
-		`${LABEL}: the type-check slot is held, by a \`tsc\` running, a suite starting (#3203), MemAvailable, less what a climbing suite has yet to draw (#3416), under its rung, or this session's own two places in the queue (#5595) — not run, as ${TSC_NO_WAIT_ENV} asks (#3278)\n`,
-	);
-	return TSC_BUSY_EXIT;
-}
-
 /**
  * @typedef {{
  *   queue: Options,
  *   join: NonNullable<Parameters<typeof queueSeat>[0]>["join"],
  *   wait: (stamps: Stamps) => object,
  *   refused: (err: Out) => number,
- *   exitExtra?: { noWait?: boolean, chargeMb: number },
+ *   exitExtra?: { chargeMb: number },
  *   sayPlace: () => void,
  *   start: (words: string[], launch: Launch) => import("node:child_process").ChildProcess,
  *   joining?: Omit<import("./lib/tsc-join.js").Joining, "logExit" | "signals">,
@@ -364,18 +333,17 @@ function buildTscWait(options, words) {
 			((/** @type {number} */ climbMb) => tscGate(climbMb, chargeMb)),
 		...buildTscWaitText(chargeMb),
 	};
-	const noWait = process.env[TSC_NO_WAIT_ENV] === "1";
 	/** @type {SlotWait} */
 	const plain = {
 		queue,
 		join: { ...queue, chargeMb },
-		wait: noWait ? tryOn(gate) : waitOn(gate),
-		refused: noWait ? sayTscHeld : refusedRun,
-		exitExtra: noWait ? { noWait: true, chargeMb } : { chargeMb },
+		wait: waitOn(gate),
+		refused: refusedRun,
+		exitExtra: { chargeMb },
 		sayPlace: sayNoPlace,
 		start: handing(TSC_SLOT_ENV),
 	};
-	const key = noWait ? null : readJoinKey(words, options.worktree);
+	const key = readJoinKey(words, options.worktree);
 	const slotted = key ? withJoining(plain, options, key) : plain;
 	const capKill = { killed: false };
 	return {
@@ -1044,17 +1012,13 @@ function passOn(child, signal) {
 
 /**
  * @param {ReturnType<typeof queueExitLogger>} logExit
- * @param {{ noWait?: boolean, chargeMb: number } | undefined} exitExtra
+ * @param {{ chargeMb: number } | undefined} exitExtra
  * @returns {ReturnType<typeof queueExitLogger>}
  */
 function withExitExtra(logExit, exitExtra) {
 	if (!exitExtra) return logExit;
-	const { noWait: _noWait, ...charge } = exitExtra;
 	return (reason, waitMs, extra) =>
-		logExit(reason, waitMs, {
-			...extra,
-			...(reason === "killed" ? charge : exitExtra),
-		});
+		logExit(reason, waitMs, { ...extra, ...exitExtra });
 }
 
 /**
