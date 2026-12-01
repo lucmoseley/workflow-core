@@ -12,6 +12,7 @@ const ROUTING_FILE = path.join(__dirname, "model-routing.json");
 const LEVELS = ["low", "medium", "high", "xhigh", "max"];
 const MODES = ["standard", "burn"];
 const LONG_CONTEXT = "[1m]";
+const BARE_TYPE = /^[\w-]+$/;
 
 /**
  * @typedef {{to: string, effort: string | null}} Row
@@ -99,8 +100,8 @@ function settingsFault(modelSettings, aliases) {
 function classesFault(classes) {
 	if (!isObject(classes)) return "`classes` is missing";
 	for (const [type, level] of Object.entries(classes)) {
-		if (!isShippedType(type))
-			return `classes.${type} is not an agent type the plugin ships`;
+		if (!BARE_TYPE.test(type) || type === "fork")
+			return `classes.${type} is not a bare agent-type name`;
 		if (!isLevel(level)) return `classes.${type} is not an effort level`;
 	}
 	return "";
@@ -373,16 +374,7 @@ const bareType = (type) => type.replace(/^[\w-]+:/, "");
  * @returns {string | null}
  */
 const definitionPath = (type) =>
-	/^[\w-]+$/.test(type) ? path.join(AGENTS_DIR, `${type}.md`) : null;
-
-/**
- * @param {string} type
- * @returns {boolean}
- */
-function isShippedType(type) {
-	const file = definitionPath(type);
-	return file !== null && fs.existsSync(file);
-}
+	BARE_TYPE.test(type) ? path.join(AGENTS_DIR, `${type}.md`) : null;
 
 /**
  * @param {string} type

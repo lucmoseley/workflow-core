@@ -463,13 +463,13 @@ describe("a routing file that will not load", () => {
 			"`classes` is missing",
 		],
 		[
-			"a per-class row naming an agent type the plugin does not ship",
+			"a per-class row keyed by a fork",
 			() => {
 				const f = fixture();
-				f.classes = { "concision-reder": "high" };
+				f.classes = { fork: "high" };
 				return f;
 			},
-			"classes.concision-reder is not an agent type the plugin ships",
+			"classes.fork is not a bare agent-type name",
 		],
 		[
 			"a per-class row keyed by a prefixed type",
@@ -478,7 +478,7 @@ describe("a routing file that will not load", () => {
 				f.classes = { "workflow-core:concision-reader": "high" };
 				return f;
 			},
-			"classes.workflow-core:concision-reader is not an agent type the plugin ships",
+			"classes.workflow-core:concision-reader is not a bare agent-type name",
 		],
 		[
 			"a per-class effort that is no level",
@@ -547,6 +547,14 @@ describe("the concision reader's live class (#6229)", () => {
 		expect(loadRouting({ WFC_MODEL_ROUTING: REAL }).classes).toEqual(
 			expect.objectContaining({ "concision-reader": "high" }),
 		);
+	});
+
+	it("keys every per-class row by an agent type the plugin ships", () => {
+		const agents = path.resolve(__dirname, "../../.claude/agents");
+		for (const type of Object.keys(
+			loadRouting({ WFC_MODEL_ROUTING: REAL }).classes,
+		))
+			expect(fs.existsSync(path.join(agents, `${type}.md`)), type).toBe(true);
 	});
 
 	it("is pinned to `haiku` by its shipped definition's frontmatter", () => {
