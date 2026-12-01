@@ -4,7 +4,7 @@
 	".husky/post-commit": "ed26dd23423fb94f",
 	".husky/post-merge": "c5e0b5161fbac7a8",
 	".husky/pre-applypatch": "4e9f24e484cb2e2b",
-	".husky/pre-commit": "3e49ac296f23a567",
+	".husky/pre-commit": "61db7eafd203a45a",
 	".husky/pre-merge-commit": "4f0618a0be38c68d",
 	".husky/pre-push": "ee33dd771914b566",
 	".husky/prepare-commit-msg": "8596d5d024f23ce5",

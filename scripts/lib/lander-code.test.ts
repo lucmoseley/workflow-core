@@ -5,10 +5,14 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineTemplate } from "./git-fixture";
+import {
+	isCarried,
+	levelUntilCarried,
+	readRunCode,
+	readSupersededFiles,
+} from "./lander-code.js";
+import { present } from "./present-testkit";
 import { gitIn, gitTrimmedIn, writeIn } from "./repo-tree-testkit";
-
-const { isCarried, levelUntilCarried, readRunCode, readSupersededFiles } =
-	createRequire(__filename)("./lander-code.js");
 
 const OWN = "scripts/queue-lander.js";
 let repo = "";
@@ -40,7 +44,7 @@ describe("readRunCode", () => {
 	it("reads HEAD and the loaded files inside the checkout where the run is its tracked code", () => {
 		createRequire(__filename)(path.join(repo, OWN));
 
-		const code = readRunCode(repo, path.join(repo, OWN));
+		const code = present(readRunCode(repo, path.join(repo, OWN)));
 
 		expect(code.sha).toBe(git("rev-parse", "HEAD"));
 		expect(code.loaded()).toEqual([OWN]);

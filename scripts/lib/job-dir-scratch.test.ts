@@ -5,10 +5,13 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
+import { denyOf } from "./decision-testkit";
 import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
+import { decide } from "./job-dir-scratch.js";
 import { latchPath } from "./kit-context.js";
 import { fakeKitContext } from "./kit-context-fake";
 import { TreeUnresolved } from "./tree-or.js";
+import { fakeTreePorts } from "./tree-ports-fake";
 
 const braced = (name: string) => `\${${name}}`;
 
@@ -645,14 +648,15 @@ describe("the cases a mutant must not survive (#2789)", () => {
 	});
 
 	it("still refuses, pointing at the fragment, where the rule cannot be read", () => {
-		const core = require("./job-dir-scratch.js") as {
-			decide: (s: string, ctx: Record<string, unknown>) => { deny?: string };
-		};
-		const out = core.decide(
+		const out = decide(
 			`${JOB_DIR}/tmp/x.out`,
 			fakeKitContext({
+				...fakeTreePorts({}),
 				tool: "Write",
 				env: {},
+				exists: () => false,
+				isFile: () => false,
+				session: "s-fake",
 				fallbackCwd: "/",
 				root: dir,
 				tree: () => {
@@ -663,7 +667,7 @@ describe("the cases a mutant must not survive (#2789)", () => {
 				},
 			}),
 		);
-		expect(out.deny).toContain(
+		expect(denyOf(out)).toContain(
 			"the rule could not be read from docs/agents/rules/job-dir-scratch.txt",
 		);
 	});

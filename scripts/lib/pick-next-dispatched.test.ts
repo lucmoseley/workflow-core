@@ -1,13 +1,13 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-
-const {
+import type { SessionsListed } from "./agent-liveness.js";
+import {
 	dispatchAge,
 	dispatchLiveness,
 	dispatchLivenessCell,
 	dispatchLivenessLabel,
 	holdingDispatch,
-} = require("./pick-next-dispatched.js");
+} from "./pick-next-dispatched.js";
 
 const NOW = Date.parse("2026-11-05T12:00:00Z");
 const hoursAgo = (h: number) => new Date(NOW - h * 3_600_000).toISOString();
@@ -23,12 +23,16 @@ const buildEntry = (over: Record<string, unknown> = {}) => ({
 const buildLedger = (...recs: ReturnType<typeof buildEntry>[]) => ({
 	byIssue: new Map([[2, recs]]),
 });
-const buildListed = (ids: string[], terminal: string[] = []) => ({
+const buildListed = (
+	ids: string[],
+	terminal: string[] = [],
+): SessionsListed => ({
 	ids: new Set(ids),
 	names: new Map(),
 	finished: new Set(),
 	terminal: new Set(terminal),
 	pids: new Map(),
+	cwds: new Map(),
 });
 const buildJob = (id: string, rec: Record<string, unknown>) => ({
 	seat: "s",

@@ -1,21 +1,9 @@
 // @vitest-environment node
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-type Kind = "round" | "handover" | "pointer" | "hold" | "prose";
-const shape = createRequire(__filename)("./needs-input-shape.js") as {
-	parkKind: (message: string, payload: string, transcript?: string) => Kind;
-	shareChecklist: (turn: {
-		sessionId: string;
-		message: string;
-		payload: string;
-		transcript?: string;
-		judged?: Record<string, "met" | "missing">;
-	}) => string;
-};
+import { parkKind, shareChecklist } from "./needs-input-shape.js";
 
 const ROUND =
 	"❓ **Q1** Which parser?\n\nRelation: rivals.\n\n(A) Line.\nConfidence: 70% (60% - 80%). Readers.\n\n(B) Block.\nConfidence: 30% (20% - 40%). One.\n\n➡ (A).";
@@ -42,7 +30,7 @@ const checklist = (
 	message: string,
 	judged?: Record<string, "met" | "missing">,
 ) =>
-	shape.shareChecklist({
+	shareChecklist({
 		sessionId: `s${String(++n)}`,
 		message,
 		payload: message.slice(message.lastIndexOf("needs input:") + 12),
@@ -60,15 +48,13 @@ const states = (text: string) =>
 
 describe("parkKind", () => {
 	it("reads a round, a hand-over and prose apart", () => {
-		expect(shape.parkKind(PARKED, "which parser")).toBe("round");
-		expect(shape.parkKind(HANDOVER, "the login")).toBe("handover");
-		expect(shape.parkKind(BARE, "which parser")).toBe("prose");
+		expect(parkKind(PARKED, "which parser")).toBe("round");
+		expect(parkKind(HANDOVER, "the login")).toBe("handover");
+		expect(parkKind(BARE, "which parser")).toBe("prose");
 	});
 
 	it("voids the hand-over on a letter", () => {
-		expect(shape.parkKind(`(A) or (B)?\n\n${HANDOVER}`, "the login")).toBe(
-			"prose",
-		);
+		expect(parkKind(`(A) or (B)?\n\n${HANDOVER}`, "the login")).toBe("prose");
 	});
 });
 
@@ -125,27 +111,27 @@ describe("once a turn", () => {
 	const turn = { sessionId: "s0", message: BARE, payload: " which parser" };
 
 	it("prints the checklist to the first guard and a pointer to the second", () => {
-		expect(shape.shareChecklist(turn)).toContain(HEAD);
-		const second = shape.shareChecklist(turn);
+		expect(shareChecklist(turn)).toContain(HEAD);
+		const second = shareChecklist(turn);
 		expect(second).toContain("in the other Stop refusal this turn");
 		expect(second).not.toContain(HEAD);
 	});
 
 	it("prints it afresh for another message, and for the same one re-sent after the claim lapses", () => {
-		shape.shareChecklist(turn);
-		expect(
-			shape.shareChecklist({ ...turn, message: `${BARE} again` }),
-		).toContain(HEAD);
+		shareChecklist(turn);
+		expect(shareChecklist({ ...turn, message: `${BARE} again` })).toContain(
+			HEAD,
+		);
 		const markers = path.join(dir, ".claude", "tmp", "markers");
 		const claims = fs
 			.readdirSync(markers)
 			.filter((f) => f.startsWith(`${CLAIM_PREFIX}s0-`));
 		expect(claims).toHaveLength(2);
-		expect(shape.shareChecklist(turn)).not.toContain(HEAD);
+		expect(shareChecklist(turn)).not.toContain(HEAD);
 		const old = new Date(Date.now() - 60_000);
 		for (const claim of claims)
 			fs.utimesSync(path.join(markers, claim), old, old);
-		expect(shape.shareChecklist(turn)).toContain(HEAD);
-		expect(shape.shareChecklist(turn)).not.toContain(HEAD);
+		expect(shareChecklist(turn)).toContain(HEAD);
+		expect(shareChecklist(turn)).not.toContain(HEAD);
 	});
 });

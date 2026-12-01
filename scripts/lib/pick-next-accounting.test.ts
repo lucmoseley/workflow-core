@@ -1,28 +1,40 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-
-const {
+import type { Graph, NotLaunchedRow } from "./pick-next-accounting.js";
+import {
 	dispatchableFloorOf,
 	noCommandOf,
 	notLaunchedOf,
 	notProposedLines,
 	openTallyOf,
 	summaryOf,
-} = require("./pick-next-accounting.js");
+} from "./pick-next-accounting.js";
 
 const buildIssue = (number: number, takes: string[] = ["implement"]) => ({
 	number,
 	takes,
 });
-const buildGraph = (over: Record<string, unknown> = {}) => ({
+const buildGraph = (
+	over: Partial<
+		Pick<Graph, "proposed" | "dropped" | "mergeable" | "candidates">
+	> = {},
+) => ({
 	proposed: [],
 	dropped: [],
 	mergeable: [],
 	candidates: [],
-	nominated: [],
 	...over,
 });
-const buildLaunchState = (over: Record<string, unknown>) => ({
+const buildCandidate = (number: number, writeSet: string[]) => ({
+	number,
+	writeSet,
+	source: "cache",
+	sizeBand: null,
+	unrevalidated: false,
+});
+const buildLaunchState = (
+	over: Partial<Parameters<typeof notLaunchedOf>[0]>,
+) => ({
 	frontier: [],
 	graph: buildGraph(),
 	admission: { freeSlots: 10, admit: true },
@@ -58,6 +70,7 @@ describe("why a frontier issue did not launch (#591)", () => {
 					dropped: [
 						{
 							number: 1,
+							why: "worker holds scripts/held.js",
 							kind: "held",
 							paths: ["scripts/held.js"],
 							heldBy: "worker",
@@ -78,9 +91,15 @@ describe("why a frontier issue did not launch (#591)", () => {
 				graph: buildGraph({
 					proposed: [1],
 					dropped: [
-						{ number: 2, kind: "clash", with: 1, paths: ["scripts/a.js"] },
+						{
+							number: 2,
+							why: "#1 already in the set names scripts/a.js",
+							kind: "clash",
+							with: 1,
+							paths: ["scripts/a.js"],
+						},
 					],
-					mergeable: [{ a: 1, b: 2 }],
+					mergeable: [{ a: 1, b: 2, paths: ["scripts/a.js"] }],
 				}),
 			}),
 		);
@@ -94,9 +113,15 @@ describe("why a frontier issue did not launch (#591)", () => {
 				graph: buildGraph({
 					proposed: [1, 2],
 					dropped: [
-						{ number: 3, kind: "clash", with: 1, paths: ["scripts/a.js"] },
+						{
+							number: 3,
+							why: "#1 already in the set names scripts/a.js",
+							kind: "clash",
+							with: 1,
+							paths: ["scripts/a.js"],
+						},
 					],
-					mergeable: [{ a: 2, b: 3 }],
+					mergeable: [{ a: 2, b: 3, paths: [] }],
 				}),
 			}),
 		);
@@ -147,7 +172,7 @@ describe("the DISPATCHABLE FLOOR (mantahostels#1507)", () => {
 
 describe("the open-issue tally (#591)", () => {
 	it("tallies each issue under the category its exclusion names (#4381)", () => {
-		const enriched = [
+		const enriched: Parameters<typeof openTallyOf>[0]["enriched"] = [
 			{ number: 1, exclusionCategory: null },
 			{ number: 2, exclusionCategory: "gated" },
 			{ number: 3, exclusionCategory: "already dispatched" },
@@ -202,7 +227,7 @@ describe("the band no command opens (mantahostels#1626)", () => {
 });
 
 describe("the §6 summary (mantahostels#1001)", () => {
-	const run = (over: Record<string, unknown>) =>
+	const run = (over: Partial<Parameters<typeof summaryOf>[0]>) =>
 		summaryOf({
 			enriched: [],
 			frontier: [],
@@ -245,7 +270,7 @@ describe("the §6 summary (mantahostels#1001)", () => {
 			shown: frontier,
 			graph: buildGraph({
 				proposed: [1],
-				candidates: [{ number: 1, writeSet: ["scripts/a.js"] }],
+				candidates: [buildCandidate(1, ["scripts/a.js"])],
 			}),
 		});
 		expect(s.proposed).toEqual([
@@ -261,8 +286,8 @@ describe("the §6 summary (mantahostels#1001)", () => {
 			graph: buildGraph({
 				proposed: [1, 2],
 				candidates: [
-					{ number: 1, writeSet: ["scripts/a.js"] },
-					{ number: 2, writeSet: ["scripts/b.js"] },
+					buildCandidate(1, ["scripts/a.js"]),
+					buildCandidate(2, ["scripts/b.js"]),
 				],
 			}),
 		});
@@ -281,7 +306,11 @@ describe("the §6 summary (mantahostels#1001)", () => {
 });
 
 describe("the NOT PROPOSED lines (#4382)", () => {
-	const buildRow = (number: number, reason: string, detail: object) => ({
+	const buildRow = (
+		number: number,
+		reason: NotLaunchedRow["reason"],
+		detail: object,
+	): NotLaunchedRow => ({
 		number,
 		reason,
 		detail,

@@ -1,7 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-
-const { isOpenChild, localParentOf } = require("./issue-tree");
+import { isOpenChild, localParentOf } from "./issue-tree.js";
 
 const REPO = "https://api.github.com/repos/o/here";
 

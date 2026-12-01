@@ -1,8 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-
-const {
+import {
 	boolExact,
 	isNpmRun,
 	npmCanon,
@@ -10,18 +9,7 @@ const {
 	scriptOfNpmCommand,
 	scriptOfNpmLine,
 	shorthandExact,
-} = require("./npm-options.js") as {
-	boolExact: (flag: string) => boolean;
-	parseNpmArgv: (argv: { value: string; at: number }[]) => {
-		options: string[];
-		operands: { value: string; from: { at: number } }[];
-	};
-	isNpmRun: (word: string) => boolean;
-	scriptOfNpmCommand: (word: string) => string | undefined;
-	scriptOfNpmLine: (line: string) => string | undefined;
-	npmCanon: (argv: string[]) => string[];
-	shorthandExact: (key: string) => string[] | null;
-};
+} from "./npm-options.js";
 
 const CANON_CASES: [string[], string[]][] = [
 	[

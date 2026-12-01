@@ -2,6 +2,11 @@
 
 import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
+import {
+	parseProgramRuns,
+	parseProgramVars,
+	segmentTailMatches,
+} from "./line-scan.js";
 
 const shellVar = (name: string): string => `\${${name}}`;
 
@@ -12,17 +17,6 @@ interface Match {
 interface RunMatch extends Match {
 	lead: string;
 }
-const { parseProgramRuns, parseProgramVars, segmentTailMatches } =
-	require("./line-scan.js") as {
-		parseProgramRuns: (text: string) => RunMatch[];
-		parseProgramVars: (text: string) => Match[];
-		segmentTailMatches: (
-			text: string,
-			head: RegExp,
-			tail: RegExp,
-			stops: string,
-		) => { index: number; head: RegExpExecArray; tail: RegExpExecArray }[];
-	};
 
 const RUN_RE =
 	/^([^#\n]*?)(?:^|[\s(|;&])(?:node|bash|sh)\s+"?\$([^\n]*?)\/([\w-][\w./-]*\.(?:js|sh))/gm;
