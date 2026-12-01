@@ -283,6 +283,7 @@ describe("typescript's load (#6254)", () => {
 		);
 		put("scripts/escaped.js", fn("@param {\\u0061ny} a"));
 		put("scripts/margin.js", fn("@param {\n *   string\n * } a"));
+		put("scripts/nbsp.js", fn("@param {\u00a0\n *   string\n * } a"));
 		git("add", "-A");
 
 		const r = await gate();
@@ -291,6 +292,7 @@ describe("typescript's load (#6254)", () => {
 		expect(r.out).toContain("scripts/glob.js:2");
 		expect(r.out).toContain("scripts/escaped.js:1");
 		expect(r.out).toContain("scripts/margin.js:2");
+		expect(r.out).toContain("scripts/nbsp.js:2");
 	});
 });
 

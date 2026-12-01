@@ -56,7 +56,7 @@ function loadTypescript(): { ts: Typescript } | { message: string } {
 const JSDOC_BODY = /\/\*\*(?=([\s\S]*?)\*\/)/g;
 const LINE_STAR = /^[ \t]*\*/gm;
 const ANY_STAR_OR_ESCAPE = /\bany\b|\*|\\u/;
-const BRACE_ENDS_LINE = /\{[ \t]*$/m;
+const BRACE_ENDS_LINE = /\{[\s\u0085\u200b]*$/m;
 
 const mayCarryJsdocAny = (text: string): boolean =>
 	[...text.matchAll(JSDOC_BODY)].some((m) => {
