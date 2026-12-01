@@ -16,11 +16,7 @@ const review = require("./morning-review.js");
 const carry = require("./review-carry.js");
 const { readAbsence, discoverRepos, homeDir } = require("./refill-repos.js");
 const { labelAge, parseTimelineEvents } = require("./label-age.js");
-const {
-	numberedObjectsOrThrow,
-	objectsOrThrow,
-	stringOrEmpty,
-} = require("./json-shape.js");
+const { objectsOrThrow, stringOrEmpty } = require("./json-shape.js");
 const { PARKED_LABEL } = require("./parked.js");
 const { readSnapshot, whyNotLaunched } = require("./pick-next-snapshot.js");
 const { readFiringAlarms } = require("./queue-alarms.js");
@@ -194,7 +190,7 @@ const buildZeroedText = (zeroed) =>
  * @returns {import("./morning-review.js").ClosedIssue[]}
  */
 const parseClosedIssues = (rows) =>
-	numberedObjectsOrThrow(rows, "closed issues").map(
+	objectsOrThrow(rows, "closed issues", { number: "number" }).map(
 		({ number, title, url, closedAt, comments }) => ({
 			number,
 			title: stringOrEmpty(title),
@@ -212,11 +208,13 @@ const parseClosedIssues = (rows) =>
  * @returns {{number: number, title: string, createdAt: string}[]}
  */
 const parseOpenIssues = (rows, what) =>
-	numberedObjectsOrThrow(rows, what).map(({ number, title, createdAt }) => ({
-		number,
-		title: stringOrEmpty(title),
-		createdAt: stringOrEmpty(createdAt),
-	}));
+	objectsOrThrow(rows, what, { number: "number" }).map(
+		({ number, title, createdAt }) => ({
+			number,
+			title: stringOrEmpty(title),
+			createdAt: stringOrEmpty(createdAt),
+		}),
+	);
 
 /**
  * @param {Ctx} ctx
@@ -468,7 +466,7 @@ function readHoldTracker(root) {
  */
 function readStalls(ctx, repo) {
 	try {
-		const read = numberedObjectsOrThrow(
+		const read = objectsOrThrow(
 			ctx.gh.ghIssueListAll("stall tickets", [
 				"--repo",
 				repo,
@@ -480,11 +478,10 @@ function readStalls(ctx, repo) {
 				"number,title",
 			]),
 			"stall tickets",
-		).flatMap(({ number, title }, i) => {
-			if (typeof title !== "string")
-				throw new Error(`stall tickets: row ${i} has no title`);
-			return title === STALL_TITLE ? [{ number, title }] : [];
-		});
+			{ number: "number", title: "string" },
+		).flatMap(({ number, title }) =>
+			title === STALL_TITLE ? [{ number, title }] : [],
+		);
 		return { read, unread: [] };
 	} catch (e) {
 		return {

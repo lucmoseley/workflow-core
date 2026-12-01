@@ -1,7 +1,7 @@
 const { gh, buildGhReaders } = require("./gh.js");
 const { parseReviewDate } = require("./morning-review.js");
 const { takesLabel } = require("./takes-label.js");
-const { numberedObjectsOrThrow, objectsOrThrow } = require("./json-shape.js");
+const { objectsOrThrow } = require("./json-shape.js");
 
 const REVIEW_LABEL = takesLabel("wayfinder");
 
@@ -29,18 +29,15 @@ function readReviewIssues(
 		`number,title,state,createdAt,body${withComments ? ",comments" : ""}`,
 	]);
 	const what = `${repo}'s ${state} review issues`;
-	return numberedObjectsOrThrow(rows, what)
+	return objectsOrThrow(rows, what, {
+		number: "number",
+		title: "string",
+		state: "string",
+		createdAt: "string",
+	})
 		.flatMap((i) => {
 			const { number, title, createdAt, body } = i;
 			const rowState = i.state;
-			if (
-				typeof title !== "string" ||
-				typeof rowState !== "string" ||
-				typeof createdAt !== "string"
-			)
-				throw new Error(
-					`${what}: #${number} lacks a title, state or createdAt`,
-				);
 			return parseReviewDate(title)
 				? [
 						{
@@ -70,12 +67,9 @@ function readReviewIssues(
  * @returns {import("./review-reversal.js").Comment[]}
  */
 const parseComments = (rows, what) =>
-	(rows === undefined ? [] : objectsOrThrow(rows, what)).map(
-		({ url, body }, i) => {
-			if (typeof url !== "string" || typeof body !== "string")
-				throw new Error(`${what}: row ${i} lacks a url or body`);
-			return { url, body };
-		},
-	);
+	(rows === undefined
+		? []
+		: objectsOrThrow(rows, what, { url: "string", body: "string" })
+	).map(({ url, body }) => ({ url, body }));
 
 module.exports = { REVIEW_LABEL, readReviewIssues };

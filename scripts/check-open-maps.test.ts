@@ -213,7 +213,7 @@ describe("undischarged maps", () => {
 			],
 		});
 		expect(r.out).toContain("UNREADABLE-MAP");
-		expect(r.out).toContain("row 1 has no numeric number");
+		expect(r.out).toContain("row 1 has no number number");
 		expect(r.out).not.toContain("UNDISCHARGED-MAP");
 	});
 

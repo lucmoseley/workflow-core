@@ -201,12 +201,10 @@ function ciRecheck(session) {
 /** @typedef {{ databaseId: number, headSha?: string, conclusion?: string|null, workflowName?: string, updatedAt?: string }} GateRun */
 
 /**
- * @param {Record<string, unknown>} row
+ * @param {import("./lib/json-shape.js").RowOf<{databaseId: "number"}>} row
  * @returns {GateRun}
  */
 function parseGateRun(row) {
-	if (typeof row.databaseId !== "number")
-		throw new Error("the gate's runs: a run has no numeric databaseId");
 	return {
 		databaseId: row.databaseId,
 		headSha: stringOrUndefined(row.headSha),
@@ -238,7 +236,9 @@ function gateRuns() {
 				{ timeout: CI_GATE_TIMEOUT_MS },
 			),
 		);
-		return objectsOrThrow(runs, "the gate's runs").map(parseGateRun);
+		return objectsOrThrow(runs, "the gate's runs", {
+			databaseId: "number",
+		}).map(parseGateRun);
 	} catch (e) {
 		core.logError("deliver-to-session ci gate", e);
 		return null;

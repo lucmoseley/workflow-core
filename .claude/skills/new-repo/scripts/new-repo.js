@@ -42,7 +42,6 @@ const { installPathFor } = require("../../../../scripts/lib/plugin-state.js");
 const { requiredGroup } = require("../../../../scripts/lib/regex-group.js");
 const {
 	asObject,
-	numberedObjectsOrThrow,
 	objectsOrThrow,
 	stringMembers,
 	isStringOrNull,
@@ -1406,7 +1405,7 @@ const readMapBody = (inp, map) =>
  * @returns {{map: number, dups: number[], body: string}|null}
  */
 function readMapState(inp) {
-	const maps = numberedObjectsOrThrow(
+	const maps = objectsOrThrow(
 		ghJson([
 			"issue",
 			"list",
@@ -1422,6 +1421,7 @@ function readMapState(inp) {
 			String(ISSUE_LIST_LIMIT),
 		]),
 		`${inp.repo}'s ${MAP_LABEL} issues`,
+		{ number: "number" },
 	).sort((a, b) => a.number - b.number);
 	const [first] = maps;
 	if (first === undefined) return null;
@@ -1518,15 +1518,16 @@ const buildReconcileTitle = (inp) =>
  */
 function reconcileState(inp, map) {
 	const title = buildReconcileTitle(inp);
-	const children = numberedObjectsOrThrow(
+	const children = objectsOrThrow(
 		ghApiSlurp([`repos/${inp.repo}/issues/${map}/sub_issues`]),
 		`#${map}'s sub-issues`,
+		{ number: "number", state: "string" },
 	);
 	/** @type {Map<number, string>} */
 	const found = new Map();
 	for (const i of [
 		...children,
-		...numberedObjectsOrThrow(
+		...objectsOrThrow(
 			ghJson([
 				"issue",
 				"list",
@@ -1542,11 +1543,10 @@ function reconcileState(inp, map) {
 				String(ISSUE_LIST_LIMIT),
 			]),
 			`${inp.repo}'s ${RECONCILE_LABEL} issues`,
+			{ number: "number", state: "string" },
 		),
 	]) {
 		if (i.title !== title) continue;
-		if (typeof i.state !== "string")
-			throw new Error(`#${i.number} matches "${title}" but has no state`);
 		found.set(i.number, i.state.toUpperCase());
 	}
 	const [kept] = [...found.keys()].sort((a, b) => a - b);

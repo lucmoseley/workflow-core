@@ -191,7 +191,7 @@ exit(1);`,
 		});
 		expect(r.status).toBe(2);
 		expect(`${r.stdout}${r.stderr}`).toMatch(
-			/^BROKEN:.*row 0 has no databaseId/m,
+			/^BROKEN:.*row 0 has no number databaseId/m,
 		);
 	});
 });

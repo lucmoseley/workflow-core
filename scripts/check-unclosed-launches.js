@@ -3,7 +3,7 @@
 const { runCheck } = require("./lib/check");
 const { caught } = require("./lib/caught.js");
 const { ghIssueListAll } = require("./lib/gh");
-const { namedLabels, numberedObjectsOrThrow } = require("./lib/json-shape.js");
+const { namedLabels, objectsOrThrow } = require("./lib/json-shape.js");
 const { PARKED_LABEL } = require("./lib/parked.js");
 const { readState } = require("./lib/refill-state.js");
 const { readHostTracker } = require("./lib/refill-repos");
@@ -17,7 +17,7 @@ const IMPLEMENT_LABEL = takesLabel("implement");
  * @returns {Map<number, {number: number, title: string, labels: {name: string}[]}>}
  */
 function readOpen(repo) {
-	const issues = numberedObjectsOrThrow(
+	const issues = objectsOrThrow(
 		ghIssueListAll(`${repo}'s open issues`, [
 			"--repo",
 			repo,
@@ -27,6 +27,7 @@ function readOpen(repo) {
 			"number,title,labels",
 		]),
 		`${repo}'s open issues`,
+		{ number: "number" },
 	).map(({ number, title, labels }) => ({
 		number,
 		title: typeof title === "string" ? title : "",

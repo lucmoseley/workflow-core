@@ -5,11 +5,7 @@ const { parseFiledLine } = require("./filed-line.js");
 const { buildScriptFilerArgv } = require("./script-filer-argv.js");
 const { parseFirstLine } = require("./first-line.js");
 const { GH_TIMEOUT_MS, gh, ghIssueListAll } = require("./gh.js");
-const {
-	numberedObjectsOrThrow,
-	objectsOrThrow,
-	stringMembers,
-} = require("./json-shape.js");
+const { objectsOrThrow, stringMembers } = require("./json-shape.js");
 const { gateLinesOf } = require("./issue-gate.js");
 const { buildStandaloneLine } = require("./standalone-line.js");
 const { similarTitles } = require("./tracker-ops.js");
@@ -135,7 +131,7 @@ function liveQueueDeps(root) {
 	const repo = () => requireKey("tracker", { root });
 	return {
 		openIssue: (title) => {
-			const found = numberedObjectsOrThrow(
+			const found = objectsOrThrow(
 				ghIssueListAll("issues", [
 					"--repo",
 					repo(),
@@ -145,6 +141,7 @@ function liveQueueDeps(root) {
 					"number,title,labels,body",
 				]),
 				"open issues",
+				{ number: "number" },
 			).find((r) => r.title === title);
 			return found
 				? {

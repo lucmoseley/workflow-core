@@ -14,7 +14,7 @@ const { now: clockNow } = require("./lib/clock.js");
 const { parseOrExit } = require("./lib/cli-args.js");
 const { readHistory } = require("./lib/gate-projection.js");
 const { recordJudged, runCheckGates } = require("./lib/gate-sweep.js");
-const { gh, ghApiSlurp, ghJson } = require("./lib/gh.js");
+const { gh, ghApiSlurp, ghJson, parseErrLine } = require("./lib/gh.js");
 const { hostRoot } = require("./lib/host-root.js");
 const {
 	asObject,
@@ -144,14 +144,11 @@ function parentOf(url) {
 }
 
 /**
- * @param {Record<string, unknown>} raw
- * @param {string} what
+ * @param {import("./lib/json-shape.js").RowOf<{number: "number"}>} raw
  * @returns {SnapIssue}
  */
-function issueOf(raw, what) {
+function issueOf(raw) {
 	const { number, title, body, created_at, updated_at, parent_issue_url } = raw;
-	if (typeof number !== "number")
-		throw new Error(`${what}: a row has no numeric number`);
 	return {
 		number,
 		title: typeof title === "string" ? title : "",
@@ -179,9 +176,11 @@ function issueOf(raw, what) {
 /** @param {string[]} api @param {string} root @returns {SnapIssue[]} */
 const readIssues = (api, root) => {
 	const what = api.join(" ");
-	return objectsOrThrow(ghApiSlurp(api, { cwd: root }), what)
+	return objectsOrThrow(ghApiSlurp(api, { cwd: root }), what, {
+		number: "number",
+	})
 		.filter((i) => !i.pull_request)
-		.map((i) => issueOf(i, what));
+		.map(issueOf);
 };
 
 /**
@@ -235,29 +234,28 @@ async function readEdges(tracker, issues) {
  * @param {string} tracker
  * @param {SnapIssue[]} issues
  * @param {number} now
- * @returns {Map<number, import("./lib/stale-run-plan.js").TimelineRow[]>}
+ * @returns {Map<number, NonNullable<SnapIssue["timeline"]>>}
  */
 function readTimelines(tracker, issues, now) {
-	return new Map(
-		issues.flatMap((iss) => {
-			if (now - Date.parse(iss.createdAt) <= plan.FLOOR_DAYS * DAY_MS)
-				return [];
-			try {
-				const rows = objectsOrThrow(
-					ghApiSlurp([
-						`repos/${tracker}/issues/${iss.number}/timeline?per_page=100`,
-					]),
-					`#${iss.number}'s timeline`,
-				);
-				return [[iss.number, rows.map(parseTimelineRow)]];
-			} catch (e) {
-				warn(
-					`${tracker}#${iss.number}: timeline unread (${caught(e).message})`,
-				);
-				return [];
-			}
-		}),
-	);
+	/** @type {Map<number, NonNullable<SnapIssue["timeline"]>>} */
+	const read = new Map();
+	for (const iss of issues) {
+		if (now - Date.parse(iss.createdAt) <= plan.FLOOR_DAYS * DAY_MS) continue;
+		try {
+			const rows = objectsOrThrow(
+				ghApiSlurp([
+					`repos/${tracker}/issues/${iss.number}/timeline?per_page=100`,
+				]),
+				`#${iss.number}'s timeline`,
+			);
+			read.set(iss.number, rows.map(parseTimelineRow));
+		} catch (e) {
+			const error = parseErrLine(e);
+			warn(`${tracker}#${iss.number}: timeline unread (${error})`);
+			read.set(iss.number, { error });
+		}
+	}
+	return read;
 }
 
 /** @param {string} tracker @param {SnapIssue[]} issues @returns {string[]} */
@@ -771,6 +769,7 @@ function printPlan(p) {
 	for (const l of p.repoLines) say(l);
 	for (const l of p.lines) say(`${l.cls}  ${l.text}`);
 	for (const o of p.owed) say(`owed  ${o.text}`);
+	for (const t of p.unread) say(`unread  ${t}`);
 	for (const a of p.acts) say(`would: ${plan.actText(a)}`);
 	for (const f of p.filings) say(`would file or refresh: ${f.title}`);
 }
