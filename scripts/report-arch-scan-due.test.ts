@@ -12,8 +12,10 @@ import { defineTemplate, initGitRepo } from "./lib/git-fixture";
 import { readGuardErrorsLog } from "./lib/guard-errors-log";
 import { plantLiveLock } from "./lib/pid-lock-testkit";
 import { runInProcess } from "./lib/run-in-process";
+import { shellQuote } from "./lib/sh-quote.js";
 
 const SCRIPT = path.join(__dirname, "report-arch-scan-due.js");
+const ISSUES_FAKE = path.join(__dirname, "lib", "gh-issues-fake.js");
 const IN = "2026-10-01T12:00:00Z";
 const TITLE = "Architecture scan due";
 const STAMP = ".arch-scan-read";
@@ -54,35 +56,20 @@ function repo(
 	const argvLog = path.join(base, "gh-argv.log");
 	const ghStub = path.join(base, "gh");
 	const tracker = path.join(base, "tracker.json");
-	fs.writeFileSync(tracker, "[]");
+	const open = path.join(base, "open.json");
+	for (const f of [tracker, open]) fs.writeFileSync(f, "[]");
 	fs.writeFileSync(
 		ghStub,
-		`#!/usr/bin/env node
-const fs = require("node:fs");
-const argv = process.argv.slice(2);
-fs.appendFileSync(${JSON.stringify(argvLog)}, argv.join(" ") + "\\n");
-const rows = JSON.parse(fs.readFileSync(${JSON.stringify(tracker)}, "utf8"));
-const field = (k) => argv.find((a) => a.startsWith(k + "="))?.slice(k.length + 1);
-const inState = (s) => (r) => s === "all" || (s === "closed") === Boolean(r.closedAt);
-const [a, b] = argv;
-if (a === "issue" && b === "list")
-	process.stdout.write(JSON.stringify(rows.filter(inState(argv[argv.indexOf("--state") + 1]))));
-else if (a === "api" && /^repos\\/[^/]+\\/[^/]+\\/issues$/.test(b)) {
-	const label = field("labels");
-	const page = rows
-		.filter(inState(field("state")))
-		.filter((r) => !label || (r.labels ?? []).includes(label))
-		.map(({ closedAt, createdAt, labels, ...r }) => ({
-			...r,
-			labels: (labels ?? []).map((name) => ({ name })),
-			closed_at: closedAt ?? null,
-			created_at: createdAt,
-		}));
-	process.stdout.write(JSON.stringify([page]));
-} else if (a === "issue" && b === "view") process.stdout.write("an older body\\n");
-else if (a === "issue" && b === "create")
-	process.stdout.write("https://github.com/o/r/issues/999\\n");
-`,
+		[
+			"#!/bin/sh",
+			`printf '%s\\n' "$*" >> ${shellQuote(argvLog)}`,
+			'case "$1 $2" in',
+			`  "issue list") cat ${shellQuote(open)} ;;`,
+			`  api\\ repos/*/issues) exec node ${shellQuote(ISSUES_FAKE)} ${shellQuote(tracker)} "$@" ;;`,
+			"  \"issue view\") echo 'an older body' ;;",
+			'  "issue create") echo https://github.com/o/r/issues/999 ;;',
+			"esac",
+		].join("\n"),
 	);
 	fs.chmodSync(ghStub, 0o755);
 	const bodyLog = path.join(base, "issue-body-argv.log");
@@ -97,6 +84,7 @@ else if (a === "issue" && b === "create")
 		ghStub,
 		argvLog,
 		tracker,
+		open,
 		bodyScript,
 		bodyLog,
 		config: path.join(base, "config"),
@@ -112,16 +100,16 @@ interface Row {
 }
 
 function seedTracker(r: Repo, rows: Row[]) {
+	const full = rows.map((row) => ({
+		labels: [],
+		createdAt: "2026-09-01T00:00:00Z",
+		closedAt: null,
+		...row,
+	}));
+	fs.writeFileSync(r.tracker, JSON.stringify(full));
 	fs.writeFileSync(
-		r.tracker,
-		JSON.stringify(
-			rows.map((row) => ({
-				labels: [],
-				createdAt: "2026-09-01T00:00:00Z",
-				closedAt: null,
-				...row,
-			})),
-		),
+		r.open,
+		JSON.stringify(full.filter((row) => row.closedAt === null)),
 	);
 }
 

@@ -20,6 +20,10 @@ const OVER = BUDGET_WORDS + 10_000;
 const UNDER = BUDGET_WORDS - 10_000;
 const commas = (n: number) => n.toLocaleString("en-GB");
 const TITLE = "doc-map §B — drain the entries over the 300-word prose cap";
+const LABEL = "documentation";
+const { answerIssuesRead } = require(
+	path.join(__dirname, "lib", "gh-issues-fake.js"),
+);
 
 const temps: string[] = [];
 const configuredRepo = defineTemplate(identityRepoTemplate);
@@ -298,7 +302,10 @@ function fixture(opts: {
 		root,
 		argvLog: path.join(root, "gh-argv.log"),
 		issueBody,
-		issues: JSON.stringify(opts.ghIssueList),
+		issues: answerIssuesRead(
+			["api", "repos/o/r/issues", "-f", "state=open", "-f", `labels=${LABEL}`],
+			opts.ghIssueList,
+		),
 		ghEditExitCode: opts.ghEditExitCode ?? 0,
 		ghRefuses: opts.ghRefuses ?? false,
 	};
@@ -308,7 +315,8 @@ const stubGh = (fx: ReturnType<typeof fixture>) =>
 	stubGhRoutes(
 		fx.root,
 		{
-			"issue list*": buildPrintedAnswer(fx.issues),
+			[`repos/*/issues?state=open&per_page=100&labels=${LABEL}`]:
+				buildPrintedAnswer(fx.issues),
 			"issue view*": buildPrintedAnswer(fx.issueBody.body()),
 			"issue create*": buildPrintedAnswer(
 				"https://github.com/o/r/issues/999\n",
@@ -344,7 +352,7 @@ const openIssue = (takes: string) => [
 	{
 		number: 42,
 		title: TITLE,
-		labels: [{ name: "documentation" }, { name: takes }],
+		labels: ["documentation", takes],
 	},
 ];
 
@@ -463,9 +471,7 @@ describe("the scheduled §B budget reporter", () => {
 	it("adds the label to an issue carrying no takes: value at all", () => {
 		const fx = fixture({
 			words: OVER,
-			ghIssueList: [
-				{ number: 42, title: TITLE, labels: [{ name: "documentation" }] },
-			],
+			ghIssueList: [{ number: 42, title: TITLE, labels: ["documentation"] }],
 			mapText: mapDocWithEntries(400, 100),
 			existingBody: "stale body",
 		});
@@ -493,11 +499,7 @@ describe("the scheduled §B budget reporter", () => {
 				{
 					number: 42,
 					title: TITLE,
-					labels: [
-						{ name: "documentation" },
-						{ name: "takes:implement" },
-						{ name: "takes:triage" },
-					],
+					labels: ["documentation", "takes:implement", "takes:triage"],
 				},
 			],
 			mapText: mapDocWithEntries(400, 100),
@@ -516,11 +518,7 @@ describe("the scheduled §B budget reporter", () => {
 				{
 					number: 42,
 					title: TITLE,
-					labels: [
-						{ name: "documentation" },
-						{ name: "takes:triage" },
-						{ name: "takes:human" },
-					],
+					labels: ["documentation", "takes:triage", "takes:human"],
 				},
 			],
 			mapText: mapDocWithEntries(400, 100),
@@ -590,7 +588,13 @@ describe("the scheduled §B budget reporter", () => {
 	it("ignores an open issue of another title under the same label", () => {
 		const fx = fixture({
 			words: OVER,
-			ghIssueList: [{ number: 7, title: "Something else entirely" }],
+			ghIssueList: [
+				{
+					number: 7,
+					title: "Something else entirely",
+					labels: [LABEL],
+				},
+			],
 		});
 
 		expect(run(fx).output).toContain("Filed ");

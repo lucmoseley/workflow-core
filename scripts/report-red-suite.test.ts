@@ -11,6 +11,7 @@ import { runInProcess } from "./lib/run-in-process";
 import { shellQuote } from "./lib/sh-quote.js";
 
 const SCRIPT = path.join(__dirname, "report-red-suite.js");
+const ISSUES_FAKE = path.join(__dirname, "lib", "gh-issues-fake.js");
 const TITLE = "The scheduled full-suite run is red on main";
 const SUITE_JOB = "Full suite";
 const CI_JOB = "Tests and guards";
@@ -103,13 +104,14 @@ function fixture(opts: {
 		JSON.stringify(runs.map(({ suite: _suite, ...listedRun }) => listedRun));
 	fs.writeFileSync(path.join(root, "runList.json"), listed(sweeps));
 	fs.writeFileSync(path.join(root, "runList-ci.json"), listed(ciRuns));
+	const asTracked = (rows: unknown) =>
+		(rows as object[]).map((r) => ({ labels: ["ci-red"], ...r }));
 	fs.writeFileSync(
-		path.join(root, "issueList.json"),
-		JSON.stringify(opts.openIssues ?? []),
-	);
-	fs.writeFileSync(
-		path.join(root, "closedList.json"),
-		JSON.stringify(opts.closedIssues ?? []),
+		path.join(root, "issues.json"),
+		JSON.stringify([
+			...asTracked(opts.openIssues ?? []),
+			...asTracked(opts.closedIssues ?? []),
+		]),
 	);
 	fs.writeFileSync(
 		path.join(root, "issueView.json"),
@@ -141,9 +143,8 @@ function fixture(opts: {
 		[
 			"#!/bin/sh",
 			`{ echo '===CALL==='; for a in "$@"; do echo "$a"; done; } >> ${shellQuote(argvLog)}`,
-			'if [ "$1" = "issue" ] && [ "$2" = "list" ]; then',
-			'  case " $* " in *" closed "*) list=closedList ;; *) list=issueList ;; esac',
-			`  cat ${shellQuote(root)}/"$list".json`,
+			'if [ "$1" = "api" ]; then',
+			`  exec node ${shellQuote(ISSUES_FAKE)} ${shellQuote(path.join(root, "issues.json"))} "$@"`,
 			'elif [ "$1" = "issue" ] && [ "$2" = "view" ]; then',
 			`  cat ${shellQuote(path.join(root, "issueView.json"))}`,
 			'elif [ "$1" = "run" ] && [ "$2" = "list" ]; then',
@@ -278,7 +279,7 @@ describe("filing", () => {
 
 	it("exits NON-zero when gh refuses, rather than filing nothing quietly", () => {
 		const f = fixture({ commits: 2 });
-		fs.rmSync(path.join(f.root, "issueList.json"));
+		fs.rmSync(path.join(f.root, "issues.json"));
 		expect(() => run(f)).toThrow();
 	});
 });
@@ -623,9 +624,11 @@ describe("de-duplication", () => {
 	it("looks the open issue up under ci-red, not under urgent", () => {
 		const f = fixture({ commits: 2 });
 		run(f);
-		const list = callOf(f, "list") as string[];
-		expect(list).toContain("ci-red");
-		expect(list).not.toContain("urgent");
+		const read = f
+			.ghCalls()
+			.find((c) => c[0] === "api" && /^repos\/.+\/issues$/.test(c[1] ?? ""));
+		expect(read).toContain("labels=ci-red");
+		expect((read as string[]).join(" ")).not.toContain("urgent");
 	});
 });
 

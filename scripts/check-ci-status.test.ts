@@ -22,6 +22,7 @@ import { shellQuote } from "./lib/sh-quote.js";
 import { sleepSync } from "./lib/sleep-sync.js";
 
 const SCRIPT = path.join(__dirname, "check-ci-status.js");
+const ISSUES_FAKE = path.join(__dirname, "lib", "gh-issues-fake.js");
 
 const sb = freshSandbox();
 
@@ -117,7 +118,7 @@ beforeEach(() => {
 			sb.dir,
 			"#!/bin/sh\n" +
 				`echo "$@" >> ${shellQuote(ghArgsFile)}\n` +
-				`[ "$1" = "issue" ] && { echo "$@" >> ${shellQuote(issueArgsFile)}; exec cat ${shellQuote(issuesFile)}; }\n` +
+				`case "$1 $2" in "api repos/"*/issues) echo "$@" >> ${shellQuote(issueArgsFile)}; exec node ${shellQuote(ISSUES_FAKE)} ${shellQuote(issuesFile)} "$@" ;; esac\n` +
 				'for a in "$@"; do\n' +
 				`  [ "$a" = "view" ] && exec cat ${shellQuote(jobsFile)}\n` +
 				`  [ "$a" = "workflow" ] && exec cat ${shellQuote(workflowsFile)}\n` +
@@ -719,9 +720,7 @@ describe("a red run says whether an open issue already covers it (#532)", () => 
 	const setIssues = (rows: { number: number; title: string }[]) =>
 		fs.writeFileSync(
 			issuesFile,
-			JSON.stringify(
-				rows.map((r) => ({ ...r, labels: [{ name: redSuite.LABEL }] })),
-			),
+			JSON.stringify(rows.map((r) => ({ ...r, labels: [redSuite.LABEL] }))),
 		);
 	const ticket = (answer: string) =>
 		`Ticket for ${redSuite.SUITE_JOB}: ${answer}`;
@@ -737,7 +736,7 @@ describe("a red run says whether an open issue already covers it (#532)", () => 
 		const out = check(["--notify"]).stdout;
 		expect(out).toContain(ticket("covered by #612"));
 		expect(fs.readFileSync(issueArgsFile, "utf8")).toContain(
-			`--label ${redSuite.LABEL}`,
+			`labels=${redSuite.LABEL}`,
 		);
 	});
 
@@ -2072,7 +2071,9 @@ describe("an established red sweep is reported (mantahostels#2203)", () => {
 		]);
 		fs.writeFileSync(
 			issuesFile,
-			JSON.stringify([{ number: 612, title: redSuite.TITLE, labels: [] }]),
+			JSON.stringify([
+				{ number: 612, title: redSuite.TITLE, labels: [redSuite.LABEL] },
+			]),
 		);
 
 		expect(check([], buildAt(SWEEP_NOW)).stderr).toContain(

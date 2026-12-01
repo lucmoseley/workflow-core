@@ -11,6 +11,8 @@ import { runInProcess } from "./lib/run-in-process";
 import { shellQuote } from "./lib/sh-quote.js";
 
 const SCRIPT = path.join(__dirname, "report-manual-staleness.js");
+const ISSUES_FAKE = path.join(__dirname, "lib", "gh-issues-fake.js");
+const { LABEL } = require("./report-manual-staleness.js");
 
 const temps: string[] = [];
 afterEach(() => {
@@ -50,8 +52,8 @@ function fixture(opts: {
 		[
 			"#!/bin/sh",
 			`printf '%s\\n' "$*" >> ${shellQuote(argvLog)}`,
-			'if [ "$1" = "issue" ] && [ "$2" = "list" ]; then',
-			`  cat ${shellQuote(path.join(root, "issues.json"))}`,
+			'if [ "$1" = "api" ]; then',
+			`  exec node ${shellQuote(ISSUES_FAKE)} ${shellQuote(path.join(root, "issues.json"))} "$@"`,
 			'elif [ "$1" = "issue" ] && [ "$2" = "view" ]; then',
 			`  cat ${shellQuote(issueBody.bodyFile)}`,
 			'elif [ "$1" = "issue" ] && [ "$2" = "create" ]; then',
@@ -62,7 +64,9 @@ function fixture(opts: {
 	).gh;
 	fs.writeFileSync(
 		path.join(root, "issues.json"),
-		JSON.stringify(opts.ghIssueList),
+		JSON.stringify(
+			(opts.ghIssueList as object[]).map((r) => ({ labels: [LABEL], ...r })),
+		),
 	);
 
 	return { root, ghStub, argvLog, issueBody, freshnessStub };

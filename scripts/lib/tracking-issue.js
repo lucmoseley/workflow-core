@@ -17,21 +17,18 @@ const issueBodyScript = () =>
 
 /**
  * @param {unknown} row
- * @param {"closedAt" | "closed_at"} closedKey
- * @param {"createdAt" | "created_at"} createdKey
  * @returns {TrackingRow}
  */
-function toTrackingRow(row, closedKey, createdKey) {
+function toTrackingRow(row) {
 	const r = asObject(row);
 	if (typeof r?.number !== "number" || typeof r.title !== "string")
 		throw new Error("gh answered an issue row with no number or title");
-	const closedAt = r[closedKey];
 	return {
 		number: r.number,
 		title: r.title,
 		labels: labelNames(r.labels),
-		closedAt: typeof closedAt === "string" && closedAt ? closedAt : null,
-		createdAt: stringOrEmpty(r[createdKey]),
+		closedAt: typeof r.closedAt === "string" && r.closedAt ? r.closedAt : null,
+		createdAt: stringOrEmpty(r.createdAt),
 	};
 }
 
@@ -43,8 +40,9 @@ function toTrackingRow(row, closedKey, createdKey) {
  */
 function readRows({ label, repo }, state, opts) {
 	if (label)
-		return ghIssuesWithLabel(state, label, { repo, opts }).map((row) =>
-			toTrackingRow(row, "closed_at", "created_at"),
+		return ghIssuesWithLabel(state, label, { repo, opts }).map(
+			({ closed_at, created_at, ...row }) =>
+				toTrackingRow({ ...row, closedAt: closed_at, createdAt: created_at }),
 		);
 	return ghIssueListAll(
 		"issues",
@@ -56,7 +54,7 @@ function readRows({ label, repo }, state, opts) {
 			"number,title,labels,closedAt,createdAt",
 		],
 		opts,
-	).map((row) => toTrackingRow(row, "closedAt", "createdAt"));
+	).map(toTrackingRow);
 }
 
 /**
