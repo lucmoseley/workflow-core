@@ -18,6 +18,7 @@ import {
 	PROGRAMS,
 	touchedByRow,
 } from "./post-commit-steps.js";
+import { armed } from "./precommit-arm.js";
 import type { Row, StagedEntry } from "./precommit-dispatch.js";
 import { dispatch } from "./precommit-dispatch.js";
 import { coreRoot } from "./script-path.js";
@@ -181,6 +182,20 @@ function readCommitPaths(io: HookIo, commit: string): StagedEntry[] {
 	return entries;
 }
 
+const existsIn =
+	(io: HookIo) =>
+	(rel: string): boolean =>
+		fs.existsSync(path.join(io.cwd, rel));
+
+export function armedRows(
+	io: HookIo,
+	commit: string,
+	rows: AfterRow[] = AFTER_ROWS,
+): AfterRow[] {
+	const paths = readCommitPaths(io, commit);
+	return rows.filter((row) => armed(row.arm, paths, [], existsIn(io)));
+}
+
 export function runAfterCommit(
 	io: HookIo,
 	{
@@ -213,7 +228,7 @@ export function runAfterCommit(
 		ports: {
 			staged: () => readCommitPaths(io, commit),
 			computed: () => [],
-			exists: (rel) => fs.existsSync(path.join(io.cwd, rel)),
+			exists: existsIn(io),
 			load: (row) => async () => {
 				try {
 					return await row.run(run, programs);

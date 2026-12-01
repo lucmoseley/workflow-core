@@ -514,8 +514,8 @@
 			"source": "#2586, #3268, #3583, #4866, #5092"
 		},
 		"scripts/guard-typecheck-owed.js": {
-			"digest": "af3230aa047504af",
-			"verdict": "at need (the Stop ending a turn whose commit's after-commit type-check ran RED with no Bash call since to hear it). Re-fed under #6226 at ddb641f0e through the guard's process in a throwaway repository, the RED record written by after-commit-notice-host.js's recordRed; figures are whole hook stdout, the reason text in brackets. An unheard RED record 497 B (463), naming its time and the command and quoting the checker's output, then 0 B on the next Stop, the record taken. A neighbour's RED record and no record 0 B. Cap, with that first block counted, 497 and 832 B, the last with the last-block notice, then 0 B. Each run 94–130 ms against the entry's 15 s.",
+			"digest": "d27b1615f967beb6",
+			"verdict": "at need (the Stop ending a turn whose commit's after-commit type-check ran RED with no Bash call since to hear it). Re-fed under #6226 at 48bb32014 through the guard's process in a throwaway repository, the RED record written by after-commit-notice-host.mts's recordRed; figures are whole hook stdout, the reason text in brackets. An unheard RED record 443 B (409), naming its time and the command and quoting the checker's output, then 0 B on the next Stop, the record taken. A neighbour's RED record and no record 0 B. Cap, with that first block counted, 443 and 778 B, the last with the last-block notice, then 0 B. Each run 130–212 ms against the entry's 15 s.",
 			"selfSufficient": "yes — the RED report quotes the checker's output, says it ran on the committed tree alone, names ci.yml's Typecheck step as the gate, and carries the fix-your-errors line and the re-send inline.",
 			"source": "#5371, #6226"
 		},

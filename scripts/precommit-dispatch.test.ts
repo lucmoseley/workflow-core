@@ -544,12 +544,16 @@ describe("the gate stamp (#6226)", () => {
 		fs.rmSync(tmp);
 	};
 
-	it("runs every row once the index, HEAD or hook code differs from the stamp's", () => {
+	it("stands down the index-only rows alone on a stamp of the same index, HEAD and hook code, and runs every row once any of the three changes", () => {
 		const s = buildStampRepo();
 		const first = s.run({ WFC_GATE_RECORD: s.stamp });
 		expect(first.code, first.err).toBe(0);
 		expect(first.loaded).toEqual(ALL);
 		expect(fs.existsSync(s.stamp)).toBe(true);
+		const again = s.run();
+		expect(again.code, again.err).toBe(0);
+		expect(again.loaded).toEqual(runAlways);
+		expect(again.err).toContain(stood);
 		const changes: [string, () => void][] = [
 			[
 				"index",

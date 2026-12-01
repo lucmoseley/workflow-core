@@ -7,7 +7,7 @@ import {
 	recordOrReturn,
 	short,
 } from "./lib/after-commit-notice-host.mts";
-import { AFTER_ROWS, runAfterCommit } from "./lib/after-commit-rows.mts";
+import { armedRows, runAfterCommit } from "./lib/after-commit-rows.mts";
 import { pidAlive } from "./lib/arbiter-proc.js";
 import { writeFileAtomic } from "./lib/atomic-write.js";
 import { caught, ignoreFailure, orFallback } from "./lib/caught.js";
@@ -33,6 +33,8 @@ const SUPERSEDE_WAIT_MS = 10_000;
 // guess, #6226
 const SUPERSEDE_POLL_MS = 50;
 const UNHEARD = { err: { write: () => true } };
+const ARMED_TAG = "armed ";
+const RAN_TAG = "ran ";
 
 interface RunRecord {
 	pid: number;
@@ -77,8 +79,15 @@ function killedOlder(older: RunRecord): boolean {
 const replacedBy = (newer: string): string =>
 	`the run for the newer commit ${short(newer)} replaced it`;
 
-const unrunOf = (finished: Set<string>): string[] =>
-	AFTER_ROWS.map((r) => r.id).filter((id) => !finished.has(id));
+const unrunOf = (armed: string[], finished: Set<string>): string[] =>
+	armed.filter((id) => !finished.has(id));
+
+function unrunIn(progress: string): string[] {
+	const lines = progress.split("\n");
+	const tagged = (tag: string) =>
+		lines.filter((l) => l.startsWith(tag)).map((l) => l.slice(tag.length));
+	return unrunOf(tagged(ARMED_TAG), new Set(tagged(RAN_TAG)));
+}
 
 const doneFileOf = (gitDir: string, pid: number): string =>
 	path.join(gitDir, `${RUN_FILE}.${pid}.done`);
@@ -97,7 +106,7 @@ function endOlder(
 	record(
 		didNotRun(
 			older.commit,
-			unrunOf(new Set(done.state === "read" ? done.data.split("\n") : [])),
+			done.state === "read" ? unrunIn(done.data) : [],
 			killed
 				? replacedBy(commit)
 				: "it ended before it finished, killed from outside or stopped with the machine",
@@ -107,9 +116,12 @@ function endOlder(
 }
 
 function claimRun(
-	cwd: string,
-	env: NodeJS.ProcessEnv,
-	commit: string,
+	{
+		cwd,
+		env,
+		commit,
+		armed,
+	}: { cwd: string; env: NodeJS.ProcessEnv; commit: string; armed: string[] },
 	record: (text: string) => void,
 ): Claimed | null {
 	const gitDir = readHookGitDir(cwd, env);
@@ -117,7 +129,7 @@ function claimRun(
 	const runFile = path.join(gitDir, RUN_FILE);
 	const doneFile = doneFileOf(gitDir, process.pid);
 	const older = readRun(runFile);
-	fs.writeFileSync(doneFile, "");
+	fs.writeFileSync(doneFile, armed.map((id) => `${ARMED_TAG}${id}\n`).join(""));
 	writeFileAtomic(runFile, JSON.stringify({ pid: process.pid, commit }));
 	if (older) endOlder(gitDir, older, commit, record);
 	return { runFile, doneFile };
@@ -137,7 +149,8 @@ async function runDetached({
 		const left = recordOrReturn(cwd, env, text);
 		if (left) writeFd(2, `${left}\n`);
 	};
-	const claimed = claimRun(cwd, env, commit, record);
+	let armed: string[] = [];
+	let claimed: Claimed | null = null;
 	const supersededBy = () => {
 		if (!claimed) return null;
 		const now = readRun(claimed.runFile);
@@ -164,10 +177,14 @@ async function runDetached({
 	};
 	const signalled = catchSignals();
 	try {
+		const rows = armedRows({ cwd, env }, commit);
+		armed = rows.map((r) => r.id);
+		claimed = claimRun({ cwd, env, commit, armed }, record);
 		const code = await runAfterCommit(
 			{ cwd, env },
 			{
 				commit,
+				rows,
 				write: (_fd, text) => {
 					said += text;
 				},
@@ -179,13 +196,16 @@ async function runDetached({
 				committedTree,
 				ran: (id) => {
 					ran.add(id);
-					if (claimed)
-						ignoreFailure(() => fs.appendFileSync(claimed.doneFile, `${id}\n`));
+					const doneFile = claimed?.doneFile;
+					if (doneFile)
+						ignoreFailure(() =>
+							fs.appendFileSync(doneFile, `${RAN_TAG}${id}\n`),
+						);
 				},
 			},
 		);
 		report();
-		const unrun = unrunOf(ran);
+		const unrun = unrunOf(armed, ran);
 		if (code !== 0 && unrun.length > 0) {
 			const newer = supersededBy();
 			record(
@@ -201,16 +221,17 @@ async function runDetached({
 		record(
 			didNotRun(
 				commit,
-				unrunOf(ran),
+				unrunOf(armed, ran),
 				`it threw: ${caught(e).message.split("\n")[0]}`,
 			),
 		);
 	} finally {
 		if (isolated) removeIsolated(toplevel, isolated, UNHEARD);
-		if (claimed) {
-			ignoreFailure(() => fs.rmSync(claimed.doneFile));
-			if (readRun(claimed.runFile)?.pid === process.pid)
-				ignoreFailure(() => fs.rmSync(claimed.runFile));
+		const ours = claimed;
+		if (ours) {
+			ignoreFailure(() => fs.rmSync(ours.doneFile));
+			if (readRun(ours.runFile)?.pid === process.pid)
+				ignoreFailure(() => fs.rmSync(ours.runFile));
 		}
 	}
 }

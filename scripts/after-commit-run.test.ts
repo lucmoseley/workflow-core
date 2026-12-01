@@ -8,14 +8,17 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readText } from "./lib/file-read.js";
 import { runCore } from "./lib/guard-core-testkit";
+import { chargeMb } from "./lib/launch-charge.js";
 import { MARKERS_REL } from "./lib/marker-root.js";
 import {
 	buildTempRepo,
 	registerTempCleanup,
 } from "./lib/precommit-gate-harness";
 import { writePsStub } from "./lib/ps-stub";
+import { QUEUE_POLL_MS } from "./lib/queue-poll.js";
 import { copyRequireClosure } from "./lib/require-closure-testkit";
 import { readStopGuardBlock } from "./lib/stop-guard-testkit";
+import { rungMb } from "./lib/suite-ladder.js";
 
 const temps = registerTempCleanup();
 const ROOT = path.join(__dirname, "..");
@@ -31,8 +34,16 @@ const TWO_RUNS_MS = 2 * SETTLE_MS;
 const GATE_WAIT_MS = 30_000;
 // guess, #6226
 const GATE_POLL_MS = 50;
-// guess, #6226: past queue-run's 10 s QUEUE_POLL_MS, so the slot is looked at while held
-const HELD_MS = 12_000;
+// guess, #6226: room past one poll, so the slot is looked at while held
+const HELD_MARGIN_MS = 2000;
+const HELD_MS = QUEUE_POLL_MS + HELD_MARGIN_MS;
+// guess, #6226: room past the rung, so only the held slot can hold the type-check
+const AMPLE_MARGIN_MB = 1024;
+const TSC_PEAK_MB = chargeMb({ kind: "tsc" });
+const AMPLE_MB = rungMb(TSC_PEAK_MB) + AMPLE_MARGIN_MB;
+// guess, #6226: each poll reads a Bash answer, so fewer than waitFor's 50 ms default
+const HEAR_POLL_MS = 200;
+const UNTIL_GATE = 'until [ -e "$AFTER_GATE" ]; do sleep 0.05; done';
 const STOP_GUARD = path.join(__dirname, "guard-typecheck-owed.js");
 const RED_LINE = "a.ts(1,1): error TS2322: stub red";
 
@@ -193,7 +204,7 @@ async function heard(bash: () => string, needle: string) {
 			said += bash();
 			expect(said).toContain(needle);
 		},
-		{ timeout: SETTLE_MS, interval: 200 },
+		{ timeout: SETTLE_MS, interval: HEAR_POLL_MS },
 	);
 	return said;
 }
@@ -301,31 +312,36 @@ describe("the after-commit run", () => {
 		ONE_RUN_MS,
 	);
 
-	it(
-		"names the steps an older run did not finish where it was found dead, its run file left behind",
-		async () => {
-			const repo = buildHookedRepo();
-			const dead = spawnSync(process.execPath, ["-e", ""]).pid ?? 0;
-			const older = "0123456789abcdef0123456789abcdef01234567";
-			fs.writeFileSync(
-				path.join(repo.root, ".git", RUN_FILE),
-				JSON.stringify({ pid: dead, commit: older }),
-			);
-			fs.writeFileSync(
-				path.join(repo.root, ".git", `${RUN_FILE}.${dead}.done`),
-				"new-shared-faults\ninstruction-surface\n",
-			);
-			repo.open();
+	it.each([
+		["txt", false],
+		["ts", true],
+	] as const)(
+		"names only the armed steps an older run did not finish where it was found dead, for a .%s commit",
+		async (ext, typecheck) => {
+			const repo = buildHookedRepo({ typecheck: UNTIL_GATE });
+			const first = repo.commit({ ext });
+			await repo.started(first.sha);
+			const pid = repo.readRun()?.pid ?? 0;
+			spawnSync("kill", ["-KILL", "--", `-${pid}`]);
+			await vi.waitFor(() => {
+				const cmdline = readText(`/proc/${pid}/cmdline`);
+				expect(
+					cmdline.state === "read" && cmdline.data.includes("after-commit-run"),
+				).toBe(false);
+			});
 
-			const r = repo.commit();
-			await repo.finished(r.sha);
+			repo.commit();
 
-			const said = await heard(repo.bash, "012345678 did not finish");
+			const said = await heard(
+				repo.bash,
+				`${first.sha.slice(0, 9)} did not finish`,
+			);
 			expect(said).toContain(
-				"guard-registry, typecheck, user-settings-drift, code-standards did not run — it ended before it finished",
+				"user-settings-drift, code-standards did not run — it ended before it finished",
 			);
+			expect(said.includes("typecheck")).toBe(typecheck);
 		},
-		ONE_RUN_MS,
+		TWO_RUNS_MS,
 	);
 });
 
@@ -365,7 +381,7 @@ describe("the after-commit type-check (#6226)", () => {
 				{ name: "ps-tsc" },
 			);
 			const meminfo = path.join(holder, "meminfo");
-			fs.writeFileSync(meminfo, `MemAvailable:    ${9000 * 1024} kB\n`);
+			fs.writeFileSync(meminfo, `MemAvailable:    ${AMPLE_MB * 1024} kB\n`);
 			const repo = buildHookedRepo({
 				typecheck: `node ${queue} --tsc -- sh -c 'touch "$TC_RAN"; echo "${RED_LINE}"; exit 1'`,
 				extraEnv: {
