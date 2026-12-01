@@ -1,5 +1,4 @@
 // @vitest-environment node
-// #6181
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -13,10 +12,11 @@ import {
 	describe,
 	expect,
 	it,
+	vi,
 } from "vitest";
+import { inProcess, spawned } from "./lib/check-in-process-testkit";
 import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture";
-import { keptSpawn } from "./lib/kept-spawn.js";
-import { buildTree } from "./lib/plugin-tree.js";
+import { copyRequireClosure } from "./lib/require-closure-testkit";
 
 const SCRIPT = path.resolve(__dirname, "check-jsdoc-any.mts");
 
@@ -37,20 +37,19 @@ const commitAll = () => {
 	git("commit", "-qm", "seed");
 };
 
-const runAt = (script: string, args: string[]) => {
-	const r = keptSpawn("boundary").spawnSync(
-		process.execPath,
-		[script, ...args],
-		{
-			cwd: root,
-			encoding: "utf8",
-			env: { ...process.env, GITHUB_ACTIONS: "", CLAUDE_PROJECT_DIR: root },
-		},
-	);
-	return { status: r.status ?? -1, out: `${r.stdout}${r.stderr}` };
-};
+const buildOutcome = (r: {
+	exit: number | null;
+	stdout: string;
+	stderr: string;
+}) => ({
+	status: r.exit ?? -1,
+	out: `${r.stdout}${r.stderr}`,
+});
 
-const gate = () => runAt(SCRIPT, ["--against", "HEAD"]);
+const runIn = async (args: string[]) =>
+	buildOutcome(await inProcess(SCRIPT, args, root));
+
+const gate = () => runIn(["--against", "HEAD"]);
 
 const fn = (doc: string, name = "f") =>
 	`/** ${doc} */\nfunction ${name}(a) {\n\treturn a;\n}\nmodule.exports = { ${name} };\n`;
@@ -58,6 +57,7 @@ const fn = (doc: string, name = "f") =>
 const repoTemplate = defineTemplate(identityRepoTemplate);
 
 beforeEach(() => {
+	vi.stubEnv("GITHUB_ACTIONS", "");
 	root = repoTemplate.instantiate(
 		fs.mkdtempSync(path.join(os.tmpdir(), "jsdoc-any-")),
 	);
@@ -67,12 +67,13 @@ beforeEach(() => {
 	commitAll();
 });
 afterEach(() => {
+	vi.unstubAllEnvs();
 	fs.rmSync(root, { recursive: true, force: true });
 	fs.rmSync(hooks, { recursive: true, force: true });
 });
 
 describe("check-jsdoc-any --against", () => {
-	it("refuses every spelling of a JSDoc any added to a clean file, naming file, line, annotation and remedy", () => {
+	it("refuses every spelling of a JSDoc any added to a clean file, naming file, line, annotation and remedy", async () => {
 		const forms: [string, string, string][] = [
 			["bare", "@param {any} a", "@param {any}"],
 			["array", "@param {any[]} a", "@param {any[]}"],
@@ -89,7 +90,7 @@ describe("check-jsdoc-any --against", () => {
 		for (const [name, doc] of forms) put(`scripts/lib/${name}.js`, fn(doc));
 		git("add", "-A");
 
-		const r = gate();
+		const r = await gate();
 
 		expect(r.status).toBe(1);
 		for (const [name, , annotation] of forms)
@@ -97,37 +98,37 @@ describe("check-jsdoc-any --against", () => {
 		expect(r.out).toContain("Write `unknown` and narrow it before use");
 	});
 
-	it("passes an edit that adds none to a file already holding one", () => {
+	it("passes an edit that adds none to a file already holding one", async () => {
 		put("scripts/held.js", fn("@param {any} a"));
 		commitAll();
 		put("scripts/held.js", `${fn("@param {any} a")}// a later line\n`);
 		git("add", "-A");
 
-		expect(gate().status).toBe(0);
+		expect((await gate()).status).toBe(0);
 	});
 
-	it("passes a held annotation moved to another line", () => {
+	it("passes a held annotation moved to another line", async () => {
 		put("scripts/held.js", fn("@param {any} a"));
 		commitAll();
 		put("scripts/held.js", `\n\n${fn("@param {any} a")}`);
 		git("add", "-A");
 
-		expect(gate().status).toBe(0);
+		expect((await gate()).status).toBe(0);
 	});
 
-	it("refuses a reword that raises the file's count", () => {
+	it("refuses a reword that raises the file's count", async () => {
 		put("scripts/held.js", fn("@param {Record<string, any>} a"));
 		commitAll();
 		put("scripts/held.js", fn("@param {Map<any, any>} a"));
 		git("add", "-A");
 
-		const r = gate();
+		const r = await gate();
 
 		expect(r.status).toBe(1);
 		expect(r.out).toContain("scripts/held.js carries 2 JSDoc `any`");
 	});
 
-	it("passes a .mts file and a test file, which it does not judge", () => {
+	it("passes a .mts file and a test file, which it does not judge", async () => {
 		put(
 			"scripts/lib/typed.mts",
 			"/** @param {any} a */\nexport const f = (a: unknown) => a;\n",
@@ -135,7 +136,7 @@ describe("check-jsdoc-any --against", () => {
 		put("scripts/held.test.js", fn("@param {any} a"));
 		git("add", "-A");
 
-		expect(gate().status).toBe(0);
+		expect((await gate()).status).toBe(0);
 	});
 });
 
@@ -144,28 +145,28 @@ describe("check-jsdoc-any --against HEAD on a repo's first commit", () => {
 		git("update-ref", "-d", "HEAD");
 	});
 
-	it("passes a first commit whose .js holds no JSDoc any", () => {
-		const r = gate();
+	it("passes a first commit whose .js holds no JSDoc any", async () => {
+		const r = await gate();
 		expect(r.out).not.toMatch(/^BROKEN:/m);
 		expect(r.status).toBe(0);
 	});
 
-	it("refuses a first commit whose .js holds one", () => {
+	it("refuses a first commit whose .js holds one", async () => {
 		put("scripts/b.js", fn("@param {any} a"));
 		git("add", "-A");
-		const r = gate();
+		const r = await gate();
 		expect(r.out).toContain("scripts/b.js:1");
 		expect(r.status).toBe(1);
 	});
 });
 
 describe("check-jsdoc-any --list", () => {
-	it("prints every finding and a total, at WARN", () => {
+	it("prints every finding and a total, at WARN", async () => {
 		put("scripts/one.js", fn("@param {any} a"));
 		put("scripts/two.js", fn("@param {any} a\n * @returns {*}"));
 		commitAll();
 
-		const r = runAt(SCRIPT, ["--list"]);
+		const r = await runIn(["--list"]);
 
 		expect(r.status).toBe(0);
 		expect(r.out).toContain("scripts/one.js:1 `@param {any}`");
@@ -177,27 +178,30 @@ describe("check-jsdoc-any --list", () => {
 
 describe("the shipped copy, in an adopter with no typescript", () => {
 	let cache: string;
-	let plugin: string;
 	beforeAll(() => {
 		cache = fs.mkdtempSync(path.join(os.tmpdir(), "jsdoc-any-plugin-"));
-		plugin = path.join(cache, "plugin");
-		buildTree(path.resolve(__dirname, ".."), plugin);
+		copyRequireClosure(cache, path.resolve(__dirname, ".."), [
+			"scripts/check-jsdoc-any.mts",
+		]);
 	});
 	afterAll(() => fs.rmSync(cache, { recursive: true, force: true }));
 
-	it("says it did not run and why, at WARN, and exits 0", () => {
+	it("says once that it did not run and why, at WARN, and exits 0", async () => {
 		put("scripts/one.js", fn("@param {any} a"));
 		git("add", "-A");
 
-		const r = runAt(path.join(plugin, "scripts", "check-jsdoc-any.mts"), [
-			"--against",
-			"HEAD",
-		]);
+		const r = buildOutcome(
+			spawned(
+				path.join(cache, "scripts", "check-jsdoc-any.mts"),
+				["--against", "HEAD"],
+				root,
+			),
+		);
 
 		expect(r.status).toBe(0);
-		expect(r.out).toContain(
-			`did not run: typescript is not installed in ${root}`,
-		);
+		expect(
+			r.out.split(`did not run: typescript is not installed in ${root}`),
+		).toHaveLength(2);
 		expect(r.out).toContain("WARN:");
 	});
 });
