@@ -62,6 +62,9 @@ function readLocalStates(usersDir) {
 	});
 }
 
+/** @param {string} s */
+const asciiLower = (s) => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
+
 /**
  * @param {string} email
  * @param {string} usersDir
@@ -82,8 +85,7 @@ function findChromeProfile(email, usersDir) {
 	}
 	const matches = Object.entries(asObject(cache) ?? {}).filter(
 		([, v]) =>
-			String(asObject(v)?.user_name ?? "").toLowerCase() ===
-			email.toLowerCase(),
+			asciiLower(String(asObject(v)?.user_name ?? "")) === asciiLower(email),
 	);
 	const [match] = matches;
 	return match !== undefined && matches.length === 1

@@ -9,7 +9,6 @@ import { wakeChromeProfile } from "./chrome-profile.js";
 const GUARD = path.resolve(__dirname, "../browser-profile-guard.sh");
 
 let dir = "";
-let seats = 0;
 
 beforeEach(() => {
 	dir = fs.mkdtempSync(path.join(os.tmpdir(), "chrome-profile-contract-"));
@@ -28,7 +27,7 @@ const writeWorld = (email: string, cache: Record<string, unknown>) => {
 		path.join(store, "Local State"),
 		JSON.stringify({ profile: { info_cache: cache } }),
 	);
-	const seat = path.join(dir, `seat${seats++}`);
+	const seat = path.join(dir, "seat");
 	fs.mkdirSync(seat);
 	fs.writeFileSync(
 		path.join(seat, ".claude.json"),
@@ -60,7 +59,6 @@ const guardProfile = (users: string, seat: string): string | null => {
 			BROWSER_GUARD_WINDOWS_USERS: users,
 		},
 		encoding: "utf8",
-		timeout: 10_000,
 	});
 	const reason: string = JSON.parse(r.stdout).hookSpecificOutput
 		.permissionDecisionReason;
@@ -70,7 +68,7 @@ const guardProfile = (users: string, seat: string): string | null => {
 describe("the guard and chrome-profile.js match a seat to the same profile (#6129)", () => {
 	it.each<[string, string, Record<string, unknown>, string | null]>([
 		[
-			"an exact match",
+			"derives the profile whose account matches exactly",
 			"travel@example.test",
 			{
 				Default: { user_name: "x@example.test" },
@@ -79,7 +77,7 @@ describe("the guard and chrome-profile.js match a seat to the same profile (#612
 			"P1",
 		],
 		[
-			"an account in a different case from the profile",
+			"derives the profile whose account differs only in ASCII case",
 			"Travel@Example.test",
 			{
 				Default: { user_name: "x@example.test" },
@@ -88,7 +86,7 @@ describe("the guard and chrome-profile.js match a seat to the same profile (#612
 			"P1",
 		],
 		[
-			"two profiles differing only in case",
+			"derives none where two profiles differ only in case",
 			"travel@example.test",
 			{
 				P1: { user_name: "travel@example.test" },
@@ -97,7 +95,7 @@ describe("the guard and chrome-profile.js match a seat to the same profile (#612
 			null,
 		],
 		[
-			"a non-string user_name beside the match",
+			"derives the match past a non-string user_name",
 			"travel@example.test",
 			{
 				Default: { user_name: 7 },
@@ -107,9 +105,15 @@ describe("the guard and chrome-profile.js match a seat to the same profile (#612
 			"P1",
 		],
 		[
-			"no match",
+			"derives none where no profile matches",
 			"nobody@example.test",
 			{ P1: { user_name: "travel@example.test" } },
+			null,
+		],
+		[
+			"derives none where the account differs only in a non-ASCII letter's case",
+			"travel@exÄmple.test",
+			{ P1: { user_name: "travel@exämple.test" } },
 			null,
 		],
 	])("%s", (_, email, cache, want) => {

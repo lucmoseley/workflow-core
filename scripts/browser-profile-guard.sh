@@ -54,11 +54,20 @@ my $LEADERS = qr/^(?:sudo|doas|nohup|setsid|coproc|env|exec|command|builtin|nice
 my @written;
 my @commands;
 
-# #6129: code in another language names the Chrome executable as a string
-# (a WMI filter, a file being edited); only alongside a URL does it open a page.
-sub foreign {
+# #6129
+sub mask_unlaunched_chrome {
   my ($text) = @_;
-  $text =~ s/chrome\.exe/chrome_exe/gi unless $text =~ /\b(?:https?|file):/i;
+  my $launches = $text =~ m{
+    \b[a-z][a-z0-9+.-]*://
+    | \b(?:file|about|chrome|data|edge|mailto):
+    | \$env:
+    | \bStart-Process\b | \bstart\s | \bInvoke-Item\b | \bShellExecute | \bShell\.Application
+    | \bsubprocess\b | \bPopen\b | \bos\.(?:system|exec\w*|spawn\w*|startfile|popen)\b
+    | \bchild_process\b | \bspawn(?:Sync)?\s*\( | \bexec(?:File|Sync|FileSync)?\s*\( | \bsystem\s*\(
+    | &\s*["'\$]
+    | (?:^|[;&|\n\{])\s*["']?(?:[^\s"']*[\\/])?chrome\.exe
+  }xi;
+  $text =~ s/chrome\.exe/chrome_exe/gi unless $launches;
   return $text;
 }
 
@@ -122,11 +131,13 @@ sub scan {
     $in_word = 1;
     if ($before_command || $text =~ m{^(?:[A-Za-z]:)?[/\\].*\.exe$}i) { $out .= "$q$text$q" }
     elsif ($strings_run || ($here_string && ($names_shell || $names_interp))) {
-      if (!$names_passer && ($names_shell || $names_eval) && $text !~ /\$\(|`/) {
+      my $shell_text = !$names_passer && ($names_shell || $names_eval);
+      if ($shell_text && $text !~ /\$\(|`/) {
         my $x = $text;
         $out .= ';' . scan(\$x, '') . ';';
       }
-      else { $out .= ($names_passer || !($names_shell || $names_eval) ? "$q" . foreign($text) . "$q" : "$q$text$q") }
+      elsif ($shell_text) { $out .= "$q$text$q" }
+      else { $out .= $q . mask_unlaunched_chrome($text) . "$q$subs" }
     }
     else { $out .= '"' . $subs . ($text =~ /https?:/i ? 'https:' : '') . '"' }
     $word .= $text;
@@ -153,7 +164,7 @@ sub scan {
         last if $nl eq '';
       }
       if ($how eq 'shell') { $out .= ';' . scan(\$body, '') . ';' }
-      elsif ($how eq 'raw') { $out .= foreign($body) }
+      elsif ($how eq 'raw') { $out .= mask_unlaunched_chrome($body) }
       else {
         push @written, [$file, $body] if defined $file;
         $out .= (dq(\$body, 1))[1] unless $literal;
@@ -228,7 +239,7 @@ PERL
   run=$cmd
 }
 
-if grep -qiE 'chrome\.exe' <<<"$run" && ! grep -qiE -- '--profile-directory' <<<"$cmd"; then
+if grep -qiE '(^|[^a-z0-9_.-])chrome\.exe' <<<"$run" && ! grep -qiE -- '--profile-directory' <<<"$cmd"; then
   deny "chrome.exe without --profile-directory opens whichever profile Chrome picks, not this session's. $open_right $picker"
 fi
 

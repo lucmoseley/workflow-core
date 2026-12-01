@@ -256,24 +256,41 @@ describe("openers hidden from the first scan are refused (#1547 review)", () => 
 describe("another language's string naming chrome.exe opens nothing (#6129)", () => {
 	it.each([
 		[
-			"a WMI filter run through PowerShell",
+			"allows a WMI process filter run through PowerShell",
 			'powershell.exe -Command "Get-CimInstance Win32_Process -Filter \\"name=\'chrome.exe\'\\" | Select-Object ProcessId"',
 		],
 		[
-			"a heredoc fed to python that edits a file naming it",
-			"python3 - <<'EOF'\ns = open('a.js').read().replace(\"'no-chrome.exe'\", \"'x'\")\nEOF",
+			"allows a process listing run through cmd",
+			'cmd.exe /c "tasklist | findstr chrome.exe"',
 		],
-		["a node -e string", "node -e 'console.log(\"chrome.exe\")'"],
+		[
+			"allows a python heredoc that edits a file naming it",
+			"python3 - <<'EOF'\ns = open('a.js').read().replace(\"'chrome.exe'\", \"'x'\")\nEOF",
+		],
+		[
+			"allows a name that only ends in chrome.exe",
+			"python3 - <<'EOF'\nprint('no-chrome.exe https://x')\nEOF",
+		],
+		[
+			"allows a node -e string that prints it",
+			"node -e 'console.log(\"chrome.exe\")'",
+		],
 	])("%s", (_, command) => {
 		expect(verdict(command)).toBe("allow");
 	});
 
 	it.each([
 		'powershell.exe -Command "Start-Process chrome.exe https://x"',
+		'powershell.exe -Command "Start-Process chrome.exe www.example.com"',
+		'powershell.exe -Command "Start-Process chrome.exe -ArgumentList $env:U"',
+		'powershell.exe -Command "chrome.exe example.com"',
 		"powershell.exe -Command - <<'EOF'\nStart-Process chrome.exe https://x\nEOF",
+		"python3 -c \"import subprocess; subprocess.run(['/mnt/c/x/chrome.exe', 'example.com'])\"",
 		"python3 - <<'EOF'\nimport subprocess\nCHROME = '/mnt/c/x/chrome.exe'\nsubprocess.run([CHROME, 'https://x'])\nEOF",
+		'python3 -c "$(chrome.exe --new-window)"',
+		'node -e "x" "$(chrome.exe)"',
 		"bash -c 'chrome.exe'",
-	])("refuses one that opens a page or runs in a shell: %s", (command) => {
+	])("refuses one that launches it: %s", (command) => {
 		expect(verdict(command)).toBe("chrome");
 	});
 });
