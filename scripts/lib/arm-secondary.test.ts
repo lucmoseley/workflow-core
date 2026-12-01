@@ -326,7 +326,7 @@ describe("the commit-gate refusal table against the gates it copies (#2298)", ()
 
 const HOOK_CALLS: Record<string, (string | null)[]> = {
 	"scripts/precommit-dispatch.js": [null],
-	"scripts/lib/workflow-core-config.js": [null, null, null],
+	"scripts/lib/workflow-core-config.js": [null, null],
 	"scripts/check-digest-render.js": ["digest-render"],
 	"scripts/check-superseded-values.js": ["superseded-needle"],
 	"scripts/lib/formatters.js": ["ruff", null, null],
@@ -339,11 +339,8 @@ const HOOK_CALLS: Record<string, (string | null)[]> = {
 	"scripts/queue-run.js": ["test"],
 	"scripts/in-flight-runs.js": ["test"],
 	"scripts/lib/serialised.sh": ["shellcheck"],
-	"scripts/record-typecheck-red.js": [null],
 };
 const HOOK_NOTICES = [
-	"is RED — reporting only, this commit is NOT blocked.",
-	"skipped, not waited for, as this commit holds .git/index.lock",
 	"in the lock — no pre-lock green stands it down",
 	"no worktree holds this commit's tree alone",
 ];

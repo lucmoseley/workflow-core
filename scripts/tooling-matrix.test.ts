@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
+import { AFTER_ROWS } from "./lib/after-commit-rows.js";
 import { copyBiomeConfig } from "./lib/biome-config-testkit";
 import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture";
 import {
@@ -874,7 +875,6 @@ describe("base §0's floor — the shipped pre-commit's code gates in every repo
 		["gitleaks", /gitleaks\}" git --staged --redact \|\| exit 1/],
 		["`commands.check_staged`", /command check_staged/],
 		["ESLint, `--max-warnings 0`", /eslint --max-warnings 0/],
-		["`commands.typecheck`", /this commit is NOT blocked/],
 		[
 			"shellcheck, `-x --severity=style --exclude=SC2016`",
 			/shellcheck -x --severity=style --exclude=SC2016/,
@@ -897,10 +897,16 @@ describe("base §0's floor — the shipped pre-commit's code gates in every repo
 		expect(hook).toContain('scripts/precommit-dispatch.js "$@" || exit "$?"');
 	});
 
-	it.each([
-		["workflow-permissions", "gate"],
-		["code-standards", "warn"],
-	])(
+	it("names the code-standards and typecheck steps, which the after-commit run warns with", () => {
+		const row = AFTER_ROWS.find((r) => r.id === "code-standards");
+		expect(floor).toContain(`| \`${row?.script}\` |`);
+		expect(row?.policy).toBe("warn");
+		expect(floor).toContain("| `commands.typecheck` |");
+		expect(AFTER_ROWS.find((r) => r.id === "typecheck")?.policy).toBe("warn");
+		expect(read(".husky/post-commit")).toContain("post-commit-dispatch.js");
+	});
+
+	it.each([["workflow-permissions", "gate"]])(
 		"names the %s row's script, which the dispatcher runs as a %s",
 		(id, policy) => {
 			const row = GATES.find((g) => g.id === id);
@@ -927,7 +933,6 @@ describe("base §0's floor — the shipped pre-commit's code gates in every repo
 			"biome-staged",
 			"lib/infer-commands",
 			"lib/test-gate",
-			"record-typecheck-red",
 			"lib/precommit-gate",
 			"lib/precommit-gates",
 			"lib/hook-root",
