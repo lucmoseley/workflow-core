@@ -15,7 +15,11 @@ const { readText } = require("./file-read.js");
 const { MARKERS_REL } = require("./marker-root.js");
 const { hostRoot } = require("./host-root.js");
 const { writeFd } = require("./write-fd.js");
-const { asObject, isOptionalStringOrNull } = require("./json-shape.js");
+const {
+	asObject,
+	isOptionalStringOrNull,
+	isOptionalString,
+} = require("./json-shape.js");
 const { malformedAnswerError } = require("./outcome-error.js");
 
 /**
@@ -49,7 +53,7 @@ function isIssueRow(v) {
 		typeof o.number === "number" &&
 		typeof o.title === "string" &&
 		typeof o.html_url === "string" &&
-		(o.repository_url === undefined || typeof o.repository_url === "string") &&
+		isOptionalString(o.repository_url) &&
 		isOptionalStringOrNull(o.body) &&
 		(o.pull_request === undefined || asObject(o.pull_request) !== null)
 	);

@@ -7,6 +7,7 @@ const {
 	parseStrings,
 } = require("./refill-goal.js");
 const { readJson, writeJson } = require("./refill-json.js");
+const { isNumberOrNull, isStringOrNull } = require("./json-shape.js");
 
 /** @typedef {import("./refill-loop.js").LoopLaunch} LoopLaunch */
 /** @typedef {import("./refill-batch.js").Launching} Launching */
@@ -137,8 +138,8 @@ const isLaunch = (raw) =>
 	typeof raw.prompt === "string" &&
 	typeof raw.seat === "string" &&
 	typeof raw.launchedAt === "number" &&
-	(raw.finishedAt === null || typeof raw.finishedAt === "number") &&
-	(raw.jobId === null || typeof raw.jobId === "string");
+	isNumberOrNull(raw.finishedAt) &&
+	isStringOrNull(raw.jobId);
 
 /**
  * @param {unknown} raw

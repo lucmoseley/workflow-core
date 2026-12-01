@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const { writeFd } = require("./write-fd.js");
-const { asObject } = require("./json-shape.js");
+const { asObject, isNumberOrNull } = require("./json-shape.js");
 const { pythonBin } = require("./python-bin.js");
 const { TEST_PY_WORKERS } = require("./suite-launch.js");
 const { spawnInRunScope, endRunScope } = require("./user-scope.js");
@@ -192,7 +192,7 @@ function isInflight(v) {
 		}) &&
 		typeof o.finished === "number" &&
 		Number.isInteger(o.finished) &&
-		(o.collected === null || typeof o.collected === "number")
+		isNumberOrNull(o.collected)
 	);
 }
 

@@ -2,7 +2,12 @@ const fs = require("node:fs");
 const { writeFileAtomic } = require("./atomic-write.js");
 const { caught } = require("./caught.js");
 const { readText } = require("./file-read.js");
-const { asObject, isStringOrNull } = require("./json-shape.js");
+const {
+	asObject,
+	isStringOrNull,
+	isOptionalNumber,
+	isOptionalString,
+} = require("./json-shape.js");
 
 /**
  * @typedef {import("./queue-lander.js").Verdict} Verdict
@@ -344,7 +349,7 @@ const isCause = (u) => {
 		red: () =>
 			isStringList(o.files) &&
 			typeof o.iso === "string" &&
-			(o.mainRun === undefined || typeof o.mainRun === "number") &&
+			isOptionalNumber(o.mainRun) &&
 			(o.mainRed === undefined || isStringList(o.mainRed)) &&
 			marksValid,
 		unrecorded: () => true,
@@ -380,8 +385,8 @@ function parseDrop(d) {
 		!Number.isFinite(o.at) ||
 		!DROP_STATES.includes(String(state)) ||
 		!Number.isFinite(decidedAt) ||
-		!(o.settledOn === undefined || typeof o.settledOn === "string") ||
-		!(o.filingRefused === undefined || typeof o.filingRefused === "string") ||
+		!isOptionalString(o.settledOn) ||
+		!isOptionalString(o.filingRefused) ||
 		!(o.reapedAt === undefined || Number.isFinite(o.reapedAt))
 	)
 		return null;

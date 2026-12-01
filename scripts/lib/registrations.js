@@ -3,6 +3,7 @@ const { isToolCovered, MatcherError } = require("./core-hooks.js");
 const { siblingTests, spellSiblingTests } = require("./test-kind.js");
 const { CORE_ROW_NAMES } = require("./status-core-rows.js");
 const { loadStatusChecks } = require("./workflow-core-config.js");
+const { isStringOrNull } = require("./json-shape.js");
 
 const HOST_REGISTRATIONS = ".claude/registrations.json";
 
@@ -79,7 +80,7 @@ function shapeFaults(json) {
 		if (
 			typeof row?.event !== "string" ||
 			typeof row?.id !== "string" ||
-			!(row.matcher === null || typeof row.matcher === "string")
+			!isStringOrNull(row.matcher)
 		)
 			faults.push(
 				`\`hooks[${i}]\` needs a string \`event\`, a string \`id\` and a \`matcher\` that is a string or null`,

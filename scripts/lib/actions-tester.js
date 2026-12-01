@@ -38,7 +38,13 @@ const {
 const { markersDir } = require("./marker-root.js");
 const { DAY_MS, appendRetained } = require("./retained-jsonl.js");
 const { writeFd } = require("./write-fd.js");
-const { asObject, objectsOrThrow, isStringOrNull } = require("./json-shape.js");
+const {
+	asObject,
+	objectsOrThrow,
+	isStringOrNull,
+	isOptionalString,
+	isOptionalNumber,
+} = require("./json-shape.js");
 
 /** @typedef {import("./queue-lander.js").Verdict} Verdict */
 /** @typedef {import("./queue-lander.js").QueueTester} QueueTester */
@@ -493,8 +499,8 @@ function isStep(v) {
 		o !== null &&
 		typeof o.name === "string" &&
 		isStringOrNull(o.conclusion) &&
-		(o.startedAt === undefined || typeof o.startedAt === "string") &&
-		(o.completedAt === undefined || typeof o.completedAt === "string")
+		isOptionalString(o.startedAt) &&
+		isOptionalString(o.completedAt)
 	);
 }
 
@@ -508,7 +514,7 @@ function isJob(v) {
 		o !== null &&
 		typeof o.name === "string" &&
 		isStringOrNull(o.conclusion) &&
-		(o.databaseId === undefined || typeof o.databaseId === "number") &&
+		isOptionalNumber(o.databaseId) &&
 		(o.steps === undefined || (Array.isArray(o.steps) && o.steps.every(isStep)))
 	);
 }

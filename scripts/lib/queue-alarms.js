@@ -1,6 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const { objectsOrThrow } = require("./json-shape.js");
+const { objectsOrThrow, isStringOrNull } = require("./json-shape.js");
 
 const ALARMS = /** @type {const} */ ([
 	{ name: "Landing quiet 14h", file: "landing-quiet.yml" },
@@ -22,7 +22,7 @@ const RUN_LIMIT = 24;
  */
 const isAlarmRun = (r) =>
 	typeof r.databaseId === "number" &&
-	(r.conclusion === null || typeof r.conclusion === "string") &&
+	isStringOrNull(r.conclusion) &&
 	typeof r.createdAt === "string" &&
 	typeof r.headSha === "string";
 

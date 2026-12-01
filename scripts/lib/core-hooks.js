@@ -2,7 +2,11 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { coreRoot } = require("./script-path.js");
 const { caught } = require("./caught.js");
-const { asObject, isOptionalString } = require("./json-shape.js");
+const {
+	asObject,
+	isOptionalString,
+	isOptionalNumber,
+} = require("./json-shape.js");
 const { mainCheckout } = require("./main-checkout.js");
 const { writeFd } = require("./write-fd.js");
 const { execGit } = require("./git.js");
@@ -79,7 +83,7 @@ function isHook(v) {
 		isOptionalString(o.type) &&
 		isOptionalString(o.command) &&
 		isOptionalString(o.if) &&
-		(o.timeout === undefined || typeof o.timeout === "number") &&
+		isOptionalNumber(o.timeout) &&
 		(o.async === undefined || typeof o.async === "boolean")
 	);
 }
