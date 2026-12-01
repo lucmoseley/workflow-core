@@ -60,6 +60,13 @@ export const ROW_FIXTURES: Record<string, RowFixture> = {
 			scoped: true,
 		},
 	},
+	"ts-module-loads": {
+		fault: {
+			inherited: { "scripts/x.ts": 'const x = require("./x.js");\n' },
+			added: { "scripts/b.ts": 'const b = require("./b.js");\n' },
+			scoped: true,
+		},
+	},
 	"roadmap-pair": { path: "docs/reference-roadmap.html" },
 	"roadmap-valid": { path: "docs/reference-roadmap.html" },
 	"citation-tracker": { path: "README.md" },
