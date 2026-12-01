@@ -2750,6 +2750,18 @@
 			{
 				"needle": "~2.6 GB rung",
 				"scanned": true
+			},
+			{
+				"needle": "1,849 MB",
+				"scanned": true
+			},
+			{
+				"needle": "1849 MB",
+				"scanned": true
+			},
+			{
+				"needle": "~2.95 GB",
+				"scanned": true
 			}
 		],
 		"allowlist": [
