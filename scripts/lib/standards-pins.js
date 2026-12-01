@@ -6,7 +6,7 @@ const { orFallback } = require("./caught.js");
 const SPAN_RE = /`([^`]+)`/g;
 const LINE_PIN_RE = /^([\w./\-[\]]*):(\d+)(?:-(\d+))?$/;
 const PATH_RE =
-	/^[\w./\-[\]]+\.(?:ts|tsx|js|jsx|mjs|cjs|sh|md|json|ya?ml|py|html)$/;
+	/^[\w./\-[\]]+\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs|sh|md|json|ya?ml|py|html)$/;
 const QUOTE_RE = /\*"([^"]*)"\*/g;
 
 /**

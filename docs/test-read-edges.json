@@ -13249,7 +13249,8 @@
 			"scripts/lib/helper-surface.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
-			"scripts/rule-fallback-template.test.ts"
+			"scripts/rule-fallback-template.test.ts",
+			"scripts/tooling-matrix.test.ts"
 		],
 		"scripts/lib-closure-fixture.ts": [
 			"scripts/lib/generated-rule-copies.test.ts",

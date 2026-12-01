@@ -826,6 +826,32 @@ describe("§W — which gate runs it in CI", () => {
 	});
 });
 
+describe("§W's CI table — the #6115 rows", () => {
+	const table = (() => {
+		const local = read("docs/code-standards.md");
+		const start = local.indexOf("| Checker | CI `Lint and tests` |");
+		return local.slice(start, local.indexOf("\n\n", start));
+	})();
+
+	it("names the JSDoc-any count, which CI runs as --list and the commit gate refuses", () => {
+		expect(table).toContain("`scripts/check-jsdoc-any.mts`");
+		expect(read(".github/workflows/ci.yml")).toContain(
+			"run: npm run check:jsdoc-any",
+		);
+		expect(JSON.parse(read("package.json")).scripts["check:jsdoc-any"]).toBe(
+			"node scripts/check-jsdoc-any.mts --list",
+		);
+		expect(GATES.find((g) => g.id === "jsdoc-any")?.policy).toBe("gate");
+	});
+
+	it("names the lib async-graph check, which is a Vitest file", () => {
+		expect(table).toContain("`scripts/lib-async-graph.test.ts`");
+		expect(read("scripts/lib-async-graph.test.ts")).toContain(
+			"ERR_REQUIRE_ASYNC_MODULE",
+		);
+	});
+});
+
 describe("base §0's floor — the shipped pre-commit's code gates in every repo", () => {
 	const floor = (() => {
 		const base = read("docs/code-standards-base.md");

@@ -405,11 +405,15 @@ Every other library module stays under the rule, and a client component is never
 
 ## §N — programs
 
-### §N1 · CommonJS, and a shebang on an executable — **hard**
+### §N1 · ESM `.mts` for a new program or lib, and a shebang on an executable — **hard**
 
-*House, Node programs only*. Every `.js` program uses `require`, never `import`, and an executable carries `#!/usr/bin/env node` as line 1.
+*House, Node programs only* (#6074). A new program or library is ESM `.mts`, which Node runs by stripping its types. An executable carries `#!/usr/bin/env node` as line 1.
 
-A non-test `.ts` program is ESM; where it needs a CommonJS lib it reaches it through `createRequire`, because the lib is spawned as a plain node script by a bash hook and stays CommonJS. **Always `createRequire(import.meta.url)`, never `createRequire(__filename)`** (mantahostels#2191): `__filename` only resolves under Vitest's compatibility shim, so a non-test file copying it breaks when run directly by `node` — `scripts/vitest-inflight-reporter.ts:4` is the portable exemplar: *"const require = createRequire(import.meta.url);"*.
+- **Imports.** A `.mts` file imports a CommonJS `.js` lib with a plain named `import` that spells the `.js` extension, and another `.mts` by its full `.mts` path. A name used only as a type comes in through `import type`. `createRequire` never reaches a lib: it types the lib `any`.
+- **CommonJS callers.** An existing `.js` program stays CommonJS until its batch converts it. A CommonJS caller of a converted lib writes `require("./x.mts")`.
+- **No top-level `await` in a lib's graph.** A lib is anything under a `lib` folder or imported by another file. Nothing anywhere in its import graph awaits at top level, because `require` of such a module throws `ERR_REQUIRE_ASYNC_MODULE`. An entry-point program nothing imports may await at top level.
+- **No `__dirname` or `__filename`.** ESM has neither: use `import.meta.dirname` and `import.meta.filename`, and `import.meta.main` for the entry-point test.
+- **What stays `.ts`.** Test files (`*.test.ts`), the kits, fakes and fixtures they import, Vitest configs, setups and reporters, and the harness mod modules a `hooks.json` names (`hooks/register.ts` and each skill's `register.ts`). Vitest or the harness loads these, and Node never strips them itself. A Node-run program that is `.ts` today is renamed `.mts` when its batch reaches it.
 
 ### §N2 · A file opens with a comment only where a permitted kind needs one — **hard**
 
@@ -486,21 +490,21 @@ Stream discipline (`scripts/lib/check.js:32-36`): stdout is for machine readers 
 
 **Reported, never gated** (mantahostels#1799): the plugin's citation checker WARNs each unconsumed name. **A file spelling the name counts as a consumer only if it is neither a test nor test support (§G6), does not define one of its own, and names the exporting module** — a `require` or `import` of it, or its basename in a `path.join` or a spawned command (#1616), or, for a module the dispatcher's manifest loads, a `corePath(` call in a file reaching `guard-cores.js` (#4136), or, for the `SPEC` or `PROGRAM` of a script `precommit-gates.js` names in a `script:` row, a `fromCoreRoot(` call in a file reaching that table (#5628); a definer reading the name off an object is a consumer again, so a caller rebinding an import under its own name is safe. The scan is **textual**, so a name and module path spelled in a comment or a JSON value read as consumed, bar `docs/export-callers.json` itself. A test's or test support's own exports are never scanned.
 
-### §N8 · Every program `.js` is type-checked — **hard**
+### §N8 · Every program is type-checked at full `strict` — **hard**
 
-*Stack (`checkJs`)*. With `checkJs` on across the program `.js` files the repo's `tsconfig.json` includes, every file is checked at full `strict` and a new one needs nothing to opt in. No per-file `// @ts-check` pragma is owed (mantahostels#1464).
+*Stack (`tsc`)*. A `.mts` file is checked as TypeScript, and a remaining program `.js` through `checkJs`, both at full `strict`, until its batch converts it. A new file needs nothing to opt in, and no per-file `// @ts-check` pragma is owed (mantahostels#1464).
 
 **Full `strict` is the bar, and the target is zero errors under it** — `noImplicitAny` is not relaxed for scripts alone (mantahostels#1392).
 
 **§T8's missing-entry check is part of the bar** (#1380): programs are held to it as library code is, wherever `tsc` checks them.
 
-**Cannot satisfy it? Convert the file.** `// @ts-nocheck` silences a correctness check, which §G3 refuses, and a file declining on its own error count is one to convert, not to exempt (mantahostels#1397).
+**`any` is held on both sides** (#6115). Biome's `noExplicitAny` holds `.mts`. A JSDoc `{any}` or `{*}` in a `.js` file is invisible to Biome, so the plugin's `scripts/check-jsdoc-any.mts` refuses a commit that adds one, and its `--list` reports every one left.
 
-**Reported, never gated** (mantahostels#1464): the plugin's `scripts/check-scripts-typecheck.js` names every in-scope file carrying `// @ts-nocheck`, at WARN.
+**Cannot satisfy it? Convert the file to `.mts`.** `// @ts-nocheck` silences a correctness check, which §G3 refuses, and a file declining on its own error count is one to convert, not to exempt (mantahostels#1397). The plugin's `scripts/check-scripts-typecheck.js` names every in-scope file carrying `// @ts-nocheck`, at WARN.
+
+**Converting, a `@typedef` becomes an `interface` or a `type` per §T4.** TypeScript's "annotate with type from JSDoc" fix may move annotations someone already wrote into TypeScript syntax. A pass that infers types nobody wrote, such as the `inferFromUsage` codefix, is refused: it brings in types nobody judged (mantahostels#1409).
 
 **A catch binding stays `unknown`, as `strict` types it, and is read through `instanceof Error` or the plugin's `caught` (`scripts/lib/caught.js`)** (#1329, ruled at #1317). A thrown value promises no field at all: a thrown `null` makes `e.code` throw inside the handler meant to fail open. A cast of the binding — `NodeJS.ErrnoException`, `Error`, a hand-written shape — is §T2's unchecked assertion unless a runtime check precedes it. **An `any`, on a catch binding or anywhere else, is §G3's: prefer `unknown` and narrow.**
-
-**Annotate by hand, never through a generated pass such as TypeScript's `inferFromUsage` codefix** (mantahostels#1409).
 
 ### §N9 · A function returns its result rather than changing what it was passed — **judgement**
 
