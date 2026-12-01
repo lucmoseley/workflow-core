@@ -28,17 +28,20 @@ function logFailOpen(what, err) {
  * @returns {string}
  */
 function notice({ jobDir, root, sid }) {
-	const jobTmp = `${path.resolve(jobDir)}/tmp/`;
+	const jobTmp = `${jobDir}/tmp/`;
 	return `Background-job scratch: your preamble names ${jobTmp}, but a write straight into it is refused. Write scratch to ${root}/${SCRATCH_DIR} instead, each name ending in the session id's first eight characters before the extension: notes-${sid}.md. A fixture or child-session folder that must sit outside the repo may use a subfolder of that tmp/ (tmp/<name>/).`;
 }
 
-/** @param {string} jobDir */
-function readableDir(jobDir) {
+/**
+ * @param {string} dir
+ * @returns {unknown}
+ */
+function dirFault(dir) {
 	try {
-		fs.accessSync(jobDir, fs.constants.R_OK);
-		return fs.statSync(jobDir).isDirectory()
+		fs.accessSync(dir, fs.constants.R_OK);
+		return fs.statSync(dir).isDirectory()
 			? null
-			: new Error(`${jobDir} is not a directory`);
+			: new Error(`${dir} is not a directory`);
 	} catch (err) {
 		return err;
 	}
@@ -46,8 +49,8 @@ function readableDir(jobDir) {
 
 /** @param {string} raw */
 function main(raw) {
-	const jobDir = readJobDir(process.env);
-	if (jobDir === null) return;
+	const declared = readJobDir(process.env);
+	if (declared === null) return;
 	let payload;
 	try {
 		payload = asObject(JSON.parse(raw));
@@ -59,9 +62,10 @@ function main(raw) {
 		logFailOpen("payload unreadable", new Error("not a JSON object"));
 		return;
 	}
-	const unreadable = readableDir(path.resolve(jobDir));
-	if (unreadable) {
-		logFailOpen("job directory unreadable", unreadable);
+	const jobDir = path.resolve(declared);
+	const fault = dirFault(jobDir);
+	if (fault) {
+		logFailOpen("job directory unreadable", fault);
 		return;
 	}
 	const cwd = sessionDir(payload);

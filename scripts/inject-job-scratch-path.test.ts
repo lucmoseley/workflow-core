@@ -2,51 +2,43 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { defineTemplate, trioTemplate } from "./lib/git-fixture";
 import { readGuardErrorsLog } from "./lib/guard-errors-log";
-import { gitIn } from "./lib/repo-tree-testkit";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const HOOK = path.join(__dirname, "inject-job-scratch-path.js");
 const SID = "abcdef12-3456-7890-abcd-ef1234567890";
+// guess, #6217: the spec's notice ceiling, untraced
+const CEILING_BYTES = 600;
+// guess, #6217: the root length the spec measures that ceiling at
+const ROOT_CHARS = 100;
 
-let scratch: string;
+const template = defineTemplate(trioTemplate());
+
+let tmp: string;
 let main: string;
 let linked: string;
 let jobDir: string;
 let config: string;
 
-beforeAll(() => {
-	scratch = fs.realpathSync(
+beforeEach(() => {
+	tmp = fs.realpathSync(
 		fs.mkdtempSync(path.join(os.tmpdir(), "job-scratch-path-")),
 	);
-	main = path.join(scratch, "main");
-	linked = path.join(scratch, "linked");
-	jobDir = path.join(scratch, "seat", "jobs", "5565a780");
-	config = path.join(scratch, "config");
-	fs.mkdirSync(main);
+	template.instantiate(path.join(tmp, "trio"));
+	main = path.join(tmp, "trio", "shared");
+	linked = path.join(tmp, "trio", "wt");
+	jobDir = path.join(tmp, "seat", "jobs", "5565a780");
+	config = path.join(tmp, "config");
 	fs.mkdirSync(path.join(jobDir, "tmp"), { recursive: true });
-	gitIn(main, "init", "-q", "-b", "main");
-	gitIn(
-		main,
-		"-c",
-		"user.name=t",
-		"-c",
-		"user.email=t@t",
-		"commit",
-		"-q",
-		"--allow-empty",
-		"-m",
-		"seed",
-	);
-	gitIn(main, "worktree", "add", "-q", linked);
 });
-afterAll(() => fs.rmSync(scratch, { recursive: true, force: true }));
+afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
 const run = (
 	stdin: string,
 	env: Record<string, string | undefined> = { CLAUDE_JOB_DIR: jobDir },
-	cwd = scratch,
+	cwd = tmp,
 ) => {
 	const r = runInProcess(HOOK, [], {
 		stdin,
@@ -56,11 +48,12 @@ const run = (
 			CLAUDE_JOB_DIR: undefined,
 			CLAUDE_PROJECT_DIR: undefined,
 			WFC_REPO_ROOT: undefined,
-			GIT_CEILING_DIRECTORIES: scratch,
+			GIT_CEILING_DIRECTORIES: tmp,
 			CLAUDE_CONFIG_DIR: config,
 			...env,
 		},
 	});
+	expect(r.stderr).toBe("");
 	expect(r.status).toBe(0);
 	return r.stdout;
 };
@@ -106,40 +99,41 @@ describe("in a background job", () => {
 		);
 	});
 
-	it("stays within 600 bytes at a 100-character root, placeholder included", () => {
-		const deep = path.join(scratch, "r".repeat(97 - scratch.length));
-		const root = path.join(deep, "x");
-		expect(root).toHaveLength(100);
-		fs.mkdirSync(root, { recursive: true });
-		gitIn(root, "init", "-q");
+	it(`stays within ${CEILING_BYTES} bytes at a ${ROOT_CHARS}-character root, placeholder included`, () => {
+		const pad = ROOT_CHARS - `${tmp}//shared`.length;
+		const dest = path.join(tmp, "r".repeat(pad));
+		template.instantiate(dest);
+		const root = path.join(dest, "shared");
+		expect(root).toHaveLength(ROOT_CHARS);
 		for (const extra of [{}, { session_id: undefined }]) {
 			const told = contextOf(run(payload({ cwd: root, ...extra })));
 			expect(told).toContain(`${root}/.claude/tmp/`);
-			expect(Buffer.byteLength(told)).toBeLessThanOrEqual(600);
+			expect(Buffer.byteLength(told)).toBeLessThanOrEqual(CEILING_BYTES);
 		}
 	});
 });
 
 describe("silent", () => {
-	it.each([
-		["CLAUDE_JOB_DIR unset (an interactive or print-mode session)", undefined],
-		["CLAUDE_JOB_DIR empty", ""],
-	])("with %s", (_name, value) => {
-		expect(run(payload(), { CLAUDE_JOB_DIR: value })).toBe("");
+	it("with CLAUDE_JOB_DIR unset (an interactive or print-mode session)", () => {
+		expect(run(payload(), {})).toBe("");
+	});
+
+	it("with CLAUDE_JOB_DIR empty", () => {
+		expect(run(payload(), { CLAUDE_JOB_DIR: "" })).toBe("");
 	});
 
 	it.each([
-		["malformed JSON", "{not json", "payload unreadable"],
-		["a JSON array", "[]", "payload unreadable"],
-	])("on %s, logging it", (_name, stdin, logged) => {
+		["malformed JSON", "{not json"],
+		["a JSON array", "[]"],
+	])("on %s, logging it", (_name, stdin) => {
 		expect(run(stdin)).toBe("");
 		expect(readGuardErrorsLog(config)).toContain(
-			`inject-job-scratch-path ${logged}`,
+			"inject-job-scratch-path payload unreadable",
 		);
 	});
 
 	it("where the job directory cannot be read, logging it", () => {
-		const gone = path.join(scratch, "seat", "jobs", "gone");
+		const gone = path.join(tmp, "seat", "jobs", "gone");
 		expect(run(payload(), { CLAUDE_JOB_DIR: gone })).toBe("");
 		expect(readGuardErrorsLog(config)).toContain(
 			"inject-job-scratch-path job directory unreadable",
@@ -147,8 +141,8 @@ describe("silent", () => {
 	});
 
 	it("where no tree root resolves, logging it", () => {
-		const loose = path.join(scratch, "loose");
-		fs.mkdirSync(loose, { recursive: true });
+		const loose = path.join(tmp, "loose");
+		fs.mkdirSync(loose);
 		expect(run(payload({ cwd: loose }), undefined, loose)).toBe("");
 		expect(readGuardErrorsLog(config)).toContain(
 			"inject-job-scratch-path tree root unresolved",

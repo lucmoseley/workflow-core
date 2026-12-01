@@ -13,6 +13,9 @@ import { spellSiblingTestsIfUntested } from "./lib/registrations.js";
 
 // code-edges loads: ../.claude/settings.json
 
+// guess, #6217: the neighbouring SessionStart injectors' timeout
+const SHORT_TIMEOUT_S = 10;
+
 const REGISTERED_ELSEWHERE: Record<string, string> = {};
 
 interface Registration {
@@ -415,7 +418,6 @@ const REGISTRATIONS: Registration[] = [
 		covers: [],
 	},
 	{
-		// #6217
 		event: "SessionStart",
 		id: "scripts/inject-job-scratch-path.js",
 		matcher: null,
@@ -512,7 +514,7 @@ describe("hook registrations", () => {
 			);
 			expect(found).toHaveLength(1);
 			expect(found[0].matcher ?? null).toBeNull();
-			expect(found[0].timeout).toBeLessThanOrEqual(10);
+			expect(found[0].timeout).toBeLessThanOrEqual(SHORT_TIMEOUT_S);
 			expect(buildCommandLine(found[0])).toMatch(
 				/^command -v node >\/dev\/null 2>&1 && node .*\/scripts\/inject-job-scratch-path\.js \|\| true$/,
 			);
