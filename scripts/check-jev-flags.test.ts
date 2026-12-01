@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { coreFile } from "./lib/core-path-testkit";
 import { logPath, previousLogPath } from "./lib/jev-log.js";
 import { recordVerdict, stand } from "./lib/jev-trial.js";
-import { runInProcess } from "./lib/run-in-process";
+import { runInProcess } from "./lib/run-in-process.js";
 
 const EMPTY_STAND = stand({ lines: [], verdicts: new Map() });
 const TRIAL_START: string = EMPTY_STAND.start;

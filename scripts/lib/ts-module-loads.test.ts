@@ -1,5 +1,7 @@
 // @vitest-environment node
 
+import fs from "node:fs";
+import path from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { kindSays, moduleLoadFindings, remedyFor } from "./ts-module-loads.js";
@@ -45,7 +47,7 @@ describe("an untyped load", () => {
 
 		expect(kindSays(f)).toBe("loads it untyped, so tsc checks no call into it");
 		expect(remedyFor(f)).toBe(
-			'write a named `import { … } from "./a.js"`, or `const x: typeof import("./a.js") = require("./a.js")` only where the file needs Node\'s CommonJS instance: it patches an export another CommonJS file reads, shares module state with a CommonJS file that requires the same module, or clears or reads `require.cache`',
+			'write a named `import { … } from "./a.js"`, or `const x: typeof import("./a.js") = require("./a.js")` only where the file needs Node\'s CommonJS instance: it patches an export another CommonJS file reads, shares module state with a CommonJS file that `require`s the same module, or clears or reads `require.cache`',
 		);
 	});
 
@@ -112,6 +114,38 @@ describe("a hand-shaped or mismatched load", () => {
 		],
 	])("finds %s as its kind", (_, load, kind) => {
 		expect(findings(load)).toMatchObject([{ kind, line: 2 }]);
+	});
+
+	it.each([
+		[
+			'const a = require("./a.js") as { f(): void };',
+			"types the load with a hand-written shape or an `as` cast, which can drift from the module",
+		],
+		[
+			'const a: typeof import("./b.js") = require("./a.js");',
+			"annotates it with a `typeof import(...)` naming a different path from the `require`",
+		],
+	])("says what is wrong with %s", (load, says) => {
+		const [f] = findings(load);
+		if (!f) throw new Error("no finding");
+
+		expect(kindSays(f)).toBe(says);
+	});
+});
+
+describe("the remedy's conditions", () => {
+	it("quote the rule fragment word for word", () => {
+		const [f] = findings('const a = require("./a.js");');
+		if (!f) throw new Error("no finding");
+		const conditions = remedyFor(f).split("CommonJS instance: ")[1];
+
+		expect(conditions).toBeTruthy();
+		expect(
+			fs.readFileSync(
+				path.join(__dirname, "../../docs/agents/rules/ts-module-load.txt"),
+				"utf8",
+			),
+		).toContain(`It needs that instance where ${conditions}:`);
 	});
 });
 

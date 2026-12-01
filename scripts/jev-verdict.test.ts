@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { logPath, previousLogPath } from "./lib/jev-log.js";
 import { readVerdicts, stand } from "./lib/jev-trial.js";
-import { runInProcess } from "./lib/run-in-process";
+import { runInProcess } from "./lib/run-in-process.js";
 
 const EMPTY_STAND = stand({ lines: [], verdicts: new Map() });
 const TRIAL_START_MS = Date.parse(EMPTY_STAND.start);

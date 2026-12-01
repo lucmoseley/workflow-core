@@ -15,6 +15,7 @@ const { isBuiltin } = require("node:module");
  * @property {number} nth
  */
 
+// guess, #6160: a finding's load text stays on one terminal line.
 const TEXT_MAX = 160;
 
 /** @param {string} spec */
@@ -219,7 +220,7 @@ function moduleLoadFindings(ts, rel, source) {
 }
 
 const TYPED_REQUIRE_CONDITIONS =
-	"it patches an export another CommonJS file reads, shares module state with a CommonJS file that requires the same module, or clears or reads `require.cache`";
+	"it patches an export another CommonJS file reads, shares module state with a CommonJS file that `require`s the same module, or clears or reads `require.cache`";
 
 /**
  * @param {LoadFinding} f
@@ -244,7 +245,7 @@ const KIND_SAYS = {
  * @param {LoadFinding} f
  * @returns {string}
  */
-const kindSays = (f) => (f.builtin ? KIND_SAYS.untyped : KIND_SAYS[f.kind]);
+const kindSays = (f) => KIND_SAYS[f.kind];
 
 module.exports = {
 	kindSays,

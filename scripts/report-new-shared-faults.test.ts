@@ -25,7 +25,7 @@ import {
 	STEPS,
 	stubProgram,
 } from "./lib/post-commit-testkit";
-import { registerTempCleanup } from "./lib/precommit-gate-harness";
+import { registerTempCleanup } from "./lib/precommit-gate-harness.js";
 import { commitOverSequencer } from "./lib/precommit-gate-testkit";
 import { GATES } from "./lib/precommit-gates.js";
 import {
@@ -34,8 +34,8 @@ import {
 	run,
 	SCRIPT,
 } from "./lib/report-new-shared-faults-testkit";
-import { runInProcess } from "./lib/run-in-process";
-import { NOTICES } from "./lib/shared-fault-notices";
+import { runInProcess } from "./lib/run-in-process.js";
+import { NOTICES } from "./lib/shared-fault-notices.js";
 
 const temps = registerTempCleanup();
 

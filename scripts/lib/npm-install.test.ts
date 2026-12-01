@@ -16,7 +16,7 @@ import {
 	npmViewAnswer,
 	type Registry,
 } from "./npm-registry-fake";
-import { readRuleText } from "./rule-text";
+import { readRuleText } from "./rule-text.js";
 import { fakeTreePorts } from "./tree-ports-fake";
 
 const NOW = Date.parse("2026-10-25T12:00:00.000Z");

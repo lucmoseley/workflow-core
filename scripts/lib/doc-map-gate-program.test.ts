@@ -16,7 +16,10 @@ import { PROGRAM } from "./doc-map-gate-program.js";
 import { emptyDataFile } from "./doc-map-testkit";
 import { defineTemplate, mkScratchDir } from "./git-fixture";
 import { dispatch } from "./precommit-dispatch.js";
-import { registerTempCleanup, type TempRepo } from "./precommit-gate-harness";
+import {
+	registerTempCleanup,
+	type TempRepo,
+} from "./precommit-gate-harness.js";
 import {
 	buildRepoPorts,
 	ROOT,

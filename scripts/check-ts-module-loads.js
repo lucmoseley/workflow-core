@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// #6160
 const fs = require("node:fs");
 const path = require("node:path");
 const { runCheck, errMessage } = require("./lib/check.js");

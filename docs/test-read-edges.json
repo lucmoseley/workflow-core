@@ -3028,6 +3028,7 @@
 			"scripts/lib/rule-install-cap.test.ts",
 			"scripts/lib/rule-text.test.ts",
 			"scripts/lib/tracker-rules.test.ts",
+			"scripts/lib/ts-module-loads.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],

@@ -11,7 +11,7 @@ import {
 	isWholePytestRun,
 	suiteLaunchKind,
 } from "./suite-launch.js";
-import { PY_COLLECTED_TEST } from "./test-kind";
+import { PY_COLLECTED_TEST } from "./test-kind.js";
 import { fakeTreePorts } from "./tree-ports-fake";
 
 const scripts: Record<string, string> = {

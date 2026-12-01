@@ -1,5 +1,5 @@
-// #6160
 // @vitest-environment node
+// #6160
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -75,8 +75,42 @@ describe("the gate, on a load added to a clean file", () => {
 
 		expect(r.status).toBe(1);
 		expect(r.out).toContain(
-			`${TEST}:2 untyped: \`const a = require("./a.js")\` loads it untyped, so tsc checks no call into it. Fix: write a named \`import { … } from "./a.js"\`, or \`const x: typeof import("./a.js") = require("./a.js")\` only where the file needs Node's CommonJS instance: it patches an export another CommonJS file reads, shares module state with a CommonJS file that requires the same module, or clears or reads \`require.cache\`.`,
+			`${TEST}:2 untyped: \`const a = require("./a.js")\` loads it untyped, so tsc checks no call into it. Fix: write a named \`import { … } from "./a.js"\`, or \`const x: typeof import("./a.js") = require("./a.js")\` only where the file needs Node's CommonJS instance: it patches an export another CommonJS file reads, shares module state with a CommonJS file that \`require\`s the same module, or clears or reads \`require.cache\`.`,
 		);
+	});
+
+	it("refuses every other kind in one file, each by its line and kind", () => {
+		seed({ [TEST]: CLEAN });
+		track(
+			TEST,
+			[
+				CLEAN.trimEnd(),
+				'import { createRequire } from "node:module";',
+				"const req = createRequire(import.meta.url);",
+				'const b = req("./b.js");',
+				'const {\n\tf,\n} = require("./c.js");',
+				'const d: { f(): void } = require("./d.js");',
+				'const e = require("./e.js") as { f(): void };',
+				'const g = require("./g.js") as typeof import("./g.js");',
+				'const h: typeof import("./x.js") = require("./h.js");',
+				'const cp = require("child_process");',
+				"",
+			].join("\n"),
+		);
+
+		const r = gate();
+
+		expect(r.status).toBe(1);
+		for (const line of [
+			`${TEST}:4 untyped: \`const b = req("./b.js")\``,
+			`${TEST}:5 untyped: \`const { f, } = require("./c.js")\``,
+			`${TEST}:8 hand-shaped: \`const d: { f(): void } = require("./d.js")\` types the load with a hand-written shape`,
+			`${TEST}:9 hand-shaped: \`const e = require("./e.js") as { f(): void }\``,
+			`${TEST}:10 hand-shaped: \`const g = require("./g.js") as typeof import("./g.js")\``,
+			`${TEST}:11 mismatched: \`const h: typeof import("./x.js") = require("./h.js")\` annotates it with a \`typeof import(...)\` naming a different path`,
+			`${TEST}:12 untyped: \`const cp = require("child_process")\` loads it untyped, so tsc checks no call into it. Fix: write \`import … from "node:child_process"\``,
+		])
+			expect(r.out).toContain(line);
 	});
 
 	it("passes a named import", () => {
