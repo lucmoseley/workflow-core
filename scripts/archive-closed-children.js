@@ -20,6 +20,12 @@ const { objectsOrThrow } = require("./lib/json-shape.js");
 /** @param {string | undefined} state */
 const isClosed = (state) => (state ?? "").toLowerCase() === "closed";
 
+const CONTAINER_FIELDS = /** @type {const} */ ({
+	number: "number",
+	title: "string",
+	state: "string",
+});
+
 runCheck({
 	name: "archive-closed-children",
 	usage: "node archive-closed-children.js <map> [--dry-run] [--json]",
@@ -63,7 +69,7 @@ function parseSubIssues(rows, what) {
  */
 function findOrphanContainer(title) {
 	const what = `the issues titled "${title}"`;
-	/** @type {import("./lib/json-shape.js").RowOf<{number: "number", title: "string", state: "string"}>[]} */
+	/** @type {import("./lib/json-shape.js").RowOf<typeof CONTAINER_FIELDS>[]} */
 	let rows;
 	try {
 		rows = objectsOrThrow(
@@ -80,7 +86,7 @@ function findOrphanContainer(title) {
 				String(ISSUE_LIST_LIMIT),
 			]),
 			what,
-			{ number: "number", title: "string", state: "string" },
+			CONTAINER_FIELDS,
 		);
 	} catch (e) {
 		return raiseGhFailure(

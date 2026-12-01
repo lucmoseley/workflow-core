@@ -35,18 +35,27 @@ const objectsIn = (v) =>
  * @param {unknown} v
  * @param {string} what
  * @param {S} [fields]
+ * @returns {RowOf<S>}
+ */
+const objectOrThrow = (v, what, fields) => {
+	const o = asObject(v);
+	if (!o) throw malformedAnswerError(`${what} is not an object`);
+	for (const [field, kind] of Object.entries(fields ?? {}))
+		if (typeof o[field] !== kind)
+			throw malformedAnswerError(`${what} has no ${kind} ${field}`);
+	return /** @type {RowOf<S>} */ (o);
+};
+
+/**
+ * @template {FieldSpec} [S={}]
+ * @param {unknown} v
+ * @param {string} what
+ * @param {S} [fields]
  * @returns {RowOf<S>[]}
  */
 const objectsOrThrow = (v, what, fields) => {
 	if (!Array.isArray(v)) throw malformedAnswerError(`${what}: not a list`);
-	return v.map((x, i) => {
-		const o = asObject(x);
-		if (!o) throw malformedAnswerError(`${what}: row ${i} is not an object`);
-		for (const [field, kind] of Object.entries(fields ?? {}))
-			if (typeof o[field] !== kind)
-				throw malformedAnswerError(`${what}: row ${i} has no ${kind} ${field}`);
-		return /** @type {RowOf<S>} */ (o);
-	});
+	return v.map((x, i) => objectOrThrow(x, `${what}: row ${i}`, fields));
 };
 
 /**
@@ -141,6 +150,7 @@ const namedLabels = (v) =>
 module.exports = {
 	asObject,
 	objectsIn,
+	objectOrThrow,
 	objectsOrThrow,
 	stringMembers,
 	stringRecord,

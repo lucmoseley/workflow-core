@@ -17,9 +17,9 @@ const { scriptPath } = require("./lib/script-path.js");
  *   userContentEdits?: {totalCount?: number}}} IssueNode
  */
 const { caught } = require("./lib/caught");
-const { malformedAnswerError } = require("./lib/outcome-error");
 const {
 	asObject,
+	objectOrThrow,
 	objectsOrThrow,
 	stringOrNull,
 } = require("./lib/json-shape.js");
@@ -297,17 +297,7 @@ function parsedOutput(e) {
  */
 function parseIssueNode(v, what) {
 	if (v === null || v === undefined) return null;
-	const o = asObject(v);
-	if (
-		!o ||
-		typeof o.number !== "number" ||
-		typeof o.title !== "string" ||
-		typeof o.url !== "string"
-	)
-		throw malformedAnswerError(
-			`${what}: not an issue with a number, title and url`,
-		);
-	return toIssueNode({ ...o, number: o.number, title: o.title, url: o.url });
+	return buildIssueNode(objectOrThrow(v, what, ISSUE_NODE_FIELDS));
 }
 
 const ISSUE_NODE_FIELDS = /** @type {const} */ ({
@@ -320,7 +310,7 @@ const ISSUE_NODE_FIELDS = /** @type {const} */ ({
  * @param {import("./lib/json-shape.js").RowOf<typeof ISSUE_NODE_FIELDS>} o
  * @returns {IssueNode}
  */
-function toIssueNode(o) {
+function buildIssueNode(o) {
 	const edits = asObject(o.userContentEdits);
 	const total = edits?.totalCount;
 	return {
@@ -341,7 +331,7 @@ function toIssueNode(o) {
  * @returns {IssueNode[]}
  */
 const parseIssueNodes = (v) =>
-	objectsOrThrow(v, "issues", ISSUE_NODE_FIELDS).map(toIssueNode);
+	objectsOrThrow(v, "issues", ISSUE_NODE_FIELDS).map(buildIssueNode);
 
 /**
  * @param {unknown} v

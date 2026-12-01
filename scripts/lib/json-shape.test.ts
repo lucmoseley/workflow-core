@@ -10,6 +10,7 @@ const {
 	isOptionalString,
 	labelNames,
 	namedLabels,
+	objectOrThrow,
 	objectsIn,
 	objectsOrThrow,
 	stringMembers,
@@ -40,6 +41,18 @@ describe("objectsIn", () => {
 
 	it("gives none for a value that is no array", () => {
 		expect(objectsIn({ a: 1 })).toEqual([]);
+	});
+});
+
+describe("objectOrThrow", () => {
+	it("returns an object whose fields match the spec, and names the first that does not", () => {
+		expect(objectOrThrow({ title: "t" }, "#5", { title: "string" })).toEqual({
+			title: "t",
+		});
+		expect(() =>
+			objectOrThrow({ title: 1 }, "#5", { title: "string" }),
+		).toThrow("#5 has no string title");
+		expect(() => objectOrThrow([], "#5")).toThrow("#5 is not an object");
 	});
 });
 
