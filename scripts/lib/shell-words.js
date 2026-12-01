@@ -87,14 +87,14 @@ const DOUBLE_ESCAPES = '$`"\\\n';
 const isEscape = (c, next, double) =>
 	c === "\\" && next !== "" && (!double || DOUBLE_ESCAPES.includes(next));
 
-/** @typedef {[from: number, to: number] | null} CharPlace */
+/** @typedef {[from: number, to: number]} CharPlace */
 
 /**
  * @param {string} s
  * @param {number} i
  * @param {boolean} double
  */
-function readChar(s, i, double) {
+function parseChar(s, i, double) {
 	const c = s.charAt(i);
 	const next = s.charAt(i + 1);
 	if (!isEscape(c, next, double)) return { kept: c, width: 1, plain: true };
@@ -106,10 +106,10 @@ function parseEscapes(s, double) {
 	let text = "";
 	let bare = "";
 	let at = -1;
-	/** @type {CharPlace[]} */
+	/** @type {(CharPlace | null)[]} */
 	const places = [];
 	for (let i = 0; i < s.length; ) {
-		const { kept, width, plain } = readChar(s, i, double);
+		const { kept, width, plain } = parseChar(s, i, double);
 		if (plain && at < 0 && (kept === "$" || kept === "`")) at = text.length;
 		text += kept;
 		bare += plain && !double ? kept : "\0".repeat(kept.length);
@@ -160,7 +160,7 @@ function decodeDollarQuote(lit, recorded) {
 
 /** @param {string} word @param {string[]} spans */
 function literal(word, spans) {
-	const { text, known, head } = readLiteral(word, spans);
+	const { text, known, head } = parseLiteral(word, spans);
 	return { text, known, head };
 }
 
@@ -169,20 +169,20 @@ function literal(word, spans) {
  * @param {string[]} spans
  */
 function literalPlaces(word, spans) {
-	const { text, places } = readLiteral(word, spans);
+	const { text, places } = parseLiteral(word, spans);
 	return { text, places };
 }
 
 /** @param {string} word @param {string[]} spans */
-function readLiteral(word, spans) {
+function parseLiteral(word, spans) {
 	/** @type {string | null} */
 	let head = null;
 	let seen = "";
 	let bare = "";
 	let typed = 0;
-	/** @type {CharPlace[]} */
+	/** @type {(CharPlace | null)[]} */
 	const places = [];
-	/** @param {string} text @param {string} bareText @param {CharPlace[]} at */
+	/** @param {string} text @param {string} bareText @param {(CharPlace | null)[]} at */
 	const append = (text, bareText, at) => {
 		seen += text;
 		bare += bareText;

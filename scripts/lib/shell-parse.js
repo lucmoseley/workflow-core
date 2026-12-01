@@ -122,13 +122,6 @@ function maskText(lx, text) {
 	return lx.masked();
 }
 
-/** @param {string} text */
-function maskQuotes(text) {
-	/** @type {string[]} */
-	const spans = [];
-	return { masked: maskText(new Lexer(spans), text), spans };
-}
-
 /** @param {string} text @param {boolean} [mark] @param {boolean} [ops] */
 function flatten(text, mark = false, ops = false) {
 	let inBackticks = false;
@@ -672,7 +665,7 @@ function placeLifted(segment, { spans, text, inDouble }, place, liftedCount) {
 				null,
 				...(bodyAt === undefined
 					? inner.segments.map(() => null)
-					: placeFrom(inner, text, bodyAt, inDouble || span.charAt(0) === '"')),
+					: placeFrom(inner, text, bodyAt, inDouble || sub.backtick)),
 				null,
 			);
 		}
@@ -687,6 +680,7 @@ function placeLifted(segment, { spans, text, inDouble }, place, liftedCount) {
  * @property {string} text
  * @property {number} from
  * @property {number} to
+ * @property {boolean} backtick
  */
 
 /** @param {string} span @returns {Substitution[]} */
@@ -715,14 +709,20 @@ function scanSubstitution(span, i) {
 		const end = backtickEnd(span, i + 1);
 		if (end < 0) return { next: -1, sub: null };
 		const text = span.slice(i + 1, end).replace(/\\([$`\\"])/g, "$1");
-		return { next: end + 1, sub: { text, from: i + 1, to: end } };
+		return {
+			next: end + 1,
+			sub: { text, from: i + 1, to: end, backtick: true },
+		};
 	}
 	if (!span.startsWith("$(", i)) return { next: i + 1, sub: null };
 	const end = Lexer.substitutionEnd(span, i + 2);
 	if (end < 0) return { next: -1, sub: null };
 	if (span.charAt(i + 2) === "(") return { next: end, sub: null };
 	const text = span.slice(i + 2, end - 1);
-	return { next: end, sub: { text, from: i + 2, to: end - 1 } };
+	return {
+		next: end,
+		sub: { text, from: i + 2, to: end - 1, backtick: false },
+	};
 }
 
 /** @param {string} text @param {number} from */
@@ -2119,16 +2119,44 @@ const LIST_OPERATORS = ["&&", "||", "|&", "|"];
  */
 function operatorAfter(text, place) {
 	if (!place) return null;
-	const op = OPERATORS.find((o) => text.startsWith(o, place.to)) ?? "";
-	return { op, from: place.to, to: place.to + op.length };
+	const from =
+		place.to + (/^(?:\\\n|[ \t])*/.exec(text.slice(place.to))?.[0].length ?? 0);
+	const op = OPERATORS.find((o) => text.startsWith(o, from)) ?? "";
+	return op === ""
+		? { op, from: place.to, to: place.to }
+		: { op, from, to: from + op.length };
 }
 
-/** @param {Parsed} parsed @param {number} at */
-function substitutionTail({ segments, joins, lifted }, at) {
+/**
+ * @param {(Place | null)[]} places
+ * @param {string} text
+ * @param {number} at
+ */
+const runsIntoScope = (places, text, at) => {
+	const place = places[at];
+	return place != null && /[(`]/.test(text.charAt(place.to));
+};
+
+/**
+ * @param {Parsed} parsed
+ * @param {(Place | null)[]} places
+ * @param {string} text
+ * @param {number} at
+ */
+function substitutionTail(parsed, places, text, at) {
+	const { segments, joins, lifted } = parsed;
+	const inLifted = Boolean(lifted[at]);
 	let end = at;
-	while (segments[end + 1] === SCOPE_OPEN && !lifted[end + 1]) {
+	while (
+		segments[end + 1] === SCOPE_OPEN &&
+		Boolean(lifted[end + 1]) === inLifted &&
+		(!inLifted || runsIntoScope(places, text, end))
+	) {
 		const close = closingBracket(segments, end + 1);
-		if (joins[close + 1] !== JOIN.AFTER_CLOSE) return close;
+		const tail = inLifted
+			? places[close + 1]?.from === endPlace(parsed, places, text, close)?.to
+			: joins[close + 1] === JOIN.AFTER_CLOSE;
+		if (!tail) return close;
 		end = close + 1;
 	}
 	return end;
@@ -2150,7 +2178,7 @@ function endPlace(parsed, places, text, at) {
 	while (inner >= 0 && !places[inner]) inner--;
 	const from = places[inner]?.to;
 	if (from === undefined) return null;
-	const close = /^[\s;&]*\)/.exec(text.slice(from));
+	const close = /^[\s;&]*[)`]/.exec(text.slice(from));
 	return close ? { to: from + close[0].length } : null;
 }
 
@@ -2161,30 +2189,40 @@ function endPlace(parsed, places, text, at) {
  * @param {number} segIdx
  */
 function listBackground(parsed, places, text, segIdx) {
-	let end = substitutionTail(parsed, segIdx);
+	let end = substitutionTail(parsed, places, text, segIdx);
 	while (true) {
 		const after = operatorAfter(text, endPlace(parsed, places, text, end));
 		if (after?.op === "&") return after;
 		if (!after || !LIST_OPERATORS.includes(after.op)) return null;
-		end = substitutionTail(parsed, commandEnd(parsed, nextInList(parsed, end)));
+		end = substitutionTail(
+			parsed,
+			places,
+			text,
+			commandEnd(parsed, nextInList(parsed, end)),
+		);
 	}
 }
 
 /**
  * @param {Parsed} parsed
+ * @param {(Place | null)[]} places
+ * @param {string} text
  * @param {number} segIdx
  * @returns {number[]}
  */
-function enclosingEnds(parsed, segIdx) {
+function enclosingEnds(parsed, places, text, segIdx) {
 	const ends = enclosingOpens(parsed.segments, segIdx).map((open) =>
-		parsed.lifted[open]
+		parsed.lifted[open] &&
+		!(parsed.lifted[open - 1] && runsIntoScope(places, text, open - 1))
 			? liftedHolder(parsed, open)
-			: substitutionTail(parsed, open - 1),
+			: substitutionTail(parsed, places, text, open - 1),
 	);
 	if (parsed.lifted[segIdx]) return ends;
 	for (const [from, to] of compoundSpans(parsed) ?? [])
 		if (from <= segIdx && segIdx <= to)
-			ends.push(substitutionTail(parsed, commandEnd(parsed, from)));
+			ends.push(
+				substitutionTail(parsed, places, text, commandEnd(parsed, from)),
+			);
 	return ends;
 }
 
@@ -2220,10 +2258,11 @@ function liftedHolder({ segments, lifted }, open) {
  */
 function backgroundPlaces(parsed, segIdx) {
 	const places = typedPlaces(parsed);
+	const text = parsed.subject;
 	/** @type {Map<number, { from: number, to: number }>} */
 	const found = new Map();
-	for (const end of [segIdx, ...enclosingEnds(parsed, segIdx)]) {
-		const amp = listBackground(parsed, places, parsed.subject, end);
+	for (const end of [segIdx, ...enclosingEnds(parsed, places, text, segIdx)]) {
+		const amp = listBackground(parsed, places, text, end);
 		if (amp) found.set(amp.from, { from: amp.from, to: amp.to });
 	}
 	return [...found.values()];
@@ -3782,8 +3821,6 @@ module.exports = {
 	substitutionChains,
 	joinPlaces,
 	chainCommand,
-	maskQuotes,
-	quotedSubstitutions,
 	escapeShield,
 	walkCommands,
 	TEXT_ONLY_PORTS,

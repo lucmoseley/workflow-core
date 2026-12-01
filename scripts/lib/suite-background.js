@@ -28,6 +28,8 @@ const {
 	isSnapshotLaunch,
 } = require("./suite-launch.js");
 const { launchTestFileCount } = require("./suite-bounded.js");
+const { shellQuote } = require("./sh-quote.js");
+const { noop } = require("./noop.js");
 const { endRun } = require("./trim-run.js");
 const {
 	MOVED_RUN_WAIT,
@@ -43,13 +45,6 @@ const {
  * @typedef {import("./core-contract.js").CoreContext & BackgroundPorts} Ctx
  * @typedef {import("./shell-parse.js").TextEdit} TextEdit
  */
-
-const DETACHER_PATH = "([^\\x00-\\x20\\u2028\\u2029;|&()<>`]*/)?";
-
-/** @param {string | undefined} word @param {string} names */
-const isDetacherWord = (word, names) =>
-	word !== undefined &&
-	new RegExp(`^\\\\?${DETACHER_PATH}(${names})$`).test(word);
 
 const DISOWN_PREFIX = ["builtin", "command"];
 
@@ -101,17 +96,16 @@ function foregroundAmp(text, amp, drops) {
  * @param {string} text
  * @returns {TextEdit}
  */
-const dropWord = (typed, text) => ({
-	from: typed[0] ?? 0,
-	to: pastBlanks(text, (typed.at(-1) ?? -1) + 1),
-	put: "",
-});
-
-/** @param {string} body */
-const singleQuoted = (body) => `'${body.split("'").join("'\\''")}'`;
+function dropWord(typed, text) {
+	const [from] = typed;
+	const last = typed.at(-1);
+	if (from === undefined || last === undefined)
+		throw new Error("dropWord: a word with no typed characters");
+	return { from, to: pastBlanks(text, last + 1), put: "" };
+}
 
 /** @param {string} quote @param {string} body @param {string} untimed */
-function fitsQuote(quote, body, untimed) {
+function isQuoteFit(quote, body, untimed) {
 	const live = quote === "'" ? "'" : '"\\$`';
 	const had = [...body].filter((c) => live.includes(c));
 	let at = 0;
@@ -226,33 +220,43 @@ function findLaunches(parsed, ctx, launchPorts) {
 	 * @param {{ run: import("./shell-words.js").Unwrapped }[]} launches
 	 */
 	const noteDetachers = (cmd, launches) => {
-		for (const amp of backgroundPlaces(parsed, cmd.members[0] ?? 0)) {
+		const [head] = cmd.members;
+		if (head === undefined)
+			throw new Error("noteDetachers: a command with no segment");
+		for (const amp of backgroundPlaces(parsed, head)) {
 			amps.set(amp.from, amp);
 			detached = true;
 		}
 		const detachers = launches.flatMap(({ run }) =>
 			run.typedWrappers.filter((took) =>
-				isDetacherWord(cmd.words[took[0] ?? -1], "nohup|setsid"),
+				isDetacherWord(cmd.words[took[0] ?? -1], ["nohup", "setsid"]),
 			),
 		);
 		if (detachers.length > 0) detached = true;
 		for (const at of detachers.flat()) {
 			const word = typedAt(cmd, at);
 			if (word) drops.push(dropWord(word, text));
+			else
+				ctx.log(
+					`suite-background: the detacher \`${cmd.words[at]}\` sits where the re-issue cannot place it — it is re-issued as typed`,
+				);
 		}
 	};
 	/** @param {Judged} cmd @param {number} segIdx */
 	const noteDisown = (cmd, segIdx) => {
 		const head = cmd.words.findIndex((w) => !DISOWN_PREFIX.includes(w));
-		if (!isDetacherWord(cmd.words[head], "disown")) return;
+		if (!isDetacherWord(cmd.words[head], ["disown"])) return;
 		const first = typedAt(cmd, 0)?.[0];
 		const after = operatorAfter(text, places[segIdx]);
 		if (first === undefined || !after) return;
-		disowns.push(
+		const edit =
 			after.op === "" || "\n)`".includes(after.op)
 				? { from: beforeBlanks(text, first), to: after.from, put: "" }
-				: { from: first, to: pastBlanks(text, after.to), put: "" },
-		);
+				: { from: first, to: pastBlanks(text, after.to), put: "" };
+		const opened = /[({]\s*$/.test(text.slice(0, edit.from));
+		const closer = /^\s*([)}])/.exec(text.slice(edit.to))?.[1];
+		if (!opened || closer === undefined) disowns.push(edit);
+		else disowns.push({ ...edit, put: closer === "}" ? " :; " : " :" });
 	};
 	/**
 	 * @param {string[]} leading
@@ -284,6 +288,9 @@ function findLaunches(parsed, ctx, launchPorts) {
 	};
 	/** @param {string} w */
 	const isTimeoutWord = (w) => afterSlash(literal(w, spans).text) === "timeout";
+	/** @param {string | undefined} word @param {string[]} names */
+	const isDetacherWord = (word, names) =>
+		word !== undefined && names.includes(afterSlash(literal(word, spans).text));
 	/**
 	 * @param {Judged} cmd
 	 * @param {ScriptRun} script
@@ -325,7 +332,7 @@ function findLaunches(parsed, ctx, launchPorts) {
 			last !== undefined &&
 			literals.every((l) => l.known)
 		) {
-			drops.push({ from: first, to: last + 1, put: singleQuoted(fixed) });
+			drops.push({ from: first, to: last + 1, put: shellQuote(fixed) });
 			return;
 		}
 		ctx.log(
@@ -351,7 +358,7 @@ function findLaunches(parsed, ctx, launchPorts) {
 		);
 		const inPlace = respanFix(words, spans, body, untimed);
 		if (inPlace) return [inPlace];
-		if (literals.every((l) => l.known)) return [singleQuoted(untimed)];
+		if (literals.every((l) => l.known)) return [shellQuote(untimed)];
 		ctx.log(
 			"the timed script carries an expansion the re-issue cannot re-quote — its launch is left unjudged",
 		);
@@ -498,7 +505,7 @@ function findLaunches(parsed, ctx, launchPorts) {
 
 /**
  * @param {(number[] | null)[]} wordsAt
- * @param {import("./shell-words.js").CharPlace[][]} wordPlaces
+ * @param {(import("./shell-words.js").CharPlace | null)[][]} wordPlaces
  * @returns {(number[] | null)[] | null}
  */
 function scriptCharsAt(wordsAt, wordPlaces) {
@@ -511,11 +518,20 @@ function scriptCharsAt(wordsAt, wordPlaces) {
 			chars.push(
 				Array.from({ length: at[0] - prevEnd - 1 }, (_, k) => prevEnd + 1 + k),
 			);
-		for (const place of wordPlaces[j] ?? [])
+		const places = wordPlaces[j];
+		if (places === undefined)
+			throw new Error("scriptCharsAt: a word with no places");
+		for (const place of places)
 			chars.push(place && at.slice(place[0], place[1]));
 	}
 	return chars;
 }
+
+/**
+ * @param {number[] | null} c
+ * @returns {c is number[]}
+ */
+const isPlacedChar = (c) => c !== null && c.length > 0;
 
 /**
  * @param {TextEdit[]} edits
@@ -526,16 +542,15 @@ function carryEdits(edits, bodyAt) {
 	/** @type {TextEdit[]} */
 	const out = [];
 	for (const { from, to, put } of edits) {
-		const covered = bodyAt.slice(from, to);
-		if (covered.length !== to - from || covered.some((c) => !c?.length))
-			return null;
+		const covered = bodyAt.slice(from, to).filter(isPlacedChar);
+		if (covered.length !== to - from) return null;
 		if (put !== "") {
 			const last = covered.at(-1)?.at(-1);
 			if (to - from !== 1 || last === undefined) return null;
 			out.push({ from: last, to: last + 1, put });
 			continue;
 		}
-		out.push(...runsOf(covered.flatMap((c) => c ?? [])));
+		out.push(...runsOf(covered.flat()));
 	}
 	return out;
 }
@@ -604,7 +619,7 @@ function respanFix(words, spans, body, untimed) {
 	const span = at === null ? undefined : spans[at];
 	if (span === undefined || span.slice(1) !== body) return null;
 	const quote = span.charAt(0);
-	return fitsQuote(quote, body, untimed) ? quote + untimed + quote : null;
+	return isQuoteFit(quote, body, untimed) ? quote + untimed + quote : null;
 }
 
 /**
@@ -656,11 +671,8 @@ function decide(command, ctx) {
 		const { edits } =
 			timed.length === 0
 				? detach
-				: findLaunches(
-						parseCommand(fix),
-						{ ...ctx, log: () => undefined },
-						launchPorts,
-					).detach;
+				: findLaunches(parseCommand(fix), { ...ctx, log: noop }, launchPorts)
+						.detach;
 		const undetached = reemit(fix, edits);
 		if (undetached === null)
 			ctx.log(

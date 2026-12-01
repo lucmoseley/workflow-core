@@ -300,6 +300,28 @@ describe("lib/suite-background.js", () => {
 				'echo "$(npm run test && echo ok &)"',
 				'echo "$(npm run test && echo ok)"',
 			],
+			["npm run test \\\n&", "npm run test \\\n"],
+			["npm run test \\\n&& echo &", "npm run test \\\n&& echo"],
+			[
+				'echo "$(npm run test -- -t a\\b &)"',
+				'echo "$(npm run test -- -t a\\b)"',
+			],
+			[
+				'echo "$(npm run test -- -t $(echo a) x &)"',
+				'echo "$(npm run test -- -t $(echo a) x)"',
+			],
+			[
+				'echo "$(npm run test -- -t `echo a` &)"',
+				'echo "$(npm run test -- -t `echo a`)"',
+			],
+			[
+				'echo "$(echo $(npm run test &) y)"',
+				'echo "$(echo $(npm run test) y)"',
+			],
+			['"nohup" npm run test', "npm run test"],
+			["n\\ohup npm run test", "npm run test"],
+			["npm run test & (disown)", "npm run test ; ( :)"],
+			["npm run test & { disown; }", "npm run test ; {  :; }"],
 		]) {
 			expect(readFix(command), command).toBe(fix);
 			expect(verdict(fix), fix).toBe("allow");
@@ -1262,6 +1284,16 @@ describe("its deliberate limits", () => {
 	it("reads a detachment past a tab-indented `<<-` terminator as heredoc body", () => {
 		expect(
 			verdict(["cat <<-EOF", "\tbody", "\tEOF", "npm run test &"].join("\n")),
+		).toBe("allow");
+	});
+
+	it("passes a suite run by a shell function called with `&` unseen", () => {
+		expect(verdict("f() { npm run test; }; f &")).toBe("allow");
+	});
+
+	it("reads an `&` in the second of two heredocs opened on one line as body", () => {
+		expect(
+			verdict(["cat <<A <<B", "a", "A", "b &", "B", "npm run test"].join("\n")),
 		).toBe("allow");
 	});
 
