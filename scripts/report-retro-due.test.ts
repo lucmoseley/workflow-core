@@ -11,6 +11,7 @@ import { shellQuote } from "./lib/sh-quote.js";
 import { takesRefusal } from "./lib/takes-label";
 
 const SCRIPT = path.join(__dirname, "report-retro-due.js");
+const ISSUES_FAKE = path.join(__dirname, "lib", "gh-issues-fake.js");
 const { TITLE, LABEL } = require("./report-retro-due.js");
 const TODAY = "2026-10-20";
 
@@ -62,8 +63,8 @@ function fixture(opts: {
 		[
 			"#!/bin/sh",
 			`printf '%s\\n' "$*" >> ${shellQuote(argvLog)}`,
-			'if [ "$1" = "issue" ] && [ "$2" = "list" ]; then',
-			`  cat ${shellQuote(path.join(root, "issues.json"))}`,
+			'if [ "$1" = "api" ]; then',
+			`  exec node ${shellQuote(ISSUES_FAKE)} ${shellQuote(path.join(root, "issues.json"))} "$@"`,
 			'elif [ "$1" = "issue" ] && [ "$2" = "view" ]; then',
 			`  cat ${shellQuote(issueBody.bodyFile)}`,
 			'elif [ "$1" = "issue" ] && [ "$2" = "create" ]; then',
@@ -153,7 +154,7 @@ describe("the weekly retro trigger", () => {
 	it("refreshes the open due issue rather than filing a second", () => {
 		const fx = fixture({
 			retro: { weeklyCount: 3 },
-			ghIssueList: [{ number: 42, title: TITLE, labels: [] }],
+			ghIssueList: [{ number: 42, title: TITLE, labels: [LABEL] }],
 			existingBody: "a body from an earlier sweep",
 		});
 
@@ -169,7 +170,7 @@ describe("the weekly retro trigger", () => {
 	it("leaves an open due issue alone on a later sweep the same week", () => {
 		const fx = fixture({
 			retro: { weeklyCount: 3 },
-			ghIssueList: [{ number: 42, title: TITLE, labels: [] }],
+			ghIssueList: [{ number: 42, title: TITLE, labels: [LABEL] }],
 			existingBody: "a body from an earlier sweep",
 		});
 		run(fx);
@@ -274,7 +275,7 @@ describe("the weekly retro trigger", () => {
 			const fx = fixture({
 				retro: { weeklyCount: 3 },
 				record,
-				ghIssueList: [{ number: 42, title: TITLE, labels: [] }],
+				ghIssueList: [{ number: 42, title: TITLE, labels: [LABEL] }],
 			});
 			run(fx);
 			const filed = fx.issueBody.body();

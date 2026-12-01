@@ -1,4 +1,5 @@
 // @vitest-environment node
+// #2781
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -822,6 +823,54 @@ describe("live: computed answers", () => {
 		expect(withoutText(await observe(ghFake(ISSUES_PAGE), args))).toEqual(
 			withoutText(real),
 		);
+	});
+
+	it("gh-issues-fake.js answers ghIssuesWithLabel's read in the real gh's shape, on the keys tracking-issue.js reads (#6110)", async ({
+		skip,
+	}) => {
+		liveSkip ??= { reason: liveSkipReason() };
+		if (liveSkip.reason) return skip(liveSkip.reason);
+		const { answerIssuesRead } = await import("./gh-issues-fake.js");
+		const { ghIssuesWithLabel } = await import(LIB);
+		const log = path.join(dir, "labelled-calls");
+		vi.stubEnv(
+			"WFC_GH",
+			stubGhScript(
+				fs.mkdtempSync(path.join(dir, "labelled-")),
+				`#!/usr/bin/env node\nrequire("node:fs").appendFileSync(${JSON.stringify(log)}, JSON.stringify(process.argv.slice(2)) + "\\n");\nprocess.stdout.write("[[]]");\n`,
+			).gh,
+		);
+		ghIssuesWithLabel("open", "wayfinder:map");
+		const args: string[] = JSON.parse(
+			fs.readFileSync(log, "utf8").trim().split("\n")[0] as string,
+		);
+		const read = (out: string) =>
+			shapeOf(
+				JSON.stringify(
+					(JSON.parse(out) as Record<string, unknown>[][]).map((page) =>
+						page.map(({ number, title, labels, closed_at, created_at }) => ({
+							number,
+							title,
+							labels: (labels as { name: unknown }[]).map(({ name }) => ({
+								name,
+							})),
+							closed_at,
+							created_at,
+						})),
+					),
+				),
+			);
+		const real = spawnSync(realGh as string, args, { encoding: "utf8" });
+		expect(real.status).toBe(0);
+		if ((JSON.parse(real.stdout) as unknown[][]).flat().length === 0)
+			return skip("no open wayfinder:map issue to compare a row against");
+		expect(
+			read(
+				answerIssuesRead(args, [
+					{ number: 1, title: "T", labels: ["wayfinder:map"] },
+				]) as string,
+			),
+		).toEqual(read(real.stdout));
 	});
 
 	it("lib/idle-efforts.js's read answers alike from the real gh, the stub and the in-process fake", async ({

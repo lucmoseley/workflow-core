@@ -62,6 +62,8 @@ interface OpenIssue {
 	label: string;
 }
 
+const ISSUES_FAKE = path.join(__dirname, "lib", "gh-issues-fake.js");
+
 const GH_LOG = () => path.join(dir, "gh-calls.log");
 
 interface Sweep {
@@ -81,15 +83,17 @@ const stubGh = (open: OpenIssue[], sweep: Sweep | null = null) => {
 		dir,
 		`#!/usr/bin/env node
 const fs = require("node:fs");
+const { answerIssuesRead } = require(${JSON.stringify(ISSUES_FAKE)});
 const open = JSON.parse(fs.readFileSync(${JSON.stringify(path.join(dir, "issues.json"))}, "utf8"));
 const sweep = JSON.parse(fs.readFileSync(${JSON.stringify(path.join(dir, "sweep.json"))}, "utf8"));
 const argv = process.argv.slice(2);
 fs.appendFileSync(${JSON.stringify(GH_LOG())}, argv.join(" ") + "\\n");
-if (argv[0] === "issue" && argv[1] === "list") {
-  const label = argv[argv.indexOf("--label") + 1];
-  process.stdout.write(JSON.stringify(
-    open.filter((i) => i.label === label).map((i) => ({ number: i.number, title: i.title })),
-  ));
+const issues = answerIssuesRead(
+  argv,
+  open.map((i) => ({ number: i.number, title: i.title, labels: [i.label] })),
+);
+if (issues !== null) {
+  process.stdout.write(issues);
   process.exit(0);
 }
 if (argv[0] === "run" && argv[1] === "list" && sweep) {
@@ -446,7 +450,13 @@ describe("check-cleared-trackers", () => {
 		const calls = ghCalls();
 		expect(calls.length).toBeGreaterThanOrEqual(3);
 		for (const c of calls)
-			expect(c.startsWith("issue list ") || c.startsWith("run ")).toBe(true);
+			expect(
+				(c.startsWith("api repos/") && c.includes(" -X GET ")) ||
+					c.startsWith("issue list ") ||
+					c.startsWith("run "),
+			).toBe(true);
+		for (const list of calls.filter((c) => c.startsWith("issue list ")))
+			expect(list).not.toContain("--label");
 	});
 
 	it("reports a red suite with no open ci-red issue as CONDITION-UNFILED (mantahostels#2297)", () => {
@@ -459,7 +469,9 @@ describe("check-cleared-trackers", () => {
 			"File it by hand — node scripts/report-red-suite.js",
 		);
 		expect(r.status).not.toBe(0);
-		expect(ghCalls().length).toBe(11);
+		const calls = ghCalls();
+		expect(calls.filter((c) => c.startsWith("api repos/"))).toHaveLength(18);
+		expect(calls).toHaveLength(20);
 	});
 
 	it("says nothing about a green suite with no ci-red issue open (mantahostels#2297)", () => {

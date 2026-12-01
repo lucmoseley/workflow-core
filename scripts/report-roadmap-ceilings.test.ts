@@ -13,6 +13,9 @@ import { fakeIssueBody } from "./lib/issue-body-testkit";
 import { runInProcess } from "./lib/run-in-process";
 
 const SCRIPT = path.join(__dirname, "report-roadmap-ceilings.js");
+const { issuesPage } = require(
+	path.join(__dirname, "lib", "gh-issues-fake.js"),
+);
 const {
 	overCeilingRows,
 	verdict,
@@ -176,7 +179,7 @@ function fixture(opts: {
 		root,
 		argvLog: path.join(root, "gh-argv.log"),
 		issueBody,
-		issues: JSON.stringify(opts.ghIssueList ?? []),
+		issues: issuesPage(opts.ghIssueList ?? [], { state: "open", label: LABEL }),
 		ghRefuses: opts.ghRefuses ?? false,
 	};
 }
@@ -185,7 +188,8 @@ const stubGh = (fx: ReturnType<typeof fixture>) =>
 	stubGhRoutes(
 		fx.root,
 		{
-			"issue list*": buildPrintedAnswer(fx.issues),
+			[`repos/*/issues?state=open&per_page=100&labels=${LABEL}`]:
+				buildPrintedAnswer(fx.issues),
 			"issue view*": buildPrintedAnswer(fx.issueBody.body()),
 			"issue create*": buildPrintedAnswer(
 				"https://github.com/o/r/issues/999\n",
@@ -282,7 +286,7 @@ describe("main", () => {
 	it("refreshes the existing open issue rather than creating a second", () => {
 		const fx = fixture({
 			cards: [{ id: "over", b: words(ceiling("b") + 5) }],
-			ghIssueList: [{ number: 42, title: TITLE, labels: [{ name: LABEL }] }],
+			ghIssueList: [{ number: 42, title: TITLE, labels: [LABEL] }],
 		});
 		const r = run(fx, "docs/reference-roadmap.html");
 		expect(r.code).toBe(0);
@@ -314,7 +318,7 @@ describe("main", () => {
 				{ id: "c1", b: words(ceiling("b") + 5) },
 				{ id: "c2", mn: words(ceiling("mn") + 1), capOk: { mn: 999 } },
 			],
-			ghIssueList: [{ number: 42, title: TITLE, labels: [{ name: LABEL }] }],
+			ghIssueList: [{ number: 42, title: TITLE, labels: [LABEL] }],
 		});
 		expect(run(fx, "docs/reference-roadmap.html").code).toBe(0);
 		const b = fx.issueBody.body();
