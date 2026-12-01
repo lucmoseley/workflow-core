@@ -1,9 +1,9 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
+import type { Reading } from "./main-checkout-cutover.js";
+import { judgeCutover } from "./main-checkout-cutover.js";
 
-const { judgeCutover } = require("./main-checkout-cutover.js");
-
-type Run = () => { result: unknown; lines: string[] };
+type Run = NonNullable<Reading["runCutover"]>;
 const neverRun: Run = () => {
 	throw new Error("cutover run");
 };
@@ -21,7 +21,19 @@ describe("judgeCutover (#5276)", () => {
 
 	it("runs the cutover where the main checkout is not cut over, passing with its report", () => {
 		const r = judge(false, () => ({
-			result: { status: "cut-over" },
+			result: {
+				status: "cut-over",
+				already: false,
+				landed: null,
+				orphanedEdits: [],
+				level: {
+					status: "level",
+					head: "abc",
+					fetchError: null,
+					discarded: [],
+					install: { installed: false },
+				},
+			},
 			lines: ["the main checkout is cut over"],
 		}));
 		expect(r).toMatchObject({

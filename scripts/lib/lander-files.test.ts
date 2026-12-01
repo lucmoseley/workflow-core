@@ -1,13 +1,16 @@
 // @vitest-environment node
 
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
-
-const { beatingBefore, fileLedger, heartbeatWriter, readHeartbeat } =
-	createRequire(__filename)("./lander-files.js");
+import {
+	beatingBefore,
+	fileLedger,
+	heartbeatWriter,
+	readHeartbeat,
+} from "./lander-files.js";
+import { present } from "./present-testkit";
 
 let dir: string;
 
@@ -47,10 +50,10 @@ it("keeps the batch last named on a heartbeat that names none (#5360)", () => {
 	const beat = heartbeatWriter(file);
 	beat("tip");
 	beat();
-	expect(readHeartbeat(file).batch).toBe("tip");
+	expect(present(readHeartbeat(file)).batch).toBe("tip");
 	beat(null);
 	beat();
-	expect(readHeartbeat(file).batch).toBeNull();
+	expect(present(readHeartbeat(file)).batch).toBeNull();
 });
 
 it("beats before each call through its deps, passing each call's arguments and result through (#5644)", () => {

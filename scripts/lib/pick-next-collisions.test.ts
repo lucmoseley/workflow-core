@@ -1,13 +1,13 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-
-const {
+import type { TrackedFiles } from "./pick-next-collisions.js";
+import {
 	annotatePaths,
 	collisionBlockLines,
 	collisionsOf,
-} = require("./pick-next-collisions.js");
+} from "./pick-next-collisions.js";
 
-const tracked = { ok: true, files: ["scripts/a.js"] };
+const tracked: TrackedFiles = { ok: true, files: ["scripts/a.js"] };
 const buildIssue = (number: number, assignees: string[] = []) => ({
 	number,
 	assignees,

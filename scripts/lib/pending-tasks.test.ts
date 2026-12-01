@@ -1,10 +1,10 @@
 // @vitest-environment node
 
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { readPendingTasks } from "./pending-tasks.js";
 import {
 	buildAsyncAgentResult,
 	buildBashCall,
@@ -13,10 +13,6 @@ import {
 	buildInterimNotification,
 	SUBAGENT_HANDLE,
 } from "./transcript-testkit";
-
-const { readPendingTasks } = createRequire(__filename)(
-	"./pending-tasks.js",
-) as typeof import("./pending-tasks.js");
 
 let dir: string;
 let file: string;
