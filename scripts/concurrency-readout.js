@@ -10,7 +10,11 @@ const {
 const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.js");
 const { childFailure, childVerdict } = require("./lib/child-failure.js");
 const { writeFd } = require("./lib/write-fd.js");
-const { asObject, isNumberOrNull } = require("./lib/json-shape.js");
+const {
+	asObject,
+	isNumberOrNull,
+	isOptionalStringOrNull,
+} = require("./lib/json-shape.js");
 
 // #3496 guess, over ten times one ~5 s run
 const ADMISSION_TIMEOUT_MS = 60_000;
@@ -54,9 +58,7 @@ function isUnlistedRead(v) {
 		u !== null &&
 		isNumberOrNull(u.count) &&
 		isNumberOrNull(u.mb) &&
-		(u.unknown === undefined ||
-			u.unknown === null ||
-			typeof u.unknown === "string")
+		isOptionalStringOrNull(u.unknown)
 	);
 }
 

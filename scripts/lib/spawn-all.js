@@ -7,7 +7,11 @@ const { withoutLateEpipe } = require("./child-failure.js");
 const { readFdAll } = require("./read-fd.js");
 const { writeFd } = require("./write-fd.js");
 const { caught } = require("./caught.js");
-const { asObject, stringMembers } = require("./json-shape.js");
+const {
+	asObject,
+	stringMembers,
+	isOptionalString,
+} = require("./json-shape.js");
 
 const SPAWN_ALL_CONCURRENCY = Math.max(
 	1,
@@ -45,10 +49,7 @@ function isJob(value) {
 	if (job.cwd !== undefined && typeof job.cwd !== "string") return false;
 	if (job.env === undefined) return true;
 	const env = asObject(job.env);
-	return (
-		env !== null &&
-		Object.values(env).every((v) => v === undefined || typeof v === "string")
-	);
+	return env !== null && Object.values(env).every(isOptionalString);
 }
 
 /** @param {Job[]} jobs @returns {JobResult[]} */

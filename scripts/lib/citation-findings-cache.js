@@ -15,7 +15,7 @@ const { readText } = require("./file-read.js");
 const { MARKERS_REL } = require("./marker-root.js");
 const { hostRoot } = require("./host-root.js");
 const { writeFd } = require("./write-fd.js");
-const { asObject } = require("./json-shape.js");
+const { asObject, isOptionalStringOrNull } = require("./json-shape.js");
 
 /**
  * @typedef {ReturnType<typeof import("./title-first-links").titleFirstLinks>} Links
@@ -39,13 +39,6 @@ const { asObject } = require("./json-shape.js");
 
 /**
  * @param {unknown} v
- * @returns {v is string | null | undefined}
- */
-const isOptionalBody = (v) =>
-	v === undefined || v === null || typeof v === "string";
-
-/**
- * @param {unknown} v
  * @returns {v is IssueRow}
  */
 function isIssueRow(v) {
@@ -56,7 +49,7 @@ function isIssueRow(v) {
 		typeof o.title === "string" &&
 		typeof o.html_url === "string" &&
 		(o.repository_url === undefined || typeof o.repository_url === "string") &&
-		isOptionalBody(o.body) &&
+		isOptionalStringOrNull(o.body) &&
 		(o.pull_request === undefined || asObject(o.pull_request) !== null)
 	);
 }
@@ -71,7 +64,7 @@ function isCommentRow(v) {
 		o !== null &&
 		typeof o.id === "number" &&
 		typeof o.issue_url === "string" &&
-		isOptionalBody(o.body)
+		isOptionalStringOrNull(o.body)
 	);
 }
 

@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { caught, ignoreFailure } = require("./caught.js");
-const { asObject } = require("./json-shape.js");
+const { asObject, isStringOrNull } = require("./json-shape.js");
 const { partKindOf } = require("./part-suite-peak.js");
 const { monotonicMs } = require("./clock.js");
 const { GATE_ROLE, GATE_SEAT_DEFAULT_MB } = require("./gate-seat.js");
@@ -88,7 +88,7 @@ const QUEUE_RECORD_FIELDS = {
 	files: (v) => typeof v === "number",
 	spawned: (v) => typeof v === "boolean",
 	enteredAt: (v) => typeof v === "number",
-	session: (v) => v === null || typeof v === "string",
+	session: isStringOrNull,
 	...Object.fromEntries(
 		MARKER_STAMPS.map((stamp) => [
 			stamp,

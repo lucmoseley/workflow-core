@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const { writeFileAtomic } = require("./atomic-write.js");
 const { caught } = require("./caught.js");
 const { readText } = require("./file-read.js");
-const { asObject } = require("./json-shape.js");
+const { asObject, isStringOrNull } = require("./json-shape.js");
 
 /**
  * @typedef {import("./queue-lander.js").Verdict} Verdict
@@ -281,7 +281,7 @@ function parseBatch(parsed) {
 		typeof onto !== "string" ||
 		!isStringList(deferred) ||
 		!isStringList(b.dropped) ||
-		!(integration === null || typeof integration === "string") ||
+		!isStringOrNull(integration) ||
 		!isPhase(phase) ||
 		!isStringList(ahead) ||
 		!(b.blame === null || isBlame(b.blame)) ||

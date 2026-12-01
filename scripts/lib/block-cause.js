@@ -1,3 +1,4 @@
+const { isOptionalStringOrNull } = require("./json-shape.js");
 const { isLockoutText } = require("./core-fault.js");
 const { parseFirstLine } = require("./first-line.js");
 const { isMachineWrittenPrompt } = require("./founder-typing.js");
@@ -73,10 +74,6 @@ const isObject = (v) =>
 	typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** @param {unknown} v */
-const isOptionalString = (v) =>
-	v === undefined || v === null || typeof v === "string";
-
-/** @param {unknown} v */
 function isCliAtLeastMin(v) {
 	const m = typeof v === "string" ? /^(\d+)\.(\d+)\.(\d+)/.exec(v) : null;
 	if (!m) return false;
@@ -97,14 +94,16 @@ function fieldFault(row, job, cliVersion) {
 	if (row.status == null && row.state == null)
 		return "row carries neither status nor state";
 	if (typeof row.state !== "string") return "row state is not a string";
-	if (!isOptionalString(row.status)) return "row status is not a string";
-	if (!isOptionalString(row.waitingFor))
+	if (!isOptionalStringOrNull(row.status)) return "row status is not a string";
+	if (!isOptionalStringOrNull(row.waitingFor))
 		return "row waitingFor is not a string";
 	if (!isCliAtLeastMin(cliVersion))
 		return `cliVersion ${JSON.stringify(cliVersion)} is below ${MIN_CLI.join(".")}`;
 	const wrong =
 		["state", "tempo"].find((f) => typeof job[f] !== "string") ??
-		["detail", "needs", "needsOverlay"].find((f) => !isOptionalString(job[f]));
+		["detail", "needs", "needsOverlay"].find(
+			(f) => !isOptionalStringOrNull(job[f]),
+		);
 	if (wrong) return `job ${wrong} is not a string`;
 	if (job.block != null && !isObject(job.block))
 		return "job block is not an object";
