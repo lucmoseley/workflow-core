@@ -31,18 +31,16 @@ const tmp = (prefix: string) => {
 };
 
 describe("the registry", () => {
-	it("runs the eight steps in the hook's order, the five that would misread a replay gated on the stand-down set", () => {
+	it("runs the six steps in the hook's order, the three that would misread a replay gated on the stand-down set", () => {
 		expect(
 			ROWS.map((r) => [r.id, r.policy, r.when?.unlessRoutes ?? null]),
 		).toEqual([
 			["unpushed-report", "warn", null],
-			["new-shared-faults", "warn", ["post-commit-stand-down"]],
-			["instruction-surface", "warn", ["post-commit-stand-down"]],
-			["guard-registry", "warn", ["post-commit-stand-down"]],
 			["claim-release", "warn", ["post-commit-stand-down"]],
 			["commit-record", "warn", ["post-commit-stand-down"]],
 			["hook-shims", "warn", null],
 			["dropped-review-tier", "warn", null],
+			["after-commit", "warn", ["post-commit-stand-down"]],
 		]);
 	});
 
@@ -126,15 +124,13 @@ describe("the registry", () => {
 			stderr: "",
 		});
 		const handed = [
-			quiet["report-new-shared-faults.js"],
 			quiet["session-arbiter.js"],
 			quiet["keep-hook-shims.js"],
 		].flatMap((spy) => spy.mock.calls.map((c) => c[0].env));
-		expect(handed).toHaveLength(4);
+		expect(handed).toHaveLength(3);
 		for (const e of handed)
 			for (const k of ["GIT_INDEX_FILE", "GIT_DIR", "GIT_WORK_TREE"])
 				expect(e[k], k).toBeUndefined();
-		expect(quiet.check).toHaveBeenCalledTimes(2);
 		expect(process.cwd()).toBe(before.cwd);
 		expect(process.env).toEqual(before.env);
 		expect(STEPS.droppedReviewTier(STEPS.buildRunIo({ cwd: wt, env }))).toEqual(

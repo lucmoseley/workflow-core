@@ -4,6 +4,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { LABEL, TITLE, TOP_TITLE } from "./check-band-drift.js";
+import {
+	BAND_BASELINE,
+	MIN_BAND_SAMPLE,
+	MIN_TOP_SAMPLE,
+	TOP_BASELINE,
+} from "./lib/band-baseline.js";
 import {
 	bandQuestions,
 	NARROW_CLEAR,
@@ -21,13 +28,6 @@ import { shellQuote } from "./lib/sh-quote.mts";
 
 const SCRIPT = path.join(__dirname, "check-band-drift.js");
 const ISSUES_FAKE = path.join(__dirname, "lib", "gh-issues-fake.js");
-const { TITLE, TOP_TITLE, LABEL } = require("./check-band-drift.js");
-const {
-	BAND_BASELINE,
-	MIN_BAND_SAMPLE,
-	TOP_BASELINE,
-	MIN_TOP_SAMPLE,
-} = require("./lib/band-baseline.js");
 
 let sandbox: string;
 let corpus: string;

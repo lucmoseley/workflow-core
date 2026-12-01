@@ -3,10 +3,10 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { retroLaunches } from "./retro-bundles.js";
 
 const ROOT = path.resolve(__dirname, "../..");
 const MAP = path.join(__dirname, "launch-models.sh");
-const { retroLaunches } = require("./retro-bundles.js");
 const shellVar = (name: string): string => `\${${name}}`;
 
 const readMap = (): { models: Map<string, string>; fallback: string } => {

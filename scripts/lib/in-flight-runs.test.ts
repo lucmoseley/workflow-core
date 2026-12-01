@@ -3,26 +3,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { main } from "../in-flight-runs.js";
 import { mkScratchDir } from "./git-fixture";
-
-const { readInFlightRuns, recordRun } = require("./in-flight-runs.js");
-const { main } = require("../in-flight-runs.js") as {
-	main: (
-		argv: string[],
-		options: {
-			env?: NodeJS.ProcessEnv;
-			read?: (session: string) => unknown;
-			out?: (s: string) => void;
-			err?: (s: string) => void;
-			wait?: {
-				ceilingS?: number;
-				pollMs?: number;
-				clock?: () => number;
-				sleep?: (ms: number) => Promise<void>;
-			};
-		},
-	) => Promise<number>;
-};
+import { readInFlightRuns, recordRun } from "./in-flight-runs.js";
 
 const S = "sess-own";
 const T = "sess-neighbour";

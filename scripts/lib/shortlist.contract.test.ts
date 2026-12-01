@@ -2,8 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { installPickNextHarness, run } from "./pick-next-testkit";
 import { buildShortlist, buildShortlistRow } from "./shortlist-fake";
-
-const { parseShortlist } = require("./shortlist-parse.js");
+import { parseShortlist } from "./shortlist-parse.js";
 
 installPickNextHarness();
 

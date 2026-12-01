@@ -1,6 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
+import { divergenceRow, landRow } from "./divergence-row.js";
 
 interface Row {
 	dir: string;
@@ -21,11 +22,6 @@ interface Ports {
 	now: () => Date;
 	projectDir: (top: string) => string;
 }
-
-const { divergenceRow, landRow } = require("./divergence-row.js") as {
-	divergenceRow: (payload: unknown, ports: Ports) => Row | null;
-	landRow: (tree: string, output: string, ports: Ports) => Row | null;
-};
 
 interface Repo {
 	top: string;

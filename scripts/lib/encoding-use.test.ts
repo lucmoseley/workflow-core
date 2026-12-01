@@ -4,14 +4,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { buildBashCall } from "./transcript-testkit";
-
-const {
-	recordShapes,
-	recordUses,
+import {
 	isEncoded,
 	readSkillInventory,
-} = require("./encoding-use.js");
+	recordShapes,
+	recordUses,
+} from "./encoding-use.js";
+import { buildBashCall } from "./transcript-testkit";
 
 const AT = { uuid: "u1", timestamp: "2026-08-20T10:00:00.000Z" };
 
@@ -260,15 +259,16 @@ describe("the skill inventory, read off the directories", () => {
 		]);
 		expect(unreadable).toEqual([]);
 		expect(inv.map((s: { name: string }) => s.name)).toEqual(["own", "tdd"]);
-		const tdd = inv.find((s: { name: string }) => s.name === "tdd");
+		const tdd = inv.find((s) => s.name === "tdd");
+		if (!tdd) throw new Error("no tdd skill in the inventory");
 		expect(tdd.roots).toEqual([
 			path.join(tmp, "claude"),
 			path.join(tmp, "agents"),
 		]);
 		expect(tdd.modelInvocable).toBe(false);
-		expect(
-			inv.find((s: { name: string }) => s.name === "own").modelInvocable,
-		).toBe(true);
+		const own = inv.find((s) => s.name === "own");
+		if (!own) throw new Error("no own skill in the inventory");
+		expect(own.modelInvocable).toBe(true);
 	});
 
 	it("names a root it cannot read rather than reporting a repo with no skills", () => {

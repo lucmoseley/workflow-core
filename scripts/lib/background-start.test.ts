@@ -1,20 +1,11 @@
 // @vitest-environment node
 
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { isFounderNoticeHeld } from "./background-start.js";
 import { writeJobRecord } from "./background-start-testkit";
-
-const require_ = createRequire(__filename);
-const { isFounderNoticeHeld } = require_("./background-start.js") as {
-	isFounderNoticeHeld: (
-		checker: string,
-		source: string | undefined,
-		env: NodeJS.ProcessEnv,
-	) => boolean;
-};
 
 describe("what counts as a background start", () => {
 	it("holds the notice at a print-mode run", () => {

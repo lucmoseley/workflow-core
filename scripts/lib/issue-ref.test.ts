@@ -2,20 +2,16 @@
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import {
+	isInOtherRepo,
+	parseIssueRef,
+	REF_FORMS,
+	refLabel,
+	SECTION,
+	scanIssueRefs,
+} from "./issue-ref.mts";
+import { present } from "./present-testkit";
 import { HANG_TIMEOUT_MS } from "./stop-guard-testkit";
-
-interface ScannedRef {
-	text: string;
-	index: number;
-	owner: string | null;
-	name: string | null;
-	number: number;
-}
-const { REF_FORMS, SECTION, scanIssueRefs } = require("./issue-ref.mts") as {
-	REF_FORMS: Record<"identifier" | "citation" | "blocker", object>;
-	SECTION: RegExp;
-	scanIssueRefs: (text: string, form: object) => ScannedRef[];
-};
 
 const ARM_SECONDARY =
 	/(?:(?<![\w.&/-])|(?<=[&/]\w*[.-])|(?<=#\d+[.-])|(?<=§[A-Z]?\d+(?:\.\d+)*(?:-|\.(?!\d)|[A-Za-z_]\w*[.-])))(?:[\w.-]+)?#\d+\b|§[A-Z]?\d+(?:\.\d+)*/g;
@@ -139,10 +135,10 @@ for (const form of Object.values(REF_FORMS))
 });
 
 describe("a ref read from an API URL", () => {
-	const { isInOtherRepo, parseIssueRef, refLabel } = require("./issue-ref.mts");
-
 	it("reads an API URL naming the child's own repo as that repo, not another", () => {
-		const ref = parseIssueRef("https://api.github.com/repos/o/r/issues/20");
+		const ref = present(
+			parseIssueRef("https://api.github.com/repos/o/r/issues/20"),
+		);
 		expect(ref).toEqual({ repo: "o/r", number: 20 });
 		expect(isInOtherRepo(ref, "o/r")).toBe(false);
 		expect(refLabel(ref, "o/r")).toBe("#20");

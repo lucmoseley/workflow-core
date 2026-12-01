@@ -5,14 +5,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CORE_FAULT_TEXT } from "./core-fault.js";
 import { defineTemplate } from "./git-fixture";
 import { keptSpawn } from "./kept-spawn.js";
 import { gitTrimmedIn } from "./repo-tree-testkit";
 
 const CODE_LIB = path.resolve(__dirname, "guard-code.js");
-const { CORE_FAULT_TEXT } = require("./core-fault.js") as {
-	CORE_FAULT_TEXT: string;
-};
 const HOOKS = "self-plugin/hooks/hooks.json";
 
 const { adoptGuardCodeAt, guardFiles } = require(CODE_LIB) as {

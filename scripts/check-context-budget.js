@@ -13,6 +13,7 @@ const {
 	TRACKER_TEXT,
 	TRACKER_TEXT_FILE,
 	SHED_REGISTERS,
+	baselineInputs,
 	materialisePathspecs,
 } = require("./lib/context-budget-pathspecs");
 const { readOwnHooks } = require("./lib/core-hooks.js");
@@ -1373,6 +1374,7 @@ const SPEC = {
 		listing: CORE_DIRS,
 		baseline: "always",
 		baselineCode: "rev",
+		baselineInputs,
 	},
 	/** @returns {CheckResult} */
 	run(/** @type {Ctx} */ ctx) {

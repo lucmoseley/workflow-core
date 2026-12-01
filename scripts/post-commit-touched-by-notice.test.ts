@@ -5,12 +5,12 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+	afterRowOf,
 	hookEnv,
 	programs,
 	quietPrograms,
 	type Result,
-	rowOf,
-	runPostCommit,
+	runAfterCommit,
 	SCRIPTS,
 	SILENT,
 	STEPS,
@@ -64,12 +64,17 @@ describe.each(CHECKERS)(
 			return { out: r.stdout, check };
 		}
 
-		it("is wired: its registry row runs this checker's SPEC, standing down on the post-commit stand-down set", async () => {
-			const row = rowOf(id);
-			expect(row.when).toEqual({ unlessRoutes: ["post-commit-stand-down"] });
+		it("is wired: its after-commit row runs this checker's SPEC", async () => {
+			const row = afterRowOf(id);
 			const { root } = hookRepo("post-commit-touched-by-wired-");
 			const check = stubCheck(() => SILENT);
-			await row.run(STEPS.buildRunIo({ cwd: root, env: hookEnv() }), programs);
+			await row.run(
+				{
+					...STEPS.buildRunIo({ cwd: root, env: hookEnv() }),
+					committedTree: () => root,
+				},
+				programs,
+			);
 			const [spec, , opts] = check.mock.calls[0];
 			expect(opts.script).toBe(path.join(SCRIPTS, checker));
 			expect(spec).toBe(load(path.join(SCRIPTS, checker)).SPEC);
@@ -138,34 +143,28 @@ describe.each(CHECKERS)(
 			expect(out).toBe(`${line}\n`);
 		});
 
-		it("names a checker run that rejects in one line, and the steps after it still run", async () => {
+		it("names a checker run that rejects in one line, and the other steps still run", async () => {
 			const { root } = hookRepo("post-commit-touched-by-reject-");
 			const quiet = quietPrograms();
-			stubCheck((_spec, _argv, { script }) => {
+			const check = stubCheck((_spec, _argv, { script }) => {
 				if (script.endsWith(checker)) throw new Error("boom");
 				return SILENT;
 			});
-			const r = await runPostCommit({ cwd: root, env: hookEnv() });
+			const r = await runAfterCommit({ cwd: root, env: hookEnv() });
 			expect(r.exit).toBe(0);
-			expect(r.stderr).toBe(`post-commit: the ${id} step threw: boom\n`);
-			expect(quiet["keep-hook-shims.js"]).toHaveBeenCalledOnce();
+			expect(r.stderr).toBe(`after-commit: the ${id} step threw: boom\n`);
+			expect(quiet["report-new-shared-faults.js"]).toHaveBeenCalledOnce();
+			expect(check).toHaveBeenCalledTimes(2);
 		});
 
-		it.each([
-			["stands down mid-replay, where the commit may be a neighbour's", true],
-			["prints where no replay is in progress", false],
-		])("%s", async (_name, replaying) => {
-			const { root } = hookRepo("post-commit-touched-by-replay-");
-			if (replaying)
-				fs.writeFileSync(path.join(root, ".git", "CHERRY_PICK_HEAD"), "x");
+		it("prints the report through the after-commit run", async () => {
+			const { root } = hookRepo("post-commit-touched-by-run-");
 			quietPrograms();
 			stubCheck((_spec, argv, { script }) =>
 				script.endsWith(checker) ? buildWarnResult(argv) : SILENT,
 			);
-			const r = await runPostCommit({ cwd: root, env: hookEnv() });
-			if (replaying)
-				expect(r.stdout).not.toContain("This commit changed a guard");
-			else expect(r.stdout).toContain("This commit changed a guard");
+			const r = await runAfterCommit({ cwd: root, env: hookEnv() });
+			expect(r.stdout).toContain("This commit changed a guard");
 		});
 	},
 );

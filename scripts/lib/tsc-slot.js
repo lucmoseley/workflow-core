@@ -17,10 +17,6 @@ const TSC_PEAK_MB = chargeMb({ kind: "tsc" });
 // #3163 guess
 const TSC_MAX = 1;
 
-const TSC_NO_WAIT_ENV = "WFC_TSC_NO_WAIT";
-const EX_TEMPFAIL = 75;
-const TSC_BUSY_EXIT = EX_TEMPFAIL;
-
 const TSC_SLOT_ENV = "WFC_TSC_SLOT";
 
 const TSC_QUEUE_NAME = "wfc-tsc-queue";
@@ -362,8 +358,6 @@ function tscLaunchBin(words) {
 }
 
 module.exports = {
-	TSC_BUSY_EXIT,
-	TSC_NO_WAIT_ENV,
 	TSC_QUEUE_NAME,
 	TSC_MAX,
 	TSC_SLOT_ENV,

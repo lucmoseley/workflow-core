@@ -1,16 +1,9 @@
 // @vitest-environment node
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-const require = createRequire(import.meta.url);
-const {
-	DAY_MS,
-	appendRetained,
-	sweepRetained,
-} = require("./retained-jsonl.js");
+import { appendRetained, DAY_MS, sweepRetained } from "./retained-jsonl.js";
 
 let dir: string;
 let log: string;

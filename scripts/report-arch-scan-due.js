@@ -24,7 +24,7 @@ const {
 } = require("./lib/workflow-core-config");
 const { takesLabel } = require("./lib/takes-label");
 const { originLabel } = require("./lib/issue-origin");
-const { execGit } = require("./lib/git.js");
+const { EMPTY_TREE, execGit } = require("./lib/git.js");
 const { FULL_SHA } = require("./lib/commit-sha.js");
 const { buildStandaloneLine } = require("./lib/standalone-line.js");
 const { runDailyReading } = require("./lib/daily-reading.js");
@@ -133,14 +133,13 @@ function readWindowEnd() {
  * @returns {Set<string>}
  */
 function readCountedFiles(head, exclude) {
-	const emptyTree = git(["hash-object", "-t", "tree", "/dev/null"]).trim();
 	return new Set(
 		git([
 			"diff",
 			"--name-only",
 			"--no-renames",
 			"-z",
-			emptyTree,
+			EMPTY_TREE,
 			head,
 			"--",
 			".",
