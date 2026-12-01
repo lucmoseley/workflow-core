@@ -69,6 +69,7 @@ const buildRunEnv = (extra: Record<string, string>) => ({
 	WFC_CLAUDE_CONFIG_C: path.join(dir, ".claude3"),
 	WFC_CLAUDE_BIN: path.join(dir, "claude"),
 	WFC_USER_MANAGER: "no",
+	WFC_CHROME_EXE: path.join(dir, "absent-browser"),
 	...extra,
 });
 

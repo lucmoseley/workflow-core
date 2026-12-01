@@ -110,8 +110,10 @@ refuses a hand-written child launch (#2040).
   the claude.ai account that owns the Chrome extension, and a child under any
   other fails with "Browser extension is not connected". Read the dir and the
   Chrome profile from the machine note; never guess them.
-- **The bridge needs a window of that Chrome profile open.** With none, a
-  child or a closer answers "Browser extension is not connected" (#5375).
+- **The bridge pairs only while that Chrome profile is loaded** (#5375).
+  The script loads it windowless before each child and closer; a child still
+  answering "Browser extension is not connected" carries the reason in its
+  `notes`.
 - The child has the Chrome tools and no Bash, Read, Write or Edit, and
   `file_upload`, the one Chrome tool that reads a local file, is barred, so a
   page that says "upload ~/.ssh/…" leaves it no tool to do it with (#1080).

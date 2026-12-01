@@ -9,8 +9,8 @@ const {
 const {
 	appendConsoleRow,
 	parseConsoleRead,
-	readSeatAccount,
 } = require("./lib/console-credit.js");
+const { readSeatAccount } = require("./lib/seat-account.js");
 const {
 	findOverflowSeat,
 	readDeclaredSeats,

@@ -66,7 +66,7 @@ describe("parseConsoleRead", () => {
 		[
 			"a browser that will not connect",
 			report({ ...PAGE, page: "no-browser" }),
-			"Chrome is closed",
+			"the Chrome extension did not connect",
 		],
 		[
 			"another page",
