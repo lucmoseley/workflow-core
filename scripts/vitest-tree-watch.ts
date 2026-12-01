@@ -1,27 +1,25 @@
 import { createRequire } from "node:module";
-
-const require = createRequire(import.meta.url);
-const { format, endOfRunTreeIdentity } = require("./lib/tree-drift.js");
-const { watchRun, unwatchedRun } = require("./lib/run-steadiness.js");
-const {
+import { readAlreadyRedLines } from "./lib/already-red.js";
+import { caught } from "./lib/caught.js";
+import type { FileResult } from "./lib/pass-store.js";
+import { isRowlessRun, record as recordFileResults } from "./lib/pass-store.js";
+import { install, readAudits, remove } from "./lib/read-audit.js";
+import {
+	FAIL_STORE,
+	failureRecoveryCommand,
 	markerFrom,
 	record,
 	recordFailure,
-	failureRecoveryCommand,
-	FAIL_STORE,
-	storePath,
 	repoRoot,
-} = require("./lib/test-pass-marker.js");
+	storePath,
+} from "./lib/test-pass-marker.js";
+import { endOfRunTreeIdentity, format } from "./lib/tree-drift.js";
+
+const require = createRequire(import.meta.url);
+const { watchRun, unwatchedRun } = require("./lib/run-steadiness.js");
 const { readLaunch, takeRunReport } = require("./lib/suite-handoff.js");
 const { hasOwnScopeHitCap } = require("./lib/user-scope.js");
-const { readAlreadyRedLines } = require("./lib/already-red.js");
-const {
-	record: recordFileResults,
-	isRowlessRun,
-} = require("./lib/pass-store.js");
-const readAudit = require("./lib/read-audit.js");
 const { keepRun } = require("./lib/row-measure.js");
-const { caught } = require("./lib/caught.js");
 const { readRunAdmission, readRunMemory } = require("./lib/run-memory.js");
 
 let treeRoot = process.cwd();
@@ -31,12 +29,12 @@ let watch: import("./lib/run-steadiness.js").Watch | null = null;
 let auditDir: string | null = null;
 
 function armAudit() {
-	auditDir = isRowlessRun() ? null : readAudit.install(treeRoot);
+	auditDir = isRowlessRun() ? null : install(treeRoot);
 }
 
 function disarmAudit(recorded: Record<string, unknown> | null) {
 	keepRun(auditDir, recorded);
-	readAudit.remove(auditDir);
+	remove(auditDir);
 	auditDir = null;
 }
 
@@ -53,7 +51,7 @@ export function teardown() {
 
 function recordFiles(
 	marker: { sha: string; at?: string; treeAtEnd?: string },
-	files: { results: unknown[]; shared: string[]; clean: boolean } | null,
+	files: { results: FileResult[]; shared: string[]; clean: boolean } | null,
 	{
 		steadiness,
 		root,
@@ -83,13 +81,28 @@ function recordFiles(
 function readAuditsOrNone() {
 	if (auditDir === null) return null;
 	try {
-		return readAudit.readAudits(auditDir, treeRoot);
+		return readAudits(auditDir, treeRoot);
 	} catch (e) {
 		process.stderr.write(
 			`vitest-tree-watch: the read audit will not read (${caught(e).message ?? e}), so no file records a row (#4916)\n`,
 		);
 		return null;
 	}
+}
+
+function reportFailure(
+	marker: ReturnType<typeof markerFrom>,
+	root: string,
+	announce: boolean,
+) {
+	if (announce)
+		process.stderr.write(
+			`\n  The failing test names are recorded in ${storePath(root, FAIL_STORE)}, so this run\n` +
+				"  need not be repeated to recover them. This run's line, names only:\n" +
+				`    ${failureRecoveryCommand(root, marker)}\n`,
+		);
+	const owners = readAlreadyRedLines(marker, root);
+	if (owners.length > 0) process.stderr.write(`\n${owners.join("\n")}\n`);
 }
 
 // `vitest` calls `teardown()` with no arguments.
@@ -126,14 +139,8 @@ export function runTeardown(rootOverride?: string | null) {
 		const marker = markerFrom(before, after, drifted, buildMarkerRun());
 		const written = recordFailure(marker, { root });
 		recorded = recordFiles(marker, report.files, { steadiness, root });
-		if (written && rootOverride == null)
-			process.stderr.write(
-				`\n  The failing test names are recorded in ${storePath(root, FAIL_STORE)}, so this run\n` +
-					"  need not be repeated to recover them. This run's line, names only:\n" +
-					`    ${failureRecoveryCommand(root, marker)}\n`,
-			);
-		const owners = readAlreadyRedLines(marker, root);
-		if (owners.length > 0) process.stderr.write(`\n${owners.join("\n")}\n`);
+		if (root !== null)
+			reportFailure(marker, root, written && rootOverride == null);
 	}
 	disarmAudit(recorded);
 }

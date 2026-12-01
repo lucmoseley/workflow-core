@@ -11,8 +11,7 @@ import {
 	guardDirs,
 } from "./lib/pretool-guard-testkit";
 import { escapeRe } from "./lib/regex-group.mts";
-
-const { CONTRACT } = require("./lib/workflow-core-config.js");
+import { CONTRACT } from "./lib/workflow-core-config.js";
 
 const CORE = "guard-wide-read";
 

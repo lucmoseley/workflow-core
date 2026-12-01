@@ -4,15 +4,15 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-const require = createRequire(import.meta.url);
-const {
+import {
 	markerFrom,
+	readMarkers,
 	record,
 	recordFailure,
 	storePath,
-	readMarkers,
-} = require("./test-pass-marker.js");
+} from "./test-pass-marker.js";
+
+const require = createRequire(import.meta.url);
 const runMemory = require("./run-memory.js");
 const { DAY_MS } = require("./retained-jsonl.js");
 
@@ -285,13 +285,13 @@ describe("a line's kind, cause and verdict (#2812 runs.py rules)", () => {
 			const file = JSON.parse(fs.readFileSync(sampler.file, "utf8"));
 			sampler.stop();
 			expect(file.mode).toBe(admission.mode);
-			const built = markerFrom(null, { head: SHA }, null, {
+			const built = markerFrom(null, { head: SHA, files: {} }, null, {
 				admission: runMemory.readRunAdmission(env),
 			});
 			expect(lineFor(built).admission).toEqual(admission);
 		}
 		expect(
-			lineFor(markerFrom(null, { head: SHA }, null, {})),
+			lineFor(markerFrom(null, { head: SHA, files: {} }, null, {})),
 		).not.toHaveProperty("admission");
 	});
 
@@ -314,7 +314,7 @@ describe("a line's kind, cause and verdict (#2812 runs.py rules)", () => {
 			[runMemory.MEMORY_ENV]: sampler.file,
 		});
 		sampler.stop();
-		const built = markerFrom(null, { head: SHA }, null, { memory });
+		const built = markerFrom(null, { head: SHA, files: {} }, null, { memory });
 		const line = lineFor(built);
 		expect(line.memory).toEqual(memory);
 		expect(Object.keys(line.memory.peaksMiB)).toEqual([

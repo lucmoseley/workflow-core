@@ -8,6 +8,16 @@ import { commandPath } from "./command-path-testkit";
 import { defineTemplate, emptyRepoTemplate } from "./git-fixture";
 import { noop } from "./noop.js";
 import { shellQuote } from "./sh-quote.mts";
+import {
+	COMMANDS,
+	guardDisabled,
+	MODULES,
+	moduleOn,
+	readCommandFor,
+	readConfig,
+	readOutputStylePath,
+	resolveKey,
+} from "./workflow-core-config.js";
 import { restoreStderr, spyStderr } from "./write-fd-testkit";
 
 const LIB = path.resolve(__dirname, "wfc-config.sh");
@@ -214,7 +224,6 @@ describe("unknown module names (#43)", () => {
 	});
 
 	it("knows the same deploys as the JS reader", () => {
-		const { readConfig } = require("./workflow-core-config.js");
 		writeConfig(JSON.stringify({ deploy: -1 }));
 		const { faults } = readConfig({ root: dir, quiet: true });
 		expect(
@@ -223,14 +232,12 @@ describe("unknown module names (#43)", () => {
 	});
 
 	it("knows the same modules as the JS reader", () => {
-		const { MODULES } = require("./workflow-core-config.js");
 		expect(sh('printf %s "$WFC_KNOWN_MODULES"').stdout.split(" ")).toEqual([
 			...MODULES,
 		]);
 	});
 
 	it("knows the same commands and contracts as the JS reader", () => {
-		const { COMMANDS, readConfig } = require("./workflow-core-config.js");
 		expect(sh('printf %s "$WFC_KNOWN_COMMANDS"').stdout.split(" ")).toEqual([
 			...COMMANDS,
 		]);
@@ -250,7 +257,6 @@ describe("unknown module names (#43)", () => {
 });
 
 describe("parity with the JS reader (#1481)", () => {
-	const cfg = require("./workflow-core-config.js");
 	const refusalPattern = /which this workflow-core does not read/;
 	interface Asks {
 		module: string;
@@ -261,7 +267,7 @@ describe("parity with the JS reader (#1481)", () => {
 			sh: () => "wfc_contract_ok",
 			shAnswer: (_out: string, rc: number) => (rc === 0 ? "ok" : "refused"),
 			js: (root: string) => {
-				cfg.readConfig({ root, quiet: true });
+				readConfig({ root, quiet: true });
 				return "ok";
 			},
 		},
@@ -269,37 +275,36 @@ describe("parity with the JS reader (#1481)", () => {
 			sh: (a: Asks) => `wfc_module_on ${a.module}`,
 			shAnswer: (_out: string, rc: number) => (rc === 0 ? "on" : "off"),
 			js: (root: string, a: Asks) =>
-				cfg.moduleOn(a.module, { root }) ? "on" : "off",
+				moduleOn(a.module, { root }) ? "on" : "off",
 		},
 		command: {
 			sh: (a: Asks) => `wfc_command ${a.command}`,
 			shAnswer: (out: string, rc: number) => (rc === 0 ? out : "undeclared"),
 			js: (root: string, a: Asks) =>
-				cfg.readCommandFor(a.command, { root }) ?? "undeclared",
+				readCommandFor(a.command, { root }) ?? "undeclared",
 		},
 		deploy: {
 			sh: () => "wfc_deploy",
 			shAnswer: (out: string, rc: number) => (rc === 0 ? out : "none"),
-			js: (root: string) =>
-				cfg.readConfig({ root, quiet: true }).deploy ?? "none",
+			js: (root: string) => readConfig({ root, quiet: true }).deploy ?? "none",
 		},
 		suiteRunners: {
 			sh: () => "wfc_suite_runners",
 			shAnswer: (out: string) => out.trim().split("\n").join(",") || "none",
 			js: (root: string) =>
-				cfg.readConfig({ root, quiet: true }).suiteRunners?.join(",") || "none",
+				readConfig({ root, quiet: true }).suiteRunners?.join(",") || "none",
 		},
 		polled: {
 			sh: () => "wfc_polled",
 			shAnswer: (out: string) => out.trim().split("\n").join(",") || "none",
 			js: (root: string) =>
-				cfg.readConfig({ root, quiet: true }).polled.join(",") || "none",
+				readConfig({ root, quiet: true }).polled.join(",") || "none",
 		},
 		outputStyle: {
 			sh: () => "wfc_output_style",
 			shAnswer: (out: string) => out,
 			js: (root: string) =>
-				cfg.readOutputStylePath({
+				readOutputStylePath({
 					root,
 					say: noop,
 				}),
@@ -308,12 +313,16 @@ describe("parity with the JS reader (#1481)", () => {
 			sh: () => "wfc_disabled guard-branch.sh",
 			shAnswer: (_out: string, rc: number) => (rc === 0 ? "yes" : "no"),
 			js: (root: string) =>
-				cfg.guardDisabled("guard-branch.sh", { root }) ? "yes" : "no",
+				guardDisabled("guard-branch.sh", { root }) ? "yes" : "no",
 		},
 		tracker: {
 			sh: () => "wfc_tracker",
 			shAnswer: (out: string, rc: number) => (rc === 0 ? out : "none"),
-			js: (root: string) => cfg.resolveKey("tracker", { root }) ?? "none",
+			js: (root: string) => {
+				const tracker = resolveKey("tracker", { root });
+				if (Array.isArray(tracker)) throw new Error("tracker read as a list");
+				return tracker ?? "none";
+			},
 		},
 	};
 	type Probe = keyof typeof probes;

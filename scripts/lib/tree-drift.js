@@ -10,7 +10,8 @@ const { sleepSync } = require("./sleep-sync.mts");
  * @typedef {{head: string, files: Record<string, string>,
  *   untracked?: string[]}} Snapshot
  * @typedef {{path?: string, sessionId?: string|null, pid?: number|null,
- *   alive?: boolean, unreadable?: boolean, claimedAt?: string, tree?: string}} Lock
+ *   alive?: boolean, unreadable?: boolean, file?: string, claimedAt?: string,
+ *   tree?: string}} Lock
  * @typedef {{path: string, sessionId: string, pid: number|null,
  *   dead: boolean}} HeldEntry
  */
@@ -254,8 +255,15 @@ const MARK_WAIT_MS = 2000;
 const START_MARK_ENV = "WFC_RUN_START_MARK";
 
 /**
+ * @typedef {{mkdtempSync: (prefix: string) => string,
+ *   statSync: (p: string, o: {bigint: true}) => {ctimeNs: bigint},
+ *   utimesSync: (p: string, atime: Date, mtime: Date) => void,
+ *   rmdirSync: (p: string) => void}} MarkFs
+ */
+
+/**
  * @param {string} root
- * @param {{fs?: typeof nodeFs}} [opts]
+ * @param {{fs?: MarkFs}} [opts]
  * @returns {bigint|null}
  */
 function markStart(root, { fs = nodeFs } = {}) {

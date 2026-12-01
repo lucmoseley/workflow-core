@@ -9,8 +9,7 @@ import {
 	guardDirs,
 	runDispatchCore,
 } from "./lib/pretool-guard-testkit";
-
-const { CONTRACT } = require("./lib/workflow-core-config.js");
+import { CONTRACT } from "./lib/workflow-core-config.js";
 
 const CORE = "guard-agent-poll";
 

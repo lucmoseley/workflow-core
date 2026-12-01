@@ -1,17 +1,14 @@
 // @vitest-environment node
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { defineTemplate } from "./git-fixture";
+import { record } from "./pass-store.js";
 import { NO_READS, watched } from "./pass-store-testkit";
 import { buildCoverageWarning, readUncovered } from "./push-coverage.js";
-
-const require = createRequire(import.meta.url);
-const { record } = require("./pass-store.js");
-const { EDGES_FILE } = require("./test-pass-marker.js");
+import { EDGES_FILE } from "./test-pass-marker.js";
 
 type Look = NonNullable<
 	NonNullable<Parameters<typeof readUncovered>[1]>["look"]

@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { UPSTREAM_TRACKER } from "./workflow-core-config.js";
 
 const DAY_MS = 864e5;
 const {
@@ -13,7 +14,6 @@ const {
 	reachableFloor,
 	judgeBound,
 } = require("./gate-projection.js");
-const { UPSTREAM_TRACKER } = require("./workflow-core-config.js");
 
 const NOW = Date.parse("2026-11-28T00:00:00Z");
 const daysAgo = (d: number) => NOW - d * DAY_MS;

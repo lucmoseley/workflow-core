@@ -4,7 +4,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { sweptMarkers } from "./arbiter-testkit";
+import { foldCached } from "./pass-store.js";
 import type { JudgeIO } from "./unasked-rerun.js";
+import { judge } from "./unasked-rerun.js";
 import { rerunFixture, SID } from "./unasked-rerun-fixture";
 
 interface Verdict {
@@ -14,13 +16,6 @@ interface Verdict {
 	unread?: string;
 }
 
-const { foldCached } = require("./pass-store.js");
-const { judge } = require("./unasked-rerun.js") as {
-	judge: (
-		input: { sessionId: string; cwd?: string; command?: string },
-		io: JudgeIO,
-	) => Verdict;
-};
 const { judgeIO } = require("./unasked-rerun-io.js") as {
 	judgeIO: (root: string) => JudgeIO;
 };
@@ -42,7 +37,7 @@ function judged(
 	over: { sessionId?: string; cwd?: string } = {},
 ) {
 	const fake = fakeIO(picks);
-	const out = judge(
+	const out: Verdict = judge(
 		{ sessionId: SID, cwd: "/repo", command, ...over },
 		fake.io,
 	);

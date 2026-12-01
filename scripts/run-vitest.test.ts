@@ -22,11 +22,18 @@ import {
 	vi,
 } from "vitest";
 import { tmpRootWithMarkers } from "./lib/admission-testkit";
+import type { LockRecord, ReadLock } from "./lib/arbiter-records.js";
 import {
 	buildArbiterCli,
 	freshSandbox,
 	live as liveSession,
 } from "./lib/arbiter-testkit";
+import {
+	changedFlag,
+	expandChanged,
+	readCommittedEdges,
+	readDefaultChangedBase,
+} from "./lib/changed-selection.js";
 import { stubGhScript } from "./lib/gh-stub";
 import {
 	defineTemplate,
@@ -34,13 +41,34 @@ import {
 	mkDirOutsideRepo,
 	mkScratchDir,
 } from "./lib/git-fixture";
+import { isFullRunArgv, launchRoute } from "./lib/launch-route.js";
+import { freshenManifest, renderDrift } from "./lib/manifest-freshen.js";
 import { noop } from "./lib/noop.js";
+import { attributeDirty } from "./lib/own-selection.js";
+import { present } from "./lib/present-testkit";
 import { writeEnviron } from "./lib/proc-fake";
 import { isDead } from "./lib/process-fixture";
+import { render as renderReadEdges } from "./lib/read-edges-render.js";
 import { gitIn, gitTrimmedIn } from "./lib/repo-tree-testkit";
 import { shellQuote } from "./lib/sh-quote.mts";
 import { stubLaunch } from "./lib/suite-handoff-testkit";
 import { SUITE_NOT_RUN_EXIT } from "./lib/suite-output.js";
+import {
+	EDGES_FILE,
+	FAIL_STORE,
+	FULL_CAUSES,
+	isFullRun,
+	markerFrom,
+	readFailures,
+	readMarkers,
+	repoRoot,
+} from "./lib/test-pass-marker.js";
+import {
+	drift,
+	endOfRunTreeIdentity,
+	readTreeSnapshot,
+	START_MARK_ENV,
+} from "./lib/tree-drift.js";
 import { WHOLE_SLOT_BOUND } from "./lib/whole-slot-bound";
 
 const CEILING_ENV = "WFC_SUITE_CEILING_MS";
@@ -53,7 +81,6 @@ const { dirPath } = require("./lib/test-log.js");
 const { main } = require("./run-vitest.js");
 const { launchEnv, readLaunch } = require("./lib/suite-handoff.js");
 const { keptSpawn } = require("./lib/kept-spawn.js");
-const { START_MARK_ENV } = require("./lib/tree-drift.js");
 const { MEMORY_ENV } = require("./lib/run-memory.js");
 const { DEADLINE_ENV, sweepAtStart } = require("./lib/suite-ceiling.js");
 
@@ -1072,8 +1099,6 @@ describe("a runner flag npm swallowed, launched through `npm run` (#2284)", {
 });
 
 describe("the stall watchdog", () => {
-	const { readFailures } = require("./lib/test-pass-marker.js");
-
 	async function parked(root: string, inflightFile?: string) {
 		const child = parkedChild();
 		const err = sink();
@@ -1392,7 +1417,6 @@ describe("the stall ceiling from the environment", () => {
 });
 
 describe("the suite ceiling", () => {
-	const { readFailures } = require("./lib/test-pass-marker.js");
 	const { CEILING_CLOSE, CEILING_MS } = require("./lib/suite-ceiling.js");
 
 	async function run(
@@ -2178,8 +2202,6 @@ describe("the run-cost report after the suite's summary (#1883)", () => {
 });
 
 describe("`--changed`, expanded against the read graph (mantahostels#2095)", () => {
-	const { changedFlag, expandChanged } = require("./lib/changed-selection.js");
-	const { isFullRun, EDGES_FILE } = require("./lib/test-pass-marker.js");
 	const fullSuiteCost = /~\d+s wall run/;
 
 	function exec({
@@ -2251,10 +2273,12 @@ describe("`--changed`, expanded against the read graph (mantahostels#2095)", () 
 	});
 
 	it("adds the runtime readers of a changed document to vitest's own selection", () => {
-		const got = plan(
-			["--changed"],
-			{ "docs/fixture-map.md": ["a.test.ts", "b.test.ts"] },
-			exec({ changed: ["docs/fixture-map.md"], selects: [] }),
+		const got = present(
+			plan(
+				["--changed"],
+				{ "docs/fixture-map.md": ["a.test.ts", "b.test.ts"] },
+				exec({ changed: ["docs/fixture-map.md"], selects: [] }),
+			),
 		);
 		expect(got.own).toEqual([]);
 		expect(got.added).toEqual(["a.test.ts", "b.test.ts"]);
@@ -2262,10 +2286,12 @@ describe("`--changed`, expanded against the read graph (mantahostels#2095)", () 
 	});
 
 	it("does not double-count a file vitest already selected", () => {
-		const got = plan(
-			["--changed"],
-			{ "docs/fixture-map.md": ["a.test.ts", "b.test.ts"] },
-			exec({ changed: ["docs/fixture-map.md"], selects: ["a.test.ts"] }),
+		const got = present(
+			plan(
+				["--changed"],
+				{ "docs/fixture-map.md": ["a.test.ts", "b.test.ts"] },
+				exec({ changed: ["docs/fixture-map.md"], selects: ["a.test.ts"] }),
+			),
 		);
 		expect(got.own).toEqual(["a.test.ts"]);
 		expect(got.added).toEqual(["b.test.ts"]);
@@ -2273,23 +2299,27 @@ describe("`--changed`, expanded against the read graph (mantahostels#2095)", () 
 	});
 
 	it("changes nothing about the ordinary path: a source file with no manifest entry selects exactly what vitest selected", () => {
-		const got = plan(
-			["--changed"],
-			{ "docs/fixture-map.md": ["a.test.ts"] },
-			exec({
-				changed: ["scripts/thing.js"],
-				selects: ["scripts/thing.test.ts"],
-			}),
+		const got = present(
+			plan(
+				["--changed"],
+				{ "docs/fixture-map.md": ["a.test.ts"] },
+				exec({
+					changed: ["scripts/thing.js"],
+					selects: ["scripts/thing.test.ts"],
+				}),
+			),
 		);
 		expect(got.added).toEqual([]);
 		expect(got.files).toEqual(["scripts/thing.test.ts"]);
 	});
 
 	it("names the added files and the document each one reads, apart from vitest's own count", () => {
-		const got = plan(
-			["--changed"],
-			{ "docs/fixture-doc.md": ["b.test.ts"] },
-			exec({ changed: ["docs/fixture-doc.md"], selects: ["a.test.ts"] }),
+		const got = present(
+			plan(
+				["--changed"],
+				{ "docs/fixture-doc.md": ["b.test.ts"] },
+				exec({ changed: ["docs/fixture-doc.md"], selects: ["a.test.ts"] }),
+			),
 		);
 		expect(got.banner).toContain("1 from vitest's import graph");
 		expect(got.banner).toContain("1 added from the read graph");
@@ -2299,20 +2329,24 @@ describe("`--changed`, expanded against the read graph (mantahostels#2095)", () 
 
 	it("counts the readers it does not list, rather than printing all of them", () => {
 		const many = Array.from({ length: 20 }, (_, i) => `t${i}.test.ts`);
-		const got = plan(
-			["--changed"],
-			{ "docs/fixture-doc.md": many },
-			exec({ changed: ["docs/fixture-doc.md"] }),
+		const got = present(
+			plan(
+				["--changed"],
+				{ "docs/fixture-doc.md": many },
+				exec({ changed: ["docs/fixture-doc.md"] }),
+			),
 		);
 		expect(got.banner).toContain("… and 8 more");
 		expect(got.files).toHaveLength(20);
 	});
 
 	it("hands vitest the file list in place of the flag, keeping every other argument", () => {
-		const got = plan(
-			["--reporter", "dot", "--changed", "HEAD~1", "--bail", "1"],
-			{ "docs/fixture-doc.md": ["b.test.ts"] },
-			exec({ changed: ["docs/fixture-doc.md"], selects: ["a.test.ts"] }),
+		const got = present(
+			plan(
+				["--reporter", "dot", "--changed", "HEAD~1", "--bail", "1"],
+				{ "docs/fixture-doc.md": ["b.test.ts"] },
+				exec({ changed: ["docs/fixture-doc.md"], selects: ["a.test.ts"] }),
+			),
 		);
 		expect(got.argv).toEqual([
 			"--reporter",
@@ -2347,10 +2381,8 @@ describe("`--changed`, expanded against the read graph (mantahostels#2095)", () 
 	});
 
 	it("says so and runs nothing where the diff reaches no test file at all", () => {
-		const got = plan(
-			["--changed"],
-			{},
-			exec({ changed: ["docs/fixture-untested.md"] }),
+		const got = present(
+			plan(["--changed"], {}, exec({ changed: ["docs/fixture-untested.md"] })),
 		);
 		expect(got.files).toEqual([]);
 		expect(got.banner).toContain("Nothing to run");
@@ -2358,13 +2390,15 @@ describe("`--changed`, expanded against the read graph (mantahostels#2095)", () 
 
 	describe("the package.json warning (mantahostels#2132)", () => {
 		it("warns, naming the whole-suite consequence and its wall cost, where the diff touches package.json", () => {
-			const got = plan(
-				["--changed"],
-				{ "docs/fixture-doc.md": ["b.test.ts"] },
-				exec({
-					changed: [PACKAGE_JSON, "docs/fixture-doc.md"],
-					selects: ["a.test.ts"],
-				}),
+			const got = present(
+				plan(
+					["--changed"],
+					{ "docs/fixture-doc.md": ["b.test.ts"] },
+					exec({
+						changed: [PACKAGE_JSON, "docs/fixture-doc.md"],
+						selects: ["a.test.ts"],
+					}),
+				),
 			);
 			expect(got.banner).toContain("package.json");
 			expect(got.banner).toContain("whole suite");
@@ -2372,34 +2406,42 @@ describe("`--changed`, expanded against the read graph (mantahostels#2095)", () 
 		});
 
 		it("says nothing where the diff does not touch package.json", () => {
-			const got = plan(
-				["--changed"],
-				{ "docs/fixture-doc.md": ["b.test.ts"] },
-				exec({ changed: ["docs/fixture-doc.md"], selects: ["a.test.ts"] }),
+			const got = present(
+				plan(
+					["--changed"],
+					{ "docs/fixture-doc.md": ["b.test.ts"] },
+					exec({ changed: ["docs/fixture-doc.md"], selects: ["a.test.ts"] }),
+				),
 			);
 			expect(got.banner).not.toContain("package.json");
 		});
 
 		it("does not change the selection, only the banner", () => {
-			const withPkg = plan(
-				["--changed"],
-				{ "docs/fixture-doc.md": ["b.test.ts"] },
-				exec({
-					changed: [PACKAGE_JSON, "docs/fixture-doc.md"],
-					selects: ["a.test.ts"],
-				}),
+			const withPkg = present(
+				plan(
+					["--changed"],
+					{ "docs/fixture-doc.md": ["b.test.ts"] },
+					exec({
+						changed: [PACKAGE_JSON, "docs/fixture-doc.md"],
+						selects: ["a.test.ts"],
+					}),
+				),
 			);
-			const without = plan(
-				["--changed"],
-				{ "docs/fixture-doc.md": ["b.test.ts"] },
-				exec({ changed: ["docs/fixture-doc.md"], selects: ["a.test.ts"] }),
+			const without = present(
+				plan(
+					["--changed"],
+					{ "docs/fixture-doc.md": ["b.test.ts"] },
+					exec({ changed: ["docs/fixture-doc.md"], selects: ["a.test.ts"] }),
+				),
 			);
 			expect(withPkg.files).toEqual(without.files);
 			expect(withPkg.argv).toEqual(without.argv);
 		});
 
 		it("still warns where the diff reaches no test file at all", () => {
-			const got = plan(["--changed"], {}, exec({ changed: [PACKAGE_JSON] }));
+			const got = present(
+				plan(["--changed"], {}, exec({ changed: [PACKAGE_JSON] })),
+			);
 			expect(got.banner).toContain("package.json");
 			expect(got.banner).toContain("Nothing to run");
 		});
@@ -2472,19 +2514,24 @@ describe("`--changed`, expanded against the read graph (mantahostels#2095)", () 
 	});
 
 	it("still records NO full certificate: the union lands in fileFilters (mantahostels#1230)", () => {
-		const got = plan(
-			["--changed"],
-			{ "docs/fixture-doc.md": ["b.test.ts"] },
-			exec({ changed: ["docs/fixture-doc.md"], selects: ["a.test.ts"] }),
+		const got = present(
+			plan(
+				["--changed"],
+				{ "docs/fixture-doc.md": ["b.test.ts"] },
+				exec({ changed: ["docs/fixture-doc.md"], selects: ["a.test.ts"] }),
+			),
 		);
 		expect(
 			isFullRun({
+				sha: "x",
 				scope: {
 					nameFilter: null,
 					fileFilters: got.files,
 					changed: null,
 					modulesRun: 2,
 					modulesTotal: 2,
+					tests: 2,
+					skipped: 0,
 				},
 			}),
 		).toBe(false);
@@ -2503,10 +2550,8 @@ describe("`--changed`, expanded against the read graph (mantahostels#2095)", () 
 			(a, b) => edges[b].length - edges[a].length,
 		)[0];
 		if (!doc) throw new Error("the live manifest records no readers at all");
-		const got = plan(
-			["--changed"],
-			edges,
-			exec({ changed: [doc], selects: [] }),
+		const got = present(
+			plan(["--changed"], edges, exec({ changed: [doc], selects: [] })),
 		);
 		expect(got.files).toEqual(edges[doc]);
 		expect(got.files.length).toBeGreaterThan(0);
@@ -3032,9 +3077,6 @@ describe("`--changed`, expanded against the read graph (mantahostels#2095)", () 
 });
 
 describe("whether a filtered run is admissible (mantahostels#2146, mantahostels#2207)", () => {
-	const { expandChanged } = require("./lib/changed-selection.js");
-	const { EDGES_FILE } = require("./lib/test-pass-marker.js");
-
 	const exec = () => (_file: string, args: string[]) =>
 		`${(args[0] === "diff" ? ["docs/thing.md"] : ["a.test.ts"]).join("\n")}\n`;
 
@@ -3049,72 +3091,77 @@ describe("whether a filtered run is admissible (mantahostels#2146, mantahostels#
 		});
 
 	it("is admissible where the read graph renders", () => {
-		expect(plan(["--changed"], true).admissible).toBe(true);
+		expect(plan(["--changed"], true)?.admissible).toBe(true);
 	});
 
 	it("hands the diff the selection was computed from back to the caller, and the base it diffed against (#189 §7)", () => {
-		const got = plan(["--changed"], true);
+		const got = present(plan(["--changed"], true));
 		expect(got.changed).toEqual(["docs/thing.md"]);
 		expect(got.base).toBe("HEAD");
-		expect(plan(["--changed", "e".repeat(40)], true).base).toBe("e".repeat(40));
+		expect(plan(["--changed", "e".repeat(40)], true)?.base).toBe(
+			"e".repeat(40),
+		);
 	});
 
 	it("resolves a named ref to the sha it stood at, so a moved HEAD cannot shift the base (#189 §7)", () => {
 		const sha = "f".repeat(40);
-		const got = expandChanged(["--changed", "HEAD~1"], {
-			root: "/repo",
-			bin: "/repo/node_modules/.bin/vitest",
-			execFn: (_file: string, args: string[]) => {
-				if (args[0] === "rev-parse") return `${sha}\n`;
-				if (args[0] === "diff") return "docs/thing.md\n";
-				return "a.test.ts\n";
-			},
-			loadEdges: () => ({}),
-			renderEdges: () => ({}),
-			err: { write: () => true },
-		});
+		const got = present(
+			expandChanged(["--changed", "HEAD~1"], {
+				root: "/repo",
+				bin: "/repo/node_modules/.bin/vitest",
+				execFn: (_file: string, args: string[]) => {
+					if (args[0] === "rev-parse") return `${sha}\n`;
+					if (args[0] === "diff") return "docs/thing.md\n";
+					return "a.test.ts\n";
+				},
+				loadEdges: () => ({}),
+				renderEdges: () => ({}),
+				err: { write: () => true },
+			}),
+		);
 		expect(got.base).toBe(sha);
 	});
 
 	it("is not where the read graph will not render (#998)", () => {
-		expect(plan(["--changed"], false).admissible).toBe(false);
+		expect(plan(["--changed"], false)?.admissible).toBe(false);
 	});
 
 	it("still is where --changed was given a ref, which is the same command", () => {
-		expect(plan(["--changed", "HEAD~3"], true).admissible).toBe(true);
+		expect(plan(["--changed", "HEAD~3"], true)?.admissible).toBe(true);
 	});
 
 	it("refuses anything narrowed past the diff, recognised flag or not", () => {
 		for (const extra of [["-t", "some name"], ["--project=x"]]) {
-			expect(plan(["--changed", ...extra], true).admissible).toBe(false);
+			expect(plan(["--changed", ...extra], true)?.admissible).toBe(false);
 		}
 	});
 
 	it("refuses a flag that narrows nothing, rather than maintaining a safe list", () => {
-		expect(plan(["--changed", "--reporter=dot"], true).admissible).toBe(false);
+		expect(plan(["--changed", "--reporter=dot"], true)?.admissible).toBe(false);
 	});
 
 	it("renders the real read graph by default, and a tree git cannot list attests nothing", () => {
-		const got = expandChanged(["--changed"], {
-			root: fs.mkdtempSync(path.join(os.tmpdir(), "no-manifest-")),
-			bin: "/repo/node_modules/.bin/vitest",
-			execFn: exec(),
-			loadEdges: () => ({}),
-			err: { write: () => true },
-		});
+		const got = present(
+			expandChanged(["--changed"], {
+				root: fs.mkdtempSync(path.join(os.tmpdir(), "no-manifest-")),
+				bin: "/repo/node_modules/.bin/vitest",
+				execFn: exec(),
+				loadEdges: () => ({}),
+				err: { write: () => true },
+			}),
+		);
 		expect(got.admissible).toBe(false);
 	});
 
 	it("selects an unedited test through an edge only the live render holds, and stays admissible (#998)", () => {
 		const dir = repo();
-		const { render } = require("./lib/read-edges-render.js");
 		const git = (...a: string[]) => cp.execFileSync("git", a, { cwd: dir });
 		const put = (file: string, body: string) => {
 			fs.mkdirSync(path.join(dir, path.dirname(file)), { recursive: true });
 			fs.writeFileSync(path.join(dir, file), body);
 		};
 		put("scripts/reader.test.ts", 'process.cwd(); read("docs/new.md");');
-		put(EDGES_FILE, render(dir).text);
+		put(EDGES_FILE, renderReadEdges(dir).text);
 		git("add", "-A");
 		git("commit", "-q", "-m", "base");
 		expect(
@@ -3123,13 +3170,15 @@ describe("whether a filtered run is admissible (mantahostels#2146, mantahostels#
 		put("docs/new.md", "a neighbour's staged document\n");
 		git("add", "docs/new.md");
 
-		const got = expandChanged(["--changed"], {
-			root: dir,
-			bin: path.join(dir, "node_modules", ".bin", "vitest"),
-			execFn: (file: string, args: string[], opts: ExecFileSyncOptions) =>
-				file === "git" ? cp.execFileSync(file, args, opts) : "",
-			err: { write: () => true },
-		});
+		const got = present(
+			expandChanged(["--changed"], {
+				root: dir,
+				bin: path.join(dir, "node_modules", ".bin", "vitest"),
+				execFn: (file: string, args: string[], opts: ExecFileSyncOptions) =>
+					file === "git" ? cp.execFileSync(file, args, opts) : "",
+				err: { write: () => true },
+			}),
+		);
 		expect(got.added).toEqual(["scripts/reader.test.ts"]);
 		expect(got.admissible).toBe(true);
 		expect(got.banner).toContain(
@@ -3138,14 +3187,16 @@ describe("whether a filtered run is admissible (mantahostels#2146, mantahostels#
 	});
 
 	it("says an empty selection has nothing to run, and owes no full run (#189 §6)", () => {
-		const got = expandChanged(["--changed"], {
-			root: "/repo",
-			bin: "/repo/node_modules/.bin/vitest",
-			execFn: () => "\n",
-			loadEdges: () => ({}),
-			renderEdges: () => ({}),
-			err: { write: () => true },
-		});
+		const got = present(
+			expandChanged(["--changed"], {
+				root: "/repo",
+				bin: "/repo/node_modules/.bin/vitest",
+				execFn: () => "\n",
+				loadEdges: () => ({}),
+				renderEdges: () => ({}),
+				err: { write: () => true },
+			}),
+		);
 		expect(got.banner).toContain("Nothing to run.");
 		expect(got.banner).not.toContain("--full=<cause>");
 	});
@@ -3528,7 +3579,6 @@ describe("the launch record each route hands the child (#1596)", () => {
 });
 
 describe("the package.json bail-out, narrowed for an allow-listed key set (mantahostels#2160)", () => {
-	const { expandChanged } = require("./lib/changed-selection.js");
 	const fullSuiteCost = /~\d+s wall run/;
 
 	const probePath = "/tmp/wfc-vitest-probe-test.mts";
@@ -3607,7 +3657,7 @@ describe("the package.json bail-out, narrowed for an allow-listed key set (manta
 			old: { name: "m" },
 		});
 		const fsImpl = files({ name: "m", [key]: value });
-		return { got: plan(io, fsImpl), io, fs: fsImpl };
+		return { got: present(plan(io, fsImpl)), io, fs: fsImpl };
 	};
 
 	const listCall = (io: ReturnType<typeof exec>) =>
@@ -3638,7 +3688,7 @@ describe("the package.json bail-out, narrowed for an allow-listed key set (manta
 
 	it("hands the probe a --config override where every changed key is allow-listed", () => {
 		const { io, fs: fsImpl } = buildScriptsOnly();
-		const got = plan(io, fsImpl);
+		const got = present(plan(io, fsImpl));
 		expect(got.narrowed).toBe(true);
 		expect(listCall(io)).toEqual([
 			"/repo/node_modules/.bin/vitest",
@@ -3742,7 +3792,7 @@ describe("the package.json bail-out, narrowed for an allow-listed key set (manta
 			changed: [PACKAGE_JSON],
 			old: { name: "m", dependencies: { left: "1.0.0" } },
 		});
-		expect(plan(io, files({ name: "m" })).narrowed).toBe(false);
+		expect(plan(io, files({ name: "m" }))?.narrowed).toBe(false);
 	});
 
 	it("narrows on an allow-listed key edited alongside an unrelated file", () => {
@@ -3751,7 +3801,7 @@ describe("the package.json bail-out, narrowed for an allow-listed key set (manta
 			selects: ["a.test.ts"],
 			old: { comments: { a: "old" } },
 		});
-		expect(plan(io, files({ comments: { a: "new" } })).narrowed).toBe(true);
+		expect(plan(io, files({ comments: { a: "new" } }))?.narrowed).toBe(true);
 	});
 
 	it("narrows a whitespace- or key-order-only edit: no parsed key actually changed", () => {
@@ -3761,13 +3811,13 @@ describe("the package.json bail-out, narrowed for an allow-listed key set (manta
 			old: { name: "m", scripts: { test: "x" } },
 		});
 		expect(
-			plan(io, files({ scripts: { test: "x" }, name: "m" })).narrowed,
+			plan(io, files({ scripts: { test: "x" }, name: "m" }))?.narrowed,
 		).toBe(true);
 	});
 
 	it("never lets the probe's --config reach the real `vitest run` invocation", () => {
 		const { io, fs: fsImpl } = buildScriptsOnly();
-		const got = plan(io, fsImpl);
+		const got = present(plan(io, fsImpl));
 		expect(got.narrowed).toBe(true);
 		expect(got.argv).not.toContain("--config");
 		expect(got.argv).not.toContain(probePath);
@@ -3779,13 +3829,13 @@ describe("the package.json bail-out, narrowed for an allow-listed key set (manta
 			old: {},
 			showThrows: true,
 		});
-		expect(plan(io, files({ scripts: {} })).narrowed).toBe(false);
+		expect(plan(io, files({ scripts: {} }))?.narrowed).toBe(false);
 	});
 
 	it("fails closed where the working tree cannot be read", () => {
 		const io = exec({ changed: [PACKAGE_JSON], old: { scripts: {} } });
 		expect(
-			plan(io, files({ scripts: {} }, { readThrows: true })).narrowed,
+			plan(io, files({ scripts: {} }, { readThrows: true }))?.narrowed,
 		).toBe(false);
 	});
 
@@ -3802,7 +3852,7 @@ describe("the package.json bail-out, narrowed for an allow-listed key set (manta
 		],
 	] as [string, ReturnType<typeof exec>, ReturnType<typeof files>][])
 		it(`fails closed where the ${side} side will not parse`, () => {
-			expect(plan(io, fsImpl).narrowed).toBe(false);
+			expect(plan(io, fsImpl)?.narrowed).toBe(false);
 		});
 
 	it("fails closed where the scratch config cannot be written, and passes no --config", () => {
@@ -3811,9 +3861,8 @@ describe("the package.json bail-out, narrowed for an allow-listed key set (manta
 			selects: ["a.test.ts"],
 			old: { scripts: { test: "old" } },
 		});
-		const got = plan(
-			io,
-			files({ scripts: { test: "new" } }, { writeThrows: true }),
+		const got = present(
+			plan(io, files({ scripts: { test: "new" } }, { writeThrows: true })),
 		);
 		expect(got.narrowed).toBe(false);
 		expect(listCall(io)).not.toContain("--config");
@@ -3824,7 +3873,7 @@ describe("the package.json bail-out, narrowed for an allow-listed key set (manta
 			changed: ["docs/fixture-doc.md"],
 			selects: ["a.test.ts"],
 		});
-		const got = plan(io, files({}));
+		const got = present(plan(io, files({})));
 		expect(got.narrowed).toBe(false);
 		expect(io.calls.some((c) => c[1] === "show")).toBe(false);
 		expect(listCall(io)).not.toContain("--config");
@@ -3849,9 +3898,11 @@ describe("the package.json bail-out, narrowed for an allow-listed key set (manta
 			selects: ["a.test.ts"],
 			old: { scripts: { test: "old" } },
 		});
-		const got = plan(io, files({ scripts: { test: "new" } }), {
-			[PACKAGE_JSON]: ["gate.test.ts"],
-		});
+		const got = present(
+			plan(io, files({ scripts: { test: "new" } }), {
+				[PACKAGE_JSON]: ["gate.test.ts"],
+			}),
+		);
 		expect(got.narrowed).toBe(true);
 		expect(got.added).toEqual(["gate.test.ts"]);
 		expect(got.files).toEqual(["a.test.ts", "gate.test.ts"]);
@@ -3870,7 +3921,7 @@ describe("the package.json bail-out, narrowed for an allow-listed key set (manta
 	describe("what the banner claims", () => {
 		it("drops the whole-suite claim on a run that was narrowed", () => {
 			const { io, fs: fsImpl } = buildScriptsOnly();
-			const got = plan(io, fsImpl);
+			const got = present(plan(io, fsImpl));
 			expect(got.banner).not.toContain("selects effectively the");
 			expect(got.banner).not.toMatch(fullSuiteCost);
 			expect(got.banner).toContain("allow-list");
@@ -3889,11 +3940,11 @@ const listingOf = (lines: string[], failed: boolean, message: string) => {
 	return lines.length > 0 ? `${lines.join("\n")}\n` : "\n";
 };
 
-type Answer = (args: string[], opts: { cwd: string }) => string;
+type Answer = (args: string[], opts: ExecFileSyncOptions) => string;
 
 const execAnswering =
 	(answers: Record<string, Answer>) =>
-	(file: string, args: string[], opts: { cwd: string }) => {
+	(file: string, args: string[], opts: ExecFileSyncOptions) => {
 		const key =
 			args[0] === "rev-parse" && args.includes("origin/main")
 				? "origin/main"
@@ -3923,7 +3974,6 @@ function fakeExec({
 }
 
 describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", () => {
-	const { attributeDirty } = require("./lib/own-selection.js");
 	const {
 		createIsolated,
 		removeIsolated,
@@ -3932,7 +3982,6 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 	} = require("./lib/isolated-worktree.js");
 	const isolatedFlag = "--isolated";
 	const worktreeDir = path.join(".claude", "worktrees");
-	const { repoRoot } = require("./lib/test-pass-marker.js");
 	const arbiterProc = require("./lib/arbiter-proc.js");
 
 	const repoWithDepsTemplate = defineTemplate((dir) => {
@@ -3952,13 +4001,30 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 		return path.join(instance, "repo");
 	}
 
-	function buildLedgerOf(written: string[] | null, locks: unknown[] = []) {
+	function buildLedgerOf(written: string[] | null, locks: ReadLock[] = []) {
 		return {
 			readWritesBy: () => written,
 			readLocks: () => locks,
 			subjectPath: (p: string) => p,
 		};
 	}
+
+	const buildLiveLock = (
+		lockPath: string,
+		over: Partial<LockRecord> = {},
+	): LockRecord => ({
+		path: lockPath,
+		sessionId: "other",
+		pid: process.pid,
+		procStart: arbiterProc.readProcStartOf(process.pid),
+		bootId: arbiterProc.readCurrentBootId(),
+		claimedAt: new Date().toISOString(),
+		claimId: "claim",
+		blob: null,
+		priorBlobs: [],
+		preBlob: null,
+		...over,
+	});
 
 	const worktreeOf = (dir: string, pid: number) =>
 		path.join(dir, worktreeDir, `isolated-${pid}`);
@@ -4168,8 +4234,6 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 		});
 
 		it("reads headMovedDuringRun false while a neighbour commits", () => {
-			const { readTreeSnapshot, drift } = require("./lib/tree-drift.js");
-			const { markerFrom } = require("./lib/test-pass-marker.js");
 			const dir = repoWithDeps();
 			const made = createIsolated(dir, { pid: 4246 });
 
@@ -4179,15 +4243,13 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 
 			const isolated = markerFrom(
 				before,
-				readTreeSnapshot(made.dir),
+				present(readTreeSnapshot(made.dir)),
 				drift(before, readTreeSnapshot(made.dir)),
-				{ held: [] },
 			);
 			const shared = markerFrom(
 				beforeShared,
-				readTreeSnapshot(dir),
+				present(readTreeSnapshot(dir)),
 				drift(beforeShared, readTreeSnapshot(dir)),
-				{ held: [] },
 			);
 
 			expect(isolated.headMovedDuringRun).toBe(false);
@@ -4411,13 +4473,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 		});
 
 		it("subtracts a path a live neighbour holds", () => {
-			const lock = {
-				sessionId: "other",
-				path: "shared.ts",
-				pid: process.pid,
-				procStart: arbiterProc.readProcStartOf(process.pid),
-				bootId: arbiterProc.readCurrentBootId(),
-			};
+			const lock = buildLiveLock("shared.ts");
 			expect(
 				attributeDirty(["shared.ts", "solo.ts"], {
 					sessionId: "mine",
@@ -4427,14 +4483,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 		});
 
 		it("subtracts no path a live neighbour holds in another tree (#4457)", () => {
-			const lock = {
-				sessionId: "other",
-				path: "shared.ts",
-				tree: "/elsewhere",
-				pid: process.pid,
-				procStart: arbiterProc.readProcStartOf(process.pid),
-				bootId: arbiterProc.readCurrentBootId(),
-			};
+			const lock = buildLiveLock("shared.ts", { tree: "/elsewhere" });
 			expect(
 				attributeDirty(["shared.ts"], {
 					sessionId: "mine",
@@ -4594,13 +4643,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 			});
 
 			it("is theirs where a live neighbour holds it", () => {
-				const lock = {
-					sessionId: "other",
-					path: "q.ts",
-					pid: process.pid,
-					procStart: arbiterProc.readProcStartOf(process.pid),
-					bootId: arbiterProc.readCurrentBootId(),
-				};
+				const lock = buildLiveLock("q.ts");
 				expect(
 					attributeDirty(["q.ts"], {
 						sessionId: "mine",
@@ -4922,7 +4965,6 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 		});
 
 		it("names the six causes in the refusal", async () => {
-			const { FULL_CAUSES } = require("./lib/test-pass-marker.js");
 			const dir = repoWithDeps();
 			const errChunks: string[] = [];
 			await main([FULL_FLAG], {
@@ -4978,7 +5020,6 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 		});
 
 		it("accepts each of the six causes and carries it to the child's env (#182)", async () => {
-			const { FULL_CAUSES } = require("./lib/test-pass-marker.js");
 			for (const cause of FULL_CAUSES) {
 				const dir = repoWithDeps();
 				let env: Record<string, string> = {};
@@ -5001,7 +5042,6 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 		});
 
 		it("leaves a countable record of a refused launch, naming the refused word and why, rooted at the run's own tree (#182)", async () => {
-			const { readMarkers, FAIL_STORE } = require("./lib/test-pass-marker.js");
 			const dir = repoWithDeps();
 			await main([`${FULL_FLAG}=bogus`], {
 				root: dir,
@@ -5073,8 +5113,6 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 	});
 
 	describe("the default's base and the run's selection (mantahostels#3208)", () => {
-		const { readDefaultChangedBase } = require("./lib/changed-selection.js");
-
 		describe("`readDefaultChangedBase`", () => {
 			it("falls back to HEAD where origin/main does not exist", () => {
 				expect(
@@ -5276,8 +5314,6 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 		});
 
 		describe("with a session id, in a worktree built from a launch snapshot of the session's tree (#5717)", () => {
-			const { endOfRunTreeIdentity } = require("./lib/tree-drift.js");
-
 			const headText = "committed\n";
 			const sharedLinks = new Set(["node_modules"]);
 
@@ -5314,16 +5350,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 			const ledger = (dir: string) =>
 				buildLedgerOf(
 					["mine.txt", "gone.txt", "brand-new.test.ts", "held.txt"],
-					[
-						{
-							sessionId: "neighbour",
-							path: "held.txt",
-							tree: dir,
-							pid: process.pid,
-							procStart: arbiterProc.readProcStartOf(process.pid),
-							bootId: arbiterProc.readCurrentBootId(),
-						},
-					],
+					[buildLiveLock("held.txt", { sessionId: "neighbour", tree: dir })],
 				);
 
 			const execFn = (
@@ -5605,7 +5632,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 				fs.writeFileSync(path.join(dir, "new.test.ts"), "edited\n");
 				fs.rmSync(path.join(dir, "rm-gone.txt"));
 				fs.rmSync(path.join(dir, "theirs-gone.txt"));
-				const present: Record<string, boolean> = {};
+				const existed: Record<string, boolean> = {};
 				const code = await main([], {
 					root: dir,
 					pid: 5409,
@@ -5613,14 +5640,10 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 					ledger: buildLedgerOf(
 						["new.test.ts"],
 						[
-							{
+							buildLiveLock("theirs-gone.txt", {
 								sessionId: "neighbour",
-								path: "theirs-gone.txt",
 								tree: dir,
-								pid: process.pid,
-								procStart: arbiterProc.readProcStartOf(process.pid),
-								bootId: arbiterProc.readCurrentBootId(),
-							},
+							}),
 						],
 					),
 					execFn,
@@ -5631,12 +5654,12 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 					fs: fakeFs(),
 					spawnFn: (_bin: string, _a: string[], opts: { cwd: string }) => {
 						for (const f of ["new.test.ts", ...added])
-							present[f] = fs.existsSync(path.join(opts.cwd, f));
+							existed[f] = fs.existsSync(path.join(opts.cwd, f));
 						return fakeChild({ code: 0 });
 					},
 				});
 				expect(code).toBe(0);
-				expect(present).toEqual({
+				expect(existed).toEqual({
 					"old.test.ts": false,
 					"new.test.ts": true,
 					"rm-gone.txt": false,
@@ -5897,7 +5920,6 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 				});
 
 				it("brings a stale manifest up to date before planning, so the run selects its readers and its certificate attests it (#1860)", async () => {
-					const { EDGES_FILE } = require("./lib/test-pass-marker.js");
 					const dir = dirtyCheckout();
 					fs.mkdirSync(path.join(dir, "docs"));
 					fs.writeFileSync(path.join(dir, EDGES_FILE), "stale\n");
@@ -5939,7 +5961,6 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 				const extractorFile = "scripts/lib/test-read-edges.js";
 
 				async function queuedAcrossCommit(loaded: string) {
-					const { EDGES_FILE } = require("./lib/test-pass-marker.js");
 					const dir = dirtyCheckout();
 					fs.mkdirSync(path.join(dir, "docs"));
 					fs.mkdirSync(path.join(dir, "scripts", "lib"), { recursive: true });
@@ -6399,8 +6420,6 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 });
 
 describe("`--adopt`, the adoption run (#1213)", () => {
-	const { expandChanged } = require("./lib/changed-selection.js");
-
 	function harness(edges: Record<string, string[]> = {}) {
 		const written = new Map<string, string>();
 		const calls: string[][] = [];
@@ -6448,7 +6467,9 @@ describe("`--adopt`, the adoption run (#1213)", () => {
 		h.fsFake.writeFileSync = (_f: string, text: string) => {
 			config = text;
 		};
-		const got = h.plan(["--adopt", "lib/a.js", "docs/x.md", "lib/a.js"]);
+		const got = present(
+			h.plan(["--adopt", "lib/a.js", "docs/x.md", "lib/a.js"]),
+		);
 		expect(got.changed).toEqual(["lib/a.js", "docs/x.md"]);
 		expect(got.files).toEqual(["scripts/a.test.ts", "scripts/reader.test.ts"]);
 		expect(got.admissible).toBe(true);
@@ -6469,9 +6490,13 @@ describe("`--adopt`, the adoption run (#1213)", () => {
 
 	it("is not admissible with another word beside it, with no path, or where the read graph will not render", () => {
 		const h = harness();
-		expect(h.plan(["--adopt", "lib/a.js", "-t", "foo"]).admissible).toBe(false);
-		expect(h.plan(["--adopt"]).admissible).toBe(false);
-		expect(h.plan(["--adopt", "lib/a.js"], renderFails).admissible).toBe(false);
+		expect(h.plan(["--adopt", "lib/a.js", "-t", "foo"])?.admissible).toBe(
+			false,
+		);
+		expect(h.plan(["--adopt"])?.admissible).toBe(false);
+		expect(h.plan(["--adopt", "lib/a.js"], renderFails)?.admissible).toBe(
+			false,
+		);
 	});
 
 	it("throws the listing's own error where the listing throws (#2698)", () => {
@@ -6627,11 +6652,11 @@ describe("`--adopt`, the adoption run (#1213)", () => {
 });
 
 describe("`--retest`, the re-run of named tests (#1860)", () => {
-	const { expandChanged } = require("./lib/changed-selection.js");
-	const { isFullRunArgv, launchRoute } = require("./lib/launch-route.js");
-
 	const calls: string[][] = [];
-	const plan = (argv: string[], render: () => unknown = () => ({})) =>
+	const plan = (
+		argv: string[],
+		render: () => Record<string, string[]> = () => ({}),
+	) =>
 		expandChanged(argv, {
 			root: "/repo",
 			bin: "/repo/node_modules/.bin/vitest",
@@ -6652,7 +6677,9 @@ describe("`--retest`, the re-run of named tests (#1860)", () => {
 
 	it("runs the named tests alone, and attests no path an unrun test reads", () => {
 		calls.length = 0;
-		const got = plan(["--retest", "b.test.ts", "a.test.ts", "b.test.ts"]);
+		const got = present(
+			plan(["--retest", "b.test.ts", "a.test.ts", "b.test.ts"]),
+		);
 		expect(got.files).toEqual(["a.test.ts", "b.test.ts"]);
 		expect(got.changed).toEqual([]);
 		expect(got.admissible).toBe(true);
@@ -6661,24 +6688,30 @@ describe("`--retest`, the re-run of named tests (#1860)", () => {
 	});
 
 	it("never reads the manifest, so an unreadable one still runs the named tests rather than handing vitest `--retest` (#2715)", () => {
-		const got = expandChanged(["--retest", "a.test.ts"], {
-			root: "/repo",
-			execFn: () => "",
-			loadEdges: () => {
-				throw new Error("ENOENT");
-			},
-			renderEdges: () => ({}),
-			err: { write: () => undefined },
-		});
+		const got = present(
+			expandChanged(["--retest", "a.test.ts"], {
+				root: "/repo",
+				execFn: () => "",
+				loadEdges: () => {
+					throw new Error("ENOENT");
+				},
+				renderEdges: () => ({}),
+				err: { write: () => undefined },
+			}),
+		);
 		expect(got.argv).toEqual(["--passWithNoTests", "a.test.ts"]);
 		expect(got.admissible).toBe(true);
 	});
 
 	it("is not admissible naming a word that is no test file, beside another flag, or where the read graph will not render", () => {
-		expect(plan(["--retest", "a.test.ts", "lib/a.js"]).admissible).toBe(false);
-		expect(plan(["--retest", "a.test.ts", "-t", "foo"]).admissible).toBe(false);
-		expect(plan(["--retest", "a.test.ts", "--"]).admissible).toBe(false);
-		expect(plan(["--retest", "a.test.ts"], renderFails).admissible).toBe(false);
+		expect(plan(["--retest", "a.test.ts", "lib/a.js"])?.admissible).toBe(false);
+		expect(plan(["--retest", "a.test.ts", "-t", "foo"])?.admissible).toBe(
+			false,
+		);
+		expect(plan(["--retest", "a.test.ts", "--"])?.admissible).toBe(false);
+		expect(plan(["--retest", "a.test.ts"], renderFails)?.admissible).toBe(
+			false,
+		);
 	});
 
 	it("is never a full run, and takes the session's launch snapshot", () => {
@@ -6689,9 +6722,6 @@ describe("`--retest`, the re-run of named tests (#1860)", () => {
 });
 
 describe("the read-edge manifest a snapshot run brings up to date first (#1860)", () => {
-	const { freshenManifest } = require("./lib/manifest-freshen.js");
-	const { EDGES_FILE } = require("./lib/test-pass-marker.js");
-
 	function trees(snapshot: string | null, shared: string | null) {
 		const root = mkScratchDir("freshen-snapshot-");
 		const home = mkScratchDir("freshen-home-");
@@ -6731,7 +6761,6 @@ describe("the read-edge manifest a snapshot run brings up to date first (#1860)"
 	}
 
 	it("snapshots the read-edge extractor among the render code this process loaded (#5579)", () => {
-		const { renderDrift } = require("./lib/manifest-freshen.js");
 		const home = path.resolve(__dirname, "..");
 		const tree = fs.mkdtempSync(path.join(os.tmpdir(), "render-drift-"));
 		fs.cpSync(
@@ -7218,7 +7247,6 @@ describe("the bare run takes only the touched tests (#2930)", () => {
 				stall: 60_000,
 				ceiling: 50,
 			});
-			const { readFailures } = require("./lib/test-pass-marker.js");
 			expect(readFailures({ root: dir })).toMatchObject([
 				{ ceilingKill: true, scope: { touchedBase: "head" } },
 			]);
@@ -7232,7 +7260,6 @@ describe("the bare run takes only the touched tests (#2930)", () => {
 				stall: 50,
 				ceiling: 60_000,
 			});
-			const { readFailures } = require("./lib/test-pass-marker.js");
 			expect(readFailures({ root: dir })).toMatchObject([
 				{ stalled: true, scope: { touchedBase: "head" } },
 			]);
@@ -7277,9 +7304,6 @@ describe("the bare run takes only the touched tests (#2930)", () => {
 });
 
 describe("the committed edges manifest", () => {
-	const { readCommittedEdges } = require("./lib/changed-selection.js");
-	const { EDGES_FILE } = require("./lib/test-pass-marker.js");
-
 	it("refuses a manifest whose readers are not a list of paths", () => {
 		const root = fs.mkdtempSync(path.join(os.tmpdir(), "edges-shape-"));
 		try {

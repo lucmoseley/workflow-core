@@ -6,32 +6,32 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineTemplate, emptyRepoTemplate } from "./git-fixture";
 import { runInProcess } from "./run-in-process";
-import { spyStderr } from "./write-fd-testkit";
-
-const {
-	hostRoot,
-	readConfig,
-	resolveKey,
-	requireKey,
-	moduleOn,
-	readCommandFor,
-	guardDisabled,
-	ladderPath,
-	cycleLogPath,
+import type { Config } from "./workflow-core-config.js";
+import {
+	archScanFault,
 	brandSheetPath,
-	userSettingsSnapshotPath,
-	USER_SETTINGS_SNAPSHOT_DEFAULT,
-	pickNextRankingPath,
-	readOutputStylePath,
-	UPSTREAM_TRACKER,
-	UPSTREAM_CODE_REPO,
 	codeRepoArgs,
 	codeRepoUrl,
-	isCodeApartFromTracker,
-	retroFault,
-	archScanFault,
+	cycleLogPath,
 	faultsOn,
-} = require("./workflow-core-config.js");
+	guardDisabled,
+	hostRoot,
+	isCodeApartFromTracker,
+	ladderPath,
+	moduleOn,
+	pickNextRankingPath,
+	readCommandFor,
+	readConfig,
+	readOutputStylePath,
+	requireKey,
+	resolveKey,
+	retroFault,
+	UPSTREAM_CODE_REPO,
+	UPSTREAM_TRACKER,
+	USER_SETTINGS_SNAPSHOT_DEFAULT,
+	userSettingsSnapshotPath,
+} from "./workflow-core-config.js";
+import { spyStderr } from "./write-fd-testkit";
 
 const LADDER_DEFAULT = "docs/capacity-procurement-ladder.md";
 const CYCLE_LOG_DEFAULT = "docs/cycle-log.md";
@@ -604,13 +604,13 @@ describe("readConfig — each simple key's valid, malformed and absent value (#1
 	const arrayOfStrings = "an array of strings";
 	const repoRelativePath = "a repo-relative path";
 	type Row = [
-		key: string,
+		key: keyof Config,
 		valid: unknown,
 		malformed: unknown,
 		want: string,
 		fallback: unknown,
 	];
-	const pathRow = (key: string): Row => [
+	const pathRow = (key: keyof Config): Row => [
 		key,
 		"docs/x.md",
 		"/etc/x.md",

@@ -1,7 +1,17 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-
-const {
+import type { HistoryRow } from "./gate-projection.js";
+import type {
+	Act,
+	Filing,
+	HubNext,
+	Plan,
+	RunRow,
+	SnapIssue,
+	SnapRepo,
+	Snapshot,
+} from "./stale-run-plan.js";
+import {
 	actComment,
 	bodyUnchanged,
 	buildHubBody,
@@ -13,8 +23,9 @@ const {
 	NO_OUTCOMES,
 	planStaleRun,
 	reopenSteps,
-} = require("./stale-run-plan.js");
-const { UPSTREAM_TRACKER } = require("./workflow-core-config.js");
+} from "./stale-run-plan.js";
+import { UPSTREAM_TRACKER } from "./workflow-core-config.js";
+
 const { buildLoopComment } = require("./loop-comment.js");
 
 const NOW = "2026-11-28T06:00:00.000Z";
@@ -23,12 +34,10 @@ const CORE = "o/core";
 const daysAgo = (d: number) =>
 	new Date(Date.parse(NOW) - d * 864e5).toISOString();
 
-type Issue = Record<string, unknown> & { number: number };
-
 const buildIssue = (
 	number: number,
-	over: Record<string, unknown> = {},
-): Issue => ({
+	over: Partial<SnapIssue> = {},
+): SnapIssue => ({
 	number,
 	title: `issue ${number}`,
 	labels: ["takes:implement"],
@@ -41,7 +50,7 @@ const buildIssue = (
 	...over,
 });
 
-const buildRepo = (over: Record<string, unknown> = {}) => ({
+const buildRepo = (over: Partial<SnapRepo> = {}): SnapRepo => ({
 	root: "/h/r",
 	tracker: REPO,
 	fault: null,
@@ -63,9 +72,9 @@ const buildRepo = (over: Record<string, unknown> = {}) => ({
 });
 
 const buildSnapshot = (
-	repos: unknown[],
-	over: Record<string, unknown> = {},
-) => ({
+	repos: SnapRepo[],
+	over: Partial<Snapshot> = {},
+): Snapshot => ({
 	now: NOW,
 	coreTracker: CORE,
 	latestRelease: "v2.0.0",
@@ -77,13 +86,19 @@ const buildSnapshot = (
 	...over,
 });
 
-const buildPlan = (repos: unknown[], over: Record<string, unknown> = {}) =>
+const buildPlan = (repos: SnapRepo[], over: Partial<Snapshot> = {}) =>
 	planStaleRun(buildSnapshot(repos, over));
 
-const buildHubBodyNoOutcomes = (p: unknown) => buildHubBody(p, NO_OUTCOMES);
-const buildHubNext = (repos: unknown[], over: Record<string, unknown> = {}) => {
+const buildHubBodyNoOutcomes = (p: Plan) => buildHubBody(p, NO_OUTCOMES);
+const buildHubNext = (repos: SnapRepo[], over: Partial<Snapshot> = {}) => {
 	const s = buildSnapshot(repos, over);
 	return hubNext(planStaleRun(s), s.hub, NO_OUTCOMES);
+};
+
+const causeKeys = (filing: Filing) => {
+	if (filing.kind !== "cause")
+		throw new Error(`a ${filing.kind} filing has no keys`);
+	return filing.keys;
 };
 
 const texts = (p: { lines: { text: string }[] }) => p.lines.map((l) => l.text);
@@ -251,6 +266,7 @@ describe("planStaleRun: the catalogue", () => {
 						state: "DEAD",
 						reading: "exit 1, nothing on stdout",
 						closed: false,
+						history: [],
 					},
 				],
 			}),
@@ -270,6 +286,7 @@ describe("planStaleRun: the catalogue", () => {
 					state,
 					reading: `${state} reading`,
 					closed: false,
+					history: [],
 				})),
 			}),
 		]);
@@ -288,6 +305,7 @@ describe("planStaleRun: the catalogue", () => {
 					state: "NOT-STATED",
 					reading: "no `check:` — judge the condition by hand",
 					closed: false,
+					history: [],
 				})),
 				checkFindings: [{ tag: "NO-TAKES", number: 3 }],
 			}),
@@ -307,8 +325,15 @@ describe("planStaleRun: the catalogue", () => {
 						state: "READING",
 						reading: "met: on main",
 						closed: false,
+						history: [],
 					},
-					{ number: 3, state: "READING", reading: "5 of 5", closed: true },
+					{
+						number: 3,
+						state: "READING",
+						reading: "5 of 5",
+						closed: true,
+						history: [],
+					},
 				],
 			}),
 		]);
@@ -325,7 +350,13 @@ describe("planStaleRun: the catalogue", () => {
 				buildRepo({
 					issues: [buildIssue(1, { body: buildGate("x") })],
 					gates: [
-						{ number: 1, state: "READING", reading: "now 4", closed: false },
+						{
+							number: 1,
+							state: "READING",
+							reading: "now 4",
+							closed: false,
+							history: [],
+						},
 					],
 				}),
 			],
@@ -427,6 +458,7 @@ describe("planStaleRun: the catalogue", () => {
 						reading: "",
 						closed: false,
 						detail: "exit 0",
+						history: [],
 					},
 				],
 				closedRefs: ["o/r#8"],
@@ -638,6 +670,7 @@ describe("planStaleRun: the catalogue", () => {
 						reading: "exit 1, nothing on stdout",
 						detail: "grep: data/log.jsonl: No such file or directory",
 						closed: false,
+						history: [],
 					},
 				],
 			}),
@@ -657,9 +690,12 @@ describe("planStaleRun: the catalogue", () => {
 
 	const buildCountGatePlan = (
 		reading: string,
-		history: unknown[],
+		history: HistoryRow[],
 		body = buildGate("x reaches 50"),
-		{ previous = null as unknown, tracker = REPO } = {},
+		{
+			previous = null,
+			tracker = REPO,
+		}: { previous?: RunRow | null; tracker?: string } = {},
 	) =>
 		buildPlan(
 			[
@@ -947,7 +983,7 @@ describe("planStaleRun: the catalogue", () => {
 		expect(texts(p)).toEqual(["o/r#1 takeable 10 d, never picked (claims: 2)"]);
 	});
 
-	const buildReleased = (gatedUntil: string, previous: unknown = null) =>
+	const buildReleased = (gatedUntil: string, previous: RunRow | null = null) =>
 		buildPlan(
 			[
 				buildRepo({
@@ -1136,7 +1172,7 @@ describe("planStaleRun: a cause ticket's close (#5998)", () => {
 			acts: [],
 			filings: [],
 			hub: hubAfter(p1, { action: "refresh" }, { filed: 40, before: null }),
-			causes: { [noTakesSig]: { number: 50, keys: p1.filings[0].keys } },
+			causes: { [noTakesSig]: { number: 50, keys: causeKeys(p1.filings[0]) } },
 		});
 		return planStaleRun(
 			buildSnapshot([buildNoTakesRepo(ns)], {
@@ -1209,7 +1245,7 @@ describe("planStaleRun: a cause ticket's close (#5998)", () => {
 
 	it("records a cause only for a filing that wrote a numbered ticket", () => {
 		const p = runTwo([1, 2, 3], "closed");
-		const data = {
+		const data: Filing = {
 			kind: "data-route",
 			tracker: REPO,
 			root: "/h/r",
@@ -1256,6 +1292,7 @@ describe("planStaleRun: review fixes", () => {
 						state: "DEAD",
 						reading: "ENOENT: no such file",
 						closed: false,
+						history: [],
 					},
 				],
 			}),
@@ -1269,7 +1306,13 @@ describe("planStaleRun: review fixes", () => {
 			buildRepo({
 				watched: [buildIssue(3, { body: `x\n${buildGate("y")}` })],
 				gates: [
-					{ number: 3, state: "READING", reading: "5 of 5", closed: true },
+					{
+						number: 3,
+						state: "READING",
+						reading: "5 of 5",
+						closed: true,
+						history: [],
+					},
 				],
 			}),
 		]);
@@ -1347,7 +1390,7 @@ describe("planStaleRun: the hub issue", () => {
 	});
 
 	it("a close disposes its keys, which stay out until the class changes", () => {
-		const closing = {
+		const closing: Partial<Snapshot> = {
 			previous: buildPrevRow({ hub: { number: 40, keys: ["o/r#1:C5"] } }),
 			hub: { number: 40, state: "closed" },
 		};
@@ -1389,11 +1432,14 @@ describe("planStaleRun: the hub issue", () => {
 	});
 
 	it("bounds a failure to its first line, capped, in a code span", () => {
-		const act = {
+		const act: Act = {
 			kind: "strip-gate",
+			root: "/h/r",
 			repo: "o/r",
 			number: 3,
 			blocker: "o/r#8",
+			body: "",
+			wasBody: "",
 		};
 		expect(failedText(act, "gh `refused`\n## injected @someone")).toBe(
 			"cleared: o/r#3 gated on o/r#8, which has closed — failed: `gh 'refused'`",
@@ -1444,10 +1490,7 @@ describe("planStaleRun: the hub issue", () => {
 	it("never names who an owed line waits on", () => {
 		const p = buildPlan([
 			buildRepo({
-				issues: [
-					buildIssue(1, { labels: ["takes:human"] }),
-					buildIssue(2, { checkFindings: [] }),
-				],
+				issues: [buildIssue(1, { labels: ["takes:human"] }), buildIssue(2)],
 				checkFindings: [{ tag: "NO-TAKES", number: 2 }],
 			}),
 		]);
@@ -1456,7 +1499,9 @@ describe("planStaleRun: the hub issue", () => {
 });
 
 describe("the executor's decisions", () => {
-	const buildDischarge = (closed: boolean) => ({
+	const buildDischarge = (
+		closed: boolean,
+	): Extract<Act, { kind: "discharge" }> => ({
 		kind: "discharge",
 		root: "/h/r",
 		repo: REPO,
@@ -1488,7 +1533,7 @@ describe("the executor's decisions", () => {
 		expect(
 			actComment(buildDischarge(false), { stripped: true })?.text,
 		).toContain("marker is stripped");
-		const strip = {
+		const strip: Act = {
 			kind: "strip-gate",
 			root: "/h/r",
 			repo: REPO,
@@ -1538,7 +1583,7 @@ describe("the executor's decisions", () => {
 
 	it("records the hub a refresh names, else the one open before; none after a close", () => {
 		const p = buildPlan([buildRepo()]);
-		const refresh = { action: "refresh" };
+		const refresh: HubNext = { action: "refresh" };
 		expect(hubAfter(p, refresh, { filed: 77, before: 40 }).number).toBe(77);
 		expect(hubAfter(p, refresh, { filed: null, before: 40 }).number).toBe(40);
 		expect(
@@ -1550,9 +1595,9 @@ describe("the executor's decisions", () => {
 describe("planStaleRun: an unread timeline (#6138)", () => {
 	const unread = { error: "HTTP 502" };
 	const buildOneRepoPlan = (
-		issues: Issue[],
-		over: Record<string, unknown> = {},
-		repo: Record<string, unknown> = {},
+		issues: SnapIssue[],
+		over: Partial<Snapshot> = {},
+		repo: Partial<SnapRepo> = {},
 	) => buildPlan([buildRepo({ issues, ...repo })], over);
 
 	it("ages no takes:human issue from its creation and names it unread, where the read one is owed", () => {
@@ -1640,7 +1685,7 @@ describe("planStaleRun: an unread timeline (#6138)", () => {
 	});
 
 	it("refreshes the hub and lists the unread issue in its body, where the read one closes it", () => {
-		const hub = { hub: { number: 40, state: "open" } };
+		const hub: Partial<Snapshot> = { hub: { number: 40, state: "open" } };
 		const read = buildSnapshot([buildRepo({ issues: [buildIssue(1)] })], hub);
 		expect(hubNext(planStaleRun(read), read.hub, NO_OUTCOMES)).toEqual({
 			action: "close",

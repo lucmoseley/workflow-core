@@ -6,25 +6,15 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
+import { decidePrompt } from "./founder-wording.js";
+import { buildHostPorts } from "./founder-wording-host.js";
 import { defineTemplate, emptyRepoTemplate } from "./git-fixture";
 import { latchesAt, runCore, splitCheckout } from "./guard-core-testkit";
 import { readGuardErrorsLog } from "./guard-errors-log";
 import { fakeKitContext } from "./kit-context-fake";
 import { runInProcess } from "./run-in-process";
+import { CONTRACT, UPSTREAM_TRACKER } from "./workflow-core-config.js";
 
-const { decidePrompt } = require("./founder-wording.js") as {
-	decidePrompt: (
-		prompt: string,
-		ctx: Record<string, unknown>,
-	) => { context: string } | null;
-};
-const { buildHostPorts } = require("./founder-wording-host.js") as {
-	buildHostPorts: (env: { root: string }) => {
-		corpus: () => { trackers: string[]; ownMissing: boolean };
-		skillFile: (name: string) => string | null;
-	};
-};
-const { CONTRACT, UPSTREAM_TRACKER } = require("./workflow-core-config.js");
 const { API_PROMPT, scriptPrompt } = require("./loop-prompts.js");
 
 const ENTRY = path.resolve(__dirname, "../inject-founder-wording.js");

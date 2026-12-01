@@ -30,12 +30,12 @@ import { kitContext, sharedReaders } from "./kit-context.js";
 import { GATES } from "./precommit-gates.js";
 import { buildBashPayload } from "./pretool-guard-testkit";
 import { readRuleText } from "./rule-text.js";
+import { MODULES } from "./workflow-core-config.js";
 
 const req = createRequire(__filename);
 const { hostRoot } = req("./host-root.js") as {
 	hostRoot: (cwd: string) => string;
 };
-const { MODULES } = req("./workflow-core-config.js") as { MODULES: string[] };
 
 let dir: string;
 let shared: string;

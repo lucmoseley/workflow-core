@@ -305,7 +305,8 @@ function countMalformed({ root, store = STORE }) {
  * @param {import("./test-file-timings.js").SlowFile[]|null} [run.slowest]
  * @param {import("./run-memory.js").RunMemory|null} [run.memory]
  * @param {import("./part-suite-peak.js").PartAdmission|null} [run.admission]
- * @returns {Marker & {foreign: {path: string, why: string}[]}}
+ * @returns {Marker & {at: string, suite: string,
+ *   foreign: {path: string, why: string}[]}}
  */
 function markerFrom(
 	before,

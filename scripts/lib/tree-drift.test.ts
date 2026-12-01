@@ -7,18 +7,18 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ignoreFailure } from "./caught.js";
 import { defineTemplate } from "./git-fixture";
-
-const {
-	readTreeSnapshot,
+import { present } from "./present-testkit";
+import {
 	drift,
-	format,
-	neighbourDirty,
 	endOfRunTreeIdentity,
+	format,
 	markStart,
+	neighbourDirty,
 	readChangedSince,
 	readHandedMark,
+	readTreeSnapshot,
 	START_MARK_ENV,
-} = require("./tree-drift.js");
+} from "./tree-drift.js";
 
 const buildLock = (
 	filePath: string,
@@ -29,6 +29,7 @@ const buildLock = (
 let repo: string;
 
 const unreadableFs = {
+	...fs,
 	readFileSync: () => {
 		throw new Error("EBUSY");
 	},
@@ -66,7 +67,7 @@ afterEach(() => {
 describe("readTreeSnapshot", () => {
 	it("hashes a dirty tracked file and ignores a clean one", () => {
 		write("src/a.js", "edited\n");
-		const s = readTreeSnapshot(repo);
+		const s = present(readTreeSnapshot(repo));
 		expect(Object.keys(s.files)).toEqual(["src/a.js"]);
 		expect(s.head).toMatch(/^[0-9a-f]{40}$/);
 	});
@@ -77,7 +78,7 @@ describe("readTreeSnapshot", () => {
 
 	it("takes both names of a rename: the new one a later run finds, the old one a run read (#4993)", () => {
 		git("mv", "src/a.js", "src/c.js");
-		expect(Object.keys(readTreeSnapshot(repo).files).sort()).toEqual([
+		expect(Object.keys(present(readTreeSnapshot(repo)).files).sort()).toEqual([
 			"src/a.js",
 			"src/c.js",
 		]);
@@ -85,19 +86,19 @@ describe("readTreeSnapshot", () => {
 
 	it("keeps an untracked file out of files, where drift would see it", () => {
 		write("scratch.log", "noise\n");
-		expect(Object.keys(readTreeSnapshot(repo).files)).toEqual([]);
+		expect(Object.keys(present(readTreeSnapshot(repo)).files)).toEqual([]);
 	});
 
 	it("carries an untracked file separately, for the attribution to read", () => {
 		write("scratch.log", "noise\n");
-		expect(readTreeSnapshot(repo).untracked).toEqual(["scratch.log"]);
+		expect(present(readTreeSnapshot(repo)).untracked).toEqual(["scratch.log"]);
 	});
 
 	it("names each file in a wholly-new directory, not the directory", () => {
 		write("newdir/sub/mod.js", "half-written\n");
 		write("newdir/other.js", "half-written\n");
 
-		expect(readTreeSnapshot(repo).untracked).toEqual([
+		expect(present(readTreeSnapshot(repo)).untracked).toEqual([
 			"newdir/other.js",
 			"newdir/sub/mod.js",
 		]);
@@ -121,9 +122,9 @@ describe("readTreeSnapshot", () => {
 
 	it("stands a marker in for a file it cannot read, never throwing", () => {
 		write("src/a.js", "edited\n");
-		expect(readTreeSnapshot(repo, { fs: unreadableFs }).files["src/a.js"]).toBe(
-			"unreadable",
-		);
+		expect(
+			present(readTreeSnapshot(repo, { fs: unreadableFs })).files["src/a.js"],
+		).toBe("unreadable");
 	});
 
 	it("marks an unreadable file the same way twice", () => {
@@ -271,7 +272,9 @@ describe("markStart and readChangedSince (#5018)", () => {
 		fs.chmodSync(path.join(repo, "src/b.js"), 0o644);
 		expect(drift(readTreeSnapshot(repo), readTreeSnapshot(repo))).toBeNull();
 		expect(
-			[...readChangedSince(repo, ["src/a.js", "src/b.js"], mark)].sort(),
+			[
+				...present(readChangedSince(repo, ["src/a.js", "src/b.js"], mark)),
+			].sort(),
 		).toEqual(["src/a.js", "src/b.js"]);
 	});
 
@@ -286,6 +289,7 @@ describe("markStart and readChangedSince (#5018)", () => {
 	it("names a path that will not stat for any reason but its absence", () => {
 		const mark = markStart(repo);
 		const failing = {
+			...fs,
 			lstatSync: () => {
 				throw Object.assign(new Error("EACCES"), { code: "EACCES" });
 			},
@@ -298,6 +302,7 @@ describe("markStart and readChangedSince (#5018)", () => {
 	it("knows nothing without a mark, and takes none where no stamp can be made or none moves", () => {
 		expect(readChangedSince(repo, ["src/a.js"], null)).toBeNull();
 		const broken = {
+			...fs,
 			mkdtempSync: () => {
 				throw new Error("EROFS");
 			},
@@ -338,7 +343,7 @@ describe("drift", () => {
 		const before = readTreeSnapshot(repo);
 		write("src/a.js", "edited again\n");
 
-		const d = drift(before, readTreeSnapshot(repo));
+		const d = present(drift(before, readTreeSnapshot(repo)));
 		expect(d.moved).toEqual([{ path: "src/a.js", kind: "changed" }]);
 		expect(d.headMoved).toBe(false);
 	});
@@ -347,7 +352,7 @@ describe("drift", () => {
 		const before = readTreeSnapshot(repo);
 		write("src/b.js", "touched\n");
 
-		expect(drift(before, readTreeSnapshot(repo)).moved).toEqual([
+		expect(present(drift(before, readTreeSnapshot(repo))).moved).toEqual([
 			{ path: "src/b.js", kind: "appeared" },
 		]);
 	});
@@ -358,7 +363,7 @@ describe("drift", () => {
 		git("add", "--", "src/a.js");
 		git("commit", "-qm", "neighbour");
 
-		const d = drift(before, readTreeSnapshot(repo));
+		const d = present(drift(before, readTreeSnapshot(repo)));
 		expect(d.moved).toEqual([{ path: "src/a.js", kind: "settled" }]);
 		expect(d.headMoved).toBe(true);
 	});
@@ -369,7 +374,7 @@ describe("drift", () => {
 		git("add", "--", "src/c.js");
 		git("commit", "-qm", "neighbour");
 
-		const d = drift(before, readTreeSnapshot(repo));
+		const d = present(drift(before, readTreeSnapshot(repo)));
 		expect(d.headMoved).toBe(true);
 		expect(d.moved).toEqual([]);
 	});
@@ -410,7 +415,7 @@ describe("format", () => {
 			path: `f${i}`,
 			kind: "changed",
 		}));
-		const out = format({ headMoved: false, moved }, 12);
+		const out = present(format({ headMoved: false, moved }, 12));
 		expect(out).toContain("… and 3 more");
 		expect(out.match(/^ {3}changed {2}f\d+$/gm)).toHaveLength(12);
 		expect(out).not.toMatch(/\bf1[234]\b/);
@@ -584,11 +589,13 @@ describe("neighbourDirty", () => {
 		const before = readTreeSnapshot(repo);
 
 		expect(
-			neighbourDirty(
-				before,
-				[buildLock("src/b.js", "them"), buildLock("src/a.js", "them")],
-				"me",
-			).map((e: { path: string }) => e.path),
+			present(
+				neighbourDirty(
+					before,
+					[buildLock("src/b.js", "them"), buildLock("src/a.js", "them")],
+					"me",
+				),
+			).map((e) => e.path),
 		).toEqual(["src/a.js", "src/b.js"]);
 	});
 });

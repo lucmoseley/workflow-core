@@ -8,10 +8,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { commitAll, freshSandbox, gitRepo } from "./lib/arbiter-testkit";
 import { stubLaunch } from "./lib/suite-handoff-testkit";
+import {
+	FAIL_STORE,
+	readFailures,
+	readMarkers,
+	recordFailure,
+	repoRoot,
+	storePath,
+} from "./lib/test-pass-marker.js";
 import { runTeardown, setup, teardown } from "./vitest-tree-watch";
 
-const markerLib = require("./lib/test-pass-marker.js");
-const { FAIL_STORE } = markerLib;
 const { fillRunReport, takeRunReport } = require("./lib/suite-handoff.js");
 
 const sb = freshSandbox(() => {
@@ -52,8 +58,8 @@ function captureStderr(fn: () => void) {
 }
 
 describe("a run whose verdict nobody observed (mantahostels#1942)", () => {
-	const failStore = markerLib.storePath(
-		markerLib.repoRoot(path.dirname(__filename)) ?? ".",
+	const failStore = storePath(
+		repoRoot(path.dirname(__filename)) ?? ".",
 		FAIL_STORE,
 	);
 
@@ -96,7 +102,7 @@ describe("a red run's timing (mantahostels#2182)", () => {
 
 		runTeardown(redSandbox);
 
-		const [marker] = markerLib.readFailures({ root: redSandbox });
+		const [marker] = readFailures({ root: redSandbox });
 		expect(marker.startedAt).toBe(new Date(startedAtMs).toISOString());
 		expect(marker.durationMs).toBe(5000);
 	});
@@ -122,7 +128,7 @@ describe("a red run's failures already red on its base (#3624)", () => {
 			cwd: sb.repo,
 			encoding: "utf8",
 		}).trim();
-		markerLib.recordFailure(
+		recordFailure(
 			{
 				sha: base,
 				at: "2026-01-01T00:00:00.000Z",
@@ -165,7 +171,7 @@ describe("isolated/treeAtEnd on the write path (mantahostels#2210)", () => {
 
 		runTeardown(markerSandbox);
 
-		const [marker] = markerLib.readMarkers({ root: markerSandbox });
+		const [marker] = readMarkers({ root: markerSandbox });
 		expect(marker.isolated).toBe(true);
 		expect(marker.treeAtEnd).toBe(tree.sha);
 	});
@@ -177,10 +183,10 @@ describe("isolated/treeAtEnd on the write path (mantahostels#2210)", () => {
 		fillRunReport({ outcome: false });
 		runTeardown(markerSandbox);
 
-		expect(markerLib.readMarkers({ root: markerSandbox })[0].argv).toEqual([
+		expect(readMarkers({ root: markerSandbox })[0].argv).toEqual([
 			"--full=coverage",
 		]);
-		expect(markerLib.readFailures({ root: markerSandbox })[0].argv).toEqual([
+		expect(readFailures({ root: markerSandbox })[0].argv).toEqual([
 			"--full=coverage",
 		]);
 	});
@@ -191,14 +197,14 @@ describe("isolated/treeAtEnd on the write path (mantahostels#2210)", () => {
 			attestation: { closure: ["a.test.ts", "a.js"], changedPaths: ["a.js"] },
 		});
 		runTeardown(markerSandbox);
-		const [certificate] = markerLib.readMarkers({ root: markerSandbox });
+		const [certificate] = readMarkers({ root: markerSandbox });
 		expect(certificate.closure).toEqual(["a.test.ts", "a.js"]);
 		expect(certificate.changedPaths).toEqual(["a.js"]);
 		expect(takeRunReport().attestation).toBeNull();
 
 		fillRunReport({ outcome: false, attestation: { closure: "*" } });
 		runTeardown(markerSandbox);
-		const [red] = markerLib.readFailures({ root: markerSandbox });
+		const [red] = readFailures({ root: markerSandbox });
 		expect(red.closure).toBe("*");
 	});
 
@@ -208,7 +214,7 @@ describe("isolated/treeAtEnd on the write path (mantahostels#2210)", () => {
 
 		runTeardown(markerSandbox);
 
-		const [marker] = markerLib.readFailures({ root: markerSandbox });
+		const [marker] = readFailures({ root: markerSandbox });
 		expect(marker.isolated).toBe(false);
 		expect(marker.treeAtEnd).toBe(tree.sha);
 	});

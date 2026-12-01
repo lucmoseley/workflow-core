@@ -1,14 +1,13 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-
-const {
+import {
 	isFullRunArgv,
 	isTouchedRun,
 	launchRoute,
 	noCacheRefusal,
 	npmSwallowedRefusal,
-} = require("./launch-route.js");
+} from "./launch-route.js";
 
 describe("`launchRoute`, the one place a launch's route is decided (#1498)", () => {
 	it.each([

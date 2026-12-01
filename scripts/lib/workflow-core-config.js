@@ -1257,12 +1257,24 @@ const buildModuleOffLine = (module) =>
 const buildCommandUndeclaredLine = (name) =>
 	`commands.${name} is undeclared in ${CONFIG_PATH}`;
 
+/** @type {readonly string[]} */
+const MODULE_NAMES = MODULES;
+
+/** @type {readonly string[]} */
+const COMMAND_NAMES = COMMANDS;
+
+/** @param {string} name @returns {name is Module} */
+const isModule = (name) => MODULE_NAMES.includes(name);
+
+/** @param {string} name @returns {name is Command} */
+const isCommand = (name) => COMMAND_NAMES.includes(name);
+
 /**
- * @param {Module} module
+ * @param {string} module
  * @param {ConfigOpts | undefined} opts
  */
 function moduleOn(module, opts) {
-	if (!MODULES.includes(module)) throw new Error(`no module "${module}"`);
+	if (!isModule(module)) throw new Error(`no module "${module}"`);
 	return readConfig(opts).modules.includes(module);
 }
 
@@ -1329,12 +1341,12 @@ function coreHost(root) {
 }
 
 /**
- * @param {Command} name
+ * @param {string} name
  * @param {ConfigOpts} [opts]
  * @returns {string|null}
  */
 function readCommandFor(name, opts) {
-	if (!COMMANDS.includes(name)) throw new Error(`no command "${name}"`);
+	if (!isCommand(name)) throw new Error(`no command "${name}"`);
 	return readConfig(opts).commands[name];
 }
 

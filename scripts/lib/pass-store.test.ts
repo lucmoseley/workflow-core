@@ -8,6 +8,16 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineTemplate } from "./git-fixture";
+import { listingId } from "./listing-id.js";
+import type { FileResult } from "./pass-store.js";
+import {
+	heldAtSha,
+	isRowlessRun,
+	lookup,
+	readCachedHandoff,
+	record,
+	writeCachedHandoff,
+} from "./pass-store.js";
 import {
 	type Audit,
 	NO_READS,
@@ -15,19 +25,11 @@ import {
 	type Steadiness,
 	watched,
 } from "./pass-store-testkit";
+import { present } from "./present-testkit";
+import { EDGES_FILE, repoRoot } from "./test-pass-marker.js";
 
 const require = createRequire(import.meta.url);
-const {
-	heldAtSha,
-	lookup,
-	readCachedHandoff,
-	record,
-	isRowlessRun,
-	writeCachedHandoff,
-} = require("./pass-store.js");
 const { markersDir } = require("./marker-root.js");
-const { EDGES_FILE, repoRoot } = require("./test-pass-marker.js");
-const { listingId } = require("./listing-id.js");
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -927,7 +929,7 @@ describe("a run whose per-file verdicts cannot be trusted records no pass", () =
 
 	it("neither writes nor reads the store on a rowless run", () => {
 		const dir = repo();
-		const files = [{ file: A, outcome: "pass", imports: [] }];
+		const files: FileResult[] = [{ file: A, outcome: "pass", imports: [] }];
 		const base = {
 			sha: "x",
 			at: nextAt(),
@@ -1493,8 +1495,10 @@ describe("where the store lives", () => {
 		const dir = repo();
 		const wt = path.join(dir, ".claude", "wt");
 		git(dir, "worktree", "add", "-q", wt);
-		run(wt, [A], { storeRoot: repoRoot(wt) });
-		expect(cachedOf(dir, [A], { storeRoot: repoRoot(dir) })).toEqual([A]);
+		run(wt, [A], { storeRoot: present(repoRoot(wt)) });
+		expect(cachedOf(dir, [A], { storeRoot: present(repoRoot(dir)) })).toEqual([
+			A,
+		]);
 	});
 
 	it("is each repository's own, keyed on its own files", () => {

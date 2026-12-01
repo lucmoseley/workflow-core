@@ -89,9 +89,9 @@ const COPY_STEP_MS = 5;
 
 /**
  * @typedef {{
- *   openSync: typeof fs.openSync,
- *   closeSync: typeof fs.closeSync,
- *   unlinkSync: typeof fs.unlinkSync,
+ *   openSync: (path: string, flags: number) => number,
+ *   closeSync: (fd: number) => void,
+ *   unlinkSync: (path: string) => void,
  * }} FifoIo
  */
 

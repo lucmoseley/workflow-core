@@ -9,19 +9,16 @@ import path from "node:path";
 import { PassThrough } from "node:stream";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineTemplate } from "./lib/git-fixture";
+import type { LaunchRoute } from "./lib/launch-route.js";
+import { isPassStoreLaunch } from "./lib/launch-route.js";
+import { CACHED_ENV, readCachedHandoff, record } from "./lib/pass-store.js";
 import { NO_READS, watched } from "./lib/pass-store-testkit";
+import { RUN_LEDGER } from "./lib/run-ledger.js";
+import { EDGES_FILE, storePath } from "./lib/test-pass-marker.js";
 
 const require = createRequire(import.meta.url);
 const { main } = require("./run-vitest.js");
-const {
-	CACHED_ENV,
-	readCachedHandoff,
-	record,
-} = require("./lib/pass-store.js");
-const { isPassStoreLaunch } = require("./lib/launch-route.js");
-const { EDGES_FILE, storePath } = require("./lib/test-pass-marker.js");
 const { markersDir } = require("./lib/marker-root.js");
-const { RUN_LEDGER } = require("./lib/run-ledger.js");
 const { readLaunch } = require("./lib/suite-handoff.js");
 
 const A = "scripts/a.test.ts";
@@ -302,7 +299,7 @@ describe("launches that look nothing up", () => {
 		expect(ran.handoffs[0]).toBeNull();
 	});
 
-	it.each([
+	it.each<[string, Pick<LaunchRoute, "kind" | "source">, string[]]>([
 		["a full run", { kind: "full", source: "full" }, []],
 		["a retest", { kind: "named", source: "retest" }, []],
 		["`--fresh`", { kind: "named", source: "named" }, ["--fresh"]],

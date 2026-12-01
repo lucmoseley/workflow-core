@@ -5,9 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { runInProcess } from "./lib/run-in-process.js";
+import { FAIL_STORE, STORE } from "./lib/test-pass-marker.js";
 
 const SCRIPT = path.join(__dirname, "check-marker-integrity.js");
-const { STORE, FAIL_STORE } = require("./lib/test-pass-marker.js");
 const { markersDir } = require("./lib/marker-root.js");
 
 let dir: string;

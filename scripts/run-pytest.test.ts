@@ -10,16 +10,16 @@ import { tmpRootWithMarkers } from "./lib/admission-testkit";
 import { freshSandbox, ledger } from "./lib/arbiter-testkit";
 import { defineTemplate } from "./lib/git-fixture";
 import { keptSpawn } from "./lib/kept-spawn.js";
+import { ceilingKillRow, runPytest } from "./lib/pytest-child.js";
+import { pythonSpawnRemedy } from "./lib/python-bin.js";
 import { runInProcessAsync } from "./lib/run-in-process";
 import { shellQuote } from "./lib/sh-quote.mts";
+import { readFailures, readMarkers } from "./lib/test-pass-marker.js";
 import { restoreStderr, spyStderr } from "./lib/write-fd-testkit";
 
 const require = createRequire(import.meta.url);
-const { readFailures, readMarkers } = require("./lib/test-pass-marker.js");
 const { DEADLINE_ENV } = require("./lib/suite-ceiling.js");
 const CEILING_ENV = "WFC_SUITE_CEILING_MS";
-const { pythonSpawnRemedy } = require("./lib/python-bin.js");
-const { runPytest, ceilingKillRow } = require("./lib/pytest-child.js");
 
 const SCRIPT = path.join(__dirname, "run-pytest.js");
 
@@ -635,7 +635,7 @@ describe("the marker it records", () => {
 		const markers = readMarkers({ root });
 		expect(markers).toHaveLength(1);
 		expect(markers[0].suite).toBe("pytest");
-		expect(markers[0].scope.modulesTotal).toBe(20);
+		expect(markers[0].scope?.modulesTotal).toBe(20);
 		expect(markers[0].sha).toMatch(/^[0-9a-f]{40}$/);
 		expect(markers[0].dirtyAtStart).toBe(false);
 		expect(markers[0].isolated).toBe(false);

@@ -2,21 +2,18 @@
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { defineTemplate } from "./git-fixture";
-import { NO_READS, watched } from "./pass-store-testkit";
-
-const require = createRequire(import.meta.url);
-const {
+import {
 	classifyFailures,
 	readAlreadyRedLines,
 	readRedEvidence,
-} = require("./already-red.js");
-const { EDGES_FILE, record, recordFailure } = require("./test-pass-marker.js");
-const { record: recordFiles } = require("./pass-store.js");
+} from "./already-red.js";
+import { defineTemplate } from "./git-fixture";
+import { record as recordFiles } from "./pass-store.js";
+import { NO_READS, watched } from "./pass-store-testkit";
+import { EDGES_FILE, record, recordFailure } from "./test-pass-marker.js";
 
 const dirs: string[] = [];
 afterEach(() => {

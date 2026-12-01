@@ -5,9 +5,10 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture";
+import GUARD_CORES from "./lib/guard-cores.json" with { type: "json" };
+import { CONTRACT } from "./lib/workflow-core-config.js";
 
 const REPO = path.resolve(__dirname, "..");
-const { CONTRACT } = require("./lib/workflow-core-config.js");
 
 const GUARDS = [
 	...new Set(
@@ -18,11 +19,9 @@ const GUARDS = [
 ].sort();
 
 const ROWS = new Set(
-	(
-		Object.values(require("./lib/guard-cores.json")).flat() as {
-			name: string;
-		}[]
-	).map((r) => r.name),
+	Object.values(GUARD_CORES)
+		.flat()
+		.map((r) => r.name),
 );
 const disabledName = (guard: string) => {
 	const row = path.basename(guard, ".js");

@@ -1,28 +1,29 @@
 import { createRequire } from "node:module";
 import path from "node:path";
+import { ignoreFailure } from "./lib/caught.js";
+import { relativeUnder } from "./lib/is-under.mts";
+import { foldCached, readCachedHandoff } from "./lib/pass-store.js";
+import type { Scope } from "./lib/test-pass-marker.js";
+import {
+	CLOSURE_ROOTS,
+	docsOfTests,
+	formatCachedClause,
+	formatFilteredRun,
+	fullAttestationOf,
+	isFullScope,
+	readDocsByTest,
+} from "./lib/test-pass-marker.js";
 
 const UNKNOWN_MODULE = "(unknown module)";
 const UNNAMED_TEST = "(unnamed test)";
 
 const require = createRequire(import.meta.url);
 const {
-	formatFilteredRun,
-	formatCachedClause,
-	isFullScope,
-	docsOfTests,
-	readDocsByTest,
-	fullAttestationOf,
-	CLOSURE_ROOTS,
-} = require("./lib/test-pass-marker.js");
-const {
 	buildLaunchScope,
 	readLaunch,
 	fillRunReport,
 } = require("./lib/suite-handoff.js");
 const { sample: sampleCpu } = require("./lib/cpu-sample.js");
-const { relativeUnder } = require("./lib/is-under.mts");
-const { ignoreFailure } = require("./lib/caught.js");
-const { foldCached, readCachedHandoff } = require("./lib/pass-store.js");
 
 const scopeUnrecorded = (failure: unknown, cached: string[]): string =>
 	[
@@ -250,7 +251,7 @@ export default class TestPassReporter {
 
 	private describeAttestation(
 		testModules: TestModuleLike[],
-		scope: { modulesRun: number; modulesTotal: number } | null,
+		scope: Scope | null,
 		cached: ReturnType<typeof readCachedHandoff>,
 	) {
 		if (scope && isFullScope(scope)) return fullAttestationOf(readLaunch());

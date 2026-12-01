@@ -148,9 +148,9 @@ function probeConfigSource(root, file) {
 }
 
 /**
- * @typedef {{ readFileSync: typeof import("node:fs").readFileSync,
- *   writeFileSync: typeof import("node:fs").writeFileSync,
- *   unlinkSync: typeof import("node:fs").unlinkSync }} ExpandFs
+ * @typedef {{ readFileSync: (file: string, encoding: "utf8") => string,
+ *   writeFileSync: (file: string, data: string) => void,
+ *   unlinkSync: (file: string) => void }} ExpandFs
  */
 
 /**

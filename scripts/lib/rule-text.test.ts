@@ -15,6 +15,7 @@ import {
 	readRuleTextOr,
 } from "./rule-text.js";
 import { shellQuote } from "./sh-quote.mts";
+import { COMMANDS } from "./workflow-core-config.js";
 
 const SH = path.join(__dirname, "rule-text.sh");
 
@@ -728,7 +729,6 @@ describe("{command:<name>} names the host's own command (#742)", () => {
 	});
 
 	it("every placeholder in the live store names a command the config can declare", () => {
-		const { COMMANDS } = require("./workflow-core-config.js");
 		const live = path.resolve(__dirname, "../../docs/agents/rules");
 		for (const f of fs.readdirSync(live).filter((n) => n.endsWith(".txt")))
 			for (const [, name] of fs
