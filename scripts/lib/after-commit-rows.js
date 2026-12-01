@@ -164,9 +164,10 @@ const AFTER_ROWS = [
 
 /**
  * @param {import("./post-commit-steps.js").HookIo} io
+ * @param {string} commit
  * @returns {import("./precommit-dispatch.js").StagedEntry[]}
  */
-function readCommitPaths(io) {
+function readCommitPaths(io, commit) {
 	const r = spawnGitSync(
 		[
 			"diff-tree",
@@ -176,7 +177,7 @@ function readCommitPaths(io) {
 			"-r",
 			"--root",
 			"-z",
-			"HEAD",
+			commit,
 		],
 		{ cwd: io.cwd, env: io.env, encoding: "utf8" },
 	);
@@ -192,6 +193,7 @@ function readCommitPaths(io) {
 /**
  * @param {import("./post-commit-steps.js").HookIo} io
  * @param {{
+ *   commit: string,
  *   write: (fd: number, text: string) => void,
  *   interrupted?: () => Promise<number | null>,
  *   committedTree: () => string,
@@ -204,6 +206,7 @@ function readCommitPaths(io) {
 function runAfterCommit(
 	io,
 	{
+		commit,
 		write,
 		interrupted = async () => null,
 		committedTree,
@@ -213,13 +216,17 @@ function runAfterCommit(
 	},
 ) {
 	/** @type {AfterIo} */
-	const run = { ...steps.buildRunIo(io), committedTree };
+	const run = {
+		...steps.buildRunIo(io),
+		readCommitted: () => commit,
+		committedTree,
+	};
 	return dispatch({
 		rows,
 		gates: "all",
 		voice: { hook: "after-commit", noun: "step" },
 		ports: {
-			staged: () => readCommitPaths(io),
+			staged: () => readCommitPaths(io, commit),
 			computed: () => [],
 			exists: (rel) => fs.existsSync(path.join(io.cwd, rel)),
 			load: (row) => async () => {

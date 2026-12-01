@@ -6,12 +6,16 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { readText } from "./lib/file-read.js";
 import { runCore } from "./lib/guard-core-testkit";
+import { MARKERS_REL } from "./lib/marker-root.js";
 import {
 	buildTempRepo,
 	registerTempCleanup,
 } from "./lib/precommit-gate-harness";
+import { writePsStub } from "./lib/ps-stub";
 import { copyRequireClosure } from "./lib/require-closure-testkit";
+import { readStopGuardBlock } from "./lib/stop-guard-testkit";
 
 const temps = registerTempCleanup();
 const ROOT = path.join(__dirname, "..");
@@ -19,6 +23,18 @@ const SID = "11111111-2222-3333-4444-555555555555";
 const RUN_FILE = "wfc-after-commit.json";
 // guess: a loaded machine's worst for the real report steps before the stub, #6226
 const SETTLE_MS = 60_000;
+// guess, #6226: one run's settle wait and the commit before it
+const ONE_RUN_MS = SETTLE_MS + 30_000;
+// guess, #6226: two runs' settle waits
+const TWO_RUNS_MS = 2 * SETTLE_MS;
+// guess, #6226: longer than any case waits before it opens the gate
+const GATE_WAIT_MS = 30_000;
+// guess, #6226
+const GATE_POLL_MS = 50;
+// guess, #6226: past queue-run's 10 s QUEUE_POLL_MS, so the slot is looked at while held
+const HELD_MS = 12_000;
+const STOP_GUARD = path.join(__dirname, "guard-typecheck-owed.js");
+const RED_LINE = "a.ts(1,1): error TS2322: stub red";
 
 const tmp = (prefix: string) => {
 	const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
@@ -27,10 +43,13 @@ const tmp = (prefix: string) => {
 };
 
 const STUB_DRIFT = `const fs = require("node:fs");
-const until = Date.now() + 30000;
+const until = Date.now() + ${GATE_WAIT_MS};
 while (!fs.existsSync(process.env.AFTER_GATE) && Date.now() < until)
-	Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+	Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${GATE_POLL_MS});
 process.stderr.write("WARN: stub drift\\n");
+`;
+
+const STUB_STANDARDS = `process.stderr.write("WARN: touching " + process.argv.slice(2).join(" ") + "\\n");
 `;
 
 const runners: number[] = [];
@@ -40,12 +59,18 @@ afterEach(() => {
 		if (pid > 0) spawnSync("kill", ["-KILL", "--", `-${pid}`]);
 });
 
-function hookedRepo({
+function buildHookedRepo({
 	pluginRoot = ROOT,
 	sid = SID,
+	standards = "",
+	typecheck,
+	extraEnv = {},
 }: {
 	pluginRoot?: string;
 	sid?: string;
+	standards?: string;
+	typecheck?: string;
+	extraEnv?: NodeJS.ProcessEnv;
 } = {}) {
 	const dir = tmp("after-commit-");
 	const repo = buildTempRepo("after-commit-repo-", temps);
@@ -65,7 +90,17 @@ function hookedRepo({
 		path.join(core, "scripts", "check-user-settings-drift.js"),
 		STUB_DRIFT,
 	);
-	fs.writeFileSync(path.join(core, "scripts", "check-code-standards.js"), "");
+	fs.writeFileSync(
+		path.join(core, "scripts", "check-code-standards.js"),
+		standards,
+	);
+	if (typecheck !== undefined) {
+		fs.mkdirSync(path.join(repo.root, ".claude"));
+		fs.writeFileSync(
+			path.join(repo.root, ".claude", "workflow-core.json"),
+			JSON.stringify({ commands: { typecheck } }),
+		);
+	}
 	const checker = path.join(dir, "checker.js");
 	fs.writeFileSync(checker, `process.stdout.write('{"findings":[]}');\n`);
 	const gate = path.join(dir, "gate");
@@ -74,6 +109,7 @@ function hookedRepo({
 	const {
 		CLAUDE_CODE_SESSION_ID: _sid,
 		CLAUDE_PROJECT_DIR: _project,
+		WFC_TSC_SLOT: _slot,
 		...inherited
 	} = process.env;
 	const env: NodeJS.ProcessEnv = {
@@ -85,22 +121,29 @@ function hookedRepo({
 		WFC_SHARED_FAULT_CHECKERS: JSON.stringify({ "guard-registry": checker }),
 		AFTER_GATE: gate,
 		...(sid && { CLAUDE_CODE_SESSION_ID: sid }),
+		...extraEnv,
 	};
 	const git = (...args: string[]) =>
 		spawnSync("git", args, { cwd: repo.root, encoding: "utf8", env });
 	let n = 0;
-	const commit = () => {
+	const commit = ({ ext = "txt", hooked = true } = {}) => {
 		n += 1;
-		fs.writeFileSync(path.join(repo.root, `f${n}.txt`), `${n}\n`);
-		git("add", `f${n}.txt`);
-		const r = git("commit", "-q", "-m", `change ${n}`);
+		const file = `f${n}.${ext}`;
+		fs.writeFileSync(path.join(repo.root, file), `${n}\n`);
+		git("add", file);
+		const r = git(
+			...(hooked ? [] : ["-c", "core.hooksPath=/dev/null"]),
+			"commit",
+			"-q",
+			"-m",
+			`change ${n}`,
+		);
 		return { ...r, sha: git("rev-parse", "HEAD").stdout.trim() };
 	};
+	const head = () => git("rev-parse", "HEAD").stdout.trim();
 	const readRun = (): { pid: number; commit: string } | null => {
-		const file = path.join(repo.root, ".git", RUN_FILE);
-		return fs.existsSync(file)
-			? JSON.parse(fs.readFileSync(file, "utf8"))
-			: null;
+		const got = readText(path.join(repo.root, ".git", RUN_FILE));
+		return got.state === "read" ? JSON.parse(got.data) : null;
 	};
 	const bash = () =>
 		runCore(
@@ -115,7 +158,32 @@ function hookedRepo({
 		});
 		runners.push(readRun()?.pid ?? 0);
 	};
-	return { root: repo.root, commit, readRun, bash, open, started };
+	const finished = async (sha: string) => {
+		await started(sha);
+		await vi.waitFor(() => expect(readRun()).toBeNull(), {
+			timeout: SETTLE_MS,
+		});
+	};
+	const redFile = path.join(repo.root, MARKERS_REL, `.typecheck-red-${SID}`);
+	const stop = () =>
+		readStopGuardBlock(STOP_GUARD, {
+			dir: repo.root,
+			sid: SID,
+			message: "result: done.",
+		});
+	return {
+		dir,
+		root: repo.root,
+		commit,
+		head,
+		readRun,
+		bash,
+		open,
+		started,
+		finished,
+		redFile,
+		stop,
+	};
 }
 
 async function heard(bash: () => string, needle: string) {
@@ -131,38 +199,49 @@ async function heard(bash: () => string, needle: string) {
 }
 
 describe("the after-commit run", () => {
-	it("lets the commit return first, with the synchronous steps done, and hands its notice over once", async () => {
-		const repo = hookedRepo();
+	it(
+		"lets the commit return first, with the synchronous steps done, and hands its notice over once",
+		async () => {
+			const repo = buildHookedRepo();
 
-		const r = repo.commit();
+			const r = repo.commit();
 
-		expect(r.status).toBe(0);
-		expect(r.stderr).toContain("1 commit not pushed to origin/main.");
-		await repo.started(r.sha);
-		expect(repo.bash()).toBe("");
-		repo.open();
-		const said = await heard(repo.bash, "WARN: stub drift");
-		expect(said).toContain(`After-commit report on ${r.sha.slice(0, 9)}:`);
-		expect(repo.bash()).toBe("");
-	}, 90_000);
+			expect(r.status).toBe(0);
+			expect(r.stderr).toContain("1 commit not pushed to origin/main.");
+			await repo.started(r.sha);
+			expect(repo.bash()).toBe("");
+			repo.open();
+			const said = await heard(repo.bash, "WARN: stub drift");
+			expect(said).toContain(`After-commit report on ${r.sha.slice(0, 9)}:`);
+			expect(repo.bash()).toBe("");
+		},
+		ONE_RUN_MS,
+	);
 
-	it("ends the older run when a newer commit's starts, the older saying which steps did not run", async () => {
-		const repo = hookedRepo();
-		const first = repo.commit();
-		await repo.started(first.sha);
+	it(
+		"ends the older run when a newer commit's starts, the older saying which steps did not run",
+		async () => {
+			const repo = buildHookedRepo();
+			const first = repo.commit();
+			await repo.started(first.sha);
 
-		const second = repo.commit();
-		await repo.started(second.sha);
+			const second = repo.commit();
+			await repo.started(second.sha);
 
-		const replaced = await heard(repo.bash, "did not finish");
-		expect(replaced).toContain(first.sha.slice(0, 9));
-		expect(replaced).toContain("code-standards");
-		expect(replaced).toContain(
-			`the run for the newer commit ${second.sha.slice(0, 9)} replaced it`,
-		);
-		repo.open();
-		await heard(repo.bash, `After-commit report on ${second.sha.slice(0, 9)}:`);
-	}, 120_000);
+			const replaced = await heard(repo.bash, "did not finish");
+			expect(replaced).toContain(first.sha.slice(0, 9));
+			expect(replaced).toContain("code-standards");
+			expect(replaced).toContain(
+				`the run for the newer commit ${second.sha.slice(0, 9)} replaced it`,
+			);
+			repo.open();
+			await heard(
+				repo.bash,
+				`After-commit report on ${second.sha.slice(0, 9)}:`,
+			);
+		},
+		TWO_RUNS_MS,
+	);
 
 	it("records a notice naming every step where the run cannot start", () => {
 		const plugin = tmp("after-commit-plugin-");
@@ -173,7 +252,7 @@ describe("the after-commit run", () => {
 		fs.rmSync(path.join(plugin, "scripts", "after-commit-run.js"), {
 			force: true,
 		});
-		const repo = hookedRepo({ pluginRoot: plugin });
+		const repo = buildHookedRepo({ pluginRoot: plugin });
 
 		const r = repo.commit();
 
@@ -186,15 +265,136 @@ describe("the after-commit run", () => {
 		expect(repo.bash()).toBe("");
 	});
 
-	it("runs in the foreground and prints, recording nothing, for a commit with no session id", () => {
-		const repo = hookedRepo({ sid: "" });
-		repo.open();
+	it(
+		"runs in the foreground and prints, recording nothing, for a commit with no session id",
+		() => {
+			const repo = buildHookedRepo({ sid: "" });
+			repo.open();
 
-		const r = repo.commit();
+			const r = repo.commit();
 
-		expect(r.status).toBe(0);
-		expect(r.stdout + r.stderr).toContain("WARN: stub drift");
-		expect(repo.readRun()).toBeNull();
-		expect(repo.bash()).toBe("");
-	}, 90_000);
+			expect(r.status).toBe(0);
+			expect(r.stdout + r.stderr).toContain("WARN: stub drift");
+			expect(repo.readRun()).toBeNull();
+			expect(repo.bash()).toBe("");
+		},
+		ONE_RUN_MS,
+	);
+
+	it(
+		"judges the commit it was started for, though a later commit moves HEAD before it reads",
+		async () => {
+			const repo = buildHookedRepo({ standards: STUB_STANDARDS });
+			const base = repo.head();
+			const first = repo.commit();
+			await repo.started(first.sha);
+
+			repo.commit({ hooked: false });
+			repo.open();
+
+			const said = await heard(repo.bash, "WARN: touching");
+			expect(said).toContain(
+				`After-commit report on ${first.sha.slice(0, 9)}:`,
+			);
+			expect(said).toContain(`WARN: touching --touching ${base} --warn`);
+		},
+		ONE_RUN_MS,
+	);
+
+	it(
+		"names the steps an older run did not finish where it was found dead, its run file left behind",
+		async () => {
+			const repo = buildHookedRepo();
+			const dead = spawnSync(process.execPath, ["-e", ""]).pid ?? 0;
+			const older = "0123456789abcdef0123456789abcdef01234567";
+			fs.writeFileSync(
+				path.join(repo.root, ".git", RUN_FILE),
+				JSON.stringify({ pid: dead, commit: older }),
+			);
+			fs.writeFileSync(
+				path.join(repo.root, ".git", `${RUN_FILE}.${dead}.done`),
+				"new-shared-faults\ninstruction-surface\n",
+			);
+			repo.open();
+
+			const r = repo.commit();
+			await repo.finished(r.sha);
+
+			const said = await heard(repo.bash, "012345678 did not finish");
+			expect(said).toContain(
+				"guard-registry, typecheck, user-settings-drift, code-standards did not run — it ended before it finished",
+			);
+		},
+		ONE_RUN_MS,
+	);
+});
+
+describe("the after-commit type-check (#6226)", () => {
+	it(
+		"hands a RED type-check of the committed tree over on the next Bash answer, owed at Stop until then",
+		async () => {
+			const repo = buildHookedRepo({
+				typecheck: `echo "${RED_LINE}"; exit 1`,
+			});
+			repo.open();
+
+			const r = repo.commit({ ext: "js" });
+			await repo.finished(r.sha);
+
+			const record = fs.readFileSync(repo.redFile, "utf8");
+			const owed = repo.stop()?.reason ?? "";
+			expect(owed).toContain("after-commit type-check ran RED at");
+			expect(owed).toContain(RED_LINE);
+			fs.writeFileSync(repo.redFile, record);
+			const said = await heard(repo.bash, "after-commit type-check ran RED at");
+			expect(said).toContain(RED_LINE);
+			expect(repo.stop()).toBeNull();
+		},
+		ONE_RUN_MS,
+	);
+
+	it(
+		"waits for a held tsc slot rather than skip the type-check",
+		async () => {
+			const queue = path.join(ROOT, "scripts", "queue-run.js");
+			const holder = tmp("after-commit-slot-");
+			const ran = path.join(holder, "ran");
+			const ps = writePsStub(
+				holder,
+				["4242 node /r/node_modules/.bin/tsc --noEmit"],
+				{ name: "ps-tsc" },
+			);
+			const meminfo = path.join(holder, "meminfo");
+			fs.writeFileSync(meminfo, `MemAvailable:    ${9000 * 1024} kB\n`);
+			const repo = buildHookedRepo({
+				typecheck: `node ${queue} --tsc -- sh -c 'touch "$TC_RAN"; echo "${RED_LINE}"; exit 1'`,
+				extraEnv: {
+					WFC_PS: ps,
+					WFC_MEMINFO: meminfo,
+					TMPDIR: holder,
+					TC_RAN: ran,
+				},
+			});
+			repo.open();
+
+			const r = repo.commit({ ext: "js" });
+			await repo.started(r.sha);
+			await vi.waitFor(
+				() =>
+					expect(
+						fs.readdirSync(path.join(holder, "wfc-tsc-queue")),
+					).not.toEqual([]),
+				{ timeout: SETTLE_MS },
+			);
+			await new Promise((resolve) => setTimeout(resolve, HELD_MS));
+
+			expect(fs.existsSync(ran)).toBe(false);
+			expect(repo.readRun()?.commit).toBe(r.sha);
+			writePsStub(holder, ["bash -l"], { name: "ps-tsc" });
+			const said = await heard(repo.bash, "after-commit type-check ran RED at");
+			expect(said).toContain(RED_LINE);
+			expect(fs.existsSync(ran)).toBe(true);
+		},
+		TWO_RUNS_MS,
+	);
 });

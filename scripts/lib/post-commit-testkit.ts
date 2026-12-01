@@ -118,6 +118,11 @@ export async function runAfterCommit(
 ): Promise<Result> {
 	const out = { 1: "", 2: "" };
 	const exit = await runAfterDispatcher(io, {
+		commit: execFileSync("git", ["rev-parse", "HEAD"], {
+			cwd: io.cwd,
+			encoding: "utf8",
+			env: scrubbedGitEnv(io.env),
+		}).trim(),
 		rows,
 		programs,
 		committedTree: () => {

@@ -514,10 +514,10 @@
 			"source": "#2586, #3268, #3583, #4866, #5092"
 		},
 		"scripts/guard-typecheck-owed.js": {
-			"digest": "08587b4038a7fa7a",
-			"verdict": "at need (the Stop ending a turn whose commit's pre-commit type-check found the slot held, or ran RED with no Bash call since to hear it). Fed at 48cb80a74 under #5371 through the guard's process in a throwaway repository declaring `npm run typecheck`, the queue exit log seeded; figures are whole hook stdout, the reason text in brackets. A held try 429 B (397), naming its time and the command, and still 429 B after a later hook try that opened; a held try then an own run, a held try with no declared command, a held try logged with no session id, and no log, 0 B. An unheard RED record 509 B (475), quoting the checker's output, then 0 B on the next Stop, the record taken. Cap 429, 429 and 764 B, the last with the last-block notice, then 0 B. Each run 70–113 ms against the entry's 15 s.",
-			"selfSufficient": "yes — the held-slot finding, the command to run and why it is safe to (it waits for the slot and holds no lock), the fix-your-errors line and the re-send are inline; the RED limb quotes the checker's output and names ci.yml's Typecheck step as the gate.",
-			"source": "#5371"
+			"digest": "af3230aa047504af",
+			"verdict": "at need (the Stop ending a turn whose commit's after-commit type-check ran RED with no Bash call since to hear it). Re-fed under #6226 at ddb641f0e through the guard's process in a throwaway repository, the RED record written by after-commit-notice-host.js's recordRed; figures are whole hook stdout, the reason text in brackets. An unheard RED record 497 B (463), naming its time and the command and quoting the checker's output, then 0 B on the next Stop, the record taken. A neighbour's RED record and no record 0 B. Cap, with that first block counted, 497 and 832 B, the last with the last-block notice, then 0 B. Each run 94–130 ms against the entry's 15 s.",
+			"selfSufficient": "yes — the RED report quotes the checker's output, says it ran on the committed tree alone, names ci.yml's Typecheck step as the gate, and carries the fix-your-errors line and the re-send inline.",
+			"source": "#5371, #6226"
 		},
 		"scripts/guard-exhausted-map.js": {
 			"digest": "89c9e1c917ca1b44",

@@ -11,6 +11,7 @@ const { pidAlive } = require("./lib/arbiter-proc.js");
 const { writeFileAtomic } = require("./lib/atomic-write.js");
 const { caught, ignoreFailure, orFallback } = require("./lib/caught.js");
 const { parseOrExit } = require("./lib/cli-args.js");
+const { readText } = require("./lib/file-read.js");
 const { scrubbedGitEnv } = require("./lib/git.js");
 const { readTopLevel } = require("./lib/git-tree.js");
 const { catchSignals, readHookGitDir } = require("./lib/hook-entry.js");
@@ -72,11 +73,11 @@ const signalGroup = (pid, signal) => {
 };
 
 /**
- * @param {RunRecord | null} older
+ * @param {RunRecord} older
  * @returns {boolean}
  */
 function killedOlder(older) {
-	if (!older || older.pid === process.pid || !isRunner(older.pid)) return false;
+	if (!isRunner(older.pid)) return false;
 	signalGroup(older.pid, "SIGTERM");
 	const until = Date.now() + SUPERSEDE_WAIT_MS;
 	while (pidAlive(older.pid) && Date.now() < until) sleepSync(50);
@@ -89,27 +90,55 @@ function killedOlder(older) {
 const short = (sha) => sha.slice(0, 9);
 
 /**
+ * @param {string} gitDir
+ * @param {number} pid
+ * @returns {string}
+ */
+const doneFileOf = (gitDir, pid) =>
+	path.join(gitDir, `${RUN_FILE}.${pid}.done`);
+
+/**
+ * @param {string} gitDir
+ * @param {RunRecord} older
+ * @param {string} commit
+ * @param {(text: string) => void} record
+ */
+function endOlder(gitDir, older, commit, record) {
+	if (older.pid === process.pid) return;
+	const killed = killedOlder(older);
+	const doneFile = doneFileOf(gitDir, older.pid);
+	const done = readText(doneFile);
+	if (done.state === "absent") return;
+	const finished = new Set(done.state === "read" ? done.data.split("\n") : []);
+	record(
+		didNotRun(
+			older.commit,
+			AFTER_ROWS.map((r) => r.id).filter((id) => !finished.has(id)),
+			killed
+				? `the run for the newer commit ${short(commit)} replaced it`
+				: "it ended before it finished, killed from outside or stopped with the machine",
+		),
+	);
+	ignoreFailure(() => fs.rmSync(doneFile));
+}
+
+/**
  * @param {string} cwd
  * @param {NodeJS.ProcessEnv} env
  * @param {string} commit
  * @param {(text: string) => void} record
- * @returns {string | null}
+ * @returns {{ runFile: string, doneFile: string } | null}
  */
 function claimRun(cwd, env, commit, record) {
 	const gitDir = readHookGitDir(cwd, env);
 	if (!gitDir) return null;
 	const runFile = path.join(gitDir, RUN_FILE);
+	const doneFile = doneFileOf(gitDir, process.pid);
 	const older = readRun(runFile);
+	fs.writeFileSync(doneFile, "");
 	writeFileAtomic(runFile, JSON.stringify({ pid: process.pid, commit }));
-	if (older && killedOlder(older))
-		record(
-			didNotRun(
-				older.commit,
-				[],
-				`the run for the newer commit ${short(commit)} replaced it`,
-			),
-		);
-	return runFile;
+	if (older) endOlder(gitDir, older, commit, record);
+	return { runFile, doneFile };
 }
 
 /**
@@ -124,10 +153,10 @@ async function runDetached({ cwd, env, commit }) {
 		if (sid) recordNotice(cwd, sid, text);
 		else writeFd(2, `${text}\n`);
 	};
-	const runFile = claimRun(cwd, env, commit, record);
+	const claimed = claimRun(cwd, env, commit, record);
 	const supersededBy = () => {
-		if (!runFile) return null;
-		const now = readRun(runFile);
+		if (!claimed) return null;
+		const now = readRun(claimed.runFile);
 		return now && now.pid !== process.pid ? now.commit : null;
 	};
 	/** @type {string | null} */
@@ -151,6 +180,7 @@ async function runDetached({ cwd, env, commit }) {
 		const code = await runAfterCommit(
 			{ cwd, env },
 			{
+				commit,
 				write: (_fd, text) => {
 					said += text;
 				},
@@ -160,7 +190,11 @@ async function runDetached({ cwd, env, commit }) {
 					return supersededBy() === null ? null : 143;
 				},
 				committedTree,
-				ran: (id) => ran.add(id),
+				ran: (id) => {
+					ran.add(id);
+					if (claimed)
+						ignoreFailure(() => fs.appendFileSync(claimed.doneFile, `${id}\n`));
+				},
 			},
 		);
 		if (said.trim())
@@ -193,8 +227,11 @@ async function runDetached({ cwd, env, commit }) {
 	} finally {
 		if (isolated)
 			removeIsolated(toplevel, isolated, { err: { write: () => true } });
-		if (runFile && readRun(runFile)?.pid === process.pid)
-			ignoreFailure(() => fs.rmSync(runFile));
+		if (claimed) {
+			ignoreFailure(() => fs.rmSync(claimed.doneFile));
+			if (readRun(claimed.runFile)?.pid === process.pid)
+				ignoreFailure(() => fs.rmSync(claimed.runFile));
+		}
 	}
 }
 
