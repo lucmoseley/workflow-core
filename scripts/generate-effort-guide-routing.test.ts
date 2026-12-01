@@ -49,6 +49,8 @@ describe("generate-effort-guide-routing", () => {
 		expect(text).toContain("**Standard mode, `Agent` dispatches.**");
 		expect(text).toContain("**Burn mode, `Agent` dispatches.**");
 		expect(text).toContain("| `haiku` | `fable` · `test-fable-1` | `high` |");
+		expect(text).toContain("**Both modes, per-class efforts.**");
+		expect(text).toContain("| `concision-reader` | `high` |");
 	});
 
 	it("passes --check on a fresh render, and fails it once the block is edited", () => {

@@ -8,6 +8,15 @@
 		"consumes": null,
 		"reader": "agent"
 	},
+	".claude/agents/concision-reader.md": {
+		"section": "Skills & settings",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": "The concision pass's fresh-reader agent: pins the reader to Haiku through its frontmatter, its effort set by the routing file's per-class row (#6229)",
+		"route": null,
+		"consumes": null,
+		"reader": "agent"
+	},
 	".claude/guard-registry-anchors.json": {
 		"section": "Skills & settings",
 		"class": "source-of-truth",

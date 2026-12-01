@@ -24,7 +24,7 @@ const code = (/** @type {string} */ s) => `\`${s}\``;
 
 /** @returns {string} */
 function renderBlock() {
-	const { models, modelSettings, modes } = loadRouting();
+	const { models, modelSettings, classes, modes } = loadRouting();
 	const lines = [
 		BEGIN,
 		"",
@@ -56,6 +56,16 @@ function renderBlock() {
 			),
 		);
 	}
+	lines.push(
+		"",
+		"**Both modes, per-class efforts.** A dispatch of one of these agent types runs at its row's effort, whatever effort it names, on the model its mode's row routes it to.",
+		"",
+		"| Agent type | At effort |",
+		"|---|---|",
+		...Object.entries(classes).map(
+			([type, level]) => `| ${code(type)} | ${code(level)} |`,
+		),
+	);
 	lines.push("", END);
 	return lines.join("\n");
 }
