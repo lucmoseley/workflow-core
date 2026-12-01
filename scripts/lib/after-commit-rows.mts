@@ -23,17 +23,17 @@ import type { Row, StagedEntry } from "./precommit-dispatch.js";
 import { dispatch } from "./precommit-dispatch.js";
 import { coreRoot } from "./script-path.js";
 import { fromEnv } from "./session-id.js";
+import { statusSignal } from "./signal-status.js";
 import { SUITE_NOT_RUN_EXIT } from "./suite-output.js";
 import { readDeclaredCommand } from "./workflow-core-config.js";
 
 type AfterIo = RunIo & { committedTree: () => string };
 
+type AfterResult = ProgramResult & { stopped?: true };
+
 type AfterRow = Row & {
 	script: string;
-	run: (
-		io: AfterIo,
-		programs: Programs,
-	) => ProgramResult | Promise<ProgramResult>;
+	run: (io: AfterIo, programs: Programs) => AfterResult | Promise<AfterResult>;
 };
 
 const SILENT: ProgramResult = Object.freeze({
@@ -47,7 +47,7 @@ function spawnIn(
 	args: string[],
 	cwd: string,
 	env: NodeJS.ProcessEnv,
-): ProgramResult {
+): AfterResult {
 	const r = spawnSync(file, args, {
 		cwd,
 		env: scrubbedGitEnv(env),
@@ -56,10 +56,12 @@ function spawnIn(
 		maxBuffer: CHILD_MAX_BUFFER,
 	});
 	if (r.error) throw r.error;
+	if (r.signal !== null || (r.status !== null && statusSignal(r.status)))
+		return { ...SILENT, stopped: true };
 	return { exit: r.status ?? 2, stdout: r.stdout, stderr: r.stderr };
 }
 
-function typecheckRow(io: AfterIo): ProgramResult {
+function typecheckRow(io: AfterIo): AfterResult {
 	const command = readDeclaredCommand("typecheck", { root: io.cwd });
 	if (!command) return SILENT;
 	const r = spawnIn(
@@ -68,7 +70,7 @@ function typecheckRow(io: AfterIo): ProgramResult {
 		io.committedTree(),
 		io.env,
 	);
-	if (r.exit === 0) return SILENT;
+	if (r.exit === 0) return r;
 	if (r.exit === SUITE_NOT_RUN_EXIT)
 		return {
 			exit: 0,
@@ -230,11 +232,9 @@ export function runAfterCommit(
 			computed: () => [],
 			exists: existsIn(io),
 			load: (row) => async () => {
-				try {
-					return await row.run(run, programs);
-				} finally {
-					ran(row.id);
-				}
+				const result = await row.run(run, programs);
+				if (!result.stopped) ran(row.id);
+				return result;
 			},
 			write,
 			interrupted,

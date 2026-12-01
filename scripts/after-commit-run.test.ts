@@ -254,6 +254,41 @@ describe("the after-commit run", () => {
 		TWO_RUNS_MS,
 	);
 
+	it(
+		"names a type-check a newer commit stopped as not run, never as RED",
+		async () => {
+			const repo = buildHookedRepo({ typecheck: UNTIL_GATE });
+			const first = repo.commit({ ext: "ts" });
+			await repo.started(first.sha);
+			const pid = repo.readRun()?.pid ?? 0;
+			const progress = path.join(repo.root, ".git", `${RUN_FILE}.${pid}.done`);
+			await vi.waitFor(
+				() => {
+					const got = readText(progress);
+					expect(got.state === "read" ? got.data : "").toContain(
+						"ran guard-registry",
+					);
+				},
+				{ timeout: SETTLE_MS },
+			);
+
+			const second = repo.commit();
+			await repo.started(second.sha);
+
+			const replaced = await heard(
+				repo.bash,
+				`${first.sha.slice(0, 9)} did not finish`,
+			);
+			expect(replaced).toContain("typecheck");
+			expect(replaced).toContain(
+				`the run for the newer commit ${second.sha.slice(0, 9)} replaced it`,
+			);
+			expect(fs.existsSync(repo.redFile)).toBe(false);
+			repo.open();
+		},
+		TWO_RUNS_MS,
+	);
+
 	it.each([
 		["txt", false],
 		["ts", true],
