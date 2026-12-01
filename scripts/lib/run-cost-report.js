@@ -93,15 +93,18 @@ function readHeaderCites(root, file) {
 	return cites;
 }
 
+/** @param {string[]} cites */
+const citesText = (cites) =>
+	cites.length === 0 ? "" : `; its header cites ${cites.join(", ")}`;
+
 /**
  * @param {ReturnType<TicketFinder>} found
  * @param {string[]} cites
  */
 function keptText(found, cites) {
 	const open = ticketText(found);
-	if (cites.length === 0 || ("tickets" in found && found.tickets.length > 0))
-		return open;
-	return `${open}; its header cites ${cites.join(", ")}`;
+	if ("tickets" in found && found.tickets.length > 0) return open;
+	return `${open}${citesText(cites)}`;
 }
 
 /** @param {ReportInput} input */
@@ -139,7 +142,7 @@ function linesFor({
 	const lines = over.map(({ file, atBase, seconds, recorded, grown }) => {
 		const took = `${PREFIX} ${file} took ${fixed1(seconds)} ${label}`;
 		const cites = readHeaderCites(root, file);
-		const ask = `make it cheaper, or say why in its header (base §X8 (5))${cites.length === 0 ? "" : `; its header cites ${cites.join(", ")}`}.`;
+		const ask = `make it cheaper, or say why in its header (base §X8 (5))${citesText(cites)}.`;
 		if (!atBase)
 			return `${took}, over the ${BUDGET_SECONDS} s budget — new since ${base}: ${ask}`;
 		if (grown && recorded !== undefined)
