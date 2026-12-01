@@ -220,32 +220,71 @@ def test_records_after_until_are_not_read(tmp_path, monkeypatch):
     assert extract(tmp_path, monkeypatch, ticket_session(), until=stamp(500)) == []
 
 
-def test_a_claim_open_at_until_is_written_beside_the_rows(tmp_path, monkeypatch):
+def closed_at(tmp_path, monkeypatch, when):
+    node = "null" if when == "no issue" else json.dumps({"closedAt": when})
+    gh_stub(
+        tmp_path,
+        monkeypatch,
+        f"""echo '{{"data":{{"repository":{{"i42":{node}}}}}}}'\n""",
+    )
+
+
+def open_doc(tmp_path):
+    return json.loads((tmp_path / "rows.open.json").read_text())
+
+
+OPEN_42 = {"repo": "demo", "tracker": "o/demo-tracker", "issue": 42, "claim": stamp(0)}
+
+
+def test_a_claim_open_on_the_tracker_at_until_is_written_beside_the_rows(
+    tmp_path, monkeypatch
+):
+    closed_at(tmp_path, monkeypatch, None)
     extract(tmp_path, monkeypatch, ticket_session(), until=stamp(500))
-    doc = json.loads((tmp_path / "rows.open.json").read_text())
-    assert doc == {
-        "until": stamp(500),
-        "open": [{"repo": "demo", "issue": 42, "claim": stamp(0)}],
-    }
+    assert open_doc(tmp_path) == {"until": stamp(500), "open": [OPEN_42]}
 
 
-def test_a_claim_another_session_closed_is_not_open():
-    opened = [
-        {"repo": "r", "issue": 1, "claim": "2026-11-17T00:00:00Z"},
-        {"repo": "r", "issue": 1, "claim": "2026-11-17T02:00:00Z"},
-        {"repo": "r", "issue": 2, "claim": "2026-11-17T00:00:00Z"},
-        {"repo": "r", "issue": 2, "claim": "2026-11-17T03:00:00Z"},
-        {"repo": "r", "issue": 1, "claim": "2026-11-17T04:00:00Z"},
-    ]
-    closed = [row(issue=1, claim="2026-11-17T01:00:00Z", close="2026-11-17T01:30:00Z")]
-    closed += [row(issue=2, claim="2026-11-17T01:00:00Z", close="2026-11-17T01:30:00Z")]
-    assert c.unclosed(opened, closed) == [opened[1], opened[3]]
+def test_a_claim_closed_on_the_tracker_after_until_is_open(tmp_path, monkeypatch):
+    closed_at(tmp_path, monkeypatch, stamp(501))
+    extract(tmp_path, monkeypatch, ticket_session(), until=stamp(500))
+    assert open_doc(tmp_path)["open"] == [OPEN_42]
 
 
-def test_a_closed_claim_is_not_written_open(tmp_path, monkeypatch):
+def test_a_claim_closed_on_the_tracker_by_until_is_not_open(tmp_path, monkeypatch):
+    closed_at(tmp_path, monkeypatch, stamp(400))
+    extract(tmp_path, monkeypatch, ticket_session(), until=stamp(500))
+    assert open_doc(tmp_path)["open"] == []
+
+
+def test_a_claim_of_no_issue_on_the_tracker_is_not_open(tmp_path, monkeypatch):
+    closed_at(tmp_path, monkeypatch, "no issue")
+    extract(tmp_path, monkeypatch, ticket_session(), until=stamp(500))
+    assert open_doc(tmp_path)["open"] == []
+
+
+def test_a_failed_tracker_read_keeps_the_claim_open_and_reports_it(
+    tmp_path, monkeypatch, capsys
+):
+    gh_stub(tmp_path, monkeypatch, "echo 'HTTP 502' >&2\nexit 1\n")
+    extract(tmp_path, monkeypatch, ticket_session(), until=stamp(500))
+    assert open_doc(tmp_path)["open"] == [OPEN_42]
+    assert "o/demo-tracker from #42: nothing read, kept open" in capsys.readouterr().err
+
+
+def test_a_ticket_claimed_open_in_two_sessions_is_written_once(tmp_path, monkeypatch):
+    closed_at(tmp_path, monkeypatch, None)
+    cwd = str(tmp_path / "demo" / ".claude" / "worktrees" / "w")
+    write_seat(tmp_path, ticket_session()[:-2], cwd, name="s0.jsonl")
+    extract(tmp_path, monkeypatch, ticket_session(), until=stamp(500))
+    assert open_doc(tmp_path)["open"] == [OPEN_42]
+
+
+def test_a_ticket_closed_in_its_session_is_not_read_on_the_tracker(
+    tmp_path, monkeypatch
+):
+    gh_stub(tmp_path, monkeypatch, "exit 1\n")
     extract(tmp_path, monkeypatch, ticket_session())
-    doc = json.loads((tmp_path / "rows.open.json").read_text())
-    assert doc["open"] == []
+    assert open_doc(tmp_path)["open"] == []
 
 
 def test_no_close_falls_back_to_the_last_landing_call(tmp_path, monkeypatch):
@@ -288,7 +327,7 @@ def test_a_partial_label_reply_is_reported(tmp_path, monkeypatch, capsys):
     gh_stub(
         tmp_path,
         monkeypatch,
-        """echo '{"data":{"repository":{"i42":null}}}'\necho 'HTTP 502' >&2\nexit 1\n""",
+        """echo '{"data":{"repository":{}}}'\necho 'HTTP 502' >&2\nexit 1\n""",
     )
     (row,) = extract(tmp_path, monkeypatch, ticket_session(), labels={})
     assert row["kind"] == "unlabelled"
@@ -481,8 +520,11 @@ def compare(
     lines = capsys.readouterr().out.splitlines()
     heads = [i for i, ln in enumerate(lines) if ln[:2] in ("A:", "B:", "E:", "To")]
     return {
-        lines[i][0]: lines[i : (heads + [len(lines)])[j + 1]]
-        for j, i in enumerate(heads)
+        "head": lines[: heads[0]],
+        **{
+            lines[i][0]: lines[i : (heads + [len(lines)])[j + 1]]
+            for j, i in enumerate(heads)
+        },
     }
 
 
@@ -565,8 +607,7 @@ def test_a_window_not_over_by_the_extract_end_gives_no_verdict(tmp_path, capsys)
     )
     assert verdict(out["A"]).endswith("NO VERDICT: 7 d after-window still open in r")
     assert (
-        "  7 d window and its 0.2 h closing allowance not over by the extract's end 2026-11-25T00:00:00Z: r"
-        in out["A"]
+        "  7 d window not over by the extract's end 2026-11-25T00:00:00Z: r" in out["A"]
     )
     assert verdict(out["E"]).endswith("PASS")
 
@@ -617,21 +658,20 @@ def test_scratch_denies_are_post_stratified(tmp_path, capsys):
     )
 
 
-DAY = "2026-11-18T00:00:00Z"
-LONG_BASE = [row() for _ in range(98)] + [row(close=DAY) for _ in range(2)]
-LATE_CLAIM = "2026-11-23T23:00:00Z"
+LATE_CLAIM = "2026-11-23T23:55:00Z"
+END = "2026-11-24T00:04:00Z"
+EARLY_ROWS = [after_row(close="2026-11-24T00:00:00Z") for _ in range(99)]
 
 
-def test_the_closing_allowance_is_the_bases_99th_percentile_span():
-    assert c.closing_allowance(LONG_BASE) == c.DAY_S
-    assert c.closing_allowance([*LONG_BASE[:-1], row()]) == 600
+def open_claim(claim=LATE_CLAIM):
+    return {"repo": "r", "tracker": "o/r", "issue": 7, "claim": claim}
 
 
-def test_a_long_ticket_closed_inside_the_allowance_counts(tmp_path, capsys):
-    rows = [after_row(close="2026-11-24T00:00:00Z") for _ in range(99)] + [
-        after_row(claim=LATE_CLAIM, close="2026-11-24T20:00:00Z")
-    ]
-    out = compare(tmp_path, capsys, rows, base=LONG_BASE, until="2026-11-25T00:00:00Z")
+def test_a_long_ticket_closed_after_the_window_by_the_extract_end_counts(
+    tmp_path, capsys
+):
+    rows = [*EARLY_ROWS, after_row(claim=LATE_CLAIM, close="2026-11-24T00:02:00Z")]
+    out = compare(tmp_path, capsys, rows, until=END)
     assert verdict(out["A"]).endswith("PASS")
     assert any("(n=100," in x for x in out["A"])
     assert (
@@ -640,25 +680,43 @@ def test_a_long_ticket_closed_inside_the_allowance_counts(tmp_path, capsys):
     )
 
 
-def test_a_long_ticket_still_open_gives_no_verdict(tmp_path, capsys):
-    rows = [after_row(close="2026-11-24T00:00:00Z") for _ in range(99)]
-    out = compare(
-        tmp_path,
-        capsys,
-        rows,
-        base=LONG_BASE,
-        until="2026-11-24T20:00:00Z",
-        opened=[{"repo": "r", "issue": 7, "claim": LATE_CLAIM}],
-    )
+def test_a_long_ticket_still_open_at_the_extract_end_gives_no_verdict(tmp_path, capsys):
+    out = compare(tmp_path, capsys, EARLY_ROWS, until=END, opened=[open_claim()])
     assert verdict(out["A"]).endswith("NO VERDICT: 7 d after-window still open in r")
     assert not any("CI" in x for x in out["A"])
+    assert (
+        "  a claim in the window open under the closing allowance holds it open: r"
+        in out["A"]
+    )
     assert (
         "  claims in the window still open at the extract's end: 1 of 100 (1.0%)"
         in out["A"]
     )
 
 
-def test_compare_needs_the_after_rows_open_claims(tmp_path):
+def test_a_claim_open_past_the_allowance_is_counted_but_holds_nothing(tmp_path, capsys):
+    claim = "2026-11-23T23:50:00Z"
+    out = compare(tmp_path, capsys, EARLY_ROWS, until=END, opened=[open_claim(claim)])
+    assert verdict(out["A"]).endswith("PASS")
+    assert any("0.2 h, the base's 99th-percentile" in x for x in out["head"])
+    assert (
+        "  claims in the window still open at the extract's end: 1 of 100 (1.0%)"
+        in out["A"]
+    )
+
+
+def test_a_claim_open_outside_the_window_holds_nothing(tmp_path, capsys):
+    out = compare(
+        tmp_path,
+        capsys,
+        EARLY_ROWS,
+        until=END,
+        opened=[open_claim("2026-11-24T00:01:00Z")],
+    )
+    assert verdict(out["A"]).endswith("PASS")
+
+
+def test_compare_refuses_without_the_open_claims_naming_the_re_extract(tmp_path):
     rows = write_rows(tmp_path / "a.jsonl", [after_row()])
     with pytest.raises(SystemExit) as stop:
         c.main(["--compare", rows, rows])

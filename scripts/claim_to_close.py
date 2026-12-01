@@ -631,12 +631,12 @@ def session_rows(path, *, since, until, home, tally):
         row["repo"] = repo
         rows.append(row)
     closed = {w["n"] for w in wins}
-    opened = [
-        {"repo": repo, "issue": n, "claim": iso(ts)}
-        for n, (ts, _) in first_claims(claims).items()
+    unclosed = [
+        {"repo": repo, "repo_flag": rf, "issue": n, "claim": iso(ts)}
+        for n, (ts, rf) in first_claims(claims).items()
         if n not in closed
     ]
-    return rows, opened
+    return rows, unclosed
 
 
 def _holds_claim(path):
@@ -699,14 +699,14 @@ def repo_tracker(repo, home):
     return m.group(1) if m else None
 
 
-def fetch_labels(want):
+def fetch_issues(want, selection, fallback):
     out = {}
     for tracker, nums in want.items():
         owner, name = tracker.split("/")
         nums = sorted(nums)
         for i in range(0, len(nums), LABEL_BATCH):
             parts = " ".join(
-                f"i{n}: issue(number: {n}) {{ number labels(first: {LABELS_PER_ISSUE}) {{ nodes {{ name }} }} }}"
+                f"i{n}: issue(number: {n}) {{ {selection} }}"
                 for n in nums[i : i + LABEL_BATCH]
             )
             q = f'query {{ repository(owner: "{owner}", name: "{name}") {{ {parts} }} }}'
@@ -723,20 +723,32 @@ def fetch_labels(want):
             except ValueError as error:
                 fail_open(
                     error,
-                    f"{tracker} from #{nums[i]}: no labels, kind 'unlabelled' ({p.stderr.strip()})",
+                    f"{tracker} from #{nums[i]}: nothing read, {fallback} ({p.stderr.strip()})",
                 )
                 continue
-            if p.returncode:
+            if p.returncode and any(
+                f"i{n}" not in data for n in nums[i : i + LABEL_BATCH]
+            ):
                 fail_open(
                     RuntimeError(p.stderr.strip()),
-                    f"{tracker} from #{nums[i]}: kind 'unlabelled' for issues it did not return",
+                    f"{tracker} from #{nums[i]}: {fallback} for issues it did not return",
                 )
-            for v in data.values():
-                if v:
-                    out[f"{tracker}#{v['number']}"] = [
-                        x["name"] for x in v["labels"]["nodes"]
-                    ]
+            for alias, node in data.items():
+                out[f"{tracker}#{alias[1:]}"] = node
     return out
+
+
+def fetch_labels(want):
+    nodes = fetch_issues(
+        want,
+        f"labels(first: {LABELS_PER_ISSUE}) {{ nodes {{ name }} }}",
+        "kind 'unlabelled'",
+    )
+    return {
+        key: [x["name"] for x in node["labels"]["nodes"]]
+        for key, node in nodes.items()
+        if node
+    }
 
 
 def kind_of(labels):
@@ -749,15 +761,18 @@ def kind_of(labels):
     return "other"
 
 
+def tracker_of(r, trackers, home):
+    if r["repo"] not in trackers:
+        trackers[r["repo"]] = repo_tracker(r["repo"], home)
+    return r["repo_flag"] or trackers[r["repo"]]
+
+
 def label_rows(rows, *, home, cache):
     trackers = {}
     want = defaultdict(set)
     tracked = []
     for r in rows:
-        repo = r["repo"]
-        if repo not in trackers:
-            trackers[repo] = repo_tracker(repo, home)
-        tracker = r["repo_flag"] or trackers[repo]
+        tracker = tracker_of(r, trackers, home)
         tracked.append({**r, "tracker": tracker})
         if tracker and f"{tracker}#{r['issue']}" not in cache:
             want[tracker].add(r["issue"])
@@ -802,26 +817,26 @@ def extract(args):
     since, until = ts_of(args.since), ts_of(args.until)
     home = os.path.expanduser("~")
     seat_dirs = args.seat or list(tc.seats())
-    rows, opened = [], []
+    rows, unclosed = [], []
     tally = Counter()
     for path in candidates(seat_dirs, since):
         try:
-            got, still = session_rows(
+            session_closed, session_unclosed = session_rows(
                 path, since=since, until=until, home=home, tally=tally
             )
         except ValueError as error:
             fail_open(error, f"{path} skipped")
             continue
-        rows.extend(got)
-        opened.extend(still)
+        rows.extend(session_closed)
+        unclosed.extend(session_unclosed)
     rows = label_rows(rows, home=home, cache=load_label_cache(args.labels))
-    rows.sort(key=lambda r: (r["claim"], r["repo"] or "", r["issue"]))
+    rows.sort(key=claim_order)
     with open(args.out, "w") as fh:
         for r in rows:
             fh.write(
                 json.dumps({k: r[k] for k in FIELDS}, separators=(",", ":")) + "\n"
             )
-    opened = unclosed(opened, rows)
+    opened = still_open(unclosed, until=until, home=home)
     with open(open_path(args.out), "w") as fh:
         json.dump({"until": iso(until), "open": opened}, fh, separators=(",", ":"))
         fh.write("\n")
@@ -833,17 +848,39 @@ def extract(args):
     )
 
 
-def unclosed(opened, rows):
-    last_close = {}
-    for r in rows:
-        key = (r["repo"], r["issue"])
-        last_close[key] = max(last_close.get(key, ""), r["close"])
+def claim_order(r):
+    return (r["claim"], r["repo"] or "", r["issue"])
+
+
+def still_open(unclosed, *, until, home):
+    trackers = {}
     first = {}
-    for o in sorted(opened, key=lambda o: (o["claim"], o["repo"] or "", o["issue"])):
-        key = (o["repo"], o["issue"])
-        if last_close.get(key, "") < o["claim"]:
-            first.setdefault(key, o)
-    return list(first.values())
+    for o in sorted(unclosed, key=claim_order):
+        tracker = tracker_of(o, trackers, home)
+        first.setdefault(
+            (tracker, o["issue"]),
+            {
+                "repo": o["repo"],
+                "tracker": tracker,
+                "issue": o["issue"],
+                "claim": o["claim"],
+            },
+        )
+    want = defaultdict(set)
+    for tracker, n in first:
+        if tracker:
+            want[tracker].add(n)
+    found = fetch_issues(want, "closedAt", "kept open")
+
+    def is_open(key):
+        if key not in found:
+            return True
+        node = found[key]
+        return node is not None and (
+            node["closedAt"] is None or ts_of(node["closedAt"]) > until
+        )
+
+    return [o for (t, n), o in first.items() if is_open(f"{t}#{n}")]
 
 
 def open_path(rows_path):
@@ -857,7 +894,8 @@ EPS = sys.float_info.epsilon
 TINY = (
     sys.float_info.min / EPS
 )  # #6234 guess: Lentz's floor, the smallest float with room for one division
-DAY_S = 86400
+HOUR_S = 3600
+DAY_S = 24 * HOUR_S
 PER_RESPONSE_S = 3.2  # #6184 measured 3.16 s fixed cost per response, least squares
 LEVER_DAYS = 7  # #6200 guess: one week holds day-of-week mix
 REVIEWED_MIN = (
@@ -865,7 +903,7 @@ REVIEWED_MIN = (
 )
 SCRATCH_DAYS = 1  # #6200 measured 0 denies passes 95% after about 2 h
 PROCESSING_DAYS = 14  # #6200 guess: two weeks, as long as the base
-CLOSING_Q = 0.99  # #6236 guess: a window waits out the base's 99th-percentile claim-to-close span
+CLOSING_Q = 0.99  # #6236 guess: a claim open past 99 in 100 of the base's spans is parked, not running
 LIVE_LEVERS = ("A", "B", "E")
 LIVE_FROM = re.compile(rf"([{''.join(LIVE_LEVERS)}]):([^=]+)=(.+)")
 LEVERS = (
@@ -1092,17 +1130,22 @@ def print_reading(label, rd, *, direction=None, floor=None):
 
 class Window(NamedTuple):
     rows: list
-    closed: int
-    still_open: int
+    n_closed: int
+    n_open: int
     undated: list
-    short: list
+    unfinished: list
+    held: list
     days: int
 
+    @property
+    def short(self):
+        return sorted(set(self.unfinished) | set(self.held), key=str)
 
-class Extract(NamedTuple):
+
+class AfterExtract(NamedTuple):
     end: float
-    allowance: float
     opened: list
+    allowance: float
 
 
 def closing_allowance(base):
@@ -1112,11 +1155,6 @@ def closing_allowance(base):
 
 def after_window(after, starts, *, repos, days, ex):
     span = days * DAY_S
-    undated = sorted((r for r in repos if r not in starts), key=str)
-    short = sorted(
-        (r for r in repos if r in starts and starts[r] + span + ex.allowance > ex.end),
-        key=str,
-    )
     dated = {r for r in repos if r in starts}
 
     def inside(x):
@@ -1126,8 +1164,15 @@ def after_window(after, starts, *, repos, days, ex):
         )
 
     closed = [x for x in after if inside(x)]
-    rows = [x for x in closed if x["repo"] not in short]
-    return Window(rows, len(closed), sum(map(inside, ex.opened)), undated, short, days)
+    opened = [x for x in ex.opened if inside(x)]
+    unfinished = sorted((r for r in dated if starts[r] + span > ex.end), key=str)
+    held = sorted(
+        {x["repo"] for x in opened if ts_of(x["claim"]) + ex.allowance > ex.end},
+        key=str,
+    )
+    rows = [x for x in closed if x["repo"] not in unfinished and x["repo"] not in held]
+    undated = sorted((r for r in repos if r not in starts), key=str)
+    return Window(rows, len(closed), len(opened), undated, unfinished, held, days)
 
 
 def floor_of(win):
@@ -1143,21 +1188,25 @@ def floor_of(win):
 def print_left_out(win, what, ex):
     if win.undated:
         print(f"  no live date for {what}, left out: {joined(win.undated)}")
-    if win.short:
+    if win.unfinished:
         print(
-            f"  {win.days} d window and its {ex.allowance / 3600:.1f} h closing allowance not over by the extract's end {iso(ex.end)}: {joined(win.short)}"
+            f"  {win.days} d window not over by the extract's end {iso(ex.end)}: {joined(win.unfinished)}"
         )
-    claims = win.closed + win.still_open
+    if win.held:
+        print(
+            f"  a claim in the window open under the closing allowance holds it open: {joined(win.held)}"
+        )
+    claims = win.n_closed + win.n_open
     if claims:
         print(
-            f"  claims in the window still open at the extract's end: {win.still_open} of {claims} ({100 * win.still_open / claims:.1f}%)"
+            f"  claims in the window still open at the extract's end: {win.n_open} of {claims} ({100 * win.n_open / claims:.1f}%)"
         )
 
 
-def compare(base, after, live, extract_end):
+def compare(base, after, live, open_doc):
     rng = random.Random(6200)
-    ex = Extract(
-        ts_of(extract_end["until"]), closing_allowance(base), extract_end["open"]
+    ex = AfterExtract(
+        ts_of(open_doc["until"]), open_doc["open"], closing_allowance(base)
     )
     repos = sorted(
         {r["repo"] for r in base}
@@ -1169,7 +1218,7 @@ def compare(base, after, live, extract_end):
         f"base {len(base)} windows; after {len(after)} windows and {len(ex.opened)} open claims, extracted to {iso(ex.end)}"
     )
     print(
-        f"A window counts once the extract runs {ex.allowance / 3600:.1f} h past it, the base's {100 * CLOSING_Q:.0f}th-percentile claim-to-close span."
+        f"A window counts once it is over and no claim in it has been open under {ex.allowance / HOUR_S:.1f} h, the base's {100 * CLOSING_Q:.0f}th-percentile claim-to-close span."
     )
     print(
         "Post-stratified to the base's repo x kind weights; strata absent from the after rows are dropped.\n"
@@ -1278,7 +1327,12 @@ def main(argv=None):
     ap = argparse.ArgumentParser(
         description="Claim-to-close windows: extract rows, or compare two row sets."
     )
-    ap.add_argument("--compare", nargs=2, metavar=("BASE", "AFTER"))
+    ap.add_argument(
+        "--compare",
+        nargs=2,
+        metavar=("BASE", "AFTER"),
+        help="compare two rows files; AFTER's <stem>.open.json must sit beside it",
+    )
     ap.add_argument(
         "--live-from",
         action="append",
@@ -1288,7 +1342,10 @@ def main(argv=None):
     )
     ap.add_argument("--since", help="claims at or after this ISO time")
     ap.add_argument("--until", help="ignore records stamped after this ISO time")
-    ap.add_argument("--out", help="rows file to write (JSONL)")
+    ap.add_argument(
+        "--out",
+        help="rows file to write (JSONL); the claims still open at --until go beside it as <stem>.open.json",
+    )
     ap.add_argument(
         "--labels", help="label cache JSON; tickets missing from it are fetched"
     )
@@ -1312,12 +1369,12 @@ def main(argv=None):
             sys.exit("compare: both row files must hold rows")
         try:
             with open(open_path(args.compare[1])) as fh:
-                extract_end = json.load(fh)
+                open_doc = json.load(fh)
         except FileNotFoundError:
             sys.exit(
                 f"compare: no {open_path(args.compare[1])}; re-extract the after rows to write it"
             )
-        compare(base, after, live, extract_end)
+        compare(base, after, live, open_doc)
         return
     if not (args.since and args.until and args.out):
         ap.error("extract needs --since, --until and --out (or use --compare)")
