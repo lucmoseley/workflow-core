@@ -67,6 +67,7 @@
 	"scripts/in-flight-runs.js": "7c63c9dd3b9fbf7a",
 	"scripts/inject-compaction-count.js": "5787073afebc5cc2",
 	"scripts/inject-founder-wording.js": "d143a5bc0800263d",
+	"scripts/inject-job-scratch-path.js": "b8900cab3412db7b",
 	"scripts/inject-tracker-docs.js": "93f0114f50fcf689",
 	"scripts/landing-registry-gate.js": "0ad3eb67694b1aaa",
 	"scripts/lib/commit-subject.js": "b345bf2a810716e9",

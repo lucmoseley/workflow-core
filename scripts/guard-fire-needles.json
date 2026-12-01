@@ -1384,6 +1384,15 @@
 				}
 			]
 		},
+		"inject-job-scratch-path.js": {
+			"needles": [
+				{
+					"id": "job-scratch-path",
+					"kind": "notice",
+					"text": "Background-job scratch: your preamble names "
+				}
+			]
+		},
 		"inject-compaction-count.js": {
 			"needles": [
 				{

@@ -1,0 +1,151 @@
+// @vitest-environment node
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { defineTemplate, trioTemplate } from "./lib/git-fixture";
+import { readGuardErrorsLog } from "./lib/guard-errors-log";
+import { runInProcess } from "./lib/run-in-process.js";
+
+const HOOK = path.join(__dirname, "inject-job-scratch-path.js");
+const SID = "abcdef12-3456-7890-abcd-ef1234567890";
+// guess, #6217: the spec's notice ceiling, untraced
+const CEILING_BYTES = 600;
+// guess, #6217: the root length the spec measures that ceiling at
+const ROOT_CHARS = 100;
+
+const template = defineTemplate(trioTemplate());
+
+let tmp: string;
+let main: string;
+let linked: string;
+let jobDir: string;
+let config: string;
+
+beforeEach(() => {
+	tmp = fs.realpathSync(
+		fs.mkdtempSync(path.join(os.tmpdir(), "job-scratch-path-")),
+	);
+	template.instantiate(path.join(tmp, "trio"));
+	main = path.join(tmp, "trio", "shared");
+	linked = path.join(tmp, "trio", "wt");
+	jobDir = path.join(tmp, "seat", "jobs", "5565a780");
+	config = path.join(tmp, "config");
+	fs.mkdirSync(path.join(jobDir, "tmp"), { recursive: true });
+});
+afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+const run = (
+	stdin: string,
+	env: Record<string, string | undefined> = { CLAUDE_JOB_DIR: jobDir },
+	cwd = tmp,
+) => {
+	const r = runInProcess(HOOK, [], {
+		stdin,
+		cwd,
+		env: {
+			...process.env,
+			CLAUDE_JOB_DIR: undefined,
+			CLAUDE_PROJECT_DIR: undefined,
+			WFC_REPO_ROOT: undefined,
+			GIT_CEILING_DIRECTORIES: tmp,
+			CLAUDE_CONFIG_DIR: config,
+			...env,
+		},
+	});
+	expect(r.stderr).toBe("");
+	expect(r.status).toBe(0);
+	return r.stdout;
+};
+
+const payload = (extra: object = {}) =>
+	JSON.stringify({
+		hook_event_name: "SessionStart",
+		source: "startup",
+		session_id: SID,
+		cwd: main,
+		...extra,
+	});
+
+const contextOf = (stdout: string): string =>
+	JSON.parse(stdout).hookSpecificOutput.additionalContext;
+
+describe("in a background job", () => {
+	it.each(["startup", "resume", "compact"])(
+		"at %s, names the job's tmp/ as not for scratch, the tree's .claude/tmp/ as the place, and the session's own name suffix",
+		(source) => {
+			const out = JSON.parse(run(payload({ source })));
+			expect(out.hookSpecificOutput.hookEventName).toBe("SessionStart");
+			const told: string = out.hookSpecificOutput.additionalContext;
+			expect(told).toContain(
+				`your preamble names ${jobDir}/tmp/, but a write straight into it is refused`,
+			);
+			expect(told).toContain(`Write scratch to ${main}/.claude/tmp/ instead`);
+			expect(told).toContain("before the extension: notes-abcdef12.md.");
+			expect(told).toContain("may use a subfolder of that tmp/ (tmp/<name>/)");
+		},
+	);
+
+	it("from a linked worktree, names that worktree's .claude/tmp/, not the main checkout's", () => {
+		const told = contextOf(run(payload({ cwd: linked })));
+		expect(told).toContain(`Write scratch to ${linked}/.claude/tmp/ instead`);
+		expect(told).not.toContain(`${main}/.claude/tmp/`);
+	});
+
+	it("with no session id in the payload, gives the general placeholder", () => {
+		const told = contextOf(run(payload({ session_id: undefined })));
+		expect(told).toContain(
+			"notes-<first eight characters of your session id>.md",
+		);
+	});
+
+	it(`stays within ${CEILING_BYTES} bytes at a ${ROOT_CHARS}-character root, placeholder included`, () => {
+		const pad = ROOT_CHARS - `${tmp}//shared`.length;
+		const dest = path.join(tmp, "r".repeat(pad));
+		template.instantiate(dest);
+		const root = path.join(dest, "shared");
+		expect(root).toHaveLength(ROOT_CHARS);
+		for (const extra of [{}, { session_id: undefined }]) {
+			const told = contextOf(run(payload({ cwd: root, ...extra })));
+			expect(told).toContain(`${root}/.claude/tmp/`);
+			expect(Buffer.byteLength(told)).toBeLessThanOrEqual(CEILING_BYTES);
+		}
+	});
+});
+
+describe("silent", () => {
+	it("with CLAUDE_JOB_DIR unset (an interactive or print-mode session)", () => {
+		expect(run(payload(), {})).toBe("");
+	});
+
+	it("with CLAUDE_JOB_DIR empty", () => {
+		expect(run(payload(), { CLAUDE_JOB_DIR: "" })).toBe("");
+	});
+
+	it.each([
+		["malformed JSON", "{not json"],
+		["a JSON array", "[]"],
+	])("on %s, logging it", (_name, stdin) => {
+		expect(run(stdin)).toBe("");
+		expect(readGuardErrorsLog(config)).toContain(
+			"inject-job-scratch-path payload unreadable",
+		);
+	});
+
+	it("where the job directory cannot be read, logging it", () => {
+		const gone = path.join(tmp, "seat", "jobs", "gone");
+		expect(run(payload(), { CLAUDE_JOB_DIR: gone })).toBe("");
+		expect(readGuardErrorsLog(config)).toContain(
+			"inject-job-scratch-path job directory unreadable",
+		);
+	});
+
+	it("where no tree root resolves, logging it", () => {
+		const loose = path.join(tmp, "loose");
+		fs.mkdirSync(loose);
+		expect(run(payload({ cwd: loose }), undefined, loose)).toBe("");
+		expect(readGuardErrorsLog(config)).toContain(
+			"inject-job-scratch-path tree root unresolved",
+		);
+	});
+});
