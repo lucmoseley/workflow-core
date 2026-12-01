@@ -1,7 +1,6 @@
 // full-sweep-only: #2734
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import {
@@ -13,8 +12,18 @@ import {
 	it,
 	vi,
 } from "vitest";
+import { CHILD_MAX_BUFFER } from "./child-buffer.mts";
+import { gitRead } from "./dirty-tree.js";
+import {
+	execGit,
+	execGitAsync,
+	gitCommonDir,
+	gitCommonDirOrThrow,
+	gitOrNull,
+	gitSpawnOptions,
+	spawnGitSync,
+} from "./git.js";
 
-const lib = createRequire(__filename)("./git.js") as typeof import("./git.js");
 const ROOT = path.resolve(__dirname, "../..");
 
 const readTrackedScripts = (lsFiles: string[], exempt: Set<string>) =>
@@ -60,20 +69,18 @@ describe("the binary at WFC_GIT (#2589, #2636)", () => {
 	});
 
 	it("is what every spawn shape runs", async () => {
-		expect(lib.execGit(["a"], { encoding: "utf8" })).toBe("stub a\n");
-		expect(lib.spawnGitSync(["b"], { encoding: "utf8" }).stdout).toBe(
-			"stub b\n",
-		);
-		expect((await lib.execGitAsync(["c"])).stdout).toBe("stub c\n");
+		expect(execGit(["a"], { encoding: "utf8" })).toBe("stub a\n");
+		expect(spawnGitSync(["b"], { encoding: "utf8" }).stdout).toBe("stub b\n");
+		expect((await execGitAsync(["c"])).stdout).toBe("stub c\n");
 	});
 
 	it("gitOrNull returns stdout, or null on a non-zero exit", () => {
-		expect(lib.gitOrNull(["e"])).toBe("stub e\n");
-		expect(lib.gitOrNull(["fail"])).toBeNull();
+		expect(gitOrNull(["e"])).toBe("stub e\n");
+		expect(gitOrNull(["fail"])).toBeNull();
 	});
 
 	it("execGit throws on a non-zero exit", () => {
-		expect(() => lib.execGit(["fail"], { stdio: "ignore" })).toThrow();
+		expect(() => execGit(["fail"], { stdio: "ignore" })).toThrow();
 	});
 });
 
@@ -106,16 +113,16 @@ describe("gitCommonDir and gitCommonDirOrThrow (#2737)", () => {
 
 	it("names the main checkout's .git, from it and from a linked worktree", () => {
 		const common = path.join(dir, "main", ".git");
-		expect(lib.gitCommonDir(path.join(dir, "main"))).toBe(common);
-		expect(lib.gitCommonDir(path.join(dir, "wt"))).toBe(common);
-		expect(lib.gitCommonDirOrThrow(path.join(dir, "wt"))).toBe(common);
+		expect(gitCommonDir(path.join(dir, "main"))).toBe(common);
+		expect(gitCommonDir(path.join(dir, "wt"))).toBe(common);
+		expect(gitCommonDirOrThrow(path.join(dir, "wt"))).toBe(common);
 	});
 
 	it("is null outside a repository, where the throwing form carries git's stderr", () => {
 		const outside = path.join(dir, "outside");
 		const env = { ...process.env, GIT_CEILING_DIRECTORIES: dir };
-		expect(lib.gitCommonDir(outside, { env })).toBeNull();
-		expect(() => lib.gitCommonDirOrThrow(outside, { env })).toThrow(
+		expect(gitCommonDir(outside, { env })).toBeNull();
+		expect(() => gitCommonDirOrThrow(outside, { env })).toThrow(
 			expect.objectContaining({
 				stderr: expect.stringMatching(/not a git repository/i),
 			}),
@@ -124,22 +131,20 @@ describe("gitCommonDir and gitCommonDirOrThrow (#2737)", () => {
 });
 
 describe("gitSpawnOptions, for a git spawn through an injected executor (#2734)", () => {
-	const { CHILD_MAX_BUFFER } = createRequire(__filename)("./child-buffer.mts");
-
 	it("adds the seam's maxBuffer and keeps the caller's options", () => {
-		expect(lib.gitSpawnOptions({ cwd: "/r" }, ["status"])).toEqual({
+		expect(gitSpawnOptions({ cwd: "/r" }, ["status"])).toEqual({
 			cwd: "/r",
 			maxBuffer: CHILD_MAX_BUFFER,
 		});
-		expect(lib.gitSpawnOptions({}, ["status"])).toEqual({
+		expect(gitSpawnOptions({}, ["status"])).toEqual({
 			maxBuffer: CHILD_MAX_BUFFER,
 		});
-		expect(lib.gitSpawnOptions({ maxBuffer: 5 }, ["status"]).maxBuffer).toBe(5);
+		expect(gitSpawnOptions({ maxBuffer: 5 }, ["status"]).maxBuffer).toBe(5);
 	});
 
 	it("reaches the executor a caller injects", () => {
 		const seen: { maxBuffer?: number }[] = [];
-		createRequire(__filename)("./dirty-tree.js").gitRead(
+		gitRead(
 			["status"],
 			ROOT,
 			(_file: string, _args: string[], opts: { maxBuffer?: number }) => {
@@ -174,7 +179,15 @@ describe("gitSpawnOptions, for a git spawn through an injected executor (#2734)"
 
 	it("finds none in a tracked script", () => {
 		const files = readTrackedScripts(
-			["ls-files", "-z", "--", "scripts/*.js", ".claude/skills/*/scripts/*.js"],
+			[
+				"ls-files",
+				"-z",
+				"--",
+				"scripts/*.js",
+				"scripts/*.mts",
+				".claude/skills/*/scripts/*.js",
+				".claude/skills/*/scripts/*.mts",
+			],
 			new Set(["scripts/lib/git.js"]),
 		);
 		expect(offendersIn(files, unwrappedLines)).toEqual([]);
@@ -214,8 +227,10 @@ describe('no literal "git" as a spawn\'s first argument (#2636)', () => {
 				"-z",
 				"--",
 				"scripts/*.js",
+				"scripts/*.mts",
 				"scripts/*.sh",
 				".claude/skills/*/scripts/*.js",
+				".claude/skills/*/scripts/*.mts",
 			],
 			exempt,
 		);
@@ -244,7 +259,15 @@ describe("no `--git-common-dir` read outside gitCommonDir (#2737, #3066)", () =>
 
 	it("finds none in a tracked script", () => {
 		const files = readTrackedScripts(
-			["ls-files", "-z", "--", "scripts/*.js", ".claude/skills/*/scripts/*.js"],
+			[
+				"ls-files",
+				"-z",
+				"--",
+				"scripts/*.js",
+				"scripts/*.mts",
+				".claude/skills/*/scripts/*.js",
+				".claude/skills/*/scripts/*.mts",
+			],
 			exempt,
 		);
 		expect(offendersIn(files, commonDirLines)).toEqual([]);
@@ -273,7 +296,15 @@ describe("no `rev-parse … ^{commit}` probe outside readCommit (#3068, #3396)",
 
 	it("finds none in a tracked script", () => {
 		const files = readTrackedScripts(
-			["ls-files", "-z", "--", "scripts/*.js", ".claude/skills/*/scripts/*.js"],
+			[
+				"ls-files",
+				"-z",
+				"--",
+				"scripts/*.js",
+				"scripts/*.mts",
+				".claude/skills/*/scripts/*.js",
+				".claude/skills/*/scripts/*.mts",
+			],
 			exempt,
 		);
 		expect(offendersIn(files, probeLines)).toEqual([]);

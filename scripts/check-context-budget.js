@@ -490,7 +490,9 @@ const STANDARDS_STATES = /** @type {const} */ ([
 	"neither",
 	"both",
 ]);
-const CORE_DIR = require("./lib/script-path.js").coreRoot();
+const { coreRoot, CORE_DIRS } = require("./lib/script-path.js");
+
+const CORE_DIR = coreRoot();
 const STANDARDS_SHOWN = standardsShown(standardsBase(CORE_DIR), CORE_DIR);
 const GLOSSARY_SHOWN = "GLOSSARY.md";
 
@@ -691,11 +693,12 @@ function afterCallFigures(ctx, opts) {
 
 /**
  * @param {FileEntry[]} poolFiles
+ * @param {string} root
  * @returns {{ surface: string, bytes: number, message: string }[]}
  */
-function admissibility(poolFiles) {
+function admissibility(poolFiles, root) {
 	const bytes = poolFiles
-		.filter((f) => getPoolFiles().includes(f.path))
+		.filter((f) => getPoolFiles({ root }).includes(f.path))
 		.reduce((n, f) => n + f.bytes, 0);
 	return [
 		{
@@ -756,10 +759,11 @@ const buildLatchNote = (/** @type {string} */ latched) => {
 
 /**
  * @param {Ctx} ctx
- * @param {string | null} styled
+ * @param {string} root
  */
-function warnUnpooledStyle(ctx, styled) {
-	if (styled && !getPoolFiles().includes(styled))
+function warnUnpooledStyle(ctx, root) {
+	const styled = readDeclaredStyle(root);
+	if (styled && !getPoolFiles({ root }).includes(styled))
 		ctx.warn(
 			STYLE_NOT_POOLED,
 			`overrides.output_style names ${styled}, which alwaysLoaded does not list — ` +
@@ -775,7 +779,7 @@ function warnUnpooledStyle(ctx, styled) {
  */
 function readImports(ctx, root) {
 	try {
-		return readImportedFiles(root, getPoolFiles());
+		return readImportedFiles(root, getPoolFiles({ root }));
 	} catch (e) {
 		return ctx.broken(`cannot follow the pool's @-imports: ${errMessage(e)}`);
 	}
@@ -812,7 +816,7 @@ function readPoolEntries(ctx, root, { own, agents, doubleLoaded }) {
 		return bytes === null ? null : pooledSize(rel, bytes, readRules);
 	};
 	const pool = [
-		...getPoolFiles().flatMap((rel) => {
+		...getPoolFiles({ root }).flatMap((rel) => {
 			const bytes = readPooledSize(rel);
 			return bytes === null ? [] : poolRows(rel, bytes, doubleLoaded);
 		}),
@@ -1271,15 +1275,18 @@ const isTicketedTrigger = (e) =>
 function poolRuleAdmission(ctx, root) {
 	let items;
 	try {
-		items = readPoolItems(root, getPoolFiles());
+		items = readPoolItems(root, getPoolFiles({ root }));
 	} catch (e) {
 		return ctx.broken(`cannot read the pool's rules: ${errMessage(e)}`);
 	}
 	const byFile = Object.fromEntries(
-		getPoolFiles().map((f) => [f, items.filter((i) => i.file === f).length]),
+		getPoolFiles({ root }).map((f) => [
+			f,
+			items.filter((i) => i.file === f).length,
+		]),
 	);
 	const rules = { count: items.length, byFile };
-	if (readConfig().admissionGate !== true)
+	if (readConfig({ root }).admissionGate !== true)
 		return { gate: false, rules, unadmitted: [], closed: [], unread: null };
 
 	let entries;
@@ -1364,6 +1371,7 @@ const SPEC = {
 		profile: "context-budget",
 		materialise: "blobs",
 		pathspecs: materialisePathspecs,
+		listing: CORE_DIRS,
 		baseline: "always",
 		baselineCode: "rev",
 		baselineInputs,
@@ -1380,7 +1388,7 @@ const SPEC = {
 		const enabledPlugins = plugins.filter((p) => p.enabled);
 		const pluginTokens = sum(enabledPlugins, (p) => p.tokens ?? 0);
 
-		warnUnpooledStyle(ctx, readDeclaredStyle());
+		warnUnpooledStyle(ctx, root);
 		const doubleLoaded = getDoubleLoadedFiles(root);
 
 		const { pool, mirrored } = readPoolEntries(ctx, root, {
@@ -1457,7 +1465,7 @@ const SPEC = {
 			okLine: `always-loaded pool ${kb(total)} of ${kb(CAP_BYTES)}, ${headroom} B headroom, ${admitted.rules.count} list items and bold-led paragraphs; injection ${kb(injTotal)} of ${kb(INJECTION_CAP_BYTES)}.`,
 			noun: "budget breach",
 			data: {
-				admissibility: admissibility(pool),
+				admissibility: admissibility(pool, root),
 				rules: admitted.rules,
 				unadmitted: admitted.unadmitted,
 				cap: CAP_BYTES,

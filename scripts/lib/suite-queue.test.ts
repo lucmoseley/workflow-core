@@ -4,47 +4,46 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { suiteRungMb, WHOLE_SUITE_WORKERS } from "./admission.js";
+import {
+	SUITE_MAX,
+	suiteRungMb,
+	WHOLE_SUITE_MAX,
+	WHOLE_SUITE_WORKERS,
+} from "./admission.js";
+import { pidAlive } from "./arbiter-proc.js";
+import { yieldToWhole } from "./cpu-yield.js";
+import { waitForGate } from "./gate-wait.js";
 import { mkScratchDir } from "./git-fixture";
 import { chargeMb as launchChargeMb } from "./launch-charge";
+import { readLiveLanders } from "./local-tester.js";
 import { noop } from "./noop.js";
 import { writePsStub } from "./ps-stub";
 import { runInProcess } from "./run-in-process.js";
-import { tscDenial } from "./tsc-slot";
-import { WHOLE_SLOT_BOUND } from "./whole-slot-bound";
-
-const {
-	isMarkerStale,
-	readMarkers,
-	readStartTimeOf,
-	PART_PASS_AGE_MS,
-	turnOf,
-	readLiveCharged,
-	readTestsHeldOnMemory,
-	readTestsHeldOnWindows,
-	readLiveTypechecks,
-	readLiveDispatchers,
-	readQueuesClimbMb,
-	queuedRunnerPeakMb,
+import { resolvedFileCount, weighFiles } from "./suite-bounded.js";
+import { readGate } from "./suite-concurrency-host.js";
+import type { GateDenial, MarkerFs } from "./suite-queue.js";
+import {
+	armSeatSignals,
 	gateDenies,
 	heldMarker,
 	heldSeat,
-	SEAT_ENV,
+	isMarkerStale,
+	PART_PASS_AGE_MS,
+	queuedRunnerPeakMb,
 	queueSeat,
-	armSeatSignals,
-} = require("./suite-queue.js");
-const { waitForGate } = require("./gate-wait.js");
-const { yieldToWhole } = require("./cpu-yield.js");
-const { pidAlive } = require("./arbiter-proc.js");
-const { readLiveLanders } = require("./local-tester.js");
-const { SUITE_MAX, WHOLE_SUITE_MAX } = require("./admission.js");
-const { resolvedFileCount, weighFiles } = require("./suite-bounded.js") as {
-	resolvedFileCount: (
-		argv: string[],
-		readSuite: () => string[] | null,
-	) => number | null;
-	weighFiles: (files: number | null) => { workers: number; part: boolean };
-};
+	readLiveCharged,
+	readLiveDispatchers,
+	readLiveTypechecks,
+	readMarkers,
+	readQueuesClimbMb,
+	readStartTimeOf,
+	readTestsHeldOnMemory,
+	readTestsHeldOnWindows,
+	SEAT_ENV,
+	turnOf,
+} from "./suite-queue.js";
+import { tscDenial } from "./tsc-slot";
+import { WHOLE_SLOT_BOUND } from "./whole-slot-bound";
 
 const buildWeighed = (files: number | null) => ({
 	resolvedFiles: files,
@@ -195,17 +194,15 @@ describe("readStartTimeOf", () => {
 });
 
 describe("readMarkers", () => {
-	type FsStub = Pick<typeof import("node:fs"), "readdirSync" | "readFileSync">;
-
-	const buildFsImpl = (files: Record<string, string>): FsStub =>
-		({
-			readdirSync: () => Object.keys(files),
-			readFileSync: (file: string) => {
-				const name = file.split("/").pop() as string;
-				if (!(name in files)) throw new Error("ENOENT");
-				return files[name];
-			},
-		}) as unknown as FsStub;
+	const buildFsImpl = (files: Record<string, string>): MarkerFs => ({
+		readdirSync: () => Object.keys(files),
+		readFileSync: (file: string) => {
+			const name = path.basename(file);
+			const text = files[name];
+			if (text === undefined) throw new Error("ENOENT");
+			return text;
+		},
+	});
 
 	it("finds a marker matching the queue prefix and parses it", () => {
 		const { markers, error } = readMarkers(
@@ -287,7 +284,7 @@ describe("readMarkers", () => {
 				throw Object.assign(new Error("EACCES"), { code: "EACCES" });
 			},
 			readFileSync: () => "",
-		} as unknown as FsStub);
+		});
 		expect(markers).toEqual([]);
 		expect(error).toBeInstanceOf(Error);
 	});
@@ -1354,13 +1351,12 @@ describe("two launches whose turns came true on one poll (#2622)", () => {
 
 	const pair = (hooked?: number, between?: () => void, join22: object = {}) => {
 		const queueDir = qdir();
-		const onReread = {
-			...fs,
-			readdirSync: (dir: string) => {
-				between?.();
-				return fs.readdirSync(dir);
+		const onReread = new Proxy(fs, {
+			get: (target, key, receiver) => {
+				if (key === "readdirSync") between?.();
+				return Reflect.get(target, key, receiver);
 			},
-		};
+		});
 		const seat = (pid: number, join: object = {}) =>
 			queueSeat({
 				queue: {
@@ -1443,13 +1439,12 @@ describe("a suite and a `tsc` admitted on one poll (#3203)", () => {
 	}
 	const queues = (hooked?: "suite" | "tsc", between?: () => void) => {
 		const root = qdir();
-		const onReread = {
-			...fs,
-			readdirSync: (dir: string) => {
-				between?.();
-				return fs.readdirSync(dir);
+		const onReread = new Proxy(fs, {
+			get: (target, key, receiver) => {
+				if (key === "readdirSync") between?.();
+				return Reflect.get(target, key, receiver);
 			},
-		};
+		});
 		const waiter = (
 			key: "suite" | "tsc",
 			name: string,
@@ -1672,9 +1667,19 @@ describe("the queues ordered against each other where the climb decides (#4760)"
 });
 
 describe("a stamp the climb set, kept while running launches hold the wait (#4799)", () => {
-	const climbed = { limb: "memory", mb: 3666, rungMb: 3350, climbMb: 1587 };
-	const windows = { limb: "windows", mb: 900 };
-	const drawn = { limb: "memory", mb: 3100, rungMb: 3350, climbMb: 1587 };
+	const climbed: GateDenial = {
+		limb: "memory",
+		mb: 3666,
+		rungMb: 3350,
+		climbMb: 1587,
+	};
+	const windows: GateDenial = { limb: "windows", mb: 900 };
+	const drawn: GateDenial = {
+		limb: "memory",
+		mb: 3100,
+		rungMb: 3350,
+		climbMb: 1587,
+	};
 
 	it("keeps it on the rung or the Windows hold while charged, and drops it once nothing is", async () => {
 		const polls = [
@@ -1684,7 +1689,7 @@ describe("a stamp the climb set, kept while running launches hold the wait (#479
 			{ denial: drawn, charged: 0 },
 			{ denial: windows, charged: 400 },
 		];
-		let poll: { denial: object | null; charged: number } = {
+		let poll: { denial: GateDenial | null; charged: number } = {
 			denial: null,
 			charged: 0,
 		};
@@ -1752,7 +1757,11 @@ describe("a launch still climbing, on the other queue's rung (#3416)", () => {
 			live,
 			polled: () => poll,
 			treePssKb: () => at().tsc * 1024,
-			gateRead: (_c: string, _w: unknown, climbMb: number) => {
+			gateRead: (
+				_c: string,
+				_w: unknown,
+				climbMb: number,
+			): GateDenial | null => {
 				const mb = 6500 - at().tsc + at().freed;
 				live.push(mb);
 				return mb - climbMb < 5000
@@ -2513,8 +2522,6 @@ describe("gateDenies, the command it asks the gate about (#2558)", () => {
 });
 
 describe("gateDenies, against the real gate (#2421)", () => {
-	const { readGate } = require("./suite-concurrency-host.js");
-
 	const ask = (
 		mb: number,
 		suites: number,
@@ -2630,8 +2637,6 @@ describe("gateDenies, against the real gate (#2421)", () => {
 });
 
 describe("the Windows-memory hold, against the real gate (#4557)", () => {
-	const { readGate } = require("./suite-concurrency-host.js");
-
 	const waitOn = async (
 		first: number,
 		frees: number[],
@@ -2665,7 +2670,7 @@ describe("the Windows-memory hold, against the real gate (#4557)", () => {
 			gate: (climbMb: number) =>
 				gateDenies(
 					[],
-					(command: string, carried: null, climb: number) =>
+					(command, carried, climb) =>
 						readGate(command, dir, {
 							weight: carried,
 							climbMb: climb,
@@ -2808,12 +2813,15 @@ describe("queueSeat, one seat's lifecycle end to end (#4240)", () => {
 	it.each([
 		{
 			ends: "a refusal",
-			wait: { gate: () => ({ limb: "memory" }), timeoutMs: -1 },
+			wait: { gate: (): GateDenial => ({ limb: "memory" }), timeoutMs: -1 },
 			outcome: "refused",
 		},
 		{
 			ends: "a leave",
-			wait: { gate: () => ({ limb: "count" }), leave: () => "HEAD" },
+			wait: {
+				gate: (): GateDenial => ({ limb: "count" }),
+				leave: () => "HEAD",
+			},
 			outcome: "left",
 		},
 	])(

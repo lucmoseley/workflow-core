@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { DISPATCH_ENTRY, MANIFEST_REL } from "./lib/guard-cores.js";
 import {
 	ACTING_ROW,
 	asRoot,
@@ -17,11 +18,6 @@ import {
 	SELF_PLUGIN_HOOKS,
 } from "./lib/guard-registry-testkit";
 import { runInProcess } from "./lib/run-in-process";
-
-const { DISPATCH_ENTRY, MANIFEST_REL } = require("./lib/guard-cores.js") as {
-	DISPATCH_ENTRY: string;
-	MANIFEST_REL: string;
-};
 
 afterEach(removeTemps);
 

@@ -123,7 +123,7 @@ const readBlobsAt = (rev, rels) =>
  * @returns {string[]}
  */
 const materialisePathspecs = (_ctx, rev) => [
-	...getPoolFiles(),
+	...getPoolFiles({ root: process.cwd(), rev }),
 	...CAPPED_PATHSPECS,
 	...MEASURED_ONLY,
 	LEDGER_PATH,

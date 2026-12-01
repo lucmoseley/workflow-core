@@ -1,14 +1,14 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-
-const {
+import { blockerGraph } from "./blocker-graph.js";
+import type { DispatchRecord } from "./dispatch-ledger.js";
+import {
 	enrichAll,
 	kindSetsOf,
 	proseBlockedOf,
 	rankFrontier,
 	waitCell,
-} = require("./pick-next-verdict.js");
-const blockerGraph = require("./blocker-graph.js");
+} from "./pick-next-verdict.js";
 
 const OWN = "me/served";
 const NOW = Date.parse("2026-11-05T12:00:00Z");
@@ -32,7 +32,7 @@ interface Fx {
 	timeline?: Record<number, { label: string; days: number; actor?: string }[]>;
 	claims?: Record<number, string>;
 	kept?: boolean;
-	dispatched?: Record<number, Record<string, unknown>[]>;
+	dispatched?: Record<number, DispatchRecord[]>;
 	parentHeld?: Record<number, { label: string; sessionId: string }>;
 	goal?: number[];
 }
@@ -47,14 +47,13 @@ const buildEdge = (n: number, state: string) => ({
 	body: "",
 });
 
-const buildLedgerEntry = (n: number, over: Record<string, unknown> = {}) => ({
+const buildLedgerEntry = (n: number): DispatchRecord => ({
 	ts: daysAgo(0.01),
 	issues: [n],
 	model: "opus",
 	prompt: `/implement ${n}`,
 	session: "launcher",
 	jobId: null,
-	...over,
 });
 
 async function verdictOf(fx: Fx) {
@@ -75,8 +74,11 @@ async function verdictOf(fx: Fx) {
 		),
 		depsUnknown: i.depsUnknown ?? null,
 	}));
-	const failing = async () => ({ ok: false, error: "HTTP 502" });
-	const graph = await blockerGraph.blockerGraph(
+	const failing = async (): Promise<{ ok: false; error: string }> => ({
+		ok: false,
+		error: "HTTP 502",
+	});
+	const graph = await blockerGraph(
 		raw.map((i) => ({
 			number: i.number,
 			edges: i.blockedBy,
@@ -125,10 +127,11 @@ async function verdictOf(fx: Fx) {
 		...kindSetsOf(raw),
 		listed: {
 			ids: new Set(["self"]),
-			names: new Map(),
-			finished: new Set(),
-			terminal: new Set(),
-			pids: new Map(),
+			names: new Map<string, string>(),
+			finished: new Set<string>(),
+			terminal: new Set<string>(),
+			pids: new Map<string, number>(),
+			cwds: new Map<string, string>(),
 		},
 		claims: {
 			held: new Map(

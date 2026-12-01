@@ -9,15 +9,15 @@ const { caught } = require("./lib/caught.js");
 const { parseOrExit } = require("./lib/cli-args.js");
 const {
 	FULL_SHA,
-	commitSha,
-	readCommitOrTreeSha,
+	readCommit,
+	readCommitOrTree,
 } = require("./lib/commit-sha.js");
-const { spawnGitSync } = require("./lib/git.js");
+const { gitReader, spawnGitSync } = require("./lib/git.js");
 const { resolveCommitHost, worktreeRoot } = require("./lib/host-root.js");
 const { markersDir } = require("./lib/marker-root.js");
 const { numstatPaths } = require("./lib/patch-files.js");
 const { readState } = require("./lib/refill-state.js");
-const { reviewSuffix } = require("./lib/review-suffix.js");
+const { reviewArtefactPath } = require("./lib/review-artefact.js");
 const { writeFd } = require("./lib/write-fd.js");
 const { relativeUnder } = require("./lib/is-under.mts");
 
@@ -53,25 +53,21 @@ const commaList = (value) =>
 		.filter(Boolean);
 
 /**
- * @param {string} root
+ * @param {import("./lib/commit-sha.js").ShaRead} read
+ * @param {string} flag
  * @param {string} rev
+ * @param {string} names
+ * @returns {string}
  */
-function fullSha(root, rev) {
-	const sha = commitSha(root, rev);
-	if (sha === null)
-		fail(`--base '${rev}' names no commit. Nothing written.`, 2);
-	return sha;
-}
-
-/**
- * @param {string} root
- * @param {string} rev
- */
-function readReviewedSha(root, rev) {
-	const sha = readCommitOrTreeSha(root, rev);
-	if (sha === null)
-		fail(`--reviewed '${rev}' names no commit or tree. Nothing written.`, 2);
-	return sha;
+function shaOrFail(read, flag, rev, names) {
+	if (!read.ok)
+		fail(
+			`git would not resolve ${flag} '${rev}': ${read.why}. Nothing written.`,
+			1,
+		);
+	if (read.sha === null)
+		fail(`${flag} '${rev}' names no ${names}. Nothing written.`, 2);
+	return read.sha;
 }
 
 /**
@@ -86,13 +82,6 @@ function axesOwed({ noSpec, tier }) {
 }
 
 /**
- * @param {string} axis
- * @param {string} sid
- */
-const artefactPath = (axis, sid) =>
-	path.join(".claude", "tmp", `review-${axis}${reviewSuffix(sid)}.md`);
-
-/**
  * @param {string[]} roots
  * @param {string} axis
  * @param {string} sid
@@ -100,7 +89,9 @@ const artefactPath = (axis, sid) =>
 const hasArtefact = (roots, axis, sid) =>
 	roots.some((root) => {
 		try {
-			return fs.statSync(path.join(root, artefactPath(axis, sid))).size > 0;
+			return (
+				fs.statSync(path.join(root, reviewArtefactPath(axis, sid))).size > 0
+			);
 		} catch {
 			return false;
 		}
@@ -142,7 +133,7 @@ function pastCoverage(roots, sid, axes) {
 	const taken = new Map();
 	for (const axis of axes) {
 		const id = ended.find((e) => hasArtefact(roots, axis, e));
-		if (id !== undefined) taken.set(axis, artefactPath(axis, id));
+		if (id !== undefined) taken.set(axis, reviewArtefactPath(axis, id));
 	}
 	return {
 		taken,
@@ -169,7 +160,7 @@ function readArtefacts(roots, sid, o) {
 	return {
 		missing: absent
 			.filter((axis) => !taken.has(axis))
-			.map((axis) => artefactPath(axis, sid)),
+			.map((axis) => reviewArtefactPath(axis, sid)),
 		taken: [...taken.values()],
 		uncountedNotes,
 	};
@@ -338,9 +329,15 @@ function checkRoutesOrFail(o) {
  * @returns {string[]}
  */
 function buildMarkerLines(treeRoot, o) {
-	const lines = [`base=${fullSha(treeRoot, o.base)}`, `findings=${o.findings}`];
-	if (o.reviewed !== undefined)
-		lines.push(`reviewed=${readReviewedSha(treeRoot, o.reviewed)}`);
+	const read = gitReader(treeRoot);
+	const base = shaOrFail(readCommit(read, o.base), "--base", o.base, "commit");
+	const lines = [`base=${base}`, `findings=${o.findings}`];
+	if (o.reviewed !== undefined) {
+		const reviewed = readCommitOrTree(read, o.reviewed);
+		lines.push(
+			`reviewed=${shaOrFail(reviewed, "--reviewed", o.reviewed, "commit or tree")}`,
+		);
+	}
 	if (o.tier !== undefined)
 		lines.push(`tier=${o.tier}`, `areas=${commaList(o.areas ?? "").join(",")}`);
 	if (o.paths.length > 0) {

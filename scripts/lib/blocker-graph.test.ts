@@ -1,8 +1,8 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-
-const {
+import type { Graph, Reads } from "./blocker-graph.js";
+import {
 	blockerGraph,
 	closesOf,
 	holdersOf,
@@ -11,7 +11,7 @@ const {
 	proseOf,
 	pulledInOf,
 	reachOf,
-} = require("./blocker-graph.js");
+} from "./blocker-graph.js";
 
 type State = "open" | "closed";
 interface Fake {
@@ -58,8 +58,8 @@ const graphOf = (
 	fake: Fake = {},
 ) => {
 	const reads: string[] = [];
-	const read = {
-		blockedBy: async (ref: { repo: string; number: number }) => {
+	const read: Reads = {
+		blockedBy: async (ref) => {
 			const key = `${ref.repo}#${ref.number}`;
 			reads.push(`deps ${key}`);
 			if (fake.failDeps?.includes(key)) return { ok: false, error: "HTTP 502" };
@@ -68,14 +68,14 @@ const graphOf = (
 				edges: (fake.deps?.[key] ?? []).map((d) => edge(fake, d)),
 			};
 		},
-		issue: async (ref: { repo: string; number: number }) => {
+		issue: async (ref) => {
 			const key = `${ref.repo}#${ref.number}`;
 			reads.push(`issue ${key}`);
 			if (fake.failIssues?.includes(key))
 				return { ok: false, error: "HTTP 404" };
 			return { ok: true, issue: edge(fake, key) };
 		},
-		subIssues: async (ref: { repo: string; number: number }) => {
+		subIssues: async (ref) => {
 			const key = `${ref.repo}#${ref.number}`;
 			reads.push(`subs ${key}`);
 			if (fake.failSubIssues?.includes(key))
@@ -87,7 +87,7 @@ const graphOf = (
 		},
 		each: <T, R>(items: T[], fn: (item: T) => Promise<R>) =>
 			Promise.all(items.map(fn)),
-		isQueued: (ref: { repo: string; number: number }) =>
+		isQueued: (ref) =>
 			fake.queued?.includes(`${ref.repo}#${ref.number}`) ?? false,
 	};
 	return blockerGraph(
@@ -101,13 +101,12 @@ const graphOf = (
 		})),
 		OWN,
 		read,
-	).then((graph: unknown) => ({ graph, reads }));
+	).then((graph) => ({ graph, reads }));
 };
 
-const pulled = (graph: unknown) =>
+const pulled = (graph: Graph) =>
 	pulledInOf(graph).rows.map(
-		(r: { repo: string; number: number; reach: number; holds: string[] }) =>
-			`${r.repo}#${r.number} reach ${r.reach} holds ${r.holds.join(",")}`,
+		(r) => `${r.repo}#${r.number} reach ${r.reach} holds ${r.holds.join(",")}`,
 	);
 
 describe("the walk into other repos", () => {
@@ -240,7 +239,7 @@ describe("a foreign number shared with a served issue", () => {
 });
 
 describe("what an issue inherits from what it holds out (#3222)", () => {
-	const urgentOf = (graph: unknown, urgent: number[]) =>
+	const urgentOf = (graph: Graph, urgent: number[]) =>
 		inheritance(graph, { urgent: (n: number) => urgent.includes(n) });
 	const buildOwn = (number: number) => ({ repo: OWN, number });
 
@@ -465,10 +464,7 @@ describe("holdersOf: what an `unblock` goal names (#3866)", () => {
 			},
 		);
 		expect(
-			holdersOf(graph, `${OWN}#1`).map(
-				(n: { ref: { repo: string; number: number } }) =>
-					`${n.ref.repo}#${n.ref.number}`,
-			),
+			holdersOf(graph, `${OWN}#1`).map((n) => `${n.ref.repo}#${n.ref.number}`),
 		).toEqual([`${OWN}#1`, `${OWN}#2`, `${OWN}#3`, "o/y#10", "o/z#20"]);
 	});
 

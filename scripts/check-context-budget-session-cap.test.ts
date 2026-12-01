@@ -841,6 +841,54 @@ describe("--against HEAD over a guard's own bytes", () => {
 		expect(JSON.stringify(r.json().added)).toContain("PreToolUse Bash");
 	});
 
+	function headTotal() {
+		const said = /HEAD had (\d+) B/.exec(gate().stderr)?.[1];
+		if (said === undefined) throw new Error("the refusal named no HEAD size");
+		return Number(said);
+	}
+
+	it("measures HEAD's {command:} lines from HEAD's config, never the live one (#6237)", () => {
+		const head = "npm run test:x";
+		const placeholder = "{command:test}";
+		const config = (test: string) =>
+			write(
+				".claude/workflow-core.json",
+				JSON.stringify({ contract: 1, commands: { test } }),
+			);
+		config(head);
+		settings({ Bash: group("Bash", OVER_N, OVER_EACH) });
+		write(
+			"docs/agents/rules/rule-bash-1.txt",
+			placeholder + "x".repeat(OVER_EACH - placeholder.length),
+		);
+		baseline();
+		stageFragment("rule-bash-0", STAGED_FRAGMENT);
+		config("t");
+		expect(headTotal()).toBe(OVER_TOTAL - placeholder.length + head.length);
+	});
+
+	it("measures HEAD's core-path rewrites from HEAD's file set, never the live one (#6237)", () => {
+		const named = "scripts/tool-6237.js";
+		settings({});
+		selfPlugin({ Bash: group("Bash", OVER_N, OVER_EACH) });
+		write(
+			"docs/agents/rules/rule-bash-1.txt",
+			`${named} ${"x".repeat(OVER_EACH - named.length - 1)}`,
+		);
+		write(named, "");
+		baseline();
+		stageFragment("rule-bash-0", STAGED_FRAGMENT);
+		fs.rmSync(path.join(dir, named));
+		expect(
+			headTotal(),
+			"HEAD carries the file, so its install path replaces the name",
+		).toBeGreaterThan(OVER_TOTAL);
+		git("rm", "-q", "--cached", "--", named);
+		git("commit", "-q", "--no-verify", "-m", "drop", "--", named);
+		write(named, "");
+		expect(headTotal(), "a live-only copy is not HEAD's").toBe(OVER_TOTAL);
+	});
+
 	it("refuses a commit whose group first crosses SESSION_CAP, naming the group, its size at HEAD and the bytes added", () => {
 		const n = Math.ceil((SESSION_CAP - 200) / (RULE_CAP - 750 - 1));
 		const each = Math.floor((SESSION_CAP - 200) / n);

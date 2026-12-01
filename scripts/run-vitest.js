@@ -191,17 +191,40 @@ function readHeadSha(root) {
 }
 
 /**
- * @typedef {{ mkdirSync: typeof import("node:fs").mkdirSync,
- *   createWriteStream: typeof import("node:fs").createWriteStream,
- *   readdirSync: typeof import("node:fs").readdirSync,
- *   statSync: typeof import("node:fs").statSync,
- *   unlinkSync: typeof import("node:fs").unlinkSync }} WrapperFs
+ * @typedef {{ write: (chunk: string | Buffer) => unknown, end: () => unknown,
+ *   on: (event: "error", cb: (error: Error) => void) => unknown,
+ *   once: (event: "close", cb: () => void) => unknown }} LogStream
+ */
+
+/**
+ * @typedef {import("./lib/test-log.js").ReapFs & {
+ *   mkdirSync: (dir: string, options: { recursive: true }) => unknown,
+ *   createWriteStream: (file: string) => LogStream }} WrapperFs
+ */
+
+/**
+ * @typedef {{ on: (event: "data", cb: (chunk: Buffer) => void) => unknown, destroy: () => unknown }} ChildStream
+ */
+
+/**
+ * @typedef {object} VitestChild
+ * @property {number} [pid]
+ * @property {ChildStream} stdout
+ * @property {ChildStream} stderr
+ * @property {(signal: NodeJS.Signals) => unknown} kill
+ * @property {{ (event: "error", cb: (error: Error) => void): unknown,
+ *   (event: "exit", cb: (code: number | null, signal: NodeJS.Signals | null) => void): unknown,
+ *   (event: "close", cb: (code: number | null) => void): unknown }} on
+ */
+
+/**
+ * @typedef {(command: string, args: string[], options: { cwd: string, stdio: ["inherit", "pipe", "pipe"], env: Record<string, string>, detached: boolean }) => VitestChild} SpawnVitest
  */
 
 /**
  * @param {string} file
  * @param {{ fs?: WrapperFs }} [options]
- * @returns {{ stream: ReturnType<WrapperFs["createWriteStream"]>|null, error: unknown }}
+ * @returns {{ stream: LogStream|null, error: unknown }}
  */
 function openLog(file, { fs: fsImpl = fs } = {}) {
 	try {
@@ -515,9 +538,9 @@ function withLaunch(options, fields) {
 
 /**
  * @param {string[]} argv
- * @param {{ spawnFn?: typeof import("node:child_process").spawn, root?: string, fs?: WrapperFs, bin?: string, stall?: number, ceiling?: number, inflightFile?: string, timingsFile?: string,
+ * @param {{ spawnFn?: SpawnVitest, root?: string, fs?: WrapperFs, bin?: string, stall?: number, ceiling?: number, inflightFile?: string, timingsFile?: string,
  *    expand?: typeof expandChanged, out?: { write: (s: string) => unknown },
- *    execFn?: ExecFn, loadEdges?: () => Record<string, string[]>, err?: { write: (s: string) => unknown },
+ *    execFn?: ExecFn, loadEdges?: () => Record<string, string[]>, probeConfig?: string, err?: { write: (s: string) => unknown },
  *    launch?: LauncherLaunch, onSpawn?: (charge?: import("./lib/suite-queue.js").SpawnCharge) => void, emptyOnly?: boolean,
  *    escalationRequeues?: boolean, session?: string|null,
  *    admission?: PartAdmission|null,
@@ -529,9 +552,7 @@ function withLaunch(options, fields) {
 function runOnce(
 	argv,
 	{
-		spawnFn = /** @type {typeof import("node:child_process").spawn} */ (
-			spawnInRunScope
-		),
+		spawnFn = /** @type {SpawnVitest} */ (spawnInRunScope),
 		root = TREE_ROOT,
 		fs: fsImpl = fs,
 		bin = path.join(root, "node_modules", ".bin", "vitest"),
@@ -780,7 +801,7 @@ function runOnce(
 		if (held.error) err.write(deadlineUnwritten(held.error));
 
 		/**
-		 * @param {{ on: (event: string, cb: (chunk: Buffer) => void) => void }} childStream
+		 * @param {ChildStream} childStream
 		 * @param {{ write: (chunk: Buffer) => void }} sink
 		 */
 		const forward = (childStream, sink) => {
@@ -2007,7 +2028,7 @@ async function runSeated({
  * @param {string[]} [argv]
  * `queueLog` overrides where queue exits are logged (#1215); null logs none.
  *
- * @param {Parameters<typeof runOnce>[1] & import("./lib/suite-queue.js").QueuedLaunchOptions & { loadHold?: () => Promise<boolean>, queueLog?: string|null, sessionId?: string }} [options]
+ * @param {RouteOptions & { ledger?: Ledger } & import("./lib/suite-queue.js").QueuedLaunchOptions & { loadHold?: () => Promise<boolean>, queueLog?: string|null, sessionId?: string }} [options]
  * @returns {Promise<number>}
  */
 function main(argv = process.argv.slice(2), options = {}) {

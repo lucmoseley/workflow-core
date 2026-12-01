@@ -11,6 +11,8 @@ import {
 	markers as markersMod,
 } from "./arbiter-testkit";
 import { committedRepoTemplate, defineTemplate } from "./git-fixture";
+import { writeLatches } from "./guard-render.js";
+import { recordsDir } from "./hook-record.js";
 import { readParkedBy, writeParkedBy } from "./parked.js";
 import { REFILL_STATE_FILE } from "./refill-dir.js";
 import { buildRecord } from "./refill-loop-fixture";
@@ -278,10 +280,9 @@ describe("rule-latch sweep — the .rule-injected- family (mantahostels#1804)", 
 	};
 
 	it("keeps the breadcrumb directory out of git", () => {
-		const hookRecord = require("./hook-record.js");
 		const repo = path.join(__dirname, "..", "..");
 		const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "breadcrumb-dir-"));
-		const rel = path.relative(scratch, hookRecord.recordsDir(scratch));
+		const rel = path.relative(scratch, recordsDir(scratch));
 		fs.rmSync(scratch, { recursive: true, force: true });
 		const probe = path.join(repo, rel, "probe");
 		const res = spawnSync("git", ["check-ignore", "-q", "--no-index", probe], {
@@ -291,7 +292,6 @@ describe("rule-latch sweep — the .rule-injected- family (mantahostels#1804)", 
 	});
 
 	it("spells the prefix guard-entry.js writes", () => {
-		const { writeLatches } = require("./guard-render.js");
 		writeLatches(
 			{ root: sb.repo, payload: { session_id: "s" }, log: () => undefined },
 			[{ name: "one", text: "" }],

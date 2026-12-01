@@ -5,21 +5,20 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { defineTemplate } from "./git-fixture";
-
-const {
-	MatcherError,
-	SELF_PLUGIN_HOOKS,
-	isToolCovered,
-	readRunningHooks,
+import {
 	flattenHooks,
-	readHostHookSources,
 	isCoreRoot,
+	isToolCovered,
+	MatcherError,
+	ownHooksFile,
+	readHostHookSources,
 	readOwnHookSources,
 	readOwnHooks,
-	ownHooksFile,
+	readRunningHooks,
+	SELF_PLUGIN_HOOKS,
 	selfPluginSetup,
-} = require("./core-hooks.js");
+} from "./core-hooks.js";
+import { defineTemplate } from "./git-fixture";
 
 const CANARY = path.resolve(__dirname, "..", "self-plugin-canary.sh");
 

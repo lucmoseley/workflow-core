@@ -5,8 +5,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { compactPayloads } from "./compact-payload-fixture.js";
 import { seenFrom } from "./core-path-testkit";
 import { initGitRepo } from "./git-fixture";
+import { HOOK_PERSIST_CHARS as PERSIST_CHARS } from "./hook-limits.js";
 import { injectTrackerDocs } from "./inject-tracker-docs.js";
 import { logPort, takesPort, tierPort } from "./inject-tracker-docs-testkit";
 import { readRuleText as readRuleTextAt } from "./rule-text.js";
@@ -14,10 +16,6 @@ import { runInProcess } from "./run-in-process.js";
 import { TAKES_VALUES } from "./takes-label.js";
 
 const ROOT = path.resolve(__dirname, "..", "..");
-const { compactPayloads } =
-	require("./compact-payload-fixture") as typeof import("./compact-payload-fixture.js");
-const { HOOK_PERSIST_CHARS: PERSIST_CHARS } =
-	require("./hook-limits.js") as typeof import("./hook-limits.js");
 
 const { TIGHT_HEADROOM_CHARS } =
 	require("./injector-margin.js") as typeof import("./injector-margin.js");

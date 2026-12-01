@@ -1,11 +1,14 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-
-const { armedBy, judgeBudget } = require("./suite-budget.js");
-const { SUITE_BUDGET_MS, TARGET_MS } = require("./suite-ceiling.js");
+import { armedBy, judgeBudget, type Verdict } from "./suite-budget.js";
+import { SUITE_BUDGET_MS, TARGET_MS } from "./suite-ceiling.js";
 
 type Rows = Record<string, number | null>;
+const judgedOf = (v: Verdict) => {
+	if (!v.judged) throw new Error("expected a judged verdict");
+	return v;
+};
 const buildSweep = (run: string, rows: Rows) => ({
 	run,
 	rows: Object.entries(rows).map(([file, seconds]) => ({ file, seconds })),
@@ -23,7 +26,7 @@ describe("judgeBudget", () => {
 			{ ...BUDGET, armed: "abc" },
 		);
 		expect(v).toMatchObject({ judged: true, totalSeconds: 500, over: false });
-		expect(v.refuses).toBe(false);
+		expect(judgedOf(v).refuses).toBe(false);
 	});
 
 	it("refuses a sum over the budget once armed", () => {
@@ -36,7 +39,7 @@ describe("judgeBudget", () => {
 			{ ...BUDGET, armed: "abc" },
 		);
 		expect(v).toMatchObject({ over: true, refuses: true, totalSeconds: 1100 });
-		expect(v.slowest.map((f: { file: string }) => f.file)).toEqual(["a", "b"]);
+		expect(judgedOf(v).slowest.map((f) => f.file)).toEqual(["a", "b"]);
 	});
 
 	it("only reports a sum over the budget until armed", () => {

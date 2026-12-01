@@ -4,11 +4,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { secondaryOf, summariseSecondary } from "./arm-secondary.js";
+import { readRegisteredGuardSubjects } from "./guard-fires.js";
 import { NODE_OPTIONS_PATTERN } from "./node-options-pattern.js";
 import { PROFILE_GATES as PRECOMMIT_GATES } from "./precommit-gates.js";
-
-const { secondaryOf, summariseSecondary } = require("./arm-secondary.js");
-const { readRegisteredGuardSubjects } = require("./guard-fires.js");
 
 const ROOT = path.resolve(__dirname, "..", "..");
 const subjects = readRegisteredGuardSubjects(ROOT);

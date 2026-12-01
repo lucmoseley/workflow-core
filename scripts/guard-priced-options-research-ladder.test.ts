@@ -1,12 +1,19 @@
 // @vitest-environment node
 
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { coreFile } from "./lib/core-path-testkit";
+import { readJsonl } from "./lib/jsonl.js";
+import { markersDir } from "./lib/marker-root.js";
+import {
+	CLOSE_CHECK_LOG,
+	limbOf,
+	RESEARCH_LADDER_PREFIX,
+} from "./lib/priced-options-limbs.js";
 import { LADDER, sessionCounters } from "./lib/priced-options-testkit";
+import { logPath } from "./lib/refusal-log.js";
 import { escapeRe } from "./lib/regex-group.mts";
 import { readStopGuardReason } from "./lib/stop-guard-testkit";
 import {
@@ -18,12 +25,6 @@ import {
 } from "./lib/transcript-testkit";
 
 const GUARD = path.join(__dirname, "guard-priced-options.js");
-const { CLOSE_CHECK_LOG, RESEARCH_LADDER_PREFIX, limbOf } = createRequire(
-	__filename,
-)("./lib/priced-options-limbs.js");
-const { logPath } = createRequire(__filename)("./lib/refusal-log.js");
-const { readJsonl } = createRequire(__filename)("./lib/jsonl.js");
-const { markersDir } = createRequire(__filename)("./lib/marker-root.js");
 
 const { reset, founder } = transcriptRecords("2026-09-27T10:00:00Z");
 
@@ -408,7 +409,7 @@ describe("its cap", () => {
 			limbOf(RESEARCH_LADDER_PREFIX).cap,
 		);
 		expect(stop(CLOSE_ROUND)).toBe("");
-		const kinds = closeLog().map((e: { kind: string }) => e.kind);
+		const kinds = closeLog().map((e) => e.kind);
 		expect(kinds).toEqual([
 			"refused",
 			"refused-ladder",

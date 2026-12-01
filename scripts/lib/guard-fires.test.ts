@@ -3,28 +3,29 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { buildDenyRecord } from "./guard-fires-testkit";
-
-const {
+import { mergeHooks } from "./core-hooks.js";
+import {
+	fireSpans,
 	guardKey,
 	guardKeys,
 	keyOrigins,
-	registeredGuards,
 	needleIn,
-	fireSpans,
-	transcriptFires,
-	transcriptMentions,
-	transcriptMatches,
-	tally,
 	readTranscriptFiles,
+	registeredGuards,
+	type Subject,
 	sessionKeyFor,
-} = require("./guard-fires.js");
-const { mergeHooks } = require("./core-hooks.js");
+	tally,
+	transcriptFires,
+	transcriptMatches,
+	transcriptMentions,
+} from "./guard-fires.js";
+import { buildDenyRecord } from "./guard-fires-testkit";
+import { present } from "./present-testkit";
 
-const recordFires = (record: unknown, subjects: unknown[]) =>
+const recordFires = (record: unknown, subjects: Subject[]) =>
 	transcriptFires(JSON.stringify(record), subjects, "main");
 
-const recordMentions = (record: unknown, subjects: unknown[]) =>
+const recordMentions = (record: unknown, subjects: Subject[]) =>
 	transcriptMentions(JSON.stringify(record), subjects, "main");
 
 const DENY =
@@ -214,7 +215,7 @@ describe("mergeHooks and keyOrigins (#940)", () => {
 		matcher: "Bash",
 		hooks: [{ command: `"\${CLAUDE_PLUGIN_ROOT}"/scripts/${script}` }],
 	});
-	const sources = [
+	const sources: Parameters<typeof keyOrigins>[0] = [
 		{
 			file: ".claude/settings.json",
 			settings: { hooks: { PreToolUse: [buildHook("guard-a.sh")] } },
@@ -496,7 +497,7 @@ describe("transcriptMentions", () => {
 			}),
 		].join("\n");
 		const mentions = transcriptMentions(text, [SUBJECT], "main");
-		expect(mentions.map((m: { at: string }) => m.at)).toEqual([
+		expect(mentions.map((m) => m.at)).toEqual([
 			"2026-08-20T10:00:00.000Z",
 			"2026-08-21T10:00:00.000Z",
 		]);
@@ -852,7 +853,7 @@ describe("tally", () => {
 				at: "2026-08-29T00:00:00Z",
 			},
 		]);
-		expect(rolled.get("g").lastByNeedle).toEqual({
+		expect(present(rolled.get("g") ?? null).lastByNeedle).toEqual({
 			"branch-move": "2026-08-07T00:00:00Z",
 			"branch-shared-tree": "2026-08-29T00:00:00Z",
 		});
@@ -862,8 +863,9 @@ describe("tally", () => {
 		const rolled = tally([
 			{ subject: "g", needle: "branch-move", route: "deny", at: null },
 		]);
-		expect(rolled.get("g").lastByNeedle).toEqual({});
-		expect(rolled.get("g").byNeedle).toEqual({ "branch-move": 1 });
+		const g = present(rolled.get("g") ?? null);
+		expect(g.lastByNeedle).toEqual({});
+		expect(g.byNeedle).toEqual({ "branch-move": 1 });
 	});
 });
 
@@ -883,14 +885,10 @@ describe("readTranscriptFiles", () => {
 		fs.writeFileSync(path.join(subDir, "agent-a.jsonl"), "{}\n");
 		fs.writeFileSync(path.join(subDir, "agent-b.jsonl"), "{}\n");
 
-		const files = readTranscriptFiles(dir);
+		const files = present(readTranscriptFiles(dir));
 		expect(files).toHaveLength(3);
-		expect(
-			files.filter((f: { tier: string }) => f.tier === "main"),
-		).toHaveLength(1);
-		expect(
-			files.filter((f: { tier: string }) => f.tier === "subagent"),
-		).toHaveLength(2);
+		expect(files.filter((f) => f.tier === "main")).toHaveLength(1);
+		expect(files.filter((f) => f.tier === "subagent")).toHaveLength(2);
 	});
 
 	it("tags a top-level .jsonl by path, not by assumption — --dir pointed straight at a subagents/ dir reads subagent, not main — mantahostels#1779", () => {

@@ -5,26 +5,43 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { SessionsListed } from "./agent-liveness.js";
+import { claimIssue } from "./arbiter-store.js";
 import { buildLockRecord } from "./arbiter-testkit";
-
-const graph = require("./conflict-graph.js");
-const arbiter = require("./arbiter-store.js");
-
-interface Candidate {
-	number: number;
-	writeSet: string[];
-	source?: string;
-	sizeBand?: string | null;
-}
+import type { Candidate, HeldFile } from "./conflict-graph.js";
+import { buildGraph, readHeldFiles, writeSetsFor } from "./conflict-graph.js";
 
 const buildCand = (
 	number: number,
 	writeSet: string[],
 	sizeBand: string | null = null,
-): Candidate => ({ number, writeSet, source: "band-read", sizeBand });
+): Candidate => ({
+	number,
+	writeSet,
+	source: "band-read",
+	sizeBand,
+	unrevalidated: false,
+});
 
-const build = (candidates: Candidate[], files: unknown[] = []) =>
-	graph.buildGraph({ candidates, held: { files, kept: false, why: null } });
+const build = (candidates: Candidate[], files: HeldFile[] = []) =>
+	buildGraph({ candidates, held: { files, kept: false, why: null } });
+
+const buildListed = ({
+	ids,
+	names = new Map(),
+	terminal = new Set(),
+}: {
+	ids: Set<string>;
+	names?: Map<string, string>;
+	terminal?: Set<string>;
+}): SessionsListed => ({
+	ids,
+	names,
+	finished: new Set(),
+	terminal,
+	pids: new Map(),
+	cwds: new Map(),
+});
 
 describe("which candidates cannot run alongside which", () => {
 	it("names the pair and the file they share", () => {
@@ -219,7 +236,13 @@ describe("the merge test's mechanical limbs", () => {
 
 	it("cannot admit a grep-derived candidate, which never carries a size (mantahostels#1001)", () => {
 		const g = build([
-			{ number: 1, writeSet: ["scripts/a.js"], source: "grep", sizeBand: null },
+			{
+				number: 1,
+				writeSet: ["scripts/a.js"],
+				source: "grep",
+				sizeBand: null,
+				unrevalidated: false,
+			},
 			buildCand(2, ["scripts/a.js"], "small"),
 		]);
 		expect(g.mergeable).toEqual([]);
@@ -237,8 +260,8 @@ describe("the merge test's mechanical limbs", () => {
 
 describe("what the graph says about its own inputs", () => {
 	it("carries each candidate's source and size through to the graph", () => {
-		const g = graph.buildGraph({
-			candidates: graph.writeSetsFor(
+		const g = buildGraph({
+			candidates: writeSetsFor(
 				[
 					{ number: 1, paths: ["body.md"] },
 					{ number: 2, paths: [] },
@@ -273,7 +296,7 @@ describe("what the graph says about its own inputs", () => {
 	});
 
 	it("names a prediction's source `grep`, never a band read (mantahostels#588)", () => {
-		const [c] = graph.writeSetsFor(
+		const [c] = writeSetsFor(
 			[{ number: 1, paths: [] }],
 			[
 				{
@@ -298,14 +321,13 @@ describe("what the graph says about its own inputs", () => {
 
 describe("write-sets: a band read's, or the body's as a floor", () => {
 	it("prefers the cached write-set and carries its size", () => {
-		const sets = graph.writeSetsFor(
+		const sets = writeSetsFor(
 			[{ number: 1, paths: ["docs/mentioned.md"] }],
 			[
 				{
 					number: 1,
 					writeSet: ["scripts/real.js"],
 					sizeBand: "small",
-					gist: "x",
 				},
 			],
 		);
@@ -321,10 +343,7 @@ describe("write-sets: a band read's, or the body's as a floor", () => {
 	});
 
 	it("falls back to the paths the body named, with no size", () => {
-		const sets = graph.writeSetsFor(
-			[{ number: 1, paths: ["b.md", "a.md"] }],
-			[],
-		);
+		const sets = writeSetsFor([{ number: 1, paths: ["b.md", "a.md"] }], []);
 		expect(sets).toEqual([
 			{
 				number: 1,
@@ -337,7 +356,7 @@ describe("write-sets: a band read's, or the body's as a floor", () => {
 	});
 
 	it("carries a warm entry's unrevalidated flag through", () => {
-		const sets = graph.writeSetsFor(
+		const sets = writeSetsFor(
 			[{ number: 1, paths: [] }],
 			[{ number: 1, writeSet: ["a.js"], unrevalidated: true }],
 		);
@@ -381,10 +400,13 @@ describe("reading the live file claims", () => {
 	it("keeps a claim whose session the oracle lists, and drops one it does not", () => {
 		lock("scripts/live.js", "alive");
 		lock("scripts/dead.js", "finished");
-		const held = graph.readHeldFiles({
-			ids: new Set(["alive"]),
-			names: new Map([["alive", "Implement 900"]]),
-		});
+		const held = readHeldFiles(
+			buildListed({
+				ids: new Set(["alive"]),
+				names: new Map([["alive", "Implement 900"]]),
+			}),
+			null,
+		);
 		expect(held.files).toEqual([
 			{ path: "scripts/live.js", sessionId: "alive", session: "Implement 900" },
 		]);
@@ -394,10 +416,13 @@ describe("reading the live file claims", () => {
 	it("drops a claim whose listed holder is terminal, and keeps a working one's (#637)", () => {
 		lock("scripts/live.js", "alive");
 		lock("scripts/stopped.js", "stopped");
-		const held = graph.readHeldFiles({
-			ids: new Set(["alive", "stopped"]),
-			terminal: new Set(["stopped"]),
-		});
+		const held = readHeldFiles(
+			buildListed({
+				ids: new Set(["alive", "stopped"]),
+				terminal: new Set(["stopped"]),
+			}),
+			null,
+		);
 		expect(held.files.map((f: { path: string }) => f.path)).toEqual([
 			"scripts/live.js",
 		]);
@@ -406,14 +431,14 @@ describe("reading the live file claims", () => {
 	it("keeps every claim where liveness could not be read, and says why", () => {
 		lock("scripts/live.js", "alive");
 		lock("scripts/dead.js", "finished");
-		const held = graph.readHeldFiles({ ids: null, why: "no daemon" });
+		const held = readHeldFiles({ why: "no daemon" }, null);
 		expect(held.files.map((f: { path: string }) => f.path).sort()).toEqual([
 			"scripts/dead.js",
 			"scripts/live.js",
 		]);
 		expect(held.kept).toBe(true);
 		expect(held.why).toBe("no daemon");
-		expect(graph.buildGraph({ candidates: [], held }).heldDegraded).toEqual({
+		expect(buildGraph({ candidates: [], held }).heldDegraded).toEqual({
 			why: "no daemon",
 			kept: true,
 		});
@@ -421,7 +446,10 @@ describe("reading the live file claims", () => {
 
 	it("names a session the oracle did not name by a short id", () => {
 		lock("scripts/live.js", "abcdef0123456789");
-		const held = graph.readHeldFiles({ ids: new Set(["abcdef0123456789"]) });
+		const held = readHeldFiles(
+			buildListed({ ids: new Set(["abcdef0123456789"]) }),
+			null,
+		);
 		expect(held.files[0].session).toBe("abcdef01");
 	});
 
@@ -433,7 +461,7 @@ describe("reading the live file claims", () => {
 		);
 		fs.mkdirSync(state, { recursive: true });
 		fs.writeFileSync(path.join(state, "locks"), "not a directory");
-		const held = graph.readHeldFiles({ ids: new Set(["alive"]) });
+		const held = readHeldFiles(buildListed({ ids: new Set(["alive"]) }), null);
 		expect(held.files).toEqual([]);
 		expect(held.why).toMatch(/could not be read/);
 	});
@@ -442,14 +470,17 @@ describe("reading the live file claims", () => {
 		lock("scripts/mine.js", "me");
 		lock("scripts/theirs.js", "other");
 		vi.stubEnv("CLAUDE_CODE_SESSION_ID", "me");
-		const held = graph.readHeldFiles({ ids: new Set(["me", "other"]) });
+		const held = readHeldFiles(
+			buildListed({ ids: new Set(["me", "other"]) }),
+			null,
+		);
 		expect(held.files.map((f: { path: string }) => f.path)).toEqual([
 			"scripts/theirs.js",
 		]);
 	});
 
 	it("is empty and uncomplaining where nothing has ever been claimed", () => {
-		const held = graph.readHeldFiles({ ids: new Set(["alive"]) });
+		const held = readHeldFiles(buildListed({ ids: new Set(["alive"]) }), null);
 		expect(held.files).toEqual([]);
 		expect(held.why).toBe(null);
 	});
@@ -457,12 +488,12 @@ describe("reading the live file claims", () => {
 	describe("a claim outliving its holder's issue (mantahostels#2764)", () => {
 		it("drops a claim whose holder's issue closed, though the agents oracle still lists the finished session", () => {
 			lock("scripts/guard-registry-atomicity.sh", "finished");
-			arbiter.claimIssue(2734, { sessionId: "finished" });
-			const held = graph.readHeldFiles(
-				{
+			claimIssue(2734, { sessionId: "finished" });
+			const held = readHeldFiles(
+				buildListed({
 					ids: new Set(["finished"]),
 					names: new Map([["finished", "Implement 2734"]]),
-				},
+				}),
 				new Set([1, 2, 3]),
 			);
 			expect(held.files).toEqual([]);
@@ -470,9 +501,9 @@ describe("reading the live file claims", () => {
 
 		it("keeps a claim whose holder's issue is still open", () => {
 			lock("scripts/live.js", "alive");
-			arbiter.claimIssue(42, { sessionId: "alive" });
-			const held = graph.readHeldFiles(
-				{ ids: new Set(["alive"]) },
+			claimIssue(42, { sessionId: "alive" });
+			const held = readHeldFiles(
+				buildListed({ ids: new Set(["alive"]) }),
 				new Set([42]),
 			);
 			expect(held.files.map((f: { path: string }) => f.path)).toEqual([
@@ -482,17 +513,23 @@ describe("reading the live file claims", () => {
 
 		it("still drops a claim whose session the oracle does not list, issue open or not", () => {
 			lock("scripts/bg-run.sh", "gone");
-			arbiter.claimIssue(2694, { sessionId: "gone" });
-			const held = graph.readHeldFiles({ ids: new Set() }, new Set([2694]));
+			claimIssue(2694, { sessionId: "gone" });
+			const held = readHeldFiles(
+				buildListed({ ids: new Set() }),
+				new Set([2694]),
+			);
 			expect(held.files).toEqual([]);
 		});
 
 		it("skips the issue check where no open-issue set is passed, unchanged from before mantahostels#2764", () => {
 			lock("scripts/guard-registry-atomicity.sh", "finished");
-			arbiter.claimIssue(2734, { sessionId: "finished" });
-			const held = graph.readHeldFiles({
-				ids: new Set(["finished"]),
-			});
+			claimIssue(2734, { sessionId: "finished" });
+			const held = readHeldFiles(
+				buildListed({
+					ids: new Set(["finished"]),
+				}),
+				null,
+			);
 			expect(held.files.map((f: { path: string }) => f.path)).toEqual([
 				"scripts/guard-registry-atomicity.sh",
 			]);
@@ -500,10 +537,10 @@ describe("reading the live file claims", () => {
 
 		it("keeps a claim where its holder has a stale record on a closed issue AND a live one still open — first-writer-wins over the two must not strand it", () => {
 			lock("scripts/live.js", "busy");
-			arbiter.claimIssue(100, { sessionId: "busy" });
-			arbiter.claimIssue(200, { sessionId: "busy" });
-			const held = graph.readHeldFiles(
-				{ ids: new Set(["busy"]) },
+			claimIssue(100, { sessionId: "busy" });
+			claimIssue(200, { sessionId: "busy" });
+			const held = readHeldFiles(
+				buildListed({ ids: new Set(["busy"]) }),
 				new Set([200]),
 			);
 			expect(held.files.map((f: { path: string }) => f.path)).toEqual([
@@ -513,10 +550,10 @@ describe("reading the live file claims", () => {
 
 		it("drops a claim only where every issue its holder has ever claimed has closed", () => {
 			lock("scripts/dead.js", "done");
-			arbiter.claimIssue(100, { sessionId: "done" });
-			arbiter.claimIssue(101, { sessionId: "done" });
-			const held = graph.readHeldFiles(
-				{ ids: new Set(["done"]) },
+			claimIssue(100, { sessionId: "done" });
+			claimIssue(101, { sessionId: "done" });
+			const held = readHeldFiles(
+				buildListed({ ids: new Set(["done"]) }),
 				new Set([200]),
 			);
 			expect(held.files).toEqual([]);
@@ -532,8 +569,8 @@ describe("reading the live file claims", () => {
 			);
 			fs.mkdirSync(path.dirname(issueClaimsDir), { recursive: true });
 			fs.writeFileSync(issueClaimsDir, "not a directory");
-			const held = graph.readHeldFiles(
-				{ ids: new Set(["alive"]) },
+			const held = readHeldFiles(
+				buildListed({ ids: new Set(["alive"]) }),
 				new Set([1]),
 			);
 			expect(held.files.map((f: { path: string }) => f.path)).toEqual([
@@ -547,7 +584,7 @@ describe("reading the live file claims", () => {
 
 describe("the stamp-sharing summary names what was shared", () => {
 	it("names the stamp the pairs actually share, not the whole allowlist", () => {
-		const g = graph.buildGraph({
+		const g = buildGraph({
 			candidates: [
 				buildCand(1, ["docs/doc-map.md"]),
 				buildCand(2, ["docs/doc-map.md"]),
@@ -565,6 +602,7 @@ describe("which issues the band read is nominated to cover (mantahostels#1484)",
 		writeSet,
 		source: "grep",
 		sizeBand: null,
+		unrevalidated: false,
 	});
 
 	it("nominates both sides of a provisional pair sharing a real file", () => {
@@ -606,8 +644,8 @@ describe("which issues the band read is nominated to cover (mantahostels#1484)",
 	});
 
 	it("nominates a body-sourced row too, which carries no size either", () => {
-		const g = graph.buildGraph({
-			candidates: graph.writeSetsFor(
+		const g = buildGraph({
+			candidates: writeSetsFor(
 				[
 					{ number: 1, paths: ["scripts/a.js"] },
 					{ number: 2, paths: ["scripts/a.js"] },

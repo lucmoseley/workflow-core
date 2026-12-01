@@ -7,6 +7,7 @@ const SLOWEST_KEPT = 10;
 
 /** @typedef {{ file: string, seconds: number }} SlowFile */
 
+/** @param {{ write: (s: string) => unknown }} [err] */
 function createTimings(err = process.stderr) {
 	/** @type {Map<string, number>} */
 	const queued = new Map();

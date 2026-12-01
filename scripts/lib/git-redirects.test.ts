@@ -1,11 +1,9 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { execGit, gitSpawnOptions, spawnGitSync } from "./git.js";
 import { defineTemplate, initGitRepo, mkDirOutsideRepo } from "./git-fixture";
-
-const lib = createRequire(__filename)("./git.js") as typeof import("./git.js");
 
 const raw = (cwd: string, args: string[], env = process.env) =>
 	execFileSync("git", args, { cwd, env, encoding: "utf8" });
@@ -56,7 +54,7 @@ describe("a hook's inherited index, under git.js's spawns (#5889, #5933)", () =>
 	});
 
 	it("is left alone by a worktree add from the hook's own tree", () => {
-		lib.execGit(["worktree", "add", "-q", "--detach", path.join(base, "wt")], {
+		execGit(["worktree", "add", "-q", "--detach", path.join(base, "wt")], {
 			cwd: own,
 			stdio: "ignore",
 		});
@@ -64,14 +62,13 @@ describe("a hook's inherited index, under git.js's spawns (#5889, #5933)", () =>
 	});
 
 	it("is left alone by a write in another repository, named by cwd, -C or --git-dir", () => {
-		lib.execGit(["read-tree", "HEAD"], { cwd: other });
-		lib.execGit(["read-tree", "HEAD"], { cwd: path.join(own, "inner.git") });
-		lib.spawnGitSync(
-			["--git-dir", path.join(other, ".git"), "read-tree", "HEAD"],
-			{ cwd: own },
-		);
-		lib.spawnGitSync(["-C", other, "read-tree", "HEAD"], { cwd: own });
-		lib.spawnGitSync(
+		execGit(["read-tree", "HEAD"], { cwd: other });
+		execGit(["read-tree", "HEAD"], { cwd: path.join(own, "inner.git") });
+		spawnGitSync(["--git-dir", path.join(other, ".git"), "read-tree", "HEAD"], {
+			cwd: own,
+		});
+		spawnGitSync(["-C", other, "read-tree", "HEAD"], { cwd: own });
+		spawnGitSync(
 			[`--git-dir=${path.join(other, ".git")}`, "read-tree", "HEAD"],
 			{ cwd: own },
 		);
@@ -80,9 +77,10 @@ describe("a hook's inherited index, under git.js's spawns (#5889, #5933)", () =>
 
 	it("is what a read in the hook's own tree sees, from its top or below it", () => {
 		const staged = (cwd?: string) =>
-			lib
-				.execGit(["diff", "--cached", "--name-only"], { cwd, encoding: "utf8" })
-				.split("\n");
+			execGit(["diff", "--cached", "--name-only"], {
+				cwd,
+				encoding: "utf8",
+			}).split("\n");
 		expect(staged(own)).toContain("staged-only.md");
 		expect(staged()).toContain("staged-only.md");
 		expect(staged(path.join(own, "sub"))).toContain("staged-only.md");
@@ -90,7 +88,7 @@ describe("a hook's inherited index, under git.js's spawns (#5889, #5933)", () =>
 
 	it("gives way to an index the caller sets itself", () => {
 		const privateIndex = path.join(base, "private-index");
-		lib.execGit(["read-tree", "HEAD"], {
+		execGit(["read-tree", "HEAD"], {
 			cwd: other,
 			env: { ...process.env, GIT_INDEX_FILE: privateIndex },
 		});
@@ -108,7 +106,7 @@ describe("a hook's inherited index, under git.js's spawns (#5889, #5933)", () =>
 		vi.stubEnv("GIT_DIR", undefined);
 		vi.stubEnv("GIT_WORK_TREE", undefined);
 		const opts = { cwd: other, encoding: "utf8" as const };
-		expect(lib.gitSpawnOptions(opts, ["worktree", "list"])).not.toHaveProperty(
+		expect(gitSpawnOptions(opts, ["worktree", "list"])).not.toHaveProperty(
 			"env",
 		);
 	});

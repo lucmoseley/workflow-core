@@ -3,12 +3,12 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineTemplate } from "./git-fixture";
 import { listingId } from "./listing-id.js";
+import { markersDir } from "./marker-root.js";
 import type { FileResult } from "./pass-store.js";
 import {
 	heldAtSha,
@@ -27,9 +27,6 @@ import {
 } from "./pass-store-testkit";
 import { present } from "./present-testkit";
 import { EDGES_FILE, repoRoot } from "./test-pass-marker.js";
-
-const require = createRequire(import.meta.url);
-const { markersDir } = require("./marker-root.js");
 
 const dirs: string[] = [];
 afterEach(() => {

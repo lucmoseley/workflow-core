@@ -258,7 +258,7 @@ describe("the mechanical counts", () => {
 			);
 		});
 
-		it("warns HOOK-COMMAND-NEW for a live command with no baseline row, naming the event and script (mantahostels#2648)", () => {
+		it("warns HOOK-COMMAND-NEW for a live command with no baseline row, naming the event and script, a .mts one included (mantahostels#2648, #6227)", () => {
 			writeBaseline();
 			write(
 				".claude/settings.json",
@@ -271,6 +271,7 @@ describe("the mechanical counts", () => {
 									hooks: [
 										{ type: "command", command: "scripts/h0.sh" },
 										{ type: "command", command: "scripts/newcomer.sh" },
+										{ type: "command", command: "node scripts/later.mts" },
 									],
 								},
 							],
@@ -290,6 +291,9 @@ describe("the mechanical counts", () => {
 			expect(r.status).toBe(0);
 			expect(r.out).toMatch(
 				/HOOK-COMMAND-NEW\s+PreToolUse scripts\/newcomer\.sh runs as a hook command with no row/,
+			);
+			expect(r.out).toMatch(
+				/HOOK-COMMAND-NEW\s+PreToolUse scripts\/later\.mts runs as a hook command with no row/,
 			);
 			expect(r.out).not.toMatch(/HOOK-COMMAND-COUNT/);
 		});

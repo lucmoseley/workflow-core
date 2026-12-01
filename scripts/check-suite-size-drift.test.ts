@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { SUITE_LADDER_MEASURED_AT } from "./lib/admission.js";
 import { defineTemplate, mkScratchDir } from "./lib/git-fixture";
 import { runInProcess } from "./lib/run-in-process.js";
 
@@ -212,14 +213,12 @@ describe("the real repo", () => {
 	});
 
 	it("counts the live suite and agrees with the baseline recorded beside the ladder", () => {
-		const { SUITE_LADDER_MEASURED_AT } = require("./lib/admission.js");
 		expect(SUITE_LADDER_MEASURED_AT.files).toBeGreaterThan(0);
 		const r = runIn(REPO, "--json");
 		expect(r.json().baseline).toBe(SUITE_LADDER_MEASURED_AT.files);
 	});
 
 	it("reads OK on the live lower-bound ladder whatever the drift, naming no successor, and asks the drift question alone under --baseline (#4606, #5357)", () => {
-		const { SUITE_LADDER_MEASURED_AT } = require("./lib/admission.js");
 		expect(SUITE_LADDER_MEASURED_AT.lowerBound).toBeDefined();
 		const r = runIn(REPO, "--json", "--threshold", "1");
 		expect(r.status).toBe(0);

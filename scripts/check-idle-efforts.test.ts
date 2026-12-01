@@ -12,7 +12,9 @@ import { ledgerPath, record } from "./lib/dispatch-ledger.js";
 import { stubGhScript } from "./lib/gh-stub";
 import { readJsonl } from "./lib/jsonl.js";
 import { PROBE_HELD } from "./lib/launch-room.js";
+import { base as notifyBase, readReport } from "./lib/notify-report.js";
 import { writeParkedBy } from "./lib/parked.js";
+import { present } from "./lib/present-testkit";
 import { launchOrResume } from "./lib/refill-batch.js";
 import { buildPauseText } from "./lib/refill-decide.js";
 import { spawnLoopHolder } from "./lib/refill-loop-testkit";
@@ -673,10 +675,9 @@ describe("check-idle-efforts.js", () => {
 });
 
 describe("at session start (--notify, #3644)", () => {
-	const notify = createRequire(__filename)("./lib/notify-report.js");
 	const delivery = createRequire(__filename)("./lib/delivery-stamp.js");
 	const oneIdle = { "o/core": [buildNode(3)] };
-	const stampPath = () => path.join(notify.base(), "idle-efforts.notified");
+	const stampPath = () => path.join(notifyBase(), "idle-efforts.notified");
 	const stubStart = (jobDir?: string) => {
 		for (const [k, v] of Object.entries(buildStartEnv(jobDir)))
 			vi.stubEnv(k, v);
@@ -887,12 +888,12 @@ describe("at session start (--notify, #3644)", () => {
 		it("reaches the persisted report for the reader to stamp", async () => {
 			vi.stubEnv("WFC_NOTIFY_PERSIST", "1");
 			await run(nothingIdle, ["--notify"]);
-			const shown = notify.readReport("idle-efforts");
+			const shown = present(readReport("idle-efforts"));
 			expect(shown.outcome).toBe("WARN");
 			expect(shown.text).toContain(STOP_LINE);
 			delivery.recordDelivery("idle-efforts", shown.stamp);
 			await run(nothingIdle, ["--notify"]);
-			expect(notify.readReport("idle-efforts").text).toBe("");
+			expect(present(readReport("idle-efforts")).text).toBe("");
 		});
 	});
 
@@ -956,18 +957,18 @@ describe("at session start (--notify, #3644)", () => {
 		it("carries the signature for the reader, and reports again until the reader stamps it", async () => {
 			await run(oneIdle, ["--notify"]);
 			expect(fs.existsSync(stampPath())).toBe(false);
-			const first = notify.readReport("idle-efforts");
+			const first = present(readReport("idle-efforts"));
 			expect(first.text).toContain("o/core: 1 idle past 2 days");
 
 			expect(first.maxAgeMs).toBe(7 * 24 * 60 * 60 * 1000);
 
 			await run(oneIdle, ["--notify"]);
-			const unshown = notify.readReport("idle-efforts");
+			const unshown = present(readReport("idle-efforts"));
 			expect(unshown.text).toContain("o/core: 1 idle past 2 days");
 
 			delivery.recordDelivery("idle-efforts", unshown.stamp);
 			await run(oneIdle, ["--notify"]);
-			expect(notify.readReport("idle-efforts").text).toBe("");
+			expect(present(readReport("idle-efforts")).text).toBe("");
 		});
 
 		it("carries a damaged file's line for the reader, and names it again until the reader stamps it (#3918)", async () => {
@@ -975,23 +976,23 @@ describe("at session start (--notify, #3644)", () => {
 			tearHoldStore(refill);
 			await withLiveLoop(refill, async () => {
 				await run({ "o/core": [] }, ["--notify"]);
-				const first = notify.readReport("idle-efforts");
+				const first = present(readReport("idle-efforts"));
 				expect(first.text).toContain("Refill loop file damaged: ");
 
 				await run({ "o/core": [] }, ["--notify"]);
-				const unshown = notify.readReport("idle-efforts");
+				const unshown = present(readReport("idle-efforts"));
 				expect(unshown.text).toContain("Refill loop file damaged: ");
 
 				delivery.recordDelivery("idle-efforts", unshown.stamp);
 				await run({ "o/core": [] }, ["--notify"]);
-				expect(notify.readReport("idle-efforts").text).toBe("");
+				expect(present(readReport("idle-efforts")).text).toBe("");
 			});
 		});
 
 		it("leaves a report not yet shown in place on a compaction", async () => {
 			await run(oneIdle, ["--notify"]);
 			await run(oneIdle, ["--notify"], "compact");
-			expect(notify.readReport("idle-efforts").text).toContain(
+			expect(present(readReport("idle-efforts")).text).toContain(
 				"o/core: 1 idle past 2 days",
 			);
 		});

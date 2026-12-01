@@ -2,7 +2,6 @@
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import {
@@ -17,9 +16,12 @@ import {
 import { freshSandbox } from "./lib/arbiter-testkit";
 import { GH_FAILING_SCRIPT, stubGhScript } from "./lib/gh-stub";
 import { keptSpawn } from "./lib/kept-spawn.js";
+import { base as notifyBase, readReport } from "./lib/notify-report.js";
 import { runInProcess } from "./lib/run-in-process";
 import { shellQuote } from "./lib/sh-quote.mts";
 import { sleepSync } from "./lib/sleep-sync.mts";
+import { SWEEP_GH_TIMEOUT_MS } from "./lib/sweep-ledger.js";
+import { LABEL, SUITE_JOB, SWEEP_NAME, TITLE } from "./report-red-suite.js";
 
 const SCRIPT = path.join(__dirname, "check-ci-status.js");
 const { issuesPage } = require(
@@ -69,11 +71,7 @@ let issuesFile: string;
 let issueArgsFile: string;
 let ghArgsFile: string;
 
-const notify = createRequire(__filename)(
-	"./lib/notify-report.js",
-) as typeof import("./lib/notify-report.js");
-
-const stampPath = () => path.join(notify.base(), "ci-status.notified");
+const stampPath = () => path.join(notifyBase(), "ci-status.notified");
 
 interface Run {
 	databaseId: number;
@@ -454,7 +452,7 @@ describe("--notify reports each failure once (mantahostels#143)", () => {
 
 			for (const _ of [1, 2]) {
 				expect(persist().status).toBe(0);
-				const report = notify.readReport("ci-status");
+				const report = readReport("ci-status");
 				expect(report?.outcome).toBe("FAIL");
 				expect(report?.text).toContain("CI is red");
 			}
@@ -466,7 +464,7 @@ describe("--notify reports each failure once (mantahostels#143)", () => {
 			persist();
 
 			expect(fs.existsSync(stampPath())).toBe(false);
-			expect(notify.readReport("ci-status")?.stamp).toBe("max:200");
+			expect(readReport("ci-status")?.stamp).toBe("max:200");
 		});
 	});
 
@@ -562,9 +560,7 @@ describe("a check that cannot see CI never claims all-clear (mantahostels#143)",
 		expect((fn as RegExpExecArray)[1]).toMatch(
 			/Math\.min\(\s*SWEEP_GH_TIMEOUT_MS,\s*remaining\s*\)/,
 		);
-		expect(
-			createRequire(__filename)("./lib/sweep-ledger.js").SWEEP_GH_TIMEOUT_MS,
-		).toBeLessThanOrEqual(8000);
+		expect(SWEEP_GH_TIMEOUT_MS).toBeLessThanOrEqual(8000);
 	});
 });
 
@@ -696,24 +692,20 @@ describe("the failing step is named, not just the workflow (mantahostels#945)", 
 	});
 });
 
-const redSuite = createRequire(__filename)(
-	"./report-red-suite.js",
-) as typeof import("./report-red-suite.js");
-
 describe("a red run says whether an open issue already covers it (#532)", () => {
 	const redSweep = (over: Partial<Run> = {}) =>
 		setRuns([
 			buildCiRun({
 				databaseId: 200,
 				conclusion: "failure",
-				workflowName: redSuite.SWEEP_NAME,
+				workflowName: SWEEP_NAME,
 				...over,
 			}),
 		]);
 	const suiteJobFailed = (suite = "failure") =>
 		stubRunsAndJobs([
 			{
-				name: `${redSuite.SUITE_JOB} / Lint and tests`,
+				name: `${SUITE_JOB} / Lint and tests`,
 				conclusion: suite,
 				steps: [{ name: "Vitest", conclusion: suite }],
 			},
@@ -723,26 +715,23 @@ describe("a red run says whether an open issue already covers it (#532)", () => 
 		fs.writeFileSync(
 			issuesFile,
 			issuesPage(
-				rows.map((r) => ({ ...r, labels: [redSuite.LABEL] })),
-				{ state: "open", label: redSuite.LABEL },
+				rows.map((r) => ({ ...r, labels: [LABEL] })),
+				{ state: "open", label: LABEL },
 			),
 		);
-	const ticket = (answer: string) =>
-		`Ticket for ${redSuite.SUITE_JOB}: ${answer}`;
+	const ticket = (answer: string) => `Ticket for ${SUITE_JOB}: ${answer}`;
 
 	it("names the open tracking issue, asked for by the filer's own label", () => {
 		redSweep();
 		suiteJobFailed();
 		setIssues([
 			{ number: 611, title: "Some other ci-red issue" },
-			{ number: 612, title: redSuite.TITLE },
+			{ number: 612, title: TITLE },
 		]);
 
 		const out = check(["--notify"]).stdout;
 		expect(out).toContain(ticket("covered by #612"));
-		expect(fs.readFileSync(issueArgsFile, "utf8")).toContain(
-			`labels=${redSuite.LABEL}`,
-		);
+		expect(fs.readFileSync(issueArgsFile, "utf8")).toContain(`labels=${LABEL}`);
 	});
 
 	it("names the daily run that files a red no open issue covers (#1963)", () => {
@@ -856,7 +845,7 @@ describe("a red run says whether an open issue already covers it (#532)", () => 
 				{
 					databaseId: 200,
 					conclusion: "failure",
-					workflowName: redSuite.SWEEP_NAME,
+					workflowName: SWEEP_NAME,
 					createdAt: "2026-10-23T08:00:00Z",
 				},
 			]);
@@ -907,7 +896,7 @@ describe("a red run says whether an open issue already covers it (#532)", () => 
 
 		it("launches nothing where an open issue covers the red", () => {
 			setReading("2026-10-23T06:00:00Z", "BROKEN");
-			setIssues([{ number: 612, title: redSuite.TITLE }]);
+			setIssues([{ number: 612, title: TITLE }]);
 
 			expect(checkAt(readAt).stdout).toContain(ticket("covered by #612"));
 			expect(fs.existsSync(stamp)).toBe(false);
@@ -975,7 +964,7 @@ describe("a red run says whether an open issue already covers it (#532)", () => 
 		suiteJobFailed();
 
 		expect(check(["--notify"]).stdout).toContain(
-			`Ticket for ${redSuite.SUITE_JOB} / Lint and tests: no filer covers this job`,
+			`Ticket for ${SUITE_JOB} / Lint and tests: no filer covers this job`,
 		);
 	});
 
@@ -1331,14 +1320,14 @@ describe("a red Test file CI times job routes to cut tickets, not a bisect (#436
 			buildCiRun({
 				databaseId: 300,
 				headSha: back(0),
-				workflowName: redSuite.SWEEP_NAME,
+				workflowName: SWEEP_NAME,
 				conclusion: "failure",
 				createdAt: "2026-08-04T13:00:00Z",
 			}),
 			buildCiRun({
 				databaseId: 200,
 				headSha: back(3),
-				workflowName: redSuite.SWEEP_NAME,
+				workflowName: SWEEP_NAME,
 				conclusion: "success",
 				createdAt: "2026-08-04T12:00:00Z",
 			}),
@@ -1378,7 +1367,7 @@ describe("a red Test file CI times job routes to cut tickets, not a bisect (#436
 		redSweepOver();
 		stubRunsAndJobs([
 			{
-				name: `${redSuite.SUITE_JOB} / Lint and tests`,
+				name: `${SUITE_JOB} / Lint and tests`,
 				conclusion: "failure",
 				steps: [{ name: "Vitest", conclusion: "failure" }],
 			},
@@ -1399,7 +1388,7 @@ describe("a red Test file CI times job routes to cut tickets, not a bisect (#436
 			buildCiRun({
 				databaseId: 400,
 				headSha: back(0),
-				workflowName: redSuite.SWEEP_NAME,
+				workflowName: SWEEP_NAME,
 				conclusion: "failure",
 				createdAt: "2026-08-04T14:00:00Z",
 			}),
@@ -2069,21 +2058,21 @@ describe("an established red sweep is reported (mantahostels#2203)", () => {
 		allFour({ conclusion: "failure", databaseId: 900 });
 		stubRunsAndJobs([
 			{
-				name: redSuite.SUITE_JOB,
+				name: SUITE_JOB,
 				conclusion: "failure",
 				steps: [{ name: "npm run test", conclusion: "failure" }],
 			},
 		]);
 		fs.writeFileSync(
 			issuesFile,
-			issuesPage(
-				[{ number: 612, title: redSuite.TITLE, labels: [redSuite.LABEL] }],
-				{ state: "open", label: redSuite.LABEL },
-			),
+			issuesPage([{ number: 612, title: TITLE, labels: [LABEL] }], {
+				state: "open",
+				label: LABEL,
+			}),
 		);
 
 		expect(check([], buildAt(SWEEP_NOW)).stderr).toContain(
-			`  Ticket for ${redSuite.SUITE_JOB}: covered by #612`,
+			`  Ticket for ${SUITE_JOB}: covered by #612`,
 		);
 	});
 

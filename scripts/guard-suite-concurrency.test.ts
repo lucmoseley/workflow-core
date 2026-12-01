@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readFailOpenLog } from "./guard-log-fixture";
 import { coreFile } from "./lib/core-path-testkit";
 import { isAdmitted, readManifest } from "./lib/guard-cores.js";
+import { chargeMb } from "./lib/launch-charge.js";
 import { buildMeminfo } from "./lib/meminfo-fake";
 import {
 	buildBashPayload,
@@ -16,6 +17,7 @@ import {
 } from "./lib/pretool-guard-testkit";
 import { writePsStub } from "./lib/ps-stub";
 import { readRuleText } from "./lib/rule-text";
+import { rungMb } from "./lib/suite-ladder.js";
 import { ensureProof } from "./lib/verdict-probe.js";
 
 const CORE = "guard-suite-concurrency";
@@ -363,12 +365,6 @@ describe("the production adapters, crossed for real", () => {
 	});
 
 	it("charges a spawned suite's remaining climb at a bare `tsc` (#3488)", () => {
-		const { chargeMb } = require("./lib/launch-charge.js") as {
-			chargeMb: (launch: { kind: "tsc" }) => number;
-		};
-		const { rungMb } = require("./lib/suite-ladder.js") as {
-			rungMb: (peakMb: number) => number;
-		};
 		const tscRung = rungMb(chargeMb({ kind: "tsc" }));
 		setMb(tscRung + 500);
 		expect(emission("tsc --noEmit")).toBeNull();

@@ -1,5 +1,5 @@
-const { gh: realGh } = require("./gh.js");
-const { buildFiledLine } = require("./filed-line.js");
+import { buildFiledLine } from "./filed-line.js";
+import type { gh as realGh } from "./gh.js";
 
 export interface FiledAnswer {
 	status: number | null;

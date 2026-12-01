@@ -5,10 +5,9 @@ import { describe, expect, it } from "vitest";
 import { shellQuote } from "./sh-quote.mts";
 
 const LIB_SH = path.join(__dirname, "subagent-payload.sh");
-const { isSubagentPayload } =
-	require("./subagent-payload") as typeof import("./subagent-payload.js");
-const { compactPayloads } =
-	require("./compact-payload-fixture") as typeof import("./compact-payload-fixture.js");
+
+import { compactPayloads } from "./compact-payload-fixture.js";
+import { isSubagentPayload } from "./subagent-payload.js";
 
 const shellSays = (payload: string) =>
 	spawnSync(

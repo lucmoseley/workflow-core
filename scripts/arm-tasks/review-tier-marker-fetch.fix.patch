@@ -44,14 +44,14 @@ diff --git b/scripts/lib/review-tier.test.ts a/scripts/lib/review-tier.test.ts
 index 69e832119b7535a579381723087e446746d43a95..e582a16e2f17cfb10d25018cce358bdfe43917db 100644
 --- b/scripts/lib/review-tier.test.ts
 +++ a/scripts/lib/review-tier.test.ts
-@@ -26,6 +26,7 @@ const { decide } = require("./review-tier.js") as {
+@@ -22,6 +22,7 @@ import { decide } from "./review-tier.js";
  
  const CORE = path.resolve(__dirname, "review-tier.js");
  const COMMIT_PATHS = path.resolve(__dirname, "..", "commit-paths.js");
 +const RULE_TEXT = path.resolve(__dirname, "rule-text.sh");
- const { RULE_CAP } = require("./hook-limits.js") as { RULE_CAP: number };
- const ME = "abcdef12-3456";
- const MAX_INSTALL_ROOT = `/Users/${"u".repeat(32)}/.claude-exp-b/plugins/cache/workflow-core/workflow-core/1.10.100`;
+ 
+ import { injectRulesOf, preludeOf } from "./decision-testkit";
+ import { RULE_CAP } from "./hook-limits.js";
 @@ -385,7 +386,7 @@ describe("a globless area", () => {
  		const text = envelope() ?? "";
  		expect(text).not.toContain("Tier owed");

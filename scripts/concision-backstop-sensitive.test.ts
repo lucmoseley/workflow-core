@@ -23,6 +23,7 @@ import { coreFile } from "./lib/core-path-testkit";
 import { declareArea } from "./lib/declare-area-testkit";
 import { cutWorktree } from "./lib/git-fixture";
 import { readGuardErrorsLog } from "./lib/guard-errors-log";
+import { readRuleText } from "./lib/rule-text";
 
 backstopFixture();
 
@@ -59,7 +60,8 @@ describe("a declared sensitive glob owes the escalated tier at any size — #161
 		expect(reason).toContain(
 			"finishing it before the commit, as rule:review-hold says",
 		);
-		expect(reason).not.toContain("then test, commit and land in the same turn");
+		expect(reason).not.toContain(readRuleText("review-order"));
+		expect(reason).not.toContain("--reviewed");
 	});
 
 	it("counts a committed change too", () => {

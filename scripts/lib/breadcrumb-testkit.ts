@@ -1,10 +1,7 @@
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import path from "node:path";
 import { caught, orFallback } from "./caught.js";
-
-const require = createRequire(import.meta.url);
-const { recordsDir, PREFIX } = require("./hook-record.js");
+import { PREFIX, recordsDir } from "./hook-record.js";
 
 interface Breadcrumb {
 	guard: string;

@@ -5,12 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mainWorktreeOf } from "./git-fixture";
-
-const {
-	projectSlug,
-	slugForRepo,
-	transcriptPath,
-} = require("./project-slug.js");
+import { transcriptDirs } from "./guard-fires.js";
+import { transcriptPath as hookTranscriptPath } from "./hook-message.js";
+import { projectSlug, slugForRepo, transcriptPath } from "./project-slug.js";
 
 describe("projectSlug — the spelling the harness writes", () => {
 	it("maps a dot to a hyphen, not only the slashes", () => {
@@ -75,7 +72,6 @@ describe("every caller derives the slug from that one function", () => {
 		const root = fs.mkdtempSync(path.join(os.tmpdir(), "manta.slug."));
 		dirs.push(root);
 		vi.stubEnv("CLAUDE_PROJECT_DIR", root);
-		const { transcriptDirs } = require("./guard-fires.js");
 		expect(transcriptDirs()[0]).toBe(
 			path.join(
 				process.env.CLAUDE_CONFIG_DIR ||
@@ -100,8 +96,7 @@ describe("every caller derives the slug from that one function", () => {
 		dirs.push(root);
 		process.chdir(root);
 		vi.stubEnv("CLAUDE_CONFIG_DIR", "/cfg");
-		const hookMessage = require("./hook-message.js");
-		const got = hookMessage.transcriptPath(null, "sid1");
+		const got = hookTranscriptPath(null, "sid1");
 		expect(got).toBe(
 			path.join("/cfg", "projects", projectSlug(process.cwd()), "sid1.jsonl"),
 		);

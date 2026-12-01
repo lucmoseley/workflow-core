@@ -45,6 +45,11 @@ const SPREAD_CAP = 10;
  */
 /** @typedef {{seat: string, count: number, cwd: string|null}} Waiting */
 /** @typedef {import("./admission.js").AdmissionJson} AdmissionJson */
+/** @typedef {"slots"|"memorySlots"|"memory"|"load"|"cpu"} GuardedField */
+/**
+ * @typedef {Omit<AdmissionJson, GuardedField>
+ *   & Partial<Pick<AdmissionJson, GuardedField>>} AdmissionVerdict
+ */
 /** @typedef {ReturnType<typeof buildTickMemory>} TickMemory */
 
 /** @typedef {{ts: string, sessions: number|null, load1?: number|null}} MinuteLine */
@@ -52,11 +57,11 @@ const SPREAD_CAP = 10;
 /** @typedef {{count: number|null, mb: number|null, unknown?: string|null}} UnlistedRead */
 
 /**
- * @param {AdmissionJson} a
+ * @param {AdmissionVerdict} a
  * @returns {{name: string, mb: number}}
  */
 function largestHolder(a) {
-	const m = a.memory ?? {};
+	const m = a.memory;
 	/** @type {[string, number|null|undefined][]} */
 	const holders = [
 		["the live sessions' p95 draw", a.drawNeedMb],
@@ -67,10 +72,10 @@ function largestHolder(a) {
 		),
 		["the type-check reserve", a.typecheckReserveMb],
 		["guest free memory Windows cannot back", a.windowsChargeMb],
-		["non-session processes", m.other?.mb],
-		["the spare pool", m.pool?.mb],
-		["finished sessions", m.finished?.mb],
-		["unlisted sessions", m.unlisted?.mb],
+		["non-session processes", m?.other?.mb],
+		["the spare pool", m?.pool?.mb],
+		["finished sessions", m?.finished?.mb],
+		["unlisted sessions", m?.unlisted?.mb],
 	];
 	let best = { name: "nothing", mb: 0 };
 	for (const [name, mb] of holders)
@@ -113,7 +118,7 @@ function policyFailing(input, decision) {
 }
 
 /**
- * @param {AdmissionJson|null} a
+ * @param {AdmissionVerdict|null} a
  * @returns {Failing[]}
  */
 function resourceFailing(a) {
@@ -207,7 +212,7 @@ function failingAt({ input, decision, admission }) {
 /**
  * @typedef {{input: import("./refill-decide.js").TickInput,
  *   decision: import("./refill-decide.js").Decision,
- *   admission: AdmissionJson|null, liveChange: number,
+ *   admission: AdmissionVerdict|null, liveChange: number,
  *   agents: import("./agent-liveness.js").AgentRecord[]|null,
  *   argvOf: (pid: number) => string[]|null}} Tick
  */
@@ -281,7 +286,7 @@ function buildTickRecord(tick) {
 	};
 }
 
-/** @param {AdmissionJson} a */
+/** @param {AdmissionVerdict} a */
 function buildTickMemory(a) {
 	return {
 		availableMb: a.availableMb,

@@ -2,22 +2,17 @@
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { freshSandbox } from "./lib/arbiter-testkit";
 import { GH_FAILING_SCRIPT, stubGhScript } from "./lib/gh-stub";
 import { defineTemplate } from "./lib/git-fixture";
-import type * as NotifyReport from "./lib/notify-report.js";
+import { base as notifyBase, writeReport } from "./lib/notify-report.js";
 import { runInProcess } from "./lib/run-in-process";
 import { shellQuote } from "./lib/sh-quote.mts";
 
 const DELIVER = path.resolve(__dirname, "deliver-to-session.js");
 const CHECK = path.resolve(__dirname, "check-ci-status.js");
-
-const notify: typeof NotifyReport = createRequire(__filename)(
-	"./lib/notify-report.js",
-);
 
 const sb = freshSandbox();
 
@@ -185,7 +180,7 @@ describe("the CI re-check (#856)", () => {
 	it("leaves the replay's delivery stamp unwritten", () => {
 		setRuns([buildCiRun({ conclusion: "failure" })]);
 		expect(deliver().out).toContain("CI is red");
-		expect(fs.existsSync(path.join(notify.base(), "ci-status.notified"))).toBe(
+		expect(fs.existsSync(path.join(notifyBase(), "ci-status.notified"))).toBe(
 			false,
 		);
 	});
@@ -205,7 +200,7 @@ describe("the CI re-check (#856)", () => {
 
 	it("takes a run its own start already reported as seen, without the full check", () => {
 		setRuns([buildCiRun({ conclusion: "failure" })]);
-		notify.writeReport("ci-status", {
+		writeReport("ci-status", {
 			outcome: "FAIL",
 			text: "CI is red\n",
 			finishedAt: at("20:30"),
@@ -224,7 +219,7 @@ describe("the CI re-check (#856)", () => {
 		"runs the full check where its own start's check was %s, which saw no runs (#890)",
 		(outcome, text) => {
 			setRuns([buildCiRun({ conclusion: "failure" })]);
-			notify.writeReport("ci-status", {
+			writeReport("ci-status", {
 				outcome,
 				text,
 				finishedAt: at("20:30"),
@@ -238,7 +233,7 @@ describe("the CI re-check (#856)", () => {
 
 	it("runs the full check where the start's report is another session's", () => {
 		setRuns([buildCiRun({ conclusion: "failure" })]);
-		notify.writeReport("ci-status", {
+		writeReport("ci-status", {
 			outcome: "FAIL",
 			text: "CI is red\n",
 			finishedAt: at("20:30"),
@@ -250,7 +245,7 @@ describe("the CI re-check (#856)", () => {
 
 	it("runs the full check where the run finished after its own start's check", () => {
 		setRuns([buildCiRun({ conclusion: "failure", updatedAt: at("20:40") })]);
-		notify.writeReport("ci-status", {
+		writeReport("ci-status", {
 			outcome: "OK",
 			finishedAt: at("20:30"),
 			owner: "mine",

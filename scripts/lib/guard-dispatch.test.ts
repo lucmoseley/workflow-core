@@ -4,58 +4,40 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { CoreContext, CoreDecision as Decision } from "./core-contract.js";
+import {
+	type CoreRow,
+	corePath,
+	isAdmitted,
+	isCoreFor,
+	readDispatchRows,
+} from "./guard-cores.js";
 import { readGuardErrorsLog } from "./guard-errors-log";
+import { hostAdapters } from "./guard-host-ports.js";
+import { dispatch } from "./guard-judge.js";
+import { writeLatches } from "./guard-render.js";
+import { readHookPersistChars } from "./rule-emission.js";
 import { runInProcess } from "./run-in-process";
 import { shellQuote } from "./sh-quote.mts";
 
-type Decision = Record<string, unknown>;
 interface Core {
 	name: string;
 	core: string;
 	tools: string;
 	failure: "open" | "closed";
-	module?: string;
+	module?: CoreRow["module"];
 	field: string | string[];
 	noun: string;
 	top?: boolean;
 	if?: string[];
 	loadFault?: string;
-	decide: (subject: string, ctx: Record<string, unknown>) => Decision | null;
+	decide: (subject: string, ctx: CoreContext) => Decision | null;
 }
 const { loadCores } = require("./guard-core-load.js") as {
 	loadCores: (
 		event: string,
 		options?: { keep?: (row: Core) => boolean; manifest?: string },
 	) => Core[];
-};
-const { dispatch } = require("./guard-judge.js") as {
-	dispatch: (
-		cores: Core[],
-		env: Record<string, unknown>,
-	) => {
-		output: Record<string, unknown> | null;
-		latches: { latches: { name: string }[]; log: (what: string) => void }[];
-	};
-};
-
-const { hostAdapters } = require("./guard-host-ports.js") as {
-	hostAdapters: (
-		root: string,
-		log: (what: string) => void,
-	) => Record<string, (...a: never[]) => unknown> & {
-		git: (args: string[], noMatch: number[]) => { ok: boolean; out?: string };
-	};
-};
-
-const { writeLatches } = require("./guard-render.js") as {
-	writeLatches: (
-		env: {
-			root: string;
-			payload: Record<string, unknown>;
-			log: (what: string) => void;
-		},
-		latches: { name: string }[],
-	) => void;
 };
 
 let dir: string;
@@ -335,7 +317,9 @@ describe("every enabled core runs, none stopping the rest", () => {
 	});
 
 	it("drops a core's launch answer, logged, as the dispatcher launches nothing", () => {
-		expect(run([buildCore("a", answers({ launch: ["x"] }))])).toBeNull();
+		expect(
+			run([buildCore("a", answers({ launch: { script: "x", log: "x.log" } }))]),
+		).toBeNull();
 		expect(logs).toEqual(["a\ta dispatcher core answered a launch — dropped"]);
 	});
 });
@@ -438,12 +422,6 @@ describe("the persist cap (#2733)", () => {
 	});
 
 	it("holds the notice naming every core to the real cap", () => {
-		const { readDispatchRows } = require("./guard-cores.js") as {
-			readDispatchRows: (event: string) => Core[];
-		};
-		const { readHookPersistChars } = require("./rule-emission.js") as {
-			readHookPersistChars: () => number;
-		};
 		const cap = readHookPersistChars();
 		const names = readDispatchRows("PreToolUse").map((row) => row.name);
 		const out = said(
@@ -833,12 +811,6 @@ describe("the entry's core load", () => {
 		});
 
 	it("requires only the cores whose rows match the call's tool (#3141)", () => {
-		const { corePath, readDispatchRows, isCoreFor } =
-			require("./guard-cores.js") as {
-				corePath: (module: string) => string;
-				readDispatchRows: (event: string) => Core[];
-				isCoreFor: (row: Core, tool: string) => boolean;
-			};
 		const rows = readDispatchRows("PreToolUse");
 		const loaded = (skill: boolean) =>
 			rows
@@ -851,12 +823,6 @@ describe("the entry's core load", () => {
 	});
 
 	it("requires no core whose `if` clauses refuse the call's command (#3224)", () => {
-		const { isAdmitted, corePath, readDispatchRows } =
-			require("./guard-cores.js") as {
-				isAdmitted: (row: Core, payload: Record<string, unknown>) => boolean;
-				corePath: (module: string) => string;
-				readDispatchRows: (event: string) => Core[];
-			};
 		const call = buildPayload({ tool_input: { command: "ls" } });
 		const refused = readDispatchRows("PreToolUse")
 			.filter((r) => r.if && !isAdmitted(r, call))
@@ -978,9 +944,6 @@ describe("the manifest", () => {
 	});
 
 	it("narrows each row by the `if` clauses its old registrations carried (#3224, #3226)", () => {
-		const { readDispatchRows } = require("./guard-cores.js") as {
-			readDispatchRows: (event: string) => Core[];
-		};
 		expect(
 			Object.fromEntries(
 				readDispatchRows("PreToolUse")

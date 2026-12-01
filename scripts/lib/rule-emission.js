@@ -45,7 +45,7 @@ const MODULE_RULE_RE = new RegExp(
 );
 
 const WIRED_SCRIPT_RE =
-	/(?:^|[\s"'/=([])((?:scripts|\.husky|\.claude)\/[\w.-]+(?:\/[\w.-]+)*\.(?:sh|js|mjs|cjs|ts))/g;
+	/(?:^|[\s"'/=([])((?:scripts|\.husky|\.claude)\/[\w.-]+(?:\/[\w.-]+)*\.(?:sh|js|mjs|cjs|mts|ts))/g;
 
 const TOOL_NAME_RE = /^[A-Za-z][A-Za-z0-9_]*$/;
 
@@ -502,11 +502,12 @@ function liveRuleCalls(rel, effective, root) {
  * @param {string} rel
  * @param {string[][]} calls
  * @param {number} cap
+ * @param {(id: string) => string} resolve
  * @returns {ReturnType<typeof guardIds>}
  */
-function reachedIds(rel, calls, cap) {
+function reachedIds(rel, calls, cap, resolve) {
 	try {
-		return guardIds(calls, readRuleText, cap);
+		return guardIds(calls, resolve, cap);
 	} catch (e) {
 		const { message } = caught(e);
 		throw new RuleEmissionError(
@@ -520,19 +521,22 @@ function reachedIds(rel, calls, cap) {
 }
 
 /**
- * @param {Map<string, number>} counts
- * @param {Set<string>} latched
- * @param {Set<string>} marked
+ * @typedef {{ counts: Map<string, number>, latched: Set<string>, marked: Set<string> }} GuardIds
+ */
+
+/**
+ * @param {GuardIds} ids
  * @param {(id: string) => number} sitesOf
+ * @param {(id: string) => string} resolve
  * @returns {Map<string, DirectFigure>}
  */
-function directCensus(counts, latched, marked, sitesOf) {
+function directCensus({ counts, latched, marked }, sitesOf, resolve) {
 	/** @type {Map<string, DirectFigure>} */
 	const direct = new Map();
 	for (const [id, sites] of counts) {
 		let n = null;
 		try {
-			n = Buffer.byteLength(readRuleText(id), "utf8");
+			n = Buffer.byteLength(resolve(id), "utf8");
 		} catch {
 			n = null;
 		}
@@ -546,13 +550,12 @@ function directCensus(counts, latched, marked, sitesOf) {
 }
 
 /**
- * @param {Map<string, number>} counts
- * @param {Set<string>} latched
- * @param {Set<string>} marked
+ * @param {GuardIds} ids
  * @param {string[][]} calls
+ * @param {(id: string) => string} resolve
  * @returns {LatchFault[]}
  */
-function guardLatchFaults(counts, latched, marked, calls) {
+function guardLatchFaults({ counts, latched, marked }, calls, resolve) {
 	/** @type {LatchFault[]} */
 	const latchFaults = [];
 	const spliced = new Set([...counts.keys(), ...calls.flat()]);
@@ -560,7 +563,7 @@ function guardLatchFaults(counts, latched, marked, calls) {
 	for (const id of latched) {
 		let resolves = true;
 		try {
-			readRuleText(id);
+			resolve(id);
 		} catch {
 			resolves = false;
 		}
@@ -590,15 +593,16 @@ function guardLatchFaults(counts, latched, marked, calls) {
 function guardReach(rel, sources, root, cap) {
 	const effective = readGuardSource(rel, sources, root);
 	const calls = liveRuleCalls(rel, effective, root);
-	const reached = reachedIds(rel, calls, cap);
+	const resolve = (/** @type {string} */ id) => readRuleText(id, root);
+	const reached = reachedIds(rel, calls, cap, resolve);
 	const code = isNodeGuard(rel) ? blankComments(effective) : effective;
-	const counts = directRuleCounts(code);
-	const latched = new Set(latchedRuleIds(code));
-	const marked = new Set(markedRuleIds(code));
-	const direct = directCensus(counts, latched, marked, (id) =>
-		emissionSites(code, id),
-	);
-	const latchFaults = guardLatchFaults(counts, latched, marked, calls);
+	const ids = {
+		counts: directRuleCounts(code),
+		latched: new Set(latchedRuleIds(code)),
+		marked: new Set(markedRuleIds(code)),
+	};
+	const direct = directCensus(ids, (id) => emissionSites(code, id), resolve);
+	const latchFaults = guardLatchFaults(ids, calls, resolve);
 	return { ...reached, calls: calls.length, direct, latchFaults };
 }
 

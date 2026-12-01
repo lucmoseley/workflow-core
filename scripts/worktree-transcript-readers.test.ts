@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { transcriptPath } from "./lib/hook-message.js";
 import { projectSlug as slug } from "./lib/project-slug.js";
 import { runInProcess, runInProcessAsync } from "./lib/run-in-process.js";
 
@@ -169,7 +170,6 @@ describe("a worktree session's transcript is read by every transcript reader (#4
 	it("hook-message.js finds it where the payload names no transcript", () => {
 		vi.stubEnv("CLAUDE_PROJECT_DIR", main);
 		vi.stubEnv("CLAUDE_CONFIG_DIR", seat);
-		const { transcriptPath } = require("./lib/hook-message.js");
 		expect(transcriptPath(null, SID)).toBe(transcript);
 	});
 });

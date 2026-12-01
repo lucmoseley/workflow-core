@@ -20,11 +20,14 @@ import {
 	writeHostConfig,
 } from "./guard-core-testkit";
 import { fakeKitContext } from "./kit-context-fake";
+import { chargeMb } from "./launch-charge.js";
 import { markersDir } from "./marker-root.js";
 import type { PartAdmission, PartPeak } from "./part-suite-peak.js";
 import { readRuleText } from "./rule-text.js";
+import { WHOLE_SUITE_WORKERS } from "./suite-bounded.js";
 import type { Verdict } from "./suite-concurrency.js";
 import { decide } from "./suite-concurrency.js";
+import { EARLYOOM_FLOOR_MB, rungMb, suiteRungMb } from "./suite-ladder.js";
 import type { ClimbScope } from "./suite-queue.js";
 import { fakeTreePorts } from "./tree-ports-fake";
 import { ensureProof } from "./verdict-probe.js";
@@ -35,21 +38,9 @@ const gateOf = (v: Verdict | null | undefined) =>
 	v && "gate" in v ? v.gate : undefined;
 type Plain = { plain: boolean } | { fault: string };
 
-const { EARLYOOM_FLOOR_MB, rungMb, suiteRungMb } =
-	require("./suite-ladder.js") as {
-		EARLYOOM_FLOOR_MB: number;
-		rungMb: (peakMb: number) => number;
-		suiteRungMb: (workers: number) => number;
-	};
-const { chargeMb } = require("./launch-charge.js") as {
-	chargeMb: (launch: { kind: "tsc"; major: number }) => number;
-};
 const TSC_PEAKS_MB = {
 	5: chargeMb({ kind: "tsc", major: 5 }),
 	7: chargeMb({ kind: "tsc", major: 7 }),
-};
-const { WHOLE_SUITE_WORKERS } = require("./suite-bounded.js") as {
-	WHOLE_SUITE_WORKERS: number;
 };
 
 interface Weight {

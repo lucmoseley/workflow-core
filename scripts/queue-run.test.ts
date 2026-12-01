@@ -1,9 +1,11 @@
 // @vitest-environment node
+import type { SpawnOptions } from "node:child_process";
 import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readText } from "./lib/file-read.js";
+import { gateRepoName, isInSuite, readGatePids } from "./lib/gate-seat.js";
 import {
 	defineTemplate,
 	emptyRepoTemplate,
@@ -15,11 +17,15 @@ import { noop } from "./lib/noop.js";
 import { writeCwd } from "./lib/proc-fake";
 import { writePsStub } from "./lib/ps-stub";
 import { runInProcessAsync } from "./lib/run-in-process.js";
+import { readRunFiles } from "./lib/run-memory.js";
 import { WHOLE_SUITE_WORKERS, weighCarried } from "./lib/suite-bounded";
 import { rungMb, suiteRungMb } from "./lib/suite-ladder";
 import { SUITE_NOT_RUN_EXIT } from "./lib/suite-output.js";
+import type { GateDenial } from "./lib/suite-queue.js";
+import { readStartTimeOf } from "./lib/suite-queue.js";
 import { readTscPeaks } from "./lib/tsc-peak.js";
 import { managerAnswersOnce } from "./lib/user-scope.js";
+import { main } from "./queue-run.js";
 
 const TSC_PEAK_MB = launchChargeMb({ kind: "tsc" });
 const TSC7_PEAK_MB = launchChargeMb({ kind: "tsc", major: 7 });
@@ -39,10 +45,6 @@ const WARM_TSC = {
 
 const tscRung = rungMb(TSC_PEAK_MB);
 
-const { main } = require("./queue-run.js");
-const { gateRepoName, readGatePids } = require("./lib/gate-seat.js");
-const { readStartTimeOf } = require("./lib/suite-queue.js");
-const { readRunFiles } = require("./lib/run-memory.js");
 const { armTripwire, gateTripwire } = require("./lib/peak-tripwire.js");
 const PROGRAM = path.resolve(__dirname, "queue-run.js");
 
@@ -64,7 +66,7 @@ const fixture = () => {
 	const spawned: {
 		command: string;
 		args: string[];
-		opts: { env?: Record<string, string> };
+		opts: SpawnOptions;
 		child: FakeChild;
 	}[] = [];
 	const readMarkers = () =>
@@ -83,17 +85,13 @@ const fixture = () => {
 		sessionId: "s1",
 		tscLaunch: buildColdTsc(TSC_PEAK_MB),
 		tscScope: false,
-		gate: () => false,
+		gate: (): GateDenial | null => null,
 		turn: () => true,
-		sleepFn: () => new Promise(noop),
+		sleepFn: () => new Promise<void>(noop),
 		out: { write: () => true },
 		err: { write: (s: string) => err.push(s) },
 		signals,
-		spawnFn: (
-			command: string,
-			args: string[],
-			opts: { env?: Record<string, string> },
-		) => {
+		spawnFn: (command: string, args: string[], opts: SpawnOptions) => {
 			const child = new FakeChild();
 			spawned.push({ command, args, opts, child });
 			return child;
@@ -918,7 +916,7 @@ describe("queue-run.js", () => {
 				sleepFn: () => {
 					polls += 1;
 					if (polls === 2) fs.rmSync(holder);
-					return polls < 4 ? Promise.resolve() : new Promise(noop);
+					return polls < 4 ? Promise.resolve() : new Promise<void>(noop);
 				},
 			});
 			main(gateRun, g.options);
@@ -962,7 +960,7 @@ describe("queue-run.js", () => {
 						peaks.push(peakMb);
 						return null;
 					},
-					sleepFn: () => new Promise(noop),
+					sleepFn: () => new Promise<void>(noop),
 				});
 				fs.writeFileSync(
 					g.gateLog,
@@ -1043,7 +1041,7 @@ describe("queue-run.js", () => {
 				const g = gateOptions(f, {
 					gateLog,
 					alive: () => true,
-					sleepFn: () => new Promise(noop),
+					sleepFn: () => new Promise<void>(noop),
 				});
 				main(gateRun, g.options);
 				await tick();
@@ -1352,7 +1350,6 @@ describe("queue-run.js", () => {
 		});
 
 		it("reads a suite runner among its ancestors as inside a suite", () => {
-			const { isInSuite } = require("./lib/gate-seat.js");
 			const args: Record<number, string> = {
 				30: "sh -c bash test/all.sh",
 				20: "node /x/node_modules/.bin/vitest run",
@@ -1367,7 +1364,6 @@ describe("queue-run.js", () => {
 		});
 
 		it("reads each runner ancestor's declared suiteRunners off that ancestor, not the host (#5303)", () => {
-			const { isInSuite } = require("./lib/gate-seat.js");
 			const args: Record<number, string> = {
 				30: "sh -c bash test/all.sh",
 				20: "node scripts/run-all.js",
@@ -1437,7 +1433,6 @@ describe("queue-run.js", () => {
 			});
 
 			it("reads a runner whose checkout or config will not read as no suite, so its gate takes a seat (#5303)", () => {
-				const { isInSuite } = require("./lib/gate-seat.js");
 				const w = world();
 				const loose = mkScratchDir("gate-loose-");
 				dirs.push(loose);

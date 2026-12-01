@@ -2,25 +2,26 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { mkScratchDir } from "./git-fixture";
-
-const {
-	GATE_SEAT_DEFAULT_MB,
+import type { GatePids, GateRun } from "./gate-seat.js";
+import {
 	appendGateRun,
+	GATE_SEAT_DEFAULT_MB,
 	gateHeldUntil,
 	gatePositionLine,
 	gateSeatChargeMb,
 	readGatePids,
 	startGatePids,
 	wholeRunPeakMb,
-} = require("./gate-seat.js");
-const {
+} from "./gate-seat.js";
+import { mkScratchDir } from "./git-fixture";
+import { readRunFiles } from "./run-memory.js";
+import { WHOLE_SUITE_WORKERS } from "./suite-bounded.js";
+import { runningSuites } from "./suite-ladder.js";
+import {
 	readGateSeats,
 	readLiveGateSeats,
 	readSlotPlace,
-} = require("./suite-queue.js");
-const { runningSuites } = require("./suite-ladder.js");
-const { WHOLE_SUITE_WORKERS } = require("./suite-bounded.js");
+} from "./suite-queue.js";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -57,10 +58,15 @@ describe("a repo's measured whole-run peak (#5802)", () => {
 	const buildRun = (
 		command: string,
 		peakTreeMb: number,
-		extra: object = {},
-	) => ({
+		extra: Partial<GateRun> = {},
+	): GateRun => ({
+		at: new Date(0).toISOString(),
 		repo: "design-vault",
+		tree: "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
 		command,
+		session: null,
+		ticket: null,
+		waitS: 0,
 		outcome: "pass",
 		runS: 300,
 		peakTreeMb,
@@ -258,7 +264,7 @@ describe("the gate-run record", () => {
 	it("appends one line per gate run with every field", () => {
 		const q = queue();
 		const file = path.join(q.dir, ".gate-runs.jsonl");
-		const run = {
+		const run: GateRun = {
 			at: new Date().toISOString(),
 			repo: "design-vault",
 			tree: "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
@@ -320,14 +326,19 @@ describe("the gate seat's pid record (#5269)", () => {
 				endedAt: new Date(1_002_500).toISOString(),
 			},
 		]);
-		expect(require("./run-memory.js").readRunFiles(dir)).toEqual({
+		expect(readRunFiles(dir)).toEqual({
 			runs: [],
 			why: null,
 		});
 	});
 
 	it("holds a pid to its last sighting plus two sample intervals, never past the record's last sample, and no pid it never saw", () => {
-		const seat = {
+		const seat: GatePids = {
+			at: new Date(0).toISOString(),
+			bootId: null,
+			repo: "design-vault",
+			command: "bash test/all.sh",
+			session: null,
 			sampleMs: 2000,
 			sampledAt: new Date(10_000).toISOString(),
 			seenAt: {

@@ -40,15 +40,16 @@ LABELS_PER_ISSUE = 30  # #6184 guess: no ticket carries 30 labels
 
 CLAIM_RES = [
     re.compile(r"claim-issue\.js\s+(?:--?\S+\s+)*#?(\d+)"),
-    re.compile(r"gh\s+issue\s+edit\s+#?(\d+)[^;&|\n]*--add-assignee\s+@me"),
+    re.compile(r"gh\s+issue\s+edit\s+#?(\d+).*--add-assignee\s+@me"),
 ]
-ASSIGN_SELF = re.compile(r"file-issue\.js[^;&|\n]*--assign-self")
+ASSIGN_SELF = re.compile(r"file-issue\.js.*--assign-self")
 CLOSE_RES = [
     re.compile(r"resolve-ticket\.js\s+(?:--?\S+\s+)*#?(\d+)"),
     re.compile(r"gh\s+issue\s+close\s+#?(\d+)"),
 ]
 LAND_RE = re.compile(r"session-checkout\.js\s+land|\blander\.js|\bgit\s+push\b")
 REPO_FLAG = re.compile(r"(?:--repo|-R)\s+([\w.-]+/[\w.-]+)")
+SEGMENT_SPLIT = re.compile(r"[;&|\n]+")
 ISSUE_URL = re.compile(r"github\.com/([\w.-]+/[\w.-]+)/issues/(\d+)")
 CLAIM_NEEDLES = (b"claim-issue.js", b"--add-assignee", b"--assign-self")
 NEEDLE_OVERLAP = max(map(len, CLAIM_NEEDLES)) - 1
@@ -279,11 +280,15 @@ class Session:
         }
         if name != "Bash":
             return
-        rf = REPO_FLAG.search(cmd)
-        for rx in CLAIM_RES:
-            for mm in rx.finditer(cmd):
-                self.claims.append((ts, int(mm.group(1)), rf.group(1) if rf else None))
-        if ASSIGN_SELF.search(cmd):
+        segs = SEGMENT_SPLIT.split(cmd.replace("\\\n", " "))
+        for seg in segs:
+            rf = REPO_FLAG.search(seg)
+            for rx in CLAIM_RES:
+                for mm in rx.finditer(seg):
+                    self.claims.append(
+                        (ts, int(mm.group(1)), rf.group(1) if rf else None)
+                    )
+        if any(ASSIGN_SELF.search(seg) for seg in segs):
             self.pending_assign[b["id"]] = True
         for rx in CLOSE_RES:
             for mm in rx.finditer(cmd):

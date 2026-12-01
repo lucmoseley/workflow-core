@@ -1,6 +1,5 @@
 // @vitest-environment node
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
@@ -10,9 +9,9 @@ import {
 	freshSandbox,
 	store,
 } from "./arbiter-testkit";
+import { markersDir as markersUnder } from "./marker-root.js";
 
-const markersDir = () =>
-	createRequire(__filename)("./marker-root.js").markersDir(sb.repo);
+const markersDir = () => markersUnder(sb.repo);
 
 const sb = freshSandbox();
 

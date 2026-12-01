@@ -2,7 +2,6 @@
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import {
@@ -26,16 +25,12 @@ import {
 	trioTemplate,
 } from "./git-fixture";
 import type { Decision } from "./guard-entry.js";
+import { hostRoot } from "./host-root.js";
 import { kitContext, sharedReaders } from "./kit-context.js";
 import { GATES } from "./precommit-gates.js";
 import { buildBashPayload } from "./pretool-guard-testkit";
 import { readRuleText } from "./rule-text.js";
 import { MODULES } from "./workflow-core-config.js";
-
-const req = createRequire(__filename);
-const { hostRoot } = req("./host-root.js") as {
-	hostRoot: (cwd: string) => string;
-};
 
 let dir: string;
 let shared: string;

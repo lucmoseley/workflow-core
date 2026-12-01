@@ -5,17 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-type Event = "PreToolUse" | "PostToolUse" | "Stop";
-
-interface Deadline {
-	budgetMs: (cap: number, now: number) => number;
-	ENTRY_BUDGET_MS: Record<Event, number>;
-	startEntryClock: (event: Event, now: number) => void;
-}
-
 const MODULES = ["./hook-deadline.js", "./git.js", "./gh-binary.js", "./gh.js"];
 
-let d: Deadline;
+let d: typeof import("./hook-deadline.js");
 
 const drop = () => {
 	for (const m of MODULES) delete require.cache[require.resolve(m)];
@@ -23,7 +15,8 @@ const drop = () => {
 
 beforeEach(() => {
 	drop();
-	d = require("./hook-deadline.js") as Deadline;
+	const fresh: typeof import("./hook-deadline.js") = require("./hook-deadline.js");
+	d = fresh;
 });
 
 afterEach(() => {
@@ -116,7 +109,7 @@ describe("the git and gh seams", () => {
 	});
 
 	it("cut a git call's timeout, or its lack of one, to what is left", () => {
-		const { gitSpawnOptions } = require("./git.js");
+		const { gitSpawnOptions }: typeof import("./git.js") = require("./git.js");
 		expect(gitSpawnOptions({ timeout: 3000 }, ["status"]).timeout).toBe(500);
 		expect(gitSpawnOptions({}, ["status"]).timeout).toBe(500);
 	});
@@ -125,8 +118,9 @@ describe("the git and gh seams", () => {
 		const stub = path.join(dir, "gh");
 		fs.writeFileSync(stub, "#!/bin/sh\nsleep 5\n", { mode: 0o755 });
 		vi.stubEnv("WFC_GH", stub);
-		expect(() =>
-			require("./gh.js").gh(["api", "user"], { timeout: 3000 }),
-		).toThrow(expect.objectContaining({ code: "ETIMEDOUT" }));
+		const { gh }: typeof import("./gh.js") = require("./gh.js");
+		expect(() => gh(["api", "user"], { timeout: 3000 })).toThrow(
+			expect.objectContaining({ code: "ETIMEDOUT" }),
+		);
 	});
 });

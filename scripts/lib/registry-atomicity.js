@@ -279,13 +279,13 @@ function judgePath(p, view, reported) {
 	}
 	if (JS_TEST_FILE.test(p)) return "";
 	if (isChecker(p)) return judgeChecker(base, view);
-	if (!/^scripts\/guard-.*\.(sh|js)$/.test(p)) return "";
+	if (!/^scripts\/guard-.*\.(?:sh|js|mts)$/.test(p)) return "";
 	reported.add(base);
 	return judgeGuard(base, view);
 }
 
 /** @param {string} p */
-const isChecker = (p) => /^scripts\/check-.*\.js$/.test(p);
+const isChecker = (p) => /^scripts\/check-.*\.(?:js|mts)$/.test(p);
 
 /**
  * @param {LandingAt} at
@@ -782,7 +782,7 @@ function callerSurfaces(view) {
 	const { regFile } = view.registries();
 	if (repo.isFile(regFile)) out.push(regFile);
 	for (const d of ["scripts", "scripts/lib"])
-		out.push(...listed(d, /\.js$/), ...listed(d, /\.sh$/));
+		out.push(...listed(d, /\.(?:js|mts|sh)$/));
 	return out;
 }
 

@@ -1,18 +1,16 @@
 // @vitest-environment node
 
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { coreFile } from "./lib/core-path-testkit";
+import { denyingCoresOn, readManifest } from "./lib/guard-cores.js";
+import { recordsDir } from "./lib/hook-record.js";
+import { markersDir } from "./lib/marker-root.js";
 import { runInProcess } from "./lib/run-in-process";
 import { readStopGuardBlock, type StopRun } from "./lib/stop-guard-testkit";
 import { buildBashCall, buildToolCall } from "./lib/transcript-testkit";
-
-const hookRecord = createRequire(__filename)("./lib/hook-record.js");
-
-const { markersDir } = createRequire(__filename)("./lib/marker-root.js");
 
 const GUARD = path.join(__dirname, "guard-lost-deny.js");
 
@@ -104,10 +102,7 @@ const replay = (...argv: string[]) =>
 	});
 
 const readCrumb = () => {
-	const file = path.join(
-		hookRecord.recordsDir(dir),
-		`.hook-ran-guard-lost-deny-${sid}`,
-	);
+	const file = path.join(recordsDir(dir), `.hook-ran-guard-lost-deny-${sid}`);
 	const lines = fs
 		.readFileSync(file, "utf8")
 		.split("\n")
@@ -368,9 +363,6 @@ describe("whether the loss was worth a turn", () => {
 
 describe("a killed dispatcher call, priced as the cores it admitted — #3272", () => {
 	const repo = path.resolve(__dirname, "..");
-	const { denyingCoresOn, readManifest } = createRequire(__filename)(
-		"./lib/guard-cores.js",
-	);
 	const manifest = readManifest(
 		path.join(repo, "scripts", "lib", "guard-cores.json"),
 	);

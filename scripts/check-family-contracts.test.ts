@@ -111,6 +111,18 @@ describe("check-family-contracts", () => {
 		);
 	});
 
+	it("FAILs a familyless .mts program a hook registration runs, as it does a .js one (#6227)", () => {
+		registerHooks("hooks/hooks.json", [
+			`node "${PLUGIN_ROOT}"/scripts/inject-things.mts || true`,
+		]);
+		write("scripts/inject-things.mts", "noop();\n");
+		const r = run();
+		expect(r.status).toBe(1);
+		expect(r.out).toContain(
+			"scripts/inject-things.mts:1 runs as a registered hook with no `guard-` prefix",
+		);
+	});
+
 	it.each([
 		["no call at all", "module.exports = { main };\n"],
 		[

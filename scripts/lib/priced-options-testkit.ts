@@ -1,15 +1,13 @@
 import fs from "node:fs";
-import Module, { createRequire } from "node:module";
+import Module from "node:module";
 import path from "node:path";
-
-const require = createRequire(import.meta.url);
-const { markersDir } = require("./marker-root.js");
-const {
+import { markersDir } from "./marker-root.js";
+import {
 	isExemptLimb,
 	LIMBS,
-	SHAPE_PREFIX,
 	limbOf,
-} = require("./priced-options-limbs.js");
+	SHAPE_PREFIX,
+} from "./priced-options-limbs.js";
 
 export const SHAPE_TOO = "Its shape is wrong too: ";
 export const LADDER = "the research ladder is not climbed";

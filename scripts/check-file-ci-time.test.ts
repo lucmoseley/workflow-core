@@ -4,10 +4,10 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { GH_FAILING_SCRIPT, stubGhHandler } from "./lib/gh-stub";
+import { hostRoot } from "./lib/host-root.js";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "check-file-ci-time.js");
-const { hostRoot } = require("./lib/host-root.js");
 
 const ROOT = hostRoot();
 const SLOW = "scripts/check-file-ci-time.test.ts";

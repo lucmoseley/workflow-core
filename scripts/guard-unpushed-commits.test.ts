@@ -2,7 +2,6 @@
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -25,11 +24,10 @@ import {
 	registerTempCleanup,
 } from "./lib/precommit-gate-harness";
 import { commitOverSequencer } from "./lib/precommit-gate-testkit";
+import { projectSlug } from "./lib/project-slug.js";
 import { runInProcess } from "./lib/run-in-process";
 import { readStopGuardBlock } from "./lib/stop-guard-testkit";
 import { buildBashCall } from "./lib/transcript-testkit";
-
-const { projectSlug } = createRequire(__filename)("./lib/project-slug.js");
 
 const GUARD = path.join(__dirname, "guard-unpushed-commits.js");
 const ARBITER = path.join(__dirname, "session-arbiter.js");

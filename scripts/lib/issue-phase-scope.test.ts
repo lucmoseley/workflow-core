@@ -6,15 +6,9 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
 import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
+import { treePorts } from "./guard-host-ports.js";
+import { decide } from "./issue-phase-scope.js";
 import { fakeKitContext } from "./kit-context-fake";
-
-type Decision = { deny: string } | { injectRules: string[] };
-const { decide } = require("./issue-phase-scope.js") as {
-	decide: (command: string, ctx: object) => Decision | null;
-};
-const { treePorts } = require("./guard-host-ports.js") as {
-	treePorts: (root: string) => object;
-};
 
 let dir: string;
 let faults: string[];

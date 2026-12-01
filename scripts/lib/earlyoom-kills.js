@@ -388,7 +388,7 @@ const localTime = (d) =>
 
 const TITLE_PREFIX = "Memory kill incident from ";
 
-const incidentTitle = (/** @type {Incident} */ i) =>
+const incidentTitle = (/** @type {Pick<Incident, "first">} */ i) =>
 	`${TITLE_PREFIX}${utcMinute(new Date(i.first))} UTC`;
 
 /** @param {number|null} v */

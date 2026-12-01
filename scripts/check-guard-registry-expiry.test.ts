@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { writeFaultyGit } from "./lib/git-fault-fake";
+import { DISPATCH_ENTRY, MANIFEST_REL } from "./lib/guard-cores.js";
 import {
 	ANCHORS,
 	anchorExpiryKit,
@@ -19,11 +20,6 @@ import {
 	SELF_PLUGIN_HOOKS,
 	temps,
 } from "./lib/guard-registry-testkit";
-
-const { DISPATCH_ENTRY, MANIFEST_REL } = require("./lib/guard-cores.js") as {
-	DISPATCH_ENTRY: string;
-	MANIFEST_REL: string;
-};
 
 afterEach(removeTemps);
 

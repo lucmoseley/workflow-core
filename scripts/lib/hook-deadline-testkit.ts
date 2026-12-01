@@ -8,7 +8,8 @@ export function withStopClockLeft(modules: string[], leftMs: number) {
 		for (const m of all) delete req.cache[req.resolve(m)];
 	};
 	drop();
-	const deadline = req("./hook-deadline.js");
+	const deadline: typeof import("./hook-deadline.js") =
+		req("./hook-deadline.js");
 	deadline.startEntryClock(
 		"Stop",
 		Date.now() +

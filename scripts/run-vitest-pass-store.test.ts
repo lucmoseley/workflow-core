@@ -3,7 +3,6 @@
 import { execFileSync } from "node:child_process";
 import { EventEmitter } from "node:events";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
@@ -11,15 +10,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineTemplate } from "./lib/git-fixture";
 import type { LaunchRoute } from "./lib/launch-route.js";
 import { isPassStoreLaunch } from "./lib/launch-route.js";
+import { markersDir } from "./lib/marker-root.js";
 import { CACHED_ENV, readCachedHandoff, record } from "./lib/pass-store.js";
 import { NO_READS, watched } from "./lib/pass-store-testkit";
 import { RUN_LEDGER } from "./lib/run-ledger.js";
+import { readLaunch } from "./lib/suite-handoff.js";
 import { EDGES_FILE, storePath } from "./lib/test-pass-marker.js";
-
-const require = createRequire(import.meta.url);
-const { main } = require("./run-vitest.js");
-const { markersDir } = require("./lib/marker-root.js");
-const { readLaunch } = require("./lib/suite-handoff.js");
+import { main } from "./run-vitest.js";
 
 const A = "scripts/a.test.ts";
 const B = "scripts/b.test.ts";
@@ -81,12 +78,11 @@ function spawner() {
 	) => {
 		calls.push({ args, env: opts.env });
 		handoffs.push(readCachedHandoff(opts.env));
-		const child = new EventEmitter() as EventEmitter & {
-			stdout: PassThrough;
-			stderr: PassThrough;
-		};
-		child.stdout = new PassThrough();
-		child.stderr = new PassThrough();
+		const child = Object.assign(new EventEmitter(), {
+			stdout: new PassThrough(),
+			stderr: new PassThrough(),
+			kill: () => true,
+		});
 		queueMicrotask(() => {
 			child.stdout.end();
 			child.stderr.end();

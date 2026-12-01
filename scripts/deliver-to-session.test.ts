@@ -1,21 +1,14 @@
 // @vitest-environment node
 
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type * as ArbiterStore from "./lib/arbiter-store.js";
-import type * as HostRoot from "./lib/host-root.js";
-import type * as NotifyReport from "./lib/notify-report.js";
-import type * as ProjectSlug from "./lib/project-slug.js";
+import { configDirs, stateDir } from "./lib/arbiter-store.js";
+import { hostRoot } from "./lib/host-root.js";
+import { base, reportFile, writeReport } from "./lib/notify-report.js";
+import { projectSlug } from "./lib/project-slug.js";
 import { runInProcess } from "./lib/run-in-process";
-
-const require_ = createRequire(__filename);
-const notify: typeof NotifyReport = require_("./lib/notify-report.js");
-const store: typeof ArbiterStore = require_("./lib/arbiter-store.js");
-const { projectSlug }: typeof ProjectSlug = require_("./lib/project-slug.js");
-const { hostRoot }: typeof HostRoot = require_("./lib/host-root.js");
 
 const SCRIPT = path.resolve(__dirname, "deliver-to-session.js");
 const REPLAY = path.resolve(__dirname, "replay-notify-reports.js");
@@ -37,17 +30,14 @@ const deliver = (session: string | null = "mine") =>
 	run(SCRIPT, ["--reports"], session);
 
 const report = (checker: string, text: string, owner: string | null) =>
-	notify.writeReport(checker, { outcome: "FAIL", text, owner });
+	writeReport(checker, { outcome: "FAIL", text, owner });
 
 const replayState = () =>
 	Object.fromEntries(
 		fs
-			.readdirSync(notify.base())
+			.readdirSync(base())
 			.filter((f: string) => f !== "delivered")
-			.map((f: string) => [
-				f,
-				fs.readFileSync(path.join(notify.base(), f), "utf8"),
-			]),
+			.map((f: string) => [f, fs.readFileSync(path.join(base(), f), "utf8")]),
 	);
 
 beforeEach(() => {
@@ -60,7 +50,7 @@ beforeEach(() => {
 	vi.stubEnv("WFC_CLAUDE_CONFIG_C", undefined);
 	vi.stubEnv("WFC_NOTIFY_PERSIST", undefined);
 	fs.mkdirSync(repo, { recursive: true });
-	fs.mkdirSync(notify.base(), { recursive: true });
+	fs.mkdirSync(base(), { recursive: true });
 });
 
 afterEach(() => {
@@ -125,7 +115,7 @@ describe("owned reports", () => {
 		report("ci-status", "FAIL: the sweep is red on main\n", "mine");
 		const before = replayState();
 		const pristine = path.join(dir, "pristine");
-		fs.cpSync(notify.base(), pristine, { recursive: true });
+		fs.cpSync(base(), pristine, { recursive: true });
 
 		expect(deliver()).toMatchObject({
 			status: 0,
@@ -135,14 +125,14 @@ describe("owned reports", () => {
 
 		vi.stubEnv("WFC_NOW", new Date().toISOString());
 		const after = run(REPLAY, ["--notify"], "next").out;
-		fs.rmSync(notify.base(), { recursive: true });
-		fs.cpSync(pristine, notify.base(), { recursive: true });
+		fs.rmSync(base(), { recursive: true });
+		fs.cpSync(pristine, base(), { recursive: true });
 		expect(after).toContain("FAIL: the sweep is red on main");
 		expect(after).toBe(run(REPLAY, ["--notify"], "next").out);
 	});
 
 	it("says an unparseable report is unknown once, never an all-clear", () => {
-		fs.writeFileSync(notify.reportFile("ci-status"), "{ torn");
+		fs.writeFileSync(reportFile("ci-status"), "{ torn");
 
 		const first = deliver();
 		expect(first.status).toBe(0);
@@ -155,12 +145,12 @@ describe("owned reports", () => {
 
 	it("says the store is unreadable once, never an empty all-clear", () => {
 		const slug = projectSlug(hostRoot());
-		fs.rmSync(notify.base(), { recursive: true, force: true });
+		fs.rmSync(base(), { recursive: true, force: true });
 		for (const p of [
-			path.join(store.stateDir(), "notify-reports"),
-			...store
-				.configDirs()
-				.map((c: string) => path.join(c, "projects", slug, "notify-reports")),
+			path.join(stateDir(), "notify-reports"),
+			...configDirs().map((c: string) =>
+				path.join(c, "projects", slug, "notify-reports"),
+			),
 		]) {
 			fs.mkdirSync(path.dirname(p), { recursive: true });
 			fs.writeFileSync(p, "not a directory");
@@ -179,7 +169,7 @@ describe("the command line", () => {
 	it("prints the store path the mod stats", () => {
 		const paths = JSON.parse(run(SCRIPT, ["--paths"], null).out);
 		expect(paths).toEqual({
-			notifyReports: notify.base(),
+			notifyReports: base(),
 		});
 	});
 

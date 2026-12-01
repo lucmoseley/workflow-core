@@ -1,39 +1,16 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { WHOLE_SLOT_BOUND } from "./whole-slot-bound";
-
-interface Weight {
-	resolvedFiles: number | null;
-	wholeSlot: boolean;
-}
-
-const {
-	SUITE_VALUED_FLAGS,
-	WHOLE_SUITE_WORKERS,
+import {
 	resolvedFileCount,
 	runnerTestFileCount,
+	SUITE_VALUED_FLAGS,
 	vitestLineSize,
 	vitestLineWeigh,
+	WHOLE_SUITE_WORKERS,
 	weighFiles,
-} = require("./suite-bounded.js") as {
-	SUITE_VALUED_FLAGS: Set<string>;
-	WHOLE_SUITE_WORKERS: number;
-	resolvedFileCount: (
-		argv: string[],
-		readSuite: () => string[] | null,
-	) => number | null;
-	runnerTestFileCount: (argv: string[]) => number | null;
-	vitestLineSize: (
-		line: string,
-		carried?: { resolvedFiles: number | null; wholeSlot: boolean } | null,
-	) => { part: boolean; files?: number };
-	vitestLineWeigh: (
-		line: string,
-		carried?: Weight | null,
-	) => { workers: number; part: boolean };
-	weighFiles: (files: number | null) => { workers: number; part: boolean };
-};
+} from "./suite-bounded.js";
+import { WHOLE_SLOT_BOUND } from "./whole-slot-bound";
 
 const COUNTS: [string, number | null][] = [
 	["", null],

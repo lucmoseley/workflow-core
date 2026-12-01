@@ -3,13 +3,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
-const {
+import {
 	bandReadRequiredOf,
 	dumpBodies,
 	prewarm,
-} = require("./pick-next-band-read.js");
-const writeSetCache = require("./write-set-cache.js");
+} from "./pick-next-band-read.js";
+import type { TrackedFiles } from "./pick-next-collisions.js";
+import { bodyHash } from "./write-set-cache.js";
 
 let dir: string;
 beforeEach(() => {
@@ -17,7 +17,7 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-const tracked = { ok: true, files: ["scripts/a.js"] };
+const tracked: TrackedFiles = { ok: true, files: ["scripts/a.js"] };
 const buildIssue = (number: number, body: string, labels: string[] = []) => ({
 	number,
 	title: `issue ${number}`,
@@ -27,7 +27,7 @@ const buildIssue = (number: number, body: string, labels: string[] = []) => ({
 const buildMiss = (number: number, body: string) => ({
 	number,
 	state: "cold",
-	bodyHash: writeSetCache.bodyHash(body),
+	bodyHash: bodyHash(body),
 	gonePaths: null,
 });
 
@@ -41,12 +41,7 @@ describe("the prediction stored over each miss (mantahostels#1001)", () => {
 		});
 		expect(r.warm).toEqual([]);
 		expect(r.cold).toEqual([]);
-		expect(
-			r.provisional.map((p: { number: number; replaced: string }) => [
-				p.number,
-				p.replaced,
-			]),
-		).toEqual([
+		expect(r.provisional.map((p) => [p.number, p.replaced])).toEqual([
 			[1, "cold"],
 			[2, "cold"],
 		]);
