@@ -1,12 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-const { envelope } = require("./hook-envelope.js") as {
-	envelope: (
-		event: string,
-		output: Record<string, string>,
-	) => Record<string, unknown>;
-};
+import { envelope } from "./hook-envelope.js";
 
 describe("the envelope (vendor §PostToolUse decision control)", () => {
 	it("writes a PreToolUse merge as the event's own hookSpecificOutput", () => {

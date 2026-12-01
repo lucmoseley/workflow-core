@@ -4,22 +4,17 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-
-const { parseEdges, walkReach, walkReachAll } = require("./guard-reach.js");
-
-interface Edge {
-	kind: string;
-	to: string;
-	bindings?: string[];
-}
+import type { Manifest } from "./guard-cores.js";
+import type { Edge, EdgeKind, ReadOpts } from "./guard-reach.js";
+import { parseEdges, walkReach, walkReachAll } from "./guard-reach.js";
 
 const ROOT = path.join(__dirname, "..", "..");
 
 const targets = (
 	rel: string,
 	text: string,
-	kind: string,
-	opts: Record<string, unknown> = {},
+	kind: EdgeKind,
+	opts: ReadOpts = {},
 ): string[] =>
 	parseEdges(rel, text, { ...opts, kinds: [kind] }).map((e: Edge) => e.to);
 
@@ -427,10 +422,16 @@ describe("launch edges (#4567)", () => {
 });
 
 describe("manifest-core and host edges", () => {
-	const manifest = {
+	const manifest: Manifest = {
 		PreToolUse: [
-			{ name: "a", core: "guard-a-core.js", host: "guard-a-host.js" },
-			{ name: "b", core: "guard-b-core.js" },
+			{
+				name: "a",
+				core: "guard-a-core.js",
+				tools: "Bash",
+				failure: "closed",
+				host: "guard-a-host.js",
+			},
+			{ name: "b", core: "guard-b-core.js", tools: "Bash", failure: "closed" },
 		],
 	};
 
@@ -549,7 +550,14 @@ describe("walkReach", () => {
 				follow: ["manifest-core"],
 				read: {
 					manifest: () => ({
-						PreToolUse: [{ name: "a", core: "guard-a-core.js" }],
+						PreToolUse: [
+							{
+								name: "a",
+								core: "guard-a-core.js",
+								tools: "Bash",
+								failure: "closed",
+							},
+						],
 					}),
 				},
 			},

@@ -1,9 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-
+import type { Listing } from "./agent-liveness.js";
 import { CANARY_MAIN_SCRIPTS, MAIN_SCRIPTS } from "./core-hooks-testkit";
-
-const { keepShims } = require("./hook-shims.js");
+import { keepShims } from "./hook-shims.js";
 
 const hooksNaming = (...scripts: string[]) =>
 	JSON.stringify({
@@ -22,11 +21,6 @@ const hooksNaming = (...scripts: string[]) =>
 			],
 		},
 	});
-
-interface Listing {
-	agents?: { startedAt?: unknown }[];
-	why?: string;
-}
 
 function fakePorts(o: {
 	disk?: Record<string, string>;
@@ -82,7 +76,9 @@ const PORTED = {
 	tracked: ["scripts/guard-x.js"],
 	disk: { "scripts/guard-x.js": "real" },
 };
-const buildStartedAt = (t: number): Listing => ({ agents: [{ startedAt: t }] });
+const buildStartedAt = (t: number): Listing => ({
+	agents: [{ sessionId: "s", startedAt: t }],
+});
 
 function shimmed(extra: Partial<Parameters<typeof fakePorts>[0]>) {
 	const first = fakePorts({ ...PORTED, agents: buildStartedAt(150) });
@@ -212,7 +208,7 @@ describe("keepShims", () => {
 		expect(disk).toHaveProperty(["scripts/guard-y.sh"]);
 	});
 
-	it.each([
+	it.each<[string, Listing, string]>([
 		["the listing will not read", { why: "oracle down" }, "oracle down"],
 		[
 			"a record has no start time",
@@ -220,7 +216,7 @@ describe("keepShims", () => {
 			"session s1 has no start time",
 		],
 	])("writes, removes and records nothing where %s", (_, agents, why) => {
-		const { ports, disk, calls } = shimmed({ agents: agents as Listing });
+		const { ports, disk, calls } = shimmed({ agents });
 		const before = { ...disk };
 		calls.runs = 0;
 		expect(keepShims(ports)).toEqual({

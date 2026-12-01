@@ -11,7 +11,7 @@
 
 /**
  * @template {{file: string, line: number, text: string}} H
- * @param {Ctx} ctx
+ * @param {Pick<Ctx, "say" | "warn">} ctx
  * @param {H[]} hits
  * @param {GroupedReport<H>} report
  */

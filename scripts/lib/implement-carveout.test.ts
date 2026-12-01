@@ -1,11 +1,11 @@
 // @vitest-environment node
 
-import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
-
-const carveout = createRequire(__filename)(
-	"./implement-carveout.js",
-) as typeof import("./implement-carveout.js");
+import {
+	isAdjacent,
+	isHardCarveOut,
+	scanSession,
+} from "./implement-carveout.js";
 
 const ORIGINAL_EIGHT = [
 	"scripts/guard-",
@@ -24,25 +24,19 @@ function originalHardCarveOut(paths: string[]): boolean {
 
 describe("isHardCarveOut — original eight items still match", () => {
 	it("matches each of mantahostels#1334's original substrings", () => {
-		expect(carveout.isHardCarveOut(["scripts/guard-file-claim.sh"]).hit).toBe(
-			true,
-		);
-		expect(carveout.isHardCarveOut([".husky/pre-commit"]).hit).toBe(true);
-		expect(carveout.isHardCarveOut(["CLAUDE.md"]).hit).toBe(true);
-		expect(carveout.isHardCarveOut(["AGENTS.md"]).hit).toBe(true);
-		expect(carveout.isHardCarveOut(["docs/working-contract.md"]).hit).toBe(
-			true,
-		);
-		expect(carveout.isHardCarveOut(["docs/doc-map.md"]).hit).toBe(true);
-		expect(carveout.isHardCarveOut([".claude/settings.json"]).hit).toBe(true);
-		expect(carveout.isHardCarveOut(["scripts/session-arbiter.js"]).hit).toBe(
-			true,
-		);
+		expect(isHardCarveOut(["scripts/guard-file-claim.sh"]).hit).toBe(true);
+		expect(isHardCarveOut([".husky/pre-commit"]).hit).toBe(true);
+		expect(isHardCarveOut(["CLAUDE.md"]).hit).toBe(true);
+		expect(isHardCarveOut(["AGENTS.md"]).hit).toBe(true);
+		expect(isHardCarveOut(["docs/working-contract.md"]).hit).toBe(true);
+		expect(isHardCarveOut(["docs/doc-map.md"]).hit).toBe(true);
+		expect(isHardCarveOut([".claude/settings.json"]).hit).toBe(true);
+		expect(isHardCarveOut(["scripts/session-arbiter.js"]).hit).toBe(true);
 	});
 
 	it("does not match an unrelated product path", () => {
-		expect(carveout.isHardCarveOut(["app/page.tsx"]).hit).toBe(false);
-		expect(carveout.isHardCarveOut(["components/Nav.tsx"]).hit).toBe(false);
+		expect(isHardCarveOut(["app/page.tsx"]).hit).toBe(false);
+		expect(isHardCarveOut(["components/Nav.tsx"]).hit).toBe(false);
 	});
 });
 
@@ -61,32 +55,27 @@ describe("isHardCarveOut — mantahostels#2462's widened rules", () => {
 
 	for (const [rule, samplePath] of cases) {
 		it(`${rule} — ${samplePath} now hits, and missed the original list`, () => {
-			expect(carveout.isHardCarveOut([samplePath]).hit).toBe(true);
+			expect(isHardCarveOut([samplePath]).hit).toBe(true);
 			expect(originalHardCarveOut([samplePath])).toBe(false);
 		});
 	}
 
 	it("docs/*.json only matches a direct child of docs/, not a nested one", () => {
-		expect(carveout.isHardCarveOut(["docs/research/foo.json"]).hit).toBe(false);
+		expect(isHardCarveOut(["docs/research/foo.json"]).hit).toBe(false);
 	});
 
 	it("scripts/check-*.js does not match a nested checks directory", () => {
-		expect(carveout.isHardCarveOut(["scripts/nested/check-foo.js"]).hit).toBe(
-			false,
-		);
+		expect(isHardCarveOut(["scripts/nested/check-foo.js"]).hit).toBe(false);
 	});
 
 	it("does not widen to docs/research/, which mixes machinery notes with real business/legal research", () => {
 		expect(
-			carveout.isHardCarveOut(["docs/research/consent-notice-language.md"]).hit,
+			isHardCarveOut(["docs/research/consent-notice-language.md"]).hit,
 		).toBe(false);
 	});
 
 	it("reports which path and rule matched", () => {
-		const r = carveout.isHardCarveOut([
-			"app/page.tsx",
-			"docs/agents/issue-tracker.md",
-		]);
+		const r = isHardCarveOut(["app/page.tsx", "docs/agents/issue-tracker.md"]);
 		expect(r).toEqual({
 			hit: true,
 			path: "docs/agents/issue-tracker.md",
@@ -97,21 +86,18 @@ describe("isHardCarveOut — mantahostels#2462's widened rules", () => {
 
 describe("isAdjacent — unchanged by mantahostels#2462", () => {
 	it("still matches only the two mantahostels#1334 Q3 adjacent paths", () => {
-		expect(carveout.isAdjacent([".claude/settings.json"]).hit).toBe(true);
-		expect(carveout.isAdjacent(["scripts/session-arbiter.js"]).hit).toBe(true);
+		expect(isAdjacent([".claude/settings.json"]).hit).toBe(true);
+		expect(isAdjacent(["scripts/session-arbiter.js"]).hit).toBe(true);
 	});
 
 	it("does not match a widened hard-list-only path", () => {
-		expect(carveout.isAdjacent(["docs/agents/issue-tracker.md"]).hit).toBe(
-			false,
-		);
+		expect(isAdjacent(["docs/agents/issue-tracker.md"]).hit).toBe(false);
 	});
 });
 
 describe("the paths a session committed", () => {
 	function committed(commitCmd: string): string[] {
-		return carveout.scanSession(buildAssistantLine("claude-opus-4", commitCmd))
-			.paths;
+		return scanSession(buildAssistantLine("claude-opus-4", commitCmd)).paths;
 	}
 
 	it("pulls pathspecs after -- from a git commit -m command", () => {
@@ -169,7 +155,7 @@ describe("scanSession", () => {
 				'git commit -m "x" -- scripts/foo.js docs/agents/bar.md',
 			),
 		].join("\n");
-		const s = carveout.scanSession(text);
+		const s = scanSession(text);
 		expect(s.command).toBe("implement");
 		expect(s.model).toBe("opus");
 		expect(s.paths).toEqual(["scripts/foo.js", "docs/agents/bar.md"]);
@@ -183,25 +169,25 @@ describe("scanSession", () => {
 			buildAssistantLine("claude-sonnet-4"),
 			buildAssistantLine("claude-opus-4"),
 		].join("\n");
-		expect(carveout.scanSession(text).model).toBe("mixed");
+		expect(scanSession(text).model).toBe("mixed");
 	});
 
 	it("reports unknown model and null start for a transcript with neither", () => {
-		const s = carveout.scanSession(buildCommandLine("implement", "not-a-date"));
+		const s = scanSession(buildCommandLine("implement", "not-a-date"));
 		expect(s.model).toBe("unknown");
 		expect(s.startedAt).toBeNull();
 	});
 
 	it("reports capped when the head read ends with no <command-name> block", () => {
 		const padding = "x".repeat(1024 * 1024);
-		const s = carveout.scanSession(padding);
+		const s = scanSession(padding);
 		expect(s.command).toBeNull();
 		expect(s.capped).toBe(true);
 	});
 
 	it("does not throw on a half-written line", () => {
 		expect(() =>
-			carveout.scanSession(
+			scanSession(
 				`${buildCommandLine("implement", "2026-08-26T00:00:00Z")}\n{"type":"asse`,
 			),
 		).not.toThrow();

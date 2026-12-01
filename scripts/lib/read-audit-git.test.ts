@@ -3,7 +3,6 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import {
@@ -15,19 +14,20 @@ import {
 	it,
 	vi,
 } from "vitest";
-
-const require = createRequire(import.meta.url);
-const answerOf = (status: number, stdout: string | Buffer) =>
-	`${status}:${createHash("sha1").update(stdout).digest("hex")}`;
-const {
+import { GIT_VALUED } from "./git-options.js";
+import {
 	buildGitRunner,
+	gitCallsOf,
 	keyOf,
 	parseGitRecords,
-	gitCallsOf,
 	stepGitOptions,
-} = require("./read-audit-git.js");
-const { GIT_VALUED } = require("./git-options.js");
+} from "./read-audit-git.js";
 
+const answerOf = (status: number, stdout: string | Buffer) =>
+	`${status}:${createHash("sha1").update(stdout).digest("hex")}`;
+
+const doubtOf = (calls: ReturnType<typeof gitCallsOf>) =>
+	"doubt" in calls ? calls.doubt : undefined;
 const GUARD_DIR = path.join(__dirname, "host-git-guard");
 const GUARD = fs.readFileSync(
 	path.join(__dirname, "host-git-guard/git"),
@@ -206,7 +206,7 @@ describe("gitCallsOf", () => {
 			"read another checkout of this repository",
 		],
 	])("doubts %j %j: %s", (args, opts, doubt) => {
-		expect(gitCallsOf(records(args, opts), NoStanding, ROOT).doubt).toBe(
+		expect(doubtOf(gitCallsOf(records(args, opts), NoStanding, ROOT))).toBe(
 			`a git call (git ${args.join(" ")}) ${doubt}`,
 		);
 	});
@@ -248,7 +248,7 @@ describe("gitCallsOf", () => {
 	])(
 		"doubts a call fed by its standard input or another descriptor, which a run again never has: %j",
 		(words) => {
-			expect(gitCallsOf(records(words), NoStanding, ROOT).doubt).toMatch(
+			expect(doubtOf(gitCallsOf(records(words), NoStanding, ROOT))).toMatch(
 				/a git call \(git .*\) read its standard input or another descriptor/,
 			);
 		},
@@ -271,15 +271,15 @@ describe("gitCallsOf", () => {
 
 	it("doubts a call logged begun and never answered, or answered two ways", () => {
 		const [begun, answered] = records(["ls-files"]);
-		expect(gitCallsOf([begun, begun, answered], NoStanding, ROOT).doubt).toBe(
-			"a git call (git ls-files) was logged without its answer",
-		);
-		expect(gitCallsOf([begun], NoStanding, ROOT).doubt).toMatch(
+		expect(
+			doubtOf(gitCallsOf([begun, begun, answered], NoStanding, ROOT)),
+		).toBe("a git call (git ls-files) was logged without its answer");
+		expect(doubtOf(gitCallsOf([begun], NoStanding, ROOT))).toMatch(
 			/without its answer/,
 		);
 		const other = { ...answered, answer: "0:x" };
 		expect(
-			gitCallsOf([begun, answered, begun, other], NoStanding, ROOT).doubt,
+			doubtOf(gitCallsOf([begun, answered, begun, other], NoStanding, ROOT)),
 		).toBe("a git call (git ls-files) answered differently within the run");
 		expect(
 			gitCallsOf([begun, answered, begun, answered], NoStanding, ROOT),
@@ -292,7 +292,7 @@ describe("gitCallsOf", () => {
 			at: 10,
 			env: { HOME: "/o", TZ: "UTC", WFC_X: "1" },
 		});
-		expect(gitCallsOf(apart, standing, ROOT).doubt).toBe(
+		expect(doubtOf(gitCallsOf(apart, standing, ROOT))).toBe(
 			"a git call (git log) ran under a variable that steers git (HOME, TZ)",
 		);
 		expect(

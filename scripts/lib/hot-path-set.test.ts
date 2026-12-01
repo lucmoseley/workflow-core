@@ -4,16 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import type { TreePorts } from "./guard-host-ports.js";
 import { treePorts } from "./guard-host-ports.js";
-
-const { hotPathSet, isHookRegistration } = require("./hot-path-set.js") as {
-	hotPathSet: (
-		root: string,
-		port: Pick<TreePorts, "read"> & { isFile: (rel: string) => boolean },
-	) => string[];
-	isHookRegistration: (rel: string) => boolean;
-};
+import { hotPathSet, isHookRegistration } from "./hot-path-set.js";
 
 let root: string;
 
