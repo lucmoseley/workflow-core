@@ -123,16 +123,13 @@ const sparsePorts = {
 					"[.[] | {tag_name, body, prerelease, draft}]",
 				]),
 				"microsoft/WSL's releases",
-			).map(({ tag_name, body, prerelease, draft }, i) => {
-				if (typeof tag_name !== "string")
-					throw new Error(`microsoft/WSL's releases: row ${i} has no tag_name`);
-				return {
-					tag_name,
-					body: typeof body === "string" ? body : null,
-					prerelease: prerelease === true,
-					draft: draft === true,
-				};
-			}),
+				{ tag_name: "string" },
+			).map(({ tag_name, body, prerelease, draft }) => ({
+				tag_name,
+				body: typeof body === "string" ? body : null,
+				prerelease: prerelease === true,
+				draft: draft === true,
+			})),
 		),
 	findFiled: (title) =>
 		ghRead(

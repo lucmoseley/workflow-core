@@ -14,7 +14,7 @@ const { WIDE_SHA } = require("./git.js");
 const { readDefaultChangedBase } = require("./changed-selection.js");
 const { gitRead, readUntrackedFiles } = require("./dirty-tree.js");
 const { ghJson, parseErrLine } = require("./gh.js");
-const { numberedObjectsOrThrow } = require("./json-shape.js");
+const { objectsOrThrow } = require("./json-shape.js");
 const { hostRoot } = require("./host-root.js");
 const { scriptPath } = require("./script-path.js");
 const { escapeRe } = require("./regex-group.js");
@@ -256,7 +256,7 @@ const openTicketFinder = (root) => {
 function listOpenIssues(root) {
 	try {
 		return {
-			rows: numberedObjectsOrThrow(
+			rows: objectsOrThrow(
 				ghJson(
 					[
 						"issue",
@@ -271,11 +271,8 @@ function listOpenIssues(root) {
 					{ cwd: root, timeout: TICKET_TIMEOUT_MS },
 				),
 				"open issues",
-			).map(({ number, title }) => {
-				if (typeof title !== "string")
-					throw new Error(`open issues: #${number} has no title`);
-				return { number, title };
-			}),
+				{ number: "number", title: "string" },
+			).map(({ number, title }) => ({ number, title })),
 		};
 	} catch (error) {
 		return { failed: parseErrLine(error) };

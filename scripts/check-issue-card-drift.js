@@ -6,7 +6,7 @@ const { ghIssueListAll, raiseGhFailure } = require("./lib/gh");
 const {
 	asObject,
 	namedLabels,
-	numberedObjectsOrThrow,
+	objectsOrThrow,
 } = require("./lib/json-shape.js");
 const { takesLabel } = require("./lib/takes-label");
 
@@ -81,7 +81,7 @@ function cardMaps(items) {
 /** @param {string} state @returns {GhIssue[]} */
 const ghIssues = (state) => {
 	const what = `the ${state} issues`;
-	return numberedObjectsOrThrow(
+	return objectsOrThrow(
 		ghIssueListAll(`${state} issues`, [
 			"--state",
 			state,
@@ -89,11 +89,10 @@ const ghIssues = (state) => {
 			"number,title,state,closedAt,url,parent,labels",
 		]),
 		what,
-	).map((i, n) => {
+		{ number: "number", state: "string" },
+	).map((i) => {
 		const { number, title, closedAt, url } = i;
 		const parent = asObject(i.parent);
-		if (typeof i.state !== "string")
-			throw new Error(`${what}: row ${n} has no state`);
 		return {
 			number,
 			title: typeof title === "string" ? title : "",

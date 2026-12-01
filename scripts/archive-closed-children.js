@@ -15,7 +15,7 @@ const {
 	buildArchiveContainerTitle,
 	subIssueTotal,
 } = require("./lib/issue-tree");
-const { numberedObjectsOrThrow } = require("./lib/json-shape.js");
+const { objectsOrThrow } = require("./lib/json-shape.js");
 
 /** @param {string | undefined} state */
 const isClosed = (state) => (state ?? "").toLowerCase() === "closed";
@@ -40,10 +40,12 @@ runCheck({
  * @returns {SubIssue[]}
  */
 function parseSubIssues(rows, what) {
-	return numberedObjectsOrThrow(rows, what).map((r, i) => {
+	return objectsOrThrow(rows, what, {
+		number: "number",
+		id: "number",
+		state: "string",
+	}).map((r) => {
 		const { number, id, state, title, pull_request, sub_issues_summary } = r;
-		if (typeof id !== "number" || typeof state !== "string")
-			throw new Error(`${what}: row ${i} has no numeric id or no state`);
 		return {
 			number,
 			id,
@@ -61,10 +63,10 @@ function parseSubIssues(rows, what) {
  */
 function findOrphanContainer(title) {
 	const what = `the issues titled "${title}"`;
-	/** @type {(Record<string, unknown> & {number: number})[]} */
+	/** @type {import("./lib/json-shape.js").RowOf<{number: "number"}>[]} */
 	let rows;
 	try {
-		rows = numberedObjectsOrThrow(
+		rows = objectsOrThrow(
 			ghJson([
 				"issue",
 				"list",
@@ -78,6 +80,7 @@ function findOrphanContainer(title) {
 				String(ISSUE_LIST_LIMIT),
 			]),
 			what,
+			{ number: "number" },
 		);
 	} catch (e) {
 		return raiseGhFailure(

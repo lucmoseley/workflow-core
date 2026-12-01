@@ -20,11 +20,7 @@ const {
 	sizeLineCandidates,
 } = require("./size-line-check.js");
 const { readSubIssues } = require("./issue-tree.js");
-const {
-	labelNames,
-	numberedObjectsOrThrow,
-	objectsOrThrow,
-} = require("./json-shape.js");
+const { labelNames, objectsOrThrow } = require("./json-shape.js");
 const { fromEnv } = require("./session-id.js");
 const { takesLabel, takesRefusal } = require("./takes-label.js");
 const {
@@ -752,14 +748,9 @@ function checkKnownLabels(io, ports, repo, labels) {
 	try {
 		const what = `${repo}'s labels`;
 		known = new Set(
-			objectsOrThrow(
-				ghApiSlurp([`repos/${repo}/labels`], {}, ports.gh),
-				what,
-			).map((l, i) => {
-				if (typeof l.name !== "string")
-					throw new Error(`${what}: row ${i} has no name`);
-				return l.name;
-			}),
+			objectsOrThrow(ghApiSlurp([`repos/${repo}/labels`], {}, ports.gh), what, {
+				name: "string",
+			}).map((l) => l.name),
 		);
 	} catch (e) {
 		return io.fail(
@@ -866,19 +857,15 @@ function readSiblings(io, ports, repo, parent) {
 	if (parent === undefined) return [];
 	try {
 		const what = `#${parent}'s sub-issues`;
-		return numberedObjectsOrThrow(
-			readSubIssues(parent, repo, {}, ports.gh),
-			what,
-		).map((k, i) => {
-			if (typeof k.state !== "string")
-				throw new Error(`${what}: row ${i} has no state`);
-			return {
-				number: k.number,
-				state: k.state,
-				body: typeof k.body === "string" ? k.body : "",
-				labels: labelNames(k.labels),
-			};
-		});
+		return objectsOrThrow(readSubIssues(parent, repo, {}, ports.gh), what, {
+			number: "number",
+			state: "string",
+		}).map((k) => ({
+			number: k.number,
+			state: k.state,
+			body: typeof k.body === "string" ? k.body : "",
+			labels: labelNames(k.labels),
+		}));
 	} catch (e) {
 		io.out(
 			`Could not list #${parent}'s sub-issues (${parseErrLine(e)}) — filing without the shared-file check.\n`,

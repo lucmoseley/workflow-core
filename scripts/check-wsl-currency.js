@@ -48,16 +48,12 @@ function readRelease(args, parse) {
  * @returns {import("./lib/wsl-currency.js").ReleaseRow[]}
  */
 const parseReleaseRows = (raw) =>
-	objectsOrThrow(raw, "WSL's releases").map(
-		({ tag_name, prerelease, draft }, i) => {
-			if (typeof tag_name !== "string")
-				throw new Error(`WSL's releases: row ${i} has no tag_name`);
-			return {
-				tag_name,
-				prerelease: prerelease === true,
-				draft: draft === true,
-			};
-		},
+	objectsOrThrow(raw, "WSL's releases", { tag_name: "string" }).map(
+		({ tag_name, prerelease, draft }) => ({
+			tag_name,
+			prerelease: prerelease === true,
+			draft: draft === true,
+		}),
 	);
 
 runCheck({

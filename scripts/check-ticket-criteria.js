@@ -4,7 +4,7 @@ const { runCheck } = require("./lib/check");
 const { ghIssueListAll, raiseGhFailure } = require("./lib/gh");
 const {
 	namedLabels,
-	numberedObjectsOrThrow,
+	objectsOrThrow,
 	stringOrNull,
 } = require("./lib/json-shape.js");
 const {
@@ -29,7 +29,7 @@ const {
 /** @returns {ClosedIssue[]} */
 function readClosed() {
 	try {
-		return numberedObjectsOrThrow(
+		return objectsOrThrow(
 			ghIssueListAll("closed issues", [
 				"--state",
 				"closed",
@@ -37,19 +37,16 @@ function readClosed() {
 				"number,title,body,labels,stateReason,closedAt,url",
 			]),
 			"the closed issues",
-		).map((i, n) => {
-			if (typeof i.title !== "string" || typeof i.url !== "string")
-				throw new Error(`the closed issues: row ${n} has no title or no url`);
-			return {
-				number: i.number,
-				title: i.title,
-				url: i.url,
-				body: stringOrNull(i.body),
-				labels: namedLabels(i.labels),
-				stateReason: stringOrNull(i.stateReason),
-				closedAt: stringOrNull(i.closedAt),
-			};
-		});
+			{ number: "number", title: "string", url: "string" },
+		).map((i) => ({
+			number: i.number,
+			title: i.title,
+			url: i.url,
+			body: stringOrNull(i.body),
+			labels: namedLabels(i.labels),
+			stateReason: stringOrNull(i.stateReason),
+			closedAt: stringOrNull(i.closedAt),
+		}));
 	} catch (e) {
 		return raiseGhFailure(e);
 	}

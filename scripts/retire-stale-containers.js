@@ -24,7 +24,6 @@ const { takesLabel } = require("./lib/takes-label");
 const {
 	asObject,
 	namedLabels,
-	numberedObjectsOrThrow,
 	objectsOrThrow,
 	stringOrUndefined,
 } = require("./lib/json-shape.js");
@@ -60,19 +59,18 @@ const namesOf = (iss) =>
  * @returns {Issue[]}
  */
 const parseIssues = (rows) =>
-	numberedObjectsOrThrow(rows, "the open issues").map((i) => {
-		if (typeof i.title !== "string")
-			throw new Error(`the open issues: #${i.number} has no title`);
-		return {
-			number: i.number,
-			title: i.title,
-			state: stringOrUndefined(i.state),
-			labels: namedLabels(i.labels),
-			parent_issue_url: stringOrUndefined(i.parent_issue_url),
-			repository_url: stringOrUndefined(i.repository_url),
-			pull_request: i.pull_request,
-		};
-	});
+	objectsOrThrow(rows, "the open issues", {
+		number: "number",
+		title: "string",
+	}).map((i) => ({
+		number: i.number,
+		title: i.title,
+		state: stringOrUndefined(i.state),
+		labels: namedLabels(i.labels),
+		parent_issue_url: stringOrUndefined(i.parent_issue_url),
+		repository_url: stringOrUndefined(i.repository_url),
+		pull_request: i.pull_request,
+	}));
 
 /**
  * @param {number} n

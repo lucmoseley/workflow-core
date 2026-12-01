@@ -46,13 +46,10 @@ const STALE_CAPTURE_DAYS = 7;
  */
 
 /**
- * @param {Record<string, unknown>} o
- * @param {number} i
+ * @param {import("./json-shape.js").RowOf<{id: "number"}>} o
  * @returns {GhComment}
  */
-function parseGhComment(o, i) {
-	if (typeof o.id !== "number")
-		throw new Error(`the tracker's comments: row ${i} has no numeric id`);
+function parseGhComment(o) {
 	return {
 		id: o.id,
 		issue_url: stringOrUndefined(o.issue_url),
@@ -97,6 +94,7 @@ function fetchCaptures() {
 			"per_page=100",
 		]),
 		"the tracker's comments",
+		{ id: "number" },
 	).map(parseGhComment);
 
 	const now = Date.now();

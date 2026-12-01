@@ -443,14 +443,11 @@ function readTicketComments(repo, n) {
 	return objectsOrThrow(
 		ghApiSlurp([`repos/${repo}/issues/${n}/comments`]),
 		what,
-	).map(({ body, created_at }, i) => {
-		if (typeof created_at !== "string")
-			throw new Error(`${what}: row ${i} has no created_at`);
-		return {
-			body: typeof body === "string" ? body : "",
-			createdAt: created_at,
-		};
-	});
+		{ created_at: "string" },
+	).map(({ body, created_at }) => ({
+		body: typeof body === "string" ? body : "",
+		createdAt: created_at,
+	}));
 }
 
 /** @param {string} draft */

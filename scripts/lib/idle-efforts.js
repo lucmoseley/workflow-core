@@ -11,12 +11,7 @@ const { refKey } = require("./issue-ref.js");
 const { isGateHolding } = require("./issue-gate.js");
 const { scriptPath } = require("./script-path.js");
 const { URGENT_LABEL } = require("./urgent-label.js");
-const {
-	asObject,
-	numberedObjectsOrThrow,
-	objectsOrThrow,
-	stringMembers,
-} = require("./json-shape.js");
+const { asObject, objectsOrThrow, stringMembers } = require("./json-shape.js");
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 // guess, #3588
@@ -228,11 +223,9 @@ function buildReadings({ rootsOf, trackers, loop, now }) {
  */
 const isBlocked = (raw, what) => {
 	const conn = asObject(raw);
-	const states = objectsOrThrow(conn?.nodes, what).map((b, i) => {
-		if (typeof b.state !== "string")
-			throw new Error(`${what}: row ${i} has no state`);
-		return b.state;
-	});
+	const states = objectsOrThrow(conn?.nodes, what, { state: "string" }).map(
+		(b) => b.state,
+	);
 	const total = conn?.totalCount;
 	if (typeof total !== "number") throw new Error(`${what}: no totalCount`);
 	return total > states.length || states.includes("OPEN");
@@ -260,9 +253,10 @@ function parseIssueNode(raw, now) {
 		),
 		blocked: isBlocked(i.blockedBy, `#${i.number}'s blockers`),
 		gated: isGateHolding(typeof body === "string" ? body : "", now),
-		children: numberedObjectsOrThrow(
+		children: objectsOrThrow(
 			asObject(i.subIssues)?.nodes,
 			`#${i.number}'s sub-issues`,
+			{ number: "number" },
 		).map((k) => {
 			const repo = asObject(k.repository)?.nameWithOwner;
 			return { repo: typeof repo === "string" ? repo : "", number: k.number };

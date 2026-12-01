@@ -9,7 +9,7 @@ const {
 	raiseGhFailure,
 } = require("./lib/gh");
 const { resolveGate } = require("./lib/issue-gate");
-const { asObject, labelNames } = require("./lib/json-shape.js");
+const { asObject, labelNames, objectsOrThrow } = require("./lib/json-shape.js");
 const { worktreeRoot } = require("./lib/host-root.js");
 const {
 	DEFAULT_TIMEOUT_S,
@@ -38,16 +38,15 @@ const carriesWatchLabel = (iss) =>
  */
 
 /**
- * @param {Record<string, unknown>[]} rows
+ * @param {unknown} rows
  * @returns {GateIssue[]}
  */
 const parseGateIssues = (rows) =>
-	rows.flatMap(({ number, title, html_url, body, state, pull_request }, i) => {
+	objectsOrThrow(rows, "the gate issues", {
+		number: "number",
+		state: "string",
+	}).flatMap(({ number, title, html_url, body, state, pull_request }) => {
 		if (pull_request) return [];
-		if (typeof number !== "number" || typeof state !== "string")
-			throw new Error(
-				`the gate issues: row ${i} has no numeric number or no state`,
-			);
 		return [
 			{
 				number,

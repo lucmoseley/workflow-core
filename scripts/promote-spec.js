@@ -14,11 +14,7 @@ const {
 	scriptIo,
 } = require("./lib/tracker-ops.js");
 
-const {
-	labelNames,
-	numberedObjectsOrThrow,
-	objectsOrThrow,
-} = require("./lib/json-shape.js");
+const { labelNames, objectsOrThrow } = require("./lib/json-shape.js");
 
 const USAGE = `usage: node ${scriptPath("promote-spec.js")} <brief>`;
 
@@ -36,13 +32,12 @@ const isSpec = (raw) => raw.labels.includes("kind:spec");
  * @returns {SubIssue[]}
  */
 const readSubIssues = (repo, n) =>
-	numberedObjectsOrThrow(
+	objectsOrThrow(
 		ghApiSlurp([`repos/${repo}/issues/${n}/sub_issues`]),
 		`#${n}'s sub-issues`,
+		{ number: "number", id: "number", state: "string" },
 	).map((o) => {
 		const { number, id, state, title, html_url } = o;
-		if (typeof id !== "number" || typeof state !== "string")
-			throw new Error(`#${n}'s sub-issues: #${number} has no id or state`);
 		return {
 			number,
 			id,
@@ -59,7 +54,7 @@ const readSubIssues = (repo, n) =>
  * @returns {number[]}
  */
 const readRemovedSubIssues = (repo, brief) =>
-	numberedObjectsOrThrow(
+	objectsOrThrow(
 		objectsOrThrow(
 			ghApiSlurp([`repos/${repo}/issues/${brief}/timeline`]),
 			`#${brief}'s timeline`,
@@ -67,6 +62,7 @@ const readRemovedSubIssues = (repo, brief) =>
 			.filter((e) => e.event === "sub_issue_removed")
 			.map((e) => e.sub_issue),
 		`#${brief}'s removed sub-issues`,
+		{ number: "number" },
 	)
 		.filter((sub) => sub.number)
 		.map((sub) => sub.number);
