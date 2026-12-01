@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 const { runCheck } = require("./lib/check.js");
+const { vitestRunner } = require("./lib/vitest-runner.js");
 const {
 	BUDGET_ARMED_BY,
 	CEILING_MS,
@@ -181,11 +182,10 @@ function reportBreach(ctx, marker, target) {
 function warnUnjudged(ctx, noRun, shards) {
 	/** @param {string[]} slots */
 	const shardText = (slots) =>
-		`No green run of shard ${slots.join(", ")} is recorded, so it is unjudged: run it with \`npm run test -- --full=other --shard=<k/n>\`, or wait for the lander's next shard runs.`;
+		`No green run of shard ${slots.join(", ")} is recorded, so it is unjudged: run it with \`${vitestRunner()} --full=other --shard=<k/n>\`, or wait for the lander's next shard runs.`;
 	const lines = [];
 	if (noRun) {
-		const text =
-			"No green whole vitest suite is recorded, so the margin is unjudged: run one with `npm run test -- --full=other --queue`, or wait for the lander's next run.";
+		const text = `No green whole vitest suite is recorded, so the margin is unjudged: run one with \`${vitestRunner()} --full=other --queue\`, or wait for the lander's next run.`;
 		ctx.warn("SUITE-MARGIN-UNJUDGED", text, {}, "SUITE-MARGIN-UNJUDGED");
 		lines.push(text);
 	}

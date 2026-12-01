@@ -120,6 +120,7 @@ const {
 /** @typedef {import("./lib/part-suite-peak.js").PartAdmission} PartAdmission */
 const { worktreeRoot } = require("./lib/host-root.js");
 const { readDeclaredCommand } = require("./lib/workflow-core-config.js");
+const { vitestRunner } = require("./lib/vitest-runner.js");
 const { VERIFIED_REF } = require("./lib/landing-refs.js");
 const { readTouchedBase, selectTouched } = require("./lib/touched-tests.js");
 const { yieldToWhole } = require("./lib/cpu-yield.js");
@@ -1089,7 +1090,7 @@ function refuseNarrowing(options, cause) {
 		narrowingRefusal({
 			ruling: "(#2698)",
 			cause,
-			wholeSuite: `npm run test -- --full=<cause>    (one of: ${FULL_CAUSES.join(", ")})`,
+			wholeSuite: `${vitestRunner()} --full=<cause>    (one of: ${FULL_CAUSES.join(", ")})`,
 		}),
 	);
 	return Promise.resolve(1);

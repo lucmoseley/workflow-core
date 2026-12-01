@@ -71,13 +71,15 @@ describe("the session's in-flight test runs, read from the launcher's run record
 			{
 				pid: 11,
 				startedAt: AT,
-				command: "npm run test -- --queue",
+				command: expect.stringMatching(/ \S*run-vitest\.js --queue$/),
 				lane: "touched",
 			},
 			{
 				pid: 12,
 				startedAt: AT + 1000,
-				command: "npm run test -- --queue a.test.ts",
+				command: expect.stringMatching(
+					/ \S*run-vitest\.js --queue a\.test\.ts$/,
+				),
 				lane: "named",
 			},
 		]);
@@ -229,7 +231,7 @@ describe("the background-job wait (#5716)", () => {
 		expect(code).toBe(5);
 		expect(now).toBe(540_000);
 		expect(s.out.join("")).toBe(
-			"CEILING: after 540 s this session still holds PID 11, started 2026-11-24T10:00:00.000Z, `npm run test -- --queue`; re-run this wait to keep waiting.\n",
+			"CEILING: after 540 s this session still holds PID 11, started 2026-11-24T10:00:00.000Z, `NODE_OPTIONS=--max-old-space-size=2048 node scripts/run-vitest.js --queue`; re-run this wait to keep waiting.\n",
 		);
 	});
 

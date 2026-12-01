@@ -4,7 +4,6 @@ import { requiredGroup } from "./regex-group.mts";
 const HINT = /npm run ([\w:-]*)/g;
 
 const ADOPTER_DECLARES = new Set([
-	"test",
 	"test:changed",
 	"test:py",
 	"check:sh",
@@ -17,6 +16,7 @@ const EXEMPT: Record<string, string[]> = {
 	"scripts/check-tracker-sweep.js": ["check:"],
 	"scripts/generate-rule-fragments.js": ["gen:rule-fragments"],
 	"scripts/lib/infer-commands.js": [""],
+	"scripts/lib/suite-queue.js": ["test"],
 };
 
 export function hintsIn(rel: string, text: string): string[] {

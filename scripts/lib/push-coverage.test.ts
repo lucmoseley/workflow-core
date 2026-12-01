@@ -93,7 +93,7 @@ it("carries the pass store's own fault notice under the files it then counts unc
 			"warning: no local pass covers 1 of the 1 test file your work touches, so the lander runs it first, and a red there costs a lander run and a drop (#5016):",
 			"  a.test.ts",
 			"pass store: unreadable — every selected file runs (#4790).",
-			"Run them with `node scripts/run-vitest.js`. The push stands: the lander still runs the full suite.",
+			"Run them with `NODE_OPTIONS=--max-old-space-size=2048 node scripts/run-vitest.js`. The push stands: the lander still runs the full suite.",
 		].join("\n"),
 	);
 });
