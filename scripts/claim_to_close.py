@@ -15,8 +15,24 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
 import transcript_corpus as tc
 from fail_open import fail_open
+from is_under import relative_under
+from wfc_bin import bin_path
 
-# #6184
+TOOL_CAP_S = 610  # #6184 guess: the harness's 600 s foreground Bash cap plus 10 s slack
+READ_CAP_S = 120  # #6184 guess: no Read, Edit, Write or Grep call runs past 2 min
+IDLE_GAP_S = 120  # #6184 guess: a response 2 min after a turn end is not model time
+REVIEW_JOIN_S = 60  # #6185 guess: a dispatch within 1 min of its round's end joins it
+REVIEW_SKILL_S = (
+    600  # #6185 guess: a code-review Skill call 10 min before a dispatch opens it
+)
+RESULT_HEAD = (
+    300  # #6201 measured: all 511 of #6185's job-dir denies name it by character 160
+)
+NOTIF_HEAD = (
+    400  # #6185 guess: a notification's tool-use id sits in its first 400 characters
+)
+LABEL_BATCH = 80  # #6184 guess: issues per GraphQL call, under GitHub's node limit
+LABELS_PER_ISSUE = 30  # #6184 guess: no ticket carries 30 labels
 
 CLAIM_RES = [
     re.compile(r"claim-issue\.js\s+(?:--?\S+\s+)*#?(\d+)"),
@@ -274,7 +290,7 @@ class Session:
                 self.results[tid] = (
                     ts,
                     bool(b.get("is_error")),
-                    text_of(b.get("content"), "\n")[:300],
+                    text_of(b.get("content"), "\n")[:RESULT_HEAD],
                 )
                 if tid in self.tools and self.tools[tid]["end"] is None:
                     self.tools[tid]["end"] = ts
@@ -293,7 +309,7 @@ class Session:
         if not r.get("isMeta"):
             tx = text_of(c, "\n").lstrip()
             if tx.startswith("<task-notification"):
-                self.notifs.append((ts, tx[:400]))
+                self.notifs.append((ts, tx[:NOTIF_HEAD]))
         origin = (r.get("origin") or {}).get("kind")
         txt = text_of(c)
         if origin == "human" or r.get("promptSource") in ("typed", "queued"):
@@ -313,7 +329,7 @@ class Session:
             p = a.get("prompt")
             ptxt = p if isinstance(p, str) else text_of(p)
             if ptxt and ptxt.lstrip().startswith("<task-notification"):
-                self.notifs.append((ts, ptxt[:400]))
+                self.notifs.append((ts, ptxt[:NOTIF_HEAD]))
             ok = (a.get("origin") or {}).get("kind")
             txt = str(a.get("prompt") or a.get("content") or "")
             if ok == "task-notification" or "<task-notification>" in txt:
@@ -383,9 +399,9 @@ def _binding(outstanding, tools):
 def _tool_segments(tb, ts, nts):
     cap = None
     if tb["name"] in ("Bash", "TaskOutput", "BashOutput") and not tb["bg"]:
-        cap = tb["start"] + 610
+        cap = tb["start"] + TOOL_CAP_S
     elif tb["cls"] == "read_edit":
-        cap = tb["start"] + 120
+        cap = tb["start"] + READ_CAP_S
     if cap is not None and nts > cap:
         out = [(ts, cap, "tool:" + tb["cls"], None)] if cap > ts else []
         return out + [(max(ts, cap), nts, "stall:" + tb["cls"], None)]
@@ -397,7 +413,7 @@ def _decided(nkind, ndata, ctx):
         return "compaction", None
     if nkind == "A":
         mid = ndata["mid"]
-        if ctx["idle"] and ctx["gap"] > 120:
+        if ctx["idle"] and ctx["gap"] > IDLE_GAP_S:
             return "idle_then_model", mid
         if (ctx["msgs"].get(mid) or {}).get("model") == "<synthetic>":
             return "api_error_limit", mid
@@ -476,17 +492,19 @@ def review_rounds(s, t0, t1):
         r = s.results.get(u[1])
         if r is None:
             return notif_at.get(u[1], u[0])
-        if ASYNC_RESULT.search(r[2][:300]):
+        if ASYNC_RESULT.search(r[2]):
             return notif_at.get(u[1], r[0])
         return r[0]
 
     clusters = []
     for u in revdisp:
         d = done_at(u)
-        if clusters and u[0] <= clusters[-1][1] + 60:
+        if clusters and u[0] <= clusters[-1][1] + REVIEW_JOIN_S:
             clusters[-1][1] = max(clusters[-1][1], d)
         else:
-            st = max([x for x in skills if u[0] - 600 <= x <= u[0]] or [u[0]])
+            st = max(
+                [x for x in skills if u[0] - REVIEW_SKILL_S <= x <= u[0]] or [u[0]]
+            )
             clusters.append([st, max(d, u[0])])
     out = []
     for j, (st, en) in enumerate(clusters):
@@ -545,26 +563,25 @@ def window_row(s, w, segs):
 def repo_of(cwd, home):
     if not cwd:
         return None
-    m = re.match(re.escape(home.rstrip("/")) + r"/([^/]+)", cwd)
-    if not m:
+    rel = relative_under(home, cwd)
+    if not rel:
         return "tmp"
-    name = m.group(1)
+    name = rel.split(os.sep, 1)[0]
     if name == "workflow-core" and re.search(r"/\.claude/tmp/[^/]*manta", cwd):
         return "mantahostels-sandbox"
     return name
 
 
-def read_session(path, until):
+def read_session(path, until, tally):
     s = Session(until)
-    tally = Counter()
     for line, r in tc.records_with_lines(path, tally):
         s.feed(line, r)
     s.ev.sort(key=lambda e: e[0])
     return s
 
 
-def session_rows(path, *, since, until, home):
-    s = read_session(path, until)
+def session_rows(path, *, since, until, home, tally):
+    s = read_session(path, until, tally)
     claims = [c for c in s.claims if c[0] >= since]
     if not s.ev or not claims:
         return []
@@ -621,10 +638,14 @@ def repo_tracker(repo, home):
     except (OSError, ValueError) as error:
         fail_open(error, f"{repo}: tracker read from its origin remote")
     p = subprocess.run(
-        ["git", "-C", root, "remote", "get-url", "origin"],
+        [bin_path("git"), "-C", root, "remote", "get-url", "origin"],
         capture_output=True,
         text=True,
     )
+    if p.returncode:
+        fail_open(
+            RuntimeError(p.stderr.strip()), f"{repo}: no tracker, kind 'unlabelled'"
+        )
     m = re.search(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?$", p.stdout.strip())
     return m.group(1) if m else None
 
@@ -634,15 +655,15 @@ def fetch_labels(want):
     for tracker, nums in want.items():
         owner, name = tracker.split("/")
         nums = sorted(nums)
-        for i in range(0, len(nums), 80):
+        for i in range(0, len(nums), LABEL_BATCH):
             parts = " ".join(
-                f"i{n}: issue(number: {n}) {{ number labels(first: 30) {{ nodes {{ name }} }} }}"
-                for n in nums[i : i + 80]
+                f"i{n}: issue(number: {n}) {{ number labels(first: {LABELS_PER_ISSUE}) {{ nodes {{ name }} }} }}"
+                for n in nums[i : i + LABEL_BATCH]
             )
             q = f'query {{ repository(owner: "{owner}", name: "{name}") {{ {parts} }} }}'
             for _attempt in range(2):
                 p = subprocess.run(
-                    ["gh", "api", "graphql", "-f", f"query={q}"],
+                    [bin_path("gh"), "api", "graphql", "-f", f"query={q}"],
                     capture_output=True,
                     text=True,
                 )
@@ -652,9 +673,15 @@ def fetch_labels(want):
                 data = json.loads(p.stdout).get("data", {}).get("repository") or {}
             except ValueError as error:
                 fail_open(
-                    error, f"{tracker} from #{nums[i]}: no labels, kind 'unlabelled'"
+                    error,
+                    f"{tracker} from #{nums[i]}: no labels, kind 'unlabelled' ({p.stderr.strip()})",
                 )
                 continue
+            if p.returncode:
+                fail_open(
+                    RuntimeError(p.stderr.strip()),
+                    f"{tracker} from #{nums[i]}: kind 'unlabelled' for issues it did not return",
+                )
             for v in data.values():
                 if v:
                     out[f"{tracker}#{v['number']}"] = [
@@ -724,10 +751,13 @@ def extract(args):
     home = os.path.expanduser("~")
     seat_dirs = args.seat or list(tc.seats())
     rows = []
+    tally = Counter()
     for path in candidates(seat_dirs, since):
         try:
-            rows.extend(session_rows(path, since=since, until=until, home=home))
-        except (ValueError, TypeError, KeyError, AttributeError) as error:
+            rows.extend(
+                session_rows(path, since=since, until=until, home=home, tally=tally)
+            )
+        except ValueError as error:
             fail_open(error, f"{path} skipped")
     label_rows(rows, home=home, cache=load_label_cache(args.labels))
     rows.sort(key=lambda r: (r["claim"], r["repo"] or "", r["issue"]))
@@ -737,15 +767,24 @@ def extract(args):
                 json.dumps({k: r[k] for k in FIELDS}, separators=(",", ":")) + "\n"
             )
     mean = sum(r["processing_min"] for r in rows) / len(rows) if rows else 0.0
-    print(f"{len(rows)} closed windows, mean processing {mean:.1f} min -> {args.out}")
+    print(
+        f"{len(rows)} closed windows, mean processing {mean:.1f} min -> {args.out} "
+        + tc.counts_line(tally)
+    )
 
 
-BOOT = 1000
-ALPHA = 0.05
-# #6200
+BOOT = 1000  # #6201 guess: resamples enough for a stable 5th percentile
+ALPHA = 0.05  # #6200 guess: one-sided 95%, the practice note's example level
+PER_RESPONSE_S = 3.2  # #6184 measured 3.16 s fixed cost per response, least squares
+LEVER_DAYS = 7  # #6200 guess: one week holds day-of-week mix
+REVIEWED_MIN = (
+    80  # #6200 measured 80 reviewed tickets per arm for 80% power on a 30% cut
+)
+SCRATCH_DAYS = 1  # #6200 measured 0 denies passes 95% after about 2 h
+PROCESSING_DAYS = 14  # #6200 guess: two weeks, as long as the base
 LEVERS = (
-    ("A", "tool calls per tool-calling response", "rose", 7, 0),
-    ("B", "review-wait minutes per reviewed ticket", "fell", 7, 80),
+    ("A", "tool calls per tool-calling response", "rose", 0),
+    ("B", "review-wait minutes per reviewed ticket", "fell", REVIEWED_MIN),
 )
 
 
@@ -879,7 +918,7 @@ def fmt(v):
 
 def print_reading(label, rd, *, direction=None, floor=None):
     if rd is None:
-        print(f"{label}: no stratum holds rows on both sides")
+        print(f"{label}  -> {floor or 'no stratum holds rows on both sides'}")
         return
     lo, hi = rd["base_ci"]
     alo, ahi = rd["after_ci"]
@@ -908,65 +947,97 @@ def print_reading(label, rd, *, direction=None, floor=None):
     )
 
 
-def compare(base_path, after_path):
+def after_window(after, live_from, min_days):
+    live = [r for r in after if ts_of(r["claim"]) >= live_from.get(r["repo"], 0)]
+    by_repo = defaultdict(list)
+    for r in live:
+        by_repo[r["repo"]].append(r)
+    short = sorted(k for k, v in by_repo.items() if span_days(v) < min_days)
+    return [r for r in live if r["repo"] not in short], short
+
+
+def floor_note(rows, short, min_days):
+    note = (
+        f"  repos under {min_days} d, left out: {', '.join(map(str, short))}"
+        if short
+        else ""
+    )
+    if not rows:
+        return note, f"NO VERDICT: no repo has {min_days} d of after rows"
+    return note, None
+
+
+def compare(base_path, after_path, live_from):
     base, after = load_rows(base_path), load_rows(after_path)
     if not base or not after:
         sys.exit("compare: both row files must hold rows")
     rng = random.Random(6200)
-    days = span_days(after)
     print(
-        f"base {len(base)} windows over {span_days(base):.1f} d; after {len(after)} windows over {days:.1f} d"
+        f"base {len(base)} windows over {span_days(base):.1f} d; after {len(after)} windows over {span_days(after):.1f} d"
     )
     print(
         "Post-stratified to the base's repo x kind weights; strata absent from the after rows are dropped.\n"
     )
-    for key, figure, direction, min_days, min_rows in LEVERS:
-        rd = reading(base, after, key, rng)
-        floor = None
-        if days < min_days:
-            floor = f"NO VERDICT: after-window {days:.1f} d < {min_days} d"
-        elif rd and rd["n_after"] < min_rows:
+    for key, figure, direction, min_rows in LEVERS:
+        rows, short = after_window(after, live_from, LEVER_DAYS)
+        note, floor = floor_note(rows, short, LEVER_DAYS)
+        rd = reading(base, rows, key, rng) if rows else None
+        if not floor and rd and rd["n_after"] < min_rows:
             floor = f"NO VERDICT: {rd['n_after']} rows < {min_rows}"
         print_reading(f"{key}: {figure}", rd, direction=direction, floor=floor)
-        if key == "A":
+        if note:
+            print(note)
+        if key == "A" and rd:
+            calls = sum(r["tool_calls"] for r in rows) / len(rows)
+            saved = calls * (1 / rd["base"] - 1 / rd["after"]) * PER_RESPONSE_S / 60
+            print(
+                f"  minutes per ticket: {saved:.2f} (responses avoided x {PER_RESPONSE_S} s)"
+            )
             print_reading(
                 "   context: batch share (responses issuing more than one call)",
-                reading(base, after, "batch", rng),
+                reading(base, rows, "batch", rng),
             )
-        if key == "B":
+        if key == "B" and rd:
             print_reading(
                 "   context: review rounds per reviewed ticket",
-                reading(base, after, "rounds", rng),
+                reading(base, rows, "rounds", rng),
             )
         print()
-    print_scratch(base, after, days)
-    print_processing(base, after, rng)
+    print_scratch(base, after, live_from)
+    print_processing(base, after, live_from, rng)
     print("\nD and C: their figures come from #6196 and #6197, not from these rows.")
 
 
-def print_scratch(base, after, days):
-    kb = sum(r["job_dir_scratch_denies"] for r in base)
-    ka = sum(r["job_dir_scratch_denies"] for r in after)
-    nb, na = len(base), len(after)
-    p = binom_cdf(ka, ka + kb, na / (na + nb))
-    upper = poisson_upper(ka, ALPHA) / na
-    verdict = "PASS" if p < ALPHA else "FAIL"
-    if days < 1:
-        verdict = f"NO VERDICT: after-window {days:.1f} d < 1 d"
+def print_scratch(base, after, live_from):
+    rows, short = after_window(after, live_from, SCRATCH_DAYS)
+    note, floor = floor_note(rows, short, SCRATCH_DAYS)
     print("E: job-dir-scratch denies per window")
+    kb, nb = sum(r["job_dir_scratch_denies"] for r in base), len(base)
     print(f"  base  {kb / nb:.3f}  ({kb} in {nb} windows)")
-    print(
-        f"  after {ka / na:.3f}  ({ka} in {na} windows)  one-sided 95% upper bound {upper:.3f}"
-    )
-    print(
-        f"  conditional Poisson test, exposure in windows: p = {p:.4f}  gate: fell  -> {verdict}\n"
-    )
+    if rows:
+        ka, na = sum(r["job_dir_scratch_denies"] for r in rows), len(rows)
+        p = binom_cdf(ka, ka + kb, na / (na + nb))
+        upper = poisson_upper(ka, ALPHA) / na
+        print(
+            f"  after {ka / na:.3f}  ({ka} in {na} windows)  one-sided 95% upper bound {upper:.3f}"
+        )
+        print(f"  conditional Poisson test, exposure in windows: p = {p:.4f}")
+    verdict = floor or ("PASS" if rows and p < ALPHA else "FAIL")
+    print(f"  gate: fell  -> {verdict}")
+    if note:
+        print(note)
+    print()
 
 
-def print_processing(base, after, rng):
-    print_reading(
-        "Total processing minutes per ticket", reading(base, after, "processing", rng)
-    )
+def print_processing(base, after, live_from, rng):
+    rows, short = after_window(after, live_from, PROCESSING_DAYS)
+    label = "Total processing minutes per ticket"
+    if not rows:
+        rows = [r for r in after if ts_of(r["claim"]) >= live_from.get(r["repo"], 0)]
+        label += f" (after-window under {PROCESSING_DAYS} d: not yet the trend reading)"
+    print_reading(label, reading(base, rows, "processing", rng) if rows else None)
+    if short:
+        print(f"  repos under {PROCESSING_DAYS} d: {', '.join(map(str, short))}")
     t0 = min(ts_of(r["claim"]) for r in base)
     weeks = [
         [r for r in base if int((ts_of(r["claim"]) - t0) // (7 * 86400)) == w]
@@ -986,6 +1057,13 @@ def main(argv=None):
         description="Claim-to-close windows: extract rows, or compare two row sets."
     )
     ap.add_argument("--compare", nargs=2, metavar=("BASE", "AFTER"))
+    ap.add_argument(
+        "--live-from",
+        action="append",
+        default=[],
+        metavar="REPO=ISO",
+        help="with --compare: a repo's after-window starts here (repeatable)",
+    )
     ap.add_argument("--since", help="claims at or after this ISO time")
     ap.add_argument("--until", help="ignore records stamped after this ISO time")
     ap.add_argument("--out", help="rows file to write (JSONL)")
@@ -999,7 +1077,13 @@ def main(argv=None):
     )
     args = ap.parse_args(argv)
     if args.compare:
-        compare(*args.compare)
+        live = {}
+        for item in args.live_from:
+            repo, _, when = item.partition("=")
+            if not when:
+                ap.error(f"--live-from takes REPO=ISO, not {item!r}")
+            live[repo] = ts_of(when)
+        compare(*args.compare, live)
         return
     if not (args.since and args.until and args.out):
         ap.error("extract needs --since, --until and --out (or use --compare)")
