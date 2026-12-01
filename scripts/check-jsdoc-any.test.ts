@@ -124,7 +124,116 @@ describe("check-jsdoc-any --against", () => {
 		const r = gate();
 
 		expect(r.status).toBe(1);
-		expect(r.out).toContain("scripts/held.js carries 2 JSDoc `any`");
+		expect(r.out).toContain(
+			"scripts/held.js goes from 1 to 2 JSDoc `any`, adding scripts/held.js:1 `@param {Map<any, any>}` ×2.",
+		);
+		expect(r.out).toContain("Write `unknown` and narrow it before use");
+	});
+
+	it("refuses a rise from N to N+1, naming only the added site, paired with the clean-file refusal above (#6178)", () => {
+		const held = `${fn("@param {any} a", "f")}${fn("@returns {*}", "g")}`;
+		put("scripts/held.js", held);
+		commitAll();
+		put("scripts/held.js", `${held}${fn("@param {any[]} a", "h")}`);
+		git("add", "-A");
+
+		const r = gate();
+
+		expect(r.status).toBe(1);
+		expect(r.out).toContain(
+			"scripts/held.js goes from 2 to 3 JSDoc `any`, adding scripts/held.js:11 `@param {any[]}`.",
+		);
+		expect(r.out).not.toContain("scripts/held.js:1 `@param {any}`");
+		expect(r.out).not.toContain("scripts/held.js:6 `@returns {*}`");
+		expect(r.out).toContain("Write `unknown` and narrow it before use");
+	});
+
+	it.each([
+		["below", (held: string, added: string) => `${held}${added}`, 6],
+		["above", (held: string, added: string) => `${added}${held}`, 1],
+	] as const)(
+		"names a repeat of a held annotation added %s it, not the held one (#6178)",
+		(_where, order, line) => {
+			put("scripts/held.js", fn("@param {any} a", "f"));
+			commitAll();
+			put(
+				"scripts/held.js",
+				order(fn("@param {any} a", "f"), fn("@param {any} a", "g")),
+			);
+			git("add", "-A");
+
+			const r = gate();
+
+			expect(r.status).toBe(1);
+			expect(r.out).toContain(
+				`goes from 1 to 2 JSDoc \`any\`, adding scripts/held.js:${line} \`@param {any}\`.`,
+			);
+			expect(r.out).toContain("Write `unknown` and narrow it before use");
+		},
+	);
+
+	it("names an inline cast added above a held one, not the held one (#6178)", () => {
+		const cast = (name: string) =>
+			`function ${name}(x) {\n\treturn /** @type {any} */ (x);\n}\n`;
+		put("scripts/held.js", cast("f"));
+		commitAll();
+		put("scripts/held.js", `${cast("g")}${cast("f")}`);
+		git("add", "-A");
+
+		const r = gate();
+
+		expect(r.status).toBe(1);
+		expect(r.out).toContain(
+			"goes from 1 to 2 JSDoc `any`, adding scripts/held.js:2 `@type {any}`.",
+		);
+		expect(r.out).not.toContain("scripts/held.js:5 `@type {any}`");
+	});
+
+	it("passes a merge whose every site one parent already holds (#6178)", () => {
+		const x = fn("@param {any} a", "x");
+		const y = fn("@returns {*}", "y");
+		const z = fn("@param {any[]} a", "z");
+		put("scripts/held.js", y);
+		commitAll();
+		git("checkout", "-qb", "topic");
+		put("scripts/held.js", `${x}${y}`);
+		commitAll();
+		git("checkout", "-q", "main");
+		put("scripts/held.js", `${y}${z}`);
+		commitAll();
+		git("checkout", "-q", "topic");
+		git("merge", "-q", "--no-commit", "main");
+		put("scripts/held.js", `${x}${y}${z}`);
+		git("add", "-A");
+
+		expect(gate().status).toBe(0);
+	});
+
+	it("names only the site neither parent of a merge holds (#6178)", () => {
+		const f = fn("@param {any} a", "f");
+		const g = fn("@returns {*}", "g");
+		const h = fn("@param {any[]} a", "h");
+		put("scripts/held.js", f);
+		commitAll();
+		git("checkout", "-qb", "topic");
+		put("scripts/held.js", `${f}${h}`);
+		commitAll();
+		git("checkout", "-q", "main");
+		put("scripts/held.js", `${g}${f}`);
+		commitAll();
+		git("checkout", "-q", "topic");
+		git("merge", "-q", "--no-commit", "main");
+		put("scripts/held.js", `${g}${f}${h}${fn("@type {any}", "k")}`);
+		git("add", "-A");
+
+		const r = gate();
+
+		expect(r.status).toBe(1);
+		expect(r.out).toContain(
+			"goes from 2 to 4 JSDoc `any`, adding scripts/held.js:16 `@type {any}`.",
+		);
+		expect(r.out).not.toContain("scripts/held.js:1 `@returns {*}`");
+		expect(r.out).not.toContain("scripts/held.js:11 `@param {any[]}`");
 	});
 
 	it("passes a .mts file and a test file, which it does not judge", () => {
