@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import { BIOME_STAGED_COMMAND } from "./lib/biome-allowlist.js";
 import {
 	buildTempRepo,
@@ -41,19 +41,41 @@ const GATES = {
 	test: cut("test-gate.js commit"),
 };
 
+const CLOSURE = [
+	"scripts/lib/workflow-core-config.js",
+	"scripts/lib/host-root.js",
+	"scripts/lib/caught.js",
+	"scripts/lib/test-gate.js",
+	"scripts/lib/commit-key.js",
+	"scripts/lib/isolated-worktree.js",
+	"scripts/queue-run.js",
+	"scripts/lib/infer-commands.js",
+	"scripts/record-typecheck-red.js",
+	...launchedScripts(`${LIB}\n${Object.values(GATES).join("\n")}`),
+];
+
+// #6250
+function pluginCopy(prefix: string): string {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+	afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
+	copyRequireClosure(dir, ROOT, CLOSURE);
+	return dir;
+}
+
+const PLUGIN_ROOT = pluginCopy("declared-commands-plugin-");
+
+const UNCLASSIFIED_ROOT = (() => {
+	const dir = pluginCopy("declared-commands-unclassified-");
+	fs.rmSync(path.join(dir, "scripts/lib/infer-commands.js"));
+	fs.writeFileSync(
+		path.join(dir, "scripts/biome-staged.js"),
+		'require("node:fs").writeFileSync("RAN-check_staged", "");\n',
+	);
+	return dir;
+})();
+
 function fixture(config: object | null, staged = "app/x.ts"): string {
 	const { root, git } = buildTempRepo("declared-commands-", temps);
-	copyRequireClosure(root, ROOT, [
-		"scripts/lib/workflow-core-config.js",
-		"scripts/lib/host-root.js",
-		"scripts/lib/caught.js",
-		"scripts/lib/test-gate.js",
-		"scripts/lib/commit-key.js",
-		"scripts/lib/isolated-worktree.js",
-		"scripts/queue-run.js",
-		"scripts/lib/infer-commands.js",
-		...launchedScripts(`${LIB}\n${Object.values(GATES).join("\n")}`),
-	]);
 	if (config) {
 		fs.mkdirSync(path.join(root, ".claude"));
 		fs.writeFileSync(
@@ -85,6 +107,7 @@ function run(
 		...process.env,
 		PATH: searchPath,
 		RAN_DIR: root,
+		WFC_PLUGIN_ROOT: PLUGIN_ROOT,
 	};
 	delete env.CLAUDE_PROJECT_DIR;
 	delete env.CLAUDE_CODE_SESSION_ID;
@@ -166,11 +189,11 @@ const RED = "echo tsc-said-no; exit 1";
 describe("the record a red declared typecheck leaves for its session (#3824)", () => {
 	function commitPiped(typecheck: string, sid = SID) {
 		const root = fixture({ commands: { typecheck } });
-		copyRequireClosure(root, ROOT, ["scripts/record-typecheck-red.js"]);
 		const env: NodeJS.ProcessEnv = {
 			...process.env,
 			CLAUDE_CODE_SESSION_ID: sid,
 			RAN_DIR: root,
+			WFC_PLUGIN_ROOT: PLUGIN_ROOT,
 		};
 		delete env.CLAUDE_PROJECT_DIR;
 		const r = spawnSync(
@@ -405,11 +428,14 @@ const MARKER_STUB =
 function biomeFixture(
 	checkStaged: string,
 	pkg: object = {},
+	{ unclassified = false } = {},
 ): { root: string; run: () => ReturnType<typeof run> } {
 	const root = fixture({ commands: { check_staged: checkStaged } });
+	fs.mkdirSync(path.join(root, "scripts"));
 	fs.writeFileSync(path.join(root, "bin/biome"), MARKER_STUB, { mode: 0o755 });
 	fs.writeFileSync(path.join(root, "package.json"), JSON.stringify(pkg));
-	return { root, run: () => run(root, GATES.check_staged) };
+	const extra = unclassified ? { WFC_PLUGIN_ROOT: UNCLASSIFIED_ROOT } : {};
+	return { root, run: () => run(root, GATES.check_staged, undefined, extra) };
 }
 
 const buildDeclaresBiome = (script: string) => ({
@@ -418,10 +444,6 @@ const buildDeclaresBiome = (script: string) => ({
 });
 
 const MAPPED = `${BIOME_STAGED_COMMAND} --no-errors-on-unmatched`;
-
-function withoutClassifier(root: string): void {
-	fs.rmSync(path.join(root, "scripts/lib/infer-commands.js"));
-}
 
 describe("the pre-commit check_staged gate on a biome check --staged command (#2775)", () => {
 	it("refuses an npm run whose script maps, naming the mapped command, before the script runs", () => {
@@ -576,16 +598,14 @@ describe("the pre-commit check_staged gate on a biome check --staged command (#2
 	);
 
 	it("runs a biome-staged.js command unclassified", () => {
-		const { root } = biomeFixture(MAPPED);
-		withoutClassifier(root);
-		fs.writeFileSync(
-			path.join(root, "scripts/biome-staged.js"),
-			'require("node:fs").writeFileSync("RAN-check_staged", "");\n',
+		const { run: commit } = biomeFixture(
+			MAPPED,
+			{},
+			{
+				unclassified: true,
+			},
 		);
-		const { code, out, ran } = run(
-			root,
-			`export WFC_PLUGIN_ROOT=.\n${GATES.check_staged}`,
-		);
+		const { code, out, ran } = commit();
 		expect(code, out).toBe(0);
 		expect(ran("check_staged"), out).toBe(true);
 	});
@@ -593,15 +613,20 @@ describe("the pre-commit check_staged gate on a biome check --staged command (#2
 	it.each(["eslint --max-warnings=0 app", "./scripts/my-check.sh"])(
 		"runs the unrelated %s as before, unclassified",
 		(command) => {
-			const { root } = biomeFixture(command);
-			withoutClassifier(root);
+			const { root, run: commit } = biomeFixture(
+				command,
+				{},
+				{
+					unclassified: true,
+				},
+			);
 			fs.writeFileSync(path.join(root, "bin/eslint"), MARKER_STUB, {
 				mode: 0o755,
 			});
 			fs.writeFileSync(path.join(root, "scripts/my-check.sh"), MARKER_STUB, {
 				mode: 0o755,
 			});
-			const { code, out, ran } = run(root, GATES.check_staged);
+			const { code, out, ran } = commit();
 			expect(code, out).toBe(0);
 			expect(ran("check_staged"), out).toBe(true);
 		},
@@ -661,10 +686,15 @@ describe("the pre-commit check_staged gate on a biome check --staged command (#2
 	});
 
 	it("reaches the classifier on npx before npx runs, failing where the classifier is gone (#3851)", () => {
-		const { root } = biomeFixture("npx eslint");
-		withoutClassifier(root);
+		const { root, run: commit } = biomeFixture(
+			"npx eslint",
+			{},
+			{
+				unclassified: true,
+			},
+		);
 		fs.writeFileSync(path.join(root, "bin/npx"), MARKER_STUB, { mode: 0o755 });
-		const { code, out, ran } = run(root, GATES.check_staged);
+		const { code, out, ran } = commit();
 		expect(code).toBe(1);
 		expect(out).toContain("scripts/lib/infer-commands.js");
 		expect(ran("check_staged")).toBe(false);
@@ -677,13 +707,18 @@ describe("the pre-commit check_staged gate on a biome check --staged command (#2
 	])(
 		"runs %s, holding only a run or a shell file's name, unclassified (#3851)",
 		(command) => {
-			const { root } = biomeFixture(command);
-			withoutClassifier(root);
+			const { root, run: commit } = biomeFixture(
+				command,
+				{},
+				{
+					unclassified: true,
+				},
+			);
 			const name = command.split(" ")[0] ?? "";
 			fs.writeFileSync(path.join(root, "bin", name), MARKER_STUB, {
 				mode: 0o755,
 			});
-			const { code, out, ran } = run(root, GATES.check_staged);
+			const { code, out, ran } = commit();
 			expect(code, out).toBe(0);
 			expect(ran("check_staged"), out).toBe(true);
 		},
