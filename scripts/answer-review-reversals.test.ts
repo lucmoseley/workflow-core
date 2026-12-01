@@ -33,6 +33,7 @@ const { run: runFiling } = morningReviewFixture(sb, FILING);
 // guess: a node start and its gh reads on a loaded machine, #3815
 const HOLDER_START_MS = 30_000;
 const HOLDER_TEST_MS = 2 * HOLDER_START_MS;
+const SLEEPER_S = String(HOLDER_TEST_MS / 1000);
 
 const recordFile = () => refillFile("review-reversals-acme__wfc.jsonl");
 const lockFile = () => {
@@ -350,10 +351,20 @@ describe("answer-review-reversals.js (#2017)", () => {
 
 	it("takes over a reversal lock a live process holds that answers no reversals", async () => {
 		seed([buildOpenReview()]);
-		fs.writeFileSync(lockFile(), String(process.ppid));
-		const r = await run();
-		expect(r.status).toBe(0);
-		expect(readCreated()).toHaveLength(1);
-		expect(fs.existsSync(lockFile())).toBe(false);
+		const sleeper = keptSpawn("concurrent").spawn("sleep", [SLEEPER_S], {
+			stdio: "ignore",
+		});
+		try {
+			const pid = sleeper.pid as number;
+			expect(pid).toBeGreaterThan(0);
+			fs.writeFileSync(lockFile(), String(pid));
+			const r = await run();
+			expect(() => process.kill(pid, 0)).not.toThrow();
+			expect(r.status).toBe(0);
+			expect(readCreated()).toHaveLength(1);
+			expect(fs.existsSync(lockFile())).toBe(false);
+		} finally {
+			sleeper.kill();
+		}
 	});
 });
