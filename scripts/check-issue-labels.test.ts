@@ -43,6 +43,7 @@ interface Issue {
 	repository_url?: string;
 	parent_issue_url?: string;
 	noTakes?: boolean;
+	noState?: boolean;
 	comments?: string[];
 	latestRead?: "fail" | "empty";
 	blockers?: { number: number; state: string }[] | "fail";
@@ -52,6 +53,7 @@ const rowOf = ({
 	labels,
 	parent,
 	noTakes,
+	noState,
 	comments,
 	blockers: _blockers,
 	latestRead: _latestRead,
@@ -64,7 +66,7 @@ const rowOf = ({
 			: [...own, "takes:implement"];
 	return {
 		title: `t${i.number}`,
-		state: "open",
+		...(noState ? {} : { state: "open" }),
 		html_url: `http://example/${i.number}`,
 		updated_at: new Date().toISOString(),
 		labels: withTakes.map((name) => ({ name })),
@@ -1156,6 +1158,17 @@ describe("reporting discipline", () => {
 		const r = await run(["--warn"], stubGh([MAP, { number: 135, parent: 96 }]));
 		expect(r.status).toBe(0);
 		expect(r.out).toContain("WARN");
+	});
+
+	it("is BROKEN on an issue row with no state (#6093), against never exits non-zero under --warn", async () => {
+		const r = await run(
+			[],
+			stubGh([MAP, { number: 135, parent: 96, noState: true }]),
+		);
+		expect(r.status).toBe(2);
+		expect(r.out).toContain(
+			"BROKEN: GitHub answered, but the answer was malformed (the open issues: row 1 has no string state)",
+		);
 	});
 
 	it("says nothing on stdout under --notify when every issue is labelled", async () => {

@@ -59,14 +59,14 @@ if (query.includes("issues(")) {
   if (fx.bump && listed > fx.bump.after)
     fx.nodes.find((i) => i.number === fx.bump.number).updatedAt = fx.bump.updatedAt;
   const nodes = query.includes("UPDATED_AT")
-    ? [...fx.nodes].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    ? [...fx.nodes].sort((a, b) => (b?.updatedAt ?? "").localeCompare(a?.updatedAt ?? ""))
     : fx.nodes;
   data = { repository: { issues: page(nodes, Number(vars.cursor || 0), fx.listPage) } };
 } else if (query.includes("lastEditedAt")) {
   const repository = {};
   const errors = [];
   for (const [, n] of query.matchAll(/i(\\d+): issue/g)) {
-    repository["i" + n] = fx.nodes.find((i) => i.number === Number(n)) || null;
+    repository["i" + n] = fx.nodes.find((i) => i?.number === Number(n)) || null;
     if (!repository["i" + n])
       errors.push({ type: "NOT_FOUND", path: ["repository", "i" + n], message: "Could not resolve to an Issue with the number of " + n + "." });
   }
@@ -95,6 +95,7 @@ const stubGh = (
 		errorMessage = "Something went wrong",
 		listPage = 100,
 		isNodeTorn = false,
+		isNodeNull = false,
 		bump = undefined as
 			| { after: number; number: number; updatedAt: string }
 			| undefined,
@@ -110,6 +111,7 @@ const stubGh = (
 			bump,
 			nodes: [
 				...(isNodeTorn ? [{ number: 99, updatedAt: NOW }] : []),
+				...(isNodeNull ? [null] : []),
 				...issues.map((i) => {
 					const lastEditedAt = i.lastEditedAt ?? i.revisions.at(-1)?.at ?? null;
 					return {
@@ -858,11 +860,19 @@ describe("it cannot run", () => {
 		expect(r.out).toContain("BROKEN");
 	});
 
+	it("is BROKEN on a null row in the issue list (#6093), against is BROKEN on a listed issue with no title or url, never scanning one issue fewer (#6132), against is reported, and gates", () => {
+		const r = run([], stubGh([CLOBBER], { isNodeNull: true }));
+		expect(r.status).toBe(2);
+		expect(r.out).toContain(
+			"BROKEN: GitHub answered, but the answer was malformed (issues: row 1 is not an object)",
+		);
+	});
+
 	it("is BROKEN on a listed issue with no title or url, never scanning one issue fewer (#6132), against is reported, and gates", () => {
 		const r = run([], stubGh([CLOBBER], { isNodeTorn: true }));
 		expect(r.status).toBe(2);
 		expect(r.out).toContain(
-			"BROKEN: GitHub answered, but the answer was malformed (issues: row 0: not an issue with a number, title and url)",
+			"BROKEN: GitHub answered, but the answer was malformed (issues: row 0 has no string title)",
 		);
 		expect(r.out).not.toContain("the gh call failed");
 	});

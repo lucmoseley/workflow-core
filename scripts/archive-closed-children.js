@@ -20,6 +20,12 @@ const { objectsOrThrow } = require("./lib/json-shape.mts");
 /** @param {string | undefined} state */
 const isClosed = (state) => (state ?? "").toLowerCase() === "closed";
 
+const CONTAINER_FIELDS = /** @type {const} */ ({
+	number: "number",
+	title: "string",
+	state: "string",
+});
+
 runCheck({
 	name: "archive-closed-children",
 	usage: "node archive-closed-children.js <map> [--dry-run] [--json]",
@@ -63,7 +69,7 @@ function parseSubIssues(rows, what) {
  */
 function findOrphanContainer(title) {
 	const what = `the issues titled "${title}"`;
-	/** @type {import("./lib/json-shape.mts").RowOf<{number: "number"}>[]} */
+	/** @type {import("./lib/json-shape.mts").RowOf<typeof CONTAINER_FIELDS>[]} */
 	let rows;
 	try {
 		rows = objectsOrThrow(
@@ -80,7 +86,7 @@ function findOrphanContainer(title) {
 				String(ISSUE_LIST_LIMIT),
 			]),
 			what,
-			{ number: "number" },
+			CONTAINER_FIELDS,
 		);
 	} catch (e) {
 		return raiseGhFailure(
@@ -89,13 +95,6 @@ function findOrphanContainer(title) {
 		);
 	}
 	const match = rows
-		.map((r, i) => {
-			if (typeof r.title !== "string" || typeof r.state !== "string")
-				throw brokenError(
-					`${what}: row ${i} has no title or no state. No child was archived.`,
-				);
-			return { number: r.number, title: r.title, state: r.state };
-		})
 		.filter((r) => r.title === title)
 		.sort((a, b) => a.number - b.number)[0];
 	if (!match) return null;

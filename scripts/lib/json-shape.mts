@@ -24,20 +24,26 @@ export type RowOf<S extends FieldSpec> = Record<string, unknown> & {
 	[K in keyof S]: FieldKinds[S[K]];
 };
 
+export const objectOrThrow = <S extends FieldSpec = Record<never, never>>(
+	v: unknown,
+	what: string,
+	fields?: S,
+): RowOf<S> => {
+	const o = asObject(v);
+	if (!o) throw malformedAnswerError(`${what} is not an object`);
+	for (const [field, kind] of Object.entries(fields ?? {}))
+		if (typeof o[field] !== kind)
+			throw malformedAnswerError(`${what} has no ${kind} ${field}`);
+	return o as RowOf<S>;
+};
+
 export const objectsOrThrow = <S extends FieldSpec = Record<never, never>>(
 	v: unknown,
 	what: string,
 	fields?: S,
 ): RowOf<S>[] => {
 	if (!Array.isArray(v)) throw malformedAnswerError(`${what}: not a list`);
-	return v.map((x, i) => {
-		const o = asObject(x);
-		if (!o) throw malformedAnswerError(`${what}: row ${i} is not an object`);
-		for (const [field, kind] of Object.entries(fields ?? {}))
-			if (typeof o[field] !== kind)
-				throw malformedAnswerError(`${what}: row ${i} has no ${kind} ${field}`);
-		return o as RowOf<S>;
-	});
+	return v.map((x, i) => objectOrThrow(x, `${what}: row ${i}`, fields));
 };
 
 export const stringMembers = (v: unknown): string[] =>
