@@ -4,11 +4,12 @@ import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
 
 const requireHere = createRequire(import.meta.url);
-type OutcomeError = typeof import("./outcome-error.js");
 
-const freshCopy = (): OutcomeError => {
+const freshCopy = () => {
 	delete requireHere.cache[requireHere.resolve("./outcome-error.js")];
-	return requireHere("./outcome-error.js") as OutcomeError;
+	const copy: typeof import("./outcome-error.js") =
+		requireHere("./outcome-error.js");
+	return copy;
 };
 
 describe("outcome-error across two loaded copies of the module", () => {

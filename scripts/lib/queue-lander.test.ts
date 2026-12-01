@@ -24,7 +24,10 @@ import {
 import { parseFailingTests } from "./suite-output.js";
 
 const { FilingRefusedError } = createRequire(__filename)("./filing-refused.js");
-const { PushRefused } = createRequire(__filename)("./network-fault.js");
+const require = createRequire(__filename);
+const {
+	PushRefused,
+}: typeof import("./network-fault.js") = require("./network-fault.js");
 
 interface Ref {
 	sha: string;

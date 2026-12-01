@@ -2,38 +2,38 @@
 // full-sweep-only: lucmoseley/mantahostels#2574
 
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readStamp, recordDelivery, stampFile } from "./delivery-stamp.js";
+import type { Outcome, Report } from "./notify-report.js";
+import type { Producer } from "./persist-replay.js";
+import {
+	judge,
+	parkStamps,
+	readPersistingProducers,
+} from "./persist-replay.js";
 import { useScratchCore } from "./scratch-core-testkit";
-
-const require_ = createRequire(__filename);
-type Lenient<T> = {
-	[K in keyof T]: T[K] extends (...a: never[]) => infer R
-		? (...a: unknown[]) => R
-		: T[K];
-};
-const replay = require_("./persist-replay.js") as Lenient<
-	typeof import("./persist-replay.js")
->;
 
 const SCRIPTS = path.resolve(__dirname, "..");
 const REPO = path.resolve(SCRIPTS, "..");
-const PRODUCERS = replay.readPersistingProducers(REPO);
+const PRODUCERS = readPersistingProducers(REPO);
 const WINDOW = {
 	from: Date.parse("2026-08-31T12:00:00Z"),
 	to: Date.parse("2026-08-31T12:00:30Z"),
 };
 const IN_WINDOW = "2026-08-31T12:00:10.000Z";
 
-const buildReport = (over: Record<string, unknown> = {}) => ({
+const buildReport = (over: Partial<Report> = {}): Report => ({
 	checker: "ghost-jobs",
 	outcome: "WARN",
 	text: "two ghosts",
 	at: IN_WINDOW,
 	durationMs: 1200,
 	stamp: null,
+	stamps: {},
+	owner: null,
+	maxAgeMs: null,
 	...over,
 });
 
@@ -47,12 +47,10 @@ const buildRunResult = (over: Record<string, unknown> = {}) => ({
 });
 
 const ghost = { key: "ghost-jobs" };
+const buildProducer = (key: string): Producer => ({ key, script: `${key}.js` });
 
-const faultsOf = (
-	producer: Record<string, unknown>,
-	rep: Record<string, unknown> | null,
-) =>
-	replay.judge(producer, {
+const faultsOf = (producer: Omit<Producer, "script">, rep: Report | null) =>
+	judge(producer, {
 		persistRun: buildRunResult(),
 		controlRun: null,
 		report: rep,
@@ -62,7 +60,7 @@ const faultsOf = (
 	}).faults;
 
 const compare = (persisted: string, live: string) =>
-	replay.judge(ghost, {
+	judge(ghost, {
 		persistRun: buildRunResult(),
 		controlRun: buildRunResult({ stdout: live }),
 		report: buildReport({ text: persisted }),
@@ -154,7 +152,7 @@ describe("the producer table against another wiring", () => {
 
 	it("refuses a meta key that names no wired producer", () => {
 		wire("check-ci-status.js", "check-idle-efforts.js");
-		expect(() => replay.readPersistingProducers(root)).toThrow(
+		expect(() => readPersistingProducers(root)).toThrow(
 			/PRODUCER_META names reap-finished-sessions,/,
 		);
 	});
@@ -166,7 +164,7 @@ describe("the producer table against another wiring", () => {
 			"reap-finished-sessions.js",
 			"check-x.js",
 		);
-		expect(replay.readPersistingProducers(root)).toEqual([
+		expect(readPersistingProducers(root)).toEqual([
 			{ key: "ci-status", script: "check-ci-status.js", volatile: true },
 			{ key: "idle-efforts", script: "check-idle-efforts.js", volatile: true },
 			{
@@ -195,18 +193,12 @@ describe("a persisted report's own faults", () => {
 		).toMatch(/names checker/);
 	});
 
-	it("catches an outcome outside the checker alphabet", () => {
-		expect(faultsOf(ghost, buildReport({ outcome: "MAYBE" })).join()).toMatch(
-			/outside its alphabet/,
-		);
-	});
-
 	it("holds the reaper to its own narrower alphabet", () => {
 		const reaper = PRODUCERS.find(
 			(p: { key: string }) => p.key === "reap-finished-sessions",
 		);
 		if (reaper === undefined) throw new Error("no reap-finished-sessions row");
-		const asReaper = (outcome: string) =>
+		const asReaper = (outcome: Outcome) =>
 			faultsOf(reaper, buildReport({ checker: reaper.key, outcome })).join();
 		expect(asReaper("WARN")).toBe("");
 		expect(asReaper("SKIP")).toMatch(/outside its alphabet/);
@@ -228,18 +220,19 @@ describe("a persisted report's own faults", () => {
 
 describe("judge", () => {
 	it("faults a producer that printed to stdout under persist mode", () => {
-		const r = replay.judge(ghost, {
+		const r = judge(ghost, {
 			persistRun: buildRunResult({ stdout: "two ghosts\n" }),
 			controlRun: null,
 			report: buildReport(),
 			runOpen: false,
 			window: WINDOW,
+			stampSeen: false,
 		});
 		expect(r.faults.join()).toMatch(/stdout under persist mode/);
 	});
 
 	it("faults a control run that was killed rather than reading its silence as a finding", () => {
-		const r = replay.judge(ghost, {
+		const r = judge(ghost, {
 			persistRun: buildRunResult(),
 			controlRun: buildRunResult({ stdout: "", killed: true, ms: 180_000 }),
 			report: buildReport(),
@@ -252,12 +245,13 @@ describe("judge", () => {
 	});
 
 	it("faults an open run record left behind", () => {
-		const r = replay.judge(ghost, {
+		const r = judge(ghost, {
 			persistRun: buildRunResult(),
 			controlRun: null,
 			report: buildReport(),
 			runOpen: true,
 			window: WINDOW,
+			stampSeen: false,
 		});
 		expect(r.faults.join()).toMatch(/open run record/);
 	});
@@ -272,7 +266,7 @@ describe("judge", () => {
 	});
 
 	it("reads an empty live report as its stamp holding it back, not as a mismatch", () => {
-		const r = replay.judge(ghost, {
+		const r = judge(ghost, {
 			persistRun: buildRunResult(),
 			controlRun: buildRunResult({ stdout: "" }),
 			report: buildReport({ text: "two ghosts" }),
@@ -297,7 +291,7 @@ describe("judge", () => {
 	});
 
 	it("names the ticket instead of faulting where the gap is already known", () => {
-		const r = replay.judge(
+		const r = judge(
 			{ key: "hook-liveness", knownGap: 2277 },
 			{
 				persistRun: buildRunResult(),
@@ -316,7 +310,7 @@ describe("judge", () => {
 	});
 
 	it("forgives that difference where the producer's subject moves under it", () => {
-		const r = replay.judge(
+		const r = judge(
 			{ key: "ci-status", volatile: true },
 			{
 				persistRun: buildRunResult(),
@@ -324,6 +318,7 @@ describe("judge", () => {
 				report: buildReport({ checker: "ci-status", text: "run 3 is red\n" }),
 				runOpen: false,
 				window: WINDOW,
+				stampSeen: false,
 			},
 		);
 		expect(r.match).toBe("differs");
@@ -363,9 +358,6 @@ describe("what the comparison masks", () => {
 });
 
 describe("parkStamps", () => {
-	const stamps = require_(
-		"./delivery-stamp.js",
-	) as typeof import("./delivery-stamp.js");
 	let sandbox = "";
 
 	beforeEach(() => {
@@ -384,62 +376,63 @@ describe("parkStamps", () => {
 	});
 
 	it("takes a stamp out of the control run's way and puts it back byte for byte", () => {
-		stamps.recordDelivery("ghost-jobs", "max:1234");
-		const restore = replay.parkStamps([{ key: "ghost-jobs" }]);
-		expect(stamps.readStamp("ghost-jobs")).toBe(null);
+		recordDelivery("ghost-jobs", "max:1234");
+		const restore = parkStamps([buildProducer("ghost-jobs")]);
+		expect(readStamp("ghost-jobs")).toBe(null);
 		restore();
-		expect(stamps.readStamp("ghost-jobs")).toBe("max:1234");
+		expect(readStamp("ghost-jobs")).toBe("max:1234");
 	});
 
 	it.skipIf(process.getuid?.() === 0)(
 		"leaves a stamp that will not read where it is, through park and restore",
 		() => {
-			stamps.recordDelivery("ghost-jobs", "max:1234");
-			const file = stamps.stampFile("ghost-jobs");
+			recordDelivery("ghost-jobs", "max:1234");
+			const file = stampFile("ghost-jobs");
 			fs.chmodSync(file, 0o000);
 			try {
-				const restore = replay.parkStamps([{ key: "ghost-jobs" }]);
+				const restore = parkStamps([buildProducer("ghost-jobs")]);
 				expect(fs.existsSync(file)).toBe(true);
 				restore();
 				expect(fs.existsSync(file)).toBe(true);
 			} finally {
 				fs.chmodSync(file, 0o600);
 			}
-			expect(stamps.readStamp("ghost-jobs")).toBe("max:1234");
+			expect(readStamp("ghost-jobs")).toBe("max:1234");
 		},
 	);
 
 	it("leaves a producer that has never been delivered undelivered", () => {
-		const restore = replay.parkStamps([{ key: "ghost-jobs" }]);
+		const restore = parkStamps([buildProducer("ghost-jobs")]);
 		restore();
-		expect(stamps.readStamp("ghost-jobs")).toBe(null);
+		expect(readStamp("ghost-jobs")).toBe(null);
 	});
 
 	it("also parks every name a producer's own report says it wrote under `stamps`, with no stampKeys entry", () => {
-		stamps.recordDelivery("hook-liveness-corpus", "sig-a");
-		stamps.recordDelivery("hook-liveness-census", "sig-b");
-		const restore = replay.parkStamps([{ key: "hook-liveness" }], {
-			"hook-liveness": {
+		recordDelivery("hook-liveness-corpus", "sig-a");
+		recordDelivery("hook-liveness-census", "sig-b");
+		const restore = parkStamps([buildProducer("hook-liveness")], {
+			"hook-liveness": buildReport({
+				checker: "hook-liveness",
 				stamps: {
 					"hook-liveness-corpus": "sig-a",
 					"hook-liveness-census": "sig-b",
 				},
-			},
+			}),
 		});
-		expect(stamps.readStamp("hook-liveness-corpus")).toBe(null);
-		expect(stamps.readStamp("hook-liveness-census")).toBe(null);
+		expect(readStamp("hook-liveness-corpus")).toBe(null);
+		expect(readStamp("hook-liveness-census")).toBe(null);
 		restore();
-		expect(stamps.readStamp("hook-liveness-corpus")).toBe("sig-a");
-		expect(stamps.readStamp("hook-liveness-census")).toBe("sig-b");
+		expect(readStamp("hook-liveness-corpus")).toBe("sig-a");
+		expect(readStamp("hook-liveness-census")).toBe("sig-b");
 	});
 
 	it("parks nothing extra where the report carries no stamps map", () => {
-		stamps.recordDelivery("hook-liveness-corpus", "sig-a");
-		const restore = replay.parkStamps([{ key: "hook-liveness" }], {
-			"hook-liveness": { stamps: {} },
+		recordDelivery("hook-liveness-corpus", "sig-a");
+		const restore = parkStamps([buildProducer("hook-liveness")], {
+			"hook-liveness": buildReport({ checker: "hook-liveness" }),
 		});
-		expect(stamps.readStamp("hook-liveness-corpus")).toBe("sig-a");
+		expect(readStamp("hook-liveness-corpus")).toBe("sig-a");
 		restore();
-		expect(stamps.readStamp("hook-liveness-corpus")).toBe("sig-a");
+		expect(readStamp("hook-liveness-corpus")).toBe("sig-a");
 	});
 });

@@ -8,31 +8,32 @@ import {
 	buildCard,
 	roadmapHtml,
 } from "../.claude/skills/roadmap-edit/scripts/roadmap-fixture";
+import {
+	BODY_WORD_CEILING,
+	FIELD_WORD_CEILINGS,
+} from "../.claude/skills/roadmap-edit/scripts/validate.js";
 import { buildPrintedAnswer, stubGhRoutes } from "./lib/gh-stub";
 import { fakeIssueBody } from "./lib/issue-body-testkit";
 import { runInProcess } from "./lib/run-in-process";
+import {
+	LABEL,
+	overCeilingRows,
+	payable,
+	TITLE,
+	verdict,
+} from "./report-roadmap-ceilings.js";
 
 const SCRIPT = path.join(__dirname, "report-roadmap-ceilings.js");
 const { issuesPage } = require(
 	path.join(__dirname, "lib", "gh-issues-fake.js"),
 );
-const {
-	overCeilingRows,
-	verdict,
-	TITLE,
-	LABEL,
-	payable,
-} = require("./report-roadmap-ceilings.js");
-const {
-	BODY_WORD_CEILING,
-	FIELD_WORD_CEILINGS,
-} = require("../.claude/skills/roadmap-edit/scripts/validate.js");
 
-const ceiling = (field: string): number =>
-	field === "b"
-		? BODY_WORD_CEILING
-		: FIELD_WORD_CEILINGS.find((f: { field: string }) => f.field === field)
-				.ceiling;
+const ceiling = (field: string): number => {
+	if (field === "b") return BODY_WORD_CEILING;
+	const found = FIELD_WORD_CEILINGS.find((f) => f.field === field);
+	if (!found) throw new Error(`no ceiling for field ${field}`);
+	return found.ceiling;
+};
 
 const words = (n: number) =>
 	Array.from({ length: n }, (_, i) => `w${i}`).join(" ");
@@ -424,14 +425,24 @@ describe("main", () => {
 });
 
 describe("payable", () => {
+	const buildRow = (capOk: number | null) => ({
+		id: "over",
+		field: "b",
+		words: 12,
+		ceiling: 10,
+		excess: 2,
+		p: 1,
+		capOk,
+	});
+
 	it("keeps only the rows no capOk ruling covers", () => {
-		expect(
-			payable([{ capOk: 3352 }, { capOk: null }, { capOk: 3368 }]),
-		).toEqual([{ capOk: null }]);
+		expect(payable([buildRow(3352), buildRow(null), buildRow(3368)])).toEqual([
+			buildRow(null),
+		]);
 	});
 
 	it("is empty when every row is exempt, and when nothing is over at all", () => {
-		expect(payable([{ capOk: 3352 }, { capOk: 3368 }])).toEqual([]);
+		expect(payable([buildRow(3352), buildRow(3368)])).toEqual([]);
 		expect(payable([])).toEqual([]);
 	});
 });

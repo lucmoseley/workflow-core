@@ -1,18 +1,14 @@
 // @vitest-environment node
 
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { freshSandbox, issueClaims } from "./lib/arbiter-testkit";
+import { recordCompactions } from "./lib/compaction-set.js";
 import { GH_NOT_FOUND } from "./lib/gh-fake";
 import { type RouteAnswer, stubGhRoutes } from "./lib/gh-stub";
+import { charge } from "./lib/hook-block.js";
 import { readStopGuardReason } from "./lib/stop-guard-testkit";
-
-const { recordCompactions } = createRequire(__filename)(
-	"./lib/compaction-set.js",
-);
-const hookBlock = createRequire(__filename)("./lib/hook-block.js");
 
 const GUARD = path.join(__dirname, "guard-held-ticket.js");
 const ME = "sess-me";
@@ -163,7 +159,7 @@ describe("a stop it allows", () => {
 	});
 
 	it("allows a session whose tripwire block is spent, though compacted since", () => {
-		hookBlock.charge({
+		charge({
 			prefix: ".session-ceiling-nagged-hard-",
 			sessionId: ME,
 			max: 1,

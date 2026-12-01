@@ -2,7 +2,6 @@
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -11,6 +10,7 @@ import {
 	EARLIER_DAY_MIN,
 	witaStamp,
 } from "../.claude/skills/roadmap-edit/scripts/roadmap-fixture";
+import { EXPECTED_MAJOR } from "../.claude/skills/roadmap-edit/scripts/validate.js";
 import { seenFrom } from "./lib/core-path-testkit";
 import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture";
 import { gitIn } from "./lib/repo-tree-testkit";
@@ -29,9 +29,6 @@ const configuredRepo = defineTemplate(identityRepoTemplate);
 const buildConfiguredRepo = (prefix: string) =>
 	configuredRepo.instantiate(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
 
-const { EXPECTED_MAJOR } = createRequire(import.meta.url)(
-	"../.claude/skills/roadmap-edit/scripts/validate.js",
-);
 const v = (minor: number) => `${EXPECTED_MAJOR}.${minor}`;
 
 type Card = Record<string, unknown>;

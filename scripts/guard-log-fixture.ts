@@ -1,8 +1,6 @@
 import fs from "node:fs";
-import { createRequire } from "node:module";
+import { errorLog } from "./lib/arbiter-store.js";
 import { withStubbedEnv } from "./lib/scoped-env-testkit";
-
-const { errorLog } = createRequire(import.meta.url)("./lib/arbiter-store.js");
 
 const asChild = <T>(config: string, project: string, fn: () => T): T =>
 	withStubbedEnv(

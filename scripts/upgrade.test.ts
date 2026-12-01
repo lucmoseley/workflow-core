@@ -327,6 +327,48 @@ describe("upgrade", () => {
 		);
 	});
 
+	describe("v4.2.0's tsconfig Verify (#6243)", () => {
+		const V420 = path.join(__dirname, "../migrations/v4.2.0.md");
+		const seedTypescriptProject = (compilerOptions: object) => {
+			fs.symlinkSync(
+				path.join(__dirname, "../node_modules"),
+				path.join(root, "node_modules"),
+			);
+			writeJson(root, "tsconfig.json", {
+				compilerOptions,
+				include: ["**/*.ts"],
+			});
+			write(root, "a.ts", "export const a = 1;\n");
+		};
+
+		it("passes in an adopter with no tsconfig.json and owes its manual steps", () => {
+			expect(walkRealNote(V420, "v4.1.0").status).toBe(0);
+			const config = readJson(root, ".claude/workflow-core.json");
+			expect(config.walkedTo).toBe("v4.2.0");
+			const owed = config.stepsOwed.filter(
+				(s: { tag: string }) => s.tag === "v4.2.0",
+			);
+			expect(owed).toHaveLength(10);
+			expect(owed[0]).toMatchObject({ type: "act" });
+			expect(owed[0].text).toMatch(/^Where you have a `tsconfig\.json`, add /);
+		});
+
+		it("fails the v4.2.0 Verify and leaves walkedTo unset where tsconfig.json lacks erasableSyntaxOnly", () => {
+			seedTypescriptProject({ strict: true });
+			const r = walkRealNote(V420, "v4.1.0");
+			expect(r.status).toBe(1);
+			expect(r.reason).toMatch(/^v4\.2\.0 Verify failed/);
+			expect(readJson(root, ".claude/workflow-core.json").walkedTo).toBe(
+				undefined,
+			);
+		});
+
+		it("passes where tsconfig.json sets erasableSyntaxOnly", () => {
+			seedTypescriptProject({ erasableSyntaxOnly: true });
+			expect(walkRealNote(V420, "v4.1.0").status).toBe(0);
+		});
+	});
+
 	it("owes v1.3.14's sensitive-paths step as a choice to a repo on v1.3.13, and owes it no more once cleared (#1626)", () => {
 		expect(
 			walkRealNote(path.join(__dirname, "../migrations/v1.3.14.md"), "v1.3.13")

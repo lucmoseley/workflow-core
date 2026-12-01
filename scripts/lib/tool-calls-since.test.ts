@@ -1,11 +1,8 @@
 // @vitest-environment node
 
-import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
-
-const req = createRequire(import.meta.url);
-const { isFounderMessage } = req("./tool-calls-since.js");
-const { API_PROMPT, IDLE_PROMPT, scriptPrompt } = req("./loop-prompts.js");
+import { API_PROMPT, IDLE_PROMPT, scriptPrompt } from "./loop-prompts.js";
+import { isFounderMessage } from "./tool-calls-since.js";
 
 const buildUserRecord = (content: string, origin?: { kind: string }) => ({
 	type: "user",

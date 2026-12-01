@@ -2,12 +2,12 @@
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildStartEnv, writeJobRecord } from "./lib/background-start-testkit";
 import { coreFile } from "./lib/core-path-testkit";
+import { readStamp, recordDelivery } from "./lib/delivery-stamp.js";
 import { ledgerPath, record } from "./lib/dispatch-ledger.js";
 import { stubGhScript } from "./lib/gh-stub";
 import { readJsonl } from "./lib/jsonl.js";
@@ -675,7 +675,6 @@ describe("check-idle-efforts.js", () => {
 });
 
 describe("at session start (--notify, #3644)", () => {
-	const delivery = createRequire(__filename)("./lib/delivery-stamp.js");
 	const oneIdle = { "o/core": [buildNode(3)] };
 	const stampPath = () => path.join(notifyBase(), "idle-efforts.notified");
 	const stubStart = (jobDir?: string) => {
@@ -754,8 +753,8 @@ describe("at session start (--notify, #3644)", () => {
 
 			expect((await run(nothingIdle, ["--notify"])).stdout).toBe("");
 
-			const { seen } = JSON.parse(delivery.readStamp("idle-efforts"));
-			delivery.recordDelivery(
+			const { seen } = JSON.parse(present(readStamp("idle-efforts")));
+			recordDelivery(
 				"idle-efforts",
 				JSON.stringify({ day: "2000-01-01", seen }),
 			);
@@ -876,8 +875,8 @@ describe("at session start (--notify, #3644)", () => {
 			await run(nothingIdle, ["--notify"]);
 			expect(replay()).not.toContain(STOP_LINE);
 
-			const { seen } = JSON.parse(delivery.readStamp("idle-efforts"));
-			delivery.recordDelivery(
+			const { seen } = JSON.parse(present(readStamp("idle-efforts")));
+			recordDelivery(
 				"idle-efforts",
 				JSON.stringify({ day: "2000-01-01", seen }),
 			);
@@ -891,7 +890,7 @@ describe("at session start (--notify, #3644)", () => {
 			const shown = present(readReport("idle-efforts"));
 			expect(shown.outcome).toBe("WARN");
 			expect(shown.text).toContain(STOP_LINE);
-			delivery.recordDelivery("idle-efforts", shown.stamp);
+			recordDelivery("idle-efforts", present(shown.stamp));
 			await run(nothingIdle, ["--notify"]);
 			expect(present(readReport("idle-efforts")).text).toBe("");
 		});
@@ -966,7 +965,7 @@ describe("at session start (--notify, #3644)", () => {
 			const unshown = present(readReport("idle-efforts"));
 			expect(unshown.text).toContain("o/core: 1 idle past 2 days");
 
-			delivery.recordDelivery("idle-efforts", unshown.stamp);
+			recordDelivery("idle-efforts", present(unshown.stamp));
 			await run(oneIdle, ["--notify"]);
 			expect(present(readReport("idle-efforts")).text).toBe("");
 		});
@@ -983,7 +982,7 @@ describe("at session start (--notify, #3644)", () => {
 				const unshown = present(readReport("idle-efforts"));
 				expect(unshown.text).toContain("Refill loop file damaged: ");
 
-				delivery.recordDelivery("idle-efforts", unshown.stamp);
+				recordDelivery("idle-efforts", present(unshown.stamp));
 				await run({ "o/core": [] }, ["--notify"]);
 				expect(present(readReport("idle-efforts")).text).toBe("");
 			});
