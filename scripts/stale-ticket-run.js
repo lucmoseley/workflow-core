@@ -14,7 +14,7 @@ const { now: clockNow } = require("./lib/clock.js");
 const { parseOrExit } = require("./lib/cli-args.js");
 const { readHistory } = require("./lib/gate-projection.js");
 const { recordJudged, runCheckGates } = require("./lib/gate-sweep.js");
-const { gh, ghApiSlurp, ghJson } = require("./lib/gh.js");
+const { gh, ghApiSlurp, ghJson, parseErrLine } = require("./lib/gh.js");
 const { hostRoot } = require("./lib/host-root.js");
 const {
 	asObject,
@@ -226,28 +226,27 @@ async function readEdges(tracker, issues) {
  * @param {string} tracker
  * @param {SnapIssue[]} issues
  * @param {number} now
- * @returns {Map<number, import("./lib/stale-run-plan.js").TimelineRow[]>}
+ * @returns {Map<number, NonNullable<SnapIssue["timeline"]>>}
  */
 function readTimelines(tracker, issues, now) {
-	return new Map(
-		issues.flatMap((iss) => {
-			if (now - Date.parse(iss.createdAt) <= plan.FLOOR_DAYS * DAY_MS)
-				return [];
-			try {
-				const rows = objectsIn(
-					ghApiSlurp([
-						`repos/${tracker}/issues/${iss.number}/timeline?per_page=100`,
-					]),
-				);
-				return [[iss.number, rows.map(parseTimelineRow)]];
-			} catch (e) {
-				warn(
-					`${tracker}#${iss.number}: timeline unread (${caught(e).message})`,
-				);
-				return [];
-			}
-		}),
-	);
+	/** @type {Map<number, NonNullable<SnapIssue["timeline"]>>} */
+	const read = new Map();
+	for (const iss of issues) {
+		if (now - Date.parse(iss.createdAt) <= plan.FLOOR_DAYS * DAY_MS) continue;
+		try {
+			const rows = objectsIn(
+				ghApiSlurp([
+					`repos/${tracker}/issues/${iss.number}/timeline?per_page=100`,
+				]),
+			);
+			read.set(iss.number, rows.map(parseTimelineRow));
+		} catch (e) {
+			const error = parseErrLine(e);
+			warn(`${tracker}#${iss.number}: timeline unread (${error})`);
+			read.set(iss.number, { error });
+		}
+	}
+	return read;
 }
 
 /** @param {string} tracker @param {SnapIssue[]} issues @returns {string[]} */
@@ -761,6 +760,7 @@ function printPlan(p) {
 	for (const l of p.repoLines) say(l);
 	for (const l of p.lines) say(`${l.cls}  ${l.text}`);
 	for (const o of p.owed) say(`owed  ${o.text}`);
+	for (const t of p.unread) say(`unread  ${t}`);
 	for (const a of p.acts) say(`would: ${plan.actText(a)}`);
 	for (const f of p.filings) say(`would file or refresh: ${f.title}`);
 }
