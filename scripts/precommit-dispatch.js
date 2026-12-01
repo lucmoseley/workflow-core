@@ -1,6 +1,12 @@
 #!/usr/bin/env node
-const { caught } = require("./lib/caught.js");
+const { caught, ignoreFailure, orFallback } = require("./lib/caught.js");
 const { flagValue, parseOrCode } = require("./lib/cli-args.js");
+const {
+	gatesKey,
+	gatesStampFile,
+	readGatesStamp,
+	writeGatesStamp,
+} = require("./lib/commit-key.js");
 const { dispatch, gateSetOf } = require("./lib/precommit-dispatch.js");
 const {
 	computed,
@@ -23,6 +29,9 @@ async function main() {
 	});
 	if (typeof parsed === "number") return parsed;
 	const cwd = process.cwd();
+	const record = process.env.WFC_GATE_RECORD;
+	delete process.env.WFC_GATE_RECORD;
+	const stamp = gateStamp(record);
 	return dispatch({
 		rows: GATES,
 		gates: gateSetOf(flagValue(parsed.flags, "--gates")),
@@ -34,8 +43,41 @@ async function main() {
 			load,
 			write: writeFd,
 			interrupted,
+			timing: process.env.WFC_ROW_TIMING === "1",
+			...stamp,
 		},
 	});
+}
+
+/**
+ * @param {string | undefined} record
+ * @returns {{ stamped: () => Set<string> | null,
+ *   record?: (ids: string[]) => void }}
+ */
+function gateStamp(record) {
+	const keyNow = () => orFallback(() => gatesKey(), null);
+	/** @type {string | null | undefined} */
+	let key;
+	const keyAtStart = () => {
+		if (key === undefined) key = keyNow();
+		return key;
+	};
+	if (record) keyAtStart();
+	const stamped = () => {
+		const file = orFallback(() => gatesStampFile(), null);
+		if (file === null) return null;
+		const at = keyAtStart();
+		return at === null ? null : readGatesStamp(file, at);
+	};
+	if (!record) return { stamped };
+	return {
+		stamped,
+		record: (ids) => {
+			const at = keyAtStart();
+			if (at === null || keyNow() !== at) return;
+			ignoreFailure(() => writeGatesStamp(record, at, ids));
+		},
+	};
 }
 
 module.exports = { main };

@@ -1,3 +1,4 @@
+const { caught, orFallback } = require("./caught.js");
 const { commitRoute } = require("./commit-route.js");
 const { readHookGitDir } = require("./hook-entry.js");
 const { dispatch } = require("./precommit-dispatch.js");
@@ -33,6 +34,40 @@ const row = (id, script, run, gated) => ({
 	run,
 });
 
+/**
+ * @param {import("./post-commit-steps.js").RunIo} io
+ * @returns {Promise<import("./precommit-dispatch.js").RowResult>}
+ */
+async function startAfterCommitRow(io) {
+	const commit = io.readCommitted();
+	if (!commit || io.readTopLevel() === null)
+		return { exit: 0, stdout: "", stderr: "" };
+	try {
+		const { startAfterCommit } = require("./after-commit-start.mts");
+		const said = await startAfterCommit({ cwd: io.cwd, env: io.env, commit });
+		return { exit: 0, stdout: said, stderr: "" };
+	} catch (e) {
+		const host = require("./after-commit-notice-host.mts");
+		const unrun = orFallback(
+			() =>
+				require("./after-commit-rows.mts")
+					.armedRows({ cwd: io.cwd, env: io.env }, commit)
+					.map((/** @type {{ id: string }} */ after) => after.id),
+			[],
+		);
+		const left = host.recordOrReturn(
+			io.cwd,
+			io.env,
+			host.didNotRun(
+				commit,
+				unrun,
+				`it could not start: ${caught(e).message.split("\n")[0]}`,
+			),
+		);
+		return { exit: 0, stdout: "", stderr: left && `post-commit: ${left}\n` };
+	}
+}
+
 /** @type {PostCommitRow[]} */
 const ROWS = [
 	row(
@@ -40,24 +75,6 @@ const ROWS = [
 		"scripts/lib/landing-refs.js",
 		steps.unpushedReport,
 		false,
-	),
-	row(
-		"new-shared-faults",
-		`scripts/${steps.PROGRAM_FILES.newSharedFaults}`,
-		steps.newSharedFaultsRow,
-		true,
-	),
-	row(
-		"instruction-surface",
-		`scripts/${steps.PROGRAM_FILES.instructionSurface}`,
-		steps.touchedByRow(steps.PROGRAM_FILES.instructionSurface),
-		true,
-	),
-	row(
-		"guard-registry",
-		`scripts/${steps.PROGRAM_FILES.guardRegistry}`,
-		steps.touchedByRow(steps.PROGRAM_FILES.guardRegistry),
-		true,
 	),
 	row(
 		"claim-release",
@@ -82,6 +99,12 @@ const ROWS = [
 		"scripts/lib/post-commit-steps.js",
 		steps.droppedReviewTier,
 		false,
+	),
+	row(
+		"after-commit",
+		"scripts/after-commit-run.mts",
+		startAfterCommitRow,
+		true,
 	),
 ];
 

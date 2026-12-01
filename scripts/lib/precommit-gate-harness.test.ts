@@ -40,7 +40,7 @@ describe("cutGateFragment", () => {
 	});
 
 	it("stops at the `fi` in column zero, not an indented one", () => {
-		const fragment = cutGateFragment("command typecheck");
+		const fragment = cutGateFragment("command lint");
 		const fis = fragment.split("\n").filter((l) => l.trim() === "fi");
 		expect(fis.length).toBeGreaterThan(1);
 		expect(fis.slice(0, -1).every((l) => l !== "fi")).toBe(true);
@@ -48,7 +48,7 @@ describe("cutGateFragment", () => {
 	});
 
 	it("cuts a different block for each anchor", () => {
-		expect(cutGateFragment("command typecheck")).not.toBe(
+		expect(cutGateFragment("command lint")).not.toBe(
 			cutGateFragment("scripts/check-vendored-skills.js"),
 		);
 	});

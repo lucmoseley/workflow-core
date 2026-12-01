@@ -14,7 +14,7 @@ skip, and a green check that proves nothing is worse than no check.
 
 Instead `scripts/check-user-settings-drift.js` compares the JSON block below
 against the live `~/.claude/settings.json` **locally**, where the source exists.
-It runs warn-only from the pre-commit hook; run it directly for a hard check:
+It runs warn-only after every commit; run it directly for a hard check:
 
 ```bash
 npm run check:settings

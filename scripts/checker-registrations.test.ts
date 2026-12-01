@@ -61,7 +61,7 @@ CALLER_SOURCES["self-plugin/hooks/hooks.json"] = fs.readFileSync(
 );
 
 for (const file of fs.readdirSync(SCRIPTS)) {
-	if (!/\.(js|sh)$/.test(file)) continue;
+	if (!/\.(js|mts|sh)$/.test(file)) continue;
 	CALLER_SOURCES[`scripts/${file}`] = fs.readFileSync(
 		path.join(SCRIPTS, file),
 		"utf8",
@@ -69,7 +69,7 @@ for (const file of fs.readdirSync(SCRIPTS)) {
 }
 const LIB = path.join(SCRIPTS, "lib");
 for (const file of fs.readdirSync(LIB)) {
-	if (!/\.(js|sh)$/.test(file)) continue;
+	if (!/\.(js|mts|sh)$/.test(file)) continue;
 	CALLER_SOURCES[`scripts/lib/${file}`] = fs.readFileSync(
 		path.join(LIB, file),
 		"utf8",
