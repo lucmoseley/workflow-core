@@ -710,7 +710,7 @@ it("warns at a land whose work touches a test no local pass covers, naming it an
 		"session checkout: warning: no local pass covers 1 of the 1 test file your work touches",
 	);
 	expect(r.stderr).toContain("\n  scripts/a.test.ts\n");
-	expect(r.stderr).toContain("Run them with `npm run test`");
+	expect(r.stderr).toMatch(/Run them with `node \S*run-vitest\.js`/);
 });
 
 it("reports a push refused as no fast-forward of its queue ref with the merge route, records its row, and lands once merged", () => {
