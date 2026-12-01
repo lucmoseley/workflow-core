@@ -3,10 +3,16 @@
 import fs from "node:fs";
 import path from "node:path";
 import type * as Ts from "typescript";
-import type { CheckSpec, Ctx, FaultItem, Sides } from "./lib/check.js";
+import type {
+	CheckResult,
+	CheckSpec,
+	Ctx,
+	FaultItem,
+	Sides,
+} from "./lib/check.js";
 import { baselineOf, runCheck } from "./lib/check.js";
 import { spawnGitSync } from "./lib/git.js";
-import { hostPackage } from "./lib/host-package.js";
+import { hostPackage, resolveHostPackage } from "./lib/host-package.js";
 import { worktreeRoot } from "./lib/host-root.js";
 import { isTestKind } from "./lib/test-kind.mts";
 
@@ -158,10 +164,11 @@ function touched(ctx: Ctx): string[] {
 	return files;
 }
 
-function didNotRun(ctx: Ctx, why: string): void {
+function didNotRun(ctx: Ctx, why: string): CheckResult {
 	const line = `did not run: ${why}`;
 	ctx.warn("TYPESCRIPT-ABSENT", line);
 	ctx.say(line);
+	return { noun: "run(s) skipped" };
 }
 
 function siteLine(rel: string, site: Site): string {
@@ -288,18 +295,15 @@ export const SPEC: CheckSpec = {
 				ctx.skip(
 					"no in-scope .js file is touched, so there is nothing to count.",
 				);
-			const loaded = loadTypescript();
-			if ("message" in loaded) didNotRun(ctx, loaded.message);
+			const found = resolveHostPackage("typescript", import.meta.dirname);
+			return found.ok ? undefined : didNotRun(ctx, found.message);
 		},
 	},
 	run(ctx: Ctx) {
 		const given = ctx.value("--root");
 		const root = path.resolve(given ?? worktreeRoot());
 		const loaded = loadTypescript();
-		if ("message" in loaded) {
-			didNotRun(ctx, loaded.message);
-			return { okLine: "did not run: no typescript in the host." };
-		}
+		if ("message" in loaded) return didNotRun(ctx, loaded.message);
 		const listing = ctx.has(LIST);
 		const files = (given ? walkScope(root) : trackedScope(root, ctx))
 			.filter(inScope)

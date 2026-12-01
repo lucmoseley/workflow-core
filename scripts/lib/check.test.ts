@@ -1335,6 +1335,25 @@ runCheck({
 		expect(r.out).toContain("no --review here.");
 	});
 
+	it.each([["--against", "HEAD"], ["--index"]])(
+		"ends a %s run on the result refuse() returns, its findings standing and neither side read",
+		(...args) => {
+			const c = checker(
+				`ctx.say("SIDE-READ"); return {};`,
+				`
+  against: {
+    profile: "guard-test-isolation",
+    materialise: "tree",
+    refuse: (ctx) => { ctx.warn("ABSENT", "the tool is absent"); return { noun: "tool(s) absent" }; },
+  },`,
+			);
+			const r = run(c, args);
+			expect(r.status).toBe(0);
+			expect(r.out).toContain("WARN: 1 tool(s) absent");
+			expect(r.out).not.toContain("SIDE-READ");
+		},
+	);
+
 	it("does not swallow the rev into ctx.args as a positional", () => {
 		const c = checker(
 			`ctx.say("args=" + JSON.stringify(ctx.args)); return {};`,

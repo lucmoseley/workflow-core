@@ -194,7 +194,7 @@ const isOutcome = (v) => typeof v === "string" && Object.hasOwn(OUTCOMES, v);
  *   pathspecs?: (ctx: CheckContext, rev: string) => string[],
  *   baseline?: "lazy" | "always",
  *   baselineCode?: "rev",
- *   refuse?: (ctx: CheckContext) => void,
+ *   refuse?: (ctx: CheckContext) => CheckResult | void,
  *   settle?: (ctx: CheckContext, added: FaultItem[], sides: Sides) => { refuse: FaultItem[], remedy: string[], data?: object },
  * }} AgainstSpec
  * @typedef {{
@@ -692,7 +692,8 @@ function measuredDelta(profile, fault, { staged, baseline, rev }) {
  * @returns {CheckResult}
  */
 function runAgainst(spec, ctx) {
-	const { against, rev, head } = readAgainst(spec, ctx);
+	const { against, rev, head, ended } = readAgainst(spec, ctx);
+	if (ended) return ended;
 
 	const { PROFILES } = require("./fault-profiles.js");
 	const profile = PROFILES[against.profile];
@@ -797,7 +798,8 @@ function runIndex(spec, ctx) {
 		ctx.usageError(
 			`${INDEX_FLAG} judges the index alone, so it cannot be combined with ${AGAINST}.`,
 		);
-	if (against.refuse) against.refuse(ctx);
+	const ended = against.refuse?.(ctx);
+	if (ended) return ended;
 	const materialise = materialiserOf(against, ctx);
 	const work = fs.mkdtempSync(
 		path.join(os.tmpdir(), `check-index-${spec.name}-`),
@@ -1008,7 +1010,8 @@ function againstRevs(ctx) {
 /**
  * @param {CheckSpec} spec
  * @param {CheckContext} ctx
- * @returns {{ against: AgainstSpec, rev: string, head: string | undefined }}
+ * @returns {{ against: AgainstSpec, rev: string, head: string | undefined,
+ *   ended: CheckResult | void }}
  */
 function readAgainst(spec, ctx) {
 	const against = materialisedSpec(
@@ -1022,10 +1025,10 @@ function readAgainst(spec, ctx) {
 	if (!rev) ctx.usageError(`${AGAINST} needs a rev.`);
 
 	// lucmoseley/mantahostels#1940
-	if (against.refuse) against.refuse(ctx);
+	const ended = against.refuse?.(ctx);
 	const head = ctx.has(HEAD_FLAG) ? ctx.value(HEAD_FLAG, "") : undefined;
 	if (head === "") ctx.usageError(`${HEAD_FLAG} needs a rev.`);
-	return { against, rev, head };
+	return { against, rev, head, ended };
 }
 
 const LANDED_REFS = ["refs/remotes/origin/main", "refs/heads/main"];
@@ -1294,8 +1297,11 @@ process.on("unhandledRejection", reportCrash);
  *               see the header. Names the
  *               lib/fault-profiles.js profile that decides what makes two of
  *               its faults the same fault, the materialisation its scan scope
- *               needs, and optionally a refuse() for any argument it cannot
- *               honour — a flag pair, or a positional run() would have judged,
+ *               needs, optionally a refuse() run before either side is read,
+ *               which refuses an argument it cannot honour — a flag pair, or
+ *               a positional run() would have judged — or returns a
+ *               CheckResult to end the run on its own findings, as when a
+ *               tool the sides need is absent,
  *               and a settle() that, given the faults the commit adds, returns
  *               those that refuse it and the remedy lines printed after them.
  *               A spec with an async run() is refused as BROKEN: no
