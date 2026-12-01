@@ -135,12 +135,25 @@ own_commits_owed() {
 }
 
 review_in_flight() {
-  local marker="$1" sid="$2" record at=""
+  local marker="$1" sid="$2" record at="" now_s age
   record="${marker%/*}/.codereview-inflight-$sid"
   [[ -f "$record" ]] || return 1
   IFS= read -r at <"$record"
   [[ "$at" =~ ^[0-9]+$ ]] || return 1
-  [[ $(($(date +%s) - at)) -lt "$REVIEW_IN_FLIGHT_WINDOW_S" ]] || return 1
+  if [[ -n "${WFC_NOW:-}" ]]; then
+    [[ "$WFC_NOW" =~ (Z|[+-][0-9]{2}:?[0-9]{2})$ ]] || {
+      cs_log "WFC_NOW names no timezone: $WFC_NOW — the review in flight not honoured"
+      return 1
+    }
+    now_s="$(date -d "$WFC_NOW" +%s 2>/dev/null)" || {
+      cs_log "WFC_NOW is not a date: $WFC_NOW — the review in flight not honoured"
+      return 1
+    }
+  else
+    now_s="$(date +%s)"
+  fi
+  age=$((now_s - at))
+  [[ "$age" -ge 0 && "$age" -lt "$REVIEW_IN_FLIGHT_WINDOW_S" ]] || return 1
   [[ ! "$marker" -nt "$record" ]]
 }
 

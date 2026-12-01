@@ -497,6 +497,15 @@ describe("a review-axis dispatch, recorded as in flight (#6220)", () => {
 		},
 	);
 
+	it("writes the record for an absolute artefact path, as a worktree dispatch names it", () => {
+		envelopeOf(
+			buildDispatch({
+				prompt: `Review it.\nArtefact: ${path.join(project, ".claude", "tmp", "review-spec-s1.md")}`,
+			}),
+		);
+		expect(fs.existsSync(record())).toBe(true);
+	});
+
 	it("lets the dispatch launch and logs why where the record cannot be written", () => {
 		const out = rewrite(
 			{ prompt: "Review it.\nArtefact: .claude/tmp/review-spec-s1.md" },
@@ -516,6 +525,11 @@ describe("a review-axis dispatch, recorded as in flight (#6220)", () => {
 			"Artefact: .claude/tmp/review-spec-s2.md",
 		],
 		["an unsuffixed review path", "Artefact: .claude/tmp/review-spec.md"],
+		["a review name outside .claude/tmp/", "Artefact: docs/review-spec-s1.md"],
+		[
+			"a directory merely ending in .claude",
+			"Artefact: x.claude/tmp/review-spec-s1.md",
+		],
 	])("writes none on %s", (_, prompt) => {
 		envelopeOf(buildDispatch({ prompt }));
 		expect(fs.existsSync(record())).toBe(false);
