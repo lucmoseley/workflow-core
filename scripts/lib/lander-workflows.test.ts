@@ -20,7 +20,7 @@ import {
 } from "./lander-workflows.js";
 import { parseFailingFiles } from "./suite-output.js";
 import { upgrade } from "./upgrade-walk.js";
-import { parseJob, type Workflow } from "./workflow-yaml-testkit";
+import { parseWorkflow } from "./workflow-yaml-testkit";
 
 const SCRIPT = path.resolve(__dirname, "..", "lander-ci.js");
 const PATHS = [LANDER_SUITE_WORKFLOW, LANDER_NAMED_WORKFLOW];
@@ -73,7 +73,7 @@ function run() {
 	return lines;
 }
 
-const parsed = (rel: string) => parseJob(read(rel)) as unknown as Workflow;
+const parsed = (rel: string) => parseWorkflow(read(rel));
 
 describe("the upgrade's lander workflows", () => {
 	it("writes both where landingTester is absent or auto, on the marker, and says nothing once current", () => {
@@ -235,7 +235,7 @@ describe("the job contract the Actions tester reads", () => {
 		commands: { full_test: "npm test" } as never,
 		fullTestShards: 2,
 		ci: undefined,
-	}).map(({ body }) => parseJob(body) as unknown as Workflow);
+	}).map(({ body }) => parseWorkflow(body));
 
 	it("names each shard job, Suite passed, Named files and the runner-readying steps as the tester matches them", () => {
 		const jobs = Object.values(suite?.jobs ?? {});

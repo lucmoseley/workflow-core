@@ -94,6 +94,11 @@ on:
         required: false
         type: string
 
+# Not runner.temp, which workflow-level env cannot read:
+# https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#context-availability
+env:
+  NODE_COMPILE_CACHE: ${{ github.workspace }}/../node-compile-cache
+
 # EVERY JOB RUNS ONLY IN `lucmoseley/workflow-core` (#1963), the public code
 # repo. The private tracker carries a frozen copy of this file in its tree, and
 # the guard stops it testing a stale tree on that repo's billed minutes; a run
