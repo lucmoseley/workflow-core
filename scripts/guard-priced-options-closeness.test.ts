@@ -1,8 +1,9 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
+import { CLOSE_GAP, rivalPair } from "./lib/close-rivals.js";
+import { present } from "./lib/present-testkit";
 
-const { CLOSE_GAP, rivalPair } = require("./lib/close-rivals.js");
 const { splitQuestions } = require("./lib/round-marker.js");
 
 type Opt = [string, number, number, number] | [string, string];
@@ -27,10 +28,12 @@ function pair(opts: Opt[], relation = "rivals for one slot") {
 
 describe("when a rival pair is close", () => {
 	it("is close on overlapping bands alone, the gap being over the floor", () => {
-		const p = pair([
-			["A", 64, 50, 78],
-			["B", 36, 22, 50],
-		]);
+		const p = present(
+			pair([
+				["A", 64, 50, 78],
+				["B", 36, 22, 50],
+			]),
+		);
 		expect(p.gap).toBeGreaterThan(CLOSE_GAP);
 		expect(p.overlap).toBe(true);
 		expect(p.close).toBe(true);
@@ -39,38 +42,46 @@ describe("when a rival pair is close", () => {
 	it("is close on a gap at the floor alone, however narrow the bands", () => {
 		const low = 30;
 		const top = low + CLOSE_GAP;
-		const p = pair([
-			["A", top, top - 1, top + 1],
-			["B", low, low - 1, low + 1],
-		]);
+		const p = present(
+			pair([
+				["A", top, top - 1, top + 1],
+				["B", low, low - 1, low + 1],
+			]),
+		);
 		expect(p.gap).toBe(CLOSE_GAP);
 		expect(p.overlap).toBe(false);
 		expect(p.close).toBe(true);
 	});
 
 	it("is not close past the floor with bands apart", () => {
-		const p = pair([
-			["A", 64, 57, 71],
-			["B", 36, 29, 43],
-		]);
+		const p = present(
+			pair([
+				["A", 64, 57, 71],
+				["B", 36, 29, 43],
+			]),
+		);
 		expect(p.close).toBe(false);
 	});
 
 	it("takes the top two of three by figure, ties in letter order", () => {
-		const p = pair([
-			["A", 20, 10, 30],
-			["B", 40, 30, 50],
-			["C", 40, 35, 45],
-		]);
+		const p = present(
+			pair([
+				["A", 20, 10, 30],
+				["B", 40, 30, 50],
+				["C", 40, 35, 45],
+			]),
+		);
 		expect([p.top.letter, p.runnerUp.letter]).toEqual(["B", "C"]);
 		expect(p.gap).toBe(0);
 	});
 
 	it("reads a band written high end first", () => {
-		const p = pair([
-			["A", 64, 71, 57],
-			["B", 36, 43, 29],
-		]);
+		const p = present(
+			pair([
+				["A", 64, 71, 57],
+				["B", 36, 43, 29],
+			]),
+		);
 		expect(p.top).toMatchObject({ low: 57, high: 71 });
 		expect(p.overlap).toBe(false);
 	});
@@ -111,11 +122,13 @@ describe("what is not a rival pair", () => {
 	});
 
 	it("compares the priced options left after an unknowable one drops", () => {
-		const p = pair([
-			["A", "subjective"],
-			["B", 60, 50, 70],
-			["C", 40, 30, 50],
-		]);
+		const p = present(
+			pair([
+				["A", "subjective"],
+				["B", 60, 50, 70],
+				["C", 40, 30, 50],
+			]),
+		);
 		expect([p.top.letter, p.runnerUp.letter]).toEqual(["B", "C"]);
 	});
 });

@@ -7,8 +7,11 @@ import { dropTicketFiler } from "./fix-ticket.js";
 import { parseGateRefusal } from "./lander-git.js";
 import type { Drop } from "./queue-lander.js";
 
+const require = createRequire(__filename);
 // #5529
-const { FilingRefusedError } = createRequire(__filename)("./filing-refused.js");
+const {
+	FilingRefusedError,
+}: typeof import("./filing-refused.js") = require("./filing-refused.js");
 
 const flag = (args: string[], name: string) => args[args.indexOf(name) + 1];
 

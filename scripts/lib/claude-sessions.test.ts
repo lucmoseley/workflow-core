@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { countSessions, readProcCwd, sparePairs } from "./claude-sessions.js";
 import { writeCwd } from "./proc-fake";
 
 const LIB = path.resolve(__dirname, "claude-sessions.sh");
@@ -26,19 +27,6 @@ beforeAll(() => {
 afterAll(() => {
 	fs.rmSync(dir, { recursive: true, force: true });
 });
-
-const { countSessions, readProcCwd, sparePairs } =
-	require("./claude-sessions.js") as {
-		countSessions: (
-			ps: string,
-			cwdOf: (pid: string) => string | null,
-		) => number;
-		readProcCwd: (pid: string, proc: string) => string | null;
-		sparePairs: (
-			procs: { pid: string; args: string }[],
-			cwdOf: (pid: string) => string | null,
-		) => { socket: string; pids: string[]; idle: boolean }[];
-	};
 
 function countSh(rows: string[], column?: number, root = proc): string {
 	return execFileSync(

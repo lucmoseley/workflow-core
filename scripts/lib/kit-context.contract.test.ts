@@ -4,12 +4,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import type { KitContext } from "./kit-context.js";
+import { type KitContext, kitContext, sharedReaders } from "./kit-context.js";
 import { fakeKitContext } from "./kit-context-fake";
 import { readRuleText } from "./rule-text.js";
-
-const { kitContext, sharedReaders } =
-	require("./kit-context.js") as typeof import("./kit-context.js");
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "kit-contract-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));

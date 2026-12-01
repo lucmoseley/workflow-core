@@ -11,14 +11,12 @@ import { initGitRepo } from "./git-fixture";
 import { HOOK_PERSIST_CHARS as PERSIST_CHARS } from "./hook-limits.js";
 import { injectTrackerDocs } from "./inject-tracker-docs.js";
 import { logPort, takesPort, tierPort } from "./inject-tracker-docs-testkit";
+import { TIGHT_HEADROOM_CHARS } from "./injector-margin.js";
 import { readRuleText as readRuleTextAt } from "./rule-text.js";
 import { runInProcess } from "./run-in-process.js";
 import { TAKES_VALUES } from "./takes-label.js";
 
 const ROOT = path.resolve(__dirname, "..", "..");
-
-const { TIGHT_HEADROOM_CHARS } =
-	require("./injector-margin.js") as typeof import("./injector-margin.js");
 
 const SCRATCH = fs.mkdtempSync(path.join(os.tmpdir(), "inject-hook-state-"));
 afterAll(() => fs.rmSync(SCRATCH, { recursive: true, force: true }));
