@@ -21,9 +21,8 @@ import {
 } from "./notify-report.js";
 import { runRecordFile } from "./notify-report-testkit";
 
-const arbiterStore = createRequire(__filename)(
-	"./arbiter-store.js",
-) as typeof import("./arbiter-store.js");
+const require = createRequire(__filename);
+const arbiterStore: typeof import("./arbiter-store.js") = require("./arbiter-store.js");
 
 function mustRead(checker: string) {
 	const report = readReport(checker);

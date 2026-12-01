@@ -1,11 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-
-const { maskMentions } =
-	require("./review-findings.js") as typeof import("./review-findings");
-
-const { keptSpawn } =
-	require("./kept-spawn.js") as typeof import("./kept-spawn");
+import { keptSpawn } from "./kept-spawn.js";
+import { maskMentions } from "./review-findings.js";
 
 const EVERY_SPAN = /[\s\S]/;
 const QUOTES = 300_000;

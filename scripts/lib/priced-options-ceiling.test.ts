@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MAX_BLOCKS, readCount } from "./hook-block.js";
 import { markersDir } from "./marker-root.js";
 import { blockOn, ceilingPlan } from "./priced-options-ceiling.js";
 import type { Limb, Tier } from "./priced-options-limbs.js";
@@ -13,7 +14,6 @@ const {
 	SESSION_MAX,
 	SESSION_PREFIX,
 }: typeof import("./priced-options-limbs.js") = require("./priced-options-limbs.js");
-const hookBlock = require("./hook-block.js");
 
 interface Group {
 	prefix: string;
@@ -95,12 +95,12 @@ describe("a block shared with the outside-ceiling tier", () => {
 			...prefixes(["filing", "outside-ceiling"]),
 			SESSION_PREFIX,
 		])
-			expect(hookBlock.readCount(prefix, "sid")).toBe(1);
+			expect(readCount(prefix, "sid")).toBe(1);
 	});
 });
 
 it("gives every row hook-block.js's default cap", () => {
-	for (const limb of LIMBS) expect(limb.cap).toBe(hookBlock.MAX_BLOCKS);
+	for (const limb of LIMBS) expect(limb.cap).toBe(MAX_BLOCKS);
 });
 
 describe("the ceiling's notices (#2062)", () => {

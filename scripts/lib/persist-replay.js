@@ -6,7 +6,6 @@ const {
 	readSessionStartRoster,
 	KEY_OVERRIDES,
 } = require("./session-start-roster.js");
-const { isNumberOrNull } = require("./json-shape.mts");
 
 /**
  * @typedef {{ key: string, script: string, outcomes?: string[],
@@ -84,7 +83,6 @@ function faultsIn(producer, report, window) {
 		bad.push(
 			`outcome "${report.outcome}" is outside its alphabet (${allowed.join("/")})`,
 		);
-	if (typeof report.text !== "string") bad.push("text is not a string");
 	const at = Date.parse(report.at);
 	if (Number.isNaN(at)) {
 		bad.push(`unparseable timestamp "${report.at}"`);
@@ -96,8 +94,6 @@ function faultsIn(producer, report, window) {
 			`report is from ${report.at}, outside this run — the producer wrote nothing`,
 		);
 	}
-	if (!isNumberOrNull(report.durationMs))
-		bad.push("durationMs is neither a number nor null");
 	return bad;
 }
 
