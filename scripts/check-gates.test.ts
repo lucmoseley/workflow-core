@@ -449,6 +449,18 @@ describe("modes", () => {
 		expect(r.out).toContain("#8 is not an open or `watch:closed` issue");
 	});
 
+	it("--issue whose answer carries no state is BROKEN, never the not-gated line (#6132)", () => {
+		const r = run(
+			["--issue", "8"],
+			stubOne({ number: 8, body: gatedOn("echo eight") } as unknown as Issue & {
+				state: string;
+			}),
+		);
+		expect(r.status).toBe(2);
+		expect(r.out).toContain("row 0 has no numeric number or no state");
+		expect(r.out).not.toContain("not an open or");
+	});
+
 	it("--issue whose read fails otherwise is BROKEN, never the not-gated line", () => {
 		const r = run(["--issue", "8"], stubOne("gh: HTTP 502 Bad Gateway"));
 		expect(r.status).toBe(2);
@@ -482,6 +494,19 @@ describe("modes", () => {
 		expect(r.out).toContain("line 2");
 		expect(r.out).not.toContain("line 3");
 		expect(r.out).toContain("+6 more line(s)");
+	});
+
+	it("is BROKEN, never a shorter gate list, when an open issue row carries no state (#6132)", () => {
+		const r = run(
+			[],
+			stubGh([
+				{ number: 8, body: gatedOn("echo eight") },
+				{ number: 9, body: gatedOn("echo nine"), state: undefined },
+			]),
+		);
+		expect(r.status).toBe(2);
+		expect(r.out).toContain("row 1 has no numeric number or no state");
+		expect(r.out).not.toContain("OK:");
 	});
 
 	it("SKIPs rather than passing when gh is unavailable", () => {

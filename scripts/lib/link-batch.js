@@ -10,7 +10,7 @@ const { parseRepoOfUrl } = require("./issue-ref.js");
 const {
 	asObject,
 	labelNames,
-	objectsIn,
+	objectsOrThrow,
 	stringMembers,
 	stringOrEmpty,
 } = require("./json-shape.js");
@@ -78,15 +78,22 @@ function parseNodeRow(raw) {
 	const n = asObject(raw);
 	if (!n || typeof n.number !== "number") return null;
 	const repo = asObject(n.repository)?.nameWithOwner;
+	const labelNodes = asObject(n.labels)?.nodes;
+	/** @type {Record<string, unknown>[]} */
+	let labelRows = [];
+	try {
+		if (labelNodes !== undefined)
+			labelRows = objectsOrThrow(labelNodes, `#${n.number}'s labels`);
+	} catch {
+		return null;
+	}
 	return {
 		repo: typeof repo === "string" ? repo : null,
 		number: n.number,
 		state: String(n.state).toLowerCase(),
 		title: stringOrEmpty(n.title),
 		url: stringOrEmpty(n.url),
-		labels: stringMembers(
-			objectsIn(asObject(n.labels)?.nodes).map((l) => l.name),
-		),
+		labels: stringMembers(labelRows.map((l) => l.name)),
 		body: stringOrEmpty(n.body),
 	};
 }

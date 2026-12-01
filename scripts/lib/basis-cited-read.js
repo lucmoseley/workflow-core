@@ -1,6 +1,6 @@
 const { gh } = require("./gh.js");
 const { caught, orFallback } = require("./caught.js");
-const { asObject, objectsIn } = require("./json-shape.js");
+const { asObject, objectsOrThrow } = require("./json-shape.js");
 const {
 	citedKey,
 	untouchedBases,
@@ -116,7 +116,16 @@ function takePage(data, repos, p, into) {
 		texts: [String(node.body ?? "")],
 	};
 	const conn = asObject(node.comments) ?? {};
-	for (const c of objectsIn(conn.nodes)) issue.texts.push(String(c.body ?? ""));
+	try {
+		for (const c of objectsOrThrow(
+			conn.nodes,
+			`${p.repo}#${p.number}'s comments`,
+		))
+			issue.texts.push(String(c.body ?? ""));
+	} catch (e) {
+		into.building.delete(key);
+		return { why: caught(e).message };
+	}
 	const pageInfo = asObject(conn.pageInfo);
 	if (pageInfo?.hasNextPage && pageInfo.endCursor) {
 		into.building.set(key, issue);

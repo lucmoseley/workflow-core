@@ -94,6 +94,7 @@ const stubGh = (
 		graphqlError = false,
 		errorMessage = "Something went wrong",
 		listPage = 100,
+		isNodeTorn = false,
 		bump = undefined as
 			| { after: number; number: number; updatedAt: string }
 			| undefined,
@@ -107,18 +108,21 @@ const stubGh = (
 		JSON.stringify({
 			listPage,
 			bump,
-			nodes: issues.map((i) => {
-				const lastEditedAt = i.lastEditedAt ?? i.revisions.at(-1)?.at ?? null;
-				return {
-					number: i.number,
-					title: i.title ?? `issue ${i.number}`,
-					url: `https://github.com/owner/repo/issues/${i.number}`,
-					body: i.current ?? i.revisions.at(-1)?.body ?? "",
-					lastEditedAt,
-					updatedAt: i.updatedAt ?? lastEditedAt,
-					userContentEdits: { totalCount: i.revisions.length },
-				};
-			}),
+			nodes: [
+				...(isNodeTorn ? [{ number: 99 }] : []),
+				...issues.map((i) => {
+					const lastEditedAt = i.lastEditedAt ?? i.revisions.at(-1)?.at ?? null;
+					return {
+						number: i.number,
+						title: i.title ?? `issue ${i.number}`,
+						url: `https://github.com/owner/repo/issues/${i.number}`,
+						body: i.current ?? i.revisions.at(-1)?.body ?? "",
+						lastEditedAt,
+						updatedAt: i.updatedAt ?? lastEditedAt,
+						userContentEdits: { totalCount: i.revisions.length },
+					};
+				}),
+			],
 			hist: Object.fromEntries(
 				issues.map((i) => [
 					i.number,
@@ -850,6 +854,12 @@ describe("it cannot run", () => {
 
 	it("is BROKEN when GraphQL returns errors beside its data", () => {
 		const r = run([], stubGh([CLOBBER], { graphqlError: true }));
+		expect(r.status).toBe(2);
+		expect(r.out).toContain("BROKEN");
+	});
+
+	it("is BROKEN on a listed issue with no title or url, never scanning one issue fewer (#6132)", () => {
+		const r = run([], stubGh([CLOBBER], { isNodeTorn: true }));
 		expect(r.status).toBe(2);
 		expect(r.out).toContain("BROKEN");
 	});

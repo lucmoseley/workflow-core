@@ -2,7 +2,7 @@ const { INVENTORY } = require("./inventory-format.js");
 const { gh, parseGhFailureReason, parseErrLine } = require("./gh.js");
 const { requiredGroup } = require("./regex-group.js");
 const { caught, ignoreFailure, orFallback } = require("./caught.js");
-const { asObject, objectsIn } = require("./json-shape.js");
+const { asObject, objectsOrThrow } = require("./json-shape.js");
 
 // guess, #911
 const TIMEOUT_MS = 5000;
@@ -473,9 +473,11 @@ function statusOf(node) {
  */
 function commentsOf(node) {
 	const nodes = asObject(asObject(node)?.comments)?.nodes;
-	if (nodes != null && !Array.isArray(nodes))
-		throw new Error("an issue's comments.nodes is not a list");
-	return objectsIn(nodes).map((c) => ({
+	if (nodes == null) return [];
+	const answered = Array.isArray(nodes)
+		? nodes.filter((c) => c !== null)
+		: nodes;
+	return objectsOrThrow(answered, "an issue's comments.nodes").map((c) => ({
 		author: textOrEmpty(asObject(c.author)?.login),
 		body: textOrEmpty(c.body),
 		createdAt: textOrEmpty(c.createdAt),

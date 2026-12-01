@@ -19,7 +19,7 @@ const {
 const {
 	asObject,
 	labelNames,
-	objectsIn,
+	objectsOrThrow,
 	stringMembers,
 } = require("./lib/json-shape.js");
 const { parseTimelineEvents } = require("./lib/label-age.js");
@@ -229,6 +229,23 @@ const numberOrZero = (v) => (typeof v === "number" ? v : 0);
 
 /**
  * @param {Record<string, unknown>} i
+ * @returns {string[]}
+ */
+function assigneesOf(i) {
+	if (i.assignees === undefined) return [];
+	try {
+		return stringMembers(
+			objectsOrThrow(i.assignees, `#${String(i.number)}'s assignees`).map(
+				(a) => a.login,
+			),
+		);
+	} catch (e) {
+		throw brokenError(/** @type {Error} */ (e).message);
+	}
+}
+
+/**
+ * @param {Record<string, unknown>} i
  * @param {string|null} home
  * @returns {Enriching | null}
  */
@@ -240,7 +257,7 @@ function parseEnriching(i, home) {
 	return {
 		...edge,
 		createdAt: typeof created_at === "string" ? created_at : "",
-		assignees: stringMembers(objectsIn(i.assignees).map((a) => a.login)),
+		assignees: assigneesOf(i),
 		parent: typeof parent_issue_url === "string" ? parent_issue_url : null,
 		openSubIssues:
 			numberOrZero(summary?.total) - numberOrZero(summary?.completed),
@@ -287,9 +304,12 @@ async function readTimelineOf(n) {
 	const r = await ghGetRetrying(
 		`repos/${REPO}/issues/${n}/timeline?per_page=100`,
 	);
-	return r.ok
-		? { ok: true, events: parseTimelineEvents(r.out) }
-		: { ok: false, error: r.error };
+	if (!r.ok) return { ok: false, error: r.error };
+	try {
+		return { ok: true, events: parseTimelineEvents(r.out) };
+	} catch (e) {
+		return { ok: false, error: parseErrLine(e) };
+	}
 }
 
 const RETRO_LABEL = takesLabel("triage");

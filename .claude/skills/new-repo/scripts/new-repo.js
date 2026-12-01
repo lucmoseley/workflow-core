@@ -42,8 +42,8 @@ const { installPathFor } = require("../../../../scripts/lib/plugin-state.js");
 const { requiredGroup } = require("../../../../scripts/lib/regex-group.js");
 const {
 	asObject,
-	numberedObjectsIn,
-	objectsIn,
+	numberedObjectsOrThrow,
+	objectsOrThrow,
 	stringMembers,
 	isStringOrNull,
 } = require("../../../../scripts/lib/json-shape.js");
@@ -445,9 +445,10 @@ function readReleaseTag() {
 	try {
 		tag = newestTag(
 			stringMembers(
-				objectsIn(ghApiSlurp([`repos/${UPSTREAM_CODE_REPO}/tags`])).map(
-					(t) => t.name,
-				),
+				objectsOrThrow(
+					ghApiSlurp([`repos/${UPSTREAM_CODE_REPO}/tags`]),
+					`${UPSTREAM_CODE_REPO}'s tags`,
+				).map((t) => t.name),
 			),
 		);
 	} catch (e) {
@@ -1405,7 +1406,7 @@ const readMapBody = (inp, map) =>
  * @returns {{map: number, dups: number[], body: string}|null}
  */
 function readMapState(inp) {
-	const maps = numberedObjectsIn(
+	const maps = numberedObjectsOrThrow(
 		ghJson([
 			"issue",
 			"list",
@@ -1420,6 +1421,7 @@ function readMapState(inp) {
 			"--limit",
 			String(ISSUE_LIST_LIMIT),
 		]),
+		`${inp.repo}'s ${MAP_LABEL} issues`,
 	).sort((a, b) => a.number - b.number);
 	const [first] = maps;
 	if (first === undefined) return null;
@@ -1516,14 +1518,15 @@ const buildReconcileTitle = (inp) =>
  */
 function reconcileState(inp, map) {
 	const title = buildReconcileTitle(inp);
-	const children = numberedObjectsIn(
+	const children = numberedObjectsOrThrow(
 		ghApiSlurp([`repos/${inp.repo}/issues/${map}/sub_issues`]),
+		`#${map}'s sub-issues`,
 	);
 	/** @type {Map<number, string>} */
 	const found = new Map();
 	for (const i of [
 		...children,
-		...numberedObjectsIn(
+		...numberedObjectsOrThrow(
 			ghJson([
 				"issue",
 				"list",
@@ -1538,10 +1541,14 @@ function reconcileState(inp, map) {
 				"--limit",
 				String(ISSUE_LIST_LIMIT),
 			]),
+			`${inp.repo}'s ${RECONCILE_LABEL} issues`,
 		),
-	])
-		if (i.title === title && typeof i.state === "string")
-			found.set(i.number, i.state.toUpperCase());
+	]) {
+		if (i.title !== title) continue;
+		if (typeof i.state !== "string")
+			throw new Error(`#${i.number} matches "${title}" but has no state`);
+		found.set(i.number, i.state.toUpperCase());
+	}
 	const [kept] = [...found.keys()].sort((a, b) => a - b);
 	if (kept === undefined) return null;
 	return {

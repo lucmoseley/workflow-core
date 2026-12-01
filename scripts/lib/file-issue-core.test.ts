@@ -765,6 +765,20 @@ describe("rule:size-line before a takes:implement filing (#4450)", () => {
 		);
 	});
 
+	it("reads a sub-issue with no state as the siblings unreadable, never as one sibling fewer (#6132)", () => {
+		setUp();
+		const { state: _, ...stateless } = sibling(
+			540,
+			"Stall slice in src/batch/red-batch.js.",
+		);
+		serve("repos/acme/widgets/issues/528/sub_issues", [[stateless]]);
+		const r = run(filing(["takes:implement"]), { stdin: LANDER });
+		expect(r.status).toBe(0);
+		expect(r.stdout).toContain(
+			"Could not list #528's sub-issues (#528's sub-issues: row 0 has no state) — filing without the shared-file check.",
+		);
+	});
+
 	it("files without weighing earlier filings where the acts ledger will not read, saying so", () => {
 		setUp();
 		fs.mkdirSync(store.paths.actLedger(ME, sb.repo), { recursive: true });

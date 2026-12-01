@@ -179,6 +179,16 @@ describe("check-compaction-backstop.js", () => {
 		expect(r.stderr).toContain("0 unit(s) carry no **Compactions:** line");
 	});
 
+	it("is BROKEN, never a shorter follow-up list, when a sub-issue row has no state (#6132)", () => {
+		const { status, stdout, stderr } = run(closed, comments, [
+			{ number: 105, created_at: daysAgo(5), body: "A gap #101 left." },
+		]);
+		expect(status).toBe(2);
+		expect(`${stdout}${stderr}`).toContain(
+			`#${SPEC}'s sub-issues: row 2 has no state`,
+		);
+	});
+
 	it("skips where the tracker will not answer, saying so", () => {
 		const r = cli({});
 		expect(r.status).toBe(0);

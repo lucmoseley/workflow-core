@@ -14,7 +14,7 @@ const {
 } = require("./gh-binary.js");
 const { spawnTimeout } = require("./hook-deadline.js");
 const { codeRepoArgs } = require("./workflow-core-config.js");
-const { asObject, objectsIn } = require("./json-shape.js");
+const { asObject, objectsOrThrow } = require("./json-shape.js");
 
 const pExecFile = promisify(execFile);
 
@@ -406,9 +406,10 @@ function ghIssuesInState(state, extra = []) {
 			"per_page=100",
 			...extra,
 		]);
-	const rows = objectsIn(read());
+	const what = `the ${state} issues`;
+	const rows = objectsOrThrow(read(), what);
 	if (rows.length > 0) return rows;
-	const again = objectsIn(read());
+	const again = objectsOrThrow(read(), what);
 	return state === "closed" || extra.length > 0
 		? again
 		: assertOpenRead(again, "{owner}/{repo}");
@@ -477,8 +478,9 @@ function ghIssuesUpdatedSince(repo, since, run = gh) {
 			{},
 			run,
 		);
-	const rows = objectsIn(read());
-	return (rows.length > 0 ? rows : objectsIn(read())).filter(
+	const what = `${repo}'s issues updated since ${since}`;
+	const rows = objectsOrThrow(read(), what);
+	return (rows.length > 0 ? rows : objectsOrThrow(read(), what)).filter(
 		(i) => !i.pull_request,
 	);
 }

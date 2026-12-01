@@ -7,8 +7,8 @@ const { flagValue, parseOrExit } = require("./lib/cli-args.js");
 const { parseIssueNumber } = require("./lib/issue-number.js");
 const { parseErrLine, ghGetRetrying } = require("./lib/gh");
 const {
-	numberedObjectsIn,
-	objectsIn,
+	numberedObjectsOrThrow,
+	objectsOrThrow,
 	stringMembers,
 } = require("./lib/json-shape.js");
 const { blockedByMany } = require("./lib/blocked-by-batch");
@@ -92,16 +92,29 @@ async function openChildren(map) {
 	});
 	if (!r.ok)
 		return { error: `could not read the children of #${map} (${r.error})` };
-	return {
-		total: r.out.length,
-		children: numberedObjectsIn(r.out)
-			.filter((i) => i.state === "open" && !i.pull_request)
-			.map((i) => ({
-				number: i.number,
-				body: typeof i.body === "string" ? i.body : "",
-				labels: stringMembers(objectsIn(i.labels).map((l) => l.name)),
-			})),
-	};
+	try {
+		return {
+			total: r.out.length,
+			children: numberedObjectsOrThrow(r.out, `#${map}'s children`)
+				.filter((i) => i.state === "open" && !i.pull_request)
+				.map((i) => ({
+					number: i.number,
+					body: typeof i.body === "string" ? i.body : "",
+					labels:
+						i.labels === undefined
+							? []
+							: stringMembers(
+									objectsOrThrow(i.labels, `#${i.number}'s labels`).map(
+										(l) => l.name,
+									),
+								),
+				})),
+		};
+	} catch (e) {
+		return {
+			error: `could not read the children of #${map} (${/** @type {Error} */ (e).message})`,
+		};
+	}
 }
 
 /**

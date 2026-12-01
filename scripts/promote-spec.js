@@ -16,8 +16,8 @@ const {
 
 const {
 	labelNames,
-	numberedObjectsIn,
-	objectsIn,
+	numberedObjectsOrThrow,
+	objectsOrThrow,
 } = require("./lib/json-shape.js");
 
 const USAGE = `usage: node ${scriptPath("promote-spec.js")} <brief>`;
@@ -36,22 +36,21 @@ const isSpec = (raw) => raw.labels.includes("kind:spec");
  * @returns {SubIssue[]}
  */
 const readSubIssues = (repo, n) =>
-	numberedObjectsIn(
+	numberedObjectsOrThrow(
 		ghApiSlurp([`repos/${repo}/issues/${n}/sub_issues`]),
-	).flatMap((o) => {
+		`#${n}'s sub-issues`,
+	).map((o) => {
 		const { number, id, state, title, html_url } = o;
-		return typeof id === "number" && typeof state === "string"
-			? [
-					{
-						number,
-						id,
-						state,
-						title: typeof title === "string" ? title : undefined,
-						html_url: typeof html_url === "string" ? html_url : undefined,
-						labels: labelNames(o.labels),
-					},
-				]
-			: [];
+		if (typeof id !== "number" || typeof state !== "string")
+			throw new Error(`#${n}'s sub-issues: #${number} has no id or state`);
+		return {
+			number,
+			id,
+			state,
+			title: typeof title === "string" ? title : undefined,
+			html_url: typeof html_url === "string" ? html_url : undefined,
+			labels: labelNames(o.labels),
+		};
 	});
 
 /**
@@ -60,10 +59,14 @@ const readSubIssues = (repo, n) =>
  * @returns {number[]}
  */
 const readRemovedSubIssues = (repo, brief) =>
-	numberedObjectsIn(
-		objectsIn(ghApiSlurp([`repos/${repo}/issues/${brief}/timeline`]))
+	numberedObjectsOrThrow(
+		objectsOrThrow(
+			ghApiSlurp([`repos/${repo}/issues/${brief}/timeline`]),
+			`#${brief}'s timeline`,
+		)
 			.filter((e) => e.event === "sub_issue_removed")
 			.map((e) => e.sub_issue),
+		`#${brief}'s removed sub-issues`,
 	)
 		.filter((sub) => sub.number)
 		.map((sub) => sub.number);

@@ -362,6 +362,15 @@ describe("the open-check", () => {
 	});
 });
 
+describe("a malformed comment row", () => {
+	it("throws, never reading fewer comments", async () => {
+		serve({ r0: { n5: buildIssue("OPEN", ["❓ **Q1**"]) } });
+		await expect(
+			check("- #5 (answer Q1)", { grammar: "block", comments: true }),
+		).rejects.toThrow("an issue's comments.nodes: row 0 is not an object");
+	});
+});
+
 describe("the refusal text", () => {
 	it("refuses a closed carrier and renders the reason, then the shape", async () => {
 		serve({ r0: { n5: buildIssue("CLOSED"), n6: buildIssue("OPEN") } });

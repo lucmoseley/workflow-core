@@ -9,7 +9,7 @@ const {
 	raiseGhFailure,
 } = require("./lib/gh");
 const { resolveGate } = require("./lib/issue-gate");
-const { labelNames, objectsIn } = require("./lib/json-shape.js");
+const { labelNames, objectsOrThrow } = require("./lib/json-shape.js");
 const { worktreeRoot } = require("./lib/host-root.js");
 const {
 	DEFAULT_TIMEOUT_S,
@@ -42,19 +42,22 @@ const carriesWatchLabel = (iss) =>
  * @returns {GateIssue[]}
  */
 const parseGateIssues = (rows) =>
-	rows.flatMap(({ number, title, html_url, body, state, pull_request }) =>
-		!pull_request && typeof number === "number" && typeof state === "string"
-			? [
-					{
-						number,
-						title: typeof title === "string" ? title : "",
-						html_url: typeof html_url === "string" ? html_url : "",
-						body: typeof body === "string" ? body : "",
-						state,
-					},
-				]
-			: [],
-	);
+	rows.flatMap(({ number, title, html_url, body, state, pull_request }, i) => {
+		if (pull_request) return [];
+		if (typeof number !== "number" || typeof state !== "string")
+			throw new Error(
+				`the gate issues: row ${i} has no numeric number or no state`,
+			);
+		return [
+			{
+				number,
+				title: typeof title === "string" ? title : "",
+				html_url: typeof html_url === "string" ? html_url : "",
+				body: typeof body === "string" ? body : "",
+				state,
+			},
+		];
+	});
 
 /** @param {string} reading */
 function buildRowLines(reading) {
@@ -222,10 +225,12 @@ function readIssues(only) {
 		if (/HTTP (404|410)/.test(parseErrLine(e))) return [];
 		throw e;
 	}
-	const rows = objectsIn([iss]);
-	return parseGateIssues(
-		rows.filter((r) => r.state === "open" || carriesWatchLabel(r)),
-	);
+	const [row] = objectsOrThrow([iss], `#${only}`);
+	if (!row) return [];
+	const [issue] = parseGateIssues([row]);
+	return issue && (issue.state === "open" || carriesWatchLabel(row))
+		? [issue]
+		: [];
 }
 
 /**

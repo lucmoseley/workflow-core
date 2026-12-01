@@ -6,7 +6,7 @@ const { ghIssueListAll, raiseGhFailure } = require("./lib/gh");
 const {
 	asObject,
 	namedLabels,
-	numberedObjectsIn,
+	numberedObjectsOrThrow,
 } = require("./lib/json-shape.js");
 const { takesLabel } = require("./lib/takes-label");
 
@@ -79,34 +79,33 @@ function cardMaps(items) {
 }
 
 /** @param {string} state @returns {GhIssue[]} */
-const ghIssues = (state) =>
-	numberedObjectsIn(
+const ghIssues = (state) => {
+	const what = `the ${state} issues`;
+	return numberedObjectsOrThrow(
 		ghIssueListAll(`${state} issues`, [
 			"--state",
 			state,
 			"--json",
 			"number,title,state,closedAt,url,parent,labels",
 		]),
-	).flatMap((i) => {
+		what,
+	).map((i, n) => {
 		const { number, title, closedAt, url } = i;
 		const parent = asObject(i.parent);
-		return typeof i.state === "string"
-			? [
-					{
-						number,
-						title: typeof title === "string" ? title : "",
-						state: i.state,
-						closedAt: typeof closedAt === "string" ? closedAt : null,
-						url: typeof url === "string" ? url : "",
-						parent:
-							typeof parent?.number === "number"
-								? { number: parent.number }
-								: null,
-						labels: namedLabels(i.labels),
-					},
-				]
-			: [];
+		if (typeof i.state !== "string")
+			throw new Error(`${what}: row ${n} has no state`);
+		return {
+			number,
+			title: typeof title === "string" ? title : "",
+			state: i.state,
+			closedAt: typeof closedAt === "string" ? closedAt : null,
+			url: typeof url === "string" ? url : "",
+			parent:
+				typeof parent?.number === "number" ? { number: parent.number } : null,
+			labels: namedLabels(i.labels),
+		};
 	});
+};
 
 /** @param {GhIssue} iss */
 const parentNumber = (iss) => iss.parent?.number ?? null;

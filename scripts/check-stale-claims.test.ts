@@ -232,6 +232,27 @@ describe("what it could not read", () => {
 		expect(r.out).toContain("#236");
 	});
 
+	it("reports a timeline with a non-object row as unreadable, never as clean (#6132)", () => {
+		const r = run({
+			issues: [{ number: 237, assignees: ["owner"] }],
+			timeline: { 237: [...claimed(40), "junk" as unknown as Event] },
+		});
+		expect(r.out).toContain("UNREADABLE");
+		expect(r.out).toContain("#237's timeline: row 1 is not an object");
+		expect(r.out).not.toContain("STALE-CLAIM");
+	});
+
+	it("skips a timeline row with no created_at, as a committed event is, rather than calling it unreadable", () => {
+		const r = run({
+			issues: [{ number: 238, assignees: ["owner"] }],
+			timeline: {
+				238: [...claimed(40), { event: "committed" } as unknown as Event],
+			},
+		});
+		expect(r.out).toContain("STALE-CLAIM");
+		expect(r.out).not.toContain("UNREADABLE");
+	});
+
 	it("reports an assigned issue whose timeline records no assignment", () => {
 		const r = run({
 			issues: [{ number: 239, assignees: ["owner"] }],

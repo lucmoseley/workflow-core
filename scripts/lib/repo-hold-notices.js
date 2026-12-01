@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { writeFileAtomic } = require("./atomic-write.js");
 const { caught } = require("./caught.js");
-const { asObject, objectsIn } = require("./json-shape.js");
+const { asObject, objectsOrThrow } = require("./json-shape.js");
 const { gh, ghJson, parseErrLine } = require("./gh.js");
 const { refillPath } = require("./refill-dir.js");
 const {
@@ -271,8 +271,7 @@ function readNoticeSeen({ cause, phase, config, log }) {
 				{ timeout: TICK_CALL_TIMEOUT_MS },
 			),
 		)?.comments;
-		if (!Array.isArray(listed)) throw new Error("gh listed no comments");
-		const comments = objectsIn(listed);
+		const comments = objectsOrThrow(listed, `#${cause.issue}'s comments`);
 		const marker = cause.marker(phase);
 		return comments.some(
 			(c) => typeof c.body === "string" && c.body.includes(marker),
@@ -286,7 +285,7 @@ function readNoticeSeen({ cause, phase, config, log }) {
 /** @param {NoticeStep} step */
 function isNoticeRunInFlight({ cause, phase, config, log }) {
 	try {
-		const runs = objectsIn(
+		const runs = objectsOrThrow(
 			ghJson(
 				[
 					"run",
@@ -300,6 +299,7 @@ function isNoticeRunInFlight({ cause, phase, config, log }) {
 				],
 				{ timeout: TICK_CALL_TIMEOUT_MS },
 			),
+			`${config.workflow}'s runs`,
 		);
 		return runs.some((r) => r.status !== "completed");
 	} catch (e) {
