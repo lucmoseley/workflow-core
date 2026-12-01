@@ -1,5 +1,7 @@
+const crypto = require("node:crypto");
+const fs = require("node:fs");
 const path = require("node:path");
-const { ignoreFailure } = require("./caught.js");
+const { caught, ignoreFailure } = require("./caught.js");
 const { brokenError } = require("./check");
 const { readObjectBatch } = require("./git-objects");
 const { requiredGroup } = require("./regex-group.mts");
@@ -8,6 +10,7 @@ const { getPoolFiles } = require("./always-loaded-pool");
 const { SELF_PLUGIN_HOOKS, readOwnHooks } = require("./core-hooks.js");
 const { AFTER_EVENTS } = require("./hook-events.js");
 const { hostRoot } = require("./host-root.js");
+const { coreIsCheckout, isCoreRepo } = require("./script-path.js");
 const { TRACKER_TEXT } = require("./load-text-module.js");
 const { MANIFEST_REL, parseManifest } = require("./guard-cores.js");
 const {
@@ -127,11 +130,65 @@ const materialisePathspecs = (_ctx, rev) => [
 	...readRuleSourcePathspecs(rev),
 ];
 
+const KEYED_ENV = [
+	"WFC_MODULES",
+	"WFC_OUTPUT_STYLE",
+	"WFC_ALWAYS_LOADED",
+	"WFC_GIT",
+	"GITHUB_ACTIONS",
+];
+
+const UNKEYED_ENV = [
+	"WFC_CAP_FILE",
+	"WFC_RULES_DIR",
+	"WFC_RULES_FALLBACK_DIR",
+	"WFC_TRACKER_TEXT_FILE",
+];
+
+const PROBED_DIRS = ["scripts", "docs"];
+
+// #6226
+/**
+ * @param {Ctx} ctx
+ * @returns {Record<string, unknown> | undefined}
+ */
+function baselineInputs(ctx) {
+	if (UNKEYED_ENV.some((name) => process.env[name])) return;
+	if (ctx.script === undefined) return;
+	const root = path.dirname(path.dirname(path.resolve(ctx.script)));
+	const env = { ...process.env, WFC_SCRIPT_ROOT: root };
+	let config = null;
+	try {
+		config = fs.readFileSync(path.join(hostRoot(), CONFIG_PATH), "utf8");
+	} catch (e) {
+		if (caught(e).code !== "ENOENT") return;
+	}
+	const present = PROBED_DIRS.flatMap((dir) => {
+		try {
+			return fs
+				.readdirSync(path.join(root, dir), { recursive: true })
+				.map((n) => `${dir}/${n}`);
+		} catch {
+			return [];
+		}
+	}).sort();
+	return {
+		config,
+		env: Object.fromEntries(KEYED_ENV.map((n) => [n, process.env[n] ?? null])),
+		core: { checkout: coreIsCheckout(env), repo: isCoreRepo(env) },
+		present: crypto
+			.createHash("sha256")
+			.update(present.join("\n"))
+			.digest("hex"),
+	};
+}
+
 module.exports = {
 	SETTINGS_FILE,
 	PLUGIN_COST_TABLE,
 	SHED_REGISTERS,
 	TRACKER_TEXT,
 	TRACKER_TEXT_FILE,
+	baselineInputs,
 	materialisePathspecs,
 };

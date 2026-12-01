@@ -80,6 +80,13 @@
  * shape as BROKEN, so a commit changing the code and its reader together could
  * not land as one merge.
  *
+ * THE BASELINE SIDE IS CACHED where the spec says `baseline: "always"` and
+ * `baselineCode: "rev"`, the rev carries its own checker, and the spec's
+ * `baselineInputs` names what that checker reads outside the materialised
+ * tree (undefined: an input it cannot name, so no cache). The key is the
+ * checker, its profile, the rev's tree id, the materialised pathspecs, the
+ * forwarded arguments and those inputs; the store is lib/baseline-cache.js's.
+ *
  * FAIL-CLOSED ON THE BASELINE. A <rev> reading that cannot answer —
  * unreadable, unparseable, BROKEN or SKIP — is BROKEN here, never "inherited",
  * which is the answer that would pass the commit. The INDEX side is the
@@ -194,6 +201,7 @@ const isOutcome = (v) => typeof v === "string" && Object.hasOwn(OUTCOMES, v);
  *   pathspecs?: (ctx: CheckContext, rev: string) => string[],
  *   baseline?: "lazy" | "always",
  *   baselineCode?: "rev",
+ *   baselineInputs?: (ctx: CheckContext) => unknown,
  *   refuse?: (ctx: CheckContext) => CheckResult | void,
  *   settle?: (ctx: CheckContext, added: FaultItem[], sides: Sides) => { refuse: FaultItem[], remedy: string[], data?: object },
  * }} AgainstSpec
@@ -852,11 +860,16 @@ function materialisedSpec(spec, ctx, flag, absent) {
  *   materialise: (rev: string, dir: string, pathspecs: string[]) => void,
  *   work: string }} at
  * @param {string} rev
- * @param {{ label: string, which: "index" | "baseline" }} side
+ * @param {{ label: string, which: "index" | "baseline", pathspecs?: string[] }} side
  */
-function readSide(ctx, { against, materialise, work }, rev, { label, which }) {
+function readSide(
+	ctx,
+	{ against, materialise, work },
+	rev,
+	{ label, which, pathspecs = against.pathspecs?.(ctx, rev) ?? [] },
+) {
 	const dir = fs.mkdtempSync(path.join(work, "tree-"));
-	materialise(rev, dir, against.pathspecs?.(ctx, rev) ?? []);
+	materialise(rev, dir, pathspecs);
 	const revCode = which === "baseline" && against.baselineCode === "rev";
 	const stream = which === "index" && !ctx.asJson;
 	if (ctx.sides === "in-process" && !revCode && ctx._spec)
@@ -969,6 +982,47 @@ function readRev(spec, ctx, { against, materialise }, rev) {
 	} finally {
 		fs.rmSync(work, { recursive: true, force: true });
 	}
+}
+
+/**
+ * @param {CheckContext} ctx
+ * @param {AgainstSpec} against
+ * @param {string} rev
+ * @param {(pathspecs: string[]) => { outcome: Outcome, summary: string, envelope: Record<string, unknown> }} read
+ */
+function readBaseline(ctx, against, rev, read) {
+	const pathspecs = against.pathspecs?.(ctx, rev) ?? [];
+	const parts = baselineKey(ctx, against, rev, pathspecs);
+	if (parts === undefined) return read(pathspecs);
+	const { cachedBaseline } = require("./baseline-cache.js");
+	return cachedBaseline(parts, isOutcome, () => read(pathspecs));
+}
+
+/**
+ * @param {CheckContext} ctx
+ * @param {AgainstSpec} against
+ * @param {string} rev
+ * @param {string[]} pathspecs
+ * @returns {unknown}
+ */
+function baselineKey(ctx, against, rev, pathspecs) {
+	if (against.baseline !== "always" || against.baselineCode !== "rev") return;
+	const self = checkerPath(ctx.script);
+	if (!self || listTree(rev, [self.rel]).length === 0) return;
+	const inputs = against.baselineInputs?.(ctx);
+	if (inputs === undefined) return;
+	const tree = git(
+		["rev-parse", "--verify", `${rev}^{tree}`],
+		`resolving ${rev}`,
+	).trim();
+	return {
+		checker: self.rel,
+		profile: against.profile,
+		tree,
+		pathspecs,
+		args: ctx.args,
+		inputs,
+	};
 }
 
 /**
@@ -1116,7 +1170,13 @@ function compareSides(spec, ctx, { against, profile, materialise, revs }) {
 
 		const gating = newFaultItems(commit.envelope, {}, profile);
 		if (gating.length > 0 || against.baseline === "always") {
-			const baseline = read(baseRev, rev, "baseline");
+			const baseline = readBaseline(ctx, against, baseRev, (pathspecs) =>
+				readSide(ctx, { against, materialise, work }, baseRev, {
+					label: rev,
+					which: "baseline",
+					pathspecs,
+				}),
+			);
 			baselineSummary = baseline.summary;
 			baselineEnvelope = baseline.envelope;
 			if (baseline.outcome === "BROKEN" || baseline.outcome === "SKIP")
