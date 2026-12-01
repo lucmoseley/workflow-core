@@ -127,7 +127,12 @@ function expandPastePaths(text, host, env = process.env) {
 	);
 }
 
-const CORE_PATH = /(?<![\w./$}-])(?:\.\/)?(scripts|docs)\/([\w*.-][\w*./-]*)/g;
+const CORE_DIRS = ["scripts", "docs"];
+
+const CORE_PATH = new RegExp(
+	`(?<![\\w./$}-])(?:\\./)?(${CORE_DIRS.join("|")})/([\\w*.-][\\w*./-]*)`,
+	"g",
+);
 
 /* #6028 */
 const RUNNER_PREFIX = /resolve-core\.js[ \t]+$/;
@@ -180,7 +185,9 @@ function resolveScriptPaths(text, env = process.env) {
 			RUNNER_PREFIX.test(text.slice(0, at)) ||
 			readHostOwnedPaths().has(`${dir}/${name}`) ||
 			!(listedCore
-				? listedCore.has(trimEndRun(`${dir}/${name}`, "/"))
+				? listedCore.has(
+						trimEndRun(path.posix.normalize(`${dir}/${name}`), "/"),
+					)
 				: fs.existsSync(file))
 		)
 			return whole;
@@ -199,4 +206,5 @@ module.exports = {
 	expandPastePaths,
 	resolveScriptPaths,
 	withCoreListing,
+	CORE_DIRS,
 };
