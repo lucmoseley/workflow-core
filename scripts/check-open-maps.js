@@ -11,8 +11,8 @@ const {
 } = require("./lib/gh");
 const { takesLabel } = require("./lib/takes-label");
 const {
-	numberedObjectsIn,
-	objectsIn,
+	numberedObjectsOrThrow,
+	objectsOrThrow,
 	stringOrUndefined,
 } = require("./lib/json-shape.js");
 
@@ -44,19 +44,23 @@ function sectionHeadName(line) {
 
 /**
  * @param {unknown} rows
+ * @param {string} what
  * @returns {GhIssue[]}
  */
-const parseGhIssues = (rows) =>
-	numberedObjectsIn(rows).map((i) => ({
+const parseGhIssues = (rows, what) =>
+	numberedObjectsOrThrow(rows, what).map((i) => ({
 		number: i.number,
 		title: stringOrUndefined(i.title),
 		html_url: stringOrUndefined(i.html_url),
 		body: stringOrUndefined(i.body),
 		state: stringOrUndefined(i.state),
 		pull_request: i.pull_request,
-		labels: objectsIn(i.labels).flatMap((l) =>
-			typeof l.name === "string" ? [l.name] : [],
-		),
+		labels:
+			i.labels === undefined
+				? []
+				: objectsOrThrow(i.labels, `${what}: #${i.number}'s labels`).flatMap(
+						(l) => (typeof l.name === "string" ? [l.name] : []),
+					),
 	}));
 
 /**
@@ -113,9 +117,10 @@ function openMaps() {
 	/** @type {GhIssue[]} */
 	let maps = [];
 	try {
-		maps = parseGhIssues(ghOpenIssuesWithLabel("wayfinder:map")).filter(
-			(i) => !i.pull_request,
-		);
+		maps = parseGhIssues(
+			ghOpenIssuesWithLabel("wayfinder:map"),
+			"the open wayfinder:map issues",
+		).filter((i) => !i.pull_request);
 	} catch (e) {
 		raiseGhFailure(e, "No open-map conclusion drawn.");
 	}
@@ -131,6 +136,7 @@ function readMapChildren(m) {
 		return {
 			kids: parseGhIssues(
 				ghApiSlurp([`repos/{owner}/{repo}/issues/${m.number}/sub_issues`]),
+				`#${m.number}'s sub-issues`,
 			),
 		};
 	} catch (e) {

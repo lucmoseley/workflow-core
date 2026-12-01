@@ -175,6 +175,25 @@ exit(1);`,
 		expect(`${r.stdout}${r.stderr}`).toMatch(/^OK:/m);
 		expect(readLedger(ledger).ledger.newestRun).toBe(1);
 	});
+
+	it("is BROKEN, never SKIP, where gh lists a run row with no databaseId (#6132), against through gh, folds finished sweeps", () => {
+		const stub = stubGhHandler(
+			dir,
+			`if (argv[0] === "run" && argv[1] === "list") {
+	out(${JSON.stringify(JSON.stringify([{ status: "completed" }]))});
+	exit(0);
+}
+err("unrouted: " + argv.join(" "));
+exit(1);`,
+		);
+		const r = runInProcess(SCRIPT, ["--ledger", ledger], {
+			env: { ...process.env, ...stub.env },
+		});
+		expect(r.status).toBe(2);
+		expect(`${r.stdout}${r.stderr}`).toMatch(
+			/^BROKEN:.*row 0 has no databaseId/m,
+		);
+	});
 });
 
 describe("contract-live judge", () => {

@@ -11,7 +11,7 @@ const { readHeldClean } = require("./arbiter-locks.js");
 const { caught } = require("./caught.js");
 const { writeFd } = require("./write-fd.js");
 const { shellQuote } = require("./sh-quote.js");
-const { asObject, labelNames, objectsIn } = require("./json-shape.js");
+const { asObject, labelNames, objectsOrThrow } = require("./json-shape.js");
 
 /**
  * @typedef {{number: number, title: string, state: string, labels: string[],
@@ -177,20 +177,22 @@ function alreadyCommented(repo, n, comment) {
 /** @param {string} repo @param {number} n @returns {Comment[]} */
 function readOwnComments(repo, n) {
 	const login = asObject(ghJson(["api", "user"]))?.login;
-	return objectsIn(ghApiSlurp([`repos/${repo}/issues/${n}/comments`])).flatMap(
-		(c) => {
-			const { body, html_url, created_at } = c;
-			return asObject(c.user)?.login === login && typeof body === "string"
-				? [
-						{
-							body,
-							html_url: typeof html_url === "string" ? html_url : "",
-							created_at: typeof created_at === "string" ? created_at : "",
-						},
-					]
-				: [];
-		},
-	);
+	return objectsOrThrow(
+		ghApiSlurp([`repos/${repo}/issues/${n}/comments`]),
+		`${repo}#${n}'s comments`,
+	).flatMap((c) => {
+		const { body, html_url, created_at } = c;
+		if (asObject(c.user)?.login !== login) return [];
+		if (typeof body !== "string")
+			throw new Error(`${repo}#${n}'s comments: one of ours has no body`);
+		return [
+			{
+				body,
+				html_url: typeof html_url === "string" ? html_url : "",
+				created_at: typeof created_at === "string" ? created_at : "",
+			},
+		];
+	});
 }
 
 /** @param {string} repo @param {number} n @param {string} comment @returns {Comment | null} */

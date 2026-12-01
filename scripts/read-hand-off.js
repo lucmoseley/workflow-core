@@ -3,7 +3,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { parseErrLine, ghApiSlurp } = require("./lib/gh.js");
-const { objectsIn } = require("./lib/json-shape.js");
+const { objectsOrThrow } = require("./lib/json-shape.js");
 const { spawnGitSync } = require("./lib/git.js");
 const {
 	HEADER,
@@ -105,8 +105,9 @@ function main() {
 	/** @type {{body: string, html_url: unknown}[]} */
 	let comments = [];
 	try {
-		comments = objectsIn(
+		comments = objectsOrThrow(
 			ghApiSlurp([`repos/${repo}/issues/${String(n)}/comments`]),
+			`#${String(n)}'s comments`,
 		).map((c) => ({
 			body: typeof c.body === "string" ? c.body : "",
 			html_url: c.html_url,

@@ -15,7 +15,7 @@ const {
 	buildArchiveContainerTitle,
 	subIssueTotal,
 } = require("./lib/issue-tree");
-const { numberedObjectsIn } = require("./lib/json-shape.js");
+const { numberedObjectsOrThrow } = require("./lib/json-shape.js");
 
 /** @param {string | undefined} state */
 const isClosed = (state) => (state ?? "").toLowerCase() === "closed";
@@ -36,23 +36,22 @@ runCheck({
 
 /**
  * @param {unknown} rows
+ * @param {string} what
  * @returns {SubIssue[]}
  */
-function parseSubIssues(rows) {
-	return numberedObjectsIn(rows).flatMap((r) => {
+function parseSubIssues(rows, what) {
+	return numberedObjectsOrThrow(rows, what).map((r, i) => {
 		const { number, id, state, title, pull_request, sub_issues_summary } = r;
-		return typeof id === "number" && typeof state === "string"
-			? [
-					{
-						number,
-						id,
-						state,
-						title: typeof title === "string" ? title : "",
-						pull_request,
-						sub_issues_summary,
-					},
-				]
-			: [];
+		if (typeof id !== "number" || typeof state !== "string")
+			throw new Error(`${what}: row ${i} has no numeric id or no state`);
+		return {
+			number,
+			id,
+			state,
+			title: typeof title === "string" ? title : "",
+			pull_request,
+			sub_issues_summary,
+		};
 	});
 }
 
@@ -61,10 +60,11 @@ function parseSubIssues(rows) {
  * @returns {Container | null}
  */
 function findOrphanContainer(title) {
-	/** @type {SubIssue[]} */
+	const what = `the issues titled "${title}"`;
+	/** @type {(Record<string, unknown> & {number: number})[]} */
 	let rows;
 	try {
-		rows = parseSubIssues(
+		rows = numberedObjectsOrThrow(
 			ghJson([
 				"issue",
 				"list",
@@ -73,10 +73,11 @@ function findOrphanContainer(title) {
 				"--search",
 				`in:title "${title}"`,
 				"--json",
-				"number,title,id,state",
+				"number,title,state",
 				"--limit",
 				String(ISSUE_LIST_LIMIT),
 			]),
+			what,
 		);
 	} catch (e) {
 		return raiseGhFailure(
@@ -84,10 +85,50 @@ function findOrphanContainer(title) {
 			"No child was archived; the archival container could not be searched for.",
 		);
 	}
-	const matches = rows
+	const match = rows
+		.map((r, i) => {
+			if (typeof r.title !== "string" || typeof r.state !== "string")
+				throw brokenError(
+					`${what}: row ${i} has no title or no state. No child was archived.`,
+				);
+			return { number: r.number, title: r.title, state: r.state };
+		})
 		.filter((r) => r.title === title)
-		.sort((a, b) => a.number - b.number);
-	return matches[0] ?? null;
+		.sort((a, b) => a.number - b.number)[0];
+	if (!match) return null;
+	return {
+		number: match.number,
+		state: match.state,
+		id: readDatabaseId(
+			match.number,
+			`#${match.number} is the archival container but its database id could not be read. No child was archived.`,
+		),
+	};
+}
+
+/**
+ * @param {number} number
+ * @param {string} conclusion
+ * @returns {number}
+ */
+function readDatabaseId(number, conclusion) {
+	/** @type {unknown} */
+	let id;
+	try {
+		id = ghJson([
+			"api",
+			`repos/{owner}/{repo}/issues/${number}`,
+			"--jq",
+			".id",
+		]);
+	} catch (e) {
+		return raiseGhFailure(e, conclusion);
+	}
+	if (typeof id !== "number")
+		throw brokenError(
+			`GitHub gave no database id for #${number}. ${conclusion}`,
+		);
+	return id;
 }
 
 /** @param {import("./lib/check").Ctx} ctx */
@@ -221,6 +262,7 @@ function readSubIssues(map, conclusion) {
 	try {
 		return parseSubIssues(
 			ghApiSlurp([`repos/{owner}/{repo}/issues/${map}/sub_issues`]),
+			`#${map}'s sub-issues`,
 		);
 	} catch (e) {
 		return raiseGhFailure(e, conclusion);
@@ -352,25 +394,10 @@ function createContainer(ctx, map, title) {
 			`gh issue create printed no issue URL (got '${url}') — no container was created.`,
 		);
 	const number = Number(m[1]);
-	/** @type {unknown} */
-	let id;
-	try {
-		id = ghJson([
-			"api",
-			`repos/{owner}/{repo}/issues/${number}`,
-			"--jq",
-			".id",
-		]);
-	} catch (e) {
-		raiseGhFailure(
-			e,
-			`#${number} was created but its database id could not be read — link and close it by hand.`,
-		);
-	}
-	if (typeof id !== "number")
-		throw brokenError(
-			`#${number} was created but GitHub gave no database id for it — link and close it by hand.`,
-		);
+	const id = readDatabaseId(
+		number,
+		`#${number} was created but its database id could not be read — link and close it by hand.`,
+	);
 	ctx.say(`created #${number} ${title}`);
 	return { number, id };
 }

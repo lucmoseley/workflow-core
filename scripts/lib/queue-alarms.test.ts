@@ -27,7 +27,7 @@ const buildRun = (hour: number, conclusion: string, headSha = main) => ({
 	headSha,
 });
 
-const quietRuns = (rows: object[]) => {
+const quietRuns = (rows: unknown[]) => {
 	const workflows = path.join(work, ".github", "workflows");
 	fs.mkdirSync(workflows, { recursive: true });
 	fs.writeFileSync(path.join(workflows, "landing-quiet.yml"), "");
@@ -114,15 +114,10 @@ it("fires on none where the newest run at main's sha passed, nor on a cancelled 
 	expect(readFiringAlarms(work).alarms).toEqual([]);
 });
 
-it("skips a run row that lacks a run's fields", () => {
+it("reads a run row that lacks a run's fields as unreadable, never as fewer runs", () => {
 	quietRuns([{ databaseId: 10 }, buildRun(9, "failure")]);
+	expect(() => readFiringAlarms(work)).toThrow(/row 0 is malformed/);
 
-	expect(readFiringAlarms(work).alarms).toEqual([
-		{
-			name: "Landing quiet 14h",
-			run: 9,
-			at: Date.UTC(2026, 10, 7, 9),
-			count: 1,
-		},
-	]);
+	quietRuns(["junk", buildRun(9, "failure")]);
+	expect(() => readFiringAlarms(work)).toThrow(/row 0 is not an object/);
 });

@@ -8,7 +8,7 @@ const { parseFiledLine } = require("./filed-line.js");
 const { buildScriptFilerArgv } = require("./script-filer-argv.js");
 const { FilingRefusedError } = require("./filing-refused.js");
 const { gh, ghIssueListAll, parseErrLine } = require("./gh.js");
-const { numberedObjectsIn } = require("./json-shape.js");
+const { numberedObjectsOrThrow } = require("./json-shape.js");
 const { spawnGitSync } = require("./git.js");
 const { parseMessageLine } = require("./first-line.js");
 const { LANDER_GIT_TIMEOUT_MS, short } = require("./lander-git.js");
@@ -317,7 +317,7 @@ function liveFilerDeps(root) {
 				.filter(Boolean),
 		similar: (title) => similarTitles(repo(), title).found,
 		openTitled: (prefix) =>
-			numberedObjectsIn(
+			numberedObjectsOrThrow(
 				ghIssueListAll("drop fix tickets", [
 					"--repo",
 					repo(),
@@ -326,11 +326,14 @@ function liveFilerDeps(root) {
 					"--json",
 					"number,title,body",
 				]),
-			).flatMap(({ number, title, body }) =>
-				typeof title === "string" && title.startsWith(prefix)
+				`${repo()}'s open issues`,
+			).flatMap(({ number, title, body }, i) => {
+				if (typeof title !== "string")
+					throw new Error(`${repo()}'s open issues: row ${i} has no title`);
+				return title.startsWith(prefix)
 					? [{ number, title, body: typeof body === "string" ? body : "" }]
-					: [],
-			),
+					: [];
+			}),
 		refresh: queue.refresh,
 		comment: (n, text) => {
 			gh(["issue", "comment", String(n), "--repo", repo(), "--body", text]);
@@ -364,9 +367,10 @@ function liveFilerDeps(root) {
 		openUnits: (parent) => [
 			...(parent === null
 				? []
-				: numberedObjectsIn(readSubIssues(parent, repo())).map(
-						(k) => k.number,
-					)),
+				: numberedObjectsOrThrow(
+						readSubIssues(parent, repo()),
+						`#${parent}'s sub-issues`,
+					).map((k) => k.number)),
 			...readOwnFilings(repo()).numbers,
 		],
 		stateOf: (n) =>

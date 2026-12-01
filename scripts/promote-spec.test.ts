@@ -174,6 +174,24 @@ describe("an open child besides the spec (#3637)", () => {
 	});
 });
 
+describe("a sub-issue row with no state", () => {
+	it("refuses as unreadable before any write, never as one child fewer", () => {
+		setUp({
+			extra: [
+				buildIssue(SPEC + 1, ["kind:ticket"], {
+					parent: BRIEF,
+					state: undefined,
+				}),
+			],
+		});
+		const r = run();
+		expect(r.status).toBe(1);
+		expect(r.stderr).toContain(`could not list the sub-issues of #${BRIEF}`);
+		expect(r.stderr).toContain(`#${SPEC + 1} has no id or state`);
+		untouched();
+	});
+});
+
 describe("a successful promote", () => {
 	it("re-parents, reads back, comments, closes and releases, in that order", () => {
 		setUp();
