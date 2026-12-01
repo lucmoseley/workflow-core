@@ -95,6 +95,12 @@ const isOptionalString = (v) => v === undefined || typeof v === "string";
 
 /**
  * @param {unknown} v
+ * @returns {v is number | undefined}
+ */
+const isOptionalNumber = (v) => v === undefined || typeof v === "number";
+
+/**
+ * @param {unknown} v
  * @returns {v is string | null}
  */
 const isStringOrNull = (v) => v === null || typeof v === "string";
@@ -149,6 +155,7 @@ module.exports = {
 	stringOrNull,
 	stringOrUndefined,
 	isOptionalString,
+	isOptionalNumber,
 	isStringOrNull,
 	isNumberOrNull,
 	isOptionalStringOrNull,

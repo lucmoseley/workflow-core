@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	asObject,
+	isOptionalNumber,
 	isOptionalString,
 	labelNames,
 	namedLabels,
@@ -159,6 +160,15 @@ describe("isOptionalString", () => {
 		expect(isOptionalString(undefined)).toBe(true);
 		for (const v of [null, 3, {}, ["a"]])
 			expect(isOptionalString(v)).toBe(false);
+	});
+});
+
+describe("isOptionalNumber", () => {
+	it("accepts a number or undefined and refuses anything else", () => {
+		expect(isOptionalNumber(3)).toBe(true);
+		expect(isOptionalNumber(undefined)).toBe(true);
+		for (const v of [null, "3", {}, [3]])
+			expect(isOptionalNumber(v)).toBe(false);
 	});
 });
 

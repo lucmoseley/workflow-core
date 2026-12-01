@@ -11,6 +11,8 @@ const {
 	asObject,
 	stringMembers,
 	isOptionalString,
+	isNumberOrNull,
+	isStringOrNull,
 } = require("./json-shape.js");
 
 const SPAWN_ALL_CONCURRENCY = Math.max(
@@ -29,11 +31,11 @@ function isWireResult(value) {
 	const r = asObject(value);
 	return (
 		r !== null &&
-		(r.status === null || typeof r.status === "number") &&
-		(r.signal === null || typeof r.signal === "string") &&
+		isNumberOrNull(r.status) &&
+		isStringOrNull(r.signal) &&
 		typeof r.stdout === "string" &&
 		typeof r.stderr === "string" &&
-		(r.error === undefined || typeof r.error === "string")
+		isOptionalString(r.error)
 	);
 }
 
