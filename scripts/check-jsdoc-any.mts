@@ -118,13 +118,13 @@ function trackedScope(root: string, ctx: Ctx): string[] {
 	return String(r.stdout).split("\0").filter(Boolean);
 }
 
-let touchedMemo: { key: string; files: string[] } | undefined;
+const touchedMemo = new WeakMap<Ctx, string[]>();
 
 function touched(ctx: Ctx): string[] {
+	const memo = touchedMemo.get(ctx);
+	if (memo) return memo;
 	const rev = baselineOf(ctx.value("--against", ""));
 	const head = ctx.value("--head");
-	const key = `${rev}\0${head ?? ""}`;
-	if (touchedMemo?.key === key) return touchedMemo.files;
 	const diff = ["diff", "--name-only", "--no-renames", "--diff-filter=d", "-z"];
 	const args = head ? [...diff, rev, head] : [...diff, "--cached", rev];
 	const r = spawnGitSync(args, { cwd: worktreeRoot(), encoding: "utf8" });
@@ -133,7 +133,7 @@ function touched(ctx: Ctx): string[] {
 			`git diff would not name the touched files: ${String(r.stderr)}`,
 		);
 	const files = String(r.stdout).split("\0").filter(inScope);
-	touchedMemo = { key, files };
+	touchedMemo.set(ctx, files);
 	return files;
 }
 

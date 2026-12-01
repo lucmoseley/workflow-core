@@ -147,7 +147,7 @@ const PROFILES = {
 			key === "findings" ? message(item) : String(item?.message ?? ""),
 	},
 	"jsdoc-any": {
-		...findingsProfile(on("tag", "file", "count")),
+		...gateProfile("jsdoc-any"),
 		family: on("tag", "file"),
 		worse: (a, b) => countOf(a) > countOf(b),
 	},

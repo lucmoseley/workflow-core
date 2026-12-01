@@ -191,7 +191,7 @@ const GATES = [
 	{
 		id: "jsdoc-any",
 		script: "scripts/check-jsdoc-any.mts",
-		lander: "none",
+		lander: "batch",
 		args: ["--against", "HEAD"],
 		arm: {
 			pattern: /^(scripts\/.+|\.claude\/skills\/[^/]+\/scripts\/[^/]+)\.js$/,
@@ -199,6 +199,20 @@ const GATES = [
 		policy: "gate",
 		kind: "checker",
 		quietPass: true,
+		staged: "scripts/a.js",
+		refusals: [
+			"Write `unknown` and narrow it before use (§G3, §N8), or convert the file to .mts.",
+		],
+		identity: ["tag", "file", "count"],
+		notice: {
+			scope: "whole-repo count",
+			cite: "(#6115)",
+			cost:
+				"fails the scheduled sweeps, and warns every other session's commit " +
+				"touching a scripts/ .js file, refusing only one that adds a JSDoc any " +
+				"of its own",
+		},
+		floor: true,
 	},
 	{
 		id: "guard-test-isolation",
