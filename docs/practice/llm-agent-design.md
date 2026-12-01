@@ -40,7 +40,7 @@ Researched: 2026-10-21
 Researched 2026-12-01 (#6187's research comment).
 
 - Send independent tool calls in one response; keep a call that needs another's output in sequence, and never fill a parameter by guess. Claude runs independent calls in parallel at a high rate unprompted, and an explicit `<use_parallel_tool_calls>` instruction raises it "to about 100 percent". Anthropic, "Prompting best practices" (platform.claude.com, read 2026-12-01) [standard or field body]
-- The cut grows with calls per batch: up to 3.7x latency against serial ReAct on benchmarks with parallel structure, and batched latency stays near flat from 1 to 8+ calls while serial latency climbs. Most coding turns carry one call (84.5% of production tool-calling requests), so the ceiling is low. Kim et al., "An LLM Compiler for Parallel Function Calling" (LLMCompiler), ICML 2024; Nixon et al., Harvard FreeInference trace study (2026-11) [named expert]
+- The cut grows with calls per batch: up to 3.7x latency against serial ReAct on benchmarks with parallel structure. Most coding turns carry one call (84.5% of tool-calling requests in production coding-agent traffic), so the ceiling is low. Kim et al., "An LLM Compiler for Parallel Function Calling" (LLMCompiler), ICML 2024; Nixon et al., Harvard FreeInference trace study (2026-11) [named expert]
 - Parallel calls also cut wall time through fewer intermediate reasoning steps per action, on a general (non-coding) agent benchmark. Gaia2, arXiv:2602.11964 [named expert]
 
 ## Permissions and hooks
