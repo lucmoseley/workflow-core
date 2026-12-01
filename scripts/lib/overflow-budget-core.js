@@ -66,17 +66,23 @@ function reservationUsd(run, table) {
 }
 
 /**
- * @param {ConsoleReading} reading
+ * @param {ConsoleReading|null|undefined} reading
  * @param {number} now
+ * @param {number} cycleStart
+ * @returns {{at: number, credits: Credit[], live: Credit[]}|null}
  */
-const liveCredits = ({ credits }, now) =>
-	credits.filter((c) => Date.parse(`${c.expiresOn}T00:00:00Z`) > now);
+function anchorOf(reading, now, cycleStart) {
+	if (!reading) return null;
+	const live = reading.credits.filter(
+		(c) => Date.parse(`${c.expiresOn}T00:00:00Z`) > now,
+	);
+	const cycleDate = localDate(new Date(cycleStart));
+	const coversCycle = reading.credits.some((c) => c.grantedOn >= cycleDate);
+	return live.length > 0 || coversCycle ? { ...reading, live } : null;
+}
 
-/**
- * @param {ConsoleReading} reading
- * @param {Credit[]} live
- */
-function anchoredBasis({ at, credits }, live) {
+/** @param {{at: number, credits: Credit[], live: Credit[]}} anchor */
+function anchoredBasis({ at, credits, live }) {
 	return {
 		creditUsd: live.reduce((t, c) => t + c.remainingUsd, 0),
 		grantUsd: live.reduce((t, c) => t + c.grantUsd, 0),
@@ -102,11 +108,9 @@ function budgetOf({
 	reading,
 }) {
 	const cycle = cycleOf(now, cycleDay);
-	const live = reading ? liveCredits(reading, now) : [];
-	const anchor =
-		reading && (live.length > 0 || reading.at >= cycle.start) ? reading : null;
+	const anchor = anchorOf(reading, now, cycle.start);
 	const basis = anchor
-		? anchoredBasis(anchor, live)
+		? anchoredBasis(anchor)
 		: {
 				creditUsd: grantUsd,
 				grantUsd,

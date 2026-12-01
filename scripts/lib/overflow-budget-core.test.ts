@@ -217,10 +217,15 @@ describe("anchored to a Console reading", () => {
 		expect(after.headroomUsd).toBe(170);
 	});
 
-	it("leaves nothing once every grant read this cycle has expired", () => {
+	const thisCycle = {
+		...buildCredit(170.02, "2026-10-26"),
+		grantedOn: "2026-10-20",
+	};
+
+	it("leaves nothing once every grant from this cycle has expired", () => {
 		const b = budgetOf({
 			...base,
-			reading: { at: readAt, credits: [buildCredit(170.02, "2026-10-26")] },
+			reading: { at: readAt, credits: [thisCycle] },
 			now: Date.UTC(2026, 9, 26),
 		});
 		expect([b.creditUsd, b.fit]).toEqual([0, 0]);
@@ -229,11 +234,11 @@ describe("anchored to a Console reading", () => {
 		expect(isBudgetSpent(b)).toBe(true);
 	});
 
-	it("falls back to the configured grant once a reading from before this cycle has no live grant", () => {
+	it("falls back to the configured grant once a reading shows no live grant and none from this cycle (#6125)", () => {
 		const b = budgetOf({
 			...base,
 			reading,
-			now: Date.UTC(2026, 11, 1),
+			now: at(2026, 12, 2),
 			ledger: [
 				buildEntry(at(2026, 11, 19), 30),
 				buildEntry(at(2026, 11, 21), 10),
@@ -245,9 +250,31 @@ describe("anchored to a Console reading", () => {
 		expect(isBudgetSpent(b)).toBe(false);
 	});
 
+	it("falls back too when a reading taken this cycle predates the cycle's grant (#6125)", () => {
+		const b = budgetOf({
+			...base,
+			reading: {
+				at: at(2026, 11, 20, 1),
+				credits: [buildCredit(5, "2026-11-22")],
+			},
+			now: at(2026, 11, 23),
+		});
+		expect([b.creditUsd, b.readAt]).toEqual([200, null]);
+	});
+
 	it("stays anchored to a reading from before this cycle while a grant in it is live", () => {
 		const b = budgetOf({ ...base, reading, now: at(2026, 11, 25) });
 		expect([b.creditUsd, b.readAt]).toEqual([170.02, readAt]);
+	});
+
+	it("falls back on a reading that found no credit at all (#6125)", () => {
+		const empty = { at: readAt, credits: [] };
+		const b = budgetOf({ ...base, reading: empty });
+		expect([b.creditUsd, b.readAt, b.creditsExpired]).toEqual([
+			200,
+			null,
+			false,
+		]);
 	});
 
 	it("reads a credit refusal after the read as exhausted", () => {
@@ -286,7 +313,17 @@ describe("when a spent key frees", () => {
 	});
 
 	it("waits on a newer reading with one", () => {
-		const reading = { at: now - 1, credits: [] };
+		const reading = {
+			at: now - 1,
+			credits: [
+				{
+					remainingUsd: 1,
+					grantUsd: 200,
+					grantedOn: "2026-10-20",
+					expiresOn: "2026-11-20",
+				},
+			],
+		};
 		expect(budgetOf({ ...base, reading }).freeAgain).toBe(
 			"a newer Console reading",
 		);
