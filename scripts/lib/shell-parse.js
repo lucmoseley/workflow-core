@@ -2541,12 +2541,13 @@ function joinPlaces(places, members) {
 	let last = first;
 	for (const next of more) {
 		if (next === null) return null;
-		textAt.push(...(last.backtick ? last.textAt : last.textAt.slice(0, -1)));
+		const kept = last.backtick ? last.textAt : last.textAt.slice(0, -1);
+		for (const at of kept) textAt.push(at);
 		for (let at = substitutionStart(last); at < next.from; at++)
 			textAt.push(at);
 		last = next;
 	}
-	textAt.push(...last.textAt);
+	for (const at of last.textAt) textAt.push(at);
 	return { from: first.from, to: last.to, backtick: last.backtick, textAt };
 }
 

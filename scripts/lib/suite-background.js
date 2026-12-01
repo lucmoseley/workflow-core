@@ -320,7 +320,7 @@ function findLaunches(parsed, ctx, launchPorts) {
 		);
 		const mapped = bodyAt && carryEdits(inner.detach.edits, bodyAt);
 		if (mapped) {
-			drops.push(...mapped);
+			for (const drop of mapped) drops.push(drop);
 			return;
 		}
 		const fixed = reemit(body, inner.detach.edits);
@@ -550,7 +550,7 @@ function carryEdits(edits, bodyAt) {
 			out.push({ from: last, to: last + 1, put });
 			continue;
 		}
-		out.push(...runsOf(covered.flat()));
+		for (const run of runsOf(covered.flat())) out.push(run);
 	}
 	return out;
 }

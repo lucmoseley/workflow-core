@@ -17,6 +17,7 @@ import {
 	asWritten,
 	backgroundPlaces,
 	escapeShield,
+	joinPlaces,
 	normAbs,
 	parseCommand,
 	placeSegments,
@@ -3480,6 +3481,17 @@ describe("Command.writeTargets reads redirects, copies and deletes", () => {
 		expect(targets(`cp -t ${WORKTREE} 'a b'`)).toEqual([
 			[`write:${WORKTREE}/a b`],
 		]);
+	});
+});
+
+describe("joining a command's places across substitutions (#6174)", () => {
+	it("joins a place of 300k typed characters without overflowing the stack", () => {
+		const long = Array.from({ length: 300_000 }, (_, k) => k);
+		const first = { from: 0, to: 300_001, backtick: true, textAt: long };
+		const second = { from: 300_003, to: 300_004, backtick: true, textAt: [9] };
+		const joined = joinPlaces([first, second], [0, 1]);
+		expect(joined?.textAt.length).toBe(300_000 + 2 + 1);
+		expect(joined?.textAt.slice(-3)).toEqual([300_001, 300_002, 9]);
 	});
 });
 
