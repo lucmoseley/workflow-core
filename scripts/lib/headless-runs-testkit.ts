@@ -34,3 +34,6 @@ export function writeHeadlessRun(
 	);
 	return dir;
 }
+
+export const writeEndedMalformedRun = (refill: string, jobId: string) =>
+	writeHeadlessRun(refill, jobId, `id-${jobId}`, { live: false, seat: 5 });

@@ -79,7 +79,7 @@ function readStore() {
 		const read = readRawRun(name);
 		if (read === null) continue;
 		if (isRunRecord(read.run)) runs.push(read.run);
-		else if (provedNotLive(read.run)) skipped.push(notARecord(read.file));
+		else if (hasProvablyEnded(read.run)) skipped.push(notARecord(read.file));
 		else throw new Error(`${notARecord(read.file)}, and may be running`);
 	}
 	return { runs, skipped };
@@ -92,10 +92,11 @@ const readStoredRuns = () => readStore().runs;
 const notARecord = (file) => `${file} is not a headless run record`;
 
 /** @param {unknown} v */
-function provedNotLive(v) {
+function hasProvablyEnded(v) {
 	const o = asObject(v);
 	if (o === null || typeof o.pid !== "number") return false;
-	if (!isStringOrNull(o.procStart) || !isStringOrNull(o.bootId)) return false;
+	if (typeof o.procStart !== "string" || !isStringOrNull(o.bootId))
+		return false;
 	return !holderAlive({ pid: o.pid, procStart: o.procStart, bootId: o.bootId });
 }
 
