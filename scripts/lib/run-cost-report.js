@@ -23,6 +23,7 @@ const { readText } = require("./file-read.js");
 const { parseCsv } = require("./suite-timings.js");
 const { writeFd } = require("./write-fd.js");
 const { ignoreFailure } = require("./caught.js");
+const { parsePointerLine } = require("./pointer-line.js");
 
 // guess, #1797
 const BUDGET_SECONDS = 10;
@@ -49,6 +50,7 @@ const GB = 1024 ** 3;
  * @property {string|null} [stale]
  * @property {boolean} ci
  * @property {TicketFinder} findTicket
+ * @property {string} root
  */
 
 /**
@@ -70,6 +72,38 @@ function ticketText(found) {
 	return found.tickets.map((t) => `#${t.number} (${t.title})`).join(", ");
 }
 
+/**
+ * @param {string} root
+ * @param {string} file
+ * @returns {string[]}
+ */
+function readHeaderCites(root, file) {
+	const read = readText(path.join(root, file));
+	if (read.state !== "read") return [];
+	const lines = read.data.split("\n");
+	if (lines[0]?.startsWith("#!")) lines.shift();
+	/** @type {string[]} */
+	const cites = [];
+	for (const line of lines) {
+		if (line.trim() === "") continue;
+		const refs = parsePointerLine(line);
+		if (refs === null) break;
+		cites.push(...refs);
+	}
+	return cites;
+}
+
+/**
+ * @param {ReturnType<TicketFinder>} found
+ * @param {string[]} cites
+ */
+function keptText(found, cites) {
+	const open = ticketText(found);
+	if (cites.length === 0 || ("tickets" in found && found.tickets.length > 0))
+		return open;
+	return `${open}; its header cites ${cites.join(", ")}`;
+}
+
 /** @param {ReportInput} input */
 function linesFor({
 	timings,
@@ -82,6 +116,7 @@ function linesFor({
 	stale = null,
 	ci,
 	findTicket,
+	root,
 }) {
 	const timed = changed.flatMap(({ file, atBase }) => {
 		const seconds = timings[file];
@@ -111,7 +146,7 @@ function linesFor({
 			recorded === undefined
 				? `unjudged, ${record ? `${ciRun} holding no row for it` : "no CI record read"}`
 				: `within ${GROWTH_BAND}x of its ${fixed1(recorded)} s on ${ciRun}, so base §X8 (5) excepts it`;
-		return `${took}, over the ${BUDGET_SECONDS} s budget — pre-existing at ${base}, ${judged}; its speed-up's open ticket: ${ticketText(findTicket(file))}.`;
+		return `${took}, over the ${BUDGET_SECONDS} s budget — pre-existing at ${base}, ${judged}; its speed-up's open ticket: ${keptText(findTicket(file), readHeaderCites(root, file))}.`;
 	});
 	const grownCount = timed.filter((t) => t.grown).length;
 	const unjudged = timed.filter(
@@ -313,6 +348,7 @@ function reportForRun(
 			stale,
 			ci,
 			findTicket,
+			root,
 			...machineState(machine),
 		});
 	} catch (error) {

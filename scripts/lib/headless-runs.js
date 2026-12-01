@@ -7,7 +7,7 @@ const { readText } = require("./file-read.js");
 const { endGroup, isGroupAlive } = require("./grouped-child.js");
 const { readJsonl } = require("./jsonl.js");
 const { refillPath } = require("./refill-dir.js");
-const { asObject } = require("./json-shape.js");
+const { asObject, isOptionalString } = require("./json-shape.js");
 
 // guess, #2607
 const STOP_GRACE_MS = 10_000;
@@ -26,7 +26,7 @@ const CREDIT_REFUSAL = /credit balance is too low|billing_error/i;
  * @property {string} seat
  * @property {string} keyVar
  * @property {string} cwd
- * @property {string} [prompt]
+ * @property {string|undefined} prompt
  * @property {string} log
  * @property {string} stderr
  * @property {number} launchedAt
@@ -133,7 +133,7 @@ function isRunRecord(v) {
 		["pid", "pgid", "launchedAt"].every((k) => typeof o[k] === "number") &&
 		isStringOrNull(o.procStart) &&
 		isStringOrNull(o.bootId) &&
-		(o.prompt === undefined || typeof o.prompt === "string") &&
+		isOptionalString(o.prompt) &&
 		(o.founderReply === undefined || o.founderReply === true)
 	);
 }

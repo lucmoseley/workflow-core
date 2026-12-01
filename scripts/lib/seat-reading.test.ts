@@ -48,6 +48,7 @@ const buildBudget = (over: Record<string, unknown> = {}) => ({
 	grantUsd: 200,
 	readAt: null,
 	expiresOn: null,
+	creditsExpired: false,
 	qUsd: 4,
 	running: 2,
 	cycleStart: new Date(2026, 9, 20).getTime(),

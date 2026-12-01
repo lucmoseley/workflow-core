@@ -30,6 +30,7 @@ const { expectedRemainderUsd } = require("./session-spend.js");
  * @property {number} grantUsd
  * @property {number|null} readAt
  * @property {string|null} expiresOn
+ * @property {boolean} creditsExpired
  * @property {number} qUsd
  * @property {number} running
  * @property {number} cycleStart
@@ -76,6 +77,7 @@ function anchoredBasis({ at, credits }, now) {
 		creditUsd: live.reduce((t, c) => t + c.remainingUsd, 0),
 		grantUsd: live.reduce((t, c) => t + c.grantUsd, 0),
 		expiresOn: live.map((c) => c.expiresOn).sort()[0] ?? null,
+		creditsExpired: credits.length > 0 && live.length === 0,
 		isCounted: (/** @type {number} */ endedAt) => endedAt > at,
 	};
 }
@@ -102,6 +104,7 @@ function budgetOf({
 				creditUsd: grantUsd,
 				grantUsd,
 				expiresOn: null,
+				creditsExpired: false,
 				isCounted: (/** @type {number} */ endedAt) =>
 					endedAt >= cycle.start && endedAt < cycle.next,
 			};
@@ -130,6 +133,7 @@ function budgetOf({
 		grantUsd: basis.grantUsd,
 		readAt: reading?.at ?? null,
 		expiresOn: basis.expiresOn,
+		creditsExpired: basis.creditsExpired,
 		qUsd,
 		running: running.length,
 		cycleStart: cycle.start,

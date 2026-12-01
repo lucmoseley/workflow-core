@@ -60,12 +60,17 @@ beforeAll(() => {
 	put("old.test.ts");
 	put("bare.test.ts");
 	put("same.test.ts");
+	fs.writeFileSync(
+		path.join(repo, "kept.test.py"),
+		"#!/usr/bin/env python3\n\n# acme/tracker#432 #733\n# full-sweep-only: #5\nimport os\n# #99\n",
+	);
 	git("add", ".");
 	git("commit", "-qm", "base");
 	base = git("rev-parse", "HEAD");
 	git("update-ref", "refs/remotes/origin/main", base);
 	fs.appendFileSync(path.join(repo, "old.test.ts"), "y\n");
 	fs.appendFileSync(path.join(repo, "bare.test.ts"), "y\n");
+	fs.appendFileSync(path.join(repo, "kept.test.py"), "y = 1\n");
 	put("committed.test.ts");
 	put("a.test.ts");
 	put("b.test.ts");
@@ -150,6 +155,26 @@ describe("reportForRun", () => {
 		expect(report({ "bare.test.ts": 15 })[0]).toBe(
 			`RUN COST: bare.test.ts took 15.0 s, over the 10 s budget — pre-existing at ${base}, unjudged, ${CI_RUN} holding no row for it; its speed-up's open ticket: none: no open issue's title names it.`,
 		);
+	});
+
+	it("names the issues a pre-existing file's header cites where no open ticket names it, skipping a directive and any line past the first code", () => {
+		expect(report({ "kept.test.py": 15 })[0]).toBe(
+			`RUN COST: kept.test.py took 15.0 s, over the 10 s budget — pre-existing at ${base}, unjudged, ${CI_RUN} holding no row for it; its speed-up's open ticket: none: no open issue's title names it; its header cites acme/tracker#432, #733.`,
+		);
+	});
+
+	it("names the header's issues where the ticket lookup failed, and only the open ticket where one names the file", () => {
+		expect(
+			report({ "kept.test.py": 15 }, { found: { failed: "gh: offline" } })[0],
+		).toMatch(
+			/open ticket: unknown: the open-ticket lookup failed \(gh: offline\); its header cites acme\/tracker#432, #733\.$/,
+		);
+		expect(
+			report(
+				{ "kept.test.py": 15 },
+				{ found: { tickets: [{ number: 8, title: "Cut kept.test.py" }] } },
+			)[0],
+		).toMatch(/open ticket: #8 \(Cut kept\.test\.py\)\.$/);
 	});
 
 	it("calls a pre-existing file unjudged, saying no record was read, where none can be", () => {

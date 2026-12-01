@@ -3,7 +3,7 @@
 const path = require("node:path");
 const { heresySpec } = require("./lib/heresy-scan.js");
 const { runCheck } = require("./lib/check");
-const { ISSUE_REF } = require("./lib/exempt-markers.js");
+const { parsePointerLine } = require("./lib/pointer-line.js");
 const { blankInert } = require("./lib/strip-comments.js");
 
 /**
@@ -14,7 +14,6 @@ const { blankInert } = require("./lib/strip-comments.js");
 const REGISTRATIONS = ["hooks/hooks.json", ".claude/settings.json"];
 const TOP_LEVEL = /^scripts\/[^/]+$/;
 const FAMILY = /^scripts\/(?:check|guard|generate|report)-/;
-const OPENING_POINTER = new RegExp(String.raw`^//\s*${ISSUE_REF}\s*$`);
 const RUN_CHECK = /\brunCheck\s*\(/;
 const FILER =
 	/\b(?:createIssue|fileOrRefresh|buildScriptFilerArgv|fileThrough)\s*\(/;
@@ -59,14 +58,13 @@ const parseHookPrograms = (texts) =>
 
 /** @param {string} source */
 const hasOpeningPointer = (source) =>
-	OPENING_POINTER.test(
+	parsePointerLine(
 		source
 			.split("\n")
 			.find(
 				(line, i) => line.trim() !== "" && !(i === 0 && line.startsWith("#!")),
-			)
-			?.trim() ?? "",
-	);
+			) ?? "",
+	)?.length === 1;
 
 /**
  * @param {string} code

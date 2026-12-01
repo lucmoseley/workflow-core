@@ -104,7 +104,10 @@ const buildKey = (over: object = {}) => ({
 	seat: "~/.claude2",
 	spentUsd: 142,
 	grantUsd: 400,
+	creditsExpired: false,
 	creditReadAt: null,
+	creditReadFailure: null,
+	creditReadTriedAt: null,
 	runningReadAt: null,
 	headroomUsd: 258.5,
 	exhausted: false,
@@ -773,6 +776,54 @@ describe("the plan and credit rows", () => {
 		];
 		expect(keyRows({ ...RUNNING, overflow })).toEqual([
 			["  .claude2  $0 of $400 (2d ago)", "secondary"],
+		]);
+	});
+
+	it("says why the reading is old, and when it was last tried, where the last Console read failed; paired with 'drops the ~ and shows the reading's age while a Console reading is held' (#6121)", () => {
+		const overflow = [
+			buildKey({
+				headroomUsd: 18,
+				grantUsd: 200,
+				creditReadAt: LATER - 27 * 86_400 * 1000,
+				creditReadFailure: "Chrome is closed or its extension is not connected",
+				creditReadTriedAt: LATER - 86_400 * 1000,
+			}),
+		];
+		expect(keyRows({ ...RUNNING, overflow })).toEqual([
+			["  .claude2  $18 of $200 (27d ago)", "secondary"],
+			[
+				"    Console read failed 24h ago: Chrome is closed or its extension is not connected",
+				"secondary",
+			],
+		]);
+	});
+
+	it("names a reading whose every credit has expired rather than $0 of $0; paired with 'shows a refused key's $0 with its reading's age' (#6121)", () => {
+		const overflow = [
+			buildKey({
+				exhausted: true,
+				noLaunchLeft: true,
+				headroomUsd: -152,
+				grantUsd: 0,
+				creditsExpired: true,
+				creditReadAt: LATER - 27 * 86_400 * 1000,
+			}),
+		];
+		expect(keyRows({ ...RUNNING, overflow })).toEqual([
+			["  .claude2  expired (27d ago)", "secondary"],
+		]);
+	});
+
+	it("shows a reading that found no credit at all as $0 of $0, not expired (#6121)", () => {
+		const overflow = [
+			buildKey({
+				headroomUsd: 0,
+				grantUsd: 0,
+				creditReadAt: LATER - 86_400 * 1000,
+			}),
+		];
+		expect(keyRows({ ...RUNNING, overflow })).toEqual([
+			["  .claude2  $0 of $0 (24h ago)", "secondary"],
 		]);
 	});
 
