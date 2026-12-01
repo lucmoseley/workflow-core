@@ -911,7 +911,7 @@ describe("an adopter's plugin copy", () => {
 	it("runs as an adopter's plugin copy with Node alone, no node_modules anywhere above it (#587)", () => {
 		const plugin = path.join(sb.dir, "plugin", "scripts");
 		installLib(path.join(plugin, "lib"), {
-			keep: (f) => /\.(js|json)$/.test(f),
+			keep: (f) => /\.(js|mts|json)$/.test(f),
 		});
 		fs.copyFileSync(
 			path.join(__dirname, "commit-paths.js"),

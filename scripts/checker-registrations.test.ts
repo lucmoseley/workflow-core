@@ -26,7 +26,7 @@ function stripWholeLineComments(text: string): string {
 
 const CHECKER_FILES = fs
 	.readdirSync(SCRIPTS)
-	.filter((f) => /^check-.+\.js$/.test(f))
+	.filter((f) => /^check-.+\.(?:js|mts)$/.test(f))
 	.sort();
 
 const CALLER_SOURCES: Record<string, string> = {};
@@ -154,7 +154,8 @@ describe("checker registrations", () => {
 				(profile) =>
 					!CHECKER_FILES.some(
 						(file) =>
-							file === `check-${profile}.js` && hasAgainstFlag(file, profile),
+							file.replace(/\.(?:js|mts)$/, "") === `check-${profile}` &&
+							hasAgainstFlag(file, profile),
 					),
 			);
 

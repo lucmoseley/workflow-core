@@ -150,7 +150,7 @@ function siteLine(rel: string, site: Site): string {
 export const SPEC: CheckSpec = {
 	name: "jsdoc-any",
 	usage:
-		"node check-jsdoc-any.mts [--list] [--root <dir>] [--against <rev> [--head <rev>]] [--json]",
+		"node check-jsdoc-any.mts [--list] [--root <dir>] [--against <rev>] [--head <rev>] [--json]",
 	valueFlags: ["--root"],
 	flags: [LIST],
 	against: {

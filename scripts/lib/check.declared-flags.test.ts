@@ -56,7 +56,7 @@ const captures = (re: RegExp, text: string) =>
 
 const checkers = fs
 	.readdirSync(SCRIPTS)
-	.filter((f) => f.endsWith(".js"))
+	.filter((f) => /\.(?:js|mts)$/.test(f))
 	.map((f) => ({
 		file: f,
 		body: stripComments(fs.readFileSync(path.join(SCRIPTS, f), "utf8")),
