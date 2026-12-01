@@ -127,7 +127,7 @@ it("names a bare `uncached:` pragma the pass store refuses, never every touched 
 	});
 
 	expect(buildCoverageWarning(c)).toBe(
-		"warning: which touched tests a local pass covers could not be read (a.test.ts carries an `uncached:` pragma naming no reason, which `npm run test` refuses), so any of them may first run in the lander (#5016)",
+		"warning: which touched tests a local pass covers could not be read (a.test.ts carries an `uncached:` pragma naming no reason, which the pass store refuses), so any of them may first run in the lander (#5016)",
 	);
 });
 

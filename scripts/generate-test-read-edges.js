@@ -13,7 +13,7 @@ const { execGit, GIT_TIMEOUT_MS } = require("./lib/git.js");
 const {
 	OUT,
 	hasHead,
-	regenerateCommand: plainCommand,
+	buildRegenerateCommand,
 	render,
 } = require("./lib/read-edges-render.js");
 const { narrowedRender } = require("./lib/read-edges-narrow.js");
@@ -112,7 +112,7 @@ const WAYS_OUT =
  * @param {string} text
  */
 function regenerateCommand(root, text) {
-	const plain = plainCommand();
+	const plain = buildRegenerateCommand();
 	try {
 		if (render(root).text === text) return plain;
 		const paths = gitList(root, [

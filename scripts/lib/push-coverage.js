@@ -6,8 +6,9 @@ const { scriptPath } = require("./script-path.js");
 const { readDeclaredCommand } = require("./workflow-core-config.js");
 
 /**
- * @typedef {{ files: string[], touched: number, notice: string|null,
- *   command?: string } | { why: string }} Coverage
+ * @typedef {{ files: [], touched: number, notice: string|null }
+ *   | { files: string[], touched: number, notice: string|null, command: string }
+ *   | { why: string }} Coverage
  */
 
 /**
@@ -36,8 +37,10 @@ function readUncovered(
 	const found = look(files, { root: dir, storeRoot });
 	if (found.refused.length > 0)
 		return {
-			why: `${found.refused.join(", ")} carr${found.refused.length === 1 ? "ies" : "y"} an \`uncached:\` pragma naming no reason, which \`npm run test\` refuses`,
+			why: `${found.refused.join(", ")} carr${found.refused.length === 1 ? "ies" : "y"} an \`uncached:\` pragma naming no reason, which the pass store refuses`,
 		};
+	if (found.run.length === 0)
+		return { files: [], touched: files.length, notice: found.notice };
 	return {
 		files: found.run,
 		touched: files.length,
@@ -53,7 +56,7 @@ function readUncovered(
 function buildCoverageWarning(c) {
 	if ("why" in c)
 		return `warning: which touched tests a local pass covers could not be read (${c.why}), so any of them may first run in the lander (#5016)`;
-	if (c.files.length === 0) return null;
+	if (!("command" in c)) return null;
 	return [
 		`warning: no local pass covers ${c.files.length} of the ${c.touched} test file${c.touched === 1 ? "" : "s"} your work touches, so the lander runs ${c.files.length === 1 ? "it" : "them"} first, and a red there costs a lander run and a drop (#5016):`,
 		...c.files.map((f) => `  ${f}`),

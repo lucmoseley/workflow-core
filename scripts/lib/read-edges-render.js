@@ -224,8 +224,7 @@ function render(
 const buildManifestText = (edges) =>
 	`${JSON.stringify({ $note: NOTE, edges }, null, "\t")}\n`;
 
-/** #6111 */
-const regenerateCommand = () =>
+const buildRegenerateCommand = () =>
 	`node ${scriptPath("generate-test-read-edges.js")}`;
 
 module.exports = {
@@ -236,6 +235,6 @@ module.exports = {
 	readStagedStatuses,
 	readTreeBlobIds,
 	readUnstagedNewFiles,
-	regenerateCommand,
+	buildRegenerateCommand,
 	render,
 };

@@ -10,7 +10,7 @@ const path = require("node:path");
 const { EDGES_FILE, RETEST_FLAG } = require("./test-pass-marker.js");
 const { JS_TEST_FILE } = require("./test-kind.js");
 const {
-	regenerateCommand,
+	buildRegenerateCommand,
 	render: renderReadEdges,
 } = require("./read-edges-render.js");
 const { testsReading } = require("./test-read-edges.js");
@@ -22,7 +22,7 @@ const { vitestList } = require("./vitest-collected.js");
 const { ignoreFailure, orFallback } = require("./caught.js");
 const { asObject } = require("./json-shape.js");
 
-const regenerateEdges = () => `Regenerate it: ${regenerateCommand()}`;
+const buildRegenerateHint = () => `Regenerate it: ${buildRegenerateCommand()}`;
 
 class SelectionFailed extends Error {
 	/** @override */
@@ -523,7 +523,7 @@ function readSourceEdges({ from }, loadEdges, diffOf, err) {
 		return loadEdges();
 	} catch (error) {
 		throw new SelectionFailed(
-			`${ADOPT_FLAG} could not read ${EDGES_FILE} (${error}). ${regenerateEdges()}`,
+			`${ADOPT_FLAG} could not read ${EDGES_FILE} (${error}). ${buildRegenerateHint()}`,
 			{ cause: error },
 		);
 	}
@@ -544,7 +544,7 @@ function readEdges(loadEdges, diffOf, err) {
 			if (warning) err.write(warning);
 		});
 		err.write(
-			`${EDGES_FILE} could not be read (${error}) — running --changed on the import graph alone, which misses every test that reads a document rather than importing it (mantahostels#2031). ${regenerateEdges()}\n`,
+			`${EDGES_FILE} could not be read (${error}) — running --changed on the import graph alone, which misses every test that reads a document rather than importing it (mantahostels#2031). ${buildRegenerateHint()}\n`,
 		);
 		return null;
 	}
