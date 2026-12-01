@@ -19,8 +19,8 @@ import {
 import type { HeadlessCall } from "./lib/headless-run-fake";
 import { readRun, readStoredRuns, stop } from "./lib/headless-runs.js";
 import { dispatchCall, launchBatch } from "./lib/refill-batch.js";
-import { sleepSync } from "./lib/sleep-sync.js";
-import { isTestKind } from "./lib/test-kind.js";
+import { sleepSync } from "./lib/sleep-sync.mts";
+import { isTestKind } from "./lib/test-kind.mts";
 
 const fx = dispatchFixture();
 const { stubClaude, buildBaseEnv, readArgvLines, readFakeCalls } = fx;

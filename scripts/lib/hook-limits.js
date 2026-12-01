@@ -1,4 +1,4 @@
-const { escapeRe } = require("./regex-group.js");
+const { escapeRe } = require("./regex-group.mts");
 
 // measured 10,000 in the shipped binary, lucmoseley/mantahostels#1868
 const HOOK_PERSIST_CHARS = 10_000;

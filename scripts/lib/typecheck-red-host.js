@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { writeFileAtomic } = require("./atomic-write.js");
 const { caught } = require("./caught.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 const { markersDir } = require("./marker-root.js");
 const { repoRoot } = require("./test-pass-marker.js");
 

@@ -5,19 +5,22 @@ const {
 	entryIssue: ledgerEntryIssue,
 	entryLabel: ledgerEntryLabel,
 } = require("./always-loaded-pool.js");
-const { escapeRe, requiredGroup } = require("./regex-group.js");
-const { trimEndRun } = require("./trim-run.js");
+const { escapeRe, requiredGroup } = require("./regex-group.mts");
+const { trimEndRun } = require("./trim-run.mts");
 const { cutAt } = require("./cut-at.js");
 const { byCodeUnit } = require("./by-code-unit.js");
 const { caught, orFallback } = require("./caught.js");
-const { isUnder } = require("./is-under.js");
+const { isUnder } = require("./is-under.mts");
 const { execGit, gitOrNull, scrubbedGitEnv } = require("./git.js");
 const { parseIndexEntries } = require("./git-objects.js");
 const { readMergeHeadLines } = require("./merge-heads.js");
 const { readCommitOrBroken } = require("./commit-sha.js");
 const { brokenError } = require("./outcome-error.js");
-const { siblingTests } = require("./test-kind.js");
-const { isOptionalString, isOptionalStringOrNull } = require("./json-shape.js");
+const { siblingTests } = require("./test-kind.mts");
+const {
+	isOptionalString,
+	isOptionalStringOrNull,
+} = require("./json-shape.mts");
 
 const BACKTICKED = /`([^`]+)`/g;
 

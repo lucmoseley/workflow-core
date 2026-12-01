@@ -9,7 +9,7 @@ import { readGateWrite } from "./gate-judge.js";
 import { ORIGINS } from "./issue-origin";
 import { MARKERS_REL } from "./marker-root";
 import { runInProcess } from "./run-in-process";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 import { TAKES_VALUES } from "./takes-label";
 
 export const SCRIPT = path.resolve(__dirname, "..", "file-issue.js");

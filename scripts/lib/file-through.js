@@ -1,6 +1,6 @@
 const { spawnSync } = require("node:child_process");
 const path = require("node:path");
-const { CHILD_MAX_BUFFER } = require("./child-buffer.js");
+const { CHILD_MAX_BUFFER } = require("./child-buffer.mts");
 const { buildCheckoutEnv } = require("./refill-repos.js");
 const { readDistinctFromHint } = require("./similar-titles.js");
 

@@ -24,7 +24,7 @@ import {
 import { cutWorktree, defineTemplate, emptyRepoTemplate } from "./git-fixture";
 import { noop } from "./noop.js";
 import { writeIn } from "./repo-tree-testkit";
-import { sleepSync } from "./sleep-sync.js";
+import { sleepSync } from "./sleep-sync.mts";
 
 const sb = freshSandbox();
 const sandboxRepo = defineTemplate((dir) => {
@@ -840,7 +840,7 @@ describe("a lock record that will never parse (mantahostels#1691)", () => {
 	};
 	// guess: inside the settle pause, past acquire's first probe, origin untraced, #5621
 	const childDelayMs = 20;
-	const sleepSyncPath = path.join(__dirname, "sleep-sync.js");
+	const sleepSyncPath = path.join(__dirname, "sleep-sync.mts");
 
 	describe("probeRecord — the two nulls readRecord collapses", () => {
 		const hasA = (r: unknown): r is { a: number } =>

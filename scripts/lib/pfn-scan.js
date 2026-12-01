@@ -1,6 +1,6 @@
 // #5804
 
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 
 /**
  * @typedef {{pos: number, bits: number}} BitField

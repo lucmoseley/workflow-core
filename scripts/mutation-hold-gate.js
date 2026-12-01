@@ -6,18 +6,18 @@ const {
 	GIT_TIMEOUT_MS,
 } = require("./lib/git.js");
 const fs = require("node:fs");
-const { asObject, isOptionalNumber } = require("./lib/json-shape.js");
+const { asObject, isOptionalNumber } = require("./lib/json-shape.mts");
 const os = require("node:os");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { writeFileAtomic } = require("./lib/atomic-write.js");
 const { parseOrCode } = require("./lib/cli-args.js");
 const { caught } = require("./lib/caught.js");
-const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.js");
+const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.mts");
 const { commitRoute, isReplayRoute } = require("./lib/commit-route.js");
 const { readText } = require("./lib/file-read.js");
 const { compareVersions } = require("./lib/compare-versions.js");
-const { shellQuote } = require("./lib/sh-quote.js");
+const { shellQuote } = require("./lib/sh-quote.mts");
 const { failOpenLogger } = require("./lib/fail-open-logger.js");
 const { parseErrorFirstLine, parseFirstLine } = require("./lib/first-line.js");
 const { hostRoot } = require("./lib/host-root.js");
@@ -26,7 +26,7 @@ const { parseHeader } = require("./lib/hunk-header.js");
 const { runInTree } = require("./lib/isolated-worktree.js");
 const { readRuleTextOr } = require("./lib/rule-text.js");
 const { matchSensitivePaths } = require("./lib/sensitive-paths.js");
-const { requiredGroup } = require("./lib/regex-group.js");
+const { requiredGroup } = require("./lib/regex-group.mts");
 const { HOST_CONFIG_FAULT, RESULT_FD } = require("./lib/stryker-comments.js");
 const {
 	parseStrykerDirective,

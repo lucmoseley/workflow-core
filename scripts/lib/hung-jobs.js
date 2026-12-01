@@ -7,7 +7,7 @@ const {
 	asObject,
 	stringOrNull,
 	stringOrUndefined,
-} = require("./json-shape.js");
+} = require("./json-shape.mts");
 
 /**
  * @typedef {{state?: string, sessionId?: string, createdAt?: string, updatedAt?: string, intent?: string, detail?: string, cwd?: string}} JobFields

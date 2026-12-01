@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const { configDirs } = require("./arbiter-store");
 const { caught } = require("./caught.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 const headless = require("./headless-runs.js");
 const { jobDirPath, readJobRecordAt, shortJobId } = require("./job-paths.js");
 const { buildSeatEnv, runClaude } = require("./seat-claude.js");

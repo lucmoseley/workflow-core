@@ -1,10 +1,10 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 const { pythonBin } = require("./python-bin.js");
-const { requiredGroup } = require("./regex-group.js");
-const { PYTEST_DEFAULT_FILES } = require("./test-kind.js");
+const { requiredGroup } = require("./regex-group.mts");
+const { PYTEST_DEFAULT_FILES } = require("./test-kind.mts");
 
 /** @typedef {import("./dirty-tree.js").ExecFn} ExecFn */
 

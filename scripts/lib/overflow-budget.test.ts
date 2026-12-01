@@ -16,7 +16,7 @@ import { stopOverAllowance } from "./overflow-cap.js";
 import { killGroup, readStat, startOrphan } from "./process-fixture";
 import { runInProcess } from "./run-in-process.js";
 import { SESSION_COST_TABLE } from "./session-spend.js";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 
 const SCRIPT = path.join(__dirname, "overflow-budget.js");
 const TABLE = {

@@ -4,7 +4,7 @@ const {
 	ROUND_CHECK_RECORD_PREFIX,
 } = require("./priced-options-limbs");
 const { caughtBy } = require("./close-rivals");
-const { isOptionalNumber } = require("./json-shape.js");
+const { isOptionalNumber } = require("./json-shape.mts");
 const {
 	RESEND_ONLY,
 	isPassed,

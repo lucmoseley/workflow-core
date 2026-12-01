@@ -35,7 +35,7 @@ const {
 	startDirs,
 	stepDirs,
 } = require("./shell-dirs.js");
-const { endRun, trimEndRun } = require("./trim-run.js");
+const { endRun, trimEndRun } = require("./trim-run.mts");
 const { Lexer, SPACE } = require("./shell-lexer.js");
 const gitAlias = require("./git-alias.js");
 const {

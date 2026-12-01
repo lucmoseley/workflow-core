@@ -3,7 +3,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./lib/caught.js");
-const { asObject } = require("./lib/json-shape.js");
+const { asObject } = require("./lib/json-shape.mts");
 const { run } = require("./lib/guard-entry.js");
 const {
 	parseJobDir,

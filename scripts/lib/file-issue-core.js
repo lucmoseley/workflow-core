@@ -20,7 +20,7 @@ const {
 	sizeLineCandidates,
 } = require("./size-line-check.js");
 const { readSubIssues } = require("./issue-tree.js");
-const { labelNames, objectsOrThrow } = require("./json-shape.js");
+const { labelNames, objectsOrThrow } = require("./json-shape.mts");
 const { fromEnv } = require("./session-id.js");
 const { takesLabel, takesRefusal } = require("./takes-label.js");
 const {

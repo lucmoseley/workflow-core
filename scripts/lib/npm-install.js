@@ -7,7 +7,7 @@ const {
 	treeCommandOf,
 	verbOf,
 } = require("./npm-options.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 const { ruleOrFallback, spliceCmd } = require("./guard-verdict.js");
 const {
 	UNREACHABLE,
@@ -18,7 +18,7 @@ const {
 	registryTexts,
 	unvettableText,
 } = require("./package-vetting.js");
-const { isUnder } = require("./is-under.js");
+const { isUnder } = require("./is-under.mts");
 const { parseCommand, walkCommands } = require("./shell-parse.js");
 const { literal, scanFlags } = require("./shell-words.js");
 

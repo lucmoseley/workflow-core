@@ -116,7 +116,12 @@ it("fires on none where the newest run at main's sha passed, nor on a cancelled 
 
 it("reads a run row that lacks a run's fields as unreadable, never as fewer runs", () => {
 	quietRuns([{ databaseId: 10 }, buildRun(9, "failure")]);
-	expect(() => readFiringAlarms(work)).toThrow(/row 0 is malformed/);
+	expect(() => readFiringAlarms(work)).toThrow(/row 0 has no string createdAt/);
+
+	quietRuns([{ ...buildRun(10, "failure"), conclusion: 1 }]);
+	expect(() => readFiringAlarms(work)).toThrow(
+		/row 0 has no string or null conclusion/,
+	);
 
 	quietRuns(["junk", buildRun(9, "failure")]);
 	expect(() => readFiringAlarms(work)).toThrow(/row 0 is not an object/);

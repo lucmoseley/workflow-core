@@ -13,7 +13,7 @@ const {
 } = require("./test-pass-marker.js");
 const { GIT_TIMEOUT_MS } = require("./git.js");
 const { caught } = require("./caught.js");
-const { relativeUnder } = require("./is-under.js");
+const { relativeUnder } = require("./is-under.mts");
 const { heldAtSha } = require("./pass-store.js");
 
 // guess, #5529

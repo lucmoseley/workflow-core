@@ -17,7 +17,7 @@ import {
 	subIssuesAnswer,
 } from "./gh-fake";
 import { buildServerClient } from "./gh-server-stub.js";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 
 const LOGGED_OUT = path.join(__dirname, "fixtures/gh/logged-out.json");
 

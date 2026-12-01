@@ -4,7 +4,7 @@ import path from "node:path";
 import { dispatch } from "./precommit-dispatch.js";
 import { existsUnder, readStaged } from "./precommit-dispatch-ports.js";
 import { GATES } from "./precommit-gates.js";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 
 export const ROOT = path.join(__dirname, "..", "..");
 

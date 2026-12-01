@@ -3,7 +3,7 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { writeFileAtomic } = require("./atomic-write.js");
 const { caught, orFallback } = require("./caught.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 const { LOAD_NO_HOLD_ENV } = require("./cpu-sample.js");
 const { now } = require("./clock.js");
 const { readRunReach } = require("./code-edges.js");
@@ -12,7 +12,7 @@ const { readText } = require("./file-read.js");
 const { markersDir } = require("./marker-root.js");
 const { scriptOfNpmLine } = require("./npm-options.js");
 const { coreRoot, docPath } = require("./script-path.js");
-const { shellQuote } = require("./sh-quote.js");
+const { shellQuote } = require("./sh-quote.mts");
 const {
 	SUITE_NOT_RUN_EXIT,
 	noVerdictWhy,

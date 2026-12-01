@@ -9,7 +9,7 @@ function productionPorts() {
 	const { runOracle } = require("./lib/agent-liveness.js");
 	const { spawnRaw } = require("./lib/child-spawn.js");
 	const { gh } = require("./lib/gh.js");
-	const { procRoot } = require("./lib/proc-root.js");
+	const { procRoot } = require("./lib/proc-root.mts");
 	return {
 		env: process.env,
 		now: Date.now,

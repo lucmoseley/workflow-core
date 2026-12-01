@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 
 const { caught } = require("./caught.js");
-const { procRoot } = require("./proc-root.js");
+const { procRoot } = require("./proc-root.mts");
 const {
 	parentInFields,
 	parseStatFields,

@@ -2,11 +2,11 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { caught, ignoreFailure } = require("./caught.js");
-const { relativeUnder } = require("./is-under.js");
+const { relativeUnder } = require("./is-under.mts");
 const { listingId } = require("./listing-id.js");
 const { absoluteWords, buildHanded } = require("./read-audit-handed.js");
 const { pathKind } = require("./path-kind.js");
-const { isStringOrNull } = require("./json-shape.js");
+const { isStringOrNull } = require("./json-shape.mts");
 const {
 	GIT_EVENTS,
 	EXITED,

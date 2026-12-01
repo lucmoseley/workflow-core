@@ -6,7 +6,7 @@ const { VERIFIED_REF } = require("./landing-refs.js");
 const { parseCommand, walkGit } = require("./shell-parse.js");
 const { UNREAD_ALIAS } = require("./git-alias.js");
 const { gitValueFlags, literal, scanFlags } = require("./shell-words.js");
-const { trimEndRun } = require("./trim-run.js");
+const { trimEndRun } = require("./trim-run.mts");
 const { WORKTREES } = require("./worktree-dirs.js");
 
 /**

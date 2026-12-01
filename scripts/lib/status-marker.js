@@ -1,4 +1,4 @@
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 
 /** @type {{name: MarkerName, re: RegExp}[]} */
 const MARKER_PAYLOAD = [

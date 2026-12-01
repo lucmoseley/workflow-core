@@ -10,16 +10,16 @@ const { execGit, spawnGitSync } = require("./lib/git.js");
 const { readProcStartOf } = require("./lib/arbiter-proc.js");
 const { caught } = require("./lib/caught.js");
 const { readText } = require("./lib/file-read.js");
-const { asObject, objectsOrThrow } = require("./lib/json-shape.js");
+const { asObject, objectsOrThrow } = require("./lib/json-shape.mts");
 const { hostRoot } = require("./lib/host-root.js");
 const { flagValue, parseOrExit } = require("./lib/cli-args");
 const { writeFd } = require("./lib/write-fd.js");
-const { escapeRe } = require("./lib/regex-group.js");
+const { escapeRe } = require("./lib/regex-group.mts");
 const {
 	SELF_PLUGIN_MARKETPLACE,
 	buildSelfMarketplaceEntry,
 } = require("./lib/core-hooks.js");
-const { buildInfixTestName } = require("./lib/test-kind.js");
+const { buildInfixTestName } = require("./lib/test-kind.mts");
 
 const TASKS_DIR = path.join(__dirname, "arm-tasks");
 const SANDBOX_CLI = path.join(__dirname, "build-arm-sandbox.js");

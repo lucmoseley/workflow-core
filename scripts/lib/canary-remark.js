@@ -1,6 +1,6 @@
 const path = require("node:path");
 const { caught } = require("./caught.js");
-const { isUnder } = require("./is-under.js");
+const { isUnder } = require("./is-under.mts");
 
 const CANARY = "scripts/self-plugin-canary.sh";
 const WRITER = "scripts/write-self-plugin-marker.sh";

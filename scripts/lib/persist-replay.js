@@ -6,7 +6,7 @@ const {
 	readSessionStartRoster,
 	KEY_OVERRIDES,
 } = require("./session-start-roster.js");
-const { isNumberOrNull } = require("./json-shape.js");
+const { isNumberOrNull } = require("./json-shape.mts");
 
 /**
  * @typedef {{ key: string, script: string, outcomes?: string[],

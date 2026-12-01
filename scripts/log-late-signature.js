@@ -14,9 +14,9 @@ const {
 } = require("./lib/fault-signature.js");
 const { SIGNATURE_LABEL } = require("./lib/signature-label.js");
 const { gh, ghJson, parseErrLine } = require("./lib/gh.js");
-const { asObject } = require("./lib/json-shape.js");
+const { asObject } = require("./lib/json-shape.mts");
 const { hostRoot, worktreeRoot } = require("./lib/host-root.js");
-const { parseQualifiedRef } = require("./lib/issue-ref.js");
+const { parseQualifiedRef } = require("./lib/issue-ref.mts");
 const { writeFd } = require("./lib/write-fd.js");
 
 const USAGE = `usage: node ${scriptPath("log-late-signature.js")} --issue <owner/name>#<n> --filed-at <iso> --fault-signature <file>

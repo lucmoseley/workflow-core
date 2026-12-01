@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
 import { buildKernelLine } from "./journalctl-fake";
-import { asObject, objectsIn } from "./json-shape.js";
+import { asObject, objectsIn } from "./json-shape.mts";
 import { runInProcess } from "./run-in-process.js";
 import { writeSchedClock } from "./sched-clock-fake";
 

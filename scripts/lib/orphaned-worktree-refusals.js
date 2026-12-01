@@ -1,6 +1,6 @@
 const path = require("node:path");
-const { isUnder } = require("./is-under.js");
-const { requiredGroup } = require("./regex-group.js");
+const { isUnder } = require("./is-under.mts");
+const { requiredGroup } = require("./regex-group.mts");
 
 // guess: enough to recognise a worktree by, #5806
 const NAMED_MAX = 5;

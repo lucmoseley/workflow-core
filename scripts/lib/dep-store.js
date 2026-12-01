@@ -19,7 +19,7 @@ const {
 	stageInstall,
 } = require("./npm-ci-staging.js");
 const { scriptPath } = require("./script-path.js");
-const { sleepSync } = require("./sleep-sync.js");
+const { sleepSync } = require("./sleep-sync.mts");
 const { STORES } = require("./worktree-dirs.js");
 
 // guess, #5529

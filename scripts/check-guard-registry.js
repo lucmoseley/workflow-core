@@ -24,14 +24,14 @@ const {
 	readTouchedBy,
 	touchedByCeiling,
 } = require("./lib/touched-by.js");
-const { requiredGroup } = require("./lib/regex-group");
+const { requiredGroup } = require("./lib/regex-group.mts");
 const { caught, ignoreFailure, orFallback } = require("./lib/caught.js");
 const { readText } = require("./lib/file-read.js");
 const {
 	asObject,
 	stringMembers,
 	stringRecord,
-} = require("./lib/json-shape.js");
+} = require("./lib/json-shape.mts");
 const { buildArbiterCommand } = require("./lib/build-arbiter-command.js");
 const { byCodeUnit } = require("./lib/by-code-unit.js");
 const { REFUSES_COMMIT } = require("./lib/refuses-commit.js");
@@ -41,7 +41,7 @@ const {
 	isTreeFileOrDir,
 	treeOf,
 } = require("./lib/tree-members.js");
-const { shellQuote } = require("./lib/sh-quote.js");
+const { shellQuote } = require("./lib/sh-quote.mts");
 const {
 	judgeCarry,
 	readMerge,
@@ -657,7 +657,7 @@ const {
 } = require("./lib/guard-digest.js");
 const { isHookShim, shimAnnotation } = require("./lib/hook-shim.js");
 const { coreDenyTexts, decideModule } = require("./lib/core-deny-text.js");
-const { isUnder, relativeUnder } = require("./lib/is-under.js");
+const { isUnder, relativeUnder } = require("./lib/is-under.mts");
 
 function readHuskyHooks() {
 	const abs = path.join(root, HUSKY_DIR);

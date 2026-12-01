@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
-const { CHILD_MAX_BUFFER } = require("./child-buffer.js");
+const { CHILD_MAX_BUFFER } = require("./child-buffer.mts");
 const { GIT_TIMEOUT_MS, spawnGitSync } = require("./git.js");
 
 /** @typedef {{ index: Set<string> | null, failure: string | null }} Tree */

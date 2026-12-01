@@ -2,7 +2,7 @@
 
 const { spawn, spawnSync } = require("node:child_process");
 const os = require("node:os");
-const { CHILD_MAX_BUFFER } = require("./child-buffer.js");
+const { CHILD_MAX_BUFFER } = require("./child-buffer.mts");
 const { withoutLateEpipe } = require("./child-failure.js");
 const { readFdAll } = require("./read-fd.js");
 const { writeFd } = require("./write-fd.js");
@@ -13,7 +13,7 @@ const {
 	isOptionalString,
 	isNumberOrNull,
 	isStringOrNull,
-} = require("./json-shape.js");
+} = require("./json-shape.mts");
 
 const SPAWN_ALL_CONCURRENCY = Math.max(
 	1,

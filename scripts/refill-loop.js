@@ -41,7 +41,7 @@ const {
 } = require("./lib/refill-seats.js");
 const wakes = require("./lib/refill-wake.js");
 const { ghJson, parseErrLine } = require("./lib/gh.js");
-const { asObject } = require("./lib/json-shape.js");
+const { asObject } = require("./lib/json-shape.mts");
 const {
 	buildGoalRefusal,
 	parseAskedRefs,
@@ -75,9 +75,9 @@ const {
 	runWatch,
 } = require("./lib/refill-boot.js");
 const { readCurrentBootId, readProcStartOf } = require("./lib/arbiter-proc.js");
-const { REAL_PROC } = require("./lib/proc-root.js");
+const { REAL_PROC } = require("./lib/proc-root.mts");
 const { HOLD_MAX_MINUTES } = require("./lib/launch-hold.js");
-const { sleepSync } = require("./lib/sleep-sync.js");
+const { sleepSync } = require("./lib/sleep-sync.mts");
 const { systemctl } = require("./lib/systemd-bins.js");
 const {
 	appendLoopLog,

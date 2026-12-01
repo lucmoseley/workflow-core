@@ -2,6 +2,9 @@
 	"name": "workflow-core",
 	"version": "0.1.0",
 	"private": true,
+	"engines": {
+		"node": ">=24.12.0"
+	},
 	"scripts": {
 		"dev": "next dev",
 		"build": "next build",
@@ -48,6 +51,7 @@
 		"check:standards": "node scripts/check-code-standards.js",
 		"check:copy": "node scripts/check-website-copy.js",
 		"check:types-silenced": "node scripts/check-scripts-typecheck.js --full",
+		"check:jsdoc-any": "node scripts/check-jsdoc-any.mts --list",
 		"check:restatements": "node scripts/check-restatement-edges.js",
 		"check:superseded": "node scripts/check-superseded-values.js",
 		"check:machinery": "node scripts/check-machinery-superseded.js",
@@ -157,7 +161,7 @@
 		"@next/eslint-plugin-next": "16.2.11",
 		"@testing-library/jest-dom": "^6.9.1",
 		"@testing-library/react": "^16.3.2",
-		"@types/node": "^20",
+		"@types/node": "^24.19.4",
 		"@types/react": "^19",
 		"@types/react-dom": "^19",
 		"@typescript-eslint/parser": "8.62.0",

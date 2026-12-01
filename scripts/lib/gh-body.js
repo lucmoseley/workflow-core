@@ -1,6 +1,6 @@
 const { expandTildeWord } = require("./home-path.js");
 const { literal } = require("./shell-words.js");
-const { trimEndRun } = require("./trim-run.js");
+const { trimEndRun } = require("./trim-run.mts");
 
 /**
  * @typedef {object} Body

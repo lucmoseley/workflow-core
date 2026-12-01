@@ -20,7 +20,7 @@ import {
 	writeClaudeStub,
 } from "./claude-stub";
 import { buildSeatEnv, runClaude } from "./seat-claude.js";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 
 const ID_READER = path.join(__dirname, "bg-launch-id.sh");
 const FAKE_ID = "ab12cd34";

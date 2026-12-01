@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const { caught } = require("./caught.js");
-const { trimEndRun } = require("./trim-run.js");
+const { trimEndRun } = require("./trim-run.mts");
 const {
 	execGit,
 	gitCommonDirOrThrow,

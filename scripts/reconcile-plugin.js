@@ -19,9 +19,9 @@ const {
 	sparePairs,
 } = require("./lib/claude-sessions.js");
 const { claudeBin } = require("./lib/claude-bin.js");
-const { requiredGroup } = require("./lib/regex-group.js");
+const { requiredGroup } = require("./lib/regex-group.mts");
 const { hostRoot } = require("./lib/host-root.js");
-const { relativeUnder } = require("./lib/is-under.js");
+const { relativeUnder } = require("./lib/is-under.mts");
 const { realKey } = require("./lib/deref.js");
 const { fixByHand, materialisePlugin } = require("./lib/materialise-plugin.js");
 const { writeReport } = require("./lib/notify-report.js");
@@ -32,9 +32,9 @@ const {
 	readPluginState,
 	resolveConfigDir,
 } = require("./lib/plugin-state.js");
-const { asObject } = require("./lib/json-shape.js");
+const { asObject } = require("./lib/json-shape.mts");
 const { walkAndCommit } = require("./lib/walk-and-commit.js");
-const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.js");
+const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.mts");
 const { caught } = require("./lib/caught.js");
 const { readAncestorsOf } = require("./lib/proc-stat.js");
 const { readEnvironVar } = require("./lib/proc-environ.js");

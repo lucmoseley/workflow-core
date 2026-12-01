@@ -7,7 +7,7 @@ import { buildAuthStatusBranch } from "./lib/auth-status-fake";
 import { parseProbeOutcome } from "./lib/refill-tick-core.js";
 import { runInProcessAsync } from "./lib/run-in-process.js";
 import { loggedOutAfter } from "./lib/seat-reading.js";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 import { buildUsageBranch, buildUsageCache } from "./lib/usage-probe-fake";
 
 const SCRIPT = path.resolve(__dirname, "usage-probe.js");

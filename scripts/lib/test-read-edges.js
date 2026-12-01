@@ -7,7 +7,7 @@ const { closeOf, inertSpans, topLevelArgs } = require("./js-lex.js");
 const { blankComments } = require("./strip-comments.js");
 const { parseEdges } = require("./guard-reach.js");
 const { shellOperands } = require("./shell-operands.js");
-const { escapeRe, requiredGroup } = require("./regex-group.js");
+const { escapeRe, requiredGroup } = require("./regex-group.mts");
 const { byCodeUnit } = require("./by-code-unit.js");
 const { heldInShape } = require("./read-site-shapes.js");
 const { LOADS_BODY, pragmaLine } = require("./code-edges-pragmas.js");
@@ -16,10 +16,10 @@ const {
 	PY_TEST_FILE,
 	isJsTestFile,
 	isTestKind,
-} = require("./test-kind.js");
+} = require("./test-kind.mts");
 const { pythonUnseenSites } = require("./python-test-reads.js");
-const { isUnder } = require("./is-under.js");
-const { asObject, objectsIn } = require("./json-shape.js");
+const { isUnder } = require("./is-under.mts");
+const { asObject, objectsIn } = require("./json-shape.mts");
 const { programLibs } = require("./program-libs.js");
 const {
 	DISPATCH_ENTRY,
@@ -63,9 +63,9 @@ const TYPE_ONLY = /^[ \t]*(?:import|export)[ \t]+type\b[^;]*;?/gm;
 
 const TYPE_QUERY = /\btypeof\s+import\(\s*["'`][^"'`]+["'`]\s*\)/g;
 
-const EXTENSIONS = [".ts", ".tsx", ".js", ".mjs", ".cjs"];
+const EXTENSIONS = [".ts", ".tsx", ".mts", ".js", ".mjs", ".cjs"];
 
-const OWN_MODULE_EXTENSIONS = [".js", ".sh", ".cjs", ".mjs", ".ts"];
+const OWN_MODULE_EXTENSIONS = [".js", ".sh", ".cjs", ".mjs", ".ts", ".mts"];
 
 /**
  * @typedef {{ tracked: Set<string>, self: string, root: boolean,
@@ -115,7 +115,7 @@ function resolveDirPath(base, spec) {
  */
 function resolveImport(fromFile, spec, tracked) {
 	const base = resolveRelative(fromFile, spec);
-	const stripped = base.replace(/\.(?:ts|tsx|js|mjs|cjs)$/, "");
+	const stripped = base.replace(/\.(?:ts|tsx|mts|js|mjs|cjs)$/, "");
 	const candidates = [
 		base,
 		...EXTENSIONS.map((e) => base + e),

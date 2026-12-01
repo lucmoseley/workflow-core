@@ -1,5 +1,5 @@
 const { decodeAnsiC } = require("./ansi-c.js");
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 
 /**
  * @typedef {{type: "word", value: string, raw: string, quoted: boolean,

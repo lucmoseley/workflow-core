@@ -11,7 +11,7 @@ import { MARKERS_REL } from "./lib/marker-root";
 import { CLOSE_CHECK_LOG } from "./lib/priced-options-limbs";
 import { appendEvents, logPath } from "./lib/refusal-log";
 import { runInProcess } from "./lib/run-in-process";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const SCRIPT = path.join(__dirname, "report-flip-line-reading.js");
 const TITLE = "Flip-line reading: should the low-top line of 65 move to 60?";

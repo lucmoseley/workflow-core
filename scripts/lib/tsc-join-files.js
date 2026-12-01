@@ -1,8 +1,8 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { ignoreFailure } = require("./caught.js");
-const { escapeRe, requiredGroup } = require("./regex-group.js");
-const { asObject } = require("./json-shape.js");
+const { escapeRe, requiredGroup } = require("./regex-group.mts");
+const { asObject } = require("./json-shape.mts");
 
 const JOIN_PREFIX = "wfc-tsc-join-";
 const RUN_PREFIX = "wfc-tsc-run-";

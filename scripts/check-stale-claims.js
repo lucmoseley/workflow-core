@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 const { runCheck } = require("./lib/check");
-const { objectsOrThrow, stringMembers } = require("./lib/json-shape.js");
+const { objectsOrThrow, stringMembers } = require("./lib/json-shape.mts");
 const {
 	ghApiSlurp,
 	ghOpenIssues,

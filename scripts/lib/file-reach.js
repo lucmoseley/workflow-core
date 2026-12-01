@@ -13,7 +13,7 @@ const {
 } = require("./code-edges-pragmas.js");
 const { readText } = require("./file-read.js");
 const { closeOf, inertSpans, topLevelArgs } = require("./js-lex.js");
-const { escapeRe, requiredGroup } = require("./regex-group.js");
+const { escapeRe, requiredGroup } = require("./regex-group.mts");
 const {
 	SH_ASSIGN,
 	SH_RESERVED,

@@ -8,7 +8,7 @@ import { ledgerPath, record as recordLaunch } from "./lib/dispatch-ledger.js";
 import { stubGhScript } from "./lib/gh-stub";
 import { NEEDS_INPUT, POSTED, ROUND } from "./lib/round-ending-fixture";
 import { runInProcess } from "./lib/run-in-process.js";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 import { readStopGuardBlock } from "./lib/stop-guard-testkit";
 
 const HOOK = path.join(__dirname, "park-on-round.js");

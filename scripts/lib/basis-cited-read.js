@@ -1,6 +1,6 @@
 const { gh } = require("./gh.js");
 const { caught, orFallback } = require("./caught.js");
-const { asObject, objectsOrThrow } = require("./json-shape.js");
+const { asObject, objectsOrThrow } = require("./json-shape.mts");
 const {
 	citedKey,
 	untouchedBases,

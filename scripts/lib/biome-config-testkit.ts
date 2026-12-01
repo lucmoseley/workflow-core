@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { relativeUnder } from "./is-under.js";
+import { relativeUnder } from "./is-under.mts";
 
 const ROOT = path.join(__dirname, "..", "..");
 const CONFIG = "biome.json";

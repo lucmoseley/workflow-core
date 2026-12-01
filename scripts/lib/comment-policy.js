@@ -2,7 +2,7 @@ const { CALLER_BODY, LOADS_BODY } = require("./code-edges-pragmas.js");
 const { DENIES_THROUGH_BODY } = require("./deny-capable.js");
 const { SHIM_MARK } = require("./hook-shim.js");
 const { EXEMPT_MARKERS, ISSUE_REF, POINTER } = require("./exempt-markers.js");
-const { escapeRe } = require("./regex-group.js");
+const { escapeRe } = require("./regex-group.mts");
 const { docPath, scriptPath } = require("./script-path.js");
 const { scanJs } = require("./strip-comments.js");
 const {

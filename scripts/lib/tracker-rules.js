@@ -6,7 +6,7 @@ const { isJobDir } = require("./job-dir.js");
 const { readJobDir } = require("./job-paths.js");
 const { parseCommand, walkCommands } = require("./shell-parse.js");
 const { ghCall, literal, scanFlags } = require("./shell-words.js");
-const { trimEndRun } = require("./trim-run.js");
+const { trimEndRun } = require("./trim-run.mts");
 const { URGENT_LABEL } = require("./urgent-label.js");
 
 /**

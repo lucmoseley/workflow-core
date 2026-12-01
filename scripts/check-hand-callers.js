@@ -2,7 +2,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { worktreeRoot } = require("./lib/host-root.js");
-const { requiredGroup } = require("./lib/regex-group");
+const { requiredGroup } = require("./lib/regex-group.mts");
 const {
 	BLANKS,
 	JS_COMMENT,

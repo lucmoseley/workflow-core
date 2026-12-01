@@ -6,7 +6,7 @@ const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const { readCommit } = require("./lib/commit-sha.js");
 const { execGit, gitReader, spawnGitSync } = require("./lib/git.js");
-const { shellQuote } = require("./lib/sh-quote.js");
+const { shellQuote } = require("./lib/sh-quote.mts");
 const { resolveKey } = require("./lib/workflow-core-config.js");
 const {
 	readTrackerRemotes,
@@ -15,8 +15,8 @@ const {
 const { flagValue, parseOrExit } = require("./lib/cli-args");
 const { writeFd } = require("./lib/write-fd.js");
 const { jobStorePath } = require("./lib/job-paths.js");
-const { isUnder, relativeUnder } = require("./lib/is-under.js");
-const { escapeRe } = require("./lib/regex-group.js");
+const { isUnder, relativeUnder } = require("./lib/is-under.mts");
+const { escapeRe } = require("./lib/regex-group.mts");
 const {
 	SELF_PLUGIN_DIR,
 	SELF_PLUGIN_ID,
@@ -25,7 +25,7 @@ const {
 	selfPluginSetup,
 } = require("./lib/core-hooks.js");
 const { selfPluginRoot } = require("./lib/hook-env.js");
-const { asObject, objectsIn } = require("./lib/json-shape.js");
+const { asObject, objectsIn } = require("./lib/json-shape.mts");
 
 const CONFIG_USAGE = `Usage: node ${scriptPath("build-arm-sandbox.js")} config --from <config dir> --to <new dir> [--override <path>=<file>]...`;
 const TASK_USAGE = `Usage: node ${scriptPath("build-arm-sandbox.js")} task --repo <repo> --at <rev> --to <new dir> [--revert <sha>]... [--unapply <patch>]... [--issue <n>=<file>]... [--node-modules <dir>] [--config-dir <arm config dir>]`;

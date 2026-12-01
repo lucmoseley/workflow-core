@@ -1,5 +1,5 @@
 const { treeOrHost } = require("./tree-or.js");
-const { relativeUnder } = require("./is-under.js");
+const { relativeUnder } = require("./is-under.mts");
 
 const BIOME_KIND = /\.(c|m)?[jt]sx?$|\.jsonc?$/;
 

@@ -3,7 +3,7 @@ const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.js");
+const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.mts");
 const { childFailure, childVerdict } = require("./lib/child-failure.js");
 const { citedIssues } = require("./lib/cited-issues.js");
 const { flagValue, parseOrCode } = require("./lib/cli-args.js");
@@ -22,7 +22,7 @@ const {
 	readJobRecordAt,
 } = require("./lib/job-paths.js");
 const { caught } = require("./lib/caught.js");
-const { asObject } = require("./lib/json-shape.js");
+const { asObject } = require("./lib/json-shape.mts");
 const { parseJsonl, readJsonl } = require("./lib/jsonl.js");
 const { pythonBin } = require("./lib/python-bin.js");
 const { queueExitLogPath } = require("./lib/queue-exit-log.js");

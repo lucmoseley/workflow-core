@@ -5,12 +5,12 @@ const { scriptPath } = require("./lib/script-path.js");
 const path = require("node:path");
 const { hostRoot } = require("./lib/host-root.js");
 const { now, runCheck } = require("./lib/check");
-const { requiredGroup } = require("./lib/regex-group.js");
+const { requiredGroup } = require("./lib/regex-group.mts");
 const { caught } = require("./lib/caught.js");
-const { asObject, objectsIn } = require("./lib/json-shape.js");
+const { asObject, objectsIn } = require("./lib/json-shape.mts");
 const { compareVersions, parseTag } = require("./lib/compare-versions.js");
 const { execGit } = require("./lib/git.js");
-const { trimEndRun } = require("./lib/trim-run.js");
+const { trimEndRun } = require("./lib/trim-run.mts");
 
 /** @typedef {import("./lib/check").Ctx} Ctx */
 

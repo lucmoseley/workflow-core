@@ -9,7 +9,7 @@ import { stubGhScript } from "./gh-stub";
 import { initGitRepo } from "./git-fixture";
 import { logPort, takesPort, tierPort } from "./inject-tracker-docs-testkit";
 import { withStubbedEnv } from "./scoped-env-testkit";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 
 const { buildHostPorts } =
 	require("./inject-tracker-docs-host.js") as typeof import("./inject-tracker-docs-host.js");

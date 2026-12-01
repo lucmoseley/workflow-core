@@ -29,12 +29,16 @@ interface Stubs {
 	uname?: string | null;
 	nproc?: string | null;
 	meminfo?: string | null;
+	node?: string | null;
+	hook?: string;
 }
 
 const figures = ({
 	uname = "aarch64",
 	nproc = "8",
 	meminfo = MEMINFO,
+	node = "v24.18.0",
+	hook = HOOK,
 }: Stubs = {}) => {
 	const stub = (name: string, out: string | null) => {
 		const file = path.join(dir, name);
@@ -47,9 +51,10 @@ const figures = ({
 	};
 	const meminfoPath = path.join(dir, "meminfo");
 	if (meminfo !== null) fs.writeFileSync(meminfoPath, meminfo);
-	const r = spawnSync("bash", [HOOK], {
+	const r = spawnSync("bash", [hook], {
 		env: {
 			...process.env,
+			WFC_NODE: stub("node", node),
 			WFC_UNAME: stub("uname", uname),
 			WFC_NPROC: stub("nproc", nproc),
 			WFC_MEMINFO: meminfoPath,
@@ -64,7 +69,7 @@ const figures = ({
 describe("the machine-figures line", () => {
 	it("gives architecture, cores, MemTotal and SwapTotal in MiB, in one line", () => {
 		expect(figures()).toBe(
-			"Machine (read live): aarch64; 8 cores; MemTotal 10240 MiB; SwapTotal 2048 MiB.\n",
+			"Machine (read live): aarch64; 8 cores; MemTotal 10240 MiB; SwapTotal 2048 MiB; Node v24.18.0.\n",
 		);
 	});
 
@@ -76,7 +81,7 @@ describe("the machine-figures line", () => {
 				meminfo: "MemTotal: 65536000 kB\nSwapTotal: 0 kB\n",
 			}),
 		).toBe(
-			"Machine (read live): x86_64; 16 cores; MemTotal 64000 MiB; SwapTotal 0 MiB.\n",
+			"Machine (read live): x86_64; 16 cores; MemTotal 64000 MiB; SwapTotal 0 MiB; Node v24.18.0.\n",
 		);
 	});
 });
@@ -93,11 +98,13 @@ describe.runIf(fs.existsSync("/proc/meminfo"))(
 			delete env.WFC_UNAME;
 			delete env.WFC_NPROC;
 			delete env.WFC_MEMINFO;
+			delete env.WFC_NODE;
 			const r = spawnSync("bash", [HOOK], { env, encoding: "utf8" });
 			expect(r.stdout).toBe(
 				`Machine (read live): ${real("uname -m")}; ${real("nproc")} cores; ` +
 					`MemTotal ${Math.floor(kb(/^MemTotal:\s+(\d+) kB$/m) / 1024)} MiB; ` +
-					`SwapTotal ${Math.floor(kb(/^SwapTotal:\s+(\d+) kB$/m) / 1024)} MiB.\n`,
+					`SwapTotal ${Math.floor(kb(/^SwapTotal:\s+(\d+) kB$/m) / 1024)} MiB; ` +
+					`Node ${real("node --version")}.\n`,
 			);
 		});
 	},
@@ -108,36 +115,88 @@ describe("a read that fails is named, never zeroed", () => {
 		[
 			"no meminfo",
 			{ meminfo: null },
-			"Machine (read live): aarch64; 8 cores; unreadable: MemTotal, SwapTotal.\n",
+			"Machine (read live): aarch64; 8 cores; Node v24.18.0; unreadable: MemTotal, SwapTotal.\n",
 		],
 		[
 			"a meminfo with no SwapTotal",
 			{ meminfo: "MemTotal: 2048 kB\n" },
-			"Machine (read live): aarch64; 8 cores; MemTotal 2 MiB; unreadable: SwapTotal.\n",
+			"Machine (read live): aarch64; 8 cores; MemTotal 2 MiB; Node v24.18.0; unreadable: SwapTotal.\n",
 		],
 		[
 			"a garbled MemTotal",
 			{ meminfo: "MemTotal: lots kB\nSwapTotal: 1024 kB\n" },
-			"Machine (read live): aarch64; 8 cores; SwapTotal 1 MiB; unreadable: MemTotal.\n",
+			"Machine (read live): aarch64; 8 cores; SwapTotal 1 MiB; Node v24.18.0; unreadable: MemTotal.\n",
 		],
 		[
 			"a failing uname",
 			{ uname: null },
-			"Machine (read live): 8 cores; MemTotal 10240 MiB; SwapTotal 2048 MiB; unreadable: architecture.\n",
+			"Machine (read live): 8 cores; MemTotal 10240 MiB; SwapTotal 2048 MiB; Node v24.18.0; unreadable: architecture.\n",
 		],
 		[
 			"a failing nproc",
 			{ nproc: null },
-			"Machine (read live): aarch64; MemTotal 10240 MiB; SwapTotal 2048 MiB; unreadable: cores.\n",
+			"Machine (read live): aarch64; MemTotal 10240 MiB; SwapTotal 2048 MiB; Node v24.18.0; unreadable: cores.\n",
 		],
 		[
 			"every read failing",
 			{ uname: null, nproc: null, meminfo: null },
-			"Machine (read live): unreadable: architecture, cores, MemTotal, SwapTotal.\n",
+			"Machine (read live): Node v24.18.0; unreadable: architecture, cores, MemTotal, SwapTotal.\n",
 		],
 	])("%s", (_, stubs, line) => {
 		const out = figures(stubs);
 		expect(out).toBe(line);
 		expect(out).not.toMatch(/\b0 (?:cores|MiB)/);
+	});
+});
+
+describe("the Node version, against the plugin's floor in package.json", () => {
+	const figuresSeen =
+		"aarch64; 8 cores; MemTotal 10240 MiB; SwapTotal 2048 MiB";
+	const floor = JSON.parse(
+		fs.readFileSync(path.resolve(__dirname, "..", "package.json"), "utf8"),
+	).engines.node.replace(">=", "");
+
+	it.each([
+		["at the floor", `v${floor}`],
+		["above it", "v25.0.0"],
+	])("names a version %s, and nothing more", (_, node) => {
+		expect(figures({ node })).toBe(
+			`Machine (read live): ${figuresSeen}; Node ${node}.\n`,
+		);
+	});
+
+	it("names a version below it, and says the .mts programs will not run", () => {
+		expect(figures({ node: "v24.11.9" })).toBe(
+			`Machine (read live): ${figuresSeen}; Node v24.11.9.\n` +
+				`NODE-BELOW-FLOOR — Node v24.11.9 is below the plugin's floor v${floor}: its .mts programs will not run. Install Node ${floor.replace(/\.\d+$/, "")} or later.\n`,
+		);
+	});
+
+	it.each([
+		["no node", null],
+		["a garbled version", "node 24"],
+	])("names Node unreadable on %s", (_, node) => {
+		expect(figures({ node })).toBe(
+			`Machine (read live): ${figuresSeen}; unreadable: Node.\n`,
+		);
+	});
+
+	it("reads the floor from engines.json in a shipped plugin, which has no package.json", () => {
+		const plugin = path.join(dir, "plugin");
+		fs.mkdirSync(path.join(plugin, "scripts"), { recursive: true });
+		fs.copyFileSync(HOOK, path.join(plugin, "scripts", "machine-figures.sh"));
+		fs.writeFileSync(
+			path.join(plugin, "engines.json"),
+			JSON.stringify({ engines: { node: ">=30.1.0" } }, null, "\t"),
+		);
+
+		expect(
+			figures({
+				node: "v30.0.5",
+				hook: path.join(plugin, "scripts", "machine-figures.sh"),
+			}),
+		).toContain(
+			"NODE-BELOW-FLOOR — Node v30.0.5 is below the plugin's floor v30.1.0: its .mts programs will not run. Install Node 30.1 or later.",
+		);
 	});
 });

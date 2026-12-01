@@ -6,7 +6,7 @@ const path = require("node:path");
 const { writeFd } = require("./lib/write-fd.js");
 const { parseOrExit } = require("./lib/cli-args");
 const { hostRoot } = require("./lib/host-root");
-const { requiredGroup } = require("./lib/regex-group");
+const { requiredGroup } = require("./lib/regex-group.mts");
 const { fileOrRefresh } = require("./lib/tracking-issue");
 const {
 	cycleLogPath,

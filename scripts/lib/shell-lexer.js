@@ -1,5 +1,5 @@
 const { QUOTED, SENTINEL_BYTE, MARK_BYTES } = require("./shell-words.js");
-const { endRun } = require("./trim-run.js");
+const { endRun } = require("./trim-run.mts");
 
 const SPACE = " \t\n\v\f\r";
 

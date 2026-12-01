@@ -9,7 +9,7 @@ import { caught } from "./caught.js";
 import { ghFakeScript, readGhAnswer } from "./gh-fake";
 import { GH_FAILING_SCRIPT, stubGhScript } from "./gh-stub";
 import { runInProcess } from "./run-in-process";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 
 const ISSUE_LIST = path.join(__dirname, "fixtures/gh/issue-list.json");
 const NOT_FOUND = path.join(__dirname, "fixtures/gh/not-found.json");

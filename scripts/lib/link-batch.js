@@ -6,14 +6,14 @@ const {
 	ISSUE_READ_CONCURRENCY,
 } = require("./gh");
 const { caught, orFallback } = require("./caught.js");
-const { parseRepoOfUrl } = require("./issue-ref.js");
+const { parseRepoOfUrl } = require("./issue-ref.mts");
 const {
 	asObject,
 	labelNames,
 	objectsOrThrow,
 	stringMembers,
 	stringOrEmpty,
-} = require("./json-shape.js");
+} = require("./json-shape.mts");
 
 // guess, #5097
 const BATCH = 100;

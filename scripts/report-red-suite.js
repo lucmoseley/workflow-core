@@ -8,7 +8,7 @@ const {
 	asObject,
 	objectsOrThrow,
 	stringOrUndefined,
-} = require("./lib/json-shape.js");
+} = require("./lib/json-shape.mts");
 const { readRange, renderRange } = require("./lib/commit-range");
 const { createIssue, findTrackingIssue } = require("./lib/tracking-issue");
 const { codeRepoArgs, hostRoot } = require("./lib/workflow-core-config.js");

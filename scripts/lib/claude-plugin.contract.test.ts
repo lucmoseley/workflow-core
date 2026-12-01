@@ -19,7 +19,7 @@ import {
 	run,
 } from "./materialise-plugin.js";
 import { findInstallRecord } from "./plugin-state.js";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 
 const PLUGIN_ID = "workflow-core@workflow-core";
 const CHECKOUT = path.resolve(__dirname, "../..");

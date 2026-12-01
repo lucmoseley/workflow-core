@@ -5,7 +5,7 @@ const path = require("node:path");
 const { caught } = require("./caught.js");
 const { isCoreHost } = require("./plugin-state");
 const { gitCommonDirOrThrow } = require("./git.js");
-const { asObject, objectsIn } = require("./json-shape.js");
+const { asObject, objectsIn } = require("./json-shape.mts");
 const { resultFile } = require("./repo-checks-reading");
 const { coreRoot } = require("./script-path");
 

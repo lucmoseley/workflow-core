@@ -12,8 +12,8 @@ const {
 	unreachableRemedy,
 } = require("./lib/gh");
 const { loops, linkText } = require("./lib/wait-graph.js");
-const { objectsOrThrow } = require("./lib/json-shape.js");
-const { refLabel } = require("./lib/issue-ref.js");
+const { objectsOrThrow } = require("./lib/json-shape.mts");
+const { refLabel } = require("./lib/issue-ref.mts");
 const { resolveCorpus, resolveKey } = require("./lib/workflow-core-config.js");
 
 const CONCLUSION = "No issue-cycle conclusion drawn.";

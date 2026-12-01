@@ -1,6 +1,6 @@
 const { toScriptsRel } = require("./core-hooks.js");
-const { trimEndRun } = require("./trim-run.js");
-const { asObject, objectsIn } = require("./json-shape.js");
+const { trimEndRun } = require("./trim-run.mts");
+const { asObject, objectsIn } = require("./json-shape.mts");
 
 const MARK = "wfc hook shim (#2879)";
 const EXCLUDE_BEGIN = `# ${MARK}: managed by scripts/keep-hook-shims.js`;

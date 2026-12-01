@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readGuardErrorsLog } from "./guard-errors-log";
 import { keptSpawn } from "./kept-spawn.js";
 import { runInProcess } from "./run-in-process";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 
 const { readRuleCap } = require("./rule-emission.js") as {
 	readRuleCap: () => number;

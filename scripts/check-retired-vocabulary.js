@@ -22,7 +22,7 @@ const {
 	mapSkipLine,
 } = require("./lib/doc-map");
 const { caught } = require("./lib/caught.js");
-const { escapeRe } = require("./lib/regex-group.js");
+const { escapeRe } = require("./lib/regex-group.mts");
 const { reportGroupedHits } = require("./lib/grouped-hits");
 
 /**

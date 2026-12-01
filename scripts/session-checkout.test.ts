@@ -6,19 +6,19 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 import vitestConfig from "../vitest.config";
 import { coreFile } from "./lib/core-path-testkit";
 import { defineTemplate, mkDirOutsideRepo } from "./lib/git-fixture";
-import { isUnder } from "./lib/is-under.js";
+import { isUnder } from "./lib/is-under.mts";
 import {
 	buildBashPayload,
 	dispatchCoreOutput,
 } from "./lib/pretool-guard-testkit";
-import { escapeRe } from "./lib/regex-group.js";
+import { escapeRe } from "./lib/regex-group.mts";
 import { runInProcess } from "./lib/run-in-process.js";
 import {
 	breakCanaryPath,
 	editSettings,
 	seedCanary,
 } from "./lib/settings-lockout-testkit";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const SCRIPT = path.resolve(__dirname, "session-checkout.js");
 

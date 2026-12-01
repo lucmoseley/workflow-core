@@ -5,7 +5,7 @@ const {
 	PY_TEST_FILE,
 	isJsTestFile,
 	pytestSiblings,
-} = require("./test-kind.js");
+} = require("./test-kind.mts");
 const { pytestCollected } = require("./pytest-collection.js");
 const { pythonReads } = require("./python-test-reads.js");
 const {

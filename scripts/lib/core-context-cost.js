@@ -1,9 +1,9 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { run, installFailure } = require("./materialise-plugin.js");
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 const { caught } = require("./caught.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 const { SELF_PLUGIN_ID } = require("./core-hooks.js");
 
 const ALWAYS_ON_RE =

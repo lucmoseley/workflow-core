@@ -11,7 +11,7 @@ const { worktreeRoot } = require("./lib/host-root.js");
 const { caught } = require("./lib/caught.js");
 const { noop } = require("./lib/noop.js");
 const { FULL_SHA } = require("./lib/commit-sha.js");
-const { asObject } = require("./lib/json-shape.js");
+const { asObject } = require("./lib/json-shape.mts");
 
 const RECORD_FILE = "docs/always-loaded-passes.json";
 

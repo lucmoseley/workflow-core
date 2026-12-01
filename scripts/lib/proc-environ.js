@@ -1,6 +1,6 @@
 const path = require("node:path");
 const { readText } = require("./file-read.js");
-const { procRoot } = require("./proc-root.js");
+const { procRoot } = require("./proc-root.mts");
 
 /**
  * @param {number | string} pid

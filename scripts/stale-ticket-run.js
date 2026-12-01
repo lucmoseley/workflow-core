@@ -9,7 +9,7 @@ const {
 	releaseIssue,
 } = require("./lib/arbiter-issue-claims.js");
 const { caught, orFallback } = require("./lib/caught.js");
-const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.js");
+const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.mts");
 const { now: clockNow } = require("./lib/clock.js");
 const { parseOrExit } = require("./lib/cli-args.js");
 const { readHistory } = require("./lib/gate-projection.js");
@@ -21,9 +21,9 @@ const {
 	labelNames,
 	objectsOrThrow,
 	stringMembers,
-} = require("./lib/json-shape.js");
+} = require("./lib/json-shape.mts");
 const { gateRefsOf } = require("./lib/issue-gate.js");
-const { refKey } = require("./lib/issue-ref.js");
+const { refKey } = require("./lib/issue-ref.mts");
 const { readLinksMany } = require("./lib/link-batch.js");
 const { ORIGIN_LABELS, originLabel } = require("./lib/issue-origin.js");
 const { readParkMarkers } = require("./lib/parked.js");
@@ -144,7 +144,7 @@ function parentOf(url) {
 }
 
 /**
- * @param {import("./lib/json-shape.js").RowOf<{number: "number"}>} raw
+ * @param {import("./lib/json-shape.mts").RowOf<{number: "number"}>} raw
  * @returns {SnapIssue}
  */
 function issueOf(raw) {

@@ -16,7 +16,7 @@ import {
 	scriptPath,
 } from "./script-path.js";
 import { COMMAND_SHAPED, PLAIN_POINTER } from "./script-path-testkit";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 
 const SH = path.join(__dirname, "script-path.sh");
 const RULE_SH = path.join(__dirname, "rule-text.sh");

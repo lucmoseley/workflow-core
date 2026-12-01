@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 const path = require("node:path");
-const { asObject } = require("./lib/json-shape.js");
+const { asObject } = require("./lib/json-shape.mts");
 const { scriptPath } = require("./lib/script-path.js");
 const { spawnChild } = require("./lib/child-spawn.js");
 const { parseOrExit } = require("./lib/cli-args.js");

@@ -3,7 +3,7 @@ const { caught } = require("./caught.js");
 const { compareVersions, parseTag } = require("./compare-versions.js");
 const { readText } = require("./file-read.js");
 const { readPin } = require("./plugin-state.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 
 const ALWAYS_ON = "v3.0.0";
 

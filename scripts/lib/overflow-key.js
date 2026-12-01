@@ -15,7 +15,7 @@ const {
 const { checkoutOfCommonDir } = require("./main-checkout.js");
 const { throughBootLink } = require("./refill-control-code.js");
 const { scriptPath } = require("./script-path.js");
-const { shellQuote } = require("./sh-quote.js");
+const { shellQuote } = require("./sh-quote.mts");
 const { writeFd } = require("./write-fd.js");
 
 /**

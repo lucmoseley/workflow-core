@@ -1,6 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const { asObject, isOptionalString } = require("./json-shape.js");
+const { asObject, isOptionalString } = require("./json-shape.mts");
 
 const DISPATCH_ENTRY = "scripts/guard-dispatch.js";
 

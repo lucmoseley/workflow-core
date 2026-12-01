@@ -12,7 +12,7 @@ import { keptSpawn } from "./lib/kept-spawn.js";
 import { buildMeminfo } from "./lib/meminfo-fake";
 import { noop } from "./lib/noop.js";
 import { writeCgroupRoot } from "./lib/sched-clock-fake";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 // #4982
 const UNTRACED_ENV = { ...process.env, WFC_READ_AUDIT_UNTRACED: "1" };

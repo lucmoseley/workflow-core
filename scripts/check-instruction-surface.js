@@ -2,7 +2,7 @@
 const { gitOutcome } = require("./lib/git.js");
 const { scriptPath } = require("./lib/script-path.js");
 const { ignoreFailure } = require("./lib/caught.js");
-const { asObject } = require("./lib/json-shape.js");
+const { asObject } = require("./lib/json-shape.mts");
 const { readInProgress } = require("./lib/commit-in-progress.js");
 const fs = require("node:fs");
 const path = require("node:path");

@@ -1,7 +1,7 @@
 /** @typedef {import("./push-review.js").ReviewOwed} ReviewOwed */
 
 const { coreRoot } = require("./script-path.js");
-const { shellQuote } = require("./sh-quote.js");
+const { shellQuote } = require("./sh-quote.mts");
 
 const BASE = "0123456789abcdef0123456789abcdef01234567";
 // #5584

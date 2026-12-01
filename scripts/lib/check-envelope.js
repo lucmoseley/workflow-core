@@ -1,4 +1,4 @@
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 
 /**
  * @param {string} out

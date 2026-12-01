@@ -1,4 +1,4 @@
-const { isOptionalStringOrNull } = require("./json-shape.js");
+const { isOptionalStringOrNull } = require("./json-shape.mts");
 const { isLockoutText } = require("./core-fault.js");
 const { parseFirstLine } = require("./first-line.js");
 const { isMachineWrittenPrompt } = require("./founder-typing.js");

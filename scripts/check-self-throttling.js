@@ -5,7 +5,7 @@ const { spawnOutliving } = require("./lib/user-scope.js");
 
 const { configDirs } = require("./lib/arbiter-store");
 const { caught, ignoreFailure } = require("./lib/caught.js");
-const { asObject, isNumberOrNull } = require("./lib/json-shape.js");
+const { asObject, isNumberOrNull } = require("./lib/json-shape.mts");
 const { runCheck, skipError } = require("./lib/check");
 const { trialLive } = require("./lib/trial-window");
 const { ladderPath } = require("./lib/workflow-core-config");

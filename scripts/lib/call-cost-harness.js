@@ -4,10 +4,11 @@ const os = require("node:os");
 const path = require("node:path");
 const { promisify } = require("node:util");
 const { withoutLateEpipe } = require("./child-failure.js");
-const { relativeUnder } = require("./is-under.js");
+const { relativeUnder } = require("./is-under.mts");
+const { runtimeStatementLoads } = require("./local-requires.js");
 const { splitRunArgv } = require("./run-budgeted-argv.js");
 const { runInProcess, runInProcessAsync } = require("./run-in-process.js");
-const { shellQuote } = require("./sh-quote.js");
+const { shellQuote } = require("./sh-quote.mts");
 
 /** @typedef {import("./run-in-process.js").RunOptions} RunOptions */
 /** @typedef {import("./run-in-process.js").RunResult} RunResult */
@@ -135,9 +136,29 @@ function recordStarts(children, root, cwd) {
 	};
 }
 
+/** @param {string} file @returns {string[]} */
+function esmImportsOf(file) {
+	return runtimeStatementLoads(fs.readFileSync(file, "utf8"))
+		.map((spec) => path.resolve(path.dirname(file), spec))
+		.filter((dep) => fs.existsSync(dep));
+}
+
+/** @param {string[]} keys @returns {string[]} */
+function withEsmImports(keys) {
+	const seen = new Set(keys);
+	const queue = keys.filter((k) => k.endsWith(".mts"));
+	for (let file = queue.pop(); file !== undefined; file = queue.pop())
+		for (const dep of esmImportsOf(file))
+			if (!seen.has(dep)) {
+				seen.add(dep);
+				if (dep.endsWith(".mts")) queue.push(dep);
+			}
+	return [...seen];
+}
+
 /** @param {string} root */
 function loadedUnder(root) {
-	return Object.keys(require.cache)
+	return withEsmImports(Object.keys(require.cache))
 		.filter((k) => !k.includes(NODE_MODULES) && !HARNESS.has(k))
 		.flatMap((k) => relativeUnder(root, k) || [])
 		.sort();

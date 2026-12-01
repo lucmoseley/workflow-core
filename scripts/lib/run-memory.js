@@ -4,7 +4,7 @@ const { readCurrentBootId } = require("./arbiter-proc.js");
 const { writeFileAtomic } = require("./atomic-write.js");
 const { caught, ignoreFailure } = require("./caught.js");
 const { readText } = require("./file-read.js");
-const { procRoot } = require("./proc-root.js");
+const { procRoot } = require("./proc-root.mts");
 const { readParentOf } = require("./proc-stat.js");
 const { refillPath } = require("./refill-dir.js");
 

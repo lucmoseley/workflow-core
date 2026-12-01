@@ -23,17 +23,17 @@ const {
 	presentEntries,
 	buildRefusedMessage,
 } = require("./lib/orphaned-worktree-refusals.js");
-const { requiredGroup } = require("./lib/regex-group.js");
+const { requiredGroup } = require("./lib/regex-group.mts");
 const {
 	buildWaysOut,
 	dropWorktreeFilings,
 	readWorktreeRefs,
 } = require("./lib/orphan-filings.js");
 const { readOwnedByLive, treeOfKey } = require("./lib/orphan-owners.js");
-const { procRoot } = require("./lib/proc-root.js");
+const { procRoot } = require("./lib/proc-root.mts");
 const { recordOwnAct } = require("./lib/own-acts.js");
 const { scriptPath } = require("./lib/script-path.js");
-const { shellQuote } = require("./lib/sh-quote.js");
+const { shellQuote } = require("./lib/sh-quote.mts");
 const { worktreeLabel, worktreeOwners } = require("./lib/session-worktrees.js");
 const { releaseOwnClaim, scriptIo } = require("./lib/tracker-ops.js");
 const { readLinkedWorktrees } = require("./lib/worktree-paths.js");

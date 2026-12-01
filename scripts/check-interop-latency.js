@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./lib/caught.js");
 const { runCheck } = require("./lib/check");
-const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.js");
+const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.mts");
 const { hostRoot } = require("./lib/host-root.js");
 const {
 	COUNTERS,
@@ -15,7 +15,7 @@ const {
 	parseTypeperf,
 } = require("./lib/interop-latency.js");
 const { markersDir } = require("./lib/marker-root.js");
-const { procRoot } = require("./lib/proc-root.js");
+const { procRoot } = require("./lib/proc-root.mts");
 const { readProcTable, readUptime } = require("./lib/proc-table.js");
 const { DAY_MS, appendRetained } = require("./lib/retained-jsonl.js");
 const { docPath } = require("./lib/script-path.js");

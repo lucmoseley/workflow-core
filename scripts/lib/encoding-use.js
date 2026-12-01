@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { mainChainRecords } = require("./transcript");
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 const { tally } = require("./guard-fires");
 
 const HEREDOC_OPEN = /<<-?\s*["']?([A-Za-z_][\w]*)["']?/;

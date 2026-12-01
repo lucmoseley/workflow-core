@@ -10,13 +10,13 @@ const {
 	parseRepoOfUrl,
 	refKey,
 	refLabel,
-} = require("./issue-ref.js");
+} = require("./issue-ref.mts");
 const { resolveKey } = require("./workflow-core-config.js");
 const { caught } = require("./caught.js");
 const { docPath } = require("./script-path.js");
 const { recordOwnAct } = require("./own-acts.js");
-const { requiredGroup } = require("./regex-group.js");
-const { asObject, objectsOrThrow } = require("./json-shape.js");
+const { requiredGroup } = require("./regex-group.mts");
+const { asObject, objectsOrThrow } = require("./json-shape.mts");
 const {
 	selfWorkedRefusal,
 	selfWorkedTakes,

@@ -6,7 +6,7 @@ const {
 	LINE_TERMINATORS,
 	lastLineTerminator,
 } = require("./line-terminators.js");
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 const { statusSignal } = require("./signal-status.js");
 
 const CLEARED = "retry-failed-files: cleared by one retry:";

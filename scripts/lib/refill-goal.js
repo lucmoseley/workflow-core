@@ -1,7 +1,7 @@
 const path = require("node:path");
-const { refKey } = require("./issue-ref.js");
+const { refKey } = require("./issue-ref.mts");
 const { buildNotice, isNotice } = require("./refill-notice.js");
-const { isStringOrNull } = require("./json-shape.js");
+const { isStringOrNull } = require("./json-shape.mts");
 
 /** @typedef {import("./refill-notice.js").Notice} Notice */
 

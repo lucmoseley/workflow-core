@@ -1,5 +1,5 @@
 // #5833
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 
 /** @typedef {{type: string, instructions: string, criteria: {true: string, false: string}}} Question */
 

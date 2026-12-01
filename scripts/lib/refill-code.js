@@ -1,9 +1,9 @@
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
-const { isUnder } = require("./is-under.js");
+const { isUnder } = require("./is-under.mts");
 const { readProcCwd } = require("./claude-sessions.js");
-const { REAL_PROC, procRoot } = require("./proc-root.js");
+const { REAL_PROC, procRoot } = require("./proc-root.mts");
 const { parentInFields, readStatFields } = require("./proc-stat.js");
 const { readProcTable } = require("./proc-table.js");
 const {
@@ -30,7 +30,7 @@ const {
 } = require("./pinned-code.js");
 const { readRegistrationFault } = require("./git-file.js");
 const { VERIFIED_REF } = require("./landing-refs.js");
-const { isTestKind } = require("./test-kind.js");
+const { isTestKind } = require("./test-kind.mts");
 
 /**
  * @param {string} program

@@ -4,7 +4,7 @@ const { scriptPath } = require("./lib/script-path.js");
 const { caught } = require("./lib/caught.js");
 const { parseOrCode } = require("./lib/cli-args.js");
 const { ghJson } = require("./lib/gh.js");
-const { asObject } = require("./lib/json-shape.js");
+const { asObject } = require("./lib/json-shape.mts");
 const { writeFd } = require("./lib/write-fd.js");
 const {
 	readNewestRun,

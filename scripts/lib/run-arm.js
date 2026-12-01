@@ -5,14 +5,14 @@ const { writeFileAtomic } = require("./atomic-write.js");
 const { flagValue } = require("./cli-args");
 const { isTerminalAgent } = require("./agent-liveness.js");
 const { forgetSession } = require("./session-id.js");
-const { CHILD_ERROR_CHARS } = require("./child-buffer.js");
+const { CHILD_ERROR_CHARS } = require("./child-buffer.mts");
 const { stopOn } = require("./claude-stop.js");
 const { claudeBin } = require("./claude-bin.js");
 const { readClaudeVersionOrWhy } = require("./claude-version.js");
 const { jobDirPath } = require("./job-paths.js");
 const { parseJsonl } = require("./jsonl.js");
 const { orFallback } = require("./caught.js");
-const { asObject, isOptionalString } = require("./json-shape.js");
+const { asObject, isOptionalString } = require("./json-shape.mts");
 const {
 	geoComparison,
 	heterogeneity,
@@ -35,7 +35,7 @@ const { sessionSpendUsd, sessionTokens } = require("./session-spend.js");
 const { projectSlug } = require("./project-slug.js");
 const { secondaryOf, summariseSecondary } = require("./arm-secondary.js");
 const { readRegisteredGuardSubjects } = require("./guard-fires.js");
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 const {
 	CALL_TIMEOUT_MS,
 	readJobStates,

@@ -4,7 +4,7 @@ const { isListedLive } = require("./agent-liveness.js");
 const core = require("./arbiter-core.js");
 const { holderAlive, readOwnIdentity } = require("./arbiter-proc.js");
 const { isIssueClaimRecord, isMutexRecord } = require("./arbiter-records.js");
-const { sleepSync } = require("./sleep-sync.js");
+const { sleepSync } = require("./sleep-sync.mts");
 const { caught, ignoreFailure } = require("./caught.js");
 
 /** @typedef {import("./arbiter-records.js").IssueClaimRecord} IssueClaimRecord */

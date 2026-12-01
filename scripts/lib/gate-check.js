@@ -22,7 +22,7 @@ const {
 } = require("./gate-projection.js");
 const { basisOf, gateOnOf, parseAddedGateLines } = require("./issue-gate.js");
 const { hostRoot } = require("./host-root.js");
-const { isSameRepo } = require("./issue-ref.js");
+const { isSameRepo } = require("./issue-ref.mts");
 const {
 	buildCheckoutEnv,
 	homeDir,

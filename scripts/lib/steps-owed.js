@@ -3,7 +3,7 @@ const path = require("node:path");
 const { STEP_TYPES } = require("./migration-note.js");
 const { formatConfigJson } = require("./config-json.js");
 const { caught } = require("./caught.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 const { CONFIG_PATH } = require("./workflow-core-config.js");
 
 /** @typedef {{tag: string, type: "act"|"choice"|"notice", text: string, declined?: boolean}} StepOwed */

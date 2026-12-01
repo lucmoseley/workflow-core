@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { isTerminalAgent, listedAgents } = require("./agent-liveness");
 const { caught, ignoreFailure } = require("./caught.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 const { readOwnJob } = require("./claude-stop.js");
 const { readTail } = require("./file-read.js");
 const { readJobRecord, shortJobId } = require("./job-paths.js");
@@ -15,7 +15,7 @@ const {
 	readJobs,
 } = require("./rescue-jobs.js");
 const { bufferedIo, collectIo } = require("./tracker-ops.js");
-const { trimEndRun } = require("./trim-run.js");
+const { trimEndRun } = require("./trim-run.mts");
 
 /** @typedef {import("./rescue-jobs.js").ParsedArgs} ParsedArgs */
 /** @typedef {import("./rescue-jobs.js").RescuePorts} RescuePorts */

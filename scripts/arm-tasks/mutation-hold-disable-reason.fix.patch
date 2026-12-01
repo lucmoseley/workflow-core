@@ -14,7 +14,7 @@ diff --git a/scripts/lib/stryker-comments.js b/scripts/lib/stryker-comments.js
  const path = require("node:path");
  const { pathToFileURL } = require("node:url");
  const { caught } = require("./caught.js");
-+const { asObject, isStringOrNull } = require("./json-shape.js");
++const { asObject, isStringOrNull } = require("./json-shape.mts");
 +const { parseErrorFirstLine } = require("./first-line.js");
 +const { readFdAll } = require("./read-fd.js");
 +const { writeFd } = require("./write-fd.js");
@@ -276,7 +276,7 @@ index a538d07a98e363a00ce25eaaaed6e8d7dea9da8f..b5df679960da5566a583fa784ada5c9c
 +	scratch,
  	write,
  } from "./lib/mutation-hold-testkit";
-+import { shellQuote } from "./lib/sh-quote.js";
++import { shellQuote } from "./lib/sh-quote.mts";
  
  mutationHoldFixture();
  
@@ -996,19 +996,19 @@ diff --git a/scripts/mutation-hold-gate.js b/scripts/mutation-hold-gate.js
  	GIT_TIMEOUT_MS,
  } = require("./lib/git.js");
  const fs = require("node:fs");
--const { asObject } = require("./lib/json-shape.js");
-+const { asObject, isOptionalNumber } = require("./lib/json-shape.js");
+-const { asObject } = require("./lib/json-shape.mts");
++const { asObject, isOptionalNumber } = require("./lib/json-shape.mts");
  const os = require("node:os");
  const path = require("node:path");
  const { pathToFileURL } = require("node:url");
  const { writeFileAtomic } = require("./lib/atomic-write.js");
  const { parseOrCode } = require("./lib/cli-args.js");
  const { caught } = require("./lib/caught.js");
-+const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.js");
++const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.mts");
  const { commitRoute, isReplayRoute } = require("./lib/commit-route.js");
  const { readText } = require("./lib/file-read.js");
  const { compareVersions } = require("./lib/compare-versions.js");
- const { shellQuote } = require("./lib/sh-quote.js");
+ const { shellQuote } = require("./lib/sh-quote.mts");
  const { failOpenLogger } = require("./lib/fail-open-logger.js");
 -const { parseErrorFirstLine } = require("./lib/first-line.js");
 +const { parseErrorFirstLine, parseFirstLine } = require("./lib/first-line.js");
@@ -1019,7 +1019,7 @@ diff --git a/scripts/mutation-hold-gate.js b/scripts/mutation-hold-gate.js
  const { readRuleTextOr } = require("./lib/rule-text.js");
  const { matchSensitivePaths } = require("./lib/sensitive-paths.js");
 -const { HOST_CONFIG_FAULT } = require("./lib/stryker-comments.js");
-+const { requiredGroup } = require("./lib/regex-group.js");
++const { requiredGroup } = require("./lib/regex-group.mts");
 +const { HOST_CONFIG_FAULT, RESULT_FD } = require("./lib/stryker-comments.js");
 +const {
 +	parseStrykerDirective,

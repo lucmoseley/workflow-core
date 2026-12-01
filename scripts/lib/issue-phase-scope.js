@@ -6,8 +6,8 @@ const {
 const { deny, open, walkVerdict } = require("./guard-verdict.js");
 const { ISSUE_VALUE_FLAGS } = require("./gh-issue-ref.js");
 const { BASH_SPACE, parseCommand } = require("./shell-parse.js");
-const { requiredGroup } = require("./regex-group.js");
-const { trimRun } = require("./trim-run.js");
+const { requiredGroup } = require("./regex-group.mts");
+const { trimRun } = require("./trim-run.mts");
 const {
 	commandName,
 	isGhCommand,

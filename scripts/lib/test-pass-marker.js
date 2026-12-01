@@ -3,7 +3,7 @@ const { parseJsonl, readJsonl } = require("./jsonl.js");
 const { markersDir } = require("./marker-root.js");
 const path = require("node:path");
 const { ignoreFailure, orFallback } = require("./caught.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 const {
 	execProgram,
 	gitBinary,
@@ -14,8 +14,8 @@ const {
 const { delta: cpuDelta } = require("./cpu-sample.js");
 const idSeam = require("./session-id.js");
 const { VERIFIED_REF } = require("./landing-refs.js");
-const { shellQuote } = require("./sh-quote.js");
-const { JS_TEST_FILE } = require("./test-kind.js");
+const { shellQuote } = require("./sh-quote.mts");
+const { JS_TEST_FILE } = require("./test-kind.mts");
 const { appendLedgerLine } = require("./run-ledger.js");
 const { readTreeIds, isSameContent } = require("./content-ids.js");
 

@@ -15,13 +15,13 @@ const {
 	SEARCH_CAP,
 } = require("./lib/gh");
 const { readCommit } = require("./lib/commit-sha");
-const { asObject, objectsOrThrow } = require("./lib/json-shape.js");
+const { asObject, objectsOrThrow } = require("./lib/json-shape.mts");
 const { gitOutcome, gitReader } = require("./lib/git");
 const { matchSensitivePaths } = require("./lib/sensitive-paths");
 const { hostRoot } = require("./lib/host-root");
 const { homeDir, readCheckoutTracking } = require("./lib/refill-repos");
 const { QUEUE_REFSPEC, QUEUE_TRACKING_GLOB } = require("./lib/landing-refs");
-const { requiredGroup } = require("./lib/regex-group");
+const { requiredGroup } = require("./lib/regex-group.mts");
 const {
 	COUNTED_TIERS,
 	day,

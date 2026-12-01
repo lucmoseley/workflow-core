@@ -19,8 +19,8 @@ const eslintConfig = defineConfig([
 		},
 	},
 	{
-		files: ["scripts/**/*.{js,mjs,cjs,ts}"],
-		ignores: ["**/*.test.{js,mjs,cjs,ts}"],
+		files: ["scripts/**/*.{js,mjs,cjs,ts,mts}"],
+		ignores: ["**/*.test.{js,mjs,cjs,ts,mts}"],
 		plugins: { regexp },
 		languageOptions: { parser: tsParser },
 		linterOptions: { reportUnusedDisableDirectives: "error" },

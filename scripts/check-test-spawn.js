@@ -7,7 +7,7 @@ const { worktreeRoot } = require("./lib/host-root.js");
 const { REASONS } = require("./lib/kept-spawn.js");
 const { programSource } = require("./lib/shell-words.js");
 const { scanJs } = require("./lib/strip-comments.js");
-const { isJsTestFile } = require("./lib/test-kind.js");
+const { isJsTestFile } = require("./lib/test-kind.mts");
 
 /** @typedef {import("./lib/check").Ctx} Ctx */
 const { runCheck } = require("./lib/check");

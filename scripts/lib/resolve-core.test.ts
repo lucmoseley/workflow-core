@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { keptSpawn } from "./kept-spawn.js";
 import { adopterFixtures } from "./plugin-state-testkit.js";
 import { resolveCore } from "./resolve-core.js";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 import { stripComments } from "./strip-comments.js";
 
 const fixture = adopterFixtures("wfc-resolve-core-");

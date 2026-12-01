@@ -1,4 +1,4 @@
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 
 const PRECONDITION_BUSY_PCT = 550;
 const PRECONDITION_WIN_MB = 900;

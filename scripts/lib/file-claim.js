@@ -1,11 +1,11 @@
 const { caught } = require("./caught.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 const { dataOrThrow } = require("./file-read.js");
 const { ruleModule } = require("./rule-gates.js");
-const { JS_TEST_FILE } = require("./test-kind.js");
+const { JS_TEST_FILE } = require("./test-kind.mts");
 const { treeOrHost } = require("./tree-or.js");
 const { isScratch } = require("./scratch-dir.js");
-const { relativeUnder } = require("./is-under.js");
+const { relativeUnder } = require("./is-under.mts");
 
 // guess, #5529
 const ANCHOR_MAX = 8000;

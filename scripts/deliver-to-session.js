@@ -13,12 +13,12 @@ const {
 	asObject,
 	objectsOrThrow,
 	stringOrUndefined,
-} = require("./lib/json-shape.js");
+} = require("./lib/json-shape.mts");
 const { gh } = require("./lib/gh.js");
 const { fromEnv } = require("./lib/session-id.js");
 const { caught, ignoreFailure, orFallback } = require("./lib/caught.js");
 const { isRepoChecksReport } = require("./lib/repo-checks-reading.js");
-const { trimEndRun } = require("./lib/trim-run.js");
+const { trimEndRun } = require("./lib/trim-run.mts");
 
 const USAGE =
 	`usage: node ${scriptPath("deliver-to-session.js")} --reports | --ci | --paths\n` +
@@ -201,7 +201,7 @@ function ciRecheck(session) {
 /** @typedef {{ databaseId: number, headSha?: string, conclusion?: string|null, workflowName?: string, updatedAt?: string }} GateRun */
 
 /**
- * @param {import("./lib/json-shape.js").RowOf<{databaseId: "number"}>} row
+ * @param {import("./lib/json-shape.mts").RowOf<{databaseId: "number"}>} row
  * @returns {GateRun}
  */
 function parseGateRun(row) {

@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { logError } = require("./lib/arbiter-core.js");
 const { readEnvironVar } = require("./lib/proc-environ.js");
-const { procRoot } = require("./lib/proc-root.js");
+const { procRoot } = require("./lib/proc-root.mts");
 const { readProcTable } = require("./lib/proc-table.js");
 const {
 	OUTLIVES_KEY,

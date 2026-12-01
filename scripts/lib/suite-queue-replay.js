@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { readJsonl } = require("./jsonl.js");
-const { requiredGroup } = require("./regex-group");
+const { requiredGroup } = require("./regex-group.mts");
 const { docPath } = require("./script-path.js");
 const { WHOLE_SLOT_FILES, WHOLE_SUITE_WORKERS } = require("./suite-bounded");
 const {

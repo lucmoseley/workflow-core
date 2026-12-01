@@ -24,9 +24,9 @@ const {
 	buildIsWrapperScript,
 	isSnapshotLaunch,
 } = require("./suite-launch.js");
-const { escapeRe } = require("./regex-group.js");
+const { escapeRe } = require("./regex-group.mts");
 const { launchTestFileCount } = require("./suite-bounded.js");
-const { endRun, trimEndRun } = require("./trim-run.js");
+const { endRun, trimEndRun } = require("./trim-run.mts");
 const {
 	MOVED_RUN_WAIT,
 	SNAPSHOT_RUN_TIMEOUT_MS,

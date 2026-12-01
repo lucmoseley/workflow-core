@@ -3,7 +3,7 @@ const path = require("node:path");
 const { dataOrThrow, readText } = require("./file-read.js");
 const { worktreeRoot } = require("./host-root.js");
 const { blankComments } = require("./strip-comments.js");
-const { isJsTestFile } = require("./test-kind.js");
+const { isJsTestFile } = require("./test-kind.mts");
 
 /** @typedef {import("./check").Ctx} Ctx */
 

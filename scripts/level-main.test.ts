@@ -12,7 +12,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { defineTemplate } from "./lib/git-fixture";
 import { buildReport, level, renderOutcome } from "./lib/level-main.js";
 import { runInProcess } from "./lib/run-in-process.js";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const SCRIPT = path.resolve(__dirname, "level-main.js");
 const REPO = path.resolve(__dirname, "..");

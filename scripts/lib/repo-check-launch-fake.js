@@ -1,6 +1,6 @@
 // #5734
 const fs = require("node:fs");
-const { sleepSync } = require("./sleep-sync.js");
+const { sleepSync } = require("./sleep-sync.mts");
 
 /**
  * @typedef {{ id: string, launches: string, envelope?: object | null,

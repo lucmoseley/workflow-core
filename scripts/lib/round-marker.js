@@ -1,4 +1,4 @@
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 
 const Q_MARKER = /^\u2753\s*\*\*Q(\d+)\*\*/u;
 

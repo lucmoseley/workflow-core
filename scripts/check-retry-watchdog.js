@@ -3,7 +3,7 @@
 const path = require("node:path");
 const { binaryOf, readWindowsOf } = require("./lib/binary-read.js");
 const { caught } = require("./lib/caught.js");
-const { asObject } = require("./lib/json-shape.js");
+const { asObject } = require("./lib/json-shape.mts");
 const { readText } = require("./lib/file-read.js");
 const { runCheck } = require("./lib/check");
 const { claudeBin } = require("./lib/claude-bin.js");

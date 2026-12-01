@@ -1,6 +1,6 @@
 import path from "node:path";
 import { writeFakeBin } from "./fake-bin";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 
 export function writePowershell(dir: string) {
 	const calls = path.join(dir, "powershell-calls");

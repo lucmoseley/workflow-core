@@ -6,7 +6,7 @@ const {
 	WAITING_LABEL,
 } = require("./frontier-order.js");
 const { resolveGate } = require("./issue-gate.js");
-const { parseIssueRef } = require("./issue-ref.js");
+const { parseIssueRef } = require("./issue-ref.mts");
 const { labelAge } = require("./label-age.js");
 const { PARKED_LABEL } = require("./parked.js");
 const { unparsedBlockersOf } = require("./prose-blockers.js");

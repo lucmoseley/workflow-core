@@ -12,7 +12,7 @@ import { registerTempCleanup } from "./lib/precommit-gate-harness";
 import { ROOT } from "./lib/precommit-gate-testkit";
 import { reviewTierStamp } from "./lib/review-tier-stamp.js";
 import { runInProcess } from "./lib/run-in-process.js";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const HOOK_REL = path.join(".husky", "prepare-commit-msg");
 const HOOK = fs.readFileSync(path.join(ROOT, HOOK_REL), "utf8");

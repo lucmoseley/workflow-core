@@ -3,7 +3,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { realKey } = require("./deref.js");
 const { streamRecords } = require("./encoding-use");
-const { isUnder } = require("./is-under.js");
+const { isUnder } = require("./is-under.mts");
 
 /** @typedef {{firstTimestamp: string|null, cwd: string|null, entrypoint: string|null}} SessionHead */
 

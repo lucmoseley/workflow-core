@@ -16,7 +16,7 @@ const {
 	readDeclaredSeats,
 } = require("./lib/refill-seats.js");
 const { orFallback } = require("./lib/caught.js");
-const { CHILD_ERROR_CHARS } = require("./lib/child-buffer.js");
+const { CHILD_ERROR_CHARS } = require("./lib/child-buffer.mts");
 const { scriptPath } = require("./lib/script-path.js");
 const { writeFd } = require("./lib/write-fd.js");
 

@@ -13,7 +13,7 @@ const {
 	releaseRedirectOps,
 	SHELLS: SHELL_NAMES,
 } = require("./shell-words.js");
-const { trimEndRun } = require("./trim-run.js");
+const { trimEndRun } = require("./trim-run.mts");
 
 const ZERO = BigInt(0);
 const ONE = BigInt(1);

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { isUnder, relativeUnder } from "./is-under.js";
+import { isUnder, relativeUnder } from "./is-under.mts";
 
 describe("isUnder", () => {
 	it("holds a path equal to a root", () => {

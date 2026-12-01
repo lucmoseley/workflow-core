@@ -1,5 +1,5 @@
 const { OWED_FLOOR_DAYS } = require("./stale-run-plan.js");
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 const { byKind, incidentTitle, isOver } = require("./earlyoom-kills.js");
 const { buildEpisodeTitle, countKilled } = require("./process-runaways.js");
 const { NONE, SPREAD_CAP } = require("./concurrency.js");

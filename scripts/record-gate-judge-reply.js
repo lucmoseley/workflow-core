@@ -2,7 +2,7 @@
 
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
-const { asObject } = require("./lib/json-shape.js");
+const { asObject } = require("./lib/json-shape.mts");
 const os = require("node:os");
 const path = require("node:path");
 const { parseArgs } = require("node:util");

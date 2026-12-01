@@ -414,7 +414,7 @@ async function stopGhost(
  * @param {number} now
  */
 function buildRedispatchText(rec, kept, now) {
-	const { shellQuote } = require("./sh-quote.js");
+	const { shellQuote } = require("./sh-quote.mts");
 	const {
 		DEFAULT_WINDOW_HOURS,
 		commandOf,
@@ -652,7 +652,7 @@ function buildWhereLine({ cwd, cwdGuessed }) {
 	if (!cwd) return "in this session";
 	if (cwdGuessed) return "in the worktree git worktree list shows it worked in";
 	const { isSessionWorktreeDir } = require("./worktree-dirs.js");
-	const { shellQuote } = require("./sh-quote.js");
+	const { shellQuote } = require("./sh-quote.mts");
 	const dir = shellQuote(cwd);
 	const core = require("./arbiter-core");
 	return isSessionWorktreeDir(core.repoRoot(), cwd)

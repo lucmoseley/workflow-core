@@ -43,7 +43,7 @@ import {
 	releaseClaimsRow,
 } from "./lib/post-commit-steps.js";
 import { runInProcess } from "./lib/run-in-process";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 import { writeSystemdRun } from "./lib/systemd-run-fake";
 
 const { gh } = createRequire(__filename)("./lib/gh.js");

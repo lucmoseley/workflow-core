@@ -1,7 +1,7 @@
 const { BREAKER_RETAIN_MS } = require("./refill-breaker.js");
 const { refillPath } = require("./refill-dir.js");
 const { appendRetained } = require("./retained-jsonl.js");
-const { isOptionalString } = require("./json-shape.js");
+const { isOptionalString } = require("./json-shape.mts");
 
 /**
  * @typedef {{at: string, repo: string, seat: string, jobId: string,

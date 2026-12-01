@@ -9,7 +9,7 @@ import { writeFaultyGit } from "./git-fault-fake";
 import { initGitRepo, mkScratchDir } from "./git-fixture";
 import { requireClosure } from "./require-closure-testkit";
 import { runInProcess } from "./run-in-process";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 
 const { readDispatchedCores } =
 	require("./guard-cores.js") as typeof import("./guard-cores.js");

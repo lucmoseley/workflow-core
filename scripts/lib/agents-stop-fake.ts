@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { buildJobIdWord } from "./claude-stub";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 
 export type StopKind = "ok" | "noJob";
 

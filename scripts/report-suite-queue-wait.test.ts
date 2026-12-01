@@ -13,7 +13,7 @@ import { MARKERS_REL } from "./lib/marker-root";
 import { plantDeadLock, plantLiveLock } from "./lib/pid-lock-testkit";
 import { queueExitLogPath } from "./lib/queue-exit-log";
 import { runInProcess } from "./lib/run-in-process";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const SCRIPT = path.join(__dirname, "report-suite-queue-wait.js");
 const TITLE = "Suite queue wait is over its daily limit";

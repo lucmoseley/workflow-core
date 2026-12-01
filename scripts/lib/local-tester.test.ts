@@ -11,7 +11,7 @@ import { localTester, readLiveLanders } from "./local-tester.js";
 import { markersDir } from "./marker-root.js";
 import { writePsStub } from "./ps-stub.js";
 import type { QueueTester } from "./queue-lander.js";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 import { EARLYOOM_FLOOR_MB, rungMb } from "./suite-ladder.js";
 import { queueSeat } from "./suite-queue.js";
 import { suiteSlot } from "./suite-slot.js";

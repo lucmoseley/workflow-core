@@ -1,4 +1,4 @@
-const { JS_TEST_FILE } = require("./test-kind.js");
+const { JS_TEST_FILE } = require("./test-kind.mts");
 
 // measured 230 s median suite at W=5, #2772
 const WHOLE_SUITE_WORKERS = 5;

@@ -47,6 +47,19 @@ export const ROW_FIXTURES: Record<string, RowFixture> = {
 		},
 	},
 	"review-hold": { path: "README.md" },
+	"jsdoc-any": {
+		fault: {
+			inherited: {
+				"scripts/a.js":
+					"/** @param {any} a */\nconst a = (a) => a;\nmodule.exports = { a };\n",
+			},
+			added: {
+				"scripts/b.js":
+					"/** @param {any} b */\nconst b = (b) => b;\nmodule.exports = { b };\n",
+			},
+			scoped: true,
+		},
+	},
 	"roadmap-pair": { path: "docs/reference-roadmap.html" },
 	"roadmap-valid": { path: "docs/reference-roadmap.html" },
 	"citation-tracker": { path: "README.md" },

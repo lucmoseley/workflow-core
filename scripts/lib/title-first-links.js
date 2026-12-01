@@ -1,4 +1,4 @@
-const { requiredGroup } = require("./regex-group");
+const { requiredGroup } = require("./regex-group.mts");
 
 /** @param {string} repo */
 const issueLinkPattern = (repo) =>

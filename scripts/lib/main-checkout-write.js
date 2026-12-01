@@ -1,7 +1,7 @@
 const path = require("node:path");
 const { buildCutCommand, readCutOver } = require("./cutover.js");
 const { denyText } = require("./guard-verdict.js");
-const { isUnder, relativeUnder } = require("./is-under.js");
+const { isUnder, relativeUnder } = require("./is-under.mts");
 const { lastLineTerminator } = require("./line-terminators.js");
 const {
 	SHELLS,

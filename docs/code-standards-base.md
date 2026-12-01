@@ -17,7 +17,7 @@ Every rule binds a **code kind**, never a directory. Route each path in the diff
 | test | any `*.test.js`, `*.test.jsx`, `*.test.ts`, `*.test.tsx`, their `*.spec.js`, `*.spec.jsx`, `*.spec.ts` and `*.spec.tsx` forms, or one of those with `c` or `m` before its extension (`*.test.mjs`, `*.spec.cts`); pytest's `test_*.py`, `*_test.py` and `conftest.py`; anything under a `test/`, `tests/`, `fixtures/`, `testkit/`, `testkits/`, `stubs/` or `fakes/` directory; a testkit, harness, fixture, stub or fake module named for what it is (§G6's test support) | §G + §X, and §N2 |
 | shell | any `*.sh`; `.husky/*` | §G + §S, and §N2 |
 | hook module | a mod's hooks module (`.claude/skills/*/hooks/**`); a plugin's entry module (`hooks/register.ts`) | §G, and §N2 |
-| program | the `.js` and `.ts` files under `scripts/**` and `.claude/skills/*/scripts/**`, the modules under `scripts/lib/` included; any other file opening with a shebang | §G + §N |
+| program | the `.js`, `.ts` and `.mts` files under `scripts/**` and `.claude/skills/*/scripts/**`, the modules under `scripts/lib/` included; any other file opening with a shebang | §G + §N |
 | library | `lib/**` and `app/**`, and their `src/` spellings `src/lib/**` and `src/app/**` (#1961), components, layouts and static data tables included; a Next.js Pages Router app's `pages/**` and `src/pages/**` (#2061); a web app's root entry points: `proxy`, `middleware` and `instrumentation`, as `.ts` or `.js`, at the root or under `src/` (#1923); an `.html` file's inline `<script>` (#6029) | §G + §T, and §N2 |
 
 A path matching several rows takes the first that matches, top down: a test under `scripts/` is a test, and a shell script with a shebang is shell. A code file no row matches binds §G alone: say so in the finding, since the fix is a local route row.
@@ -45,7 +45,7 @@ Rules here use seven design words in these senses only.
 Most rules hold in any repo. Two kinds of clause inside them do not:
 
 - A **stack clause** spells a rule for one tool and binds only where the repo has that tool's tell. The tells: a Vitest config (`vitest.config.*`); `tsconfig.json`; `biome.json`; any `*.sh` file, for shellcheck; `ruff.toml`, `.ruff.toml` or a `[tool.ruff]` table in `pyproject.toml`, for ruff; a `pytest.ini`, a `[tool.pytest.ini_options]` table in `pyproject.toml` or a `conftest.py`, for pytest; `docs/test-read-edges.json`, for the read-edge manifest; and `checkJs` set in `tsconfig.json`, for §N8. Read the tell from the repo under review. Where it is absent, the clause does not bind, and the repo writes nothing to say so. Where it is present, the clause binds only the files its tool reads: a Vitest clause binds the tests Vitest runs, never a pytest file beside them.
-- A **house clause** is a choice no tool keys on — CommonJS, a single trailing `module.exports`, the four program families, `runCheck`, the naming scheme, the plugin's own helpers. It is on by default in every plugin repo. A house clause naming its languages — *House, Node programs only* — binds those alone, so a file in another language takes only the rules that hold in any language.
+- A **house clause** is a choice no tool keys on — the module system (§N1), a CommonJS file's single trailing `module.exports`, the four program families, `runCheck`, the naming scheme, the plugin's own helpers. It is on by default in every plugin repo. A house clause naming its languages — *House, Node programs only* — binds those alone, so a file in another language takes only the rules that hold in any language.
 
 Each is marked where it stands, *Stack (tell)* or *House*. A local file may switch either off; it may never switch off the rest of a rule.
 
@@ -87,7 +87,7 @@ The floor is every gate in the plugin's own `.husky/pre-commit` that judges code
 |---|---|---|
 | gitleaks | a secret in the staged content | every commit; a missing binary refuses |
 | `commands.check_staged` | whatever the declared command refuses, under the repo's own config | where declared |
-| ESLint, `--max-warnings 0` | a finding or warning under the repo's ESLint config | staged `app/` and `lib/` `.ts`/`.tsx` and `scripts/` `.js`/`.mjs`/`.cjs`/`.ts`, where `commands.lint` is declared; skips with no `eslint` on `PATH` |
+| ESLint, `--max-warnings 0` | a finding or warning under the repo's ESLint config | staged `app/` and `lib/` `.ts`/`.tsx` and `scripts/` `.js`/`.mjs`/`.cjs`/`.ts`/`.mts`, where `commands.lint` is declared; skips with no `eslint` on `PATH` |
 | `commands.typecheck` | **nothing: it warns only**, reading the whole worktree | a commit staging `.js`, `.ts`, `.tsx`, `.mts` or `tsconfig.json`, where declared |
 | `scripts/check-code-standards.js` | **nothing: it warns only** of an export block offering names nothing takes, or only tests do, and of a `docs/export-callers.json` row that keeps nothing (§N7, §G6) | every commit, reading the worktree against `HEAD` |
 | shellcheck, `-x --severity=style --exclude=SC2016` | any finding at style severity or above, bar that one code | staged shell files: a husky hook or its `.local` companion, `.sh` and `.bash` files, and extensionless files with a shell shebang, minus `.gitattributes`' `linguist-vendored` and `linguist-generated` paths; skips with no binary |
@@ -97,6 +97,7 @@ The floor is every gate in the plugin's own `.husky/pre-commit` that judges code
 | `scripts/check-swallowed-errors.js` | an `except` or catching `__exit__` the commit adds that neither raises, exits nor hands its error to a `fail_open` reporter, or a `contextlib.suppress` of a broad type (§N5) | staged program-routed `.py`; a missing `python3` refuses |
 | `scripts/check-cli-args.js` | a program reading its command line without a strict parser | a `scripts/*.js` the commit adds or edits; an inherited one only warns |
 | `scripts/check-jsonl-reads.js` | a hand split-and-parse of JSONL rather than `scripts/lib/jsonl.js` | a commit staging a `scripts/` program, judging the whole repo |
+| `scripts/check-jsdoc-any.mts` | a JSDoc `any` the commit adds to a non-test `.js` program or lib, counted per file against `HEAD` (§N8) | a commit staging a non-test `.js` under `scripts/` or a skill's `scripts/`; says it did not run, at WARN, where the host has no `typescript` |
 | `scripts/check-arbiter-commands.js` | a printed `session-arbiter.js` command, or a `scriptPath()` of the arbiter, spelt by hand rather than through `buildArbiterCommand` (or `buildArbiterCommandIn(env)`, or `buildCoreFormArbiterCommand` for a measurement) in `scripts/lib/build-arbiter-command.js` | a commit staging a `scripts/` program, judging the whole repo |
 | `scripts/check-clock-copies.js` | a program reading `WFC_NOW` itself rather than `now()` in `scripts/lib/clock.js` | a commit staging a `scripts/` program, judging the whole repo |
 | `scripts/check-report-programs.js` | a `report-*` program building its own `gh issue create` rather than `createIssue` | a commit staging a `scripts/report-*` program, judging the whole repo |
@@ -194,7 +195,7 @@ The fixes, best first: the test drives the program end to end through `run-in-pr
 
 Three kinds of export are not test-only:
 
-- **A program's entry point**, exported so `run-in-process` can run it: a `main` exported by a file carrying a `require.main` guard, as `scripts/audit-escape-lines.js:430` does — *"module.exports = { main };"*.
+- **A program's entry point**, exported so `run-in-process` can run it: a `main` exported by a file carrying a `require.main` guard, or in a `.mts` an `import.meta.main` guard, as `scripts/audit-escape-lines.js:430` does — *"module.exports = { main };"*.
 - **Test support.** A testkit, harness, fixture, stub or fake module, named for what it is, and anything under a `fixtures/` directory. `scripts/lib/precommit-gate-harness.js`, the machinery the `.husky/pre-commit` gate suites share, is one.
 - **A module built ahead of its caller**, whose opening comment is the directive `Unbuilt caller: <caller> (#N)`, naming the caller and the open issue that builds it.
 
@@ -350,7 +351,7 @@ Input from outside the library is narrowed by a runtime check before any code re
 
 **Failing open is the defect here** — the opposite of §N5.
 
-*Stack (`tsconfig.json`)*: the class subclasses `Error`, sets `this.name` in the constructor, is named `<Subject><Problem>Error`, and takes the offending data as a parameter property (`readonly fields: readonly string[]`).
+*Stack (`tsconfig.json`)*: the class subclasses `Error`, sets `this.name` in the constructor, is named `<Subject><Problem>Error`, and takes the offending data as a constructor parameter assigned to a `readonly` field (`readonly fields: readonly string[]`), never a parameter property, which `erasableSyntaxOnly` refuses.
 
 ### §T4 · The `interface` keyword for declared object shapes, `type` for unions and function types — **hard**
 
@@ -406,11 +407,15 @@ Every other library module stays under the rule, and a client component is never
 
 ## §N — programs
 
-### §N1 · CommonJS, and a shebang on an executable — **hard**
+### §N1 · ESM `.mts` for a new program or lib, and a shebang on an executable — **hard**
 
-*House, Node programs only*. Every `.js` program uses `require`, never `import`, and an executable carries `#!/usr/bin/env node` as line 1.
+*House, Node programs only* (#6074). A new program or library is ESM `.mts`, which Node runs by stripping its types. An executable carries `#!/usr/bin/env node` as line 1.
 
-A non-test `.ts` program is ESM; where it needs a CommonJS lib it reaches it through `createRequire`, because the lib is spawned as a plain node script by a bash hook and stays CommonJS. **Always `createRequire(import.meta.url)`, never `createRequire(__filename)`** (mantahostels#2191): `__filename` only resolves under Vitest's compatibility shim, so a non-test file copying it breaks when run directly by `node` — `scripts/vitest-inflight-reporter.ts:4` is the portable exemplar: *"const require = createRequire(import.meta.url);"*.
+- **Imports.** A `.mts` file imports a CommonJS `.js` lib with a plain named `import` that spells the `.js` extension, and another `.mts` by its full `.mts` path. A name used only as a type comes in through `import type`. `createRequire` never reaches a lib: it types the lib `any`.
+- **CommonJS callers.** A CommonJS caller of a converted lib writes `require("./x.mts")`.
+- **No top-level `await` in a lib's graph.** A lib is anything under a `lib` folder or imported by another file. Nothing anywhere in its import graph awaits at top level, because `require` of such a module throws `ERR_REQUIRE_ASYNC_MODULE`. An entry-point program nothing imports may await at top level.
+- **No `__dirname` or `__filename`.** ESM has neither: use `import.meta.dirname` and `import.meta.filename`, and `import.meta.main` for the entry-point test.
+- **What stays `.ts`.** Test files (`*.test.ts`), the kits, fakes and fixtures they import, Vitest configs, setups and reporters, and the harness mod modules a `hooks.json` names (`hooks/register.ts` and each skill's `register.ts`). Vitest or the harness loads these, and Node never strips them itself.
 
 ### §N2 · A file opens with a comment only where a permitted kind needs one — **hard**
 
@@ -481,27 +486,27 @@ Stream discipline (`scripts/lib/check.js:32-36`): stdout is for machine readers 
 
 **Outside the rule: `git`, the repo's own runtimes and their package managers (`node`, `npm`, `python3`) and standard system tools (`free`, `tar`, `sh`, `bash`, `setsid` and their like)** — tests run these for real, and the few that fake one need every call to fail, which a decoy ahead of the real one on `PATH` gives as well as a var would (#1283, #1406). A test of a detached launcher can put a stub `node` there, or pass the code under test an exec function. One of these enters the rule when tests feed it chosen output, as they do `ps`, and an exit code chosen per call is chosen output: a decoy cannot pass some calls and fail others (#2266). `git` enters it so at `WFC_GIT` (#2581), `python3` at `WFC_PYTHON`, `npm` at `WFC_NPM` and `node` at `WFC_NODE`; elsewhere `python3` may be missing from a machine, and code that runs it handles that absence rather than taking a var.
 
-*House, Node programs only*: a file that exports uses a single trailing `module.exports = { … }` of named functions, never the `exports.foo =` form — bar a file in a require cycle, which ends on a run of `exports.foo = foo;` lines instead, because a cycle hands a sibling its exports object before the file ends, so replacing that object leaves the sibling a half-filled one (mantahostels#1795).
+*House, Node programs only*: a `.mts` file exports with `export` on each declaration. A CommonJS file that exports uses a single trailing `module.exports = { … }` of named functions, never the `exports.foo =` form — bar a file in a require cycle, which ends on a run of `exports.foo = foo;` lines instead, because a cycle hands a sibling its exports object before the file ends, so replacing that object leaves the sibling a half-filled one (mantahostels#1795).
 
 *House*: the plugin's vars take a `WFC_` prefix — `WFC_GH` for `gh`, `WFC_CLAUDE_BIN` for `claude` (`scripts/lib/claude-bin.js:2`), `WFC_GITLEAKS` for `gitleaks` (`.husky/pre-commit`), `WFC_PS` for `ps` (`scripts/lib/admission.js`), `WFC_PYTHON` for `python3` (`scripts/run-pytest.js`, `scripts/bisect-step.sh`), `WFC_NPM` for `npm` and `WFC_NODE` for `node` (`scripts/bisect-step.sh`), `WFC_CURL` for `curl` (`scripts/lib/npm-install-host.js`), `WFC_TMUX` for `tmux` (`scripts/lib/refill-panel-routes.js`) and `WFC_GIT` for `git` (`scripts/lib/git.js`).
 
 **Reported, never gated** (mantahostels#1799): the plugin's citation checker WARNs each unconsumed name. **A file spelling the name counts as a consumer only if it is neither a test nor test support (§G6), does not define one of its own, and names the exporting module** — a `require` or `import` of it, or its basename in a `path.join` or a spawned command (#1616), or, for a module the dispatcher's manifest loads, a `corePath(` call in a file reaching `guard-cores.js` (#4136), or, for the `SPEC` or `PROGRAM` of a script `precommit-gates.js` names in a `script:` row, a `fromCoreRoot(` call in a file reaching that table (#5628); a definer reading the name off an object is a consumer again, so a caller rebinding an import under its own name is safe. The scan is **textual**, so a name and module path spelled in a comment or a JSON value read as consumed, bar `docs/export-callers.json` itself. A test's or test support's own exports are never scanned.
 
-### §N8 · Every program `.js` is type-checked — **hard**
+### §N8 · Every program is type-checked at full `strict` — **hard**
 
-*Stack (`checkJs`)*. With `checkJs` on across the program `.js` files the repo's `tsconfig.json` includes, every file is checked at full `strict` and a new one needs nothing to opt in. No per-file `// @ts-check` pragma is owed (mantahostels#1464).
+*Stack (`tsc`)*. A `.mts` file is checked as TypeScript, and a remaining program `.js` through `checkJs`, both at full `strict`. No per-file `// @ts-check` pragma is owed (mantahostels#1464).
 
 **Full `strict` is the bar, and the target is zero errors under it** — `noImplicitAny` is not relaxed for scripts alone (mantahostels#1392).
 
 **§T8's missing-entry check is part of the bar** (#1380): programs are held to it as library code is, wherever `tsc` checks them.
 
-**Cannot satisfy it? Convert the file.** `// @ts-nocheck` silences a correctness check, which §G3 refuses, and a file declining on its own error count is one to convert, not to exempt (mantahostels#1397).
+**`any` is held on both sides** (#6115). Biome's `noExplicitAny` holds `.mts`. A JSDoc `{any}` or `{*}` in a `.js` file is invisible to Biome, so the plugin's `scripts/check-jsdoc-any.mts` refuses a commit that adds one, and its `--list` reports every one left.
 
-**Reported, never gated** (mantahostels#1464): the plugin's `scripts/check-scripts-typecheck.js` names every in-scope file carrying `// @ts-nocheck`, at WARN.
+**Cannot satisfy it? Convert the file to `.mts`.** `// @ts-nocheck` silences a correctness check, which §G3 refuses, and a file declining on its own error count is one to convert, not to exempt (mantahostels#1397). The plugin's `scripts/check-scripts-typecheck.js` names every in-scope file carrying `// @ts-nocheck`, at WARN.
+
+**Converting, a `@typedef` becomes an `interface` or a `type` per §T4.** TypeScript's "annotate with type from JSDoc" fix may move annotations someone already wrote into TypeScript syntax. A pass that infers types nobody wrote, such as the `inferFromUsage` codefix, is refused (mantahostels#1409).
 
 **A catch binding stays `unknown`, as `strict` types it, and is read through `instanceof Error` or the plugin's `caught` (`scripts/lib/caught.js`)** (#1329, ruled at #1317). A thrown value promises no field at all: a thrown `null` makes `e.code` throw inside the handler meant to fail open. A cast of the binding — `NodeJS.ErrnoException`, `Error`, a hand-written shape — is §T2's unchecked assertion unless a runtime check precedes it. **An `any`, on a catch binding or anywhere else, is §G3's: prefer `unknown` and narrow.**
-
-**Annotate by hand, never through a generated pass such as TypeScript's `inferFromUsage` codefix** (mantahostels#1409).
 
 ### §N9 · A function returns its result rather than changing what it was passed — **judgement**
 

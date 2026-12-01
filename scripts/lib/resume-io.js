@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught, readLogged } = require("./caught.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 const { carryJobFiles, readUserTurnsNaming } = require("./carry-job-files.js");
 const { transcriptPath } = require("./project-slug.js");
 const { claudeBin } = require("./claude-bin.js");

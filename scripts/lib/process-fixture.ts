@@ -2,10 +2,10 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { ignoreFailure } from "./caught.js";
 import { isInit } from "./orphan-hooks.js";
-import { REAL_PROC } from "./proc-root.js";
+import { REAL_PROC } from "./proc-root.mts";
 import { FIELD, readStatFields } from "./proc-stat.js";
 import { readProcTable } from "./proc-table.js";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 
 export function readStat(pid: number | string) {
 	const fields = readStatFields(pid, REAL_PROC);

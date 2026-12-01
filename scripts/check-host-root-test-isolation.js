@@ -2,11 +2,11 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { readTrackedScripts } = require("./lib/tracked-scripts.js");
-const { isJsTestFile } = require("./lib/test-kind.js");
+const { isJsTestFile } = require("./lib/test-kind.mts");
 
 const { runCheck, errMessage } = require("./lib/check.js");
 const { exemptHint, exemptMarker } = require("./lib/exempt-markers.js");
-const { requiredGroup } = require("./lib/regex-group.js");
+const { requiredGroup } = require("./lib/regex-group.mts");
 const { segmentTailMatches } = require("./lib/line-scan.js");
 const { stripComments } = require("./lib/strip-comments.js");
 
@@ -14,6 +14,11 @@ const EXEMPT = exemptMarker("isolation");
 
 const INTERPRETER =
 	/^(process\.execPath|"node"|"bash"|"sh"|"git"|"gh"|"npm"|"npx")$/;
+
+const LOCAL_LOAD = String.raw`(?:\brequire\(|\bimport\(|\bfrom\s+|\bimport\s+)`;
+const ROOT_SEAM_LOAD = new RegExp(
+	String.raw`${LOCAL_LOAD}["'][^"']*\/(?:host|marker)-root(?:\.js|\.mts)?["']`,
+);
 
 const TRANSITIVITY_STOP = new Set([
 	"scripts/lib/check.js",
@@ -42,10 +47,7 @@ function rootsThroughHostRoot(root, rel, cache, seen = new Set()) {
 	}
 	const shell = rel.endsWith(".sh");
 	const code = shell ? text : stripComments(text);
-	let answer = shell
-		? callsGrRoot(code)
-		: /require\(["'][^"']*\/host-root(?:\.js)?["']\)/.test(code) ||
-			/require\(["'][^"']*\/marker-root(?:\.js)?["']\)/.test(code);
+	let answer = shell ? callsGrRoot(code) : ROOT_SEAM_LOAD.test(code);
 	if (!answer)
 		answer = (
 			shell ? sourcedLibTargets(code) : relativeRequireTargets(rel, code)
@@ -64,10 +66,13 @@ function relativeRequireTargets(
 	/** @type {string} */ text,
 ) {
 	const targets = [];
-	const relRequire = /require\(["'](\.[\w./-]+)["']\)/g;
+	const relRequire = new RegExp(
+		String.raw`${LOCAL_LOAD}["'](\.[\w./-]+)["']`,
+		"g",
+	);
 	for (const m of text.matchAll(relRequire)) {
 		let target = path.join(path.dirname(rel), requiredGroup(m, 1, relRequire));
-		if (!target.endsWith(".js")) target += ".js";
+		if (!/\.(?:js|mts)$/.test(target)) target += ".js";
 		if (TRANSITIVITY_STOP.has(target)) continue;
 		targets.push(target);
 	}
@@ -118,7 +123,7 @@ function boundScripts(
 ) {
 	const bound = new Map();
 	const binding = /\b(?:const|let)\s+(\w+)\s*=\s*(?!\s)/g;
-	const pathLiteral = /[^;\n]*["']([\w./-]+\.(?:js|sh))["']/y;
+	const pathLiteral = /[^;\n]*["']([\w./-]+\.(?:js|mts|sh))["']/y;
 	for (const m of segmentTailMatches(source, binding, pathLiteral, ";\n")) {
 		const rel = scriptsRel(requiredGroup(m.tail, 1, pathLiteral));
 		if (isHostRooted(root, rel, cache)) {
@@ -147,7 +152,7 @@ function spawnedScripts(
 	const named = new Set();
 	const spawnCall =
 		/\b(?:spawnSync|spawn|execFileSync|execFile)\(\s*(?!\s)((?:[^,()]|\([^()]*\))*),\s*\[\s*([^,\]]*)/g;
-	const scriptLiteral = /"([\w./-]+\.(?:js|sh))"/;
+	const scriptLiteral = /"([\w./-]+\.(?:js|mts|sh))"/;
 	for (const m of source.matchAll(spawnCall)) {
 		const interp = requiredGroup(m, 1, spawnCall).trim();
 		const first = requiredGroup(m, 2, spawnCall).trim();

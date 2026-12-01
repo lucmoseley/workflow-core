@@ -5,10 +5,10 @@ const { writeFileAtomic } = require("./atomic-write.js");
 const { markersDir } = require("./marker-root.js");
 const { STOP_FEEDBACK, mainChainRecords } = require("./transcript");
 const { isFounderMessage } = require("./tool-calls-since.js");
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 const { caught } = require("./caught.js");
 const { readJsonl } = require("./jsonl.js");
-const { asObject, isOptionalNumber } = require("./json-shape.js");
+const { asObject, isOptionalNumber } = require("./json-shape.mts");
 
 const ITEMS_NAME = ".escape-audit-items.json";
 const VERDICTS_NAME = ".escape-audit-verdicts.jsonl";

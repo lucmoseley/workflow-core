@@ -60,7 +60,7 @@ import TIMELINE_PAGE from "./fixtures/gh/timeline-page.json" with {
 import VALIDATION_FAILED from "./fixtures/gh/validation-failed.json" with {
 	type: "json",
 };
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 
 export interface GhAnswer {
 	status: number;

@@ -6,7 +6,7 @@ const sessionId = require("./session-id");
 const { transcriptPath: seatTranscriptPath } = require("./project-slug.js");
 const { configDir } = require("./config-dir.js");
 const { parseJsonl } = require("./jsonl.js");
-const { asObject, isOptionalString } = require("./json-shape.js");
+const { asObject, isOptionalString } = require("./json-shape.mts");
 
 /**
  * @typedef {{

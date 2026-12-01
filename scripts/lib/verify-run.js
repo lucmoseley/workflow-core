@@ -1,5 +1,5 @@
 const { execSync } = require("node:child_process");
-const { CHILD_MAX_BUFFER } = require("./child-buffer.js");
+const { CHILD_MAX_BUFFER } = require("./child-buffer.mts");
 
 // #1268 guess
 const TAIL_LINES = 80;

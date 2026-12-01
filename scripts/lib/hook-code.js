@@ -13,7 +13,7 @@ const {
 } = require("./guard-cores.js");
 const { readRunReach } = require("./code-edges.js");
 const { noop } = require("./noop.js");
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 
 const REGISTRATIONS = ["hooks/hooks.json", SELF_PLUGIN_HOOKS, HOST_SETTINGS];
 

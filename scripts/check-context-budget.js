@@ -63,7 +63,7 @@ const { asInstall, installStore } = require("./lib/install-probe.js");
 const { AFTER_EVENTS } = require("./lib/hook-events.js");
 const { fragmentLookup } = require("./lib/rule-text");
 const { caught, orFallback } = require("./lib/caught.js");
-const { asObject, stringRecord } = require("./lib/json-shape.js");
+const { asObject, stringRecord } = require("./lib/json-shape.mts");
 const { readImportedFiles } = require("./lib/pool-imports.js");
 const {
 	INJECTOR_ENTRY,

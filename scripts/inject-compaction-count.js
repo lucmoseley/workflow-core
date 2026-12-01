@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // #5865
 const fs = require("node:fs");
-const { asObject } = require("./lib/json-shape.js");
+const { asObject } = require("./lib/json-shape.mts");
 const path = require("node:path");
 const hookBlock = require("./lib/hook-block");
 const { readFdAll } = require("./lib/read-fd.js");

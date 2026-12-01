@@ -5,7 +5,7 @@ const path = require("node:path");
 const { writeFileAtomic } = require("./lib/atomic-write.js");
 const { parseOrExit } = require("./lib/cli-args");
 const { hostRoot } = require("./lib/host-root.js");
-const { requiredGroup } = require("./lib/regex-group.js");
+const { requiredGroup } = require("./lib/regex-group.mts");
 const { caught } = require("./lib/caught.js");
 const { execGit } = require("./lib/git.js");
 

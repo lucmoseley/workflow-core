@@ -11,7 +11,7 @@ import { freshSandbox, ledger } from "./lib/arbiter-testkit";
 import { defineTemplate } from "./lib/git-fixture";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { runInProcessAsync } from "./lib/run-in-process";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 import { restoreStderr, spyStderr } from "./lib/write-fd-testkit";
 
 const require = createRequire(import.meta.url);

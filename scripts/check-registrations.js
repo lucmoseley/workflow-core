@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { worktreeRoot } = require("./lib/host-root.js");
 const { guardKeys } = require("./lib/guard-fires.js");
-const { JS_TEST_FILE } = require("./lib/test-kind.js");
+const { JS_TEST_FILE } = require("./lib/test-kind.mts");
 const {
 	CANARY_COMMAND,
 	HOST_SETTINGS,
@@ -17,7 +17,7 @@ const {
 	ownHooksFile,
 } = require("./lib/core-hooks.js");
 const R = require("./lib/registrations.js");
-const { asObject } = require("./lib/json-shape.js");
+const { asObject } = require("./lib/json-shape.mts");
 const { caught } = require("./lib/caught.js");
 const { CONFIG_PATH } = require("./lib/workflow-core-config.js");
 

@@ -19,7 +19,7 @@ const {
 	asObject,
 	isOptionalStringOrNull,
 	isOptionalString,
-} = require("./json-shape.js");
+} = require("./json-shape.mts");
 const { malformedAnswerError } = require("./outcome-error.js");
 
 /**

@@ -6,7 +6,7 @@ const {
 	namedLabels,
 	objectsOrThrow,
 	stringOrNull,
-} = require("./lib/json-shape.js");
+} = require("./lib/json-shape.mts");
 const {
 	criteriaSection,
 	isUnmet,

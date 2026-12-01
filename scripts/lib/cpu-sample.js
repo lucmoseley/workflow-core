@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const os = require("node:os");
 const { readMachineSetting } = require("./machine-setting.js");
-const { REAL_PROC } = require("./proc-root.js");
+const { REAL_PROC } = require("./proc-root.mts");
 
 const FIELDS = [
 	"user",

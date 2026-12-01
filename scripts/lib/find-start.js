@@ -6,7 +6,7 @@ const {
 	walkCommands,
 } = require("./shell-parse.js");
 const { findStarts, literal } = require("./shell-words.js");
-const { trimEndRun } = require("./trim-run.js");
+const { trimEndRun } = require("./trim-run.mts");
 
 const REFUSAL = `Refused: \`@CMD@\` starts at \`/\`. A find over the whole disk under WSL2 ran to the 2-minute timeout in about half of 114 measured calls, and neither \`-maxdepth\` nor \`-xdev\` saved it (#1006). Cheapest route first:
 

@@ -19,7 +19,7 @@ import {
 	temps,
 } from "./lib/guard-registry-testkit";
 import { runInProcess } from "./lib/run-in-process";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 afterEach(removeTemps);
 

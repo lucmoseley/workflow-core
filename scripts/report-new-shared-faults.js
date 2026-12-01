@@ -3,7 +3,7 @@
 const { execFileSync, spawnSync } = require("node:child_process");
 const { execGit, gitCommonDirOrThrow, spawnGitSync } = require("./lib/git.js");
 const fs = require("node:fs");
-const { asObject, stringRecord } = require("./lib/json-shape.js");
+const { asObject, stringRecord } = require("./lib/json-shape.mts");
 const { writeFd } = require("./lib/write-fd.js");
 const os = require("node:os");
 const path = require("node:path");
@@ -12,7 +12,7 @@ const { parseOrCode } = require("./lib/cli-args");
 const { runProgram } = require("./lib/program-scope.js");
 const { newFaults } = require("./lib/fault-diff");
 const { hostRoot } = require("./lib/host-root.js");
-const { requiredGroup } = require("./lib/regex-group");
+const { requiredGroup } = require("./lib/regex-group.mts");
 const { caught, ignoreFailure } = require("./lib/caught.js");
 const { pidAlive } = require("./lib/arbiter-proc.js");
 const { SIDE_ENV, SIDE_REV_ENV } = require("./lib/check-side.js");

@@ -16,7 +16,7 @@ interface Kid {
 	number: number;
 	id: number;
 	title?: string;
-	state: "open" | "closed";
+	state?: "open" | "closed";
 	parent: number | null;
 	subIssuesTotal?: number;
 }
@@ -89,7 +89,7 @@ if (argv[0] === "issue" && argv[1] === "list") {
   const wanted = m ? m[1] : null;
   const rows = s.kids
     .filter((k) => wanted === null || k.title === wanted)
-    .map((k) => ({ number: k.number, title: k.title, state: k.state.toUpperCase() }));
+    .map((k) => ({ number: k.number, title: k.title, state: k.state?.toUpperCase() }));
   process.stdout.write(JSON.stringify(rows) + "\\n");
   process.exit(0);
 }
@@ -506,12 +506,33 @@ describe("failure handling", () => {
 			map: 8,
 			kids: [
 				{ number: 13, id: 6, state: "closed", parent: 8 },
-				{ number: 14, id: 7, parent: 8 } as unknown as Kid,
+				{ number: 14, id: 7, parent: 8 },
 			],
 		});
 		expect(r.status).toBe(2);
 		expect(r.out).toContain("#8's sub-issues: row 1 has no string state");
 		expect(readCalls().some((c) => c.includes("--method POST"))).toBe(false);
+	});
+
+	it("is BROKEN, creating nothing, when the container search answers a row with no state (#6093), against finds an orphaned container by search and links + closes it (#92)", () => {
+		const r = run({
+			map: 8,
+			kids: [
+				{
+					number: 50,
+					id: 5,
+					title: "Archive: closed children of #8",
+					parent: null,
+				},
+				{ number: 11, id: 3, state: "closed", parent: 8 },
+			],
+		});
+		expect(r.status).toBe(2);
+		expect(r.out).toContain(
+			'the issues titled "Archive: closed children of #8": row 0 has no string state',
+		);
+		expect(r.out).toContain("No child was archived");
+		expect(readCalls().some((c) => c.startsWith("issue create"))).toBe(false);
 	});
 
 	it("SKIPs at exit 0 when GitHub is unreachable", () => {

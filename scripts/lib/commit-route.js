@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { IN_PROGRESS, readInProgressAt } = require("./commit-in-progress.js");
 const { spawnGitSync } = require("./git.js");
-const { trimEndRun } = require("./trim-run.js");
+const { trimEndRun } = require("./trim-run.mts");
 
 const HOOKS_WITH_ROWS = new Set([
 	"pre-commit",

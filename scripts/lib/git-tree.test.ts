@@ -11,7 +11,7 @@ import {
 	trioTemplate,
 } from "./git-fixture";
 import { patchFiles, treeClassifier } from "./git-tree.js";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 
 const template = defineTemplate(trioTemplate());
 

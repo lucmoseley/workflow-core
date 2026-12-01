@@ -5,7 +5,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { dispatchFixture } from "./lib/dispatch-sessions-testkit";
 import { readText } from "./lib/file-read.js";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const fx = dispatchFixture();
 const { stubClaude, regWedged, run } = fx;

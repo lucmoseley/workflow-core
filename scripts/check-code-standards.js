@@ -5,9 +5,9 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { runCheck, errMessage, baselineOf } = require("./lib/check");
 const { readText: readFile } = require("./lib/file-read.js");
-const { escapeRe, requiredGroup } = require("./lib/regex-group");
+const { escapeRe, requiredGroup } = require("./lib/regex-group.mts");
 const { JS_COMMENT, LINE_START, headerOf } = require("./lib/script-header.js");
-const { isTestKind } = require("./lib/test-kind");
+const { isTestKind } = require("./lib/test-kind.mts");
 const { pythonRouteDrift } = require("./lib/python-routes.js");
 const { CONFIG_PATH, readConfig } = require("./lib/workflow-core-config.js");
 const { parseNewSide } = require("./lib/hunk-header.js");
@@ -19,7 +19,7 @@ const {
 } = require("./lib/standards-pins");
 const { execGit } = require("./lib/git.js");
 const { scriptPath } = require("./lib/script-path.js");
-const { stringRecord } = require("./lib/json-shape.js");
+const { stringRecord } = require("./lib/json-shape.mts");
 const {
 	MANIFEST_REL,
 	manifestAt,
@@ -309,7 +309,13 @@ function readText(rel) {
 }
 
 const EXPORT_SCOPE =
-	/^(?:scripts\/|\.claude\/skills\/[^/]+\/scripts\/)[\w./-]+\.js$/;
+	/^(?:scripts\/|\.claude\/skills\/[^/]+\/scripts\/)[\w./-]+\.(?:js|mts)$/;
+const ESM_MODULE = /\.mts$/;
+const ESM_DECLARED_EXPORT =
+	/^export\s+(?:declare\s+)?(?:async\s+)?(?:function(?:\s*\*\s*|\s+)|(?:const|let|var|class|enum|type|interface)\s+)([A-Za-z_$][\w$]*)/gm;
+const ESM_EXPORT_LIST = /^export\s+(?:type\s+)?\{([^}]*)\}/gm;
+const ESM_LIST_ENTRY =
+	/^(?:type\s+)?[A-Za-z_$][\w$]*(?:\s+as\s+([A-Za-z_$][\w$]*))?$/;
 const EXPORT_BLOCK = /\nmodule\.exports = \{([\s\S]*?)\};/g;
 const EXPORTS_RUN_MEMBER = /^(?:exports\.|[ \t]*(?:\/\/|\/\*|\*))/;
 const EXPORTS_RUN_LINE = /^exports\.([A-Za-z_$][\w$]*) = ([\w$.]+);$/;
@@ -375,8 +381,11 @@ function readExportBlocks(tracked) {
  */
 function exportBlockOf(rel, text) {
 	const hasUnbuiltCaller = UNBUILT_CALLER.test(headerOf(rel, text));
-	const isEntryPoint = text.includes("require.main");
-	const block = moduleExportsBlock(text) ?? exportsRun(text);
+	const isEntryPoint =
+		text.includes("require.main") || text.includes("import.meta.main");
+	const block = ESM_MODULE.test(rel)
+		? esmExports(text)
+		: (moduleExportsBlock(text) ?? exportsRun(text));
 	if (!block) return null;
 	const { named, unparsed } = blockEntries(block.entries, {
 		blockExempt: hasUnbuiltCaller,
@@ -399,6 +408,25 @@ function moduleExportsBlock(text) {
 		? inner.split("\n")
 		: inner.split(",").map((s) => s.trim());
 	return { entries };
+}
+
+/**
+ * @param {string} text
+ * @returns {{entries: string[]} | null}
+ */
+function esmExports(text) {
+	const entries = [...firstGroups(ESM_DECLARED_EXPORT, text)].map(
+		(name) => `${name},`,
+	);
+	for (const m of text.matchAll(ESM_EXPORT_LIST))
+		for (const item of requiredGroup(m, 1, ESM_EXPORT_LIST).split(",")) {
+			const spec = item.trim();
+			if (!spec) continue;
+			const hit = ESM_LIST_ENTRY.exec(spec);
+			const name = hit ? (hit[1] ?? spec.replace(/^type\s+/, "")) : spec;
+			entries.push(`${name},`);
+		}
+	return entries.length > 0 ? { entries } : null;
 }
 
 /**

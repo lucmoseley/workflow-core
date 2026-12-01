@@ -1,5 +1,5 @@
 const { isUnreadWord } = require("./shell-tokens.js");
-const { shellQuote } = require("./sh-quote.js");
+const { shellQuote } = require("./sh-quote.mts");
 
 /** @typedef {import("./shell-tokens.js").Word} Word */
 

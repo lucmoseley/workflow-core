@@ -7,7 +7,7 @@ const {
 	isStringOrNull,
 	isOptionalNumber,
 	isOptionalString,
-} = require("./json-shape.js");
+} = require("./json-shape.mts");
 
 /**
  * @typedef {import("./queue-lander.js").Verdict} Verdict

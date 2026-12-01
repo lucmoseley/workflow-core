@@ -1,4 +1,4 @@
-const { escapeRe } = require("./regex-group");
+const { escapeRe } = require("./regex-group.mts");
 
 const CAUSED_BY = "**Caused by:**";
 

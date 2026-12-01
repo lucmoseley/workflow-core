@@ -81,7 +81,7 @@ function makeDir(dir) {
  * @returns {string[][]}
  */
 function tabRecords(text, n) {
-	const { trimEndRun } = require("./trim-run.js");
+	const { trimEndRun } = require("./trim-run.mts");
 	return text
 		.split("\n")
 		.slice(0, -1)

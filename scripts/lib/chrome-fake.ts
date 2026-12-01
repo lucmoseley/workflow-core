@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { writeFakeBin } from "./fake-bin";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 
 const argLog = (dir: string) => path.join(dir, "chrome-args.log");
 

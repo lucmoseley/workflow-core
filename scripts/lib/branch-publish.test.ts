@@ -16,7 +16,7 @@ import { runCore } from "./guard-core-testkit";
 import { denyFires } from "./guard-fires-testkit";
 import { buildBashPayload } from "./pretool-guard-testkit";
 import { readRuleText } from "./rule-text";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 
 const { loadCores } = require("./guard-core-load.js") as {
 	loadCores: (event: string) => Record<string, unknown>[];

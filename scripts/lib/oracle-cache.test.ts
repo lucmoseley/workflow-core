@@ -11,7 +11,7 @@ import type * as Liveness from "./agent-liveness.js";
 import { withStopClockLeft } from "./hook-deadline-testkit";
 import { keptSpawn } from "./kept-spawn.js";
 import type * as OracleCache from "./oracle-cache.js";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 
 const cache = createRequire(__filename)(
 	"./oracle-cache.js",

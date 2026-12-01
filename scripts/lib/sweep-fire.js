@@ -6,7 +6,7 @@ const {
 } = require("./shell-parse.js");
 const { literal, scanFlags } = require("./shell-words.js");
 const { ruleOrFallback } = require("./guard-verdict.js");
-const { trimEndRun } = require("./trim-run.js");
+const { trimEndRun } = require("./trim-run.mts");
 
 /**
  * @typedef {import("./core-contract.js").CoreContext} CoreContext

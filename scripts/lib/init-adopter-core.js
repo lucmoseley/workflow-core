@@ -2,7 +2,7 @@
 
 const fs = require("node:fs");
 const { scriptPath } = require("./script-path.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 const path = require("node:path");
 const { readPluginRecord } = require("./plugin-record.js");
 const { claudeBin: resolveClaudeBin } = require("./claude-bin.js");

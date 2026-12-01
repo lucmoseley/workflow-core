@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { pidAlive } = require("./arbiter-proc.js");
 const { caught, ignoreFailure } = require("./caught.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 const { noop } = require("./noop.js");
 const { durationClock, now } = require("./clock.js");
 const { writeFd } = require("./write-fd.js");
@@ -11,7 +11,7 @@ const {
 	SHARED_FLAG,
 	launchRoute,
 } = require("./launch-route.js");
-const { shellQuote } = require("./sh-quote.js");
+const { shellQuote } = require("./sh-quote.mts");
 const {
 	defaultQueueDir,
 	isMarkerStale,

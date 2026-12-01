@@ -21,13 +21,15 @@ const sources = [
 const callers = [
 	...fs
 		.readdirSync(path.join(ROOT, "scripts"))
-		.filter((f) => f.endsWith(".js"))
+		.filter((f) => /\.(?:js|mts)$/.test(f))
 		.map((f) => `scripts/${f}`),
 	...fs
 		.readdirSync(path.join(ROOT, "scripts", "lib"))
 		.filter(
 			(f) =>
-				f.endsWith(".js") && f !== "rule-text.js" && f !== "guard-verdict.js",
+				/\.(?:js|mts)$/.test(f) &&
+				f !== "rule-text.js" &&
+				f !== "guard-verdict.js",
 		)
 		.map((f) => `scripts/lib/${f}`),
 ];

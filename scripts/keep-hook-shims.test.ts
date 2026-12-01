@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { MAIN_SCRIPTS } from "./lib/core-hooks-testkit";
 import { defineTemplate } from "./lib/git-fixture";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const { runInProcess } = require("./lib/run-in-process.js");
 

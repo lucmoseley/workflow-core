@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { stubGhScript } from "./gh-stub";
 import { mkScratchDir } from "./git-fixture";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 import {
 	formatShares,
 	parseCsv,

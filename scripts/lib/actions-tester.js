@@ -44,7 +44,7 @@ const {
 	isStringOrNull,
 	isOptionalString,
 	isOptionalNumber,
-} = require("./json-shape.js");
+} = require("./json-shape.mts");
 
 /** @typedef {import("./queue-lander.js").Verdict} Verdict */
 /** @typedef {import("./queue-lander.js").QueueTester} QueueTester */

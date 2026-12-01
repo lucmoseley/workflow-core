@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import { keptSpawn } from "./kept-spawn.js";
 import { isGroupDead } from "./process-fixture";
 import { runInProcessAsync } from "./run-in-process.js";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 
 const {
 	RUN_BUDGETED,

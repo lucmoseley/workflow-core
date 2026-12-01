@@ -1,4 +1,5 @@
 const { ENVELOPE_FRAME_KEYS } = require("./envelope-frame-keys.js");
+const { asObject } = require("./json-shape.mts");
 const {
 	OVER_CAP_TAGS,
 	CLOSED_TRIGGER,
@@ -13,6 +14,12 @@ const on =
 	(/** @type {string[]} */ ...fields) =>
 	(/** @type {any} */ item) =>
 		JSON.stringify(fields.map((f) => item?.[f] ?? null));
+
+/** @param {unknown} item */
+const countOf = (item) => {
+	const count = asObject(item)?.count;
+	return typeof count === "number" ? count : 0;
+};
 
 const failsOnly = (/** @type {any} */ item) => item?.severity === "FAIL";
 
@@ -136,6 +143,11 @@ const PROFILES = {
 		},
 		label: (/** @type {any} */ item, key) =>
 			key === "findings" ? message(item) : String(item?.message ?? ""),
+	},
+	"jsdoc-any": {
+		...gateProfile("jsdoc-any"),
+		family: on("tag", "file"),
+		worse: (a, b) => countOf(a) > countOf(b),
 	},
 	"doc-map": {
 		keys: (key) => !DOC_MAP_NOT_A_FAULT.has(key),

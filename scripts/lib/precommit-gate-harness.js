@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { withoutGitRedirects } = require("./git-local-env.js");
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 const { NODE_OPTIONS_PATTERN } = require("./node-options-pattern.js");
 
 const ROOT = path.join(__dirname, "..", "..");

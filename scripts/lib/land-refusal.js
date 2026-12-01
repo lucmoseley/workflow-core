@@ -3,7 +3,7 @@ const {
 	NON_FAST_FORWARD,
 	REJECTED,
 } = require("./divergence-row.js");
-const { escapeRe } = require("./regex-group.js");
+const { escapeRe } = require("./regex-group.mts");
 
 const MOVED = new RegExp(
 	`${escapeRe(REJECTED)}[^\\n]*\\((?:${escapeRe(FETCH_FIRST)}|${escapeRe(NON_FAST_FORWARD)})\\)`,

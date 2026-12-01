@@ -1,6 +1,6 @@
 const fs = require("node:fs");
 const { caught, orFallback } = require("./caught.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 const { readLastJsonlRow } = require("./jsonl.js");
 const { readPendingTasks } = require("./pending-tasks.js");
 

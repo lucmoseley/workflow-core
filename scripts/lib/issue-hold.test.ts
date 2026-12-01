@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { stubGhScript } from "./gh-stub";
 import { readIssueStrict, readPaidHold } from "./issue-hold.js";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 
 let tmp: string;
 

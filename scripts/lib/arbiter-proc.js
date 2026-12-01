@@ -1,6 +1,6 @@
 const fs = require("node:fs");
 const { caught } = require("./caught.js");
-const { procRoot, REAL_PROC } = require("./proc-root.js");
+const { procRoot, REAL_PROC } = require("./proc-root.mts");
 const { FIELD, readStatFields } = require("./proc-stat.js");
 
 /** @param {string[] | null} after */

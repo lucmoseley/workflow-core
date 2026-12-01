@@ -1,6 +1,6 @@
-const { shellQuote } = require("./sh-quote.js");
+const { shellQuote } = require("./sh-quote.mts");
 const { RETEST_FLAG } = require("./test-pass-marker.js");
-const { JS_TEST_FILE } = require("./test-kind.js");
+const { JS_TEST_FILE } = require("./test-kind.mts");
 const { runnerTestFileCount } = require("./suite-bounded.js");
 const {
 	ADOPT_FLAG,

@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 
 export function commandPath(cmd: string): string {
 	try {

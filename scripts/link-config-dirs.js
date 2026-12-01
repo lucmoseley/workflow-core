@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 const fs = require("node:fs");
-const { asObject, objectsIn } = require("./lib/json-shape.js");
+const { asObject, objectsIn } = require("./lib/json-shape.mts");
 const { writeFd } = require("./lib/write-fd.js");
 const os = require("node:os");
 const path = require("node:path");
@@ -9,7 +9,7 @@ const { flagValue, parseOrCode } = require("./lib/cli-args");
 const { scriptPath } = require("./lib/script-path.js");
 const { caught } = require("./lib/caught.js");
 const { CANONICAL, readSiblings } = require("./lib/plan-dirs.js");
-const { isUnder } = require("./lib/is-under.js");
+const { isUnder } = require("./lib/is-under.mts");
 const { noop } = require("./lib/noop.js");
 
 const USAGE = `Usage: node ${scriptPath("link-config-dirs.js")} [--check] [--home <dir>]`;

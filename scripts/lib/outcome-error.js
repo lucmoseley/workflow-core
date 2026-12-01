@@ -1,5 +1,24 @@
-/** @type {WeakMap<Error, "SKIP" | "BROKEN">} */
-const thrownOutcome = new WeakMap();
+/**
+ * @typedef {object} Registry
+ * @property {WeakMap<Error, "SKIP" | "BROKEN">} thrown
+ * @property {WeakSet<Error>} malformed
+ */
+
+const REGISTRY = Symbol.for("workflow-core.outcome-error");
+
+/** @returns {Registry} */
+function processRegistry() {
+	const found = Reflect.get(globalThis, REGISTRY);
+	if (found?.thrown instanceof WeakMap && found?.malformed instanceof WeakSet)
+		return found;
+	/** @type {Registry} */
+	const fresh = { thrown: new WeakMap(), malformed: new WeakSet() };
+	Reflect.set(globalThis, REGISTRY, fresh);
+	return fresh;
+}
+
+const { thrown: thrownOutcome, malformed: malformedAnswers } =
+	processRegistry();
 
 /**
  * @param {string} message
@@ -29,9 +48,6 @@ function brokenError(message, options) {
 function isOutcomeError(e) {
 	return e instanceof Error && thrownOutcome.has(e);
 }
-
-/** @type {WeakSet<Error>} */
-const malformedAnswers = new WeakSet();
 
 /**
  * @param {string} message

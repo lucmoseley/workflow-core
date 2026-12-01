@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 
 export const NET_PROBE_OFFLINE_LINE =
 	"api.anthropic.com did not resolve: EAI_AGAIN";

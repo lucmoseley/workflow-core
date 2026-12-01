@@ -2,7 +2,7 @@ const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 
 const INJECTOR_SCRIPT = "inject-tracker-docs.js";
 

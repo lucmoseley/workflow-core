@@ -11,7 +11,7 @@ import {
 	isWholePytestRun,
 	suiteLaunchKind,
 } from "./suite-launch.js";
-import { PY_COLLECTED_TEST } from "./test-kind.js";
+import { PY_COLLECTED_TEST } from "./test-kind.mts";
 import { fakeTreePorts } from "./tree-ports-fake";
 
 const scripts: Record<string, string> = {
@@ -246,7 +246,7 @@ describe("isQueueable", () => {
 
 // #2759
 describe("isOtherRunner's Python test globs", () => {
-	it("call a basename a test exactly where test-kind.js's PY_COLLECTED_TEST does", () => {
+	it("call a basename a test exactly where test-kind.mts's PY_COLLECTED_TEST does", () => {
 		const bases = [
 			"test_a.py",
 			"a_test.py",

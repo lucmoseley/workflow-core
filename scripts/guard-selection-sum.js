@@ -5,7 +5,7 @@ const path = require("node:path");
 const hookBlock = require("./lib/hook-block");
 const { isBackgroundJob } = require("./lib/job-paths");
 const { INVENTORY } = require("./lib/inventory-format");
-const { requiredGroup } = require("./lib/regex-group");
+const { requiredGroup } = require("./lib/regex-group.mts");
 const selectionMarker = require("./lib/selection-marker");
 const stopGuard = require("./lib/stop-guard");
 

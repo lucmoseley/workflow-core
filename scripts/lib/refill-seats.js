@@ -5,7 +5,7 @@ const { caught } = require("./caught.js");
 const { realKey } = require("./deref.js");
 const { configDir, seatDir } = require("./config-dir.js");
 const { homeDir } = require("./refill-repos.js");
-const { relativeUnder } = require("./is-under.js");
+const { relativeUnder } = require("./is-under.mts");
 
 /**
  * @typedef {{dir: string, kind: "plan"}} PlanSeat

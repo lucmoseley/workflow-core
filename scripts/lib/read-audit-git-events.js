@@ -2,7 +2,7 @@ const path = require("node:path");
 const { readText } = require("./file-read.js");
 const { parseJsonl } = require("./jsonl.js");
 const { EXITED, SHOWN_MAX } = require("./read-audit-paths.js");
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 
 const TRANSPORT =
 	/^git-(?:upload-pack|receive-pack|upload-archive) '(?:[^']|'\\'')*'$/;

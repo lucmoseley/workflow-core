@@ -32,7 +32,7 @@ const {
 	buildRuleFlag,
 	buildShapeOnlyReason,
 } = require("./shape-hold");
-const { REF_FORMS, scanIssueRefs } = require("./issue-ref.js");
+const { REF_FORMS, scanIssueRefs } = require("./issue-ref.mts");
 
 /** @typedef {import("./round-marker").QuestionBlock} QuestionBlock */
 

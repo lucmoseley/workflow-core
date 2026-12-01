@@ -8,7 +8,7 @@ import { coreFile } from "./lib/core-path-testkit";
 import { stubGhScript } from "./lib/gh-stub";
 import { fakeIssueBody } from "./lib/issue-body-testkit";
 import { runInProcess } from "./lib/run-in-process";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const SCRIPT = path.join(__dirname, "report-manual-staleness.js");
 const ISSUES_FAKE = path.join(__dirname, "lib", "gh-issues-fake.js");

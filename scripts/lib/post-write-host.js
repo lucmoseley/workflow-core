@@ -4,7 +4,7 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { caught } = require("./caught.js");
 const { readBytes } = require("./file-read.js");
-const { isUnder } = require("./is-under.js");
+const { isUnder } = require("./is-under.mts");
 
 /**
  * @template T

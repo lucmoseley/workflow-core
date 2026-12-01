@@ -2,7 +2,7 @@
 
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
-const { asObject } = require("./lib/json-shape.js");
+const { asObject } = require("./lib/json-shape.mts");
 const path = require("node:path");
 const { deref } = require("./lib/deref.js");
 const { readPluginState, resolveConfigDir } = require("./lib/plugin-state.js");
@@ -15,7 +15,7 @@ const { readStepsOwed } = require("./lib/steps-owed.js");
 const { hasWalkedThrough } = require("./lib/walked-to.js");
 const { HOOKS, hookRootOf, NO_CORE_FIX } = require("./lib/adopter-skeleton.js");
 const { isHookShim } = require("./lib/hook-shim.js");
-const { shellQuote } = require("./lib/sh-quote.js");
+const { shellQuote } = require("./lib/sh-quote.mts");
 const {
 	predictedRefConflict,
 	refConflictExplanation,

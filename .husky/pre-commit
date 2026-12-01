@@ -122,7 +122,7 @@ if ! lander_batch && armed '\.(js|ts|tsx|mts)$|^tsconfig\.json$'; then
   fi
 fi
 
-if ! lander_batch && armed '^(app|lib)/.*\.(ts|tsx)$|^scripts/.*\.(js|mjs|cjs|ts)$'; then
+if ! lander_batch && armed '^(app|lib)/.*\.(ts|tsx)$|^scripts/.*\.(js|mjs|cjs|ts|mts)$'; then
   eslint_paths="$(armed_live)"
   if [ -n "$eslint_paths" ] &&
     { node "${WFC_PLUGIN_ROOT:-.}"/scripts/lib/workflow-core-config.js command lint >/dev/null || skip_undeclared; }; then

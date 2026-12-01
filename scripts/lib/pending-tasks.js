@@ -1,6 +1,6 @@
 const fs = require("node:fs");
 const { parseJsonl } = require("./jsonl.js");
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 
 const NOTIFICATION =
 	/<task-notification>((?:(?!<task-notification>)[\s\S])*?)<\/task-notification>/g;

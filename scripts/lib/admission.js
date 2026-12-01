@@ -4,7 +4,7 @@ const nodePath = require("node:path");
 const os = require("node:os");
 const { parseErrLine } = require("./gh");
 const { readEnvironVar } = require("./proc-environ.js");
-const { procRoot } = require("./proc-root.js");
+const { procRoot } = require("./proc-root.mts");
 const { availableFrom, readMeminfoKb } = require("./meminfo.js");
 const {
 	WINDOWS_FLOOR_MB,
@@ -25,10 +25,10 @@ const {
 	readConfig,
 	buildWarningLine,
 } = require("./workflow-core-config.js");
-const { requiredGroup } = require("./regex-group.js");
-const { CHILD_MAX_BUFFER } = require("./child-buffer.js");
+const { requiredGroup } = require("./regex-group.mts");
+const { CHILD_MAX_BUFFER } = require("./child-buffer.mts");
 const { docPath } = require("./script-path.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 const {
 	DRAW_MARGIN_MB,
 	EARLYOOM_FLOOR_MB,
@@ -45,7 +45,7 @@ const {
 	PS_TIMEOUT_MS,
 } = require("./suite-ladder.js");
 const { WHOLE_SUITE_WORKERS } = require("./suite-bounded.js");
-const { isUnder } = require("./is-under.js");
+const { isUnder } = require("./is-under.mts");
 const {
 	DEFAULT_SESSION_DRAW,
 	DRAW_Z,

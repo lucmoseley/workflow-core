@@ -1,7 +1,7 @@
 const { expansionReadings } = require("./if-clause.js");
 const { GIT_VALUED } = require("./git-options.js");
 const { decodeAnsiC } = require("./ansi-c.js");
-const { endRun, trimEndRun } = require("./trim-run.js");
+const { endRun, trimEndRun } = require("./trim-run.mts");
 
 const QUOTED = "\x01QSTR\x01";
 

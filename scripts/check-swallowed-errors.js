@@ -16,7 +16,7 @@ const { pythonRouteKind } = require("./lib/python-routes.js");
 const { readConfig } = require("./lib/workflow-core-config.js");
 const { gitTopLevel } = require("./lib/host-root.js");
 const { caught } = require("./lib/caught.js");
-const { asObject, isOptionalString } = require("./lib/json-shape.js");
+const { asObject, isOptionalString } = require("./lib/json-shape.mts");
 const { scriptPath } = require("./lib/script-path.js");
 
 /** @typedef {import("./lib/check").Ctx} Ctx */

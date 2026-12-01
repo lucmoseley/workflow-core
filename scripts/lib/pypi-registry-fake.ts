@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 
 export interface Http {
 	code: number | null;

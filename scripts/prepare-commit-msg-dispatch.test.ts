@@ -10,7 +10,7 @@ import { readGuardErrorsLog } from "./lib/guard-errors-log";
 import { installHuskyShim } from "./lib/husky-testkit";
 import { ROWS, runPrepareCommitMsg } from "./lib/prepare-commit-msg-rows.js";
 import { reviewTierStamp } from "./lib/review-tier-stamp.js";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const ROOT = path.join(__dirname, "..");
 const SID = "dispatch-session";

@@ -14,7 +14,7 @@ import {
 	it,
 	vi,
 } from "vitest";
-import { isUnder } from "./is-under.js";
+import { isUnder } from "./is-under.mts";
 import { isLeftBehind, LEFT_BEHIND } from "./left-behind.js";
 import { buildTree, isShipped } from "./plugin-tree.js";
 import {
@@ -22,9 +22,9 @@ import {
 	CITATION_CEILING,
 	qualifyCitations,
 } from "./qualify-citations.js";
-import { escapeRe } from "./regex-group.js";
+import { escapeRe } from "./regex-group.mts";
 import { runInProcess } from "./run-in-process.js";
-import { isCollectedTestOrConftest } from "./test-kind.js";
+import { isCollectedTestOrConftest } from "./test-kind.mts";
 
 const CORE = path.resolve(__dirname, "../..");
 const PLUGIN_ROOT = ["$", "{CLAUDE_PLUGIN_ROOT}"].join("");
@@ -86,7 +86,7 @@ afterAll(() => {
 });
 
 describe("the tree rendered from the core", () => {
-	it("ships what runs, with no npm or test file and no TypeScript but what vitest or the engine loads", () => {
+	it("ships what runs, .mts programs included, with no npm or test file and no .ts but what vitest or the engine loads", () => {
 		const out = coreTreeDir;
 		const shipped = readFiles(out);
 
@@ -117,6 +117,13 @@ describe("the tree rendered from the core", () => {
 			"no core note carries the section the render drops",
 		).toBe(true);
 		expect(shipped).not.toContain("package.json");
+		expect(
+			JSON.parse(fs.readFileSync(path.join(out, "engines.json"), "utf8")),
+		).toEqual({
+			engines: JSON.parse(
+				fs.readFileSync(path.join(CORE, "package.json"), "utf8"),
+			).engines,
+		});
 		expect(shipped).toContain("scripts/check-workflow-permissions.js");
 		expect(shipped).toContain("scripts/check-skill-frontmatter.js");
 		expect(shipped).toContain("scripts/lib/host-package.js");
@@ -132,6 +139,7 @@ describe("the tree rendered from the core", () => {
 		).toEqual([]);
 		expect(shipped).toContain("scripts/measure-turn-band.js");
 		expect(shipped).toContain("scripts/measure-session-cost.js");
+		expect(shipped).toContain("scripts/check-jsdoc-any.mts");
 		expect(
 			shipped.filter(
 				(f) =>
@@ -363,7 +371,7 @@ describe("the tree rendered from the core", () => {
 	});
 });
 
-const TS_OR_SKIPPED_DIR = /\.[cm]?tsx?$|^(fixtures|__pycache__|node_modules)$/;
+const TS_OR_SKIPPED_DIR = /\.c?tsx?$|^(fixtures|__pycache__|node_modules)$/;
 const isBuildFiltered = (rel: string) =>
 	rel.split("/").some((s) => TS_OR_SKIPPED_DIR.test(s)) ||
 	isCollectedTestOrConftest(path.basename(rel));
@@ -1213,6 +1221,18 @@ describe("a mod's TypeScript in a fixture (#933)", () => {
 				[`${modDir}/hooks/register.tsx`]: 'import { a } from "left-pad";\n',
 			}),
 		).toThrow(`${modDir}/hooks/register.tsx requires the npm package left-pad`);
+	});
+
+	it("ships a .mts program whose only import of a package is type-only, and refuses one that loads it", () => {
+		expect(
+			render({
+				"scripts/x.mts":
+					'import type * as TS from "left-pad";\nexport const a = 1;\n',
+			}),
+		).toContain("scripts/x.mts");
+		expect(() =>
+			render({ "scripts/x.mts": 'import { a } from "left-pad";\n' }),
+		).toThrow("scripts/x.mts requires the npm package left-pad");
 	});
 
 	it("qualifies a kept module's citations and refuses a bare one on a code line, naming its file and line", () => {

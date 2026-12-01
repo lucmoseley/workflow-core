@@ -281,9 +281,9 @@ describe("agreement with scripts/lib/hook-wiring.ts", () => {
 			.filter(persisting)
 			.flatMap((line) => [...line.matchAll(WIRED_SCRIPT_RE)])
 			.map((m) => m[1] as string)
-			.filter((rel) => rel.startsWith("scripts/") && rel.endsWith(".js"))
+			.filter((rel) => rel.startsWith("scripts/") && /\.(?:js|mts)$/.test(rel))
 			.filter((rel) => !rel.slice("scripts/".length).includes("/"))
-			.map((rel) => path.basename(rel, ".js"));
+			.map((rel) => path.basename(rel, path.extname(rel)));
 
 		expect(wired.length).toBeGreaterThan(0);
 

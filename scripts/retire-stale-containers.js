@@ -26,7 +26,7 @@ const {
 	namedLabels,
 	objectsOrThrow,
 	stringOrUndefined,
-} = require("./lib/json-shape.js");
+} = require("./lib/json-shape.mts");
 
 const CONTAINER = takesLabel("children");
 const TRIAGE = takesLabel("triage");

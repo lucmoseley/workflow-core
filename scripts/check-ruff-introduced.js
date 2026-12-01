@@ -8,7 +8,7 @@ const {
 	readStagedDiff,
 } = require("./lib/staged");
 const { caught } = require("./lib/caught.js");
-const { asObject, isStringOrNull } = require("./lib/json-shape.js");
+const { asObject, isStringOrNull } = require("./lib/json-shape.mts");
 const { scriptPath } = require("./lib/script-path.js");
 
 /** @typedef {import("./lib/check").Ctx} Ctx */

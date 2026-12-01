@@ -1,6 +1,6 @@
 const fs = require("node:fs");
 const { caught } = require("./caught.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 const { writeFd } = require("./write-fd.js");
 
 /**

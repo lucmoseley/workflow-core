@@ -10,7 +10,7 @@ const {
 	raiseGhFailure,
 } = require("./lib/gh");
 const { takesLabel } = require("./lib/takes-label");
-const { objectsOrThrow, stringOrUndefined } = require("./lib/json-shape.js");
+const { objectsOrThrow, stringOrUndefined } = require("./lib/json-shape.mts");
 
 // GitHub refuses a 101st sub-issue: https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/adding-sub-issues
 const GITHUB_SUB_ISSUE_CAP = 100;

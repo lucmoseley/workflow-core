@@ -18,7 +18,7 @@ import { buildLoadavgLine, writeCwd, writeSmapsRollup } from "./proc-fake";
 import { projectSlug } from "./project-slug.js";
 import { writePsStub } from "./ps-stub";
 import { runInProcessAsync } from "./run-in-process";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 
 const buildKitDefaults = () => ({
 	dir: "",

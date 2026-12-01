@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { buildAuthStatusBranch } from "./auth-status-fake";
 import { LIVE_CALL_TIMEOUT_MS } from "./headless-options.js";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 
 export const buildJobIdWord = (text: string, id: string) =>
 	text.split(id).map(shellQuote).join('"$2"');

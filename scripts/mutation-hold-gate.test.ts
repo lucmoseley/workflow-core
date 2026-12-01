@@ -43,7 +43,7 @@ import {
 } from "./lib/mutation-hold-testkit";
 import { HOOK, ROOT } from "./lib/precommit-gate-testkit";
 import { runInProcess } from "./lib/run-in-process";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 mutationHoldFixture();
 
@@ -243,6 +243,15 @@ describe("mutation-hold-gate.js — a missing tool (#1911)", () => {
 });
 
 describe("mutation-hold-gate.js — what the run is given", () => {
+	it("hands Stryker a changed .mts file's range, as it does a .js file's", () => {
+		write("lib/rates.mts", SEED);
+		git("add", "lib/rates.mts");
+		report([]);
+		expectLanded(commit(["lib/rates.mts"]));
+		const [run] = readRuns();
+		expect(run.config).toMatchObject({ mutate: ["lib/rates.mts:1-7"] });
+	});
+
 	it("passes one line range per changed hunk, and the options the hold controls", () => {
 		write(
 			MONEY,

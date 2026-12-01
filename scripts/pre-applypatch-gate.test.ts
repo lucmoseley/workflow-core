@@ -14,7 +14,7 @@ import {
 } from "./lib/precommit-gate-harness";
 import { ROOT } from "./lib/precommit-gate-testkit";
 import { runInProcess } from "./lib/run-in-process.js";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const HOOK_REL = ".husky/pre-applypatch";
 const HOOK = fs.readFileSync(path.join(ROOT, HOOK_REL), "utf8");

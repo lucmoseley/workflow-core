@@ -1,6 +1,6 @@
 const { configDir: defaultConfigDir } = require("./config-dir.js");
 const { hasResetPassed, readUsageCache } = require("./usage-cache.js");
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 
 const USED_RE = /(?<![0-9])([0-9]+)% used/;
 const RESETS_RE = /resets (.*)$/;

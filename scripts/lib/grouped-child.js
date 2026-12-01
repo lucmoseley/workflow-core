@@ -1,9 +1,9 @@
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const { caught } = require("./caught.js");
-const { REAL_PROC } = require("./proc-root.js");
+const { REAL_PROC } = require("./proc-root.mts");
 const { FIELD, readStatFields } = require("./proc-stat.js");
-const { sleepSync } = require("./sleep-sync.js");
+const { sleepSync } = require("./sleep-sync.mts");
 
 // guess, #3923
 const GRACE_POLL_MS = 100;

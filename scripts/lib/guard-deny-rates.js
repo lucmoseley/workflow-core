@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 
 const { cutAt } = require("./cut-at.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 
 const AS_OF = "5 Sep 2026";
 

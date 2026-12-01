@@ -93,7 +93,7 @@ const path = require("node:path");
 const { persisting } = require("./persist-mode.js");
 const { reportOwner } = require("./session-id.js");
 const { ENVELOPE_FRAME_KEYS } = require("./envelope-frame-keys.js");
-const { isUnder } = require("./is-under.js");
+const { isUnder } = require("./is-under.mts");
 const { readCommitOrBroken } = require("./commit-sha.js");
 const { SIDE_ENV, SIDE_REV_ENV } = require("./check-side.js");
 const { GIT_MODE } = require("./git-mode.js");
@@ -158,9 +158,9 @@ function exitFinished(code) {
 	process.exit(code);
 }
 
-const { CHILD_MAX_BUFFER: MAX_BUFFER } = require("./child-buffer.js");
+const { CHILD_MAX_BUFFER: MAX_BUFFER } = require("./child-buffer.mts");
 const { caught } = require("./caught.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 const { noop } = require("./noop.js");
 const { writeFd } = require("./write-fd.js");
 const { envelope: hookEnvelope } = require("./hook-envelope.js");

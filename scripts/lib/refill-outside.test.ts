@@ -17,7 +17,7 @@ import {
 	NOW,
 } from "./refill-blocks-fixture";
 import { actOnOutside } from "./refill-outside.js";
-import { escapeRe } from "./regex-group.js";
+import { escapeRe } from "./regex-group.mts";
 import {
 	buildDoneJob,
 	buildFounderRow,

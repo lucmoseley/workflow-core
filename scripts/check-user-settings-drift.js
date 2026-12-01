@@ -7,16 +7,16 @@ const { runCheck } = require("./lib/check");
 const { worktreeRoot } = require("./lib/host-root");
 const { coreRoot } = require("./lib/script-path");
 const { readText } = require("./lib/file-read.js");
-const { requiredGroup } = require("./lib/regex-group");
+const { requiredGroup } = require("./lib/regex-group.mts");
 const {
 	userSettingsSnapshotPath,
 	USER_SETTINGS_SNAPSHOT_DEFAULT,
 } = require("./lib/workflow-core-config");
 const { caught } = require("./lib/caught.js");
-const { asObject } = require("./lib/json-shape.js");
+const { asObject } = require("./lib/json-shape.mts");
 const { buildPlanSettings } = require("./lib/model-table.js");
 const { copyBlockPattern } = require("./lib/settings-copy");
-const { trimEndRun } = require("./lib/trim-run.js");
+const { trimEndRun } = require("./lib/trim-run.mts");
 
 /** @typedef {import("./lib/check").Ctx} Ctx */
 

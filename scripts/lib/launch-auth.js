@@ -1,7 +1,7 @@
 const { parseArgs } = require("node:util");
 const { spawnRaw } = require("./child-spawn.js");
 const { claudeBin } = require("./claude-bin.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 const { secretsFile } = require("./env-file.js");
 const { parseDaemonStatus } = require("./daemon-status.js");
 const { buildKeyHelper } = require("./overflow-key.js");

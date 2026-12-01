@@ -2,7 +2,7 @@
 const { parseArgs } = require("node:util");
 const { CONFIG_PATH } = require("./workflow-core-config.js");
 const { orFallback } = require("./caught.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 const { execGit } = require("./git.js");
 
 /**

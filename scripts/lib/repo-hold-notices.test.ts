@@ -22,7 +22,7 @@ import {
 	readHolds,
 	tendHolds,
 } from "./repo-holds.js";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 import { readConfig } from "./workflow-core-config.js";
 
 let dir: string;

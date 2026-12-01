@@ -12,7 +12,7 @@ import { jobDirPath, jobStatePath } from "./job-paths.js";
 import { resumeSteps } from "./refill-resume.js";
 import { buildResumeIo } from "./resume-io.js";
 import { JOB, SESSION } from "./resume-io-fake";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 
 type JobLaunch = import("./refill-blocks.js").JobLaunch;
 

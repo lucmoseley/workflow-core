@@ -4,7 +4,7 @@ const path = require("node:path");
 const { readRuleText, withRuleStore } = require("./rule-text");
 const { hostRoot } = require("./host-root.js");
 const { moduleOn } = require("./workflow-core-config");
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 const { caught } = require("./caught.js");
 const { limitIn } = require("./hook-limits.js");
 const {

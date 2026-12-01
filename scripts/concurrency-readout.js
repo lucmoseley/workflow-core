@@ -7,14 +7,14 @@ const {
 	buildVerdict,
 	readTicks,
 } = require("./lib/concurrency.js");
-const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.js");
+const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.mts");
 const { childFailure, childVerdict } = require("./lib/child-failure.js");
 const { writeFd } = require("./lib/write-fd.js");
 const {
 	asObject,
 	isNumberOrNull,
 	isOptionalStringOrNull,
-} = require("./lib/json-shape.js");
+} = require("./lib/json-shape.mts");
 
 // #3496 guess, over ten times one ~5 s run
 const ADMISSION_TIMEOUT_MS = 60_000;

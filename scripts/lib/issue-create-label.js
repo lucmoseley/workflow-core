@@ -24,7 +24,7 @@ const {
 	newBody,
 } = require("./gh-body.js");
 const { ISSUE_VALUE_FLAGS, issueWord } = require("./gh-issue-ref.js");
-const { shellQuote } = require("./sh-quote.js");
+const { shellQuote } = require("./sh-quote.mts");
 const {
 	deny,
 	open,
@@ -41,7 +41,7 @@ const {
 	outsideLineFault,
 	UNTRIED_FAULTS,
 } = require("./takes-label.js");
-const { trimEndRun } = require("./trim-run.js");
+const { trimEndRun } = require("./trim-run.mts");
 const {
 	NEW_ISSUE,
 	PAIR_FIX,

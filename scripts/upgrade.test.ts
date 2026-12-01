@@ -18,7 +18,7 @@ import {
 } from "./lib/git-fixture";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { noop } from "./lib/noop.js";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 import { clearStepOwed } from "./lib/steps-owed.js";
 import { upgrade } from "./lib/upgrade-walk.js";
 

@@ -8,7 +8,7 @@ const { coreRoot, scriptPath } = require("./lib/script-path.js");
 const { isCoreRoot } = require("./lib/core-hooks.js");
 const { caught } = require("./lib/caught.js");
 const { ghJson } = require("./lib/gh.js");
-const { asObject, objectsOrThrow } = require("./lib/json-shape.js");
+const { asObject, objectsOrThrow } = require("./lib/json-shape.mts");
 const { findTrackingIssue } = require("./lib/tracking-issue.js");
 const { pool } = require("./lib/pool.js");
 const {
@@ -75,7 +75,7 @@ function countBreaches(script, root) {
 function countTestBreaches(file, root, { command, canary }) {
 	// #6031
 	const { proofState } = require("./lib/verdict-probe.js");
-	const { relativeUnder } = require("./lib/is-under.js");
+	const { relativeUnder } = require("./lib/is-under.mts");
 	const plan = planTestRun({
 		command,
 		rel: relativeUnder(root, file),

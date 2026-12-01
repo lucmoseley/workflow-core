@@ -10,7 +10,7 @@ import { GH_FAILING_SCRIPT, stubGhScript } from "./lib/gh-stub";
 import { defineTemplate } from "./lib/git-fixture";
 import type * as NotifyReport from "./lib/notify-report.js";
 import { runInProcess } from "./lib/run-in-process";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const DELIVER = path.resolve(__dirname, "deliver-to-session.js");
 const CHECK = path.resolve(__dirname, "check-ci-status.js");

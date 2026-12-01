@@ -2,7 +2,7 @@
 // #5865
 const fs = require("node:fs");
 const { writeFd } = require("./lib/write-fd.js");
-const { asObject } = require("./lib/json-shape.js");
+const { asObject } = require("./lib/json-shape.mts");
 const { buildErrorText, ignoreFailure } = require("./lib/caught.js");
 
 /**
@@ -12,7 +12,7 @@ const { buildErrorText, ignoreFailure } = require("./lib/caught.js");
  */
 const path = require("node:path");
 const { configDir } = require("./lib/config-dir.js");
-const { procRoot } = require("./lib/proc-root.js");
+const { procRoot } = require("./lib/proc-root.mts");
 const { readOwnJob, stopSession } = require("./lib/claude-stop.js");
 const { readRegistryAgents } = require("./lib/registry-agents.js");
 const {

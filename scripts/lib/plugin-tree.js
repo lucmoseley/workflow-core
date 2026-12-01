@@ -18,15 +18,15 @@ const {
 } = require("./standards-pins.js");
 const { JS_SPEC, jsSpecifier } = require("./file-reach.js");
 const { surfaceClosureFaults } = require("./surface-closure.js");
-const { escapeRe, requiredGroup } = require("./regex-group.js");
-const { isUnder } = require("./is-under.js");
-const { asObject } = require("./json-shape.js");
+const { escapeRe, requiredGroup } = require("./regex-group.mts");
+const { isUnder } = require("./is-under.mts");
+const { asObject } = require("./json-shape.mts");
 const { STANDARDS_DOCS, parseBasePaths } = require("./primitives-table.js");
 const { readText } = require("./file-read.js");
 const { MIGRATIONS_DIR } = require("./workflow-core-config.js");
-const { isCollectedTestOrConftest } = require("./test-kind.js");
+const { isCollectedTestOrConftest } = require("./test-kind.mts");
 const { noticeFaults } = require("./vendored-notices.js");
-const { trimStartRun } = require("./trim-run.js");
+const { trimStartRun } = require("./trim-run.mts");
 const { CORE_DOCS } = require("./core-docs.js");
 const { isLeftBehind } = require("./left-behind.js");
 
@@ -55,6 +55,7 @@ const COPIED = [
 	MIGRATIONS_DIR,
 	ENTRY,
 ];
+const ENGINES = "engines.json";
 const HOST_OWNED_DOCS = new Set([
 	"docs/doc-map.md",
 	"docs/roadmap-digest.md",
@@ -88,6 +89,8 @@ const MOD_STANDALONE_CONFIG =
 const MOD_CONTRACT = /^\.claude\/skills\/([^/]+)\/types\/index\.d\.ts$/;
 const HOST_CONTRACT = "types/index.d.ts";
 const ENGINE = "claude-code";
+const TYPE_ONLY_IMPORT =
+	/\bimport\s+type\s+(?:\{[^}]*\}|[\w$]+|\*\s+as\s+[\w$]+)\s+from\s+["'][^"']+["'];?/g;
 const TYPE_ONLY_ENGINE = new RegExp(
 	`\\bimport\\s+type\\s+(?:\\{[^}]*\\}|[\\w$]+|\\*\\s+as\\s+[\\w$]+)\\s+from\\s+["']${ENGINE}["']`,
 	"g",
@@ -95,7 +98,7 @@ const TYPE_ONLY_ENGINE = new RegExp(
 const SKIPPED_DIRS = new Set(["__pycache__", "fixtures", "node_modules"]);
 const REWRITTEN = /^\.claude\/skills\/.*\.md$/;
 const SKIPPED_FILE =
-	/\.[cm]?tsx?$|^__precommit-gate-harness-test-fixture-\d+\.js$/;
+	/\.c?tsx?$|^__precommit-gate-harness-test-fixture-\d+\.js$/;
 
 const shellVar = (/** @type {string} */ name) => `\${${name}}`;
 const PLUGIN_ROOT = shellVar("CLAUDE_PLUGIN_ROOT");
@@ -136,14 +139,16 @@ function rewriteBody(body, { root, skillDir }) {
 
 /**
  * @param {string} source
+ * @param {boolean} typeStripped
  * @returns {string[]}
  */
-function packageRequires(source) {
+function packageRequires(source, typeStripped) {
 	const found = [];
-	const code = source
+	const lines = source
 		.split("\n")
 		.filter((line) => !JS_COMMENT_LINE.test(line))
 		.join("\n");
+	const code = typeStripped ? lines.replace(TYPE_ONLY_IMPORT, "") : lines;
 	for (const m of code.matchAll(JS_SPEC)) {
 		const name = jsSpecifier(m);
 		if (!/^(@[\w.-]+\/)?[\w-][\w.-]*(\/[\w.-]+)*$/.test(name)) continue;
@@ -663,7 +668,10 @@ function copyFile(root, rel, { out, faults }, mode) {
 	fs.mkdirSync(path.dirname(dest), { recursive: true });
 	const body = fs.readFileSync(path.join(root, rel));
 	if (JS_TS_FILE.test(path.basename(rel))) {
-		for (const pkg of packageRequires(body.toString("utf8"))) {
+		for (const pkg of packageRequires(
+			body.toString("utf8"),
+			rel.endsWith(".mts"),
+		)) {
 			faults.push(`${rel} requires the npm package ${pkg}`);
 		}
 	}
@@ -682,6 +690,22 @@ function copyFile(root, rel, { out, faults }, mode) {
 		fs.writeFileSync(dest, body);
 	}
 	fs.chmodSync(dest, mode & 0o777);
+}
+
+/**
+ * @param {string} root
+ * @param {string} out
+ */
+function writeManifest(root, out) {
+	const source = path.join(root, "package.json");
+	if (!fs.existsSync(source)) return;
+	const engines = asObject(
+		JSON.parse(fs.readFileSync(source, "utf8")),
+	)?.engines;
+	fs.writeFileSync(
+		path.join(out, ENGINES),
+		`${JSON.stringify({ engines }, null, "\t")}\n`,
+	);
 }
 
 /**
@@ -710,6 +734,7 @@ function buildTree(root, out) {
 		if (faults.length > 0) throw new Error(faults.join("\n"));
 		fs.mkdirSync(path.join(out, "hooks"), { recursive: true });
 		fs.writeFileSync(path.join(out, "hooks/hooks.json"), hooks);
+		writeManifest(root, out);
 		if (contract.text !== null) {
 			fs.mkdirSync(path.join(out, path.dirname(HOST_CONTRACT)), {
 				recursive: true,

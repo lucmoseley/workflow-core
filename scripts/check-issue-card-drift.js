@@ -7,7 +7,7 @@ const {
 	asObject,
 	namedLabels,
 	objectsOrThrow,
-} = require("./lib/json-shape.js");
+} = require("./lib/json-shape.mts");
 const { takesLabel } = require("./lib/takes-label");
 
 const HUMAN_LABEL = takesLabel("human");

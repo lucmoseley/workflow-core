@@ -193,12 +193,12 @@ describe("§W — Biome's effective rule set is wider than biome.json", () => {
 		}
 	});
 
-	it("keeps noFloatingPromises on across both surfaces, and noExplicitAny at error", () => {
+	it("keeps noFloatingPromises on across both surfaces, and noExplicitAny at error, .mts included", () => {
 		const source =
 			"export async function go(): Promise<void> {}\n" +
 			"export function caller(): void {\n\tgo();\n}\n" +
 			"export function anyf(x: any): any {\n\treturn x;\n}\n";
-		for (const where of ["app/p.ts", "scripts/p.ts"]) {
+		for (const where of ["app/p.ts", "scripts/p.ts", "scripts/p.mts"]) {
 			const fired = biomeCategories(where, source);
 			expect(fired, where).toContain("lint/nursery/noFloatingPromises");
 			expect(fired, where).toContain("lint/suspicious/noExplicitAny");
@@ -832,6 +832,32 @@ describe("§W — which gate runs it in CI", () => {
 		expect(action.slice(install).split("\n")[1]).toContain("!cancelled()");
 		expect(action).toMatch(
 			/image: ghcr\.io\/gitleaks\/gitleaks:v[\d.]+@sha256:[0-9a-f]{64}\n/,
+		);
+	});
+});
+
+describe("§W's CI table — the #6115 rows", () => {
+	const table = (() => {
+		const local = read("docs/code-standards.md");
+		const start = local.indexOf("| Checker | CI `Lint and tests` |");
+		return local.slice(start, local.indexOf("\n\n", start));
+	})();
+
+	it("names the JSDoc-any count, which CI runs as --list and the commit gate refuses", () => {
+		expect(table).toContain("`scripts/check-jsdoc-any.mts`");
+		expect(read(".github/workflows/ci.yml")).toContain(
+			"run: npm run check:jsdoc-any",
+		);
+		expect(JSON.parse(read("package.json")).scripts["check:jsdoc-any"]).toBe(
+			"node scripts/check-jsdoc-any.mts --list",
+		);
+		expect(GATES.find((g) => g.id === "jsdoc-any")?.policy).toBe("gate");
+	});
+
+	it("names the lib async-graph check, which is a Vitest file", () => {
+		expect(table).toContain("`scripts/lib-async-graph.test.ts`");
+		expect(read("scripts/lib-async-graph.test.ts")).toContain(
+			"ERR_REQUIRE_ASYNC_MODULE",
 		);
 	});
 });

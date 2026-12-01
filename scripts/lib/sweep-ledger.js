@@ -3,7 +3,7 @@
  */
 
 const { gh } = require("./gh.js");
-const { objectsOrThrow } = require("./json-shape.js");
+const { objectsOrThrow } = require("./json-shape.mts");
 
 const SWEEP_WORKFLOW = "scheduled-checks.yml";
 

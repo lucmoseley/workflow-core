@@ -7,7 +7,7 @@ import { stubGhScript } from "./gh-stub";
 import { buildStatLine } from "./proc-fake";
 import { listed } from "./rescue-ports-fake";
 import { runInProcessAsync } from "./run-in-process";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 
 export const SCRIPT = path.join(__dirname, "..", "rescue-sessions.js");
 export const SID = "abcd1234-0000-4000-8000-000000000001";

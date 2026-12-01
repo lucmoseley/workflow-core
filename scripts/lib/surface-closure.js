@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 const { readRunReach } = require("./code-edges.js");
 
 const MANIFEST = "scripts/lib/helper-surface.json";

@@ -9,7 +9,7 @@ import {
 	renderHookShim,
 } from "../../../../scripts/lib/adopter-skeleton.js";
 import { isCutOver } from "../../../../scripts/lib/cutover.js";
-import { shellQuote } from "../../../../scripts/lib/sh-quote.js";
+import { shellQuote } from "../../../../scripts/lib/sh-quote.mts";
 import {
 	BASHRC,
 	buildLiveBlock,

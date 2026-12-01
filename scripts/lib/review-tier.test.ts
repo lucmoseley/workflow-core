@@ -10,7 +10,7 @@ import { defineTemplate, initGitRepo, mkDirOutsideRepo } from "./git-fixture";
 import { runCore } from "./guard-core-testkit";
 import { noop } from "./noop.js";
 import { runInProcess } from "./run-in-process";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 
 const { emissionMatches, RULE_ARG_RE } =
 	require("./rule-emission-calls.js") as {

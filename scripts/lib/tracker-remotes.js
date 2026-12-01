@@ -1,6 +1,6 @@
 const { parseGithubRemote } = require("./workflow-core-config.js");
 const { GIT_TIMEOUT_MS, spawnGitSync } = require("./git.js");
-const { shellQuote } = require("./sh-quote.js");
+const { shellQuote } = require("./sh-quote.mts");
 
 /** @param {string} url @param {string} repo */
 const names = (url, repo) =>

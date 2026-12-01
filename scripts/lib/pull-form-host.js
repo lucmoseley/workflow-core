@@ -7,7 +7,7 @@ const {
 } = require("./git.js");
 const { parseFileAliases } = require("./git-alias.js");
 const { readMainState } = require("./main-ref.js");
-const { trimEndRun } = require("./trim-run.js");
+const { trimEndRun } = require("./trim-run.mts");
 
 /**
  * @param {string} dir

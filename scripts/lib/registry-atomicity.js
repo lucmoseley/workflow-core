@@ -12,7 +12,7 @@ const {
 } = require("./registrations.js");
 const { CONFIG_PATH } = require("./workflow-core-config.js");
 const { caught } = require("./caught.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 const {
 	commitPathsArgs,
 	parseCommand,
@@ -21,8 +21,8 @@ const {
 	walkGit,
 } = require("./shell-parse.js");
 const { commitPathsParse, literal, scanFlags } = require("./shell-words.js");
-const { JS_TEST_FILE } = require("./test-kind.js");
-const { isUnder, relativeUnder } = require("./is-under.js");
+const { JS_TEST_FILE } = require("./test-kind.mts");
+const { isUnder, relativeUnder } = require("./is-under.mts");
 
 const HOST_SETTINGS = ".claude/settings.json";
 

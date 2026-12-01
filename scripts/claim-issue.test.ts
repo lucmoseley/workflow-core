@@ -13,7 +13,7 @@ import { stubGhScript } from "./lib/gh-stub";
 import { writeHeadlessRun } from "./lib/headless-runs-testkit";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { runInProcess } from "./lib/run-in-process";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const SCRIPT = path.resolve(__dirname, "claim-issue.js");
 const ME = "sess-me";

@@ -17,7 +17,7 @@ import {
 } from "./lib/band-drift-fixture";
 import { stubGhScript } from "./lib/gh-stub";
 import { runInProcess } from "./lib/run-in-process.js";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const SCRIPT = path.join(__dirname, "check-band-drift.js");
 const ISSUES_FAKE = path.join(__dirname, "lib", "gh-issues-fake.js");

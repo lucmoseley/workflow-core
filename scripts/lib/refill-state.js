@@ -7,7 +7,7 @@ const {
 	parseStrings,
 } = require("./refill-goal.js");
 const { readJson, writeJson } = require("./refill-json.js");
-const { isNumberOrNull, isStringOrNull } = require("./json-shape.js");
+const { isNumberOrNull, isStringOrNull } = require("./json-shape.mts");
 
 /** @typedef {import("./refill-loop.js").LoopLaunch} LoopLaunch */
 /** @typedef {import("./refill-batch.js").Launching} Launching */

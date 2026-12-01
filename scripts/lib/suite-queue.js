@@ -6,7 +6,7 @@ const {
 	asObject,
 	isStringOrNull,
 	isOptionalNumber,
-} = require("./json-shape.js");
+} = require("./json-shape.mts");
 const { partKindOf } = require("./part-suite-peak.js");
 const { monotonicMs } = require("./clock.js");
 const { GATE_ROLE, GATE_SEAT_DEFAULT_MB } = require("./gate-seat.js");
@@ -25,7 +25,7 @@ const {
 	readParentOf,
 	readStatFields,
 } = require("./proc-stat.js");
-const { shellQuote } = require("./sh-quote.js");
+const { shellQuote } = require("./sh-quote.mts");
 const {
 	TEST_PY_WORKERS,
 	isOtherRunner,

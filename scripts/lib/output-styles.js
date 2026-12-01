@@ -1,8 +1,8 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
-const { asObject } = require("./json-shape.js");
-const { requiredGroup } = require("./regex-group.js");
+const { asObject } = require("./json-shape.mts");
+const { requiredGroup } = require("./regex-group.mts");
 
 const CORE_STYLE = "Core voice";
 

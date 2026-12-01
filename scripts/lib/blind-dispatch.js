@@ -1,6 +1,6 @@
 const { readCommit } = require("./commit-sha.js");
 const { textOf } = require("./guard-entry.js");
-const { trimEndRun } = require("./trim-run.js");
+const { trimEndRun } = require("./trim-run.mts");
 
 // guess, #5529
 const MAX_LINES = 20;

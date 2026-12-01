@@ -20,6 +20,22 @@ describe("programLibs", () => {
 		expect(programLibs("p.js", dir)).toEqual(["a.js", "b.js"]);
 	});
 
+	it("follows a .mts program's ESM imports into .mts and .js libs the way it follows requires", () => {
+		const dir = buildDirOf({
+			"p.mts": `import { a } from "./lib/a.mts";\na();`,
+			"lib/a.mts": `import "./b.js";\nexport { c } from "./c.mts";`,
+			"lib/b.js": `require("./d.mts");`,
+			"lib/c.mts": "",
+			"lib/d.mts": "",
+		});
+		expect(programLibs("p.mts", dir)).toEqual([
+			"a.mts",
+			"b.js",
+			"c.mts",
+			"d.mts",
+		]);
+	});
+
 	it("adds the data file a lib reads by path", () => {
 		const dir = buildDirOf({
 			"p.js": `require("./lib/model-table.js");`,

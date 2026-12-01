@@ -50,7 +50,7 @@ const {
 
 const deliveryStamp = require("./lib/delivery-stamp");
 const { hostRoot } = require("./lib/host-root.js");
-const { shellQuote } = require("./lib/sh-quote.js");
+const { shellQuote } = require("./lib/sh-quote.mts");
 const { codeRepoArgs } = require("./lib/workflow-core-config.js");
 
 const repoFlag = () =>
@@ -60,7 +60,7 @@ const repoFlag = () =>
 const { NOT_A_TREE_VERDICT, hasVerdict } = require("./lib/ci-verdict.js");
 const { execGit } = require("./lib/git.js");
 const { orFallback } = require("./lib/caught.js");
-const { asObject } = require("./lib/json-shape.js");
+const { asObject } = require("./lib/json-shape.mts");
 
 const GOOD = new Set(["success", "skipped", "neutral"]);
 

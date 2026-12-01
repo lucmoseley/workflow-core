@@ -8,7 +8,7 @@ import {
 	predictedRefConflict,
 	run,
 } from "./materialise-plugin.js";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 
 let made: string[] = [];
 

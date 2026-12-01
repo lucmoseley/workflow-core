@@ -5,7 +5,7 @@ const { fileURLToPath } = require("node:url");
 const { promisify } = require("node:util");
 
 const { caught, orFallback } = require("./caught.js");
-const { CHILD_MAX_BUFFER } = require("./child-buffer.js");
+const { CHILD_MAX_BUFFER } = require("./child-buffer.mts");
 const { consultMemo, dropKeptReads } = require("./git-read-memo.js");
 const { spawnTimeout } = require("./hook-deadline.js");
 

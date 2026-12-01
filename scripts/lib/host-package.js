@@ -1,6 +1,6 @@
 const { hostRoot, worktreeRoot } = require("./host-root.js");
 const { scriptPath } = require("./script-path.js");
-const { shellQuote } = require("./sh-quote.js");
+const { shellQuote } = require("./sh-quote.mts");
 
 /**
  * @typedef {{ ok: true, module: any } | { ok: false, message: string }} Loaded

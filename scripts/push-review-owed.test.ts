@@ -5,7 +5,7 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { coreFile } from "./lib/core-path-testkit";
 import { code, ME, PAST_FLOOR, reviewFixture } from "./lib/push-review-fixture";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const {
 	f,

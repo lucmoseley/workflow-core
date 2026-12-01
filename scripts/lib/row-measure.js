@@ -1,12 +1,12 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 const { readText } = require("./file-read.js");
 const { execGit } = require("./git.js");
 const { markStart, readChangedSince } = require("./tree-drift.js");
 const { readMovedSinceEnd } = require("./run-steadiness.js");
-const { isUnder } = require("./is-under.js");
+const { isUnder } = require("./is-under.mts");
 
 const KEEP_ENV = "WFC_READ_AUDIT_KEEP";
 const RUN_FILE = "run.json";

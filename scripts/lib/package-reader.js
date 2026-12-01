@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
-const { asObject, stringMembers } = require("./json-shape.js");
+const { asObject, stringMembers } = require("./json-shape.mts");
 
 class PackageReadError extends Error {
 	/**

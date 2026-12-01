@@ -1,4 +1,4 @@
-const { trimEndRun } = require("./trim-run.js");
+const { trimEndRun } = require("./trim-run.mts");
 
 // guess, #1769
 const NAMED_PATHS_MAX = 10;

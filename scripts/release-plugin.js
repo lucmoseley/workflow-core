@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 const fs = require("node:fs");
-const { asObject, objectsOrThrow, objectsIn } = require("./lib/json-shape.js");
+const { asObject, objectsOrThrow, objectsIn } = require("./lib/json-shape.mts");
 const { writeFd } = require("./lib/write-fd.js");
 const os = require("node:os");
 const path = require("node:path");
@@ -29,7 +29,7 @@ const { gh, ghApiSlurp, parseErrLine } = require("./lib/gh.js");
 const { flagValue, parseOrCode } = require("./lib/cli-args.js");
 const { runLinkSync } = require("./lib/link-writer.js");
 const { scriptPath } = require("./lib/script-path.js");
-const { shellQuote } = require("./lib/sh-quote.js");
+const { shellQuote } = require("./lib/sh-quote.mts");
 const { RELEASE_BUMP_LABEL } = require("./lib/issue-origin.js");
 const { takesLabel } = require("./lib/takes-label.js");
 const { URGENT_LABEL } = require("./lib/urgent-label.js");
@@ -40,7 +40,7 @@ const {
 } = require("./lib/refill-repos.js");
 const { isCoreHost } = require("./lib/plugin-state.js");
 const { caught } = require("./lib/caught.js");
-const { isSameRepo } = require("./lib/issue-ref.js");
+const { isSameRepo } = require("./lib/issue-ref.mts");
 
 const MIGRATION_LABEL = takesLabel("implement");
 const HOLD_REL = `${MIGRATIONS_DIR}/hold.txt`;
@@ -400,7 +400,7 @@ const BUMP_TITLE = "Bump workflow-core to ";
  */
 
 /**
- * @param {import("./lib/json-shape.js").RowOf<{number: "number", id: "number", title: "string"}>} row
+ * @param {import("./lib/json-shape.mts").RowOf<{number: "number", id: "number", title: "string"}>} row
  * @returns {{number: number, id: number, title: string, assignees: unknown[]}[]}
  */
 function parseBumpRow({ number, id, title, assignees, pull_request }) {

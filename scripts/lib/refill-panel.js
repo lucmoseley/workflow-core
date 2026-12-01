@@ -24,7 +24,7 @@ const {
 	buildNoticeText,
 	isNotice,
 } = require("./refill-notice.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 
 // guess, #2525
 const TOP_ROW = 2;

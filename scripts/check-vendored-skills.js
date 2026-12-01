@@ -6,7 +6,7 @@ const path = require("node:path");
 const { runCheck, errMessage } = require("./lib/check");
 const { gh, isNotFound, parseGhFailureReason } = require("./lib/gh");
 const { caught } = require("./lib/caught.js");
-const { asObject } = require("./lib/json-shape.js");
+const { asObject } = require("./lib/json-shape.mts");
 const {
 	LOCK,
 	NOTICES,
@@ -16,7 +16,7 @@ const {
 const { execGit, gitCommonDir } = require("./lib/git.js");
 const { isCutOver } = require("./lib/cutover.js");
 const { mainCheckout } = require("./lib/main-checkout.js");
-const { isUnder } = require("./lib/is-under.js");
+const { isUnder } = require("./lib/is-under.mts");
 const { commitSha } = require("./lib/commit-sha.js");
 
 const SIDECAR = ".agents/vendored-skill-edits.json";

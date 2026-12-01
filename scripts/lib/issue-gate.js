@@ -1,10 +1,10 @@
 const { createHash } = require("node:crypto");
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 const { docPath } = require("./script-path");
 const { witaDay } = require("./wita");
 const { caught } = require("./caught.js");
 const { parseWindow } = require("./gate-window.js");
-const { REF_FORMS, refKey, scanIssueRefs } = require("./issue-ref.js");
+const { REF_FORMS, refKey, scanIssueRefs } = require("./issue-ref.mts");
 
 const AT_LINE_HEAD = "^[ \\t]{0,3}";
 

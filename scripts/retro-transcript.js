@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 const fs = require("node:fs");
-const { asObject } = require("./lib/json-shape.js");
+const { asObject } = require("./lib/json-shape.mts");
 const { scriptPath } = require("./lib/script-path.js");
 const { writeFd } = require("./lib/write-fd.js");
 const path = require("node:path");
 const { StringDecoder } = require("node:string_decoder");
 const { flagValue, parseOrExit } = require("./lib/cli-args");
 const { worktreeRoot } = require("./lib/host-root");
-const { requiredGroup } = require("./lib/regex-group");
+const { requiredGroup } = require("./lib/regex-group.mts");
 const { isLoopPrompt, isScriptPrompt } = require("./lib/loop-prompts");
 const { buildMasker } = require("./lib/token-shapes");
 const { writeStreamAtomic } = require("./lib/atomic-write.js");
@@ -20,7 +20,7 @@ const {
 const { caught, orFallback } = require("./lib/caught.js");
 const { isZeroed, parseJsonlRow } = require("./lib/jsonl.js");
 const { execGit } = require("./lib/git.js");
-const { relativeUnder } = require("./lib/is-under.js");
+const { relativeUnder } = require("./lib/is-under.mts");
 
 const USAGE = `Usage: node ${scriptPath("retro-transcript.js")} <session.jsonl> [--out <path>]
 

@@ -4,7 +4,7 @@ const { hostRoot } = require("./host-root");
 const { parseJsonl } = require("./jsonl.js");
 const { findTranscript, subagentDirOf } = require("./transcript");
 const { orFallback } = require("./caught.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 
 /** @typedef {import("./transcript.js").TranscriptRecord} TranscriptRecord */
 

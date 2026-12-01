@@ -9,7 +9,7 @@ const {
 	shimPaths,
 } = require("./lib/husky-shim.js");
 const { writeFileAtomic } = require("./lib/atomic-write.js");
-const { shellQuote } = require("./lib/sh-quote.js");
+const { shellQuote } = require("./lib/sh-quote.mts");
 const { writeFd } = require("./lib/write-fd.js");
 
 const commonDir = gitCommonDirOrThrow(process.cwd());

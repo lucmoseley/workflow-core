@@ -25,7 +25,7 @@ const {
 	buildLaunchScope,
 	readLaunch,
 } = require("./lib/suite-handoff.js");
-const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.js");
+const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.mts");
 const { markStart, START_MARK_ENV } = require("./lib/tree-drift.js");
 const {
 	WHOLE_SUITE_WORKERS,
@@ -146,8 +146,8 @@ const {
 	readTrackedStatus,
 	readUntrackedFiles,
 } = require("./lib/dirty-tree.js");
-const { shellQuote } = require("./lib/sh-quote.js");
-const { relativeUnder } = require("./lib/is-under.js");
+const { shellQuote } = require("./lib/sh-quote.mts");
+const { relativeUnder } = require("./lib/is-under.mts");
 const {
 	SUITE_NOT_RUN_EXIT,
 	runPastLoadHold,

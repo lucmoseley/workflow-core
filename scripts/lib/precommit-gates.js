@@ -1,6 +1,6 @@
 const path = require("node:path");
 const { coreRoot } = require("./script-path.js");
-const { JS_TEST_FILE, PY_TEST_FILE } = require("./test-kind.js");
+const { JS_TEST_FILE, PY_TEST_FILE } = require("./test-kind.mts");
 
 const JS_TEST = JS_TEST_FILE.source;
 
@@ -187,6 +187,29 @@ const GATES = [
 		},
 		policy: "gate",
 		kind: "program",
+	},
+	{
+		id: "jsdoc-any",
+		script: "scripts/check-jsdoc-any.mts",
+		lander: "batch",
+		args: ["--against", "HEAD"],
+		arm: {
+			pattern: /^(scripts\/.+|\.claude\/skills\/[^/]+\/scripts\/[^/]+)\.js$/,
+		},
+		policy: "gate",
+		kind: "checker",
+		quietPass: true,
+		staged: "scripts/a.js",
+		refusals: [
+			"Write `unknown` and narrow it before use (§G3, §N8), or convert the file to .mts.",
+		],
+		identity: ["tag", "file", "count"],
+		notice: {
+			scope: "whole-repo count",
+			cite: "(#6115)",
+			cost: "warns every other session's commit touching a scripts/ .js file, refusing only one that adds a JSDoc any of its own",
+		},
+		floor: true,
 	},
 	{
 		id: "guard-test-isolation",

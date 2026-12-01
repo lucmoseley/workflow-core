@@ -23,11 +23,11 @@ The core's own primitives, beside the base's table.
 
 | Job | Primitive | Exemplar | Rule | Enforcing check |
 |---|---|---|---|---|
-| Quoting a word for sh | `shellQuote` in `scripts/lib/sh-quote.js`; `sp_shell_word` in `scripts/lib/script-path.sh` in shell | `scripts/guard-plugin-gap.js`, `scripts/lib/script-path.sh` | §LG1 | Standards axis criterion |
+| Quoting a word for sh | `shellQuote` in `scripts/lib/sh-quote.mts`; `sp_shell_word` in `scripts/lib/script-path.sh` in shell | `scripts/guard-plugin-gap.js`, `scripts/lib/script-path.sh` | §LG1 | Standards axis criterion |
 | Reading a file that may be absent | `readText` or `readBytes` in `scripts/lib/file-read.js`, answering absent, read or unreadable; `readTail` there for a file's last N bytes; `dataOrThrow` there where an unreadable file should throw; a session's tree ports' `read` in `scripts/lib/guard-host-ports.js` for a file under its tree | `scripts/lib/agent-poll-host.js` | §LG2 | Standards axis criterion |
-| Whether a path sits inside a directory | `isUnder` for a path and a set of roots spelt alike, `relativeUnder` for a root and a path wanted relative to it, in `scripts/lib/is-under.js`; in Python, `relative_under` in `scripts/lib/is_under.py` | `scripts/lib/session-worktrees.js`, `scripts/lib/call_cost_harness.py` | §LG3 | Standards axis criterion |
-| Blocking the thread for a wait | `sleepSync` in `scripts/lib/sleep-sync.js` | `scripts/check-kernel-stall.js` | §LG4 | Standards axis criterion |
-| Escaping a literal into a regex | `escapeRe` in `scripts/lib/regex-group.js` | `scripts/lib/run-cost-report.js` | §LG5 | Standards axis criterion |
+| Whether a path sits inside a directory | `isUnder` for a path and a set of roots spelt alike, `relativeUnder` for a root and a path wanted relative to it, in `scripts/lib/is-under.mts`; in Python, `relative_under` in `scripts/lib/is_under.py` | `scripts/lib/session-worktrees.js`, `scripts/lib/call_cost_harness.py` | §LG3 | Standards axis criterion |
+| Blocking the thread for a wait | `sleepSync` in `scripts/lib/sleep-sync.mts` | `scripts/check-kernel-stall.js` | §LG4 | Standards axis criterion |
+| Escaping a literal into a regex | `escapeRe` in `scripts/lib/regex-group.mts` | `scripts/lib/run-cost-report.js` | §LG5 | Standards axis criterion |
 | A callback with nothing to do | `noop` in `scripts/lib/noop.js` | `scripts/queue-run.js` | §LG6 | Standards axis criterion |
 | A throw nothing reads | `ignoreFailure` for a side effect, `orFallback` for a read with a default, in `scripts/lib/caught.js` | `scripts/lib/atomic-write.js` | §LG6 | Standards axis criterion |
 | Building a git repo for a test | `defineTemplate` in `scripts/lib/git-fixture.ts` (`defineKeyedTemplate` where each case names its repo's shape by a key) at module or describe scope, never inside a hook or `it`, building the repo once per file; `instantiate` copies it into the directory each `beforeEach` mints | `scripts/review-hold-gate.test.ts` | §X8 | Standards axis criterion |
@@ -49,19 +49,19 @@ Outside it: a catch that guards more than the one read, such as a rename then a 
 
 ### §LG3 · Path containment goes through the one module — **hard**
 
-**Every code kind but shell.** Code asking whether a path is a given directory or sits beneath it calls `isUnder` or `relativeUnder` in `scripts/lib/is-under.js`, or in Python `relative_under` in `scripts/lib/is_under.py` (#5374); strictly beneath is a `relativeUnder` or `relative_under` truthy answer, or `isUnder` with the path unequal to the root. A hand-written `startsWith(dir + sep)` test, or a `path.relative` or `os.path.relpath` answer tested for a leading `..`, is the breach (#4021).
+**Every code kind but shell.** Code asking whether a path is a given directory or sits beneath it calls `isUnder` or `relativeUnder` in `scripts/lib/is-under.mts`, or in Python `relative_under` in `scripts/lib/is_under.py` (#5374); strictly beneath is a `relativeUnder` or `relative_under` truthy answer, or `isUnder` with the path unequal to the root. A hand-written `startsWith(dir + sep)` test, or a `path.relative` or `os.path.relpath` answer tested for a leading `..`, is the breach (#4021).
 
 Outside it: a glob or pathspec match, such as the sensitive-paths match (#1654); a prefix test on a name that is no directory.
 
 ### §LG4 · A synchronous pause goes through the one sleeper — **hard**
 
-**Every code kind but shell.** Code that blocks its thread for a wait calls `sleepSync` in `scripts/lib/sleep-sync.js`. An `Atomics.wait` written outside it is the breach (#4029).
+**Every code kind but shell.** Code that blocks its thread for a wait calls `sleepSync` in `scripts/lib/sleep-sync.mts`. An `Atomics.wait` written outside it is the breach (#4029).
 
 Outside it: a stub program held in a string and run as its own process, such as the `Hold` stub in `scripts/lib/morning-review-fixture.ts`, which stays self-contained so it runs from wherever the test writes it.
 
 ### §LG5 · A literal put into a regex goes through the one escaper — **hard**
 
-**Every code kind but shell.** Code that writes a literal string into a JavaScript regex source escapes it with `escapeRe` in `scripts/lib/regex-group.js`. A hand-written escaping `replace` is the breach (#4644).
+**Every code kind but shell.** Code that writes a literal string into a JavaScript regex source escapes it with `escapeRe` in `scripts/lib/regex-group.mts`. A hand-written escaping `replace` is the breach (#4644).
 
 Outside it: escaping for another syntax or a narrower slot — a POSIX ERE (`scripts/lib/posix-ere.js`) or a bracket expression's body — and a glob translator that escapes only what its glob leaves literal (`scripts/lib/self-match.js`).
 
@@ -91,7 +91,7 @@ A rule can be on and never run (nothing gated ESLint until mantahostels#1133), o
 |---|---|---|---|
 | `app/**`, `lib/**` `.ts`/`.tsx` | yes | **yes — 38 rules** (mantahostels#999, mantahostels#1133) | yes, plus `noUncheckedIndexedAccess` via `tsconfig.strict.json` (mantahostels#1064) |
 | `scripts/**` `.js`, `.claude/skills/*/scripts/*.js` | yes | `scripts/**` outside tests: **2 rules**, eslint-plugin-regexp's super-linear pair, Sonar's S8786 and S5852 class (#4642); none elsewhere | in the program (mantahostels#1067) and checked, `checkJs` being on across it (mantahostels#1464, §N8), plus `noUncheckedIndexedAccess` via `tsconfig.strict.json` outside test files (#1336) |
-| `scripts/**` `.ts`, `.claude/skills/*/scripts/*.ts` | yes | as the `.js` row | yes (mantahostels#1138), plus `noUncheckedIndexedAccess` via `tsconfig.strict.json` outside test files (#1336) |
+| `scripts/**` `.ts`/`.mts`, `.claude/skills/*/scripts/*.{ts,mts}` | yes | as the `.js` row | yes (mantahostels#1138), plus `noUncheckedIndexedAccess` via `tsconfig.strict.json` outside test files (#1336) |
 | `.claude/skills/wfc-delivery/{hooks,tests}/*.ts`, the delivery mod | yes | no | yes locally, against its own `tsconfig.json` and an untracked copy of the engine's declarations: `npm run typecheck`'s third pass (#854), skipped on CI, which has no copy (#1960) |
 | `.claude/skills/wfc-liveness/{hooks,tests,types}/*.{ts,tsx}`, the liveness mod | yes | no | yes locally, as the delivery mod: `npm run typecheck`'s fourth pass (#865), skipped on CI (#1960) |
 | `hooks/register.ts`, the plugin's entry module | yes | no | yes locally, against `hooks/tsconfig.json` with the liveness mod's engine declarations and the liveness and delivery mods' state contracts: `npm run typecheck`'s fifth pass (#946), skipped on CI (#1960) |
@@ -125,6 +125,8 @@ At commit, the core's `commands.check_staged` is Biome over the staged paths (ma
 | `scripts/check-ts-module-loads.js` | reports only, at `--warn`, until #6161 brings its list to zero; pre-commit refuses a touched `.ts` file whose count rises (base §0) |
 | shfmt, `ruff format` | refuse — shfmt in this job, `ruff format` in the `python` job |
 | Vitest, pytest | refuses |
+| The JSDoc-`any` count, `scripts/check-jsdoc-any.mts` (a JSDoc `{any}` or `{*}` in an in-scope `.js`) | **reports only** here, `npm run check:jsdoc-any` printing every one and the total at WARN, as `npm run status` does; **refuses at commit**, its `jsdoc-any` gate row refusing a commit that raises a touched file's count (#6115) |
+| The lib async-graph check, `scripts/lib-async-graph.test.ts` (a lib `.mts` with a top-level `await` anywhere in its import graph) | refuses, as a Vitest case (#6115) |
 | The read-shape warning, `scripts/generate-test-read-edges.js --check` | not run; `--unseen` lists every read the diff selector cannot attribute, on demand |
 | The run-cost report, `scripts/run-vitest.js` and `scripts/run-pytest.js` (a new or changed test file over 10 s of its own wall time, or an existing one grown past 2.5× its CI record, base §X8 (5); pytest's in worker-seconds) | **reports only** (#1797): printed after every suite run through either wrapper, never at commit, and never changing the suite's exit code (#1883, #1884). Under `CI` it names each file of the CI record grown past 2.5× its row, changed or not (#4289) |
 | The per-file CI time check, `scripts/check-file-ci-time.js` (a test file whose median CI time over its last three sweeps is over `FILE_LIMIT_MS`, 60 s) | not run here; **refuses in the scheduled sweep**, its `Test file CI times` job a need of `Suite passed` there, and skipped on every push run (#4293) |
@@ -196,5 +198,5 @@ Baseline smells this repo's practice deliberately contradicts. **Do not raise th
 ## Out of scope
 
 - **The two checks mantahostels#1015 measured and declined, one since re-judged.** `useExplicitType` — declined on a real false finding, line 34 of mantahostels's `lib/review-strip/fake-llm-port.ts` (**mantahostels#1066**). `useExplicitReturnType` was declined beside it on corpus practice; #1316 Q4 re-judged it on merit, and it enters at `error` scoped to the library kind (`lib/**/*.ts`, `app/**/*.ts`, tests excluded), which keeps §T1's components unflagged, with #1335. `exactOptionalPropertyTypes` — declined at **mantahostels#1065** because not one of its findings was a defect, so there is no convention to describe.
-- **Three more `tsc` flags, declined at mantahostels#1444.** `noPropertyAccessFromIndexSignature` — no defect stands behind it: it changes no type and catches no typo, the missing-key defect being `noUncheckedIndexedAccess`'s, and it fights Biome's recommended `useLiteralKeys` (re-judged on merit at #1316 Q6); **do not raise `obj.foo` over `obj["foo"]`**. `erasableSyntaxOnly` — **do not raise a parameter property** (`constructor(readonly x: T)`); nothing here runs `.ts` under a type-stripping runtime. `isolatedDeclarations` cannot run at all against `allowJs`.
+- **Two more `tsc` flags, declined at mantahostels#1444.** `noPropertyAccessFromIndexSignature` — no defect stands behind it: it changes no type and catches no typo, the missing-key defect being `noUncheckedIndexedAccess`'s, and it fights Biome's recommended `useLiteralKeys` (re-judged on merit at #1316 Q6); **do not raise `obj.foo` over `obj["foo"]`**. `isolatedDeclarations` cannot run at all against `allowJs`.
 - **`.claude/`'s prose and configuration.** The code under `.claude/skills/` — skill scripts, a mod's hooks module and their tests — is routed by the base's map like any other, and covered by Biome and `tsc` since **mantahostels#1138**.

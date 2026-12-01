@@ -14,7 +14,7 @@ const {
 	project,
 } = require("./gate-projection.js");
 const { gateRefsOf, resolveGate } = require("./issue-gate.js");
-const { refKey } = require("./issue-ref.js");
+const { refKey } = require("./issue-ref.mts");
 const { isTagRef, sameRelease } = require("./plugin-state.js");
 const { DAY_MS } = require("./retained-jsonl.js");
 const { buildStandaloneLine } = require("./standalone-line.js");

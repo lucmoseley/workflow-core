@@ -3,13 +3,13 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./lib/caught.js");
-const { asObject, objectsIn, stringMembers } = require("./lib/json-shape.js");
+const { asObject, objectsIn, stringMembers } = require("./lib/json-shape.mts");
 const { recordedLines } = require("./lib/commit-message.js");
 const { runCheck } = require("./lib/check.js");
 const { readCommit } = require("./lib/commit-sha.js");
-const { escapeRe, requiredGroup } = require("./lib/regex-group.js");
+const { escapeRe, requiredGroup } = require("./lib/regex-group.mts");
 const { readRuleTextOr } = require("./lib/rule-text");
-const { COLLECTED_TEST } = require("./lib/test-kind.js");
+const { COLLECTED_TEST } = require("./lib/test-kind.mts");
 const { gitReader, spawnGitSync, GIT_TIMEOUT_MS } = require("./lib/git.js");
 const { CONFIG_PATH } = require("./lib/workflow-core-config.js");
 const { MANIFEST_REL } = require("./lib/guard-cores.js");

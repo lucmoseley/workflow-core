@@ -3,11 +3,11 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { readTrackedScripts } = require("./lib/tracked-scripts.js");
-const { isJsTestFile } = require("./lib/test-kind.js");
+const { isJsTestFile } = require("./lib/test-kind.mts");
 
 const { runCheck, errMessage } = require("./lib/check.js");
 const { exemptHint, exemptMarker } = require("./lib/exempt-markers.js");
-const { escapeRe, requiredGroup } = require("./lib/regex-group.js");
+const { escapeRe, requiredGroup } = require("./lib/regex-group.mts");
 
 const EXEMPT = exemptMarker("git-identity");
 

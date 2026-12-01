@@ -9,9 +9,9 @@ const { capMs } = require("../../../../scripts/lib/cap-ms.js");
 const {
 	escapeRe,
 	requiredGroup,
-} = require("../../../../scripts/lib/regex-group.js");
+} = require("../../../../scripts/lib/regex-group.mts");
 const { caught, ignoreFailure } = require("../../../../scripts/lib/caught.js");
-const { objectsOrThrow } = require("../../../../scripts/lib/json-shape.js");
+const { objectsOrThrow } = require("../../../../scripts/lib/json-shape.mts");
 
 // guess, lucmoseley/mantahostels#1114
 const MAX_COMMITS = 3;

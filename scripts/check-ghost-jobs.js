@@ -19,7 +19,7 @@ const {
 	findHungJobs,
 } = require("./lib/hung-jobs");
 const { jobStorePath, rosterPath } = require("./lib/job-paths.js");
-const { stringMembers } = require("./lib/json-shape.js");
+const { stringMembers } = require("./lib/json-shape.mts");
 const {
 	SYNTHETIC_AFTER_MINUTES,
 	findSyntheticStops,

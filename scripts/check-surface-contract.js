@@ -5,7 +5,7 @@ const { runCheck } = require("./lib/check");
 const { TAG_RE, isMajorBump, readLatestTag } = require("./lib/release-tags.js");
 const { MIGRATIONS_DIR } = require("./lib/workflow-core-config.js");
 const { caught } = require("./lib/caught.js");
-const { asObject } = require("./lib/json-shape.js");
+const { asObject } = require("./lib/json-shape.mts");
 const { execGit } = require("./lib/git.js");
 
 /** @typedef {import("./lib/check").Ctx} Ctx */

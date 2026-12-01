@@ -1,5 +1,5 @@
 const { caught } = require("./caught.js");
-const { isInOtherRepo } = require("./issue-ref.js");
+const { isInOtherRepo } = require("./issue-ref.mts");
 const { citedIssues } = require("./cited-issues.js");
 const { execGit } = require("./git.js");
 const { QUEUE_HEADS, REMOTE, VERIFIED_BRANCH } = require("./landing-refs.js");
@@ -141,7 +141,7 @@ function readQueuedCitations(root, git = liveGit(root)) {
  * @param {QueuedRead} read
  * @param {string|null} ownRepo
  * @param {(line: string) => void} warn
- * @returns {(ref: import("./issue-ref.js").IssueRef) => boolean}
+ * @returns {(ref: import("./issue-ref.mts").IssueRef) => boolean}
  */
 function buildIsQueued(read, ownRepo, warn) {
 	if (read.ok)

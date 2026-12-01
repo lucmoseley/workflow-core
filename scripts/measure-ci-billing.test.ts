@@ -9,7 +9,7 @@ import { withHostConfig } from "./lib/config-testkit";
 import { stubGhScript } from "./lib/gh-stub";
 import { defineTemplate } from "./lib/git-fixture";
 import { runInProcessAsync } from "./lib/run-in-process.js";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const SCRIPT = path.join(__dirname, "measure-ci-billing.js");
 

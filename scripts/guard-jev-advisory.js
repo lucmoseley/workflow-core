@@ -12,7 +12,7 @@ const { guardDisabled } = require("./lib/workflow-core-config");
 const { hasRoundMarker } = require("./lib/round-marker");
 const gateway = require("./lib/jev-gateway.js");
 const { ignoreFailure, orFallback } = require("./lib/caught.js");
-const { asObject } = require("./lib/json-shape.js");
+const { asObject } = require("./lib/json-shape.mts");
 const { noop } = require("./lib/noop.js");
 const { parseJsonl } = require("./lib/jsonl.js");
 

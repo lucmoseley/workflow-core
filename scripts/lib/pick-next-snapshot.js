@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
-const { asObject, isNumberOrNull } = require("./json-shape.js");
+const { asObject, isNumberOrNull } = require("./json-shape.mts");
 const { markersDir } = require("./marker-root.js");
 
 /**

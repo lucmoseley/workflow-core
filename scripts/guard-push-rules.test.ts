@@ -12,7 +12,7 @@ import {
 	runDispatchCore,
 } from "./lib/pretool-guard-testkit";
 import { code, ME, PAST_FLOOR, reviewFixture } from "./lib/push-review-fixture";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const CORE = "guard-push-rules";
 const { readRuleText } = require("./lib/rule-text") as {

@@ -25,7 +25,7 @@ function readSources(): string[] {
 			const full = path.join(dir, e.name);
 			if (e.isDirectory()) {
 				if (e.name !== "node_modules") walk(full);
-			} else if (e.name.endsWith(".js") && full !== HOOK_BLOCK) {
+			} else if (/\.(?:js|mts)$/.test(e.name) && full !== HOOK_BLOCK) {
 				out.push(full);
 			}
 		}

@@ -1,6 +1,6 @@
-const { asObject, objectsIn } = require("./json-shape.js");
-const { requiredGroup } = require("./regex-group.js");
-const { COLLECTED_TEST } = require("./test-kind.js");
+const { asObject, objectsIn } = require("./json-shape.mts");
+const { requiredGroup } = require("./regex-group.mts");
+const { COLLECTED_TEST } = require("./test-kind.mts");
 
 const COLUMNS = ["Job", "Primitive", "Exemplar", "Rule", "Enforcing check"];
 
@@ -278,7 +278,7 @@ function planTestRun({ command, rel, proof }) {
 		};
 	// #6031
 	const { buildNoProofReason } = require("./verdict-probe.js");
-	const { shellQuote } = require("./sh-quote.js");
+	const { shellQuote } = require("./sh-quote.mts");
 	if (proof.state !== "fresh")
 		return {
 			unknown: `\`commands.test\` gives no verdict yet: ${buildNoProofReason(proof)}`,

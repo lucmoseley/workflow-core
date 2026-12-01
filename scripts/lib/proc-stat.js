@@ -1,5 +1,5 @@
 const { readText } = require("./file-read.js");
-const { procRoot } = require("./proc-root.js");
+const { procRoot } = require("./proc-root.mts");
 
 // https://man7.org/linux/man-pages/man5/proc_pid_stat.5.html
 const FIELD = { state: 0, ppid: 1, pgrp: 2, utime: 11, stime: 12, start: 19 };

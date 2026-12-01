@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
-const { asObject, stringOrNull } = require("./json-shape.js");
+const { asObject, stringOrNull } = require("./json-shape.mts");
 
 /**
  * @typedef {{ kind: string | null, percent: number | null, severity: string | null, resetsAt: string | null, model: string | null }} LimitBar

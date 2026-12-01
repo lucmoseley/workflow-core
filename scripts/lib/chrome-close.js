@@ -1,6 +1,6 @@
 const { ignoreFailure } = require("./caught.js");
 const { now } = require("./clock.js");
-const { sleepSync } = require("./sleep-sync.js");
+const { sleepSync } = require("./sleep-sync.mts");
 const { writeReport } = require("./notify-report.js");
 const { reportOwner } = require("./session-id.js");
 const {

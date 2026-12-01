@@ -3,7 +3,7 @@ const path = require("node:path");
 const { readJsonl } = require("./jsonl.js");
 const { isBudgetSpent } = require("./overflow-budget-core.js");
 const { refillPath } = require("./refill-dir.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 
 /**
  * @typedef {import("./refill-seats.js").OverflowSeat} OverflowSeat

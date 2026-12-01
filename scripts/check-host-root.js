@@ -3,11 +3,11 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { runCheck } = require("./lib/check");
-const { isUnder } = require("./lib/is-under.js");
-const { escapeRe, requiredGroup } = require("./lib/regex-group");
+const { isUnder } = require("./lib/is-under.mts");
+const { escapeRe, requiredGroup } = require("./lib/regex-group.mts");
 const { worktreeRoot } = require("./lib/host-root.js");
 const { readHookCode } = require("./lib/hook-code.js");
-const { isJsExt } = require("./lib/test-kind.js");
+const { isJsExt } = require("./lib/test-kind.mts");
 const { isApparatus } = require("./lib/suite-apparatus.js");
 const { segmentTailMatches } = require("./lib/line-scan.js");
 const { blankComments } = require("./lib/strip-comments.js");

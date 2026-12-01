@@ -10,7 +10,7 @@ const {
 	readInheritedNumbers,
 	judgeLine,
 } = require("./lib/citation-tracker.js");
-const { requiredGroup } = require("./lib/regex-group");
+const { requiredGroup } = require("./lib/regex-group.mts");
 
 /** @typedef {import("./lib/check").Ctx} Ctx */
 

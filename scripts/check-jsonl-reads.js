@@ -6,8 +6,8 @@ const { runCheck } = require("./lib/check");
 const { exemptHint, exemptMarker } = require("./lib/exempt-markers.js");
 const { dataOrThrow, readText } = require("./lib/file-read.js");
 const { parseLineSites, heresySpec } = require("./lib/heresy-scan.js");
-const { relativeUnder } = require("./lib/is-under.js");
-const { escapeRe } = require("./lib/regex-group.js");
+const { relativeUnder } = require("./lib/is-under.mts");
+const { escapeRe } = require("./lib/regex-group.mts");
 const { blankComments } = require("./lib/strip-comments.js");
 
 // measured 12 lines in lib/pending-tasks.js, #3452

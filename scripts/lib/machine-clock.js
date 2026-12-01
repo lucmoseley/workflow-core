@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const { writeFileAtomic } = require("./atomic-write.js");
 const { orFallback } = require("./caught.js");
-const { asObject, isStringOrNull } = require("./json-shape.js");
+const { asObject, isStringOrNull } = require("./json-shape.mts");
 
 /**
  * @typedef {{from: number, to: number, frozen: number}} Wake

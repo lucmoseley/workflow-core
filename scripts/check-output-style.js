@@ -13,7 +13,7 @@ const {
 	readPluginStyles,
 } = require("./lib/output-styles.js");
 const { caught } = require("./lib/caught.js");
-const { asObject } = require("./lib/json-shape.js");
+const { asObject } = require("./lib/json-shape.mts");
 
 const SETTINGS = [".claude/settings.local.json", ".claude/settings.json"];
 

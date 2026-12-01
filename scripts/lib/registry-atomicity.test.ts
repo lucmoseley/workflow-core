@@ -8,7 +8,7 @@ import { writeFaultyGit } from "./git-fault-fake";
 import { defineTemplate, initGitRepo, mkScratchDir } from "./git-fixture";
 import { buildToolCall, runCore } from "./guard-core-testkit";
 import { fakeKitContext } from "./kit-context-fake";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 
 interface Decision {
 	deny?: string;

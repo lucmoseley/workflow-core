@@ -15,7 +15,7 @@ const { numstatPaths } = require("./lib/patch-files.js");
 const { readState } = require("./lib/refill-state.js");
 const { reviewSuffix } = require("./lib/review-suffix.js");
 const { writeFd } = require("./lib/write-fd.js");
-const { relativeUnder } = require("./lib/is-under.js");
+const { relativeUnder } = require("./lib/is-under.mts");
 
 const USAGE = `usage: node ${scriptPath("write-review-marker.js")} --base <rev> --findings <n> [--no-spec] [--skipped deletion|rename] [--tier escalated|mission-critical --areas <a,b>] [--paths <p,q> [--patch <file>]]`;
 

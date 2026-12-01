@@ -1,6 +1,6 @@
 const { caught, ignoreFailure } = require("./caught.js");
 const { readFdAll } = require("./read-fd.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 
 /**
  * @param {string} name

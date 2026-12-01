@@ -8,7 +8,7 @@ const {
 } = require("./landing-refs.js");
 const { remoteRewindRule } = require("./main-rewind.js");
 const { readPush } = require("./push-dests.js");
-const { shellQuote } = require("./sh-quote.js");
+const { shellQuote } = require("./sh-quote.mts");
 const {
 	ghWords,
 	parseCommand,
@@ -24,7 +24,7 @@ const {
 	valueAfter,
 } = require("./shell-words.js");
 const { treeOr } = require("./tree-or.js");
-const { trimEndRun } = require("./trim-run.js");
+const { trimEndRun } = require("./trim-run.mts");
 const { WORKTREES } = require("./worktree-dirs.js");
 
 /**

@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
 const { readText } = require("./file-read.js");
-const { procRoot } = require("./proc-root.js");
+const { procRoot } = require("./proc-root.mts");
 const { runCommand } = require("./run-command.js");
 
 const LOG_NAME = "wsl-compact.log";

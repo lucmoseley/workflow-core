@@ -14,7 +14,7 @@ const {
 	tablePath,
 	readSessionSpendEvents,
 } = require("./lib/session-spend");
-const { requiredGroup } = require("./lib/regex-group");
+const { requiredGroup } = require("./lib/regex-group.mts");
 const { scriptPath } = require("./lib/script-path.js");
 const { worktreeRoot } = require("./lib/host-root.js");
 

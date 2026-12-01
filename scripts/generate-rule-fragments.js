@@ -6,8 +6,8 @@ const { writeFd } = require("./lib/write-fd.js");
 const path = require("node:path");
 const { parseOrExit } = require("./lib/cli-args");
 const { worktreeRoot } = require("./lib/host-root.js");
-const { requiredGroup } = require("./lib/regex-group.js");
-const { trimEndRun, trimRun } = require("./lib/trim-run.js");
+const { requiredGroup } = require("./lib/regex-group.mts");
+const { trimEndRun, trimRun } = require("./lib/trim-run.mts");
 const { caught } = require("./lib/caught.js");
 const { scriptPath } = require("./lib/script-path.js");
 

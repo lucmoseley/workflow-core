@@ -20,7 +20,7 @@ index 7111e544240b5f69bb9729eae903a28b1071d2dc..cec8e82dd48c34f4ee6af9565da43c4b
  
  ### Which checker sees which surface
  
-@@ -70,21 +70,25 @@ Shell is shellcheck's (mantahostels#1134), which `npm run check:sh` runs in CI a
+@@ -70,21 +70,27 @@ Shell is shellcheck's (mantahostels#1134), which `npm run check:sh` runs in CI a
  
  Excluded from everything: `docs/`, `public/`, `skills-lock.json`, `hooks/hooks.json` (#946 — the plugin hook manifest, rendered by `scripts/generate-plugin-hooks.js`), `scripts/fixtures`, `scripts/templates` (#5 — an adopter skeleton's templates, whose `{{placeholder}}` does not parse as the language they template), `.claude/worktrees`, `.claude/tmp`, `.claude/settings*.json`, `.claude/skills/*/.claude-plugin/types` (#854 — a mod's untracked copy of the engine's API declarations, #1960), `.local` (mantahostels#2206 — sessions put throwaway git worktrees there, and a worktree's own `biome.json` reads as a nested root configuration Biome refuses on repo-wide, blocking every commit in the tree). `.claude/` as a whole is not excluded (mantahostels#1138), and Biome cannot re-include inside an excluded path, so no narrower spelling exists.
  
@@ -55,6 +55,8 @@ index 7111e544240b5f69bb9729eae903a28b1071d2dc..cec8e82dd48c34f4ee6af9565da43c4b
 +| `scripts/check-ts-module-loads.js` | reports only, at `--warn`, until #6161 brings its list to zero; pre-commit refuses a touched `.ts` file whose count rises (base §0) |
 +| shfmt, `ruff format` | refuse — shfmt in this job, `ruff format` in the `python` job |
 +| Vitest, pytest | refuses |
++| The JSDoc-`any` count, `scripts/check-jsdoc-any.mts` (a JSDoc `{any}` or `{*}` in an in-scope `.js`) | **reports only** here, `npm run check:jsdoc-any` printing every one and the total at WARN, as `npm run status` does; **refuses at commit**, its `jsdoc-any` gate row refusing a commit that raises a touched file's count (#6115) |
++| The lib async-graph check, `scripts/lib-async-graph.test.ts` (a lib `.mts` with a top-level `await` anywhere in its import graph) | refuses, as a Vitest case (#6115) |
 +| The read-shape warning, `scripts/generate-test-read-edges.js --check` | not run; `--unseen` lists every read the diff selector cannot attribute, on demand |
 +| The run-cost report, `scripts/run-vitest.js` and `scripts/run-pytest.js` (a new or changed test file over 10 s of its own wall time, or an existing one grown past 2.5× its CI record, base §X8 (5); pytest's in worker-seconds) | **reports only** (#1797): printed after every suite run through either wrapper, never at commit, and never changing the suite's exit code (#1883, #1884). Under `CI` it names each file of the CI record grown past 2.5× its row, changed or not (#4289) |
 +| The per-file CI time check, `scripts/check-file-ci-time.js` (a test file whose median CI time over its last three sweeps is over `FILE_LIMIT_MS`, 60 s) | not run here; **refuses in the scheduled sweep**, its `Test file CI times` job a need of `Suite passed` there, and skipped on every push run (#4293) |

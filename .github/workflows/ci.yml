@@ -177,6 +177,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: node scripts/check-ts-module-loads.js --warn
 
+      - name: JSDoc any
+        if: ${{ !cancelled() }}
+        run: npm run check:jsdoc-any
+
       # The brand sheet's §11 banned tells, over every tracked copy string
       # under app/ (mantahostels#858). The pre-commit hook checks only the commit's own
       # staged paths, so this is where a tell that reached main in a file nobody

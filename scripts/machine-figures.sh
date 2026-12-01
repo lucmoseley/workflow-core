@@ -12,17 +12,40 @@ mem=$(mib MemTotal) || mem=
 swap=$(mib SwapTotal) || swap=
 
 [[ $cores =~ ^[0-9]+$ ]] || cores=
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+node_version=$("${WFC_NODE:-node}" --version 2>/dev/null) || node_version=
+[[ $node_version =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]] || node_version=
+node_at=("${BASH_REMATCH[@]:1}")
+floor=
+for manifest in "$root/package.json" "$root/engines.json"; do
+  floor=$(sed -nE 's/^[[:space:]]*"node":[[:space:]]*">=([0-9]+\.[0-9]+\.[0-9]+)".*/\1/p' "$manifest" 2>/dev/null | head -n 1)
+  [[ -n "$floor" ]] && break
+done
+
+below_floor() {
+  local -a want
+  IFS=. read -ra want <<<"$floor"
+  local i
+  for i in 0 1 2; do
+    ((node_at[i] < want[i])) && return 0
+    ((node_at[i] > want[i])) && return 1
+  done
+  return 1
+}
 unreadable=()
 [[ -n "$arch" ]] || unreadable+=(architecture)
 [[ -n "$cores" ]] || unreadable+=(cores)
 [[ -n "$mem" ]] || unreadable+=(MemTotal)
 [[ -n "$swap" ]] || unreadable+=(SwapTotal)
+[[ -n "$node_version" ]] || unreadable+=(Node)
 
 line="Machine (read live):"
 [[ -n "$arch" ]] && line+=" $arch;"
 [[ -n "$cores" ]] && line+=" $cores cores;"
 [[ -n "$mem" ]] && line+=" MemTotal $mem MiB;"
 [[ -n "$swap" ]] && line+=" SwapTotal $swap MiB;"
+[[ -n "$node_version" ]] && line+=" Node $node_version;"
 if [[ "${#unreadable[@]}" -gt 0 ]]; then
   joined=$(printf "%s, " "${unreadable[@]}")
   line+=" unreadable: ${joined%, }."
@@ -30,4 +53,7 @@ else
   line=${line%;}.
 fi
 printf '%s\n' "$line"
+if [[ -n "$node_version" && -n "$floor" ]] && below_floor; then
+  printf 'NODE-BELOW-FLOOR — Node %s is below the plugin'"'"'s floor v%s: its .mts programs will not run. Install Node %s or later.\n' "$node_version" "$floor" "${floor%.*}"
+fi
 exit 0

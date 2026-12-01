@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { REAL_PROC } from "./proc-root.js";
+import { REAL_PROC } from "./proc-root.mts";
 import { FIELD } from "./proc-stat.js";
 
 export const USER_HZ = 100;

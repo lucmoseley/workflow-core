@@ -166,7 +166,7 @@ describe("JavaScript", () => {
 		expect(run().outcome).toBe("OK");
 	});
 
-	it("does not judge what test-kind.js calls a test, nor a vitest config", () => {
+	it("does not judge what test-kind.mts calls a test, nor a vitest config", () => {
 		clean();
 		for (const name of [
 			"scripts/a.test.ts",

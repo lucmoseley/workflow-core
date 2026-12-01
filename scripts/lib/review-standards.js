@@ -1,6 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const { relativeUnder } = require("./is-under.js");
+const { relativeUnder } = require("./is-under.mts");
 
 const BASE_REL = path.posix.join("docs", "code-standards-base.md");
 const LOCAL_REL = "docs/code-standards.md";

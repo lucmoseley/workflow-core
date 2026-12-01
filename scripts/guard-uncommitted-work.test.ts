@@ -15,7 +15,7 @@ import {
 } from "./lib/arbiter-testkit";
 import { cutWorktree, defineTemplate } from "./lib/git-fixture";
 import { runInProcess } from "./lib/run-in-process";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 import { readStopGuardBlock, type StopBlock } from "./lib/stop-guard-testkit";
 import {
 	buildAsyncAgentResult,

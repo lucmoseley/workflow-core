@@ -9,7 +9,7 @@ import { copyLibs, readProgramLibs } from "../lib-closure-fixture.js";
 import { defineTemplate, emptyRepoTemplate } from "./git-fixture";
 import { keptSpawn } from "./kept-spawn.js";
 import { makeProcRoot, writeCwd } from "./proc-fake";
-import { REAL_PROC } from "./proc-root.js";
+import { REAL_PROC } from "./proc-root.mts";
 import { FIELD, parentInFields, readStatFields } from "./proc-stat.js";
 import {
 	bootProgram,

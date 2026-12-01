@@ -4,13 +4,13 @@ const path = require("node:path");
 const { readSeatListing } = require("./agent-liveness");
 const { capMs } = require("./cap-ms.js");
 const { caught } = require("./caught.js");
-const { asObject, stringMembers } = require("./json-shape.js");
+const { asObject, stringMembers } = require("./json-shape.mts");
 const { stopOn } = require("./claude-stop.js");
 const { expandHome } = require("./home-path.js");
 const { jobStatePath, jobStorePath } = require("./job-paths.js");
 const { parseJsonl } = require("./jsonl.js");
 const { isPrefixedPrompt } = require("./loop-prompts.js");
-const { requiredGroup } = require("./regex-group");
+const { requiredGroup } = require("./regex-group.mts");
 const { scriptPath } = require("./script-path.js");
 const { bufferedIo, collectIo } = require("./tracker-ops.js");
 

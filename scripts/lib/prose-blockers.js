@@ -4,7 +4,7 @@ const {
 	isInOtherRepo,
 	refKey,
 	scanIssueRefs,
-} = require("./issue-ref.js");
+} = require("./issue-ref.mts");
 
 const BLOCKED_ON_HEAD = /^[ \t]{0,3}\*\*Blocked on\*\*[ \t]*/gim;
 const BLOCKED_ON_REF = /(?:[\w.-]+\/[\w.-]+)?#\d+(?:[ \t]*(?:,|and)[ \t]*)?/iy;
@@ -31,10 +31,10 @@ const NOT_READY_OPENING = new RegExp(
 
 /**
  * @param {string} body
- * @returns {import("./issue-ref.js").IssueRef[]}
+ * @returns {import("./issue-ref.mts").IssueRef[]}
  */
 function proseRefsOf(body) {
-	/** @type {Map<string, import("./issue-ref.js").IssueRef>} */
+	/** @type {Map<string, import("./issue-ref.mts").IssueRef>} */
 	const out = new Map();
 	for (const list of blockedOnLists(String(body || "")))
 		for (const r of scanIssueRefs(list, REF_FORMS.blocker)) {
@@ -55,12 +55,12 @@ function unparsedBlockersOf(body) {
 }
 
 /**
- * @typedef {(ref: import("./issue-ref.js").IssueRef) =>
+ * @typedef {(ref: import("./issue-ref.mts").IssueRef) =>
  *   Promise<{ok: true, issue: {state: string}} | {ok: false, error: string}>} ReadIssue
  */
 
 /**
- * @param {import("./issue-ref.js").IssueRef[]} refs
+ * @param {import("./issue-ref.mts").IssueRef[]} refs
  * @param {object} at
  * @param {Set<number>} at.openLocal
  * @param {string|null} at.ownRepo
@@ -81,7 +81,7 @@ async function judgeProseRefs(refs, { openLocal, ownRepo, readIssue, each }) {
 	const open = [];
 	/** @type {ReturnType<typeof proseRefsOf>} */
 	const closed = [];
-	/** @type {{ref: import("./issue-ref.js").IssueRef, error: string}[]} */
+	/** @type {{ref: import("./issue-ref.mts").IssueRef, error: string}[]} */
 	const unreadable = [];
 	for (const v of verdicts) {
 		if (v.error === null) (v.open ? open : closed).push(v.ref);

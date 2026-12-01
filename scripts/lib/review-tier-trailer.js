@@ -1,4 +1,4 @@
-const { trimEndRun } = require("./trim-run.js");
+const { trimEndRun } = require("./trim-run.mts");
 
 /**
  * @typedef {object} TrailerPorts

@@ -21,7 +21,7 @@ const {
 	spawnGitSync,
 } = require("./git.js");
 const { gitTopLevel } = require("./host-root.js");
-const { relativeUnder } = require("./is-under.js");
+const { relativeUnder } = require("./is-under.mts");
 const { MOVED, MOVED_LINE } = require("./land-refusal.js");
 const { runStartLander } = require("./lander-start.js");
 const {
@@ -38,8 +38,8 @@ const {
 const { scriptPath } = require("./script-path.js");
 const { settingsLockout } = require("./settings-lockout.js");
 const { readJobCwds, worktreeHolding } = require("./session-worktrees.js");
-const { sleepSync } = require("./sleep-sync.js");
-const { trimRun } = require("./trim-run.js");
+const { sleepSync } = require("./sleep-sync.mts");
+const { trimRun } = require("./trim-run.mts");
 const { isSessionWorktreeDir, WORKTREES } = require("./worktree-dirs.js");
 const {
 	prune,

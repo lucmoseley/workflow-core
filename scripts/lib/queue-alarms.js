@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const { objectsOrThrow, isStringOrNull } = require("./json-shape.js");
+const { objectsOrThrow, isStringOrNull } = require("./json-shape.mts");
+const { malformedAnswerError } = require("./outcome-error");
 
 const ALARMS = /** @type {const} */ ([
 	{ name: "Landing quiet 14h", file: "landing-quiet.yml" },
@@ -16,15 +17,11 @@ const RUN_LIMIT = 24;
  * @typedef {{name: string, run: number, at: number, count: number}} FiringAlarm
  */
 
-/**
- * @param {Record<string, unknown>} r
- * @returns {r is Record<string, unknown> & AlarmRun}
- */
-const isAlarmRun = (r) =>
-	typeof r.databaseId === "number" &&
-	isStringOrNull(r.conclusion) &&
-	typeof r.createdAt === "string" &&
-	typeof r.headSha === "string";
+const ALARM_RUN_FIELDS = /** @type {const} */ ({
+	databaseId: "number",
+	createdAt: "string",
+	headSha: "string",
+});
 
 /**
  * @param {string} name
@@ -105,10 +102,14 @@ function readFiringAlarms(root) {
 				),
 			),
 			`${name}'s scheduled runs`,
+			ALARM_RUN_FIELDS,
 		).map((r, i) => {
-			if (!isAlarmRun(r))
-				throw new Error(`${name}'s scheduled runs: row ${i} is malformed`);
-			return r;
+			const { conclusion } = r;
+			if (!isStringOrNull(conclusion))
+				throw malformedAnswerError(
+					`${name}'s scheduled runs: row ${i} has no string or null conclusion`,
+				);
+			return { ...r, conclusion };
 		});
 		const firing = firingAlarm(name, runs, main);
 		return firing === null ? [] : [firing];

@@ -39,13 +39,13 @@ const {
 	readManifestMarketplaceName,
 } = require("../../../../scripts/lib/init-adopter-core.js");
 const { installPathFor } = require("../../../../scripts/lib/plugin-state.js");
-const { requiredGroup } = require("../../../../scripts/lib/regex-group.js");
+const { requiredGroup } = require("../../../../scripts/lib/regex-group.mts");
 const {
 	asObject,
 	objectsOrThrow,
 	stringMembers,
 	isStringOrNull,
-} = require("../../../../scripts/lib/json-shape.js");
+} = require("../../../../scripts/lib/json-shape.mts");
 const { inferCommands } = require("../../../../scripts/lib/infer-commands.js");
 const {
 	readSubjectModules,
@@ -53,7 +53,7 @@ const {
 const {
 	UNFILLED_DESTINATION,
 } = require("../../../../scripts/lib/issue-gate.js");
-const { shellQuote } = require("../../../../scripts/lib/sh-quote.js");
+const { shellQuote } = require("../../../../scripts/lib/sh-quote.mts");
 const { newestTag } = require("../../../../scripts/lib/release-tags.js");
 const {
 	TRACKER_SHAPE,

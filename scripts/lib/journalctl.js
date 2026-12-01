@@ -1,6 +1,6 @@
 const { spawnSync } = require("node:child_process");
 const { caught } = require("./caught.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 
 // measured 0.05 s for a 15-hour boot's 542 kernel lines, #5304
 const READ_TIMEOUT_MS = 5000;

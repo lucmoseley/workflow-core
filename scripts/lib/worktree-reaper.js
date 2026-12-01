@@ -8,7 +8,7 @@ const {
 } = require("./arbiter-core.js");
 const { holderAlive, readProcStartOf } = require("./arbiter-proc.js");
 const { caught } = require("./caught.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 const {
 	adminDirOf,
 	fetchShared,
@@ -38,7 +38,7 @@ const {
 	readWorktreeFiling,
 } = require("./orphan-filings.js");
 const { pidLock } = require("./pid-lock.js");
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 const {
 	readJobCwds,
 	worktreeHolding,

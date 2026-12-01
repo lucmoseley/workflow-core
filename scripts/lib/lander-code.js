@@ -1,6 +1,6 @@
 const { execGit } = require("./git.js");
 const { LANDER_GIT_TIMEOUT_MS } = require("./lander-git.js");
-const { relativeUnder } = require("./is-under.js");
+const { relativeUnder } = require("./is-under.mts");
 
 /** @typedef {{sha: string, loaded: () => string[]}} RunCode */
 

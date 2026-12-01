@@ -1,7 +1,7 @@
 const { mainChainRecords, parseContentText } = require("./transcript");
 const { needleIn } = require("./guard-fires");
 const { meanVar } = require("./arm-stats.js");
-const { REF_FORMS, SECTION, scanIssueRefs } = require("./issue-ref.js");
+const { REF_FORMS, SECTION, scanIssueRefs } = require("./issue-ref.mts");
 const {
 	Q_MARKER,
 	OPTION_LABEL,

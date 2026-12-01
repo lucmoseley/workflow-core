@@ -2,7 +2,7 @@ const { normAbs, parseCommand, walkCommands } = require("./shell-parse.js");
 const { literal, programSource } = require("./shell-words.js");
 const { treeOrHost } = require("./tree-or.js");
 const { isScratch } = require("./scratch-dir.js");
-const { relativeUnder } = require("./is-under.js");
+const { relativeUnder } = require("./is-under.mts");
 
 const CODE_EXT = ["js", "mjs", "cjs", "ts", "tsx", "jsx", "py", "sh"];
 const CODE_DIR = ".husky/";

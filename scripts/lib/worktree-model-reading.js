@@ -1,7 +1,7 @@
 const { MOVED_LINE } = require("./land-refusal.js");
 const { QUEUE_PREFIX, VERIFIED_REF } = require("./landing-refs.js");
-const { isUnder, relativeUnder } = require("./is-under.js");
-const { escapeRe } = require("./regex-group.js");
+const { isUnder, relativeUnder } = require("./is-under.mts");
+const { escapeRe } = require("./regex-group.mts");
 const { WORKTREES } = require("./worktree-dirs.js");
 
 const FAST_FORWARD = /^merge [0-9a-f]{40}: Fast-forward$/;

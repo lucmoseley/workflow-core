@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commandPath } from "./command-path-testkit";
 import { defineTemplate, emptyRepoTemplate } from "./git-fixture";
 import { noop } from "./noop.js";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 import { restoreStderr, spyStderr } from "./write-fd-testkit";
 
 const LIB = path.resolve(__dirname, "wfc-config.sh");

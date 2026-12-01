@@ -8,7 +8,7 @@ const {
 	HOOK_GIT_TIMEOUT_MS,
 } = require("./git.js");
 const { markersDir } = require("./marker-root.js");
-const { trimEndRun } = require("./trim-run.js");
+const { trimEndRun } = require("./trim-run.mts");
 
 /**
  * @param {string} dir

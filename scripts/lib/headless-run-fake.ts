@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { HelpOption } from "./headless-options.js";
 import { readJsonl } from "./jsonl.js";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 import { TEST_TIMEOUT_MS } from "./test-ceiling.js";
 
 export const recorded: {

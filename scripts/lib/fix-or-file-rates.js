@@ -1,5 +1,5 @@
 const { readJsonl } = require("./jsonl.js");
-const { isOptionalNumber, isOptionalString } = require("./json-shape.js");
+const { isOptionalNumber, isOptionalString } = require("./json-shape.mts");
 
 // guess, #5827: brackets the 0.5 default and the 0.7 to 0.8 knee the labelled set shows
 const THRESHOLDS = [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9];

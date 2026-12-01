@@ -6,12 +6,12 @@ const {
 	asObject,
 	isOptionalString,
 	isOptionalNumber,
-} = require("./json-shape.js");
+} = require("./json-shape.mts");
 const { mainCheckout } = require("./main-checkout.js");
 const { writeFd } = require("./write-fd.js");
 const { execGit } = require("./git.js");
-const { shellQuote } = require("./sh-quote.js");
-const { escapeRe } = require("./regex-group.js");
+const { shellQuote } = require("./sh-quote.mts");
+const { escapeRe } = require("./regex-group.mts");
 
 const SELF_PLUGIN_DIR = "self-plugin";
 const SELF_PLUGIN_HOOKS = `${SELF_PLUGIN_DIR}/hooks/hooks.json`;

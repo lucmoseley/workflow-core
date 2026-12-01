@@ -7,10 +7,10 @@ const {
 const { ISSUE_VALUE_FLAGS } = require("./gh-issue-ref.js");
 const { parseCommand } = require("./shell-parse.js");
 const { ghCall, literal, runText, scanFlags } = require("./shell-words.js");
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 const { repoSlug } = require("./workflow-core-config.js");
 const { ENTRY_BUDGET_MS } = require("./hook-deadline.js");
-const { trimEndRun } = require("./trim-run.js");
+const { trimEndRun } = require("./trim-run.mts");
 
 /**
  * @typedef {{ refusal: string } | { outOfBudget: true }} RefusalRead

@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { sleepSync } from "./sleep-sync.js";
+import { sleepSync } from "./sleep-sync.mts";
 
 describe("sleepSync — a synchronous floor", () => {
 	it("blocks for at least the milliseconds asked", () => {

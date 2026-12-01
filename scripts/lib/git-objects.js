@@ -1,5 +1,5 @@
 const { spawnGitSync } = require("./git.js");
-const { CHILD_MAX_BUFFER: MAX_BUFFER } = require("./child-buffer.js");
+const { CHILD_MAX_BUFFER: MAX_BUFFER } = require("./child-buffer.mts");
 const { brokenError } = require("./outcome-error.js");
 const { GIT_MODE } = require("./git-mode.js");
 

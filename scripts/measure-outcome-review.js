@@ -34,11 +34,11 @@ const {
 	objectsOrThrow,
 	stringMembers,
 	stringOrUndefined,
-} = require("./lib/json-shape");
-const { parseQualifiedRef } = require("./lib/issue-ref");
+} = require("./lib/json-shape.mts");
+const { parseQualifiedRef } = require("./lib/issue-ref.mts");
 const { readNeedles, readSubagentFiles } = require("./lib/guard-fires");
 const { subagentDirOf } = require("./lib/transcript");
-const { escapeRe } = require("./lib/regex-group");
+const { escapeRe } = require("./lib/regex-group.mts");
 const {
 	SIGNATURE_LOG,
 	checkSignature,

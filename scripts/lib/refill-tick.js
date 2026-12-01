@@ -14,7 +14,7 @@ const seatReading = require("./seat-reading.js");
 const { probeNetwork } = require("./net-probe.js");
 const { buildTypedAttach } = require("./claude-attach.js");
 const { buildErrorText, caught, readLogged } = require("./caught.js");
-const { asObject } = require("./json-shape.js");
+const { asObject } = require("./json-shape.mts");
 const { childFailure } = require("./child-failure.js");
 const { runTickChild: runChild } = require("./child-spawn.js");
 const { checkoutPeakMb } = require("./tsc-slot.js");
@@ -124,7 +124,7 @@ const {
 	withTickStores,
 } = require("./repo-holds.js");
 const { tendHoldNotices } = require("./repo-hold-notices.js");
-const { sleepSync } = require("./sleep-sync.js");
+const { sleepSync } = require("./sleep-sync.mts");
 const { localDate } = require("./local-date.js");
 const { pidLock } = require("./pid-lock.js");
 const { parkedPromptOf } = require("./loop-prompts.js");

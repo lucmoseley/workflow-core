@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 const fs = require("node:fs");
-const { asObject } = require("./lib/json-shape.js");
+const { asObject } = require("./lib/json-shape.mts");
 const { writeFd } = require("./lib/write-fd.js");
 const os = require("node:os");
 const path = require("node:path");
@@ -18,9 +18,9 @@ const {
 const { readGateWrite } = require("./lib/gate-judge.js");
 const { recordOwnAct } = require("./lib/own-acts.js");
 const { readRuleText } = require("./lib/rule-text");
-const { sleepSync } = require("./lib/sleep-sync");
+const { sleepSync } = require("./lib/sleep-sync.mts");
 const { caught, ignoreFailure } = require("./lib/caught.js");
-const { CHILD_ERROR_CHARS } = require("./lib/child-buffer.js");
+const { CHILD_ERROR_CHARS } = require("./lib/child-buffer.mts");
 const { pidAlive } = require("./lib/arbiter-proc.js");
 const { addedCheckVerdict } = require("./lib/gate-check.js");
 

@@ -3,7 +3,7 @@
 const hookBlock = require("./lib/hook-block");
 const { readRuleParagraph } = require("./lib/rule-text");
 const stopGuard = require("./lib/stop-guard");
-const { requiredGroup } = require("./lib/regex-group");
+const { requiredGroup } = require("./lib/regex-group.mts");
 
 const PARAGRAPH_HEAD = "A PROCESS KILL IN A `!` PASTE";
 

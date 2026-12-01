@@ -53,7 +53,7 @@ const buildScanner = () => ({
 		.createHash("sha256")
 		.update(fs.readFileSync(__filename))
 		.update(fs.readFileSync(require.resolve("./lib/title-first-links")))
-		.update(fs.readFileSync(require.resolve("./lib/regex-group")))
+		.update(fs.readFileSync(require.resolve("./lib/regex-group.mts")))
 		.digest("hex")
 		.slice(0, 16),
 	/** @param {string} text */

@@ -12,7 +12,7 @@ import {
 	markerName,
 	readWorktreeEdits,
 } from "./lib/orphan-filings.js";
-import { escapeRe } from "./lib/regex-group.js";
+import { escapeRe } from "./lib/regex-group.mts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { worktreeLabel } from "./lib/session-worktrees.js";
 import {

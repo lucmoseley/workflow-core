@@ -8,8 +8,8 @@ const {
 	VERIFIED_BRANCH,
 } = require("./landing-refs.js");
 const { mainCheckout } = require("./main-checkout.js");
-const { REAL_PROC } = require("./proc-root.js");
-const { sleepSync } = require("./sleep-sync.js");
+const { REAL_PROC } = require("./proc-root.mts");
+const { sleepSync } = require("./sleep-sync.mts");
 const { readLinkedWorktrees } = require("./worktree-paths.js");
 
 // guess, #5529

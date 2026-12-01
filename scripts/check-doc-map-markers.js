@@ -17,7 +17,7 @@ const path = require("node:path");
  * }} Marker
  */
 const { runCheck } = require("./lib/check");
-const { requiredGroup } = require("./lib/regex-group");
+const { requiredGroup } = require("./lib/regex-group.mts");
 const { calendarDaysSince, witaDay } = require("./lib/wita");
 const {
 	DATA_FILES,
@@ -30,7 +30,7 @@ const {
 	sectionBRange,
 } = require("./lib/doc-map");
 const { caught } = require("./lib/caught.js");
-const { asObject, stringOrNull } = require("./lib/json-shape.js");
+const { asObject, stringOrNull } = require("./lib/json-shape.mts");
 
 const CLASSES_FILE = "doc-map-classes.json";
 

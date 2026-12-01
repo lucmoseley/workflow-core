@@ -2,9 +2,9 @@ const { parseCommand, walkCommands } = require("./shell-parse.js");
 const { absolute, literal } = require("./shell-words.js");
 const { remedyKind } = require("./scratch-remedy.js");
 const { SCRATCH_DIR } = require("./scratch-dir.js");
-const { shellQuote } = require("./sh-quote.js");
+const { shellQuote } = require("./sh-quote.mts");
 const { ruleOrFallback } = require("./guard-verdict.js");
-const { isUnder, relativeUnder } = require("./is-under.js");
+const { isUnder, relativeUnder } = require("./is-under.mts");
 
 /**
  * @typedef {import("./core-contract.js").CoreContext} CoreContext

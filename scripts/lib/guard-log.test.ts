@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { shellQuote } from "./sh-quote.js";
+import { shellQuote } from "./sh-quote.mts";
 
 const { projectSlug, UNRESOLVED_ROOT_SLUG } = require("./project-slug.js");
 const { mainCheckout } = require("./main-checkout.js");

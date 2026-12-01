@@ -10,7 +10,7 @@ import {
 	dispatchFixture,
 	writeCache,
 } from "./lib/dispatch-sessions-testkit";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 import { buildUsageBranch } from "./lib/usage-probe-fake";
 
 const JOB = "0b5e55ed";

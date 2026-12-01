@@ -9,7 +9,7 @@ const {
 const fs = require("node:fs");
 const path = require("node:path");
 const store = require("./lib/arbiter-store.js");
-const { shellQuote } = require("./lib/sh-quote.js");
+const { shellQuote } = require("./lib/sh-quote.mts");
 const waitMod = require("./lib/arbiter-wait.js");
 const toolRecord = require("./lib/arbiter-tool-record.js");
 const { parseOrCode } = require("./lib/cli-args");

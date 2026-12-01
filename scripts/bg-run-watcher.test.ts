@@ -49,7 +49,7 @@ import { ignoreFailure } from "./lib/caught.js";
 import { readText } from "./lib/file-read.js";
 import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture";
 import { isDead } from "./lib/process-fixture";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 bgRunRoot();
 

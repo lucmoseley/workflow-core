@@ -10,8 +10,14 @@ const issueClaims = require("./arbiter-issue-claims.js");
 const { readHeldClean } = require("./arbiter-locks.js");
 const { caught } = require("./caught.js");
 const { writeFd } = require("./write-fd.js");
-const { shellQuote } = require("./sh-quote.js");
-const { asObject, labelNames, objectsOrThrow } = require("./json-shape.js");
+const { shellQuote } = require("./sh-quote.mts");
+const {
+	asObject,
+	labelNames,
+	objectOrThrow,
+	objectsOrThrow,
+} = require("./json-shape.mts");
+const { malformedAnswerError } = require("./outcome-error");
 
 /**
  * @typedef {{number: number, title: string, state: string, labels: string[],
@@ -120,10 +126,12 @@ function scriptIo(name) {
 
 /** @param {string} apiPath @param {import("./gh.js").GhRun} run @returns {Issue} */
 function readIssueAt(apiPath, run) {
-	const raw = asObject(ghJson(["api", apiPath], {}, run)) ?? {};
+	const raw = objectOrThrow(
+		ghJson(["api", apiPath], {}, run),
+		`GitHub's answer for ${apiPath}`,
+		{ number: "number", state: "string" },
+	);
 	const { number, title, state, body, created_at } = raw;
-	if (typeof number !== "number" || typeof state !== "string")
-		throw new Error(`GitHub's answer for ${apiPath} is not an issue`);
 	const parent = raw.parent_issue_url;
 	return {
 		number,
@@ -184,7 +192,9 @@ function readOwnComments(repo, n) {
 		const { body, html_url, created_at } = c;
 		if (asObject(c.user)?.login !== login) return [];
 		if (typeof body !== "string")
-			throw new Error(`${repo}#${n}'s comments: one of ours has no body`);
+			throw malformedAnswerError(
+				`${repo}#${n}'s comments: one of ours has no body`,
+			);
 		return [
 			{
 				body,

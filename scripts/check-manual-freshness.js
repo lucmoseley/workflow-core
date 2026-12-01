@@ -5,12 +5,12 @@ const fs = require("node:fs");
 /** @typedef {import("./lib/check").Ctx} Ctx */
 const { runCheck } = require("./lib/check");
 const { readCommitOrBroken } = require("./lib/commit-sha.js");
-const { requiredGroup } = require("./lib/regex-group");
+const { requiredGroup } = require("./lib/regex-group.mts");
 const { caught } = require("./lib/caught.js");
-const { asObject, isOptionalString } = require("./lib/json-shape.js");
+const { asObject, isOptionalString } = require("./lib/json-shape.mts");
 const { noop } = require("./lib/noop.js");
 const { execGit } = require("./lib/git.js");
-const { trimEndRun } = require("./lib/trim-run.js");
+const { trimEndRun } = require("./lib/trim-run.mts");
 
 const MANUAL = "docs/operating-manual.md";
 

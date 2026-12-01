@@ -44,7 +44,7 @@ import {
 	writesWokenRecord,
 } from "./lib/refill-loop-run-testkit";
 import { runInProcessAsync } from "./lib/run-in-process.js";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 import {
 	type SystemctlAnswers,
 	systemctlCalls,

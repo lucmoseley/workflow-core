@@ -6,9 +6,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { keptSpawn } from "./lib/kept-spawn.js";
-import { shellQuote } from "./lib/sh-quote.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 import { isApparatus } from "./lib/suite-apparatus.js";
-import { isJsExt } from "./lib/test-kind.js";
+import { isJsExt } from "./lib/test-kind.mts";
 
 const REPO = path.resolve(__dirname, "..");
 
