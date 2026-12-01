@@ -32,9 +32,9 @@ RESULT_HEAD = (
 NOTIF_HEAD = (
     400  # #6185 guess: a notification's tool-use id sits in its first 400 characters
 )
-DESC_HEAD = 80  # #6185 guess: a dispatch's first 80 description characters tell its rounds apart
+DESC_HEAD = 80  # #6234 guess: a dispatch's first 80 description characters tell its rounds apart
 SCAN_CHUNK = 1 << 20  # #6234 guess: 1 MiB reads keep the claim scan's memory flat
-LABEL_TRIES = 2  # #6184 guess: one retry clears gh's occasional empty reply
+LABEL_TRIES = 2  # #6234 guess: one retry clears gh's occasional empty reply
 LABEL_BATCH = 80  # #6184 guess: issues per GraphQL call, under GitHub's node limit
 LABELS_PER_ISSUE = 30  # #6184 guess: no ticket carries 30 labels
 
@@ -178,14 +178,14 @@ def review_key(name, inp):
     return ""
 
 
-class Use(NamedTuple):
+class ToolUse(NamedTuple):
     ts: float
     id: str
     name: str
     key: str
 
 
-class Result(NamedTuple):
+class ToolResult(NamedTuple):
     ts: float
     error: bool
     head: str
@@ -249,7 +249,7 @@ class Session:
                 continue
             inp = b.get("input") or {}
             name = b.get("name") or ""
-            self.uses.append(Use(ts, b.get("id"), name, review_key(name, inp)))
+            self.uses.append(ToolUse(ts, b.get("id"), name, review_key(name, inp)))
             self._tool_use(ts, b, mid)
             ids.append(b["id"])
         self.ev.append(
@@ -304,7 +304,7 @@ class Session:
             for b in blocks:
                 tid = b.get("tool_use_id")
                 results.append(tid)
-                self.results[tid] = Result(
+                self.results[tid] = ToolResult(
                     ts,
                     bool(b.get("is_error")),
                     text_of(b.get("content"), "\n")[:RESULT_HEAD],
@@ -812,7 +812,9 @@ BOOT = 1000  # #6201 guess: resamples enough for a stable 5th percentile
 ALPHA = 0.05  # #6200 guess: one-sided 95%, the practice note's example level
 CONF = f"{100 * (1 - ALPHA):.0f}%"
 EPS = sys.float_info.epsilon
-TINY = sys.float_info.min / EPS
+TINY = (
+    sys.float_info.min / EPS
+)  # #6234 guess: Lentz's floor, the smallest float with room for one division
 DAY_S = 86400
 PER_RESPONSE_S = 3.2  # #6184 measured 3.16 s fixed cost per response, least squares
 LEVER_DAYS = 7  # #6200 guess: one week holds day-of-week mix
@@ -822,7 +824,7 @@ REVIEWED_MIN = (
 SCRATCH_DAYS = 1  # #6200 measured 0 denies passes 95% after about 2 h
 PROCESSING_DAYS = 14  # #6200 guess: two weeks, as long as the base
 LIVE_LEVERS = ("A", "B", "E")
-LIVE_FROM = re.compile(r"([ABE]):([^=]+)=(.+)")
+LIVE_FROM = re.compile(rf"([{''.join(LIVE_LEVERS)}]):([^=]+)=(.+)")
 LEVERS = (
     ("A", "tool calls per tool-calling response", "rose", 0),
     ("B", "review-wait minutes per reviewed ticket", "fell", REVIEWED_MIN),
@@ -844,6 +846,8 @@ def ratio_parts(lever, r):
         return r["multi_call_responses"], r["tool_responses"]
     if lever == "E":
         return r["job_dir_scratch_denies"], 1
+    if lever == "calls":
+        return r["tool_calls"], 1
     return r["processing_min"], 1
 
 
@@ -870,7 +874,7 @@ def kept_strata(bs, as_, ws):
     )
     weights = {k: ws[k][2] for k in ws}
     coverage = sum(weights[k] for k in keep) / sum(weights.values()) if keep else 0.0
-    return keep, weights, coverage
+    return Strata(keep, weights, coverage)
 
 
 def reading(base, after, lever, rng, *, weights_rows=None):
@@ -1000,7 +1004,7 @@ def fmt(v):
     return f"{v:.3f}" if abs(v) < 10 else f"{v:.1f}"
 
 
-def names(repos):
+def joined(repos):
     return ", ".join(map(str, repos))
 
 
@@ -1035,6 +1039,12 @@ def print_reading(label, rd, *, direction=None, floor=None):
     )
 
 
+class Strata(NamedTuple):
+    keep: list
+    weights: dict
+    coverage: float
+
+
 class Window(NamedTuple):
     rows: list
     undated: list
@@ -1059,6 +1069,10 @@ def after_window(after, starts, *, repos, days, end):
 
 
 def floor_of(win):
+    if win.short:
+        return (
+            f"NO VERDICT: {win.days} d after-window still open in {joined(win.short)}"
+        )
     if win.rows:
         return None
     return f"NO VERDICT: no repo has a complete {win.days} d after-window"
@@ -1066,10 +1080,10 @@ def floor_of(win):
 
 def print_left_out(win, what, end):
     if win.undated:
-        print(f"  no live date for {what}, left out: {names(win.undated)}")
+        print(f"  no live date for {what}, left out: {joined(win.undated)}")
     if win.short:
         print(
-            f"  {win.days} d window not over by the extract's last close {iso(end)}, left out: {names(win.short)}"
+            f"  {win.days} d window not over by the extract's last close {iso(end)}: {joined(win.short)}"
         )
 
 
@@ -1086,13 +1100,16 @@ def compare(base, after, live):
     for key, figure, direction, min_rows in LEVERS:
         win = after_window(after, live[key], repos=repos, days=LEVER_DAYS, end=end)
         rows, floor = win.rows, floor_of(win)
-        rd = reading(base, rows, key, rng) if rows else None
+        rd = None if floor else reading(base, rows, key, rng)
         if not floor and rd and rd["n_after"] < min_rows:
             floor = f"NO VERDICT: {rd['n_after']} rows < {min_rows}"
         print_reading(f"{key}: {figure}", rd, direction=direction, floor=floor)
         print_left_out(win, key, end)
         if key == "A" and rd:
-            calls = sum(r["tool_calls"] for r in rows) / len(rows)
+            strata = kept_strata(*(strata_sums(x, "A") for x in (base, rows, base)))
+            calls = poststratified(
+                strata_sums(rows, "calls"), strata.weights, strata.keep
+            )
             saved = calls * (1 / rd["base"] - 1 / rd["after"]) * PER_RESPONSE_S / 60
             print(
                 f"  minutes per ticket: {saved:.2f} (responses avoided x {PER_RESPONSE_S} s)"
@@ -1136,8 +1153,8 @@ def print_scratch(base, win, end):
         print(
             f"  conditional Poisson test, stratified, exposure in windows: p = {p:.4f}"
         )
-        floor = "PASS" if p < ALPHA else "FAIL"
-    print(f"  gate: fell  -> {floor}")
+        verdict = "PASS" if p < ALPHA else "FAIL"
+    print(f"  gate: fell  -> {floor or verdict}")
     print_left_out(win, "E", end)
     print()
 
@@ -1145,10 +1162,11 @@ def print_scratch(base, win, end):
 def print_processing(base, after, live, *, repos, end, rng):
     label = "Total processing minutes per ticket"
     base_repos = sorted({r["repo"] for r in base}, key=str)
+    lacking = {
+        repo: [lv for lv in LIVE_LEVERS if repo not in live[lv]] for repo in repos
+    }
     missing = [
-        f"{repo} ({', '.join(lv for lv in LIVE_LEVERS if repo not in live[lv])})"
-        for repo in base_repos
-        if any(repo not in live[lv] for lv in LIVE_LEVERS)
+        f"{repo} ({', '.join(lacking[repo])})" for repo in base_repos if lacking[repo]
     ]
     if missing:
         print(
@@ -1158,7 +1176,7 @@ def print_processing(base, after, live, *, repos, end, rng):
     starts = {
         repo: max(live[lv][repo] for lv in LIVE_LEVERS)
         for repo in repos
-        if all(repo in live[lv] for lv in LIVE_LEVERS)
+        if not lacking[repo]
     }
     win = after_window(after, starts, repos=repos, days=PROCESSING_DAYS, end=end)
     floor = floor_of(win)

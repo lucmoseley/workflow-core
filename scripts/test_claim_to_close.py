@@ -457,7 +457,7 @@ def test_each_lever_reads_its_own_live_date(tmp_path, capsys):
     ]
     out = compare(tmp_path, capsys, rows, live=live)
     assert verdict(out["A"]).endswith("PASS")
-    assert "NO VERDICT: no repo has a complete 1 d after-window" in verdict(out["E"])
+    assert "NO VERDICT: 1 d after-window still open in r" in verdict(out["E"])
 
 
 def test_a_repo_with_no_live_date_is_left_out_and_named(tmp_path, capsys):
@@ -489,17 +489,28 @@ def test_a_window_not_over_by_the_extract_end_gives_no_verdict(tmp_path, capsys)
         [after_row(claim="2026-11-22T12:00:00Z") for _ in range(100)],
         live=live_from(when="2026-11-22T00:00:00Z"),
     )
-    assert "NO VERDICT: no repo has a complete 7 d after-window" in verdict(out["A"])
+    assert verdict(out["A"]).endswith("NO VERDICT: 7 d after-window still open in r")
     assert (
-        "  7 d window not over by the extract's last close 2026-11-25T00:00:00Z, left out: r"
+        "  7 d window not over by the extract's last close 2026-11-25T00:00:00Z: r"
         in out["A"]
     )
     assert verdict(out["E"]).endswith("PASS")
 
 
+def test_one_repo_still_open_withholds_the_verdict_from_all(tmp_path, capsys):
+    base = BASE + [row(repo="q") for _ in range(200)]
+    live = [*live_from(), *live_from(repo="q", when="2026-11-22T00:00:00Z")]
+    rows = [after_row() for _ in range(100)] + [
+        after_row(repo="q", claim="2026-11-22T12:00:00Z") for _ in range(100)
+    ]
+    out = compare(tmp_path, capsys, rows, base=base, live=live)
+    assert verdict(out["A"]).endswith("NO VERDICT: 7 d after-window still open in q")
+    assert not any("CI" in x for x in out["A"])
+
+
 def test_processing_under_its_window_prints_the_floor_note_only(tmp_path, capsys):
     out = compare(tmp_path, capsys, [after_row() for _ in range(100)])
-    assert out["T"][0].endswith("NO VERDICT: no repo has a complete 14 d after-window")
+    assert out["T"][0].endswith("NO VERDICT: 14 d after-window still open in r")
     assert not any("CI" in x for x in out["T"])
 
 
@@ -507,6 +518,15 @@ def test_processing_over_a_complete_window_is_context(tmp_path, capsys):
     rows = [after_row(close="2026-12-02T00:00:00Z") for _ in range(100)]
     out = compare(tmp_path, capsys, rows)
     assert any(x.endswith("context, no gate") for x in out["T"])
+
+
+def test_minutes_per_ticket_count_only_kept_strata(tmp_path, capsys):
+    rows = [after_row() for _ in range(100)] + [
+        after_row(repo="new", tool_calls=1000, tool_responses=1000) for _ in range(100)
+    ]
+    out = compare(tmp_path, capsys, rows, live=[*live_from(), *live_from(repo="new")])
+    saved = 14 * (1 / 1.05 - 1 / 1.4) * c.PER_RESPONSE_S / 60
+    assert f"  minutes per ticket: {saved:.2f} (responses avoided x 3.2 s)" in out["A"]
 
 
 def test_scratch_denies_are_post_stratified(tmp_path, capsys):
