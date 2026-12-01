@@ -4,13 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { writeWsl, wslCallLogPath } from "./wsl-fake";
-
-const { readInstalled } = require("./wsl-version.js") as {
-	readInstalled: (
-		bin: string,
-		budgetMs: number,
-	) => { version: string } | { why: string };
-};
+import { readInstalled } from "./wsl-version.js";
 
 // #4082 guess
 const AMPLE_BUDGET_MS = 10_000;

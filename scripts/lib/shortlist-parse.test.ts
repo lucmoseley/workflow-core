@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { buildShortlist, buildShortlistRow } from "./shortlist-fake";
+import { parseShortlist } from "./shortlist-parse.js";
 
-const { parseShortlist } = require("./shortlist-parse.js");
+const rowsOf = (stdout: string) => {
+	const out = parseShortlist(stdout);
+	if ("error" in out) throw new Error(out.error);
+	return out.rows;
+};
 
 describe("parseShortlist's write-sets (#4355)", () => {
 	const shortlist = (conflictGraph: unknown) =>
@@ -17,7 +22,7 @@ describe("parseShortlist's write-sets (#4355)", () => {
 		});
 
 	it("gives each row its predicted write-set and the substrate a session holds", () => {
-		const out = parseShortlist(
+		const rows = rowsOf(
 			shortlist({
 				candidates: [
 					{ number: 1, writeSet: ["a.js", "docs/doc-map.md"] },
@@ -33,7 +38,7 @@ describe("parseShortlist's write-sets (#4355)", () => {
 				],
 			}),
 		);
-		expect(out.rows).toEqual([
+		expect(rows).toEqual([
 			{ number: 1, writeSet: ["a.js", "docs/doc-map.md"] },
 			{
 				number: 2,
@@ -53,16 +58,14 @@ describe("parseShortlist's write-sets (#4355)", () => {
 
 describe("the run tests' shortlist fake (#4358)", () => {
 	it("parses its bare default with no error, reading no row", () => {
-		const out = parseShortlist(JSON.stringify(buildShortlist()));
-		expect(out).not.toHaveProperty("error");
-		expect(out.rows).toEqual([]);
+		const rows = rowsOf(JSON.stringify(buildShortlist()));
+		expect(rows).toEqual([]);
 	});
 
 	it("parses a row with no error, reading it back whole with an empty write-set", () => {
-		const out = parseShortlist(
+		const rows = rowsOf(
 			JSON.stringify(buildShortlist({ frontier: [buildShortlistRow()] })),
 		);
-		expect(out).not.toHaveProperty("error");
-		expect(out.rows).toEqual([{ ...buildShortlistRow(), writeSet: [] }]);
+		expect(rows).toEqual([{ ...buildShortlistRow(), writeSet: [] }]);
 	});
 });
