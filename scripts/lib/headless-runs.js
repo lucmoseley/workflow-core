@@ -26,7 +26,7 @@ const CREDIT_REFUSAL = /credit balance is too low|billing_error/i;
  * @property {string} seat
  * @property {string} keyVar
  * @property {string} cwd
- * @property {string} prompt
+ * @property {string} [prompt]
  * @property {string} log
  * @property {string} stderr
  * @property {number} launchedAt
@@ -127,19 +127,13 @@ function isRunRecord(v) {
 	const o = asObject(v);
 	return (
 		o !== null &&
-		[
-			"jobId",
-			"sessionId",
-			"seat",
-			"keyVar",
-			"cwd",
-			"prompt",
-			"log",
-			"stderr",
-		].every((k) => typeof o[k] === "string") &&
+		["jobId", "sessionId", "seat", "keyVar", "cwd", "log", "stderr"].every(
+			(k) => typeof o[k] === "string",
+		) &&
 		["pid", "pgid", "launchedAt"].every((k) => typeof o[k] === "number") &&
 		isStringOrNull(o.procStart) &&
 		isStringOrNull(o.bootId) &&
+		(o.prompt === undefined || typeof o.prompt === "string") &&
 		(o.founderReply === undefined || o.founderReply === true)
 	);
 }

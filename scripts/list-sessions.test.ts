@@ -90,6 +90,18 @@ describe("list-sessions (#4224)", () => {
 		]);
 	});
 
+	it("lists a headless run whose record carries no prompt (#6120)", () => {
+		writeHeadlessRun(path.join(dir, "refill"), "0123abcd", "id-run", {
+			seat: b,
+			prompt: undefined,
+		});
+		const r = run("--json");
+		expect(r.status).toBe(0);
+		const { rows, failures } = JSON.parse(r.stdout);
+		expect(failures).toEqual([]);
+		expect(rows.map((x: { id: string }) => x.id)).toContain("0123abcd");
+	});
+
 	it("names a dir that will not read and exits non-zero, still printing the rest", () => {
 		fs.writeFileSync(path.join(dir, "b-fails"), "");
 		const r = run();
