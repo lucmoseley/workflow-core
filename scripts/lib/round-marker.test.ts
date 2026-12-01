@@ -1,16 +1,8 @@
 // @vitest-environment node
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-
-const { Q_MARKER, roundNumber, hasRoundMarker } = createRequire(__filename)(
-	"./round-marker.js",
-) as {
-	Q_MARKER: RegExp;
-	roundNumber: (line: string) => string | null;
-	hasRoundMarker: (message: string) => boolean;
-};
+import { hasRoundMarker, Q_MARKER, roundNumber } from "./round-marker.js";
 
 describe("roundNumber", () => {
 	it("reads the number off a marker at the start of the line", () => {

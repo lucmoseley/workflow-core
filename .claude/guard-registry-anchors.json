@@ -104,7 +104,7 @@
 	"scripts/vitest-inflight-reporter.ts": "a5738a24dc594cae",
 	"scripts/vitest-json-reporter.ts": "bbfe52a616ed8e54",
 	"scripts/vitest-pass-reporter.ts": "bb19854105e0a0ca",
-	"scripts/vitest-temp-root.ts": "2037170023bc9445",
+	"scripts/vitest-temp-root.ts": "848cfe86a7f0f126",
 	"scripts/vitest-tree-watch.ts": "9dac6519ce6bb366",
 	"scripts/watch-artefact.js": "bc0d1d93b012c3a4",
 	"scripts/write-self-plugin-marker.sh": "6b4f2057725054dd"
