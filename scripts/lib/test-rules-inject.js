@@ -1,4 +1,4 @@
-const { COLLECTED_TEST, isTestKind } = require("./test-kind.js");
+const { isTestKindOrCollectedTest } = require("./test-kind.js");
 const { treeOrHost } = require("./tree-or.js");
 
 /**
@@ -8,8 +8,7 @@ const { treeOrHost } = require("./tree-or.js");
  */
 function decide(file, ctx) {
 	const rel = treeOrHost(ctx).repoRel(file);
-	if (rel === null || !(isTestKind(rel) || COLLECTED_TEST.test(rel)))
-		return null;
+	if (rel === null || !isTestKindOrCollectedTest(rel)) return null;
 	return {
 		injectRules: ["test-run-cost", "test-time-seam", "test-reads-visible"],
 	};
