@@ -90,8 +90,8 @@ const ROLE_STYLES = {
  * @typedef {{seat: string, keyVar: string, why: string}
  *   | {seat: null, why: string}
  *   | {seat: string, keyVar: string, grantUsd: number, headroomUsd: number, exhausted: boolean,
- *     creditReadAt: number|null, runningReadAt: number|null,
- *     noLaunchLeft: boolean, running: number}} OverflowKey
+ *     creditReadAt: number|null, creditReadFailure: string|null,
+ *     runningReadAt: number|null, noLaunchLeft: boolean, running: number}} OverflowKey
  * @typedef {Exclude<OverflowKey, {why: string}>} ReadKey
  * @typedef {{running: boolean, stopRequested: boolean,
  *   stop: {reason: string, at: number, detail: string}|null, crashed: boolean,
@@ -388,6 +388,7 @@ function buildKeyFigure(
 	const figure = `of $${Math.floor(grantUsd)}`;
 	const usd = exhausted ? 0 : Math.floor(Math.max(headroomUsd, 0));
 	if (creditReadAt === null) return `${exhausted ? "" : "~"}$${usd} ${figure}`;
+	if (grantUsd === 0) return `expired (${describeAgo(creditReadAt, now)})`;
 	return `$${usd} ${figure} (${describeAgo(creditReadAt, now)})`;
 }
 
@@ -497,14 +498,24 @@ function buildCreditRows(status, now) {
 	return [
 		SIBLING_GAP,
 		{ text: "API credits left", role },
-		...buildKeysInPlanOrder(status).map((key) => {
+		...buildKeysInPlanOrder(status).flatMap((key) => {
 			const name = buildSeatLabel({ seat: key.seat }).replace("~/", "");
-			return "why" in key
-				? {
+			if ("why" in key)
+				return [
+					{
 						text: `  ${name}  unread: ${key.why}`,
 						role: /** @type {Role} */ ("secondary"),
-					}
-				: { text: `  ${name}  ${buildKeyFigure(key, now)}`, role };
+					},
+				];
+			const figure = { text: `  ${name}  ${buildKeyFigure(key, now)}`, role };
+			if (key.creditReadFailure === null) return [figure];
+			return [
+				figure,
+				{
+					text: `    Console read failed: ${key.creditReadFailure}`,
+					role: /** @type {Role} */ ("secondary"),
+				},
+			];
 		}),
 		SIBLING_GAP,
 		!spending && isAllUsedUp(status)
