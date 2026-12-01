@@ -124,7 +124,7 @@ const REPEATED_BY: Record<string, string | null> = {
 	"scripts/lib/test-gate.js": "npm run test --",
 };
 
-it("skips on the batch only gates a workflow on a lander push repeats, or the merge set runs, and on both sets only a manifest each lander merge renders (#4545, #4573)", () => {
+it("skips on the batch only gates a workflow on a lander push repeats, or the merge set runs, and gates no manifest each lander merge renders (#4545, #4573, #6226)", () => {
 	const hook = fs.readFileSync(".husky/pre-commit", "utf8");
 	const workflows = [
 		fs.readFileSync(".github/workflows/ci.yml", "utf8"),
@@ -146,16 +146,15 @@ it("skips on the batch only gates a workflow on a lander push repeats, or the me
 			});
 	const rendered = [...REGENERATED_FILES.values()].map((r) => r.generator);
 	const rows = GATES.filter(
-		(g) =>
-			(g.lander === "merge" || g.lander === "none") &&
-			!rendered.includes(g.script),
+		(g) => g.lander === "merge" || g.lander === "none",
 	).map((g) => g.script);
 	expect([...skipped("lander_batch"), ...rows].sort()).toEqual(
 		Object.keys(REPEATED_BY).sort(),
 	);
 	for (const [gate, step] of Object.entries(REPEATED_BY))
 		if (step !== null) expect(workflows, gate).toContain(step);
-	const neither = GATES.filter((g) => rendered.includes(g.script));
-	expect(neither.length).toBeGreaterThan(0);
-	for (const g of neither) expect(g.lander, g.id).toBe("none");
+	expect(rendered.length).toBeGreaterThan(0);
+	expect(
+		GATES.filter((g) => rendered.includes(g.script)).map((g) => g.id),
+	).toEqual([]);
 });

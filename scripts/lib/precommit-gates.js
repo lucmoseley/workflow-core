@@ -1,6 +1,6 @@
 const path = require("node:path");
 const { coreRoot } = require("./script-path.js");
-const { JS_TEST_FILE, PY_TEST_FILE } = require("./test-kind.mts");
+const { JS_TEST_FILE } = require("./test-kind.mts");
 
 const JS_TEST = JS_TEST_FILE.source;
 
@@ -75,19 +75,6 @@ const GATES = [
 				"or AGENTS.md, refusing only one that adds a fault of its own",
 		},
 		floor: false,
-	},
-	{
-		id: "test-read-edges",
-		script: "scripts/generate-test-read-edges.js",
-		lander: "none",
-		args: ["--check"],
-		arm: {
-			pattern: new RegExp(
-				String.raw`${JS_TEST}|${PY_TEST_FILE.source}|^docs/test-read-edges\.json$`,
-			),
-		},
-		policy: "gate",
-		kind: "program",
 	},
 	{
 		id: "review-hold",

@@ -54,7 +54,7 @@
 	"scripts/guard-inventory.js": "5f3e8fd58c3301b5",
 	"scripts/guard-jev-advisory.js": "813ccaefebccd02d",
 	"scripts/guard-lost-deny.js": "fc134316b9295648",
-	"scripts/guard-lost-verdict.js": "d3bec95dbe4674c5",
+	"scripts/guard-lost-verdict.js": "43575391d0c32280",
 	"scripts/guard-main-checkout-job.js": "8848f7e235ecfd0c",
 	"scripts/guard-paste-self-match.js": "c246ca7377b5220d",
 	"scripts/guard-plugin-gap.js": "eb481df78f3d578f",

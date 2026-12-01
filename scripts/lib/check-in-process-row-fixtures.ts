@@ -38,7 +38,6 @@ export const ROW_FIXTURES: Record<string, RowFixture> = {
 			},
 		},
 	},
-	"test-read-edges": { path: "docs/test-read-edges.json" },
 	"comment-policy": {
 		fault: {
 			inherited: { "scripts/a.js": "const a = 1;\n// first note\n" },
