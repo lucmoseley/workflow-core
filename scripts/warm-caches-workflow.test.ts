@@ -9,6 +9,9 @@ import { loadWorkflow } from "./lib/workflow-yaml-testkit";
 const WORKFLOWS = path.join(ROOT, ".github/workflows");
 const WARM = "warm-caches.yml";
 const load = (file: string) => loadWorkflow(path.join(WORKFLOWS, file));
+// The runner image's preinstalled Node can sit below the engines floor:
+// https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Readme.md
+const RUNS_NODE = /(^|[\s;&|(])(node|npm|npx)\s/m;
 
 // A bare major is satisfied by any matching Node in the runner's tool cache:
 // https://github.com/actions/setup-node/blob/main/docs/advanced-usage.md#check-latest-version
@@ -26,11 +29,20 @@ it("sets up Node at the engines floor in every workflow and warms that one", () 
 		if (file === WARM || !/\.ya?ml$/.test(file)) continue;
 		for (const [name, job] of Object.entries(load(file).jobs)) {
 			const steps = job.steps ?? [];
-			const setup = steps.find((s) =>
+			const at = steps.findIndex((s) =>
 				s.uses?.startsWith("actions/setup-node@"),
 			);
-			if (steps.some((s) => s.uses === "./.github/actions/node-deps"))
-				expect(setup, `${file} ${name} sets up no Node`).toBeDefined();
+			const firstUse = steps.findIndex(
+				(s) =>
+					s.uses === "./.github/actions/node-deps" ||
+					RUNS_NODE.test(s.run ?? ""),
+			);
+			if (firstUse !== -1)
+				expect(
+					at >= 0 && at < firstUse,
+					`${file} ${name} sets up no Node before its first use`,
+				).toBe(true);
+			const setup = steps[at];
 			if (!setup) continue;
 			seen++;
 			expect(String(setup.with?.["node-version"]), `${file} ${name}`).toBe(

@@ -44,6 +44,9 @@ jobs:
             scripts/queue-wait-alarm.js
             scripts/lib
           sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "^24.12.0"
       - name: Read the oldest queue ref's wait
         env:
           GH_TOKEN: ${{ github.token }}
