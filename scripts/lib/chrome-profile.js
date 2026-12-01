@@ -136,4 +136,4 @@ async function wakeOnce(seat, deps) {
 	);
 }
 
-module.exports = { findChromeProfile, wakeChromeProfile };
+module.exports = { wakeChromeProfile };
