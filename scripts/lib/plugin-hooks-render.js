@@ -15,7 +15,9 @@ const PLUGIN_PREFIX = `"\${CLAUDE_PLUGIN_ROOT}"/scripts/`;
 const MAIN_CHECKOUT_LEFT =
 	/CLAUDE_PROJECT_DIR|\$\{CLAUDE_PLUGIN_ROOT\}"?\/\.\./;
 
-const COMPILE_CACHE = `export NODE_COMPILE_CACHE="\${NODE_COMPILE_CACHE:-\${TMPDIR:-/tmp}/node-compile-cache}"; `;
+const COMPILE_CACHE = `export NODE_COMPILE_CACHE="\${NODE_COMPILE_CACHE:-\${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}"; `;
+
+const ANY_COMPILE_CACHE = /^export NODE_COMPILE_CACHE="[^"]*"; /;
 
 const DENY_EVENT = "PreToolUse";
 const FAIL_CLOSED = "block";
@@ -64,6 +66,12 @@ function registrationLabel(guard, event, matcher, h) {
 	].join(" ");
 }
 
+/** @param {import("./core-hooks.js").Hook} h */
+const guardOf = (h) =>
+	guardKey(h.command ?? "", Array.isArray(h.args) ? h.args : undefined).split(
+		" ",
+	)[0] ?? "";
+
 /**
  * @param {import("./core-hooks.js").Hook} h
  * @param {string} event
@@ -72,8 +80,7 @@ function registrationLabel(guard, event, matcher, h) {
  * @returns {{hook: import("./core-hooks.js").Hook, drift?: string}}
  */
 function failClosedHook(h, event, matcher, isDenyCapable) {
-	const args = Array.isArray(h.args) ? h.args : undefined;
-	const guard = guardKey(h.command ?? "", args).split(" ")[0] ?? "";
+	const guard = guardOf(h);
 	const block = event === DENY_EVENT && guard !== "" && isDenyCapable(guard);
 	if ((h.onFailure === FAIL_CLOSED) === block) return { hook: h };
 	const { onFailure: _dropped, ...rest } = h;
@@ -117,7 +124,6 @@ const withFailClosed = (hooks, isDenyCapable) =>
 	);
 
 /**
- * #6244
  * @param {import("./core-hooks.js").Hooks} hooks
  * @returns {{hooks: import("./core-hooks.js").Hooks, drift: string[]}}
  */
@@ -125,10 +131,12 @@ const withCompileCache = (hooks) =>
 	normalise(hooks, (h, event, matcher) => {
 		if (typeof h.command !== "string" || h.command.startsWith(COMPILE_CACHE))
 			return { hook: h };
-		const guard = guardKey(h.command, h.args).split(" ")[0] ?? "";
 		return {
-			hook: { ...h, command: `${COMPILE_CACHE}${h.command}` },
-			drift: `${registrationLabel(guard, event, matcher, h)} lacks the NODE_COMPILE_CACHE export`,
+			hook: {
+				...h,
+				command: `${COMPILE_CACHE}${h.command.replace(ANY_COMPILE_CACHE, "")}`,
+			},
+			drift: `${registrationLabel(guardOf(h), event, matcher, h)} lacks the NODE_COMPILE_CACHE export`,
 		};
 	});
 
@@ -178,7 +186,6 @@ function renderAt(root) {
 }
 
 module.exports = {
-	COMPILE_CACHE,
 	ENTRY,
 	OUT,
 	renderAt,
