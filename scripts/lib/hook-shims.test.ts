@@ -118,10 +118,10 @@ describe("keepShims", () => {
 		expect(calls.runs).toBe(1);
 	});
 
-	it("reads both spellings of the main-checkout prefix, and shims a .js as node", () => {
+	it("reads both spellings of the main-checkout prefix, and shims a .js or .mts as node (#6227)", () => {
 		const { ports, disk } = fakePorts({
 			hooksByRev: {
-				old: hooksNaming("guard-a.js", "guard-b.sh"),
+				old: hooksNaming("guard-a.js", "guard-b.sh", "guard-c.mts"),
 				new: "{}",
 			},
 			agents: buildStartedAt(150),
@@ -129,10 +129,10 @@ describe("keepShims", () => {
 		expect(keepShims(ports).wrote.sort()).toEqual([
 			"scripts/guard-a.js",
 			"scripts/guard-b.sh",
+			"scripts/guard-c.mts",
 		]);
-		expect(disk["scripts/guard-a.js"]).toMatch(
-			/^\/\/ .*\nprocess\.stdin\.resume\(\);\n$/,
-		);
+		for (const rel of ["scripts/guard-a.js", "scripts/guard-c.mts"])
+			expect(disk[rel]).toMatch(/^\/\/ .*\nprocess\.stdin\.resume\(\);\n$/);
 	});
 
 	it("names nothing in a hooks file that will not parse", () => {
@@ -174,6 +174,23 @@ describe("keepShims", () => {
 		});
 		expect(disk).not.toHaveProperty(["scripts/guard-x.sh"]);
 		expect(calls.exclude).toBe("*.log\n");
+	});
+
+	it("removes a .mts shim, and its exclude line, once no live session's start names it (#6227)", () => {
+		const ported = {
+			hooksByRev: { old: hooksNaming("guard-y.mts"), new: "{}" },
+		};
+		const first = fakePorts({ ...ported, agents: buildStartedAt(150) });
+		expect(keepShims(first.ports).wrote).toEqual(["scripts/guard-y.mts"]);
+		const { ports, disk, calls } = fakePorts({
+			...ported,
+			agents: buildStartedAt(250),
+			disk: first.disk,
+			exclude: first.calls.exclude,
+		});
+		expect(keepShims(ports).removed).toEqual(["scripts/guard-y.mts"]);
+		expect(disk).not.toHaveProperty(["scripts/guard-y.mts"]);
+		expect(calls.exclude).not.toContain("guard-y.mts");
 	});
 
 	it("keeps one exclude block however often it runs", () => {

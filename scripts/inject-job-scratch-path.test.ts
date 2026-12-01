@@ -5,9 +5,9 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineTemplate, trioTemplate } from "./lib/git-fixture";
 import { readGuardErrorsLog } from "./lib/guard-errors-log";
-import { runInProcess } from "./lib/run-in-process.js";
+import { keptSpawn } from "./lib/kept-spawn.js";
 
-const HOOK = path.join(__dirname, "inject-job-scratch-path.js");
+const HOOK = path.join(__dirname, "inject-job-scratch-path.mts");
 const SID = "abcdef12-3456-7890-abcd-ef1234567890";
 // guess, #6217: the spec's notice ceiling, untraced
 const CEILING_BYTES = 600;
@@ -40,8 +40,9 @@ const run = (
 	env: Record<string, string | undefined> = { CLAUDE_JOB_DIR: jobDir },
 	cwd = tmp,
 ) => {
-	const r = runInProcess(HOOK, [], {
-		stdin,
+	const r = keptSpawn("boundary").spawnSync(process.execPath, [HOOK], {
+		input: stdin,
+		encoding: "utf8",
 		cwd,
 		env: {
 			...process.env,

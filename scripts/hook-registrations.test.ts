@@ -419,7 +419,7 @@ const REGISTRATIONS: Registration[] = [
 	},
 	{
 		event: "SessionStart",
-		id: "scripts/inject-job-scratch-path.js",
+		id: "scripts/inject-job-scratch-path.mts",
 		matcher: null,
 		covers: [],
 	},
@@ -509,14 +509,14 @@ describe("hook registrations", () => {
 			);
 			const found = registrationsOf(
 				"SessionStart",
-				"scripts/inject-job-scratch-path.js",
+				"scripts/inject-job-scratch-path.mts",
 				settings,
 			);
 			expect(found).toHaveLength(1);
 			expect(found[0].matcher ?? null).toBeNull();
 			expect(found[0].timeout).toBeLessThanOrEqual(SHORT_TIMEOUT_S);
 			expect(buildCommandLine(found[0])).toMatch(
-				/^command -v node >\/dev\/null 2>&1 && node .*\/scripts\/inject-job-scratch-path\.js \|\| true$/,
+				/^command -v node >\/dev\/null 2>&1 && node .*\/scripts\/inject-job-scratch-path\.mts \|\| true$/,
 			);
 		},
 	);

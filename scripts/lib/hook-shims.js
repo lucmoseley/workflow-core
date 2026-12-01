@@ -6,7 +6,7 @@ const MARK = "wfc hook shim (#2879)";
 const EXCLUDE_BEGIN = `# ${MARK}: managed by scripts/keep-hook-shims.js`;
 const EXCLUDE_END = `# end ${MARK}`;
 
-const SCRIPT_RE = /(?<![\w./$}"-])scripts\/[\w./-]+\.(?:sh|js)/g;
+const SCRIPT_RE = /(?<![\w./$}"-])scripts\/[\w./-]+\.(?:sh|js|mts)/g;
 
 /**
  * @param {import("./agent-liveness.js").Listing} listed
@@ -65,7 +65,7 @@ function heldRevs(reflog, earliest) {
  * @returns {string}
  */
 function shimText(rel) {
-	return rel.endsWith(".js")
+	return /\.(?:js|mts)$/.test(rel)
 		? `// ${MARK}: a live session still runs this retired hook script's line.\nprocess.stdin.resume();\n`
 		: `#!/usr/bin/env bash\n# ${MARK}: a live session still runs this retired hook script's line.\ncat >/dev/null\nexit 0\n`;
 }
@@ -121,7 +121,7 @@ function keepShims(ports, { lazy = false } = {}) {
 		.untracked()
 		.filter(
 			(rel) =>
-				/\.(?:sh|js)$/.test(rel) && ports.readFile(rel) === shimText(rel),
+				/\.(?:sh|js|mts)$/.test(rel) && ports.readFile(rel) === shimText(rel),
 		);
 	if (lazy && shims.length === 0 && ports.deletedSinceLastRun()?.length === 0) {
 		ports.recordRun();
