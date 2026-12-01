@@ -20,12 +20,7 @@ const {
 // guess, origin untraced, #5621
 const STALE_CLAIM_DAYS = 14;
 
-const WORK_EVENTS = new Set([
-	"commented",
-	"referenced",
-	"committed",
-	"cross-referenced",
-]);
+const WORK_EVENTS = new Set(["commented", "referenced", "cross-referenced"]);
 
 /**
  * @param {unknown} rows
