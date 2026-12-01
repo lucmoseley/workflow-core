@@ -2,16 +2,14 @@
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineTemplate } from "./git-fixture";
+import { ownQueueRef, pushedRef, readUnpushedRef } from "./landing-refs.js";
 import { gitIn } from "./repo-tree-testkit";
 import { runInProcess } from "./run-in-process";
 
-const { ownQueueRef, pushedRef, readUnpushedRef } =
-	createRequire(__filename)("./landing-refs.js");
 const SCRIPT = path.join(__dirname, "landing-refs.js");
 
 let root: string;

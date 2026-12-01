@@ -1,17 +1,9 @@
 // @vitest-environment node
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-
-const { rotateLog } = createRequire(__filename)("./log-rotate.js") as {
-	rotateLog: (
-		logPath: string,
-		readSize: number,
-		options: { fs?: unknown; limit?: number },
-	) => string | null;
-};
+import { rotateLog } from "./log-rotate.js";
 
 const LOG = "/nowhere/errors.log";
 
@@ -25,7 +17,7 @@ function fakeFs(opts: {
 		renames,
 		statSync(_p: string) {
 			if (opts.statThrows) throw opts.statThrows;
-			return { size: opts.size };
+			return { size: opts.size ?? 0 };
 		},
 		renameSync(from: string, to: string) {
 			if (opts.renameThrows) throw opts.renameThrows;

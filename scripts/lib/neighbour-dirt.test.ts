@@ -1,4 +1,3 @@
-import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
 import {
 	buildLiveHolder,
@@ -8,10 +7,7 @@ import {
 	putLock,
 	registerSession,
 } from "./arbiter-testkit";
-
-const { readClaimedElsewhere } = createRequire(import.meta.url)(
-	"./neighbour-dirt.js",
-);
+import { readClaimedElsewhere } from "./neighbour-dirt.js";
 
 const sb = freshSandbox(gitRepo);
 

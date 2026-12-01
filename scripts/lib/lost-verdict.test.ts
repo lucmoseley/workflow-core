@@ -4,14 +4,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { fakeKitContext } from "./kit-context-fake";
+import { decide } from "./lost-verdict.js";
+import { buildHostPorts } from "./lost-verdict-host.js";
 import { dirPath, recordRun } from "./test-log.js";
-
-const { decide } = require("./lost-verdict.js") as {
-	decide: (command: string, ctx: object) => { context: string } | null;
-};
-const { buildHostPorts } = require("./lost-verdict-host.js") as {
-	buildHostPorts: (env: object) => Record<string, unknown>;
-};
 
 const SID = "sess-1575";
 const CALL_MS = 60_000;
