@@ -3968,6 +3968,7 @@
 			".claude/skills/new-repo/scripts/new-repo-resume-hook.test.ts",
 			".claude/skills/new-repo/scripts/new-repo-resume.test.ts",
 			".claude/skills/new-repo/scripts/new-repo.test.ts",
+			"scripts/adopter-ci.test.ts",
 			"scripts/answer-review-reversals.test.ts",
 			"scripts/arm-tasks.test.ts",
 			"scripts/build-arm-sandbox.test.ts",
