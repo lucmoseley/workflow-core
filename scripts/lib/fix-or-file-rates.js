@@ -1,4 +1,5 @@
 const { readJsonl } = require("./jsonl.js");
+const { isOptionalNumber, isOptionalString } = require("./json-shape.js");
 
 // guess, #5827: brackets the 0.5 default and the 0.7 to 0.8 knee the labelled set shows
 const THRESHOLDS = [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9];
@@ -21,14 +22,13 @@ function parseLabelRow(row, where) {
 	if (label !== null && typeof label !== "boolean")
 		throw new Error(`${where}: label is neither a boolean nor null`);
 	if (typeof kind !== "string") throw new Error(`${where}: no string kind`);
-	if (text !== undefined && typeof text !== "string")
+	if (!isOptionalString(text))
 		throw new Error(`${where}: text is not a string`);
-	if (transcript !== undefined && typeof transcript !== "string")
+	if (!isOptionalString(transcript))
 		throw new Error(`${where}: transcript is not a string`);
-	if (textHash !== undefined && typeof textHash !== "string")
+	if (!isOptionalString(textHash))
 		throw new Error(`${where}: textHash is not a string`);
-	if (p !== undefined && typeof p !== "number")
-		throw new Error(`${where}: p is not a number`);
+	if (!isOptionalNumber(p)) throw new Error(`${where}: p is not a number`);
 	return { id, repo, label, kind, text, transcript, textHash, p };
 }
 

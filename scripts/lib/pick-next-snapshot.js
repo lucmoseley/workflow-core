@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
-const { asObject } = require("./json-shape.js");
+const { asObject, isNumberOrNull } = require("./json-shape.js");
 const { markersDir } = require("./marker-root.js");
 
 /**
@@ -50,10 +50,7 @@ function isSnapshot(v) {
 			(Array.isArray(s.argv) && s.argv.every((a) => typeof a === "string"))) &&
 		isRowsOrAbsent(s.excluded, isReasoned) &&
 		isRowsOrAbsent(s.notLaunched, isReasoned) &&
-		isRowsOrAbsent(
-			s.waiting,
-			(row) => row.days === null || typeof row.days === "number",
-		) &&
+		isRowsOrAbsent(s.waiting, (row) => isNumberOrNull(row.days)) &&
 		isRowsOrAbsent(s.parked) &&
 		isRowsOrAbsent(s.frontier)
 	);

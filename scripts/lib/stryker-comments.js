@@ -3,7 +3,7 @@ const { createRequire } = require("node:module");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { caught } = require("./caught.js");
-const { asObject } = require("./json-shape.js");
+const { asObject, isStringOrNull } = require("./json-shape.js");
 const { parseErrorFirstLine } = require("./first-line.js");
 const { readFdAll } = require("./read-fd.js");
 const { writeFd } = require("./write-fd.js");
@@ -195,8 +195,7 @@ function isParseRequest(value) {
 	const request = asObject(value);
 	return (
 		typeof request?.root === "string" &&
-		(request.strykerConfig === null ||
-			typeof request.strykerConfig === "string") &&
+		isStringOrNull(request.strykerConfig) &&
 		Array.isArray(request.entries) &&
 		request.entries.every(isParseEntry)
 	);

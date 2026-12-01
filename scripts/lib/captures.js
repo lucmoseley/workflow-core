@@ -8,6 +8,7 @@ const {
 	asObject,
 	objectsOrThrow,
 	stringOrUndefined,
+	isOptionalString,
 } = require("./json-shape.js");
 
 const MARKER = "**Captured fact:**";
@@ -141,7 +142,7 @@ function isStoredCapture(v) {
 		o !== null &&
 		typeof o.id === "number" &&
 		typeof o.issue === "number" &&
-		(o.url === undefined || typeof o.url === "string") &&
+		isOptionalString(o.url) &&
 		typeof o.createdAt === "string"
 	);
 }

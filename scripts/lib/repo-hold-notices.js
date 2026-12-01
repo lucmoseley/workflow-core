@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { writeFileAtomic } = require("./atomic-write.js");
 const { caught } = require("./caught.js");
-const { asObject, objectsOrThrow } = require("./json-shape.js");
+const { asObject, objectsOrThrow, isNumberOrNull } = require("./json-shape.js");
 const { gh, ghJson, parseErrLine } = require("./gh.js");
 const { refillPath } = require("./refill-dir.js");
 const {
@@ -158,10 +158,7 @@ function readProbePage(file, log) {
 		const value = asObject(JSON.parse(fs.readFileSync(file, "utf8")));
 		const raisedAt = value?.raisedAt;
 		const at = value?.at;
-		if (
-			(typeof raisedAt === "number" || raisedAt === null) &&
-			typeof at === "number"
-		)
+		if (isNumberOrNull(raisedAt) && typeof at === "number")
 			return { raisedAt, at };
 	} catch (err) {
 		if (caught(err).code === "ENOENT") return null;
