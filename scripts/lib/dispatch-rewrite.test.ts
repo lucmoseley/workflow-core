@@ -40,6 +40,7 @@ function rewrite(
 			session: "s1",
 			artefactFile: () => file,
 			makeDir: (at: string) => made.push(at) > 0,
+			markReviewInFlight: () => undefined,
 			isFile: () => burn,
 			log: (what: string) => logged.push(what),
 			ruleText: () => "",
@@ -252,6 +253,7 @@ describe("a routed-away session, in either mode (#4992)", () => {
 				session: "s1",
 				artefactFile: () => FILE,
 				makeDir: () => true,
+				markReviewInFlight: () => undefined,
 				isFile: () => false,
 				log: () => undefined,
 				ruleText: (id: string) => `rule ${id}`,
@@ -453,6 +455,45 @@ describe("the artefact line", () => {
 		expect(path.isAbsolute(pathOf(a))).toBe(true);
 		expect(path.isAbsolute(pathOf(b))).toBe(true);
 		expect(pathOf(a)).not.toBe(pathOf(b));
+	});
+});
+
+describe("a review-axis dispatch, recorded as in flight (#6220)", () => {
+	const record = (sid = "s1") =>
+		path.join(
+			project,
+			".claude",
+			"tmp",
+			"markers",
+			`.codereview-inflight-${sid}`,
+		);
+
+	it.each(["standards", "spec", "comments"])(
+		"writes this session's record, holding the dispatch time, for the %s axis",
+		(axis) => {
+			const before = Math.floor(Date.now() / 1000);
+			envelopeOf(
+				buildDispatch({
+					prompt: `Review it.\nArtefact: .claude/tmp/review-${axis}-s1.md`,
+				}),
+			);
+			const at = Number(fs.readFileSync(record(), "utf8").trim());
+			expect(at).toBeGreaterThanOrEqual(before);
+			expect(at).toBeLessThanOrEqual(Math.floor(Date.now() / 1000));
+		},
+	);
+
+	it.each([
+		["no artefact line", "Review it."],
+		["another artefact path", "Artefact: .claude/tmp/agents/review-s1.md"],
+		[
+			"another session's review path",
+			"Artefact: .claude/tmp/review-spec-s2.md",
+		],
+		["an unsuffixed review path", "Artefact: .claude/tmp/review-spec.md"],
+	])("writes none on %s", (_, prompt) => {
+		envelopeOf(buildDispatch({ prompt }));
+		expect(fs.existsSync(record())).toBe(false);
 	});
 });
 

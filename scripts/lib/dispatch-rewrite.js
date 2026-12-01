@@ -2,10 +2,12 @@ const path = require("node:path");
 const { isBackgroundJob } = require("./job-paths.js");
 const { caught } = require("./caught.js");
 const {
+	artefactPath,
 	injectArtefact,
 	buildWatchNote,
 	JOB_WAIT,
 } = require("./dispatch-artefact.js");
+const { reviewSuffix } = require("./review-suffix.js");
 const { tierDeparture, untrackedSearch } = require("./dispatch-rules.js");
 const { shellQuote } = require("./sh-quote.mts");
 
@@ -14,6 +16,7 @@ const { shellQuote } = require("./sh-quote.mts");
  * "corePaths" | "env" | "input" | "isFile" | "log" | "ruleText" | "session"> & {
  * artefactFile: (description: unknown) => string,
  * makeDir: (dir: string) => boolean,
+ * markReviewInFlight: (session: string) => void,
  * sessionModel: (session: string) => string,
  * }} RewriteContext
  * @typedef {import("./guard-entry.js").Injection} Injection
@@ -159,6 +162,33 @@ function isBurnApplied(table, ctx) {
 	return ctx.isFile(marker);
 }
 
+const REVIEW_AXIS_ARTEFACT = /^review-[a-z]+(-[A-Za-z0-9_-]{1,8})\.md$/;
+
+/**
+ * @param {Record<string, unknown>} input
+ * @param {string} session
+ */
+function isReviewAxisDispatch(input, session) {
+	const named = artefactPath(input.prompt);
+	if (named === null || !session) return false;
+	const m = REVIEW_AXIS_ARTEFACT.exec(path.basename(named));
+	return m !== null && m[1] === reviewSuffix(session);
+}
+
+/**
+ * @param {RewriteContext} ctx
+ */
+function recordReviewInFlight(ctx) {
+	if (!isReviewAxisDispatch(ctx.input, ctx.session)) return;
+	try {
+		ctx.markReviewInFlight(ctx.session);
+	} catch (e) {
+		ctx.log(
+			`review in-flight record not written — the Stop guard may nag while this review runs: ${caught(e).message}`,
+		);
+	}
+}
+
 /**
  * @param {ModelTable} table
  * @param {string} inherited
@@ -207,6 +237,7 @@ function decide(_prompt, ctx) {
 		);
 		return null;
 	}
+	recordReviewInFlight(ctx);
 	if (!out) return null;
 	if (out.artefact && !ctx.makeDir(path.dirname(out.artefact)))
 		ctx.log(

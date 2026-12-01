@@ -217,6 +217,7 @@ function buildWatchNote(call, watch, home, job = false) {
 module.exports = {
 	agentTypeOf,
 	artefactFile,
+	artefactPath,
 	injectArtefact,
 	buildWatchNote,
 	JOB_WAIT,
