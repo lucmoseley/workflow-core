@@ -237,9 +237,7 @@ describe("the id grammar is the path-traversal defence", () => {
 	for (const id of [null, undefined, 42, {}]) {
 		it(`Node refuses ${JSON.stringify(id) ?? "undefined"} as an id`, () => {
 			store({ "commit-pathspec.txt": PATHSPEC });
-			expect(() => readRuleText(id as unknown as string)).toThrow(
-				/is not a rule id/,
-			);
+			expect(() => readRuleText(id)).toThrow(/is not a rule id/);
 		});
 	}
 
