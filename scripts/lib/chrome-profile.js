@@ -47,13 +47,16 @@ const DEFAULT_DEPS = {
 	pairWaitMs: PAIR_WAIT_MS,
 };
 
-/** @param {string} usersDir */
+/**
+ * @param {string} usersDir
+ * @returns {string[]|{why: string}}
+ */
 function readLocalStates(usersDir) {
 	let users;
 	try {
 		users = fs.readdirSync(usersDir);
-	} catch {
-		return [];
+	} catch (e) {
+		return { why: `${usersDir} is unreadable (${caught(e).message})` };
 	}
 	return users.flatMap((u) => {
 		const read = readText(
@@ -74,6 +77,7 @@ function readLocalStates(usersDir) {
  */
 function findChromeProfile(email, usersDir) {
 	const stores = readLocalStates(usersDir);
+	if (!Array.isArray(stores)) return stores;
 	const [store] = stores;
 	if (store === undefined || stores.length > 1)
 		return {

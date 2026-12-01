@@ -116,6 +116,36 @@ describe("wakeChromeProfile", () => {
 		expect(launches()).toEqual([]);
 	});
 
+	it("says why where Windows has no Chrome user", async () => {
+		writeSeatAccount("seat@example.com");
+		fs.mkdirSync(users);
+		expect(await wakeChromeProfile(seat, buildDeps())).toBe(
+			`0 Chrome Local State files under ${users}, not one`,
+		);
+		expect(launches()).toEqual([]);
+	});
+
+	it("says why where the Windows users folder is unreadable", async () => {
+		writeSeatAccount("seat@example.com");
+		expect(await wakeChromeProfile(seat, buildDeps())).toMatch(
+			`${users} is unreadable (ENOENT`,
+		);
+		expect(launches()).toEqual([]);
+	});
+
+	it("says why where Chrome's Local State is not JSON", async () => {
+		writeSeatAccount("seat@example.com");
+		writeLocalState("me", {});
+		fs.writeFileSync(
+			path.join(users, "me/AppData/Local/Google/Chrome/User Data/Local State"),
+			"{",
+		);
+		expect(await wakeChromeProfile(seat, buildDeps())).toMatch(
+			/^Chrome's Local State is unreadable \(/,
+		);
+		expect(launches()).toEqual([]);
+	});
+
 	it("does nothing on a machine with no Windows Chrome", async () => {
 		fs.rmSync(exe);
 		expect(await wakeChromeProfile(seat, buildDeps())).toBeNull();
