@@ -254,27 +254,32 @@ describe("the after-commit run", () => {
 		TWO_RUNS_MS,
 	);
 
-	it("records a notice naming every step where the run cannot start", () => {
-		const plugin = tmp("after-commit-plugin-");
-		copyRequireClosure(plugin, ROOT, [
-			"scripts/post-commit-dispatch.js",
-			"scripts/lib/after-commit-rows.mts",
-		]);
-		fs.rmSync(path.join(plugin, "scripts", "lib", "after-commit-start.mts"), {
-			force: true,
-		});
-		const repo = buildHookedRepo({ pluginRoot: plugin });
+	it.each([
+		["txt", false],
+		["ts", true],
+	] as const)(
+		"records a notice naming the armed steps where the run cannot start, for a .%s commit",
+		(ext, typecheck) => {
+			const plugin = tmp("after-commit-plugin-");
+			copyRequireClosure(plugin, ROOT, [
+				"scripts/post-commit-dispatch.js",
+				"scripts/lib/after-commit-rows.mts",
+			]);
+			fs.rmSync(path.join(plugin, "scripts", "lib", "after-commit-start.mts"), {
+				force: true,
+			});
+			const repo = buildHookedRepo({ pluginRoot: plugin });
 
-		const r = repo.commit();
+			const r = repo.commit({ ext });
 
-		expect(r.status).toBe(0);
-		const said = repo.bash();
-		expect(said).toContain("could not start");
-		expect(said).toContain(
-			"new-shared-faults, instruction-surface, guard-registry, typecheck, user-settings-drift, code-standards did not run",
-		);
-		expect(repo.bash()).toBe("");
-	});
+			expect(r.status).toBe(0);
+			const said = repo.bash();
+			expect(said).toContain("could not start");
+			expect(said).toContain("user-settings-drift, code-standards did not run");
+			expect(said.includes("typecheck")).toBe(typecheck);
+			expect(repo.bash()).toBe("");
+		},
+	);
 
 	it(
 		"runs in the foreground and prints, recording nothing, for a commit with no session id",

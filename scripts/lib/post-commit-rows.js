@@ -50,9 +50,9 @@ async function startAfterCommitRow(io) {
 		const host = require("./after-commit-notice-host.mts");
 		const unrun = orFallback(
 			() =>
-				require("./after-commit-rows.mts").AFTER_ROWS.map(
-					(/** @type {{ id: string }} */ after) => after.id,
-				),
+				require("./after-commit-rows.mts")
+					.armedRows({ cwd: io.cwd, env: io.env }, commit)
+					.map((/** @type {{ id: string }} */ after) => after.id),
 			[],
 		);
 		const left = host.recordOrReturn(
