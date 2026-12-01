@@ -715,7 +715,7 @@ it("warns at a land whose work touches a test no local pass covers, naming it an
 	);
 });
 
-it("names the declared commands.test in that warning, where the checkout declares one (#6111)", () => {
+it("names the declared commands.test in the land's uncovered-test warning, where the checkout declares one (#6111)", () => {
 	expect(run(main, "cut", "one").status).toBe(0);
 	const dir = worktree("one");
 	commitIn(
