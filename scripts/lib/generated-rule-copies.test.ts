@@ -1,13 +1,10 @@
 // @vitest-environment node
 
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { readDispatchedCores } from "./guard-cores.js";
 import { requireClosure } from "./require-closure-testkit";
-
-const require = createRequire(import.meta.url);
-const { readDispatchedCores } = require("./guard-cores.js");
 
 const ROOT = path.resolve(__dirname, "..", "..");
 // guess, #4129

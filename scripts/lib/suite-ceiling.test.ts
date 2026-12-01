@@ -4,18 +4,18 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { writeEnviron } from "./proc-fake";
-
-const CEILING_ENV = "WFC_SUITE_CEILING_MS";
-const {
-	CEILING_MS,
-	DEADLINE_ENV,
+import {
 	armCeiling,
+	CEILING_MS,
 	ceilingHeadline,
 	ceilingMs,
-	OWNER_ENV,
+	DEADLINE_ENV,
 	killCarrying,
+	OWNER_ENV,
 	sweepOrphanedRuns,
-} = require("./suite-ceiling.js");
+} from "./suite-ceiling.js";
+
+const CEILING_ENV = "WFC_SUITE_CEILING_MS";
 const { readJsonl } = require("./jsonl.js");
 
 const dirs: string[] = [];

@@ -1,9 +1,6 @@
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import path from "node:path";
-
-const require = createRequire(import.meta.url);
-const { subjectsFor, transcriptFires } = require("./guard-fires.js");
+import { subjectsFor, transcriptFires } from "./guard-fires.js";
 
 const ROOT = path.resolve(__dirname, "..", "..");
 const readJson = (...parts: string[]) =>

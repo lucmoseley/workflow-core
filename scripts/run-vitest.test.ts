@@ -53,6 +53,12 @@ import { isDead } from "./lib/process-fixture";
 import { render as renderReadEdges } from "./lib/read-edges-render.js";
 import { gitIn, gitTrimmedIn } from "./lib/repo-tree-testkit";
 import { shellQuote } from "./lib/sh-quote.mts";
+import {
+	CEILING_CLOSE,
+	CEILING_MS,
+	DEADLINE_ENV,
+	sweepAtStart,
+} from "./lib/suite-ceiling.js";
 import { launchEnv, readLaunch } from "./lib/suite-handoff.js";
 import { stubLaunch } from "./lib/suite-handoff-testkit";
 import { SUITE_NOT_RUN_EXIT } from "./lib/suite-output.js";
@@ -86,7 +92,6 @@ const require = createRequire(import.meta.url);
 const { dirPath } = require("./lib/test-log.js");
 const { keptSpawn } = require("./lib/kept-spawn.js");
 const { MEMORY_ENV } = require("./lib/run-memory.js");
-const { DEADLINE_ENV, sweepAtStart } = require("./lib/suite-ceiling.js");
 
 const SHARED_FLAG = "--shared";
 const WHOLE = [SHARED_FLAG, "--full=coverage"];
@@ -1418,8 +1423,6 @@ describe("the stall ceiling from the environment", () => {
 });
 
 describe("the suite ceiling", () => {
-	const { CEILING_CLOSE, CEILING_MS } = require("./lib/suite-ceiling.js");
-
 	async function run(
 		root: string,
 		child: ReturnType<typeof parkedChild>,

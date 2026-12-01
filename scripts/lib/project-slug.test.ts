@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mainWorktreeOf } from "./git-fixture";
+import { transcriptDirs } from "./guard-fires.js";
 import { projectSlug, slugForRepo, transcriptPath } from "./project-slug.js";
 
 describe("projectSlug — the spelling the harness writes", () => {
@@ -70,7 +71,6 @@ describe("every caller derives the slug from that one function", () => {
 		const root = fs.mkdtempSync(path.join(os.tmpdir(), "manta.slug."));
 		dirs.push(root);
 		vi.stubEnv("CLAUDE_PROJECT_DIR", root);
-		const { transcriptDirs } = require("./guard-fires.js");
 		expect(transcriptDirs()[0]).toBe(
 			path.join(
 				process.env.CLAUDE_CONFIG_DIR ||

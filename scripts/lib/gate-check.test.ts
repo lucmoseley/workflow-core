@@ -5,6 +5,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { hostRoot } from "./host-root.js";
+import { qualifyProse } from "./qualify-citations.js";
 import { shellQuote } from "./sh-quote.mts";
 
 const {
@@ -324,9 +326,7 @@ describe("a count gate projected from its reading history (#5861)", () => {
 		recordReading,
 		readHistory,
 	} = require("./gate-projection.js");
-	const { qualifyProse } = require("./qualify-citations.js");
 	const { readHostTracker } = require("./refill-repos.js");
-	const { hostRoot } = require("./host-root.js");
 	const repo = readHostTracker(hostRoot()) ?? "";
 	let dir: string;
 

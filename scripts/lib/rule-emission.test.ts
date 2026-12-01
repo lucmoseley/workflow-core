@@ -4,17 +4,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-
+import { isCoreFor, readDispatchRows } from "./guard-cores.js";
 import { hookIsWired, readCoreHooks } from "./hook-wiring";
 
-interface CoreRow {
-	core: string;
-	tools: string;
-}
-const { readDispatchRows, isCoreFor } = require("./guard-cores.js") as {
-	readDispatchRows: (event: string) => CoreRow[];
-	isCoreFor: (row: CoreRow, tool: string) => boolean;
-};
 const DISPATCH_ENTRY = "scripts/guard-dispatch.js";
 
 interface Guard {
