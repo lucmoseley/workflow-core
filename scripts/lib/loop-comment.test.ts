@@ -3,8 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-
-const { buildLoopComment, isLoopComment } = require("./loop-comment.js");
+import { buildLoopComment, isLoopComment } from "./loop-comment.js";
 
 const ROOT = path.resolve(__dirname, "../..");
 const SOURCE = /\.(?:c?js|mjs|ts|sh|py)$/;

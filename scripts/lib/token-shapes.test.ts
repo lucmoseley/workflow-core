@@ -1,10 +1,7 @@
 // @vitest-environment node
-import { createRequire } from "node:module";
 import { describe, expect, it, vi } from "vitest";
-
-const require = createRequire(import.meta.url);
-const { buildMasker, maskTokens } = require("./token-shapes.js");
-const { quoteValue } = require("./env-file.js");
+import { quoteValue } from "./env-file.js";
+import { buildMasker, maskTokens } from "./token-shapes.js";
 
 const GITHUB = `ghp_${"a".repeat(36)}`;
 const GITHUB_PAT = `github_pat_${"a".repeat(82)}`;

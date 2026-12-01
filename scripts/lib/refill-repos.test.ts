@@ -2,17 +2,16 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-const {
-	readAdopterCheckouts,
-	readCheckoutTracking,
+import { readLandingOffWhy } from "./landing-pin.js";
+import {
 	discoverRepos,
 	isOptedOut,
 	readAbsence,
+	readAdopterCheckouts,
+	readCheckoutTracking,
 	readExclusionWhy,
 	startDetachedIn,
-} = require("./refill-repos.js");
-const { readLandingOffWhy } = require("./landing-pin.js");
+} from "./refill-repos.js";
 
 let home: string;
 beforeEach(() => {
@@ -241,7 +240,9 @@ describe("readCheckoutTracking (#3487)", () => {
 	it("names that neighbour where nothing tracks the repo", () => {
 		const broken = checkout("aaa", {});
 		breakConfig(broken);
-		const { why } = readCheckoutTracking("owner/nobody", home);
+		const tracking = readCheckoutTracking("owner/nobody", home);
+		if (!("why" in tracking)) throw new Error("found a checkout tracking it");
+		const { why } = tracking;
 		expect(why).toContain(`no checkout under ${home} tracks owner/nobody`);
 		expect(why).toContain(`and ${broken} (`);
 	});

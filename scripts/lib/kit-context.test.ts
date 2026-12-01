@@ -4,9 +4,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-const { agentKey, kitContext, latchPath, sharedReaders } =
-	require("./kit-context.js") as typeof import("./kit-context.js");
+import {
+	agentKey,
+	kitContext,
+	latchPath,
+	sharedReaders,
+} from "./kit-context.js";
 
 let dir: string;
 let store: string;

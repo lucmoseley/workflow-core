@@ -4,8 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineTemplate, mkDirOutsideRepo } from "./git-fixture";
-
-const { checkoutOfCommonDir, mainCheckout } = require("./main-checkout.js");
+import { checkoutOfCommonDir, mainCheckout } from "./main-checkout.js";
 
 function git(root: string, ...args: string[]) {
 	execFileSync("git", ["-C", root, ...args], { stdio: "ignore" });

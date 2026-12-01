@@ -14,13 +14,14 @@ import {
 	vi,
 } from "vitest";
 import { defineTemplate, mkScratchDir } from "./git-fixture";
+import { runInTree } from "./isolated-worktree.js";
 import { keptSpawn } from "./kept-spawn.js";
+import { readUncovered } from "./push-coverage.js";
 import type { TouchedBase } from "./test-pass-marker.js";
 
 const require = createRequire(import.meta.url);
 const { selectTouched } = require("./touched-tests.js");
 const MERGE_PARENTS_ENV = "WFC_MERGE_PARENTS";
-const { readUncovered } = require("./push-coverage.js");
 const QUEUE_RUN = path.join(
 	path.dirname(fileURLToPath(import.meta.url)),
 	"..",
@@ -866,12 +867,11 @@ process.stdout.write(JSON.stringify({ cwd: process.cwd(), changed: r.changed }))
 `,
 		);
 		afterAll(() => fs.rmSync(probeDir, { recursive: true, force: true }));
-		const { runInTree } = require("./isolated-worktree.js");
 		const gateRun = (dir: string, extra: NodeJS.ProcessEnv = {}) => {
 			const r = runInTree(dir, git(dir, "write-tree"), `node ${probe}`, {
 				env: { ...unmerged(), ...extra },
 			});
-			expect(r.error).toBeNull();
+			if (r.error !== null) throw new Error(r.error);
 			expect(r.status).toBe(0);
 			const out = JSON.parse(r.output) as { cwd: string; changed: string[] };
 			expect(out.cwd).not.toBe(dir);
@@ -1167,8 +1167,14 @@ describe("a touched selection over 120 collected files is bounded (#5878)", () =
 	it("never lists a bounded-out file as uncovered on push", () => {
 		const coverage = readUncovered(tree, {
 			select: () => pick(["hub.md"], { "hub.md": span(130) }),
-			look: (files: string[]) => ({ run: files, refused: [], notice: null }),
+			look: (files: string[]) => ({
+				cached: [],
+				run: files,
+				refused: [],
+				notice: null,
+			}),
 		});
+		if ("why" in coverage) throw new Error(coverage.why);
 		expect(coverage).toMatchObject({ touched: 120 });
 		expect(coverage.files).not.toContain(plainTest(125));
 	});

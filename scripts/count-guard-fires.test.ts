@@ -17,6 +17,7 @@ import {
 	registryDrift,
 	subjectsFor,
 } from "./lib/guard-fires.js";
+import { needleDrift } from "./lib/needle-corpus.js";
 import { runInProcess } from "./lib/run-in-process";
 
 const ROOT = path.resolve(__dirname, "..");
@@ -32,7 +33,6 @@ const registeredKeys = [
 	...new Set(registeredGuards(settings).map((r: { key: string }) => r.key)),
 ];
 
-const { needleDrift } = require("./lib/needle-corpus.js");
 const {
 	emissionMatches,
 	RULE_ARG_RE,

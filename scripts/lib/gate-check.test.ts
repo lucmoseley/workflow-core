@@ -5,16 +5,16 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { judgeBound, readHistory, recordReading } from "./gate-projection.js";
-import { hostRoot } from "./host-root.js";
-import { qualifyProse } from "./qualify-citations.js";
-import { shellQuote } from "./sh-quote.mts";
-
-const {
+import {
 	addedCheckVerdict,
 	parseVerdict,
 	runCheckCommand,
-} = require("./gate-check.js");
+} from "./gate-check.js";
+import { judgeBound, readHistory, recordReading } from "./gate-projection.js";
+import { hostRoot } from "./host-root.js";
+import { qualifyProse } from "./qualify-citations.js";
+import { readHostTracker } from "./refill-repos.js";
+import { shellQuote } from "./sh-quote.mts";
 
 // guess, #3487
 const TIMEOUT_MS = 5000;
@@ -322,7 +322,6 @@ describe("a check the write does not add", () => {
 });
 
 describe("a count gate projected from its reading history (#5861)", () => {
-	const { readHostTracker } = require("./refill-repos.js");
 	const repo = readHostTracker(hostRoot()) ?? "";
 	let dir: string;
 

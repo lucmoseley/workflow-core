@@ -2,11 +2,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { parseVerdict } from "./lib/gate-check.js";
 import { mkScratchDir } from "./lib/git-fixture";
 import { runInProcess } from "./lib/run-in-process";
 
 const SCRIPT = path.join(__dirname, "stale-run-age.js");
-const { parseVerdict } = require("./lib/gate-check.js");
 const DAY_MS = 86_400_000;
 const NOW = "2026-11-28T06:00:00.000Z";
 

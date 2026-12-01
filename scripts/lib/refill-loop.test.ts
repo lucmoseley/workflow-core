@@ -8,6 +8,7 @@ import { buildStatusLines } from "./refill-commands.js";
 import { decideTick } from "./refill-decide.js";
 import {
 	actsOf,
+	buildUntrustedTexts,
 	controlWithoutOptedOut,
 	isRestartedSince,
 	isReviewRunDue,
@@ -2449,7 +2450,6 @@ describe("a resume the tick's step left held (#3855)", () => {
 });
 
 describe("buildUntrustedTexts (#5921)", () => {
-	const { buildUntrustedTexts } = require("./refill-loop.js");
 	const why =
 		"workspace untrusted on s1: run `cd /r/dv && CLAUDE_CONFIG_DIR=/s1 claude` once and accept the trust prompt";
 	it("names each held repo's trust act once, its numbers capped, and leaves other skips out", () => {

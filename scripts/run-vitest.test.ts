@@ -43,6 +43,12 @@ import {
 	mkDirOutsideRepo,
 	mkScratchDir,
 } from "./lib/git-fixture";
+import {
+	createIsolated,
+	removeIsolated,
+	sweepIsolated,
+	unlinkArtefacts,
+} from "./lib/isolated-worktree.js";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { isFullRunArgv, launchRoute } from "./lib/launch-route.js";
 import { freshenManifest, renderDrift } from "./lib/manifest-freshen.js";
@@ -3978,13 +3984,12 @@ function fakeExec({
 	});
 }
 
+const isolatedDir = (made: ReturnType<typeof createIsolated>) => {
+	if (made.dir === null) throw new Error(made.error);
+	return made.dir;
+};
+
 describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", () => {
-	const {
-		createIsolated,
-		removeIsolated,
-		sweepIsolated,
-		unlinkArtefacts,
-	} = require("./lib/isolated-worktree.js");
 	const isolatedFlag = "--isolated";
 	const worktreeDir = path.join(".claude", "worktrees");
 
@@ -4091,13 +4096,12 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 
 		it("leaves the canonical checkout's node_modules intact", () => {
 			const dir = repoWithDeps();
-			const made = createIsolated(dir, { pid: 4244 });
-			expect(made.error).toBe(null);
-			removeIsolated(dir, made.dir, { err: sink() });
+			const made = isolatedDir(createIsolated(dir, { pid: 4244 }));
+			removeIsolated(dir, made, { err: sink() });
 			expect(
 				fs.existsSync(path.join(dir, "node_modules", ".bin", "vitest")),
 			).toBe(true);
-			expect(fs.existsSync(made.dir)).toBe(false);
+			expect(fs.existsSync(made)).toBe(false);
 		});
 
 		it("checks a snapshot out into its own index, not the one a git hook exports (#5889)", () => {
@@ -4231,24 +4235,24 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 	describe("the certificate it records", () => {
 		it("is rooted at the canonical checkout, not the worktree", () => {
 			const dir = repoWithDeps();
-			const made = createIsolated(dir, { pid: 4245 });
-			expect(repoRoot(made.dir)).toBe(dir);
-			expect(repoRoot(made.dir)).not.toBe(made.dir);
-			removeIsolated(dir, made.dir, { err: sink() });
+			const made = isolatedDir(createIsolated(dir, { pid: 4245 }));
+			expect(repoRoot(made)).toBe(dir);
+			expect(repoRoot(made)).not.toBe(made);
+			removeIsolated(dir, made, { err: sink() });
 		});
 
 		it("reads headMovedDuringRun false while a neighbour commits", () => {
 			const dir = repoWithDeps();
-			const made = createIsolated(dir, { pid: 4246 });
+			const made = isolatedDir(createIsolated(dir, { pid: 4246 }));
 
-			const before = readTreeSnapshot(made.dir);
+			const before = readTreeSnapshot(made);
 			const beforeShared = readTreeSnapshot(dir);
 			gitIn(dir, "commit", "-q", "--allow-empty", "-m", "a neighbour's commit");
 
 			const isolated = markerFrom(
 				before,
-				present(readTreeSnapshot(made.dir)),
-				drift(before, readTreeSnapshot(made.dir)),
+				present(readTreeSnapshot(made)),
+				drift(before, readTreeSnapshot(made)),
 			);
 			const shared = markerFrom(
 				beforeShared,
@@ -4259,7 +4263,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 			expect(isolated.headMovedDuringRun).toBe(false);
 			expect(shared.headMovedDuringRun).toBe(true);
 			expect(isolated.sha).not.toBe(shared.sha);
-			removeIsolated(dir, made.dir, { err: sink() });
+			removeIsolated(dir, made, { err: sink() });
 		});
 
 		it("hands the child the worktree's own globalSetup, not the canonical one", async () => {
@@ -4754,10 +4758,8 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 	describe("the leftover sweep", () => {
 		it("removes a worktree whose process is gone and spares one still running", () => {
 			const dir = repoWithDeps();
-			const gone = createIsolated(dir, { pid: 4250 });
-			const live = createIsolated(dir, { pid: 4251 });
-			expect(gone.error).toBe(null);
-			expect(live.error).toBe(null);
+			const gone = isolatedDir(createIsolated(dir, { pid: 4250 }));
+			const live = isolatedDir(createIsolated(dir, { pid: 4251 }));
 
 			const removed = sweepIsolated(dir, {
 				err: sink(),
@@ -4765,26 +4767,25 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 			});
 
 			expect(removed).toEqual(["isolated-4250"]);
-			expect(fs.existsSync(gone.dir)).toBe(false);
-			expect(fs.existsSync(live.dir)).toBe(true);
-			removeIsolated(dir, live.dir, { err: sink() });
+			expect(fs.existsSync(gone)).toBe(false);
+			expect(fs.existsSync(live)).toBe(true);
+			removeIsolated(dir, live, { err: sink() });
 		});
 
 		it("clears debris named for THIS process's own pid", () => {
 			const dir = repoWithDeps();
-			const own = createIsolated(dir, { pid: process.pid });
-			expect(own.error).toBe(null);
+			const own = isolatedDir(createIsolated(dir, { pid: process.pid }));
 
 			const removed = sweepIsolated(dir, { err: sink() });
 
 			expect(removed).toEqual([`isolated-${process.pid}`]);
-			expect(fs.existsSync(own.dir)).toBe(false);
+			expect(fs.existsSync(own)).toBe(false);
 		});
 
 		it("drops the git record of a worktree whose directory is gone", () => {
 			const dir = repoWithDeps();
-			const made = createIsolated(dir, { pid: 4253 });
-			fs.rmSync(made.dir, { recursive: true, force: true });
+			const made = isolatedDir(createIsolated(dir, { pid: 4253 }));
+			fs.rmSync(made, { recursive: true, force: true });
 			expect(gitIn(dir, "worktree", "list")).toContain("isolated-4253");
 
 			sweepIsolated(dir, { err: sink() });

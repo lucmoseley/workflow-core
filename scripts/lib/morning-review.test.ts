@@ -2,19 +2,18 @@ import { describe, expect, it } from "vitest";
 import { type MinuteLine, readout, type TickRecord } from "./concurrency.js";
 import { incidentTitle } from "./earlyoom-kills.js";
 import { basisFaults } from "./issue-gate.js";
-import { buildEpisodeTitle } from "./process-runaways.js";
-import { titleFirstLinks } from "./title-first-links.js";
-
-const {
-	parseEntries,
-	parseReviewDate,
-	renderReview,
+import {
 	buildReviewTitle,
 	closeEdge,
+	parseEntries,
 	parseHistoryCursor,
+	parseReviewDate,
+	renderReview,
 	windowStart,
-} = require("./morning-review.js");
-const { buildAbsentRepos, buildRepoStart } = require("./review-carry.js");
+} from "./morning-review.js";
+import { buildEpisodeTitle } from "./process-runaways.js";
+import { buildAbsentRepos, buildRepoStart } from "./review-carry.js";
+import { titleFirstLinks } from "./title-first-links.js";
 
 const SINCE = "2026-10-17T07:00:00Z";
 const NOW = "2026-10-18T07:00:00Z";

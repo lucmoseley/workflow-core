@@ -1,7 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-
-const { judgeCut } = require("./release-due.js");
+import { judgeCut } from "./release-due.js";
 
 const buildFile = (version: string, body: string) => ({
 	note: `migrations/${version}.md`,

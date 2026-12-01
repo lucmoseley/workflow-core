@@ -15,6 +15,7 @@ import {
 	readShortlist,
 } from "./refill-frontier.js";
 import type { Goal, GoalForm } from "./refill-goal.js";
+import { buildLaunchLine } from "./refill-loop.js";
 import { buildSizedSeat, ticked } from "./refill-loop-fixture";
 
 let home: string;
@@ -555,7 +556,6 @@ describe("a release bump in an unserved adopter (#5847)", () => {
 	});
 
 	it("names the launch a release bump on the launch line", async () => {
-		const { buildLaunchLine } = require("./refill-loop.js");
 		const s = shortlists({
 			[served]: buildList([]),
 			[other]: { ...buildList([]), rows: [buildRow(20, Bump)] },

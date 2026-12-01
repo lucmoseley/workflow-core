@@ -5,7 +5,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { denyOf } from "./decision-testkit";
 import { fakeKitContext } from "./kit-context-fake";
+import { decide } from "./pip-install.js";
+import { buildHostPorts } from "./pip-install-host.js";
 import {
 	buildPassingPyPI,
 	type Get,
@@ -16,13 +19,6 @@ import {
 	writePyPIStub,
 } from "./pypi-registry-fake";
 import { fakeTreePorts } from "./tree-ports-fake";
-
-const { decide } = require("./pip-install.js") as {
-	decide: (command: string, ctx: object) => { deny: string } | null;
-};
-const { buildHostPorts } = require("./pip-install-host.js") as {
-	buildHostPorts: () => Record<Port, (name: string) => Get>;
-};
 
 type Port = "pypi" | "status" | "stats";
 type Real = "live" | "cut" | "absent";
@@ -111,7 +107,7 @@ function verdictOf(port: Port, pkg: string, answer: Get): string | null {
 		startedAt: () => Date.now(),
 		allowNewPackage: false,
 	});
-	return decide(`pip install --only-binary :all: ${pkg}`, ctx)?.deny ?? null;
+	return denyOf(decide(`pip install --only-binary :all: ${pkg}`, ctx)) ?? null;
 }
 
 function shapeOf(answer: Get): unknown {

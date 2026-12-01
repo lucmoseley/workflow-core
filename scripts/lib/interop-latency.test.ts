@@ -1,26 +1,14 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-
-interface Reading {
-	s: number;
-	expired: boolean;
-}
-const {
+import {
 	COUNTERS,
 	countHvsProbeFailures,
 	countInterop,
 	judgeBridge,
 	parseTypeperf,
-} = require("./interop-latency.js") as {
-	COUNTERS: string[];
-	countHvsProbeFailures: (text: string) => Record<string, number>;
-	countInterop: (procs: { argv: string[] }[]) => number;
-	judgeBridge: (
-		ports: object,
-		names: { logFile: string; doc: string },
-	) => Record<string, unknown> & { state: string };
-	parseTypeperf: (stdout: string) => Record<string, number | null>;
-};
+	type Reading,
+	type Verdict,
+} from "./interop-latency.js";
 
 const EVIDENCE = {
 	uptimeS: 68_400,
@@ -58,6 +46,18 @@ function judge(readings: (Reading | null)[], { lands = true } = {}) {
 	return { verdict, records, queries };
 }
 
+function okOf(verdict: Verdict) {
+	if (verdict.state !== "OK") throw new Error(`read ${verdict.state}, not OK`);
+	return verdict;
+}
+
+function degradedOf(verdict: Verdict) {
+	if (verdict.state !== "DEGRADED") {
+		throw new Error(`read ${verdict.state}, not DEGRADED`);
+	}
+	return verdict;
+}
+
 const fast = { s: 0.04, expired: false };
 const buildSlow = (s: number) => ({ s, expired: false });
 
@@ -74,8 +74,7 @@ describe("judgeBridge", () => {
 
 	it("reads one slow query then a fast one as §9's vsock stall, not DEGRADED", () => {
 		const { verdict, records } = judge([buildSlow(10.06), fast]);
-		expect(verdict.state).toBe("OK");
-		expect(verdict.okLine).toContain("after one slow query (10.06 s)");
+		expect(okOf(verdict).okLine).toContain("after one slow query (10.06 s)");
 		expect(records).toEqual([]);
 	});
 
@@ -86,7 +85,7 @@ describe("judgeBridge", () => {
 			latenciesS: [3.9, 7.4],
 			finding: "two policy queries took 3.90 s and 7.40 s",
 		});
-		expect((verdict.warning as string[]).join("\n")).toContain(
+		expect(degradedOf(verdict).warning.join("\n")).toContain(
 			`Evidence logged to ${NAMES.logFile}.`,
 		);
 		expect(records).toEqual([
@@ -104,7 +103,7 @@ describe("judgeBridge", () => {
 			{ s: 12, expired: true },
 			{ s: 12, expired: true },
 		]);
-		expect(verdict.finding).toBe(
+		expect(degradedOf(verdict).finding).toBe(
 			"two policy queries took over 12.0 s and over 12.0 s",
 		);
 		expect(records[0]).toMatchObject({ expired: true });
@@ -112,7 +111,7 @@ describe("judgeBridge", () => {
 
 	it("names a record that would not write", () => {
 		const { verdict } = judge([buildSlow(4), buildSlow(4)], { lands: false });
-		expect((verdict.warning as string[]).join("\n")).toContain(
+		expect(degradedOf(verdict).warning.join("\n")).toContain(
 			"The evidence record would not write",
 		);
 	});

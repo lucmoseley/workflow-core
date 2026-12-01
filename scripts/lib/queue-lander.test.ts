@@ -23,8 +23,10 @@ import {
 } from "./queue-lander.js";
 import { parseFailingTests } from "./suite-output.js";
 
-const { FilingRefusedError } = createRequire(__filename)("./filing-refused.js");
 const require = createRequire(__filename);
+const {
+	FilingRefusedError,
+}: typeof import("./filing-refused.js") = require("./filing-refused.js");
 const {
 	PushRefused,
 }: typeof import("./network-fault.js") = require("./network-fault.js");

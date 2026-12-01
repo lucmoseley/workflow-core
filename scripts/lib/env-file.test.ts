@@ -1,12 +1,9 @@
 // @vitest-environment node
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-const require = createRequire(import.meta.url);
-const { readEnvFileValue, readStoredSecrets } = require("./env-file.js");
+import { readEnvFileValue, readStoredSecrets } from "./env-file.js";
 
 const LONG_RUN = 500_000;
 

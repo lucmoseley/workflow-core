@@ -11,10 +11,9 @@ import {
 	runCheckGates,
 	runReleaseDue,
 } from "./gate-sweep.js";
-import { decideTick } from "./refill-decide.js";
+import { launchBatch } from "./refill-batch.js";
+import { decideTick, type Launch } from "./refill-decide.js";
 import { buildSizedSeat, ticked } from "./refill-loop-fixture";
-
-const { launchBatch } = require("./refill-batch.js");
 
 const WFC = "/home/u/workflow-core";
 const NOW = Date.parse("2026-10-21T17:00:00Z");
@@ -620,7 +619,7 @@ describe("a judgement refused on admission stays queued (#5125)", () => {
 				judgements: readGateStore(file, throwOnLog).pending,
 			}),
 		).launches;
-	const refuse = (launches: unknown[], out: string) => {
+	const refuse = (launches: Launch[], out: string) => {
 		const r = launchBatch(launches, {
 			dispatcher: "/unused",
 			env: {},

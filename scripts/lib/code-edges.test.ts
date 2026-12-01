@@ -5,11 +5,11 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { readRunReach } from "./code-edges.js";
+import { fileReach } from "./file-reach.js";
 import { keptSpawn } from "./kept-spawn.js";
 
 const require = createRequire(import.meta.url);
-const { readRunReach } = require("./code-edges.js");
-const { fileReach } = require("./file-reach.js");
 
 let root = "";
 afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
