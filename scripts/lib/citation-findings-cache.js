@@ -1,10 +1,10 @@
 const path = require("node:path");
 const {
 	assertOpenRead,
-	gh,
 	ghApiSlurp,
 	ghApiSlurpAsync,
 	ghIssuesUpdatedSince,
+	ghJson,
 	isGone,
 	parseErrLine,
 	SINCE_SKEW_MS,
@@ -16,6 +16,7 @@ const { MARKERS_REL } = require("./marker-root.js");
 const { hostRoot } = require("./host-root.js");
 const { writeFd } = require("./write-fd.js");
 const { asObject, isOptionalStringOrNull } = require("./json-shape.js");
+const { malformedAnswerError } = require("./outcome-error.js");
 
 /**
  * @typedef {ReturnType<typeof import("./title-first-links").titleFirstLinks>} Links
@@ -135,13 +136,15 @@ function probe(apiPath, isRow) {
 	/** @type {unknown} */
 	let row;
 	try {
-		row = JSON.parse(gh(["api", apiPath]));
+		row = ghJson(["api", apiPath]);
 	} catch (e) {
 		if (isGone(e)) return null;
 		throw e;
 	}
 	if (!isRow(row))
-		throw new Error(`gh api ${apiPath} answered an unexpected shape`);
+		throw malformedAnswerError(
+			`gh api ${apiPath} answered an unexpected shape`,
+		);
 	return row;
 }
 
@@ -154,7 +157,9 @@ function probe(apiPath, isRow) {
  */
 function everyRow(rows, isRow, apiPath) {
 	if (!rows.every(isRow))
-		throw new Error(`gh api ${apiPath} listed a row of an unexpected shape`);
+		throw malformedAnswerError(
+			`gh api ${apiPath} listed a row of an unexpected shape`,
+		);
 	return rows;
 }
 

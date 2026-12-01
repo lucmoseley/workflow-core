@@ -2,7 +2,9 @@
 
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
-import {
+
+const requireHere = createRequire(__filename);
+const {
 	asObject,
 	isOptionalString,
 	labelNames,
@@ -15,17 +17,10 @@ import {
 	stringOrNull,
 	stringOrUndefined,
 	stringRecord,
-} from "./json-shape.js";
-
-const requireHere = createRequire(__filename);
-const shared = {
-	objectsOrThrow: (
-		requireHere("./json-shape.js") as typeof import("./json-shape.js")
-	).objectsOrThrow,
-	isMalformedAnswer: (
-		requireHere("./outcome-error.js") as typeof import("./outcome-error.js")
-	).isMalformedAnswer,
-};
+} = requireHere("./json-shape.js") as typeof import("./json-shape.js");
+const { isMalformedAnswer } = requireHere(
+	"./outcome-error.js",
+) as typeof import("./outcome-error.js");
 
 describe("asObject", () => {
 	it("keeps a plain object and refuses null, an array and a scalar", () => {
@@ -126,11 +121,11 @@ describe("objectsOrThrow with a field spec", () => {
 	});
 
 	it.each([
-		["a non-list", () => shared.objectsOrThrow({}, "rows")],
-		["a non-object row", () => shared.objectsOrThrow([null], "rows")],
+		["a non-list", () => objectsOrThrow({}, "rows")],
+		["a non-object row", () => objectsOrThrow([null], "rows")],
 		[
 			"a row missing a field",
-			() => shared.objectsOrThrow([{}], "rows", { number: "number" }),
+			() => objectsOrThrow([{}], "rows", { number: "number" }),
 		],
 	])("throws a malformed-answer error on %s (#6145)", (_, read) => {
 		let thrown: unknown;
@@ -139,7 +134,7 @@ describe("objectsOrThrow with a field spec", () => {
 		} catch (e) {
 			thrown = e;
 		}
-		expect(shared.isMalformedAnswer(thrown)).toBe(true);
+		expect(isMalformedAnswer(thrown)).toBe(true);
 	});
 });
 

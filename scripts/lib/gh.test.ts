@@ -485,6 +485,9 @@ describe("a broken call exits loudly at 2", () => {
 			process.env,
 		);
 		expect(r.status).toBe(2);
+		expect(r.stderr).toContain(
+			"the gh call failed, and not because GitHub was unreachable (the config's tracker",
+		);
 		expect(r.stderr).not.toContain("malformed");
 	});
 
