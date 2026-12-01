@@ -3,26 +3,18 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readChromeLaunches, writeFakeChrome } from "./chrome-fake";
 import { wakeChromeProfile } from "./chrome-profile.js";
 
 let dir = "";
 let users = "";
 let seat = "";
 let exe = "";
-let argLog = "";
 
 // guess, #6128
 const PAIR_WAIT_MS = 500;
 
-const writeBrowser = (exit: number) => {
-	fs.writeFileSync(exe, `#!/bin/sh\necho "$@" >> '${argLog}'\nexit ${exit}\n`);
-	fs.chmodSync(exe, 0o755);
-};
-
-const launches = () =>
-	fs.existsSync(argLog)
-		? fs.readFileSync(argLog, "utf8").trim().split("\n")
-		: [];
+const launches = () => readChromeLaunches(dir);
 
 const writeLocalState = (user: string, cache: Record<string, object>) => {
 	const store = path.join(users, user, "AppData/Local/Google/Chrome/User Data");
@@ -44,10 +36,8 @@ beforeEach(() => {
 	dir = fs.mkdtempSync(path.join(os.tmpdir(), "chrome-profile-"));
 	users = path.join(dir, "Users");
 	seat = path.join(dir, ".claude2");
-	exe = path.join(dir, "browser");
-	argLog = path.join(dir, "args.log");
 	fs.mkdirSync(seat);
-	writeBrowser(0);
+	exe = writeFakeChrome(dir, 0);
 });
 
 afterEach(() => {
@@ -78,7 +68,7 @@ describe("wakeChromeProfile", () => {
 	it("says why where Chrome's launcher fails within the pairing wait", async () => {
 		writeSeatAccount("seat@example.com");
 		writeLocalState("me", { "Profile 1": { user_name: "seat@example.com" } });
-		writeBrowser(3);
+		writeFakeChrome(dir, 3);
 		expect(await wakeChromeProfile(seat, buildDeps())).toBe(
 			"Chrome's launcher exited 3",
 		);

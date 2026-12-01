@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readChromeLaunches, writeFakeChrome } from "./chrome-fake";
 import { wakeChromeProfile } from "./chrome-profile.js";
 
 const GUARD = path.resolve(__dirname, "../browser-profile-guard.sh");
@@ -40,20 +41,21 @@ const libProfile = async (
 	users: string,
 	seat: string,
 ): Promise<string | null> => {
-	const exe = path.join(dir, "browser");
-	const argLog = path.join(dir, "args.log");
-	fs.writeFileSync(exe, `#!/bin/sh\necho "$@" >> '${argLog}'\nexit 3\n`);
-	fs.chmodSync(exe, 0o755);
-	await wakeChromeProfile(seat, {
+	const why = await wakeChromeProfile(seat, {
 		usersDir: users,
-		chromeExe: exe,
+		chromeExe: writeFakeChrome(dir, 3),
+		// guess, #6133
 		pairWaitMs: 60_000,
 	});
-	if (!fs.existsSync(argLog)) return null;
+	const [launch, ...more] = readChromeLaunches(dir);
+	if (launch === undefined) {
+		expect(why).toMatch(/Chrome profiles are signed in to/);
+		return null;
+	}
+	expect(why).toBe("Chrome's launcher exited 3");
+	expect(more).toEqual([]);
 	return (
-		fs
-			.readFileSync(argLog, "utf8")
-			.match(/--profile-directory=(.+) --no-startup-window/)?.[1] ?? null
+		launch.match(/^--profile-directory=(.+) --no-startup-window$/)?.[1] ?? null
 	);
 };
 
