@@ -1,3 +1,4 @@
+// #6160
 // @vitest-environment node
 
 import { execFileSync } from "node:child_process";
@@ -66,122 +67,21 @@ afterEach(() => {
 });
 
 describe("the gate, on a load added to a clean file", () => {
-	it.each([
-		[
-			"a bare require",
-			'const a = require("./a.js");',
-			'const a = require("./a.js")',
-			2,
-		],
-		[
-			"a createRequire alias",
-			'import { createRequire } from "node:module";\nconst req = createRequire(import.meta.url);\nconst a = req("./a.js");',
-			'const a = req("./a.js")',
-			4,
-		],
-		[
-			"a destructured load over several lines",
-			'const {\n\tf,\n\tg,\n} = require("./a.js");',
-			'const { f, g, } = require("./a.js")',
-			2,
-		],
-	])(
-		"refuses %s as untyped, naming file, line, load and both remedies",
-		(_, load, text, line) => {
-			seed({ [TEST]: CLEAN });
-			track(TEST, `${CLEAN}${load}\n`);
-
-			const r = gate();
-
-			expect(r.status).toBe(1);
-			expect(r.out).toContain(`${TEST}:${line} untyped: \`${text}\``);
-			expect(r.out).toContain("so tsc checks no call into it");
-			expect(r.out).toContain('write a named `import { … } from "./a.js"`');
-			expect(r.out).toContain(
-				'`const x: typeof import("./a.js") = require("./a.js")` only where the file needs',
-			);
-			expect(r.out).toContain(
-				"it patches an export another CommonJS file reads, shares module state with a CommonJS file that requires the same module, or clears or reads `require.cache`",
-			);
-		},
-	);
-
-	it.each([
-		["a named import", 'import { f } from "./a.js";'],
-		[
-			"a require annotated typeof import of the same path",
-			'const a: typeof import("./a.js") = require("./a.js");',
-		],
-		[
-			"a destructured require annotated typeof import of the same path",
-			'const { f }: typeof import("../lib/a.js") = require("../lib/a.js");',
-		],
-	])("passes %s", (_, load) => {
+	it("refuses an untyped require, naming file, line, load and both remedies", () => {
 		seed({ [TEST]: CLEAN });
-		track(TEST, `${CLEAN}${load}\n`);
-
-		expect(gate()).toMatchObject({ status: 0 });
-	});
-
-	it.each([
-		[
-			"a hand-written annotation",
-			'const a: { f(): void } = require("./a.js");',
-			"hand-shaped",
-			"a hand-written shape or an `as` cast",
-		],
-		[
-			"a hand-written as cast",
-			'const a = require("./a.js") as { f(): void };',
-			"hand-shaped",
-			"a hand-written shape or an `as` cast",
-		],
-		[
-			"an as typeof import cast",
-			'const a = require("./a.js") as typeof import("./a.js");',
-			"hand-shaped",
-			"a hand-written shape or an `as` cast",
-		],
-		[
-			"a typeof import naming another path",
-			'const a: typeof import("./b.js") = require("./a.js");',
-			"mismatched",
-			"naming a different path from the `require`",
-		],
-	])("refuses %s, naming its kind", (_, load, kind, says) => {
-		seed({ [TEST]: CLEAN });
-		track(TEST, `${CLEAN}${load}\n`);
-
-		const r = gate();
-
-		expect(r.status).toBe(1);
-		expect(r.out).toContain(`${TEST}:2 ${kind}:`);
-		expect(r.out).toContain(says);
-	});
-
-	it("refuses an untyped builtin require, naming the node: import", () => {
-		seed({ [TEST]: CLEAN });
-		track(TEST, `${CLEAN}const cp = require("child_process");\n`);
+		track(TEST, `${CLEAN}const a = require("./a.js");\n`);
 
 		const r = gate();
 
 		expect(r.status).toBe(1);
 		expect(r.out).toContain(
-			`${TEST}:2 untyped: \`const cp = require("child_process")\``,
+			`${TEST}:2 untyped: \`const a = require("./a.js")\` loads it untyped, so tsc checks no call into it. Fix: write a named \`import { … } from "./a.js"\`, or \`const x: typeof import("./a.js") = require("./a.js")\` only where the file needs Node's CommonJS instance: it patches an export another CommonJS file reads, shares module state with a CommonJS file that requires the same module, or clears or reads \`require.cache\`.`,
 		);
-		expect(r.out).toContain('write `import … from "node:child_process"`');
 	});
 
-	it.each([
-		["a computed argument", "const a = require(name);"],
-		[
-			"a require inside a template-literal fixture",
-			'const body = `const a = require("./a.js");`;',
-		],
-		["a package, not a relative path", 'const ts = require("typescript");'],
-	])("passes %s", (_, load) => {
+	it("passes a named import", () => {
 		seed({ [TEST]: CLEAN });
-		track(TEST, `${CLEAN}${load}\n`);
+		track(TEST, `${CLEAN}import { f } from "./a.js";\n`);
 
 		expect(gate()).toMatchObject({ status: 0 });
 	});

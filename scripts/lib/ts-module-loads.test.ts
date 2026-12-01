@@ -1,0 +1,126 @@
+// @vitest-environment node
+
+import ts from "typescript";
+import { describe, expect, it } from "vitest";
+import { kindSays, moduleLoadFindings, remedyFor } from "./ts-module-loads.js";
+
+const FILE = "scripts/a.test.ts";
+const CLEAN = 'import { describe } from "vitest";\n';
+
+const findings = (load: string) =>
+	moduleLoadFindings(ts, FILE, `${CLEAN}${load}\n`);
+
+describe("an untyped load", () => {
+	it.each([
+		[
+			"a bare require",
+			'const a = require("./a.js");',
+			'const a = require("./a.js")',
+			2,
+		],
+		[
+			"a createRequire alias",
+			'import { createRequire } from "node:module";\nconst req = createRequire(import.meta.url);\nconst a = req("./a.js");',
+			'const a = req("./a.js")',
+			4,
+		],
+		[
+			"a destructured load over several lines",
+			'const {\n\tf,\n\tg,\n} = require("./a.js");',
+			'const { f, g, } = require("./a.js")',
+			2,
+		],
+	])(
+		"is found in %s, with its line and one-line text",
+		(_, load, text, line) => {
+			expect(findings(load)).toMatchObject([
+				{ kind: "untyped", line, text, module: "scripts/a.js", builtin: false },
+			]);
+		},
+	);
+
+	it("names both remedies and the three conditions for the typed require", () => {
+		const [f] = findings('const a = require("./a.js");');
+		if (!f) throw new Error("no finding");
+
+		expect(kindSays(f)).toBe("loads it untyped, so tsc checks no call into it");
+		expect(remedyFor(f)).toBe(
+			'write a named `import { … } from "./a.js"`, or `const x: typeof import("./a.js") = require("./a.js")` only where the file needs Node\'s CommonJS instance: it patches an export another CommonJS file reads, shares module state with a CommonJS file that requires the same module, or clears or reads `require.cache`',
+		);
+	});
+
+	it("is found in a builtin require, typed or not, whose remedy is the node: import", () => {
+		const found = findings(
+			'const cp = require("child_process");\nconst fs: typeof import("fs") = require("fs");',
+		);
+
+		expect(found).toMatchObject([
+			{ kind: "untyped", module: "node:child_process", builtin: true },
+			{ kind: "untyped", module: "node:fs", builtin: true },
+		]);
+		const [f] = found;
+		if (!f) throw new Error("no finding");
+		expect(remedyFor(f)).toBe(
+			'write `import … from "node:child_process"`: a builtin has no CommonJS-instance case',
+		);
+	});
+});
+
+describe("a typed load", () => {
+	it.each([
+		["a named import", 'import { f } from "./a.js";'],
+		[
+			"a require annotated typeof import of the same path",
+			'const a: typeof import("./a.js") = require("./a.js");',
+		],
+		[
+			"a destructured require annotated typeof import of the same path",
+			'const { f }: typeof import("../lib/a.js") = require("../lib/a.js");',
+		],
+		["a computed argument", "const a = require(name);"],
+		[
+			"a require inside a template-literal fixture",
+			'const body = `const a = require("./a.js");`;',
+		],
+		["a package, not a relative path", 'const ts = require("typescript");'],
+	])("finds nothing in %s", (_, load) => {
+		expect(findings(load)).toEqual([]);
+	});
+});
+
+describe("a hand-shaped or mismatched load", () => {
+	it.each([
+		[
+			"a hand-written annotation",
+			'const a: { f(): void } = require("./a.js");',
+			"hand-shaped",
+		],
+		[
+			"a hand-written as cast",
+			'const a = require("./a.js") as { f(): void };',
+			"hand-shaped",
+		],
+		[
+			"an as typeof import cast",
+			'const a = require("./a.js") as typeof import("./a.js");',
+			"hand-shaped",
+		],
+		[
+			"a typeof import naming another path",
+			'const a: typeof import("./b.js") = require("./a.js");',
+			"mismatched",
+		],
+	])("finds %s as its kind", (_, load, kind) => {
+		expect(findings(load)).toMatchObject([{ kind, line: 2 }]);
+	});
+});
+
+describe("the occurrence index", () => {
+	it("counts identical loads apart, so a second copy is a new finding", () => {
+		const found = findings(
+			'const a = require("./a.js");\nconst b = 0;\nconst a = require("./a.js");',
+		);
+
+		expect(found.map((f) => f.nth)).toEqual([0, 1]);
+	});
+});
