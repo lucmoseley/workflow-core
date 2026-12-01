@@ -2,10 +2,14 @@ const path = require("node:path");
 const { isBackgroundJob } = require("./job-paths.js");
 const { caught } = require("./caught.js");
 const {
+	artefactPath,
 	injectArtefact,
 	buildWatchNote,
 	JOB_WAIT,
 } = require("./dispatch-artefact.js");
+const { now } = require("./clock.js");
+const { escapeRe } = require("./regex-group.mts");
+const { reviewSuffix } = require("./review-suffix.js");
 const { tierDeparture, untrackedSearch } = require("./dispatch-rules.js");
 const { shellQuote } = require("./sh-quote.mts");
 
@@ -14,6 +18,7 @@ const { shellQuote } = require("./sh-quote.mts");
  * "corePaths" | "env" | "input" | "isFile" | "log" | "ruleText" | "session"> & {
  * artefactFile: (description: unknown) => string,
  * makeDir: (dir: string) => boolean,
+ * markReviewInFlight: (session: string, atS: number) => void,
  * sessionModel: (session: string) => string,
  * }} RewriteContext
  * @typedef {import("./guard-entry.js").Injection} Injection
@@ -160,6 +165,32 @@ function isBurnApplied(table, ctx) {
 }
 
 /**
+ * @param {Record<string, unknown>} input
+ * @param {string} session
+ */
+function isReviewAxisDispatch(input, session) {
+	const named = artefactPath(input.prompt);
+	if (named === null || !session) return false;
+	return new RegExp(
+		`^review-[a-z]+${escapeRe(reviewSuffix(session))}\\.md$`,
+	).test(path.basename(named));
+}
+
+/**
+ * @param {RewriteContext} ctx
+ */
+function recordReviewInFlight(ctx) {
+	if (!isReviewAxisDispatch(ctx.input, ctx.session)) return;
+	try {
+		ctx.markReviewInFlight(ctx.session, Math.floor(now(ctx.env) / 1000));
+	} catch (e) {
+		ctx.log(
+			`review in-flight record not written — the Stop guard may nag while this review runs: ${caught(e).message}`,
+		);
+	}
+}
+
+/**
  * @param {ModelTable} table
  * @param {string} inherited
  * @param {{ruleText: (id: string) => string}} ctx
@@ -207,6 +238,7 @@ function decide(_prompt, ctx) {
 		);
 		return null;
 	}
+	recordReviewInFlight(ctx);
 	if (!out) return null;
 	if (out.artefact && !ctx.makeDir(path.dirname(out.artefact)))
 		ctx.log(

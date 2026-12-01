@@ -364,6 +364,14 @@ describe("pass markers — the mantahostels#139 change", () => {
 		expect(reason).not.toContain("x".repeat(60));
 	});
 
+	it("names the standard tier's order: dispatch, then test, commit and land (#6220)", () => {
+		changedCode();
+
+		expect(run("stop")).toContain(
+			"dispatch the axes on it in the background, then test, commit and land in the same turn",
+		);
+	});
+
 	it("tells the session the marker command, with the base to pass", () => {
 		changedCode();
 
@@ -371,5 +379,59 @@ describe("pass markers — the mantahostels#139 change", () => {
 		expect(reason).toContain(
 			`node ${coreFile("scripts/write-review-marker.js")} --base ${readRecordedBase()} --findings `,
 		);
+	});
+});
+
+describe("a review in flight (#6220)", () => {
+	const nowS = () => Math.floor(Date.now() / 1000);
+	const inFlight = (sid: string, at: number) => {
+		fs.mkdirSync(markersDir(), { recursive: true });
+		const file = path.join(markersDir(), `.codereview-inflight-${sid}`);
+		fs.writeFileSync(file, `${at}\n`);
+		return file;
+	};
+	const latch = () => path.join(markersDir(), `.codereview-nagged-${ME}`);
+	const changedCode = () => {
+		write("scripts/mine.ts", `${BIG_CODE}\n`);
+		record("scripts/mine.ts", ME);
+	};
+
+	it("holds off the review nag and leaves its latch unset inside the window", () => {
+		changedCode();
+		inFlight(ME, nowS() - 29 * 60);
+		expect(run("stop")).toBeNull();
+		expect(fs.existsSync(latch())).toBe(false);
+	});
+
+	it("leaves the concision nag as it is", () => {
+		changedCode();
+		write("docs/notes.md", `${PARAGRAPH}\n`);
+		record("docs/notes.md", ME);
+		inFlight(ME, nowS());
+		const reason = run("stop") ?? "";
+		expect(reason).toContain("concision pass");
+		expect(reason).not.toContain("without a review");
+	});
+
+	it.each([
+		["past the 30-minute window", () => inFlight(ME, nowS() - 31 * 60)],
+		["with only another session's record", () => inFlight(OTHER, nowS())],
+		[
+			"once a pass marker is written after the record",
+			() => {
+				const file = inFlight(ME, nowS());
+				const past = new Date(Date.now() - 60_000);
+				fs.utimesSync(file, past, past);
+				fs.writeFileSync(
+					path.join(markersDir(), `.codereview-pass-${ME}`),
+					"base=main\nfindings=1\n",
+				);
+			},
+		],
+	])("nags as before %s", (_, make) => {
+		changedCode();
+		make();
+		expect(run("stop")).toContain("without a review");
+		expect(fs.existsSync(latch())).toBe(true);
 	});
 });
