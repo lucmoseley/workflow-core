@@ -5,8 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { runInProcess } from "./lib/run-in-process.js";
-
-const { LOG_SUBPATH, MIN_RUNS } = require("./lib/warm-fraction-log.js");
+import { LOG_SUBPATH, MIN_RUNS } from "./lib/warm-fraction-log.js";
 
 let root: string;
 

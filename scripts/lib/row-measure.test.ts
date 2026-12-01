@@ -7,10 +7,10 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineTemplate } from "./git-fixture";
 import { watched } from "./pass-store-testkit";
-
-const {
-	KEEP_ENV,
+import type { RecordedRun } from "./row-measure.js";
+import {
 	batchesOf,
+	KEEP_ENV,
 	keepRun,
 	movedSince,
 	namedRunWeights,
@@ -18,7 +18,7 @@ const {
 	readOptions,
 	runKey,
 	summarise,
-} = require("./row-measure.js");
+} from "./row-measure.js";
 
 let tmp = "";
 beforeEach(() => {
@@ -98,7 +98,10 @@ describe("summarise", () => {
 	});
 });
 
-const buildRecordedRun = (root: string, steadiness = watched(root)) => ({
+const buildRecordedRun = (
+	root: string,
+	steadiness = watched(root),
+): RecordedRun => ({
 	sha: "s",
 	at: "2026-11-12T00:00:00Z",
 	tree: null,

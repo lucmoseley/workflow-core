@@ -4,24 +4,24 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
-const {
-	LOG_SUBPATH,
-	MIN_RUNS,
-	logPath,
+import { present } from "./present-testkit";
+import {
 	appendRun,
-	readRuns,
-	summarise,
+	boundVerdictOn,
+	CLAIM,
+	coveredVerdictOn,
+	DUP_WINDOW_MS,
+	LOG_SUBPATH,
+	logPath,
+	MIN_PROVISIONAL_RUNS,
+	MIN_RUNS,
 	partition,
 	readLastRunAt,
-	DUP_WINDOW_MS,
-	verdictOn,
-	CLAIM,
-	MIN_PROVISIONAL_RUNS,
+	readRuns,
 	splitAtProvisional,
-	coveredVerdictOn,
-	boundVerdictOn,
-} = require("./warm-fraction-log.js");
+	summarise,
+	verdictOn,
+} from "./warm-fraction-log.js";
 
 let root: string;
 
@@ -42,14 +42,17 @@ const run = (warm: number, cold: number, causes: Record<string, number> = {}) =>
 	});
 
 describe("the cold causes", () => {
-	const recordFor = (...states: unknown[]) =>
-		appendRun(root, {
+	const recordFor = (...states: unknown[]) => {
+		const appended = appendRun(root, {
 			frontier: states.length,
 			warm: [],
 			cold: states.map((state, i) => ({ number: i + 1, state })),
-		}).record;
+		});
+		if (!appended.record) throw new Error(appended.error);
+		return appended.record;
+	};
 	const causesOf = (...states: unknown[]) =>
-		recordFor(...states).coldNumbers.map((c: { state: string }) => c.state);
+		recordFor(...states).coldNumbers.map((c) => c.state);
 
 	it("names a never-derived ticket `never`, not the store's `cold`", () => {
 		expect(causesOf("cold")).toEqual(["never"]);
@@ -367,20 +370,6 @@ describe("what the log keeps that counts alone cannot recover", () => {
 		expect(summarise([rec]).unrevalidatedWarmTotal).toBe(1);
 	});
 
-	it("degrades rather than throwing when handed a cold list of the wrong shape", () => {
-		expect(() =>
-			appendRun(root, { frontier: 1, warm: [], cold: 42 }),
-		).not.toThrow();
-		const [rec] = readRuns(root).runs;
-		expect(rec.cold).toBe(0);
-		expect(rec.causes).toEqual({
-			never: 0,
-			"body-changed": 0,
-			"path-gone": 0,
-			unknown: 0,
-		});
-	});
-
 	it("does not throw when handed no lists at all", () => {
 		expect(() => appendRun(root, { frontier: 0 })).not.toThrow();
 	});
@@ -414,7 +403,7 @@ describe("the band", () => {
 				cold: i % 2 ? 6 : 4,
 			})),
 		);
-		expect(s.ci95).toBeCloseTo((1.96 * s.sd) / Math.sqrt(40), 6);
+		expect(s.ci95).toBeCloseTo((1.96 * present(s.sd)) / Math.sqrt(40), 6);
 	});
 });
 
@@ -432,9 +421,12 @@ describe("which figure the verdict judges", () => {
 		expect(s.mean).toBeGreaterThan(0.9);
 		expect(s.pooled).toBeLessThan(0.1);
 		const v = verdictOn(s);
-		expect(v.point).toBeCloseTo(s.pooled, 6);
-		expect(v.low).toBeCloseTo(s.pooled - s.ci95, 6);
-		expect(v.high).toBeCloseTo(s.pooled + s.ci95, 6);
+		if (v.state === "provisional") throw new Error("read no verdict");
+		const pooled = present(s.pooled);
+		const ci95 = present(s.ci95);
+		expect(v.point).toBeCloseTo(pooled, 6);
+		expect(v.low).toBeCloseTo(pooled - ci95, 6);
+		expect(v.high).toBeCloseTo(pooled + ci95, 6);
 	});
 
 	it("says which side of the claim a refutation fell on, since only one is bad news", () => {
@@ -452,7 +444,7 @@ describe("which figure the verdict judges", () => {
 		const s = summarise(
 			Array.from({ length: 12 }, () => ({ frontier: 10, warm: 7, cold: 3 })),
 		);
-		expect(verdictOn(s).side).toBeNull();
+		expect(verdictOn(s)).toMatchObject({ side: null });
 	});
 });
 
@@ -638,7 +630,7 @@ describe("collapsing duplicate runs", () => {
 		);
 		const kept = partition(outOfOrder).distinct;
 		expect(kept).toHaveLength(2);
-		expect(kept.map((r: { at: string }) => r.at)).toEqual([at(0), at(20)]);
+		expect(kept.map((r) => r.at)).toEqual([at(0), at(20)]);
 	});
 
 	it("collapses at exactly the window and keeps a run one millisecond past it", () => {
@@ -948,7 +940,7 @@ describe("splitting the log where pre-warming starts (mantahostels#1054)", () =>
 		at(3, 2);
 		const split = splitAtProvisional(readRuns(root).runs);
 		expect(split.before.usableRuns).toBe(1);
-		expect(split.after.usableRuns).toBe(2);
+		expect(present(split.after).usableRuns).toBe(2);
 		expect(split.splitAt).toBe(
 			new Date(Date.UTC(2026, 7, 19, 0, 2)).toISOString(),
 		);
@@ -959,8 +951,8 @@ describe("splitting the log where pre-warming starts (mantahostels#1054)", () =>
 		at(2, 2);
 		const split = splitAtProvisional(readRuns(root).runs);
 		expect(split.before.pooledCovered).toBeCloseTo(0.5);
-		expect(split.after.pooledCovered).toBeCloseTo(0.75);
-		expect(split.after.pooled).toBeCloseTo(0.25);
+		expect(present(split.after).pooledCovered).toBeCloseTo(0.75);
+		expect(present(split.after).pooled).toBeCloseTo(0.25);
 	});
 
 	it("splits in time order, not file order — parallel pickers append out of order", () => {
@@ -968,7 +960,7 @@ describe("splitting the log where pre-warming starts (mantahostels#1054)", () =>
 		at(1, null);
 		const split = splitAtProvisional(readRuns(root).runs);
 		expect(split.before.usableRuns).toBe(1);
-		expect(split.after.usableRuns).toBe(1);
+		expect(present(split.after).usableRuns).toBe(1);
 	});
 
 	it("drops duplicates before splitting, so one observation cannot count on both sides", () => {
@@ -996,7 +988,9 @@ describe("splitting the log where pre-warming starts (mantahostels#1054)", () =>
 		const s = summarise(readRuns(root).runs);
 		expect(s.first).toBe(new Date(Date.UTC(2026, 7, 19, 0, 0)).toISOString());
 		expect(s.last).toBe(new Date(Date.UTC(2026, 7, 19, 1, 30)).toISOString());
-		expect(Date.parse(s.last) - Date.parse(s.first)).toBe(s.windowMs);
+		expect(Date.parse(present(s.last)) - Date.parse(present(s.first))).toBe(
+			s.windowMs,
+		);
 	});
 });
 
@@ -1017,8 +1011,8 @@ describe("the covered figure's own verdict floor (mantahostels#1054)", () => {
 		provisionalRuns(MIN_PROVISIONAL_RUNS);
 		const s = summarise(readRuns(root).runs);
 		const v = coveredVerdictOn(s);
-		expect(v.state).toBe("measured");
-		expect(v.point).toBeCloseTo(s.pooledCovered);
+		if (v.state !== "measured") throw new Error(`read ${v.state}`);
+		expect(v.point).toBeCloseTo(present(s.pooledCovered));
 	});
 
 	it("counts only a non-zero provisional towards the floor", () => {

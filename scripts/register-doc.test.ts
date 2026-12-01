@@ -6,10 +6,9 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildArbiterCli, freshSandbox, live } from "./lib/arbiter-testkit";
 import { coreFile } from "./lib/core-path-testkit";
+import { CONSUMES_KINDS, ROLE_CAP_WORDS } from "./lib/doc-map.js";
 import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
-
-const { CONSUMES_KINDS } = require("./lib/doc-map.js");
 
 const SCRIPT = path.resolve(__dirname, "register-doc.js");
 
@@ -532,7 +531,6 @@ describe("register-doc", () => {
 
 		it("enforces the 300-word cap at the command, not the commit gate", () => {
 			register();
-			const { ROLE_CAP_WORDS } = require("./lib/doc-map.js");
 			const atCap = new Array(ROLE_CAP_WORDS).fill("w").join(" ");
 			expect(run("docs/x.md", "--role", atCap).status).toBe(0);
 			const r = run("docs/x.md", "--role", `${atCap} over`);

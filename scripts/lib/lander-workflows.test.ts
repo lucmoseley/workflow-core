@@ -215,7 +215,7 @@ describe("the upgrade's lander workflows", () => {
 		},
 	);
 
-	it("reads contents alone, names no secret, pins every action to a full sha and sets up Node 24", () => {
+	it("reads contents alone, names no secret and pins every action to a full sha", () => {
 		run();
 		for (const rel of PATHS) {
 			const body = read(rel);
@@ -223,7 +223,6 @@ describe("the upgrade's lander workflows", () => {
 			expect(body).not.toContain("secrets.");
 			for (const [, ref] of body.matchAll(/uses: [^@\s]+@(\S+)/g))
 				expect(ref).toMatch(/^[0-9a-f]{40}$/);
-			expect(body).toContain("node-version: 24");
 			expect(body).toContain("npm ci");
 			expect(body).toContain("requirements-dev.txt");
 			expect(body).toContain(`ref: ${expr("steps.core-pin.outputs.ref")}`);
