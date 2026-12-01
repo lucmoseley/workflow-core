@@ -220,6 +220,34 @@ def test_records_after_until_are_not_read(tmp_path, monkeypatch):
     assert extract(tmp_path, monkeypatch, ticket_session(), until=stamp(500)) == []
 
 
+def test_a_claim_open_at_until_is_written_beside_the_rows(tmp_path, monkeypatch):
+    extract(tmp_path, monkeypatch, ticket_session(), until=stamp(500))
+    doc = json.loads((tmp_path / "rows.open.json").read_text())
+    assert doc == {
+        "until": stamp(500),
+        "open": [{"repo": "demo", "issue": 42, "claim": stamp(0)}],
+    }
+
+
+def test_a_claim_another_session_closed_is_not_open():
+    opened = [
+        {"repo": "r", "issue": 1, "claim": "2026-11-17T00:00:00Z"},
+        {"repo": "r", "issue": 1, "claim": "2026-11-17T02:00:00Z"},
+        {"repo": "r", "issue": 2, "claim": "2026-11-17T00:00:00Z"},
+        {"repo": "r", "issue": 2, "claim": "2026-11-17T03:00:00Z"},
+        {"repo": "r", "issue": 1, "claim": "2026-11-17T04:00:00Z"},
+    ]
+    closed = [row(issue=1, claim="2026-11-17T01:00:00Z", close="2026-11-17T01:30:00Z")]
+    closed += [row(issue=2, claim="2026-11-17T01:00:00Z", close="2026-11-17T01:30:00Z")]
+    assert c.unclosed(opened, closed) == [opened[1], opened[3]]
+
+
+def test_a_closed_claim_is_not_written_open(tmp_path, monkeypatch):
+    extract(tmp_path, monkeypatch, ticket_session())
+    doc = json.loads((tmp_path / "rows.open.json").read_text())
+    assert doc["open"] == []
+
+
 def test_no_close_falls_back_to_the_last_landing_call(tmp_path, monkeypatch):
     records = ticket_session()[:-2] + [
         assistant(420, "m7", ("c7", *bash("git push origin HEAD"))),
@@ -434,7 +462,13 @@ def live_from(repo="r", when="2026-11-17T00:00:00Z", levers="ABE"):
 BASE = [row(tool_calls=10 + i % 2) for i in range(200)]
 
 
-def compare(tmp_path, capsys, after, *extra, base=BASE, live=None):
+def compare(
+    tmp_path, capsys, after, *extra, base=BASE, live=None, until=None, opened=()
+):
+    end = until or max(r["close"] for r in after)
+    (tmp_path / "a.open.json").write_text(
+        json.dumps({"until": end, "open": list(opened)})
+    )
     c.main(
         [
             "--compare",
@@ -531,7 +565,7 @@ def test_a_window_not_over_by_the_extract_end_gives_no_verdict(tmp_path, capsys)
     )
     assert verdict(out["A"]).endswith("NO VERDICT: 7 d after-window still open in r")
     assert (
-        "  7 d window not over by the extract's last close 2026-11-25T00:00:00Z: r"
+        "  7 d window and its 0.2 h closing allowance not over by the extract's end 2026-11-25T00:00:00Z: r"
         in out["A"]
     )
     assert verdict(out["E"]).endswith("PASS")
@@ -581,6 +615,54 @@ def test_scratch_denies_are_post_stratified(tmp_path, capsys):
     assert any(
         x.startswith("  base  0.500  exact 95% CI 0.407-0.608") for x in out["E"]
     )
+
+
+DAY = "2026-11-18T00:00:00Z"
+LONG_BASE = [row() for _ in range(98)] + [row(close=DAY) for _ in range(2)]
+LATE_CLAIM = "2026-11-23T23:00:00Z"
+
+
+def test_the_closing_allowance_is_the_bases_99th_percentile_span():
+    assert c.closing_allowance(LONG_BASE) == c.DAY_S
+    assert c.closing_allowance([*LONG_BASE[:-1], row()]) == 600
+
+
+def test_a_long_ticket_closed_inside_the_allowance_counts(tmp_path, capsys):
+    rows = [after_row(close="2026-11-24T00:00:00Z") for _ in range(99)] + [
+        after_row(claim=LATE_CLAIM, close="2026-11-24T20:00:00Z")
+    ]
+    out = compare(tmp_path, capsys, rows, base=LONG_BASE, until="2026-11-25T00:00:00Z")
+    assert verdict(out["A"]).endswith("PASS")
+    assert any("(n=100," in x for x in out["A"])
+    assert (
+        "  claims in the window still open at the extract's end: 0 of 100 (0.0%)"
+        in out["A"]
+    )
+
+
+def test_a_long_ticket_still_open_gives_no_verdict(tmp_path, capsys):
+    rows = [after_row(close="2026-11-24T00:00:00Z") for _ in range(99)]
+    out = compare(
+        tmp_path,
+        capsys,
+        rows,
+        base=LONG_BASE,
+        until="2026-11-24T20:00:00Z",
+        opened=[{"repo": "r", "issue": 7, "claim": LATE_CLAIM}],
+    )
+    assert verdict(out["A"]).endswith("NO VERDICT: 7 d after-window still open in r")
+    assert not any("CI" in x for x in out["A"])
+    assert (
+        "  claims in the window still open at the extract's end: 1 of 100 (1.0%)"
+        in out["A"]
+    )
+
+
+def test_compare_needs_the_after_rows_open_claims(tmp_path):
+    rows = write_rows(tmp_path / "a.jsonl", [after_row()])
+    with pytest.raises(SystemExit) as stop:
+        c.main(["--compare", rows, rows])
+    assert "re-extract the after rows to write it" in stop.value.code
 
 
 def test_compare_needs_rows_on_both_sides(tmp_path):

@@ -376,10 +376,15 @@ class Session:
             self.ev.append((ts, "X", None))
 
 
-def windows_for(claims, closes, lands):
+def first_claims(claims):
     first = {}
     for ts, n, rf in sorted(claims, key=lambda c: (c[0], c[1])):
         first.setdefault(n, (ts, rf))
+    return first
+
+
+def windows_for(claims, closes, lands):
+    first = first_claims(claims)
     wins = []
     for n, (cts, rf) in first.items():
         cl = [c[0] for c in closes if c[1] == n and c[0] >= cts]
@@ -616,15 +621,22 @@ def session_rows(path, *, since, until, home, tally):
     s = read_session(path, until, tally)
     claims = [c for c in s.claims if c[0] >= since]
     if not s.ev or not claims:
-        return []
+        return [], []
     segs = attribute(s.ev, s.tools, s.msgs)
     repo = repo_of(s.meta["cwd"], home)
     rows = []
-    for w in windows_for(claims, s.closes, s.lands):
+    wins = windows_for(claims, s.closes, s.lands)
+    for w in wins:
         row = window_row(s, w, segs)
         row["repo"] = repo
         rows.append(row)
-    return rows
+    closed = {w["n"] for w in wins}
+    opened = [
+        {"repo": repo, "issue": n, "claim": iso(ts)}
+        for n, (ts, _) in first_claims(claims).items()
+        if n not in closed
+    ]
+    return rows, opened
 
 
 def _holds_claim(path):
@@ -790,15 +802,18 @@ def extract(args):
     since, until = ts_of(args.since), ts_of(args.until)
     home = os.path.expanduser("~")
     seat_dirs = args.seat or list(tc.seats())
-    rows = []
+    rows, opened = [], []
     tally = Counter()
     for path in candidates(seat_dirs, since):
         try:
-            rows.extend(
-                session_rows(path, since=since, until=until, home=home, tally=tally)
+            got, still = session_rows(
+                path, since=since, until=until, home=home, tally=tally
             )
         except ValueError as error:
             fail_open(error, f"{path} skipped")
+            continue
+        rows.extend(got)
+        opened.extend(still)
     rows = label_rows(rows, home=home, cache=load_label_cache(args.labels))
     rows.sort(key=lambda r: (r["claim"], r["repo"] or "", r["issue"]))
     with open(args.out, "w") as fh:
@@ -806,11 +821,33 @@ def extract(args):
             fh.write(
                 json.dumps({k: r[k] for k in FIELDS}, separators=(",", ":")) + "\n"
             )
+    opened = unclosed(opened, rows)
+    with open(open_path(args.out), "w") as fh:
+        json.dump({"until": iso(until), "open": opened}, fh, separators=(",", ":"))
+        fh.write("\n")
     mean = sum(r["processing_min"] for r in rows) / len(rows) if rows else 0.0
     print(
-        f"{len(rows)} closed windows, mean processing {mean:.1f} min -> {args.out} "
+        f"{len(rows)} closed windows, mean processing {mean:.1f} min -> {args.out}; "
+        f"{len(opened)} claims open at --until -> {open_path(args.out)} "
         + tc.counts_line(tally)
     )
+
+
+def unclosed(opened, rows):
+    last_close = {}
+    for r in rows:
+        key = (r["repo"], r["issue"])
+        last_close[key] = max(last_close.get(key, ""), r["close"])
+    first = {}
+    for o in sorted(opened, key=lambda o: (o["claim"], o["repo"] or "", o["issue"])):
+        key = (o["repo"], o["issue"])
+        if last_close.get(key, "") < o["claim"]:
+            first.setdefault(key, o)
+    return list(first.values())
+
+
+def open_path(rows_path):
+    return str(Path(rows_path).with_suffix(".open.json"))
 
 
 BOOT = 1000  # #6201 guess: resamples enough for a stable 5th percentile
@@ -828,6 +865,7 @@ REVIEWED_MIN = (
 )
 SCRATCH_DAYS = 1  # #6200 measured 0 denies passes 95% after about 2 h
 PROCESSING_DAYS = 14  # #6200 guess: two weeks, as long as the base
+CLOSING_Q = 0.99  # #6236 guess: a window waits out the base's 99th-percentile claim-to-close span
 LIVE_LEVERS = ("A", "B", "E")
 LIVE_FROM = re.compile(rf"([{''.join(LIVE_LEVERS)}]):([^=]+)=(.+)")
 LEVERS = (
@@ -1054,25 +1092,42 @@ def print_reading(label, rd, *, direction=None, floor=None):
 
 class Window(NamedTuple):
     rows: list
+    closed: int
+    still_open: int
     undated: list
     short: list
     days: int
 
 
-def after_window(after, starts, *, repos, days, end):
+class Extract(NamedTuple):
+    end: float
+    allowance: float
+    opened: list
+
+
+def closing_allowance(base):
+    spans = sorted(ts_of(r["close"]) - ts_of(r["claim"]) for r in base)
+    return spans[math.ceil(CLOSING_Q * len(spans)) - 1]
+
+
+def after_window(after, starts, *, repos, days, ex):
     span = days * DAY_S
     undated = sorted((r for r in repos if r not in starts), key=str)
     short = sorted(
-        (r for r in repos if r in starts and starts[r] + span > end), key=str
+        (r for r in repos if r in starts and starts[r] + span + ex.allowance > ex.end),
+        key=str,
     )
-    live = {r: starts[r] for r in repos if r in starts and r not in short}
-    rows = [
-        x
-        for x in after
-        if x["repo"] in live
-        and live[x["repo"]] <= ts_of(x["claim"]) < live[x["repo"]] + span
-    ]
-    return Window(rows, undated, short, days)
+    dated = {r for r in repos if r in starts}
+
+    def inside(x):
+        return (
+            x["repo"] in dated
+            and starts[x["repo"]] <= ts_of(x["claim"]) < starts[x["repo"]] + span
+        )
+
+    closed = [x for x in after if inside(x)]
+    rows = [x for x in closed if x["repo"] not in short]
+    return Window(rows, len(closed), sum(map(inside, ex.opened)), undated, short, days)
 
 
 def floor_of(win):
@@ -1085,33 +1140,48 @@ def floor_of(win):
     return f"NO VERDICT: no repo has a complete {win.days} d after-window"
 
 
-def print_left_out(win, what, end):
+def print_left_out(win, what, ex):
     if win.undated:
         print(f"  no live date for {what}, left out: {joined(win.undated)}")
     if win.short:
         print(
-            f"  {win.days} d window not over by the extract's last close {iso(end)}: {joined(win.short)}"
+            f"  {win.days} d window and its {ex.allowance / 3600:.1f} h closing allowance not over by the extract's end {iso(ex.end)}: {joined(win.short)}"
+        )
+    claims = win.closed + win.still_open
+    if claims:
+        print(
+            f"  claims in the window still open at the extract's end: {win.still_open} of {claims} ({100 * win.still_open / claims:.1f}%)"
         )
 
 
-def compare(base, after, live):
+def compare(base, after, live, extract_end):
     rng = random.Random(6200)
-    end = max(ts_of(r["close"]) for r in after)
-    repos = sorted({r["repo"] for r in base} | {r["repo"] for r in after}, key=str)
+    ex = Extract(
+        ts_of(extract_end["until"]), closing_allowance(base), extract_end["open"]
+    )
+    repos = sorted(
+        {r["repo"] for r in base}
+        | {r["repo"] for r in after}
+        | {o["repo"] for o in ex.opened},
+        key=str,
+    )
     print(
-        f"base {len(base)} windows; after {len(after)} windows, its last close {iso(end)}"
+        f"base {len(base)} windows; after {len(after)} windows and {len(ex.opened)} open claims, extracted to {iso(ex.end)}"
+    )
+    print(
+        f"A window counts once the extract runs {ex.allowance / 3600:.1f} h past it, the base's {100 * CLOSING_Q:.0f}th-percentile claim-to-close span."
     )
     print(
         "Post-stratified to the base's repo x kind weights; strata absent from the after rows are dropped.\n"
     )
     for key, figure, direction, min_rows in LEVERS:
-        win = after_window(after, live[key], repos=repos, days=LEVER_DAYS, end=end)
+        win = after_window(after, live[key], repos=repos, days=LEVER_DAYS, ex=ex)
         rows, floor = win.rows, floor_of(win)
         rd = None if floor else reading(base, rows, key, rng)
         if not floor and rd and rd["n_after"] < min_rows:
             floor = f"NO VERDICT: {rd['n_after']} rows < {min_rows}"
         print_reading(f"{key}: {figure}", rd, direction=direction, floor=floor)
-        print_left_out(win, key, end)
+        print_left_out(win, key, ex)
         if key == "A" and rd:
             calls = poststratified(strata_sums(rows, "calls"), rd["strata"])
             saved = calls * (1 / rd["base"] - 1 / rd["after"]) * PER_RESPONSE_S / 60
@@ -1130,14 +1200,14 @@ def compare(base, after, live):
         print()
     print_scratch(
         base,
-        after_window(after, live["E"], repos=repos, days=SCRATCH_DAYS, end=end),
-        end,
+        after_window(after, live["E"], repos=repos, days=SCRATCH_DAYS, ex=ex),
+        ex,
     )
-    print_processing(base, after, live, repos=repos, end=end, rng=rng)
+    print_processing(base, after, live, repos=repos, ex=ex, rng=rng)
     print("\nD and C: their figures come from #6196 and #6197, not from these rows.")
 
 
-def print_scratch(base, win, end):
+def print_scratch(base, win, ex):
     print("E: job-dir-scratch denies per window")
     bs, as_ = strata_sums(base, "E"), strata_sums(win.rows, "E")
     strata = kept_strata(bs, as_, bs)
@@ -1160,11 +1230,11 @@ def print_scratch(base, win, end):
         )
         verdict = "PASS" if p < ALPHA else "FAIL"
     print(f"  gate: fell  -> {floor or verdict}")
-    print_left_out(win, "E", end)
+    print_left_out(win, "E", ex)
     print()
 
 
-def print_processing(base, after, live, *, repos, end, rng):
+def print_processing(base, after, live, *, repos, ex, rng):
     label = "Total processing minutes per ticket"
     base_repos = sorted({r["repo"] for r in base}, key=str)
     lacking = {
@@ -1183,11 +1253,11 @@ def print_processing(base, after, live, *, repos, end, rng):
         for repo in repos
         if not lacking[repo]
     }
-    win = after_window(after, starts, repos=repos, days=PROCESSING_DAYS, end=end)
+    win = after_window(after, starts, repos=repos, days=PROCESSING_DAYS, ex=ex)
     floor = floor_of(win)
     rd = None if floor else reading(base, win.rows, "processing", rng)
     print_reading(label, rd, floor=floor)
-    print_left_out(win, "all of A, B and E", end)
+    print_left_out(win, "all of A, B and E", ex)
     if rd is None:
         return
     t0 = min(ts_of(r["claim"]) for r in base)
@@ -1214,8 +1284,7 @@ def main(argv=None):
         action="append",
         default=[],
         metavar="LEVER:REPO=ISO",
-        help="with --compare: lever A, B or E went live in a repo here (repeatable); "
-        "the after rows' last close stands for the extract's end",
+        help="with --compare: lever A, B or E went live in a repo here (repeatable)",
     )
     ap.add_argument("--since", help="claims at or after this ISO time")
     ap.add_argument("--until", help="ignore records stamped after this ISO time")
@@ -1241,7 +1310,14 @@ def main(argv=None):
         base, after = (load_rows(p) for p in args.compare)
         if not base or not after:
             sys.exit("compare: both row files must hold rows")
-        compare(base, after, live)
+        try:
+            with open(open_path(args.compare[1])) as fh:
+                extract_end = json.load(fh)
+        except FileNotFoundError:
+            sys.exit(
+                f"compare: no {open_path(args.compare[1])}; re-extract the after rows to write it"
+            )
+        compare(base, after, live, extract_end)
         return
     if not (args.since and args.until and args.out):
         ap.error("extract needs --since, --until and --out (or use --compare)")
