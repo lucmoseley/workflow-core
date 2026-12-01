@@ -6,7 +6,6 @@ import {
 	isOptionalString,
 	labelNames,
 	namedLabels,
-	numberedObjectsIn,
 	objectsIn,
 	objectsOrThrow,
 	stringMembers,
@@ -34,14 +33,6 @@ describe("objectsIn", () => {
 
 	it("gives none for a value that is no array", () => {
 		expect(objectsIn({ a: 1 })).toEqual([]);
-	});
-});
-
-describe("numberedObjectsIn", () => {
-	it("keeps the object members whose number is a number", () => {
-		expect(
-			numberedObjectsIn([{ number: 1, a: 1 }, { number: "2" }, {}, null]),
-		).toEqual([{ number: 1, a: 1 }]);
 	});
 });
 

@@ -19,15 +19,6 @@ const objectsIn = (v) =>
 			})
 		: [];
 
-/**
- * @param {unknown} v
- * @returns {(Record<string, unknown> & {number: number})[]}
- */
-const numberedObjectsIn = (v) =>
-	objectsIn(v).flatMap((o) =>
-		typeof o.number === "number" ? [{ ...o, number: o.number }] : [],
-	);
-
 /** @typedef {{string: string, number: number}} FieldKinds */
 
 /** @typedef {Record<string, keyof FieldKinds>} FieldSpec */
@@ -142,7 +133,6 @@ const namedLabels = (v) =>
 module.exports = {
 	asObject,
 	objectsIn,
-	numberedObjectsIn,
 	objectsOrThrow,
 	stringMembers,
 	stringRecord,
