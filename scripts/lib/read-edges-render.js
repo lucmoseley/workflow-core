@@ -13,6 +13,7 @@ const {
 } = require("./git-objects.js");
 const { GIT_TIMEOUT_MS, gitOutcome } = require("./git.js");
 const { GIT_MODE } = require("./git-mode.js");
+const { scriptPath } = require("./script-path.js");
 
 const OUT = "docs/test-read-edges.json";
 
@@ -223,6 +224,9 @@ function render(
 const buildManifestText = (edges) =>
 	`${JSON.stringify({ $note: NOTE, edges }, null, "\t")}\n`;
 
+const buildRegenerateCommand = () =>
+	`node ${scriptPath("generate-test-read-edges.js")}`;
+
 module.exports = {
 	OUT,
 	buildManifestText,
@@ -231,5 +235,6 @@ module.exports = {
 	readStagedStatuses,
 	readTreeBlobIds,
 	readUnstagedNewFiles,
+	buildRegenerateCommand,
 	render,
 };

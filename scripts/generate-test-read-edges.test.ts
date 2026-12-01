@@ -82,7 +82,7 @@ describe("generate-test-read-edges.js", () => {
 		const { status, stderr } = runResult("--check");
 		expect(status).toBe(1);
 		expect(stderr).toContain(`${DOC}: 1 -> 2 reader(s)`);
-		expect(stderr).toContain("npm run gen:test-read-edges");
+		expect(stderr).toContain("generate-test-read-edges.js");
 	});
 
 	it("--check fails when a reader stops reading, so a stale edge is caught too, naming the document and its reader count", () => {
@@ -290,7 +290,7 @@ describe("a tracked test file missing from disk (#557)", () => {
 				goneTest,
 			);
 			const r = commit("scripts/late.test.ts");
-			expect(r.stderr).toContain("npm run gen:test-read-edges\n");
+			expect(r.stderr).toMatch(/generate-test-read-edges\.js'?\n/);
 			expect(r.stderr).not.toContain("--only");
 		});
 	});
@@ -374,7 +374,7 @@ describe("--check reads the index, the tree the commit carries (#557)", () => {
 		git("rm", "-q", "--cached", DOC2);
 		git("add", "-N", DOC2);
 		const { stderr } = runResult("--check");
-		const named = /-- --only (.+)\n/.exec(stderr)?.[1];
+		const named = / --only (.+)\n/.exec(stderr)?.[1];
 		expect(named).toBe(`${DOC2} ${OUT}`);
 		run("--only", ...(named ?? "").split(" "));
 		git("add", OUT);
@@ -406,7 +406,7 @@ describe("--check reads the index, the tree the commit carries (#557)", () => {
 		const { status, stderr } = runResult("--check");
 		expect(status).toBe(1);
 		expect(stderr).toContain("log: 1 -> 0 reader(s)");
-		const named = /-- --only (.+)\n/.exec(stderr)?.[1];
+		const named = / --only (.+)\n/.exec(stderr)?.[1];
 		expect(named).toBe(OUT);
 		run("--only", ...(named ?? "").split(" "));
 		git("add", OUT);

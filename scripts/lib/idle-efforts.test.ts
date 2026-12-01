@@ -921,7 +921,10 @@ describe("parseIssueNodes", () => {
 				{ totalCount: 1, nodes: ["x"] },
 				"#7's blockers: row 0 is not an object",
 			],
-			[{ totalCount: 1, nodes: [{}] }, "#7's blockers: row 0 has no state"],
+			[
+				{ totalCount: 1, nodes: [{}] },
+				"#7's blockers: row 0 has no string state",
+			],
 			[{ nodes: [] }, "#7's blockers: no totalCount"],
 			[undefined, "#7's blockers: not a list"],
 		] as const)
@@ -941,7 +944,7 @@ describe("parseIssueNodes", () => {
 		).toThrow("#7's labels: row 0 is not an object");
 		expect(() =>
 			parse(buildNode({ subIssues: { nodes: [{ state: "OPEN" }] } })),
-		).toThrow("#7's sub-issues: row 0 has no numeric number");
+		).toThrow("#7's sub-issues: row 0 has no number number");
 	});
 
 	it("throws on a page that names no issues, never reading it as none", () => {

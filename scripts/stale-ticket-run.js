@@ -144,14 +144,11 @@ function parentOf(url) {
 }
 
 /**
- * @param {Record<string, unknown>} raw
- * @param {string} what
+ * @param {import("./lib/json-shape.js").RowOf<{number: "number"}>} raw
  * @returns {SnapIssue}
  */
-function issueOf(raw, what) {
+function issueOf(raw) {
 	const { number, title, body, created_at, updated_at, parent_issue_url } = raw;
-	if (typeof number !== "number")
-		throw new Error(`${what}: a row has no numeric number`);
 	return {
 		number,
 		title: typeof title === "string" ? title : "",
@@ -179,9 +176,11 @@ function issueOf(raw, what) {
 /** @param {string[]} api @param {string} root @returns {SnapIssue[]} */
 const readIssues = (api, root) => {
 	const what = api.join(" ");
-	return objectsOrThrow(ghApiSlurp(api, { cwd: root }), what)
+	return objectsOrThrow(ghApiSlurp(api, { cwd: root }), what, {
+		number: "number",
+	})
 		.filter((i) => !i.pull_request)
-		.map((i) => issueOf(i, what));
+		.map(issueOf);
 };
 
 /**

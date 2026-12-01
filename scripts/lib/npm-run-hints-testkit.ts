@@ -11,7 +11,6 @@ const ADOPTER_DECLARES = new Set([
 	"test",
 	"test:changed",
 	"test:py",
-	"gen:test-read-edges",
 	"check:sh",
 	"check:ci",
 ]);

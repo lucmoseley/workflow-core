@@ -5,7 +5,7 @@ const { findFiledLine } = require("./filed-line.js");
 const { buildScriptFilerArgv } = require("./script-filer-argv.js");
 const { gh, buildGhReaders, parseErrLine } = require("./gh.js");
 const { gitCommonDir } = require("./git.js");
-const { asObject, numberedObjectsOrThrow } = require("./json-shape.js");
+const { asObject, objectsOrThrow } = require("./json-shape.js");
 const { markersDir } = require("./marker-root.js");
 const { pidLock } = require("./pid-lock.js");
 const { takesLabel } = require("./takes-label.js");
@@ -153,12 +153,12 @@ function readTicketsByPrefix(repo, what, prefix, run = gh) {
 		"number,title",
 	]);
 	return new Map(
-		numberedObjectsOrThrow(found, `${repo}'s ${what}`).flatMap(
-			/** @returns {[string, number][]} */ ({ number, title }, i) => {
-				if (typeof title !== "string")
-					throw new Error(`${repo}'s ${what}: row ${i} has no title`);
-				return title.startsWith(prefix) ? [[title, number]] : [];
-			},
+		objectsOrThrow(found, `${repo}'s ${what}`, {
+			number: "number",
+			title: "string",
+		}).flatMap(
+			/** @returns {[string, number][]} */ ({ number, title }) =>
+				title.startsWith(prefix) ? [[title, number]] : [],
 		),
 	);
 }

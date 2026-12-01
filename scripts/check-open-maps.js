@@ -10,11 +10,7 @@ const {
 	raiseGhFailure,
 } = require("./lib/gh");
 const { takesLabel } = require("./lib/takes-label");
-const {
-	numberedObjectsOrThrow,
-	objectsOrThrow,
-	stringOrUndefined,
-} = require("./lib/json-shape.js");
+const { objectsOrThrow, stringOrUndefined } = require("./lib/json-shape.js");
 
 // GitHub refuses a 101st sub-issue: https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/adding-sub-issues
 const GITHUB_SUB_ISSUE_CAP = 100;
@@ -48,7 +44,7 @@ function sectionHeadName(line) {
  * @returns {GhIssue[]}
  */
 const parseGhIssues = (rows, what) =>
-	numberedObjectsOrThrow(rows, what).map((i) => ({
+	objectsOrThrow(rows, what, { number: "number" }).map((i) => ({
 		number: i.number,
 		title: stringOrUndefined(i.title),
 		html_url: stringOrUndefined(i.html_url),

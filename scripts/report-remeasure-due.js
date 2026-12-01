@@ -93,11 +93,12 @@ const COUNT_LINE = /^(\d+) commits\b/;
  * @returns {Comment[]}
  */
 const parseComments = (v) =>
-	objectsOrThrow(v, "a search hit's comments").map(({ body, createdAt }, i) => {
-		if (typeof createdAt !== "string")
-			throw new Error(`a search hit's comments: row ${i} has no createdAt`);
-		return { body: typeof body === "string" ? body : "", createdAt };
-	});
+	objectsOrThrow(v, "a search hit's comments", { createdAt: "string" }).map(
+		({ body, createdAt }) => ({
+			body: typeof body === "string" ? body : "",
+			createdAt,
+		}),
+	);
 
 /**
  * @param {unknown} v

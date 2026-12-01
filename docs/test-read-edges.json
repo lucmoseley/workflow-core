@@ -521,6 +521,7 @@
 			"scripts/release-plugin.test.ts",
 			"scripts/review-hold-gate.test.ts",
 			"scripts/run-vitest.test.ts",
+			"scripts/session-checkout.test.ts",
 			"scripts/status-report.test.ts",
 			"scripts/tooling-matrix.test.ts",
 			"scripts/upgrade.test.ts"
@@ -11823,6 +11824,7 @@
 			"scripts/report-new-shared-faults.test.ts",
 			"scripts/review-hold-gate.test.ts",
 			"scripts/rule-fallback-template.test.ts",
+			"scripts/run-vitest.test.ts",
 			"scripts/tooling-matrix.test.ts",
 			"scripts/warm-caches-workflow.test.ts"
 		],
@@ -77350,6 +77352,7 @@
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts",
 			"scripts/run-vitest.test.ts",
+			"scripts/session-checkout.test.ts",
 			"scripts/vitest-inflight-reporter.test.ts"
 		],
 		"scripts/run-vitest.test.ts": [
