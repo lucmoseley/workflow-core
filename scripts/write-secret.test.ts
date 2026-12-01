@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { execFileSync } from "node:child_process";
+import cp, { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -1233,7 +1233,6 @@ describe("write-secret", () => {
 	);
 
 	const lsVersion = (version: string) => {
-		const cp = require("node:child_process");
 		const real = cp.execFileSync;
 		vi.spyOn(cp, "execFileSync").mockImplementation(((
 			file: string,

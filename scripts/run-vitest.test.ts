@@ -1,6 +1,9 @@
 // @vitest-environment node
 
-import { spawn as realSpawn } from "node:child_process";
+import cp, {
+	type ExecFileSyncOptions,
+	spawn as realSpawn,
+} from "node:child_process";
 import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import { createRequire } from "node:module";
@@ -76,7 +79,7 @@ const repoTemplate = defineTemplate((dir) => {
 		["config", "user.name", "t"],
 		["commit", "-q", "--allow-empty", "-m", "root"],
 	])
-		require("node:child_process").execFileSync("git", args, { cwd: dir });
+		cp.execFileSync("git", args, { cwd: dir });
 });
 
 function repo() {
@@ -95,7 +98,7 @@ function declaringCommands(dir: string, commands: Record<string, string>) {
 		["add", "-f", ".claude/workflow-core.json"],
 		["commit", "-q", "-m", "commands"],
 	])
-		require("node:child_process").spawnSync("git", args, { cwd: dir });
+		cp.spawnSync("git", args, { cwd: dir });
 	return dir;
 }
 
@@ -112,7 +115,7 @@ function wholeRepo(dir = repo()) {
 		["add", "t"],
 		["commit", "-q", "-m", "tests"],
 	])
-		require("node:child_process").spawnSync("git", args, { cwd: dir });
+		cp.spawnSync("git", args, { cwd: dir });
 	return dir;
 }
 
@@ -2056,8 +2059,7 @@ describe("the run-cost report after the suite's summary (#1883)", () => {
 		ghStub = stubGhScript(ghDir, "#!/bin/sh\necho '[]'\n").gh;
 		tree = repo();
 		dirs.pop();
-		const git = (...args: string[]) =>
-			require("node:child_process").spawnSync("git", args, { cwd: tree });
+		const git = (...args: string[]) => cp.spawnSync("git", args, { cwd: tree });
 		fs.writeFileSync(path.join(tree, "old.test.ts"), "// old\n");
 		fs.writeFileSync(path.join(tree, "reader.test.ts"), "// reader\n");
 		fs.writeFileSync(
@@ -3106,8 +3108,7 @@ describe("whether a filtered run is admissible (mantahostels#2146, mantahostels#
 	it("selects an unedited test through an edge only the live render holds, and stays admissible (#998)", () => {
 		const dir = repo();
 		const { render } = require("./lib/read-edges-render.js");
-		const git = (...a: string[]) =>
-			require("node:child_process").execFileSync("git", a, { cwd: dir });
+		const git = (...a: string[]) => cp.execFileSync("git", a, { cwd: dir });
 		const put = (file: string, body: string) => {
 			fs.mkdirSync(path.join(dir, path.dirname(file)), { recursive: true });
 			fs.writeFileSync(path.join(dir, file), body);
@@ -3125,10 +3126,8 @@ describe("whether a filtered run is admissible (mantahostels#2146, mantahostels#
 		const got = expandChanged(["--changed"], {
 			root: dir,
 			bin: path.join(dir, "node_modules", ".bin", "vitest"),
-			execFn: (file: string, args: string[], opts: unknown) =>
-				file === "git"
-					? require("node:child_process").execFileSync(file, args, opts)
-					: "",
+			execFn: (file: string, args: string[], opts: ExecFileSyncOptions) =>
+				file === "git" ? cp.execFileSync(file, args, opts) : "",
 			err: { write: () => true },
 		});
 		expect(got.added).toEqual(["scripts/reader.test.ts"]);
@@ -3469,9 +3468,9 @@ describe("the launch record each route hands the child (#1596)", () => {
 		const err: string[] = [];
 		const env = await childEnv([SHARED_FLAG, "--full=coverage"], {
 			err: { write: (s: string) => err.push(s) },
-			execFn: (file: string, args: string[], opts: unknown) => {
+			execFn: (file: string, args: string[], opts: ExecFileSyncOptions) => {
 				if (args[0] === "ls-files") throw new Error("index locked");
-				return require("node:child_process").execFileSync(file, args, opts);
+				return cp.execFileSync(file, args, opts);
 			},
 		});
 		expect(err.join("")).toContain(
@@ -3493,9 +3492,9 @@ describe("the launch record each route hands the child (#1596)", () => {
 		const env = await childEnv([SHARED_FLAG, "--full=coverage"], {
 			root,
 			err: { write: (s: string) => err.push(s) },
-			execFn: (file: string, args: string[], opts: unknown) => {
+			execFn: (file: string, args: string[], opts: ExecFileSyncOptions) => {
 				if (args[0] === "list") throw new Error("vitest list failed");
-				return require("node:child_process").execFileSync(file, args, opts);
+				return cp.execFileSync(file, args, opts);
 			},
 		});
 		expect(err.join("")).toContain(
@@ -3901,7 +3900,7 @@ const execAnswering =
 				: (args[0] ?? "");
 		const answer = Object.hasOwn(answers, key) ? answers[key] : undefined;
 		if (answer) return answer(args, opts);
-		return require("node:child_process").execFileSync(file, args, opts);
+		return cp.execFileSync(file, args, opts);
 	};
 
 function fakeExec({
@@ -3989,7 +3988,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 			expect(code).toBe(0);
 			expect(seen.cwd).toBe(worktreeOf(dir, 4242));
 			expect(seen.existed).toBe(true);
-			const head = require("node:child_process")
+			const head = cp
 				.execFileSync("git", ["rev-parse", "HEAD"], {
 					cwd: dir,
 					encoding: "utf8",
@@ -4012,11 +4011,10 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 				});
 				expect(exit).toBe(code);
 				expect(fs.existsSync(worktreeOf(dir, 4243))).toBe(false);
-				const list = require("node:child_process").execFileSync(
-					"git",
-					["worktree", "list"],
-					{ cwd: dir, encoding: "utf8" },
-				);
+				const list = cp.execFileSync("git", ["worktree", "list"], {
+					cwd: dir,
+					encoding: "utf8",
+				});
 				expect(list).not.toContain("isolated-4243");
 			}
 		});
@@ -4233,7 +4231,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 			const dir = repoWithDeps();
 			const out = sink();
 			const frozen = gitTrimmedIn(dir, "rev-parse", "HEAD");
-			const realExec = require("node:child_process").execFileSync;
+			const realExec = cp.execFileSync;
 			await main(["--full=coverage"], {
 				root: dir,
 				pid: 4261,
@@ -4260,7 +4258,6 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 		it("names this session's own uncommitted files and runs nothing", async () => {
 			const dir = repoWithDeps();
 			fs.writeFileSync(path.join(dir, "kept.txt"), "one\n");
-			const cp = require("node:child_process");
 			cp.execFileSync("git", ["add", "kept.txt"], { cwd: dir });
 			cp.execFileSync("git", ["commit", "-q", "-m", "kept"], { cwd: dir });
 			fs.writeFileSync(path.join(dir, "kept.txt"), "two\n");
@@ -4290,7 +4287,6 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 
 		it("only warns about dirt this session did not make, and runs", async () => {
 			const dir = repoWithDeps();
-			const cp = require("node:child_process");
 			fs.writeFileSync(path.join(dir, "theirs.txt"), "one\n");
 			cp.execFileSync("git", ["add", "theirs.txt"], { cwd: dir });
 			cp.execFileSync("git", ["commit", "-q", "-m", "theirs"], { cwd: dir });
@@ -5109,11 +5105,15 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 			});
 
 			it("falls back to HEAD where the merge-base itself cannot be resolved", () => {
-				const execFn = (file: string, args: string[], opts: unknown) => {
+				const execFn = (
+					file: string,
+					args: string[],
+					opts: ExecFileSyncOptions,
+				) => {
 					if (args[0] === "rev-parse" && args.includes("origin/main"))
 						return "origin-sha\n";
 					if (args[0] === "merge-base") throw new Error("no common ancestor");
-					return require("node:child_process").execFileSync(file, args, opts);
+					return cp.execFileSync(file, args, opts);
 				};
 				expect(readDefaultChangedBase(repo(), execFn)).toBe("HEAD");
 			});
@@ -5326,11 +5326,15 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 					],
 				);
 
-			const execFn = (file: string, args: string[], opts: unknown) => {
+			const execFn = (
+				file: string,
+				args: string[],
+				opts: ExecFileSyncOptions,
+			) => {
 				if (args[0] === "rev-parse" && args.includes("origin/main"))
 					throw new Error("unknown revision or path");
 				if (args[0] === "list") return "brand-new.test.ts\n";
-				return require("node:child_process").execFileSync(file, args, opts);
+				return cp.execFileSync(file, args, opts);
 			};
 
 			async function runSeeing(
@@ -5542,7 +5546,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 				const { code, seen, err } = await runSeeing(dir, ["--changed"], {
 					pid: 5402,
 					sessionId: "mine",
-					execFn: (file: string, args: string[], opts: unknown) => {
+					execFn: (file: string, args: string[], opts: ExecFileSyncOptions) => {
 						if (args[0] === "list") throw new Error("vitest list failed");
 						return execFn(file, args, opts);
 					},
@@ -5768,14 +5772,10 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 			it("falls back to the shared tree, saying so, where the snapshot cannot be written", async () => {
 				const dir = dirtyCheckout({ linked: true });
 				const blob = gitTrimmedIn(dir, "rev-parse", "HEAD:mine.txt");
-				require("node:child_process").execFileSync(
-					"git",
-					["update-index", "--index-info"],
-					{
-						cwd: dir,
-						input: `0 ${"0".repeat(40)}\tmine.txt\n100644 ${blob} 1\tmine.txt\n100644 ${blob} 2\tmine.txt\n`,
-					},
-				);
+				cp.execFileSync("git", ["update-index", "--index-info"], {
+					cwd: dir,
+					input: `0 ${"0".repeat(40)}\tmine.txt\n100644 ${blob} 1\tmine.txt\n100644 ${blob} 2\tmine.txt\n`,
+				});
 				const { seen, err } = await runSeeing(dir, [], {
 					pid: 5410,
 					sessionId: "mine",
@@ -6125,8 +6125,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 		});
 
 		const execFn = (file: string, args: string[], opts: { cwd: string }) => {
-			if (args[0] !== "list")
-				return require("node:child_process").execFileSync(file, args, opts);
+			if (args[0] !== "list") return cp.execFileSync(file, args, opts);
 			const changed = args.indexOf("--changed");
 			const ref = args[changed + 1];
 			const asked: string[] =
@@ -6839,7 +6838,7 @@ describe("the bare run takes only the touched tests (#2930)", () => {
 			fs.writeFileSync(path.join(dir, f), text);
 		}
 		const git = (...args: string[]) =>
-			require("node:child_process").execFileSync("git", args, {
+			cp.execFileSync("git", args, {
 				cwd: dir,
 				stdio: "ignore",
 			});
@@ -6897,7 +6896,7 @@ describe("the bare run takes only the touched tests (#2930)", () => {
 			["add", "."],
 			["commit", "-qm", "readers"],
 		])
-			require("node:child_process").execFileSync("git", args, {
+			cp.execFileSync("git", args, {
 				cwd: dir,
 				stdio: "ignore",
 			});
@@ -7084,7 +7083,7 @@ describe("the bare run takes only the touched tests (#2930)", () => {
 			for (const f of [Anchors, Checker, Reader])
 				fs.writeFileSync(path.join(dir, f), "export {};\n");
 			const git = (...args: string[]) =>
-				require("node:child_process").execFileSync("git", args, {
+				cp.execFileSync("git", args, {
 					cwd: dir,
 					stdio: "ignore",
 				});
@@ -7113,7 +7112,7 @@ describe("the bare run takes only the touched tests (#2930)", () => {
 		it("lists the reader left out on the ledger line of a run whose only selected test vitest does not collect", async () => {
 			const dir = regenerated();
 			fs.writeFileSync(path.join(dir, "vitest.config.ts"), "export {};\n");
-			const { execFileSync } = require("node:child_process");
+			const { execFileSync } = cp;
 			const { code, out, spawned } = await launch(dir, buildEdges, [], {
 				execFn: (cmd: string, args: string[], opts: object) =>
 					args[0] === "list" ? `${Reader}\n` : execFileSync(cmd, args, opts),
@@ -7165,7 +7164,7 @@ describe("the bare run takes only the touched tests (#2930)", () => {
 		function branch() {
 			const dir = touchedRepo();
 			const git = (...args: string[]) =>
-				require("node:child_process").execFileSync("git", args, {
+				cp.execFileSync("git", args, {
 					cwd: dir,
 					stdio: "ignore",
 				});
@@ -7198,11 +7197,9 @@ describe("the bare run takes only the touched tests (#2930)", () => {
 
 		it("records `head` on the ledger line of a gate run that selects nothing", async () => {
 			const dir = branch();
-			require("node:child_process").execFileSync(
-				"git",
-				["checkout", "--", "lib/chain.test.ts"],
-				{ cwd: dir },
-			);
+			cp.execFileSync("git", ["checkout", "--", "lib/chain.test.ts"], {
+				cwd: dir,
+			});
 			tempRoot(process.pid);
 			const { spawned } = await launch(dir);
 			expect(spawned).toEqual([]);

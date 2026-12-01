@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -348,7 +349,7 @@ describe("reading the live file claims", () => {
 	let dir: string;
 	let repo: string;
 	const lock = (rel: string, sessionId: string) => {
-		const key = require("node:crypto")
+		const key = crypto
 			.createHash("sha256")
 			.update(rel)
 			.digest("hex")

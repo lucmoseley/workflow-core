@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import cp from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -62,7 +63,6 @@ describe("the injection point", () => {
 describe("a call's wall-clock cap (#2677)", () => {
 	it("defaults to 300 s", () => {
 		inject("#!/bin/sh\nexit 0\n");
-		const cp = require("node:child_process");
 		const spy = vi.spyOn(cp, "execFileSync");
 		const reload = () => {
 			delete require.cache[LIB];

@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { execFileSync } from "node:child_process";
+import cp, { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -351,7 +351,6 @@ it("lists an entry git wrote with no message, as `git update-ref` does", () => {
 
 it("reads main's state under GIT_TIMEOUT_MS at both proofs, never unbounded (#4192)", () => {
 	fs.writeFileSync(refFile, "");
-	const cp = require("node:child_process");
 	const spy = vi.spyOn(cp, "spawnSync");
 	try {
 		expect(repair().status).toBe(0);

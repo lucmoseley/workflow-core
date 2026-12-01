@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { createRequire } from "node:module";
+import Module, { createRequire } from "node:module";
 import path from "node:path";
 
 const require = createRequire(import.meta.url);
@@ -44,16 +44,21 @@ export function sessionCounters(where: () => { dir: string; sid: string }) {
 }
 
 export function withUnloadable(lib: string, body: () => void) {
-	const Module = require("node:module");
-	const load = Module._load;
+	const load: unknown = Reflect.get(Module, "_load");
+	if (typeof load !== "function")
+		throw new Error("node:module has no _load to wrap");
 	const name = new RegExp(`(^|/)${lib}(\\.js)?$`);
-	Module._load = function (request: string, ...rest: unknown[]) {
-		if (name.test(request)) throw new Error(`${lib} will not load`);
-		return load.call(this, request, ...rest);
-	};
+	Reflect.set(
+		Module,
+		"_load",
+		function (this: unknown, request: string, ...rest: unknown[]) {
+			if (name.test(request)) throw new Error(`${lib} will not load`);
+			return Reflect.apply(load, this, [request, ...rest]);
+		},
+	);
 	try {
 		body();
 	} finally {
-		Module._load = load;
+		Reflect.set(Module, "_load", load);
 	}
 }

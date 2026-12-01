@@ -1,4 +1,5 @@
 // @vitest-environment node
+import cp, { type ExecFileSyncOptions } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -364,20 +365,25 @@ exec ${shellQuote(routed)} "$@"
 		const libs = ["./gh-binary.js", "./gh.js", "./repo-hold-notices.js"].map(
 			(l) => require.resolve(l),
 		);
-		const cp = require("node:child_process");
 		const real = cp.execFileSync;
 		const spy = vi
 			.spyOn(cp, "execFileSync")
-			.mockImplementation((...call: unknown[]) => {
-				const args = call[1] as string[];
-				// biome-ignore lint/style/useThrowOnlyError: the null throw is the case under test
-				if (args.includes("workflow") && args.includes("run")) throw null;
-				return real(...call);
-			});
+			.mockImplementation(
+				(
+					file: string,
+					args?: readonly string[],
+					options?: ExecFileSyncOptions,
+				) => {
+					// biome-ignore lint/style/useThrowOnlyError: the null throw is the case under test
+					if (args?.includes("workflow") && args.includes("run")) throw null;
+					return real(file, args, options);
+				},
+			);
 		const lines: string[] = [];
 		try {
 			for (const lib of libs) delete require.cache[lib];
-			require("./repo-hold-notices.js").tendHoldNotices(
+			const fresh: typeof import("./repo-hold-notices.js") = require("./repo-hold-notices.js");
+			fresh.tendHoldNotices(
 				[repo],
 				{ agents: IDLE, isPaused: false },
 				NOW,
