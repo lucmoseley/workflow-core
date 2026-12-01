@@ -64,24 +64,16 @@ describe("Markdown tooling is declined repo-wide (mantahostels#1540)", () => {
 		expect(read(".github/workflows/ci.yml")).not.toMatch(TOOL_PATTERN);
 	});
 
-	it("confirms Biome still cannot parse Markdown at all", () => {
-		const schemaPath = path.join(
-			ROOT,
-			"node_modules",
-			"@biomejs",
-			"biome",
-			"configuration_schema.json",
+	it("keeps Biome's Markdown formatter off and turns on no Markdown rule (#6126)", () => {
+		const config = JSON.parse(read("biome.json"));
+		expect(config.markdown?.formatter?.enabled).toBe(false);
+		const rules = Object.values(
+			config.linter.rules as Record<string, unknown>,
+		).flatMap((group) =>
+			typeof group === "object" && group !== null ? Object.keys(group) : [],
 		);
-		if (!fs.existsSync(schemaPath)) return;
-
-		const keys = Object.keys(
-			JSON.parse(fs.readFileSync(schemaPath, "utf8")).properties,
-		);
-		for (const known of ["javascript", "json", "css", "html"])
-			expect(keys, `${known} is no longer a top-level language key`).toContain(
-				known,
-			);
-		expect(keys).not.toContain("markdown");
+		for (const rule of ["useSingleTopLevelHeading", "useTopLevelHeading"])
+			expect(rules, rule).not.toContain(rule);
 	});
 
 	it("records the decline in §W, where a reader meets it", () => {
