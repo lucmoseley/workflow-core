@@ -17,6 +17,11 @@ const SCRIPT = path.resolve(__dirname, "generate-plugin-hooks.js");
 const CORE = path.resolve(__dirname, "..");
 const BARE_PLUGIN_ROOT = ["$", "{CLAUDE_PLUGIN_ROOT}"].join("");
 const PLUGIN_ROOT = `"${BARE_PLUGIN_ROOT}"`;
+const COMPILE_CACHE = [
+	'export NODE_COMPILE_CACHE="$',
+	"{NODE_COMPILE_CACHE:-$",
+	'{XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}"; ',
+].join("");
 
 const run = (root: string, ...args: string[]) =>
 	runInProcess(SCRIPT, args, {
@@ -79,7 +84,8 @@ describe("the committed plugin hook manifest", () => {
 		}));
 		expect(pairs.length).toBeGreaterThan(0);
 		for (const { hook, shipped } of pairs) {
-			expect(shipped.command).toMatch(
+			expect(shipped.command?.startsWith(COMPILE_CACHE)).toBe(true);
+			expect(shipped.command?.slice(COMPILE_CACHE.length)).toMatch(
 				/^[^$]*"\$\{CLAUDE_PLUGIN_ROOT\}"\/scripts\//,
 			);
 			const script = shipped.command?.match(/\/scripts\/([^\s"]+)/)?.[1] ?? "";
@@ -125,6 +131,46 @@ describe("the shipped manifest's onFailure", () => {
 		);
 		expect(rest.length).toBeGreaterThan(0);
 		expect(rest.filter(({ hook }) => "onFailure" in hook)).toEqual([]);
+	});
+});
+
+describe("the compile-cache export (#6244)", () => {
+	it("opens every command in the self-plugin manifest", () => {
+		const commands = flat(
+			JSON.parse(
+				fs.readFileSync(
+					path.join(CORE, "self-plugin/hooks/hooks.json"),
+					"utf8",
+				),
+			).hooks,
+		)
+			.map(({ hook }) => hook.command)
+			.filter((c): c is string => c !== undefined);
+		expect(commands.length).toBeGreaterThan(0);
+		expect(commands.filter((c) => !c.startsWith(COMPILE_CACHE))).toEqual([]);
+	});
+
+	const readCacheSeen = (env: NodeJS.ProcessEnv) =>
+		execFileSync(
+			"sh",
+			["-c", `${COMPILE_CACHE}node -p process.env.NODE_COMPILE_CACHE`],
+			{ env, encoding: "utf8" },
+		).trim();
+
+	it("hands a node it starts a cache under XDG_CACHE_HOME, else HOME, where none is set", () => {
+		const { NODE_COMPILE_CACHE: _, XDG_CACHE_HOME: __, ...env } = process.env;
+		expect(readCacheSeen({ ...env, XDG_CACHE_HOME: "/fixture-xdg" })).toBe(
+			"/fixture-xdg/node-compile-cache",
+		);
+		expect(readCacheSeen({ ...env, HOME: "/fixture-home" })).toBe(
+			"/fixture-home/.cache/node-compile-cache",
+		);
+	});
+
+	it("keeps a cache the caller already set", () => {
+		expect(
+			readCacheSeen({ ...process.env, NODE_COMPILE_CACHE: "/fixture-cache" }),
+		).toBe("/fixture-cache");
 	});
 });
 
@@ -398,7 +444,10 @@ describe("a render in a fixture repo", () => {
 			Stop: [
 				{
 					hooks: [
-						{ type: "command", command: `${PLUGIN_ROOT}/scripts/guard.sh` },
+						{
+							type: "command",
+							command: `${COMPILE_CACHE}${PLUGIN_ROOT}/scripts/guard.sh`,
+						},
 					],
 				},
 			],
@@ -487,6 +536,52 @@ describe("a render in a fixture repo", () => {
 		});
 		expect(r.status).toBe(0);
 		expect(check().status).toBe(1);
+	});
+
+	it("--check exits 1 naming a hook that lacks the compile-cache export, and a run writes it into the self-plugin file and the render", () => {
+		const r = check();
+		expect(r.status).toBe(1);
+		expect(r.stderr).toContain(
+			"self-plugin/hooks/hooks.json: guard.sh on Stop lacks the NODE_COMPILE_CACHE export",
+		);
+		expect(r.stderr).toContain(regenerate());
+		expect(run(dir).status).toBe(0);
+		const readStopCommand = (file: string) =>
+			JSON.parse(fs.readFileSync(path.join(dir, file), "utf8")).hooks.Stop[0]
+				.hooks[0].command;
+		expect(readStopCommand(SELF_PLUGIN_HOOKS)).toBe(
+			`${COMPILE_CACHE}${MAIN_SCRIPTS}guard.sh`,
+		);
+		expect(readStopCommand("hooks/hooks.json")).toBe(
+			`${COMPILE_CACHE}${PLUGIN_ROOT}/scripts/guard.sh`,
+		);
+		expect(check().status).toBe(0);
+	});
+
+	it("replaces an older compile-cache export rather than stacking a second", () => {
+		const source = path.join(dir, SELF_PLUGIN_HOOKS);
+		fs.writeFileSync(
+			source,
+			JSON.stringify({
+				hooks: {
+					Stop: [
+						{
+							hooks: [
+								{
+									type: "command",
+									command: `export NODE_COMPILE_CACHE="/old"; ${MAIN_SCRIPTS}guard.sh`,
+								},
+							],
+						},
+					],
+				},
+			}),
+		);
+		expect(run(dir).status).toBe(0);
+		expect(
+			JSON.parse(fs.readFileSync(source, "utf8")).hooks.Stop[0].hooks[0]
+				.command,
+		).toBe(`${COMPILE_CACHE}${MAIN_SCRIPTS}guard.sh`);
 	});
 
 	describe("onFailure on a guard that can refuse", () => {

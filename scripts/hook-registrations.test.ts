@@ -516,7 +516,7 @@ describe("hook registrations", () => {
 			expect(found[0].matcher ?? null).toBeNull();
 			expect(found[0].timeout).toBeLessThanOrEqual(SHORT_TIMEOUT_S);
 			expect(buildCommandLine(found[0])).toMatch(
-				/^command -v node >\/dev\/null 2>&1 && node .*\/scripts\/inject-job-scratch-path\.mts \|\| true$/,
+				/^export NODE_COMPILE_CACHE="[^"]*"; command -v node >\/dev\/null 2>&1 && node .*\/scripts\/inject-job-scratch-path\.mts \|\| true$/,
 			);
 		},
 	);
