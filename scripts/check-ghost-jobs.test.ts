@@ -2,7 +2,6 @@
 
 import type { ChildProcess } from "node:child_process";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,6 +11,9 @@ import {
 	buildListedRow,
 } from "./lib/agents-stop-fake";
 import { writeClaudeStub } from "./lib/claude-stub";
+import { base as notifyBase, readReport } from "./lib/notify-report.js";
+import { present } from "./lib/present-testkit";
+import { projectSlug } from "./lib/project-slug.js";
 import { spawnLoopHolder } from "./lib/refill-loop-testkit";
 import { runInProcess } from "./lib/run-in-process";
 import {
@@ -444,8 +446,6 @@ describe("check-ghost-jobs", () => {
 	});
 
 	describe("under persist mode", () => {
-		const notify = createRequire(__filename)("./lib/notify-report.js");
-
 		beforeEach(() => {
 			vi.stubEnv("CLAUDE_CONFIG_DIR", dir);
 			const repo = path.join(dir, "repo");
@@ -466,7 +466,7 @@ describe("check-ghost-jobs", () => {
 				},
 			});
 
-		const stampPath = () => path.join(notify.base(), "ghost-jobs.notified");
+		const stampPath = () => path.join(notifyBase(), "ghost-jobs.notified");
 
 		it("reports the same ghost on every run, however stamped", () => {
 			job("d06bf779");
@@ -476,7 +476,7 @@ describe("check-ghost-jobs", () => {
 
 			for (const _ of [1, 2]) {
 				expect(persist("--notify").status).toBe(0);
-				expect(notify.readReport("ghost-jobs").text).toContain("GHOST-JOB");
+				expect(present(readReport("ghost-jobs")).text).toContain("GHOST-JOB");
 			}
 		});
 
@@ -487,8 +487,8 @@ describe("check-ghost-jobs", () => {
 			persist("--notify");
 
 			expect(fs.existsSync(stampPath())).toBe(false);
-			const { stamp } = notify.readReport("ghost-jobs");
-			expect(JSON.parse(stamp)).toEqual([
+			const { stamp } = present(readReport("ghost-jobs"));
+			expect(JSON.parse(present(stamp))).toEqual([
 				"d06bf779\td06bf779-0000-0000-0000-000000000000",
 			]);
 		});
@@ -660,7 +660,6 @@ describe("SYNTHETIC-STOP — ended by the harness on a synthetic reply (#5324)",
 	}
 
 	function claim(issue: number) {
-		const { projectSlug } = createRequire(__filename)("./lib/project-slug.js");
 		const store = path.join(dir, "projects", projectSlug(Cwd), "issue-claims");
 		fs.mkdirSync(store, { recursive: true });
 		fs.writeFileSync(

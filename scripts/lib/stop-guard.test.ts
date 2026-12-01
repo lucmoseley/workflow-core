@@ -1,15 +1,12 @@
 // @vitest-environment node
 
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { recordsDir } from "./hook-record.js";
+import { markersDir } from "./marker-root.js";
 import { runInProcess } from "./run-in-process";
-
-const hookRecord = createRequire(__filename)("./hook-record.js");
-
-const { markersDir } = createRequire(__filename)("./marker-root.js");
 
 const ROOT = path.resolve(__dirname, "../..");
 const LIB = path.join(__dirname, "stop-guard.js");
@@ -81,7 +78,7 @@ describe.each(GUARDS)("%s", (guard) => {
 describe("the breadcrumb the runner owns", () => {
 	const readCrumb = () => {
 		const file = path.join(
-			hookRecord.recordsDir(dir),
+			recordsDir(dir),
 			".hook-ran-guard-session-ceiling-unknown-session",
 		);
 		const lines = fs

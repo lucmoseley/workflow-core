@@ -5,17 +5,28 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	ageMs,
+	base,
+	closeRun,
+	DEFAULT_STALE_MS,
+	isCancelled,
+	isStale,
+	list,
+	openRun,
+	readReport,
+	readRun,
+	reportFile,
+	writeReport,
+} from "./notify-report.js";
 import { runRecordFile } from "./notify-report-testkit";
 
-const notify = createRequire(__filename)(
-	"./notify-report.js",
-) as typeof import("./notify-report.js");
 const arbiterStore = createRequire(__filename)(
 	"./arbiter-store.js",
 ) as typeof import("./arbiter-store.js");
 
 function mustRead(checker: string) {
-	const report = notify.readReport(checker);
+	const report = readReport(checker);
 	if (report === null) throw new Error(`no report for ${checker}`);
 	return report;
 }
@@ -53,7 +64,7 @@ describe("write / read round-trip", () => {
 	it("carries all nine fields intact", () => {
 		const finishedAt = new Date("2026-08-30T01:00:00.000Z");
 		expect(
-			notify.writeReport("check-example", {
+			writeReport("check-example", {
 				outcome: "WARN",
 				text: "two findings",
 				finishedAt,
@@ -65,7 +76,7 @@ describe("write / read round-trip", () => {
 			}),
 		).toBe(true);
 
-		const report = notify.readReport("check-example");
+		const report = readReport("check-example");
 		expect(report).toEqual({
 			checker: "check-example",
 			outcome: "WARN",
@@ -81,8 +92,8 @@ describe("write / read round-trip", () => {
 
 	it("reads an absent or non-positive maxAgeMs as none", () => {
 		for (const bad of [undefined, 0, -5, "7d", null]) {
-			notify.writeReport("check-example", { outcome: "WARN", text: "x" });
-			const file = notify.reportFile("check-example");
+			writeReport("check-example", { outcome: "WARN", text: "x" });
+			const file = reportFile("check-example");
 			const raw = JSON.parse(fs.readFileSync(file, "utf8"));
 			raw.maxAgeMs = bad;
 			fs.writeFileSync(file, JSON.stringify(raw));
@@ -92,8 +103,8 @@ describe("write / read round-trip", () => {
 
 	it("reads a missing, empty or non-string owner as unowned", () => {
 		for (const bad of [undefined, "", 5, null]) {
-			notify.writeReport("check-example", { outcome: "WARN", text: "x" });
-			const file = notify.reportFile("check-example");
+			writeReport("check-example", { outcome: "WARN", text: "x" });
+			const file = reportFile("check-example");
 			const raw = JSON.parse(fs.readFileSync(file, "utf8"));
 			raw.owner = bad;
 			fs.writeFileSync(file, JSON.stringify(raw));
@@ -102,14 +113,14 @@ describe("write / read round-trip", () => {
 	});
 
 	it("reads a report whose producer had nothing to stamp as an unstampable one", () => {
-		notify.writeReport("check-example", { outcome: "WARN", text: "x" });
+		writeReport("check-example", { outcome: "WARN", text: "x" });
 		expect(mustRead("check-example").stamp).toBeNull();
 		expect(mustRead("check-example").stamps).toEqual({});
 	});
 
 	it("drops a stamps value that is not a non-empty string, and a stamps that is not an object", () => {
-		notify.writeReport("check-example", { outcome: "WARN", text: "x" });
-		const file = notify.reportFile("check-example");
+		writeReport("check-example", { outcome: "WARN", text: "x" });
+		const file = reportFile("check-example");
 
 		const raw = JSON.parse(fs.readFileSync(file, "utf8"));
 		raw.stamps = { good: "sig", bad: 5, empty: "", nully: null };
@@ -126,16 +137,16 @@ describe("write / read round-trip", () => {
 	});
 
 	it("reads a report whose outcome is no known outcome as absent", () => {
-		notify.writeReport("check-example", { outcome: "WARN", text: "x" });
-		const file = notify.reportFile("check-example");
+		writeReport("check-example", { outcome: "WARN", text: "x" });
+		const file = reportFile("check-example");
 		const raw = JSON.parse(fs.readFileSync(file, "utf8"));
 		fs.writeFileSync(file, JSON.stringify({ ...raw, outcome: "MAYBE" }));
-		expect(notify.readReport("check-example")).toBeNull();
+		expect(readReport("check-example")).toBeNull();
 	});
 
 	it("writes a file for an OK outcome with empty text, told apart from never-run", () => {
-		expect(notify.readReport("never-run")).toBeNull();
-		notify.writeReport("check-example", { outcome: "OK" });
+		expect(readReport("never-run")).toBeNull();
+		writeReport("check-example", { outcome: "OK" });
 		const report = mustRead("check-example");
 		expect(report.outcome).toBe("OK");
 		expect(report.text).toBe("");
@@ -144,19 +155,19 @@ describe("write / read round-trip", () => {
 
 describe("atomic write", () => {
 	it("a file broken by a non-atomic direct write is read as corrupt, not as a bad document", () => {
-		const file = notify.reportFile("check-example");
+		const file = reportFile("check-example");
 		fs.mkdirSync(path.dirname(file), { recursive: true });
 		const whole = `${JSON.stringify({ checker: "check-example", outcome: "OK", text: "x", at: "2026-01-01T00:00:00.000Z", durationMs: null })}\n`;
 		fs.writeFileSync(file, whole.slice(0, Math.floor(whole.length / 2)));
-		expect(notify.readReport("check-example")).toBeNull();
+		expect(readReport("check-example")).toBeNull();
 	});
 
 	it("writes a temp file distinct from the target and renames it into place", () => {
-		const target = notify.reportFile("check-example");
+		const target = reportFile("check-example");
 		const writeSpy = vi.spyOn(fs, "writeFileSync");
 		const renameSpy = vi.spyOn(fs, "renameSync");
 		try {
-			expect(notify.writeReport("check-example", { outcome: "OK" })).toBe(true);
+			expect(writeReport("check-example", { outcome: "OK" })).toBe(true);
 			expect(writeSpy).toHaveBeenCalledTimes(1);
 			const tmpPath = writeSpy.mock.calls[0][0] as string;
 			expect(tmpPath).not.toBe(target);
@@ -170,92 +181,92 @@ describe("atomic write", () => {
 
 describe("open-run records and cancellation", () => {
 	it("a record naming a pid with no /proc entry at all reads as cancelled", () => {
-		notify.openRun("check-example");
-		const run = notify.readRun("check-example");
+		openRun("check-example");
+		const run = readRun("check-example");
 		expect(run).not.toBeNull();
 
 		fs.writeFileSync(
 			runRecordFile("check-example"),
 			`${JSON.stringify({ ...run, pid: 4_194_303, procStart: "12345" })}\n`,
 		);
-		expect(notify.isCancelled(notify.readRun("check-example"))).toBe(true);
+		expect(isCancelled(readRun("check-example"))).toBe(true);
 	});
 
 	it("a record naming this LIVE pid but the WRONG start token reads as cancelled — the recycled-pid case", () => {
-		notify.openRun("check-example");
-		const run = notify.readRun("check-example");
+		openRun("check-example");
+		const run = readRun("check-example");
 		fs.writeFileSync(
 			runRecordFile("check-example"),
 			`${JSON.stringify({ ...run, procStart: "999999999" })}\n`,
 		);
-		expect(notify.isCancelled(notify.readRun("check-example"))).toBe(true);
+		expect(isCancelled(readRun("check-example"))).toBe(true);
 	});
 
 	it("a record from this live process, with its own real token, is not cancelled", () => {
-		notify.openRun("check-example");
-		const run = notify.readRun("check-example");
-		expect(notify.isCancelled(run)).toBe(false);
+		openRun("check-example");
+		const run = readRun("check-example");
+		expect(isCancelled(run)).toBe(false);
 	});
 
 	it("a record naming this live pid and its real token, but a DIFFERENT boot, reads as cancelled", () => {
-		notify.openRun("check-example");
-		const run = notify.readRun("check-example");
+		openRun("check-example");
+		const run = readRun("check-example");
 		fs.writeFileSync(
 			runRecordFile("check-example"),
 			`${JSON.stringify({ ...run, bootId: "a-boot-that-is-not-this-one" })}\n`,
 		);
-		expect(notify.isCancelled(notify.readRun("check-example"))).toBe(true);
+		expect(isCancelled(readRun("check-example"))).toBe(true);
 	});
 
 	it("no open record at all is not a cancellation", () => {
-		expect(notify.readRun("check-example")).toBeNull();
-		expect(notify.isCancelled(null)).toBe(false);
+		expect(readRun("check-example")).toBeNull();
+		expect(isCancelled(null)).toBe(false);
 	});
 
 	it("closeRun removes the record; closing twice is not an error", () => {
-		notify.openRun("check-example");
-		expect(notify.readRun("check-example")).not.toBeNull();
-		notify.closeRun("check-example");
-		expect(notify.readRun("check-example")).toBeNull();
-		expect(() => notify.closeRun("check-example")).not.toThrow();
+		openRun("check-example");
+		expect(readRun("check-example")).not.toBeNull();
+		closeRun("check-example");
+		expect(readRun("check-example")).toBeNull();
+		expect(() => closeRun("check-example")).not.toThrow();
 	});
 });
 
 describe("age arithmetic and staleness", () => {
 	it("ageMs measures against `now`, and staleness is exposed and configurable", () => {
 		const report = buildReportAt(new Date(0).toISOString());
-		expect(notify.ageMs(report, 10_000)).toBe(10_000);
-		expect(notify.isStale(report, 5000, 10_000)).toBe(true);
-		expect(notify.isStale(report, 20_000, 10_000)).toBe(false);
+		expect(ageMs(report, 10_000)).toBe(10_000);
+		expect(isStale(report, 5000, 10_000)).toBe(true);
+		expect(isStale(report, 20_000, 10_000)).toBe(false);
 	});
 
 	it("an unparseable timestamp reads as unknown age and as stale, never as fresh", () => {
 		const report = buildReportAt("not a date");
-		expect(notify.ageMs(report)).toBeNull();
-		expect(notify.isStale(report)).toBe(true);
+		expect(ageMs(report)).toBeNull();
+		expect(isStale(report)).toBe(true);
 	});
 
 	it("a null report has no age and is stale", () => {
-		expect(notify.ageMs(null)).toBeNull();
-		expect(notify.isStale(null)).toBe(true);
+		expect(ageMs(null)).toBeNull();
+		expect(isStale(null)).toBe(true);
 	});
 
 	it("the bound is exact: equal to the limit is not yet stale", () => {
 		const report = buildReportAt(new Date(0).toISOString());
-		expect(notify.isStale(report, 10_000, 10_000)).toBe(false);
-		expect(notify.isStale(report, 9999, 10_000)).toBe(true);
+		expect(isStale(report, 10_000, 10_000)).toBe(false);
+		expect(isStale(report, 9999, 10_000)).toBe(true);
 	});
 
 	it("the exported default bound is what isStale actually uses when none is given", () => {
 		const now = 10_000_000;
 		const justInside = buildReportAt(
-			new Date(now - notify.DEFAULT_STALE_MS + 1).toISOString(),
+			new Date(now - DEFAULT_STALE_MS + 1).toISOString(),
 		);
 		const justOutside = buildReportAt(
-			new Date(now - notify.DEFAULT_STALE_MS - 1).toISOString(),
+			new Date(now - DEFAULT_STALE_MS - 1).toISOString(),
 		);
-		expect(notify.isStale(justInside, undefined, now)).toBe(false);
-		expect(notify.isStale(justOutside, undefined, now)).toBe(true);
+		expect(isStale(justInside, undefined, now)).toBe(false);
+		expect(isStale(justOutside, undefined, now)).toBe(true);
 	});
 });
 
@@ -269,15 +280,15 @@ describe("cross-config-dir resolution", () => {
 		vi.stubEnv("WFC_CLAUDE_CONFIG_C", claudeC);
 
 		vi.stubEnv("CLAUDE_CONFIG_DIR", claudeC);
-		const writtenAt = notify.base();
+		const writtenAt = base();
 		expect(writtenAt).toBe(
 			path.join(arbiterStore.stateDir(), "notify-reports"),
 		);
 		expect(writtenAt.startsWith(`${first}${path.sep}`)).toBe(true);
-		notify.writeReport("check-example", { outcome: "OK", text: "from C" });
+		writeReport("check-example", { outcome: "OK", text: "from C" });
 
 		vi.stubEnv("CLAUDE_CONFIG_DIR", claudeB);
-		expect(notify.base()).toBe(writtenAt);
+		expect(base()).toBe(writtenAt);
 		expect(mustRead("check-example").text).toBe("from C");
 	});
 });
@@ -294,13 +305,13 @@ describe("an unwritable store", () => {
 		vi.stubEnv("WFC_CLAUDE_CONFIG_C", claudeC);
 
 		vi.stubEnv("CLAUDE_CONFIG_DIR", claudeC);
-		const writtenAt = notify.base();
+		const writtenAt = base();
 		expect(writtenAt.startsWith(`${claudeB}${path.sep}`)).toBe(true);
-		expect(notify.writeReport("check-example", { outcome: "OK" })).toBe(true);
+		expect(writeReport("check-example", { outcome: "OK" })).toBe(true);
 
 		vi.stubEnv("CLAUDE_CONFIG_DIR", claudeB);
-		expect(notify.base()).toBe(writtenAt);
-		expect(notify.readReport("check-example")).not.toBeNull();
+		expect(base()).toBe(writtenAt);
+		expect(readReport("check-example")).not.toBeNull();
 	});
 });
 
@@ -315,50 +326,48 @@ describe("degradation on failure", () => {
 		vi.stubEnv("WFC_CLAUDE_CONFIG_A", path.join(root, "claude"));
 		vi.stubEnv("WFC_CLAUDE_CONFIG_B", path.join(root, "claude2"));
 		vi.stubEnv("WFC_CLAUDE_CONFIG_C", path.join(root, "claude3"));
-		expect(() =>
-			notify.writeReport("check-example", { outcome: "OK" }),
-		).not.toThrow();
-		expect(notify.writeReport("check-example", { outcome: "OK" })).toBe(false);
-		expect(() => notify.readReport("check-example")).not.toThrow();
-		expect(notify.readReport("check-example")).toBeNull();
+		expect(() => writeReport("check-example", { outcome: "OK" })).not.toThrow();
+		expect(writeReport("check-example", { outcome: "OK" })).toBe(false);
+		expect(() => readReport("check-example")).not.toThrow();
+		expect(readReport("check-example")).toBeNull();
 	});
 
 	it("a corrupt report file reads as absent, not as a throw", () => {
-		const file = notify.reportFile("check-example");
+		const file = reportFile("check-example");
 		fs.mkdirSync(path.dirname(file), { recursive: true });
 		fs.writeFileSync(file, "{not json");
-		expect(() => notify.readReport("check-example")).not.toThrow();
-		expect(notify.readReport("check-example")).toBeNull();
+		expect(() => readReport("check-example")).not.toThrow();
+		expect(readReport("check-example")).toBeNull();
 	});
 
 	it("a missing report file reads as absent, not as a throw", () => {
-		expect(() => notify.readReport("nothing-here")).not.toThrow();
-		expect(notify.readReport("nothing-here")).toBeNull();
+		expect(() => readReport("nothing-here")).not.toThrow();
+		expect(readReport("nothing-here")).toBeNull();
 	});
 
 	it("a missing or corrupt run record both read as no run in progress", () => {
-		expect(notify.readRun("nothing-here")).toBeNull();
+		expect(readRun("nothing-here")).toBeNull();
 		const file = runRecordFile("check-example");
 		fs.mkdirSync(path.dirname(file), { recursive: true });
 		fs.writeFileSync(file, "{not json");
-		expect(notify.readRun("check-example")).toBeNull();
+		expect(readRun("check-example")).toBeNull();
 	});
 
 	it("well-formed JSON of the wrong shape is rejected by both readers, not just torn JSON", () => {
-		fs.mkdirSync(path.dirname(notify.reportFile("check-example")), {
+		fs.mkdirSync(path.dirname(reportFile("check-example")), {
 			recursive: true,
 		});
 		fs.writeFileSync(
-			notify.reportFile("check-example"),
+			reportFile("check-example"),
 			`${JSON.stringify({ checker: "check-example", outcome: "OK" })}\n`,
 		);
-		expect(notify.readReport("check-example")).toBeNull();
+		expect(readReport("check-example")).toBeNull();
 
 		fs.writeFileSync(
 			runRecordFile("check-example"),
 			`${JSON.stringify({ checker: "check-example", pid: 123 })}\n`,
 		);
-		expect(notify.readRun("check-example")).toBeNull();
+		expect(readRun("check-example")).toBeNull();
 	});
 
 	it("a store that cannot be resolved at all still yields a usable, in-sandbox base, never a throw", () => {
@@ -367,10 +376,10 @@ describe("degradation on failure", () => {
 		});
 		try {
 			expect(() =>
-				notify.writeReport("check-example", { outcome: "OK" }),
+				writeReport("check-example", { outcome: "OK" }),
 			).not.toThrow();
-			expect(notify.reportFile("check-example").startsWith(dir)).toBe(true);
-			expect(notify.readReport("check-example")).not.toBeNull();
+			expect(reportFile("check-example").startsWith(dir)).toBe(true);
+			expect(readReport("check-example")).not.toBeNull();
 		} finally {
 			spy.mockRestore();
 		}
@@ -379,12 +388,12 @@ describe("degradation on failure", () => {
 
 describe("list", () => {
 	it("names every checker with a report or an open run record, once, sorted", () => {
-		notify.writeReport("ghost-jobs", { outcome: "OK" });
-		notify.writeReport("ci-status", { outcome: "WARN", text: "red" });
-		notify.openRun("ci-status");
-		notify.openRun("reap-finished-sessions");
+		writeReport("ghost-jobs", { outcome: "OK" });
+		writeReport("ci-status", { outcome: "WARN", text: "red" });
+		openRun("ci-status");
+		openRun("reap-finished-sessions");
 
-		expect(notify.list()).toEqual([
+		expect(list()).toEqual([
 			"ci-status",
 			"ghost-jobs",
 			"reap-finished-sessions",
@@ -392,13 +401,13 @@ describe("list", () => {
 	});
 
 	it("ignores anything that is not a record, and an absent directory", () => {
-		fs.mkdirSync(notify.base(), { recursive: true });
-		fs.writeFileSync(path.join(notify.base(), "replay-starts.json"), "{}");
-		fs.writeFileSync(path.join(notify.base(), "ghost-jobs.shown.json"), "{}");
-		fs.writeFileSync(path.join(notify.base(), "ci-status.notified"), "sig");
-		expect(notify.list()).toEqual([]);
+		fs.mkdirSync(base(), { recursive: true });
+		fs.writeFileSync(path.join(base(), "replay-starts.json"), "{}");
+		fs.writeFileSync(path.join(base(), "ghost-jobs.shown.json"), "{}");
+		fs.writeFileSync(path.join(base(), "ci-status.notified"), "sig");
+		expect(list()).toEqual([]);
 
-		fs.rmSync(notify.base(), { recursive: true, force: true });
-		expect(notify.list()).toEqual([]);
+		fs.rmSync(base(), { recursive: true, force: true });
+		expect(list()).toEqual([]);
 	});
 });

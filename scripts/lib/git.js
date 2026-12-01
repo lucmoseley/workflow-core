@@ -118,14 +118,14 @@ function buildTargetEnv(args, opts) {
  * @template {object} T
  * @param {T} opts
  * @param {readonly string[]} args
- * @returns {T & {maxBuffer: number}}
+ * @returns {T & {maxBuffer: number, timeout?: number, env?: NodeJS.ProcessEnv}}
  */
 const gitSpawnOptions = (opts, args) => {
 	const timeout = spawnTimeout(
 		/** @type {{ timeout?: number }} */ (opts).timeout,
 	);
 	const env = buildTargetEnv(args, opts);
-	return /** @type {T & {maxBuffer: number}} */ ({
+	return /** @type {T & {maxBuffer: number, timeout?: number, env?: NodeJS.ProcessEnv}} */ ({
 		maxBuffer: CHILD_MAX_BUFFER,
 		...opts,
 		...(timeout ? { timeout } : {}),

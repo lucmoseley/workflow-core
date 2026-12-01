@@ -109,7 +109,7 @@ describe("the git and gh seams", () => {
 	});
 
 	it("cut a git call's timeout, or its lack of one, to what is left", () => {
-		const { gitSpawnOptions } = require("./git.js");
+		const { gitSpawnOptions }: typeof import("./git.js") = require("./git.js");
 		expect(gitSpawnOptions({ timeout: 3000 }, ["status"]).timeout).toBe(500);
 		expect(gitSpawnOptions({}, ["status"]).timeout).toBe(500);
 	});
@@ -118,8 +118,9 @@ describe("the git and gh seams", () => {
 		const stub = path.join(dir, "gh");
 		fs.writeFileSync(stub, "#!/bin/sh\nsleep 5\n", { mode: 0o755 });
 		vi.stubEnv("WFC_GH", stub);
-		expect(() =>
-			require("./gh.js").gh(["api", "user"], { timeout: 3000 }),
-		).toThrow(expect.objectContaining({ code: "ETIMEDOUT" }));
+		const { gh }: typeof import("./gh.js") = require("./gh.js");
+		expect(() => gh(["api", "user"], { timeout: 3000 })).toThrow(
+			expect.objectContaining({ code: "ETIMEDOUT" }),
+		);
 	});
 });

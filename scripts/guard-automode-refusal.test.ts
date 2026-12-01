@@ -1,15 +1,13 @@
 // @vitest-environment node
 
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { recordsDir } from "./lib/hook-record.js";
+import { markersDir } from "./lib/marker-root.js";
 import { readStopGuardBlock, type StopRun } from "./lib/stop-guard-testkit";
 import { buildBashCall } from "./lib/transcript-testkit";
-
-const hookRecord = createRequire(__filename)("./lib/hook-record.js");
-const { markersDir } = createRequire(__filename)("./lib/marker-root.js");
 
 const GUARD = path.join(__dirname, "guard-automode-refusal.js");
 
@@ -57,10 +55,7 @@ const run = (over: Partial<StopRun> = {}) => {
 const readCrumb = () => {
 	const lines = fs
 		.readFileSync(
-			path.join(
-				hookRecord.recordsDir(dir),
-				`.hook-ran-guard-automode-refusal-${sid}`,
-			),
+			path.join(recordsDir(dir), `.hook-ran-guard-automode-refusal-${sid}`),
 			"utf8",
 		)
 		.split("\n")
