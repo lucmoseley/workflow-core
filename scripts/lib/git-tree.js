@@ -210,6 +210,5 @@ module.exports = {
 	treeClassifier,
 	readSymbolicName,
 	readTopLevel,
-	readGitDir,
 	patchFiles,
 };

@@ -67,6 +67,18 @@ const isOptionalString = (v) => v === undefined || typeof v === "string";
 
 /**
  * @param {unknown} v
+ * @returns {v is string | null}
+ */
+const isStringOrNull = (v) => v === null || typeof v === "string";
+
+/**
+ * @param {unknown} v
+ * @returns {v is number | null}
+ */
+const isNumberOrNull = (v) => v === null || typeof v === "number";
+
+/**
+ * @param {unknown} v
  * @returns {string}
  */
 const stringOrEmpty = (v) => (typeof v === "string" ? v : "");
@@ -101,6 +113,8 @@ module.exports = {
 	stringOrNull,
 	stringOrUndefined,
 	isOptionalString,
+	isStringOrNull,
+	isNumberOrNull,
 	stringOrEmpty,
 	labelNames,
 	namedLabels,

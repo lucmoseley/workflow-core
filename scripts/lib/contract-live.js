@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const { writeFileAtomic } = require("./atomic-write.js");
 const { orFallback } = require("./caught.js");
 const { readText } = require("./file-read.js");
-const { asObject, objectsIn } = require("./json-shape.js");
+const { asObject, objectsIn, isNumberOrNull } = require("./json-shape.js");
 const { reportRoot } = require("./suite-timings.js");
 
 const DAY_MS = 86_400_000;
@@ -27,9 +27,6 @@ const emptyLedger = () => ({
 	gapAt: 0,
 	cases: {},
 });
-
-/** @param {unknown} v */
-const isNumberOrNull = (v) => v === null || typeof v === "number";
 
 /**
  * @param {unknown} v

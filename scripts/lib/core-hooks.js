@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { coreRoot } = require("./script-path.js");
 const { caught } = require("./caught.js");
-const { asObject } = require("./json-shape.js");
+const { asObject, isOptionalString } = require("./json-shape.js");
 const { mainCheckout } = require("./main-checkout.js");
 const { writeFd } = require("./write-fd.js");
 const { execGit } = require("./git.js");
@@ -67,9 +67,6 @@ function readHooksFile(p, quiet = false) {
 	const hooks = asObject(parsed)?.hooks;
 	return hooks ? { hooks: parseHookEvents(hooks, p) } : {};
 }
-
-/** @param {unknown} v */
-const isOptionalString = (v) => v === undefined || typeof v === "string";
 
 /**
  * @param {unknown} v

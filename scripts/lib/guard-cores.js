@@ -1,6 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const { asObject } = require("./json-shape.js");
+const { asObject, isOptionalString } = require("./json-shape.js");
 
 const DISPATCH_ENTRY = "scripts/guard-dispatch.js";
 
@@ -16,12 +16,6 @@ const MANIFEST = path.join(__dirname, "guard-cores.json");
  *   if?: string[], denyTiming?: "delayed" }} CoreRow
  * @typedef {Record<string, CoreRow[]>} Manifest
  */
-
-/**
- * @param {unknown} v
- * @returns {v is string | undefined}
- */
-const isOptionalString = (v) => v === undefined || typeof v === "string";
 
 /**
  * @param {unknown} v

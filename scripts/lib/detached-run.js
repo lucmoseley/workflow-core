@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { configDir } = require("./config-dir.js");
 const { caught, ignoreFailure } = require("./caught.js");
-const { asObject } = require("./json-shape.js");
+const { asObject, isOptionalString } = require("./json-shape.js");
 
 const RUN_FILE = "wfc-detached-run.json";
 
@@ -36,9 +36,6 @@ const INFLIGHT_MS = 300_000;
 
 // guess, lucmoseley/mantahostels#1999
 const DEATHS_TO_REPORT = 3;
-
-/** @param {unknown} v */
-const isOptionalString = (v) => v === undefined || typeof v === "string";
 
 /**
  * @param {unknown} v

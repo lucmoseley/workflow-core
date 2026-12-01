@@ -1,3 +1,9 @@
+const {
+	isNumberOrNull,
+	isOptionalString,
+	isStringOrNull,
+} = require("./json-shape.js");
+
 /**
  * @typedef {object} LockRecord
  * @property {string} path
@@ -106,18 +112,8 @@ function isRecordObject(value) {
 }
 
 /** @param {unknown} value */
-const isStringOrNull = (value) => value === null || typeof value === "string";
-
-/** @param {unknown} value */
-const isPidOrNull = (value) => value === null || typeof value === "number";
-
-/** @param {unknown} value */
 const isProcStartOrNull = (value) =>
 	value === null || typeof value === "string" || typeof value === "number";
-
-/** @param {unknown} value */
-const isOptionalString = (value) =>
-	value === undefined || typeof value === "string";
 
 /**
  * @param {unknown} value
@@ -140,7 +136,7 @@ function isLockRecord(record) {
 		isRecordObject(record) &&
 		typeof record.path === "string" &&
 		isStringOrNull(record.sessionId) &&
-		isPidOrNull(record.pid) &&
+		isNumberOrNull(record.pid) &&
 		isProcStartOrNull(record.procStart) &&
 		typeof record.claimedAt === "string" &&
 		typeof record.claimId === "string" &&
@@ -212,7 +208,7 @@ function isWantRecord(record) {
 		record.sessionId !== "" &&
 		typeof record.wants === "string" &&
 		record.wants !== "" &&
-		isPidOrNull(record.pid) &&
+		isNumberOrNull(record.pid) &&
 		isProcStartOrNull(record.procStart) &&
 		isOptionalString(record.bootId) &&
 		typeof record.since === "string"

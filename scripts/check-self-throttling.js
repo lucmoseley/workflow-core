@@ -5,7 +5,7 @@ const { spawnOutliving } = require("./lib/user-scope.js");
 
 const { configDirs } = require("./lib/arbiter-store");
 const { caught, ignoreFailure } = require("./lib/caught.js");
-const { asObject } = require("./lib/json-shape.js");
+const { asObject, isNumberOrNull } = require("./lib/json-shape.js");
 const { runCheck, skipError } = require("./lib/check");
 const { trialLive } = require("./lib/trial-window");
 const { ladderPath } = require("./lib/workflow-core-config");
@@ -169,9 +169,6 @@ function releaseKick(stamp) {
 }
 
 /** @typedef {ReturnType<typeof serialise>} Episode */
-
-/** @param {unknown} v */
-const isNumberOrNull = (v) => v === null || typeof v === "number";
 
 /**
  * @param {unknown} v

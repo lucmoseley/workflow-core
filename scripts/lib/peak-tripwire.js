@@ -6,7 +6,7 @@ const { hostRoot } = require("./host-root.js");
 const { toSecond } = require("./journalctl.js");
 const { markersDir } = require("./marker-root.js");
 const { isCapped } = require("./part-suite-peak.js");
-const { asObject } = require("./json-shape.js");
+const { asObject, isStringOrNull } = require("./json-shape.js");
 const { heldUntil } = require("./run-memory.js");
 const { scriptPath } = require("./script-path.js");
 
@@ -55,9 +55,6 @@ const rearmCommands = () => {
 	const cli = `node ${scriptPath("peak-tripwire.js")}`;
 	return { status: `${cli} status`, arm: `${cli} arm` };
 };
-
-/** @param {unknown} v */
-const isStringOrNull = (v) => v === null || typeof v === "string";
 
 /**
  * @param {unknown} v

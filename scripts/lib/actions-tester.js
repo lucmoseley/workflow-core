@@ -38,7 +38,7 @@ const {
 const { markersDir } = require("./marker-root.js");
 const { DAY_MS, appendRetained } = require("./retained-jsonl.js");
 const { writeFd } = require("./write-fd.js");
-const { asObject, objectsIn } = require("./json-shape.js");
+const { asObject, objectsIn, isStringOrNull } = require("./json-shape.js");
 
 /** @typedef {import("./queue-lander.js").Verdict} Verdict */
 /** @typedef {import("./queue-lander.js").QueueTester} QueueTester */
@@ -468,9 +468,6 @@ const stripLogPrefix = (log) =>
 		)
 		.join("\n");
 
-/** @param {unknown} v */
-const isConclusion = (v) => v === null || typeof v === "string";
-
 /**
  * @param {unknown} v
  * @returns {v is Run}
@@ -482,7 +479,7 @@ function isRun(v) {
 		typeof o.databaseId === "number" &&
 		typeof o.headSha === "string" &&
 		typeof o.attempt === "number" &&
-		isConclusion(o.conclusion)
+		isStringOrNull(o.conclusion)
 	);
 }
 
@@ -495,7 +492,7 @@ function isStep(v) {
 	return (
 		o !== null &&
 		typeof o.name === "string" &&
-		isConclusion(o.conclusion) &&
+		isStringOrNull(o.conclusion) &&
 		(o.startedAt === undefined || typeof o.startedAt === "string") &&
 		(o.completedAt === undefined || typeof o.completedAt === "string")
 	);
@@ -510,7 +507,7 @@ function isJob(v) {
 	return (
 		o !== null &&
 		typeof o.name === "string" &&
-		isConclusion(o.conclusion) &&
+		isStringOrNull(o.conclusion) &&
 		(o.databaseId === undefined || typeof o.databaseId === "number") &&
 		(o.steps === undefined || (Array.isArray(o.steps) && o.steps.every(isStep)))
 	);

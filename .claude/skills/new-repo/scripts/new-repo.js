@@ -45,6 +45,7 @@ const {
 	numberedObjectsIn,
 	objectsIn,
 	stringMembers,
+	isStringOrNull,
 } = require("../../../../scripts/lib/json-shape.js");
 const { inferCommands } = require("../../../../scripts/lib/infer-commands.js");
 const {
@@ -290,9 +291,6 @@ const SAVED_TEXT_INPUTS = /** @type {const} */ ([
 	"title",
 ]);
 
-/** @param {unknown} v */
-const isTextOrNull = (v) => v === null || typeof v === "string";
-
 /**
  * @param {unknown} v
  * @returns {Partial<Inputs>|null}
@@ -307,8 +305,8 @@ function parseSavedInputs(v) {
 		if (typeof value === "string") saved[k] = value;
 	}
 	if (Array.isArray(o.corpus)) saved.corpus = stringMembers(o.corpus);
-	if (isTextOrNull(o.specUrl)) saved.specUrl = o.specUrl;
-	if (isTextOrNull(o.source)) saved.source = o.source;
+	if (isStringOrNull(o.specUrl)) saved.specUrl = o.specUrl;
+	if (isStringOrNull(o.source)) saved.source = o.source;
 	return saved;
 }
 

@@ -7,7 +7,11 @@ const { readText } = require("./file-read.js");
 const { endGroup, isGroupAlive } = require("./grouped-child.js");
 const { readJsonl } = require("./jsonl.js");
 const { refillPath } = require("./refill-dir.js");
-const { asObject, isOptionalString } = require("./json-shape.js");
+const {
+	asObject,
+	isOptionalString,
+	isStringOrNull,
+} = require("./json-shape.js");
 
 // guess, #2607
 const STOP_GRACE_MS = 10_000;
@@ -176,9 +180,6 @@ function readRawRun(jobId) {
 		});
 	}
 }
-
-/** @param {unknown} v */
-const isStringOrNull = (v) => v === null || typeof v === "string";
 
 /**
  * @param {unknown} v
