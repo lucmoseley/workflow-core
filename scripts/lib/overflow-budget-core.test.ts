@@ -224,6 +224,7 @@ describe("anchored to a Console reading", () => {
 			now: Date.UTC(2026, 11, 1),
 		});
 		expect([b.creditUsd, b.fit]).toEqual([0, 0]);
+		expect(b.creditsExpired).toBe(true);
 		expect(isBudgetSpent(b)).toBe(true);
 	});
 

@@ -90,7 +90,8 @@ const ROLE_STYLES = {
  * @typedef {{seat: string, keyVar: string, why: string}
  *   | {seat: null, why: string}
  *   | {seat: string, keyVar: string, grantUsd: number, headroomUsd: number, exhausted: boolean,
- *     creditReadAt: number|null, creditReadFailure: string|null,
+ *     creditsExpired: boolean, creditReadAt: number|null,
+ *     creditReadFailure: string|null, creditReadTriedAt: number|null,
  *     runningReadAt: number|null, noLaunchLeft: boolean, running: number}} OverflowKey
  * @typedef {Exclude<OverflowKey, {why: string}>} ReadKey
  * @typedef {{running: boolean, stopRequested: boolean,
@@ -382,13 +383,13 @@ function buildKeysInPlanOrder({ seats, overflow }) {
  * @param {number} now
  */
 function buildKeyFigure(
-	{ exhausted, headroomUsd, grantUsd, creditReadAt },
+	{ exhausted, headroomUsd, grantUsd, creditsExpired, creditReadAt },
 	now,
 ) {
 	const figure = `of $${Math.floor(grantUsd)}`;
 	const usd = exhausted ? 0 : Math.floor(Math.max(headroomUsd, 0));
 	if (creditReadAt === null) return `${exhausted ? "" : "~"}$${usd} ${figure}`;
-	if (grantUsd === 0) return `expired (${describeAgo(creditReadAt, now)})`;
+	if (creditsExpired) return `expired (${describeAgo(creditReadAt, now)})`;
 	return `$${usd} ${figure} (${describeAgo(creditReadAt, now)})`;
 }
 
@@ -500,20 +501,21 @@ function buildCreditRows(status, now) {
 		{ text: "API credits left", role },
 		...buildKeysInPlanOrder(status).flatMap((key) => {
 			const name = buildSeatLabel({ seat: key.seat }).replace("~/", "");
+			/** @type {Role} */
+			const secondary = "secondary";
 			if ("why" in key)
-				return [
-					{
-						text: `  ${name}  unread: ${key.why}`,
-						role: /** @type {Role} */ ("secondary"),
-					},
-				];
+				return [{ text: `  ${name}  unread: ${key.why}`, role: secondary }];
 			const figure = { text: `  ${name}  ${buildKeyFigure(key, now)}`, role };
 			if (key.creditReadFailure === null) return [figure];
+			const tried =
+				key.creditReadTriedAt === null
+					? ""
+					: ` ${describeAgo(key.creditReadTriedAt, now)}`;
 			return [
 				figure,
 				{
-					text: `    Console read failed: ${key.creditReadFailure}`,
-					role: /** @type {Role} */ ("secondary"),
+					text: `    Console read failed${tried}: ${key.creditReadFailure}`,
+					role: secondary,
 				},
 			];
 		}),
