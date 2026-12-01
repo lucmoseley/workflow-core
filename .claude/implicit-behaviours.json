@@ -253,7 +253,7 @@
 		"DEFEAT": "the host's `disabled` list naming `inject-founder-wording`; otherwise none — keyed to the prompt's wording.",
 		"TREE": "host — injects rule texts and the host root's corpus config"
 	},
-	"scripts/inject-job-scratch-path.js": {
+	"scripts/inject-job-scratch-path.mts": {
 		"IMPLICIT": "in a background job (a set, readable CLAUDE_JOB_DIR), at every SessionStart source, pastes a notice naming the preamble's job-dir tmp/ as not for scratch, the session tree's .claude/tmp/ and the -<first eight session-id characters> name ending, without the session asking (#6217).",
 		"JUSTIFIED": "fail-safe — the harness preamble sends scratch to the job dir, which the job-dir-scratch deny refuses; telling the session first spares the refused call. Refuses nothing.",
 		"DEFEAT": "none; silent outside a job. A payload that does not parse, an unreadable job dir and an unresolvable tree each print nothing and log to the guard-error log `npm run check:guard-errors` reads.",

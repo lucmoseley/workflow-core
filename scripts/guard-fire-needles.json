@@ -1384,7 +1384,7 @@
 				}
 			]
 		},
-		"inject-job-scratch-path.js": {
+		"inject-job-scratch-path.mts": {
 			"needles": [
 				{
 					"id": "job-scratch-path",
