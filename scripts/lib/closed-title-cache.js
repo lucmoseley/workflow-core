@@ -11,7 +11,7 @@ const { writeFileAtomic } = require("./atomic-write.js");
 const { MARKERS_REL } = require("./marker-root.js");
 const { hostRoot } = require("./host-root.js");
 const { writeFd } = require("./write-fd.js");
-const { asObject, numberedObjectsOrThrow } = require("./json-shape.js");
+const { asObject, objectsOrThrow } = require("./json-shape.js");
 
 // guess, #2755
 const REFRESH_MS = 60 * 60 * 1000;
@@ -43,11 +43,11 @@ const cacheFile = (repo) =>
  * @returns {Row[]}
  */
 const parseRows = (rows, what) =>
-	numberedObjectsOrThrow(rows, what).map(({ number, title, state }, i) => {
-		if (typeof title !== "string" || typeof state !== "string")
-			throw new Error(`${what}: row ${i} has no title or state`);
-		return { number, title, state };
-	});
+	objectsOrThrow(rows, what, {
+		number: "number",
+		title: "string",
+		state: "string",
+	}).map(({ number, title, state }) => ({ number, title, state }));
 
 /**
  * @param {string} repo

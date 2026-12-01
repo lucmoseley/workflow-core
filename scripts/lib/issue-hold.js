@@ -2,11 +2,7 @@ const { ghDefaultRepo, ghGetRetrying, ghOpenIssues } = require("./gh");
 const { isGateHolding } = require("./issue-gate");
 const { isInOtherRepo } = require("./issue-ref");
 const { judgeProseRefs, proseRefsOf } = require("./prose-blockers");
-const {
-	asObject,
-	numberedObjectsOrThrow,
-	objectsOrThrow,
-} = require("./json-shape.js");
+const { asObject, objectsOrThrow } = require("./json-shape.js");
 
 /** @typedef {Parameters<typeof judgeProseRefs>[1]} ProseAt */
 /** @typedef {{number: number, body: string}} IssueBody */
@@ -56,13 +52,9 @@ async function readPaidHold(iss, at) {
 		};
 	let states;
 	try {
-		states = objectsOrThrow(edges.out, `#${iss.number}'s blockers`).map(
-			(b, i) => {
-				if (typeof b.state !== "string")
-					throw new Error(`#${iss.number}'s blockers: row ${i} has no state`);
-				return b.state;
-			},
-		);
+		states = objectsOrThrow(edges.out, `#${iss.number}'s blockers`, {
+			state: "string",
+		}).map((b) => b.state);
 	} catch (e) {
 		return {
 			ok: false,
@@ -106,9 +98,9 @@ async function readOwnHold(iss) {
 		const ownRepo = refs.some((r) => r.repo) ? ghDefaultRepo() : null;
 		const openLocal = refs.some((r) => !isInOtherRepo(r, ownRepo))
 			? new Set(
-					numberedObjectsOrThrow(ghOpenIssues(), "the open issues").map(
-						(i) => i.number,
-					),
+					objectsOrThrow(ghOpenIssues(), "the open issues", {
+						number: "number",
+					}).map((i) => i.number),
 				)
 			: new Set();
 		return await readHold(iss, {

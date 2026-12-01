@@ -4,11 +4,7 @@ const path = require("node:path");
 const { createHash, randomBytes } = require("node:crypto");
 const { writeFileAtomic } = require("./atomic-write.js");
 const { caught } = require("./caught.js");
-const {
-	asObject,
-	numberedObjectsOrThrow,
-	stringMembers,
-} = require("./json-shape.js");
+const { asObject, objectsOrThrow, stringMembers } = require("./json-shape.js");
 const { readText } = require("./file-read.js");
 const { spawnChild } = require("./child-spawn.js");
 const { deref } = require("./deref.js");
@@ -1110,7 +1106,7 @@ const buildProbeIssueBody = (root, failure) =>
  * @returns {number|null}
  */
 function readOpenIssueTitled(root, title) {
-	const rows = numberedObjectsOrThrow(
+	const rows = objectsOrThrow(
 		ghJson(
 			[
 				"issue",
@@ -1127,6 +1123,7 @@ function readOpenIssueTitled(root, title) {
 			{ timeout: TICK_CALL_TIMEOUT_MS },
 		),
 		`open issues titled "${title}"`,
+		{ number: "number" },
 	);
 	return rows.find((r) => r.title === title)?.number ?? null;
 }

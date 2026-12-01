@@ -6,11 +6,7 @@ const { scriptPath } = require("./lib/script-path.js");
 const { flagValue, parseOrExit } = require("./lib/cli-args.js");
 const { parseIssueNumber } = require("./lib/issue-number.js");
 const { parseErrLine, ghGetRetrying } = require("./lib/gh");
-const {
-	numberedObjectsOrThrow,
-	objectsOrThrow,
-	stringMembers,
-} = require("./lib/json-shape.js");
+const { objectsOrThrow, stringMembers } = require("./lib/json-shape.js");
 const { blockedByMany } = require("./lib/blocked-by-batch");
 const { resolveGate } = require("./lib/issue-gate");
 const store = require("./lib/arbiter-store");
@@ -96,7 +92,9 @@ async function openChildren(map) {
 	try {
 		return {
 			total: r.out.length,
-			children: numberedObjectsOrThrow(r.out, `#${map}'s children`)
+			children: objectsOrThrow(r.out, `#${map}'s children`, {
+				number: "number",
+			})
 				.filter((i) => i.state === "open" && !i.pull_request)
 				.map((i) => ({
 					number: i.number,

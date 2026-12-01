@@ -1,11 +1,7 @@
 #!/usr/bin/env node
 
 const fs = require("node:fs");
-const {
-	asObject,
-	numberedObjectsOrThrow,
-	objectsIn,
-} = require("./lib/json-shape.js");
+const { asObject, objectsOrThrow, objectsIn } = require("./lib/json-shape.js");
 const { writeFd } = require("./lib/write-fd.js");
 const os = require("node:os");
 const path = require("node:path");
@@ -479,9 +475,10 @@ function fileBumpIssues(repos, tag) {
 				`repos/${repo}/issues?state=open&labels=${MIGRATION_LABEL}&per_page=100`,
 			],
 			(args) =>
-				numberedObjectsOrThrow(
+				objectsOrThrow(
 					ghApiSlurp(args.slice(1)),
 					`${repo}'s open ${MIGRATION_LABEL} issues`,
+					{ number: "number" },
 				).flatMap((row) => parseBumpRow(repo, row)),
 		);
 		if (older === null) continue;

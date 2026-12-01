@@ -89,12 +89,8 @@ function listSweepRuns(skip) {
 		);
 	}
 	const what = `${SUITE_WORKFLOW} runs on ${VERIFIED_BRANCH}`;
-	const listed = objectsOrThrow(answer, what).map(
-		({ databaseId, status }, i) => {
-			if (typeof databaseId !== "number")
-				throw new Error(`${what}: row ${i} has no databaseId`);
-			return { databaseId, status };
-		},
+	const listed = objectsOrThrow(answer, what, { databaseId: "number" }).map(
+		({ databaseId, status }) => ({ databaseId, status }),
 	);
 	return listed
 		.sort((a, b) => b.databaseId - a.databaseId)
