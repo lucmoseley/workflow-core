@@ -35,6 +35,13 @@ Researched: 2026-10-21
 - Parallel writers need separate files or worktrees (`isolation: worktree`), because two agents editing one file overwrite each other. Agent-teams docs; sub-agents docs [standard or field body]; Cognition [named expert]
 - Review in a fresh context, asking only for gaps in correctness or stated requirements: a reviewer told to find gaps always finds some. Claude Code best practices; Building effective agents (evaluator-optimizer); Google Cloud patterns (review and critique) [named expert]
 
+### Parallel tool calls
+
+Researched 2026-12-01 (#6187's research comment).
+
+- Send independent tool calls in one response; keep a call that needs another's output in sequence, and never fill a parameter by guess. Claude runs independent calls in parallel at a high rate unprompted, and an explicit `<use_parallel_tool_calls>` instruction raises it "to about 100 percent". Anthropic, "Prompting best practices" (platform.claude.com, read 2026-12-01) [standard or field body]
+- The cut grows with calls per batch: up to 3.7x latency against serial ReAct on benchmarks with parallel structure, and batched latency stays near flat from 1 to 8+ calls while serial latency climbs. Most coding turns carry one call (84.5% of production tool-calling requests), so the ceiling is low. Kim et al., "An LLM Compiler for Parallel Function Calling" (LLMCompiler), ICML 2024; Nixon et al., Harvard FreeInference trace study (2026-11); Gaia2, arXiv:2602.11964 [named expert]
+
 ## Permissions and hooks
 
 - Instructions are advisory; hooks are deterministic. Anything that must bind goes in a hook or permission rule. Claude Code memory docs; hooks guide; OWASP LLM06:2025 Excessive Agency ("complete mediation": authorisation is enforced outside the model) [standard or field body]

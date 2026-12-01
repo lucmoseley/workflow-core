@@ -86,12 +86,30 @@ describe("the durable-fix rule in the adopter session rules (#1739)", () => {
 });
 
 describe("the working-pattern rules in the adopter session rules (#5294)", () => {
-	it("hold the contract's three bullets, as it words them, and nothing else", () => {
+	it("hold the contract's four bullets, as it words them, and nothing else", () => {
 		expect(adopterSection("Working patterns")).toEqual([
 			toAdopter(readContractLine("- Queue actionable items at the moment")),
 			toAdopter(readContractLine("- **Fix or file every problem you find")),
 			toAdopter(readContractLine("- **Test a blocker before it ends a turn**")),
+			toAdopter(
+				readContractLine("- **Send independent tool calls in one response.**"),
+			),
 		]);
+	});
+
+	it("carries the batch-calls rule, after the blocker rule, as the contract words it (#6223)", () => {
+		const bullets = adopterSection("Working patterns");
+		const at = bullets.findIndex((l) =>
+			l.startsWith("- **Send independent tool calls in one response.**"),
+		);
+		expect(bullets[at - 1]).toMatch(
+			/^- \*\*Test a blocker before it ends a turn\*\*/,
+		);
+		expect(bullets[at]).toBe(
+			toAdopter(
+				readContractLine("- **Send independent tool calls in one response.**"),
+			),
+		);
 	});
 });
 
