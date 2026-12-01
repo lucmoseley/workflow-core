@@ -5,22 +5,11 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
+import { decide } from "./cpu-load.js";
+import { buildHostPorts } from "./cpu-load-host.js";
+import { denyOf } from "./decision-testkit";
 import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
 import { fakeKitContext } from "./kit-context-fake";
-
-interface Decision {
-	deny: string;
-}
-
-const { decide } = require("./cpu-load.js") as {
-	decide: (command: string, ctx: object) => Decision | null;
-};
-const { buildHostPorts } = require("./cpu-load-host.js") as {
-	buildHostPorts: () => {
-		coreCount: () => string;
-		readScript: (p: string, maxBytes: number) => string | null;
-	};
-};
 
 const PROJ = "/proj";
 const LOOP = "for _ in 1 2 3 4 5 6 7 8; do yes >/dev/null & done";
@@ -73,7 +62,7 @@ function harness(over: Over = {}) {
 }
 
 const refusal = (command: string, over: Over = {}) =>
-	harness(over).judge(command)?.deny ?? null;
+	denyOf(harness(over).judge(command)) ?? null;
 
 const G = "is a CPU load generator with no CPU cap";
 const M =

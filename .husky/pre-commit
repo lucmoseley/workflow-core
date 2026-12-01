@@ -106,22 +106,6 @@ if armed '^(docs/doc-map\.md|docs/doc-map-superseded\.json)$'; then
   values it supersedes, and commit the JSON alongside the map."
 fi
 
-if ! lander_batch && armed '\.(js|ts|tsx|mts)$|^tsconfig\.json$'; then
-  if tc_cmd="$(node "${WFC_PLUGIN_ROOT:-.}"/scripts/lib/workflow-core-config.js command typecheck)" || skip_undeclared; then
-    tc_status=0
-    tsc_out="$(WFC_TSC_NO_WAIT=1 sh -c "$tc_cmd" 2>&1)" || tc_status=$?
-    if [ "$tc_status" -eq 75 ]; then
-      echo "pre-commit: the type-check slot is held — $tc_cmd skipped, not waited for, as this commit holds .git/index.lock (#3278). ci.yml's Typecheck step is the gate." >&2
-    elif [ "$tc_status" -ne 0 ]; then
-      echo "pre-commit: $tc_cmd is RED — reporting only, this commit is NOT blocked." >&2
-      printf '%s\n' "$tsc_out" >&2
-      echo "  tsc reads the whole working tree, so the error may be in an unsaved file this commit does not carry (mantahostels#273)." >&2
-      echo "  Re-run '$tc_cmd' before believing it. ci.yml's Typecheck step is the gate." >&2
-      printf '%s\n' "$tsc_out" | node "${WFC_PLUGIN_ROOT:-.}"/scripts/record-typecheck-red.js -- "$tc_cmd" || true
-    fi
-  fi
-fi
-
 if ! lander_batch && armed '^(app|lib)/.*\.(ts|tsx)$|^scripts/.*\.(js|mjs|cjs|ts|mts)$'; then
   eslint_paths="$(armed_live)"
   if [ -n "$eslint_paths" ] &&

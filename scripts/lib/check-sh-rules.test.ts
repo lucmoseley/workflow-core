@@ -3,6 +3,7 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
+import { decide } from "./check-sh-rules.js";
 import {
 	buildToolCall,
 	latchesAt,
@@ -10,10 +11,6 @@ import {
 	splitCheckout,
 } from "./guard-core-testkit";
 import { fakeKitContext } from "./kit-context-fake";
-
-const { decide } = require("./check-sh-rules.js") as {
-	decide: (command: string, ctx: object) => unknown;
-};
 
 const ctx = fakeKitContext({ cwd: "/repo", moduleOn: () => true });
 

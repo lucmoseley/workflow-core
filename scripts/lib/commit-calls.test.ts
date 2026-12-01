@@ -1,12 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-
-const { commitCalls } = require("./commit-calls.js") as {
-	commitCalls: (
-		command: string,
-	) => { call: string; flag: string; word: string }[];
-};
+import { commitCalls } from "./commit-calls.js";
 
 describe("commitCalls", () => {
 	it.each([

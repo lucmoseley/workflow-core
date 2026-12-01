@@ -1,14 +1,10 @@
 // @vitest-environment node
 
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
-const { collect, report } = createRequire(__filename)(
-	"./concision-receipts.js",
-);
+import { collect, report } from "./concision-receipts.js";
 
 let dir: string;
 beforeEach(() => {

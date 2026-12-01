@@ -1,10 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-
-const { compareVersions, parseTag } = require("./compare-versions.js") as {
-	compareVersions: (a: number[], b: number[]) => number;
-	parseTag: (tag: string) => [number, number, number] | null;
-};
+import { compareVersions, parseTag } from "./compare-versions.js";
 
 describe("ordering two versions by numeric part", () => {
 	it.each([

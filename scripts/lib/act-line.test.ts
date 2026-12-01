@@ -1,10 +1,6 @@
 // @vitest-environment node
-import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
-
-const { ACT_LINE, buildAct, buildCommitAct, parseAct } = createRequire(
-	__filename,
-)("./act-line.js") as typeof import("./act-line.js");
+import { ACT_LINE, buildAct, buildCommitAct, parseAct } from "./act-line.js";
 
 describe("act line", () => {
 	it.each(["block", "close", "file", "gate", "round"] as const)(

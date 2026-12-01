@@ -5,12 +5,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { materialisePathspecs } from "./lib/context-budget-pathspecs.js";
 import { runInProcess } from "./lib/run-in-process.js";
 
+const {
+	CheckContext,
+}: typeof import("./lib/check.js") = require("./lib/check.js");
+
 const SCRIPT = path.resolve(__dirname, "check-context-budget.js");
-const { materialisePathspecs } = require("./lib/context-budget-pathspecs") as {
-	materialisePathspecs: (ctx: object, rev: string) => string[];
-};
 const REPO = path.resolve(__dirname, "..");
 
 function extractHead(dir: string) {
@@ -79,11 +81,7 @@ describe("--against's materialised trees", () => {
 		const whole = fs.mkdtempSync(path.join(work, "whole-"));
 		const fetched = fs.mkdtempSync(path.join(work, "fetched-"));
 		extractHead(whole);
-		const ctx = {
-			broken: (m: string) => {
-				throw new Error(m);
-			},
-		};
+		const ctx = new CheckContext([], { usage: "" });
 		vi.stubEnv("CLAUDE_PROJECT_DIR", REPO);
 		copyListed(whole, fetched, materialisePathspecs(ctx, "HEAD"));
 
