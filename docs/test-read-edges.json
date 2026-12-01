@@ -46915,6 +46915,7 @@
 			"scripts/lib/commit-msg-checks.contract.test.ts",
 			"scripts/lib/commit-sha.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/gh.test.ts",
 			"scripts/lib/git-objects.test.ts",
 			"scripts/lib/git.test.ts",
 			"scripts/lib/post-commit-steps.contract.test.ts",

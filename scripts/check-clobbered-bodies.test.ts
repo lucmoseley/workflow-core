@@ -864,6 +864,7 @@ describe("it cannot run", () => {
 		expect(r.out).toContain(
 			"BROKEN: GitHub answered, but the answer was malformed (issues: row 0: not an issue with a number, title and url)",
 		);
+		expect(r.out).not.toContain("the gh call failed");
 	});
 
 	it("SKIPs a rate-limited sweep rather than calling itself broken", () => {

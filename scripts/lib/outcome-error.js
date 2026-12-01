@@ -30,12 +30,32 @@ function isOutcomeError(e) {
 	return e instanceof Error && thrownOutcome.has(e);
 }
 
+/** @type {WeakSet<Error>} */
+const malformedAnswers = new WeakSet();
+
+/**
+ * @param {string} message
+ * @param {ErrorOptions} [options]
+ */
+function malformedAnswerError(message, options) {
+	const error = new Error(message, options);
+	malformedAnswers.add(error);
+	return error;
+}
+
+/** @param {unknown} e */
+function isMalformedAnswer(e) {
+	return e instanceof Error && malformedAnswers.has(e);
+}
+
 /** @param {Error} e */
 const outcomeOf = (e) => thrownOutcome.get(e);
 
 module.exports = {
 	brokenError,
+	isMalformedAnswer,
 	isOutcomeError,
+	malformedAnswerError,
 	outcomeOf,
 	skipError,
 };

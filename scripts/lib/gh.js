@@ -4,7 +4,9 @@ const { promisify } = require("node:util");
 const {
 	skipError,
 	brokenError,
+	isMalformedAnswer,
 	isOutcomeError,
+	malformedAnswerError,
 } = require("./outcome-error.js");
 const {
 	ghBinary,
@@ -110,11 +112,25 @@ function ghJson(args, opts = {}, run = gh) {
 }
 
 /**
+ * @param {string} out
+ * @returns {unknown}
+ */
+function parseGhOutput(out) {
+	try {
+		return JSON.parse(out);
+	} catch (e) {
+		throw malformedAnswerError(`gh's output is not JSON: ${parseErrLine(e)}`, {
+			cause: e,
+		});
+	}
+}
+
+/**
  * @param {(args: string[], opts?: import("node:child_process").ExecFileSyncOptions) => string} run
  */
 function buildGhReaders(run) {
 	/** @type {(args: string[], opts: import("node:child_process").ExecFileSyncOptions) => unknown} */
-	const json = (args, opts) => JSON.parse(run(args, opts));
+	const json = (args, opts) => parseGhOutput(run(args, opts));
 	return {
 		ghJson: json,
 		/** @type {(apiArgs: string[], opts?: import("node:child_process").ExecFileSyncOptions) => unknown[]} */
@@ -184,7 +200,7 @@ function ghApiSlurp(apiArgs, opts = {}, run = gh) {
  */
 async function ghApiSlurpAsync(apiArgs, opts = {}) {
 	const out = await ghAsync(["api", ...apiArgs, "--paginate", "--slurp"], opts);
-	return out.trim() ? flatPages(JSON.parse(out)) : [];
+	return out.trim() ? flatPages(parseGhOutput(out)) : [];
 }
 
 /**
@@ -199,7 +215,7 @@ async function ghGetRetrying(apiPath, { strict = false } = {}) {
 			if (strict) throw new Error("gh exited 0 having printed nothing");
 			return [];
 		}
-		return flatPages(JSON.parse(out));
+		return flatPages(parseGhOutput(out));
 	});
 }
 
@@ -313,13 +329,6 @@ function unreachableRemedy(raw) {
 		: "Needs an authenticated `gh`.";
 }
 
-/** @param {unknown} raw */
-const isMalformedAnswer = (raw) =>
-	raw instanceof Error &&
-	!("stderr" in raw) &&
-	!("status" in raw) &&
-	!("code" in raw);
-
 /**
  * @param {unknown} raw
  * @param {string} [conclusion]
@@ -327,15 +336,15 @@ const isMalformedAnswer = (raw) =>
  */
 function raiseGhFailure(raw, conclusion = "No conclusion drawn.") {
 	if (isOutcomeError(raw)) throw raw;
-	if (parseGhFailureReason(raw) === "unreachable") {
-		throw skipError(
-			`could not query GitHub issues (${parseErrLine(raw)}).\n      ${unreachableRemedy(raw)} ${conclusion}`,
-		);
-	}
 	if (isMalformedAnswer(raw)) {
 		throw brokenError(
 			`GitHub answered, but the answer was malformed (${parseErrLine(raw)}).\n` +
-				`        ${conclusion} This is a fault in the check, not a finding about the tracker.`,
+				`        ${conclusion} This is a fault in the check or the answer, not a finding about the tracker.`,
+		);
+	}
+	if (parseGhFailureReason(raw) === "unreachable") {
+		throw skipError(
+			`could not query GitHub issues (${parseErrLine(raw)}).\n      ${unreachableRemedy(raw)} ${conclusion}`,
 		);
 	}
 	const hint =
