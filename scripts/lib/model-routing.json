@@ -13,6 +13,7 @@
 	},
 	"session": "opus",
 	"modelSettings": { "haiku": "xhigh", "opus": "medium", "fable": "medium" },
+	"classes": { "concision-reader": "high" },
 	"modes": {
 		"standard": {
 			"route": {
