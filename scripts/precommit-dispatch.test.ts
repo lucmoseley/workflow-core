@@ -15,7 +15,9 @@ import {
 } from "./lib/precommit-gate-testkit";
 import { GATES } from "./lib/precommit-gates.js";
 import { isDead } from "./lib/process-fixture";
+import { REGENERATED_FILES } from "./lib/regenerated-files.js";
 import { escapeRe } from "./lib/regex-group.mts";
+import { runInProcess } from "./lib/run-in-process.js";
 
 const temps = registerTempCleanup();
 
@@ -282,6 +284,17 @@ describe("the hook's dispatcher line", () => {
 		expect(r.loaded).toEqual(ALL);
 	});
 
+	it("prints one timing line per armed row where WFC_ROW_TIMING=1, and none without it", () => {
+		const timing = /^pre-commit: timing (\S+) — load \d+ ms, run \d+ ms$/gm;
+		const on = hook(SCRIPT, { env: { WFC_ROW_TIMING: "1" } });
+		expect(on.code).toBe(0);
+		expect([...on.err.matchAll(timing)].map((m) => m[1])).toEqual(
+			GATES.filter((g) => ALL.includes(gateId(g.script))).map((g) => g.id),
+		);
+		const off = hook(SCRIPT);
+		expect(off.err).not.toMatch(/pre-commit: timing /);
+	});
+
 	it("loads only the always rows where no path arms one", () => {
 		const r = hook({ "lib/page.tsx": "x\n" });
 		expect(r.code).toBe(0);
@@ -305,6 +318,20 @@ describe("the hook's dispatcher line", () => {
 			...armedBy("STYLE.md", ["every", "merge", "batch", "none"]),
 			...pooled,
 		]);
+	});
+
+	it("passes a commit staging a test file beside a stale read-edges manifest, loading no generator of a file the lander regenerates (#6226)", () => {
+		const r = hook({
+			"a.test.ts": 'it("reads", () => readFileSync("docs/a.md"));\n',
+			"docs/a.md": "x\n",
+			"docs/test-read-edges.json": '{ "edges": {} }\n',
+		});
+		expect(r.code).toBe(0);
+		const generators = [...REGENERATED_FILES.values()].map((f) =>
+			gateId(f.generator),
+		);
+		expect(generators.length).toBeGreaterThan(0);
+		expect(r.loaded.filter((id) => generators.includes(id))).toEqual([]);
 	});
 
 	it("arms the rule-fragments row on a source its generator scans", () => {
@@ -348,16 +375,6 @@ describe("the hook's dispatcher line", () => {
 		const r = hook(SCRIPT, { act: `${ALL[1]}:broken` });
 		expect(r.code).toBe(2);
 		expect(r.err).toContain(`${ALL[1]} is broken`);
-	});
-
-	it("exits 0 past a warn row's BROKEN, its report on stderr, loading every row after", () => {
-		const warn = GATES.find((g) => g.policy === "warn");
-		const id = path.basename(warn?.script ?? "", ".js");
-		const r = hook(SCRIPT, { act: `${id}:broken` });
-		expect(ALL).toContain(id);
-		expect(r.code).toBe(0);
-		expect(r.err).toContain(`${id} is broken`);
-		expect(r.loaded).toEqual(ALL);
 	});
 
 	it("exits 2 on a member that will not load, naming its row", () => {
@@ -447,5 +464,178 @@ describe("the hook's dispatcher line", () => {
 		const r = hook(SCRIPT, { pluginRoot: empty });
 		expect(r.code).not.toBe(0);
 		expect(r.err).toContain("precommit-dispatch.js");
+	});
+});
+
+describe("the gate stamp (#6226)", () => {
+	const indexed = GATES.filter(
+		(g) => g.indexOnly && ALL.includes(gateId(g.script)),
+	);
+	const runAlways = ALL.filter(
+		(id) => !indexed.some((g) => gateId(g.script) === id),
+	);
+	const stood = `index-only gate(s) stood down: ${indexed.map((g) => g.id).join(", ")}.`;
+	const commitPathsJs = path.join(ROOT, "scripts", "commit-paths.js");
+
+	function buildStampRepo(staged: Record<string, string> = SCRIPT) {
+		const call = hookCall(staged, {});
+		const stamp = path.join(call.root, ".git", "wfc.gates-stamp");
+		const env = (more: Record<string, string> = {}) => {
+			const e: NodeJS.ProcessEnv = { ...call.options.env };
+			delete e.CLAUDE_CODE_SESSION_ID;
+			delete e.GIT_INDEX_FILE;
+			e.CLAUDE_CONFIG_DIR = path.join(call.root, ".git", "cfg");
+			return { ...e, ...more };
+		};
+		const git = (args: string[], more: Record<string, string> = {}) =>
+			spawnSync("git", args, {
+				cwd: call.root,
+				env: env(more),
+				encoding: "utf8",
+			});
+		const run = (more: Record<string, string> = {}) => {
+			fs.rmSync(call.log, { force: true });
+			const r = spawnSync("sh", call.args, {
+				cwd: call.root,
+				env: env(more),
+				encoding: "utf8",
+			});
+			return { code: r.status, err: r.stderr, ...left(call.root, call.log) };
+		};
+		const installHook = (body = "") => {
+			const file = path.join(call.root, ".git", "hooks", "pre-commit");
+			fs.mkdirSync(path.dirname(file), { recursive: true });
+			fs.writeFileSync(
+				file,
+				`#!/bin/sh\nset -e\n${HOOK_BOUND_LIB}\n${LINE}\n${body}`,
+				{ mode: 0o755 },
+			);
+		};
+		const commitPaths = (args: string[]) => {
+			fs.rmSync(call.log, { force: true });
+			const r = runInProcess(commitPathsJs, args, {
+				cwd: call.root,
+				env: env(),
+			});
+			return {
+				code: r.status,
+				out: `${r.stdout}${r.stderr}`,
+				...left(call.root, call.log),
+			};
+		};
+		const core = call.options.env.WFC_SCRIPT_ROOT;
+		return { ...call, core, stamp, env, git, run, installHook, commitPaths };
+	}
+
+	const otherHead = (s: ReturnType<typeof buildStampRepo>) => {
+		const tmp = path.join(s.root, ".git", "other-index");
+		const own = { GIT_INDEX_FILE: tmp };
+		s.git(["read-tree", "HEAD"], own);
+		const blob = s.git(["hash-object", "-w", "seed.txt"]).stdout.trim();
+		s.git(
+			["update-index", "--add", "--cacheinfo", `100644,${blob},other.txt`],
+			own,
+		);
+		const tree = s.git(["write-tree"], own).stdout.trim();
+		const sha = s
+			.git(["commit-tree", tree, "-p", "HEAD", "-m", "other"])
+			.stdout.trim();
+		s.git(["update-ref", "HEAD", sha]);
+		fs.rmSync(tmp);
+	};
+
+	it("stands down the index-only rows alone on a stamp of the same index, HEAD and hook code, and runs every row once any of the three changes", () => {
+		const s = buildStampRepo();
+		const first = s.run({ WFC_GATE_RECORD: s.stamp });
+		expect(first.code, first.err).toBe(0);
+		expect(first.loaded).toEqual(ALL);
+		expect(fs.existsSync(s.stamp)).toBe(true);
+		const again = s.run();
+		expect(again.code, again.err).toBe(0);
+		expect(again.loaded).toEqual(runAlways);
+		expect(again.err).toContain(stood);
+		const changes: [string, () => void][] = [
+			[
+				"index",
+				() => {
+					fs.writeFileSync(path.join(s.root, "scripts", "b.js"), "y\n");
+					s.git(["add", "--", "scripts/b.js"]);
+				},
+			],
+			["HEAD", () => otherHead(s)],
+			[
+				"hook code",
+				() =>
+					fs.appendFileSync(path.join(s.core, indexed[0]?.script ?? ""), "\n"),
+			],
+		];
+		for (const [what, change] of changes) {
+			change();
+			const r = s.run({ WFC_GATE_RECORD: s.stamp });
+			expect(r.code, `${what}: ${r.err}`).toBe(0);
+			expect(r.loaded, what).toEqual(ALL);
+			expect(r.err, what).not.toContain("stood down");
+		}
+	});
+
+	it("records no stamp where a row refuses", () => {
+		const s = buildStampRepo({ ...SCRIPT, red: "x\n" });
+		const r = s.run({
+			WFC_GATE_RECORD: s.stamp,
+			STUB_ACT: `${runAlways.at(-1)}:fail`,
+		});
+		expect(r.code).toBe(1);
+		expect(fs.existsSync(s.stamp)).toBe(false);
+	});
+
+	it("stamps the tree a passing commit-paths --check judged, and a plain git commit of it stands the index-only rows alone down", () => {
+		const s = buildStampRepo();
+		s.installHook();
+		const check = s.commitPaths(["--check", "--", "scripts/a.js"]);
+		expect(check.code, check.out).toBe(0);
+		expect(check.loaded).toEqual(ALL);
+		expect(fs.existsSync(s.stamp)).toBe(true);
+		fs.rmSync(s.log, { force: true });
+		const commit = s.git(["commit", "-qm", "m"]);
+		expect(commit.status, commit.stderr).toBe(0);
+		expect(indexed.length).toBeGreaterThan(0);
+		expect(runAlways).toContain("check-main-checkout-commit");
+		expect(runAlways).toContain("review-hold-gate");
+		expect(left(s.root, s.log).loaded).toEqual(runAlways);
+		expect(commit.stderr).toContain(stood);
+	});
+
+	it("stamps nothing where commit-paths --check is refused", () => {
+		const s = buildStampRepo({ ...SCRIPT, red: "x\n" });
+		s.installHook();
+		fs.writeFileSync(path.join(s.root, "red"), "x\n");
+		const r = runInProcess(
+			commitPathsJs,
+			["--check", "--", "scripts/a.js", "red"],
+			{
+				cwd: s.root,
+				env: s.env({ STUB_ACT: `${runAlways.at(-1)}:fail` }),
+			},
+		);
+		expect(r.status).toBe(3);
+		expect(fs.existsSync(s.stamp)).toBe(false);
+	});
+
+	it("stamps the tree the pre-lock gate run judged, and the commit's in-lock hook stands the index-only rows down", () => {
+		const s = buildStampRepo();
+		s.installHook(": end of the gates commit-paths runs before its suite\n");
+		fs.mkdirSync(path.join(s.root, ".claude"), { recursive: true });
+		fs.writeFileSync(
+			path.join(s.root, ".claude", "workflow-core.json"),
+			JSON.stringify({ commands: { test: "true" } }),
+		);
+		fs.appendFileSync(
+			path.join(s.root, ".git", "info", "exclude"),
+			".claude/\n",
+		);
+		const r = s.commitPaths(["-m", "m", "--", "scripts/a.js"]);
+		expect(r.code, r.out).toBe(0);
+		expect(r.loaded).toEqual([...ALL, ...runAlways]);
+		expect(r.out).toContain(stood);
 	});
 });

@@ -3,11 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
-const { sweepFiles, withDirLock } = require("./dir-lock.js") as {
-	sweepFiles: (dir: string, ageMs: number) => void;
-	withDirLock: <T>(lock: string, fn: () => T, now?: () => number) => T;
-};
+import { sweepFiles, withDirLock } from "./dir-lock.js";
 
 let dir: string;
 let lock: string;

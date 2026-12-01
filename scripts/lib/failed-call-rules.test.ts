@@ -1,12 +1,9 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
+import { decide } from "./failed-call-rules.js";
 import { fakeKitContext } from "./kit-context-fake";
 import { readRuleText } from "./rule-text";
-
-const { decide } = require("./failed-call-rules.js") as {
-	decide: (event: string, ctx: object) => { context: string } | null;
-};
 
 const SILENT_KILL = readRuleText("silent-kill");
 const SKILL_REFUSED = readRuleText("skill-refused");

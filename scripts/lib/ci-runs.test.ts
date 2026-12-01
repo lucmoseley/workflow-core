@@ -3,14 +3,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { renderCiWorkflow } from "./adopter-ci.js";
 import { buildTempRepo, registerTempCleanup } from "./precommit-gate-harness";
 import { ROOT } from "./precommit-gate-testkit";
 import { runInProcess } from "./run-in-process.js";
 
 const temps = registerTempCleanup();
 const PROGRAM = path.join(ROOT, "scripts", "lib", "ci-runs.js");
-
-const { renderCiWorkflow } = require("./adopter-ci.js");
 
 const host = (
 	workflows: Record<string, string>,

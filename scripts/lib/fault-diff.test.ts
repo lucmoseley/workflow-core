@@ -4,9 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { newFaultItems, newFaults } from "./fault-diff.js";
 import { runInProcess } from "./run-in-process";
-
-const { newFaultItems, newFaults } = require("./fault-diff.js");
 
 interface Finding {
 	severity: string;
@@ -15,11 +14,65 @@ interface Finding {
 	message: string;
 }
 
+interface Over {
+	tag: string;
+	surface: string;
+	total: number;
+	message: string;
+}
+
+const finding = (i: unknown): Finding => {
+	if (
+		typeof i === "object" &&
+		i !== null &&
+		"severity" in i &&
+		typeof i.severity === "string" &&
+		"tag" in i &&
+		typeof i.tag === "string" &&
+		"file" in i &&
+		typeof i.file === "string" &&
+		"message" in i &&
+		typeof i.message === "string"
+	)
+		return {
+			severity: i.severity,
+			tag: i.tag,
+			file: i.file,
+			message: i.message,
+		};
+	throw new Error(`not a finding: ${JSON.stringify(i)}`);
+};
+
+const reading = (i: unknown): Over => {
+	if (
+		typeof i === "object" &&
+		i !== null &&
+		"tag" in i &&
+		typeof i.tag === "string" &&
+		"surface" in i &&
+		typeof i.surface === "string" &&
+		"total" in i &&
+		typeof i.total === "number" &&
+		"message" in i &&
+		typeof i.message === "string"
+	)
+		return {
+			tag: i.tag,
+			surface: i.surface,
+			total: i.total,
+			message: i.message,
+		};
+	throw new Error(`not an over-cap reading: ${JSON.stringify(i)}`);
+};
+
 const findingsOnly = {
 	keys: (k: string) => k === "findings",
-	identity: (i: Finding) => JSON.stringify([i.severity, i.tag, i.file]),
-	gating: (i: Finding) => i.severity === "FAIL",
-	label: (i: Finding) => i.message,
+	identity: (i: unknown) => {
+		const f = finding(i);
+		return JSON.stringify([f.severity, f.tag, f.file]);
+	},
+	gating: (i: unknown) => finding(i).severity === "FAIL",
+	label: (i: unknown) => finding(i).message,
 };
 
 const buildFinding = (over: Record<string, unknown> = {}) => ({
@@ -77,7 +130,7 @@ describe("newFaults", () => {
 		};
 		const profile = {
 			...findingsOnly,
-			indexOnly: (i: Finding) => i.tag === "LOOKUP",
+			indexOnly: (i: unknown) => finding(i).tag === "LOOKUP",
 		};
 
 		expect(newFaults(staged, { findings: [] }, profile)).toEqual([
@@ -142,12 +195,16 @@ describe("newFaults", () => {
 describe("family and worse, for a fault that carries a measurement", () => {
 	const capped = {
 		keys: (k: string) => k === "findings",
-		identity: (i: { tag: string; surface: string; total: number }) =>
-			JSON.stringify([i.tag, i.surface, i.total]),
-		family: (i: { tag: string; surface: string }) =>
-			JSON.stringify([i.tag, i.surface]),
-		worse: (a: { total: number }, b: { total: number }) => a.total > b.total,
-		label: (i: { message: string }) => i.message,
+		identity: (i: unknown) => {
+			const o = reading(i);
+			return JSON.stringify([o.tag, o.surface, o.total]);
+		},
+		family: (i: unknown) => {
+			const o = reading(i);
+			return JSON.stringify([o.tag, o.surface]);
+		},
+		worse: (a: unknown, b: unknown) => reading(a).total > reading(b).total,
+		label: (i: unknown) => reading(i).message,
 	};
 	const buildOver = (total: number) => ({
 		severity: "WARN",
@@ -238,14 +295,17 @@ describe("family and worse, for a fault that carries a measurement", () => {
 describe("newFaultItems, the item behind the line", () => {
 	const capped = {
 		keys: (k: string) => k === "findings",
-		identity: (i: { tag: string; surface: string; total: number }) =>
-			JSON.stringify([i.tag, i.surface, i.total]),
-		label: (i: { message: string }) => i.message,
+		identity: (i: unknown) => {
+			const o = reading(i);
+			return JSON.stringify([o.tag, o.surface, o.total]);
+		},
+		label: (i: unknown) => reading(i).message,
 		measure: (
 			_i: unknown,
 			_k: string,
-			envelope: { total?: number },
-		): number | undefined => envelope.total,
+			envelope: Record<string, unknown>,
+		): number | undefined =>
+			typeof envelope.total === "number" ? envelope.total : undefined,
 		unit: "B",
 	};
 	const buildOver = (total: number) => ({

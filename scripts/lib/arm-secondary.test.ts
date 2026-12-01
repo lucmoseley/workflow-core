@@ -181,17 +181,17 @@ describe("commit-gate refusals", () => {
 	it("gives a Bash refusal to the gate matched last before husky's line, one with no gate's line to none, and a Read quoting one to nobody", () => {
 		const biome = "  × Some errors were emitted while running checks.";
 		const citation = "FAIL: 1 mis-tracked citation";
-		const edges =
-			"docs/test-read-edges.json is stale — 1 file(s) changed their reader set:";
+		const fragments =
+			"generate-rule-fragments: 1 generated file(s) out of step with their anchored source:";
 		const transcript = joined([
 			...result(`output cut off\n${HUSKY}`),
-			...result(`${biome}\n${citation}\n${HUSKY}\n${edges}\n${HUSKY}`),
+			...result(`${biome}\n${citation}\n${HUSKY}\n${fragments}\n${HUSKY}`),
 			...result(biome),
 			...result(`${citation}\n${HUSKY}`, "Read"),
 		]);
 		expect(secondaryOf(transcript, subjects).commitGateRefusals).toEqual({
 			total: 3,
-			byGate: { unattributed: 1, "citation-tracker": 1, "test-read-edges": 1 },
+			byGate: { unattributed: 1, "citation-tracker": 1, "rule-fragments": 1 },
 		});
 	});
 });
@@ -240,7 +240,6 @@ const GATE_SOURCES: Record<string, string[]> = {
 	],
 	"hook-liveness": ["scripts/check-hook-liveness.js"],
 	"plugin-hooks": ["scripts/generate-plugin-hooks.js"],
-	"test-read-edges": ["scripts/generate-test-read-edges.js"],
 	"rule-fragments": ["scripts/generate-rule-fragments.js"],
 	"effort-guide-routing": ["scripts/generate-effort-guide-routing.js"],
 	"skill-body-size": ["scripts/check-skill-body-size.js"],
@@ -325,7 +324,7 @@ describe("the commit-gate refusal table against the gates it copies (#2298)", ()
 
 const HOOK_CALLS: Record<string, (string | null)[]> = {
 	"scripts/precommit-dispatch.js": [null],
-	"scripts/lib/workflow-core-config.js": [null, null, null],
+	"scripts/lib/workflow-core-config.js": [null, null],
 	"scripts/check-digest-render.js": ["digest-render"],
 	"scripts/check-superseded-values.js": ["superseded-needle"],
 	"scripts/lib/formatters.js": ["ruff", null, null],
@@ -338,11 +337,8 @@ const HOOK_CALLS: Record<string, (string | null)[]> = {
 	"scripts/queue-run.js": ["test"],
 	"scripts/in-flight-runs.js": ["test"],
 	"scripts/lib/serialised.sh": ["shellcheck"],
-	"scripts/record-typecheck-red.js": [null],
 };
 const HOOK_NOTICES = [
-	"is RED — reporting only, this commit is NOT blocked.",
-	"skipped, not waited for, as this commit holds .git/index.lock",
 	"in the lock — no pre-lock green stands it down",
 	"no worktree holds this commit's tree alone",
 ];

@@ -1,11 +1,10 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-
-const {
+import {
 	decisionMarks,
 	isDecisionTicket,
 	isRouteStep,
-} = require("./decision-labels.js");
+} from "./decision-labels.js";
 
 describe("isDecisionTicket", () => {
 	it("names takes:wayfinder alone a decision ticket", () => {

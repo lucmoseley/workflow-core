@@ -1,0 +1,154 @@
+import fs from "node:fs";
+import path from "node:path";
+import { NOTICE_DIR, type RedTry } from "./after-commit-notice.js";
+import { writeFileAtomic } from "./atomic-write.js";
+import { caught } from "./caught.js";
+import type { HostEnv } from "./core-contract.js";
+import { SHORT_SHA } from "./git.js";
+import { asObject } from "./json-shape.mts";
+import { markersDir } from "./marker-root.js";
+import { fromEnv } from "./session-id.js";
+import { repoRoot } from "./test-pass-marker.js";
+
+const PREFIX = ".typecheck-red-";
+// #3824 guess
+const OUTPUT_CAP = 2000;
+// guess, #6226
+const NOTICE_CAP = 8000;
+// measured, #6226: 15 digits of Date.now() last to the year 33658, so names sort by time
+const STAMP_DIGITS = 15;
+
+export const short = (sha: string): string => sha.slice(0, SHORT_SHA);
+
+function recordPath(root: string, sid: string): string | null {
+	const canonical = repoRoot(root);
+	return canonical ? path.join(markersDir(canonical), `${PREFIX}${sid}`) : null;
+}
+
+export function recordRed(
+	root: string,
+	sid: string,
+	{ command, output }: { command: string; output: string },
+): void {
+	const file = recordPath(root, sid);
+	if (!file) throw new Error("git names no canonical checkout");
+	writeFileAtomic(
+		file,
+		JSON.stringify({
+			at: new Date().toISOString(),
+			command,
+			output: output.slice(0, OUTPUT_CAP),
+			cut: output.length > OUTPUT_CAP,
+		}),
+	);
+}
+
+function noticeDir(root: string): string | null {
+	const canonical = repoRoot(root);
+	return canonical ? path.join(markersDir(canonical), NOTICE_DIR) : null;
+}
+
+let written = 0;
+
+function recordNotice(root: string, sid: string, text: string): void {
+	const dir = noticeDir(root);
+	if (!dir) throw new Error("git names no canonical checkout");
+	const at = String(Date.now()).padStart(STAMP_DIGITS, "0");
+	written += 1;
+	writeFileAtomic(
+		path.join(dir, `${sid}.${at}-${process.pid}-${written}`),
+		text.length > NOTICE_CAP
+			? `${text.slice(0, NOTICE_CAP)}\n… cut here at ${NOTICE_CAP} characters.`
+			: text,
+		{ mkdir: true },
+	);
+}
+
+export function recordOrReturn(
+	cwd: string,
+	env: NodeJS.ProcessEnv,
+	text: string,
+): string {
+	const sid = fromEnv(env);
+	if (!sid) return text;
+	recordNotice(cwd, sid, text);
+	return "";
+}
+
+function takeNotices(
+	root: string,
+	sid: string,
+	log: (what: string) => void,
+): string[] {
+	const dir = noticeDir(root);
+	if (!dir) return [];
+	let names: string[];
+	try {
+		names = fs.readdirSync(dir);
+	} catch (e) {
+		if (caught(e).code !== "ENOENT")
+			log(`the after-commit notices went unread: ${caught(e).message}`);
+		return [];
+	}
+	const notices: string[] = [];
+	for (const name of names.filter((n) => n.startsWith(`${sid}.`)).sort()) {
+		const file = path.join(dir, name);
+		const taken = `${file}.taken-${process.pid}`;
+		try {
+			fs.renameSync(file, taken);
+			notices.push(fs.readFileSync(taken, "utf8"));
+		} catch (e) {
+			if (caught(e).code !== "ENOENT")
+				log(`an after-commit notice went unread: ${caught(e).message}`);
+		} finally {
+			fs.rmSync(taken, { force: true });
+		}
+	}
+	return notices;
+}
+
+function isRedTry(value: unknown): value is RedTry {
+	const red = asObject(value);
+	return (
+		typeof red?.at === "string" &&
+		typeof red.command === "string" &&
+		typeof red.output === "string" &&
+		typeof red.cut === "boolean"
+	);
+}
+
+export function takeRed(
+	root: string,
+	sid: string,
+	log: (what: string) => void,
+): RedTry | null {
+	const file = recordPath(root, sid);
+	if (!file) return null;
+	const taken = `${file}.${process.pid}`;
+	try {
+		fs.renameSync(file, taken);
+		const red: unknown = JSON.parse(fs.readFileSync(taken, "utf8"));
+		if (!isRedTry(red)) throw new Error(`${taken} is not a RED record`);
+		return red;
+	} catch (e) {
+		if (caught(e).code !== "ENOENT")
+			log(`a RED record went unread: ${caught(e).message}`);
+		return null;
+	} finally {
+		fs.rmSync(taken, { force: true });
+	}
+}
+
+export const didNotRun = (
+	commit: string,
+	unrun: string[],
+	why: string,
+): string =>
+	`The after-commit run for ${short(commit)} did not finish, so its silence is no clean result: ${unrun.length > 0 ? unrun.join(", ") : "its unfinished steps"} did not run — ${why}.`;
+
+export function buildHostPorts({ root, log }: HostEnv) {
+	return {
+		takeRed: (sid: string) => takeRed(root, sid, log),
+		takeNotices: (sid: string) => takeNotices(root, sid, log),
+	};
+}

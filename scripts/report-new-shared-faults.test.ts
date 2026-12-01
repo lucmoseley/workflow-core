@@ -12,7 +12,9 @@ import {
 	identityRepoTemplate,
 	mkScratchDir,
 } from "./lib/git-fixture";
+import { newSharedFaultsRow } from "./lib/post-commit-steps.js";
 import {
+	afterRowOf,
 	hookEnv,
 	linkedCommit,
 	plantSentinel,
@@ -21,6 +23,7 @@ import {
 	REPLAY_SENTINELS,
 	type Result,
 	rowOf,
+	runAfterCommit,
 	runPostCommit,
 	STEPS,
 	stubProgram,
@@ -634,15 +637,22 @@ describe(".husky/post-commit's fault-notice step", () => {
 	async function runRegistry(cwd: string) {
 		quietPrograms();
 		stubProgram("report-new-shared-faults.js", () => Notice);
-		const r = await runPostCommit({ cwd, env: hookEnv() });
+		const start = rowOf("after-commit");
+		const r = await runPostCommit({ cwd, env: hookEnv() }, [
+			{
+				...start,
+				run: async (io) => {
+					const after = await runAfterCommit({ cwd: io.cwd, env: io.env });
+					return { exit: 0, stdout: after.stdout, stderr: after.stderr };
+				},
+			},
+		]);
 		expect(r.exit).toBe(0);
 		return r;
 	}
 
-	it("is wired: its registry row runs it, standing down on the post-commit stand-down set", () => {
-		const row = rowOf("new-shared-faults");
-		expect(row.run).toBe(STEPS.newSharedFaultsRow);
-		expect(row.when).toEqual({ unlessRoutes: ["post-commit-stand-down"] });
+	it("is wired: its after-commit row runs it", () => {
+		expect(afterRowOf("new-shared-faults").run).toBe(newSharedFaultsRow);
 	});
 
 	it("prints what the program printed on stdout, run on this commit", () => {
@@ -685,11 +695,11 @@ describe(".husky/post-commit's fault-notice step", () => {
 			throw new Error("reporter exploded");
 		});
 
-		const r = await runPostCommit({ cwd: repo.root, env: hookEnv() });
+		const r = await runAfterCommit({ cwd: repo.root, env: hookEnv() });
 
 		expect(r.exit).toBe(0);
 		expect(r.stderr).toBe(
-			"post-commit: the new-shared-faults step threw: reporter exploded\n",
+			"after-commit: the new-shared-faults step threw: reporter exploded\n",
 		);
 		expect(quiet.check).toHaveBeenCalledTimes(2);
 	});

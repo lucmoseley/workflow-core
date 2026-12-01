@@ -2410,15 +2410,9 @@ function readWorkingTree(root) {
 }
 
 module.exports = {
-	buildDeriver,
 	buildManifest,
-	esmReach,
-	sortedEdges,
 	directImports,
 	gitList,
-	gitOut,
-	isScript,
-	once,
 	testsReading,
 	readWorkingTree,
 };
