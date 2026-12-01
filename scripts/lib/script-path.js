@@ -3,6 +3,7 @@ const path = require("node:path");
 const { trimEndRun } = require("./trim-run.mts");
 const { shellQuote } = require("./sh-quote.mts");
 const { relativeUnder } = require("./is-under.mts");
+const { escapeRe } = require("./regex-group.mts");
 const { orFallback } = require("./caught.js");
 
 /**
@@ -127,7 +128,12 @@ function expandPastePaths(text, host, env = process.env) {
 	);
 }
 
-const CORE_PATH = /(?<![\w./$}-])(?:\.\/)?(scripts|docs)\/([\w*.-][\w*./-]*)/g;
+const CORE_DIRS = ["scripts", "docs"];
+
+const CORE_PATH = new RegExp(
+	`(?<![\\w./$}-])(?:\\./)?(${CORE_DIRS.map(escapeRe).join("|")})/([\\w*.-][\\w*./-]*)`,
+	"g",
+);
 
 /* #6028 */
 const RUNNER_PREFIX = /resolve-core\.js[ \t]+$/;
@@ -146,6 +152,25 @@ function readHostOwnedPaths() {
 	return hostOwned;
 }
 
+/** @type {Set<string> | null} */
+let listedCore = null;
+
+/**
+ * @template T
+ * @param {Set<string> | null} listing
+ * @param {() => T} read
+ * @returns {T}
+ */
+function withCoreListing(listing, read) {
+	const before = listedCore;
+	listedCore = listing;
+	try {
+		return read();
+	} finally {
+		listedCore = before;
+	}
+}
+
 /**
  * @param {string} text
  * @param {NodeJS.ProcessEnv} [env]
@@ -160,7 +185,11 @@ function resolveScriptPaths(text, env = process.env) {
 			!name ||
 			RUNNER_PREFIX.test(text.slice(0, at)) ||
 			readHostOwnedPaths().has(`${dir}/${name}`) ||
-			!fs.existsSync(file)
+			!(listedCore
+				? listedCore.has(
+						trimEndRun(path.posix.normalize(`${dir}/${name}`), "/"),
+					)
+				: fs.existsSync(file))
 		)
 			return whole;
 		return shellQuote(file) + rest.slice(name.length);
@@ -177,4 +206,6 @@ module.exports = {
 	corePath,
 	expandPastePaths,
 	resolveScriptPaths,
+	withCoreListing,
+	CORE_DIRS,
 };

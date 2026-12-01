@@ -60,7 +60,9 @@
  * TWO MATERIALISATIONS, CHOSEN BY THE SPEC AND NEVER BY THE CALLER, because
  * which one is right is a property of how the checker finds its scan scope:
  * `tree` where it discovers its own roots by walking, `blobs` where the spec
- * declares a pathspec — see MATERIALISERS.
+ * declares a pathspec — see MATERIALISERS. A spec's `listing` names the
+ * pathspecs whose file list, not bytes, the checker reads; each side carries
+ * that list at lib/tree-listing.js's TREE_LISTING.
  *
  * DIRECTION IS A SET DIFFERENCE, AND A MEASUREMENT NEEDS MORE. A fault carrying
  * a number — "the pool is 38,200 B against a 38,000 B cap" — is not answered by
@@ -192,6 +194,7 @@ const isOutcome = (v) => typeof v === "string" && Object.hasOwn(OUTCOMES, v);
  *   profile: string,
  *   materialise: "tree" | "blobs",
  *   pathspecs?: (ctx: CheckContext, rev: string) => string[],
+ *   listing?: string[],
  *   baseline?: "lazy" | "always",
  *   baselineCode?: "rev",
  *   refuse?: (ctx: CheckContext) => CheckResult | void,
@@ -857,6 +860,11 @@ function materialisedSpec(spec, ctx, flag, absent) {
 function readSide(ctx, { against, materialise, work }, rev, { label, which }) {
 	const dir = fs.mkdtempSync(path.join(work, "tree-"));
 	materialise(rev, dir, against.pathspecs?.(ctx, rev) ?? []);
+	if (against.listing)
+		require("./tree-listing.js").writeTreeListing(
+			dir,
+			listTree(rev, against.listing).map((e) => e.path),
+		);
 	const revCode = which === "baseline" && against.baselineCode === "rev";
 	const stream = which === "index" && !ctx.asJson;
 	if (ctx.sides === "in-process" && !revCode && ctx._spec)

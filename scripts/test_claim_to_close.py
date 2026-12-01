@@ -307,6 +307,46 @@ def test_a_repo_with_no_tracker_leaves_its_tickets_unlabelled(
     assert "fail-open: demo: no tracker, kind 'unlabelled'" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize(
+    ("claim", "tracker"),
+    [
+        pytest.param(
+            "node scripts/claim-issue.js 42 && grep -R docs/design-system x",
+            "o/demo-tracker",
+            id="grep-after-6233",
+        ),
+        pytest.param(
+            "grep -R photos/footprints x; node scripts/claim-issue.js 42",
+            "o/demo-tracker",
+            id="grep-before-6233",
+        ),
+        pytest.param(
+            "grep -R docs/x y & node scripts/claim-issue.js 42",
+            "o/demo-tracker",
+            id="grep-backgrounded-6233",
+        ),
+        pytest.param(
+            "gh issue edit 42 -R o/other --add-assignee @me",
+            "o/other",
+            id="own-segment-flag",
+        ),
+        pytest.param(
+            "gh issue edit 42 --add-assignee @me \\\n  -R o/other",
+            "o/other",
+            id="continued-line-flag",
+        ),
+    ],
+)
+def test_only_the_claims_own_segment_names_its_tracker(
+    tmp_path, monkeypatch, claim, tracker
+):
+    records = ticket_session()
+    records[0] = assistant(0, "m1", ("c1", *bash(claim)))
+    labels = {f"{tracker}#42": {"labels": ["takes:implement"]}}
+    (row,) = extract(tmp_path, monkeypatch, records, labels=labels)
+    assert (row["tracker"], row["kind"]) == (tracker, "implement")
+
+
 def test_a_transcript_gone_since_listing_is_skipped_quietly(
     tmp_path, monkeypatch, capsys
 ):

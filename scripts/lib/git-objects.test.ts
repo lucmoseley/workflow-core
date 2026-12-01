@@ -158,12 +158,28 @@ describe("readFileAt — one file's text at a revision or in the index (#3139)",
 		expect(readFileAt("", "dir/f", { cwd: root })).toBe("staged\n");
 	});
 
+	it("reads the text at a tree id, as the index side of --against names its tree (#6237)", () => {
+		const tree = execFileSync("git", ["rev-parse", "HEAD^{tree}"], {
+			cwd: root,
+			encoding: "utf8",
+		}).trim();
+		expect(readFileAt(tree, "dir/f", { cwd: root })).toBe("committed\n");
+	});
+
+	it("answers undefined where the revision names a blob, neither commit nor tree", () => {
+		const blob = execFileSync("git", ["rev-parse", "HEAD:dir/f"], {
+			cwd: root,
+			encoding: "utf8",
+		}).trim();
+		expect(readFileAt(blob, "dir/f", { cwd: root })).toBeUndefined();
+	});
+
 	it("answers null where the path is absent, at a revision and in the index", () => {
 		expect(readFileAt("HEAD", "gone", { cwd: root })).toBeNull();
 		expect(readFileAt("", "gone", { cwd: root })).toBeNull();
 	});
 
-	it("answers undefined where the revision names no commit, an unborn HEAD included", () => {
+	it("answers undefined where the revision names no commit or tree, an unborn HEAD included", () => {
 		expect(readFileAt("no-such-rev", "dir/f", { cwd: root })).toBeUndefined();
 		const unborn = fs.mkdtempSync(path.join(os.tmpdir(), "check-lib-unborn-"));
 		try {
@@ -174,7 +190,7 @@ describe("readFileAt — one file's text at a revision or in the index (#3139)",
 		}
 	});
 
-	it("throws BROKEN through readCommittedFile where the revision names no commit, null still for an absent path", () => {
+	it("throws BROKEN through readCommittedFile where the revision names no commit or tree, null still for an absent path", () => {
 		let thrown: unknown;
 		try {
 			readCommittedFile("no-such-rev", "dir/f", { cwd: root });
@@ -182,7 +198,9 @@ describe("readFileAt — one file's text at a revision or in the index (#3139)",
 			thrown = e;
 		}
 		expect(isOutcomeError(thrown)).toBe(true);
-		expect((thrown as Error).message).toBe("no-such-rev names no commit");
+		expect((thrown as Error).message).toBe(
+			"no-such-rev names no commit or tree",
+		);
 		expect(readCommittedFile("HEAD", "gone", { cwd: root })).toBeNull();
 	});
 

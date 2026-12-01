@@ -148,13 +148,13 @@ function isGitlink(rev, file, cwd, timeout) {
  */
 function readFileAt(rev, file, { cwd, timeout }) {
 	const at = rev === "" ? "the index" : rev;
-	const commit = rev === "" ? [] : [`${rev}^{commit}`];
+	const tree = rev === "" ? [] : [`${rev}^{tree}`];
 	const objects = readObjectBatch(
-		[...commit, `${rev}:${file}`],
+		[...tree, `${rev}:${file}`],
 		`${file} at ${at}`,
 		{ cwd, timeout },
 	);
-	if (objects[0] === null && commit.length > 0) return;
+	if (objects[0] === null && tree.length > 0) return;
 	const blob = objects.at(-1);
 	if (blob ? blob.type !== "blob" : isGitlink(rev, file, cwd, timeout))
 		throw brokenError(`${file} at ${at} is not a file`);
@@ -170,7 +170,7 @@ function readFileAt(rev, file, { cwd, timeout }) {
  */
 function readCommittedFile(rev, file, opts) {
 	const text = readFileAt(rev, file, opts);
-	if (text === undefined) throw brokenError(`${rev} names no commit`);
+	if (text === undefined) throw brokenError(`${rev} names no commit or tree`);
 	return text;
 }
 

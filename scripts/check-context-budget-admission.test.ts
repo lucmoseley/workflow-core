@@ -40,10 +40,12 @@ afterEach(() => {
 	fs.rmSync(dir, { recursive: true, force: true });
 });
 
+const CONFIG = ".claude/workflow-core.json";
+
 function config(on: boolean | undefined) {
 	fs.mkdirSync(path.join(dir, ".claude"), { recursive: true });
 	fs.writeFileSync(
-		path.join(dir, ".claude", "workflow-core.json"),
+		path.join(dir, CONFIG),
 		JSON.stringify({
 			contract: 1,
 			tracker: "o/r",
@@ -224,11 +226,22 @@ describe("the admission gate at --against HEAD", () => {
 		claude(KEPT);
 		baseline();
 		claude(KEPT, ADDED);
-		stage("CLAUDE.md");
 		config(false);
+		stage("CLAUDE.md", CONFIG);
 		expect(gate().status).toBe(0);
 		config(undefined);
+		stage(CONFIG);
 		expect(gate().status).toBe(0);
+	});
+
+	it("reads the switch from the measured trees, never the live config (#6237)", () => {
+		claude(KEPT);
+		ledger({ headline: "Keep the tree on `main`." });
+		baseline();
+		claude(KEPT, ADDED);
+		stage("CLAUDE.md");
+		config(false);
+		expectUnadmitted(gate(), 4, "Never push a branch.");
 	});
 
 	it("needs nothing for a removed rule", () => {

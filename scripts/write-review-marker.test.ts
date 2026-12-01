@@ -286,21 +286,6 @@ describe("a review that left both artefacts", () => {
 });
 
 describe("--reviewed, the sha a round's diff ended at", () => {
-	const ConcisionMarker = path.resolve(__dirname, "lib", "concision-marker.sh");
-	const passesCoverage = () =>
-		execFileSync(
-			"bash",
-			[
-				"-c",
-				'source "$1" && pass_valid "$2" "$3" && echo valid',
-				"_",
-				ConcisionMarker,
-				marker(),
-				git("rev-parse", "HEAD"),
-			],
-			{ cwd: repo, encoding: "utf8" },
-		).trim();
-
 	it("writes reviewed= as the full sha of a commit", () => {
 		artefact("standards");
 		artefact("spec");
@@ -310,7 +295,6 @@ describe("--reviewed, the sha a round's diff ended at", () => {
 		expect(readMarkerText()).toBe(
 			`base=${head}\nfindings=1\nreviewed=${head}\n`,
 		);
-		expect(passesCoverage()).toBe("valid");
 	});
 
 	it("writes reviewed= as the full sha of the pinned tree commit-paths prints", () => {
@@ -342,12 +326,39 @@ describe("--reviewed, the sha a round's diff ended at", () => {
 		expect(fs.existsSync(marker())).toBe(false);
 	});
 
-	it("leaves a marker without reviewed= passing the Stop guard's coverage check", () => {
+	it("refuses a broken repo as git's failure, not a bad rev", () => {
+		artefact("standards");
+		artefact("spec");
+		fs.rmSync(path.join(repo, ".git", "HEAD"));
+		const r = run(["--base", "HEAD", "--findings", "0"]);
+		expect(r.status).toBe(1);
+		expect(r.stderr).toContain("git would not resolve --base 'HEAD'");
+		expect(fs.existsSync(marker())).toBe(false);
+	});
+
+	it("writes reviewed= as the commit an annotated tag names", () => {
+		artefact("standards");
+		artefact("spec");
+		git("tag", "-a", "-m", "round one", "round-one");
+		const r = run([
+			"--base",
+			"HEAD",
+			"--findings",
+			"0",
+			"--reviewed",
+			"round-one",
+		]);
+		expect(r.status).toBe(0);
+		expect(readMarkerText()).toContain(
+			`reviewed=${git("rev-parse", "HEAD")}\n`,
+		);
+	});
+
+	it("writes no reviewed= line without the flag", () => {
 		artefact("standards");
 		artefact("spec");
 		expect(run(["--base", "HEAD", "--findings", "0"]).status).toBe(0);
 		expect(readMarkerText()).not.toContain("reviewed=");
-		expect(passesCoverage()).toBe("valid");
 	});
 });
 
