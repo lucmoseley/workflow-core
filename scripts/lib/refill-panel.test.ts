@@ -2400,7 +2400,7 @@ describe("the Goal section", () => {
 			},
 		};
 	}
-	const foundIssues = async () => ({
+	const fakeResolve = async () => ({
 		issues: [
 			{ repo: "wc", number: 5, title: "Speed the suite" },
 			{ repo: "wc", number: 7, title: "Rename a flag" },
@@ -2676,7 +2676,7 @@ describe("the Goal section", () => {
 		it.each(["--pause", "--help", "--", "--untick wc"])(
 			"keeps typed %j to the one argument, so it reaches no other flag",
 			async (typed) => {
-				const { panel, presses } = await goalPanel(WithGoal, {}, foundIssues);
+				const { panel, presses } = await goalPanel(WithGoal, {}, fakeResolve);
 				await typeGoal(panel, typed);
 				await panel.pressKey(Enter);
 				expect(presses()).toEqual([
@@ -2720,12 +2720,12 @@ describe("the Goal section", () => {
 				expect(text).toBe("clear Phase 0");
 				expect(repos.map((r) => r.name)).toEqual(["wc"]);
 				expect(presses()).toEqual([]);
-				finish(await foundIssues());
+				finish(await fakeResolve());
 				await typed;
 			});
 
 			it("shows the set with titles, and saves it only on the confirm press", async () => {
-				const { panel, presses } = await goalPanel(WithGoal, {}, foundIssues);
+				const { panel, presses } = await goalPanel(WithGoal, {}, fakeResolve);
 				await typeGoal(panel, "clear Phase 0");
 				const rows = rowsAt(panel.view, AT, WIDE);
 				expect(rows).toEqual(
@@ -2749,7 +2749,7 @@ describe("the Goal section", () => {
 			});
 
 			it("holds the set in the Repos section's place, so no box moves under a click", async () => {
-				const { panel, presses } = await goalPanel(Ticked, {}, foundIssues);
+				const { panel, presses } = await goalPanel(Ticked, {}, fakeResolve);
 				const before = texts(panel).indexOf("Repos");
 				await typeGoal(panel, "topic");
 				expect(texts(panel)).not.toContain("Repos");
@@ -2774,12 +2774,12 @@ describe("the Goal section", () => {
 				expect(presses()).toEqual([]);
 				await panel.click(rowOf(panel, Cancel));
 				expect(panel.view.goalResolve).toBeNull();
-				finish(await foundIssues());
+				finish(await fakeResolve());
 				await typed;
 			});
 
 			it("gives the read's fault, asking nothing, where the status has gone", async () => {
-				const resolve = vi.fn(foundIssues);
+				const resolve = vi.fn(fakeResolve);
 				const { panel, presses } = await goalPanel(WithGoal, {}, resolve);
 				await panel.click(fieldRow(panel));
 				panel.view.goalEdit = { text: "topic", caret: 5 };
@@ -2827,7 +2827,7 @@ describe("the Goal section", () => {
 				["its row", (p: GoalPanel) => p.click(rowOf(p, Cancel))],
 				["the switch", (p: GoalPanel) => p.click(switchRow(p))],
 			])("cancels on %s, leaving the old goal", async (_, cancel) => {
-				const { panel, presses } = await goalPanel(WithGoal, {}, foundIssues);
+				const { panel, presses } = await goalPanel(WithGoal, {}, fakeResolve);
 				await typeGoal(panel, "topic");
 				await cancel(panel);
 				expect(presses()).toEqual([]);
@@ -2849,7 +2849,7 @@ describe("the Goal section", () => {
 				await vi.waitFor(() => expect(aborted).toBeDefined());
 				await panel.pressKey({ name: "escape" });
 				expect(aborted?.aborted).toBe(true);
-				finish(await foundIssues());
+				finish(await fakeResolve());
 				await typed;
 				expect(panel.view.goalResolve).toBeNull();
 				expect(panel.view.presses.goal.note).toBeNull();
@@ -2876,7 +2876,7 @@ describe("the Goal section", () => {
 						code: 1,
 						stdout: buildRefusedStdout("wc#5 is closed", "name an open issue"),
 					},
-					foundIssues,
+					fakeResolve,
 				);
 				await typeGoal(panel, "topic");
 				await panel.pressKey(Enter);
@@ -2885,7 +2885,7 @@ describe("the Goal section", () => {
 			});
 
 			it("reopens the field from the topic on a click on it", async () => {
-				const { panel } = await goalPanel(WithGoal, {}, foundIssues);
+				const { panel } = await goalPanel(WithGoal, {}, fakeResolve);
 				await typeGoal(panel, "topic");
 				await panel.click(rowOf(panel, "topic"));
 				expect(panel.view.goalEdit?.text).toBe("topic");
@@ -2893,7 +2893,7 @@ describe("the Goal section", () => {
 			});
 
 			it("keeps a confirmed set as resolved through later reads, asking again only on a new resolve", async () => {
-				const resolve = vi.fn(foundIssues);
+				const resolve = vi.fn(fakeResolve);
 				const Saved = {
 					...RUNNING,
 					goal: buildGoalOf({
@@ -2912,7 +2912,7 @@ describe("the Goal section", () => {
 			});
 
 			it("leaves keys alone but Enter and Esc", async () => {
-				const { panel, presses } = await goalPanel(WithGoal, {}, foundIssues);
+				const { panel, presses } = await goalPanel(WithGoal, {}, fakeResolve);
 				await typeGoal(panel, "topic");
 				await panel.pressKey({ text: "x" });
 				expect(panel.view.goalResolve?.text).toBe("topic");

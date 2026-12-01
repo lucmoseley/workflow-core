@@ -373,9 +373,26 @@ describe("§W — Biome's effective rule set is wider than biome.json", () => {
 			["style/useArrayLiterals", "export const xs = new Array(1, 2);\n"],
 		];
 		const probe = (i: number) => `scripts/probe-${i}.ts`;
-		const fired = biomeDiagnostics(
-			Object.fromEntries(rows.map(([, source], i) => [probe(i), source])),
-		);
+		const leak =
+			"export function leak(s: string) {\n\treturn JSON.parse(s);\n}\n";
+		const leakJs =
+			"/** @param {string} s */\nfunction leak(s) {\n\treturn JSON.parse(s);\n}\nmodule.exports = { leak };\n";
+		const unsafeFires = ["scripts/p.ts", "lib/p.ts"];
+		const unsafeSilent = [
+			"scripts/p.test.ts",
+			"scripts/lib/p-testkit.ts",
+			"lib/tests/p.ts",
+			"scripts/p.js",
+		];
+		const fired = biomeDiagnostics({
+			...Object.fromEntries(rows.map(([, source], i) => [probe(i), source])),
+			...Object.fromEntries(
+				[...unsafeFires, ...unsafeSilent].map((p) => [
+					p,
+					p.endsWith(".js") ? leakJs : leak,
+				]),
+			),
+		});
 		for (const [i, [rule]] of rows.entries()) {
 			expectRefusedAtError(
 				fired.filter((d) => d.location?.path === probe(i)),
@@ -383,23 +400,15 @@ describe("§W — Biome's effective rule set is wider than biome.json", () => {
 				rule,
 			);
 		}
-
-		const leak =
-			"export function leak(s: string) {\n\treturn JSON.parse(s);\n}\n";
-		const leakJs =
-			"/** @param {string} s */\nfunction leak(s) {\n\treturn JSON.parse(s);\n}\nmodule.exports = { leak };\n";
-		expectVerdicts(
-			"lint/nursery/noUnsafeReturn",
-			[
-				{ label: "a program", probe: "scripts/p.ts", source: leak },
-				{ label: "a library module", probe: "lib/p.ts", source: leak },
-			],
-			[
-				{ label: "a test", probe: "scripts/p.test.ts", source: leak },
-				{ label: "a testkit", probe: "scripts/lib/p-testkit.ts", source: leak },
-				{ label: "a checkJs module", probe: "scripts/p.js", source: leakJs },
-			],
-		);
+		const unsafeAt = (p: string) =>
+			fired.filter(
+				(d) =>
+					d.location?.path === p &&
+					d.category === "lint/nursery/noUnsafeReturn",
+			);
+		for (const p of unsafeFires)
+			expectRefusedAtError(unsafeAt(p), "lint/nursery/noUnsafeReturn", p);
+		for (const p of unsafeSilent) expect(unsafeAt(p), p).toEqual([]);
 
 		const paragraph =
 			read("docs", "code-standards.md")
@@ -425,6 +434,11 @@ describe("§W — Biome's effective rule set is wider than biome.json", () => {
 		}
 		expect(config.linter.rules.nursery.noMisusedSpread).toBeUndefined();
 		expect(config.linter.rules.nursery.noUnsafeReturn).toBeUndefined();
+		expect(paragraph).toMatch(/`nursery\/noMisusedSpread` was declined/);
+	});
+
+	it("keeps Biome's YAML formatter off, as §W says (#6126)", () => {
+		expect(JSON.parse(read("biome.json")).yaml?.formatter?.enabled).toBe(false);
 	});
 
 	it("leaves claude-code, which the engine supplies, undeclared under hooks/ and the mods", () => {

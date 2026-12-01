@@ -64,16 +64,10 @@ describe("Markdown tooling is declined repo-wide (mantahostels#1540)", () => {
 		expect(read(".github/workflows/ci.yml")).not.toMatch(TOOL_PATTERN);
 	});
 
-	it("keeps Biome's Markdown formatter off and turns on no Markdown rule (#6126)", () => {
-		const config = JSON.parse(read("biome.json"));
-		expect(config.markdown?.formatter?.enabled).toBe(false);
-		const rules = Object.values(
-			config.linter.rules as Record<string, unknown>,
-		).flatMap((group) =>
-			typeof group === "object" && group !== null ? Object.keys(group) : [],
-		);
-		for (const rule of ["useSingleTopLevelHeading", "useTopLevelHeading"])
-			expect(rules, rule).not.toContain(rule);
+	it("keeps Biome's Markdown formatter and linter off (#6126)", () => {
+		const { markdown } = JSON.parse(read("biome.json"));
+		expect(markdown?.formatter?.enabled).toBe(false);
+		expect(markdown?.linter?.enabled).toBe(false);
 	});
 
 	it("records the decline in §W, where a reader meets it", () => {

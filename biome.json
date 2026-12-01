@@ -422,7 +422,8 @@
 				"!**/{testkit,harness,fixture,stub,fake}.*",
 				"!**/{testkit,harness,fixture,stub,fake}-*",
 				"!**/{testkit,harness,fixture,stub,fake}_*",
-				"!**/{fixtures,testkit,testkits,stubs,fakes}/**"
+				"!**/{fixtures,testkit,testkits,stubs,fakes}/**",
+				"!**/{test,tests}/**"
 			],
 			"linter": {
 				"rules": {
@@ -457,6 +458,9 @@
 	},
 	"markdown": {
 		"formatter": {
+			"enabled": false
+		},
+		"linter": {
 			"enabled": false
 		}
 	},
