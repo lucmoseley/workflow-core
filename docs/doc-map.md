@@ -94,6 +94,7 @@ npm run gen:doc-map-section-a
 | Path | Role | Class | Update route | Consumes |
 |---|---|---|---|---|
 | `.claude/agents/code-reviewer.md` | The code-review axis agent: pins both review axes to Opus 5.5 at high effort through its frontmatter (#363) | `source-of-truth` | Direct | — |
+| `.claude/agents/concision-reader.md` | The concision pass's fresh-reader agent: pins the reader to Haiku through its frontmatter, its effort set by the routing file's per-class row (#6229) | `source-of-truth` | Direct | — |
 | `.claude/guard-registry-anchors.json` | Guard registry anchors — data file | `source-of-truth` | Direct | — |
 | `.claude/implicit-behaviours.json` | Each wired script's IMPLICIT / JUSTIFIED / DEFEAT / TREE / IF row, checked both ways against the wiring by scripts/check-guard-registry.js (#5477) | `source-of-truth` | Direct | — |
 | `.claude/plugin-context-cost.json` | Plugin context cost — data file | `source-of-truth` | Direct | — |

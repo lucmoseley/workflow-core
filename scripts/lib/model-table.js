@@ -4,6 +4,7 @@ const { parseArgs } = require("node:util");
 const { caught } = require("./caught.js");
 const { coreRoot, docPath, scriptPath } = require("./script-path.js");
 const { trimmed } = require("./trimmed.js");
+const { readText } = require("./file-read.js");
 const { writeFd } = require("./write-fd.js");
 
 const ROUTING_FILE = path.join(__dirname, "model-routing.json");
@@ -11,12 +12,14 @@ const ROUTING_FILE = path.join(__dirname, "model-routing.json");
 const LEVELS = ["low", "medium", "high", "xhigh", "max"];
 const MODES = ["standard", "burn"];
 const LONG_CONTEXT = "[1m]";
+const BARE_TYPE = /^[\w-]+$/;
 
 /**
  * @typedef {{to: string, effort: string | null}} Row
  * @typedef {{route: Record<string, Row>}} Mode
  * @typedef {{models: Record<string, {id: string, also: string[]}>,
  *   session: string, modelSettings: Record<string, string>,
+ *   classes: Record<string, string>,
  *   modes: Record<"standard" | "burn", Mode>}} Routing
  */
 
@@ -92,6 +95,19 @@ function settingsFault(modelSettings, aliases) {
 }
 
 /**
+ * @param {unknown} classes
+ */
+function classesFault(classes) {
+	if (!isObject(classes)) return "`classes` is missing";
+	for (const [type, level] of Object.entries(classes)) {
+		if (!BARE_TYPE.test(type) || type === "fork")
+			return `classes.${type} is not a bare agent-type name`;
+		if (!isLevel(level)) return `classes.${type} is not an effort level`;
+	}
+	return "";
+}
+
+/**
  * @param {string} at
  * @param {unknown} route
  * @param {string[]} aliases
@@ -138,6 +154,7 @@ function firstFault(r) {
 		...aliases.map((alias) => () => modelFault(alias, models[alias], seen)),
 		() => (isAlias(r.session, aliases) ? "" : "`session` is not a known alias"),
 		() => settingsFault(r.modelSettings, aliases),
+		() => classesFault(r.classes),
 		() => (isObject(modes) ? "" : "no `modes` object"),
 		...MODES.map(
 			(name) => () =>
@@ -349,20 +366,25 @@ function parseModelFlag(flags) {
 
 const AGENTS_DIR = path.join(coreRoot(), ".claude", "agents");
 
+/** @param {string} type */
+const bareType = (type) => type.replace(/^[\w-]+:/, "");
+
+/**
+ * @param {string} type
+ * @returns {string | null}
+ */
+const definitionPath = (type) =>
+	BARE_TYPE.test(type) ? path.join(AGENTS_DIR, `${type}.md`) : null;
+
 /**
  * @param {string} type
  * @returns {string}
  */
 function readDefinitionModel(type) {
-	const bare = type.replace(/^[\w-]+:/, "");
-	if (!/^[\w-]+$/.test(bare)) return "";
-	let text;
-	try {
-		text = fs.readFileSync(path.join(AGENTS_DIR, `${bare}.md`), "utf8");
-	} catch {
-		return "";
-	}
-	const front = /^---\n([\s\S]*?)\n---/.exec(text)?.[1] ?? "";
+	const file = definitionPath(bareType(type));
+	const read = file === null ? null : readText(file);
+	if (read?.state !== "read") return "";
+	const front = /^---\n([\s\S]*?)\n---/.exec(read.data)?.[1] ?? "";
 	return /^model:\s*([\w-]+)\s*$/m.exec(front)?.[1] ?? "";
 }
 
@@ -372,7 +394,6 @@ function readDefinitionModel(type) {
  */
 function dispatchedModel(call) {
 	const type = trimmed(call.subagent_type);
-	if (type === "fork") return "";
 	const named = trimmed(call.model);
 	if (named === "inherit") return "";
 	return named || (type ? readDefinitionModel(type) : "");
@@ -387,9 +408,50 @@ function dispatchedModel(call) {
 function remapModel(input, burn, inherited = "") {
 	if (input === null || typeof input !== "object") return null;
 	const call = /** @type {Record<string, unknown>} */ (input);
+	const type = trimmed(call.subagent_type);
+	if (type === "fork") return null;
 	const from = dispatchedModel(call);
+	const classEffort = classEffortOf(type);
+	if (classEffort) return routeClass(call, from, burn, classEffort);
 	return from ? routeNamed(call, from, burn) : pinInherited(call, inherited);
 }
+
+/**
+ * @param {string} type
+ * @returns {string | undefined}
+ */
+function classEffortOf(type) {
+	const { classes } = loadRouting();
+	const bare = bareType(type);
+	return Object.hasOwn(classes, bare) ? classes[bare] : undefined;
+}
+
+/**
+ * @param {Record<string, unknown>} call
+ * @param {string} from
+ * @param {boolean} burn
+ * @param {string} effort
+ */
+function routeClass(call, from, burn, effort) {
+	const alias = from ? aliasOf(from) : "";
+	const to = alias ? rowOf(burn, alias).to : trimmed(call.model);
+	if (to === trimmed(call.model) && effort === trimmed(call.effort))
+		return null;
+	const bare = bareType(trimmed(call.subagent_type));
+	const burned = burn && alias !== "" && rowOf(false, alias).to !== to;
+	const moved = alias && to !== from ? ` from \`${from}\`` : "";
+	return {
+		input: { ...call, ...(to ? { model: to } : {}), effort },
+		note:
+			`This \`${bare}\` dispatch runs${to ? ` on \`${to}\`` : ""}${moved} at \`${effort}\`: the per-class row \`classes.${bare}\` sets its effort (${standingSource()}).` +
+			(burned
+				? ` Burn mode moved its model (\`${scriptPath("burn-mode.sh")} off\` ends it).`
+				: ""),
+	};
+}
+
+const standingSource = () =>
+	`${scriptPath("lib/model-routing.json")}; ${docPath("effort-guide.md")} §Which model each subagent dispatch runs on`;
 
 /** @param {string} effort */
 const atEffort = (effort) => (effort ? ` at \`${effort}\`` : "");
@@ -399,7 +461,6 @@ const atEffort = (effort) => (effort ? ` at \`${effort}\`` : "");
  * @param {string} inherited
  */
 function pinInherited(call, inherited) {
-	if (trimmed(call.subagent_type) === "fork") return null;
 	if (!isRoutedAway(inherited)) return null;
 	const row = rowOf(false, aliasOf(inherited));
 	const effort = row.effort ?? trimmed(call.effort);
@@ -430,7 +491,7 @@ function routeNamed(call, from, burn) {
 		input: { ...call, model: to, ...(effort ? { effort } : {}) },
 		note: burned
 			? `Burn mode moved this dispatch from ${what} (scripts/burn-mode.sh; \`${scriptPath("burn-mode.sh")} off\` ends it).`
-			: `The standing model table moved this dispatch from ${what} (${scriptPath("lib/model-routing.json")}; ${docPath("effort-guide.md")} §Which model each subagent dispatch runs on).`,
+			: `The standing model table moved this dispatch from ${what} (${standingSource()}).`,
 	};
 }
 
