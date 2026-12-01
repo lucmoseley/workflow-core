@@ -81,11 +81,7 @@ export const inProcess = (
 	return inRepo(repo, () => checkInProcess(SPEC, args, { script, sides }));
 };
 
-const settled = (r: {
-	exit: number | null;
-	stdout: string;
-	stderr: string;
-}) => {
+const settled = (r: ReturnType<typeof spawned>) => {
 	const settle = (t: string) =>
 		t
 			.replace(/check-against-[\w-]+?-\w{6}\/tree-\w{6}/g, "<tree>")
