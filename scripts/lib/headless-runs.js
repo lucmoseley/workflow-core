@@ -42,6 +42,18 @@ const CREDIT_REFUSAL = /credit balance is too low|billing_error/i;
 
 const storeDir = () => refillPath(".headless-runs");
 
+class RunRecordRefusedError extends Error {
+	/**
+	 * @param {string} message
+	 * @param {{file: string} & ErrorOptions} options
+	 */
+	constructor(message, { file, ...options }) {
+		super(message, options);
+		this.name = "RunRecordRefusedError";
+		this.file = file;
+	}
+}
+
 /**
  * @returns {{jobId: string, dir: string}}
  */
@@ -80,7 +92,11 @@ function readStore() {
 		if (read === null) continue;
 		if (isRunRecord(read.run)) runs.push(read.run);
 		else if (hasProvablyEnded(read.run)) skipped.push(notARecord(read.file));
-		else throw new Error(`${notARecord(read.file)}, and may be running`);
+		else
+			throw new RunRecordRefusedError(
+				`${notARecord(read.file)}, and may be running`,
+				{ file: read.file },
+			);
 	}
 	return { runs, skipped };
 }
@@ -130,7 +146,10 @@ function readLiveAgents() {
 function readRun(jobId) {
 	const read = readRawRun(jobId);
 	if (read === null) return null;
-	if (!isRunRecord(read.run)) throw new Error(notARecord(read.file));
+	if (!isRunRecord(read.run))
+		throw new RunRecordRefusedError(notARecord(read.file), {
+			file: read.file,
+		});
 	return read.run;
 }
 
@@ -141,11 +160,20 @@ function readRun(jobId) {
 function readRawRun(jobId) {
 	if (!JOB_ID.test(jobId)) return null;
 	const file = path.join(storeDir(), jobId, "run.json");
+	let text;
 	try {
-		return { file, run: JSON.parse(fs.readFileSync(file, "utf8")) };
+		text = fs.readFileSync(file, "utf8");
 	} catch (err) {
 		if (caught(err).code === "ENOENT") return null;
 		throw err;
+	}
+	try {
+		return { file, run: JSON.parse(text) };
+	} catch (err) {
+		throw new RunRecordRefusedError(`${file} is not JSON`, {
+			file,
+			cause: err,
+		});
 	}
 }
 
@@ -264,6 +292,7 @@ function findRunSince(sessionId, since) {
 
 module.exports = {
 	CREDIT_REFUSAL,
+	RunRecordRefusedError,
 	readEndResult,
 	findRunSince,
 	freshRunDir,

@@ -80,6 +80,6 @@ describe("readStore (#6123)", () => {
 	it("refuses a record that is not JSON", () => {
 		const bad = writeHeadlessRun(refill, "4567cdef", "id-bad");
 		fs.writeFileSync(file(bad), "{");
-		expect(() => readStoredRuns()).toThrow(SyntaxError);
+		expect(() => readStoredRuns()).toThrow(`${file(bad)} is not JSON`);
 	});
 });
