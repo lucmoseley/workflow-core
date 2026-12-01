@@ -2414,7 +2414,7 @@ describe("`--changed`, expanded against the read graph (mantahostels#2095)", () 
 			err: { write: (s: string) => said.push(s) },
 		});
 		expect(got).toBeNull();
-		expect(said.join("")).toContain("npm run gen:test-read-edges");
+		expect(said.join("")).toContain("generate-test-read-edges.js");
 		expect(said.join("")).not.toContain("package.json");
 	});
 
@@ -2444,10 +2444,10 @@ describe("`--changed`, expanded against the read graph (mantahostels#2095)", () 
 		});
 		expect(got).toBeNull();
 		expect(said.join("")).not.toContain("package.json");
-		expect(said.join("")).toContain("npm run gen:test-read-edges");
+		expect(said.join("")).toContain("generate-test-read-edges.js");
 	});
 
-	it("still warns on package.json where the manifest itself cannot be read, naming its wall cost and offering npm run gen:test-read-edges (mantahostels#2151)", () => {
+	it("still warns on package.json where the manifest itself cannot be read, naming its wall cost and offering the read-edge regenerate command (mantahostels#2151)", () => {
 		const said: string[] = [];
 		const got = expandChanged(["--changed"], {
 			root: "/repo",
@@ -2460,7 +2460,7 @@ describe("`--changed`, expanded against the read graph (mantahostels#2095)", () 
 		expect(got).toBeNull();
 		expect(said.join("")).toContain("package.json");
 		expect(said.join("")).toMatch(fullSuiteCost);
-		expect(said.join("")).toContain("npm run gen:test-read-edges");
+		expect(said.join("")).toContain("generate-test-read-edges.js");
 	});
 
 	it("throws, naming the cause, where git or vitest will not answer (#2698)", () => {
@@ -6615,7 +6615,7 @@ describe("`--adopt`, the adoption run (#1213)", () => {
 			expect(got.code, argv.join(" ")).toBe(1);
 			expect(got.args, argv.join(" ")).toBeUndefined();
 			expect(got.err).toContain("NARROWING FAILED, SO NOTHING RAN");
-			expect(got.err).toContain("npm run gen:test-read-edges");
+			expect(got.err).toContain("generate-test-read-edges.js");
 		}
 	});
 

@@ -30,7 +30,6 @@ const { isScriptOrigin, originOfLabels } = require("./lib/issue-origin");
 const {
 	asObject,
 	namedLabels,
-	numberedObjectsOrThrow,
 	objectsIn,
 	objectsOrThrow,
 	stringMembers,
@@ -1239,24 +1238,23 @@ function buildText(r) {
  * @returns {IssueRow[]}
  */
 const parseIssueRows = (rows) =>
-	numberedObjectsOrThrow(rows, "issue rows").map((i) => {
-		if (typeof i.title !== "string")
-			throw new Error(`issue rows: #${i.number} has no title`);
-		return {
-			number: i.number,
-			title: i.title,
-			body: stringOrUndefined(i.body),
-			createdAt: stringOrUndefined(i.createdAt),
-			closedAt: stringOrUndefined(i.closedAt),
-			labels: namedLabels(i.labels),
-			comments:
-				i.comments === undefined
-					? undefined
-					: objectsOrThrow(i.comments, `#${i.number}'s comments`).map((c) => ({
-							body: String(c.body ?? ""),
-						})),
-		};
-	});
+	objectsOrThrow(rows, "issue rows", {
+		number: "number",
+		title: "string",
+	}).map((i) => ({
+		number: i.number,
+		title: i.title,
+		body: stringOrUndefined(i.body),
+		createdAt: stringOrUndefined(i.createdAt),
+		closedAt: stringOrUndefined(i.closedAt),
+		labels: namedLabels(i.labels),
+		comments:
+			i.comments === undefined
+				? undefined
+				: objectsOrThrow(i.comments, `#${i.number}'s comments`).map((c) => ({
+						body: String(c.body ?? ""),
+					})),
+	}));
 
 /**
  * @param {string} tracker

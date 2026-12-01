@@ -10,7 +10,12 @@ const path = require("node:path");
 const { flagValue, parseOrCode } = require("./lib/cli-args.js");
 const { gitList } = require("./lib/test-read-edges.js");
 const { execGit, GIT_TIMEOUT_MS } = require("./lib/git.js");
-const { OUT, hasHead, render } = require("./lib/read-edges-render.js");
+const {
+	OUT,
+	hasHead,
+	buildRegenerateCommand,
+	render,
+} = require("./lib/read-edges-render.js");
 const { narrowedRender } = require("./lib/read-edges-narrow.js");
 const { shellQuote } = require("./lib/sh-quote.js");
 const { scriptPath } = require("./lib/script-path.js");
@@ -106,8 +111,8 @@ const WAYS_OUT =
  * @param {string} root
  * @param {string} text
  */
-function regenerateCommand(root, text) {
-	const plain = "npm run gen:test-read-edges";
+function buildConvergingCommand(root, text) {
+	const plain = buildRegenerateCommand();
 	try {
 		if (render(root).text === text) return plain;
 		const paths = gitList(root, [
@@ -118,7 +123,7 @@ function regenerateCommand(root, text) {
 			"HEAD",
 		]).filter((p) => p !== OUT);
 		return (
-			`${plain} -- --only ${[...paths, OUT].map(shellQuote).join(" ")}\n` +
+			`${plain} --only ${[...paths, OUT].map(shellQuote).join(" ")}\n` +
 			"  (the tree holds changes this commit leaves out, so a plain regenerate would not converge)"
 		);
 	} catch {
@@ -275,7 +280,7 @@ function checkAt(root, only, write) {
 				)
 				.join("")}` +
 			(moved.length > 20 ? `  … and ${moved.length - 20} more\n` : "") +
-			`Regenerate it:\n  ${regenerateCommand(root, text)}\n`,
+			`Regenerate it:\n  ${buildConvergingCommand(root, text)}\n`,
 	);
 	return 1;
 }

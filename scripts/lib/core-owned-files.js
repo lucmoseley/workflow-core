@@ -561,15 +561,12 @@ const ghLabels = (root) => ({
 				{ cwd: root },
 			),
 			`${repo}'s labels`,
-		).map(({ name, color, description }, i) => {
-			if (typeof name !== "string" || typeof color !== "string")
-				throw new Error(`${repo}'s labels: row ${i} has no name or color`);
-			return {
-				name,
-				color,
-				description: typeof description === "string" ? description : "",
-			};
-		}),
+			{ name: "string", color: "string" },
+		).map(({ name, color, description }) => ({
+			name,
+			color,
+			description: typeof description === "string" ? description : "",
+		})),
 	create: (repo, label) => {
 		gh(
 			[

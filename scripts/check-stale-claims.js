@@ -40,31 +40,31 @@ const parseTimeline = (rows, what) =>
 	);
 
 /**
- * @param {Record<string, unknown>[]} rows
+ * @param {unknown} rows
  * @returns {Claim[]}
  */
 const parseClaims = (rows) =>
-	rows.flatMap(({ number, title, html_url, pull_request, assignees }, i) => {
-		if (typeof number !== "number")
-			throw new Error(`the open issues: row ${i} has no numeric number`);
-		const logins = stringMembers(
-			assignees === undefined
-				? []
-				: objectsOrThrow(assignees, `#${number}'s assignees`).map(
-						(a) => a.login,
-					),
-		);
-		return !pull_request && logins.length > 0
-			? [
-					{
-						number,
-						title: typeof title === "string" ? title : "",
-						url: typeof html_url === "string" ? html_url : "",
-						assignees: logins,
-					},
-				]
-			: [];
-	});
+	objectsOrThrow(rows, "the open issues", { number: "number" }).flatMap(
+		({ number, title, html_url, pull_request, assignees }) => {
+			const logins = stringMembers(
+				assignees === undefined
+					? []
+					: objectsOrThrow(assignees, `#${number}'s assignees`).map(
+							(a) => a.login,
+						),
+			);
+			return !pull_request && logins.length > 0
+				? [
+						{
+							number,
+							title: typeof title === "string" ? title : "",
+							url: typeof html_url === "string" ? html_url : "",
+							assignees: logins,
+						},
+					]
+				: [];
+		},
+	);
 
 /**
  * @param {TimelineEvent[]} events

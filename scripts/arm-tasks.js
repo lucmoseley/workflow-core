@@ -683,15 +683,9 @@ function readFrozenIssue(n, before) {
 		state: "OPEN",
 		assignees: [],
 		body: body.replace(/^([^\S\n\r\u2028\u2029]*[-*] )\[x\]/gim, "$1[ ]"),
-		comments: objectsOrThrow(issue.comments, `#${n}'s comments`).flatMap(
-			(c, i) => {
-				if (typeof c.createdAt !== "string")
-					throw new Error(`#${n}'s comments: row ${i} has no createdAt`);
-				return Date.parse(c.createdAt) < cutoff
-					? [{ ...c, createdAt: c.createdAt }]
-					: [];
-			},
-		),
+		comments: objectsOrThrow(issue.comments, `#${n}'s comments`, {
+			createdAt: "string",
+		}).filter((c) => Date.parse(c.createdAt) < cutoff),
 	};
 }
 

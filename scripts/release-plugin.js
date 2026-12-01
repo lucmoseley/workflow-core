@@ -1,11 +1,7 @@
 #!/usr/bin/env node
 
 const fs = require("node:fs");
-const {
-	asObject,
-	numberedObjectsOrThrow,
-	objectsIn,
-} = require("./lib/json-shape.js");
+const { asObject, objectsOrThrow, objectsIn } = require("./lib/json-shape.js");
 const { writeFd } = require("./lib/write-fd.js");
 const os = require("node:os");
 const path = require("node:path");
@@ -404,16 +400,11 @@ const BUMP_TITLE = "Bump workflow-core to ";
  */
 
 /**
- * @param {string} repo
- * @param {Record<string, unknown> & {number: number}} row
+ * @param {import("./lib/json-shape.js").RowOf<{number: "number", id: "number", title: "string"}>} row
  * @returns {{number: number, id: number, title: string, assignees: unknown[]}[]}
  */
-function parseBumpRow(repo, { number, id, title, assignees, pull_request }) {
+function parseBumpRow({ number, id, title, assignees, pull_request }) {
 	if (pull_request) return [];
-	if (typeof id !== "number" || typeof title !== "string")
-		throw new Error(
-			`${repo}'s open ${MIGRATION_LABEL} issues: #${number} has no id or title`,
-		);
 	if (!title.startsWith(BUMP_TITLE)) return [];
 	return [
 		{
@@ -479,10 +470,11 @@ function fileBumpIssues(repos, tag) {
 				`repos/${repo}/issues?state=open&labels=${MIGRATION_LABEL}&per_page=100`,
 			],
 			(args) =>
-				numberedObjectsOrThrow(
+				objectsOrThrow(
 					ghApiSlurp(args.slice(1)),
 					`${repo}'s open ${MIGRATION_LABEL} issues`,
-				).flatMap((row) => parseBumpRow(repo, row)),
+					{ number: "number", id: "number", title: "string" },
+				).flatMap(parseBumpRow),
 		);
 		if (older === null) continue;
 		const unstarted = older.filter((i) => i.assignees.length === 0);

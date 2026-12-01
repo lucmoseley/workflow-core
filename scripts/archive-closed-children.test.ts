@@ -510,9 +510,7 @@ describe("failure handling", () => {
 			],
 		});
 		expect(r.status).toBe(2);
-		expect(r.out).toContain(
-			"#8's sub-issues: row 1 has no numeric id or no state",
-		);
+		expect(r.out).toContain("#8's sub-issues: row 1 has no string state");
 		expect(readCalls().some((c) => c.includes("--method POST"))).toBe(false);
 	});
 

@@ -393,6 +393,26 @@ describe("stale-ticket-run", () => {
 		});
 	});
 
+	it("names an issue whose timeline read failed as unread, with the reason, and reads the rest (#6138)", async () => {
+		const r = await run(["--dry-run"], {
+			routes: {
+				"repos/o/a/issues/6/timeline?per_page=100":
+					buildRefusedAnswer("HTTP 502"),
+			},
+		});
+		expect(r.status).toBe(0);
+		expect(r.stderr.match(/o\/a#\d+: timeline unread/g)).toEqual([
+			"o/a#6: timeline unread",
+		]);
+		const unread = r.stdout.split("\n").filter((l) => l.startsWith("unread"));
+		expect(unread).toHaveLength(1);
+		expect(unread[0]).toMatch(
+			/^unread {2}o\/a#6 timeline unread \(.*HTTP 502.*\)$/,
+		);
+		expect(r.stdout).toMatch(/^C5 {2}o\/a#6 NO-TAKES/m);
+		expect(r.stdout).toMatch(/^C1 {2}o\/a#4 gate NO-OUTPUT/m);
+	});
+
 	it("exits 1 when the host checkout resolves no tracker", async () => {
 		fs.writeFileSync(at("home", "core", ".claude", "workflow-core.json"), "{}");
 		const r = await run(["--dry-run"]);

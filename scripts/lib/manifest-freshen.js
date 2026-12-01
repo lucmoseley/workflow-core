@@ -10,6 +10,7 @@ const arbiterStore = require("./arbiter-store");
 const {
 	buildManifestText,
 	readUnstagedNewFiles,
+	buildRegenerateCommand,
 	render: renderReadEdges,
 } = require("./read-edges-render.js");
 
@@ -136,7 +137,7 @@ function freshenManifest(
 	const drift = renderDrift(root, home, snapshot);
 	if (drift) {
 		err.write(
-			`${EDGES_FILE} left alone: ${driftClause(drift)}, so its render is not that tree's. Regenerate it before you commit: npm run gen:test-read-edges (#5579).\n`,
+			`${EDGES_FILE} left alone: ${driftClause(drift)}, so its render is not that tree's. Regenerate it before you commit: ${buildRegenerateCommand()} (#5579).\n`,
 		);
 		return;
 	}
@@ -170,7 +171,7 @@ function freshenManifest(
 	const why = writeShared(home, text, { given, session, claimFn, err });
 	if (why) {
 		err.write(
-			`${EDGES_FILE}: the working tree's copy is left alone — ${why}. Regenerate it before you commit: npm run gen:test-read-edges (#1860).\n`,
+			`${EDGES_FILE}: the working tree's copy is left alone — ${why}. Regenerate it before you commit: ${buildRegenerateCommand()} (#1860).\n`,
 		);
 		return;
 	}

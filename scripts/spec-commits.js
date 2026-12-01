@@ -1,10 +1,6 @@
 #!/usr/bin/env node
 const fs = require("node:fs");
-const {
-	asObject,
-	numberedObjectsOrThrow,
-	objectsOrThrow,
-} = require("./lib/json-shape.js");
+const { asObject, objectsOrThrow } = require("./lib/json-shape.js");
 const { scriptPath } = require("./lib/script-path.js");
 const path = require("node:path");
 const { ghApiSlurp, ghJson, parseErrLine } = require("./lib/gh");
@@ -129,20 +125,17 @@ const twinKey = (c) => `${c.authored} ${c.subject}`;
  * @returns {{ tickets: { number: number, state: string }[], unexpanded: Unexpanded[] }}
  */
 function readTickets(n, repositoryUrl) {
-	const kids = numberedObjectsOrThrow(
+	const kids = objectsOrThrow(
 		readSubIssues(n).flatMap((k) =>
 			k.title === buildArchiveContainerTitle(n) && typeof k.number === "number"
 				? readSubIssues(k.number)
 				: [k],
 		),
 		`#${n}'s tickets`,
+		{ number: "number", state: "string" },
 	).filter((k) => !k.pull_request && k.repository_url === repositoryUrl);
 	return {
-		tickets: kids.map((k) => {
-			if (typeof k.state !== "string")
-				throw new Error(`#${n}'s tickets: #${k.number} has no state`);
-			return { number: k.number, state: k.state };
-		}),
+		tickets: kids.map((k) => ({ number: k.number, state: k.state })),
 		unexpanded: kids
 			.map((k) => ({
 				number: k.number,

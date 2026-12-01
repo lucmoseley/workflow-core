@@ -2,11 +2,7 @@
 const { now, runCheck } = require("./lib/check");
 const { scriptPath } = require("./lib/script-path.js");
 const { ghApiSlurp, parseErrLine } = require("./lib/gh.js");
-const {
-	namedLabels,
-	numberedObjectsOrThrow,
-	objectsOrThrow,
-} = require("./lib/json-shape.js");
+const { namedLabels, objectsOrThrow } = require("./lib/json-shape.js");
 const { execGit } = require("./lib/git.js");
 const { citedIssues } = require("./lib/cited-issues.js");
 const {
@@ -108,10 +104,8 @@ function cites(text, n, commits) {
  * @returns {SubIssue[]}
  */
 const parseSubIssues = (rows, what) =>
-	numberedObjectsOrThrow(rows, what).map((i, n) => {
+	objectsOrThrow(rows, what, { number: "number", state: "string" }).map((i) => {
 		const { number, state, created_at, closed_at, body } = i;
-		if (typeof state !== "string")
-			throw new Error(`${what}: row ${n} has no state`);
 		return {
 			number,
 			state,
@@ -223,11 +217,12 @@ runCheck({
 				`repos/{owner}/{repo}/issues?state=closed&labels=kind:ticket&since=${new Date(since).toISOString()}&per_page=100`,
 			]),
 			(raw) =>
-				numberedObjectsOrThrow(raw, closedWhat).flatMap((i, n) => {
+				objectsOrThrow(raw, closedWhat, {
+					number: "number",
+					closed_at: "string",
+				}).flatMap((i) => {
 					if (i.pull_request) return [];
 					const closedAt = i.closed_at;
-					if (typeof closedAt !== "string")
-						throw new Error(`${closedWhat}: row ${n} has no closed_at`);
 					return closedAt && Date.parse(closedAt) >= since
 						? [{ number: i.number, closedAt, parentUrl: i.parent_issue_url }]
 						: [];

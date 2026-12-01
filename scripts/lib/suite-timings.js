@@ -119,16 +119,14 @@ const SETTLE_MS = 120_000;
  * @returns {(ListedRun & { head_sha: string })[]}
  */
 const parseListedRuns = (rows) =>
-	objectsOrThrow(rows, `${SUITE_WORKFLOW}'s runs`).map((r, i) => {
+	objectsOrThrow(rows, `${SUITE_WORKFLOW}'s runs`, {
+		id: "number",
+		status: "string",
+		created_at: "string",
+		updated_at: "string",
+		head_sha: "string",
+	}).map((r) => {
 		const { id, status, conclusion, created_at, updated_at, head_sha } = r;
-		if (
-			typeof id !== "number" ||
-			typeof status !== "string" ||
-			typeof created_at !== "string" ||
-			typeof updated_at !== "string" ||
-			typeof head_sha !== "string"
-		)
-			throw new Error(`${SUITE_WORKFLOW}'s runs: row ${i} is malformed`);
 		return {
 			id,
 			status,

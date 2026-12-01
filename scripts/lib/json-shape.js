@@ -28,31 +28,33 @@ const numberedObjectsIn = (v) =>
 		typeof o.number === "number" ? [{ ...o, number: o.number }] : [],
 	);
 
+/** @typedef {{string: string, number: number}} FieldKinds */
+
+/** @typedef {Record<string, keyof FieldKinds>} FieldSpec */
+
 /**
+ * @template {FieldSpec} S
+ * @typedef {Record<string, unknown> & {[K in keyof S]: FieldKinds[S[K]]}} RowOf
+ */
+
+/**
+ * @template {FieldSpec} [S={}]
  * @param {unknown} v
  * @param {string} what
- * @returns {Record<string, unknown>[]}
+ * @param {S} [fields]
+ * @returns {RowOf<S>[]}
  */
-const objectsOrThrow = (v, what) => {
+const objectsOrThrow = (v, what, fields) => {
 	if (!Array.isArray(v)) throw new Error(`${what}: not a list`);
 	return v.map((x, i) => {
 		const o = asObject(x);
 		if (!o) throw new Error(`${what}: row ${i} is not an object`);
-		return o;
+		for (const [field, kind] of Object.entries(fields ?? {}))
+			if (typeof o[field] !== kind)
+				throw new Error(`${what}: row ${i} has no ${kind} ${field}`);
+		return /** @type {RowOf<S>} */ (o);
 	});
 };
-
-/**
- * @param {unknown} v
- * @param {string} what
- * @returns {(Record<string, unknown> & {number: number})[]}
- */
-const numberedObjectsOrThrow = (v, what) =>
-	objectsOrThrow(v, what).map((o, i) => {
-		if (typeof o.number !== "number")
-			throw new Error(`${what}: row ${i} has no numeric number`);
-		return { ...o, number: o.number };
-	});
 
 /**
  * @param {unknown} v
@@ -142,7 +144,6 @@ module.exports = {
 	objectsIn,
 	numberedObjectsIn,
 	objectsOrThrow,
-	numberedObjectsOrThrow,
 	stringMembers,
 	stringRecord,
 	stringOrNull,

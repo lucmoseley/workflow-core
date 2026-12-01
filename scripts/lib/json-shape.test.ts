@@ -7,7 +7,6 @@ import {
 	labelNames,
 	namedLabels,
 	numberedObjectsIn,
-	numberedObjectsOrThrow,
 	objectsIn,
 	objectsOrThrow,
 	stringMembers,
@@ -64,23 +63,55 @@ describe("objectsOrThrow", () => {
 	});
 });
 
-describe("numberedObjectsOrThrow", () => {
-	it("returns a clean numbered list unchanged", () => {
-		expect(numberedObjectsOrThrow([{ number: 1, a: 1 }], "issues")).toEqual([
-			{ number: 1, a: 1 },
-		]);
+describe("objectsOrThrow with a field spec", () => {
+	it("returns rows whose named fields hold their kinds unchanged", () => {
+		const rows = objectsOrThrow(
+			[{ number: 1, state: "open", a: 1 }],
+			"issues",
+			{
+				number: "number",
+				state: "string",
+			},
+		);
+		expect(rows).toEqual([{ number: 1, state: "open", a: 1 }]);
+		const [row] = rows;
+		const narrowed: { number: number; state: string } | undefined = row;
+		expect(narrowed?.state.toUpperCase()).toBe("OPEN");
 	});
 
-	it("throws on a non-array, a non-object row and a row with no number", () => {
-		expect(() => numberedObjectsOrThrow(null, "open issues")).toThrow(
-			"open issues: not a list",
-		);
-		expect(() => numberedObjectsOrThrow(["x"], "open issues")).toThrow(
-			"open issues: row 0 is not an object",
-		);
+	it("throws on a string field holding another kind, naming the row, kind and field", () => {
 		expect(() =>
-			numberedObjectsOrThrow([{ number: 1 }, { number: "2" }], "open issues"),
-		).toThrow("open issues: row 1 has no numeric number");
+			objectsOrThrow([{ state: "open" }, { state: 3 }], "#7's blockers", {
+				state: "string",
+			}),
+		).toThrow("#7's blockers: row 1 has no string state");
+	});
+
+	it("throws on a number field holding another kind, naming the row, kind and field", () => {
+		expect(() =>
+			objectsOrThrow([{ number: 1 }, { number: "2" }], "open issues", {
+				number: "number",
+			}),
+		).toThrow("open issues: row 1 has no number number");
+	});
+
+	it("throws on a missing field, naming the row, kind and field", () => {
+		expect(() =>
+			objectsOrThrow(
+				[{ number: 1, title: "t" }, { number: 2 }],
+				"open issues",
+				{
+					number: "number",
+					title: "string",
+				},
+			),
+		).toThrow("open issues: row 1 has no string title");
+	});
+
+	it("checks the row shape before the fields", () => {
+		expect(() =>
+			objectsOrThrow([null], "open issues", { number: "number" }),
+		).toThrow("open issues: row 0 is not an object");
 	});
 });
 
