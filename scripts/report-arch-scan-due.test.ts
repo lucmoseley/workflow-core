@@ -275,7 +275,10 @@ describe("--dry-run, the active-day reading", () => {
 		commit(r, { "a.js": 5 });
 		fs.writeFileSync(
 			r.builds,
-			JSON.stringify([[{ number: 40, labels: [{ name: ARCH_SCAN }] }]]),
+			issuesPage([{ number: 40, labels: [ARCH_SCAN] }], {
+				state: "all",
+				label: ARCH_SCAN,
+			}),
 		);
 
 		const { code, stderr } = run(r, ["--dry-run"]);

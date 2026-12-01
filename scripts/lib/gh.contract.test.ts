@@ -1,4 +1,5 @@
 // @vitest-environment node
+// #2781
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -830,20 +831,19 @@ describe("live: computed answers", () => {
 		liveSkip ??= { reason: liveSkipReason() };
 		if (liveSkip.reason) return skip(liveSkip.reason);
 		const { answerIssuesRead } = await import("./gh-issues-fake.js");
-		const args = [
-			"api",
-			"repos/{owner}/{repo}/issues",
-			"-X",
-			"GET",
-			"-f",
-			"state=open",
-			"-f",
-			"per_page=100",
-			"-f",
-			"labels=wayfinder:map",
-			"--paginate",
-			"--slurp",
-		];
+		const { ghIssuesWithLabel } = await import(LIB);
+		const log = path.join(dir, "labelled-calls");
+		vi.stubEnv(
+			"WFC_GH",
+			stubGhScript(
+				fs.mkdtempSync(path.join(dir, "labelled-")),
+				`#!/usr/bin/env node\nrequire("node:fs").appendFileSync(${JSON.stringify(log)}, JSON.stringify(process.argv.slice(2)) + "\\n");\nprocess.stdout.write("[[]]");\n`,
+			).gh,
+		);
+		ghIssuesWithLabel("open", "wayfinder:map");
+		const args: string[] = JSON.parse(
+			fs.readFileSync(log, "utf8").trim().split("\n")[0] as string,
+		);
 		const read = (out: string) =>
 			shapeOf(
 				JSON.stringify(
@@ -862,6 +862,8 @@ describe("live: computed answers", () => {
 			);
 		const real = spawnSync(realGh as string, args, { encoding: "utf8" });
 		expect(real.status).toBe(0);
+		if ((JSON.parse(real.stdout) as unknown[][]).flat().length === 0)
+			return skip("no open wayfinder:map issue to compare a row against");
 		expect(
 			read(
 				answerIssuesRead(args, [

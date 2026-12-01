@@ -22,7 +22,9 @@ import { shellQuote } from "./lib/sh-quote.js";
 import { sleepSync } from "./lib/sleep-sync.js";
 
 const SCRIPT = path.join(__dirname, "check-ci-status.js");
-const ISSUES_FAKE = path.join(__dirname, "lib", "gh-issues-fake.js");
+const { issuesPage } = require(
+	path.join(__dirname, "lib", "gh-issues-fake.js"),
+);
 
 const sb = freshSandbox();
 
@@ -107,8 +109,8 @@ beforeEach(() => {
 	issueArgsFile = path.join(sb.dir, "issue-args.txt");
 	ghArgsFile = path.join(sb.dir, "gh-args.txt");
 	fs.rmSync(ghArgsFile, { force: true });
-	for (const f of [sweepsFile, workflowsFile, issuesFile])
-		fs.writeFileSync(f, "[]");
+	for (const f of [sweepsFile, workflowsFile]) fs.writeFileSync(f, "[]");
+	fs.writeFileSync(issuesFile, "[[]]");
 	fs.rmSync(jobsFile, { force: true });
 	fs.rmSync(issueArgsFile, { force: true });
 	fs.rmSync(AUTOFIRE_MARKER, { force: true, recursive: true });
@@ -118,7 +120,7 @@ beforeEach(() => {
 			sb.dir,
 			"#!/bin/sh\n" +
 				`echo "$@" >> ${shellQuote(ghArgsFile)}\n` +
-				`case "$1 $2" in "api repos/"*/issues) echo "$@" >> ${shellQuote(issueArgsFile)}; exec node ${shellQuote(ISSUES_FAKE)} ${shellQuote(issuesFile)} "$@" ;; esac\n` +
+				`case "$1 $2" in "api repos/"*/issues) echo "$@" >> ${shellQuote(issueArgsFile)}; exec cat ${shellQuote(issuesFile)} ;; esac\n` +
 				'for a in "$@"; do\n' +
 				`  [ "$a" = "view" ] && exec cat ${shellQuote(jobsFile)}\n` +
 				`  [ "$a" = "workflow" ] && exec cat ${shellQuote(workflowsFile)}\n` +
@@ -720,7 +722,10 @@ describe("a red run says whether an open issue already covers it (#532)", () => 
 	const setIssues = (rows: { number: number; title: string }[]) =>
 		fs.writeFileSync(
 			issuesFile,
-			JSON.stringify(rows.map((r) => ({ ...r, labels: [redSuite.LABEL] }))),
+			issuesPage(
+				rows.map((r) => ({ ...r, labels: [redSuite.LABEL] })),
+				{ state: "open", label: redSuite.LABEL },
+			),
 		);
 	const ticket = (answer: string) =>
 		`Ticket for ${redSuite.SUITE_JOB}: ${answer}`;
@@ -2071,9 +2076,10 @@ describe("an established red sweep is reported (mantahostels#2203)", () => {
 		]);
 		fs.writeFileSync(
 			issuesFile,
-			JSON.stringify([
-				{ number: 612, title: redSuite.TITLE, labels: [redSuite.LABEL] },
-			]),
+			issuesPage(
+				[{ number: 612, title: redSuite.TITLE, labels: [redSuite.LABEL] }],
+				{ state: "open", label: redSuite.LABEL },
+			),
 		);
 
 		expect(check([], buildAt(SWEEP_NOW)).stderr).toContain(
