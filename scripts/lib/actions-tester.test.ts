@@ -18,9 +18,13 @@ import { markersDir } from "./marker-root.js";
 import { noop } from "./noop.js";
 import type { Placement } from "./queue-lander.js";
 
+const require = createRequire(__filename);
+const {
+	PushRefused,
+}: typeof import("./network-fault.js") = require("./network-fault.js");
+
 const SHA = "a".repeat(40);
 const OTHER = "b".repeat(40);
-const { PushRefused } = createRequire(__filename)("./network-fault.js");
 
 const BATCH0 = { kind: "batch", slot: 0 } as const;
 const ISO1 = { kind: "iso", k: 1 } as const;

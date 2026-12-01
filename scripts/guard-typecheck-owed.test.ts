@@ -7,12 +7,12 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineTemplate } from "./lib/git-fixture";
+import { MAX_BLOCKS } from "./lib/hook-block.js";
 import { readStopGuardBlock } from "./lib/stop-guard-testkit";
+import { recordRed } from "./lib/typecheck-red-host.js";
 
 const require_ = createRequire(__filename);
 const { queueExitLogPath } = require_("./lib/queue-exit-log.js");
-const { MAX_BLOCKS } = require_("./lib/hook-block.js");
-const { recordRed } = require_("./lib/typecheck-red-host.js");
 
 const GUARD = path.join(__dirname, "guard-typecheck-owed.js");
 const SID = "11111111-2222-3333-4444-555555555555";

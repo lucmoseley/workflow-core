@@ -43,6 +43,7 @@ import {
 	mkDirOutsideRepo,
 	mkScratchDir,
 } from "./lib/git-fixture";
+import { keptSpawn } from "./lib/kept-spawn.js";
 import { isFullRunArgv, launchRoute } from "./lib/launch-route.js";
 import { freshenManifest, renderDrift } from "./lib/manifest-freshen.js";
 import { noop } from "./lib/noop.js";
@@ -96,7 +97,6 @@ const PACKAGE_JSON = "package.json";
 const require = createRequire(import.meta.url);
 
 const { dirPath } = require("./lib/test-log.js");
-const { keptSpawn } = require("./lib/kept-spawn.js");
 
 const SHARED_FLAG = "--shared";
 const WHOLE = [SHARED_FLAG, "--full=coverage"];
