@@ -507,6 +507,17 @@ describe("resolving a test's import to the helper it hops through", () => {
 		).toBe(helperTs);
 	});
 
+	it("follows a .mts test's import of a .js specifier to the .mts helper behind it, as it does for .ts", () => {
+		expect(
+			resolvedHelper(
+				"scripts/c.test.mts",
+				"./lib/helper.js",
+				["scripts/lib/helper.mts"],
+				(s) => `import { f } from "${s}";\nf();`,
+			),
+		).toBe("scripts/lib/helper.mts");
+	});
+
 	it("resolves nothing when nothing tracked matches any extension", () => {
 		expect(
 			resolvedHelper("scripts/c.test.ts", "./no-such-helper", [helperTs]),

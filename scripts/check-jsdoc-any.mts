@@ -1,0 +1,209 @@
+#!/usr/bin/env node
+
+import fs from "node:fs";
+import path from "node:path";
+import type * as Ts from "typescript";
+import type { CheckSpec, Ctx } from "./lib/check.js";
+import { runCheck } from "./lib/check.js";
+import { spawnGitSync } from "./lib/git.js";
+import { hostPackage } from "./lib/host-package.js";
+import { worktreeRoot } from "./lib/host-root.js";
+import { isTestKind } from "./lib/test-kind.js";
+
+type Typescript = typeof Ts;
+
+interface Site {
+	readonly line: number;
+	readonly annotation: string;
+}
+
+const SCRIPTS = "scripts";
+const SKILLS = path.join(".claude", "skills");
+const REMEDY =
+	"Write `unknown` and narrow it before use (§G3, §N8), or convert the file to .mts.";
+
+const LIST = "--list";
+
+const IN_SCOPE =
+	/^(?:scripts\/.+|\.claude\/skills\/[^/]+\/scripts\/[^/]+)\.js$/;
+
+const inScope = (rel: string): boolean =>
+	IN_SCOPE.test(rel) && !isTestKind(rel);
+
+function asTypescript(mod: unknown): Typescript | null {
+	if (typeof mod !== "object" || mod === null) return null;
+	return typeof Reflect.get(mod, "createSourceFile") === "function"
+		? (mod as Typescript)
+		: null;
+}
+
+function loadTypescript(): { ts: Typescript } | { message: string } {
+	const loaded = hostPackage("typescript", import.meta.dirname);
+	if (!loaded.ok) return { message: loaded.message };
+	const ts = asTypescript(loaded.module as unknown);
+	return ts
+		? { ts }
+		: { message: "the host's typescript exposes no createSourceFile" };
+}
+
+const isTag = (node: Ts.Node): node is Ts.JSDocTag => "tagName" in node;
+
+function annotationOf(
+	ts: Typescript,
+	node: Ts.Node,
+	sf: Ts.SourceFile,
+): string {
+	let type: Ts.Node = node;
+	for (let at: Ts.Node | undefined = node; at; at = at.parent) {
+		if (ts.isJSDocTypeExpression(at)) type = at;
+		if (isTag(at)) return `@${at.tagName.text} ${type.getText(sf)}`;
+		if (ts.isJSDoc(at)) break;
+	}
+	return type.getText(sf);
+}
+
+function jsdocAnySites(ts: Typescript, text: string): Site[] {
+	const sf = ts.createSourceFile(
+		"x.js",
+		text,
+		ts.ScriptTarget.Latest,
+		true,
+		ts.ScriptKind.JS,
+	);
+	const sites: Site[] = [];
+	const visit = (node: Ts.Node, inDoc: boolean): void => {
+		if (
+			inDoc &&
+			(node.kind === ts.SyntaxKind.AnyKeyword ||
+				node.kind === ts.SyntaxKind.JSDocAllType)
+		)
+			sites.push({
+				line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1,
+				annotation: annotationOf(ts, node, sf),
+			});
+		const docs = (node as { jsDoc?: readonly Ts.JSDoc[] }).jsDoc ?? [];
+		for (const doc of docs) visit(doc, true);
+		ts.forEachChild(node, (child) => visit(child, inDoc || ts.isJSDoc(node)));
+	};
+	visit(sf, false);
+	return sites;
+}
+
+function walkScope(root: string): string[] {
+	const out: string[] = [];
+	const walk = (rel: string): void => {
+		const dir = path.join(root, rel);
+		if (!fs.existsSync(dir)) return;
+		for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+			const name = `${rel}/${entry.name}`;
+			if (entry.isDirectory() && entry.name !== "node_modules") walk(name);
+			else if (entry.isFile()) out.push(name);
+		}
+	};
+	walk(SCRIPTS);
+	const skills = path.join(root, SKILLS);
+	if (fs.existsSync(skills))
+		for (const entry of fs.readdirSync(skills, { withFileTypes: true }))
+			if (entry.isDirectory()) walk(`${SKILLS}/${entry.name}/scripts`);
+	return out;
+}
+
+function trackedScope(root: string, ctx: Ctx): string[] {
+	const r = spawnGitSync(["ls-files", "-z", "--", SCRIPTS, SKILLS], {
+		cwd: root,
+		encoding: "utf8",
+	});
+	if (r.status !== 0)
+		ctx.broken(`git ls-files would not list ${root}: ${String(r.stderr)}`);
+	return String(r.stdout).split("\0").filter(Boolean);
+}
+
+let touchedMemo: { key: string; files: string[] } | undefined;
+
+function touched(ctx: Ctx): string[] {
+	const rev = ctx.value("--against", "");
+	const head = ctx.value("--head");
+	const key = `${rev}\0${head ?? ""}`;
+	if (touchedMemo?.key === key) return touchedMemo.files;
+	const diff = ["diff", "--name-only", "--no-renames", "--diff-filter=d", "-z"];
+	const args = head ? [...diff, rev, head] : [...diff, "--cached", rev];
+	const r = spawnGitSync(args, { cwd: worktreeRoot(), encoding: "utf8" });
+	if (r.status !== 0)
+		ctx.broken(
+			`git diff would not name the touched files: ${String(r.stderr)}`,
+		);
+	const files = String(r.stdout).split("\0").filter(inScope);
+	touchedMemo = { key, files };
+	return files;
+}
+
+function didNotRun(ctx: Ctx, why: string): void {
+	const line = `did not run: ${why}`;
+	ctx.warn("TYPESCRIPT-ABSENT", line);
+	ctx.say(line);
+}
+
+function siteLine(rel: string, site: Site): string {
+	return `${rel}:${site.line} \`${site.annotation}\``;
+}
+
+export const SPEC: CheckSpec = {
+	name: "jsdoc-any",
+	usage:
+		"node check-jsdoc-any.mts [--list] [--root <dir>] [--against <rev> [--head <rev>]] [--json]",
+	valueFlags: ["--root"],
+	flags: [LIST],
+	against: {
+		profile: "jsdoc-any",
+		materialise: "blobs",
+		pathspecs: (ctx) => touched(ctx),
+		refuse(ctx) {
+			if (touched(ctx).length === 0)
+				ctx.skip(
+					"no in-scope .js file is touched, so there is nothing to count.",
+				);
+			const loaded = loadTypescript();
+			if ("message" in loaded) didNotRun(ctx, loaded.message);
+		},
+	},
+	run(ctx: Ctx) {
+		const given = ctx.value("--root");
+		const root = path.resolve(given ?? worktreeRoot());
+		const loaded = loadTypescript();
+		if ("message" in loaded) {
+			didNotRun(ctx, loaded.message);
+			return { okLine: "did not run: no typescript in the host." };
+		}
+		const listing = ctx.has(LIST);
+		const files = (given ? walkScope(root) : trackedScope(root, ctx))
+			.filter(inScope)
+			.sort();
+		let total = 0;
+		for (const rel of files) {
+			const sites = jsdocAnySites(
+				loaded.ts,
+				fs.readFileSync(path.join(root, rel), "utf8"),
+			);
+			if (sites.length === 0) continue;
+			total += sites.length;
+			const message = `${rel} carries ${sites.length} JSDoc \`any\`: ${sites.map((s) => siteLine(rel, s)).join(", ")}. ${REMEDY}`;
+			const data = { file: rel, count: sites.length };
+			if (listing) ctx.warn("JSDOC-ANY", message, data);
+			else ctx.fail("JSDOC-ANY", message, data);
+			if (listing)
+				for (const site of sites) ctx.say(`  ${siteLine(rel, site)}`);
+		}
+		if (listing)
+			ctx.say(
+				`${total} JSDoc \`any\` in ${files.length} in-scope .js file(s).`,
+			);
+		return {
+			okLine: `no JSDoc \`any\` in ${files.length} in-scope .js file(s).`,
+			noun: "JSDoc `any` annotation(s) in .js",
+			count: total,
+			data: { files: files.length, total },
+		};
+	},
+};
+
+if (import.meta.main) runCheck(SPEC);

@@ -1,12 +1,22 @@
 const { requiredGroup } = require("./regex-group.js");
 const { stripComments } = require("./strip-comments.js");
 
-const LOCAL_REQUIRE = /\brequire\(\s*["'](\.\.?\/[^"']+)["']\s*\)/g;
+const CALL_LOAD = /\b(?:require|import)\(\s*["'](\.\.?\/[^"']+)["']\s*\)/g;
+const STATEMENT_LOAD =
+	/(?:^|[\s;}])(?:import|export)\b(?:[^;"'()]*?\bfrom)?\s*["'](\.\.?\/[^"']+)["']/gm;
 
 /** @param {string} text @returns {string[]} */
-const localRequires = (text) =>
-	[...stripComments(text).matchAll(LOCAL_REQUIRE)].map((m) =>
-		requiredGroup(m, 1, LOCAL_REQUIRE),
-	);
+const localRequires = (text) => {
+	const code = stripComments(text);
+	return [CALL_LOAD, STATEMENT_LOAD]
+		.flatMap((re) =>
+			[...code.matchAll(re)].map((m) => ({
+				at: m.index,
+				spec: requiredGroup(m, 1, re),
+			})),
+		)
+		.sort((a, b) => a.at - b.at)
+		.map((load) => load.spec);
+};
 
 module.exports = { localRequires };

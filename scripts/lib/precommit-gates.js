@@ -189,6 +189,18 @@ const GATES = [
 		kind: "program",
 	},
 	{
+		id: "jsdoc-any",
+		script: "scripts/check-jsdoc-any.mts",
+		lander: "none",
+		args: ["--against", "HEAD"],
+		arm: {
+			pattern: /^(scripts\/.+|\.claude\/skills\/[^/]+\/scripts\/[^/]+)\.js$/,
+		},
+		policy: "gate",
+		kind: "checker",
+		quietPass: true,
+	},
+	{
 		id: "guard-test-isolation",
 		script: "scripts/check-guard-test-isolation.js",
 		lander: "none",

@@ -88,14 +88,18 @@ const MOD_STANDALONE_CONFIG =
 const MOD_CONTRACT = /^\.claude\/skills\/([^/]+)\/types\/index\.d\.ts$/;
 const HOST_CONTRACT = "types/index.d.ts";
 const ENGINE = "claude-code";
+// #6148
+const TYPE_ONLY_IMPORT =
+	/\bimport\s+type\s+(?:\{[^}]*\}|[\w$]+|\*\s+as\s+[\w$]+)\s+from\s+["'][^"']+["'];?/g;
 const TYPE_ONLY_ENGINE = new RegExp(
 	`\\bimport\\s+type\\s+(?:\\{[^}]*\\}|[\\w$]+|\\*\\s+as\\s+[\\w$]+)\\s+from\\s+["']${ENGINE}["']`,
 	"g",
 );
 const SKIPPED_DIRS = new Set(["__pycache__", "fixtures", "node_modules"]);
 const REWRITTEN = /^\.claude\/skills\/.*\.md$/;
+// #6115
 const SKIPPED_FILE =
-	/\.[cm]?tsx?$|^__precommit-gate-harness-test-fixture-\d+\.js$/;
+	/\.c?tsx?$|^__precommit-gate-harness-test-fixture-\d+\.js$/;
 
 const shellVar = (/** @type {string} */ name) => `\${${name}}`;
 const PLUGIN_ROOT = shellVar("CLAUDE_PLUGIN_ROOT");
@@ -136,14 +140,16 @@ function rewriteBody(body, { root, skillDir }) {
 
 /**
  * @param {string} source
+ * @param {boolean} typeStripped
  * @returns {string[]}
  */
-function packageRequires(source) {
+function packageRequires(source, typeStripped) {
 	const found = [];
-	const code = source
+	const lines = source
 		.split("\n")
 		.filter((line) => !JS_COMMENT_LINE.test(line))
 		.join("\n");
+	const code = typeStripped ? lines.replace(TYPE_ONLY_IMPORT, "") : lines;
 	for (const m of code.matchAll(JS_SPEC)) {
 		const name = jsSpecifier(m);
 		if (!/^(@[\w.-]+\/)?[\w-][\w.-]*(\/[\w.-]+)*$/.test(name)) continue;
@@ -663,7 +669,10 @@ function copyFile(root, rel, { out, faults }, mode) {
 	fs.mkdirSync(path.dirname(dest), { recursive: true });
 	const body = fs.readFileSync(path.join(root, rel));
 	if (JS_TS_FILE.test(path.basename(rel))) {
-		for (const pkg of packageRequires(body.toString("utf8"))) {
+		for (const pkg of packageRequires(
+			body.toString("utf8"),
+			rel.endsWith(".mts"),
+		)) {
 			faults.push(`${rel} requires the npm package ${pkg}`);
 		}
 	}

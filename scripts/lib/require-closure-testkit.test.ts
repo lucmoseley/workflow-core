@@ -93,6 +93,35 @@ it("follows a shell file's launches and their requires, skipping a path it lacks
 	]);
 });
 
+it("follows a shell file's .mts launch and that program's ESM imports, as it follows a .js one's requires", () => {
+	const src = path.join(tmp, "src");
+	const out = path.join(tmp, "out");
+	const write = (rel: string, body: string) => {
+		fs.mkdirSync(path.dirname(path.join(src, rel)), { recursive: true });
+		fs.writeFileSync(path.join(src, rel), body);
+	};
+	write("scripts/lib/gate.sh", 'node "$R"/scripts/run.mts\n');
+	write("scripts/run.mts", 'import { dep } from "./lib/dep.mts";\ndep();\n');
+	write(
+		"scripts/lib/dep.mts",
+		'import "./cjs.js";\nexport const dep = () => {};\n',
+	);
+	write("scripts/lib/cjs.js", "");
+	write("scripts/lib/unreached.mts", "");
+
+	copyRequireClosure(out, src, ["scripts/lib/gate.sh"]);
+
+	expect(fs.readdirSync(path.join(out, "scripts")).sort()).toEqual([
+		"lib",
+		"run.mts",
+	]);
+	expect(fs.readdirSync(path.join(out, "scripts/lib")).sort()).toEqual([
+		"cjs.js",
+		"dep.mts",
+		"gate.sh",
+	]);
+});
+
 it("follows no require a comment shows as usage, from the caller's directory (#5656)", () => {
 	const src = path.join(tmp, "src");
 	const out = path.join(tmp, "out");

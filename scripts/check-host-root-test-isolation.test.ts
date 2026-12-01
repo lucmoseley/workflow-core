@@ -101,6 +101,24 @@ describe("a test that spawns a hostRoot()- or gr_root-rooted script", () => {
 		]);
 	});
 
+	it("follows a .mts program's ESM import through a .mts lib to host-root.js, as it follows a .js program's require", () => {
+		track(
+			"scripts/lib/marker.mts",
+			'import { hostRoot } from "./host-root.js";\nhostRoot();\n',
+		);
+		track("scripts/thing.mts", 'import "./lib/marker.mts";\n');
+		track(
+			"scripts/thing.test.mts",
+			'spawnSync("node", ["scripts/thing.mts"], {});\n',
+		);
+		const r = run("--json");
+		expect(r.status).toBe(1);
+		expect(r.json().findings[0]).toMatchObject({
+			file: "scripts/thing.test.mts",
+			scripts: ["scripts/thing.mts"],
+		});
+	});
+
 	it("follows a bash checker bound through a constant to its gr_root call in a sourced lib (#3311)", () => {
 		track("scripts/lib/guard-root.sh", "gr_root() {\n  printf .\n}\n");
 		track(

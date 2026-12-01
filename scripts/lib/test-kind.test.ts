@@ -60,6 +60,7 @@ describe("isTestKind", () => {
 		"lib/stubs/gh.js",
 		"lib/fakes/clock.ts",
 		"scripts/lib/thing-testkit.ts",
+		"scripts/lib/thing-testkit.mts",
 		"scripts/lib/run.harness.js",
 		"lib/fake-gh.js",
 		"lib/stub.ts",

@@ -65,7 +65,9 @@ describe("the census — which tracked files have silenced the type checker", ()
 		commitAll();
 		const { status, out } = run();
 		expect(status).toBe(0);
-		expect(out).toMatch(/^OK: all 2 in-scope \.js file\(s\) are type-checked/m);
+		expect(out).toMatch(
+			/^OK: all 2 in-scope \.js\/\.mts file\(s\) are type-checked/m,
+		);
 		expect(out).toContain("none carries `// @ts-nocheck`");
 	});
 
@@ -75,9 +77,23 @@ describe("the census — which tracked files have silenced the type checker", ()
 		commitAll();
 		const { status, out } = run();
 		expect(status).toBe(0);
-		expect(out).toMatch(/^WARN: 1 scripts\/ \.js file\(s\)/m);
+		expect(out).toMatch(/^WARN: 1 scripts\/ \.js\/\.mts file\(s\)/m);
 		expect(out).toContain("scripts/off.js");
-		expect(out).toContain("1 of 2 in-scope .js file(s) carry `// @ts-nocheck`");
+		expect(out).toContain(
+			"1 of 2 in-scope .js/.mts file(s) carry `// @ts-nocheck`",
+		);
+	});
+
+	it("names a silenced .mts file the way it names a silenced .js one", () => {
+		write("scripts/a.js", checked("a.js"));
+		write("scripts/lib/off.mts", buildSilenced("off.mts"));
+		commitAll();
+		const { status, out } = run();
+		expect(status).toBe(0);
+		expect(out).toContain("scripts/lib/off.mts");
+		expect(out).toContain(
+			"1 of 2 in-scope .js/.mts file(s) carry `// @ts-nocheck`",
+		);
 	});
 
 	it("counts every silenced file, not just the first", () => {

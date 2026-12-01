@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { localRequires } from "./local-requires.js";
 
-const NAMED_SCRIPT = /(?<![\w.-])scripts\/[\w./-]+\.(?:js|sh)\b/g;
+const NAMED_SCRIPT = /(?<![\w.-])scripts\/[\w./-]+\.(?:js|mts|sh)\b/g;
 
 export function launchedScripts(text: string): string[] {
 	const code = text

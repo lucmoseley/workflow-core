@@ -63,9 +63,9 @@ const TYPE_ONLY = /^[ \t]*(?:import|export)[ \t]+type\b[^;]*;?/gm;
 
 const TYPE_QUERY = /\btypeof\s+import\(\s*["'`][^"'`]+["'`]\s*\)/g;
 
-const EXTENSIONS = [".ts", ".tsx", ".js", ".mjs", ".cjs"];
+const EXTENSIONS = [".ts", ".tsx", ".mts", ".js", ".mjs", ".cjs"];
 
-const OWN_MODULE_EXTENSIONS = [".js", ".sh", ".cjs", ".mjs", ".ts"];
+const OWN_MODULE_EXTENSIONS = [".js", ".sh", ".cjs", ".mjs", ".ts", ".mts"];
 
 /**
  * @typedef {{ tracked: Set<string>, self: string, root: boolean,
@@ -115,7 +115,7 @@ function resolveDirPath(base, spec) {
  */
 function resolveImport(fromFile, spec, tracked) {
 	const base = resolveRelative(fromFile, spec);
-	const stripped = base.replace(/\.(?:ts|tsx|js|mjs|cjs)$/, "");
+	const stripped = base.replace(/\.(?:ts|tsx|mts|js|mjs|cjs)$/, "");
 	const candidates = [
 		base,
 		...EXTENSIONS.map((e) => base + e),

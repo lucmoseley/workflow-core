@@ -88,6 +88,15 @@ describe("check-hand-callers", () => {
 		expect(r.out).toContain("scripts/lib/r.ts:2");
 	});
 
+	it("reads a .mts module's header the way it reads a .js one", () => {
+		write(
+			"scripts/lib/esm.mts",
+			"/*\n * esm.mts\n *\n * Caller: scripts/a.js\n */\n",
+		);
+		const r = run();
+		expect(r.out).toContain("scripts/lib/esm.mts:4  Caller: scripts/a.js");
+	});
+
 	it("passes an Unbuilt caller: line, a Caller: line outside the header, and a file out of scope", () => {
 		write(
 			"scripts/early.js",

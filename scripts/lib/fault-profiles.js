@@ -14,6 +14,15 @@ const on =
 	(/** @type {any} */ item) =>
 		JSON.stringify(fields.map((f) => item?.[f] ?? null));
 
+/** @param {unknown} item */
+const countOf = (item) => {
+	const count =
+		typeof item === "object" && item !== null
+			? Reflect.get(item, "count")
+			: undefined;
+	return typeof count === "number" ? count : 0;
+};
+
 const failsOnly = (/** @type {any} */ item) => item?.severity === "FAIL";
 
 const message = (/** @type {any} */ item) =>
@@ -136,6 +145,12 @@ const PROFILES = {
 		},
 		label: (/** @type {any} */ item, key) =>
 			key === "findings" ? message(item) : String(item?.message ?? ""),
+	},
+	/* #6115 */
+	"jsdoc-any": {
+		...findingsProfile(on("tag", "file", "count")),
+		family: on("tag", "file"),
+		worse: (a, b) => countOf(a) > countOf(b),
 	},
 	"doc-map": {
 		keys: (key) => !DOC_MAP_NOT_A_FAULT.has(key),

@@ -346,7 +346,7 @@ function statusOfEscape(e, state, listeners) {
  * @property {string[]} argv
  * @property {typeof process.exit} exit
  * @property {typeof process.uptime} uptime
- * @property {string | number | undefined} exitCode
+ * @property {typeof process.exitCode} exitCode
  * @property {NodeJS.Module | undefined} mainModule
  * @property {typeof fs.writeSync} writeSync
  * @property {typeof fs.readFileSync} readFileSync
