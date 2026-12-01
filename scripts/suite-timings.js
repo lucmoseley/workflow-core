@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 const fs = require("node:fs");
 const { scriptPath } = require("./lib/script-path.js");
+const { vitestRunner } = require("./lib/vitest-runner.js");
 const { caught } = require("./lib/caught.js");
 const { parseOrCode } = require("./lib/cli-args.js");
 const { ghJson } = require("./lib/gh.js");
@@ -25,7 +26,7 @@ const USAGE = `Usage:
   node ${scriptPath("suite-timings.js")} shares <dataset.csv>
 
 Produce the JSON with:
-  WFC_VITEST_JSON=<vitest.json> npm run test -- --full=<cause>
+  WFC_VITEST_JSON=<vitest.json> ${vitestRunner()} --full=<cause>
 A dir merges every *.json under it, as one sharded run's reports:
   gh run download <run-id> -R lucmoseley/workflow-core -p 'vitest-report-*' -D <dir>
 `;

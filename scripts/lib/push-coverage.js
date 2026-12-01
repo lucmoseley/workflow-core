@@ -2,7 +2,7 @@ const { caught } = require("./caught.js");
 const { lookup } = require("./pass-store.js");
 const { repoRoot } = require("./test-pass-marker.js");
 const { selectTouched } = require("./touched-tests.js");
-const { scriptPath } = require("./script-path.js");
+const { vitestRunner } = require("./vitest-runner.js");
 const { readDeclaredCommand } = require("./workflow-core-config.js");
 
 /**
@@ -45,7 +45,7 @@ function readUncovered(
 		files: found.run,
 		touched: files.length,
 		notice: found.notice,
-		command: readTestCommand(dir) ?? `node ${scriptPath("run-vitest.js")}`,
+		command: readTestCommand(dir) ?? vitestRunner(),
 	};
 }
 
