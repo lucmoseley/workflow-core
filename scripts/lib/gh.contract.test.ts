@@ -36,6 +36,7 @@ import {
 	stubGhScript,
 } from "./gh-stub";
 import { shellQuote } from "./sh-quote.mts";
+import { RELEASE_READS } from "./wsl-currency.js";
 
 const LOGGED_OUT = path.join(__dirname, "fixtures/gh/logged-out.json");
 const ISSUE_BODY = path.join(__dirname, "fixtures/gh/issue-body.json");
@@ -79,9 +80,6 @@ const WSL_LATEST_RELEASE = path.join(
 	"fixtures/gh/wsl-latest-release.json",
 );
 const WSL_RELEASES = path.join(__dirname, "fixtures/gh/wsl-releases.json");
-const { RELEASE_READS } = require("./wsl-currency.js") as {
-	RELEASE_READS: { latest: string[]; releases: string[] };
-};
 const REPO_VIEW = path.join(__dirname, "fixtures/gh/repo-view.json");
 const RUN_LIST = path.join(__dirname, "fixtures/gh/run-list.json");
 const RUN_JOBS = path.join(__dirname, "fixtures/gh/run-jobs.json");

@@ -9,16 +9,10 @@ import { writeFaultyGit } from "./git-fault-fake";
 import { defineTemplate, initGitRepo, mkDirOutsideRepo } from "./git-fixture";
 import { runCore } from "./guard-core-testkit";
 import { noop } from "./noop.js";
+import { decide } from "./review-tier.js";
+import { emissionMatches, RULE_ARG_RE } from "./rule-emission-calls.js";
 import { runInProcess } from "./run-in-process";
 import { shellQuote } from "./sh-quote.mts";
-
-const { emissionMatches, RULE_ARG_RE } =
-	require("./rule-emission-calls.js") as {
-		emissionMatches: (text: string) => RegExpMatchArray[];
-		RULE_ARG_RE: RegExp;
-	};
-
-import { decide } from "./review-tier.js";
 
 const CORE = path.resolve(__dirname, "review-tier.js");
 const COMMIT_PATHS = path.resolve(__dirname, "..", "commit-paths.js");

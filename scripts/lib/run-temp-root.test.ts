@@ -4,13 +4,13 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { keptSpawn } from "./kept-spawn.js";
-
-const STALE_MS = 60 * 60 * 1000;
-const {
+import {
 	makeRunRoot,
 	removeRunRoot,
 	sweepDeadRunRoots,
-} = require("./run-temp-root.js");
+} from "./run-temp-root.js";
+
+const STALE_MS = 60 * 60 * 1000;
 
 const dirs: string[] = [];
 afterEach(() => {

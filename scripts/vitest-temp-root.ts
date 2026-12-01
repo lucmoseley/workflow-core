@@ -1,8 +1,4 @@
-import { createRequire } from "node:module";
-
-const { makeRunRoot, removeRunRoot } = createRequire(import.meta.url)(
-	"./lib/run-temp-root.js",
-);
+import { makeRunRoot, removeRunRoot } from "./lib/run-temp-root.js";
 
 declare module "vitest" {
 	export interface ProvidedContext {

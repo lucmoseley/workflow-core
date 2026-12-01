@@ -2,10 +2,10 @@
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { outlivingEnv } from "./session-id.js";
 import { writeSystemdRun } from "./systemd-run-fake";
 import {
 	endRunScope,
@@ -13,9 +13,6 @@ import {
 	probeUserScope,
 	spawnInRunScope,
 } from "./user-scope.js";
-
-const require = createRequire(import.meta.url);
-const { outlivingEnv } = require("./session-id.js");
 
 const dirs: string[] = [];
 afterEach(() => {

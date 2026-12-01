@@ -6,7 +6,6 @@ import cp, {
 } from "node:child_process";
 import { EventEmitter } from "node:events";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
@@ -76,6 +75,7 @@ import type { GateReads } from "./lib/suite-queue.js";
 import { queueSeat } from "./lib/suite-queue.js";
 import { TIMINGS_ENV } from "./lib/test-file-timings.js";
 import { INFLIGHT_ENV } from "./lib/test-inflight.js";
+import { dirPath } from "./lib/test-log.js";
 import {
 	EDGES_FILE,
 	FAIL_STORE,
@@ -99,10 +99,6 @@ type Expand = NonNullable<NonNullable<Parameters<typeof main>[1]>["expand"]>;
 
 const CEILING_ENV = "WFC_SUITE_CEILING_MS";
 const PACKAGE_JSON = "package.json";
-
-const require = createRequire(import.meta.url);
-
-const { dirPath } = require("./lib/test-log.js");
 
 const SHARED_FLAG = "--shared";
 const WHOLE = [SHARED_FLAG, "--full=coverage"];

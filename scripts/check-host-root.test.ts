@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { fileFaults } from "./check-host-root.js";
 import { initGitRepo } from "./lib/git-fixture";
 import { runInProcess } from "./lib/run-in-process";
 
@@ -408,9 +409,6 @@ describe("the mirror fault through the session's tree (#4234)", () => {
 });
 
 describe("the mirror fault through a hook's cwd (#4259)", () => {
-	const { fileFaults } = require("./check-host-root.js") as {
-		fileFaults: (root: string, rel: string) => string[];
-	};
 	const register = (script: string, at = "hooks/hooks.json") =>
 		write(
 			at,

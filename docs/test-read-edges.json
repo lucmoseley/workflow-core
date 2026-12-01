@@ -19010,7 +19010,6 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/band-baseline.js": [
-			"scripts/check-band-drift.test.ts",
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
@@ -60623,7 +60622,6 @@
 			"scripts/dispatch-sessions-probe-load.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
-			"scripts/lib/launch-models.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
 			"scripts/lib/retro-bundles.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
@@ -62172,7 +62170,6 @@
 			"scripts/commit-msg-dispatch.test.ts",
 			"scripts/commit-paths.test.ts",
 			"scripts/concision-backstop.test.ts",
-			"scripts/count-guard-fires.test.ts",
 			"scripts/dispatch-sessions-probe-load.test.ts",
 			"scripts/generate-test-read-edges-cost.test.ts",
 			"scripts/guard-dispatch-cost.test.ts",
@@ -65062,7 +65059,6 @@
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/lib/session-id.test.ts",
 			"scripts/lib/suite-queue.test.ts",
-			"scripts/lib/user-scope.test.ts",
 			"scripts/measure-landing-pool.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/pipefail-grep-quiet.test.ts",
@@ -69900,8 +69896,7 @@
 			"scripts/prepare-commit-msg-gate.test.ts",
 			"scripts/queue-lander.test.ts",
 			"scripts/record-divergence.test.ts",
-			"scripts/rule-fallback-template.test.ts",
-			"scripts/run-vitest.test.ts"
+			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/test-log.test.ts": [
 			"scripts/check-guard-errors.test.ts",
@@ -70744,7 +70739,6 @@
 			"scripts/lib/git.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
-			"scripts/lib/touched-tests.live.test.ts",
 			"scripts/lib/touched-tests.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/post-commit-dispatch.test.ts",
@@ -75379,7 +75373,6 @@
 			"scripts/concision-backstop.test.ts",
 			"scripts/dispatch-sessions-probe-load.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
-			"scripts/lib/gh.contract.test.ts",
 			"scripts/lib/git.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
 			"scripts/lib/script-path-scan.test.ts",

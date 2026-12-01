@@ -3,8 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { CLOSE_GAP, rivalPair } from "./lib/close-rivals.js";
 import { present } from "./lib/present-testkit";
-
-const { splitQuestions } = require("./lib/round-marker.js");
+import { splitQuestions } from "./lib/round-marker.js";
 
 type Opt = [string, number, number, number] | [string, string];
 

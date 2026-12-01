@@ -1,9 +1,9 @@
 // @vitest-environment node
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DAY_MS } from "./retained-jsonl.js";
 import {
 	MEMORY_ENV,
 	readRunAdmission,
@@ -17,9 +17,6 @@ import {
 	recordFailure,
 	storePath,
 } from "./test-pass-marker.js";
-
-const require = createRequire(import.meta.url);
-const { DAY_MS } = require("./retained-jsonl.js");
 
 // #5722
 const NOW = Date.parse("2026-10-24T12:00:00Z");
