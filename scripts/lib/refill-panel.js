@@ -90,8 +90,9 @@ const ROLE_STYLES = {
  * @typedef {{seat: string, keyVar: string, why: string}
  *   | {seat: null, why: string}
  *   | {seat: string, keyVar: string, grantUsd: number, headroomUsd: number, exhausted: boolean,
- *     creditReadAt: number|null, runningReadAt: number|null,
- *     noLaunchLeft: boolean, running: number}} OverflowKey
+ *     creditsExpired: boolean, creditReadAt: number|null,
+ *     creditReadFailure: string|null, creditReadTriedAt: number|null,
+ *     runningReadAt: number|null, noLaunchLeft: boolean, running: number}} OverflowKey
  * @typedef {Exclude<OverflowKey, {why: string}>} ReadKey
  * @typedef {{running: boolean, stopRequested: boolean,
  *   stop: {reason: string, at: number, detail: string}|null, crashed: boolean,
@@ -382,12 +383,13 @@ function buildKeysInPlanOrder({ seats, overflow }) {
  * @param {number} now
  */
 function buildKeyFigure(
-	{ exhausted, headroomUsd, grantUsd, creditReadAt },
+	{ exhausted, headroomUsd, grantUsd, creditsExpired, creditReadAt },
 	now,
 ) {
 	const figure = `of $${Math.floor(grantUsd)}`;
 	const usd = exhausted ? 0 : Math.floor(Math.max(headroomUsd, 0));
 	if (creditReadAt === null) return `${exhausted ? "" : "~"}$${usd} ${figure}`;
+	if (creditsExpired) return `expired (${describeAgo(creditReadAt, now)})`;
 	return `$${usd} ${figure} (${describeAgo(creditReadAt, now)})`;
 }
 
@@ -497,14 +499,25 @@ function buildCreditRows(status, now) {
 	return [
 		SIBLING_GAP,
 		{ text: "API credits left", role },
-		...buildKeysInPlanOrder(status).map((key) => {
+		...buildKeysInPlanOrder(status).flatMap((key) => {
 			const name = buildSeatLabel({ seat: key.seat }).replace("~/", "");
-			return "why" in key
-				? {
-						text: `  ${name}  unread: ${key.why}`,
-						role: /** @type {Role} */ ("secondary"),
-					}
-				: { text: `  ${name}  ${buildKeyFigure(key, now)}`, role };
+			/** @type {Role} */
+			const secondary = "secondary";
+			if ("why" in key)
+				return [{ text: `  ${name}  unread: ${key.why}`, role: secondary }];
+			const figure = { text: `  ${name}  ${buildKeyFigure(key, now)}`, role };
+			if (key.creditReadFailure === null) return [figure];
+			const tried =
+				key.creditReadTriedAt === null
+					? ""
+					: ` ${describeAgo(key.creditReadTriedAt, now)}`;
+			return [
+				figure,
+				{
+					text: `    Console read failed${tried}: ${key.creditReadFailure}`,
+					role: secondary,
+				},
+			];
 		}),
 		SIBLING_GAP,
 		!spending && isAllUsedUp(status)

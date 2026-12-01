@@ -136,6 +136,7 @@ describe("isConsoleReadDue", () => {
 		grantUsd: 200,
 		readAt: Now - Day,
 		expiresOn: null,
+		creditsExpired: false,
 		qUsd: 4,
 		running: 0,
 		cycleStart: 0,

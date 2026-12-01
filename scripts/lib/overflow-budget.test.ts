@@ -774,6 +774,7 @@ describe("the CLI", () => {
 			grantUsd: 200,
 			readAt: null,
 			expiresOn: null,
+			creditsExpired: false,
 			qUsd: 4,
 			running: 0,
 			exhausted: false,
