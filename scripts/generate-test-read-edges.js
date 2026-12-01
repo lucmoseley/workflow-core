@@ -111,7 +111,7 @@ const WAYS_OUT =
  * @param {string} root
  * @param {string} text
  */
-function regenerateCommand(root, text) {
+function buildConvergingCommand(root, text) {
 	const plain = buildRegenerateCommand();
 	try {
 		if (render(root).text === text) return plain;
@@ -280,7 +280,7 @@ function checkAt(root, only, write) {
 				)
 				.join("")}` +
 			(moved.length > 20 ? `  … and ${moved.length - 20} more\n` : "") +
-			`Regenerate it:\n  ${regenerateCommand(root, text)}\n`,
+			`Regenerate it:\n  ${buildConvergingCommand(root, text)}\n`,
 	);
 	return 1;
 }
