@@ -22,6 +22,8 @@ const PASS_MARKER_PREFIXES = [".concision-pass-", ".codereview-pass-"];
 
 const SELF_PLUGIN_PREFIX = ".self-plugin-loaded-";
 
+const REVIEW_IN_FLIGHT_PREFIX = ".codereview-inflight-";
+
 function markersDir(root = hostRoot()) {
 	return ensure(path.join(root, MARKERS_REL));
 }
@@ -30,5 +32,6 @@ module.exports = {
 	MARKERS_REL,
 	markersDir,
 	PASS_MARKER_PREFIXES,
+	REVIEW_IN_FLIGHT_PREFIX,
 	SELF_PLUGIN_PREFIX,
 };
