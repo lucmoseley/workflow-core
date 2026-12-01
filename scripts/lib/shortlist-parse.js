@@ -1,0 +1,88 @@
+const { caught } = require("./caught.js");
+const { asObject } = require("./json-shape.mts");
+
+/** @typedef {import("./refill-decide.js").HeldBy} HeldBy */
+
+/**
+ * @param {import("./frontier-order.js").FrontierRow[]} rows
+ * @param {{candidates: {number: number, writeSet: string[]}[],
+ *   inFlight: ({candidate: number} & HeldBy)[]}} graph
+ */
+function withWriteSets(rows, graph) {
+	const writeSetOf = new Map(
+		graph.candidates.map((c) => [c.number, c.writeSet]),
+	);
+	const heldOf = new Map(graph.inFlight.map((h) => [h.candidate, h]));
+	return rows.map((r) => {
+		const held = heldOf.get(r.number);
+		return {
+			...r,
+			writeSet: writeSetOf.get(r.number) ?? [],
+			...(held
+				? {
+						heldBy: {
+							paths: held.paths,
+							session: held.session,
+							sessionId: held.sessionId,
+						},
+					}
+				: {}),
+		};
+	});
+}
+
+/**
+ * @typedef {Omit<import("./refill-frontier.js").Shortlist, "rows"> & {
+ *   frontier: import("./frontier-order.js").FrontierRow[],
+ *   conflictGraph: Parameters<typeof withWriteSets>[1]}} ShortlistJson
+ */
+
+/**
+ * @param {unknown} value
+ * @returns {value is ShortlistJson}
+ */
+function isShortlistJson(value) {
+	const out = asObject(value);
+	const graph = asObject(out?.conflictGraph);
+	return (
+		Array.isArray(out?.frontier) &&
+		Array.isArray(out.pulledIn) &&
+		Array.isArray(out.pulledInUnread) &&
+		Array.isArray(graph?.candidates) &&
+		Array.isArray(graph.inFlight)
+	);
+}
+
+/**
+ * @param {string} stdout
+ * @returns {import("./refill-frontier.js").Shortlist | {error: string}}
+ */
+function parseShortlist(stdout) {
+	try {
+		/** @type {unknown} */
+		const out = JSON.parse(stdout);
+		const fields = asObject(out);
+		if (
+			!Array.isArray(fields?.pulledIn) ||
+			!Array.isArray(fields.pulledInUnread)
+		)
+			throw new Error("no pulledIn or pulledInUnread list");
+		const graph = asObject(fields.conflictGraph);
+		if (!Array.isArray(graph?.candidates) || !Array.isArray(graph.inFlight))
+			throw new Error("no conflictGraph candidates or inFlight list");
+		if (!isShortlistJson(out)) throw new Error("no frontier list");
+		return {
+			rows: withWriteSets(out.frontier, out.conflictGraph),
+			retroBundles: out.retroBundles,
+			pulledIn: out.pulledIn,
+			pulledInUnread: out.pulledInUnread,
+			ownRepo: out.ownRepo,
+			goalSet: out.goalSet,
+			running: out.running,
+		};
+	} catch (parseErr) {
+		return { error: `unparseable --json: ${caught(parseErr).message}` };
+	}
+}
+
+module.exports = { parseShortlist };
