@@ -94,6 +94,7 @@ describe("the gate, on a load added to a clean file", () => {
 				'const g = require("./g.js") as typeof import("./g.js");',
 				'const h: typeof import("./x.js") = require("./h.js");',
 				'const cp = require("child_process");',
+				'const k = createRequire(import.meta.url)("./k.js");',
 				"",
 			].join("\n"),
 		);
@@ -109,6 +110,7 @@ describe("the gate, on a load added to a clean file", () => {
 			`${TEST}:10 hand-shaped: \`const g = require("./g.js") as typeof import("./g.js")\``,
 			`${TEST}:11 mismatched: \`const h: typeof import("./x.js") = require("./h.js")\` annotates it with a \`typeof import(...)\` naming a different path`,
 			`${TEST}:12 untyped: \`const cp = require("child_process")\` loads it untyped, so tsc checks no call into it. Fix: write \`import … from "node:child_process"\``,
+			`${TEST}:13 untyped: \`const k = createRequire(import.meta.url)("./k.js")\``,
 		])
 			expect(r.out).toContain(line);
 	});

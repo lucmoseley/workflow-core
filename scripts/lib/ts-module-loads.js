@@ -152,13 +152,12 @@ function judgeLoad(ts, call, spec) {
  * @returns {string | null}
  */
 function governedSpec(ts, node, names) {
-	if (
-		!ts.isCallExpression(node) ||
-		!ts.isIdentifier(node.expression) ||
-		!names.has(node.expression.text) ||
-		node.arguments.length !== 1
-	)
-		return null;
+	if (!ts.isCallExpression(node) || node.arguments.length !== 1) return null;
+	const callee = unwrapParens(ts, node.expression);
+	const loads = ts.isIdentifier(callee)
+		? names.has(callee.text)
+		: isCreateRequireCall(ts, callee);
+	if (!loads) return null;
 	const arg = node.arguments[0];
 	if (
 		!arg ||
