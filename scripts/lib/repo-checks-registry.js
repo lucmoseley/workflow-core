@@ -100,6 +100,12 @@ const REPO_CHECKS = [
 		gate: { core: true },
 	},
 	{
+		id: "headless-run-store",
+		script: "check-headless-run-store.js",
+		kind: "check",
+		gate: { core: true },
+	},
+	{
 		id: "manual-staleness",
 		script: "report-manual-staleness.js",
 		kind: "reporter",

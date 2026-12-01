@@ -60,17 +60,43 @@ function freshRunDir() {
 }
 
 /**
- * @returns {RunRecord[]}
+ * #6123
+ * @returns {{runs: RunRecord[], skipped: string[]}}
  */
-function readStoredRuns() {
+function readStore() {
 	let names;
 	try {
 		names = fs.readdirSync(storeDir());
 	} catch (err) {
-		if (caught(err).code === "ENOENT") return [];
+		if (caught(err).code === "ENOENT") return { runs: [], skipped: [] };
 		throw err;
 	}
-	return names.flatMap((name) => readRun(name) ?? []);
+	/** @type {RunRecord[]} */
+	const runs = [];
+	/** @type {string[]} */
+	const skipped = [];
+	for (const name of names) {
+		const read = readRawRun(name);
+		if (read === null) continue;
+		if (isRunRecord(read.run)) runs.push(read.run);
+		else if (provedNotLive(read.run)) skipped.push(notARecord(read.file));
+		else throw new Error(`${notARecord(read.file)}, and may be running`);
+	}
+	return { runs, skipped };
+}
+
+/** @returns {RunRecord[]} */
+const readStoredRuns = () => readStore().runs;
+
+/** @param {string} file */
+const notARecord = (file) => `${file} is not a headless run record`;
+
+/** @param {unknown} v */
+function provedNotLive(v) {
+	const o = asObject(v);
+	if (o === null || typeof o.pid !== "number") return false;
+	if (!isStringOrNull(o.procStart) || !isStringOrNull(o.bootId)) return false;
+	return !holderAlive({ pid: o.pid, procStart: o.procStart, bootId: o.bootId });
 }
 
 /** @param {RunRecord} r */
@@ -101,19 +127,25 @@ function readLiveAgents() {
  * @returns {RunRecord|null}
  */
 function readRun(jobId) {
+	const read = readRawRun(jobId);
+	if (read === null) return null;
+	if (!isRunRecord(read.run)) throw new Error(notARecord(read.file));
+	return read.run;
+}
+
+/**
+ * @param {string} jobId
+ * @returns {{file: string, run: unknown}|null}
+ */
+function readRawRun(jobId) {
 	if (!JOB_ID.test(jobId)) return null;
 	const file = path.join(storeDir(), jobId, "run.json");
-	/** @type {unknown} */
-	let run;
 	try {
-		run = JSON.parse(fs.readFileSync(file, "utf8"));
+		return { file, run: JSON.parse(fs.readFileSync(file, "utf8")) };
 	} catch (err) {
 		if (caught(err).code === "ENOENT") return null;
 		throw err;
 	}
-	if (!isRunRecord(run))
-		throw new Error(`${file} is not a headless run record`);
-	return run;
 }
 
 /** @param {unknown} v */
@@ -236,6 +268,7 @@ module.exports = {
 	freshRunDir,
 	readLiveAgents,
 	readRunAsJob,
+	readStore,
 	readStoredRuns,
 	readRun,
 	stop,
