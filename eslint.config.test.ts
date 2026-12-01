@@ -51,7 +51,11 @@ describe("eslint.config.mjs", () => {
 		).toBe(0);
 	});
 
-	it.each(["scripts/pick-next.js", "scripts/lib/session-checkout.ts"])(
+	it.each([
+		"scripts/pick-next.js",
+		"scripts/lib/session-checkout.ts",
+		"scripts/lib/probe.mts",
+	])(
 		"refuses a super-linear regex in %s, naming the rule",
 		async (filePath) => {
 			const [result] = await eslint.lintText(

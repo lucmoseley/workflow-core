@@ -8,10 +8,10 @@
 		"target": "ES2018",
 		"lib": ["dom", "dom.iterable", "esnext"],
 		"allowJs": true,
-		// Every .js in the program is checked, rather than opting in file by file
-		// with `// @ts-check` — §N8's terminus (mantahostels#1396, reached at mantahostels#1464, which
-		// removed the pragmas and the ratchet that demanded them). A file that
-		// cannot meet the bar is converted, never silenced with `// @ts-nocheck`;
+		// Every .js in the program is checked at full `strict` until its batch
+		// converts it, rather than opting in file by file with `// @ts-check`
+		// (§N8, mantahostels#1464). A file that cannot meet the bar is converted
+		// to `.mts`, never silenced with `// @ts-nocheck`;
 		// scripts/check-scripts-typecheck.js reports any that is.
 		"checkJs": true,
 		"skipLibCheck": true,
@@ -30,6 +30,13 @@
 		// effects - the import chain AGENTS.md's secrets boundary makes you trace.
 		"verbatimModuleSyntax": true,
 		"noEmit": true,
+		// A `.mts` program imports another by its full `.mts` path, which Node
+		// runs with no build step (docs/code-standards-base.md §N1, #6115).
+		"allowImportingTsExtensions": true,
+		// Refuses the syntax Node's type stripping cannot run — `enum`, parameter
+		// properties, runtime namespaces, `import =` — so the check accepts
+		// exactly what `node x.mts` runs (#6115).
+		"erasableSyntaxOnly": true,
 		"esModuleInterop": true,
 		"module": "esnext",
 		"moduleResolution": "bundler",
@@ -56,16 +63,17 @@
 		".next/types/**/*.ts",
 		".next/dev/types/**/*.ts",
 		"**/*.mts",
-		// Checked, per `checkJs` above (mantahostels#1067, docs/code-standards-base.md §N8).
+		// Checked, per `checkJs` above, until converted to `.mts` (docs/code-standards-base.md §N8).
 		"scripts/**/*.js",
 		// The skill scripts are the same kind of thing (mantahostels#1147). Narrow to `*/scripts/` on purpose: the
 		// 25 vendored skills are symlinks, and a wider glob would walk into
 		// whatever they ship.
 		".claude/skills/*/scripts/*.js",
-		// The `.ts` half of the same directories. Named explicitly because
+		// The `.ts` and `.mts` half of the same directories. Named explicitly because
 		// TypeScript's wildcards skip dot-directories, so the `**/*.ts` above
 		// never reached them (mantahostels#1138).
-		".claude/skills/*/scripts/*.ts"
+		".claude/skills/*/scripts/*.ts",
+		".claude/skills/*/scripts/*.mts"
 	],
 	// node_modules aside, none of these three does anything live: `**` above
 	// already skips dot-directories (mantahostels#1138, the comment two lines up), so

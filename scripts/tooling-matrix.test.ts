@@ -192,12 +192,12 @@ describe("§W — Biome's effective rule set is wider than biome.json", () => {
 		}
 	});
 
-	it("keeps noFloatingPromises on across both surfaces, and noExplicitAny at error", () => {
+	it("keeps noFloatingPromises on across both surfaces, and noExplicitAny at error, .mts included", () => {
 		const source =
 			"export async function go(): Promise<void> {}\n" +
 			"export function caller(): void {\n\tgo();\n}\n" +
 			"export function anyf(x: any): any {\n\treturn x;\n}\n";
-		for (const where of ["app/p.ts", "scripts/p.ts"]) {
+		for (const where of ["app/p.ts", "scripts/p.ts", "scripts/p.mts"]) {
 			const fired = biomeCategories(where, source);
 			expect(fired, where).toContain("lint/nursery/noFloatingPromises");
 			expect(fired, where).toContain("lint/suspicious/noExplicitAny");

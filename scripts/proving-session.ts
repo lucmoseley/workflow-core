@@ -34,11 +34,13 @@ export interface GuardResult {
 
 export class Session {
 	private pid?: number;
+	readonly arena: Arena;
+	readonly id: string;
 
-	constructor(
-		readonly arena: Arena,
-		readonly id: string,
-	) {}
+	constructor(arena: Arena, id: string) {
+		this.arena = arena;
+		this.id = id;
+	}
 
 	private get jobDir() {
 		return path.join(this.arena.home, ".claude", "jobs", this.id);

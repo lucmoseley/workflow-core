@@ -81,11 +81,13 @@ export function mkDirOutsideRepo(prefix: string, base = os.tmpdir()): string {
 class Template {
 	private dir: string | null = null;
 	private leakChecked = false;
+	private readonly build: BuildFn;
+	private readonly leakCheckMode: LeakCheckMode;
 
-	constructor(
-		private readonly build: BuildFn,
-		private readonly leakCheckMode: LeakCheckMode,
-	) {}
+	constructor(build: BuildFn, leakCheckMode: LeakCheckMode) {
+		this.build = build;
+		this.leakCheckMode = leakCheckMode;
+	}
 
 	dispose(): void {
 		if (this.dir) fs.rmSync(this.dir, { recursive: true, force: true });
