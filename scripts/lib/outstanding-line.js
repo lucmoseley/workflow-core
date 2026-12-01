@@ -2,7 +2,7 @@ const { INVENTORY } = require("./inventory-format.js");
 const { gh, parseGhFailureReason, parseErrLine } = require("./gh.js");
 const { requiredGroup } = require("./regex-group.js");
 const { caught, ignoreFailure, orFallback } = require("./caught.js");
-const { asObject, objectsIn } = require("./json-shape.js");
+const { asObject, objectsOrThrow } = require("./json-shape.js");
 
 // guess, #911
 const TIMEOUT_MS = 5000;
@@ -473,9 +473,11 @@ function statusOf(node) {
  */
 function commentsOf(node) {
 	const nodes = asObject(asObject(node)?.comments)?.nodes;
-	if (nodes != null && !Array.isArray(nodes))
-		throw new Error("an issue's comments.nodes is not a list");
-	return objectsIn(nodes).map((c) => ({
+	if (nodes == null) return [];
+	const answered = Array.isArray(nodes)
+		? nodes.filter((c) => c !== null)
+		: nodes;
+	return objectsOrThrow(answered, "an issue's comments.nodes").map((c) => ({
 		author: textOrEmpty(asObject(c.author)?.login),
 		body: textOrEmpty(c.body),
 		createdAt: textOrEmpty(c.createdAt),
@@ -512,7 +514,29 @@ function applyRead(verdict, items, read, how) {
 				ref: item.ref,
 				reason: `${item.ref} ${REFUSED_STATUS[status]}; cite an open issue that carries the work`,
 			});
-		else if (comments) verdict.comments[item.ref] = commentsOf(node);
+		else if (comments) readComments(verdict, item, node, log);
+	}
+}
+
+/**
+ * @param {Verdict} verdict
+ * @param {Item} item
+ * @param {unknown} node
+ * @param {Log | null} log
+ * @returns {void}
+ */
+function readComments(verdict, item, node, log) {
+	try {
+		verdict.comments[item.ref] = commentsOf(node);
+	} catch (e) {
+		verdict.statuses[item.ref] = "unchecked";
+		verdict.unchecked.push(
+			`${item.ref}'s comments are unreadable; it passes on shape only`,
+		);
+		log?.(
+			"outstanding-line",
+			`comment check skipped for ${item.ref}: ${caught(e).message}`,
+		);
 	}
 }
 

@@ -6,7 +6,7 @@ const { writeFileAtomic } = require("./atomic-write.js");
 const { caught } = require("./caught.js");
 const {
 	asObject,
-	numberedObjectsIn,
+	numberedObjectsOrThrow,
 	stringMembers,
 } = require("./json-shape.js");
 const { readText } = require("./file-read.js");
@@ -1110,7 +1110,7 @@ const buildProbeIssueBody = (root, failure) =>
  * @returns {number|null}
  */
 function readOpenIssueTitled(root, title) {
-	const rows = numberedObjectsIn(
+	const rows = numberedObjectsOrThrow(
 		ghJson(
 			[
 				"issue",
@@ -1126,6 +1126,7 @@ function readOpenIssueTitled(root, title) {
 			],
 			{ timeout: TICK_CALL_TIMEOUT_MS },
 		),
+		`open issues titled "${title}"`,
 	);
 	return rows.find((r) => r.title === title)?.number ?? null;
 }

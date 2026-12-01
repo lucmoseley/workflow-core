@@ -1397,13 +1397,17 @@ describe("failing open", () => {
 		}
 	});
 
-	it("allows the stop on an internal error", () => {
+	it("passes a park on shape, logged, where an issue's comments answer is malformed (#6132), against passes where a cited issue this session claims holds the round", () => {
 		serve({
 			r0: {
 				n31: { __typename: "Issue", state: "OPEN", comments: { nodes: 5 } },
 			},
 		});
+		claim(31);
 		expect(run(NEEDS_INPUT)).toBe("");
+		expect(failOpenLog(path.join(dir, "config"))).toContain(
+			"comment check skipped for o/here#31",
+		);
 	});
 });
 

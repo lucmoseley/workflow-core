@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 const fs = require("node:fs");
-const { objectsIn } = require("./lib/json-shape.js");
+const { objectsOrThrow } = require("./lib/json-shape.js");
 const { scriptPath } = require("./lib/script-path.js");
 const path = require("node:path");
 const { writeFd } = require("./lib/write-fd.js");
@@ -72,15 +72,17 @@ function countDay(date) {
 			"number,stateReason,labels",
 		]),
 	);
-	if (!Array.isArray(listed))
-		throw new Error(`gh listed no issues closed on ${date}`);
-	const rows = objectsIn(listed);
+	const rows = objectsOrThrow(listed, `the issues closed on ${date}`);
 	let notPlanned = 0;
 	let children = 0;
 	let counted = 0;
 	for (const r of rows) {
 		const isNotPlanned = r.stateReason === "NOT_PLANNED";
-		const isParent = objectsIn(r.labels).some((l) => l.name === CHILDREN_LABEL);
+		const isParent =
+			r.labels !== undefined &&
+			objectsOrThrow(r.labels, `a ${date} row's labels`).some(
+				(l) => l.name === CHILDREN_LABEL,
+			);
 		if (isNotPlanned) notPlanned++;
 		if (isParent) children++;
 		if (!isNotPlanned && !isParent) counted++;

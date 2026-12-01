@@ -38,7 +38,7 @@ const {
 const { markersDir } = require("./marker-root.js");
 const { DAY_MS, appendRetained } = require("./retained-jsonl.js");
 const { writeFd } = require("./write-fd.js");
-const { asObject, objectsIn, isStringOrNull } = require("./json-shape.js");
+const { asObject, objectsOrThrow, isStringOrNull } = require("./json-shape.js");
 
 /** @typedef {import("./queue-lander.js").Verdict} Verdict */
 /** @typedef {import("./queue-lander.js").QueueTester} QueueTester */
@@ -777,7 +777,7 @@ function readDispatchesToday(file, nowMs) {
 const liveNamedReads = (root, workflow) => ({
 	...liveReads(root),
 	namedRuns: () =>
-		objectsIn(
+		objectsOrThrow(
 			ghJson([
 				"run",
 				"list",
@@ -790,17 +790,18 @@ const liveNamedReads = (root, workflow) => ({
 				"--json",
 				"databaseId,displayTitle,conclusion",
 			]),
-		).flatMap(({ databaseId, displayTitle, conclusion }) =>
-			typeof databaseId === "number" && typeof displayTitle === "string"
-				? [
-						{
-							databaseId,
-							displayTitle,
-							conclusion: typeof conclusion === "string" ? conclusion : null,
-						},
-					]
-				: [],
-		),
+			`${workflow}'s named runs`,
+		).map(({ databaseId, displayTitle, conclusion }, i) => {
+			if (typeof databaseId !== "number" || typeof displayTitle !== "string")
+				throw new Error(
+					`${workflow}'s named runs: row ${i} has no databaseId or displayTitle`,
+				);
+			return {
+				databaseId,
+				displayTitle,
+				conclusion: typeof conclusion === "string" ? conclusion : null,
+			};
+		}),
 	dispatch: ({ sha, files, nonce }) => {
 		gh([
 			"workflow",

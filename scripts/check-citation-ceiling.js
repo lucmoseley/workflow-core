@@ -3,7 +3,7 @@
 const { runCheck } = require("./lib/check");
 const { parseGhFailureReason, ghJson, raiseGhFailure } = require("./lib/gh");
 const { CITATION_CEILING } = require("./lib/qualify-citations.js");
-const { objectsIn } = require("./lib/json-shape.js");
+const { objectsOrThrow } = require("./lib/json-shape.js");
 const {
 	UPSTREAM_TRACKER,
 	resolveKey,
@@ -26,11 +26,12 @@ runCheck({
 		/** @type {Record<string, unknown>[]} */
 		let newest = [];
 		try {
-			newest = objectsIn(
+			newest = objectsOrThrow(
 				ghJson([
 					"api",
 					`repos/${UPSTREAM_TRACKER}/issues?state=all&sort=created&direction=desc&per_page=1`,
 				]),
+				`${UPSTREAM_TRACKER}'s newest issue`,
 			);
 		} catch (e) {
 			if (

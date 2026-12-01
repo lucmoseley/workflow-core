@@ -11,7 +11,7 @@ const { writeFileAtomic } = require("./atomic-write.js");
 const { MARKERS_REL } = require("./marker-root.js");
 const { hostRoot } = require("./host-root.js");
 const { writeFd } = require("./write-fd.js");
-const { asObject, numberedObjectsIn } = require("./json-shape.js");
+const { asObject, numberedObjectsOrThrow } = require("./json-shape.js");
 
 // guess, #2755
 const REFRESH_MS = 60 * 60 * 1000;
@@ -39,14 +39,15 @@ const cacheFile = (repo) =>
 
 /**
  * @param {unknown} rows
+ * @param {string} what
  * @returns {Row[]}
  */
-const parseRows = (rows) =>
-	numberedObjectsIn(rows).flatMap(({ number, title, state }) =>
-		typeof title === "string" && typeof state === "string"
-			? [{ number, title, state }]
-			: [],
-	);
+const parseRows = (rows, what) =>
+	numberedObjectsOrThrow(rows, what).map(({ number, title, state }, i) => {
+		if (typeof title !== "string" || typeof state !== "string")
+			throw new Error(`${what}: row ${i} has no title or state`);
+		return { number, title, state };
+	});
 
 /**
  * @param {string} repo
@@ -55,21 +56,28 @@ const parseRows = (rows) =>
  */
 function buildGhDeps(repo, run = gh) {
 	/** @param {"all"|"open"} state */
-	const listState = (state) =>
-		parseRows(
+	const listState = (state) => {
+		const what = state === "all" ? "issues" : "open issues";
+		return parseRows(
 			ghIssueListAll(
-				state === "all" ? "issues" : "open issues",
+				what,
 				["--repo", repo, "--state", state, "--json", "number,title,state"],
 				{},
 				run,
 			),
+			`${repo}'s ${what}`,
 		);
+	};
 	return {
 		now: Date.now,
 		file: cacheFile(repo),
 		listAll: () => listState("all"),
 		listOpen: () => listState("open"),
-		listSince: (since) => parseRows(ghIssuesUpdatedSince(repo, since, run)),
+		listSince: (since) =>
+			parseRows(
+				ghIssuesUpdatedSince(repo, since, run),
+				`${repo}'s issues updated since ${since}`,
+			),
 		warn: (text) => writeFd(2, `similar-titles: ${text}\n`),
 	};
 }

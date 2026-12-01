@@ -88,6 +88,10 @@ const isTestKind = (rel) => TEST_KIND.test(rel);
 const isCollectedTestOrConftest = (rel) =>
 	COLLECTED_TEST.test(rel) || CONFTEST.test(rel);
 
+/** @param {string} rel */
+const isTestKindOrCollectedTest = (rel) =>
+	isTestKind(rel) || COLLECTED_TEST.test(rel);
+
 module.exports = {
 	COLLECTED_TEST,
 	JS_EXT_SOURCE,
@@ -100,6 +104,7 @@ module.exports = {
 	isJsTestFile,
 	buildInfixTestName,
 	isTestKind,
+	isTestKindOrCollectedTest,
 	pytestSiblings,
 	siblingTests,
 	spellSiblingTests,

@@ -17,7 +17,11 @@ const { scriptPath } = require("./lib/script-path.js");
  *   userContentEdits?: {totalCount?: number}}} IssueNode
  */
 const { caught } = require("./lib/caught");
-const { asObject, objectsIn, stringOrNull } = require("./lib/json-shape.js");
+const {
+	asObject,
+	objectsOrThrow,
+	stringOrNull,
+} = require("./lib/json-shape.js");
 const { ghJson, raiseGhFailure } = require("./lib/gh");
 const { loadSettledFile } = require("./lib/host-settled-file");
 const { requireKey } = require("./lib/workflow-core-config");
@@ -259,9 +263,9 @@ function graphql(query, vars, { notFound = false } = {}) {
 		if (!printed) throw e;
 		body = printed;
 	}
-	const errors = objectsIn(body?.errors).filter(
-		(e) => !(notFound && e.type === "NOT_FOUND"),
-	);
+	const errors = (
+		body?.errors == null ? [] : objectsOrThrow(body.errors, "GraphQL's errors")
+	).filter((e) => !(notFound && e.type === "NOT_FOUND"));
 	if (errors.length === 0) return body?.data;
 
 	const reason = errors.map((e) => String(e.message)).join("; ");
@@ -287,9 +291,11 @@ function parsedOutput(e) {
 
 /**
  * @param {unknown} v
+ * @param {string} what
  * @returns {IssueNode | null}
  */
-function parseIssueNode(v) {
+function parseIssueNode(v, what) {
+	if (v === null || v === undefined) return null;
 	const o = asObject(v);
 	if (
 		!o ||
@@ -297,7 +303,7 @@ function parseIssueNode(v) {
 		typeof o.title !== "string" ||
 		typeof o.url !== "string"
 	)
-		return null;
+		throw new Error(`${what}: not an issue with a number, title and url`);
 	const edits = asObject(o.userContentEdits);
 	const total = edits?.totalCount;
 	return {
@@ -317,20 +323,22 @@ function parseIssueNode(v) {
  * @param {unknown} v
  * @returns {IssueNode[]}
  */
-const parseIssueNodes = (v) =>
-	Array.isArray(v)
-		? v.flatMap((n) => {
-				const node = parseIssueNode(n);
-				return node ? [node] : [];
-			})
-		: [];
+const parseIssueNodes = (v) => {
+	if (!Array.isArray(v)) throw new Error("issues: not a list");
+	return v.map((n, i) => {
+		const node = parseIssueNode(n, `issues: row ${i}`);
+		if (!node) throw new Error(`issues: row ${i} is empty`);
+		return node;
+	});
+};
 
 /**
  * @param {unknown} v
+ * @param {string} what
  * @returns {Revision[]}
  */
-const parseRevisions = (v) =>
-	objectsIn(v).map((r) => ({
+const parseRevisions = (v, what) =>
+	objectsOrThrow(v, what).map((r) => ({
 		editedAt: stringOrNull(r.editedAt),
 		diff: stringOrNull(r.diff),
 	}));
@@ -425,7 +433,7 @@ function rescanIssues(ctx, numbers, listed) {
 		});
 		const repository = repositoryOf(d);
 		for (const n of chunk) {
-			const node = parseIssueNode(repository[`i${n}`]);
+			const node = parseIssueNode(repository[`i${n}`], `#${n}`);
 			if (node) out.push(node);
 			else ctx.say(`#${n} no longer resolves, so it is not re-scanned.`);
 		}
@@ -479,7 +487,7 @@ function historiesOf(numbers) {
 			asObject(repository[`i${n}`])?.userContentEdits,
 			what,
 		);
-		const revisions = parseRevisions(conn.nodes);
+		const revisions = parseRevisions(conn.nodes, what);
 		while (conn.hasNextPage && conn.endCursor !== null) {
 			conn = parseConnection(
 				asObject(
@@ -493,7 +501,7 @@ function historiesOf(numbers) {
 				)?.userContentEdits,
 				what,
 			);
-			revisions.push(...parseRevisions(conn.nodes));
+			revisions.push(...parseRevisions(conn.nodes, what));
 		}
 		out.set(n, revisions.reverse());
 	}

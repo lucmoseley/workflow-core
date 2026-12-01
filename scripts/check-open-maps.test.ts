@@ -200,6 +200,23 @@ describe("undischarged maps", () => {
 		expect(r.out).toContain("#8");
 	});
 
+	it("reports a map with a malformed child row as unreadable, never undischarged (#6132), against reports an open map whose children are all closed", () => {
+		const r = run({
+			maps: [
+				{
+					number: 8,
+					children: [
+						{ number: 9, state: "closed" },
+						{ state: "open" } as unknown as SubIssue,
+					],
+				},
+			],
+		});
+		expect(r.out).toContain("UNREADABLE-MAP");
+		expect(r.out).toContain("row 1 has no numeric number");
+		expect(r.out).not.toContain("UNDISCHARGED-MAP");
+	});
+
 	it("carries counts in --json", () => {
 		const r = run(
 			{
