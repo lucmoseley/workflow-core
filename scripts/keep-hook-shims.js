@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 const fs = require("node:fs");
 const path = require("node:path");
-const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.js");
+const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.mts");
 const { parseOrCode } = require("./lib/cli-args.js");
 const { ignoreFailure } = require("./lib/caught.js");
 const { gitCommonDir, gitOrNull } = require("./lib/git.js");

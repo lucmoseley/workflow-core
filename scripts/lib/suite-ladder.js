@@ -1,5 +1,5 @@
 const { spawnSync } = require("node:child_process");
-const { CHILD_MAX_BUFFER } = require("./child-buffer.js");
+const { CHILD_MAX_BUFFER } = require("./child-buffer.mts");
 const { requiredGroup } = require("./regex-group.js");
 const { hasNamedTestFiles } = require("./suite-launch.js");
 const {

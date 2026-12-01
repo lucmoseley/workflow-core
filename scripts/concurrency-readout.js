@@ -7,7 +7,7 @@ const {
 	buildVerdict,
 	readTicks,
 } = require("./lib/concurrency.js");
-const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.js");
+const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.mts");
 const { childFailure, childVerdict } = require("./lib/child-failure.js");
 const { writeFd } = require("./lib/write-fd.js");
 const {

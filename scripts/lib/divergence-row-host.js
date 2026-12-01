@@ -14,7 +14,7 @@ const git = (args) => {
  */
 function sessionsOff(ps) {
 	const { spawnSync } = require("node:child_process");
-	const { CHILD_MAX_BUFFER } = require("./child-buffer.js");
+	const { CHILD_MAX_BUFFER } = require("./child-buffer.mts");
 	const { countSessions, readProcCwd } = require("./claude-sessions.js");
 	const { HOOK_GIT_TIMEOUT_MS } = require("./git.js");
 	const r = spawnSync(ps, ["-eo", "pid=,ppid=,args="], {

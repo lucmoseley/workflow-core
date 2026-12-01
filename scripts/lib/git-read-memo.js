@@ -1,5 +1,5 @@
 const path = require("node:path");
-const { CHILD_MAX_BUFFER } = require("./child-buffer.js");
+const { CHILD_MAX_BUFFER } = require("./child-buffer.mts");
 
 /**
  * @typedef {import("node:child_process").SpawnSyncOptions} SpawnOptions

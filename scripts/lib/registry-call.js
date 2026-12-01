@@ -1,5 +1,5 @@
 const { spawnSync } = require("node:child_process");
-const { CHILD_MAX_BUFFER } = require("./child-buffer.js");
+const { CHILD_MAX_BUFFER } = require("./child-buffer.mts");
 
 /**
  * @param {string} program

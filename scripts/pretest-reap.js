@@ -2,7 +2,7 @@
 const { writeFd } = require("./lib/write-fd.js");
 const { execFileSync } = require("node:child_process");
 const nodePath = require("node:path");
-const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.js");
+const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.mts");
 const {
 	SUITE_MAX,
 	WHOLE_SUITE_WORKERS,

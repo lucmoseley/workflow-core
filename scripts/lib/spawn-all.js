@@ -2,7 +2,7 @@
 
 const { spawn, spawnSync } = require("node:child_process");
 const os = require("node:os");
-const { CHILD_MAX_BUFFER } = require("./child-buffer.js");
+const { CHILD_MAX_BUFFER } = require("./child-buffer.mts");
 const { withoutLateEpipe } = require("./child-failure.js");
 const { readFdAll } = require("./read-fd.js");
 const { writeFd } = require("./write-fd.js");

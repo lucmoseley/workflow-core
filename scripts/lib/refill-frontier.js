@@ -1,7 +1,7 @@
 const path = require("node:path");
 const { readLastLaunchAt } = require("./dispatch-ledger.js");
 const { joinInherited, mergeFrontiers } = require("./frontier-order.js");
-const { CHILD_MAX_BUFFER } = require("./child-buffer.js");
+const { CHILD_MAX_BUFFER } = require("./child-buffer.mts");
 const { runGrouped } = require("./grouped-child.js");
 const { parseShortlist } = require("./shortlist-parse.js");
 const {

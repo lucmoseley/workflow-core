@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./lib/caught.js");
 const { runCheck } = require("./lib/check");
-const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.js");
+const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.mts");
 const { hostRoot } = require("./lib/host-root.js");
 const {
 	COUNTERS,

@@ -34,7 +34,7 @@ const {
 } = require("./lib/plugin-state.js");
 const { asObject } = require("./lib/json-shape.js");
 const { walkAndCommit } = require("./lib/walk-and-commit.js");
-const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.js");
+const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.mts");
 const { caught } = require("./lib/caught.js");
 const { readAncestorsOf } = require("./lib/proc-stat.js");
 const { readEnvironVar } = require("./lib/proc-environ.js");

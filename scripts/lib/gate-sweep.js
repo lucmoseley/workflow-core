@@ -1,6 +1,6 @@
 const { execFile, spawn } = require("node:child_process");
 const path = require("node:path");
-const { CHILD_MAX_BUFFER } = require("./child-buffer.js");
+const { CHILD_MAX_BUFFER } = require("./child-buffer.mts");
 const {
 	NOT_STATED,
 	PRINTING_FIX,

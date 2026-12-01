@@ -124,7 +124,7 @@ describe("gitCommonDir and gitCommonDirOrThrow (#2737)", () => {
 });
 
 describe("gitSpawnOptions, for a git spawn through an injected executor (#2734)", () => {
-	const { CHILD_MAX_BUFFER } = createRequire(__filename)("./child-buffer.js");
+	const { CHILD_MAX_BUFFER } = createRequire(__filename)("./child-buffer.mts");
 
 	it("adds the seam's maxBuffer and keeps the caller's options", () => {
 		expect(lib.gitSpawnOptions({ cwd: "/r" }, ["status"])).toEqual({

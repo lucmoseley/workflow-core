@@ -9,7 +9,7 @@ const {
 	releaseIssue,
 } = require("./lib/arbiter-issue-claims.js");
 const { caught, orFallback } = require("./lib/caught.js");
-const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.js");
+const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.mts");
 const { now: clockNow } = require("./lib/clock.js");
 const { parseOrExit } = require("./lib/cli-args.js");
 const { readHistory } = require("./lib/gate-projection.js");

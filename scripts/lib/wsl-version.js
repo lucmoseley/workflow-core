@@ -1,6 +1,6 @@
 const { spawnSync } = require("node:child_process");
 const { caught } = require("./caught.js");
-const { CHILD_MAX_BUFFER } = require("./child-buffer.js");
+const { CHILD_MAX_BUFFER } = require("./child-buffer.mts");
 
 const WSL_EXE = "/mnt/c/Windows/System32/wsl.exe";
 

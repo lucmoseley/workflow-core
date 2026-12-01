@@ -20,7 +20,7 @@ const { recordOwnAct } = require("./lib/own-acts.js");
 const { readRuleText } = require("./lib/rule-text");
 const { sleepSync } = require("./lib/sleep-sync");
 const { caught, ignoreFailure } = require("./lib/caught.js");
-const { CHILD_ERROR_CHARS } = require("./lib/child-buffer.js");
+const { CHILD_ERROR_CHARS } = require("./lib/child-buffer.mts");
 const { pidAlive } = require("./lib/arbiter-proc.js");
 const { addedCheckVerdict } = require("./lib/gate-check.js");
 

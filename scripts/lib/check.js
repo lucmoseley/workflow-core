@@ -158,7 +158,7 @@ function exitFinished(code) {
 	process.exit(code);
 }
 
-const { CHILD_MAX_BUFFER: MAX_BUFFER } = require("./child-buffer.js");
+const { CHILD_MAX_BUFFER: MAX_BUFFER } = require("./child-buffer.mts");
 const { caught } = require("./caught.js");
 const { asObject } = require("./json-shape.js");
 const { noop } = require("./noop.js");
