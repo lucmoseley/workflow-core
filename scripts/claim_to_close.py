@@ -34,8 +34,8 @@ NOTIF_HEAD = (
 )
 DESC_HEAD = 80  # #6234 guess: a dispatch's first 80 description characters tell its rounds apart
 SCAN_CHUNK = 1 << 20  # #6234 guess: 1 MiB reads keep the claim scan's memory flat
-LABEL_TRIES = 2  # #6234 guess: one retry clears gh's occasional empty reply
-LABEL_BATCH = 80  # #6184 guess: issues per GraphQL call, under GitHub's node limit
+GH_TRIES = 2  # #6234 guess: one retry clears gh's occasional empty reply
+ISSUE_BATCH = 80  # #6184 guess: issues per GraphQL call, under GitHub's node limit
 LABELS_PER_ISSUE = 30  # #6184 guess: no ticket carries 30 labels
 
 CLAIM_RES = [
@@ -704,13 +704,13 @@ def fetch_issues(want, selection, fallback):
     for tracker, nums in want.items():
         owner, name = tracker.split("/")
         nums = sorted(nums)
-        for i in range(0, len(nums), LABEL_BATCH):
+        for i in range(0, len(nums), ISSUE_BATCH):
             parts = " ".join(
                 f"i{n}: issue(number: {n}) {{ {selection} }}"
-                for n in nums[i : i + LABEL_BATCH]
+                for n in nums[i : i + ISSUE_BATCH]
             )
             q = f'query {{ repository(owner: "{owner}", name: "{name}") {{ {parts} }} }}'
-            for _attempt in range(LABEL_TRIES):
+            for _attempt in range(GH_TRIES):
                 p = subprocess.run(
                     [bin_path("gh"), "api", "graphql", "-f", f"query={q}"],
                     capture_output=True,
@@ -719,23 +719,32 @@ def fetch_issues(want, selection, fallback):
                 if p.stdout.strip():
                     break
             try:
-                data = json.loads(p.stdout).get("data", {}).get("repository") or {}
+                doc = json.loads(p.stdout)
             except ValueError as error:
                 fail_open(
                     error,
                     f"{tracker} from #{nums[i]}: nothing read, {fallback} ({p.stderr.strip()})",
                 )
                 continue
-            if p.returncode and any(
-                f"i{n}" not in data for n in nums[i : i + LABEL_BATCH]
-            ):
+            data = (doc.get("data") or {}).get("repository") or {}
+            no_issue = {
+                e["path"][-1]
+                for e in doc.get("errors", [])
+                if e.get("type") == "NOT_FOUND" and e.get("path")
+            }
+            for alias, node in data.items():
+                if node is not None or alias in no_issue:
+                    out[issue_key(tracker, alias[1:])] = node
+            if any(issue_key(tracker, n) not in out for n in nums[i : i + ISSUE_BATCH]):
                 fail_open(
                     RuntimeError(p.stderr.strip()),
                     f"{tracker} from #{nums[i]}: {fallback} for issues it did not return",
                 )
-            for alias, node in data.items():
-                out[f"{tracker}#{alias[1:]}"] = node
     return out
+
+
+def issue_key(tracker, n):
+    return f"{tracker}#{n}"
 
 
 def fetch_labels(want):
@@ -774,11 +783,11 @@ def label_rows(rows, *, home, cache):
     for r in rows:
         tracker = tracker_of(r, trackers, home)
         tracked.append({**r, "tracker": tracker})
-        if tracker and f"{tracker}#{r['issue']}" not in cache:
+        if tracker and issue_key(tracker, r["issue"]) not in cache:
             want[tracker].add(r["issue"])
     labels = {**cache, **fetch_labels(want)}
     return [
-        {**r, "kind": kind_of(labels.get(f"{r['tracker']}#{r['issue']}"))}
+        {**r, "kind": kind_of(labels.get(issue_key(r["tracker"], r["issue"])))}
         for r in tracked
     ]
 
@@ -867,12 +876,17 @@ def still_open(unclosed, *, until, home):
             },
         )
     want = defaultdict(set)
-    for tracker, n in first:
+    for (tracker, n), o in first.items():
         if tracker:
             want[tracker].add(n)
+        else:
+            fail_open(
+                RuntimeError(f"{o['repo']}: no tracker"), f"#{n} kept open unread"
+            )
     found = fetch_issues(want, "closedAt", "kept open")
 
-    def is_open(key):
+    def is_open(tracker, n):
+        key = issue_key(tracker, n)
         if key not in found:
             return True
         node = found[key]
@@ -880,7 +894,7 @@ def still_open(unclosed, *, until, home):
             node["closedAt"] is None or ts_of(node["closedAt"]) > until
         )
 
-    return [o for (t, n), o in first.items() if is_open(f"{t}#{n}")]
+    return [o for (t, n), o in first.items() if is_open(t, n)]
 
 
 def open_path(rows_path):
