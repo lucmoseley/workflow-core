@@ -48,7 +48,7 @@ const RESUME_TOOLS = [
  * @typedef {import("./chrome-child-store.js").ChildRecord} ChildRecord
  * @typedef {"closed" | "gone" | "not-connected" | "failed"} CloseOutcome
  * @typedef {{bin: string, env: NodeJS.ProcessEnv, cwd: string}} Launch
- * @typedef {(seat: string) => Launch | string} LaunchFor
+ * @typedef {(seat: string) => Promise<Launch | string>} LaunchFor
  */
 
 const closeCaps = () => ({
@@ -86,7 +86,7 @@ function endChild({ childPid, childStart }) {
  * @returns {Promise<{outcome: CloseOutcome, reason: string}>}
  */
 async function resume(record, launchFor) {
-	const launch = launchFor(record.seat);
+	const launch = await launchFor(record.seat);
 	if (typeof launch === "string") return { outcome: "failed", reason: launch };
 	const reader = createCloseReader();
 	const run = startStreamChild(

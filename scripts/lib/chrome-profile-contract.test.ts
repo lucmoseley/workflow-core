@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { wakeChromeProfile } from "./chrome-profile.js";
+import { findChromeProfile } from "./chrome-profile.js";
 
 const GUARD = path.resolve(__dirname, "../browser-profile-guard.sh");
 
@@ -12,7 +12,6 @@ let dir = "";
 
 beforeEach(() => {
 	dir = fs.mkdtempSync(path.join(os.tmpdir(), "chrome-profile-contract-"));
-	fs.writeFileSync(path.join(dir, "browser"), "");
 });
 
 afterEach(() => {
@@ -36,18 +35,9 @@ const writeWorld = (email: string, cache: Record<string, unknown>) => {
 	return { users, seat };
 };
 
-const libProfile = (users: string, seat: string): string | null => {
-	const launches: string[][] = [];
-	wakeChromeProfile(seat, {
-		usersDir: users,
-		chromeExe: path.join(dir, "browser"),
-		launch: (_exe: string, args: string[]) => {
-			launches.push(args);
-		},
-		sleep: () => undefined,
-	});
-	const flag = launches[0]?.find((a) => a.startsWith("--profile-directory="));
-	return flag ? flag.slice("--profile-directory=".length) : null;
+const libProfile = (users: string, email: string): string | null => {
+	const found = findChromeProfile(email, users);
+	return "profile" in found ? found.profile : null;
 };
 
 const guardProfile = (users: string, seat: string): string | null => {
@@ -119,6 +109,6 @@ describe("the guard and chrome-profile.js match a seat to the same profile (#612
 	])("%s", (_, email, cache, want) => {
 		const { users, seat } = writeWorld(email, cache);
 		expect(guardProfile(users, seat)).toBe(want);
-		expect(libProfile(users, seat)).toBe(want);
+		expect(libProfile(users, email)).toBe(want);
 	});
 });

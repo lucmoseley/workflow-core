@@ -247,8 +247,12 @@ describe("read-console-credit.js", () => {
 	it.each([
 		[
 			"a child that fails",
-			() => ({ status: 1, stdout: "", stderr: "Chrome is closed\nmore" }),
-			"Chrome is closed",
+			() => ({
+				status: 1,
+				stdout: "",
+				stderr: "the browser did not answer\nmore",
+			}),
+			"the browser did not answer",
 		],
 		[
 			"a sign-in page",
@@ -317,7 +321,11 @@ describe("read-console-credit.js", () => {
 		writeCostTable(root);
 		main(["WFC_TEST_KEY"], { runChild: succeeded(report(PAGE)) });
 		main(["WFC_TEST_KEY"], {
-			runChild: () => ({ status: 1, stdout: "", stderr: "Chrome is closed" }),
+			runChild: () => ({
+				status: 1,
+				stdout: "",
+				stderr: "the browser did not answer",
+			}),
 		});
 		const claude = path.join(tmp, "claude");
 		writeClaudeStub(claude, [
@@ -330,7 +338,7 @@ describe("read-console-credit.js", () => {
 		expect(budget).toMatchObject({
 			creditUsd: 170.02,
 			headroomUsd: 170.02,
-			readFailure: expect.stringContaining("Chrome is closed"),
+			readFailure: expect.stringContaining("the browser did not answer"),
 		});
 	});
 
