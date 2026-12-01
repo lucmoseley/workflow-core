@@ -313,6 +313,13 @@ function unreachableRemedy(raw) {
 		: "Needs an authenticated `gh`.";
 }
 
+/** @param {unknown} raw */
+const isMalformedAnswer = (raw) =>
+	raw instanceof Error &&
+	!("stderr" in raw) &&
+	!("status" in raw) &&
+	!("code" in raw);
+
 /**
  * @param {unknown} raw
  * @param {string} [conclusion]
@@ -323,6 +330,12 @@ function raiseGhFailure(raw, conclusion = "No conclusion drawn.") {
 	if (parseGhFailureReason(raw) === "unreachable") {
 		throw skipError(
 			`could not query GitHub issues (${parseErrLine(raw)}).\n      ${unreachableRemedy(raw)} ${conclusion}`,
+		);
+	}
+	if (isMalformedAnswer(raw)) {
+		throw brokenError(
+			`GitHub answered, but the answer was malformed (${parseErrLine(raw)}).\n` +
+				`        ${conclusion} This is a fault in the check, not a finding about the tracker.`,
 		);
 	}
 	const hint =

@@ -417,6 +417,29 @@ describe("a broken call exits loudly at 2", () => {
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain("MAX_BUFFER");
 	});
+
+	it("calls a throw from reading a successful call's answer malformed, not a failed call (#6145)", () => {
+		const stub = stubGhScript(dir, "#!/bin/sh\necho 'not json'\n");
+		const r = runInline(
+			inCheck(
+				`try { JSON.parse(gh(["issue", "list"])); } catch (e) { raiseGhFailure(e); }
+				 return { okLine: "reached the end" };`,
+			),
+			{ ...process.env, WFC_GH: stub.gh },
+		);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain(
+			"BROKEN: GitHub answered, but the answer was malformed (",
+		);
+		expect(r.stderr).not.toContain("the gh call failed");
+	});
+
+	it("still calls a failed child process a failed call", () => {
+		const r = runBroken("HTTP 422: Validation Failed");
+		expect(r.stderr).toContain(
+			"the gh call failed, and not because GitHub was unreachable (HTTP 422: Validation Failed)",
+		);
+	});
 });
 
 describe("the truncation ceiling", () => {
