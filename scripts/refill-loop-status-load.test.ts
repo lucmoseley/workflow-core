@@ -122,7 +122,7 @@ describe("refill-loop.js status's per-call cost (#4821)", () => {
 			"lib/hook-envelope.js",
 			"lib/host-root.js",
 			"lib/inherited-roots.js",
-			"lib/is-under.js",
+			"lib/is-under.mts",
 			"lib/issue-gate.js",
 			"lib/issue-origin.js",
 			"lib/issue-ref.js",

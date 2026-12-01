@@ -3,7 +3,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { runCheck } = require("./lib/check");
-const { isUnder } = require("./lib/is-under.js");
+const { isUnder } = require("./lib/is-under.mts");
 const { escapeRe, requiredGroup } = require("./lib/regex-group");
 const { worktreeRoot } = require("./lib/host-root.js");
 const { readHookCode } = require("./lib/hook-code.js");

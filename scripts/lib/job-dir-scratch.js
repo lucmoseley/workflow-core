@@ -7,7 +7,7 @@ const { readJobDir } = require("./job-paths.js");
 const { remedyKind } = require("./scratch-remedy.js");
 const { ruleOrFallback } = require("./guard-verdict.js");
 const { treeOrHost } = require("./tree-or.js");
-const { isUnder } = require("./is-under.js");
+const { isUnder } = require("./is-under.mts");
 
 /**
  * @typedef {import("./core-contract.js").CoreContext} CoreContext

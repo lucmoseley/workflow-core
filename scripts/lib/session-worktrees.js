@@ -8,7 +8,7 @@ const {
 	jobStorePath,
 	readJobRecordAt,
 } = require("./job-paths.js");
-const { isUnder, relativeUnder } = require("./is-under.js");
+const { isUnder, relativeUnder } = require("./is-under.mts");
 
 /**
  * @typedef {{sessionId: string, name: string|null}} Owner

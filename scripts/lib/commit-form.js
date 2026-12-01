@@ -1,7 +1,7 @@
 const { closingMatch } = require("./closing-keyword.js");
 const { denyText, ruleOrFallback } = require("./guard-verdict.js");
 const { ruleModule } = require("./rule-gates.js");
-const { isUnder, relativeUnder } = require("./is-under.js");
+const { isUnder, relativeUnder } = require("./is-under.mts");
 const {
 	commitPathsArgs,
 	normAbs,

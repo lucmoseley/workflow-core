@@ -1,5 +1,5 @@
 const { absolute } = require("./shell-words.js");
-const { isUnder, relativeUnder } = require("./is-under.js");
+const { isUnder, relativeUnder } = require("./is-under.mts");
 
 /** @typedef {{ pwd: string, jobDir: string | null }} Where */
 

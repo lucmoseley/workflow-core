@@ -18,7 +18,7 @@ const {
 	registryTexts,
 	unvettableText,
 } = require("./package-vetting.js");
-const { isUnder } = require("./is-under.js");
+const { isUnder } = require("./is-under.mts");
 const { parseCommand, walkCommands } = require("./shell-parse.js");
 const { literal, scanFlags } = require("./shell-words.js");
 

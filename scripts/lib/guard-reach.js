@@ -13,7 +13,7 @@ const {
 	RULE_ARG_RE,
 } = require("./rule-emission-calls.js");
 const { RULES_DIR } = require("./rule-text.js");
-const { isUnder } = require("./is-under.js");
+const { isUnder } = require("./is-under.mts");
 
 const DISPATCH_KIT = "scripts/lib/guard-dispatch.js";
 

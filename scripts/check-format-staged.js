@@ -15,7 +15,7 @@ const {
 const { caught } = require("./lib/caught.js");
 const { ciRunsHint } = require("./lib/ci-runs.js");
 const { readBlob, spawn, readStagedDiff } = require("./lib/staged");
-const { relativeUnder } = require("./lib/is-under.js");
+const { relativeUnder } = require("./lib/is-under.mts");
 const { scriptPath } = require("./lib/script-path.js");
 
 /** @typedef {import("./lib/check").Ctx} Ctx */

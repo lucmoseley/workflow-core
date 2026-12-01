@@ -7,7 +7,7 @@ const {
 	tokenize,
 	topLevelItems,
 } = require("./python-lex.js");
-const { relativeUnder } = require("./is-under.js");
+const { relativeUnder } = require("./is-under.mts");
 const { heldInShape } = require("./read-site-shapes.js");
 
 /** @typedef {import("./python-lex.js").Token} Token */

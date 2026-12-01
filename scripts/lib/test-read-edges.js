@@ -18,7 +18,7 @@ const {
 	isTestKind,
 } = require("./test-kind.js");
 const { pythonUnseenSites } = require("./python-test-reads.js");
-const { isUnder } = require("./is-under.js");
+const { isUnder } = require("./is-under.mts");
 const { asObject, objectsIn } = require("./json-shape.js");
 const { programLibs } = require("./program-libs.js");
 const {

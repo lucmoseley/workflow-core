@@ -1,5 +1,5 @@
 const path = require("node:path");
-const { relativeUnder } = require("./is-under.js");
+const { relativeUnder } = require("./is-under.mts");
 const { isNode, pairValue, repoPath } = require("./read-audit-paths.js");
 const { orFallback } = require("./caught.js");
 

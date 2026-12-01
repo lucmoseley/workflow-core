@@ -20,7 +20,7 @@ const {
 	fillRunReport,
 } = require("./lib/suite-handoff.js");
 const { sample: sampleCpu } = require("./lib/cpu-sample.js");
-const { relativeUnder } = require("./lib/is-under.js");
+const { relativeUnder } = require("./lib/is-under.mts");
 const { ignoreFailure } = require("./lib/caught.js");
 const { foldCached, readCachedHandoff } = require("./lib/pass-store.js");
 

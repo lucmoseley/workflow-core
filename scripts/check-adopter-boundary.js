@@ -5,7 +5,7 @@ const { runCheck } = require("./lib/check");
 const { readText } = require("./lib/file-read.js");
 const { worktreeRoot } = require("./lib/host-root.js");
 const { spawnGitSync } = require("./lib/git.js");
-const { isUnder } = require("./lib/is-under.js");
+const { isUnder } = require("./lib/is-under.mts");
 const { initPaths } = require("./lib/init-adopter-core.js");
 const { MODULES } = require("./lib/workflow-core-config.js");
 

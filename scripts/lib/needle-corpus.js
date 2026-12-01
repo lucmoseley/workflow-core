@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
-const { isUnder } = require("./is-under.js");
+const { isUnder } = require("./is-under.mts");
 const { asObject, objectsIn } = require("./json-shape.js");
 const { isCollectedTestOrConftest } = require("./test-kind.js");
 

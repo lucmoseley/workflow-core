@@ -16,7 +16,7 @@ const {
 const { execGit, gitCommonDir } = require("./lib/git.js");
 const { isCutOver } = require("./lib/cutover.js");
 const { mainCheckout } = require("./lib/main-checkout.js");
-const { isUnder } = require("./lib/is-under.js");
+const { isUnder } = require("./lib/is-under.mts");
 const { commitSha } = require("./lib/commit-sha.js");
 
 const SIDECAR = ".agents/vendored-skill-edits.json";

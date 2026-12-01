@@ -45,7 +45,7 @@ const {
 	PS_TIMEOUT_MS,
 } = require("./suite-ladder.js");
 const { WHOLE_SUITE_WORKERS } = require("./suite-bounded.js");
-const { isUnder } = require("./is-under.js");
+const { isUnder } = require("./is-under.mts");
 const {
 	DEFAULT_SESSION_DRAW,
 	DRAW_Z,

@@ -147,7 +147,7 @@ const {
 	readUntrackedFiles,
 } = require("./lib/dirty-tree.js");
 const { shellQuote } = require("./lib/sh-quote.js");
-const { relativeUnder } = require("./lib/is-under.js");
+const { relativeUnder } = require("./lib/is-under.mts");
 const {
 	SUITE_NOT_RUN_EXIT,
 	runPastLoadHold,

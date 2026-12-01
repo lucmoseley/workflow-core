@@ -3,7 +3,7 @@ const { gitReader, GIT_TIMEOUT_MS, SHORT_SHA } = require("./git.js");
 const { REMOTE, VERIFIED_BRANCH, VERIFIED_REF } = require("./landing-refs.js");
 const { scriptPath } = require("./script-path.js");
 const { realKey } = require("./deref.js");
-const { isUnder } = require("./is-under.js");
+const { isUnder } = require("./is-under.mts");
 const { worktreePaths } = require("./worktree-paths.js");
 
 const BRANCH = "main";

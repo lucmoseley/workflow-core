@@ -6,7 +6,7 @@ const { pidLock } = require("./pid-lock.js");
 const { linkOf } = require("./pinned-code.js");
 const { procRoot } = require("./proc-root.mts");
 const { refillPath } = require("./refill-dir.js");
-const { relativeUnder } = require("./is-under.js");
+const { relativeUnder } = require("./is-under.mts");
 
 const PROGRAM_NAME = "refill-loop.js";
 const PROGRAM = path.join("scripts", PROGRAM_NAME);

@@ -1,7 +1,7 @@
 const path = require("node:path");
 const { withoutGitRedirects } = require("./git-local-env.js");
 const { GIT_VALUED } = require("./git-options.js");
-const { isUnder } = require("./is-under.js");
+const { isUnder } = require("./is-under.mts");
 const { asObject, stringMembers } = require("./json-shape.js");
 const { GIT_EVENTS, SHOWN_MAX, toPosix } = require("./read-audit-paths.js");
 

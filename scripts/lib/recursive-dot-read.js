@@ -10,7 +10,7 @@ const { escapeRe } = require("./regex-group.js");
 const { findStarts, literal, runText, scanFlags } = require("./shell-words.js");
 const { trimEndRun, trimRun } = require("./trim-run.mts");
 const { treeOr } = require("./tree-or.js");
-const { relativeUnder } = require("./is-under.js");
+const { relativeUnder } = require("./is-under.mts");
 
 /**
  * @typedef {object} DotReadPorts

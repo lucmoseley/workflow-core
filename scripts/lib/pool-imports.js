@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { runEnd } = require("./backtick-run.js");
 const { caught } = require("./caught.js");
-const { relativeUnder } = require("./is-under.js");
+const { relativeUnder } = require("./is-under.mts");
 const { requiredGroup } = require("./regex-group.js");
 
 const MAX_HOPS = 5;

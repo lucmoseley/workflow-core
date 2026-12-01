@@ -5,7 +5,7 @@ const { hostRoot, sessionTree } = require("./lib/host-root.js");
 const { runCommand } = require("./lib/run-command.js");
 const { systemctl, systemdRun } = require("./lib/systemd-bins.js");
 const { writeFd } = require("./lib/write-fd.js");
-const { relativeUnder } = require("./lib/is-under.js");
+const { relativeUnder } = require("./lib/is-under.mts");
 const { escapeRe } = require("./lib/regex-group.js");
 
 const UNIT = "wfc-orphan-sweep";

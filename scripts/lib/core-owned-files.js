@@ -46,7 +46,7 @@ const { gh, ghJson, parseErrLine } = require("./gh.js");
 const { caught } = require("./caught.js");
 const { asObject, objectsOrThrow } = require("./json-shape.js");
 const { readText, dataOrThrow } = require("./file-read.js");
-const { isUnder } = require("./is-under.js");
+const { isUnder } = require("./is-under.mts");
 const {
 	HOST_REGISTRATIONS,
 	HOST_NEEDLES,

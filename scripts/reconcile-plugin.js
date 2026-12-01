@@ -21,7 +21,7 @@ const {
 const { claudeBin } = require("./lib/claude-bin.js");
 const { requiredGroup } = require("./lib/regex-group.js");
 const { hostRoot } = require("./lib/host-root.js");
-const { relativeUnder } = require("./lib/is-under.js");
+const { relativeUnder } = require("./lib/is-under.mts");
 const { realKey } = require("./lib/deref.js");
 const { fixByHand, materialisePlugin } = require("./lib/materialise-plugin.js");
 const { writeReport } = require("./lib/notify-report.js");

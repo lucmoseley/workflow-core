@@ -1,5 +1,5 @@
 const path = require("node:path");
-const { relativeUnder } = require("./is-under.js");
+const { relativeUnder } = require("./is-under.mts");
 const { asObject } = require("./json-shape.js");
 
 /** @param {string} file */

@@ -657,7 +657,7 @@ const {
 } = require("./lib/guard-digest.js");
 const { isHookShim, shimAnnotation } = require("./lib/hook-shim.js");
 const { coreDenyTexts, decideModule } = require("./lib/core-deny-text.js");
-const { isUnder, relativeUnder } = require("./lib/is-under.js");
+const { isUnder, relativeUnder } = require("./lib/is-under.mts");
 
 function readHuskyHooks() {
 	const abs = path.join(root, HUSKY_DIR);

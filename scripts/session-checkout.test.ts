@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 import vitestConfig from "../vitest.config";
 import { coreFile } from "./lib/core-path-testkit";
 import { defineTemplate, mkDirOutsideRepo } from "./lib/git-fixture";
-import { isUnder } from "./lib/is-under.js";
+import { isUnder } from "./lib/is-under.mts";
 import {
 	buildBashPayload,
 	dispatchCoreOutput,

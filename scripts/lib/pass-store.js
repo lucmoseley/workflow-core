@@ -9,7 +9,7 @@ const {
 } = require("./retained-jsonl.js");
 const { readJsonl } = require("./jsonl.js");
 const { readText } = require("./file-read.js");
-const { isUnder } = require("./is-under.js");
+const { isUnder } = require("./is-under.mts");
 const { isSteadyUnder, readSteady } = require("./run-steadiness.js");
 const { execGit, spawnGitSync, GIT_TIMEOUT_MS } = require("./git.js");
 const { CHILD_MAX_BUFFER } = require("./child-buffer.mts");

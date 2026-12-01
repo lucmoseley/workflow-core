@@ -20,7 +20,7 @@ const {
 const { caught, orFallback } = require("./lib/caught.js");
 const { isZeroed, parseJsonlRow } = require("./lib/jsonl.js");
 const { execGit } = require("./lib/git.js");
-const { relativeUnder } = require("./lib/is-under.js");
+const { relativeUnder } = require("./lib/is-under.mts");
 
 const USAGE = `Usage: node ${scriptPath("retro-transcript.js")} <session.jsonl> [--out <path>]
 

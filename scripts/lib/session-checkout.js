@@ -21,7 +21,7 @@ const {
 	spawnGitSync,
 } = require("./git.js");
 const { gitTopLevel } = require("./host-root.js");
-const { relativeUnder } = require("./is-under.js");
+const { relativeUnder } = require("./is-under.mts");
 const { MOVED, MOVED_LINE } = require("./land-refusal.js");
 const { runStartLander } = require("./lander-start.js");
 const {

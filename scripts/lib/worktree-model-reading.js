@@ -1,6 +1,6 @@
 const { MOVED_LINE } = require("./land-refusal.js");
 const { QUEUE_PREFIX, VERIFIED_REF } = require("./landing-refs.js");
-const { isUnder, relativeUnder } = require("./is-under.js");
+const { isUnder, relativeUnder } = require("./is-under.mts");
 const { escapeRe } = require("./regex-group.js");
 const { WORKTREES } = require("./worktree-dirs.js");
 

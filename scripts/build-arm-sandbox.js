@@ -15,7 +15,7 @@ const {
 const { flagValue, parseOrExit } = require("./lib/cli-args");
 const { writeFd } = require("./lib/write-fd.js");
 const { jobStorePath } = require("./lib/job-paths.js");
-const { isUnder, relativeUnder } = require("./lib/is-under.js");
+const { isUnder, relativeUnder } = require("./lib/is-under.mts");
 const { escapeRe } = require("./lib/regex-group.js");
 const {
 	SELF_PLUGIN_DIR,

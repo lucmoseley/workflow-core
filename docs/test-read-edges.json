@@ -40126,7 +40126,7 @@
 			"scripts/refill-loop-run.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/lib/is-under.js": [
+		"scripts/lib/is-under.mts": [
 			"scripts/admission.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",

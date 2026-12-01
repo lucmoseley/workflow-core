@@ -3,7 +3,7 @@ const path = require("node:path");
 const { readText: readFileText } = require("./file-read.js");
 const { gitOutcome, HOOK_GIT_TIMEOUT_MS } = require("./git.js");
 const { sharedReaders } = require("./kit-context.js");
-const { relativeUnder } = require("./is-under.js");
+const { relativeUnder } = require("./is-under.mts");
 
 /**
  * @typedef {import("./kit-context.js").KitContext} KitContext

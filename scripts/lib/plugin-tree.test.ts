@@ -14,7 +14,7 @@ import {
 	it,
 	vi,
 } from "vitest";
-import { isUnder } from "./is-under.js";
+import { isUnder } from "./is-under.mts";
 import { isLeftBehind, LEFT_BEHIND } from "./left-behind.js";
 import { buildTree, isShipped } from "./plugin-tree.js";
 import {

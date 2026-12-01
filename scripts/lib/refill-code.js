@@ -1,7 +1,7 @@
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
-const { isUnder } = require("./is-under.js");
+const { isUnder } = require("./is-under.mts");
 const { readProcCwd } = require("./claude-sessions.js");
 const { REAL_PROC, procRoot } = require("./proc-root.mts");
 const { parentInFields, readStatFields } = require("./proc-stat.js");

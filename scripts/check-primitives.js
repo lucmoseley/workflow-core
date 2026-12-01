@@ -75,7 +75,7 @@ function countBreaches(script, root) {
 function countTestBreaches(file, root, { command, canary }) {
 	// #6031
 	const { proofState } = require("./lib/verdict-probe.js");
-	const { relativeUnder } = require("./lib/is-under.js");
+	const { relativeUnder } = require("./lib/is-under.mts");
 	const plan = planTestRun({
 		command,
 		rel: relativeUnder(root, file),

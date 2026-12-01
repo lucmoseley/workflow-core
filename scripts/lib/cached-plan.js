@@ -3,7 +3,7 @@ const path = require("node:path");
 const { buildCachedBanner, foldCached, lookup } = require("./pass-store.js");
 const { bareWords } = require("./suite-bounded.js");
 const { JS_TEST_FILE } = require("./test-kind.js");
-const { relativeUnder } = require("./is-under.js");
+const { relativeUnder } = require("./is-under.mts");
 const {
 	CLOSURE_ROOTS,
 	markerFrom,

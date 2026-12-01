@@ -4,7 +4,7 @@ const { remedyKind } = require("./scratch-remedy.js");
 const { SCRATCH_DIR } = require("./scratch-dir.js");
 const { shellQuote } = require("./sh-quote.js");
 const { ruleOrFallback } = require("./guard-verdict.js");
-const { isUnder, relativeUnder } = require("./is-under.js");
+const { isUnder, relativeUnder } = require("./is-under.mts");
 
 /**
  * @typedef {import("./core-contract.js").CoreContext} CoreContext

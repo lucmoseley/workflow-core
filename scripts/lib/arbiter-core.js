@@ -11,7 +11,7 @@ const { realKey } = require("./deref.js");
 const { SCRATCH_DIR } = require("./scratch-dir.js");
 const { hostRoot, worktreeRoot } = require("./host-root.js");
 const { caught, ignoreFailure, orFallback } = require("./caught.js");
-const { relativeUnder } = require("./is-under.js");
+const { relativeUnder } = require("./is-under.mts");
 
 /** @typedef {import("./arbiter-records.js").LockRecord} LockRecord */
 /** @typedef {import("./arbiter-records.js").Identity} Identity */

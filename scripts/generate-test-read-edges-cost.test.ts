@@ -64,7 +64,7 @@ describe("generate-test-read-edges.js --check's per-call cost (#5746)", () => {
 			"lib/guard-reach.js",
 			"lib/hook-deadline.js",
 			"lib/host-root.js",
-			"lib/is-under.js",
+			"lib/is-under.mts",
 			"lib/js-lex.js",
 			"lib/json-shape.js",
 			"lib/line-scan.js",

@@ -1,5 +1,5 @@
 const path = require("node:path");
-const { isUnder } = require("./is-under.js");
+const { isUnder } = require("./is-under.mts");
 const { requiredGroup } = require("./regex-group.js");
 
 // guess: enough to recognise a worktree by, #5806
