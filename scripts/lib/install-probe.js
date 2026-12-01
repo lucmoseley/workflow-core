@@ -5,6 +5,7 @@ const {
 	coreRoot,
 	coreIsCheckout,
 	withCoreListing,
+	CORE_DIRS,
 } = require("./script-path.js");
 const { readTreeListing } = require("./tree-listing.js");
 const { isCoreRoot } = require("./core-hooks.js");
@@ -46,7 +47,7 @@ function makeInstallProbe(core) {
 	);
 	fs.mkdirSync(root);
 	if (core)
-		for (const dir of ["scripts", "docs"])
+		for (const dir of CORE_DIRS)
 			fs.symlinkSync(path.join(core, dir), path.join(root, dir));
 	return {
 		root,
@@ -63,12 +64,12 @@ function makeInstallProbe(core) {
 function asInstall(root, read) {
 	if (!coreIsCheckout()) return read();
 	const store = installStore(root);
-	const listing = isCoreRoot(root) ? readTreeListing(root) : undefined;
+	const listing = isCoreRoot(root) ? readTreeListing(root) : null;
 	const probe = makeInstallProbe(listing ? null : coreRoot());
 	const before = process.env.WFC_SCRIPT_ROOT;
 	process.env.WFC_SCRIPT_ROOT = probe.root;
 	try {
-		return withCoreListing(listing ?? null, () =>
+		return withCoreListing(listing, () =>
 			withRuleStore(store.dir, store.fallback, () =>
 				withHostRootSpelling(HOST_ROOT_STANDIN, read),
 			),

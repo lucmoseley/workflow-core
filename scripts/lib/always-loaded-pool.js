@@ -27,9 +27,9 @@ function getPoolFiles(at = {}) {
 	return files;
 }
 
-/** @param {string} [root] @returns {string | null} */
+/** @param {string} root @returns {string | null} */
 const readDeclaredStyle = (root) =>
-	readConfig(root === undefined ? {} : { root }).overrides.output_style || null;
+	readConfig({ root }).overrides.output_style || null;
 
 /**
  * @param {string} root

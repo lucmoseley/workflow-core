@@ -169,6 +169,14 @@ describe("readFileAt — one file's text at a revision or in the index (#3139)",
 		expect(lib.readFileAt(tree, "dir/f", { cwd: root })).toBe("committed\n");
 	});
 
+	it("answers undefined where the revision names a blob, neither commit nor tree", () => {
+		const blob = execFileSync("git", ["rev-parse", "HEAD:dir/f"], {
+			cwd: root,
+			encoding: "utf8",
+		}).trim();
+		expect(lib.readFileAt(blob, "dir/f", { cwd: root })).toBeUndefined();
+	});
+
 	it("answers null where the path is absent, at a revision and in the index", () => {
 		expect(lib.readFileAt("HEAD", "gone", { cwd: root })).toBeNull();
 		expect(lib.readFileAt("", "gone", { cwd: root })).toBeNull();
