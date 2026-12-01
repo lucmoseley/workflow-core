@@ -26,24 +26,26 @@ const storeCovering =
 		notice: null,
 	});
 
-it("names the touched tests the pass store holds no pass for, of all it touched", () => {
+it("names the touched tests the pass store holds no pass for, of all it touched, and the declared `commands.test` that runs them (#6111)", () => {
 	const c = readUncovered("/w", {
 		select: () => ({ files: ["a.test.ts", "b.test.ts", "c.test.ts"] }),
 		look: storeCovering(["b.test.ts"]),
 		storeRoot: "/root",
+		readTestCommand: () => "bash test/all.sh",
 	});
 
 	expect(c).toEqual({
 		files: ["a.test.ts", "c.test.ts"],
 		touched: 3,
 		notice: null,
+		command: "bash test/all.sh",
 	});
 	expect(buildCoverageWarning(c)).toBe(
 		[
 			"warning: no local pass covers 2 of the 3 test files your work touches, so the lander runs them first, and a red there costs a lander run and a drop (#5016):",
 			"  a.test.ts",
 			"  c.test.ts",
-			"Run them with `npm run test`, which selects them and skips what a pass covers. The push stands: the lander still runs the full suite.",
+			"Run them with `bash test/all.sh`. The push stands: the lander still runs the full suite.",
 		].join("\n"),
 	);
 });
@@ -76,7 +78,7 @@ it("warns nothing and asks no store where the work touches no test", () => {
 	expect(buildCoverageWarning(c)).toBeNull();
 });
 
-it("carries the pass store's own fault notice under the files it then counts uncovered", () => {
+it("carries the pass store's own fault notice under the files it then counts uncovered, naming the core runner where no `commands.test` is declared (#6111)", () => {
 	const c = readUncovered("/w", {
 		select: () => ({ files: ["a.test.ts"] }),
 		look: (files) => ({
@@ -86,6 +88,7 @@ it("carries the pass store's own fault notice under the files it then counts unc
 			notice: "pass store: unreadable — every selected file runs (#4790).",
 		}),
 		storeRoot: "/root",
+		readTestCommand: () => null,
 	});
 
 	expect(buildCoverageWarning(c)).toBe(
@@ -93,7 +96,7 @@ it("carries the pass store's own fault notice under the files it then counts unc
 			"warning: no local pass covers 1 of the 1 test file your work touches, so the lander runs it first, and a red there costs a lander run and a drop (#5016):",
 			"  a.test.ts",
 			"pass store: unreadable — every selected file runs (#4790).",
-			"Run them with `npm run test`, which selects them and skips what a pass covers. The push stands: the lander still runs the full suite.",
+			"Run them with `node scripts/run-vitest.js`. The push stands: the lander still runs the full suite.",
 		].join("\n"),
 	);
 });
