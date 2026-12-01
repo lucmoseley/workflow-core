@@ -5,17 +5,19 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { runInProcess } from "./lib/run-in-process";
-
-const {
-	registeredGuards,
-	subjectsFor,
-	registryDrift,
-} = require("./lib/guard-fires.js");
-const { readRunningHooks } = require("./lib/core-hooks.js");
 // code-edges loads: ../self-plugin/hooks/hooks.json
 // code-edges loads: ../hooks/hooks.json
-const { rows, scan, parseSince } = require("./count-guard-fires.js");
+import { parseSince, rows, scan } from "./count-guard-fires.js";
+import { readRunningHooks } from "./lib/core-hooks.js";
+import { readManifest } from "./lib/guard-cores.js";
+import {
+	hostNeedlesFile,
+	readNeedles,
+	registeredGuards,
+	registryDrift,
+	subjectsFor,
+} from "./lib/guard-fires.js";
+import { runInProcess } from "./lib/run-in-process";
 
 const ROOT = path.resolve(__dirname, "..");
 const needles = JSON.parse(
@@ -31,7 +33,6 @@ const registeredKeys = [
 ];
 
 const { needleDrift } = require("./lib/needle-corpus.js");
-const { readManifest } = require("./lib/guard-cores.js");
 const {
 	emissionMatches,
 	RULE_ARG_RE,
@@ -815,19 +816,19 @@ describe("parseSince", () => {
 
 	it("refuses a non-UTC offset instead of reading it as UTC, naming --since", () => {
 		const r = parseSince("2026-08-22T00:00:00+07:00");
-		expect(r.ok).toBe(false);
+		if (r.ok) throw new Error("expected --since to be refused");
 		expect(r.error).toContain("--since must be UTC");
 	});
 
 	it("refuses a date that does not exist rather than rolling it forward", () => {
 		const r = parseSince("2026-02-30");
-		expect(r.ok).toBe(false);
+		if (r.ok) throw new Error("expected --since to be refused");
 		expect(r.error).toContain("not a real date/time");
 	});
 
 	it("refuses a space-separated spelling", () => {
 		const r = parseSince("2026-08-22 12:00:00");
-		expect(r.ok).toBe(false);
+		if (r.ok) throw new Error("expected --since to be refused");
 		expect(r.error).toContain("--since needs an ISO date");
 	});
 
@@ -838,7 +839,6 @@ describe("parseSince", () => {
 });
 
 describe("readNeedles", () => {
-	const { hostNeedlesFile, readNeedles } = require("./lib/guard-fires.js");
 	const coreKey = Object.keys(needles.guards)[0];
 	let root: string;
 	beforeEach(() => {
@@ -860,7 +860,7 @@ describe("readNeedles", () => {
 			clashes,
 			extra,
 		} = hostHolding({ guards: { "b.sh": { needles: [] } } });
-		expect(Object.keys(merged.guards)).toEqual([
+		expect(Object.keys(merged.guards ?? {})).toEqual([
 			...Object.keys(needles.guards),
 			"b.sh",
 		]);
@@ -884,12 +884,7 @@ describe("readNeedles", () => {
 });
 
 describe("rows", () => {
-	const scanned = {
-		rolled: new Map(),
-		mentions: new Map(),
-		sessions: new Map(),
-		unreadable: [],
-	};
+	const scanned = scan([], [], false);
 
 	it("leads with the flagged candidate even when the registry lists it last", () => {
 		const registry = {

@@ -3,9 +3,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { resolveScriptPaths } from "./script-path.js";
+import { walkCommand } from "./walk-command.js";
 
-const { walkCommand } = require("./walk-command.js");
-const { resolveScriptPaths } = require("./script-path.js");
 const { keptSpawn } = require("./kept-spawn.js");
 
 describe("walkCommand (#5286)", () => {

@@ -46,10 +46,12 @@ import {
 	waitFor,
 } from "./lib/bg-run-testkit";
 import { ignoreFailure } from "./lib/caught.js";
+import { monotonicMs } from "./lib/clock.js";
 import { readText } from "./lib/file-read.js";
 import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture";
 import { isDead } from "./lib/process-fixture";
 import { shellQuote } from "./lib/sh-quote.mts";
+import { DEADLINE_ENV } from "./lib/suite-ceiling.js";
 
 bgRunRoot();
 
@@ -566,9 +568,6 @@ describe("the launch log (mantahostels#2763) — the kill log's denominator", ()
 });
 
 describe("the suite ceiling's backstop (#2704)", () => {
-	const { DEADLINE_ENV } = require("./lib/suite-ceiling.js");
-	const { monotonicMs } = require("./lib/clock.js");
-
 	const monoS = () => Math.floor(monotonicMs() / 1000);
 
 	const wedged = (name: string, ago: number, spawnDelayS = 0) => {

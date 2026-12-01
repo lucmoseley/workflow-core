@@ -1,18 +1,14 @@
 // @vitest-environment node
 
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { freshSandbox } from "./lib/arbiter-testkit";
 import { installLib } from "./lib/lib-install-testkit";
+import { base as notifyBase, readReport } from "./lib/notify-report.js";
+import { present } from "./lib/present-testkit";
+import { UNRESOLVED_ROOT_SLUG } from "./lib/project-slug.js";
 import { runInProcess } from "./lib/run-in-process.js";
-
-const { UNRESOLVED_ROOT_SLUG } = createRequire(__filename)(
-	"./lib/project-slug.js",
-);
-
-const notify = createRequire(__filename)("./lib/notify-report.js");
 
 const SCRIPT = path.join(__dirname, "check-guard-errors.js");
 
@@ -22,7 +18,7 @@ const sb = freshSandbox((fresh) =>
 
 const logPath = () => sb.errorLog();
 
-const stampPath = () => path.join(notify.base(), "guard-errors.notified");
+const stampPath = () => path.join(notifyBase(), "guard-errors.notified");
 
 function logAt(when: Date, what: string, where = "guard-file-claim.sh") {
 	fs.appendFileSync(logPath(), `${when.toISOString()}\t${where}\t${what}\n`);
@@ -194,7 +190,7 @@ describe("--notify — the quiet path", () => {
 
 			for (const _ of [1, 2]) {
 				expect(persist(["--notify"]).status).toBe(0);
-				expect(notify.readReport("guard-errors").text).toContain(
+				expect(present(readReport("guard-errors")).text).toContain(
 					"jq not found",
 				);
 			}
@@ -207,7 +203,9 @@ describe("--notify — the quiet path", () => {
 
 			expect(fs.existsSync(stampPath())).toBe(false);
 			expect(
-				JSON.parse(notify.readReport("guard-errors").stamp)[logPath()],
+				JSON.parse(present(present(readReport("guard-errors")).stamp))[
+					logPath()
+				],
 			).toMatch(/^\d+\t[0-9a-f]{16}$/);
 		});
 

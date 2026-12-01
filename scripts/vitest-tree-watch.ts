@@ -4,6 +4,8 @@ import { caught } from "./lib/caught.js";
 import type { FileResult } from "./lib/pass-store.js";
 import { isRowlessRun, record as recordFileResults } from "./lib/pass-store.js";
 import { install, readAudits, remove } from "./lib/read-audit.js";
+import { readRunAdmission, readRunMemory } from "./lib/run-memory.js";
+import { readLaunch, takeRunReport } from "./lib/suite-handoff.js";
 import {
 	FAIL_STORE,
 	failureRecoveryCommand,
@@ -17,10 +19,8 @@ import { endOfRunTreeIdentity, format } from "./lib/tree-drift.js";
 
 const require = createRequire(import.meta.url);
 const { watchRun, unwatchedRun } = require("./lib/run-steadiness.js");
-const { readLaunch, takeRunReport } = require("./lib/suite-handoff.js");
 const { hasOwnScopeHitCap } = require("./lib/user-scope.js");
 const { keepRun } = require("./lib/row-measure.js");
-const { readRunAdmission, readRunMemory } = require("./lib/run-memory.js");
 
 let treeRoot = process.cwd();
 

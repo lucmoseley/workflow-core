@@ -1,14 +1,12 @@
 // @vitest-environment node
 
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type * as NotifyReport from "./lib/notify-report.js";
+import { record, recordsDir } from "./lib/hook-record.js";
+import { base as notifyBase, readReport } from "./lib/notify-report.js";
 import { runInProcess } from "./lib/run-in-process.js";
-
-const hookRecord = createRequire(__filename)("./lib/hook-record.js");
 
 const SCRIPT = path.resolve(__dirname, "check-stop-guard-outcomes.js");
 const GUARD = "guard-priced-options";
@@ -21,7 +19,7 @@ let crumbs: string;
 beforeEach(() => {
 	dir = fs.mkdtempSync(path.join(os.tmpdir(), "stopguard-"));
 	home = fs.mkdtempSync(path.join(os.tmpdir(), "stopguard-home-"));
-	crumbs = hookRecord.recordsDir(dir);
+	crumbs = recordsDir(dir);
 	fs.mkdirSync(crumbs, { recursive: true });
 });
 
@@ -207,7 +205,7 @@ describe("the routes that say the fix itself is failing (mantahostels#1275, mant
 
 	it("reads each route off the lines hook-record.js writes", () => {
 		const rec = (outcome: string, source: string, message: string) =>
-			hookRecord.record({
+			record({
 				root: dir,
 				guard: GUARD,
 				sessionId: "session-rec",
@@ -366,10 +364,6 @@ describe("what --notify says twice", () => {
 	});
 
 	describe("under persist mode", () => {
-		const notify: typeof NotifyReport = createRequire(__filename)(
-			"./lib/notify-report.js",
-		);
-
 		beforeEach(() => {
 			vi.stubEnv("HOME", home);
 			vi.stubEnv("CLAUDE_CONFIG_DIR", path.join(home, ".claude"));
@@ -382,7 +376,7 @@ describe("what --notify says twice", () => {
 			});
 
 		const stampPath = () =>
-			path.join(notify.base(), "stop-guard-outcomes.notified");
+			path.join(notifyBase(), "stop-guard-outcomes.notified");
 
 		it("writes a fresh report on every run, however stamped", () => {
 			spread(GUARD, 60, blind);
@@ -391,7 +385,7 @@ describe("what --notify says twice", () => {
 
 			for (const _ of [1, 2]) {
 				expect(persist().status).toBe(0);
-				const report = notify.readReport("stop-guard-outcomes");
+				const report = readReport("stop-guard-outcomes");
 				expect(report?.outcome).toBe("FAIL");
 				expect(report?.text).toMatch(/BLIND|no verdict/);
 			}
@@ -403,7 +397,7 @@ describe("what --notify says twice", () => {
 			persist();
 
 			expect(fs.existsSync(stampPath())).toBe(false);
-			expect(notify.readReport("stop-guard-outcomes")?.stamp).toContain(GUARD);
+			expect(readReport("stop-guard-outcomes")?.stamp).toContain(GUARD);
 		});
 	});
 });

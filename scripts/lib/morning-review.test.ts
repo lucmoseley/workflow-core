@@ -1,4 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { type MinuteLine, readout, type TickRecord } from "./concurrency.js";
+import { incidentTitle } from "./earlyoom-kills.js";
+import { basisFaults } from "./issue-gate.js";
+import { buildEpisodeTitle } from "./process-runaways.js";
+import { titleFirstLinks } from "./title-first-links.js";
 
 const {
 	parseEntries,
@@ -10,9 +15,6 @@ const {
 	windowStart,
 } = require("./morning-review.js");
 const { buildAbsentRepos, buildRepoStart } = require("./review-carry.js");
-const { basisFaults } = require("./issue-gate.js");
-const { readout } = require("./concurrency.js");
-const { titleFirstLinks } = require("./title-first-links.js");
 
 const SINCE = "2026-10-17T07:00:00Z";
 const NOW = "2026-10-18T07:00:00Z";
@@ -47,7 +49,7 @@ const MIN = 60 * 1000;
 
 const QUIET_IDLE = { trackers: [], loopRunning: true, damaged: [] };
 
-const concurrencyOver = (ticks: unknown[], minutes: unknown[] | null) => {
+const concurrencyOver = (ticks: TickRecord[], minutes: MinuteLine[] | null) => {
 	const r = (windowMs: number) =>
 		readout({ ticks, minutes, now: Date.parse(NOW), windowMs });
 	return { day: r(DAY), week: r(7 * DAY) };
@@ -408,7 +410,6 @@ describe("renderReview (#2011)", () => {
 			],
 			unjoined: null,
 		};
-		const { incidentTitle } = require("./earlyoom-kills.js");
 		const body = render(
 			[{ repo: "acme/a", entries: [], stalls: [], closed: [] }],
 			[],
@@ -426,7 +427,6 @@ describe("renderReview (#2011)", () => {
 	});
 
 	it("lists the window's process runaways with what each killed and its ticket (#3807)", () => {
-		const { buildEpisodeTitle } = require("./process-runaways.js");
 		const buildEpisode = (since: string, ts: string, killed: number[]) => ({
 			since,
 			argv: "x",
@@ -469,7 +469,6 @@ describe("renderReview (#2011)", () => {
 	});
 
 	it("counts only kills inside the window, and says why the journal or the tracker did not read (#3094)", () => {
-		const { incidentTitle } = require("./earlyoom-kills.js");
 		const buildAt = (iso: string, pid: number) => ({
 			at: iso,
 			pid,
@@ -547,6 +546,7 @@ describe("renderReview (#2011)", () => {
 				at: new Date(now - 20 * MIN).toISOString(),
 				live: null,
 				ceiling: null,
+				working: null,
 				binding: { limit: "CPU", why: "load" },
 				also: [],
 				memory: null,

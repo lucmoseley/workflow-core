@@ -14,19 +14,10 @@ import {
 	vi,
 } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
+import { decide } from "./citation-write.js";
 import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
+import { hostAdapters } from "./guard-host-ports.js";
 import { fakeKitContext } from "./kit-context-fake";
-
-const { decide } = require("./citation-write.js") as {
-	decide: (file: string, ctx: Record<string, unknown>) => unknown;
-};
-const { hostAdapters } = require("./guard-host-ports.js") as {
-	hostAdapters: (root: string, log: (what: string) => void) => Ports;
-};
-
-type Ports = Record<string, unknown> & {
-	git: (args: string[], noMatch: number[]) => unknown;
-};
 
 const cite = (n: number) => `${"mantahostels"}#${n}`;
 
@@ -81,6 +72,7 @@ const judged = (
 		`${at}/${file}`,
 		fakeKitContext({
 			...portsAt(at),
+			session: "s-fake",
 			input: { file_path: `${at}/${file}`, ...input },
 			tool,
 			log: (what: string) => logs.push(what),
@@ -169,6 +161,7 @@ describe("any other write", () => {
 				`${repo}/f.md`,
 				fakeKitContext({
 					...real,
+					session: "s-fake",
 					git: (args: string[], noMatch: number[]) =>
 						args[0] === "grep"
 							? { ok: false, why: "grep broke" }
@@ -188,12 +181,16 @@ describe("any other write", () => {
 		const bare = path.join(dir, "not-a-repo");
 		fs.mkdirSync(bare, { recursive: true });
 		expect(
-			decide(`${bare}/e.md`, {
-				...portsAt(bare),
-				input: { content: `See ${cite(2015)}.\n` },
-				tool: "Write",
-				log: (what: string) => logs.push(what),
-			}),
+			decide(
+				`${bare}/e.md`,
+				fakeKitContext({
+					...portsAt(bare),
+					session: "s-fake",
+					input: { content: `See ${cite(2015)}.\n` },
+					tool: "Write",
+					log: (what: string) => logs.push(what),
+				}),
+			),
 		).toBeNull();
 		expect(logs).toEqual([
 			expect.stringMatching(

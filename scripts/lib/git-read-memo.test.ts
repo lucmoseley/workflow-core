@@ -4,11 +4,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { resolveRealGit, writeFaultyGit } from "./git-fault-fake";
-import { initGitRepo, mkScratchDir } from "./git-fixture";
-import { shellQuote } from "./sh-quote.mts";
-
-const {
+import {
 	execGit,
 	execProgram,
 	gitAnswer,
@@ -16,9 +12,15 @@ const {
 	gitOrNull,
 	gitOutcome,
 	spawnGitSync,
-} = require("./git.js") as typeof import("./git.js");
-const { withGitReadMemo, withoutGitReadMemo } =
-	require("./git-read-memo.js") as typeof import("./git-read-memo.js");
+} from "./git.js";
+import { resolveRealGit, writeFaultyGit } from "./git-fault-fake";
+import { initGitRepo, mkScratchDir } from "./git-fixture";
+import { shellQuote } from "./sh-quote.mts";
+
+const {
+	withGitReadMemo,
+	withoutGitReadMemo,
+}: typeof import("./git-read-memo.js") = require("./git-read-memo.js");
 
 // guess, #4127
 const SHORT_WAIT_MS = 50;

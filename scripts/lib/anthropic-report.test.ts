@@ -5,24 +5,15 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { decide } from "./anthropic-report.js";
+import { buildHostPorts } from "./anthropic-report-host.js";
 import { freshSandbox } from "./arbiter-testkit";
+import { denyOf } from "./decision-testkit";
 import { defineTemplate, emptyRepoTemplate } from "./git-fixture";
 import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
 import { fakeKitContext } from "./kit-context-fake";
 import { readRuleText } from "./rule-text";
-
-interface Decision {
-	deny: string;
-}
-const { decide } = require("./anthropic-report.js") as {
-	decide: (command: string, ctx: object) => Decision | null;
-};
-const { buildHostPorts } = require("./anthropic-report-host.js") as {
-	buildHostPorts: () => { remotes: (cwd: string) => string };
-};
-const { resolveScriptPaths } = require("./script-path.js") as {
-	resolveScriptPaths: (text: string) => string;
-};
+import { resolveScriptPaths } from "./script-path.js";
 
 const RULE = readRuleText("anthropic-report");
 
@@ -71,9 +62,9 @@ const verdict = (
 ) => (run(command, cwd, vars) ? "deny" : "allow");
 
 const readDenyReason = (command: string, cwd = shared) => {
-	const d = run(command, cwd);
-	if (!d) throw new Error(`expected a deny for: ${command}`);
-	return d.deny;
+	const deny = denyOf(run(command, cwd));
+	if (deny === undefined) throw new Error(`expected a deny for: ${command}`);
+	return deny;
 };
 
 const emptyRepo = defineTemplate(emptyRepoTemplate);
@@ -162,7 +153,7 @@ describe("a write it refuses", () => {
 				throw new Error("no store");
 			},
 		);
-		expect(d?.deny).toContain(
+		expect(denyOf(d)).toContain(
 			"the rule could not be read from docs/agents/rules/anthropic-report.txt",
 		);
 	});

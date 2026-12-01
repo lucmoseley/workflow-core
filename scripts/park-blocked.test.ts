@@ -2,7 +2,6 @@
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { freshSandbox, gitRepo, store } from "./lib/arbiter-testkit";
@@ -13,9 +12,8 @@ import {
 	type RouteAnswer,
 	stubGhRoutes,
 } from "./lib/gh-stub";
+import { markersDir } from "./lib/marker-root.js";
 import { runInProcess } from "./lib/run-in-process.js";
-
-const { markersDir } = createRequire(__filename)("./lib/marker-root.js");
 
 const SCRIPT = path.resolve(__dirname, "park-blocked.sh");
 const ARBITER = path.resolve(__dirname, "session-arbiter.js");

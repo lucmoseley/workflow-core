@@ -1,13 +1,12 @@
 import { describe, expect, it } from "vitest";
-
-const {
+import { basisFaults } from "./issue-gate.js";
+import {
 	buildAckComment,
 	buildPrimitiveReversalTicket,
 	buildReversalTicket,
 	pendingRequests,
-} = require("./review-reversal.js");
-const { basisFaults } = require("./issue-gate.js");
-const { titleFirstLinks } = require("./title-first-links.js");
+} from "./review-reversal.js";
+import { titleFirstLinks } from "./title-first-links.js";
 
 const REQ = "https://github.com/acme/wfc/issues/900#issuecomment-5";
 
@@ -133,7 +132,10 @@ describe("buildReversalTicket", () => {
 });
 
 describe("buildPrimitiveReversalTicket (#3465)", () => {
-	const primitive = (change: string, cells: string[] = []) =>
+	const primitive = (
+		change: "added" | "removed" | "rewritten",
+		cells: string[] = [],
+	) =>
 		buildPrimitiveReversalTicket({
 			review: { repo: "acme/wfc", number: 900 },
 			request: { commentUrl: REQ, n: 4 },

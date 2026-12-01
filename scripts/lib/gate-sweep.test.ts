@@ -3,16 +3,17 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
-const {
-	GATE_SWEEP_MS,
+import {
 	dropTried,
+	GATE_SWEEP_MS,
 	gateSweeper,
 	readGateStore,
 	runCheckGates,
 	runReleaseDue,
-} = require("./gate-sweep.js");
-const { decideTick } = require("./refill-decide.js");
+} from "./gate-sweep.js";
+import { decideTick } from "./refill-decide.js";
+import { buildSizedSeat, ticked } from "./refill-loop-fixture";
+
 const { launchBatch } = require("./refill-batch.js");
 
 const WFC = "/home/u/workflow-core";
@@ -195,6 +196,7 @@ describe("which readings queue a judgement", () => {
 			`process.stdout.write(${JSON.stringify(envelope([{ ...buildRow(5, "no match"), detail: "exit 1" }]))}); process.exitCode = 1;`,
 		);
 		const out = await runCheckGates(dir, { env: process.env, script });
+		if (!("stdout" in out)) throw new Error(out.error);
 		const { store } = await sweepOnce(out.stdout);
 		expect(store.readings[`${WFC}#5`]).toBe("no match");
 		expect(store.pending).toHaveLength(1);
@@ -485,6 +487,7 @@ describe("never inside a tick", () => {
 		});
 		let done = false;
 		const sweep = sweeper.startIfDue([dir], NOW);
+		if (!sweep) throw new Error("the first sweep did not start");
 		sweep.then(() => {
 			done = true;
 		});
@@ -505,21 +508,23 @@ describe("never inside a tick", () => {
 describe("the decision core launches a queued judgement", () => {
 	const judgement = { root: WFC, number: 2046, prompt: "/triage 2046 — judge" };
 	const tick = (over: Record<string, unknown>) =>
-		decideTick({
-			now: NOW,
-			runFrom: NOW - 1000,
-			stopRequested: false,
-			frontier: [],
-			retroBundles: [],
-			running: [],
-			freeSlots: 2,
-			seats: [{ seat: "~/.claude3", week: 40, session: 20, fits: 9 }],
-			ceilings: { week: 90, session: 90 },
-			history: [],
-			lastActAt: {},
-			judgements: [judgement],
-			...over,
-		});
+		ticked(
+			decideTick({
+				now: NOW,
+				mode: "away",
+				runFrom: NOW - 1000,
+				stopRequested: false,
+				frontier: [],
+				retroBundles: [],
+				running: [],
+				freeSlots: 2,
+				seats: [buildSizedSeat("~/.claude3", 40, 20)],
+				history: [],
+				lastActAt: {},
+				judgements: [judgement],
+				...over,
+			}),
+		);
 
 	it("launches it, once, ahead of the ranking", () => {
 		const d = tick({
@@ -599,20 +604,22 @@ describe("a closed watch (#5801)", () => {
 describe("a judgement refused on admission stays queued (#5125)", () => {
 	const judgement = { root: WFC, number: 4962, prompt: "/triage 4962 — judge" };
 	const tick = (freeSlots: number) =>
-		decideTick({
-			now: NOW,
-			runFrom: NOW - 1000,
-			stopRequested: false,
-			frontier: [],
-			retroBundles: [],
-			running: [],
-			freeSlots,
-			seats: [{ seat: "~/.claude3", week: 40, session: 20, fits: 9 }],
-			ceilings: { week: 90, session: 90 },
-			history: [],
-			lastActAt: {},
-			judgements: readGateStore(file, throwOnLog).pending,
-		}).launches;
+		ticked(
+			decideTick({
+				now: NOW,
+				mode: "away",
+				runFrom: NOW - 1000,
+				stopRequested: false,
+				frontier: [],
+				retroBundles: [],
+				running: [],
+				freeSlots,
+				seats: [buildSizedSeat("~/.claude3", 40, 20)],
+				history: [],
+				lastActAt: {},
+				judgements: readGateStore(file, throwOnLog).pending,
+			}),
+		).launches;
 	const refuse = (launches: unknown[], out: string) => {
 		const r = launchBatch(launches, {
 			dispatcher: "/unused",

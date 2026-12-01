@@ -8,6 +8,7 @@ import HUMAN_BODIES from "../fixtures/takes-human-bodies.json" with {
 	type: "json",
 };
 import { freshSandbox } from "./arbiter-testkit";
+import { denyOf, preludeOf } from "./decision-testkit";
 import {
 	FALLBACK_LEAD,
 	judgeFakeEnv,
@@ -15,6 +16,7 @@ import {
 	OVERRIDE_LINE,
 	readJudgeCalls,
 } from "./gate-judge-fake";
+import { recordReading } from "./gate-projection.js";
 import { ghFake, readGhAnswer } from "./gh-fake";
 import {
 	buildToolCall,
@@ -23,24 +25,16 @@ import {
 	splitCheckout,
 } from "./guard-core-testkit";
 import { isAdmitted, readManifest } from "./guard-cores.js";
+import { decide } from "./issue-create-label.js";
+import { buildHostPorts } from "./issue-create-label-host.js";
 import { UNFILLED_DESTINATION } from "./issue-gate";
 import { fakeKitContext } from "./kit-context-fake";
 import { readRuleText } from "./rule-text";
+import { resolveScriptPaths, scriptPath } from "./script-path.js";
 import { CLOSE_WHEN_LINE, outsideLineFault } from "./takes-label";
 
-type Decision = { deny: string } | { injectRules: string[]; prelude: string };
-const { decide } = require("./issue-create-label.js") as {
-	decide: (command: string, ctx: object) => Decision | null;
-};
 const DELIVERABLE_POINTER_LEAD =
 	"This applies takes:human. The issue body is the hand-over's source: the act, why, the deliverable verbatim or each step, then **Close when:**. The full rule:";
-const { buildHostPorts } = require("./issue-create-label-host.js") as {
-	buildHostPorts: () => object;
-};
-const { resolveScriptPaths, scriptPath } = require("./script-path.js") as {
-	resolveScriptPaths: (text: string) => string;
-	scriptPath: (name: string) => string;
-};
 
 const ISSUE_BODY = path.join(__dirname, "fixtures/gh/issue-body.json");
 const MAP_LIST = path.join(__dirname, "fixtures/gh/map-list.json");
@@ -114,14 +108,14 @@ const said = (
 ) => {
 	const d = run(command, cwd, setup, clock);
 	if (!d) return "";
-	return "deny" in d ? d.deny : d.prelude;
+	return denyOf(d) ?? preludeOf(d);
 };
 
 const verdict = (command: string, cwd = shared, setup: Gh = {}) => {
 	const d = run(command, cwd, setup);
 	if (!d) return "allow";
 	if ("deny" in d) return "deny";
-	if (d.prelude === POINTER) return "allow";
+	if (preludeOf(d) === POINTER) return "allow";
 	return "warn";
 };
 
@@ -1344,7 +1338,6 @@ describe("the check limb (#3487)", () => {
 });
 
 describe("the count-gate projection limb", () => {
-	const { recordReading } = require("./gate-projection.js");
 	const command = "echo '1 of 15 commits'";
 	let history: string;
 

@@ -5,8 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { runInProcess } from "./lib/run-in-process.js";
-
-const { CEILING_MS, TARGET_MS } = require("./lib/suite-ceiling.js");
+import { CEILING_MS, TARGET_MS } from "./lib/suite-ceiling.js";
 
 const SCRIPT = path.resolve(__dirname, "check-suite-margin.js");
 const SHA = "a".repeat(40);

@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { writeAdopterCheckout } from "./lib/claim-store-testkit";
+import { commandOf, issuesIn } from "./lib/dispatch-ledger.js";
 import { GH_NOT_FOUND } from "./lib/gh-fake";
 import {
 	CALL_LOG,
@@ -16,14 +17,12 @@ import {
 	run,
 	WITA_OFFSET_MS,
 } from "./lib/pick-next-testkit";
-import { runInProcess } from "./lib/run-in-process";
-
-const writeSetCache = require("./lib/write-set-cache.js");
-const selectionMarker = require("./lib/selection-marker.js");
-const { issuesIn, commandOf } = require("./lib/dispatch-ledger.js");
-const { buildRowPrompt } = require("./lib/unclosed-launch.js");
-
+import { present } from "./lib/present-testkit";
 import type { RetroLaunch } from "./lib/retro-bundles.js";
+import { runInProcess } from "./lib/run-in-process";
+import { read as readSelectionMarker } from "./lib/selection-marker.js";
+import { buildRowPrompt } from "./lib/unclosed-launch.js";
+import { bodyHash, writeEntry } from "./lib/write-set-cache.js";
 
 installPickNextHarness();
 
@@ -1164,9 +1163,9 @@ describe("why each frontier issue did not launch, and the open tally (#591)", ()
 		body: string,
 		fields: Record<string, unknown>,
 	) =>
-		writeSetCache.writeEntry(kit.repoRoot, {
+		writeEntry(present(kit.repoRoot), {
 			issue: number,
-			bodyHash: writeSetCache.bodyHash(body),
+			bodyHash: bodyHash(body),
 			trackedAtDerive: [],
 			sizeBand: "M",
 			gist: "what it does",
@@ -1241,7 +1240,8 @@ describe("why each frontier issue did not launch, and the open tally (#591)", ()
 			},
 		);
 		expect(r.stdout.trim(), "the guard must pass the wave-1 turn").toBe("");
-		return selectionMarker.read(kit.repoRoot, kit.oracleSelfId)?.wave?.keys;
+		return readSelectionMarker(present(kit.repoRoot), kit.oracleSelfId)?.wave
+			?.keys;
 	};
 	const nineFindings = () =>
 		Array.from({ length: 9 }, (_, k) => ({

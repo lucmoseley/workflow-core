@@ -1,19 +1,16 @@
 // @vitest-environment node
 
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { coreFile, seenFrom } from "./lib/core-path-testkit";
+import { recordsDir } from "./lib/hook-record.js";
+import { markersDir } from "./lib/marker-root.js";
+import { readRuleText } from "./lib/rule-text.js";
 import { runInProcess } from "./lib/run-in-process.js";
 import { readStopGuardBlock, type StopRun } from "./lib/stop-guard-testkit";
 import { buildBashCall } from "./lib/transcript-testkit";
-
-const { markersDir } = createRequire(__filename)("./lib/marker-root.js");
-
-const hookRecord = createRequire(__filename)("./lib/hook-record.js");
-const { readRuleText } = createRequire(__filename)("./lib/rule-text.js");
 
 const GUARD = path.join(__dirname, "guard-session-ceiling.js");
 const fromDir = <T>(read: () => T) => seenFrom(dir, read);
@@ -105,7 +102,7 @@ const turns = (count: number, ctx = 50_000, perResponse = 1) => {
 };
 
 const readOutcomes = (): string[] => {
-	const crumbDir = hookRecord.recordsDir(dir);
+	const crumbDir = recordsDir(dir);
 	return fs
 		.readdirSync(crumbDir)
 		.filter((f) => f.startsWith(".hook-ran-guard-session-ceiling-"))

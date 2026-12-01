@@ -17,17 +17,17 @@ const { emissionMatches, RULE_ARG_RE } =
 		emissionMatches: (text: string) => RegExpMatchArray[];
 		RULE_ARG_RE: RegExp;
 	};
-const { decide } = require("./review-tier.js") as {
-	decide: (
-		skill: string,
-		ctx: Record<string, unknown>,
-	) => Record<string, unknown> | null;
-};
+
+import { decide } from "./review-tier.js";
 
 const CORE = path.resolve(__dirname, "review-tier.js");
 const COMMIT_PATHS = path.resolve(__dirname, "..", "commit-paths.js");
 const RULE_TEXT = path.resolve(__dirname, "rule-text.sh");
-const { RULE_CAP } = require("./hook-limits.js") as { RULE_CAP: number };
+
+import { injectRulesOf, preludeOf } from "./decision-testkit";
+import { RULE_CAP } from "./hook-limits.js";
+import { buildHostPorts } from "./review-tier-host.js";
+
 const ME = "abcdef12-3456";
 const MAX_INSTALL_ROOT = `/Users/${"u".repeat(32)}/.claude-exp-b/plugins/cache/workflow-core/workflow-core/1.10.100`;
 const OTHER = "99999999-0000";
@@ -833,13 +833,13 @@ describe("the cases a mutant must not survive (#2792)", () => {
 		};
 		drop();
 		try {
-			require("./hook-deadline.js").startEntryClock(
+			const deadline: typeof import("./hook-deadline.js") = require("./hook-deadline.js");
+			deadline.startEntryClock(
 				"PostToolUse",
 				Date.now() - process.uptime() * 1000 - 7500,
 			);
-			const ports = require("./review-tier-host.js").buildHostPorts({
-				root: sb.repo,
-			});
+			const host: typeof import("./review-tier-host.js") = require("./review-tier-host.js");
+			const ports = host.buildHostPorts({ root: sb.repo });
 			expect(() => ports.sessionBase(ME, sb.repo)).toThrow(
 				"git merge-base overran its timeout",
 			);
@@ -874,9 +874,7 @@ describe("the cases a mutant must not survive (#2792)", () => {
 			return unborn;
 		};
 		const portAt = (tree: string) =>
-			require("./review-tier-host.js")
-				.buildHostPorts({ root: tree })
-				.declaredAt(tree, "HEAD");
+			buildHostPorts({ root: tree }).declaredAt(tree, "HEAD");
 
 		it("reads an unborn HEAD as declaring nothing", () => {
 			expect(portAt(unbornRepo())).toBeUndefined();
@@ -930,10 +928,8 @@ describe("the cases a mutant must not survive (#2792)", () => {
 	});
 
 	it("leaves the Artefact paths unsuffixed for a payload with no session", () => {
-		const d = decide("code-review", buildStubCtx({}) as never) as {
-			prelude: string;
-		};
-		expect(d.prelude).toContain(
+		const d = decide("code-review", buildStubCtx({}) as never);
+		expect(preludeOf(d)).toContain(
 			"`.claude/tmp/review-focus.md`, `.claude/tmp/review-attack.md`.",
 		);
 	});
@@ -1051,9 +1047,9 @@ describe("the cases a mutant must not survive (#2792)", () => {
 			"states the escalated tier and the area's focus on %s",
 			(_, declared) => {
 				const decision = narrowing(declared);
-				expect(String(decision?.prelude)).toContain("Tier owed: escalated.");
-				expect(String(decision?.prelude)).toContain(RLS.name);
-				expect(decision?.injectRules).toContain("review-focused-run");
+				expect(String(preludeOf(decision))).toContain("Tier owed: escalated.");
+				expect(String(preludeOf(decision))).toContain(RLS.name);
+				expect(injectRulesOf(decision)).toContain("review-focused-run");
 			},
 		);
 
@@ -1071,8 +1067,8 @@ describe("the cases a mutant must not survive (#2792)", () => {
 						rev === "BASE" ? [{ ...RLS, live: false }] : [],
 				}) as never,
 			);
-			expect(String(decision?.prelude)).toContain("Tier owed: escalated.");
-			expect(String(decision?.prelude)).toContain(RLS.name);
+			expect(String(preludeOf(decision))).toContain("Tier owed: escalated.");
+			expect(String(preludeOf(decision))).toContain(RLS.name);
 		});
 
 		it("adds nothing where the declaration keeps every glob", () => {
@@ -1084,7 +1080,7 @@ describe("the cases a mutant must not survive (#2792)", () => {
 					declaredAt: () => [{ ...RLS, live: false }],
 				}) as never,
 			);
-			expect(String(decision?.prelude ?? "")).not.toContain("Tier owed");
+			expect(String(preludeOf(decision) ?? "")).not.toContain("Tier owed");
 		});
 
 		it("adds nothing where the change does not touch the declaration", () => {
@@ -1151,11 +1147,6 @@ rm -f "$mine"`,
 
 	const nodeTwin = (paths: string[]) => {
 		declare(paths.map((p) => ({ name: p, description: "d", globs: [p] })));
-		const { buildHostPorts } = require("./review-tier-host.js") as {
-			buildHostPorts: (env: { root: string }) => {
-				sessionBase: (sid: string, tree: string) => string;
-			};
-		};
 		const text = envelope() ?? "";
 		const billed = [...text.matchAll(/^- `([^`]+)` \(/gm)]
 			.map((m) => m[1] as string)

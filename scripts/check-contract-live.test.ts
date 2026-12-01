@@ -4,13 +4,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { DAY_MS, fold, judge, readLedger } from "./lib/contract-live.js";
 import { stubGhHandler } from "./lib/gh-stub";
+import { hostRoot } from "./lib/host-root.js";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "check-contract-live.js");
-const { hostRoot } = require("./lib/host-root.js");
-const { DAY_MS, fold, judge, readLedger } =
-	require("./lib/contract-live.js") as typeof import("./lib/contract-live.js");
 
 const ROOT = hostRoot();
 const PYPI = "scripts/lib/pypi-registry.contract.test.ts";

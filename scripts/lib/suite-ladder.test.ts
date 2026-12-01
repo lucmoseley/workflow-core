@@ -6,43 +6,15 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import { mkScratchDir } from "./git-fixture";
 import { carrying } from "./proc-fake";
 import { writePsStub } from "./ps-stub";
-
-interface Weight {
-	resolvedFiles: number | null;
-	wholeSlot: boolean;
-}
-interface PsRow {
-	pid: number | null;
-	args: string;
-}
-interface Running {
-	total: number;
-	watchers: number;
-	whole: number;
-	workers: number;
-}
-
-const {
-	SUITE_LADDER_MEASURED_AT,
-	SUITE_RESTING_MB,
+import {
 	isNextRunnerLine,
 	readCarriedWeightOf,
 	readPs,
 	runningSuites,
+	SUITE_LADDER_MEASURED_AT,
+	SUITE_RESTING_MB,
 	suiteRungMb,
-} = require("./suite-ladder.js") as {
-	SUITE_LADDER_MEASURED_AT: { files: number };
-	SUITE_RESTING_MB: Record<number, number>;
-	isNextRunnerLine: (sub: "build" | "dev", line: string) => boolean;
-	readCarriedWeightOf: (pid: number | null) => Weight | null;
-	readPs: () => { ok: true; rows: PsRow[] } | { ok: false; error: string };
-	runningSuites: (
-		rows: PsRow[],
-		other?: (words: string[]) => boolean,
-		carriedOf?: (pid: number | null) => Weight | null,
-	) => Running;
-	suiteRungMb: (workers: number) => number;
-};
+} from "./suite-ladder.js";
 
 describe("suiteRungMb, §6's table (#2558)", () => {
 	it.each([

@@ -4,14 +4,13 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readBreadcrumbs } from "./breadcrumb-testkit";
-
-const {
-	record,
+import {
 	guardName,
 	normaliseGuardName,
 	PREFIX,
+	record,
 	recordsDir,
-} = require("./hook-record.js");
+} from "./hook-record.js";
 
 let root: string;
 const SID = "3df629da-29f1-4240-9c65-9b70c1eeef89";

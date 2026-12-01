@@ -215,8 +215,19 @@ const suiteRefusedWith = (why) => (words) => {
 
 /**
  * @typedef {{ write: (s: string) => unknown }} Out
+ * @typedef {{ setEncoding: (encoding: BufferEncoding) => unknown, on: (event: "data", fn: (text: string) => void) => unknown }} ChildStream
+ * @typedef {object} QueueChild
+ * @property {number} [pid]
+ * @property {ChildStream | null} stdout
+ * @property {ChildStream | null} stderr
+ * @property {readonly unknown[]} [stdio]
+ * @property {(signal: NodeJS.Signals) => unknown} kill
+ * @property {{ (event: "spawn", fn: () => void): unknown,
+ *   (event: "error", fn: (error: Error) => void): unknown,
+ *   (event: "exit" | "close", fn: (code: number | null, signal: NodeJS.Signals | null) => void): unknown }} once
+ * @typedef {(command: string, args: string[], options: import("node:child_process").SpawnOptions) => QueueChild} SpawnQueued
  * @typedef {import("./lib/suite-queue.js").QueuedLaunchOptions & Parameters<typeof heldMarker>[1] & {
- *   spawnFn?: typeof spawn,
+ *   spawnFn?: SpawnQueued,
  *   signals?: { on: (signal: NodeJS.Signals, fn: () => void) => unknown },
  *   exit?: (code: number) => void,
  *   queueLog?: string | null,
@@ -240,6 +251,9 @@ const suiteRefusedWith = (why) => (words) => {
  *   worktree?: { toplevel: string, cwd: string },
  * }} Options
  */
+
+/** @type {SpawnQueued} */
+const spawnQueued = spawn;
 
 /** @param {Options} options */
 const sessionOf = (options) =>
@@ -306,7 +320,7 @@ function sayTscHeld(err) {
  *   refused: (err: Out) => number,
  *   exitExtra?: { noWait?: boolean, chargeMb: number },
  *   sayPlace: () => void,
- *   start: (words: string[], launch: Launch) => import("node:child_process").ChildProcess,
+ *   start: (words: string[], launch: Launch) => QueueChild,
  *   joining?: Omit<import("./lib/tsc-join.js").Joining, "logExit" | "signals">,
  *   retry?: () => { options: Options, why: string } | null,
  * }} SlotWait
@@ -435,10 +449,9 @@ const measuring =
 		child.once("spawn", () => {
 			spawned = true;
 		});
-		const fd =
-			/** @type {import("node:stream").Readable | null | undefined} */ (
-				child.stdio?.[PEAK_FD]
-			);
+		const fd = /** @type {ChildStream | null | undefined} */ (
+			child.stdio?.[PEAK_FD]
+		);
 		fd?.setEncoding("utf8");
 		fd?.on("data", (/** @type {string} */ t) => {
 			text += t;
@@ -970,7 +983,7 @@ async function run(words, slot, options, err) {
 	const { queue, join, wait, refused, exitExtra, joining } = slotted;
 	const logged = withExitExtra(logExit, exitExtra);
 	const signals = signalsOf(options);
-	/** @type {import("node:child_process").ChildProcess | null} */
+	/** @type {QueueChild | null} */
 	let child = null;
 	const seatAfter = (/** @type {number} */ waitedMs) => {
 		const made = queueSeat({
@@ -1032,7 +1045,7 @@ const signalsOf = (options) => ({
 });
 
 /**
- * @param {import("node:child_process").ChildProcess | null} child
+ * @param {QueueChild | null} child
  * @param {NodeJS.Signals} signal
  * @returns {boolean}
  */
@@ -1133,7 +1146,7 @@ function spawnGate({
 			return 0;
 		}
 	};
-	const running = (options.spawnFn ?? spawn)("sh", ["-c", command], {
+	const running = (options.spawnFn ?? spawnQueued)("sh", ["-c", command], {
 		stdio: ["inherit", "inherit", 1],
 		detached: true,
 		env: {
@@ -1298,7 +1311,7 @@ function spawnCommand(
 		out,
 		...(peakFd ? /** @type {const} */ (["pipe"]) : []),
 	];
-	const running = (options.spawnFn ?? spawn)(command, args, {
+	const running = (options.spawnFn ?? spawnQueued)(command, args, {
 		stdio,
 		...(handed ? { env: { ...process.env, [handed]: seat.ticket } } : {}),
 	});
@@ -1336,7 +1349,7 @@ function spawnCommand(
 }
 
 /**
- * @param {import("node:stream").Readable | null} stream
+ * @param {ChildStream | null} stream
  * @param {Out[]} sinks
  */
 function tee(stream, sinks) {

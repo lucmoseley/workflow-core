@@ -9,14 +9,12 @@ import { latchesAt, runCore, splitCheckout } from "./guard-core-testkit";
 import { fakeKitContext } from "./kit-context-fake";
 import { decide } from "./review-rules.js";
 import { buildHostPorts } from "./review-rules-host.js";
+import { readRuleCap } from "./rule-emission.js";
 import { readRuleText } from "./rule-text.js";
 import { reportForRun } from "./run-cost-report.js";
 import { ticketedRefusal } from "./ticketed-tags.js";
 import { fakeTreePorts } from "./tree-ports-fake";
 
-const { readRuleCap } = require("./rule-emission.js") as {
-	readRuleCap: () => number;
-};
 const RULE_CAP = readRuleCap();
 const RUN_COST_PREFIX = "RUN COST:";
 

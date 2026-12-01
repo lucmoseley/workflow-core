@@ -3,11 +3,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, inject, it, vi } from "vitest";
+import { defaultQueueDir } from "./lib/suite-queue.js";
+import { TIMINGS_ENV } from "./lib/test-file-timings.js";
+import { INFLIGHT_ENV } from "./lib/test-inflight.js";
 import { setup, teardown } from "./vitest-temp-root";
-
-const { defaultQueueDir } = require("./lib/suite-queue.js");
-const { INFLIGHT_ENV } = require("./lib/test-inflight.js");
-const { TIMINGS_ENV } = require("./lib/test-file-timings.js");
 
 afterEach(() => teardown());
 

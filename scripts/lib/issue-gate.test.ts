@@ -3,22 +3,22 @@
 import { describe, expect, it } from "vitest";
 import MEASURED from "./fixtures/gate-cited-bases.json" with { type: "json" };
 import { OVERRIDE_LINE, REVIEWED_LINE } from "./gate-judge-fake";
-import { readRuleText } from "./rule-text";
-
-const {
-	gateOf,
-	gateOnOf,
-	resolveGate,
+import type { CitedIssue, Follow, FollowRecord } from "./issue-gate.js";
+import {
 	basisFaults,
 	basisRefusal,
 	faultsAdded,
-	wordedBasisFaults,
+	gateOf,
+	gateOnOf,
 	gateRuleHandover,
 	isNewlyGated,
-	UNFILLED_DESTINATION,
+	resolveGate,
 	secondMapVerdict,
 	selfReviewRefusal,
-} = require("./issue-gate.js");
+	UNFILLED_DESTINATION,
+	wordedBasisFaults,
+} from "./issue-gate.js";
+import { readRuleText } from "./rule-text";
 
 const WITA_25_UTC_24 = Date.parse("2026-08-24T17:00:00Z");
 const BOTH_24 = Date.parse("2026-08-24T02:00:00Z");
@@ -727,8 +727,8 @@ describe("basisFaults — the warrant a basis carries (#4946)", () => {
 	});
 
 	it("reads a count derivation that also cites issues as a count warrant, before any issue warrant (#5007)", () => {
-		const trace: unknown[] = [];
-		const follow = { tracker: "o/r", issues: new Map(), trace };
+		const trace: FollowRecord[] = [];
+		const follow: Follow = { tracker: "o/r", issues: new Map(), trace };
 		for (const n of ["4961", "4967", "4972", "4852"] as const) {
 			const { body } = MEASURED[n];
 			expect(basisFaults(body, Number(n), follow), n).toEqual([]);
@@ -841,6 +841,11 @@ describe("isNewlyGated — a gate that is progress (#3301)", () => {
 
 describe("secondMapVerdict — no second map while the first is unfilled (#717)", () => {
 	const mapLabels = ["wayfinder:map", "takes:wayfinder"];
+	const refusalOf = (verdict: ReturnType<typeof secondMapVerdict>) => {
+		if (!verdict || !("refusal" in verdict))
+			throw new Error("read no refusal where one was expected");
+		return verdict.refusal;
+	};
 	const buildMap = (number: number, destination: string) => ({
 		number,
 		labels: [{ name: "wayfinder:map" }],
@@ -848,22 +853,26 @@ describe("secondMapVerdict — no second map while the first is unfilled (#717)"
 	});
 
 	it("refuses a map while an open map still reads the placeholder, naming it", () => {
-		const v = secondMapVerdict(mapLabels, () => [
-			buildMap(9, "Ship the booking flow."),
-			buildMap(3, UNFILLED_DESTINATION),
-		]);
-		expect(v.refusal).toContain("#3 is an open wayfinder map");
-		expect(v.refusal).toContain("Fill #3 instead");
-		expect(v.refusal).not.toContain("#9");
+		const refusal = refusalOf(
+			secondMapVerdict(mapLabels, () => [
+				buildMap(9, "Ship the booking flow."),
+				buildMap(3, UNFILLED_DESTINATION),
+			]),
+		);
+		expect(refusal).toContain("#3 is an open wayfinder map");
+		expect(refusal).toContain("Fill #3 instead");
+		expect(refusal).not.toContain("#9");
 	});
 
 	it("names every unfilled map, lowest first", () => {
-		const v = secondMapVerdict(mapLabels, () => [
-			buildMap(12, UNFILLED_DESTINATION),
-			buildMap(4, UNFILLED_DESTINATION),
-		]);
-		expect(v.refusal).toContain("#4, #12 are open wayfinder maps");
-		expect(v.refusal).toContain("Fill #4 instead");
+		const refusal = refusalOf(
+			secondMapVerdict(mapLabels, () => [
+				buildMap(12, UNFILLED_DESTINATION),
+				buildMap(4, UNFILLED_DESTINATION),
+			]),
+		);
+		expect(refusal).toContain("#4, #12 are open wayfinder maps");
+		expect(refusal).toContain("Fill #4 instead");
 	});
 
 	it("passes once every open map's Destination is filled, or there is none", () => {
@@ -940,9 +949,9 @@ describe("basisFaults — a cited issue followed one hop (#5007)", () => {
 	const judge = (
 		body: string,
 		own?: number,
-		issues: Map<string, unknown> = read(),
+		issues: Map<string, CitedIssue | null> = read(),
 	) => {
-		const trace: { cited: { key: string }[] }[] = [];
+		const trace: FollowRecord[] = [];
 		const faults = basisFaults(body, own, { tracker: Tracker, issues, trace });
 		return { faults, read: trace.flatMap((t) => t.cited.map((c) => c.key)) };
 	};
@@ -1006,7 +1015,7 @@ describe("basisFaults — a cited issue followed one hop (#5007)", () => {
 	const buildIssue = (...texts: string[]) => ({ state: "open", texts });
 	const Count =
 		"**Gate basis:** a week: baseline 27/449 attempts (6.0%, `jq`); pass = 0 refusals in 69 attempts a week";
-	const at = (n: number, i: unknown, repo = Tracker) =>
+	const at = (n: number, i: CitedIssue | null, repo = Tracker) =>
 		new Map([[`${repo.toLowerCase()}#${n}`, i]]);
 
 	it("stands on a cited basis naming the window with a count warrant, in the body or a comment", () => {
@@ -1058,14 +1067,9 @@ describe("basisFaults — a cited issue followed one hop (#5007)", () => {
 	});
 
 	it("reads a closed issue as an open one, and counts no basis quoted in a fence or code span", () => {
+		const closed = { state: "closed", texts: ["x"] };
 		expect(
-			reasons(
-				judge(
-					cites("#12 set a week"),
-					1,
-					at(12, { state: "closed", texts: ["x"] }),
-				).faults,
-			),
+			reasons(judge(cites("#12 set a week"), 1, at(12, closed)).faults),
 		).toEqual([{ ref: "#12", reason: "no-basis" }]);
 		expect(
 			reasons(

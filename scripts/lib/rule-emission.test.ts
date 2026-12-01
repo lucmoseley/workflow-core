@@ -4,17 +4,16 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-
+import { isCoreFor, readDispatchRows } from "./guard-cores.js";
 import { hookIsWired, readCoreHooks } from "./hook-wiring";
+import {
+	buildHookCommandLine,
+	reachableByTool,
+	readRuleCap,
+	registrationsOn,
+	WIRED_SCRIPT_RE,
+} from "./rule-emission.js";
 
-interface CoreRow {
-	core: string;
-	tools: string;
-}
-const { readDispatchRows, isCoreFor } = require("./guard-cores.js") as {
-	readDispatchRows: (event: string) => CoreRow[];
-	isCoreFor: (row: CoreRow, tool: string) => boolean;
-};
 const DISPATCH_ENTRY = "scripts/guard-dispatch.js";
 
 interface Guard {
@@ -52,14 +51,9 @@ interface Figures {
 	}[];
 }
 
-const lib =
-	require("./rule-emission.js") as typeof import("./rule-emission.js");
-
 const CAP_FILE = path.join(__dirname, "hook-limits.js");
-const limits = require("./hook-limits.js") as {
-	RULE_CAP: number;
-	HOOK_PERSIST_CHARS: number;
-};
+
+import { HOOK_PERSIST_CHARS, RULE_CAP } from "./hook-limits.js";
 
 const temps: string[] = [];
 
@@ -133,7 +127,7 @@ function figures(
 	fragments: Record<string, string>,
 	capFile: string = CAP_FILE,
 ): Figures {
-	return lib.reachableByTool({
+	return reachableByTool({
 		settings: buildSettings(wiring),
 		sources,
 		rulesDir: store(fragments),
@@ -381,11 +375,11 @@ describe("the cap", () => {
 	});
 
 	it("reads RULE_CAP off lib/hook-limits.js's line, as the module assigns it", () => {
-		expect(lib.readRuleCap(CAP_FILE)).toBe(limits.RULE_CAP);
+		expect(readRuleCap(CAP_FILE)).toBe(RULE_CAP);
 	});
 
 	it("holds RULE_CAP at 40% of HOOK_PERSIST_CHARS", () => {
-		expect(lib.readRuleCap(CAP_FILE)).toBe(0.4 * limits.HOOK_PERSIST_CHARS);
+		expect(readRuleCap(CAP_FILE)).toBe(0.4 * HOOK_PERSIST_CHARS);
 	});
 
 	it("throws rather than defaulting where the assignment is missing", () => {
@@ -393,13 +387,13 @@ describe("the cap", () => {
 		temps.push(dir);
 		const file = path.join(dir, "hook-limits.js");
 		fs.writeFileSync(file, "// no cap here\nconst RULE_CAP = 4e3;\n");
-		expect(() => lib.readRuleCap(file)).toThrow(
+		expect(() => readRuleCap(file)).toThrow(
 			/^rule-emission: no `const RULE_CAP = <n>;` line/,
 		);
 	});
 
 	it("throws where the cap source cannot be read at all, naming the path", () => {
-		expect(() => lib.readRuleCap("/nonexistent/hook-limits.js")).toThrow(
+		expect(() => readRuleCap("/nonexistent/hook-limits.js")).toThrow(
 			/^rule-emission: cannot read \/nonexistent\/hook-limits\.js/,
 		);
 	});
@@ -570,7 +564,7 @@ describe("overlapping matchers", () => {
 				},
 			],
 		} as (typeof settings.hooks.PreToolUse)[number]);
-		const r = lib.reachableByTool({
+		const r = reachableByTool({
 			settings,
 			sources: {
 				"scripts/guard-w.js": guard(["w"]),
@@ -631,7 +625,7 @@ describe("an input that cannot be read", () => {
 
 	it("throws where a wired guard is missing from disk, naming the guard", () => {
 		expect(() =>
-			lib.reachableByTool({
+			reachableByTool({
 				settings: buildSettings({ Bash: ["scripts/guard-not-there.js"] }),
 				capFile: CAP_FILE,
 			}),
@@ -654,7 +648,7 @@ describe("the default wiring", () => {
 				JSON.stringify(buildSettings(wiring)),
 			);
 		}
-		const out: Figures = lib.reachableByTool({
+		const out: Figures = reachableByTool({
 			root,
 			sources: {
 				"scripts/guard-self.js": guard(["alpha"]),
@@ -671,7 +665,7 @@ describe("the default wiring", () => {
 describe("the wired-script pattern", () => {
 	it("reads the house command spelling, and `command -v node` is not a path", () => {
 		const paths = (cmd: string) =>
-			[...cmd.matchAll(lib.WIRED_SCRIPT_RE)].map((m: RegExpMatchArray) => m[1]);
+			[...cmd.matchAll(WIRED_SCRIPT_RE)].map((m: RegExpMatchArray) => m[1]);
 		expect(paths('"$CLAUDE_PROJECT_DIR"/scripts/guard-branch.sh')).toEqual([
 			"scripts/guard-branch.sh",
 		]);
@@ -697,22 +691,20 @@ describe("the exec form's args (mantahostels#2266)", () => {
 	};
 
 	it("joins command and args into the one line the transcript records", () => {
-		expect(
-			lib.buildHookCommandLine({ command: "node", args: ["a.js", "x"] }),
-		).toBe("node a.js x");
+		expect(buildHookCommandLine({ command: "node", args: ["a.js", "x"] })).toBe(
+			"node a.js x",
+		);
 	});
 
 	it("contributes nothing for an args that is not an array of strings", () => {
-		expect(lib.buildHookCommandLine({ command: "node", args: "a.js" })).toBe(
+		expect(buildHookCommandLine({ command: "node", args: "a.js" })).toBe(
 			"node",
 		);
-		expect(lib.buildHookCommandLine({ command: "node", args: [3] })).toBe(
-			"node",
-		);
+		expect(buildHookCommandLine({ command: "node", args: [3] })).toBe("node");
 	});
 
 	it("counts a guard whose path is held in args into its tool's group", () => {
-		const r = lib.reachableByTool({
+		const r = reachableByTool({
 			settings: execFormSettings,
 			sources: { "scripts/guard-a.js": guard(["alpha"]) },
 			rulesDir: store({ alpha: "a".repeat(10) }),
@@ -725,7 +717,7 @@ describe("the exec form's args (mantahostels#2266)", () => {
 	});
 
 	it("flattens the registration onto a commandLine field", () => {
-		expect(lib.registrationsOn(execFormSettings, "PreToolUse")).toEqual([
+		expect(registrationsOn(execFormSettings, "PreToolUse")).toEqual([
 			{ matcher: "Bash", commandLine: "node scripts/guard-a.js --strict" },
 		]);
 	});
@@ -836,11 +828,11 @@ describe("agreement with scripts/lib/hook-wiring.ts", () => {
 		const wired = new Set(
 			(settings.hooks?.PreToolUse ?? [])
 				.flatMap((entry) => entry.hooks ?? [])
-				.map((h) => lib.buildHookCommandLine(h) as string)
+				.map((h) => buildHookCommandLine(h) as string)
 				.flatMap((line) =>
 					line.includes(DISPATCH_ENTRY)
 						? [...rows.keys()]
-						: [...line.matchAll(lib.WIRED_SCRIPT_RE)].map(
+						: [...line.matchAll(WIRED_SCRIPT_RE)].map(
 								(m: RegExpMatchArray) => m[1],
 							),
 				),
@@ -850,7 +842,7 @@ describe("agreement with scripts/lib/hook-wiring.ts", () => {
 		return {
 			settings,
 			wired,
-			figures: lib.reachableByTool({
+			figures: reachableByTool({
 				settings,
 				sources,
 				rulesDir: store({ stub: "s".repeat(11) }),
@@ -1420,7 +1412,7 @@ describe("the core layer beneath the store (#101)", () => {
 	const sources = { "scripts/guard-a.js": guard(["core-only"]) };
 
 	it("resolves a core guard's id out of rulesFallbackDir", () => {
-		const r = lib.reachableByTool({
+		const r = reachableByTool({
 			settings: buildSettings(wiring),
 			sources,
 			rulesDir: store({}),

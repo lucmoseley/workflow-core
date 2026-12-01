@@ -14,11 +14,11 @@ import { ceilingKillRow, runPytest } from "./lib/pytest-child.js";
 import { pythonSpawnRemedy } from "./lib/python-bin.js";
 import { runInProcessAsync } from "./lib/run-in-process";
 import { shellQuote } from "./lib/sh-quote.mts";
+import { DEADLINE_ENV } from "./lib/suite-ceiling.js";
 import { readFailures, readMarkers } from "./lib/test-pass-marker.js";
 import { restoreStderr, spyStderr } from "./lib/write-fd-testkit";
 
 const require = createRequire(import.meta.url);
-const { DEADLINE_ENV } = require("./lib/suite-ceiling.js");
 const CEILING_ENV = "WFC_SUITE_CEILING_MS";
 
 const SCRIPT = path.join(__dirname, "run-pytest.js");

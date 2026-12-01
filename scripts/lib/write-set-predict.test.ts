@@ -4,10 +4,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
-const { DOC_MAP_HINT, predict, storeProvisional, pathsNamedIn } =
-	require("./write-set-predict.js") as typeof import("./write-set-predict");
-const { readEntry, bodyHash, writeEntry } = require("./write-set-cache.js");
+import { present } from "./present-testkit";
+import { bodyHash, readEntry, writeEntry } from "./write-set-cache.js";
+import {
+	DOC_MAP_HINT,
+	pathsNamedIn,
+	predict,
+	storeProvisional,
+} from "./write-set-predict.js";
 
 let root: string;
 
@@ -207,7 +211,7 @@ describe("storeProvisional", () => {
 
 	it("stores the prediction under the body's own key, flagged provisional", () => {
 		expect(storeProvisional(root, issue, buildTracked(REPO)).ok).toBe(true);
-		const e = readEntry(root, 7);
+		const e = present(readEntry(root, 7));
 		expect(e.provisional).toBe(true);
 		expect(e.bodyHash).toBe(bodyHash(issue.body));
 		expect(e.writeSet).toEqual(["scripts/pick-next.js"]);
@@ -215,19 +219,19 @@ describe("storeProvisional", () => {
 
 	it("carries no size, because a grep cannot judge one", () => {
 		storeProvisional(root, issue, buildTracked(REPO));
-		expect(readEntry(root, 7).sizeBand).toBeNull();
+		expect(present(readEntry(root, 7)).sizeBand).toBeNull();
 	});
 
 	it("carries a predicted size alongside, never inside `sizeBand`", () => {
 		storeProvisional(root, issue, buildTracked(REPO));
-		const e = readEntry(root, 7);
+		const e = present(readEntry(root, 7));
 		expect(e.sizeBand).toBeNull();
 		expect(e.predictedSize).toBe("small");
 	});
 
 	it("uses the title as the gist, which is the only one available unread", () => {
 		storeProvisional(root, issue, buildTracked(REPO));
-		expect(readEntry(root, 7).gist).toBe("Pre-warm the cache");
+		expect(present(readEntry(root, 7)).gist).toBe("Pre-warm the cache");
 	});
 
 	it("records only the predicted paths git tracks now, so a rename stays detectable", () => {
@@ -236,7 +240,7 @@ describe("storeProvisional", () => {
 			{ ...issue, body: "edit `scripts/pick-next.js` and §B7" },
 			buildTracked(["scripts/pick-next.js"]),
 		);
-		const e = readEntry(root, 7);
+		const e = present(readEntry(root, 7));
 		expect(e.writeSet).toEqual(["docs/doc-map.md", "scripts/pick-next.js"]);
 		expect(e.trackedAtDerive).toEqual(["scripts/pick-next.js"]);
 	});
@@ -251,7 +255,7 @@ describe("storeProvisional", () => {
 			gist: "an agent's line",
 		});
 		storeProvisional(root, issue, buildTracked(REPO));
-		const e = readEntry(root, 7);
+		const e = present(readEntry(root, 7));
 		expect(e.sizeBand).toBeNull();
 		expect(e.gist).toBe("Pre-warm the cache");
 		expect(e.writeSet).toEqual(["scripts/pick-next.js"]);
@@ -267,7 +271,7 @@ describe("storeProvisional", () => {
 			gist: "an agent's line",
 		});
 		storeProvisional(root, issue, buildTracked(REPO));
-		const e = readEntry(root, 7);
+		const e = present(readEntry(root, 7));
 		expect(e.sizeBand).toBeNull();
 		expect(e.gist).toBe("Pre-warm the cache");
 	});

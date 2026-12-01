@@ -357,10 +357,6 @@ function waitForGate({
 	waitedMs = 0,
 	...holdOptions
 }) {
-	if (typeof admit !== "function")
-		throw new TypeError("waitForGate: `admit` is required (#2742)");
-	if (typeof gate !== "function")
-		throw new TypeError("waitForGate: `gate` is required");
 	/** @type {import("./part-suite-peak.js").PartAdmission | undefined} */
 	let heard;
 	const hearAdmission = (

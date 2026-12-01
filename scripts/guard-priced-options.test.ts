@@ -5,6 +5,8 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { recordsDir } from "./lib/hook-record.js";
+import { markersDir } from "./lib/marker-root.js";
 import { EXEMPT_NAMES } from "./lib/priced-options-testkit";
 import { runInProcess } from "./lib/run-in-process";
 import {
@@ -14,10 +16,6 @@ import {
 } from "./lib/stop-guard-testkit";
 import { buildBashCall, researchCalls } from "./lib/transcript-testkit";
 import { readProgramLibs } from "./lib-closure-fixture";
-
-const hookRecord = createRequire(__filename)("./lib/hook-record.js");
-
-const { markersDir } = createRequire(__filename)("./lib/marker-root.js");
 
 const GUARD = path.join(__dirname, "guard-priced-options.js");
 
@@ -894,7 +892,7 @@ describe("a needs input: written above the round it announces (#228)", () => {
 describe("it leaves proof that it ran (mantahostels#872)", () => {
 	const readRecords = () => {
 		const file = path.join(
-			hookRecord.recordsDir(dir),
+			recordsDir(dir),
 			`.hook-ran-guard-priced-options-${sid}`,
 		);
 		if (!fs.existsSync(file)) return [];
@@ -978,10 +976,7 @@ describe("it leaves proof that it ran (mantahostels#872)", () => {
 
 	it("still blocks when the record cannot be written", () => {
 		fs.mkdirSync(
-			path.join(
-				hookRecord.recordsDir(dir),
-				`.hook-ran-guard-priced-options-${sid}`,
-			),
+			path.join(recordsDir(dir), `.hook-ran-guard-priced-options-${sid}`),
 			{ recursive: true },
 		);
 		expect(run(transcriptWith("❓ **Q1** - **X**: pick one."))?.decision).toBe(

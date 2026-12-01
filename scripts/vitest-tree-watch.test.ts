@@ -7,6 +7,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { commitAll, freshSandbox, gitRepo } from "./lib/arbiter-testkit";
+import { fillRunReport, takeRunReport } from "./lib/suite-handoff.js";
 import { stubLaunch } from "./lib/suite-handoff-testkit";
 import {
 	FAIL_STORE,
@@ -17,8 +18,6 @@ import {
 	storePath,
 } from "./lib/test-pass-marker.js";
 import { runTeardown, setup, teardown } from "./vitest-tree-watch";
-
-const { fillRunReport, takeRunReport } = require("./lib/suite-handoff.js");
 
 const sb = freshSandbox(() => {
 	vi.stubEnv("CLAUDE_CODE_SESSION_ID", "me");

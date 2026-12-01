@@ -33,10 +33,14 @@ import { writeClaudeStub } from "./lib/claude-stub";
 import { commandPath } from "./lib/command-path-testkit";
 import { coreFile } from "./lib/core-path-testkit";
 import { throughFullPipe } from "./lib/full-pipe-testkit";
+import { gh } from "./lib/gh.js";
 import { buildPrintedAnswer } from "./lib/gh-stub";
 import { writeFaultyGit } from "./lib/git-fault-fake";
 import { runCore } from "./lib/guard-core-testkit";
+import { recordsDir } from "./lib/hook-record.js";
 import { keptSpawn } from "./lib/kept-spawn.js";
+import { markersDir } from "./lib/marker-root.js";
+import { attributeDirty } from "./lib/own-selection.js";
 import {
 	buildRunIo,
 	PROGRAMS,
@@ -46,14 +50,10 @@ import { runInProcess } from "./lib/run-in-process";
 import { shellQuote } from "./lib/sh-quote.mts";
 import { writeSystemdRun } from "./lib/systemd-run-fake";
 
-const { gh } = createRequire(__filename)("./lib/gh.js");
-const hookRecord = createRequire(__filename)("./lib/hook-record.js");
-const markerRoot = createRequire(__filename)("./lib/marker-root.js");
 const oracleCache = createRequire(__filename)("./lib/oracle-cache.js");
 const { claudeBin: claudePrimitive, listedSessionIds } = createRequire(
 	__filename,
 )("./lib/agent-liveness.js");
-const { attributeDirty } = createRequire(__filename)("./lib/own-selection.js");
 
 const sb = freshSandbox();
 const buildOracleKey = (bin: string) =>
@@ -1223,27 +1223,27 @@ describe("prune-markers — what the sweep itself does, run inline", () => {
 		fs.utimesSync(full, when, when);
 	};
 	const markers = (sessionId: string) => {
-		fs.mkdirSync(markerRoot.markersDir(sb.repo), { recursive: true });
+		fs.mkdirSync(markersDir(sb.repo), { recursive: true });
 		for (const p of prefixes)
-			aged(path.join(markerRoot.markersDir(sb.repo), p + sessionId), 25 * hour);
+			aged(path.join(markersDir(sb.repo), p + sessionId), 25 * hour);
 	};
 	const surviving = (sessionId: string) =>
 		prefixes.filter((p) =>
-			fs.existsSync(path.join(markerRoot.markersDir(sb.repo), p + sessionId)),
+			fs.existsSync(path.join(markersDir(sb.repo), p + sessionId)),
 		);
 	const crumbs = (sessionId: string, ms: number) => {
-		fs.mkdirSync(hookRecord.recordsDir(sb.repo), { recursive: true });
+		fs.mkdirSync(recordsDir(sb.repo), { recursive: true });
 		for (const p of crumbPrefixes)
-			aged(path.join(hookRecord.recordsDir(sb.repo), p + sessionId), ms);
+			aged(path.join(recordsDir(sb.repo), p + sessionId), ms);
 	};
 	const crumbsLeft = (sessionId: string) =>
 		crumbPrefixes.filter((p) =>
-			fs.existsSync(path.join(hookRecord.recordsDir(sb.repo), p + sessionId)),
+			fs.existsSync(path.join(recordsDir(sb.repo), p + sessionId)),
 		);
 	const latch = (id: string, agent: string, sessionId: string, ms: number) => {
-		fs.mkdirSync(markerRoot.markersDir(sb.repo), { recursive: true });
+		fs.mkdirSync(markersDir(sb.repo), { recursive: true });
 		const full = path.join(
-			markerRoot.markersDir(sb.repo),
+			markersDir(sb.repo),
 			`.rule-injected-${id}-${agent}-${sessionId}`,
 		);
 		aged(full, ms);
@@ -1350,11 +1350,11 @@ describe("prune-markers — what the sweep itself does, run inline", () => {
 	});
 
 	it("never touches a file outside the swept families, however old", () => {
-		fs.mkdirSync(markerRoot.markersDir(sb.repo), { recursive: true });
+		fs.mkdirSync(markersDir(sb.repo), { recursive: true });
 		const bystanders = [
 			path.join(sb.repo, "package.json"),
 			path.join(sb.repo, ".gitignore"),
-			path.join(markerRoot.markersDir(sb.repo), ".concision-baseline-keep"),
+			path.join(markersDir(sb.repo), ".concision-baseline-keep"),
 		];
 		for (const b of bystanders) aged(b, 400 * 24 * hour);
 		live(sb, "alice");
@@ -1370,7 +1370,7 @@ describe("prune-markers — what the sweep itself does, run inline", () => {
 			"notes.txt",
 			".hook-ranked-ghost",
 			"x.hook-ran-guard-ghost",
-		].map((f) => path.join(hookRecord.recordsDir(sb.repo), f));
+		].map((f) => path.join(recordsDir(sb.repo), f));
 		for (const s of strays) aged(s, 400 * 24 * hour);
 		live(sb, "alice");
 
@@ -2041,7 +2041,6 @@ describe("the Bash-only writer, end to end — refresh scans, check reports (man
 });
 
 describe("release-issue on an unfinished build unit, and move-issue (#4535, on #4495)", () => {
-	const { markersDir } = createRequire(__filename)("./lib/marker-root.js");
 	const At = "repos/acme/widgets/issues/645";
 	const Unmet = "## Acceptance criteria\n\n- [x] one\n- [ ] two\n";
 	const HoldingOn =

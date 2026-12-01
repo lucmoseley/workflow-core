@@ -3,12 +3,9 @@ import os from "node:os";
 import path from "node:path";
 import { REAL_PROC } from "./proc-root.mts";
 import { FIELD } from "./proc-stat.js";
+import { launchEnv } from "./suite-handoff.js";
 
 export const USER_HZ = 100;
-
-const { launchEnv } = require("./suite-handoff.js") as {
-	launchEnv: (launch: object) => Record<string, string>;
-};
 
 export function buildLaunchEntry(launch: object): string {
 	const [entry] = Object.entries(launchEnv(launch));
