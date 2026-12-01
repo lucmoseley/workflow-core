@@ -362,6 +362,27 @@ describe("the open-check", () => {
 	});
 });
 
+describe("a malformed comment row", () => {
+	it("leaves the item unchecked and logged, never reading fewer comments (#6132), against returns each cited issue's last 5 comments from the same call", async () => {
+		serve({ r0: { n5: buildIssue("OPEN", ["❓ **Q1**"]) } });
+		const { verdict, log } = await check("- #5 (answer Q1)", {
+			grammar: "block",
+			comments: true,
+		});
+		expect(verdict.statuses["o/here#5"]).toBe("unchecked");
+		expect(verdict.comments).toEqual({});
+		expect(verdict.unchecked).toEqual([
+			"o/here#5's comments are unreadable; it passes on shape only",
+		]);
+		expect(log).toHaveBeenCalledWith(
+			"outstanding-line",
+			expect.stringContaining(
+				"an issue's comments.nodes: row 0 is not an object",
+			),
+		);
+	});
+});
+
 describe("the refusal text", () => {
 	it("refuses a closed carrier and renders the reason, then the shape", async () => {
 		serve({ r0: { n5: buildIssue("CLOSED"), n6: buildIssue("OPEN") } });

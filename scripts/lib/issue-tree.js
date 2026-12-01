@@ -1,5 +1,5 @@
 const { gh, ghApiSlurp } = require("./gh");
-const { asObject, objectsIn } = require("./json-shape.js");
+const { asObject, objectsOrThrow } = require("./json-shape.js");
 
 /**
  * @typedef {{ state?: unknown, pull_request?: unknown }} SubIssue
@@ -24,7 +24,10 @@ function localParentOf(iss) {
  * @returns {Record<string, unknown>[]}
  */
 const readSubIssues = (n, repo = "{owner}/{repo}", opts = {}, run = gh) =>
-	objectsIn(ghApiSlurp([`repos/${repo}/issues/${n}/sub_issues`], opts, run));
+	objectsOrThrow(
+		ghApiSlurp([`repos/${repo}/issues/${n}/sub_issues`], opts, run),
+		`#${n}'s sub-issues`,
+	);
 
 /** @param {number} map */
 const buildArchiveContainerTitle = (map) =>

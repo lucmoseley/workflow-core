@@ -13,8 +13,8 @@ const { scriptPath } = require("./script-path.js");
 const { URGENT_LABEL } = require("./urgent-label.js");
 const {
 	asObject,
-	numberedObjectsIn,
-	objectsIn,
+	numberedObjectsOrThrow,
+	objectsOrThrow,
 	stringMembers,
 } = require("./json-shape.js");
 
@@ -222,15 +222,20 @@ function buildReadings({ rootsOf, trackers, loop, now }) {
 	};
 }
 
-/** @param {unknown} raw */
-const isBlocked = (raw) => {
+/**
+ * @param {unknown} raw
+ * @param {string} what
+ */
+const isBlocked = (raw, what) => {
 	const conn = asObject(raw);
-	const nodes = Array.isArray(conn?.nodes) ? conn.nodes : [];
+	const states = objectsOrThrow(conn?.nodes, what).map((b, i) => {
+		if (typeof b.state !== "string")
+			throw new Error(`${what}: row ${i} has no state`);
+		return b.state;
+	});
 	const total = conn?.totalCount;
-	return (
-		(typeof total === "number" ? total : 0) > nodes.length ||
-		nodes.some((b) => asObject(b)?.state === "OPEN")
-	);
+	if (typeof total !== "number") throw new Error(`${what}: no totalCount`);
+	return total > states.length || states.includes("OPEN");
 };
 
 /**
@@ -249,11 +254,16 @@ function parseIssueNode(raw, now) {
 		createdAt:
 			typeof createdAt === "string" ? Date.parse(createdAt) : Number.NaN,
 		labels: stringMembers(
-			objectsIn(asObject(i.labels)?.nodes).map((l) => l.name),
+			objectsOrThrow(asObject(i.labels)?.nodes, `#${i.number}'s labels`).map(
+				(l) => l.name,
+			),
 		),
-		blocked: isBlocked(i.blockedBy),
+		blocked: isBlocked(i.blockedBy, `#${i.number}'s blockers`),
 		gated: isGateHolding(typeof body === "string" ? body : "", now),
-		children: numberedObjectsIn(asObject(i.subIssues)?.nodes).map((k) => {
+		children: numberedObjectsOrThrow(
+			asObject(i.subIssues)?.nodes,
+			`#${i.number}'s sub-issues`,
+		).map((k) => {
 			const repo = asObject(k.repository)?.nameWithOwner;
 			return { repo: typeof repo === "string" ? repo : "", number: k.number };
 		}),

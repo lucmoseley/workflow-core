@@ -7,7 +7,9 @@ import {
 	labelNames,
 	namedLabels,
 	numberedObjectsIn,
+	numberedObjectsOrThrow,
 	objectsIn,
+	objectsOrThrow,
 	stringMembers,
 	stringOrEmpty,
 	stringOrNull,
@@ -41,6 +43,44 @@ describe("numberedObjectsIn", () => {
 		expect(
 			numberedObjectsIn([{ number: 1, a: 1 }, { number: "2" }, {}, null]),
 		).toEqual([{ number: 1, a: 1 }]);
+	});
+});
+
+describe("objectsOrThrow", () => {
+	it("returns a clean list unchanged", () => {
+		expect(objectsOrThrow([{ a: 1 }, { b: 2 }], "rows")).toEqual([
+			{ a: 1 },
+			{ b: 2 },
+		]);
+	});
+
+	it("throws on a non-array and on a non-object row, naming what was read", () => {
+		expect(() => objectsOrThrow({ a: 1 }, "#7's blockers")).toThrow(
+			"#7's blockers: not a list",
+		);
+		expect(() => objectsOrThrow([{ a: 1 }, null], "#7's blockers")).toThrow(
+			"#7's blockers: row 1 is not an object",
+		);
+	});
+});
+
+describe("numberedObjectsOrThrow", () => {
+	it("returns a clean numbered list unchanged", () => {
+		expect(numberedObjectsOrThrow([{ number: 1, a: 1 }], "issues")).toEqual([
+			{ number: 1, a: 1 },
+		]);
+	});
+
+	it("throws on a non-array, a non-object row and a row with no number", () => {
+		expect(() => numberedObjectsOrThrow(null, "open issues")).toThrow(
+			"open issues: not a list",
+		);
+		expect(() => numberedObjectsOrThrow(["x"], "open issues")).toThrow(
+			"open issues: row 0 is not an object",
+		);
+		expect(() =>
+			numberedObjectsOrThrow([{ number: 1 }, { number: "2" }], "open issues"),
+		).toThrow("open issues: row 1 has no numeric number");
 	});
 });
 

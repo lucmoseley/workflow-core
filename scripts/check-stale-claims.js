@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 const { runCheck } = require("./lib/check");
-const { objectsIn, stringMembers } = require("./lib/json-shape.js");
+const { objectsOrThrow, stringMembers } = require("./lib/json-shape.js");
 const {
 	ghApiSlurp,
 	ghOpenIssues,
@@ -29,10 +29,11 @@ const WORK_EVENTS = new Set([
 
 /**
  * @param {unknown} rows
+ * @param {string} what
  * @returns {TimelineEvent[]}
  */
-const parseTimeline = (rows) =>
-	objectsIn(rows).flatMap(({ event, created_at }) =>
+const parseTimeline = (rows, what) =>
+	objectsOrThrow(rows, what).flatMap(({ event, created_at }) =>
 		typeof event === "string" && typeof created_at === "string"
 			? [{ event, created_at }]
 			: [],
@@ -43,9 +44,17 @@ const parseTimeline = (rows) =>
  * @returns {Claim[]}
  */
 const parseClaims = (rows) =>
-	rows.flatMap(({ number, title, html_url, pull_request, assignees }) => {
-		const logins = stringMembers(objectsIn(assignees).map((a) => a.login));
-		return !pull_request && logins.length > 0 && typeof number === "number"
+	rows.flatMap(({ number, title, html_url, pull_request, assignees }, i) => {
+		if (typeof number !== "number")
+			throw new Error(`the open issues: row ${i} has no numeric number`);
+		const logins = stringMembers(
+			assignees === undefined
+				? []
+				: objectsOrThrow(assignees, `#${number}'s assignees`).map(
+						(a) => a.login,
+					),
+		);
+		return !pull_request && logins.length > 0
 			? [
 					{
 						number,
@@ -79,6 +88,7 @@ function classifyClaim(iss) {
 			ghApiSlurp([
 				`repos/{owner}/{repo}/issues/${iss.number}/timeline?per_page=100`,
 			]),
+			`#${iss.number}'s timeline`,
 		);
 	} catch (e) {
 		if (parseGhFailureReason(e) === "unreachable")
