@@ -470,9 +470,8 @@ describe("check-cleared-trackers", () => {
 		);
 		expect(r.status).not.toBe(0);
 		const calls = ghCalls();
-		const emptyReads = calls.filter((c) => c.startsWith("api repos/"));
-		expect(emptyReads.length % 2).toBe(0);
-		expect(calls.length - emptyReads.length / 2).toBe(11);
+		expect(calls.filter((c) => c.startsWith("api repos/"))).toHaveLength(18);
+		expect(calls).toHaveLength(20);
 	});
 
 	it("says nothing about a green suite with no ci-red issue open (mantahostels#2297)", () => {

@@ -15,7 +15,9 @@ import { runInProcess } from "./lib/run-in-process";
 import { shellQuote } from "./lib/sh-quote.js";
 
 const SCRIPT = path.join(__dirname, "report-arch-scan-due.js");
-const ISSUES_FAKE = path.join(__dirname, "lib", "gh-issues-fake.js");
+const { issuesPage } = require(
+	path.join(__dirname, "lib", "gh-issues-fake.js"),
+);
 const IN = "2026-10-01T12:00:00Z";
 const TITLE = "Architecture scan due";
 const STAMP = ".arch-scan-read";
@@ -55,9 +57,10 @@ function repo(
 	if (opts.record) writeRecord(root, opts.record);
 	const argvLog = path.join(base, "gh-argv.log");
 	const ghStub = path.join(base, "gh");
-	const tracker = path.join(base, "tracker.json");
+	const builds = path.join(base, "builds.json");
 	const open = path.join(base, "open.json");
-	for (const f of [tracker, open]) fs.writeFileSync(f, "[]");
+	fs.writeFileSync(builds, "[[]]");
+	fs.writeFileSync(open, "[]");
 	fs.writeFileSync(
 		ghStub,
 		[
@@ -65,7 +68,7 @@ function repo(
 			`printf '%s\\n' "$*" >> ${shellQuote(argvLog)}`,
 			'case "$1 $2" in',
 			`  "issue list") cat ${shellQuote(open)} ;;`,
-			`  api\\ repos/*/issues) exec node ${shellQuote(ISSUES_FAKE)} ${shellQuote(tracker)} "$@" ;;`,
+			`  api\\ repos/*/issues) cat ${shellQuote(builds)} ;;`,
 			"  \"issue view\") echo 'an older body' ;;",
 			'  "issue create") echo https://github.com/o/r/issues/999 ;;',
 			"esac",
@@ -83,7 +86,7 @@ function repo(
 		root,
 		ghStub,
 		argvLog,
-		tracker,
+		builds,
 		open,
 		bodyScript,
 		bodyLog,
@@ -106,7 +109,10 @@ function seedTracker(r: Repo, rows: Row[]) {
 		closedAt: null,
 		...row,
 	}));
-	fs.writeFileSync(r.tracker, JSON.stringify(full));
+	fs.writeFileSync(
+		r.builds,
+		issuesPage(full, { state: "all", label: ARCH_SCAN }),
+	);
 	fs.writeFileSync(
 		r.open,
 		JSON.stringify(full.filter((row) => row.closedAt === null)),
@@ -268,8 +274,8 @@ describe("--dry-run, the active-day reading", () => {
 		const r = repo();
 		commit(r, { "a.js": 5 });
 		fs.writeFileSync(
-			r.tracker,
-			JSON.stringify([{ number: 40, labels: [ARCH_SCAN] }]),
+			r.builds,
+			JSON.stringify([[{ number: 40, labels: [{ name: ARCH_SCAN }] }]]),
 		);
 
 		const { code, stderr } = run(r, ["--dry-run"]);

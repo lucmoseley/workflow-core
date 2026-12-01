@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// #6110
 
 const fs = require("node:fs");
 
@@ -15,14 +14,11 @@ const field = (argv, key) =>
 	argv.find((a) => a.startsWith(`${key}=`))?.slice(key.length + 1);
 
 /**
- * @param {string[]} argv
  * @param {FakeIssue[]} rows
- * @returns {string | null}
+ * @param {{ state: string, label?: string }} read
+ * @returns {string}
  */
-function answerIssuesRead(argv, rows) {
-	if (argv[0] !== "api" || !ISSUES_PATH.test(argv[1] ?? "")) return null;
-	const state = field(argv, "state") ?? "open";
-	const label = field(argv, "labels");
+function issuesPage(rows, { state, label }) {
 	const page = rows
 		.filter(
 			(r) => state === "all" || (state === "closed") === Boolean(r.closedAt),
@@ -37,6 +33,19 @@ function answerIssuesRead(argv, rows) {
 	return JSON.stringify([page]);
 }
 
+/**
+ * @param {string[]} argv
+ * @param {FakeIssue[]} rows
+ * @returns {string | null}
+ */
+function answerIssuesRead(argv, rows) {
+	if (argv[0] !== "api" || !ISSUES_PATH.test(argv[1] ?? "")) return null;
+	return issuesPage(rows, {
+		state: field(argv, "state") ?? "open",
+		label: field(argv, "labels"),
+	});
+}
+
 if (require.main === module) {
 	const [rowsFile, ...argv] = process.argv.slice(2);
 	const out = answerIssuesRead(
@@ -47,4 +56,4 @@ if (require.main === module) {
 	process.stdout.write(out);
 }
 
-module.exports = { answerIssuesRead };
+module.exports = { answerIssuesRead, issuesPage };

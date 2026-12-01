@@ -13,7 +13,7 @@ import { fakeIssueBody } from "./lib/issue-body-testkit";
 import { runInProcess } from "./lib/run-in-process";
 
 const SCRIPT = path.join(__dirname, "report-roadmap-ceilings.js");
-const { answerIssuesRead } = require(
+const { issuesPage } = require(
 	path.join(__dirname, "lib", "gh-issues-fake.js"),
 );
 const {
@@ -179,10 +179,7 @@ function fixture(opts: {
 		root,
 		argvLog: path.join(root, "gh-argv.log"),
 		issueBody,
-		issues: answerIssuesRead(
-			["api", "repos/o/r/issues", "-f", "state=open", "-f", `labels=${LABEL}`],
-			opts.ghIssueList ?? [],
-		),
+		issues: issuesPage(opts.ghIssueList ?? [], { state: "open", label: LABEL }),
 		ghRefuses: opts.ghRefuses ?? false,
 	};
 }

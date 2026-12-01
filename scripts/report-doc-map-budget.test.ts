@@ -21,7 +21,7 @@ const UNDER = BUDGET_WORDS - 10_000;
 const commas = (n: number) => n.toLocaleString("en-GB");
 const TITLE = "doc-map §B — drain the entries over the 300-word prose cap";
 const LABEL = "documentation";
-const { answerIssuesRead } = require(
+const { issuesPage } = require(
 	path.join(__dirname, "lib", "gh-issues-fake.js"),
 );
 
@@ -302,10 +302,7 @@ function fixture(opts: {
 		root,
 		argvLog: path.join(root, "gh-argv.log"),
 		issueBody,
-		issues: answerIssuesRead(
-			["api", "repos/o/r/issues", "-f", "state=open", "-f", `labels=${LABEL}`],
-			opts.ghIssueList,
-		),
+		issues: issuesPage(opts.ghIssueList, { state: "open", label: LABEL }),
 		ghEditExitCode: opts.ghEditExitCode ?? 0,
 		ghRefuses: opts.ghRefuses ?? false,
 	};

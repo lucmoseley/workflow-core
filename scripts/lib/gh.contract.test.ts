@@ -824,6 +824,53 @@ describe("live: computed answers", () => {
 		);
 	});
 
+	it("gh-issues-fake.js answers ghIssuesWithLabel's read in the real gh's shape, on the keys tracking-issue.js reads (#6110)", async ({
+		skip,
+	}) => {
+		liveSkip ??= { reason: liveSkipReason() };
+		if (liveSkip.reason) return skip(liveSkip.reason);
+		const { answerIssuesRead } = await import("./gh-issues-fake.js");
+		const args = [
+			"api",
+			"repos/{owner}/{repo}/issues",
+			"-X",
+			"GET",
+			"-f",
+			"state=open",
+			"-f",
+			"per_page=100",
+			"-f",
+			"labels=wayfinder:map",
+			"--paginate",
+			"--slurp",
+		];
+		const read = (out: string) =>
+			shapeOf(
+				JSON.stringify(
+					(JSON.parse(out) as Record<string, unknown>[][]).map((page) =>
+						page.map(({ number, title, labels, closed_at, created_at }) => ({
+							number,
+							title,
+							labels: (labels as { name: unknown }[]).map(({ name }) => ({
+								name,
+							})),
+							closed_at,
+							created_at,
+						})),
+					),
+				),
+			);
+		const real = spawnSync(realGh as string, args, { encoding: "utf8" });
+		expect(real.status).toBe(0);
+		expect(
+			read(
+				answerIssuesRead(args, [
+					{ number: 1, title: "T", labels: ["wayfinder:map"] },
+				]) as string,
+			),
+		).toEqual(read(real.stdout));
+	});
+
 	it("lib/idle-efforts.js's read answers alike from the real gh, the stub and the in-process fake", async ({
 		skip,
 	}) => {

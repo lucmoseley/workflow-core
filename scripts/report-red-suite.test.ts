@@ -11,7 +11,9 @@ import { runInProcess } from "./lib/run-in-process";
 import { shellQuote } from "./lib/sh-quote.js";
 
 const SCRIPT = path.join(__dirname, "report-red-suite.js");
-const ISSUES_FAKE = path.join(__dirname, "lib", "gh-issues-fake.js");
+const { issuesPage } = require(
+	path.join(__dirname, "lib", "gh-issues-fake.js"),
+);
 const TITLE = "The scheduled full-suite run is red on main";
 const SUITE_JOB = "Full suite";
 const CI_JOB = "Tests and guards";
@@ -106,13 +108,15 @@ function fixture(opts: {
 	fs.writeFileSync(path.join(root, "runList-ci.json"), listed(ciRuns));
 	const asTracked = (rows: unknown) =>
 		(rows as object[]).map((r) => ({ labels: ["ci-red"], ...r }));
-	fs.writeFileSync(
-		path.join(root, "issues.json"),
-		JSON.stringify([
-			...asTracked(opts.openIssues ?? []),
-			...asTracked(opts.closedIssues ?? []),
-		]),
-	);
+	const tracked = [
+		...asTracked(opts.openIssues ?? []),
+		...asTracked(opts.closedIssues ?? []),
+	];
+	for (const state of ["open", "closed"])
+		fs.writeFileSync(
+			path.join(root, `issues-${state}.json`),
+			issuesPage(tracked, { state, label: "ci-red" }),
+		);
 	fs.writeFileSync(
 		path.join(root, "issueView.json"),
 		JSON.stringify(opts.issue ?? { body: "", comments: [] }),
@@ -144,7 +148,8 @@ function fixture(opts: {
 			"#!/bin/sh",
 			`{ echo '===CALL==='; for a in "$@"; do echo "$a"; done; } >> ${shellQuote(argvLog)}`,
 			'if [ "$1" = "api" ]; then',
-			`  exec node ${shellQuote(ISSUES_FAKE)} ${shellQuote(path.join(root, "issues.json"))} "$@"`,
+			`  case " $* " in *" state=closed "*) state=closed ;; *) state=open ;; esac`,
+			`  cat ${shellQuote(root)}/issues-"$state".json`,
 			'elif [ "$1" = "issue" ] && [ "$2" = "view" ]; then',
 			`  cat ${shellQuote(path.join(root, "issueView.json"))}`,
 			'elif [ "$1" = "run" ] && [ "$2" = "list" ]; then',
@@ -279,7 +284,8 @@ describe("filing", () => {
 
 	it("exits NON-zero when gh refuses, rather than filing nothing quietly", () => {
 		const f = fixture({ commits: 2 });
-		fs.rmSync(path.join(f.root, "issues.json"));
+		for (const state of ["open", "closed"])
+			fs.rmSync(path.join(f.root, `issues-${state}.json`));
 		expect(() => run(f)).toThrow();
 	});
 });

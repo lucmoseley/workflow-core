@@ -19,9 +19,15 @@ beforeEach(() => {
 	fs.writeFileSync(
 		rows,
 		JSON.stringify([
-			{ number: 1, title: "T", labels: ["x:y"], closedAt: null },
-			{ number: 2, title: "T", labels: [], closedAt: null },
 			{ number: 3, title: "T", labels: ["x:y"], pull_request: {} },
+			{
+				number: 1,
+				title: "T",
+				labels: ["x:y"],
+				closedAt: null,
+				createdAt: "2026-09-03T00:00:00Z",
+			},
+			{ number: 2, title: "T", labels: [], closedAt: null },
 			{
 				number: 4,
 				title: "Closed",
@@ -53,7 +59,7 @@ describe("a labelled tracking-issue read (#6110)", () => {
 			title: "T",
 			labels: ["x:y"],
 			closedAt: null,
-			createdAt: "2026-09-01T00:00:00Z",
+			createdAt: "2026-09-03T00:00:00Z",
 		});
 		expect(calls()).toEqual([
 			"api repos/o/r/issues -X GET -f state=open -f per_page=100 -f labels=x:y --paginate --slurp",
