@@ -7,7 +7,7 @@ const { isJsTestFile } = require("./test-kind.mts");
 
 /** @typedef {import("./check").Ctx} Ctx */
 
-const PROGRAM = /\.(?:c|m)?js$/;
+const PROGRAM = /\.(?:(?:c|m)?js|mts)$/;
 const REPORT_PROGRAM = /^scripts\/report-[^/]+$/;
 
 /**

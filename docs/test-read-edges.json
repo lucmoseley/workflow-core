@@ -7762,10 +7762,12 @@
 			"scripts/lib/doc-map-gate-program.test.ts",
 			"scripts/lib/formatters.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/git.test.ts",
 			"scripts/lib/plugin-tree.test.ts",
 			"scripts/lib/precommit-dispatch.test.ts",
 			"scripts/lib/precommit-gate-harness.test.ts",
 			"scripts/lib/precommit-gate.test.ts",
+			"scripts/lib/project-slug-scan.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/lib/serialised.test.ts",
 			"scripts/lib/test-kind.test.ts",
@@ -13699,7 +13701,7 @@
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/inject-job-scratch-path.js": [
+		"scripts/inject-job-scratch-path.mts": [
 			"scripts/checker-registrations.test.ts",
 			"scripts/hook-registrations.test.ts",
 			"scripts/inject-job-scratch-path.test.ts",
@@ -31372,10 +31374,14 @@
 		],
 		"scripts/lib/fixtures/call-cost-esm-lib.mts": [
 			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/git.test.ts",
+			"scripts/lib/project-slug-scan.test.ts",
 			"scripts/npm-run-hints-scan.test.ts"
 		],
 		"scripts/lib/fixtures/call-cost-esm-types.mts": [
 			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/git.test.ts",
+			"scripts/lib/project-slug-scan.test.ts",
 			"scripts/npm-run-hints-scan.test.ts"
 		],
 		"scripts/lib/fixtures/call-cost-esm.js": [
@@ -71590,6 +71596,7 @@
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/gh-acts.test.ts",
 			"scripts/lib/gh-call-acts.test.ts",
+			"scripts/lib/git.test.ts",
 			"scripts/lib/headroom-read.test.ts",
 			"scripts/lib/hook-escape.test.ts",
 			"scripts/lib/host-package.test.ts",
@@ -71614,6 +71621,7 @@
 			"scripts/lib/npm-registry.contract.test.ts",
 			"scripts/lib/pip-install.test.ts",
 			"scripts/lib/post-write.test.ts",
+			"scripts/lib/project-slug-scan.test.ts",
 			"scripts/lib/pull-form.test.ts",
 			"scripts/lib/push-review.contract.test.ts",
 			"scripts/lib/push-rules.test.ts",

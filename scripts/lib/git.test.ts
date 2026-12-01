@@ -179,7 +179,15 @@ describe("gitSpawnOptions, for a git spawn through an injected executor (#2734)"
 
 	it("finds none in a tracked script", () => {
 		const files = readTrackedScripts(
-			["ls-files", "-z", "--", "scripts/*.js", ".claude/skills/*/scripts/*.js"],
+			[
+				"ls-files",
+				"-z",
+				"--",
+				"scripts/*.js",
+				"scripts/*.mts",
+				".claude/skills/*/scripts/*.js",
+				".claude/skills/*/scripts/*.mts",
+			],
 			new Set(["scripts/lib/git.js"]),
 		);
 		expect(offendersIn(files, unwrappedLines)).toEqual([]);
@@ -219,8 +227,10 @@ describe('no literal "git" as a spawn\'s first argument (#2636)', () => {
 				"-z",
 				"--",
 				"scripts/*.js",
+				"scripts/*.mts",
 				"scripts/*.sh",
 				".claude/skills/*/scripts/*.js",
+				".claude/skills/*/scripts/*.mts",
 			],
 			exempt,
 		);
@@ -249,7 +259,15 @@ describe("no `--git-common-dir` read outside gitCommonDir (#2737, #3066)", () =>
 
 	it("finds none in a tracked script", () => {
 		const files = readTrackedScripts(
-			["ls-files", "-z", "--", "scripts/*.js", ".claude/skills/*/scripts/*.js"],
+			[
+				"ls-files",
+				"-z",
+				"--",
+				"scripts/*.js",
+				"scripts/*.mts",
+				".claude/skills/*/scripts/*.js",
+				".claude/skills/*/scripts/*.mts",
+			],
 			exempt,
 		);
 		expect(offendersIn(files, commonDirLines)).toEqual([]);
@@ -278,7 +296,15 @@ describe("no `rev-parse … ^{commit}` probe outside readCommit (#3068, #3396)",
 
 	it("finds none in a tracked script", () => {
 		const files = readTrackedScripts(
-			["ls-files", "-z", "--", "scripts/*.js", ".claude/skills/*/scripts/*.js"],
+			[
+				"ls-files",
+				"-z",
+				"--",
+				"scripts/*.js",
+				"scripts/*.mts",
+				".claude/skills/*/scripts/*.js",
+				".claude/skills/*/scripts/*.mts",
+			],
 			exempt,
 		);
 		expect(offendersIn(files, probeLines)).toEqual([]);
