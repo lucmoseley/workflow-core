@@ -3,7 +3,7 @@ const path = require("node:path");
 const { parseTag } = require("./compare-versions.js");
 const { configDir: defaultConfigDir } = require("./config-dir.js");
 const { gitOrNull } = require("./git.js");
-const { asObject } = require("./json-shape.js");
+const { asObject, isOptionalString } = require("./json-shape.js");
 
 /**
  * @typedef {{source?: string, ref?: string, url?: string, path?: string}} MarketplaceSource
@@ -73,9 +73,7 @@ function isMarketplaceSource(v) {
 	const o = asObject(v);
 	return (
 		o !== null &&
-		["source", "ref", "url", "path"].every(
-			(k) => o[k] === undefined || typeof o[k] === "string",
-		)
+		["source", "ref", "url", "path"].every((k) => isOptionalString(o[k]))
 	);
 }
 

@@ -48,7 +48,7 @@ function isJob(value) {
 		stringMembers(job.args).length !== job.args.length
 	)
 		return false;
-	if (job.cwd !== undefined && typeof job.cwd !== "string") return false;
+	if (!isOptionalString(job.cwd)) return false;
 	if (job.env === undefined) return true;
 	const env = asObject(job.env);
 	return env !== null && Object.values(env).every(isOptionalString);

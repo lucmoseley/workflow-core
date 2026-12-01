@@ -7,7 +7,7 @@ const { runCheck } = require("./lib/check");
 const { readCommitOrBroken } = require("./lib/commit-sha.js");
 const { requiredGroup } = require("./lib/regex-group");
 const { caught } = require("./lib/caught.js");
-const { asObject } = require("./lib/json-shape.js");
+const { asObject, isOptionalString } = require("./lib/json-shape.js");
 const { noop } = require("./lib/noop.js");
 const { execGit } = require("./lib/git.js");
 const { trimEndRun } = require("./lib/trim-run.js");
@@ -398,7 +398,7 @@ function loadAllowlist(ctx, allowPath) {
 			ctx.broken(
 				`${allowPath} entry needs a string "token" and "reason": ${JSON.stringify(row)}`,
 			);
-		if (e.path !== undefined && typeof e.path !== "string")
+		if (!isOptionalString(e.path))
 			ctx.broken(`${allowPath} entry "${e.token}" has a non-string "path"`);
 		allow.set(e.token, e.path);
 	}
