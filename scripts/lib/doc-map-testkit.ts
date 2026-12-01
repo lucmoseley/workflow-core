@@ -1,7 +1,6 @@
 import fs from "node:fs";
-import { createRequire } from "node:module";
+import { REGISTER_HEADER } from "./doc-map.js";
 
-const { REGISTER_HEADER } = createRequire(import.meta.url)("./doc-map.js");
 export const emptyDataFile = (name: string) =>
 	name === "doc-map-high-water.json" ? '{ "highWaterMark": 0 }\n' : "{}\n";
 

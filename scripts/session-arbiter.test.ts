@@ -2,9 +2,12 @@
 
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import path from "node:path";
 import { assert, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	claudeBin as claudePrimitive,
+	listedSessionIds,
+} from "./lib/agent-liveness.js";
 import {
 	type AgentsAnswer,
 	buildAgentsBranch,
@@ -40,6 +43,7 @@ import { runCore } from "./lib/guard-core-testkit";
 import { recordsDir } from "./lib/hook-record.js";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { markersDir } from "./lib/marker-root.js";
+import { readFresh, write as writeOracleCache } from "./lib/oracle-cache.js";
 import { attributeDirty } from "./lib/own-selection.js";
 import {
 	buildRunIo,
@@ -49,11 +53,6 @@ import {
 import { runInProcess } from "./lib/run-in-process";
 import { shellQuote } from "./lib/sh-quote.mts";
 import { writeSystemdRun } from "./lib/systemd-run-fake";
-
-const oracleCache = createRequire(__filename)("./lib/oracle-cache.js");
-const { claudeBin: claudePrimitive, listedSessionIds } = createRequire(
-	__filename,
-)("./lib/agent-liveness.js");
 
 const sb = freshSandbox();
 const buildOracleKey = (bin: string) =>
@@ -114,6 +113,7 @@ describe("the sandbox's isolation from the machine (mantahostels#1902)", () => {
 	it("answers the liveness oracle with no shim of the case's own, rather than refusing", () => {
 		const listed = listedSessionIds();
 		expect(listed.why).toBeUndefined();
+		assert(listed.ids);
 		expect([...listed.ids]).toEqual(["sandbox"]);
 	});
 
@@ -4104,7 +4104,7 @@ describe("wait: one call waits on an issue claim (#540)", () => {
 			};
 			const first = waitAs("bob", ["540", "2"], env);
 			const published = () =>
-				oracleCache.readFresh(buildOracleKey(env.WFC_CLAUDE_BIN)) !== null;
+				readFresh(buildOracleKey(env.WFC_CLAUDE_BIN)) !== null;
 			for (let i = 0; i < 200 && !published(); i++)
 				await new Promise((r) => setTimeout(r, 25));
 			expect(published()).toBe(true);
@@ -4125,7 +4125,7 @@ describe("wait: one call waits on an issue claim (#540)", () => {
 				...oracleSays("working"),
 				WFC_ORACLE_CACHE: "1",
 			};
-			oracleCache.write(
+			writeOracleCache(
 				buildOracleKey(env.WFC_CLAUDE_BIN),
 				JSON.stringify([
 					{ sessionId: "alice", kind: "background", state: "done" },

@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readFailOpenRecords } from "./guard-log-fixture";
+import { digestOf } from "./lib/census-digest.js";
 import { coreFile, seenFrom } from "./lib/core-path-testkit";
 import { asRecorded, GRAPHQL_FAKE } from "./lib/gh-fake";
 import { stubGhScript } from "./lib/gh-stub";
@@ -18,9 +19,6 @@ import { readRuleText } from "./lib/rule-text.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 
 const CORE = "guard-issue-close";
-const { digestOf } = require("./lib/census-digest") as {
-	digestOf: (root: string, rel: string) => string | null;
-};
 
 const CARD_TITLE = "id-match — Build the hostel ID-matching layer";
 

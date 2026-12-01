@@ -13,6 +13,8 @@ import {
 	it,
 	vi,
 } from "vitest";
+import type { EdgesRead } from "./blocked-by-batch.js";
+import { blockedByMany } from "./blocked-by-batch.js";
 import {
 	GH_GRAPHQL_NO_REPO,
 	GH_NOT_FOUND,
@@ -20,9 +22,7 @@ import {
 	RECORDED_SHAPES,
 } from "./gh-fake";
 import { type GhStubServer, serveGhStub, stubGhScript } from "./gh-stub";
-
-const { blockedByMany } = require("./blocked-by-batch.js");
-const { readLinksMany } = require("./link-batch.js");
+import { readLinksMany } from "./link-batch.js";
 
 interface Row {
 	number: number;
@@ -92,16 +92,20 @@ async function read(numbers: number[], fx: Fixture) {
 	);
 	const callsFile = path.join(dir, "calls");
 	return {
-		of: (n: number) =>
-			reads.find((r: { issue: { number: number } }) => r.issue.number === n)
-				.read,
+		of: (n: number) => {
+			const found = reads.find((r) => r.issue.number === n);
+			if (!found) throw new Error(`no read of #${n}`);
+			return found.read;
+		},
 		calls: fs.existsSync(callsFile)
 			? fs.readFileSync(callsFile, "utf8").trim().split("\n")
 			: [],
 	};
 }
-const numbersOf = (answer: { edges: { number: number }[] }) =>
-	answer.edges.map((e) => e.number);
+const numbersOf = (answer: EdgesRead) => {
+	if (!answer.ok) throw new Error(answer.error);
+	return answer.edges.map((e) => e.number);
+};
 const REST = (n: number) => `repos/o/r/issues/${n}/dependencies/blocked_by`;
 
 describe("blockedByMany (#2685)", () => {
@@ -125,7 +129,7 @@ describe("blockedByMany (#2685)", () => {
 		const r = await read([1, 2], { deps: { 1: many } });
 		expect(r.calls).toEqual(["graphql", REST(1)]);
 		expect(numbersOf(r.of(1))).toContain(125);
-		expect(r.of(1).edges).toHaveLength(26);
+		expect(numbersOf(r.of(1))).toHaveLength(26);
 		expect(r.of(2)).toEqual({ ok: true, edges: [] });
 	});
 
@@ -184,7 +188,10 @@ describe("link-batch's reads of a malformed answer", () => {
 			want: ["blockedBy"],
 		});
 		expect(
-			reads.map((r: { read: { state?: string | null } }) => r.read.state),
+			reads.map((r) => {
+				if (!r.read.ok) throw new Error(r.read.error);
+				return r.read.state;
+			}),
 		).toEqual([null, "closed"]);
 	});
 });
