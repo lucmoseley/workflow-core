@@ -4,15 +4,15 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Tier } from "./priced-options-limbs";
+import { markersDir } from "./marker-root.js";
+import { blockOn, ceilingPlan } from "./priced-options-ceiling.js";
+import type { Limb, Tier } from "./priced-options-limbs.js";
 
-const { blockOn, ceilingPlan } = require("./priced-options-ceiling.js");
-const { markersDir } = require("./marker-root.js");
 const {
 	LIMBS,
 	SESSION_MAX,
 	SESSION_PREFIX,
-} = require("./priced-options-limbs.js");
+}: typeof import("./priced-options-limbs.js") = require("./priced-options-limbs.js");
 const hookBlock = require("./hook-block.js");
 
 interface Group {
@@ -22,6 +22,7 @@ interface Group {
 
 const group = (tier: Tier): Group => {
 	const row = LIMBS.find((limb: { tier: Tier }) => limb.tier === tier);
+	if (!row) throw new Error(`no limb on the ${tier} tier`);
 	return { prefix: row.prefix, reasons: [`a ${tier} defect`] };
 };
 
@@ -111,7 +112,7 @@ describe("the ceiling's notices (#2062)", () => {
 		"session ceiling is spent: only the",
 	];
 
-	const reasonsWith = (row: object) => {
+	const reasonsWith = (row: Limb) => {
 		const out = vi.spyOn(process.stdout, "write").mockReturnValue(true);
 		LIMBS.push(row);
 		try {

@@ -7,6 +7,20 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { sweptMarkers } from "./lib/arbiter-testkit";
 import { coreFile, seenFrom } from "./lib/core-path-testkit";
+import { markersDir } from "./lib/marker-root.js";
+import {
+	CLOSE_CHECK_LOG,
+	CLOSE_RIVALS_PREFIX,
+	CLOSE_RIVALS_RECORD_PREFIX,
+	limbOf,
+	RESEARCH_LADDER_PREFIX,
+	ROUND_CHECK_LOG,
+	ROUND_CHECK_PREFIX,
+	ROUND_CHECK_RECORD_PREFIX,
+	SESSION_MAX,
+	SESSION_PREFIX,
+	SHAPE_PREFIX,
+} from "./lib/priced-options-limbs.js";
 import {
 	EXEMPT_NAMES,
 	LADDER,
@@ -18,6 +32,8 @@ import {
 	sessionCounters,
 	withUnloadable,
 } from "./lib/priced-options-testkit";
+import { logPath } from "./lib/refusal-log.js";
+import { firstDrafts, MIN_CALLS } from "./lib/round-check.js";
 import { readRuleText } from "./lib/rule-text";
 import { readStopGuardReason } from "./lib/stop-guard-testkit";
 import {
@@ -31,23 +47,7 @@ import {
 
 const GUARD = path.join(__dirname, "guard-priced-options.js");
 const req = createRequire(__filename);
-const { markersDir } = req("./lib/marker-root.js");
-const { logPath } = req("./lib/refusal-log.js");
-const {
-	CLOSE_CHECK_LOG,
-	CLOSE_RIVALS_PREFIX,
-	CLOSE_RIVALS_RECORD_PREFIX,
-	RESEARCH_LADDER_PREFIX,
-	ROUND_CHECK_LOG,
-	ROUND_CHECK_PREFIX,
-	ROUND_CHECK_RECORD_PREFIX,
-	SESSION_MAX,
-	SESSION_PREFIX,
-	SHAPE_PREFIX,
-	limbOf,
-} = req("./lib/priced-options-limbs.js");
 const { readJsonl } = req("./lib/jsonl.js");
-const { firstDrafts, MIN_CALLS } = req("./lib/round-check.js");
 const { API_PROMPT } = req("./lib/loop-prompts.js");
 
 const { reset, founder, notification, buildSiblingBlock, stopFeedback } =

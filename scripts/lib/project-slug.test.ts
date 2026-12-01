@@ -5,12 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mainWorktreeOf } from "./git-fixture";
-
-const {
-	projectSlug,
-	slugForRepo,
-	transcriptPath,
-} = require("./project-slug.js");
+import { projectSlug, slugForRepo, transcriptPath } from "./project-slug.js";
 
 describe("projectSlug — the spelling the harness writes", () => {
 	it("maps a dot to a hyphen, not only the slashes", () => {

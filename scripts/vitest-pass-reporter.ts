@@ -3,6 +3,11 @@ import path from "node:path";
 import { ignoreFailure } from "./lib/caught.js";
 import { relativeUnder } from "./lib/is-under.mts";
 import { foldCached, readCachedHandoff } from "./lib/pass-store.js";
+import {
+	buildLaunchScope,
+	fillRunReport,
+	readLaunch,
+} from "./lib/suite-handoff.js";
 import type { Scope } from "./lib/test-pass-marker.js";
 import {
 	CLOSURE_ROOTS,
@@ -18,11 +23,6 @@ const UNKNOWN_MODULE = "(unknown module)";
 const UNNAMED_TEST = "(unnamed test)";
 
 const require = createRequire(import.meta.url);
-const {
-	buildLaunchScope,
-	readLaunch,
-	fillRunReport,
-} = require("./lib/suite-handoff.js");
 const { sample: sampleCpu } = require("./lib/cpu-sample.js");
 
 const scopeUnrecorded = (failure: unknown, cached: string[]): string =>

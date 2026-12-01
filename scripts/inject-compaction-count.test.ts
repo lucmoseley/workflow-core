@@ -4,11 +4,11 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { compactPayloads } from "./lib/compact-payload-fixture.js";
+import { markersDir } from "./lib/marker-root.js";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const require_ = createRequire(__filename);
-const { markersDir } = require_("./lib/marker-root.js");
-const { compactPayloads } = require_("./lib/compact-payload-fixture.js");
 
 const HOOK = path.join(__dirname, "inject-compaction-count.js");
 const GUARD = path.join(__dirname, "guard-session-ceiling.js");

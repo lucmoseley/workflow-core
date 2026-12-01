@@ -4,12 +4,12 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
+import { takeRunReport } from "./lib/suite-handoff.js";
+import { main } from "./run-vitest.js";
 
 const require = createRequire(import.meta.url);
-const { main } = require("./run-vitest.js");
 const inflight = require("./lib/test-inflight.js");
 const timings = require("./lib/test-file-timings.js");
-const { takeRunReport } = require("./lib/suite-handoff.js");
 
 const REPO = path.resolve(__dirname, "..");
 // guess: outlasts the run's start-up silence, #1149

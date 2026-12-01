@@ -8,13 +8,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as ArbiterStore from "./lib/arbiter-store.js";
 import type * as HostRoot from "./lib/host-root.js";
 import type * as NotifyReport from "./lib/notify-report.js";
-import type * as ProjectSlug from "./lib/project-slug.js";
+import { projectSlug } from "./lib/project-slug.js";
 import { runInProcess } from "./lib/run-in-process";
 
 const require_ = createRequire(__filename);
 const notify: typeof NotifyReport = require_("./lib/notify-report.js");
 const store: typeof ArbiterStore = require_("./lib/arbiter-store.js");
-const { projectSlug }: typeof ProjectSlug = require_("./lib/project-slug.js");
 const { hostRoot }: typeof HostRoot = require_("./lib/host-root.js");
 
 const SCRIPT = path.resolve(__dirname, "deliver-to-session.js");

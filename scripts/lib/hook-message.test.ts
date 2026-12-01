@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readBreadcrumbs } from "./breadcrumb-testkit";
+import { projectSlug } from "./project-slug.js";
 
 const {
 	readMessageFrom,
@@ -11,7 +12,6 @@ const {
 	transcriptPath,
 } = require("./hook-message.js");
 const hookRecord = require("./hook-record.js");
-const { projectSlug } = require("./project-slug.js");
 
 let root: string;
 const SID = "a-session-id";

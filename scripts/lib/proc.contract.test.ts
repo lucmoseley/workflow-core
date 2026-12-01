@@ -23,13 +23,8 @@ import {
 	readProcTable,
 	readUptime,
 } from "./proc-table.js";
-
-const { readCarriedWeight } = require("./suite-handoff.js") as {
-	readCarriedWeight: (
-		pid: number | null,
-		proc: string,
-	) => { resolvedFiles: number | null; wholeSlot: boolean } | null;
-};
+import { readCarriedWeight } from "./suite-handoff.js";
+import { readGuestDisk } from "./wsl-disk-host.js";
 
 const { readProcCwd } = require("./claude-sessions.js") as {
 	readProcCwd: (pid: string, proc?: string) => string | null;
@@ -41,12 +36,6 @@ const { readTreePssKb } = require("./admission.js") as {
 
 const { sample } = require("./cpu-sample.js") as {
 	sample: () => { load1: number | null } | null;
-};
-
-const { readGuestDisk } = require("./wsl-disk-host.js") as {
-	readGuestDisk: () =>
-		| { usedBytes: number; sizeBytes: number }
-		| { why: string };
 };
 
 const PATH = `PATH=${process.env.PATH ?? "/bin"}`;

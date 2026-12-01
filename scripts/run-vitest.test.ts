@@ -34,6 +34,7 @@ import {
 	readCommittedEdges,
 	readDefaultChangedBase,
 } from "./lib/changed-selection.js";
+import { REFUSAL_NAMED_MAX } from "./lib/dirty-tree.js";
 import { stubGhScript } from "./lib/gh-stub";
 import {
 	defineTemplate,
@@ -45,14 +46,17 @@ import { isFullRunArgv, launchRoute } from "./lib/launch-route.js";
 import { freshenManifest, renderDrift } from "./lib/manifest-freshen.js";
 import { noop } from "./lib/noop.js";
 import { attributeDirty } from "./lib/own-selection.js";
+import type { PartAdmission } from "./lib/part-suite-peak.js";
 import { present } from "./lib/present-testkit";
 import { writeEnviron } from "./lib/proc-fake";
 import { isDead } from "./lib/process-fixture";
 import { render as renderReadEdges } from "./lib/read-edges-render.js";
 import { gitIn, gitTrimmedIn } from "./lib/repo-tree-testkit";
 import { shellQuote } from "./lib/sh-quote.mts";
+import { launchEnv, readLaunch } from "./lib/suite-handoff.js";
 import { stubLaunch } from "./lib/suite-handoff-testkit";
 import { SUITE_NOT_RUN_EXIT } from "./lib/suite-output.js";
+import type { GateReads } from "./lib/suite-queue.js";
 import {
 	EDGES_FILE,
 	FAIL_STORE,
@@ -70,16 +74,16 @@ import {
 	START_MARK_ENV,
 } from "./lib/tree-drift.js";
 import { WHOLE_SLOT_BOUND } from "./lib/whole-slot-bound";
+import { main } from "./run-vitest.js";
+
+type Expand = NonNullable<NonNullable<Parameters<typeof main>[1]>["expand"]>;
 
 const CEILING_ENV = "WFC_SUITE_CEILING_MS";
 const PACKAGE_JSON = "package.json";
 
 const require = createRequire(import.meta.url);
 
-const { REFUSAL_NAMED_MAX } = require("./lib/dirty-tree.js");
 const { dirPath } = require("./lib/test-log.js");
-const { main } = require("./run-vitest.js");
-const { launchEnv, readLaunch } = require("./lib/suite-handoff.js");
 const { keptSpawn } = require("./lib/kept-spawn.js");
 const { MEMORY_ENV } = require("./lib/run-memory.js");
 const { DEADLINE_ENV, sweepAtStart } = require("./lib/suite-ceiling.js");
@@ -188,12 +192,11 @@ function fakeChild({
 	error,
 	signal,
 }: FakeChildOptions = {}) {
-	const child = new EventEmitter() as EventEmitter & {
-		stdout: PassThrough;
-		stderr: PassThrough;
-	};
-	child.stdout = new PassThrough();
-	child.stderr = new PassThrough();
+	const child = Object.assign(new EventEmitter(), {
+		stdout: new PassThrough(),
+		stderr: new PassThrough(),
+		kill: () => true,
+	});
 	queueMicrotask(() => {
 		if (error) child.emit("error", error);
 		for (const c of stdoutChunks) child.stdout.write(c);
@@ -207,22 +210,21 @@ function fakeChild({
 }
 
 function parkedChild() {
-	const child = new EventEmitter() as EventEmitter & {
-		stdout: PassThrough;
-		stderr: PassThrough;
-		kill: (signal?: string) => boolean;
-		signals: string[];
-	};
-	child.stdout = new PassThrough();
-	child.stderr = new PassThrough();
-	child.signals = [];
-	child.kill = (signal = "SIGTERM") => {
-		child.signals.push(signal);
-		child.stdout.end();
-		child.stderr.end();
-		child.emit("close", null);
-		return true;
-	};
+	const signals: string[] = [];
+	const stdout = new PassThrough();
+	const stderr = new PassThrough();
+	const child = Object.assign(new EventEmitter(), {
+		stdout,
+		stderr,
+		signals,
+		kill: (signal = "SIGTERM") => {
+			signals.push(signal);
+			stdout.end();
+			stderr.end();
+			child.emit("close", null);
+			return true;
+		},
+	});
 	return child;
 }
 
@@ -248,16 +250,15 @@ function fakeFs(base: typeof fs = fs) {
 		statSync: base.statSync.bind(base),
 		unlinkSync: base.unlinkSync.bind(base),
 		createWriteStream: (file: string) => {
-			written[file] = [];
-			const emitter = new EventEmitter() as EventEmitter & {
-				write: (chunk: Buffer | string) => boolean;
-				end: () => void;
-			};
-			emitter.write = (chunk) => {
-				written[file].push(Buffer.from(chunk));
-				return true;
-			};
-			emitter.end = () => emitter.emit("close");
+			const chunks: Buffer[] = [];
+			written[file] = chunks;
+			const emitter = Object.assign(new EventEmitter(), {
+				write: (chunk: Buffer | string) => {
+					chunks.push(Buffer.from(chunk));
+					return true;
+				},
+				end: () => emitter.emit("close"),
+			});
 			streams.push(emitter);
 			return emitter;
 		},
@@ -887,7 +888,7 @@ describe("the queue's ordering, so waiters do not stampede (mantahostels#2024)",
 				queueDir,
 				pid: 11,
 				clock: () => 100,
-				gate: () => false,
+				gate: () => null,
 			});
 		} finally {
 			stdout.mockRestore();
@@ -1911,12 +1912,11 @@ it("names what the start sweep killed and what it could not (#3528)", () => {
 describe("the per-run in-flight file", () => {
 	function envFrom(root: string) {
 		let seen: Record<string, string> | null = null;
-		const child = new EventEmitter() as EventEmitter & {
-			stdout: PassThrough;
-			stderr: PassThrough;
-		};
-		child.stdout = new PassThrough();
-		child.stderr = new PassThrough();
+		const child = Object.assign(new EventEmitter(), {
+			stdout: new PassThrough(),
+			stderr: new PassThrough(),
+			kill: () => true,
+		});
 		queueMicrotask(() => {
 			child.stdout.end();
 			child.stderr.end();
@@ -2636,7 +2636,7 @@ describe("`--changed`, expanded against the read graph (mantahostels#2095)", () 
 							command: string,
 							weight: unknown,
 							climb: number,
-							reads: { onAdmission?: (a: unknown) => void },
+							reads: GateReads,
 					  ) => null)
 					| undefined,
 				root = repo(),
@@ -2644,7 +2644,7 @@ describe("`--changed`, expanded against the read graph (mantahostels#2095)", () 
 		) => {
 			const { spawnFn, calls } = spawnReturning({ code: 0 });
 			const joined = vi.fn();
-			const gate = vi.fn(() => false);
+			const gate = vi.fn(() => null);
 			const out: string[] = [];
 			const stdout = vi.spyOn(process.stdout, "write").mockReturnValue(true);
 			let code: number;
@@ -2764,7 +2764,7 @@ describe("`--changed`, expanded against the read graph (mantahostels#2095)", () 
 		});
 
 		it("records in its run file how the queue's gate admitted it, peak or ladder (#5366)", async () => {
-			const peak = {
+			const peak: PartAdmission = {
 				mode: "peak",
 				kind: "named",
 				sizedBy: "named",
@@ -2774,7 +2774,7 @@ describe("`--changed`, expanded against the read graph (mantahostels#2095)", () 
 				climbMb: 0,
 				samples: 683,
 			};
-			const ladder = {
+			const ladder: PartAdmission = {
 				mode: "ladder",
 				cause: "thin",
 				kind: "named",
@@ -2788,7 +2788,7 @@ describe("`--changed`, expanded against the read graph (mantahostels#2095)", () 
 						_command: string,
 						_weight: unknown,
 						_climb: number,
-						reads: { onAdmission?: (a: unknown) => void },
+						reads: GateReads,
 					) => {
 						reads.onAdmission?.(admission);
 						return null;
@@ -2831,7 +2831,7 @@ describe("`--changed`, expanded against the read graph (mantahostels#2095)", () 
 						out: { write: (line: string) => out.push(line) },
 						err: { write: () => true },
 						queueDir: qdir(),
-						gate: () => polls < 2,
+						gate: () => (polls < 2 ? { limb: "count" } : null),
 						sleepFn: () => {
 							polls += 1;
 							if (!still) w.move();
@@ -2941,7 +2941,7 @@ describe("`--changed`, expanded against the read graph (mantahostels#2095)", () 
 						err: { write: () => true },
 						queueDir: qdir(),
 						queueFs: { ...fs, writeFileSync: joined },
-						gate: () => polls < 3,
+						gate: () => (polls < 3 ? { limb: "count" } : null),
 						sleepFn: () => {
 							polls += 1;
 							w.move();
@@ -2979,7 +2979,7 @@ describe("`--changed`, expanded against the read graph (mantahostels#2095)", () 
 						queueDir: qdir(),
 						queueFs: { ...fs, writeFileSync: vi.fn() },
 						queueLog,
-						gate: () => polls < 3,
+						gate: () => (polls < 3 ? { limb: "count" } : null),
 						sleepFn: () => {
 							polls += 1;
 							w.move();
@@ -3015,7 +3015,7 @@ describe("`--changed`, expanded against the read graph (mantahostels#2095)", () 
 						err: { write: () => true },
 						queueDir: qdir(),
 						queueFs: { ...fs, writeFileSync: vi.fn() },
-						gate: () => true,
+						gate: () => ({ limb: "count" }),
 						sleepFn: () => {
 							w.move();
 							return Promise.resolve();
@@ -3055,7 +3055,7 @@ describe("`--changed`, expanded against the read graph (mantahostels#2095)", () 
 						err: { write: () => true },
 						queueDir: qdir(),
 						queueFs: { ...fs, writeFileSync: vi.fn() },
-						gate: () => polls < 5,
+						gate: () => (polls < 5 ? { limb: "count" } : null),
 						sleepFn: () => {
 							polls += 1;
 							w.push();
@@ -3203,12 +3203,11 @@ describe("whether a filtered run is admissible (mantahostels#2146, mantahostels#
 
 	async function envFor(admissible: boolean | null) {
 		let seen: Record<string, string> | null = null;
-		const child = new EventEmitter() as EventEmitter & {
-			stdout: PassThrough;
-			stderr: PassThrough;
-		};
-		child.stdout = new PassThrough();
-		child.stderr = new PassThrough();
+		const child = Object.assign(new EventEmitter(), {
+			stdout: new PassThrough(),
+			stderr: new PassThrough(),
+			kill: () => true,
+		});
 		queueMicrotask(() => {
 			child.stdout.end();
 			child.stderr.end();
@@ -3226,6 +3225,9 @@ describe("whether a filtered run is admissible (mantahostels#2146, mantahostels#
 							own: ["a.test.ts"],
 							added: [],
 							admissible,
+							narrowed: false,
+							changed: [],
+							base: null,
 							banner: "selection\n",
 						}),
 			spawnFn: (
@@ -3317,17 +3319,13 @@ describe("--full's reason on the spawned child (mantahostels#3207)", () => {
 });
 
 describe("the test:changed route flag on the spawned child (mantahostels#2303)", () => {
-	async function envFor(
-		argv: string[],
-		expand: () => Record<string, unknown> | null,
-	) {
+	async function envFor(argv: string[], expand: Expand) {
 		let seen: Record<string, string> | null = null;
-		const child = new EventEmitter() as EventEmitter & {
-			stdout: PassThrough;
-			stderr: PassThrough;
-		};
-		child.stdout = new PassThrough();
-		child.stderr = new PassThrough();
+		const child = Object.assign(new EventEmitter(), {
+			stdout: new PassThrough(),
+			stderr: new PassThrough(),
+			kill: () => true,
+		});
 		queueMicrotask(() => {
 			child.stdout.end();
 			child.stderr.end();
@@ -3355,6 +3353,9 @@ describe("the test:changed route flag on the spawned child (mantahostels#2303)",
 		own: ["a.test.ts"],
 		added: [],
 		admissible,
+		narrowed: false,
+		changed: [],
+		base: null,
 		banner: "selection\n",
 	});
 
@@ -4879,7 +4880,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 				root: dir,
 				pid: 4256,
 				ledger: buildLedgerOf([]),
-				gate: () => false,
+				gate: () => null,
 				queueDir: qdir(),
 				out: sink(),
 				err: sink(),
@@ -4979,7 +4980,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 		});
 
 		it("carries the diff the selection was computed from to the child, and nothing on a full run (#189)", async () => {
-			const envOf = async (argv: string[], expand?: unknown) => {
+			const envOf = async (argv: string[], expand?: Expand) => {
 				let env: Record<string, string> = {};
 				await main(argv, {
 					root: repoWithDeps(),
@@ -5874,7 +5875,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 					expect(seen.cwd).toBe(worktreeOf(dir, 5413));
 					expect(seen.read("held.txt")).toBe(headText);
 					expect(seen.read("orphan.txt")).toBe("orphan\n");
-					expect(readLaunch(seen.env).changedPaths.sort()).toEqual([
+					expect(present(readLaunch(seen.env).changedPaths).sort()).toEqual([
 						"brand-new.test.ts",
 						"gone.txt",
 						"mine.txt",
@@ -6145,8 +6146,15 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 				),
 		});
 
-		const execFn = (file: string, args: string[], opts: { cwd: string }) => {
+		const cwdOf = (opts: object): string => {
+			if (!("cwd" in opts) || typeof opts.cwd !== "string")
+				throw new Error("execFn: a list call names no cwd");
+			return opts.cwd;
+		};
+
+		const execFn = (file: string, args: string[], opts: object) => {
 			if (args[0] !== "list") return cp.execFileSync(file, args, opts);
+			const cwd = cwdOf(opts);
 			const changed = args.indexOf("--changed");
 			const ref = args[changed + 1];
 			const asked: string[] =
@@ -6155,9 +6163,9 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 							(/related: (\[[^\]]*\])/.exec(
 								fs.readFileSync(args[args.indexOf("--config") + 1], "utf8"),
 							) ?? [])[1] ?? "[]",
-						).map((p: string) => path.relative(opts.cwd, p))
+						).map((p: string) => path.relative(cwd, p))
 					: gitIn(
-							opts.cwd,
+							cwd,
 							"diff",
 							"--name-only",
 							ref?.startsWith("--") ? "HEAD" : ref,
@@ -6588,7 +6596,7 @@ describe("`--adopt`, the adoption run (#1213)", () => {
 				queueDir: qdir(),
 				queueFs: { ...fs, writeFileSync: joined },
 				queueLog: null,
-				gate: () => shut-- > 0,
+				gate: () => (shut-- > 0 ? { limb: "count" } : null),
 				sleepFn,
 			});
 			const [, args, opts] = (calls[0] ?? []) as [

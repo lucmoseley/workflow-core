@@ -1,10 +1,10 @@
 import { createRequire } from "node:module";
 import path from "node:path";
+import { fillRunReport } from "./lib/suite-handoff.js";
 
 const require = createRequire(import.meta.url);
 const inflight = require("./lib/test-inflight.js");
 const { TIMINGS_ENV, createTimings } = require("./lib/test-file-timings.js");
-const { fillRunReport } = require("./lib/suite-handoff.js");
 
 type SlowFile = import("./lib/test-file-timings.js").SlowFile;
 
