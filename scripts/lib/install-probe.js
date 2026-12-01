@@ -1,7 +1,12 @@
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { coreRoot, coreIsCheckout } = require("./script-path.js");
+const {
+	coreRoot,
+	coreIsCheckout,
+	withCoreListing,
+} = require("./script-path.js");
+const { readTreeListing } = require("./tree-listing.js");
 const { isCoreRoot } = require("./core-hooks.js");
 const {
 	CORE_RULES,
@@ -30,7 +35,7 @@ function installStore(root) {
 }
 
 /**
- * @param {string} core
+ * @param {string | null} core
  * @returns {{ root: string, remove: () => void }}
  */
 function makeInstallProbe(core) {
@@ -40,8 +45,9 @@ function makeInstallProbe(core) {
 		"p".repeat(Math.max(1, INSTALL_ROOT_CHARS - base.length - 1)),
 	);
 	fs.mkdirSync(root);
-	for (const dir of ["scripts", "docs"])
-		fs.symlinkSync(path.join(core, dir), path.join(root, dir));
+	if (core)
+		for (const dir of ["scripts", "docs"])
+			fs.symlinkSync(path.join(core, dir), path.join(root, dir));
 	return {
 		root,
 		remove: () => fs.rmSync(base, { recursive: true, force: true }),
@@ -57,12 +63,15 @@ function makeInstallProbe(core) {
 function asInstall(root, read) {
 	if (!coreIsCheckout()) return read();
 	const store = installStore(root);
-	const probe = makeInstallProbe(coreRoot());
+	const listing = isCoreRoot(root) ? readTreeListing(root) : undefined;
+	const probe = makeInstallProbe(listing ? null : coreRoot());
 	const before = process.env.WFC_SCRIPT_ROOT;
 	process.env.WFC_SCRIPT_ROOT = probe.root;
 	try {
-		return withRuleStore(store.dir, store.fallback, () =>
-			withHostRootSpelling(HOST_ROOT_STANDIN, read),
+		return withCoreListing(listing ?? null, () =>
+			withRuleStore(store.dir, store.fallback, () =>
+				withHostRootSpelling(HOST_ROOT_STANDIN, read),
+			),
 		);
 	} finally {
 		if (before === undefined) delete process.env.WFC_SCRIPT_ROOT;

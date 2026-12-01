@@ -161,12 +161,20 @@ describe("readFileAt — one file's text at a revision or in the index (#3139)",
 		expect(lib.readFileAt("", "dir/f", { cwd: root })).toBe("staged\n");
 	});
 
+	it("reads the text at a tree id, as the index side of --against names its tree (#6237)", () => {
+		const tree = execFileSync("git", ["rev-parse", "HEAD^{tree}"], {
+			cwd: root,
+			encoding: "utf8",
+		}).trim();
+		expect(lib.readFileAt(tree, "dir/f", { cwd: root })).toBe("committed\n");
+	});
+
 	it("answers null where the path is absent, at a revision and in the index", () => {
 		expect(lib.readFileAt("HEAD", "gone", { cwd: root })).toBeNull();
 		expect(lib.readFileAt("", "gone", { cwd: root })).toBeNull();
 	});
 
-	it("answers undefined where the revision names no commit, an unborn HEAD included", () => {
+	it("answers undefined where the revision names no commit or tree, an unborn HEAD included", () => {
 		expect(
 			lib.readFileAt("no-such-rev", "dir/f", { cwd: root }),
 		).toBeUndefined();
@@ -179,7 +187,7 @@ describe("readFileAt — one file's text at a revision or in the index (#3139)",
 		}
 	});
 
-	it("throws BROKEN through readCommittedFile where the revision names no commit, null still for an absent path", () => {
+	it("throws BROKEN through readCommittedFile where the revision names no commit or tree, null still for an absent path", () => {
 		let thrown: unknown;
 		try {
 			lib.readCommittedFile("no-such-rev", "dir/f", { cwd: root });
@@ -187,7 +195,9 @@ describe("readFileAt — one file's text at a revision or in the index (#3139)",
 			thrown = e;
 		}
 		expect(isOutcomeError(thrown)).toBe(true);
-		expect((thrown as Error).message).toBe("no-such-rev names no commit");
+		expect((thrown as Error).message).toBe(
+			"no-such-rev names no commit or tree",
+		);
 		expect(lib.readCommittedFile("HEAD", "gone", { cwd: root })).toBeNull();
 	});
 
