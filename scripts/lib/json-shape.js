@@ -61,6 +61,12 @@ const stringOrUndefined = (v) => (typeof v === "string" ? v : undefined);
 
 /**
  * @param {unknown} v
+ * @returns {v is string | undefined}
+ */
+const isOptionalString = (v) => v === undefined || typeof v === "string";
+
+/**
+ * @param {unknown} v
  * @returns {string}
  */
 const stringOrEmpty = (v) => (typeof v === "string" ? v : "");
@@ -94,6 +100,7 @@ module.exports = {
 	stringRecord,
 	stringOrNull,
 	stringOrUndefined,
+	isOptionalString,
 	stringOrEmpty,
 	labelNames,
 	namedLabels,
