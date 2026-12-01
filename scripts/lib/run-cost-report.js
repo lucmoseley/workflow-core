@@ -23,7 +23,7 @@ const { readText } = require("./file-read.js");
 const { parseCsv } = require("./suite-timings.js");
 const { writeFd } = require("./write-fd.js");
 const { ignoreFailure } = require("./caught.js");
-const { ISSUE_REF } = require("./exempt-markers.js");
+const { parsePointerLine } = require("./pointer-line.js");
 
 // guess, #1797
 const BUDGET_SECONDS = 10;
@@ -38,9 +38,6 @@ const PREFIX = "RUN COST:";
 
 const GB = 1024 ** 3;
 
-const COMMENT_LINE = /^(?:\/\/|#)(.*)$/;
-const LONE_REF = new RegExp(`^${ISSUE_REF}$`);
-
 /**
  * @typedef {object} ReportInput
  * @property {Readonly<Record<string, number>>} timings
@@ -53,7 +50,7 @@ const LONE_REF = new RegExp(`^${ISSUE_REF}$`);
  * @property {string|null} [stale]
  * @property {boolean} ci
  * @property {TicketFinder} findTicket
- * @property {(file: string) => string[]} readCites
+ * @property {string} root
  */
 
 /**
@@ -88,12 +85,10 @@ function readHeaderCites(root, file) {
 	/** @type {string[]} */
 	const cites = [];
 	for (const line of lines) {
-		const text = line.trim();
-		if (text === "") continue;
-		const body = COMMENT_LINE.exec(text)?.[1];
-		if (body === undefined) break;
-		const words = body.trim().split(/\s+/);
-		if (words.every((w) => LONE_REF.test(w))) cites.push(...words);
+		if (line.trim() === "") continue;
+		const refs = parsePointerLine(line);
+		if (refs === null) break;
+		cites.push(...refs);
 	}
 	return cites;
 }
@@ -121,7 +116,7 @@ function linesFor({
 	stale = null,
 	ci,
 	findTicket,
-	readCites,
+	root,
 }) {
 	const timed = changed.flatMap(({ file, atBase }) => {
 		const seconds = timings[file];
@@ -151,7 +146,7 @@ function linesFor({
 			recorded === undefined
 				? `unjudged, ${record ? `${ciRun} holding no row for it` : "no CI record read"}`
 				: `within ${GROWTH_BAND}x of its ${fixed1(recorded)} s on ${ciRun}, so base §X8 (5) excepts it`;
-		return `${took}, over the ${BUDGET_SECONDS} s budget — pre-existing at ${base}, ${judged}; its speed-up's open ticket: ${keptText(findTicket(file), readCites(file))}.`;
+		return `${took}, over the ${BUDGET_SECONDS} s budget — pre-existing at ${base}, ${judged}; its speed-up's open ticket: ${keptText(findTicket(file), readHeaderCites(root, file))}.`;
 	});
 	const grownCount = timed.filter((t) => t.grown).length;
 	const unjudged = timed.filter(
@@ -353,7 +348,7 @@ function reportForRun(
 			stale,
 			ci,
 			findTicket,
-			readCites: (file) => readHeaderCites(root, file),
+			root,
 			...machineState(machine),
 		});
 	} catch (error) {

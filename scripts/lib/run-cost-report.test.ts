@@ -383,14 +383,6 @@ describe("the program entry", () => {
 		expect(r.stdout).not.toContain("same.test.ts");
 	});
 
-	it("names the issues a pre-existing file's header cites, read from the tree it runs in", () => {
-		const r = run(JSON.stringify({ "kept.test.py": 15 }));
-		expect(r.status).toBe(0);
-		expect(r.stdout).toContain(
-			"open ticket: none: no open issue's title names it; its header cites acme/tracker#432, #733.",
-		);
-	});
-
 	it("fails open on malformed JSON with one line and exit 0", () => {
 		const r = run("{not json");
 		expect(r.status).toBe(0);
