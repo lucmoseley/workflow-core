@@ -106,6 +106,10 @@
 		".claude/agents/code-reviewer.md": [
 			"scripts/lib/plugin-tree.test.ts"
 		],
+		".claude/agents/concision-reader.md": [
+			"scripts/lib/model-table.test.ts",
+			"scripts/lib/plugin-tree.test.ts"
+		],
 		".claude/guard-registry-anchors.json": [
 			".claude/skills/new-repo/scripts/new-repo-copy-mirror.test.ts",
 			".claude/skills/new-repo/scripts/new-repo-copy-resume-hook.test.ts",
@@ -30651,7 +30655,9 @@
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
 			"scripts/lib/guard-fires.test.ts",
+			"scripts/lib/headless-sessions.test.ts",
 			"scripts/lib/local-tester.test.ts",
+			"scripts/lib/model-table.test.ts",
 			"scripts/lib/pass-store.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
 			"scripts/lib/project-slug.test.ts",
