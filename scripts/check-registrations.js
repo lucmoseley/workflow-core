@@ -84,8 +84,8 @@ function readCallerSources(root) {
 		...R.CALLER_HOOKS.map((h) => `.husky/${h}`),
 		ownHooksFile(root),
 		...readMatchingEntries(".github/workflows", /\.ya?ml$/),
-		...readMatchingEntries("scripts", /\.(js|sh)$/),
-		...readMatchingEntries("scripts/lib", /\.(js|sh)$/),
+		...readMatchingEntries("scripts", /\.(js|mts|sh)$/),
+		...readMatchingEntries("scripts/lib", /\.(js|mts|sh)$/),
 	];
 	/** @type {Record<string, string>} */
 	const out = {};
@@ -299,7 +299,7 @@ const SPEC = {
 			ctx,
 			"GUARD",
 			R.guardFaults({
-				guards: readScriptsMatching(root, /^guard-.+\.(sh|js)$/),
+				guards: readScriptsMatching(root, /^guard-.+\.(sh|js|mts)$/),
 				regs,
 				elsewhere: registry.registeredElsewhere,
 				exists: carried,
@@ -309,7 +309,7 @@ const SPEC = {
 			ctx,
 			"CHECKER",
 			R.checkerFaults({
-				checkers: readScriptsMatching(root, /^check-.+\.js$/),
+				checkers: readScriptsMatching(root, /^check-.+\.(?:js|mts)$/),
 				callers: readCallerSources(root),
 				runByStatusRow: readStatusRowCheckers(ctx, root),
 				elsewhere: registry.calledElsewhere,
