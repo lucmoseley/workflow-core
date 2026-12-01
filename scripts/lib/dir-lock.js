@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
-const { sleepSync } = require("./sleep-sync.js");
+const { sleepSync } = require("./sleep-sync.mts");
 
 // guess, #5529
 const LOCK_WAIT_MS = 2000;

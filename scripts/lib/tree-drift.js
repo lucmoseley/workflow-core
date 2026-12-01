@@ -4,7 +4,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { caught, ignoreFailure } = require("./caught.js");
 const { execGit } = require("./git.js");
-const { sleepSync } = require("./sleep-sync.js");
+const { sleepSync } = require("./sleep-sync.mts");
 
 /**
  * @typedef {{head: string, files: Record<string, string>,

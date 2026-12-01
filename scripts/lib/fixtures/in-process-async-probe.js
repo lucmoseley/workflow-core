@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 const fs = require("node:fs");
-const { sleepSync } = require("../sleep-sync.js");
+const { sleepSync } = require("../sleep-sync.mts");
 const shared = require("./in-process-probe-modes.js");
 
 const [mode, arg] = process.argv.slice(2);

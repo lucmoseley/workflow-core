@@ -27,7 +27,7 @@ const writeStall = { ms: 0 };
 /** @param {{ ms: number }} stall @param {unknown} fault */
 function pauseOrThrow(stall, fault) {
 	if (stall.ms >= EAGAIN_CEILING_MS) throw fault;
-	require("./sleep-sync.js").sleepSync(EAGAIN_PAUSE_MS);
+	require("./sleep-sync.mts").sleepSync(EAGAIN_PAUSE_MS);
 	stall.ms += EAGAIN_PAUSE_MS;
 }
 

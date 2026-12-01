@@ -12,7 +12,7 @@ import { writeClaudeStub } from "./claude-stub";
 import { type RouteAnswer, stubGhRoutes, stubGhScript } from "./gh-stub";
 import { defineTemplate, identityRepoTemplate } from "./git-fixture";
 import { runInProcess } from "./run-in-process";
-import { sleepSync } from "./sleep-sync.js";
+import { sleepSync } from "./sleep-sync.mts";
 
 const requireLocal = createRequire(import.meta.url);
 

@@ -14,7 +14,7 @@ const { parseFirstLine } = require("./first-line.js");
 const { gitOutcome, gitReader } = require("./git.js");
 const { buildHookEnv, selfPluginRoot } = require("./hook-env.js");
 const { FETCH_TIMEOUT_MS } = require("./pinned-code.js");
-const { sleepSync } = require("./sleep-sync.js");
+const { sleepSync } = require("./sleep-sync.mts");
 const { asObject } = require("./json-shape.js");
 
 /**

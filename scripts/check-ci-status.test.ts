@@ -19,7 +19,7 @@ import { GH_FAILING_SCRIPT, stubGhScript } from "./lib/gh-stub";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { runInProcess } from "./lib/run-in-process";
 import { shellQuote } from "./lib/sh-quote.js";
-import { sleepSync } from "./lib/sleep-sync.js";
+import { sleepSync } from "./lib/sleep-sync.mts";
 
 const SCRIPT = path.join(__dirname, "check-ci-status.js");
 const { issuesPage } = require(

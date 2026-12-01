@@ -18,7 +18,7 @@ const {
 const { readGateWrite } = require("./lib/gate-judge.js");
 const { recordOwnAct } = require("./lib/own-acts.js");
 const { readRuleText } = require("./lib/rule-text");
-const { sleepSync } = require("./lib/sleep-sync");
+const { sleepSync } = require("./lib/sleep-sync.mts");
 const { caught, ignoreFailure } = require("./lib/caught.js");
 const { CHILD_ERROR_CHARS } = require("./lib/child-buffer.mts");
 const { pidAlive } = require("./lib/arbiter-proc.js");

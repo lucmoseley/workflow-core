@@ -48,7 +48,7 @@ describe("generate-test-read-edges.js --check's per-call cost (#5746)", () => {
 			"lib/by-code-unit.js",
 			"lib/caught.js",
 			"lib/check-sink.js",
-			"lib/child-buffer.js",
+			"lib/child-buffer.mts",
 			"lib/cli-args.js",
 			"lib/code-edges-pragmas.js",
 			"lib/cut-at.js",

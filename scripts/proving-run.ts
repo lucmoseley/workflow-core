@@ -78,7 +78,7 @@ export class Arena {
 			`const fs = require("node:fs");
 // The two reaches outside the sandbox: the repo's shared synchronous pause
 // and its atomic writer.
-const { sleepSync } = require(${JSON.stringify(path.join(REPO_ROOT, "scripts", "lib", "sleep-sync.js"))});
+const { sleepSync } = require(${JSON.stringify(path.join(REPO_ROOT, "scripts", "lib", "sleep-sync.mts"))});
 const { writeFileAtomic } = require(${JSON.stringify(path.join(REPO_ROOT, "scripts", "lib", "atomic-write.js"))});
 const store = env.WFC_ISSUE_STUB_STORE;
 

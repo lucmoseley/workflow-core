@@ -16,7 +16,7 @@ const { diagDir } = require("./lib/pfn-scan-host.js");
 const { postComment, scanAndReport } = require("./pfn-scan.js");
 const { readText } = require("./lib/file-read.js");
 const { scriptPath } = require("./lib/script-path.js");
-const { sleepSync } = require("./lib/sleep-sync.js");
+const { sleepSync } = require("./lib/sleep-sync.mts");
 const { runTask, toWsl } = require("./lib/windows-host.js");
 const { writeFd } = require("./lib/write-fd.js");
 

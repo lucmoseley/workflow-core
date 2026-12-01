@@ -11,7 +11,7 @@ const { asidePath } = require("./atomic-write.js");
 const { caught } = require("./caught.js");
 const { asObject } = require("./json-shape.js");
 const { REAL_PROC } = require("./proc-root.mts");
-const { sleepSync } = require("./sleep-sync.js");
+const { sleepSync } = require("./sleep-sync.mts");
 
 // guess, #3539
 const LOCK_WAIT_MS = 10_000;

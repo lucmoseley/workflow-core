@@ -124,7 +124,7 @@ const {
 	withTickStores,
 } = require("./repo-holds.js");
 const { tendHoldNotices } = require("./repo-hold-notices.js");
-const { sleepSync } = require("./sleep-sync.js");
+const { sleepSync } = require("./sleep-sync.mts");
 const { localDate } = require("./local-date.js");
 const { pidLock } = require("./pid-lock.js");
 const { parkedPromptOf } = require("./loop-prompts.js");

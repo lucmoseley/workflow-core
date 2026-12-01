@@ -15,7 +15,7 @@ import {
 import { writeFaultyGit } from "./git-fault-fake";
 import { defineTemplate, emptyRepoTemplate } from "./git-fixture";
 import { shellQuote } from "./sh-quote.js";
-import { sleepSync } from "./sleep-sync.js";
+import { sleepSync } from "./sleep-sync.mts";
 
 const sb = freshSandbox();
 const sandboxRepo = defineTemplate((dir) => {

@@ -6,7 +6,7 @@ const { readText } = require("./file-read.js");
 const { isUnder } = require("./is-under.js");
 const { pathKind } = require("./path-kind.js");
 const { repoPath } = require("./read-audit-paths.js");
-const { sleepSync } = require("./sleep-sync.js");
+const { sleepSync } = require("./sleep-sync.mts");
 
 const FLAGS = [
 	"-f",

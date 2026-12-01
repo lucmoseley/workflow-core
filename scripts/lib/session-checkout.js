@@ -38,7 +38,7 @@ const {
 const { scriptPath } = require("./script-path.js");
 const { settingsLockout } = require("./settings-lockout.js");
 const { readJobCwds, worktreeHolding } = require("./session-worktrees.js");
-const { sleepSync } = require("./sleep-sync.js");
+const { sleepSync } = require("./sleep-sync.mts");
 const { trimRun } = require("./trim-run.js");
 const { isSessionWorktreeDir, WORKTREES } = require("./worktree-dirs.js");
 const {

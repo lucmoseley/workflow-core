@@ -11,7 +11,7 @@ const {
 } = require("./lib/journalctl.js");
 const { REAL_PROC } = require("./lib/proc-root.mts");
 const { docPath } = require("./lib/script-path.js");
-const { sleepSync } = require("./lib/sleep-sync.js");
+const { sleepSync } = require("./lib/sleep-sync.mts");
 
 /** @typedef {{ runtime: number, busy: number }} Clock */
 

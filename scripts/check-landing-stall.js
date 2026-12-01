@@ -9,7 +9,7 @@ const {
 	queueCrossings,
 } = require("./lib/queue-gauge.js");
 const { scriptPath } = require("./lib/script-path.js");
-const { sleepSync } = require("./lib/sleep-sync.js");
+const { sleepSync } = require("./lib/sleep-sync.mts");
 const { repoRoot } = require("./lib/test-pass-marker.js");
 
 // guess: a lander's first beat comes well under a second in, #2406

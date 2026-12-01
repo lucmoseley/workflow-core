@@ -6,7 +6,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const load = createRequire(__filename);
 const { writeFd, writeTerminal } = load("./write-fd.js");
-const sleep = load("./sleep-sync.js");
 
 const PAUSES_TO_CEILING = 10_000 / 10;
 
@@ -16,8 +15,7 @@ const eagain = () => {
 
 const bytes = (data: unknown) => data as Buffer;
 
-const stubPause = () =>
-	vi.spyOn(sleep, "sleepSync").mockImplementation(() => undefined);
+const stubPause = () => vi.spyOn(Atomics, "wait").mockReturnValue("timed-out");
 
 const takesAll = () =>
 	vi

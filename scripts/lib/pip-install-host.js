@@ -1,6 +1,6 @@
 const { entryStartedAt } = require("./hook-deadline.js");
 const { call, curlBin } = require("./registry-call.js");
-const { sleepSync } = require("./sleep-sync.js");
+const { sleepSync } = require("./sleep-sync.mts");
 
 // guess, #5232
 const CURL_MAX_TIME_S = 8;

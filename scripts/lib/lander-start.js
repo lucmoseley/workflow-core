@@ -8,7 +8,7 @@ const { readJsonSafe } = require("./plugin-state.js");
 const { buildCheckoutEnv } = require("./refill-repos.js");
 const { coreRoot } = require("./script-path.js");
 const { reportOwner } = require("./session-id.js");
-const { sleepSync } = require("./sleep-sync.js");
+const { sleepSync } = require("./sleep-sync.mts");
 const { MANAGER_TIMEOUT_MS } = require("./systemd-bins.js");
 const { probeUserScope, spawnOutliving } = require("./user-scope.js");
 

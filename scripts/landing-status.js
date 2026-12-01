@@ -26,7 +26,7 @@ const { scriptPath } = require("./lib/script-path.js");
 const { repoRoot } = require("./lib/test-pass-marker.js");
 const { writeFd } = require("./lib/write-fd.js");
 const { isNetworkFault } = require("./lib/network-fault.js");
-const { sleepSync } = require("./lib/sleep-sync.js");
+const { sleepSync } = require("./lib/sleep-sync.mts");
 const {
 	WAIT_BOUND_MS,
 	WAIT_POLL_MS,

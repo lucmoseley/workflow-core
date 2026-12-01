@@ -47,7 +47,7 @@ describe("guard-failed-call-rules.js's per-call cost (#5338)", () => {
 		expect(r.modules).toEqual([
 			"guard-failed-call-rules.js",
 			"lib/caught.js",
-			"lib/child-buffer.js",
+			"lib/child-buffer.mts",
 			"lib/deref.js",
 			"lib/entry-input.js",
 			"lib/failed-call-rules.js",
@@ -91,7 +91,7 @@ describe("guard-failed-call-rules.js's per-call cost (#5338)", () => {
 		expect(r.modules).toEqual([
 			"guard-failed-call-rules.js",
 			"lib/caught.js",
-			"lib/child-buffer.js",
+			"lib/child-buffer.mts",
 			"lib/deref.js",
 			"lib/entry-input.js",
 			"lib/failed-call-rules.js",
