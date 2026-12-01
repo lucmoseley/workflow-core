@@ -10,7 +10,7 @@ const {
 	readProcTable,
 	readUptime,
 } = require("./lib/proc-table.js");
-const { procRoot } = require("./lib/proc-root.js");
+const { procRoot } = require("./lib/proc-root.mts");
 const { scriptPath } = require("./lib/script-path.js");
 const { parseWatcherArgv } = require("./lib/session-scope.js");
 

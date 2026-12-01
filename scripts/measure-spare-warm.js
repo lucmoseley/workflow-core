@@ -11,7 +11,7 @@ const { forgetRoots } = require("./lib/inherited-roots.js");
 const { launchAuthRefusal } = require("./lib/launch-auth.js");
 const { requiredGroup } = require("./lib/regex-group");
 const { readParentOf } = require("./lib/proc-stat.js");
-const { procRoot } = require("./lib/proc-root.js");
+const { procRoot } = require("./lib/proc-root.mts");
 
 // guess: fast enough to resolve a one-second plateau, lucmoseley/mantahostels#2588
 const SAMPLE_MS = 250;

@@ -30,7 +30,7 @@ const {
 	readWorktreeRefs,
 } = require("./lib/orphan-filings.js");
 const { readOwnedByLive, treeOfKey } = require("./lib/orphan-owners.js");
-const { procRoot } = require("./lib/proc-root.js");
+const { procRoot } = require("./lib/proc-root.mts");
 const { recordOwnAct } = require("./lib/own-acts.js");
 const { scriptPath } = require("./lib/script-path.js");
 const { shellQuote } = require("./lib/sh-quote.js");

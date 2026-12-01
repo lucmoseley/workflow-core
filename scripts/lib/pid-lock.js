@@ -10,7 +10,7 @@ const {
 const { asidePath } = require("./atomic-write.js");
 const { caught } = require("./caught.js");
 const { asObject } = require("./json-shape.js");
-const { REAL_PROC } = require("./proc-root.js");
+const { REAL_PROC } = require("./proc-root.mts");
 const { sleepSync } = require("./sleep-sync.js");
 
 // guess, #3539

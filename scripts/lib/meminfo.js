@@ -1,6 +1,6 @@
 const fs = require("node:fs");
 const { caught } = require("./caught.js");
-const { meminfoPath } = require("./proc-root.js");
+const { meminfoPath } = require("./proc-root.mts");
 
 /**
  * @typedef {{ ok: true, mb: number } | { ok: false, error: string }} MbResult

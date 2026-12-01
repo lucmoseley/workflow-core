@@ -22,7 +22,7 @@ const {
 } = require("./lib/orphan-hooks.js");
 const { describeAge } = require("./lib/age-text.js");
 const { ownTree, readProcTable, readUptime } = require("./lib/proc-table.js");
-const { procRoot, REAL_PROC } = require("./lib/proc-root.js");
+const { procRoot, REAL_PROC } = require("./lib/proc-root.mts");
 const {
 	describeSession,
 	findEndedSessions,

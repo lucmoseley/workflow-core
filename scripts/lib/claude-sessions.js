@@ -1,6 +1,6 @@
 const fs = require("node:fs");
 const { isClaudeArgv0 } = require("./claude-argv0.js");
-const { procRoot } = require("./proc-root.js");
+const { procRoot } = require("./proc-root.mts");
 
 /** @param {string} argv0 */
 const isClaude = (argv0) => isClaudeArgv0(argv0.replaceAll("\\", "/"));

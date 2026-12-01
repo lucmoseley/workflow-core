@@ -9,7 +9,7 @@ const {
 	runBoundedRead,
 	runJournalctl,
 } = require("./lib/journalctl.js");
-const { REAL_PROC } = require("./lib/proc-root.js");
+const { REAL_PROC } = require("./lib/proc-root.mts");
 const { docPath } = require("./lib/script-path.js");
 const { sleepSync } = require("./lib/sleep-sync.js");
 

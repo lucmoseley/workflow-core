@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { caught, ignoreFailure } = require("./caught.js");
 const { outlivingEnv, REPORT_OWNER, reportOwner } = require("./session-id.js");
-const { REAL_PROC } = require("./proc-root.js");
+const { REAL_PROC } = require("./proc-root.mts");
 const { RUN_MS } = require("./repo-checks-run.js");
 const { OUTLIVES_KEY, outlivesMark } = require("./session-scope.js");
 const {

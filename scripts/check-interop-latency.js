@@ -15,7 +15,7 @@ const {
 	parseTypeperf,
 } = require("./lib/interop-latency.js");
 const { markersDir } = require("./lib/marker-root.js");
-const { procRoot } = require("./lib/proc-root.js");
+const { procRoot } = require("./lib/proc-root.mts");
 const { readProcTable, readUptime } = require("./lib/proc-table.js");
 const { DAY_MS, appendRetained } = require("./lib/retained-jsonl.js");
 const { docPath } = require("./lib/script-path.js");

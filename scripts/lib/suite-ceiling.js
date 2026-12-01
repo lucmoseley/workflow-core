@@ -4,7 +4,7 @@ const { caught, ignoreFailure } = require("./caught.js");
 const { monotonicMs } = require("./clock.js");
 const { pidAlive } = require("./arbiter-proc.js");
 const { readEnvironVar } = require("./proc-environ.js");
-const { procRoot, REAL_PROC } = require("./proc-root.js");
+const { procRoot, REAL_PROC } = require("./proc-root.mts");
 const { WHOLE_SUITE_WORKERS } = require("./suite-bounded.js");
 
 // guess: bg-run's backstop at +60 s lands inside the 15-minute ruling, #2667

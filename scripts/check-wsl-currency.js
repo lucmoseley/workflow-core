@@ -6,7 +6,7 @@ const { caught } = require("./lib/caught.js");
 const { runCheck } = require("./lib/check");
 const { ghJson, parseErrLine } = require("./lib/gh");
 const { asObject, objectsOrThrow } = require("./lib/json-shape.js");
-const { procRoot } = require("./lib/proc-root.js");
+const { procRoot } = require("./lib/proc-root.mts");
 const { RELEASE_READS, judgeCurrency } = require("./lib/wsl-currency.js");
 const {
 	WSL_BUDGET_MS,

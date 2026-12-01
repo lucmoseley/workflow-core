@@ -32,7 +32,7 @@ import {
 import { keptSpawn } from "./kept-spawn.js";
 import { buildMeminfo } from "./meminfo-fake";
 import { writeNetProbeFake } from "./net-probe-fake";
-import { REAL_PROC } from "./proc-root.js";
+import { REAL_PROC } from "./proc-root.mts";
 import { probedCheckout } from "./repo-hold-fixture";
 import { runInProcess, runInProcessAsync } from "./run-in-process.js";
 import { shellQuote } from "./sh-quote.js";

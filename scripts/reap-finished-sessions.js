@@ -12,7 +12,7 @@ const { buildErrorText, ignoreFailure } = require("./lib/caught.js");
  */
 const path = require("node:path");
 const { configDir } = require("./lib/config-dir.js");
-const { procRoot } = require("./lib/proc-root.js");
+const { procRoot } = require("./lib/proc-root.mts");
 const { readOwnJob, stopSession } = require("./lib/claude-stop.js");
 const { readRegistryAgents } = require("./lib/registry-agents.js");
 const {

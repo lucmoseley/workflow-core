@@ -19,7 +19,7 @@ import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture";
 import { writeHeadlessRun } from "./lib/headless-runs-testkit";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { parkedPromptOf } from "./lib/loop-prompts.js";
-import { REAL_PROC } from "./lib/proc-root.js";
+import { REAL_PROC } from "./lib/proc-root.mts";
 import { killGroup, startOrphan } from "./lib/process-fixture";
 import {
 	at,

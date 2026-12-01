@@ -4,7 +4,7 @@ const nodePath = require("node:path");
 const os = require("node:os");
 const { parseErrLine } = require("./gh");
 const { readEnvironVar } = require("./proc-environ.js");
-const { procRoot } = require("./proc-root.js");
+const { procRoot } = require("./proc-root.mts");
 const { availableFrom, readMeminfoKb } = require("./meminfo.js");
 const {
 	WINDOWS_FLOOR_MB,

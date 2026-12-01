@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { ignoreFailure } from "./lib/caught.js";
 import { noop } from "./lib/noop.js";
-import { procRoot } from "./lib/proc-root.js";
+import { procRoot } from "./lib/proc-root.mts";
 import type { Arena } from "./proving-run";
 
 function readProcStartOf(pid: number): string | null {
