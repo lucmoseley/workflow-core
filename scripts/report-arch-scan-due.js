@@ -10,7 +10,7 @@ const { failureReason } = require("./lib/check");
 const { flagValue, parseOrExit } = require("./lib/cli-args");
 const { hostRoot } = require("./lib/host-root");
 const { escapeRe, requiredGroup } = require("./lib/regex-group");
-const { isCollectedTestOrConftest, isTestKind } = require("./lib/test-kind");
+const { isTestKindOrCollectedTest } = require("./lib/test-kind");
 const {
 	fileOrRefresh,
 	findTrackingIssuesByPrefix,
@@ -51,8 +51,7 @@ const WINDOW_RE =
 /** @param {string} p */
 const isCode = (p) =>
 	(CODE_EXT.test(p) || p.startsWith(".husky/")) &&
-	!isTestKind(p) &&
-	!isCollectedTestOrConftest(p) &&
+	!isTestKindOrCollectedTest(p) &&
 	!GENERATED.test(p) &&
 	!p.startsWith(".agents/");
 
