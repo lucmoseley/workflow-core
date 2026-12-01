@@ -28,7 +28,7 @@ if [[ -n "$email" ]]; then
   stores=("${BROWSER_GUARD_WINDOWS_USERS:-/mnt/c/Users}"/*/AppData/Local/Google/Chrome/'User Data'/'Local State')
   shopt -u nullglob
   if [[ "${#stores[@]}" -eq 1 ]]; then
-    matches=$(jq -r --arg e "$email" '.profile.info_cache // {} | to_entries | map(select(.value.user_name == $e)) | if length == 1 then .[0].key else empty end' "${stores[0]}" 2>/dev/null)
+    matches=$(jq -r --arg e "$email" '.profile.info_cache // {} | to_entries | map(select((.value.user_name? | strings | ascii_downcase) == ($e | ascii_downcase))) | if length == 1 then .[0].key else empty end' "${stores[0]}" 2>/dev/null)
     [[ -n "$matches" ]] && profile=$matches profile_email=$email
   fi
 fi
@@ -53,6 +53,14 @@ my $LEADERS = qr/^(?:sudo|doas|nohup|setsid|coproc|env|exec|command|builtin|nice
 
 my @written;
 my @commands;
+
+# #6129: code in another language names the Chrome executable as a string
+# (a WMI filter, a file being edited); only alongside a URL does it open a page.
+sub foreign {
+  my ($text) = @_;
+  $text =~ s/chrome\.exe/chrome_exe/gi unless $text =~ /\b(?:https?|file):/i;
+  return $text;
+}
 
 sub dq {
   my ($s, $to_end) = @_;
@@ -118,7 +126,7 @@ sub scan {
         my $x = $text;
         $out .= ';' . scan(\$x, '') . ';';
       }
-      else { $out .= "$q$text$q" }
+      else { $out .= ($names_passer || !($names_shell || $names_eval) ? "$q" . foreign($text) . "$q" : "$q$text$q") }
     }
     else { $out .= '"' . $subs . ($text =~ /https?:/i ? 'https:' : '') . '"' }
     $word .= $text;
@@ -145,7 +153,7 @@ sub scan {
         last if $nl eq '';
       }
       if ($how eq 'shell') { $out .= ';' . scan(\$body, '') . ';' }
-      elsif ($how eq 'raw') { $out .= $body }
+      elsif ($how eq 'raw') { $out .= foreign($body) }
       else {
         push @written, [$file, $body] if defined $file;
         $out .= (dq(\$body, 1))[1] unless $literal;

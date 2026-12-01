@@ -253,6 +253,31 @@ describe("openers hidden from the first scan are refused (#1547 review)", () => 
 	});
 });
 
+describe("another language's string naming chrome.exe opens nothing (#6129)", () => {
+	it.each([
+		[
+			"a WMI filter run through PowerShell",
+			'powershell.exe -Command "Get-CimInstance Win32_Process -Filter \\"name=\'chrome.exe\'\\" | Select-Object ProcessId"',
+		],
+		[
+			"a heredoc fed to python that edits a file naming it",
+			"python3 - <<'EOF'\ns = open('a.js').read().replace(\"'no-chrome.exe'\", \"'x'\")\nEOF",
+		],
+		["a node -e string", "node -e 'console.log(\"chrome.exe\")'"],
+	])("%s", (_, command) => {
+		expect(verdict(command)).toBe("allow");
+	});
+
+	it.each([
+		'powershell.exe -Command "Start-Process chrome.exe https://x"',
+		"powershell.exe -Command - <<'EOF'\nStart-Process chrome.exe https://x\nEOF",
+		"python3 - <<'EOF'\nimport subprocess\nCHROME = '/mnt/c/x/chrome.exe'\nsubprocess.run([CHROME, 'https://x'])\nEOF",
+		"bash -c 'chrome.exe'",
+	])("refuses one that opens a page or runs in a shell: %s", (command) => {
+		expect(verdict(command)).toBe("chrome");
+	});
+});
+
 describe("each refusal names its fix", () => {
 	it("a bare chrome.exe is told to pass --profile-directory, and which", () => {
 		const reason = readReasonFor("chrome.exe https://x");

@@ -1,0 +1,120 @@
+// @vitest-environment node
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { wakeChromeProfile } from "./chrome-profile.js";
+
+const GUARD = path.resolve(__dirname, "../browser-profile-guard.sh");
+
+let dir = "";
+let seats = 0;
+
+beforeEach(() => {
+	dir = fs.mkdtempSync(path.join(os.tmpdir(), "chrome-profile-contract-"));
+	fs.writeFileSync(path.join(dir, "browser"), "");
+});
+
+afterEach(() => {
+	fs.rmSync(dir, { recursive: true, force: true });
+});
+
+const writeWorld = (email: string, cache: Record<string, unknown>) => {
+	const users = path.join(dir, "Users");
+	const store = path.join(users, "u/AppData/Local/Google/Chrome/User Data");
+	fs.mkdirSync(store, { recursive: true });
+	fs.writeFileSync(
+		path.join(store, "Local State"),
+		JSON.stringify({ profile: { info_cache: cache } }),
+	);
+	const seat = path.join(dir, `seat${seats++}`);
+	fs.mkdirSync(seat);
+	fs.writeFileSync(
+		path.join(seat, ".claude.json"),
+		JSON.stringify({ oauthAccount: { emailAddress: email } }),
+	);
+	return { users, seat };
+};
+
+const libProfile = (users: string, seat: string): string | null => {
+	const launches: string[][] = [];
+	wakeChromeProfile(seat, {
+		usersDir: users,
+		chromeExe: path.join(dir, "browser"),
+		launch: (_exe: string, args: string[]) => {
+			launches.push(args);
+		},
+		sleep: () => undefined,
+	});
+	const flag = launches[0]?.find((a) => a.startsWith("--profile-directory="));
+	return flag ? flag.slice("--profile-directory=".length) : null;
+};
+
+const guardProfile = (users: string, seat: string): string | null => {
+	const r = spawnSync("bash", [GUARD], {
+		input: JSON.stringify({ tool_input: { command: "xdg-open https://x" } }),
+		env: {
+			...process.env,
+			CLAUDE_CONFIG_DIR: seat,
+			BROWSER_GUARD_WINDOWS_USERS: users,
+		},
+		encoding: "utf8",
+		timeout: 10_000,
+	});
+	const reason: string = JSON.parse(r.stdout).hookSpecificOutput
+		.permissionDecisionReason;
+	return reason.match(/--profile-directory="([^"]+)"/)?.[1] ?? null;
+};
+
+describe("the guard and chrome-profile.js match a seat to the same profile (#6129)", () => {
+	it.each<[string, string, Record<string, unknown>, string | null]>([
+		[
+			"an exact match",
+			"travel@example.test",
+			{
+				Default: { user_name: "x@example.test" },
+				P1: { user_name: "travel@example.test" },
+			},
+			"P1",
+		],
+		[
+			"an account in a different case from the profile",
+			"Travel@Example.test",
+			{
+				Default: { user_name: "x@example.test" },
+				P1: { user_name: "travel@example.TEST" },
+			},
+			"P1",
+		],
+		[
+			"two profiles differing only in case",
+			"travel@example.test",
+			{
+				P1: { user_name: "travel@example.test" },
+				P2: { user_name: "TRAVEL@example.test" },
+			},
+			null,
+		],
+		[
+			"a non-string user_name beside the match",
+			"travel@example.test",
+			{
+				Default: { user_name: 7 },
+				P0: "x",
+				P1: { user_name: "travel@example.test" },
+			},
+			"P1",
+		],
+		[
+			"no match",
+			"nobody@example.test",
+			{ P1: { user_name: "travel@example.test" } },
+			null,
+		],
+	])("%s", (_, email, cache, want) => {
+		const { users, seat } = writeWorld(email, cache);
+		expect(guardProfile(users, seat)).toBe(want);
+		expect(libProfile(users, seat)).toBe(want);
+	});
+});
