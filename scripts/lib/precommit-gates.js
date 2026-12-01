@@ -307,7 +307,7 @@ const GATES = [
 	{
 		id: "ts-module-loads",
 		script: "scripts/check-ts-module-loads.js",
-		lander: "none",
+		lander: "batch",
 		args: ["--against", "HEAD"],
 		arm: { pattern: /\.ts$/ },
 		policy: "gate",

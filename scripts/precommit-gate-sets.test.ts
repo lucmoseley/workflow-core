@@ -111,7 +111,6 @@ const REPEATED_BY: Record<string, string | null> = {
 	"scripts/check-guard-test-isolation.js": "check-guard-test-isolation.js",
 	"scripts/check-git-fixture-identity.js": "check-git-fixture-identity.js",
 	"scripts/check-test-env-writes.js": "check-test-env-writes.js",
-	"scripts/check-ts-module-loads.js": "check-ts-module-loads.js",
 	"scripts/check-website-copy.js": "npm run check:copy",
 	"scripts/check-skill-frontmatter.js": "check-skill-frontmatter.js",
 	"scripts/check-workflow-permissions.js": "check-workflow-permissions.js",
