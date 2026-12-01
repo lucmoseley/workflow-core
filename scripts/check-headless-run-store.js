@@ -24,7 +24,7 @@ function run(ctx) {
 	for (const why of skipped)
 		ctx.warn(
 			"MALFORMED-RUN",
-			`${why}; its run has ended, so every reader of the store skips it. Fix or delete it.`,
+			`${why}; its run has ended. Fix or delete it.`,
 			{ why },
 			`MALFORMED-RUN\t${why}`,
 		);
