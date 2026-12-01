@@ -285,7 +285,7 @@ function add(rc, { n, cls, sig, text, derived = false }) {
 		number: n,
 		cls,
 		sig: `${cls} ${sig}`,
-		text: `${rc.repo}#${n} ${text}`,
+		text: `${issueKey(rc.repo, n)} ${text}`,
 		derived,
 	};
 	rc.found.set(n, [...(rc.found.get(n) ?? []), line]);
@@ -298,7 +298,7 @@ function owe(rc, n, text, ageDays) {
 		key: `${issueKey(rc.repo, n)}:owed`,
 		repo: rc.repo,
 		number: n,
-		text: `${rc.repo}#${n} ${text}`,
+		text: `${issueKey(rc.repo, n)} ${text}`,
 		url: issueUrl(rc.repo, n),
 		ageDays,
 	});
@@ -456,7 +456,7 @@ const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 /** @param {RepoCtx} rc @param {GateRow} g */
 function gateSince(rc, g) {
 	const { ctx, repo } = rc;
-	const key = `${repo}#${g.number}`;
+	const key = issueKey(repo, g.number);
 	const prev = ctx.snap.previous?.gates?.[key];
 	const changed = prev !== undefined && prev.reading !== g.reading;
 	const since = prev && !changed ? prev.since : ctx.snap.now;
@@ -747,7 +747,7 @@ function planIssue(rc, iss) {
 function planReadTimeline(rc, iss, tl) {
 	const owedDays = planOwed(rc, iss, tl);
 	planWaits(rc, iss, tl, owedDays);
-	planHeld(rc, iss);
+	planStallAndClaim(rc, iss);
 	planUnclassified(rc, iss, tl, owedDays);
 }
 
@@ -756,12 +756,11 @@ function planUnreadTimeline(rc, iss, error) {
 	const key = issueKey(rc.repo, iss.number);
 	rc.ctx.unread.push(`${key} timeline unread (${error})`);
 	rc.ctx.unreadIssues.add(key);
-	if (iss.labels.includes(PARKED_LABEL)) planParkMarker(rc, iss.number);
-	planHeld(rc, iss);
+	planStallAndClaim(rc, iss);
 }
 
 /** @param {RepoCtx} rc @param {SnapIssue} iss */
-function planHeld(rc, iss) {
+function planStallAndClaim(rc, iss) {
 	if (STALL_TITLES.includes(iss.title))
 		add(rc, {
 			n: iss.number,
@@ -803,7 +802,7 @@ function planPlacement(rc, iss, tags) {
  * @param {number} n
  * @returns {boolean}
  */
-function planParkMarker(rc, n) {
+function planParkedOnQuestion(rc, n) {
 	const marker = rc.r.parkMarkers.find((m) => m.issues.includes(n));
 	if (!marker)
 		add(rc, {
@@ -847,7 +846,8 @@ function planOwed(rc, iss, tl) {
 	if (roundAt) return asked(roundAt);
 	if (iss.labels.includes(HUMAN_LABEL))
 		return asked(labelledAt(tl, HUMAN_LABEL) ?? iss.createdAt);
-	if (!iss.labels.includes(PARKED_LABEL) || !planParkMarker(rc, n)) return null;
+	if (!iss.labels.includes(PARKED_LABEL) || !planParkedOnQuestion(rc, n))
+		return null;
 	if (answeredAfter(tl, labelledAt(tl, PARKED_LABEL)))
 		add(rc, {
 			n,
@@ -1011,7 +1011,7 @@ function planCycles(rc) {
 		rc.found.set(first.number, [
 			...(rc.found.get(first.number) ?? []),
 			{
-				key: `${rc.repo}#${first.number}:C3`,
+				key: `${issueKey(rc.repo, first.number)}:C3`,
 				repo: rc.repo,
 				number: first.number,
 				cls: "C3",
@@ -1124,7 +1124,7 @@ function planCauses(ctx) {
 		unreadScopes(ctx),
 	);
 	for (const [sig, ls] of bySig) {
-		if (new Set(ls.map((l) => l.key.split(":")[0])).size < 2) continue;
+		if (new Set(ls.map((l) => headOf(l.key, ":"))).size < 2) continue;
 		const keys = [...new Set(ls.map((l) => l.key))];
 		if (!causeDue(snap, sig, keys, causesDisposed[sig] ?? [])) continue;
 		ctx.filings.push({

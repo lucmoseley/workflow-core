@@ -1578,10 +1578,24 @@ describe("planStaleRun: an unread timeline (#6138)", () => {
 		expect(p.unread).toEqual(["o/r#1 timeline unread (HTTP 502)"]);
 	});
 
-	it("counts no never-picked line, and keeps every finding the timeline does not feed", () => {
+	it("counts no never-picked line for a takeable issue, where the read one is unclassified", () => {
+		const takeable = { frontier: [1] };
+		expect(texts(buildOneRepoPlan([buildIssue(1)], {}, takeable))).toEqual([
+			"o/r#1 takeable 10 d, never picked (claims: 0)",
+		]);
+		const p = buildOneRepoPlan(
+			[buildIssue(1, { timeline: unread })],
+			{},
+			takeable,
+		);
+		expect(p.lines).toEqual([]);
+		expect(p.unread).toEqual(["o/r#1 timeline unread (HTTP 502)"]);
+	});
+
+	it("reads no park marker, and keeps every finding the timeline does not feed", () => {
 		const p = buildOneRepoPlan(
 			[
-				buildIssue(1, { body: "❓ **Q1** which?", timeline: unread }),
+				buildIssue(1, { timeline: unread }),
 				buildIssue(2, {
 					labels: ["takes:implement", "parked"],
 					timeline: unread,
@@ -1592,12 +1606,11 @@ describe("planStaleRun: an unread timeline (#6138)", () => {
 				}),
 			],
 			{},
-			{ frontier: [1], checkFindings: [{ tag: "NO-TAKES", number: 1 }] },
+			{ checkFindings: [{ tag: "NO-TAKES", number: 1 }] },
 		);
 		expect(p.owed).toEqual([]);
 		expect(texts(p)).toEqual([
 			"o/r#1 NO-TAKES",
-			"o/r#2 parked, its park marker is gone",
 			"o/r#3 lander stall alarm open",
 		]);
 		expect(p.unread).toHaveLength(3);
@@ -1625,7 +1638,13 @@ describe("planStaleRun: an unread timeline (#6138)", () => {
 		expect(p.disposed).toEqual([]);
 	});
 
-	it("refreshes the hub and lists the unread issue in its body", () => {
+	it("refreshes the hub and lists the unread issue in its body, where the read one closes it", () => {
+		const hub = { hub: { number: 40, state: "open" } };
+		const read = buildSnapshot([buildRepo({ issues: [buildIssue(1)] })], hub);
+		expect(hubNext(planStaleRun(read), read.hub, NO_OUTCOMES)).toEqual({
+			action: "close",
+			number: 40,
+		});
 		const s = buildSnapshot(
 			[buildRepo({ issues: [buildIssue(1, { timeline: unread })] })],
 			{ hub: { number: 40, state: "open" } },
