@@ -3924,7 +3924,8 @@
 			"scripts/lib/migration-note.test.ts"
 		],
 		"migrations/v4.2.0.md": [
-			"scripts/lib/migration-note.test.ts"
+			"scripts/lib/migration-note.test.ts",
+			"scripts/upgrade.test.ts"
 		],
 		"package-lock.json": [
 			".claude/skills/new-repo/scripts/new-repo-copy-mirror.test.ts",
@@ -80894,7 +80895,8 @@
 			"scripts/lib/tsc-slot.test.ts",
 			"scripts/markdown-tooling-declined.test.ts",
 			"scripts/precommit-declared-commands.test.ts",
-			"scripts/tooling-matrix.test.ts"
+			"scripts/tooling-matrix.test.ts",
+			"scripts/upgrade.test.ts"
 		],
 		"tsconfig.strict.json": [
 			".claude/skills/new-repo/scripts/new-repo-copy-mirror.test.ts",
