@@ -3,6 +3,7 @@ const path = require("node:path");
 const { trimEndRun } = require("./trim-run.mts");
 const { shellQuote } = require("./sh-quote.mts");
 const { relativeUnder } = require("./is-under.mts");
+const { escapeRe } = require("./regex-group.mts");
 const { orFallback } = require("./caught.js");
 
 /**
@@ -130,7 +131,7 @@ function expandPastePaths(text, host, env = process.env) {
 const CORE_DIRS = ["scripts", "docs"];
 
 const CORE_PATH = new RegExp(
-	`(?<![\\w./$}-])(?:\\./)?(${CORE_DIRS.join("|")})/([\\w*.-][\\w*./-]*)`,
+	`(?<![\\w./$}-])(?:\\./)?(${CORE_DIRS.map(escapeRe).join("|")})/([\\w*.-][\\w*./-]*)`,
 	"g",
 );
 
