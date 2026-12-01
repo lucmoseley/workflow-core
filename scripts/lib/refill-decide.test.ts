@@ -15,7 +15,8 @@ import { buildRow, ticked } from "./refill-loop-fixture";
 
 const buildIdle = (reason: string, detail = "") => ({ reason, detail });
 const { mergeFrontiers } = require("./frontier-order.js");
-const { buildRowPrompt } = require("./unclosed-launch.js");
+
+import { buildRowPrompt } from "./unclosed-launch.js";
 
 const verifyPrompt1 = buildRowPrompt(
 	{ root: "wfc", number: 1, takes: ["implement"] },

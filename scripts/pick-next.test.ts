@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { writeAdopterCheckout } from "./lib/claim-store-testkit";
+import { commandOf, issuesIn } from "./lib/dispatch-ledger.js";
 import { GH_NOT_FOUND } from "./lib/gh-fake";
 import {
 	CALL_LOG,
@@ -17,13 +18,10 @@ import {
 	WITA_OFFSET_MS,
 } from "./lib/pick-next-testkit";
 import { present } from "./lib/present-testkit";
-import { runInProcess } from "./lib/run-in-process";
-
-const selectionMarker = require("./lib/selection-marker.js");
-const { buildRowPrompt } = require("./lib/unclosed-launch.js");
-
-import { commandOf, issuesIn } from "./lib/dispatch-ledger.js";
 import type { RetroLaunch } from "./lib/retro-bundles.js";
+import { runInProcess } from "./lib/run-in-process";
+import { read as readSelectionMarker } from "./lib/selection-marker.js";
+import { buildRowPrompt } from "./lib/unclosed-launch.js";
 import { bodyHash, writeEntry } from "./lib/write-set-cache.js";
 
 installPickNextHarness();
@@ -1242,7 +1240,8 @@ describe("why each frontier issue did not launch, and the open tally (#591)", ()
 			},
 		);
 		expect(r.stdout.trim(), "the guard must pass the wave-1 turn").toBe("");
-		return selectionMarker.read(kit.repoRoot, kit.oracleSelfId)?.wave?.keys;
+		return readSelectionMarker(present(kit.repoRoot), kit.oracleSelfId)?.wave
+			?.keys;
 	};
 	const nineFindings = () =>
 		Array.from({ length: 9 }, (_, k) => ({

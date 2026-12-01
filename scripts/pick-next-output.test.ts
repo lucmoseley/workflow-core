@@ -22,7 +22,8 @@ import {
 } from "./lib/write-set-cache.js";
 
 const warmFractionLog = require("./lib/warm-fraction-log.js");
-const selectionMarker = require("./lib/selection-marker.js");
+
+import { read as readSelectionMarker } from "./lib/selection-marker.js";
 
 installPickNextHarness();
 
@@ -815,7 +816,8 @@ describe("the selection marker that arms guard-selection-sum.js (mantahostels#84
 	const here = (fx: Fixture, args: string[] = []) =>
 		run(fx, args, { ownRepo: true });
 
-	const marker = () => selectionMarker.read(kit.repoRoot, kit.oracleSelfId);
+	const marker = () =>
+		readSelectionMarker(present(kit.repoRoot), kit.oracleSelfId);
 
 	it("records the frontier a real run measured", async () => {
 		const r = await here({

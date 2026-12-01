@@ -4,6 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Edge } from "./blocker-graph.js";
+import { blockerGraph, pulledInOf } from "./blocker-graph.js";
 import { stubGhScript } from "./gh-stub.js";
 import type { MergedRow } from "./refill-decide.js";
 import { decideTick } from "./refill-decide.js";
@@ -14,8 +16,6 @@ import {
 } from "./refill-frontier.js";
 import type { Goal, GoalForm } from "./refill-goal.js";
 import { buildSizedSeat, ticked } from "./refill-loop-fixture";
-
-const { blockerGraph, pulledInOf } = require("./blocker-graph.js");
 
 let home: string;
 let served: string;
@@ -728,18 +728,28 @@ describe("served X blocked by foreign Y, Y by foreign Z (#2427 acceptance)", () 
 			labels: [],
 			body: "",
 		});
-		const deps: Record<string, unknown[]> = {
+		const deps: Record<string, Edge[]> = {
 			"o/other#10": [buildIssue("o/other", 20, zState)],
 		};
 		const graph = await blockerGraph(
-			[{ number: 1, edges: [buildIssue("o/other", 10, "open")], body: "" }],
+			[
+				{
+					number: 1,
+					edges: [buildIssue("o/other", 10, "open")],
+					body: "",
+					parent: null,
+					openSubIssues: 0,
+					map: false,
+				},
+			],
 			"o/served",
 			{
-				blockedBy: async (ref: { repo: string; number: number }) => ({
+				blockedBy: async (ref) => ({
 					ok: true,
 					edges: deps[`${ref.repo}#${ref.number}`] ?? [],
 				}),
 				issue: async () => ({ ok: false, error: "unused" }),
+				subIssues: async () => ({ ok: true, edges: [] }),
 				each: <T, R>(items: T[], fn: (item: T) => Promise<R>) =>
 					Promise.all(items.map(fn)),
 				isQueued: () => false,
@@ -749,7 +759,15 @@ describe("served X blocked by foreign Y, Y by foreign Z (#2427 acceptance)", () 
 		return {
 			rows: [],
 			retroBundles: [],
-			pulledIn: rows.map((r: object) => ({ ...r, root: other, held: null })),
+			pulledIn: rows.map((r) => ({
+				...r,
+				bug: false,
+				urgent: false,
+				goal: false,
+				depth: 1,
+				root: other,
+				held: null,
+			})),
 			pulledInUnread: unread,
 		};
 	};

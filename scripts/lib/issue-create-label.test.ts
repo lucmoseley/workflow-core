@@ -16,6 +16,7 @@ import {
 	OVERRIDE_LINE,
 	readJudgeCalls,
 } from "./gate-judge-fake";
+import { recordReading } from "./gate-projection.js";
 import { ghFake, readGhAnswer } from "./gh-fake";
 import {
 	buildToolCall,
@@ -1337,7 +1338,6 @@ describe("the check limb (#3487)", () => {
 });
 
 describe("the count-gate projection limb", () => {
-	const { recordReading } = require("./gate-projection.js");
 	const command = "echo '1 of 15 commits'";
 	let history: string;
 

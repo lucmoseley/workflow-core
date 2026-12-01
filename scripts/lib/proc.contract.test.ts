@@ -31,9 +31,7 @@ const { readProcCwd } = require("./claude-sessions.js") as {
 	readProcCwd: (pid: string, proc?: string) => string | null;
 };
 
-const { sample } = require("./cpu-sample.js") as {
-	sample: () => { load1: number | null } | null;
-};
+import { sample } from "./cpu-sample.js";
 
 const PATH = `PATH=${process.env.PATH ?? "/bin"}`;
 

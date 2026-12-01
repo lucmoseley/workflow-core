@@ -4,14 +4,15 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
 
-const {
-	sample,
-	delta,
-	overloadReading,
+import {
 	buildOverloadText,
-	sessionCeiling,
+	delta,
 	holdForLoad,
-} = require("./cpu-sample.js");
+	overloadReading,
+	sample,
+	sessionCeiling,
+} from "./cpu-sample.js";
+import { present } from "./present-testkit";
 
 const hasProc = fs.existsSync("/proc/stat");
 
@@ -40,7 +41,7 @@ describe("delta — the arithmetic", () => {
 	it("reports busy as a share of the whole ceiling, not of one core", () => {
 		const before = fab({});
 		const after = fab({ system: 400, idle: 400 });
-		const d = delta(before, after, 8);
+		const d = present(delta(before, after, 8));
 		expect(d.ceilingPct).toBe(800);
 		expect(d.busyPct).toBe(400);
 	});
@@ -48,7 +49,7 @@ describe("delta — the arithmetic", () => {
 	it("splits system, nice and user rather than reporting one total", () => {
 		const before = fab({});
 		const after = fab({ system: 500, nice: 300, user: 100, idle: 100 });
-		const d = delta(before, after, 8);
+		const d = present(delta(before, after, 8));
 		expect(d.busyPct).toBe(720);
 		expect(d.systemPct).toBe(400);
 		expect(d.nicePct).toBe(240);
@@ -56,37 +57,37 @@ describe("delta — the arithmetic", () => {
 	});
 
 	it("keeps a niced-session-dominated machine from reading as idle in user", () => {
-		const d = delta(
-			fab({}),
-			fab({ nice: 400, system: 500, user: 100, idle: 100 }),
-			8,
+		const d = present(
+			delta(fab({}), fab({ nice: 400, system: 500, user: 100, idle: 100 }), 8),
 		);
 		expect(d.userPct).toBeLessThan(100);
 		expect(d.busyPct).toBeGreaterThan(700);
 	});
 
 	it("excludes iowait from busy and still reports it", () => {
-		const d = delta(fab({}), fab({ system: 600, iowait: 200, idle: 200 }), 8);
+		const d = present(
+			delta(fab({}), fab({ system: 600, iowait: 200, idle: 200 }), 8),
+		);
 		expect(d.busyPct).toBe(480);
 		expect(d.iowaitPct).toBe(160);
 	});
 
 	it("takes load1 from the end sample, describing the window the run met", () => {
-		const d = delta(fab({}, 2), fab({ idle: 100 }, 42.5), 8);
+		const d = present(delta(fab({}, 2), fab({ idle: 100 }, 42.5), 8));
 		expect(d.load1).toBe(42.5);
 	});
 
 	it("keeps the start sample's load1 too, the load the run was admitted into (#4757)", () => {
-		const d = delta(fab({}, 2), fab({ idle: 100 }, 42.5), 8);
+		const d = present(delta(fab({}, 2), fab({ idle: 100 }, 42.5), 8));
 		expect(d.load1AtStart).toBe(2);
 	});
 
 	it("scales the ceiling with the core count", () => {
 		const before = fab({});
 		const after = fab({ system: 500, idle: 500 });
-		expect(delta(before, after, 8).busyPct).toBe(400);
-		expect(delta(before, after, 4).busyPct).toBe(200);
-		expect(delta(before, after, 4).ceilingPct).toBe(400);
+		expect(present(delta(before, after, 8)).busyPct).toBe(400);
+		expect(present(delta(before, after, 4)).busyPct).toBe(200);
+		expect(present(delta(before, after, 4)).ceilingPct).toBe(400);
 	});
 });
 
@@ -112,27 +113,25 @@ describe("delta — what it refuses rather than guessing", () => {
 
 describe("sample — parsing /proc/stat", () => {
 	it.skipIf(!hasProc)("reads the live machine and totals its jiffies", () => {
-		const s = sample();
-		expect(s).not.toBeNull();
+		const s = present(sample());
 		expect(s.total).toBeGreaterThan(0);
 		for (const f of FIELDS) expect(typeof s.jiffies[f]).toBe("number");
 	});
 
 	it.skipIf(!hasProc)("takes two samples that advance", () => {
-		const a = sample();
+		const a = present(sample());
 		const until = Date.now() + 60;
 		let spins = 0;
 		while (Date.now() < until) spins++;
 		expect(spins).toBeGreaterThan(0);
-		const b = sample();
+		const b = present(sample());
 		expect(b.total).toBeGreaterThan(a.total);
-		const d = delta(a, b, 8);
-		expect(d).not.toBeNull();
+		const d = present(delta(a, b, 8));
 		expect(d.busyPct).toBeGreaterThanOrEqual(0);
 	});
 
 	it.skipIf(!hasProc)("reads a load average off the live machine", () => {
-		expect(sample().load1).toBeGreaterThanOrEqual(0);
+		expect(present(sample()).load1).toBeGreaterThanOrEqual(0);
 	});
 });
 

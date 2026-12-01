@@ -6,6 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mainWorktreeOf } from "./git-fixture";
 import { transcriptDirs } from "./guard-fires.js";
+import { transcriptPath as hookTranscriptPath } from "./hook-message.js";
 import { projectSlug, slugForRepo, transcriptPath } from "./project-slug.js";
 
 describe("projectSlug — the spelling the harness writes", () => {
@@ -95,8 +96,7 @@ describe("every caller derives the slug from that one function", () => {
 		dirs.push(root);
 		process.chdir(root);
 		vi.stubEnv("CLAUDE_CONFIG_DIR", "/cfg");
-		const hookMessage = require("./hook-message.js");
-		const got = hookMessage.transcriptPath(null, "sid1");
+		const got = hookTranscriptPath(null, "sid1");
 		expect(got).toBe(
 			path.join("/cfg", "projects", projectSlug(process.cwd()), "sid1.jsonl"),
 		);

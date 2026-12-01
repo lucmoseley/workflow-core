@@ -52,10 +52,8 @@ interface Figures {
 }
 
 const CAP_FILE = path.join(__dirname, "hook-limits.js");
-const limits = require("./hook-limits.js") as {
-	RULE_CAP: number;
-	HOOK_PERSIST_CHARS: number;
-};
+
+import { HOOK_PERSIST_CHARS, RULE_CAP } from "./hook-limits.js";
 
 const temps: string[] = [];
 
@@ -377,11 +375,11 @@ describe("the cap", () => {
 	});
 
 	it("reads RULE_CAP off lib/hook-limits.js's line, as the module assigns it", () => {
-		expect(readRuleCap(CAP_FILE)).toBe(limits.RULE_CAP);
+		expect(readRuleCap(CAP_FILE)).toBe(RULE_CAP);
 	});
 
 	it("holds RULE_CAP at 40% of HOOK_PERSIST_CHARS", () => {
-		expect(readRuleCap(CAP_FILE)).toBe(0.4 * limits.HOOK_PERSIST_CHARS);
+		expect(readRuleCap(CAP_FILE)).toBe(0.4 * HOOK_PERSIST_CHARS);
 	});
 
 	it("throws rather than defaulting where the assignment is missing", () => {

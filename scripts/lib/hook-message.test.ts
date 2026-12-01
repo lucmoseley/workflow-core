@@ -4,13 +4,13 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readBreadcrumbs } from "./breadcrumb-testkit";
-import { projectSlug } from "./project-slug.js";
-
-const {
+import {
 	readMessageFrom,
 	readMessageText,
 	transcriptPath,
-} = require("./hook-message.js");
+} from "./hook-message.js";
+import { projectSlug } from "./project-slug.js";
+
 const hookRecord: typeof import("./hook-record.js") = require("./hook-record.js");
 
 let root: string;

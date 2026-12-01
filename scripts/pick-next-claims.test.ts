@@ -22,10 +22,11 @@ import {
 	WORKING_PAIR_KB,
 	writeJobState,
 } from "./lib/pick-next-testkit";
+import { present } from "./lib/present-testkit";
 import { writeSmapsRollup } from "./lib/proc-fake";
 import { runInProcess } from "./lib/run-in-process";
 
-const selectionMarker = require("./lib/selection-marker.js");
+import { read as readSelectionMarker } from "./lib/selection-marker.js";
 
 installPickNextHarness();
 
@@ -1027,7 +1028,7 @@ describe("the band no command opens — §5's third accounting term (mantahostel
 		);
 		expect(r.status).toBe(0);
 		expect(
-			selectionMarker.read(kit.repoRoot, kit.oracleSelfId)?.noCommand,
+			readSelectionMarker(present(kit.repoRoot), kit.oracleSelfId)?.noCommand,
 		).toBe(1);
 	});
 });

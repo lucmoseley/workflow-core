@@ -9,8 +9,9 @@ import { GH_LOGGED_OUT } from "./lib/gh-fake";
 import { buildPrintedAnswer, stubGhRoutes, stubGhScript } from "./lib/gh-stub";
 
 const HOOK = path.resolve(__dirname, "name-issue-session.sh");
-const { compactPayloads } =
-	require("./lib/compact-payload-fixture") as typeof import("./lib/compact-payload-fixture.js");
+
+import { compactPayloads } from "./lib/compact-payload-fixture.js";
+
 const TITLE = "seed-listings — measure first-party source coverage";
 
 let dir: string;

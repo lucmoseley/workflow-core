@@ -1,6 +1,6 @@
-import { createRequire } from "node:module";
 import path from "node:path";
 import { ignoreFailure } from "./lib/caught.js";
+import { sample as sampleCpu } from "./lib/cpu-sample.js";
 import { relativeUnder } from "./lib/is-under.mts";
 import { foldCached, readCachedHandoff } from "./lib/pass-store.js";
 import {
@@ -21,9 +21,6 @@ import {
 
 const UNKNOWN_MODULE = "(unknown module)";
 const UNNAMED_TEST = "(unnamed test)";
-
-const require = createRequire(import.meta.url);
-const { sample: sampleCpu } = require("./lib/cpu-sample.js");
 
 const scopeUnrecorded = (failure: unknown, cached: string[]): string =>
 	[
