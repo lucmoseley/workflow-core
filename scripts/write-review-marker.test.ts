@@ -285,6 +285,72 @@ describe("a review that left both artefacts", () => {
 	});
 });
 
+describe("--reviewed, the sha a round's diff ended at", () => {
+	const ConcisionMarker = path.resolve(__dirname, "lib", "concision-marker.sh");
+	const passesCoverage = () =>
+		execFileSync(
+			"bash",
+			[
+				"-c",
+				'source "$1" && pass_valid "$2" "$3" && echo valid',
+				"_",
+				ConcisionMarker,
+				marker(),
+				git("rev-parse", "HEAD"),
+			],
+			{ cwd: repo, encoding: "utf8" },
+		).trim();
+
+	it("writes reviewed= as the full sha of a commit", () => {
+		artefact("standards");
+		artefact("spec");
+		const head = git("rev-parse", "HEAD");
+		const r = run(["--base", "HEAD", "--findings", "1", "--reviewed", "HEAD"]);
+		expect(r.status).toBe(0);
+		expect(readMarkerText()).toBe(
+			`base=${head}\nfindings=1\nreviewed=${head}\n`,
+		);
+		expect(passesCoverage()).toBe("valid");
+	});
+
+	it("writes reviewed= as the full sha of the pinned tree commit-paths prints", () => {
+		artefact("standards");
+		artefact("spec");
+		fs.writeFileSync(path.join(repo, "a.js"), "two\n");
+		const tree = readTree(["--", "a.js"]);
+		const r = run([
+			"--base",
+			"HEAD",
+			"--findings",
+			"0",
+			"--reviewed",
+			tree.slice(0, 10),
+		]);
+		expect(r.status).toBe(0);
+		expect(readMarkerText()).toContain(`reviewed=${tree}\n`);
+	});
+
+	it.each([
+		["names no object", "nosuchref"],
+		["names a blob", "HEAD:a.js"],
+	])("refuses a rev that %s, writing nothing", (_, rev) => {
+		artefact("standards");
+		artefact("spec");
+		const r = run(["--base", "HEAD", "--findings", "0", "--reviewed", rev]);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain(`--reviewed '${rev}' names no commit or tree`);
+		expect(fs.existsSync(marker())).toBe(false);
+	});
+
+	it("leaves a marker without reviewed= passing the Stop guard's coverage check", () => {
+		artefact("standards");
+		artefact("spec");
+		expect(run(["--base", "HEAD", "--findings", "0"]).status).toBe(0);
+		expect(readMarkerText()).not.toContain("reviewed=");
+		expect(passesCoverage()).toBe("valid");
+	});
+});
+
 describe("mid-merge (#4426)", () => {
 	const startMerge = (theirs = "b.js", text = "theirs\n") => {
 		git("checkout", "-q", "-b", "side");

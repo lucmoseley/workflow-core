@@ -51,6 +51,17 @@ describe("a declared sensitive glob owes the escalated tier at any size — #161
 		);
 	});
 
+	it("keeps the escalated review before the commit, never the standard tier's dispatch-then-commit order (#6220)", () => {
+		declare(["supabase/migrations/**"]);
+		wroteSql();
+
+		const reason = run("stop") ?? "";
+		expect(reason).toContain(
+			"finishing it before the commit, as rule:review-hold says",
+		);
+		expect(reason).not.toContain("then test, commit and land in the same turn");
+	});
+
 	it("counts a committed change too", () => {
 		declare(["supabase/migrations/**"]);
 		wroteSql();

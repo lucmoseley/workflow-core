@@ -129,7 +129,7 @@
 		"TREE": "host — clears this session's rule latches from the host root's markers"
 	},
 	"scripts/concision-backstop.sh": {
-		"IMPLICIT": "records the session's base sha at SessionStart, and at Stop blocks the turn ending once per unmet signal — demanding the concision pass over prose added, or code-review over code changed or a declared sensitive path written or narrowed from the declaration; in an /implement session either nag ends with rule:implement-closing-steps, the only place a session meets those steps (#2031).",
+		"IMPLICIT": "records the session's base sha at SessionStart, and at Stop blocks the turn ending once per unmet signal — demanding the concision pass over prose added, or code-review over code changed or a declared sensitive path written or narrowed from the declaration, the code-review nag held off while this session dispatched a review axis under 30 minutes ago and has written no review marker since (#6220); in an /implement session either nag ends with rule:implement-closing-steps, the only place a session meets those steps (#2031).",
 		"JUSTIFIED": "fail-safe — both are closing steps, and a session that has finished writing has no reason left of its own to run them.",
 		"DEFEAT": "none — each signal fires once per session, the code signal again only on new news (above), and is cleared by doing the pass, not by a switch.",
 		"TREE": "both — base, diffs and the sensitive-path declaration from the session's tree; markers, the write ledger and the standards files from the host root."
@@ -252,6 +252,12 @@
 		"JUSTIFIED": "fail-safe — a recurrence diagnosed from scratch repeats the earlier fix's blind spot; a reply that missed is otherwise re-pitched from the agent's own defaults, since the founder never types `/wait-what` (#628).",
 		"DEFEAT": "the host's `disabled` list naming `inject-founder-wording`; otherwise none — keyed to the prompt's wording.",
 		"TREE": "host — injects rule texts and the host root's corpus config"
+	},
+	"scripts/inject-job-scratch-path.js": {
+		"IMPLICIT": "in a background job (a set, readable CLAUDE_JOB_DIR), at every SessionStart source, pastes a notice naming the preamble's job-dir tmp/ as not for scratch, the session tree's .claude/tmp/ and the -<first eight session-id characters> name ending, without the session asking (#6217).",
+		"JUSTIFIED": "fail-safe — the harness preamble sends scratch to the job dir, which the job-dir-scratch deny refuses; telling the session first spares the refused call. Refuses nothing.",
+		"DEFEAT": "none; silent outside a job. A payload that does not parse, an unreadable job dir and an unresolvable tree each print nothing and log to the guard-error log `npm run check:guard-errors` reads.",
+		"TREE": "session — the git top level of the payload's cwd"
 	},
 	"scripts/inject-tracker-docs.js": {
 		"IMPLICIT": "pastes the tracker overrides and the priced-options shape (a pointer to it where Core voice loads, #2039), and hands each of the seven tracker commands its own residue index of rule ids (mantahostels#2499), and names an issue whose `takes:` label is another command's (#1164), into the context of that command, at UserPromptSubmit and SessionStart, without the session asking.",

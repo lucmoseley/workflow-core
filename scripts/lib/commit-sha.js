@@ -78,6 +78,21 @@ function commitSha(root, rev, execFn) {
 }
 
 /**
+ * @param {string} root
+ * @param {string} rev
+ * @returns {string | null}
+ */
+function readCommitOrTreeSha(root, rev) {
+	const read = gitReader(root);
+	const kind = read(["cat-file", "-t", rev], [128]);
+	const type = kind.ok ? kind.out.trim() : "";
+	if (type !== "commit" && type !== "tree") return null;
+	const r = read(["rev-parse", "--verify", "--quiet", `${rev}^{${type}}`], [1]);
+	const sha = r.ok ? r.out.trim() : "";
+	return FULL_SHA.test(sha) ? sha : null;
+}
+
+/**
  * @param {string} rev
  * @param {string} [root]
  * @returns {string | null}
@@ -97,5 +112,6 @@ module.exports = {
 	PRINTED_CHARS_SHOWN,
 	commitSha,
 	readCommit,
+	readCommitOrTreeSha,
 	readCommitOrBroken,
 };
