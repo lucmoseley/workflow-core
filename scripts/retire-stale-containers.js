@@ -24,8 +24,8 @@ const { takesLabel } = require("./lib/takes-label");
 const {
 	asObject,
 	namedLabels,
-	numberedObjectsIn,
-	objectsIn,
+	numberedObjectsOrThrow,
+	objectsOrThrow,
 	stringOrUndefined,
 } = require("./lib/json-shape.js");
 
@@ -52,28 +52,27 @@ const buildSpecReviewReason = (n) =>
  */
 
 /** @param {unknown} iss */
-const namesOf = (iss) => objectsIn(asObject(iss)?.labels).map((l) => l.name);
+const namesOf = (iss) =>
+	objectsOrThrow(asObject(iss)?.labels, "an issue's labels").map((l) => l.name);
 
 /**
  * @param {unknown} rows
  * @returns {Issue[]}
  */
 const parseIssues = (rows) =>
-	numberedObjectsIn(rows).flatMap((i) =>
-		typeof i.title === "string"
-			? [
-					{
-						number: i.number,
-						title: i.title,
-						state: stringOrUndefined(i.state),
-						labels: namedLabels(i.labels),
-						parent_issue_url: stringOrUndefined(i.parent_issue_url),
-						repository_url: stringOrUndefined(i.repository_url),
-						pull_request: i.pull_request,
-					},
-				]
-			: [],
-	);
+	numberedObjectsOrThrow(rows, "the open issues").map((i) => {
+		if (typeof i.title !== "string")
+			throw new Error(`the open issues: #${i.number} has no title`);
+		return {
+			number: i.number,
+			title: i.title,
+			state: stringOrUndefined(i.state),
+			labels: namedLabels(i.labels),
+			parent_issue_url: stringOrUndefined(i.parent_issue_url),
+			repository_url: stringOrUndefined(i.repository_url),
+			pull_request: i.pull_request,
+		};
+	});
 
 /**
  * @param {number} n

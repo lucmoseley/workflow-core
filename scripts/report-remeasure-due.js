@@ -15,7 +15,7 @@ const {
 	SEARCH_CAP,
 } = require("./lib/gh");
 const { readCommit } = require("./lib/commit-sha");
-const { asObject, objectsIn } = require("./lib/json-shape.js");
+const { asObject, objectsOrThrow } = require("./lib/json-shape.js");
 const { gitOutcome, gitReader } = require("./lib/git");
 const { matchSensitivePaths } = require("./lib/sensitive-paths");
 const { hostRoot } = require("./lib/host-root");
@@ -93,11 +93,11 @@ const COUNT_LINE = /^(\d+) commits\b/;
  * @returns {Comment[]}
  */
 const parseComments = (v) =>
-	objectsIn(v).flatMap(({ body, createdAt }) =>
-		typeof createdAt === "string"
-			? [{ body: typeof body === "string" ? body : "", createdAt }]
-			: [],
-	);
+	objectsOrThrow(v, "a search hit's comments").map(({ body, createdAt }, i) => {
+		if (typeof createdAt !== "string")
+			throw new Error(`a search hit's comments: row ${i} has no createdAt`);
+		return { body: typeof body === "string" ? body : "", createdAt };
+	});
 
 /**
  * @param {unknown} v
@@ -800,12 +800,15 @@ function readRevertedShas(repo) {
 	/** @type {Map<string, string[]>} */
 	const reverts = new Map();
 	const q = `"This reverts commit" repo:${repo} committer-date:>=${FLOOR}`;
-	const pages = objectsIn(
+	const pages = objectsOrThrow(
 		ghApiSlurp([`search/commits?q=${encodeURIComponent(q)}&per_page=${PAGE}`]),
+		`${repo}'s revert search`,
 	);
 	const first = pages[0];
 	if (!first) throw new Error(`${repo}: revert search returned no page`);
-	const items = pages.flatMap((p) => objectsIn(p.items));
+	const items = pages.flatMap((p, i) =>
+		objectsOrThrow(p.items, `${repo}'s revert search page ${i}`),
+	);
 	if (items.length !== first.total_count)
 		throw new Error(
 			`${repo}: revert search returned ${items.length} of ${first.total_count} hits`,

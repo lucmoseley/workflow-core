@@ -248,4 +248,17 @@ describe("flags and environment", () => {
 		expect(r.out).not.toContain("OK:");
 		expect(r.status).toBe(0);
 	});
+
+	it("is BROKEN, never a shorter list, when a closed issue row has no title (#6132), against reports a closed ticket whose criteria are all unticked", () => {
+		const r = run(
+			[],
+			stubGh([
+				buildTicket(61, CRITERIA("- [ ] unmet")),
+				{ number: 62, title: null } as unknown as Issue,
+			]),
+		);
+		expect(r.out).toContain("row 1 has no title or no url");
+		expect(r.out).not.toContain("OK:");
+		expect(r.status).toBe(2);
+	});
 });

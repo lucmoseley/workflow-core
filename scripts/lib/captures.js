@@ -4,7 +4,11 @@ const nodePath = require("node:path");
 
 const { ghApiSlurp } = require("./gh");
 const { hostRoot } = require("./host-root.js");
-const { asObject, objectsIn, stringOrUndefined } = require("./json-shape.js");
+const {
+	asObject,
+	objectsOrThrow,
+	stringOrUndefined,
+} = require("./json-shape.js");
 
 const MARKER = "**Captured fact:**";
 
@@ -43,20 +47,20 @@ const STALE_CAPTURE_DAYS = 7;
 
 /**
  * @param {Record<string, unknown>} o
- * @returns {GhComment[]}
+ * @param {number} i
+ * @returns {GhComment}
  */
-function parseGhComment(o) {
-	if (typeof o.id !== "number") return [];
-	return [
-		{
-			id: o.id,
-			issue_url: stringOrUndefined(o.issue_url),
-			html_url: stringOrUndefined(o.html_url),
-			body: stringOrUndefined(o.body),
-			created_at: stringOrUndefined(o.created_at),
-			reactions: asObject(o.reactions) ?? undefined,
-		},
-	];
+function parseGhComment(o, i) {
+	if (typeof o.id !== "number")
+		throw new Error(`the tracker's comments: row ${i} has no numeric id`);
+	return {
+		id: o.id,
+		issue_url: stringOrUndefined(o.issue_url),
+		html_url: stringOrUndefined(o.html_url),
+		body: stringOrUndefined(o.body),
+		created_at: stringOrUndefined(o.created_at),
+		reactions: asObject(o.reactions) ?? undefined,
+	};
 }
 
 /** @param {GhComment} c */
@@ -84,7 +88,7 @@ const isDrained = (/** @type {Pick<GhComment, "reactions">} */ c) =>
 
 /** @returns {Capture[]} */
 function fetchCaptures() {
-	const comments = objectsIn(
+	const comments = objectsOrThrow(
 		ghApiSlurp([
 			"repos/{owner}/{repo}/issues/comments",
 			"-X",
@@ -92,7 +96,8 @@ function fetchCaptures() {
 			"-f",
 			"per_page=100",
 		]),
-	).flatMap(parseGhComment);
+		"the tracker's comments",
+	).map(parseGhComment);
 
 	const now = Date.now();
 

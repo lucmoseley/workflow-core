@@ -16,7 +16,7 @@ const { caught } = require("./caught.js");
 const { docPath } = require("./script-path.js");
 const { recordOwnAct } = require("./own-acts.js");
 const { requiredGroup } = require("./regex-group.js");
-const { asObject, objectsIn } = require("./json-shape.js");
+const { asObject, objectsOrThrow } = require("./json-shape.js");
 const {
 	selfWorkedRefusal,
 	selfWorkedTakes,
@@ -399,7 +399,10 @@ async function hasBlocker(blocked, blocker) {
 		if (out.trim()) pages = JSON.parse(out);
 		return (
 			Array.isArray(pages) &&
-			objectsIn(pages.flat()).some(
+			objectsOrThrow(
+				pages.flat(),
+				`${blocked.repo}#${blocked.number}'s blockers`,
+			).some(
 				(r) =>
 					typeof r.number === "number" &&
 					isSameRef(

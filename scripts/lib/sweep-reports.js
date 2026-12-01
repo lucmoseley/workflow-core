@@ -4,7 +4,7 @@ const path = require("node:path");
 const { caught } = require("./caught.js");
 const { collect } = require("./file-ci-time.js");
 const { ghJson } = require("./gh.js");
-const { objectsIn } = require("./json-shape.js");
+const { objectsOrThrow } = require("./json-shape.js");
 const { hostRoot } = require("./host-root.js");
 const { VERIFIED_BRANCH } = require("./landing-refs.js");
 const {
@@ -68,30 +68,34 @@ function downloadRun(run, dir, skip) {
  * @returns {{ id: string, completed: boolean }[]}
  */
 function listSweepRuns(skip) {
-	/** @type {{ databaseId: number, status: unknown }[]} */
-	let listed;
+	/** @type {unknown} */
+	let answer;
 	try {
-		listed = objectsIn(
-			ghJson([
-				"run",
-				"list",
-				"--workflow",
-				SUITE_WORKFLOW,
-				"--branch",
-				VERIFIED_BRANCH,
-				"--limit",
-				String(RUNS_LISTED),
-				"--json",
-				"databaseId,status",
-			]),
-		).flatMap(({ databaseId, status }) =>
-			typeof databaseId === "number" ? [{ databaseId, status }] : [],
-		);
+		answer = ghJson([
+			"run",
+			"list",
+			"--workflow",
+			SUITE_WORKFLOW,
+			"--branch",
+			VERIFIED_BRANCH,
+			"--limit",
+			String(RUNS_LISTED),
+			"--json",
+			"databaseId,status",
+		]);
 	} catch (e) {
 		skip(
 			`GitHub unreachable listing ${SUITE_WORKFLOW} runs on ${VERIFIED_BRANCH}: ${String(e)}`,
 		);
 	}
+	const what = `${SUITE_WORKFLOW} runs on ${VERIFIED_BRANCH}`;
+	const listed = objectsOrThrow(answer, what).map(
+		({ databaseId, status }, i) => {
+			if (typeof databaseId !== "number")
+				throw new Error(`${what}: row ${i} has no databaseId`);
+			return { databaseId, status };
+		},
+	);
 	return listed
 		.sort((a, b) => b.databaseId - a.databaseId)
 		.map((r) => ({

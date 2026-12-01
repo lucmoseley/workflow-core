@@ -73,11 +73,15 @@ const serve = ({
 	isRunDropped = false,
 	isFiling = true,
 	runs = [] as { status: string }[],
+	isCommentTorn = false,
 } = {}) => {
 	const routes = fs.mkdtempSync(path.join(dir, "gh-routes-"));
-	const comments = isRunDropped
-		? []
-		: readDispatched().map((m) => ({ body: `@x hello\n\n<!-- ${m} -->` }));
+	const comments = [
+		...(isCommentTorn ? ["junk"] : []),
+		...(isRunDropped
+			? []
+			: readDispatched().map((m) => ({ body: `@x hello\n\n<!-- ${m} -->` }))),
+	];
 	const { gh } = stubGhRoutes(
 		routes,
 		{
@@ -318,6 +322,18 @@ describe("a probe hold's notices (#3871)", () => {
 
 		serve({ isRunDropped: true, runs: [{ status: "queued" }] });
 		notices(NOW + PAST_UNSEEN);
+		expect(readPhases()).toEqual(["raise"]);
+	});
+
+	it("reads a comment row that is not an object as unconfirmed, never as an unseen notice to resend", () => {
+		raiseProbe();
+		serve({ isRunDropped: true });
+		notices();
+
+		serve({ isRunDropped: true, isCommentTorn: true });
+		const lines = notices(NOW + PAST_UNSEEN);
+		expect(lines).toContain("raise notice unconfirmed");
+		expect(lines).toContain("row 0 is not an object");
 		expect(readPhases()).toEqual(["raise"]);
 	});
 

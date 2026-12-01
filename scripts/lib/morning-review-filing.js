@@ -17,8 +17,8 @@ const carry = require("./review-carry.js");
 const { readAbsence, discoverRepos, homeDir } = require("./refill-repos.js");
 const { labelAge, parseTimelineEvents } = require("./label-age.js");
 const {
-	numberedObjectsIn,
-	objectsIn,
+	numberedObjectsOrThrow,
+	objectsOrThrow,
 	stringOrEmpty,
 } = require("./json-shape.js");
 const { PARKED_LABEL } = require("./parked.js");
@@ -194,22 +194,25 @@ const buildZeroedText = (zeroed) =>
  * @returns {import("./morning-review.js").ClosedIssue[]}
  */
 const parseClosedIssues = (rows) =>
-	numberedObjectsIn(rows).map(({ number, title, url, closedAt, comments }) => ({
-		number,
-		title: stringOrEmpty(title),
-		url: stringOrEmpty(url),
-		closedAt: stringOrEmpty(closedAt),
-		comments: objectsIn(comments).map((c) => ({
-			body: String(c.body ?? ""),
-		})),
-	}));
+	numberedObjectsOrThrow(rows, "closed issues").map(
+		({ number, title, url, closedAt, comments }) => ({
+			number,
+			title: stringOrEmpty(title),
+			url: stringOrEmpty(url),
+			closedAt: stringOrEmpty(closedAt),
+			comments: objectsOrThrow(comments, `#${number}'s comments`).map((c) => ({
+				body: String(c.body ?? ""),
+			})),
+		}),
+	);
 
 /**
  * @param {unknown} rows
+ * @param {string} what
  * @returns {{number: number, title: string, createdAt: string}[]}
  */
-const parseOpenIssues = (rows) =>
-	numberedObjectsIn(rows).map(({ number, title, createdAt }) => ({
+const parseOpenIssues = (rows, what) =>
+	numberedObjectsOrThrow(rows, what).map(({ number, title, createdAt }) => ({
 		number,
 		title: stringOrEmpty(title),
 		createdAt: stringOrEmpty(createdAt),
@@ -223,19 +226,21 @@ const parseOpenIssues = (rows) =>
  */
 function readCloses(ctx, repo, since) {
 	const read = retryingOnceSync(() =>
-		ctx.gh.ghIssueListAll("closed issues", [
-			"--repo",
-			repo,
-			"--state",
-			"closed",
-			"--search",
-			`closed:>=${review.searchTime(review.closeEdge(since))}`,
-			"--json",
-			"number,title,url,closedAt,comments",
-		]),
+		parseClosedIssues(
+			ctx.gh.ghIssueListAll("closed issues", [
+				"--repo",
+				repo,
+				"--state",
+				"closed",
+				"--search",
+				`closed:>=${review.searchTime(review.closeEdge(since))}`,
+				"--json",
+				"number,title,url,closedAt,comments",
+			]),
+		),
 	);
 	return read.ok
-		? { closed: parseClosedIssues(read.out), unread: [] }
+		? { closed: read.out, unread: [] }
 		: { closed: null, unread: [{ repo, why: `closes: ${read.error}` }] };
 }
 
@@ -463,7 +468,7 @@ function readHoldTracker(root) {
  */
 function readStalls(ctx, repo) {
 	try {
-		const read = numberedObjectsIn(
+		const read = numberedObjectsOrThrow(
 			ctx.gh.ghIssueListAll("stall tickets", [
 				"--repo",
 				repo,
@@ -474,9 +479,12 @@ function readStalls(ctx, repo) {
 				"--json",
 				"number,title",
 			]),
-		).flatMap(({ number, title }) =>
-			title === STALL_TITLE ? [{ number, title }] : [],
-		);
+			"stall tickets",
+		).flatMap(({ number, title }, i) => {
+			if (typeof title !== "string")
+				throw new Error(`stall tickets: row ${i} has no title`);
+			return title === STALL_TITLE ? [{ number, title }] : [];
+		});
 		return { read, unread: [] };
 	} catch (e) {
 		return {
@@ -671,6 +679,7 @@ function readOpenLabelled(ctx, repo, label) {
 					"--json",
 					"number,title,createdAt",
 				]),
+				`${label} issues`,
 			),
 		};
 	} catch (e) {
