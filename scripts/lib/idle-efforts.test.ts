@@ -915,7 +915,7 @@ describe("parseIssueNodes", () => {
 		);
 	});
 
-	it("throws on a malformed blocker connection or row, never reading it as unblocked (#6132)", () => {
+	it("throws on a malformed blocker connection or row, never reading it as unblocked (#6132), against reads an open blocker, or a list longer than the query reads, as blocked; a closed one as not", () => {
 		for (const [blockedBy, message] of [
 			[
 				{ totalCount: 1, nodes: ["x"] },

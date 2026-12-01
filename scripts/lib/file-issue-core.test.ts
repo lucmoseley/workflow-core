@@ -15,6 +15,7 @@ import {
 	declarationFixtures,
 	fileIssueKit,
 	filing,
+	LABELS,
 	listed,
 	ME,
 	type Row,
@@ -765,7 +766,19 @@ describe("rule:size-line before a takes:implement filing (#4450)", () => {
 		);
 	});
 
-	it("reads a sub-issue with no state as the siblings unreadable, never as one sibling fewer (#6132)", () => {
+	it("reads a label row with no name as the label list unreadable, never as an unknown label (#6132), against prints nothing extra on a first, unrelated filing", () => {
+		setUp();
+		serve("repos/acme/widgets/labels", [
+			...LABELS.map((name) => ({ name })),
+			{ color: "fff" },
+		]);
+		const r = run(filing(["takes:implement"]), { stdin: LANDER });
+		expect(r.status).toBe(1);
+		expect(r.stderr).toContain("could not read acme/widgets's label list");
+		expect(r.stderr).not.toContain("is not a label");
+	});
+
+	it("reads a sub-issue with no state as the siblings unreadable, never as one sibling fewer (#6132), against refuses a ticket naming a source file an open sibling names, printing the rule and the sibling", () => {
 		setUp();
 		const { state: _, ...stateless } = sibling(
 			540,

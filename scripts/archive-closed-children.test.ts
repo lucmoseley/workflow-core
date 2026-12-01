@@ -501,7 +501,7 @@ describe("failure handling", () => {
 		expect(r.out).toContain("#13");
 	});
 
-	it("is BROKEN, moving nothing, when a sub-issue row has no state (#6132)", () => {
+	it("is BROKEN, moving nothing, when a sub-issue row has no state (#6132), against creates, moves, links last, and closes, in one run", () => {
 		const r = run({
 			map: 8,
 			kids: [

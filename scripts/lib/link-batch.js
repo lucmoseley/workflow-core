@@ -5,7 +5,7 @@ const {
 	mapLimit,
 	ISSUE_READ_CONCURRENCY,
 } = require("./gh");
-const { caught } = require("./caught.js");
+const { caught, orFallback } = require("./caught.js");
 const { parseRepoOfUrl } = require("./issue-ref.js");
 const {
 	asObject,
@@ -79,14 +79,12 @@ function parseNodeRow(raw) {
 	if (!n || typeof n.number !== "number") return null;
 	const repo = asObject(n.repository)?.nameWithOwner;
 	const labelNodes = asObject(n.labels)?.nodes;
-	/** @type {Record<string, unknown>[]} */
-	let labelRows = [];
-	try {
-		if (labelNodes !== undefined)
-			labelRows = objectsOrThrow(labelNodes, `#${n.number}'s labels`);
-	} catch {
-		return null;
-	}
+	const what = `#${n.number}'s labels`;
+	const labelRows =
+		labelNodes === undefined
+			? []
+			: orFallback(() => objectsOrThrow(labelNodes, what), null);
+	if (!labelRows) return null;
 	return {
 		repo: typeof repo === "string" ? repo : null,
 		number: n.number,

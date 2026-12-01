@@ -23,7 +23,7 @@ const { readSubIssues } = require("./issue-tree.js");
 const {
 	labelNames,
 	numberedObjectsOrThrow,
-	objectsIn,
+	objectsOrThrow,
 } = require("./json-shape.js");
 const { fromEnv } = require("./session-id.js");
 const { takesLabel, takesRefusal } = require("./takes-label.js");
@@ -750,10 +750,16 @@ function readParent(io, ports, { repo, number, labels }) {
 function checkKnownLabels(io, ports, repo, labels) {
 	let known;
 	try {
+		const what = `${repo}'s labels`;
 		known = new Set(
-			objectsIn(ghApiSlurp([`repos/${repo}/labels`], {}, ports.gh)).map(
-				(l) => l.name,
-			),
+			objectsOrThrow(
+				ghApiSlurp([`repos/${repo}/labels`], {}, ports.gh),
+				what,
+			).map((l, i) => {
+				if (typeof l.name !== "string")
+					throw new Error(`${what}: row ${i} has no name`);
+				return l.name;
+			}),
 		);
 	} catch (e) {
 		return io.fail(

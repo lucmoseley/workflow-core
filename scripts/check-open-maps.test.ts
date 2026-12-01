@@ -200,7 +200,7 @@ describe("undischarged maps", () => {
 		expect(r.out).toContain("#8");
 	});
 
-	it("reports a map with a malformed child row as unreadable, never undischarged (#6132)", () => {
+	it("reports a map with a malformed child row as unreadable, never undischarged (#6132), against reports an open map whose children are all closed", () => {
 		const r = run({
 			maps: [
 				{

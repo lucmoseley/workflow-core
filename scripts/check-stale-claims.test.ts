@@ -232,7 +232,7 @@ describe("what it could not read", () => {
 		expect(r.out).toContain("#236");
 	});
 
-	it("reports a timeline with a non-object row as unreadable, never as clean (#6132)", () => {
+	it("reports a timeline with a non-object row as unreadable, never as clean (#6132), against reports a claim older than the threshold with nothing since", () => {
 		const r = run({
 			issues: [{ number: 237, assignees: ["owner"] }],
 			timeline: { 237: [...claimed(40), "junk" as unknown as Event] },

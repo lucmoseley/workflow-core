@@ -514,7 +514,29 @@ function applyRead(verdict, items, read, how) {
 				ref: item.ref,
 				reason: `${item.ref} ${REFUSED_STATUS[status]}; cite an open issue that carries the work`,
 			});
-		else if (comments) verdict.comments[item.ref] = commentsOf(node);
+		else if (comments) readComments(verdict, item, node, log);
+	}
+}
+
+/**
+ * @param {Verdict} verdict
+ * @param {Item} item
+ * @param {unknown} node
+ * @param {Log | null} log
+ * @returns {void}
+ */
+function readComments(verdict, item, node, log) {
+	try {
+		verdict.comments[item.ref] = commentsOf(node);
+	} catch (e) {
+		verdict.statuses[item.ref] = "unchecked";
+		verdict.unchecked.push(
+			`${item.ref}'s comments are unreadable; it passes on shape only`,
+		);
+		log?.(
+			"outstanding-line",
+			`comment check skipped for ${item.ref}: ${caught(e).message}`,
+		);
 	}
 }
 

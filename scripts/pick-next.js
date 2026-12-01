@@ -54,6 +54,7 @@ const {
 	unclosedLaunchOf,
 } = require("./lib/unclosed-launch.js");
 const { writeFd } = require("./lib/write-fd.js");
+const { caught } = require("./lib/caught.js");
 const conflictGraph = require("./lib/conflict-graph");
 const strandedCount = require("./lib/stranded-count");
 const {
@@ -240,7 +241,7 @@ function assigneesOf(i) {
 			),
 		);
 	} catch (e) {
-		throw brokenError(/** @type {Error} */ (e).message);
+		throw brokenError(caught(e).message);
 	}
 }
 

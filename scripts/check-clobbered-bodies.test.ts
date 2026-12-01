@@ -858,7 +858,7 @@ describe("it cannot run", () => {
 		expect(r.out).toContain("BROKEN");
 	});
 
-	it("is BROKEN on a listed issue with no title or url, never scanning one issue fewer (#6132)", () => {
+	it("is BROKEN on a listed issue with no title or url, never scanning one issue fewer (#6132), against is reported, and gates", () => {
 		const r = run([], stubGh([CLOBBER], { isNodeTorn: true }));
 		expect(r.status).toBe(2);
 		expect(r.out).toContain("BROKEN");

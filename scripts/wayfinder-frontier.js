@@ -17,6 +17,7 @@ const store = require("./lib/arbiter-store");
 const { gitCommonDir } = require("./lib/git.js");
 const { checkoutOfCommonDir } = require("./lib/main-checkout.js");
 const { isRouteStep } = require("./lib/decision-labels.js");
+const { caught } = require("./lib/caught.js");
 
 /** @param {string} msg */
 const say = (msg) => process.stderr.write(`wayfinder-frontier: ${msg}\n`);
@@ -112,7 +113,7 @@ async function openChildren(map) {
 		};
 	} catch (e) {
 		return {
-			error: `could not read the children of #${map} (${/** @type {Error} */ (e).message})`,
+			error: `could not read the children of #${map} (${caught(e).message})`,
 		};
 	}
 }

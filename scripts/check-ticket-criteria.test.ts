@@ -249,7 +249,7 @@ describe("flags and environment", () => {
 		expect(r.status).toBe(0);
 	});
 
-	it("is BROKEN, never a shorter list, when a closed issue row has no title (#6132)", () => {
+	it("is BROKEN, never a shorter list, when a closed issue row has no title (#6132), against reports a closed ticket whose criteria are all unticked", () => {
 		const r = run(
 			[],
 			stubGh([

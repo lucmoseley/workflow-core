@@ -449,7 +449,7 @@ describe("modes", () => {
 		expect(r.out).toContain("#8 is not an open or `watch:closed` issue");
 	});
 
-	it("--issue whose answer carries no state is BROKEN, never the not-gated line (#6132)", () => {
+	it("--issue whose answer carries no state is BROKEN, never the not-gated line (#6132), against --issue reads that one issue directly, never the open list", () => {
 		const r = run(
 			["--issue", "8"],
 			stubOne({ number: 8, body: gatedOn("echo eight") } as unknown as Issue & {
@@ -496,7 +496,7 @@ describe("modes", () => {
 		expect(r.out).toContain("+6 more line(s)");
 	});
 
-	it("is BROKEN, never a shorter gate list, when an open issue row carries no state (#6132)", () => {
+	it("is BROKEN, never a shorter gate list, when an open issue row carries no state (#6132), against prints what a live check command printed, and calls it neither met nor unmet", () => {
 		const r = run(
 			[],
 			stubGh([

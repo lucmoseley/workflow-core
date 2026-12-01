@@ -9,7 +9,7 @@ const {
 	raiseGhFailure,
 } = require("./lib/gh");
 const { resolveGate } = require("./lib/issue-gate");
-const { labelNames, objectsOrThrow } = require("./lib/json-shape.js");
+const { asObject, labelNames } = require("./lib/json-shape.js");
 const { worktreeRoot } = require("./lib/host-root.js");
 const {
 	DEFAULT_TIMEOUT_S,
@@ -225,8 +225,8 @@ function readIssues(only) {
 		if (/HTTP (404|410)/.test(parseErrLine(e))) return [];
 		throw e;
 	}
-	const [row] = objectsOrThrow([iss], `#${only}`);
-	if (!row) return [];
+	const row = asObject(iss);
+	if (!row) throw new Error(`#${only}: not an object`);
 	const [issue] = parseGateIssues([row]);
 	return issue && (issue.state === "open" || carriesWatchLabel(row))
 		? [issue]

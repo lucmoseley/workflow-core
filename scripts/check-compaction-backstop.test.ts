@@ -179,7 +179,7 @@ describe("check-compaction-backstop.js", () => {
 		expect(r.stderr).toContain("0 unit(s) carry no **Compactions:** line");
 	});
 
-	it("is BROKEN, never a shorter follow-up list, when a sub-issue row has no state (#6132)", () => {
+	it("is BROKEN, never a shorter follow-up list, when a sub-issue row has no state (#6132), against prints the bins as a report, exit 0", () => {
 		const { status, stdout, stderr } = run(closed, comments, [
 			{ number: 105, created_at: daysAgo(5), body: "A gap #101 left." },
 		]);
