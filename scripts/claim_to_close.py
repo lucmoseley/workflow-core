@@ -863,9 +863,16 @@ def strata_sums(rows, lever):
     return out
 
 
-def poststratified(sums, weights, keep):
-    tot = sum(weights[k] for k in keep)
-    return sum(weights[k] * sums[k][0] / sums[k][1] for k in keep) / tot
+class Strata(NamedTuple):
+    keep: list
+    weights: dict
+    coverage: float
+
+
+def poststratified(sums, strata):
+    w = strata.weights
+    tot = sum(w[k] for k in strata.keep)
+    return sum(w[k] * sums[k][0] / sums[k][1] for k in strata.keep) / tot
 
 
 def kept_strata(bs, as_, ws):
@@ -880,8 +887,8 @@ def kept_strata(bs, as_, ws):
 def reading(base, after, lever, rng, *, weights_rows=None):
     bs, as_ = strata_sums(base, lever), strata_sums(after, lever)
     ws = strata_sums(weights_rows, lever) if weights_rows is not None else bs
-    keep, weights, coverage = kept_strata(bs, as_, ws)
-    if not keep:
+    strata = kept_strata(bs, as_, ws)
+    if not strata.keep:
         return None
     groups = {
         side: {
@@ -890,7 +897,7 @@ def reading(base, after, lever, rng, *, weights_rows=None):
                 for r in rows
                 if stratum(r) == k and ratio_parts(lever, r)[1]
             ]
-            for k in keep
+            for k in strata.keep
         }
         for side, rows in (("base", base), ("after", after))
     }
@@ -901,17 +908,17 @@ def reading(base, after, lever, rng, *, weights_rows=None):
             pick = [parts[rng.randrange(len(parts))] for _ in parts]
             den = sum(p[1] for p in pick)
             sums[k] = (sum(p[0] for p in pick), den or 1)
-        return poststratified(sums, weights, keep)
+        return poststratified(sums, strata)
 
     boots = [(draw("base"), draw("after")) for _ in range(BOOT)]
-    b_val, a_val = poststratified(bs, weights, keep), poststratified(as_, weights, keep)
+    b_val, a_val = poststratified(bs, strata), poststratified(as_, strata)
     return {
         "base": b_val,
         "after": a_val,
         "base_ci": ci([x[0] for x in boots], ALPHA / 2),
         "after_ci": ci([x[1] for x in boots], ALPHA / 2),
         "diff": sorted(x[1] - x[0] for x in boots),
-        "coverage": coverage,
+        "strata": strata,
         "n_after": sum(len(v) for v in groups["after"].values()),
     }
 
@@ -958,9 +965,10 @@ def gamma_quantile(p, shape, scale):
     return hi
 
 
-def standardised_rate(sums, weights, keep, tail):
-    total = sum(weights[k] for k in keep)
-    w = {k: weights[k] / (total * sums[k][1]) for k in keep}
+def standardised_rate(sums, strata, tail):
+    keep = strata.keep
+    total = sum(strata.weights[k] for k in keep)
+    w = {k: strata.weights[k] / (total * sums[k][1]) for k in keep}
     y = sum(w[k] * sums[k][0] for k in keep)
     v = sum(w[k] ** 2 * sums[k][0] for k in keep)
     wm = max(w.values())
@@ -1017,7 +1025,7 @@ def print_reading(label, rd, *, direction=None, floor=None):
     print(f"{label}")
     print(f"  base  {fmt(rd['base'])}  {CONF} CI {fmt(lo)}-{fmt(hi)}")
     print(
-        f"  after {fmt(rd['after'])}  {CONF} CI {fmt(alo)}-{fmt(ahi)}  (n={rd['n_after']}, base weight covered {100 * rd['coverage']:.0f}%)"
+        f"  after {fmt(rd['after'])}  {CONF} CI {fmt(alo)}-{fmt(ahi)}  (n={rd['n_after']}, base weight covered {100 * rd['strata'].coverage:.0f}%)"
     )
     d = rd["diff"]
     if direction is None:
@@ -1037,12 +1045,6 @@ def print_reading(label, rd, *, direction=None, floor=None):
     print(
         f"  change {fmt(rd['after'] - rd['base'])}  one-sided {CONF} {side} bound {fmt(bound)}  gate: {direction}  -> {verdict}"
     )
-
-
-class Strata(NamedTuple):
-    keep: list
-    weights: dict
-    coverage: float
 
 
 class Window(NamedTuple):
@@ -1106,10 +1108,7 @@ def compare(base, after, live):
         print_reading(f"{key}: {figure}", rd, direction=direction, floor=floor)
         print_left_out(win, key, end)
         if key == "A" and rd:
-            strata = kept_strata(*(strata_sums(x, "A") for x in (base, rows, base)))
-            calls = poststratified(
-                strata_sums(rows, "calls"), strata.weights, strata.keep
-            )
+            calls = poststratified(strata_sums(rows, "calls"), rd["strata"])
             saved = calls * (1 / rd["base"] - 1 / rd["after"]) * PER_RESPONSE_S / 60
             print(
                 f"  minutes per ticket: {saved:.2f} (responses avoided x {PER_RESPONSE_S} s)"
@@ -1136,18 +1135,19 @@ def compare(base, after, live):
 def print_scratch(base, win, end):
     print("E: job-dir-scratch denies per window")
     bs, as_ = strata_sums(base, "E"), strata_sums(win.rows, "E")
-    keep, weights, coverage = kept_strata(bs, as_, bs)
+    strata = kept_strata(bs, as_, bs)
+    keep = strata.keep
     floor = floor_of(win) or (None if keep else "no stratum holds rows on both sides")
     if not floor:
         kb, nb = (sum(bs[k][i] for k in keep) for i in (0, 1))
         ka, na = (sum(as_[k][i] for k in keep) for i in (0, 1))
-        rate, lo, hi = standardised_rate(bs, weights, keep, ALPHA / 2)
+        rate, lo, hi = standardised_rate(bs, strata, ALPHA / 2)
         print(
             f"  base  {rate:.3f}  exact {CONF} CI {lo:.3f}-{hi:.3f}  ({kb:.0f} in {nb:.0f} windows)"
         )
-        rate, _, upper = standardised_rate(as_, weights, keep, ALPHA)
+        rate, _, upper = standardised_rate(as_, strata, ALPHA)
         print(
-            f"  after {rate:.3f}  one-sided {CONF} upper bound {upper:.3f}  ({ka:.0f} in {na:.0f} windows, base weight covered {100 * coverage:.0f}%)"
+            f"  after {rate:.3f}  one-sided {CONF} upper bound {upper:.3f}  ({ka:.0f} in {na:.0f} windows, base weight covered {100 * strata.coverage:.0f}%)"
         )
         p = stratified_conditional_p(bs, as_, keep)
         print(
