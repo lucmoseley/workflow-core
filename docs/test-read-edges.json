@@ -3999,6 +3999,7 @@
 			"scripts/lib/gate-judge.test.ts",
 			"scripts/lib/git-ceiling.test.ts",
 			"scripts/lib/guard-dispatch-git-reads.test.ts",
+			"scripts/lib/host-package.test.ts",
 			"scripts/lib/infer-commands.test.ts",
 			"scripts/lib/inject-tracker-docs.test.ts",
 			"scripts/lib/install-probe.test.ts",
