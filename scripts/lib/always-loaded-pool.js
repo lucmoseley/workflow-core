@@ -10,25 +10,35 @@ const { readObjectBatch } = require("./git-objects.js");
 
 const DEFAULT_POOL_FILES = ["CLAUDE.md", "AGENTS.md"];
 
-/** @type {string[] | undefined} */
-let poolFiles;
+/** @type {Map<string, string[]>} */
+const poolFiles = new Map();
 
-/** @returns {string[]} */
-function getPoolFiles() {
-	poolFiles ??= readConfig().alwaysLoaded ?? DEFAULT_POOL_FILES;
-	return poolFiles;
+/**
+ * @param {import("./workflow-core-config.js").ConfigOpts} [at]
+ * @returns {string[]}
+ */
+function getPoolFiles(at = {}) {
+	const key = `${at.root ?? ""}\0${at.rev ?? ""}`;
+	let files = poolFiles.get(key);
+	if (!files) {
+		files = readConfig(at).alwaysLoaded ?? DEFAULT_POOL_FILES;
+		poolFiles.set(key, files);
+	}
+	return files;
 }
 
-const readDeclaredStyle = () => readConfig().overrides.output_style || null;
+/** @param {string} [root] @returns {string | null} */
+const readDeclaredStyle = (root) =>
+	readConfig(root === undefined ? {} : { root }).overrides.output_style || null;
 
 /**
  * @param {string} root
  * @returns {Set<string>}
  */
 function getDoubleLoadedFiles(root) {
-	const style = readDeclaredStyle();
+	const style = readDeclaredStyle(root);
 	if (!style) return new Set();
-	const others = getPoolFiles().filter((f) => f !== style);
+	const others = getPoolFiles({ root }).filter((f) => f !== style);
 	const imported = readImportedFiles(root, others).some(
 		(f) => f.path === style,
 	);
