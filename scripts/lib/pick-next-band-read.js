@@ -5,7 +5,7 @@ const writeSetCache = require("./write-set-cache.js");
 const writeSetPredict = require("./write-set-predict.js");
 
 /** @typedef {import("./pick-next-collisions.js").TrackedFiles} TrackedFiles */
-/** @typedef {import("./pick-next-verdict.js").Issue} Issue */
+/** @typedef {import("./write-set-predict.js").Issue} Issue */
 
 /**
  * @typedef {object} StoredEntry

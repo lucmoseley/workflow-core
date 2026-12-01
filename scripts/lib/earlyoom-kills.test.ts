@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { writeHeadlessRun } from "./headless-runs-testkit";
+import { basisFaults } from "./issue-gate.js";
 import {
 	buildEarlyoomBannerLine,
 	buildEarlyoomReadingLine,
@@ -15,7 +16,6 @@ import {
 } from "./journalctl-fake";
 
 const kills = require("./earlyoom-kills.js");
-const { basisFaults } = require("./issue-gate.js");
 
 const MIN = 60 * 1000;
 const T0 = Date.parse("2026-10-26T03:56:56+08:00");

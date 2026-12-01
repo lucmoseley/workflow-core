@@ -52,6 +52,7 @@ import { writeEnviron } from "./lib/proc-fake";
 import { isDead } from "./lib/process-fixture";
 import { render as renderReadEdges } from "./lib/read-edges-render.js";
 import { gitIn, gitTrimmedIn } from "./lib/repo-tree-testkit";
+import { MEMORY_ENV } from "./lib/run-memory.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 import {
 	CEILING_CLOSE,
@@ -63,6 +64,9 @@ import { launchEnv, readLaunch } from "./lib/suite-handoff.js";
 import { stubLaunch } from "./lib/suite-handoff-testkit";
 import { SUITE_NOT_RUN_EXIT } from "./lib/suite-output.js";
 import type { GateReads } from "./lib/suite-queue.js";
+import { queueSeat } from "./lib/suite-queue.js";
+import { TIMINGS_ENV } from "./lib/test-file-timings.js";
+import { INFLIGHT_ENV } from "./lib/test-inflight.js";
 import {
 	EDGES_FILE,
 	FAIL_STORE,
@@ -91,7 +95,6 @@ const require = createRequire(import.meta.url);
 
 const { dirPath } = require("./lib/test-log.js");
 const { keptSpawn } = require("./lib/kept-spawn.js");
-const { MEMORY_ENV } = require("./lib/run-memory.js");
 
 const SHARED_FLAG = "--shared";
 const WHOLE = [SHARED_FLAG, "--full=coverage"];
@@ -628,7 +631,6 @@ describe("`--queue`, which waits for the suite-count cap (mantahostels#2024)", (
 	});
 
 	describe("inside a `queue-run.js --seat` seat (#2918)", () => {
-		const { queueSeat } = require("./lib/suite-queue.js");
 		const seated = (extra: Record<string, unknown>) => {
 			const queueDir = qdir();
 			const held = queueSeat({
@@ -1944,12 +1946,10 @@ describe("the per-run in-flight file", () => {
 	}
 
 	it("names a file of this run's own for the reporter to write", async () => {
-		const inflight = require("./lib/test-inflight.js");
-
 		const env = (await envFrom(repo())) as Record<string, string>;
 
-		expect(env[inflight.INFLIGHT_ENV]).toContain(String(process.pid));
-		expect(env[inflight.INFLIGHT_ENV]).not.toBe(
+		expect(env[INFLIGHT_ENV]).toContain(String(process.pid));
+		expect(env[INFLIGHT_ENV]).not.toBe(
 			path.join(repo(), ".claude", "tmp", "markers", ".test-inflight.json"),
 		);
 	});
@@ -2075,7 +2075,6 @@ const pushWorld = (ref = "origin/main") => {
 };
 
 describe("the run-cost report after the suite's summary (#1883)", () => {
-	const { TIMINGS_ENV } = require("./lib/test-file-timings.js");
 	const costPrefix = "RUN COST:";
 
 	let tree: string;
@@ -5592,7 +5591,6 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 
 			it("names the session's new test file in the run-cost report", async () => {
 				vi.stubEnv("CI", "");
-				const { TIMINGS_ENV } = require("./lib/test-file-timings.js");
 				const dir = dirtyCheckout();
 				const out = sink();
 				const code = await main([], {

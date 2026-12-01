@@ -16,14 +16,15 @@ import {
 	run,
 	WITA_OFFSET_MS,
 } from "./lib/pick-next-testkit";
+import { present } from "./lib/present-testkit";
 import { runInProcess } from "./lib/run-in-process";
 
-const writeSetCache = require("./lib/write-set-cache.js");
 const selectionMarker = require("./lib/selection-marker.js");
-const { issuesIn, commandOf } = require("./lib/dispatch-ledger.js");
 const { buildRowPrompt } = require("./lib/unclosed-launch.js");
 
+import { commandOf, issuesIn } from "./lib/dispatch-ledger.js";
 import type { RetroLaunch } from "./lib/retro-bundles.js";
+import { bodyHash, writeEntry } from "./lib/write-set-cache.js";
 
 installPickNextHarness();
 
@@ -1164,9 +1165,9 @@ describe("why each frontier issue did not launch, and the open tally (#591)", ()
 		body: string,
 		fields: Record<string, unknown>,
 	) =>
-		writeSetCache.writeEntry(kit.repoRoot, {
+		writeEntry(present(kit.repoRoot), {
 			issue: number,
-			bodyHash: writeSetCache.bodyHash(body),
+			bodyHash: bodyHash(body),
 			trackedAtDerive: [],
 			sizeBand: "M",
 			gist: "what it does",

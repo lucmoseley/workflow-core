@@ -13,7 +13,7 @@ const { asObject } = require("./json-shape.mts");
  *   predictedSize: string|null, gist: string|null,
  *   provisional: boolean}} Entry
  * @typedef {{number: number, body?: string|null}} IssueRef
- * @typedef {{ok: true, files: string[]} | {ok: false, files?: undefined}} Tracked
+ * @typedef {{ok: true, files: string[]} | {ok: false, error: string}} Tracked
  * @typedef {{state: "cold", entry: null, unrevalidated?: undefined,
  *     promotable?: undefined, gonePaths?: undefined}
  *   | {state: "body-changed", entry: Entry, unrevalidated?: undefined,

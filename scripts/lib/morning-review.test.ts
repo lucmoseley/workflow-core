@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { basisFaults } from "./issue-gate.js";
+import { buildEpisodeTitle } from "./process-runaways.js";
+import { titleFirstLinks } from "./title-first-links.js";
 
 const {
 	parseEntries,
@@ -10,9 +13,7 @@ const {
 	windowStart,
 } = require("./morning-review.js");
 const { buildAbsentRepos, buildRepoStart } = require("./review-carry.js");
-const { basisFaults } = require("./issue-gate.js");
 const { readout } = require("./concurrency.js");
-const { titleFirstLinks } = require("./title-first-links.js");
 
 const SINCE = "2026-10-17T07:00:00Z";
 const NOW = "2026-10-18T07:00:00Z";
@@ -426,7 +427,6 @@ describe("renderReview (#2011)", () => {
 	});
 
 	it("lists the window's process runaways with what each killed and its ticket (#3807)", () => {
-		const { buildEpisodeTitle } = require("./process-runaways.js");
 		const buildEpisode = (since: string, ts: string, killed: number[]) => ({
 			since,
 			argv: "x",

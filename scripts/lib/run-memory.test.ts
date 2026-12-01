@@ -6,10 +6,17 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ignoreFailure } from "./caught.js";
+import { LOOKBACK_MS } from "./incident-tickets.js";
 import { keptSpawn } from "./kept-spawn.js";
-
-const memory = require("./run-memory.js");
-const { LOOKBACK_MS } = require("./incident-tickets.js");
+import {
+	claimFile,
+	heldUntil,
+	MEMORY_ENV,
+	readRunAdmission,
+	readRunFiles,
+	readRunMemory,
+	startSampler,
+} from "./run-memory.js";
 
 const STAND_IN = `
 const { fork } = require("node:child_process");
@@ -81,15 +88,15 @@ describe("startSampler (#5183)", () => {
 	it("records the wrapper, main and worker pids, the four peaks and the largest worker's file", async () => {
 		const tree = await startTree();
 		const store = path.join(dir, "store");
-		const sampler = memory.startSampler(launch, {
+		const sampler = startSampler(launch, {
 			dir: store,
 			intervalMs: 60_000,
 			bootId: "b-1",
 		});
 		sampler.setMain(tree.main);
-		memory.claimFile(path.join(dir, "scripts/big.test.ts"), {
+		claimFile(path.join(dir, "scripts/big.test.ts"), {
 			cwd: dir,
-			env: { [memory.MEMORY_ENV]: sampler.file },
+			env: { [MEMORY_ENV]: sampler.file },
 			pid: tree.big,
 		});
 		sampler.sample();
@@ -108,7 +115,7 @@ describe("startSampler (#5183)", () => {
 		);
 		expect(got.workerFile).toBe("scripts/big.test.ts");
 
-		const { runs, why } = memory.readRunFiles(store);
+		const { runs, why } = readRunFiles(store);
 		expect(why).toBeNull();
 		expect(runs[0]).toMatchObject({
 			...launch,
@@ -117,18 +124,16 @@ describe("startSampler (#5183)", () => {
 			endedAt: expect.any(String),
 		});
 		expect(fs.existsSync(`${sampler.file}.files`)).toBe(false);
-		expect(memory.readRunMemory({ [memory.MEMORY_ENV]: sampler.file })).toEqual(
-			got,
-		);
+		expect(readRunMemory({ [MEMORY_ENV]: sampler.file })).toEqual(got);
 	});
 
 	it("writes the wrapper's pid at the start, before any spawn a kill could cut short, and the launch once planned", () => {
 		const store = path.join(dir, "store");
-		const sampler = memory.startSampler(
+		const sampler = startSampler(
 			{ ...launch, kind: "queued", files: [], fileCount: 0 },
 			{ dir: store, intervalMs: 60_000, bootId: null },
 		);
-		const read = () => memory.readRunFiles(store).runs[0];
+		const read = () => readRunFiles(store).runs[0];
 		expect(read().pids).toEqual({
 			wrapper: process.pid,
 			main: null,
@@ -142,26 +147,26 @@ describe("startSampler (#5183)", () => {
 
 	it("lists a worker gone between two samples off its claim, seen once", () => {
 		const store = path.join(dir, "store");
-		const sampler = memory.startSampler(launch, {
+		const sampler = startSampler(launch, {
 			dir: store,
 			intervalMs: 60_000,
 		});
-		memory.claimFile(path.join(dir, "a.test.ts"), {
+		claimFile(path.join(dir, "a.test.ts"), {
 			cwd: dir,
-			env: { [memory.MEMORY_ENV]: sampler.file },
+			env: { [MEMORY_ENV]: sampler.file },
 			pid: 999_999_998,
 		});
 		sampler.sample();
-		const { runs } = memory.readRunFiles(store);
+		const { runs } = readRunFiles(store);
 		expect(runs[0].pids.workers).toEqual([999_999_998]);
-		expect(memory.heldUntil(runs[0], 999_999_998)?.role).toBe("worker");
+		expect(heldUntil(runs[0], 999_999_998)?.role).toBe("worker");
 		sampler.stop();
 	});
 
 	it("discards the file of a wrapper that spawned nothing", () => {
 		const store = path.join(dir, "store");
-		memory.startSampler(launch, { dir: store, intervalMs: 60_000 }).discard();
-		expect(memory.readRunFiles(store).runs).toEqual([]);
+		startSampler(launch, { dir: store, intervalMs: 60_000 }).discard();
+		expect(readRunFiles(store).runs).toEqual([]);
 	});
 
 	it("sweeps a run file older than the retention on the next start", () => {
@@ -171,9 +176,9 @@ describe("startSampler (#5183)", () => {
 		fs.writeFileSync(old, "{}");
 		const past = (Date.now() - 30 * 24 * 60 * 60 * 1000) / 1000;
 		fs.utimesSync(old, past, past);
-		memory.startSampler(launch, { dir: store, intervalMs: 60_000 }).stop();
+		startSampler(launch, { dir: store, intervalMs: 60_000 }).stop();
 		expect(fs.existsSync(old)).toBe(false);
-		expect(memory.readRunFiles(store).runs).toHaveLength(1);
+		expect(readRunFiles(store).runs).toHaveLength(1);
 	});
 
 	it("keeps a run file as old as incident-tickets.js's lookback", () => {
@@ -183,7 +188,7 @@ describe("startSampler (#5183)", () => {
 		fs.writeFileSync(kept, "{}");
 		const past = (Date.now() - LOOKBACK_MS + 60_000) / 1000;
 		fs.utimesSync(kept, past, past);
-		memory.startSampler(launch, { dir: store, intervalMs: 60_000 }).stop();
+		startSampler(launch, { dir: store, intervalMs: 60_000 }).stop();
 		expect(fs.existsSync(kept)).toBe(true);
 	});
 
@@ -191,17 +196,15 @@ describe("startSampler (#5183)", () => {
 		const store = path.join(dir, "store");
 		fs.mkdirSync(store);
 		fs.writeFileSync(path.join(store, "1-1.json"), "{");
-		expect(memory.readRunFiles(store).why).toMatch(
-			/^the test run store: 1-1\.json: /,
-		);
+		expect(readRunFiles(store).why).toMatch(/^the test run store: 1-1\.json: /);
 	});
 
 	it("reads no memory and no admission from a run file without pids and peaks", () => {
 		const file = path.join(dir, "run.json");
 		fs.writeFileSync(file, JSON.stringify({ admission: { mode: "peak" } }));
-		const env = { [memory.MEMORY_ENV]: file };
-		expect(memory.readRunMemory(env)).toBeNull();
-		expect(memory.readRunAdmission(env)).toBeNull();
+		const env = { [MEMORY_ENV]: file };
+		expect(readRunMemory(env)).toBeNull();
+		expect(readRunAdmission(env)).toBeNull();
 	});
 });
 
@@ -209,7 +212,7 @@ describe("heldUntil (#5183)", () => {
 	it("holds the wrapper and main to the last sample, and a worker to its own last sighting", () => {
 		const store = path.join(dir, "store");
 		const c = clock();
-		const sampler = memory.startSampler(launch, {
+		const sampler = startSampler(launch, {
 			dir: store,
 			intervalMs: 60_000,
 			now: c.now,
@@ -218,13 +221,13 @@ describe("heldUntil (#5183)", () => {
 		const start = c.now();
 		c.step(30_000);
 		sampler.sample();
-		const [run] = memory.readRunFiles(store).runs;
-		expect(memory.heldUntil(run, process.pid)).toEqual({
+		const [run] = readRunFiles(store).runs;
+		expect(heldUntil(run, process.pid)).toEqual({
 			role: "wrapper",
 			until: start + 30_000 + 2000,
 		});
-		expect(memory.heldUntil(run, 999_999_997)?.role).toBe("main");
-		expect(memory.heldUntil(run, 4)).toBeNull();
+		expect(heldUntil(run, 999_999_997)?.role).toBe("main");
+		expect(heldUntil(run, 4)).toBeNull();
 		sampler.discard();
 	});
 });

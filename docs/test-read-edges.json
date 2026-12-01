@@ -26857,7 +26857,6 @@
 			"scripts/lib/git.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
-			"scripts/lib/suite-queue.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/post-commit-dispatch.test.ts",
 			"scripts/prepare-commit-msg-gate.test.ts",
@@ -28045,7 +28044,6 @@
 			"scripts/lib/resume-io.contract.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
-			"scripts/pick-next.test.ts",
 			"scripts/post-commit-dispatch.test.ts",
 			"scripts/prepare-commit-msg-gate.test.ts",
 			"scripts/queue-lander.test.ts",
@@ -32940,7 +32938,6 @@
 			"scripts/post-commit-dispatch.test.ts",
 			"scripts/prepare-commit-msg-gate.test.ts",
 			"scripts/queue-lander.test.ts",
-			"scripts/queue-run.test.ts",
 			"scripts/record-divergence.test.ts",
 			"scripts/refill-loop-run-holds.test.ts",
 			"scripts/refill-loop-run-outside.test.ts",
@@ -33147,7 +33144,6 @@
 			"scripts/lib/git.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
-			"scripts/lib/suite-queue.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/post-commit-dispatch.test.ts",
 			"scripts/prepare-commit-msg-gate.test.ts",
@@ -41009,7 +41005,6 @@
 			"scripts/refill-loop-run-recovery.test.ts",
 			"scripts/refill-loop-run.test.ts",
 			"scripts/refill-loop-status-load.test.ts",
-			"scripts/report-cycle-review-due.test.ts",
 			"scripts/rule-fallback-template.test.ts",
 			"scripts/windows-script-tooling-declined.test.ts"
 		],
@@ -44656,7 +44651,6 @@
 			"scripts/lib/local-tester.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
-			"scripts/lib/suite-queue.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/post-commit-dispatch.test.ts",
 			"scripts/prepare-commit-msg-gate.test.ts",
@@ -62848,14 +62842,12 @@
 			"scripts/post-commit-dispatch.test.ts",
 			"scripts/prepare-commit-msg-gate.test.ts",
 			"scripts/queue-lander.test.ts",
-			"scripts/queue-run.test.ts",
 			"scripts/record-divergence.test.ts",
 			"scripts/refill-loop-run-holds.test.ts",
 			"scripts/refill-loop-run-outside.test.ts",
 			"scripts/refill-loop-run-recovery.test.ts",
 			"scripts/refill-loop-run.test.ts",
-			"scripts/rule-fallback-template.test.ts",
-			"scripts/run-vitest.test.ts"
+			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/run-memory.test.ts": [
 			"scripts/check-guard-errors.test.ts",
@@ -68391,7 +68383,6 @@
 			"scripts/lib/git.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
-			"scripts/lib/suite-queue.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/post-commit-dispatch.test.ts",
 			"scripts/prepare-commit-msg-gate.test.ts",
@@ -68824,10 +68815,8 @@
 			"scripts/post-commit-dispatch.test.ts",
 			"scripts/prepare-commit-msg-gate.test.ts",
 			"scripts/queue-lander.test.ts",
-			"scripts/queue-run.test.ts",
 			"scripts/record-divergence.test.ts",
-			"scripts/rule-fallback-template.test.ts",
-			"scripts/run-vitest.test.ts"
+			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/suite-queue.test.ts": [
 			"scripts/check-guard-errors.test.ts",
@@ -69590,9 +69579,7 @@
 			"scripts/prepare-commit-msg-gate.test.ts",
 			"scripts/queue-lander.test.ts",
 			"scripts/record-divergence.test.ts",
-			"scripts/rule-fallback-template.test.ts",
-			"scripts/run-vitest.test.ts",
-			"scripts/vitest-inflight-reporter.test.ts"
+			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/test-file-timings.test.ts": [
 			"scripts/check-guard-errors.test.ts",
@@ -69706,9 +69693,7 @@
 			"scripts/prepare-commit-msg-gate.test.ts",
 			"scripts/queue-lander.test.ts",
 			"scripts/record-divergence.test.ts",
-			"scripts/rule-fallback-template.test.ts",
-			"scripts/run-vitest.test.ts",
-			"scripts/vitest-inflight-reporter.test.ts"
+			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/test-inflight.test.ts": [
 			"scripts/check-guard-errors.test.ts",
@@ -75164,8 +75149,6 @@
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/lib/write-set-cache.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
-			"scripts/pick-next-cache.test.ts",
-			"scripts/pick-next.test.ts",
 			"scripts/post-commit-dispatch.test.ts",
 			"scripts/prepare-commit-msg-gate.test.ts",
 			"scripts/queue-lander.test.ts",
