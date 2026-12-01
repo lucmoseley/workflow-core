@@ -9,7 +9,7 @@ const { claudeBin } = require("./lib/claude-bin.js");
 const { flagValue, parseOrCode } = require("./lib/cli-args");
 const { forgetRoots } = require("./lib/inherited-roots.js");
 const { launchAuthRefusal } = require("./lib/launch-auth.js");
-const { requiredGroup } = require("./lib/regex-group");
+const { requiredGroup } = require("./lib/regex-group.mts");
 const { readParentOf } = require("./lib/proc-stat.js");
 const { procRoot } = require("./lib/proc-root.mts");
 

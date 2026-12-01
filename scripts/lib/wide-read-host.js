@@ -1,6 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const { escapeRe } = require("./regex-group.js");
+const { escapeRe } = require("./regex-group.mts");
 const { isGlobPattern } = require("./shell-words.js");
 
 // guess, #2787

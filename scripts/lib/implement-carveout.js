@@ -1,4 +1,4 @@
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 const { mainChainRecords } = require("./transcript.js");
 
 // measured 7 files capped at 1 MiB against 58 at 256 kB, #362

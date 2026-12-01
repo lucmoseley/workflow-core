@@ -17,7 +17,7 @@ const path = require("node:path");
  * }} Marker
  */
 const { runCheck } = require("./lib/check");
-const { requiredGroup } = require("./lib/regex-group");
+const { requiredGroup } = require("./lib/regex-group.mts");
 const { calendarDaysSince, witaDay } = require("./lib/wita");
 const {
 	DATA_FILES,

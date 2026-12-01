@@ -18,7 +18,7 @@ const {
 } = require("./standards-pins.js");
 const { JS_SPEC, jsSpecifier } = require("./file-reach.js");
 const { surfaceClosureFaults } = require("./surface-closure.js");
-const { escapeRe, requiredGroup } = require("./regex-group.js");
+const { escapeRe, requiredGroup } = require("./regex-group.mts");
 const { isUnder } = require("./is-under.mts");
 const { asObject } = require("./json-shape.js");
 const { STANDARDS_DOCS, parseBasePaths } = require("./primitives-table.js");

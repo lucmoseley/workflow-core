@@ -1,6 +1,6 @@
 const { globMatches } = require("./pathspec-glob.js");
 const { PYTHON_KINDS } = require("./workflow-core-config.js");
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 const { beforeMatch } = require("./cut-at.js");
 
 /** @typedef {import("./workflow-core-config.js").PythonKind} PythonKind */

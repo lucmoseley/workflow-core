@@ -1,4 +1,4 @@
-const { escapeRe } = require("./regex-group.js");
+const { escapeRe } = require("./regex-group.mts");
 
 const EXEMPT_MARKERS = /** @type {const} */ ([
 	"arbiter-literal",

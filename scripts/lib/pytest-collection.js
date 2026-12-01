@@ -3,7 +3,7 @@ const path = require("node:path");
 const { caught } = require("./caught.js");
 const { asObject } = require("./json-shape.js");
 const { pythonBin } = require("./python-bin.js");
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 const { PYTEST_DEFAULT_FILES } = require("./test-kind.js");
 
 /** @typedef {import("./dirty-tree.js").ExecFn} ExecFn */

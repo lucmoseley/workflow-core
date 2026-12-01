@@ -4,7 +4,7 @@ const path = require("node:path");
 const { logError } = require("./arbiter-core.js");
 const { writeFileAtomic } = require("./atomic-write.js");
 const { caught } = require("./caught.js");
-const { requiredGroup } = require("./regex-group");
+const { requiredGroup } = require("./regex-group.mts");
 
 const SPACE = String.raw`[^\S\r\n\u2028\u2029]`;
 const ENV_LINE = new RegExp(

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { parseFileAliases } from "./git-alias.js";
 import { fakeTreeClassifier } from "./git-tree-fake.js";
 import { noop } from "./noop.js";
-import { escapeRe } from "./regex-group.js";
+import { escapeRe } from "./regex-group.mts";
 import { Lexer } from "./shell-lexer.js";
 import type {
 	Command,

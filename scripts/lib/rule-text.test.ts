@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
-import { escapeRe } from "./regex-group.js";
+import { escapeRe } from "./regex-group.mts";
 import { shellQuote } from "./sh-quote.js";
 
 const SH = path.join(__dirname, "rule-text.sh");

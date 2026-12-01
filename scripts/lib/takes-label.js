@@ -1,4 +1,4 @@
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 const { docPath, scriptPath } = require("./script-path");
 
 const TAKES_VALUES = [

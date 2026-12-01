@@ -22,7 +22,7 @@ import {
 	CITATION_CEILING,
 	qualifyCitations,
 } from "./qualify-citations.js";
-import { escapeRe } from "./regex-group.js";
+import { escapeRe } from "./regex-group.mts";
 import { runInProcess } from "./run-in-process.js";
 import { isCollectedTestOrConftest } from "./test-kind.js";
 

@@ -13,7 +13,7 @@ const {
 } = require("./lib/outstanding-line");
 const { Q_MARKER, hasRoundMarker, roundNumber } = require("./lib/round-marker");
 const { scriptPath } = require("./lib/script-path");
-const { requiredGroup } = require("./lib/regex-group");
+const { requiredGroup } = require("./lib/regex-group.mts");
 const { trimRun } = require("./lib/trim-run.mts");
 const {
 	HAND_OFF_SHAPE,

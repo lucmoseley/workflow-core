@@ -1,7 +1,7 @@
 const crypto = require("node:crypto");
 const { canonicalJson } = require("./canonical-json.js");
 const { NOOP, SLEEP } = require("./agent-poll.js");
-const { escapeRe } = require("./regex-group.js");
+const { escapeRe } = require("./regex-group.mts");
 
 // guess, #5529
 const MAX_AGE_S = 3600;

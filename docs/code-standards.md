@@ -27,7 +27,7 @@ The core's own primitives, beside the base's table.
 | Reading a file that may be absent | `readText` or `readBytes` in `scripts/lib/file-read.js`, answering absent, read or unreadable; `readTail` there for a file's last N bytes; `dataOrThrow` there where an unreadable file should throw; a session's tree ports' `read` in `scripts/lib/guard-host-ports.js` for a file under its tree | `scripts/lib/agent-poll-host.js` | §LG2 | Standards axis criterion |
 | Whether a path sits inside a directory | `isUnder` for a path and a set of roots spelt alike, `relativeUnder` for a root and a path wanted relative to it, in `scripts/lib/is-under.mts`; in Python, `relative_under` in `scripts/lib/is_under.py` | `scripts/lib/session-worktrees.js`, `scripts/lib/call_cost_harness.py` | §LG3 | Standards axis criterion |
 | Blocking the thread for a wait | `sleepSync` in `scripts/lib/sleep-sync.mts` | `scripts/check-kernel-stall.js` | §LG4 | Standards axis criterion |
-| Escaping a literal into a regex | `escapeRe` in `scripts/lib/regex-group.js` | `scripts/lib/run-cost-report.js` | §LG5 | Standards axis criterion |
+| Escaping a literal into a regex | `escapeRe` in `scripts/lib/regex-group.mts` | `scripts/lib/run-cost-report.js` | §LG5 | Standards axis criterion |
 | A callback with nothing to do | `noop` in `scripts/lib/noop.js` | `scripts/queue-run.js` | §LG6 | Standards axis criterion |
 | A throw nothing reads | `ignoreFailure` for a side effect, `orFallback` for a read with a default, in `scripts/lib/caught.js` | `scripts/lib/atomic-write.js` | §LG6 | Standards axis criterion |
 | Building a git repo for a test | `defineTemplate` in `scripts/lib/git-fixture.ts` (`defineKeyedTemplate` where each case names its repo's shape by a key) at module or describe scope, never inside a hook or `it`, building the repo once per file; `instantiate` copies it into the directory each `beforeEach` mints | `scripts/review-hold-gate.test.ts` | §X8 | Standards axis criterion |
@@ -61,7 +61,7 @@ Outside it: a stub program held in a string and run as its own process, such as 
 
 ### §LG5 · A literal put into a regex goes through the one escaper — **hard**
 
-**Every code kind but shell.** Code that writes a literal string into a JavaScript regex source escapes it with `escapeRe` in `scripts/lib/regex-group.js`. A hand-written escaping `replace` is the breach (#4644).
+**Every code kind but shell.** Code that writes a literal string into a JavaScript regex source escapes it with `escapeRe` in `scripts/lib/regex-group.mts`. A hand-written escaping `replace` is the breach (#4644).
 
 Outside it: escaping for another syntax or a narrower slot — a POSIX ERE (`scripts/lib/posix-ere.js`) or a bracket expression's body — and a glob translator that escapes only what its glob leaves literal (`scripts/lib/self-match.js`).
 

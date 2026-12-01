@@ -4,7 +4,7 @@ const { buildArbiterCommand } = require("./lib/build-arbiter-command.js");
 const fs = require("node:fs");
 const path = require("node:path");
 const { runCheck } = require("./lib/check");
-const { requiredGroup } = require("./lib/regex-group");
+const { requiredGroup } = require("./lib/regex-group.mts");
 const {
 	DATA_FILES,
 	FIGURE_ID,

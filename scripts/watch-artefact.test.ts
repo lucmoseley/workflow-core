@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { keptSpawn } from "./lib/kept-spawn.js";
-import { escapeRe } from "./lib/regex-group.js";
+import { escapeRe } from "./lib/regex-group.mts";
 import { runInProcessAsync } from "./lib/run-in-process.js";
 
 const SCRIPT = join(__dirname, "watch-artefact.js");

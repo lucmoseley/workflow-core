@@ -57976,7 +57976,7 @@
 			"scripts/refill-loop-run.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/lib/regex-group.js": [
+		"scripts/lib/regex-group.mts": [
 			".claude/skills/new-repo/scripts/new-repo-copy-mirror.test.ts",
 			".claude/skills/new-repo/scripts/new-repo-copy-resume-hook.test.ts",
 			".claude/skills/new-repo/scripts/new-repo-copy-resume.test.ts",
@@ -57993,6 +57993,8 @@
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
+			"scripts/check-context-budget-materialise.test.ts",
+			"scripts/check-context-budget.test.ts",
 			"scripts/check-family-contracts.test.ts",
 			"scripts/check-format-staged.test.ts",
 			"scripts/check-guard-errors.test.ts",
@@ -58006,6 +58008,7 @@
 			"scripts/check-guard-registry-rule-text.test.ts",
 			"scripts/check-guard-registry-stale.test.ts",
 			"scripts/check-guard-registry.test.ts",
+			"scripts/check-host-root.test.ts",
 			"scripts/check-ruff-introduced.test.ts",
 			"scripts/check-self-throttling.test.ts",
 			"scripts/check-sh-changed.test.ts",

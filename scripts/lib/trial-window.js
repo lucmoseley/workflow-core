@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { hostRoot } = require("./host-root.js");
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 const { declaresLadder, ladderPath } = require("./workflow-core-config.js");
 const { caught } = require("./caught.js");
 

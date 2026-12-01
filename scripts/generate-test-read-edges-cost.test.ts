@@ -78,7 +78,7 @@ describe("generate-test-read-edges.js --check's per-call cost (#5746)", () => {
 			"lib/read-edges-narrow.js",
 			"lib/read-edges-render.js",
 			"lib/read-site-shapes.js",
-			"lib/regex-group.js",
+			"lib/regex-group.mts",
 			"lib/repo-path.js",
 			"lib/rule-emission-calls.js",
 			"lib/rule-text.js",

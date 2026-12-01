@@ -1,5 +1,5 @@
 const { CITATION_REPO, exemptMarker } = require("./exempt-markers.js");
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 
 const JS_COMMENT_LINE = /^\s*(\/\/|\/?\*)/;
 const JS_TS_FILE = /\.[cm]?[jt]sx?$/;

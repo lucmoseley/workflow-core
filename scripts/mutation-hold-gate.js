@@ -26,7 +26,7 @@ const { parseHeader } = require("./lib/hunk-header.js");
 const { runInTree } = require("./lib/isolated-worktree.js");
 const { readRuleTextOr } = require("./lib/rule-text.js");
 const { matchSensitivePaths } = require("./lib/sensitive-paths.js");
-const { requiredGroup } = require("./lib/regex-group.js");
+const { requiredGroup } = require("./lib/regex-group.mts");
 const { HOST_CONFIG_FAULT, RESULT_FD } = require("./lib/stryker-comments.js");
 const {
 	parseStrykerDirective,

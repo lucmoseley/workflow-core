@@ -3,7 +3,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { pidAlive } = require("./arbiter-proc.js");
 const { caught, ignoreFailure } = require("./caught.js");
-const { escapeRe } = require("./regex-group.js");
+const { escapeRe } = require("./regex-group.mts");
 const { writeFd } = require("./write-fd.js");
 
 /** @typedef {"vitest" | "pytest"} RunKind */

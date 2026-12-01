@@ -1,5 +1,5 @@
 const { createHash } = require("node:crypto");
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 const { docPath } = require("./script-path");
 const { witaDay } = require("./wita");
 const { caught } = require("./caught.js");

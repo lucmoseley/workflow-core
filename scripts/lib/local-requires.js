@@ -1,4 +1,4 @@
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 const { stripComments } = require("./strip-comments.js");
 
 const CALL_LOAD = /\b(?:require|import)\(\s*["'](\.\.?\/[^"']+)["']\s*\)/g;

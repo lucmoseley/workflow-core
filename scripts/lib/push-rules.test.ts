@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { fakeTreeClassifier } from "./git-tree-fake.js";
 import { fakeKitContext } from "./kit-context-fake";
-import { escapeRe } from "./regex-group.js";
+import { escapeRe } from "./regex-group.mts";
 
 type Answer =
 	| "none"

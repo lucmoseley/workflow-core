@@ -1,6 +1,6 @@
 const { INVENTORY } = require("./inventory-format.js");
 const { gh, parseGhFailureReason, parseErrLine } = require("./gh.js");
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 const { caught, ignoreFailure, orFallback } = require("./caught.js");
 const { asObject, objectsOrThrow } = require("./json-shape.js");
 

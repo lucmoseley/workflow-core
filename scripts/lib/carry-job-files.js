@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
-const { escapeRe } = require("./regex-group.js");
+const { escapeRe } = require("./regex-group.mts");
 const { relativeUnder } = require("./is-under.mts");
 const { trimEndRun } = require("./trim-run.mts");
 const { parseJsonlRow } = require("./jsonl.js");

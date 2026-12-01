@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { escapeRe } from "./regex-group.js";
+import { escapeRe } from "./regex-group.mts";
 
 function readConst(file: string, before: string, after: string): number {
 	const found = new RegExp(

@@ -6,7 +6,7 @@ const { isJsTestFile } = require("./lib/test-kind.js");
 
 const { runCheck, errMessage } = require("./lib/check.js");
 const { exemptHint, exemptMarker } = require("./lib/exempt-markers.js");
-const { requiredGroup } = require("./lib/regex-group.js");
+const { requiredGroup } = require("./lib/regex-group.mts");
 const { segmentTailMatches } = require("./lib/line-scan.js");
 const { stripComments } = require("./lib/strip-comments.js");
 

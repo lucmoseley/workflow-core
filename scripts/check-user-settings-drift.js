@@ -7,7 +7,7 @@ const { runCheck } = require("./lib/check");
 const { worktreeRoot } = require("./lib/host-root");
 const { coreRoot } = require("./lib/script-path");
 const { readText } = require("./lib/file-read.js");
-const { requiredGroup } = require("./lib/regex-group");
+const { requiredGroup } = require("./lib/regex-group.mts");
 const {
 	userSettingsSnapshotPath,
 	USER_SETTINGS_SNAPSHOT_DEFAULT,

@@ -25,7 +25,7 @@ const {
 	readConfig,
 	buildWarningLine,
 } = require("./workflow-core-config.js");
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 const { CHILD_MAX_BUFFER } = require("./child-buffer.mts");
 const { docPath } = require("./script-path.js");
 const { asObject } = require("./json-shape.js");

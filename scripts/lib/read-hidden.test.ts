@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readHidden } from "./read-hidden.js";
-import { requiredGroup } from "./regex-group";
+import { requiredGroup } from "./regex-group.mts";
 
 const SETTLE_LINE = /^const SETTLE_MS = (\d+);$/m;
 const settleLine = SETTLE_LINE.exec(

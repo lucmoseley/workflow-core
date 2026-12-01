@@ -3,7 +3,7 @@ const {
 	idNumber,
 	jsonStringEnd,
 } = require("./doc-map.js");
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 const { trimEndRun, trimRun } = require("./trim-run.mts");
 
 const SECTION_LETTER = /^Section ([A-Za-z])\b/;

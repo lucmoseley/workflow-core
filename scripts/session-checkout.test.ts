@@ -11,7 +11,7 @@ import {
 	buildBashPayload,
 	dispatchCoreOutput,
 } from "./lib/pretool-guard-testkit";
-import { escapeRe } from "./lib/regex-group.js";
+import { escapeRe } from "./lib/regex-group.mts";
 import { runInProcess } from "./lib/run-in-process.js";
 import {
 	breakCanaryPath,

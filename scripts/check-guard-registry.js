@@ -24,7 +24,7 @@ const {
 	readTouchedBy,
 	touchedByCeiling,
 } = require("./lib/touched-by.js");
-const { requiredGroup } = require("./lib/regex-group");
+const { requiredGroup } = require("./lib/regex-group.mts");
 const { caught, ignoreFailure, orFallback } = require("./lib/caught.js");
 const { readText } = require("./lib/file-read.js");
 const {

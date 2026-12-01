@@ -1,4 +1,4 @@
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 
 /** @typedef {{ text: string, index: number }} Segment */
 /** @typedef {{ tag: string, fix: string, match: string, line: number, context: string }} Hit */

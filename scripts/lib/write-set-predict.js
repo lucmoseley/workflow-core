@@ -1,5 +1,5 @@
 const cache = require("./write-set-cache");
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 
 /**
  * @typedef {{ok: true, files: string[]} | {ok: false, error: any}} Tracked

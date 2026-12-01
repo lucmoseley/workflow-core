@@ -14,7 +14,7 @@ index 04daeb84a..43c0bf275
  	registerTempCleanup,
  	stagedRepo,
  } from "./lib/precommit-gate-harness";
-+import { escapeRe } from "./lib/regex-group.js";
++import { escapeRe } from "./lib/regex-group.mts";
  import { runInProcess } from "./lib/run-in-process.js";
  
  const SCRIPT = path.join(__dirname, "check-vendored-skills.js");

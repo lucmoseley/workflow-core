@@ -998,7 +998,7 @@ index 4dd8c16ad5b752f2c4569dfe2fccedfa87e20b21..53e82a0b1a8a5d86e0bbcfefd415b297
  const { writeFileAtomic } = require("./lib/atomic-write.js");
  const { parseOrCode } = require("./lib/cli-args.js");
  const { caught } = require("./lib/caught.js");
-+const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.js");
++const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.mts");
  const { commitRoute, isReplayRoute } = require("./lib/commit-route.js");
  const { readText } = require("./lib/file-read.js");
  const { compareVersions } = require("./lib/compare-versions.js");
@@ -1013,7 +1013,7 @@ index 4dd8c16ad5b752f2c4569dfe2fccedfa87e20b21..53e82a0b1a8a5d86e0bbcfefd415b297
  const { readRuleTextOr } = require("./lib/rule-text.js");
  const { matchSensitivePaths } = require("./lib/sensitive-paths.js");
 -const { HOST_CONFIG_FAULT } = require("./lib/stryker-comments.js");
-+const { requiredGroup } = require("./lib/regex-group.js");
++const { requiredGroup } = require("./lib/regex-group.mts");
 +const { HOST_CONFIG_FAULT, RESULT_FD } = require("./lib/stryker-comments.js");
 +const {
 +	parseStrykerDirective,

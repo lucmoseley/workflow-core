@@ -1,4 +1,4 @@
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 
 const SWEEP_TITLE = "Heresy sweep due";
 // guess, #3365

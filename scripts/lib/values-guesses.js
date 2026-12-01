@@ -1,5 +1,5 @@
 const { buildLineRe } = require("./marker-line.js");
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 const { takesLabel } = require("./takes-label.js");
 
 const BUILD_LABELS = ["wayfinder:task", takesLabel("implement")];

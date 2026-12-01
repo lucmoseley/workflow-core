@@ -15,7 +15,7 @@ const {
 	runJournalctl,
 	toSecond,
 } = require("./journalctl.js");
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 const { docPath } = require("./script-path.js");
 
 // guess, #3082

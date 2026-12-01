@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const { writeFd } = require("../../../../scripts/lib/write-fd.js");
 const path = require("node:path");
 const { hostRoot } = require("../../../../scripts/lib/host-root.js");
-const { requiredGroup } = require("../../../../scripts/lib/regex-group.js");
+const { requiredGroup } = require("../../../../scripts/lib/regex-group.mts");
 const { caught } = require("../../../../scripts/lib/caught.js");
 
 /**

@@ -1,9 +1,5 @@
-import { createRequire } from "node:module";
-
-const require_ = createRequire(__filename);
-const { buildCitableLineTest } = require_("./qualify-citations.js");
-const { requiredGroup }: typeof import("./regex-group.js") =
-	require_("./regex-group.js");
+import { buildCitableLineTest } from "./qualify-citations.js";
+import { requiredGroup } from "./regex-group.mts";
 
 const HINT = /npm run ([\w:-]*)/g;
 

@@ -6,7 +6,7 @@ const {
 	unmask,
 	walkCommands,
 } = require("./shell-parse.js");
-const { escapeRe } = require("./regex-group.js");
+const { escapeRe } = require("./regex-group.mts");
 const { findStarts, literal, runText, scanFlags } = require("./shell-words.js");
 const { trimEndRun, trimRun } = require("./trim-run.mts");
 const { treeOr } = require("./tree-or.js");

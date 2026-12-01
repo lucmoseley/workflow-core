@@ -15,17 +15,36 @@ import {
 } from "./lib/precommit-gate-testkit";
 import { GATES } from "./lib/precommit-gates.js";
 import { isDead } from "./lib/process-fixture";
-import { escapeRe } from "./lib/regex-group.js";
+import { escapeRe } from "./lib/regex-group.mts";
 
 const temps = registerTempCleanup();
 
 const LINE = `${coreCall("node --max-semi-space-size=4", "scripts/precommit-dispatch.js")} "$@" || exit "$?"`;
 
-const STUB = `const fs = require("node:fs");
+const CHECK_LIB = JSON.stringify(path.join(ROOT, "scripts", "lib", "check.js"));
+const STUB_HEAD = {
+	cjs: `const fs = require("node:fs");
 const path = require("node:path");
-const check = require(${JSON.stringify(path.join(ROOT, "scripts", "lib", "check.js"))});
+const { spawnSync } = require("node:child_process");
+const check = require(${CHECK_LIB});
 const id = path.basename(__filename, ".js");
-const act = (process.env.STUB_ACT ?? "").split(",").find((a) => a.startsWith(id + ":"))?.split(":")[1];
+`,
+	esm: `import fs from "node:fs";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import check from ${CHECK_LIB};
+const id = path.basename(import.meta.filename, ".mts");
+`,
+};
+const STUB_TAIL = {
+	cjs: `module.exports = { SPEC, PROGRAM };
+if (require.main === module) check.runCheck(SPEC);
+`,
+	esm: `export { SPEC, PROGRAM };
+if (import.meta.main) check.runCheck(SPEC);
+`,
+};
+const STUB_BODY = `const act = (process.env.STUB_ACT ?? "").split(",").find((a) => a.startsWith(id + ":"))?.split(":")[1];
 if (!process.env.WFC_CHECK_SIDE) fs.appendFileSync(process.env.STUB_LOG, id + "\\n");
 if (act === "throw") throw new Error(id + " will not load");
 if (act === "signal") process.kill(process.pid, "SIGTERM");
@@ -53,7 +72,7 @@ const PROGRAM = ({ cwd }) => {
 		const scratch = path.join(cwd, "scratch-" + id);
 		fs.mkdirSync(scratch);
 		try {
-			require("node:child_process").spawnSync("sh", [
+			spawnSync("sh", [
 				"-c",
 				'echo "$1" > "$2"; exec sleep 30',
 				"sh",
@@ -69,16 +88,20 @@ const PROGRAM = ({ cwd }) => {
 		return { exit: 1, stdout: "", stderr: id + " fault\\n" };
 	return { exit: 0, stdout: "", stderr: "" };
 };
-module.exports = { SPEC, PROGRAM };
-if (require.main === module) check.runCheck(SPEC);
 `;
+const buildStub = (script: string) => {
+	const kind = script.endsWith(".mts") ? "esm" : "cjs";
+	return STUB_HEAD[kind] + STUB_BODY + STUB_TAIL[kind];
+};
+const gateId = (script: string) =>
+	path.basename(script).replace(/\.(?:js|mts)$/, "");
 
 function fixture(staged: Record<string, string>) {
 	const { root } = stagedRepo("precommit-dispatch-", temps, {}, {});
 	const core = path.join(root, ".stub-core");
 	for (const g of GATES) {
 		fs.mkdirSync(path.dirname(path.join(core, g.script)), { recursive: true });
-		fs.writeFileSync(path.join(core, g.script), STUB);
+		fs.writeFileSync(path.join(core, g.script), buildStub(g.script));
 	}
 	fs.writeFileSync(
 		path.join(root, ".git", "info", "exclude"),
@@ -197,7 +220,7 @@ const armedBy = (p: string, sets: string[]) =>
 		(g) =>
 			sets.includes(g.lander) &&
 			("always" in g.arm || ("pattern" in g.arm && g.arm.pattern.test(p))),
-	).map((g) => path.basename(g.script, ".js"));
+	).map((g) => gateId(g.script));
 const ALL = armedBy("scripts/a.js", ["every", "merge", "batch", "none"]);
 
 describe("the hook's dispatcher line", () => {
@@ -271,7 +294,7 @@ describe("the hook's dispatcher line", () => {
 	it("arms a computed row on the pool the host config declares", () => {
 		const pooled = GATES.filter(
 			(g) => "computed" in g.arm && g.arm.computed === "always-loaded-pool",
-		).map((g) => path.basename(g.script, ".js"));
+		).map((g) => gateId(g.script));
 		const r = hook(
 			{ "STYLE.md": "x\n" },
 			{ config: { alwaysLoaded: ["STYLE.md"] } },

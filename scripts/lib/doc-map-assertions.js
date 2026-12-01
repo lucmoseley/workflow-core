@@ -1,4 +1,4 @@
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 
 /** @type {Readonly<Record<number, { name: string, tags: readonly string[] }>>} */
 const DOC_MAP_ASSERTIONS = Object.freeze({

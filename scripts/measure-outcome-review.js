@@ -38,7 +38,7 @@ const {
 const { parseQualifiedRef } = require("./lib/issue-ref");
 const { readNeedles, readSubagentFiles } = require("./lib/guard-fires");
 const { subagentDirOf } = require("./lib/transcript");
-const { escapeRe } = require("./lib/regex-group");
+const { escapeRe } = require("./lib/regex-group.mts");
 const {
 	SIGNATURE_LOG,
 	checkSignature,

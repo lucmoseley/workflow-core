@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { escapeRe, requiredGroup } from "./regex-group.js";
+import { escapeRe, requiredGroup } from "./regex-group.mts";
 
 describe("requiredGroup", () => {
 	it("returns the string a participating group matched", () => {

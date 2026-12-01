@@ -5,7 +5,7 @@ const {
 	parseProgramRuns,
 	parseProgramVars,
 } = require("./line-scan.js");
-const { escapeRe, requiredGroup } = require("./regex-group.js");
+const { escapeRe, requiredGroup } = require("./regex-group.mts");
 const { shellOperands } = require("./shell-operands.js");
 const {
 	directRuleCounts,

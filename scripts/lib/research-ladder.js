@@ -5,7 +5,7 @@ const {
 	walkCommands,
 	TEXT_ONLY_PORTS,
 } = require("./shell-parse.js");
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 const { literal } = require("./shell-words.js");
 
 /** @typedef {"rulings" | "web" | "subagent"} Rung */

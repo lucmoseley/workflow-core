@@ -1,4 +1,4 @@
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 const { DAY_MS } = require("./retained-jsonl.js");
 
 const UNREAD_LINE =

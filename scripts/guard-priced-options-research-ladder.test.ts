@@ -7,7 +7,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { coreFile } from "./lib/core-path-testkit";
 import { LADDER, sessionCounters } from "./lib/priced-options-testkit";
-import { escapeRe } from "./lib/regex-group.js";
+import { escapeRe } from "./lib/regex-group.mts";
 import { readStopGuardReason } from "./lib/stop-guard-testkit";
 import {
 	buildToolCall,

@@ -1,4 +1,4 @@
-const { escapeRe, requiredGroup } = require("./regex-group.js");
+const { escapeRe, requiredGroup } = require("./regex-group.mts");
 
 /** @param {string} p */
 const normalise = (p) => p.replace(/\/{2,}/g, "/").replace(/^(\.\/)+/, "");

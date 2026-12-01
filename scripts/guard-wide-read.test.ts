@@ -10,7 +10,7 @@ import {
 	dispatchCoreOutput,
 	guardDirs,
 } from "./lib/pretool-guard-testkit";
-import { escapeRe } from "./lib/regex-group.js";
+import { escapeRe } from "./lib/regex-group.mts";
 
 const { CONTRACT } = require("./lib/workflow-core-config.js");
 

@@ -39,7 +39,7 @@ const {
 	readManifestMarketplaceName,
 } = require("../../../../scripts/lib/init-adopter-core.js");
 const { installPathFor } = require("../../../../scripts/lib/plugin-state.js");
-const { requiredGroup } = require("../../../../scripts/lib/regex-group.js");
+const { requiredGroup } = require("../../../../scripts/lib/regex-group.mts");
 const {
 	asObject,
 	objectsOrThrow,

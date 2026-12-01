@@ -2,7 +2,7 @@ const path = require("node:path");
 
 const { readRunningHooks } = require("./core-hooks.js");
 const { buildHookCommandLine, WIRED_SCRIPT_RE } = require("./rule-emission");
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 
 /**
  * @param {string} repoRoot

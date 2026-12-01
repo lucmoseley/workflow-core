@@ -19,7 +19,7 @@ const {
 	sparePairs,
 } = require("./lib/claude-sessions.js");
 const { claudeBin } = require("./lib/claude-bin.js");
-const { requiredGroup } = require("./lib/regex-group.js");
+const { requiredGroup } = require("./lib/regex-group.mts");
 const { hostRoot } = require("./lib/host-root.js");
 const { relativeUnder } = require("./lib/is-under.mts");
 const { realKey } = require("./lib/deref.js");

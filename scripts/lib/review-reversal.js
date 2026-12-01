@@ -1,6 +1,6 @@
 const { commentLink, quoted } = require("./morning-review.js");
 const { STANDARDS_DOCS } = require("./primitives-table.js");
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 
 const REQUEST = /^[ \t]*reverse\b(.*)$/gim;
 const NUMBERS =

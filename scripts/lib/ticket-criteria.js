@@ -1,4 +1,4 @@
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 
 const CRITERIA_HEADING = /^\s{0,3}(#{1,6})\s+acceptance(?:\s+criteria)?\s*$/i;
 const HEADING = /^\s{0,3}(#{1,6})\s+/;

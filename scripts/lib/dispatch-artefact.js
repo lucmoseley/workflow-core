@@ -1,7 +1,7 @@
 const crypto = require("node:crypto");
 const path = require("node:path");
 const { expandHome } = require("./home-path.js");
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 const { trimEndRun, trimRun } = require("./trim-run.mts");
 
 const MARKER =

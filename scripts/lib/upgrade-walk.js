@@ -1,6 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 const { asObject } = require("./json-shape.js");
 const { runVerify } = require("./verify-run.js");
 const { CONFIG_PATH, MIGRATIONS_DIR } = require("./workflow-core-config.js");

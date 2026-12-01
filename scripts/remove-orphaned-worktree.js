@@ -23,7 +23,7 @@ const {
 	presentEntries,
 	buildRefusedMessage,
 } = require("./lib/orphaned-worktree-refusals.js");
-const { requiredGroup } = require("./lib/regex-group.js");
+const { requiredGroup } = require("./lib/regex-group.mts");
 const {
 	buildWaysOut,
 	dropWorktreeFilings,

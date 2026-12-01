@@ -1,4 +1,4 @@
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 const { caught } = require("./caught.js");
 const { asObject } = require("./json-shape.js");
 

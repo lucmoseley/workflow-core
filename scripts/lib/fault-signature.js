@@ -15,7 +15,7 @@ const { caught } = require("./caught.js");
 const { readText } = require("./file-read.js");
 const { writeFileAtomic } = require("./atomic-write.js");
 const { parseJsonlRow, readJsonl } = require("./jsonl.js");
-const { escapeRe } = require("./regex-group.js");
+const { escapeRe } = require("./regex-group.mts");
 
 const SIGNATURE_LOG = "docs/data/outcome-signatures.jsonl";
 

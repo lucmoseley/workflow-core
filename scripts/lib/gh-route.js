@@ -1,5 +1,5 @@
 const { blankComments } = require("./strip-comments.js");
-const { escapeRe, requiredGroup } = require("./regex-group.js");
+const { escapeRe, requiredGroup } = require("./regex-group.mts");
 const { cutAt } = require("./cut-at.js");
 const { exemptHint, exemptMarker } = require("./exempt-markers.js");
 const { isTestKind } = require("./test-kind.js");

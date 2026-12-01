@@ -8,7 +8,7 @@ const { inertSpans } = require("./lib/js-lex.js");
 
 const { runCheck, errMessage } = require("./lib/check.js");
 const { exemptHint, exemptMarker } = require("./lib/exempt-markers.js");
-const { escapeRe, requiredGroup } = require("./lib/regex-group.js");
+const { escapeRe, requiredGroup } = require("./lib/regex-group.mts");
 const { parseEdges } = require("./lib/guard-reach.js");
 const { segmentTailMatches } = require("./lib/line-scan.js");
 

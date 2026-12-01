@@ -16,7 +16,7 @@
 	//   - move an existing length or presence check onto the element: read it
 	//     into a local and test that for `undefined`;
 	//   - a regex group the pattern guarantees: `requiredGroup` from
-	//     scripts/lib/regex-group.js — never for an optional group;
+	//     scripts/lib/regex-group.mts — never for an optional group;
 	//   - an expected failure (a missing argument, a key absent from outside
 	//     input): the program's existing route, a usage error or an outcome value;
 	//   - `?? null`, only where the declared return already includes `| null`;

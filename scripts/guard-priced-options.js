@@ -26,7 +26,7 @@ const { parseStatus } = require("./lib/status-marker");
 const { isBackgroundJob } = require("./lib/job-paths");
 const { INVENTORY } = require("./lib/inventory-format");
 /** @typedef {import("./lib/status-marker").StatusReading} StatusReading */
-const { escapeRe, requiredGroup } = require("./lib/regex-group");
+const { escapeRe, requiredGroup } = require("./lib/regex-group.mts");
 const {
 	OPTION_LABEL_PREFIX,
 	OPTION_LABEL,

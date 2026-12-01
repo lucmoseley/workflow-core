@@ -1,6 +1,6 @@
 const path = require("node:path");
 const { spliceCmd } = require("./guard-verdict.js");
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 const {
 	BUDGET,
 	OK,

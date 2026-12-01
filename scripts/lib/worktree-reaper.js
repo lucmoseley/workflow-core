@@ -38,7 +38,7 @@ const {
 	readWorktreeFiling,
 } = require("./orphan-filings.js");
 const { pidLock } = require("./pid-lock.js");
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 const {
 	readJobCwds,
 	worktreeHolding,

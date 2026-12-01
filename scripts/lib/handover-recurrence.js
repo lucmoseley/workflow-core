@@ -1,4 +1,4 @@
-const { requiredGroup } = require("./regex-group");
+const { requiredGroup } = require("./regex-group.mts");
 
 /**
  * @typedef {{ number: string, lines: string[], recommended: string | null }} HandoverRound

@@ -1,6 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 const { orFallback } = require("./caught.js");
 
 const SPAN_RE = /`([^`]+)`/g;

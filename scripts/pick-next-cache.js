@@ -6,7 +6,7 @@ const { writeFd } = require("./lib/write-fd.js");
 const cache = require("./lib/write-set-cache");
 const { hostRoot } = require("./lib/host-root.js");
 const { CliExit, flagValue, parse, printExit } = require("./lib/cli-args");
-const { requiredGroup } = require("./lib/regex-group");
+const { requiredGroup } = require("./lib/regex-group.mts");
 const { caught } = require("./lib/caught.js");
 const { execGit } = require("./lib/git.js");
 

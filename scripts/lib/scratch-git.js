@@ -1,4 +1,4 @@
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 const { scriptRuns, SHELL_NAMES, SHELLS } = require("./script-runs.js");
 
 /**

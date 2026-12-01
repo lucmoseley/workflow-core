@@ -5,7 +5,7 @@ const { readText } = require("./file-read.js");
 const { asObject } = require("./json-shape.js");
 const text = require("./tracker-inject-text.js");
 const { trimEndRun, trimStartRun } = require("./trim-run.mts");
-const { escapeRe } = require("./regex-group.js");
+const { escapeRe } = require("./regex-group.mts");
 const { readJobDir } = require("./job-paths.js");
 
 const TOKEN_SEPARATORS = " \t\n\v\f\r,&+";

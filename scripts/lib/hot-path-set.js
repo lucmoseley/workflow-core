@@ -1,7 +1,7 @@
 const path = require("node:path");
 const { dataOrThrow } = require("./file-read.js");
 const { relativeUnder } = require("./is-under.mts");
-const { requiredGroup } = require("./regex-group.js");
+const { requiredGroup } = require("./regex-group.mts");
 const { isRepoPathList } = require("./repo-path.js");
 const { asObject } = require("./json-shape.js");
 

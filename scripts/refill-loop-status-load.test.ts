@@ -191,7 +191,7 @@ describe("refill-loop.js status's per-call cost (#4821)", () => {
 			"lib/refill-seats.js",
 			"lib/refill-state.js",
 			"lib/refill-wake.js",
-			"lib/regex-group.js",
+			"lib/regex-group.mts",
 			"lib/repo-holds.js",
 			"lib/repo-path.js",
 			"lib/retained-jsonl.js",

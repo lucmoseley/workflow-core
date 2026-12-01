@@ -14,7 +14,7 @@ const { asObject, objectsOrThrow } = require("./lib/json-shape.js");
 const { hostRoot } = require("./lib/host-root.js");
 const { flagValue, parseOrExit } = require("./lib/cli-args");
 const { writeFd } = require("./lib/write-fd.js");
-const { escapeRe } = require("./lib/regex-group.js");
+const { escapeRe } = require("./lib/regex-group.mts");
 const {
 	SELF_PLUGIN_MARKETPLACE,
 	buildSelfMarketplaceEntry,

@@ -9,7 +9,7 @@ const path = require("node:path");
 const { failureReason } = require("./lib/check");
 const { flagValue, parseOrExit } = require("./lib/cli-args");
 const { hostRoot } = require("./lib/host-root");
-const { escapeRe, requiredGroup } = require("./lib/regex-group");
+const { escapeRe, requiredGroup } = require("./lib/regex-group.mts");
 const { isTestKindOrCollectedTest } = require("./lib/test-kind");
 const {
 	fileOrRefresh,
