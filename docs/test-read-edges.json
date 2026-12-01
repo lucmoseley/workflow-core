@@ -27437,6 +27437,7 @@
 			"scripts/lib/guard-dispatch-git-reads.test.ts",
 			"scripts/lib/guard-dispatch.test.ts",
 			"scripts/lib/guard-hosts.test.ts",
+			"scripts/lib/guard-reach.test.ts",
 			"scripts/lib/issue-close.test.ts",
 			"scripts/lib/issue-create-label.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
@@ -30747,7 +30748,6 @@
 			"scripts/commit-paths.test.ts",
 			"scripts/concision-backstop.test.ts",
 			"scripts/dispatch-sessions-probe-load.test.ts",
-			"scripts/lib/cdb.contract.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
@@ -31036,8 +31036,7 @@
 			"scripts/prepare-commit-msg-gate.test.ts",
 			"scripts/queue-lander.test.ts",
 			"scripts/record-divergence.test.ts",
-			"scripts/rule-fallback-template.test.ts",
-			"scripts/score-fix-or-file.test.ts"
+			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/fix-or-file-rates.js": [
 			"scripts/check-guard-errors.test.ts",
@@ -31065,8 +31064,7 @@
 			"scripts/prepare-commit-msg-gate.test.ts",
 			"scripts/queue-lander.test.ts",
 			"scripts/record-divergence.test.ts",
-			"scripts/rule-fallback-template.test.ts",
-			"scripts/score-fix-or-file.test.ts"
+			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/fix-or-file-rehydrate.js": [
 			"scripts/check-guard-errors.test.ts",
@@ -31094,8 +31092,7 @@
 			"scripts/prepare-commit-msg-gate.test.ts",
 			"scripts/queue-lander.test.ts",
 			"scripts/record-divergence.test.ts",
-			"scripts/rule-fallback-template.test.ts",
-			"scripts/score-fix-or-file.test.ts"
+			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/fix-ticket.js": [
 			"scripts/check-guard-errors.test.ts",
@@ -34878,7 +34875,6 @@
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
-			"scripts/lib/read-audit-git.test.ts",
 			"scripts/lib/refill-code.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
@@ -35666,6 +35662,7 @@
 			"scripts/lib/guard-core-testkit.test.ts",
 			"scripts/lib/guard-dispatch.test.ts",
 			"scripts/lib/guard-entry.test.ts",
+			"scripts/lib/guard-reach.test.ts",
 			"scripts/lib/headroom-read.test.ts",
 			"scripts/lib/hook-escape.test.ts",
 			"scripts/lib/hot-path-inject.test.ts",
@@ -37572,7 +37569,6 @@
 			"scripts/check-guard-registry-rule-text.test.ts",
 			"scripts/check-guard-registry-stale.test.ts",
 			"scripts/check-guard-registry.test.ts",
-			"scripts/check-history-trim.test.ts",
 			"scripts/checker-registrations.test.ts",
 			"scripts/commit-msg-dispatch.test.ts",
 			"scripts/commit-paths.test.ts",
@@ -37894,8 +37890,7 @@
 			"scripts/prepare-commit-msg-gate.test.ts",
 			"scripts/queue-lander.test.ts",
 			"scripts/record-divergence.test.ts",
-			"scripts/rule-fallback-template.test.ts",
-			"scripts/session-start-outliving.test.ts"
+			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/hook-cost-testkit.ts": [
 			"scripts/check-guard-errors.test.ts",
@@ -39593,6 +39588,7 @@
 			"scripts/lib/guard-dispatch-git-reads.test.ts",
 			"scripts/lib/guard-dispatch.test.ts",
 			"scripts/lib/guard-hosts.test.ts",
+			"scripts/lib/guard-reach.test.ts",
 			"scripts/lib/if-clause.test.ts",
 			"scripts/lib/issue-close.test.ts",
 			"scripts/lib/issue-create-label.test.ts",
@@ -42217,6 +42213,7 @@
 			"scripts/lib/guard-dispatch.test.ts",
 			"scripts/lib/guard-fires.test.ts",
 			"scripts/lib/guard-hosts.test.ts",
+			"scripts/lib/guard-reach.test.ts",
 			"scripts/lib/headless-sessions.test.ts",
 			"scripts/lib/inject-tracker-docs-host.contract.test.ts",
 			"scripts/lib/issue-close.test.ts",
@@ -49635,7 +49632,6 @@
 			"scripts/commit-paths.test.ts",
 			"scripts/concision-backstop.test.ts",
 			"scripts/dispatch-sessions-probe-load.test.ts",
-			"scripts/lib/cdb.contract.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
 			"scripts/lib/pfn-scan-host.test.ts",
@@ -49689,7 +49685,6 @@
 			"scripts/commit-paths.test.ts",
 			"scripts/concision-backstop.test.ts",
 			"scripts/dispatch-sessions-probe-load.test.ts",
-			"scripts/lib/cdb.contract.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
 			"scripts/lib/pfn-scan.test.ts",
@@ -74473,6 +74468,7 @@
 			"scripts/lib/guard-dispatch-git-reads.test.ts",
 			"scripts/lib/guard-dispatch.test.ts",
 			"scripts/lib/guard-hosts.test.ts",
+			"scripts/lib/guard-reach.test.ts",
 			"scripts/lib/headless-sessions.test.ts",
 			"scripts/lib/headroom-read.test.ts",
 			"scripts/lib/hook-escape.test.ts",
