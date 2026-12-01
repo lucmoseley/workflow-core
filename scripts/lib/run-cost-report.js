@@ -138,15 +138,17 @@ function linesFor({
 		: "";
 	const lines = over.map(({ file, atBase, seconds, recorded, grown }) => {
 		const took = `${PREFIX} ${file} took ${fixed1(seconds)} ${label}`;
+		const cites = readHeaderCites(root, file);
+		const ask = `make it cheaper, or say why in its header (base §X8 (5))${cites.length === 0 ? "" : `; its header cites ${cites.join(", ")}`}.`;
 		if (!atBase)
-			return `${took}, over the ${BUDGET_SECONDS} s budget — new since ${base}: make it cheaper, or say why in its header (base §X8 (5)).`;
+			return `${took}, over the ${BUDGET_SECONDS} s budget — new since ${base}: ${ask}`;
 		if (grown && recorded !== undefined)
-			return `${took}, ${(seconds / recorded).toFixed(2)}x its ${fixed1(recorded)} s on ${ciRun} — grown past the ${GROWTH_BAND}x noise band: make it cheaper, or say why in its header (base §X8 (5)).`;
+			return `${took}, ${(seconds / recorded).toFixed(2)}x its ${fixed1(recorded)} s on ${ciRun} — grown past the ${GROWTH_BAND}x noise band: ${ask}`;
 		const judged =
 			recorded === undefined
 				? `unjudged, ${record ? `${ciRun} holding no row for it` : "no CI record read"}`
 				: `within ${GROWTH_BAND}x of its ${fixed1(recorded)} s on ${ciRun}, so base §X8 (5) excepts it`;
-		return `${took}, over the ${BUDGET_SECONDS} s budget — pre-existing at ${base}, ${judged}; its speed-up's open ticket: ${keptText(findTicket(file), readHeaderCites(root, file))}.`;
+		return `${took}, over the ${BUDGET_SECONDS} s budget — pre-existing at ${base}, ${judged}; its speed-up's open ticket: ${keptText(findTicket(file), cites)}.`;
 	});
 	const grownCount = timed.filter((t) => t.grown).length;
 	const unjudged = timed.filter(
