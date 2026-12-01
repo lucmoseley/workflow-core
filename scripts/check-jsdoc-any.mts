@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type * as Ts from "typescript";
-import type { CheckSpec, Ctx } from "./lib/check.js";
+import type { CheckSpec, Ctx, FaultItem } from "./lib/check.js";
 import { baselineOf, runCheck } from "./lib/check.js";
 import { spawnGitSync } from "./lib/git.js";
 import { hostPackage } from "./lib/host-package.js";
@@ -147,6 +147,68 @@ function siteLine(rel: string, site: Site): string {
 	return `${rel}:${site.line} \`${site.annotation}\``;
 }
 
+function sitesOf(finding: unknown): { file: string; sites: Site[] } | null {
+	if (typeof finding !== "object" || finding === null) return null;
+	const file: unknown = Reflect.get(finding, "file");
+	const sites: unknown = Reflect.get(finding, "sites");
+	if (typeof file !== "string" || !Array.isArray(sites)) return null;
+	const read: Site[] = [];
+	for (const s of sites as unknown[]) {
+		if (typeof s !== "object" || s === null) continue;
+		const line: unknown = Reflect.get(s, "line");
+		const annotation: unknown = Reflect.get(s, "annotation");
+		if (typeof line === "number" && typeof annotation === "string")
+			read.push({ line, annotation });
+	}
+	return { file, sites: read };
+}
+
+function addedSites(staged: Site[], base: Site[]): Site[] {
+	const left = [...base];
+	const take = (match: (b: Site) => boolean): boolean => {
+		const at = left.findIndex(match);
+		if (at < 0) return false;
+		left.splice(at, 1);
+		return true;
+	};
+	const unpaired = staged.filter(
+		(s) => !take((b) => b.annotation === s.annotation && b.line === s.line),
+	);
+	return unpaired.filter((s) => !take((b) => b.annotation === s.annotation));
+}
+
+function baseSites(
+	baseline: Record<string, unknown> | undefined,
+): Map<string, Site[]> {
+	const out = new Map<string, Site[]>();
+	const findings: unknown = baseline?.findings;
+	for (const f of Array.isArray(findings) ? (findings as unknown[]) : []) {
+		const read = sitesOf(f);
+		if (read) out.set(read.file, read.sites);
+	}
+	return out;
+}
+
+function settle(
+	_ctx: Ctx,
+	added: FaultItem[],
+	{ baseline }: { baseline: Record<string, unknown> | undefined },
+): { refuse: FaultItem[]; remedy: string[] } {
+	const before = baseSites(baseline);
+	const refuse = added.map((f) => {
+		const read = sitesOf(f.item);
+		if (!read) return f;
+		const had = before.get(read.file) ?? [];
+		const fresh = addedSites(read.sites, had);
+		const sites = fresh.map((s) => siteLine(read.file, s)).join(", ");
+		return {
+			...f,
+			line: `${f.key}: ${read.file} goes from ${had.length} to ${read.sites.length} JSDoc \`any\`, adding ${sites}.`,
+		};
+	});
+	return { refuse, remedy: [REMEDY] };
+}
+
 export const SPEC: CheckSpec = {
 	name: "jsdoc-any",
 	usage:
@@ -157,6 +219,7 @@ export const SPEC: CheckSpec = {
 		profile: "jsdoc-any",
 		materialise: "blobs",
 		pathspecs: (ctx) => touched(ctx),
+		settle,
 		refuse(ctx) {
 			if (touched(ctx).length === 0)
 				ctx.skip(
@@ -187,7 +250,7 @@ export const SPEC: CheckSpec = {
 			if (sites.length === 0) continue;
 			total += sites.length;
 			const message = `${rel} carries ${sites.length} JSDoc \`any\`: ${sites.map((s) => siteLine(rel, s)).join(", ")}. ${REMEDY}`;
-			const data = { file: rel, count: sites.length };
+			const data = { file: rel, count: sites.length, sites };
 			if (listing) ctx.warn("JSDOC-ANY", message, data);
 			else ctx.fail("JSDOC-ANY", message, data);
 			if (listing)

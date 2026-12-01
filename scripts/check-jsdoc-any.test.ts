@@ -124,7 +124,45 @@ describe("check-jsdoc-any --against", () => {
 		const r = gate();
 
 		expect(r.status).toBe(1);
-		expect(r.out).toContain("scripts/held.js carries 2 JSDoc `any`");
+		expect(r.out).toContain(
+			"scripts/held.js goes from 1 to 2 JSDoc `any`, adding scripts/held.js:1 `@param {Map<any, any>}`, scripts/held.js:1 `@param {Map<any, any>}`.",
+		);
+	});
+
+	it("refuses a rise from N to N+1, naming only the added site", () => {
+		const held = `${fn("@param {any} a", "f")}${fn("@returns {*}", "g")}`;
+		put("scripts/held.js", held);
+		commitAll();
+		put("scripts/held.js", `${held}${fn("@param {any[]} a", "h")}`);
+		git("add", "-A");
+
+		const r = gate();
+
+		expect(r.status).toBe(1);
+		expect(r.out).toContain(
+			"scripts/held.js goes from 2 to 3 JSDoc `any`, adding scripts/held.js:11 `@param {any[]}`.",
+		);
+		expect(r.out).not.toContain("scripts/held.js:1 `@param {any}`");
+		expect(r.out).not.toContain("scripts/held.js:6 `@returns {*}`");
+		expect(r.out).toContain("Write `unknown` and narrow it before use");
+	});
+
+	it("names the added repeat of a held annotation, not the held one", () => {
+		put("scripts/held.js", fn("@param {any} a", "f"));
+		commitAll();
+		put(
+			"scripts/held.js",
+			`${fn("@param {any} a", "f")}${fn("@param {any} a", "g")}`,
+		);
+		git("add", "-A");
+
+		const r = gate();
+
+		expect(r.status).toBe(1);
+		expect(r.out).toContain(
+			"goes from 1 to 2 JSDoc `any`, adding scripts/held.js:6 `@param {any}`.",
+		);
+		expect(r.out).not.toContain("scripts/held.js:1 `@param {any}`");
 	});
 
 	it("passes a .mts file and a test file, which it does not judge", () => {
