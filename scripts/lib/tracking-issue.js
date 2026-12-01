@@ -2,7 +2,12 @@ const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { GH_TIMEOUT_MS, gh, ghIssueListAll } = require("./gh");
+const {
+	GH_TIMEOUT_MS,
+	gh,
+	ghIssueListAll,
+	ghIssuesWithLabel,
+} = require("./gh");
 const { asObject, labelNames, stringOrEmpty } = require("./json-shape.js");
 
 const issueBodyScript = () =>
@@ -11,37 +16,47 @@ const issueBodyScript = () =>
 /** @typedef {{ number: number, title: string, labels: string[], closedAt: string | null, createdAt: string }} TrackingRow */
 
 /**
+ * @param {unknown} row
+ * @param {"closedAt" | "closed_at"} closedKey
+ * @param {"createdAt" | "created_at"} createdKey
+ * @returns {TrackingRow}
+ */
+function toTrackingRow(row, closedKey, createdKey) {
+	const r = asObject(row);
+	if (typeof r?.number !== "number" || typeof r.title !== "string")
+		throw new Error("gh answered an issue row with no number or title");
+	const closedAt = r[closedKey];
+	return {
+		number: r.number,
+		title: r.title,
+		labels: labelNames(r.labels),
+		closedAt: typeof closedAt === "string" && closedAt ? closedAt : null,
+		createdAt: stringOrEmpty(r[createdKey]),
+	};
+}
+
+/**
  * @param {{ label?: string, repo?: string }} spec
  * @param {"open" | "closed" | "all"} state
  * @param {import("node:child_process").ExecFileSyncOptions} opts
  * @returns {TrackingRow[]}
  */
 function readRows({ label, repo }, state, opts) {
-	const rows = ghIssueListAll(
+	if (label)
+		return ghIssuesWithLabel(state, label, { repo, opts }).map((row) =>
+			toTrackingRow(row, "closed_at", "created_at"),
+		);
+	return ghIssueListAll(
 		"issues",
 		[
 			"--state",
 			state,
-			...(label ? ["--label", label] : []),
 			...(repo ? ["--repo", repo] : []),
 			"--json",
 			"number,title,labels,closedAt,createdAt",
 		],
 		opts,
-	);
-	return rows.map((row) => {
-		const r = asObject(row);
-		if (typeof r?.number !== "number" || typeof r.title !== "string")
-			throw new Error("gh issue list answered a row with no number or title");
-		return {
-			number: r.number,
-			title: r.title,
-			labels: labelNames(r.labels),
-			closedAt:
-				typeof r.closedAt === "string" && r.closedAt ? r.closedAt : null,
-			createdAt: stringOrEmpty(r.createdAt),
-		};
-	});
+	).map((row) => toTrackingRow(row, "closedAt", "createdAt"));
 }
 
 /**
