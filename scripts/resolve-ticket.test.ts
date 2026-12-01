@@ -2,7 +2,6 @@
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -19,7 +18,9 @@ import { type GhStubServer, serveGhStub, stubGhScript } from "./lib/gh-stub";
 import { hexShaCommit } from "./lib/hex-sha-fixture";
 import { runInProcess } from "./lib/run-in-process";
 
-const { digestOf } = createRequire(__filename)("./lib/census-digest.js");
+const {
+	digestOf,
+}: typeof import("./lib/census-digest.js") = require("./lib/census-digest.js");
 
 const SCRIPT = path.resolve(__dirname, "resolve-ticket.js");
 const ME = "sess-me";

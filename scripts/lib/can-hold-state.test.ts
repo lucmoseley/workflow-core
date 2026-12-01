@@ -4,8 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
-const { canHoldState, pinnedOrFirstUsable } = require("./can-hold-state.js");
+import { canHoldState, pinnedOrFirstUsable } from "./can-hold-state.js";
 
 let root: string;
 

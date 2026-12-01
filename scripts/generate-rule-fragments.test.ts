@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { PROGRAM, SOURCES } from "./generate-rule-fragments.js";
 import { dispatch } from "./lib/precommit-dispatch.js";
 import { registerTempCleanup, stagedRepo } from "./lib/precommit-gate-harness";
 import { buildRepoPorts } from "./lib/precommit-gate-testkit";
@@ -244,8 +245,6 @@ describe("the source list", () => {
 describe("the pre-commit row (#3118, #5172)", () => {
 	const temps = registerTempCleanup(afterEach);
 	const row = GATES.find((g) => g.id === "rule-fragments");
-	const { PROGRAM, SOURCES } =
-		require("./generate-rule-fragments.js") as typeof import("./generate-rule-fragments.js");
 
 	async function arms(staged: Record<string, string>): Promise<boolean> {
 		if (!row || !("computed" in row.arm)) throw new Error("no computed row");

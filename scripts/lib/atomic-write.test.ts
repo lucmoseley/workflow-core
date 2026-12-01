@@ -1,13 +1,10 @@
 // @vitest-environment node
 
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-const load = createRequire(__filename);
-const { asidePid, writeFileAtomic } = load("./atomic-write.js");
+import { asidePid, writeFileAtomic } from "./atomic-write.js";
 
 let dir: string;
 let file: string;

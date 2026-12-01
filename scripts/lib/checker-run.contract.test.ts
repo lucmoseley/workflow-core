@@ -3,16 +3,16 @@
 import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
+import { parseEnvelope } from "./check-envelope.js";
+import { runChecker, startChecker } from "./checker-run.js";
 import {
 	CHECKER_ENVELOPES,
 	checkerFake,
 	WSL_UNREAD_ENVELOPE,
 } from "./checker-run-fake";
 import { morningReviewFixture } from "./morning-review-fixture";
+import { present } from "./present-testkit";
 import { WSL_KERNEL, writeOsrelease, writeWsl } from "./wsl-fake";
-
-const { runChecker, startChecker } = require("./checker-run.js");
-const { parseEnvelope } = require("./check-envelope.js");
 
 const sb = freshSandbox();
 const { buildRunEnv, seed, wfc } = morningReviewFixture(
@@ -74,10 +74,13 @@ it.each([
 			if (value !== undefined && process.env[key] !== value)
 				vi.stubEnv(key, value);
 		const real = await run();
-		const realEnvelope = parseEnvelope(real.stdout ?? "");
-		expect(realEnvelope, JSON.stringify(real)).not.toBeNull();
-		const fake = parseEnvelope(
-			checkerFake({ [script]: envelope }).runChecker(script).stdout,
+		const parsed = parseEnvelope(real.stdout ?? "");
+		expect(parsed, JSON.stringify(real)).not.toBeNull();
+		const realEnvelope = present(parsed);
+		const fake = present(
+			parseEnvelope(
+				checkerFake({ [script]: envelope }).runChecker(script).stdout ?? "",
+			),
 		);
 		expect(fake).toEqual(envelope);
 		expect(shapeOf(fake)).toEqual(shapeOf(realEnvelope));

@@ -14,6 +14,7 @@ export const SCRIPTS = path.join(__dirname, "..");
 export const STEPS: typeof import("./post-commit-steps.js") = load(
 	"./post-commit-steps.js",
 );
+const { checkInProcess }: typeof import("./check.js") = load("./check.js");
 
 export interface Io {
 	cwd: string;
@@ -52,7 +53,7 @@ export const programs: Programs = {
 		return fake ? { ...real, PROGRAM: fake } : real;
 	},
 	check: (spec, argv, opts) =>
-		(checkFake.now ?? load("./check.js").checkInProcess)(spec, argv, opts),
+		(checkFake.now ?? checkInProcess)(spec, argv, opts),
 };
 
 export function stubProgram(script: Program, impl: (io: ProgramIo) => Result) {
