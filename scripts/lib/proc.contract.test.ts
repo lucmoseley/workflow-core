@@ -3,6 +3,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import fs from "node:fs";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { readTreePssKb } from "./admission.js";
 import { mkScratchDir } from "./git-fixture";
 import {
 	buildLaunchEntry,
@@ -28,10 +29,6 @@ import { readGuestDisk } from "./wsl-disk-host.js";
 
 const { readProcCwd } = require("./claude-sessions.js") as {
 	readProcCwd: (pid: string, proc?: string) => string | null;
-};
-
-const { readTreePssKb } = require("./admission.js") as {
-	readTreePssKb: (pid: number) => number;
 };
 
 const { sample } = require("./cpu-sample.js") as {

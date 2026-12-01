@@ -2,12 +2,12 @@
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { readProcStartOf } from "./lib/arbiter-proc";
+import { recordObservation } from "./lib/arbiter-store.js";
 import {
 	AS_ROOT,
 	buildLockRecord,
@@ -27,8 +27,6 @@ import {
 	buildToolCall,
 } from "./lib/transcript-testkit";
 
-const require_ = createRequire(__filename);
-const arbiter = require_("./lib/arbiter-store.js");
 // code-edges loads: lib/hook-block.js
 
 const GUARD = path.join(__dirname, "guard-uncommitted-work.js");
@@ -534,7 +532,12 @@ describe("a live neighbour's observation subtracts the path (mantahostels#2282)"
 		vi.stubEnv("CLAUDE_PROJECT_DIR", root);
 		vi.stubEnv("CLAUDE_CONFIG_DIR", path.join(root, ".claude-home"));
 		try {
-			const sha = arbiter.recordObservation(rel, { sessionId: owner });
+			const sha = recordObservation(rel, {
+				sessionId: owner,
+				pid: null,
+				procStart: null,
+				durable: false,
+			});
 			expect(sha, `no observation was minted for ${rel}`).not.toBeNull();
 		} finally {
 			vi.stubEnv("CLAUDE_PROJECT_DIR", CLAUDE_PROJECT_DIR);

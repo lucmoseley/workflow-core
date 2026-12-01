@@ -9,6 +9,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { defineTemplate, emptyRepoTemplate } from "./git-fixture";
+import { parseJsonl } from "./jsonl.js";
 import { keptSpawn } from "./kept-spawn.js";
 import { listingId } from "./listing-id.js";
 import { lookup, record } from "./pass-store.js";
@@ -33,7 +34,6 @@ const readsOf = (audit: Audit | undefined): Reads => {
 
 const require = createRequire(import.meta.url);
 const { buildVerdictOf } = require("./read-audit-provenance.js");
-const { parseJsonl } = require("./jsonl.js");
 
 const GUARD_DIR = path.join(__dirname, "host-git-guard");
 
@@ -1638,7 +1638,10 @@ describe("the routes still open after #4982 (#4997)", () => {
 				.flatMap(
 					(f) => parseJsonl(fs.readFileSync(path.join(log, f), "utf8")).rows,
 				)
-				.filter((e) => e.k === "child" && e.args?.includes(word))
+				.filter(
+					(e) =>
+						e.k === "child" && Array.isArray(e.args) && e.args.includes(word),
+				)
 				.flatMap((e) => e.hands ?? []);
 		};
 

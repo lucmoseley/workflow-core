@@ -22,6 +22,7 @@ import {
 	vi,
 } from "vitest";
 import { tmpRootWithMarkers } from "./lib/admission-testkit";
+import { readCurrentBootId, readProcStartOf } from "./lib/arbiter-proc.js";
 import type { LockRecord, ReadLock } from "./lib/arbiter-records.js";
 import {
 	buildArbiterCli,
@@ -52,6 +53,7 @@ import { writeEnviron } from "./lib/proc-fake";
 import { isDead } from "./lib/process-fixture";
 import { render as renderReadEdges } from "./lib/read-edges-render.js";
 import { gitIn, gitTrimmedIn } from "./lib/repo-tree-testkit";
+import { runInProcess } from "./lib/run-in-process.js";
 import { MEMORY_ENV } from "./lib/run-memory.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 import {
@@ -3985,7 +3987,6 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 	} = require("./lib/isolated-worktree.js");
 	const isolatedFlag = "--isolated";
 	const worktreeDir = path.join(".claude", "worktrees");
-	const arbiterProc = require("./lib/arbiter-proc.js");
 
 	const repoWithDepsTemplate = defineTemplate((dir) => {
 		const hooks = path.join(dir, "no-hooks");
@@ -4019,8 +4020,8 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 		path: lockPath,
 		sessionId: "other",
 		pid: process.pid,
-		procStart: arbiterProc.readProcStartOf(process.pid),
-		bootId: arbiterProc.readCurrentBootId(),
+		procStart: readProcStartOf(process.pid),
+		bootId: readCurrentBootId(),
 		claimedAt: new Date().toISOString(),
 		claimId: "claim",
 		blob: null,
@@ -4536,7 +4537,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 				CLAUDE_PROJECT_DIR: projectDir,
 				CLAUDE_CONFIG_DIR: path.join(home, ".claude"),
 			};
-			const credited = require("./lib/run-in-process.js").runInProcess(
+			const credited = runInProcess(
 				path.join(__dirname, "guard-dispatch.js"),
 				[],
 				{
@@ -4557,7 +4558,6 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 			expect(
 				attributeDirty(["scripts/bash-written.ts", "scripts/never.ts"], {
 					sessionId: "bash-session",
-					ledger: require("./lib/arbiter-store.js"),
 				}),
 			).toEqual({
 				mine: ["scripts/bash-written.ts"],

@@ -1,14 +1,17 @@
 // @vitest-environment node
 
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
-const load = createRequire(__filename);
-const { isZeroed, parseJsonlRow, parseJsonl, readJsonl, readLastJsonlRow } =
-	load("./jsonl.js");
+import {
+	isZeroed,
+	parseJsonl,
+	parseJsonlRow,
+	readJsonl,
+	readLastJsonlRow,
+} from "./jsonl.js";
+import { present } from "./present-testkit";
 
 let dir: string;
 beforeEach(() => {
@@ -214,7 +217,9 @@ describe("readLastJsonlRow", () => {
 		"gives the row readJsonl ends on: %s",
 		(_name, text) => {
 			const file = write(text);
-			expect(readLastJsonlRow(file)).toEqual(readJsonl(file).rows.at(-1));
+			expect(readLastJsonlRow(file)).toEqual(
+				present(readJsonl(file)).rows.at(-1),
+			);
 		},
 	);
 
@@ -224,7 +229,7 @@ describe("readLastJsonlRow", () => {
 			const file = write(text);
 			const odd = (row: Record<string, unknown>) => row.a === 1;
 			expect(readLastJsonlRow(file, odd)).toEqual(
-				readJsonl(file).rows.filter(odd).at(-1),
+				present(readJsonl(file)).rows.filter(odd).at(-1),
 			);
 		},
 	);

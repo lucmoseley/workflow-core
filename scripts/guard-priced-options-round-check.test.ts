@@ -7,6 +7,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { sweptMarkers } from "./lib/arbiter-testkit";
 import { coreFile, seenFrom } from "./lib/core-path-testkit";
+import { readJsonl } from "./lib/jsonl.js";
 import { markersDir } from "./lib/marker-root.js";
 import {
 	CLOSE_CHECK_LOG,
@@ -33,7 +34,11 @@ import {
 	withUnloadable,
 } from "./lib/priced-options-testkit";
 import { logPath } from "./lib/refusal-log.js";
-import { firstDrafts, MIN_CALLS } from "./lib/round-check.js";
+import {
+	firstDrafts,
+	MIN_CALLS,
+	type RoundLogKind,
+} from "./lib/round-check.js";
 import { readRuleText } from "./lib/rule-text";
 import { readStopGuardReason } from "./lib/stop-guard-testkit";
 import {
@@ -47,7 +52,6 @@ import {
 
 const GUARD = path.join(__dirname, "guard-priced-options.js");
 const req = createRequire(__filename);
-const { readJsonl } = req("./lib/jsonl.js");
 const { API_PROMPT } = req("./lib/loop-prompts.js");
 
 const { reset, founder, notification, buildSiblingBlock, stopFeedback } =
@@ -106,7 +110,34 @@ const RESENT = "re-sent with no tool call since this check refused it";
 const CLOSE = "so the recommendation could flip";
 
 const { counter, seed } = sessionCounters(() => ({ dir, sid }));
-const readLog = () => readJsonl(logPath(dir, ROUND_CHECK_LOG))?.rows ?? [];
+const ROUND_LOG_KINDS: ReadonlySet<unknown> = new Set<RoundLogKind>([
+	"refused",
+	"refused-misshapen",
+	"passed-after-refusal",
+	"passed-at-cap",
+	"passed-unrefused",
+]);
+type RoundLogRow = Record<string, unknown> & {
+	session: string;
+	at: string;
+	kind: RoundLogKind;
+	round: string;
+	callsBefore?: number | null;
+	firstSent?: string;
+};
+const isRoundLogRow = (r: Record<string, unknown>): r is RoundLogRow =>
+	typeof r.session === "string" &&
+	typeof r.at === "string" &&
+	ROUND_LOG_KINDS.has(r.kind) &&
+	typeof r.round === "string" &&
+	(r.callsBefore == null || typeof r.callsBefore === "number") &&
+	(r.firstSent === undefined || typeof r.firstSent === "string");
+const readLog = (): RoundLogRow[] =>
+	(readJsonl(logPath(dir, ROUND_CHECK_LOG))?.rows ?? []).map((r) => {
+		if (!isRoundLogRow(r))
+			throw new Error(`a misshapen round-check log row: ${JSON.stringify(r)}`);
+		return r;
+	});
 const buildLine = (fields: Record<string, unknown>) => ({
 	at: expect.any(String),
 	session: sid,

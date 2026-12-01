@@ -4,7 +4,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { suiteRungMb, WHOLE_SUITE_WORKERS } from "./admission.js";
+import {
+	SUITE_MAX,
+	suiteRungMb,
+	WHOLE_SUITE_MAX,
+	WHOLE_SUITE_WORKERS,
+} from "./admission.js";
+import { pidAlive } from "./arbiter-proc.js";
 import { yieldToWhole } from "./cpu-yield.js";
 import { waitForGate } from "./gate-wait.js";
 import { mkScratchDir } from "./git-fixture";
@@ -38,9 +44,6 @@ import {
 } from "./suite-queue.js";
 import { tscDenial } from "./tsc-slot";
 import { WHOLE_SLOT_BOUND } from "./whole-slot-bound";
-
-const { pidAlive } = require("./arbiter-proc.js");
-const { SUITE_MAX, WHOLE_SUITE_MAX } = require("./admission.js");
 
 const buildWeighed = (files: number | null) => ({
 	resolvedFiles: files,

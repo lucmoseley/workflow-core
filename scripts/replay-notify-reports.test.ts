@@ -5,14 +5,21 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readCurrentBootId, readProcStartOf } from "./lib/arbiter-proc.js";
 import { buildStartEnv, writeJobRecord } from "./lib/background-start-testkit";
+import {
+	base,
+	DEFAULT_STALE_MS,
+	type Outcome,
+	readReport,
+	reportFile,
+	writeReport,
+} from "./lib/notify-report.js";
 import { runRecordFile } from "./lib/notify-report-testkit";
 import { runInProcess } from "./lib/run-in-process";
 import { useScratchCore } from "./lib/scratch-core-testkit";
 
 const require_ = createRequire(__filename);
-const notify = require_("./lib/notify-report.js");
-const proc = require_("./lib/arbiter-proc.js");
 const stamps = require_("./lib/delivery-stamp.js");
 const REAPER = "reap-finished-sessions";
 
@@ -44,13 +51,20 @@ const report = (
 	{
 		agoMs = 0,
 		outcome = "WARN",
-		stamp = null as string | null,
-		stamps: carriedStamps = undefined as Record<string, string> | undefined,
-		durationMs = null as number | null,
-		maxAgeMs = null as number | null,
+		stamp = null,
+		stamps: carriedStamps,
+		durationMs = null,
+		maxAgeMs = null,
+	}: {
+		agoMs?: number;
+		outcome?: Outcome;
+		stamp?: string | null;
+		stamps?: Record<string, string>;
+		durationMs?: number | null;
+		maxAgeMs?: number | null;
 	} = {},
 ) =>
-	notify.writeReport(checker, {
+	writeReport(checker, {
 		outcome,
 		text,
 		stamp,
@@ -164,7 +178,7 @@ const deadRun = (checker: string, startedAt = new Date().toISOString()) =>
 			startedAt,
 			pid: 4_194_303,
 			procStart: "1",
-			bootId: proc.readCurrentBootId(),
+			bootId: readCurrentBootId(),
 		}),
 	);
 
@@ -175,16 +189,13 @@ const liveRun = (checker: string) =>
 			checker,
 			startedAt: new Date().toISOString(),
 			pid: process.pid,
-			procStart: proc.readProcStartOf(process.pid),
-			bootId: proc.readCurrentBootId(),
+			procStart: readProcStartOf(process.pid),
+			bootId: readCurrentBootId(),
 		}),
 	);
 
 const shownFile = (checker: string) =>
-	path.join(
-		notify.base(),
-		`${checker.replace(/[^A-Za-z0-9_-]/g, "-")}.shown.json`,
-	);
+	path.join(base(), `${checker.replace(/[^A-Za-z0-9_-]/g, "-")}.shown.json`);
 
 const backdateShown = (checker: string, start: number, agoMs: number) =>
 	fs.writeFileSync(
@@ -206,7 +217,7 @@ beforeEach(() => {
 	vi.stubEnv("WFC_CLAUDE_CONFIG_C", undefined);
 	vi.stubEnv("WFC_NOTIFY_PERSIST", undefined);
 	fs.mkdirSync(repo, { recursive: true });
-	fs.mkdirSync(notify.base(), { recursive: true });
+	fs.mkdirSync(base(), { recursive: true });
 	useScratchCore(dir);
 	wireRoster(DEFAULT_ROSTER);
 });
@@ -244,14 +255,14 @@ describe("injecting what the producers persisted", () => {
 	it("does not count an old empty report as one dropped for staleness", () => {
 		report("ci-status", "", {
 			outcome: "OK",
-			agoMs: notify.DEFAULT_STALE_MS + 60_000,
+			agoMs: DEFAULT_STALE_MS + 60_000,
 		});
 		expect(read("--notify").out).toBe("");
 	});
 
 	it("survives a corrupt report beside good ones, and names it", () => {
 		report("ghost-jobs", "WARN: 2 ghost job(s)\n");
-		fs.writeFileSync(notify.reportFile("ci-status"), "{ half-writ");
+		fs.writeFileSync(reportFile("ci-status"), "{ half-writ");
 
 		const { out } = read("--notify");
 		expect(out).toContain("WARN: 2 ghost job(s)");
@@ -384,7 +395,7 @@ describe("showing a report once", () => {
 describe("a report too old to be true", () => {
 	it("drops a stale report rather than showing it as current", () => {
 		report("ci-status", "FAIL: the suite is red\n", {
-			agoMs: notify.DEFAULT_STALE_MS + 60_000,
+			agoMs: DEFAULT_STALE_MS + 60_000,
 		});
 
 		const { out } = read("--notify");
@@ -395,7 +406,7 @@ describe("a report too old to be true", () => {
 
 	it("shows one just inside the bound", () => {
 		report("ci-status", "FAIL: the suite is red\n", {
-			agoMs: notify.DEFAULT_STALE_MS - 60_000,
+			agoMs: DEFAULT_STALE_MS - 60_000,
 		});
 		expect(read("--notify").out).toContain("the suite is red");
 	});
@@ -436,7 +447,7 @@ describe("a report too old to be true", () => {
 
 	it("a hand run shows it, marked", () => {
 		report("ci-status", "FAIL: the suite is red\n", {
-			agoMs: notify.DEFAULT_STALE_MS + 60_000,
+			agoMs: DEFAULT_STALE_MS + 60_000,
 		});
 		const { out } = read();
 		expect(out).toContain("the suite is red");
@@ -712,7 +723,7 @@ describe("a producer the repo's hooks no longer wire", () => {
 	it("is not counted among the reports dropped as stale", () => {
 		unwire();
 		report("ghost-jobs", "WARN: 2 ghost job(s)\n", {
-			agoMs: notify.DEFAULT_STALE_MS + 60_000,
+			agoMs: DEFAULT_STALE_MS + 60_000,
 		});
 		expect(read("--notify").out).not.toContain("dropped as stale");
 	});
@@ -725,7 +736,7 @@ describe("a producer the repo's hooks no longer wire", () => {
 
 	it("is not named UNREADABLE for a report file that will not parse", () => {
 		unwire();
-		fs.writeFileSync(notify.reportFile("ghost-jobs"), "{ half-writ");
+		fs.writeFileSync(reportFile("ghost-jobs"), "{ half-writ");
 		expect(read("--notify").out).not.toContain("will not parse");
 	});
 
@@ -949,7 +960,7 @@ describe("persist mode", () => {
 			cwd: path.resolve(__dirname, ".."),
 		});
 		expect(r.stdout).toContain("WARN: 2 ghost job(s)");
-		expect(notify.readReport("replay-notify-reports")).toBeNull();
+		expect(readReport("replay-notify-reports")).toBeNull();
 	});
 });
 

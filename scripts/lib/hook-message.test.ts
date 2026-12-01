@@ -11,7 +11,7 @@ const {
 	readMessageText,
 	transcriptPath,
 } = require("./hook-message.js");
-const hookRecord = require("./hook-record.js");
+const hookRecord: typeof import("./hook-record.js") = require("./hook-record.js");
 
 let root: string;
 const SID = "a-session-id";

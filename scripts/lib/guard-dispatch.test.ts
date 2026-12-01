@@ -15,6 +15,7 @@ import {
 import { readGuardErrorsLog } from "./guard-errors-log";
 import { hostAdapters } from "./guard-host-ports.js";
 import { dispatch } from "./guard-judge.js";
+import { writeLatches } from "./guard-render.js";
 import { readHookPersistChars } from "./rule-emission.js";
 import { runInProcess } from "./run-in-process";
 import { shellQuote } from "./sh-quote.mts";
@@ -37,17 +38,6 @@ const { loadCores } = require("./guard-core-load.js") as {
 		event: string,
 		options?: { keep?: (row: Core) => boolean; manifest?: string },
 	) => Core[];
-};
-
-const { writeLatches } = require("./guard-render.js") as {
-	writeLatches: (
-		env: {
-			root: string;
-			payload: Record<string, unknown>;
-			log: (what: string) => void;
-		},
-		latches: { name: string }[],
-	) => void;
 };
 
 let dir: string;

@@ -3,6 +3,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, expect, it } from "vitest";
+import { readJsonl } from "./jsonl.js";
+import { present } from "./present-testkit";
 import { writeEnviron } from "./proc-fake";
 import {
 	armCeiling,
@@ -16,7 +18,6 @@ import {
 } from "./suite-ceiling.js";
 
 const CEILING_ENV = "WFC_SUITE_CEILING_MS";
-const { readJsonl } = require("./jsonl.js");
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -185,13 +186,18 @@ it("asks the real process table, not the fixture's listing, whether an owner liv
 });
 
 it("counts a gate's kill line under #5320's signature, and never a bare run's or the suite-ceiling tests' printed line", () => {
-	const entry = readJsonl(
-		path.join(__dirname, "../../docs/data/outcome-signatures.jsonl"),
-	).rows.find(
-		(r: { issue: string }) =>
-			r.issue === "lucmoseley/workflow-core-tracker#5320",
-	);
-	const signature = new RegExp(entry.signature.pattern);
+	const entry = present(
+		readJsonl(path.join(__dirname, "../../docs/data/outcome-signatures.jsonl")),
+	).rows.find((r) => r.issue === "lucmoseley/workflow-core-tracker#5320");
+	const held = entry?.signature;
+	if (
+		typeof held !== "object" ||
+		held === null ||
+		!("pattern" in held) ||
+		typeof held.pattern !== "string"
+	)
+		throw new Error("#5320's row carries no signature pattern");
+	const signature = new RegExp(held.pattern);
 	const run = { elapsed: CEILING_MS, ceiling: CEILING_MS };
 	expect(ceilingHeadline("'npm run test'", run)).toMatch(signature);
 	for (const what of ["vitest", "pytest"])
