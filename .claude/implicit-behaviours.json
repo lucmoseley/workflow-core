@@ -253,6 +253,12 @@
 		"DEFEAT": "the host's `disabled` list naming `inject-founder-wording`; otherwise none — keyed to the prompt's wording.",
 		"TREE": "host — injects rule texts and the host root's corpus config"
 	},
+	"scripts/inject-job-scratch-path.js": {
+		"IMPLICIT": "in a background job (a set, readable CLAUDE_JOB_DIR), at every SessionStart source, pastes a notice naming the preamble's job-dir tmp/ as not for scratch, the session tree's .claude/tmp/ and the -<first eight session-id characters> name ending, without the session asking (#6217).",
+		"JUSTIFIED": "fail-safe — the harness preamble sends scratch to the job dir, which the job-dir-scratch deny refuses; telling the session first spares the refused call. Refuses nothing.",
+		"DEFEAT": "none; silent outside a job. A payload that does not parse, an unreadable job dir and an unresolvable tree each print nothing and log to the guard-error log `npm run check:guard-errors` reads.",
+		"TREE": "session — the git top level of the payload's cwd"
+	},
 	"scripts/inject-tracker-docs.js": {
 		"IMPLICIT": "pastes the tracker overrides and the priced-options shape (a pointer to it where Core voice loads, #2039), and hands each of the seven tracker commands its own residue index of rule ids (mantahostels#2499), and names an issue whose `takes:` label is another command's (#1164), into the context of that command, at UserPromptSubmit and SessionStart, without the session asking.",
 		"JUSTIFIED": "fail-safe — the rules' own home is not auto-loaded, and the vendored skills carry them only by a per-skill declared edit (mantahostels#1826), so an uninjected session follows the vendored instructions instead.",

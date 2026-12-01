@@ -33,7 +33,7 @@
 		"source": "#2263, #5359, #5384"
 	},
 	"hooks": {
-		"total": 66,
+		"total": 67,
 		"byEvent": {
 			"PreToolUse": 2,
 			"PostToolUse": 8,
@@ -43,7 +43,7 @@
 			"Stop": 18,
 			"SubagentStop": 1,
 			"PreCompact": 2,
-			"SessionStart": 25,
+			"SessionStart": 26,
 			"SessionEnd": 1
 		}
 	},
@@ -113,7 +113,8 @@
 		"SessionStart scripts/check-idle-efforts.js": "command -v node >/dev/null 2>&1 && WFC_NOTIFY_PERSIST=1 node \"${CLAUDE_PLUGIN_ROOT}\"/../scripts/check-idle-efforts.js --notify || true",
 		"Stop scripts/practice-guard.sh": "\"${CLAUDE_PLUGIN_ROOT}\"/../scripts/practice-guard.sh stop",
 		"SessionStart scripts/machine-figures.sh": "\"${CLAUDE_PLUGIN_ROOT}\"/../scripts/machine-figures.sh",
-		"SubagentStop scripts/guard-automode-refusal.js": "command -v node >/dev/null 2>&1 && node \"${CLAUDE_PLUGIN_ROOT}\"/../scripts/guard-automode-refusal.js || true"
+		"SubagentStop scripts/guard-automode-refusal.js": "command -v node >/dev/null 2>&1 && node \"${CLAUDE_PLUGIN_ROOT}\"/../scripts/guard-automode-refusal.js || true",
+		"SessionStart scripts/inject-job-scratch-path.js": "command -v node >/dev/null 2>&1 && node \"${CLAUDE_PLUGIN_ROOT}\"/../scripts/inject-job-scratch-path.js || true"
 	},
 	"skills": {
 		"distinct": 41,
@@ -553,6 +554,12 @@
 			"verdict": "at need — PreToolUse on a session's first Read, Glob, Write or Bash touching docs/practice/ and on every Write of an off-list note; Stop, run as `practice-guard.sh stop`, on the turn ending a session that wrote a tracked file with no **Practice:** line that holds up. Fed at 5abf1f519 under #5384 through each hook command line under bash, `CLAUDE_PLUGIN_ROOT` the self-plugin of a throwaway clone at an 18-character path, so the craft list is the clone's docs/practice-crafts.md and the figures scale with its path, a private TMPDIR holding the latches, a fresh session id each; figures are whole hook stdout. PreToolUse: a first touch hands over the list and the evidence ranking, 5,395 B, alike for a Read of a note, a Write of an on-list note, `ls docs/practice/` and a Glob of `practice/*.md` under `docs`, the next touch in that session 0 B; a Write of docs/practice/not-a-craft.md refused 5,641 B, its repeat refused again; a session id that latches nothing gets the list on every touch, 5,395 B, saying why on stderr; 0 B for a Read of docs/practice-crafts.md and for `ls -la`, which leaves before any jq. Stop, on a transcript writing the clone's tracked scripts/x.js: no line 4,698 B, the next Stop 0 B, latched, and a fresh session with `stop_hook_active` 4,698 B; `skipped — a typo fix and a new scheduler` 4,785 B; `skipped — a small change` 4,896 B; `covered` naming a missing note 4,754 B; `ran` naming a note the session did not write 4,752 B; `none-fits — nearest gardening` 4,740 B; `**Practice:** I looked it up` 4,735 B. 0 B for `skipped — a typo fix`, `skipped — a version bump of libfoo`, `covered` naming docs/practice/shell-scripting-and-hooks.md (Researched 2026-10-21), `none-fits — nearest llm-agent-design`, a transcript writing nothing, a write under the ignored node_modules/, and an unreadable transcript, logged to stderr. Each run 6–151 ms against the entries' 10 s. Re-measured at d0d1cec7c under #5391 in a scratch plugin root: stdout for a first-touch Read and an off-list Write byte-identical to the parent commit; a JSON array payload 0 B, stderr `the hook payload is not a JSON object, so nothing is judged`; with no jq on PATH 0 B, stderr `jq is not installed, so nothing is judged`. Re-measured at d264faf3b under #5410 in a scratch plugin root and a machine copy beside a scratch ~/.claude/practice-crafts.md, a fresh session id each: the plugin copy's Stop with no line byte-identical to the parent commit, 4,697 B; the machine copy, its project enabling workflow-core@workflow-core, refuses 4,673 B with the marketplace's ref v2.3.0 or main, where the parent stood down at 0 B, and stays 0 B at v3.0.0. Re-measured at cbbbec0d1 under #5410's review: those five figures unchanged, and the machine copy at ref 3.0.0, no v, now 0 B where the parent refused 4,673 B. Re-measured at 40b6511d2 under #5383's pass-3 review, which renamed the pin test: old and new copies fed the same payloads in a scratch plugin root and machine copy, each byte-identical — plugin copy 4,698 B; machine copy 4,674 B at v2.3.0 and main, 0 B at v3.0.0 and 3.0.0. Since 34bf0076e its PreToolUse limb runs as the guard-practice-note core of `guard-dispatch.js` (lib/practice-note.js tests the trigger in process and starts the script on a hit) through the `PreToolUse scripts/run-pinned-guards.js` entry, whose matcher includes Glob; the Stop limb keeps its own `practice-guard.sh stop` entry. Fed under #5418 at 0a9e2d045 through `guard-dispatch.js --only guard-practice-note` in a throwaway clone, a fresh session id: `ls docs/practice/` handed the list 5,397 B, its repeat 0 B; `ls -la` 0 B.",
 			"selfSufficient": "yes — the touch handout and the off-list refusal print the whole craft list and the evidence-tier ranking; the Stop refusal names the fault, the four line forms, the exempt kinds, where a note is found and its 6-month currency, and the whole list.",
 			"source": "#5391, #5418"
+		},
+		"scripts/inject-job-scratch-path.js": {
+			"digest": "4739575335d5532f",
+			"verdict": "at need (every SessionStart of a background job — startup, resume, clear and compact alike, before its first write). Measured under #6221 at 5dae62ca6 through the hook's own process, CLAUDE_JOB_DIR a real job folder (34 characters) and the payload's cwd this worktree (65 characters), each figure a whole hook stdout: 522 B at each of the four sources, its additionalContext 444 B, naming the job folder's tmp/, the worktree's absolute .claude/tmp/ and notes-<first eight session-id characters>.md; 0 B with CLAUDE_JOB_DIR unset. By its suite: a linked worktree's cwd names that worktree's .claude/tmp/; a payload with no session id gives the `<first eight characters of your session id>` placeholder; at a 100-character root the context stays at or under 600 B with either; CLAUDE_JOB_DIR empty, a payload that is truncated JSON or an array, an unreadable job directory and a cwd outside any git tree each 0 B, the last three logged. Re-fed under #6221's review after its fixes, through the hook's own process with the same job folder and worktree: 522 B at startup and clear, byte-identical; the suite's twelve cases as above, each now in its own temporary root and guard-error log.",
+			"selfSufficient": "yes — both paths are literal and absolute, the name ending is filled in with the session's own id, and the subfolder route for fixtures is named; the job-dir-scratch deny keeps the full rule text.",
+			"source": "#6217, #6221"
 		}
 	}
 }
