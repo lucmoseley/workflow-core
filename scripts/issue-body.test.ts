@@ -3,7 +3,16 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	afterAll,
+	afterEach,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
 import { store as arbiter, freshSandbox } from "./lib/arbiter-testkit";
 import {
 	callLogPath,
@@ -18,7 +27,7 @@ import {
 	readJudgeCalls,
 } from "./lib/gate-judge-fake";
 import { asRecorded } from "./lib/gh-fake";
-import { stubGhScript } from "./lib/gh-stub";
+import { type GhStubServer, serveGhStub, stubGhScript } from "./lib/gh-stub";
 import { readJsonl } from "./lib/jsonl.js";
 import { readRuleText } from "./lib/rule-text";
 import { runInProcess } from "./lib/run-in-process";
@@ -29,42 +38,46 @@ let store: string;
 let counter: string;
 let gh: string;
 
-const STUB = `#!/usr/bin/env node
-const fs = require("node:fs");
-const store = process.env.STUB_STORE;
-const counter = process.env.STUB_COUNTER;
-const a = process.argv.slice(2);
-if (a[0] === "issue" && a[1] === "view") {
-	process.stdout.write(JSON.stringify({ body: fs.readFileSync(store, "utf8") }));
-	process.exit(0);
+const HANDLER = `const fs = require("node:fs");
+const store = env.STUB_STORE;
+const counter = env.STUB_COUNTER;
+if (argv[0] === "issue" && argv[1] === "view") {
+	out(JSON.stringify({ body: fs.readFileSync(store, "utf8") }));
+	exit(0);
 }
-if (a[0] === "repo" && a[1] === "view") {
-	if (process.env.STUB_REPO_FAILS) {
-		process.stderr.write("gh stub: no default repo\\n");
-		process.exit(1);
+if (argv[0] === "repo" && argv[1] === "view") {
+	if (env.STUB_REPO_FAILS) {
+		err("gh stub: no default repo\\n");
+		exit(1);
 	}
-	process.stdout.write(${JSON.stringify(asRecorded("repoView", { nameWithOwner: "acme/widgets" }))});
-	process.exit(0);
+	out(${JSON.stringify(asRecorded("repoView", { nameWithOwner: "acme/widgets" }))});
+	exit(0);
 }
-if (a[0] === "issue" && a[1] === "edit") {
-	if (process.env.STUB_EDIT_FAILS) {
-		process.stderr.write("gh stub: an edit was attempted\\n");
-		process.exit(1);
+if (argv[0] === "issue" && argv[1] === "edit") {
+	if (env.STUB_EDIT_FAILS) {
+		err("gh stub: an edit was attempted\\n");
+		exit(1);
 	}
-	if (process.env.STUB_LOCK_SEEN && fs.existsSync(process.env.STUB_LOCK))
-		fs.copyFileSync(process.env.STUB_LOCK, process.env.STUB_LOCK_SEEN);
+	if (env.STUB_LOCK_SEEN && fs.existsSync(env.STUB_LOCK))
+		fs.copyFileSync(env.STUB_LOCK, env.STUB_LOCK_SEEN);
 	const n = Number(fs.readFileSync(counter, "utf8")) + 1;
 	fs.writeFileSync(counter, String(n));
-	fs.writeFileSync(store, fs.readFileSync(a[a.indexOf("--body-file") + 1], "utf8"));
-	const on = (process.env.STUB_CLOBBER_ON || "").split(",").filter(Boolean);
+	const bodyFile = require("node:path").resolve(cwd, argv[argv.indexOf("--body-file") + 1]);
+	fs.writeFileSync(store, fs.readFileSync(bodyFile, "utf8"));
+	const on = (env.STUB_CLOBBER_ON || "").split(",").filter(Boolean);
 	if (on.includes("all") || on.includes(String(n))) {
-		fs.writeFileSync(store, process.env.STUB_CLOBBER_BODY);
+		fs.writeFileSync(store, env.STUB_CLOBBER_BODY);
 	}
-	process.exit(0);
+	exit(0);
 }
-process.stderr.write("gh stub: unsupported: " + a.join(" ") + "\\n");
-process.exit(1);
+err("gh stub: unsupported: " + argv.join(" ") + "\\n");
+exit(1);
 `;
+let server: GhStubServer;
+beforeAll(async () => {
+	server = await serveGhStub(HANDLER);
+});
+afterAll(() => server.close());
 
 const readEdits = () => Number(fs.readFileSync(counter, "utf8"));
 const readBody = () => fs.readFileSync(store, "utf8");
@@ -78,7 +91,7 @@ beforeEach(() => {
 	store = path.join(dir, "body.md");
 	counter = path.join(dir, "edits");
 	fs.writeFileSync(counter, "0");
-	gh = stubGhScript(dir, STUB).gh;
+	gh = stubGhScript(dir, server.script).gh;
 	vi.stubEnv("WFC_GH", gh);
 	vi.stubEnv("STUB_STORE", store);
 	vi.stubEnv("STUB_COUNTER", counter);
