@@ -785,14 +785,15 @@ describe("the plan and credit rows", () => {
 				headroomUsd: 18,
 				grantUsd: 200,
 				creditReadAt: LATER - 27 * 86_400 * 1000,
-				creditReadFailure: "Chrome is closed or its extension is not connected",
+				creditReadFailure:
+					"the Chrome extension did not connect to the seat's Chrome profile",
 				creditReadTriedAt: LATER - 86_400 * 1000,
 			}),
 		];
 		expect(keyRows({ ...RUNNING, overflow })).toEqual([
 			["  .claude2  $18 of $200 (27d ago)", "secondary"],
 			[
-				"    Console read failed 24h ago: Chrome is closed or its extension is not connected",
+				"    Console read failed 24h ago: the Chrome extension did not connect to the seat's Chrome profile",
 				"secondary",
 			],
 		]);

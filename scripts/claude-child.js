@@ -30,6 +30,7 @@ const {
 	listHeld,
 	sweep,
 } = require("./lib/chrome-close.js");
+const { wakeChromeProfile } = require("./lib/chrome-profile.js");
 const { STREAM_ARGS, startStreamChild } = require("./lib/chrome-stream.js");
 const { claudeBin } = require("./lib/claude-bin.js");
 const { parseOrExit } = require("./lib/cli-args.js");
@@ -191,14 +192,21 @@ function recordChild(record, pid, said) {
 
 /**
  * @param {{bin: string, args: string[], env: NodeJS.ProcessEnv, seat: string,
- *   prompt: string, limitMs: number, handOver: boolean}} launch
+ *   prompt: string, limitMs: number, handOver: boolean, said: string[]}} launch
  */
-async function runChrome({ bin, args, env, seat, prompt, limitMs, handOver }) {
+async function runChrome({
+	bin,
+	args,
+	env,
+	seat,
+	prompt,
+	limitMs,
+	handOver,
+	said,
+}) {
 	const sessionId = crypto.randomUUID();
 	/** @type {Record<string, unknown> | undefined} */
 	let result;
-	/** @type {string[]} */
-	const said = [];
 	let printed = false;
 	/** @param {Partial<Parameters<typeof chromeOutcome>[0]>} over */
 	const print = (over) => {
@@ -369,6 +377,12 @@ function launchFor(seat) {
 	} catch (e) {
 		return caught(e).message;
 	}
+	const unwoken = wakeChromeProfile(seat);
+	if (unwoken)
+		writeFd(
+			2,
+			`claude-child: the seat's Chrome profile was not loaded: ${unwoken}.\n`,
+		);
 	return seatLaunch(seat, cwd);
 }
 
@@ -410,6 +424,7 @@ function launchChrome(seat, flags) {
 	const launch = seatLaunch(seat, process.cwd());
 	if (typeof launch === "string") return fail(launch, 2);
 	const { bin, env } = launch;
+	const unwoken = wakeChromeProfile(seat);
 	return runChrome({
 		bin,
 		args: [
@@ -434,6 +449,9 @@ function launchChrome(seat, flags) {
 			Number(process.env.WFC_CHROME_CHILD_LIMIT_MS) ||
 			CHROME_TIMEOUT_MS_A_PAGE * pages,
 		handOver,
+		said: unwoken
+			? [`the seat's Chrome profile was not loaded: ${unwoken}.`]
+			: [],
 	});
 }
 

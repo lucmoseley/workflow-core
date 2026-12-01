@@ -59,7 +59,9 @@ function parseConsoleRead(stdout, account) {
 	if (page.page === "sign-in")
 		return { why: "the Console asked for a sign-in" };
 	if (page.page === "no-browser")
-		return { why: "Chrome is closed or its extension is not connected" };
+		return {
+			why: "the Chrome extension did not connect to the seat's Chrome profile",
+		};
 	if (page.page !== "billing")
 		return { why: "the Chrome child did not reach the Billing page" };
 	if (account === null) return { why: "the plan seat names no account" };
@@ -153,28 +155,10 @@ function isConsoleReadDue(seat, budget, plan, now) {
 	);
 }
 
-/**
- * @param {string} planDir
- */
-function readSeatAccount(planDir) {
-	try {
-		const parsed = parseObject(
-			fs.readFileSync(path.join(planDir, ".claude.json"), "utf8"),
-		);
-		const email = /** @type {{emailAddress?: unknown}|undefined} */ (
-			parsed?.oauthAccount
-		)?.emailAddress;
-		return typeof email === "string" ? email : null;
-	} catch {
-		return null;
-	}
-}
-
 module.exports = {
 	appendConsoleRow,
 	consoleLogFile,
 	isConsoleReadDue,
 	parseConsoleRead,
 	readConsoleLog,
-	readSeatAccount,
 };
