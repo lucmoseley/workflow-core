@@ -63,13 +63,23 @@ function annotationOf(
 	return type.getText(sf);
 }
 
-function ownerOf(ts: Typescript, host: Ts.Node, sf: Ts.SourceFile): string {
-	if (ts.isVariableStatement(host))
-		return host.declarationList.declarations[0]?.name.getText(sf) ?? "";
-	if (ts.isExpressionStatement(host) && ts.isBinaryExpression(host.expression))
-		return host.expression.left.getText(sf);
-	const name = (host as { name?: Ts.Node }).name;
+function nameOf(ts: Typescript, node: Ts.Node, sf: Ts.SourceFile): string {
+	if (ts.isVariableStatement(node)) {
+		const [first] = node.declarationList.declarations;
+		return first === undefined ? "" : first.name.getText(sf);
+	}
+	if (ts.isExpressionStatement(node) && ts.isBinaryExpression(node.expression))
+		return node.expression.left.getText(sf);
+	const name = (node as { name?: Ts.Node }).name;
 	return name && ts.isIdentifier(name) ? name.text : "";
+}
+
+function ownerOf(ts: Typescript, host: Ts.Node, sf: Ts.SourceFile): string {
+	for (let at: Ts.Node | undefined = host; at; at = at.parent) {
+		const name = nameOf(ts, at, sf);
+		if (name) return name;
+	}
+	return "";
 }
 
 function jsdocAnySites(ts: Typescript, text: string): Site[] {
@@ -165,16 +175,17 @@ function parseSites(finding: unknown): { file: string; sites: Site[] } | null {
 	if (typeof file !== "string" || !Array.isArray(sites)) return null;
 	const read: Site[] = [];
 	for (const s of sites as unknown[]) {
-		if (typeof s !== "object" || s === null) continue;
+		if (typeof s !== "object" || s === null) return null;
 		const line: unknown = Reflect.get(s, "line");
 		const annotation: unknown = Reflect.get(s, "annotation");
 		const owner: unknown = Reflect.get(s, "owner");
 		if (
-			typeof line === "number" &&
-			typeof annotation === "string" &&
-			typeof owner === "string"
+			typeof line !== "number" ||
+			typeof annotation !== "string" ||
+			typeof owner !== "string"
 		)
-			read.push({ line, annotation, owner });
+			return null;
+		read.push({ line, annotation, owner });
 	}
 	return { file, sites: read };
 }
@@ -199,14 +210,19 @@ function addedSites(staged: Site[], base: Site[]): Site[] {
 	return left;
 }
 
-function baseSites(
-	baseline: Record<string, unknown> | undefined,
+function sitesByFile(
+	ctx: Ctx,
+	envelope: Record<string, unknown> | undefined,
 ): Map<string, Site[]> {
 	const out = new Map<string, Site[]>();
-	const findings: unknown = baseline?.findings;
+	const findings: unknown = envelope?.findings;
 	for (const f of Array.isArray(findings) ? (findings as unknown[]) : []) {
 		const read = parseSites(f);
-		if (read) out.set(read.file, read.sites);
+		if (!read)
+			ctx.broken(
+				`a parent's finding carries no readable sites: ${JSON.stringify(f)}`,
+			);
+		out.set(read.file, read.sites);
 	}
 	return out;
 }
@@ -223,14 +239,17 @@ function namedSites(rel: string, sites: Site[]): string {
 }
 
 function settle(
-	_ctx: Ctx,
+	ctx: Ctx,
 	added: FaultItem[],
 	{ baseline, others }: Sides,
 ): { refuse: FaultItem[]; remedy: string[] } {
-	const parents = [baseline, ...others.map((o) => o.envelope)].map(baseSites);
-	const refuse = added.map((f) => {
+	const parents = [baseline, ...others.map((o) => o.envelope)].map((e) =>
+		sitesByFile(ctx, e),
+	);
+	const refuse = added.flatMap((f) => {
 		const read = parseSites(f.item);
-		if (!read) return f;
+		if (!read)
+			ctx.broken(`a staged finding carries no readable sites: ${f.line}`);
 		const against = parents.map((p) => {
 			const had = p.get(read.file) ?? [];
 			return {
@@ -241,11 +260,14 @@ function settle(
 		const sites = read.sites.filter((s) =>
 			against.every((a) => a.sites.has(s)),
 		);
+		if (sites.length === 0) return [];
 		const before = Math.max(...against.map((a) => a.had));
-		return {
-			...f,
-			line: `${f.key}: ${read.file} goes from ${before} to ${read.sites.length} JSDoc \`any\`, adding ${sites.length > 0 ? namedSites(read.file, sites) : "no site that every parent lacks"}.`,
-		};
+		return [
+			{
+				...f,
+				line: `${f.key}: ${read.file} goes from ${before} to ${read.sites.length} JSDoc \`any\`, adding ${namedSites(read.file, sites)}.`,
+			},
+		];
 	});
 	return { refuse, remedy: [REMEDY] };
 }
