@@ -146,7 +146,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: "^24.12.0"
       # Dependency-free, so no install.
       - name: Files over the per-file limit
         env:
@@ -168,7 +168,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: "^24.12.0"
       # Dependency-free, so no install.
       - name: Summed file times against the budget
         env:

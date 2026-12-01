@@ -7,6 +7,9 @@ import { fileURLToPath } from "node:url";
 import { afterAll, expect, inject } from "vitest";
 import "@testing-library/jest-dom/vitest";
 
+/* #6240 */
+process.env.NODE_COMPILE_CACHE ??= path.join(os.tmpdir(), "node-compile-cache");
+
 const runTempRoot = inject("wfcTempRoot");
 if (runTempRoot) process.env.TMPDIR = runTempRoot;
 

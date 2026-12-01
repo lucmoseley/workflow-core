@@ -10,22 +10,33 @@ const WORKFLOWS = path.join(ROOT, ".github/workflows");
 const WARM = "warm-caches.yml";
 const load = (file: string) => loadWorkflow(path.join(WORKFLOWS, file));
 
-it("warms node_modules on every Node major a node-deps caller sets up", () => {
-	const callers = new Set<string>();
+// A bare major is satisfied by any matching Node in the runner's tool cache:
+// https://github.com/actions/setup-node/blob/main/docs/advanced-usage.md#check-latest-version
+it("sets up Node at the engines floor in every workflow and warms that one", () => {
+	const pkg = JSON.parse(
+		fs.readFileSync(path.join(ROOT, "package.json"), "utf8"),
+	);
+	const floor = /^>=(\d+\.\d+\.\d+)$/.exec(pkg.engines.node)?.[1];
+	expect(floor, `engines.node is ${pkg.engines.node}`).toBeDefined();
+	const range = `^${floor}`;
+	const warmed = load(WARM).jobs["node-deps"]?.strategy?.matrix?.node ?? [];
+	expect(warmed.map(String)).toEqual([range]);
+	let seen = 0;
 	for (const file of fs.readdirSync(WORKFLOWS)) {
 		if (file === WARM || !/\.ya?ml$/.test(file)) continue;
 		for (const [name, job] of Object.entries(load(file).jobs)) {
 			const steps = job.steps ?? [];
-			if (!steps.some((s) => s.uses === "./.github/actions/node-deps"))
-				continue;
-			const version = steps.find((s) =>
+			const setup = steps.find((s) =>
 				s.uses?.startsWith("actions/setup-node@"),
-			)?.with?.["node-version"];
-			expect(version, `${file} ${name} sets no node-version`).toBeDefined();
-			callers.add(String(version).split(".")[0] as string);
+			);
+			if (steps.some((s) => s.uses === "./.github/actions/node-deps"))
+				expect(setup, `${file} ${name} sets up no Node`).toBeDefined();
+			if (!setup) continue;
+			seen++;
+			expect(String(setup.with?.["node-version"]), `${file} ${name}`).toBe(
+				range,
+			);
 		}
 	}
-	const warmed = load(WARM).jobs["node-deps"]?.strategy?.matrix?.node ?? [];
-	expect(callers.size).toBeGreaterThan(0);
-	expect(new Set(warmed.map(String))).toEqual(callers);
+	expect(seen).toBeGreaterThan(0);
 });

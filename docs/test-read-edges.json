@@ -3982,6 +3982,7 @@
 			".claude/skills/new-repo/scripts/new-repo-resume-hook.test.ts",
 			".claude/skills/new-repo/scripts/new-repo-resume.test.ts",
 			".claude/skills/new-repo/scripts/new-repo.test.ts",
+			"scripts/adopter-ci.test.ts",
 			"scripts/answer-review-reversals.test.ts",
 			"scripts/arm-tasks.test.ts",
 			"scripts/build-arm-sandbox.test.ts",
@@ -4163,6 +4164,7 @@
 			"scripts/tooling-matrix.test.ts",
 			"scripts/vitest-pass-reporter.test.ts",
 			"scripts/vitest-tree-watch.test.ts",
+			"scripts/warm-caches-workflow.test.ts",
 			"scripts/windows-script-tooling-declined.test.ts"
 		],
 		"pytest.ini": [
@@ -80355,6 +80357,15 @@
 			"scripts/verify-persist-replay.test.ts"
 		],
 		"scripts/verify-persist-replay.test.ts": [
+			"scripts/checker-registrations.test.ts",
+			"scripts/lib/check.declared-flags.test.ts",
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/helper-surface.test.ts",
+			"scripts/lib/script-path-scan.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/rule-fallback-template.test.ts"
+		],
+		"scripts/vitest-compile-cache.test.ts": [
 			"scripts/checker-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
