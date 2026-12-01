@@ -1,11 +1,11 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const { spawn } = require("node:child_process");
 const { caught } = require("./caught.js");
 const { readText } = require("./file-read.js");
 const { asObject } = require("./json-shape.js");
 const { readSeatAccount } = require("./seat-account.js");
 const { sleepSync } = require("./sleep-sync.js");
+const { spawnOutliving } = require("./user-scope.js");
 const { writeFd } = require("./write-fd.js");
 
 const CHROME_EXE = "/mnt/c/Program Files/Google/Chrome/Application/chrome.exe";
@@ -20,8 +20,8 @@ const PAIR_WAIT_MS = 5000;
 
 // #6128
 /** @type {WakeDeps["launch"]} */
-function launchDetached(exe, args) {
-	spawn(exe, args, { detached: true, stdio: "ignore" })
+function launchOutliving(exe, args) {
+	spawnOutliving(exe, args, { owner: null, ceilingS: null, stdio: "ignore" })
 		.on("error", (e) =>
 			writeFd(2, `claude-child: Chrome did not start (${e.message}).\n`),
 		)
@@ -34,7 +34,7 @@ const DEFAULT_DEPS = {
 	chromeExe:
 		process.env.WFC_CHROME_EXE ||
 		(process.env.VITEST ? "/nonexistent/chrome.exe" : CHROME_EXE),
-	launch: launchDetached,
+	launch: launchOutliving,
 	sleep: sleepSync,
 };
 
