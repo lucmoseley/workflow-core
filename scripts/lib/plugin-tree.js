@@ -55,6 +55,8 @@ const COPIED = [
 	MIGRATIONS_DIR,
 	ENTRY,
 ];
+/* #6148 */
+const ENGINES = "engines.json";
 const HOST_OWNED_DOCS = new Set([
 	"docs/doc-map.md",
 	"docs/roadmap-digest.md",
@@ -697,6 +699,20 @@ function copyFile(root, rel, { out, faults }, mode) {
  * @param {string} root
  * @param {string} out
  */
+function writeManifest(root, out) {
+	const source = path.join(root, "package.json");
+	if (!fs.existsSync(source)) return;
+	const { engines } = JSON.parse(fs.readFileSync(source, "utf8"));
+	fs.writeFileSync(
+		path.join(out, ENGINES),
+		`${JSON.stringify({ engines }, null, "\t")}\n`,
+	);
+}
+
+/**
+ * @param {string} root
+ * @param {string} out
+ */
 function buildTree(root, out) {
 	if (fs.existsSync(out)) throw new Error(`${out} already exists`);
 	const hooks = renderAt(root);
@@ -719,6 +735,7 @@ function buildTree(root, out) {
 		if (faults.length > 0) throw new Error(faults.join("\n"));
 		fs.mkdirSync(path.join(out, "hooks"), { recursive: true });
 		fs.writeFileSync(path.join(out, "hooks/hooks.json"), hooks);
+		writeManifest(root, out);
 		if (contract.text !== null) {
 			fs.mkdirSync(path.join(out, path.dirname(HOST_CONTRACT)), {
 				recursive: true,

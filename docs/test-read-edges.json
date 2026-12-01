@@ -4060,6 +4060,7 @@
 			"scripts/lib/vitest-wrapper.test.ts",
 			"scripts/lib/walk-command.test.ts",
 			"scripts/list-sessions.test.ts",
+			"scripts/machine-figures.test.ts",
 			"scripts/mark-presence.test.ts",
 			"scripts/markdown-tooling-declined.test.ts",
 			"scripts/measure-encoding-use.test.ts",

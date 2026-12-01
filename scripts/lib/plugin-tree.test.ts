@@ -117,6 +117,13 @@ describe("the tree rendered from the core", () => {
 			"no core note carries the section the render drops",
 		).toBe(true);
 		expect(shipped).not.toContain("package.json");
+		expect(
+			JSON.parse(fs.readFileSync(path.join(out, "engines.json"), "utf8")),
+		).toEqual({
+			engines: JSON.parse(
+				fs.readFileSync(path.join(CORE, "package.json"), "utf8"),
+			).engines,
+		});
 		expect(shipped).toContain("scripts/check-workflow-permissions.js");
 		expect(shipped).toContain("scripts/check-skill-frontmatter.js");
 		expect(shipped).toContain("scripts/lib/host-package.js");
