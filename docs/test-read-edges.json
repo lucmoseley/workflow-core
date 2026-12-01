@@ -71207,7 +71207,7 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/lib/trim-run.js": [
+		"scripts/lib/trim-run.mts": [
 			"scripts/admission.test.ts",
 			"scripts/adopter-landing.test.ts",
 			"scripts/adopter-rule-copies.test.ts",
@@ -71233,7 +71233,6 @@
 			"scripts/check-shfmt.test.ts",
 			"scripts/check-time-to-land.test.ts",
 			"scripts/check-weakens-line.test.ts",
-			"scripts/checker-registrations.test.ts",
 			"scripts/commit-dispatch-cost.test.ts",
 			"scripts/commit-msg-dispatch.test.ts",
 			"scripts/commit-paths.test.ts",
@@ -71314,7 +71313,6 @@
 			"scripts/lib/founder-wording.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/gh-acts.test.ts",
-			"scripts/lib/git.test.ts",
 			"scripts/lib/headroom-read.test.ts",
 			"scripts/lib/hook-escape.test.ts",
 			"scripts/lib/host-package.test.ts",
@@ -71339,7 +71337,6 @@
 			"scripts/lib/npm-registry.contract.test.ts",
 			"scripts/lib/pip-install.test.ts",
 			"scripts/lib/post-write.test.ts",
-			"scripts/lib/project-slug-scan.test.ts",
 			"scripts/lib/pull-form.test.ts",
 			"scripts/lib/push-review.contract.test.ts",
 			"scripts/lib/push-rules.test.ts",
@@ -71352,7 +71349,6 @@
 			"scripts/lib/rule-text.test.ts",
 			"scripts/lib/run-cost-report.test.ts",
 			"scripts/lib/scratch-overwrite.test.ts",
-			"scripts/lib/script-path-scan.test.ts",
 			"scripts/lib/script-path.test.ts",
 			"scripts/lib/suite-concurrency.test.ts",
 			"scripts/lib/sweep-fire.test.ts",

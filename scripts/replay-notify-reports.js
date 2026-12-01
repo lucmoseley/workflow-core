@@ -24,7 +24,7 @@ const {
 	isFounderNoticeHeld,
 } = require("./lib/background-start.js");
 const hookMessage = require("./lib/hook-message");
-const { trimEndRun } = require("./lib/trim-run.js");
+const { trimEndRun } = require("./lib/trim-run.mts");
 
 /** @typedef {import("./lib/check").Ctx} Ctx */
 

@@ -21,7 +21,7 @@ const {
 } = require("./shell-words.js");
 const { requiredGroup } = require("./regex-group.js");
 const { repoSlug } = require("./workflow-core-config.js");
-const { trimEndRun } = require("./trim-run.js");
+const { trimEndRun } = require("./trim-run.mts");
 
 /**
  * @typedef {object} ReportPorts

@@ -48,7 +48,7 @@ const {
 	readWindowsRecorded,
 	windowsShortfall,
 } = require("./windows-memory.js");
-const { trimEndRun, trimRun, trimStartRun } = require("./trim-run.js");
+const { trimEndRun, trimRun, trimStartRun } = require("./trim-run.mts");
 const { treeOrHost } = require("./tree-or.js");
 
 /**

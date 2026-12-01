@@ -1,6 +1,6 @@
 const { ruleOrFallback } = require("./guard-verdict.js");
 const { requiredGroup } = require("./regex-group.js");
-const { endRun } = require("./trim-run.js");
+const { endRun } = require("./trim-run.mts");
 
 const SP = " \\t\\n\\v\\f\\r";
 

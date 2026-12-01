@@ -70,7 +70,7 @@ describe("the PostToolUse Bash guards' per-call cost on a plain call (#6015)", (
 			"lib/shell-lexer.js",
 			"lib/shell-parse.js",
 			"lib/shell-words.js",
-			"lib/trim-run.js",
+			"lib/trim-run.mts",
 			"lib/workflow-core-config.js",
 			"record-issue-claim.js",
 		]);
@@ -117,7 +117,7 @@ describe("the PostToolUse Bash guards' per-call cost on a plain call (#6015)", (
 			"lib/shell-lexer.js",
 			"lib/shell-parse.js",
 			"lib/shell-words.js",
-			"lib/trim-run.js",
+			"lib/trim-run.mts",
 			"lib/workflow-core-config.js",
 			"release-issue-claim.js",
 		]);
@@ -159,7 +159,7 @@ describe("the PostToolUse Bash guards' per-call cost on a plain call (#6015)", (
 			"lib/shell-lexer.js",
 			"lib/shell-parse.js",
 			"lib/shell-words.js",
-			"lib/trim-run.js",
+			"lib/trim-run.mts",
 			"lib/workflow-core-config.js",
 			"record-acts.js",
 		]);
@@ -199,7 +199,7 @@ describe("the PostToolUse Bash guards' per-call cost on a plain call (#6015)", (
 			"lib/shell-lexer.js",
 			"lib/shell-parse.js",
 			"lib/shell-words.js",
-			"lib/trim-run.js",
+			"lib/trim-run.mts",
 			"lib/workflow-core-config.js",
 			"start-lander-on-push.js",
 		]);

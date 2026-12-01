@@ -18,7 +18,7 @@ const { gh } = require("./lib/gh.js");
 const { fromEnv } = require("./lib/session-id.js");
 const { caught, ignoreFailure, orFallback } = require("./lib/caught.js");
 const { isRepoChecksReport } = require("./lib/repo-checks-reading.js");
-const { trimEndRun } = require("./lib/trim-run.js");
+const { trimEndRun } = require("./lib/trim-run.mts");
 
 const USAGE =
 	`usage: node ${scriptPath("deliver-to-session.js")} --reports | --ci | --paths\n` +

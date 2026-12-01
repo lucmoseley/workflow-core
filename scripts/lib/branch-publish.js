@@ -24,7 +24,7 @@ const {
 	valueAfter,
 } = require("./shell-words.js");
 const { treeOr } = require("./tree-or.js");
-const { trimEndRun } = require("./trim-run.js");
+const { trimEndRun } = require("./trim-run.mts");
 const { WORKTREES } = require("./worktree-dirs.js");
 
 /**

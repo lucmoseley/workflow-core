@@ -76,7 +76,7 @@ describe("guard-lost-verdict.js's per-call cost (#5338)", () => {
 			"lib/shell-words.js",
 			"lib/suite-launch.js",
 			"lib/test-kind.js",
-			"lib/trim-run.js",
+			"lib/trim-run.mts",
 			"lib/workflow-core-config.js",
 		]);
 		expect(r.children).toEqual([]);
@@ -124,7 +124,7 @@ describe("guard-lost-verdict.js's per-call cost (#5338)", () => {
 			"lib/shell-words.js",
 			"lib/suite-launch.js",
 			"lib/test-kind.js",
-			"lib/trim-run.js",
+			"lib/trim-run.mts",
 			"lib/workflow-core-config.js",
 		]);
 		expect(r.children).toEqual([]);

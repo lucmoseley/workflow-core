@@ -6,7 +6,7 @@ const {
 	entryLabel: ledgerEntryLabel,
 } = require("./always-loaded-pool.js");
 const { escapeRe, requiredGroup } = require("./regex-group.js");
-const { trimEndRun } = require("./trim-run.js");
+const { trimEndRun } = require("./trim-run.mts");
 const { cutAt } = require("./cut-at.js");
 const { byCodeUnit } = require("./by-code-unit.js");
 const { caught, orFallback } = require("./caught.js");

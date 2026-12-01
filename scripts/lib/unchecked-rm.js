@@ -2,7 +2,7 @@ const { refuseOnce } = require("./refuse-once.js");
 const { denyText, ruleOrFallback } = require("./guard-verdict.js");
 const { parseCommand, walkCommands } = require("./shell-parse.js");
 const { SHELLS, literal } = require("./shell-words.js");
-const { trimEndRun } = require("./trim-run.js");
+const { trimEndRun } = require("./trim-run.mts");
 
 const VAR_SLASH = /^\$\{?[A-Za-z_][A-Za-z0-9_]*\}?\//;
 const VAR_NAME = /\$\{?([A-Za-z_][A-Za-z0-9_]*)/g;

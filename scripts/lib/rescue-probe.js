@@ -15,7 +15,7 @@ const {
 	readJobs,
 } = require("./rescue-jobs.js");
 const { bufferedIo, collectIo } = require("./tracker-ops.js");
-const { trimEndRun } = require("./trim-run.js");
+const { trimEndRun } = require("./trim-run.mts");
 
 /** @typedef {import("./rescue-jobs.js").ParsedArgs} ParsedArgs */
 /** @typedef {import("./rescue-jobs.js").RescuePorts} RescuePorts */

@@ -26,7 +26,7 @@ const {
 } = require("./suite-launch.js");
 const { escapeRe } = require("./regex-group.js");
 const { launchTestFileCount } = require("./suite-bounded.js");
-const { endRun, trimEndRun } = require("./trim-run.js");
+const { endRun, trimEndRun } = require("./trim-run.mts");
 const {
 	MOVED_RUN_WAIT,
 	SNAPSHOT_RUN_TIMEOUT_MS,

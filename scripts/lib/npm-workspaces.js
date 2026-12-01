@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { NEEDS_NODE } = require("./biome-allowlist.js");
 const { findPackageDir, hasPackage } = require("./package-reader.js");
-const { trimEndRun } = require("./trim-run.js");
+const { trimEndRun } = require("./trim-run.mts");
 
 /** @typedef {import("./package-reader.js").PackageReader} PackageReader */
 /** @typedef {import("./package-reader.js").PackageTree} PackageTree */

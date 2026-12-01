@@ -5,7 +5,7 @@ const { ignoreFailure } = require("./caught.js");
 const git = (args) => {
 	const { gitOrNull, HOOK_GIT_TIMEOUT_MS } = require("./git.js");
 	const out = gitOrNull(args, { timeout: HOOK_GIT_TIMEOUT_MS });
-	return out === null ? null : require("./trim-run.js").trimEndRun(out, "\n");
+	return out === null ? null : require("./trim-run.mts").trimEndRun(out, "\n");
 };
 
 /**

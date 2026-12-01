@@ -41,7 +41,7 @@ const {
 	outsideLineFault,
 	UNTRIED_FAULTS,
 } = require("./takes-label.js");
-const { trimEndRun } = require("./trim-run.js");
+const { trimEndRun } = require("./trim-run.mts");
 const {
 	NEW_ISSUE,
 	PAIR_FIX,

@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { FIELD, readAncestorsOf, readStatFields } = require("./proc-stat.js");
 const { readText } = require("./file-read.js");
-const { trimEndRun } = require("./trim-run.js");
+const { trimEndRun } = require("./trim-run.mts");
 
 // https://man7.org/linux/man-pages/man5/proc.5.html
 const USER_HZ = 100;

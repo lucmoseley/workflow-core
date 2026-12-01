@@ -6,7 +6,7 @@ const { claudeBin } = require("./claude-bin.js");
 const { readText } = require("./file-read.js");
 const { docPath, scriptPath } = require("./script-path.js");
 const { shellQuote } = require("./sh-quote.js");
-const { trimEndRun, trimStartRun } = require("./trim-run.js");
+const { trimEndRun, trimStartRun } = require("./trim-run.mts");
 const { asObject } = require("./json-shape.js");
 
 const MEMBER_REFUSED_TAIL = "— not launching this member.";

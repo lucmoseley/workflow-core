@@ -11,7 +11,7 @@ const {
 	scriptPath,
 } = require("./script-path.js");
 const { caught, ignoreFailure, orFallback } = require("./caught.js");
-const { trimEndRun } = require("./trim-run.js");
+const { trimEndRun } = require("./trim-run.mts");
 
 const RULES_DIR = "docs/agents/rules";
 

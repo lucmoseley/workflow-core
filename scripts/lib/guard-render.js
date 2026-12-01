@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const { caught } = require("./caught.js");
 const { agentKey, bare, latchPath, warnId } = require("./kit-context.js");
-const { trimEndRun } = require("./trim-run.js");
+const { trimEndRun } = require("./trim-run.mts");
 
 const ruleText = () => require("./rule-text.js");
 

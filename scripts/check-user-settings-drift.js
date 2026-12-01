@@ -16,7 +16,7 @@ const { caught } = require("./lib/caught.js");
 const { asObject } = require("./lib/json-shape.js");
 const { buildPlanSettings } = require("./lib/model-table.js");
 const { copyBlockPattern } = require("./lib/settings-copy");
-const { trimEndRun } = require("./lib/trim-run.js");
+const { trimEndRun } = require("./lib/trim-run.mts");
 
 /** @typedef {import("./lib/check").Ctx} Ctx */
 

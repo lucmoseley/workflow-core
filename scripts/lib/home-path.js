@@ -1,5 +1,5 @@
 const path = require("node:path");
-const { trimEndRun } = require("./trim-run.js");
+const { trimEndRun } = require("./trim-run.mts");
 
 /**
  * @param {string} p

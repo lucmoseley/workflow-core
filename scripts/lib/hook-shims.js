@@ -1,5 +1,5 @@
 const { toScriptsRel } = require("./core-hooks.js");
-const { trimEndRun } = require("./trim-run.js");
+const { trimEndRun } = require("./trim-run.mts");
 const { asObject, objectsIn } = require("./json-shape.js");
 
 const MARK = "wfc hook shim (#2879)";

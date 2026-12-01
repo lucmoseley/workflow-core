@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { endRun, trimEndRun, trimRun, trimStartRun } from "./trim-run.js";
+import { endRun, trimEndRun, trimRun, trimStartRun } from "./trim-run.mts";
 
 describe("trimEndRun", () => {
 	it("cuts the trailing run and nothing inside it", () => {

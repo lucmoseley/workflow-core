@@ -26,7 +26,7 @@ const { readText } = require("./file-read.js");
 const { MIGRATIONS_DIR } = require("./workflow-core-config.js");
 const { isCollectedTestOrConftest } = require("./test-kind.js");
 const { noticeFaults } = require("./vendored-notices.js");
-const { trimStartRun } = require("./trim-run.js");
+const { trimStartRun } = require("./trim-run.mts");
 const { CORE_DOCS } = require("./core-docs.js");
 const { isLeftBehind } = require("./left-behind.js");
 

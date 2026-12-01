@@ -10,7 +10,7 @@ const { ghCall, literal, runText, scanFlags } = require("./shell-words.js");
 const { requiredGroup } = require("./regex-group.js");
 const { repoSlug } = require("./workflow-core-config.js");
 const { ENTRY_BUDGET_MS } = require("./hook-deadline.js");
-const { trimEndRun } = require("./trim-run.js");
+const { trimEndRun } = require("./trim-run.mts");
 
 /**
  * @typedef {{ refusal: string } | { outOfBudget: true }} RefusalRead

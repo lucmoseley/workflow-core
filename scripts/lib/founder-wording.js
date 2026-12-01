@@ -1,5 +1,5 @@
 const { isMachineWrittenPrompt } = require("./founder-typing.js");
-const { trimEndRun } = require("./trim-run.js");
+const { trimEndRun } = require("./trim-run.mts");
 
 /**
  * @typedef {{ trackers: string[], ownMissing: boolean }} Corpus

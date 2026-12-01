@@ -1,6 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const { trimEndRun } = require("./trim-run.js");
+const { trimEndRun } = require("./trim-run.mts");
 const { shellQuote } = require("./sh-quote.js");
 const { relativeUnder } = require("./is-under.js");
 const { orFallback } = require("./caught.js");

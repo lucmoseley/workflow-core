@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { ignoreFailure } = require("./caught.js");
 const { asObject } = require("./json-shape.js");
-const { trimEndRun } = require("./trim-run.js");
+const { trimEndRun } = require("./trim-run.mts");
 
 // guess, #2268
 const TAKES_GH_TIMEOUT_S = 4;

@@ -88,7 +88,7 @@ describe("generate-test-read-edges.js --check's per-call cost (#5746)", () => {
 			"lib/strip-comments.js",
 			"lib/test-kind.js",
 			"lib/test-read-edges.js",
-			"lib/trim-run.js",
+			"lib/trim-run.mts",
 			"lib/workflow-core-config.js",
 			"lib/write-fd.js",
 		]);

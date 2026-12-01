@@ -10,7 +10,7 @@ const { caught } = require("./lib/caught.js");
 const { asObject } = require("./lib/json-shape.js");
 const { noop } = require("./lib/noop.js");
 const { execGit } = require("./lib/git.js");
-const { trimEndRun } = require("./lib/trim-run.js");
+const { trimEndRun } = require("./lib/trim-run.mts");
 
 const MANUAL = "docs/operating-manual.md";
 
