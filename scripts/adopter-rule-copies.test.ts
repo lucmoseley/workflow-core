@@ -97,11 +97,12 @@ describe("the working-pattern rules in the adopter session rules (#5294)", () =>
 		]);
 	});
 
-	it("carries the batch-calls rule, after the blocker rule, as the contract words it (#6223)", () => {
+	it("carries the batch-calls rule, after the blocker rule, as the contract words it", () => {
 		const bullets = adopterSection("Working patterns");
 		const at = bullets.findIndex((l) =>
 			l.startsWith("- **Send independent tool calls in one response.**"),
 		);
+		expect(at).toBeGreaterThan(0);
 		expect(bullets[at - 1]).toMatch(
 			/^- \*\*Test a blocker before it ends a turn\*\*/,
 		);
