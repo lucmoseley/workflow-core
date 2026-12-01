@@ -791,17 +791,12 @@ const liveNamedReads = (root, workflow) => ({
 				"databaseId,displayTitle,conclusion",
 			]),
 			`${workflow}'s named runs`,
-		).map(({ databaseId, displayTitle, conclusion }, i) => {
-			if (typeof databaseId !== "number" || typeof displayTitle !== "string")
-				throw new Error(
-					`${workflow}'s named runs: row ${i} has no databaseId or displayTitle`,
-				);
-			return {
-				databaseId,
-				displayTitle,
-				conclusion: typeof conclusion === "string" ? conclusion : null,
-			};
-		}),
+			{ databaseId: "number", displayTitle: "string" },
+		).map(({ databaseId, displayTitle, conclusion }) => ({
+			databaseId,
+			displayTitle,
+			conclusion: typeof conclusion === "string" ? conclusion : null,
+		})),
 	dispatch: ({ sha, files, nonce }) => {
 		gh([
 			"workflow",

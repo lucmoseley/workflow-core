@@ -87,7 +87,7 @@ describe("objectsOrThrow with a field spec", () => {
 		).toThrow("#7's blockers: row 1 has no string state");
 	});
 
-	it("throws on a number field holding another kind", () => {
+	it("throws on a number field holding another kind, naming the row, kind and field", () => {
 		expect(() =>
 			objectsOrThrow([{ number: 1 }, { number: "2" }], "open issues", {
 				number: "number",
@@ -95,7 +95,7 @@ describe("objectsOrThrow with a field spec", () => {
 		).toThrow("open issues: row 1 has no number number");
 	});
 
-	it("throws on a missing field", () => {
+	it("throws on a missing field, naming the row, kind and field", () => {
 		expect(() =>
 			objectsOrThrow(
 				[{ number: 1, title: "t" }, { number: 2 }],

@@ -63,7 +63,7 @@ function parseSubIssues(rows, what) {
  */
 function findOrphanContainer(title) {
 	const what = `the issues titled "${title}"`;
-	/** @type {(Record<string, unknown> & {number: number})[]} */
+	/** @type {import("./lib/json-shape.js").RowOf<{number: "number"}>[]} */
 	let rows;
 	try {
 		rows = objectsOrThrow(
