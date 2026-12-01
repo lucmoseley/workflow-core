@@ -18,6 +18,7 @@ import {
 	subjectsFor,
 } from "./lib/guard-fires.js";
 import { needleDrift } from "./lib/needle-corpus.js";
+import { emissionMatches, RULE_ARG_RE } from "./lib/rule-emission-calls.js";
 import { runInProcess } from "./lib/run-in-process";
 
 const ROOT = path.resolve(__dirname, "..");
@@ -32,11 +33,6 @@ const settings = { hooks: readRunningHooks(ROOT) };
 const registeredKeys = [
 	...new Set(registeredGuards(settings).map((r: { key: string }) => r.key)),
 ];
-
-const {
-	emissionMatches,
-	RULE_ARG_RE,
-} = require("./lib/rule-emission-calls.js");
 
 describe("the guard set is derived from the core's registration", () => {
 	it("gives every registered hook an entry, so a new hook cannot arrive uncounted", () => {

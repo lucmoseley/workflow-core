@@ -1,7 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-
-const { retroBundles } = require("./retro-bundles.js");
+import { retroBundles } from "./retro-bundles.js";
 
 const MARK = "Standalone: retro-sweep finding (#948)";
 const buildFinding = (number: number) => ({

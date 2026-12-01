@@ -1,13 +1,16 @@
 // @vitest-environment node
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-
-const require = createRequire(import.meta.url);
-const { dirPath, logPath, reap, runsPath, recordRun, readRuns } =
-	require("./test-log.js") as typeof import("./test-log.js");
+import {
+	dirPath,
+	logPath,
+	readRuns,
+	reap,
+	recordRun,
+	runsPath,
+} from "./test-log.js";
 
 describe("naming a per-run log so two runs never collide", () => {
 	it("puts the log directory straight under the given root", () => {

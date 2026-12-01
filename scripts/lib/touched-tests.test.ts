@@ -13,14 +13,16 @@ import {
 	it,
 	vi,
 } from "vitest";
+import type { ExecFn } from "./dirty-tree.js";
 import { defineTemplate, mkScratchDir } from "./git-fixture";
 import { runInTree } from "./isolated-worktree.js";
+import { objectOrThrow, stringMembers } from "./json-shape.mts";
 import { keptSpawn } from "./kept-spawn.js";
 import { readUncovered } from "./push-coverage.js";
 import type { TouchedBase } from "./test-pass-marker.js";
+import { selectTouched } from "./touched-tests.js";
 
 const require = createRequire(import.meta.url);
-const { selectTouched } = require("./touched-tests.js");
 const MERGE_PARENTS_ENV = "WFC_MERGE_PARENTS";
 const QUEUE_RUN = path.join(
 	path.dirname(fileURLToPath(import.meta.url)),
@@ -111,9 +113,9 @@ afterAll(() => fs.rmSync(shared, { recursive: true, force: true }));
 
 interface Options {
 	suite?: "vitest" | "pytest";
-	loadEdges?: () => object;
-	renderEdges?: () => object;
-	execFn?: (...args: unknown[]) => unknown;
+	loadEdges?: () => Record<string, string[]>;
+	renderEdges?: () => Record<string, string[]>;
+	execFn?: ExecFn;
 }
 
 const select = (dir: string, changed: string[], options: Options = {}) =>
@@ -137,10 +139,15 @@ const failing = () => {
 	throw new Error("render failed");
 };
 
-const resolve = (changed: string[], edges: () => object = () => EDGES) =>
-	select(shared, changed, { loadEdges: edges, renderEdges: edges });
+const resolve = (
+	changed: string[],
+	edges: () => Record<string, string[]> = () => EDGES,
+) => select(shared, changed, { loadEdges: edges, renderEdges: edges });
 
-const resolvePy = (changed: string[], edges: () => object = () => EDGES) =>
+const resolvePy = (
+	changed: string[],
+	edges: () => Record<string, string[]> = () => EDGES,
+) =>
 	select(shared, changed, {
 		suite: "pytest",
 		loadEdges: edges,
@@ -873,9 +880,11 @@ process.stdout.write(JSON.stringify({ cwd: process.cwd(), changed: r.changed }))
 			});
 			if (r.error !== null) throw new Error(r.error);
 			expect(r.status).toBe(0);
-			const out = JSON.parse(r.output) as { cwd: string; changed: string[] };
+			const out = objectOrThrow(JSON.parse(r.output), "the probe's output", {
+				cwd: "string",
+			});
 			expect(out.cwd).not.toBe(dir);
-			return out.changed;
+			return stringMembers(out.changed);
 		};
 
 		it("takes the parents from MERGE_HEAD on a resolution commit", () => {

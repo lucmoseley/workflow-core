@@ -1,9 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-
-const { judgeCurrency } = require("./wsl-currency.js") as {
-	judgeCurrency: (ports: object) => { state: string; lines: string[] };
-};
+import { judgeCurrency } from "./wsl-currency.js";
 
 const stable = (...tags: string[]) =>
 	tags.map((tagName) => ({

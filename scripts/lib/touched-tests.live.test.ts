@@ -1,11 +1,8 @@
 // @vitest-environment node
 import { execFileSync } from "node:child_process";
-import { createRequire } from "node:module";
 import path from "node:path";
 import { expect, it } from "vitest";
-
-const require = createRequire(import.meta.url);
-const { selectTouched } = require("./touched-tests.js");
+import { selectTouched } from "./touched-tests.js";
 
 const ROOT = path.resolve(__dirname, "../..");
 
