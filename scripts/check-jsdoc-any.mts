@@ -53,6 +53,20 @@ function loadTypescript(): { ts: Typescript } | { message: string } {
 		: { message: "the host's typescript exposes no createSourceFile" };
 }
 
+const JSDOC_BODY = /\/\*\*(?=([\s\S]*?)\*\/)/g;
+const LINE_STAR = /^[ \t]*\*/gm;
+const ANY_STAR_OR_ESCAPE = /\bany\b|\*|\\u/;
+const BRACE_ENDS_LINE = /\{[\s\u0085\u200b]*$/m;
+
+const mayCarryJsdocAny = (text: string): boolean =>
+	[...text.matchAll(JSDOC_BODY)].some((m) => {
+		const body = m[1] ?? "";
+		return (
+			BRACE_ENDS_LINE.test(body) ||
+			ANY_STAR_OR_ESCAPE.test(body.replace(LINE_STAR, ""))
+		);
+	});
+
 const isTag = (node: Ts.Node): node is Ts.JSDocTag => "tagName" in node;
 
 function annotationOf(
@@ -114,6 +128,26 @@ function jsdocAnySites(ts: Typescript, text: string): Site[] {
 	};
 	visit(sf, null);
 	return sites;
+}
+
+function heldSites(
+	root: string,
+	files: readonly string[],
+): { held: { rel: string; sites: Site[] }[] } | { message: string } {
+	const candidates = files
+		.map((rel) => ({
+			rel,
+			text: fs.readFileSync(path.join(root, rel), "utf8"),
+		}))
+		.filter((t) => mayCarryJsdocAny(t.text));
+	if (candidates.length === 0) return { held: [] };
+	const loaded = loadTypescript();
+	if ("message" in loaded) return loaded;
+	return {
+		held: candidates
+			.map(({ rel, text }) => ({ rel, sites: jsdocAnySites(loaded.ts, text) }))
+			.filter((f) => f.sites.length > 0),
+	};
 }
 
 function walkScope(root: string): string[] {
@@ -302,19 +336,16 @@ export const SPEC: CheckSpec = {
 	run(ctx: Ctx) {
 		const given = ctx.value("--root");
 		const root = path.resolve(given ?? worktreeRoot());
-		const loaded = loadTypescript();
-		if ("message" in loaded) return didNotRun(ctx, loaded.message);
+		const resolved = resolveHostPackage("typescript", import.meta.dirname);
+		if (!resolved.ok) return didNotRun(ctx, resolved.message);
 		const listing = ctx.has(LIST);
 		const files = (given ? walkScope(root) : trackedScope(root, ctx))
 			.filter(inScope)
 			.sort();
+		const found = heldSites(root, files);
+		if ("message" in found) return didNotRun(ctx, found.message);
 		let total = 0;
-		for (const rel of files) {
-			const sites = jsdocAnySites(
-				loaded.ts,
-				fs.readFileSync(path.join(root, rel), "utf8"),
-			);
-			if (sites.length === 0) continue;
+		for (const { rel, sites } of found.held) {
 			total += sites.length;
 			const message = `${rel} carries ${sites.length} JSDoc \`any\`: ${sites.map((s) => siteLine(rel, s)).join(", ")}. ${REMEDY}`;
 			const data = { file: rel, count: sites.length, sites };
