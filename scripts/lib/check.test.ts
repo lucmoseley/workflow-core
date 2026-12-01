@@ -1344,12 +1344,12 @@ runCheck({
   against: {
     profile: "guard-test-isolation",
     materialise: "tree",
-    refuse: (ctx) => { ctx.warn("ABSENT", "the tool is absent"); return { okLine: "not run." }; },
+    refuse: (ctx) => { ctx.warn("ABSENT", "the tool is absent"); return { noun: "tool(s) absent" }; },
   },`,
 			);
 			const r = run(c, args);
 			expect(r.status).toBe(0);
-			expect(r.out).toContain("WARN: 1 finding(s)");
+			expect(r.out).toContain("WARN: 1 tool(s) absent");
 			expect(r.out).not.toContain("SIDE-READ");
 		},
 	);

@@ -37,11 +37,7 @@ const commitAll = () => {
 	git("commit", "-qm", "seed");
 };
 
-const buildOutcome = (r: {
-	exit: number | null;
-	stdout: string;
-	stderr: string;
-}) => ({
+const buildOutcome = (r: ReturnType<typeof spawned>) => ({
 	status: r.exit ?? -1,
 	out: `${r.stdout}${r.stderr}`,
 });
@@ -67,7 +63,6 @@ beforeEach(() => {
 	commitAll();
 });
 afterEach(() => {
-	vi.unstubAllEnvs();
 	fs.rmSync(root, { recursive: true, force: true });
 	fs.rmSync(hooks, { recursive: true, force: true });
 });
@@ -202,6 +197,6 @@ describe("the shipped copy, in an adopter with no typescript", () => {
 		expect(
 			r.out.split(`did not run: typescript is not installed in ${root}`),
 		).toHaveLength(2);
-		expect(r.out).toContain("WARN:");
+		expect(r.out).toContain("WARN: 1 run(s) skipped");
 	});
 });

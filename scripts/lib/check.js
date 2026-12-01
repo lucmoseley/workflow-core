@@ -1295,10 +1295,11 @@ process.on("unhandledRejection", reportCrash);
  *               see the header. Names the
  *               lib/fault-profiles.js profile that decides what makes two of
  *               its faults the same fault, the materialisation its scan scope
- *               needs, and optionally a refuse() for any argument it cannot
- *               honour — a flag pair, or a positional run() would have judged
- *               — and that returns a CheckResult to end the run on its own
- *               findings, reading neither side,
+ *               needs, optionally a refuse() run before either side is read,
+ *               which refuses an argument it cannot honour — a flag pair, or
+ *               a positional run() would have judged — or returns a
+ *               CheckResult to end the run on its own findings, as when a
+ *               tool the sides need is absent,
  *               and a settle() that, given the faults the commit adds, returns
  *               those that refuse it and the remedy lines printed after them.
  *               A spec with an async run() is refused as BROKEN: no
