@@ -39,6 +39,7 @@ let counter: string;
 let gh: string;
 
 const HANDLER = `const fs = require("node:fs");
+const path = require("node:path");
 const store = env.STUB_STORE;
 const counter = env.STUB_COUNTER;
 if (argv[0] === "issue" && argv[1] === "view") {
@@ -62,7 +63,7 @@ if (argv[0] === "issue" && argv[1] === "edit") {
 		fs.copyFileSync(env.STUB_LOCK, env.STUB_LOCK_SEEN);
 	const n = Number(fs.readFileSync(counter, "utf8")) + 1;
 	fs.writeFileSync(counter, String(n));
-	const bodyFile = require("node:path").resolve(cwd, argv[argv.indexOf("--body-file") + 1]);
+	const bodyFile = path.resolve(cwd, argv[argv.indexOf("--body-file") + 1]);
 	fs.writeFileSync(store, fs.readFileSync(bodyFile, "utf8"));
 	const on = (env.STUB_CLOBBER_ON || "").split(",").filter(Boolean);
 	if (on.includes("all") || on.includes(String(n))) {
@@ -77,7 +78,7 @@ let server: GhStubServer;
 beforeAll(async () => {
 	server = await serveGhStub(HANDLER);
 });
-afterAll(() => server.close());
+afterAll(() => server?.close());
 
 const readEdits = () => Number(fs.readFileSync(counter, "utf8"));
 const readBody = () => fs.readFileSync(store, "utf8");
