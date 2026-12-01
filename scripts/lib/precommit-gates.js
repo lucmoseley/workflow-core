@@ -207,10 +207,7 @@ const GATES = [
 		notice: {
 			scope: "whole-repo count",
 			cite: "(#6115)",
-			cost:
-				"fails the scheduled sweeps, and warns every other session's commit " +
-				"touching a scripts/ .js file, refusing only one that adds a JSDoc any " +
-				"of its own",
+			cost: "warns every other session's commit touching a scripts/ .js file, refusing only one that adds a JSDoc any of its own",
 		},
 		floor: true,
 	},

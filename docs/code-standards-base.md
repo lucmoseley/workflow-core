@@ -87,7 +87,7 @@ The floor is every gate in the plugin's own `.husky/pre-commit` that judges code
 |---|---|---|
 | gitleaks | a secret in the staged content | every commit; a missing binary refuses |
 | `commands.check_staged` | whatever the declared command refuses, under the repo's own config | where declared |
-| ESLint, `--max-warnings 0` | a finding or warning under the repo's ESLint config | staged `app/` and `lib/` `.ts`/`.tsx` and `scripts/` `.js`/`.mjs`/`.cjs`/`.ts`, where `commands.lint` is declared; skips with no `eslint` on `PATH` |
+| ESLint, `--max-warnings 0` | a finding or warning under the repo's ESLint config | staged `app/` and `lib/` `.ts`/`.tsx` and `scripts/` `.js`/`.mjs`/`.cjs`/`.ts`/`.mts`, where `commands.lint` is declared; skips with no `eslint` on `PATH` |
 | `commands.typecheck` | **nothing: it warns only**, reading the whole worktree | a commit staging `.js`, `.ts`, `.tsx`, `.mts` or `tsconfig.json`, where declared |
 | `scripts/check-code-standards.js` | **nothing: it warns only** of an export block offering names nothing takes, or only tests do, and of a `docs/export-callers.json` row that keeps nothing (§N7, §G6) | every commit, reading the worktree against `HEAD` |
 | shellcheck, `-x --severity=style --exclude=SC2016` | any finding at style severity or above, bar that one code | staged shell files: a husky hook or its `.local` companion, `.sh` and `.bash` files, and extensionless files with a shell shebang, minus `.gitattributes`' `linguist-vendored` and `linguist-generated` paths; skips with no binary |
@@ -97,7 +97,7 @@ The floor is every gate in the plugin's own `.husky/pre-commit` that judges code
 | `scripts/check-swallowed-errors.js` | an `except` or catching `__exit__` the commit adds that neither raises, exits nor hands its error to a `fail_open` reporter, or a `contextlib.suppress` of a broad type (§N5) | staged program-routed `.py`; a missing `python3` refuses |
 | `scripts/check-cli-args.js` | a program reading its command line without a strict parser | a `scripts/*.js` the commit adds or edits; an inherited one only warns |
 | `scripts/check-jsonl-reads.js` | a hand split-and-parse of JSONL rather than `scripts/lib/jsonl.js` | a commit staging a `scripts/` program, judging the whole repo |
-| `scripts/check-jsdoc-any.mts` | a JSDoc `any` the commit adds to a `.js` program, counted per file against `HEAD` (§N8) | a commit staging a `.js` under `scripts/` or a skill's `scripts/`; says it did not run, at WARN, where the host has no `typescript` |
+| `scripts/check-jsdoc-any.mts` | a JSDoc `any` the commit adds to a non-test `.js` program or lib, counted per file against `HEAD` (§N8) | a commit staging a non-test `.js` under `scripts/` or a skill's `scripts/`; says it did not run, at WARN, where the host has no `typescript` |
 | `scripts/check-arbiter-commands.js` | a printed `session-arbiter.js` command, or a `scriptPath()` of the arbiter, spelt by hand rather than through `buildArbiterCommand` (or `buildArbiterCommandIn(env)`, or `buildCoreFormArbiterCommand` for a measurement) in `scripts/lib/build-arbiter-command.js` | a commit staging a `scripts/` program, judging the whole repo |
 | `scripts/check-clock-copies.js` | a program reading `WFC_NOW` itself rather than `now()` in `scripts/lib/clock.js` | a commit staging a `scripts/` program, judging the whole repo |
 | `scripts/check-report-programs.js` | a `report-*` program building its own `gh issue create` rather than `createIssue` | a commit staging a `scripts/report-*` program, judging the whole repo |
@@ -411,10 +411,10 @@ Every other library module stays under the rule, and a client component is never
 *House, Node programs only* (#6074). A new program or library is ESM `.mts`, which Node runs by stripping its types. An executable carries `#!/usr/bin/env node` as line 1.
 
 - **Imports.** A `.mts` file imports a CommonJS `.js` lib with a plain named `import` that spells the `.js` extension, and another `.mts` by its full `.mts` path. A name used only as a type comes in through `import type`. `createRequire` never reaches a lib: it types the lib `any`.
-- **CommonJS callers.** An existing `.js` program stays CommonJS until its batch converts it. A CommonJS caller of a converted lib writes `require("./x.mts")`.
+- **CommonJS callers.** A CommonJS caller of a converted lib writes `require("./x.mts")`.
 - **No top-level `await` in a lib's graph.** A lib is anything under a `lib` folder or imported by another file. Nothing anywhere in its import graph awaits at top level, because `require` of such a module throws `ERR_REQUIRE_ASYNC_MODULE`. An entry-point program nothing imports may await at top level.
 - **No `__dirname` or `__filename`.** ESM has neither: use `import.meta.dirname` and `import.meta.filename`, and `import.meta.main` for the entry-point test.
-- **What stays `.ts`.** Test files (`*.test.ts`), the kits, fakes and fixtures they import, Vitest configs, setups and reporters, and the harness mod modules a `hooks.json` names (`hooks/register.ts` and each skill's `register.ts`). Vitest or the harness loads these, and Node never strips them itself. A Node-run program that is `.ts` today is renamed `.mts` when its batch reaches it.
+- **What stays `.ts`.** Test files (`*.test.ts`), the kits, fakes and fixtures they import, Vitest configs, setups and reporters, and the harness mod modules a `hooks.json` names (`hooks/register.ts` and each skill's `register.ts`). Vitest or the harness loads these, and Node never strips them itself.
 
 ### §N2 · A file opens with a comment only where a permitted kind needs one — **hard**
 
@@ -493,7 +493,7 @@ Stream discipline (`scripts/lib/check.js:32-36`): stdout is for machine readers 
 
 ### §N8 · Every program is type-checked at full `strict` — **hard**
 
-*Stack (`tsc`)*. A `.mts` file is checked as TypeScript, and a remaining program `.js` through `checkJs`, both at full `strict`, until its batch converts it. A new file needs nothing to opt in, and no per-file `// @ts-check` pragma is owed (mantahostels#1464).
+*Stack (`tsc`)*. A `.mts` file is checked as TypeScript, and a remaining program `.js` through `checkJs`, both at full `strict`. No per-file `// @ts-check` pragma is owed (mantahostels#1464).
 
 **Full `strict` is the bar, and the target is zero errors under it** — `noImplicitAny` is not relaxed for scripts alone (mantahostels#1392).
 
@@ -503,7 +503,7 @@ Stream discipline (`scripts/lib/check.js:32-36`): stdout is for machine readers 
 
 **Cannot satisfy it? Convert the file to `.mts`.** `// @ts-nocheck` silences a correctness check, which §G3 refuses, and a file declining on its own error count is one to convert, not to exempt (mantahostels#1397). The plugin's `scripts/check-scripts-typecheck.js` names every in-scope file carrying `// @ts-nocheck`, at WARN.
 
-**Converting, a `@typedef` becomes an `interface` or a `type` per §T4.** TypeScript's "annotate with type from JSDoc" fix may move annotations someone already wrote into TypeScript syntax. A pass that infers types nobody wrote, such as the `inferFromUsage` codefix, is refused: it brings in types nobody judged (mantahostels#1409).
+**Converting, a `@typedef` becomes an `interface` or a `type` per §T4.** TypeScript's "annotate with type from JSDoc" fix may move annotations someone already wrote into TypeScript syntax. A pass that infers types nobody wrote, such as the `inferFromUsage` codefix, is refused (mantahostels#1409).
 
 **A catch binding stays `unknown`, as `strict` types it, and is read through `instanceof Error` or the plugin's `caught` (`scripts/lib/caught.js`)** (#1329, ruled at #1317). A thrown value promises no field at all: a thrown `null` makes `e.code` throw inside the handler meant to fail open. A cast of the binding — `NodeJS.ErrnoException`, `Error`, a hand-written shape — is §T2's unchecked assertion unless a runtime check precedes it. **An `any`, on a catch binding or anywhere else, is §G3's: prefer `unknown` and narrow.**
 

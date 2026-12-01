@@ -19,4 +19,12 @@ const localRequires = (text) => {
 		.map((load) => load.spec);
 };
 
-module.exports = { localRequires, STATEMENT_LOAD };
+const TYPE_ONLY = /^[\s;}]?(?:import|export) type\b/;
+
+/** @param {string} text @returns {string[]} */
+const runtimeStatementLoads = (text) =>
+	[...stripComments(text).matchAll(STATEMENT_LOAD)].flatMap((m) =>
+		TYPE_ONLY.test(m[0]) ? [] : [requiredGroup(m, 1, STATEMENT_LOAD)],
+	);
+
+module.exports = { localRequires, runtimeStatementLoads };

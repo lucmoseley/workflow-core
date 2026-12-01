@@ -89,7 +89,6 @@ const MOD_STANDALONE_CONFIG =
 const MOD_CONTRACT = /^\.claude\/skills\/([^/]+)\/types\/index\.d\.ts$/;
 const HOST_CONTRACT = "types/index.d.ts";
 const ENGINE = "claude-code";
-// #6148
 const TYPE_ONLY_IMPORT =
 	/\bimport\s+type\s+(?:\{[^}]*\}|[\w$]+|\*\s+as\s+[\w$]+)\s+from\s+["'][^"']+["'];?/g;
 const TYPE_ONLY_ENGINE = new RegExp(
@@ -98,7 +97,6 @@ const TYPE_ONLY_ENGINE = new RegExp(
 );
 const SKIPPED_DIRS = new Set(["__pycache__", "fixtures", "node_modules"]);
 const REWRITTEN = /^\.claude\/skills\/.*\.md$/;
-// #6115
 const SKIPPED_FILE =
 	/\.c?tsx?$|^__precommit-gate-harness-test-fixture-\d+\.js$/;
 

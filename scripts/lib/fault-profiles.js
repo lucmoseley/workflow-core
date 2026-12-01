@@ -1,4 +1,5 @@
 const { ENVELOPE_FRAME_KEYS } = require("./envelope-frame-keys.js");
+const { asObject } = require("./json-shape.mts");
 const {
 	OVER_CAP_TAGS,
 	CLOSED_TRIGGER,
@@ -16,10 +17,7 @@ const on =
 
 /** @param {unknown} item */
 const countOf = (item) => {
-	const count =
-		typeof item === "object" && item !== null
-			? Reflect.get(item, "count")
-			: undefined;
+	const count = asObject(item)?.count;
 	return typeof count === "number" ? count : 0;
 };
 

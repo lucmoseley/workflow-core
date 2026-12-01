@@ -8,8 +8,6 @@
 		"target": "ES2018",
 		"lib": ["dom", "dom.iterable", "esnext"],
 		"allowJs": true,
-		// §N8 (mantahostels#1464); scripts/check-scripts-typecheck.js reports a
-		// `// @ts-nocheck`.
 		"checkJs": true,
 		"skipLibCheck": true,
 		"strict": true,

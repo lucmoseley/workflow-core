@@ -5,7 +5,7 @@ const path = require("node:path");
 const { promisify } = require("node:util");
 const { withoutLateEpipe } = require("./child-failure.js");
 const { relativeUnder } = require("./is-under.mts");
-const { STATEMENT_LOAD } = require("./local-requires.js");
+const { runtimeStatementLoads } = require("./local-requires.js");
 const { splitRunArgv } = require("./run-budgeted-argv.js");
 const { runInProcess, runInProcessAsync } = require("./run-in-process.js");
 const { shellQuote } = require("./sh-quote.mts");
@@ -136,13 +136,9 @@ function recordStarts(children, root, cwd) {
 	};
 }
 
-// #6148
-const TYPE_ONLY = /^[\s;}]?(?:import|export) type\b/;
-
 /** @param {string} file @returns {string[]} */
 function esmImportsOf(file) {
-	return [...fs.readFileSync(file, "utf8").matchAll(STATEMENT_LOAD)]
-		.flatMap((m) => (TYPE_ONLY.test(m[0]) ? [] : (m[1] ?? [])))
+	return runtimeStatementLoads(fs.readFileSync(file, "utf8"))
 		.map((spec) => path.resolve(path.dirname(file), spec))
 		.filter((dep) => fs.existsSync(dep));
 }
