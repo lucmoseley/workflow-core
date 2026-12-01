@@ -2773,15 +2773,6 @@
 						"needle": "~2.6 GB rung"
 					}
 				]
-			},
-			{
-				"path": "scripts/instruction-surface-anchors.json",
-				"anchors": [
-					{
-						"anchor": "#5997's 1849 MB charge",
-						"needle": "1849 MB"
-					}
-				]
 			}
 		]
 	},

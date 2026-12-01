@@ -19,7 +19,7 @@ const NEXT_BUILD_PEAK_MB = 979;
 // measured 462 MB, rounded up, #5950
 const PRECOMMIT_DISPATCH_PEAK_MB = 500;
 
-// measured 2,045 MB (TypeScript 5) and 1,958 MB (7) cgroup memory.peak, the highest of 86 cold runs, #4849 #6114
+// measured 2,045 MB (TypeScript 5) and 1,958 MB (7, the highest cold commands.typecheck logged) cgroup memory.peak, #4849 #6114
 const TSC_PEAKS_MB = new Map([
 	[5, 2045],
 	[7, 1958],

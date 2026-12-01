@@ -405,7 +405,12 @@ describe("tscLaunch: a warm launch's charge and cap (#6090)", () => {
 		"tsc --noEmit --checkers $C && tsc -p tsconfig.strict.json --noEmit && node scripts/typecheck-mods.js",
 	];
 	const Warm = { major: 7, warm: true, chargeMb: 1600, capMb: 1600 };
-	const Cold = { major: 7, warm: false, chargeMb: 1849, capMb: null };
+	const Cold = {
+		major: 7,
+		warm: false,
+		chargeMb: chargeMb({ kind: "tsc", major: 7 }),
+		capMb: null,
+	};
 
 	const checkout = () => {
 		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tsc-warm-"));
