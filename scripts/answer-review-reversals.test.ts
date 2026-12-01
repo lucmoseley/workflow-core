@@ -350,10 +350,17 @@ describe("answer-review-reversals.js (#2017)", () => {
 
 	it("takes over a reversal lock a live process holds that answers no reversals", async () => {
 		seed([buildOpenReview()]);
-		fs.writeFileSync(lockFile(), String(process.ppid));
-		const r = await run();
-		expect(r.status).toBe(0);
-		expect(readCreated()).toHaveLength(1);
-		expect(fs.existsSync(lockFile())).toBe(false);
+		const sleeper = keptSpawn("concurrent").spawn("sleep", ["60"], {
+			stdio: "ignore",
+		});
+		try {
+			fs.writeFileSync(lockFile(), String(sleeper.pid));
+			const r = await run();
+			expect(r.status).toBe(0);
+			expect(readCreated()).toHaveLength(1);
+			expect(fs.existsSync(lockFile())).toBe(false);
+		} finally {
+			sleeper.kill("SIGKILL");
+		}
 	});
 });
