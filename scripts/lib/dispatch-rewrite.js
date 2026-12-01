@@ -8,8 +8,7 @@ const {
 	JOB_WAIT,
 } = require("./dispatch-artefact.js");
 const { now } = require("./clock.js");
-const { escapeRe } = require("./regex-group.mts");
-const { reviewSuffix } = require("./review-suffix.js");
+const { isReviewArtefactPath } = require("./review-artefact.js");
 const { tierDeparture, untrackedSearch } = require("./dispatch-rules.js");
 const { shellQuote } = require("./sh-quote.mts");
 
@@ -170,10 +169,7 @@ function isBurnApplied(table, ctx) {
  */
 function isReviewAxisDispatch(input, session) {
 	const named = artefactPath(input.prompt);
-	if (named === null || !session) return false;
-	return new RegExp(
-		`^review-[a-z]+${escapeRe(reviewSuffix(session))}\\.md$`,
-	).test(path.basename(named));
+	return named !== null && !!session && isReviewArtefactPath(named, session);
 }
 
 /**

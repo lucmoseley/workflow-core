@@ -18,6 +18,7 @@ import {
 	write,
 } from "./lib/concision-backstop-testkit";
 import { coreFile } from "./lib/core-path-testkit";
+import { readRuleText } from "./lib/rule-text";
 
 backstopFixture();
 
@@ -79,6 +80,17 @@ describe("pass markers — the mantahostels#139 change", () => {
 		marker(
 			`.codereview-pass-${ME}`,
 			`base=${readRecordedBase()}\nfindings=3\n`,
+		);
+
+		expect(run("stop")).toBeNull();
+	});
+
+	it("stays silent for a marker that also carries reviewed=", () => {
+		changedCode();
+		const head = git("rev-parse", "HEAD").trim();
+		marker(
+			`.codereview-pass-${ME}`,
+			`base=${readRecordedBase()}\nfindings=3\nreviewed=${head}\n`,
 		);
 
 		expect(run("stop")).toBeNull();
@@ -368,7 +380,7 @@ describe("pass markers — the mantahostels#139 change", () => {
 		changedCode();
 
 		expect(run("stop")).toContain(
-			"dispatch the axes on it in the background, then test, commit and land in the same turn",
+			`in this order: ${readRuleText("review-order")}`,
 		);
 	});
 
@@ -383,7 +395,9 @@ describe("pass markers — the mantahostels#139 change", () => {
 });
 
 describe("a review in flight (#6220)", () => {
-	const nowS = () => Math.floor(Date.now() / 1000);
+	const FixedNow = "2026-12-01T12:00:00Z";
+	const nowS = () => Math.floor(Date.parse(FixedNow) / 1000);
+	const stop = () => run("stop", ME, { WFC_NOW: FixedNow });
 	const inFlight = (sid: string, at: number) => {
 		fs.mkdirSync(markersDir(), { recursive: true });
 		const file = path.join(markersDir(), `.codereview-inflight-${sid}`);
@@ -399,7 +413,7 @@ describe("a review in flight (#6220)", () => {
 	it("holds off the review nag and leaves its latch unset inside the window", () => {
 		changedCode();
 		inFlight(ME, nowS() - 29 * 60);
-		expect(run("stop")).toBeNull();
+		expect(stop()).toBeNull();
 		expect(fs.existsSync(latch())).toBe(false);
 	});
 
@@ -408,13 +422,14 @@ describe("a review in flight (#6220)", () => {
 		write("docs/notes.md", `${PARAGRAPH}\n`);
 		record("docs/notes.md", ME);
 		inFlight(ME, nowS());
-		const reason = run("stop") ?? "";
+		const reason = stop() ?? "";
 		expect(reason).toContain("concision pass");
 		expect(reason).not.toContain("without a review");
 	});
 
 	it.each([
 		["past the 30-minute window", () => inFlight(ME, nowS() - 31 * 60)],
+		["stamped after now", () => inFlight(ME, nowS() + 60)],
 		["with only another session's record", () => inFlight(OTHER, nowS())],
 		[
 			"once a pass marker is written after the record",
@@ -431,7 +446,15 @@ describe("a review in flight (#6220)", () => {
 	])("nags as before %s", (_, make) => {
 		changedCode();
 		make();
-		expect(run("stop")).toContain("without a review");
+		expect(stop()).toContain("without a review");
 		expect(fs.existsSync(latch())).toBe(true);
+	});
+
+	it("nags as before on a clock naming no timezone, which two parsers read apart", () => {
+		changedCode();
+		inFlight(ME, nowS());
+		expect(run("stop", ME, { WFC_NOW: "2026-12-01T12:00:00" })).toContain(
+			"without a review",
+		);
 	});
 });

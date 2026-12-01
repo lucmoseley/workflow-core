@@ -15,13 +15,16 @@ const FULL_SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 // guess, #5529
 const PRINTED_CHARS_SHOWN = 80;
 
+/** @typedef {{ ok: true, sha: string | null } | { ok: false, why: string, isUnrun?: true }} ShaRead */
+
 /**
  * @param {GitReader} read
  * @param {string} rev
- * @returns {{ ok: true, sha: string | null } | { ok: false, why: string, isUnrun?: true }}
+ * @param {"commit" | "tree"} type
+ * @returns {ShaRead}
  */
-function readCommit(read, rev) {
-	const r = read(["rev-parse", "--verify", "--quiet", `${rev}^{commit}`], [1]);
+function readPeeled(read, rev, type) {
+	const r = read(["rev-parse", "--verify", "--quiet", `${rev}^{${type}}`], [1]);
 	if (!r.ok) return r;
 	const sha = r.out.trim();
 	if (FULL_SHA.test(sha)) return { ok: true, sha };
@@ -78,18 +81,21 @@ function commitSha(root, rev, execFn) {
 }
 
 /**
- * @param {string} root
+ * @param {GitReader} read
  * @param {string} rev
- * @returns {string | null}
+ * @returns {ShaRead}
  */
-function readCommitOrTreeSha(root, rev) {
-	const read = gitReader(root);
-	const kind = read(["cat-file", "-t", rev], [128]);
-	const type = kind.ok ? kind.out.trim() : "";
-	if (type !== "commit" && type !== "tree") return null;
-	const r = read(["rev-parse", "--verify", "--quiet", `${rev}^{${type}}`], [1]);
-	const sha = r.ok ? r.out.trim() : "";
-	return FULL_SHA.test(sha) ? sha : null;
+const readCommit = (read, rev) => readPeeled(read, rev, "commit");
+
+/**
+ * @param {GitReader} read
+ * @param {string} rev
+ * @returns {ShaRead}
+ */
+function readCommitOrTree(read, rev) {
+	const commit = readPeeled(read, rev, "commit");
+	if (!commit.ok || commit.sha !== null) return commit;
+	return readPeeled(read, rev, "tree");
 }
 
 /**
@@ -112,6 +118,6 @@ module.exports = {
 	PRINTED_CHARS_SHOWN,
 	commitSha,
 	readCommit,
-	readCommitOrTreeSha,
+	readCommitOrTree,
 	readCommitOrBroken,
 };
