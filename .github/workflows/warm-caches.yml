@@ -32,7 +32,7 @@ jobs:
       # Every Node major a job calling node-deps sets up;
       # scripts/warm-caches-workflow.test.ts holds the two lists equal.
       matrix:
-        node: [20, 24]
+        node: [24]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:

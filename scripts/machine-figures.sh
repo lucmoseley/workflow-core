@@ -14,7 +14,7 @@ swap=$(mib SwapTotal) || swap=
 [[ $cores =~ ^[0-9]+$ ]] || cores=
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-node_version=${WFC_NODE_VERSION-$(node --version 2>/dev/null)}
+node_version=$("${WFC_NODE:-node}" --version 2>/dev/null) || node_version=
 [[ $node_version =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]] || node_version=
 node_at=("${BASH_REMATCH[@]:1}")
 floor=
@@ -38,17 +38,14 @@ unreadable=()
 [[ -n "$cores" ]] || unreadable+=(cores)
 [[ -n "$mem" ]] || unreadable+=(MemTotal)
 [[ -n "$swap" ]] || unreadable+=(SwapTotal)
+[[ -n "$node_version" ]] || unreadable+=(Node)
 
 line="Machine (read live):"
 [[ -n "$arch" ]] && line+=" $arch;"
 [[ -n "$cores" ]] && line+=" $cores cores;"
 [[ -n "$mem" ]] && line+=" MemTotal $mem MiB;"
 [[ -n "$swap" ]] && line+=" SwapTotal $swap MiB;"
-if [[ -n "$node_version" ]]; then
-  line+=" Node $node_version;"
-else
-  line+=" Node unreadable;"
-fi
+[[ -n "$node_version" ]] && line+=" Node $node_version;"
 if [[ "${#unreadable[@]}" -gt 0 ]]; then
   joined=$(printf "%s, " "${unreadable[@]}")
   line+=" unreadable: ${joined%, }."

@@ -8,11 +8,8 @@
 		"target": "ES2018",
 		"lib": ["dom", "dom.iterable", "esnext"],
 		"allowJs": true,
-		// Every .js in the program is checked at full `strict` until its batch
-		// converts it, rather than opting in file by file with `// @ts-check`
-		// (§N8, mantahostels#1464). A file that cannot meet the bar is converted
-		// to `.mts`, never silenced with `// @ts-nocheck`;
-		// scripts/check-scripts-typecheck.js reports any that is.
+		// §N8 (mantahostels#1464); scripts/check-scripts-typecheck.js reports a
+		// `// @ts-nocheck`.
 		"checkJs": true,
 		"skipLibCheck": true,
 		"strict": true,
@@ -30,12 +27,9 @@
 		// effects - the import chain AGENTS.md's secrets boundary makes you trace.
 		"verbatimModuleSyntax": true,
 		"noEmit": true,
-		// A `.mts` program imports another by its full `.mts` path, which Node
-		// runs with no build step (docs/code-standards-base.md §N1, #6115).
 		"allowImportingTsExtensions": true,
-		// Refuses the syntax Node's type stripping cannot run — `enum`, parameter
-		// properties, runtime namespaces, `import =` — so the check accepts
-		// exactly what `node x.mts` runs (#6115).
+		// Node's type stripping cannot run the syntax this refuses:
+		// https://nodejs.org/api/typescript.html#type-stripping
 		"erasableSyntaxOnly": true,
 		"esModuleInterop": true,
 		"module": "esnext",
@@ -63,7 +57,7 @@
 		".next/types/**/*.ts",
 		".next/dev/types/**/*.ts",
 		"**/*.mts",
-		// Checked, per `checkJs` above, until converted to `.mts` (docs/code-standards-base.md §N8).
+		// Checked, per `checkJs` above (mantahostels#1067, docs/code-standards-base.md §N8).
 		"scripts/**/*.js",
 		// The skill scripts are the same kind of thing (mantahostels#1147). Narrow to `*/scripts/` on purpose: the
 		// 25 vendored skills are symlinks, and a wider glob would walk into

@@ -170,8 +170,6 @@ jobs:
         if: ${{ !cancelled() }}
         run: npm run typecheck
 
-      # Every JSDoc `any` left in .js, as a count: the commit gate refuses a new
-      # one, and this reports the burn-down (#6115).
       - name: JSDoc any
         if: ${{ !cancelled() }}
         run: npm run check:jsdoc-any

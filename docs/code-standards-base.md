@@ -45,7 +45,7 @@ Rules here use seven design words in these senses only.
 Most rules hold in any repo. Two kinds of clause inside them do not:
 
 - A **stack clause** spells a rule for one tool and binds only where the repo has that tool's tell. The tells: a Vitest config (`vitest.config.*`); `tsconfig.json`; `biome.json`; any `*.sh` file, for shellcheck; `ruff.toml`, `.ruff.toml` or a `[tool.ruff]` table in `pyproject.toml`, for ruff; a `pytest.ini`, a `[tool.pytest.ini_options]` table in `pyproject.toml` or a `conftest.py`, for pytest; `docs/test-read-edges.json`, for the read-edge manifest; and `checkJs` set in `tsconfig.json`, for §N8. Read the tell from the repo under review. Where it is absent, the clause does not bind, and the repo writes nothing to say so. Where it is present, the clause binds only the files its tool reads: a Vitest clause binds the tests Vitest runs, never a pytest file beside them.
-- A **house clause** is a choice no tool keys on — CommonJS, a single trailing `module.exports`, the four program families, `runCheck`, the naming scheme, the plugin's own helpers. It is on by default in every plugin repo. A house clause naming its languages — *House, Node programs only* — binds those alone, so a file in another language takes only the rules that hold in any language.
+- A **house clause** is a choice no tool keys on — the module system (§N1), a CommonJS file's single trailing `module.exports`, the four program families, `runCheck`, the naming scheme, the plugin's own helpers. It is on by default in every plugin repo. A house clause naming its languages — *House, Node programs only* — binds those alone, so a file in another language takes only the rules that hold in any language.
 
 Each is marked where it stands, *Stack (tell)* or *House*. A local file may switch either off; it may never switch off the rest of a rule.
 
@@ -193,7 +193,7 @@ The fixes, best first: the test drives the program end to end through `run-in-pr
 
 Three kinds of export are not test-only:
 
-- **A program's entry point**, exported so `run-in-process` can run it: a `main` exported by a file carrying a `require.main` guard, as `scripts/audit-escape-lines.js:430` does — *"module.exports = { main };"*.
+- **A program's entry point**, exported so `run-in-process` can run it: a `main` exported by a file carrying a `require.main` guard, or in a `.mts` an `import.meta.main` guard, as `scripts/audit-escape-lines.js:430` does — *"module.exports = { main };"*.
 - **Test support.** A testkit, harness, fixture, stub or fake module, named for what it is, and anything under a `fixtures/` directory. `scripts/lib/precommit-gate-harness.js`, the machinery the `.husky/pre-commit` gate suites share, is one.
 - **A module built ahead of its caller**, whose opening comment is the directive `Unbuilt caller: <caller> (#N)`, naming the caller and the open issue that builds it.
 
@@ -349,7 +349,7 @@ Input from outside the library is narrowed by a runtime check before any code re
 
 **Failing open is the defect here** — the opposite of §N5.
 
-*Stack (`tsconfig.json`)*: the class subclasses `Error`, sets `this.name` in the constructor, is named `<Subject><Problem>Error`, and takes the offending data as a parameter property (`readonly fields: readonly string[]`).
+*Stack (`tsconfig.json`)*: the class subclasses `Error`, sets `this.name` in the constructor, is named `<Subject><Problem>Error`, and takes the offending data as a constructor parameter assigned to a `readonly` field (`readonly fields: readonly string[]`), never a parameter property, which `erasableSyntaxOnly` refuses.
 
 ### §T4 · The `interface` keyword for declared object shapes, `type` for unions and function types — **hard**
 
@@ -484,7 +484,7 @@ Stream discipline (`scripts/lib/check.js:32-36`): stdout is for machine readers 
 
 **Outside the rule: `git`, the repo's own runtimes and their package managers (`node`, `npm`, `python3`) and standard system tools (`free`, `tar`, `sh`, `bash`, `setsid` and their like)** — tests run these for real, and the few that fake one need every call to fail, which a decoy ahead of the real one on `PATH` gives as well as a var would (#1283, #1406). A test of a detached launcher can put a stub `node` there, or pass the code under test an exec function. One of these enters the rule when tests feed it chosen output, as they do `ps`, and an exit code chosen per call is chosen output: a decoy cannot pass some calls and fail others (#2266). `git` enters it so at `WFC_GIT` (#2581), `python3` at `WFC_PYTHON`, `npm` at `WFC_NPM` and `node` at `WFC_NODE`; elsewhere `python3` may be missing from a machine, and code that runs it handles that absence rather than taking a var.
 
-*House, Node programs only*: a file that exports uses a single trailing `module.exports = { … }` of named functions, never the `exports.foo =` form — bar a file in a require cycle, which ends on a run of `exports.foo = foo;` lines instead, because a cycle hands a sibling its exports object before the file ends, so replacing that object leaves the sibling a half-filled one (mantahostels#1795).
+*House, Node programs only*: a `.mts` file exports with `export` on each declaration. A CommonJS file that exports uses a single trailing `module.exports = { … }` of named functions, never the `exports.foo =` form — bar a file in a require cycle, which ends on a run of `exports.foo = foo;` lines instead, because a cycle hands a sibling its exports object before the file ends, so replacing that object leaves the sibling a half-filled one (mantahostels#1795).
 
 *House*: the plugin's vars take a `WFC_` prefix — `WFC_GH` for `gh`, `WFC_CLAUDE_BIN` for `claude` (`scripts/lib/claude-bin.js:2`), `WFC_GITLEAKS` for `gitleaks` (`.husky/pre-commit`), `WFC_PS` for `ps` (`scripts/lib/admission.js`), `WFC_PYTHON` for `python3` (`scripts/run-pytest.js`, `scripts/bisect-step.sh`), `WFC_NPM` for `npm` and `WFC_NODE` for `node` (`scripts/bisect-step.sh`), `WFC_CURL` for `curl` (`scripts/lib/npm-install-host.js`), `WFC_TMUX` for `tmux` (`scripts/lib/refill-panel-routes.js`) and `WFC_GIT` for `git` (`scripts/lib/git.js`).
 

@@ -55,7 +55,6 @@ const COPIED = [
 	MIGRATIONS_DIR,
 	ENTRY,
 ];
-/* #6148 */
 const ENGINES = "engines.json";
 const HOST_OWNED_DOCS = new Set([
 	"docs/doc-map.md",
@@ -702,7 +701,9 @@ function copyFile(root, rel, { out, faults }, mode) {
 function writeManifest(root, out) {
 	const source = path.join(root, "package.json");
 	if (!fs.existsSync(source)) return;
-	const { engines } = JSON.parse(fs.readFileSync(source, "utf8"));
+	const engines = asObject(
+		JSON.parse(fs.readFileSync(source, "utf8")),
+	)?.engines;
 	fs.writeFileSync(
 		path.join(out, ENGINES),
 		`${JSON.stringify({ engines }, null, "\t")}\n`,

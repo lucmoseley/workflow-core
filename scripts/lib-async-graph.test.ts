@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { keptSpawn } from "./lib/kept-spawn.js";
+import { isTestKind } from "./lib/test-kind.mts";
 
 const REPO = path.resolve(__dirname, "..");
 const CORE_LIB = path.join(REPO, "scripts/lib");
@@ -25,9 +26,9 @@ process.stdout.write(JSON.stringify(names));
 const mtsUnder = (dir: string): string[] =>
 	fs.existsSync(dir)
 		? fs
-				.readdirSync(dir)
-				.filter((name) => name.endsWith(".mts") && !name.includes(".test."))
-				.map((name) => path.join(dir, name))
+				.readdirSync(dir, { recursive: true, encoding: "utf8" })
+				.filter((rel) => rel.endsWith(".mts") && !isTestKind(rel))
+				.map((rel) => path.join(dir, rel))
 		: [];
 
 const libDirs = (): string[] => [
@@ -57,8 +58,10 @@ afterEach(() => {
 
 const libDir = (files: Record<string, string>): string => {
 	tmp = fs.mkdtempSync(path.join(os.tmpdir(), "lib-async-graph-"));
-	for (const [name, body] of Object.entries(files))
+	for (const [name, body] of Object.entries(files)) {
+		fs.mkdirSync(path.dirname(path.join(tmp, name)), { recursive: true });
 		fs.writeFileSync(path.join(tmp, name), body);
+	}
 	return tmp;
 };
 
@@ -82,5 +85,12 @@ describe("every lib .mts loads through require", () => {
 		expect(asyncLibs([dir])).toEqual(
 			expect.arrayContaining([path.join(dir, "outer.mts")]),
 		);
+	});
+	it("names an awaiting lib in a nested lib folder", () => {
+		const dir = libDir({
+			"belt/inner.mts": "export const b: number = await Promise.resolve(1);\n",
+		});
+
+		expect(asyncLibs([dir])).toEqual([path.join(dir, "belt", "inner.mts")]);
 	});
 });

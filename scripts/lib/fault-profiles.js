@@ -146,7 +146,6 @@ const PROFILES = {
 		label: (/** @type {any} */ item, key) =>
 			key === "findings" ? message(item) : String(item?.message ?? ""),
 	},
-	/* #6115 */
 	"jsdoc-any": {
 		...findingsProfile(on("tag", "file", "count")),
 		family: on("tag", "file"),

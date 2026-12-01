@@ -29,7 +29,7 @@ interface Stubs {
 	uname?: string | null;
 	nproc?: string | null;
 	meminfo?: string | null;
-	node?: string;
+	node?: string | null;
 	hook?: string;
 }
 
@@ -54,7 +54,7 @@ const figures = ({
 	const r = spawnSync("bash", [hook], {
 		env: {
 			...process.env,
-			WFC_NODE_VERSION: node,
+			WFC_NODE: stub("node", node),
 			WFC_UNAME: stub("uname", uname),
 			WFC_NPROC: stub("nproc", nproc),
 			WFC_MEMINFO: meminfoPath,
@@ -98,7 +98,7 @@ describe.runIf(fs.existsSync("/proc/meminfo"))(
 			delete env.WFC_UNAME;
 			delete env.WFC_NPROC;
 			delete env.WFC_MEMINFO;
-			delete env.WFC_NODE_VERSION;
+			delete env.WFC_NODE;
 			const r = spawnSync("bash", [HOOK], { env, encoding: "utf8" });
 			expect(r.stdout).toBe(
 				`Machine (read live): ${real("uname -m")}; ${real("nproc")} cores; ` +
@@ -150,33 +150,34 @@ describe("a read that fails is named, never zeroed", () => {
 });
 
 describe("the Node version, against the plugin's floor in package.json", () => {
-	const Figures = "aarch64; 8 cores; MemTotal 10240 MiB; SwapTotal 2048 MiB";
-	const Floor = JSON.parse(
+	const figuresSeen =
+		"aarch64; 8 cores; MemTotal 10240 MiB; SwapTotal 2048 MiB";
+	const floor = JSON.parse(
 		fs.readFileSync(path.resolve(__dirname, "..", "package.json"), "utf8"),
 	).engines.node.replace(">=", "");
 
 	it.each([
-		["at the floor", `v${Floor}`],
+		["at the floor", `v${floor}`],
 		["above it", "v25.0.0"],
 	])("names a version %s, and nothing more", (_, node) => {
 		expect(figures({ node })).toBe(
-			`Machine (read live): ${Figures}; Node ${node}.\n`,
+			`Machine (read live): ${figuresSeen}; Node ${node}.\n`,
 		);
 	});
 
 	it("names a version below it, and says the .mts programs will not run", () => {
 		expect(figures({ node: "v24.11.9" })).toBe(
-			`Machine (read live): ${Figures}; Node v24.11.9.\n` +
-				`NODE-BELOW-FLOOR — Node v24.11.9 is below the plugin's floor v${Floor}: its .mts programs will not run. Install Node ${Floor.replace(/\.\d+$/, "")} or later.\n`,
+			`Machine (read live): ${figuresSeen}; Node v24.11.9.\n` +
+				`NODE-BELOW-FLOOR — Node v24.11.9 is below the plugin's floor v${floor}: its .mts programs will not run. Install Node ${floor.replace(/\.\d+$/, "")} or later.\n`,
 		);
 	});
 
 	it.each([
-		["no node", ""],
+		["no node", null],
 		["a garbled version", "node 24"],
-	])("says Node unreadable on %s", (_, node) => {
+	])("names Node unreadable on %s", (_, node) => {
 		expect(figures({ node })).toBe(
-			`Machine (read live): ${Figures}; Node unreadable.\n`,
+			`Machine (read live): ${figuresSeen}; unreadable: Node.\n`,
 		);
 	});
 

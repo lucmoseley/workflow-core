@@ -26,22 +26,22 @@ const STUB_HEAD = {
 	cjs: `const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const check = require(${CHECK_LIB});
+const { runCheck } = require(${CHECK_LIB});
 const id = path.basename(__filename, ".js");
 `,
 	esm: `import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import check from ${CHECK_LIB};
+import { runCheck } from ${CHECK_LIB};
 const id = path.basename(import.meta.filename, ".mts");
 `,
 };
 const STUB_TAIL = {
 	cjs: `module.exports = { SPEC, PROGRAM };
-if (require.main === module) check.runCheck(SPEC);
+if (require.main === module) runCheck(SPEC);
 `,
 	esm: `export { SPEC, PROGRAM };
-if (import.meta.main) check.runCheck(SPEC);
+if (import.meta.main) runCheck(SPEC);
 `,
 };
 const STUB_BODY = `const act = (process.env.STUB_ACT ?? "").split(",").find((a) => a.startsWith(id + ":"))?.split(":")[1];
