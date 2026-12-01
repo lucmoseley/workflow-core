@@ -5,6 +5,7 @@ const { writeFd } = require("./lib/write-fd.js");
 const path = require("node:path");
 const { flagValue, parseOrCode } = require("./lib/cli-args.js");
 const { execGit, GIT_TIMEOUT_MS } = require("./lib/git.js");
+const { worktreeRoot } = require("./lib/host-root.js");
 const { OUT, render } = require("./lib/read-edges-render.js");
 const { scriptPath } = require("./lib/script-path.js");
 
@@ -71,7 +72,7 @@ function main(argv = process.argv.slice(2)) {
 	const parsed = parseOrCode(argv, CLI);
 	if (typeof parsed === "number") return parsed === 0 ? 0 : 1;
 	const { flags } = parsed;
-	const root = flagValue(flags, "--root") ?? process.cwd();
+	const root = path.resolve(flagValue(flags, "--root") ?? worktreeRoot());
 	if (flags["--unseen"]) return listUnseen(root);
 	const { text, edges, anchored, tests, read, warnings } = render(root);
 	for (const w of warnings) writeFd(2, `${OUT}: warning: ${w}\n`);
