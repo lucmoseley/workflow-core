@@ -1160,7 +1160,7 @@ describe("reporting discipline", () => {
 		expect(r.out).toContain("WARN");
 	});
 
-	it("is BROKEN on an issue row with no state, where the same row with one counts as a child (#6093)", async () => {
+	it("is BROKEN on an issue row with no state (#6093), against never exits non-zero under --warn", async () => {
 		const r = await run(
 			[],
 			stubGh([MAP, { number: 135, parent: 96, noState: true }]),

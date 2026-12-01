@@ -11,7 +11,12 @@ const { readHeldClean } = require("./arbiter-locks.js");
 const { caught } = require("./caught.js");
 const { writeFd } = require("./write-fd.js");
 const { shellQuote } = require("./sh-quote.js");
-const { asObject, labelNames, objectsOrThrow } = require("./json-shape.js");
+const {
+	asObject,
+	labelNames,
+	objectOrThrow,
+	objectsOrThrow,
+} = require("./json-shape.js");
 const { malformedAnswerError } = require("./outcome-error");
 
 /**
@@ -121,10 +126,12 @@ function scriptIo(name) {
 
 /** @param {string} apiPath @param {import("./gh.js").GhRun} run @returns {Issue} */
 function readIssueAt(apiPath, run) {
-	const raw = asObject(ghJson(["api", apiPath], {}, run)) ?? {};
+	const raw = objectOrThrow(
+		ghJson(["api", apiPath], {}, run),
+		`GitHub's answer for ${apiPath}`,
+		{ number: "number", state: "string" },
+	);
 	const { number, title, state, body, created_at } = raw;
-	if (typeof number !== "number" || typeof state !== "string")
-		throw new Error(`GitHub's answer for ${apiPath} is not an issue`);
 	const parent = raw.parent_issue_url;
 	return {
 		number,

@@ -16,7 +16,7 @@ interface Kid {
 	number: number;
 	id: number;
 	title?: string;
-	state: "open" | "closed";
+	state?: "open" | "closed";
 	parent: number | null;
 	subIssuesTotal?: number;
 }
@@ -506,7 +506,7 @@ describe("failure handling", () => {
 			map: 8,
 			kids: [
 				{ number: 13, id: 6, state: "closed", parent: 8 },
-				{ number: 14, id: 7, parent: 8 } as unknown as Kid,
+				{ number: 14, id: 7, parent: 8 },
 			],
 		});
 		expect(r.status).toBe(2);
@@ -523,7 +523,7 @@ describe("failure handling", () => {
 					id: 5,
 					title: "Archive: closed children of #8",
 					parent: null,
-				} as unknown as Kid,
+				},
 				{ number: 11, id: 3, state: "closed", parent: 8 },
 			],
 		});
@@ -531,6 +531,7 @@ describe("failure handling", () => {
 		expect(r.out).toContain(
 			'the issues titled "Archive: closed children of #8": row 0 has no string state',
 		);
+		expect(r.out).toContain("No child was archived");
 		expect(readCalls().some((c) => c.startsWith("issue create"))).toBe(false);
 	});
 
