@@ -1217,7 +1217,7 @@ index 4dd8c16ad5b752f2c4569dfe2fccedfa87e20b21..53e82a0b1a8a5d86e0bbcfefd415b297
 +		typeof asObject(loc?.end)?.line === "number" &&
 +		typeof c.block === "number" &&
 +		typeof c.blockEnd === "number" &&
-+		(c.leads === undefined || typeof c.leads === "number") &&
++		isOptionalNumber(c.leads) &&
 +		(c.within === undefined ||
 +			(Array.isArray(c.within) && c.within.every(isLinePair)))
 +	);
