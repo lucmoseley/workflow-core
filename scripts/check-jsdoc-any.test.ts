@@ -138,6 +138,26 @@ describe("check-jsdoc-any --against", () => {
 	});
 });
 
+describe("check-jsdoc-any --against HEAD on a repo's first commit", () => {
+	beforeEach(() => {
+		git("update-ref", "-d", "HEAD");
+	});
+
+	it("passes a first commit whose .js holds no JSDoc any", () => {
+		const r = gate();
+		expect(r.out).not.toMatch(/^BROKEN:/m);
+		expect(r.status).toBe(0);
+	});
+
+	it("refuses a first commit whose .js holds one", () => {
+		put("scripts/b.js", fn("@param {any} a"));
+		git("add", "-A");
+		const r = gate();
+		expect(r.out).toContain("scripts/b.js:1");
+		expect(r.status).toBe(1);
+	});
+});
+
 describe("check-jsdoc-any --list", () => {
 	it("prints every finding and a total, at WARN", () => {
 		put("scripts/one.js", fn("@param {any} a"));

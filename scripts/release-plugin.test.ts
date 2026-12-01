@@ -156,6 +156,7 @@ describe("release-plugin", () => {
 			".claude-plugin/marketplace.json",
 			".claude-plugin/plugin.json",
 			".claude/skills/s/SKILL.md",
+			"engines.json",
 			"hooks/hooks.json",
 			"scripts/guard.sh",
 		]);

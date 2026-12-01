@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type * as Ts from "typescript";
 import type { CheckSpec, Ctx } from "./lib/check.js";
-import { runCheck } from "./lib/check.js";
+import { baselineOf, runCheck } from "./lib/check.js";
 import { spawnGitSync } from "./lib/git.js";
 import { hostPackage } from "./lib/host-package.js";
 import { worktreeRoot } from "./lib/host-root.js";
@@ -121,7 +121,7 @@ function trackedScope(root: string, ctx: Ctx): string[] {
 let touchedMemo: { key: string; files: string[] } | undefined;
 
 function touched(ctx: Ctx): string[] {
-	const rev = ctx.value("--against", "");
+	const rev = baselineOf(ctx.value("--against", ""));
 	const head = ctx.value("--head");
 	const key = `${rev}\0${head ?? ""}`;
 	if (touchedMemo?.key === key) return touchedMemo.files;
