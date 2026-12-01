@@ -54,7 +54,7 @@ beforeAll(() => {
 	);
 	fs.writeFileSync(
 		record,
-		"# run: 41\n# sha: a21957804bab1b9a5f2cad86422dda877968fdae\nfile,seconds,tests,status\nold.test.ts,8.00,3,passed\nsame.test.ts,5.00,2,passed\n",
+		"# run: 41\n# sha: a21957804bab1b9a5f2cad86422dda877968fdae\nfile,seconds,tests,status\nold.test.ts,8.00,3,passed\nsame.test.ts,5.00,2,passed\ncited.test.ts,4.00,1,passed\n",
 	);
 	git("init", "-q", "-b", "main");
 	put("old.test.ts");
@@ -64,6 +64,7 @@ beforeAll(() => {
 		path.join(repo, "kept.test.py"),
 		"#!/usr/bin/env python3\n\n# acme/tracker#432 #733\n# full-sweep-only: #5\nimport os\n# #99\n",
 	);
+	fs.writeFileSync(path.join(repo, "cited.test.ts"), "// #733\n");
 	git("add", ".");
 	git("commit", "-qm", "base");
 	base = git("rev-parse", "HEAD");
@@ -74,6 +75,11 @@ beforeAll(() => {
 	put("committed.test.ts");
 	put("a.test.ts");
 	put("b.test.ts");
+	fs.appendFileSync(path.join(repo, "cited.test.ts"), "y\n");
+	fs.writeFileSync(
+		path.join(repo, "new-cited.test.ts"),
+		"// acme/tracker#432\n",
+	);
 	git("add", ".");
 	git("commit", "-qm", "since");
 	put("fresh.test.ts");
@@ -160,6 +166,15 @@ describe("reportForRun", () => {
 	it("names the issues a pre-existing file's header cites where no open ticket names it, skipping a directive and any line past the first code", () => {
 		expect(report({ "kept.test.py": 15 })[0]).toBe(
 			`RUN COST: kept.test.py took 15.0 s, over the 10 s budget — pre-existing at ${base}, unjudged, ${CI_RUN} holding no row for it; its speed-up's open ticket: none: no open issue's title names it; its header cites acme/tracker#432, #733.`,
+		);
+	});
+
+	it("names the issues a new or grown file's header cites, after the ask to make it cheaper", () => {
+		expect(report({ "new-cited.test.ts": 12 })[0]).toBe(
+			`RUN COST: new-cited.test.ts took 12.0 s, over the 10 s budget — new since ${base}: make it cheaper, or say why in its header (base §X8 (5)); its header cites acme/tracker#432.`,
+		);
+		expect(report({ "cited.test.ts": 11 })[0]).toBe(
+			`RUN COST: cited.test.ts took 11.0 s, 2.75x its 4.0 s on ${CI_RUN} — grown past the 2.5x noise band: make it cheaper, or say why in its header (base §X8 (5)); its header cites #733.`,
 		);
 	});
 
