@@ -3502,6 +3502,26 @@ describe("re-emitting the typed text with edits at parsed places (#6139)", () =>
 		).toBeNull();
 	});
 
+	it("round-trips quoting, heredocs and substitutions byte for byte, editing only the parsed place", () => {
+		for (const [text, amp] of [
+			["cat <<'E' &\n$x & `y`\nE\n", "<<'E' "],
+			['echo "$(a \\"&\\" b) &" &', '" '],
+			["x=$'\\t&' \\\n  y &", "y "],
+			["{ a; } 2>&1 | b &", "b "],
+		] as const) {
+			expect(reemit(text, []), text).toBe(text);
+			const at = text.lastIndexOf(amp) + amp.length;
+			expect(text.charAt(at), text).toBe("&");
+			const [placed] = backgroundPlaces(
+				parseCommand(text),
+				parseCommand(text).segments.length - 1,
+			);
+			expect(placed?.from, text).toBe(at);
+			const out = reemit(text, [{ from: at, to: at + 1, put: ";" }]);
+			expect(out, text).toBe(`${text.slice(0, at)};${text.slice(at + 1)}`);
+		}
+	});
+
 	it("places each decoded character of a word where it was typed", () => {
 		for (const command of [
 			"a\\&b",
