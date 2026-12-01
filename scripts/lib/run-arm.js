@@ -12,7 +12,7 @@ const { readClaudeVersionOrWhy } = require("./claude-version.js");
 const { jobDirPath } = require("./job-paths.js");
 const { parseJsonl } = require("./jsonl.js");
 const { orFallback } = require("./caught.js");
-const { asObject } = require("./json-shape.js");
+const { asObject, isOptionalString } = require("./json-shape.js");
 const {
 	geoComparison,
 	heterogeneity,
@@ -246,8 +246,8 @@ function isLaunchRecord(value) {
 		typeof rec.repo === "string" &&
 		typeof rec.job === "string" &&
 		typeof rec.launchedAt === "string" &&
-		(rec.hung === undefined || typeof rec.hung === "string") &&
-		(rec.limited === undefined || typeof rec.limited === "string")
+		isOptionalString(rec.hung) &&
+		isOptionalString(rec.limited)
 	);
 }
 

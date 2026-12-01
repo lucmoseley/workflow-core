@@ -6,6 +6,7 @@ const {
 	readSessionStartRoster,
 	KEY_OVERRIDES,
 } = require("./session-start-roster.js");
+const { isNumberOrNull } = require("./json-shape.js");
 
 /**
  * @typedef {{ key: string, script: string, outcomes?: string[],
@@ -95,7 +96,7 @@ function faultsIn(producer, report, window) {
 			`report is from ${report.at}, outside this run — the producer wrote nothing`,
 		);
 	}
-	if (report.durationMs !== null && typeof report.durationMs !== "number")
+	if (!isNumberOrNull(report.durationMs))
 		bad.push("durationMs is neither a number nor null");
 	return bad;
 }

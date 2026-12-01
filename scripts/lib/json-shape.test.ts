@@ -1,8 +1,12 @@
 // @vitest-environment node
 
+import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
-import {
+
+const requireHere = createRequire(__filename);
+const {
 	asObject,
+	isOptionalNumber,
 	isOptionalString,
 	labelNames,
 	namedLabels,
@@ -14,7 +18,10 @@ import {
 	stringOrNull,
 	stringOrUndefined,
 	stringRecord,
-} from "./json-shape.js";
+} = requireHere("./json-shape.js") as typeof import("./json-shape.js");
+const { isMalformedAnswer } = requireHere(
+	"./outcome-error.js",
+) as typeof import("./outcome-error.js");
 
 describe("asObject", () => {
 	it("keeps a plain object and refuses null, an array and a scalar", () => {
@@ -113,6 +120,23 @@ describe("objectsOrThrow with a field spec", () => {
 			objectsOrThrow([null], "open issues", { number: "number" }),
 		).toThrow("open issues: row 0 is not an object");
 	});
+
+	it.each([
+		["a non-list", () => objectsOrThrow({}, "rows")],
+		["a non-object row", () => objectsOrThrow([null], "rows")],
+		[
+			"a row missing a field",
+			() => objectsOrThrow([{}], "rows", { number: "number" }),
+		],
+	])("throws a malformed-answer error on %s (#6145)", (_, read) => {
+		let thrown: unknown;
+		try {
+			read();
+		} catch (e) {
+			thrown = e;
+		}
+		expect(isMalformedAnswer(thrown)).toBe(true);
+	});
 });
 
 describe("stringMembers", () => {
@@ -159,6 +183,15 @@ describe("isOptionalString", () => {
 		expect(isOptionalString(undefined)).toBe(true);
 		for (const v of [null, 3, {}, ["a"]])
 			expect(isOptionalString(v)).toBe(false);
+	});
+});
+
+describe("isOptionalNumber", () => {
+	it("accepts a number or undefined and refuses anything else", () => {
+		expect(isOptionalNumber(3)).toBe(true);
+		expect(isOptionalNumber(undefined)).toBe(true);
+		for (const v of [null, "3", {}, [3]])
+			expect(isOptionalNumber(v)).toBe(false);
 	});
 });
 

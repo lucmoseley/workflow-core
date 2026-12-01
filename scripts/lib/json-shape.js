@@ -1,3 +1,5 @@
+const { malformedAnswerError } = require("./outcome-error");
+
 /**
  * @param {unknown} v
  * @returns {Record<string, unknown> | null}
@@ -45,13 +47,13 @@ const numberedObjectsIn = (v) =>
  * @returns {RowOf<S>[]}
  */
 const objectsOrThrow = (v, what, fields) => {
-	if (!Array.isArray(v)) throw new Error(`${what}: not a list`);
+	if (!Array.isArray(v)) throw malformedAnswerError(`${what}: not a list`);
 	return v.map((x, i) => {
 		const o = asObject(x);
-		if (!o) throw new Error(`${what}: row ${i} is not an object`);
+		if (!o) throw malformedAnswerError(`${what}: row ${i} is not an object`);
 		for (const [field, kind] of Object.entries(fields ?? {}))
 			if (typeof o[field] !== kind)
-				throw new Error(`${what}: row ${i} has no ${kind} ${field}`);
+				throw malformedAnswerError(`${what}: row ${i} has no ${kind} ${field}`);
 		return /** @type {RowOf<S>} */ (o);
 	});
 };
@@ -92,6 +94,12 @@ const stringOrUndefined = (v) => (typeof v === "string" ? v : undefined);
  * @returns {v is string | undefined}
  */
 const isOptionalString = (v) => v === undefined || typeof v === "string";
+
+/**
+ * @param {unknown} v
+ * @returns {v is number | undefined}
+ */
+const isOptionalNumber = (v) => v === undefined || typeof v === "number";
 
 /**
  * @param {unknown} v
@@ -149,6 +157,7 @@ module.exports = {
 	stringOrNull,
 	stringOrUndefined,
 	isOptionalString,
+	isOptionalNumber,
 	isStringOrNull,
 	isNumberOrNull,
 	isOptionalStringOrNull,

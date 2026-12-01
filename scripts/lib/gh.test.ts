@@ -25,6 +25,7 @@ const VALIDATION_FAILED = path.join(
 const LIB = path.resolve(__dirname, "gh.js");
 const BINARY_LIB = path.resolve(__dirname, "gh-binary.js");
 const CHECK_LIB = path.resolve(__dirname, "check.js");
+const OUTCOME_LIB = path.resolve(__dirname, "outcome-error.js");
 
 let dir: string;
 
@@ -143,7 +144,9 @@ describe("errors", () => {
 			ghJson(["issue", "list"]);
 			expect.unreachable("output is not JSON");
 		} catch (e) {
-			expect(parseErrLine(e)).toMatch(/^Unexpected token/);
+			expect(parseErrLine(e)).toMatch(
+				/^gh's output is not JSON: Unexpected token/,
+			);
 			expect(parseErrLine(e)).not.toBe('at all"');
 		}
 	});
@@ -416,6 +419,89 @@ describe("a broken call exits loudly at 2", () => {
 		);
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain("MAX_BUFFER");
+	});
+
+	it("calls a typed malformed answer malformed, not a failed call (#6145)", () => {
+		const r = runInline(
+			inCheck(
+				`const { malformedAnswerError } = require(${JSON.stringify(OUTCOME_LIB)});
+				 try { throw malformedAnswerError("rows: row 0 is not an object"); } catch (e) { raiseGhFailure(e); }
+				 return { okLine: "reached the end" };`,
+			),
+			process.env,
+		);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain(
+			"BROKEN: GitHub answered, but the answer was malformed (rows: row 0 is not an object)",
+		);
+		expect(r.stderr).toContain("fault in the check or the answer");
+		expect(r.stderr).not.toContain("the gh call failed");
+	});
+
+	it("calls gh output that is not JSON a malformed answer", () => {
+		const stub = stubGhScript(dir, "#!/bin/sh\necho 'not json'\n");
+		const r = runInline(
+			inCheck(
+				`const { ghJson } = require(${JSON.stringify(LIB)});
+				 try { ghJson(["issue", "list"]); } catch (e) { raiseGhFailure(e); }
+				 return { okLine: "reached the end" };`,
+			),
+			{ ...process.env, WFC_GH: stub.gh },
+		);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain(
+			"BROKEN: GitHub answered, but the answer was malformed (gh's output is not JSON:",
+		);
+	});
+
+	it.each([
+		["a gh exit with empty stderr", "#!/bin/sh\nexit 1\n", ""],
+		[
+			"a gh exit naming its error",
+			"#!/bin/sh\necho 'HTTP 422: Validation Failed' >&2\nexit 1\n",
+			" (HTTP 422: Validation Failed)",
+		],
+	])("still calls %s a failed call", (_, script, reason) => {
+		const stub = stubGhScript(dir, script);
+		const r = runInline(
+			inCheck(
+				`try { gh(["issue", "list"]); } catch (e) { raiseGhFailure(e); }
+				 return { okLine: "reached the end" };`,
+			),
+			{ ...process.env, WFC_GH: stub.gh },
+		);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain(
+			`the gh call failed, and not because GitHub was unreachable${reason}`,
+		);
+	});
+
+	it("still calls a throw from outside the answer a failed call, never malformed", () => {
+		const r = runInline(
+			inCheck(
+				`try { throw new Error('the config\\'s tracker "x" is not owner/name'); } catch (e) { raiseGhFailure(e); }
+				 return { okLine: "reached the end" };`,
+			),
+			process.env,
+		);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain(
+			"the gh call failed, and not because GitHub was unreachable (the config's tracker",
+		);
+		expect(r.stderr).not.toContain("malformed");
+	});
+
+	it("still SKIPs an unreachable GitHub", () => {
+		const stub = stubGhScript(dir, GH_FAILING_SCRIPT);
+		const r = runInline(
+			inCheck(
+				`try { gh(["issue", "list"]); } catch (e) { raiseGhFailure(e); }
+				 return { okLine: "reached the end" };`,
+			),
+			{ ...process.env, WFC_GH: stub.gh },
+		);
+		expect(r.status).toBe(0);
+		expect(r.stderr).toContain("SKIP: could not query GitHub issues");
 	});
 });
 
