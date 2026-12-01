@@ -390,28 +390,56 @@ function ghAllIssues() {
 }
 
 /**
+ * @param {string} repo
  * @param {"all"|"open"|"closed"} state
- * @param {string[]} [extra]
+ * @param {string[]} extra
+ * @param {import("node:child_process").ExecFileSyncOptions} opts
  * @returns {Record<string, unknown>[]}
  */
-function ghIssuesInState(state, extra = []) {
+function readIssuesEndpoint(repo, state, extra, opts) {
 	const read = () =>
-		ghApiSlurp([
-			"repos/{owner}/{repo}/issues",
-			"-X",
-			"GET",
-			"-f",
-			`state=${state}`,
-			"-f",
-			"per_page=100",
-			...extra,
-		]);
-	const rows = objectsIn(read());
-	if (rows.length > 0) return rows;
-	const again = objectsIn(read());
-	return state === "closed" || extra.length > 0
-		? again
-		: assertOpenRead(again, "{owner}/{repo}");
+		objectsIn(
+			ghApiSlurp(
+				[
+					`repos/${repo}/issues`,
+					"-X",
+					"GET",
+					"-f",
+					`state=${state}`,
+					"-f",
+					"per_page=100",
+					...extra,
+				],
+				opts,
+			),
+		);
+	const rows = read();
+	return rows.length > 0 ? rows : read();
+}
+
+/**
+ * @param {"all"|"open"|"closed"} state
+ * @returns {Record<string, unknown>[]}
+ */
+function ghIssuesInState(state) {
+	const rows = readIssuesEndpoint("{owner}/{repo}", state, [], {});
+	return state === "closed" ? rows : assertOpenRead(rows, "{owner}/{repo}");
+}
+
+// #6110
+/**
+ * @param {"all"|"open"|"closed"} state
+ * @param {string} label
+ * @param {{ repo?: string, opts?: import("node:child_process").ExecFileSyncOptions }} [where]
+ * @returns {Record<string, unknown>[]}
+ */
+function ghIssuesWithLabel(state, label, { repo, opts = {} } = {}) {
+	return readIssuesEndpoint(
+		repo ?? "{owner}/{repo}",
+		state,
+		["-f", `labels=${label}`],
+		opts,
+	).filter((i) => !i.pull_request);
 }
 
 /**
@@ -440,7 +468,7 @@ function ghOpenIssues() {
  * @returns {Record<string, unknown>[]}
  */
 function ghOpenIssuesWithLabel(label) {
-	return ghIssuesInState("open", ["-f", `labels=${label}`]);
+	return ghIssuesWithLabel("open", label);
 }
 
 /**
@@ -448,7 +476,7 @@ function ghOpenIssuesWithLabel(label) {
  * @returns {Record<string, unknown>[]}
  */
 function ghClosedIssuesWithLabel(label) {
-	return ghIssuesInState("closed", ["-f", `labels=${label}`]);
+	return ghIssuesWithLabel("closed", label);
 }
 
 // guess, #5355
@@ -528,6 +556,7 @@ module.exports = {
 	buildGhReaders,
 	ghAllIssues,
 	ghOpenIssues,
+	ghIssuesWithLabel,
 	ghOpenIssuesWithLabel,
 	ghClosedIssuesWithLabel,
 };

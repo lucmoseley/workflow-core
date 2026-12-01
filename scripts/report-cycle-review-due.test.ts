@@ -10,10 +10,11 @@ import { fakeIssueBody } from "./lib/issue-body-testkit";
 import { runInProcess } from "./lib/run-in-process";
 import { shellQuote } from "./lib/sh-quote.js";
 
-const { parseCycles, verdict } = require("./report-cycle-review-due.js");
+const { LABEL, parseCycles, verdict } = require("./report-cycle-review-due.js");
 const { basisFaults, isGateHolding } = require("./lib/issue-gate.js");
 
 const SCRIPT = path.join(__dirname, "report-cycle-review-due.js");
+const ISSUES_FAKE = path.join(__dirname, "lib", "gh-issues-fake.js");
 const TITLE = "90-day cycle review due";
 
 const temps: string[] = [];
@@ -61,8 +62,8 @@ function fixture(opts: {
 		[
 			"#!/bin/sh",
 			`printf '%s\\n' "$*" >> ${shellQuote(argvLog)}`,
-			'if [ "$1" = "issue" ] && [ "$2" = "list" ]; then',
-			`  cat ${shellQuote(path.join(root, "issues.json"))}`,
+			'if [ "$1" = "api" ]; then',
+			`  exec node ${shellQuote(ISSUES_FAKE)} ${shellQuote(path.join(root, "issues.json"))} "$@"`,
 			'elif [ "$1" = "issue" ] && [ "$2" = "view" ]; then',
 			`  cat ${shellQuote(issueBody.bodyFile)}`,
 			'elif [ "$1" = "issue" ] && [ "$2" = "create" ]; then',
@@ -73,7 +74,9 @@ function fixture(opts: {
 	).gh;
 	fs.writeFileSync(
 		path.join(root, "issues.json"),
-		JSON.stringify(opts.ghIssueList),
+		JSON.stringify(
+			(opts.ghIssueList as object[]).map((r) => ({ labels: [LABEL], ...r })),
+		),
 	);
 
 	return { root, ghStub, argvLog, issueBody };

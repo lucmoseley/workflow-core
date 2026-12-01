@@ -15,6 +15,9 @@ import { runInProcess } from "./lib/run-in-process";
 import { shellQuote } from "./lib/sh-quote.js";
 
 const SCRIPT = path.join(__dirname, "report-arch-scan-due.js");
+const { issuesPage } = require(
+	path.join(__dirname, "lib", "gh-issues-fake.js"),
+);
 const IN = "2026-10-01T12:00:00Z";
 const TITLE = "Architecture scan due";
 const STAMP = ".arch-scan-read";
@@ -54,23 +57,18 @@ function repo(
 	if (opts.record) writeRecord(root, opts.record);
 	const argvLog = path.join(base, "gh-argv.log");
 	const ghStub = path.join(base, "gh");
-	const issues = {
-		open: path.join(base, "open.json"),
-		closed: path.join(base, "closed.json"),
-		all: path.join(base, "all.json"),
-	};
-	for (const f of Object.values(issues)) fs.writeFileSync(f, "[]");
+	const builds = path.join(base, "builds.json");
+	const open = path.join(base, "open.json");
+	fs.writeFileSync(builds, "[[]]");
+	fs.writeFileSync(open, "[]");
 	fs.writeFileSync(
 		ghStub,
 		[
 			"#!/bin/sh",
 			`printf '%s\\n' "$*" >> ${shellQuote(argvLog)}`,
 			'case "$1 $2" in',
-			'  "issue list") case "$*" in',
-			`    *"--state closed"*) cat ${shellQuote(issues.closed)} ;;`,
-			`    *"--state all"*) cat ${shellQuote(issues.all)} ;;`,
-			`    *) cat ${shellQuote(issues.open)} ;;`,
-			"  esac ;;",
+			`  "issue list") cat ${shellQuote(open)} ;;`,
+			`  api\\ repos/*/issues) cat ${shellQuote(builds)} ;;`,
 			"  \"issue view\") echo 'an older body' ;;",
 			'  "issue create") echo https://github.com/o/r/issues/999 ;;',
 			"esac",
@@ -88,7 +86,8 @@ function repo(
 		root,
 		ghStub,
 		argvLog,
-		issues,
+		builds,
+		open,
 		bodyScript,
 		bodyLog,
 		config: path.join(base, "config"),
@@ -99,6 +98,7 @@ type Repo = ReturnType<typeof repo>;
 interface Row {
 	number: number;
 	title: string;
+	labels?: string[];
 	closedAt?: string | null;
 }
 
@@ -109,14 +109,24 @@ function seedTracker(r: Repo, rows: Row[]) {
 		closedAt: null,
 		...row,
 	}));
-	const write = (f: string, keep: (row: (typeof full)[number]) => boolean) =>
-		fs.writeFileSync(f, JSON.stringify(full.filter(keep)));
-	write(r.issues.open, (row) => row.closedAt === null);
-	write(r.issues.closed, (row) => row.closedAt !== null);
-	write(r.issues.all, () => true);
+	fs.writeFileSync(
+		r.builds,
+		issuesPage(full, { state: "all", label: ARCH_SCAN }),
+	);
+	fs.writeFileSync(
+		r.open,
+		JSON.stringify(full.filter((row) => row.closedAt === null)),
+	);
 }
 
 const BUILD = "Architecture scan build: deepen the thing";
+const ARCH_SCAN = "origin:architecture-scan";
+const buildRow = (number: number, closedAt: string | null = null): Row => ({
+	number,
+	title: BUILD,
+	labels: [ARCH_SCAN],
+	closedAt,
+});
 
 function writeRecord(root: string, rows: object[]) {
 	fs.mkdirSync(path.join(root, "docs", "data"), { recursive: true });
@@ -224,7 +234,7 @@ describe("--dry-run, the active-day reading", () => {
 	it("names the open build ticket that holds the repo pending", () => {
 		const r = repo();
 		commit(r, { "a.js": 5 });
-		seedTracker(r, [{ number: 40, title: BUILD }]);
+		seedTracker(r, [buildRow(40)]);
 
 		const { code, stdout } = run(r, ["--dry-run"]);
 		expect(code).toBe(0);
@@ -234,18 +244,47 @@ describe("--dry-run, the active-day reading", () => {
 		);
 	});
 
+	it("reads build tickets from the REST issues endpoint on the origin label, never through gh's search route (#6110)", () => {
+		const r = repo();
+		commit(r, { "a.js": 5 });
+		seedTracker(r, [buildRow(40)]);
+
+		const { code } = run(r, ["--dry-run"]);
+		expect(code).toBe(0);
+		const calls = readGhCalls(r).split("\n");
+		expect(calls).toContain(
+			`api repos/{owner}/{repo}/issues -X GET -f state=all -f per_page=100 -f labels=${ARCH_SCAN} --paginate --slurp`,
+		);
+		expect(
+			calls.filter((l) => /^issue list .*(?:--state all|--label)/.test(l)),
+		).toEqual([]);
+	});
+
+	it("leaves a build-titled issue without the origin label out of the pending gate", () => {
+		const r = repo();
+		commit(r, { "a.js": 5 });
+		seedTracker(r, [{ number: 40, title: BUILD }]);
+
+		const { code, stdout } = run(r, ["--dry-run"]);
+		expect(code).toBe(0);
+		expect(stdout).toContain("Pending: none");
+	});
+
 	it("fails on a tracker row with no title, rather than reading a build ticket as absent", () => {
 		const r = repo();
 		commit(r, { "a.js": 5 });
 		fs.writeFileSync(
-			r.issues.all,
-			JSON.stringify([{ number: 40, labels: [] }]),
+			r.builds,
+			issuesPage([{ number: 40, labels: [ARCH_SCAN] }], {
+				state: "all",
+				label: ARCH_SCAN,
+			}),
 		);
 
 		const { code, stderr } = run(r, ["--dry-run"]);
 		expect(code).not.toBe(0);
 		expect(stderr).toContain(
-			"gh issue list answered a row with no number or title",
+			"gh answered an issue row with no number or title",
 		);
 	});
 
@@ -709,8 +748,8 @@ describe("the daily filing run", () => {
 		const scanned = commit(r, { "a.js": 1 });
 		writeRecord(r.root, [buildScanLine(scanned)]);
 		seedTracker(r, [
-			{ number: 41, title: BUILD, closedAt: "2026-09-01T00:00:00Z" },
-			{ number: 4, title: BUILD, closedAt: "2026-08-01T00:00:00Z" },
+			buildRow(41, "2026-09-01T00:00:00Z"),
+			buildRow(4, "2026-08-01T00:00:00Z"),
 		]);
 		commit(r, { "a.js": 3 }, IN, "Deepen the thing (#41)");
 
@@ -751,9 +790,7 @@ describe("the daily filing run", () => {
 			const r = repo({ tracker: "o/r" });
 			const scanned = commit(r, { "a.js": 1 });
 			writeRecord(r.root, [buildScanLine(scanned)]);
-			seedTracker(r, [
-				{ number: 41, title: BUILD, closedAt: "2026-09-01T00:00:00Z" },
-			]);
+			seedTracker(r, [buildRow(41, "2026-09-01T00:00:00Z")]);
 			commit(r, { "a.js": 3 }, IN, message);
 
 			const { code, stdout } = run(r, []);
@@ -766,7 +803,7 @@ describe("the daily filing run", () => {
 	it("files nothing while a build ticket is open, even with qualifying commits", () => {
 		const r = repo();
 		commit(r, { "a.js": 5 });
-		seedTracker(r, [{ number: 40, title: BUILD }]);
+		seedTracker(r, [buildRow(40)]);
 
 		const { code, stdout } = run(r, []);
 		expect(code).toBe(0);
@@ -793,9 +830,7 @@ describe("the daily filing run", () => {
 		const scanned = commit(r, { "a.js": 1 }, "2026-10-01T00:00:00Z");
 		writeRecord(r.root, [buildScanLine(scanned)]);
 		commit(r, { "b.js": 2 }, "2026-10-02T00:00:00Z");
-		seedTracker(r, [
-			{ number: 42, title: BUILD, closedAt: "2026-10-03T00:00:00Z" },
-		]);
+		seedTracker(r, [buildRow(42, "2026-10-03T00:00:00Z")]);
 
 		const before = run(r, []);
 		expect(before.code).toBe(0);
@@ -821,9 +856,7 @@ describe("the daily filing run", () => {
 		git(r.root, ["checkout", "-qb", "side"]);
 		const early = commit(r, { "b.js": 2 }, "2026-10-02T00:00:00Z");
 		git(r.root, ["checkout", "-q", "-"]);
-		seedTracker(r, [
-			{ number: 42, title: BUILD, closedAt: "2026-10-03T00:00:00Z" },
-		]);
+		seedTracker(r, [buildRow(42, "2026-10-03T00:00:00Z")]);
 		git(
 			r.root,
 			["merge", "-q", "--no-ff", "-m", "land side", "side"],
