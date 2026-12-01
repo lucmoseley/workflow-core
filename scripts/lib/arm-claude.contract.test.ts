@@ -7,6 +7,7 @@ import {
 	buildAgentsBranch,
 	buildJobRow,
 	buildStopBranch,
+	type Row,
 	recorded,
 } from "./agents-stop-fake";
 import { readJobStates, start } from "./arm-claude.js";
@@ -62,20 +63,20 @@ interface Side {
 	spawn: typeof spawnRaw;
 }
 
-const stubSide = (rows: object[] | null): Side => {
+const stubSide = (rows: Row[] | null): Side => {
 	const log = path.join(dir, "stops");
 	const bin = writeClaudeStub(path.join(dir, "claude"), [
 		buildVersionBranch(recorded.harness),
-		buildAgentsBranch(rows === null ? null : (rows as never)),
+		buildAgentsBranch(rows),
 		buildStopBranch(log, { [path.join(dir, "gone")]: "noJob" }),
 		bgBranch(),
 	]);
 	return { bin, spawn: spawnRaw };
 };
 
-const fakeSide = (rows: object[] | null): Side => {
+const fakeSide = (rows: Row[] | null): Side => {
 	const fake = createArmClaudeFake({
-		listing: () => rows as never,
+		listing: () => rows,
 		stop: (job) => (job === NO_JOB_ID ? "noJob" : "ok"),
 	});
 	return { bin: path.join(dir, "claude"), spawn: fake.spawn };
@@ -133,8 +134,8 @@ describe.each([
 	["an unreadable listing", null],
 ] as const)("%s", (_, rows) => {
 	it("reads the same off the fake as off the recording", () => {
-		const fromStub = verdicts(stubSide(rows as never));
-		const fromFake = verdicts(fakeSide(rows as never));
+		const fromStub = verdicts(stubSide(rows));
+		const fromFake = verdicts(fakeSide(rows));
 		expect(fromFake).toEqual(fromStub);
 		expect(fromStub.version).toBe(true);
 		expect(fromStub.stop).toEqual({ ok: true, noJob: false });
