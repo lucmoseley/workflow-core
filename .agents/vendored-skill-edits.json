@@ -85,7 +85,7 @@
 			"why": "wizard skill retired in favour of in-chat walks and a hidden-entry secret line; its /wizard bullet removed (#641); #879 Q5 then deleted the routes to /implement-spec, /pr and /retro, which this repo does not vendor (#880, #881, #883), and the /retro sentences in context hygiene and the diagnosing-bugs on-ramp"
 		},
 		".agents/skills/code-review/SKILL.md": {
-			"editedHash": "1f542b829de7c19e3bc83b91563bd3719aaced00cbdc2f9f2b222d51e6400b08",
+			"editedHash": "a082bf6d4273ecf45102f5f29658a2a7150cdcddb28d7702bb50f2ba9a8e9d8c",
 			"issue": 6220,
 			"why": "mantahostels#766 requires an Artefact: line in every review sub-agent prompt — the reason this file diverges from upstream at all; the paths sit under .claude/tmp/, mantahostels#2089's sanctioned scratch directory (mantahostels#2093), suffixed with the dispatching session's id since a bare filename collides across concurrent /code-review dispatches (mantahostels#2220); this file's tracker cites spelled mantahostels#n (mantahostels#3568); the frontmatter description removed, so the skill leaves the start listing (#2036); the Standards brief asks whether the diff weakens a check and names it on a Weakens: line (#2235); v1.3.2's \"Issue both sub-agent calls together, in the foreground\" declined, since the aggregation reads the sub-agents' Artefact: files and this harness runs every sub-agent in the background (#4633); a third Comments axis judges each added comment against docs/comment-kinds.md, running where a standards source links that file (#5491); a step 1 pins the tree the first commit will carry and dispatches the axes before the commit, and a step 7 scopes a re-review to the fix diff on the axes that raised findings unless round one found a hard one (#6220)"
 		},

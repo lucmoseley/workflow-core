@@ -7,7 +7,11 @@ const path = require("node:path");
 const { isListedLive, listedSessionIds } = require("./lib/agent-liveness.js");
 const { caught } = require("./lib/caught.js");
 const { parseOrExit } = require("./lib/cli-args.js");
-const { FULL_SHA, commitSha } = require("./lib/commit-sha.js");
+const {
+	FULL_SHA,
+	commitSha,
+	readCommitOrTreeSha,
+} = require("./lib/commit-sha.js");
 const { spawnGitSync } = require("./lib/git.js");
 const { resolveCommitHost, worktreeRoot } = require("./lib/host-root.js");
 const { markersDir } = require("./lib/marker-root.js");
@@ -63,28 +67,11 @@ function fullSha(root, rev) {
  * @param {string} root
  * @param {string} rev
  */
-function reviewedSha(root, rev) {
-	const r = spawnGitSync(["cat-file", "-t", rev], {
-		cwd: root,
-		encoding: "utf8",
-	});
-	const kind = String(r.stdout ?? "").trim();
-	if (r.status !== 0 || !["commit", "tree"].includes(kind))
+function readReviewedSha(root, rev) {
+	const sha = readCommitOrTreeSha(root, rev);
+	if (sha === null)
 		fail(`--reviewed '${rev}' names no commit or tree. Nothing written.`, 2);
-	const sha = spawnGitSync(
-		["rev-parse", "--verify", "--quiet", `${rev}^{${kind}}`],
-		{
-			cwd: root,
-			encoding: "utf8",
-		},
-	);
-	const full = String(sha.stdout ?? "").trim();
-	if (sha.status !== 0 || !FULL_SHA.test(full))
-		fail(
-			`--reviewed '${rev}' did not resolve to a full sha. Nothing written.`,
-			2,
-		);
-	return full;
+	return sha;
 }
 
 /**
@@ -350,10 +337,10 @@ function checkRoutesOrFail(o) {
  * @param {ReturnType<typeof optionsOrFail>} o
  * @returns {string[]}
  */
-function markerLines(treeRoot, o) {
+function buildMarkerLines(treeRoot, o) {
 	const lines = [`base=${fullSha(treeRoot, o.base)}`, `findings=${o.findings}`];
 	if (o.reviewed !== undefined)
-		lines.push(`reviewed=${reviewedSha(treeRoot, o.reviewed)}`);
+		lines.push(`reviewed=${readReviewedSha(treeRoot, o.reviewed)}`);
 	if (o.tier !== undefined)
 		lines.push(`tier=${o.tier}`, `areas=${commaList(o.areas ?? "").join(",")}`);
 	if (o.paths.length > 0) {
@@ -395,7 +382,7 @@ function main() {
 		taken = read.taken;
 	}
 
-	const lines = markerLines(treeRoot, o);
+	const lines = buildMarkerLines(treeRoot, o);
 
 	const marker = path.join(markersDir(host), `.codereview-pass-${sid}`);
 	try {

@@ -364,6 +364,14 @@ describe("pass markers — the mantahostels#139 change", () => {
 		expect(reason).not.toContain("x".repeat(60));
 	});
 
+	it("names the standard tier's order: dispatch, then test, commit and land (#6220)", () => {
+		changedCode();
+
+		expect(run("stop")).toContain(
+			"dispatch the axes on it in the background, then test, commit and land in the same turn",
+		);
+	});
+
 	it("tells the session the marker command, with the base to pass", () => {
 		changedCode();
 

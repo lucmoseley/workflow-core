@@ -24056,6 +24056,7 @@
 			"scripts/lib/comment-policy.test.ts",
 			"scripts/lib/commit-msg-checks.contract.test.ts",
 			"scripts/lib/commit-sha.test.ts",
+			"scripts/lib/dispatch-rewrite.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
 			"scripts/lib/headless-sessions.test.ts",

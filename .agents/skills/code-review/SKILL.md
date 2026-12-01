@@ -16,16 +16,14 @@ The issue tracker should have been provided to you. If not, tell the user to run
 
 ### 1. Dispatch before the commit
 
-Once a change is complete, start the review before committing it, so the axes read while the test command, the commit gates and the land step run.
+Once a change is complete, start the review before committing it.
 
 1. Pin the tree the first commit will carry: `t=$(node scripts/commit-paths.js --tree -- <every path this session wrote>)`.
-2. The fixed point is the session's start point, the sha in `.claude/tmp/markers/.concision-base-$CLAUDE_CODE_SESSION_ID`. The diff command is `git diff <start point> $t -- <every path this session wrote>`, in place of step 2's.
+2. The fixed point is the session's start point, the sha in `.claude/tmp/markers/.concision-base-$CLAUDE_CODE_SESSION_ID`. The diff command is `git diff <start point> $t -- <every path this session wrote>`, and the commit list `git log <start point>..HEAD --oneline`, in place of step 2's.
 3. Run steps 3 and 4, then dispatch the axes as step 5 says, in the background, from one message.
 4. In the same turn, without waiting for the axes, run the test command, commit and land.
 5. When the reports arrive, aggregate them as step 6 says. Dispose of every finding as `docs/agents/rules/review-finding-destination.txt` says (fixed, ticketed or declined) before resolving the ticket. Fixes land as follow-up commits, never as rewrites of a landed one.
 6. Record the round: `node scripts/write-review-marker.js --base <start point> --findings <n> --reviewed $t`.
-
-Edits made after the dispatch, such as a fix for a failed test or a refused gate, are fix diff: a re-review (step 7) reads them.
 
 Skip this step where a commit touches a declared sensitive path. Its review finishes before the commit, as `rule:review-hold` says.
 
@@ -119,11 +117,11 @@ End with a one-line summary: total findings per axis, and the worst issue _withi
 A re-review is the session's call. When it runs:
 
 1. **Pick its scope.** A round-one finding is hard where the Standards axis labels it a hard violation, or the Spec axis reports it under (a), missing or partial, or (c), implemented wrongly. Baseline smells, Spec (b) scope creep and Comments findings are not hard.
-   - **No hard finding: the fix diff.** Read the `reviewed=` line of the previous round's marker, `.claude/tmp/markers/.codereview-pass-$CLAUDE_CODE_SESSION_ID`. The diff command is `git diff <reviewed> HEAD`, and the commit list `git log <start point>..HEAD --oneline`, since `reviewed=` may name a tree. Dispatch only the axes that raised a finding.
-   - **Any hard finding: the whole change.** Every axis that ran in round one runs again. The diff command is `git diff <start point> HEAD`.
+   - **No hard finding: the fix diff.** Read the `reviewed=` line of the previous round's marker, `.claude/tmp/markers/.codereview-pass-$CLAUDE_CODE_SESSION_ID`. The diff command is `git diff <reviewed> HEAD -- <every path this session wrote>`, and the commit list `git log <start point>..HEAD --oneline`. Dispatch only the axes that raised a finding.
+   - **Any hard finding: the whole change.** Every axis that ran in round one runs again. The diff command is `git diff <start point> HEAD -- <every path this session wrote>`.
 2. **Brief each axis on its prior findings.** Paste the findings its axis raised in the previous round. Add to its brief: "Check that each prior finding is fixed. Report new breakage the fix diff brings in. Never repeat a finding already raised."
 3. **Dispatch** as step 5 says.
-4. **Record the round**: `node scripts/write-review-marker.js --base <start point> --findings <distinct findings across every round> --reviewed $(git rev-parse HEAD)`. `--base` stays the session's start point, so the coverage check is unchanged.
+4. **Record the round**: `node scripts/write-review-marker.js --base <start point> --findings <distinct findings across every round> --reviewed $(git rev-parse HEAD)`.
 
 ## Why separate axes
 

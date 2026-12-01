@@ -23,7 +23,14 @@ const WATCHER = path.join(__dirname, "..", "watch-artefact.js");
 
 function rewrite(
 	input: unknown,
-	{ file = FILE, burn = false, home = "/home/u", model = "", job = false },
+	{
+		file = FILE,
+		burn = false,
+		home = "/home/u",
+		model = "",
+		job = false,
+		markFails = false,
+	},
 ) {
 	const made: string[] = [];
 	const logged: string[] = [];
@@ -40,7 +47,9 @@ function rewrite(
 			session: "s1",
 			artefactFile: () => file,
 			makeDir: (at: string) => made.push(at) > 0,
-			markReviewInFlight: () => undefined,
+			markReviewInFlight: () => {
+				if (markFails) throw new Error("EACCES");
+			},
 			isFile: () => burn,
 			log: (what: string) => logged.push(what),
 			ruleText: () => "",
@@ -471,17 +480,33 @@ describe("a review-axis dispatch, recorded as in flight (#6220)", () => {
 	it.each(["standards", "spec", "comments"])(
 		"writes this session's record, holding the dispatch time, for the %s axis",
 		(axis) => {
-			const before = Math.floor(Date.now() / 1000);
-			envelopeOf(
+			const r = runCore(
+				"guard-dispatch-rewrite",
 				buildDispatch({
 					prompt: `Review it.\nArtefact: .claude/tmp/review-${axis}-s1.md`,
 				}),
+				{
+					root: project,
+					env: { WFC_BURN_MARKER: marker, WFC_NOW: "2026-12-02T01:00:00Z" },
+				},
 			);
-			const at = Number(fs.readFileSync(record(), "utf8").trim());
-			expect(at).toBeGreaterThanOrEqual(before);
-			expect(at).toBeLessThanOrEqual(Math.floor(Date.now() / 1000));
+			expect(r.output).not.toBeNull();
+			expect(fs.readFileSync(record(), "utf8")).toBe(
+				`${Date.parse("2026-12-02T01:00:00Z") / 1000}\n`,
+			);
 		},
 	);
+
+	it("lets the dispatch launch and logs why where the record cannot be written", () => {
+		const out = rewrite(
+			{ prompt: "Review it.\nArtefact: .claude/tmp/review-spec-s1.md" },
+			{ markFails: true },
+		);
+		expect(out?.prelude).toContain("names its artefact");
+		expect(out?.logged).toEqual([
+			expect.stringContaining("review in-flight record not written"),
+		]);
+	});
 
 	it.each([
 		["no artefact line", "Review it."],

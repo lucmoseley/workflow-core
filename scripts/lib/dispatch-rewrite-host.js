@@ -14,11 +14,14 @@ function buildHostPorts({ root, log = () => undefined }) {
 		/** @param {unknown} description */
 		artefactFile: (description) => artefactFile(root, description),
 		makeDir,
-		/** @param {string} session */
-		markReviewInFlight: (session) =>
+		/**
+		 * @param {string} session
+		 * @param {number} atS
+		 */
+		markReviewInFlight: (session, atS) =>
 			fs.writeFileSync(
 				path.join(markersDir(root), `${REVIEW_IN_FLIGHT_PREFIX}${session}`),
-				`${Math.floor(Date.now() / 1000)}\n`,
+				`${atS}\n`,
 			),
 		/** @param {string} session */
 		sessionModel: (session) => {
