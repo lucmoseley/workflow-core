@@ -14,8 +14,6 @@ let exe = "";
 // guess, #6128
 const PAIR_WAIT_MS = 500;
 
-const launches = () => readChromeLaunches(dir);
-
 const writeLocalState = (user: string, cache: Record<string, object>) => {
 	const store = path.join(users, user, "AppData/Local/Google/Chrome/User Data");
 	fs.mkdirSync(store, { recursive: true });
@@ -60,7 +58,7 @@ describe("wakeChromeProfile", () => {
 		const started = Date.now();
 		expect(await wakeChromeProfile(seat, buildDeps())).toBeNull();
 		expect(Date.now() - started).toBeGreaterThanOrEqual(PAIR_WAIT_MS - 10);
-		expect(launches()).toEqual([
+		expect(readChromeLaunches(dir)).toEqual([
 			"--profile-directory=Profile 1 --no-startup-window",
 		]);
 	});
@@ -81,7 +79,7 @@ describe("wakeChromeProfile", () => {
 			wakeChromeProfile(seat, buildDeps()),
 			wakeChromeProfile(seat, buildDeps()),
 		]);
-		expect(launches()).toHaveLength(1);
+		expect(readChromeLaunches(dir)).toHaveLength(1);
 	});
 
 	it("loads nothing where two profiles are signed in to the account", async () => {
@@ -93,7 +91,7 @@ describe("wakeChromeProfile", () => {
 		expect(await wakeChromeProfile(seat, buildDeps())).toBe(
 			"2 Chrome profiles are signed in to seat@example.com",
 		);
-		expect(launches()).toEqual([]);
+		expect(readChromeLaunches(dir)).toEqual([]);
 	});
 
 	it("loads nothing where Windows has two Chrome users", async () => {
@@ -103,7 +101,7 @@ describe("wakeChromeProfile", () => {
 		expect(await wakeChromeProfile(seat, buildDeps())).toBe(
 			`2 Chrome Local State files under ${users}, not one`,
 		);
-		expect(launches()).toEqual([]);
+		expect(readChromeLaunches(dir)).toEqual([]);
 	});
 
 	it("says why where Windows has no Chrome user", async () => {
@@ -112,7 +110,7 @@ describe("wakeChromeProfile", () => {
 		expect(await wakeChromeProfile(seat, buildDeps())).toBe(
 			`0 Chrome Local State files under ${users}, not one`,
 		);
-		expect(launches()).toEqual([]);
+		expect(readChromeLaunches(dir)).toEqual([]);
 	});
 
 	it("says why where the Windows users folder is unreadable", async () => {
@@ -120,7 +118,7 @@ describe("wakeChromeProfile", () => {
 		expect(await wakeChromeProfile(seat, buildDeps())).toMatch(
 			`${users} is unreadable (ENOENT`,
 		);
-		expect(launches()).toEqual([]);
+		expect(readChromeLaunches(dir)).toEqual([]);
 	});
 
 	it("says why where Chrome's Local State is not JSON", async () => {
@@ -133,19 +131,19 @@ describe("wakeChromeProfile", () => {
 		expect(await wakeChromeProfile(seat, buildDeps())).toMatch(
 			/^Chrome's Local State is unreadable \(/,
 		);
-		expect(launches()).toEqual([]);
+		expect(readChromeLaunches(dir)).toEqual([]);
 	});
 
 	it("does nothing on a machine with no Windows Chrome", async () => {
 		fs.rmSync(exe);
 		expect(await wakeChromeProfile(seat, buildDeps())).toBeNull();
-		expect(launches()).toEqual([]);
+		expect(readChromeLaunches(dir)).toEqual([]);
 	});
 
 	it("says why where the seat names no account", async () => {
 		expect(await wakeChromeProfile(seat, buildDeps())).toBe(
 			`${seat} names no claude.ai account`,
 		);
-		expect(launches()).toEqual([]);
+		expect(readChromeLaunches(dir)).toEqual([]);
 	});
 });

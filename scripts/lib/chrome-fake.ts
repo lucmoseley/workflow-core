@@ -1,4 +1,3 @@
-/* #6133 */
 import fs from "node:fs";
 import path from "node:path";
 import { writeFakeBin } from "./fake-bin";
