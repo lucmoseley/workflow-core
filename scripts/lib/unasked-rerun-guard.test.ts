@@ -4,11 +4,15 @@ import fs from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
+import { denyOf } from "./decision-testkit";
 import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
 import { fakeKitContext } from "./kit-context-fake";
 import { gitTrimmedIn } from "./repo-tree-testkit";
+import { readRuleText } from "./rule-text.js";
 import { storePath } from "./test-pass-marker.js";
+import { fakeTreePorts } from "./tree-ports-fake";
 import { buildNarrowedCertificateIn } from "./unasked-rerun-fixture";
+import { decide } from "./unasked-rerun-guard.js";
 
 interface Verdict {
 	deny?: string;
@@ -21,9 +25,6 @@ interface JudgeInput {
 	cwd: string;
 	command: string;
 }
-interface Decision {
-	deny: string;
-}
 interface InFlightRun {
 	pid: number;
 	startedAt: number;
@@ -34,14 +35,8 @@ interface InFlightRun {
 const docPath = (name: string) => `/core/docs/${name}`;
 const UNASKED_RULE_FALLBACK =
 	"An unasked re-run is refused once a session; the rule could not be read from /core/docs/agents/rules/unasked-rerun.txt. Restore that file from origin/main, or revert the change that removed it, then read it before doing anything else.";
-const { decide } = require("./unasked-rerun-guard.js") as {
-	decide: (command: string, ctx: object) => Decision | null;
-};
-const rules = require("./rule-text.js") as {
-	readRuleText: (id: string, root: string) => string;
-};
 const readCheckoutRuleText = (id: string) =>
-	rules.readRuleText(id, path.resolve(__dirname, "..", ".."));
+	readRuleText(id, path.resolve(__dirname, "..", ".."));
 
 const CWD = "/work";
 const SID = "sess-815";
@@ -80,7 +75,7 @@ function run(
 			session: sessionId,
 			ruleText,
 			docPath,
-			tree: () => ({ root: "/repo" }),
+			tree: () => fakeTreePorts({}),
 			inFlight: (session: string) => {
 				asked.push(session);
 				if (inFlight instanceof Error) throw inFlight;
@@ -223,10 +218,10 @@ describe("while the session's own touched run is still in flight (#5716)", () =>
 		const out = run("npm run test", {
 			inFlight: [buildTouched(11), buildTouched(12, At + 60_000)],
 		});
-		expect(out?.deny).toContain(
+		expect(denyOf(out)).toContain(
 			"touched test runs are still in flight — PID 11, started 2026-11-24T10:00:00.000Z, `npm run test -- --queue`; PID 12, started 2026-11-24T10:01:00.000Z",
 		);
-		expect(out?.deny).toContain("Wait for each run's notification");
+		expect(denyOf(out)).toContain("Wait for each run's notification");
 	});
 
 	it.each([
@@ -346,13 +341,15 @@ describe("the verdict, spent", () => {
 
 	it("carries the whole rule after the judge's text", () => {
 		const out = run("npm run test");
-		expect(out?.deny).toContain("AN UNASKED RE-RUN IS REFUSED ONCE A SESSION");
-		expect(out?.deny.startsWith(`${JUDGE_DENY}\n\n`)).toBe(true);
+		expect(denyOf(out)).toContain(
+			"AN UNASKED RE-RUN IS REFUSED ONCE A SESSION",
+		);
+		expect(denyOf(out)?.startsWith(`${JUDGE_DENY}\n\n`)).toBe(true);
 	});
 
 	it("owes only the touched tests before a push (#2936)", () => {
 		const out = run("npm run test");
-		expect(out?.deny).toContain(
+		expect(denyOf(out)).toContain(
 			"Before a push, run the tests you touched; the lander runs the full suite.",
 		);
 	});

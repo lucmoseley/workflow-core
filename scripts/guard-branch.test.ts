@@ -11,12 +11,9 @@ import {
 	dispatchCoreOutput,
 	runDispatchCore,
 } from "./lib/pretool-guard-testkit";
+import { readRuleText } from "./lib/rule-text.js";
 
 const CORE = "guard-branch";
-
-const { readRuleText } = require("./lib/rule-text") as {
-	readRuleText: (id: string) => string;
-};
 
 let dir: string;
 let config: string;

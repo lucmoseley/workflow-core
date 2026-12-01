@@ -3,11 +3,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-
-const { remoteRewindRule, rewindReason } = require("./main-rewind.js");
-const { readRuleText } = require("./rule-text.js") as {
-	readRuleText: (id: string) => string;
-};
+import { remoteRewindRule, rewindReason } from "./main-rewind.js";
+import { readRuleText } from "./rule-text.js";
 
 interface Needle {
 	id?: string;

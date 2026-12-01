@@ -5,20 +5,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
+import { denyOf, latchWritesOf } from "./decision-testkit";
 import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
 import { fakeKitContext } from "./kit-context-fake";
-
-interface Decision {
-	deny: string;
-	latchWrites: { name: string; text: string }[];
-}
-
-const { decide } = require("./unchecked-rm.js") as {
-	decide: (command: string, ctx: object) => Decision | null;
-};
-const { readRuleText } = require("./rule-text.js") as {
-	readRuleText: (id: string) => string;
-};
+import { readRuleText } from "./rule-text.js";
+import { decide } from "./unchecked-rm.js";
 
 const FALLBACK =
 	"An rm Claude Code cannot check is a permission prompt no allow entry clears; the rule could not be read from docs/agents/rules/rm-unchecked.txt. Restore that file from origin/main, or revert the change that removed it, then read it before doing anything else.";
@@ -126,8 +117,8 @@ describe("an rm the harness cannot check is refused, naming both spellings", () 
 		["sudo rm -rf $T/*", "an rm behind sudo", varSlash("$T/*")],
 	])("%s is refused — %s", (command, _why, clause) => {
 		refused(command, clause);
-		expect(judge(command).decision?.deny).toContain("A LITERAL PATH");
-		expect(judge(command).decision?.deny).toContain("NO `rm` AT ALL");
+		expect(denyOf(judge(command).decision)).toContain("A LITERAL PATH");
+		expect(denyOf(judge(command).decision)).toContain("NO `rm` AT ALL");
 	});
 
 	it("lets the same command through once its latch is there, and refuses a different one", () => {
@@ -329,7 +320,7 @@ describe("the once", () => {
 	it("keys the latch on the command with its trailing newlines gone", () => {
 		const name = latchOf("rm -rf $T/x");
 		expect(judge("rm -rf $T/x\n\n", { latches: [name] }).decision).toBeNull();
-		expect(judge("rm -rf $T/x\n\n").decision?.latchWrites).toEqual([
+		expect(latchWritesOf(judge("rm -rf $T/x\n\n").decision)).toEqual([
 			{ name, text: "" },
 		]);
 	});
@@ -359,11 +350,13 @@ describe("the once", () => {
 describe("the refusal's text", () => {
 	it("carries the fallback where the rule store cannot give the fragment", () => {
 		expect(
-			judge("rm -rf $T/x", {
-				ruleText: () => {
-					throw new Error("no store");
-				},
-			}).decision?.deny,
+			denyOf(
+				judge("rm -rf $T/x", {
+					ruleText: () => {
+						throw new Error("no store");
+					},
+				}).decision,
+			),
 		).toBe(refusal(varSlash("$T/x"), FALLBACK));
 	});
 
@@ -371,7 +364,7 @@ describe("the refusal's text", () => {
 		const { decision } = judge("rm -rf $T/x", {
 			corePaths: (t) => `<${t}>`,
 		});
-		expect(decision?.deny).toBe(`<${refusal(varSlash("$T/x"))}>`);
+		expect(denyOf(decision)).toBe(`<${refusal(varSlash("$T/x"))}>`);
 	});
 
 	it("reads a CMD placeholder as nothing", () => {

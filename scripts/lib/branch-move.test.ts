@@ -1,17 +1,11 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
+import { decide } from "./branch-move.js";
+import type { GitRead } from "./git.js";
 import { fakeTreeClassifier } from "./git-tree-fake.js";
 import { fakeKitContext } from "./kit-context-fake";
-
-type Decision = { deny: string } | { injectRules: string[]; skip: string[] };
-
-const { decide } = require("./branch-move.js") as {
-	decide: (command: string, ctx: object) => Decision | null;
-};
-const { readRuleText } = require("./rule-text.js") as {
-	readRuleText: (id: string) => string;
-};
+import { readRuleText } from "./rule-text.js";
 
 const SHARED = "/repo";
 const LINKED = "/repo-wt";
@@ -49,7 +43,10 @@ function harness(over: Over = {}) {
 		exists: (p: string) =>
 			(over.files ?? [`${SHARED}/a.md`, `${SHARED}/file.txt`]).includes(p),
 		ruleText: over.ruleText ?? readRuleText,
-		git: () => ({ ok: true, out: over.upstream ?? "refs/heads/landing\n" }),
+		git: (): GitRead => ({
+			ok: true,
+			out: over.upstream ?? "refs/heads/landing\n",
+		}),
 	});
 	return { ctx, logs };
 }

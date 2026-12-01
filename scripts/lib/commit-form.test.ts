@@ -15,6 +15,9 @@ import {
 	it,
 	vi,
 } from "vitest";
+import { decide } from "./commit-form.js";
+import { buildHostPorts } from "./commit-form-host.js";
+import { denyOf, preludeOf } from "./decision-testkit";
 import {
 	defineTemplate,
 	mkDirOutsideRepo,
@@ -22,41 +25,17 @@ import {
 	scratchBase,
 	trioTemplate,
 } from "./git-fixture";
+import type { Decision } from "./guard-entry.js";
+import { kitContext, sharedReaders } from "./kit-context.js";
 import { GATES } from "./precommit-gates.js";
 import { buildBashPayload } from "./pretool-guard-testkit";
-
-type Decision =
-	| { deny: string }
-	| { injectRules: string[]; skip?: string[]; prelude?: string };
+import { readRuleText } from "./rule-text.js";
 
 const req = createRequire(__filename);
-const { decide } = req("./commit-form.js") as {
-	decide: (command: string, ctx: object) => Decision | null;
-};
-const { buildHostPorts } = req("./commit-form-host.js") as {
-	buildHostPorts: (env: { root: string }) => object;
-};
-const { kitContext, sharedReaders } = req("./kit-context.js") as {
-	kitContext: (
-		env: {
-			root: string;
-			payload: Record<string, unknown>;
-			log: (what: string, detail?: string) => void;
-		},
-		readers: object,
-	) => object;
-	sharedReaders: (
-		root: string,
-		log: (what: string, detail?: string) => void,
-	) => object;
-};
 const { hostRoot } = req("./host-root.js") as {
 	hostRoot: (cwd: string) => string;
 };
 const { MODULES } = req("./workflow-core-config.js") as { MODULES: string[] };
-const { readRuleText } = req("./rule-text.js") as {
-	readRuleText: (id: string) => string;
-};
 
 let dir: string;
 let shared: string;
@@ -98,7 +77,7 @@ const judge = (
 
 const said = (d: Decision | null) => {
 	if (d === null) return "";
-	return "deny" in d ? d.deny : (d.prelude ?? "");
+	return denyOf(d) ?? preludeOf(d) ?? "";
 };
 
 const run = (
@@ -111,6 +90,7 @@ const run = (
 const verdictOf = (d: Decision | null): Verdict => {
 	if (d === null) return "allow";
 	if ("deny" in d) return "deny";
+	if (!("injectRules" in d)) return "allow";
 	return d.prelude && d.injectRules.length === 0 ? "warn" : "allow";
 };
 
@@ -132,7 +112,7 @@ const readDenyReason = (
 };
 
 const handed = (d: Decision | null) => {
-	if (d === null || "deny" in d) return [];
+	if (d === null || !("injectRules" in d)) return [];
 	const skip = new Set(d.skip ?? []);
 	return d.injectRules.filter((id) => !skip.has(id));
 };

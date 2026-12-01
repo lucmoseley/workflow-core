@@ -12,15 +12,11 @@ import {
 	runDispatchCore,
 } from "./lib/pretool-guard-testkit";
 import { code, ME, PAST_FLOOR, reviewFixture } from "./lib/push-review-fixture";
+import { readRuleCap } from "./lib/rule-emission.js";
+import { readRuleText } from "./lib/rule-text.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 
 const CORE = "guard-push-rules";
-const { readRuleText } = require("./lib/rule-text") as {
-	readRuleText: (id: string, root: string) => string;
-};
-const { readRuleCap } = require("./lib/rule-emission") as {
-	readRuleCap: () => number;
-};
 
 const CADENCE = "PUSH YOUR QUEUE REF ONCE THE TESTS YOU TOUCHED PASS";
 

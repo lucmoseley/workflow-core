@@ -7,11 +7,16 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
 import { escapeRe } from "./regex-group.mts";
+import {
+	CORE_RULES,
+	manifestPath,
+	readRuleIds,
+	readRuleText,
+	readRuleTextOr,
+} from "./rule-text.js";
 import { shellQuote } from "./sh-quote.mts";
 
 const SH = path.join(__dirname, "rule-text.sh");
-
-const lib = require("./rule-text.js") as typeof import("./rule-text.js");
 
 const temps: string[] = [];
 
@@ -43,7 +48,7 @@ const PATHSPEC =
 describe("resolving an id to its text", () => {
 	it("Node returns the fragment body with trailing newlines trimmed", () => {
 		store({ "commit-pathspec.txt": PATHSPEC });
-		expect(lib.readRuleText("commit-pathspec")).toBe(
+		expect(readRuleText("commit-pathspec")).toBe(
 			"Commit by pathspec, never `git add` first.\n\nThe index is repo-global.",
 		);
 	});
@@ -52,7 +57,7 @@ describe("resolving an id to its text", () => {
 		const dir = store({ "commit-pathspec.txt": PATHSPEC });
 		const r = sh(dir, "commit-pathspec");
 		expect(r.code).toBe(0);
-		expect(r.out).toBe(`${lib.readRuleText("commit-pathspec")}\n`);
+		expect(r.out).toBe(`${readRuleText("commit-pathspec")}\n`);
 	});
 
 	it("the sourced function and the Node accessor agree byte for byte", () => {
@@ -69,29 +74,27 @@ describe("resolving an id to its text", () => {
 		);
 		const nodeBytes = spawnSync("bash", ["-c", "od -An -c | tr -d ' \\n'"], {
 			encoding: "utf8",
-			input: lib.readRuleText("file-claim"),
+			input: readRuleText("file-claim"),
 		});
 		expect(r.stdout).toBe(nodeBytes.stdout);
 	});
 
 	it("preserves interior whitespace, which is the fragment author's own", () => {
 		store({ "shape.txt": "  indented\n\n\ttabbed\n" });
-		expect(lib.readRuleText("shape")).toBe("  indented\n\n\ttabbed");
+		expect(readRuleText("shape")).toBe("  indented\n\n\ttabbed");
 	});
 });
 
 describe("refusing loudly on an unknown id", () => {
 	it("Node throws, naming the id and what the store does hold", () => {
 		store({ "file-claim.txt": "x" });
-		expect(() => lib.readRuleText("no-such-rule")).toThrow(/no-such-rule/);
-		expect(() => lib.readRuleText("no-such-rule")).toThrow(
-			/Known ids: file-claim/,
-		);
+		expect(() => readRuleText("no-such-rule")).toThrow(/no-such-rule/);
+		expect(() => readRuleText("no-such-rule")).toThrow(/Known ids: file-claim/);
 	});
 
 	it("Node says the store is empty rather than listing nothing", () => {
 		store({});
-		expect(() => lib.readRuleText("file-claim")).toThrow(/holds no fragments/);
+		expect(() => readRuleText("file-claim")).toThrow(/holds no fragments/);
 	});
 
 	it("bash exits non-zero and puts the message on stderr, not stdout, naming the id and the known ids", () => {
@@ -120,7 +123,7 @@ describe("refusing loudly on an unknown id", () => {
 describe("refusing an empty fragment", () => {
 	it("Node throws rather than returning the empty string", () => {
 		store({ "file-claim.txt": "\n\n   \n" });
-		expect(() => lib.readRuleText("file-claim")).toThrow(/is empty/);
+		expect(() => readRuleText("file-claim")).toThrow(/is empty/);
 	});
 
 	it("bash exits non-zero rather than printing nothing", () => {
@@ -135,8 +138,8 @@ describe("refusing an empty fragment", () => {
 describe("accepting the prefixed spelling the trigger indexes hand out", () => {
 	it("Node resolves rule:<id> to the same bytes as the bare id", () => {
 		store({ "commit-pathspec.txt": PATHSPEC });
-		expect(lib.readRuleText("rule:commit-pathspec")).toBe(
-			lib.readRuleText("commit-pathspec"),
+		expect(readRuleText("rule:commit-pathspec")).toBe(
+			readRuleText("commit-pathspec"),
 		);
 	});
 
@@ -161,7 +164,7 @@ describe("accepting the prefixed spelling the trigger indexes hand out", () => {
 
 	it("an unknown id prefixed still refuses, naming the bare id it looked for", () => {
 		const dir = store({ "commit-pathspec.txt": PATHSPEC });
-		expect(() => lib.readRuleText("rule:nope")).toThrow(
+		expect(() => readRuleText("rule:nope")).toThrow(
 			/no fragment for rule id "nope"/,
 		);
 		const r = sh(dir, "rule:nope");
@@ -193,10 +196,8 @@ describe("accepting the prefixed spelling the trigger indexes hand out", () => {
 	for (const id of ["rule:../outside", "rule:rule:commit-pathspec"]) {
 		it(`Node refuses ${JSON.stringify(id)}, quoting it as given`, () => {
 			store({ "commit-pathspec.txt": PATHSPEC });
-			expect(() => lib.readRuleText(id)).toThrow(/is not a rule id/);
-			expect(() => lib.readRuleText(id)).toThrow(
-				new RegExp(`"${escapeRe(id)}"`),
-			);
+			expect(() => readRuleText(id)).toThrow(/is not a rule id/);
+			expect(() => readRuleText(id)).toThrow(new RegExp(`"${escapeRe(id)}"`));
 		});
 
 		it(`bash refuses ${JSON.stringify(id)} the same way, as not a rule id, quoting it`, () => {
@@ -222,7 +223,7 @@ describe("the id grammar is the path-traversal defence", () => {
 	for (const id of bad) {
 		it(`Node refuses ${JSON.stringify(id)} as an id rather than resolving it`, () => {
 			store({ "commit-pathspec.txt": PATHSPEC });
-			expect(() => lib.readRuleText(id)).toThrow(/is not a rule id/);
+			expect(() => readRuleText(id)).toThrow(/is not a rule id/);
 		});
 
 		it(`bash refuses ${JSON.stringify(id)} the same way, as not a rule id`, () => {
@@ -236,9 +237,7 @@ describe("the id grammar is the path-traversal defence", () => {
 	for (const id of [null, undefined, 42, {}]) {
 		it(`Node refuses ${JSON.stringify(id) ?? "undefined"} as an id`, () => {
 			store({ "commit-pathspec.txt": PATHSPEC });
-			expect(() => lib.readRuleText(id as unknown as string)).toThrow(
-				/is not a rule id/,
-			);
+			expect(() => readRuleText(id)).toThrow(/is not a rule id/);
 		});
 	}
 
@@ -246,7 +245,7 @@ describe("the id grammar is the path-traversal defence", () => {
 		const dir = store({});
 		fs.writeFileSync(path.join(dir, "..", "outside.txt"), "secret");
 		temps.push(path.join(dir, "..", "outside.txt"));
-		expect(() => lib.readRuleText("../outside")).toThrow(/is not a rule id/);
+		expect(() => readRuleText("../outside")).toThrow(/is not a rule id/);
 	});
 });
 
@@ -311,18 +310,18 @@ describe("enumerating the store", () => {
 			"notes.json": "{}",
 			"Bad-Id.txt": "ignored — the grammar refuses it",
 		});
-		expect(lib.readRuleIds()).toEqual(["branch-shared-tree", "file-claim"]);
+		expect(readRuleIds()).toEqual(["branch-shared-tree", "file-claim"]);
 	});
 
 	it("bash --ids agrees with the Node enumeration", () => {
 		const dir = store({ "file-claim.txt": "x", "branch-shared-tree.txt": "y" });
-		expect(sh(dir, "--ids").out.trim().split("\n")).toEqual(lib.readRuleIds());
+		expect(sh(dir, "--ids").out.trim().split("\n")).toEqual(readRuleIds());
 	});
 
 	it("a store directory that does not exist is empty, not an error", () => {
 		const dir = store({});
 		vi.stubEnv("WFC_RULES_DIR", path.join(dir, "absent"));
-		expect(lib.readRuleIds()).toEqual([]);
+		expect(readRuleIds()).toEqual([]);
 		expect(sh(path.join(dir, "absent"), "--ids").code).toBe(0);
 	});
 });
@@ -355,10 +354,10 @@ describe("layering the host's store over the core's", () => {
 
 	it("Node resolves an id only the core's layer holds, and the host's copy wins", () => {
 		layered();
-		expect(lib.readRuleText("core")).toBe("core text");
-		expect(lib.readRuleText("mine")).toBe("host text");
-		expect(lib.readRuleText("both")).toBe("host wins");
-		expect(lib.readRuleIds()).toEqual(["both", "core", "mine"]);
+		expect(readRuleText("core")).toBe("core text");
+		expect(readRuleText("mine")).toBe("host text");
+		expect(readRuleText("both")).toBe("host wins");
+		expect(readRuleIds()).toEqual(["both", "core", "mine"]);
 	});
 
 	it("bash answers the same, list and single form alike", () => {
@@ -374,13 +373,13 @@ describe("layering the host's store over the core's", () => {
 
 	it("the manifest stays the host's, where the generator writes it", () => {
 		const { host } = layered();
-		expect(lib.manifestPath()).toBe(path.join(host, "manifest.json"));
+		expect(manifestPath()).toBe(path.join(host, "manifest.json"));
 	});
 
 	it("an override with no fallback named inherits nothing", () => {
 		const { host } = layered();
 		vi.stubEnv("WFC_RULES_FALLBACK_DIR", undefined);
-		expect(lib.readRuleIds()).toEqual(["both", "mine"]);
+		expect(readRuleIds()).toEqual(["both", "mine"]);
 		expect(sh(host, "core").code).not.toBe(0);
 	});
 
@@ -441,14 +440,14 @@ describe("qualifying a core fragment's citations outside the core (#416)", () =>
 		install();
 		const want =
 			"Commit first (workflow-core#12, mantahostels#12). Write `Refs #12` instead.";
-		expect(lib.readRuleText("core")).toBe(want);
+		expect(readRuleText("core")).toBe(want);
 		expect(shNow("core").stdout).toBe(`${want}\n`);
 	});
 
 	it("in an install, the host's own fragment stays bare", () => {
 		layers();
 		install();
-		expect(lib.readRuleText("mine")).toBe("Mine (#12).");
+		expect(readRuleText("mine")).toBe("Mine (#12).");
 		expect(shNow("mine").stdout).toBe("Mine (#12).\n");
 	});
 
@@ -505,7 +504,7 @@ describe("qualifying a core fragment's citations outside the core (#416)", () =>
 
 	it("in the core's checkout, a core fragment is byte-identical", () => {
 		layers();
-		expect(lib.readRuleText("core")).toBe(citing.trimEnd());
+		expect(readRuleText("core")).toBe(citing.trimEnd());
 		expect(shNow("core").stdout).toBe(citing);
 	});
 });
@@ -529,7 +528,7 @@ describe("the twins agree on what they cannot read or spell alike (#101)", () =>
 		const host = store({ "a.txt": "x" });
 		const spelling = `${host}/../${path.basename(host)}/`;
 		vi.stubEnv("WFC_RULES_FALLBACK_DIR", spelling);
-		expect(() => lib.readRuleText("absent")).toThrow(`(looked in ${host})`);
+		expect(() => readRuleText("absent")).toThrow(`(looked in ${host})`);
 		const r = shEnv(
 			{ WFC_RULES_DIR: host, WFC_RULES_FALLBACK_DIR: spelling },
 			os.tmpdir(),
@@ -567,7 +566,7 @@ describe("the twins agree on what they cannot read or spell alike (#101)", () =>
 		const host = store({ "a.txt": "x" });
 		const file = path.join(host, "a.txt");
 		vi.stubEnv("WFC_RULES_FALLBACK_DIR", file);
-		expect(() => lib.readRuleIds()).toThrow(/ENOTDIR/);
+		expect(() => readRuleIds()).toThrow(/ENOTDIR/);
 		const r = shEnv(
 			{ WFC_RULES_DIR: host, WFC_RULES_FALLBACK_DIR: file },
 			os.tmpdir(),
@@ -587,7 +586,7 @@ describe("the twins agree on what they cannot read or spell alike (#101)", () =>
 			vi.stubEnv("WFC_RULES_FALLBACK_DIR", locked);
 			fs.chmodSync(locked, 0o000);
 			try {
-				expect(() => lib.readRuleIds()).toThrow(/EACCES/);
+				expect(() => readRuleIds()).toThrow(/EACCES/);
 				const r = shEnv(
 					{ WFC_RULES_DIR: host, WFC_RULES_FALLBACK_DIR: locked },
 					os.tmpdir(),
@@ -603,20 +602,20 @@ describe("the twins agree on what they cannot read or spell alike (#101)", () =>
 
 	it("both enumerate in byte order, whatever the locale", () => {
 		const dir = store({ "ab.txt": "x", "a-c.txt": "y", "a0.txt": "z" });
-		expect(lib.readRuleIds()).toEqual(["a-c", "a0", "ab"]);
+		expect(readRuleIds()).toEqual(["a-c", "a0", "ab"]);
 		const r = shEnv(
 			{ WFC_RULES_DIR: dir, LC_ALL: "en_US.UTF-8" },
 			os.tmpdir(),
 			"--ids",
 		);
-		expect(r.out.trim().split("\n")).toEqual(lib.readRuleIds());
+		expect(r.out.trim().split("\n")).toEqual(readRuleIds());
 	});
 
 	it("a missing id's refusal reads the same from both", () => {
 		const dir = store({ "a.txt": "x" });
 		let node = "";
 		try {
-			lib.readRuleText("absent");
+			readRuleText("absent");
 		} catch (e) {
 			node = (e as Error).message;
 		}
@@ -642,7 +641,7 @@ describe("the twins agree on what they cannot read or spell alike (#101)", () =>
 			],
 			{ encoding: "utf8", env },
 		);
-		expect(n.stdout).toBe(lib.CORE_RULES);
+		expect(n.stdout).toBe(CORE_RULES);
 		expect(
 			spawnSync("bash", [SH, "--ids"], { encoding: "utf8", env }).status,
 		).toBe(0);
@@ -673,7 +672,7 @@ describe("{command:<name>} names the host's own command (#742)", () => {
 			},
 		);
 		expect(r.stderr).toBe("");
-		return { bash: r.stdout, node: lib.readRuleText(id) };
+		return { bash: r.stdout, node: readRuleText(id) };
 	}
 
 	const recipe = "Run:\n  {command:test}\n  {command:typecheck}\n  git push";
@@ -719,7 +718,7 @@ describe("{command:<name>} names the host's own command (#742)", () => {
 			.spyOn(process.stderr, "write")
 			.mockImplementation(() => true);
 		try {
-			expect(lib.readRuleText("recipe")).toBe("Run:\n  git push");
+			expect(readRuleText("recipe")).toBe("Run:\n  git push");
 			expect(String(write.mock.calls[0]?.[0])).toMatch(
 				/does not parse.*\{command:\} line dropped/,
 			);
@@ -755,7 +754,7 @@ describe("{rule:<id>} holds a sentence another fragment owns (#4129)", () => {
 		});
 		const want =
 			"Before the shared sentence. between the shared sentence. after.";
-		expect(lib.readRuleText("whole")).toBe(want);
+		expect(readRuleText("whole")).toBe(want);
 		expect(sh(dir, "whole").out).toBe(`${want}\n`);
 	});
 
@@ -765,13 +764,13 @@ describe("{rule:<id>} holds a sentence another fragment owns (#4129)", () => {
 		fs.writeFileSync(path.join(fallback, "part.txt"), "from the core.\n");
 		vi.stubEnv("WFC_RULES_FALLBACK_DIR", fallback);
 		const dir = store({ "whole.txt": "Said {rule:part}\n" });
-		expect(lib.readRuleText("whole")).toBe("Said from the core.");
+		expect(readRuleText("whole")).toBe("Said from the core.");
 		expect(sh(dir, "whole").out).toBe("Said from the core.\n");
 	});
 
 	it("both twins refuse an include no fragment answers to", () => {
 		const dir = store({ "whole.txt": "Said {rule:absent}\n" });
-		expect(() => lib.readRuleText("whole")).toThrow(
+		expect(() => readRuleText("whole")).toThrow(
 			/no fragment for rule id "absent"/,
 		);
 		const r = sh(dir, "whole");
@@ -786,7 +785,7 @@ describe("{rule:<id>} holds a sentence another fragment owns (#4129)", () => {
 			"middle.txt": "and {rule:part}\n",
 			"part.txt": "done.\n",
 		});
-		expect(() => lib.readRuleText("whole")).toThrow(
+		expect(() => readRuleText("whole")).toThrow(
 			/"middle" is included by another/,
 		);
 		const r = sh(dir, "whole");
@@ -797,7 +796,7 @@ describe("{rule:<id>} holds a sentence another fragment owns (#4129)", () => {
 
 	it("leaves a mention that is no id alone, in both twins", () => {
 		const dir = store({ "whole.txt": "Spelt {rule:Not An Id} here.\n" });
-		expect(lib.readRuleText("whole")).toBe("Spelt {rule:Not An Id} here.");
+		expect(readRuleText("whole")).toBe("Spelt {rule:Not An Id} here.");
 		expect(sh(dir, "whole").out).toBe("Spelt {rule:Not An Id} here.\n");
 	});
 
@@ -809,8 +808,8 @@ describe("{rule:<id>} holds a sentence another fragment owns (#4129)", () => {
 		["issue-takes-label", "takes-label-unrouted"],
 	])("%s in the live store holds %s's text", (whole, part) => {
 		vi.stubEnv("WFC_RULES_DIR", undefined);
-		expect(lib.readRuleText(whole)).toContain(lib.readRuleText(part));
-		expect(lib.readRuleText(whole)).not.toContain("{rule:");
+		expect(readRuleText(whole)).toContain(readRuleText(part));
+		expect(readRuleText(whole)).not.toContain("{rule:");
 	});
 });
 
@@ -821,13 +820,13 @@ describe("readRuleTextOr, for a guard that must not crash (#1044)", () => {
 
 	it("answers the fragment where it reads, logging nothing", () => {
 		store({ "a-rule.txt": "The rule.\n" });
-		expect(lib.readRuleTextOr("a-rule", "Short.", "guard-x")).toBe("The rule.");
+		expect(readRuleTextOr("a-rule", "Short.", "guard-x")).toBe("The rule.");
 		expect(readLogged()).toBe("");
 	});
 
 	it("answers the lead in the fallback template where it cannot, and logs under the label", () => {
 		store({});
-		expect(lib.readRuleTextOr("a-rule", "Short", "guard-x")).toBe(
+		expect(readRuleTextOr("a-rule", "Short", "guard-x")).toBe(
 			"Short; the rule could not be read from docs/agents/rules/a-rule.txt. Restore that file from origin/main, or revert the change that removed it, then read it before doing anything else.",
 		);
 		expect(readLogged()).toContain("guard-x rule-text a-rule");
@@ -835,7 +834,7 @@ describe("readRuleTextOr, for a guard that must not crash (#1044)", () => {
 
 	it("answers the lead in the fallback template where the store cannot be read at all (#772)", () => {
 		vi.stubEnv("WFC_RULES_DIR", path.join(store({}), "gone"));
-		expect(lib.readRuleTextOr("a-rule", "Short", "guard-x")).toBe(
+		expect(readRuleTextOr("a-rule", "Short", "guard-x")).toBe(
 			"Short; the rule could not be read from docs/agents/rules/a-rule.txt. Restore that file from origin/main, or revert the change that removed it, then read it before doing anything else.",
 		);
 		expect(readLogged()).toContain("guard-x rule-text a-rule");
@@ -879,7 +878,7 @@ describe("readRuleTextOr, for a guard that must not crash (#1044)", () => {
 		const root = fs.mkdtempSync(path.join(os.tmpdir(), "rule-text-install-"));
 		temps.push(root);
 		vi.stubEnv("WFC_SCRIPT_ROOT", root);
-		expect(lib.readRuleTextOr("rule:a-rule", "Short", "guard-x")).toContain(
+		expect(readRuleTextOr("rule:a-rule", "Short", "guard-x")).toContain(
 			`read from ${root}/docs/agents/rules/a-rule.txt.`,
 		);
 	});

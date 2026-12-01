@@ -7,24 +7,15 @@ import path from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { seenFrom } from "./core-path-testkit";
 import { initGitRepo } from "./git-fixture";
+import { injectTrackerDocs } from "./inject-tracker-docs.js";
 import { logPort, takesPort, tierPort } from "./inject-tracker-docs-testkit";
+import { readRuleText as readRuleTextAt } from "./rule-text.js";
 import { runInProcess } from "./run-in-process.js";
+import { TAKES_VALUES } from "./takes-label.js";
 
 const ROOT = path.resolve(__dirname, "..", "..");
-const { injectTrackerDocs } =
-	require("./inject-tracker-docs.js") as typeof import("./inject-tracker-docs.js");
-const { readRuleText: readRuleTextAt } = require("./rule-text") as {
-	readRuleText: (
-		id: string,
-		root?: string,
-		env?: Record<string, string>,
-	) => string;
-};
 const { compactPayloads } =
 	require("./compact-payload-fixture") as typeof import("./compact-payload-fixture.js");
-const { TAKES_VALUES } = require("./takes-label") as {
-	TAKES_VALUES: string[];
-};
 const { HOOK_PERSIST_CHARS: PERSIST_CHARS } =
 	require("./hook-limits.js") as typeof import("./hook-limits.js");
 

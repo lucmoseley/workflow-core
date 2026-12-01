@@ -6,6 +6,14 @@ import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
 import {
+	denyOf,
+	injectRulesOf,
+	latchAfterOf,
+	preludeOf,
+	skipOf,
+} from "./decision-testkit";
+import { readFullLaunchPlain } from "./full-launch-plain.js";
+import {
 	buildToolCall,
 	runCore,
 	splitCheckout,
@@ -14,35 +22,19 @@ import {
 import { fakeKitContext } from "./kit-context-fake";
 import { markersDir } from "./marker-root.js";
 import type { PartAdmission, PartPeak } from "./part-suite-peak.js";
+import { readRuleText } from "./rule-text.js";
+import type { Verdict } from "./suite-concurrency.js";
+import { decide } from "./suite-concurrency.js";
 import type { ClimbScope } from "./suite-queue.js";
 import { fakeTreePorts } from "./tree-ports-fake";
 import { ensureProof } from "./verdict-probe.js";
 import { WHOLE_SLOT_BOUND } from "./whole-slot-bound";
 import type { WindowsRead } from "./windows-memory.js";
 
-type Gate =
-	| { limb: "count" }
-	| {
-			limb: "memory";
-			mb: number;
-			rungMb: number;
-			climbMb?: number;
-			busy?: number;
-	  }
-	| { limb: "windows"; mb: number; pagesIn?: number };
-interface Verdict {
-	deny?: string;
-	gate?: Gate;
-	injectRules?: string[];
-	skip?: string[];
-	prelude?: string;
-	latchAfter?: string;
-}
+const gateOf = (v: Verdict | null | undefined) =>
+	v && "gate" in v ? v.gate : undefined;
 type Plain = { plain: boolean } | { fault: string };
 
-const { decide } = require("./suite-concurrency.js") as {
-	decide: (command: string, ctx: object) => Verdict | null;
-};
 const { EARLYOOM_FLOOR_MB, rungMb, suiteRungMb } =
 	require("./suite-ladder.js") as {
 		EARLYOOM_FLOOR_MB: number;
@@ -67,9 +59,6 @@ interface Weight {
 
 const namedFiles = (n: number) =>
 	Array.from({ length: n }, (_, i) => `scripts/f${i}.test.ts`).join(" ");
-const { readRuleText } = require("./rule-text.js") as {
-	readRuleText: (id: string) => string;
-};
 
 const NEIGHBOURS_AT_CAP = 1;
 
@@ -137,7 +126,11 @@ interface Over {
 }
 
 function harness(over: Over) {
+	const tree = fakeTreePorts(
+		pkg === null ? {} : { "package.json": JSON.stringify({ scripts: pkg }) },
+	);
 	return fakeKitContext({
+		...tree,
 		cwd: "/repo",
 		moduleOn: (m: string) => (over.modules ?? []).includes(m),
 		log: (what: string, detail?: string) =>
@@ -174,24 +167,20 @@ function harness(over: Over) {
 			asked.push(argv);
 			return over.plain ?? { plain: false };
 		},
-		tree: () =>
-			fakeTreePorts(
-				pkg === null
-					? {}
-					: { "package.json": JSON.stringify({ scripts: pkg }) },
-			),
+		tree: () => tree,
 	});
 }
 
-const textOf = (v: Verdict | null) => v?.deny ?? v?.prelude ?? "";
+const textOf = (v: Verdict | null | undefined) =>
+	denyOf(v) ?? preludeOf(v) ?? "";
 
-const outcome = (v: Verdict | null) => {
+const outcome = (v: Verdict | null | undefined) => {
 	if (v && "deny" in v) return "deny";
-	return v?.prelude ? "warn" : "allow";
+	return preludeOf(v) ? "warn" : "allow";
 };
 
-const handed = (v: Verdict | null) =>
-	(v?.injectRules ?? []).filter((id) => !(v?.skip ?? []).includes(id));
+const handed = (v: Verdict | null | undefined) =>
+	(injectRulesOf(v) ?? []).filter((id) => !(skipOf(v) ?? []).includes(id));
 
 const readRecords = () => logs.join("\n");
 
@@ -253,7 +242,8 @@ const expectFixFirst = (command: string, reason: string) => {
 };
 
 const fixChecked = (v: Verdict | null, command: string) => {
-	if (v?.deny !== undefined) expectFixFirst(command, v.deny);
+	const deny = denyOf(v);
+	if (deny !== undefined) expectFixFirst(command, deny);
 	return outcome(v);
 };
 
@@ -266,16 +256,17 @@ const readDenyReason = (
 	suites = 0,
 	watchers = 0,
 ) => {
-	const v = gated(command, mb, suites, watchers).verdict;
-	expect(v).toHaveProperty("deny");
-	return v?.deny as string;
+	const deny = denyOf(gated(command, mb, suites, watchers).verdict);
+	if (deny === undefined) throw new Error(`${command} was not refused`);
+	return deny;
 };
 
 const warning = (command: string, mb: number, suites: number, watchers = 0) => {
 	const v = gated(command, mb, suites, watchers).verdict;
 	expect(v).not.toHaveProperty("deny");
-	expect(v?.prelude).toBeTruthy();
-	return v?.prelude as string;
+	const prelude = preludeOf(v);
+	if (!prelude) throw new Error(`${command} drew no warning`);
+	return prelude;
 };
 
 describe("warns under the ~3350 MB resting floor (a whole suite's rung, #2772)", () => {
@@ -342,13 +333,13 @@ describe("the memory ladder queues a launch under its rung (#2305)", () => {
 	});
 
 	it("names the limb each deny was reached on, for the queue's poll", () => {
-		expect(gated(WHOLE, 1000, 0).verdict?.gate).toEqual({
+		expect(gateOf(gated(WHOLE, 1000, 0).verdict)).toEqual({
 			limb: "memory",
 			mb: 1000,
 			rungMb: 3350,
 			busy: 0,
 		});
-		expect(gated(WHOLE, ROOMY_MB, NEIGHBOURS_AT_CAP).verdict?.gate).toEqual({
+		expect(gateOf(gated(WHOLE, ROOMY_MB, NEIGHBOURS_AT_CAP).verdict)).toEqual({
 			limb: "count",
 		});
 	});
@@ -358,7 +349,7 @@ describe("the memory ladder queues a launch under its rung (#2305)", () => {
 		const ceiling = 9930 - EARLYOOM_FLOOR_MB;
 		const ladder = suiteRungMb(4 * WHOLE_SUITE_WORKERS + 1);
 		const { verdict, text } = judge(part, 4219, psWith(4), { totalMb: 9930 });
-		expect(verdict?.gate).toEqual({
+		expect(gateOf(verdict)).toEqual({
 			limb: "memory",
 			mb: 4219,
 			rungMb: ceiling,
@@ -369,23 +360,25 @@ describe("the memory ladder queues a launch under its rung (#2305)", () => {
 			`under the ~${ceiling} MB docs/environment.md §6 says a test run needs resting for the 1 vitest worker(s) its named files can occupy, beside ${4 * WHOLE_SUITE_WORKERS} running (clamped from ~${ladder} MB, out of the machine's reach`,
 		);
 		expect(
-			judge(part, ceiling, psWith(4), { totalMb: 9930 }).verdict?.gate,
+			gateOf(judge(part, ceiling, psWith(4), { totalMb: 9930 }).verdict),
 		).toBeUndefined();
 	});
 
 	it("gives the vitest workers it read running, and none where `ps` went unread (#4783)", () => {
-		expect(gated(WHOLE, 1000, 0).verdict?.gate).toMatchObject({
+		expect(gateOf(gated(WHOLE, 1000, 0).verdict)).toMatchObject({
 			busy: 0,
 		});
-		expect(gatedOn(WHOLE, 1000, null).verdict?.gate).not.toHaveProperty("busy");
+		expect(gateOf(gatedOn(WHOLE, 1000, null).verdict)).not.toHaveProperty(
+			"busy",
+		);
 	});
 
 	it("charges a suite only the climb its rung does not count (#3488, #4111)", () => {
-		expect(gated(WHOLE, 3500, 0).verdict?.gate).toBeUndefined();
+		expect(gateOf(gated(WHOLE, 3500, 0).verdict)).toBeUndefined();
 		const { verdict: charged, text } = judge(WHOLE, 3500, psWith(0), {
 			climb: { "off-rung": 500, all: 900 },
 		});
-		expect(charged?.gate).toEqual({
+		expect(gateOf(charged)).toEqual({
 			limb: "memory",
 			mb: 3500,
 			rungMb: 3350,
@@ -985,8 +978,9 @@ describe("counts the suites already running (mantahostels#1906)", () => {
 	});
 
 	const reasonFor = (command: string, lines: string[]) =>
-		gatedOn(command, ROOMY_MB, psListing(["bash -l", ...lines])).verdict
-			?.deny ?? null;
+		denyOf(
+			gatedOn(command, ROOMY_MB, psListing(["bash -l", ...lines])).verdict,
+		) ?? null;
 
 	describe("a second build", () => {
 		const runner = "node /r/node_modules/.bin/next build";
@@ -1141,7 +1135,7 @@ describe("counts the suites already running (mantahostels#1906)", () => {
 describe("reads npm's aliases as the launch `npm test` is (#4032)", () => {
 	const UnderFloorMb = 1000;
 	const buildDrawn = (command: string) => ({
-		floor: gated(command, UnderFloorMb, 0).verdict?.gate,
+		floor: gateOf(gated(command, UnderFloorMb, 0).verdict),
 		cap: gatedVerdict(`${command} -- --full`, ROOMY_MB, NEIGHBOURS_AT_CAP),
 	});
 	let npmTest: ReturnType<typeof buildDrawn>;
@@ -1351,10 +1345,10 @@ describe("the count cap denies a second whole suite (#2680, #155)", () => {
 				8000,
 				psWith(NEIGHBOURS_AT_CAP),
 			).verdict;
-			expect(v?.deny?.split("\n")[0]).toBe(
+			expect(denyOf(v)?.split("\n")[0]).toBe(
 				"Run instead: node scripts/queue-run.js -- npm run test:py -- scripts",
 			);
-			expect(v?.deny).toMatch(/1 whole suite\(s\) already running/);
+			expect(denyOf(v)).toMatch(/1 whole suite\(s\) already running/);
 		});
 
 		it("holds it beside a running whole pytest too", () => {
@@ -2116,9 +2110,13 @@ describe("counts and judges a suite vitest does not run (#330)", () => {
 		expect(judged("node --test", [])).toBe("allow");
 	});
 
-	const readDenyLine = (command: string) =>
-		gatedOn(command, ROOMY_MB, psListing([vitest, vitest, vitest])).verdict
-			?.deny as string;
+	const readDenyLine = (command: string) => {
+		const deny = denyOf(
+			gatedOn(command, ROOMY_MB, psListing([vitest, vitest, vitest])).verdict,
+		);
+		if (deny === undefined) throw new Error(`${command} was not refused`);
+		return deny;
+	};
 
 	it("hands the launch through queue-run.js, not `--queue` (#1776)", () => {
 		const reason = readDenyLine("node --test 2>&1");
@@ -2198,9 +2196,11 @@ describe("counts and judges a suite vitest does not run (#330)", () => {
 		expect(seat(true)).toMatch(/1 whole suite\(s\) already running/);
 		expect(seat(false)).toMatch(/3 whole suite\(s\) already running/);
 		expect(
-			judge(WHOLE, ROOMY_MB, psListing(["bash -l"]), {
-				gateSeats: { count: 1, part: 0, under: () => false, unread: null },
-			}).verdict?.deny,
+			denyOf(
+				judge(WHOLE, ROOMY_MB, psListing(["bash -l"]), {
+					gateSeats: { count: 1, part: 0, under: () => false, unread: null },
+				}).verdict,
+			),
 		).toBeDefined();
 	});
 
@@ -2209,7 +2209,7 @@ describe("counts and judges a suite vitest does not run (#330)", () => {
 		const short = judge(WHOLE, ROOMY_MB, lanes, {
 			gateSeats: { count: 0, part: 1, under: () => true, unread: null },
 		});
-		expect(short.verdict?.deny).toBeUndefined();
+		expect(denyOf(short.verdict)).toBeUndefined();
 	});
 
 	it("counts every runner as itself, and logs why, where the gate seats will not read (#5301)", () => {
@@ -2236,9 +2236,6 @@ describe("counts and judges a suite vitest does not run (#330)", () => {
 
 const QUIET_MB = Math.floor(8_000_000 / 1024);
 const QUIET_PS = "sleep 1\n";
-const { readFullLaunchPlain } = require("./full-launch-plain.js") as {
-	readFullLaunchPlain: (argv: string[]) => Plain;
-};
 
 const quiet = (command: string, over: Over = {}) =>
 	decide(
@@ -2260,7 +2257,7 @@ describe("a suite launch on a quiet machine is handed the rule", () => {
 	it("spends one id and stays far inside the ceiling", () => {
 		const v = quiet("npm run test");
 		expect(handed(v)).toEqual(["suite-tree-dirty"]);
-		expect(v?.prelude).toBeUndefined();
+		expect(preludeOf(v)).toBeUndefined();
 		expect(
 			Buffer.byteLength(readRuleText("suite-tree-dirty"), "utf8"),
 		).toBeLessThan(4000);
@@ -2300,7 +2297,7 @@ describe("a build or a whole-suite launch is handed the memory figure (#2024)", 
 		"%s is handed the reading ahead of the rule — %s",
 		(command, _why, kind) => {
 			const v = quiet(command);
-			expect(v?.prelude).toBe(FIGURE(kind));
+			expect(preludeOf(v)).toBe(FIGURE(kind));
 			expect(handed(v)).toContain("memory-figure");
 		},
 	);
@@ -2308,7 +2305,7 @@ describe("a build or a whole-suite launch is handed the memory figure (#2024)", 
 	it("a build is handed no suite-tree-dirty", () => {
 		const v = quiet("npm run build");
 		expect(handed(v)).toEqual(["memory-figure"]);
-		expect(v?.prelude).toBe(FIGURE("BUILD"));
+		expect(preludeOf(v)).toBe(FIGURE("BUILD"));
 	});
 
 	it.each([
@@ -2321,14 +2318,14 @@ describe("a build or a whole-suite launch is handed the memory figure (#2024)", 
 		["npm run test:watch", "a watcher, which has no end to read after"],
 	])("%s is handed no figure — %s", (command) => {
 		const v = quiet(command);
-		expect(v?.prelude ?? "").not.toContain("MemAvailable reads");
+		expect(preludeOf(v) ?? "").not.toContain("MemAvailable reads");
 		expect(handed(v)).not.toContain("memory-figure");
 	});
 
 	it("hands no figure once the rule's latch is spent", () => {
 		const v = quiet("npm run build", { latches: { "memory-figure": "" } });
-		expect(v?.prelude).toBeUndefined();
-		expect(v?.injectRules).toContain("memory-figure");
+		expect(preludeOf(v)).toBeUndefined();
+		expect(injectRulesOf(v)).toContain("memory-figure");
 	});
 
 	it("reads the figure off the first build or whole-suite launch in the command", () => {
@@ -2336,12 +2333,12 @@ describe("a build or a whole-suite launch is handed the memory figure (#2024)", 
 			"npm run build && npm run test -- --full",
 			harness({ mb: QUIET_MB, ps: QUIET_PS, latches: {} }),
 		);
-		expect(v?.prelude).toBe(FIGURE("BUILD"));
+		expect(preludeOf(v)).toBe(FIGURE("BUILD"));
 	});
 
 	it("a short machine gets the headroom warn, which names the reading, and no rule", () => {
 		const v = quiet("npm run build", { mb: Math.floor(100_000 / 1024) });
-		expect(v?.prelude).toContain("MemAvailable is 97 MB");
+		expect(preludeOf(v)).toContain("MemAvailable is 97 MB");
 		expect(handed(v)).toEqual([]);
 	});
 });
@@ -2362,8 +2359,8 @@ describe("things that are not a suite launch", () => {
 describe("a warning outranks the injection, and leaves it unlatched", () => {
 	it("a watcher launch is warned about and handed no rule, on any machine", () => {
 		const v = quiet("npm run test:watch");
-		expect(v?.prelude).toContain("This opens a WATCHER");
-		expect(v?.injectRules).toEqual([]);
+		expect(preludeOf(v)).toContain("This opens a WATCHER");
+		expect(injectRulesOf(v)).toEqual([]);
 		expect(v).not.toHaveProperty("latchAfter");
 	});
 
@@ -2371,8 +2368,8 @@ describe("a warning outranks the injection, and leaves it unlatched", () => {
 		const v = quiet("npm run test -- --queue", {
 			mb: Math.floor(100_000 / 1024),
 		});
-		expect(v?.prelude).toContain("MemAvailable is");
-		expect(v?.injectRules).toEqual([]);
+		expect(preludeOf(v)).toContain("MemAvailable is");
+		expect(injectRulesOf(v)).toEqual([]);
 	});
 });
 
@@ -2382,9 +2379,9 @@ const limbed = (command: string, renders: "0" | "1", over: Over = {}) => {
 	vi.stubEnv("WFC_READ_GRAPH_RENDERS", renders);
 	return decide(command, {
 		...harness({ mb: QUIET_MB, ps: QUIET_PS, latches: {}, ...over }),
-		fullLaunchPlain: (argv: string[]) => {
+		fullLaunchPlain: (argv: string[], tree: string) => {
 			asked.push(argv);
-			return readFullLaunchPlain(argv);
+			return readFullLaunchPlain(argv, tree);
 		},
 	});
 };
@@ -2398,10 +2395,10 @@ describe("a plain --full over a tree whose read graph renders is told the lander
 	])("%s draws the limb — %s", (command) => {
 		const v = limbed(command, "1");
 		expect(v).not.toHaveProperty("deny");
-		expect(v?.prelude).toContain(LIMB);
-		expect(v?.prelude).toContain("A SESSION OWES ONLY ITS TOUCHED TESTS");
-		expect(v?.prelude).toContain("not a refusal");
-		expect(v?.latchAfter).toBe("full-suite-admissible");
+		expect(preludeOf(v)).toContain(LIMB);
+		expect(preludeOf(v)).toContain("A SESSION OWES ONLY ITS TOUCHED TESTS");
+		expect(preludeOf(v)).toContain("not a refusal");
+		expect(latchAfterOf(v)).toBe("full-suite-admissible");
 		expect(handed(v)).toContain("suite-tree-dirty");
 	});
 
@@ -2413,11 +2410,11 @@ describe("a plain --full over a tree whose read graph renders is told the lander
 
 	it("stays plain under every wrapper flag the launch carries (#188)", () => {
 		const cmd = "npm run test -- --full=rule-edit --queue --isolated --shared";
-		expect(limbed(cmd, "1")?.prelude).toContain(LIMB);
+		expect(preludeOf(limbed(cmd, "1"))).toContain(LIMB);
 	});
 
 	it("rides ahead of the memory figure in one prelude", () => {
-		const prelude = limbed("npm run test -- --full", "1")?.prelude ?? "";
+		const prelude = preludeOf(limbed("npm run test -- --full", "1")) ?? "";
 		expect(prelude.indexOf(LIMB)).toBeGreaterThanOrEqual(0);
 		expect(prelude.indexOf(LIMB)).toBeLessThan(
 			prelude.indexOf(FIGURE("FULL TEST")),
@@ -2428,21 +2425,21 @@ describe("a plain --full over a tree whose read graph renders is told the lander
 		const v = limbed("npm run test -- --full", "1", {
 			latches: { "suite-tree-dirty": "" },
 		});
-		expect(v?.prelude).toContain(LIMB);
+		expect(preludeOf(v)).toContain(LIMB);
 	});
 
 	it("is unsaid, and the port unasked, once its own latch is told", () => {
 		const v = limbed("npm run test -- --full", "1", {
 			told: ["full-suite-admissible"],
 		});
-		expect(v?.prelude ?? "").not.toContain(LIMB);
+		expect(preludeOf(v) ?? "").not.toContain(LIMB);
 		expect(v).not.toHaveProperty("latchAfter");
 		expect(asked).toEqual([]);
 	});
 
 	it("leaves the limb unsaid, on the record, where the port faults", () => {
 		const v = quiet("npm run test -- --full", { plain: { fault: "boom" } });
-		expect(v?.prelude ?? "").not.toContain(LIMB);
+		expect(preludeOf(v) ?? "").not.toContain(LIMB);
 		expect(readRecords()).toContain(
 			"the plain-`--full` check did not run — limb unsaid: boom",
 		);
@@ -2450,8 +2447,8 @@ describe("a plain --full over a tree whose read graph renders is told the lander
 
 	it("is outranked by a ladder warn on the same launch", () => {
 		const v = limbed("npm run test -- --full --queue", "1", { mb: 1000 });
-		expect(v?.prelude).toContain("MemAvailable is 1000 MB");
-		expect(v?.prelude).not.toContain(LIMB);
+		expect(preludeOf(v)).toContain("MemAvailable is 1000 MB");
+		expect(preludeOf(v)).not.toContain(LIMB);
 		expect(asked).toEqual([]);
 	});
 });
@@ -2472,19 +2469,19 @@ describe("the limb is silent on everything else", () => {
 		["npm run test", "no --full at all: a touched run"],
 		["npm run test:changed", "nor is the explicit narrowed spelling one"],
 	])("%s draws no limb — %s", (command) => {
-		expect(limbed(command, "1")?.prelude ?? "").not.toContain(LIMB);
+		expect(preludeOf(limbed(command, "1")) ?? "").not.toContain(LIMB);
 	});
 
 	it("is silent where the read graph will not render", () => {
 		const v = limbed("npm run test -- --full", "0");
-		expect(v?.prelude ?? "").not.toContain(LIMB);
+		expect(preludeOf(v) ?? "").not.toContain(LIMB);
 		expect(handed(v)).toContain("suite-tree-dirty");
 	});
 
 	it("a watcher launch draws the watcher warning and no limb", () => {
 		const v = limbed("npm run test:watch", "1");
-		expect(v?.prelude).toContain("This opens a WATCHER");
-		expect(v?.prelude).not.toContain(LIMB);
+		expect(preludeOf(v)).toContain("This opens a WATCHER");
+		expect(preludeOf(v)).not.toContain(LIMB);
 	});
 });
 
@@ -2801,7 +2798,7 @@ describe("the Windows-memory hold (#4557, #4850)", () => {
 		const { verdict: v, text } = judge("npm run test", ROOMY_MB, psWith(0), {
 			windows: buildWindows(749),
 		});
-		expect(v?.gate).toEqual({ limb: "windows", mb: 749 });
+		expect(gateOf(v)).toEqual({ limb: "windows", mb: 749 });
 		expect(text.split("\n")[0]).toBe("Run instead: npm run test -- --queue");
 		expect(text).toContain(
 			"Windows itself has 749 MB free (memwatch's win_avail_mb), under its 750 MB floor",
@@ -2823,7 +2820,7 @@ describe("the Windows-memory hold (#4557, #4850)", () => {
 		const { verdict: v, text } = judge("npm run test", ROOMY_MB, psWith(0), {
 			windows: buildWindows(2638, 171_984),
 		});
-		expect(v?.gate).toEqual({
+		expect(gateOf(v)).toEqual({
 			limb: "windows",
 			mb: 2638,
 			pagesIn: 171_984,
@@ -2918,7 +2915,7 @@ describe("judges a part-suite on its own measured peak (#5366)", () => {
 	it("denies it while a spawned neighbour's climb, every queue's, pushes it under", () => {
 		const { verdict, text } = run(Named, { climb: { all: 300 } });
 		expect(outcome(verdict)).toBe("deny");
-		expect(verdict?.gate).toEqual({
+		expect(gateOf(verdict)).toEqual({
 			limb: "memory",
 			mb: Between,
 			rungMb: PeakRung,
@@ -2955,7 +2952,7 @@ describe("judges a part-suite on its own measured peak (#5366)", () => {
 			kind: "touched",
 			sizedBy: "named",
 		});
-		expect(verdict?.gate).toMatchObject({
+		expect(gateOf(verdict)).toMatchObject({
 			peak: { sizedBy: "named", wrapperGapMb: 180 },
 		});
 		expect(text).toContain(
@@ -2998,8 +2995,8 @@ describe("judges a part-suite on its own measured peak (#5366)", () => {
 		(cause, over, logged) => {
 			const { verdict, notes } = run(Named, over as Over);
 			expect(outcome(verdict)).toBe("deny");
-			expect(verdict?.gate).toMatchObject({ rungMb: LadderRung });
-			expect(verdict?.gate).not.toHaveProperty("peak");
+			expect(gateOf(verdict)).toMatchObject({ rungMb: LadderRung });
+			expect(gateOf(verdict)).not.toHaveProperty("peak");
 			expect(notes).toEqual([
 				{
 					mode: "ladder",
@@ -3050,7 +3047,7 @@ describe("judges a part-suite on its own measured peak (#5366)", () => {
 		});
 		expect(peakAsked).toEqual([]);
 		expect(notes).toEqual([]);
-		expect(verdict?.gate).toMatchObject({
+		expect(gateOf(verdict)).toMatchObject({
 			rungMb: suiteRungMb(WHOLE_SUITE_WORKERS),
 		});
 	});
@@ -3063,7 +3060,9 @@ describe("judges a part-suite on its own measured peak (#5366)", () => {
 			});
 		const direct = (climb: number) => run(Named, { climb: { all: climb } });
 		for (const climb of [0, 300]) {
-			expect(polled(climb).verdict?.gate).toEqual(direct(climb).verdict?.gate);
+			expect(gateOf(polled(climb).verdict)).toEqual(
+				gateOf(direct(climb).verdict),
+			);
 			expect(polled(climb).notes).toEqual(direct(climb).notes);
 		}
 	});
@@ -3110,7 +3109,7 @@ describe("charges a part-suite no more than its repo's measured whole-run peak (
 
 	it("charges it every neighbour's climb, as a measured peak is, naming the cap", () => {
 		const { verdict, text } = run({ climb: { all: 300, "off-rung": 0 } });
-		expect(verdict?.gate).toMatchObject({
+		expect(gateOf(verdict)).toMatchObject({
 			limb: "memory",
 			rungMb: CapRung,
 			climbMb: 300,
@@ -3142,7 +3141,7 @@ describe("charges a part-suite no more than its repo's measured whole-run peak (
 
 	it("keeps the ladder's rung where it is the lower", () => {
 		const { verdict, notes } = run({ ps: psWith(0), mb: 1000 });
-		expect(verdict?.gate).toMatchObject({
+		expect(gateOf(verdict)).toMatchObject({
 			rungMb: suiteRungMb(WHOLE_SUITE_WORKERS),
 		});
 		expect(notes[0]).not.toHaveProperty("capMb");
