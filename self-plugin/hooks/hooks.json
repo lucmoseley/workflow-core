@@ -314,6 +314,11 @@
 					},
 					{
 						"type": "command",
+						"command": "command -v node >/dev/null 2>&1 && node \"${CLAUDE_PLUGIN_ROOT}\"/../scripts/inject-job-scratch-path.js || true",
+						"timeout": 10
+					},
+					{
+						"type": "command",
 						"command": "command -v node >/dev/null 2>&1 && node \"${CLAUDE_PLUGIN_ROOT}\"/../scripts/session-arbiter.js prune-markers --detach || true",
 						"timeout": 10
 					},
