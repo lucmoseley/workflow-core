@@ -653,14 +653,6 @@ describe("the reviewer-model pin (mantahostels#1009)", () => {
 		return found[0];
 	};
 
-	const concisionModel = (text: string, where: string): string => {
-		const found = [
-			...text.matchAll(/fresh-reader agents on \\?`model: \\?"([^"\\]+)\\?"/g),
-		].map((m) => m[1]);
-		expect(found, `concision model pins in ${where}`).toHaveLength(1);
-		return found[0];
-	};
-
 	it("reaches /code-review as the fragment spells it", () => {
 		expect(inject("/code-review")).toContain(
 			`model: "${readReviewerModel()}"\` on every one`,
@@ -677,67 +669,55 @@ describe("the reviewer-model pin (mantahostels#1009)", () => {
 			expect(brief).not.toMatch(/model:|opus|sonnet|haiku|fable/i);
 		},
 	);
+});
 
-	it("pins the concision pass's own reader to Haiku, in both strings", () => {
-		const backstop = fs.readFileSync(
+describe("the concision reader's agent-type pin (#6229)", () => {
+	const backstop = () =>
+		fs.readFileSync(
 			path.join(ROOT, "scripts", "concision-backstop.sh"),
 			"utf8",
 		);
-		expect(concisionModel(backstop, "concision-backstop.sh")).toBe("haiku");
-		expect(
-			concisionModel(
-				readRuleText("implement-closing-steps"),
-				"rule:implement-closing-steps",
-			),
-		).toBe("haiku");
+	const closingSteps = () => readRuleText("implement-closing-steps");
+	const skill = () =>
+		fs.readFileSync(
+			path.join(ROOT, ".claude/skills/concision-pass/SKILL.md"),
+			"utf8",
+		);
+
+	const spawnedType = (text: string, where: string): string => {
+		const found = [
+			...text.matchAll(/spawn a \\?`([^`\\]+)\\?` agent per file/gi),
+		].map((m) => m[1]);
+		expect(found, `concision reader types in ${where}`).toHaveLength(1);
+		return found[0];
+	};
+
+	it("names the same agent type at all three sites, prefixed in an adopter", () => {
+		const text = backstop();
+		expect(spawnedType(text, "concision-backstop.sh")).toMatch(
+			/^\$\{concision_type\}$/,
+		);
+		const resolved =
+			/concision_type="\$\(plugin_agent_type ([\w-]+) [^\n]*\|\| concision_type="workflow-core:\1"/.exec(
+				text,
+			);
+		expect(resolved?.[1]).toBe("concision-reader");
+		for (const [where, read] of [
+			["rule:implement-closing-steps", closingSteps],
+			["concision-pass/SKILL.md", skill],
+		] as const) {
+			const body = read().replace(/\s+/g, " ");
+			expect(spawnedType(body, where)).toBe("concision-reader");
+			expect(body).toContain("`workflow-core:concision-reader` in");
+		}
 	});
 
 	it.each([
-		[
-			"concision-backstop.sh",
-			() =>
-				fs.readFileSync(
-					path.join(ROOT, "scripts", "concision-backstop.sh"),
-					"utf8",
-				),
-		],
-		[
-			"rule:implement-closing-steps",
-			() => readRuleText("implement-closing-steps"),
-		],
-	])("carries only the concision pass's model pin in %s", (_where, read) => {
-		const all = [...read().matchAll(/model: \\?"([^"\\]+)\\?"/g)].map(
-			(m) => m[1],
-		);
-		expect(all).toEqual(["haiku"]);
-	});
-
-	it("pins the same reader model in the concision-pass skill's own §3", () => {
-		const skill = fs.readFileSync(
-			path.join(ROOT, ".claude/skills/concision-pass/SKILL.md"),
-			"utf8",
-		);
-		const found = [...skill.matchAll(/pinned \*\*`model: "([^"]+)"`\*\*/g)].map(
-			(m) => m[1],
-		);
-		expect(found, "fresh-reader pins in concision-pass/SKILL.md").toHaveLength(
-			1,
-		);
-		expect(found[0]).toBe(
-			concisionModel(
-				readRuleText("implement-closing-steps"),
-				"rule:implement-closing-steps",
-			),
-		);
-	});
-
-	it("carries exactly the one known model literal in that skill file", () => {
-		const skill = fs.readFileSync(
-			path.join(ROOT, ".claude/skills/concision-pass/SKILL.md"),
-			"utf8",
-		);
-		const all = [...skill.matchAll(/model: "([^"]+)"/g)].map((m) => m[1]);
-		expect(all.sort()).toEqual(["haiku"]);
+		["concision-backstop.sh", backstop],
+		["rule:implement-closing-steps", closingSteps],
+		["concision-pass/SKILL.md", skill],
+	])("carries no model literal in %s", (_where, read) => {
+		expect(read()).not.toMatch(/model: \\?"/);
 	});
 });
 

@@ -106,6 +106,9 @@
 		".claude/agents/code-reviewer.md": [
 			"scripts/lib/plugin-tree.test.ts"
 		],
+		".claude/agents/concision-reader.md": [
+			"scripts/lib/plugin-tree.test.ts"
+		],
 		".claude/guard-registry-anchors.json": [
 			".claude/skills/new-repo/scripts/new-repo-copy-mirror.test.ts",
 			".claude/skills/new-repo/scripts/new-repo-copy-resume-hook.test.ts",

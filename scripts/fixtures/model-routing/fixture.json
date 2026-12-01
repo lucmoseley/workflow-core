@@ -7,6 +7,7 @@
 	},
 	"session": "haiku",
 	"modelSettings": { "haiku": "low", "opus": "high" },
+	"classes": { "concision-reader": "high" },
 	"modes": {
 		"standard": {
 			"route": {

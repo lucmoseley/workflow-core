@@ -67,8 +67,9 @@ source "$here/lib/review-suffix.sh" 2>/dev/null ||
 review_sfx="$(review_suffix "$sid" 2>/dev/null)"
 # shellcheck source=scripts/lib/review-agent-type.sh
 source "$here/lib/review-agent-type.sh" 2>/dev/null ||
-  gl_log "lib/review-agent-type.sh did not load — review subagent type defaulted to the plugin's"
+  gl_log "lib/review-agent-type.sh did not load — review and concision subagent types defaulted to the plugin's"
 review_type="$(review_agent_type 2>/dev/null)" || review_type="workflow-core:code-reviewer"
+concision_type="$(plugin_agent_type concision-reader 2>/dev/null)" || concision_type="workflow-core:concision-reader"
 # shellcheck source=scripts/lib/review-standards.sh
 source "$here/lib/review-standards.sh" 2>/dev/null ||
   gl_log "lib/review-standards.sh did not load — Standards axis handed both standards files unchecked"
@@ -177,7 +178,7 @@ if { [[ -z "$was_escalated" ]] || [[ -n "$new_marker" ]]; } &&
   review_standards_log_missing_base 2>/dev/null
   marker_script="$(script_path write-review-marker.js 2>/dev/null)" || marker_script=scripts/write-review-marker.js
   reason+="$cs_tier_line "
-  reason+="This session changed code (${cs_files% }) without a review. Run the code-review skill with fixed point $base. Reviewer type \`${review_type}\`; Artefact paths \`.claude/tmp/review-standards${review_sfx}.md\` and \`.claude/tmp/review-spec${review_sfx}.md\`. ${dispatch_shape} ${standards_line} Then run the concision-pass skill over the comments and docstrings the change added (code-review's smell baseline does not cover comments), here in this session and not in a subagent (mantahostels#1143), dispatching its own fresh-reader agents on \`model: \"haiku\"\` — the reviewer pin above is code review's alone (mantahostels#2614). Then record it: node ${marker_script} --base $base --findings <total distinct findings across every run>.${cs_marker_more} If the change was pure deletion or a mechanical rename, say so, run it with --skipped deletion|rename --findings 0 in place of the review, and finish."
+  reason+="This session changed code (${cs_files% }) without a review. Run the code-review skill with fixed point $base. Reviewer type \`${review_type}\`; Artefact paths \`.claude/tmp/review-standards${review_sfx}.md\` and \`.claude/tmp/review-spec${review_sfx}.md\`. ${dispatch_shape} ${standards_line} Then run the concision-pass skill over the comments and docstrings the change added (code-review's smell baseline does not cover comments), here in this session and not in a subagent (mantahostels#1143), dispatching its own fresh readers: spawn a \`${concision_type}\` agent per file — the reviewer type above is code review's alone (mantahostels#2614). Then record it: node ${marker_script} --base $base --findings <total distinct findings across every run>.${cs_marker_more} If the change was pure deletion or a mechanical rename, say so, run it with --skipped deletion|rename --findings 0 in place of the review, and finish."
 fi
 
 [[ -n "$reason" ]] || exit 0

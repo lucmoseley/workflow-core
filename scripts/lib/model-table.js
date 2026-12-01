@@ -17,6 +17,7 @@ const LONG_CONTEXT = "[1m]";
  * @typedef {{route: Record<string, Row>}} Mode
  * @typedef {{models: Record<string, {id: string, also: string[]}>,
  *   session: string, modelSettings: Record<string, string>,
+ *   classes: Record<string, string>,
  *   modes: Record<"standard" | "burn", Mode>}} Routing
  */
 
@@ -92,6 +93,19 @@ function settingsFault(modelSettings, aliases) {
 }
 
 /**
+ * @param {unknown} classes
+ */
+function classesFault(classes) {
+	if (!isObject(classes)) return "`classes` is missing";
+	for (const [type, level] of Object.entries(classes)) {
+		if (!isShippedType(type))
+			return `classes.${type} is not an agent type the plugin ships`;
+		if (!isLevel(level)) return `classes.${type} is not an effort level`;
+	}
+	return "";
+}
+
+/**
  * @param {string} at
  * @param {unknown} route
  * @param {string[]} aliases
@@ -138,6 +152,7 @@ function firstFault(r) {
 		...aliases.map((alias) => () => modelFault(alias, models[alias], seen)),
 		() => (isAlias(r.session, aliases) ? "" : "`session` is not a known alias"),
 		() => settingsFault(r.modelSettings, aliases),
+		() => classesFault(r.classes),
 		() => (isObject(modes) ? "" : "no `modes` object"),
 		...MODES.map(
 			(name) => () =>
@@ -349,16 +364,30 @@ function parseModelFlag(flags) {
 
 const AGENTS_DIR = path.join(coreRoot(), ".claude", "agents");
 
+/** @param {string} type */
+const bareType = (type) => type.replace(/^[\w-]+:/, "");
+
+/** @param {string} type */
+const definitionPath = (type) => path.join(AGENTS_DIR, `${type}.md`);
+
+/**
+ * @param {string} type
+ * @returns {boolean}
+ */
+function isShippedType(type) {
+	return /^[\w-]+$/.test(type) && fs.existsSync(definitionPath(type));
+}
+
 /**
  * @param {string} type
  * @returns {string}
  */
 function readDefinitionModel(type) {
-	const bare = type.replace(/^[\w-]+:/, "");
+	const bare = bareType(type);
 	if (!/^[\w-]+$/.test(bare)) return "";
 	let text;
 	try {
-		text = fs.readFileSync(path.join(AGENTS_DIR, `${bare}.md`), "utf8");
+		text = fs.readFileSync(definitionPath(bare), "utf8");
 	} catch {
 		return "";
 	}
@@ -388,7 +417,44 @@ function remapModel(input, burn, inherited = "") {
 	if (input === null || typeof input !== "object") return null;
 	const call = /** @type {Record<string, unknown>} */ (input);
 	const from = dispatchedModel(call);
+	const type = trimmed(call.subagent_type);
+	const classEffort = type === "fork" ? undefined : classEffortOf(type);
+	if (classEffort) return routeClass(call, from, burn, classEffort);
 	return from ? routeNamed(call, from, burn) : pinInherited(call, inherited);
+}
+
+/**
+ * @param {string} type
+ * @returns {string | undefined}
+ */
+function classEffortOf(type) {
+	const { classes } = loadRouting();
+	const bare = bareType(type);
+	return Object.hasOwn(classes, bare) ? classes[bare] : undefined;
+}
+
+/**
+ * @param {Record<string, unknown>} call
+ * @param {string} from
+ * @param {boolean} burn
+ * @param {string} effort
+ */
+function routeClass(call, from, burn, effort) {
+	const alias = from ? aliasOf(from) : "";
+	const to = alias ? rowOf(burn, alias).to : trimmed(call.model);
+	if (to === trimmed(call.model) && effort === trimmed(call.effort))
+		return null;
+	const bare = bareType(trimmed(call.subagent_type));
+	const burned = burn && alias !== "" && rowOf(false, alias).to !== to;
+	const moved = alias && to !== from ? ` from \`${from}\`` : "";
+	return {
+		input: { ...call, ...(to ? { model: to } : {}), effort },
+		note:
+			`This \`${bare}\` dispatch runs${to ? ` on \`${to}\`` : ""}${moved} at \`${effort}\`: the per-class row \`classes.${bare}\` sets its effort (${scriptPath("lib/model-routing.json")}; ${docPath("effort-guide.md")} §Which model each subagent dispatch runs on).` +
+			(burned
+				? ` Burn mode moved its model (\`${scriptPath("burn-mode.sh")} off\` ends it).`
+				: ""),
+	};
 }
 
 /** @param {string} effort */
