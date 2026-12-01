@@ -104,6 +104,7 @@ The floor is every gate in the plugin's own `.husky/pre-commit` that judges code
 | `scripts/check-program-output.js` | a program calling `process.exit`, or any `report-*`, writing through `console` or `process.stdout.write` / `process.stderr.write` rather than `writeFd` or `writeTerminal` (§N6) | a commit staging a `scripts/` or `.claude/skills/*/scripts/` program, judging the whole repo |
 | `scripts/check-gh-route.js` | a `gh` call off `scripts/lib/gh.js` and `WFC_GH`, or a `claude` call off `scripts/lib/claude-bin.js` and `WFC_CLAUDE_BIN`: a second var, a Node program's own spawn, a bare shell call, or a test's stub on `PATH` (§X2, §N7) | a commit staging `scripts/`, `.claude/skills/`, `.husky/` or `hooks/`, judging the whole repo |
 | `scripts/check-guard-test-isolation.js`, `scripts/check-host-root-test-isolation.js`, `scripts/check-git-fixture-identity.js`, `scripts/check-test-env-writes.js` | a `scripts/` test that spawns a guard without redirecting `CLAUDE_CONFIG_DIR`, spawns a `hostRoot()`- or `gr_root`-rooted script without redirecting `CLAUDE_PROJECT_DIR`, or commits in a git fixture it gave no identity; a test anywhere writing or deleting `process.env` directly rather than through `vi.stubEnv` | a commit staging `scripts/` code, or for the last any test file or `scripts/` `.ts` helper, each judging the whole repo |
+| `scripts/check-ts-module-loads.js` | a `.ts` file whose count of untyped, hand-shaped or mismatched module loads rises (§X12) | a commit staging a `.ts` file, judging each touched one against `HEAD` |
 | `scripts/check-precommit-exit.js` | a checker line in `.husky/pre-commit` or `.husky/pre-commit.local` exiting 1 on its failure, turning its BROKEN into a finding (§N4) | a commit staging either file, reading the index |
 | `scripts/check-test-spawn.js` | a test spawning `node` on the program under test other than through `keptSpawn(<reason>)` (§X3) | a commit staging a test under `scripts/` or `.claude/skills/`, judging the whole repo |
 | `scripts/check-host-root.js` | a script finding the host repository other than through the one host-root seam, or a file shipping with the plugin reached through the host root or the session's tree | a commit staging `scripts/`, `.claude/` or `.husky/`, judging the whole repo; skips in a repo shipping no plugin |
@@ -203,7 +204,7 @@ Three kinds of export are not test-only:
 
 **Program, library and shell.** Every injected seam — a dependency parameter, a port, or an env var standing in for a binary, a file or a clock — has a second adapter beside production's, and a test fake counts. Otherwise an open issue names the caller that will supply one, and the seam cites it as a bare `#N` (K5).
 
-`scripts/lib/suite-queue.js:496` takes *"{ alive = pidAlive, startTime = readStartTimeOf } = {}"*, and its module test fills both with fakes; `scripts/bg-run.sh:26` reads *"${WFC_BG_MEMINFO:-/proc/meminfo}"*, which its test points at a fixture file.
+`scripts/lib/suite-queue.js:500` takes *"{ alive = pidAlive, startTime = readStartTimeOf } = {}"*, and its module test fills both with fakes; `scripts/bg-run.sh:26` reads *"${WFC_BG_MEMINFO:-/proc/meminfo}"*, which its test points at a fixture file.
 
 Where neither fits, remove the seam: create the dependency in place, and let the test reach it another way, through a temp directory, the real clock, or a binary stubbed at its §N7 var (#1374).
 
@@ -225,7 +226,7 @@ Where neither fits, remove the seam: create the dependency in place, and let the
 
 **Every code kind.** Where the repo has a `GLOSSARY.md`, a new name for a concept the glossary defines uses the glossary's term and none of its *Avoid* words.
 
-A homonym, a name for a different concept that happens to share a word, is outside the rule: `unreachableRemedy` at `scripts/lib/gh.js:310` names GitHub not answering, not the glossary's *Unreachable* page.
+A homonym, a name for a different concept that happens to share a word, is outside the rule: `unreachableRemedy` at `scripts/lib/gh.js:326` names GitHub not answering, not the glossary's *Unreachable* page.
 
 The unasked-rerun guard asks whether certificates attest a commit, so its verdict is `attestationOf` (`scripts/lib/test-pass-marker.js:832`), never `coverOf`; a standards file's line pins are read by `parseLinePins` (`scripts/lib/standards-pins.js:115`), never `parsePins` (#1373).
 
@@ -440,9 +441,9 @@ Three sub-rules a reviewer may cite directly against a program reporting in the 
 
 - **SKIP versus BROKEN turns on subject-versus-apparatus** (`scripts/lib/check.js:17-25`): what the checker is *asking about* is unavailable → SKIP; what it *reads the repo with* failed → BROKEN.
 - **Severity is a property of the finding**; a caller-side cap such as `--warn` lowers the outcome only, never the findings, and cannot cap BROKEN (`scripts/lib/check.js:27-30`).
-- **A bad invocation is BROKEN, never a finding** — a usage error throws `brokenError` rather than raising a finding (`scripts/lib/check.js:303-305`).
+- **A bad invocation is BROKEN, never a finding** — a usage error throws `brokenError` rather than raising a finding (`scripts/lib/check.js:304-306`).
 
-*House, Node programs only*: a `check-*` program delegates its reporting tail to `runCheck` from `scripts/lib/check.js` (mantahostels#994). Its body returns a small record (`{ okLine }` or `{ noun, count, data }`, contract at `scripts/lib/check.js:188-190`), or a Promise of one, which `runCheck` awaits, a rejection reading as a throw (#1586); and `runCheck` owns the exit — a body throws `skipError` or `brokenError` (`scripts/lib/outcome-error.js:16-26`), never exits, and a run's exit code is chosen once, by `exitFor` (`scripts/lib/check.js:1692`). The five outcomes, stated once at `scripts/lib/check.js:10-15`:
+*House, Node programs only*: a `check-*` program delegates its reporting tail to `runCheck` from `scripts/lib/check.js` (mantahostels#994). Its body returns a small record (`{ okLine }` or `{ noun, count, data }`, contract at `scripts/lib/check.js:188-190`), or a Promise of one, which `runCheck` awaits, a rejection reading as a throw (#1586); and `runCheck` owns the exit — a body throws `skipError` or `brokenError` (`scripts/lib/outcome-error.js:16-26`), never exits, and a run's exit code is chosen once, by `exitFor` (`scripts/lib/check.js:1694`). The five outcomes, stated once at `scripts/lib/check.js:10-15`:
 
 ```
 OK      ran, found nothing                            exit 0
@@ -470,7 +471,7 @@ A bare `fs.writeSync` is not enough — `scripts/lib/write-fd.js:8-9` *"it drops
 
 *House, production Node programs only*: a program reads all of its stdin through `readFdAll` from `scripts/lib/read-fd.js`, since `fs.readFileSync(0)` throws EAGAIN on a non-blocking pipe whose writer has not finished (#4017). A bare `fs.readFileSync(0)` is the breach, bar such a program, as `scripts/lib/load-failure-stop.js` is. An inline `node -e` in a shell script that never touches `process.stdin` is outside this.
 
-Stream discipline (`scripts/lib/check.js:32-36`): stdout is for machine readers (a `--json` envelope, Actions `::error::` commands); human text goes to stderr. A `SessionStart` hook inverts it, because its stdout is what is injected into the session — and it exits 0 unconditionally, BROKEN included, because a non-zero `SessionStart` hook is read as broken and dropped (`scripts/lib/check.js:1692`, and `scripts/lib/check.js:1264` for a crash).
+Stream discipline (`scripts/lib/check.js:32-36`): stdout is for machine readers (a `--json` envelope, Actions `::error::` commands); human text goes to stderr. A `SessionStart` hook inverts it, because its stdout is what is injected into the session — and it exits 0 unconditionally, BROKEN included, because a non-zero `SessionStart` hook is read as broken and dropped (`scripts/lib/check.js:1694`, and `scripts/lib/check.js:1266` for a crash).
 
 ### §N7 · An export nothing consumes is a breach, and a binary a test stubs or a machine may lack is injected at one named var — **judgement**
 
@@ -628,6 +629,22 @@ It binds the cases and shells a change adds or rewrites, as §X8 does. A program
 - *House*: a `check-*` program's exit paths are each of the five outcomes it can reach. One whose body does its own I/O under `runCheck` has no core.
 
 `judgement` because whether a shell's conditional dispatches or decides needs a reading: argv dispatch and a branch on output look alike to a lexical check (#2247).
+
+<!-- rule:ts-module-load:begin -->
+### §X12 · A `.ts` file loads a module by a named `import`, or by a `require` typed from that module — **hard**
+
+A `.ts` file loads a relative module by a named `import` that spells its path with its extension: `import { f } from "./x.js"`. Where the file needs Node's CommonJS instance of the module, it writes `const x: typeof import("./x.js") = require("./x.js")`, or `const { f }: typeof import("./x.js") = require("./x.js")`, the two paths identical and the annotation on the declaration, never an `as` cast (#6135). It needs that instance where it patches an export another CommonJS file reads, shares module state with a CommonJS file that `require`s the same module, or clears or reads `require.cache`: an `import` and a `require` of one CommonJS file are two instances (#6107). A Node builtin is an `import` with the `node:` prefix. A hand-written shape on a load, as an annotation or an `as` cast, is the breach. A `require` with a computed argument, and an `.mts` file, are outside this rule.
+
+Converting a file, module by module:
+
+1. Look for the `require` case's signals: the file reads or deletes from `require.cache`; assigns to a property of the loaded module or calls `vi.spyOn` on it; or the module holds module-level mutable state and the file runs in-process a CommonJS program that `require`s it.
+2. With none, write the named `import`.
+3. The file's own tests passing is the proof. Where they fail and the failure traces to the split instance, that module alone takes the typed `require`.
+
+A type error the conversion exposes is fixed, never hidden by `as`, a non-null `!`, `@ts-expect-error` or `@ts-ignore`. A call omitting a required argument passes it, or, where the omission is the test's point, the default is restored under §G15. A test passing a value the signature forbids, to exercise a runtime guard, is fixed at the signature: the guarded boundary takes the raw input type (§T2), and where no real caller reaches the guard, the guard and its case are deleted. A wrong shape in a fixture is fixed in the fixture.
+
+- *House*: `scripts/check-ts-module-loads.js` refuses a commit that raises a touched `.ts` file's count of untyped, hand-shaped or mismatched loads, naming each with the conditions at `scripts/lib/ts-module-loads.js:221-222`; `--list` prints every one, grouped by the module loaded.
+<!-- rule:ts-module-load:end -->
 
 ---
 

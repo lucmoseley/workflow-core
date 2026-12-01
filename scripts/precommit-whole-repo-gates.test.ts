@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { orFallback } from "./lib/caught.js";
+import { PROFILES } from "./lib/fault-profiles.js";
 import { dispatch } from "./lib/precommit-dispatch.js";
 import { factsAt } from "./lib/precommit-dispatch-ports.js";
 import {
@@ -76,7 +77,6 @@ describe.each(GATES)("the dispatcher's $id row", (gate) => {
 
 describe.each(PROFILE_GATES)("the pre-commit $id gate", (gate) => {
 	it("names a profile lib/fault-profiles.js actually carries", () => {
-		const { PROFILES } = require("./lib/fault-profiles.js");
 		expect(Object.keys(PROFILES)).toContain(gate.id);
 	});
 
@@ -121,6 +121,7 @@ const HOOK_ERE: Record<string, string> = {
 	"scripts/check-host-root-test-isolation.js": String.raw`^scripts/.*$JS_TEST_ERE|^scripts/.*\.(js|sh)$`,
 	"scripts/check-git-fixture-identity.js": "^scripts/.*$JS_TEST_ERE",
 	"scripts/check-test-env-writes.js": String.raw`$JS_TEST_ERE|^scripts/.*\.ts$`,
+	"scripts/check-ts-module-loads.js": String.raw`\.ts$`,
 	"scripts/check-host-root.js": String.raw`^(scripts/|\.claude/|\.husky/)`,
 	"scripts/check-website-copy.js": "^app/",
 	"scripts/check-skill-frontmatter.js": String.raw`^\.claude/skills/[^/]+/SKILL\.md$`,

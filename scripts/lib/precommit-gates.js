@@ -282,6 +282,30 @@ const GATES = [
 		floor: true,
 	},
 	{
+		id: "ts-module-loads",
+		script: "scripts/check-ts-module-loads.js",
+		lander: "none",
+		args: ["--against", "HEAD"],
+		arm: { pattern: /\.ts$/ },
+		policy: "gate",
+		kind: "checker",
+		staged: "scripts/a.ts",
+		refusals: [
+			"loads it untyped, so tsc checks no call into it",
+			"a hand-written shape or an `as` cast, which can drift from the module",
+			"naming a different path from the `require`",
+		],
+		identity: ["severity", "tag", "file", "kind", "module", "text", "nth"],
+		notice: {
+			scope: "whole-repo",
+			cite: "(#6135)",
+			cost:
+				"reports every untyped or hand-shaped .ts module load in the scheduled " +
+				"sweeps, and refuses only a commit that raises a touched .ts file's count",
+		},
+		floor: true,
+	},
+	{
 		id: "host-root",
 		script: "scripts/check-host-root.js",
 		lander: "batch",

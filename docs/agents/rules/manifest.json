@@ -153,6 +153,10 @@
 			"source": "docs/agents/triage-labels.md",
 			"trigger": "a `gh issue edit` or `gh pr edit` adding or removing a label, on the Bash tool"
 		},
+		"ts-module-load": {
+			"source": "docs/code-standards-base.md",
+			"trigger": "a commit raising a touched `.ts` file's count of untyped or hand-shaped module loads, at `.husky/pre-commit`"
+		},
 		"urgent-label": {
 			"source": "docs/agents/triage-labels.md",
 			"trigger": "a `gh issue edit` or `gh pr edit` adding or removing `urgent`, on the Bash tool"

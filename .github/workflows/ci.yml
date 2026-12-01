@@ -170,6 +170,13 @@ jobs:
         if: ${{ !cancelled() }}
         run: npm run typecheck
 
+      # Every untyped or hand-shaped module load in a tracked .ts file (#6135).
+      # Pre-commit refuses a touched file whose count rises; this lists the
+      # standing ones, at --warn until #6161's batches bring the total to zero.
+      - name: TS module loads
+        if: ${{ !cancelled() }}
+        run: node scripts/check-ts-module-loads.js --warn
+
       # The brand sheet's §11 banned tells, over every tracked copy string
       # under app/ (mantahostels#858). The pre-commit hook checks only the commit's own
       # staged paths, so this is where a tell that reached main in a file nobody
