@@ -114,7 +114,6 @@ const REPEATED_BY: Record<string, string | null> = {
 	"scripts/check-website-copy.js": "npm run check:copy",
 	"scripts/check-skill-frontmatter.js": "check-skill-frontmatter.js",
 	"scripts/check-workflow-permissions.js": "check-workflow-permissions.js",
-	tsc: "npm run typecheck",
 	eslint: "npm run check:eslint",
 	shellcheck: "npm run check:sh",
 	actionlint: "npm run check:actions",

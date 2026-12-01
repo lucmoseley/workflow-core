@@ -1,4 +1,5 @@
 // @vitest-environment node
+// #6226
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
