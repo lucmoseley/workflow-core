@@ -69,6 +69,16 @@ describe("hostPackage", () => {
 			message: `wfc-fake-yaml is not installed in ${host}, so this check cannot run. Add it from a session worktree: \`npm install --ignore-scripts --save-dev --save-exact wfc-fake-yaml --package-lock-only\`, then \`node ${scriptPath("session-checkout.js")} attach\`.`,
 		});
 	});
+
+	it("quotes a plugin root with a space once in the attach step", () => {
+		vi.stubEnv("WFC_SCRIPT_ROOT", "/no such/plugin");
+
+		const r = hostPackage("wfc-fake-yaml", own);
+
+		expect(r.ok ? "" : r.message).toContain(
+			"`node '/no such/plugin/scripts/session-checkout.js' attach`",
+		);
+	});
 });
 
 describe("hostPackage from a linked worktree (#6146)", () => {

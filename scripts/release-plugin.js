@@ -446,7 +446,7 @@ function fileBumpIssues(repos, tag) {
 			failed.push({
 				where: repo,
 				reason: r.err,
-				retry: `node ${shellQuote(scriptPath("link-blocker.js"))} ${args.map(shellQuote).join(" ")}`,
+				retry: `node ${scriptPath("link-blocker.js")} ${args.map(shellQuote).join(" ")}`,
 			});
 	};
 	for (const repo of repos) {
