@@ -164,6 +164,12 @@ describe("check-registrations", () => {
 		expect(run().status).toBe(0);
 	});
 
+	it("names an unwired .mts guard as it names a shell one (#6227)", () => {
+		registeredAdopter();
+		write("scripts/guard-m.mts", "#!/usr/bin/env node\n");
+		expect(run().out).toContain("scripts/guard-m.mts is run by no hook");
+	});
+
 	it.each(["guard-c.spec.js", "guard-c.test.mts", "guard-c_test.py"])(
 		"takes %s as the guard's sibling test (#3170)",
 		(test) => {

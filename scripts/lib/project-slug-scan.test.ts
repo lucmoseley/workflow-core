@@ -28,6 +28,7 @@ describe("no file under scripts/ regresses to a known-bad spelling", () => {
 				"-z",
 				"--",
 				"scripts/*.js",
+				"scripts/*.mts",
 				"scripts/*.sh",
 				"scripts/*.ts",
 				":!scripts/*.test.ts",

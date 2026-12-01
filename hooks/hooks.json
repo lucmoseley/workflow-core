@@ -310,7 +310,7 @@
 					},
 					{
 						"type": "command",
-						"command": "command -v node >/dev/null 2>&1 && node \"${CLAUDE_PLUGIN_ROOT}\"/scripts/inject-job-scratch-path.js || true",
+						"command": "command -v node >/dev/null 2>&1 && node \"${CLAUDE_PLUGIN_ROOT}\"/scripts/inject-job-scratch-path.mts || true",
 						"timeout": 10
 					},
 					{
