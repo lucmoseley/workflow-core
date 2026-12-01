@@ -196,6 +196,9 @@ const isoDate = (ms) => new Date(ms).toISOString().slice(0, 10);
 const FAILURE_CHARS = 200;
 
 /** @param {string} repo @param {number} n */
+const issueKey = (repo, n) => `${repo}#${n}`;
+
+/** @param {string} repo @param {number} n */
 const issueUrl = (repo, n) => `https://github.com/${repo}/issues/${n}`;
 
 /** @param {string} text */
@@ -203,10 +206,6 @@ const oneLine = (text) => {
 	const first = text.split("\n").find((l) => l.trim()) ?? "";
 	return first.length > 120 ? `${first.slice(0, 119)}…` : first;
 };
-
-/** @param {SnapIssue} iss @returns {TimelineRow[]|null} */
-const timelineOf = ({ timeline = [] }) =>
-	Array.isArray(timeline) ? timeline : null;
 
 /**
  * @param {TimelineRow[]} timeline
@@ -260,6 +259,7 @@ const partyOf = (body) =>
  * @property {Line[]} lines
  * @property {OwedLine[]} owed
  * @property {string[]} unread
+ * @property {Set<string>} unreadIssues
  * @property {Act[]} acts
  * @property {Filing[]} filings
  * @property {string[]} repoLines
@@ -280,7 +280,7 @@ const partyOf = (body) =>
 /** @param {RepoCtx} rc @param {Finding} f */
 function add(rc, { n, cls, sig, text, derived = false }) {
 	const line = {
-		key: `${rc.repo}#${n}:${cls}`,
+		key: `${issueKey(rc.repo, n)}:${cls}`,
 		repo: rc.repo,
 		number: n,
 		cls,
@@ -295,7 +295,7 @@ function add(rc, { n, cls, sig, text, derived = false }) {
 function owe(rc, n, text, ageDays) {
 	if (ageDays <= OWED_FLOOR_DAYS) return;
 	rc.ctx.owed.push({
-		key: `${rc.repo}#${n}:owed`,
+		key: `${issueKey(rc.repo, n)}:owed`,
 		repo: rc.repo,
 		number: n,
 		text: `${rc.repo}#${n} ${text}`,
@@ -339,6 +339,7 @@ function planStaleRun(snap) {
 		lines: [],
 		owed: [],
 		unread: [],
+		unreadIssues: new Set(),
 		acts: [],
 		filings: [],
 		repoLines: [],
@@ -736,24 +737,40 @@ function planIssue(rc, iss) {
 		add(rc, { n, cls: "C5", sig: t, text: t });
 	for (const t of tags.filter((x) => EDGE_TAGS.has(x)))
 		add(rc, { n, cls: "C3", sig: t, text: t });
-	const tl = timelineOf(iss);
-	const owedDays = tl ? planOwed(rc, iss, tl) : planUnreadTimeline(rc, iss);
-	if (tl) planWaits(rc, iss, tl, owedDays);
-	planStallAlarm(rc, iss);
-	const stale = rc.r.staleClaims.find((c) => c.number === n);
-	if (stale) planClaim(rc, iss, stale);
-	if (tl) planUnclassified(rc, iss, tl, owedDays);
+	const tl = iss.timeline ?? [];
+	if (Array.isArray(tl)) planReadTimeline(rc, iss, tl);
+	else planUnreadTimeline(rc, iss, tl.error);
 	return true;
 }
 
-/** @param {RepoCtx} rc @param {SnapIssue} iss @returns {null} */
-function planUnreadTimeline(rc, iss) {
-	const n = iss.number;
-	const error =
-		iss.timeline && "error" in iss.timeline ? iss.timeline.error : "";
-	rc.ctx.unread.push(`${rc.repo}#${n} timeline unreadable (${error})`);
-	if (iss.labels.includes(PARKED_LABEL)) planParkMarker(rc, n);
-	return null;
+/** @param {RepoCtx} rc @param {SnapIssue} iss @param {TimelineRow[]} tl */
+function planReadTimeline(rc, iss, tl) {
+	const owedDays = planOwed(rc, iss, tl);
+	planWaits(rc, iss, tl, owedDays);
+	planHeld(rc, iss);
+	planUnclassified(rc, iss, tl, owedDays);
+}
+
+/** @param {RepoCtx} rc @param {SnapIssue} iss @param {string} error */
+function planUnreadTimeline(rc, iss, error) {
+	const key = issueKey(rc.repo, iss.number);
+	rc.ctx.unread.push(`${key} timeline unread (${error})`);
+	rc.ctx.unreadIssues.add(key);
+	if (iss.labels.includes(PARKED_LABEL)) planParkMarker(rc, iss.number);
+	planHeld(rc, iss);
+}
+
+/** @param {RepoCtx} rc @param {SnapIssue} iss */
+function planHeld(rc, iss) {
+	if (STALL_TITLES.includes(iss.title))
+		add(rc, {
+			n: iss.number,
+			cls: "C12",
+			sig: "lander stall",
+			text: "lander stall alarm open",
+		});
+	const stale = rc.r.staleClaims.find((c) => c.number === iss.number);
+	if (stale) planClaim(rc, iss, stale);
 }
 
 /** @param {RepoCtx} rc @param {SnapIssue} iss @param {string[]} tags */
@@ -784,7 +801,7 @@ function planPlacement(rc, iss, tags) {
 /**
  * @param {RepoCtx} rc
  * @param {number} n
- * @returns {SnapRepo["parkMarkers"][number]|null}
+ * @returns {boolean}
  */
 function planParkMarker(rc, n) {
 	const marker = rc.r.parkMarkers.find((m) => m.issues.includes(n));
@@ -795,7 +812,7 @@ function planParkMarker(rc, n) {
 			sig: "parked, marker gone",
 			text: "parked, its park marker is gone",
 		});
-	else if (QUESTION_CAUSES.has(marker.cause)) return marker;
+	else if (QUESTION_CAUSES.has(marker.cause)) return true;
 	else
 		add(rc, {
 			n,
@@ -803,7 +820,7 @@ function planParkMarker(rc, n) {
 			sig: `parked ${marker.cause}`,
 			text: `parked (${marker.cause})`,
 		});
-	return null;
+	return false;
 }
 
 /**
@@ -873,17 +890,6 @@ function planWaits(rc, iss, tl, owedDays) {
 				text: `urgent, held on an answer ${d} d`,
 			});
 	}
-}
-
-/** @param {RepoCtx} rc @param {SnapIssue} iss */
-function planStallAlarm(rc, iss) {
-	if (STALL_TITLES.includes(iss.title))
-		add(rc, {
-			n: iss.number,
-			cls: "C12",
-			sig: "lander stall",
-			text: "lander stall alarm open",
-		});
 }
 
 /**
@@ -1031,17 +1037,20 @@ function causeLinesBySig(lines) {
 /** @param {TicketState|null|undefined} seen @param {number|null} n */
 const closedAt = (seen, n) => seen?.state === "closed" && seen.number === n;
 
-/** @param {Snapshot} snap @returns {Set<string>} */
-const unreadScopes = (snap) =>
-	new Set(
-		snap.repos.flatMap((r) =>
-			r.fault !== null || !r.tracker
-				? [r.tracker ?? r.root]
-				: r.issues.flatMap((i) =>
-						timelineOf(i) === null ? [`${r.tracker}#${i.number}`] : [],
-					),
+/** @param {string} key @param {string} sep */
+const headOf = (key, sep) => {
+	const at = key.indexOf(sep);
+	return at === -1 ? key : key.slice(0, at);
+};
+
+/** @param {Ctx} ctx @returns {Set<string>} */
+const unreadScopes = ({ snap, unreadIssues }) =>
+	new Set([
+		...snap.repos.flatMap((r) =>
+			r.fault !== null || !r.tracker ? [r.tracker ?? r.root] : [],
 		),
-	);
+		...unreadIssues,
+	]);
 
 /**
  * @param {{was: string[], closed: string[], listed: Set<string>, unread: Set<string>}} at
@@ -1052,8 +1061,8 @@ const foldDisposed = ({ was, closed, listed, unread }) =>
 		.filter(
 			(k) =>
 				listed.has(k) ||
-				unread.has(k.split("#")[0] ?? "") ||
-				unread.has(k.split(":")[0] ?? ""),
+				unread.has(headOf(k, "#")) ||
+				unread.has(headOf(k, ":")),
 		)
 		.sort();
 
@@ -1073,10 +1082,10 @@ function causeDue(snap, sig, keys, disposed) {
 /**
  * @param {Snapshot} snap
  * @param {Map<string, Line[]>} bySig
+ * @param {Set<string>} unread
  * @returns {Pick<Plan, "causes" | "causesDisposed">}
  */
-function settleCauses(snap, bySig) {
-	const unread = unreadScopes(snap);
+function settleCauses(snap, bySig, unread) {
 	const records = snap.previous?.causes ?? {};
 	const wasDisposed = snap.previous?.causesDisposed ?? {};
 	/** @type {Record<string, TicketRecord>} */
@@ -1109,7 +1118,11 @@ function settleCauses(snap, bySig) {
 function planCauses(ctx) {
 	const { snap } = ctx;
 	const bySig = causeLinesBySig(ctx.lines);
-	const { causes, causesDisposed } = settleCauses(snap, bySig);
+	const { causes, causesDisposed } = settleCauses(
+		snap,
+		bySig,
+		unreadScopes(ctx),
+	);
 	for (const [sig, ls] of bySig) {
 		if (new Set(ls.map((l) => l.key.split(":")[0])).size < 2) continue;
 		const keys = [...new Set(ls.map((l) => l.key))];
@@ -1151,7 +1164,7 @@ function planDisposal(ctx) {
 		was: snap.previous?.disposed ?? [],
 		closed: closedAt(snap.hub, prevHub.number) ? prevHub.keys : [],
 		listed: new Set(hubKeys(ctx)),
-		unread: unreadScopes(snap),
+		unread: unreadScopes(ctx),
 	});
 	return { repoLines, lines, owed, unread, acts, filings, disposed };
 }

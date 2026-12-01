@@ -1549,36 +1549,37 @@ describe("the executor's decisions", () => {
 
 describe("planStaleRun: an unread timeline (#6138)", () => {
 	const unread = { error: "HTTP 502" };
-	const buildUnreadPlan = (
+	const buildOneRepoPlan = (
 		issues: Issue[],
 		over: Record<string, unknown> = {},
 		repo: Record<string, unknown> = {},
 	) => buildPlan([buildRepo({ issues, ...repo })], over);
 
-	it("ages no takes:human issue from its creation and names it unreadable", () => {
-		const p = buildUnreadPlan([
-			buildIssue(1, { labels: ["takes:human"], timeline: unread }),
-		]);
+	it("ages no takes:human issue from its creation and names it unread, where the read one is owed", () => {
+		const human = { labels: ["takes:human"] };
+		expect(buildOneRepoPlan([buildIssue(1, human)]).owed).toHaveLength(1);
+		const p = buildOneRepoPlan([buildIssue(1, { ...human, timeline: unread })]);
 		expect(p.owed).toEqual([]);
 		expect(p.lines).toEqual([]);
-		expect(p.unread).toEqual(["o/r#1 timeline unreadable (HTTP 502)"]);
+		expect(p.unread).toEqual(["o/r#1 timeline unread (HTTP 502)"]);
 	});
 
-	it("gives no waiting age or urgent hold for an issue it could not read", () => {
-		const p = buildUnreadPlan([
-			buildIssue(1, {
-				labels: ["takes:implement", "waiting:external", "urgent"],
-				createdAt: daysAgo(30),
-				timeline: unread,
-			}),
+	it("gives no waiting age for an issue it could not read, where the read one is owed", () => {
+		const waiting = {
+			labels: ["takes:implement", "waiting:external"],
+			createdAt: daysAgo(30),
+		};
+		expect(buildOneRepoPlan([buildIssue(1, waiting)]).owed).toHaveLength(1);
+		const p = buildOneRepoPlan([
+			buildIssue(1, { ...waiting, timeline: unread }),
 		]);
 		expect(p.owed).toEqual([]);
 		expect(p.lines).toEqual([]);
-		expect(p.unread).toEqual(["o/r#1 timeline unreadable (HTTP 502)"]);
+		expect(p.unread).toEqual(["o/r#1 timeline unread (HTTP 502)"]);
 	});
 
 	it("counts no never-picked line, and keeps every finding the timeline does not feed", () => {
-		const p = buildUnreadPlan(
+		const p = buildOneRepoPlan(
 			[
 				buildIssue(1, { body: "❓ **Q1** which?", timeline: unread }),
 				buildIssue(2, {
@@ -1607,12 +1608,21 @@ describe("planStaleRun: an unread timeline (#6138)", () => {
 			disposed: ["o/r#1:owed", "o/r#2:owed"],
 			causesDisposed: { "C5 NO-TAKES": ["o/r#1:C5", "o/r#2:C5"] },
 		});
-		const p = buildUnreadPlan(
+		const p = buildOneRepoPlan(
 			[buildIssue(1, { timeline: unread }), buildIssue(2)],
 			{ previous },
 		);
 		expect(p.disposed).toEqual(["o/r#1:owed"]);
 		expect(p.causesDisposed).toEqual({ "C5 NO-TAKES": ["o/r#1:C5"] });
+	});
+
+	it("names no unread issue the plan never judges, nor keeps its disposed keys", () => {
+		const p = buildOneRepoPlan(
+			[buildIssue(1, { labels: ["takes:children"], timeline: unread })],
+			{ previous: buildPrevRow({ disposed: ["o/r#1:owed"] }) },
+		);
+		expect(p.unread).toEqual([]);
+		expect(p.disposed).toEqual([]);
 	});
 
 	it("refreshes the hub and lists the unread issue in its body", () => {
@@ -1626,7 +1636,7 @@ describe("planStaleRun: an unread timeline (#6138)", () => {
 			"## Timelines unread this run\n\nThese issues' timelines could not be read",
 		);
 		expect(buildHubBodyNoOutcomes(p)).toContain(
-			"- o/r#1 timeline unreadable (HTTP 502)",
+			"- o/r#1 timeline unread (HTTP 502)",
 		);
 	});
 });
