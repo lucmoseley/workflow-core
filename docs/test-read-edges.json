@@ -242,11 +242,13 @@
 		".claude/skills/THIRD-PARTY-NOTICES.md": [
 			"scripts/check-context-budget.test.ts",
 			"scripts/check-vendored-skills.test.ts",
+			"scripts/lib-async-graph.test.ts",
 			"scripts/lib/plugin-tree.test.ts",
 			"scripts/precommit-whole-repo-gates.test.ts"
 		],
 		".claude/skills/animate": [
-			"scripts/check-context-budget.test.ts"
+			"scripts/check-context-budget.test.ts",
+			"scripts/lib-async-graph.test.ts"
 		],
 		".claude/skills/architecture-scan/SKILL.md": [
 			"scripts/arm-tasks.test.ts",
@@ -255,7 +257,8 @@
 			"scripts/npm-run-hints-scan.test.ts"
 		],
 		".claude/skills/ask-matt": [
-			"scripts/check-context-budget.test.ts"
+			"scripts/check-context-budget.test.ts",
+			"scripts/lib-async-graph.test.ts"
 		],
 		".claude/skills/browser-ladder/SKILL.md": [
 			"scripts/check-context-budget.test.ts"
@@ -272,10 +275,12 @@
 			"scripts/lib/plugin-tree.test.ts"
 		],
 		".claude/skills/code-review": [
-			"scripts/check-context-budget.test.ts"
+			"scripts/check-context-budget.test.ts",
+			"scripts/lib-async-graph.test.ts"
 		],
 		".claude/skills/codebase-design": [
-			"scripts/check-context-budget.test.ts"
+			"scripts/check-context-budget.test.ts",
+			"scripts/lib-async-graph.test.ts"
 		],
 		".claude/skills/concision-pass/SKILL.md": [
 			"scripts/check-context-budget.test.ts",
@@ -301,31 +306,39 @@
 			"scripts/check-context-budget.test.ts"
 		],
 		".claude/skills/diagnosing-bugs": [
-			"scripts/check-context-budget.test.ts"
+			"scripts/check-context-budget.test.ts",
+			"scripts/lib-async-graph.test.ts"
 		],
 		".claude/skills/domain-modeling": [
-			"scripts/check-context-budget.test.ts"
+			"scripts/check-context-budget.test.ts",
+			"scripts/lib-async-graph.test.ts"
 		],
 		".claude/skills/grill-me": [
-			"scripts/check-context-budget.test.ts"
+			"scripts/check-context-budget.test.ts",
+			"scripts/lib-async-graph.test.ts"
 		],
 		".claude/skills/grill-with-docs": [
-			"scripts/check-context-budget.test.ts"
+			"scripts/check-context-budget.test.ts",
+			"scripts/lib-async-graph.test.ts"
 		],
 		".claude/skills/grilling": [
-			"scripts/check-context-budget.test.ts"
+			"scripts/check-context-budget.test.ts",
+			"scripts/lib-async-graph.test.ts"
 		],
 		".claude/skills/handoff": [
-			"scripts/check-context-budget.test.ts"
+			"scripts/check-context-budget.test.ts",
+			"scripts/lib-async-graph.test.ts"
 		],
 		".claude/skills/heresy-sweep/SKILL.md": [
 			"scripts/check-context-budget.test.ts"
 		],
 		".claude/skills/implement": [
-			"scripts/check-context-budget.test.ts"
+			"scripts/check-context-budget.test.ts",
+			"scripts/lib-async-graph.test.ts"
 		],
 		".claude/skills/improve-codebase-architecture": [
-			"scripts/check-context-budget.test.ts"
+			"scripts/check-context-budget.test.ts",
+			"scripts/lib-async-graph.test.ts"
 		],
 		".claude/skills/manual-sync/SKILL.md": [
 			"scripts/check-context-budget.test.ts"
@@ -356,7 +369,8 @@
 			"scripts/check-context-budget.test.ts"
 		],
 		".claude/skills/prototype": [
-			"scripts/check-context-budget.test.ts"
+			"scripts/check-context-budget.test.ts",
+			"scripts/lib-async-graph.test.ts"
 		],
 		".claude/skills/rescue-sessions/SKILL.md": [
 			"scripts/arm-tasks.test.ts",
@@ -365,13 +379,15 @@
 			"scripts/npm-run-hints-scan.test.ts"
 		],
 		".claude/skills/research": [
-			"scripts/check-context-budget.test.ts"
+			"scripts/check-context-budget.test.ts",
+			"scripts/lib-async-graph.test.ts"
 		],
 		".claude/skills/retire-to-roadmap/SKILL.md": [
 			"scripts/check-context-budget.test.ts"
 		],
 		".claude/skills/retro": [
-			"scripts/check-context-budget.test.ts"
+			"scripts/check-context-budget.test.ts",
+			"scripts/lib-async-graph.test.ts"
 		],
 		".claude/skills/retro-sweep/SKILL.md": [
 			"scripts/arm-tasks.test.ts",
@@ -399,32 +415,40 @@
 			"scripts/report-roadmap-ceilings.test.ts"
 		],
 		".claude/skills/setup-matt-pocock-skills": [
-			"scripts/check-context-budget.test.ts"
+			"scripts/check-context-budget.test.ts",
+			"scripts/lib-async-graph.test.ts"
 		],
 		".claude/skills/tdd": [
-			"scripts/check-context-budget.test.ts"
+			"scripts/check-context-budget.test.ts",
+			"scripts/lib-async-graph.test.ts"
 		],
 		".claude/skills/teach": [
-			"scripts/check-context-budget.test.ts"
+			"scripts/check-context-budget.test.ts",
+			"scripts/lib-async-graph.test.ts"
 		],
 		".claude/skills/to-questionnaire": [
-			"scripts/check-context-budget.test.ts"
+			"scripts/check-context-budget.test.ts",
+			"scripts/lib-async-graph.test.ts"
 		],
 		".claude/skills/to-spec": [
-			"scripts/check-context-budget.test.ts"
+			"scripts/check-context-budget.test.ts",
+			"scripts/lib-async-graph.test.ts"
 		],
 		".claude/skills/to-tickets": [
-			"scripts/check-context-budget.test.ts"
+			"scripts/check-context-budget.test.ts",
+			"scripts/lib-async-graph.test.ts"
 		],
 		".claude/skills/triage": [
-			"scripts/check-context-budget.test.ts"
+			"scripts/check-context-budget.test.ts",
+			"scripts/lib-async-graph.test.ts"
 		],
 		".claude/skills/wait-what/SKILL.md": [
 			"scripts/check-context-budget.test.ts",
 			"scripts/lib/founder-wording.test.ts"
 		],
 		".claude/skills/wayfinder": [
-			"scripts/check-context-budget.test.ts"
+			"scripts/check-context-budget.test.ts",
+			"scripts/lib-async-graph.test.ts"
 		],
 		".claude/skills/wfc-delivery/README.md": [
 			"scripts/run-mod-tests.test.ts"
@@ -445,7 +469,8 @@
 			"scripts/lib/plugin-tree.test.ts"
 		],
 		".claude/skills/writing-for-agents": [
-			"scripts/check-context-budget.test.ts"
+			"scripts/check-context-budget.test.ts",
+			"scripts/lib-async-graph.test.ts"
 		],
 		".claude/workflow-core.doc-map.md": [
 			"scripts/lib/adopter-skeleton.test.ts",
@@ -13210,6 +13235,13 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/level-main.test.ts": [
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/helper-surface.test.ts",
+			"scripts/lib/script-path-scan.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/rule-fallback-template.test.ts"
+		],
+		"scripts/lib-async-graph.test.ts": [
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/helper-surface.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
