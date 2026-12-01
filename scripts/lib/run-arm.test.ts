@@ -11,11 +11,18 @@ import {
 	createArmClaudeFake,
 	FAKE_VERSION,
 } from "./arm-claude-fake";
+import { type Parsed, parse } from "./cli-args.js";
+import { projectSlug } from "./project-slug.js";
+import {
+	CLI,
+	launch,
+	type Ports,
+	plan,
+	refuse,
+	report as reportRuns,
+	run as runAll,
+} from "./run-arm.js";
 import { runInProcess } from "./run-in-process";
-
-const arm = require("./run-arm.js");
-const { parse } = require("./cli-args");
-const { projectSlug } = require("./project-slug.js");
 
 const ROOT = path.resolve(__dirname, "..", "..");
 const BUILDER = path.join(ROOT, "scripts", "lib", "fixtures", "arm-build.js");
@@ -56,6 +63,14 @@ interface KitOpts extends Omit<ArmClaudeOptions, "listing"> {
 	clockStepMs?: number;
 	now?: () => number;
 	sleep?: (ms: number) => void;
+}
+
+function dispatch(ports: Ports, parsed: Parsed): number {
+	if (parsed.command === "plan") return plan(ports, parsed);
+	if (parsed.command === "launch") return launch(ports, parsed);
+	if (parsed.command === "run") return runAll(ports, parsed);
+	if (parsed.command === "report") return reportRuns(ports, parsed);
+	return refuse(ports, CLI.usage);
 }
 
 function kit(o: KitOpts = {}) {
@@ -112,8 +127,8 @@ function kit(o: KitOpts = {}) {
 	const run = (args: string[]) => {
 		out = "";
 		err = "";
-		const parsed = parse(args, arm.CLI);
-		const code: number = arm[parsed.command](ports, parsed);
+		const parsed = parse(args, CLI);
+		const code = dispatch(ports, parsed);
 		return { out, err, code };
 	};
 	return { fake, run, env };

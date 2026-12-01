@@ -47,12 +47,18 @@ import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 import { restoreStderr, spyStderr } from "./lib/write-fd-testkit";
 
+const require = createRequire(__filename);
+const {
+	TransientFault,
+}: typeof import("./lib/queue-lander.js") = require("./lib/queue-lander.js");
+const {
+	PushRefused,
+}: typeof import("./lib/network-fault.js") = require("./lib/network-fault.js");
+
 landerSandbox({ coreHost: true });
 afterEach(removeTemps);
 
 // #4485
-const { TransientFault } = createRequire(__filename)("./lib/queue-lander.js");
-const { PushRefused } = createRequire(__filename)("./lib/network-fault.js");
 
 const START_LANDER = path.resolve(__dirname, "start-lander.js");
 const bareRepo = defineTemplate(bareRepoTemplate);

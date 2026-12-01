@@ -3,9 +3,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
-const { markersDir } = require("./marker-root.js");
-const { describeCall, reportOnce } = require("./report-once");
+import { markersDir } from "./marker-root.js";
+import { describeCall, reportOnce } from "./report-once.js";
 
 describe("describeCall", () => {
 	it("quotes a command input on one line", () => {

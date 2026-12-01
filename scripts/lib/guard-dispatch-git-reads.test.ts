@@ -7,12 +7,10 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { writeFaultyGit } from "./git-fault-fake";
 import { initGitRepo, mkScratchDir } from "./git-fixture";
+import { readDispatchedCores } from "./guard-cores.js";
 import { requireClosure } from "./require-closure-testkit";
 import { runInProcess } from "./run-in-process";
 import { shellQuote } from "./sh-quote.mts";
-
-const { readDispatchedCores } =
-	require("./guard-cores.js") as typeof import("./guard-cores.js");
 
 const ROOT = path.resolve(__dirname, "../..");
 const ENTRY = path.join(ROOT, "scripts/guard-dispatch.js");

@@ -12,10 +12,9 @@ import { defineTemplate, emptyRepoTemplate } from "./git-fixture";
 import { latchesAt, runCore, splitCheckout } from "./guard-core-testkit";
 import { readGuardErrorsLog } from "./guard-errors-log";
 import { fakeKitContext } from "./kit-context-fake";
+import { API_PROMPT, scriptPrompt } from "./loop-prompts.js";
 import { runInProcess } from "./run-in-process";
 import { CONTRACT, UPSTREAM_TRACKER } from "./workflow-core-config.js";
-
-const { API_PROMPT, scriptPrompt } = require("./loop-prompts.js");
 
 const ENTRY = path.resolve(__dirname, "../inject-founder-wording.js");
 const SKILL_FILE = path.resolve(

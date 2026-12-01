@@ -17,14 +17,8 @@ import {
 	rerunFixture,
 	SID,
 } from "./unasked-rerun-fixture";
-
-const { ANSWERS, ROOT_GIT_DIR } = require("./unasked-rerun-io-fake.js") as {
-	ANSWERS: Record<string, Record<string, unknown>>;
-	ROOT_GIT_DIR: string;
-};
-const { judgeIO } = require("./unasked-rerun-io.js") as {
-	judgeIO: (root: string, options?: { timeoutMs?: number }) => JudgeIO;
-};
+import { judgeIO } from "./unasked-rerun-io.js";
+import { ANSWERS, ROOT_GIT_DIR } from "./unasked-rerun-io-fake.js";
 
 const fx = rerunFixture();
 const { f } = fx;
@@ -318,6 +312,8 @@ const SITUATIONS: Record<string, Record<string, () => unknown>> = {
 	},
 };
 
+const SERVED: Record<string, Record<string, unknown>> = ANSWERS;
+
 const CASES = Object.entries(SITUATIONS).flatMap(([port, answers]) =>
 	Object.keys(answers).map((answer) => [port, answer] as const),
 );
@@ -344,7 +340,7 @@ describe("the fake answers as the adapter does", () => {
 			]?.();
 			const rootDir = fx.git("rev-parse", "--absolute-git-dir");
 			expect(shape(real, rootDir)).toEqual(
-				shape((ANSWERS[port] as Record<string, unknown>)[answer], ROOT_GIT_DIR),
+				shape(SERVED[port]?.[answer], ROOT_GIT_DIR),
 			);
 		},
 	);

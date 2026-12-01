@@ -4,16 +4,12 @@ import os from "node:os";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { asInstall } from "./install-probe.js";
+import { coreIsCheckout, resolveScriptPaths } from "./script-path.js";
 import { shellQuote } from "./sh-quote.mts";
 
 const {
 	readRuleText,
 }: typeof import("./rule-text.js") = require("./rule-text.js");
-
-const { coreIsCheckout, resolveScriptPaths } = require("./script-path.js") as {
-	coreIsCheckout: () => boolean;
-	resolveScriptPaths: (text: string) => string;
-};
 
 const REPO = path.resolve(__dirname, "..", "..");
 

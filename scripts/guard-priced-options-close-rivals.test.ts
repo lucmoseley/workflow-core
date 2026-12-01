@@ -1,12 +1,22 @@
 // @vitest-environment node
 
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { sweptMarkers } from "./lib/arbiter-testkit";
 import { seenFrom } from "./lib/core-path-testkit";
+import { readJsonl } from "./lib/jsonl.js";
+import { markersDir } from "./lib/marker-root.js";
+import {
+	CLOSE_CHECK_LOG,
+	limbOf,
+	RESEARCH_LADDER_PREFIX,
+	ROUND_CHECK_LOG,
+	SESSION_MAX,
+	SESSION_PREFIX,
+	SHAPE_PREFIX,
+} from "./lib/priced-options-limbs.js";
 import {
 	SHAPE_CAP,
 	SHAPE_HELD_PASS,
@@ -16,6 +26,7 @@ import {
 	sessionCounters,
 	withUnloadable,
 } from "./lib/priced-options-testkit";
+import { logPath } from "./lib/refusal-log.js";
 import { readRuleText } from "./lib/rule-text";
 import { readStopGuardReason } from "./lib/stop-guard-testkit";
 import {
@@ -28,19 +39,7 @@ import {
 } from "./lib/transcript-testkit";
 
 const GUARD = path.join(__dirname, "guard-priced-options.js");
-const { markersDir } = createRequire(__filename)("./lib/marker-root.js");
-const {
-	CLOSE_CHECK_LOG,
-	RESEARCH_LADDER_PREFIX,
-	ROUND_CHECK_LOG,
-	SESSION_MAX,
-	SESSION_PREFIX,
-	SHAPE_PREFIX,
-	limbOf,
-} = createRequire(__filename)("./lib/priced-options-limbs.js");
-const { logPath } = createRequire(__filename)("./lib/refusal-log.js");
 const closeLog = (root: string): string => logPath(root, CLOSE_CHECK_LOG);
-const { readJsonl } = createRequire(__filename)("./lib/jsonl.js");
 
 const {
 	reset,

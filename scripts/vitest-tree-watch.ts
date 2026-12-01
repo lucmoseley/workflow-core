@@ -1,9 +1,14 @@
-import { createRequire } from "node:module";
 import { readAlreadyRedLines } from "./lib/already-red.js";
 import { caught } from "./lib/caught.js";
 import type { FileResult } from "./lib/pass-store.js";
 import { isRowlessRun, record as recordFileResults } from "./lib/pass-store.js";
 import { install, readAudits, remove } from "./lib/read-audit.js";
+import type { RecordedRun } from "./lib/row-measure.js";
+import { keepRun } from "./lib/row-measure.js";
+import { readRunAdmission, readRunMemory } from "./lib/run-memory.js";
+import type { Watch } from "./lib/run-steadiness.js";
+import { unwatchedRun, watchRun } from "./lib/run-steadiness.js";
+import { readLaunch, takeRunReport } from "./lib/suite-handoff.js";
 import {
 	FAIL_STORE,
 	failureRecoveryCommand,
@@ -14,17 +19,11 @@ import {
 	storePath,
 } from "./lib/test-pass-marker.js";
 import { endOfRunTreeIdentity, format } from "./lib/tree-drift.js";
-
-const require = createRequire(import.meta.url);
-const { watchRun, unwatchedRun } = require("./lib/run-steadiness.js");
-const { readLaunch, takeRunReport } = require("./lib/suite-handoff.js");
-const { hasOwnScopeHitCap } = require("./lib/user-scope.js");
-const { keepRun } = require("./lib/row-measure.js");
-const { readRunAdmission, readRunMemory } = require("./lib/run-memory.js");
+import { hasOwnScopeHitCap } from "./lib/user-scope.js";
 
 let treeRoot = process.cwd();
 
-let watch: import("./lib/run-steadiness.js").Watch | null = null;
+let watch: Watch | null = null;
 
 let auditDir: string | null = null;
 
@@ -32,7 +31,7 @@ function armAudit() {
 	auditDir = isRowlessRun() ? null : install(treeRoot);
 }
 
-function disarmAudit(recorded: Record<string, unknown> | null) {
+function disarmAudit(recorded: RecordedRun | null) {
 	keepRun(auditDir, recorded);
 	remove(auditDir);
 	auditDir = null;
@@ -127,7 +126,7 @@ export function runTeardown(rootOverride?: string | null) {
 
 	const root = rootOverride ?? repoRoot(treeRoot);
 
-	let recorded: Record<string, unknown> | null = null;
+	let recorded: RecordedRun | null = null;
 	const capped = outcome === true && hasOwnScopeHitCap();
 	if (outcome === true && after && !capped) {
 		const marker = markerFrom(before, after, drifted, buildMarkerRun());

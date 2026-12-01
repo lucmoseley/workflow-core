@@ -4,16 +4,22 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	judgeBound,
+	project,
+	reachableFloor,
+	readHistory,
+	recordReading,
+} from "./gate-projection.js";
 import { UPSTREAM_TRACKER } from "./workflow-core-config.js";
 
 const DAY_MS = 864e5;
-const {
-	recordReading,
-	project,
-	readHistory,
-	reachableFloor,
-	judgeBound,
-} = require("./gate-projection.js");
+
+const projectDated = (...args: Parameters<typeof project>) => {
+	const p = project(...args);
+	if (!("metAt" in p)) throw new Error(`projected ${p.verdict}, not a date`);
+	return p;
+};
 
 const NOW = Date.parse("2026-11-28T00:00:00Z");
 const daysAgo = (d: number) => NOW - d * DAY_MS;
@@ -47,7 +53,7 @@ describe("a gate's met date projected from its rows", () => {
 	});
 
 	it("reads on-track with a date inside the bound", () => {
-		const p = project(
+		const p = projectDated(
 			rowsOf([
 				[4, 2],
 				[2, 6],
@@ -61,7 +67,7 @@ describe("a gate's met date projected from its rows", () => {
 	});
 
 	it("reads unreachable at a slow rate, with a date and the remaining count", () => {
-		const p = project(rowsOf([[10, 0]]), [{ a: 1, b: 15 }], NOW);
+		const p = projectDated(rowsOf([[10, 0]]), [{ a: 1, b: 15 }], NOW);
 		expect(p).toMatchObject({
 			verdict: "unreachable",
 			remaining: 14,
@@ -88,7 +94,7 @@ describe("a gate's met date projected from its rows", () => {
 	});
 
 	it("takes the rate over the trailing 7 days, so a rate that fell is the one judged", () => {
-		const p = project(
+		const p = projectDated(
 			rowsOf([
 				[20, 0, 50],
 				[7, 26, 50],
@@ -113,7 +119,7 @@ describe("a gate's met date projected from its rows", () => {
 	});
 
 	it("resets a count's series where it fell, never reading a negative rate", () => {
-		const p = project(
+		const p = projectDated(
 			rowsOf([
 				[7, 40],
 				[2, 0],
@@ -129,7 +135,7 @@ describe("a gate's met date projected from its rows", () => {
 
 describe("a gate whose last row before the window is older than the window", () => {
 	it("takes the rise from the count interpolated at the window's start", () => {
-		const p = project(rowsOf([[20, 0]]), [{ a: 10, b: 15 }], NOW);
+		const p = projectDated(rowsOf([[20, 0]]), [{ a: 10, b: 15 }], NOW);
 		expect(p.ratePerDay).toBeCloseTo(0.5);
 		expect(p.spanDays).toBe(7);
 		expect(p.verdict).toBe("unreachable");

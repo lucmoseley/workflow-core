@@ -4,6 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { digestOf } from "./census-digest.js";
+import { denyOf } from "./decision-testkit";
 import {
 	type GhAnswer,
 	GRAPHQL_FAKE,
@@ -21,30 +23,12 @@ import {
 	writeHostConfig,
 } from "./guard-core-testkit";
 import { isAdmitted, readManifest } from "./guard-cores.js";
+import { hostAdapters } from "./guard-host-ports.js";
 import { hexShaCommit } from "./hex-sha-fixture";
+import { decide } from "./issue-close.js";
+import { buildHostPorts } from "./issue-close-host.js";
 import { fakeKitContext } from "./kit-context-fake";
 import { readRuleText } from "./rule-text";
-
-interface Decision {
-	deny: string;
-}
-const { decide } = require("./issue-close.js") as {
-	decide: (command: string, ctx: object) => Decision | null;
-};
-const { buildHostPorts } = require("./issue-close-host.js") as {
-	buildHostPorts: (env: { root: string }) => Record<string, unknown> & {
-		census: (n: number, since: string, ms: number, tree: string) => unknown;
-		landing: (
-			n: number,
-			comment: string,
-			ms: number,
-			tree: string,
-		) => { refusal: string } | { outOfBudget: true };
-	};
-};
-const { hostAdapters } = require("./guard-host-ports.js") as {
-	hostAdapters: (root: string, log: (what: string) => void) => object;
-};
 
 const treeAt = (at: string) => () => hostAdapters(at, () => undefined);
 
@@ -163,9 +147,9 @@ const verdict = (
 ) => (run(command, setup, ports) ? "deny" : "allow");
 
 const readDenyReason = (command: string, setup: Gh = {}) => {
-	const d = run(command, setup);
-	if (!d) throw new Error(`expected a deny for: ${command}`);
-	return d.deny;
+	const reason = denyOf(run(command, setup));
+	if (reason === undefined) throw new Error(`expected a deny for: ${command}`);
+	return reason;
 };
 
 const buildNewest = (body: string, more: Gh = {}): Gh => ({
@@ -369,8 +353,10 @@ describe("a close behind a wrapper or in a shell's -c string", () => {
 			if (bare === null) expect(wrapped).toBeNull();
 			else {
 				const quoted = /^[^"]*/.exec(close)?.[0] ?? "";
-				expect(wrapped?.deny).toBe(
-					bare.deny.replace(`: ${quoted}`, `: ${prefix}${quoted}`),
+				const reason = denyOf(bare);
+				if (reason === undefined) throw new Error(`no deny for: ${close}`);
+				expect(denyOf(wrapped)).toBe(
+					reason.replace(`: ${quoted}`, `: ${prefix}${quoted}`),
 				);
 			}
 		},
@@ -559,7 +545,7 @@ describe("the card's issue it refuses to close by hand", () => {
 		return run("gh issue close 12", { issue: { title: CardTitle, ...extra } });
 	};
 	const said = (state: string, extra: Issue = {}) =>
-		cardIssue(state, extra)?.deny ?? "allow";
+		denyOf(cardIssue(state, extra)) ?? "allow";
 
 	it("denies a close while the card is still active", () => {
 		expect(said("active")).toContain(CARD_STILL);
@@ -594,11 +580,15 @@ describe("the card's issue it refuses to close by hand", () => {
 			writeRoadmap([["id-match", inMain]]);
 			const wt = worktreeRoadmap(inWorktree);
 			return (
-				run(
-					"gh issue close 12",
-					{ issue: { title: CardTitle, comments: ["**Outstanding:** none"] } },
-					{ tree: treeAt(wt) },
-				)?.deny ?? "allow"
+				denyOf(
+					run(
+						"gh issue close 12",
+						{
+							issue: { title: CardTitle, comments: ["**Outstanding:** none"] },
+						},
+						{ tree: treeAt(wt) },
+					),
+				) ?? "allow"
 			);
 		};
 
@@ -849,9 +839,6 @@ describe("the acceptance criteria it reads", () => {
 });
 
 describe("the census rows it reads", () => {
-	const { digestOf } = require("./census-digest") as {
-		digestOf: (root: string, rel: string) => string | null;
-	};
 	const guardRel = "scripts/guard-one.sh";
 	const lined = buildNewest("Done.\n**Outstanding:** none.");
 
@@ -1319,7 +1306,7 @@ describe("the commits the pushed ref lacks (#3101)", () => {
 			);
 			git("update-ref", "refs/remotes/origin/queue/q", "HEAD~1");
 			const d = run("gh issue close 12", lined, { tree: treeAt(session) });
-			expect(d?.deny).toContain("#12's commit is not on origin/queue/q");
+			expect(denyOf(d)).toContain("#12's commit is not on origin/queue/q");
 		});
 	});
 
@@ -1562,7 +1549,7 @@ describe("the close /card-close itself runs (mantahostels#281)", () => {
 			"",
 		);
 		expect(stripped).not.toContain("**Outstanding:**");
-		expect(atStepEight(stripped)?.deny).toContain(OUTSTANDING);
+		expect(denyOf(atStepEight(stripped))).toContain(OUTSTANDING);
 	});
 });
 
@@ -1837,21 +1824,25 @@ describe("the relocated rules reach the session that trips the guard", () => {
 		};
 		writeRoadmap([["id-match", "active"]]);
 		expect(
-			run(
-				"gh issue close 12",
-				{ issue: { title: "id-match — Build the hostel ID-matching layer" } },
-				unreadable,
-			)?.deny,
+			denyOf(
+				run(
+					"gh issue close 12",
+					{ issue: { title: "id-match — Build the hostel ID-matching layer" } },
+					unreadable,
+				),
+			),
 		).toContain("docs/agents/rules/card-close-by-hand.txt");
-		expect(run("gh issue close 12", {}, unreadable)?.deny).toContain(
+		expect(denyOf(run("gh issue close 12", {}, unreadable))).toContain(
 			"docs/agents/rules/close-outstanding.txt",
 		);
 		expect(
-			run(
-				"gh issue close 12",
-				{ issue: { body: "## Acceptance\n\n- [ ] still open\n" } },
-				unreadable,
-			)?.deny,
+			denyOf(
+				run(
+					"gh issue close 12",
+					{ issue: { body: "## Acceptance\n\n- [ ] still open\n" } },
+					unreadable,
+				),
+			),
 		).toContain("docs/agents/rules/ticket-criteria-unticked.txt");
 		expect(faults).toEqual([]);
 	});

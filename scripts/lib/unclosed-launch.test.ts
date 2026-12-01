@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-const {
+import {
 	buildRowPrompt,
-	unclosedLaunchOf,
 	unclosedLaunches,
-} = require("./unclosed-launch.js");
+	unclosedLaunchOf,
+} from "./unclosed-launch.js";
 
 const buildLaunch = (n: number, over: Record<string, unknown> = {}) => ({
 	root: "wfc",

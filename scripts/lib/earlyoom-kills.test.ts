@@ -4,7 +4,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	buildIncidentBody,
+	incidentTitle,
+	isOver,
+	readIncidents,
+} from "./earlyoom-kills.js";
 import { writeHeadlessRun } from "./headless-runs-testkit";
+import { basisFaults } from "./issue-gate.js";
 import {
 	buildEarlyoomBannerLine,
 	buildEarlyoomReadingLine,
@@ -13,9 +20,6 @@ import {
 	writeFailingJournalctl,
 	writeJournalctl,
 } from "./journalctl-fake";
-
-const kills = require("./earlyoom-kills.js");
-const { basisFaults } = require("./issue-gate.js");
 
 const MIN = 60 * 1000;
 const T0 = Date.parse("2026-10-26T03:56:56+08:00");
@@ -46,7 +50,7 @@ afterEach(() => {
 	fs.rmSync(dir, { recursive: true, force: true });
 });
 
-const readAll = () => kills.readIncidents(T0 - 60 * MIN).incidents;
+const readAll = () => readIncidents(T0 - 60 * MIN).incidents;
 
 describe("readIncidents (#3094)", () => {
 	it("pairs each kill with the reading before it, merges a pid's repeats and splits at a 30 min gap", () => {
@@ -69,12 +73,12 @@ describe("readIncidents (#3094)", () => {
 		});
 		expect(first.last).toBe(new Date(T0 + 25 * MIN).toISOString());
 		expect(second.kills).toHaveLength(1);
-		expect(kills.isOver(second, T0 + 95 * MIN)).toBe(false);
-		expect(kills.isOver(second, T0 + 96 * MIN)).toBe(true);
+		expect(isOver(second, T0 + 95 * MIN)).toBe(false);
+		expect(isOver(second, T0 + 96 * MIN)).toBe(true);
 	});
 
 	it("reads an incident whole that began before the window, reading further back", () => {
-		const { incidents, why } = kills.readIncidents(T0 + 22 * MIN);
+		const { incidents, why } = readIncidents(T0 + 22 * MIN);
 		expect(why).toBeNull();
 		expect(incidents).toHaveLength(2);
 		expect(incidents[0].first).toBe(new Date(T0).toISOString());
@@ -91,7 +95,7 @@ describe("readIncidents (#3094)", () => {
 	});
 
 	it("drops an incident wholly before the window", () => {
-		const { incidents } = kills.readIncidents(T0 + 60 * MIN);
+		const { incidents } = readIncidents(T0 + 60 * MIN);
 		expect(incidents).toHaveLength(1);
 		expect(incidents[0].kills[0].pid).toBe(77);
 	});
@@ -101,7 +105,7 @@ describe("readIncidents (#3094)", () => {
 			"WFC_JOURNALCTL",
 			writeFailingJournalctl(path.join(dir, "failing")),
 		);
-		expect(kills.readIncidents(0)).toEqual({
+		expect(readIncidents(0)).toEqual({
 			incidents: [],
 			why: "journalctl -u earlyoom: denied",
 		});
@@ -111,7 +115,7 @@ describe("readIncidents (#3094)", () => {
 describe("buildIncidentBody and incidentTitle (#3094)", () => {
 	it("tables each victim by kind with its readings, and passes file-issue's basis check", () => {
 		const [first, second] = readAll();
-		const body = kills.buildIncidentBody(first);
+		const body = buildIncidentBody(first);
 		expect(body).toContain("earlyoom killed 3 processes between");
 		expect(body).toContain("kills no more than 30 min apart");
 		expect(body).toContain(
@@ -125,12 +129,12 @@ describe("buildIncidentBody and incidentTitle (#3094)", () => {
 			/\| node or python process \| `MainThread` \| 658446 \| 1000 \| 983 MiB \| 741 \| 768 MiB \| 0 MiB \| 2 \|/,
 		);
 		expect(basisFaults(body)).toEqual([]);
-		expect(kills.buildIncidentBody(second)).toContain("| `a?b?c` |");
+		expect(buildIncidentBody(second)).toContain("| `a?b?c` |");
 	});
 
 	it("titles an incident by its first kill's UTC minute, whatever the TZ", () => {
 		const [first] = readAll();
-		expect(kills.incidentTitle(first)).toBe(
+		expect(incidentTitle(first)).toBe(
 			"Memory kill incident from 2026-10-25 19:56 UTC",
 		);
 	});
@@ -138,6 +142,7 @@ describe("buildIncidentBody and incidentTitle (#3094)", () => {
 	it("marks the incident whose kill tripped the peak tripwire and names its re-arm, and no other (#5367)", () => {
 		const [first, second] = readAll();
 		const killed = first.kills.find((k: { pid: number }) => k.pid === 658_446);
+		if (!killed) throw new Error("no kill of pid 658446");
 		const trip = {
 			trip: { at: killed.at, pid: killed.pid },
 			rearm: {
@@ -145,17 +150,15 @@ describe("buildIncidentBody and incidentTitle (#3094)", () => {
 				arm: "node scripts/peak-tripwire.js arm",
 			},
 		};
-		const body = kills.buildIncidentBody(first, trip);
+		const body = buildIncidentBody(first, trip);
 		expect(body).toContain("**This incident tripped the peak tripwire**");
 		expect(body).toContain("`node scripts/peak-tripwire.js status`");
 		expect(body).toContain(
 			"- [ ] The peak tripwire is re-armed (`node scripts/peak-tripwire.js arm`)",
 		);
 		expect(basisFaults(body)).toEqual([]);
-		expect(kills.buildIncidentBody(second, trip)).not.toContain(
-			"peak tripwire",
-		);
-		expect(kills.buildIncidentBody(first)).not.toContain("peak tripwire");
+		expect(buildIncidentBody(second, trip)).not.toContain("peak tripwire");
+		expect(buildIncidentBody(first)).not.toContain("peak tripwire");
 	});
 });
 
@@ -195,18 +198,16 @@ describe("headless runs among the kills (#4143)", () => {
 		}
 	}
 	const victims = () =>
-		kills
-			.readIncidents(T0 - 60 * MIN)
-			.incidents.flatMap(
-				(i: { kills: { kind: string; jobId: string | null }[] }) =>
-					i.kills.map((k) => [k.kind, k.jobId]),
-			);
+		readIncidents(T0 - 60 * MIN).incidents.flatMap(
+			(i: { kills: { kind: string; jobId: string | null }[] }) =>
+				i.kills.map((k) => [k.kind, k.jobId]),
+		);
 
 	it("names a kill whose pid, boot and time match a stored run as that headless run, in the ticket and its kind count", () => {
 		seed([T0], [{ jobId: "0aaaaaaa", launchedAt: T0 - 5 * MIN }]);
-		const { incidents } = kills.readIncidents(T0 - 60 * MIN);
+		const { incidents } = readIncidents(T0 - 60 * MIN);
 		expect(victims()).toEqual([["headless run", "0aaaaaaa"]]);
-		const body = kills.buildIncidentBody(incidents[0]);
+		const body = buildIncidentBody(incidents[0]);
 		expect(body).toContain("By kind: headless run 1 (job 0aaaaaaa).");
 		expect(body).toMatch(/\| headless run `0aaaaaaa` \| `claude` \| 4242 \|/);
 		expect(basisFaults(body)).toEqual([]);
@@ -246,7 +247,7 @@ describe("headless runs among the kills (#4143)", () => {
 
 	it("says the kills were not joined where a run on the victim's pid recorded no boot", () => {
 		seed([T0], [{ jobId: "0aaaaaaa", launchedAt: T0 - 5 * MIN, bootId: null }]);
-		const [i] = kills.readIncidents(T0 - 60 * MIN).incidents;
+		const [i] = readIncidents(T0 - 60 * MIN).incidents;
 		expect(i.kills[0].kind).toBe("claude CLI");
 		expect(i.unjoined).toBe(
 			"headless run 0aaaaaaa on a victim's pid recorded no boot",
@@ -255,10 +256,10 @@ describe("headless runs among the kills (#4143)", () => {
 
 	it("says the kills were not joined where the store or the boot list will not read", () => {
 		seed([T0], [{ jobId: "0aaaaaaa", launchedAt: T0 - 5 * MIN }], null);
-		const [i] = kills.readIncidents(T0 - 60 * MIN).incidents;
+		const [i] = readIncidents(T0 - 60 * MIN).incidents;
 		expect(i.kills[0].kind).toBe("claude CLI");
 		expect(i.unjoined).toBe("journalctl --list-boots: no boots");
-		expect(kills.buildIncidentBody(i)).toContain(
+		expect(buildIncidentBody(i)).toContain(
 			"Not joined to the headless, test or gate runs, so a kill named by its process may be one: journalctl --list-boots: no boots.",
 		);
 
@@ -267,7 +268,7 @@ describe("headless runs among the kills (#4143)", () => {
 			path.join(dir, "refill", ".headless-runs", "0aaaaaaa", "run.json"),
 			"{",
 		);
-		const [j] = kills.readIncidents(T0 - 60 * MIN).incidents;
+		const [j] = readIncidents(T0 - 60 * MIN).incidents;
 		expect(j.kills[0].kind).toBe("claude CLI");
 		expect(j.unjoined).toMatch(/^the headless run store: /);
 	});
@@ -312,13 +313,11 @@ describe("test runs among the kills (#5183)", () => {
 			);
 		});
 	}
-	const readOne = () => kills.readIncidents(T0 - 60 * MIN).incidents[0];
+	const readOne = () => readIncidents(T0 - 60 * MIN).incidents[0];
 	const kinds = () =>
-		kills
-			.readIncidents(T0 - 60 * MIN)
-			.incidents.flatMap((i: { kills: { kind: string }[] }) =>
-				i.kills.map((k) => k.kind),
-			);
+		readIncidents(T0 - 60 * MIN).incidents.flatMap(
+			(i: { kills: { kind: string }[] }) => i.kills.map((k) => k.kind),
+		);
 
 	it("names a killed worker's launch from the pid match: session, kind and files, in the ticket's table", () => {
 		seed([{}]);
@@ -333,7 +332,7 @@ describe("test runs among the kills (#5183)", () => {
 			repo: "workflow-core",
 		});
 		expect(i.unjoined).toBeNull();
-		const body = kills.buildIncidentBody(i);
+		const body = buildIncidentBody(i);
 		expect(body).toContain("By kind: test run 1.");
 		expect(body).toContain(
 			"| test run: worker of a named run by `abcd1234` in workflow-core: `scripts/a.test.ts`, `scripts/b.test.ts` | `MainThread` | 5151 |",
@@ -349,7 +348,7 @@ describe("test runs among the kills (#5183)", () => {
 				fileCount: 32,
 			},
 		]);
-		expect(kills.buildIncidentBody(readOne())).toContain(
+		expect(buildIncidentBody(readOne())).toContain(
 			"| test run: wrapper of a touched run by `abcd1234` in workflow-core: 32 files |",
 		);
 		seed([
@@ -361,7 +360,7 @@ describe("test runs among the kills (#5183)", () => {
 				fileCount: 0,
 			},
 		]);
-		expect(kills.buildIncidentBody(readOne())).toContain(
+		expect(buildIncidentBody(readOne())).toContain(
 			"| test run: wrapper of a queued run by `abcd1234` in workflow-core: argv `--queue` |",
 		);
 	});
@@ -386,7 +385,7 @@ describe("test runs among the kills (#5183)", () => {
 		seed([{ workersSeenAt: null }]);
 		expect(readOne().kills[0].kind).toBe("node or python process");
 		seed([untimed, {}]);
-		expect(readOne().kills[0].testRun.role).toBe("worker");
+		expect(readOne().kills[0].testRun?.role).toBe("worker");
 	});
 
 	it("never relabels a kill that is no node process", () => {
@@ -399,7 +398,7 @@ describe("test runs among the kills (#5183)", () => {
 			{ at: iso(T0 - 50 * MIN), kind: "full" },
 			{ at: iso(T0 - 5 * MIN), kind: "named" },
 		]);
-		expect(readOne().kills[0].testRun.kind).toBe("named");
+		expect(readOne().kills[0].testRun?.kind).toBe("named");
 	});
 
 	it("says the kills were not joined where a run on the victim's pid recorded no boot, or the store will not read", () => {
@@ -456,7 +455,7 @@ describe("gate runs and Chromium among the kills (#5269)", () => {
 			);
 		});
 	}
-	const readOne = () => kills.readIncidents(T0 - 60 * MIN).incidents[0];
+	const readOne = () => readIncidents(T0 - 60 * MIN).incidents[0];
 
 	it("files a kill in a live gate seat's tree as a gate run naming its repo and command", () => {
 		seed([{}]);
@@ -468,7 +467,7 @@ describe("gate runs and Chromium among the kills (#5269)", () => {
 			session: "abcd1234-ffff-0000",
 		});
 		expect(i.unjoined).toBeNull();
-		const body = kills.buildIncidentBody(i);
+		const body = buildIncidentBody(i);
 		expect(body).toContain("By kind: gate run 1.");
 		expect(body).toContain(
 			"| gate run: `bash test/all.sh` by `abcd1234` in design-vault | `headless_shell` | 6161 |",
@@ -481,7 +480,7 @@ describe("gate runs and Chromium among the kills (#5269)", () => {
 
 	it("files a headless_shell or chrome kill outside any record as Chromium, not other", () => {
 		seed([]);
-		const body = kills.buildIncidentBody(readOne());
+		const body = buildIncidentBody(readOne());
 		expect(readOne().kills[0].kind).toBe("Chromium");
 		expect(body).toContain("By kind: Chromium 1.");
 		expect(body).toContain(
@@ -524,7 +523,7 @@ describe("gate runs and Chromium among the kills (#5269)", () => {
 		);
 		const i = readOne();
 		expect(i.kills[0].kind).toBe("test run");
-		expect(kills.buildIncidentBody(i)).toContain(
+		expect(buildIncidentBody(i)).toContain(
 			"| test run: worker of a named run in design-vault: no files, under gate run `bash test/all.sh` by `abcd1234` in design-vault |",
 		);
 	});

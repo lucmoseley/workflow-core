@@ -3,10 +3,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-
-const { walkCommand } = require("./walk-command.js");
-const { resolveScriptPaths } = require("./script-path.js");
-const { keptSpawn } = require("./kept-spawn.js");
+import { keptSpawn } from "./kept-spawn.js";
+import { resolveScriptPaths } from "./script-path.js";
+import { walkCommand } from "./walk-command.js";
 
 describe("walkCommand (#5286)", () => {
 	it("names the core's own script in a source checkout", () => {

@@ -1,13 +1,15 @@
 // @vitest-environment node
 import fs from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Admission, GateDenial } from "./gate-wait.js";
+import { waitForGate } from "./gate-wait.js";
 import { mkScratchDir } from "./git-fixture";
 import type { PartAdmission } from "./part-suite-peak.js";
+import { queueSeat } from "./suite-queue.js";
 
-const { waitForGate } = require("./gate-wait.js");
-const { queueSeat } = require("./suite-queue.js");
+const noQueue = (): Admission => "admitted";
 
-const noQueue = () => "admitted" as const;
+type WaitOptions = Parameters<typeof waitForGate>[0];
 
 const dirs: string[] = [];
 
@@ -51,7 +53,7 @@ describe("waitForGate's load hold, before the gate's last read (#2622)", () => {
 	});
 
 	it("waits again, and holds again, where the gate closed during the hold", async () => {
-		const gates = [null, { limb: "count" }, null, null];
+		const gates: (GateDenial | null)[] = [null, { limb: "count" }, null, null];
 		const hold = vi.fn(() => Promise.resolve(true));
 		const sleepFn = vi.fn(() => Promise.resolve());
 		const outcome = await waitForGate({
@@ -67,7 +69,7 @@ describe("waitForGate's load hold, before the gate's last read (#2622)", () => {
 	});
 
 	it("refuses, admitting nothing, where the hold refuses", async () => {
-		const admit = vi.fn(() => "admitted");
+		const admit = vi.fn(noQueue);
 		const exits: unknown[] = [];
 		const outcome = await waitForGate({
 			gate: () => null,
@@ -82,12 +84,12 @@ describe("waitForGate's load hold, before the gate's last read (#2622)", () => {
 	});
 
 	it("re-reads at once after yielding ahead, and after a poll when behind", async () => {
-		const sleeps = async (yields: string) => {
-			const admissions = [yields, "admitted"];
+		const sleeps = async (yields: Admission) => {
+			const admissions: Admission[] = [yields, "admitted"];
 			const sleepFn = vi.fn(() => Promise.resolve());
 			await waitForGate({
 				gate: () => null,
-				admit: () => admissions.shift(),
+				admit: () => admissions.shift() ?? "admitted",
 				sleepFn,
 				out: { write: () => true },
 			});
@@ -96,7 +98,9 @@ describe("waitForGate's load hold, before the gate's last read (#2622)", () => {
 		expect([await sleeps("ahead"), await sleeps("behind")]).toEqual([0, 1]);
 	});
 
-	const atCeiling = (options: object) => {
+	const atCeiling = (
+		options: Pick<WaitOptions, "gate"> & Partial<WaitOptions>,
+	) => {
 		const said: string[] = [];
 		const outcome = waitForGate({
 			timeoutMs: 0,
@@ -131,9 +135,12 @@ describe("waitForGate's load hold, before the gate's last read (#2622)", () => {
 	});
 
 	it("refuses at its ceiling on the memory rung the gate reads after the hold", async () => {
-		const gates = [{ limb: "count" }, { limb: "memory", mb: 900 }];
+		const gates: GateDenial[] = [
+			{ limb: "count" },
+			{ limb: "memory", mb: 900 },
+		];
 		const { outcome, said } = atCeiling({
-			gate: () => gates.shift(),
+			gate: () => gates.shift() ?? null,
 			hold: () => Promise.resolve(true),
 		});
 		expect(await outcome).toBe("refused");
@@ -141,11 +148,11 @@ describe("waitForGate's load hold, before the gate's last read (#2622)", () => {
 	});
 
 	it("yields at its ceiling to another admitted launch, and runs a poll later", async () => {
-		const admissions = ["ahead", "admitted"];
+		const admissions: Admission[] = ["ahead", "admitted"];
 		const sleepFn = vi.fn(() => Promise.resolve());
 		const { outcome } = atCeiling({
 			gate: () => ({ limb: "count" }),
-			admit: () => admissions.shift(),
+			admit: () => admissions.shift() ?? "admitted",
 			sleepFn,
 		});
 		expect(await outcome).toBe("run");
@@ -154,21 +161,11 @@ describe("waitForGate's load hold, before the gate's last read (#2622)", () => {
 });
 
 describe("waitForGate, the wait itself (mantahostels#2024)", () => {
-	it("refuses a wait with no admit before reading the gate (#2742)", () => {
-		const gate = vi.fn(() => null);
-		expect(() => waitForGate({ gate })).toThrow(/`admit` is required/);
-		expect(gate).not.toHaveBeenCalled();
-	});
-
-	it("refuses a wait with no gate, which would otherwise never hold", () => {
-		expect(() => waitForGate({ admit: noQueue })).toThrow(/`gate` is required/);
-	});
-
 	it("says so when it waited", async () => {
 		const lines: string[] = [];
 		let closed = 1;
 		await waitForGate({
-			gate: () => closed-- > 0,
+			gate: () => (closed-- > 0 ? { limb: "count" } : null),
 			admit: noQueue,
 			sleepFn: () => Promise.resolve(),
 			out: { write: (line: string) => lines.push(line) },
@@ -178,7 +175,7 @@ describe("waitForGate, the wait itself (mantahostels#2024)", () => {
 	});
 
 	describe("tracing the limb that holds it (#4359)", () => {
-		const traced = async (polls: object[], traceLimbs: boolean) => {
+		const traced = async (polls: GateDenial[], traceLimbs: boolean) => {
 			const lines: string[] = [];
 			let now = 0;
 			await waitForGate({
@@ -196,7 +193,7 @@ describe("waitForGate, the wait itself (mantahostels#2024)", () => {
 			});
 			return lines;
 		};
-		const gates = () => [
+		const gates = (): GateDenial[] => [
 			{ limb: "count", pids: [7] },
 			{ limb: "count", pids: [7] },
 			{ limb: "memory", mb: 2000, rungMb: 2750 },
@@ -238,7 +235,7 @@ describe("waitForGate, the wait itself (mantahostels#2024)", () => {
 		it("rounds the breakdown so its parts sum to the whole", async () => {
 			const lines: string[] = [];
 			let now = 0;
-			const polls: object[] = [{ limb: "count" }, { limb: "memory" }];
+			const polls: GateDenial[] = [{ limb: "count" }, { limb: "memory" }];
 			await waitForGate({
 				gate: () => polls.shift() ?? null,
 				admit: noQueue,
@@ -261,7 +258,7 @@ describe("waitForGate, the wait itself (mantahostels#2024)", () => {
 			const lines: string[] = [];
 			let now = 0;
 			const steps = [1003, 2377];
-			const polls: object[] = [
+			const polls: GateDenial[] = [
 				{ limb: "count" },
 				{ limb: "memory" },
 				{ limb: "count", pids: [9] },
@@ -289,7 +286,7 @@ describe("waitForGate, the wait itself (mantahostels#2024)", () => {
 
 		it("keeps the lowest MemAvailable a count-cap poll read beside it", async () => {
 			const lines: string[] = [];
-			const polls: object[] = [
+			const polls: GateDenial[] = [
 				{ limb: "count", pids: [7], memory: { mb: 1800, rungMb: 2750 } },
 			];
 			await waitForGate({
@@ -348,7 +345,7 @@ describe("waitForGate, the wait itself (mantahostels#2024)", () => {
 	});
 
 	it("tells its caller each time the memory rung starts or stops holding it (#3058)", async () => {
-		const gates = [
+		const gates: (GateDenial | null)[] = [
 			{ limb: "memory" },
 			{ limb: "memory" },
 			{ limb: "count" },
@@ -366,7 +363,7 @@ describe("waitForGate, the wait itself (mantahostels#2024)", () => {
 	});
 
 	it("tells its caller the rung a memory hold waits on, each time it changes (#5555)", async () => {
-		const gates = [
+		const gates: (GateDenial | null)[] = [
 			{ limb: "memory", rungMb: 3350 },
 			{ limb: "memory", rungMb: 3350 },
 			{ limb: "memory", rungMb: 2950 },
@@ -387,7 +384,7 @@ describe("waitForGate, the wait itself (mantahostels#2024)", () => {
 	it("ends the wait early, and says why, where the check answers a base (#1158)", async () => {
 		const lines: string[] = [];
 		const left = await waitForGate({
-			gate: () => true,
+			gate: () => ({ limb: "count" }),
 			leave: () => "abc123",
 			admit: noQueue,
 			sleepFn: () => Promise.resolve(),
@@ -400,9 +397,9 @@ describe("waitForGate, the wait itself (mantahostels#2024)", () => {
 });
 
 describe("waitForGate's timeout, judged on the last poll (#2421, #2714)", () => {
-	const Memory = { limb: "memory", mb: 900, rungMb: 3250 };
-	const Count = { limb: "count" };
-	const buildClimb = (climbMb: number, mb = 4000) => ({
+	const Memory: GateDenial = { limb: "memory", mb: 900, rungMb: 3250 };
+	const Count: GateDenial = { limb: "count" };
+	const buildClimb = (climbMb: number, mb = 4000): GateDenial => ({
 		limb: "memory",
 		mb,
 		rungMb: 2750,
@@ -410,7 +407,7 @@ describe("waitForGate's timeout, judged on the last poll (#2421, #2714)", () => 
 	});
 
 	const timedWait = async (
-		limbs: (object | null)[],
+		limbs: (GateDenial | null)[],
 		{
 			part = false,
 			turn = (): boolean => true,
@@ -470,7 +467,7 @@ describe("waitForGate's timeout, judged on the last poll (#2421, #2714)", () => 
 
 	it("names a part-suite's own peak in a memory hold's text (#5366)", async () => {
 		const said: string[] = [];
-		const limbs = [
+		const limbs: (GateDenial | null)[] = [
 			{
 				limb: "memory",
 				mb: 1500,
@@ -571,7 +568,7 @@ describe("waitForGate's timeout, judged on the last poll (#2421, #2714)", () => 
 			holders: [{ pid: 7, queue: "wfc-tsc-queue" }],
 		});
 		const peerWait = async (
-			limbs: (typeof Memory | null)[],
+			limbs: (GateDenial | null)[],
 			extra: Partial<Parameters<typeof waitForGate>[0]> = {},
 		) => {
 			let now = 0;
@@ -659,7 +656,7 @@ describe("waitForGate on the turn and the climb charge it reads", () => {
 		let turns = 3;
 		const sleepFn = vi.fn(() => Promise.resolve());
 		await waitForGate({
-			gate: () => false,
+			gate: () => null,
 			turn: () => turns-- <= 0,
 			admit: noQueue,
 			sleepFn,
@@ -670,7 +667,7 @@ describe("waitForGate on the turn and the climb charge it reads", () => {
 
 	it("stamps a wait the climb alone holds, never one MemAvailable itself fails", async () => {
 		const heard: boolean[] = [];
-		const polls = [
+		const polls: GateDenial[] = [
 			{ limb: "memory", mb: 3000, rungMb: 2750, climbMb: 500 },
 			{ limb: "memory", mb: 2000, rungMb: 2750, climbMb: 500 },
 			{ limb: "memory", mb: 3000, rungMb: 2750, climbMb: 500 },

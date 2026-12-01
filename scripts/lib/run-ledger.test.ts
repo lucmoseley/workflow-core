@@ -5,6 +5,12 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+	MEMORY_ENV,
+	readRunAdmission,
+	readRunMemory,
+	startSampler,
+} from "./run-memory.js";
+import {
 	markerFrom,
 	readMarkers,
 	record,
@@ -13,7 +19,6 @@ import {
 } from "./test-pass-marker.js";
 
 const require = createRequire(import.meta.url);
-const runMemory = require("./run-memory.js");
 const { DAY_MS } = require("./retained-jsonl.js");
 
 // #5722
@@ -268,7 +273,7 @@ describe("a line's kind, cause and verdict (#2812 runs.py rules)", () => {
 			climbMb: 0,
 		} as const;
 		for (const admission of [peak, ladder]) {
-			const sampler = runMemory.startSampler(
+			const sampler = startSampler(
 				{
 					session: "s-1",
 					kind: admission.kind,
@@ -281,12 +286,12 @@ describe("a line's kind, cause and verdict (#2812 runs.py rules)", () => {
 				},
 				{ dir: store, intervalMs: 60_000, bootId: null },
 			);
-			const env = { [runMemory.MEMORY_ENV]: sampler.file };
+			const env = { [MEMORY_ENV]: sampler.file };
 			const file = JSON.parse(fs.readFileSync(sampler.file, "utf8"));
 			sampler.stop();
 			expect(file.mode).toBe(admission.mode);
 			const built = markerFrom(null, { head: SHA, files: {} }, null, {
-				admission: runMemory.readRunAdmission(env),
+				admission: readRunAdmission(env),
 			});
 			expect(lineFor(built).admission).toEqual(admission);
 		}
@@ -297,7 +302,7 @@ describe("a line's kind, cause and verdict (#2812 runs.py rules)", () => {
 
 	it("carries the run's pids and four peaks from the wrapper's run file, null where none was sampled (#5183)", () => {
 		const store = sandbox();
-		const sampler = runMemory.startSampler(
+		const sampler = startSampler(
 			{
 				session: "s-1",
 				kind: "named",
@@ -310,8 +315,8 @@ describe("a line's kind, cause and verdict (#2812 runs.py rules)", () => {
 		);
 		sampler.setMain(process.ppid);
 		sampler.sample();
-		const memory = runMemory.readRunMemory({
-			[runMemory.MEMORY_ENV]: sampler.file,
+		const memory = readRunMemory({
+			[MEMORY_ENV]: sampler.file,
 		});
 		sampler.stop();
 		const built = markerFrom(null, { head: SHA, files: {} }, null, { memory });

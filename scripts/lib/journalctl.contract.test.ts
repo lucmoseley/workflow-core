@@ -4,6 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
+import { readIncidents } from "./earlyoom-kills.js";
+import { readBoots, runBoundedRead } from "./journalctl.js";
 import {
 	buildEarlyoomBannerLine,
 	buildEarlyoomReadingLine,
@@ -14,9 +16,6 @@ import {
 } from "./journalctl-fake";
 import { runInProcess } from "./run-in-process.js";
 import { writeSchedClock } from "./sched-clock-fake";
-
-const { readIncidents } = require("./earlyoom-kills.js");
-const { readBoots, runBoundedRead } = require("./journalctl.js");
 
 const KERNEL_STALL = path.join(__dirname, "..", "check-kernel-stall.js");
 const MIN = 60 * 1000;

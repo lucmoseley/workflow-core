@@ -1,7 +1,4 @@
-import { createRequire } from "node:module";
-
-const require = createRequire(import.meta.url);
-const { watchRun } = require("./run-steadiness.js");
+import { watchRun } from "./run-steadiness.js";
 
 export type Reads = import("./read-audit.js").Reads;
 export type Audit = import("./read-audit.js").Audit;
@@ -29,5 +26,5 @@ export function watched(
 		...options,
 	});
 	during?.();
-	return watch.close().steadiness as Steadiness;
+	return watch.close().steadiness;
 }

@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { FULL } from "./refill-decide.js";
+import { type Decision, FULL, type SizedSeat } from "./refill-decide.js";
 import type { LoopState, Transition } from "./refill-state.js";
 
 export const MIN = 60 * 1000;
@@ -109,6 +109,18 @@ export const buildSeat = (
 	readAt: NOW,
 	weekRead: { percent: null, atMs: null },
 });
+
+export const ticked = (d: Decision) => {
+	if ("stop" in d) throw new Error(`stopped: ${d.stop}`);
+	return d;
+};
+
+export const buildSizedSeat = (
+	name: string,
+	week: number | null,
+	session: number | null,
+	fits: number | null = 9,
+): SizedSeat => ({ ...buildSeat(name, week, session), fits });
 
 export function stateFileFake(initial: LoopState, writes: LoopState[]) {
 	let onDisk = initial;

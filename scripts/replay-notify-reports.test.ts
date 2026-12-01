@@ -1,19 +1,24 @@
 // @vitest-environment node
 
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readCurrentBootId, readProcStartOf } from "./lib/arbiter-proc.js";
 import { buildStartEnv, writeJobRecord } from "./lib/background-start-testkit";
+import { readStamp, recordDelivery } from "./lib/delivery-stamp.js";
+import {
+	base,
+	DEFAULT_STALE_MS,
+	type Outcome,
+	readReport,
+	reportFile,
+	writeReport,
+} from "./lib/notify-report.js";
 import { runRecordFile } from "./lib/notify-report-testkit";
 import { runInProcess } from "./lib/run-in-process";
 import { useScratchCore } from "./lib/scratch-core-testkit";
 
-const require_ = createRequire(__filename);
-const notify = require_("./lib/notify-report.js");
-const proc = require_("./lib/arbiter-proc.js");
-const stamps = require_("./lib/delivery-stamp.js");
 const REAPER = "reap-finished-sessions";
 
 const SCRIPT = path.resolve(__dirname, "replay-notify-reports.js");
@@ -44,13 +49,20 @@ const report = (
 	{
 		agoMs = 0,
 		outcome = "WARN",
-		stamp = null as string | null,
-		stamps: carriedStamps = undefined as Record<string, string> | undefined,
-		durationMs = null as number | null,
-		maxAgeMs = null as number | null,
+		stamp = null,
+		stamps: carriedStamps,
+		durationMs = null,
+		maxAgeMs = null,
+	}: {
+		agoMs?: number;
+		outcome?: Outcome;
+		stamp?: string | null;
+		stamps?: Record<string, string>;
+		durationMs?: number | null;
+		maxAgeMs?: number | null;
 	} = {},
 ) =>
-	notify.writeReport(checker, {
+	writeReport(checker, {
 		outcome,
 		text,
 		stamp,
@@ -164,7 +176,7 @@ const deadRun = (checker: string, startedAt = new Date().toISOString()) =>
 			startedAt,
 			pid: 4_194_303,
 			procStart: "1",
-			bootId: proc.readCurrentBootId(),
+			bootId: readCurrentBootId(),
 		}),
 	);
 
@@ -175,16 +187,13 @@ const liveRun = (checker: string) =>
 			checker,
 			startedAt: new Date().toISOString(),
 			pid: process.pid,
-			procStart: proc.readProcStartOf(process.pid),
-			bootId: proc.readCurrentBootId(),
+			procStart: readProcStartOf(process.pid),
+			bootId: readCurrentBootId(),
 		}),
 	);
 
 const shownFile = (checker: string) =>
-	path.join(
-		notify.base(),
-		`${checker.replace(/[^A-Za-z0-9_-]/g, "-")}.shown.json`,
-	);
+	path.join(base(), `${checker.replace(/[^A-Za-z0-9_-]/g, "-")}.shown.json`);
 
 const backdateShown = (checker: string, start: number, agoMs: number) =>
 	fs.writeFileSync(
@@ -206,7 +215,7 @@ beforeEach(() => {
 	vi.stubEnv("WFC_CLAUDE_CONFIG_C", undefined);
 	vi.stubEnv("WFC_NOTIFY_PERSIST", undefined);
 	fs.mkdirSync(repo, { recursive: true });
-	fs.mkdirSync(notify.base(), { recursive: true });
+	fs.mkdirSync(base(), { recursive: true });
 	useScratchCore(dir);
 	wireRoster(DEFAULT_ROSTER);
 });
@@ -244,14 +253,14 @@ describe("injecting what the producers persisted", () => {
 	it("does not count an old empty report as one dropped for staleness", () => {
 		report("ci-status", "", {
 			outcome: "OK",
-			agoMs: notify.DEFAULT_STALE_MS + 60_000,
+			agoMs: DEFAULT_STALE_MS + 60_000,
 		});
 		expect(read("--notify").out).toBe("");
 	});
 
 	it("survives a corrupt report beside good ones, and names it", () => {
 		report("ghost-jobs", "WARN: 2 ghost job(s)\n");
-		fs.writeFileSync(notify.reportFile("ci-status"), "{ half-writ");
+		fs.writeFileSync(reportFile("ci-status"), "{ half-writ");
 
 		const { out } = read("--notify");
 		expect(out).toContain("WARN: 2 ghost job(s)");
@@ -286,24 +295,24 @@ describe("showing a report once", () => {
 
 	it("suppresses a report whose delivery stamp is already recorded", () => {
 		report("ghost-jobs", "WARN: 2 ghost job(s)\n", { stamp: "a,b" });
-		stamps.recordDelivery("ghost-jobs", "a,b");
+		recordDelivery("ghost-jobs", "a,b");
 
 		expect(read("--notify").out).toBe("");
 	});
 
 	it("records the stamp itself once it has shown the report", () => {
 		report("ghost-jobs", "WARN: 2 ghost job(s)\n", { stamp: "a,b" });
-		expect(stamps.readStamp("ghost-jobs")).toBeNull();
+		expect(readStamp("ghost-jobs")).toBeNull();
 
 		expect(read("--notify").out).toContain("WARN: 2 ghost job(s)");
-		expect(stamps.readStamp("ghost-jobs")).toBe("a,b");
+		expect(readStamp("ghost-jobs")).toBe("a,b");
 	});
 
 	it("a hand run shows everything and consumes nothing", () => {
 		report("ghost-jobs", "WARN: 2 ghost job(s)\n", { stamp: "a,b" });
 
 		expect(read().out).toContain("WARN: 2 ghost job(s)");
-		expect(stamps.readStamp("ghost-jobs")).toBeNull();
+		expect(readStamp("ghost-jobs")).toBeNull();
 		expect(read().out).toContain("WARN: 2 ghost job(s)");
 		expect(read("--notify").out).toContain("WARN: 2 ghost job(s)");
 	});
@@ -316,10 +325,10 @@ describe("showing a report once", () => {
 					"hook-liveness-manifest": "s2",
 				},
 			});
-			stamps.recordDelivery("hook-liveness-census", "s1");
+			recordDelivery("hook-liveness-census", "s1");
 			expect(read("--notify").out).toContain("FAIL: 2 hook(s) failing");
 
-			stamps.recordDelivery("hook-liveness-manifest", "s2");
+			recordDelivery("hook-liveness-manifest", "s2");
 			report(
 				"hook-liveness",
 				"FAIL: 2 hook(s) failing, differently narrated\n",
@@ -340,12 +349,12 @@ describe("showing a report once", () => {
 					"hook-liveness-manifest": "s2",
 				},
 			});
-			expect(stamps.readStamp("hook-liveness-census")).toBeNull();
-			expect(stamps.readStamp("hook-liveness-manifest")).toBeNull();
+			expect(readStamp("hook-liveness-census")).toBeNull();
+			expect(readStamp("hook-liveness-manifest")).toBeNull();
 
 			expect(read("--notify").out).toContain("FAIL: 2 hook(s) failing");
-			expect(stamps.readStamp("hook-liveness-census")).toBe("s1");
-			expect(stamps.readStamp("hook-liveness-manifest")).toBe("s2");
+			expect(readStamp("hook-liveness-census")).toBe("s1");
+			expect(readStamp("hook-liveness-manifest")).toBe("s2");
 		});
 
 		it("merges the single `stamp` field with the `stamps` map into one gate", () => {
@@ -353,7 +362,7 @@ describe("showing a report once", () => {
 				stamp: "log-sig",
 				stamps: { "guard-errors-inert": "inert-sig" },
 			});
-			stamps.recordDelivery("guard-errors", "log-sig");
+			recordDelivery("guard-errors", "log-sig");
 			expect(read("--notify").out).toContain("FAIL: 1 guard fail-open(s)");
 
 			report(
@@ -365,8 +374,8 @@ describe("showing a report once", () => {
 				},
 			);
 			expect(read("--notify").out).toBe("");
-			expect(stamps.readStamp("guard-errors")).toBe("log-sig");
-			expect(stamps.readStamp("guard-errors-inert")).toBe("inert-sig");
+			expect(readStamp("guard-errors")).toBe("log-sig");
+			expect(readStamp("guard-errors-inert")).toBe("inert-sig");
 		});
 
 		it("shows an unstamped report every time its text changes", () => {
@@ -384,7 +393,7 @@ describe("showing a report once", () => {
 describe("a report too old to be true", () => {
 	it("drops a stale report rather than showing it as current", () => {
 		report("ci-status", "FAIL: the suite is red\n", {
-			agoMs: notify.DEFAULT_STALE_MS + 60_000,
+			agoMs: DEFAULT_STALE_MS + 60_000,
 		});
 
 		const { out } = read("--notify");
@@ -395,7 +404,7 @@ describe("a report too old to be true", () => {
 
 	it("shows one just inside the bound", () => {
 		report("ci-status", "FAIL: the suite is red\n", {
-			agoMs: notify.DEFAULT_STALE_MS - 60_000,
+			agoMs: DEFAULT_STALE_MS - 60_000,
 		});
 		expect(read("--notify").out).toContain("the suite is red");
 	});
@@ -436,7 +445,7 @@ describe("a report too old to be true", () => {
 
 	it("a hand run shows it, marked", () => {
 		report("ci-status", "FAIL: the suite is red\n", {
-			agoMs: notify.DEFAULT_STALE_MS + 60_000,
+			agoMs: DEFAULT_STALE_MS + 60_000,
 		});
 		const { out } = read();
 		expect(out).toContain("the suite is red");
@@ -712,7 +721,7 @@ describe("a producer the repo's hooks no longer wire", () => {
 	it("is not counted among the reports dropped as stale", () => {
 		unwire();
 		report("ghost-jobs", "WARN: 2 ghost job(s)\n", {
-			agoMs: notify.DEFAULT_STALE_MS + 60_000,
+			agoMs: DEFAULT_STALE_MS + 60_000,
 		});
 		expect(read("--notify").out).not.toContain("dropped as stale");
 	});
@@ -725,7 +734,7 @@ describe("a producer the repo's hooks no longer wire", () => {
 
 	it("is not named UNREADABLE for a report file that will not parse", () => {
 		unwire();
-		fs.writeFileSync(notify.reportFile("ghost-jobs"), "{ half-writ");
+		fs.writeFileSync(reportFile("ghost-jobs"), "{ half-writ");
 		expect(read("--notify").out).not.toContain("will not parse");
 	});
 
@@ -850,7 +859,7 @@ describe("--json", () => {
 	it("consumes nothing", () => {
 		report("ghost-jobs", "WARN: 2 ghost job(s)\n", { stamp: "a,b" });
 		read("--json");
-		expect(stamps.readStamp("ghost-jobs")).toBeNull();
+		expect(readStamp("ghost-jobs")).toBeNull();
 		expect(read("--notify").out).toContain("WARN: 2 ghost job(s)");
 	});
 });
@@ -872,14 +881,14 @@ describe("a notice for the founder alone (#3707)", () => {
 		expect(read("--notify").out).not.toContain("IDLE-EFFORTS (1)");
 		standing("day-2");
 		expect(read("--notify").out).toContain("IDLE-EFFORTS (1)");
-		expect(stamps.readStamp("idle-efforts")).toBe("day-2");
+		expect(readStamp("idle-efforts")).toBe("day-2");
 	});
 
 	it("is neither shown nor stamped at a background job's start", () => {
 		idle();
 		const { out } = readIn(path.join(dir, "job"), "--notify");
 		expect(out).not.toContain("IDLE-EFFORTS (1)");
-		expect(stamps.readStamp("idle-efforts")).toBeNull();
+		expect(readStamp("idle-efforts")).toBeNull();
 	});
 
 	it("goes on his screen and in context, another report in context alone (#3776)", () => {
@@ -898,7 +907,7 @@ describe("a notice for the founder alone (#3707)", () => {
 		idle();
 		readIn(path.join(dir, "job"), "--notify");
 		expect(read("--notify").out).toContain("IDLE-EFFORTS (1)");
-		expect(stamps.readStamp("idle-efforts")).not.toBeNull();
+		expect(readStamp("idle-efforts")).not.toBeNull();
 		expect(read("--notify").out).not.toContain("IDLE-EFFORTS (1)");
 	});
 
@@ -906,14 +915,14 @@ describe("a notice for the founder alone (#3707)", () => {
 		idle();
 		const job = writeJobRecord(path.join(dir, "his"), "claude");
 		expect(readIn(job, "--notify").out).toContain("IDLE-EFFORTS (1)");
-		expect(stamps.readStamp("idle-efforts")).not.toBeNull();
+		expect(readStamp("idle-efforts")).not.toBeNull();
 	});
 
 	it("is neither shown nor stamped at a plain `claude --bg` job (#3772)", () => {
 		idle();
 		const job = writeJobRecord(path.join(dir, "loops"), "bg");
 		expect(readIn(job, "--notify").out).not.toContain("IDLE-EFFORTS (1)");
-		expect(stamps.readStamp("idle-efforts")).toBeNull();
+		expect(readStamp("idle-efforts")).toBeNull();
 	});
 
 	it("is neither shown nor stamped at a compaction, and waits for the next start (#3772)", () => {
@@ -922,7 +931,7 @@ describe("a notice for the founder alone (#3707)", () => {
 		expect(`${compaction.stdout}${compaction.stderr}`).not.toContain(
 			"IDLE-EFFORTS (1)",
 		);
-		expect(stamps.readStamp("idle-efforts")).toBeNull();
+		expect(readStamp("idle-efforts")).toBeNull();
 		expect(read("--notify").out).toContain("IDLE-EFFORTS (1)");
 	});
 
@@ -949,7 +958,7 @@ describe("persist mode", () => {
 			cwd: path.resolve(__dirname, ".."),
 		});
 		expect(r.stdout).toContain("WARN: 2 ghost job(s)");
-		expect(notify.readReport("replay-notify-reports")).toBeNull();
+		expect(readReport("replay-notify-reports")).toBeNull();
 	});
 });
 

@@ -48,6 +48,9 @@ const {
 	waitForGate,
 } = require("./gate-wait.js");
 
+/**
+ * @typedef {{ readdirSync: (dir: string) => string[], readFileSync: (file: string, encoding: "utf8") => string }} MarkerFs
+ */
 /** @typedef {{ queueFs?: typeof fs, alive?: (pid: number) => boolean, treePssKb?: (pid: number) => number, onUnread?: (dir: string, error: unknown) => void, ps?: typeof readPs, parentOf?: (pid: number) => number, carriedOf?: typeof readCarriedWeightOf, rungQueue?: string | null }} ClimbOptions */
 /** @typedef {"all" | "off-rung"} ClimbScope */
 /**
@@ -507,7 +510,7 @@ function isMarkerStale(
 
 /**
  * @param {string} dir
- * @param {typeof fs} [fsImpl]
+ * @param {MarkerFs} [fsImpl]
  * @returns {{ markers: { file: string, record: QueueRecord }[], error: unknown }}
  */
 function readMarkers(dir, fsImpl = fs) {
@@ -1285,7 +1288,7 @@ function releaseOnSignal(host, signal, code) {
 }
 
 /**
- * @param {{ queue?: QueueOptions, join?: false | { role?: string, chargeMb?: number, weight?: import("./suite-handoff.js").CarriedWeight, kind?: PartKind, holder?: SeatHolder | TscHolder, session?: string | null, env?: NodeJS.ProcessEnv, clock?: () => number }, waitedMs?: number, turn?: () => boolean, logExit?: (reason: import("./queue-exit-log.js").QueueExitReason, waitMs: number, extra: object) => void, signals?: true | { emitter?: SignalEmitter, exit?: (code: number) => void, onSignal?: (signal: NodeJS.Signals, code: number) => boolean } }} options
+ * @param {{ queue?: QueueOptions & ClimbOptions, join?: false | { role?: string, chargeMb?: number, weight?: import("./suite-handoff.js").CarriedWeight, kind?: PartKind, holder?: SeatHolder | TscHolder, session?: string | null, env?: NodeJS.ProcessEnv, clock?: () => number }, waitedMs?: number, turn?: () => boolean, logExit?: (reason: import("./queue-exit-log.js").QueueExitReason, waitMs: number, extra: object) => void, signals?: true | { emitter?: SignalEmitter, exit?: (code: number) => void, onSignal?: (signal: NodeJS.Signals, code: number) => boolean } }} options
  */
 function queueSeat({
 	queue = {},

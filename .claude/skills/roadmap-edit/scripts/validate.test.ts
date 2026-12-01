@@ -1,7 +1,6 @@
 // @vitest-environment node
 
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -13,14 +12,15 @@ import {
 	run,
 	witaStamp,
 } from "./roadmap-fixture";
+import {
+	EXPECTED_MAJOR,
+	resolveExpectedMajor,
+	validateRoadmap,
+} from "./validate.js";
 
 const SCRIPT = "validate.js";
 
 const plain = (n: number) => "word ".repeat(n).trim();
-
-const { validateRoadmap, EXPECTED_MAJOR } = createRequire(import.meta.url)(
-	"./validate.js",
-);
 
 let dir: string;
 const write = (name: string, body: string) => {
@@ -1046,9 +1046,6 @@ describe("VERSION TRIPWIRE pin (#54)", () => {
 });
 
 describe("resolveExpectedMajor()'s own read off .claude/workflow-core.json (#54)", () => {
-	const { resolveExpectedMajor } = createRequire(import.meta.url)(
-		"./validate.js",
-	);
 	it("reads a declared roadmapMajorPin", () => {
 		fs.mkdirSync(path.join(dir, ".claude"), { recursive: true });
 		fs.writeFileSync(

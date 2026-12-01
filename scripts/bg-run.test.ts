@@ -45,9 +45,9 @@ import {
 } from "./lib/bg-run-testkit";
 import { ignoreFailure } from "./lib/caught.js";
 import { commandPath } from "./lib/command-path-testkit";
+import type { GateDenial } from "./lib/gate-wait.js";
+import { waitForGate } from "./lib/gate-wait.js";
 import { shellQuote } from "./lib/sh-quote.mts";
-
-const { waitForGate } = require("./lib/gate-wait.js");
 
 bgRunRoot();
 
@@ -893,7 +893,7 @@ describe("the kill record (mantahostels#2662)", () => {
 		expect(lines[0].queue_state).toBe("passed");
 	});
 
-	it.each([
+	it.each<[string, GateDenial]>([
 		["memory-limb", { limb: "memory", mb: 900, rungMb: 3250 }],
 		["count-limb", { limb: "count" }],
 	])("reads a %s timeout as refused, not waiting", async (limb, denial) => {

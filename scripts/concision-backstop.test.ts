@@ -294,7 +294,7 @@ describe("attribution — the mantahostels#114 regression", () => {
 				write("docs/mine.md", PARAGRAPH);
 				record("docs/mine.md", ME);
 				fs.chmodSync(
-					storePath((s) => s.paths.commitLedger(ME)),
+					storePath((p) => p.commitLedger(ME)),
 					0o000,
 				);
 

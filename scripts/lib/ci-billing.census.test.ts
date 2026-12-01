@@ -1,22 +1,25 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-
-const {
+import fixture from "../fixtures/ci-census-2026-08-14-18.json" with {
+	type: "json",
+};
+import type { Job, Run } from "./ci-billing.js";
+import {
 	filterRuns,
-	summarise,
-	parseCommitLog,
 	foldPushes,
+	parseCommitLog,
 	pushCommitStats,
-} = require("./ci-billing.js");
+	summarise,
+} from "./ci-billing.js";
 
-const fixture = require("../fixtures/ci-census-2026-08-14-18.json");
+const JOBS_BY_RUN: Record<string, Job[]> = fixture.jobs;
 
 const census = () => {
 	const scoped = filterRuns(fixture.runs, fixture.window.excludeEvents);
 	const summary = summarise(
 		scoped,
-		(run: { id: string }) => fixture.jobs[run.id] || [],
+		(run: Run) => JOBS_BY_RUN[String(run.id)] || [],
 	);
 	const pushShas = [
 		...new Set(

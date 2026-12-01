@@ -1,6 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const { caught } = require("./caught.js");
+const { readText, dataOrThrow } = require("./file-read.js");
 
 // #6237
 const TREE_LISTING = ".wfc-tree-listing";
@@ -15,16 +15,11 @@ function writeTreeListing(dir, paths) {
 
 /**
  * @param {string} root
- * @returns {Set<string> | undefined}
+ * @returns {Set<string> | null}
  */
 function readTreeListing(root) {
-	let text;
-	try {
-		text = fs.readFileSync(path.join(root, TREE_LISTING), "utf8");
-	} catch (e) {
-		if (caught(e).code === "ENOENT") return;
-		throw e;
-	}
+	const text = dataOrThrow(readText(path.join(root, TREE_LISTING)));
+	if (text === null) return null;
 	/** @type {Set<string>} */
 	const listed = new Set();
 	for (const rel of text.split("\0")) {

@@ -13,10 +13,15 @@ import {
 	stubBrokenRepo,
 	stubRepo,
 } from "./lib/pick-next-testkit";
-
-const writeSetCache = require("./lib/write-set-cache.js");
-const warmFractionLog = require("./lib/warm-fraction-log.js");
-const selectionMarker = require("./lib/selection-marker.js");
+import { present } from "./lib/present-testkit";
+import { read as readSelectionMarker } from "./lib/selection-marker.js";
+import { LOG_SUBPATH } from "./lib/warm-fraction-log.js";
+import {
+	bodyHash,
+	cacheDir,
+	readEntry,
+	writeEntry,
+} from "./lib/write-set-cache.js";
 
 installPickNextHarness();
 
@@ -463,9 +468,9 @@ describe("the write-set cache", () => {
 		body: string,
 		fields: Record<string, unknown> = {},
 	) =>
-		writeSetCache.writeEntry(kit.repoRoot, {
+		writeEntry(present(kit.repoRoot), {
 			issue: number,
-			bodyHash: writeSetCache.bodyHash(body),
+			bodyHash: bodyHash(body),
 			writeSet: ["scripts/a.js"],
 			trackedAtDerive: [],
 			sizeBand: "M",
@@ -529,8 +534,8 @@ describe("the write-set cache", () => {
 		store(99, "closed since");
 		const r = await here({ issues: [{ number: 1, body: "one" }] }, ["--json"]);
 		expect(r.json().writeSetCache.pruned).toEqual([99]);
-		expect(writeSetCache.readEntry(kit.repoRoot, 99)).toBeNull();
-		expect(writeSetCache.readEntry(kit.repoRoot, 1)).not.toBeNull();
+		expect(readEntry(present(kit.repoRoot), 99)).toBeNull();
+		expect(readEntry(present(kit.repoRoot), 1)).not.toBeNull();
 	});
 
 	it("keeps the entry of an open issue the shortlist excluded", async () => {
@@ -545,7 +550,7 @@ describe("the write-set cache", () => {
 			},
 			["--json"],
 		);
-		expect(writeSetCache.readEntry(kit.repoRoot, 2)).not.toBeNull();
+		expect(readEntry(present(kit.repoRoot), 2)).not.toBeNull();
 	});
 
 	it("covers the whole frontier, not the --limit slice", async () => {
@@ -582,24 +587,18 @@ describe("the write-set cache", () => {
 		const r = await run({ issues: [{ number: 1, body: "one" }] }, ["--json"]);
 		expect(r.json().writeSetCache.warm).toEqual([]);
 		expect(r.json().writeSetCache.cold).toEqual([]);
-		expect(writeSetCache.readEntry(kit.repoRoot, 99)).not.toBeNull();
+		expect(readEntry(present(kit.repoRoot), 99)).not.toBeNull();
 	});
 
 	const readLog = () =>
 		fs
-			.readFileSync(
-				path.join(kit.repoRoot as string, warmFractionLog.LOG_SUBPATH),
-				"utf8",
-			)
+			.readFileSync(path.join(kit.repoRoot as string, LOG_SUBPATH), "utf8")
 			.trim()
 			.split("\n")
 			.map((l) => JSON.parse(l));
 
 	const derivedAt = (issue: number, at: string) => {
-		const file = path.join(
-			writeSetCache.cacheDir(kit.repoRoot),
-			`${issue}.json`,
-		);
+		const file = path.join(cacheDir(present(kit.repoRoot)), `${issue}.json`);
 		const e = JSON.parse(fs.readFileSync(file, "utf8"));
 		fs.writeFileSync(file, JSON.stringify({ ...e, derivedAt: at }));
 	};
@@ -622,8 +621,7 @@ describe("the write-set cache", () => {
 		expect(lines[1].putsSinceLastRun).toBe(1);
 	});
 
-	const logFile = () =>
-		path.join(kit.repoRoot as string, warmFractionLog.LOG_SUBPATH);
+	const logFile = () => path.join(kit.repoRoot as string, LOG_SUBPATH);
 
 	it("writes no line under --no-log", async () => {
 		const r = await here({ issues: [{ number: 1, body: "one" }] }, [
@@ -797,13 +795,13 @@ describe("the write-set cache", () => {
 				"--no-prewarm",
 			]);
 			expect(r.json().writeSetCache.prewarmed).toBe(false);
-			expect(writeSetCache.readEntry(kit.repoRoot, 1)).toBeNull();
+			expect(readEntry(present(kit.repoRoot), 1)).toBeNull();
 		});
 
 		it("stores nothing against another repository, whose issue numbers are not ours", async () => {
 			const r = await run({ issues: [{ number: 1, body: "one" }] }, ["--json"]);
 			expect(r.json().writeSetCache.provisional).toEqual([]);
-			expect(writeSetCache.readEntry(kit.repoRoot, 1)).toBeNull();
+			expect(readEntry(present(kit.repoRoot), 1)).toBeNull();
 		});
 	});
 });
@@ -812,7 +810,8 @@ describe("the selection marker that arms guard-selection-sum.js (mantahostels#84
 	const here = (fx: Fixture, args: string[] = []) =>
 		run(fx, args, { ownRepo: true });
 
-	const marker = () => selectionMarker.read(kit.repoRoot, kit.oracleSelfId);
+	const marker = () =>
+		readSelectionMarker(present(kit.repoRoot), kit.oracleSelfId);
 
 	it("records the frontier a real run measured", async () => {
 		const r = await here({
@@ -966,9 +965,9 @@ describe("the substrate-conflict graph (mantahostels#1002)", () => {
 		body: string,
 		fields: Record<string, unknown>,
 	) =>
-		writeSetCache.writeEntry(kit.repoRoot, {
+		writeEntry(present(kit.repoRoot), {
 			issue: number,
-			bodyHash: writeSetCache.bodyHash(body),
+			bodyHash: bodyHash(body),
 			trackedAtDerive: [],
 			sizeBand: "M",
 			gist: "what it does",
@@ -1304,9 +1303,9 @@ describe("the run summary (mantahostels#1001)", () => {
 	});
 
 	it("splits the write-set cache into warm, provisional and to-derive", async () => {
-		writeSetCache.writeEntry(kit.repoRoot, {
+		writeEntry(present(kit.repoRoot), {
 			issue: 1,
-			bodyHash: writeSetCache.bodyHash("one"),
+			bodyHash: bodyHash("one"),
 			writeSet: ["scripts/a.js"],
 			trackedAtDerive: [],
 			sizeBand: "small",

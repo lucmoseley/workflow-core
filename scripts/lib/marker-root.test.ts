@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { defineTemplate, emptyRepoTemplate } from "./git-fixture";
+import { markersDir } from "./marker-root.js";
 import { shellQuote } from "./sh-quote.mts";
 
 const roots: string[] = [];
@@ -25,8 +26,6 @@ const readRootDotfiles = (root: string) =>
 		.filter((f) => f.startsWith(".") && f !== ".claude" && f !== ".git");
 
 describe("marker-root.js", () => {
-	const { markersDir } = require("./marker-root.js");
-
 	it("resolves under .claude/tmp/markers and creates the directory", () => {
 		const root = freshRoot();
 		const dir = markersDir(root);

@@ -4,17 +4,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { asInstall } from "./install-probe.js";
+import { reachableByTool } from "./rule-emission.js";
+import { coreIsCheckout } from "./script-path.js";
 
 const {
 	readRuleText,
 }: typeof import("./rule-text.js") = require("./rule-text.js");
-
-const { reachableByTool } = require("./rule-emission.js") as {
-	reachableByTool: (o: { root: string }) => {
-		cap: number;
-		overCap: { id: string; bytes: number; guards: string[] }[];
-	};
-};
 
 const REPO = path.resolve(__dirname, "..", "..");
 const RULES = path.join(REPO, "docs", "agents", "rules");
@@ -25,9 +20,7 @@ beforeEach(() => {
 
 describe("an injected fragment as an install spells it", () => {
 	it("comes from a probe tree read as an install, not a checkout", () => {
-		expect(
-			asInstall(REPO, () => require("./script-path.js").coreIsCheckout()),
-		).toBe(false);
+		expect(asInstall(REPO, () => coreIsCheckout())).toBe(false);
 	});
 
 	it("has its bare citations qualified, as an install's are", () => {

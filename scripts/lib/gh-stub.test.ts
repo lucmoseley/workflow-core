@@ -2,14 +2,12 @@
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { blockedByMany } from "./blocked-by-batch.js";
 import { GH_LOGGED_OUT, GH_NOT_FOUND } from "./gh-fake";
 import { buildPage, buildPrintedAnswer, stubGhRoutes } from "./gh-stub";
-
-const { blockedByMany } = createRequire(__filename)("./blocked-by-batch.js");
 
 let dir: string;
 const log = () => path.join(dir, "calls.log");
@@ -149,14 +147,10 @@ it("answers the batched blockers read from each issue's exact blocked_by route, 
 		[{ number: 5 }, { number: 6 }, { number: 7 }],
 		{ repo: "{owner}/{repo}", home: null },
 	);
-	expect(reads.map((r: { read: { ok: boolean } }) => r.read.ok)).toEqual([
-		true,
-		false,
-		false,
-	]);
-	expect(reads[0].read.edges.map((e: { number: number }) => e.number)).toEqual([
-		9,
-	]);
+	expect(reads.map((r) => r.read.ok)).toEqual([true, false, false]);
+	const first = reads[0]?.read;
+	if (!first?.ok) throw new Error("the first read failed");
+	expect(first.edges.map((e) => e.number)).toEqual([9]);
 	const rest = calls().filter((c) => !c.startsWith("api graphql"));
 	expect(rest.some((c) => c.includes("/issues/5/"))).toBe(false);
 	expect(rest.some((c) => c.includes("/issues/6/"))).toBe(true);

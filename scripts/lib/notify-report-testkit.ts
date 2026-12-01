@@ -1,7 +1,4 @@
-import { createRequire } from "node:module";
-
-const require = createRequire(import.meta.url);
-const { reportFile } = require("./notify-report.js");
+import { reportFile } from "./notify-report.js";
 
 export function runRecordFile(checker: string): string {
 	const report: string = reportFile(checker);

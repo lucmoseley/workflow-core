@@ -117,11 +117,13 @@ End with a one-line summary: total findings per axis, and the worst issue _withi
 A re-review is the session's call. When it runs:
 
 1. **Pick its scope.** A round-one finding is hard where the Standards axis labels it a hard violation, or the Spec axis reports it under (a), missing or partial, or (c), implemented wrongly. Baseline smells, Spec (b) scope creep and Comments findings are not hard.
-   - **No hard finding: the fix diff.** Read the `reviewed=` line of the previous round's marker, `.claude/tmp/markers/.codereview-pass-$CLAUDE_CODE_SESSION_ID`. The diff command is `git diff <reviewed> HEAD -- <every path this session wrote>`, and the commit list `git log <start point>..HEAD --oneline`. Dispatch only the axes that raised a finding.
+   - **No hard finding: the fix diff.** Read the `reviewed=` line of the previous round's marker, `.claude/tmp/markers/.codereview-pass-$CLAUDE_CODE_SESSION_ID`. The diff command is `git diff <reviewed> HEAD -- <every path this session wrote>`, and the commit list `git log <start point>..HEAD --oneline`. Dispatch only the axes that raised a finding; where none did, dispatch the Standards axis alone.
    - **Any hard finding: the whole change.** Every axis that ran in round one runs again. The diff command is `git diff <start point> HEAD -- <every path this session wrote>`.
 2. **Brief each axis on its prior findings.** Paste the findings its axis raised in the previous round. Add to its brief: "Check that each prior finding is fixed. Report new breakage the fix diff brings in. Never repeat a finding already raised."
 3. **Dispatch** as step 5 says.
 4. **Record the round**: `node scripts/write-review-marker.js --base <start point> --findings <distinct findings across every round> --reviewed $(git rev-parse HEAD)`.
+
+Skip this step where a commit touches a declared sensitive path. Its re-review finishes before the commit and is recorded as `rule:review-hold` says.
 
 ## Why separate axes
 

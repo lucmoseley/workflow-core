@@ -12,8 +12,7 @@ import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { stubGhHandler } from "./lib/gh-stub";
-
-const { runInProcess } = require("./lib/run-in-process.js");
+import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = resolve(__dirname, "suite-timings.js");
 const REPO = resolve(__dirname, "..");

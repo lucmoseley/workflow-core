@@ -1,9 +1,17 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { GIT_MODE } from "./git-mode.js";
+import {
+	listTree,
+	parseIndexEntries,
+	readCommittedFile,
+	readFileAt,
+	readObjectBatch,
+} from "./git-objects.js";
+import { isOutcomeError } from "./outcome-error.js";
 
 it("installs no process handler on load, so a suite launch's program can require it (#2493)", () => {
 	const r = spawnSync(
@@ -18,12 +26,6 @@ it("installs no process handler on load, so a suite launch's program can require
 });
 
 describe("listTree and readObjectBatch, run in a caller's directory (#2382)", () => {
-	const lib = createRequire(__filename)(
-		"./git-objects.js",
-	) as typeof import("./git-objects.js");
-	const { isOutcomeError } = createRequire(__filename)("./outcome-error.js");
-	const { GIT_MODE } = createRequire(__filename)("./git-mode.js");
-
 	let root: string;
 	beforeAll(() => {
 		root = fs.mkdtempSync(path.join(os.tmpdir(), "check-lib-tree-"));
@@ -42,7 +44,7 @@ describe("listTree and readObjectBatch, run in a caller's directory (#2382)", ()
 	});
 
 	it("lists a directory's own entries, trees and links with their modes, when not recursive", () => {
-		const entries = lib.listTree("HEAD", ["top/"], {
+		const entries = listTree("HEAD", ["top/"], {
 			cwd: root,
 			recursive: false,
 		});
@@ -56,7 +58,7 @@ describe("listTree and readObjectBatch, run in a caller's directory (#2382)", ()
 	});
 
 	it("lists every blob and link under the pathspec, when recursive", () => {
-		const entries = lib.listTree("HEAD", ["top/"], { cwd: root });
+		const entries = listTree("HEAD", ["top/"], { cwd: root });
 		expect(entries.map((e: { path: string }) => e.path)).toEqual([
 			"top/in",
 			"top/out",
@@ -65,7 +67,7 @@ describe("listTree and readObjectBatch, run in a caller's directory (#2382)", ()
 	});
 
 	it("answers a followed link with its target's blob, a link out of the repo with git's symlink type, and a missing path with null", () => {
-		const got = lib.readObjectBatch(
+		const got = readObjectBatch(
 			[
 				"HEAD:./top/in/a.md",
 				"HEAD:./top/out/x",
@@ -88,7 +90,7 @@ describe("listTree and readObjectBatch, run in a caller's directory (#2382)", ()
 	});
 
 	it("answers a link itself as a blob holding its target, when not following", () => {
-		const [link] = lib.readObjectBatch(["HEAD:top/in"], "the fixture's link", {
+		const [link] = readObjectBatch(["HEAD:top/in"], "the fixture's link", {
 			cwd: root,
 		});
 		expect([link?.type, link?.body.toString("utf8")]).toEqual(["blob", "sub"]);
@@ -96,9 +98,9 @@ describe("listTree and readObjectBatch, run in a caller's directory (#2382)", ()
 
 	it("answers under a timeout a healthy git meets (#2493)", () => {
 		const opts = { cwd: root, timeout: 30_000 };
-		expect(lib.listTree("HEAD", ["top/sub/"], opts)).toHaveLength(1);
+		expect(listTree("HEAD", ["top/sub/"], opts)).toHaveLength(1);
 		expect(
-			lib.readObjectBatch(["HEAD:top/sub/a.md"], "a", opts)[0]?.body.toString(),
+			readObjectBatch(["HEAD:top/sub/a.md"], "a", opts)[0]?.body.toString(),
 		).toBe("A body\n");
 	});
 
@@ -119,9 +121,9 @@ describe("listTree and readObjectBatch, run in a caller's directory (#2382)", ()
 		try {
 			// guess, #2493
 			const opts = { cwd: root, timeout: 200 };
-			const listed = thrown(() => lib.listTree("HEAD", [], opts));
+			const listed = thrown(() => listTree("HEAD", [], opts));
 			const batched = thrown(() =>
-				lib.readObjectBatch(["HEAD:top/sub/a.md"], "a", opts),
+				readObjectBatch(["HEAD:top/sub/a.md"], "a", opts),
 			);
 			expect(isOutcomeError(listed)).toBe(true);
 			expect(String(listed)).toMatch(/ls-tree failed/);
@@ -134,11 +136,6 @@ describe("listTree and readObjectBatch, run in a caller's directory (#2382)", ()
 });
 
 describe("readFileAt — one file's text at a revision or in the index (#3139)", () => {
-	const lib = createRequire(__filename)(
-		"./git-objects.js",
-	) as typeof import("./git-objects.js");
-	const { isOutcomeError } = createRequire(__filename)("./outcome-error.js");
-
 	let root: string;
 	const git = (...args: string[]) =>
 		execFileSync("git", args, { cwd: root, stdio: "ignore" });
@@ -157,8 +154,8 @@ describe("readFileAt — one file's text at a revision or in the index (#3139)",
 	});
 
 	it("reads the committed text at a revision and the staged text from the index", () => {
-		expect(lib.readFileAt("HEAD", "dir/f", { cwd: root })).toBe("committed\n");
-		expect(lib.readFileAt("", "dir/f", { cwd: root })).toBe("staged\n");
+		expect(readFileAt("HEAD", "dir/f", { cwd: root })).toBe("committed\n");
+		expect(readFileAt("", "dir/f", { cwd: root })).toBe("staged\n");
 	});
 
 	it("reads the text at a tree id, as the index side of --against names its tree (#6237)", () => {
@@ -166,22 +163,28 @@ describe("readFileAt — one file's text at a revision or in the index (#3139)",
 			cwd: root,
 			encoding: "utf8",
 		}).trim();
-		expect(lib.readFileAt(tree, "dir/f", { cwd: root })).toBe("committed\n");
+		expect(readFileAt(tree, "dir/f", { cwd: root })).toBe("committed\n");
+	});
+
+	it("answers undefined where the revision names a blob, neither commit nor tree", () => {
+		const blob = execFileSync("git", ["rev-parse", "HEAD:dir/f"], {
+			cwd: root,
+			encoding: "utf8",
+		}).trim();
+		expect(readFileAt(blob, "dir/f", { cwd: root })).toBeUndefined();
 	});
 
 	it("answers null where the path is absent, at a revision and in the index", () => {
-		expect(lib.readFileAt("HEAD", "gone", { cwd: root })).toBeNull();
-		expect(lib.readFileAt("", "gone", { cwd: root })).toBeNull();
+		expect(readFileAt("HEAD", "gone", { cwd: root })).toBeNull();
+		expect(readFileAt("", "gone", { cwd: root })).toBeNull();
 	});
 
 	it("answers undefined where the revision names no commit or tree, an unborn HEAD included", () => {
-		expect(
-			lib.readFileAt("no-such-rev", "dir/f", { cwd: root }),
-		).toBeUndefined();
+		expect(readFileAt("no-such-rev", "dir/f", { cwd: root })).toBeUndefined();
 		const unborn = fs.mkdtempSync(path.join(os.tmpdir(), "check-lib-unborn-"));
 		try {
 			execFileSync("git", ["init", "-q", "."], { cwd: unborn });
-			expect(lib.readFileAt("HEAD", "f", { cwd: unborn })).toBeUndefined();
+			expect(readFileAt("HEAD", "f", { cwd: unborn })).toBeUndefined();
 		} finally {
 			fs.rmSync(unborn, { recursive: true, force: true });
 		}
@@ -190,7 +193,7 @@ describe("readFileAt — one file's text at a revision or in the index (#3139)",
 	it("throws BROKEN through readCommittedFile where the revision names no commit or tree, null still for an absent path", () => {
 		let thrown: unknown;
 		try {
-			lib.readCommittedFile("no-such-rev", "dir/f", { cwd: root });
+			readCommittedFile("no-such-rev", "dir/f", { cwd: root });
 		} catch (e) {
 			thrown = e;
 		}
@@ -198,7 +201,7 @@ describe("readFileAt — one file's text at a revision or in the index (#3139)",
 		expect((thrown as Error).message).toBe(
 			"no-such-rev names no commit or tree",
 		);
-		expect(lib.readCommittedFile("HEAD", "gone", { cwd: root })).toBeNull();
+		expect(readCommittedFile("HEAD", "gone", { cwd: root })).toBeNull();
 	});
 
 	it("throws BROKEN where a revision or the index holds a submodule at the path", () => {
@@ -208,11 +211,11 @@ describe("readFileAt — one file's text at a revision or in the index (#3139)",
 		}).trim();
 		git("update-index", "--add", "--cacheinfo", `160000,${sha},sub`);
 		try {
-			expect(() => lib.readFileAt("", "sub", { cwd: root })).toThrow(
+			expect(() => readFileAt("", "sub", { cwd: root })).toThrow(
 				"sub at the index is not a file",
 			);
 			git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "s");
-			expect(() => lib.readFileAt("HEAD", "sub", { cwd: root })).toThrow(
+			expect(() => readFileAt("HEAD", "sub", { cwd: root })).toThrow(
 				"sub at HEAD is not a file",
 			);
 		} finally {
@@ -224,7 +227,7 @@ describe("readFileAt — one file's text at a revision or in the index (#3139)",
 	it("throws BROKEN where the path holds no file", () => {
 		let thrown: unknown;
 		try {
-			lib.readFileAt("HEAD", "dir", { cwd: root });
+			readFileAt("HEAD", "dir", { cwd: root });
 		} catch (e) {
 			thrown = e;
 		}
@@ -234,10 +237,6 @@ describe("readFileAt — one file's text at a revision or in the index (#3139)",
 });
 
 describe("parseIndexEntries — one git ls-files --stage line each (#5737)", () => {
-	const { parseIndexEntries } = createRequire(__filename)(
-		"./git-objects.js",
-	) as typeof import("./git-objects.js");
-	const { isOutcomeError } = createRequire(__filename)("./outcome-error.js");
 	const oid = "a".repeat(40);
 
 	it("reads mode, oid, stage and a path holding a tab or a newline", () => {

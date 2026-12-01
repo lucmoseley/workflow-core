@@ -1,10 +1,14 @@
-import { createRequire } from "node:module";
 import path from "node:path";
-
-const require = createRequire(import.meta.url);
-const inflight = require("./lib/test-inflight.js");
-const { TIMINGS_ENV, createTimings } = require("./lib/test-file-timings.js");
-const { fillRunReport } = require("./lib/suite-handoff.js");
+import { fillRunReport } from "./lib/suite-handoff.js";
+import { createTimings, TIMINGS_ENV } from "./lib/test-file-timings.js";
+import {
+	beat,
+	begin,
+	clear,
+	enter,
+	leave,
+	schedule,
+} from "./lib/test-inflight.js";
 
 type SlowFile = import("./lib/test-file-timings.js").SlowFile;
 
@@ -23,8 +27,8 @@ export default class TestInflightReporter {
 	}
 
 	onTestRunStart(specifications: readonly ModuleLike[] = []) {
-		inflight.begin(this.root);
-		inflight.schedule(
+		begin(this.root);
+		schedule(
 			this.root,
 			specifications.map((s) => s?.moduleId),
 		);
@@ -32,37 +36,37 @@ export default class TestInflightReporter {
 	}
 
 	onTestModuleQueued(module: ModuleLike) {
-		inflight.enter(this.root, module?.moduleId, "loading");
+		enter(this.root, module?.moduleId, "loading");
 		this.timings.start(module?.moduleId, performance.now());
 	}
 
 	onTestModuleCollected(module: ModuleLike) {
-		inflight.enter(this.root, module?.moduleId, "running its tests");
+		enter(this.root, module?.moduleId, "running its tests");
 	}
 
 	onTestModuleEnd(module: ModuleLike) {
-		inflight.leave(this.root, module?.moduleId);
+		leave(this.root, module?.moduleId);
 		this.timings.end(module?.moduleId, performance.now());
 	}
 
 	onTestCaseReady() {
-		inflight.beat(this.root);
+		beat(this.root);
 	}
 
 	onTestCaseResult() {
-		inflight.beat(this.root);
+		beat(this.root);
 	}
 
 	onHookStart() {
-		inflight.beat(this.root);
+		beat(this.root);
 	}
 
 	onHookEnd() {
-		inflight.beat(this.root);
+		beat(this.root);
 	}
 
 	onTestRunEnd() {
-		inflight.clear(this.root);
+		clear(this.root);
 		this.timings.save(process.env[TIMINGS_ENV]);
 		try {
 			fillRunReport({

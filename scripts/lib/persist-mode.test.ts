@@ -1,19 +1,14 @@
 // @vitest-environment node
 
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readProcStartOf } from "./arbiter-proc.js";
+import { readReport } from "./notify-report.js";
+import { persisting } from "./persist-mode.js";
 import { runInProcess } from "./run-in-process";
 
-const require_ = createRequire(__filename);
-const notify = require_(
-	"./notify-report.js",
-) as typeof import("./notify-report.js");
-const { readProcStartOf } = require_(
-	"./arbiter-proc.js",
-) as typeof import("./arbiter-proc.js");
 const CHECK_LIB = path.resolve(__dirname, "check.js");
 const REAPER = path.resolve(__dirname, "..", "reap-finished-sessions.js");
 const CHECKER_KEY = "persist-gate-fixture";
@@ -96,7 +91,7 @@ function persistedBy(
 		},
 	});
 	return {
-		persisted: notify.readReport(key) !== null,
+		persisted: readReport(key) !== null,
 		silent: r.stdout === "",
 		said: `${r.stdout}${r.stderr}` !== "",
 	};
@@ -165,7 +160,6 @@ describe("the reaper's --dry-run limb", () => {
 	});
 
 	it("is the caller's, not the shared gate's", () => {
-		const { persisting } = require_("./persist-mode.js");
 		vi.stubEnv("WFC_NOTIFY_PERSIST", "1");
 		expect(persisting(["--notify", "--dry-run"])).toBe(true);
 		expect(

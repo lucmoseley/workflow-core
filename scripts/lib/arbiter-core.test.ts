@@ -1,7 +1,6 @@
 // @vitest-environment node
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import path from "node:path";
 import { assert, describe, expect, it, vi } from "vitest";
 import {
@@ -20,7 +19,9 @@ import {
 	store,
 } from "./arbiter-testkit";
 import { defineTemplate, emptyRepoTemplate } from "./git-fixture";
+import { markersDir as markersUnder } from "./marker-root.js";
 import { noop } from "./noop.js";
+import { projectSlug } from "./project-slug.js";
 import { shellQuote } from "./sh-quote.mts";
 
 const sb = freshSandbox();
@@ -177,8 +178,6 @@ describe("repoRoot normalises the trailing slash (mantahostels#1905)", () => {
 });
 
 describe("every seat's state lives in the first seat's store (#383)", () => {
-	const { projectSlug } = createRequire(import.meta.url)("./project-slug.js");
-
 	const seat = (name: string) => path.join(path.dirname(sb.home), name);
 	const stateIn = (dir: string) =>
 		path.join(dir, "projects", projectSlug(sb.repo));
@@ -787,8 +786,7 @@ describe("several config dirs — a neighbour plan's sessions registry (mantahos
 
 	const liveNextDoor = (sessionId: string) => liveIn(neighbour(), sessionId);
 
-	const markersDir = () =>
-		createRequire(__filename)("./marker-root.js").markersDir(sb.repo);
+	const markersDir = () => markersUnder(sb.repo);
 
 	const agedMarker = (sessionId: string) => {
 		const full = path.join(markersDir(), `.concision-base-${sessionId}`);

@@ -2,18 +2,20 @@
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { readProcStartOf } from "./lib/arbiter-proc";
+import { recordObservation } from "./lib/arbiter-store.js";
 import {
 	AS_ROOT,
 	buildLockRecord,
 	registerSession,
 } from "./lib/arbiter-testkit";
+import { REFUSAL_NAMED_MAX } from "./lib/dirty-tree.js";
 import { cutWorktree, defineTemplate } from "./lib/git-fixture";
+import { markersDir } from "./lib/marker-root.js";
 import { runInProcess } from "./lib/run-in-process";
 import { shellQuote } from "./lib/sh-quote.mts";
 import { readStopGuardBlock, type StopBlock } from "./lib/stop-guard-testkit";
@@ -25,9 +27,6 @@ import {
 	buildToolCall,
 } from "./lib/transcript-testkit";
 
-const require_ = createRequire(__filename);
-const { REFUSAL_NAMED_MAX } = require_("./lib/dirty-tree.js");
-const arbiter = require_("./lib/arbiter-store.js");
 // code-edges loads: lib/hook-block.js
 
 const GUARD = path.join(__dirname, "guard-uncommitted-work.js");
@@ -533,7 +532,12 @@ describe("a live neighbour's observation subtracts the path (mantahostels#2282)"
 		vi.stubEnv("CLAUDE_PROJECT_DIR", root);
 		vi.stubEnv("CLAUDE_CONFIG_DIR", path.join(root, ".claude-home"));
 		try {
-			const sha = arbiter.recordObservation(rel, { sessionId: owner });
+			const sha = recordObservation(rel, {
+				sessionId: owner,
+				pid: null,
+				procStart: null,
+				durable: false,
+			});
 			expect(sha, `no observation was minted for ${rel}`).not.toBeNull();
 		} finally {
 			vi.stubEnv("CLAUDE_PROJECT_DIR", CLAUDE_PROJECT_DIR);
@@ -611,10 +615,7 @@ describe("the spent block cap stands the oracle down (mantahostels#2383)", () =>
 	const mine = "tracked.md";
 
 	const counter = () =>
-		path.join(
-			require_("./lib/marker-root.js").markersDir(root),
-			`.uncommitted-nagged-${sid}`,
-		);
+		path.join(markersDir(root), `.uncommitted-nagged-${sid}`);
 
 	it("does not spend the oracle once the block cap is spent", () => {
 		const marker = path.join(root, "oracle-ran");
@@ -937,7 +938,7 @@ describe("the `waiting:` stand-down (mantahostels#2567)", () => {
 		dirty("tracked.md");
 		const file = transcript([userTurn, bashLaunch, buildSay(handoff)]);
 		run(root, {}, { last_assistant_message: handoff, transcript_path: file });
-		const markers = require_("./lib/marker-root.js").markersDir(root);
+		const markers = markersDir(root);
 		const counters = fs
 			.readdirSync(markers)
 			.filter((f) => f.startsWith(".uncommitted-nagged-"));

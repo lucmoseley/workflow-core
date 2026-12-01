@@ -1,7 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-
-const { projectSlug } = require("./project-slug.js");
+import { projectSlug } from "./project-slug.js";
 
 export const claimStoreOf = (configDir: string, checkout: string) =>
 	path.join(configDir, "projects", projectSlug(checkout), "issue-claims");

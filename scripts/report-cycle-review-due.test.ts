@@ -7,11 +7,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import { coreFile } from "./lib/core-path-testkit";
 import { stubGhScript } from "./lib/gh-stub";
 import { fakeIssueBody } from "./lib/issue-body-testkit";
+import { basisFaults, isGateHolding } from "./lib/issue-gate.js";
 import { runInProcess } from "./lib/run-in-process";
 import { shellQuote } from "./lib/sh-quote.mts";
-
-const { LABEL, parseCycles, verdict } = require("./report-cycle-review-due.js");
-const { basisFaults, isGateHolding } = require("./lib/issue-gate.js");
+import { LABEL, parseCycles, verdict } from "./report-cycle-review-due.js";
 
 const SCRIPT = path.join(__dirname, "report-cycle-review-due.js");
 const ISSUES_FAKE = path.join(__dirname, "lib", "gh-issues-fake.js");

@@ -2,20 +2,29 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-const {
+import type { MemoryBreakdown } from "./admission.js";
+import {
+	type AdmissionVerdict,
+	buildBlockText,
+	buildTickRecord,
+	buildVerdict,
+	readConcurrencyStatus,
+	readout,
+	type TickMemory,
+	type TickRecord,
+	tickLimb,
+	type UnlistedDir,
+	type UnlistedRead,
+} from "./concurrency.js";
+import {
+	type Decision,
 	FULL,
 	NOTHING_LAUNCHABLE,
 	PROBE_HOLD_WAIT,
-} = require("./refill-decide.js");
-const {
-	buildBlockText,
-	buildVerdict,
-	readout,
-	buildTickRecord,
-	readConcurrencyStatus,
-	tickLimb,
-} = require("./concurrency.js");
+	type TickInput,
+} from "./refill-decide.js";
+import { buildSizedSeat } from "./refill-loop-fixture";
+import type { WindowsRead } from "./windows-memory.js";
 
 const T0 = Date.parse("2026-10-28T00:00:00Z");
 const MIN = 60 * 1000;
@@ -39,55 +48,142 @@ const buildMinute = (ms: number, sessions: number | null) => ({
 	ts: iso(ms),
 	sessions,
 });
+const tickMemory = (): TickMemory => {
+	const { memory } = record({
+		input: buildInput(),
+		decision: buildIdle("no free slot"),
+		admission: buildAdmission(),
+	});
+	if (!memory) throw new Error("a tick read on an admission records memory");
+	return { ...memory, largest: { name: "non-session processes", mb: 1400 } };
+};
+
 const buildTickAt = (
 	ms: number,
 	binding: string | null,
 	also: string[] = [],
-) => ({
+): TickRecord & { memory: TickMemory } => ({
 	at: iso(ms),
 	live: 4,
 	ceiling: 6,
-	binding: binding && { limit: binding, why: `${binding} why` },
+	working: null,
+	binding: binding === null ? null : { limit: binding, why: `${binding} why` },
 	also: also.map((limit) => ({ limit, why: `${limit} why` })),
-	memory: { largest: { name: "non-session processes", mb: 1400 } },
+	memory: tickMemory(),
 });
 
-const buildSeat = (week: number, session: number, fits = 9) => ({
-	seat: "s",
-	week,
-	session,
-	weekFull: week >= FULL,
-	sessionFull: session >= FULL,
-	sessionResets: null,
-	fits,
-});
-const buildInput = (over: Record<string, unknown> = {}) => ({
+const buildSeat = (week: number, session: number, fits = 9) =>
+	buildSizedSeat("s", week, session, fits);
+const buildInput = (over: Partial<TickInput> = {}): TickInput => ({
 	now: T0,
+	mode: "away",
+	runFrom: T0,
+	stopRequested: false,
+	frontier: [],
+	retroBundles: [],
+	running: [],
 	freeSlots: 0,
 	seats: [buildSeat(10, 10)],
 	overflow: [],
+	history: [],
+	lastActAt: {},
 	...over,
 });
-const buildIdle = (reason: string) => ({
+const buildLaunched = (count: number): Decision => ({
+	launches: Array.from({ length: count }, (_, i) => ({
+		root: "/r",
+		issues: [i + 1],
+		prompt: `/implement ${i + 1}`,
+		model: "opus",
+		seat: "s",
+		reason: "soonest reset",
+	})),
+	skipped: [],
+	idle: null,
+	held: [],
+	resumes: [],
+});
+const buildIdle = (reason: string): Decision => ({
 	launches: [],
 	skipped: [],
 	idle: { reason, detail: "" },
+	held: [],
+	resumes: [],
 });
-const buildAdmission = (over: Record<string, unknown> = {}) => ({
+const emptyRow = { mb: 0, unknown: null };
+const LIVE_COUNT = 6;
+const MEMORY: MemoryBreakdown = {
+	totalMb: null,
+	rounding: "",
+	free: emptyRow,
+	live: { ...emptyRow, count: LIVE_COUNT, mb: 3600 },
+	other: { ...emptyRow, mb: 1400, overlapMb: 0, largest: [] },
+	pool: { ...emptyRow, mb: 300, drift: [] },
+	finished: {
+		...emptyRow,
+		count: 0,
+		reapable: null,
+		reapableUnknown: null,
+	},
+	unlisted: { ...emptyRow, count: 0, dirs: [] },
+	slots: { unknown: null },
+	cpu: {
+		full: false,
+		slots: 2,
+		sessions: 6,
+		ceiling: 12,
+		idleSpares: null,
+		unknown: null,
+	},
+};
+
+const buildAdmission = (
+	over: Partial<AdmissionVerdict> = {},
+): AdmissionVerdict => ({
+	ok: true,
 	slots: 0,
+	admit: false,
+	reason: "no slot",
+	availableMb: 4000,
+	reservedMb: 0,
+	reclaimedMb: 0,
+	budgetMb: 2800,
+	byMemory: 1,
 	memorySlots: 1,
 	drawNeedMb: 2000,
+	nextNeedMb: 2400,
 	floorMb: 794,
 	marginMb: 300,
 	held: [],
+	landerMb: 0,
+	gateMb: 0,
+	heldRunMb: 0,
+	dispatcherMb: 0,
+	typecheckReserveMb: 0,
+	windowsChargeMb: 0,
+	windowsCapped: false,
+	testsHeld: 0,
+	windows: { state: "absent" },
+	guestFreeMb: null,
+	noProcessCharged: 0,
+	reclaimableError: null,
+	sessions: 6,
+	processes: null,
+	processesError: null,
+	cpuIsSoleHold: false,
+	suites: 0,
+	hungJobs: [],
+	allowanceWarning: null,
 	load: { overloaded: false, load1: 3, ceiling: 48 },
-	cpu: { full: false, slots: 2, sessions: 6, ceiling: 12 },
-	memory: {
-		live: { count: 6, mb: 3600 },
-		other: { mb: 1400 },
-		pool: { mb: 300 },
-		finished: { mb: 0 },
+	cpu: {
+		full: false,
+		slots: 2,
+		sessions: 6,
+		ceiling: 12,
+		idleSpares: null,
+		unknown: null,
 	},
+	memory: MEMORY,
 	...over,
 });
 
@@ -281,13 +377,21 @@ describe("readout's verdict (#3317)", () => {
 });
 
 describe("the unlisted watch (#3322, #3496, #3507)", () => {
-	const buildRow = (count: number | null, unknown: string | null = null) => ({
+	type Kept = UnlistedRead & { dirs: UnlistedDir[] };
+	const buildRow = (
+		count: number | null,
+		unknown: string | null = null,
+	): Kept => ({
 		count,
 		mb: count && count * 450,
 		unknown,
 		dirs: [],
 	});
-	const block = (age: number, kept: unknown, live: unknown = unread) =>
+	const block = (
+		age: number,
+		kept: Kept | null,
+		live: UnlistedRead | (() => UnlistedRead) = unread,
+	) =>
 		buildBlockText(
 			readout({
 				ticks: [
@@ -347,7 +451,7 @@ describe("the unlisted watch (#3322, #3496, #3507)", () => {
 			decision: buildIdle("no free slot"),
 			admission: buildAdmission({
 				memory: {
-					...buildAdmission().memory,
+					...MEMORY,
 					unlisted: {
 						count: null,
 						mb: null,
@@ -377,7 +481,7 @@ describe("the unlisted watch (#3322, #3496, #3507)", () => {
 			input: buildInput(),
 			decision: buildIdle("no free slot"),
 			admission: buildAdmission({
-				memory: { ...buildAdmission().memory, unlisted: counted },
+				memory: { ...MEMORY, unlisted: counted },
 			}),
 		});
 		const r = readout({
@@ -407,7 +511,7 @@ describe("the unlisted watch (#3322, #3496, #3507)", () => {
 		},
 	);
 
-	it.each<[string, number, unknown, unknown]>([
+	it.each<[string, number, Kept | null, UnlistedRead | (() => UnlistedRead)]>([
 		["reads none", MIN, buildRow(0), unread],
 		["carries no row", MIN, null, unread],
 		[
@@ -422,7 +526,11 @@ describe("the unlisted watch (#3322, #3496, #3507)", () => {
 });
 
 describe("a tick's failing limits, in their fixed order (#3317)", () => {
-	it.each([
+	it.each<{
+		name: string;
+		tick: Parameters<typeof record>[0];
+		limits: string[];
+	}>([
 		{
 			name: "orders every failing gate from the frontier to CPU",
 			tick: {
@@ -430,7 +538,14 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 				decision: buildIdle(NOTHING_LAUNCHABLE),
 				admission: buildAdmission({
 					memorySlots: 0,
-					cpu: { full: true, slots: 0, sessions: 12, ceiling: 12 },
+					cpu: {
+						full: true,
+						slots: 0,
+						sessions: 12,
+						ceiling: 12,
+						idleSpares: null,
+						unknown: null,
+					},
 				}),
 			},
 			limits: ["empty frontier", "memory", "CPU"],
@@ -542,7 +657,7 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 			name: "finds nothing failing on a tick that launched",
 			tick: {
 				input: buildInput({ freeSlots: 2 }),
-				decision: { launches: [{}], skipped: [], idle: null },
+				decision: buildLaunched(1),
 				admission: buildAdmission({ slots: 2 }),
 			},
 			limits: [],
@@ -558,11 +673,9 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 		},
 	])("$name", ({ tick, limits }) => {
 		const r = record(tick);
-		expect(
-			[r.binding, ...r.also]
-				.filter(Boolean)
-				.map((f: { limit: string }) => f.limit),
-		).toEqual(limits);
+		expect([r.binding, ...r.also].flatMap((f) => (f ? [f.limit] : []))).toEqual(
+			limits,
+		);
 	});
 
 	it("records the first as binding, the rest as also, and memory's largest holder", () => {
@@ -579,7 +692,14 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 						term: "lander",
 					},
 				],
-				cpu: { full: true, slots: 0, sessions: 12, ceiling: 12 },
+				cpu: {
+					full: true,
+					slots: 0,
+					sessions: 12,
+					ceiling: 12,
+					idleSpares: null,
+					unknown: null,
+				},
 			}),
 		});
 		expect(r).toMatchObject({
@@ -596,7 +716,12 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 	});
 
 	it("carries the Windows reading, the guest's free memory, the type-check reserve and the no-process sessions charged it judged on (#4956, #5706)", () => {
-		const windows = { state: "fresh", mb: 1100, ageS: 40, pagesIn: 2000 };
+		const windows: WindowsRead = {
+			state: "fresh",
+			mb: 1100,
+			ageS: 40,
+			pagesIn: 2000,
+		};
 		const r = record({
 			input: buildInput(),
 			decision: buildIdle("no free slot"),
@@ -636,7 +761,7 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 			decision: buildIdle("no free slot"),
 			admission: buildAdmission({
 				memory: {
-					...buildAdmission().memory,
+					...MEMORY,
 					unlisted: { ...unlisted, unknown: null },
 				},
 			}),
@@ -648,7 +773,13 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 		limit: "memory",
 		why: "admission's verdict carried no slot count or breakdown, so its fit is unknown",
 	};
-	it.each([
+	it.each<{
+		name: string;
+		over: Partial<AdmissionVerdict>;
+		live: number | null;
+		ceiling: number | null;
+		failing: { limit: string; why: string }[];
+	}>([
 		{
 			name: "no slots",
 			over: { slots: undefined },
@@ -703,7 +834,7 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 		) =>
 			buildTickRecord({
 				input: buildInput({ freeSlots: 0, typedSeat }),
-				decision: { launches: [], skipped: [], idle: null },
+				decision: buildLaunched(0),
 				admission: buildAdmission({ slots: 0 }),
 				liveChange: 0,
 				agents: rows,
@@ -739,35 +870,33 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 	it("counts the tick's own launches as live, leaving the ceiling where admission set it (#3770)", () => {
 		const r = buildTickRecord({
 			input: buildInput({ freeSlots: 2 }),
-			decision: { launches: [{}, {}], skipped: [], idle: null },
+			decision: buildLaunched(2),
 			admission: buildAdmission({ slots: 2 }),
 			liveChange: 2,
 			agents: null,
 			argvOf: noArgv,
 		});
-		const { count } = buildAdmission().memory.live;
-		expect(r.live).toBe(count + 2);
-		expect(r.ceiling).toBe(count + 2);
+		expect(r.live).toBe(LIVE_COUNT + 2);
+		expect(r.ceiling).toBe(LIVE_COUNT + 2);
 	});
 
 	it("takes a session the tick stopped off the live count, leaving the ceiling where admission set it (#3778)", () => {
 		const r = buildTickRecord({
 			input: buildInput({ freeSlots: 0 }),
-			decision: { launches: [], skipped: [], idle: null },
+			decision: buildLaunched(0),
 			admission: buildAdmission({ slots: 0 }),
 			liveChange: -1,
 			agents: null,
 			argvOf: noArgv,
 		});
-		const { count } = buildAdmission().memory.live;
-		expect(r.live).toBe(count - 1);
-		expect(r.ceiling).toBe(count);
+		expect(r.live).toBe(LIVE_COUNT - 1);
+		expect(r.ceiling).toBe(LIVE_COUNT);
 	});
 
 	it("says the last tick filled the free slots, not that one is free, where its launches reached the ceiling (#3770)", () => {
 		const tick = buildTickRecord({
 			input: buildInput({ freeSlots: 2 }),
-			decision: { launches: [{}, {}], skipped: [], idle: null },
+			decision: buildLaunched(2),
 			admission: buildAdmission({ slots: 2 }),
 			liveChange: 2,
 			agents: null,
@@ -797,7 +926,7 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 			argvOf: noArgv,
 		});
 		expect(r.working).toBe(2);
-		expect(r.live).toBe(buildAdmission().memory.live.count);
+		expect(r.live).toBe(LIVE_COUNT);
 	});
 
 	it("counts the listing's interactive rows whose process runs claude --print as print runs, apart from working (#5973)", () => {
@@ -966,7 +1095,14 @@ describe("tickLimb (#5196)", () => {
 		[
 			"sessions",
 			buildAdmission({
-				cpu: { full: true, slots: 0, sessions: 12, ceiling: 12 },
+				cpu: {
+					full: true,
+					slots: 0,
+					sessions: 12,
+					ceiling: 12,
+					idleSpares: null,
+					unknown: null,
+				},
 			}),
 		],
 		["memory", buildAdmission({ memorySlots: 0 })],

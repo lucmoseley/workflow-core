@@ -1,23 +1,31 @@
 import { describe, expect, it } from "vitest";
-
-const {
-	IDLE_DAYS,
+import type {
+	IssueReading,
+	LoopReading,
+	TrackerFinding,
+	TrackerRead,
+} from "./idle-efforts.js";
+import {
+	buildFindingRecords,
 	buildIdleLines,
 	buildIdleReport,
 	buildLiveLoopWait,
 	buildReadings,
 	findIdleEfforts,
-	buildFindingRecords,
+	IDLE_DAYS,
 	parseIssueNodes,
 	stoppedRunOf,
-} = require("./idle-efforts.js");
-const { PROBE_HELD } = require("./launch-room.js");
-const {
+} from "./idle-efforts.js";
+import { PROBE_HELD } from "./launch-room.js";
+import type { ParkMarkerRead } from "./parked.js";
+import {
 	buildLimitCapHoldWhy,
 	buildLoopWait,
 	buildPausedWaitText,
 	decideTick,
-} = require("./refill-decide.js");
+} from "./refill-decide.js";
+import { buildSizedSeat, ticked } from "./refill-loop-fixture";
+import type { Hold } from "./refill-state.js";
 
 const LIMIT_PARK_CAP = 2;
 
@@ -45,6 +53,8 @@ const buildTracker = (
 	repo: REPO,
 	served: true,
 	probeHeld: false,
+	holdsUnread: false,
+	loopWait: null,
 	issues,
 	error: null,
 	...over,
@@ -148,13 +158,9 @@ describe("findIdleEfforts", () => {
 				"o/core#2": { why, since: NOW - IDLE_MS },
 			},
 		)[0].idle;
-		expect(
-			idle.map((i: { number: number; skip: string; idleMs: number }) => [
-				i.number,
-				i.skip,
-				i.idleMs,
-			]),
-		).toEqual([[1, why, 3 * DAY]]);
+		expect(idle.map((i) => [i.number, i.skip, i.idleMs])).toEqual([
+			[1, why, 3 * DAY],
+		]);
 	});
 
 	it("counts a held issue whose open children all wait (#3838)", () => {
@@ -179,13 +185,9 @@ describe("findIdleEfforts", () => {
 				"o/core#3": { why, since: NOW - DAY },
 			},
 		);
-		expect(
-			idle.map((i: { number: number; skip: string; idleMs: number }) => [
-				i.number,
-				i.skip,
-				i.idleMs,
-			]),
-		).toEqual([[1, why, 5 * DAY]]);
+		expect(idle.map((i) => [i.number, i.skip, i.idleMs])).toEqual([
+			[1, why, 5 * DAY],
+		]);
 	});
 
 	it("reads a hold under 2 days as its container's activity, so an old launch beneath it does not name the container (#3838)", () => {
@@ -371,30 +373,25 @@ describe("buildIdleLines", () => {
 	});
 
 	describe("a loop launching no row whatever its rank (#3920)", () => {
-		const spentSeat = {
-			seat: "a",
-			week: 100,
-			session: 10,
-			weekFull: true,
-			sessionFull: false,
-			fits: null,
-		};
+		const spentSeat = buildSizedSeat("a", 100, 10, null);
 		const waitOf = (over: Record<string, unknown>) =>
 			buildLoopWait(
-				decideTick({
-					now: NOW,
-					mode: "normal",
-					runFrom: NOW,
-					stopRequested: false,
-					frontier: [],
-					retroBundles: [],
-					running: [],
-					freeSlots: 2,
-					seats: [spentSeat],
-					history: [],
-					lastActAt: {},
-					...over,
-				}).idle,
+				ticked(
+					decideTick({
+						now: NOW,
+						mode: "normal",
+						runFrom: NOW,
+						stopRequested: false,
+						frontier: [],
+						retroBundles: [],
+						running: [],
+						freeSlots: 2,
+						seats: [spentSeat],
+						history: [],
+						lastActAt: {},
+						...over,
+					}),
+				).idle,
 			);
 		const lineOf = (
 			loopWait: string | null,
@@ -602,7 +599,7 @@ describe("buildFindingRecords", () => {
 			{
 				code: "IDLE-EFFORTS",
 				text: "o/product: 1 effort(s) idle past 2 days",
-				data: { repo: OTHER, idle: f[1].idle },
+				data: { repo: OTHER, loopWait: null, idle: f[1].idle },
 			},
 		]);
 	});
@@ -615,8 +612,8 @@ describe("buildReadings", () => {
 		recent: number[][] = [],
 	) => ({ root, launchTimes: new Map(launchTimes), recent });
 	const read = (
-		trackers: Record<string, unknown>[],
-		loop: Record<string, unknown> = {},
+		trackers: (Partial<TrackerRead> & { repo: string })[],
+		loop: Partial<LoopReading> = {},
 	) =>
 		buildReadings({
 			rootsOf: new Map([
@@ -691,12 +688,21 @@ describe("buildReadings", () => {
 		const parkedIssue = buildIssue(7, {
 			labels: ["takes:implement", "parked"],
 		});
-		const buildCapMarker = (writtenAt: number) => ({
+		const buildMarker = (writtenAt: number): ParkMarkerRead => ({
 			issues: [7],
+			job: null,
+			sessionId: "s",
 			writtenAt,
+		});
+		const buildCapMarker = (writtenAt: number) => ({
+			...buildMarker(writtenAt),
 			limitParks: LIMIT_PARK_CAP,
 		});
-		const idleOf = (issues: object[], markers: object[], held: object[] = []) =>
+		const idleOf = (
+			issues: IssueReading[],
+			markers: ParkMarkerRead[],
+			held: Hold[] = [],
+		) =>
 			findIdleEfforts(
 				read([{ repo: REPO, issues, markers: [markers] }], { held }),
 			)[0].idle;
@@ -729,7 +735,7 @@ describe("buildReadings", () => {
 		});
 
 		it("still excludes a parked question, its marker holding no count", () => {
-			const question = { issues: [7], writtenAt: NOW - 3 * DAY };
+			const question = buildMarker(NOW - 3 * DAY);
 			expect(idleOf([parkedIssue], [question])).toEqual([]);
 		});
 
@@ -742,14 +748,14 @@ describe("buildReadings", () => {
 		});
 
 		it("reads the newest marker listing it, so a later question park ends the hold", () => {
-			const question = { issues: [7], writtenAt: NOW - 3 * DAY };
+			const question = buildMarker(NOW - 3 * DAY);
 			expect(
 				idleOf([parkedIssue], [buildCapMarker(NOW - 5 * DAY), question]),
 			).toEqual([]);
 		});
 
 		it("holds it where any one checkout's newest marker is at the cap, as the loop routes per checkout", () => {
-			const question = { issues: [7], writtenAt: NOW - DAY };
+			const question = buildMarker(NOW - DAY);
 			const [only] = findIdleEfforts(
 				read([
 					{
@@ -964,7 +970,7 @@ describe("buildIdleReport", () => {
 		stampNow: null,
 	};
 	const reportAtStart = (
-		trackerFindings: unknown[],
+		trackerFindings: TrackerFinding[],
 		deliveredStamp: string | null,
 		day: string,
 	) =>
@@ -980,15 +986,19 @@ describe("buildIdleReport", () => {
 		title: `issue ${number}`,
 		idleMs: 3 * DAY,
 		urgent: false,
+		heldAtCap: false,
+		heldOnLimit: false,
 		skip: null,
 	});
 	const buildFinding = (
 		repo: string,
 		numbers: number[],
 		error: string | null = null,
-	) => ({
+	): TrackerFinding => ({
 		repo,
 		served: true,
+		holdsUnread: false,
+		loopWait: null,
 		error,
 		idle: numbers.map(buildIdle),
 	});
@@ -1045,7 +1055,7 @@ describe("buildIdleReport", () => {
 			"The refill loop is not running, so it serves no tracker. node scripts/refill-loop.js start restarts it.";
 		const stopKey = "refill-loop stopped 5";
 		const stoppedAtStart = (
-			trackerFindings: unknown[],
+			trackerFindings: TrackerFinding[],
 			deliveredStamp: string | null,
 			day: string,
 			{ held = false, stoppedRun = 5 as number | null } = {},

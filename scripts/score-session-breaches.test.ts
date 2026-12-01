@@ -4,23 +4,23 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { Needle, Subject } from "./lib/guard-fires.js";
-import { runInProcess } from "./lib/run-in-process";
-
-const {
-	registeredGuards,
-	readRegisteredGuardSubjects,
-} = require("./lib/guard-fires.js");
-const { readHooksAt, mergeHooks } = require("./lib/core-hooks.js");
-const {
-	STOP_CLASS,
-	JOB_DIR,
-	MOVED,
-	MIXED,
+import {
 	DENY_GUARD_JOIN,
 	guardNameOf,
-} = require("./lib/breach-score-rule.js");
-const { readDispatchRows } = require("./lib/guard-cores.js");
+	JOB_DIR,
+	MIXED,
+	MOVED,
+	STOP_CLASS,
+} from "./lib/breach-score-rule.js";
+import { mergeHooks, readHooksAt } from "./lib/core-hooks.js";
+import { readDispatchRows } from "./lib/guard-cores.js";
+import {
+	type Needle,
+	readRegisteredGuardSubjects,
+	registeredGuards,
+	type Subject,
+} from "./lib/guard-fires.js";
+import { runInProcess } from "./lib/run-in-process";
 
 const ROOT = path.resolve(__dirname, "..");
 const cliPath = path.join(ROOT, "scripts", "score-session-breaches.js");

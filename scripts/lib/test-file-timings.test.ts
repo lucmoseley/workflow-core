@@ -3,8 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
-const { clear, createTimings } = require("./test-file-timings.js");
+import { clear, createTimings } from "./test-file-timings.js";
 
 const SLOWEST_KEPT = 10;
 

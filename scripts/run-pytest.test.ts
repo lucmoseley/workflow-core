@@ -2,7 +2,6 @@
 
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -14,11 +13,11 @@ import { ceilingKillRow, runPytest } from "./lib/pytest-child.js";
 import { pythonSpawnRemedy } from "./lib/python-bin.js";
 import { runInProcessAsync } from "./lib/run-in-process";
 import { shellQuote } from "./lib/sh-quote.mts";
+import { DEADLINE_ENV } from "./lib/suite-ceiling.js";
 import { readFailures, readMarkers } from "./lib/test-pass-marker.js";
+import { probeUserScope } from "./lib/user-scope.js";
 import { restoreStderr, spyStderr } from "./lib/write-fd-testkit";
 
-const require = createRequire(import.meta.url);
-const { DEADLINE_ENV } = require("./lib/suite-ceiling.js");
 const CEILING_ENV = "WFC_SUITE_CEILING_MS";
 
 const SCRIPT = path.join(__dirname, "run-pytest.js");
@@ -1152,8 +1151,6 @@ describe("the suite ceiling (#2702)", () => {
 });
 
 describe("the task cap (#3401)", () => {
-	const { probeUserScope } = require("./lib/user-scope.js");
-
 	const units = () =>
 		spawnSync(
 			"systemctl",

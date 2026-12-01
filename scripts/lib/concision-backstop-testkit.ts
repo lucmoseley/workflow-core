@@ -1,8 +1,8 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import path from "node:path";
 import { afterEach, beforeEach } from "vitest";
+import { paths } from "./arbiter-store.js";
 import { ledgerHead } from "./arbiter-testkit";
 import { defineTemplate, mkScratchDir } from "./git-fixture";
 import { runInProcess } from "./run-in-process.js";
@@ -40,14 +40,12 @@ export const implementRan = (sid = ME) => {
 	);
 };
 
-type ArbiterStore = typeof import("./arbiter-store.js");
-
-export const storePath = (pick: (store: ArbiterStore) => string) =>
+export const storePath = (pick: (store: typeof paths) => string) =>
 	withStubbedEnv({ CLAUDE_PROJECT_DIR: repo, CLAUDE_CONFIG_DIR: cfg }, () =>
-		pick(createRequire(__filename)("./arbiter-store.js") as ArbiterStore),
+		pick(paths),
 	);
 
-export const ledgerFor = (sid: string) => storePath((s) => s.paths.ledger(sid));
+export const ledgerFor = (sid: string) => storePath((p) => p.ledger(sid));
 
 const arbiter = (args: string[], e: NodeJS.ProcessEnv, cwd?: string) => {
 	const r = runInProcess(ARBITER, args, { env: e, ...(cwd ? { cwd } : {}) });

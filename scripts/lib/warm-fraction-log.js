@@ -456,7 +456,7 @@ function splitAtProvisional(runs) {
 }
 
 /**
- * @param {Summary|null|undefined} s
+ * @param {Pick<Summary, "runsWithProvisional"|"pooledCovered">|null|undefined} s
  * @returns {CoveredVerdict}
  */
 function coveredVerdictOn(s) {
@@ -474,7 +474,7 @@ function coveredVerdictOn(s) {
 const CLAIM = { low: 0.6, high: 0.8, source: "mantahostels#385" };
 
 /**
- * @param {Summary|null|undefined} s
+ * @param {Pick<Summary, "enough"|"pooled"|"ci95">|null|undefined} s
  * @returns {Verdict}
  */
 function verdictOn(s) {
@@ -493,7 +493,7 @@ function verdictOn(s) {
 }
 
 /**
- * @param {Summary|null|undefined} s
+ * @param {Pick<Summary, "runsWithProvisional"|"pooledCovered"|"coveredCi95">|null|undefined} s
  * @returns {BoundVerdict}
  */
 function boundVerdictOn(s) {

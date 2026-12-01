@@ -9,6 +9,19 @@ const SETUP_NODE =
 	"actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020";
 const SEMGREP = "1.182.1";
 
+// setup-node matches its tool cache by semver range before downloading:
+// https://github.com/actions/setup-node/blob/main/docs/advanced-usage.md#check-latest-version
+/** @returns {string} */
+function readNodeVersionRange() {
+	const floor = require("../../package.json").engines.node;
+	const version = /^>=(\d+\.\d+\.\d+)$/.exec(floor)?.[1];
+	if (!version)
+		throw new Error(
+			`package.json engines.node is ${floor}, not the >=x.y.z floor the CI node-version is derived from`,
+		);
+	return `^${version}`;
+}
+
 /** @returns {string} */
 const renderJobEnv = () => `    env:
       WORKFLOW_CORE_CHECKOUT: \${{ github.workspace }}/.workflow-core
@@ -46,7 +59,7 @@ ${ref ? `          ref: ${ref}\n` : ""}          fetch-depth: 0
       - name: ${SETUP_NODE_STEP}
         uses: ${SETUP_NODE} # v4
         with:
-          node-version: 24
+          node-version: "${readNodeVersionRange()}"
 
       # Inline, not the plugin's own pin reader (lib/plugin-state.js): the
       # plugin is checked out only once this step has read where it is.

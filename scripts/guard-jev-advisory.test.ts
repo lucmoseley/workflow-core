@@ -4,18 +4,16 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import http from "node:http";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { coreFile } from "./lib/core-path-testkit";
+import { MAX_BLOCKS } from "./lib/hook-block.js";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { noop } from "./lib/noop.js";
 import { runInProcess, runInProcessAsync } from "./lib/run-in-process";
 import { shellQuote } from "./lib/sh-quote.mts";
 import { copyLibs, readProgramLibs } from "./lib-closure-fixture";
-
-const hookBlock = createRequire(__filename)("./lib/hook-block.js");
 
 const GUARD = path.join(__dirname, "guard-jev-advisory.js");
 const REPORTER = path.join(__dirname, "check-jev-flags.js");
@@ -257,10 +255,7 @@ describe("the round-marker gate", () => {
 	});
 
 	it("never calls the vendor on a round-marked message once the notices are spent", async () => {
-		fs.writeFileSync(
-			marker(`.fix-or-file-nagged-${sid}`),
-			`${hookBlock.MAX_BLOCKS}\n`,
-		);
+		fs.writeFileSync(marker(`.fix-or-file-nagged-${sid}`), `${MAX_BLOCKS}\n`);
 		const { res, asks } = await ask(ROUND, 0.99);
 		expect(asks).toEqual([]);
 		expect(saidBy(res)).toBe("");
@@ -305,10 +300,7 @@ describe("the master switch", () => {
 
 describe("the warn budget", () => {
 	it("skips once the session's warns are spent", async () => {
-		fs.writeFileSync(
-			marker(`.jev-advisory-nagged-${sid}`),
-			`${hookBlock.MAX_BLOCKS}\n`,
-		);
+		fs.writeFileSync(marker(`.jev-advisory-nagged-${sid}`), `${MAX_BLOCKS}\n`);
 		const { res } = await ask(PLAIN, 0.99);
 		expect(saidBy(res)).toBe("");
 		expect(readLogLines()[0].outcome).toBe("skipped-budget");
@@ -317,7 +309,7 @@ describe("the warn budget", () => {
 	it("runs while the budget is only part spent", async () => {
 		fs.writeFileSync(
 			marker(`.jev-advisory-nagged-${sid}`),
-			`${hookBlock.MAX_BLOCKS - 1}\n`,
+			`${MAX_BLOCKS - 1}\n`,
 		);
 		expect(await outcomeOf(PLAIN)).toBe("skipped-no-sdk");
 	});
@@ -1168,10 +1160,7 @@ describe("the fix-or-file question (#5833)", () => {
 	});
 
 	it("still asks it once the choice warns are spent", async () => {
-		fs.writeFileSync(
-			marker(`.jev-advisory-nagged-${sid}`),
-			`${hookBlock.MAX_BLOCKS}\n`,
-		);
+		fs.writeFileSync(marker(`.jev-advisory-nagged-${sid}`), `${MAX_BLOCKS}\n`);
 		const { res } = await ask(PLAIN, 0.99, {}, 0.9);
 		expect(toldBy(res)).toContain("rule:fix-or-file");
 		expect(readLogLines()[0].outcome).toBe("skipped-budget");
@@ -1210,10 +1199,7 @@ describe("the fix-or-file question (#5833)", () => {
 	});
 
 	it("goes quiet once the session's budget is spent", async () => {
-		fs.writeFileSync(
-			marker(`.fix-or-file-nagged-${sid}`),
-			`${hookBlock.MAX_BLOCKS}\n`,
-		);
+		fs.writeFileSync(marker(`.fix-or-file-nagged-${sid}`), `${MAX_BLOCKS}\n`);
 		const { res } = await ask(PLAIN, 0.1, {}, 0.99);
 		expect(res.stdout).toBe("");
 	});

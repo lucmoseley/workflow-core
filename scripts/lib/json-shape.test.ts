@@ -1,10 +1,7 @@
 // @vitest-environment node
 
-import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
-
-const requireHere = createRequire(__filename);
-const {
+import {
 	asObject,
 	isOptionalNumber,
 	isOptionalString,
@@ -18,10 +15,8 @@ const {
 	stringOrNull,
 	stringOrUndefined,
 	stringRecord,
-} = requireHere("./json-shape.mts") as typeof import("./json-shape.mts");
-const { isMalformedAnswer } = requireHere(
-	"./outcome-error.js",
-) as typeof import("./outcome-error.js");
+} from "./json-shape.mts";
+import { isMalformedAnswer } from "./outcome-error.js";
 
 describe("asObject", () => {
 	it("keeps a plain object and refuses null, an array and a scalar", () => {

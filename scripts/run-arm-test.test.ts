@@ -11,18 +11,7 @@ import {
 	buildStopBranch,
 } from "./lib/agents-stop-fake";
 import { FAKE_VERSION } from "./lib/arm-claude-fake";
-import { writeLaunchAnswer } from "./lib/bg-launch-fake";
 import {
-	buildBgBranch,
-	buildVersionBranch,
-	writeClaudeStub,
-} from "./lib/claude-stub";
-import { runInProcess } from "./lib/run-in-process";
-import { shellQuote } from "./lib/sh-quote.mts";
-
-const ROOT = path.resolve(__dirname, "..");
-const cliPath = path.join(ROOT, "scripts", "run-arm-test.js");
-const {
 	geoComparison,
 	heterogeneity,
 	mannWhitney,
@@ -30,9 +19,19 @@ const {
 	poissonArm,
 	runsPerArm,
 	withinTask,
-} = require("./lib/arm-stats.js");
+} from "./lib/arm-stats.js";
+import { writeLaunchAnswer } from "./lib/bg-launch-fake";
+import {
+	buildBgBranch,
+	buildVersionBranch,
+	writeClaudeStub,
+} from "./lib/claude-stub";
+import { projectSlug } from "./lib/project-slug.js";
+import { runInProcess } from "./lib/run-in-process";
+import { shellQuote } from "./lib/sh-quote.mts";
 
-const { projectSlug } = require("./lib/project-slug.js");
+const ROOT = path.resolve(__dirname, "..");
+const cliPath = path.join(ROOT, "scripts", "run-arm-test.js");
 
 const STUB_JOB = "0000000a";
 
@@ -291,6 +290,17 @@ describe("run", () => {
 	});
 });
 
+const estimate = <T extends object>(r: T | { error: string }): T => {
+	if ("error" in r) throw new Error(String(r.error));
+	return r;
+};
+
+const refusal = (r: object): string => {
+	if (!("error" in r) || typeof r.error !== "string")
+		throw new Error("expected a refusal");
+	return r.error;
+};
+
 describe("D3's analysis", () => {
 	const scored = [3, 2, 4, 1, 3, 4, 5, 6, 4, 5, 3, 6].map((score, i) => ({
 		task: i % 6 < 3 ? "t1" : "t2",
@@ -299,7 +309,7 @@ describe("D3's analysis", () => {
 	}));
 
 	it("reads the arm's rate ratio with task strata and robust errors, as statsmodels' GLM with HC0 does", () => {
-		const r = poissonArm(scored, "A");
+		const r = estimate(poissonArm(scored, "A"));
 		expect(r.rateRatio).toBeCloseTo(29 / 17, 6);
 		expect(r.ci95[0]).toBeCloseTo(1.2077, 3);
 		expect(r.ci95[1]).toBeCloseTo(2.4096, 3);
@@ -307,7 +317,7 @@ describe("D3's analysis", () => {
 
 	it("gives no ratio where an arm scored 0 in every run", () => {
 		const zero = scored.map((s) => ({ ...s, score: s.arm === "A" ? 0 : 1 }));
-		expect(poissonArm(zero, "A").error).toContain("arm A scored 0");
+		expect(refusal(poissonArm(zero, "A"))).toContain("arm A scored 0");
 	});
 
 	it("cross-checks with Mann-Whitney U as scipy's asymptotic test without continuity does", () => {
@@ -328,10 +338,11 @@ describe("#2241's within-task comparisons", () => {
 			})),
 			"A",
 		);
-		expect(r.ratio).toBeCloseTo(1.520_988, 5);
-		expect(r.ci95[0]).toBeCloseTo(1.136_731, 5);
-		expect(r.ci95[1]).toBeCloseTo(2.035_138, 5);
-		expect(r.p).toBeCloseTo(0.004_765, 4);
+		const fitted = estimate(r);
+		expect(fitted.ratio).toBeCloseTo(1.520_988, 5);
+		expect(fitted.ci95[0]).toBeCloseTo(1.136_731, 5);
+		expect(fitted.ci95[1]).toBeCloseTo(2.035_138, 5);
+		expect(fitted.p).toBeCloseTo(0.004_765, 4);
 	});
 
 	it("refuses a geometric mean over a value at 0", () => {
@@ -342,7 +353,7 @@ describe("#2241's within-task comparisons", () => {
 			],
 			"A",
 		);
-		expect(r.error).toContain("no logarithm");
+		expect(refusal(r)).toContain("no logarithm");
 	});
 
 	it("pools acceptance odds over tasks as statsmodels' StratifiedTable does, uncorrected", () => {
@@ -350,14 +361,16 @@ describe("#2241's within-task comparisons", () => {
 			...Array.from({ length: pass }, () => ({ task, arm, pass: true })),
 			...Array.from({ length: fail }, () => ({ task, arm, pass: false })),
 		];
-		const r = mantelHaenszel(
-			[
-				...cells("t1", "B", 4, 1),
-				...cells("t1", "A", 2, 3),
-				...cells("t2", "B", 3, 1),
-				...cells("t2", "A", 2, 3),
-			],
-			"A",
+		const r = estimate(
+			mantelHaenszel(
+				[
+					...cells("t1", "B", 4, 1),
+					...cells("t1", "A", 2, 3),
+					...cells("t2", "B", 3, 1),
+					...cells("t2", "A", 2, 3),
+				],
+				"A",
+			),
 		);
 		expect(r.oddsRatio).toBeCloseTo(5.210_526, 5);
 		expect(r.ci95[0]).toBeCloseTo(0.692_656, 5);

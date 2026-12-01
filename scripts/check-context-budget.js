@@ -489,7 +489,9 @@ const STANDARDS_STATES = /** @type {const} */ ([
 	"neither",
 	"both",
 ]);
-const CORE_DIR = require("./lib/script-path.js").coreRoot();
+const { coreRoot, CORE_DIRS } = require("./lib/script-path.js");
+
+const CORE_DIR = coreRoot();
 const STANDARDS_SHOWN = standardsShown(standardsBase(CORE_DIR), CORE_DIR);
 const GLOSSARY_SHOWN = "GLOSSARY.md";
 
@@ -1368,7 +1370,7 @@ const SPEC = {
 		profile: "context-budget",
 		materialise: "blobs",
 		pathspecs: materialisePathspecs,
-		listing: ["scripts", "docs"],
+		listing: CORE_DIRS,
 		baseline: "always",
 		baselineCode: "rev",
 	},

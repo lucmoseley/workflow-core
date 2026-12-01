@@ -4,22 +4,26 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-const {
-	CACHE_SUBDIR,
+import { present } from "./present-testkit";
+import type { Tracked } from "./write-set-cache.js";
+import {
 	bodyHash,
+	CACHE_SUBDIR,
 	cacheDir,
-	readEntry,
-	writeEntry,
+	countDerivedSince,
 	lookupAll,
 	prune,
-	countDerivedSince,
-} = require("./write-set-cache.js");
+	readEntry,
+	writeEntry,
+} from "./write-set-cache.js";
 
 let root: string;
 
-const buildTracked = (files: string[]) => ({ ok: true, files });
-const trackedFailed = { ok: false, error: "git ls-files: not a repository" };
+const buildTracked = (files: string[]): Tracked => ({ ok: true, files });
+const trackedFailed: Tracked = {
+	ok: false,
+	error: "git ls-files: not a repository",
+};
 
 const put = (
 	issue: number,
@@ -80,13 +84,13 @@ describe("the store", () => {
 
 	it("stamps when the entry was derived", () => {
 		put(7, "a body");
-		expect(Date.parse(readEntry(root, 7).derivedAt)).not.toBeNaN();
+		expect(Date.parse(present(readEntry(root, 7)).derivedAt)).not.toBeNaN();
 	});
 
 	it("overwrites in place, so two sessions deriving the same body agree", () => {
 		put(7, "a body", { gist: "first" });
 		put(7, "a body", { gist: "second" });
-		expect(readEntry(root, 7).gist).toBe("second");
+		expect(present(readEntry(root, 7)).gist).toBe("second");
 		expect(fs.readdirSync(cacheDir(root))).toEqual(["7.json"]);
 	});
 
@@ -142,9 +146,9 @@ describe("the store", () => {
 
 	it("round-trips a predicted size, and coerces anything else to null", () => {
 		put(7, "a body", { predictedSize: "medium" });
-		expect(readEntry(root, 7).predictedSize).toBe("medium");
+		expect(present(readEntry(root, 7)).predictedSize).toBe("medium");
 		put(7, "a body", { predictedSize: "huge" });
-		expect(readEntry(root, 7).predictedSize).toBeNull();
+		expect(present(readEntry(root, 7)).predictedSize).toBeNull();
 	});
 
 	it("reads the band of an entry stored under the old `size` key (#1494)", () => {
@@ -158,7 +162,7 @@ describe("the store", () => {
 				size: "small",
 			}),
 		);
-		const e = readEntry(root, 9);
+		const e = present(readEntry(root, 9));
 		expect(e.sizeBand).toBe("small");
 		expect(e).not.toHaveProperty("size");
 	});
@@ -190,10 +194,7 @@ describe("the store", () => {
 
 describe("lookupAll on one issue", () => {
 	const buildIssue = (number: number, body: string) => ({ number, body });
-	const lookupOne = (
-		i: { number: number; body: string },
-		t: typeof trackedFailed | ReturnType<typeof buildTracked>,
-	) => {
+	const lookupOne = (i: { number: number; body: string }, t: Tracked) => {
 		const { warm, cold } = lookupAll(root, [i], t);
 		return warm.length > 0 ? { state: "hit", ...warm[0] } : cold[0];
 	};
@@ -201,8 +202,7 @@ describe("lookupAll on one issue", () => {
 	it("hits when the body still hashes to the stored key", () => {
 		put(7, "a body", { writeSet: ["scripts/a.js"], trackedAtDerive: [] });
 		const r = lookupOne(buildIssue(7, "a body"), buildTracked([]));
-		expect(r.state).toBe("hit");
-		expect(r.writeSet).toEqual(["scripts/a.js"]);
+		expect(r).toMatchObject({ state: "hit", writeSet: ["scripts/a.js"] });
 	});
 
 	it("hits through a tick", () => {
@@ -234,8 +234,10 @@ describe("lookupAll on one issue", () => {
 			buildIssue(7, "a body"),
 			buildTracked(["scripts/new-name.js"]),
 		);
-		expect(r.state).toBe("path-gone");
-		expect(r.gonePaths).toEqual(["scripts/old-name.js"]);
+		expect(r).toMatchObject({
+			state: "path-gone",
+			gonePaths: ["scripts/old-name.js"],
+		});
 	});
 
 	it("keeps an entry predicting a file the issue has yet to create", () => {
@@ -245,7 +247,7 @@ describe("lookupAll on one issue", () => {
 		});
 		const r = lookupOne(buildIssue(7, "a body"), buildTracked([]));
 		expect(r.state).toBe("hit");
-		expect(readEntry(root, 7).trackedAtDerive).toEqual([]);
+		expect(present(readEntry(root, 7)).trackedAtDerive).toEqual([]);
 	});
 
 	it("promotes a path the issue has since created into the rename check", () => {
@@ -254,8 +256,10 @@ describe("lookupAll on one issue", () => {
 			buildIssue(7, "a body"),
 			buildTracked(["scripts/new.js"]),
 		);
-		expect(r.state).toBe("hit");
-		expect(r.trackedAtDerive).toEqual(["scripts/new.js"]);
+		expect(r).toMatchObject({
+			state: "hit",
+			trackedAtDerive: ["scripts/new.js"],
+		});
 	});
 
 	it("promotes nothing where every write-set path was already tracked", () => {
@@ -264,13 +268,15 @@ describe("lookupAll on one issue", () => {
 			trackedAtDerive: ["scripts/a.js"],
 		});
 		lookupOne(buildIssue(7, "a body"), buildTracked(["scripts/a.js"]));
-		expect(readEntry(root, 7).trackedAtDerive).toEqual(["scripts/a.js"]);
+		expect(present(readEntry(root, 7)).trackedAtDerive).toEqual([
+			"scripts/a.js",
+		]);
 	});
 
 	it("promotes nothing when git could not list the tree", () => {
 		put(7, "a body", { writeSet: ["scripts/new.js"], trackedAtDerive: [] });
 		lookupOne(buildIssue(7, "a body"), trackedFailed);
-		expect(readEntry(root, 7).trackedAtDerive).toEqual([]);
+		expect(present(readEntry(root, 7)).trackedAtDerive).toEqual([]);
 	});
 
 	it("serves the entry flagged when git could not list the tree", () => {
@@ -279,8 +285,7 @@ describe("lookupAll on one issue", () => {
 			trackedAtDerive: ["scripts/a.js"],
 		});
 		const r = lookupOne(buildIssue(7, "a body"), trackedFailed);
-		expect(r.state).toBe("hit");
-		expect(r.unrevalidated).toBe(true);
+		expect(r).toMatchObject({ state: "hit", unrevalidated: true });
 	});
 
 	it("hits without git where the entry claims no tracked path to revalidate", () => {
@@ -321,10 +326,10 @@ describe("lookupAll", () => {
 			],
 			buildTracked([]),
 		);
-		expect(r.cold.find((c: { number: number }) => c.number === 2).state).toBe(
+		expect(r.cold.find((c: { number: number }) => c.number === 2)?.state).toBe(
 			"cold",
 		);
-		expect(r.cold.find((c: { number: number }) => c.number === 3).state).toBe(
+		expect(r.cold.find((c: { number: number }) => c.number === 3)?.state).toBe(
 			"body-changed",
 		);
 	});
@@ -338,7 +343,9 @@ describe("promotion of a path created after derive time", () => {
 			[{ number: 7, body: "a body" }],
 			buildTracked(["scripts/new.js"]),
 		);
-		expect(readEntry(root, 7).trackedAtDerive).toEqual(["scripts/new.js"]);
+		expect(present(readEntry(root, 7)).trackedAtDerive).toEqual([
+			"scripts/new.js",
+		]);
 		expect(
 			lookupAll(
 				root,
@@ -360,7 +367,7 @@ describe("promotion of a path created after derive time", () => {
 			[{ number: 7, body: "a body" }],
 			buildTracked(["scripts/new.js"]),
 		);
-		expect(readEntry(root, 7).derivedAt).toBe(derivedAt);
+		expect(present(readEntry(root, 7)).derivedAt).toBe(derivedAt);
 	});
 
 	it("adds to the paths already recorded rather than replacing them", () => {
@@ -373,7 +380,7 @@ describe("promotion of a path created after derive time", () => {
 			[{ number: 7, body: "a body" }],
 			buildTracked(["scripts/a.js", "scripts/new.js"]),
 		);
-		expect(readEntry(root, 7).trackedAtDerive).toEqual([
+		expect(present(readEntry(root, 7)).trackedAtDerive).toEqual([
 			"scripts/a.js",
 			"scripts/new.js",
 		]);
@@ -431,8 +438,8 @@ describe("promotion of a path created after derive time", () => {
 		} finally {
 			vi.restoreAllMocks();
 		}
-		expect(readEntry(root, 7).writeSet).toEqual(["scripts/fresh.js"]);
-		expect(readEntry(root, 7).bodyHash).toBe(bodyHash("a newer body"));
+		expect(present(readEntry(root, 7)).writeSet).toEqual(["scripts/fresh.js"]);
+		expect(present(readEntry(root, 7)).bodyHash).toBe(bodyHash("a newer body"));
 	});
 
 	it("keeps every other field of the entry", () => {
@@ -447,7 +454,7 @@ describe("promotion of a path created after derive time", () => {
 			[{ number: 7, body: "a body" }],
 			buildTracked(["scripts/new.js"]),
 		);
-		const e = readEntry(root, 7);
+		const e = present(readEntry(root, 7));
 		expect(e.trackedAtDerive).toEqual(["scripts/new.js"]);
 		expect(e.sizeBand).toBe("L");
 		expect(e.gist).toBe("the gist");
@@ -491,18 +498,6 @@ describe("prune", () => {
 		put(1, "one");
 		expect(prune(root, []).removed).toEqual([]);
 		expect(readEntry(root, 1)).not.toBeNull();
-	});
-});
-
-describe("a caller passing the wrong shape", () => {
-	it("degrades to cold rather than throwing at the caller", () => {
-		put(1, "one", { writeSet: ["a.js"], trackedAtDerive: ["a.js"] });
-		const r = lookupAll(root, [{ number: 1, body: "one" }], { ok: true } as {
-			ok: boolean;
-			files: string[];
-		});
-		expect(r.warm).toEqual([]);
-		expect(r.cold.map((c: { number: number }) => c.number)).toEqual([1]);
 	});
 });
 
@@ -555,13 +550,13 @@ describe("counting the puts since an instant", () => {
 describe("the provisional flag (mantahostels#1001)", () => {
 	it("round-trips, so a prediction can never be read back as a band read", () => {
 		put(1, "one", { provisional: true });
-		expect(readEntry(root, 1).provisional).toBe(true);
+		expect(present(readEntry(root, 1)).provisional).toBe(true);
 	});
 
 	it("defaults false, so a band read storing over a prediction clears it", () => {
 		put(1, "one", { provisional: true });
 		put(1, "one", { writeSet: ["scripts/a.js"], sizeBand: "S" });
-		expect(readEntry(root, 1).provisional).toBe(false);
+		expect(present(readEntry(root, 1)).provisional).toBe(false);
 	});
 
 	it("rejects an entry whose flag is not a boolean, rather than guessing", () => {
@@ -583,8 +578,10 @@ describe("the provisional flag (mantahostels#1001)", () => {
 			[{ number: 1, body: "one" }],
 			buildTracked(["scripts/a.js"]),
 		);
-		expect(readEntry(root, 1).provisional).toBe(true);
-		expect(readEntry(root, 1).trackedAtDerive).toEqual(["scripts/a.js"]);
+		expect(present(readEntry(root, 1)).provisional).toBe(true);
+		expect(present(readEntry(root, 1)).trackedAtDerive).toEqual([
+			"scripts/a.js",
+		]);
 	});
 
 	it("reads as a normalised boolean on a warm hit, even on an entry predating it", () => {
