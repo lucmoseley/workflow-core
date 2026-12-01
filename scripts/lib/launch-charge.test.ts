@@ -24,7 +24,7 @@ describe("lib/launch-charge.js", () => {
 		["`next build`", { kind: "next-build" }, 979],
 		["pre-commit's dispatcher", { kind: "precommit-dispatch" }, 500],
 		["a TypeScript 5 type-check (#4849)", { kind: "tsc", major: 5 }, 2045],
-		["a TypeScript 7 type-check (#5997)", { kind: "tsc", major: 7 }, 1849],
+		["a TypeScript 7 type-check (#6114)", { kind: "tsc", major: 7 }, 1958],
 		[
 			"a warm TypeScript 7 type-check, its cap (#6090)",
 			{ kind: "tsc", major: 7, warm: true },
