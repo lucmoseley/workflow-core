@@ -1375,6 +1375,10 @@
 				}
 			]
 		},
+		"export-compile-cache.sh": {
+			"needles": [],
+			"silent": "Prints nothing: it writes only the harness's session env file."
+		},
 		"inject-tracker-docs.js": {
 			"needles": [
 				{

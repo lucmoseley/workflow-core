@@ -5,12 +5,15 @@ const { pathsNamedIn } = require("./write-set-predict.js");
 /** @typedef {{ok: true, files: string[]} | {ok: false, error: string}} TrackedFiles */
 /** @typedef {import("./pick-next-verdict.js").Issue} Issue */
 
+/** @typedef {Pick<Issue, "number" | "body" | "assignees">} Listed */
 /** @typedef {Issue & {paths: string[]}} Pathed */
+/** @typedef {Listed & {paths: string[]}} ListedPaths */
 
 /**
- * @param {Issue[]} list
+ * @template {Listed} I
+ * @param {I[]} list
  * @param {TrackedFiles} tracked
- * @returns {Pathed[]}
+ * @returns {(I & {paths: string[]})[]}
  */
 function annotatePaths(list, tracked) {
 	return list.map((i) => ({
@@ -26,7 +29,7 @@ function annotatePaths(list, tracked) {
 const sharedPaths = (a, b) => a.paths.filter((p) => b.paths.includes(p));
 
 /**
- * @param {Pathed[]} list
+ * @param {ListedPaths[]} list
  * @returns {{a: number, b: number, paths: string[]}[]}
  */
 function pairwiseCollisions(list) {
@@ -41,8 +44,8 @@ function pairwiseCollisions(list) {
 }
 
 /**
- * @param {Pathed[]} candidates
- * @param {Pathed[]} inFlight
+ * @param {ListedPaths[]} candidates
+ * @param {ListedPaths[]} inFlight
  * @param {Map<number, any>} held
  */
 function crossCollisions(candidates, inFlight, held) {
@@ -63,8 +66,8 @@ function crossCollisions(candidates, inFlight, held) {
 }
 
 /**
- * @param {Pathed[]} frontier
- * @param {Issue[]} enriched
+ * @param {ListedPaths[]} frontier
+ * @param {Listed[]} enriched
  * @param {Map<number, any>} held
  * @param {TrackedFiles} tracked
  */

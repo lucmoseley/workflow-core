@@ -1,10 +1,7 @@
 // @vitest-environment node
 
-import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
-
-const load = createRequire(__filename);
-const { narrowingRefusal } = load("./narrowing-refusal.js");
+import { narrowingRefusal } from "./narrowing-refusal.js";
 
 describe("narrowingRefusal", () => {
 	it("leads with the headline, the ruling and the trimmed cause, and ends on the whole-suite command", () => {

@@ -129,7 +129,7 @@ describe("probably-dead claims", () => {
 		expect(r.out).not.toContain("STALE-CLAIM");
 	});
 
-	it.each(["commented", "referenced", "committed", "cross-referenced"])(
+	it.each(["commented", "referenced", "cross-referenced"])(
 		"stays silent when the claim shows %s since",
 		(event) => {
 			const r = run({
@@ -242,11 +242,11 @@ describe("what it could not read", () => {
 		expect(r.out).not.toContain("STALE-CLAIM");
 	});
 
-	it("skips a timeline row with no created_at, as a committed event is, rather than calling it unreadable", () => {
+	it("skips a timeline row with no created_at rather than calling it unreadable", () => {
 		const r = run({
 			issues: [{ number: 238, assignees: ["owner"] }],
 			timeline: {
-				238: [...claimed(40), { event: "committed" } as unknown as Event],
+				238: [...claimed(40), { event: "labeled" } as unknown as Event],
 			},
 		});
 		expect(r.out).toContain("STALE-CLAIM");

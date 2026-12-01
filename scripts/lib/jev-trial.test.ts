@@ -1,11 +1,9 @@
 // @vitest-environment node
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
-const jevTrial = createRequire(__filename)("./jev-trial.js");
+import { readVerdicts, recordVerdict, stand as standing } from "./jev-trial.js";
 
 const verdictsPath = (root: string) =>
 	path.join(root, ".claude", "tmp", "markers", ".jev-verdicts.jsonl");
@@ -23,7 +21,7 @@ afterEach(() => {
 	fs.rmSync(dir, { recursive: true, force: true });
 });
 
-const EMPTY_STAND = jevTrial.stand({ lines: [], verdicts: new Map() });
+const EMPTY_STAND = standing({ lines: [], verdicts: new Map() });
 const TRIAL_START: string = EMPTY_STAND.start;
 const TRIAL_START_MS = Date.parse(TRIAL_START);
 const OUTAGE_START_MS = Date.parse(EMPTY_STAND.outageStart);
@@ -84,7 +82,7 @@ function quietSessions(count: number, from = 1): Line[] {
 }
 
 function stand(lines: Line[]) {
-	return jevTrial.stand({ lines, verdicts: jevTrial.readVerdicts(dir) });
+	return standing({ lines, verdicts: readVerdicts(dir) });
 }
 
 describe("the start line", () => {
@@ -148,7 +146,7 @@ describe("limb 1 — wrong flags", () => {
 	}
 
 	function judge(hash: string, verdict: string) {
-		jevTrial.recordVerdict({ root: dir, messageHash: hash, verdict });
+		recordVerdict({ root: dir, messageHash: hash, verdict });
 	}
 
 	it("holds where every flag was judged right", () => {
@@ -404,27 +402,27 @@ describe("limb 2 — outages", () => {
 
 describe("the verdict store", () => {
 	it("is an empty map before anything has been judged", () => {
-		expect(jevTrial.readVerdicts(dir).size).toBe(0);
+		expect(readVerdicts(dir).size).toBe(0);
 	});
 
 	it("reads back the last verdict recorded for a hash", () => {
-		jevTrial.recordVerdict({ root: dir, messageHash: "abc", verdict: "right" });
-		jevTrial.recordVerdict({
+		recordVerdict({ root: dir, messageHash: "abc", verdict: "right" });
+		recordVerdict({
 			root: dir,
 			messageHash: "abc",
 			verdict: "wrong",
 			note: "on reflection",
 		});
 
-		const line = jevTrial.readVerdicts(dir).get("abc");
+		const line = readVerdicts(dir).get("abc");
 
-		expect(line.verdict).toBe("wrong");
-		expect(line.note).toBe("on reflection");
+		expect(line?.verdict).toBe("wrong");
+		expect(line?.note).toBe("on reflection");
 	});
 
 	it("keeps the superseded verdict on disk as an audit trail", () => {
-		jevTrial.recordVerdict({ root: dir, messageHash: "abc", verdict: "right" });
-		jevTrial.recordVerdict({ root: dir, messageHash: "abc", verdict: "wrong" });
+		recordVerdict({ root: dir, messageHash: "abc", verdict: "right" });
+		recordVerdict({ root: dir, messageHash: "abc", verdict: "wrong" });
 
 		const raw = fs.readFileSync(verdictsPath(dir), "utf8");
 
@@ -433,7 +431,7 @@ describe("the verdict store", () => {
 
 	it("refuses a verdict outside the vocabulary, listing the verdicts it accepts", () => {
 		expect(() =>
-			jevTrial.recordVerdict({
+			recordVerdict({
 				root: dir,
 				messageHash: "abc",
 				verdict: "maybe",
@@ -442,14 +440,14 @@ describe("the verdict store", () => {
 	});
 
 	it("does not let a torn line hide the verdicts around it", () => {
-		jevTrial.recordVerdict({ root: dir, messageHash: "abc", verdict: "right" });
+		recordVerdict({ root: dir, messageHash: "abc", verdict: "right" });
 		fs.appendFileSync(verdictsPath(dir), '{"messageHash":"tor\n');
-		jevTrial.recordVerdict({ root: dir, messageHash: "def", verdict: "wrong" });
+		recordVerdict({ root: dir, messageHash: "def", verdict: "wrong" });
 
-		const all = jevTrial.readVerdicts(dir);
+		const all = readVerdicts(dir);
 
-		expect(all.get("abc").verdict).toBe("right");
-		expect(all.get("def").verdict).toBe("wrong");
+		expect(all.get("abc")?.verdict).toBe("right");
+		expect(all.get("def")?.verdict).toBe("wrong");
 	});
 });
 

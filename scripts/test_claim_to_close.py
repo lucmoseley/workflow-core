@@ -220,12 +220,13 @@ def test_records_after_until_are_not_read(tmp_path, monkeypatch):
     assert extract(tmp_path, monkeypatch, ticket_session(), until=stamp(500)) == []
 
 
+def tracker_reply(tmp_path, monkeypatch, reply):
+    gh_stub(tmp_path, monkeypatch, f"echo '{json.dumps(reply)}'\n")
+
+
 def closed_at(tmp_path, monkeypatch, when):
-    node = "null" if when == "no issue" else json.dumps({"closedAt": when})
-    gh_stub(
-        tmp_path,
-        monkeypatch,
-        f"""echo '{{"data":{{"repository":{{"i42":{node}}}}}}}'\n""",
+    tracker_reply(
+        tmp_path, monkeypatch, {"data": {"repository": {"i42": {"closedAt": when}}}}
     )
 
 
@@ -256,10 +257,30 @@ def test_a_claim_closed_on_the_tracker_by_until_is_not_open(tmp_path, monkeypatc
     assert open_doc(tmp_path)["open"] == []
 
 
-def test_a_claim_of_no_issue_on_the_tracker_is_not_open(tmp_path, monkeypatch):
-    closed_at(tmp_path, monkeypatch, "no issue")
+def test_a_claim_closed_on_the_tracker_at_until_is_not_open(tmp_path, monkeypatch):
+    closed_at(tmp_path, monkeypatch, stamp(500))
     extract(tmp_path, monkeypatch, ticket_session(), until=stamp(500))
     assert open_doc(tmp_path)["open"] == []
+
+
+def test_a_claim_of_no_issue_on_the_tracker_is_not_open(tmp_path, monkeypatch, capsys):
+    not_found = {"type": "NOT_FOUND", "path": ["repository", "i42"]}
+    reply = {"data": {"repository": {"i42": None}}, "errors": [not_found]}
+    tracker_reply(tmp_path, monkeypatch, reply)
+    extract(tmp_path, monkeypatch, ticket_session(), until=stamp(500))
+    assert open_doc(tmp_path)["open"] == []
+    assert "fail-open" not in capsys.readouterr().err
+
+
+def test_a_claim_nulled_by_another_error_is_kept_open_and_reported(
+    tmp_path, monkeypatch, capsys
+):
+    forbidden = {"type": "FORBIDDEN", "path": ["repository", "i42"]}
+    reply = {"data": {"repository": {"i42": None}}, "errors": [forbidden]}
+    tracker_reply(tmp_path, monkeypatch, reply)
+    extract(tmp_path, monkeypatch, ticket_session(), until=stamp(500))
+    assert open_doc(tmp_path)["open"] == [OPEN_42]
+    assert "kept open for issues it did not return" in capsys.readouterr().err
 
 
 def test_a_failed_tracker_read_keeps_the_claim_open_and_reports_it(
@@ -327,7 +348,7 @@ def test_a_partial_label_reply_is_reported(tmp_path, monkeypatch, capsys):
     gh_stub(
         tmp_path,
         monkeypatch,
-        """echo '{"data":{"repository":{}}}'\necho 'HTTP 502' >&2\nexit 1\n""",
+        """echo '{"data":{"repository":{"i42":null}}}'\necho 'HTTP 502' >&2\nexit 1\n""",
     )
     (row,) = extract(tmp_path, monkeypatch, ticket_session(), labels={})
     assert row["kind"] == "unlabelled"
@@ -703,6 +724,18 @@ def test_a_claim_open_past_the_allowance_is_counted_but_holds_nothing(tmp_path, 
         "  claims in the window still open at the extract's end: 1 of 100 (1.0%)"
         in out["A"]
     )
+
+
+@pytest.mark.parametrize(
+    ("long_spans", "hours"), [(1, "0.2"), (2, "24.0")], ids=["1 in 100", "2 in 100"]
+)
+def test_the_closing_allowance_is_the_bases_99th_percentile_span(
+    tmp_path, capsys, long_spans, hours
+):
+    long = row(close="2026-11-18T00:00:00Z")
+    base = [row()] * (100 - long_spans) + [long] * long_spans
+    out = compare(tmp_path, capsys, EARLY_ROWS, base=base, until=END)
+    assert any(f"{hours} h, the base's 99th-percentile" in x for x in out["head"])
 
 
 def test_a_claim_open_outside_the_window_holds_nothing(tmp_path, capsys):

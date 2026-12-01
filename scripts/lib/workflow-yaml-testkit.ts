@@ -23,6 +23,7 @@ export interface Job {
 
 export interface Workflow {
 	name?: string;
+	env?: Record<string, unknown>;
 	on?: {
 		schedule?: { cron: string }[];
 		workflow_dispatch?: { inputs?: Record<string, { type?: string }> };
@@ -30,10 +31,18 @@ export interface Workflow {
 	jobs: Record<string, Job>;
 }
 
-export function parseJob(text: string): Job {
-	return yaml.load(text) as Job;
+const RUNS_NODE = /(^|[\s;&|(])(node|npm|npx)\s/m;
+
+export const isNodeStep = (step: Step) =>
+	step.uses === "./.github/actions/node-deps" || RUNS_NODE.test(step.run ?? "");
+
+export const isSetupNodeStep = (step: Step) =>
+	step.uses?.startsWith("actions/setup-node@") ?? false;
+
+export function parseWorkflow(text: string): Workflow {
+	return yaml.load(text) as Workflow;
 }
 
 export function loadWorkflow(file: string): Workflow {
-	return yaml.load(fs.readFileSync(file, "utf8")) as Workflow;
+	return parseWorkflow(fs.readFileSync(file, "utf8"));
 }

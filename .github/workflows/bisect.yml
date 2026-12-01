@@ -41,6 +41,11 @@ on:
           - documents
           - all
 
+# Not runner.temp, which workflow-level env cannot read:
+# https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#context-availability
+env:
+  NODE_COMPILE_CACHE: ${{ github.workspace }}/../node-compile-cache
+
 jobs:
   bisect:
     name: Bisect

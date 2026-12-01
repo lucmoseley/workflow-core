@@ -1,13 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-
-const {
-	isCompleted,
-	isJudged,
-	isUnexamined,
-	judgeKeys,
-} = require("./key-delta.js");
+import { isCompleted, isJudged, isUnexamined, judgeKeys } from "./key-delta.js";
 
 const judge = (keys: string[], delivered: string[] | null, outcome = "FAIL") =>
 	judgeKeys(

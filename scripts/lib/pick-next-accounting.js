@@ -58,7 +58,7 @@ function notProposedLines(rows) {
 }
 
 /**
- * @param {{frontier: Issue[], graph: Graph, admission: {freeSlots: number|null, admit: boolean}, noCommand: number[], retroBundles: {issues: number[]}[]}} state
+ * @param {{frontier: Pick<Issue, "number" | "takes">[], graph: Pick<Graph, "dropped" | "proposed" | "mergeable">, admission: {freeSlots: number|null, admit: boolean}, noCommand: number[], retroBundles: {issues: number[]}[]}} state
  * @returns {NotLaunchedRow[]}
  */
 function notLaunchedOf(state) {
@@ -109,7 +109,7 @@ function notLaunchedOf(state) {
 }
 
 /**
- * @param {Issue} i
+ * @param {Pick<Issue, "number" | "takes">} i
  * @param {{noCommandSet: Set<number>, dropped: Map<number, Graph["dropped"][number]>, proposed: Set<number>, partners: Set<string>, slotRow: (n: number) => NotLaunchedRow | null}} ctx
  * @returns {NotLaunchedRow | null}
  */
@@ -141,7 +141,7 @@ function frontierRow(i, ctx) {
 	};
 }
 
-/** @param {{enriched: Issue[], frontier: Issue[]}} state */
+/** @param {{enriched: Pick<Issue, "number" | "exclusionCategory">[], frontier: unknown[]}} state */
 function openTallyOf(state) {
 	return {
 		open: state.enriched.length,
@@ -157,8 +157,8 @@ function openTallyOf(state) {
 }
 
 /**
- * @param {Graph} graph
- * @param {Issue[]} frontier
+ * @param {Pick<Graph, "proposed">} graph
+ * @param {Pick<Issue, "number" | "takes">[]} frontier
  * @param {number[][]} bundles
  * @returns {number}
  */
@@ -180,7 +180,7 @@ const noCommandOpens = (takes, openChildCount) =>
 	takes.includes(HUMAN) || (takes.includes(CHILDREN) && openChildCount === 0);
 
 /**
- * @template {Issue} I
+ * @template {Pick<Issue, "number" | "takes">} I
  * @param {I[]} frontier
  * @param {Map<number, number>} openChildren
  * @returns {{noCommand: I[], rottedContainers: number[]}}
@@ -199,14 +199,14 @@ function noCommandOf(frontier, openChildren) {
 
 /**
  * @typedef {object} SummaryInput
- * @property {Issue[]} enriched
- * @property {Issue[]} frontier
- * @property {Issue[]} shown
+ * @property {Pick<Issue, "dispatchHeld">[]} enriched
+ * @property {Pick<Issue, "number" | "takes">[]} frontier
+ * @property {unknown[]} shown
  * @property {{admit: boolean, freeSlots: number|null}} admission
  * @property {{ok: true, count: number}|{ok: false, error: string}} reclaimable
  * @property {{warm: unknown[], provisional: unknown[], cold: unknown[]}} cacheState
- * @property {Graph} graph
- * @property {Issue[]} degraded
+ * @property {Pick<Graph, "proposed" | "candidates">} graph
+ * @property {unknown[]} degraded
  * @property {{why: string|null}} dispatched
  * @property {{ok: boolean, stranded?: number, carrying?: number|null, strandedWorktrees?: number|null}} stranded
  * @property {number} noCommandCount

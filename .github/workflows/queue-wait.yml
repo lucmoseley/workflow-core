@@ -28,6 +28,11 @@ on:
 permissions:
   contents: read
 
+# Not runner.temp, which workflow-level env cannot read:
+# https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#context-availability
+env:
+  NODE_COMPILE_CACHE: ${{ github.workspace }}/../node-compile-cache
+
 jobs:
   wait:
     # The run page the notice links shows this name: it carries the first look.

@@ -4,18 +4,16 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
+import { denyOf, preludeOf } from "./decision-testkit";
 import {
 	buildToolCall,
 	latchesAt,
 	runCore,
 	splitCheckout,
 } from "./guard-core-testkit";
+import { decide } from "./issue-link-write.js";
 import { fakeKitContext } from "./kit-context-fake";
 
-type Decision = { deny: string } | { injectRules: string[]; prelude: string };
-const { decide } = require("./issue-link-write.js") as {
-	decide: (command: string, ctx: object) => Decision | null;
-};
 const ports = () =>
 	fakeKitContext({
 		fallbackCwd: "/",
@@ -26,8 +24,9 @@ const ports = () =>
 const said = (command: string) => {
 	const d = decide(command, ports());
 	if (!d) return "allow";
-	if (!("deny" in d)) throw new Error(`warned: ${d.prelude}`);
-	return d.deny;
+	const deny = denyOf(d);
+	if (deny === undefined) throw new Error(`warned: ${preludeOf(d)}`);
+	return deny;
 };
 
 const WHY =

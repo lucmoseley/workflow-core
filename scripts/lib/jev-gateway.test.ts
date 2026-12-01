@@ -1,8 +1,6 @@
 // @vitest-environment node
-import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
-
-const gateway = createRequire(__filename)("./jev-gateway.js");
+import { isMalformedReply } from "./jev-gateway.js";
 
 describe("isMalformedReply", () => {
 	it.each([
@@ -17,7 +15,7 @@ describe("isMalformedReply", () => {
 			},
 		],
 	])("classifies %s as an answer, not an outage", (_name, err) => {
-		expect(gateway.isMalformedReply(err)).toBe(true);
+		expect(isMalformedReply(err)).toBe(true);
 	});
 
 	it.each([
@@ -40,12 +38,12 @@ describe("isMalformedReply", () => {
 		["a rate limit", { name: "GatewayInternalServerError", statusCode: 429 }],
 		["nothing at all", undefined],
 	])("classifies %s as an outage", (_name, err) => {
-		expect(gateway.isMalformedReply(err)).toBe(false);
+		expect(isMalformedReply(err)).toBe(false);
 	});
 
 	it("does not hang on an error whose cause chain loops", () => {
 		const err: Record<string, unknown> = { name: "GatewayResponseError" };
 		err.cause = err;
-		expect(gateway.isMalformedReply(err)).toBe(false);
+		expect(isMalformedReply(err)).toBe(false);
 	});
 });

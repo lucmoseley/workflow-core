@@ -305,6 +305,11 @@
 					},
 					{
 						"type": "command",
+						"command": "export NODE_COMPILE_CACHE=\"${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}\"; \"${CLAUDE_PLUGIN_ROOT}\"/scripts/export-compile-cache.sh",
+						"timeout": 10
+					},
+					{
+						"type": "command",
 						"command": "export NODE_COMPILE_CACHE=\"${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}\"; command -v node >/dev/null 2>&1 || exit 0; node \"${CLAUDE_PLUGIN_ROOT}\"/scripts/inject-tracker-docs.js",
 						"timeout": 10
 					},

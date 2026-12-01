@@ -4,19 +4,24 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-
-const {
+import type { SessionsListed } from "./agent-liveness.js";
+import {
 	claimsFromStore,
 	reclaimableFrom,
 	storeElsewhere,
-} = require("./pick-next-sessions.js");
+} from "./pick-next-sessions.js";
+import { present } from "./present-testkit";
 
-const buildListedWith = (ids: string[], finished: string[]) => ({
+const buildListedWith = (
+	ids: string[],
+	finished: string[],
+): SessionsListed => ({
 	ids: new Set(ids),
 	names: new Map(),
 	finished: new Set(finished),
 	terminal: new Set(),
 	pids: new Map(),
+	cwds: new Map(),
 });
 
 describe("the finished-but-resident pool (mantahostels#421)", () => {
@@ -75,7 +80,7 @@ describe("which tree the claims came from (mantahostels#703)", () => {
 
 	it("calls a subdirectory a mismatch", () => {
 		const sub = path.join(canonical, "sub");
-		const r = storeElsewhere(canonical, sub);
+		const r = present(storeElsewhere(canonical, sub));
 		expect(r.why).toMatch(/not the tree this run's claims are filed under/);
 	});
 

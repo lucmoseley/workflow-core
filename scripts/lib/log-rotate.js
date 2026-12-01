@@ -12,9 +12,14 @@ function rotateAt() {
 }
 
 /**
+ * @typedef {{ statSync: (p: string) => { size: number },
+ *   renameSync: (from: string, to: string) => void }} RotateFs
+ */
+
+/**
  * @param {string} logPath
  * @param {number} readSize
- * @param {{ fs?: typeof nodeFs, limit?: number }} [options]
+ * @param {{ fs?: RotateFs, limit?: number }} [options]
  */
 function rotateLog(
 	logPath,

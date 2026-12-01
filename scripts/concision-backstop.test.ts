@@ -2,7 +2,6 @@
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildAgentsBranch, buildJobRow } from "./lib/agents-stop-fake";
@@ -34,6 +33,7 @@ import {
 import { cutWorktree, mkDirOutsideRepo, mkScratchDir } from "./lib/git-fixture";
 import { readGuardErrorsLog } from "./lib/guard-errors-log";
 import { installLib } from "./lib/lib-install-testkit";
+import { movePassMarkers } from "./lib/move-pass-markers.js";
 import { runInProcess } from "./lib/run-in-process.js";
 
 backstopFixture();
@@ -430,9 +430,7 @@ describe("a copy a refill-loop resume started under a new id (#4105)", () => {
 		]);
 		vi.stubEnv("WFC_CLAUDE_BIN", bin);
 		vi.stubEnv("CLAUDE_CODE_SESSION_ID", "");
-		const left = createRequire(__filename)(
-			"./lib/move-pass-markers.js",
-		).movePassMarkers(repo, ME, OTHER);
+		const left = movePassMarkers(repo, ME, OTHER);
 		expect(left).toBeNull();
 		expect(stopCopyAfterProse()).toBeNull();
 	});
