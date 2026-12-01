@@ -12,7 +12,7 @@ const {
 } = require("./refill-repos.js");
 const { ghAsync } = require("./gh.js");
 const { caught } = require("./caught.js");
-const { objectsIn } = require("./json-shape.js");
+const { numberedObjectsOrThrow } = require("./json-shape.js");
 const { RELEASE_BUMP_LABEL } = require("./issue-origin.js");
 const { refKey } = require("./issue-ref.js");
 const { buildGoalRead, buildShortlistGoal } = require("./refill-goal.js");
@@ -111,13 +111,13 @@ function readUnservedBumps(roots) {
 				);
 				/** @type {unknown} */
 				const issues = JSON.parse(out);
-				if (!Array.isArray(issues)) throw new Error("gh listed no issues");
 				return {
 					root,
 					repo,
-					numbers: objectsIn(issues).flatMap((i) =>
-						typeof i.number === "number" ? [i.number] : [],
-					),
+					numbers: numberedObjectsOrThrow(
+						issues,
+						`${repo}'s open ${RELEASE_BUMP_LABEL} issues`,
+					).map((i) => i.number),
 				};
 			} catch (err) {
 				return { root, error: caught(err).message };

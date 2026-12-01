@@ -2,7 +2,11 @@ const { ghDefaultRepo, ghGetRetrying, ghOpenIssues } = require("./gh");
 const { isGateHolding } = require("./issue-gate");
 const { isInOtherRepo } = require("./issue-ref");
 const { judgeProseRefs, proseRefsOf } = require("./prose-blockers");
-const { asObject, numberedObjectsIn, objectsIn } = require("./json-shape.js");
+const {
+	asObject,
+	numberedObjectsOrThrow,
+	objectsOrThrow,
+} = require("./json-shape.js");
 
 /** @typedef {Parameters<typeof judgeProseRefs>[1]} ProseAt */
 /** @typedef {{number: number, body: string}} IssueBody */
@@ -50,8 +54,23 @@ async function readPaidHold(iss, at) {
 			what: `its blockers are unreadable (${edges.error})`,
 			fix: `re-run, or read them yourself: gh api repos/{owner}/{repo}/issues/${iss.number}/dependencies/blocked_by`,
 		};
-	if (objectsIn(edges.out).some((b) => b.state === "open"))
-		return { ok: true, held: true };
+	let states;
+	try {
+		states = objectsOrThrow(edges.out, `#${iss.number}'s blockers`).map(
+			(b, i) => {
+				if (typeof b.state !== "string")
+					throw new Error(`#${iss.number}'s blockers: row ${i} has no state`);
+				return b.state;
+			},
+		);
+	} catch (e) {
+		return {
+			ok: false,
+			what: `its blockers are unreadable (${e instanceof Error ? e.message : e})`,
+			fix: `re-run, or read them yourself: gh api repos/{owner}/{repo}/issues/${iss.number}/dependencies/blocked_by`,
+		};
+	}
+	if (states.includes("open")) return { ok: true, held: true };
 	const foreign = await judgeProseRefs(
 		proseRefsOf(iss.body).filter((r) => isInOtherRepo(r, at.ownRepo)),
 		at,
@@ -86,7 +105,11 @@ async function readOwnHold(iss) {
 	try {
 		const ownRepo = refs.some((r) => r.repo) ? ghDefaultRepo() : null;
 		const openLocal = refs.some((r) => !isInOtherRepo(r, ownRepo))
-			? new Set(numberedObjectsIn(ghOpenIssues()).map((i) => i.number))
+			? new Set(
+					numberedObjectsOrThrow(ghOpenIssues(), "the open issues").map(
+						(i) => i.number,
+					),
+				)
 			: new Set();
 		return await readHold(iss, {
 			openLocal,

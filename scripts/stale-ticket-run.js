@@ -19,7 +19,7 @@ const { hostRoot } = require("./lib/host-root.js");
 const {
 	asObject,
 	labelNames,
-	objectsIn,
+	objectsOrThrow,
 	stringMembers,
 } = require("./lib/json-shape.js");
 const { gateRefsOf } = require("./lib/issue-gate.js");
@@ -145,35 +145,44 @@ function parentOf(url) {
 
 /**
  * @param {Record<string, unknown>} raw
- * @returns {SnapIssue[]}
+ * @param {string} what
+ * @returns {SnapIssue}
  */
-function issueOf(raw) {
+function issueOf(raw, what) {
 	const { number, title, body, created_at, updated_at, parent_issue_url } = raw;
-	if (typeof number !== "number") return [];
-	return [
-		{
-			number,
-			title: typeof title === "string" ? title : "",
-			labels: labelNames(raw.labels),
-			body: typeof body === "string" ? body : "",
-			createdAt: typeof created_at === "string" ? created_at : "",
-			updatedAt: typeof updated_at === "string" ? updated_at : undefined,
-			assignees: stringMembers(objectsIn(raw.assignees).map((a) => a.login)),
-			parent: parentOf(
-				typeof parent_issue_url === "string" ? parent_issue_url : null,
-			),
-			blockedBy: [],
-			subIssues: [],
-			timeline: [],
-		},
-	];
+	if (typeof number !== "number")
+		throw new Error(`${what}: a row has no numeric number`);
+	return {
+		number,
+		title: typeof title === "string" ? title : "",
+		labels: labelNames(raw.labels),
+		body: typeof body === "string" ? body : "",
+		createdAt: typeof created_at === "string" ? created_at : "",
+		updatedAt: typeof updated_at === "string" ? updated_at : undefined,
+		assignees:
+			raw.assignees === undefined
+				? []
+				: stringMembers(
+						objectsOrThrow(raw.assignees, `#${number}'s assignees`).map(
+							(a) => a.login,
+						),
+					),
+		parent: parentOf(
+			typeof parent_issue_url === "string" ? parent_issue_url : null,
+		),
+		blockedBy: [],
+		subIssues: [],
+		timeline: [],
+	};
 }
 
 /** @param {string[]} api @param {string} root @returns {SnapIssue[]} */
-const readIssues = (api, root) =>
-	objectsIn(ghApiSlurp(api, { cwd: root }))
+const readIssues = (api, root) => {
+	const what = api.join(" ");
+	return objectsOrThrow(ghApiSlurp(api, { cwd: root }), what)
 		.filter((i) => !i.pull_request)
-		.flatMap(issueOf);
+		.map((i) => issueOf(i, what));
+};
 
 /**
  * @param {Record<string, unknown>} e
@@ -234,10 +243,11 @@ function readTimelines(tracker, issues, now) {
 	for (const iss of issues) {
 		if (now - Date.parse(iss.createdAt) <= plan.FLOOR_DAYS * DAY_MS) continue;
 		try {
-			const rows = objectsIn(
+			const rows = objectsOrThrow(
 				ghApiSlurp([
 					`repos/${tracker}/issues/${iss.number}/timeline?per_page=100`,
 				]),
+				`#${iss.number}'s timeline`,
 			);
 			read.set(iss.number, rows.map(parseTimelineRow));
 		} catch (e) {

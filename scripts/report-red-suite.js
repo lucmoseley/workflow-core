@@ -6,7 +6,7 @@ const { parseOrExit } = require("./lib/cli-args");
 const { gh, ghJson } = require("./lib/gh");
 const {
 	asObject,
-	objectsIn,
+	objectsOrThrow,
 	stringOrUndefined,
 } = require("./lib/json-shape.js");
 const { readRange, renderRange } = require("./lib/commit-range");
@@ -68,7 +68,7 @@ const SUITE_JOB = SWEEP.job;
  * @returns {(Run & {verdict: string|null})[]}
  */
 function readRuns(workflow, limit) {
-	const rows = objectsIn(
+	const rows = objectsOrThrow(
 		ghJson([
 			"run",
 			"list",
@@ -81,6 +81,7 @@ function readRuns(workflow, limit) {
 			"--json",
 			"databaseId,headSha,url,createdAt",
 		]),
+		`${workflow.file}'s runs`,
 	);
 	return rows.map((r) => ({
 		headSha: stringOrUndefined(r.headSha),
@@ -102,8 +103,9 @@ function readRuns(workflow, limit) {
 function jobVerdict(runId, job) {
 	if (!runId) return null;
 	return jobsVerdict(
-		objectsIn(
+		objectsOrThrow(
 			ghJson(["run", "view", String(runId), "--json", "jobs", "--jq", ".jobs"]),
+			`run ${runId}'s jobs`,
 		),
 		job,
 	);
@@ -286,9 +288,12 @@ function isRunNamedOn(number, url) {
 		asObject(
 			ghJson(["issue", "view", String(number), "--json", "body,comments"]),
 		) ?? {};
-	return [issue.body, ...objectsIn(issue.comments).map((c) => c.body)].some(
-		(text) => String(text || "").includes(url),
-	);
+	return [
+		issue.body,
+		...objectsOrThrow(issue.comments, `#${number}'s comments`).map(
+			(c) => c.body,
+		),
+	].some((text) => String(text || "").includes(url));
 }
 
 /** @param {Run} red */

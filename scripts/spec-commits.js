@@ -2,8 +2,8 @@
 const fs = require("node:fs");
 const {
 	asObject,
-	numberedObjectsIn,
-	objectsIn,
+	numberedObjectsOrThrow,
+	objectsOrThrow,
 } = require("./lib/json-shape.js");
 const { scriptPath } = require("./lib/script-path.js");
 const path = require("node:path");
@@ -129,17 +129,20 @@ const twinKey = (c) => `${c.authored} ${c.subject}`;
  * @returns {{ tickets: { number: number, state: string }[], unexpanded: Unexpanded[] }}
  */
 function readTickets(n, repositoryUrl) {
-	const kids = numberedObjectsIn(
+	const kids = numberedObjectsOrThrow(
 		readSubIssues(n).flatMap((k) =>
 			k.title === buildArchiveContainerTitle(n) && typeof k.number === "number"
 				? readSubIssues(k.number)
 				: [k],
 		),
+		`#${n}'s tickets`,
 	).filter((k) => !k.pull_request && k.repository_url === repositoryUrl);
 	return {
-		tickets: kids.flatMap((k) =>
-			typeof k.state === "string" ? [{ number: k.number, state: k.state }] : [],
-		),
+		tickets: kids.map((k) => {
+			if (typeof k.state !== "string")
+				throw new Error(`#${n}'s tickets: #${k.number} has no state`);
+			return { number: k.number, state: k.state };
+		}),
 		unexpanded: kids
 			.map((k) => ({
 				number: k.number,
@@ -158,8 +161,9 @@ function readCloses(tickets) {
 	return tickets
 		.filter((t) => t.state === "closed")
 		.map((t) => {
-			const bodies = objectsIn(
+			const bodies = objectsOrThrow(
 				ghApiSlurp([`repos/{owner}/{repo}/issues/${t.number}/comments`]),
+				`#${t.number}'s comments`,
 			).map((c) => (typeof c.body === "string" ? c.body : ""));
 			const doors = bodies.filter((b) => DOOR_LINE.test(b));
 			const text =

@@ -10,6 +10,7 @@ import {
 	isCollectedTestOrConftest,
 	isJsTestFile,
 	isTestKind,
+	isTestKindOrCollectedTest,
 	JS_TEST_FILE,
 	PY_COLLECTED_TEST,
 	PY_TEST_FILE,
@@ -136,6 +137,28 @@ describe("isCollectedTestOrConftest", () => {
 		".husky/pre-commit",
 	])("calls %s neither", (rel) => {
 		expect(isCollectedTestOrConftest(rel)).toBe(false);
+	});
+});
+
+describe("isTestKindOrCollectedTest", () => {
+	it.each([
+		"scripts/foo.test.py",
+		"scripts/foo.test.ts",
+		"scripts/test_foo.py",
+		"scripts/conftest.py",
+		"scripts/lib/git-fixture.ts",
+		"scripts/tests/helper.js",
+	])("calls %s a test kind or collected test", (rel) => {
+		expect(isTestKindOrCollectedTest(rel)).toBe(true);
+	});
+
+	it.each([
+		"scripts/check-landing-stall.js",
+		"scripts/evidence_test_support.py",
+		"scripts/my_conftest.py",
+		".husky/pre-commit",
+	])("calls %s neither", (rel) => {
+		expect(isTestKindOrCollectedTest(rel)).toBe(false);
 	});
 });
 

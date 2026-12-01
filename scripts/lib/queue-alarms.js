@@ -1,6 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const { objectsIn } = require("./json-shape.js");
+const { objectsOrThrow } = require("./json-shape.js");
 
 const ALARMS = /** @type {const} */ ([
 	{ name: "Landing quiet 14h", file: "landing-quiet.yml" },
@@ -83,7 +83,7 @@ function readFiringAlarms(root) {
 	const { VERIFIED_BRANCH } = require("./landing-refs.js");
 	const { codeRepoArgs } = require("./workflow-core-config.js");
 	const alarms = present.flatMap(({ name, file }) => {
-		const runs = objectsIn(
+		const runs = objectsOrThrow(
 			JSON.parse(
 				gh(
 					[
@@ -104,7 +104,12 @@ function readFiringAlarms(root) {
 					{ cwd: root },
 				),
 			),
-		).filter(isAlarmRun);
+			`${name}'s scheduled runs`,
+		).map((r, i) => {
+			if (!isAlarmRun(r))
+				throw new Error(`${name}'s scheduled runs: row ${i} is malformed`);
+			return r;
+		});
 		const firing = firingAlarm(name, runs, main);
 		return firing === null ? [] : [firing];
 	});

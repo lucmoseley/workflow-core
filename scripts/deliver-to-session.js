@@ -11,7 +11,7 @@ const notify = require("./lib/notify-report.js");
 const { newestVerdictRuns } = require("./lib/ci-verdict.js");
 const {
 	asObject,
-	objectsIn,
+	objectsOrThrow,
 	stringOrUndefined,
 } = require("./lib/json-shape.js");
 const { gh } = require("./lib/gh.js");
@@ -202,20 +202,19 @@ function ciRecheck(session) {
 
 /**
  * @param {Record<string, unknown>} row
- * @returns {GateRun[]}
+ * @returns {GateRun}
  */
 function parseGateRun(row) {
-	if (typeof row.databaseId !== "number") return [];
-	return [
-		{
-			databaseId: row.databaseId,
-			headSha: stringOrUndefined(row.headSha),
-			conclusion:
-				row.conclusion === null ? null : stringOrUndefined(row.conclusion),
-			workflowName: stringOrUndefined(row.workflowName),
-			updatedAt: stringOrUndefined(row.updatedAt),
-		},
-	];
+	if (typeof row.databaseId !== "number")
+		throw new Error("the gate's runs: a run has no numeric databaseId");
+	return {
+		databaseId: row.databaseId,
+		headSha: stringOrUndefined(row.headSha),
+		conclusion:
+			row.conclusion === null ? null : stringOrUndefined(row.conclusion),
+		workflowName: stringOrUndefined(row.workflowName),
+		updatedAt: stringOrUndefined(row.updatedAt),
+	};
 }
 
 /**
@@ -239,8 +238,7 @@ function gateRuns() {
 				{ timeout: CI_GATE_TIMEOUT_MS },
 			),
 		);
-		if (!Array.isArray(runs)) throw new Error("gh returned no list of runs");
-		return objectsIn(runs).flatMap(parseGateRun);
+		return objectsOrThrow(runs, "the gate's runs").map(parseGateRun);
 	} catch (e) {
 		core.logError("deliver-to-session ci gate", e);
 		return null;

@@ -11,7 +11,7 @@ const {
 	requiredGroup,
 } = require("../../../../scripts/lib/regex-group.js");
 const { caught, ignoreFailure } = require("../../../../scripts/lib/caught.js");
-const { objectsIn } = require("../../../../scripts/lib/json-shape.js");
+const { objectsOrThrow } = require("../../../../scripts/lib/json-shape.js");
 
 // guess, lucmoseley/mantahostels#1114
 const MAX_COMMITS = 3;
@@ -431,16 +431,25 @@ function ghAxis(needle) {
 			term,
 		};
 	}
-	if (!Array.isArray(rows) || rows.length === 0) return { state: "none", term };
+	if (Array.isArray(rows) && rows.length === 0) return { state: "none", term };
+	/** @type {Record<string, unknown>[]} */
+	let found;
+	try {
+		found = objectsOrThrow(rows, `the issues matching ${term}`);
+	} catch (e) {
+		return {
+			state: "unresolved",
+			why: e instanceof Error ? e.message : String(e),
+			term,
+		};
+	}
 	return {
 		state: "found",
-		rows: objectsIn(rows)
-			.slice(0, MAX_ISSUES)
-			.map((r) => ({
-				number: r.number,
-				state: r.state,
-				title: typeof r.title === "string" ? r.title : "",
-			})),
+		rows: found.slice(0, MAX_ISSUES).map((r) => ({
+			number: r.number,
+			state: r.state,
+			title: typeof r.title === "string" ? r.title : "",
+		})),
 		term,
 	};
 }

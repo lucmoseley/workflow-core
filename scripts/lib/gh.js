@@ -14,7 +14,7 @@ const {
 } = require("./gh-binary.js");
 const { spawnTimeout } = require("./hook-deadline.js");
 const { codeRepoArgs } = require("./workflow-core-config.js");
-const { asObject, objectsIn } = require("./json-shape.js");
+const { asObject, objectsOrThrow } = require("./json-shape.js");
 
 const pExecFile = promisify(execFile);
 
@@ -397,8 +397,9 @@ function ghAllIssues() {
  * @returns {Record<string, unknown>[]}
  */
 function readIssuesEndpoint(repo, state, extra, opts) {
+	const what = `${repo}'s ${state} issues`;
 	const read = () =>
-		objectsIn(
+		objectsOrThrow(
 			ghApiSlurp(
 				[
 					`repos/${repo}/issues`,
@@ -412,6 +413,7 @@ function readIssuesEndpoint(repo, state, extra, opts) {
 				],
 				opts,
 			),
+			what,
 		);
 	const rows = read();
 	return rows.length > 0 ? rows : read();
@@ -505,8 +507,9 @@ function ghIssuesUpdatedSince(repo, since, run = gh) {
 			{},
 			run,
 		);
-	const rows = objectsIn(read());
-	return (rows.length > 0 ? rows : objectsIn(read())).filter(
+	const what = `${repo}'s issues updated since ${since}`;
+	const rows = objectsOrThrow(read(), what);
+	return (rows.length > 0 ? rows : objectsOrThrow(read(), what)).filter(
 		(i) => !i.pull_request,
 	);
 }

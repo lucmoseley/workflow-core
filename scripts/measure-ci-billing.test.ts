@@ -631,6 +631,17 @@ describe("the response cache", () => {
 		expect(readRunsEntries()).toEqual([]);
 	});
 
+	it("drops a run row that is not an object only as an in-flight floor, never silently", async () => {
+		serveDay(day, [
+			{ total_count: 2, workflow_runs: [buildRunOf("1", day), "junk"] },
+		]);
+		const out = await json(...window);
+		expect(out.summary.runs).toBe(1);
+		expect(out.inFlightSkipped).toBe(1);
+		expect(out.truncatedDays).toEqual([day]);
+		expect(readRunsEntries()).toEqual([]);
+	});
+
 	it("refetches past --max-cache-age rather than serving a stale entry", async () => {
 		serveDay(day, completed);
 		await json(...window);

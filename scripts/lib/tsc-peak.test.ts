@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { keptSpawn } from "./kept-spawn.js";
+import { chargeMb } from "./launch-charge.js";
 import {
 	buildMeasuredArgv,
 	capKills,
@@ -186,15 +187,16 @@ describe("outgrown", () => {
 			...buildRow(peakMb, false),
 			capMb: 1600,
 		});
+		const cold = chargeMb({ kind: "tsc", major: 7 });
 		const rows = [
-			buildRow(1850, true),
-			buildRow(1849, true),
+			buildRow(cold + 1, true),
+			buildRow(cold, true),
 			buildCappedRow(1601),
 			buildCappedRow(1600),
 			buildRow(2000, true, 5),
 		];
 		expect(outgrown(rows)).toEqual([
-			{ ...rows[0], nowMb: 1849 },
+			{ ...rows[0], nowMb: cold },
 			{ ...rows[2], nowMb: 1600 },
 		]);
 	});
