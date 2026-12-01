@@ -14,6 +14,7 @@ import {
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { chargeMb as launchChargeMb } from "./lib/launch-charge";
 import { noop } from "./lib/noop.js";
+import { armTripwire, gateTripwire } from "./lib/peak-tripwire.js";
 import { writeCwd } from "./lib/proc-fake";
 import { writePsStub } from "./lib/ps-stub";
 import { runInProcessAsync } from "./lib/run-in-process.js";
@@ -45,7 +46,6 @@ const WARM_TSC = {
 
 const tscRung = rungMb(TSC_PEAK_MB);
 
-const { armTripwire, gateTripwire } = require("./lib/peak-tripwire.js");
 const PROGRAM = path.resolve(__dirname, "queue-run.js");
 
 const dirs: string[] = [];
@@ -588,23 +588,44 @@ describe("queue-run.js", () => {
 				gateTripwire({
 					file: tripFile,
 					now: killAt + 1000,
-					readIncidents: () => ({
-						incidents: [
-							{
-								kills: [
-									{
-										at: new Date(killAt).toISOString(),
-										pid: 4242,
-										name: "python",
-										kind: "test run",
-										testRun: { role: "worker", kind: "named", repo: "r" },
-										rssMiB: 900,
-									},
-								],
-							},
-						],
-						why: null,
-					}),
+					readIncidents: () => {
+						const at = new Date(killAt).toISOString();
+						return {
+							incidents: [
+								{
+									kills: [
+										{
+											at,
+											pid: 4242,
+											uid: 1000,
+											name: "python",
+											kind: "test run",
+											jobId: null,
+											testRun: {
+												role: "worker",
+												session: "s1",
+												kind: "named",
+												argv: ["pytest", "tests/test_a.py"],
+												files: ["tests/test_a.py"],
+												fileCount: 1,
+												repo: "r",
+											},
+											gateRun: null,
+											badness: 700,
+											rssMiB: 900,
+											availMiB: null,
+											swapFreeMiB: null,
+											signals: 1,
+										},
+									],
+									first: at,
+									last: at,
+									unjoined: null,
+								},
+							],
+							why: null,
+						};
+					},
 					readRunFiles: () => readRunFiles(runStore),
 				}),
 			).toMatchObject({ cause: "tripped" });

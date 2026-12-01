@@ -17,11 +17,10 @@ import {
 	dispatchCall,
 	launchBatch,
 	launchOrResume,
+	readStaggerMs,
 } from "./refill-batch.js";
 
 type LoopLaunch = import("./refill-loop.js").LoopLaunch;
-
-const { readStaggerMs } = require("./refill-batch.js");
 
 describe("readStaggerMs (#3855)", () => {
 	const read = (value?: string) =>

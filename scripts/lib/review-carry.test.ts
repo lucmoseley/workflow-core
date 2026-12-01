@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
-
-const {
+import {
 	buildAbsentRepos,
 	buildCarryLines,
 	buildHistoryStart,
 	buildRepoStart,
 	buildUnreadRepo,
-} = require("./review-carry.js");
+} from "./review-carry.js";
 
 const SINCE = "2026-10-17T07:00:00Z";
 const NOW = "2026-10-18T07:00:00Z";

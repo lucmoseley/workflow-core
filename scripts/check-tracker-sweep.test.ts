@@ -6,9 +6,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture";
+import { REPO_CHECKS } from "./lib/repo-checks-registry.js";
 import { runInProcess } from "./lib/run-in-process.js";
-
-const { REPO_CHECKS } = require("./lib/repo-checks-registry.js");
 
 const SCRIPT = path.resolve(__dirname, "check-tracker-sweep.js");
 const REPO = "o.r";
@@ -46,9 +45,10 @@ const reading = (
 	extra: Record<string, unknown> = { repo: REPO },
 ) => {
 	const named = new Set(jobs.map((j) => j.job));
-	const rest = (REPO_CHECKS as { id: string }[])
-		.filter((e) => !named.has(e.id))
-		.map((e) => ({ job: e.id, outcome: "OK" }));
+	const rest = REPO_CHECKS.filter((e) => !named.has(e.id)).map((e) => ({
+		job: e.id,
+		outcome: "OK",
+	}));
 	fs.writeFileSync(
 		resultFile(),
 		JSON.stringify({

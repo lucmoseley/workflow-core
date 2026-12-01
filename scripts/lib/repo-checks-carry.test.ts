@@ -1,11 +1,14 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
+import { carriedArgs, carriedNext } from "./repo-checks-carry.js";
+import { REPO_CHECKS } from "./repo-checks-registry.js";
 
-const { carriedArgs, carriedNext } = require("./repo-checks-carry.js");
-const { REPO_CHECKS } = require("./repo-checks-registry.js");
-
-const CLOBBERS = REPO_CHECKS.find((e: { id: string }) => e.id === "clobbers");
+const CLOBBERS = (() => {
+	const check = REPO_CHECKS.find((e) => e.id === "clobbers");
+	if (!check) throw new Error("no clobbers check in the registry");
+	return check;
+})();
 
 interface Reading {
 	at: string;

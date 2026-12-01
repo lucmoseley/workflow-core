@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import type { HistoryRow } from "./gate-projection.js";
+import { buildLoopComment } from "./loop-comment.js";
 import type {
 	Act,
 	Filing,
@@ -25,8 +26,6 @@ import {
 	reopenSteps,
 } from "./stale-run-plan.js";
 import { UPSTREAM_TRACKER } from "./workflow-core-config.js";
-
-const { buildLoopComment } = require("./loop-comment.js");
 
 const NOW = "2026-11-28T06:00:00.000Z";
 const REPO = "o/r";
