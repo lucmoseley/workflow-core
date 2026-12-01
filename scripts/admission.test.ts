@@ -1755,12 +1755,12 @@ describe("admissionFrom's own fallback and wording", () => {
 		);
 		const charged = admissionFrom(roomy, one, {
 			host,
-			typecheckChargeMb: 1849,
+			typecheckChargeMb: 1958,
 			windows: { state: "fresh", mb: 1250, ageS: 30 },
 			guestFreeMb: 900,
 		});
 		expect(charged.reason).toMatch(
-			/, holding 1849 MB for a type-check, less 400 MB of guest free memory Windows cannot back, holding 794 \+ 300 MB/,
+			/, holding 1958 MB for a type-check, less 400 MB of guest free memory Windows cannot back, holding 794 \+ 300 MB/,
 		);
 	});
 
