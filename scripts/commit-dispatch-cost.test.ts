@@ -70,6 +70,7 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 			"lib/cli-args.js",
 			"lib/clock.js",
 			"lib/commit-in-progress.js",
+			"lib/commit-key.js",
 			"lib/commit-route.js",
 			"lib/commit-sha.js",
 			"lib/compare-versions.js",

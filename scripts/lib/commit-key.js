@@ -5,6 +5,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { writeFd } = require("./write-fd.js");
 const { execGit } = require("./git.js");
+const { byCodeUnit } = require("./by-code-unit.js");
+const { coreRoot } = require("./script-path.js");
 
 /**
  * @param {{env?: NodeJS.ProcessEnv}} opts
@@ -80,6 +82,100 @@ function commitKey(gate, opts = {}) {
 		.digest("hex");
 }
 
+const GATES = "gates";
+
+const HOOK_CODE = ["scripts", ".husky"];
+
+const NOT_CODE = new Set(["node_modules", "__pycache__", ".pytest_cache"]);
+
+/**
+ * @param {string} core
+ * @returns {string}
+ */
+function hookCodeIdentity(core) {
+	const hash = crypto.createHash("sha256");
+	/** @param {string} rel */
+	const walk = (rel) => {
+		const entries = fs
+			.readdirSync(path.join(core, rel), { withFileTypes: true })
+			.sort((a, b) => byCodeUnit(a.name, b.name));
+		for (const e of entries) {
+			if (NOT_CODE.has(e.name)) continue;
+			const child = `${rel}/${e.name}`;
+			if (e.isDirectory()) walk(child);
+			else if (e.isFile()) {
+				const body = fs.readFileSync(path.join(core, child));
+				hash.update(`${child}\0${body.length}\0`).update(body);
+			}
+		}
+	};
+	for (const dir of HOOK_CODE)
+		if (fs.existsSync(path.join(core, dir))) walk(dir);
+	return hash.digest("hex");
+}
+
+/**
+ * @param {{env?: NodeJS.ProcessEnv, core?: string}} [opts]
+ * @returns {string}
+ */
+function gatesKey(opts = {}) {
+	const mergeHead = git(
+		opts,
+		"rev-parse",
+		"--path-format=absolute",
+		"--git-path",
+		"MERGE_HEAD",
+	).trim();
+	if (fs.existsSync(mergeHead))
+		throw new Error("a merge is in progress, and its readings judge refs too");
+	const index = git(opts, "write-tree").trim();
+	let head;
+	try {
+		head = git(opts, "rev-parse", "--verify", "-q", "HEAD^{tree}").trim();
+	} catch {
+		head = git(opts, "hash-object", "-t", "tree", "/dev/null").trim();
+	}
+	const code = hookCodeIdentity(opts.core ?? coreRoot(opts.env));
+	return crypto
+		.createHash("sha256")
+		.update([GATES, index, head, code].join("\0"))
+		.digest("hex");
+}
+
+/** @param {string} gitDir */
+const gatesStampAt = (gitDir) => stampFile(GATES, gitDir, "wfc");
+
+/**
+ * @param {{env?: NodeJS.ProcessEnv}} [opts]
+ * @returns {string}
+ */
+const gatesStampFile = (opts = {}) =>
+	gatesStampAt(git(opts, "rev-parse", "--absolute-git-dir").trim());
+
+/**
+ * @param {string} file
+ * @param {string} key
+ * @param {string[]} ids
+ */
+const writeGatesStamp = (file, key, ids) =>
+	fs.writeFileSync(file, [key, ...ids].map((l) => `${l}\n`).join(""));
+
+/**
+ * @param {string} file
+ * @param {string} key
+ * @returns {Set<string>|null}
+ */
+function readGatesStamp(file, key) {
+	let text;
+	try {
+		text = fs.readFileSync(file, "utf8");
+	} catch {
+		return null;
+	}
+	const [recorded, ...ids] = text.split("\n").filter(Boolean);
+	return recorded === key ? new Set(ids) : null;
+}
+
 /**
  * @param {string} gate
  * @param {string} stampPath
@@ -126,4 +222,14 @@ if (require.main === module) {
 	}
 }
 
-module.exports = { commitKey, stampFile, stampVariable, writeStamp };
+module.exports = {
+	commitKey,
+	gatesKey,
+	gatesStampAt,
+	gatesStampFile,
+	readGatesStamp,
+	stampFile,
+	stampVariable,
+	writeGatesStamp,
+	writeStamp,
+};
