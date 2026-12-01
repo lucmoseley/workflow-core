@@ -20,6 +20,7 @@ import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.js";
 
 const SCRIPT = path.join(__dirname, "check-band-drift.js");
+const ISSUES_FAKE = path.join(__dirname, "lib", "gh-issues-fake.js");
 const { TITLE, TOP_TITLE, LABEL } = require("./check-band-drift.js");
 const {
 	BAND_BASELINE,
@@ -59,15 +60,15 @@ function stubGh(open: { number: number; title: string }[] = []) {
 		JSON.stringify(
 			open.map((o) => ({
 				...o,
-				labels: [{ name: LABEL }],
+				labels: [LABEL],
 			})),
 		),
 	);
 	const script = [
 		"#!/bin/sh",
 		`printf '%s\\n' "$*" >> ${shellQuote(log)}`,
-		'if [ "$1" = "issue" ] && [ "$2" = "list" ]; then',
-		`  cat ${shellQuote(path.join(sandbox, "issues.json"))}`,
+		'if [ "$1" = "api" ]; then',
+		`  exec node ${shellQuote(ISSUES_FAKE)} ${shellQuote(path.join(sandbox, "issues.json"))} "$@"`,
 		'elif [ "$1" = "issue" ] && [ "$2" = "view" ]; then',
 		"  echo 'an older body'",
 		'elif [ "$1" = "issue" ] && [ "$2" = "create" ]; then',

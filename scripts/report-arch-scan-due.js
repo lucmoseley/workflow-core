@@ -23,6 +23,7 @@ const {
 	UPSTREAM_TRACKER,
 } = require("./lib/workflow-core-config");
 const { takesLabel } = require("./lib/takes-label");
+const { originLabel } = require("./lib/issue-origin");
 const { execGit } = require("./lib/git.js");
 const { FULL_SHA } = require("./lib/commit-sha.js");
 const { buildStandaloneLine } = require("./lib/standalone-line.js");
@@ -347,7 +348,7 @@ function readScanState() {
 	const end = readWindowEnd();
 	const commits = readWindowCommits(start, end.sha, config.exclude);
 	const builds = findTrackingIssuesByPrefix(
-		{ titlePrefix: BUILD_PREFIX },
+		{ titlePrefix: BUILD_PREFIX, label: originLabel("architecture-scan") },
 		"all",
 	);
 	const build = builds.reduce(

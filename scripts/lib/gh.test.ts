@@ -534,6 +534,16 @@ describe("an empty open-issue read (#2565)", () => {
 			expect(readCalls()).not.toContain("api repos/{owner}/{repo}");
 		},
 	);
+	it("ghIssuesWithLabel reads the named repo's REST issues endpoint on the label, dropping pull requests (#6110)", async () => {
+		const { ghIssuesWithLabel } = await load();
+		lists(['[[{"number":7},{"number":8,"pull_request":{}}]]'], 116);
+		expect(ghIssuesWithLabel("all", "x:y", { repo: "o/r" })).toEqual([
+			{ number: 7 },
+		]);
+		expect(readCalls()).toEqual([
+			"api repos/o/r/issues -X GET -f state=all -f per_page=100 -f labels=x:y --paginate --slurp",
+		]);
+	});
 });
 
 describe("retryingOnceSync (#3928)", () => {
