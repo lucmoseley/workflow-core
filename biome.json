@@ -312,6 +312,14 @@
 	},
 	"overrides": [
 		{
+			"includes": [".agents/**"],
+			"yaml": {
+				"formatter": {
+					"enabled": false
+				}
+			}
+		},
+		{
 			"includes": [
 				"**/*.{test,spec}.{js,cjs,mjs,jsx,ts,cts,mts,tsx}",
 				"**/*-{testkit,harness,fixture,stub,fake}.{js,cjs,mjs,jsx,ts,cts,mts,tsx}",
@@ -461,11 +469,6 @@
 			"enabled": false
 		},
 		"linter": {
-			"enabled": false
-		}
-	},
-	"yaml": {
-		"formatter": {
 			"enabled": false
 		}
 	},
