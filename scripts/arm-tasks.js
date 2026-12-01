@@ -10,7 +10,7 @@ const { execGit, spawnGitSync } = require("./lib/git.js");
 const { readProcStartOf } = require("./lib/arbiter-proc.js");
 const { caught } = require("./lib/caught.js");
 const { readText } = require("./lib/file-read.js");
-const { asObject, objectsIn } = require("./lib/json-shape.js");
+const { asObject, objectsOrThrow } = require("./lib/json-shape.js");
 const { hostRoot } = require("./lib/host-root.js");
 const { flagValue, parseOrExit } = require("./lib/cli-args");
 const { writeFd } = require("./lib/write-fd.js");
@@ -683,10 +683,14 @@ function readFrozenIssue(n, before) {
 		state: "OPEN",
 		assignees: [],
 		body: body.replace(/^([^\S\n\r\u2028\u2029]*[-*] )\[x\]/gim, "$1[ ]"),
-		comments: objectsIn(issue.comments).flatMap((c) =>
-			typeof c.createdAt === "string" && Date.parse(c.createdAt) < cutoff
-				? [{ ...c, createdAt: c.createdAt }]
-				: [],
+		comments: objectsOrThrow(issue.comments, `#${n}'s comments`).flatMap(
+			(c, i) => {
+				if (typeof c.createdAt !== "string")
+					throw new Error(`#${n}'s comments: row ${i} has no createdAt`);
+				return Date.parse(c.createdAt) < cutoff
+					? [{ ...c, createdAt: c.createdAt }]
+					: [];
+			},
 		),
 	};
 }

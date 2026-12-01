@@ -269,6 +269,18 @@ describe("the CI re-check (#856)", () => {
 		);
 	});
 
+	it.each([
+		["a run that is not an object", [buildCiRun(), "junk"]],
+		["a run with no databaseId", [buildCiRun({ databaseId: undefined })]],
+	])("reads %s as an unreadable gate, never as fewer runs", (_, runs) => {
+		setRuns(runs);
+		const r = deliver();
+		expect(r.out).toBe("");
+		expect(r.status).toBe(0);
+		expect(readCalls()).toHaveLength(1);
+		expect(fs.readFileSync(sb.errorLog(), "utf8")).toContain("the gate's runs");
+	});
+
 	it("records nothing seen when the check skips, so a red is not lost", () => {
 		setRuns([buildCiRun({ conclusion: "failure" })]);
 		vi.stubEnv("WFC_NOTIFY_BUDGET_MS", "1");

@@ -12,7 +12,7 @@ const {
 	unreachableRemedy,
 } = require("./lib/gh");
 const { loops, linkText } = require("./lib/wait-graph.js");
-const { numberedObjectsIn } = require("./lib/json-shape.js");
+const { numberedObjectsOrThrow } = require("./lib/json-shape.js");
 const { refLabel } = require("./lib/issue-ref.js");
 const { resolveCorpus, resolveKey } = require("./lib/workflow-core-config.js");
 
@@ -26,7 +26,7 @@ const CONCLUSION = "No issue-cycle conclusion drawn.";
  */
 function readOpen(repo) {
 	const read = () =>
-		numberedObjectsIn(
+		numberedObjectsOrThrow(
 			ghApiSlurp([
 				`repos/${repo}/issues`,
 				"-X",
@@ -36,6 +36,7 @@ function readOpen(repo) {
 				"-f",
 				"per_page=100",
 			]),
+			`${repo}'s open issues`,
 		);
 	const rows = read();
 	return rows.length > 0 ? rows : assertOpenRead(read(), repo);

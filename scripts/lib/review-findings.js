@@ -1,5 +1,5 @@
 const { ghApiSlurp } = require("./gh.js");
-const { objectsIn } = require("./json-shape.js");
+const { objectsOrThrow } = require("./json-shape.js");
 const { readCommit } = require("./commit-sha.js");
 const { gitOutcome, gitReader } = require("./git.js");
 const { requiredGroup } = require("./regex-group.js");
@@ -439,17 +439,18 @@ function isSuperseded(u, records) {
  * @returns {Comment[]}
  */
 function readTicketComments(repo, n) {
-	return objectsIn(ghApiSlurp([`repos/${repo}/issues/${n}/comments`])).flatMap(
-		({ body, created_at }) =>
-			typeof created_at === "string"
-				? [
-						{
-							body: typeof body === "string" ? body : "",
-							createdAt: created_at,
-						},
-					]
-				: [],
-	);
+	const what = `${repo}#${n}'s comments`;
+	return objectsOrThrow(
+		ghApiSlurp([`repos/${repo}/issues/${n}/comments`]),
+		what,
+	).map(({ body, created_at }, i) => {
+		if (typeof created_at !== "string")
+			throw new Error(`${what}: row ${i} has no created_at`);
+		return {
+			body: typeof body === "string" ? body : "",
+			createdAt: created_at,
+		};
+	});
 }
 
 /** @param {string} draft */

@@ -289,6 +289,26 @@ describe("readBasisFaults's read", () => {
 		expect(got.why).toBe(why);
 	});
 
+	it("leaves an issue whose comment rows are malformed unread, never reading fewer comments", () => {
+		const issue = {
+			__typename: "Issue",
+			body: "No basis.",
+			comments: { pageInfo: { hasNextPage: false }, nodes: [Count] },
+		};
+		serving(
+			{},
+			{
+				status: 0,
+				stdout: JSON.stringify({ data: { r0: { n12: issue } } }),
+				stderr: "",
+			},
+		);
+		const got = one("#12 set a week");
+		expect(got.faults).toEqual([]);
+		expect(got.unread.map((w) => w.key)).toEqual(["o/r#12"]);
+		expect(got.why).toBe("o/r#12's comments: row 0 is not an object");
+	});
+
 	it("names a gh that cannot be run by its error code", () => {
 		vi.stubEnv("WFC_GH", path.join(dir, "no-such-gh"));
 		expect(one("#1 set a week").why).toBe("the GitHub read failed (ENOENT)");

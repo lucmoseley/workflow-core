@@ -4,7 +4,7 @@ const { caught } = require("./caught.js");
 const { parseErrLine, gh, ghIssueListAll } = require("./gh.js");
 const { markersDir } = require("./marker-root.js");
 const { requiredGroup } = require("./regex-group.js");
-const { asObject, numberedObjectsIn } = require("./json-shape.js");
+const { asObject, numberedObjectsOrThrow } = require("./json-shape.js");
 
 const PARKED_LABEL = "parked";
 
@@ -287,7 +287,9 @@ function unparkClosed(repo) {
 	]);
 	return takeLabelsOff(
 		repo,
-		numberedObjectsIn(numbers).map((i) => i.number),
+		numberedObjectsOrThrow(numbers, `${repo}'s closed parked issues`).map(
+			(i) => i.number,
+		),
 	);
 }
 

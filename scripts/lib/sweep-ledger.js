@@ -3,7 +3,7 @@
  */
 
 const { gh } = require("./gh.js");
-const { objectsIn } = require("./json-shape.js");
+const { objectsOrThrow } = require("./json-shape.js");
 
 const SWEEP_WORKFLOW = "scheduled-checks.yml";
 
@@ -128,13 +128,13 @@ function readLedgerRuns(timeout) {
 			{ timeout },
 		),
 	);
-	if (!Array.isArray(rows))
-		throw new Error("gh run list answered with no list");
-	return objectsIn(rows).map(({ createdAt, event, displayTitle }) => ({
-		...(typeof createdAt === "string" ? { createdAt } : {}),
-		...(typeof event === "string" ? { event } : {}),
-		...(typeof displayTitle === "string" ? { displayTitle } : {}),
-	}));
+	return objectsOrThrow(rows, `${SWEEP_WORKFLOW}'s runs`).map(
+		({ createdAt, event, displayTitle }) => ({
+			...(typeof createdAt === "string" ? { createdAt } : {}),
+			...(typeof event === "string" ? { event } : {}),
+			...(typeof displayTitle === "string" ? { displayTitle } : {}),
+		}),
+	);
 }
 
 module.exports = {

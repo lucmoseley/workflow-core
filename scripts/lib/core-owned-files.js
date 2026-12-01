@@ -44,7 +44,7 @@ const {
 const { SESSION_COST_TABLE, readCostTableIn } = require("./session-spend.js");
 const { gh, ghJson, parseErrLine } = require("./gh.js");
 const { caught } = require("./caught.js");
-const { asObject, objectsIn } = require("./json-shape.js");
+const { asObject, objectsOrThrow } = require("./json-shape.js");
 const { readText, dataOrThrow } = require("./file-read.js");
 const { isUnder } = require("./is-under.js");
 const {
@@ -546,7 +546,7 @@ const isSameLabel = (have, want) =>
  */
 const ghLabels = (root) => ({
 	list: (repo) =>
-		objectsIn(
+		objectsOrThrow(
 			ghJson(
 				[
 					"label",
@@ -560,17 +560,16 @@ const ghLabels = (root) => ({
 				],
 				{ cwd: root },
 			),
-		).flatMap(({ name, color, description }) =>
-			typeof name === "string" && typeof color === "string"
-				? [
-						{
-							name,
-							color,
-							description: typeof description === "string" ? description : "",
-						},
-					]
-				: [],
-		),
+			`${repo}'s labels`,
+		).map(({ name, color, description }, i) => {
+			if (typeof name !== "string" || typeof color !== "string")
+				throw new Error(`${repo}'s labels: row ${i} has no name or color`);
+			return {
+				name,
+				color,
+				description: typeof description === "string" ? description : "",
+			};
+		}),
 	create: (repo, label) => {
 		gh(
 			[
