@@ -1,55 +1,61 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const { spawnRaw } = require("./child-spawn.js");
+const { spawn } = require("node:child_process");
 const { caught } = require("./caught.js");
+const { readText } = require("./file-read.js");
 const { asObject } = require("./json-shape.js");
 const { readSeatAccount } = require("./seat-account.js");
+const { sleepSync } = require("./sleep-sync.js");
+const { writeFd } = require("./write-fd.js");
 
 const CHROME_EXE = "/mnt/c/Program Files/Google/Chrome/Application/chrome.exe";
-// guess, #6128
-const LAUNCH_TIMEOUT_MS = 15_000;
 // #6128: measured 4-5 s from launch to a paired extension
 const PAIR_WAIT_MS = 5000;
 
 /**
  * @typedef {{usersDir: string, chromeExe: string,
- *   launch: (exe: string, args: string[]) => {status: number|null, stderr: string},
+ *   launch: (exe: string, args: string[]) => void,
  *   sleep: (ms: number) => void}} WakeDeps
  */
 
-/** @param {number} ms */
-const sleepSync = (ms) =>
-	Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+// #6128
+/** @type {WakeDeps["launch"]} */
+function launchDetached(exe, args) {
+	spawn(exe, args, { detached: true, stdio: "ignore" })
+		.on("error", (e) =>
+			writeFd(2, `claude-child: Chrome did not start (${e.message}).\n`),
+		)
+		.unref();
+}
 
 /** @type {WakeDeps} */
 const DEFAULT_DEPS = {
 	usersDir: process.env.BROWSER_GUARD_WINDOWS_USERS || "/mnt/c/Users",
-	chromeExe: process.env.WFC_CHROME_EXE || CHROME_EXE,
-	launch: (exe, args) =>
-		spawnRaw(exe, args, {
-			stdio: ["ignore", "ignore", "pipe"],
-			timeout: LAUNCH_TIMEOUT_MS,
-		}),
+	chromeExe:
+		process.env.WFC_CHROME_EXE ||
+		(process.env.VITEST ? "/nonexistent/chrome.exe" : CHROME_EXE),
+	launch: launchDetached,
 	sleep: sleepSync,
 };
 
 /** @param {string} usersDir */
-function localStates(usersDir) {
+function readLocalStates(usersDir) {
 	let users;
 	try {
 		users = fs.readdirSync(usersDir);
 	} catch {
 		return [];
 	}
-	return users
-		.map((u) =>
+	return users.flatMap((u) => {
+		const read = readText(
 			path.join(
 				usersDir,
 				u,
 				"AppData/Local/Google/Chrome/User Data/Local State",
 			),
-		)
-		.filter((f) => fs.existsSync(f));
+		);
+		return read.state === "read" ? [read.data] : [];
+	});
 }
 
 /**
@@ -58,7 +64,7 @@ function localStates(usersDir) {
  * @returns {{profile: string}|{why: string}}
  */
 function findChromeProfile(email, usersDir) {
-	const stores = localStates(usersDir);
+	const stores = readLocalStates(usersDir);
 	const [store] = stores;
 	if (store === undefined || stores.length > 1)
 		return {
@@ -66,9 +72,7 @@ function findChromeProfile(email, usersDir) {
 		};
 	let cache;
 	try {
-		cache = asObject(
-			asObject(JSON.parse(fs.readFileSync(store, "utf8")))?.profile,
-		)?.info_cache;
+		cache = asObject(asObject(JSON.parse(store))?.profile)?.info_cache;
 	} catch (e) {
 		return { why: `Chrome's Local State is unreadable (${caught(e).message})` };
 	}
@@ -83,26 +87,39 @@ function findChromeProfile(email, usersDir) {
 		: { why: `${matches.length} Chrome profiles are signed in to ${email}` };
 }
 
+/** @type {Map<string, string|null>} */
+const woken = new Map();
+
 /**
  * @param {string} seat
  * @param {WakeDeps} [deps]
  * @returns {string|null}
  */
 function wakeChromeProfile(seat, deps = DEFAULT_DEPS) {
+	const memo = woken.get(seat);
+	if (memo !== undefined) return memo;
+	const why = wakeOnce(seat, deps);
+	woken.set(seat, why);
+	return why;
+}
+
+/**
+ * @param {string} seat
+ * @param {WakeDeps} deps
+ */
+function wakeOnce(seat, deps) {
 	// #5375
 	if (!fs.existsSync(deps.chromeExe)) return null;
 	const email = readSeatAccount(seat);
 	if (email === null) return `${seat} names no claude.ai account`;
 	const found = findChromeProfile(email, deps.usersDir);
 	if ("why" in found) return found.why;
-	const r = deps.launch(deps.chromeExe, [
+	deps.launch(deps.chromeExe, [
 		`--profile-directory=${found.profile}`,
 		"--no-startup-window",
 	]);
-	if (r.status !== 0)
-		return `chrome.exe exited ${r.status} loading ${found.profile}: ${r.stderr.trim().slice(0, 200)}`;
 	deps.sleep(PAIR_WAIT_MS);
 	return null;
 }
 
-module.exports = { findChromeProfile, wakeChromeProfile };
+module.exports = { wakeChromeProfile };

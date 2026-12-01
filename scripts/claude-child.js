@@ -377,13 +377,15 @@ function launchFor(seat) {
 	} catch (e) {
 		return caught(e).message;
 	}
+	const launch = seatLaunch(seat, cwd);
+	if (typeof launch === "string") return launch;
 	const unwoken = wakeChromeProfile(seat);
 	if (unwoken)
 		writeFd(
 			2,
 			`claude-child: the seat's Chrome profile was not loaded: ${unwoken}.\n`,
 		);
-	return seatLaunch(seat, cwd);
+	return launch;
 }
 
 /** @param {Record<string, string | true>} flags */

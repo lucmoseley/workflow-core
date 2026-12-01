@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { findChromeProfile, wakeChromeProfile } from "./chrome-profile.js";
+import { wakeChromeProfile } from "./chrome-profile.js";
 
 let dir = "";
 let users = "";
@@ -38,7 +38,7 @@ afterEach(() => {
 	fs.rmSync(dir, { recursive: true, force: true });
 });
 
-const buildDeps = (status: number | null = 0) => {
+const buildDeps = () => {
 	const launches: string[][] = [];
 	const sleeps: number[] = [];
 	return {
@@ -49,7 +49,6 @@ const buildDeps = (status: number | null = 0) => {
 			chromeExe: exe,
 			launch: (_exe: string, args: string[]) => {
 				launches.push(args);
-				return { status, stderr: status === 0 ? "" : "boom\nmore" };
 			},
 			sleep: (ms: number) => {
 				sleeps.push(ms);
@@ -58,46 +57,52 @@ const buildDeps = (status: number | null = 0) => {
 	};
 };
 
-describe("findChromeProfile", () => {
-	it("names the one profile signed in to the account, any case", () => {
+describe("wakeChromeProfile", () => {
+	it("loads the one profile signed in to the seat's account, any case, with no window, then waits for the pairing", () => {
+		writeSeatAccount("seat@example.com");
 		writeLocalState("me", {
 			Default: { user_name: "other@example.com" },
-			"Profile 2": { user_name: "Seat@Example.com" },
+			"Profile 1": { user_name: "Seat@Example.com" },
 		});
-		expect(findChromeProfile("seat@example.com", users)).toEqual({
-			profile: "Profile 2",
-		});
-	});
-
-	it("names no profile where two are signed in to the account", () => {
-		writeLocalState("me", {
-			Default: { user_name: "seat@example.com" },
-			"Profile 2": { user_name: "seat@example.com" },
-		});
-		expect(findChromeProfile("seat@example.com", users)).toEqual({
-			why: "2 Chrome profiles are signed in to seat@example.com",
-		});
-	});
-
-	it("names no profile where Windows has two Chrome users", () => {
-		writeLocalState("a", {});
-		writeLocalState("b", {});
-		expect(findChromeProfile("seat@example.com", users)).toEqual({
-			why: `2 Chrome Local State files under ${users}, not one`,
-		});
-	});
-});
-
-describe("wakeChromeProfile", () => {
-	it("loads the seat's profile with no window, then waits for the pairing", () => {
-		writeSeatAccount("seat@example.com");
-		writeLocalState("me", { "Profile 1": { user_name: "seat@example.com" } });
 		const { deps, launches, sleeps } = buildDeps();
 		expect(wakeChromeProfile(seat, deps)).toBeNull();
 		expect(launches).toEqual([
 			["--profile-directory=Profile 1", "--no-startup-window"],
 		]);
 		expect(sleeps).toHaveLength(1);
+	});
+
+	it("loads a seat's profile once a process", () => {
+		writeSeatAccount("seat@example.com");
+		writeLocalState("me", { "Profile 1": { user_name: "seat@example.com" } });
+		const { deps, launches } = buildDeps();
+		wakeChromeProfile(seat, deps);
+		wakeChromeProfile(seat, deps);
+		expect(launches).toHaveLength(1);
+	});
+
+	it("loads nothing where two profiles are signed in to the account", () => {
+		writeSeatAccount("seat@example.com");
+		writeLocalState("me", {
+			Default: { user_name: "seat@example.com" },
+			"Profile 2": { user_name: "seat@example.com" },
+		});
+		const { deps, launches } = buildDeps();
+		expect(wakeChromeProfile(seat, deps)).toBe(
+			"2 Chrome profiles are signed in to seat@example.com",
+		);
+		expect(launches).toEqual([]);
+	});
+
+	it("loads nothing where Windows has two Chrome users", () => {
+		writeSeatAccount("seat@example.com");
+		writeLocalState("a", {});
+		writeLocalState("b", {});
+		const { deps, launches } = buildDeps();
+		expect(wakeChromeProfile(seat, deps)).toBe(
+			`2 Chrome Local State files under ${users}, not one`,
+		);
+		expect(launches).toEqual([]);
 	});
 
 	it("does nothing on a machine with no Windows Chrome", () => {
@@ -113,15 +118,5 @@ describe("wakeChromeProfile", () => {
 			`${seat} names no claude.ai account`,
 		);
 		expect(launches).toEqual([]);
-	});
-
-	it("says why where chrome.exe fails", () => {
-		writeSeatAccount("seat@example.com");
-		writeLocalState("me", { "Profile 1": { user_name: "seat@example.com" } });
-		const { deps, sleeps } = buildDeps(1);
-		expect(wakeChromeProfile(seat, deps)).toBe(
-			"chrome.exe exited 1 loading Profile 1: boom\nmore",
-		);
-		expect(sleeps).toEqual([]);
 	});
 });
