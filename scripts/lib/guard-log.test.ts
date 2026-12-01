@@ -4,10 +4,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { mainCheckout } from "./main-checkout.js";
 import { projectSlug, UNRESOLVED_ROOT_SLUG } from "./project-slug.js";
 import { shellQuote } from "./sh-quote.mts";
-
-const { mainCheckout } = require("./main-checkout.js");
 
 const GUARD_LOG = path.resolve(__dirname, "guard-log.sh");
 

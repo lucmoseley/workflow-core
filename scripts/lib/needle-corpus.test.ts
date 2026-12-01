@@ -4,8 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-const { needleDrift } = require("./needle-corpus.js");
+import { needleDrift } from "./needle-corpus.js";
 
 const REGISTRY = "scripts/guard-fire-needles.json";
 
@@ -51,7 +50,7 @@ describe("which literals a registry keys", () => {
 			readHead: headOf({ [REGISTRY]: "{}" }),
 		});
 		expect(failOpen).toBe(null);
-		return broken.map(({ key, id, text }: Record<string, string>) => ({
+		return broken.map(({ key, id, text }) => ({
 			key,
 			id,
 			text,

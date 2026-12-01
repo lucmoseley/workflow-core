@@ -1,7 +1,9 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
+import { denyOf } from "./decision-testkit";
 import { fakeKitContext } from "./kit-context-fake";
+import { decide } from "./pip-install.js";
 import {
 	buildPassingPyPI,
 	type Get,
@@ -13,10 +15,6 @@ import {
 } from "./pypi-registry-fake";
 import { readRuleText } from "./rule-text";
 import { fakeTreePorts } from "./tree-ports-fake";
-
-const { decide } = require("./pip-install.js") as {
-	decide: (command: string, ctx: object) => { deny: string } | null;
-};
 
 const NOW = Date.parse("2026-11-15T12:00:00.000Z");
 const daysAgo = (n: number) => new Date(NOW - n * 86_400_000).toISOString();
@@ -111,7 +109,7 @@ const denial = (
 	command: string,
 	reg: Partial<PyPI> = {},
 	over: Over = {},
-): string | null => decide(command, harness(reg, over).ctx)?.deny ?? null;
+): string | null => denyOf(decide(command, harness(reg, over).ctx)) ?? null;
 
 const allows = (command: string, reg: Partial<PyPI> = {}, over: Over = {}) =>
 	denial(command, reg, over) === null;
@@ -499,7 +497,9 @@ ${ESCAPE}`,
 
 	it("refuses and logs where curl will not start for the status", () => {
 		const h = harness({ statusOut: { missing: true } });
-		expect(decide(install, h.ctx)?.deny).toMatch(/^PyPI could not be reached/);
+		expect(denyOf(decide(install, h.ctx))).toMatch(
+			/^PyPI could not be reached/,
+		);
 		expect(h.logs).toEqual([
 			"curl not found — project status of left-pad could not be checked, denying",
 		]);
@@ -569,7 +569,9 @@ ${ESCAPE}`,
 
 	it("refuses and logs where curl will not start", () => {
 		const h = harness({ created: "MISSING" });
-		expect(decide(install, h.ctx)?.deny).toMatch(/^PyPI could not be reached/);
+		expect(denyOf(decide(install, h.ctx))).toMatch(
+			/^PyPI could not be reached/,
+		);
 		expect(h.logs).toEqual([
 			"curl not found — legitimacy of left-pad could not be checked, denying",
 		]);
@@ -864,7 +866,7 @@ describe("the declaring files", () => {
 	it("reads the root's three files where git does not answer, saying so", () => {
 		const h = harness({ created: "404" }, { listed: null });
 		expect(decide("pip install requests httpx", h.ctx)).toBeNull();
-		expect(decide("uv pip install pytest", h.ctx)?.deny).toMatch(
+		expect(denyOf(decide("uv pip install pytest", h.ctx))).toMatch(
 			/does not yet declare — pytest/,
 		);
 		expect(h.logs[0]).toMatch(
@@ -877,7 +879,7 @@ describe("the declaring files", () => {
 			{},
 			{ files: { ...FILES, "requirements.txt": new Error("EACCES") } },
 		);
-		expect(decide("pip install requests", h.ctx)?.deny).toMatch(
+		expect(denyOf(decide("pip install requests", h.ctx))).toMatch(
 			/does not yet declare — requests/,
 		);
 		expect(h.logs).toEqual([

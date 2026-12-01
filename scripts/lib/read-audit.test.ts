@@ -3,7 +3,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -18,6 +17,7 @@ import { present } from "./present-testkit";
 import type { Audit, Reads } from "./read-audit.js";
 import { install, readAudits, remove } from "./read-audit.js";
 import { buildGitEventsReader } from "./read-audit-git-events.js";
+import { buildVerdictOf } from "./read-audit-provenance.js";
 import { awaitCopied, findStrace } from "./read-audit-trace.js";
 import { EDGES_FILE } from "./test-pass-marker.js";
 
@@ -31,9 +31,6 @@ const readsOf = (audit: Audit | undefined): Reads => {
 	if ("doubt" in audit) throw new Error(`the audit doubts: ${audit.doubt}`);
 	return audit.reads;
 };
-
-const require = createRequire(import.meta.url);
-const { buildVerdictOf } = require("./read-audit-provenance.js");
 
 const GUARD_DIR = path.join(__dirname, "host-git-guard");
 

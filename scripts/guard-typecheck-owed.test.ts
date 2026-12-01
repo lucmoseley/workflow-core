@@ -2,17 +2,15 @@
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineTemplate } from "./lib/git-fixture";
 import { MAX_BLOCKS } from "./lib/hook-block.js";
+import { present } from "./lib/present-testkit";
+import { queueExitLogPath } from "./lib/queue-exit-log.js";
 import { readStopGuardBlock } from "./lib/stop-guard-testkit";
 import { recordRed } from "./lib/typecheck-red-host.js";
-
-const require_ = createRequire(__filename);
-const { queueExitLogPath } = require_("./lib/queue-exit-log.js");
 
 const GUARD = path.join(__dirname, "guard-typecheck-owed.js");
 const SID = "11111111-2222-3333-4444-555555555555";
@@ -43,7 +41,7 @@ interface Line {
 }
 
 const writeLog = (lines: Line[]) => {
-	const file = queueExitLogPath(root);
+	const file = present(queueExitLogPath(root));
 	fs.mkdirSync(path.dirname(file), { recursive: true });
 	fs.writeFileSync(
 		file,
@@ -158,7 +156,7 @@ describe("guard-typecheck-owed", () => {
 	});
 
 	it("skips an unparsable line", () => {
-		const file = queueExitLogPath(root);
+		const file = present(queueExitLogPath(root));
 		fs.mkdirSync(path.dirname(file), { recursive: true });
 		fs.writeFileSync(file, `{"kind":"tsc","session":"${SID}",\n`);
 		expect(run()).toBeNull();

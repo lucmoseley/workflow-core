@@ -5,13 +5,12 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
 import { fileIssueFake } from "./file-issue-fake";
+import { fileThrough } from "./file-through.js";
+import { STANDALONE_REASON } from "./morning-review.js";
 import { morningReviewFixture } from "./morning-review-fixture";
-
-const { fileThrough } = require("./file-through.js");
-const { buildScriptFilerArgv } = require("./script-filer-argv.js");
-const { buildStandaloneLine } = require("./standalone-line.js");
-const { REVIEW_LABEL } = require("./review-issues.js");
-const { STANDALONE_REASON } = require("./morning-review.js");
+import { REVIEW_LABEL } from "./review-issues.js";
+import { buildScriptFilerArgv } from "./script-filer-argv.js";
+import { buildStandaloneLine } from "./standalone-line.js";
 
 const sb = freshSandbox();
 const { ghPort, readCreated, buildRunEnv, seed, stub, wfc } =

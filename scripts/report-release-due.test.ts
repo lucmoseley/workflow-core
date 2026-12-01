@@ -5,11 +5,11 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineTemplate, mkScratchDir } from "./lib/git-fixture";
 import { fakeIssueBody } from "./lib/issue-body-testkit";
+import { CUT_TITLE } from "./lib/release-due.js";
 import { runInProcess } from "./lib/run-in-process";
 import { shellQuote } from "./lib/sh-quote.mts";
 
 const SCRIPT = path.join(__dirname, "report-release-due.js");
-const { CUT_TITLE } = require("./lib/release-due.js");
 const DAY = 86_400;
 const T0 = 1_790_000_000;
 const iso = (s: number) => new Date(s * 1000).toISOString();
