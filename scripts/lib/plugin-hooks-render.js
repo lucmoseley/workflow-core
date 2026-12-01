@@ -136,7 +136,7 @@ const withCompileCache = (hooks) =>
 				...h,
 				command: `${COMPILE_CACHE}${h.command.replace(ANY_COMPILE_CACHE, "")}`,
 			},
-			drift: `${registrationLabel(guardOf(h), event, matcher, h)} lacks the NODE_COMPILE_CACHE export`,
+			drift: `${registrationLabel(guardOf(h), event, matcher, h)} ${ANY_COMPILE_CACHE.test(h.command) ? "has a stale" : "lacks the"} NODE_COMPILE_CACHE export`,
 		};
 	});
 

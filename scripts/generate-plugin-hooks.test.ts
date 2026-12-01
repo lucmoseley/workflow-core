@@ -347,6 +347,9 @@ describe("a render in a fixture repo", () => {
 	});
 	afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
+	const readStopCommand = (file: string) =>
+		JSON.parse(fs.readFileSync(path.join(dir, file), "utf8")).hooks.Stop[0]
+			.hooks[0].command;
 	const stage = () => execFileSync("git", ["-C", dir, "add", "-A"]);
 	const check = () => {
 		stage();
@@ -546,9 +549,6 @@ describe("a render in a fixture repo", () => {
 		);
 		expect(r.stderr).toContain(regenerate());
 		expect(run(dir).status).toBe(0);
-		const readStopCommand = (file: string) =>
-			JSON.parse(fs.readFileSync(path.join(dir, file), "utf8")).hooks.Stop[0]
-				.hooks[0].command;
 		expect(readStopCommand(SELF_PLUGIN_HOOKS)).toBe(
 			`${COMPILE_CACHE}${MAIN_SCRIPTS}guard.sh`,
 		);
@@ -577,11 +577,15 @@ describe("a render in a fixture repo", () => {
 				},
 			}),
 		);
+		const r = check();
+		expect(r.status).toBe(1);
+		expect(r.stderr).toContain(
+			"guard.sh on Stop has a stale NODE_COMPILE_CACHE export",
+		);
 		expect(run(dir).status).toBe(0);
-		expect(
-			JSON.parse(fs.readFileSync(source, "utf8")).hooks.Stop[0].hooks[0]
-				.command,
-		).toBe(`${COMPILE_CACHE}${MAIN_SCRIPTS}guard.sh`);
+		expect(readStopCommand(SELF_PLUGIN_HOOKS)).toBe(
+			`${COMPILE_CACHE}${MAIN_SCRIPTS}guard.sh`,
+		);
 	});
 
 	describe("onFailure on a guard that can refuse", () => {

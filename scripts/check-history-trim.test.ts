@@ -6,18 +6,18 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineTemplate } from "./lib/git-fixture";
+import type { RootReading } from "./lib/history-trim.js";
+import {
+	readBaseline,
+	readRoots,
+	recordReading,
+	trimmedRoots,
+} from "./lib/history-trim.js";
 import { gitIn } from "./lib/repo-tree-testkit";
 import { runInProcess } from "./lib/run-in-process";
 import { buildSeatEnv, seatDirs } from "./lib/seat-testkit";
 
 const SCRIPT = path.resolve(__dirname, "check-history-trim.js");
-
-const {
-	readBaseline,
-	readRoots,
-	recordReading,
-	trimmedRoots,
-} = require("./lib/history-trim.js");
 
 const readRoot = (seatDir: string) => readRoots([seatDir])[0];
 
@@ -174,7 +174,7 @@ describe("trimmedRoots", () => {
 	});
 
 	it("reports nothing where the oldest timestamp held steady or moved back", () => {
-		const baseline = {
+		const baseline: Record<string, RootReading> = {
 			".claude": {
 				dir: ".claude",
 				state: "ok",
@@ -187,7 +187,7 @@ describe("trimmedRoots", () => {
 	});
 
 	it("reports a root whose oldest timestamp moved forward — the trim signature", () => {
-		const baseline = {
+		const baseline: Record<string, RootReading> = {
 			".claude": {
 				dir: ".claude",
 				state: "ok",
@@ -207,7 +207,7 @@ describe("trimmedRoots", () => {
 	});
 
 	it("never reports a root the baseline never read as ok — a prior unread carries no signal", () => {
-		const baseline = {
+		const baseline: Record<string, RootReading> = {
 			".claude": {
 				dir: ".claude",
 				state: "unreadable",
@@ -220,7 +220,7 @@ describe("trimmedRoots", () => {
 	});
 
 	it("never reports a root currently absent or unreadable, whatever the baseline says", () => {
-		const baseline = {
+		const baseline: Record<string, RootReading> = {
 			".claude": {
 				dir: ".claude",
 				state: "ok",

@@ -7,12 +7,10 @@ import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { stubGhScript } from "./gh-stub";
 import { initGitRepo } from "./git-fixture";
+import { buildHostPorts } from "./inject-tracker-docs-host.js";
 import { logPort, takesPort, tierPort } from "./inject-tracker-docs-testkit";
 import { withStubbedEnv } from "./scoped-env-testkit";
 import { shellQuote } from "./sh-quote.mts";
-
-const { buildHostPorts } =
-	require("./inject-tracker-docs-host.js") as typeof import("./inject-tracker-docs-host.js");
 
 const SCRATCH = fs.mkdtempSync(path.join(os.tmpdir(), "inject-host-contract-"));
 afterAll(() => fs.rmSync(SCRATCH, { recursive: true, force: true }));

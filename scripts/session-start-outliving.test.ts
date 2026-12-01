@@ -2,12 +2,9 @@
 // full-sweep-only: #4707
 
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-
-const require = createRequire(import.meta.url);
-const { readHookCode } = require("./lib/hook-code.js");
+import { readHookCode } from "./lib/hook-code.js";
 
 const ROOT = path.join(__dirname, "..");
 const COMMENT_LINE = /^\s*(?:\/\/|\/?\*|#)/;

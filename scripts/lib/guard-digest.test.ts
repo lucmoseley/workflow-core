@@ -5,13 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { initGitRepo, mkScratchDir } from "./git-fixture";
-
-const { digestOf } = require("./guard-digest.js") as {
-	digestOf: (
-		base: string,
-		rel: string,
-	) => { digest: string | null; hashed: Set<string>; absent: Set<string> };
-};
+import { digestOf } from "./guard-digest.js";
 
 const scratch = mkScratchDir("guard-digest-");
 afterAll(() => fs.rmSync(scratch, { recursive: true, force: true }));

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-const { reportGroupedHits } = require("./grouped-hits");
+import { reportGroupedHits } from "./grouped-hits.js";
 
 function recorder() {
 	const log: unknown[][] = [];

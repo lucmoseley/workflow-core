@@ -3,12 +3,10 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
+import { denyOf } from "./decision-testkit";
+import { decide } from "./find-start.js";
 import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
 import { fakeKitContext } from "./kit-context-fake";
-
-const { decide } = require("./find-start.js") as {
-	decide: (command: string, ctx: object) => { deny: string } | null;
-};
 
 const PROJECT = "/repo";
 const ROOT = "/plugin";
@@ -90,7 +88,7 @@ describe("a find started at / is refused (#1006)", () => {
 		["sh -c 'find / -x'", PROJECT],
 		["bash -ec 'cd /; find . -x'", PROJECT],
 	])("reads the start point of %s from %s", (command, cwd) => {
-		expect(judge(command, { cwd })?.deny).toBeDefined();
+		expect(denyOf(judge(command, { cwd }))).toBeDefined();
 	});
 
 	it.each([
@@ -100,14 +98,14 @@ describe("a find started at / is refused (#1006)", () => {
 	])(
 		"resolves a relative start through the directory a launcher moves to: %s (#4869)",
 		(command) => {
-			expect(judge(command, { vars: { X: "/" } })?.deny).toBeDefined();
+			expect(denyOf(judge(command, { vars: { X: "/" } }))).toBeDefined();
 		},
 	);
 
 	it("takes a launcher's quoted directory as written (#4869)", () => {
 		const at = { cwd: "/", vars: { X: "/usr" } };
 		expect(judge("env -C '$X' find . -x", at)).toBeNull();
-		expect(judge("env -C '$X' find .. -x", at)?.deny).toBeDefined();
+		expect(denyOf(judge("env -C '$X' find .. -x", at))).toBeDefined();
 	});
 
 	it("allows a find whose launcher moves it to a directory the walk cannot name (#4869)", () => {
@@ -137,7 +135,7 @@ describe("a find started at / is refused (#1006)", () => {
 	])(
 		"judges too where a cd may not have moved it: %s from / (#4980)",
 		(command) => {
-			expect(judge(command, { cwd: "/", isDir: missing })?.deny).toBe(
+			expect(denyOf(judge(command, { cwd: "/", isDir: missing }))).toBe(
 				refusal(command.startsWith("flock") ? 'flock /l -c "…"' : "find . -x"),
 			);
 		},
@@ -170,14 +168,16 @@ describe("a find started at / is refused (#1006)", () => {
 
 	it("refuses where a later cd moves it from where a failed one left it to / (#4980)", () => {
 		const command = "cd /missing/y; cd ../..; find . -x";
-		expect(judge(command, { cwd: "/a/b", isDir: missing })?.deny).toBe(
+		expect(denyOf(judge(command, { cwd: "/a/b", isDir: missing }))).toBe(
 			refusal("find . -x"),
 		);
 	});
 
 	it("refuses where a cd behind && may have moved it to /: from the project (#4980)", () => {
 		const command = "false && cd /; find . -x";
-		expect(judge(command, { isDir: missing })?.deny).toBe(refusal("find . -x"));
+		expect(denyOf(judge(command, { isDir: missing }))).toBe(
+			refusal("find . -x"),
+		);
 	});
 
 	it("resolves a relative start against a cd that reads a set variable", () => {

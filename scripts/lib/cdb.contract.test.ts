@@ -4,6 +4,15 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { UNOPENED, writeCdb } from "./cdb-fake";
+import { readSize } from "./file-size.js";
+import {
+	chunks,
+	IDENTITY_COMMANDS,
+	LAYOUT_COMMANDS,
+	parseIdentity,
+	parseLayout,
+} from "./pfn-scan.js";
+import { spawnCdb } from "./pfn-scan-host.js";
 import { writePowershell } from "./powershell-fake";
 import {
 	itNamesItsRecorder,
@@ -12,29 +21,6 @@ import {
 	type ToolAnswer,
 } from "./windows-tool-recording";
 import { writeWslpath } from "./wslpath-fake";
-
-const scan = require("./pfn-scan.js") as {
-	IDENTITY_COMMANDS: string[];
-	LAYOUT_COMMANDS: string[];
-	parseIdentity: (
-		out: string,
-	) => { pdb: string; key: string } | { why: string };
-	parseLayout: (
-		out: string,
-	) => { entrySize: number; runs: unknown[] } | { why: string };
-	chunks: (layout: object) => { address: bigint }[];
-};
-const { spawnCdb } = require("./pfn-scan-host.js") as {
-	spawnCdb: (
-		dump: string,
-		symbolDir: string,
-		commands: string[],
-		work: string,
-	) => Answer;
-};
-const { readSize } = require("./file-size.js") as {
-	readSize: (file: string) => number | null;
-};
 
 interface Answer extends ToolAnswer {
 	asked?: number;
@@ -55,7 +41,7 @@ const CASES: { key: Key; name: string; check: (a: Answer) => void }[] = [
 		name: "`!lmi nt` gives parseIdentity the kernel's PDB and its key",
 		check(a) {
 			expect(a.status).toBe(0);
-			expect(scan.parseIdentity(a.stdout)).toEqual({
+			expect(parseIdentity(a.stdout)).toEqual({
 				pdb: expect.stringMatching(/\.pdb$/),
 				key: expect.stringMatching(/^[0-9A-F]{33,}$/),
 			});
@@ -66,10 +52,10 @@ const CASES: { key: Key; name: string; check: (a: Answer) => void }[] = [
 		name: "the layout commands give parseLayout an entry size and PFN runs to chunk",
 		check(a) {
 			expect(a.status).toBe(0);
-			const layout = scan.parseLayout(a.stdout);
+			const layout = parseLayout(a.stdout);
 			if ("why" in layout) throw new Error(layout.why);
 			expect(layout.entrySize).toBeGreaterThan(0);
-			expect(scan.chunks(layout).length).toBeGreaterThan(0);
+			expect(chunks(layout).length).toBeGreaterThan(0);
 		},
 	},
 	{
@@ -130,15 +116,15 @@ function fakeAnswer(key: Key): Answer {
 	};
 	switch (key) {
 		case "identity":
-			return cdb({}, scan.IDENTITY_COMMANDS);
+			return cdb({}, IDENTITY_COMMANDS);
 		case "layout":
-			return cdb({}, scan.LAYOUT_COMMANDS);
+			return cdb({}, LAYOUT_COMMANDS);
 		case "read":
 			return writemem(true);
 		case "unread":
 			return writemem(false);
 		case "unopened":
-			return cdb({ exit: 3 }, scan.IDENTITY_COMMANDS);
+			return cdb({ exit: 3 }, IDENTITY_COMMANDS);
 	}
 }
 

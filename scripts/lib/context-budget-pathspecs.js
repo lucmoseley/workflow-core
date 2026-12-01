@@ -1,10 +1,7 @@
-const crypto = require("node:crypto");
-const fs = require("node:fs");
 const path = require("node:path");
-const { ignoreFailure, orFallback } = require("./caught.js");
-const { readText } = require("./file-read.js");
+const { ignoreFailure } = require("./caught.js");
 const { brokenError } = require("./check");
-const { readObjectBatch } = require("./git-objects");
+const { listTree, readObjectBatch } = require("./git-objects");
 const { requiredGroup } = require("./regex-group.mts");
 const { CONFIG_PATH } = require("./workflow-core-config");
 const { getPoolFiles } = require("./always-loaded-pool");
@@ -146,38 +143,25 @@ const UNKEYED_ENV = [
 	"WFC_TRACKER_TEXT_FILE",
 ];
 
-const PROBED_DIRS = ["scripts", "docs"];
+// #6237
+const OWN_TREE_MARKER = "scripts/lib/tree-listing.js";
 
 // #6226
 /**
  * @param {Ctx} ctx
+ * @param {string} rev
  * @returns {Record<string, unknown> | undefined}
  */
-function baselineInputs(ctx) {
+function baselineInputs(ctx, rev) {
 	if (UNKEYED_ENV.some((name) => process.env[name])) return;
 	if (ctx.script === undefined) return;
+	if (listTree(rev, [OWN_TREE_MARKER], { recursive: false }).length === 0)
+		return;
 	const root = path.dirname(path.dirname(path.resolve(ctx.script)));
 	const env = { ...process.env, WFC_SCRIPT_ROOT: root };
-	const configRead = readText(path.join(hostRoot(), CONFIG_PATH));
-	if (configRead.state === "unreadable") return;
-	const config = configRead.state === "read" ? configRead.data : null;
-	const present = PROBED_DIRS.flatMap((dir) =>
-		orFallback(
-			() =>
-				fs
-					.readdirSync(path.join(root, dir), { recursive: true })
-					.map((n) => `${dir}/${n}`),
-			[],
-		),
-	).sort();
 	return {
-		config,
 		env: Object.fromEntries(KEYED_ENV.map((n) => [n, process.env[n] ?? null])),
 		core: { checkout: coreIsCheckout(env), repo: isCoreRepo(env) },
-		present: crypto
-			.createHash("sha256")
-			.update(present.join("\n"))
-			.digest("hex"),
 	};
 }
 

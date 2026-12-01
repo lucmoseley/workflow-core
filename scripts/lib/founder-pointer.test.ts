@@ -1,9 +1,7 @@
 // @vitest-environment node
 
-import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
-
-const { founderPointer } = createRequire(__filename)("./founder-pointer.js");
+import { founderPointer } from "./founder-pointer.js";
 
 describe("founderPointer", () => {
 	it.each([

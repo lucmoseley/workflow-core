@@ -244,6 +244,58 @@ describe("check-jsdoc-any --against", () => {
 	});
 });
 
+describe("typescript's load (#6254)", () => {
+	const typescriptLoaded = (probeDir: string) => {
+		const probe = path.join(probeDir, "probe.cjs");
+		const out = path.join(probeDir, "loaded");
+		fs.writeFileSync(
+			probe,
+			`process.on("exit", () => require("node:fs").appendFileSync(${JSON.stringify(out)}, Object.keys(require("node:module")._cache).some((k) => /[\\\\/]typescript[\\\\/]lib[\\\\/]typescript\\.js$/.test(k)) ? "loaded\\n" : "unloaded\\n"));\n`,
+		);
+		vi.stubEnv("NODE_OPTIONS", `--require ${probe}`);
+		const r = buildOutcome(spawned(SCRIPT, ["--against", "HEAD"], root));
+		const lines = fs.readFileSync(out, "utf8");
+		fs.rmSync(out);
+		return { ...r, loaded: lines.split("\n").includes("loaded") };
+	};
+
+	it("is skipped when no touched JSDoc holds any or *, and made when one does", () => {
+		put(
+			"scripts/plain.js",
+			`${fn("@param {string} a")}/**\n * Many lines.\n * @returns {number}\n */\nfunction g() {\n\treturn 1;\n}\n// {any}\n/* @type {any} */\nconst any = g();\n`,
+		);
+		git("add", "-A");
+		const plain = typescriptLoaded(hooks);
+		expect(plain.status, plain.out).toBe(0);
+		expect(plain.loaded).toBe(false);
+
+		put("scripts/plain.js", fn("@param {any} a"));
+		git("add", "-A");
+		const held = typescriptLoaded(hooks);
+		expect(held.status).toBe(1);
+		expect(held.loaded).toBe(true);
+	});
+
+	it("refuses a JSDoc any behind a `/**` that opens no comment, one spelt with an escape, and a * after a line-ending {", async () => {
+		put(
+			"scripts/glob.js",
+			'const g = "src/**";\nconst y = a */** @type {any} */ (b);\nmodule.exports = { g, y };\n',
+		);
+		put("scripts/escaped.js", fn("@param {\\u0061ny} a"));
+		put("scripts/margin.js", fn("@param {\n *   string\n * } a"));
+		put("scripts/nbsp.js", fn("@param {\u00a0\n *   string\n * } a"));
+		git("add", "-A");
+
+		const r = await gate();
+
+		expect(r.status).toBe(1);
+		expect(r.out).toContain("scripts/glob.js:2");
+		expect(r.out).toContain("scripts/escaped.js:1");
+		expect(r.out).toContain("scripts/margin.js:2");
+		expect(r.out).toContain("scripts/nbsp.js:2");
+	});
+});
+
 describe("check-jsdoc-any --against HEAD on a repo's first commit", () => {
 	beforeEach(() => {
 		git("update-ref", "-d", "HEAD");

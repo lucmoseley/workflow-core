@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 
-const { SWEEPS_JUDGED, collect, judge } = require("./file-ci-time.js");
+import { collect, judge, SWEEPS_JUDGED } from "./file-ci-time.js";
 
 type Rows = Record<string, number | null>;
 const buildSweep = (run: string, rows: Rows) => ({
@@ -10,20 +10,20 @@ const buildSweep = (run: string, rows: Rows) => ({
 	rows: Object.entries(rows).map(([file, seconds]) => ({ file, seconds })),
 });
 
+const judgedOf = (sweeps: ReturnType<typeof buildSweep>[]) => {
+	const v = judge(sweeps);
+	if (!v.judged) throw new Error(`judged nothing over runs ${v.runs}`);
+	return v;
+};
+
 describe("judge", () => {
 	it("names a file whose median of three is over the limit, slowest first, and not one at it", () => {
-		const v = judge([
+		const v = judgedOf([
 			buildSweep("3", { a: 61, b: 200, c: 60, d: 10 }),
 			buildSweep("2", { a: 90, b: 70, c: 60, d: 300 }),
 			buildSweep("1", { a: 10, b: 80, c: 99, d: 20 }),
 		]);
-		expect(v.judged).toBe(true);
-		expect(
-			v.over.map((f: { file: string; medianSeconds: number }) => [
-				f.file,
-				f.medianSeconds,
-			]),
-		).toEqual([
+		expect(v.over.map((f) => [f.file, f.medianSeconds])).toEqual([
 			["b", 80],
 			["a", 61],
 		]);
@@ -35,7 +35,7 @@ describe("judge", () => {
 	});
 
 	it("judges a file missing from a sweep on the latest three sweeps it ran in", () => {
-		const v = judge([
+		const v = judgedOf([
 			buildSweep("4", { a: 100, b: 1 }),
 			buildSweep("3", { b: 1 }),
 			buildSweep("2", { a: 100, b: 1 }),
@@ -56,7 +56,7 @@ describe("judge", () => {
 	});
 
 	it("leaves a file with fewer than three readings unjudged, and an untimed row is no reading", () => {
-		const v = judge([
+		const v = judgedOf([
 			buildSweep("3", { a: 500, b: 1 }),
 			buildSweep("2", { a: null, b: 1 }),
 			buildSweep("1", { b: 1 }),
@@ -72,7 +72,7 @@ describe("judge", () => {
 	});
 
 	it("drops a file timed in none of the latest three sweeps", () => {
-		const v = judge([
+		const v = judgedOf([
 			buildSweep("4", { b: 1 }),
 			buildSweep("3", { b: 1 }),
 			buildSweep("2", { b: 1 }),
@@ -147,7 +147,7 @@ describe("collect", () => {
 		});
 		const c = collect(["7", "6", "5", "4", "3", "2", "1"], r.read);
 		expect(r.asked).toEqual(["7", "6", "5", "4", "3", "2"]);
-		expect(judge(c.sweeps).unjudged).toEqual([]);
+		expect(judgedOf(c.sweeps).unjudged).toEqual([]);
 	});
 
 	it("reads no more than 8 sweeps", () => {
