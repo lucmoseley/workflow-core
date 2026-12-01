@@ -11,10 +11,11 @@ import sys
 from collections import Counter, defaultdict
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
 import transcript_corpus as tc
-from fail_open import fail_open
+from fail_open import expected, fail_open
 from is_under import relative_under
 from wfc_bin import bin_path
 
@@ -31,6 +32,9 @@ RESULT_HEAD = (
 NOTIF_HEAD = (
     400  # #6185 guess: a notification's tool-use id sits in its first 400 characters
 )
+DESC_HEAD = 80  # #6185 guess: a dispatch's first 80 description characters tell its rounds apart
+SCAN_CHUNK = 1 << 20  # #6234 guess: 1 MiB reads keep the claim scan's memory flat
+LABEL_TRIES = 2  # #6184 guess: one retry clears gh's occasional empty reply
 LABEL_BATCH = 80  # #6184 guess: issues per GraphQL call, under GitHub's node limit
 LABELS_PER_ISSUE = 30  # #6184 guess: no ticket carries 30 labels
 
@@ -47,6 +51,7 @@ LAND_RE = re.compile(r"session-checkout\.js\s+land|\blander\.js|\bgit\s+push\b")
 REPO_FLAG = re.compile(r"(?:--repo|-R)\s+([\w.-]+/[\w.-]+)")
 ISSUE_URL = re.compile(r"github\.com/([\w.-]+/[\w.-]+)/issues/(\d+)")
 CLAIM_NEEDLES = (b"claim-issue.js", b"--add-assignee", b"--assign-self")
+NEEDLE_OVERLAP = max(map(len, CLAIM_NEEDLES)) - 1
 
 BASH_CLASSES = [
     ("subagent", re.compile(r"watch-artefact\.js")),
@@ -119,10 +124,6 @@ ROLL = {
     "founder_wait": "FOUNDER",
     "tool:founder_tool": "FOUNDER",
 }
-APART = ("FOUNDER", "stall_over_cap")
-
-# #6185
-
 REVIEWER = re.compile(r"(?:[\w-]+:)?code-reviewer\|")
 ASYNC_RESULT = re.compile(r"(?i)async|launched|running in the background")
 JOB_DIR_SCRATCH = "job directory's own tmp folder"
@@ -169,12 +170,25 @@ def review_key(name, inp):
         return "%s|%s|%s|%s" % (
             inp.get("subagent_type"),
             inp.get("run_in_background"),
-            (inp.get("description") or "")[:80],
+            (inp.get("description") or "")[:DESC_HEAD],
             "artefact" if "Artefact:" in (inp.get("prompt") or "") else "",
         )
     if name == "Skill":
         return inp.get("skill") or inp.get("command") or ""
     return ""
+
+
+class Use(NamedTuple):
+    ts: float
+    id: str
+    name: str
+    key: str
+
+
+class Result(NamedTuple):
+    ts: float
+    error: bool
+    head: str
 
 
 class Session:
@@ -214,8 +228,11 @@ class Session:
         elif t == "queue-operation":
             txt = str(r.get("content") or "")
             if r.get("operation") == "enqueue" and "<task-notification>" in txt:
-                mm = NOTIF_ID.search(txt)
-                self.ev.append((ts, "N", mm.group(1) if mm else None))
+                self._notif(ts, txt)
+
+    def _notif(self, ts, txt):
+        mm = NOTIF_ID.search(txt)
+        self.ev.append((ts, "N", mm.group(1) if mm else None))
 
     def _assistant(self, ts, r):
         m = r.get("message") or {}
@@ -232,7 +249,7 @@ class Session:
                 continue
             inp = b.get("input") or {}
             name = b.get("name") or ""
-            self.uses.append((ts, b.get("id"), name, review_key(name, inp)))
+            self.uses.append(Use(ts, b.get("id"), name, review_key(name, inp)))
             self._tool_use(ts, b, mid)
             ids.append(b["id"])
         self.ev.append(
@@ -287,7 +304,7 @@ class Session:
             for b in blocks:
                 tid = b.get("tool_use_id")
                 results.append(tid)
-                self.results[tid] = (
+                self.results[tid] = Result(
                     ts,
                     bool(b.get("is_error")),
                     text_of(b.get("content"), "\n")[:RESULT_HEAD],
@@ -317,8 +334,7 @@ class Session:
         elif txt.lstrip().startswith("Stop hook feedback"):
             self.ev.append((ts, "SF", None))
         elif "<task-notification>" in txt:
-            mm = NOTIF_ID.search(txt)
-            self.ev.append((ts, "N", mm.group(1) if mm else None))
+            self._notif(ts, txt)
         else:
             self.ev.append((ts, "U", None))
 
@@ -330,14 +346,13 @@ class Session:
             ptxt = p if isinstance(p, str) else text_of(p)
             if ptxt and ptxt.lstrip().startswith("<task-notification"):
                 self.notifs.append((ts, ptxt[:NOTIF_HEAD]))
-            ok = (a.get("origin") or {}).get("kind")
+            origin = (a.get("origin") or {}).get("kind")
             txt = str(a.get("prompt") or a.get("content") or "")
-            if ok == "task-notification" or "<task-notification>" in txt:
-                mm = NOTIF_ID.search(txt)
-                self.ev.append((ts, "N", mm.group(1) if mm else None))
-            elif ok == "peer":
+            if origin == "task-notification" or "<task-notification>" in txt:
+                self._notif(ts, txt)
+            elif origin == "peer":
                 self.ev.append((ts, "P", None))
-            elif ok == "human":
+            elif origin == "human":
                 self.ev.append((ts, "H", None))
             else:
                 self.ev.append((ts, "X", None))
@@ -408,20 +423,20 @@ def _tool_segments(tb, ts, nts):
     return [(ts, nts, "tool:" + tb["cls"], None)]
 
 
-def _decided(nkind, ndata, ctx):
+def _decided(nkind, ndata, *, idle_gap, msgs, tools):
     if nkind == "C":
         return "compaction", None
     if nkind == "A":
         mid = ndata["mid"]
-        if ctx["idle"] and ctx["gap"] > IDLE_GAP_S:
+        if idle_gap:
             return "idle_then_model", mid
-        if (ctx["msgs"].get(mid) or {}).get("model") == "<synthetic>":
+        if (msgs.get(mid) or {}).get("model") == "<synthetic>":
             return "api_error_limit", mid
         return "model", mid
     if nkind == "H":
         return "founder_wait", None
     if nkind == "N":
-        t = ctx["tools"].get(ndata)
+        t = tools.get(ndata)
         return ("bgwait:" + t["cls"]) if t else "bgwait:unknown", None
     if nkind == "P":
         return "bgwait:subagent", None
@@ -459,8 +474,13 @@ def attribute(ev, tools, msgs):
             continue
         if pending_start is None:
             pending_start = ts
-        ctx = {"idle": idle, "gap": nts - pending_start, "msgs": msgs, "tools": tools}
-        decided, mid = _decided(nkind, ndata, ctx)
+        decided, mid = _decided(
+            nkind,
+            ndata,
+            idle_gap=idle and nts - pending_start > IDLE_GAP_S,
+            msgs=msgs,
+            tools=tools,
+        )
         if decided:
             segs.append((pending_start, nts, decided, mid))
             pending_start = None
@@ -484,28 +504,30 @@ def review_rounds(s, t0, t1):
             m = NOTIF_ID.search(txt)
             if m and m.group(1) not in notif_at:
                 notif_at[m.group(1)] = t
-    useseq = [u for u in s.uses if t0 <= u[0] <= t1]
-    revdisp = [u for u in useseq if u[2] in ("Agent", "Task") and REVIEWER.match(u[3])]
-    skills = [u[0] for u in useseq if u[2] == "Skill" and "code-review" in u[3]]
+    useseq = [u for u in s.uses if t0 <= u.ts <= t1]
+    revdisp = [
+        u for u in useseq if u.name in ("Agent", "Task") and REVIEWER.match(u.key)
+    ]
+    skills = [u.ts for u in useseq if u.name == "Skill" and "code-review" in u.key]
 
     def done_at(u):
-        r = s.results.get(u[1])
+        r = s.results.get(u.id)
         if r is None:
-            return notif_at.get(u[1], u[0])
-        if ASYNC_RESULT.search(r[2]):
-            return notif_at.get(u[1], r[0])
-        return r[0]
+            return notif_at.get(u.id, u.ts)
+        if ASYNC_RESULT.search(r.head):
+            return notif_at.get(u.id, r.ts)
+        return r.ts
 
     clusters = []
     for u in revdisp:
         d = done_at(u)
-        if clusters and u[0] <= clusters[-1][1] + REVIEW_JOIN_S:
+        if clusters and u.ts <= clusters[-1][1] + REVIEW_JOIN_S:
             clusters[-1][1] = max(clusters[-1][1], d)
         else:
             st = max(
-                [x for x in skills if u[0] - REVIEW_SKILL_S <= x <= u[0]] or [u[0]]
+                [x for x in skills if u.ts - REVIEW_SKILL_S <= x <= u.ts] or [u.ts]
             )
-            clusters.append([st, max(d, u[0])])
+            clusters.append([st, max(d, u.ts)])
     out = []
     for j, (st, en) in enumerate(clusters):
         nxt = clusters[j + 1][0] if j + 1 < len(clusters) else t1
@@ -516,10 +538,15 @@ def review_rounds(s, t0, t1):
 def job_dir_denies(s, t0, t1):
     n = 0
     for u in s.uses:
-        if not t0 <= u[0] <= t1:
+        if not t0 <= u.ts <= t1:
             continue
-        r = s.results.get(u[1])
-        if r and r[1] and r[2].startswith("PreToolUse:") and JOB_DIR_SCRATCH in r[2]:
+        r = s.results.get(u.id)
+        if (
+            r
+            and r.error
+            and r.head.startswith("PreToolUse:")
+            and JOB_DIR_SCRATCH in r.head
+        ):
             n += 1
     return n
 
@@ -599,11 +626,11 @@ def _holds_claim(path):
     tail = b""
     try:
         with open(path, "rb") as fh:
-            while chunk := fh.read(1 << 20):
+            while chunk := fh.read(SCAN_CHUNK):
                 buf = tail + chunk
                 if any(n in buf for n in CLAIM_NEEDLES):
                     return True
-                tail = buf[-32:]
+                tail = buf[-NEEDLE_OVERLAP:]
     except OSError as error:
         fail_open(error, f"{path} skipped")
     return False
@@ -615,6 +642,9 @@ def candidates(seat_dirs, since):
         for p in glob.glob(os.path.join(seat, "projects", "*", "*.jsonl")):
             try:
                 st = os.stat(p)
+            except FileNotFoundError as error:
+                expected(error, f"{p} gone since it was listed")
+                continue
             except OSError as error:
                 fail_open(error, f"{p} skipped")
                 continue
@@ -635,6 +665,8 @@ def repo_tracker(repo, home):
             declared = json.load(fh).get("tracker")
         if declared:
             return declared
+    except FileNotFoundError as error:
+        expected(error, f"{repo}: tracker read from its origin remote")
     except (OSError, ValueError) as error:
         fail_open(error, f"{repo}: tracker read from its origin remote")
     p = subprocess.run(
@@ -661,7 +693,7 @@ def fetch_labels(want):
                 for n in nums[i : i + LABEL_BATCH]
             )
             q = f'query {{ repository(owner: "{owner}", name: "{name}") {{ {parts} }} }}'
-            for _attempt in range(2):
+            for _attempt in range(LABEL_TRIES):
                 p = subprocess.run(
                     [bin_path("gh"), "api", "graphql", "-f", f"query={q}"],
                     capture_output=True,
@@ -703,17 +735,20 @@ def kind_of(labels):
 def label_rows(rows, *, home, cache):
     trackers = {}
     want = defaultdict(set)
+    tracked = []
     for r in rows:
         repo = r["repo"]
         if repo not in trackers:
             trackers[repo] = repo_tracker(repo, home)
-        r["tracker"] = r.pop("repo_flag") or trackers[repo]
-        key = f"{r['tracker']}#{r['issue']}"
-        if r["tracker"] and key not in cache:
-            want[r["tracker"]].add(r["issue"])
+        tracker = r["repo_flag"] or trackers[repo]
+        tracked.append({**r, "tracker": tracker})
+        if tracker and f"{tracker}#{r['issue']}" not in cache:
+            want[tracker].add(r["issue"])
     labels = {**cache, **fetch_labels(want)}
-    for r in rows:
-        r["kind"] = kind_of(labels.get(f"{r['tracker']}#{r['issue']}"))
+    return [
+        {**r, "kind": kind_of(labels.get(f"{r['tracker']}#{r['issue']}"))}
+        for r in tracked
+    ]
 
 
 def load_label_cache(path):
@@ -759,7 +794,7 @@ def extract(args):
             )
         except ValueError as error:
             fail_open(error, f"{path} skipped")
-    label_rows(rows, home=home, cache=load_label_cache(args.labels))
+    rows = label_rows(rows, home=home, cache=load_label_cache(args.labels))
     rows.sort(key=lambda r: (r["claim"], r["repo"] or "", r["issue"]))
     with open(args.out, "w") as fh:
         for r in rows:
@@ -775,6 +810,10 @@ def extract(args):
 
 BOOT = 1000  # #6201 guess: resamples enough for a stable 5th percentile
 ALPHA = 0.05  # #6200 guess: one-sided 95%, the practice note's example level
+CONF = f"{100 * (1 - ALPHA):.0f}%"
+EPS = sys.float_info.epsilon
+TINY = sys.float_info.min / EPS
+DAY_S = 86400
 PER_RESPONSE_S = 3.2  # #6184 measured 3.16 s fixed cost per response, least squares
 LEVER_DAYS = 7  # #6200 guess: one week holds day-of-week mix
 REVIEWED_MIN = (
@@ -782,6 +821,8 @@ REVIEWED_MIN = (
 )
 SCRATCH_DAYS = 1  # #6200 measured 0 denies passes 95% after about 2 h
 PROCESSING_DAYS = 14  # #6200 guess: two weeks, as long as the base
+LIVE_LEVERS = ("A", "B", "E")
+LIVE_FROM = re.compile(r"([ABE]):([^=]+)=(.+)")
 LEVERS = (
     ("A", "tool calls per tool-calling response", "rose", 0),
     ("B", "review-wait minutes per reviewed ticket", "fell", REVIEWED_MIN),
@@ -801,6 +842,8 @@ def ratio_parts(lever, r):
         return r["review_rounds"], 1 if r["review_rounds"] else 0
     if lever == "batch":
         return r["multi_call_responses"], r["tool_responses"]
+    if lever == "E":
+        return r["job_dir_scratch_denies"], 1
     return r["processing_min"], 1
 
 
@@ -821,14 +864,21 @@ def poststratified(sums, weights, keep):
     return sum(weights[k] * sums[k][0] / sums[k][1] for k in keep) / tot
 
 
+def kept_strata(bs, as_, ws):
+    keep = sorted(
+        (k for k in bs if as_.get(k) and as_[k][1] and bs[k][1] and k in ws), key=str
+    )
+    weights = {k: ws[k][2] for k in ws}
+    coverage = sum(weights[k] for k in keep) / sum(weights.values()) if keep else 0.0
+    return keep, weights, coverage
+
+
 def reading(base, after, lever, rng, *, weights_rows=None):
     bs, as_ = strata_sums(base, lever), strata_sums(after, lever)
     ws = strata_sums(weights_rows, lever) if weights_rows is not None else bs
-    keep = sorted(k for k in bs if as_.get(k) and as_[k][1] and bs[k][1] and k in ws)
+    keep, weights, coverage = kept_strata(bs, as_, ws)
     if not keep:
         return None
-    weights = {k: ws[k][2] for k in ws}
-    coverage = sum(weights[k] for k in keep) / sum(weights.values())
     groups = {
         side: {
             k: [
@@ -867,44 +917,78 @@ def ci(xs, tail):
     return xs[int(tail * (len(xs) - 1))], xs[int((1 - tail) * (len(xs) - 1))]
 
 
-def binom_cdf(k, n, p):
-    if p >= 1:
-        return 1.0 if k >= n else 0.0
-    total = 0.0
-    for i in range(k + 1):
-        total += math.exp(
-            math.lgamma(n + 1)
-            - math.lgamma(i + 1)
-            - math.lgamma(n - i + 1)
-            + i * math.log(p)
-            + (n - i) * math.log1p(-p)
-        )
-    return min(total, 1.0)
+def gamma_p(a, x):
+    if x <= 0:
+        return 0.0
+    front = math.exp(-x + a * math.log(x) - math.lgamma(a))
+    if x < a + 1:
+        term = total = 1.0 / a
+        n = a
+        while abs(term) > abs(total) * EPS:
+            n += 1
+            term *= x / n
+            total += term
+        return total * front
+    b = x + 1 - a
+    c, d = 1 / TINY, 1 / b
+    h, i = d, 0
+    while True:
+        i += 1
+        an = -i * (i - a)
+        b += 2
+        d = an * d + b
+        d = 1 / (d if abs(d) >= TINY else TINY)
+        c = b + an / c
+        c = c if abs(c) >= TINY else TINY
+        h *= d * c
+        if abs(d * c - 1) <= EPS:
+            return 1 - front * h
 
 
-def poisson_upper(k, alpha):
-    lo, hi = 0.0, k + 10 + 10 * math.sqrt(k + 1)
-
-    def cdf(lam):
-        return (
-            sum(
-                math.exp(-lam + i * math.log(lam) - math.lgamma(i + 1))
-                for i in range(k + 1)
-            )
-            if lam
-            else 1.0
-        )
-
-    for _ in range(100):
-        mid = (lo + hi) / 2
-        lo, hi = (mid, hi) if cdf(mid) > alpha else (lo, mid)
+def gamma_quantile(p, shape, scale):
+    lo, hi = 0.0, scale
+    while gamma_p(shape, hi / scale) < p:
+        lo, hi = hi, 2 * hi
+    while lo < (mid := (lo + hi) / 2) < hi:
+        lo, hi = (mid, hi) if gamma_p(shape, mid / scale) < p else (lo, mid)
     return hi
 
 
-def span_days(rows):
-    return (
-        max(ts_of(r["close"]) for r in rows) - min(ts_of(r["claim"]) for r in rows)
-    ) / 86400
+def standardised_rate(sums, weights, keep, tail):
+    total = sum(weights[k] for k in keep)
+    w = {k: weights[k] / (total * sums[k][1]) for k in keep}
+    y = sum(w[k] * sums[k][0] for k in keep)
+    v = sum(w[k] ** 2 * sums[k][0] for k in keep)
+    wm = max(w.values())
+    lower = gamma_quantile(tail, y * y / v, v / y) if y else 0.0
+    upper = gamma_quantile(
+        1 - tail, (y + wm) ** 2 / (v + wm**2), (v + wm**2) / (y + wm)
+    )
+    return y, lower, upper
+
+
+def binom_pmf(i, n, p):
+    return math.exp(
+        math.lgamma(n + 1)
+        - math.lgamma(i + 1)
+        - math.lgamma(n - i + 1)
+        + i * math.log(p)
+        + (n - i) * math.log1p(-p)
+    )
+
+
+def stratified_conditional_p(bs, as_, keep):
+    observed = int(sum(as_[k][0] for k in keep))
+    dist = [1.0]
+    for k in keep:
+        n = int(bs[k][0] + as_[k][0])
+        p = as_[k][1] / (as_[k][1] + bs[k][1])
+        pmf = [binom_pmf(i, n, p) for i in range(min(n, observed) + 1)]
+        dist = [
+            sum(dist[j] * pmf[i - j] for j in range(len(dist)) if 0 <= i - j < len(pmf))
+            for i in range(min(len(dist) + len(pmf) - 1, observed + 1))
+        ]
+    return min(sum(dist), 1.0)
 
 
 def load_rows(path):
@@ -916,6 +1000,10 @@ def fmt(v):
     return f"{v:.3f}" if abs(v) < 10 else f"{v:.1f}"
 
 
+def names(repos):
+    return ", ".join(map(str, repos))
+
+
 def print_reading(label, rd, *, direction=None, floor=None):
     if rd is None:
         print(f"{label}  -> {floor or 'no stratum holds rows on both sides'}")
@@ -923,15 +1011,15 @@ def print_reading(label, rd, *, direction=None, floor=None):
     lo, hi = rd["base_ci"]
     alo, ahi = rd["after_ci"]
     print(f"{label}")
-    print(f"  base  {fmt(rd['base'])}  95% CI {fmt(lo)}-{fmt(hi)}")
+    print(f"  base  {fmt(rd['base'])}  {CONF} CI {fmt(lo)}-{fmt(hi)}")
     print(
-        f"  after {fmt(rd['after'])}  95% CI {fmt(alo)}-{fmt(ahi)}  (n={rd['n_after']}, base weight covered {100 * rd['coverage']:.0f}%)"
+        f"  after {fmt(rd['after'])}  {CONF} CI {fmt(alo)}-{fmt(ahi)}  (n={rd['n_after']}, base weight covered {100 * rd['coverage']:.0f}%)"
     )
     d = rd["diff"]
     if direction is None:
         dlo, dhi = ci(d, ALPHA / 2)
         print(
-            f"  change {fmt(rd['after'] - rd['base'])}  95% CI {fmt(dlo)} to {fmt(dhi)}  — context, no gate"
+            f"  change {fmt(rd['after'] - rd['base'])}  {CONF} CI {fmt(dlo)} to {fmt(dhi)}  — context, no gate"
         )
         return
     bound = (
@@ -943,50 +1031,66 @@ def print_reading(label, rd, *, direction=None, floor=None):
     side = "lower" if direction == "rose" else "upper"
     verdict = floor or ("PASS" if passed else "FAIL")
     print(
-        f"  change {fmt(rd['after'] - rd['base'])}  one-sided 95% {side} bound {fmt(bound)}  gate: {direction}  -> {verdict}"
+        f"  change {fmt(rd['after'] - rd['base'])}  one-sided {CONF} {side} bound {fmt(bound)}  gate: {direction}  -> {verdict}"
     )
 
 
-def after_window(after, live_from, min_days):
-    live = [r for r in after if ts_of(r["claim"]) >= live_from.get(r["repo"], 0)]
-    by_repo = defaultdict(list)
-    for r in live:
-        by_repo[r["repo"]].append(r)
-    short = sorted(k for k, v in by_repo.items() if span_days(v) < min_days)
-    return [r for r in live if r["repo"] not in short], short
+class Window(NamedTuple):
+    rows: list
+    undated: list
+    short: list
+    days: int
 
 
-def floor_note(rows, short, min_days):
-    note = (
-        f"  repos under {min_days} d, left out: {', '.join(map(str, short))}"
-        if short
-        else ""
+def after_window(after, starts, *, repos, days, end):
+    span = days * DAY_S
+    undated = sorted((r for r in repos if r not in starts), key=str)
+    short = sorted(
+        (r for r in repos if r in starts and starts[r] + span > end), key=str
     )
-    if not rows:
-        return note, f"NO VERDICT: no repo has {min_days} d of after rows"
-    return note, None
+    live = {r: starts[r] for r in repos if r in starts and r not in short}
+    rows = [
+        x
+        for x in after
+        if x["repo"] in live
+        and live[x["repo"]] <= ts_of(x["claim"]) < live[x["repo"]] + span
+    ]
+    return Window(rows, undated, short, days)
 
 
-def compare(base_path, after_path, live_from):
-    base, after = load_rows(base_path), load_rows(after_path)
-    if not base or not after:
-        sys.exit("compare: both row files must hold rows")
+def floor_of(win):
+    if win.rows:
+        return None
+    return f"NO VERDICT: no repo has a complete {win.days} d after-window"
+
+
+def print_left_out(win, what, end):
+    if win.undated:
+        print(f"  no live date for {what}, left out: {names(win.undated)}")
+    if win.short:
+        print(
+            f"  {win.days} d window not over by the extract's last close {iso(end)}, left out: {names(win.short)}"
+        )
+
+
+def compare(base, after, live):
     rng = random.Random(6200)
+    end = max(ts_of(r["close"]) for r in after)
+    repos = sorted({r["repo"] for r in base} | {r["repo"] for r in after}, key=str)
     print(
-        f"base {len(base)} windows over {span_days(base):.1f} d; after {len(after)} windows over {span_days(after):.1f} d"
+        f"base {len(base)} windows; after {len(after)} windows, its last close {iso(end)}"
     )
     print(
         "Post-stratified to the base's repo x kind weights; strata absent from the after rows are dropped.\n"
     )
     for key, figure, direction, min_rows in LEVERS:
-        rows, short = after_window(after, live_from, LEVER_DAYS)
-        note, floor = floor_note(rows, short, LEVER_DAYS)
+        win = after_window(after, live[key], repos=repos, days=LEVER_DAYS, end=end)
+        rows, floor = win.rows, floor_of(win)
         rd = reading(base, rows, key, rng) if rows else None
         if not floor and rd and rd["n_after"] < min_rows:
             floor = f"NO VERDICT: {rd['n_after']} rows < {min_rows}"
         print_reading(f"{key}: {figure}", rd, direction=direction, floor=floor)
-        if note:
-            print(note)
+        print_left_out(win, key, end)
         if key == "A" and rd:
             calls = sum(r["tool_calls"] for r in rows) / len(rows)
             saved = calls * (1 / rd["base"] - 1 / rd["after"]) * PER_RESPONSE_S / 60
@@ -1003,52 +1107,77 @@ def compare(base_path, after_path, live_from):
                 reading(base, rows, "rounds", rng),
             )
         print()
-    print_scratch(base, after, live_from)
-    print_processing(base, after, live_from, rng)
+    print_scratch(
+        base,
+        after_window(after, live["E"], repos=repos, days=SCRATCH_DAYS, end=end),
+        end,
+    )
+    print_processing(base, after, live, repos=repos, end=end, rng=rng)
     print("\nD and C: their figures come from #6196 and #6197, not from these rows.")
 
 
-def print_scratch(base, after, live_from):
-    rows, short = after_window(after, live_from, SCRATCH_DAYS)
-    note, floor = floor_note(rows, short, SCRATCH_DAYS)
+def print_scratch(base, win, end):
     print("E: job-dir-scratch denies per window")
-    kb, nb = sum(r["job_dir_scratch_denies"] for r in base), len(base)
-    print(f"  base  {kb / nb:.3f}  ({kb} in {nb} windows)")
-    if rows:
-        ka, na = sum(r["job_dir_scratch_denies"] for r in rows), len(rows)
-        p = binom_cdf(ka, ka + kb, na / (na + nb))
-        upper = poisson_upper(ka, ALPHA) / na
+    bs, as_ = strata_sums(base, "E"), strata_sums(win.rows, "E")
+    keep, weights, coverage = kept_strata(bs, as_, bs)
+    floor = floor_of(win) or (None if keep else "no stratum holds rows on both sides")
+    if not floor:
+        kb, nb = (sum(bs[k][i] for k in keep) for i in (0, 1))
+        ka, na = (sum(as_[k][i] for k in keep) for i in (0, 1))
+        rate, lo, hi = standardised_rate(bs, weights, keep, ALPHA / 2)
         print(
-            f"  after {ka / na:.3f}  ({ka} in {na} windows)  one-sided 95% upper bound {upper:.3f}"
+            f"  base  {rate:.3f}  exact {CONF} CI {lo:.3f}-{hi:.3f}  ({kb:.0f} in {nb:.0f} windows)"
         )
-        print(f"  conditional Poisson test, exposure in windows: p = {p:.4f}")
-    verdict = floor or ("PASS" if rows and p < ALPHA else "FAIL")
-    print(f"  gate: fell  -> {verdict}")
-    if note:
-        print(note)
+        rate, _, upper = standardised_rate(as_, weights, keep, ALPHA)
+        print(
+            f"  after {rate:.3f}  one-sided {CONF} upper bound {upper:.3f}  ({ka:.0f} in {na:.0f} windows, base weight covered {100 * coverage:.0f}%)"
+        )
+        p = stratified_conditional_p(bs, as_, keep)
+        print(
+            f"  conditional Poisson test, stratified, exposure in windows: p = {p:.4f}"
+        )
+        floor = "PASS" if p < ALPHA else "FAIL"
+    print(f"  gate: fell  -> {floor}")
+    print_left_out(win, "E", end)
     print()
 
 
-def print_processing(base, after, live_from, rng):
-    rows, short = after_window(after, live_from, PROCESSING_DAYS)
+def print_processing(base, after, live, *, repos, end, rng):
     label = "Total processing minutes per ticket"
-    if not rows:
-        rows = [r for r in after if ts_of(r["claim"]) >= live_from.get(r["repo"], 0)]
-        label += f" (after-window under {PROCESSING_DAYS} d: not yet the trend reading)"
-    print_reading(label, reading(base, rows, "processing", rng) if rows else None)
-    if short:
-        print(f"  repos under {PROCESSING_DAYS} d: {', '.join(map(str, short))}")
+    base_repos = sorted({r["repo"] for r in base}, key=str)
+    missing = [
+        f"{repo} ({', '.join(lv for lv in LIVE_LEVERS if repo not in live[lv])})"
+        for repo in base_repos
+        if any(repo not in live[lv] for lv in LIVE_LEVERS)
+    ]
+    if missing:
+        print(
+            f"{label}  -> NO READING until every base repo has A, B and E live dates; missing: {', '.join(missing)}"
+        )
+        return
+    starts = {
+        repo: max(live[lv][repo] for lv in LIVE_LEVERS)
+        for repo in repos
+        if all(repo in live[lv] for lv in LIVE_LEVERS)
+    }
+    win = after_window(after, starts, repos=repos, days=PROCESSING_DAYS, end=end)
+    floor = floor_of(win)
+    rd = None if floor else reading(base, win.rows, "processing", rng)
+    print_reading(label, rd, floor=floor)
+    print_left_out(win, "all of A, B and E", end)
+    if rd is None:
+        return
     t0 = min(ts_of(r["claim"]) for r in base)
     weeks = [
-        [r for r in base if int((ts_of(r["claim"]) - t0) // (7 * 86400)) == w]
+        [r for r in base if int((ts_of(r["claim"]) - t0) // (7 * DAY_S)) == w]
         for w in (0, 1)
     ]
     if weeks[0] and weeks[1]:
-        rd = reading(weeks[0], weeks[1], "processing", rng, weights_rows=base)
-        if rd:
-            drift = 100 * (rd["after"] - rd["base"]) / rd["base"]
+        drift = reading(weeks[0], weeks[1], "processing", rng, weights_rows=base)
+        if drift:
+            pct = 100 * (drift["after"] - drift["base"]) / drift["base"]
             print(
-                f"  beside the base's own drift: week 1 {rd['base']:.1f} -> week 2 {rd['after']:.1f} min ({drift:+.0f}%), no lever"
+                f"  beside the base's own drift: week 1 {drift['base']:.1f} -> week 2 {drift['after']:.1f} min ({pct:+.0f}%), no lever"
             )
 
 
@@ -1061,8 +1190,9 @@ def main(argv=None):
         "--live-from",
         action="append",
         default=[],
-        metavar="REPO=ISO",
-        help="with --compare: a repo's after-window starts here (repeatable)",
+        metavar="LEVER:REPO=ISO",
+        help="with --compare: lever A, B or E went live in a repo here (repeatable); "
+        "the after rows' last close stands for the extract's end",
     )
     ap.add_argument("--since", help="claims at or after this ISO time")
     ap.add_argument("--until", help="ignore records stamped after this ISO time")
@@ -1077,13 +1207,18 @@ def main(argv=None):
     )
     args = ap.parse_args(argv)
     if args.compare:
-        live = {}
+        live = {lv: {} for lv in LIVE_LEVERS}
         for item in args.live_from:
-            repo, _, when = item.partition("=")
-            if not when:
-                ap.error(f"--live-from takes REPO=ISO, not {item!r}")
-            live[repo] = ts_of(when)
-        compare(*args.compare, live)
+            m = LIVE_FROM.fullmatch(item)
+            if not m:
+                ap.error(
+                    f"--live-from takes LEVER:REPO=ISO, LEVER one of {', '.join(LIVE_LEVERS)}, not {item!r}"
+                )
+            live[m[1]][m[2]] = ts_of(m[3])
+        base, after = (load_rows(p) for p in args.compare)
+        if not base or not after:
+            sys.exit("compare: both row files must hold rows")
+        compare(base, after, live)
         return
     if not (args.since and args.until and args.out):
         ap.error("extract needs --since, --until and --out (or use --compare)")

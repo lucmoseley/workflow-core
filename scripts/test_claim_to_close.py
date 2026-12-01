@@ -1,4 +1,10 @@
+import contextlib
+import io
 import json
+import os
+import subprocess
+
+import pytest
 
 import claim_to_close as c
 
@@ -96,23 +102,35 @@ def ticket_session():
     ]
 
 
-def write_seat(tmp_path, records, cwd):
+def write_seat(tmp_path, records, cwd, *, name="s1.jsonl"):
     proj = tmp_path / "seat" / "projects" / "-demo"
-    proj.mkdir(parents=True)
+    proj.mkdir(parents=True, exist_ok=True)
     text = "\n".join(json.dumps(r).replace('"CWD"', json.dumps(cwd)) for r in records)
-    (proj / "s1.jsonl").write_text(text + "\n")
+    (proj / name).write_text(text + "\n")
     return str(tmp_path / "seat")
 
 
-def extract(
-    tmp_path, monkeypatch, records, *, until="2026-11-21T00:00:00Z", labels=None
+DEMO_CONFIG = json.dumps({"tracker": "o/demo-tracker"})
+
+
+def run_extract(
+    tmp_path,
+    records,
+    *,
+    until="2026-11-21T00:00:00Z",
+    labels=None,
+    config=DEMO_CONFIG,
+    remote=None,
 ):
-    monkeypatch.setenv("HOME", str(tmp_path))
     repo = tmp_path / "demo"
     (repo / ".claude").mkdir(parents=True)
-    (repo / ".claude" / "workflow-core.json").write_text(
-        json.dumps({"tracker": "o/demo-tracker"})
-    )
+    if config is not None:
+        (repo / ".claude" / "workflow-core.json").write_text(config)
+    if remote:
+        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        subprocess.run(
+            ["git", "-C", str(repo), "remote", "add", "origin", remote], check=True
+        )
     cache = {"o/demo-tracker#42": {"labels": ["takes:implement"]}}
     labels_file = tmp_path / "labels.json"
     labels_file.write_text(json.dumps(cache if labels is None else labels))
@@ -135,8 +153,23 @@ def extract(
     return [json.loads(line) for line in out.read_text().splitlines()]
 
 
-def test_one_row_per_closed_window_with_its_fields(tmp_path, monkeypatch):
-    (row,) = extract(tmp_path, monkeypatch, ticket_session())
+def extract(tmp_path, monkeypatch, records, **kw):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    return run_extract(tmp_path, records, **kw)
+
+
+@pytest.fixture(scope="module")
+def ticket(tmp_path_factory):
+    tmp_path = tmp_path_factory.mktemp("ticket")
+    stdout = io.StringIO()
+    with pytest.MonkeyPatch.context() as mp, contextlib.redirect_stdout(stdout):
+        mp.setenv("HOME", str(tmp_path))
+        (row,) = run_extract(tmp_path, ticket_session())
+    return row, stdout.getvalue()
+
+
+def test_one_row_per_closed_window_with_its_fields(ticket):
+    row, _ = ticket
     assert set(row) == set(c.FIELDS)
     assert (row["repo"], row["tracker"], row["issue"], row["kind"]) == (
         "demo",
@@ -151,16 +184,16 @@ def test_one_row_per_closed_window_with_its_fields(tmp_path, monkeypatch):
     )
 
 
-def test_founder_wait_is_apart_from_processing(tmp_path, monkeypatch):
-    (row,) = extract(tmp_path, monkeypatch, ticket_session())
+def test_founder_wait_is_apart_from_processing(ticket):
+    row, _ = ticket
     assert row["founder_wait_min"] == 2.0
     assert row["processing_min"] == 8.0
     assert row["classes"]["tests"] == 1.0
     assert round(sum(row["classes"].values()), 1) == row["processing_min"]
 
 
-def test_counts_responses_and_tool_calls(tmp_path, monkeypatch):
-    (row,) = extract(tmp_path, monkeypatch, ticket_session())
+def test_counts_responses_and_tool_calls(ticket):
+    row, _ = ticket
     assert (row["tool_calls"], row["tool_responses"], row["multi_call_responses"]) == (
         7,
         6,
@@ -168,16 +201,19 @@ def test_counts_responses_and_tool_calls(tmp_path, monkeypatch):
     )
 
 
-def test_review_round_runs_from_the_skill_call_to_the_last_reviewer(
-    tmp_path, monkeypatch
-):
-    (row,) = extract(tmp_path, monkeypatch, ticket_session())
+def test_review_round_runs_from_the_skill_call_to_the_last_reviewer(ticket):
+    row, _ = ticket
     assert (row["review_rounds"], row["review_wait_min"]) == (1, 3.17)
 
 
-def test_counts_job_dir_scratch_denies(tmp_path, monkeypatch):
-    (row,) = extract(tmp_path, monkeypatch, ticket_session())
+def test_counts_job_dir_scratch_denies(ticket):
+    row, _ = ticket
     assert row["job_dir_scratch_denies"] == 1
+
+
+def test_the_summary_line_names_the_count_and_the_mean(ticket):
+    _, out = ticket
+    assert out.startswith("1 closed windows, mean processing 8.0 min")
 
 
 def test_records_after_until_are_not_read(tmp_path, monkeypatch):
@@ -204,16 +240,98 @@ def test_a_bash_call_past_its_cap_is_stall_not_processing(tmp_path, monkeypatch)
     assert (row["classes"]["tests"], row["stall_min"]) == (10.17, 6.5)
 
 
+def gh_stub(tmp_path, monkeypatch, script):
+    gh = tmp_path / "gh"
+    gh.write_text("#!/bin/sh\n" + script)
+    gh.chmod(0o755)
+    monkeypatch.setenv("WFC_GH", str(gh))
+
+
 def test_a_failed_label_fetch_leaves_the_ticket_unlabelled(
     tmp_path, monkeypatch, capsys
 ):
-    gh = tmp_path / "gh"
-    gh.write_text("#!/bin/sh\necho 'HTTP 502' >&2\nexit 1\n")
-    gh.chmod(0o755)
-    monkeypatch.setenv("WFC_GH", str(gh))
+    gh_stub(tmp_path, monkeypatch, "echo 'HTTP 502' >&2\nexit 1\n")
     (row,) = extract(tmp_path, monkeypatch, ticket_session(), labels={})
     assert row["kind"] == "unlabelled"
     assert "fail-open: o/demo-tracker from #42" in capsys.readouterr().err
+
+
+def test_a_partial_label_reply_is_reported(tmp_path, monkeypatch, capsys):
+    gh_stub(
+        tmp_path,
+        monkeypatch,
+        """echo '{"data":{"repository":{"i42":null}}}'\necho 'HTTP 502' >&2\nexit 1\n""",
+    )
+    (row,) = extract(tmp_path, monkeypatch, ticket_session(), labels={})
+    assert row["kind"] == "unlabelled"
+    assert "kind 'unlabelled' for issues it did not return" in capsys.readouterr().err
+
+
+def test_no_workflow_core_json_reads_the_tracker_from_origin_quietly(
+    tmp_path, monkeypatch, capsys
+):
+    labels = {"o/from-remote#42": ["takes:implement"]}
+    (row,) = extract(
+        tmp_path,
+        monkeypatch,
+        ticket_session(),
+        config=None,
+        remote="https://github.com/o/from-remote.git",
+        labels=labels,
+    )
+    assert (row["tracker"], row["kind"]) == ("o/from-remote", "implement")
+    assert "fail-open" not in capsys.readouterr().err
+
+
+def test_an_unparsable_workflow_core_json_is_reported(tmp_path, monkeypatch, capsys):
+    labels = {"o/from-remote#42": ["takes:implement"]}
+    (row,) = extract(
+        tmp_path,
+        monkeypatch,
+        ticket_session(),
+        config="{",
+        remote="git@github.com:o/from-remote.git",
+        labels=labels,
+    )
+    assert row["tracker"] == "o/from-remote"
+    assert "fail-open: demo: tracker read from its origin remote" in (
+        capsys.readouterr().err
+    )
+
+
+def test_a_repo_with_no_tracker_leaves_its_tickets_unlabelled(
+    tmp_path, monkeypatch, capsys
+):
+    (row,) = extract(tmp_path, monkeypatch, ticket_session(), config=None)
+    assert (row["tracker"], row["kind"]) == (None, "unlabelled")
+    assert "fail-open: demo: no tracker, kind 'unlabelled'" in capsys.readouterr().err
+
+
+def test_a_transcript_gone_since_listing_is_skipped_quietly(
+    tmp_path, monkeypatch, capsys
+):
+    proj = tmp_path / "seat" / "projects" / "-demo"
+    proj.mkdir(parents=True)
+    os.symlink(tmp_path / "gone.jsonl", proj / "gone.jsonl")
+    extract(tmp_path, monkeypatch, ticket_session())
+    assert "gone.jsonl" not in capsys.readouterr().err
+
+
+def test_a_transcript_stat_cannot_read_is_reported(tmp_path, monkeypatch, capsys):
+    proj = tmp_path / "seat" / "projects" / "-demo"
+    proj.mkdir(parents=True)
+    os.symlink(proj / "loop.jsonl", proj / "loop.jsonl")
+    extract(tmp_path, monkeypatch, ticket_session())
+    assert "loop.jsonl skipped" in capsys.readouterr().err
+
+
+def test_a_transcript_that_fails_to_parse_is_skipped_and_reported(
+    tmp_path, monkeypatch, capsys
+):
+    records = ticket_session()
+    records[1]["timestamp"] = "not a time"
+    assert extract(tmp_path, monkeypatch, records) == []
+    assert "s1.jsonl skipped" in capsys.readouterr().err
 
 
 def test_an_unreadable_transcript_is_skipped_and_reported(
@@ -240,18 +358,10 @@ def test_an_unreadable_transcript_is_skipped_and_reported(
     assert captured.out.startswith("0 closed windows, mean processing 0.0 min")
 
 
-def test_the_summary_line_names_the_count_and_the_mean(tmp_path, monkeypatch, capsys):
-    extract(tmp_path, monkeypatch, ticket_session())
-    assert capsys.readouterr().out.startswith(
-        "1 closed windows, mean processing 8.0 min"
-    )
-
-
 def test_extract_without_its_window_is_a_usage_error(capsys):
-    try:
+    with pytest.raises(SystemExit) as stop:
         c.main(["--since", "2026-11-17T00:00:00Z"])
-    except SystemExit as stop:
-        assert stop.code == 2
+    assert stop.value.code == 2
     assert "extract needs --since, --until and --out" in capsys.readouterr().err
 
 
@@ -277,21 +387,28 @@ def write_rows(path, rows):
     return str(path)
 
 
-def compare(tmp_path, capsys, after, *extra):
-    base = [row(tool_calls=10 + i % 2) for i in range(200)]
+def live_from(repo="r", when="2026-11-17T00:00:00Z", levers="ABE"):
+    return [arg for lv in levers for arg in ("--live-from", f"{lv}:{repo}={when}")]
+
+
+BASE = [row(tool_calls=10 + i % 2) for i in range(200)]
+
+
+def compare(tmp_path, capsys, after, *extra, base=BASE, live=None):
     c.main(
         [
             "--compare",
             write_rows(tmp_path / "b.jsonl", base),
             write_rows(tmp_path / "a.jsonl", after),
+            *(live_from() if live is None else live),
             *extra,
         ]
     )
     lines = capsys.readouterr().out.splitlines()
+    heads = [i for i, ln in enumerate(lines) if ln[:2] in ("A:", "B:", "E:", "To")]
     return {
-        ln[0]: lines[i : i + 8]
-        for i, ln in enumerate(lines)
-        if ln[:2] in ("A:", "B:", "E:")
+        lines[i][0]: lines[i : (heads + [len(lines)])[j + 1]]
+        for j, i in enumerate(heads)
     }
 
 
@@ -301,11 +418,13 @@ def verdict(block):
 
 def after_row(**kw):
     return row(
-        tool_calls=14,
-        review_wait_min=1.0,
-        job_dir_scratch_denies=0,
-        close="2026-11-25T00:00:00Z",
-        **kw,
+        **{
+            "tool_calls": 14,
+            "review_wait_min": 1.0,
+            "job_dir_scratch_denies": 0,
+            "close": "2026-11-25T00:00:00Z",
+            **kw,
+        }
     )
 
 
@@ -328,21 +447,91 @@ def test_zero_scratch_denies_bound_the_rate_by_the_exact_poisson_limit(
     assert any("one-sided 95% upper bound 0.060" in x for x in out["E"])
 
 
-def test_a_repo_live_too_recently_is_left_out_of_a_lever(tmp_path, capsys):
+def test_each_lever_reads_its_own_live_date(tmp_path, capsys):
+    live = [
+        *live_from(levers="AB"),
+        *live_from(levers="E", when="2026-11-24T12:00:00Z"),
+    ]
+    rows = [after_row() for _ in range(100)] + [
+        after_row(claim="2026-11-24T13:00:00Z") for _ in range(100)
+    ]
+    out = compare(tmp_path, capsys, rows, live=live)
+    assert verdict(out["A"]).endswith("PASS")
+    assert "NO VERDICT: no repo has a complete 1 d after-window" in verdict(out["E"])
+
+
+def test_a_repo_with_no_live_date_is_left_out_and_named(tmp_path, capsys):
+    base = BASE + [row(repo="q") for _ in range(200)]
+    rows = [after_row() for _ in range(100)] + [
+        after_row(repo="q", tool_calls=10) for _ in range(100)
+    ]
+    out = compare(tmp_path, capsys, rows, base=base)
+    assert any("(n=100," in x for x in out["A"])
+    assert "  no live date for A, left out: q" in out["A"]
+    assert verdict(out["T"]).endswith(
+        "NO READING until every base repo has A, B and E live dates; missing: q (A, B, E)"
+    )
+
+
+def test_the_after_window_is_fixed_not_a_floor(tmp_path, capsys):
+    late = {"claim": "2026-11-26T00:00:00Z", "close": "2026-11-26T01:00:00Z"}
+    rows = [after_row() for _ in range(100)] + [
+        after_row(tool_calls=10, **late) for _ in range(100)
+    ]
+    out = compare(tmp_path, capsys, rows)
+    assert any("(n=100," in x for x in out["A"])
+
+
+def test_a_window_not_over_by_the_extract_end_gives_no_verdict(tmp_path, capsys):
     out = compare(
         tmp_path,
         capsys,
         [after_row(claim="2026-11-22T12:00:00Z") for _ in range(100)],
-        "--live-from",
-        "r=2026-11-22T00:00:00Z",
+        live=live_from(when="2026-11-22T00:00:00Z"),
     )
-    assert "NO VERDICT: no repo has 7 d of after rows" in verdict(out["A"])
+    assert "NO VERDICT: no repo has a complete 7 d after-window" in verdict(out["A"])
+    assert (
+        "  7 d window not over by the extract's last close 2026-11-25T00:00:00Z, left out: r"
+        in out["A"]
+    )
     assert verdict(out["E"]).endswith("PASS")
+
+
+def test_processing_under_its_window_prints_the_floor_note_only(tmp_path, capsys):
+    out = compare(tmp_path, capsys, [after_row() for _ in range(100)])
+    assert out["T"][0].endswith("NO VERDICT: no repo has a complete 14 d after-window")
+    assert not any("CI" in x for x in out["T"])
+
+
+def test_processing_over_a_complete_window_is_context(tmp_path, capsys):
+    rows = [after_row(close="2026-12-02T00:00:00Z") for _ in range(100)]
+    out = compare(tmp_path, capsys, rows)
+    assert any(x.endswith("context, no gate") for x in out["T"])
+
+
+def test_scratch_denies_are_post_stratified(tmp_path, capsys):
+    base = [row() for _ in range(100)] + [
+        row(kind="other", job_dir_scratch_denies=0) for _ in range(100)
+    ]
+    rows = [after_row(job_dir_scratch_denies=1) for _ in range(10)] + [
+        after_row(kind="other") for _ in range(90)
+    ]
+    out = compare(tmp_path, capsys, rows, base=base)
+    assert verdict(out["E"]).endswith("FAIL")
+    assert any(
+        x.startswith("  base  0.500  exact 95% CI 0.407-0.608") for x in out["E"]
+    )
 
 
 def test_compare_needs_rows_on_both_sides(tmp_path):
     empty = write_rows(tmp_path / "e.jsonl", [])
-    try:
+    with pytest.raises(SystemExit) as stop:
         c.main(["--compare", empty, empty])
-    except SystemExit as stop:
-        assert stop.code == "compare: both row files must hold rows"
+    assert stop.value.code == "compare: both row files must hold rows"
+
+
+def test_a_live_date_names_its_lever(tmp_path, capsys):
+    with pytest.raises(SystemExit) as stop:
+        compare(tmp_path, capsys, [after_row()], live=["--live-from", "r=2026-11-17"])
+    assert stop.value.code == 2
+    assert "--live-from takes LEVER:REPO=ISO" in capsys.readouterr().err
