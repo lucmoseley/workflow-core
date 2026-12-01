@@ -221,7 +221,7 @@ describe("refill-loop.js status's per-call cost (#4821)", () => {
 			"lib/suite-launch.js",
 			"lib/systemd-bins.js",
 			"lib/takes-label.js",
-			"lib/test-kind.js",
+			"lib/test-kind.mts",
 			"lib/test-pass-marker.js",
 			"lib/transcript.js",
 			"lib/trim-run.mts",

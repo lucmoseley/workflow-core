@@ -30,7 +30,7 @@ const {
 } = require("./pinned-code.js");
 const { readRegistrationFault } = require("./git-file.js");
 const { VERIFIED_REF } = require("./landing-refs.js");
-const { isTestKind } = require("./test-kind.js");
+const { isTestKind } = require("./test-kind.mts");
 
 /**
  * @param {string} program

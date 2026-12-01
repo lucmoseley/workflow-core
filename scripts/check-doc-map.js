@@ -76,7 +76,7 @@ const {
 	stagedPoolDelta,
 	triggerVerdictFaults,
 } = require("./lib/always-loaded-pool");
-const { isCollectedTestOrConftest } = require("./lib/test-kind");
+const { isCollectedTestOrConftest } = require("./lib/test-kind.mts");
 const {
 	coreRoot,
 	isCoreRepo,

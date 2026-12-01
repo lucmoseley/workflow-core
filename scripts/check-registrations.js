@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { worktreeRoot } = require("./lib/host-root.js");
 const { guardKeys } = require("./lib/guard-fires.js");
-const { JS_TEST_FILE } = require("./lib/test-kind.js");
+const { JS_TEST_FILE } = require("./lib/test-kind.mts");
 const {
 	CANARY_COMMAND,
 	HOST_SETTINGS,

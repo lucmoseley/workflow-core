@@ -16,7 +16,7 @@ const {
 	PY_TEST_FILE,
 	isJsTestFile,
 	isTestKind,
-} = require("./test-kind.js");
+} = require("./test-kind.mts");
 const { pythonUnseenSites } = require("./python-test-reads.js");
 const { isUnder } = require("./is-under.mts");
 const { asObject, objectsIn } = require("./json-shape.js");

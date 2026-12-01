@@ -10,7 +10,7 @@ const { failureReason } = require("./lib/check");
 const { flagValue, parseOrExit } = require("./lib/cli-args");
 const { hostRoot } = require("./lib/host-root");
 const { escapeRe, requiredGroup } = require("./lib/regex-group.mts");
-const { isTestKindOrCollectedTest } = require("./lib/test-kind");
+const { isTestKindOrCollectedTest } = require("./lib/test-kind.mts");
 const {
 	fileOrRefresh,
 	findTrackingIssuesByPrefix,

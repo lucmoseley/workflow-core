@@ -16,7 +16,7 @@ const { parseIndexEntries } = require("./git-objects.js");
 const { readMergeHeadLines } = require("./merge-heads.js");
 const { readCommitOrBroken } = require("./commit-sha.js");
 const { brokenError } = require("./outcome-error.js");
-const { siblingTests } = require("./test-kind.js");
+const { siblingTests } = require("./test-kind.mts");
 
 const BACKTICKED = /`([^`]+)`/g;
 

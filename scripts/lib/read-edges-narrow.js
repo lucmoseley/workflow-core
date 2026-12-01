@@ -18,7 +18,7 @@ const {
 	readStagedStatuses,
 	readTreeBlobIds,
 } = require("./read-edges-render.js");
-const { isJsTestFile } = require("./test-kind.js");
+const { isJsTestFile } = require("./test-kind.mts");
 const { gitOutcome } = require("./git.js");
 const { readBytes } = require("./file-read.js");
 const { asObject, stringMembers } = require("./json-shape.js");

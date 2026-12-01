@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
 import type { TreePorts } from "./guard-host-ports.js";
-import { PY_COLLECTED_TEST } from "./test-kind";
+import { PY_COLLECTED_TEST } from "./test-kind.mts";
 import { fakeTreePorts } from "./tree-ports-fake";
 
 const { parseCommand, walkCommands } = require("./shell-parse.js") as {
@@ -284,7 +284,7 @@ describe("isQueueable", () => {
 
 // #2759
 describe("isOtherRunner's Python test globs", () => {
-	it("call a basename a test exactly where test-kind.js's PY_COLLECTED_TEST does", () => {
+	it("call a basename a test exactly where test-kind.mts's PY_COLLECTED_TEST does", () => {
 		const bases = [
 			"test_a.py",
 			"a_test.py",

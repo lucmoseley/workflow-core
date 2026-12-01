@@ -2,7 +2,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { readTrackedScripts } = require("./lib/tracked-scripts.js");
-const { isJsTestFile } = require("./lib/test-kind.js");
+const { isJsTestFile } = require("./lib/test-kind.mts");
 const { runCheck, errMessage } = require("./lib/check.js");
 
 /** @typedef {import("./lib/check.js").Ctx} Ctx */

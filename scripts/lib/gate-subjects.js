@@ -1,6 +1,6 @@
 const { sectionBEntryCount } = require("./doc-map.js");
 const { brandSheetPath } = require("./workflow-core-config.js");
-const { COLLECTED_TEST } = require("./test-kind.js");
+const { COLLECTED_TEST } = require("./test-kind.mts");
 const { spawnGitSync } = require("./git.js");
 
 const ROADMAP = "docs/reference-roadmap.html";

@@ -3,7 +3,7 @@ const {
 	parseNpmArgv,
 	scriptOfNpmArgv,
 } = require("./npm-options.js");
-const { JS_TEST_FILE, PY_COLLECTED_TEST } = require("./test-kind.js");
+const { JS_TEST_FILE, PY_COLLECTED_TEST } = require("./test-kind.mts");
 const { asObject } = require("./json-shape.js");
 
 /**

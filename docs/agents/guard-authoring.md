@@ -122,7 +122,7 @@ bodies are 70–670 lines of bespoke judgement.
    - **The `text` must be a contiguous run of bytes a NON-TEST corpus file
      carries** — the guard, the `scripts/lib/` module holding its block text,
      or for an `inject` the `docs/agents/rules/` fragment it hands over. The
-     containment corpus excludes test files (`scripts/lib/test-kind.js`'s
+     containment corpus excludes test files (`scripts/lib/test-kind.mts`'s
      `isCollectedTestOrConftest`, mantahostels#3288), because a test asserting on the guard's wording
      carries its own copy of it, so a needle keyed on the test passes
      containment while measuring nothing. Where the printed line escapes a

@@ -13,7 +13,7 @@ import {
 } from "./guard-core-testkit";
 import { treePorts } from "./guard-host-ports.js";
 import { readRuleText } from "./rule-text.js";
-import { COLLECTED_TEST, isTestKind } from "./test-kind.js";
+import { COLLECTED_TEST, isTestKind } from "./test-kind.mts";
 
 const { decide } = require("./test-rules-inject.js") as {
 	decide: (

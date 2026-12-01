@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { COMMAND_SHAPED, PLAIN_POINTER } from "./script-path-testkit";
-import { isJsTestFile } from "./test-kind.js";
+import { isJsTestFile } from "./test-kind.mts";
 
 const SCRIPTS = path.join(__dirname, "..");
 const COMMENT_LINE = /^\s*(\/\/|\*|\/\*|#)/;

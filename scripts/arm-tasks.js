@@ -19,7 +19,7 @@ const {
 	SELF_PLUGIN_MARKETPLACE,
 	buildSelfMarketplaceEntry,
 } = require("./lib/core-hooks.js");
-const { buildInfixTestName } = require("./lib/test-kind.js");
+const { buildInfixTestName } = require("./lib/test-kind.mts");
 
 const TASKS_DIR = path.join(__dirname, "arm-tasks");
 const SANDBOX_CLI = path.join(__dirname, "build-arm-sandbox.js");

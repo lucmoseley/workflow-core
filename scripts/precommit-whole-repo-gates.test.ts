@@ -15,7 +15,7 @@ import {
 import { buildRepoPorts, ROOT } from "./lib/precommit-gate-testkit";
 import { GATES, PROFILE_GATES } from "./lib/precommit-gates.js";
 import { runInProcess } from "./lib/run-in-process.js";
-import { JS_TEST_FILE, siblingTests } from "./lib/test-kind.js";
+import { JS_TEST_FILE, siblingTests } from "./lib/test-kind.mts";
 
 const temps = registerTempCleanup();
 
@@ -118,6 +118,7 @@ const HOOK_ERE: Record<string, string> = {
 	"scripts/check-comment-policy.js": String.raw`\.([cm]?[jt]sx?|py|sh|bash)$|(^|/)[^/.]+$`,
 	"scripts/check-guard-registry.js": String.raw`^(docs/|\.claude/|scripts/|\.husky/|self-plugin/|AGENTS\.md$|CLAUDE\.md$)`,
 	"scripts/check-guard-test-isolation.js": String.raw`^scripts/.*$JS_TEST_ERE|^scripts/.*\.(ts|sh)$`,
+	"scripts/check-jsdoc-any.mts": String.raw`^(scripts/.+|\.claude/skills/[^/]+/scripts/[^/]+)\.js$`,
 	"scripts/check-host-root-test-isolation.js": String.raw`^scripts/.*$JS_TEST_ERE|^scripts/.*\.(js|sh)$`,
 	"scripts/check-git-fixture-identity.js": "^scripts/.*$JS_TEST_ERE",
 	"scripts/check-test-env-writes.js": String.raw`$JS_TEST_ERE|^scripts/.*\.ts$`,

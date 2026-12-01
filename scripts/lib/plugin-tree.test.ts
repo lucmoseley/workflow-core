@@ -24,7 +24,7 @@ import {
 } from "./qualify-citations.js";
 import { escapeRe } from "./regex-group.mts";
 import { runInProcess } from "./run-in-process.js";
-import { isCollectedTestOrConftest } from "./test-kind.js";
+import { isCollectedTestOrConftest } from "./test-kind.mts";
 
 const CORE = path.resolve(__dirname, "../..");
 const PLUGIN_ROOT = ["$", "{CLAUDE_PLUGIN_ROOT}"].join("");

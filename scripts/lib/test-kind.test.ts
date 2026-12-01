@@ -18,7 +18,7 @@ import {
 	pytestSiblings,
 	siblingTests,
 	spellSiblingTests,
-} from "./test-kind";
+} from "./test-kind.mts";
 
 describe("buildInfixTestName", () => {
 	it.each([
@@ -224,7 +224,7 @@ describe("siblingTests", () => {
 	});
 });
 
-describe("the test readings outside test-kind.js", () => {
+describe("the test readings outside test-kind.mts", () => {
 	it("gives Sonar both test keys as globs of what JS_TEST_FILE and PY_TEST_FILE take (#3810)", () => {
 		const properties = fs.readFileSync(
 			path.resolve(__dirname, "..", "..", ".sonarcloud.properties"),

@@ -1,6 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const { JS_TEST_FILE } = require("./test-kind.js");
+const { JS_TEST_FILE } = require("./test-kind.mts");
 const { caught } = require("./caught.js");
 const { CHILD_MAX_BUFFER } = require("./child-buffer.mts");
 

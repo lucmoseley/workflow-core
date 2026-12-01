@@ -1,5 +1,5 @@
 const path = require("node:path");
-const { JS_EXT_SOURCE, isTestKind } = require("./test-kind.js");
+const { JS_EXT_SOURCE, isTestKind } = require("./test-kind.mts");
 
 const VITEST_CONFIG = new RegExp(
 	String.raw`^vitest\.(?:config|setup)${JS_EXT_SOURCE}$`,

@@ -1,6 +1,6 @@
 const path = require("node:path");
 const { isToolCovered, MatcherError } = require("./core-hooks.js");
-const { siblingTests, spellSiblingTests } = require("./test-kind.js");
+const { siblingTests, spellSiblingTests } = require("./test-kind.mts");
 const { CORE_ROW_NAMES } = require("./status-core-rows.js");
 const { loadStatusChecks } = require("./workflow-core-config.js");
 

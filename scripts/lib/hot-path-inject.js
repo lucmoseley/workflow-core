@@ -5,7 +5,7 @@ const {
 	hotPathSet,
 	isHookRegistration,
 } = require("./hot-path-set.js");
-const { isTestKind } = require("./test-kind.js");
+const { isTestKind } = require("./test-kind.mts");
 const { dataOrThrow } = require("./file-read.js");
 const { treeOrHost } = require("./tree-or.js");
 

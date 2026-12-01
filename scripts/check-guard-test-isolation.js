@@ -3,7 +3,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { readTrackedScripts } = require("./lib/tracked-scripts.js");
-const { isJsTestFile } = require("./lib/test-kind.js");
+const { isJsTestFile } = require("./lib/test-kind.mts");
 const { inertSpans } = require("./lib/js-lex.js");
 
 const { runCheck, errMessage } = require("./lib/check.js");

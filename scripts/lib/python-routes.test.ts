@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { pythonRouteDrift, pythonRouteKind } from "./python-routes.js";
-import { pytestSiblings } from "./test-kind.js";
+import { pytestSiblings } from "./test-kind.mts";
 import type { PythonKind } from "./workflow-core-config.js";
 
 const table = (...rows: string[]) =>

@@ -3,7 +3,7 @@ const path = require("node:path");
 const { caught } = require("./caught.js");
 const { isUnder } = require("./is-under.mts");
 const { asObject, objectsIn } = require("./json-shape.js");
-const { isCollectedTestOrConftest } = require("./test-kind.js");
+const { isCollectedTestOrConftest } = require("./test-kind.mts");
 
 const CORPUS_DIRS = [
 	"scripts",

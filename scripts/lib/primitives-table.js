@@ -1,6 +1,6 @@
 const { asObject, objectsIn } = require("./json-shape.js");
 const { requiredGroup } = require("./regex-group.mts");
-const { COLLECTED_TEST } = require("./test-kind.js");
+const { COLLECTED_TEST } = require("./test-kind.mts");
 
 const COLUMNS = ["Job", "Primitive", "Exemplar", "Rule", "Enforcing check"];
 

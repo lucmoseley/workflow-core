@@ -1,4 +1,4 @@
-const { isTestKindOrCollectedTest } = require("./test-kind.js");
+const { isTestKindOrCollectedTest } = require("./test-kind.mts");
 const { treeOrHost } = require("./tree-or.js");
 
 /**

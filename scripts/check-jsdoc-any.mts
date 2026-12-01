@@ -8,7 +8,7 @@ import { runCheck } from "./lib/check.js";
 import { spawnGitSync } from "./lib/git.js";
 import { hostPackage } from "./lib/host-package.js";
 import { worktreeRoot } from "./lib/host-root.js";
-import { isTestKind } from "./lib/test-kind.js";
+import { isTestKind } from "./lib/test-kind.mts";
 
 type Typescript = typeof Ts;
 

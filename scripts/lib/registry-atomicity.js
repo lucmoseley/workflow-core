@@ -21,7 +21,7 @@ const {
 	walkGit,
 } = require("./shell-parse.js");
 const { commitPathsParse, literal, scanFlags } = require("./shell-words.js");
-const { JS_TEST_FILE } = require("./test-kind.js");
+const { JS_TEST_FILE } = require("./test-kind.mts");
 const { isUnder, relativeUnder } = require("./is-under.mts");
 
 const HOST_SETTINGS = ".claude/settings.json";

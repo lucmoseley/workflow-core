@@ -7,7 +7,7 @@ const {
 } = require("./lib/heresy-scan.js");
 const { runCheck } = require("./lib/check");
 const { blankInert } = require("./lib/strip-comments.js");
-const { isTestKind } = require("./lib/test-kind.js");
+const { isTestKind } = require("./lib/test-kind.mts");
 
 const SKILL_PROGRAM = /^\.claude\/skills\/[^/]+\/scripts\//;
 const EXIT = /\bprocess\.exit\s*\(/;

@@ -1,6 +1,6 @@
 const path = require("node:path");
 const { coreRoot } = require("./script-path.js");
-const { JS_TEST_FILE, PY_TEST_FILE } = require("./test-kind.js");
+const { JS_TEST_FILE, PY_TEST_FILE } = require("./test-kind.mts");
 
 const JS_TEST = JS_TEST_FILE.source;
 

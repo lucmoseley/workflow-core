@@ -8,7 +8,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { EDGES_FILE, RETEST_FLAG } = require("./test-pass-marker.js");
-const { JS_TEST_FILE } = require("./test-kind.js");
+const { JS_TEST_FILE } = require("./test-kind.mts");
 const {
 	buildRegenerateCommand,
 	render: renderReadEdges,
