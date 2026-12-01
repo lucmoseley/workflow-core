@@ -10,6 +10,7 @@ import { callCost, callCostAsync, shellCallCost } from "./call-cost-harness.js";
 const FIXTURES = path.resolve(__dirname, "fixtures");
 const STARTS = path.join(FIXTURES, "call-cost-starts.js");
 const LAZY = path.join(FIXTURES, "call-cost-lazy.js");
+const ESM = path.join(FIXTURES, "call-cost-esm.js");
 const SHELL = path.join(FIXTURES, "call-cost-starts.sh");
 const WRAPPED = path.join(FIXTURES, "call-cost-wrapped.sh");
 const UNGUARDED = path.join(FIXTURES, "in-process-unguarded-probe.js");
@@ -76,6 +77,16 @@ describe("callCost's modules", () => {
 		expect(callCost(LAZY, [], { cwd: tmpdir() }).modules).toEqual([
 			"lib/fixtures/call-cost-lazy.js",
 		]);
+	});
+
+	it("counts a .mts lib's static imports on every call, its type-only ones never", () => {
+		const loads = [
+			"lib/fixtures/call-cost-esm-dep.js",
+			"lib/fixtures/call-cost-esm-lib.mts",
+			"lib/fixtures/call-cost-esm.js",
+		];
+		expect(callCost(ESM, [], { cwd: tmpdir() }).modules).toEqual(loads);
+		expect(callCost(ESM, [], { cwd: tmpdir() }).modules).toEqual(loads);
 	});
 });
 

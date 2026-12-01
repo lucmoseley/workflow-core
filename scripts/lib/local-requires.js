@@ -19,4 +19,4 @@ const localRequires = (text) => {
 		.map((load) => load.spec);
 };
 
-module.exports = { localRequires };
+module.exports = { localRequires, STATEMENT_LOAD };
