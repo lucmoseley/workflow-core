@@ -17,11 +17,12 @@ const { reviewSuffix } = require("./lib/review-suffix.js");
 const { writeFd } = require("./lib/write-fd.js");
 const { relativeUnder } = require("./lib/is-under.mts");
 
-const USAGE = `usage: node ${scriptPath("write-review-marker.js")} --base <rev> --findings <n> [--no-spec] [--skipped deletion|rename] [--tier escalated|mission-critical --areas <a,b>] [--paths <p,q> [--patch <file>]]`;
+const USAGE = `usage: node ${scriptPath("write-review-marker.js")} --base <rev> --findings <n> [--reviewed <rev>] [--no-spec] [--skipped deletion|rename] [--tier escalated|mission-critical --areas <a,b>] [--paths <p,q> [--patch <file>]]`;
 
 const FLAGS = /** @type {const} */ ({
 	"--base": "value",
 	"--findings": "value",
+	"--reviewed": "value",
 	"--no-spec": "boolean",
 	"--skipped": "value",
 	"--tier": "value",
@@ -56,6 +57,34 @@ function fullSha(root, rev) {
 	if (sha === null)
 		fail(`--base '${rev}' names no commit. Nothing written.`, 2);
 	return sha;
+}
+
+/**
+ * @param {string} root
+ * @param {string} rev
+ */
+function reviewedSha(root, rev) {
+	const r = spawnGitSync(["cat-file", "-t", rev], {
+		cwd: root,
+		encoding: "utf8",
+	});
+	const kind = String(r.stdout ?? "").trim();
+	if (r.status !== 0 || !["commit", "tree"].includes(kind))
+		fail(`--reviewed '${rev}' names no commit or tree. Nothing written.`, 2);
+	const sha = spawnGitSync(
+		["rev-parse", "--verify", "--quiet", `${rev}^{${kind}}`],
+		{
+			cwd: root,
+			encoding: "utf8",
+		},
+	);
+	const full = String(sha.stdout ?? "").trim();
+	if (sha.status !== 0 || !FULL_SHA.test(full))
+		fail(
+			`--reviewed '${rev}' did not resolve to a full sha. Nothing written.`,
+			2,
+		);
+	return full;
 }
 
 /**
@@ -262,6 +291,7 @@ function optionsOrFail(flags) {
 	const options = {
 		base,
 		findings,
+		reviewed: value("--reviewed"),
 		skipped: value("--skipped"),
 		tier: value("--tier"),
 		areas: value("--areas"),
@@ -315,6 +345,33 @@ function checkRoutesOrFail(o) {
 	if (fault) fail(fault[1], 2);
 }
 
+/**
+ * @param {string} treeRoot
+ * @param {ReturnType<typeof optionsOrFail>} o
+ * @returns {string[]}
+ */
+function markerLines(treeRoot, o) {
+	const lines = [`base=${fullSha(treeRoot, o.base)}`, `findings=${o.findings}`];
+	if (o.reviewed !== undefined)
+		lines.push(`reviewed=${reviewedSha(treeRoot, o.reviewed)}`);
+	if (o.tier !== undefined)
+		lines.push(`tier=${o.tier}`, `areas=${commaList(o.areas ?? "").join(",")}`);
+	if (o.paths.length > 0) {
+		const paths = repoRelative(treeRoot, o.paths);
+		const merging = isMerging(treeRoot);
+		if (merging && o.patch !== undefined)
+			fail(
+				"--patch has no place mid-merge: git commits a merge whole, from the index. Drop --patch and re-run. Nothing written.",
+				2,
+			);
+		lines.push(
+			`tree=${merging ? readIndexTree(treeRoot) : readTreeOf(treeRoot, paths, o.patch)}`,
+			`paths=${paths.join(",")}`,
+		);
+	}
+	return lines;
+}
+
 function main() {
 	const { flags } = parseOrExit(process.argv.slice(2), {
 		usage: USAGE,
@@ -338,22 +395,7 @@ function main() {
 		taken = read.taken;
 	}
 
-	const lines = [`base=${fullSha(treeRoot, o.base)}`, `findings=${o.findings}`];
-	if (o.tier !== undefined)
-		lines.push(`tier=${o.tier}`, `areas=${commaList(o.areas ?? "").join(",")}`);
-	if (o.paths.length > 0) {
-		const paths = repoRelative(treeRoot, o.paths);
-		const merging = isMerging(treeRoot);
-		if (merging && o.patch !== undefined)
-			fail(
-				"--patch has no place mid-merge: git commits a merge whole, from the index. Drop --patch and re-run. Nothing written.",
-				2,
-			);
-		lines.push(
-			`tree=${merging ? readIndexTree(treeRoot) : readTreeOf(treeRoot, paths, o.patch)}`,
-			`paths=${paths.join(",")}`,
-		);
-	}
+	const lines = markerLines(treeRoot, o);
 
 	const marker = path.join(markersDir(host), `.codereview-pass-${sid}`);
 	try {

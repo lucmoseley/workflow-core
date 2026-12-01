@@ -25494,7 +25494,8 @@
 			"scripts/rule-fallback-template.test.ts",
 			"scripts/session-checkout-reap.test.ts",
 			"scripts/session-checkout.test.ts",
-			"scripts/windows-script-tooling-declined.test.ts"
+			"scripts/windows-script-tooling-declined.test.ts",
+			"scripts/write-review-marker.test.ts"
 		],
 		"scripts/lib/concision-receipts.js": [
 			"scripts/check-guard-errors.test.ts",
