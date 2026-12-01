@@ -35,7 +35,7 @@
 	"scripts/check-roadmap-valid.js": "bad68d628ea66bcc",
 	"scripts/check-seat-utilisation.js": "5450bc3b0675f687",
 	"scripts/check-stray-scratch.js": "5ba3aead6c052c45",
-	"scripts/check-superseded-values.js": "33b14333d43efd40",
+	"scripts/check-superseded-values.js": "127e62ece900395c",
 	"scripts/check-vendored-skills.js": "faa3a5da7e850374",
 	"scripts/check-weakens-line.js": "90d9bae7d82fe8ff",
 	"scripts/check-website-copy.js": "6744c4fe4786e4c2",

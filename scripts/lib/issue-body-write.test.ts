@@ -3,19 +3,17 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
+import { injectRulesOf, preludeOf } from "./decision-testkit";
 import {
 	buildToolCall,
 	latchesAt,
 	runCore,
 	splitCheckout,
 } from "./guard-core-testkit";
+import { decide } from "./issue-body-write.js";
 import { fakeKitContext } from "./kit-context-fake";
 import { readRuleText } from "./rule-text";
 
-type Decision = { deny: string } | { injectRules: string[]; prelude: string };
-const { decide } = require("./issue-body-write.js") as {
-	decide: (command: string, ctx: object) => Decision | null;
-};
 const ports = (over: object = {}) =>
 	fakeKitContext({
 		fallbackCwd: "/",
@@ -31,14 +29,14 @@ const verdict = (command: string) => {
 	const d = run(command);
 	if (!d) return "allow";
 	if ("deny" in d) return "deny";
-	expect(d.injectRules).toEqual([]);
+	expect(injectRulesOf(d)).toEqual([]);
 	return "warn";
 };
 
 const said = (command: string, over: object = {}) => {
 	const d = run(command, over);
 	if (!d) return "";
-	return "deny" in d ? d.deny : d.prelude;
+	return "deny" in d ? d.deny : preludeOf(d);
 };
 
 const RULE = readRuleText("issue-body-clobber");

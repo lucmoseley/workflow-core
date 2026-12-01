@@ -4,9 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { runGrouped } from "./grouped-child.js";
 import { keptSpawn } from "./kept-spawn.js";
-
-const { runGrouped } = require("./grouped-child.js");
 
 const LIB = path.resolve(__dirname, "grouped-child.js");
 
