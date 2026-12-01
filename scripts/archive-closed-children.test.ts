@@ -89,7 +89,7 @@ if (argv[0] === "issue" && argv[1] === "list") {
   const wanted = m ? m[1] : null;
   const rows = s.kids
     .filter((k) => wanted === null || k.title === wanted)
-    .map((k) => ({ number: k.number, title: k.title, id: k.id, state: k.state }));
+    .map((k) => ({ number: k.number, title: k.title, state: k.state.toUpperCase() }));
   process.stdout.write(JSON.stringify(rows) + "\\n");
   process.exit(0);
 }
@@ -499,6 +499,21 @@ describe("failure handling", () => {
 		expect(r.status).toBe(1);
 		expect(r.out).toContain("ARCHIVE-MOVE-FAILED");
 		expect(r.out).toContain("#13");
+	});
+
+	it("is BROKEN, moving nothing, when a sub-issue row has no state (#6132), against creates, moves, links last, and closes, in one run", () => {
+		const r = run({
+			map: 8,
+			kids: [
+				{ number: 13, id: 6, state: "closed", parent: 8 },
+				{ number: 14, id: 7, parent: 8 } as unknown as Kid,
+			],
+		});
+		expect(r.status).toBe(2);
+		expect(r.out).toContain(
+			"#8's sub-issues: row 1 has no numeric id or no state",
+		);
+		expect(readCalls().some((c) => c.includes("--method POST"))).toBe(false);
 	});
 
 	it("SKIPs at exit 0 when GitHub is unreachable", () => {

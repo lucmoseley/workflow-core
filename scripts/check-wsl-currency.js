@@ -5,7 +5,7 @@ const path = require("node:path");
 const { caught } = require("./lib/caught.js");
 const { runCheck } = require("./lib/check");
 const { ghJson, parseErrLine } = require("./lib/gh");
-const { asObject, objectsIn } = require("./lib/json-shape.js");
+const { asObject, objectsOrThrow } = require("./lib/json-shape.js");
 const { procRoot } = require("./lib/proc-root.js");
 const { RELEASE_READS, judgeCurrency } = require("./lib/wsl-currency.js");
 const {
@@ -48,10 +48,16 @@ function readRelease(args, parse) {
  * @returns {import("./lib/wsl-currency.js").ReleaseRow[]}
  */
 const parseReleaseRows = (raw) =>
-	objectsIn(raw).flatMap(({ tag_name, prerelease, draft }) =>
-		typeof tag_name === "string"
-			? [{ tag_name, prerelease: prerelease === true, draft: draft === true }]
-			: [],
+	objectsOrThrow(raw, "WSL's releases").map(
+		({ tag_name, prerelease, draft }, i) => {
+			if (typeof tag_name !== "string")
+				throw new Error(`WSL's releases: row ${i} has no tag_name`);
+			return {
+				tag_name,
+				prerelease: prerelease === true,
+				draft: draft === true,
+			};
+		},
 	);
 
 runCheck({

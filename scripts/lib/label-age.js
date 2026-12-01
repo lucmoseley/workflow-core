@@ -1,4 +1,4 @@
-const { asObject, objectsIn } = require("./json-shape.js");
+const { asObject, objectsOrThrow } = require("./json-shape.js");
 
 /**
  * @typedef {{event?: string, label?: {name?: string}, created_at: string,
@@ -11,7 +11,7 @@ const { asObject, objectsIn } = require("./json-shape.js");
  * @returns {TimelineEvent[]}
  */
 const parseTimelineEvents = (rows) =>
-	objectsIn(rows).flatMap((e) => {
+	objectsOrThrow(rows, "the issue's timeline").flatMap((e) => {
 		if (typeof e.created_at !== "string") return [];
 		const label = asObject(e.label);
 		const actor = asObject(e.actor);

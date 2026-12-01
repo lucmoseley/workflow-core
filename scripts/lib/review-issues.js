@@ -1,7 +1,7 @@
 const { gh, buildGhReaders } = require("./gh.js");
 const { parseReviewDate } = require("./morning-review.js");
 const { takesLabel } = require("./takes-label.js");
-const { numberedObjectsIn, objectsIn } = require("./json-shape.js");
+const { numberedObjectsOrThrow, objectsOrThrow } = require("./json-shape.js");
 
 const REVIEW_LABEL = takesLabel("wayfinder");
 
@@ -28,14 +28,20 @@ function readReviewIssues(
 		"--json",
 		`number,title,state,createdAt,body${withComments ? ",comments" : ""}`,
 	]);
-	return numberedObjectsIn(rows)
+	const what = `${repo}'s ${state} review issues`;
+	return numberedObjectsOrThrow(rows, what)
 		.flatMap((i) => {
 			const { number, title, createdAt, body } = i;
 			const rowState = i.state;
-			return typeof title === "string" &&
-				parseReviewDate(title) &&
-				typeof rowState === "string" &&
-				typeof createdAt === "string"
+			if (
+				typeof title !== "string" ||
+				typeof rowState !== "string" ||
+				typeof createdAt !== "string"
+			)
+				throw new Error(
+					`${what}: #${number} lacks a title, state or createdAt`,
+				);
+			return parseReviewDate(title)
 				? [
 						{
 							number,
@@ -43,7 +49,14 @@ function readReviewIssues(
 							state: rowState,
 							createdAt,
 							body: typeof body === "string" ? body : "",
-							...(withComments ? { comments: parseComments(i.comments) } : {}),
+							...(withComments
+								? {
+										comments: parseComments(
+											i.comments,
+											`#${number}'s comments`,
+										),
+									}
+								: {}),
 						},
 					]
 				: [];
@@ -53,11 +66,16 @@ function readReviewIssues(
 
 /**
  * @param {unknown} rows
+ * @param {string} what
  * @returns {import("./review-reversal.js").Comment[]}
  */
-const parseComments = (rows) =>
-	objectsIn(rows).flatMap(({ url, body }) =>
-		typeof url === "string" && typeof body === "string" ? [{ url, body }] : [],
+const parseComments = (rows, what) =>
+	(rows === undefined ? [] : objectsOrThrow(rows, what)).map(
+		({ url, body }, i) => {
+			if (typeof url !== "string" || typeof body !== "string")
+				throw new Error(`${what}: row ${i} lacks a url or body`);
+			return { url, body };
+		},
 	);
 
 module.exports = { REVIEW_LABEL, readReviewIssues };

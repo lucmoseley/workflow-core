@@ -12,7 +12,7 @@ const { caught } = require("./lib/caught.js");
 const { now } = require("./lib/check.js");
 const { parseOrCode } = require("./lib/cli-args.js");
 const { ghJson, parseErrLine } = require("./lib/gh.js");
-const { asObject, objectsIn } = require("./lib/json-shape.js");
+const { asObject, objectsOrThrow } = require("./lib/json-shape.js");
 const { originLabel } = require("./lib/issue-origin.js");
 const { setLaunchHold } = require("./lib/launch-hold.js");
 const { runCommand } = require("./lib/run-command.js");
@@ -115,25 +115,24 @@ const sparsePorts = {
 		}),
 	readReleases: () =>
 		ghRead(() =>
-			objectsIn(
+			objectsOrThrow(
 				ghJson([
 					"api",
 					`repos/microsoft/WSL/releases?per_page=${RELEASES_READ}`,
 					"--jq",
 					"[.[] | {tag_name, body, prerelease, draft}]",
 				]),
-			).flatMap(({ tag_name, body, prerelease, draft }) =>
-				typeof tag_name === "string"
-					? [
-							{
-								tag_name,
-								body: typeof body === "string" ? body : null,
-								prerelease: prerelease === true,
-								draft: draft === true,
-							},
-						]
-					: [],
-			),
+				"microsoft/WSL's releases",
+			).map(({ tag_name, body, prerelease, draft }, i) => {
+				if (typeof tag_name !== "string")
+					throw new Error(`microsoft/WSL's releases: row ${i} has no tag_name`);
+				return {
+					tag_name,
+					body: typeof body === "string" ? body : null,
+					prerelease: prerelease === true,
+					draft: draft === true,
+				};
+			}),
 		),
 	findFiled: (title) =>
 		ghRead(

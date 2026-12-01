@@ -196,6 +196,20 @@ describe("a stop it allows", () => {
 		).toBe("");
 	});
 
+	it("allows, never refuses, where a label row is malformed — a dropped `parked` label must not read as unparked", () => {
+		const malformed = buildPrintedAnswer(
+			JSON.stringify({
+				number: MAP,
+				state: "open",
+				labels: [...MAP_LABELS.map((name) => ({ name })), "parked"],
+				body: "",
+			}),
+		);
+		expect(
+			reasonFor({ [AT]: malformed, [`${AT}/sub_issues`]: subIssuesAnswer([]) }),
+		).toBe("");
+	});
+
 	it("allows a background job's `needs input:` round posted on the map — the parking turn", () => {
 		expect(
 			reasonFor(ROUND_POSTED, { job: true, message: PARKING_ENDING }),

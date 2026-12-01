@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { caught } = require("./caught.js");
-const { asObject, objectsIn } = require("./json-shape.js");
+const { asObject, objectsOrThrow } = require("./json-shape.js");
 const { gh, ghJson, retryingOnceSync } = require("./gh.js");
 const { resolveKey } = require("./workflow-core-config.js");
 
@@ -119,24 +119,24 @@ const SETTLE_MS = 120_000;
  * @returns {(ListedRun & { head_sha: string })[]}
  */
 const parseListedRuns = (rows) =>
-	objectsIn(rows).flatMap((r) => {
+	objectsOrThrow(rows, `${SUITE_WORKFLOW}'s runs`).map((r, i) => {
 		const { id, status, conclusion, created_at, updated_at, head_sha } = r;
-		return typeof id === "number" &&
-			typeof status === "string" &&
-			typeof created_at === "string" &&
-			typeof updated_at === "string" &&
-			typeof head_sha === "string"
-			? [
-					{
-						id,
-						status,
-						conclusion: typeof conclusion === "string" ? conclusion : null,
-						created_at,
-						updated_at,
-						head_sha,
-					},
-				]
-			: [];
+		if (
+			typeof id !== "number" ||
+			typeof status !== "string" ||
+			typeof created_at !== "string" ||
+			typeof updated_at !== "string" ||
+			typeof head_sha !== "string"
+		)
+			throw new Error(`${SUITE_WORKFLOW}'s runs: row ${i} is malformed`);
+		return {
+			id,
+			status,
+			conclusion: typeof conclusion === "string" ? conclusion : null,
+			created_at,
+			updated_at,
+			head_sha,
+		};
 	});
 
 /**

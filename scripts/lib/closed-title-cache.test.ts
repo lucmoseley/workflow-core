@@ -164,6 +164,14 @@ describe("the closed-title cache", () => {
 		).toThrow("HTTP 502");
 	});
 
+	it("throws on a tracker row with no state, never scoring against fewer titles", () => {
+		const { listAll: _, ...deps } = buildDeps();
+		const rows = [...ALL.slice(0, 3), { number: 1, title: "No state" }];
+		expect(() =>
+			readTrackerTitles("acme/widgets", deps, () => JSON.stringify(rows)),
+		).toThrow("acme/widgets's issues: row 3 has no title or state");
+	});
+
 	it("matches a query exactly as the whole tracker does", () => {
 		const query = "Generate a sitemap and robots file";
 		const whole = similarOpen(query, ALL);

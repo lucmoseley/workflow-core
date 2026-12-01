@@ -915,11 +915,33 @@ describe("parseIssueNodes", () => {
 		);
 	});
 
+	it("throws on a malformed blocker connection or row, never reading it as unblocked (#6132), against reads an open blocker, or a list longer than the query reads, as blocked; a closed one as not", () => {
+		for (const [blockedBy, message] of [
+			[
+				{ totalCount: 1, nodes: ["x"] },
+				"#7's blockers: row 0 is not an object",
+			],
+			[{ totalCount: 1, nodes: [{}] }, "#7's blockers: row 0 has no state"],
+			[{ nodes: [] }, "#7's blockers: no totalCount"],
+			[undefined, "#7's blockers: not a list"],
+		] as const)
+			expect(() => parse(buildNode({ blockedBy }))).toThrow(message);
+	});
+
 	it("reads a date gate still ahead as gated, and one passed as not", () => {
 		const gated = (date: string) =>
 			parse(buildNode({ body: `**Gated until:** ${date}` }))[0].gated;
 		expect(gated("2026-12-01")).toBe(true);
 		expect(gated("2026-10-01")).toBe(false);
+	});
+
+	it("throws on a malformed label or sub-issue row, never reading fewer of either", () => {
+		expect(() =>
+			parse(buildNode({ labels: { nodes: ["takes:human"] } })),
+		).toThrow("#7's labels: row 0 is not an object");
+		expect(() =>
+			parse(buildNode({ subIssues: { nodes: [{ state: "OPEN" }] } })),
+		).toThrow("#7's sub-issues: row 0 has no numeric number");
 	});
 
 	it("throws on a page that names no issues, never reading it as none", () => {

@@ -30,8 +30,9 @@ const { isScriptOrigin, originOfLabels } = require("./lib/issue-origin");
 const {
 	asObject,
 	namedLabels,
-	numberedObjectsIn,
+	numberedObjectsOrThrow,
 	objectsIn,
+	objectsOrThrow,
 	stringMembers,
 	stringOrUndefined,
 } = require("./lib/json-shape");
@@ -1238,26 +1239,24 @@ function buildText(r) {
  * @returns {IssueRow[]}
  */
 const parseIssueRows = (rows) =>
-	numberedObjectsIn(rows).flatMap((i) =>
-		typeof i.title === "string"
-			? [
-					{
-						number: i.number,
-						title: i.title,
-						body: stringOrUndefined(i.body),
-						createdAt: stringOrUndefined(i.createdAt),
-						closedAt: stringOrUndefined(i.closedAt),
-						labels: namedLabels(i.labels),
-						comments:
-							i.comments === undefined
-								? undefined
-								: objectsIn(i.comments).map((c) => ({
-										body: String(c.body ?? ""),
-									})),
-					},
-				]
-			: [],
-	);
+	numberedObjectsOrThrow(rows, "issue rows").map((i) => {
+		if (typeof i.title !== "string")
+			throw new Error(`issue rows: #${i.number} has no title`);
+		return {
+			number: i.number,
+			title: i.title,
+			body: stringOrUndefined(i.body),
+			createdAt: stringOrUndefined(i.createdAt),
+			closedAt: stringOrUndefined(i.closedAt),
+			labels: namedLabels(i.labels),
+			comments:
+				i.comments === undefined
+					? undefined
+					: objectsOrThrow(i.comments, `#${i.number}'s comments`).map((c) => ({
+							body: String(c.body ?? ""),
+						})),
+		};
+	});
 
 /**
  * @param {string} tracker

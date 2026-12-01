@@ -5,12 +5,12 @@ const {
 	mapLimit,
 	ISSUE_READ_CONCURRENCY,
 } = require("./gh");
-const { caught } = require("./caught.js");
+const { caught, orFallback } = require("./caught.js");
 const { parseRepoOfUrl } = require("./issue-ref.js");
 const {
 	asObject,
 	labelNames,
-	objectsIn,
+	objectsOrThrow,
 	stringMembers,
 	stringOrEmpty,
 } = require("./json-shape.js");
@@ -78,15 +78,20 @@ function parseNodeRow(raw) {
 	const n = asObject(raw);
 	if (!n || typeof n.number !== "number") return null;
 	const repo = asObject(n.repository)?.nameWithOwner;
+	const labelNodes = asObject(n.labels)?.nodes;
+	const what = `#${n.number}'s labels`;
+	const labelRows =
+		labelNodes === undefined
+			? []
+			: orFallback(() => objectsOrThrow(labelNodes, what), null);
+	if (!labelRows) return null;
 	return {
 		repo: typeof repo === "string" ? repo : null,
 		number: n.number,
 		state: String(n.state).toLowerCase(),
 		title: stringOrEmpty(n.title),
 		url: stringOrEmpty(n.url),
-		labels: stringMembers(
-			objectsIn(asObject(n.labels)?.nodes).map((l) => l.name),
-		),
+		labels: stringMembers(labelRows.map((l) => l.name)),
 		body: stringOrEmpty(n.body),
 	};
 }

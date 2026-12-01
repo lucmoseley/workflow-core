@@ -209,8 +209,12 @@ describe("the shipped copy, in an adopter", () => {
 
 		expect(r.status).toBe(2);
 		expect(r.out).toContain(
-			`js-yaml is not installed in ${root}, so this check cannot run. Install it there: npm install --ignore-scripts --save-dev --save-exact js-yaml`,
+			`js-yaml is not installed in ${root}, so this check cannot run.`,
 		);
+		expect(r.out).toContain(
+			"npm install --ignore-scripts --save-dev --save-exact js-yaml --package-lock-only",
+		);
+		expect(r.out).toContain("session-checkout.js attach");
 	});
 
 	it("needs no js-yaml where the adopter has no skills of its own", () => {

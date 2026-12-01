@@ -30,6 +30,32 @@ const numberedObjectsIn = (v) =>
 
 /**
  * @param {unknown} v
+ * @param {string} what
+ * @returns {Record<string, unknown>[]}
+ */
+const objectsOrThrow = (v, what) => {
+	if (!Array.isArray(v)) throw new Error(`${what}: not a list`);
+	return v.map((x, i) => {
+		const o = asObject(x);
+		if (!o) throw new Error(`${what}: row ${i} is not an object`);
+		return o;
+	});
+};
+
+/**
+ * @param {unknown} v
+ * @param {string} what
+ * @returns {(Record<string, unknown> & {number: number})[]}
+ */
+const numberedObjectsOrThrow = (v, what) =>
+	objectsOrThrow(v, what).map((o, i) => {
+		if (typeof o.number !== "number")
+			throw new Error(`${what}: row ${i} has no numeric number`);
+		return { ...o, number: o.number };
+	});
+
+/**
+ * @param {unknown} v
  * @returns {string[]}
  */
 const stringMembers = (v) =>
@@ -115,6 +141,8 @@ module.exports = {
 	asObject,
 	objectsIn,
 	numberedObjectsIn,
+	objectsOrThrow,
+	numberedObjectsOrThrow,
 	stringMembers,
 	stringRecord,
 	stringOrNull,

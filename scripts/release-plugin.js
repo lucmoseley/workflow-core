@@ -3,7 +3,7 @@
 const fs = require("node:fs");
 const {
 	asObject,
-	numberedObjectsIn,
+	numberedObjectsOrThrow,
 	objectsIn,
 } = require("./lib/json-shape.js");
 const { writeFd } = require("./lib/write-fd.js");
@@ -403,6 +403,28 @@ const BUMP_TITLE = "Bump workflow-core to ";
  * @property {string} retry
  */
 
+/**
+ * @param {string} repo
+ * @param {Record<string, unknown> & {number: number}} row
+ * @returns {{number: number, id: number, title: string, assignees: unknown[]}[]}
+ */
+function parseBumpRow(repo, { number, id, title, assignees, pull_request }) {
+	if (pull_request) return [];
+	if (typeof id !== "number" || typeof title !== "string")
+		throw new Error(
+			`${repo}'s open ${MIGRATION_LABEL} issues: #${number} has no id or title`,
+		);
+	if (!title.startsWith(BUMP_TITLE)) return [];
+	return [
+		{
+			number,
+			id,
+			title,
+			assignees: Array.isArray(assignees) ? assignees : [],
+		},
+	];
+}
+
 // #4867 #2562
 /**
  * @param {string[]} repos
@@ -446,7 +468,7 @@ function fileBumpIssues(repos, tag) {
 			failed.push({
 				where: repo,
 				reason: r.err,
-				retry: `node ${shellQuote(scriptPath("link-blocker.js"))} ${args.map(shellQuote).join(" ")}`,
+				retry: `node ${scriptPath("link-blocker.js")} ${args.map(shellQuote).join(" ")}`,
 			});
 	};
 	for (const repo of repos) {
@@ -457,22 +479,10 @@ function fileBumpIssues(repos, tag) {
 				`repos/${repo}/issues?state=open&labels=${MIGRATION_LABEL}&per_page=100`,
 			],
 			(args) =>
-				numberedObjectsIn(ghApiSlurp(args.slice(1))).flatMap(
-					({ number, id, title, assignees, pull_request }) =>
-						!pull_request &&
-						typeof id === "number" &&
-						typeof title === "string" &&
-						title.startsWith(BUMP_TITLE)
-							? [
-									{
-										number,
-										id,
-										title,
-										assignees: Array.isArray(assignees) ? assignees : [],
-									},
-								]
-							: [],
-				),
+				numberedObjectsOrThrow(
+					ghApiSlurp(args.slice(1)),
+					`${repo}'s open ${MIGRATION_LABEL} issues`,
+				).flatMap((row) => parseBumpRow(repo, row)),
 		);
 		if (older === null) continue;
 		const unstarted = older.filter((i) => i.assignees.length === 0);
