@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	asObject,
+	isOptionalString,
 	labelNames,
 	namedLabels,
 	numberedObjectsIn,
@@ -78,6 +79,15 @@ describe("string narrowers", () => {
 			expect(stringOrUndefined(v)).toBeUndefined();
 			expect(stringOrEmpty(v)).toBe("");
 		}
+	});
+});
+
+describe("isOptionalString", () => {
+	it("accepts a string or undefined and refuses anything else", () => {
+		expect(isOptionalString("a")).toBe(true);
+		expect(isOptionalString(undefined)).toBe(true);
+		for (const v of [null, 3, {}, ["a"]])
+			expect(isOptionalString(v)).toBe(false);
 	});
 });
 
