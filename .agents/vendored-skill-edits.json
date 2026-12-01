@@ -85,9 +85,9 @@
 			"why": "wizard skill retired in favour of in-chat walks and a hidden-entry secret line; its /wizard bullet removed (#641); #879 Q5 then deleted the routes to /implement-spec, /pr and /retro, which this repo does not vendor (#880, #881, #883), and the /retro sentences in context hygiene and the diagnosing-bugs on-ramp"
 		},
 		".agents/skills/code-review/SKILL.md": {
-			"editedHash": "1e9112e82598cdf76751f564ab3c88a9e84cb03aaf95e887ef7e96afcd554dcd",
-			"issue": 5491,
-			"why": "mantahostels#766 requires an Artefact: line in every review sub-agent prompt — the reason this file diverges from upstream at all; the paths sit under .claude/tmp/, mantahostels#2089's sanctioned scratch directory (mantahostels#2093), suffixed with the dispatching session's id since a bare filename collides across concurrent /code-review dispatches (mantahostels#2220); this file's tracker cites spelled mantahostels#n (mantahostels#3568); the frontmatter description removed, so the skill leaves the start listing (#2036); the Standards brief asks whether the diff weakens a check and names it on a Weakens: line (#2235); v1.3.2's \"Issue both sub-agent calls together, in the foreground\" declined, since the aggregation reads the sub-agents' Artefact: files and this harness runs every sub-agent in the background (#4633); a third Comments axis judges each added comment against docs/comment-kinds.md, running where a standards source links that file (#5491)"
+			"editedHash": "a082bf6d4273ecf45102f5f29658a2a7150cdcddb28d7702bb50f2ba9a8e9d8c",
+			"issue": 6220,
+			"why": "mantahostels#766 requires an Artefact: line in every review sub-agent prompt — the reason this file diverges from upstream at all; the paths sit under .claude/tmp/, mantahostels#2089's sanctioned scratch directory (mantahostels#2093), suffixed with the dispatching session's id since a bare filename collides across concurrent /code-review dispatches (mantahostels#2220); this file's tracker cites spelled mantahostels#n (mantahostels#3568); the frontmatter description removed, so the skill leaves the start listing (#2036); the Standards brief asks whether the diff weakens a check and names it on a Weakens: line (#2235); v1.3.2's \"Issue both sub-agent calls together, in the foreground\" declined, since the aggregation reads the sub-agents' Artefact: files and this harness runs every sub-agent in the background (#4633); a third Comments axis judges each added comment against docs/comment-kinds.md, running where a standards source links that file (#5491); a step 1 pins the tree the first commit will carry and dispatches the axes before the commit, and a step 7 scopes a re-review to the fix diff on the axes that raised findings unless round one found a hard one (#6220)"
 		},
 		".agents/skills/codebase-design/SKILL.md": {
 			"editedHash": "7a5cf36d2d3eaebd036ae43ccbe69894ab97272ee6e343d242112b07b2a4e887",
@@ -115,9 +115,9 @@
 			"why": "a fact-finding sub-agent dispatch names an Artefact: line, one being supplied under .claude/tmp/agents/ where it is missing (#515, #928); v1.3.1's --- between questions in the round template declined, which scripts/guard-priced-options.js refuses (#879 Q3); the decisions-are-the-user's line split, a decision research settles being the session's to treat as settled and report with its source and only a house decision the user's, the frontier round asking house decisions alone (#1701, built at #1706); the frontmatter description removed, so the skill leaves the start listing (#2036); v1.3.2's \"Word each question so 'yes' accepts your recommended answer\" declined, since a yes-shaped question has no rival to price (#4633)"
 		},
 		".agents/skills/implement/SKILL.md": {
-			"editedHash": "bc63ab759d5bba05dc5b3054333f45fc404f9a9d1b19d809b8609070038b9cad",
-			"issue": 5823,
-			"why": "the hand-off check after claiming (#2391, #4244, #4506); the test runs name the repo's commands.test and its resolver, and the narrowing and test selection are scoped to workflow-core's npm run test (#5823, #1216, #2182, mantahostels#2095, #1147); a dispatched subagent's one batched test call (#1517); the /code-review line (#1165); upstream's tdd Skill-tool line omitted (#1777)"
+			"editedHash": "7a94c219bcfd68a013ac93f77ad2d1f3deef6c18f42e9e6fb9fe8b9141f8cfdf",
+			"issue": 6220,
+			"why": "the hand-off check after claiming (#2391, #4244, #4506); the test runs name the repo's commands.test and its resolver, and the narrowing and test selection are scoped to workflow-core's npm run test (#5823, #1216, #2182, mantahostels#2095, #1147); a dispatched subagent's one batched test call (#1517); the /code-review line (#1165); upstream's tdd Skill-tool line omitted (#1777); the /code-review line names the order: pin, dispatch, test, commit and land, dispose and record (#6220)"
 		},
 		".agents/skills/prototype/SKILL.md": {
 			"editedHash": "eb787032b8449d81bb5d41022a26fefbd7bfa0e582b8834fe3e5ec4666a2687e",

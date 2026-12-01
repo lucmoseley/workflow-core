@@ -13,6 +13,9 @@ import { spellSiblingTestsIfUntested } from "./lib/registrations.js";
 
 // code-edges loads: ../.claude/settings.json
 
+// guess, #6217: the neighbouring SessionStart injectors' timeout
+const SHORT_TIMEOUT_S = 10;
+
 const REGISTERED_ELSEWHERE: Record<string, string> = {};
 
 interface Registration {
@@ -416,6 +419,12 @@ const REGISTRATIONS: Registration[] = [
 	},
 	{
 		event: "SessionStart",
+		id: "scripts/inject-job-scratch-path.js",
+		matcher: null,
+		covers: [],
+	},
+	{
+		event: "SessionStart",
 		id: "scripts/guard-main-checkout-job.js",
 		matcher: "startup|resume",
 		covers: [],
@@ -490,6 +499,27 @@ describe("hook registrations", () => {
 			`${id} has lost its timeout, so it now runs unbounded`,
 		).toBe("number");
 	});
+
+	// #6217
+	it.each(["hooks/hooks.json", "self-plugin/hooks/hooks.json"])(
+		"%s runs the job scratch-path notice at every SessionStart source, fail-open and short",
+		(file) => {
+			const settings = JSON.parse(
+				fs.readFileSync(path.join(__dirname, "..", file), "utf8"),
+			);
+			const found = registrationsOf(
+				"SessionStart",
+				"scripts/inject-job-scratch-path.js",
+				settings,
+			);
+			expect(found).toHaveLength(1);
+			expect(found[0].matcher ?? null).toBeNull();
+			expect(found[0].timeout).toBeLessThanOrEqual(SHORT_TIMEOUT_S);
+			expect(buildCommandLine(found[0])).toMatch(
+				/^command -v node >\/dev\/null 2>&1 && node .*\/scripts\/inject-job-scratch-path\.js \|\| true$/,
+			);
+		},
+	);
 
 	it("pins every registration in the file, so a new hook cannot arrive unasserted", () => {
 		const unpinned = allRegistrations()

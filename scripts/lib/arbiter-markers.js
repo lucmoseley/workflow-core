@@ -6,6 +6,7 @@ const {
 	MARKERS_REL,
 	markersDir,
 	PASS_MARKER_PREFIXES,
+	REVIEW_IN_FLIGHT_PREFIX,
 	SELF_PLUGIN_PREFIX,
 } = require("./marker-root.js");
 const {
@@ -18,6 +19,7 @@ const MARKER_PREFIXES = [
 	".concision-base-",
 	".concision-nagged-",
 	".codereview-nagged-",
+	REVIEW_IN_FLIGHT_PREFIX,
 	...PASS_MARKER_PREFIXES,
 	...pricedOptionsPrefixes,
 	".selection-sum-nagged-",

@@ -3729,6 +3729,7 @@
 			"scripts/guard-vitest-wrapper.test.ts",
 			"scripts/guard-wide-read.test.ts",
 			"scripts/hook-entry-pin.test.ts",
+			"scripts/hook-registrations.test.ts",
 			"scripts/inject-tracker-docs.test.ts",
 			"scripts/lib/adopter-skeleton.test.ts",
 			"scripts/lib/branch-publish.test.ts",
@@ -10728,6 +10729,15 @@
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
+		"scripts/claim_to_close.py": [
+			"scripts/checker-registrations.test.ts",
+			"scripts/lib/check.declared-flags.test.ts",
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/project-slug-scan.test.ts",
+			"scripts/lib/script-path-scan.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/rule-fallback-template.test.ts"
+		],
 		"scripts/claude-child.js": [
 			"scripts/check-self-throttling.test.ts",
 			"scripts/checker-registrations.test.ts",
@@ -13448,6 +13458,27 @@
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
+			"scripts/lib/script-path-scan.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/rule-fallback-template.test.ts"
+		],
+		"scripts/inject-job-scratch-path.js": [
+			"scripts/checker-registrations.test.ts",
+			"scripts/hook-registrations.test.ts",
+			"scripts/inject-job-scratch-path.test.ts",
+			"scripts/lib/check.declared-flags.test.ts",
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/git.test.ts",
+			"scripts/lib/project-slug-scan.test.ts",
+			"scripts/lib/script-path-scan.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/rule-fallback-template.test.ts"
+		],
+		"scripts/inject-job-scratch-path.test.ts": [
+			"scripts/checker-registrations.test.ts",
+			"scripts/lib/check.declared-flags.test.ts",
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/helper-surface.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
@@ -23991,6 +24022,7 @@
 			"scripts/lib/comment-policy.test.ts",
 			"scripts/lib/commit-msg-checks.contract.test.ts",
 			"scripts/lib/commit-sha.test.ts",
+			"scripts/lib/dispatch-rewrite.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
 			"scripts/lib/headless-sessions.test.ts",
@@ -25428,7 +25460,8 @@
 			"scripts/rule-fallback-template.test.ts",
 			"scripts/session-checkout-reap.test.ts",
 			"scripts/session-checkout.test.ts",
-			"scripts/windows-script-tooling-declined.test.ts"
+			"scripts/windows-script-tooling-declined.test.ts",
+			"scripts/write-review-marker.test.ts"
 		],
 		"scripts/lib/concision-receipts.js": [
 			"scripts/check-guard-errors.test.ts",
@@ -61244,6 +61277,7 @@
 			"scripts/guard-dispatch-cost.test.ts",
 			"scripts/guard-failed-call-rules-cost.test.ts",
 			"scripts/guard-lost-verdict-cost.test.ts",
+			"scripts/lib/dispatch-rewrite.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
@@ -79618,6 +79652,15 @@
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
+		"scripts/test_claim_to_close.py": [
+			"scripts/checker-registrations.test.ts",
+			"scripts/lib/check.declared-flags.test.ts",
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/project-slug-scan.test.ts",
+			"scripts/lib/script-path-scan.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/rule-fallback-template.test.ts"
+		],
 		"scripts/test_claude_sessions.py": [
 			"scripts/checker-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
@@ -80379,6 +80422,7 @@
 			"scripts/guard-vitest-wrapper.test.ts",
 			"scripts/guard-wide-read.test.ts",
 			"scripts/hook-code-root.test.ts",
+			"scripts/hook-registrations.test.ts",
 			"scripts/inject-tracker-docs.test.ts",
 			"scripts/lib/branch-publish.test.ts",
 			"scripts/lib/claim-warning.test.ts",

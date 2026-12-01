@@ -367,3 +367,40 @@ describe("the copied fixture is isolated from its template (mantahostels#2168)",
 		}
 	});
 });
+
+describe("a review in flight (#6220)", () => {
+	const markersOf = () => path.join(f.shared, ".claude", "tmp", "markers");
+	const nowS = () => Math.floor(Date.now() / 1000);
+	const inFlight = (sid: string, at: number) => {
+		const file = path.join(markersOf(), `.codereview-inflight-${sid}`);
+		fs.writeFileSync(file, `${at}\n`);
+		return file;
+	};
+
+	it("prints nothing for a push made while this session's review reads", () => {
+		commitBy("scripts/mine.ts", code(PAST_FLOOR));
+		inFlight(ME, nowS() - 29 * 60);
+		expect(owed()).toBeNull();
+	});
+
+	it.each([
+		["past the 30-minute window", () => inFlight(ME, nowS() - 31 * 60)],
+		[
+			"with only another session's record",
+			() => inFlight("parallel-session", nowS()),
+		],
+		[
+			"once a pass marker is written after the record",
+			() => {
+				const file = inFlight(ME, nowS());
+				const past = new Date(Date.now() - 60_000);
+				fs.utimesSync(file, past, past);
+				marker("base=main\nfindings=1\n");
+			},
+		],
+	])("warns as before %s", (_, make) => {
+		commitBy("scripts/mine.ts", code(PAST_FLOOR));
+		make();
+		expect(owed()?.files).toBe("scripts/mine.ts");
+	});
+});

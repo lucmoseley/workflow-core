@@ -7,7 +7,11 @@ const path = require("node:path");
 const { isListedLive, listedSessionIds } = require("./lib/agent-liveness.js");
 const { caught } = require("./lib/caught.js");
 const { parseOrExit } = require("./lib/cli-args.js");
-const { FULL_SHA, commitSha } = require("./lib/commit-sha.js");
+const {
+	FULL_SHA,
+	commitSha,
+	readCommitOrTreeSha,
+} = require("./lib/commit-sha.js");
 const { spawnGitSync } = require("./lib/git.js");
 const { resolveCommitHost, worktreeRoot } = require("./lib/host-root.js");
 const { markersDir } = require("./lib/marker-root.js");
@@ -17,11 +21,12 @@ const { reviewSuffix } = require("./lib/review-suffix.js");
 const { writeFd } = require("./lib/write-fd.js");
 const { relativeUnder } = require("./lib/is-under.mts");
 
-const USAGE = `usage: node ${scriptPath("write-review-marker.js")} --base <rev> --findings <n> [--no-spec] [--skipped deletion|rename] [--tier escalated|mission-critical --areas <a,b>] [--paths <p,q> [--patch <file>]]`;
+const USAGE = `usage: node ${scriptPath("write-review-marker.js")} --base <rev> --findings <n> [--reviewed <rev>] [--no-spec] [--skipped deletion|rename] [--tier escalated|mission-critical --areas <a,b>] [--paths <p,q> [--patch <file>]]`;
 
 const FLAGS = /** @type {const} */ ({
 	"--base": "value",
 	"--findings": "value",
+	"--reviewed": "value",
 	"--no-spec": "boolean",
 	"--skipped": "value",
 	"--tier": "value",
@@ -55,6 +60,17 @@ function fullSha(root, rev) {
 	const sha = commitSha(root, rev);
 	if (sha === null)
 		fail(`--base '${rev}' names no commit. Nothing written.`, 2);
+	return sha;
+}
+
+/**
+ * @param {string} root
+ * @param {string} rev
+ */
+function readReviewedSha(root, rev) {
+	const sha = readCommitOrTreeSha(root, rev);
+	if (sha === null)
+		fail(`--reviewed '${rev}' names no commit or tree. Nothing written.`, 2);
 	return sha;
 }
 
@@ -262,6 +278,7 @@ function optionsOrFail(flags) {
 	const options = {
 		base,
 		findings,
+		reviewed: value("--reviewed"),
 		skipped: value("--skipped"),
 		tier: value("--tier"),
 		areas: value("--areas"),
@@ -315,6 +332,33 @@ function checkRoutesOrFail(o) {
 	if (fault) fail(fault[1], 2);
 }
 
+/**
+ * @param {string} treeRoot
+ * @param {ReturnType<typeof optionsOrFail>} o
+ * @returns {string[]}
+ */
+function buildMarkerLines(treeRoot, o) {
+	const lines = [`base=${fullSha(treeRoot, o.base)}`, `findings=${o.findings}`];
+	if (o.reviewed !== undefined)
+		lines.push(`reviewed=${readReviewedSha(treeRoot, o.reviewed)}`);
+	if (o.tier !== undefined)
+		lines.push(`tier=${o.tier}`, `areas=${commaList(o.areas ?? "").join(",")}`);
+	if (o.paths.length > 0) {
+		const paths = repoRelative(treeRoot, o.paths);
+		const merging = isMerging(treeRoot);
+		if (merging && o.patch !== undefined)
+			fail(
+				"--patch has no place mid-merge: git commits a merge whole, from the index. Drop --patch and re-run. Nothing written.",
+				2,
+			);
+		lines.push(
+			`tree=${merging ? readIndexTree(treeRoot) : readTreeOf(treeRoot, paths, o.patch)}`,
+			`paths=${paths.join(",")}`,
+		);
+	}
+	return lines;
+}
+
 function main() {
 	const { flags } = parseOrExit(process.argv.slice(2), {
 		usage: USAGE,
@@ -338,22 +382,7 @@ function main() {
 		taken = read.taken;
 	}
 
-	const lines = [`base=${fullSha(treeRoot, o.base)}`, `findings=${o.findings}`];
-	if (o.tier !== undefined)
-		lines.push(`tier=${o.tier}`, `areas=${commaList(o.areas ?? "").join(",")}`);
-	if (o.paths.length > 0) {
-		const paths = repoRelative(treeRoot, o.paths);
-		const merging = isMerging(treeRoot);
-		if (merging && o.patch !== undefined)
-			fail(
-				"--patch has no place mid-merge: git commits a merge whole, from the index. Drop --patch and re-run. Nothing written.",
-				2,
-			);
-		lines.push(
-			`tree=${merging ? readIndexTree(treeRoot) : readTreeOf(treeRoot, paths, o.patch)}`,
-			`paths=${paths.join(",")}`,
-		);
-	}
+	const lines = buildMarkerLines(treeRoot, o);
 
 	const marker = path.join(markersDir(host), `.codereview-pass-${sid}`);
 	try {
