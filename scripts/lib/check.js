@@ -84,10 +84,11 @@
  *
  * THE BASELINE SIDE IS CACHED where the spec says `baseline: "always"` and
  * `baselineCode: "rev"`, the rev carries its own checker, and the spec's
- * `baselineInputs` names what that checker reads outside the materialised
- * tree (undefined: an input it cannot name, so no cache). The key is the
- * checker, its profile, the rev's tree id, the materialised pathspecs, the
- * forwarded arguments and those inputs; the store is lib/baseline-cache.mts's.
+ * `baselineInputs`, given the rev, names what that checker reads outside the
+ * materialised tree (undefined: an input it cannot name, so no cache). The
+ * key is the checker, its profile, the rev's tree id, the materialised
+ * pathspecs, the forwarded arguments and those inputs; the store is
+ * lib/baseline-cache.mts's.
  *
  * FAIL-CLOSED ON THE BASELINE. A <rev> reading that cannot answer —
  * unreadable, unparseable, BROKEN or SKIP — is BROKEN here, never "inherited",
@@ -204,7 +205,7 @@ const isOutcome = (v) => typeof v === "string" && Object.hasOwn(OUTCOMES, v);
  *   listing?: string[],
  *   baseline?: "lazy" | "always",
  *   baselineCode?: "rev",
- *   baselineInputs?: (ctx: CheckContext) => unknown,
+ *   baselineInputs?: (ctx: CheckContext, rev: string) => unknown,
  *   refuse?: (ctx: CheckContext) => CheckResult | void,
  *   settle?: (ctx: CheckContext, added: FaultItem[], sides: Sides) => { refuse: FaultItem[], remedy: string[], data?: object },
  * }} AgainstSpec
@@ -1015,7 +1016,7 @@ function baselineKey(ctx, against, rev, pathspecs) {
 	if (against.baseline !== "always" || against.baselineCode !== "rev") return;
 	const self = checkerPath(ctx.script);
 	if (!self || listTree(rev, [self.rel]).length === 0) return;
-	const inputs = against.baselineInputs?.(ctx);
+	const inputs = against.baselineInputs?.(ctx, rev);
 	if (inputs === undefined) return;
 	const tree = git(
 		["rev-parse", "--verify", `${rev}^{tree}`],
