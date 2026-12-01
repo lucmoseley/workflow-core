@@ -5,6 +5,9 @@ import type { HostBuilder } from "./core-contract.js";
 import { readManifestRows } from "./guard-cores.js";
 
 const HOSTS = {
+	"after-commit-notice-host.mts": (
+		m: typeof import("./after-commit-notice-host.mts"),
+	) => m.buildHostPorts,
 	"agent-poll-host.js": (m: typeof import("./agent-poll-host.js")) =>
 		m.buildHostPorts,
 	"anthropic-report-host.js": (
@@ -83,8 +86,6 @@ const HOSTS = {
 	"sweep-fire-host.js": (m: typeof import("./sweep-fire-host.js")) =>
 		m.buildHostPorts,
 	"tracker-rules-host.js": (m: typeof import("./tracker-rules-host.js")) =>
-		m.buildHostPorts,
-	"typecheck-red-host.js": (m: typeof import("./typecheck-red-host.js")) =>
 		m.buildHostPorts,
 	"unasked-rerun-guard-host.js": (
 		m: typeof import("./unasked-rerun-guard-host.js"),

@@ -1,11 +1,14 @@
 const fs = require("node:fs");
 const { closingRefusal } = require("./closing-keyword.js");
 const { readMidSequence } = require("./commit-in-progress.js");
-const { gitOrNull, HOOK_GIT_TIMEOUT_MS, spawnGitSync } = require("./git.js");
+const {
+	EMPTY_TREE,
+	gitOrNull,
+	HOOK_GIT_TIMEOUT_MS,
+	spawnGitSync,
+} = require("./git.js");
 const { readUnpushedRef } = require("./landing-refs.js");
 const { patchFiles, readTopLevel } = require("./git-tree.js");
-
-const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
 /**
  * @param {string[]} args

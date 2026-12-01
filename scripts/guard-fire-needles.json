@@ -623,9 +623,9 @@
 				},
 				{
 					"id": "typecheck-red-heard",
-					"core": "guard-typecheck-red",
+					"core": "guard-after-commit",
 					"kind": "notice",
-					"text": "pre-commit type-check ran RED at"
+					"text": "after-commit type-check ran RED at"
 				},
 				{
 					"id": "repeat-identical-answer",
@@ -1839,9 +1839,9 @@
 		"guard-typecheck-owed.js": {
 			"needles": [
 				{
-					"id": "typecheck-owed-held-slot",
+					"id": "typecheck-owed-red",
 					"kind": "block",
-					"text": "pre-commit type-check found the slot held"
+					"text": "after-commit type-check ran RED at"
 				}
 			]
 		},

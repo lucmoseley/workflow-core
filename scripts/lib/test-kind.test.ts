@@ -309,7 +309,6 @@ describe("JS_TEST_FILE in the pre-commit rows", () => {
 		["check-host-root-test-isolation", "scripts"],
 		["check-git-fixture-identity", "scripts"],
 		["check-test-env-writes", "scripts"],
-		["generate-test-read-edges", "scripts"],
 		["check-test-spawn", ".claude/skills/x"],
 	])(
 		"arms the %s row on every test file vitest collects under %s",

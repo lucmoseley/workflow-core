@@ -4,7 +4,11 @@ const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const { writeFd } = require("./write-fd.js");
-const { execGit } = require("./git.js");
+const { EMPTY_TREE, execGit } = require("./git.js");
+const { byCodeUnit } = require("./by-code-unit.js");
+const { orFallback } = require("./caught.js");
+const { readText } = require("./file-read.js");
+const { coreRoot } = require("./script-path.js");
 
 /**
  * @param {{env?: NodeJS.ProcessEnv}} opts
@@ -51,12 +55,10 @@ const writeStamp = (file, key) => fs.writeFileSync(file, `${key}\n`);
  */
 function commitKey(gate, opts = {}) {
 	checkGate(gate);
-	let base;
-	try {
-		base = git(opts, "rev-parse", "--verify", "-q", "HEAD^{tree}").trim();
-	} catch {
-		base = git(opts, "hash-object", "-t", "tree", "/dev/null").trim();
-	}
+	const base = orFallback(
+		() => git(opts, "rev-parse", "--verify", "-q", "HEAD^{tree}").trim(),
+		EMPTY_TREE,
+	);
 	const fields = git(
 		opts,
 		"diff-index",
@@ -78,6 +80,94 @@ function commitKey(gate, opts = {}) {
 		.createHash("sha256")
 		.update([gate, ...entries].join("\0"))
 		.digest("hex");
+}
+
+const GATES = "gates";
+
+const HOOK_CODE = ["scripts", ".husky"];
+
+const NOT_CODE = new Set(["node_modules", "__pycache__", ".pytest_cache"]);
+
+/**
+ * @param {string} core
+ * @returns {string}
+ */
+function hookCodeIdentity(core) {
+	const hash = crypto.createHash("sha256");
+	/** @param {string} rel */
+	const walk = (rel) => {
+		const entries = fs
+			.readdirSync(path.join(core, rel), { withFileTypes: true })
+			.sort((a, b) => byCodeUnit(a.name, b.name));
+		for (const e of entries) {
+			if (NOT_CODE.has(e.name)) continue;
+			const child = `${rel}/${e.name}`;
+			if (e.isDirectory()) walk(child);
+			else if (e.isFile()) {
+				const body = fs.readFileSync(path.join(core, child));
+				hash.update(`${child}\0${body.length}\0`).update(body);
+			}
+		}
+	};
+	for (const dir of HOOK_CODE)
+		if (fs.existsSync(path.join(core, dir))) walk(dir);
+	return hash.digest("hex");
+}
+
+/**
+ * @param {{env?: NodeJS.ProcessEnv, core?: string}} [opts]
+ * @returns {string}
+ */
+function gatesKey(opts = {}) {
+	const mergeHead = git(
+		opts,
+		"rev-parse",
+		"--path-format=absolute",
+		"--git-path",
+		"MERGE_HEAD",
+	).trim();
+	if (fs.existsSync(mergeHead))
+		throw new Error("a merge is in progress, and its readings judge refs too");
+	const index = git(opts, "write-tree").trim();
+	const head = orFallback(
+		() => git(opts, "rev-parse", "--verify", "-q", "HEAD^{tree}").trim(),
+		EMPTY_TREE,
+	);
+	const code = hookCodeIdentity(opts.core ?? coreRoot(opts.env));
+	return crypto
+		.createHash("sha256")
+		.update([GATES, index, head, code].join("\0"))
+		.digest("hex");
+}
+
+/** @param {string} gitDir */
+const gatesStampAt = (gitDir) => stampFile(GATES, gitDir, "wfc");
+
+/**
+ * @param {{env?: NodeJS.ProcessEnv}} [opts]
+ * @returns {string}
+ */
+const gatesStampFile = (opts = {}) =>
+	gatesStampAt(git(opts, "rev-parse", "--absolute-git-dir").trim());
+
+/**
+ * @param {string} file
+ * @param {string} key
+ * @param {string[]} ids
+ */
+const writeGatesStamp = (file, key, ids) =>
+	fs.writeFileSync(file, [key, ...ids].map((l) => `${l}\n`).join(""));
+
+/**
+ * @param {string} file
+ * @param {string} key
+ * @returns {Set<string>|null}
+ */
+function readGatesStamp(file, key) {
+	const got = readText(file);
+	if (got.state !== "read") return null;
+	const [recorded, ...ids] = got.data.split("\n").filter(Boolean);
+	return recorded === key ? new Set(ids) : null;
 }
 
 /**
@@ -126,4 +216,14 @@ if (require.main === module) {
 	}
 }
 
-module.exports = { commitKey, stampFile, stampVariable, writeStamp };
+module.exports = {
+	commitKey,
+	gatesKey,
+	gatesStampAt,
+	gatesStampFile,
+	readGatesStamp,
+	stampFile,
+	stampVariable,
+	writeGatesStamp,
+	writeStamp,
+};

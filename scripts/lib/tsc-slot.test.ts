@@ -12,7 +12,6 @@ import {
 	isCutTscRunner,
 	launchPeakMb,
 	runnerPeakMb,
-	TSC_BUSY_EXIT,
 	tscDenial,
 	tscLaunch,
 	tscLaunchBin,
@@ -336,19 +335,6 @@ describe("lib/tsc-slot.js", () => {
 		["npm run typecheck", null],
 	])("names `%s`'s binary %s (#4892)", (command, bin) => {
 		expect(tscLaunchBin(command.split(" "))).toBe(bin);
-	});
-});
-
-describe("TSC_BUSY_EXIT", () => {
-	it("is the exit .husky/pre-commit reads as a held type-check slot", () => {
-		const hook = fs.readFileSync(
-			path.join(__dirname, "..", "..", ".husky", "pre-commit"),
-			"utf8",
-		);
-		const held = [...hook.matchAll(/"\$tc_status" -eq (\d+)/g)].map((m) =>
-			Number(m[1]),
-		);
-		expect(held).toEqual([TSC_BUSY_EXIT]);
 	});
 });
 

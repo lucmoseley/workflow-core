@@ -16,7 +16,6 @@ import {
 	launchedScripts,
 } from "./lib/require-closure-testkit";
 import { runInProcess } from "./lib/run-in-process";
-import { takeRed } from "./lib/typecheck-red-host.js";
 
 const temps = registerTempCleanup();
 const INFER = path.join(ROOT, "scripts", "lib", "infer-commands.js");
@@ -36,7 +35,6 @@ function cut(anchor: string, last = anchor): string {
 
 const GATES = {
 	check_staged: cut("command check_staged"),
-	typecheck: cut("command typecheck"),
 	lint: cut("command lint"),
 	test: cut("test-gate.js commit"),
 };
@@ -50,7 +48,6 @@ const CLOSURE = [
 	"scripts/lib/isolated-worktree.js",
 	"scripts/queue-run.js",
 	"scripts/lib/infer-commands.js",
-	"scripts/record-typecheck-red.js",
 	...launchedScripts(`${LIB}\n${Object.values(GATES).join("\n")}`),
 ];
 
@@ -126,7 +123,6 @@ function run(
 
 const declared = {
 	check_staged: "touch RAN-check_staged",
-	typecheck: "touch RAN-typecheck",
 	lint: "switches the gate on; it runs eslint itself",
 	test: 'touch "$RAN_DIR/RAN-test"',
 };
@@ -171,95 +167,6 @@ it("fails the commit where the declared check_staged command fails", () => {
 		GATES.check_staged,
 	);
 	expect(code).toBe(1);
-});
-
-it("reports a red declared typecheck without blocking the commit", () => {
-	const { code, out } = run(
-		fixture({ commands: { typecheck: "echo tsc-said-no; exit 1" } }),
-		GATES.typecheck,
-	);
-	expect(code).toBe(0);
-	expect(out).toContain("tsc-said-no");
-	expect(out).toContain("is RED — reporting only");
-});
-
-const SID = "11111111-2222-3333-4444-555555555555";
-const RED = "echo tsc-said-no; exit 1";
-
-describe("the record a red declared typecheck leaves for its session (#3824)", () => {
-	function commitPiped(typecheck: string, sid = SID) {
-		const root = fixture({ commands: { typecheck } });
-		const env: NodeJS.ProcessEnv = {
-			...process.env,
-			CLAUDE_CODE_SESSION_ID: sid,
-			RAN_DIR: root,
-			WFC_PLUGIN_ROOT: PLUGIN_ROOT,
-		};
-		delete env.CLAUDE_PROJECT_DIR;
-		const r = spawnSync(
-			"sh",
-			["-ec", `{\n${LIB}\n${GATES.typecheck}\n:\n} 2>&1 | tail -1`],
-			{ cwd: root, env, encoding: "utf8" },
-		);
-		return { root, heard: r.stdout };
-	}
-
-	it("carries the command and its output past the pipe", () => {
-		const { root, heard } = commitPiped(RED);
-		expect(heard).not.toMatch(/^tsc-said-no$/m);
-		expect(takeRed(root, SID, () => undefined)).toMatchObject({
-			command: RED,
-			output: "tsc-said-no\n",
-			cut: false,
-		});
-	});
-
-	it.each([
-		["a green command", "true", SID],
-		["a held slot", "exit 75", SID],
-		["no session id", RED, ""],
-	])("records nothing on %s", (_name, typecheck, sid) => {
-		const { root } = commitPiped(typecheck, sid);
-		const markers = path.join(root, ".claude/tmp/markers");
-		const left = fs.existsSync(markers) ? fs.readdirSync(markers) : [];
-		expect(left.filter((f) => f.startsWith(".typecheck-red-"))).toEqual([]);
-	});
-});
-
-it("skips the declared typecheck at once, saying so, where its no-wait try finds the type-check slot held (#3278)", () => {
-	const command = '[ "$WFC_TSC_NO_WAIT" = 1 ] && exit 75; touch RAN-typecheck';
-	const { code, out, ran } = run(
-		fixture({ commands: { typecheck: command } }),
-		GATES.typecheck,
-	);
-	expect(code).toBe(0);
-	expect(ran("typecheck")).toBe(false);
-	expect(out).toBe(
-		`pre-commit: the type-check slot is held — ${command} skipped, not waited for, as this commit holds .git/index.lock (#3278). ci.yml's Typecheck step is the gate.\n`,
-	);
-});
-
-const typecheckArmedBy = (staged: string) => {
-	const root = fixture({ commands: { typecheck: declared.typecheck } }, staged);
-	const { code, ran } = run(root, GATES.typecheck);
-	expect(code).toBe(0);
-	return ran("typecheck");
-};
-
-it.each([
-	"scripts/lib/x.js",
-	".claude/skills/s/scripts/x.js",
-	"scripts/x.ts",
-	"tsconfig.json",
-])(
-	"runs the declared typecheck on a commit staging only %s (#3796)",
-	(staged) => {
-		expect(typecheckArmedBy(staged)).toBe(true);
-	},
-);
-
-it("leaves the declared typecheck unrun on a commit staging only docs/x.md", () => {
-	expect(typecheckArmedBy("docs/x.md")).toBe(false);
 });
 
 it("skips the declared lint gate, saying so, where eslint is not on PATH", () => {
