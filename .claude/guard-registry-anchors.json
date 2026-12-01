@@ -38,7 +38,7 @@
 	"scripts/check-vendored-skills.js": "a469bbf2ccd2498f",
 	"scripts/check-weakens-line.js": "2868bd6145c72a5e",
 	"scripts/check-website-copy.js": "69c8600fc42638a5",
-	"scripts/check-workflow-permissions.js": "91a826d131ea1478",
+	"scripts/check-workflow-permissions.js": "0c9573f327890094",
 	"scripts/claim-issue.js": "30338b6d82f50bed",
 	"scripts/clear-rule-latch.sh": "2c9839bc9faaee04",
 	"scripts/commit-msg-dispatch.js": "be5f3270656ad5d7",

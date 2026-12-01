@@ -1,10 +1,11 @@
 // @vitest-environment node
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { defineTemplate, trioTemplate } from "./git-fixture";
 import { hostPackage } from "./host-package.js";
+import { scriptPath } from "./script-path.js";
 
 let tmp: string;
 let host: string;
@@ -62,57 +63,45 @@ describe("hostPackage", () => {
 		});
 	});
 
-	it("returns an outcome naming the package, the dir it looked in and the lockfile route where nobody has it", () => {
-		const r = hostPackage("wfc-fake-yaml", own);
-
-		expect(r.ok).toBe(false);
-		const message = r.ok ? "" : r.message;
-		expect(message).toContain(`wfc-fake-yaml is not installed in ${host}`);
-		expect(message).toContain(
-			"npm install --ignore-scripts --save-dev --save-exact wfc-fake-yaml --package-lock-only",
-		);
-		expect(message).toContain("session-checkout.js attach");
-		expect(message).not.toContain("Install it there");
+	it("returns an outcome naming the package, the worktree and the lockfile route where nobody has it", () => {
+		expect(hostPackage("wfc-fake-yaml", own)).toEqual({
+			ok: false,
+			message: `wfc-fake-yaml is not installed in ${host}, so this check cannot run. Add it from a session worktree: \`npm install --ignore-scripts --save-dev --save-exact wfc-fake-yaml --package-lock-only\`, then \`node ${scriptPath("session-checkout.js")} attach\`.`,
+		});
 	});
 });
 
-describe("hostPackage from a linked worktree", () => {
+describe("hostPackage from a linked worktree (#6146)", () => {
+	const template = defineTemplate(trioTemplate());
 	let main: string;
 	let tree: string;
 	let cwd: string;
-	const git = (dir: string, ...args: string[]) =>
-		execFileSync("git", ["-C", dir, ...args], { stdio: "ignore" });
 	beforeEach(() => {
-		main = path.join(tmp, "main");
-		tree = path.join(tmp, "tree");
-		fs.mkdirSync(main);
-		git(main, "init", "-q", "-b", "main");
-		git(
-			main,
-			"-c",
-			"user.name=t",
-			"-c",
-			"user.email=t@t",
-			"commit",
-			"-q",
-			"--allow-empty",
-			"-m",
-			"seed",
-		);
-		git(main, "worktree", "add", "-q", tree);
-		vi.stubEnv("CLAUDE_PROJECT_DIR", "");
+		template.instantiate(path.join(tmp, "trio"));
+		main = path.join(tmp, "trio", "shared");
+		tree = path.join(tmp, "trio", "wt");
+		vi.stubEnv("CLAUDE_PROJECT_DIR", undefined);
 		cwd = process.cwd();
 		process.chdir(tree);
 	});
 	afterEach(() => {
 		process.chdir(cwd);
-		vi.unstubAllEnvs();
 	});
 
 	it("loads the package the worktree alone installed", () => {
 		install(tree, "wfc-fake-tree-only");
 
 		expect(hostPackage("wfc-fake-tree-only", own)).toEqual({
+			ok: true,
+			module: { who: tree },
+		});
+	});
+
+	it("loads the worktree's copy where the session declares the main checkout, as a hook does", () => {
+		vi.stubEnv("CLAUDE_PROJECT_DIR", main);
+		install(tree, "wfc-fake-declared");
+
+		expect(hostPackage("wfc-fake-declared", own)).toEqual({
 			ok: true,
 			module: { who: tree },
 		});

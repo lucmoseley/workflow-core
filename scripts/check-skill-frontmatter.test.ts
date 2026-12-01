@@ -214,6 +214,7 @@ describe("the shipped copy, in an adopter", () => {
 		expect(r.out).toContain(
 			"npm install --ignore-scripts --save-dev --save-exact js-yaml --package-lock-only",
 		);
+		expect(r.out).toContain("session-checkout.js attach");
 	});
 
 	it("needs no js-yaml where the adopter has no skills of its own", () => {
