@@ -862,7 +862,10 @@ describe("the status line", () => {
 						},
 					],
 				},
-				{ at: Date.parse("2026-11-04T04:00:00Z"), why: "Chrome is closed" },
+				{
+					at: Date.parse("2026-11-04T04:00:00Z"),
+					why: "the browser did not answer",
+				},
 			]
 				.map((row) => `${JSON.stringify(row)}\n`)
 				.join(""),
@@ -878,7 +881,7 @@ describe("the status line", () => {
 			},
 		});
 		expect(r.stdout.trim()).toBe(
-			`overflow ${seatDir} key=WFC_TEST_KEY: fits 42; headroom $170.02 ($0.00 held by 0 running); $170.02 of $200.00 on the Console at 2026-11-03T04:00:00.000Z, $0.00 spent since; expires 2099-12-01; last Console read failed: Chrome is closed`,
+			`overflow ${seatDir} key=WFC_TEST_KEY: fits 42; headroom $170.02 ($0.00 held by 0 running); $170.02 of $200.00 on the Console at 2026-11-03T04:00:00.000Z, $0.00 spent since; expires 2099-12-01; last Console read failed: the browser did not answer`,
 		);
 	});
 });

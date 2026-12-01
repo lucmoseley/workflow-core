@@ -192,7 +192,8 @@ function recordChild(record, pid, said) {
 
 /**
  * @param {{bin: string, args: string[], env: NodeJS.ProcessEnv, seat: string,
- *   prompt: string, limitMs: number, handOver: boolean, said: string[]}} launch
+ *   prompt: string, limitMs: number, handOver: boolean,
+ *   notes: readonly string[]}} launch
  */
 async function runChrome({
 	bin,
@@ -202,9 +203,10 @@ async function runChrome({
 	prompt,
 	limitMs,
 	handOver,
-	said,
+	notes,
 }) {
 	const sessionId = crypto.randomUUID();
+	const said = [...notes];
 	/** @type {Record<string, unknown> | undefined} */
 	let result;
 	let printed = false;
@@ -366,9 +368,20 @@ function seatLaunch(seat, cwd) {
 
 /**
  * @param {string} seat
- * @returns {import("./lib/chrome-close.js").Launch | string}
+ * @returns {Promise<string|null>}
  */
-function launchFor(seat) {
+async function profileNote(seat) {
+	const why = await wakeChromeProfile(seat);
+	return why === null
+		? null
+		: `the seat's Chrome profile was not loaded: ${why}.`;
+}
+
+/**
+ * @param {string} seat
+ * @returns {Promise<import("./lib/chrome-close.js").Launch | string>}
+ */
+async function launchFor(seat) {
 	if (!isSeat(seat))
 		return `the record's seat ${seat} is not one of this machine's seats`;
 	let cwd;
@@ -379,12 +392,8 @@ function launchFor(seat) {
 	}
 	const launch = seatLaunch(seat, cwd);
 	if (typeof launch === "string") return launch;
-	const unwoken = wakeChromeProfile(seat);
-	if (unwoken)
-		writeFd(
-			2,
-			`claude-child: the seat's Chrome profile was not loaded: ${unwoken}.\n`,
-		);
+	const note = await profileNote(seat);
+	if (note) writeFd(2, `claude-child: ${note}\n`);
 	return launch;
 }
 
@@ -419,14 +428,14 @@ async function runChromeClose(flags) {
  * @param {string} seat
  * @param {Record<string, string | true>} flags
  */
-function launchChrome(seat, flags) {
+async function launchChrome(seat, flags) {
 	const pages = pagesOrFail(flags["--pages"]);
 	const handOver = flags["--hand-over"] === true;
 	const prompt = promptOrFail(flags["--prompt-file"]);
 	const launch = seatLaunch(seat, process.cwd());
 	if (typeof launch === "string") return fail(launch, 2);
 	const { bin, env } = launch;
-	const unwoken = wakeChromeProfile(seat);
+	const note = await profileNote(seat);
 	return runChrome({
 		bin,
 		args: [
@@ -451,9 +460,7 @@ function launchChrome(seat, flags) {
 			Number(process.env.WFC_CHROME_CHILD_LIMIT_MS) ||
 			CHROME_TIMEOUT_MS_A_PAGE * pages,
 		handOver,
-		said: unwoken
-			? [`the seat's Chrome profile was not loaded: ${unwoken}.`]
-			: [],
+		notes: note ? [note] : [],
 	});
 }
 

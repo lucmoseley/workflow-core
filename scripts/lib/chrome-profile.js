@@ -4,32 +4,38 @@ const { caught } = require("./caught.js");
 const { readText } = require("./file-read.js");
 const { asObject } = require("./json-shape.js");
 const { readSeatAccount } = require("./seat-account.js");
-const { sleepSync } = require("./sleep-sync.js");
 const { spawnOutliving } = require("./user-scope.js");
-const { writeFd } = require("./write-fd.js");
 
 const CHROME_EXE = "/mnt/c/Program Files/Google/Chrome/Application/chrome.exe";
 // #6128: measured 4-5 s from launch to a paired extension
 const PAIR_WAIT_MS = 5000;
 
 /**
- * @typedef {{usersDir: string, chromeExe: string,
- *   launch: (exe: string, args: string[]) => void,
- *   sleep: (ms: number) => void}} WakeDeps
+ * @typedef {{usersDir: string, chromeExe: string, pairWaitMs: number}} WakeDeps
  */
 
-// #6128
-/** @type {WakeDeps["launch"]} */
-function launchOutliving(exe, args) {
-	/** @param {string} why */
-	const report = (why) =>
-		writeFd(2, `claude-child: Chrome did not start (${why}).\n`);
-	spawnOutliving(exe, args, { owner: null, ceilingS: null, stdio: "ignore" })
-		.on("error", (e) => report(e.message))
-		.on("exit", (code) => {
-			if (code) report(`its launcher exited ${code}`);
-		})
-		.unref();
+/**
+ * @param {string} exe
+ * @param {string[]} args
+ * @param {number} waitMs
+ * @returns {Promise<string|null>}
+ */
+function launchOutliving(exe, args, waitMs) {
+	return new Promise((resolve) => {
+		/** @param {string|null} why */
+		const settle = (why) => {
+			clearTimeout(timer);
+			resolve(why);
+		};
+		const timer = setTimeout(() => settle(null), waitMs);
+		// #6128
+		spawnOutliving(exe, args, { owner: null, ceilingS: null, stdio: "ignore" })
+			.on("error", (e) => settle(`Chrome did not start (${e.message})`))
+			.on("exit", (code, signal) => {
+				if (code !== 0) settle(`Chrome's launcher exited ${code ?? signal}`);
+			})
+			.unref();
+	});
 }
 
 /** @type {WakeDeps} */
@@ -38,8 +44,7 @@ const DEFAULT_DEPS = {
 	chromeExe:
 		process.env.WFC_CHROME_EXE ||
 		(process.env.VITEST ? "/nonexistent/chrome.exe" : CHROME_EXE),
-	launch: launchOutliving,
-	sleep: sleepSync,
+	pairWaitMs: PAIR_WAIT_MS,
 };
 
 /** @param {string} usersDir */
@@ -91,18 +96,18 @@ function findChromeProfile(email, usersDir) {
 		: { why: `${matches.length} Chrome profiles are signed in to ${email}` };
 }
 
-/** @type {Map<string, string|null>} */
+/** @type {Map<string, Promise<string|null>>} */
 const woken = new Map();
 
 /**
  * @param {string} seat
- * @param {WakeDeps} [deps]
- * @returns {string|null}
+ * @param {Partial<WakeDeps>} [over]
+ * @returns {Promise<string|null>}
  */
-function wakeChromeProfile(seat, deps = DEFAULT_DEPS) {
+function wakeChromeProfile(seat, over = {}) {
 	const memo = woken.get(seat);
 	if (memo !== undefined) return memo;
-	const why = wakeOnce(seat, deps);
+	const why = wakeOnce(seat, { ...DEFAULT_DEPS, ...over });
 	woken.set(seat, why);
 	return why;
 }
@@ -110,20 +115,19 @@ function wakeChromeProfile(seat, deps = DEFAULT_DEPS) {
 /**
  * @param {string} seat
  * @param {WakeDeps} deps
+ * @returns {Promise<string|null>}
  */
-function wakeOnce(seat, deps) {
-	// #5375
+async function wakeOnce(seat, deps) {
 	if (!fs.existsSync(deps.chromeExe)) return null;
 	const email = readSeatAccount(seat);
 	if (email === null) return `${seat} names no claude.ai account`;
 	const found = findChromeProfile(email, deps.usersDir);
 	if ("why" in found) return found.why;
-	deps.launch(deps.chromeExe, [
-		`--profile-directory=${found.profile}`,
-		"--no-startup-window",
-	]);
-	deps.sleep(PAIR_WAIT_MS);
-	return null;
+	return launchOutliving(
+		deps.chromeExe,
+		[`--profile-directory=${found.profile}`, "--no-startup-window"],
+		deps.pairWaitMs,
+	);
 }
 
 module.exports = { wakeChromeProfile };
