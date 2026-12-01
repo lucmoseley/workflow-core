@@ -526,9 +526,10 @@ const placeSegments = (parsed, text = parsed.subject) =>
  * @param {Parsed} parsed
  * @param {string} text
  * @param {number} start
+ * @param {boolean} [inDouble]
  * @returns {(Place | null)[]}
  */
-function placeFrom(parsed, text, start) {
+function placeFrom(parsed, text, start, inDouble = false) {
 	const { segments, lifted, spans } = parsed;
 	const firstLine = text.slice(0, start).split("\n").length - 1;
 	const skips = heredocSkips(
@@ -551,9 +552,14 @@ function placeFrom(parsed, text, start) {
 		const place =
 			cursor === null
 				? null
-				: seekSegment(asWritten(segment, spans), text, cursor, skips);
+				: seekSegment(
+						asWritten(segment, spans),
+						{ text, inDouble },
+						cursor,
+						skips,
+					);
 		places.push(
-			...placeLifted(segment, { spans, text }, place, liftedCount),
+			...placeLifted(segment, { spans, text, inDouble }, place, liftedCount),
 			place,
 		);
 		cursor = place?.to ?? null;
@@ -575,12 +581,12 @@ function heredocSkips(text, lines) {
 
 /**
  * @param {string} typed
- * @param {string} text
+ * @param {{ text: string, inDouble: boolean }} source
  * @param {number} from
  * @param {Map<number, number>} skips
  * @returns {Place | null}
  */
-function seekSegment(typed, text, from, skips) {
+function seekSegment(typed, { text, inDouble }, from, skips) {
 	/** @type {number | null} */
 	let at = from;
 	while (at !== null) {
@@ -589,7 +595,7 @@ function seekSegment(typed, text, from, skips) {
 			at = heredocEnd;
 			continue;
 		}
-		const place = matchAt(typed, text, at);
+		const place = matchAt(typed, text, at, inDouble);
 		if (place) return place;
 		at = pastJoin(text, at);
 	}
@@ -608,13 +614,26 @@ function pastJoin(text, at) {
 		: null;
 }
 
-/** @param {string} typed @param {string} text @param {number} from @returns {Place | null} */
-function matchAt(typed, text, from) {
+/**
+ * @param {string} typed
+ * @param {string} text
+ * @param {number} from
+ * @param {boolean} inDouble
+ * @returns {Place | null}
+ */
+function matchAt(typed, text, from, inDouble) {
 	/** @type {number[]} */
 	const textAt = [];
 	let at = from;
 	for (let i = 0; i < typed.length; i++) {
 		while (text.startsWith("\\\n", at) && !typed.startsWith("\\\n", i)) at += 2;
+		if (
+			inDouble &&
+			text.charAt(at) === "\\" &&
+			'"\\$`'.includes(typed.charAt(i)) &&
+			text.charAt(at + 1) === typed.charAt(i)
+		)
+			at++;
 		if (typed.charAt(i) === text.charAt(at)) {
 			textAt.push(at++);
 			continue;
@@ -630,12 +649,12 @@ function matchAt(typed, text, from) {
 
 /**
  * @param {string} segment
- * @param {{ spans: string[], text: string }} source
+ * @param {{ spans: string[], text: string, inDouble: boolean }} source
  * @param {Place | null} place
  * @param {number} liftedCount
  * @returns {(Place | null)[]}
  */
-function placeLifted(segment, { spans, text }, place, liftedCount) {
+function placeLifted(segment, { spans, text, inDouble }, place, liftedCount) {
 	/** @type {(Place | null)[]} */
 	const unplaced = new Array(liftedCount).fill(null);
 	if (place === null || liftedCount === 0) return unplaced;
@@ -653,7 +672,7 @@ function placeLifted(segment, { spans, text }, place, liftedCount) {
 				null,
 				...(bodyAt === undefined
 					? inner.segments.map(() => null)
-					: placeFrom(inner, text, bodyAt)),
+					: placeFrom(inner, text, bodyAt, inDouble || span.charAt(0) === '"')),
 				null,
 			);
 		}
@@ -2074,12 +2093,161 @@ const IN_LIST = [JOIN.AND, JOIN.OR, JOIN.PIPE];
 const isInList = (join) => join !== undefined && IN_LIST.includes(join);
 
 /** @param {Parsed} parsed @param {number} segIdx */
-function isListBackgrounded(parsed, segIdx) {
-	const { joins } = parsed;
-	let end = nextInList(parsed, segIdx);
-	while (isInList(joins[end]))
-		end = nextInList(parsed, commandEnd(parsed, end));
-	return joins[end] === JOIN.BACKGROUND;
+const isListBackgrounded = (parsed, segIdx) =>
+	listBackground(parsed, typedPlaces(parsed), parsed.subject, segIdx) !== null;
+
+/** @type {WeakMap<Parsed, (Place | null)[]>} */
+const placeMemo = new WeakMap();
+
+/** @param {Parsed} parsed */
+function typedPlaces(parsed) {
+	const known = placeMemo.get(parsed);
+	if (known) return known;
+	const places = placeSegments(parsed);
+	placeMemo.set(parsed, places);
+	return places;
+}
+
+const OPERATORS = ["&&", "||", "|&", ";;", "|", "&", ";", "\n", ")", "`"];
+
+const LIST_OPERATORS = ["&&", "||", "|&", "|"];
+
+/**
+ * @param {string} text
+ * @param {{ to: number } | null | undefined} place
+ * @returns {{ op: string, from: number, to: number } | null}
+ */
+function operatorAfter(text, place) {
+	if (!place) return null;
+	const op = OPERATORS.find((o) => text.startsWith(o, place.to)) ?? "";
+	return { op, from: place.to, to: place.to + op.length };
+}
+
+/** @param {Parsed} parsed @param {number} at */
+function substitutionTail({ segments, joins, lifted }, at) {
+	let end = at;
+	while (segments[end + 1] === SCOPE_OPEN && !lifted[end + 1]) {
+		const close = closingBracket(segments, end + 1);
+		if (joins[close + 1] !== JOIN.AFTER_CLOSE) return close;
+		end = close + 1;
+	}
+	return end;
+}
+
+/**
+ * @param {Parsed} parsed
+ * @param {(Place | null)[]} places
+ * @param {string} text
+ * @param {number} at
+ * @returns {{ to: number } | null}
+ */
+function endPlace(parsed, places, text, at) {
+	const { segments, joins } = parsed;
+	if (segments[at] === "" && joins[at] === JOIN.AFTER_CLOSE)
+		return endPlace(parsed, places, text, at - 1);
+	if (segments[at] !== SCOPE_CLOSE) return places[at] ?? null;
+	let inner = at - 1;
+	while (inner >= 0 && !places[inner]) inner--;
+	const from = places[inner]?.to;
+	if (from === undefined) return null;
+	const close = /^[\s;&]*\)/.exec(text.slice(from));
+	return close ? { to: from + close[0].length } : null;
+}
+
+/**
+ * @param {Parsed} parsed
+ * @param {(Place | null)[]} places
+ * @param {string} text
+ * @param {number} segIdx
+ */
+function listBackground(parsed, places, text, segIdx) {
+	let end = substitutionTail(parsed, segIdx);
+	while (true) {
+		const after = operatorAfter(text, endPlace(parsed, places, text, end));
+		if (after?.op === "&") return after;
+		if (!after || !LIST_OPERATORS.includes(after.op)) return null;
+		end = substitutionTail(parsed, commandEnd(parsed, nextInList(parsed, end)));
+	}
+}
+
+/**
+ * @param {Parsed} parsed
+ * @param {number} segIdx
+ * @returns {number[]}
+ */
+function enclosingEnds(parsed, segIdx) {
+	const ends = enclosingOpens(parsed.segments, segIdx).map((open) =>
+		parsed.lifted[open]
+			? liftedHolder(parsed, open)
+			: substitutionTail(parsed, open - 1),
+	);
+	if (parsed.lifted[segIdx]) return ends;
+	for (const [from, to] of compoundSpans(parsed) ?? [])
+		if (from <= segIdx && segIdx <= to)
+			ends.push(substitutionTail(parsed, commandEnd(parsed, from)));
+	return ends;
+}
+
+/** @param {string[]} segments @param {number} segIdx */
+function enclosingOpens(segments, segIdx) {
+	/** @type {number[]} */
+	const opens = [];
+	let depth = 0;
+	for (let i = segIdx - 1; i >= 0; i--) {
+		if (segments[i] === SCOPE_CLOSE) depth++;
+		else if (segments[i] !== SCOPE_OPEN) continue;
+		else if (depth > 0) depth--;
+		else opens.push(i);
+	}
+	return opens;
+}
+
+/**
+ * @param {Parsed} parsed
+ * @param {number} open
+ */
+function liftedHolder({ segments, lifted }, open) {
+	let holder = closingBracket(segments, open) + 1;
+	while (segments[holder] === SCOPE_OPEN && lifted[holder])
+		holder = closingBracket(segments, holder) + 1;
+	return holder;
+}
+
+/**
+ * @param {Parsed} parsed
+ * @param {number} segIdx
+ * @returns {{ from: number, to: number }[]}
+ */
+function backgroundPlaces(parsed, segIdx) {
+	const places = typedPlaces(parsed);
+	/** @type {Map<number, { from: number, to: number }>} */
+	const found = new Map();
+	for (const end of [segIdx, ...enclosingEnds(parsed, segIdx)]) {
+		const amp = listBackground(parsed, places, parsed.subject, end);
+		if (amp) found.set(amp.from, { from: amp.from, to: amp.to });
+	}
+	return [...found.values()];
+}
+
+/** @typedef {{ from: number, to: number, put: string }} TextEdit */
+
+/**
+ * @param {string} text
+ * @param {TextEdit[]} edits
+ * @returns {string | null}
+ */
+function reemit(text, edits) {
+	const sorted = [
+		...new Map(edits.map((e) => [`${e.from}:${e.to}:${e.put}`, e])).values(),
+	].sort((a, b) => a.from - b.from || a.to - b.to);
+	let out = "";
+	let at = 0;
+	for (const { from, to, put } of sorted) {
+		if (from < at) return null;
+		out += text.slice(at, from) + put;
+		at = to;
+	}
+	return out + text.slice(at);
 }
 
 /** @type {WeakMap<Parsed, Compound[] | null>} */
@@ -3607,6 +3775,10 @@ module.exports = {
 	commitPathsArgs,
 	parseCommand,
 	placeSegments,
+	typedPlaces,
+	operatorAfter,
+	backgroundPlaces,
+	reemit,
 	substitutionChains,
 	joinPlaces,
 	chainCommand,

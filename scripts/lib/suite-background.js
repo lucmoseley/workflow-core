@@ -2,19 +2,22 @@ const {
 	carriesVar,
 	isBareSpan,
 	literal,
+	literalPlaces,
 	scanSentinels,
 	typedWord,
 } = require("./shell-words.js");
 const {
 	BASH_SPACE,
 	asWritten,
+	backgroundPlaces,
 	chainCommand,
 	joinPlaces,
-	maskQuotes,
+	operatorAfter,
 	parseCommand,
 	placeSegments,
-	quotedSubstitutions,
+	reemit,
 	substitutionChains,
+	typedPlaces,
 	unwrap,
 	walkCommands,
 } = require("./shell-parse.js");
@@ -24,9 +27,8 @@ const {
 	buildIsWrapperScript,
 	isSnapshotLaunch,
 } = require("./suite-launch.js");
-const { escapeRe } = require("./regex-group.js");
 const { launchTestFileCount } = require("./suite-bounded.js");
-const { endRun, trimEndRun } = require("./trim-run.js");
+const { endRun } = require("./trim-run.js");
 const {
 	MOVED_RUN_WAIT,
 	SNAPSHOT_RUN_TIMEOUT_MS,
@@ -39,278 +41,86 @@ const {
  * @typedef {object} BackgroundPorts
  * @property {() => string[]} runners
  * @typedef {import("./core-contract.js").CoreContext & BackgroundPorts} Ctx
+ * @typedef {import("./shell-parse.js").TextEdit} TextEdit
  */
 
-const BLANK = " \\t\\v\\f\\r";
+const DETACHER_PATH = "([^\\x00-\\x20\\u2028\\u2029;|&()<>`]*/)?";
 
-const SP = `[${BLANK}]`;
+/** @param {string | undefined} word @param {string} names */
+const isDetacherWord = (word, names) =>
+	word !== undefined &&
+	new RegExp(`^\\\\?${DETACHER_PATH}(${names})$`).test(word);
 
-const NOT_DETACHING = ["&&", "&>", "|&", ">&", "<&"];
+const DISOWN_PREFIX = ["builtin", "command"];
 
-// guess, #5898: past shell-parse.js's STAND_IN_BASE stand-ins
-const MARK_BASE = 0xe1_00;
+const LINE_BLANKS = " \t";
 
-/** @param {string} text */
-function markSource(text) {
-	let code = MARK_BASE;
-	return () => {
-		while (text.includes(String.fromCharCode(code))) code++;
-		return String.fromCharCode(code++);
+/** @param {string} text @param {number} at */
+function pastBlanks(text, at) {
+	let end = at;
+	while (true) {
+		if (text.startsWith("\\\n", end)) end += 2;
+		else if (end < text.length && LINE_BLANKS.includes(text.charAt(end))) end++;
+		else return end;
+	}
+}
+
+/** @param {string} text @param {number} at */
+function beforeBlanks(text, at) {
+	let start = at;
+	while (start > 0 && LINE_BLANKS.includes(text.charAt(start - 1))) start--;
+	return start;
+}
+
+/**
+ * @param {string} text
+ * @param {{ from: number, to: number }} amp
+ * @param {TextEdit[]} drops
+ * @returns {TextEdit}
+ */
+function foregroundAmp(text, amp, drops) {
+	let at = pastBlanks(text, amp.to);
+	for (const drop of [...drops].sort((x, y) => x.from - y.from))
+		if (drop.from >= amp.to && drop.from <= at) at = pastBlanks(text, drop.to);
+	if (at < text.length && !";\n)`".includes(text.charAt(at)))
+		return { from: amp.from, to: amp.to, put: ";" };
+	const past = pastBlanks(text, amp.to);
+	const tail =
+		past >= text.length ||
+		text.charAt(past) === "\n" ||
+		drops.some((d) => d.from === past);
+	return {
+		from: beforeBlanks(text, amp.from),
+		to: tail ? past : amp.to,
+		put: "",
 	};
 }
 
-const DETACHER_MARK = "\x1d";
-
-const TYPED_MARK = `${DETACHER_MARK}\x1e`;
-
-/** @param {string} text */
-const unmark = (text) =>
-	text
-		.replace(new RegExp(`${DETACHER_MARK}(?!\x1e)`, "g"), "")
-		.split(TYPED_MARK)
-		.join(DETACHER_MARK);
-
-/** @param {string} [held] */
-const detacherPath = (held = "") =>
-	`([^\\x00-\\x20\\u2028\\u2029;|&()<>\`${held}]*/)?`;
-
-const DETACHER_TAIL = "[<>]|\\\\$";
-
-const DETACHER = new RegExp(
-	`${DETACHER_MARK}\\\\?(${detacherPath()}(nohup|setsid)(${SP}|${DETACHER_TAIL}|$)|disown([^A-Za-z0-9_.-]|$))`,
-	"m",
-);
-
-const ESCAPED_AMP_BLANK = "\x0f";
-
 /**
+ * @param {number[]} typed
  * @param {string} text
- * @param {(at: number, backslashPairsBefore: number) => string} to
+ * @returns {TextEdit}
  */
-function mapEscapedAmps(text, to) {
-	let pairs = 0;
-	let end = -1;
-	return text.replace(/\\[^\n]/g, (m, at) => {
-		if (at !== end) pairs = 0;
-		end = at + m.length;
-		if (m === "\\\\") {
-			pairs++;
-			return m;
+const dropWord = (typed, text) => ({
+	from: typed[0] ?? 0,
+	to: pastBlanks(text, (typed.at(-1) ?? -1) + 1),
+	put: "",
+});
+
+/** @param {string} body */
+const singleQuoted = (body) => `'${body.split("'").join("'\\''")}'`;
+
+/** @param {string} quote @param {string} body @param {string} untimed */
+function fitsQuote(quote, body, untimed) {
+	const live = quote === "'" ? "'" : '"\\$`';
+	const had = [...body].filter((c) => live.includes(c));
+	let at = 0;
+	for (const c of untimed)
+		if (live.includes(c)) {
+			at = had.indexOf(c, at) + 1;
+			if (at === 0) return false;
 		}
-		const out = m === "\\&" ? to(at, pairs) : m;
-		pairs = 0;
-		return out;
-	});
-}
-
-/**
- * @param {string} text
- * @param {boolean} reread
- * @param {string} literalTo
- * @param {string} detachTo
- */
-const holdEscapedAmps = (text, reread, literalTo, detachTo) =>
-	mapEscapedAmps(text, (_at, pairs) =>
-		reread && pairs % 2 === 0 ? detachTo : literalTo,
-	);
-
-/** @param {string} masked @param {boolean} reread */
-function hasBareDetachment(masked, reread) {
-	if (DETACHER.test(holdEscapedAmps(masked, reread, ESCAPED_AMP_BLANK, "&")))
-		return true;
-	return NOT_DETACHING.reduce(
-		(t, op) => t.split(op).join("  "),
-		holdEscapedAmps(masked, reread, "  ", "&"),
-	).includes("&");
-}
-
-/** @param {string} text @param {boolean} [reread] @returns {boolean} */
-function hasDetachment(text, reread = false) {
-	const { masked, spans } = maskQuotes(text);
-	return (
-		hasBareDetachment(masked, reread) ||
-		spans.some((span) =>
-			quotedSubstitutions(span).some((sub) => hasDetachment(sub.text)),
-		)
-	);
-}
-
-const STRIP_LEAD = `${DETACHER_MARK}\\\\?`;
-
-/** @param {string} rereadAmp @param {string} held */
-const detachRewrites = (rereadAmp, held) =>
-	/** @type {const} */ ([
-		[new RegExp(`${escapeRe(rereadAmp)}${SP}*(\\\\;|;|$)`, "g"), "$1"],
-		[new RegExp(escapeRe(rereadAmp), "g"), "\\;"],
-		[
-			new RegExp(
-				`${STRIP_LEAD}${detacherPath(held)}(nohup|setsid)(${SP}+-[^${BLANK}<>]+)*(${SP}+|$|(?=${DETACHER_TAIL}))`,
-				"g",
-			),
-			"",
-		],
-		[
-			new RegExp(
-				`${STRIP_LEAD}disown(?![A-Za-z0-9_.-])(${SP}+[^${BLANK};|&]+)*${SP}*`,
-				"g",
-			),
-			"",
-		],
-		[new RegExp(`&${SP}*(;|$)`, "g"), "$1"],
-		[/&/g, ";"],
-	]);
-
-/**
- * @param {string} text
- * @param {Map<number, string>} scriptSpans
- * @param {(body: string) => string} stripScript
- * @param {boolean} [reread]
- * @returns {string}
- */
-function stripDetachment(text, scriptSpans, stripScript, reread = false) {
-	const { masked, spans } = maskQuotes(text);
-	const kept = spans.map((span, i) =>
-		scriptSpans.get(i) === unmark(span)
-			? span.charAt(0) + stripQuotedScript(unmark(span), stripScript)
-			: stripSpan(span),
-	);
-	return trimStart(asWritten(stripBare(masked, reread), kept));
-}
-
-/** @typedef {{ $: string, "`": string }} HeldEscapes */
-
-/** @param {string} body @param {HeldEscapes} held */
-const decodeDoubleQuoted = (body, held) =>
-	body.replace(/\\([\\"$`])/g, (_, /** @type {string} */ c) =>
-		c === "$" || c === "`" ? held[c] : c,
-	);
-
-/** @param {string} text @param {HeldEscapes} held */
-const encodeDoubleQuoted = (text, held) =>
-	text
-		.replace(/[\\"]/g, (c) => `\\${c}`)
-		.split(held.$)
-		.join("\\$")
-		.split(held["`"])
-		.join("\\`");
-
-/**
- * @param {string} span
- * @param {(body: string) => string} stripScript
- */
-function stripQuotedScript(span, stripScript) {
-	const body = span.slice(1);
-	if (span.charAt(0) !== '"' || body.replace(/\\[\s\S]/g, "").includes('"'))
-		return stripScript(body);
-	const mark = markSource(body);
-	const held = { $: mark(), "`": mark() };
-	return encodeDoubleQuoted(stripScript(decodeDoubleQuoted(body, held)), held);
-}
-
-/**
- * @typedef {object} ScriptSource
- * @property {number[]} spanIndices
- * @property {boolean} detached
- */
-
-/** @param {string} text @param {ScriptSource[]} scripts @param {boolean} reread */
-const hasDetachedRun = (text, scripts, reread) =>
-	hasDetachment(text, reread) || scripts.some((s) => s.detached);
-
-/** @param {string} word */
-function spanIndicesIn(word) {
-	/** @type {number[]} */
-	const found = [];
-	scanSentinels(word, (_lit, idx) => {
-		if (idx !== null) found.push(idx);
-		return { text: "", stepPast: true };
-	});
-	return found;
-}
-
-/** @param {string} word @param {string[]} spans */
-function quotedSpanIndices(word, spans) {
-	/** @type {number[]} */
-	const found = [];
-	scanSentinels(word, (_lit, idx) => {
-		const span = idx === null ? undefined : spans[idx];
-		if (idx !== null && (span?.startsWith("'") || span?.startsWith('"')))
-			found.push(idx);
-		return { text: "", stepPast: true };
-	});
-	return found;
-}
-
-/** @param {string} span */
-function stripSpan(span) {
-	let out = span;
-	for (const { text, from, to } of quotedSubstitutions(span).reverse())
-		if (hasDetachment(text))
-			out =
-				out.slice(0, from) +
-				stripDetachment(out.slice(from, to), new Map(), (body) => body) +
-				out.slice(to);
-	return out;
-}
-
-/** @param {string} masked @param {boolean} reread */
-function stripBare(masked, reread) {
-	const mark = markSource(masked);
-	const escapedAmp = mark();
-	const rereadAmp = mark();
-	/** @type {[string, string][]} */
-	const heldOps = NOT_DETACHING.map((op) => [op, mark()]);
-	const rewrites = detachRewrites(
-		rereadAmp,
-		escapedAmp + rereadAmp + heldOps.map(([, held]) => held).join(""),
-	);
-	let s = heldOps.reduce(
-		(t, [op, held]) => t.split(op).join(held),
-		holdEscapedAmps(masked, reread, escapedAmp, rereadAmp),
-	);
-	s = trimEndRun(
-		s
-			.split("\n")
-			.map((line) =>
-				trimEndRun(
-					rewrites.reduce((l, [re, to]) => l.replace(re, to), line),
-					" \t\v\f\r",
-				),
-			)
-			.join("\n"),
-		"\n",
-	);
-	return heldOps
-		.reduce((t, [op, held]) => t.split(held).join(op), s)
-		.split(escapedAmp)
-		.join("\\&");
-}
-
-/** @param {string} s */
-const trimStart = (s) => s.replace(/^[ \t\n\v\f\r]+/, "");
-
-/** @param {string} raw @param {number[]} heredocLines @param {string} taken */
-function holdHeredocs(raw, heredocLines, taken) {
-	const mark = markSource(raw + taken)();
-	const lines = raw.split("\n");
-	/** @type {Map<string, string>} */
-	const kept = new Map();
-	for (const n of heredocLines) {
-		const token = `${mark}${n}${mark}`;
-		kept.set(token, lines[n] ?? "");
-		lines[n] = token;
-	}
-	return { text: lines.join("\n"), kept };
-}
-
-/** @param {string} s @param {Map<string, string>} kept */
-function putBackHeredocs(s, kept) {
-	let out = s;
-	for (const [token, line] of kept) {
-		const at = out.indexOf(token);
-		if (at >= 0) out = out.slice(0, at) + line + out.slice(at + token.length);
-	}
-	return trimEndRun(out, "\n");
+	return true;
 }
 
 /**
@@ -338,36 +148,6 @@ function swap(words, drop, put) {
 		: [...words.slice(0, at), ...put, ...words.slice(at + drop.length)];
 }
 
-/** @param {string} body */
-const singleQuoted = (body) => `'${body.split("'").join("'\\''")}'`;
-
-/** @param {string} mark @param {number} n */
-const requotedAt = (mark, n) => `${mark}${n}${mark}`;
-
-/** @typedef {{ mark: string, bodies: string[] }} Requoted */
-
-/** @param {string} text @param {Requoted} requoted */
-function putBackRequoted(text, { mark, bodies }) {
-	let out = text;
-	bodies.forEach((body, n) => {
-		out = out.split(requotedAt(mark, n)).join(singleQuoted(body));
-	});
-	return out;
-}
-
-/** @param {string} quote @param {string} body @param {string} untimed */
-function fitsQuote(quote, body, untimed) {
-	const live = quote === "'" ? "'" : '"\\$`';
-	const had = [...body].filter((c) => live.includes(c));
-	let at = 0;
-	for (const c of untimed)
-		if (live.includes(c)) {
-			at = had.indexOf(c, at) + 1;
-			if (at === 0) return false;
-		}
-	return true;
-}
-
 /** @param {boolean} snapshot */
 const fixOpener = (snapshot) =>
 	`Run instead, in the foreground with the Bash tool's \`timeout: ${snapshot ? SNAPSHOT_RUN_TIMEOUT_MS : 600_000}\`: `;
@@ -392,14 +172,9 @@ const TIMED_TEXT = `This suite is WRAPPED IN A SHELL \`timeout\`, which kills it
  * @property {string[]} leading
  * @property {() => [import("./shell-words.js").Unwrapped, ...import("./shell-words.js").Unwrapped[]]} runs
  * @property {number[]} members
- * @property {(start: number) => { segIdx: number, before: string }} locate
- * @typedef {object} Timed
- * @property {number[]} members
- * @property {string} to
- * @property {number[]} dropped
- * @property {Map<number, string>} respanned
+ * @property {number[] | null} textAt
+ * @typedef {{ members: number[], to: string }} Timed
  * @typedef {{ run: import("./shell-words.js").Unwrapped, wordIndices: number[] }} ScriptRun
- * @typedef {{ respan: number, span: string } | { requote: string[], body: string }} ScriptFix
  * @typedef {object} ScriptRead
  * @property {import("./shell-words.js").Unwrapped} run
  * @property {string[]} words
@@ -408,7 +183,6 @@ const TIMED_TEXT = `This suite is WRAPPED IN A SHELL \`timeout\`, which kills it
  * @property {string} body
  * @property {import("./shell-parse.js").Parsed} parsedBody
  * @property {ReturnType<typeof findLaunches>} inner
- * @property {ScriptSource} source
  */
 
 /**
@@ -417,60 +191,76 @@ const TIMED_TEXT = `This suite is WRAPPED IN A SHELL \`timeout\`, which kills it
  * @param {import("./suite-launch.js").LaunchPorts} launchPorts
  */
 function findLaunches(parsed, ctx, launchPorts) {
-	const { spans, chains, covers } = substitutionChains(parsed);
-	/** @param {string} w */
-	const spansIn = (w) => spanIndicesIn(w).flatMap((i) => covers.get(i) ?? [i]);
+	const text = parsed.subject;
+	const { spans, chains } = substitutionChains(parsed);
+	const places = typedPlaces(parsed);
 	/** @param {string} w */
 	const typed = (w) => typedWord(w, spans);
 	let foundSuite = false;
 	let escaped = false;
 	let snapshot = true;
-	let reread = false;
+	let detached = false;
 	/** @type {Timed[]} */
 	const timed = [];
-	/** @type {ScriptSource[]} */
-	const scripts = [];
-	/** @type {Requoted} */
-	const requoted = { mark: markSource(parsed.subject)(), bodies: [] };
-	/** @type {Detacher[]} */
-	const detachers = [];
+	/** @type {TextEdit[]} */
+	const drops = [];
+	/** @type {TextEdit[]} */
+	const disowns = [];
+	/** @type {Map<number, { from: number, to: number }>} */
+	const amps = new Map();
+	/**
+	 * @param {Judged} cmd
+	 * @param {number} at
+	 */
+	const typedAt = (cmd, at) => {
+		const word = cmd.words[at];
+		const start = cmd.starts[at];
+		if (word === undefined || start === undefined || !cmd.textAt) return null;
+		const from = asWritten(cmd.segment.slice(0, start), spans).length;
+		const length = asWritten(word, spans).length;
+		const found = cmd.textAt.slice(from, from + length);
+		return found.length === length ? found : null;
+	};
 	/**
 	 * @param {Judged} cmd
 	 * @param {{ run: import("./shell-words.js").Unwrapped }[]} launches
-	 * @param {ScriptRead[]} scriptReads
 	 */
-	const noteDetachers = (cmd, launches, scriptReads) => {
-		const ats = [
-			...launches.flatMap(({ run }) =>
-				run.typedWrappers.flatMap(([at]) =>
-					at !== undefined && isDetacherWord(cmd.words[at], "nohup|setsid")
-						? [at]
-						: [],
-				),
-			),
-			...scriptReads.flatMap((script) => scriptDetacherAts(script, spans)),
-		];
-		const disownAt = cmd.words.findIndex((w) => !DISOWN_PREFIX.includes(w));
-		if (isDetacherWord(cmd.words[disownAt], "disown")) ats.push(disownAt);
-		for (const at of ats) {
-			const start = cmd.starts[at];
-			if (start === undefined) continue;
-			const { segIdx, before } = cmd.locate(start);
-			detachers.push({
-				segIdx,
-				from: asWritten(before, spans).length,
-				word: asWritten(cmd.words[at] ?? "", spans),
-			});
+	const noteDetachers = (cmd, launches) => {
+		for (const amp of backgroundPlaces(parsed, cmd.members[0] ?? 0)) {
+			amps.set(amp.from, amp);
+			detached = true;
 		}
+		const detachers = launches.flatMap(({ run }) =>
+			run.typedWrappers.filter((took) =>
+				isDetacherWord(cmd.words[took[0] ?? -1], "nohup|setsid"),
+			),
+		);
+		if (detachers.length > 0) detached = true;
+		for (const at of detachers.flat()) {
+			const word = typedAt(cmd, at);
+			if (word) drops.push(dropWord(word, text));
+		}
+	};
+	/** @param {Judged} cmd @param {number} segIdx */
+	const noteDisown = (cmd, segIdx) => {
+		const head = cmd.words.findIndex((w) => !DISOWN_PREFIX.includes(w));
+		if (!isDetacherWord(cmd.words[head], "disown")) return;
+		const first = typedAt(cmd, 0)?.[0];
+		const after = operatorAfter(text, places[segIdx]);
+		if (first === undefined || !after) return;
+		disowns.push(
+			after.op === "" || "\n)`".includes(after.op)
+				? { from: beforeBlanks(text, first), to: after.from, put: "" }
+				: { from: first, to: pastBlanks(text, after.to), put: "" },
+		);
 	};
 	/**
 	 * @param {string[]} leading
 	 * @param {import("./shell-words.js").Unwrapped} run
 	 */
-	const noteLaunch = (leading, { words, wrapperWords, watched }) => {
+	const noteLaunch = (leading, { words, wrapperWords }) => {
 		const launch = suiteLaunchKind(words.map(typed), launchPorts);
 		if (!launch) return null;
-		if (watched) reread = true;
 		if (carriesVar("WFC_SUITE_DETACH", leading, wrapperWords)) escaped = true;
 		if (!isSnapshotLaunch(launch, words.map(typed))) snapshot = false;
 		foundSuite = true;
@@ -494,9 +284,6 @@ function findLaunches(parsed, ctx, launchPorts) {
 	};
 	/** @param {string} w */
 	const isTimeoutWord = (w) => afterSlash(literal(w, spans).text) === "timeout";
-	/** @param {Judged} cmd @param {string} to @param {number[]} dropped @param {Map<number, string>} respanned */
-	const pushTimed = (cmd, to, dropped, respanned) =>
-		timed.push({ members: cmd.members, to, dropped, respanned });
 	/**
 	 * @param {Judged} cmd
 	 * @param {ScriptRun} script
@@ -508,32 +295,47 @@ function findLaunches(parsed, ctx, launchPorts) {
 		const body = literals.map((l) => l.text).join(" ");
 		const parsedBody = parseCommand(body);
 		const inner = findLaunches(parsedBody, ctx, launchPorts);
-		/** @type {ScriptSource} */
-		const source = {
-			spanIndices: words.flatMap((word) => quotedSpanIndices(word, spans)),
-			detached:
-				!inner.escaped &&
-				hasDetachedRun(
-					markDetachers(body, parsedBody, inner.detachers),
-					inner.scripts,
-					inner.reread,
-				),
-		};
-		return {
-			run,
-			words,
-			wordIndices,
-			literals,
-			body,
-			parsedBody,
-			inner,
-			source,
-		};
+		return { run, words, wordIndices, literals, body, parsedBody, inner };
 	};
 	/**
 	 * @param {Judged} cmd
 	 * @param {ScriptRead} script
-	 * @returns {ScriptFix | null}
+	 */
+	const noteScriptDetach = (
+		cmd,
+		{ wordIndices, words, literals, body, inner },
+	) => {
+		if (inner.escaped || !inner.detach.detached) return;
+		detached = true;
+		const bodyAt = scriptCharsAt(
+			wordIndices.map((at) => typedAt(cmd, at)),
+			words.map((w) => literalPlaces(w, spans).places),
+		);
+		const mapped = bodyAt && carryEdits(inner.detach.edits, bodyAt);
+		if (mapped) {
+			drops.push(...mapped);
+			return;
+		}
+		const fixed = reemit(body, inner.detach.edits);
+		const first = typedAt(cmd, wordIndices[0] ?? -1)?.[0];
+		const last = typedAt(cmd, wordIndices.at(-1) ?? -1)?.at(-1);
+		if (
+			fixed !== null &&
+			first !== undefined &&
+			last !== undefined &&
+			literals.every((l) => l.known)
+		) {
+			drops.push({ from: first, to: last + 1, put: singleQuoted(fixed) });
+			return;
+		}
+		ctx.log(
+			"the detached script carries an expansion the re-issue cannot re-quote — it is re-issued as typed",
+		);
+	};
+	/**
+	 * @param {Judged} cmd
+	 * @param {ScriptRead} script
+	 * @returns {string[] | null}
 	 */
 	const buildScriptFix = (
 		cmd,
@@ -542,19 +344,14 @@ function findLaunches(parsed, ctx, launchPorts) {
 		if (carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, run.wrapperWords))
 			return null;
 		if (inner.timed.length === 0) return null;
-		const untimed = putBackRequoted(
-			applyTimed(
-				{ text: body, parsed: parsedBody },
-				inner.timed,
-				spanShift(inner.timed),
-				ctx,
-			),
-			inner.requoted,
+		const untimed = applyTimed(
+			{ text: body, parsed: parsedBody },
+			inner.timed,
+			ctx,
 		);
 		const inPlace = respanFix(words, spans, body, untimed);
-		if (inPlace) return inPlace;
-		if (literals.every((l) => l.known))
-			return { requote: words, body: untimed };
+		if (inPlace) return [inPlace];
+		if (literals.every((l) => l.known)) return [singleQuoted(untimed)];
 		ctx.log(
 			"the timed script carries an expansion the re-issue cannot re-quote — its launch is left unjudged",
 		);
@@ -562,43 +359,18 @@ function findLaunches(parsed, ctx, launchPorts) {
 	};
 	/**
 	 * @param {Judged} cmd
-	 * @param {string[][]} timeouts
-	 * @param {ScriptFix[]} fixes
+	 * @param {[string[], string[]][]} swaps
 	 */
-	const noteTimed = (cmd, timeouts, fixes) => {
-		let segment = cmd.segment;
-		/** @type {number[]} */
-		const dropped = [];
-		/** @type {Map<number, string>} */
-		const respanned = new Map();
-		/** @param {[string[], string[]][]} swaps @param {string[]} gone */
-		const rewrite = (swaps, gone) => {
-			const swapped = swapWords(segment, swaps);
-			if (swapped === null) {
-				ctx.log(
-					"swapWords could not place the words — the deny re-issues them as typed",
-				);
-				return false;
-			}
-			segment = swapped;
-			dropped.push(...gone.flatMap(spansIn));
-			return true;
-		};
-		if (timeouts.length > 0)
-			rewrite(
-				timeouts.map((t) => [t, []]),
-				timeouts.flat(),
+	const noteTimed = (cmd, swaps) => {
+		const swapped = swapWords(cmd.segment, swaps);
+		if (swapped === null)
+			ctx.log(
+				"swapWords could not place the words — the deny re-issues them as typed",
 			);
-		for (const fix of fixes)
-			if ("respan" in fix) respanned.set(fix.respan, fix.span);
-			else if (
-				rewrite(
-					[[fix.requote, [requotedAt(requoted.mark, requoted.bodies.length)]]],
-					fix.requote,
-				)
-			)
-				requoted.bodies.push(fix.body);
-		pushTimed(cmd, asWritten(segment, spans), dropped, respanned);
+		timed.push({
+			members: cmd.members,
+			to: asWritten(swapped ?? cmd.segment, spans),
+		});
 	};
 	/** @param {Judged} cmd */
 	const judge = (cmd) => {
@@ -609,21 +381,34 @@ function findLaunches(parsed, ctx, launchPorts) {
 			const launch = noteLaunch(cmd.leading, run);
 			if (launch) launches.push({ run, launch });
 		}
+		if (launches.length > 0) noteDetachers(cmd, launches);
 		const scriptRuns = distinctScripts(launches.map(({ run }) => run)).map(
 			(script) => parseScriptBody(cmd, script),
 		);
-		for (const { source } of scriptRuns) scripts.push(source);
-		noteDetachers(cmd, launches, scriptRuns);
+		for (const script of scriptRuns) noteScriptDetach(cmd, script);
+		const swaps = timedSwaps(cmd, launches, scriptRuns);
+		if (swaps.length > 0) noteTimed(cmd, swaps);
+		judgeAfterSubstitution(cmd, first);
+	};
+	/**
+	 * @param {Judged} cmd
+	 * @param {{ run: import("./shell-words.js").Unwrapped, launch: import("./suite-launch.js").Launch }[]} launches
+	 * @param {ScriptRead[]} scriptRuns
+	 * @returns {[string[], string[]][]}
+	 */
+	const timedSwaps = (cmd, launches, scriptRuns) => {
 		const [timeouts = []] = launches
 			.map(({ run, launch }) => typedTimeouts(cmd, run, launch))
 			.filter((t) => t.length > 0);
-		const fixes = scriptRuns.flatMap((script) => {
-			const fix = buildScriptFix(cmd, script);
-			return fix ? [fix] : [];
-		});
-		if (timeouts.length > 0 || fixes.length > 0)
-			noteTimed(cmd, timeouts, fixes);
-		judgeAfterSubstitution(cmd, first);
+		return [
+			...timeouts.map((t) => /** @type {[string[], string[]]} */ ([t, []])),
+			...scriptRuns.flatMap((script) => {
+				const put = buildScriptFix(cmd, script);
+				return put
+					? [/** @type {[string[], string[]]} */ ([script.words, put])]
+					: [];
+			}),
+		];
 	};
 	/**
 	 * @param {Judged} cmd
@@ -641,8 +426,11 @@ function findLaunches(parsed, ctx, launchPorts) {
 			);
 			foundSuite = true;
 			snapshot = false;
-			noteDetachers(cmd, [{ run: first }], []);
-			pushTimed(cmd, asWritten(cmd.segment, spans), [], new Map());
+			noteDetachers(cmd, [{ run: first }]);
+			timed.push({
+				members: cmd.members,
+				to: asWritten(cmd.segment, spans),
+			});
 		}
 		judge({
 			...cmd,
@@ -671,14 +459,13 @@ function findLaunches(parsed, ctx, launchPorts) {
 		(walked) => {
 			const chain = chains.get(walked.segIdx);
 			if (chain === undefined) {
-				judge({
+				const cmd = {
 					...walked,
 					members: [walked.segIdx],
-					locate: (start) => ({
-						segIdx: walked.segIdx,
-						before: walked.segment.slice(0, start),
-					}),
-				});
+					textAt: places[walked.segIdx]?.textAt ?? null,
+				};
+				noteDisown(cmd, walked.segIdx);
+				judge(cmd);
 				return;
 			}
 			if (judged.has(chain)) return;
@@ -688,108 +475,85 @@ function findLaunches(parsed, ctx, launchPorts) {
 				judge({
 					...cmd,
 					members: chain.members,
-					locate: (start) => {
-						const k = chain.bounds.findLastIndex((b) => b <= start);
-						const segIdx = chain.members[k] ?? walked.segIdx;
-						return {
-							segIdx,
-							before: (parsed.segments[segIdx] ?? "").slice(
-								0,
-								start - (chain.bounds[k] ?? 0),
-							),
-						};
-					},
+					textAt: joinPlaces(places, chain.members)?.textAt ?? null,
 				});
 		},
 		ctx,
 	);
+	const edits = detached
+		? [
+				...drops,
+				...disowns,
+				...[...amps.values()].map((amp) => foregroundAmp(text, amp, disowns)),
+			]
+		: [];
 	return {
 		foundSuite,
 		escaped,
 		snapshot,
 		timed,
-		reread,
-		scripts,
-		requoted,
-		detachers,
+		detach: { detached, edits },
 	};
 }
 
-const DISOWN_PREFIX = ["builtin", "command"];
-
-/** @param {string | undefined} word @param {string} names */
-const isDetacherWord = (word, names) =>
-	word !== undefined &&
-	new RegExp(`^\\\\?${detacherPath()}(${names})$`).test(word);
-
 /**
- * @param {ScriptRead} script
- * @param {string[]} spans
- * @returns {number[]}
+ * @param {(number[] | null)[]} wordsAt
+ * @param {import("./shell-words.js").CharPlace[][]} wordPlaces
+ * @returns {(number[] | null)[] | null}
  */
-function scriptDetacherAts(
-	{ words, wordIndices, literals, body, parsedBody, inner },
-	spans,
-) {
-	const offsets = detacherOffsets(body, parsedBody, inner.detachers);
-	let start = 0;
-	return literals.flatMap((lit, j) => {
-		const at = start;
-		start += lit.text.length + 1;
-		const word = words[j] ?? "";
-		const bare = quotedSpanIndices(word, spans).length === 0;
-		return bare && offsets.includes(at) ? wordIndices.slice(j, j + 1) : [];
-	});
+function scriptCharsAt(wordsAt, wordPlaces) {
+	/** @type {(number[] | null)[]} */
+	const chars = [];
+	for (const [j, at] of wordsAt.entries()) {
+		if (at === null) return null;
+		const prevEnd = wordsAt[j - 1]?.at(-1);
+		if (j > 0 && prevEnd !== undefined && at[0] !== undefined)
+			chars.push(
+				Array.from({ length: at[0] - prevEnd - 1 }, (_, k) => prevEnd + 1 + k),
+			);
+		for (const place of wordPlaces[j] ?? [])
+			chars.push(place && at.slice(place[0], place[1]));
+	}
+	return chars;
 }
 
 /**
- * @typedef {{ segIdx: number, from: number, word: string }} Detacher
- * @param {string} text
- * @param {import("./shell-parse.js").Parsed} parsed
- * @param {Detacher[]} detachers
- * @returns {number[]}
+ * @param {TextEdit[]} edits
+ * @param {(number[] | null)[]} bodyAt
+ * @returns {TextEdit[] | null}
  */
-function detacherOffsets(text, parsed, detachers) {
-	const places = placeSegments(parsed, text);
-	return detachers.flatMap(({ segIdx, from, word }) => {
-		const textAt = places[segIdx]?.textAt ?? [];
-		const typed = textAt
-			.slice(from, from + word.length)
-			.map((i) => text.charAt(i))
-			.join("");
-		return typed === word ? textAt.slice(from, from + 1) : [];
-	});
-}
-
-/**
- * @param {string} text
- * @param {import("./shell-parse.js").Parsed} parsed
- * @param {Detacher[]} detachers
- */
-function markDetachers(text, parsed, detachers) {
-	const marks = new Set(detacherOffsets(text, parsed, detachers));
-	let out = "";
-	for (let i = 0; i < text.length; i++) {
-		const c = text.charAt(i);
-		if (marks.has(i)) out += DETACHER_MARK;
-		out += c === DETACHER_MARK ? TYPED_MARK : c;
+function carryEdits(edits, bodyAt) {
+	/** @type {TextEdit[]} */
+	const out = [];
+	for (const { from, to, put } of edits) {
+		const covered = bodyAt.slice(from, to);
+		if (covered.length !== to - from || covered.some((c) => !c?.length))
+			return null;
+		if (put !== "") {
+			const last = covered.at(-1)?.at(-1);
+			if (to - from !== 1 || last === undefined) return null;
+			out.push({ from: last, to: last + 1, put });
+			continue;
+		}
+		out.push(...runsOf(covered.flatMap((c) => c ?? [])));
 	}
 	return out;
 }
 
 /**
- * @param {ScriptSource[]} scripts
- * @param {string[]} spans
- * @param {(i: number, span: string) => [number, string]} [entry]
+ * @param {number[]} typed
+ * @returns {TextEdit[]}
  */
-const buildScriptSpanMap = (scripts, spans, entry = (i, span) => [i, span]) =>
-	new Map(
-		scripts.flatMap((s) =>
-			s.spanIndices.flatMap((i) =>
-				spans.slice(i, i + 1).map((span) => entry(i, span)),
-			),
-		),
-	);
+function runsOf(typed) {
+	/** @type {TextEdit[]} */
+	const out = [];
+	for (const at of typed) {
+		const last = out.at(-1);
+		if (last && last.to === at) last.to = at + 1;
+		else out.push({ from: at, to: at + 1, put: "" });
+	}
+	return out;
+}
 
 /** @param {import("./shell-words.js").Unwrapped[]} runs @returns {ScriptRun[]} */
 function distinctScripts(runs) {
@@ -831,46 +595,27 @@ function soleQuotedSpanIndex(word, spans) {
  * @param {string[]} spans
  * @param {string} body
  * @param {string} untimed
- * @returns {{ respan: number, span: string } | null}
+ * @returns {string | null}
  */
 function respanFix(words, spans, body, untimed) {
 	const [only, ...more] = words;
 	if (only === undefined || more.length > 0) return null;
 	const at = soleQuotedSpanIndex(only, spans);
 	const span = at === null ? undefined : spans[at];
-	if (at === null || span === undefined || span.slice(1) !== body) return null;
+	if (span === undefined || span.slice(1) !== body) return null;
 	const quote = span.charAt(0);
-	return fitsQuote(quote, body, untimed)
-		? { respan: at, span: quote + untimed }
-		: null;
-}
-
-/**
- * @typedef {{ indexAfterDrops: (i: number) => number, respanned: Map<number, string> }} SpanShift
- * @param {Timed[]} timed
- * @returns {SpanShift}
- */
-function spanShift(timed) {
-	const dropped = timed.flatMap((t) => t.dropped);
-	/** @param {number} i */
-	const indexAfterDrops = (i) => i - dropped.filter((d) => d < i).length;
-	/** @type {Map<number, string>} */
-	const respanned = new Map();
-	for (const t of timed)
-		for (const [i, span] of t.respanned)
-			respanned.set(indexAfterDrops(i), span);
-	return { indexAfterDrops, respanned };
+	return fitsQuote(quote, body, untimed) ? quote + untimed + quote : null;
 }
 
 /**
  * @param {{ text: string, parsed: import("./shell-parse.js").Parsed }} source
  * @param {Timed[]} timed
- * @param {SpanShift} shift
  * @param {Pick<Ctx, "log">} ctx
  */
-function applyTimed({ text, parsed }, timed, { respanned }, ctx) {
+function applyTimed({ text, parsed }, timed, ctx) {
 	const places = placeSegments(parsed, text);
-	let fix = text;
+	/** @type {TextEdit[]} */
+	const edits = [];
 	let end = text.length;
 	for (const edit of timed
 		.map((t) => placedEdit(text, joinPlaces(places, t.members), t.to))
@@ -881,15 +626,10 @@ function applyTimed({ text, parsed }, timed, { respanned }, ctx) {
 			);
 			continue;
 		}
-		fix = fix.slice(0, edit.from) + edit.put + fix.slice(edit.to);
+		edits.push(edit);
 		end = edit.from;
 	}
-	if (respanned.size === 0) return fix;
-	const { masked, spans } = maskQuotes(fix);
-	return asWritten(
-		masked,
-		spans.map((span, i) => respanned.get(i) ?? span),
-	);
+	return reemit(text, edits) ?? text;
 }
 
 /**
@@ -899,69 +639,36 @@ function applyTimed({ text, parsed }, timed, { respanned }, ctx) {
  */
 function decide(command, ctx) {
 	const parsed = parseCommand(command);
-	const { spans } = parsed;
 	const launchPorts = {
 		runners: ctx.runners,
 		isWrapperScript: buildIsWrapperScript(ctx.tree, ctx.log),
 	};
-	const {
-		foundSuite,
-		escaped,
-		snapshot,
-		timed,
-		reread,
-		scripts,
-		requoted,
-		detachers,
-	} = findLaunches(parsed, ctx, launchPorts);
-	const hold = holdHeredocs(command, parsed.heredocLines, requoted.mark);
-	const detached =
-		foundSuite &&
-		!escaped &&
-		hasDetachedRun(
-			markDetachers(hold.text, parsed, detachers),
-			scripts,
-			reread,
-		);
+	const { foundSuite, escaped, snapshot, timed, detach } = findLaunches(
+		parsed,
+		ctx,
+		launchPorts,
+	);
+	const detached = foundSuite && !escaped && detach.detached;
 	if (!detached && timed.length === 0) return null;
 
-	const shift = spanShift(timed);
-	const { indexAfterDrops, respanned } = shift;
-	const quiet = { ...ctx, log: () => undefined };
-	/** @param {string} body @returns {string} */
-	const stripScript = (body) => {
-		const inner = parseMarked(body, quiet, launchPorts);
-		return stripDetachment(
-			inner.marked,
-			buildScriptSpanMap(inner.scripts, inner.parsed.spans),
-			stripScript,
-			inner.reread,
-		);
-	};
-	let fix = applyTimed({ text: hold.text, parsed }, timed, shift, ctx);
-	if (detached)
-		fix = unmark(
-			stripDetachment(
-				parseMarked(fix, quiet, launchPorts).marked,
-				buildScriptSpanMap(scripts, spans, (i, span) => {
-					const at = indexAfterDrops(i);
-					return [at, respanned.get(at) ?? span];
-				}),
-				stripScript,
-				reread,
-			),
-		);
-	fix = putBackRequoted(
-		fix,
-		detached
-			? {
-					mark: requoted.mark,
-					bodies: requoted.bodies.map((body) => unmark(stripScript(body))),
-				}
-			: requoted,
-	);
-	fix = putBackHeredocs(trimStart(fix), hold.kept);
-	if (fix === "") {
+	let fix = applyTimed({ text: command, parsed }, timed, ctx);
+	if (detached) {
+		const { edits } =
+			timed.length === 0
+				? detach
+				: findLaunches(
+						parseCommand(fix),
+						{ ...ctx, log: () => undefined },
+						launchPorts,
+					).detach;
+		const undetached = reemit(fix, edits);
+		if (undetached === null)
+			ctx.log(
+				"two detachment edits overlap — the deny re-issues the detachment as typed",
+			);
+		fix = undetached ?? fix;
+	}
+	if (fix.trim() === "") {
 		ctx.log(
 			"the re-issue came out empty — the deny re-issues the command as typed",
 		);
@@ -985,24 +692,9 @@ function decide(command, ctx) {
 
 /**
  * @param {string} text
- * @param {Ctx} ctx
- * @param {Parameters<typeof findLaunches>[2]} launchPorts
- */
-function parseMarked(text, ctx, launchPorts) {
-	const parsed = parseCommand(text);
-	const { detachers, scripts, reread } = findLaunches(parsed, ctx, launchPorts);
-	return {
-		marked: markDetachers(text, parsed, detachers),
-		parsed,
-		scripts,
-		reread,
-	};
-}
-
-/**
- * @param {string} text
  * @param {import("./shell-parse.js").Place | null} place
  * @param {string} rewrite
+ * @returns {TextEdit | null}
  */
 function placedEdit(text, place, rewrite) {
 	if (place === null) return null;

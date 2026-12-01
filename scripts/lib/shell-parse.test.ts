@@ -15,10 +15,12 @@ import type {
 } from "./shell-parse.js";
 import {
 	asWritten,
+	backgroundPlaces,
 	escapeShield,
 	normAbs,
 	parseCommand,
 	placeSegments,
+	reemit,
 	TEXT_ONLY_PORTS,
 	unmask,
 	unsetText,
@@ -26,7 +28,12 @@ import {
 	walkCommands,
 	walkGit,
 } from "./shell-parse.js";
-import { literal, QUOTED, SENTINEL_BYTE } from "./shell-words.js";
+import {
+	literal,
+	literalPlaces,
+	QUOTED,
+	SENTINEL_BYTE,
+} from "./shell-words.js";
 
 const braced = (inner: string) => `$\{${inner}}`;
 const DIR = "/fx";
@@ -3472,6 +3479,92 @@ describe("Command.writeTargets reads redirects, copies and deletes", () => {
 		]);
 		expect(targets(`cp -t ${WORKTREE} 'a b'`)).toEqual([
 			[`write:${WORKTREE}/a b`],
+		]);
+	});
+});
+
+describe("re-emitting the typed text with edits at parsed places (#6139)", () => {
+	it("keeps every byte no edit covers, and refuses overlapping edits", () => {
+		const text = "a  'b c'\\\n d";
+		expect(reemit(text, [])).toBe(text);
+		expect(reemit(text, [{ from: 0, to: 3, put: "" }])).toBe("'b c'\\\n d");
+		expect(
+			reemit(text, [
+				{ from: 4, to: 5, put: "x" },
+				{ from: 4, to: 5, put: "x" },
+			]),
+		).toBe("a  'x c'\\\n d");
+		expect(
+			reemit(text, [
+				{ from: 0, to: 4, put: "" },
+				{ from: 3, to: 5, put: "" },
+			]),
+		).toBeNull();
+	});
+
+	it("places each decoded character of a word where it was typed", () => {
+		for (const command of [
+			"a\\&b",
+			"'x y'z",
+			'"a\\"b\\$c"d',
+			"$'ab'",
+			'x"$(echo "q")"y',
+		]) {
+			const { segments, spans } = parseCommand(command);
+			const word = (segments.at(-1) ?? "").trim();
+			const typed = asWritten(word, spans);
+			const { text, places } = literalPlaces(word, spans);
+			expect(text, command).toBe(literal(word, spans).text);
+			expect(
+				places.map((p) => (p ? typed.slice(p[0], p[1]).at(-1) : "?")).join(""),
+				command,
+			).toBe(text);
+		}
+		const ansi = parseCommand("$'a\\nb'");
+		const word = (ansi.segments.at(-1) ?? "").trim();
+		expect(literalPlaces(word, ansi.spans).places).toEqual([null, null, null]);
+	});
+});
+
+describe("the `&` that backgrounds a command, read where it was typed (#6139)", () => {
+	const ampsOf = (command: string, holding: string) => {
+		const parsed = parseCommand(command);
+		const at = parsed.segments.findIndex((s) => s.includes(holding));
+		return backgroundPlaces(parsed, at).map((a) => command.slice(0, a.from));
+	};
+
+	it("finds the `&` ending the command's own list, past pipes and && links", () => {
+		for (const [command, before] of [
+			["npm run test &", "npm run test "],
+			["a && npm run test &", "a && npm run test "],
+			["npm run test 2>&1 | tee x &", "npm run test 2>&1 | tee x "],
+			["npm run test $(echo x) &", "npm run test $(echo x) "],
+		])
+			expect(ampsOf(command, "npm run test"), command).toEqual([before]);
+		for (const command of [
+			"sleep 1 & npm run test",
+			"npm run test; echo &",
+			"npm run test 2>&1",
+			"npm run test &>log",
+		])
+			expect(ampsOf(command, "npm run test"), command).toEqual([]);
+	});
+
+	it("finds the `&` of each group holding the command", () => {
+		for (const [command, before] of [
+			["(npm run test) &", "(npm run test) "],
+			["(npm run test)& x", "(npm run test)"],
+			["{ npm run test; } & echo", "{ npm run test; } "],
+			["if x; then npm run test; fi &", "if x; then npm run test; fi "],
+			["(a; npm run test) > log &", "(a; npm run test) > log "],
+			["echo $(npm run test) &", "echo $(npm run test) "],
+			['echo "$(npm run test && b &)"', 'echo "$(npm run test && b '],
+			['echo "x `npm run test \\"a\\" &` y"', 'echo "x `npm run test \\"a\\" '],
+		])
+			expect(ampsOf(command, "npm run test"), command).toEqual([before]);
+		expect(ampsOf("(npm run test &) &", "npm run test")).toEqual([
+			"(npm run test ",
+			"(npm run test &) ",
 		]);
 	});
 });
