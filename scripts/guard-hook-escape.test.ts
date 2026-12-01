@@ -10,12 +10,9 @@ import {
 	buildBashPayload,
 	dispatchCoreOutput,
 } from "./lib/pretool-guard-testkit";
+import { readRuleText } from "./lib/rule-text.js";
 
 const CORE = "guard-hook-escape";
-
-const { readRuleText } = require("./lib/rule-text") as {
-	readRuleText: (id: string) => string;
-};
 
 const mainRepo = defineTemplate((root) => {
 	execFileSync("git", ["init", "-q", "-b", "main", "."], { cwd: root });

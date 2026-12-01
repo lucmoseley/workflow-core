@@ -3,7 +3,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import type * as Ts from "typescript";
-import type { CheckResult, CheckSpec, Ctx } from "./lib/check.js";
+import type {
+	CheckResult,
+	CheckSpec,
+	Ctx,
+	FaultItem,
+	Sides,
+} from "./lib/check.js";
 import { baselineOf, runCheck } from "./lib/check.js";
 import { spawnGitSync } from "./lib/git.js";
 import { hostPackage, resolveHostPackage } from "./lib/host-package.js";
@@ -15,6 +21,7 @@ type Typescript = typeof Ts;
 interface Site {
 	readonly line: number;
 	readonly annotation: string;
+	readonly owner: string;
 }
 
 const SCRIPTS = "scripts";
@@ -62,6 +69,25 @@ function annotationOf(
 	return type.getText(sf);
 }
 
+function nameOf(ts: Typescript, node: Ts.Node, sf: Ts.SourceFile): string {
+	if (ts.isVariableStatement(node)) {
+		const [first] = node.declarationList.declarations;
+		return first === undefined ? "" : first.name.getText(sf);
+	}
+	if (ts.isExpressionStatement(node) && ts.isBinaryExpression(node.expression))
+		return node.expression.left.getText(sf);
+	const name = (node as { name?: Ts.Node }).name;
+	return name && ts.isIdentifier(name) ? name.text : "";
+}
+
+function ownerOf(ts: Typescript, host: Ts.Node, sf: Ts.SourceFile): string {
+	for (let at: Ts.Node | undefined = host; at; at = at.parent) {
+		const name = nameOf(ts, at, sf);
+		if (name) return name;
+	}
+	return "";
+}
+
 function jsdocAnySites(ts: Typescript, text: string): Site[] {
 	const sf = ts.createSourceFile(
 		"x.js",
@@ -71,21 +97,22 @@ function jsdocAnySites(ts: Typescript, text: string): Site[] {
 		ts.ScriptKind.JS,
 	);
 	const sites: Site[] = [];
-	const visit = (node: Ts.Node, inDoc: boolean): void => {
+	const visit = (node: Ts.Node, owner: string | null): void => {
 		if (
-			inDoc &&
+			owner !== null &&
 			(node.kind === ts.SyntaxKind.AnyKeyword ||
 				node.kind === ts.SyntaxKind.JSDocAllType)
 		)
 			sites.push({
 				line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1,
 				annotation: annotationOf(ts, node, sf),
+				owner,
 			});
 		const docs = (node as { jsDoc?: readonly Ts.JSDoc[] }).jsDoc ?? [];
-		for (const doc of docs) visit(doc, true);
-		ts.forEachChild(node, (child) => visit(child, inDoc || ts.isJSDoc(node)));
+		for (const doc of docs) visit(doc, ownerOf(ts, node, sf));
+		ts.forEachChild(node, (child) => visit(child, owner));
 	};
-	visit(sf, false);
+	visit(sf, null);
 	return sites;
 }
 
@@ -148,6 +175,110 @@ function siteLine(rel: string, site: Site): string {
 	return `${rel}:${site.line} \`${site.annotation}\``;
 }
 
+function parseSites(finding: unknown): { file: string; sites: Site[] } | null {
+	if (typeof finding !== "object" || finding === null) return null;
+	const file: unknown = Reflect.get(finding, "file");
+	const sites: unknown = Reflect.get(finding, "sites");
+	if (typeof file !== "string" || !Array.isArray(sites)) return null;
+	const read: Site[] = [];
+	for (const s of sites as unknown[]) {
+		if (typeof s !== "object" || s === null) return null;
+		const line: unknown = Reflect.get(s, "line");
+		const annotation: unknown = Reflect.get(s, "annotation");
+		const owner: unknown = Reflect.get(s, "owner");
+		if (
+			typeof line !== "number" ||
+			typeof annotation !== "string" ||
+			typeof owner !== "string"
+		)
+			return null;
+		read.push({ line, annotation, owner });
+	}
+	return { file, sites: read };
+}
+
+const PAIRINGS: ((a: Site, b: Site) => boolean)[] = [
+	(a, b) => a.owner === b.owner && a.line === b.line,
+	(a, b) => a.owner === b.owner,
+	() => true,
+];
+
+function addedSites(staged: Site[], base: Site[]): Site[] {
+	const held = [...base];
+	let left = staged;
+	for (const pairs of PAIRINGS)
+		left = left.filter((s) => {
+			const at = held.findIndex(
+				(b) => b.annotation === s.annotation && pairs(s, b),
+			);
+			if (at >= 0) held.splice(at, 1);
+			return at < 0;
+		});
+	return left;
+}
+
+function sitesByFile(
+	ctx: Ctx,
+	envelope: Record<string, unknown> | undefined,
+): Map<string, Site[]> {
+	const out = new Map<string, Site[]>();
+	const findings: unknown = envelope?.findings;
+	for (const f of Array.isArray(findings) ? (findings as unknown[]) : []) {
+		const read = parseSites(f);
+		if (!read)
+			ctx.broken(
+				`a parent's finding carries no readable sites: ${JSON.stringify(f)}`,
+			);
+		out.set(read.file, read.sites);
+	}
+	return out;
+}
+
+function namedSites(rel: string, sites: Site[]): string {
+	const counts = new Map<string, number>();
+	for (const s of sites) {
+		const named = siteLine(rel, s);
+		counts.set(named, (counts.get(named) ?? 0) + 1);
+	}
+	return [...counts]
+		.map(([named, n]) => (n > 1 ? `${named} ×${n}` : named))
+		.join(", ");
+}
+
+function settle(
+	ctx: Ctx,
+	added: FaultItem[],
+	{ baseline, others }: Sides,
+): { refuse: FaultItem[]; remedy: string[] } {
+	const parents = [baseline, ...others.map((o) => o.envelope)].map((e) =>
+		sitesByFile(ctx, e),
+	);
+	const refuse = added.flatMap((f) => {
+		const read = parseSites(f.item);
+		if (!read)
+			ctx.broken(`a staged finding carries no readable sites: ${f.line}`);
+		const against = parents.map((p) => {
+			const had = p.get(read.file) ?? [];
+			return {
+				had: had.length,
+				sites: new Set(addedSites(read.sites, had)),
+			};
+		});
+		const sites = read.sites.filter((s) =>
+			against.every((a) => a.sites.has(s)),
+		);
+		if (sites.length === 0) return [];
+		const before = Math.max(...against.map((a) => a.had));
+		return [
+			{
+				...f,
+				line: `${f.key}: ${read.file} goes from ${before} to ${read.sites.length} JSDoc \`any\`, adding ${namedSites(read.file, sites)}.`,
+			},
+		];
+	});
+	return { refuse, remedy: [REMEDY] };
+}
+
 export const SPEC: CheckSpec = {
 	name: "jsdoc-any",
 	usage:
@@ -158,6 +289,7 @@ export const SPEC: CheckSpec = {
 		profile: "jsdoc-any",
 		materialise: "blobs",
 		pathspecs: (ctx) => touched(ctx),
+		settle,
 		refuse(ctx) {
 			if (touched(ctx).length === 0)
 				ctx.skip(
@@ -185,7 +317,7 @@ export const SPEC: CheckSpec = {
 			if (sites.length === 0) continue;
 			total += sites.length;
 			const message = `${rel} carries ${sites.length} JSDoc \`any\`: ${sites.map((s) => siteLine(rel, s)).join(", ")}. ${REMEDY}`;
-			const data = { file: rel, count: sites.length };
+			const data = { file: rel, count: sites.length, sites };
 			if (listing) ctx.warn("JSDOC-ANY", message, data);
 			else ctx.fail("JSDOC-ANY", message, data);
 			if (listing)

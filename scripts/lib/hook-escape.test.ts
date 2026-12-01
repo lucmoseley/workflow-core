@@ -3,20 +3,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
+import { denyOf } from "./decision-testkit";
 import { fakeTreeClassifier } from "./git-tree-fake.js";
 import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
+import { decide } from "./hook-escape.js";
 import { fakeKitContext } from "./kit-context-fake";
-
-interface Decision {
-	deny: string;
-}
-
-const { decide } = require("./hook-escape.js") as {
-	decide: (command: string, ctx: object) => Decision | null;
-};
-const { readRuleText } = require("./rule-text.js") as {
-	readRuleText: (id: string) => string;
-};
+import { readRuleText } from "./rule-text.js";
 
 const FRAMING = "This command sets a git-hook escape";
 
@@ -34,7 +26,11 @@ const ctxFor = (over: Over = {}) =>
 
 const denial = (command: string, over?: Over): string | null => {
 	const d = decide(command, ctxFor(over));
-	return d === null ? null : d.deny;
+	if (d === null) return null;
+	const deny = denyOf(d);
+	if (deny === undefined)
+		throw new Error(`${command} drew a decision but no deny`);
+	return deny;
 };
 
 describe("an agent setting a git-hook escape is refused (#916)", () => {

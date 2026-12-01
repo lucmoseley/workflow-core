@@ -26,14 +26,12 @@ import {
 	guardDirs,
 	guardOutput,
 } from "./lib/pretool-guard-testkit";
+import { readRuleText } from "./lib/rule-text.js";
 import { HANG_TIMEOUT_MS } from "./lib/stop-guard-testkit";
 
 const CORE = "guard-issue-create-label";
 const ISSUE_BODY = path.join(__dirname, "lib/fixtures/gh/issue-body.json");
 const MAP_LIST = path.join(__dirname, "lib/fixtures/gh/map-list.json");
-const { readRuleText } = require("./lib/rule-text") as {
-	readRuleText: (id: string) => string;
-};
 const DELIVERABLE_POINTER_LEAD =
 	"This applies takes:human. The issue body is the hand-over's source: the act, why, the deliverable verbatim or each step, then **Close when:**. The full rule:";
 

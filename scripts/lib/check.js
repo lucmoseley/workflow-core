@@ -200,6 +200,7 @@ const isOutcome = (v) => typeof v === "string" && Object.hasOwn(OUTCOMES, v);
  * @typedef {{
  *   baseline: Record<string, unknown> | undefined,
  *   staged: Record<string, unknown>,
+ *   others: { rev: string, envelope: Record<string, unknown> }[],
  *   read: (rev: string) => { outcome: Outcome, summary: string, envelope: Record<string, unknown> },
  * }} Sides
  * @typedef {{
@@ -744,6 +745,7 @@ function runAgainst(spec, ctx) {
 	} = against.settle?.(ctx, added, {
 		baseline: sides.baselineEnvelope,
 		staged: commit.envelope,
+		others: sides.otherEnvelopes,
 		read: (rev_) => readRev(spec, ctx, { against, materialise }, rev_),
 	}) ?? {
 		refuse: added,

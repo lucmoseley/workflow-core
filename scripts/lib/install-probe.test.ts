@@ -3,19 +3,16 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { asInstall } from "./install-probe.js";
+import { shellQuote } from "./sh-quote.mts";
 
-const { asInstall } = require("./install-probe.js") as {
-	asInstall: <T>(root: string, read: () => T) => T;
-};
-const { readRuleText } = require("./rule-text.js") as {
-	readRuleText: (id: string, root: string) => string;
-};
+const {
+	readRuleText,
+}: typeof import("./rule-text.js") = require("./rule-text.js");
+
 const { coreIsCheckout, resolveScriptPaths } = require("./script-path.js") as {
 	coreIsCheckout: () => boolean;
 	resolveScriptPaths: (text: string) => string;
-};
-const { shellQuote } = require("./sh-quote.mts") as {
-	shellQuote: (s: string) => string;
 };
 
 const REPO = path.resolve(__dirname, "..", "..");

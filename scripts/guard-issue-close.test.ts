@@ -14,12 +14,10 @@ import {
 	dispatchCoreOutput,
 	guardDirs,
 } from "./lib/pretool-guard-testkit";
+import { readRuleText } from "./lib/rule-text.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 
 const CORE = "guard-issue-close";
-const { readRuleText } = require("./lib/rule-text") as {
-	readRuleText: (id: string) => string;
-};
 const { digestOf } = require("./lib/census-digest") as {
 	digestOf: (root: string, rel: string) => string | null;
 };
