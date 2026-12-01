@@ -357,7 +357,7 @@ function createLock(file) {
  */
 function acquire(file, waitMs) {
 	const deadline = Date.now() + waitMs;
-	for (;;) {
+	while (true) {
 		const created = tryCreateLock(file);
 		if (created !== null) return created;
 		const holder = readLockHolder(file);

@@ -183,7 +183,7 @@ function readSizedSeats(
 		tries.now - (tries.triedAt[seat] ?? Number.NEGATIVE_INFINITY) >= STALE_MS;
 	let readings = readOrdered();
 	let stale = slots > 0 ? seatsToRefresh(readings, sizeAll, isRetryDue) : [];
-	for (;;) {
+	while (true) {
 		if (stale.length > 0) {
 			const printed = probe(stale);
 			for (const [seat, text] of printed.usage) usage.set(seat, text);

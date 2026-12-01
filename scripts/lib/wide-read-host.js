@@ -34,7 +34,7 @@ function windowBytes(p, first, last) {
 		const buf = Buffer.alloc(CHUNK);
 		let line = 1;
 		let bytes = 0;
-		for (;;) {
+		while (true) {
 			const n = fs.readSync(fd, buf, 0, CHUNK, null);
 			if (n === 0) return bytes;
 			for (let i = 0; i < n; i++) {

@@ -119,7 +119,7 @@ function closerBefore(text, word) {
 /** @param {string} text @returns {Generator<Loop>} */
 function* loops(text) {
 	let rest = text;
-	for (;;) {
+	while (true) {
 		const m = LOOP_RE.exec(rest);
 		if (!m) return;
 		const lead = m[0];
@@ -185,7 +185,7 @@ function sleeps(text) {
 	let sum = 0;
 	let spelled = "";
 	let unread = 0;
-	for (;;) {
+	while (true) {
 		const m = SLEEP_RUN_RE.exec(rest);
 		if (!m) break;
 		rest = after(rest, m[0]);
@@ -206,7 +206,7 @@ function durations(text) {
 	let n = 0;
 	let total = 0;
 	let words = "";
-	for (;;) {
+	while (true) {
 		const w = WORD_RE.exec(t);
 		const ms = w ? durationMs(w[1] ?? "") : null;
 		if (!w || ms === null) return { n, total, words };
@@ -221,7 +221,7 @@ function durations(text) {
 function mask(text, how = { script: SHELL_C_RE, subs: false }) {
 	let s = text;
 	let out = "";
-	for (;;) {
+	while (true) {
 		const m = QUOTE_RE.exec(s);
 		if (!m) break;
 		out += m[1];
@@ -310,7 +310,7 @@ function substitutions(span, how) {
 	/** @type {string[]} */
 	const found = [];
 	let rest = span;
-	for (;;) {
+	while (true) {
 		const m = SUB_OPEN_RE.exec(rest);
 		if (!m) break;
 		const token = requiredGroup(m, 1, SUB_OPEN_RE);
@@ -329,7 +329,7 @@ function substitutions(span, how) {
 function unheredoc(text) {
 	let s = text;
 	let out = "";
-	for (;;) {
+	while (true) {
 		const m = HEREDOC_RE.exec(s);
 		if (!m) break;
 		const op = m[0];
@@ -407,7 +407,7 @@ function denial(waits, ctx) {
 	const counted = countedWait(waits);
 	if (counted) return waitDeny(counted.what, counted.ms, ctx);
 	let rest = waits;
-	for (;;) {
+	while (true) {
 		const m = TIMEOUT_RUN_RE.exec(rest);
 		if (!m) return null;
 		rest = after(rest, m[0]);

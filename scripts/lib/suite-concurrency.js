@@ -161,7 +161,7 @@ const SHELL_KEYWORDS = [
 function splitLead(segment) {
 	let rest = segment;
 	let lead = "";
-	for (;;) {
+	while (true) {
 		const ws = /^[ \t\n\v\f\r]*/.exec(rest)?.[0] ?? "";
 		const word = /^[^ \t\n\v\f\r]*/.exec(rest.slice(ws.length))?.[0] ?? "";
 		if (!SHELL_KEYWORDS.includes(word)) {

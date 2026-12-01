@@ -3233,7 +3233,7 @@ describe("a loop launch's API-error resume and the network and duplicate checks 
 		const capped = blocks([l], stopped, "normal", { now, ...unknown });
 		all.push(...capped.calls);
 		expect(capped.out[0]?.parkStopped).toBe(now);
-		expect(all.filter((c) => /^resume /.test(c))).toEqual([]);
+		expect(all.filter((c) => c.startsWith("resume "))).toEqual([]);
 	});
 
 	it("counts a live one's failed typing as a try on an unknown reading, and stops it only to park it at the cap (#4873)", () => {
@@ -3262,7 +3262,7 @@ describe("a loop launch's API-error resume and the network and duplicate checks 
 		expect(stops).toEqual([RESUME_CAP - 1]);
 		expect(l.parkStopped).toBeDefined();
 		expect(l.resumes?.tries).toBe(RESUME_CAP);
-		expect(all.filter((c) => /^resume /.test(c))).toEqual([]);
+		expect(all.filter((c) => c.startsWith("resume "))).toEqual([]);
 	});
 });
 

@@ -390,7 +390,7 @@ async function run() {
 	};
 	process.on("SIGTERM", quit);
 	process.on("SIGINT", quit);
-	for (;;) {
+	while (true) {
 		runner.tick();
 		await new Promise((r) => setTimeout(r, POLL_MS));
 	}

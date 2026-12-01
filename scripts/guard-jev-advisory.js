@@ -353,7 +353,7 @@ async function askWithRetries({
 	started,
 }) {
 	let retries = 0;
-	for (;;) {
+	while (true) {
 		const attemptAt = Date.now();
 		try {
 			const { probabilities, served } = await gateway.askJev({

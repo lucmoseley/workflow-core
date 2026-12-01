@@ -174,7 +174,7 @@ const step = async ($: Kit, agentId?: string) => {
 		...(agentId === undefined ? {} : { agentId }),
 	} as never);
 	const chunks: TurnStepChunk[] = [];
-	for (;;) {
+	while (true) {
 		const read = await stream.next();
 		if (read.done) return { chunks, result: read.value };
 		chunks.push(read.value);

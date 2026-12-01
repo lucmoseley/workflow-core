@@ -139,7 +139,7 @@ function countInto(buf, from, days, bare) {
 	const end = buf.lastIndexOf(0x0a, buf.length - 1) + 1;
 	if (end <= from) return from;
 	let p = from;
-	for (;;) {
+	while (true) {
 		const i = buf.indexOf(NEEDLE, p);
 		if (i < 0 || i >= end) break;
 		const lineStart = buf.lastIndexOf(0x0a, i) + 1;

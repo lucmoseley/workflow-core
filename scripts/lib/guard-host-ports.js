@@ -65,7 +65,7 @@ function repoRel(file, root) {
 	if (direct !== null) return direct;
 	let dir = abs;
 	let tail = "";
-	for (;;) {
+	while (true) {
 		try {
 			return under(path.join(fs.realpathSync(dir), tail));
 		} catch {

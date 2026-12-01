@@ -210,7 +210,7 @@ describe("§W — Biome's effective rule set is wider than biome.json", () => {
 			.filter(([group]) => group !== "preset")
 			.reduce((n, [, group]) => n + Object.keys(group as object).length, 0);
 		expect(explicit).toBe(223);
-		expect(Object.keys(rules.nursery)).toHaveLength(28);
+		expect(Object.keys(rules.nursery)).toHaveLength(11);
 
 		const config = JSON.parse(read("biome.json"));
 		const scoped = config.overrides.find(
@@ -226,11 +226,11 @@ describe("§W — Biome's effective rule set is wider than biome.json", () => {
 	it("refuses #1318's repo-wide rules in scripts/, not only in app/ and lib/", () => {
 		const rows: [rule: string, source: string][] = [
 			[
-				"nursery/useReduceTypeParameter",
+				"style/useReduceTypeParameter",
 				"export const r = [1].reduce((a, n) => a.concat(n), [] as number[]);\n",
 			],
 			[
-				"nursery/useDomNodeTextContent",
+				"performance/useDomNodeTextContent",
 				"export const t = (el: HTMLElement) => el.innerText;\n",
 			],
 			[
@@ -242,11 +242,11 @@ describe("§W — Biome's effective rule set is wider than biome.json", () => {
 				'export const starts = (s: string) => s.indexOf("x") === 0;\n',
 			],
 			[
-				"nursery/useArraySome",
+				"complexity/useArraySome",
 				"export const any = (a: number[]) => a.find((n) => n > 1) !== undefined;\n",
 			],
 			[
-				"nursery/useRegexpTest",
+				"complexity/useRegexpTest",
 				"export const hit = (s: string) => (s.match(/x/) ? 1 : 0);\n",
 			],
 			[
@@ -396,7 +396,7 @@ describe("§W — Biome's effective rule set is wider than biome.json", () => {
 			});
 		}
 		const messages = biomeDiagnostics(files, ["package.json"])
-			.filter((d) => d.category === "lint/nursery/noUntrustedLicenses")
+			.filter((d) => d.category === "lint/suspicious/noUntrustedLicenses")
 			.map((d) => d.message ?? "");
 		const about = (name: string) => messages.filter((m) => m.includes(name));
 		expect(about("p-agpl")).toEqual([

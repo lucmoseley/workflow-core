@@ -174,7 +174,7 @@ function parseOutstandingTail(tail, tracker) {
 	/** @type {Item[]} */
 	const items = [];
 	let rest = text;
-	for (;;) {
+	while (true) {
 		const read = readItem(rest, tracker);
 		if ("reason" in read)
 			return refusedParse(buildShapeReason(rest, read.reason), rest, items);

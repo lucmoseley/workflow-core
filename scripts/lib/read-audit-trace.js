@@ -120,7 +120,7 @@ function isCopying(abs, io) {
 function awaitCopied(out, fds, io, clock = REAL_CLOCK) {
 	const deadline = clock.now() + COPY_MS;
 	let left = fds.map((n) => `${out}.${n}`);
-	for (;;) {
+	while (true) {
 		left = left.filter((abs) => isCopying(abs, io));
 		if (left.length === 0 || clock.now() >= deadline) return;
 		clock.sleep(COPY_STEP_MS);
@@ -230,7 +230,7 @@ function buildTraceReader(dir, root, clock = REAL_CLOCK) {
 	/** @type {number|undefined} */
 	let deadline;
 	return (name, cwd) => {
-		for (;;) {
+		while (true) {
 			const got = readTrace(dir, name, { cwd, root, gitDirs });
 			if (!("doubt" in got) || !UNSETTLED.has(got.doubt)) return got;
 			deadline ??= clock.now() + SETTLE_MS;

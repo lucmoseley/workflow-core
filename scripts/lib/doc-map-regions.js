@@ -223,7 +223,7 @@ function sectionRegionId(id) {
 function occurrences(haystack, needle) {
 	const found = [];
 	let from = 0;
-	for (;;) {
+	while (true) {
 		const at = haystack.indexOf(needle, from);
 		if (at === -1) return found;
 		found.push(at);

@@ -223,7 +223,7 @@ async function waitForRuns(
 	} = {},
 ) {
 	const start = clock();
-	for (;;) {
+	while (true) {
 		const runs = read();
 		if (runs === null) return { verdict: "UNREAD" };
 		const held = waitedRuns(runs);

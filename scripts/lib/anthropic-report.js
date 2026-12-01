@@ -387,7 +387,7 @@ const presumesWrite = (presumed) =>
 /** @param {Scan} scan */
 function subcommandAt(scan) {
 	let at = 0;
-	for (;;) {
+	while (true) {
 		const step = subcommandRepoStep(scan, at);
 		if (!step) return at;
 		at += step;

@@ -410,7 +410,7 @@ function readyLog(ports, force) {
 function drain(ports, append) {
 	const start = ports.now();
 	let zeros = 0;
-	for (;;) {
+	while (true) {
 		const held = ports.hold();
 		if (held !== null) return fail(ports, append, "hold", held);
 		const read = ports.readLiveSessions();

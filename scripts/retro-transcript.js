@@ -95,7 +95,7 @@ function* readLines(file) {
 	let carry = "";
 	let n = 0;
 	try {
-		for (;;) {
+		while (true) {
 			const got = fs.readSync(fd, buf, 0, CHUNK, null);
 			if (got === 0) break;
 			const parts = (carry + decoder.write(buf.subarray(0, got))).split("\n");

@@ -151,7 +151,7 @@
 	},
 	"devDependencies": {
 		"@ai-sdk/gateway": "^4.0.87",
-		"@biomejs/biome": "^2.5.15",
+		"@biomejs/biome": "^2.6.9",
 		"@next/eslint-plugin-next": "16.2.11",
 		"@testing-library/jest-dom": "^6.9.1",
 		"@testing-library/react": "^16.3.2",

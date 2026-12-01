@@ -105,7 +105,7 @@ const NO_RUN = {
 function runScript(script, visitOf, run, hear) {
 	/** @type {PyEntry[] | null} */
 	let pySearch = null;
-	for (;;) {
+	while (true) {
 		const pass = scriptPass(script, pySearch, visitOf);
 		const settled = JSON.stringify(pass.pySearch) === JSON.stringify(pySearch);
 		const stuck =

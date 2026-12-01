@@ -295,7 +295,7 @@ class Dispatch {
 	/** @param {string[]} argv */
 	parseArgs(argv) {
 		let args = [...argv];
-		for (;;) {
+		while (true) {
 			const [a, operand] = args;
 			if (a === undefined) break;
 			if (Object.hasOwn(SWITCHES, a))

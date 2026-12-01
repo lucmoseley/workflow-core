@@ -39,7 +39,7 @@ const NODE_MODULES = `${path.sep}node_modules${path.sep}`;
 /** @param {string} script */
 function scriptsRootOf(script) {
 	let dir = path.dirname(script);
-	for (;;) {
+	while (true) {
 		if (path.basename(dir) === "scripts") return dir;
 		const up = path.dirname(dir);
 		if (up === dir) return path.dirname(script);

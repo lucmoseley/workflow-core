@@ -622,7 +622,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  */
 async function pollRun(read, unread, { wait, now }) {
 	const start = now();
-	for (;;) {
+	while (true) {
 		/** @type {T} */
 		let v;
 		try {

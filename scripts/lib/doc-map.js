@@ -2842,7 +2842,7 @@ function recordSectionNames(names, keys, heading) {
 /** @param {string} rest */
 function withoutRefTail(rest) {
 	let end = rest.length;
-	for (;;) {
+	while (true) {
 		if (end > 0 && /["'`*+,;)\s]/.test(rest.charAt(end - 1))) end--;
 		else if (rest.endsWith("\\n", end)) end -= 2;
 		else break;
@@ -3010,7 +3010,7 @@ function registerBlockEnd(lines, i) {
 function registerTableEnd(lines, i) {
 	let j = i + 1;
 	if (lines[j] === REGISTER_SEPARATOR) j++;
-	for (;;) {
+	while (true) {
 		if (lines[j]?.startsWith("|")) {
 			j++;
 			continue;

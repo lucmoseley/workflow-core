@@ -156,7 +156,7 @@ function foldUnits(source, raws, extra) {
 function firstCodeOffset(source, raws) {
 	let i = 0;
 	let r = 0;
-	for (;;) {
+	while (true) {
 		while (i < source.length && /\s/.test(source.charAt(i))) i++;
 		const raw = raws[r];
 		if (raw && raw.start === i && raw.kind !== "string") {
@@ -579,7 +579,7 @@ function joinPieces(src, starts, pieces) {
  */
 function pieceRunEnd(text, tokens, k) {
 	let end = k;
-	for (;;) {
+	while (true) {
 		if (tokens[end + 1]?.kind === "str") end++;
 		else if (text(end + 1) === "+" && tokens[end + 2]?.kind === "str") end += 2;
 		else return end;

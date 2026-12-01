@@ -1465,7 +1465,7 @@ function sayVerdict(w, state, v) {
 /** @param {WaitRun} w @returns {Promise<number>} */
 async function waitLoop(w) {
 	const deadline = Date.now() + w.ceiling * 1000;
-	for (;;) {
+	while (true) {
 		const pause = Math.min(WAIT_POLL_S * 1000, deadline - Date.now());
 		await new Promise((r) => setTimeout(r, Math.max(0, pause)));
 		const poll = pollWait(w);

@@ -22,7 +22,7 @@ function parseCauseShas(text) {
 		/** @type {string[]} */
 		const shas = [];
 		let rest = CAUSE_LINE.exec(line)?.[1] ?? "";
-		for (;;) {
+		while (true) {
 			const [token, sha, comma] = NEXT_SHA.exec(rest) ?? [];
 			if (token === undefined || sha === undefined) return shas;
 			shas.push(sha);

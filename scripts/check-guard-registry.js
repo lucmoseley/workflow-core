@@ -1035,7 +1035,7 @@ function regionsIn(text) {
 	/** @type {{ unterminated: boolean, body: string, startLine: number, from?: number, to?: number }[]} */
 	const out = [];
 	let from = 0;
-	for (;;) {
+	while (true) {
 		const b = text.indexOf(BEGIN, from);
 		if (b === -1) break;
 		const e = text.indexOf(END, b);

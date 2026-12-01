@@ -149,7 +149,7 @@ function budgetOf({
 function chainOf(lookup, sessionId) {
 	const seen = new Set([sessionId]);
 	let id = sessionId;
-	for (;;) {
+	while (true) {
 		const parent = lookup({ sessionId: id })?.copyOf;
 		if (!parent || seen.has(parent)) return { root: id, depth: seen.size - 1 };
 		seen.add(parent);

@@ -53,7 +53,7 @@ function act(ports, { task, log, waitMs, renew = false }) {
 	}
 	const deadline = ports.now() + waitMs;
 	let renewAt = ports.now() + RENEW_MS;
-	for (;;) {
+	while (true) {
 		const lines = logLines(ports.readLog(log));
 		if (lines.length > before) return lines.at(-1) ?? null;
 		if (ports.now() >= deadline) {

@@ -33,7 +33,7 @@ const LOOP_HOLD_POLL_MS = 50;
  */
 function awaitLoopHold({ pid, file, holder, hasHeld, isAlive, now, sleep }) {
 	const deadline = now() + LOOP_HOLD_WAIT_MS;
-	for (;;) {
+	while (true) {
 		const held = holder();
 		if (held === pid) return null;
 		const alive = isAlive();

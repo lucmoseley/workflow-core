@@ -935,7 +935,7 @@ function fetchRunReach(rev, dir, self) {
 	/** @type {Set<string>} */
 	const asked = new Set();
 	let want = readRunReach(self.root)(self.rel).files;
-	for (;;) {
+	while (true) {
 		const todo = want.filter((p) => !asked.has(p));
 		if (todo.length === 0) return;
 		for (const p of todo) asked.add(p);

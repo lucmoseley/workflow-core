@@ -1075,7 +1075,7 @@ function scanHeredocBody(
 ) {
 	const { text } = st;
 	let pos = from;
-	for (;;) {
+	while (true) {
 		const end = upTo(text, "\n", pos);
 		const body = text.slice(pos, end);
 		const done = (strip ? body.replace(/^\t+/, "") : body) === word;

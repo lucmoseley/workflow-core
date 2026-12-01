@@ -1,5 +1,5 @@
 {
-	"$schema": "https://biomejs.dev/schemas/2.5.15/schema.json",
+	"$schema": "https://biomejs.dev/schemas/2.6.9/schema.json",
 	"vcs": {
 		"enabled": true,
 		"clientKind": "git",
@@ -64,7 +64,10 @@
 				"useFlatMap": "error",
 				"useIndexOf": "error",
 				"useOptionalChain": "error",
-				"useWhile": "error"
+				"useWhile": "error",
+				"noExcessiveNestedCallbacks": "error",
+				"useArraySome": "error",
+				"useRegexpTest": "error"
 			},
 			"correctness": {
 				"noBeforeInteractiveScriptOutsideDocument": "error",
@@ -105,7 +108,8 @@
 				"useVueValidVOn": "error",
 				"useVueValidVOnce": "error",
 				"useVueValidVPre": "error",
-				"useVueValidVText": "error"
+				"useVueValidVText": "error",
+				"useReactAsyncServerFunction": "error"
 			},
 			"performance": {
 				"noBarrelFile": "error",
@@ -116,11 +120,13 @@
 				"noSyncScripts": "error",
 				"noUnwantedPolyfillio": "error",
 				"useGoogleFontPreconnect": "error",
-				"useVueVapor": "error"
+				"useVueVapor": "error",
+				"useDomNodeTextContent": "error"
 			},
 			"security": {
 				"noDangerouslySetInnerHtml": "error",
-				"noDangerouslySetInnerHtmlWithChildren": "error"
+				"noDangerouslySetInnerHtmlWithChildren": "error",
+				"useIframeSandbox": "error"
 			},
 			"style": {
 				"noDoneCallback": "error",
@@ -206,7 +212,11 @@
 				"useVueConsistentVOnStyle": "error",
 				"useVueDefineMacrosOrder": "error",
 				"useVueHyphenatedAttributes": "error",
-				"useVueMultiWordComponentNames": "error"
+				"useVueMultiWordComponentNames": "error",
+				"noTopLevelLiterals": "error",
+				"useReduceTypeParameter": "error",
+				"useTestHooksInOrder": "error",
+				"useTestHooksOnTop": "error"
 			},
 			"suspicious": {
 				"noAlert": "error",
@@ -246,23 +256,13 @@
 				"useNumberToFixedDigitsArgument": "error",
 				"useRequiredScripts": "error",
 				"useStaticResponseMethods": "error",
-				"useStrictMode": "error"
-			},
-			"nursery": {
+				"useStrictMode": "error",
 				"noDuplicateSelectors": "error",
 				"noEmptyObjectKeys": "error",
-				"noExcessiveNestedCallbacks": "error",
-				"noFloatingPromises": "error",
 				"noIdenticalTestTitle": "error",
-				"noImpliedEval": "error",
 				"noJsxLeakedDollar": "error",
 				"noLoopFunc": "error",
-				"noMisleadingReturnType": "error",
-				"noMisusedPromises": "error",
 				"noReactStringRefs": "error",
-				"noTopLevelLiterals": "error",
-				"noUndeclaredClasses": "error",
-				"noUnsafePlusOperands": "error",
 				"noUntrustedLicenses": {
 					"level": "error",
 					"options": {
@@ -286,20 +286,20 @@
 							"AGPL-3.0-or-later"
 						]
 					}
-				},
-				"useArraySome": "error",
+				}
+			},
+			"nursery": {
+				"noFloatingPromises": "error",
+				"noImpliedEval": "error",
+				"noMisleadingReturnType": "error",
+				"noMisusedPromises": "error",
+				"noUndeclaredClasses": "error",
+				"noUnsafePlusOperands": "error",
 				"useAwaitThenable": "error",
 				"useDisposables": "error",
-				"useDomNodeTextContent": "error",
 				"useExhaustiveSwitchCases": "error",
-				"useIframeSandbox": "error",
 				"useIncludes": "error",
-				"useReactAsyncServerFunction": "error",
-				"useReduceTypeParameter": "error",
-				"useRegexpTest": "error",
-				"useStringStartsEndsWith": "error",
-				"useTestHooksInOrder": "error",
-				"useTestHooksOnTop": "error"
+				"useStringStartsEndsWith": "error"
 			}
 		}
 	},
@@ -426,6 +426,16 @@
 	"javascript": {
 		"formatter": {
 			"quoteStyle": "double"
+		}
+	},
+	"markdown": {
+		"formatter": {
+			"enabled": false
+		}
+	},
+	"yaml": {
+		"formatter": {
+			"enabled": false
 		}
 	},
 	"assist": {

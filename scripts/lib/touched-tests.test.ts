@@ -956,10 +956,10 @@ process.stdout.write(JSON.stringify(r.changed));
 
 describe("a touched selection over 120 collected files is bounded (#5878)", () => {
 	const pad = (i: number) => String(i).padStart(3, "0");
-	const R = (i: number) => `t/r${pad(i)}.test.ts`;
-	const S = (i: number) => `f/s${pad(i)}.test.ts`;
-	const P = (i: number) => `py/test_p${pad(i)}.py`;
-	const span = (n: number, from = 0, name = R) =>
+	const testFile = (i: number) => `t/r${pad(i)}.test.ts`;
+	const suiteFile = (i: number) => `f/s${pad(i)}.test.ts`;
+	const pyFile = (i: number) => `py/test_p${pad(i)}.py`;
+	const span = (n: number, from = 0, name = testFile) =>
 		Array.from({ length: n }, (_, i) => name(from + i));
 	const Sibling = "z/unit.test.ts";
 	const PySibling = "py/test_pbig.py";
@@ -979,9 +979,11 @@ describe("a touched selection over 120 collected files is bounded (#5878)", () =
 		[ByChecker]: "export {};\n",
 		...Object.fromEntries(span(130).map((t) => [t, "export {};\n"])),
 		...Object.fromEntries(
-			span(130, 0, S).map((t) => [t, 'import "../lib/big.js";\n']),
+			span(130, 0, suiteFile).map((t) => [t, 'import "../lib/big.js";\n']),
 		),
-		...Object.fromEntries(span(130, 0, P).map((t) => [t, "import pbig\n"])),
+		...Object.fromEntries(
+			span(130, 0, pyFile).map((t) => [t, "import pbig\n"]),
+		),
 	};
 	const fixture = defineTemplate((dir) => seed(dir, BoundFiles));
 	let tree: string;
@@ -1017,41 +1019,41 @@ describe("a touched selection over 120 collected files is bounded (#5878)", () =
 	it("keeps 120 of 121, leaves 1 to the lander, returns the pre-bound count and names all three counts in the banner", () => {
 		const r = pick(["hub.md"], { "hub.md": span(121) });
 		expect(r.files).toEqual(span(120));
-		expect(r.leftOut).toEqual([R(120)]);
+		expect(r.leftOut).toEqual([testFile(120)]);
 		expect(r.boundedFrom).toBe(121);
 		expect(boundLine(r.banner)).toEqual([
 			"LEFT TO THE LANDER — this work selects 121 test files, over the touched run's bound of 120; the 120 nearest the change run, and the lander's full suite runs the other 1 (#5878):",
 		]);
-		expect(r.banner).toContain(`\n  ${R(120)}\n`);
+		expect(r.banner).toContain(`\n  ${testFile(120)}\n`);
 		expect(r.banner).toContain("TOUCHED TESTS ONLY — 120 test file(s)");
 	});
 
 	it("gives the same files for the same tree and diff whatever order the changed paths and their readers arrive in", () => {
 		const r = pick(["hub.md", "narrow.md"], {
 			"hub.md": span(130),
-			"narrow.md": [R(129), R(64)],
+			"narrow.md": [testFile(129), testFile(64)],
 		});
 		expect(
 			pick(["narrow.md", "hub.md"], {
-				"narrow.md": [R(64), R(129)],
+				"narrow.md": [testFile(64), testFile(129)],
 				"hub.md": span(130).reverse(),
 			}).files,
 		).toEqual(r.files);
-		expect(r.files).toEqual([...span(119), R(129)]);
+		expect(r.files).toEqual([...span(119), testFile(129)]);
 	});
 
 	it("keeps a test the session edited, under the bound, where ranking would drop it", () => {
-		const r = pick(["hub.md", R(129)], { "hub.md": span(130) });
-		expect(r.files).toEqual([...span(119), R(129)]);
+		const r = pick(["hub.md", testFile(129)], { "hub.md": span(130) });
+		expect(r.files).toEqual([...span(119), testFile(129)]);
 		expect(r.leftOut).toEqual(span(10, 119));
 	});
 
 	it("caps the edited tests at 120 where they alone exceed it, ranked as the rest are, leaving every other selected file out, worded for that case (#5995)", () => {
 		const r = pick(["hub.md", "narrow.md", ...span(125)], {
 			"hub.md": span(130),
-			"narrow.md": [R(124)],
+			"narrow.md": [testFile(124)],
 		});
-		expect(r.files).toEqual([...span(119), R(124)]);
+		expect(r.files).toEqual([...span(119), testFile(124)]);
 		expect(r.leftOut).toEqual([...span(5, 119), ...span(5, 125)]);
 		expect(r.boundedFrom).toBe(130);
 		expect(boundLine(r.banner)).toEqual([
@@ -1072,15 +1074,15 @@ describe("a touched selection over 120 collected files is bounded (#5878)", () =
 			"hub.md": [...span(121), Sibling],
 		});
 		expect(r.files).toContain(Sibling);
-		expect(r.leftOut).toEqual([R(119), R(120)]);
+		expect(r.leftOut).toEqual([testFile(119), testFile(120)]);
 	});
 
 	it("ranks a narrowly read path's reader above a hub's", () => {
 		const r = pick(["hub.md", "narrow.md"], {
 			"hub.md": span(130),
-			"narrow.md": [R(129)],
+			"narrow.md": [testFile(129)],
 		});
-		expect(r.files).toContain(R(129));
+		expect(r.files).toContain(testFile(129));
 		expect(r.leftOut).toEqual(span(10, 119));
 	});
 
@@ -1114,15 +1116,15 @@ describe("a touched selection over 120 collected files is bounded (#5878)", () =
 			{ loadEdges: failing, renderEdges: failing },
 		);
 		expect(r.banner).toContain("FELL BACK");
-		expect(r.files).toEqual(span(120, 0, S));
-		expect(r.leftOut).toEqual(span(10, 120, S));
+		expect(r.files).toEqual(span(120, 0, suiteFile));
+		expect(r.leftOut).toEqual(span(10, 120, suiteFile));
 		expect(r.boundedFrom).toBe(130);
 	});
 
 	it("bounds and ranks a bare `npm run test:py` the same way, keeping its sibling-named test", () => {
 		const r = pick(["py/pbig.py"], {}, { suite: "pytest" });
-		expect(r.files).toEqual([...span(119, 0, P), PySibling]);
-		expect(r.leftOut).toEqual(span(11, 119, P));
+		expect(r.files).toEqual([...span(119, 0, pyFile), PySibling]);
+		expect(r.leftOut).toEqual(span(11, 119, pyFile));
 		expect(r.boundedFrom).toBe(131);
 		expect(boundLine(r.banner)).toHaveLength(1);
 	});
@@ -1165,6 +1167,6 @@ describe("a touched selection over 120 collected files is bounded (#5878)", () =
 			look: (files: string[]) => ({ run: files, refused: [], notice: null }),
 		});
 		expect(coverage).toMatchObject({ touched: 120 });
-		expect(coverage.files).not.toContain(R(125));
+		expect(coverage.files).not.toContain(testFile(125));
 	});
 });

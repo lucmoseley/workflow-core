@@ -47,7 +47,7 @@ const storeDir = () => refillPath(".headless-runs");
  */
 function freshRunDir() {
 	fs.mkdirSync(storeDir(), { recursive: true });
-	for (;;) {
+	while (true) {
 		const jobId = crypto.randomBytes(JOB_ID_BYTES).toString("hex");
 		const dir = path.join(storeDir(), jobId);
 		try {

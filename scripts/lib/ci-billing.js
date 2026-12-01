@@ -414,7 +414,8 @@ function dailySeries(perDay, since, until) {
  */
 function clampUntil(until, now = new Date()) {
 	const last = new Date(now.getTime() - 86_400_000).toISOString().slice(0, 10);
-	return until > last ? last : until;
+	if (until > last) return last;
+	return until;
 }
 
 /**

@@ -15,7 +15,7 @@ function readFdAll(fd) {
 	const chunks = [];
 	const buf = Buffer.alloc(CHUNK);
 	const stall = { ms: 0 };
-	for (;;) {
+	while (true) {
 		let n;
 		try {
 			n = fs.readSync(fd, buf, 0, buf.length, null);

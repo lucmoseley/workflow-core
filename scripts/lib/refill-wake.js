@@ -125,7 +125,7 @@ async function runTicks(
 	/** @type {Wake} */
 	let wake = { woken: false, sessions: [] };
 	let rechecking = false;
-	for (;;) {
+	while (true) {
 		const { done, agents } = await tick(wake);
 		if (done) return;
 		if (

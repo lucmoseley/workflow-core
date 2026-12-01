@@ -22,7 +22,7 @@ const POLL_MS = 5;
 function withDirLock(lock, fn, now = Date.now) {
 	const deadline = now() + LOCK_WAIT_MS;
 	let held = false;
-	for (;;) {
+	while (true) {
 		try {
 			fs.mkdirSync(lock);
 			held = true;

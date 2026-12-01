@@ -68,7 +68,7 @@ async function confirmStopped(
 		fs.existsSync(path.join(ports.procRoot, String(hostPid)));
 	const deadline = ports.now() + ceilingS * 1000;
 	const poll = Math.min(1000, (ceilingS * 1000) / 5);
-	for (;;) {
+	while (true) {
 		const listing = listedAgents({ run: ports.oracle });
 		const how = stopConfirmation(listing, sessionId, requireGone, hostRuns);
 		if (how) return { how };

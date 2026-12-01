@@ -280,7 +280,7 @@ async function follow(target, j, dropMarker) {
 		return null;
 	};
 	try {
-		for (;;) {
+		while (true) {
 			const outcome = step();
 			if (outcome) return outcome;
 			await j.sleepFn(j.pollMs);
@@ -353,7 +353,7 @@ function removeOrphanedRunFiles(target, j) {
  * @returns {Promise<number | { lost: true } | null>}
  */
 async function tryJoin(j, leaveSeat, fallingBack) {
-	for (;;) {
+	while (true) {
 		const target = findJoinable(j, fallingBack);
 		if (!target) return null;
 		const entered = enterJoin(target, j);
@@ -376,7 +376,7 @@ async function joinOrSeat(joining, seat, reseat) {
 	const j = withJoiningDefaults(joining);
 	/** @type {S | null} */
 	let current = seat;
-	for (;;) {
+	while (true) {
 		const joined = await tryJoin(j, current?.leave ?? noop, current === null);
 		if (typeof joined === "number") return { code: joined };
 		if (joined !== null) current = null;

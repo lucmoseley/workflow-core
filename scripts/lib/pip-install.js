@@ -282,7 +282,7 @@ function keyPath(spelt) {
 	/** @type {string[]} */
 	const keys = [];
 	const part = new RegExp(KEY_PART_RE.source, "y");
-	for (;;) {
+	while (true) {
 		const m = part.exec(spelt);
 		if (m === null) return null;
 		keys.push(m[1] ?? m[2] ?? requiredGroup(m, 3, KEY_PART_RE));

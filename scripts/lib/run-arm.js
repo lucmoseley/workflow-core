@@ -1080,7 +1080,7 @@ function runLoop(p, { o, planned, limitMs }) {
 	const startedAt = p.clock();
 	let lastHeld = "";
 	let failed = 0;
-	for (;;) {
+	while (true) {
 		const live = refuseGoneCli(p, planned.cli, o.root);
 		if ("exit" in live) return live.exit;
 		const { cli } = live;

@@ -63,7 +63,7 @@ const SETTLE_RETRY_MS = 30 * 1000;
  */
 async function levelUntilCarried({ carried, level, wait, now }) {
 	const deadline = now() + SETTLE_DEADLINE_MS;
-	for (;;) {
+	while (true) {
 		const failed = level();
 		if (carried()) return { carried: true };
 		if (now() >= deadline) return { carried: false, failed };

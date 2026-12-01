@@ -364,7 +364,7 @@ function joinRuns(incidents) {
  */
 function readIncidents(sinceMs) {
 	let start = sinceMs - INCIDENT_GAP_MS;
-	for (;;) {
+	while (true) {
 		const { text, why } = readJournal(start);
 		if (why !== null) return { incidents: [], why };
 		const all = groupIncidents(parseSignals(text));

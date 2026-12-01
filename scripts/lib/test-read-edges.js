@@ -879,7 +879,7 @@ const SOURCE_ARG =
  */
 function expandDefaults(s) {
 	let out = s;
-	for (;;) {
+	while (true) {
 		const m = /\$\{[A-Za-z_][A-Za-z0-9_]*:?-/.exec(out);
 		if (!m) return out;
 		let depth = 1;
@@ -1150,7 +1150,7 @@ function openOf(scan, close) {
 function receiverOf(scan, dot) {
 	const src = scan.source;
 	let at = dot;
-	for (;;) {
+	while (true) {
 		const head = linkStart(scan, lastNonSpace(src, at - 1));
 		if (head === -1) return null;
 		const k = lastNonSpace(src, head - 1);

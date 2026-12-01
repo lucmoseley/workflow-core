@@ -18,7 +18,7 @@ function* streamRecords(file, tier, chunkSize = 1 << 20) {
 	try {
 		const buf = Buffer.alloc(chunkSize);
 		let carry = "";
-		for (;;) {
+		while (true) {
 			const read = fs.readSync(fd, buf, 0, chunkSize, null);
 			if (read === 0) break;
 			const lines = (carry + buf.toString("utf8", 0, read)).split("\n");

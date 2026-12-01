@@ -1778,7 +1778,7 @@ function load(run, word, { sourced = false } = {}) {
  */
 function runWords(words, scope) {
 	let k = 0;
-	for (;;) {
+	while (true) {
 		const w = words[k]?.text ?? "";
 		const valued = SH_WRAPPERS.get(w);
 		if (SH_RESERVED.has(w) || SH_ASSIGN.test(w) || isLiteralArray(w, scope))

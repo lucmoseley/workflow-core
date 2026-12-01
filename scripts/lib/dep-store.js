@@ -42,7 +42,7 @@ const WARM_FAILED = ".warm.failed";
  */
 function takeBuildLock(lock, store, noWait) {
 	const deadline = Date.now() + INSTALL_TIMEOUT_MS;
-	for (;;) {
+	while (true) {
 		if (writeLock(lock)) return true;
 		if (fs.existsSync(path.join(store, "node_modules"))) return false;
 		const holder = readLockHolder(lock);
