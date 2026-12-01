@@ -7,7 +7,7 @@ const { now: clockNow } = require("./clock.js");
 const { readJsonl } = require("./jsonl.js");
 const { refillPath } = require("./refill-dir.js");
 const { REPO_QUALIFIER } = require("./exempt-markers.js");
-const { isSameRepo } = require("./issue-ref.js");
+const { isSameRepo } = require("./issue-ref.mts");
 const {
 	UPSTREAM_CODE_REPO,
 	UPSTREAM_TRACKER,

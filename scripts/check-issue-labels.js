@@ -21,7 +21,11 @@ const {
 	gateRefsOf,
 } = require("./lib/issue-gate");
 const { readBasisFaults, unreadNote } = require("./lib/basis-cited-read");
-const { isInOtherRepo, parseRepoOfUrl, refLabel } = require("./lib/issue-ref");
+const {
+	isInOtherRepo,
+	parseRepoOfUrl,
+	refLabel,
+} = require("./lib/issue-ref.mts");
 const { readShipped } = require("./lib/shipped-tickets");
 const {
 	isHeldWithoutReads,

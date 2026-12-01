@@ -23,7 +23,7 @@ const {
 	stringMembers,
 } = require("./lib/json-shape.mts");
 const { gateRefsOf } = require("./lib/issue-gate.js");
-const { refKey } = require("./lib/issue-ref.js");
+const { refKey } = require("./lib/issue-ref.mts");
 const { readLinksMany } = require("./lib/link-batch.js");
 const { ORIGIN_LABELS, originLabel } = require("./lib/issue-origin.js");
 const { readParkMarkers } = require("./lib/parked.js");

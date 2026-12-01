@@ -1,5 +1,5 @@
 const path = require("node:path");
-const { refKey } = require("./issue-ref.js");
+const { refKey } = require("./issue-ref.mts");
 const { buildNotice, isNotice } = require("./refill-notice.js");
 
 /** @typedef {import("./refill-notice.js").Notice} Notice */

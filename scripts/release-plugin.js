@@ -40,7 +40,7 @@ const {
 } = require("./lib/refill-repos.js");
 const { isCoreHost } = require("./lib/plugin-state.js");
 const { caught } = require("./lib/caught.js");
-const { isSameRepo } = require("./lib/issue-ref.js");
+const { isSameRepo } = require("./lib/issue-ref.mts");
 
 const MIGRATION_LABEL = takesLabel("implement");
 const HOLD_REL = `${MIGRATIONS_DIR}/hold.txt`;

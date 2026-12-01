@@ -1,6 +1,6 @@
 const { ghDefaultRepo, ghGetRetrying, ghOpenIssues } = require("./gh");
 const { isGateHolding } = require("./issue-gate");
-const { isInOtherRepo } = require("./issue-ref");
+const { isInOtherRepo } = require("./issue-ref.mts");
 const { judgeProseRefs, proseRefsOf } = require("./prose-blockers");
 const { asObject, objectsOrThrow } = require("./json-shape.mts");
 

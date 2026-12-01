@@ -11,7 +11,7 @@ interface ScannedRef {
 	name: string | null;
 	number: number;
 }
-const { REF_FORMS, SECTION, scanIssueRefs } = require("./issue-ref.js") as {
+const { REF_FORMS, SECTION, scanIssueRefs } = require("./issue-ref.mts") as {
 	REF_FORMS: Record<"identifier" | "citation" | "blocker", object>;
 	SECTION: RegExp;
 	scanIssueRefs: (text: string, form: object) => ScannedRef[];
@@ -124,7 +124,7 @@ describe("scanIssueRefs finds what each caller's regex found", () => {
 describe("scanIssueRefs stays linear", () => {
 	it("scans 50,000-character prefix runs in every form before the hang timeout kills it", () => {
 		const child = `
-const { REF_FORMS, scanIssueRefs } = require(${JSON.stringify(path.join(__dirname, "issue-ref.js"))});
+const { REF_FORMS, scanIssueRefs } = require(${JSON.stringify(path.join(__dirname, "issue-ref.mts"))});
 const runs = ["a.", "a/", "a-", "#1.", "§1-", "&a."].map((r) => r.repeat(50000 / r.length));
 for (const form of Object.values(REF_FORMS))
 	for (const run of runs) scanIssueRefs(run, form);
@@ -139,7 +139,7 @@ for (const form of Object.values(REF_FORMS))
 });
 
 describe("a ref read from an API URL", () => {
-	const { isInOtherRepo, parseIssueRef, refLabel } = require("./issue-ref.js");
+	const { isInOtherRepo, parseIssueRef, refLabel } = require("./issue-ref.mts");
 
 	it("reads an API URL naming the child's own repo as that repo, not another", () => {
 		const ref = parseIssueRef("https://api.github.com/repos/o/r/issues/20");

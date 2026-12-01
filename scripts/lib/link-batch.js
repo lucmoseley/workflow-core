@@ -6,7 +6,7 @@ const {
 	ISSUE_READ_CONCURRENCY,
 } = require("./gh");
 const { caught, orFallback } = require("./caught.js");
-const { parseRepoOfUrl } = require("./issue-ref.js");
+const { parseRepoOfUrl } = require("./issue-ref.mts");
 const {
 	asObject,
 	labelNames,

@@ -125,7 +125,7 @@ describe("refill-loop.js status's per-call cost (#4821)", () => {
 			"lib/is-under.mts",
 			"lib/issue-gate.js",
 			"lib/issue-origin.js",
-			"lib/issue-ref.js",
+			"lib/issue-ref.mts",
 			"lib/job-paths.js",
 			"lib/json-shape.mts",
 			"lib/jsonl.js",

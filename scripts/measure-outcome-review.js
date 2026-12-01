@@ -35,7 +35,7 @@ const {
 	stringMembers,
 	stringOrUndefined,
 } = require("./lib/json-shape.mts");
-const { parseQualifiedRef } = require("./lib/issue-ref");
+const { parseQualifiedRef } = require("./lib/issue-ref.mts");
 const { readNeedles, readSubagentFiles } = require("./lib/guard-fires");
 const { subagentDirOf } = require("./lib/transcript");
 const { escapeRe } = require("./lib/regex-group.mts");

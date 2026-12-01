@@ -14,7 +14,7 @@ const { ghAsync } = require("./gh.js");
 const { caught } = require("./caught.js");
 const { objectsOrThrow } = require("./json-shape.mts");
 const { RELEASE_BUMP_LABEL } = require("./issue-origin.js");
-const { refKey } = require("./issue-ref.js");
+const { refKey } = require("./issue-ref.mts");
 const { buildGoalRead, buildShortlistGoal } = require("./refill-goal.js");
 const { FALLBACK_MS } = require("./refill-wake.js");
 

@@ -3,7 +3,7 @@ const {
 	readRestLinks,
 	parseRestRow,
 } = require("./link-batch.js");
-const { isInOtherRepo } = require("./issue-ref.js");
+const { isInOtherRepo } = require("./issue-ref.mts");
 
 /** @typedef {import("./blocker-graph").Edge} Edge */
 /** @typedef {import("./blocker-graph").EdgesRead} EdgesRead */

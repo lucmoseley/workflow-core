@@ -1,5 +1,5 @@
 const { readLinksMany } = require("./link-batch.js");
-const { refKey, refLabel } = require("./issue-ref.js");
+const { refKey, refLabel } = require("./issue-ref.mts");
 const { gateRefsOf } = require("./issue-gate.js");
 
 /** @typedef {{repo: string, number: number}} Ref */

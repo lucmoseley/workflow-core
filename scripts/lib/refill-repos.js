@@ -10,7 +10,7 @@ const {
 const { caught } = require("./caught.js");
 const { withoutTestClocks } = require("./clock.js");
 const { readLandingOffWhy } = require("./landing-pin.js");
-const { isSameRepo } = require("./issue-ref.js");
+const { isSameRepo } = require("./issue-ref.mts");
 
 /**
  * @typedef {{root: string, why: string}} LeftOut

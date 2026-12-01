@@ -1,7 +1,7 @@
-const { isInOtherRepo, refKey, refLabel } = require("./issue-ref.js");
+const { isInOtherRepo, refKey, refLabel } = require("./issue-ref.mts");
 const { judgeProseRefs, proseRefsOf } = require("./prose-blockers.js");
 
-/** @typedef {import("./issue-ref.js").IssueRef} IssueRef */
+/** @typedef {import("./issue-ref.mts").IssueRef} IssueRef */
 /**
  * @typedef {IssueRef & {state: string, title: string, url: string, labels: string[], body: string}} Edge
  */

@@ -1,9 +1,9 @@
 const { heldIssues } = require("./arbiter-issue-claims.js");
 const { homeDir, readCheckoutTracking } = require("./refill-repos.js");
 const { MAP_LABEL } = require("./issue-gate.js");
-const { isInOtherRepo, parseIssueRef, refLabel } = require("./issue-ref.js");
+const { isInOtherRepo, parseIssueRef, refLabel } = require("./issue-ref.mts");
 
-/** @typedef {import("./issue-ref.js").IssueRef} IssueRef */
+/** @typedef {import("./issue-ref.mts").IssueRef} IssueRef */
 /** @typedef {ReturnType<typeof heldIssues>} Held */
 /** @typedef {Parameters<typeof heldIssues>[0]} Listed */
 

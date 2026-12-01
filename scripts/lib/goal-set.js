@@ -4,9 +4,9 @@ const {
 	parseIssueRef,
 	refKey,
 	refLabel,
-} = require("./issue-ref.js");
+} = require("./issue-ref.mts");
 
-/** @typedef {import("./issue-ref.js").IssueRef} IssueRef */
+/** @typedef {import("./issue-ref.mts").IssueRef} IssueRef */
 
 /**
  * @template {{number: number, parent?: string|null}} I

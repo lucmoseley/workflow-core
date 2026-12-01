@@ -10,7 +10,7 @@ const {
 	parseRepoOfUrl,
 	refKey,
 	refLabel,
-} = require("./issue-ref.js");
+} = require("./issue-ref.mts");
 const { resolveKey } = require("./workflow-core-config.js");
 const { caught } = require("./caught.js");
 const { docPath } = require("./script-path.js");

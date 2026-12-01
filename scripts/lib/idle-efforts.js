@@ -7,7 +7,7 @@ const {
 const { buildProbeHeldRoots, PROBE_HELD } = require("./launch-room.js");
 const { PARKED_LABEL, newestMarkerListing } = require("./parked.js");
 const { takesLabel, takesOf } = require("./takes-label.js");
-const { refKey } = require("./issue-ref.js");
+const { refKey } = require("./issue-ref.mts");
 const { isGateHolding } = require("./issue-gate.js");
 const { scriptPath } = require("./script-path.js");
 const { URGENT_LABEL } = require("./urgent-label.js");

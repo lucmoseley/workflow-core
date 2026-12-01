@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
 const { execGit } = require("./git.js");
-const { REF_FORMS, scanIssueRefs } = require("./issue-ref.js");
+const { REF_FORMS, scanIssueRefs } = require("./issue-ref.mts");
 const { isCoreHost } = require("./plugin-state.js");
 
 const TRAILING_CITE = /\(([^()]*)\)[ \t]*$/;

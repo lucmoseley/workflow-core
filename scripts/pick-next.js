@@ -36,7 +36,11 @@ const idSeam = require("./lib/session-id");
 const { MAP_LABEL } = require("./lib/issue-gate");
 const { parentVerdictOf } = require("./lib/parent-claims");
 const { URGENT_LABEL, isPassingDown } = require("./lib/urgent-label.js");
-const { isInOtherRepo, parseIssueRef, refLabel } = require("./lib/issue-ref");
+const {
+	isInOtherRepo,
+	parseIssueRef,
+	refLabel,
+} = require("./lib/issue-ref.mts");
 const blockerGraph = require("./lib/blocker-graph");
 const {
 	blockedByMany,
@@ -266,7 +270,7 @@ function parseEnriching(i, home) {
 }
 
 /**
- * @param {import("./lib/issue-ref").IssueRef} ref
+ * @param {import("./lib/issue-ref.mts").IssueRef} ref
  * @returns {Promise<{ok: false, error: string} | {ok: true, issue: import("./lib/blocker-graph").Edge}>}
  */
 async function readIssueIn(ref) {
@@ -278,7 +282,7 @@ async function readIssueIn(ref) {
 }
 
 /**
- * @param {import("./lib/issue-ref").IssueRef} ref
+ * @param {import("./lib/issue-ref.mts").IssueRef} ref
  * @returns {Promise<import("./lib/blocker-graph").EdgesRead>}
  */
 async function readSubIssuesOf(ref) {
@@ -1907,7 +1911,7 @@ const ownRepoOf = (issues) => issues.find((i) => i.repo)?.repo ?? listRepo();
 
 /**
  * @param {string|null} ownRepo
- * @returns {(ref: import("./lib/issue-ref").IssueRef) => boolean}
+ * @returns {(ref: import("./lib/issue-ref.mts").IssueRef) => boolean}
  */
 const readIsQueued = (ownRepo) =>
 	REPO === REPO_DEFAULT
