@@ -413,6 +413,10 @@ jobs:
           # repo has no such file, so the path is named explicitly.
           cache-dependency-path: requirements-dev.txt
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "^24.12.0"
+
       # Hash-checking mode, which the hashes in requirements-dev.txt switch on
       # by themselves; the flag makes a hashless file fail rather than install
       # unchecked. Wheels only, so no sdist's build script runs here.
@@ -435,16 +439,14 @@ jobs:
       # pytest exits non-zero on any failing test. As above, and with no `if:` —
       # a failing test fails the build.
       # Collection is pinned to scripts/ by pytest.ini. Invoked through npm rather
-      # than pytest directly so CI exercises the same one command a local run uses —
-      # no setup-node step is needed for it: the runner ships node and npm, and
+      # than pytest directly so CI exercises the same one command a local run uses;
       # `run-pytest.js` reads nothing out of node_modules. `--full`, since a bare
       # run in a clean checkout selects no touched test (#3508).
       - name: Pytest
         run: npm run test:py -- --full
 
       # Base §N5 over every program-routed .py, through the pre-commit gate's
-      # own walk and routing (#1830). Node is preinstalled on the runner, and
-      # the checker needs no npm dependency.
+      # own walk and routing (#1830). The checker needs no npm dependency.
       - name: Swallowed errors
         if: ${{ !cancelled() }}
         run: node scripts/check-swallowed-errors.js --all
