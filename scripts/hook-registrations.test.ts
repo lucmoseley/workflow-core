@@ -415,6 +415,13 @@ const REGISTRATIONS: Registration[] = [
 		covers: [],
 	},
 	{
+		// #6217
+		event: "SessionStart",
+		id: "scripts/inject-job-scratch-path.js",
+		matcher: null,
+		covers: [],
+	},
+	{
 		event: "SessionStart",
 		id: "scripts/guard-main-checkout-job.js",
 		matcher: "startup|resume",
@@ -490,6 +497,27 @@ describe("hook registrations", () => {
 			`${id} has lost its timeout, so it now runs unbounded`,
 		).toBe("number");
 	});
+
+	// #6217
+	it.each(["hooks/hooks.json", "self-plugin/hooks/hooks.json"])(
+		"%s runs the job scratch-path notice at every SessionStart source, fail-open and short",
+		(file) => {
+			const settings = JSON.parse(
+				fs.readFileSync(path.join(__dirname, "..", file), "utf8"),
+			);
+			const found = registrationsOf(
+				"SessionStart",
+				"scripts/inject-job-scratch-path.js",
+				settings,
+			);
+			expect(found).toHaveLength(1);
+			expect(found[0].matcher ?? null).toBeNull();
+			expect(found[0].timeout).toBeLessThanOrEqual(10);
+			expect(buildCommandLine(found[0])).toMatch(
+				/^command -v node >\/dev\/null 2>&1 && node .*\/scripts\/inject-job-scratch-path\.js \|\| true$/,
+			);
+		},
+	);
 
 	it("pins every registration in the file, so a new hook cannot arrive unasserted", () => {
 		const unpinned = allRegistrations()
