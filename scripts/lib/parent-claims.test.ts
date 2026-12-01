@@ -3,14 +3,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { heldIssues } from "./arbiter-issue-claims.js";
 import {
 	writeAdopterCheckout,
 	writeIssueClaim,
 	writeTornClaim,
 } from "./claim-store-testkit";
-
-const { heldIssues } = require("./arbiter-issue-claims.js");
-const { holderName, parentVerdictOf } = require("./parent-claims.js");
+import { holderName, parentVerdictOf } from "./parent-claims.js";
 
 let dir = "";
 const configDir = () => path.join(dir, "home", ".claude");

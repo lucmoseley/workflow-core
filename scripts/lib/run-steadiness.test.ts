@@ -2,19 +2,16 @@
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { defineTemplate } from "./git-fixture";
-import { watched } from "./pass-store-testkit";
-
-const require = createRequire(import.meta.url);
-const {
+import { type Steadiness, watched } from "./pass-store-testkit";
+import {
 	isSteadyUnder,
 	readMovedSinceEnd,
 	readSteady,
-} = require("./run-steadiness.js");
+} from "./run-steadiness.js";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -47,7 +44,11 @@ function write(dir: string, file: string, text: string) {
 	fs.writeFileSync(path.join(dir, file), text);
 }
 
-const steadyOf = (steadiness: unknown, dir: string, paths: string[]) => {
+const steadyOf = (
+	steadiness: Steadiness | null,
+	dir: string,
+	paths: string[],
+) => {
 	const { isSteady } = readSteady(steadiness, dir, paths);
 	return paths.filter(isSteady);
 };

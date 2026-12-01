@@ -5,9 +5,10 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { sweptMarkers } from "./arbiter-testkit";
 import { foldCached } from "./pass-store.js";
-import type { JudgeIO } from "./unasked-rerun.js";
 import { judge } from "./unasked-rerun.js";
 import { rerunFixture, SID } from "./unasked-rerun-fixture";
+import { judgeIO } from "./unasked-rerun-io.js";
+import { BASE, fakeIO, HEAD, NEIGHBOUR } from "./unasked-rerun-io-fake.js";
 
 interface Verdict {
 	deny?: string;
@@ -15,21 +16,6 @@ interface Verdict {
 	why?: string;
 	unread?: string;
 }
-
-const { judgeIO } = require("./unasked-rerun-io.js") as {
-	judgeIO: (root: string) => JudgeIO;
-};
-const { BASE, fakeIO, HEAD, NEIGHBOUR } =
-	require("./unasked-rerun-io-fake.js") as {
-		BASE: string;
-		fakeIO: (picks?: Record<string, string>) => {
-			io: JudgeIO;
-			latches: { sessionId: string; at: string }[];
-			refusals: Record<string, unknown>[];
-		};
-		HEAD: string;
-		NEIGHBOUR: string;
-	};
 
 function judged(
 	command: string,

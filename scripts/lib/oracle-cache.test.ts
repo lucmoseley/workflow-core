@@ -3,22 +3,21 @@
 import type { spawn } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type * as Liveness from "./agent-liveness.js";
+import {
+	DISPLAY_MAX_AGE_MS,
+	listedAgents,
+	listedSessionIds,
+	readAgentsForBudget,
+	readAgentsForDisplay,
+	sharedSessionIds,
+} from "./agent-liveness.js";
 import { withStopClockLeft } from "./hook-deadline-testkit";
 import { keptSpawn } from "./kept-spawn.js";
-import type * as OracleCache from "./oracle-cache.js";
+import { acquire, release, waitForLeader, write } from "./oracle-cache.js";
 import { shellQuote } from "./sh-quote.mts";
-
-const cache = createRequire(__filename)(
-	"./oracle-cache.js",
-) as typeof OracleCache;
-const liveness = createRequire(__filename)(
-	"./agent-liveness.js",
-) as typeof Liveness;
 
 const hashOf = (key: string) =>
 	crypto.createHash("sha1").update(key).digest("hex").slice(0, 12);
@@ -86,19 +85,19 @@ const listing = (...sessionIds: string[]) =>
 describe("no plain TTL hit, for any strict caller (mantahostels#1960)", () => {
 	it("reflects a live failure on the second read rather than the first read's cached success", () => {
 		const fake = countingClaude(listing("a"));
-		const first = liveness.listedSessionIds();
+		const first = listedSessionIds();
 		expect(first.why).toBeUndefined();
 		expect(idsOf(first)).toEqual(["a"]);
 		fs.writeFileSync(fake.bin, "#!/bin/sh\nexit 3\n", { mode: 0o755 });
-		const second = liveness.listedSessionIds();
+		const second = listedSessionIds();
 		expect(second.ids).toBeUndefined();
 		expect(second.why).toContain("exit 3");
 	});
 
 	it("spawns the oracle again on a second read, even taken well inside the TTL", () => {
 		const fake = countingClaude(listing("a", "b"));
-		const first = liveness.listedAgents();
-		const second = liveness.listedAgents();
+		const first = listedAgents();
+		const second = listedAgents();
 		expect(sessionsOf(first)).toEqual(["a", "b"]);
 		expect(sessionsOf(second)).toEqual(["a", "b"]);
 		expect(fake.spawns()).toBe(2);
@@ -107,7 +106,7 @@ describe("no plain TTL hit, for any strict caller (mantahostels#1960)", () => {
 	it("writes no cache file at all under WFC_ORACLE_CACHE=0", () => {
 		vi.stubEnv("WFC_ORACLE_CACHE", "0");
 		const fake = countingClaude(listing("a"));
-		liveness.listedAgents();
+		listedAgents();
 		expect(fs.existsSync(cachePath(live(fake.bin)))).toBe(false);
 	});
 });
@@ -115,8 +114,8 @@ describe("no plain TTL hit, for any strict caller (mantahostels#1960)", () => {
 describe("the shared reading wait polls (#3561)", () => {
 	it("serves a second reader inside the TTL without a spawn", () => {
 		const fake = countingClaude(listing("a"));
-		expect(idsOf(liveness.sharedSessionIds())).toEqual(["a"]);
-		expect(idsOf(liveness.sharedSessionIds())).toEqual(["a"]);
+		expect(idsOf(sharedSessionIds())).toEqual(["a"]);
+		expect(idsOf(sharedSessionIds())).toEqual(["a"]);
 		expect(fake.spawns()).toBe(1);
 	});
 
@@ -128,7 +127,7 @@ describe("the shared reading wait polls (#3561)", () => {
 			JSON.stringify({ at: Date.now() - 1000, raw: listing("a") }),
 		);
 		fs.writeFileSync(fake.bin, "#!/bin/sh\nexit 3\n", { mode: 0o755 });
-		const r = liveness.sharedSessionIds();
+		const r = sharedSessionIds();
 		expect(r.ids).toBeUndefined();
 		expect(r.why).toContain("exit 3");
 	});
@@ -136,7 +135,7 @@ describe("the shared reading wait polls (#3561)", () => {
 	it("spawns past an unreadable record", () => {
 		const fake = countingClaude(listing("a"));
 		fs.writeFileSync(cachePath(live(fake.bin)), "{not json");
-		expect(idsOf(liveness.sharedSessionIds())).toEqual(["a"]);
+		expect(idsOf(sharedSessionIds())).toEqual(["a"]);
 		expect(fake.spawns()).toBe(1);
 	});
 
@@ -145,15 +144,15 @@ describe("the shared reading wait polls (#3561)", () => {
 		vi.stubEnv("WFC_ORACLE_CACHE_POLL_MS", "50");
 		const fake = countingClaude(listing("a"));
 		fs.mkdirSync(lockPath(live(fake.bin)));
-		const r = liveness.sharedSessionIds();
+		const r = sharedSessionIds();
 		expect(r.why).toMatch(/another reader is refreshing/);
 		expect(fake.spawns()).toBe(0);
 	});
 
 	it("is never served to a strict reader", () => {
 		const fake = countingClaude(listing("a"));
-		liveness.sharedSessionIds();
-		liveness.listedSessionIds();
+		sharedSessionIds();
+		listedSessionIds();
 		expect(fake.spawns()).toBe(2);
 	});
 
@@ -166,8 +165,8 @@ describe("the shared reading wait polls (#3561)", () => {
 				mode: 0o755,
 			},
 		);
-		expect(liveness.sharedSessionIds().why).toContain("exit 3");
-		const again = liveness.sharedSessionIds();
+		expect(sharedSessionIds().why).toContain("exit 3");
+		const again = sharedSessionIds();
 		expect(again.why).toMatch(/exit 3.*a shared reading/);
 		expect(fake.spawns()).toBe(1);
 	});
@@ -181,13 +180,13 @@ describe("the shared reading wait polls (#3561)", () => {
 		vi.stubEnv("WFC_CLAUDE_CONFIG_B", seatB);
 		const fake = countingClaude(listing("a"));
 		vi.stubEnv("CLAUDE_CONFIG_DIR", seatB);
-		liveness.sharedSessionIds();
+		sharedSessionIds();
 		const plan = fake.spawns();
 		vi.stubEnv("CLAUDE_CONFIG_DIR", seatA);
-		expect(idsOf(liveness.sharedSessionIds())).toEqual(["a"]);
+		expect(idsOf(sharedSessionIds())).toEqual(["a"]);
 		expect(fake.spawns()).toBe(plan);
 		vi.stubEnv("CLAUDE_CONFIG_DIR", overflow);
-		liveness.sharedSessionIds();
+		sharedSessionIds();
 		expect(fake.spawns()).toBeGreaterThan(plan);
 	});
 });
@@ -206,7 +205,7 @@ describe("the shown reading the refill panel polls (#4169)", () => {
 		vi.stubEnv("WFC_ORACLE_CACHE_TTL_MS", "50");
 		const fake = countingClaude(listing("a", "b"));
 		aged(fake.bin, 60_000);
-		const r = liveness.readAgentsForDisplay();
+		const r = readAgentsForDisplay();
 		expect(sessionsOf(r)).toEqual(["a"]);
 		expect(fake.spawns()).toBe(0);
 	});
@@ -214,13 +213,13 @@ describe("the shown reading the refill panel polls (#4169)", () => {
 	it("dates a served reading by its write, not the read (#4175)", () => {
 		const fake = countingClaude(listing("a"));
 		const at = aged(fake.bin, 60_000);
-		expect(liveness.readAgentsForDisplay().readAt).toBe(at);
+		expect(readAgentsForDisplay().readAt).toBe(at);
 	});
 
 	it("spawns past its own age", () => {
 		const fake = countingClaude(listing("a", "b"));
-		aged(fake.bin, liveness.DISPLAY_MAX_AGE_MS + 1000);
-		const r = liveness.readAgentsForDisplay();
+		aged(fake.bin, DISPLAY_MAX_AGE_MS + 1000);
+		const r = readAgentsForDisplay();
 		expect(sessionsOf(r)).toEqual(["a", "b"]);
 		expect(fake.spawns()).toBe(1);
 	});
@@ -228,7 +227,7 @@ describe("the shown reading the refill panel polls (#4169)", () => {
 	it("is never served to the budget's strict reader", () => {
 		const fake = countingClaude(listing("a", "b"));
 		aged(fake.bin, 0);
-		liveness.readAgentsForBudget();
+		readAgentsForBudget();
 		expect(fake.spawns()).toBe(1);
 	});
 });
@@ -343,15 +342,15 @@ describe("a cached record that does not answer THIS caller", () => {
 	it("still refuses where the live read also fails the self-test, naming the session the listing lacks", () => {
 		countingClaude(listing("a"));
 		vi.stubEnv("CLAUDE_CODE_SESSION_ID", "me");
-		const answer = liveness.listedAgents();
+		const answer = listedAgents();
 		expect(answer.why).toMatch(/does not list this very session \(me\)/);
 	});
 });
 
 describe("what a follower refuses from the cache", () => {
 	const follow = (bin: string) => {
-		cache.acquire(bin);
-		return cache.waitForLeader(bin);
+		acquire(bin);
+		return waitForLeader(bin);
 	};
 
 	beforeEach(() => {
@@ -390,13 +389,13 @@ describe("what a follower refuses from the cache", () => {
 describe("keying by binary", () => {
 	it("does not serve one oracle's listing to another", () => {
 		const first = countingClaude(listing("a"));
-		liveness.listedAgents();
+		listedAgents();
 		const other = path.join(dir, "claude-other");
 		fs.writeFileSync(other, `#!/bin/sh\ncat <<'EOF'\n${listing("z")}\nEOF\n`, {
 			mode: 0o755,
 		});
 		vi.stubEnv("WFC_CLAUDE_BIN", other);
-		expect(sessionsOf(liveness.listedAgents())).toEqual(["z"]);
+		expect(sessionsOf(listedAgents())).toEqual(["z"]);
 		expect(first.spawns()).toBe(1);
 	});
 });
@@ -445,8 +444,8 @@ describe("racing readers (mantahostels#1924)", () => {
 
 	it("does not hand an aged record to a caller that waived the self-test", () => {
 		const fake = countingClaude(listing("a"));
-		liveness.listedAgents({ requireSelf: false });
-		const answer = liveness.listedAgents({ requireSelf: false });
+		listedAgents({ requireSelf: false });
+		const answer = listedAgents({ requireSelf: false });
 		expect(answer.agents).toHaveLength(1);
 		expect(fake.spawns()).toBe(2);
 	});
@@ -455,10 +454,10 @@ describe("racing readers (mantahostels#1924)", () => {
 describe("the single-flight lock", () => {
 	it("lets one caller lead and refuses the next", () => {
 		const bin = "/nowhere/claude";
-		expect(cache.acquire(bin)).toBe(true);
-		expect(cache.acquire(bin)).toBe(false);
-		cache.release(bin);
-		expect(cache.acquire(bin)).toBe(true);
+		expect(acquire(bin)).toBe(true);
+		expect(acquire(bin)).toBe(false);
+		release(bin);
+		expect(acquire(bin)).toBe(true);
 	});
 
 	it("ignores a record written before the wait began", () => {
@@ -469,8 +468,8 @@ describe("the single-flight lock", () => {
 			cachePath(bin),
 			JSON.stringify({ at: Date.now() - 5, raw: listing("a") }),
 		);
-		cache.acquire(bin);
-		expect(cache.waitForLeader(bin)).toBeNull();
+		acquire(bin);
+		expect(waitForLeader(bin)).toBeNull();
 	});
 
 	it("waits no longer than a started hook budget leaves (#4115)", () => {
@@ -498,40 +497,40 @@ describe("the single-flight lock", () => {
 
 	it("hands a follower its leader's record with that record's write time (#4175)", () => {
 		const bin = "/nowhere/claude";
-		cache.acquire(bin);
+		acquire(bin);
 		const sleep = () => {
-			cache.write(bin, listing("a"));
+			write(bin, listing("a"));
 			return true;
 		};
-		const hit = cache.waitForLeader(bin, { sleep });
+		const hit = waitForLeader(bin, { sleep });
 		const written = JSON.parse(fs.readFileSync(cachePath(bin), "utf8"));
 		expect(hit).toEqual({ raw: listing("a"), at: written.at });
 	});
 
 	it("gives up on a leader that published nothing, rather than waiting out the clock (mantahostels#1924)", () => {
 		const bin = "/nowhere/claude";
-		cache.acquire(bin);
-		cache.release(bin);
+		acquire(bin);
+		release(bin);
 		let polls = 0;
 		const sleep = () => {
 			polls++;
 			return true;
 		};
-		expect(cache.waitForLeader(bin, { sleep })).toBeNull();
+		expect(waitForLeader(bin, { sleep })).toBeNull();
 		expect(polls).toBe(1);
 	});
 
 	it("breaks a lock left behind by a killed leader (mantahostels#1920)", () => {
 		const bin = "/nowhere/claude";
-		cache.acquire(bin);
+		acquire(bin);
 		const old = new Date(Date.now() - 600_000);
 		fs.utimesSync(lockPath(bin), old, old);
-		expect(cache.acquire(bin)).toBe(true);
+		expect(acquire(bin)).toBe(true);
 	});
 
 	it("releases the lock even where the oracle refuses, so no follower is stranded", () => {
 		vi.stubEnv("WFC_CLAUDE_BIN", path.join(dir, "no-such-claude"));
-		const answer = liveness.listedAgents();
+		const answer = listedAgents();
 		expect(answer.why).toMatch(/would not run/);
 		expect(
 			fs.existsSync(lockPath(live(String(process.env.WFC_CLAUDE_BIN)))),
@@ -545,7 +544,7 @@ describe("an unwritable config dir", () => {
 		vi.stubEnv("CLAUDE_CONFIG_DIR", notADir);
 		fs.writeFileSync(notADir, "");
 		const fake = countingClaude(listing("a"));
-		expect(liveness.listedAgents().agents).toHaveLength(1);
+		expect(listedAgents().agents).toHaveLength(1);
 		expect(fake.spawns()).toBe(1);
 	});
 });

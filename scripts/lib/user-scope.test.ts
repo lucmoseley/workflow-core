@@ -7,15 +7,15 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { writeSystemdRun } from "./systemd-run-fake";
+import {
+	endRunScope,
+	hasOwnScopeHitCap,
+	probeUserScope,
+	spawnInRunScope,
+} from "./user-scope.js";
 
 const require = createRequire(import.meta.url);
 const { outlivingEnv } = require("./session-id.js");
-const {
-	probeUserScope,
-	spawnInRunScope,
-	endRunScope,
-	hasOwnScopeHitCap,
-} = require("./user-scope.js");
 
 const dirs: string[] = [];
 afterEach(() => {

@@ -2,23 +2,15 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, vi } from "vitest";
+import { paths } from "./arbiter-core.js";
 import { defineTemplate } from "./git-fixture";
 import { gitTrimmedIn } from "./repo-tree-testkit";
 import { FAIL_STORE, STORE, storePath } from "./test-pass-marker.js";
+import { buildNarrowedCertificate } from "./unasked-rerun-io-fake.js";
 
 export const SID = "sess-815";
 export const REFUSAL_LOG = ".unasked-rerun-refusals.jsonl";
 export const LATCH_PREFIX = ".unasked-rerun-refused-";
-
-const { paths } = require("./arbiter-core.js") as {
-	paths: {
-		ledger: (sid: string) => string;
-		commitLedger: (sid: string, root: string) => string;
-	};
-};
-
-const { buildNarrowedCertificate } =
-	require("./unasked-rerun-io-fake.js") as typeof import("./unasked-rerun-io-fake.js");
 
 const template = defineTemplate((root) => {
 	fs.mkdirSync(path.join(root, ".claude"), { recursive: true });

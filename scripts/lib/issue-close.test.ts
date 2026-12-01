@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { digestOf } from "./census-digest.js";
 import { denyOf } from "./decision-testkit";
 import {
 	type GhAnswer,
@@ -838,9 +839,6 @@ describe("the acceptance criteria it reads", () => {
 });
 
 describe("the census rows it reads", () => {
-	const { digestOf } = require("./census-digest") as {
-		digestOf: (root: string, rel: string) => string | null;
-	};
 	const guardRel = "scripts/guard-one.sh";
 	const lined = buildNewest("Done.\n**Outstanding:** none.");
 

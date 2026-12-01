@@ -1,21 +1,22 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-
-const {
-	summarise,
-	monthlyProjection,
+import type { Job, Push, Run } from "./ci-billing.js";
+import {
 	clampUntil,
-	windowSpanDays,
+	dailyMeanBand,
+	dailySeries,
 	dayWindows,
 	filterRuns,
-	foldShareRows,
-	parseCommitLog,
 	foldPushes,
+	foldShareRows,
+	monthlyProjection,
+	parseCommitLog,
 	pushCommitStats,
-	dailySeries,
-	dailyMeanBand,
-} = require("./ci-billing.js");
+	summarise,
+	windowSpanDays,
+} from "./ci-billing.js";
+import { present } from "./present-testkit";
 
 const buildJob = (seconds: number, conclusion = "success") => ({
 	conclusion,
@@ -39,7 +40,7 @@ const buildRun = (over: Record<string, unknown> = {}) => ({
 	...over,
 });
 
-const oneRun = (jobs: unknown[], over: Record<string, unknown> = {}) =>
+const oneRun = (jobs: Job[], over: Record<string, unknown> = {}) =>
 	summarise([buildRun(over)], () => jobs);
 
 describe("a job's own minutes", () => {
@@ -96,8 +97,8 @@ describe("billed minutes — per job, rounded UP", () => {
 });
 
 describe("summarise", () => {
-	const jobsOf = (map: Record<number, unknown[]>) => (r: { id: number }) =>
-		map[r.id] || [];
+	const jobsOf = (map: Record<number, Job[]>) => (r: Run) =>
+		map[Number(r.id)] || [];
 
 	it("totals jobs, actual and billed, and reports the round-up ratio", () => {
 		const runs = [buildRun({ id: 1 }), buildRun({ id: 2, head_sha: "bbb" })];
@@ -201,26 +202,26 @@ describe("summarise", () => {
 
 describe("monthlyProjection", () => {
 	it("defaults to GitHub Free's 2,000 minutes", () => {
-		expect(monthlyProjection({ billed: 10, pushes: 1 }, 1).allowance).toBe(
-			2000,
-		);
+		expect(
+			present(monthlyProjection({ billed: 10, pushes: 1 }, 1)).allowance,
+		).toBe(2000);
 	});
 
 	it("reports negative headroom once the projection passes the allowance", () => {
-		const p = monthlyProjection({ billed: 834, pushes: 186 }, 5, 3000);
+		const p = present(monthlyProjection({ billed: 834, pushes: 186 }, 5, 3000));
 		expect(p.perMonth).toBeCloseTo(5004, 5);
 		expect(p.usedPct).toBeCloseTo(166.8, 1);
 		expect(p.headroomPct).toBeLessThan(0);
 	});
 
 	it("prices against an allowance other than the default", () => {
-		const p = monthlyProjection({ billed: 100, pushes: 10 }, 2, 1500);
+		const p = present(monthlyProjection({ billed: 100, pushes: 10 }, 2, 1500));
 		expect(p.allowance).toBe(1500);
 		expect(p.usedPct).toBe(100);
 	});
 
 	it("scales a part-window to a 30-day month and prices the allowance", () => {
-		const p = monthlyProjection({ billed: 100, pushes: 20 }, 2, 3000);
+		const p = present(monthlyProjection({ billed: 100, pushes: 20 }, 2, 3000));
 		expect(p.perMonth).toBe(1500);
 		expect(p.pushesPerDay).toBe(10);
 		expect(p.usedPct).toBe(50);
@@ -267,8 +268,8 @@ describe("filterRuns", () => {
 });
 
 describe("summarise — per-workflow billed split", () => {
-	const jobsOf = (map: Record<number, unknown[]>) => (r: { id: number }) =>
-		map[r.id] || [];
+	const jobsOf = (map: Record<number, Job[]>) => (r: Run) =>
+		map[Number(r.id)] || [];
 
 	it("splits billed minutes by workflow and gives each its share", () => {
 		const runs = [
@@ -343,8 +344,8 @@ describe("foldShareRows", () => {
 });
 
 describe("summarise — per-event billed split", () => {
-	const jobsOf = (map: Record<number, unknown[]>) => (r: { id: number }) =>
-		map[r.id] || [];
+	const jobsOf = (map: Record<number, Job[]>) => (r: Run) =>
+		map[Number(r.id)] || [];
 
 	it("splits billed minutes by trigger event and gives each its share", () => {
 		const runs = [
@@ -373,6 +374,7 @@ describe("summarise — per-event billed split", () => {
 		const pr = s.perEvent.find(
 			(e: { event: string }) => e.event === "pull_request",
 		);
+		if (!pr) throw new Error("no pull_request row");
 		expect(pr).toMatchObject({ runs: 1, jobs: 1, billed: 3 });
 		expect(pr.pct).toBeCloseTo(75, 5);
 	});
@@ -393,8 +395,8 @@ describe("summarise — per-event billed split", () => {
 });
 
 describe("summarise — per-job billed split", () => {
-	const jobsOf = (map: Record<number, unknown[]>) => (r: { id: number }) =>
-		map[r.id] || [];
+	const jobsOf = (map: Record<number, Job[]>) => (r: Run) =>
+		map[Number(r.id)] || [];
 	const buildNamed = (name: string, seconds: number) => ({
 		...buildJob(seconds),
 		name,
@@ -548,12 +550,22 @@ describe("foldPushes", () => {
 });
 
 describe("pushCommitStats", () => {
+	const buildPush = (
+		commits: number,
+		docsOnly: boolean | null = false,
+	): Push => ({
+		sha: `s${commits}`,
+		commits,
+		files: [],
+		docsOnly,
+	});
+
 	it("reports mean, median and the single-commit share", () => {
 		const s = pushCommitStats([
-			{ commits: 1, docsOnly: true },
-			{ commits: 1, docsOnly: false },
-			{ commits: 2, docsOnly: false },
-			{ commits: 4, docsOnly: false },
+			buildPush(1, true),
+			buildPush(1, false),
+			buildPush(2, false),
+			buildPush(4, false),
 		]);
 		expect(s.pushes).toBe(4);
 		expect(s.commits).toBe(8);
@@ -564,15 +576,12 @@ describe("pushCommitStats", () => {
 	});
 
 	it("takes the middle value as the median of an odd count", () => {
-		const s = pushCommitStats([{ commits: 5 }, { commits: 1 }, { commits: 2 }]);
+		const s = pushCommitStats([buildPush(5), buildPush(1), buildPush(2)]);
 		expect(s.median).toBe(2);
 	});
 
 	it("leaves an unclassifiable push out of the docs-only denominator", () => {
-		const s = pushCommitStats([
-			{ commits: 1, docsOnly: true },
-			{ commits: 1, docsOnly: null },
-		]);
+		const s = pushCommitStats([buildPush(1, true), buildPush(1, null)]);
 		expect(s.docsOnlyShare).toBe(100);
 		expect(s.unclassified).toBe(1);
 	});
@@ -610,7 +619,7 @@ describe("dailySeries", () => {
 
 describe("dailyMeanBand", () => {
 	it("puts a 95% band on the daily mean with Student's t, not the normal", () => {
-		const b = dailyMeanBand([50, 75, 100, 125, 150]);
+		const b = present(dailyMeanBand([50, 75, 100, 125, 150]));
 		expect(b.n).toBe(5);
 		expect(b.mean).toBe(100);
 		expect(b.sd).toBeCloseTo(39.53, 2);
@@ -620,7 +629,7 @@ describe("dailyMeanBand", () => {
 	});
 
 	it("floors the low end at zero", () => {
-		expect(dailyMeanBand([1, 1, 1, 1, 200]).lo).toBe(0);
+		expect(present(dailyMeanBand([1, 1, 1, 1, 200])).lo).toBe(0);
 	});
 
 	it("refuses a band on fewer than two days rather than returning NaN", () => {
@@ -629,7 +638,7 @@ describe("dailyMeanBand", () => {
 	});
 
 	it("projects the band onto a 30-day month", () => {
-		const b = dailyMeanBand([50, 75, 100, 125, 150]);
+		const b = present(dailyMeanBand([50, 75, 100, 125, 150]));
 		expect(b.monthlyLo).toBeCloseTo(b.lo * 30, 5);
 		expect(b.monthlyHi).toBeCloseTo(b.hi * 30, 5);
 	});
