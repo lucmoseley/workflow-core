@@ -45,7 +45,7 @@ const MODULE_RULE_RE = new RegExp(
 );
 
 const WIRED_SCRIPT_RE =
-	/(?:^|[\s"'/=([])((?:scripts|\.husky|\.claude)\/[\w.-]+(?:\/[\w.-]+)*\.(?:sh|js|mjs|cjs|ts))/g;
+	/(?:^|[\s"'/=([])((?:scripts|\.husky|\.claude)\/[\w.-]+(?:\/[\w.-]+)*\.(?:sh|js|mjs|cjs|mts|ts))/g;
 
 const TOOL_NAME_RE = /^[A-Za-z][A-Za-z0-9_]*$/;
 
