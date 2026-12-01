@@ -1,18 +1,15 @@
 // @vitest-environment node
 
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { coreFile } from "./lib/core-path-testkit";
+import { logPath, previousLogPath } from "./lib/jev-log.js";
+import { recordVerdict, stand } from "./lib/jev-trial.js";
 import { runInProcess } from "./lib/run-in-process";
 
-const require_ = createRequire(__filename);
-const { logPath, previousLogPath } = require_("./lib/jev-log.js");
-const jevTrial = require_("./lib/jev-trial.js");
-
-const EMPTY_STAND = jevTrial.stand({ lines: [], verdicts: new Map() });
+const EMPTY_STAND = stand({ lines: [], verdicts: new Map() });
 const TRIAL_START: string = EMPTY_STAND.start;
 const TRIAL_START_MS = Date.parse(TRIAL_START);
 const OUTAGE_START_MS = Date.parse(EMPTY_STAND.outageStart);
@@ -342,7 +339,7 @@ describe("where the trial stands", () => {
 
 	function judge(messageHash: string, verdict: string) {
 		markers();
-		jevTrial.recordVerdict({ root: dir, messageHash, verdict });
+		recordVerdict({ root: dir, messageHash, verdict });
 	}
 
 	it("reports both limbs at a session start that has something to show", () => {

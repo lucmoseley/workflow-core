@@ -7,6 +7,8 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeTreeClassifier } from "./git-tree-fake.js";
 import { fakeKitContext } from "./kit-context-fake";
+import { decide } from "./npm-install.js";
+import { buildHostPorts } from "./npm-install-host.js";
 import {
 	buildPassingRegistry,
 	type Call,
@@ -16,16 +18,6 @@ import {
 	writeRegistryStubs,
 } from "./npm-registry-fake";
 import { fakeTreePorts } from "./tree-ports-fake";
-
-const { decide } = require("./npm-install.js") as {
-	decide: (command: string, ctx: object) => { deny: string } | null;
-};
-const { buildHostPorts } = require("./npm-install-host.js") as {
-	buildHostPorts: (env: { root: string }) => {
-		npmView: (pkg: string) => Call;
-		downloads: (pkg: string) => Call;
-	};
-};
 
 type Port = "npmView" | "downloads";
 
@@ -92,6 +84,7 @@ function verdictOf(port: Port, pkg: string, answer: Call): string | null {
 		now: () => Date.now(),
 		startedAt: () => Date.now(),
 		allowNewPackage: false,
+		storesDir: () => "/repo/.claude/worktrees/.dep-stores",
 	});
 	return decide(`npm i --ignore-scripts ${pkg}`, ctx)?.deny ?? null;
 }

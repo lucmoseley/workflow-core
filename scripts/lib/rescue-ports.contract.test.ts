@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { runOracle } from "./agent-liveness.js";
 import {
 	type AgentsAnswer,
 	buildAgentsBranch,
@@ -10,14 +11,10 @@ import {
 	buildStopBranch,
 	type Row,
 } from "./agents-stop-fake";
+import { stopOn } from "./claude-stop.js";
 import { writeClaudeStub } from "./claude-stub";
 import { mkScratchDir } from "./git-fixture";
 import { createRescuePorts } from "./rescue-ports-fake";
-
-const { runOracle } = require("./agent-liveness.js") as {
-	runOracle: (bin: string, timeoutMs: number, dirs: string[]) => string[];
-};
-const { stopOn } = require("./claude-stop.js");
 
 const TIMEOUT_MS = 10_000;
 
@@ -102,9 +99,8 @@ describe("the fake `claude stop` against stopOn on a recorded stub", () => {
 		const faked = stopOn(seat("a"), "abcd1234", bin, {
 			spawn: fake.ports.claude,
 		});
-		expect(real.ok).toBe(false);
-		expect(faked.ok).toBe(false);
-		expect(faked.why).toMatch(/^exit 1: /);
-		expect(real.why).toMatch(/^exit 1: /);
+		const failed = { ok: false, why: expect.stringMatching(/^exit 1: /) };
+		expect(real).toMatchObject(failed);
+		expect(faked).toMatchObject(failed);
 	});
 });

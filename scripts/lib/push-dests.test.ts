@@ -2,6 +2,8 @@
 
 import { describe, expect, it } from "vitest";
 import { fakeSymbolicName } from "./git-tree-fake.js";
+import { readPush } from "./push-dests.js";
+import { gitWords, parseCommand } from "./shell-parse.js";
 
 interface Row {
 	kind: string;
@@ -15,21 +17,6 @@ interface Read {
 	delete: boolean;
 	rows: Row[];
 }
-
-const { readPush } = require("./push-dests.js") as {
-	readPush: (
-		args: string[],
-		spans: string[],
-		symbolicName: (src: string) => string,
-	) => Read;
-};
-const { gitWords, parseCommand } = require("./shell-parse.js") as {
-	parseCommand: (s: string) => { spans: string[]; segments: string[] };
-	gitWords: (
-		words: string[],
-		spans: string[],
-	) => { sub: string; args: string[] }[];
-};
 
 const TREE = "/repo";
 const REFS = { root: TREE, branches: ["main"], tags: ["v1"] };

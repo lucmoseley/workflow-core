@@ -8,6 +8,7 @@ import { freshSandbox } from "./arbiter-testkit";
 import { fakeTreeClassifier } from "./git-tree-fake.js";
 import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
 import { fakeKitContext } from "./kit-context-fake";
+import { decide } from "./npm-install.js";
 import {
 	buildPassingRegistry,
 	type Call,
@@ -17,10 +18,6 @@ import {
 } from "./npm-registry-fake";
 import { readRuleText } from "./rule-text";
 import { fakeTreePorts } from "./tree-ports-fake";
-
-const { decide } = require("./npm-install.js") as {
-	decide: (command: string, ctx: object) => { deny: string } | null;
-};
 
 const NOW = Date.parse("2026-10-25T12:00:00.000Z");
 

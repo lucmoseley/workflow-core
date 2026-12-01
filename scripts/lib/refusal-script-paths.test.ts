@@ -3,16 +3,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-const { censusRefusal } = require("./census-digest.js") as {
-	censusRefusal: (n: number, rows: string[]) => string;
-};
-const { buildLadderReason } = require("./research-ladder.js") as {
-	buildLadderReason: (
-		lines: string[],
-		opts: { missing: string[]; corpus: string[] | null; last: string | null },
-	) => string;
-};
+import { censusRefusal } from "./census-digest.js";
+import { buildLadderReason } from "./research-ladder.js";
 
 const CORE = path.join(__dirname, "..", "..");
 

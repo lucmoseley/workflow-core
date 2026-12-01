@@ -5,15 +5,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { freshSandbox, store } from "./arbiter-testkit";
+import { decide } from "./gh-acts.js";
+import { buildHostPorts } from "./gh-recorder-host.js";
 import { defineTemplate, emptyRepoTemplate } from "./git-fixture";
 import { fakeKitContext } from "./kit-context-fake";
-
-const { decide } = require("./gh-acts.js") as {
-	decide: (command: string, ctx: object) => null;
-};
-const { buildHostPorts } = require("./gh-recorder-host.js") as {
-	buildHostPorts: (env: object) => Record<string, unknown>;
-};
 
 const SID = "sess-acts";
 const ROUND =

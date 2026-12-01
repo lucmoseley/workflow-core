@@ -1,16 +1,13 @@
 // @vitest-environment node
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { logPath, previousLogPath } from "./lib/jev-log.js";
+import { readVerdicts, stand } from "./lib/jev-trial.js";
 import { runInProcess } from "./lib/run-in-process";
 
-const require_ = createRequire(__filename);
-const { logPath, previousLogPath } = require_("./lib/jev-log.js");
-const jevTrial = require_("./lib/jev-trial.js");
-
-const EMPTY_STAND = jevTrial.stand({ lines: [], verdicts: new Map() });
+const EMPTY_STAND = stand({ lines: [], verdicts: new Map() });
 const TRIAL_START_MS = Date.parse(EMPTY_STAND.start);
 const OUTAGE_START_MS = Date.parse(EMPTY_STAND.outageStart);
 const OUTAGE_VOID_FROM_MS = Date.parse(
@@ -69,18 +66,18 @@ describe("recording a verdict", () => {
 
 		expect(status).toBe(0);
 		expect(stdout).toContain("9cf2bbd42b4a: wrong");
-		expect(jevTrial.readVerdicts(dir).get("9cf2bbd42b4a").verdict).toBe(
-			"wrong",
-		);
+		expect(readVerdicts(dir).get("9cf2bbd42b4a")).toMatchObject({
+			verdict: "wrong",
+		});
 	});
 
 	it("takes a unique prefix in place of the whole digest", () => {
 		writeLog([buildFlag("9cf2bbd42b4a")]);
 
 		expect(run("9cf2bb", "right").status).toBe(0);
-		expect(jevTrial.readVerdicts(dir).get("9cf2bbd42b4a").verdict).toBe(
-			"right",
-		);
+		expect(readVerdicts(dir).get("9cf2bbd42b4a")).toMatchObject({
+			verdict: "right",
+		});
 	});
 
 	it("keeps the note the founder gave", () => {
@@ -88,9 +85,9 @@ describe("recording a verdict", () => {
 
 		run("9cf2bbd42b4a", "right", "it really was a choice");
 
-		expect(jevTrial.readVerdicts(dir).get("9cf2bbd42b4a").note).toBe(
-			"it really was a choice",
-		);
+		expect(readVerdicts(dir).get("9cf2bbd42b4a")).toMatchObject({
+			note: "it really was a choice",
+		});
 	});
 
 	it("names the verdict it replaces when one is corrected", () => {
@@ -100,9 +97,9 @@ describe("recording a verdict", () => {
 		const { stdout } = run("9cf2bbd42b4a", "wrong");
 
 		expect(stdout).toContain("right → wrong");
-		expect(jevTrial.readVerdicts(dir).get("9cf2bbd42b4a").verdict).toBe(
-			"wrong",
-		);
+		expect(readVerdicts(dir).get("9cf2bbd42b4a")).toMatchObject({
+			verdict: "wrong",
+		});
 	});
 
 	it("finds a flag that a rotation moved out of the live log", () => {
@@ -121,7 +118,7 @@ describe("what it refuses", () => {
 
 		expect(status).toBe(1);
 		expect(out).toContain("no flagged turn");
-		expect(jevTrial.readVerdicts(dir).size).toBe(0);
+		expect(readVerdicts(dir).size).toBe(0);
 	});
 
 	it("refuses a prefix matching more than one flagged turn, giving the count and recording no verdict", () => {
@@ -131,7 +128,7 @@ describe("what it refuses", () => {
 
 		expect(status).toBe(1);
 		expect(out).toContain("matches 2 flagged turns");
-		expect(jevTrial.readVerdicts(dir).size).toBe(0);
+		expect(readVerdicts(dir).size).toBe(0);
 	});
 
 	it("refuses a prefix too short to identify a turn", () => {

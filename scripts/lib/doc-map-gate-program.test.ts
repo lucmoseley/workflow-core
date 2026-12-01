@@ -7,6 +7,11 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { ignoreFailure } from "./caught.js";
 import { coreFile } from "./core-path-testkit";
+import {
+	REGISTER_HEADER,
+	readTrackedFiles,
+	renderSectionA,
+} from "./doc-map.js";
 import { PROGRAM } from "./doc-map-gate-program.js";
 import { emptyDataFile } from "./doc-map-testkit";
 import { defineTemplate, mkScratchDir } from "./git-fixture";
@@ -25,8 +30,6 @@ const PORTS = "scripts/lib/doc-map-gate-ports.js";
 const PROGRAM_FILE = "scripts/lib/doc-map-gate-program.js";
 
 const ROW = GATES.find((g) => g.id === "doc-map") as PrecommitGate;
-
-const { readTrackedFiles } = require("./doc-map") as typeof import("./doc-map");
 
 const portScripts = () =>
 	[
@@ -896,9 +899,6 @@ describe("a pointer count disagreeing with its sidecar", () => {
 describe("a hand-edited Section A row", () => {
 	// guess, lucmoseley/mantahostels#1852
 	const slowGateMs = 20_000;
-
-	const { renderSectionA, REGISTER_HEADER } =
-		require("./doc-map") as typeof import("./doc-map");
 
 	const skeleton = [
 		"# Doc map",

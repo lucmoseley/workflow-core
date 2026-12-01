@@ -4,13 +4,15 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
-const {
+import type { ScopedBar, Seat } from "./seat-utilisation.js";
+import {
 	readHistory,
 	scopedVerdict,
 	trialReview,
 	trialVerdict,
-} = require("./seat-utilisation.js");
+	verdict,
+} from "./seat-utilisation.js";
+import type { TrialDeclaration } from "./trial-window.js";
 
 const NOW = Date.parse("2026-09-15T12:00:00Z");
 const HOUR = 36e5;
@@ -23,7 +25,7 @@ const BASELINE = {
 	fetchedAtMs: Date.parse("2026-09-09T07:00:00Z"),
 };
 
-const DECL = {
+const DECL: TrialDeclaration = {
 	state: "declared",
 	dir: ".claude3",
 	accountUuid: "acct-3",
@@ -38,31 +40,13 @@ const DECL = {
 	excludedBaseline: BASELINE,
 };
 
-interface ScopedBarOver {
-	model: string;
-	percent: number;
-	effective: number;
-	resetsAt?: string | null;
-	severity?: string | null;
-	rolled?: boolean;
-}
-
-type SeatOver = Partial<{
-	dir: string;
-	accountUuid: string | null;
-	unread: boolean;
-	sevenDay: number | null;
-	resetsAt: string | null;
-	fetchedAtMs: number | null;
-	fetchedAt: string;
-	scopedBars: ScopedBarOver[];
-}>;
+type SeatOver = Partial<Seat>;
 
 const buildScopedBar = (
 	model: string,
 	percent: number,
-	over: Partial<ScopedBarOver> = {},
-) => ({
+	over: Partial<ScopedBar> = {},
+): ScopedBar => ({
 	model,
 	percent,
 	severity: "x",
@@ -76,7 +60,7 @@ const buildSeat = (
 	dir: string,
 	sevenDay: number | null,
 	over: SeatOver = {},
-) => ({
+): Seat => ({
 	dir,
 	accountUuid: `acct-${dir.slice(-1)}`,
 	unread: false,
@@ -88,16 +72,26 @@ const buildSeat = (
 	staleHours: 1,
 	rolled: false,
 	severity: "x",
+	scopedBars: [],
 	...over,
 });
 
-const seat3 = (over: SeatOver = {}) =>
+const seat3 = (over: SeatOver = {}): Seat =>
 	buildSeat(".claude3", BASELINE.sevenDay, {
 		accountUuid: "acct-3",
 		resetsAt: BASELINE.resetsAt,
 		fetchedAtMs: BASELINE.fetchedAtMs,
 		...over,
 	});
+
+const honouredTrial = (seats: Seat[]) => {
+	const t = trialVerdict(seats, DECL, NOW);
+	expect(t.honoured).toBe(true);
+	const { excluded, remaining, verdict: v, use } = t;
+	if (!excluded || !remaining || !v || !use)
+		throw new Error(`the trial was not honoured: ${t.reason}`);
+	return { excluded, remaining, verdict: v, use };
+};
 
 describe("trialVerdict — what it refuses to honour", () => {
 	it("honours nothing when no trial is declared, and says so without a reason", () => {
@@ -140,46 +134,41 @@ describe("trialVerdict — what it refuses to honour", () => {
 
 describe("trialVerdict — the trigger over the seats the trial leaves live", () => {
 	it("fires when both remaining seats are exhausted, ignoring the excluded one", () => {
-		const t = trialVerdict(
-			[buildSeat(".claude", 100), buildSeat(".claude2", 100), seat3()],
-			DECL,
-			NOW,
-		);
-		expect(t.honoured).toBe(true);
+		const t = honouredTrial([
+			buildSeat(".claude", 100),
+			buildSeat(".claude2", 100),
+			seat3(),
+		]);
 		expect(t.verdict.fired).toBe(true);
 		expect(t.verdict.read).toHaveLength(2);
 		expect(t.excluded.dir).toBe(".claude3");
 	});
 
 	it("does not fire when one remaining seat still has allowance", () => {
-		const t = trialVerdict(
-			[buildSeat(".claude", 100), buildSeat(".claude2", 40), seat3()],
-			DECL,
-			NOW,
-		);
+		const t = honouredTrial([
+			buildSeat(".claude", 100),
+			buildSeat(".claude2", 40),
+			seat3(),
+		]);
 		expect(t.verdict.fired).toBe(false);
 	});
 
 	it("does not fire when the earliest remaining reset is inside the 24h wait", () => {
-		const t = trialVerdict(
-			[
-				buildSeat(".claude", 100, { resetsAt: NEAR }),
-				buildSeat(".claude2", 100),
-				seat3(),
-			],
-			DECL,
-			NOW,
-		);
+		const t = honouredTrial([
+			buildSeat(".claude", 100, { resetsAt: NEAR }),
+			buildSeat(".claude2", 100),
+			seat3(),
+		]);
 		expect(t.verdict.fired).toBe(false);
 		expect(t.verdict.allExhausted).toBe(true);
 	});
 
 	it("keeps the excluded seat EXCLUDED and never recast as unread (mantahostels#1742)", () => {
-		const t = trialVerdict(
-			[buildSeat(".claude", 100), buildSeat(".claude2", 100), seat3()],
-			DECL,
-			NOW,
-		);
+		const t = honouredTrial([
+			buildSeat(".claude", 100),
+			buildSeat(".claude2", 100),
+			seat3(),
+		]);
 		expect(t.verdict.unread).toHaveLength(0);
 		expect(t.verdict.seats.map((s: { dir: string }) => s.dir)).toEqual([
 			".claude",
@@ -188,26 +177,21 @@ describe("trialVerdict — the trigger over the seats the trial leaves live", ()
 	});
 
 	it("still lets an UNREAD remaining seat block the fire, recording that the panel is needed (mantahostels#1742)", () => {
-		const t = trialVerdict(
-			[
-				buildSeat(".claude", 100),
-				buildSeat(".claude2", null, { unread: true, accountUuid: null }),
-				seat3(),
-			],
-			DECL,
-			NOW,
-		);
+		const t = honouredTrial([
+			buildSeat(".claude", 100),
+			buildSeat(".claude2", null, { unread: true, accountUuid: null }),
+			seat3(),
+		]);
 		expect(t.verdict.fired).toBe(false);
 		expect(t.verdict.panelNeeded).toBe(true);
 	});
 
 	it("would fire on a seat 3 the trial did not exclude — the blindness mantahostels#2835 opened on", () => {
-		const t = trialVerdict(
-			[buildSeat(".claude", 100), buildSeat(".claude2", 100), seat3()],
-			DECL,
-			NOW,
-		);
-		const { verdict } = require("./seat-utilisation.js");
+		const t = honouredTrial([
+			buildSeat(".claude", 100),
+			buildSeat(".claude2", 100),
+			seat3(),
+		]);
 		expect(
 			verdict(
 				[buildSeat(".claude", 100), buildSeat(".claude2", 100), seat3()],
@@ -218,12 +202,9 @@ describe("trialVerdict — the trigger over the seats the trial leaves live", ()
 	});
 });
 
-const seat3Use = (excluded: ReturnType<typeof seat3>) =>
-	trialVerdict(
-		[buildSeat(".claude", 40), buildSeat(".claude2", 40), excluded],
-		DECL,
-		NOW,
-	).use;
+const seat3Use = (excluded: Seat) =>
+	honouredTrial([buildSeat(".claude", 40), buildSeat(".claude2", 40), excluded])
+		.use;
 
 describe("the trial's read of seat 3's use — void, annotate, or clean (mantahostels#2848 Q3)", () => {
 	it("is clean where seat 3's cache has not moved at all", () => {
@@ -278,7 +259,18 @@ describe("the trial's read of seat 3's use — void, annotate, or clean (mantaho
 	});
 });
 
-const buildRow = (at: string, a: number, b: number, three: SeatOver = {}) => ({
+type RowSeatOver = Partial<{
+	sevenDay: number;
+	resetsAt: string;
+	fetchedAt: string;
+}>;
+
+const buildRow = (
+	at: string,
+	a: number,
+	b: number,
+	three: RowSeatOver = {},
+) => ({
 	at,
 	seats: [
 		{ dir: ".claude", accountUuid: "acct-", sevenDay: a, resetsAt: FAR },
@@ -317,7 +309,7 @@ describe("trialReview — the fortnight read back off the daily series", () => {
 		);
 		expect(r.kind).toBe("failed");
 		expect(r.fires).toHaveLength(1);
-		expect(r.fires[0].at).toBe("2026-09-14T00:00:00Z");
+		expect(r.fires).toMatchObject([{ at: "2026-09-14T00:00:00Z" }]);
 	});
 
 	it("VOIDS ahead of a fire, because a used seat 3 makes the fire unreadable", () => {
@@ -547,7 +539,6 @@ describe("scopedVerdict — #298's second state (#304)", () => {
 	});
 
 	it("never touches the ordinary verdict's fired, allExhausted or panelNeeded", () => {
-		const { verdict } = require("./seat-utilisation.js");
 		const seats = [
 			buildSeat(".claude", 16, { scopedBars: [buildScopedBar("Fable", 100)] }),
 			buildSeat(".claude2", 20, { scopedBars: [buildScopedBar("Fable", 100)] }),

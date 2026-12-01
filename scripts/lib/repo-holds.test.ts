@@ -988,8 +988,10 @@ describe("a lifted hold's record (#3863)", () => {
 
 describe("a tick's store resolution (#4398)", () => {
 	const load = createRequire(__filename);
-	const holds = load("./repo-holds.js");
-	const { tendHoldNotices } = load("./repo-hold-notices.js");
+	const holds: typeof import("./repo-holds.js") = load("./repo-holds.js");
+	const { tendHoldNotices }: typeof import("./repo-hold-notices.js") = load(
+		"./repo-hold-notices.js",
+	);
 
 	const countTickForks = (run: (calls: () => void) => void) => {
 		serve();

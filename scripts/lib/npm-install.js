@@ -654,7 +654,7 @@ function judgeBareExec(segment, canon, st) {
 /**
  * @param {string} command
  * @param {NpmInstallContext} ctx
- * @returns {import("./guard-entry.js").Decision | null}
+ * @returns {Verdict | null}
  */
 function decide(command, ctx) {
 	const parsed = parseCommand(command);

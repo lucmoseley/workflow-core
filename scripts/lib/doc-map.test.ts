@@ -7,6 +7,57 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ignoreFailure } from "./caught.js";
 import {
+	type AllowlistRow,
+	badClassEntries,
+	buildFileAgeReader,
+	CLASSES_FILE,
+	citationMatcher,
+	compileAllowlist,
+	coverageMatchers,
+	DATA_FILES,
+	DOC_CLASSES,
+	type DocClassEntry,
+	droppedExemptionMarkers,
+	duplicateSidecarKeys,
+	grownExemptEntries,
+	loadDocClasses,
+	loadRestatements,
+	loadRetiredVocabulary,
+	loadSupersededNeedles,
+	malformedExemptionMarkers,
+	mapSkipLine,
+	needlePattern,
+	newOverCapEntries,
+	overCapEntries,
+	overCapRoles,
+	PAIRING_GRACE_MS,
+	PROSE_CAP_WORDS,
+	pairingHalfAgeMs,
+	pairScopeFaults,
+	parseEntries,
+	parseRetiredVocabularyText,
+	parseSupersedesText,
+	REGISTER_HEADER,
+	ROLE_CAP_WORDS,
+	readConflictedPaths,
+	readPluginFiles,
+	readSectionBBirths,
+	readTextLines,
+	readTrackedFiles,
+	registerListPath,
+	registerPaths,
+	registerRowPath,
+	renderSectionA,
+	repoRelative,
+	resolveAllowlist,
+	scanScope,
+	sectionAMatcher,
+	sectionBEntryCount,
+	sectionBEntryRate,
+	staleExemptionMarkers,
+	unresolvedSectionRefs,
+} from "./doc-map.js";
+import {
 	REGISTER_SEP,
 	syntheticPaths,
 	syntheticSidecar,
@@ -46,56 +97,6 @@ const docRepo = defineTemplate({
 		ignoreFailure(() => gitAt(at, "merge", "other"));
 	},
 });
-
-const {
-	CLASSES_FILE,
-	DOC_CLASSES,
-	DATA_FILES,
-	badClassEntries,
-	citationMatcher,
-	compileAllowlist,
-	readConflictedPaths,
-	coverageMatchers,
-	loadRestatements,
-	loadRetiredVocabulary,
-	loadSupersededNeedles,
-	overCapEntries,
-	malformedExemptionMarkers,
-	staleExemptionMarkers,
-	parseEntries,
-	duplicateSidecarKeys,
-	unresolvedSectionRefs,
-	PROSE_CAP_WORDS,
-	readTextLines,
-	registerPaths,
-	registerRowPath,
-	repoRelative,
-	resolveAllowlist,
-	mapSkipLine,
-	needlePattern,
-	scanScope,
-	parseSupersedesText,
-	parseRetiredVocabularyText,
-	sectionAMatcher,
-	sectionBEntryCount,
-	sectionBEntryRate,
-	readSectionBBirths,
-	newOverCapEntries,
-	grownExemptEntries,
-	droppedExemptionMarkers,
-	readTrackedFiles,
-	readPluginFiles,
-	PAIRING_GRACE_MS,
-	buildFileAgeReader,
-	pairingHalfAgeMs,
-	loadDocClasses,
-	overCapRoles,
-	pairScopeFaults,
-	renderSectionA,
-	ROLE_CAP_WORDS,
-	REGISTER_HEADER,
-	registerListPath,
-} = require("./doc-map");
 
 afterEach(() => {
 	vi.restoreAllMocks();
@@ -1019,7 +1020,7 @@ describe("parseRetiredVocabularyText", () => {
 		expect(
 			parseRetiredVocabularyText([
 				"**Retired vocabulary — grep these:** 5 phrases, in `x.json`.",
-			]).trim(),
+			]),
 		).toContain("5 phrases");
 	});
 
@@ -2171,14 +2172,14 @@ describe("the data-file loaders", () => {
 
 	describe("resolveAllowlist", () => {
 		const lines = ["a stale $18", "| v1.2 | $18 |", "a stale $18"];
-		const resolve = (allowlist: unknown[]) =>
+		const resolve = (allowlist: AllowlistRow[]) =>
 			resolveAllowlist(compileAllowlist(allowlist), "docs/a.md", lines);
 
 		it("allows the line an anchor sits on, and nothing else", () => {
 			const { allows, notes } = resolve([
 				{ path: "docs/a.md", anchors: ["| v1.2 |"] },
 			]);
-			expect([1, 2, 3].filter(allows)).toEqual([2]);
+			expect([1, 2, 3].filter((n) => allows(n))).toEqual([2]);
 			expect(notes).toEqual([]);
 		});
 
@@ -2223,17 +2224,20 @@ describe("the data-file loaders", () => {
 			const { allows } = resolve([
 				{ path: "docs/other.md", anchors: ["| v1.2 |"] },
 			]);
-			expect([1, 2, 3].filter(allows)).toEqual([]);
+			expect([1, 2, 3].filter((n) => allows(n))).toEqual([]);
 		});
 
 		it("allows every line only where a row names neither lines nor anchors", () => {
 			expect(
-				[1, 2, 3].filter(resolve([{ path: "docs/a.md", lines: [] }]).allows),
+				[1, 2, 3].filter((n) =>
+					resolve([{ path: "docs/a.md", lines: [] }]).allows(n),
+				),
 			).toEqual([1, 2, 3]);
 			expect(
-				[1, 2, 3].filter(
-					resolve([{ path: "docs/a.md", lines: [], anchors: ["| v1.2 |"] }])
-						.allows,
+				[1, 2, 3].filter((n) =>
+					resolve([
+						{ path: "docs/a.md", lines: [], anchors: ["| v1.2 |"] },
+					]).allows(n),
 				),
 			).toEqual([2]);
 		});
@@ -2252,11 +2256,14 @@ describe("the data-file loaders", () => {
 			);
 			const spread = resolve([{ path: "docs/a.md", anchors: ["a stale"] }]);
 			expect(spread.notes[0].lines).toEqual([1, 3]);
-			expect([1, 2, 3].filter(spread.allows)).toEqual([]);
+			expect([1, 2, 3].filter((n) => spread.allows(n))).toEqual([]);
 		});
 
 		describe("line pins", () => {
-			const pinned = (allowlist: unknown[], matches?: (t: string) => boolean) =>
+			const pinned = (
+				allowlist: AllowlistRow[],
+				matches?: (t: string) => boolean,
+			) =>
 				resolveAllowlist(
 					compileAllowlist(allowlist),
 					"docs/a.md",
@@ -2268,7 +2275,7 @@ describe("the data-file loaders", () => {
 			it("says nothing about a pin whose line still carries a phrase", () => {
 				const r = pinned([{ path: "docs/a.md", lines: [2] }], holds);
 				expect(r.pins).toEqual([]);
-				expect([1, 2, 3].filter(r.allows)).toEqual([2]);
+				expect([1, 2, 3].filter((n) => r.allows(n))).toEqual([2]);
 			});
 
 			it("names a pin whose line matches nothing, quoting the line", () => {
@@ -2283,7 +2290,7 @@ describe("the data-file loaders", () => {
 						text: "| v1.2 | $18 |",
 					},
 				]);
-				expect([1, 2, 3].filter(r.allows)).toEqual([2]);
+				expect([1, 2, 3].filter((n) => r.allows(n))).toEqual([2]);
 			});
 
 			it("names a pin past the end of the file, and its length", () => {
@@ -2306,7 +2313,7 @@ describe("the data-file loaders", () => {
 
 		describe("whole-file coverage", () => {
 			const wholeFile = (
-				allowlist: unknown[],
+				allowlist: AllowlistRow[],
 				matches?: (t: string) => boolean,
 			) =>
 				resolveAllowlist(
@@ -2324,7 +2331,7 @@ describe("the data-file loaders", () => {
 				expect(r.wholeFileNotes).toEqual([
 					{ path: "docs/a.md", file: "docs/a.md" },
 				]);
-				expect([1, 2, 3].filter(r.allows)).toEqual([1, 2, 3]);
+				expect([1, 2, 3].filter((n) => r.allows(n))).toEqual([1, 2, 3]);
 			});
 
 			it("says nothing about a whole-file row whose file matches something", () => {
@@ -2988,7 +2995,7 @@ describe("the new-entry cap's git readers", () => {
 });
 
 describe("Section A rendering", () => {
-	const buildEntry = (over: Record<string, unknown> = {}) => ({
+	const buildEntry = (over: Partial<DocClassEntry> = {}): DocClassEntry => ({
 		section: "Research runs",
 		class: "free-edit",
 		classQualifier: null,
@@ -3020,7 +3027,7 @@ describe("Section A rendering", () => {
 			"",
 		].join("\n");
 
-	const renderedRow = (p: string, e: Record<string, unknown>): string =>
+	const renderedRow = (p: string, e: DocClassEntry): string =>
 		renderSectionA(map([], "Book notes"), {
 			[p]: { ...e, section: "Book notes" },
 		})
@@ -3690,7 +3697,7 @@ describe("Section A rendering", () => {
 
 		it("refuses a string, naming the reference list shape it takes", () => {
 			const f = writeRawSidecar({
-				"docs/research/a.md": buildEntry({ consumes: "`b.md` (a gloss)" }),
+				"docs/research/a.md": { ...buildEntry(), consumes: "`b.md` (a gloss)" },
 			});
 			expect(() => loadDocClasses(f)).toThrow(
 				/takes a list of \{ kind, ref, gloss\? \} references/,
@@ -3708,9 +3715,10 @@ describe("Section A rendering", () => {
 
 		it("refuses a reference carrying a key nothing renders", () => {
 			const f = writeRawSidecar({
-				"docs/research/a.md": buildEntry({
+				"docs/research/a.md": {
+					...buildEntry(),
 					consumes: [{ kind: "path", ref: "a.md", why: "x" }],
-				}),
+				},
 			});
 			expect(() => loadDocClasses(f)).toThrow(/why/);
 		});
@@ -3719,7 +3727,10 @@ describe("Section A rendering", () => {
 			expect(() =>
 				loadDocClasses(
 					writeRawSidecar({
-						"docs/research/a.md": buildEntry({ consumes: [{ kind: "path" }] }),
+						"docs/research/a.md": {
+							...buildEntry(),
+							consumes: [{ kind: "path" }],
+						},
 					}),
 				),
 			).toThrow(/ref/);

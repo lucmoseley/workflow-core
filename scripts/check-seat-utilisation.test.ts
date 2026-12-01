@@ -6,11 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runInProcess } from "./lib/run-in-process";
 import { buildSeatEnv, seatDirs } from "./lib/seat-testkit";
-import { buildUsageCache, type ScopedBar } from "./lib/usage-probe-fake";
-
-const SCRIPT = path.resolve(__dirname, "check-seat-utilisation.js");
-
-const {
+import {
 	BLOCKED_UTILISATION,
 	MIN_HOURS_TO_RESET,
 	readSeats,
@@ -18,7 +14,10 @@ const {
 	rungOneLogged,
 	scopedVerdict,
 	verdict,
-} = require("./lib/seat-utilisation.js");
+} from "./lib/seat-utilisation.js";
+import { buildUsageCache, type ScopedBar } from "./lib/usage-probe-fake";
+
+const SCRIPT = path.resolve(__dirname, "check-seat-utilisation.js");
 
 let home: string;
 

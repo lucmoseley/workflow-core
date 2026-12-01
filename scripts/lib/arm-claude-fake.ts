@@ -1,24 +1,20 @@
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import type { Row } from "./agents-stop-fake";
 import { recorded as stops } from "./agents-stop-fake";
 import { AUTH_STATUS_FAKE } from "./auth-status-fake";
 import { buildRecordedAnswer } from "./bg-launch-fake";
+import type { spawnRaw } from "./child-spawn.js";
 import { runInProcess } from "./run-in-process";
 
 export const FAKE_VERSION = "2.1.304";
 
-export interface Answer {
-	status: number | null;
-	stdout: string;
-	stderr: string;
-	error?: Error;
-}
+export type Answer = ReturnType<typeof spawnRaw>;
 
-interface CallOpts {
-	env?: NodeJS.ProcessEnv;
-	cwd?: string;
-	timeout: number;
-}
+type CallOpts = Parameters<typeof spawnRaw>[2];
+
+const cwdPath = (cwd: string | URL | undefined) =>
+	cwd instanceof URL ? fileURLToPath(cwd) : cwd;
 
 export interface Launch {
 	bin: string;
@@ -41,6 +37,7 @@ const buildAnswer = (status: number, stdout = "", stderr = ""): Answer => ({
 	status,
 	stdout,
 	stderr,
+	error: undefined,
 });
 
 const recordedStop = (kind: "ok" | "noJob", job: string): Answer => {
@@ -65,7 +62,7 @@ export function createArmClaudeFake(opts: ArmClaudeOptions = {}) {
 		launches.push({
 			bin,
 			argv: args,
-			cwd: o.cwd,
+			cwd: cwdPath(o.cwd),
 			cfg: o.env?.CLAUDE_CONFIG_DIR,
 			path: o.env?.PATH,
 		});
@@ -92,7 +89,7 @@ export function createArmClaudeFake(opts: ArmClaudeOptions = {}) {
 
 	const onAuth = (args: string[], o: CallOpts) => {
 		const r = runInProcess(AUTH_STATUS_FAKE, args, {
-			cwd: o.cwd ?? path.parse(process.cwd()).root,
+			cwd: cwdPath(o.cwd) ?? path.parse(process.cwd()).root,
 			env: o.env ?? process.env,
 		});
 		return buildAnswer(r.status, r.stdout, r.stderr);

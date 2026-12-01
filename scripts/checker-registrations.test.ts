@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { PROFILES } from "./lib/fault-profiles.js";
 import { spellSiblingTestsIfUntested } from "./lib/registrations.js";
 
 const SCRIPTS = __dirname;
@@ -143,9 +144,6 @@ describe("checker registrations", () => {
 				source.includes(`profile: "${profile}"`) &&
 				source.includes("[--against <rev>]")
 			);
-		};
-		const { PROFILES } = require("./lib/fault-profiles.js") as {
-			PROFILES: Record<string, unknown>;
 		};
 
 		const missing = Object.keys(PROFILES)

@@ -1,14 +1,11 @@
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { readCommittedBytes } from "./census-digest.js";
+import { buildGitCeiling, CeilingPassed } from "./git-ceiling.js";
 import { defineTemplate, emptyRepoTemplate } from "./git-fixture";
-
-const require = createRequire(import.meta.url);
-const { readCommittedBytes } = require("./census-digest.js");
-const { CeilingPassed, buildGitCeiling } = require("./git-ceiling.js");
-const { TOUCHED_BY_CEILING_MS } = require("./touched-by.js");
+import { TOUCHED_BY_CEILING_MS } from "./touched-by.js";
 
 const emptyRepo = defineTemplate(emptyRepoTemplate);
 

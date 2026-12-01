@@ -2,15 +2,12 @@ import path from "node:path";
 import type { Row } from "./agents-stop-fake";
 import { buildUnrecordedRow } from "./agents-stop-fake";
 import { type Answer, createArmClaudeFake } from "./arm-claude-fake";
+import type { spawnRaw } from "./child-spawn.js";
 import { asRecorded, type GhAnswer, ghServe } from "./gh-fake";
 
 type RunOracle = (bin: string, timeoutMs: number, dirs: string[]) => string[];
 
-interface SpawnOpts {
-	env?: NodeJS.ProcessEnv;
-	cwd?: string;
-	timeout: number;
-}
+type SpawnOpts = Parameters<typeof spawnRaw>[2];
 
 export const GH_DOWN: GhAnswer = {
 	status: 1,

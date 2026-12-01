@@ -284,7 +284,7 @@ function isFrozenCorpus(file) {
 }
 
 /**
- * @param {CheckContext} ctx
+ * @param {Pick<CheckContext, "broken">} ctx
  * @param {{text: string, mapPath: string, checker: string}} spec
  */
 function scanScope(ctx, { text, mapPath, checker }) {

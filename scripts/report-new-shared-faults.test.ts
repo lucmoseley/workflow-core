@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { coreFile } from "./lib/core-path-testkit";
+import { PROFILES } from "./lib/fault-profiles.js";
 import {
 	defineTemplate,
 	identityRepoTemplate,
@@ -519,9 +520,6 @@ describe("the notice the session reads", () => {
 	});
 
 	it("offers a route in that exists and is not a reprint of itself", () => {
-		const { PROFILES } = require("./lib/fault-profiles.js") as {
-			PROFILES: Record<string, unknown>;
-		};
 		const child = commitOneAddedFault();
 		const stub = writeStubChecker();
 		const { out } = run(child, {
@@ -575,9 +573,6 @@ describe("lib/shared-fault-notices.js's NOTICES", () => {
 	);
 
 	it("has a row for exactly the profiles lib/fault-profiles.js declares", () => {
-		const { PROFILES } = require("./lib/fault-profiles.js") as {
-			PROFILES: Record<string, unknown>;
-		};
 		expect(Object.keys(NOTICES).sort()).toEqual(Object.keys(PROFILES).sort());
 	});
 

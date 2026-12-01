@@ -9,6 +9,7 @@ import {
 	buildStopBranch,
 	recorded,
 } from "./agents-stop-fake";
+import { readJobStates, start } from "./arm-claude.js";
 import {
 	createArmClaudeFake,
 	FAKE_VERSION,
@@ -16,17 +17,15 @@ import {
 } from "./arm-claude-fake";
 import { REFUSED_AUTH } from "./auth-status-fake";
 import { buildAnswerBranch, buildRecordedAnswer } from "./bg-launch-fake";
+import { spawnRaw } from "./child-spawn.js";
+import { type StopOutcome, stopOn } from "./claude-stop.js";
 import {
 	buildVersionBranch,
 	claudeLiveSkipReason,
 	writeClaudeStub,
 } from "./claude-stub";
-
-const { spawnRaw } = require("./child-spawn.js");
-const { stopOn } = require("./claude-stop.js");
-const { readClaudeVersionOrWhy } = require("./claude-version.js");
-const { launchAuthRefusal } = require("./launch-auth.js");
-const arm = require("./arm-claude.js");
+import { readClaudeVersionOrWhy } from "./claude-version.js";
+import { launchAuthRefusal } from "./launch-auth.js";
 
 let dir: string;
 beforeEach(() => {
@@ -39,7 +38,7 @@ afterEach(() => {
 const STOP_ID = recorded.stops.ok.id;
 const NO_JOB_ID = recorded.stops.noJob.id;
 
-const buildPortsOn = (spawn: unknown) => ({
+const buildPortsOn = (spawn: typeof spawnRaw) => ({
 	env: { ...process.env, PATH: process.env.PATH },
 	claude: spawn,
 	node: () => {
@@ -60,7 +59,7 @@ const bgBranch = () => {
 
 interface Side {
 	bin: string;
-	spawn: unknown;
+	spawn: typeof spawnRaw;
 }
 
 const stubSide = (rows: object[] | null): Side => {
@@ -88,29 +87,43 @@ const ROWS = [
 	buildJobRow("j-blocked", "blocked"),
 ];
 
+const buildStopShape = (s: StopOutcome) => ({
+	ok: s.ok,
+	noJob: s.ok ? false : s.noJob,
+});
+
 const verdicts = (side: Side) => {
 	const p = buildPortsOn(side.spawn);
 	const version = readClaudeVersionOrWhy(side.bin, side.spawn);
 	const seat = path.join(dir, "seat");
 	fs.mkdirSync(seat, { recursive: true });
-	const states = arm.readJobStates(p, seat, side.bin);
+	const states = readJobStates(p, seat, side.bin);
 	const stop = stopOn(seat, STOP_ID, side.bin, { spawn: side.spawn });
 	const gone = stopOn(path.join(dir, "gone"), NO_JOB_ID, side.bin, {
 		spawn: side.spawn,
 	});
 	const sandbox = path.join(dir, "sandbox");
 	fs.mkdirSync(path.join(sandbox, "bin"), { recursive: true });
-	const started = arm.start(
+	const started = start(
 		{ ...p, env: { ...process.env, CLAUDE_CODE_SESSION_ID: "" } },
-		{ id: "r1", configDir: seat, sandbox },
+		{
+			id: "r1",
+			arm: "A",
+			rev: "r0",
+			configDir: seat,
+			pair: 1,
+			task: "t1",
+			run: 1,
+			sandbox,
+		},
 		{ repo: dir, prompt: "/implement 1" },
 		side.bin,
 	);
 	return {
 		version: "version" in version,
 		states: states && [...states].map(([id, j]) => [id, j.state, j.kind]),
-		stop: { ok: stop.ok, noJob: stop.noJob ?? false },
-		gone: { ok: gone.ok, noJob: gone.noJob },
+		stop: buildStopShape(stop),
+		gone: buildStopShape(gone),
 		job: started.ok ? started.record.job : started.why,
 	};
 };
@@ -138,7 +151,7 @@ it("leaves out a listed row that carries no state", () => {
 	]);
 	const seat = path.join(dir, "seat");
 	fs.mkdirSync(seat, { recursive: true });
-	const states = arm.readJobStates(buildPortsOn(side.spawn), seat, side.bin);
+	const states = readJobStates(buildPortsOn(side.spawn), seat, side.bin);
 	expect(states && [...states.keys()]).toEqual(["j-working"]);
 });
 
@@ -181,8 +194,8 @@ describe("against the real claude", () => {
 			fs.mkdirSync(seat);
 			const env = { ...process.env, CLAUDE_CONFIG_DIR: seat };
 			const fake = createArmClaudeFake({ listing: () => [] });
-			const read = (spawn: unknown) => {
-				const states = arm.readJobStates(buildPortsOn(spawn), seat, "claude");
+			const read = (spawn: typeof spawnRaw) => {
+				const states = readJobStates(buildPortsOn(spawn), seat, "claude");
 				return {
 					version: "version" in readClaudeVersionOrWhy("claude", spawn),
 					auth: launchAuthRefusal({

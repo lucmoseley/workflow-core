@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PROFILES } from "./lib/fault-profiles.js";
 import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { runInProcess } from "./lib/run-in-process.js";
@@ -687,35 +688,38 @@ describe("the direction gate over an over-cap fragment", () => {
 	});
 });
 
-describe("the profile's measurement of a session surface", () => {
-	const { PROFILES } = require("./lib/fault-profiles.js") as {
-		PROFILES: Record<
-			string,
-			{ measure: (item: object, key: string, envelope: unknown) => unknown }
-		>;
-	};
+function contextBudgetMeasure(
+	item: unknown,
+	key: string,
+	envelope: Record<string, unknown>,
+) {
+	const { measure: m } = PROFILES["context-budget"];
+	if (!m) throw new Error("the context-budget profile defines no measure");
+	return m(item, key, envelope);
+}
 
+describe("the profile's measurement of a session surface", () => {
 	it("reads the tool's bytes out of the envelope", () => {
 		settings({ Bash: group("Bash", OVER_N, OVER_EACH) });
 		const envelope = run("--json").json();
 		const [finding] = sessionFindings();
-		expect(
-			PROFILES["context-budget"].measure(finding, "findings", envelope),
-		).toBe(OVER_TOTAL);
+		expect(contextBudgetMeasure(finding, "findings", envelope)).toBe(
+			OVER_TOTAL,
+		);
 	});
 
 	it("measures nothing for a surface no envelope key carries", () => {
 		settings({ Bash: group("Bash", 1, 1000) });
 		const envelope = run("--json").json();
 		expect(
-			PROFILES["context-budget"].measure(
+			contextBudgetMeasure(
 				{ surface: "session:Nonesuch" },
 				"findings",
 				envelope,
 			),
 		).toBeUndefined();
 		expect(
-			PROFILES["context-budget"].measure(
+			contextBudgetMeasure(
 				{ tag: "UNPARSEABLE-SETTINGS" },
 				"findings",
 				envelope,
@@ -729,14 +733,14 @@ describe("the profile's measurement of a session surface", () => {
 		settings({ Bash: ["guard-whale.js"] });
 		const envelope = run("--json").json();
 		expect(
-			PROFILES["context-budget"].measure(
+			contextBudgetMeasure(
 				{ surface: "fragment:rule-whale" },
 				"findings",
 				envelope,
 			),
 		).toBe(RULE_CAP + 1);
 		expect(
-			PROFILES["context-budget"].measure(
+			contextBudgetMeasure(
 				{ surface: "fragment:no-such-id" },
 				"findings",
 				envelope,
@@ -751,7 +755,7 @@ describe("the profile's measurement of a session surface", () => {
 		const before = run("--json").json();
 		expect(before.session.overCap).toEqual([]);
 		expect(
-			PROFILES["context-budget"].measure(
+			contextBudgetMeasure(
 				{ surface: "fragment:rule-whale" },
 				"findings",
 				before,
@@ -761,7 +765,7 @@ describe("the profile's measurement of a session surface", () => {
 		fragment("rule-whale", RULE_CAP + 1);
 		const after = run("--json").json();
 		expect(
-			PROFILES["context-budget"].measure(
+			contextBudgetMeasure(
 				{ surface: "fragment:rule-whale" },
 				"findings",
 				after,

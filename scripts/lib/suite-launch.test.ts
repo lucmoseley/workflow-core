@@ -1,28 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
-import type { TreePorts } from "./guard-host-ports.js";
-import { PY_COLLECTED_TEST } from "./test-kind";
-import { fakeTreePorts } from "./tree-ports-fake";
-
-const { parseCommand, walkCommands } = require("./shell-parse.js") as {
-	parseCommand: (c: string) => { spans: string[] };
-	walkCommands: (
-		p: unknown,
-		fn: (cmd: { words: string[] }) => void,
-		ports: object,
-	) => void;
-};
-const { QUOTED, literal } = require("./shell-words.js") as {
-	QUOTED: string;
-	literal: (w: string, spans: string[]) => { known: boolean; text: string };
-};
-const { unwrap } = require("./shell-parse.js") as {
-	unwrap: (
-		words: string[],
-		spans: string[],
-	) => [{ words: string[] }, ...{ words: string[] }[]];
-};
-const {
+import { parseCommand, unwrap, walkCommands } from "./shell-parse.js";
+import { literal, QUOTED } from "./shell-words.js";
+import {
 	buildIsWrapperScript,
 	hasNamedTestFiles,
 	isOtherRunner,
@@ -30,27 +10,9 @@ const {
 	isSnapshotLaunch,
 	isWholePytestRun,
 	suiteLaunchKind,
-} = require("./suite-launch.js") as {
-	isSnapshotLaunch: (launch: object, words: string[]) => boolean;
-	isQueueable: (words: string[], ports: object) => boolean;
-	hasNamedTestFiles: (words: string[]) => boolean;
-	isWholePytestRun: (argv: string[]) => boolean;
-	buildIsWrapperScript: (
-		tree: () => TreePorts,
-		log: (what: string) => void,
-	) => (script: string) => boolean;
-	isOtherRunner: (words: string[], runners: () => string[]) => boolean;
-	suiteLaunchKind: (
-		words: string[],
-		ports: object,
-	) => {
-		kind: string;
-		script: string;
-		ownAt: number[];
-		elsewhere: boolean;
-		queued: boolean;
-	} | null;
-};
+} from "./suite-launch.js";
+import { PY_COLLECTED_TEST } from "./test-kind";
+import { fakeTreePorts } from "./tree-ports-fake";
 
 const scripts: Record<string, string> = {
 	test: "node --test",

@@ -7,15 +7,9 @@ import {
 	issueClaims,
 	listedClaims,
 } from "./arbiter-testkit";
+import { buildHostPorts } from "./gh-recorder-host.js";
+import { decideClaim, decideRelease } from "./issue-claim-hook.js";
 import { fakeKitContext } from "./kit-context-fake";
-
-const { decideClaim, decideRelease } = require("./issue-claim-hook.js") as {
-	decideClaim: (command: string, ctx: object) => null;
-	decideRelease: (command: string, ctx: object) => null;
-};
-const { buildHostPorts } = require("./gh-recorder-host.js") as {
-	buildHostPorts: (env: object) => Record<string, unknown>;
-};
 
 const sb = freshSandbox();
 

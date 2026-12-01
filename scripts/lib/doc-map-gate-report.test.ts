@@ -4,6 +4,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import {
+	registerListPath,
+	registerPaths,
+	registerRowPaths,
+} from "./doc-map.js";
 import { REPLAY_MARKERS, UNTRACKED_BLOCKS } from "./doc-map-gate-markers.js";
 import { greenReport } from "./doc-map-gate-report.js";
 import {
@@ -373,8 +378,6 @@ describe("the slice against the real checker's wording and shape", () => {
 	it("cuts the real checker's untracked block, wording and shape both", () => {
 		const { dir, map } = syntheticDocMapDir("doc-map-slice-");
 		const scratch = `docs/research/.slice-fixture-${process.pid}.md`;
-		const { registerListPath, registerPaths, registerRowPaths } =
-			require("./doc-map") as typeof import("./doc-map");
 		const registered = new Set(registerPaths(map));
 		const model = map.split("\n").find((l) => {
 			const p = registerListPath(l) ?? registerRowPaths(l)[0];
