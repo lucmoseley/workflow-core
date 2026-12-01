@@ -12,6 +12,7 @@ const { caught } = require("./caught.js");
 const { writeFd } = require("./write-fd.js");
 const { shellQuote } = require("./sh-quote.js");
 const { asObject, labelNames, objectsOrThrow } = require("./json-shape.js");
+const { malformedAnswerError } = require("./outcome-error");
 
 /**
  * @typedef {{number: number, title: string, state: string, labels: string[],
@@ -184,7 +185,9 @@ function readOwnComments(repo, n) {
 		const { body, html_url, created_at } = c;
 		if (asObject(c.user)?.login !== login) return [];
 		if (typeof body !== "string")
-			throw new Error(`${repo}#${n}'s comments: one of ours has no body`);
+			throw malformedAnswerError(
+				`${repo}#${n}'s comments: one of ours has no body`,
+			);
 		return [
 			{
 				body,

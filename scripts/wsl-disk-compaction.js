@@ -13,6 +13,7 @@ const { now } = require("./lib/check.js");
 const { parseOrCode } = require("./lib/cli-args.js");
 const { ghJson, parseErrLine } = require("./lib/gh.js");
 const { asObject, objectsOrThrow } = require("./lib/json-shape.js");
+const { malformedAnswerError } = require("./lib/outcome-error");
 const { originLabel } = require("./lib/issue-origin.js");
 const { setLaunchHold } = require("./lib/launch-hold.js");
 const { runCommand } = require("./lib/run-command.js");
@@ -106,7 +107,9 @@ const sparsePorts = {
 			);
 			const { number, state, state_reason } = issue ?? {};
 			if (typeof number !== "number" || typeof state !== "string")
-				throw new Error(`microsoft/WSL#${n} read back with no number or state`);
+				throw malformedAnswerError(
+					`microsoft/WSL#${n} read back with no number or state`,
+				);
 			return {
 				number,
 				state,

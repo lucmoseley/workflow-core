@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { objectsOrThrow, isStringOrNull } = require("./json-shape.js");
+const { malformedAnswerError } = require("./outcome-error");
 
 const ALARMS = /** @type {const} */ ([
 	{ name: "Landing quiet 14h", file: "landing-quiet.yml" },
@@ -107,7 +108,9 @@ function readFiringAlarms(root) {
 			`${name}'s scheduled runs`,
 		).map((r, i) => {
 			if (!isAlarmRun(r))
-				throw new Error(`${name}'s scheduled runs: row ${i} is malformed`);
+				throw malformedAnswerError(
+					`${name}'s scheduled runs: row ${i} is malformed`,
+				);
 			return r;
 		});
 		const firing = firingAlarm(name, runs, main);

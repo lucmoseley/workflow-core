@@ -1158,6 +1158,17 @@ describe("reporting discipline", () => {
 		expect(r.out).toContain("WARN");
 	});
 
+	it("is BROKEN on an issue row with no state, never counting past it (#6093)", async () => {
+		const r = await run(
+			[],
+			stubGh([MAP, { number: 135, parent: 96, state: undefined }]),
+		);
+		expect(r.status).not.toBe(0);
+		expect(r.out).toContain(
+			"BROKEN: GitHub answered, but the answer was malformed (the open issues: row 1 has no string state)",
+		);
+	});
+
 	it("says nothing on stdout under --notify when every issue is labelled", async () => {
 		const r = await run(["--notify"], stubGh([{ number: 230 }]));
 		expect(r.status).toBe(0);

@@ -307,6 +307,20 @@ function parseIssueNode(v, what) {
 		throw malformedAnswerError(
 			`${what}: not an issue with a number, title and url`,
 		);
+	return toIssueNode({ ...o, number: o.number, title: o.title, url: o.url });
+}
+
+const ISSUE_NODE_FIELDS = /** @type {const} */ ({
+	number: "number",
+	title: "string",
+	url: "string",
+});
+
+/**
+ * @param {import("./lib/json-shape.js").RowOf<typeof ISSUE_NODE_FIELDS>} o
+ * @returns {IssueNode}
+ */
+function toIssueNode(o) {
 	const edits = asObject(o.userContentEdits);
 	const total = edits?.totalCount;
 	return {
@@ -326,14 +340,8 @@ function parseIssueNode(v, what) {
  * @param {unknown} v
  * @returns {IssueNode[]}
  */
-const parseIssueNodes = (v) => {
-	if (!Array.isArray(v)) throw malformedAnswerError("issues: not a list");
-	return v.map((n, i) => {
-		const node = parseIssueNode(n, `issues: row ${i}`);
-		if (!node) throw malformedAnswerError(`issues: row ${i} is empty`);
-		return node;
-	});
-};
+const parseIssueNodes = (v) =>
+	objectsOrThrow(v, "issues", ISSUE_NODE_FIELDS).map(toIssueNode);
 
 /**
  * @param {unknown} v

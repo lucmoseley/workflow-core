@@ -47,6 +47,7 @@ const {
 const {
 	asObject,
 	labelNames,
+	objectsOrThrow,
 	stringOrEmpty,
 	stringOrUndefined,
 } = require("./lib/json-shape.js");
@@ -174,29 +175,27 @@ const sayCapped = (ctx, list, line) => {
  */
 
 /**
- * @param {Record<string, unknown>[]} rows
+ * @param {unknown} rows
+ * @param {string} what
  * @returns {Issue[]}
  */
-const parseIssues = (rows) =>
-	rows.flatMap((i) => {
+const parseIssues = (rows, what) =>
+	objectsOrThrow(rows, what, { number: "number", state: "string" }).map((i) => {
 		const { number, title, state, html_url, comments } = i;
-		if (typeof number !== "number" || typeof state !== "string") return [];
 		const parent = i.parent_issue_url;
-		return [
-			{
-				number,
-				title: stringOrEmpty(title),
-				state,
-				html_url: stringOrEmpty(html_url),
-				body: stringOrEmpty(i.body),
-				repository_url: stringOrUndefined(i.repository_url),
-				parent_issue_url: typeof parent === "string" ? parent : null,
-				updated_at: stringOrEmpty(i.updated_at),
-				comments: typeof comments === "number" ? comments : 0,
-				pull_request: i.pull_request,
-				labels: labelNames(i.labels),
-			},
-		];
+		return {
+			number,
+			title: stringOrEmpty(title),
+			state,
+			html_url: stringOrEmpty(html_url),
+			body: stringOrEmpty(i.body),
+			repository_url: stringOrUndefined(i.repository_url),
+			parent_issue_url: typeof parent === "string" ? parent : null,
+			updated_at: stringOrEmpty(i.updated_at),
+			comments: typeof comments === "number" ? comments : 0,
+			pull_request: i.pull_request,
+			labels: labelNames(i.labels),
+		};
 	});
 
 /**
@@ -221,7 +220,10 @@ function readClosedParents(issues) {
 	if (!missing) return [];
 	const parents = [];
 	for (const rule of RULES)
-		for (const iss of parseIssues(ghClosedIssuesWithLabel(rule.parent)))
+		for (const iss of parseIssues(
+			ghClosedIssuesWithLabel(rule.parent),
+			`the closed issues labelled ${rule.parent}`,
+		))
 			if (!inHand.has(iss.number)) {
 				inHand.add(iss.number);
 				parents.push(iss);
@@ -236,7 +238,7 @@ function readIssues() {
 	/** @type {Issue[]} */
 	let issues = [];
 	try {
-		const open = parseIssues(ghOpenIssues());
+		const open = parseIssues(ghOpenIssues(), "the open issues");
 		issues = [...open, ...readClosedParents(open)];
 	} catch (e) {
 		raiseGhFailure(e);

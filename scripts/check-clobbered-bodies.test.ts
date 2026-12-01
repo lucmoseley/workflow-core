@@ -862,7 +862,7 @@ describe("it cannot run", () => {
 		const r = run([], stubGh([CLOBBER], { isNodeTorn: true }));
 		expect(r.status).toBe(2);
 		expect(r.out).toContain(
-			"BROKEN: GitHub answered, but the answer was malformed (issues: row 0: not an issue with a number, title and url)",
+			"BROKEN: GitHub answered, but the answer was malformed (issues: row 0 has no string title)",
 		);
 		expect(r.out).not.toContain("the gh call failed");
 	});
