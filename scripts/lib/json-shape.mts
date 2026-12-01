@@ -1,3 +1,5 @@
+import { malformedAnswerError } from "./outcome-error.js";
+
 export const asObject = (v: unknown): Record<string, unknown> | null =>
 	v !== null && typeof v === "object" && !Array.isArray(v)
 		? (v as Record<string, unknown>)
@@ -27,13 +29,13 @@ export const objectsOrThrow = <S extends FieldSpec = Record<never, never>>(
 	what: string,
 	fields?: S,
 ): RowOf<S>[] => {
-	if (!Array.isArray(v)) throw new Error(`${what}: not a list`);
+	if (!Array.isArray(v)) throw malformedAnswerError(`${what}: not a list`);
 	return v.map((x, i) => {
 		const o = asObject(x);
-		if (!o) throw new Error(`${what}: row ${i} is not an object`);
+		if (!o) throw malformedAnswerError(`${what}: row ${i} is not an object`);
 		for (const [field, kind] of Object.entries(fields ?? {}))
 			if (typeof o[field] !== kind)
-				throw new Error(`${what}: row ${i} has no ${kind} ${field}`);
+				throw malformedAnswerError(`${what}: row ${i} has no ${kind} ${field}`);
 		return o as RowOf<S>;
 	});
 };
@@ -56,6 +58,9 @@ export const stringOrUndefined = (v: unknown): string | undefined =>
 
 export const isOptionalString = (v: unknown): v is string | undefined =>
 	v === undefined || typeof v === "string";
+
+export const isOptionalNumber = (v: unknown): v is number | undefined =>
+	v === undefined || typeof v === "number";
 
 export const isStringOrNull = (v: unknown): v is string | null =>
 	v === null || typeof v === "string";

@@ -15,6 +15,7 @@ const {
 	objectsOrThrow,
 } = require("./lib/json-shape.mts");
 const { worktreeRoot } = require("./lib/host-root.js");
+const { malformedAnswerError } = require("./lib/outcome-error.js");
 const {
 	DEFAULT_TIMEOUT_S,
 	NOT_STATED,
@@ -229,7 +230,7 @@ function readIssues(only) {
 		throw e;
 	}
 	const row = asObject(iss);
-	if (!row) throw new Error(`#${only}: not an object`);
+	if (!row) throw malformedAnswerError(`#${only}: not an object`);
 	const [issue] = parseGateIssues([row]);
 	return issue && (issue.state === "open" || carriesWatchLabel(row))
 		? [issue]

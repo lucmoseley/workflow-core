@@ -109,7 +109,7 @@ const stubGh = (
 			listPage,
 			bump,
 			nodes: [
-				...(isNodeTorn ? [{ number: 99 }] : []),
+				...(isNodeTorn ? [{ number: 99, updatedAt: NOW }] : []),
 				...issues.map((i) => {
 					const lastEditedAt = i.lastEditedAt ?? i.revisions.at(-1)?.at ?? null;
 					return {
@@ -861,7 +861,10 @@ describe("it cannot run", () => {
 	it("is BROKEN on a listed issue with no title or url, never scanning one issue fewer (#6132), against is reported, and gates", () => {
 		const r = run([], stubGh([CLOBBER], { isNodeTorn: true }));
 		expect(r.status).toBe(2);
-		expect(r.out).toContain("BROKEN");
+		expect(r.out).toContain(
+			"BROKEN: GitHub answered, but the answer was malformed (issues: row 0: not an issue with a number, title and url)",
+		);
+		expect(r.out).not.toContain("the gh call failed");
 	});
 
 	it("SKIPs a rate-limited sweep rather than calling itself broken", () => {

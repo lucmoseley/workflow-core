@@ -17,6 +17,10 @@ const { readMergeHeadLines } = require("./merge-heads.js");
 const { readCommitOrBroken } = require("./commit-sha.js");
 const { brokenError } = require("./outcome-error.js");
 const { siblingTests } = require("./test-kind.mts");
+const {
+	isOptionalString,
+	isOptionalStringOrNull,
+} = require("./json-shape.mts");
 
 const BACKTICKED = /`([^`]+)`/g;
 
@@ -206,10 +210,8 @@ const CLASSES_FILE = "doc-map-classes.json";
 function isSidecarClass(v) {
 	return (
 		isPlainObject(v) &&
-		(v.class === undefined || typeof v.class === "string") &&
-		(v.classQualifier === undefined ||
-			v.classQualifier === null ||
-			typeof v.classQualifier === "string")
+		isOptionalString(v.class) &&
+		isOptionalStringOrNull(v.classQualifier)
 	);
 }
 

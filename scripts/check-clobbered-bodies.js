@@ -17,6 +17,7 @@ const { scriptPath } = require("./lib/script-path.js");
  *   userContentEdits?: {totalCount?: number}}} IssueNode
  */
 const { caught } = require("./lib/caught");
+const { malformedAnswerError } = require("./lib/outcome-error");
 const {
 	asObject,
 	objectsOrThrow,
@@ -303,7 +304,9 @@ function parseIssueNode(v, what) {
 		typeof o.title !== "string" ||
 		typeof o.url !== "string"
 	)
-		throw new Error(`${what}: not an issue with a number, title and url`);
+		throw malformedAnswerError(
+			`${what}: not an issue with a number, title and url`,
+		);
 	const edits = asObject(o.userContentEdits);
 	const total = edits?.totalCount;
 	return {
@@ -324,10 +327,10 @@ function parseIssueNode(v, what) {
  * @returns {IssueNode[]}
  */
 const parseIssueNodes = (v) => {
-	if (!Array.isArray(v)) throw new Error("issues: not a list");
+	if (!Array.isArray(v)) throw malformedAnswerError("issues: not a list");
 	return v.map((n, i) => {
 		const node = parseIssueNode(n, `issues: row ${i}`);
-		if (!node) throw new Error(`issues: row ${i} is empty`);
+		if (!node) throw malformedAnswerError(`issues: row ${i} is empty`);
 		return node;
 	});
 };

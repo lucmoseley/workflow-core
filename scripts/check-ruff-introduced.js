@@ -8,7 +8,7 @@ const {
 	readStagedDiff,
 } = require("./lib/staged");
 const { caught } = require("./lib/caught.js");
-const { asObject } = require("./lib/json-shape.mts");
+const { asObject, isStringOrNull } = require("./lib/json-shape.mts");
 const { scriptPath } = require("./lib/script-path.js");
 
 /** @typedef {import("./lib/check").Ctx} Ctx */
@@ -23,7 +23,7 @@ const codeOf = (/** @type {Diagnostic} */ d) => d.code ?? "syntax";
 function isDiagnostic(v) {
 	const d = asObject(v);
 	if (d === null || typeof d.message !== "string") return false;
-	if (d.code !== null && typeof d.code !== "string") return false;
+	if (!isStringOrNull(d.code)) return false;
 	if (d.location === undefined || d.location === null) return true;
 	const at = asObject(d.location);
 	return typeof at?.row === "number" && typeof at.column === "number";

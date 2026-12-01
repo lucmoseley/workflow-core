@@ -1,6 +1,7 @@
 const { BREAKER_RETAIN_MS } = require("./refill-breaker.js");
 const { refillPath } = require("./refill-dir.js");
 const { appendRetained } = require("./retained-jsonl.js");
+const { isOptionalString } = require("./json-shape.mts");
 
 /**
  * @typedef {{at: string, repo: string, seat: string, jobId: string,
@@ -84,6 +85,6 @@ const isLoopJob = (r) =>
 	typeof r.repo === "string" &&
 	typeof r.seat === "string" &&
 	typeof r.jobId === "string" &&
-	(r.endedAt === undefined || typeof r.endedAt === "string");
+	isOptionalString(r.endedAt);
 
 module.exports = { isLoopJob, jobKeyOf, loopJobsPath, recordJobs };

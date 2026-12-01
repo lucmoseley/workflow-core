@@ -1,6 +1,7 @@
 const path = require("node:path");
 const { refKey } = require("./issue-ref.mts");
 const { buildNotice, isNotice } = require("./refill-notice.js");
+const { isStringOrNull } = require("./json-shape.mts");
 
 /** @typedef {import("./refill-notice.js").Notice} Notice */
 
@@ -277,8 +278,8 @@ function parseRefs(raw) {
 const isGoalMember = (raw) =>
 	isRecord(raw) &&
 	Number.isInteger(raw.number) &&
-	(typeof raw.repo === "string" || raw.repo === null) &&
-	(typeof raw.title === "string" || raw.title === null);
+	isStringOrNull(raw.repo) &&
+	isStringOrNull(raw.title);
 
 /**
  * @param {unknown} raw

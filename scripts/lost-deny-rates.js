@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 const fs = require("node:fs");
-const { asObject } = require("./lib/json-shape.mts");
+const { asObject, isOptionalString } = require("./lib/json-shape.mts");
 const { scriptPath } = require("./lib/script-path.js");
 const { caught } = require("./lib/caught.js");
 const { writeFd } = require("./lib/write-fd.js");
@@ -86,7 +86,7 @@ function isNeedle(v) {
 		typeof n.id === "string" &&
 		(typeof n.text === "string" || isStringList(n.text)) &&
 		(n.kind === undefined || NEEDLE_KINDS.has(String(n.kind))) &&
-		(n.core === undefined || typeof n.core === "string") &&
+		isOptionalString(n.core) &&
 		(n.routes === undefined || isStringList(n.routes)) &&
 		(n.unless === undefined || isStringList(n.unless))
 	);

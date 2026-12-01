@@ -4,6 +4,7 @@ const {
 	ROUND_CHECK_RECORD_PREFIX,
 } = require("./priced-options-limbs");
 const { caughtBy } = require("./close-rivals");
+const { isOptionalNumber } = require("./json-shape.mts");
 const {
 	RESEND_ONLY,
 	isPassed,
@@ -50,8 +51,8 @@ function isRefused(q) {
 function parseHeld({ number, callsBefore, sentAt, refusedAt }) {
 	if (typeof number !== "string" || typeof callsBefore !== "number")
 		return null;
-	if (sentAt !== undefined && typeof sentAt !== "number") return null;
-	if (refusedAt !== undefined && typeof refusedAt !== "number") return null;
+	if (!isOptionalNumber(sentAt)) return null;
+	if (!isOptionalNumber(refusedAt)) return null;
 	return {
 		number,
 		callsBefore,

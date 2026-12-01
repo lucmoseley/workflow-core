@@ -6,7 +6,7 @@ const {
 	GIT_TIMEOUT_MS,
 } = require("./lib/git.js");
 const fs = require("node:fs");
-const { asObject } = require("./lib/json-shape.mts");
+const { asObject, isOptionalNumber } = require("./lib/json-shape.mts");
 const os = require("node:os");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
@@ -421,7 +421,7 @@ function isBabelComment(v) {
 		typeof asObject(loc?.end)?.line === "number" &&
 		typeof c.block === "number" &&
 		typeof c.blockEnd === "number" &&
-		(c.leads === undefined || typeof c.leads === "number") &&
+		isOptionalNumber(c.leads) &&
 		(c.within === undefined ||
 			(Array.isArray(c.within) && c.within.every(isLinePair)))
 	);

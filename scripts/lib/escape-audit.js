@@ -8,7 +8,7 @@ const { isFounderMessage } = require("./tool-calls-since.js");
 const { requiredGroup } = require("./regex-group.mts");
 const { caught } = require("./caught.js");
 const { readJsonl } = require("./jsonl.js");
-const { asObject } = require("./json-shape.mts");
+const { asObject, isOptionalNumber } = require("./json-shape.mts");
 
 const ITEMS_NAME = ".escape-audit-items.json";
 const VERDICTS_NAME = ".escape-audit-verdicts.jsonl";
@@ -403,7 +403,7 @@ function readItems(root) {
 	const items = index?.items;
 	if (
 		typeof at !== "string" ||
-		(unreadable !== undefined && typeof unreadable !== "number") ||
+		!isOptionalNumber(unreadable) ||
 		!Array.isArray(items) ||
 		!items.every(isIndexedItem)
 	)

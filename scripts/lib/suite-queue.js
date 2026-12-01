@@ -2,7 +2,11 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { caught, ignoreFailure } = require("./caught.js");
-const { asObject, isStringOrNull } = require("./json-shape.mts");
+const {
+	asObject,
+	isStringOrNull,
+	isOptionalNumber,
+} = require("./json-shape.mts");
 const { partKindOf } = require("./part-suite-peak.js");
 const { monotonicMs } = require("./clock.js");
 const { GATE_ROLE, GATE_SEAT_DEFAULT_MB } = require("./gate-seat.js");
@@ -894,10 +898,7 @@ const SEAT_ENV = "WFC_SUITE_SEAT";
  */
 const isHeldRecord = (value) => {
 	const record = asObject(value);
-	return (
-		typeof record?.pid === "number" &&
-		(record.start === undefined || typeof record.start === "number")
-	);
+	return typeof record?.pid === "number" && isOptionalNumber(record.start);
 };
 /**
  * @param {string} envName

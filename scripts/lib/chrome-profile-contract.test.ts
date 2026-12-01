@@ -3,14 +3,16 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { findChromeProfile } from "./chrome-profile.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readChromeLaunches, writeFakeChrome } from "./chrome-fake";
+import { wakeChromeProfile } from "./chrome-profile.js";
 
 const GUARD = path.resolve(__dirname, "../browser-profile-guard.sh");
 
 let dir = "";
 
 beforeEach(() => {
+	vi.stubEnv("WFC_USER_MANAGER", "no");
 	dir = fs.mkdtempSync(path.join(os.tmpdir(), "chrome-profile-contract-"));
 });
 
@@ -35,9 +37,26 @@ const writeWorld = (email: string, cache: Record<string, unknown>) => {
 	return { users, seat };
 };
 
-const libProfile = (users: string, email: string): string | null => {
-	const found = findChromeProfile(email, users);
-	return "profile" in found ? found.profile : null;
+const libProfile = async (
+	users: string,
+	seat: string,
+): Promise<string | null> => {
+	const why = await wakeChromeProfile(seat, {
+		usersDir: users,
+		chromeExe: writeFakeChrome(dir, 3),
+		// guess, #6133
+		pairWaitMs: 60_000,
+	});
+	const [launch, ...more] = readChromeLaunches(dir);
+	if (launch === undefined) {
+		expect(why).toMatch(/Chrome profiles are signed in to/);
+		return null;
+	}
+	expect(why).toBe("Chrome's launcher exited 3");
+	expect(more).toEqual([]);
+	return (
+		launch.match(/^--profile-directory=(.+) --no-startup-window$/)?.[1] ?? null
+	);
 };
 
 const guardProfile = (users: string, seat: string): string | null => {
@@ -106,9 +125,9 @@ describe("the guard and chrome-profile.js match a seat to the same profile (#612
 			{ P1: { user_name: "travel@exämple.test" } },
 			null,
 		],
-	])("%s", (_, email, cache, want) => {
+	])("%s", async (_, email, cache, want) => {
 		const { users, seat } = writeWorld(email, cache);
 		expect(guardProfile(users, seat)).toBe(want);
-		expect(libProfile(users, email)).toBe(want);
+		expect(await libProfile(users, seat)).toBe(want);
 	});
 });

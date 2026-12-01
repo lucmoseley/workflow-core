@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const { writeFileAtomic } = require("./atomic-write.js");
 const { orFallback } = require("./caught.js");
-const { asObject } = require("./json-shape.mts");
+const { asObject, isStringOrNull } = require("./json-shape.mts");
 
 /**
  * @typedef {{from: number, to: number, frozen: number}} Wake
@@ -50,7 +50,7 @@ const isMarker = (rec) =>
 	typeof rec?.startedAt === "number" &&
 	typeof rec.at === "number" &&
 	typeof rec.floor === "number" &&
-	(typeof rec.bootId === "string" || rec.bootId === null) &&
+	isStringOrNull(rec.bootId) &&
 	Array.isArray(rec.wakes) &&
 	rec.wakes.every(isWake);
 

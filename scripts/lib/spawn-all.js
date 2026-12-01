@@ -11,6 +11,8 @@ const {
 	asObject,
 	stringMembers,
 	isOptionalString,
+	isNumberOrNull,
+	isStringOrNull,
 } = require("./json-shape.mts");
 
 const SPAWN_ALL_CONCURRENCY = Math.max(
@@ -29,11 +31,11 @@ function isWireResult(value) {
 	const r = asObject(value);
 	return (
 		r !== null &&
-		(r.status === null || typeof r.status === "number") &&
-		(r.signal === null || typeof r.signal === "string") &&
+		isNumberOrNull(r.status) &&
+		isStringOrNull(r.signal) &&
 		typeof r.stdout === "string" &&
 		typeof r.stderr === "string" &&
-		(r.error === undefined || typeof r.error === "string")
+		isOptionalString(r.error)
 	);
 }
 
@@ -46,7 +48,7 @@ function isJob(value) {
 		stringMembers(job.args).length !== job.args.length
 	)
 		return false;
-	if (job.cwd !== undefined && typeof job.cwd !== "string") return false;
+	if (!isOptionalString(job.cwd)) return false;
 	if (job.env === undefined) return true;
 	const env = asObject(job.env);
 	return env !== null && Object.values(env).every(isOptionalString);

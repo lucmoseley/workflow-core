@@ -6,6 +6,7 @@ const { relativeUnder } = require("./is-under.mts");
 const { listingId } = require("./listing-id.js");
 const { absoluteWords, buildHanded } = require("./read-audit-handed.js");
 const { pathKind } = require("./path-kind.js");
+const { isStringOrNull } = require("./json-shape.mts");
 const {
 	GIT_EVENTS,
 	EXITED,
@@ -903,8 +904,7 @@ function readSettled(file) {
 		for (const p of pairs) {
 			if (!Array.isArray(p)) continue;
 			const [rel, oid] = p;
-			if (typeof rel === "string" && (typeof oid === "string" || oid === null))
-				settled.set(rel, oid);
+			if (typeof rel === "string" && isStringOrNull(oid)) settled.set(rel, oid);
 		}
 		return settled;
 	} catch {
