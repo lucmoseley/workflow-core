@@ -1,17 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { buildRow } from "./refill-loop-fixture";
-
-const {
-	FULL,
+import type { SizedSeat } from "./refill-decide.js";
+import {
+	buildIdleText,
 	buildLimitCapText,
 	buildLoopWait,
-	buildIdleText,
 	decideTick,
-	pickMoveSeat,
-	readParkers,
+	FULL,
 	isFrontierDependent,
 	isUntrustedSkip,
-} = require("./refill-decide.js");
+	pickMoveSeat,
+	readParkers,
+} from "./refill-decide.js";
+import { buildRow, ticked } from "./refill-loop-fixture";
 
 const buildIdle = (reason: string, detail = "") => ({ reason, detail });
 const { mergeFrontiers } = require("./frontier-order.js");
@@ -61,7 +61,7 @@ const buildFinished = (number: number, over: Record<string, unknown> = {}) => ({
 	...over,
 });
 
-const tick = (over: Record<string, unknown>) =>
+const tickOrStop = (over: Record<string, unknown>) =>
 	decideTick({
 		now: NOW,
 		mode: "away",
@@ -77,8 +77,10 @@ const tick = (over: Record<string, unknown>) =>
 		...over,
 	});
 
-const launched = (d: { launches?: { root: string; issues: number[] }[] }) =>
-	(d.launches ?? []).map((l) => `${l.root}#${l.issues.join("+")}`);
+const tick = (over: Record<string, unknown>) => ticked(tickOrStop(over));
+
+const launched = (d: ReturnType<typeof tick>) =>
+	d.launches.map((l) => `${l.root}#${l.issues.join("+")}`);
 
 describe("a repo hold (#3860)", () => {
 	const frontier = [buildRow("wfc", 1), buildRow("other", 2)];
@@ -170,12 +172,17 @@ describe("a repo hold (#3860)", () => {
 
 describe("decideTick's stops and pauses (#2007, #3859)", () => {
 	it("stops on an explicit stop", () => {
-		expect(tick({ stopRequested: true })).toMatchObject({ stop: "explicit" });
+		expect(tickOrStop({ stopRequested: true })).toMatchObject({
+			stop: "explicit",
+		});
 	});
 
 	it("stops on a damaged control ahead of the explicit stop it reads as (#3389)", () => {
 		expect(
-			tick({ stopRequested: true, controlDamaged: "/c is damaged (bad)" }),
+			tickOrStop({
+				stopRequested: true,
+				controlDamaged: "/c is damaged (bad)",
+			}),
 		).toEqual({ stop: "control-damaged", detail: "/c is damaged (bad)" });
 	});
 
@@ -203,10 +210,12 @@ describe("decideTick's stops and pauses (#2007, #3859)", () => {
 		});
 
 		it("yields to an explicit stop and to a damaged control", () => {
-			expect(tick({ paused, stopRequested: true })).toMatchObject({
+			expect(tickOrStop({ paused, stopRequested: true })).toMatchObject({
 				stop: "explicit",
 			});
-			expect(tick({ paused, controlDamaged: "/c is damaged" })).toMatchObject({
+			expect(
+				tickOrStop({ paused, controlDamaged: "/c is damaged" }),
+			).toMatchObject({
 				stop: "control-damaged",
 			});
 		});
@@ -499,16 +508,16 @@ describe("pickMoveSeat (#3735)", () => {
 	const buildOwn = (
 		week: number | null,
 		session: number | null,
-		over = {},
+		over: Partial<SizedSeat> = {},
 	) => ({
 		...buildSeat("own", week, session),
 		readAt: NOW,
 		...over,
 	});
 	const pick = (
-		seats: object[],
+		seats: SizedSeat[],
 		typedSeat: string | null = null,
-		overflow = {},
+		overflow: Partial<Parameters<typeof pickMoveSeat>[0]> = {},
 	) =>
 		pickMoveSeat({
 			seats,
@@ -644,13 +653,13 @@ describe("decideTick with a limit-held launch (#3735)", () => {
 
 	it("leaves every other stop standing", () => {
 		expect(
-			tick({ ...spent, limitHeldLines: ["job42"], stopRequested: true }),
+			tickOrStop({ ...spent, limitHeldLines: ["job42"], stopRequested: true }),
 		).toHaveProperty("stop", "explicit");
 	});
 
 	it("names each session a stop leaves held (#3785)", () => {
 		expect(
-			tick({
+			tickOrStop({
 				...spent,
 				limitHeldLines: ["job42 on ~/.claude2", "job43 on ~/.claude3"],
 				stopRequested: true,
@@ -1133,7 +1142,7 @@ describe("decideTick's resumes of held sessions (#3855)", () => {
 	});
 
 	it("names each resume a stop leaves due", () => {
-		const d = tick({ stopRequested: true, resumable: [oldest] });
+		const d = tickOrStop({ stopRequested: true, resumable: [oldest] });
 		expect(d).toMatchObject({
 			stop: "explicit",
 			detail:
@@ -2315,13 +2324,13 @@ describe("a held checkout's gate judgement beside another's frontier (#5766)", (
 		["no seat with room", { seats: [buildSeat("~/.claude3", 100, 20)] }],
 	])("reads no frontier past %s, which no candidate weighs in", (_, over) => {
 		expect(
-			isFrontierDependent(tick({ frontier: [], judgements, ...over })),
+			isFrontierDependent(tickOrStop({ frontier: [], judgements, ...over })),
 		).toBe(false);
 	});
 });
 
 describe("decideTick on a workspace its seat does not trust (#5921)", () => {
-	const untrustedWhy = (d: { skipped: { number: number; why: string }[] }) =>
+	const untrustedWhy = (d: ReturnType<typeof tick>) =>
 		d.skipped.filter(isUntrustedSkip);
 
 	it("skips the untrusted repo's row before slots, giving its slot to the next row, the act named", () => {

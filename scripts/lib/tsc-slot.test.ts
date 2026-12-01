@@ -4,66 +4,20 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-
-interface TscLaunch {
-	major: number | null;
-	warm: boolean;
-	chargeMb: number;
-	capMb: number | null;
-}
-
-const {
-	TSC_BUSY_EXIT,
+import { chargeMb } from "./launch-charge.js";
+import { rungMb } from "./suite-ladder.js";
+import {
 	checkoutPeakMb,
 	coldLaunch,
 	isCutTscRunner,
 	launchPeakMb,
 	runnerPeakMb,
+	TSC_BUSY_EXIT,
 	tscDenial,
 	tscLaunch,
 	tscLaunchBin,
-} = require("./tsc-slot.js") as {
-	TSC_BUSY_EXIT: number;
-	checkoutPeakMb: (dir: string) => number;
-	coldLaunch: (launch: TscLaunch) => TscLaunch;
-	isCutTscRunner: (args: string) => boolean;
-	launchPeakMb: (dir: string, launch?: { bin?: string }) => number;
-	runnerPeakMb: (
-		row: { pid: number | null; args: string },
-		readMajor: (bin: string) => number | null,
-	) => number;
-	tscDenial: (
-		rows: { pid: number | null; args: string }[] | null,
-		mb: number | null,
-		climbMb?: number,
-		limbs?: {
-			windows?:
-				| { state: "fresh"; mb: number; ageS: number }
-				| { state: "absent" }
-				| { state: "stale"; why: string };
-			peakMb?: number;
-		},
-	) => {
-		limb: string;
-		pids?: (number | null)[];
-		memory?: { mb: number; rungMb: number; climbMb?: number };
-		mb?: number;
-		rungMb?: number;
-		climbMb?: number;
-	} | null;
-	tscLaunch: (
-		dir: string,
-		words: string[],
-		where: { scoped: boolean },
-	) => TscLaunch;
-	tscLaunchBin: (words: string[]) => string | null;
-};
-const { rungMb } = require("./suite-ladder.js") as {
-	rungMb: (peakMb: number) => number;
-};
-const { chargeMb } = require("./launch-charge.js") as {
-	chargeMb: (launch: { kind: "tsc"; major?: number }) => number;
-};
+} from "./tsc-slot.js";
+
 const TSC_PEAKS_MB = {
 	5: chargeMb({ kind: "tsc", major: 5 }),
 	7: chargeMb({ kind: "tsc", major: 7 }),

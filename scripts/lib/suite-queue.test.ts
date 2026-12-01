@@ -13,6 +13,7 @@ import { readLiveLanders } from "./local-tester.js";
 import { noop } from "./noop.js";
 import { writePsStub } from "./ps-stub";
 import { runInProcess } from "./run-in-process.js";
+import { resolvedFileCount, weighFiles } from "./suite-bounded.js";
 import { readGate } from "./suite-concurrency-host.js";
 import type { GateDenial, MarkerFs } from "./suite-queue.js";
 import {
@@ -40,13 +41,6 @@ import { WHOLE_SLOT_BOUND } from "./whole-slot-bound";
 
 const { pidAlive } = require("./arbiter-proc.js");
 const { SUITE_MAX, WHOLE_SUITE_MAX } = require("./admission.js");
-const { resolvedFileCount, weighFiles } = require("./suite-bounded.js") as {
-	resolvedFileCount: (
-		argv: string[],
-		readSuite: () => string[] | null,
-	) => number | null;
-	weighFiles: (files: number | null) => { workers: number; part: boolean };
-};
 
 const buildWeighed = (files: number | null) => ({
 	resolvedFiles: files,

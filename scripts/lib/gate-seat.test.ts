@@ -15,14 +15,13 @@ import {
 } from "./gate-seat.js";
 import { mkScratchDir } from "./git-fixture";
 import { readRunFiles } from "./run-memory.js";
+import { WHOLE_SUITE_WORKERS } from "./suite-bounded.js";
+import { runningSuites } from "./suite-ladder.js";
 import {
 	readGateSeats,
 	readLiveGateSeats,
 	readSlotPlace,
 } from "./suite-queue.js";
-
-const { runningSuites } = require("./suite-ladder.js");
-const { WHOLE_SUITE_WORKERS } = require("./suite-bounded.js");
 
 const dirs: string[] = [];
 afterEach(() => {

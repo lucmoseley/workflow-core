@@ -5,13 +5,17 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stubGhScript } from "./gh-stub.js";
-
-const {
+import type { MergedRow } from "./refill-decide.js";
+import { decideTick } from "./refill-decide.js";
+import type { Shortlist } from "./refill-frontier.js";
+import {
+	refillFrontier as buildFrontier,
 	readShortlist,
-	refillFrontier: buildFrontier,
-} = require("./refill-frontier.js");
+} from "./refill-frontier.js";
+import type { Goal, GoalForm } from "./refill-goal.js";
+import { buildSizedSeat, ticked } from "./refill-loop-fixture";
+
 const { blockerGraph, pulledInOf } = require("./blocker-graph.js");
-const { decideTick } = require("./refill-decide.js");
 
 let home: string;
 let served: string;
@@ -24,13 +28,25 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(home, { recursive: true, force: true }));
 
+type FrontierArgs = Parameters<typeof buildFrontier>;
 const noBumps = async () => [];
 const refillFrontier = (
-	roots: string[],
-	goal: unknown,
-	readList: unknown,
-	readBumps: unknown = noBumps,
+	roots: FrontierArgs[0],
+	goal: FrontierArgs[1],
+	readList: FrontierArgs[2],
+	readBumps: FrontierArgs[3] = noBumps,
 ) => buildFrontier(roots, goal, readList, readBumps);
+
+const isMergedRow = (row: object): row is MergedRow =>
+	"takes" in row &&
+	Array.isArray(row.takes) &&
+	"labels" in row &&
+	Array.isArray(row.labels);
+const mergedRows = <R extends object>(rows: R[]) =>
+	rows.map((row) => {
+		if (!isMergedRow(row)) throw new Error("a frontier row without takes");
+		return row;
+	});
 
 const buildRow = (number: number, over: Record<string, unknown> = {}) => ({
 	number,
@@ -63,35 +79,46 @@ const buildPulled = (number: number, over: Record<string, unknown> = {}) => ({
 	...over,
 });
 
-const shortlists = (by: Record<string, unknown>) => {
+type ListAnswer =
+	| { error: string }
+	| (Pick<Shortlist, "rows" | "retroBundles" | "pulledIn"> &
+			Partial<Shortlist>);
+const shortlists = (by: Record<string, ListAnswer>) => {
 	const asked: string[] = [];
-	const fn = async (root: string) => {
+	const fn = async (root: string): Promise<Shortlist | { error: string }> => {
 		asked.push(root);
-		const answer = by[root] as Record<string, unknown>;
-		return "error" in answer ? answer : { pulledInUnread: [], ...answer };
+		const answer = by[root];
+		if (!answer) throw new Error(`no shortlist for ${root}`);
+		return "error" in answer
+			? answer
+			: {
+					pulledInUnread: [],
+					ownRepo: null,
+					goalSet: null,
+					running: [],
+					...answer,
+				};
 	};
 	return { fn, asked };
 };
 
 const NOW = Date.parse("2026-10-22T12:00:00Z");
-const launchesOf = (frontier: unknown[]) =>
-	(
+const launchesOf = (frontier: object[]) =>
+	ticked(
 		decideTick({
 			now: NOW,
+			mode: "away",
 			runFrom: NOW - 3_600_000,
 			stopRequested: false,
-			frontier,
+			frontier: mergedRows(frontier),
 			retroBundles: [],
 			running: [],
 			freeSlots: 3,
-			seats: [{ seat: "~/.claude2", week: 10, session: 10, fits: 9 }],
+			seats: [buildSizedSeat("~/.claude2", 10, 10)],
 			history: [],
 			lastActAt: {},
-		}).launches ?? []
-	).map(
-		(l: { root: string; issues: number[] }) =>
-			`${path.basename(l.root)}#${l.issues.join("+")}`,
-	);
+		}),
+	).launches.map((l) => `${path.basename(l.root)}#${l.issues.join("+")}`);
 
 const buildList = (numbers: number[]) => ({
 	rows: numbers.map((n) => buildRow(n)),
@@ -130,7 +157,7 @@ describe("the loop's goal (#3864)", () => {
 
 	it("hands a confirmed topic's stored set out as its refs, on every read", async () => {
 		const asked: (string | null)[] = [];
-		const topic = {
+		const topic: Goal = {
 			form: "topic",
 			text: "faster tests",
 			refs: [{ repo: path.basename(served), number: 7 }],
@@ -148,8 +175,8 @@ describe("the loop's goal (#3864)", () => {
 		expect(asked).toEqual(["7", "7"]);
 	});
 
-	it.each([
-		["drain", (s: string) => `drain ${s}#5`, (s: string) => `drain ${s}#5`],
+	it.each<[GoalForm, (s: string) => string, (s: string) => string | null]>([
+		["drain", (s) => `drain ${s}#5`, (s) => `drain ${s}#5`],
 		["unblock", () => "unblock #5", () => null],
 	])(
 		"hands a %s out by where its walk runs",
@@ -176,7 +203,7 @@ describe("the loop's goal (#3864)", () => {
 		},
 	);
 
-	const buildDrain = (repo: string) => ({
+	const buildDrain = (repo: string): Goal => ({
 		form: "drain",
 		text: "x",
 		refs: [{ repo, number: 5 }],
@@ -288,7 +315,7 @@ describe("a foreign blocker the served shortlist pulls in", () => {
 			},
 			[other]: {
 				rows: [buildRow(20), buildRow(21)],
-				retroBundles: [{ prompt: "/retro", issues: [21] }],
+				retroBundles: [{ prompt: "/retro", issues: [21], model: "opus" }],
 				pulledIn: [],
 				pulledInUnread: [],
 			},
@@ -320,7 +347,7 @@ describe("a foreign blocker the served shortlist pulls in", () => {
 		});
 		const m = await refillFrontier([served], null, s.fn);
 		expect(
-			m.frontier.find((r: { number: number }) => r.number === 20).reach,
+			m.frontier.find((r: { number: number }) => r.number === 20)?.reach,
 		).toBe(2);
 	});
 
@@ -534,18 +561,21 @@ describe("a release bump in an unserved adopter (#5847)", () => {
 			[other]: { ...buildList([]), rows: [buildRow(20, Bump)] },
 		});
 		const m = await refillFrontier([served], null, s.fn, bumpsIn([20]));
-		const { launches } = decideTick({
-			now: NOW,
-			runFrom: NOW - 3_600_000,
-			stopRequested: false,
-			frontier: m.frontier,
-			retroBundles: [],
-			running: [],
-			freeSlots: 3,
-			seats: [{ seat: "~/.claude2", week: 10, session: 10, fits: 9 }],
-			history: [],
-			lastActAt: {},
-		});
+		const { launches } = ticked(
+			decideTick({
+				now: NOW,
+				mode: "away",
+				runFrom: NOW - 3_600_000,
+				stopRequested: false,
+				frontier: mergedRows(m.frontier),
+				retroBundles: [],
+				running: [],
+				freeSlots: 3,
+				seats: [buildSizedSeat("~/.claude2", 10, 10)],
+				history: [],
+				lastActAt: {},
+			}),
+		);
 		expect(launches).toMatchObject([{ root: other, releaseBump: true }]);
 		expect(buildLaunchLine(launches)).toMatch(
 			/^launch other \/implement 20 \(release bump\) on /,
@@ -769,13 +799,14 @@ describe("a checkout whose shortlist fails (#2561)", () => {
 		expect(
 			decideTick({
 				now: NOW,
+				mode: "away",
 				runFrom: NOW - 3_600_000,
 				stopRequested: false,
-				frontier: m.frontier,
+				frontier: mergedRows(m.frontier),
 				retroBundles: m.retroBundles,
 				running: [],
 				freeSlots: 3,
-				seats: [{ seat: "~/.claude2", week: 10, session: 10, fits: 9 }],
+				seats: [buildSizedSeat("~/.claude2", 10, 10)],
 				history: [],
 				lastActAt: {},
 				failedShortlists: m.failed,

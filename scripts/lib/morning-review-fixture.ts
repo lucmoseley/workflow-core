@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, vi } from "vitest";
 import type { freshSandbox } from "./arbiter-testkit";
+import { incidentTitle } from "./earlyoom-kills.js";
 import { ghAnswerHandler, RECORDED_SHAPES } from "./gh-fake";
 import { buildHandlerPort } from "./gh-server-stub.js";
 import {
@@ -246,7 +247,6 @@ export function morningReviewFixture(
 			buildEarlyoomReadingLine(killedAt),
 			buildEarlyoomSignalLine(killedAt, 9, "2.1.310"),
 		]);
-		const { incidentTitle } = require("./earlyoom-kills.js");
 		fs.writeFileSync(
 			stub("kills.json"),
 			JSON.stringify([

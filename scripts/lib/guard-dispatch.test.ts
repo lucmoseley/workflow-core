@@ -15,6 +15,7 @@ import {
 import { readGuardErrorsLog } from "./guard-errors-log";
 import { hostAdapters } from "./guard-host-ports.js";
 import { dispatch } from "./guard-judge.js";
+import { readHookPersistChars } from "./rule-emission.js";
 import { runInProcess } from "./run-in-process";
 import { shellQuote } from "./sh-quote.mts";
 
@@ -431,9 +432,6 @@ describe("the persist cap (#2733)", () => {
 	});
 
 	it("holds the notice naming every core to the real cap", () => {
-		const { readHookPersistChars } = require("./rule-emission.js") as {
-			readHookPersistChars: () => number;
-		};
 		const cap = readHookPersistChars();
 		const names = readDispatchRows("PreToolUse").map((row) => row.name);
 		const out = said(

@@ -5,12 +5,10 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readGuardErrorsLog } from "./guard-errors-log";
 import { keptSpawn } from "./kept-spawn.js";
+import { readRuleCap } from "./rule-emission.js";
 import { runInProcess } from "./run-in-process";
 import { shellQuote } from "./sh-quote.mts";
 
-const { readRuleCap } = require("./rule-emission.js") as {
-	readRuleCap: () => number;
-};
 const RULE_CAP = readRuleCap();
 
 const KIT = path.resolve(__dirname, "guard-entry.js");
