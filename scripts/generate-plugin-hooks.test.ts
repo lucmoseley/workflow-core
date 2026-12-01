@@ -10,7 +10,7 @@ import { coreFile } from "./lib/core-path-testkit";
 import { guardDirs, isDenyCapableIn } from "./lib/deny-capable.js";
 import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture";
 import { guardKey } from "./lib/guard-fires.js";
-import { renderAt } from "./lib/plugin-hooks-render.js";
+import { COMPILE_CACHE, renderAt } from "./lib/plugin-hooks-render.js";
 import { runInProcess } from "./lib/run-in-process";
 
 const SCRIPT = path.resolve(__dirname, "generate-plugin-hooks.js");
@@ -79,7 +79,8 @@ describe("the committed plugin hook manifest", () => {
 		}));
 		expect(pairs.length).toBeGreaterThan(0);
 		for (const { hook, shipped } of pairs) {
-			expect(shipped.command).toMatch(
+			expect(shipped.command?.startsWith(COMPILE_CACHE)).toBe(true);
+			expect(shipped.command?.slice(COMPILE_CACHE.length)).toMatch(
 				/^[^$]*"\$\{CLAUDE_PLUGIN_ROOT\}"\/scripts\//,
 			);
 			const script = shipped.command?.match(/\/scripts\/([^\s"]+)/)?.[1] ?? "";
@@ -125,6 +126,46 @@ describe("the shipped manifest's onFailure", () => {
 		);
 		expect(rest.length).toBeGreaterThan(0);
 		expect(rest.filter(({ hook }) => "onFailure" in hook)).toEqual([]);
+	});
+});
+
+describe("the compile-cache export (#6244)", () => {
+	const commands = (file: string) =>
+		flat(JSON.parse(fs.readFileSync(path.join(CORE, file), "utf8")).hooks)
+			.map(({ hook }) => hook.command)
+			.filter((c): c is string => c !== undefined);
+
+	it("opens every command in the shipped and self-plugin manifests", () => {
+		for (const file of ["hooks/hooks.json", SELF_PLUGIN_HOOKS]) {
+			const all = commands(file);
+			expect(all.length).toBeGreaterThan(0);
+			expect(all.filter((c) => !c.startsWith(COMPILE_CACHE))).toEqual([]);
+		}
+	});
+
+	const cacheSeen = (env: NodeJS.ProcessEnv) =>
+		execFileSync(
+			"sh",
+			["-c", `${COMPILE_CACHE}node -p process.env.NODE_COMPILE_CACHE`],
+			{ env, encoding: "utf8" },
+		).trim();
+
+	it("hands a node it starts a cache under TMPDIR where none is set", () => {
+		const { NODE_COMPILE_CACHE: _, ...env } = process.env;
+		const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "compile-cache-"));
+		try {
+			expect(cacheSeen({ ...env, TMPDIR: tmp })).toBe(
+				path.join(tmp, "node-compile-cache"),
+			);
+		} finally {
+			fs.rmSync(tmp, { recursive: true, force: true });
+		}
+	});
+
+	it("keeps a cache the caller already set", () => {
+		expect(
+			cacheSeen({ ...process.env, NODE_COMPILE_CACHE: "/fixture-cache" }),
+		).toBe("/fixture-cache");
 	});
 });
 
@@ -398,7 +439,10 @@ describe("a render in a fixture repo", () => {
 			Stop: [
 				{
 					hooks: [
-						{ type: "command", command: `${PLUGIN_ROOT}/scripts/guard.sh` },
+						{
+							type: "command",
+							command: `${COMPILE_CACHE}${PLUGIN_ROOT}/scripts/guard.sh`,
+						},
 					],
 				},
 			],
@@ -487,6 +531,26 @@ describe("a render in a fixture repo", () => {
 		});
 		expect(r.status).toBe(0);
 		expect(check().status).toBe(1);
+	});
+
+	it("--check exits 1 naming a hook that lacks the compile-cache export, and a run writes it into the self-plugin file and the render", () => {
+		const r = check();
+		expect(r.status).toBe(1);
+		expect(r.stderr).toContain(
+			"self-plugin/hooks/hooks.json: guard.sh on Stop lacks the NODE_COMPILE_CACHE export",
+		);
+		expect(r.stderr).toContain(regenerate());
+		expect(run(dir).status).toBe(0);
+		const stopCommand = (file: string) =>
+			JSON.parse(fs.readFileSync(path.join(dir, file), "utf8")).hooks.Stop[0]
+				.hooks[0].command;
+		expect(stopCommand(SELF_PLUGIN_HOOKS)).toBe(
+			`${COMPILE_CACHE}${MAIN_SCRIPTS}guard.sh`,
+		);
+		expect(stopCommand("hooks/hooks.json")).toBe(
+			`${COMPILE_CACHE}${PLUGIN_ROOT}/scripts/guard.sh`,
+		);
+		expect(check().status).toBe(0);
 	});
 
 	describe("onFailure on a guard that can refuse", () => {

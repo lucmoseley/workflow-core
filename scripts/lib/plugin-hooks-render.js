@@ -15,6 +15,8 @@ const PLUGIN_PREFIX = `"\${CLAUDE_PLUGIN_ROOT}"/scripts/`;
 const MAIN_CHECKOUT_LEFT =
 	/CLAUDE_PROJECT_DIR|\$\{CLAUDE_PLUGIN_ROOT\}"?\/\.\./;
 
+const COMPILE_CACHE = `export NODE_COMPILE_CACHE="\${NODE_COMPILE_CACHE:-\${TMPDIR:-/tmp}/node-compile-cache}"; `;
+
 const DENY_EVENT = "PreToolUse";
 const FAIL_CLOSED = "block";
 
@@ -83,10 +85,10 @@ function failClosedHook(h, event, matcher, isDenyCapable) {
 
 /**
  * @param {import("./core-hooks.js").Hooks} hooks
- * @param {(guard: string) => boolean} isDenyCapable
+ * @param {(h: import("./core-hooks.js").Hook, event: string, matcher: string | undefined) => {hook: import("./core-hooks.js").Hook, drift?: string}} fix
  * @returns {{hooks: import("./core-hooks.js").Hooks, drift: string[]}}
  */
-function withFailClosed(hooks, isDenyCapable) {
+function normalise(hooks, fix) {
 	/** @type {string[]} */
 	const drift = [];
 	/** @type {import("./core-hooks.js").Hooks} */
@@ -95,7 +97,7 @@ function withFailClosed(hooks, isDenyCapable) {
 		out[event] = (groups ?? []).map((group) => ({
 			...group,
 			hooks: (group.hooks ?? []).map((h) => {
-				const r = failClosedHook(h, event, group.matcher, isDenyCapable);
+				const r = fix(h, event, group.matcher);
 				if (r.drift) drift.push(r.drift);
 				return r.hook;
 			}),
@@ -103,6 +105,32 @@ function withFailClosed(hooks, isDenyCapable) {
 	}
 	return { hooks: out, drift };
 }
+
+/**
+ * @param {import("./core-hooks.js").Hooks} hooks
+ * @param {(guard: string) => boolean} isDenyCapable
+ * @returns {{hooks: import("./core-hooks.js").Hooks, drift: string[]}}
+ */
+const withFailClosed = (hooks, isDenyCapable) =>
+	normalise(hooks, (h, event, matcher) =>
+		failClosedHook(h, event, matcher, isDenyCapable),
+	);
+
+/**
+ * #6244
+ * @param {import("./core-hooks.js").Hooks} hooks
+ * @returns {{hooks: import("./core-hooks.js").Hooks, drift: string[]}}
+ */
+const withCompileCache = (hooks) =>
+	normalise(hooks, (h, event, matcher) => {
+		if (typeof h.command !== "string" || h.command.startsWith(COMPILE_CACHE))
+			return { hook: h };
+		const guard = guardKey(h.command, h.args).split(" ")[0] ?? "";
+		return {
+			hook: { ...h, command: `${COMPILE_CACHE}${h.command}` },
+			drift: `${registrationLabel(guard, event, matcher, h)} lacks the NODE_COMPILE_CACHE export`,
+		};
+	});
 
 /**
  * @param {{hooks?: import("./core-hooks.js").Hooks}} source
@@ -149,4 +177,12 @@ function renderAt(root) {
 	);
 }
 
-module.exports = { ENTRY, OUT, renderAt, renderManifest, withFailClosed };
+module.exports = {
+	COMPILE_CACHE,
+	ENTRY,
+	OUT,
+	renderAt,
+	renderManifest,
+	withCompileCache,
+	withFailClosed,
+};
