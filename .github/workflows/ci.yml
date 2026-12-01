@@ -68,7 +68,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: "^24.12.0"
           cache: npm
 
       # No `if:` here deliberately: nothing downstream can run without the
@@ -274,7 +274,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: "^24.12.0"
           cache: npm
 
       - name: Install dependencies
