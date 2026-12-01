@@ -195,7 +195,7 @@ async function stepRow(row, { staged, ports, voice, stopped, ledger, route }) {
 	if (arming === "unarmed") return { exit: 0 };
 	const before = await stopped();
 	if (before !== null) return { stop: before };
-	if (arming === "armed" && ledger.standsDown(row)) return { exit: 0 };
+	if (arming === "armed" && ledger.takeStandDown(row)) return { exit: 0 };
 	const result =
 		arming === "armed" ? await runRow(row, ports, voice) : { exit: 2 };
 	ledger.ran(row, result.exit);
@@ -242,7 +242,7 @@ function stampLedger(ports, voice) {
 	const passed = [];
 	return {
 		/** @param {R} row */
-		standsDown(row) {
+		takeStandDown(row) {
 			if (!row.indexOnly || !ports.stamped) return false;
 			if (stamp === undefined) stamp = ports.stamped();
 			if (!stamp?.has(row.id)) return false;

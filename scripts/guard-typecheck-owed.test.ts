@@ -11,7 +11,7 @@ import { readStopGuardBlock } from "./lib/stop-guard-testkit";
 
 const require_ = createRequire(__filename);
 const { MAX_BLOCKS } = require_("./lib/hook-block.js");
-const { recordRed } = require_("./lib/after-commit-notice-host.js");
+const { recordRed } = require_("./lib/after-commit-notice-host.mts");
 
 const GUARD = path.join(__dirname, "guard-typecheck-owed.js");
 const SID = "11111111-2222-3333-4444-555555555555";

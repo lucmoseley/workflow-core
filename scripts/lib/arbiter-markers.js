@@ -1,5 +1,4 @@
 const path = require("node:path");
-const { NOTICE_DIR } = require("./after-commit-notice-host.js");
 const core = require("./arbiter-core.js");
 const hookRecord = require("./hook-record.js");
 const {
@@ -114,6 +113,7 @@ function pruneMarkers() {
 	core.sweepAged(markers, MARKER_AGE_MS, (f) =>
 		f.startsWith(RULE_LATCH_PREFIX) ? liveBreadcrumb(f, live) : true,
 	);
+	const { NOTICE_DIR } = require("./after-commit-notice.js");
 	core.sweepAged(path.join(markers, NOTICE_DIR), MARKER_AGE_MS, (f) =>
 		live.has(f.split(".")[0] ?? ""),
 	);

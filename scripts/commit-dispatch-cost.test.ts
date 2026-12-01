@@ -353,11 +353,9 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 		const r = await dispatcher("post-commit-dispatch.js");
 		// #1497
 		expect(r.modules).toEqual([
-			"after-commit-run.js",
 			"keep-hook-shims.js",
 			"lib/act-line.js",
-			"lib/after-commit-notice-host.js",
-			"lib/after-commit-rows.js",
+			"lib/after-commit-start.mts",
 			"lib/age-text.js",
 			"lib/agent-liveness.js",
 			"lib/always-loaded-pool.js",
@@ -425,13 +423,11 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 			"lib/host-root.js",
 			"lib/inherited-roots.js",
 			"lib/is-under.mts",
-			"lib/isolated-worktree.js",
 			"lib/issue-ref.mts",
 			"lib/json-shape.mts",
 			"lib/jsonl.js",
 			"lib/landing-pin.js",
 			"lib/landing-refs.js",
-			"lib/line-terminators.js",
 			"lib/loop-jobs.js",
 			"lib/machine-marker.js",
 			"lib/machine-mirrored-rules.js",
@@ -481,7 +477,6 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 			"lib/sh-quote.mts",
 			"lib/signal-status.js",
 			"lib/sleep-sync.mts",
-			"lib/suite-output.js",
 			"lib/test-kind.mts",
 			"lib/test-pass-marker.js",
 			"lib/trim-run.mts",
@@ -513,7 +508,7 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 			"git -C",
 			"git reflog",
 			"git rev-parse",
-			"node after-commit-run.js",
+			"node after-commit-run.mts",
 		]);
 	});
 });

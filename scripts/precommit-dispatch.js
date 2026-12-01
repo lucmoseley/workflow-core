@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-const fs = require("node:fs");
 const { caught, ignoreFailure, orFallback } = require("./lib/caught.js");
 const { flagValue, parseOrCode } = require("./lib/cli-args.js");
 const {
@@ -66,7 +65,7 @@ function gateStamp(record) {
 	if (record) keyAtStart();
 	const stamped = () => {
 		const file = orFallback(() => gatesStampFile(), null);
-		if (file === null || !fs.existsSync(file)) return null;
+		if (file === null) return null;
 		const at = keyAtStart();
 		return at === null ? null : readGatesStamp(file, at);
 	};

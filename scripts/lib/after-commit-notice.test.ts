@@ -6,11 +6,11 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-	recordNotice,
+	buildHostPorts,
+	recordOrReturn,
 	recordRed,
-	takeNotices,
 	takeRed,
-} from "./after-commit-notice-host.js";
+} from "./after-commit-notice-host.mts";
 import { defineTemplate } from "./git-fixture";
 import { runCore, splitCheckout } from "./guard-core-testkit";
 
@@ -20,6 +20,9 @@ const log = () => undefined;
 const COMMAND = "npm run typecheck";
 
 let root: string;
+
+const recordNotice = (at: string, sid: string, text: string) =>
+	recordOrReturn(at, { CLAUDE_CODE_SESSION_ID: sid }, text);
 
 const bash = (sid: string, extra: object = {}) => {
 	const r = runCore(
@@ -153,7 +156,7 @@ describe("after-commit notices", () => {
 
 	it("cuts a long notice and says so", () => {
 		recordNotice(root, SID, "y".repeat(20_000));
-		const [said] = takeNotices(root, SID, log);
+		const [said] = buildHostPorts({ root, log }).takeNotices(SID);
 		expect(said).toContain("cut here");
 		expect(said?.length).toBeLessThan(9000);
 	});
@@ -180,7 +183,7 @@ describe("the store", () => {
 	it("returns null outside a repository", () => {
 		const bare = fs.mkdtempSync(path.join(os.tmpdir(), "tc-red-bare-"));
 		expect(takeRed(bare, SID, log)).toBeNull();
-		expect(takeNotices(bare, SID, log)).toEqual([]);
+		expect(buildHostPorts({ root: bare, log }).takeNotices(SID)).toEqual([]);
 		fs.rmSync(bare, { recursive: true, force: true });
 	});
 });

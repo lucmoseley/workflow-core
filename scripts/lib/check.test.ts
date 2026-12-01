@@ -1690,8 +1690,8 @@ runCheck({
 	});
 
 	describe("the baseline cache (#6226)", () => {
-		const cacheRepo = () => {
-			const { root, git } = gitRepo("cacherepo-");
+		const seededCacheRepo = defineTemplate((root) => {
+			configureIdentity(root);
 			const put = (rel: string, text: string) => {
 				fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
 				fs.writeFileSync(path.join(root, rel), text);
@@ -1728,8 +1728,18 @@ runCheck({
 			copyRequireClosure(root, REPO, ["scripts/lib/check.js"]);
 			put("wanted/a.txt", "one");
 			put("other/b.txt", "two");
-			git("add", "-A");
-			git("commit", "-qm", "seed");
+			execFileSync("git", ["add", "-A"], { cwd: root });
+			execFileSync("git", ["commit", "-qm", "seed"], { cwd: root });
+		});
+
+		const buildCacheRepo = () => {
+			const root = seededCacheRepo.instantiate(
+				fs.mkdtempSync(path.join(dir, "cacherepo-")),
+			);
+			const git = (...args: string[]) =>
+				spawnSync("git", args, { cwd: root, encoding: "utf8" });
+			const put = (rel: string, text: string) =>
+				fs.writeFileSync(path.join(root, rel), text);
 			const runAgainstHead = (env: Record<string, string> = {}) => {
 				const r = runInProcess(
 					path.join(root, "scripts", "fixture-check.js"),
@@ -1748,7 +1758,7 @@ runCheck({
 		const unreadable = { FIXTURE_UNREADABLE_BASELINE: "1" };
 
 		it("gives a second run on the same HEAD tree the identical envelope, without re-reading the baseline", () => {
-			const { runAgainstHead } = cacheRepo();
+			const { runAgainstHead } = buildCacheRepo();
 			const first = runAgainstHead();
 			expect(first.status).toBe(0);
 			expect(JSON.parse(first.stdout).baselineSummary).toBe(
@@ -1760,7 +1770,7 @@ runCheck({
 		});
 
 		it("misses on a changed profile, pathspec or HEAD tree", () => {
-			const { git, put, runAgainstHead } = cacheRepo();
+			const { git, put, runAgainstHead } = buildCacheRepo();
 			expect(runAgainstHead().status).toBe(0);
 			const misses = (env: Record<string, string>) => {
 				const r = runAgainstHead({ ...env, ...unreadable });
@@ -1775,7 +1785,7 @@ runCheck({
 		});
 
 		it("reads an unreadable entry as a miss, never an error", () => {
-			const { root, runAgainstHead } = cacheRepo();
+			const { root, runAgainstHead } = buildCacheRepo();
 			const first = runAgainstHead();
 			const store = path.join(root, ".git", "workflow-core", "baseline-cache");
 			for (const name of fs.readdirSync(store))

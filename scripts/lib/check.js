@@ -85,7 +85,7 @@
  * `baselineInputs` names what that checker reads outside the materialised
  * tree (undefined: an input it cannot name, so no cache). The key is the
  * checker, its profile, the rev's tree id, the materialised pathspecs, the
- * forwarded arguments and those inputs; the store is lib/baseline-cache.js's.
+ * forwarded arguments and those inputs; the store is lib/baseline-cache.mts's.
  *
  * FAIL-CLOSED ON THE BASELINE. A <rev> reading that cannot answer —
  * unreadable, unparseable, BROKEN or SKIP — is BROKEN here, never "inherited",
@@ -93,7 +93,7 @@
  * exception and deliberately: its SKIP is a SUBJECT skip, above.
  */
 const { spawnSync } = require("node:child_process");
-const { spawnGitSync } = require("./git.js");
+const { EMPTY_TREE, spawnGitSync } = require("./git.js");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -466,8 +466,6 @@ function flagRefusal(ownArgs, valueFlags, accepted) {
 
 /** @type {(a: Outcome, b: Outcome) => Outcome} */
 const worst = (a, b) => (OUTCOMES[a].rank >= OUTCOMES[b].rank ? a : b);
-
-const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
 function unborn() {
 	const r = spawnGitSync(["rev-list", "--all", "--count"], {
@@ -994,7 +992,7 @@ function readBaseline(ctx, against, rev, read) {
 	const pathspecs = against.pathspecs?.(ctx, rev) ?? [];
 	const parts = baselineKey(ctx, against, rev, pathspecs);
 	if (parts === undefined) return read(pathspecs);
-	const { cachedBaseline } = require("./baseline-cache.js");
+	const { cachedBaseline } = require("./baseline-cache.mts");
 	return cachedBaseline(parts, isOutcome, () => read(pathspecs));
 }
 

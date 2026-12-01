@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
-import { AFTER_ROWS } from "./lib/after-commit-rows.js";
+import { AFTER_ROWS } from "./lib/after-commit-rows.mts";
 import { copyBiomeConfig } from "./lib/biome-config-testkit";
 import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture";
 import {
@@ -863,7 +863,7 @@ describe("§W's CI table — the #6115 rows", () => {
 	});
 });
 
-describe("base §0's floor — the shipped pre-commit's code gates in every repo", () => {
+describe("base §0's floor — the shipped pre-commit's code gates and the after-commit run's checks, in every repo", () => {
 	const floor = (() => {
 		const base = read("docs/code-standards-base.md");
 		const start = base.indexOf("| Gate | Refuses | Where it runs |");
@@ -904,6 +904,9 @@ describe("base §0's floor — the shipped pre-commit's code gates in every repo
 		expect(floor).toContain("| `commands.typecheck` |");
 		expect(AFTER_ROWS.find((r) => r.id === "typecheck")?.policy).toBe("warn");
 		expect(read(".husky/post-commit")).toContain("post-commit-dispatch.js");
+		expect(read("docs/code-standards-base.md")).toContain(
+			"and every check its after-commit run (`scripts/lib/after-commit-rows.mts`) makes of the committed tree",
+		);
 	});
 
 	it.each([["workflow-permissions", "gate"]])(

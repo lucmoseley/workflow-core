@@ -6,7 +6,7 @@ import { afterEach, type Mock, vi } from "vitest";
 import {
 	AFTER_ROWS,
 	runAfterCommit as runAfterDispatcher,
-} from "./after-commit-rows.js";
+} from "./after-commit-rows.mts";
 import { scrubbedGitEnv } from "./git.js";
 import { ROWS, runPostCommit as runDispatcher } from "./post-commit-rows.js";
 import type { Programs } from "./post-commit-steps.js";
@@ -143,7 +143,7 @@ export function rowOf(id: string) {
 
 export function afterRowOf(id: string) {
 	const row = AFTER_ROWS.find((r) => r.id === id);
-	if (!row) throw new Error(`after-commit-rows.js has no ${id} row`);
+	if (!row) throw new Error(`after-commit-rows.mts has no ${id} row`);
 	return row;
 }
 

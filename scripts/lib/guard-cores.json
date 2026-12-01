@@ -526,7 +526,7 @@
 			"tools": "Bash",
 			"failure": "open",
 			"tree": "host",
-			"host": "after-commit-notice-host.js"
+			"host": "after-commit-notice-host.mts"
 		}
 	]
 }

@@ -12,6 +12,7 @@ import {
 	identityRepoTemplate,
 	mkScratchDir,
 } from "./lib/git-fixture";
+import { newSharedFaultsRow } from "./lib/post-commit-steps.js";
 import {
 	afterRowOf,
 	hookEnv,
@@ -651,7 +652,7 @@ describe(".husky/post-commit's fault-notice step", () => {
 	}
 
 	it("is wired: its after-commit row runs it", () => {
-		expect(afterRowOf("new-shared-faults").run).toBe(STEPS.newSharedFaultsRow);
+		expect(afterRowOf("new-shared-faults").run).toBe(newSharedFaultsRow);
 	});
 
 	it("prints what the program printed on stdout, run on this commit", () => {

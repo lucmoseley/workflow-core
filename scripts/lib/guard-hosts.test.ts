@@ -5,8 +5,8 @@ import type { HostBuilder } from "./core-contract.js";
 import { readManifestRows } from "./guard-cores.js";
 
 const HOSTS = {
-	"after-commit-notice-host.js": (
-		m: typeof import("./after-commit-notice-host.js"),
+	"after-commit-notice-host.mts": (
+		m: typeof import("./after-commit-notice-host.mts"),
 	) => m.buildHostPorts,
 	"agent-poll-host.js": (m: typeof import("./agent-poll-host.js")) =>
 		m.buildHostPorts,

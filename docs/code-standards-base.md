@@ -81,7 +81,7 @@ The plugin's citation checker (`scripts/check-code-standards.js`) reports a quot
 
 Nothing here restates a rule a tool already enforces. Check a candidate rule, and a finding, against the floor below and then the local file's §W before writing or citing it. A breach a tool already refuses is a duplicate finding.
 
-The floor is every gate in the plugin's own `.husky/pre-commit` that judges code, whether it refuses or warns only, in every repo it runs in, so no local file restates it (#1826). A local §W lists only what its repo adds: the rule sets its own linter configs and declared commands carry, what its CI runs, floor gates included, and the gates its `.husky/pre-commit.local` runs.
+The floor is every gate in the plugin's own `.husky/pre-commit` that judges code, whether it refuses or warns only, and every check its after-commit run (`scripts/lib/after-commit-rows.mts`) makes of the committed tree, all warning only, in every repo it runs in, so no local file restates it (#1826, #6226). A local §W lists only what its repo adds: the rule sets its own linter configs and declared commands carry, what its CI runs, floor gates included, and the gates its `.husky/pre-commit.local` runs.
 
 | Gate | Refuses | Where it runs |
 |---|---|---|

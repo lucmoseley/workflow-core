@@ -43,26 +43,28 @@ async function startAfterCommitRow(io) {
 	if (!commit || io.readTopLevel() === null)
 		return { exit: 0, stdout: "", stderr: "" };
 	try {
-		const { startAfterCommit } = require("../after-commit-run.js");
+		const { startAfterCommit } = require("./after-commit-start.mts");
 		const said = await startAfterCommit({ cwd: io.cwd, env: io.env, commit });
 		return { exit: 0, stdout: said, stderr: "" };
 	} catch (e) {
-		const host = require("./after-commit-notice-host.js");
-		const ids = orFallback(
-			() => require("./after-commit-rows.js").AFTER_ROWS.map((r) => r.id),
+		const host = require("./after-commit-notice-host.mts");
+		const unrun = orFallback(
+			() =>
+				require("./after-commit-rows.mts").AFTER_ROWS.map(
+					(/** @type {{ id: string }} */ after) => after.id,
+				),
 			[],
 		);
-		const text = host.didNotRun(
-			commit,
-			ids,
-			`it could not start: ${caught(e).message.split("\n")[0]}`,
+		const left = host.recordOrReturn(
+			io.cwd,
+			io.env,
+			host.didNotRun(
+				commit,
+				unrun,
+				`it could not start: ${caught(e).message.split("\n")[0]}`,
+			),
 		);
-		const sid = io.env.CLAUDE_CODE_SESSION_ID;
-		if (sid) {
-			host.recordNotice(io.cwd, sid, text);
-			return { exit: 0, stdout: "", stderr: "" };
-		}
-		return { exit: 0, stdout: "", stderr: `post-commit: ${text}\n` };
+		return { exit: 0, stdout: "", stderr: left && `post-commit: ${left}\n` };
 	}
 }
 
@@ -98,7 +100,12 @@ const ROWS = [
 		steps.droppedReviewTier,
 		false,
 	),
-	row("after-commit", "scripts/after-commit-run.js", startAfterCommitRow, true),
+	row(
+		"after-commit",
+		"scripts/after-commit-run.mts",
+		startAfterCommitRow,
+		true,
+	),
 ];
 
 /**

@@ -376,7 +376,6 @@ describe("guard-dispatch.js's per-call cost under PreToolUse (#5338)", () => {
 		});
 		expect(r.modules.filter((m) => !plain.modules.includes(m))).toEqual([
 			"lib/act-line.js",
-			"lib/after-commit-notice-host.js",
 			"lib/age-text.js",
 			"lib/agent-liveness.js",
 			"lib/always-loaded-pool.js",
@@ -493,7 +492,7 @@ describe("guard-dispatch.js's per-call cost under PostToolUse (#5338)", () => {
 		expect(r.modules).toEqual([
 			"guard-dispatch.js",
 			"lib/act-line.js",
-			"lib/after-commit-notice-host.js",
+			"lib/after-commit-notice-host.mts",
 			"lib/after-commit-notice.js",
 			"lib/age-text.js",
 			"lib/agent-liveness.js",
@@ -663,7 +662,6 @@ describe("guard-dispatch.js's per-call cost under PostToolUse (#5338)", () => {
 			"check-host-root.js",
 			"guard-dispatch.js",
 			"lib/act-line.js",
-			"lib/after-commit-notice-host.js",
 			"lib/age-text.js",
 			"lib/agent-liveness.js",
 			"lib/always-loaded-pool.js",

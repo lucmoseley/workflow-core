@@ -247,9 +247,9 @@ describe("the after-commit run", () => {
 		const plugin = tmp("after-commit-plugin-");
 		copyRequireClosure(plugin, ROOT, [
 			"scripts/post-commit-dispatch.js",
-			"scripts/lib/after-commit-rows.js",
+			"scripts/lib/after-commit-rows.mts",
 		]);
-		fs.rmSync(path.join(plugin, "scripts", "after-commit-run.js"), {
+		fs.rmSync(path.join(plugin, "scripts", "lib", "after-commit-start.mts"), {
 			force: true,
 		});
 		const repo = buildHookedRepo({ pluginRoot: plugin });

@@ -4,6 +4,8 @@
  * @typedef {(sid: string) => string[]} TakeNotices
  */
 
+const NOTICE_DIR = "after-commit";
+
 /**
  * @param {RedTry} red
  * @returns {string}
@@ -29,6 +31,7 @@ function decide(_command, ctx) {
 }
 
 module.exports = {
+	NOTICE_DIR,
 	field: "command",
 	noun: "after-commit report",
 	decide,

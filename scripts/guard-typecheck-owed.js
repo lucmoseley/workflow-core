@@ -3,7 +3,7 @@ const { logger } = require("./lib/entry-input.js");
 const hookBlock = require("./lib/hook-block");
 const stopGuard = require("./lib/stop-guard");
 const { redReport } = require("./lib/after-commit-notice.js");
-const { takeRed } = require("./lib/after-commit-notice-host.js");
+const { takeRed } = require("./lib/after-commit-notice-host.mts");
 
 /**
  * @param {{sessionId: string, root: string}} ctx

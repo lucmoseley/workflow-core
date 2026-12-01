@@ -330,6 +330,7 @@ const GIT_TIMEOUT_MS = 30_000;
 const SHORT_SHA = 9;
 // guess: a sha in a report line, unique where 9 may not be, #892
 const WIDE_SHA = 12;
+const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
 /**
  * @typedef {{ ok: true, out: string } | { ok: false, why: string, isUnrun?: true }} GitRead
@@ -384,6 +385,7 @@ async function execGitAsync(args, opts = {}) {
 }
 
 module.exports = {
+	EMPTY_TREE,
 	scrubbedGitEnv,
 	SHORT_SHA,
 	WIDE_SHA,

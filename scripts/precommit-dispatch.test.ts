@@ -477,7 +477,7 @@ describe("the gate stamp (#6226)", () => {
 	const stood = `index-only gate(s) stood down: ${indexed.map((g) => g.id).join(", ")}.`;
 	const commitPathsJs = path.join(ROOT, "scripts", "commit-paths.js");
 
-	function stampRepo(staged: Record<string, string> = SCRIPT) {
+	function buildStampRepo(staged: Record<string, string> = SCRIPT) {
 		const call = hookCall(staged, {});
 		const stamp = path.join(call.root, ".git", "wfc.gates-stamp");
 		const env = (more: Record<string, string> = {}) => {
@@ -527,7 +527,7 @@ describe("the gate stamp (#6226)", () => {
 		return { ...call, core, stamp, env, git, run, installHook, commitPaths };
 	}
 
-	const otherHead = (s: ReturnType<typeof stampRepo>) => {
+	const otherHead = (s: ReturnType<typeof buildStampRepo>) => {
 		const tmp = path.join(s.root, ".git", "other-index");
 		const own = { GIT_INDEX_FILE: tmp };
 		s.git(["read-tree", "HEAD"], own);
@@ -544,19 +544,12 @@ describe("the gate stamp (#6226)", () => {
 		fs.rmSync(tmp);
 	};
 
-	it("stands down the index-only rows alone on a stamp of the same index, HEAD and hook code, and runs every row once any of the three changes", () => {
-		const s = stampRepo();
+	it("runs every row once the index, HEAD or hook code differs from the stamp's", () => {
+		const s = buildStampRepo();
 		const first = s.run({ WFC_GATE_RECORD: s.stamp });
 		expect(first.code, first.err).toBe(0);
 		expect(first.loaded).toEqual(ALL);
 		expect(fs.existsSync(s.stamp)).toBe(true);
-		const again = s.run();
-		expect(again.code, again.err).toBe(0);
-		expect(indexed.length).toBeGreaterThan(0);
-		expect(runAlways).toContain("check-main-checkout-commit");
-		expect(runAlways).toContain("review-hold-gate");
-		expect(again.loaded).toEqual(runAlways);
-		expect(again.err).toContain(stood);
 		const changes: [string, () => void][] = [
 			[
 				"index",
@@ -582,7 +575,7 @@ describe("the gate stamp (#6226)", () => {
 	});
 
 	it("records no stamp where a row refuses", () => {
-		const s = stampRepo({ ...SCRIPT, red: "x\n" });
+		const s = buildStampRepo({ ...SCRIPT, red: "x\n" });
 		const r = s.run({
 			WFC_GATE_RECORD: s.stamp,
 			STUB_ACT: `${runAlways.at(-1)}:fail`,
@@ -591,8 +584,8 @@ describe("the gate stamp (#6226)", () => {
 		expect(fs.existsSync(s.stamp)).toBe(false);
 	});
 
-	it("stamps the tree a passing commit-paths --check judged, and a plain git commit of it stands the index-only rows down", () => {
-		const s = stampRepo();
+	it("stamps the tree a passing commit-paths --check judged, and a plain git commit of it stands the index-only rows alone down", () => {
+		const s = buildStampRepo();
 		s.installHook();
 		const check = s.commitPaths(["--check", "--", "scripts/a.js"]);
 		expect(check.code, check.out).toBe(0);
@@ -601,12 +594,15 @@ describe("the gate stamp (#6226)", () => {
 		fs.rmSync(s.log, { force: true });
 		const commit = s.git(["commit", "-qm", "m"]);
 		expect(commit.status, commit.stderr).toBe(0);
+		expect(indexed.length).toBeGreaterThan(0);
+		expect(runAlways).toContain("check-main-checkout-commit");
+		expect(runAlways).toContain("review-hold-gate");
 		expect(left(s.root, s.log).loaded).toEqual(runAlways);
 		expect(commit.stderr).toContain(stood);
 	});
 
 	it("stamps nothing where commit-paths --check is refused", () => {
-		const s = stampRepo({ ...SCRIPT, red: "x\n" });
+		const s = buildStampRepo({ ...SCRIPT, red: "x\n" });
 		s.installHook();
 		fs.writeFileSync(path.join(s.root, "red"), "x\n");
 		const r = runInProcess(
@@ -622,7 +618,7 @@ describe("the gate stamp (#6226)", () => {
 	});
 
 	it("stamps the tree the pre-lock gate run judged, and the commit's in-lock hook stands the index-only rows down", () => {
-		const s = stampRepo();
+		const s = buildStampRepo();
 		s.installHook(": end of the gates commit-paths runs before its suite\n");
 		fs.mkdirSync(path.join(s.root, ".claude"), { recursive: true });
 		fs.writeFileSync(

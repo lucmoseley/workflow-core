@@ -4,8 +4,10 @@ const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const { writeFd } = require("./write-fd.js");
-const { execGit } = require("./git.js");
+const { EMPTY_TREE, execGit } = require("./git.js");
 const { byCodeUnit } = require("./by-code-unit.js");
+const { orFallback } = require("./caught.js");
+const { readText } = require("./file-read.js");
 const { coreRoot } = require("./script-path.js");
 
 /**
@@ -53,12 +55,10 @@ const writeStamp = (file, key) => fs.writeFileSync(file, `${key}\n`);
  */
 function commitKey(gate, opts = {}) {
 	checkGate(gate);
-	let base;
-	try {
-		base = git(opts, "rev-parse", "--verify", "-q", "HEAD^{tree}").trim();
-	} catch {
-		base = git(opts, "hash-object", "-t", "tree", "/dev/null").trim();
-	}
+	const base = orFallback(
+		() => git(opts, "rev-parse", "--verify", "-q", "HEAD^{tree}").trim(),
+		EMPTY_TREE,
+	);
 	const fields = git(
 		opts,
 		"diff-index",
@@ -129,12 +129,10 @@ function gatesKey(opts = {}) {
 	if (fs.existsSync(mergeHead))
 		throw new Error("a merge is in progress, and its readings judge refs too");
 	const index = git(opts, "write-tree").trim();
-	let head;
-	try {
-		head = git(opts, "rev-parse", "--verify", "-q", "HEAD^{tree}").trim();
-	} catch {
-		head = git(opts, "hash-object", "-t", "tree", "/dev/null").trim();
-	}
+	const head = orFallback(
+		() => git(opts, "rev-parse", "--verify", "-q", "HEAD^{tree}").trim(),
+		EMPTY_TREE,
+	);
 	const code = hookCodeIdentity(opts.core ?? coreRoot(opts.env));
 	return crypto
 		.createHash("sha256")
@@ -166,13 +164,9 @@ const writeGatesStamp = (file, key, ids) =>
  * @returns {Set<string>|null}
  */
 function readGatesStamp(file, key) {
-	let text;
-	try {
-		text = fs.readFileSync(file, "utf8");
-	} catch {
-		return null;
-	}
-	const [recorded, ...ids] = text.split("\n").filter(Boolean);
+	const got = readText(file);
+	if (got.state !== "read") return null;
+	const [recorded, ...ids] = got.data.split("\n").filter(Boolean);
 	return recorded === key ? new Set(ids) : null;
 }
 

@@ -1,7 +1,8 @@
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
-const { caught, ignoreFailure } = require("./caught.js");
+const { ignoreFailure, orFallback } = require("./caught.js");
+const { readText } = require("./file-read.js");
 const { brokenError } = require("./check");
 const { readObjectBatch } = require("./git-objects");
 const { requiredGroup } = require("./regex-group.mts");
@@ -157,21 +158,18 @@ function baselineInputs(ctx) {
 	if (ctx.script === undefined) return;
 	const root = path.dirname(path.dirname(path.resolve(ctx.script)));
 	const env = { ...process.env, WFC_SCRIPT_ROOT: root };
-	let config = null;
-	try {
-		config = fs.readFileSync(path.join(hostRoot(), CONFIG_PATH), "utf8");
-	} catch (e) {
-		if (caught(e).code !== "ENOENT") return;
-	}
-	const present = PROBED_DIRS.flatMap((dir) => {
-		try {
-			return fs
-				.readdirSync(path.join(root, dir), { recursive: true })
-				.map((n) => `${dir}/${n}`);
-		} catch {
-			return [];
-		}
-	}).sort();
+	const configRead = readText(path.join(hostRoot(), CONFIG_PATH));
+	if (configRead.state === "unreadable") return;
+	const config = configRead.state === "read" ? configRead.data : null;
+	const present = PROBED_DIRS.flatMap((dir) =>
+		orFallback(
+			() =>
+				fs
+					.readdirSync(path.join(root, dir), { recursive: true })
+					.map((n) => `${dir}/${n}`),
+			[],
+		),
+	).sort();
 	return {
 		config,
 		env: Object.fromEntries(KEYED_ENV.map((n) => [n, process.env[n] ?? null])),
