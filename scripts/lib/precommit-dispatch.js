@@ -27,6 +27,7 @@ const { armed } = require("./precommit-arm.js");
  *   interrupted: () => Promise<number | null>,
  *   route?: () => string | null,
  *   fact?: (name: string) => boolean,
+ *   timing?: boolean,
  * }} Ports
  */
 
@@ -220,9 +221,12 @@ async function readStagedOrRefuse(ports, voice) {
 async function runRow(row, ports, voice) {
 	/** @type {"load" | "run"} */
 	let at = "load";
+	const started = performance.now();
+	let loaded = started;
 	try {
 		const run = ports.load(row);
 		at = "run";
+		loaded = performance.now();
 		const { exit, stdout, stderr } = await run();
 		if (row.quietPass && exit === 0 && !/WARN:/.test(stdout + stderr))
 			return { exit };
@@ -232,6 +236,16 @@ async function runRow(row, ports, voice) {
 	} catch (e) {
 		ports.write(2, crashLine(voice, row, at, e));
 		return { exit: 2 };
+	} finally {
+		if (ports.timing) {
+			const ended = performance.now();
+			const ran = at === "run" ? ended - loaded : 0;
+			const load = (at === "run" ? loaded : ended) - started;
+			ports.write(
+				2,
+				`${voice.hook}: timing ${row.id} — load ${Math.round(load)} ms, run ${Math.round(ran)} ms\n`,
+			);
+		}
 	}
 }
 

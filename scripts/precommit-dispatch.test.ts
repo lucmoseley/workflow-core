@@ -282,6 +282,17 @@ describe("the hook's dispatcher line", () => {
 		expect(r.loaded).toEqual(ALL);
 	});
 
+	it("prints one timing line per armed row where WFC_ROW_TIMING=1, and none without it", () => {
+		const timing = /^pre-commit: timing (\S+) — load \d+ ms, run \d+ ms$/gm;
+		const on = hook(SCRIPT, { env: { WFC_ROW_TIMING: "1" } });
+		expect(on.code).toBe(0);
+		expect([...on.err.matchAll(timing)].map((m) => m[1])).toEqual(
+			GATES.filter((g) => ALL.includes(gateId(g.script))).map((g) => g.id),
+		);
+		const off = hook(SCRIPT);
+		expect(off.err).not.toMatch(/pre-commit: timing /);
+	});
+
 	it("loads only the always rows where no path arms one", () => {
 		const r = hook({ "lib/page.tsx": "x\n" });
 		expect(r.code).toBe(0);

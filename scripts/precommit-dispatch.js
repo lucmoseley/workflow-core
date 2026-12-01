@@ -34,6 +34,7 @@ async function main() {
 			load,
 			write: writeFd,
 			interrupted,
+			timing: process.env.WFC_ROW_TIMING === "1",
 		},
 	});
 }
