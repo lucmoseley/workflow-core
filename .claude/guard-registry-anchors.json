@@ -2,7 +2,7 @@
 	".husky/commit-msg": "0034132eb6e72107",
 	".husky/post-checkout": "8344e8ed2a5b7903",
 	".husky/post-commit": "561ad2a824b29ffa",
-	".husky/post-merge": "e2fd0e9e72b2c305",
+	".husky/post-merge": "86a7c1a57753e496",
 	".husky/pre-applypatch": "c85067f1d26f8b08",
 	".husky/pre-commit": "83c16013207b505f",
 	".husky/pre-merge-commit": "4f0618a0be38c68d",

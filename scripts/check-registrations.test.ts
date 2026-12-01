@@ -203,6 +203,21 @@ describe("check-registrations", () => {
 		expect(run().status).toBe(0);
 	});
 
+	it("names an uncalled .mts checker as it names a .js one (#6227)", () => {
+		registeredAdopter();
+		write("scripts/check-m.mts", "// a checker\n");
+		write("scripts/check-m.test.ts", "// covered\n");
+		expect(run().out).toContain("scripts/check-m.mts is run by no husky hook");
+	});
+
+	it("counts a .mts script under scripts/ as a checker's caller (#6227)", () => {
+		registeredAdopter();
+		write(".husky/pre-commit", "\n");
+		expect(run().out).toContain("scripts/check-b.js is run by no husky hook");
+		write("scripts/run-b.mts", 'spawn("node", ["scripts/check-b.js"]);\n');
+		expect(run().out).not.toContain("is run by no husky hook");
+	});
+
 	describe("a statusChecks row runs its checker (#6046)", () => {
 		const rowed = (...rows: string[][]) =>
 			write(".claude/workflow-core.json", json({ statusChecks: rows }));

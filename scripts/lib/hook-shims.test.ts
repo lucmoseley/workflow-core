@@ -176,6 +176,23 @@ describe("keepShims", () => {
 		expect(calls.exclude).toBe("*.log\n");
 	});
 
+	it("removes a .mts shim, and its exclude line, once no live session's start names it (#6227)", () => {
+		const ported = {
+			hooksByRev: { old: hooksNaming("guard-y.mts"), new: "{}" },
+		};
+		const first = fakePorts({ ...ported, agents: buildStartedAt(150) });
+		expect(keepShims(first.ports).wrote).toEqual(["scripts/guard-y.mts"]);
+		const { ports, disk, calls } = fakePorts({
+			...ported,
+			agents: buildStartedAt(250),
+			disk: first.disk,
+			exclude: first.calls.exclude,
+		});
+		expect(keepShims(ports).removed).toEqual(["scripts/guard-y.mts"]);
+		expect(disk).not.toHaveProperty(["scripts/guard-y.mts"]);
+		expect(calls.exclude).not.toContain("guard-y.mts");
+	});
+
 	it("keeps one exclude block however often it runs", () => {
 		const { ports, calls } = shimmed({ agents: buildStartedAt(150) });
 		keepShims(ports);

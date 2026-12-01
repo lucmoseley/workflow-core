@@ -121,7 +121,7 @@ function keepShims(ports, { lazy = false } = {}) {
 		.untracked()
 		.filter(
 			(rel) =>
-				/\.(?:sh|js)$/.test(rel) && ports.readFile(rel) === shimText(rel),
+				/\.(?:sh|js|mts)$/.test(rel) && ports.readFile(rel) === shimText(rel),
 		);
 	if (lazy && shims.length === 0 && ports.deletedSinceLastRun()?.length === 0) {
 		ports.recordRun();

@@ -309,7 +309,7 @@ const SPEC = {
 			ctx,
 			"CHECKER",
 			R.checkerFaults({
-				checkers: readScriptsMatching(root, /^check-.+\.js$/),
+				checkers: readScriptsMatching(root, /^check-.+\.(?:js|mts)$/),
 				callers: readCallerSources(root),
 				runByStatusRow: readStatusRowCheckers(ctx, root),
 				elsewhere: registry.calledElsewhere,

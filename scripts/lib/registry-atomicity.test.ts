@@ -348,6 +348,20 @@ describe("a new checker", () => {
 		).toBe(false);
 	});
 
+	it("judges a check-*.mts as a checker, and takes a .mts caller committed at HEAD (#6227)", () => {
+		add("scripts/check-new.mts", "// new\n");
+		add("scripts/check-new.test.ts", "// covered\n");
+		const v = run(commit("scripts/check-new.mts scripts/check-new.test.ts"));
+		expect(v.denied).toBe(true);
+		expect(v.reason).toContain("no caller");
+		edit("scripts/caller.mts", 'spawn("node", ["scripts/check-new.mts"]);\n');
+		git(repo, "add", "scripts/caller.mts");
+		git(repo, "commit", "-qm", "caller first", "--", "scripts/caller.mts");
+		expect(
+			run(commit("scripts/check-new.mts scripts/check-new.test.ts")).denied,
+		).toBe(false);
+	});
+
 	it("allows, saying so, when a caller surface on disk cannot be read", () => {
 		add("scripts/check-new.js", "// new\n");
 		add("scripts/check-new.test.ts", "// covered\n");
