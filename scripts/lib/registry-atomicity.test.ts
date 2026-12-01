@@ -395,15 +395,18 @@ describe("a new guard", () => {
 		expect(v.reason).toContain("not registered");
 	});
 
-	it("is refused naming every registry it is missing from", () => {
-		add("scripts/guard-new.sh", "#!/usr/bin/env bash\n");
-		const v = run(commit("scripts/guard-new.sh"));
-		expect(v.denied).toBe(true);
-		expect(v.reason).toContain("not registered");
-		expect(v.reason).toContain("not pinned");
-		expect(v.reason).toContain("not counted");
-		expect(v.reason).toContain("no sibling test");
-	});
+	it.each(["guard-new.sh", "guard-new.mts"])(
+		"is refused naming every registry it is missing from, as %s (#6227)",
+		(name) => {
+			add(`scripts/${name}`, "#!/usr/bin/env bash\n");
+			const v = run(commit(`scripts/${name}`));
+			expect(v.denied).toBe(true);
+			expect(v.reason).toContain("not registered");
+			expect(v.reason).toContain("not pinned");
+			expect(v.reason).toContain("not counted");
+			expect(v.reason).toContain("no sibling test");
+		},
+	);
 
 	it("is allowed when the registration, the pin, the needle and the test all land with it", () => {
 		add("scripts/guard-new.sh", "#!/usr/bin/env bash\n");
