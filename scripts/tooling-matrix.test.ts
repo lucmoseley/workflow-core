@@ -38,7 +38,8 @@ const biomeProject = defineTemplate((dir) => {
 
 function biomeDiagnostics(
 	files: Record<string, string>,
-	lint: string[] = Object.keys(files),
+	paths: string[] = Object.keys(files),
+	command: "lint" | "format" = "lint",
 ): Diagnostic[] {
 	const dir = biomeProject.instantiate(
 		fs.mkdtempSync(path.join(os.tmpdir(), "wfc-biome-")),
@@ -53,7 +54,7 @@ function biomeDiagnostics(
 		try {
 			stdout = execFileSync(
 				BIOME,
-				["lint", "--reporter=json", "--max-diagnostics=none", ...lint],
+				[command, "--reporter=json", "--max-diagnostics=none", ...paths],
 				{ cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
 			);
 		} catch (error) {
@@ -437,8 +438,17 @@ describe("§W — Biome's effective rule set is wider than biome.json", () => {
 		expect(paragraph).toMatch(/`nursery\/noMisusedSpread` was declined/);
 	});
 
-	it("keeps Biome's YAML formatter off, as §W says (#6126)", () => {
-		expect(JSON.parse(read("biome.json")).yaml?.formatter?.enabled).toBe(false);
+	it("refuses unformatted YAML, but not under the vendored .agents/, as §W says (#6126)", () => {
+		const source = "a:    1\n\n\nb: 2\n";
+		const paths = [".github/x.yml", ".agents/skills/x/agents/openai.yaml"];
+		const flagged = biomeDiagnostics(
+			Object.fromEntries(paths.map((p) => [p, source])),
+			paths,
+			"format",
+		)
+			.filter((d) => d.category === "format")
+			.map((d) => d.location?.path);
+		expect(flagged).toEqual([".github/x.yml"]);
 	});
 
 	it("leaves claude-code, which the engine supplies, undeclared under hooks/ and the mods", () => {
