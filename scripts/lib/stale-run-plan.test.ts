@@ -1592,14 +1592,15 @@ describe("planStaleRun: an unread timeline (#6138)", () => {
 		expect(p.unread).toEqual(["o/r#1 timeline unread (HTTP 502)"]);
 	});
 
-	it("reads no park marker, and keeps every finding the timeline does not feed", () => {
+	it("reads no park marker, where the read one finds it gone, and keeps every finding the timeline does not feed", () => {
+		const parked = { labels: ["takes:implement", "parked"] };
+		expect(texts(buildOneRepoPlan([buildIssue(2, parked)]))).toEqual([
+			"o/r#2 parked, its park marker is gone",
+		]);
 		const p = buildOneRepoPlan(
 			[
 				buildIssue(1, { timeline: unread }),
-				buildIssue(2, {
-					labels: ["takes:implement", "parked"],
-					timeline: unread,
-				}),
+				buildIssue(2, { ...parked, timeline: unread }),
 				buildIssue(3, {
 					title: "Landing queue stalled: main has not moved for 2 h",
 					timeline: unread,
