@@ -19,18 +19,20 @@ interface FieldKinds {
 	stringOrNull: string | null;
 }
 
-const FIELD_KINDS: {
+export const isStringOrNull = (v: unknown): v is string | null =>
+	v === null || typeof v === "string";
+
+type FieldKindChecks = {
 	[K in keyof FieldKinds]: {
-		holds: (v: unknown) => v is FieldKinds[K];
+		is: (v: unknown) => v is FieldKinds[K];
 		noun: string;
 	};
-} = {
-	string: { holds: (v) => typeof v === "string", noun: "a string" },
-	number: { holds: (v) => typeof v === "number", noun: "a number" },
-	stringOrNull: {
-		holds: (v) => v === null || typeof v === "string",
-		noun: "a string or null",
-	},
+};
+
+const FIELD_KINDS: FieldKindChecks = {
+	string: { is: (v) => typeof v === "string", noun: "a string" },
+	number: { is: (v) => typeof v === "number", noun: "a number" },
+	stringOrNull: { is: isStringOrNull, noun: "a string or null" },
 };
 
 type FieldSpec = Record<string, keyof FieldKinds>;
@@ -47,7 +49,7 @@ export const objectOrThrow = <S extends FieldSpec = Record<never, never>>(
 	const o = asObject(v);
 	if (!o) throw malformedAnswerError(`${what} is not an object`);
 	for (const [field, kind] of Object.entries(fields ?? {}))
-		if (!FIELD_KINDS[kind].holds(o[field]))
+		if (!FIELD_KINDS[kind].is(o[field]))
 			throw malformedAnswerError(
 				`${what}: field ${field} is not ${FIELD_KINDS[kind].noun}`,
 			);
@@ -84,9 +86,6 @@ export const isOptionalString = (v: unknown): v is string | undefined =>
 
 export const isOptionalNumber = (v: unknown): v is number | undefined =>
 	v === undefined || typeof v === "number";
-
-export const isStringOrNull = (v: unknown): v is string | null =>
-	v === null || typeof v === "string";
 
 export const isNumberOrNull = (v: unknown): v is number | null =>
 	v === null || typeof v === "number";
