@@ -278,6 +278,7 @@ describe("check-jsdoc-any --against <main's merge-base> --head HEAD, as CI runs 
 		expect(r.out).toContain(
 			"goes from 1 to 2 JSDoc `any`, adding scripts/held.js:6 `@returns {*}`.",
 		);
+		expect(r.out).toContain("Write `unknown` and narrow it before use");
 	});
 
 	it("passes a batch merge whose member adds none to a file already holding one", async () => {
