@@ -143,7 +143,7 @@ describe("sweepDeadAsides' unremovable asides", () => {
 		},
 	);
 
-	it("returns nothing for a missing directory", () => {
+	it("reads a missing directory as swept, with nothing stuck", () => {
 		expect(sweepDeadAsides(path.join(dir, "absent"), () => false)).toEqual({
 			kind: "swept",
 			stuck: [],

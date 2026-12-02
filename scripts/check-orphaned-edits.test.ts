@@ -534,6 +534,10 @@ describe("check-orphaned-edits", () => {
 				expect(r.status).toBe(0);
 				expect(r.out).toContain("UNSWEPT-ASIDE");
 				expect(r.out).toContain(dead);
+				expect(JSON.parse((await run(["--json"])).stdout).asideSweep).toEqual({
+					kind: "swept",
+					stuck: [dead],
+				});
 			} finally {
 				fs.chmodSync(dir, 0o755);
 			}

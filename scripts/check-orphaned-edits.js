@@ -913,7 +913,7 @@ async function run(ctx) {
 			deleted,
 			unreadWorktrees: linked === null ? null : unread,
 			filings,
-			unsweptAsides: filed.swept,
+			asideSweep: filed.swept,
 			worktreeThresholdHours: hours,
 			mainCutOver: cutOver,
 		},
