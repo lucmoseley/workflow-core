@@ -876,6 +876,71 @@ describe("live: computed answers", () => {
 		).toEqual(read(real.stdout));
 	});
 
+	it("gh-runs-fake.js answers the run listing in the real gh's shape, on the keys report-red-suite.js and alarm-notice.js read (#6399)", async ({
+		skip,
+	}) => {
+		liveSkip ??= { reason: liveSkipReason() };
+		if (liveSkip.reason) return skip(liveSkip.reason);
+		const { answerRunsRead } = await import("./gh-runs-fake.js");
+		const listing =
+			"repos/{owner}/{repo}/actions/workflows/scheduled-checks.yml/runs?per_page=10&page=1";
+		const read = (rows: Record<string, unknown>[]) =>
+			shapeOf(
+				JSON.stringify(
+					rows.map(
+						({
+							id,
+							head_sha,
+							html_url,
+							created_at,
+							head_branch,
+							conclusion,
+							updated_at,
+						}) => ({
+							id,
+							head_sha,
+							html_url,
+							created_at,
+							head_branch,
+							conclusion,
+							updated_at,
+						}),
+					),
+				),
+			);
+		const rowsOf = (out: string) =>
+			(JSON.parse(out) as { workflow_runs: Record<string, unknown>[] })
+				.workflow_runs;
+		const real = spawnSync(realGh as string, ["api", listing], {
+			encoding: "utf8",
+		});
+		expect(real.status).toBe(0);
+		const settled = rowsOf(real.stdout).find(
+			(r) =>
+				typeof r.conclusion === "string" && typeof r.head_branch === "string",
+		);
+		if (settled === undefined)
+			return skip("no settled scheduled-checks.yml run among the newest 10");
+		expect(
+			read(
+				rowsOf(
+					answerRunsRead(["api", listing], {
+						"scheduled-checks.yml": [
+							{
+								databaseId: 1,
+								headSha: "a",
+								url: "u",
+								createdAt: "d",
+								conclusion: "success",
+								updatedAt: "d",
+							},
+						],
+					}) as string,
+				),
+			),
+		).toEqual(read([settled]));
+	});
+
 	it("lib/idle-efforts.js's read answers alike from the real gh, the stub and the in-process fake", async ({
 		skip,
 	}) => {
