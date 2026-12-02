@@ -557,12 +557,21 @@ describe("the after-commit run", () => {
 			const first = repo.commit();
 			const second = repo.commit();
 
-			const said = await heard(
-				repo.bash,
-				`${first.sha.slice(0, 9)} did not finish`,
+			let said = "";
+			await vi.waitFor(
+				() => {
+					said += repo.bash();
+					for (const r of [first, second])
+						expect(said).toContain(`${r.sha.slice(0, 9)} did not finish`);
+				},
+				{ timeout: SETTLE_MS, interval: HEAR_POLL_MS },
 			);
-			expect(said).toContain(`stub load failure ${first.sha}`);
-			await heard(repo.bash, `stub load failure ${second.sha}`);
+			const noticeFor = (sha: string) =>
+				said
+					.split("The after-commit run for ")
+					.find((n) => n.startsWith(sha.slice(0, 9))) ?? "";
+			for (const r of [first, second])
+				expect(noticeFor(r.sha)).toContain(`stub load failure ${r.sha}`);
 		},
 		TWO_RUNS_MS,
 	);

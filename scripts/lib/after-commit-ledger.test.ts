@@ -169,7 +169,7 @@ describe("the after-commit run ledger (#6271)", () => {
 
 		expect(reapDead(root, SID, noop)).toEqual([
 			expect.stringMatching(
-				/it died before it began\.\nIts output:\n {4}its output went unread: /,
+				/it died before it began, and its log could not be read: .+\.$/,
 			),
 		]);
 	});
