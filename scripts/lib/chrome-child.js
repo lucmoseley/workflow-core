@@ -275,5 +275,6 @@ module.exports = {
 	chromeStandingLines,
 	createCloseReader,
 	createTabTally,
+	launcherRow,
 	named,
 };

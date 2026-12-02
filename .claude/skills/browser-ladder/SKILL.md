@@ -19,7 +19,7 @@ this ladder; #1077, the ruling that set three).
 
 There is no Playwright MCP and no `@playwright/cli` rung: do not install either.
 
-**Computer use** drives the desktop only where the session holds its tools: `mcp__computer-use__*` in a Claude Desktop app session on the machine, `mcp__remote-devices__computer_*` in a cloud session linked to it. A Claude Code CLI session, background or interactive, holds neither (#4142). Where it is absent, say so below the `Tried:` list, never as an item.
+**Computer use on a Windows (WSL) machine** is the desktop helper, run through the desktop child (below), whatever the session's tool list holds (#6302). On any other machine, computer use drives the desktop only where the session holds its tools: `mcp__computer-use__*` in a Claude Desktop app session on the machine, `mcp__remote-devices__computer_*` in a cloud session linked to it. A Claude Code CLI session, background or interactive, holds neither (#4142). Where it is absent, say so below the `Tried:` list, never as an item.
 
 ## Where each task enters
 
@@ -34,7 +34,7 @@ There is no Playwright MCP and no `@playwright/cli` rung: do not install either.
 | An act on the founder-only list (below), a CAPTCHA guarding an act he is taking included | The founder, by design |
 | An act the auto-mode classifier refused | Never retried through Chrome — "never the same act by another path" (`rule:founder-handover`) |
 | A terminal screen: the agents view, a Windows Terminal tab, another session's TUI | A private tmux server: `tmux -L <name> new-session -d -s <s> '<command>'`, then `send-keys` to press keys and `capture-pane -p` (`-e` for colour) to read the screen. The founder only with a `Tried:` list naming it |
-| A native desktop app or dialog | `powershell.exe` from WSL: the app's own CLI or COM object, `Start-Process`, or UI Automation; then computer use where the session holds it (below); then the founder, with a `Tried:` list of at least two routes run |
+| A native desktop app or dialog | The app's own CLI or COM object through `powershell.exe`; then the desktop helper (§The desktop child); then the founder, with a `Tried:` list of at least two routes run |
 
 For the Wayback Machine, `https://web.archive.org/cdx/search/cdx?url=<host>/*&output=json`
 lists captured URLs, and `https://web.archive.org/web/<timestamp>id_/<url>`
@@ -161,6 +161,43 @@ tab rule under §Safety.
 - **A non-empty `tabsLeftOpen` means the session-start sweep will retry the
   close.** Name each tab, with its URL, in your report.
 
+## The desktop child
+
+Desktop acts run in a child holding only the desktop helper. You may start,
+wait for and focus apps yourself with the helper's direct verbs
+(`node scripts/desktop-helper.js` lists them); reading or acting on a screen
+is the child's. Brief it in numbered steps naming the typed fields to report,
+then run, as one bare command:
+
+```
+node scripts/claude-child.js desktop --config-dir <a seat's config dir> \
+  --screens <1-6> --prompt-file <brief file> [--browser-profile <profile>]
+```
+
+- **Read its stdout alone**: one JSON line. Its `result` holds the brief's
+  fields plus `stopReason` (`done`, `repeat_screen`, `failed_twice`,
+  `refused_tier`, `refused_helper`), `stepsDone` (last step done) and
+  `screenshot`, passed on unread. Name each window in `windowsLeftOpen` in
+  your report.
+- **At most 6 screens per child**, 10 turns a screen plus 5.
+- **Continuation:** a fresh child whose brief starts at `stepsDone + 1` only
+  after `error_max_turns` with `stepsDone` higher than the run before. A run
+  with no progress, or one stopped on `repeat_screen` or `failed_twice`, goes
+  into the `Tried:` list and climbs to the founder.
+
+**A browser window through the desktop child** (`--browser-profile`), in
+two cases only (#6205):
+
+1. No Chrome child reaches the profile (no launchable seat, or out of
+   usage). `Tried:` names the `claude-child.js chrome` run and its
+   refusal.
+2. A surface outside the page: a native save, print or permission dialog,
+   Chrome's menus or profile picker, a PWA install. One a Chrome child's run
+   raised takes that run as `Tried:`; any other enters at the native-app
+   row.
+
+A file upload through a dialog stays founder-only.
+
 ## What needs the founder's yes
 
 | Tier | Acts | Rule |
@@ -169,7 +206,26 @@ tab rule under §Safety.
 | Founder sends | Anything a person outside reads (#1077 Q2 (A)): an email, a LinkedIn message or connection note, a contact or support-desk form, a partner or affiliate application, a government registration, a public profile edit. A push to `main` publishing the website is not one | You draft; he sends, under the send hand-over |
 | Founder only | (#1077 Q1 (A)) Pay, buy or subscribe; sign or accept terms; delete; install an app; accept an invite; grant access; OAuth Authorize; a CAPTCHA guarding an act he is taking; card entry; a one-time code; phone verification; signing a site in for the first time; uploading a local file; an act the auto-mode classifier refused, with the refused call and a narrower one under `Tried:`; a phone call, an in-person act, or an act in a phone app | He does it by hand (`rule:founder-handover`) |
 
-An act that fits two tiers takes the stricter.
+An act that fits two tiers takes the stricter. Desktop acts take the same
+tiers: desktop mail, Teams and WhatsApp are "founder sends". The desktop adds
+(#6169):
+
+| Desktop act | Tier |
+|---|---|
+| Update an installed app the task needs (its menu or `winget`) | Standing yes; report both versions |
+| Change a reversible Windows setting only he sees (display, sound, default app) | Standing yes; restore the old value after |
+| Change a security, privacy, account, firewall, Defender or UAC-level setting | Founder only; liftable by a named yes |
+| Move, focus or minimise a window the session did not open | Standing yes; restore it after |
+| Close a window the session did not open | Only on his named yes |
+| A UAC prompt | Founder only, by mechanism |
+
+**A named yes** is his message in this session naming the act and its
+object. It lifts: install or uninstall an app,
+accept an invite, delete, share between his own accounts, update an app. A
+yes to a purpose only ("do it if you can") lifts nothing. Never lifted: pay,
+buy or subscribe; sign or accept terms; OAuth Authorize or third-party access;
+card, password, one-time code, phone verification, a first sign-in; a CAPTCHA
+guarding his act; an act the auto-mode classifier refused.
 
 **The send hand-over** (#1089 Q3 (A)). No
 agent and no Chrome child ever presses Send, on any yes.

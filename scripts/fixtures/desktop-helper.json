@@ -1,0 +1,159 @@
+{
+	"recordedBy": "node scripts/record-windows-tools.js desktop-helper",
+	"responses": {
+		"dpiUnaware": {
+			"awareness": "unaware",
+			"ok": true
+		},
+		"dpiAware": {
+			"awareness": "per-monitor-v2",
+			"ok": true
+		},
+		"captureUnaware": {
+			"width": 1536,
+			"height": 1024
+		},
+		"captureAware": {
+			"width": 1920,
+			"height": 1280
+		},
+		"terminal": {
+			"hwnd": 2097352,
+			"pid": 3604,
+			"process": "WindowsTerminal.exe",
+			"className": "CASCADIA_HOSTING_WINDOW_CLASS",
+			"aumid": "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App",
+			"childIds": [
+				"",
+				"",
+				"TitleBar"
+			],
+			"focusInWindow": false,
+			"focusChain": [],
+			"ok": true
+		},
+		"runDialog": {
+			"hwnd": 5964988,
+			"pid": 8324,
+			"process": "explorer.exe",
+			"className": "#32770",
+			"aumid": "",
+			"childIds": [
+				"12297",
+				"12289",
+				"12305",
+				"12298",
+				"1",
+				"2",
+				"12288",
+				"TitleBar"
+			],
+			"focusInWindow": false,
+			"focusChain": [],
+			"targetChain": [
+				{
+					"type": "ComboBox",
+					"automationId": "12298",
+					"className": "ComboBox"
+				},
+				{
+					"type": "Window",
+					"automationId": "",
+					"className": "#32770"
+				}
+			],
+			"offscreen": false,
+			"centre": [
+				273,
+				1082
+			],
+			"ok": true
+		},
+		"explorerAddressBar": {
+			"hwnd": 17432750,
+			"pid": 14628,
+			"process": "explorer.exe",
+			"className": "CabinetWClass",
+			"aumid": "",
+			"childIds": [
+				"",
+				"",
+				"",
+				"TitleBar"
+			],
+			"focusInWindow": false,
+			"focusChain": [],
+			"targetChain": [
+				{
+					"type": "Group",
+					"automationId": "PART_AutoSuggestBox",
+					"className": "AutoSuggestBox"
+				},
+				{
+					"type": "Pane",
+					"automationId": "",
+					"className": "InputSiteWindowClass"
+				},
+				{
+					"type": "Pane",
+					"automationId": "",
+					"className": "Microsoft.UI.Content.DesktopChildSiteBridge"
+				},
+				{
+					"type": "Window",
+					"automationId": "",
+					"className": "CabinetWClass"
+				}
+			],
+			"offscreen": false,
+			"centre": [
+				834,
+				72
+			],
+			"ok": true
+		},
+		"explorerSearchBox": {
+			"hwnd": 17432750,
+			"pid": 14628,
+			"process": "explorer.exe",
+			"className": "CabinetWClass",
+			"aumid": "",
+			"childIds": [
+				"",
+				"",
+				"",
+				"TitleBar"
+			],
+			"focusInWindow": false,
+			"focusChain": [],
+			"targetChain": [
+				{
+					"type": "Group",
+					"automationId": "FileExplorerSearchBox",
+					"className": "AutoSuggestBox"
+				},
+				{
+					"type": "Pane",
+					"automationId": "",
+					"className": "InputSiteWindowClass"
+				},
+				{
+					"type": "Pane",
+					"automationId": "",
+					"className": "Microsoft.UI.Content.DesktopChildSiteBridge"
+				},
+				{
+					"type": "Window",
+					"automationId": "",
+					"className": "CabinetWClass"
+				}
+			],
+			"offscreen": false,
+			"centre": [
+				1666,
+				72
+			],
+			"ok": true
+		}
+	}
+}

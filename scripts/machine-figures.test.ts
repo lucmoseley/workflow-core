@@ -31,6 +31,7 @@ interface Stubs {
 	meminfo?: string | null;
 	node?: string | null;
 	hook?: string;
+	fsRoot?: string;
 }
 
 const figures = ({
@@ -39,6 +40,7 @@ const figures = ({
 	meminfo = MEMINFO,
 	node = "v24.18.0",
 	hook = HOOK,
+	fsRoot = dir,
 }: Stubs = {}) => {
 	const stub = (name: string, out: string | null) => {
 		const file = path.join(dir, name);
@@ -58,6 +60,7 @@ const figures = ({
 			WFC_UNAME: stub("uname", uname),
 			WFC_NPROC: stub("nproc", nproc),
 			WFC_MEMINFO: meminfoPath,
+			WFC_FS_ROOT: fsRoot,
 		},
 		encoding: "utf8",
 	});
@@ -99,6 +102,7 @@ describe.runIf(fs.existsSync("/proc/meminfo"))(
 			delete env.WFC_NPROC;
 			delete env.WFC_MEMINFO;
 			delete env.WFC_NODE;
+			env.WFC_FS_ROOT = dir;
 			const r = spawnSync("bash", [HOOK], { env, encoding: "utf8" });
 			expect(r.stdout).toBe(
 				`Machine (read live): ${real("uname -m")}; ${real("nproc")} cores; ` +
@@ -198,5 +202,36 @@ describe("the Node version, against the plugin's floor in package.json", () => {
 		).toContain(
 			"NODE-BELOW-FLOOR — Node v30.0.5 is below the plugin's floor v30.1.0: its .mts programs will not run. Install Node 30.1 or later.",
 		);
+	});
+});
+
+describe("the computer-use line", () => {
+	const Interop = "proc/sys/fs/binfmt_misc/WSLInterop";
+	const Powershell =
+		"mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe";
+	const plant = (root: string, rel: string) => {
+		fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+		fs.writeFileSync(path.join(root, rel), "");
+	};
+	const Line =
+		/^Computer use here is the desktop helper \(scripts\/desktop-helper\.js\)/m;
+
+	it("names the desktop helper where WSL interop and the host's powershell.exe both exist, in about 150 bytes", () => {
+		const root = path.join(dir, "root");
+		plant(root, Interop);
+		plant(root, Powershell);
+		const out = figures({ fsRoot: root });
+		expect(out).toMatch(Line);
+		const line = out.split("\n").find((l) => Line.test(l)) ?? "";
+		expect(Buffer.byteLength(line)).toBeLessThanOrEqual(170);
+	});
+
+	it.each([
+		["WSL interop", Powershell],
+		["the host's powershell.exe", Interop],
+	])("stays silent without %s", (_, only) => {
+		const root = path.join(dir, "root");
+		plant(root, only);
+		expect(figures({ fsRoot: root })).not.toMatch(Line);
 	});
 });

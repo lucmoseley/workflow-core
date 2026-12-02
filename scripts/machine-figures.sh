@@ -53,6 +53,10 @@ else
   line=${line%;}.
 fi
 printf '%s\n' "$line"
+fs_root=${WFC_FS_ROOT:-}
+if [[ -e "$fs_root/proc/sys/fs/binfmt_misc/WSLInterop" && -f "$fs_root/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe" ]]; then
+  printf '%s\n' 'Computer use here is the desktop helper (scripts/desktop-helper.js), run through the desktop child; a missing mcp__computer-use__* tool is not missing computer use.'
+fi
 if [[ -n "$node_version" && -n "$floor" ]] && below_floor; then
   printf 'NODE-BELOW-FLOOR — Node %s is below the plugin'"'"'s floor v%s: its .mts programs will not run. Install Node %s or later.\n' "$node_version" "$floor" "${floor%.*}"
 fi
