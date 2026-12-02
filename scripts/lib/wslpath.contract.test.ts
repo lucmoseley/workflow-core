@@ -9,7 +9,7 @@ import {
 	type Recording,
 	readRecording,
 	type ToolAnswer,
-} from "./windows-tool-recording";
+} from "./windows-tool-recording-testkit";
 import { writeWslpath } from "./wslpath-fake";
 
 const recorded = readRecording(

@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { scrubbedGitEnv } from "./lib/git.js";
 import { defineTemplate, mkScratchDir } from "./lib/git-fixture";
-import { readGuardErrorsLog } from "./lib/guard-errors-log";
+import { readGuardErrorsLog } from "./lib/guard-errors-log-testkit";
 import { installHuskyShim } from "./lib/husky-testkit";
 import { ROWS, runPrepareCommitMsg } from "./lib/prepare-commit-msg-rows.js";
 import { reviewTierStamp } from "./lib/review-tier-stamp.js";

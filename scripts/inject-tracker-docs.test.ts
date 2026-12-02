@@ -6,8 +6,8 @@ import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { readJsConst } from "./lib/const-testkit";
 import { stubGhScript } from "./lib/gh-stub";
-import { readGuardErrorsLog } from "./lib/guard-errors-log";
-import { registrationsOf } from "./lib/hook-wiring";
+import { readGuardErrorsLog } from "./lib/guard-errors-log-testkit";
+import { registrationsOf } from "./lib/hook-wiring-testkit";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const ROOT = path.resolve(__dirname, "..");

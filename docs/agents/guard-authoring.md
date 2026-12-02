@@ -206,7 +206,7 @@ The subject is the whole hook stack firing in one session, not any single
 guard.
 
 mantahostels#325 ruled that an author judging its own output is not a pass, **for prose
-only**; `readProcStartOf`'s comment in `scripts/proving-session.ts` states the code form for one file —
+only**; `readProcStartOf`'s comment in `scripts/proving-session-harness.ts` states the code form for one file —
 "a harness that borrowed the implementation it is checking would agree with it
 by construction, including where both are wrong".
 

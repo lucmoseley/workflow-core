@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { readGuardErrorsLog } from "./guard-errors-log";
+import { readGuardErrorsLog } from "./guard-errors-log-testkit";
 import {
 	missingBase,
 	standardsBase,

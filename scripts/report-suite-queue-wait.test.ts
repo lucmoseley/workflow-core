@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { coreFile } from "./lib/core-path-testkit";
 import { stubGhScript } from "./lib/gh-stub";
 import { defineTemplate } from "./lib/git-fixture";
-import { readGuardErrorsLog } from "./lib/guard-errors-log";
+import { readGuardErrorsLog } from "./lib/guard-errors-log-testkit";
 import { MARKERS_REL } from "./lib/marker-root";
 import { plantDeadLock, plantLiveLock } from "./lib/pid-lock-testkit";
 import { queueExitLogPath } from "./lib/queue-exit-log";

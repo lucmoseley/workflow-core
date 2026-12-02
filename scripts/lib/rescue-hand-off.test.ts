@@ -12,7 +12,7 @@ import {
 } from "./arbiter-testkit";
 import { doneShas, handOffFaults, parseHandOff } from "./hand-off.js";
 import { BOOT_PROMPT, scriptPrompt } from "./loop-prompts.js";
-import { rescueCoreKit } from "./rescue-core-kit";
+import { rescueCoreKit } from "./rescue-core-testkit";
 import { SHORT, SID, said, withTracker } from "./rescue-testkit";
 
 const N = 621;

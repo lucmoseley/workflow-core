@@ -35,7 +35,7 @@ const ALLOWED = {
 		reason:
 			"holds the shell line install-hooks.js writes husky's shim runs inside each git hook, whose subject is the tree git runs the hook in — CLAUDE_PROJECT_DIR there names the main checkout, the very copy the hook does not run (#3138)",
 	},
-	"scripts/proving-run.ts": {
+	"scripts/proving-run-harness.ts": {
 		tags: ["SELF-ROOTED-JS", "SECOND-SEAM-JS"],
 		reason: "a measurement harness whose subject is this checkout",
 	},

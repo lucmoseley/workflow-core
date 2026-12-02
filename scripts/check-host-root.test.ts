@@ -284,7 +284,7 @@ describe("Python", () => {
 describe("the allowlist", () => {
 	it("warns STALE-ALLOWLIST where an allowlisted file is present and trips nothing", () => {
 		clean();
-		write("scripts/proving-run.ts", "const ROOT = process.cwd();\n");
+		write("scripts/proving-run-harness.ts", "const ROOT = process.cwd();\n");
 		const e = run();
 		expect(tags(e)).toContain("STALE-ALLOWLIST");
 		expect(messages(e)).toMatch(/allowlisted in check-host-root\.js/);

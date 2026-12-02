@@ -10,7 +10,7 @@ import {
 	WHOLE_SUITE_WORKERS,
 	weighFiles,
 } from "./suite-bounded.js";
-import { WHOLE_SLOT_BOUND } from "./whole-slot-bound";
+import { WHOLE_SLOT_BOUND } from "./whole-slot-bound-fixture";
 
 const COUNTS: [string, number | null][] = [
 	["", null],
