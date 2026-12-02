@@ -214,6 +214,7 @@
 			"scripts/check-instruction-surface.test.ts",
 			"scripts/check-output-style.test.ts",
 			"scripts/check-registrations.test.ts",
+			"scripts/compile-cache-workflows.test.ts",
 			"scripts/count-guard-fires.test.ts",
 			"scripts/generate-plugin-hooks.test.ts",
 			"scripts/guard-dispatch.test.ts",
@@ -224,6 +225,7 @@
 			"scripts/init-adopter.test.ts",
 			"scripts/lib/adopter-skeleton.test.ts",
 			"scripts/lib/arbiter-core.test.ts",
+			"scripts/lib/ci-runs.test.ts",
 			"scripts/lib/claimed-bash-write.test.ts",
 			"scripts/lib/claude-plugin.contract.test.ts",
 			"scripts/lib/context-budget-pathspecs.test.ts",
@@ -3867,6 +3869,9 @@
 		"migrations/v4.3.0.md": [
 			"scripts/lib/migration-note.test.ts"
 		],
+		"migrations/v4.4.0.md": [
+			"scripts/lib/migration-note.test.ts"
+		],
 		"package-lock.json": [
 			".claude/skills/new-repo/scripts/new-repo-copy-mirror.test.ts",
 			".claude/skills/new-repo/scripts/new-repo-copy-resume-hook.test.ts",
@@ -3938,6 +3943,7 @@
 			"scripts/check-verdict-proof.test.ts",
 			"scripts/check-weakens-line.test.ts",
 			"scripts/checker-registrations.test.ts",
+			"scripts/compile-cache-workflows.test.ts",
 			"scripts/concision-backstop-floor.test.ts",
 			"scripts/concision-backstop-markers.test.ts",
 			"scripts/concision-backstop-sensitive.test.ts",
@@ -27300,6 +27306,31 @@
 			"scripts/session-start-outliving.test.ts",
 			"scripts/session-start-sweeps.test.ts",
 			"scripts/windows-script-tooling-declined.test.ts"
+		],
+		"scripts/lib/dead-pid-testkit.ts": [
+			"scripts/check-guard-errors.test.ts",
+			"scripts/check-guard-registry-carry.test.ts",
+			"scripts/check-guard-registry-dispatchers.test.ts",
+			"scripts/check-guard-registry-expiry-pathspec.test.ts",
+			"scripts/check-guard-registry-expiry.test.ts",
+			"scripts/check-guard-registry-implicit.test.ts",
+			"scripts/check-guard-registry-landing.test.ts",
+			"scripts/check-guard-registry-reads.test.ts",
+			"scripts/check-guard-registry-rule-text.test.ts",
+			"scripts/check-guard-registry-stale.test.ts",
+			"scripts/check-guard-registry.test.ts",
+			"scripts/commit-msg-dispatch.test.ts",
+			"scripts/commit-paths.test.ts",
+			"scripts/concision-backstop.test.ts",
+			"scripts/dispatch-sessions-probe-load.test.ts",
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/project-slug-scan.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/post-commit-dispatch.test.ts",
+			"scripts/prepare-commit-msg-gate.test.ts",
+			"scripts/queue-lander.test.ts",
+			"scripts/record-divergence.test.ts",
+			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/decision-labels.js": [
 			"scripts/check-guard-errors.test.ts",
