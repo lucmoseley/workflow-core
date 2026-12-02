@@ -1223,7 +1223,7 @@ const GH_TIMEOUT_MS = 15_000;
  * @returns {Map<number, string> | { error: string }}
  */
 function readTicketStates(tickets) {
-	const [owner, name] = String(resolveKey("tracker") ?? "").split("/");
+	const [owner, name] = (resolveKey("tracker") ?? "").split("/");
 	const fields = tickets
 		.map((n) => `i${n}: issue(number: ${n}) { state }`)
 		.join(" ");

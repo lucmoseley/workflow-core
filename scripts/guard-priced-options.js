@@ -586,8 +586,7 @@ const BLOCKED_LINE =
 /** @returns {string[] | null} */
 function corpusTrackers() {
 	try {
-		const corpus = resolveKey("corpus");
-		return Array.isArray(corpus) ? corpus : null;
+		return resolveKey("corpus");
 	} catch (e) {
 		failOpenLogger("guard-priced-options research-ladder")?.(
 			`corpus unreadable: ${e} — any tracker counts`,

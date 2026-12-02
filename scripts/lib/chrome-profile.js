@@ -5,8 +5,8 @@ const { readText } = require("./file-read.js");
 const { asObject } = require("./json-shape.mts");
 const { readSeatAccount } = require("./seat-account.js");
 const { spawnOutliving } = require("./user-scope.js");
+const { CHROME_EXE } = require("./windows-host.js");
 
-const CHROME_EXE = "/mnt/c/Program Files/Google/Chrome/Application/chrome.exe";
 // #6128: measured 4-5 s from launch to a paired extension
 const PAIR_WAIT_MS = 5000;
 
