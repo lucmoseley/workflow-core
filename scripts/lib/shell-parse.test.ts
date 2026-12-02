@@ -884,10 +884,21 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		"time function f { true; cd /usr; }; gh x",
 		"{ function f { true; cd /usr; }; }; gh x",
 		"true; then f() { cd /usr; }; gh x",
+		"{ if a; then cd /usr; fi; }; gh x",
+		"! if a; then cd /usr; fi; gh x",
+		"time if a; then cd /usr; fi; gh x",
+		"{ while a; do cd /usr; done; }; gh x",
+		"{ for i in a; do cd /usr; done; }; gh x",
 	])(
-		"holds a cd in a function body defined past a reserved word unsure: %s (#6360)",
+		"holds a cd unsure in a compound reached past a reserved word: %s (#6360)",
 		(command) => {
 			expect(last(command)).toEqual(["/usr", "/start"]);
+		},
+	);
+	it.each(["time { true; cd /usr; }; gh x", "! { true; cd /usr; }; gh x"])(
+		"holds a cd sure in a plain group past a reserved word: %s (#6360)",
+		(command) => {
+			expect(last(command)).toEqual(["/usr"]);
 		},
 	);
 

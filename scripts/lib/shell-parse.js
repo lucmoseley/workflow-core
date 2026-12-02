@@ -2390,28 +2390,20 @@ function commandHead(words, place) {
 }
 
 /** @param {string} segment */
-function opensCompound(segment) {
-	const { opens, defines, words } = commandHead(
-		segment.trim().split(/\s+/),
-		UNPLACED_SEGMENT,
-	);
-	const [head = ""] = words;
-	return (
-		defines ||
-		head === "function" ||
-		HEADER_OPENERS.has(head) ||
-		opens.some((o) => o !== "{")
-	);
+function isCompoundOpening(segment) {
+	const { opens, defines } = compoundWords(segment);
+	return defines || opens.some((o) => o !== "{");
 }
 
 /** @param {string} segment */
 function compoundWords(segment) {
-	const { closes, opens, words } = commandHead(
+	const { closes, opens, defines, words } = commandHead(
 		segment.trim().split(/\s+/),
 		UNPLACED_SEGMENT,
 	);
-	if (HEADER_OPENERS.has(words[0] ?? "")) opens.push(words[0] ?? "");
-	return { closes, opens };
+	const [head = ""] = words;
+	if (HEADER_OPENERS.has(head)) opens.push(head);
+	return { closes, opens, defines: defines || head === "function" };
 }
 
 /** @param {string[]} segments @param {number} at */
@@ -2737,7 +2729,7 @@ function isBraceGroupSure(parsed, segIdx) {
 const isSureOnceReached = (parsed, segIdx, own) =>
 	!isListBackgrounded(parsed, segIdx) &&
 	own.length <= 2 &&
-	!parsed.segments.some(opensCompound) &&
+	!parsed.segments.some(isCompoundOpening) &&
 	isBraceGroupSure(parsed, segIdx);
 
 /** @param {Parsed} parsed @param {number} segIdx @param {string[]} own */
