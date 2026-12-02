@@ -2,7 +2,7 @@ const { caught, parseErrorText } = require("./caught.js");
 const { FilingRefusedError } = require("./filing-refused.js");
 const { HEARTBEAT_MS } = require("./lander-files.js");
 const { redPathAtRest } = require("./lander-records.js");
-const { parseRefusal, pause, remote, short } = require("./lander-git.js");
+const { parseRefusal, remote, short } = require("./lander-git.js");
 const {
 	queueBranch,
 	batchBranch,
@@ -38,6 +38,7 @@ class TransientFault extends Error {}
  * @typedef {{readonly name: string, readonly sha: string,
  *   readonly pushedAt: number}} QueueRef
  * @typedef {{readonly name: string, readonly sha: string}} Lease
+ * @typedef {{readonly rule: string, readonly details: string}} RuleFailure
  * @typedef {{readonly kind: "pushed"} | {readonly kind: "refused",
  *   readonly line: string} | {readonly kind: "lease-lost",
  *   readonly names: readonly string[]}} PushResult
@@ -175,7 +176,12 @@ const BASE_GREEN_MS = 60 * 60 * 1000;
 const NO_RUN_RETAKE_MS = 60 * 60 * 1000;
 // guess, #6428
 const UNREPORTED_BOUND_MS = 30 * 60 * 1000;
+// guess, #6428
 const UNREPORTED_RETRY_MS = 30 * 1000;
+// guess, #6428
+const RULE_RECORD_LAG_MS = 5 * 1000;
+const RULE_VIOLATIONS = /repository rule violations/;
+const UNREPORTED_CHECK = / (?:is|are) expected\.?$/;
 
 // guess, #4556
 const DEPTH_START = 2;
@@ -1599,7 +1605,7 @@ function stepOrEnd(s) {
  * @property {(onto: string, members: readonly Member[], fresh?: boolean,
  *   started?: (sha: string) => void) => MergeResult} mergeMembers
  * @property {(sha: string, leases: readonly Lease[]) => PushResult} pushMain
- * @property {(sha: string, line: string) => boolean} awaitsCheck
+ * @property {(sha: string) => readonly RuleFailure[]|null} ruleFailures
  * @property {(branch: string, sha: string, remote?: string) => boolean} deleteRef
  * @property {(sha: string, of: string) => boolean} isAncestor
  * @property {(sha: string, of: string) => boolean} isTwinnedOn
@@ -1639,7 +1645,7 @@ function stepOrEnd(s) {
  * @property {(name: string) => OwningSessionState} owningSessionStateOf
  * @property {{acquire: () => boolean, release: () => void}} lock
  * @property {(batch?: string|null) => void} beat
- * @property {(ms: number) => Promise<void>} [wait]
+ * @property {(ms: number) => Promise<void>} wait
  * @property {(action: QueueAction) => void} [log]
  * @property {(sha: string) => boolean} [mainMoved]
  * @property {() => number} now
@@ -2236,12 +2242,12 @@ async function moveMain(deps, { sha, leases }, run, landed) {
 	while (
 		pushed.kind === "refused" &&
 		deps.now() - since < UNREPORTED_BOUND_MS &&
-		deps.git.awaitsCheck(sha, pushed.line)
+		(await isAwaitingCheck(deps, sha, pushed.line))
 	) {
 		deps.say?.(
 			`main's ruleset awaits a check at ${short(sha)} not yet reported; pushing it again in ${UNREPORTED_RETRY_MS / 1000} s`,
 		);
-		await (deps.wait ?? pause)(UNREPORTED_RETRY_MS);
+		await deps.wait(UNREPORTED_RETRY_MS);
 		deps.beat();
 		pushed = deps.git.pushMain(sha, leases);
 	}
@@ -2257,6 +2263,39 @@ async function moveMain(deps, { sha, leases }, run, landed) {
 	}
 	const next = landed(run);
 	return deps.mainMoved?.(sha) === true ? { ...next, superseded: true } : next;
+}
+
+/**
+ * @param {BatchDeps} deps
+ * @param {string} sha
+ * @param {string} line
+ * @returns {Promise<boolean>}
+ */
+async function isAwaitingCheck(deps, sha, line) {
+	if (!RULE_VIOLATIONS.test(line)) return false;
+	const read = () => {
+		try {
+			return { fails: deps.git.ruleFailures(sha) };
+		} catch (err) {
+			deps.say?.(
+				`main's rule-suite record for ${short(sha)} unread, its refusal held as any other: ${parseRefusal(parseErrorText(err))}`,
+			);
+			return null;
+		}
+	};
+	let got = read();
+	if (got?.fails === null) {
+		await deps.wait(RULE_RECORD_LAG_MS);
+		got = read();
+	}
+	const fails = got?.fails ?? [];
+	return (
+		fails.length > 0 &&
+		fails.every(
+			(f) =>
+				f.rule === "required_status_checks" && UNREPORTED_CHECK.test(f.details),
+		)
+	);
 }
 
 /**
