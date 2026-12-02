@@ -5,11 +5,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { defineTemplate } from "./lib/git-fixture";
+import { defineTemplate } from "./lib/git-fixture.ts";
 import { CACHED_ENV, writeCachedHandoff } from "./lib/pass-store.js";
-import { present } from "./lib/present-testkit";
+import { present } from "./lib/present-testkit.ts";
 import { fillRunReport, takeRunReport } from "./lib/suite-handoff.js";
-import { stubLaunch } from "./lib/suite-handoff-testkit";
+import { stubLaunch } from "./lib/suite-handoff-testkit.ts";
 import { readFailures, readMarkers } from "./lib/test-pass-marker.js";
 import TestPassReporter from "./vitest-pass-reporter.js";
 

@@ -5,16 +5,16 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { stubGhScript } from "./lib/gh-stub";
-import { defineTemplate } from "./lib/git-fixture";
+import { stubGhScript } from "./lib/gh-stub.ts";
+import { defineTemplate } from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
-import { minute } from "./lib/log-reading";
-import { MARKERS_REL } from "./lib/marker-root";
-import { plantDeadLock, plantLiveLock } from "./lib/pid-lock-testkit";
-import { CLOSE_CHECK_LOG } from "./lib/priced-options-limbs";
-import { appendEvents, logPath } from "./lib/refusal-log";
-import { runInProcess } from "./lib/run-in-process";
-import { seatDirs } from "./lib/seat-testkit";
+import { minute } from "./lib/log-reading.js";
+import { MARKERS_REL } from "./lib/marker-root.js";
+import { plantDeadLock, plantLiveLock } from "./lib/pid-lock-testkit.ts";
+import { CLOSE_CHECK_LOG } from "./lib/priced-options-limbs.js";
+import { appendEvents, logPath } from "./lib/refusal-log.js";
+import { runInProcess } from "./lib/run-in-process.js";
+import { seatDirs } from "./lib/seat-testkit.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
 
 const SCRIPT = path.join(__dirname, "report-close-check-reading.js");
@@ -44,7 +44,7 @@ const PAIR = {
 const UNREAD_AT_CEILING =
 	/Unread: design-vault, fantasy-books had no close-check log line by the 21-day ceiling/;
 
-type Kind = import("./lib/close-check-log").Kind;
+type Kind = import("./lib/close-check-log.js").Kind;
 type Repo = "workflow-core" | "mantahostels" | "fantasy-books" | "design-vault";
 
 let home: string;

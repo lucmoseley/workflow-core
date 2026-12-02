@@ -5,20 +5,20 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { coreFile } from "./lib/core-path-testkit";
+import { coreFile } from "./lib/core-path-testkit.ts";
 import { deadPid } from "./lib/dead-pid-testkit.ts";
-import { emptyDataFile } from "./lib/doc-map-testkit";
+import { emptyDataFile } from "./lib/doc-map-testkit.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import {
 	buildTempRepo,
 	registerTempCleanup,
 	type TempRepo,
-} from "./lib/precommit-gate-harness";
+} from "./lib/precommit-gate-harness.js";
 import {
 	CHECKERS_ENV,
 	run,
 	SCRIPT,
-} from "./lib/report-new-shared-faults-testkit";
+} from "./lib/report-new-shared-faults-testkit.ts";
 
 const temps = registerTempCleanup();
 

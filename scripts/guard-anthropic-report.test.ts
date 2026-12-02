@@ -4,13 +4,13 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { failOpenLogPath, readFailOpenRecords } from "./guard-log-fixture";
-import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture";
+import { failOpenLogPath, readFailOpenRecords } from "./guard-log-fixture.ts";
+import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture.ts";
 import {
 	buildBashPayload,
 	dispatchCoreOutput,
 	guardDirs,
-} from "./lib/pretool-guard-testkit";
+} from "./lib/pretool-guard-testkit.ts";
 import { readRuleText } from "./lib/rule-text.js";
 
 const CORE = "guard-anthropic-report";

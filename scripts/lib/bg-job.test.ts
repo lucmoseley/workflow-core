@@ -2,16 +2,16 @@
 
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { freshSandbox } from "./arbiter-testkit";
+import { freshSandbox } from "./arbiter-testkit.ts";
 import { decide } from "./bg-job.js";
 import {
 	buildToolCall,
 	latchesAt,
 	runCore,
 	splitCheckout,
-} from "./guard-core-testkit";
-import { readRuleCap } from "./rule-emission";
-import { readRuleText } from "./rule-text";
+} from "./guard-core-testkit.ts";
+import { readRuleCap } from "./rule-emission.js";
+import { readRuleText } from "./rule-text.js";
 
 const judged = (input: Record<string, unknown>) =>
 	decide(String(input.command ?? ""), { input });

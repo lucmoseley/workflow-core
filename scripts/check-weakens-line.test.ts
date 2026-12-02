@@ -3,9 +3,13 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { installCommitMsgHook } from "./lib/commit-msg-testkit";
-import { seenFrom } from "./lib/core-path-testkit";
-import { defineTemplate, initGitRepo, mkScratchDir } from "./lib/git-fixture";
+import { installCommitMsgHook } from "./lib/commit-msg-testkit.ts";
+import { seenFrom } from "./lib/core-path-testkit.ts";
+import {
+	defineTemplate,
+	initGitRepo,
+	mkScratchDir,
+} from "./lib/git-fixture.ts";
 import { readRuleText } from "./lib/rule-text.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 

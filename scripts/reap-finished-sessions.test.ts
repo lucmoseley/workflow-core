@@ -6,8 +6,8 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { reclaimableMb } from "./lib/admission.js";
 import { readProcStartOf } from "./lib/arbiter-proc.js";
-import { buildLockRecord } from "./lib/arbiter-testkit";
-import { coreFile } from "./lib/core-path-testkit";
+import { buildLockRecord } from "./lib/arbiter-testkit.ts";
+import { coreFile } from "./lib/core-path-testkit.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import {
 	base as notifyBase,
@@ -18,9 +18,9 @@ import {
 import { projectSlug } from "./lib/project-slug.js";
 import type { Candidate, RunRecord } from "./lib/reaper.js";
 import { openedRecord, reap } from "./lib/reaper.js";
-import { runInProcess } from "./lib/run-in-process";
+import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
-import { buildBashCall } from "./lib/transcript-testkit";
+import { buildBashCall } from "./lib/transcript-testkit.ts";
 
 type ReapInput = Parameters<typeof reap>[0];
 

@@ -7,14 +7,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	buildCard,
 	roadmapHtml,
-} from "../.claude/skills/roadmap-edit/scripts/roadmap-fixture";
+} from "../.claude/skills/roadmap-edit/scripts/roadmap-fixture.ts";
 import {
 	BODY_WORD_CEILING,
 	FIELD_WORD_CEILINGS,
 } from "../.claude/skills/roadmap-edit/scripts/validate.js";
-import { buildPrintedAnswer, stubGhRoutes } from "./lib/gh-stub";
-import { fakeIssueBody } from "./lib/issue-body-testkit";
-import { runInProcess } from "./lib/run-in-process";
+import { buildPrintedAnswer, stubGhRoutes } from "./lib/gh-stub.ts";
+import { fakeIssueBody } from "./lib/issue-body-testkit.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 import {
 	LABEL,
 	overCeilingRows,

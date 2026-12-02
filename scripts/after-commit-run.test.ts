@@ -8,17 +8,20 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TYPECHECK_ROW } from "./lib/after-commit-notice-host.mts";
 import { readText } from "./lib/file-read.js";
-import { runCore } from "./lib/guard-core-testkit";
+import { runCore } from "./lib/guard-core-testkit.ts";
 import { chargeMb } from "./lib/launch-charge.js";
 import { MARKERS_REL } from "./lib/marker-root.js";
 import {
 	buildTempRepo,
 	registerTempCleanup,
-} from "./lib/precommit-gate-harness";
-import { writePsStub } from "./lib/ps-stub";
+} from "./lib/precommit-gate-harness.js";
+import { writePsStub } from "./lib/ps-stub.ts";
 import { QUEUE_POLL_MS } from "./lib/queue-poll.js";
-import { copyRequireClosure } from "./lib/require-closure-testkit";
-import { readStopGuardBlock, spawnStopGuard } from "./lib/stop-guard-testkit";
+import { copyRequireClosure } from "./lib/require-closure-testkit.ts";
+import {
+	readStopGuardBlock,
+	spawnStopGuard,
+} from "./lib/stop-guard-testkit.ts";
 import { rungMb } from "./lib/suite-ladder.js";
 import { CONFIG_PATH } from "./lib/workflow-core-config.js";
 

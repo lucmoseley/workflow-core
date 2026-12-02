@@ -1,4 +1,4 @@
-import { COPY_WHY } from "./bg-resume-fake";
+import { COPY_WHY } from "./bg-resume-fake.ts";
 import { actOnBlocks, logNetWaits } from "./refill-blocks.js";
 
 export const MIN = 60 * 1000;

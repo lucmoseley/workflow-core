@@ -4,22 +4,22 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { freshSandbox } from "./arbiter-testkit";
+import { freshSandbox } from "./arbiter-testkit.ts";
 import {
 	denyOf,
 	injectRulesOf,
 	latchAfterOf,
 	preludeOf,
 	skipOf,
-} from "./decision-testkit";
+} from "./decision-testkit.ts";
 import { readFullLaunchPlain } from "./full-launch-plain.js";
 import {
 	buildToolCall,
 	runCore,
 	splitCheckout,
 	writeHostConfig,
-} from "./guard-core-testkit";
-import { fakeKitContext } from "./kit-context-fake";
+} from "./guard-core-testkit.ts";
+import { fakeKitContext } from "./kit-context-fake.ts";
 import { chargeMb } from "./launch-charge.js";
 import { markersDir } from "./marker-root.js";
 import type { PartAdmission, PartPeak } from "./part-suite-peak.js";
@@ -29,9 +29,9 @@ import type { Verdict } from "./suite-concurrency.js";
 import { decide } from "./suite-concurrency.js";
 import { EARLYOOM_FLOOR_MB, rungMb, suiteRungMb } from "./suite-ladder.js";
 import type { ClimbScope } from "./suite-queue.js";
-import { fakeTreePorts } from "./tree-ports-fake";
+import { fakeTreePorts } from "./tree-ports-fake.ts";
 import { ensureProof } from "./verdict-probe.js";
-import { WHOLE_SLOT_BOUND } from "./whole-slot-bound-fixture";
+import { WHOLE_SLOT_BOUND } from "./whole-slot-bound-fixture.ts";
 import type { WindowsRead } from "./windows-memory.js";
 
 const gateOf = (v: Verdict | null | undefined) =>

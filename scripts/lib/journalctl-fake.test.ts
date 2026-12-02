@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { buildKernelLine, writeJournalctl } from "./journalctl-fake";
+import { buildKernelLine, writeJournalctl } from "./journalctl-fake.ts";
 
 let dir: string;
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));

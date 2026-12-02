@@ -13,11 +13,11 @@ import {
 	it,
 	vi,
 } from "vitest";
-import { freshSandbox } from "./arbiter-testkit";
+import { freshSandbox } from "./arbiter-testkit.ts";
 import { decide } from "./citation-write.js";
-import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
+import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit.ts";
 import { hostAdapters } from "./guard-host-ports.js";
-import { fakeKitContext } from "./kit-context-fake";
+import { fakeKitContext } from "./kit-context-fake.ts";
 
 const cite = (n: number) => `${"mantahostels"}#${n}`;
 

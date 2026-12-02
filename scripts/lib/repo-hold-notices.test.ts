@@ -4,15 +4,15 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readGhAnswer } from "./gh-fake";
-import { buildPage, buildPrintedAnswer, stubGhRoutes } from "./gh-stub";
+import { readGhAnswer } from "./gh-fake.ts";
+import { buildPage, buildPrintedAnswer, stubGhRoutes } from "./gh-stub.ts";
 import {
 	ISSUE,
 	LOGGED_OUT,
 	MIN,
 	NOW,
 	probedCheckout,
-} from "./repo-hold-fixture";
+} from "./repo-hold-fixture.ts";
 import { tendHoldNotices } from "./repo-hold-notices.js";
 import {
 	buildHoldLines,

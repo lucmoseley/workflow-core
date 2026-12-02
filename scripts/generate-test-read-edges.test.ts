@@ -4,10 +4,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { coreFile } from "./lib/core-path-testkit";
-import { defineTemplate } from "./lib/git-fixture";
-import { gitIn, writeIn } from "./lib/repo-tree-testkit";
-import { runInProcess } from "./lib/run-in-process";
+import { coreFile } from "./lib/core-path-testkit.ts";
+import { defineTemplate } from "./lib/git-fixture.ts";
+import { gitIn, writeIn } from "./lib/repo-tree-testkit.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "generate-test-read-edges.js");
 const OUT = ["docs", "test-read-edges.json"].join("/");

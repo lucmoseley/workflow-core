@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readAllowance } from "./allowance.js";
-import { writeClaudeStub } from "./claude-stub";
+import { writeClaudeStub } from "./claude-stub.ts";
 import { carrySessionBar } from "./session-bar-carry.js";
 import { readUsageCache } from "./usage-cache.js";
 import {
@@ -18,7 +18,7 @@ import {
 	recordedLimit,
 	recordedLimits,
 	SESSION_PREFIX,
-} from "./usage-probe-fake";
+} from "./usage-probe-fake.ts";
 
 let dir: string;
 

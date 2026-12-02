@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { cutover, isCutOver, renderCutover } from "./cutover.js";
 import { GIT_TIMEOUT_MS, type GitReader, gitReader } from "./git.js";
-import { defineTemplate } from "./git-fixture";
+import { defineTemplate } from "./git-fixture.ts";
 import {
 	level,
 	readOrphanedEdits,

@@ -24,9 +24,9 @@ import {
 	TWO_GUARDS,
 	templateOf,
 	temps,
-} from "./lib/guard-registry-testkit";
+} from "./lib/guard-registry-testkit.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
-import { runInProcess } from "./lib/run-in-process";
+import { runInProcess } from "./lib/run-in-process.js";
 
 afterEach(removeTemps);
 

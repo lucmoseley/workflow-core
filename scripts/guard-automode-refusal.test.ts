@@ -6,8 +6,8 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { recordsDir } from "./lib/hook-record.js";
 import { markersDir } from "./lib/marker-root.js";
-import { readStopGuardBlock, type StopRun } from "./lib/stop-guard-testkit";
-import { buildBashCall } from "./lib/transcript-testkit";
+import { readStopGuardBlock, type StopRun } from "./lib/stop-guard-testkit.ts";
+import { buildBashCall } from "./lib/transcript-testkit.ts";
 
 const GUARD = path.join(__dirname, "guard-automode-refusal.js");
 

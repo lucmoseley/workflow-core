@@ -3,10 +3,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { freshSandbox } from "./lib/arbiter-testkit";
-import { installLib } from "./lib/lib-install-testkit";
+import { freshSandbox } from "./lib/arbiter-testkit.ts";
+import { installLib } from "./lib/lib-install-testkit.ts";
 import { base as notifyBase, readReport } from "./lib/notify-report.js";
-import { present } from "./lib/present-testkit";
+import { present } from "./lib/present-testkit.ts";
 import { UNRESOLVED_ROOT_SLUG } from "./lib/project-slug.js";
 import { runInProcess } from "./lib/run-in-process.js";
 

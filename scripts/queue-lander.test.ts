@@ -4,7 +4,7 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bareRepoTemplate, defineTemplate } from "./lib/git-fixture";
+import { bareRepoTemplate, defineTemplate } from "./lib/git-fixture.ts";
 import {
 	build,
 	buildOwnClaimsEnv,
@@ -14,7 +14,7 @@ import {
 	reviewIn,
 	run as runRegistry,
 	SELF_PLUGIN_HOOKS,
-} from "./lib/guard-registry-testkit";
+} from "./lib/guard-registry-testkit.ts";
 import {
 	dropRecord,
 	pipelineRecord,
@@ -34,7 +34,7 @@ import {
 	stubTester,
 	tmp,
 	work,
-} from "./lib/lander-testkit";
+} from "./lib/lander-testkit.ts";
 import {
 	queueGit,
 	queueLogger,
@@ -42,10 +42,10 @@ import {
 	verdictLedger,
 } from "./lib/queue-lander-adapters.js";
 import { logEnqueue, queueLogFile } from "./lib/queue-log.js";
-import { copyRequireClosure } from "./lib/require-closure-testkit";
+import { copyRequireClosure } from "./lib/require-closure-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
-import { restoreStderr, spyStderr } from "./lib/write-fd-testkit";
+import { restoreStderr, spyStderr } from "./lib/write-fd-testkit.ts";
 
 const stubTracker = installStubTracker();
 

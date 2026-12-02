@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { countSessions, readProcCwd, sparePairs } from "./claude-sessions.js";
-import { writeCwd } from "./proc-fake";
+import { writeCwd } from "./proc-fake.ts";
 
 const LIB = path.resolve(__dirname, "claude-sessions.sh");
 

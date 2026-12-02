@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { isFounderNoticeHeld } from "./background-start.js";
-import { writeJobRecord } from "./background-start-testkit";
+import { writeJobRecord } from "./background-start-testkit.ts";
 
 describe("what counts as a background start", () => {
 	it("holds the notice at a print-mode run", () => {

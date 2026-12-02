@@ -4,9 +4,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { withHostConfig } from "../../../../scripts/lib/config-testkit";
+import { withHostConfig } from "../../../../scripts/lib/config-testkit.ts";
 import { runInProcess } from "../../../../scripts/lib/run-in-process.js";
-import { buildCard, roadmapHtml, run, SCRIPTS_DIR } from "./roadmap-fixture";
+import { buildCard, roadmapHtml, run, SCRIPTS_DIR } from "./roadmap-fixture.ts";
 
 const SCRIPT = "gen-roadmap-digest.js";
 

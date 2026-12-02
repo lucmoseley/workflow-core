@@ -4,10 +4,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { coreFile } from "./lib/core-path-testkit";
-import { stubGhScript } from "./lib/gh-stub";
-import { fakeIssueBody } from "./lib/issue-body-testkit";
-import { runInProcess } from "./lib/run-in-process";
+import { coreFile } from "./lib/core-path-testkit.ts";
+import { stubGhScript } from "./lib/gh-stub.ts";
+import { fakeIssueBody } from "./lib/issue-body-testkit.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 import { LABEL } from "./report-manual-staleness.js";
 

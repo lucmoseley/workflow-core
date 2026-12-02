@@ -12,8 +12,8 @@ import {
 	registerTempCleanup,
 	stagedRepo,
 	type TempRepo,
-} from "./lib/precommit-gate-harness";
-import { coreCall, HOOK } from "./lib/precommit-gate-testkit";
+} from "./lib/precommit-gate-harness.js";
+import { coreCall, HOOK } from "./lib/precommit-gate-testkit.ts";
 import { GATES } from "./lib/precommit-gates.js";
 
 const DIGEST_CHECKER = "scripts/check-digest-version.js";

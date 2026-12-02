@@ -3,15 +3,24 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { readFailOpenLog } from "./guard-log-fixture";
-import { seenFrom } from "./lib/core-path-testkit";
-import { defineTemplate, mkScratchDir, trioTemplate } from "./lib/git-fixture";
+import { readFailOpenLog } from "./guard-log-fixture.ts";
+import { seenFrom } from "./lib/core-path-testkit.ts";
+import {
+	defineTemplate,
+	mkScratchDir,
+	trioTemplate,
+} from "./lib/git-fixture.ts";
 import {
 	buildBashPayload,
 	dispatchCoreOutput,
 	runDispatchCore,
-} from "./lib/pretool-guard-testkit";
-import { code, ME, PAST_FLOOR, reviewFixture } from "./lib/push-review-fixture";
+} from "./lib/pretool-guard-testkit.ts";
+import {
+	code,
+	ME,
+	PAST_FLOOR,
+	reviewFixture,
+} from "./lib/push-review-fixture.ts";
 import { readRuleCap } from "./lib/rule-emission.js";
 import { readRuleText } from "./lib/rule-text.js";
 import { shellQuote } from "./lib/sh-quote.mts";

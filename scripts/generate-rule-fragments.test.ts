@@ -6,10 +6,13 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { PROGRAM, SOURCES } from "./generate-rule-fragments.js";
 import { dispatch } from "./lib/precommit-dispatch.js";
-import { registerTempCleanup, stagedRepo } from "./lib/precommit-gate-harness";
-import { buildRepoPorts } from "./lib/precommit-gate-testkit";
+import {
+	registerTempCleanup,
+	stagedRepo,
+} from "./lib/precommit-gate-harness.js";
+import { buildRepoPorts } from "./lib/precommit-gate-testkit.ts";
 import { GATES } from "./lib/precommit-gates.js";
-import { runInProcess } from "./lib/run-in-process";
+import { runInProcess } from "./lib/run-in-process.js";
 
 const ROOT = path.resolve(__dirname, "..");
 const GEN = path.join(ROOT, "scripts", "generate-rule-fragments.js");

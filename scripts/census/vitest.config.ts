@@ -1,5 +1,5 @@
 import path from "node:path";
-import base from "../../vitest.config";
+import base from "../../vitest.config.ts";
 
 const ROOT = path.resolve(__dirname, "../..");
 

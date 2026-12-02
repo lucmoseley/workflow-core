@@ -10,7 +10,7 @@ import {
 	JOB,
 	KEY_VAR,
 	type Picks,
-} from "./resume-io-fake";
+} from "./resume-io-fake.ts";
 
 const SEAT = "/home/u/.claude3";
 

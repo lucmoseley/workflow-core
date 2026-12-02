@@ -5,10 +5,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
-import { defineTemplate, mkScratchDir } from "./lib/git-fixture";
+import { defineTemplate, mkScratchDir } from "./lib/git-fixture.ts";
 import { dispatch } from "./lib/precommit-dispatch.js";
 import { computed, factsAt, load } from "./lib/precommit-dispatch-ports.js";
-import { buildRepoPorts } from "./lib/precommit-gate-testkit";
+import { buildRepoPorts } from "./lib/precommit-gate-testkit.ts";
 import { GATES } from "./lib/precommit-gates.js";
 
 const dirs: string[] = [];

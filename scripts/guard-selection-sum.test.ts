@@ -5,10 +5,10 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import markerRoot from "./lib/marker-root";
-import { runInProcess } from "./lib/run-in-process";
-import selectionMarker from "./lib/selection-marker";
-import { readStopGuardBlockWithin } from "./lib/stop-guard-testkit";
+import markerRoot from "./lib/marker-root.js";
+import { runInProcess } from "./lib/run-in-process.js";
+import selectionMarker from "./lib/selection-marker.js";
+import { readStopGuardBlockWithin } from "./lib/stop-guard-testkit.ts";
 
 const GUARD = path.join(__dirname, "guard-selection-sum.js");
 

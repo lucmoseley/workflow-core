@@ -12,7 +12,7 @@ import {
 	buildHandBack,
 	buildInterimNotification,
 	SUBAGENT_HANDLE,
-} from "./transcript-testkit";
+} from "./transcript-testkit.ts";
 
 let dir: string;
 let file: string;

@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { expect, it } from "vitest";
 import { stampFile, stampVariable } from "./lib/commit-key.js";
-import { fixture, reason, temps } from "./lib/precommit-test-stamp-testkit";
+import { fixture, reason, temps } from "./lib/precommit-test-stamp-testkit.ts";
 
 it("runs the declared test inside the hook, the lock held, where no stamp is named", () => {
 	const f = fixture();

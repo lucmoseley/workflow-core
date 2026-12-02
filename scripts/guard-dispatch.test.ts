@@ -4,14 +4,14 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { failOpenLogPath, readFailOpenLog } from "./guard-log-fixture";
+import { failOpenLogPath, readFailOpenLog } from "./guard-log-fixture.ts";
 import { SELF_PLUGIN_DIR } from "./lib/core-hooks.js";
-import { seenFrom } from "./lib/core-path-testkit";
+import { seenFrom } from "./lib/core-path-testkit.ts";
 import {
 	defineTemplate,
 	emptyRepoTemplate,
 	type TemplateHandle,
-} from "./lib/git-fixture";
+} from "./lib/git-fixture.ts";
 import { readManifestRows } from "./lib/guard-cores.js";
 import {
 	expectShellHooks,
@@ -20,9 +20,9 @@ import {
 	readHookLines,
 	runNodeGuard,
 	spawnGuard,
-} from "./lib/pretool-guard-testkit";
-import { gitIn, gitTrimmedIn } from "./lib/repo-tree-testkit";
-import { readRuleText } from "./lib/rule-text";
+} from "./lib/pretool-guard-testkit.ts";
+import { gitIn, gitTrimmedIn } from "./lib/repo-tree-testkit.ts";
+import { readRuleText } from "./lib/rule-text.js";
 import { CONTRACT } from "./lib/workflow-core-config.js";
 
 const HOOKS = "self-plugin/hooks/hooks.json" as const;

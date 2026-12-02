@@ -3,15 +3,15 @@
 import fs from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { freshSandbox } from "./arbiter-testkit";
-import { denyOf } from "./decision-testkit";
-import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
-import { fakeKitContext } from "./kit-context-fake";
-import { gitTrimmedIn } from "./repo-tree-testkit";
+import { freshSandbox } from "./arbiter-testkit.ts";
+import { denyOf } from "./decision-testkit.ts";
+import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit.ts";
+import { fakeKitContext } from "./kit-context-fake.ts";
+import { gitTrimmedIn } from "./repo-tree-testkit.ts";
 import { readRuleText } from "./rule-text.js";
 import { storePath } from "./test-pass-marker.js";
-import { fakeTreePorts } from "./tree-ports-fake";
-import { buildNarrowedCertificateIn } from "./unasked-rerun-fixture";
+import { fakeTreePorts } from "./tree-ports-fake.ts";
+import { buildNarrowedCertificateIn } from "./unasked-rerun-fixture.ts";
 import { decide } from "./unasked-rerun-guard.js";
 
 interface Verdict {

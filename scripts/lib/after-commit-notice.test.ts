@@ -11,8 +11,8 @@ import {
 	recordRed,
 	takeRed,
 } from "./after-commit-notice-host.mts";
-import { defineTemplate } from "./git-fixture";
-import { runCore, splitCheckout } from "./guard-core-testkit";
+import { defineTemplate } from "./git-fixture.ts";
+import { runCore, splitCheckout } from "./guard-core-testkit.ts";
 
 const SID = "11111111-2222-3333-4444-555555555555";
 const OTHER = "99999999-2222-3333-4444-555555555555";

@@ -1,19 +1,19 @@
 diff --git a/scripts/check-vendored-skills.test.ts b/scripts/check-vendored-skills.test.ts
-index 9df10f6fb..ed876e790 100644
+index 5c138ee6e..3877a658a 100644
 --- a/scripts/check-vendored-skills.test.ts
 +++ b/scripts/check-vendored-skills.test.ts
-@@ -10,6 +10,7 @@ import { GH_NOT_FOUND, GH_VALIDATION_FAILED } from "./lib/gh-fake";
+@@ -10,6 +10,7 @@ import { GH_NOT_FOUND, GH_VALIDATION_FAILED } from "./lib/gh-fake.ts";
  import {
  	buildPrintedAnswer,
  	buildRefusedAnswer,
 +	installGhStubServer,
  	type RouteAnswer,
  	stubGhRoutes,
- } from "./lib/gh-stub";
+ } from "./lib/gh-stub.ts";
 @@ -20,6 +21,7 @@ import {
  	registerTempCleanup,
  	stagedRepo,
- } from "./lib/precommit-gate-harness";
+ } from "./lib/precommit-gate-harness.js";
 +import { escapeRe } from "./lib/regex-group.mts";
  import { runInProcess } from "./lib/run-in-process.js";
  

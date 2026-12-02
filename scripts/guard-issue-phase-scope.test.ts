@@ -3,13 +3,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { readFailOpenRecords } from "./guard-log-fixture";
-import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture";
+import { readFailOpenRecords } from "./guard-log-fixture.ts";
+import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture.ts";
 import {
 	buildBashPayload,
 	dispatchCoreOutput,
 	guardDirs,
-} from "./lib/pretool-guard-testkit";
+} from "./lib/pretool-guard-testkit.ts";
 
 const CORE = "guard-issue-phase-scope";
 

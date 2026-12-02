@@ -7,16 +7,16 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RefusedCall } from "./block-cause.js";
 import { CORE_FAULT_TEXT } from "./core-fault.js";
-import { readGhAnswer } from "./gh-fake";
-import { buildPage, buildPrintedAnswer, stubGhRoutes } from "./gh-stub";
-import { writeFaultyGit } from "./git-fault-fake";
+import { readGhAnswer } from "./gh-fake.ts";
+import { buildPage, buildPrintedAnswer, stubGhRoutes } from "./gh-stub.ts";
+import { writeFaultyGit } from "./git-fault-fake.ts";
 import {
 	ISSUE,
 	LOGGED_OUT,
 	MIN,
 	NOW,
 	probedCheckout,
-} from "./repo-hold-fixture";
+} from "./repo-hold-fixture.ts";
 import {
 	attachProbeParks,
 	buildHoldLines,

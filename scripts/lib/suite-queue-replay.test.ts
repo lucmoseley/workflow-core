@@ -4,16 +4,16 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { chargeMb } from "./launch-charge";
-import type { HeldLimb } from "./queue-exit-log";
+import { chargeMb } from "./launch-charge.js";
+import type { HeldLimb } from "./queue-exit-log.js";
 import {
 	DRAW_MARGIN_MB,
 	rungMb,
 	suiteRungMb,
 	WHOLE_SUITE_MAX,
-} from "./suite-ladder";
-import { PART_PASS_AGE_MS, turnOf } from "./suite-queue";
-import { readLogs, render, replay } from "./suite-queue-replay";
+} from "./suite-ladder.js";
+import { PART_PASS_AGE_MS, turnOf } from "./suite-queue.js";
+import { readLogs, render, replay } from "./suite-queue-replay.js";
 
 const peak5 = chargeMb({ kind: "tsc", major: 5 });
 const peak7 = chargeMb({ kind: "tsc", major: 7 });

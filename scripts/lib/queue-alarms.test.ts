@@ -4,8 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { installGhStubServer } from "./gh-stub";
-import { defineTemplate } from "./git-fixture";
+import { installGhStubServer } from "./gh-stub.ts";
+import { defineTemplate } from "./git-fixture.ts";
 import { readFiringAlarms } from "./queue-alarms.js";
 
 const OLD = "b".repeat(40);

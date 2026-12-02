@@ -4,11 +4,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { coreFile } from "./lib/core-path-testkit";
-import { fakeIssueBody } from "./lib/issue-body-testkit";
-import { runInProcess } from "./lib/run-in-process";
+import { coreFile } from "./lib/core-path-testkit.ts";
+import { fakeIssueBody } from "./lib/issue-body-testkit.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
-import { takesRefusal } from "./lib/takes-label";
+import { takesRefusal } from "./lib/takes-label.js";
 import { LABEL, TITLE } from "./report-retro-due.js";
 
 const SCRIPT = path.join(__dirname, "report-retro-due.js");

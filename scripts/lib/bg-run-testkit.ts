@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, expect } from "vitest";
 import { ignoreFailure } from "./caught.js";
 import { REAL_PROC } from "./proc-root.mts";
-import { isDead } from "./process-fixture";
+import { isDead } from "./process-fixture.ts";
 import { shellQuote } from "./sh-quote.mts";
 import { TEST_TIMEOUT_MS } from "./test-ceiling.js";
 

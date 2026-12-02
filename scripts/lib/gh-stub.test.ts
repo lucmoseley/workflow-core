@@ -6,13 +6,13 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { blockedByMany } from "./blocked-by-batch.js";
-import { GH_LOGGED_OUT, GH_NOT_FOUND } from "./gh-fake";
+import { GH_LOGGED_OUT, GH_NOT_FOUND } from "./gh-fake.ts";
 import {
 	buildPage,
 	buildPrintedAnswer,
 	installGhRoutesGraphql,
 	stubGhRoutes,
-} from "./gh-stub";
+} from "./gh-stub.ts";
 
 const routesGraphql = installGhRoutesGraphql();
 

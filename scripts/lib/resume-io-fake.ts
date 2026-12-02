@@ -2,7 +2,7 @@ import {
 	buildRekeyedResponse,
 	FAKE_COPY,
 	type ResumeKind,
-} from "./bg-resume-fake";
+} from "./bg-resume-fake.ts";
 
 type ResumeIo = import("./refill-resume.js").ResumeIo;
 type ChildRun = ReturnType<ResumeIo["runClaude"]>;

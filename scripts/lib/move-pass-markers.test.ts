@@ -2,9 +2,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { buildAgentsBranch, buildJobRow, type Row } from "./agents-stop-fake";
-import { writeClaudeStub } from "./claude-stub";
-import { mkScratchDir } from "./git-fixture";
+import {
+	buildAgentsBranch,
+	buildJobRow,
+	type Row,
+} from "./agents-stop-fake.ts";
+import { writeClaudeStub } from "./claude-stub.ts";
+import { mkScratchDir } from "./git-fixture.ts";
 import { MARKERS_REL } from "./marker-root.js";
 import { movePassMarkers } from "./move-pass-markers.js";
 

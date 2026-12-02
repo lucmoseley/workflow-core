@@ -4,13 +4,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { stubGhScript } from "./lib/gh-stub";
-import { buildToolCall, runCore } from "./lib/guard-core-testkit";
-import { parseHoldId } from "./lib/repo-hold-fixture";
-import { HAND_OFF, POSTED, ROUND } from "./lib/round-ending-fixture";
+import { stubGhScript } from "./lib/gh-stub.ts";
+import { buildToolCall, runCore } from "./lib/guard-core-testkit.ts";
+import { parseHoldId } from "./lib/repo-hold-fixture.ts";
+import { HAND_OFF, POSTED, ROUND } from "./lib/round-ending-fixture.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
-import { readStopGuardReason } from "./lib/stop-guard-testkit";
+import { readStopGuardReason } from "./lib/stop-guard-testkit.ts";
 
 const PRICED = path.join(__dirname, "guard-priced-options.js");
 const INVENTORY = path.join(__dirname, "guard-inventory.js");

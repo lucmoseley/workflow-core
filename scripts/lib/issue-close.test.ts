@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { digestOf } from "./census-digest.js";
-import { denyOf } from "./decision-testkit";
+import { denyOf } from "./decision-testkit.ts";
 import {
 	type GhAnswer,
 	GRAPHQL_FAKE,
@@ -13,22 +13,22 @@ import {
 	ghFake,
 	ghServe,
 	readGhAnswer,
-} from "./gh-fake";
-import { buildPrintedAnswer, stubGhRoutes } from "./gh-stub";
-import { defineTemplate } from "./git-fixture";
+} from "./gh-fake.ts";
+import { buildPrintedAnswer, stubGhRoutes } from "./gh-stub.ts";
+import { defineTemplate } from "./git-fixture.ts";
 import {
 	buildToolCall,
 	runCore,
 	splitCheckout,
 	writeHostConfig,
-} from "./guard-core-testkit";
+} from "./guard-core-testkit.ts";
 import { isAdmitted, readManifest } from "./guard-cores.js";
 import { hostAdapters } from "./guard-host-ports.js";
-import { hexShaCommit } from "./hex-sha-fixture";
+import { hexShaCommit } from "./hex-sha-fixture.ts";
 import { decide } from "./issue-close.js";
 import { buildHostPorts } from "./issue-close-host.js";
-import { fakeKitContext } from "./kit-context-fake";
-import { readRuleText } from "./rule-text";
+import { fakeKitContext } from "./kit-context-fake.ts";
+import { readRuleText } from "./rule-text.js";
 
 const treeAt = (at: string) => () => hostAdapters(at, () => undefined);
 

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { fakeKitContext } from "./kit-context-fake";
+import { fakeKitContext } from "./kit-context-fake.ts";
 import { decide } from "./lost-verdict.js";
 import { buildHostPorts } from "./lost-verdict-host.js";
 import { dirPath, recordRun } from "./test-log.js";

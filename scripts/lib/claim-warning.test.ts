@@ -12,13 +12,13 @@ import {
 	live,
 	lockFiles,
 	store,
-} from "./arbiter-testkit";
+} from "./arbiter-testkit.ts";
 import { warnings } from "./claim-warning.js";
 import { buildHostPorts } from "./claimed-bash-write-host.js";
-import { defineTemplate, identityRepoTemplate } from "./git-fixture";
-import { runCore } from "./guard-core-testkit";
-import { buildBashPayload } from "./pretool-guard-testkit";
-import { gitIn } from "./repo-tree-testkit";
+import { defineTemplate, identityRepoTemplate } from "./git-fixture.ts";
+import { runCore } from "./guard-core-testkit.ts";
+import { buildBashPayload } from "./pretool-guard-testkit.ts";
+import { gitIn } from "./repo-tree-testkit.ts";
 
 const lockFile = (rel: string) =>
 	`${createHash("sha256").update(rel).digest("hex").slice(0, 16)}.json`;

@@ -5,7 +5,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GIT_TIMEOUT_MS } from "./lib/git.js";
-import { defineTemplate, initGitRepo, mkScratchDir } from "./lib/git-fixture";
+import {
+	defineTemplate,
+	initGitRepo,
+	mkScratchDir,
+} from "./lib/git-fixture.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 

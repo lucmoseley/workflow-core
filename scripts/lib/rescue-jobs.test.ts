@@ -10,16 +10,16 @@ import {
 import { tmpdir, userInfo } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { defineTemplate, identityRepoTemplate } from "./git-fixture";
+import { defineTemplate, identityRepoTemplate } from "./git-fixture.ts";
 import { list, snapshot } from "./rescue-jobs.js";
-import { createRescuePorts } from "./rescue-ports-fake";
+import { createRescuePorts } from "./rescue-ports-fake.ts";
 import {
 	MODEL_LIMIT_LINE,
 	SESSION_LIMIT_LINE,
 	WEEKLY_LIMIT_LINE,
-} from "./rescue-testkit";
+} from "./rescue-testkit.ts";
 import { runInProcessAsync } from "./run-in-process.js";
-import { buildBashCall } from "./transcript-testkit";
+import { buildBashCall } from "./transcript-testkit.ts";
 
 const ports = () => createRescuePorts(join(tmpdir(), "no-proc")).ports;
 

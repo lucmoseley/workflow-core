@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { writeFaultyGit } from "./lib/git-fault-fake";
+import { writeFaultyGit } from "./lib/git-fault-fake.ts";
 import {
 	changeLine2,
 	commit,
@@ -23,7 +23,7 @@ import {
 	STUB_GIT_REFUSAL,
 	scratch,
 	write,
-} from "./lib/mutation-hold-testkit";
+} from "./lib/mutation-hold-testkit.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
 
 mutationHoldFixture();

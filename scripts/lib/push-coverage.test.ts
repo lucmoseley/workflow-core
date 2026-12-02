@@ -4,9 +4,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { defineTemplate } from "./git-fixture";
+import { defineTemplate } from "./git-fixture.ts";
 import { record } from "./pass-store.js";
-import { NO_READS, watched } from "./pass-store-testkit";
+import { NO_READS, watched } from "./pass-store-testkit.ts";
 import { buildCoverageWarning, readUncovered } from "./push-coverage.js";
 import { EDGES_FILE } from "./test-pass-marker.js";
 

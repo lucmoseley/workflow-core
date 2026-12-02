@@ -2,16 +2,16 @@
 
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { freshSandbox } from "./arbiter-testkit";
+import { freshSandbox } from "./arbiter-testkit.ts";
 import {
 	buildToolCall,
 	latchesAt,
 	runCore,
 	splitCheckout,
-} from "./guard-core-testkit";
+} from "./guard-core-testkit.ts";
 import { decide } from "./headroom-read.js";
-import { fakeKitContext } from "./kit-context-fake";
-import { readRuleText } from "./rule-text";
+import { fakeKitContext } from "./kit-context-fake.ts";
+import { readRuleText } from "./rule-text.js";
 
 const PORTS = fakeKitContext({ cwd: "/work", fallbackCwd: "/work" });
 const RULE = { injectRules: ["headroom-reap"] };

@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { writeLoginctl } from "./loginctl-fake";
+import { writeLoginctl } from "./loginctl-fake.ts";
 import { loginctl, MANAGER_TIMEOUT_MS } from "./systemd-bins.js";
 
 const USER = os.userInfo().username;

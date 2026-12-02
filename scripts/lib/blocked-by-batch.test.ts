@@ -11,10 +11,10 @@ import {
 	GH_NOT_FOUND,
 	LINKS_GRAPHQL_FAKE,
 	RECORDED_SHAPES,
-} from "./gh-fake";
-import { installGhStubServer } from "./gh-stub";
+} from "./gh-fake.ts";
+import { installGhStubServer } from "./gh-stub.ts";
 import { readLinksMany } from "./link-batch.js";
-import { okOf } from "./present-testkit";
+import { okOf } from "./present-testkit.ts";
 
 interface Row {
 	number: number;

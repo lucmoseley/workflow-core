@@ -1,9 +1,9 @@
 import path from "node:path";
-import type { Row } from "./agents-stop-fake";
-import { buildUnrecordedRow } from "./agents-stop-fake";
-import { type Answer, createArmClaudeFake } from "./arm-claude-fake";
+import type { Row } from "./agents-stop-fake.ts";
+import { buildUnrecordedRow } from "./agents-stop-fake.ts";
+import { type Answer, createArmClaudeFake } from "./arm-claude-fake.ts";
 import type { spawnRaw } from "./child-spawn.js";
-import { asRecorded, type GhAnswer, ghServe } from "./gh-fake";
+import { asRecorded, type GhAnswer, ghServe } from "./gh-fake.ts";
 
 type RunOracle = (bin: string, timeoutMs: number, dirs: string[]) => string[];
 

@@ -4,9 +4,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { LINK_READ_FAKE, LINK_READS, LINKS_GRAPHQL_FAKE } from "./lib/gh-fake";
-import { GH_LOGGED_OUT_HANDLER, installGhStubServer } from "./lib/gh-stub";
-import { runInProcess } from "./lib/run-in-process";
+import {
+	LINK_READ_FAKE,
+	LINK_READS,
+	LINKS_GRAPHQL_FAKE,
+} from "./lib/gh-fake.ts";
+import { GH_LOGGED_OUT_HANDLER, installGhStubServer } from "./lib/gh-stub.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "archive-closed-children.js");
 

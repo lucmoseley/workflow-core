@@ -9,7 +9,7 @@ import {
 	issueClaims,
 	live,
 	store,
-} from "./arbiter-testkit";
+} from "./arbiter-testkit.ts";
 
 const sb = freshSandbox();
 

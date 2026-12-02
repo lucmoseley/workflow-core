@@ -8,7 +8,7 @@ import {
 	finished,
 	freshSandbox,
 	store,
-} from "./arbiter-testkit";
+} from "./arbiter-testkit.ts";
 import { markersDir as markersUnder } from "./marker-root.js";
 
 const markersDir = () => markersUnder(sb.repo);

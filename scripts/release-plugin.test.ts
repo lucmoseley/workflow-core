@@ -5,11 +5,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MAIN_SCRIPTS } from "./lib/core-hooks-testkit";
-import { LINKS_GRAPHQL_FAKE } from "./lib/gh-fake";
-import { installGhServer, stubGhScript } from "./lib/gh-stub";
-import { initGitRepo } from "./lib/git-fixture";
-import { runInProcess } from "./lib/run-in-process";
+import { MAIN_SCRIPTS } from "./lib/core-hooks-testkit.ts";
+import { LINKS_GRAPHQL_FAKE } from "./lib/gh-fake.ts";
+import { installGhServer, stubGhScript } from "./lib/gh-stub.ts";
+import { initGitRepo } from "./lib/git-fixture.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 
 const SCRIPT = path.resolve(__dirname, "release-plugin.js");

@@ -11,7 +11,7 @@ import {
 	roadmapHtml,
 	run,
 	witaStamp,
-} from "./roadmap-fixture";
+} from "./roadmap-fixture.ts";
 import {
 	EXPECTED_MAJOR,
 	resolveExpectedMajor,

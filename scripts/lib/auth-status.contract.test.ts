@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { AUTH_STATUS_FAKE, writeSeatHelper } from "./auth-status-fake";
+import { AUTH_STATUS_FAKE, writeSeatHelper } from "./auth-status-fake.ts";
 
 const run = promisify(execFile);
 

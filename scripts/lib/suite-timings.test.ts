@@ -2,8 +2,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { stubGhScript } from "./gh-stub";
-import { mkScratchDir } from "./git-fixture";
+import { stubGhScript } from "./gh-stub.ts";
+import { mkScratchDir } from "./git-fixture.ts";
 import { shellQuote } from "./sh-quote.mts";
 import {
 	formatShares,
@@ -14,7 +14,7 @@ import {
 	reportRoot,
 	shares,
 	toCsv,
-} from "./suite-timings";
+} from "./suite-timings.js";
 
 const ROOT = "/repo";
 

@@ -61,7 +61,7 @@ it.each([
 	dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "wfc-beat-")));
 	const file = path.join(dir, "inflight.json");
 	vi.stubEnv(INFLIGHT_ENV, file);
-	const { default: Reporter } = await import("./vitest-inflight-reporter");
+	const { default: Reporter } = await import("./vitest-inflight-reporter.ts");
 	const reporter = new Reporter();
 	reporter.onTestRunStart();
 	const past = new Date(Date.now() - 60_000);
@@ -76,7 +76,7 @@ it("records the files the run scheduled as it starts (#2696)", async () => {
 	dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "wfc-sched-")));
 	const file = path.join(dir, "inflight.json");
 	vi.stubEnv(INFLIGHT_ENV, file);
-	const { default: Reporter } = await import("./vitest-inflight-reporter");
+	const { default: Reporter } = await import("./vitest-inflight-reporter.ts");
 	const reporter = new Reporter();
 	const a = path.join(dir, "a.test.ts");
 	const b = path.join(dir, "b.test.ts");
@@ -92,7 +92,7 @@ it("leaves each file's queued-to-end seconds where the wrapper names a file", as
 	vi.stubEnv(INFLIGHT_ENV, path.join(dir, "inflight.json"));
 	vi.stubEnv(TIMINGS_ENV, file);
 	vi.useFakeTimers({ toFake: ["performance"] });
-	const { default: Reporter } = await import("./vitest-inflight-reporter");
+	const { default: Reporter } = await import("./vitest-inflight-reporter.ts");
 	const reporter = new Reporter();
 	const module = { moduleId: path.join(dir, "a.test.ts") };
 
@@ -113,7 +113,7 @@ it("hands the run's slowest files to the pass marker's run report", async () => 
 	vi.stubEnv(INFLIGHT_ENV, path.join(dir, "inflight.json"));
 	vi.stubEnv(TIMINGS_ENV, "");
 	vi.useFakeTimers({ toFake: ["performance"] });
-	const { default: Reporter } = await import("./vitest-inflight-reporter");
+	const { default: Reporter } = await import("./vitest-inflight-reporter.ts");
 	const reporter = new Reporter();
 	reporter.onInit({ config: { root: dir } });
 	const module = { moduleId: path.join(dir, "lib", "a.test.ts") };

@@ -14,14 +14,14 @@ import {
 	LINK_READS,
 	LINKS_GRAPHQL_FAKE,
 	type LinkReadAnswers,
-} from "./lib/gh-fake";
+} from "./lib/gh-fake.ts";
 import {
 	buildPrintedAnswer,
 	buildRefusedAnswer,
 	installGhStubServer,
-} from "./lib/gh-stub";
-import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture";
-import { runInProcessAsync } from "./lib/run-in-process";
+} from "./lib/gh-stub.ts";
+import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture.ts";
+import { runInProcessAsync } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "link-sub-issue.sh");
 const WRITER = path.resolve(__dirname, "lib", "link-writer.js");

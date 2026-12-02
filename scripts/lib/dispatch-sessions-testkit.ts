@@ -3,36 +3,36 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach } from "vitest";
-import { writeProcRoot } from "./admission-testkit";
-import { buildAuthStatusBranch } from "./auth-status-fake";
+import { writeProcRoot } from "./admission-testkit.ts";
+import { buildAuthStatusBranch } from "./auth-status-fake.ts";
 import {
 	buildAnswerBranch,
 	type LaunchKind,
 	UNRECORDED,
 	writeLaunchAnswer,
-} from "./bg-launch-fake";
-import { buildBgBranch } from "./claude-stub";
+} from "./bg-launch-fake.ts";
+import { buildBgBranch } from "./claude-stub.ts";
 import { type DispatchPorts, dispatch } from "./dispatch-sessions.js";
 import { hostPorts } from "./dispatch-sessions-host.js";
-import { defineTemplate } from "./git-fixture";
+import { defineTemplate } from "./git-fixture.ts";
 import {
 	buildHeadlessBranch,
 	type HeadlessCall,
 	type HeadlessMode,
 	readHeadlessCalls,
 	writeHeadlessFake,
-} from "./headless-run-fake";
-import { buildLoadavgLine } from "./proc-fake";
-import { writePsStub } from "./ps-stub";
+} from "./headless-run-fake.ts";
+import { buildLoadavgLine } from "./proc-fake.ts";
+import { writePsStub } from "./ps-stub.ts";
 import { runInProcess, runInProcessAsync } from "./run-in-process.js";
-import { writeSchedClock } from "./sched-clock-fake";
+import { writeSchedClock } from "./sched-clock-fake.ts";
 import { shellQuote } from "./sh-quote.mts";
 import { PROBE_TIMEOUT_MS } from "./usage-probe.js";
 import {
 	buildRefreshBranch,
 	buildUsageBranch,
 	buildUsageCache,
-} from "./usage-probe-fake";
+} from "./usage-probe-fake.ts";
 
 const PROBE_HANG_SECONDS = PROBE_TIMEOUT_MS / 2 / 1000;
 

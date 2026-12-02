@@ -3,11 +3,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { defineTemplate } from "./git-fixture";
+import { defineTemplate } from "./git-fixture.ts";
 import { redPathAtRest } from "./lander-records.js";
 import type { QueueEvent } from "./queue-log.js";
 import { buildQueueRefLine, readQueueRefStates } from "./queue-ref-status.js";
-import { gitTrimmedIn } from "./repo-tree-testkit";
+import { gitTrimmedIn } from "./repo-tree-testkit.ts";
 
 const SINCE = Date.parse("2026-11-01T00:00:00Z");
 const REF = "refs/heads/queue/alpha";

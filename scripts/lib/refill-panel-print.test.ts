@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { makeProcRoot } from "./proc-fake";
+import { makeProcRoot } from "./proc-fake.ts";
 import { buildScreensText, findPanelSizes } from "./refill-panel-print.js";
 
 describe("findPanelSizes", () => {

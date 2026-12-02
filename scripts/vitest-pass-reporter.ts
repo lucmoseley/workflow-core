@@ -35,7 +35,7 @@ const cachedFiles = (cached: ReturnType<typeof readCachedHandoff>): string[] =>
 
 // `vitest` runs globalSetup only on its way to running files, so an empty selection gets no teardown.
 async function writeEmptyRunMarker(root?: string) {
-	const watch = await import("./vitest-tree-watch");
+	const watch = await import("./vitest-tree-watch.ts");
 	watch.setup({ config: { root } });
 	watch.runTeardown();
 }

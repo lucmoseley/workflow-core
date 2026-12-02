@@ -13,7 +13,7 @@ import {
 	SET_ASIDE_HOOK,
 	SOURCE_HOOK,
 	statusOf,
-} from "./new-repo-testkit";
+} from "./new-repo-testkit.ts";
 
 newRepoSuite();
 

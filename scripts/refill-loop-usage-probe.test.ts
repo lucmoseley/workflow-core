@@ -4,11 +4,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { buildAuthStatusBranch } from "./lib/auth-status-fake";
+import { buildAuthStatusBranch } from "./lib/auth-status-fake.ts";
 import { writePsStub } from "./lib/ps-stub.js";
 import { runInProcessAsync } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
-import { buildRefreshLine, buildUsageCache } from "./lib/usage-probe-fake";
+import { buildRefreshLine, buildUsageCache } from "./lib/usage-probe-fake.ts";
 
 const SCRIPT = path.resolve(__dirname, "refill-loop.js");
 const PROBE_CLI = path.resolve(__dirname, "usage-probe.js");

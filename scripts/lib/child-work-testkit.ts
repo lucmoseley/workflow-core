@@ -1,6 +1,6 @@
 import { expect } from "vitest";
 import { keptSpawn } from "./kept-spawn.js";
-import { HANG_TIMEOUT_MS } from "./stop-guard-testkit";
+import { HANG_TIMEOUT_MS } from "./stop-guard-testkit.ts";
 
 // guess, #6284
 const CHILD_KILL_MS = 6 * HANG_TIMEOUT_MS;

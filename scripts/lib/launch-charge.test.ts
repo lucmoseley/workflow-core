@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { chargeMb } from "./launch-charge";
+import { chargeMb } from "./launch-charge.js";
 
 const named = (n: number) =>
 	Array.from({ length: n }, (_, i) => `scripts/a${i}.test.ts`);

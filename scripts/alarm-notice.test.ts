@@ -6,9 +6,9 @@ import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { fakeGitHub } from "./lib/alarm-notice-testkit";
-import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture";
-import { ROOT } from "./lib/precommit-gate-testkit";
+import { fakeGitHub } from "./lib/alarm-notice-testkit.ts";
+import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture.ts";
+import { ROOT } from "./lib/precommit-gate-testkit.ts";
 import { runInProcessAsync } from "./lib/run-in-process.js";
 
 const SCRIPT = path.join(ROOT, "scripts/alarm-notice.js");

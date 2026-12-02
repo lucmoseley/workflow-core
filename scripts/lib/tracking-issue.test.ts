@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { stubGhScript } from "./gh-stub";
+import { stubGhScript } from "./gh-stub.ts";
 import { shellQuote } from "./sh-quote.mts";
 import { findTrackingIssue, openTrackingIssue } from "./tracking-issue.js";
 

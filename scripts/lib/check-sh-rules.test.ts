@@ -2,15 +2,15 @@
 
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { freshSandbox } from "./arbiter-testkit";
+import { freshSandbox } from "./arbiter-testkit.ts";
 import { decide } from "./check-sh-rules.js";
 import {
 	buildToolCall,
 	latchesAt,
 	runCore,
 	splitCheckout,
-} from "./guard-core-testkit";
-import { fakeKitContext } from "./kit-context-fake";
+} from "./guard-core-testkit.ts";
+import { fakeKitContext } from "./kit-context-fake.ts";
 
 const ctx = fakeKitContext({ cwd: "/repo", moduleOn: () => true });
 

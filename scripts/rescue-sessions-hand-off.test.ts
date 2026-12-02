@@ -10,8 +10,8 @@ import {
 	gitRepo,
 	issueClaims,
 	ledger,
-} from "./lib/arbiter-testkit";
-import { stubGhScript } from "./lib/gh-stub";
+} from "./lib/arbiter-testkit.ts";
+import { stubGhScript } from "./lib/gh-stub.ts";
 import { handOffFaults, parseHandOff } from "./lib/hand-off.js";
 import {
 	rescueKit,
@@ -20,7 +20,7 @@ import {
 	SID,
 	said,
 	withTracker,
-} from "./lib/rescue-testkit";
+} from "./lib/rescue-testkit.ts";
 import { runInProcessAsync } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 

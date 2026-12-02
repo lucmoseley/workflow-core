@@ -8,7 +8,7 @@ import {
 	guardPath,
 	isDenyCapableIn,
 	isDenyingCore,
-} from "./deny-capable";
+} from "./deny-capable.js";
 
 let a: string;
 let b: string;

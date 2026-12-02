@@ -132,8 +132,8 @@ function run(ctx: Ctx) {
 	}
 	if (ctx.has(LIST)) printList(ctx, byModule, total);
 	return {
-		okLine: `${scanned} .ts file(s) read — every module load is a named import or a require typed as typeof import of its own path.`,
-		noun: "untyped or hand-shaped module load(s)",
+		okLine: `${scanned} .ts file(s) read — every module load is a named import or a require typed as typeof import of its own path, and spells its extension.`,
+		noun: "module load(s) breaching §X12",
 		data: { scanned, total },
 	};
 }

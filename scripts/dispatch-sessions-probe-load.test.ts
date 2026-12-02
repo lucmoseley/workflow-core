@@ -2,9 +2,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { dispatchFixture, SCRIPT } from "./lib/dispatch-sessions-testkit";
+import { dispatchFixture, SCRIPT } from "./lib/dispatch-sessions-testkit.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
-import { installLib } from "./lib/lib-install-testkit";
+import { installLib } from "./lib/lib-install-testkit.ts";
 
 const fx = dispatchFixture();
 

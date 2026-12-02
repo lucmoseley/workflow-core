@@ -4,11 +4,11 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { bareCoreRoot } from "./lib/bare-core-fixture";
+import { bareCoreRoot } from "./lib/bare-core-fixture.ts";
 import { orFallback } from "./lib/caught.js";
 import { assertionOf } from "./lib/doc-map-assertions.js";
-import { defineTemplate, mkScratchDir } from "./lib/git-fixture";
-import { runInProcess } from "./lib/run-in-process";
+import { defineTemplate, mkScratchDir } from "./lib/git-fixture.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "check-doc-map.js");
 const HOST_STRING = /manta|hostel|lucmo|mantahostels/i;

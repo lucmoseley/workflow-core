@@ -4,14 +4,14 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { failOpenLogPath, readFailOpenLog } from "./guard-log-fixture";
-import { coreFile, seenFrom } from "./lib/core-path-testkit";
+import { failOpenLogPath, readFailOpenLog } from "./guard-log-fixture.ts";
+import { coreFile, seenFrom } from "./lib/core-path-testkit.ts";
 import {
 	buildBashPayload,
 	dispatchCoreOutput,
 	guardDirs,
-} from "./lib/pretool-guard-testkit";
-import { readRuleText } from "./lib/rule-text";
+} from "./lib/pretool-guard-testkit.ts";
+import { readRuleText } from "./lib/rule-text.js";
 
 const CORE = "guard-rm-unchecked";
 

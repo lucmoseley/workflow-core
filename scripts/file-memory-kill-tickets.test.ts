@@ -3,18 +3,18 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { freshSandbox } from "./lib/arbiter-testkit";
-import { stubGhScript } from "./lib/gh-stub";
-import { writeHeadlessRun } from "./lib/headless-runs-testkit";
-import { INCIDENT_GH_STUB } from "./lib/incident-gh-stub";
+import { freshSandbox } from "./lib/arbiter-testkit.ts";
+import { stubGhScript } from "./lib/gh-stub.ts";
+import { writeHeadlessRun } from "./lib/headless-runs-testkit.ts";
+import { INCIDENT_GH_STUB } from "./lib/incident-gh-stub.ts";
 import {
 	buildEarlyoomReadingLine,
 	buildEarlyoomSignalLine,
 	ONE_BOOT,
 	writeFailingJournalctl,
 	writeJournalctl,
-} from "./lib/journalctl-fake";
-import { runInProcess } from "./lib/run-in-process";
+} from "./lib/journalctl-fake.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "file-memory-kill-tickets.js");
 
