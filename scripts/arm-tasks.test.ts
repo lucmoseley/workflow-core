@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { stubGhScript } from "./lib/gh-stub";
 import { runInProcess } from "./lib/run-in-process";
 
 const ROOT = path.resolve(__dirname, "..");
@@ -542,5 +543,37 @@ describe("build: the fake neighbour", () => {
 		)
 			spawnSync("sleep", ["0.05"]);
 		expect(claim("another-session")).not.toContain(neighbour.sessionId);
+	});
+});
+
+describe("freeze: reading an issue back", () => {
+	it("refuses a read-back gh answers with no body, naming the field", () => {
+		const tasks = path.join(tmp, "tasks.json");
+		fs.writeFileSync(
+			tasks,
+			JSON.stringify({
+				tasks: [
+					{
+						id: "t1",
+						issue: 5,
+						revert: [git(ROOT, "rev-parse", "HEAD")],
+						hiddenTests: [],
+						docChecks: [],
+						families: [],
+					},
+				],
+			}),
+		);
+		const { env } = stubGhScript(
+			tmp,
+			`#!/bin/sh\necho '{"number":5,"comments":[]}'\n`,
+		);
+		const r = run(["freeze", "--issues", path.join(tmp, "out"), "t1"], {
+			...env,
+			WFC_ARM_TASKS: tasks,
+		});
+		expect(r.code).not.toBe(0);
+		expect(r.err).toContain("#5 read back has no string body");
+		expect(fs.existsSync(path.join(tmp, "out", "issue-5.json"))).toBe(false);
 	});
 });

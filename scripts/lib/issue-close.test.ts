@@ -885,6 +885,19 @@ describe("the census rows it reads", () => {
 		expect(faults).toEqual([]);
 	});
 
+	it('keeps the rows of "denies a close whose commit expired an un-re-anchored row" project paths where the core runs from another tree (#6310)', () => {
+		reword();
+		const reason = denyOf(
+			run("gh issue close 12", lined, {
+				corePaths: (text: string) =>
+					text.replaceAll("scripts/", "/core/scripts/"),
+			}),
+		);
+		expect(reason).toContain(`\n  ${guardRel}\n`);
+		expect(reason).toContain(`--rebaseline --only ${guardRel} `);
+		expect(reason).not.toContain(`/core/${guardRel}`);
+	});
+
 	it("denies a close whose commit changed only the core a measured wrapper composes (#3129)", () => {
 		const wrapper = "scripts/guard-three.js";
 		const core = path.join(shared, "scripts/lib/three.js");

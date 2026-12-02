@@ -845,10 +845,14 @@ describe("§W's CI table — the #6115 rows", () => {
 		return local.slice(start, local.indexOf("\n\n", start));
 	})();
 
-	it("names the JSDoc-any count, which CI runs as --list --warn and the commit gate refuses", () => {
+	it("names the JSDoc-any check, which CI counts with --list --warn and refuses against main's merge-base, as the commit gate does", () => {
 		expect(table).toContain("`scripts/check-jsdoc-any.mts`");
-		expect(read(".github/workflows/ci.yml")).toContain(
-			"run: npm run check:jsdoc-any",
+		expect(table).toContain("`JSDoc any gate`");
+		const ci = read(".github/workflows/ci.yml");
+		expect(ci).toContain("run: npm run check:jsdoc-any");
+		expect(ci).toContain("- name: JSDoc any gate");
+		expect(ci).toContain(
+			'node scripts/check-jsdoc-any.mts --against "$base" --head HEAD',
 		);
 		expect(JSON.parse(read("package.json")).scripts["check:jsdoc-any"]).toBe(
 			"node scripts/check-jsdoc-any.mts --list --warn",
