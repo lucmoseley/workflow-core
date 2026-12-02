@@ -347,7 +347,7 @@ class Lexer {
 		const body = this.bodies[n];
 		if (!body) throw new Error("a substitution frame with no body");
 		const p = text.slice(i, j < 0 ? undefined : j);
-		body.read(p);
+		body.feed(p);
 		if (j < 0) {
 			this.span += p;
 			return -1;
@@ -355,12 +355,13 @@ class Lexer {
 		const c = text.charAt(j);
 		const k = j + 1;
 		this.span += p + c;
+		if (body.inComment && c !== "\n") return k;
 		switch (c) {
 			case "(":
-				if (body.readOpenParen()) this.push("C");
+				if (body.feedOpenParen() === "body") this.push("C");
 				break;
 			case ")":
-				if (!body.readCloseParen()) this.closeSubst(n);
+				if (body.feedCloseParen() === "body") this.closeSubst(n);
 				break;
 			case "\\":
 				body.markQuoted(c);
@@ -375,7 +376,7 @@ class Lexer {
 				this.push("D");
 				break;
 			case "<":
-				body.read(c);
+				body.feed(c);
 				return this.lexHeredocOpener(text, k, n);
 			default:
 				body.endWord(true);
@@ -430,7 +431,7 @@ class Lexer {
 	/** @param {number} n */
 	closeSubst(n) {
 		this.frames = this.frames.slice(0, -1);
-		this.bodies[n - 1]?.readChildClose();
+		this.bodies[n - 1]?.feedChildClose();
 	}
 
 	/** @param {string} text @param {number} from */

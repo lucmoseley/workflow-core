@@ -39,7 +39,10 @@ const {
 } = require("./shell-dirs.js");
 const { endRun, trimEndRun } = require("./trim-run.mts");
 const { Lexer, SPACE, backtickEnd } = require("./shell-lexer.js");
-const { RESERVED_WORDS } = require("./shell-body-words.mts");
+const {
+	COMMAND_OPENING_WORDS,
+	TIME_OPTIONS,
+} = require("./shell-body-words.mts");
 const gitAlias = require("./git-alias.js");
 const {
 	CONFIG_FILE_VARS,
@@ -386,12 +389,11 @@ function reservedWidth(words, wi, place) {
 	const w = words[wi];
 	if (w === "time") {
 		let n = 1;
-		if (words[wi + n] === "-p") n++;
-		if (words[wi + n] === "--") n++;
+		for (const option of TIME_OPTIONS) if (words[wi + n] === option) n++;
 		return n;
 	}
 	if (w === "coproc") return opensNamedCoproc(words, wi + 2, place) ? 2 : 1;
-	return RESERVED_WORDS.includes(w ?? "") ? 1 : 0;
+	return COMMAND_OPENING_WORDS.includes(w ?? "") ? 1 : 0;
 }
 
 /** @param {string[]} words @param {number} start */
@@ -2359,7 +2361,7 @@ const CLOSERS = new Map([
 const OPENERS = new Set([...CLOSERS.values()].flat());
 
 const HEADER_OPENERS = new Set(
-	[...OPENERS].filter((w) => !RESERVED_WORDS.includes(w)),
+	[...OPENERS].filter((w) => !COMMAND_OPENING_WORDS.includes(w)),
 );
 
 /** @param {string[]} words @param {number} at @param {SegmentPlace} place */

@@ -2,7 +2,8 @@ const BLANKS = " \t\v\f\r";
 
 const FUNCTION_NAME = /^[A-Za-z_][\w.:-]*$/;
 
-export const RESERVED_WORDS = [
+export const COMMAND_OPENING_WORDS = [
+	"time",
 	"{",
 	"!",
 	"if",
@@ -14,6 +15,12 @@ export const RESERVED_WORDS = [
 	"do",
 	"coproc",
 ];
+
+export const TIME_OPTIONS = ["-p", "--"];
+
+type Next = "command" | "name" | "argument";
+
+type ParenRole = "body" | "pattern";
 
 interface PatternState {
 	at: "pattern";
@@ -31,9 +38,11 @@ export class BodyWords {
 	cases: CaseState[] = [];
 	word = "";
 	bare = true;
-	commandNext = true;
-	nameNext = false;
+	next: Next = "command";
+	timeOptions: readonly string[] = [];
 	defining = false;
+	named = false;
+	inComment = false;
 
 	clone(): BodyWords {
 		return Object.assign(new BodyWords(), {
@@ -50,12 +59,13 @@ export class BodyWords {
 		this.cases[this.cases.length - 1] = state;
 	}
 
-	read(text: string): void {
-		for (let j = 0; j < text.length; j++) {
+	feed(text: string): void {
+		for (let j = 0; j < text.length && !this.inComment; j++) {
 			const c = text.charAt(j);
-			if (BLANKS.includes(c)) this.endWord();
+			if (c === "#" && !this.word) this.inComment = true;
+			else if (BLANKS.includes(c)) this.endWord();
 			else if (";&|".includes(c) && !this.isRedirect(c, text.charAt(j + 1)))
-				j += this.readOperator(text, j);
+				j += this.feedOperator(text, j);
 			else this.word += c;
 		}
 	}
@@ -74,8 +84,14 @@ export class BodyWords {
 		this.word = "";
 		this.bare = true;
 		if (word) this.takeWord(bare ? word : null);
+		if (newline) this.endLine();
+	}
+
+	endLine(): void {
+		this.inComment = false;
+		this.named = false;
 		const own = this.ownCase();
-		if (newline && (!own || own.at === "arm")) this.commandNext = true;
+		if (!own || own.at === "arm") this.next = "command";
 	}
 
 	takeWord(word: string | null): void {
@@ -99,27 +115,33 @@ export class BodyWords {
 	}
 
 	takeCommandWord(word: string | null): void {
-		if (this.nameNext) {
-			this.nameNext = false;
-			this.commandNext = true;
-			return;
-		}
-		const command = this.commandNext;
-		this.commandNext = false;
-		if (!command || word === null) return;
-		if (word === "case") this.cases.push({ at: "header", subjectRead: false });
+		const { next, timeOptions } = this;
+		this.named = next === "command" && FUNCTION_NAME.test(word ?? "");
+		this.next = next === "name" ? "command" : "argument";
+		this.timeOptions = [];
+		if (next !== "command" || word === null) return;
+		const option = timeOptions.indexOf(word);
+		if (option >= 0) {
+			this.next = "command";
+			this.timeOptions = timeOptions.slice(option + 1);
+		} else if (word === "case")
+			this.cases.push({ at: "header", subjectRead: false });
 		else if (word === "esac" && this.ownCase()) this.closeCase();
-		else if (word === "function") this.nameNext = true;
-		else this.commandNext = RESERVED_WORDS.includes(word);
+		else if (word === "function") this.next = "name";
+		else if (COMMAND_OPENING_WORDS.includes(word)) {
+			this.next = "command";
+			if (word === "time") this.timeOptions = TIME_OPTIONS;
+		}
 	}
 
 	closeCase(): void {
 		this.cases.pop();
-		this.commandNext = false;
+		this.next = "argument";
 	}
 
-	readOperator(text: string, j: number): number {
+	feedOperator(text: string, j: number): number {
 		this.endWord();
+		this.named = false;
 		const own = this.ownCase();
 		if (own?.at === "pattern") return 0;
 		const run = /^;;&?|^;&/.exec(text.slice(j))?.[0];
@@ -127,36 +149,38 @@ export class BodyWords {
 			this.setCase(patternStart());
 			return run.length - 1;
 		}
-		if (!own || own.at === "arm") this.commandNext = true;
+		if (!own || own.at === "arm") this.next = "command";
 		return 0;
 	}
 
-	readOpenParen(): boolean {
+	feedOpenParen(): ParenRole {
 		const own = this.ownCase();
 		if (own?.at === "pattern") {
 			const leading = own.atStart && !this.word;
 			own.atStart = false;
-			if (leading) return false;
+			if (leading) return "pattern";
 		}
-		this.defining =
-			this.commandNext && this.bare && FUNCTION_NAME.test(this.word);
+		this.defining = this.word
+			? this.next === "command" && this.bare && FUNCTION_NAME.test(this.word)
+			: this.named;
 		if (this.word) this.bare = false;
-		else this.commandNext = false;
-		return true;
+		else this.next = "argument";
+		return "body";
 	}
 
-	readChildClose(): void {
+	feedChildClose(): void {
 		if (!this.defining) return;
 		this.defining = false;
+		this.next = "command";
 		this.word = "";
 		this.bare = true;
 	}
 
-	readCloseParen(): boolean {
+	feedCloseParen(): ParenRole {
 		this.endWord();
-		if (this.ownCase()?.at !== "pattern") return false;
+		if (this.ownCase()?.at !== "pattern") return "body";
 		this.setCase({ at: "arm" });
-		this.commandNext = true;
-		return true;
+		this.next = "command";
+		return "pattern";
 	}
 }
