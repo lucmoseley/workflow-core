@@ -2,12 +2,12 @@
 
 import fs from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { NEW } from "./file-issue-gh-fake";
+import { installFileIssueGh, NEW } from "./file-issue-gh-fake";
 import { link } from "./file-issue-host.js";
 import { answerLink } from "./file-issue-link-fake";
 import { fileIssueKit } from "./file-issue-testkit";
 
-const kit = fileIssueKit();
+const kit = fileIssueKit(installFileIssueGh());
 
 const realLink = (parent: number, child: number) => {
 	vi.stubEnv("WFC_GH", kit.ghStub().gh);

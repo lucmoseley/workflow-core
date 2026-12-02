@@ -9,11 +9,11 @@ import { queueLanderFiles } from "./lib/lander-files.js";
 import {
 	commit,
 	git,
+	installStubTracker,
 	landerSandbox,
 	levelled,
 	levelStub,
 	remote,
-	stubTracker,
 	tmp,
 	work,
 } from "./lib/lander-testkit";
@@ -23,6 +23,8 @@ import { buildLanderDeps } from "./lib/queue-lander-deps.js";
 import { queueLogFile } from "./lib/queue-log.js";
 import { readRuleText } from "./lib/rule-text.js";
 import { admitted, peakHeld } from "./lib/suite-slot-fake";
+
+const stubTracker = installStubTracker();
 
 landerSandbox();
 

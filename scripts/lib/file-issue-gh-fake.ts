@@ -6,7 +6,8 @@ import {
 	LINK_READ_FAKE,
 	RECORDED_SHAPES,
 } from "./gh-fake";
-import { stubGhScript } from "./gh-stub";
+import { buildServerClient } from "./gh-server-stub.js";
+import { installStubServer, type StubGh, stubGhScript } from "./gh-stub";
 
 export const NEW = 561;
 export const NEW_ID = 987_654;
@@ -69,17 +70,18 @@ export const fileIssueGh =
 	(args: string[], opts: { input?: unknown } = {}): string =>
 		ghServe(route(args, String(opts.input ?? ""), fs, dir))(args);
 
-export const stubFileIssueGh = (dir: string) =>
-	stubGhScript(
-		dir,
-		`#!/usr/bin/env node
-const fs = require("node:fs");
-${SOURCE}
-const argv = process.argv.slice(2);
-const input = argv[0] === "issue" && argv[1] === "create" ? fs.readFileSync(0, "utf8") : "";
-const a = routeFileIssueGh(argv, input, fs, ${JSON.stringify(dir)});
-process.stdout.write(a.stdout);
-process.stderr.write(a.stderr);
-process.exitCode = a.status;
-`,
-	);
+const HANDLER = `${SOURCE}
+const a = routeFileIssueGh(argv, stdin, require("node:fs"), env.GH_STUB_DIR);
+out(a.stdout);
+err(a.stderr);
+exit(a.status);
+`;
+
+export function installFileIssueGh(): (dir: string) => StubGh {
+	const server = installStubServer(HANDLER);
+	return (dir) =>
+		stubGhScript(
+			dir,
+			buildServerClient(server().port, { env: { GH_STUB_DIR: dir } }),
+		);
+}
