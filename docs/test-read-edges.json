@@ -12781,7 +12781,6 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/guard-log-fixture.ts": [
-			"scripts/check-weakens-line.test.ts",
 			"scripts/checker-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",

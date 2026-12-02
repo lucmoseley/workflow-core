@@ -202,9 +202,9 @@ describe("check-weakens-line (#2235)", () => {
 
 		it("refuses a deleted scripts/guard-*.mts, and passes a deleted guard-named fixture (#6266)", () => {
 			write("scripts/guard-qux.mts", "export const x = 1;\n");
-			write("scripts/guard-log-fixture.ts", "export const y = 2;\n");
+			write("scripts/guard-x-fixture.ts", "export const y = 2;\n");
 			seed();
-			fs.rmSync(path.join(dir, "scripts/guard-log-fixture.ts"));
+			fs.rmSync(path.join(dir, "scripts/guard-x-fixture.ts"));
 			expect(commit("drop fixture").status).toBe(0);
 			fs.rmSync(path.join(dir, "scripts/guard-qux.mts"));
 			expectRefused(commit("drop qux"), "guard-qux");
