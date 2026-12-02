@@ -15,6 +15,7 @@ import {
 	shares,
 	toCsv,
 } from "./suite-timings.js";
+import { notRunIds } from "./test-file-timings.js";
 
 const ROOT = "/repo";
 
@@ -137,19 +138,26 @@ describe("reading a vitest JSON report", () => {
 			ROOT,
 		);
 		expect(rows).toEqual([
-			{ file: "b.test.ts", seconds: 4, tests: 1, status: "passed", skipped: 0 },
-			{ file: "a.test.ts", seconds: 1, tests: 1, status: "passed", skipped: 0 },
+			{ file: "b.test.ts", seconds: 4, tests: 1, status: "passed", notRun: [] },
+			{ file: "a.test.ts", seconds: 1, tests: 1, status: "passed", notRun: [] },
 		]);
 	});
 
-	it("counts each file's cases that did not run, so a local run can tell a like-for-like time (#6398)", () => {
+	it("names each file's cases that did not run by their suite titles and their own, so a local run can tell a like-for-like time (#6410)", () => {
 		const live = {
 			...buildFileResult("live.contract.test.ts", 500, 0),
 			assertionResults: ["passed", "skipped", "pending", "todo", "failed"].map(
-				(status) => ({ status }),
+				(status) => ({ ancestorTitles: ["live"], title: status, status }),
 			),
 		};
-		expect(readReport({ testResults: [live] }, ROOT)[0]?.skipped).toBe(3);
+		expect(readReport({ testResults: [live] }, ROOT)[0]?.notRun).toEqual(
+			notRunIds(
+				["skipped", "pending", "todo"].map((title) => ({
+					titles: ["live", title],
+					state: "skipped",
+				})),
+			),
+		);
 	});
 
 	it("times a file by its duration, hooks included, not by its tests' endTime - startTime (#4313)", () => {
@@ -177,7 +185,7 @@ describe("reading a vitest JSON report", () => {
 				seconds: null,
 				tests: 0,
 				status: "failed",
-				skipped: 0,
+				notRun: [],
 			},
 		]);
 	});
@@ -240,14 +248,14 @@ describe("the CSV round trip", () => {
 				seconds: 4.2,
 				tests: 3,
 				status: "passed",
-				skipped: 1,
+				notRun: ["0a1b2c3d4e5f", "f5e4d3c2b1a0"],
 			},
 			{
 				file: "b.test.ts",
 				seconds: null,
 				tests: 0,
 				status: "failed",
-				skipped: 0,
+				notRun: [],
 			},
 		];
 		const back = parseCsv(toCsv(rows, { sha: "abc", run: "2026-08-30" }));
@@ -257,36 +265,43 @@ describe("the CSV round trip", () => {
 
 	it("tells an untimed cell from a genuine zero on the way back (mantahostels#2039)", () => {
 		const rows = [
-			{ file: "a.test.ts", seconds: 0, tests: 1, status: "passed", skipped: 0 },
+			{ file: "a.test.ts", seconds: 0, tests: 1, status: "passed", notRun: [] },
 			{
 				file: "b.test.ts",
 				seconds: null,
 				tests: 1,
 				status: "passed",
-				skipped: null,
+				notRun: [],
 			},
 		];
 		expect(parseCsv(toCsv(rows, {})).rows).toEqual(rows);
 	});
 
-	it("reads a row with no skipped column as an unknown count, not a zero", () => {
-		expect(
-			parseCsv("file,seconds,tests,status\na.test.ts,1.00,2,passed\n").rows,
-		).toEqual([
-			{
-				file: "a.test.ts",
-				seconds: 1,
-				tests: 2,
-				status: "passed",
-				skipped: null,
-			},
-		]);
-	});
+	it.each([
+		["no fifth column", "file,seconds,tests,status\na.test.ts,1.00,2,passed\n"],
+		[
+			"the skipped count written before #6410",
+			"file,seconds,tests,status,skipped\na.test.ts,1.00,2,passed,0\n",
+		],
+	])(
+		"reads a record with %s as naming no cases not run, not as none",
+		(_what, csv) => {
+			expect(parseCsv(csv).rows).toEqual([
+				{
+					file: "a.test.ts",
+					seconds: 1,
+					tests: 2,
+					status: "passed",
+					notRun: null,
+				},
+			]);
+		},
+	);
 
 	it("writes the metadata above the header, so a reader meets the run's conditions first", () => {
 		expect(toCsv([], { sha: "abc" }).split("\n").slice(0, 2)).toEqual([
 			"# sha: abc",
-			"file,seconds,tests,status,skipped",
+			"file,seconds,tests,status,notRun",
 		]);
 	});
 });
