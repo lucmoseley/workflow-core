@@ -132,7 +132,7 @@ it("reads a run row that lacks a run's fields as unreadable, never as fewer runs
 
 	quietRuns([{ ...buildRun(10, "failure"), conclusion: 1 }]);
 	expect(() => readFiringAlarms(work)).toThrow(
-		/row 0: field conclusion is not a string or null/,
+		"Landing quiet 14h's runs: row 0: field conclusion is not a string or null",
 	);
 
 	quietRuns(["junk", buildRun(9, "failure")]);
