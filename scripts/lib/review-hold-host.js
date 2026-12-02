@@ -141,12 +141,9 @@ function buildHoldPorts({ cwd, env }) {
 			);
 		},
 		log: (what, detail) =>
-			ignoreFailure(() =>
-				require("./arbiter-core.js").logError(
-					"review-hold-gate.js",
-					what,
-					detail || undefined,
-				),
+			require("./fail-open-logger.js").failOpenLogger("review-hold-gate.js")?.(
+				what,
+				detail,
 			),
 	};
 

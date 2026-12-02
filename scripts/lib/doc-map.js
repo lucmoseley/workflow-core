@@ -283,6 +283,7 @@ const FROZEN_CORPORA = [
 	/^scripts\/fixtures\/(?:[^/]+\/)*recorded-[^/]+\.jsonl$/,
 	/^scripts\/fixtures\/gate-judge-cases\.json$/,
 	/^scripts\/arm-tasks\/[^/]+\.patch$/,
+	/^docs\/data\/[^/]+-\d{4}-\d{2}-\d{2}\/(?:[^/]+\/)*[^/]+\.(?:jsonl?|csv)$/,
 ];
 
 /** @param {string} file */
