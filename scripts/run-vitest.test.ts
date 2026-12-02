@@ -252,7 +252,9 @@ function spawnReturning(opts: FakeChildOptions) {
 }
 
 function firstCall(calls: SpawnCall[]) {
-	const [, args, { env }] = present(calls[0]);
+	const call = calls[0];
+	if (call === undefined) throw new Error("vitest was never spawned");
+	const [, args, { env }] = call;
 	return { args, env };
 }
 
