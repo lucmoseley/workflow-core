@@ -1,5 +1,10 @@
 import path from "node:path";
 import { expect } from "vitest";
+import {
+	CHILD_KILL_MS,
+	judgeWorkWithinHangTimeout,
+	TIME_MAIN_WORK,
+} from "./child-work-testkit.ts";
 import { keptSpawn } from "./kept-spawn.js";
 import { runInProcess } from "./run-in-process.js";
 
@@ -20,9 +25,6 @@ export interface StopRun {
 	stdin?: string;
 	worktree?: string;
 }
-
-// #3383 measured under 0.3 s per case, 12 s or more for the quadratic forms at 40,000 characters
-export const HANG_TIMEOUT_MS = 10_000;
 
 function stopGuardInput({
 	dir,
@@ -84,14 +86,19 @@ export function readStopGuardBlockWithin(
 	run: StopRun,
 ): StopBlock | null {
 	const { env, stdin } = stopGuardInput(run);
-	const out = keptSpawn("timeout").spawnSync(process.execPath, [guard], {
-		input: stdin,
-		cwd: run.worktree ?? run.dir,
-		env,
-		encoding: "utf8",
-		timeout: HANG_TIMEOUT_MS,
-	});
-	expect(out.signal, "the guard ran past HANG_TIMEOUT_MS").toBeNull();
+	const out = judgeWorkWithinHangTimeout(
+		keptSpawn("timeout").spawnSync(
+			process.execPath,
+			["--require", TIME_MAIN_WORK, guard],
+			{
+				input: stdin,
+				cwd: run.worktree ?? run.dir,
+				env,
+				encoding: "utf8",
+				timeout: CHILD_KILL_MS,
+			},
+		),
+	);
 	return parseBlock(out.status, out.stdout);
 }
 
