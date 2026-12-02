@@ -1087,6 +1087,8 @@ function runTouched(ctx, root, file, baseline) {
 	return { noun: "census row this commit expired", count: keys.length };
 }
 
+const REBASELINE_ONLY_FLAGS = ["--at", "--only", "--no-claim"];
+
 /** @type {import("./lib/check").CheckSpec} */
 const SPEC = {
 	name: "instruction-surface",
@@ -1120,6 +1122,13 @@ function runChecks(ctx) {
 	);
 	if (!Number.isFinite(threshold) || threshold <= 0)
 		ctx.usageError(`--threshold must be a positive number, got ${threshold}`);
+
+	if (!ctx.has("--rebaseline"))
+		for (const flag of REBASELINE_ONLY_FLAGS)
+			if (ctx.has(flag))
+				ctx.usageError(
+					`${flag} shapes a re-anchor, so it takes --rebaseline; the check itself reads the working tree. To check an older tree, check it out (git worktree add) and run the check there.`,
+				);
 
 	const baseline = readBaseline(ctx, file);
 

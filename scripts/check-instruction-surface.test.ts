@@ -1702,6 +1702,21 @@ describe("reading git rather than the working tree", () => {
 		},
 	);
 
+	it.each([
+		{ args: ["--at", "HEAD"] },
+		{ args: ["--only", "hooks"] },
+		{ args: ["--no-claim"] },
+		{ args: ["--touched-by", "HEAD", "--at", "HEAD"] },
+	])(
+		"refuses $args outside --rebaseline as a usage error naming --rebaseline (#6329)",
+		({ args }) => {
+			writeBaseline();
+			const r = run(...args);
+			expect(r.status).toBe(2);
+			expect(r.out).toMatch(/takes --rebaseline/);
+		},
+	);
+
 	it("refuses a settings file git has not been told about, rather than reading it from disk (#2052)", () => {
 		writeBaseline();
 		git("rm", "-q", "--cached", ".claude/settings.json");
