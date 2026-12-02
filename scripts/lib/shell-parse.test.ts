@@ -425,10 +425,10 @@ describe("walkCommands", () => {
 		["case a in @($(p))) y;; esac", ["p", "y"]],
 		[
 			"case $( f() { case a in a) y;; esac; git push; }) in a) y;; esac",
-			["f", "y", "git push", "y"],
+			["y", "git push", "y"],
 		],
-		["f() { case a in a) x;; b) git push;; esac; }", ["f", "x", "git push"]],
-		["f() { case a in (a) git push;; esac; }", ["f", "git push"]],
+		["f() { case a in a) x;; b) git push;; esac; }", ["x", "git push"]],
+		["f() { case a in (a) git push;; esac; }", ["git push"]],
 		["echo $( (x) ) case a in; git push", ["echo $", "x", "git push"]],
 		["cat <( (x) ) case a in\ngit push", ["cat", "x", "git push"]],
 		["x@() case a in; git push", ["x@", "git push"]],
@@ -439,11 +439,11 @@ describe("walkCommands", () => {
 		],
 		[
 			"case $( x\\@() { case a in a) y;; esac; }; git push ) in a) y;; esac",
-			["x\\@", "y", "git push", "y"],
+			["y", "git push", "y"],
 		],
 		[
 			"case $( f$x() { case a in a) y;; esac; }; git push ) in a) y;; esac",
-			["f$x", "y", "git push", "y"],
+			["y", "git push", "y"],
 		],
 		[
 			"case $( x@() case a in b ) in x) y;; esac; git push",
@@ -452,11 +452,11 @@ describe("walkCommands", () => {
 		["a=() case b in; git push", ["git push"]],
 		[
 			"case $( f$x() { case a in a) y;; esac; }; echo @() case a in; git push ) in a) y;; esac",
-			["f$x", "y", "echo @", "git push", "y"],
+			["y", "echo @", "git push", "y"],
 		],
 		[
 			"case $( function f@() { case a in a) y;; esac; }; x@() case a in; git push ) in a) y;; esac",
-			["f@", "y", "x@", "git push", "in a", "y"],
+			["y", "x@", "git push", "in a", "y"],
 		],
 		["x\\\\@() case a in; git push", ["x\\\\@", "git push"]],
 		["echo esac", ["echo esac"]],
@@ -489,15 +489,9 @@ describe("walkCommands", () => {
 			'echo "$(cat >&case a in b)"; git push; echo "y)"',
 			["cat a in b", "git push"],
 		],
-		[
-			'echo "$(f() { case a in a) git push;; esac; }; f)"',
-			["f", "git push", "f"],
-		],
+		['echo "$(f() { case a in a) git push;; esac; }; f)"', ["git push", "f"]],
 		['echo "$(function f { case a in a) git push;; esac; })"', ["git push"]],
-		[
-			'echo "$(f () { case a in a) git push;; esac; }; f)"',
-			["f", "git push", "f"],
-		],
+		['echo "$(f () { case a in a) git push;; esac; }; f)"', ["git push", "f"]],
 		[
 			'echo "$(case a in a) x;; # c\n esac)"; git push; echo "y)"',
 			["x", "git push"],
@@ -4187,25 +4181,28 @@ describe("a `function NAME { … }` body's braces pair (#6385)", () => {
 	});
 });
 
-describe("a `function NAME` header walks as its name alone (#6427)", () => {
+describe("a `function NAME` header walks as `NAME()` walks (#6427)", () => {
 	it.each([
 		["function f { case a in a) x;; b) git push;; esac; }", ["x", "git push"]],
 		[
 			"function f() { case a in a) x;; b) git push;; esac; }",
-			["f", "x", "git push"],
+			["x", "git push"],
 		],
-		["function f() { x; }", ["f", "x"]],
-		["function f ( ) { x; }", ["f", "x"]],
-		["function f() ( x )", ["f", "x"]],
-		["function f\n{ x; }", ["f", "x"]],
-		["function a=b() { x; }", ["a=b", "x"]],
-		['echo "$(function f() { x; })"', ["f", "x", `echo ${sent}`]],
-	])(
-		"walks %s as the name alone, then its body's commands",
-		(command, runs) => {
-			expect(walkMap(command, (c) => c.words.join(" "))).toEqual(runs);
-		},
-	);
+		["function f() { x; }", ["x"]],
+		["function f ( ) { x; }", ["x"]],
+		["function f() ( x )", ["x"]],
+		["function f\n{ x; }", ["x"]],
+		["function a=b() { x; }", ["x"]],
+		['echo "$(function f() { x; })"', ["x", `echo ${sent}`]],
+	])("walks %s as its body's commands alone (#6430)", (command, runs) => {
+		expect(walkMap(command, (c) => c.words.join(" "))).toEqual(runs);
+	});
+
+	it("walks a call of the defined name as a command (#6430)", () => {
+		const walked = (c: string) => walkMap(c, (cmd) => cmd.words.join(" "));
+		expect(walked("f() { x; }; f")).toEqual(["x", "f"]);
+		expect(walked("function f() { x; }; f")).toEqual(["x", "f"]);
+	});
 
 	it("reads it as `f() { … }` reads", () => {
 		const walked = (c: string) => walkMap(c, (cmd) => cmd.words.join(" "));
