@@ -186,6 +186,28 @@ describe("remove-orphaned-worktree", () => {
 		expect(r.out).toContain("no issue was closed");
 	});
 
+	it("removes a worktree whose change matches origin/main only by lines, its own git child gone from the live-process check (#6281)", async () => {
+		landOnOrigin({ "a.txt": "seed\nworktree edit\nlater\n" });
+		const wt = worktree();
+		fs.writeFileSync(path.join(wt, "a.txt"), "seed\nworktree edit\n");
+		// guess, #6281: long enough that a removal ahead of the exit finds the child in /proc
+		const lingerSeconds = 0.3;
+		const lingering = path.join(sb.dir, "bin", "lingering-git");
+		fs.writeFileSync(
+			lingering,
+			`#!/bin/sh\ncase "$1" in cat-file) git "$@"; sleep ${String(lingerSeconds)};; *) exec git "$@";; esac\n`,
+			{ mode: 0o755 },
+		);
+		vi.stubEnv("WFC_GIT", lingering);
+
+		const r = await remove(wt);
+
+		expect(r.out).not.toContain("have their working directory inside it");
+		expect(r.status).toBe(0);
+		expect(fs.existsSync(wt)).toBe(false);
+		expect(r.out).toContain(`${wt}: removed.`);
+	});
+
 	it("refuses a path that is not a registered worktree", async () => {
 		landOnOrigin();
 		const stray = path.join(sb.dir, "stray");
