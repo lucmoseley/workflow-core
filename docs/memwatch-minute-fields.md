@@ -17,7 +17,7 @@ A field marked **delta** counts since the previous line, and is null on the firs
 | `slab_reclaim_mb`, `slab_unreclaim_mb` | `SReclaimable`, `SUnreclaim` |
 | `kernel_stack_mb`, `page_tables_mb`, `unevictable_mb` | `KernelStack`, `PageTables`, `Unevictable` |
 | `loop_peak_mb` | `memory.peak` of the refill loop's boot unit's cgroup (`user@<uid>.service/app.slice/refill-loop-boot.service`); null where it has none (#5090) |
-| `cpu_busy_pct`, `cpu_sys_pct` | **Delta.** CPU busy and system time, of `nproc` × 100 (800 on 8 cores) |
+| `cpu_busy_pct`, `cpu_sys_pct` | **Delta.** CPU busy and system time, of `nproc` × 100 |
 | `forks` | **Delta.** Processes created |
 | `swap_in`, `swap_out` | **Delta**, from `/proc/vmstat` (#4159). Pages swapped |
 | `refault_file`, `refault_anon` | **Delta**, from `/proc/vmstat`. Page refaults |
