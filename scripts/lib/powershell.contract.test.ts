@@ -11,7 +11,7 @@ import {
 	type Recording,
 	readRecording,
 	type ToolAnswer,
-} from "./windows-tool-recording";
+} from "./windows-tool-recording-testkit";
 
 type Key = "command" | "failing" | "check";
 

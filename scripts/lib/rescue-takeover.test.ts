@@ -14,7 +14,7 @@ import {
 } from "./arbiter-testkit";
 import dispatchLedger from "./dispatch-ledger";
 import { projectSlug } from "./project-slug.js";
-import { rescueCoreKit } from "./rescue-core-kit";
+import { rescueCoreKit } from "./rescue-core-testkit";
 import {
 	buildHolderRow,
 	EXIT,

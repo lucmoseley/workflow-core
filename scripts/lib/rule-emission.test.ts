@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { isCoreFor, readDispatchRows } from "./guard-cores.js";
-import { hookIsWired, readCoreHooks } from "./hook-wiring";
+import { hookIsWired, readCoreHooks } from "./hook-wiring-testkit";
 import {
 	buildHookCommandLine,
 	reachableByTool,
@@ -827,7 +827,7 @@ describe("reading the injections", () => {
 	});
 });
 
-describe("agreement with scripts/lib/hook-wiring.ts", () => {
+describe("agreement with scripts/lib/hook-wiring-testkit.ts", () => {
 	const rows = new Map(
 		readDispatchRows("PreToolUse").map((r) => [
 			path.join("scripts", "lib", r.core),

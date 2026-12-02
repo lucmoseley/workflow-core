@@ -309,8 +309,8 @@ function readText(rel) {
 }
 
 const EXPORT_SCOPE =
-	/^(?:scripts\/|\.claude\/skills\/[^/]+\/scripts\/)[\w./-]+\.(?:js|mts)$/;
-const ESM_MODULE = /\.mts$/;
+	/^(?:scripts\/|\.claude\/skills\/[^/]+\/scripts\/)[\w./-]+\.(?:js|m?ts)$/;
+const ESM_MODULE = /\.m?ts$/;
 const ESM_DECLARED_EXPORT =
 	/^export\s+(?:declare\s+)?(?:async\s+)?(?:function(?:\s*\*\s*|\s+)|(?:const|let|var|class|enum|type|interface)\s+)([A-Za-z_$][\w$]*)/gm;
 const ESM_EXPORT_LIST = /^export\s+(?:type\s+)?\{([^}]*)\}/gm;

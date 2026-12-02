@@ -17,7 +17,7 @@ import {
 	isCoreFor,
 	readDispatchRows,
 } from "./guard-cores.js";
-import { readGuardErrorsLog } from "./guard-errors-log";
+import { readGuardErrorsLog } from "./guard-errors-log-testkit";
 import { hostAdapters } from "./guard-host-ports.js";
 import { dispatch } from "./guard-judge.js";
 import { writeLatches } from "./guard-render.js";

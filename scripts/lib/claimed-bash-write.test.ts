@@ -11,7 +11,7 @@ import { buildHostPorts } from "./claimed-bash-write-host.js";
 import { cutWorktree, defineTemplate } from "./git-fixture";
 import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
 import { hostAdapters } from "./guard-host-ports.js";
-import { registrationsOf } from "./hook-wiring";
+import { registrationsOf } from "./hook-wiring-testkit";
 import { kitContext } from "./kit-context.js";
 import { buildBashPayload } from "./pretool-guard-testkit";
 import { readRuleText } from "./rule-text.js";

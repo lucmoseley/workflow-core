@@ -9,7 +9,7 @@ import {
 	buildCommandLine,
 	type HookEvent,
 	registrationsOf,
-} from "./lib/hook-wiring";
+} from "./lib/hook-wiring-testkit";
 import { spellSiblingTestsIfUntested } from "./lib/registrations.js";
 
 // code-edges loads: ../.claude/settings.json

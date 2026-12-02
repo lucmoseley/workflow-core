@@ -542,21 +542,27 @@ describe("§N7 export blocks", () => {
 		expect(r.out).not.toContain("scripts/later.js");
 	});
 
-	it("reads a .mts module's ESM exports the way it reads a module.exports block, an import of its .js spelling consuming one", () => {
-		doc(docline);
-		track(
-			"scripts/thing.mts",
-			"export function used(): void {}\nexport const spare = 1;\n",
-		);
-		track(
-			"scripts/caller.mts",
-			'import { used } from "./thing.js";\nused();\n',
-		);
-		const r = run();
-		expect(r.status).toBe(0);
-		expect(r.out).toContain("DEAD-EXPORT  scripts/thing.mts  spare");
-		expect(r.out).not.toContain("thing.mts  used");
-	});
+	it.each([
+		["mts", "./thing.js"],
+		["ts", "./thing"],
+	])(
+		"reads a .%s program's ESM exports the way it reads a module.exports block, an import of %s consuming one",
+		(ext, spelling) => {
+			doc(docline);
+			track(
+				`scripts/thing.${ext}`,
+				"export function used(): void {}\nexport const spare = 1;\n",
+			);
+			track(
+				`scripts/caller.${ext}`,
+				`import { used } from "${spelling}";\nused();\n`,
+			);
+			const r = run();
+			expect(r.status).toBe(0);
+			expect(r.out).toContain(`DEAD-EXPORT  scripts/thing.${ext}  spare`);
+			expect(r.out).not.toContain(`thing.${ext}  used`);
+		},
+	);
 
 	it("says nothing about a name another tracked file spells", () => {
 		doc(docline);
