@@ -31,11 +31,22 @@ if ! jq -e 'type == "object"' <<<"$input" >/dev/null 2>&1; then
   exit 0
 fi
 
-on_list() {
+# #6313
+lists_craft() {
   local line
   while IFS= read -r line; do
     [[ $line == "- $1: "* ]] && return 0
-  done <<<"$list"
+  done
+  return 1
+}
+
+on_list() {
+  local slug=$1 root
+  shift
+  lists_craft "$slug" <<<"$list" && return 0
+  for root; do
+    [[ -n $root && -f $root/docs/practice-crafts.md ]] && lists_craft "$slug" <"$root/docs/practice-crafts.md" && return 0
+  done
   return 1
 }
 
@@ -186,13 +197,13 @@ fault_in() {
       ;;
     none-fits)
       rest=${rest#[Nn]earest } rest=${rest%%[.,; ]*}
-      on_list "$rest" || echo "none-fits names \"$rest\", which is not a craft on the list"
+      on_list "$rest" "${roots[@]}" || echo "none-fits names \"$rest\", which is not a craft on the list"
       return
       ;;
   esac
   note=${rest%%[,[:space:]]*} note=${note%%+([\"\'.;)])}
   if [[ $note =~ (^|/)docs/practice/(.+)\.md$ ]]; then
-    on_list "${BASH_REMATCH[2]}" || {
+    on_list "${BASH_REMATCH[2]}" "${roots[@]}" || {
       echo "$form names $note, whose slug is not a craft on the list"
       return
     }
@@ -211,12 +222,12 @@ fault_in() {
   if [[ $note == /* ]]; then
     [[ -f "$note" ]] && found=$note
   else
-    while IFS= read -r root; do
+    for root in "${roots[@]}"; do
       [[ -n "$root" ]] && [[ -f "$root/$note" ]] && {
         found=$root/$note
         break
       }
-    done <<<"$roots"
+    done
     [[ -z $found && -n $plugin_root && $note == docs/practice/* && -f $plugin_root/$note ]] && found=$plugin_root/$note
   fi
   [[ -n "$found" ]] || {
@@ -289,7 +300,7 @@ if [[ "$event" = stop ]]; then
     exit 0
   fi
 
-  written="" roots="" decl=""
+  written="" roots=() decl=""
   while IFS=$'\t' read -r kind value; do
     case $kind in
       W)
@@ -298,7 +309,7 @@ if [[ "$event" = stop ]]; then
         while [[ ! -d "$at" ]]; do at=$(dirname -- "$at"); done
         top=$(git -C "$at" rev-parse --show-toplevel 2>/dev/null) || continue
         git -C "$top" check-ignore -q -- "$value" 2>/dev/null && continue
-        written+=$value$'\n' roots+=$top$'\n'
+        written+=$value$'\n' roots+=("$top")
         ;;
       L) decl=$value ;;
       F)
@@ -310,7 +321,7 @@ if [[ "$event" = stop ]]; then
   [[ -n "$written" ]] || exit 0
   cwd=$(jq -r '.cwd // "."' <<<"$input")
   cwd_top=$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null)
-  roots+=$cwd_top
+  [[ -n $cwd_top ]] && roots+=("$cwd_top")
 
   [[ -z $plugin_root ]] && plugin_guard_pinned_at "${CLAUDE_PROJECT_DIR:-${cwd_top:-$cwd}}" && exit 0
 
@@ -349,7 +360,7 @@ first_touch() {
 
 if [[ "$tool" = Write ]] && [[ $touched =~ ^(.*)/docs/practice/(.+)\.md$ ]]; then
   root=${BASH_REMATCH[1]} slug=${BASH_REMATCH[2]}
-  if ! on_list "$slug" && is_tree_root "$root"; then
+  if ! on_list "$slug" "$root" && is_tree_root "$root"; then
     first_touch
     jq -n --arg r "docs/practice/$slug.md is not a practice note: \"$slug\" is not a craft on the list in $list_file, and a note is named for its craft. Pick the task's craft from the list below and write docs/practice/<craft>.md. Where no craft fits, research into a sub-section of the nearest craft's note and file a workflow-core ticket proposing the craft. The crafts:
 $list

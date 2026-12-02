@@ -514,14 +514,16 @@ describe("a check that cannot see CI never claims all-clear (mantahostels#143)",
 		expect(r.status).toBe(2);
 	});
 
-	it("says BROKEN, not SKIP, when a gh call times out (mantahostels#2134)", () => {
+	it("says SKIP, naming the timeout, when a gh call times out, as it does when GitHub is unreachable (#6208)", () => {
 		stubGhScript(sb.dir, "#!/bin/sh\nsleep 12\n");
 
 		const r = check([]);
-		expect(r.stderr).toContain("BROKEN");
-		expect(r.stderr).toContain("ETIMEDOUT");
-		expect(r.stderr).not.toContain("SKIP");
-		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("SKIP");
+		expect(r.stderr).toContain("did not answer within the timeout");
+		expect(r.stderr).not.toContain("BROKEN");
+		expect(r.stderr).not.toContain("GitHub was reachable");
+		expect(r.stdout).not.toContain("OK:");
+		expect(r.status).toBe(0);
 	});
 
 	it("still reports a broken check under --notify, where a skip stays quiet", () => {
@@ -540,12 +542,21 @@ describe("a check that cannot see CI never claims all-clear (mantahostels#143)",
 		expect(r.stdout).not.toContain("OK:");
 	});
 
+	it("says BROKEN on gh JSON that is not a list of runs", () => {
+		fs.writeFileSync(runsFile, JSON.stringify([{ databaseId: "200" }]));
+
+		const r = check([]);
+		expect(r.stderr).toContain("BROKEN");
+		expect(r.stderr).toContain("row 0 has no number databaseId");
+		expect(r.stdout).not.toContain("OK:");
+	});
+
 	it("gives every gh() call site a timeout routed through ghTimeout() (mantahostels#2134, mantahostels#2177)", () => {
 		const src = fs
 			.readFileSync(SCRIPT, "utf8")
 			.replace(/\/\*[\s\S]*?\*\//g, "")
 			.replace(/(^|\s)\/\/.*$/gm, "");
-		const calls = [...src.matchAll(/\bgh\(/g)];
+		const calls = [...src.matchAll(/\bgh(?:Json)?\(/g)];
 		expect(calls.length).toBeGreaterThan(0);
 		for (const call of calls) {
 			const window = src.slice(call.index, call.index + 300);

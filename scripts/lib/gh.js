@@ -309,14 +309,36 @@ const NO_NETWORK = [
 	/EAI_AGAIN/,
 ];
 const RATE_LIMITED = /rate limit/i;
-const UNREACHABLE = [...NO_CREDENTIALS, ...NO_NETWORK, RATE_LIMITED];
+
+/** @typedef {"timeout"|"rate-limit"|"network"|"credentials"} UnreachableCause */
+
+/**
+ * @param {unknown} raw
+ * @returns {UnreachableCause|null}
+ */
+function unreachableCause(raw) {
+	const { code } = asExecError(raw);
+	if (code === "ETIMEDOUT") return "timeout";
+	if (code === "ENOENT") return "credentials";
+	const stderr = errStderr(raw);
+	if (RATE_LIMITED.test(stderr)) return "rate-limit";
+	if (NO_NETWORK.some((re) => re.test(stderr))) return "network";
+	if (NO_CREDENTIALS.some((re) => re.test(stderr))) return "credentials";
+	return null;
+}
+
+/** @type {Record<UnreachableCause, string>} */
+const REMEDY = {
+	timeout: "GitHub did not answer within the timeout; the next run retries.",
+	"rate-limit":
+		"GitHub's rate-limit budget is exhausted, not a credential problem.",
+	network: "The network did not reach GitHub, not a credential problem.",
+	credentials: "Needs an authenticated `gh`.",
+};
 
 /** @param {unknown} raw */
 function parseGhFailureReason(raw) {
-	if (asExecError(raw).code === "ENOENT") return "unreachable";
-	return UNREACHABLE.some((re) => re.test(errStderr(raw)))
-		? "unreachable"
-		: "broken";
+	return unreachableCause(raw) ? "unreachable" : "broken";
 }
 
 /**
@@ -324,9 +346,7 @@ function parseGhFailureReason(raw) {
  * @returns {string}
  */
 function unreachableRemedy(raw) {
-	return RATE_LIMITED.test(errStderr(raw))
-		? "GitHub's rate-limit budget is exhausted, not a credential problem."
-		: "Needs an authenticated `gh`.";
+	return REMEDY[unreachableCause(raw) ?? "credentials"];
 }
 
 /**
