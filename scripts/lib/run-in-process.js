@@ -161,6 +161,9 @@ const isFileUrl = (url) => url.startsWith("file:");
 /** @param {string} url */
 const isRepoFile = (url) => isFileUrl(url) && !url.includes("/node_modules/");
 
+/** @param {string} filename */
+const isRepoFilename = (filename) => !filename.includes(NODE_MODULES);
+
 /** @param {string} name @returns {{ file: string, gen: string } | null} */
 function splitTag(name) {
 	const at = name.lastIndexOf(GEN_TAG);
@@ -205,11 +208,7 @@ function wrapJsLoader(counter) {
 		);
 	const loadJs = extensions[".js"];
 	extensions[".js"] = (mod, filename) => {
-		if (
-			!counter.active ||
-			!ESM_EXT.test(filename) ||
-			filename.includes(NODE_MODULES)
-		)
+		if (!counter.active || !ESM_EXT.test(filename) || !isRepoFilename(filename))
 			return loadJs(mod, filename);
 		const wrapper = `${filename}${GEN_TAG}${counter.n}`;
 		mod.exports = mod.require(wrapper);
@@ -269,7 +268,7 @@ function endGeneration() {
 function purgeCallerModules() {
 	for (const key of Object.keys(require.cache)) {
 		if (key === __filename) continue;
-		if (!key.includes(NODE_MODULES)) delete require.cache[key];
+		if (isRepoFilename(key)) delete require.cache[key];
 	}
 	startGeneration();
 }
