@@ -281,12 +281,12 @@ function buildBrokenRunnerPlugin(): string {
 	return plugin;
 }
 
-async function heard(bash: () => string, needle: string) {
+async function heard(bash: () => string, ...needles: string[]) {
 	let said = "";
 	await vi.waitFor(
 		() => {
 			said += bash();
-			expect(said).toContain(needle);
+			for (const needle of needles) expect(said).toContain(needle);
 		},
 		{ timeout: SETTLE_MS, interval: HEAR_POLL_MS },
 	);
@@ -544,14 +544,9 @@ describe("the after-commit run", () => {
 			const first = repo.commit();
 			const second = repo.commit();
 
-			let said = "";
-			await vi.waitFor(
-				() => {
-					said += repo.bash();
-					for (const r of [first, second])
-						expect(said).toContain(`${r.sha.slice(0, 9)} did not finish`);
-				},
-				{ timeout: SETTLE_MS, interval: HEAR_POLL_MS },
+			const said = await heard(
+				repo.bash,
+				...[first, second].map((r) => `${r.sha.slice(0, 9)} did not finish`),
 			);
 			const noticeFor = (sha: string) =>
 				said
