@@ -262,7 +262,7 @@ describe("walkAndCommit", () => {
 		expect(git(["status", "--porcelain"], root).trim()).toBe("");
 	});
 
-	it("a walk that throws after writing resets the tree, so the next exit is not deferred (#6297)", () => {
+	const throwingNote = (verify: string) => {
 		writeJson(pluginRoot, ".claude-plugin/plugin.json", {
 			name: "workflow-core",
 			version: "2.0.0",
@@ -270,23 +270,39 @@ describe("walkAndCommit", () => {
 		write(
 			pluginRoot,
 			"migrations/v2.0.0.md",
-			note(
-				"v2.0.0",
-				{ contract: 2 },
-				"printf '{' > .claude/workflow-core.json; touch stray.txt",
-			),
+			note("v2.0.0", { contract: 2 }, verify),
 		);
+	};
+
+	it("a walk that throws after writing resets the tree, so the next exit walks again rather than deferring — the throwing pair of 'a clean tree with notes to walk produces exactly one commit' (#6297)", () => {
+		throwingNote("printf '{' > .claude/workflow-core.json; touch stray.txt");
 
 		const before = readLog(root).length;
 		const lines: string[] = [];
 		const r = walkAndCommit({ root, pluginRoot, out: (l) => lines.push(l) });
 		expect(r.action).toBe("broken");
-		expect(lines.join("\n")).toMatch(/the walk threw — .*does not parse/);
+		expect(lines.join("\n")).toMatch(
+			/the walk threw — .*does not parse.*partial output was reset/,
+		);
 		expect(readLog(root)).toHaveLength(before);
 		expect(git(["status", "--porcelain"], root)).toBe("");
+		expect(walkAndCommit({ root, pluginRoot }).action).toBe("broken");
 	});
 
-	it("a half-way replay that throws resets the tree too (#6297)", () => {
+	it("a walk that throws and cannot reset says the tree is left for clearing by hand (#6297)", () => {
+		throwingNote(
+			"printf '{' > .claude/workflow-core.json; touch .git/index.lock",
+		);
+
+		const lines: string[] = [];
+		const r = walkAndCommit({ root, pluginRoot, out: (l) => lines.push(l) });
+		expect(r.action).toBe("broken");
+		expect(lines.join("\n")).toMatch(
+			/the walk threw — .*Resetting its partial output failed — .*index\.lock/s,
+		);
+	});
+
+	it("a half-way replay that throws resets the tree — the throwing pair of 'a failing note's Verify leaves none of its own writes committed' (#6297)", () => {
 		const failedOnce = path.join(path.dirname(root), "failed-once");
 		writeJson(pluginRoot, ".claude-plugin/plugin.json", {
 			name: "workflow-core",
@@ -310,7 +326,9 @@ describe("walkAndCommit", () => {
 		const lines: string[] = [];
 		const r = walkAndCommit({ root, pluginRoot, out: (l) => lines.push(l) });
 		expect(r.action).toBe("broken");
-		expect(lines.join("\n")).toMatch(/the walk threw — .*does not parse/);
+		expect(lines.join("\n")).toMatch(
+			/the half-way replay through v2\.0\.0 threw — .*does not parse.*partial output was reset/,
+		);
 		expect(git(["status", "--porcelain"], root)).toBe("");
 	});
 
