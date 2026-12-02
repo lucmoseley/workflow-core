@@ -146,6 +146,26 @@ const run = (...args: string[]) => {
 	};
 };
 
+const MTS_LIB = "scripts/lib/mts-sibling.mts";
+
+const anchorMtsLibCore = () => {
+	write(
+		MTS_LIB,
+		'import { noted } from "./mts-deep.js";\nexport const trim = (s: string): string => noted(s.trim());\n',
+	);
+	write(
+		"scripts/lib/mts-deep.js",
+		'module.exports = { noted: (s) => readRuleText("mts-deep") + s };\n',
+	);
+	write("docs/agents/rules/mts-deep.txt", "Deep through an import.\n");
+	anchorLibCore();
+	write(
+		LIB_CORE,
+		'const { TRIED_WAY } = require("./takes-label.js");\nconst { trim } = require("./mts-sibling.mts");\nmodule.exports = { decide: (c) => trim(c) && { deny: TRIED_WAY } };\n',
+	);
+	run("--rebaseline", "--no-claim");
+};
+
 beforeEach(() => {
 	dir = fs.mkdtempSync(path.join(os.tmpdir(), "instr-surface-"));
 	buildTree();
@@ -1153,6 +1173,36 @@ describe("the behavioural verdicts", () => {
 		});
 	});
 
+	describe("a core folds a .mts lib beside it, and the rule files its imports reach (#6264)", () => {
+		it("expires the core on a code edit to the .mts lib", () => {
+			anchorMtsLibCore();
+			write(
+				MTS_LIB,
+				'import { noted } from "./mts-deep.js";\nexport const trim = (s: string): string => noted(s.trimEnd());\n',
+			);
+			expect(run().out).toMatch(
+				/GUARD-CHANGED\s+scripts\/lib\/issue-create-label\.js/,
+			);
+		});
+
+		it("expires nothing on a comment or type-only edit to it", () => {
+			anchorMtsLibCore();
+			write(
+				MTS_LIB,
+				'// why\nimport { noted } from "./mts-deep.js";\nexport const trim = (s: String): unknown => noted(s.trim());\n',
+			);
+			expect(run().out).not.toMatch(/GUARD-CHANGED|BROKEN/);
+		});
+
+		it("expires the core on a reworded rule a lib the .mts lib imports names", () => {
+			anchorMtsLibCore();
+			write("docs/agents/rules/mts-deep.txt", "Deep, reworded.\n");
+			expect(run().out).toMatch(
+				/GUARD-CHANGED\s+scripts\/lib\/issue-create-label\.js/,
+			);
+		});
+	});
+
 	it("warns GUARD-GONE when a guard the census measured has gone, naming it", () => {
 		writeBaseline();
 		fs.rmSync(path.join(dir, "scripts/guard-one.sh"));
@@ -1973,6 +2023,32 @@ describe("reading git rather than the working tree", () => {
 				`${LIB_CORE} (through scripts/lib/takes-label.js)`,
 			);
 			expect(r.out).toContain(`--rebaseline --only ${LIB_CORE}`);
+		});
+
+		it("names a measured lib/ core through a .mts lib its sibling imports from (#6264)", () => {
+			anchorMtsLibCore();
+			commit("anchor");
+			write(
+				"scripts/lib/mts-deep.js",
+				"module.exports = { noted: (s) => s };\n",
+			);
+			commit("change the lib the .mts lib imports");
+			expect(run("--touched-by", "HEAD").out).toContain(
+				`${LIB_CORE} (through scripts/lib/mts-deep.js)`,
+			);
+		});
+
+		it("names a measured lib/ core whose .mts sibling the commit changed (#6264)", () => {
+			anchorMtsLibCore();
+			commit("anchor");
+			write(
+				MTS_LIB,
+				'import { noted } from "./mts-deep.js";\nexport const trim = (s: string): string => noted(s.trimEnd());\n',
+			);
+			commit("change the .mts sibling");
+			expect(run("--touched-by", "HEAD").out).toContain(
+				`${LIB_CORE} (through ${MTS_LIB})`,
+			);
 		});
 
 		it("says nothing where the commit reworded a rule file no measured guard prints (#1914)", () => {

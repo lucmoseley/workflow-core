@@ -65,9 +65,7 @@ function gateStamp(record) {
 	if (record) keyAtStart();
 	const stamped = () => {
 		const file = orFallback(() => gatesStampFile(), null);
-		if (file === null) return null;
-		const at = keyAtStart();
-		return at === null ? null : readGatesStamp(file, at);
+		return file === null ? null : readGatesStamp(file, keyAtStart);
 	};
 	if (!record) return { stamped };
 	return {

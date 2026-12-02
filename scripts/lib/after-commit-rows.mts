@@ -5,7 +5,6 @@ import { recordRed } from "./after-commit-notice-host.mts";
 import { TYPECHECK_ROW } from "./after-commit-run-file.mts";
 import { CHILD_MAX_BUFFER } from "./child-buffer.mts";
 import { EMPTY_TREE, scrubbedGitEnv, spawnGitSync } from "./git.js";
-import { noop } from "./noop.js";
 import type {
 	HookIo,
 	ProgramResult,
@@ -111,6 +110,12 @@ const checkerRow = (
 	},
 });
 
+function touchedByCommitted(script: string): AfterRow["run"] {
+	const row = touchedByRow(script);
+	return (io, programs) =>
+		row({ ...io, readTopLevel: io.committedTree }, programs);
+}
+
 function parentOf(io: AfterIo): string {
 	const r = spawnGitSync(
 		["rev-parse", "--verify", "-q", `${io.readCommitted()}^`],
@@ -119,7 +124,7 @@ function parentOf(io: AfterIo): string {
 	return r.status === 0 ? String(r.stdout).trim() : EMPTY_TREE;
 }
 
-export const AFTER_ROWS: AfterRow[] = [
+const AFTER_ROWS: AfterRow[] = [
 	{
 		id: "new-shared-faults",
 		script: `scripts/${PROGRAM_FILES.newSharedFaults}`,
@@ -132,14 +137,14 @@ export const AFTER_ROWS: AfterRow[] = [
 		script: `scripts/${PROGRAM_FILES.instructionSurface}`,
 		arm: { always: true },
 		policy: "warn",
-		run: touchedByRow(PROGRAM_FILES.instructionSurface),
+		run: touchedByCommitted(PROGRAM_FILES.instructionSurface),
 	},
 	{
 		id: "guard-registry",
 		script: `scripts/${PROGRAM_FILES.guardRegistry}`,
 		arm: { always: true },
 		policy: "warn",
-		run: touchedByRow(PROGRAM_FILES.guardRegistry),
+		run: touchedByCommitted(PROGRAM_FILES.guardRegistry),
 	},
 	{
 		id: TYPECHECK_ROW,
@@ -190,13 +195,9 @@ const existsIn =
 	(rel: string): boolean =>
 		fs.existsSync(path.join(io.cwd, rel));
 
-export function armedRows(
-	io: HookIo,
-	commit: string,
-	rows: AfterRow[] = AFTER_ROWS,
-): AfterRow[] {
+export function armedRows(io: HookIo, commit: string): AfterRow[] {
 	const paths = readCommitPaths(io, commit);
-	return rows.filter((row) => armed(row.arm, paths, [], existsIn(io)));
+	return AFTER_ROWS.filter((row) => armed(row.arm, paths, [], existsIn(io)));
 }
 
 export function runAfterCommit(
@@ -204,19 +205,19 @@ export function runAfterCommit(
 	{
 		commit,
 		write,
-		interrupted = async () => null,
+		interrupted,
 		committedTree,
-		rows = AFTER_ROWS,
+		rows,
 		programs = PROGRAMS,
-		ran = noop,
+		ran,
 	}: {
 		commit: string;
 		write: (fd: number, text: string) => void;
-		interrupted?: () => Promise<number | null>;
+		interrupted: () => Promise<number | null>;
 		committedTree: () => string;
-		rows?: AfterRow[];
+		rows: AfterRow[];
 		programs?: Programs;
-		ran?: (id: string) => void;
+		ran: (id: string) => void;
 	},
 ): Promise<number> {
 	const run: AfterIo = {
