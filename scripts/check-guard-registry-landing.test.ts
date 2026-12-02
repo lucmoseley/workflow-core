@@ -107,7 +107,7 @@ describe("--touched-by <rev>, the post-commit notice (#2375)", () => {
 			git("add", "-A", "--", rel, ...also);
 			git("commit", "-qm", `change ${rel}`, "--", rel, ...also);
 		};
-		return { root, commit };
+		return { root, git, commit };
 	}
 
 	const touched = (root: string) =>
@@ -131,9 +131,7 @@ describe("--touched-by <rev>, the post-commit notice (#2375)", () => {
 	});
 
 	it("names a guard whose library a merge brought in from its second parent (#6345)", () => {
-		const { root, commit } = anchoredRepo();
-		const git = (...args: string[]) =>
-			execFileSync("git", args, { cwd: root, encoding: "utf8" });
+		const { root, git, commit } = anchoredRepo();
 		git("checkout", "-qb", "side");
 		commit("scripts/lib/deny.sh", "deny() { exit 0; }\n");
 		git("checkout", "-q", "-");
@@ -148,6 +146,19 @@ describe("--touched-by <rev>, the post-commit notice (#2375)", () => {
 		expect(r.report).toContain(
 			"STALE-PROSE  scripts/guard-branch.sh (through scripts/lib/deny.sh)",
 		);
+	});
+
+	it("is OK for a merge whose second parent brought only files no guard hashes (#6345)", () => {
+		const { root, git, commit } = anchoredRepo();
+		git("checkout", "-qb", "side");
+		fs.mkdirSync(path.join(root, "docs"), { recursive: true });
+		commit("docs/note.md", "unrelated\n");
+		git("checkout", "-q", "-");
+		commit("scripts/lib/deny.sh", "deny() { exit 0; }\n");
+		git("merge", "--no-ff", "-qm", "merge side", "side");
+		const r = touched(root);
+		expect(r.code).toBe(0);
+		expect(r.json.warnings).toEqual([]);
 	});
 
 	it("is OK where the commit re-anchored what it changed", () => {
