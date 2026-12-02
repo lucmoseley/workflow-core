@@ -195,11 +195,13 @@ describe("the Node twin keeps step (#2792)", () => {
 	});
 
 	it("names the base alike, under the host root and outside it", () => {
-		expect(standardsBase(core)).toBe(run(core, "review_standards_base").stdout);
-		expect(standardsShown(standardsBase(dir), dir)).toBe(
+		expect(standardsBase(core, dir)).toBe(
+			run(core, "review_standards_base").stdout,
+		);
+		expect(standardsShown(standardsBase(dir, dir), dir)).toBe(
 			run(dir, "review_standards_base_shown").stdout,
 		);
-		expect(standardsShown(standardsBase(core), dir)).toBe(
+		expect(standardsShown(standardsBase(core, dir), dir)).toBe(
 			run(core, "review_standards_base_shown").stdout,
 		);
 	});
@@ -229,13 +231,37 @@ describe("the Node twin keeps step (#2792)", () => {
 
 	it("records an absent base as the bash twin logs it, and nothing where present", () => {
 		expect(run(core, "review_standards_log_missing_base").status).toBe(0);
-		const r = missingBase(core);
+		const r = missingBase(core, dir);
 		expect(r).toEqual({
 			what: "standards base absent — Standards axis reviewed without it",
 			detail: path.join(core, "docs", "code-standards-base.md"),
 		});
 		expect(readGuardErrorsLog(dir)).toContain(`${r?.what}`);
 		touch(core, "docs", "code-standards-base.md");
-		expect(missingBase(core)).toBeNull();
+		expect(missingBase(core, dir)).toBeNull();
+	});
+
+	it("names the core's base where the host only keeps a copy of its own", () => {
+		touch(core, "docs", "code-standards-base.md");
+		touch(dir, "docs", "code-standards-base.md");
+		const coreBase = path.join(core, "docs", "code-standards-base.md");
+		expect(standardsBase(core, dir)).toBe(coreBase);
+		expect(run(core, "review_standards_base").stdout).toBe(coreBase);
+	});
+
+	it("names workflow-core's own base over the pinned core's, so a review outlives the pin (#6330), beside the core's where the host only keeps a copy", () => {
+		touch(core, "docs", "code-standards-base.md");
+		touch(dir, "docs", "code-standards-base.md");
+		touch(dir, "self-plugin", "hooks", "hooks.json");
+		expect(standardsShown(standardsBase(core, dir), dir)).toBe(
+			"docs/code-standards-base.md",
+		);
+		expect(run(core, "review_standards_base_shown").stdout).toBe(
+			"docs/code-standards-base.md",
+		);
+		fs.rmSync(core, { recursive: true, force: true });
+		expect(standardsState(core, dir)).toBe("base");
+		expect(run(core, "review_standards_state").stdout).toBe("base");
+		expect(missingBase(core, dir)).toBeNull();
 	});
 });
