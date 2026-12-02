@@ -6,7 +6,7 @@ const { redReport } = require("./lib/after-commit-notice.js");
 const { short, takeRed } = require("./lib/after-commit-notice-host.mts");
 const {
 	readGitDirs,
-	readLiveTypechecks,
+	readOwnUnfinishedTypechecks,
 	TYPECHECK_WAIT_MS,
 } = require("./lib/after-commit-run-file.mts");
 const { sleepSync } = require("./lib/sleep-sync.mts");
@@ -31,10 +31,10 @@ function waitMs() {
 function waitOut(root, sid) {
 	const until = Date.now() + waitMs();
 	const gitDirs = readGitDirs(root);
-	let live = readLiveTypechecks(gitDirs, sid);
+	let live = readOwnUnfinishedTypechecks(gitDirs, sid);
 	while (live.length > 0 && Date.now() < until) {
 		sleepSync(POLL_MS);
-		live = readLiveTypechecks(gitDirs, sid);
+		live = readOwnUnfinishedTypechecks(gitDirs, sid);
 	}
 	return live;
 }

@@ -6,6 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { RunRecord } from "./lib/after-commit-run-file.mts";
 import { readText } from "./lib/file-read.js";
 import { runCore } from "./lib/guard-core-testkit";
 import { chargeMb } from "./lib/launch-charge.js";
@@ -155,11 +156,16 @@ function buildHookedRepo({
 		return { ...r, sha: git("rev-parse", "HEAD").stdout.trim() };
 	};
 	const head = () => git("rev-parse", "HEAD").stdout.trim();
-	const readRun = (): {
-		pid: number;
-		commit: string;
-		session: string | null;
-	} | null => {
+	const gitDir = path.join(repo.root, ".git");
+	const recordedFor = (session: string) =>
+		fs
+			.readdirSync(gitDir)
+			.filter((name) => name.startsWith(RUN_FILE) && !name.endsWith(".done"))
+			.some((name) => {
+				const got = readText(path.join(gitDir, name));
+				return got.state === "read" && got.data.includes(session);
+			});
+	const readRun = (): RunRecord | null => {
 		const got = readText(path.join(repo.root, ".git", RUN_FILE));
 		return got.state === "read" ? JSON.parse(got.data) : null;
 	};
@@ -206,6 +212,7 @@ function buildHookedRepo({
 		redFile,
 		stop,
 		stopHeld,
+		recordedFor,
 	};
 }
 
@@ -448,6 +455,7 @@ describe("the after-commit type-check (#6226)", () => {
 				typecheck: `${UNTIL_GATE}; echo "${RED_LINE}"; exit 1`,
 			});
 			const r = repo.commit({ ext: "js" });
+			expect(repo.recordedFor(SID)).toBe(true);
 
 			const held = repo.stopHeld(SETTLE_MS);
 			await repo.started(r.sha);

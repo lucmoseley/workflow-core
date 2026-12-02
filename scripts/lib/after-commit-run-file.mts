@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { orFallback } from "./caught.js";
+import { ignoreFailure, orFallback } from "./caught.js";
 import { readText } from "./file-read.js";
 import { spawnGitSync } from "./git.js";
 import { asObject } from "./json-shape.mts";
@@ -74,15 +74,21 @@ function readPending(gitDir: string): RunRecord[] {
 		.filter(
 			(name) => name.startsWith(`${RUN_FILE}.`) && name.endsWith(".pending"),
 		)
-		.flatMap((name) => readRun(path.join(gitDir, name)) ?? []);
+		.flatMap((name) => {
+			const file = path.join(gitDir, name);
+			const pending = readRun(file);
+			if (pending && isRunner(pending.pid)) return [pending];
+			ignoreFailure(() => fs.rmSync(file));
+			return [];
+		});
 }
 
-function typecheckUnran(gitDir: string, pid: number): boolean {
+function isTypecheckUnran(gitDir: string, pid: number): boolean {
 	const done = readText(doneFileOf(gitDir, pid));
 	return done.state === "read" && unrunIn(done.data).includes(TYPECHECK_ROW);
 }
 
-export function readLiveTypechecks(
+export function readOwnUnfinishedTypechecks(
 	gitDirs: string[],
 	sid: string,
 ): RunRecord[] {
@@ -90,10 +96,10 @@ export function readLiveTypechecks(
 		const pending = readPending(gitDir);
 		const run = readRun(path.join(gitDir, RUN_FILE));
 		const claimed =
-			run?.session === sid && typecheckUnran(gitDir, run.pid) ? [run] : [];
+			run?.session === sid && isTypecheckUnran(gitDir, run.pid) ? [run] : [];
 		const unclaimed = pending.filter(
 			(p) => p.session === sid && p.pid !== run?.pid,
 		);
-		return [...claimed, ...unclaimed].filter((r) => isRunner(r.pid));
+		return [...claimed.filter((r) => isRunner(r.pid)), ...unclaimed];
 	});
 }

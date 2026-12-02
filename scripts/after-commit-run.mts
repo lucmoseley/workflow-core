@@ -205,6 +205,11 @@ async function runDetached({
 		);
 	} finally {
 		if (isolated) removeIsolated(toplevel, isolated, UNHEARD);
+		const gitDir = readHookGitDir(cwd, env);
+		if (gitDir)
+			ignoreFailure(() =>
+				fs.rmSync(pendingFileOf(gitDir, process.pid), { force: true }),
+			);
 		const ours = claimed;
 		if (ours) {
 			ignoreFailure(() => fs.rmSync(ours.doneFile));
