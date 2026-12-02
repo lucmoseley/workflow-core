@@ -13,7 +13,7 @@ const {
 } = require("./guard-verdict.js");
 const {
 	parseCommand,
-	substitutionChains,
+	substitutionSteps,
 	walkCommands,
 } = require("./shell-parse.js");
 const {
@@ -173,29 +173,33 @@ function judge(run, cmd, parsed) {
 	for (const script of scriptTexts(run, cmd)) judgeScript(run, cmd, script);
 }
 
-/** @type {WeakMap<Parsed, ReturnType<typeof substitutionChains>["chains"]>} */
-const CHAINS = new WeakMap();
+const GLUED_SUBSTITUTION = "{_}";
+
+/** @type {WeakMap<Parsed, ReturnType<typeof substitutionSteps>>} */
+const STEPS = new WeakMap();
 
 /** @param {Parsed} parsed */
-function chainsOf(parsed) {
-	let chains = CHAINS.get(parsed);
-	if (chains === undefined) {
-		chains = substitutionChains(parsed).chains;
-		CHAINS.set(parsed, chains);
+function stepsOf(parsed) {
+	let steps = STEPS.get(parsed);
+	if (steps === undefined) {
+		steps = substitutionSteps(parsed);
+		STEPS.set(parsed, steps);
 	}
-	return chains;
+	return steps;
 }
 
 /**
- * #5980, #6162
+ * #5980
  * @param {Run} run
  * @param {Command} cmd
  * @param {Parsed} parsed
  */
 function judgeGluedAt(run, cmd, parsed) {
-	const chain = chainsOf(parsed).get(cmd.segIdx);
-	if (chain?.members[0] !== cmd.segIdx) return;
-	const glued = chain.members.map((m) => parsed.segments[m]).join("{_}");
+	const steps = stepsOf(parsed).get(cmd.segIdx);
+	if (steps === undefined) return;
+	const glued = [cmd.segIdx, ...steps.map((s) => s.next)]
+		.map((m) => parsed.segments[m])
+		.join(GLUED_SUBSTITUTION);
 	judgeText(run, cmd, [glued]);
 }
 

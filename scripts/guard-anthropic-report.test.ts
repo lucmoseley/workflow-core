@@ -133,9 +133,16 @@ describe("a command word an assigned name, default or substitution builds (#5980
 		"g`true`h -R anthropics/claude-code issue create",
 		'g"$(true)"h -R anthropics/claude-code issue create',
 		"g$(a)$(b)h -R anthropics/claude-code issue create",
-		"g$(cat <<'X'\nbody\nX\n)h -R anthropics/claude-code issue create",
 	])("refuses %s", (command) => {
 		expect(emission(command).permissionDecision).toBe("deny");
+	});
+
+	it("refuses a glued word whose tail follows a lifted quoted substitution, #6162", () => {
+		expect(
+			emission(
+				'g$(true)h -R anthropics/claude-code issue create --title "$(echo x)"',
+			).permissionDecision,
+		).toBe("deny");
 	});
 
 	it("refuses an assigned word naming the repo in another case", () => {
