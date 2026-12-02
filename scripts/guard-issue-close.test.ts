@@ -8,7 +8,7 @@ import { readFailOpenRecords } from "./guard-log-fixture";
 import { digestOf } from "./lib/census-digest.js";
 import { coreFile, seenFrom } from "./lib/core-path-testkit";
 import { asRecorded, GRAPHQL_FAKE } from "./lib/gh-fake";
-import { installStubServer, stubGhScript } from "./lib/gh-stub";
+import { GH_STUB_LABEL, stubGhScript } from "./lib/gh-stub";
 import { committedRepoTemplate, defineTemplate } from "./lib/git-fixture";
 import {
 	buildBashPayload,
@@ -17,15 +17,19 @@ import {
 } from "./lib/pretool-guard-testkit";
 import { readRuleText } from "./lib/rule-text.js";
 import { shellQuote } from "./lib/sh-quote.mts";
+import { installStubServer } from "./lib/stub-server-kit";
 
 const CORE = "guard-issue-close";
 
 const CARD_TITLE = "id-match — Build the hostel ID-matching layer";
 
-const graphqlServer = installStubServer(`${GRAPHQL_FAKE}
+const graphqlServer = installStubServer(
+	`${GRAPHQL_FAKE}
 const closed = JSON.parse(require("node:fs").readFileSync(env.GH_GRAPHQL_CLOSED, "utf8"));
 serveHandlerAnswer(answerGraphql(argv, closed, []));
-`);
+`,
+	{ label: GH_STUB_LABEL },
+);
 
 let dir: string;
 let config: string;

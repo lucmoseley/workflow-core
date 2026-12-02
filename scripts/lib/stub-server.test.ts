@@ -5,13 +5,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { buildHandlerPort, buildServerClient } from "./gh-server-stub.js";
 import {
+	buildHandlerPort,
+	GH_STUB_LABEL,
 	installGhStubServer,
-	installStubServer,
-	serveGhStub,
 	stubGhScript,
 } from "./gh-stub";
+import { buildServerClient } from "./stub-server.js";
+import { installStubServer, serveStub } from "./stub-server-kit";
 
 const HANDLER = String.raw`
 if (argv[0] === "echo") { out(JSON.stringify({ argv, cwd, stdin, sb: env.SB }) + "\n"); err("on stderr\n"); exit(3); }
@@ -22,7 +23,7 @@ out("fell through\n");
 `;
 
 const stubGh = installGhStubServer(HANDLER);
-const server = installStubServer(HANDLER);
+const server = installStubServer(HANDLER, { label: "test stub" });
 
 let dir: string;
 beforeEach(() => {
@@ -81,10 +82,17 @@ it("refuses, exit 1, an answer holding a NUL, naming why, rather than misalignin
 	expect(r.stderr).toBe(
 		"gh stub: the handler answered a NUL, which the wire cannot carry\n",
 	);
+	expect(
+		spawnSync(stubGhScript(dir, server().script).gh, ["nul"], {
+			encoding: "utf8",
+		}).stderr,
+	).toBe(
+		"test stub: the handler answered a NUL, which the wire cannot carry\n",
+	);
 });
 
 it("exits 70 naming the port where no server answers", async () => {
-	const gone = await serveGhStub(HANDLER);
+	const gone = await serveStub(HANDLER, { label: GH_STUB_LABEL });
 	await gone.close();
 	const port = /tcp\/127\.0\.0\.1\/(\d+)/.exec(gone.script)?.[1];
 	const r = spawnSync(stubGhScript(dir, gone.script).gh, ["echo"], {
@@ -92,11 +100,11 @@ it("exits 70 naming the port where no server answers", async () => {
 	});
 	expect(r.status).toBe(70);
 	expect(r.stderr).toBe(`gh stub: no answer from the server on port ${port}\n`);
-	const labelled = buildServerClient(gone.port, { label: "claude judge fake" });
+	const labelled = buildServerClient(gone.port, { label: "test stub" });
 	expect(
 		spawnSync(stubGhScript(dir, labelled).gh, ["echo"], { encoding: "utf8" })
 			.stderr,
-	).toBe(`claude judge fake: no answer from the server on port ${port}\n`);
+	).toBe(`test stub: no answer from the server on port ${port}\n`);
 });
 
 it("answers in-process as the served gh does, for the same handler and call (#5148)", () => {
@@ -139,6 +147,7 @@ it("answers in-process as the served gh does, for the same handler and call (#51
 
 it("sends stdin on every call, under the variables it exports, where the client reads stdin always (#6153)", () => {
 	const script = buildServerClient(server().port, {
+		label: "test stub",
 		stdin: "always",
 		env: { SB: "it's set" },
 	});
