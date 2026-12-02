@@ -32,7 +32,10 @@ type CaseState =
 	| PatternState
 	| { at: "arm" };
 
-const patternStart = (): PatternState => ({ at: "pattern", atStart: true });
+const buildPatternStart = (): PatternState => ({
+	at: "pattern",
+	atStart: true,
+});
 
 export class BodyWords {
 	cases: CaseState[] = [];
@@ -64,10 +67,18 @@ export class BodyWords {
 			const c = text.charAt(j);
 			if (c === "#" && !this.word) this.inComment = true;
 			else if (BLANKS.includes(c)) this.endWord();
-			else if (";&|".includes(c) && !this.isRedirect(c, text.charAt(j + 1)))
+			else if (this.closesCaseBefore(c, text.charAt(j + 1))) {
+				this.endWord();
+				j--;
+			} else if (";&|".includes(c) && !this.isRedirect(c, text.charAt(j + 1)))
 				j += this.feedOperator(text, j);
 			else this.word += c;
 		}
+	}
+
+	closesCaseBefore(c: string, next: string): boolean {
+		const redirect = "<>".includes(c) || (c === "&" && next === ">");
+		return redirect && this.bare && this.word === "esac";
 	}
 
 	isRedirect(c: string, next: string): boolean {
@@ -79,10 +90,19 @@ export class BodyWords {
 		this.bare = false;
 	}
 
-	endWord(newline = false): void {
-		const { word, bare } = this;
+	resetWord(): void {
 		this.word = "";
 		this.bare = true;
+	}
+
+	atCommandLevel(): boolean {
+		const own = this.ownCase();
+		return !own || own.at === "arm";
+	}
+
+	endWord(newline = false): void {
+		const { word, bare } = this;
+		this.resetWord();
 		if (word) this.takeWord(bare ? word : null);
 		if (newline) this.endLine();
 	}
@@ -90,8 +110,7 @@ export class BodyWords {
 	endLine(): void {
 		this.inComment = false;
 		this.named = false;
-		const own = this.ownCase();
-		if (!own || own.at === "arm") this.next = "command";
+		if (this.atCommandLevel()) this.next = "command";
 	}
 
 	takeWord(word: string | null): void {
@@ -104,14 +123,14 @@ export class BodyWords {
 	takeHeaderWord(subjectRead: boolean, word: string | null): void {
 		this.setCase(
 			subjectRead && word === "in"
-				? patternStart()
+				? buildPatternStart()
 				: { at: "header", subjectRead: true },
 		);
 	}
 
 	takePatternWord(own: PatternState, word: string | null): void {
 		if (own.atStart && word === "esac") this.closeCase();
-		else own.atStart = false;
+		else this.setCase({ at: "pattern", atStart: false });
 	}
 
 	takeCommandWord(word: string | null): void {
@@ -146,10 +165,10 @@ export class BodyWords {
 		if (own?.at === "pattern") return 0;
 		const run = /^;;&?|^;&/.exec(text.slice(j))?.[0];
 		if (own?.at === "arm" && run) {
-			this.setCase(patternStart());
+			this.setCase(buildPatternStart());
 			return run.length - 1;
 		}
-		if (!own || own.at === "arm") this.next = "command";
+		if (this.atCommandLevel()) this.next = "command";
 		return 0;
 	}
 
@@ -157,7 +176,7 @@ export class BodyWords {
 		const own = this.ownCase();
 		if (own?.at === "pattern") {
 			const leading = own.atStart && !this.word;
-			own.atStart = false;
+			this.setCase({ at: "pattern", atStart: false });
 			if (leading) return "pattern";
 		}
 		this.defining = this.word
@@ -172,8 +191,7 @@ export class BodyWords {
 		if (!this.defining) return;
 		this.defining = false;
 		this.next = "command";
-		this.word = "";
-		this.bare = true;
+		this.resetWord();
 	}
 
 	feedCloseParen(): ParenRole {

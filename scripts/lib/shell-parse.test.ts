@@ -513,6 +513,14 @@ describe("walkCommands", () => {
 		['echo "$(time -p -- case a in a) git push;; esac)"', ["git push"]],
 		['echo "$(echo time case a in a) b"', ["echo time case a in a"]],
 		['echo "$(for case in a; do x; done) b"', ["x"]],
+		[
+			'echo "$(case a in a) x;; esac>f)"; git push; echo ")"',
+			["x", "git push"],
+		],
+		['echo "$(case a in a) x;; esac>f; git push)"', ["x", "git push"]],
+		['echo "$(case a in a) x;; esac<f; git push)"', ["x", "git push"]],
+		['echo "$(case a in a) x;; esac>&2; git push)"', ["x", "git push"]],
+		['echo "$(case a in a) x;; esac&>f; git push)"', ["x", "git push"]],
 		['echo "$(a) b"', ["a"]],
 		['x="$(y)"', ["y"]],
 	])(
@@ -535,6 +543,16 @@ describe("walkCommands", () => {
 		"still walks an arm past a parenthesis no case pattern opened: %s (#6378)",
 		(command, run) => {
 			expect(walkMap(command, (c) => c.words.join(" "))).toContain(run);
+		},
+	);
+
+	it.each([
+		"case a in a) x;; esac>f; git push",
+		"case a in a) x;; esac&>f; git push",
+	])(
+		"reads an esac with a redirect glued on as esac: %s (#6406)",
+		(command) => {
+			expect(walkMap(command, (c) => c.words.join(" "))).toContain("git push");
 		},
 	);
 
@@ -817,6 +835,12 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	it("seeds from the payload's cwd, else this process's own", () => {
 		expect(cwds("gh x")).toEqual(["gh=/start"]);
 		expect(cwds("gh x", null)).toEqual([`gh=${SHARED}`]);
+	});
+
+	it("keeps a quoted substitution's cd off a pipeline or background neighbour (#6406)", () => {
+		expect(cwds('echo "$(cd /x | git push)"')).toContain("git=/start");
+		expect(cwds('echo "$(cd /x & git push)"')).toContain("git=/start");
+		expect(cwds('echo "$(cd /x && git push)"')).toContain("git=/x");
 	});
 
 	it("moves after a cd, absolute or relative, and not before the cd's own callback", () => {

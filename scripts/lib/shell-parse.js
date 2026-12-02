@@ -2526,7 +2526,7 @@ function stepCaseWords(scan, words, gluedFirst) {
 			own.subjectRead = true;
 			continue;
 		}
-		if (own.atListStart && word === "esac") {
+		if (own.atListStart && closerOf(word) === "esac") {
 			scan.cases.pop();
 			return false;
 		}
@@ -2553,8 +2553,8 @@ function caseCommand(scan, segment) {
 
 /** @param {string} word */
 function closerOf(word) {
-	if (/^\}(?=$|[<>])/.test(word)) return "}";
-	return CLOSERS.has(word) ? word : undefined;
+	const head = word.split(/[<>]|&>/, 1)[0] ?? word;
+	return CLOSERS.has(head) ? head : undefined;
 }
 
 /** @param {string[]} words */
