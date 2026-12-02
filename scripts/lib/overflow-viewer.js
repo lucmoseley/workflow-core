@@ -473,8 +473,9 @@ function createViewer(io) {
 }
 
 /**
- * @param {{stdin: Pick<import("node:tty").ReadStream, "setRawMode"|"resume"|"setEncoding"|"on">,
- *   stdout: Pick<import("node:tty").WriteStream, "write"|"on"|"columns"|"rows">,
+ * @param {{stdin: import("./terminal-hold.js").HeldInput & Pick<import("node:events").EventEmitter, "on">,
+ *   stdout: import("./terminal-hold.js").HeldOutput & Pick<import("node:events").EventEmitter, "on">
+ *     & {columns?: number, rows?: number},
  *   proc: Pick<import("node:events").EventEmitter, "on"> & {exit: (code: number) => void},
  *   reply: (run: RunRecord, text: string) => {jobId: string}|{why: string},
  *   stop: (run: RunRecord) => {ok: true, said: string}|{ok: false, why: string},

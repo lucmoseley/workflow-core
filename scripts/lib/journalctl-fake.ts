@@ -37,6 +37,11 @@ export const ONE_BOOT: FakeBoot = {
 	to: Date.parse("2100-01-01T00:00:00Z"),
 };
 
+export const ONE_BOOT_DASHED = ONE_BOOT.id.replace(
+	/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,
+	"$1-$2-$3-$4-$5",
+);
+
 export function writeJournalctl(
 	dir: string,
 	lines: string[],

@@ -12,15 +12,10 @@ import {
 	splitCheckout,
 } from "./guard-core-testkit";
 import { treePorts } from "./guard-host-ports.js";
+import { fakeKitContext } from "./kit-context-fake";
 import { readRuleText } from "./rule-text.js";
 import { COLLECTED_TEST, isTestKind } from "./test-kind.mts";
-
-const { decide } = require("./test-rules-inject.js") as {
-	decide: (
-		file: string,
-		ctx: { tree: () => { repoRel: (file: string) => string | null } },
-	) => unknown;
-};
+import { decide } from "./test-rules-inject.js";
 
 let dir: string;
 let repo: string;
@@ -34,9 +29,17 @@ beforeAll(() => {
 afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 const judged = (file: string) =>
-	decide(`${repo}/${file}`, {
-		tree: () => treePorts(repo),
-	});
+	decide(
+		`${repo}/${file}`,
+		fakeKitContext({
+			...treePorts(repo),
+			env: {},
+			exists: () => false,
+			isFile: () => false,
+			session: "s-fake",
+			tree: () => treePorts(repo),
+		}),
+	);
 
 const RULES = {
 	injectRules: ["test-run-cost", "test-time-seam", "test-reads-visible"],

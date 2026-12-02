@@ -855,13 +855,13 @@ describe("§W's CI table — the #6115 rows", () => {
 		return local.slice(start, local.indexOf("\n\n", start));
 	})();
 
-	it("names the JSDoc-any count, which CI runs as --list and the commit gate refuses", () => {
+	it("names the JSDoc-any count, which CI runs as --list --warn and the commit gate refuses", () => {
 		expect(table).toContain("`scripts/check-jsdoc-any.mts`");
 		expect(read(".github/workflows/ci.yml")).toContain(
 			"run: npm run check:jsdoc-any",
 		);
 		expect(JSON.parse(read("package.json")).scripts["check:jsdoc-any"]).toBe(
-			"node scripts/check-jsdoc-any.mts --list",
+			"node scripts/check-jsdoc-any.mts --list --warn",
 		);
 		expect(GATES.find((g) => g.id === "jsdoc-any")?.policy).toBe("gate");
 	});

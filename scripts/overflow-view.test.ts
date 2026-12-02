@@ -153,9 +153,9 @@ function openTerminal(over: Partial<Parameters<typeof openViewer>[0]> = {}) {
 		(run: RunRecord) => { ok: true; said: string } | { ok: false; why: string }
 	>(() => ({ ok: true, said: "headless run 0000000b stopped" }));
 	const close = openViewer({
-		stdin: stdin as never,
-		stdout: stdout as never,
-		proc: proc as never,
+		stdin,
+		stdout,
+		proc,
 		reply,
 		stop,
 		reportCrash: (err) => {

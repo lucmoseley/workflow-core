@@ -349,8 +349,7 @@ export const SPEC: CheckSpec = {
 			total += sites.length;
 			const message = `${rel} carries ${sites.length} JSDoc \`any\`: ${sites.map((s) => siteLine(rel, s)).join(", ")}. ${REMEDY}`;
 			const data = { file: rel, count: sites.length, sites };
-			if (listing) ctx.warn("JSDOC-ANY", message, data);
-			else ctx.fail("JSDOC-ANY", message, data);
+			ctx.fail("JSDOC-ANY", message, data);
 			if (listing)
 				for (const site of sites) ctx.say(`  ${siteLine(rel, site)}`);
 		}
