@@ -6,7 +6,9 @@ import {
 	didNotRun,
 	dropLedger,
 	noteClaimed,
+	notePid,
 	noteRan,
+	noteReported,
 	readArmed,
 	short,
 	takeLeftover,
@@ -128,6 +130,7 @@ async function runDetached({
 	commit: string;
 	ledger: string;
 }): Promise<void> {
+	ignoreFailure(() => notePid(ledger, process.pid));
 	ignoreFailure(() => os.setPriority(NICENESS));
 	const recordAs: RecordAs = (sid, text) => {
 		const left = recordOrReturn(
@@ -202,6 +205,7 @@ async function runDetached({
 				why = `a signal stopped ${[...stopped].join(", ")}'s own process`;
 			record(didNotRun(commit, unrun, why));
 		}
+		noteReported(ledger);
 	} catch (e) {
 		report();
 		record(
@@ -211,6 +215,7 @@ async function runDetached({
 				`it threw: ${caught(e).message.split("\n")[0]}`,
 			),
 		);
+		noteReported(ledger);
 	} finally {
 		dropLedger(ledger);
 		if (isolated) removeIsolated(toplevel, isolated, UNHEARD);
