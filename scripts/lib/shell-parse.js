@@ -38,7 +38,7 @@ const {
 	stepDirs,
 } = require("./shell-dirs.js");
 const { endRun, trimEndRun } = require("./trim-run.mts");
-const { Lexer, SPACE, NAME, backtickEnd } = require("./shell-lexer.js");
+const { Lexer, SPACE, backtickEnd } = require("./shell-lexer.js");
 const gitAlias = require("./git-alias.js");
 const {
 	CONFIG_FILE_VARS,
@@ -954,6 +954,7 @@ function parseVarRef(s) {
 	return { name: m[0], rest: s.slice(m[0].length) };
 }
 
+const NAME = "[A-Za-z_][A-Za-z0-9_]*";
 const NAME_RE = new RegExp(`^${NAME}$`);
 const NAME_PREFIX_RE = new RegExp(`^${NAME}`);
 
