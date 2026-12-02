@@ -2105,6 +2105,15 @@
 		"route": "Direct, alongside the figure it retires; the checker exempts it from its own scan",
 		"consumes": null
 	},
+	"docs/memwatch-minute-fields.md": {
+		"section": "Governance & process docs",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": "memwatch minute line fields: each field of ~/memwatch-minute.jsonl, read by the rules in docs/environment.md §4",
+		"route": "Direct; re-verify against its writer ~/memwatch.sh, outside this repo, never from recall",
+		"consumes": null,
+		"reader": "agent"
+	},
 	"docs/new-repo.md": {
 		"section": "Governance & process docs",
 		"class": "source-of-truth",

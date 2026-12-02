@@ -6,6 +6,7 @@ import {
 	NO_FILE_URL_LINE,
 	NO_FORM_LINE,
 } from "./chrome-child.js";
+import type { DesktopSummary } from "./desktop-helper.mts";
 import { STOP_REASONS } from "./desktop-rules.mts";
 import { asObject } from "./json-shape.mts";
 
@@ -56,11 +57,11 @@ export const desktopStandingLines = (helper: string, browser: boolean) =>
 
 const STOP_REASON_SET = new Set<unknown>(STOP_REASONS);
 
-type ReadReport =
+type ParsedReport =
 	| { report: Record<string, unknown> }
 	| { why: string; absent: boolean };
 
-function readReport(text: unknown): ReadReport {
+function parseReport(text: unknown): ParsedReport {
 	if (typeof text !== "string")
 		return { why: "the child gave no report", absent: true };
 	const trimmed = text.trim().replace(/^```(?:json)?/, "");
@@ -88,27 +89,6 @@ function readReport(text: unknown): ReadReport {
 	return { report };
 }
 
-interface OpenedWindow {
-	hwnd: number;
-	process: string;
-}
-
-interface DesktopSummary {
-	windowsLeftOpen: OpenedWindow[];
-	screenshot: string | null;
-	repeatStopped: boolean;
-	refusedHelper: boolean;
-	stepsDone: number;
-}
-
-export const NO_SUMMARY: DesktopSummary = {
-	windowsLeftOpen: [],
-	screenshot: null,
-	repeatStopped: false,
-	refusedHelper: false,
-	stepsDone: 0,
-};
-
 export interface DesktopEnd {
 	sessionId: string;
 	row: Record<string, unknown> | undefined;
@@ -125,7 +105,7 @@ const forcedStop = (summary: DesktopSummary) => {
 	return {};
 };
 
-function resultOf(read: ReadReport, summary: DesktopSummary) {
+function resultOf(read: ParsedReport, summary: DesktopSummary) {
 	const helperFacts = {
 		...forcedStop(summary),
 		screenshot: summary.screenshot,
@@ -141,11 +121,12 @@ export function desktopOutcome(end: DesktopEnd) {
 	let out: Record<string, unknown>;
 	let reported = false;
 	if (row) {
-		const read = readReport(row.result);
+		const read = parseReport(row.result);
 		if ("why" in read) said.push(read.why);
 		reported = "report" in read;
 		out = { ...row, result: resultOf(read, summary) };
 	} else out = launcherRow(launcherEnd(end));
+	said.push(...summary.notes);
 	if (summary.windowsLeftOpen.length > 0)
 		said.push(
 			`the child left ${summary.windowsLeftOpen.length} window(s) it opened: ${summary.windowsLeftOpen.map((w) => `${w.process} (${w.hwnd})`).join(", ")}.`,

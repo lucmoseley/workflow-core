@@ -23,8 +23,8 @@ import {
 	desktopLimits,
 	desktopOutcome,
 	desktopStandingLines,
-	NO_SUMMARY,
 } from "./lib/desktop-child.mts";
+import { emptySummary } from "./lib/desktop-helper.mts";
 import { writeDesktopPowershell } from "./lib/desktop-powershell-fake";
 import {
 	installJudgeFake,
@@ -1249,7 +1249,7 @@ describe("desktop", () => {
 		expect(env.WFC_DESKTOP_RUN).toBe(cwd);
 	});
 
-	it("returns the single-line envelope with windowsLeftOpen, the typed result and the helper's own screenshot", () => {
+	it("returns the single-line envelope with windowsLeftOpen and the typed result, its screenshot the helper's and null where the child acted on no window", () => {
 		writeTurns([[report()]]);
 		const out = row(desktop(["--screens", "1", "--prompt-file", brief()]));
 		expect(out).toMatchObject({
@@ -1358,9 +1358,10 @@ describe("desktop", () => {
 	});
 
 	describe("the result's stopReason", () => {
-		const outcome = (summary: {
+		const envelope = (summary: {
 			repeatStopped: boolean;
 			refusedHelper: boolean;
+			notes?: string[];
 		}) =>
 			JSON.parse(
 				desktopOutcome({
@@ -1371,6 +1372,7 @@ describe("desktop", () => {
 					summary: {
 						windowsLeftOpen: [],
 						screenshot: null,
+						notes: [],
 						stepsDone: 0,
 						...summary,
 					},
@@ -1379,7 +1381,11 @@ describe("desktop", () => {
 					failed: undefined,
 					said: [],
 				}).stdout,
-			).result.stopReason;
+			);
+		const outcome = (summary: {
+			repeatStopped: boolean;
+			refusedHelper: boolean;
+		}) => envelope(summary).result.stopReason;
 
 		it("is refused_helper where the helper refused an act, whatever the child said", () => {
 			expect(outcome({ repeatStopped: false, refusedHelper: true })).toBe(
@@ -1398,6 +1404,17 @@ describe("desktop", () => {
 				"done",
 			);
 		});
+
+		it("carries the helper's own notes into the envelope's notes", () => {
+			const { notes } = envelope({
+				repeatStopped: false,
+				refusedHelper: false,
+				notes: ["the window list could not be read (x)."],
+			});
+			expect(notes).toContain(
+				"claude-child: the window list could not be read (x).",
+			);
+		});
 	});
 
 	describe("a run cut off at its turn limit", () => {
@@ -1414,6 +1431,7 @@ describe("desktop", () => {
 					screenshot: "/run/screen-2.png",
 					repeatStopped: false,
 					refusedHelper: false,
+					notes: [],
 					stepsDone,
 				},
 				limitMs: undefined,
@@ -1440,7 +1458,7 @@ describe("desktop", () => {
 				desktopOutcome({
 					sessionId: "s",
 					row: quiet,
-					summary: NO_SUMMARY,
+					summary: emptySummary(),
 					limitMs: undefined,
 					killedBy: undefined,
 					failed: undefined,

@@ -1,5 +1,5 @@
 import net from "node:net";
-import { orFallback } from "./caught.js";
+import { caught, orFallback } from "./caught.js";
 import { asObject } from "./json-shape.mts";
 import { noop } from "./noop.js";
 
@@ -31,9 +31,9 @@ export function serveHelper(
 			queue = turn.catch(noop);
 			turn.then(
 				(reply) => conn.end(`${JSON.stringify(reply)}\n`),
-				(e) =>
+				(e: unknown) =>
 					conn.end(
-						`${JSON.stringify({ ok: false, verb, failed: String(e) })}\n`,
+						`${JSON.stringify({ ok: false, verb, failed: caught(e).message })}\n`,
 					),
 			);
 		});
