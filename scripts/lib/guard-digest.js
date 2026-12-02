@@ -183,8 +183,8 @@ function digestIn(view, rel) {
  * @param {{ hashed: Set<string> }} acc
  */
 function withImplicitRow(view, rel, closure, acc) {
-	const text = view.has(IMPLICIT_MANIFEST) ? readImplicitText(view) : undefined;
-	const row = text == null ? null : implicitRowOfText(view.key, text, rel);
+	const text = view.has(IMPLICIT_MANIFEST) ? readImplicitText(view) : null;
+	const row = text === null ? null : implicitRowOfText(view.key, text, rel);
 	if (row === null) return closure;
 	acc.hashed.add(IMPLICIT_MANIFEST);
 	return crypto
@@ -197,11 +197,11 @@ function withImplicitRow(view, rel, closure, acc) {
 
 /**
  * @param {TreeView} view
- * @returns {string | null | undefined}
+ * @returns {string | null}
  */
 function readImplicitText(view) {
 	try {
-		return view.read(IMPLICIT_MANIFEST)?.toString("utf8");
+		return view.read(IMPLICIT_MANIFEST)?.toString("utf8") ?? null;
 	} catch (e) {
 		if (e instanceof ReadFault) throw e;
 		return null;

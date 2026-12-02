@@ -223,6 +223,16 @@ describe("a guard's closure, read on disk in a plain directory", () => {
 		expect(sorted(unrowed.hashed)).toEqual(["scripts/post-write.sh"]);
 		expect(unrowed.digest).not.toBe(base.digest);
 	});
+
+	it("digests with no row where the implicit-behaviours manifest will not read (#6326)", () => {
+		const root = plainTree({ "scripts/post-write.sh": "exit 0\n" });
+		const unrowed = digestOf(root, "scripts/post-write.sh");
+		fs.mkdirSync(path.join(root, ".claude/implicit-behaviours.json"), {
+			recursive: true,
+		});
+		const unreadable = digestOf(root, "scripts/post-write.sh");
+		expect(unreadable.digest).toBe(unrowed.digest);
+	});
 });
 
 describe("a gate stack's digest stops at the gates it runs (#4456)", () => {
