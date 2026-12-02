@@ -2,7 +2,7 @@
 // #6217
 import fs from "node:fs";
 import path from "node:path";
-import { ignoreFailure } from "./lib/caught.js";
+import { prefixedFailOpenLogger } from "./lib/fail-open-logger.js";
 import { envelope } from "./lib/hook-envelope.js";
 import { sessionDir, sessionTree } from "./lib/host-root.js";
 import { readJobDir, shortJobId } from "./lib/job-paths.js";
@@ -13,11 +13,7 @@ import { writeFd } from "./lib/write-fd.js";
 
 const NO_ID = "<first eight characters of your session id>";
 
-async function logFailOpen(what: string, err: unknown): Promise<void> {
-	const core = await import("./lib/arbiter-core.js").catch(() => null);
-	if (core)
-		ignoreFailure(() => core.logError(`inject-job-scratch-path ${what}`, err));
-}
+const logFailOpen = prefixedFailOpenLogger("inject-job-scratch-path");
 
 function notice({
 	jobDir,
@@ -80,6 +76,6 @@ if (import.meta.main) {
 	try {
 		await main(readFdAll(0).toString("utf8"));
 	} catch (err) {
-		await logFailOpen("crashed", err);
+		logFailOpen("crashed", err);
 	}
 }

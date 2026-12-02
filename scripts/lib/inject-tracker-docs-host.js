@@ -1,6 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const { ignoreFailure } = require("./caught.js");
+const { failOpenLogger } = require("./fail-open-logger.js");
 const { asObject } = require("./json-shape.mts");
 const { trimEndRun } = require("./trim-run.mts");
 
@@ -91,15 +91,9 @@ function buildHostPorts(log) {
 	};
 }
 
-/**
- * @param {string} what
- * @param {string} [detail]
- */
-function logFailOpen(what, detail) {
-	ignoreFailure(() =>
-		require("./arbiter-core.js").logError("inject-tracker-docs", what, detail),
-	);
-}
+/** @param {string} what @param {string} [detail] */
+const logFailOpen = (what, detail) =>
+	failOpenLogger("inject-tracker-docs")?.(what, detail);
 
 module.exports = {
 	buildHostPorts,

@@ -52,6 +52,7 @@ const SPARE_PATH: string = poolMember(
 
 beforeEach(() => {
 	dir = fs.mkdtempSync(path.join(os.tmpdir(), "ctxbudget-"));
+	vi.stubEnv("CLAUDE_CONFIG_DIR", path.join(dir, "config"));
 	fs.mkdirSync(path.join(dir, "docs"), { recursive: true });
 	fs.mkdirSync(path.join(dir, ".claude", "skills"), { recursive: true });
 	fs.mkdirSync(path.join(dir, ".claude", "commands"), { recursive: true });
