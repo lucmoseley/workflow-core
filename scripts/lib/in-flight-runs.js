@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { pidAlive } = require("./arbiter-proc.js");
+const { vitestRunner } = require("./vitest-runner.js");
 const { caught, ignoreFailure } = require("./caught.js");
 const { asObject } = require("./json-shape.mts");
 const { noop } = require("./noop.js");
@@ -42,11 +43,7 @@ function laneOf(args) {
  * @param {string[]} args
  * @returns {string}
  */
-const commandOf = (args) =>
-	[
-		"npm run test",
-		...(args.length > 0 ? ["--", ...args.map(shellQuote)] : []),
-	].join(" ");
+const commandOf = (args) => [vitestRunner(), ...args.map(shellQuote)].join(" ");
 
 /**
  * @param {{ session: string, args: string[], queueDir?: string, pid?: number, clock?: () => number, warn?: (s: string) => void }} run
@@ -186,7 +183,7 @@ const stillInFlight = (runs) =>
  */
 function rerunRefusal(runs) {
 	const one = runs.length === 1;
-	return `Not run: ${stillInFlight(runs)}. A second bare \`npm run test\` reads the same files and repeats ${one ? "it" : "them"}. Wait for ${one ? "that run's notification" : "each run's notification"}, which brings its verdict, and act on that (#5716).`;
+	return `Not run: ${stillInFlight(runs)}. A second bare run reads the same files and repeats ${one ? "it" : "them"}. Wait for ${one ? "that run's notification" : "each run's notification"}, which brings its verdict, and act on that (#5716).`;
 }
 
 /**

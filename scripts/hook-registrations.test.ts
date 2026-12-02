@@ -317,6 +317,12 @@ const REGISTRATIONS: Registration[] = [
 	},
 	{
 		event: "SessionStart",
+		id: "scripts/export-compile-cache.sh",
+		matcher: null,
+		covers: [],
+	},
+	{
+		event: "SessionStart",
 		id: "scripts/inject-tracker-docs.js",
 		matcher: null,
 		covers: [],

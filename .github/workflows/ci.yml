@@ -35,6 +35,11 @@ on:
 permissions:
   contents: read
 
+# Not runner.temp, which workflow-level env cannot read:
+# https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#context-availability
+env:
+  NODE_COMPILE_CACHE: ${{ github.workspace }}/../node-compile-cache
+
 # Lint and Vitest are separate jobs, and Vitest a matrix of `--shard` jobs, so
 # a verdict lands in under 3 min once its jobs start (#2413, on the founder's
 # target captured at #2729). Minutes are free on the public repo (#1930), so

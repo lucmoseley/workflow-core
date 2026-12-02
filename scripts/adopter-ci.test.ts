@@ -12,7 +12,7 @@ import { renderLanderWorkflows } from "./lib/lander-workflows.js";
 import { noop } from "./lib/noop.js";
 import { resolveCore } from "./lib/resolve-core.js";
 import { runInProcess } from "./lib/run-in-process";
-import { parseJob, type Workflow } from "./lib/workflow-yaml-testkit";
+import { parseWorkflow } from "./lib/workflow-yaml-testkit";
 
 const SCRIPT = path.resolve(__dirname, "adopter-ci.js");
 const PERMISSIONS_CHECK = "scripts/check-workflow-permissions.js";
@@ -122,7 +122,7 @@ describe("the Node every core-owned workflow sets up", () => {
 			}).map(({ body }) => body),
 		];
 		const versions = bodies.flatMap((body) =>
-			Object.values((parseJob(body) as unknown as Workflow).jobs).flatMap((j) =>
+			Object.values(parseWorkflow(body).jobs).flatMap((j) =>
 				(j.steps ?? [])
 					.filter((s) => s.uses?.startsWith("actions/setup-node@"))
 					.map((s) => s.with?.["node-version"]),
@@ -133,9 +133,7 @@ describe("the Node every core-owned workflow sets up", () => {
 	});
 });
 
-const job = (
-	parseJob(renderCiWorkflow({ runner: "ubuntu-slim" })) as unknown as Workflow
-).jobs.ci;
+const job = parseWorkflow(renderCiWorkflow({ runner: "ubuntu-slim" })).jobs.ci;
 const steps = job?.steps ?? [];
 const pinStep = steps.find((s) => s.id === "core-pin");
 const coreCheckout = steps.find((s) => s.with?.path === ".workflow-core");

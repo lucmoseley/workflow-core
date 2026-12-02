@@ -267,7 +267,6 @@ describe("lib/suite-background.js", () => {
 			["setsid -f npm run test:py", "npm run test:py"],
 			["npm run test & disown", "npm run test"],
 			["npm run test & disown -h %1; echo done", "npm run test ; echo done"],
-			["sleep 1 & npm run test", "sleep 1 ; npm run test"],
 			[
 				"nohup scripts/bg-run.sh run s1 npm run test >/dev/null 2>&1 &",
 				"scripts/bg-run.sh run s1 npm run test >/dev/null 2>&1",
@@ -280,6 +279,53 @@ describe("lib/suite-background.js", () => {
 			],
 		])
 			expect(readFix(command), command).toBe(fix);
+	});
+
+	it("refuses the `&` that backgrounds the suite's own list or group, never a sibling's (#6139)", () => {
+		for (const command of [
+			"sleep 1 & npm run test",
+			"sleep 1 & disown; npm run test",
+			"npm run test; disown",
+		])
+			expect(verdict(command), command).toBe("allow");
+		for (const [command, fix] of [
+			["sleep 1 & npm run test &", "sleep 1 & npm run test"],
+			["npm run test && echo ok &", "npm run test && echo ok"],
+			["(npm run test) &", "(npm run test)"],
+			["(npm run test)& echo x", "(npm run test); echo x"],
+			["{ npm run test; } &", "{ npm run test; }"],
+			["{ npm run test & }", "{ npm run test ; }"],
+			["if true; then npm run test; fi &", "if true; then npm run test; fi"],
+			[
+				'echo "$(npm run test && echo ok &)"',
+				'echo "$(npm run test && echo ok)"',
+			],
+			["npm run test \\\n&", "npm run test \\\n"],
+			["npm run test \\\n&& echo &", "npm run test \\\n&& echo"],
+			[
+				'echo "$(npm run test -- -t a\\b &)"',
+				'echo "$(npm run test -- -t a\\b)"',
+			],
+			[
+				'echo "$(npm run test -- -t $(echo a) x &)"',
+				'echo "$(npm run test -- -t $(echo a) x)"',
+			],
+			[
+				'echo "$(npm run test -- -t `echo a` &)"',
+				'echo "$(npm run test -- -t `echo a`)"',
+			],
+			[
+				'echo "$(echo $(npm run test &) y)"',
+				'echo "$(echo $(npm run test) y)"',
+			],
+			['"nohup" npm run test', "npm run test"],
+			["n\\ohup npm run test", "npm run test"],
+			["npm run test & (disown)", "npm run test ; ( :)"],
+			["npm run test & { disown; }", "npm run test ; {  :; }"],
+		]) {
+			expect(readFix(command), command).toBe(fix);
+			expect(verdict(fix), fix).toBe("allow");
+		}
 	});
 
 	it("reads a detacher word only where its strip removes it (#5893)", () => {
@@ -296,7 +342,7 @@ describe("lib/suite-background.js", () => {
 		for (const [command, fix] of [
 			["nohup>log npm run test", ">log npm run test"],
 			["true &&nohup npm run test", "true &&npm run test"],
-			["npm run test & disown;", "npm run test ;"],
+			["npm run test & disown;", "npm run test"],
 			["npm run test & echo disowned", "npm run test ; echo disowned"],
 			["./nohup npm run test", "npm run test"],
 			["bin/setsid npm run test", "npm run test"],
@@ -348,8 +394,8 @@ describe("lib/suite-background.js", () => {
 				"watch -n 5 setsid npm run test; echo setsid",
 				"watch -n 5 npm run test; echo setsid",
 			],
-			["npm run test & builtin disown", "npm run test ; builtin"],
-			["npm run test & command disown", "npm run test ; command"],
+			["npm run test & builtin disown", "npm run test"],
+			["npm run test & command disown", "npm run test"],
 			["npm run test & echo \x1dnohup x", "npm run test ; echo \x1dnohup x"],
 		]) {
 			const reissue = readFix(command);
@@ -434,8 +480,12 @@ describe("lib/suite-background.js", () => {
 				`flock /l -c 'flock /m -c "echo \\"a & b\\"; npm run test"'`,
 			],
 			[
+				`flock /l -c "echo $(echo "x"); flock /m -c \\"flock /n -c 'npm run test &'\\""`,
+				`flock /l -c "echo $(echo "x"); flock /m -c \\"flock /n -c 'npm run test'\\""`,
+			],
+			[
 				`flock /l -c "echo \\w; flock /m -c \\"flock /n -c 'npm run test &'\\""`,
-				`flock /l -c "echo \\\\w; flock /m -c \\"flock /n -c 'npm run test'\\""`,
+				`flock /l -c "echo \\w; flock /m -c \\"flock /n -c 'npm run test'\\""`,
 			],
 		]) {
 			expect(readDenyReason(command).split("\n")[0], command).toBe(
@@ -461,7 +511,7 @@ describe("lib/suite-background.js", () => {
 				"watch -n 5 \"npm run test\" 'x & y'",
 				"watch -n 5 \"npm run test\" 'x ; y'",
 			],
-			["watch -n 5 npm run test '&' true", "watch -n 5 npm run test '' true"],
+			["watch -n 5 npm run test '&' true", "watch -n 5 npm run test ';' true"],
 		]) {
 			expect(cutFixLine(readDenyReason(command)), command).toBe(
 				`${SNAPSHOT_OPENER}${fix}`,
@@ -514,11 +564,11 @@ describe("lib/suite-background.js", () => {
 			`${write}\nnpm run test`,
 			`${unquoted}\nnpm run test`,
 			piped,
+			`${write}\nsleep 1 & npm run test`,
 		])
 			expect(verdict(command), command).toBe("allow");
 		for (const [command, fix] of [
 			[`${write}\nnpm run test &`, `${write}\nnpm run test`],
-			[`${write}\nsleep 1 & npm run test`, `${write}\nsleep 1 ; npm run test`],
 			[pipedAway, piped],
 			[`${timedBody}\ntimeout 600 npm run test`, `${timedBody}\nnpm run test`],
 		]) {
@@ -1017,6 +1067,10 @@ describe("lib/suite-background.js", () => {
 				'timeout 590 npm run test -- -t "$(timeout 590 npm run test)"',
 				'npm run test -- -t "$(npm run test)"',
 			],
+			[
+				'echo "`timeout 590 npm run test -- -t \\$x`"',
+				'echo "`npm run test -- -t \\$x`"',
+			],
 			["timeout 590 npm \\\nrun test", "npm \\\nrun test"],
 			[
 				'echo "x $(echo a \\\n&& timeout 590 npm run test)"',
@@ -1035,16 +1089,9 @@ describe("lib/suite-background.js", () => {
 			expect(readFix(command), command).toBe(fix);
 	});
 
-	it.each([
-		[
-			"a launch it cannot place",
-			'echo "`timeout 590 npm run test -- -t \\$x`"',
-		],
-		[
-			"an edit overlapping another",
-			'timeout 590 npm run test -- -t "$(timeout 590 npm run test)"  --queue',
-		],
-	])("re-issues %s as typed, and logs it (#5890)", (_, command) => {
+	it("re-issues an edit overlapping another as typed, and logs it (#5890)", () => {
+		const command =
+			'timeout 590 npm run test -- -t "$(timeout 590 npm run test)"  --queue';
 		const { output, logs } = runCore(
 			"guard-suite-background",
 			buildToolCall("Bash", { command }),
@@ -1234,24 +1281,20 @@ describe("its deliberate limits", () => {
 		expect(verdict(command)).toBe("allow");
 	});
 
-	it("strips a double-quoted script holding a quoted substitution as typed, so a detachment quoted deeper survives its re-issue (#5885)", () => {
-		const command = `flock /l -c "echo $(echo "x"); flock /m -c \\"flock /n -c 'npm run test &'\\""`;
-		expect(readDenyReason(command).split("\n")[0]).toBe(
-			`${SNAPSHOT_OPENER}${command}`,
-		);
-	});
-
 	it("reads a detachment past a tab-indented `<<-` terminator as heredoc body", () => {
 		expect(
 			verdict(["cat <<-EOF", "\tbody", "\tEOF", "npm run test &"].join("\n")),
 		).toBe("allow");
 	});
 
-	it("reads a second heredoc opened on one line as commands", () => {
-		const command = ["cat <<A <<B", "a", "A", "b &", "B", "npm run test"].join(
-			"\n",
-		);
-		expect(run(command)?.permissionDecision).toBe("deny");
+	it("passes a suite run by a shell function called with `&` unseen", () => {
+		expect(verdict("f() { npm run test; }; f &")).toBe("allow");
+	});
+
+	it("reads an `&` in the second of two heredocs opened on one line as body", () => {
+		expect(
+			verdict(["cat <<A <<B", "a", "A", "b &", "B", "npm run test"].join("\n")),
+		).toBe("allow");
 	});
 
 	it("refuses a subagent's detached suite as it refuses the session's", () => {

@@ -8,7 +8,7 @@ import { hintsIn } from "./lib/npm-run-hints-testkit";
 import { runInProcess } from "./lib/run-in-process";
 
 describe("reading a file's text for hints (#1289)", () => {
-	it("flags a printed hint and passes a comment, a declared name and an exemption", () => {
+	it("flags a printed hint, `npm run test` among them (#6140), and passes a comment and an exemption", () => {
 		const text = [
 			'say("See: npm run check:guard-errors");',
 			"// npm run check:labels, in a comment",
@@ -16,6 +16,7 @@ describe("reading a file's text for hints (#1289)", () => {
 		].join("\n");
 		expect(hintsIn("scripts/x.js", text)).toEqual([
 			"scripts/x.js:1: npm run check:guard-errors",
+			"scripts/x.js:3: npm run test",
 		]);
 		expect(
 			hintsIn("scripts/x.sh", "# npm run status\necho 'npm run status'"),

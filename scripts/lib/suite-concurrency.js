@@ -93,7 +93,7 @@ const treeRoot = (ctx) => treeOrHost(ctx).root;
 const FULL_LIMB_ID = "full-suite-admissible";
 
 const FULL_LIMB_TEXT =
-	"THIS `--full` BUYS NOTHING (#181): THE QUEUE LANDER RUNS THE WHOLE SUITE ON EVERY LAND, SO A SESSION OWES ONLY ITS TOUCHED TESTS, A BARE `npm run test`. A full run costs ~373 s here (#149). Want the whole suite for its own sake? Run it — this is advice, not a refusal.";
+	"THIS `--full` BUYS NOTHING (#181): THE QUEUE LANDER RUNS THE WHOLE SUITE ON EVERY LAND, SO A SESSION OWES ONLY ITS TOUCHED TESTS, A BARE RUN. A full run costs ~373 s here (#149). Want the whole suite for its own sake? Run it — this is advice, not a refusal.";
 
 /** @param {Ctx} ctx */
 const buildRule = (ctx) =>
