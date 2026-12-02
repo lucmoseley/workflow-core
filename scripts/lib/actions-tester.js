@@ -595,7 +595,7 @@ const listPushRuns = (workflow, branch) =>
  * @param {string} sha
  * @param {string} file
  */
-function isMainsAt(root, sha, file) {
+function matchesMainAt(root, sha, file) {
 	try {
 		readGit(root, [
 			"diff",
@@ -769,7 +769,7 @@ async function suiteVerdict(
 		if (repushed)
 			return offActions(`${v.reason}, after ${suite.branch} was pushed again`);
 		const next = await repushedVerdict(sha, suite, v.run);
-		return next.kind === "red" && next.noRun
+		return isNoRun(next)
 			? offActions(
 					`${v.reason}, and no run followed ${suite.branch} pushed again`,
 				)
@@ -939,7 +939,7 @@ const liveQueueReads = (root, workflows) => ({
 	},
 	runsOn: (branch) => listPushRuns(workflows.suite, branch),
 	hasMainSuite: (sha) =>
-		isMainsAt(root, sha, `.github/workflows/${workflows.suite}`),
+		matchesMainAt(root, sha, `.github/workflows/${workflows.suite}`),
 	cancel: (run) => {
 		gh(["run", "cancel", String(run)]);
 	},
@@ -988,7 +988,7 @@ function queueTester({
 	 * @param {string} sha
 	 * @returns {AskVerdict|null}
 	 */
-	function behindAt(sha) {
+	function behindVerdict(sha) {
 		const at = sha.slice(0, SHORT_SHA);
 		try {
 			if (!reads.hasMainSuite(sha)) return null;
@@ -996,7 +996,7 @@ function queueTester({
 			return failedCall(`${workflows.suite} unread at ${at}`, err);
 		}
 		return offActions(
-			`no run was listed at ${at} within ${APPEAR_MS / 60_000} min, though its ${workflows.suite} is main's: Actions is behind, not the tree`,
+			`no run was listed at ${at} within ${APPEAR_MS / 60_000} min of either push, though its ${workflows.suite} is main's: Actions is behind, not the tree`,
 		);
 	}
 	/**
@@ -1026,7 +1026,8 @@ function queueTester({
 			fallsBack: fallback !== undefined,
 			reads: { ...reads, runs: () => reads.runsOn(branch) },
 		};
-		if (files.length === 0 && !again) return wholeVerdict(sha, on, behindAt);
+		if (files.length === 0 && !again)
+			return wholeVerdict(sha, on, behindVerdict);
 		const { cleared: _, ...v } =
 			/** @type {AskVerdict & {cleared?: string[]}} */ (
 				await rerunVerdict(sha, files, on, named)
@@ -1040,7 +1041,7 @@ function queueTester({
 		},
 		async verdict(place, sha, files = [], again = false) {
 			const asked = await ask(place, sha, files, again);
-			const v = isNoRun(asked) ? (behindAt(sha) ?? asked) : asked;
+			const v = isNoRun(asked) ? (behindVerdict(sha) ?? asked) : asked;
 			const why = fallback ? offActionsReason(v) : null;
 			if (fallback && why !== null) {
 				say(
@@ -1087,7 +1088,7 @@ const adopterTester = (options) =>
  */
 function offActionsReason(v) {
 	if (v.kind === "local") return v.reason;
-	if (v.kind === "red" && v.noRun)
+	if (isNoRun(v))
 		return `no run was listed at the sha within ${APPEAR_MS / 60_000} min`;
 	if (v.kind === "unknown" && "offActions" in v) return v.reason;
 	return null;
@@ -1167,26 +1168,30 @@ async function rerunVerdict(sha, files, on, named) {
 			: suiteVerdict(sha, 0, on);
 	if (run !== undefined) return repushedVerdict(sha, on, newestId(listed));
 	const v = await newerVerdict(sha, on, newestId(listed));
-	if (v.kind !== "red" || !v.noRun) return v;
-	/** @type {Run[]} */
-	let again;
-	try {
-		again = reads.runs();
-	} catch (err) {
-		return unreadable(on.workflow, err);
-	}
-	return repushedVerdict(sha, on, newestId(again));
+	return isNoRun(v) ? pushedAgainVerdict(sha, on) : v;
 }
 
 /**
  * @param {string} sha
  * @param {On} on
- * @param {(sha: string) => AskVerdict|null} behindAt
+ * @param {(sha: string) => AskVerdict|null} behindVerdict
  * @returns {Promise<AskVerdict>}
  */
-async function wholeVerdict(sha, on, behindAt) {
+async function wholeVerdict(sha, on, behindVerdict) {
 	const v = await suiteVerdict(sha, 0, on);
-	if (!isNoRun(v) || behindAt(sha) === null) return v;
+	if (!isNoRun(v)) return v;
+	const behind = behindVerdict(sha);
+	if (behind === null) return v;
+	const again = await pushedAgainVerdict(sha, on);
+	return isNoRun(again) ? behind : again;
+}
+
+/**
+ * @param {string} sha
+ * @param {On} on
+ * @returns {Promise<AskVerdict>}
+ */
+async function pushedAgainVerdict(sha, on) {
 	/** @type {Run[]} */
 	let listed;
 	try {

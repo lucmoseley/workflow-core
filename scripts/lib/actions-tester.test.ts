@@ -1264,7 +1264,7 @@ it("pushes again once, then reads a run that never appeared as Actions behind, n
 	const behind = queueReads([], { runsOn: () => [], mainSuite: true });
 	expect(await queueOf(behind).verdict(BASE, SHA)).toEqual({
 		kind: "unknown",
-		reason: `no run was listed at ${SHA.slice(0, 9)} within 3 min, though its scheduled-checks.yml is main's: Actions is behind, not the tree`,
+		reason: `no run was listed at ${SHA.slice(0, 9)} within 3 min of either push, though its scheduled-checks.yml is main's: Actions is behind, not the tree`,
 	});
 	const asked: unknown[][] = [];
 	const local = queueTester({
@@ -1621,7 +1621,7 @@ it("pushes and reads lander/batch-<k> and lander/iso-suite-* runs through git an
 	git(work, "fetch", "-q", "origin");
 	expect(await tester.verdict(Iso0, iso, [], true)).toEqual({
 		kind: "unknown",
-		reason: `no run was listed at ${iso.slice(0, 9)} within 3 min, though its scheduled-checks.yml is main's: Actions is behind, not the tree`,
+		reason: `no run was listed at ${iso.slice(0, 9)} within 3 min of either push, though its scheduled-checks.yml is main's: Actions is behind, not the tree`,
 	});
 	fs.mkdirSync(path.join(work, ".github/workflows"), { recursive: true });
 	fs.writeFileSync(
