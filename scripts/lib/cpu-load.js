@@ -507,7 +507,7 @@ function listCommands(parsed) {
 }
 
 /** @param {Command} command */
-const isCaseWord = ({ caseWord, closes, words }) =>
+const isCaseSyntax = ({ caseWord, closes, words }) =>
 	caseWord || words[0] === "case" || closes.includes("esac");
 
 /**
@@ -573,7 +573,7 @@ function commandAt(st, { sep, words }, idx) {
  */
 function scanCommand(st, command, idx) {
 	const { sep, words } = command;
-	if (isCaseWord(command)) return null;
+	if (isCaseSyntax(command)) return null;
 	const first = words[0] ?? "";
 	if (first.startsWith("#")) return null;
 	const loop = loopWord(st, command);

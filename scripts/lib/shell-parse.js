@@ -2360,7 +2360,7 @@ const buildSegmentPlace = (parsed, segIdx) => ({
 /** @type {WeakMap<Parsed, boolean[]>} */
 const caseWordMemo = new WeakMap();
 
-/** @typedef {{ depth: number, at: "header" | "pattern" | "arm" }} CaseFrame */
+/** @typedef {{ depth: number, at: "header" | "pattern" | "arm", subject: boolean }} CaseFrame */
 
 /** @typedef {{ cases: CaseFrame[], depth: number, armOpens: boolean }} CaseScan */
 
@@ -2378,7 +2378,8 @@ function caseWordMarks(parsed) {
 		if (segment === SCOPE_CLOSE) return patternClose(scan);
 		const own = ownCase(scan);
 		if (own?.at === "arm" && joins[i] === JOIN.ARM_END) own.at = "pattern";
-		if (own && own.at !== "arm") return caseWord(scan, segment);
+		if (own && own.at !== "arm")
+			return stepHeaderOrPattern(scan, segment, joins[i] === JOIN.AFTER_CLOSE);
 		if (joins[i] !== JOIN.AFTER_CLOSE || startsArm) caseCommand(scan, segment);
 		return false;
 	});
@@ -2394,7 +2395,8 @@ function ownCase({ cases, depth }) {
 
 /** @param {CaseScan} scan @param {string} before */
 function patternOpen(scan, before) {
-	if (ownCase(scan)?.at === "pattern" && !/[^\s]$/.test(before)) return true;
+	if (ownCase(scan)?.at === "pattern" && !/[$<>@!?*+]$/.test(before))
+		return true;
 	scan.depth++;
 	return false;
 }
@@ -2412,13 +2414,19 @@ function patternClose(scan) {
 	return false;
 }
 
-/** @param {CaseScan} scan @param {string} segment */
-function caseWord(scan, segment) {
+/** @param {CaseScan} scan @param {string} segment @param {boolean} afterClose */
+function stepHeaderOrPattern(scan, segment, afterClose) {
 	const own = ownCase(scan);
 	if (own?.at === "header") {
-		const words = segment.trim().split(/\s+/);
-		if (words.indexOf("in", /^\s/.test(segment) ? 0 : 1) >= 0)
-			own.at = "pattern";
+		const glued = afterClose && /^\S/.test(segment);
+		for (const [n, word] of segment.trim().split(/\s+/).entries()) {
+			if (word === "") continue;
+			if (own.subject && word === "in" && !(glued && n === 0)) {
+				own.at = "pattern";
+				break;
+			}
+			own.subject = true;
+		}
 		return true;
 	}
 	if (!compoundWords(segment).closes.includes("esac")) return true;
@@ -2434,7 +2442,8 @@ function caseCommand(scan, segment) {
 	if (opens.at(-1) === "case")
 		scan.cases.push({
 			depth: scan.depth,
-			at: words.indexOf("in", 2) >= 0 ? "pattern" : "header",
+			at: words[2] === "in" ? "pattern" : "header",
+			subject: words.length > 1,
 		});
 }
 
