@@ -5,9 +5,6 @@ const SPACE = " \t\n\v\f\r";
 
 const MARK_RE = new RegExp(`[${MARK_BYTES}]`, "g");
 
-/** @param {string} s */
-const isWordStart = (s) => s === "" || `${SPACE};&|()`.includes(s.slice(-1));
-
 /** @param {string} text @param {string} chars @param {number} from */
 function indexOfAny(text, chars, from) {
 	for (let j = from; j < text.length; j++)
@@ -243,7 +240,8 @@ class Lexer {
 	}
 
 	isAtWordStart() {
-		if (isWordStart(this.out)) return true;
+		const last = this.out.slice(-1);
+		if (last === "" || `${SPACE};&|()`.includes(last)) return true;
 		if (!this.inBackticks || !this.out.endsWith("`")) return false;
 		return endRun(this.out.slice(0, -1), "\\").length % 2 === 0;
 	}

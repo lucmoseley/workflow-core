@@ -416,11 +416,15 @@ describe("walkCommands", () => {
 		},
 	);
 
-	it("ends a backticked comment at an escaped backtick, over-reading where bash reads it as comment (#6351)", () => {
-		expect(
-			walkMap("echo `echo a #x \\` b`; rm f", (c) => c.words.join(" ")),
-		).toEqual(["echo $", "echo a \\` b", "rm f"]);
-	});
+	it.each([
+		["echo `echo a #x \\` b`; rm f", ["echo $", "echo a \\` b", "rm f"]],
+		["echo `#x \\\nrm b`; rm f", ["echo $", "rm b", "rm f"]],
+	])(
+		"ends a backticked comment at an escaped backtick or newline, over-reading where bash reads on: %s (#6351)",
+		(command, commands) => {
+			expect(walkMap(command, (c) => c.words.join(" "))).toEqual(commands);
+		},
+	);
 
 	it.each([
 		["coproc N <(ls)", ["N", "ls"]],
