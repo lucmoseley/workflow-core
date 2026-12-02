@@ -1,6 +1,6 @@
 # Claude Code user settings — reference copy
 
-Snapshot of `~/.claude/settings.json` as of **27 November 2026**.
+Snapshot of `~/.claude/settings.json` as of **2 December 2026**.
 
 That file is not under version control and exists on one laptop, so this copy is
 its only backup.
@@ -55,7 +55,8 @@ tool if a deny ever matters.
       "Bash(git config core.bare false)",
       "Bash(claude plugin marketplace add https://github.com/lucmoseley/workflow-core.git#v* --scope project)",
       "Bash(claude plugin install workflow-core@workflow-core -y --scope project)",
-      "Bash(claude plugin update workflow-core@workflow-core --scope project -y)"
+      "Bash(claude plugin update workflow-core@workflow-core --scope project -y)",
+      "Bash(node /home/lucmo/.claude*/plugins/cache/workflow-core/workflow-core/*/scripts/remove-orphaned-worktree.js *)"
     ],
     "deny": [
       "AskUserQuestion",

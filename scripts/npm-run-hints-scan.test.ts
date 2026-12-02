@@ -2,13 +2,10 @@
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { hintsIn } from "./lib/npm-run-hints-testkit";
-
-const require_ = createRequire(__filename);
-const { isShipped } = require_("./lib/plugin-tree.js");
+import { isShipped } from "./lib/plugin-tree.js";
 
 const ROOT = path.resolve(__dirname, "..");
 
