@@ -556,34 +556,40 @@ it("reads a run red only at Suite passed again after GitHub reruns it as a red a
 });
 
 it("reruns a run whose Suite passed job failed at a runner step, never reading it as red at that job (#6416)", async () => {
-	const r = reads(
-		[
-			() => [buildRun(5, "failure")],
-			() => [buildRun(5, "success", { attempt: 2 })],
-		],
-		[
-			...shards("success"),
-			{
-				name: "Suite passed",
-				conclusion: "failure",
-				steps: [{ name: "Set up job", conclusion: "failure" }],
-			},
-		],
-	);
-	r.jobsOf = (_run: number) =>
-		r.reran.length === 0
-			? [
-					...shards("success"),
-					{
-						name: "Suite passed",
-						conclusion: "failure",
-						steps: [{ name: "Set up job", conclusion: "failure" }],
-					},
-				]
-			: [...shards("success"), SUITE_PASSED];
+	const unready: Job = {
+		name: "Suite passed",
+		conclusion: "failure",
+		steps: [{ name: "Set up job", conclusion: "failure" }],
+	};
+	const r = reads([
+		() => [buildRun(5, "failure")],
+		() => [buildRun(5, "success", { attempt: 2 })],
+	]);
+	r.jobsOf = (_run: number) => [
+		...shards("success"),
+		r.reran.length === 0 ? unready : SUITE_PASSED,
+	];
 	expect(await verdictOf(r)).toEqual({ kind: "green", run: 5 });
 	expect(r.reran).toEqual([5]);
 	expect(r.repushed).toEqual([]);
+});
+
+it("pushes the ref again over a run red only at Suite passed after a runner rerun, never reading that one run as red (#6416)", async () => {
+	const r = reads([
+		() => [buildRun(5, "failure")],
+		() => [buildRun(5, "failure", { attempt: 2 })],
+		() => [buildRun(9, "success"), buildRun(5, "failure", { attempt: 2 })],
+	]);
+	const red: Job = { name: "Suite passed", conclusion: "failure" };
+	r.jobsOf = (run: number) => {
+		if (run === 9) return [...shards("success"), SUITE_PASSED];
+		return r.reran.length === 0
+			? [...unreadied("Install test tools"), red]
+			: [...shards("success"), red];
+	};
+	expect(await verdictOf(r)).toEqual({ kind: "green", run: 9 });
+	expect(r.reran).toEqual([5]);
+	expect(r.repushed).toEqual([`lander/batch-0@${SHA}`]);
 });
 
 it("reads a failed run whose job was cancelled as red, a hang being the code's (#4827)", async () => {
