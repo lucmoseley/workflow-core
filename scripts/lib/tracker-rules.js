@@ -18,6 +18,7 @@ const { URGENT_LABEL } = require("./urgent-label.js");
  * @typedef {{ parsed: Parsed, ctx: TrackerContext, jobDirSeen: boolean,
  *  cmd: Command }} Call
  * @typedef {(words: string[], call: Call) => boolean} Predicate
+ * @typedef {[string[], Predicate | null, string[]]} TriggerRow
  */
 
 const PRELUDE_LATCH = "tracker-rules-prelude";
@@ -144,7 +145,15 @@ const labelsUrgent = (words, { parsed }) =>
 const labelsWaiting = (words, { parsed }) =>
 	labelEdits(words, parsed.spans).some((l) => l.startsWith("waiting:"));
 
-/** @type {[string[], Predicate | null, string[]][]} */
+const JOB_DIR_WRITES = [
+	["issue", "comment"],
+	["issue", "create"],
+	["api"],
+	["issue", "edit"],
+	["issue", "close"],
+];
+
+/** @type {TriggerRow[]} */
 const TRIGGERS = [
 	[
 		["issue", "create"],
@@ -167,11 +176,10 @@ const TRIGGERS = [
 	[["issue", "comment"], null, ["citation-number-first"]],
 	[["issue", "comment"], opensNotReady, ["blocked-ticket-gate"]],
 	[["api"], dependencyEndpoint, ["dependency-edge-false-success"]],
-	[["issue", "comment"], jobDirPath, ["job-dir-path-unresolved"]],
-	[["issue", "create"], jobDirPath, ["job-dir-path-unresolved"]],
-	[["api"], jobDirPath, ["job-dir-path-unresolved"]],
-	[["issue", "edit"], jobDirPath, ["job-dir-path-unresolved"]],
-	[["issue", "close"], jobDirPath, ["job-dir-path-unresolved"]],
+	...JOB_DIR_WRITES.map(
+		/** @returns {TriggerRow} */
+		(subcmd) => [subcmd, jobDirPath, ["job-dir-path-unresolved"]],
+	),
 	[["pr", "checks"], null, ["gh-cli-limits"]],
 	[[], readsCheckRuns, ["gh-cli-limits"]],
 	[["run", "list"], namesCommit, ["gh-cli-limits"]],

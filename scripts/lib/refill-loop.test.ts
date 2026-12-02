@@ -58,6 +58,10 @@ const buildAgent = (id: string, state: string) => ({
 
 type Reading = import("./block-cause.js").Reading;
 type LimitHeld = import("./refill-limits.js").LimitHeld;
+type FieldlessCause = Exclude<
+	Reading,
+	{ cause: "API_ERROR" | "LOCKED_OUT" | "UNKNOWN" }
+>["cause"];
 
 const judged = (
 	launches: Launch[],
@@ -68,10 +72,7 @@ const judged = (
 		sub,
 	}: {
 		progressOf?: (l: Launch) => object;
-		cause?: Exclude<
-			Reading,
-			{ cause: "API_ERROR" | "LOCKED_OUT" | "UNKNOWN" }
-		>["cause"];
+		cause?: FieldlessCause;
 		sub?: import("./block-cause.js").ApiErrorKind;
 	} = {},
 ) =>
@@ -1696,7 +1697,7 @@ describe("the control file", () => {
 describe("a stop landing mid-tick (#2126, #2286)", () => {
 	const input: Tick["input"] = {
 		now: 100,
-		mode: "normal" as const,
+		mode: "normal",
 		runFrom: 10,
 		stopRequested: false,
 		frontier: [],

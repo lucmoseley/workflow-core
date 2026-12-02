@@ -48,10 +48,8 @@ if (a.stub === "failedRun") {
 		print("runList", [{ databaseId: 8, conclusion: "success",
 			displayTitle: "named-rerun " + fs.readFileSync(at("nonce"), "utf8") }]);
 	} else if (argv[1] === "list") {
-		const branch = argv[argv.indexOf("--branch") + 1];
-		if (branch === "lander/iso-suite-0") print("runList", a.suite);
-		else if (branch !== "lander/batch-1") exit(1);
-		else print("runList", a.list);
+		if (argv.includes("--branch") || argv.includes("--event")) exit(1);
+		print("runList", [...a.suite, ...a.list]);
 	} else print("runJobs", a.jobs);
 } else if (a.stub === "adopter") {
 	fs.appendFileSync(at("argv.log"), argv.join(" ") + "\\n");
@@ -85,6 +83,8 @@ const buildRun = (
 	conclusion: string | null,
 	{ headSha = SHA, attempt = 1 } = {},
 ): Run => ({ databaseId: id, headSha, attempt, conclusion });
+
+const buildPushTo = (headBranch: string) => ({ headBranch, event: "push" });
 
 const shards = (...conclusions: (string | null)[]): Job[] =>
 	conclusions.map((conclusion, i) => ({
@@ -155,6 +155,7 @@ const verdictOf = (r: ReturnType<typeof reads>) =>
 			...r,
 			push: () => undefined,
 			runsOn: () => r.runs(),
+			hasMainSuite: () => false,
 			cancel: () => undefined,
 			namedRuns: () => [],
 			dispatch: () => undefined,
@@ -301,6 +302,7 @@ it("names on a batch's whole-suite green the files its in-job retry cleared, off
 				...r,
 				push: () => undefined,
 				runsOn: () => r.runs(),
+				hasMainSuite: () => false,
 				cancel: () => undefined,
 				namedRuns: () => [],
 				dispatch: () => undefined,
@@ -614,7 +616,12 @@ it("reads a failed run through gh and the tree through git", async () => {
 		encoding: "utf8",
 	}).trim();
 	const answers = {
-		list: [buildRun(7, "failure", { headSha: sha })],
+		list: [
+			{
+				...buildRun(7, "failure", { headSha: sha }),
+				...buildPushTo("lander/batch-0"),
+			},
+		],
 		jobs: {
 			jobs: [{ name: "Full suite / Vitest (2/6)", conclusion: "failure" }],
 		},
@@ -691,6 +698,7 @@ const askNamed = (
 			repush: () => true,
 			push: () => undefined,
 			runsOn: () => [],
+			hasMainSuite: () => false,
 			cancel: () => undefined,
 		},
 		wait: time.wait,
@@ -736,6 +744,7 @@ it("judges only the files the tree at the sha holds, green with no dispatch wher
 			repush: () => true,
 			push: () => undefined,
 			runsOn: () => [],
+			hasMainSuite: () => false,
 			cancel: () => undefined,
 		},
 		...clock(),
@@ -868,6 +877,7 @@ const queueReads = (
 		runsOn = (_: string): Run[] => [],
 		named = "success" as string | null,
 		listed = true,
+		mainSuite = false,
 	} = {},
 ) => {
 	const r = reads(listings, [
@@ -888,6 +898,7 @@ const queueReads = (
 		},
 		runsOn: (branch: string) =>
 			branch === "lander/batch-0" ? r.runs() : runsOn(branch),
+		hasMainSuite: () => mainSuite,
 		cancel: (id: number) => {
 			cancelled.push(id);
 		},
@@ -1249,6 +1260,46 @@ it("pushes the ref again for the whole suite asked again over a run at the sha t
 	expect(none.repushed).toEqual([`${SuiteBase}@${SHA}`]);
 });
 
+it("pushes again once, then reads a run that never appeared as Actions behind, not a red, where the tree's suite workflow is main's (#6364)", async () => {
+	const behind = queueReads([], { runsOn: () => [], mainSuite: true });
+	expect(await queueOf(behind).verdict(BASE, SHA)).toEqual({
+		kind: "unknown",
+		reason: `no run was listed at ${SHA.slice(0, 9)} within 3 min of either push, though its scheduled-checks.yml is main's: Actions is behind, not the tree`,
+	});
+	const asked: unknown[][] = [];
+	const local = queueTester({
+		root: namedRoot(),
+		reads: queueReads([], { runsOn: () => [], mainSuite: true }),
+		fallback: {
+			verdict: async (...a: unknown[]) => {
+				asked.push(a);
+				return { kind: "green" };
+			},
+		},
+		say: noop,
+		...wallClock(),
+	});
+	expect(await local.verdict(BASE, SHA)).toEqual({ kind: "green" });
+	expect(asked).toEqual([[BASE, SHA, [], false]]);
+	expect(behind.repushed).toEqual([`lander/iso-suite-base@${SHA}`]);
+	const dropped = queueReads([], {
+		runsOn: () =>
+			dropped.repushed.length === 0 ? [] : [buildRun(9, "success")],
+		mainSuite: true,
+	});
+	expect(await queueOf(dropped).verdict(BASE, SHA)).toEqual({
+		kind: "green",
+		run: 9,
+	});
+	const changed = queueReads([], { runsOn: () => [] });
+	expect(await queueOf(changed).verdict(BASE, SHA)).toEqual({
+		kind: "red",
+		files: [],
+		noRun: true,
+	});
+	expect(changed.repushed).toEqual([]);
+});
+
 it("never reads the whole suite asked again off a run older than the branch's newest at the ask, though none was at the sha (#4524)", async () => {
 	const atAsk = buildRun(8, "success", { headSha: OTHER });
 	const listing = (after: Run) => {
@@ -1492,10 +1543,35 @@ it("pushes and reads lander/batch-<k> and lander/iso-suite-* runs through git an
 	const cancelFile = path.join(tmp, "cancelled");
 	const answers = {
 		list: [
-			{ ...buildRun(3, "success"), headSha: batch },
-			{ ...buildRun(4, null), headSha: OTHER },
+			{
+				...buildRun(3, "success"),
+				headSha: batch,
+				...buildPushTo("lander/batch-1"),
+			},
+			{
+				...buildRun(4, null),
+				headSha: OTHER,
+				...buildPushTo("lander/batch-1"),
+			},
+			{
+				...buildRun(5, null),
+				headSha: OTHER,
+				...buildPushTo("lander/batch-2"),
+			},
+			{
+				...buildRun(10, "failure"),
+				headSha: iso,
+				headBranch: "lander/iso-suite-0",
+				event: "workflow_dispatch",
+			},
 		],
-		suite: [{ ...buildRun(9, "success"), headSha: iso }],
+		suite: [
+			{
+				...buildRun(9, "success"),
+				headSha: iso,
+				...buildPushTo("lander/iso-suite-0"),
+			},
+		],
 		jobs: { jobs: [...shards("success"), SUITE_PASSED, NAMED_OK] },
 	};
 	stubGh(tmp, { stub: "isoSuite", ...answers });
@@ -1541,6 +1617,21 @@ it("pushes and reads lander/batch-<k> and lander/iso-suite-* runs through git an
 		kind: "unknown",
 		reason: "named-rerun.yml's 12-a-day cap is spent",
 	});
+	git(work, "push", "-q", "origin", "HEAD:refs/heads/main");
+	git(work, "fetch", "-q", "origin");
+	expect(await tester.verdict(Iso0, iso, [], true)).toEqual({
+		kind: "unknown",
+		reason: `no run was listed at ${iso.slice(0, 9)} within 3 min of either push, though its scheduled-checks.yml is main's: Actions is behind, not the tree`,
+	});
+	fs.mkdirSync(path.join(work, ".github/workflows"), { recursive: true });
+	fs.writeFileSync(
+		path.join(work, ".github/workflows/scheduled-checks.yml"),
+		"on: push\n",
+	);
+	git(work, "add", ".");
+	commit("workflow");
+	git(work, "push", "-q", "origin", "HEAD:refs/heads/main");
+	git(work, "fetch", "-q", "origin");
 	expect(await tester.verdict(Iso0, iso, [], true)).toEqual({
 		kind: "red",
 		files: [],
@@ -2019,7 +2110,13 @@ describe("the adopter tester's live adapters", () => {
 		const argvLog = path.join(repo, "argv.log");
 		stubGh(repo, {
 			stub: "adopter",
-			list: [{ ...buildRun(5, "success"), headSha: sha }],
+			list: [
+				{
+					...buildRun(5, "success"),
+					headSha: sha,
+					...buildPushTo("lander/batch-0"),
+				},
+			],
 		});
 		const asked: unknown[][] = [];
 		const tester = adopterTester({
@@ -2043,7 +2140,7 @@ describe("the adopter tester's live adapters", () => {
 		});
 		const argv = fs.readFileSync(argvLog, "utf8");
 		expect(argv).toContain(
-			"run list --workflow workflow-core-lander.yml --branch lander/batch-0",
+			"run list --workflow workflow-core-lander.yml --limit 100 --json databaseId,headSha,attempt,conclusion,headBranch,event",
 		);
 		expect(argv).toContain("workflow run workflow-core-named-rerun.yml");
 		expect(argv).not.toMatch(/scheduled-checks\.yml| named-rerun\.yml/);

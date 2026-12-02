@@ -86,6 +86,26 @@ describe(".husky/post-commit's release-on-commit step", () => {
 		]);
 	});
 
+	it("hands the arbiter a merge's paths, read against its first parent (#6345)", () => {
+		const repo = hookRepo("post-commit-release-merge-", ["docs/doc-map.md"]);
+		repo.git("checkout", "-qb", "side");
+		fs.writeFileSync(path.join(repo.root, "docs", "side.md"), "x");
+		repo.git("add", "-A");
+		repo.git("commit", "-qm", "side");
+		repo.git("checkout", "-q", "-");
+		fs.writeFileSync(path.join(repo.root, "docs", "main.md"), "x");
+		repo.git("add", "-A");
+		repo.git("commit", "-qm", "main");
+		repo.git("merge", "--no-ff", "-qm", "merge side", "side");
+
+		expect(runStep(repo.root).argv).toEqual([
+			"release-committed",
+			"--commit",
+			headOf(repo),
+			"docs/side.md",
+		]);
+	});
+
 	it("keeps a path containing a space as ONE argument", () => {
 		const repo = hookRepo("post-commit-release-space-", ["docs/a file.md"]);
 

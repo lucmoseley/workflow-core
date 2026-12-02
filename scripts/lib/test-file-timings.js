@@ -7,12 +7,23 @@ const SLOWEST_KEPT = 10;
 
 /** @typedef {{ file: string, seconds: number }} SlowFile */
 
+const RAN = new Set(["passed", "failed"]);
+
+/** @param {Iterable<string>} states */
+function countNotRun(states) {
+	let n = 0;
+	for (const state of states) if (!RAN.has(state)) n++;
+	return n;
+}
+
 /** @param {{ write: (s: string) => unknown }} [err] */
 function createTimings(err = process.stderr) {
 	/** @type {Map<string, number>} */
 	const queued = new Map();
 	/** @type {Map<string, number>} */
 	const seconds = new Map();
+	/** @type {Map<string, number>} */
+	const skipped = new Map();
 	return {
 		/**
 		 * @param {string|undefined} moduleId
@@ -24,12 +35,14 @@ function createTimings(err = process.stderr) {
 		/**
 		 * @param {string|undefined} moduleId
 		 * @param {number} atMs
+		 * @param {number} skippedCases
 		 */
-		end(moduleId, atMs) {
+		end(moduleId, atMs, skippedCases) {
 			const from = moduleId ? queued.get(moduleId) : undefined;
 			if (!moduleId || from === undefined) return;
 			queued.delete(moduleId);
 			seconds.set(moduleId, (atMs - from) / 1000);
+			skipped.set(moduleId, skippedCases);
 		},
 		/** @returns {SlowFile[]} */
 		slowest() {
@@ -44,7 +57,10 @@ function createTimings(err = process.stderr) {
 			try {
 				fs.writeFileSync(
 					file,
-					`${JSON.stringify(Object.fromEntries(seconds))}\n`,
+					`${JSON.stringify({
+						seconds: Object.fromEntries(seconds),
+						skipped: Object.fromEntries(skipped),
+					})}\n`,
 				);
 			} catch (error) {
 				err.write(
@@ -69,4 +85,4 @@ function clear(file, err = process.stderr) {
 	}
 }
 
-module.exports = { TIMINGS_ENV, clear, createTimings };
+module.exports = { TIMINGS_ENV, clear, countNotRun, createTimings };

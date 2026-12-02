@@ -30,25 +30,36 @@ describe("the span", () => {
 	it("is queued to end, in seconds", () => {
 		const timings = createTimings();
 		timings.start("/r/a.test.ts", 1000);
-		timings.end("/r/a.test.ts", 13_500);
+		timings.end("/r/a.test.ts", 13_500, 0);
 		timings.save(file);
-		expect(readSaved()).toEqual({ "/r/a.test.ts": 12.5 });
+		expect(readSaved().seconds).toEqual({ "/r/a.test.ts": 12.5 });
+	});
+
+	it("carries the count of the module's cases that did not run (#6398)", () => {
+		const timings = createTimings();
+		timings.start("/r/live.contract.test.ts", 0);
+		timings.end("/r/live.contract.test.ts", 1000, 4);
+		timings.save(file);
+		expect(readSaved()).toEqual({
+			seconds: { "/r/live.contract.test.ts": 1 },
+			skipped: { "/r/live.contract.test.ts": 4 },
+		});
 	});
 
 	it("keeps no module that never ended, and no end that was never queued", () => {
 		const timings = createTimings();
 		timings.start("/r/parked.test.ts", 0);
-		timings.end("/r/never-queued.test.ts", 5000);
+		timings.end("/r/never-queued.test.ts", 5000, 0);
 		timings.save(file);
-		expect(readSaved()).toEqual({});
+		expect(readSaved()).toEqual({ seconds: {}, skipped: {} });
 	});
 
 	it("ignores a module with no id", () => {
 		const timings = createTimings();
 		timings.start(undefined, 0);
-		timings.end(undefined, 5000);
+		timings.end(undefined, 5000, 0);
 		timings.save(file);
-		expect(readSaved()).toEqual({});
+		expect(readSaved()).toEqual({ seconds: {}, skipped: {} });
 	});
 });
 
@@ -57,7 +68,7 @@ describe("the slowest files", () => {
 		const timings = createTimings();
 		for (let i = 0; i <= SLOWEST_KEPT; i++) {
 			timings.start(`/r/f${i}.test.ts`, 0);
-			timings.end(`/r/f${i}.test.ts`, (i + 1) * 1000);
+			timings.end(`/r/f${i}.test.ts`, (i + 1) * 1000, 0);
 		}
 		timings.start("/r/parked.test.ts", 0);
 		const slowest = timings.slowest();
@@ -76,9 +87,9 @@ describe("a new run", () => {
 	it("starts empty, so a previous run's figures are never read as this one's", () => {
 		const previous = createTimings();
 		previous.start("/r/old.test.ts", 0);
-		previous.end("/r/old.test.ts", 1000);
+		previous.end("/r/old.test.ts", 1000, 0);
 		createTimings().save(file);
-		expect(readSaved()).toEqual({});
+		expect(readSaved()).toEqual({ seconds: {}, skipped: {} });
 	});
 });
 
@@ -86,7 +97,7 @@ describe("the record on disk", () => {
 	it("is not written where no file is named", () => {
 		const timings = createTimings();
 		timings.start("/r/a.test.ts", 0);
-		timings.end("/r/a.test.ts", 1000);
+		timings.end("/r/a.test.ts", 1000, 0);
 		timings.save(undefined);
 		expect(fs.readdirSync(dir)).toEqual([]);
 	});
