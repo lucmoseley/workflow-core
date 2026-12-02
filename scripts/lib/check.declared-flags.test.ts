@@ -6,6 +6,7 @@ import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { runInProcess } from "./run-in-process";
 import { stripComments } from "./strip-comments.js";
+import { isNodePath } from "./test-kind.mts";
 
 const SCRIPTS = path.resolve(__dirname, "..");
 
@@ -53,7 +54,7 @@ const captures = (re: RegExp, text: string) =>
 
 const checkers = fs
 	.readdirSync(SCRIPTS)
-	.filter((f) => /\.(?:js|mts)$/.test(f))
+	.filter((f) => isNodePath(f))
 	.map((f) => ({
 		file: f,
 		body: stripComments(fs.readFileSync(path.join(SCRIPTS, f), "utf8")),

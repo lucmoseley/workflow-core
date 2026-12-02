@@ -18,7 +18,7 @@ const { bareCitationGrep } = require("./qualify-citations.js");
 const { RULES_DIR } = require("./rule-text.js");
 const { scriptPath } = require("./script-path.js");
 const { isUnder } = require("./is-under.mts");
-const { isJsExt } = require("./test-kind.mts");
+const { isJsPath } = require("./test-kind.mts");
 
 const DIGEST_HEX_LENGTH = 16;
 
@@ -27,9 +27,6 @@ const DEFAULT_ANCHORS = "scripts/instruction-surface-anchors.json";
 /** @typedef {{ disk?: boolean, ceiling?: import("./git-ceiling.js").GitCeiling }} CensusReadOpts */
 
 class DigestUnavailable extends Error {}
-
-/** @param {string} rel */
-const isJsSource = (rel) => isJsExt(path.posix.extname(rel));
 
 const MODULE_EDGES = /** @type {const} */ (["require", "import"]);
 
@@ -192,7 +189,7 @@ function readLibRuleFiles(snap, rel) {
 
 const REACH = {
 	follow: MODULE_EDGES,
-	keep: (/** @type {import("./guard-reach.js").Edge} */ e) => isJsSource(e.to),
+	keep: (/** @type {import("./guard-reach.js").Edge} */ e) => isJsPath(e.to),
 };
 
 /**
@@ -335,7 +332,7 @@ function codeOf(rel, bytes) {
 			return bytes;
 		}
 	}
-	if (isJsSource(rel)) {
+	if (isJsPath(rel)) {
 		const ts = loadTypescript();
 		return ts.transpileModule(bytes.toString("utf8"), {
 			compilerOptions: {
@@ -374,7 +371,7 @@ function readCode(snap, rel) {
  * @returns {string[]}
  */
 function ruleFilesOf(rel, code) {
-	if (isJsSource(rel)) return jsRuleFilesOf(rel, String(code));
+	if (isJsPath(rel)) return jsRuleFilesOf(rel, String(code));
 	if (!rel.endsWith(".sh")) return [];
 	return ruleFilesIn(rel, code.toString());
 }
@@ -414,8 +411,7 @@ function composedLibsOf(rel, code) {
 		path.posix.dirname(rel) === dir ? isNonKitLib : bindsComposition;
 	return parseEdges(rel, String(code), { kinds: MODULE_EDGES })
 		.filter(
-			(e) =>
-				path.posix.dirname(e.to) === dir && isJsSource(e.to) && composes(e),
+			(e) => path.posix.dirname(e.to) === dir && isJsPath(e.to) && composes(e),
 		)
 		.map((e) => e.to);
 }
@@ -429,7 +425,7 @@ const bindsComposition = (edge) =>
 
 /** @param {string} rel */
 function libDirOf(rel) {
-	if (!isJsSource(rel)) return null;
+	if (!isJsPath(rel)) return null;
 	const dir = path.posix.dirname(rel);
 	return path.posix.basename(dir) === LIB_DIR
 		? dir
@@ -451,7 +447,7 @@ function readInputs(snap, rel) {
 	if (code === null) return null;
 	// #3129
 	const ruleFiles = new Set(ruleFilesOf(rel, code));
-	const { libs, reached } = isJsSource(rel)
+	const { libs, reached } = isJsPath(rel)
 		? readComposed(snap, rel, code, ruleFiles)
 		: { libs: new Map(), reached: [] };
 	prefetch(snap, ruleFiles);
@@ -654,7 +650,7 @@ function readRowsExpiredByTicket(
 }
 
 /** @param {string} file */
-const isReachInput = (file) => isJsSource(file) || file === MANIFEST_REL;
+const isReachInput = (file) => isJsPath(file) || file === MANIFEST_REL;
 
 /** @param {string} text */
 const hasCensusLine = (text) => hasLine(text, "Census", "\\S");

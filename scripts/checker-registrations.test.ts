@@ -4,6 +4,11 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { PROFILES } from "./lib/fault-profiles.js";
 import { spellSiblingTestsIfUntested } from "./lib/registrations.js";
+import {
+	isCheckerScript,
+	isProgramPath,
+	stripNodeExt,
+} from "./lib/test-kind.mts";
 
 const SCRIPTS = __dirname;
 const ROOT = path.join(SCRIPTS, "..");
@@ -27,7 +32,7 @@ function stripWholeLineComments(text: string): string {
 
 const CHECKER_FILES = fs
 	.readdirSync(SCRIPTS)
-	.filter((f) => /^check-.+\.(?:js|mts)$/.test(f))
+	.filter((f) => isCheckerScript(`scripts/${f}`))
 	.sort();
 
 const CALLER_SOURCES: Record<string, string> = {};
@@ -61,7 +66,7 @@ CALLER_SOURCES["self-plugin/hooks/hooks.json"] = fs.readFileSync(
 );
 
 for (const file of fs.readdirSync(SCRIPTS)) {
-	if (!/\.(js|mts|sh)$/.test(file)) continue;
+	if (!isProgramPath(`scripts/${file}`)) continue;
 	CALLER_SOURCES[`scripts/${file}`] = fs.readFileSync(
 		path.join(SCRIPTS, file),
 		"utf8",
@@ -69,7 +74,7 @@ for (const file of fs.readdirSync(SCRIPTS)) {
 }
 const LIB = path.join(SCRIPTS, "lib");
 for (const file of fs.readdirSync(LIB)) {
-	if (!/\.(js|mts|sh)$/.test(file)) continue;
+	if (!isProgramPath(`scripts/lib/${file}`)) continue;
 	CALLER_SOURCES[`scripts/lib/${file}`] = fs.readFileSync(
 		path.join(LIB, file),
 		"utf8",
@@ -152,7 +157,7 @@ describe("checker registrations", () => {
 				(profile) =>
 					!CHECKER_FILES.some(
 						(file) =>
-							file.replace(/\.(?:js|mts)$/, "") === `check-${profile}` &&
+							stripNodeExt(file) === `check-${profile}` &&
 							hasAgainstFlag(file, profile),
 					),
 			);

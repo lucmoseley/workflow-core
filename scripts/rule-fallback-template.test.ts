@@ -4,34 +4,31 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { isGuardScript, isNodePath, isProgramPath } from "./lib/test-kind.mts";
 
 const ROOT = path.resolve(__dirname, "..");
 
 const sources = [
 	...fs
 		.readdirSync(path.join(ROOT, "scripts"))
-		.filter((f) => /^guard-.*\.(?:js|sh)$/.test(f))
-		.map((f) => `scripts/${f}`),
+		.map((f) => `scripts/${f}`)
+		.filter(isGuardScript),
 	...fs
 		.readdirSync(path.join(ROOT, "scripts", "lib"))
-		.filter((f) => /\.(?:js|sh)$/.test(f))
-		.map((f) => `scripts/lib/${f}`),
+		.map((f) => `scripts/lib/${f}`)
+		.filter(isProgramPath),
 ];
 
 const callers = [
 	...fs
 		.readdirSync(path.join(ROOT, "scripts"))
-		.filter((f) => /\.(?:js|mts)$/.test(f))
-		.map((f) => `scripts/${f}`),
+		.map((f) => `scripts/${f}`)
+		.filter(isNodePath),
 	...fs
 		.readdirSync(path.join(ROOT, "scripts", "lib"))
-		.filter(
-			(f) =>
-				/\.(?:js|mts)$/.test(f) &&
-				f !== "rule-text.js" &&
-				f !== "guard-verdict.js",
-		)
-		.map((f) => `scripts/lib/${f}`),
+		.filter((f) => f !== "rule-text.js" && f !== "guard-verdict.js")
+		.map((f) => `scripts/lib/${f}`)
+		.filter(isNodePath),
 ];
 
 const LEAD_CALL =

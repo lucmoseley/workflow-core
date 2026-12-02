@@ -1,3 +1,5 @@
+const { stripProgramExt } = require("./test-kind.mts");
+
 /** @type {Readonly<Record<string, "breach" | "notice" | "concision">>} */
 const STOP_CLASS = {
 	"guard-inventory": "breach",
@@ -46,7 +48,7 @@ const MOVED = new Set([
 const MIXED = new Set(["guard-priced-options"]);
 
 /** @param {string} key */
-const guardNameOf = (key) => key.replace(/ .*/s, "").replace(/\.(js|sh)$/, "");
+const guardNameOf = (key) => stripProgramExt(key.replace(/ .*/s, ""));
 
 const DENY_GUARD_JOIN = "+";
 const UNATTRIBUTED = "(unattributed)";

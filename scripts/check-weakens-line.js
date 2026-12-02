@@ -13,6 +13,7 @@ const {
 	COLLECTED_TEST,
 	isTestKind,
 	JS_EXT_SOURCE,
+	stripJsExt,
 } = require("./lib/test-kind.mts");
 const { gitReader, spawnGitSync, GIT_TIMEOUT_MS } = require("./lib/git.js");
 const { CONFIG_PATH } = require("./lib/workflow-core-config.js");
@@ -35,8 +36,6 @@ const GATE_COMMANDS = [
 	/\b(npm\s+(?:run\s+)?(?:test|check)(?::[\w:-]*\w)?)(?![\w:-])/g,
 	/\b(vitest|pytest)\b/g,
 ];
-
-const SCRIPT_EXT = new RegExp(`${JS_EXT_SOURCE}$`);
 
 const SKIP_LINES = [
 	/^\s*(?:describe|it|test|suite)(?:\.\w+)*\.(?:skip|skipIf)\b/,
@@ -242,7 +241,7 @@ function gateCommands(text) {
 		for (const pattern of GATE_COMMANDS)
 			for (const m of line.matchAll(pattern)) {
 				const spelling = requiredGroup(m, 1, pattern).replace(/\s+/g, " ");
-				const command = spelling.replace(SCRIPT_EXT, "");
+				const command = stripJsExt(spelling);
 				const spellings = runs.get(command) ?? new Map();
 				spellings.set(spelling, (spellings.get(spelling) ?? 0) + 1);
 				runs.set(command, spellings);

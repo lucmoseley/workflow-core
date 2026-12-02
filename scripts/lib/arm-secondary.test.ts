@@ -8,6 +8,7 @@ import { secondaryOf, summariseSecondary } from "./arm-secondary.js";
 import { readRegisteredGuardSubjects } from "./guard-fires.js";
 import { NODE_OPTIONS_PATTERN } from "./node-options-pattern.js";
 import { PROFILE_GATES as PRECOMMIT_GATES } from "./precommit-gates.js";
+import { PROGRAM_EXT_SOURCE } from "./test-kind.mts";
 
 const ROOT = path.resolve(__dirname, "..", "..");
 const subjects = readRegisteredGuardSubjects(ROOT);
@@ -352,7 +353,7 @@ function hookCalls(hook: string) {
 	return {
 		scripts: read(
 			new RegExp(
-				String.raw`\b(?:node|bash|sh|python3)${NODE_OPTIONS_PATTERN}\s+(?:"\$\{WFC_PLUGIN_ROOT:-\.\}"\/)?(scripts\/[\w./-]+\.(?:js|sh|py))\b`,
+				String.raw`\b(?:node|bash|sh|python3)${NODE_OPTIONS_PATTERN}\s+(?:"\$\{WFC_PLUGIN_ROOT:-\.\}"\/)?(scripts\/[\w./-]+(?:${PROGRAM_EXT_SOURCE}|\.py))\b`,
 				"g",
 			),
 		),

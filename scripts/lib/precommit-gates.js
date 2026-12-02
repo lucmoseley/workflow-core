@@ -1,6 +1,10 @@
 const path = require("node:path");
 const { coreRoot } = require("./script-path.js");
-const { JS_EXT_SOURCE, JS_TEST_FILE } = require("./test-kind.mts");
+const {
+	JS_EXT_SOURCE,
+	JS_TEST_FILE,
+	PROGRAM_EXT_SOURCE,
+} = require("./test-kind.mts");
 
 const JS_TEST = JS_TEST_FILE.source;
 
@@ -233,7 +237,7 @@ const GATES = [
 		args: ["--against", "HEAD"],
 		arm: {
 			pattern: new RegExp(
-				String.raw`^scripts/.*${JS_TEST}|^scripts/.*\.(js|sh)$`,
+				`^scripts/.*${JS_TEST}|^scripts/.*${PROGRAM_EXT_SOURCE}$`,
 			),
 		},
 		policy: "gate",
