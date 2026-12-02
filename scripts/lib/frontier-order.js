@@ -34,10 +34,11 @@ function agePointsOf(createdAt, now) {
  */
 
 /**
+ * @template {FrontierRow} [R=FrontierRow]
  * @typedef {object} RepoFrontier
  * @property {string} root
  * @property {number|null} lastLaunchAt
- * @property {FrontierRow[]} rows
+ * @property {R[]} rows
  * @property {import("./retro-bundles.js").RetroLaunch[]} retroBundles
  */
 
@@ -77,7 +78,8 @@ const joinInherited = (a, b) => ({
 });
 
 /**
- * @param {RepoFrontier[]} repos
+ * @template {FrontierRow} R
+ * @param {RepoFrontier<R>[]} repos
  */
 function mergeFrontiers(repos) {
 	const tagged = repos.flatMap((r) =>
