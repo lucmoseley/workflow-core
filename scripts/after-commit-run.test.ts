@@ -6,6 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { TYPECHECK_ROW } from "./lib/after-commit-notice-host.mts";
 import { readText } from "./lib/file-read.js";
 import { runCore } from "./lib/guard-core-testkit";
 import { chargeMb } from "./lib/launch-charge.js";
@@ -57,28 +58,22 @@ const tmp = (prefix: string) => {
 	return dir;
 };
 
-const STUB_DRIFT = `const fs = require("node:fs");
+const GATE_WAIT_JS = `{
 const until = Date.now() + ${GATE_WAIT_MS};
-while (!fs.existsSync(process.env.AFTER_GATE) && Date.now() < until)
+while (!require("node:fs").existsSync(process.env.AFTER_GATE) && Date.now() < until)
 	Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${GATE_POLL_MS});
-process.stderr.write("WARN: stub drift\\n");
+}
+`;
+
+const STUB_DRIFT = `${GATE_WAIT_JS}process.stderr.write("WARN: stub drift\\n");
 `;
 
 const STUB_STANDARDS = `process.stderr.write("WARN: touching " + process.argv.slice(2).join(" ") + "\\n");
 `;
 
-const STUB_FAULTS = `const fs = require("node:fs");
-exports.PROGRAM = () => {
-	const until = Date.now() + ${GATE_WAIT_MS};
-	while (!fs.existsSync(process.env.AFTER_GATE) && Date.now() < until)
-		Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${GATE_POLL_MS});
-	return { exit: 0, stdout: "stub faults ran\\n", stderr: "" };
+const STUB_FAULTS = `exports.PROGRAM = () => {
+	${GATE_WAIT_JS}	return { exit: 0, stdout: "stub faults ran\\n", stderr: "" };
 };
-`;
-
-const HELD_CHECKER = `const until = Date.now() + ${GATE_WAIT_MS};
-while (!require("node:fs").existsSync(process.env.AFTER_GATE) && Date.now() < until)
-	Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${GATE_POLL_MS});
 `;
 
 const MOVED = 'throw new Error("the moved tree\'s code ran");\n';
@@ -102,11 +97,9 @@ function seedSelfHosted(root: string): void {
 }
 
 const writeTypecheck = (root: string, typecheck: string) => {
-	fs.mkdirSync(path.join(root, ".claude"), { recursive: true });
-	fs.writeFileSync(
-		path.join(root, CONFIG_PATH),
-		JSON.stringify({ commands: { typecheck } }),
-	);
+	const file = path.join(root, CONFIG_PATH);
+	fs.mkdirSync(path.dirname(file), { recursive: true });
+	fs.writeFileSync(file, JSON.stringify({ commands: { typecheck } }));
 };
 
 const runners: number[] = [];
@@ -123,9 +116,9 @@ function buildHookedRepo({
 	typecheck,
 	extraEnv = {},
 	selfHosted,
-	heldFaults = false,
+	heldChecker = false,
 }: {
-	heldFaults?: boolean;
+	heldChecker?: boolean;
 	pluginRoot?: string;
 	selfHosted?: "committing" | "sibling" | "nested";
 	sid?: string;
@@ -180,7 +173,7 @@ function buildHookedRepo({
 	const checker = path.join(dir, "checker.js");
 	fs.writeFileSync(
 		checker,
-		`${heldFaults ? HELD_CHECKER : ""}process.stdout.write('{"findings":[]}');\n`,
+		`${heldChecker ? GATE_WAIT_JS : ""}process.stdout.write('{"findings":[]}');\n`,
 	);
 	const gate = path.join(dir, "gate");
 	const config = path.join(dir, "claude-home");
@@ -686,11 +679,15 @@ describe("the after-commit type-check (#6226)", () => {
 		async () => {
 			const repo = buildHookedRepo({
 				typecheck: `echo "${RED_LINE}"; exit 1`,
-				heldFaults: true,
+				heldChecker: true,
 			});
 
 			const r = repo.commit({ ext: "js" });
 			await repo.started(r.sha);
+			const progress = readText(repo.readRun()?.ledger ?? "");
+			expect(progress.state === "read" ? progress.data : "").not.toContain(
+				`ran ${TYPECHECK_ROW}`,
+			);
 			writeTypecheck(repo.root, "true");
 			repo.open();
 			await repo.finished(r.sha);
