@@ -209,6 +209,7 @@ export function runAfterCommit(
 		rows,
 		programs = PROGRAMS,
 		ran,
+		stopped,
 	}: {
 		commit: string;
 		write: (fd: number, text: string) => void;
@@ -217,6 +218,7 @@ export function runAfterCommit(
 		rows: AfterRow[];
 		programs?: Programs;
 		ran: (id: string) => void;
+		stopped: (id: string) => void;
 	},
 ): Promise<number> {
 	const run: AfterIo = {
@@ -234,7 +236,8 @@ export function runAfterCommit(
 			exists: existsIn(io),
 			load: (row) => async () => {
 				const result = await row.run(run, programs);
-				if (!result.stopped) ran(row.id);
+				if (result.stopped) stopped(row.id);
+				else ran(row.id);
 				return result;
 			},
 			write,

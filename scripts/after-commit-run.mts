@@ -171,6 +171,7 @@ async function runDetached({
 		return isolated;
 	};
 	const ran = new Set<string>();
+	const stopped = new Set<string>();
 	let said = "";
 	const report = () => {
 		if (said.trim())
@@ -195,6 +196,7 @@ async function runDetached({
 					return supersededBy() === null ? null : signalStatus("SIGTERM");
 				},
 				committedTree,
+				stopped: (id) => stopped.add(id),
 				ran: (id) => {
 					ran.add(id);
 					const doneFile = claimed?.doneFile;
@@ -209,9 +211,11 @@ async function runDetached({
 		const unrun = unrunOf(armed, ran);
 		if (unrun.length > 0) {
 			const newer = supersededBy();
-			let why = "a signal stopped the step's own process";
+			let why = "a step threw, as the report above says";
 			if (newer) why = replacedBy(newer);
 			else if (code !== 0) why = `a signal stopped it (exit ${code})`;
+			else if (stopped.size > 0)
+				why = `a signal stopped ${[...stopped].join(", ")}'s own process`;
 			record(didNotRun(commit, unrun, why));
 		}
 	} catch (e) {

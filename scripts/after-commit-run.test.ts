@@ -302,7 +302,7 @@ describe("the after-commit run", () => {
 				`${r.sha.slice(0, 9)} did not finish`,
 			);
 			expect(said).toContain(
-				"typecheck did not run — a signal stopped the step's own process",
+				"typecheck did not run — a signal stopped typecheck's own process",
 			);
 			expect(fs.existsSync(repo.redFile)).toBe(false);
 		},

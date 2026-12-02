@@ -4,15 +4,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import {
-	afterAll,
-	afterEach,
-	beforeAll,
-	beforeEach,
-	describe,
-	expect,
-	it,
-} from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readText } from "./lib/file-read.js";
 import {
 	buildJqLines,
@@ -26,9 +18,7 @@ import {
 import {
 	buildPrintedAnswer,
 	buildRefusedAnswer,
-	type GhStubServer,
-	serveGhStub,
-	stubGhScript,
+	installGhStubServer,
 } from "./lib/gh-stub";
 import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture";
 import { runInProcessAsync } from "./lib/run-in-process";
@@ -110,11 +100,7 @@ const read = answerLinkRead(argv, g.reads);
 if (read) serveHandlerAnswer(read);
 `;
 
-let server: GhStubServer;
-beforeAll(async () => {
-	server = await serveGhStub(HANDLER);
-});
-afterAll(() => server.close());
+const serveGh = installGhStubServer(HANDLER);
 
 const stubGh = (g: Gh) => {
 	const reads: LinkReadAnswers = {
@@ -136,7 +122,7 @@ const stubGh = (g: Gh) => {
 			graphFails: g.graphFails ?? false,
 		}),
 	);
-	return stubGhScript(dir, server.script).env;
+	return serveGh(dir).env;
 };
 
 const linkEnv = (g: Gh, linkRepo: string | null) => {
