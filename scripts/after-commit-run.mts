@@ -88,6 +88,11 @@ function stoppedOlder(older: RunRecord): boolean {
 const replacedBy = (newer: string): string =>
 	`the run for the newer commit ${short(newer)} replaced it`;
 
+function threw(e: unknown, newer: string | null): string {
+	const why = `it threw: ${caught(e).message.split("\n")[0]}`;
+	return newer ? `${replacedBy(newer)}, and then ${why}` : why;
+}
+
 type RecordAs = (sid: string | null, text: string) => void;
 
 function endOlder(older: RunRecord, commit: string, recordAs: RecordAs): void {
@@ -211,13 +216,7 @@ async function runDetached({
 		noted(toLog, "report", () => noteReported(ledger));
 	} catch (e) {
 		report();
-		record(
-			didNotRun(
-				commit,
-				unrunOf(armed, ran),
-				`it threw: ${caught(e).message.split("\n")[0]}`,
-			),
-		);
+		record(didNotRun(commit, unrunOf(armed, ran), threw(e, supersededBy())));
 		noted(toLog, "report", () => noteReported(ledger));
 	} finally {
 		dropLedger(ledger);
