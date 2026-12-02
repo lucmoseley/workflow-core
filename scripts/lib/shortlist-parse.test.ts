@@ -11,7 +11,7 @@ const rowsOf = (stdout: string) => {
 describe("parseShortlist's write-sets (#4355)", () => {
 	const shortlist = (conflictGraph: unknown) =>
 		JSON.stringify({
-			frontier: [{ number: 1 }, { number: 2 }, { number: 3 }],
+			frontier: [1, 2, 3].map((number) => buildShortlistRow({ number })),
 			retroBundles: [],
 			pulledIn: [],
 			pulledInUnread: [],
@@ -39,15 +39,35 @@ describe("parseShortlist's write-sets (#4355)", () => {
 			}),
 		);
 		expect(rows).toEqual([
-			{ number: 1, writeSet: ["a.js", "docs/doc-map.md"] },
 			{
-				number: 2,
+				...buildShortlistRow({ number: 1 }),
+				writeSet: ["a.js", "docs/doc-map.md"],
+			},
+			{
+				...buildShortlistRow({ number: 2 }),
 				writeSet: ["b.js"],
 				heldBy: { paths: ["b.js"], session: "Implement 9", sessionId: "s-9" },
 			},
-			{ number: 3, writeSet: [] },
+			{ ...buildShortlistRow({ number: 3 }), writeSet: [] },
 		]);
 	});
+
+	it.each(["takes", "labels"])(
+		"fails a shortlist whose row has no %s list (#6235)",
+		(field) => {
+			const out = parseShortlist(
+				JSON.stringify(
+					buildShortlist({
+						frontier: [buildShortlistRow({ [field]: undefined })],
+					}),
+				),
+			);
+			expect(out).toEqual({
+				error:
+					"unparseable --json: no frontier list, or a row without number, takes or labels",
+			});
+		},
+	);
 
 	it("fails a shortlist with no conflict graph rather than read it clash-free", () => {
 		expect(parseShortlist(shortlist(undefined))).toEqual({
