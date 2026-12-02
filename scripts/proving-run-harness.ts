@@ -3,14 +3,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {
-	GH_STUB_LABEL,
+	installGhServer,
 	type RouteAnswer,
 	stubGhRoutes,
 	stubGhScript,
 } from "./lib/gh-stub";
 import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture";
 import { shellQuote } from "./lib/sh-quote.mts";
-import { installStubServer, type StubServer } from "./lib/stub-server-kit";
+import type { StubServer } from "./lib/stub-server-kit";
 import { Session } from "./proving-session-harness";
 
 const REPO_ROOT = path.resolve(__dirname, "..");
@@ -61,8 +61,7 @@ err("gh stub: unsupported call: " + argv.join(" ") + "\\n");
 exit(1);
 `;
 
-export const installIssueStub = () =>
-	installStubServer(ISSUE_HANDLER, { label: GH_STUB_LABEL });
+export const installIssueStub = () => installGhServer(ISSUE_HANDLER);
 
 export class Arena {
 	readonly dir: string;
