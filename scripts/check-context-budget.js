@@ -493,7 +493,10 @@ const STANDARDS_STATES = /** @type {const} */ ([
 const { coreRoot, CORE_DIRS } = require("./lib/script-path.js");
 
 const CORE_DIR = coreRoot();
-const STANDARDS_SHOWN = standardsShown(standardsBase(CORE_DIR), CORE_DIR);
+const STANDARDS_SHOWN = standardsShown(
+	standardsBase(CORE_DIR, CORE_DIR),
+	CORE_DIR,
+);
 const GLOSSARY_SHOWN = "GLOSSARY.md";
 
 /** @param {string[]} xs */
