@@ -1,10 +1,10 @@
 // @vitest-environment node
 
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { buildHandlerPort, buildServerClient } from "./gh-server-stub.js";
 import {
 	installGhStubServer,
@@ -18,7 +18,7 @@ const HANDLER = String.raw`
 if (argv[0] === "echo") { out(JSON.stringify({ argv, cwd, stdin, sb: env.SB }) + "\n"); err("on stderr\n"); exit(3); }
 if (argv[0] === "throw") throw new Error("handler broke");
 if (argv[0] === "nul") { out("a\0b"); exit(0); }
-if (argv[0] === "hold") hold();
+if (argv[0] === "hold") { require("node:fs").writeFileSync(env.HELD, ""); hold(); }
 out("fell through\n");
 `;
 
@@ -178,16 +178,21 @@ it("sends stdin on every call, under the variables it exports, where the client 
 	});
 });
 
-it("leaves a held call unanswered until its caller is killed (#6153)", () => {
-	const r = spawnSync(stubGh(dir).gh, ["hold"], {
-		encoding: "utf8",
-		// guess, #6153
-		timeout: 300,
-		killSignal: "SIGKILL",
+it("leaves a held call unanswered until its caller is killed (#6153)", async () => {
+	const held = path.join(dir, "held");
+	const child = spawn(stubGh(dir).gh, ["hold"], {
+		env: { ...process.env, HELD: held },
 	});
-	expect(r.signal).toBe("SIGKILL");
+	const closed = new Promise<NodeJS.Signals | null>((resolve) =>
+		child.once("close", (_code, signal) => resolve(signal)),
+	);
+	// guess, #6153
+	await vi.waitFor(() => expect(fs.existsSync(held)).toBe(true), 10_000);
+	expect(child.exitCode).toBeNull();
+	child.kill("SIGKILL");
+	expect(await closed).toBe("SIGKILL");
 	expect(call(["other"]).stdout).toBe("fell through\n");
 	expect(() =>
-		buildHandlerPort(HANDLER, { env: process.env, cwd: dir })(["hold"]),
+		buildHandlerPort(HANDLER, { env: { HELD: held }, cwd: dir })(["hold"]),
 	).toThrow("held gh hold unanswered");
 });
