@@ -19,7 +19,7 @@ this ladder; #1077, the ruling that set three).
 
 There is no Playwright MCP and no `@playwright/cli` rung: do not install either.
 
-**Computer use on a Windows (WSL) machine** is the desktop helper, run through the desktop child (below): every session there has it, whatever its tool list holds (#6302). On any other machine, computer use drives the desktop only where the session holds its tools: `mcp__computer-use__*` in a Claude Desktop app session on the machine, `mcp__remote-devices__computer_*` in a cloud session linked to it. A Claude Code CLI session, background or interactive, holds neither (#4142). Where it is absent, say so below the `Tried:` list, never as an item.
+**Computer use on a Windows (WSL) machine** is the desktop helper, run through the desktop child (below), whatever the session's tool list holds (#6302). On any other machine, computer use drives the desktop only where the session holds its tools: `mcp__computer-use__*` in a Claude Desktop app session on the machine, `mcp__remote-devices__computer_*` in a cloud session linked to it. A Claude Code CLI session, background or interactive, holds neither (#4142). Where it is absent, say so below the `Tried:` list, never as an item.
 
 ## Where each task enters
 
@@ -163,55 +163,38 @@ tab rule under §Safety.
 
 ## The desktop child
 
-Desktop acts on a Windows (WSL) machine run only in a separate `claude -p`
-child that holds the desktop helper and nothing else, as Chrome work runs in
-the Chrome child: screen content never reaches a context that can run Bash,
-Write or Edit. You start apps and wait for them yourself, with the helper's
-direct verbs, which read nothing off the screen:
-
-```
-node scripts/desktop-helper.js apps [--match <text>]
-node scripts/desktop-helper.js launch --app-id <AppID>
-node scripts/desktop-helper.js wait (--process <name.exe> | --app-id <AppID>)
-node scripts/desktop-helper.js focus --hwnd <n>
-```
-
-Everything else — reading a window's tree, acting, clicking, typing, a
-screenshot — is the child's. Write its brief as numbered steps naming the
-typed fields it reports, then run, as one bare command:
+Desktop acts run in a child holding only the desktop helper. You may start,
+wait for and focus apps yourself with the helper's direct verbs
+(`node scripts/desktop-helper.js` lists them); reading or acting on a screen
+is the child's. Brief it in numbered steps naming the typed fields to report,
+then run, as one bare command:
 
 ```
 node scripts/claude-child.js desktop --config-dir <a seat's config dir> \
   --screens <1-6> --prompt-file <brief file> [--browser-profile <profile>]
 ```
 
-- **Read its stdout alone**, as for the Chrome child: one JSON line on every
-  end path. Its `result` holds the brief's fields plus `stopReason` (`done`,
-  `repeat_screen`, `failed_twice`, `refused_tier`, `refused_helper`),
-  `stepsDone` (the last brief step completed) and `screenshot`, a file you
-  pass on unread. `windowsLeftOpen` lists the windows the child opened and
-  left: name each in your report.
+- **Read its stdout alone**: one JSON line. Its `result` holds the brief's
+  fields plus `stopReason` (`done`, `repeat_screen`, `failed_twice`,
+  `refused_tier`, `refused_helper`), `stepsDone` (last step done) and
+  `screenshot`, passed on unread. Name each window in `windowsLeftOpen` in
+  your report.
 - **At most 6 screens per child**, 10 turns a screen plus 5.
-- The helper refuses input to terminals, the Run dialog and Explorer's address
-  bar, holds input while the founder has used the keyboard or mouse in the
-  last 5 s, and stops the run on a screen's third sighting.
 - **Continuation:** a fresh child whose brief starts at `stepsDone + 1` only
   after `error_max_turns` with `stepsDone` higher than the run before. A run
   with no progress, or one stopped on `repeat_screen` or `failed_twice`, goes
-  into the `Tried:` list and climbs to the founder. A new try he asks for
-  while present is a new child with a new brief; no limit is lifted.
+  into the `Tried:` list and climbs to the founder.
 
-**A browser window through the desktop child** (`--browser-profile`, a
-profile the machine note names), in two cases only; every other browser act
-goes through the Chrome child:
+**A browser window through the desktop child** (`--browser-profile`), in
+two cases only (#6205):
 
-1. No Chrome child reaches the profile: it is paired to no launchable seat,
-   or its seat is out of its usage limit. `Tried:` names the
-   `claude-child.js chrome` run and its refusal.
-2. A browser surface outside the page: a native file-save, print or
-   permission dialog, Chrome's own menus or profile picker, a PWA install
-   dialog. One raised during a Chrome child's run uses that run as its
-   `Tried:` entry; one no Chrome child raised enters at the native-app row.
+1. No Chrome child reaches the profile (no launchable seat, or out of
+   usage). `Tried:` names the `claude-child.js chrome` run and its
+   refusal.
+2. A surface outside the page: a native save, print or permission dialog,
+   Chrome's menus or profile picker, a PWA install. One a Chrome child's run
+   raised takes that run as `Tried:`; any other enters at the native-app
+   row.
 
 A file upload through a file dialog stays founder-only.
 
@@ -223,28 +206,26 @@ A file upload through a file dialog stays founder-only.
 | Founder sends | Anything a person outside reads (#1077 Q2 (A)): an email, a LinkedIn message or connection note, a contact or support-desk form, a partner or affiliate application, a government registration, a public profile edit. A push to `main` publishing the website is not one | You draft; he sends, under the send hand-over |
 | Founder only | (#1077 Q1 (A)) Pay, buy or subscribe; sign or accept terms; delete; install an app; accept an invite; grant access; OAuth Authorize; a CAPTCHA guarding an act he is taking; card entry; a one-time code; phone verification; signing a site in for the first time; uploading a local file; an act the auto-mode classifier refused, with the refused call and a narrower one under `Tried:`; a phone call, an in-person act, or an act in a phone app | He does it by hand (`rule:founder-handover`) |
 
-An act that fits two tiers takes the stricter. Desktop acts take these tiers
-as they stand: desktop mail, Teams and WhatsApp apps are "founder sends", like
-Gmail. The desktop adds (#6169):
+An act that fits two tiers takes the stricter. Desktop acts take the same
+tiers: desktop mail, Teams and WhatsApp are "founder sends". The desktop adds
+(#6169):
 
 | Desktop act | Tier |
 |---|---|
-| Update an installed app (its own menu or `winget`) when the task needs it | Standing yes; report the old and new version |
-| Change a reversible Windows setting only he sees (display, sound, default app) | Standing yes; record the old value and restore it after |
+| Update an installed app the task needs (its menu or `winget`) | Standing yes; report both versions |
+| Change a reversible Windows setting only he sees (display, sound, default app) | Standing yes; restore the old value after |
 | Change a security, privacy, account, firewall, Defender or UAC-level setting | Founder only; liftable by a named yes |
 | Move, focus or minimise a window the session did not open | Standing yes; restore it after |
 | Close a window the session did not open | Only on his named yes |
-| Install or uninstall, accept an invite | Founder only; liftable by a named yes |
 | A UAC prompt | Founder only, by mechanism |
 
-**A named yes** is the founder's message in this session naming the act and
-its object ("install the #430 app"). It lifts: install or uninstall an app,
+**A named yes** is his message in this session naming the act and its
+object. It lifts: install or uninstall an app,
 accept an invite, delete, share between his own accounts, update an app. A
 yes to a purpose only ("do it if you can") lifts nothing. Never lifted: pay,
 buy or subscribe; sign or accept terms; OAuth Authorize or third-party access;
 card, password, one-time code, phone verification, a first sign-in; a CAPTCHA
-guarding his act; an act the auto-mode classifier refused. Correspondence
-stays "founder sends".
+guarding his act; an act the auto-mode classifier refused.
 
 **The send hand-over** (#1089 Q3 (A)). No
 agent and no Chrome child ever presses Send, on any yes.
