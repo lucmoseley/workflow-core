@@ -1239,8 +1239,7 @@ function eachSegment(walk, fn) {
 		const place = buildSegmentPlace(walk.parsed, segIdx);
 		if (place.caseWord && segment.startsWith(SCOPE_MARK)) return;
 		if (arithScope(walk, segment)) return;
-		const defined = definedNames(walk.parsed)[segIdx];
-		if (defined) walk.functions = new Set([...walk.functions, defined]);
+		walk.functions = withDefinition(walk.functions, walk.parsed, segIdx);
 		const cw = commandWords(segment, { noRedirects: walk.noRedirects, place });
 		if (!runsApart(walk.parsed, segIdx)) harvestSegment(walk, cw, segIdx);
 		fn(segment, cw, segIdx);
@@ -1545,7 +1544,7 @@ function commandRuns(words, cwds, { scope, isDir }) {
  * @property {Map<string, string>} locals
  * @property {string[]} lost
  * @property {string[]} unread
- * @property {string[]} functions
+ * @property {ReadonlySet<string>} functions
  * @property {number} cdAt
  */
 
@@ -1563,7 +1562,7 @@ function parseScript(script, spans) {
 		locals: new Map(),
 		lost: [],
 		unread: [],
-		functions: [],
+		functions: new Set(),
 		cdAt: -1,
 	};
 	/** @type {ScriptState[]} */
@@ -1577,8 +1576,8 @@ function parseScript(script, spans) {
 		}
 		const ends = chainEndDepth(parsed, segIdx);
 		if (ends !== undefined) state = settleScriptChain(state, ends);
-		const defined = definedNames(parsed)[segIdx];
-		if (defined) state = { ...state, functions: [...state.functions, defined] };
+		const functions = withDefinition(state.functions, parsed, segIdx);
+		state = { ...state, functions };
 		const cw = commandWords(segment, { place });
 		const assigned = cw.words.slice(cw.assignStart, cw.assignEnd);
 		if (cw.ran)
@@ -1790,7 +1789,7 @@ function cdInScript(state, own, where) {
 	const [head, arg] = texts;
 	const known =
 		head === "cd" &&
-		!state.functions.includes(head) &&
+		!state.functions.has(head) &&
 		arg !== undefined &&
 		!arg.startsWith("-") &&
 		own[1];
@@ -2610,7 +2609,7 @@ function commandHead(words, place) {
 	/** @type {string[]} */
 	const opens = [];
 	let defines = false;
-	let defined = "";
+	let definedName = "";
 	let keywordStripped = false;
 	while (true) {
 		const end = skipReserved(words, at, place);
@@ -2618,7 +2617,7 @@ function commandHead(words, place) {
 		at = end;
 		if (words[at] !== "function") break;
 		defines = true;
-		defined = words[at + 1] ?? "";
+		definedName = words[at + 1] ?? "";
 		if (words.length - at === 2) {
 			keywordStripped = true;
 			at++;
@@ -2630,7 +2629,7 @@ function commandHead(words, place) {
 		closes,
 		opens,
 		defines,
-		defined,
+		definedName,
 		keywordStripped,
 		namesOnly: keywordStripped || place.namesFunction,
 		at,
@@ -2664,9 +2663,13 @@ function holdsCommands(segments, at) {
 
 /** @param {string[]} segments @param {number} from @param {number} to */
 function isFunctionParens(segments, from, to) {
-	if (to !== from + 2) return false;
-	const { kind, name } = functionParens(segments, to);
-	return kind !== "none" && FUNCTION_NAME.test(name);
+	return to === from + 2 && functionParensName(segments, to) !== "";
+}
+
+/** @param {string[]} segments @param {number} close */
+function functionParensName(segments, close) {
+	const { kind, name } = functionParens(segments, close);
+	return kind !== "none" && FUNCTION_NAME.test(name) ? name : "";
 }
 
 /** @param {string} before */
@@ -2708,15 +2711,26 @@ function definedNames(parsed) {
 	const known = definedMemo.get(parsed);
 	if (known) return known;
 	const { segments } = parsed;
-	const names = segments.map((segment, i) => {
-		if (segments[i + 1] === SCOPE_OPEN && segments[i + 3] === SCOPE_CLOSE) {
-			const { kind, name } = functionParens(segments, i + 3);
-			if (kind !== "none") return name;
-		}
-		return commandHead(segment.trim().split(/\s+/), UNPLACED_SEGMENT).defined;
-	});
+	const names = segments.map(
+		(segment, i) =>
+			(segments[i + 3] === SCOPE_CLOSE &&
+				functionParensName(segments, i + 3)) ||
+			commandHead(segment.trim().split(/\s+/), UNPLACED_SEGMENT).definedName,
+	);
 	definedMemo.set(parsed, names);
 	return names;
+}
+
+/**
+ * @param {ReadonlySet<string>} functions
+ * @param {Parsed} parsed
+ * @param {number} segIdx
+ * @returns {ReadonlySet<string>}
+ */
+function withDefinition(functions, parsed, segIdx) {
+	const name = definedNames(parsed)[segIdx];
+	if (!name) return functions;
+	return new Set([...functions, name]);
 }
 
 /** @param {Parsed} parsed @returns {boolean[]} */
