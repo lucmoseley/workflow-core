@@ -822,6 +822,15 @@ describe("unwrap reads every command a -c string runs (#4699)", () => {
 		]);
 	});
 
+	it("ends a cd in a subshell's case arm at the subshell's close, as one with no subshell does not (#6386)", () => {
+		expect(
+			read(`flock /l -c "( case x in x) cd /t;; esac ); git b"`).at(-1),
+		).toBe("[git][b]||");
+		expect(read(`flock /l -c "case x in x) cd /t;; esac; git b"`).at(-1)).toBe(
+			"[git][b]||[/t maybe depth 1]",
+		);
+	});
+
 	it("reads a cd whose target no word gives as unresolved (#4863)", () => {
 		expect(read(`flock /l -c "cd -; git a"`).at(1)).toBe(
 			"[git][a]||[$(cd -) if-dir]",
