@@ -1,8 +1,8 @@
 import path from "node:path";
 import { fillRunReport } from "./lib/suite-handoff.js";
 import {
-	countNotRun,
 	createTimings,
+	notRunIds,
 	TIMINGS_ENV,
 } from "./lib/test-file-timings.js";
 import {
@@ -16,16 +16,36 @@ import {
 
 type SlowFile = import("./lib/test-file-timings.js").SlowFile;
 
+interface TaskLike {
+	type?: string;
+	name?: string;
+	parent?: TaskLike;
+}
+
+interface CaseLike extends TaskLike {
+	result: () => { state: string };
+}
+
 interface ModuleLike {
 	moduleId?: string;
 	children?: {
-		allTests: () => Iterable<{ result: () => { state: string } }>;
+		allTests: () => Iterable<CaseLike>;
 	};
 }
 
-const countNotRunIn = (module: ModuleLike): number =>
-	countNotRun(
-		Array.from(module?.children?.allTests() ?? [], (t) => t.result().state),
+function titlesOf(test: CaseLike): string[] {
+	const titles = [String(test.name ?? "")];
+	for (let at = test.parent; at?.type === "suite"; at = at.parent)
+		titles.unshift(String(at.name ?? ""));
+	return titles;
+}
+
+const notRunIn = (module: ModuleLike): string[] =>
+	notRunIds(
+		Array.from(module?.children?.allTests() ?? [], (t) => ({
+			titles: titlesOf(t),
+			state: t.result().state,
+		})),
 	);
 
 export default class TestInflightReporter {
@@ -58,11 +78,7 @@ export default class TestInflightReporter {
 
 	onTestModuleEnd(module: ModuleLike) {
 		leave(this.root, module?.moduleId);
-		this.timings.end(
-			module?.moduleId,
-			performance.now(),
-			countNotRunIn(module),
-		);
+		this.timings.end(module?.moduleId, performance.now(), notRunIn(module));
 	}
 
 	onTestCaseReady() {

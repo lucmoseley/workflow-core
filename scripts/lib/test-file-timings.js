@@ -1,3 +1,4 @@
+const crypto = require("node:crypto");
 const fs = require("node:fs");
 
 const TIMINGS_ENV = "WFC_RUN_TIMINGS_FILE";
@@ -9,11 +10,25 @@ const SLOWEST_KEPT = 10;
 
 const RAN = new Set(["passed", "failed"]);
 
-/** @param {Iterable<string>} states */
-function countNotRun(states) {
-	let n = 0;
-	for (const state of states) if (!RAN.has(state)) n++;
-	return n;
+// guess, #6410
+const CASE_ID_HEX = 12;
+
+/**
+ * @param {Iterable<{ titles: readonly string[], state: string }>} cases
+ * @returns {string[]}
+ */
+function notRunIds(cases) {
+	const ids = new Set();
+	for (const { titles, state } of cases)
+		if (!RAN.has(state))
+			ids.add(
+				crypto
+					.createHash("sha256")
+					.update(JSON.stringify(titles))
+					.digest("hex")
+					.slice(0, CASE_ID_HEX),
+			);
+	return [...ids].sort();
 }
 
 /** @param {{ write: (s: string) => unknown }} [err] */
@@ -22,8 +37,8 @@ function createTimings(err = process.stderr) {
 	const queued = new Map();
 	/** @type {Map<string, number>} */
 	const seconds = new Map();
-	/** @type {Map<string, number>} */
-	const skipped = new Map();
+	/** @type {Map<string, string[]>} */
+	const notRun = new Map();
 	return {
 		/**
 		 * @param {string|undefined} moduleId
@@ -35,14 +50,14 @@ function createTimings(err = process.stderr) {
 		/**
 		 * @param {string|undefined} moduleId
 		 * @param {number} atMs
-		 * @param {number} skippedCases
+		 * @param {string[]} notRunCases
 		 */
-		end(moduleId, atMs, skippedCases) {
+		end(moduleId, atMs, notRunCases) {
 			const from = moduleId ? queued.get(moduleId) : undefined;
 			if (!moduleId || from === undefined) return;
 			queued.delete(moduleId);
 			seconds.set(moduleId, (atMs - from) / 1000);
-			skipped.set(moduleId, skippedCases);
+			notRun.set(moduleId, notRunCases);
 		},
 		/** @returns {SlowFile[]} */
 		slowest() {
@@ -59,7 +74,7 @@ function createTimings(err = process.stderr) {
 					file,
 					`${JSON.stringify({
 						seconds: Object.fromEntries(seconds),
-						skipped: Object.fromEntries(skipped),
+						notRun: Object.fromEntries(notRun),
 					})}\n`,
 				);
 			} catch (error) {
@@ -85,4 +100,4 @@ function clear(file, err = process.stderr) {
 	}
 }
 
-module.exports = { TIMINGS_ENV, clear, countNotRun, createTimings };
+module.exports = { TIMINGS_ENV, clear, createTimings, notRunIds };

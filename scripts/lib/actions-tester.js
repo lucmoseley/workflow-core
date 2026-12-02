@@ -125,7 +125,9 @@ const RUNNER_RERUNS = 2;
  * @typedef {AskVerdict | {kind: "pending", run: number|null}} RunVerdict
  * @typedef {RunVerdict
  *   | {kind: "runner", run: number, attempt: number, reason: string}
- *   | {kind: "jobless", run: number, reason: string}} SuiteRunVerdict
+ *   | {kind: "jobless", run: number, reason: string}
+ *   | {kind: "suitePassed", run: number, reason: string, timed: Timed}}
+ *   SuiteRunVerdict
  * @typedef {{databaseId: number, displayTitle: string,
  *   conclusion: string|null}} NamedRun
  * @typedef {Pick<Reads, "jobsOf" | "failedLogOf" | "presentAt"> & {
@@ -233,7 +235,7 @@ function passedVerdict(sha, id, jobs, { reads, suiteStep }) {
  * @returns {SuiteRunVerdict}
  */
 function runVerdict(sha, on, after) {
-	const { reads, fallsBack } = on;
+	const { reads, fallsBack, suiteStep } = on;
 	const run = newestRun(sha, reads.runs());
 	if (run === undefined) return { kind: "pending", run: null };
 	if (run.attempt <= after || !run.conclusion)
@@ -244,19 +246,8 @@ function runVerdict(sha, on, after) {
 	if (run.conclusion === "success") return passedVerdict(sha, id, jobs, on);
 	if (run.conclusion !== "failure")
 		return { kind: "unknown", reason: `run ${id} ended ${run.conclusion}` };
-	if (
-		jobs.every(
-			(j) =>
-				j.name === SUITE_PASSED_JOB ||
-				j.conclusion === "success" ||
-				j.conclusion === "skipped",
-		)
-	)
-		return {
-			kind: "jobless",
-			run: id,
-			reason: `run ${id} failed listing no failed job, which judges no code`,
-		};
+	const unfailed = unfailedVerdict(id, jobs, suiteStep);
+	if (unfailed !== null) return unfailed;
 	const failed = jobs.filter((j) => j.conclusion === "failure");
 	if (fallsBack && failed.length > 0 && !failed.some(hasStartedStep))
 		return {
@@ -272,6 +263,39 @@ function runVerdict(sha, on, after) {
 			reason: `run ${id}'s ${fault}, which judges no code`,
 		};
 	return judgeRed(sha, { id, jobs, failed }, on);
+}
+
+/**
+ * @param {number} id
+ * @param {readonly Job[]} jobs
+ * @param {string} suiteStep
+ * @returns {Extract<SuiteRunVerdict, {kind: "suitePassed" | "jobless"}>|null}
+ */
+function unfailedVerdict(id, jobs, suiteStep) {
+	const others = jobs.filter((j) => j.name !== SUITE_PASSED_JOB);
+	if (
+		!others.every(
+			(j) => j.conclusion === "success" || j.conclusion === "skipped",
+		)
+	)
+		return null;
+	const failedSuitePassed = jobs.filter(
+		(j) => j.name === SUITE_PASSED_JOB && j.conclusion === "failure",
+	);
+	if (failedSuitePassed.length === 0)
+		return {
+			kind: "jobless",
+			run: id,
+			reason: `run ${id} failed listing no failed job, which judges no code`,
+		};
+	return runnerFault(failedSuitePassed) === null
+		? {
+				kind: "suitePassed",
+				run: id,
+				reason: `run ${id} failed only at its ${SUITE_PASSED_JOB} job`,
+				timed: timing(jobs, suiteStep),
+			}
+		: null;
 }
 
 /**
@@ -796,17 +820,29 @@ function settle(v) {
 const offActions = (reason) => ({ kind: "unknown", reason, offActions: true });
 
 /**
+ * @param {Extract<SuiteRunVerdict, {kind: "suitePassed"}>} v
+ * @returns {AskVerdict}
+ */
+const buildSuitePassedRed = ({ run, timed }) => ({
+	kind: "red",
+	files: [],
+	run,
+	jobs: [SUITE_PASSED_JOB],
+	timed,
+});
+
+/**
  * @param {string} sha
  * @param {number} after
  * @param {On} suite
- * @param {{reruns?: number, repushed?: boolean}} [ask]
+ * @param {{reruns?: number, repushed?: boolean, askedAgain?: boolean}} [ask]
  * @returns {Promise<AskVerdict>}
  */
 async function suiteVerdict(
 	sha,
 	after,
 	suite,
-	{ reruns = 0, repushed = false } = {},
+	{ reruns = 0, repushed = false, askedAgain = false } = {},
 ) {
 	const { reads } = suite;
 	const v = await pollRun(
@@ -814,7 +850,10 @@ async function suiteVerdict(
 		(err) => unreadable(suite.workflow, err),
 		suite,
 	);
-	if (v.kind === "jobless") {
+	// #6416
+	if (v.kind === "suitePassed" && !suite.fallsBack && (repushed || askedAgain))
+		return buildSuitePassedRed(v);
+	if (v.kind === "jobless" || v.kind === "suitePassed") {
 		if (repushed)
 			return offActions(`${v.reason}, after ${suite.branch} was pushed again`);
 		return repushedOverRunVerdict(sha, suite, { bound: v.run, why: v.reason });
@@ -1227,7 +1266,7 @@ async function rerunVerdict(sha, files, on, named) {
 				why: `run ${run.databaseId} failed and GitHub would not rerun it`,
 			});
 		}
-		return suiteVerdict(sha, run.attempt, on);
+		return suiteVerdict(sha, run.attempt, on, { askedAgain: true });
 	}
 	if (files.length > 0)
 		return run === undefined
