@@ -455,8 +455,8 @@ class Lexer {
 		return lx.frames ? -1 : i;
 	}
 
-	inSubstitution() {
-		return this.frames.includes("C");
+	inSubstitutionBody() {
+		return this.frames.endsWith("C");
 	}
 
 	open() {

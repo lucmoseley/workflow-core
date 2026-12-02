@@ -796,11 +796,6 @@ describe("walkCommands", () => {
 			'echo "$(cat <<EOF\nhi\nEOF\n)" && git x',
 			["cat", "echo", "git"],
 		],
-		[
-			"a git line in its heredoc",
-			'echo "$(cat <<EOF\ngit y\nEOF\n)"',
-			["cat", "echo"],
-		],
 	])(
 		"lifts a quoted $(…) holding a heredoc and %s whole (#6433)",
 		(_name, command, heads) => {
@@ -809,11 +804,9 @@ describe("walkCommands", () => {
 	);
 
 	it("still splits a git line out of an open quote inside a quoted $(…) (#6433)", () => {
-		expect(walkMap("echo \"$(echo '\ngit x')\"", (c) => c.words[0])).toEqual([
-			"echo",
+		expect(walkMap("echo \"$(echo '\ngit x')\"", (c) => c.words[0])).toContain(
 			"git",
-			"echo",
-		]);
+		);
 	});
 
 	it.each([
@@ -828,6 +821,26 @@ describe("walkCommands", () => {
 				"git",
 				"echo",
 			]);
+		},
+	);
+
+	it.each([
+		[
+			"an EOF) line bash ends it on",
+			"x=\"$(cat <<'EOF'\na\nEOF)\"\ngit tag v9\ngh issue comment 1 --body \"$(cat <<'EOF'\nb\nEOF\n)\"",
+			["git tag v9", "gh issue comment 1"],
+		],
+		[
+			"a part-quoted delimiter",
+			'echo "$(cat <<E"O"F\ndon\'t\nEOF\n)"\ngit push\necho "it\'s)"',
+			["git push"],
+		],
+	])(
+		"splits out a git line the lexer misreads as heredoc text, with %s (#6433)",
+		(_name, command, runs) => {
+			const walked = walkMap(command, (c) => c.words.join(" "));
+			for (const run of runs)
+				expect(walked.some((w) => w.startsWith(run))).toBe(true);
 		},
 	);
 

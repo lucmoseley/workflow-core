@@ -832,6 +832,7 @@ function joinLogicalLines(commandLines, lx, spans) {
 	lx.reset();
 	for (const line of commandLines) {
 		if (pending.length > 0) {
+			lx.lex("\n");
 			const at = `${lx.opens}${lx.frames}`;
 			if (heldAt !== at) {
 				heldAt = at;
@@ -842,7 +843,6 @@ function joinLogicalLines(commandLines, lx, spans) {
 				keepPerLine();
 				continue;
 			}
-			lx.lex("\n");
 		}
 		pending.push(line);
 		lx.lex(line);
@@ -882,7 +882,7 @@ function isMessageOpen(lx) {
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
 const isJoinHeld = (lx, spans) =>
-	lx.inSubstitution() || isMessageOpen(lx) || isScriptOpen(lx, spans);
+	lx.inSubstitutionBody() || isMessageOpen(lx) || isScriptOpen(lx, spans);
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
 function isScriptOpen(lx, spans) {
