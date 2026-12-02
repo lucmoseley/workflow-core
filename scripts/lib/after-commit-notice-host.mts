@@ -15,7 +15,7 @@ const PREFIX = ".typecheck-red-";
 const OUTPUT_CAP = 2000;
 // guess, #6226
 const NOTICE_CAP = 8000;
-// guess, #6226: 15 digits of Date.now() last to the year 33658, so names sort by time
+// #6226
 const STAMP_DIGITS = 15;
 
 export const short = (sha: string): string => sha.slice(0, SHORT_SHA);

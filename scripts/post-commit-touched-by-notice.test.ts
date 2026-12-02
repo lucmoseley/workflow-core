@@ -67,11 +67,12 @@ describe.each(CHECKERS)(
 			const { root, head } = hookRepo("post-commit-touched-by-wired-");
 			quietPrograms();
 			const check = stubCheck(() => SILENT);
-			await runAfterCommit({ cwd: root, env: hookEnv() }, [id]);
+			const committed = path.join(root, "committed-tree");
+			await runAfterCommit({ cwd: root, env: hookEnv() }, [id], committed);
 			const [spec, argv, opts] = check.mock.calls[0];
 			expect(opts.script).toBe(path.join(SCRIPTS, checker));
 			expect(spec).toBe(load(path.join(SCRIPTS, checker)).SPEC);
-			expect(argv).toEqual(["--root", root, "--touched-by", head]);
+			expect(argv).toEqual(["--root", committed, "--touched-by", head]);
 		});
 
 		it("runs the real checker in-process, silent on a repo it cannot read", async () => {
