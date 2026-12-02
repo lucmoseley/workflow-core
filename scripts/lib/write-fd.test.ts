@@ -1,11 +1,8 @@
 // @vitest-environment node
 
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import { afterEach, describe, expect, it, vi } from "vitest";
-
-const load = createRequire(__filename);
-const { writeFd, writeTerminal } = load("./write-fd.js");
+import { writeFd, writeTerminal } from "./write-fd.js";
 
 const PAUSES_TO_CEILING = 10_000 / 10;
 

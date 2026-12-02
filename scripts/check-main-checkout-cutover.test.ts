@@ -8,6 +8,7 @@ import { buildAgentsBranch, buildListedRow } from "./lib/agents-stop-fake";
 import { writeClaudeStub } from "./lib/claude-stub";
 import { defineTemplate } from "./lib/git-fixture";
 import { runInProcess } from "./lib/run-in-process.js";
+import { CHECKS } from "./lib/status-core-rows.js";
 
 const SCRIPT = path.join(__dirname, "check-main-checkout-cutover.js");
 
@@ -147,9 +148,6 @@ describe("check-main-checkout-cutover.js (#5276)", () => {
 	});
 
 	it("is listed in npm run status", () => {
-		const { CHECKS } = require("./lib/status-core-rows.js") as {
-			CHECKS: string[][];
-		};
 		expect(CHECKS).toContainEqual([
 			"main-checkout-cutover",
 			"check-main-checkout-cutover.js",
