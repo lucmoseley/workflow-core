@@ -8,6 +8,15 @@ export const AUTH_STATUS_FAKE = path.join(
 	"auth-status.js",
 );
 
+export function buildAuthStatusHandlerBranch(): string {
+	return `if (argv[0] === "auth" || (argv[0] === "daemon" && argv[1] === "status")) {
+	const r = require(${JSON.stringify(path.join(__dirname, "run-in-process.js"))}).runInProcess(${JSON.stringify(AUTH_STATUS_FAKE)}, argv, { cwd, env });
+	out(r.stdout);
+	err(r.stderr);
+	exit(r.status);
+}`;
+}
+
 export function buildAuthStatusBranch(): string {
 	return `if [ "$1" = "auth" ] || [ "$1 $2" = "daemon status" ]; then exec ${shellQuote(process.execPath)} ${shellQuote(AUTH_STATUS_FAKE)} "$@"; fi`;
 }

@@ -9,15 +9,25 @@ const { shellQuote } = require("./sh-quote.mts");
 
 const NO_ANSWER = 70;
 
-/** @param {number} port */
-const buildServerClient = (port) => `#!/bin/bash
-unreachable() { echo ${shellQuote(`gh stub: no answer from the server on port ${port}`)} >&2; exit ${NO_ANSWER}; }
+/**
+ * @param {number} port
+ * @param {{label?: string, stdin?: "dash-args"|"always",
+ *   env?: Record<string, string>}} [opts]
+ */
+const buildServerClient = (
+	port,
+	{ label = "gh stub", stdin = "dash-args", env = {} } = {},
+) => `#!/bin/bash
+${Object.entries(env)
+	.map(([k, v]) => `export ${k}=${shellQuote(v)}\n`)
+	.join(
+		"",
+	)}unreachable() { echo ${shellQuote(`${label}: no answer from the server on port ${port}`)} >&2; exit ${NO_ANSWER}; }
 trap '' PIPE
 { exec 3<>/dev/tcp/127.0.0.1/${port}; } 2>/dev/null || unreachable
-piped=0
-for x in "$@"; do [[ $x == - || $x == *@- ]] && piped=1; done
-{
-	printf '%s\\0' "$PWD" "$#" "$@"
+piped=${stdin === "always" ? 1 : 0}
+${stdin === "always" ? "" : 'for x in "$@"; do [[ $x == - || $x == *@- ]] && piped=1; done\n'}{
+	printf '%s\\0' "$(pwd -P)" "$#" "$@"
 	for n in $(compgen -e); do printf '%s=%s\\0' "$n" "\${!n}"; done
 	printf '\\0%s\\0' "$piped"
 	if [[ $piped == 1 ]]; then IFS= read -r -d '' body; printf '%s\\0' "$body"; fi
@@ -39,6 +49,8 @@ class Exit {
 		this.code = code;
 	}
 }
+
+const HOLD = new Error("gh stub: the handler held the call unanswered");
 
 /** @param {string[]} fields */
 function parseRequest(fields) {
@@ -87,8 +99,12 @@ function buildCallAnswer(handler, req) {
 				throw new Exit(code);
 			},
 			require,
+			() => {
+				throw HOLD;
+			},
 		);
 	} catch (e) {
+		if (e === HOLD) return null;
 		if (e instanceof Exit) status = e.code;
 		else {
 			status = 1;
@@ -103,7 +119,9 @@ function buildCallAnswer(handler, req) {
  * @param {NonNullable<ReturnType<typeof parseRequest>>} req
  */
 function answer(handler, req) {
-	const { status, stdout, stderr } = buildCallAnswer(handler, req);
+	const answered = buildCallAnswer(handler, req);
+	if (answered === null) return null;
+	const { status, stdout, stderr } = answered;
 	if (`${stdout}${stderr}`.includes("\0"))
 		return "1\0\0gh stub: the handler answered a NUL, which the wire cannot carry\n\0";
 	return `${status}\0${stdout}\0${stderr}\0`;
@@ -113,7 +131,7 @@ function answer(handler, req) {
 const compileHandler = (source, filename = "gh-handler.js") =>
 	vm.compileFunction(
 		source,
-		["argv", "env", "cwd", "stdin", "out", "err", "exit", "require"],
+		["argv", "env", "cwd", "stdin", "out", "err", "exit", "require", "hold"],
 		{ filename },
 	);
 
@@ -127,12 +145,17 @@ function buildHandlerPort(source, { env, cwd }) {
 	return (args, opts = {}) => {
 		const piped = args.some(isStdinArg);
 		const stdin = piped ? String(opts.input ?? "") : "";
-		const { status, stdout, stderr } = buildCallAnswer(handler, {
+		const answered = buildCallAnswer(handler, {
 			argv: args,
 			env,
 			cwd,
 			stdin,
 		});
+		if (answered === null)
+			throw new Error(
+				`gh stub: the handler held gh ${args.join(" ")} unanswered`,
+			);
+		const { status, stdout, stderr } = answered;
 		if (status === 0) return stdout;
 		throw Object.assign(
 			new Error(`Command failed: gh ${args.join(" ")}\n${stderr}`),
@@ -149,11 +172,16 @@ function serve(handlerFile) {
 	);
 	const server = net.createServer((sock) => {
 		let text = "";
+		let heard = false;
 		sock.setEncoding("utf8");
 		sock.on("data", (chunk) => {
+			if (heard) return;
 			text += chunk;
 			const req = parseRequest(text.split("\0").slice(0, -1));
-			if (req) sock.end(answer(handler, req));
+			if (!req) return;
+			heard = true;
+			const reply = answer(handler, req);
+			if (reply !== null) sock.end(reply);
 		});
 		sock.on("error", noop);
 	});

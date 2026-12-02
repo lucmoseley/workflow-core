@@ -18,8 +18,8 @@ import {
 import {
 	callLogPath,
 	FALLBACK_LEAD,
+	installJudgeFake,
 	type JudgeFakePlan,
-	judgeFakeEnv,
 	MODEL_LEAD,
 	OVERRIDE_LEAD,
 	OVERRIDE_LINE,
@@ -28,6 +28,8 @@ import {
 import { committedRepoTemplate, defineTemplate } from "./lib/git-fixture";
 import { readJsonl } from "./lib/jsonl.js";
 import { TAKES_VALUES } from "./lib/takes-label";
+
+const judgeFake = installJudgeFake();
 
 const kit = fileIssueKit();
 const {
@@ -89,7 +91,7 @@ describe("the model reading (#4969)", () => {
 	const judged = (stdin: string, plan: JudgeFakePlan) =>
 		run(filing(["takes:implement"]), {
 			stdin,
-			extraEnv: judgeFakeEnv(sb.dir, plan).env,
+			extraEnv: judgeFake.env(sb.dir, plan).env,
 		});
 	const waitFound = {
 		reading: {

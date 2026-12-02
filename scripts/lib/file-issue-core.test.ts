@@ -23,8 +23,8 @@ import {
 } from "./file-issue-testkit";
 import {
 	callLogPath,
+	installJudgeFake,
 	type JudgeFakePlan,
-	judgeFakeEnv,
 	MODEL_LEAD,
 	OVERRIDE_LINE,
 	REVIEWED_LINE,
@@ -33,6 +33,8 @@ import { UNFILLED_DESTINATION as UNFILLED } from "./issue-gate";
 import { readJsonl } from "./jsonl.js";
 import { readRuleText } from "./rule-text";
 import { TRIED_MIN } from "./takes-label";
+
+const judgeFake = installJudgeFake();
 
 const ACTS = readRuleText("founder-acts");
 
@@ -1312,7 +1314,7 @@ describe("the model reading (#4969)", () => {
 	const judged = (stdin: string, plan: JudgeFakePlan) =>
 		run(filing(["takes:implement"]), {
 			stdin,
-			extraEnv: judgeFakeEnv(sb.dir, plan).env,
+			extraEnv: judgeFake.env(sb.dir, plan).env,
 		});
 	const waitFound = {
 		reading: {

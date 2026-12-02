@@ -8,8 +8,8 @@ import { store as arbiter, freshSandbox } from "./lib/arbiter-testkit";
 import {
 	callLogPath,
 	FALLBACK_LEAD,
+	installJudgeFake,
 	type JudgeFakePlan,
-	judgeFakeEnv,
 	MODEL_LEAD,
 	OVERRIDE_LEAD,
 	OVERRIDE_LINE,
@@ -23,6 +23,8 @@ import { readJsonl } from "./lib/jsonl.js";
 import { readRuleText } from "./lib/rule-text";
 import { runInProcess } from "./lib/run-in-process";
 import { shellQuote } from "./lib/sh-quote.mts";
+
+const judgeFake = installJudgeFake();
 
 let dir: string;
 let store: string;
@@ -700,7 +702,7 @@ describe("the model reading of an edit (#4969)", () => {
 		return file;
 	};
 	const edit = (plan: JudgeFakePlan, ...args: string[]) => {
-		const judge = judgeFakeEnv(dir, plan);
+		const judge = judgeFake.env(dir, plan);
 		log = judge.log;
 		return runInProcess(SCRIPT, args, {
 			env: { ...process.env, ...judge.env },
