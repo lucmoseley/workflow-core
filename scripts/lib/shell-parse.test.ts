@@ -893,6 +893,13 @@ describe("parseCommand — arithmetic is one word, never operators or scopes (#6
 		expect(parseCommand("x $((a); b)").spans).toEqual([]);
 	});
 
+	it("opens arithmetic on the `$` after an escaped one, never on the second of `$$`", () => {
+		expect(parseCommand("echo \\$$(( a & b ))").segments).toEqual([
+			`echo \\$${sent}`,
+		]);
+		expect(parseCommand("echo $$((a&b))").spans).toEqual([]);
+	});
+
 	it("lifts a command substitution inside arithmetic into its own segments", () => {
 		const parsed = parseCommand("x=$(( `yes &` + 1 ))");
 		expect(parsed.segments.filter((_, i) => parsed.lifted[i])).toEqual([
@@ -960,6 +967,12 @@ describe("parseCommand — a parameter expansion is one word, never operators (#
 		expect(parseCommand(`echo ${open("x;y")}`).segments).toEqual([
 			`echo ${open("x")}`,
 			"y",
+		]);
+	});
+
+	it("opens an expansion on the `$` after an escaped one", () => {
+		expect(parseCommand(`echo \\$${braced("x;y")}`).segments).toEqual([
+			`echo \\$${sent}`,
 		]);
 	});
 

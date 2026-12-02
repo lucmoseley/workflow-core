@@ -219,8 +219,8 @@ class Lexer {
 
 	isDollarOpen() {
 		const dollars = endRun(this.out, "$").length;
-		const head = this.out.slice(0, -dollars);
-		return dollars % 2 === 1 && endRun(head, "\\").length % 2 === 0;
+		const escaped = endRun(this.out.slice(0, -dollars), "\\").length % 2;
+		return dollars > 0 && (dollars - escaped) % 2 === 1;
 	}
 
 	/** @param {string} text @param {number} j */
