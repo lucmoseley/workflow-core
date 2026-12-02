@@ -2369,7 +2369,14 @@ const caseWordMemo = new WeakMap();
  * @property {number} openGlobs
  */
 
-/** @typedef {{ cases: CaseFrame[], depth: number, commandNext: boolean }} CaseScan */
+/**
+ * @typedef {object} CaseScan
+ * @property {CaseFrame[]} cases
+ * @property {number} depth
+ * @property {boolean} commandNext
+ * @property {boolean} unsureIsFunction
+ * @property {boolean} metUnsure
+ */
 
 const SUBSTITUTION_SIGIL = /[$<>]$/;
 
@@ -2379,30 +2386,54 @@ const EXTGLOB_SIGIL = /[@!?*+]$/;
 function caseWordMarks(parsed) {
 	const known = caseWordMemo.get(parsed);
 	if (known) return known;
-	const { segments, joins } = parsed;
-	/** @type {CaseScan} */
-	const scan = { cases: [], depth: 0, commandNext: false };
-	const marks = segments.map((segment, i) => {
-		const startsCommand = scan.commandNext;
-		scan.commandNext = false;
-		if (segment === SCOPE_OPEN) return patternOpen(scan, segments[i - 1] ?? "");
-		if (segment === SCOPE_CLOSE)
-			return patternClose(scan, isFunctionParens(segments, i - 2, i));
-		const own = ownCase(scan);
-		if (own?.at === "arm" && joins[i] === JOIN.ARM_END) {
-			own.at = "pattern";
-			own.atListStart = true;
-		}
-		if (own && own.at !== "arm") {
-			const glued = joins[i] === JOIN.AFTER_CLOSE && /^\S/.test(segment);
-			return stepCaseWords(scan, segment.trim().split(/\s+/), glued);
-		}
-		if (joins[i] !== JOIN.AFTER_CLOSE || startsCommand)
-			caseCommand(scan, segment);
-		return false;
-	});
+	const asFunction = scanCaseWords(parsed, true);
+	const asWord = asFunction.metUnsure ? scanCaseWords(parsed, false).marks : [];
+	const marks = asFunction.metUnsure
+		? asFunction.marks.map((held, i) => held && asWord[i] === true)
+		: asFunction.marks;
 	caseWordMemo.set(parsed, marks);
 	return marks;
+}
+
+/** @param {Parsed} parsed @param {boolean} unsureIsFunction */
+function scanCaseWords(parsed, unsureIsFunction) {
+	/** @type {CaseScan} */
+	const scan = {
+		cases: [],
+		depth: 0,
+		commandNext: false,
+		unsureIsFunction,
+		metUnsure: false,
+	};
+	const marks = parsed.segments.map((_, i) => markCaseWord(scan, parsed, i));
+	return { marks, metUnsure: scan.metUnsure };
+}
+
+/** @param {CaseScan} scan @param {Parsed} parsed @param {number} i */
+function markCaseWord(scan, { segments, joins }, i) {
+	const segment = segments[i] ?? "";
+	const startsCommand = scan.commandNext;
+	scan.commandNext = false;
+	if (segment === SCOPE_OPEN) return patternOpen(scan, segments[i - 1] ?? "");
+	if (segment === SCOPE_CLOSE) {
+		const parens = functionParensAt(segments, i);
+		if (parens === "unsure") scan.metUnsure = true;
+		const isFunction =
+			parens === "sure" || (parens === "unsure" && scan.unsureIsFunction);
+		return patternClose(scan, isFunction);
+	}
+	const own = ownCase(scan);
+	if (own?.at === "arm" && joins[i] === JOIN.ARM_END) {
+		own.at = "pattern";
+		own.atListStart = true;
+	}
+	if (own && own.at !== "arm") {
+		const glued = joins[i] === JOIN.AFTER_CLOSE && /^\S/.test(segment);
+		return stepCaseWords(scan, segment.trim().split(/\s+/), glued);
+	}
+	if (joins[i] !== JOIN.AFTER_CLOSE || startsCommand)
+		caseCommand(scan, segment);
+	return false;
 }
 
 /** @param {CaseScan} scan */
@@ -2546,16 +2577,32 @@ function isFunctionParens(segments, from, to) {
 		segments[from + 1]?.trim() !== ""
 	)
 		return false;
-	const { words } = commandHead(
-		(segments[from - 1] ?? "").trim().split(/\s+/),
-		UNPLACED_SEGMENT,
-	);
-	const name = words[0] === "function" ? words.slice(1) : words;
-	const [word = ""] = name;
-	return (
-		name.length === 1 && FUNCTION_NAME.test(word) && !EXTGLOB_SIGIL.test(word)
-	);
+	const name = functionNameWords(segments[from - 1] ?? "");
+	return name.length === 1 && FUNCTION_NAME.test(name[0] ?? "");
 }
+
+/** @param {string} before */
+function functionNameWords(before) {
+	const { words } = commandHead(before.trim().split(/\s+/), UNPLACED_SEGMENT);
+	return words[0] === "function" ? words.slice(1) : words;
+}
+
+/** @typedef {"sure" | "unsure" | "none"} FunctionParens */
+
+/** @param {string[]} segments @param {number} close @returns {FunctionParens} */
+function functionParensAt(segments, close) {
+	const open = close - 2;
+	if (segments[open] !== SCOPE_OPEN || segments[open + 1]?.trim() !== "")
+		return "none";
+	const before = (segments[open - 1] ?? "").trimEnd();
+	if (SUBSTITUTION_SIGIL.test(before)) return "none";
+	const name = functionNameWords(before);
+	const [word = ""] = name;
+	if (name.length !== 1 || word.includes("=")) return "none";
+	return UNESCAPED_EXTGLOB_SIGIL.test(word) ? "unsure" : "sure";
+}
+
+const UNESCAPED_EXTGLOB_SIGIL = /(?:^|[^\\])[@!?*+]$/;
 
 const FUNCTION_NAME = /^[^\s$=<>|&;`'"]+$/;
 
