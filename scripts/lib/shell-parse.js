@@ -1550,7 +1550,8 @@ function parseScript(script, spans) {
 	parsed.segments.forEach((segment, segIdx) => {
 		const place = buildSegmentPlace(parsed, segIdx);
 		if (segment === SCOPE_OPEN || segment === SCOPE_CLOSE) {
-			if (!place.caseWord) state = stepScriptScope(segment, state, stack);
+			if (!place.caseWord)
+				state = stepScriptScope(segment === SCOPE_OPEN, state, stack);
 			return;
 		}
 		const ends = chainEndDepth(parsed, segIdx);
@@ -1573,13 +1574,13 @@ function parseScript(script, spans) {
 }
 
 /**
- * @param {string} segment
+ * @param {boolean} opens
  * @param {ScriptState} state
  * @param {ScriptState[]} stack
  * @returns {ScriptState}
  */
-function stepScriptScope(segment, state, stack) {
-	if (segment === SCOPE_OPEN) {
+function stepScriptScope(opens, state, stack) {
+	if (opens) {
 		stack.push(state);
 		return { ...openChainScope(state), subshellOpened: true };
 	}
@@ -2711,8 +2712,8 @@ function stepPast(parsed, end) {
 function closingBracket(parsed, openIdx) {
 	const { segments } = parsed;
 	const caseWords = caseWordMarks(parsed);
-	let depth = 0;
-	for (let i = openIdx; i < segments.length; i++) {
+	let depth = 1;
+	for (let i = openIdx + 1; i < segments.length; i++) {
 		if (caseWords[i]) continue;
 		if (segments[i] === SCOPE_OPEN) depth++;
 		else if (segments[i] === SCOPE_CLOSE && --depth === 0) return i;
