@@ -23,50 +23,6 @@ export interface StopRun {
 
 // #3383 measured under 0.3 s per case, 12 s or more for the quadratic forms at 40,000 characters
 export const HANG_TIMEOUT_MS = 10_000;
-// guess, #6284
-const CHILD_KILL_MS = 6 * HANG_TIMEOUT_MS;
-const WORK_MS_LEAD = "\nwork-ms:";
-
-export interface ChildWork {
-	setup: string;
-	work: string;
-	cwd?: string;
-	env?: NodeJS.ProcessEnv;
-	input?: string;
-}
-
-export function runWorkWithinHangTimeout({
-	setup,
-	work,
-	cwd,
-	env,
-	input,
-}: ChildWork) {
-	const script = `${setup}
-const workStart = performance.now();
-${work}
-process.stderr.write(${JSON.stringify(WORK_MS_LEAD)} + (performance.now() - workStart));`;
-	const out = keptSpawn("timeout").spawnSync(process.execPath, ["-e", script], {
-		cwd,
-		env,
-		input,
-		encoding: "utf8",
-		timeout: CHILD_KILL_MS,
-	});
-	expect(out.signal, "the child ran past CHILD_KILL_MS").toBeNull();
-	const at = out.stderr.lastIndexOf(WORK_MS_LEAD);
-	expect(at, out.stderr).toBeGreaterThanOrEqual(0);
-	// #6284
-	expect(
-		Number(out.stderr.slice(at + WORK_MS_LEAD.length)),
-		"the work ran past HANG_TIMEOUT_MS",
-	).toBeLessThan(HANG_TIMEOUT_MS);
-	return {
-		status: out.status,
-		stdout: out.stdout,
-		stderr: out.stderr.slice(0, at),
-	};
-}
 
 function stopGuardInput({
 	dir,

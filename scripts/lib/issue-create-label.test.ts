@@ -8,6 +8,7 @@ import HUMAN_BODIES from "../fixtures/takes-human-bodies.json" with {
 	type: "json",
 };
 import { freshSandbox } from "./arbiter-testkit";
+import { runWorkWithinHangTimeout } from "./child-work-testkit";
 import { denyOf, preludeOf } from "./decision-testkit";
 import {
 	FALLBACK_LEAD,
@@ -31,7 +32,6 @@ import { UNFILLED_DESTINATION } from "./issue-gate";
 import { fakeKitContext } from "./kit-context-fake";
 import { readRuleText } from "./rule-text";
 import { resolveScriptPaths, scriptPath } from "./script-path.js";
-import { runWorkWithinHangTimeout } from "./stop-guard-testkit";
 import { CLOSE_WHEN_LINE, outsideLineFault } from "./takes-label";
 
 const judgeFake = installJudgeFake();
@@ -2326,7 +2326,7 @@ const blanks = " ".repeat(100000);
 const body = "**Gated until:** 2026-01-01 — a" + blanks + "b\\n" +
 	"**Gated on:** 3 days pass after the launch" + blanks + "b — abandon if: c\\n" +
 	"**Gate basis:** the launch" + blanks + "date";
-const ctx = fakeKitContext({ vars: { ...process.env }, scriptPath, corePaths: resolveScriptPaths, ...buildHostPorts() });`,
+const ctx = fakeKitContext({ vars: { ...process.env }, scriptPath, corePaths: resolveScriptPaths, ...buildHostPorts(), gh: () => { throw new Error("the case reached gh"); } });`,
 			work: `process.stdout.write(JSON.stringify(decide("gh issue create --title t --label takes:implement --body '" + body + "'", ctx)));`,
 		});
 		expect(out.status, out.stderr).toBe(0);
