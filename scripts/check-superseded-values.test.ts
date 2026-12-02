@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture";
 import { runInProcess } from "./lib/run-in-process";
 
 const SCRIPT = path.resolve(__dirname, "check-superseded-values.js");
@@ -109,12 +110,20 @@ const check = (...args: string[]) => {
 
 const json = (...args: string[]) => JSON.parse(check("--json", ...args).stdout);
 
+const historyRepo = defineTemplate((dir) => {
+	identityRepoTemplate(dir);
+	fs.mkdirSync(path.join(dir, "docs"));
+	fs.writeFileSync(
+		path.join(dir, "docs/history.bin"),
+		"the run recorded $18 on its date\n",
+	);
+	execFileSync("git", ["add", "--", "docs/history.bin"], { cwd: dir });
+});
+
 beforeEach(() => {
-	repo = fs.mkdtempSync(path.join(os.tmpdir(), "superseded-test-"));
-	git("init", "-q", ".");
-	git("config", "user.email", "test@example.com");
-	git("config", "user.name", "test");
-	track("docs/history.bin", "the run recorded $18 on its date\n");
+	repo = historyRepo.instantiate(
+		fs.mkdtempSync(path.join(os.tmpdir(), "superseded-test-")),
+	);
 });
 afterEach(() => {
 	fs.rmSync(repo, { recursive: true, force: true });

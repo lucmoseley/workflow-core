@@ -13,8 +13,8 @@ file there your session has not written; re-send the same call if the file is
 yours (#1728).
 
 ONE THING BREAKS UNDER THE JOB DIR, and it is not `gh`'s fault — falsified at
-mantahostels#2688, `docs/agents/rules/gh-job-dir-unreadable.txt`: `gh` reads a resolved
-job-dir path fine, piped stdin included. `$CLAUDE_JOB_DIR` can fail to resolve,
+mantahostels#2688: `gh` reads a resolved job-dir path fine, piped stdin
+included. `$CLAUDE_JOB_DIR` can fail to resolve,
 where a repo-relative path cannot (mantahostels#2088) — once it does, no tool that follows
 the broken path, `gh` included, ever opens the real file.
 

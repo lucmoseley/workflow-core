@@ -71,7 +71,7 @@ A data condition keeps the issue open whether or not a roadmap card exists.
 
 Fourteen days governs dated gates alone — a judgement, not a measurement. A data condition rots by being met rather than by a date arriving, so it has no distance to compare against. `abandon if:` is the only thing that ever retires one.
 
-**One gate line per issue.** An issue carrying both gates nothing and is reported, matching how `scripts/lib/issue-gate.js` fails open on an unreadable date. Migrating a dated ticket to a condition deletes the date line rather than adding beside it.
+**One gate line per issue.** An issue carrying both gates nothing and is reported. Migrating a dated ticket to a condition deletes the date line rather than adding beside it.
 
 <!-- rule:blocked-ticket-gate:begin -->
 **A ticket you find not ready gets its gate written before you end** (#2309): a native blocked-by edge to the issue whose work it waits on (`node scripts/link-blocker.js <n> <blocker>`), filed unassigned first if missing; else a `**Gated on:**` line with its `**Gate basis:**`, the table's middle row. A comment opening `**Blocked` or `**Refused attempt`, or `waiting:external`, gates nothing, so the next launch takes it again.
@@ -181,7 +181,7 @@ no new one, and end (#1178 Q1 (A)). `/wayfinder`'s own ticket types say what the
 
 ### Research artefacts: drafted in `.claude/tmp/`, cut, then posted on the issue
 
-**This binds every research artefact, however it was dispatched** — a `wayfinder:research` ticket, an ad-hoc `Agent` call, a bare `research` skill invocation. Its first half binds at **dispatch** time, so meeting it only when closing a ticket is already too late.
+**This binds every research artefact, however it was dispatched** — a `wayfinder:research` ticket, an ad-hoc `Agent` call, a bare `research` skill invocation. Its first half binds at **dispatch** time.
 
 <!-- rule:research-artefact-scratch:begin -->
 **At dispatch, the subagent never writes into `docs/research/`.** Paste this into its prompt verbatim:
@@ -200,7 +200,7 @@ no new one, and end (#1178 Q1 (A)). `/wayfinder`'s own ticket types say what the
 
 1. Call the Skill tool with "concision-pass" over the scratch file and apply the cuts there, **before you post it**. A subagent judging prose it just wrote is not a pass.
 2. Post the artefact on its issue as a comment (`gh issue comment <n> --body-file <scratch file>`), split across comments where it passes GitHub's 65,536-character limit, and link that comment from the resolution.
-3. **Where a figure from the artefact is baked into a build** — a guard's printed output, a gate threshold, a value a script reads — land whatever makes that figure refreshable: its instrument, its dataset, or both. A dataset makes the **published** figure recheckable; an instrument makes a **fresh** figure computable against a corpus that has since moved — land both where the corpus keeps changing. An instrument holding Python meets the pre-commit ruff gate: fix its findings — never delete it to pass (#1022). `ruffExclude` in `.claude/workflow-core.json` is for vendored or third-party code alone, which is not this repo's to fix: editing it forks it from upstream (#1463). The trigger is observable at ticket time, not judgement: the moment a `takes:implement` ticket is written that consumes a figure from the artefact, that ticket also lands whatever the figure needs. A figure that lives only in prose cites the issue comment. Precedent, both of which landed the dataset and not the instrument: `docs/data/git-spawn-census-2026-08-30.csv` and `docs/data/suite-file-timings-2026-08-30.csv`.
+3. **Where a figure from the artefact is baked into a build** — a guard's printed output, a gate threshold, a value a script reads — land whatever makes that figure refreshable: its instrument, its dataset, or both. A dataset makes the **published** figure recheckable; an instrument makes a **fresh** figure computable against a corpus that has since moved — land both where the corpus keeps changing. An instrument holding Python meets the pre-commit ruff gate: fix its findings — never delete it to pass (#1022). `ruffExclude` in `.claude/workflow-core.json` is for vendored or third-party code alone, which is not this repo's to fix: editing it forks it from upstream (#1463). The trigger is observable at ticket time, not judgement: the moment a `takes:implement` ticket is written that consumes a figure from the artefact, that ticket also lands whatever the figure needs. A figure that lives only in prose cites the issue comment.
 
 Don't move this rule into the skill: `wayfinder` is vendored, so hand-edits are lost on re-vendor.
 
@@ -227,22 +227,13 @@ Both surfaces, at different densities:
 **Every issue-body edit goes through `scripts/issue-body.js`.** Run it with no arguments for the subcommands and their flags.
 <!-- rule:issue-body-raw-write:end -->
 
-```
-node scripts/issue-body.js show           <n>
-node scripts/issue-body.js append-section <n> --heading "Decisions so far" --text "- mantahostels#131 — …"
-node scripts/issue-body.js append         <n> --text "…"          # or --file <f>
-node scripts/issue-body.js tick           <n> --match "…"         # - [ ] → - [x]
-node scripts/issue-body.js annotate       <n> --match "…" --text "…"
-node scripts/issue-body.js delete-lines   <n> --match "…"
-```
-
 It fetches, applies the change, writes, then **re-fetches to confirm the change is actually there** — and where a parallel session overwrote you in the window, it re-applies your change onto *their* body instead of re-uploading your stale one.
 
 <!-- rule:issue-body-success-signal:begin -->
 **Read the exit code: 0 done or already done, 2 a refusal that wrote nothing** (usage, a non-idempotent transform, `append-section`'s missing heading), **1 anything else** — a `gh` failure, a give-up, a missing Decisions section, or a landed write since undone, its message naming the rescue file. **Run one subcommand per Bash call** — chaining several with `;` loses all but the first, silently. `append-section` takes several lines in one write (`--file <f>`, #1019) but refuses a `## <heading>` section that does not **already exist**. For a multi-paragraph addition or a new section, use `append <n> --file <f>` with the `## Heading` as the file's first line.
 <!-- rule:issue-body-success-signal:end -->
 
-**Only idempotent changes are safe:** each command above is a no-op when its change is already present, so re-applying it onto a rival's body adds your entry without duplicating it. A transform that fails that test is rejected before anything is written. The one exception is `replace <n> --file <f>`, a whole-body rewrite: it cannot be re-applied, so it refuses on divergence rather than retrying and leaves the other session's version for you to reconcile by hand. It also refuses outright on an empty or whitespace-only `--file`, with no escape (mantahostels#1579).
+**Only idempotent changes are safe:** each `issue-body.js` subcommand is a no-op when its change is already present, so re-applying it onto a rival's body adds your entry without duplicating it. A transform that fails that test is rejected before anything is written. The one exception is `replace <n> --file <f>`, a whole-body rewrite: it cannot be re-applied, so it refuses on divergence rather than retrying and leaves the other session's version for you to reconcile by hand. It also refuses outright on an empty or whitespace-only `--file`, with no escape (mantahostels#1579).
 
 the `guard-issue-body` core denies the raw form at `PreToolUse` (mantahostels#132), including `gh api --method PATCH …/issues/<n> -f body=…`. Where that PATCH hides its fields — a fully quoted `-f "body=…"`, or `--input` — it warns instead of denying, so a warn there still needs your judgement. It denies `gh api graphql` too (mantahostels#284), where the query carries a `body:` inside `updateIssue`'s own arguments — whitespace ignored, since GraphQL ignores it. A `body` selected back in the response is a read, not a write, and still runs. Where the guard cannot see the query it warns instead: `-F query=@file`, `--input`, a variable, a command substitution, or an input object passed whole as one variable — a warn there is expected, not a near miss (mantahostels#284).
 
@@ -251,12 +242,12 @@ the `guard-issue-body` core denies the raw form at `PreToolUse` (mantahostels#13
 **Post a comment from a file, never from a `--body` string.** `--body` goes through bash, so every backtick pair in it is command substitution — including inside a ``` fence, which bash cannot see as markdown. The token is replaced by the command's empty stdout and the comment posts looking fine, minus that word; only stderr betrays it, as a `command not found`. `--body-file <f>` runs no shell. The flag spelling differs by command: `gh issue comment` and `gh issue create` take `--body-file`, while fixing a posted comment in place takes `gh api --method PATCH repos/<o>/<r>/issues/comments/<id> -F "body=@<file>"` — that endpoint is a comment, not an issue body, so the `guard-issue-body` core does not block it.
 
 <!-- rule:gh-job-dir-unreadable:begin -->
-**`gh` reads a `$CLAUDE_JOB_DIR` path fine** (mantahostels#2688), piped `--body-file -` included. The real hazard is unrelated to `gh`: **`$CLAUDE_JOB_DIR` can fail to resolve** (mantahostels#2088), breaking the path before any tool opens it. Use `.claude/tmp/` regardless — `docs/agents/rules/job-dir-scratch.txt`.
+**`$CLAUDE_JOB_DIR` can fail to resolve** (mantahostels#2088), breaking the path before any tool opens it. Use `.claude/tmp/` — `docs/agents/rules/job-dir-scratch.txt`.
 <!-- rule:gh-job-dir-unreadable:end -->
 
 **It is not an absolute guarantee.** Sessions on this machine serialise through a local lock, but a writer outside it — your own terminal, another machine, CI — can still overwrite you in the gap between your write and your re-read, and you would be told the write succeeded. **If a body is clobbered, the lost text is recoverable:** GraphQL `Issue.userContentEdits` holds every past body in full (mantahostels#128) — **but not in edit order**, `last:1` able to return the *oldest* node (mantahostels#1579): sort by `editedAt` before taking the latest one.
 
-**And it is detected, daily.** `scripts/check-clobbered-bodies.js` (`npm run check:clobbers`, daily over a widening window in `scripts/repo-checks.js`) reads that same revision history. It keys off a **stale base** — everything one revision added is gone from the next, while essentially all of what preceded it survives — not off a shrink (mantahostels#141; `scripts/check-clobbered-bodies.js`'s header owns the figures, and corrects the transition count quoted on mantahostels#141 itself).
+**And it is detected, daily.** `scripts/check-clobbered-bodies.js` (`npm run check:clobbers`, daily over a widening window in `scripts/repo-checks.js`) reads that same revision history. It keys off a **stale base** — everything one revision added is gone from the next, while essentially all of what preceded it survives — not off a shrink (mantahostels#141; `scripts/check-clobbered-bodies.js`'s header owns the figures).
 
 **A report here is a real loss, not a formatting complaint** (mantahostels#141). It self-suppresses once the text is back in the live body, so a finding that persists is still broken. Recover from the revision immediately before the timestamp it names, judge whether the lost ruling still holds, and re-apply through `scripts/issue-body.js`.
 
@@ -309,7 +300,7 @@ Blocking edges and parent links use GitHub's **native** sub-issue and dependency
 <!-- rule:size-line:begin -->
 **A spec is filed as build units, not one ticket per slice** (#4410, ruled at #4380). Draft vertical slices at the vendored skill's one-fresh-window size; the slice count is the build-size estimate. The **build unit** is what one session builds: one `kind:ticket`, `takes:implement`, a sub-issue of the spec, its `## Acceptance criteria` one checkbox per slice, each a demoable end-to-end behaviour, its title the unit's scope with no card-id prefix. **This overrides the vendored "sized to fit in a single fresh context window" for the build unit only**.
 
-- **21 or fewer slices make one build unit.** 21 = 10 autocompactions (the backstop, `COMPACTION_BACKSTOP` in `scripts/lib/compaction-set.js`) × ~226K tokens of work per compaction (the ~287K autocompaction trigger less the 61K median post-compaction base) ÷ 107K median working-context growth of one of today's one-window sessions, over 4,991 Opus 5.5 transcripts (#4380). Moving the backstop re-derives this figure.
+- **21 or fewer slices make one build unit** (#4380). Moving the backstop (`COMPACTION_BACKSTOP` in `scripts/lib/compaction-set.js`) re-derives this figure.
 - **More than 21 are cut into chunks of at most 21 slices**, each a contiguous run in blocking order, prefactoring in the first. Each chunk is one build unit whose body says it is one unit of a larger spec.
 - **The independence test.** Two chunks may run in parallel only where all hold: each has its own oracle, a test or check that passes or fails on that chunk alone; neither changes an interface or schema the other reads; neither needs the other's result; the code they touch has little co-change history. File overlap alone settles nothing either way.
 - **A pair that fails is chained by a native `blocked_by` edge; a pair that passes gets no edge**.
