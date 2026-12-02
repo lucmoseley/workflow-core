@@ -75,8 +75,6 @@ const VERDICT_RETAIN_MS = 14 * DAY_MS;
 const DROPPED_HEADS = `refs/heads/${DROPPED_PREFIX}`;
 const REMOTE_REJECTED = /^ ! \[remote rejected\].*/m;
 const REJECTED_REF = /^ ! \[(?:remote )?rejected\]\s+\S+ -> (\S+) /gm;
-const RULE_VIOLATIONS = /repository rule violations/;
-const UNREPORTED_CHECK = / (?:is|are) expected\.?$/;
 const BROKEN_OBJECT =
 	/(?:object file|stored in) \S*?([0-9a-f]{2})\/([0-9a-f]{38,62})\)? is (?:empty|corrupt)/;
 
@@ -92,6 +90,7 @@ class GateTimeout extends Error {}
  * @typedef {import("./lander-records.js").Member} Member
  * @typedef {import("./queue-lander.js").MergeResult} MergeResult
  * @typedef {import("./queue-lander.js").QueueGit} QueueGit
+ * @typedef {import("./queue-lander.js").RuleFailure} RuleFailure
  * @typedef {import("./queue-lander.js").QueueRef} QueueRef
  * @typedef {import("./queue-lander.js").VerdictLedger} VerdictLedger
  * @typedef {import("./queue-lander.js").RefusedRecord} RefusedRecord
@@ -360,8 +359,7 @@ function queueGit(
 				return { kind: "refused", line: refused[0].trim() };
 			}
 		},
-		awaitsCheck: (sha, line) =>
-			RULE_VIOLATIONS.test(line) && awaitsCheck(readRuleSuite, root, sha),
+		ruleFailures: (sha) => readRuleFailures(readRuleSuite, root, sha),
 		isAncestor: (sha, of) => isAncestor(root, sha, of),
 		isTwinnedOn: (sha, of) => isTwinnedOn(root, sha, of),
 		deleteRef: (branch, sha, remote) => {
@@ -797,40 +795,32 @@ function verdictLedger(file) {
 }
 
 /**
- * #6428
  * @param {(api: string) => unknown} read
  * @param {string} root
  * @param {string} sha
- * @returns {boolean}
+ * @returns {RuleFailure[]|null}
  */
-function awaitsCheck(read, root, sha) {
+function readRuleFailures(read, root, sha) {
 	const repo = resolveKey("codeRepo", { root }) || "{owner}/{repo}";
 	const base = `repos/${repo}/rulesets/rule-suites`;
-	try {
-		const listed = read(
-			`${base}?ref=refs/heads/${VERIFIED_BRANCH}&rule_suite_result=fail&time_period=hour`,
-		);
-		const ids = (Array.isArray(listed) ? listed : [])
-			.map((r) => asObject(r))
-			.filter((r) => r?.after_sha === sha && typeof r.id === "number")
-			.map((r) => Number(r?.id));
-		if (ids.length === 0) return false;
-		const failed =
-			asObject(read(`${base}/${Math.max(...ids)}`))?.rule_evaluations ?? [];
-		const fails = (Array.isArray(failed) ? failed : [])
-			.map((e) => asObject(e))
-			.filter((e) => e?.result === "fail");
-		return (
-			fails.length > 0 &&
-			fails.every(
-				(e) =>
-					e?.rule_type === "required_status_checks" &&
-					UNREPORTED_CHECK.test(String(e.details ?? "")),
-			)
-		);
-	} catch {
-		return false;
-	}
+	const listed = read(
+		`${base}?ref=refs/heads/${VERIFIED_BRANCH}&rule_suite_result=fail&time_period=hour&per_page=100`,
+	);
+	const ids = (Array.isArray(listed) ? listed : [])
+		.map((r) => asObject(r))
+		.filter((r) => r?.after_sha === sha && typeof r.id === "number")
+		.map((r) => Number(r?.id));
+	if (ids.length === 0) return null;
+	const evaluations = asObject(
+		read(`${base}/${Math.max(...ids)}`),
+	)?.rule_evaluations;
+	return (Array.isArray(evaluations) ? evaluations : [])
+		.map((e) => asObject(e))
+		.filter((e) => e?.result === "fail")
+		.map((e) => ({
+			rule: String(e?.rule_type ?? ""),
+			details: String(e?.details ?? ""),
+		}));
 }
 
 /**
