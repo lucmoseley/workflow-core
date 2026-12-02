@@ -9,6 +9,7 @@ const { flagValue, parseOrCode } = require("./lib/cli-args.js");
 const { porcelainEntries } = require("./lib/dirty-tree.js");
 const { execGit, GIT_TIMEOUT_MS } = require("./lib/git.js");
 const { landerLog } = require("./lib/lander-start.js");
+const { generations } = require("./lib/log-rotate.js");
 const { VERIFIED_REF } = require("./lib/landing-refs.js");
 const { mainCheckout } = require("./lib/main-checkout.js");
 const {
@@ -205,12 +206,14 @@ async function readRefusals(root, w) {
 	const refusals = [];
 	const absentLogs = [];
 	for (const log of [landerLog(root), loopFiles().log]) {
-		if (!fs.existsSync(log)) {
+		const present = generations(log).filter((f) => fs.existsSync(f));
+		if (present.length === 0) {
 			absentLogs.push(log);
 			continue;
 		}
 		const all = [];
-		for await (const line of readLines(log)) all.push(line);
+		for (const file of present)
+			for await (const line of readLines(file)) all.push(line);
 		refusals.push(...reading.levellingRefusals(all, w, root));
 	}
 	return { refusals, absentLogs };

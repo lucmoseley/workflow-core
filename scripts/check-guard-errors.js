@@ -13,6 +13,7 @@ const { caught } = require("./lib/caught.js");
 const { stringRecord } = require("./lib/json-shape.mts");
 
 const CHECKER = "guard-errors";
+const READ_COST = "it is read whole at every session start";
 
 /**
  * @param {string | null} raw
@@ -101,7 +102,9 @@ function reportRootlessFailOpens(ctx, { days, logPath }) {
 		const entries = recentRootless(whole, Date.now() - days * 86_400_000);
 		if (entries.length > 0) sayRootless(ctx, entries, logPath);
 	} finally {
-		const problem = rotateLog(logPath, whole.length);
+		const problem = rotateLog(logPath, whole.length, {
+			cost: READ_COST,
+		});
 		if (problem) {
 			ctx.warn("LOG-ROTATION", problem);
 			ctx.say(`${problem}\n`);
@@ -348,7 +351,9 @@ runCheck({
 			return withInertStamp(out);
 		} finally {
 			if (reported && whole) {
-				const problem = rotateLog(logPath, whole.length);
+				const problem = rotateLog(logPath, whole.length, {
+					cost: READ_COST,
+				});
 				if (problem) {
 					ctx.warn("LOG-ROTATION", problem);
 					ctx.say(`${problem}\n`);
