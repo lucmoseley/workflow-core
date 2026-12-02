@@ -419,11 +419,39 @@ describe("child verbs", () => {
 		);
 	});
 
-	it("opens Chrome only in the run's named profile", async () => {
+	it("claims only a launch's first new window, never a later one the founder opens", async () => {
+		const Chrome = {
+			hwnd: 300,
+			process: "chrome.exe",
+			className: "Chrome_WidgetWin_1",
+			aumid: "",
+		};
+		let shown: Reply[] = [TERMINAL];
+		const f = fakeExecutor({
+			windows: () => ({ windows: shown }),
+			chrome: () => ({}),
+		});
+		const helper = createHelper({
+			executor: f.executor,
+			browserProfile: "Profile 3",
+		});
+		await helper.run("browser", {});
+		shown = [TERMINAL, Chrome];
+		await helper.run("apps", {});
+		shown = [TERMINAL, Chrome, { ...Chrome, hwnd: 301 }];
+		expect((await helper.summary()).windowsLeftOpen).toEqual([
+			{ hwnd: 300, process: "chrome.exe" },
+		]);
+	});
+
+	it("opens Chrome only in the run's named profile, and a run naming none is a helper refusal", async () => {
 		const f = fakeExecutor({ chrome: () => ({}) });
-		expect(
-			await createHelper({ executor: f.executor }).run("browser", {}),
-		).toMatchObject({ ok: false, refused: "refused_helper" });
+		const bare = createHelper({ executor: f.executor });
+		expect(await bare.run("browser", {})).toMatchObject({
+			ok: false,
+			refused: "refused_helper",
+		});
+		expect((await bare.summary()).refusedHelper).toBe(true);
 		await createHelper({
 			executor: f.executor,
 			browserProfile: "Profile 3",

@@ -30,6 +30,7 @@ const { createHelper } = require("./lib/desktop-helper.mts");
 const { serveHelper } = require("./lib/desktop-server.mts");
 const { spawnGitSync } = require("./lib/git.js");
 const { hostRoot } = require("./lib/host-root.js");
+const { shellQuote } = require("./lib/sh-quote.mts");
 const { toWin } = require("./lib/windows-host.js");
 const { UUID } = require("./lib/session-uuid.js");
 const {
@@ -509,8 +510,7 @@ function profileOrFail(given) {
 			"--browser-profile is a Chrome profile directory, such as 'Profile 3'.",
 			2,
 		);
-	const usersDir = process.env.BROWSER_GUARD_WINDOWS_USERS || "/mnt/c/Users";
-	const read = readChromeProfiles(usersDir);
+	const read = readChromeProfiles();
 	if ("why" in read)
 		return fail(
 			`--browser-profile cannot be checked: ${read.why}, so no profile is known to be Chrome's.`,
@@ -557,7 +557,7 @@ async function launchDesktop(seat, flags) {
 	const runDir = desktopRunDir(runId);
 	const launch = seatLaunch(seat, runDir);
 	if (typeof launch === "string") return fail(launch, 2);
-	const helperPath = path.join(__dirname, "desktop-helper.mts");
+	const helperWord = shellQuote(path.join(__dirname, "desktop-helper.mts"));
 	const { maxTurns: turns, limitMs } = desktopLimits(screens);
 	const sessionId = crypto.randomUUID();
 	/** @type {string[]} */
@@ -621,7 +621,7 @@ async function launchDesktop(seat, flags) {
 			"--tools",
 			"Bash,Read",
 			"--allowedTools",
-			`Bash(node ${helperPath}:*)`,
+			`Bash(node ${helperWord}:*)`,
 			`Read(/${runDir}/**)`,
 			"--permission-mode",
 			"dontAsk",
@@ -629,7 +629,7 @@ async function launchDesktop(seat, flags) {
 			String(turns),
 			...STREAM_ARGS,
 			"--append-system-prompt",
-			desktopStandingLines(helperPath, profile !== null),
+			desktopStandingLines(helperWord, profile !== null),
 			"--session-id",
 			sessionId,
 		],

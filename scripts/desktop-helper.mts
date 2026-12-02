@@ -66,7 +66,7 @@ async function main() {
 	const socket = process.env.WFC_DESKTOP_SOCKET;
 	let reply: Record<string, unknown>;
 	if (socket) reply = await askHelper(socket, { verb, args });
-	else if (CHILD_VERBS.has(verb) || verb === "browser") {
+	else if (CHILD_VERBS.has(verb)) {
 		reply = {
 			ok: false,
 			verb,

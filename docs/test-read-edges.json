@@ -11189,7 +11189,6 @@
 			"scripts/lib/git.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
-			"scripts/machine-figures.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
@@ -68034,6 +68033,8 @@
 			"scripts/session-arbiter.test.ts",
 			"scripts/session-checkout-reap.test.ts",
 			"scripts/session-checkout.test.ts",
+			"scripts/session-start-outliving.test.ts",
+			"scripts/session-start-sweeps.test.ts",
 			"scripts/spec-commits.test.ts",
 			"scripts/status-report.test.ts",
 			"scripts/upgrade.test.ts",

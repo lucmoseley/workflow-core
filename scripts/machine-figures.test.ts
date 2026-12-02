@@ -56,6 +56,7 @@ const figures = ({
 	const meminfoPath = path.join(dir, "meminfo");
 	if (meminfo !== null) fs.writeFileSync(meminfoPath, meminfo);
 	const r = spawnSync("bash", [hook], {
+		cwd: dir,
 		env: {
 			...process.env,
 			WFC_NODE: stub("node", node),
@@ -216,37 +217,38 @@ describe("the computer-use line", () => {
 		fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
 		fs.writeFileSync(path.join(root, rel), "");
 	};
-	const Line = /^Computer use here is the desktop helper \(/m;
+	const Line = /^Computer use here is the desktop helper, /m;
 	const lineOf = (out: string) =>
 		out.split("\n").find((l) => Line.test(l)) ?? "";
 
-	it("names the desktop helper and the child by absolute path where WSL interop and the host's powershell.exe both exist, in about 150 bytes besides them", () => {
+	it("names the desktop child by absolute path where WSL interop and the host's powershell.exe both exist, in about 150 bytes besides it", () => {
 		const root = path.join(dir, "root");
 		plant(root, Interop);
 		plant(root, Powershell);
 		const line = lineOf(figures({ fsRoot: root }));
-		const helper = path.join(path.dirname(HOOK), "desktop-helper.mts");
 		const child = path.join(path.dirname(HOOK), "claude-child.js");
 		expect(line).toBe(
-			`Computer use here is the desktop helper (${helper}), run through \`node ${child} desktop\`; a missing mcp__computer-use__* tool is not missing it.`,
+			`Computer use here is the desktop helper, run through \`node ${child} desktop\`; a missing mcp__computer-use__* tool is not missing it.`,
 		);
-		expect(
-			Buffer.byteLength(line.replace(helper, "").replace(child, "")),
-		).toBeLessThanOrEqual(170);
+		expect(Buffer.byteLength(line.replace(child, ""))).toBeLessThanOrEqual(150);
 	});
 
-	it("names the paths beside the script in an adopter's copy of the plugin, run by absolute path from elsewhere", () => {
+	it("names the child beside the script, shell-quoted, in an adopter's copy of the plugin under a path with a space", () => {
 		const root = path.join(dir, "root");
 		plant(root, Interop);
 		plant(root, Powershell);
-		const scripts = path.join(dir, "adopter", ".claude", "plugin", "scripts");
-		fs.mkdirSync(scripts, { recursive: true });
+		const scripts = path.join(dir, "adopter plugin", "scripts");
+		fs.mkdirSync(path.join(scripts, "lib"), { recursive: true });
 		const hook = path.join(scripts, "machine-figures.sh");
 		fs.copyFileSync(HOOK, hook);
+		for (const lib of ["script-path.sh", "host-owned-paths.txt"])
+			fs.copyFileSync(
+				path.join(path.dirname(HOOK), "lib", lib),
+				path.join(scripts, "lib", lib),
+			);
 		const line = lineOf(figures({ fsRoot: root, hook }));
-		expect(line).toContain(`(${path.join(scripts, "desktop-helper.mts")})`);
 		expect(line).toContain(
-			`\`node ${path.join(scripts, "claude-child.js")} desktop\``,
+			`\`node '${path.join(scripts, "claude-child.js")}' desktop\``,
 		);
 	});
 

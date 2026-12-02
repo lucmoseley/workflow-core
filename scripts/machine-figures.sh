@@ -56,8 +56,9 @@ printf '%s\n' "$line"
 fs_root=${WFC_FS_ROOT:-}
 powershell=${WFC_POWERSHELL:-$fs_root/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe}
 if [[ -e "$fs_root/proc/sys/fs/binfmt_misc/WSLInterop" && -f "$powershell" ]]; then
-  here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-  printf 'Computer use here is the desktop helper (%s), run through `node %s desktop`; a missing mcp__computer-use__* tool is not missing it.\n' "$here/desktop-helper.mts" "$here/claude-child.js"
+  # shellcheck source=scripts/lib/script-path.sh
+  . "$root/scripts/lib/script-path.sh" &&
+    printf "Computer use here is the desktop helper, run through \`node %s desktop\`; a missing mcp__computer-use__* tool is not missing it.\n" "$(script_path claude-child.js)"
 fi
 if [[ -n "$node_version" && -n "$floor" ]] && below_floor; then
   printf 'NODE-BELOW-FLOOR — Node %s is below the plugin'"'"'s floor v%s: its .mts programs will not run. Install Node %s or later.\n' "$node_version" "$floor" "${floor%.*}"

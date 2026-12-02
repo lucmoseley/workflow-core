@@ -425,7 +425,7 @@ public static class Exec {
 		if (moved) SetCursorPos(cursor.X, cursor.Y);
 		bool restored = prior == h || prior == IntPtr.Zero || (IsWindow(prior) && Raise(prior));
 		d["done"] = done; d["stopped"] = stopped; d["restored"] = restored;
-		d["tick"] = sent || done > 0 ? (object)(long)LastTick() : null;
+		d["tick"] = sent || done > 0 ? (object)(long)tick : null;
 		return d;
 	}
 

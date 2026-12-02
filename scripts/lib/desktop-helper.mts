@@ -1,4 +1,5 @@
 import path from "node:path";
+import { caught } from "./caught.js";
 import type { Executor } from "./desktop-executor.mts";
 import {
 	createStateStore,
@@ -17,7 +18,7 @@ import {
 	type WindowFacts,
 } from "./desktop-rules.mts";
 
-const DIRECT_VERBS = ["apps", "launch", "wait", "focus", "browser"];
+const DIRECT_VERBS = ["apps", "launch", "wait", "focus"];
 export const CHILD_VERBS = new Set([
 	"tree",
 	"act",
@@ -25,6 +26,7 @@ export const CHILD_VERBS = new Set([
 	"type",
 	"key",
 	"screenshot",
+	"browser",
 ]);
 export const VERBS = [...DIRECT_VERBS, ...CHILD_VERBS];
 // guess: a cold app start on a busy machine, #6308
@@ -81,6 +83,7 @@ interface OpenedWindow {
 interface Launch {
 	before: Set<number>;
 	match: (w: Window) => boolean;
+	claimed: number | null;
 }
 
 const isText = (v: unknown) => typeof v === "string" && v !== "";
@@ -121,7 +124,8 @@ export function createHelper({
 				r.awareness === "per-monitor-v2"
 					? null
 					: `the DPI awareness read back as ${r.awareness}, not per-monitor-v2; every verb is refused, since a click could land off its control`,
-			(e: Error) => `the DPI awareness could not be set (${e.message})`,
+			(e: unknown) =>
+				`the DPI awareness could not be set (${caught(e).message})`,
 		);
 		return started;
 	}
@@ -151,6 +155,7 @@ export function createHelper({
 		launches.push({
 			before: new Set((await readWindows()).map((w) => w.hwnd)),
 			match,
+			claimed: null,
 		});
 	}
 
@@ -253,7 +258,8 @@ export function createHelper({
 			const want = isText(proc)
 				? { process: String(proc).toLowerCase() }
 				: { appId: String(appId) };
-			const before = launches.at(-1)?.before ?? null;
+			const launch = launches.at(-1);
+			const before = launch?.before ?? null;
 			const deadline = now() + limit;
 			let hit = matchWindow(await readWindows(), want, before);
 			while (!hit && now() < deadline) {
@@ -267,7 +273,7 @@ export function createHelper({
 					failed: `no window appeared in ${limit} ms`,
 				};
 			const isNew = before !== null && !before.has(hit.hwnd);
-			if (isNew) opened.set(hit.hwnd, { hwnd: hit.hwnd, process: hit.process });
+			if (isNew && launch) claim(launch, hit);
 			return {
 				ok: true,
 				verb: "wait",
@@ -278,13 +284,15 @@ export function createHelper({
 		},
 
 		async browser({ url }) {
-			if (!browserProfile)
+			if (!browserProfile) {
+				refusedHelper = true;
 				return {
 					ok: false,
 					verb: "browser",
 					refused: "refused_helper",
 					why: "this run names no Chrome profile",
 				};
+			}
 			if (url !== undefined && !/^https:\/\/[^\s"]+$/.test(String(url)))
 				return {
 					ok: false,
@@ -456,20 +464,34 @@ export function createHelper({
 		),
 	};
 
-	async function leftOpen(): Promise<OpenedWindow[]> {
-		const shown = await readWindows().then(
+	function claim(launch: Launch, w: Window) {
+		launch.claimed = w.hwnd;
+		opened.set(w.hwnd, { hwnd: w.hwnd, process: w.process });
+	}
+
+	function claimFirstSightings(shown: Window[]) {
+		for (const l of launches) {
+			if (l.claimed !== null) continue;
+			const hit = shown.find(
+				(w) => !l.before.has(w.hwnd) && !opened.has(w.hwnd) && l.match(w),
+			);
+			if (hit) claim(l, hit);
+		}
+	}
+
+	async function readShown(): Promise<Window[] | null> {
+		return readWindows().then(
 			(ws) => ws,
 			() => null,
 		);
+	}
+
+	async function leftOpen(): Promise<OpenedWindow[]> {
+		const shown = await readShown();
 		if (!shown) return [...opened.values()];
-		const left = new Map<number, OpenedWindow>();
-		for (const w of shown)
-			if (
-				opened.has(w.hwnd) ||
-				launches.some((l) => !l.before.has(w.hwnd) && l.match(w))
-			)
-				left.set(w.hwnd, { hwnd: w.hwnd, process: w.process });
-		return [...left.values()];
+		claimFirstSightings(shown);
+		const here = new Set(shown.map((w) => w.hwnd));
+		return [...opened.values()].filter((w) => here.has(w.hwnd));
 	}
 
 	return {
@@ -478,6 +500,10 @@ export function createHelper({
 			if (!fn) return { ok: false, verb, failed: `no verb ${verb}` };
 			const broken = await start();
 			if (broken) return { ok: false, verb, refused: "dpi", why: broken };
+			if (launches.some((l) => l.claimed === null)) {
+				const shown = await readShown();
+				if (shown) claimFirstSightings(shown);
+			}
 			try {
 				return await fn(args);
 			} catch (e) {

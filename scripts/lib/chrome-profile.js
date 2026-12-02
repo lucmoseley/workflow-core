@@ -74,10 +74,10 @@ function readLocalStates(usersDir) {
 const asciiLower = (s) => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
 
 /**
- * @param {string} usersDir
+ * @param {string} [usersDir]
  * @returns {{profiles: Record<string, unknown>}|{why: string}}
  */
-function readChromeProfiles(usersDir) {
+function readChromeProfiles(usersDir = DEFAULT_DEPS.usersDir) {
 	const stores = readLocalStates(usersDir);
 	if (!Array.isArray(stores)) return stores;
 	const [store] = stores;
