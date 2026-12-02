@@ -7,10 +7,11 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MAIN_SCRIPTS } from "./lib/core-hooks-testkit";
 import { LINKS_GRAPHQL_FAKE } from "./lib/gh-fake";
-import { installStubServer, stubGhScript } from "./lib/gh-stub";
+import { GH_STUB_LABEL, stubGhScript } from "./lib/gh-stub";
 import { initGitRepo } from "./lib/git-fixture";
 import { runInProcess } from "./lib/run-in-process";
 import { shellQuote } from "./lib/sh-quote.mts";
+import { installStubServer } from "./lib/stub-server-kit";
 
 const SCRIPT = path.resolve(__dirname, "release-plugin.js");
 const PLUGIN_ROOT = ["$", "{CLAUDE_PLUGIN_ROOT}"].join("");
@@ -851,7 +852,8 @@ describe("release-plugin", () => {
 			}));
 	});
 
-	const linkReads = installStubServer(`${LINKS_GRAPHQL_FAKE}
+	const linkReads = installStubServer(
+		`${LINKS_GRAPHQL_FAKE}
 const fs = require("node:fs");
 const a = argv;
 const j = a.join(" ");
@@ -864,7 +866,9 @@ const posted = fs.readFileSync(env.GH_LINK_RECORD, "utf8").split("\\n")
 	.filter((m) => m && m[1] === a[1])
 	.map((m) => ({ number: m[2] === "9100" && !a[1].includes("/issues/100/") ? 100 : Number(m[2]) / 100, state: "open", repository_url: "https://api.github.com/repos/" + list[1] }));
 out(JSON.stringify([posted]));
-`);
+`,
+		{ label: GH_STUB_LABEL },
+	);
 
 	const bumpStub = (stubDir: string, record: string, listed = "[]") => {
 		const reads = path.join(stubDir, "link-reads");
