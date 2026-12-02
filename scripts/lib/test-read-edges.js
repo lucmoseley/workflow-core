@@ -17,7 +17,6 @@ const {
 	isJsTestFile,
 	isTestKind,
 	JS_EXT_SUFFIXES,
-	PROGRAM_EXT_SUFFIXES,
 	stripJsExt,
 } = require("./test-kind.mts");
 const { pythonUnseenSites } = require("./python-test-reads.js");
@@ -63,6 +62,8 @@ const IMPORT = /\b(?:from|require\(|import\()\s*["'`](\.\.?\/[^"'`]+)["'`]/g;
 const ESM_IMPORT =
 	/(?:\b(?:from|import\()|^[ \t]*import)\s*["'`](\.\.?\/[^"'`]+)["'`]/gm;
 
+const OWN_MODULE_SUFFIXES = [...JS_EXT_SUFFIXES, ".sh"];
+
 const RESOLVE_ORDER = [...JS_EXT_SUFFIXES].sort(
 	(a, b) => Number(b.includes("ts")) - Number(a.includes("ts")),
 );
@@ -80,9 +81,7 @@ const isCandidate = (scan, p) => p !== scan.self && !scan.imported.has(p);
 /** @param {string} test @param {Set<string>} tracked @returns {string[]} */
 function ownModules(test, tracked) {
 	const stem = test.replace(JS_TEST_FILE, "");
-	return PROGRAM_EXT_SUFFIXES.map((e) => stem + e).filter((p) =>
-		tracked.has(p),
-	);
+	return OWN_MODULE_SUFFIXES.map((e) => stem + e).filter((p) => tracked.has(p));
 }
 
 /** @param {string} fromFile @param {string} spec @returns {string} */
