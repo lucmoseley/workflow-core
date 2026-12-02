@@ -810,6 +810,21 @@ describe("a script run from a session in its own worktree (#4242)", () => {
 	});
 });
 
+it("refuses a named coprocess's busy body (#6341)", () => {
+	expect(refusal("coproc NAME { yes; }")).toContain(G);
+});
+
+it("refuses a named coprocess's busy subshell body (#6343)", () => {
+	expect(refusal("coproc N (yes)")).toContain(G);
+});
+
+it.each(["coproc yes (:)", "coproc yes(:)", "coproc yes ((1))"])(
+	"reads a coprocess's name as no command before a subshell or arithmetic body: %s (#6343)",
+	(command) => {
+		expect(refusal(command)).toBeNull();
+	},
+);
+
 describe("a command's head is read past shell-parse's reserved words (#6309)", () => {
 	it.each([
 		"coproc yes",

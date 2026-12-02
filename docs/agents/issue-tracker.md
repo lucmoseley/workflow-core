@@ -241,9 +241,9 @@ the `guard-issue-body` core denies the raw form at `PreToolUse` (mantahostels#13
 
 **Post a comment from a file, never from a `--body` string.** `--body` goes through bash, so every backtick pair in it is command substitution — including inside a ``` fence, which bash cannot see as markdown. The token is replaced by the command's empty stdout and the comment posts looking fine, minus that word; only stderr betrays it, as a `command not found`. `--body-file <f>` runs no shell. The flag spelling differs by command: `gh issue comment` and `gh issue create` take `--body-file`, while fixing a posted comment in place takes `gh api --method PATCH repos/<o>/<r>/issues/comments/<id> -F "body=@<file>"` — that endpoint is a comment, not an issue body, so the `guard-issue-body` core does not block it.
 
-<!-- rule:gh-job-dir-unreadable:begin -->
+<!-- rule:job-dir-path-unresolved:begin -->
 **`$CLAUDE_JOB_DIR` can fail to resolve** (mantahostels#2088), breaking the path before any tool opens it. Use `.claude/tmp/` — `docs/agents/rules/job-dir-scratch.txt`.
-<!-- rule:gh-job-dir-unreadable:end -->
+<!-- rule:job-dir-path-unresolved:end -->
 
 **It is not an absolute guarantee.** Sessions on this machine serialise through a local lock, but a writer outside it — your own terminal, another machine, CI — can still overwrite you in the gap between your write and your re-read, and you would be told the write succeeded. **If a body is clobbered, the lost text is recoverable:** GraphQL `Issue.userContentEdits` holds every past body in full (mantahostels#128) — **but not in edit order**, `last:1` able to return the *oldest* node (mantahostels#1579): sort by `editedAt` before taking the latest one.
 

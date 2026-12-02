@@ -25,6 +25,9 @@ import {
 } from "./refill-loop-fixture.ts";
 import { loopStateOf } from "./refill-state-testkit.ts";
 
+type LimitHeld = import("./refill-limits.js").LimitHeld;
+type Block = import("./block-act.js").Block;
+
 const NO_SEATS = {
 	readings: [],
 	next: null,
@@ -358,7 +361,7 @@ describe("the launch lines status shows (#2850)", () => {
 	});
 
 	it("shows a launch stopped on its seat's limit, past the launch window (#3735)", () => {
-		const limitHeld = {
+		const limitHeld: LimitHeld = {
 			at: NOW - 6 * MIN,
 			sessionId: "s",
 			cwd: "/",
@@ -370,7 +373,7 @@ describe("the launch lines status shows (#2850)", () => {
 	});
 
 	it("shows an API-error launch's tries and its next try's time", () => {
-		const block = {
+		const block: Block = {
 			cause: "API_ERROR",
 			sub: "transient",
 			since: NOW - 8 * MIN,

@@ -67,13 +67,10 @@ function isFullRunArgv(argv) {
 /** @typedef {"snapshot"|"worktree"|"shared"} Tree */
 
 /**
- * @typedef {object} LaunchRoute
- * @property {string[]} rest
- * @property {"full"|"touched"|"changed"|"named"} kind
- * @property {Tree} tree
- * @property {Tree} fallback
- * @property {"full"|"diff"|"own"|"changed"|"adopt"|"retest"|"named"} source
- * @property {string|null} sessionId
+ * @typedef {{source: "own", sessionId: string}
+ *   | {source: "full"|"diff"|"changed"|"adopt"|"retest"|"named", sessionId: string|null}} RouteSource
+ * @typedef {{rest: string[], kind: "full"|"touched"|"changed"|"named", tree: Tree, fallback: Tree}
+ *   & RouteSource} LaunchRoute
  */
 
 /**
@@ -90,7 +87,6 @@ function launchRoute(argv, sessionId) {
 	const changed = changedFlag(rest);
 	const session = sessionId || null;
 	const kind = routeKind(full, fullShaped, changed);
-	const own = !shared && session !== null && kind === "touched";
 	/** @type {Tree} */
 	const frozen = shared ? "shared" : "worktree";
 	/** @type {Tree} */
@@ -101,8 +97,7 @@ function launchRoute(argv, sessionId) {
 		kind,
 		tree: snapshot ? "snapshot" : settled,
 		fallback: settled,
-		source: routeSource({ own, fullShaped, full, changed, rest }),
-		sessionId: session,
+		...routeSource({ session, shared, kind, fullShaped, full, changed, rest }),
 	};
 }
 
@@ -136,12 +131,32 @@ function routeKind(full, fullShaped, changed) {
 }
 
 /**
- * @param {{ own: boolean, fullShaped: boolean, full: boolean, changed: ReturnType<typeof changedFlag>, rest: string[] }} route
- * @returns {LaunchRoute["source"]}
+ * @param {{ session: string|null, shared: boolean, kind: LaunchRoute["kind"], fullShaped: boolean, full: boolean, changed: ReturnType<typeof changedFlag>, rest: string[] }} route
+ * @returns {RouteSource}
  */
-function routeSource({ own, fullShaped, full, changed, rest }) {
-	if (retestFlag(rest)) return "retest";
-	if (own) return "own";
+function routeSource({
+	session,
+	shared,
+	kind,
+	fullShaped,
+	full,
+	changed,
+	rest,
+}) {
+	if (retestFlag(rest)) return { source: "retest", sessionId: session };
+	if (!shared && session !== null && kind === "touched")
+		return { source: "own", sessionId: session };
+	return {
+		source: otherSource({ fullShaped, full, changed, rest }),
+		sessionId: session,
+	};
+}
+
+/**
+ * @param {{ fullShaped: boolean, full: boolean, changed: ReturnType<typeof changedFlag>, rest: string[] }} route
+ * @returns {"full"|"diff"|"changed"|"adopt"|"named"}
+ */
+function otherSource({ fullShaped, full, changed, rest }) {
 	if (fullShaped) return full ? "full" : "diff";
 	if (changed) return "changed";
 	return adoptFlag(rest) ? "adopt" : "named";

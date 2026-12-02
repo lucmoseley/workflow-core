@@ -286,6 +286,17 @@ const buildSectionAText = (rows: string[]) =>
 		"\n",
 	);
 
+const isStrings = (v: unknown): v is string[] =>
+	Array.isArray(v) && v.every((s) => typeof s === "string");
+
+const readScope = (out: string) => {
+	const { files, exemptCount }: { files?: unknown; exemptCount?: unknown } =
+		JSON.parse(out);
+	if (!isStrings(files) || typeof exemptCount !== "number")
+		throw new Error(`scanScope printed no {files, exemptCount}: ${out}`);
+	return { files, exemptCount };
+};
+
 const scopeIn = (opts: {
 	text: string;
 	files: string[];
@@ -320,7 +331,7 @@ process.stdout.write(JSON.stringify(r));`,
 			],
 			{ cwd: dir, encoding: "utf8" },
 		);
-		return JSON.parse(out) as { files: string[]; exemptCount: number };
+		return readScope(out);
 	} finally {
 		fs.rmSync(dir, { recursive: true, force: true });
 	}
