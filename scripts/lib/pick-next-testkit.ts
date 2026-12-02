@@ -13,7 +13,7 @@ import {
 	LINKS_GRAPHQL_FAKE,
 	RECORDED_SHAPES,
 } from "./gh-fake";
-import { type GhStubServer, serveGhStub, stubGhScript } from "./gh-stub";
+import { installGhStubServer, type StubGh } from "./gh-stub";
 import { buildLoadavgLine, writeCwd, writeSmapsRollup } from "./proc-fake";
 import { projectSlug } from "./project-slug.js";
 import { writePsStub } from "./ps-stub";
@@ -221,11 +221,11 @@ if (/issues\\?state=open/.test(p)) {
 die("unexpected path: " + p);
 `;
 
-let ghServer: GhStubServer;
+let serveGh: (dir: string) => StubGh;
 
 const stubGh = (fx: Fixture) => {
 	fs.writeFileSync(path.join(kit.dir, FIXTURE_FILE), JSON.stringify(fx));
-	return stubGhScript(kit.dir, ghServer.script);
+	return serveGh(kit.dir);
 };
 const buildPsLine = (comm: string, args: string) => `${comm} ${args}`;
 export const sessionProcs = (id: string, exe = "claude") => [
@@ -481,10 +481,7 @@ export const daysAgo = (n: number) =>
 	new Date(Date.now() - n * 86_400_000).toISOString();
 
 export function installPickNextHarness() {
-	beforeAll(async () => {
-		ghServer = await serveGhStub(GH_HANDLER);
-	});
-	afterAll(() => ghServer.close());
+	serveGh = installGhStubServer(GH_HANDLER);
 	beforeAll(() => {
 		repoTemplate = fs.mkdtempSync(
 			path.join(os.tmpdir(), "pick-next-template-"),

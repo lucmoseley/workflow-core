@@ -12,7 +12,7 @@ import {
 	type Run,
 } from "./actions-tester.js";
 import { RECORDED_SHAPES } from "./gh-fake.js";
-import { stubGhScript } from "./gh-stub.js";
+import { installGhStubServer } from "./gh-stub.js";
 import { defineTemplate } from "./git-fixture";
 import { markersDir } from "./marker-root.js";
 import { noop } from "./noop.js";
@@ -29,6 +29,49 @@ const OTHER = "b".repeat(40);
 const BATCH0 = { kind: "batch", slot: 0 } as const;
 const ISO1 = { kind: "iso", k: 1 } as const;
 const BASE = { kind: "iso", k: "base" } as const;
+
+const serveGh = installGhStubServer(`const fs = require("node:fs");
+const path = require("node:path");
+${RECORDED_SHAPES}
+const at = (f) => path.join(env.GH_STUB_DIR, f);
+const a = JSON.parse(fs.readFileSync(at("gh-stub.json"), "utf8"));
+const print = (kind, v) => out(asRecorded(kind, v));
+if (a.stub === "failedRun") {
+	out(argv[1] === "list" ? asRecorded("runList", a.list) : argv.includes("--log-failed") ? a.log : asRecorded("runJobs", a.jobs));
+} else if (a.stub === "isoSuite") {
+	if (argv[0] === "run" && argv[1] === "cancel") {
+		fs.writeFileSync(at("cancelled"), argv[2]);
+	} else if (argv[0] === "workflow") {
+		const field = (k) => argv.find((x) => x.startsWith(k + "=")).slice(k.length + 1);
+		fs.writeFileSync(at("nonce"), field("sha") + " " + field("nonce"));
+	} else if (argv[1] === "list" && argv.includes("named-rerun.yml")) {
+		print("runList", [{ databaseId: 8, conclusion: "success",
+			displayTitle: "named-rerun " + fs.readFileSync(at("nonce"), "utf8") }]);
+	} else if (argv[1] === "list") {
+		const branch = argv[argv.indexOf("--branch") + 1];
+		if (branch === "lander/iso-suite-0") print("runList", a.suite);
+		else if (branch !== "lander/batch-1") exit(1);
+		else print("runList", a.list);
+	} else print("runJobs", a.jobs);
+} else if (a.stub === "adopter") {
+	fs.appendFileSync(at("argv.log"), argv.join(" ") + "\\n");
+	if (argv[0] === "workflow") { err("HTTP 403: Resource not accessible by integration"); exit(1); }
+	if (argv[1] === "list") print("runList", a.list);
+	else print("runJobs", { jobs: [{ name: "Vitest (1/1)", conclusion: "success" }, { name: "Suite passed", conclusion: "success" }] });
+} else {
+	err("gh stub: no fixture named " + a.stub + "\\n");
+	exit(1);
+}
+`);
+
+const stubGh = (
+	dir: string,
+	fixture: { stub: "failedRun" | "isoSuite" | "adopter"; [k: string]: unknown },
+) => {
+	fs.writeFileSync(path.join(dir, "gh-stub.json"), JSON.stringify(fixture));
+	vi.stubEnv("WFC_GH", serveGh(dir).gh);
+	vi.stubEnv("GH_STUB_DIR", dir);
+};
 
 let tmp: string | null = null;
 const namedRoots: string[] = [];
@@ -578,18 +621,7 @@ it("reads a failed run through gh and the tree through git", async () => {
 		},
 		log: FAILED_LOG,
 	};
-	vi.stubEnv(
-		"WFC_GH",
-		stubGhScript(
-			tmp,
-			`#!/usr/bin/env node
-${RECORDED_SHAPES}
-const a = ${JSON.stringify(answers)};
-const argv = process.argv.slice(2);
-process.stdout.write(argv[1] === "list" ? asRecorded("runList", a.list) : argv.includes("--log-failed") ? a.log : asRecorded("runJobs", a.jobs));
-`,
-		).gh,
-	);
+	stubGh(tmp, { stub: "failedRun", ...answers });
 	const v = await queueTester({ root: tmp, ...clock() }).verdict(BATCH0, sha);
 	expect(v).toEqual({
 		kind: "red",
@@ -1459,7 +1491,6 @@ it("pushes and reads lander/batch-<k> and lander/iso-suite-* runs through git an
 	commit("c");
 	const unheld = git(work, "rev-parse", "HEAD");
 	const cancelFile = path.join(tmp, "cancelled");
-	const nonceFile = path.join(tmp, "nonce");
 	const answers = {
 		list: [
 			{ ...buildRun(3, "success"), headSha: batch },
@@ -1468,33 +1499,7 @@ it("pushes and reads lander/batch-<k> and lander/iso-suite-* runs through git an
 		suite: [{ ...buildRun(9, "success"), headSha: iso }],
 		jobs: { jobs: [...shards("success"), SUITE_PASSED, NAMED_OK] },
 	};
-	vi.stubEnv(
-		"WFC_GH",
-		stubGhScript(
-			tmp,
-			`#!/usr/bin/env node
-const fs = require("node:fs");
-${RECORDED_SHAPES}
-const a = ${JSON.stringify(answers)};
-const argv = process.argv.slice(2);
-const out = (v) => process.stdout.write(asRecorded("runList", v));
-if (argv[0] === "run" && argv[1] === "cancel") {
-	fs.writeFileSync(${JSON.stringify(cancelFile)}, argv[2]);
-} else if (argv[0] === "workflow") {
-	const field = (k) => argv.find((x) => x.startsWith(k + "=")).slice(k.length + 1);
-	fs.writeFileSync(${JSON.stringify(nonceFile)}, field("sha") + " " + field("nonce"));
-} else if (argv[1] === "list" && argv.includes("named-rerun.yml")) {
-	out([{ databaseId: 8, conclusion: "success",
-		displayTitle: "named-rerun " + fs.readFileSync(${JSON.stringify(nonceFile)}, "utf8") }]);
-} else if (argv[1] === "list") {
-	const branch = argv[argv.indexOf("--branch") + 1];
-	if (branch === "lander/iso-suite-0") out(a.suite);
-	else if (branch !== "lander/batch-1") process.exit(1);
-	else out(a.list);
-} else process.stdout.write(asRecorded("runJobs", a.jobs));
-`,
-		).gh,
-	);
+	stubGh(tmp, { stub: "isoSuite", ...answers });
 	const record = path.join(markersDir(work), ".lander-named-runs.jsonl");
 	fs.writeFileSync(
 		record,
@@ -2013,21 +2018,10 @@ describe("the adopter tester's live adapters", () => {
 			encoding: "utf8",
 		}).trim();
 		const argvLog = path.join(repo, "argv.log");
-		vi.stubEnv(
-			"WFC_GH",
-			stubGhScript(
-				repo,
-				`#!/usr/bin/env node
-	const fs = require("node:fs");
-	${RECORDED_SHAPES}
-	const argv = process.argv.slice(2);
-	fs.appendFileSync(${JSON.stringify(argvLog)}, argv.join(" ") + "\\n");
-	if (argv[0] === "workflow") { process.stderr.write("HTTP 403: Resource not accessible by integration"); process.exit(1); }
-	if (argv[1] === "list") process.stdout.write(asRecorded("runList", [${JSON.stringify(buildRun(5, "success"))}].map((r) => ({ ...r, headSha: ${JSON.stringify(sha)} }))));
-	else process.stdout.write(asRecorded("runJobs", { jobs: [{ name: "Vitest (1/1)", conclusion: "success" }, { name: "Suite passed", conclusion: "success" }] }));
-	`,
-			).gh,
-		);
+		stubGh(repo, {
+			stub: "adopter",
+			list: [{ ...buildRun(5, "success"), headSha: sha }],
+		});
 		const asked: unknown[][] = [];
 		const tester = adopterTester({
 			root: repo,

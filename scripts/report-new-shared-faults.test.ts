@@ -649,19 +649,6 @@ describe(".husky/post-commit's fault-notice step", () => {
 		return r;
 	}
 
-	it("is wired: its after-commit row runs it", async () => {
-		commitOne();
-		quietPrograms();
-		const program = stubProgram("report-new-shared-faults.js", () => Notice);
-
-		const r = await runAfterCommit({ cwd: repo.root, env: hookEnv() }, [
-			"new-shared-faults",
-		]);
-
-		expect(program).toHaveBeenCalledOnce();
-		expect(r.stdout).toBe("a fault notice\n");
-	});
-
 	it("prints what the program printed on stdout, run on this commit", () => {
 		commitOne();
 

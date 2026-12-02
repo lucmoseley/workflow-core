@@ -912,8 +912,12 @@ describe("base §0's floor — the shipped pre-commit's code gates and the after
 		const dir = tsCommit.instantiate(
 			fs.mkdtempSync(path.join(os.tmpdir(), "wfc-after-rows-")),
 		);
-		const rows = armedRows({ cwd: dir, env: process.env }, "HEAD");
-		fs.rmSync(dir, { recursive: true, force: true });
+		let rows: ReturnType<typeof armedRows>;
+		try {
+			rows = armedRows({ cwd: dir, env: process.env }, "HEAD");
+		} finally {
+			fs.rmSync(dir, { recursive: true, force: true });
+		}
 		const row = rows.find((r) => r.id === "code-standards");
 		expect(floor).toContain(`| \`${row?.script}\` |`);
 		expect(row?.policy).toBe("warn");
