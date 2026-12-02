@@ -19,7 +19,11 @@ import {
 } from "./lib/chrome-child.js";
 import { buildTabContext, buildToolResultRow } from "./lib/chrome-rows-fake";
 import { writeClaudeStub } from "./lib/claude-stub";
-import { readJudgeCalls, writeJudgeFake } from "./lib/gate-judge-fake";
+import {
+	installJudgeFake,
+	type JudgeFakePlan,
+	readJudgeCalls,
+} from "./lib/gate-judge-fake";
 import { JUDGE_ARGS, JUDGE_TIMEOUT_EXIT } from "./lib/gate-judge-mode.js";
 import {
 	buildHeadlessBranch,
@@ -29,6 +33,8 @@ import {
 	writeHeadlessFake,
 } from "./lib/headless-run-fake";
 import { keptSpawn } from "./lib/kept-spawn.js";
+
+const judgeFake = installJudgeFake();
 
 const SCRIPT = path.resolve(__dirname, "claude-child.js");
 
@@ -1015,8 +1021,8 @@ describe("judge", () => {
 			{ WFC_CLAUDE_BIN: path.join(dir, "claude-judge"), ...extra },
 			"What waits does this body make?\n",
 		);
-	const writeFake = (plan: Parameters<typeof writeJudgeFake>[2]) =>
-		writeJudgeFake(path.join(dir, "claude-judge"), judgeLog(), plan);
+	const writeFake = (plan: JudgeFakePlan) =>
+		judgeFake.write(path.join(dir, "claude-judge"), judgeLog(), plan);
 	const readJudged = () => {
 		const seen = readJudgeCalls(judgeLog()).at(-1);
 		if (!seen) throw new Error("the judge child was never launched");

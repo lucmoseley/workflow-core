@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
-import { buildAuthStatusNodeBranch } from "./auth-status-fake";
+import { buildAuthStatusHandlerBranch } from "./auth-status-fake";
+import { buildServerClient } from "./gh-server-stub.js";
+import { installStubServer } from "./gh-stub";
 import { recorded as headless } from "./headless-run-fake";
 import { hostRoot } from "./host-root.js";
 import { overrideFingerprint } from "./issue-gate.js";
@@ -72,49 +74,82 @@ export function judgeServe(
 	};
 }
 
-export function writeJudgeFake(file: string, log: string, plan: JudgeFakePlan) {
-	const stdout = planStdout(plan);
-	const program = `#!/usr/bin/env node
-${buildAuthStatusNodeBranch()}
-const fs = require("node:fs");
+const JUDGE_HANDLER = `const fs = require("node:fs");
+${buildAuthStatusHandlerBranch()}
 const { parseArgv } = require(${JSON.stringify(path.join(__dirname, "headless-argv-fake.js"))});
-const read = parseArgv(${JSON.stringify(headless.options)}, process.argv.slice(2));
+const read = parseArgv(${JSON.stringify(headless.options)}, argv);
 if ("error" in read) {
-	process.stderr.write(read.error + "\\n");
-	process.exit(1);
+	err(read.error + "\\n");
+	exit(1);
 }
-fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({
-	argv: process.argv.slice(2),
-	stdin: fs.readFileSync(0, "utf8"),
-	cwd: process.cwd(),
-	cwdEntries: fs.readdirSync(process.cwd()),
-	configDir: process.env.CLAUDE_CONFIG_DIR ?? null,
+const plan = JSON.parse(fs.readFileSync(env.WFC_JUDGE_FAKE_PLAN, "utf8"));
+fs.appendFileSync(plan.log, JSON.stringify({
+	argv,
+	stdin,
+	cwd,
+	cwdEntries: fs.readdirSync(cwd),
+	configDir: env.CLAUDE_CONFIG_DIR ?? null,
 }) + "\\n");
-if (${"hang" in plan}) setInterval(() => {}, 1000);
-else {
-	process.stdout.write(${JSON.stringify(stdout)});
-	process.exitCode = ${"exit" in plan ? plan.exit : 0};
-}
+if (plan.hang) hold();
+out(plan.stdout);
+exit(plan.exit);
 `;
-	fs.writeFileSync(file, program, { mode: 0o755 });
-	return file;
+
+export interface JudgeFake {
+	write: (file: string, log: string, plan: JudgeFakePlan) => string;
+	env: (
+		dir: string,
+		plan: JudgeFakePlan,
+		configDir?: string,
+	) => {
+		log: string;
+		env: {
+			WFC_GATE_JUDGE: string;
+			WFC_CLAUDE_BIN: string;
+			WFC_CLAUDE_CONFIG_A: string;
+		};
+	};
+}
+
+export function installJudgeFake(): JudgeFake {
+	const server = installStubServer(JUDGE_HANDLER);
+	const write = (file: string, log: string, plan: JudgeFakePlan) => {
+		const planFile = `${file}.plan.json`;
+		fs.writeFileSync(
+			planFile,
+			JSON.stringify({
+				log,
+				hang: "hang" in plan,
+				stdout: planStdout(plan),
+				exit: "exit" in plan ? plan.exit : 0,
+			}),
+		);
+		fs.writeFileSync(
+			file,
+			buildServerClient(server().port, {
+				label: "claude judge fake",
+				stdin: "always",
+				env: { WFC_JUDGE_FAKE_PLAN: planFile },
+			}),
+			{ mode: 0o755 },
+		);
+		return file;
+	};
+	return {
+		write,
+		env: (dir, plan, configDir = process.env.CLAUDE_CONFIG_DIR ?? "") => {
+			const log = path.join(dir, "judge-calls.jsonl");
+			return {
+				log,
+				env: {
+					WFC_GATE_JUDGE: "",
+					WFC_CLAUDE_BIN: write(path.join(dir, "claude-judge"), log, plan),
+					WFC_CLAUDE_CONFIG_A: configDir,
+				},
+			};
+		},
+	};
 }
 
 export const readJudgeCalls = (log: string) =>
 	(readJsonl(log)?.rows ?? []) as unknown as JudgeCall[];
-
-export function judgeFakeEnv(
-	dir: string,
-	plan: JudgeFakePlan,
-	configDir = process.env.CLAUDE_CONFIG_DIR ?? "",
-) {
-	const log = path.join(dir, "judge-calls.jsonl");
-	return {
-		log,
-		env: {
-			WFC_GATE_JUDGE: "",
-			WFC_CLAUDE_BIN: writeJudgeFake(path.join(dir, "claude-judge"), log, plan),
-			WFC_CLAUDE_CONFIG_A: configDir,
-		},
-	};
-}

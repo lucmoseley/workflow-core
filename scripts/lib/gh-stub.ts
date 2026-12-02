@@ -255,6 +255,7 @@ ${handler}`,
 }
 
 export interface GhStubServer {
+	port: number;
 	script: string;
 	close: () => Promise<void>;
 }
@@ -291,22 +292,27 @@ export async function serveGhStub(handler: string): Promise<GhStubServer> {
 		await close();
 		throw e;
 	});
-	return { script: buildServerClient(port), close };
+	return { port, script: buildServerClient(port), close };
 }
 
-export function installGhStubServer(handler: string): (dir: string) => StubGh {
+export function installStubServer(handler: string): () => GhStubServer {
 	let server: GhStubServer | undefined;
 	beforeAll(async () => {
 		server = await serveGhStub(handler);
 	});
 	afterAll(() => server?.close());
-	return (dir) => {
+	return () => {
 		if (!server)
 			throw new Error(
-				"installGhStubServer: the server is not up — call it at a test file's top level",
+				"installStubServer: the server is not up — call it at a test file's top level",
 			);
-		return stubGhScript(dir, server.script);
+		return server;
 	};
+}
+
+export function installGhStubServer(handler: string): (dir: string) => StubGh {
+	const server = installStubServer(handler);
+	return (dir) => stubGhScript(dir, server().script);
 }
 
 export const HERE = "https://api.github.com/repos/o/here";

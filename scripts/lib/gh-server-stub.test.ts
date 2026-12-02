@@ -5,9 +5,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { buildHandlerPort } from "./gh-server-stub.js";
+import { buildHandlerPort, buildServerClient } from "./gh-server-stub.js";
 import {
 	installGhStubServer,
+	installStubServer,
 	serveGhStub,
 	stubGhHandler,
 	stubGhScript,
@@ -17,10 +18,12 @@ const HANDLER = String.raw`
 if (argv[0] === "echo") { out(JSON.stringify({ argv, cwd, stdin, sb: env.SB }) + "\n"); err("on stderr\n"); exit(3); }
 if (argv[0] === "throw") throw new Error("handler broke");
 if (argv[0] === "nul") { out("a\0b"); exit(0); }
+if (argv[0] === "hold") hold();
 out("fell through\n");
 `;
 
 const stubGh = installGhStubServer(HANDLER);
+const server = installStubServer(HANDLER);
 
 let dir: string;
 beforeEach(() => {
@@ -90,6 +93,11 @@ it("exits 70 naming the port where no server answers", async () => {
 	});
 	expect(r.status).toBe(70);
 	expect(r.stderr).toBe(`gh stub: no answer from the server on port ${port}\n`);
+	const labelled = buildServerClient(gone.port, { label: "claude judge fake" });
+	expect(
+		spawnSync(stubGhScript(dir, labelled).gh, ["echo"], { encoding: "utf8" })
+			.stderr,
+	).toBe(`claude judge fake: no answer from the server on port ${port}\n`);
 });
 
 it("answers as stubGhHandler's per-call gh does, for the same handler and call (#4311)", () => {
@@ -152,4 +160,34 @@ it("answers in-process as the served gh does, for the same handler and call (#51
 		served.status,
 		served.stderr.split("\n")[0],
 	]);
+});
+
+it("sends stdin on every call, under the variables it exports, where the client reads stdin always (#6153)", () => {
+	const script = buildServerClient(server().port, {
+		stdin: "always",
+		env: { SB: "it's set" },
+	});
+	const r = spawnSync(stubGhScript(dir, script).gh, ["echo"], {
+		cwd: dir,
+		encoding: "utf8",
+		input: "unnamed\n",
+	});
+	expect(JSON.parse(r.stdout)).toMatchObject({
+		stdin: "unnamed\n",
+		sb: "it's set",
+	});
+});
+
+it("leaves a held call unanswered until its caller is killed (#6153)", () => {
+	const r = spawnSync(stubGh(dir).gh, ["hold"], {
+		encoding: "utf8",
+		// guess, #6153
+		timeout: 300,
+		killSignal: "SIGKILL",
+	});
+	expect(r.signal).toBe("SIGKILL");
+	expect(call(["other"]).stdout).toBe("fell through\n");
+	expect(() =>
+		buildHandlerPort(HANDLER, { env: process.env, cwd: dir })(["hold"]),
+	).toThrow("held gh hold unanswered");
 });
