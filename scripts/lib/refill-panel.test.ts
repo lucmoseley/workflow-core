@@ -1,13 +1,21 @@
 import { describe, expect, it, vi } from "vitest";
-
-const {
-	ESC,
+import { buildOverflowStatus, buildSeatsView } from "./refill-commands.js";
+import {
 	buildFrame,
-	findHoverRow,
 	createPanel,
-} = require("./refill-panel.js");
-const { buildRoutes } = require("./refill-panel-routes.js");
-const { buildOverflowStatus, buildSeatsView } = require("./refill-commands.js");
+	ESC,
+	type FocusReturner,
+	findHoverRow,
+	type Key,
+	type Row,
+	type Runner,
+	type TopicResolver,
+} from "./refill-panel.js";
+import { buildRoutes } from "./refill-panel-routes.js";
+import type { TopicResult } from "./refill-panel-topic.js";
+import type { SeatList } from "./refill-seats.js";
+import { overflowReadings } from "./seat-reading.js";
+
 const buildOverflowSeat = (dir: string) => ({
 	dir,
 	kind: "overflow" as const,
@@ -15,7 +23,6 @@ const buildOverflowSeat = (dir: string) => ({
 	grantUsd: 200,
 	cycleDay: 1,
 });
-const { overflowReadings } = require("./seat-reading.js");
 
 const AT = new Date(2026, 10, 2, 14, 5).getTime();
 const LATER = AT + 60_000;
@@ -60,6 +67,7 @@ const RUNNING = {
 		summary: "idle: nothing launchable",
 		idle: { reason: "nothing launchable", detail: "" },
 		paused: false,
+		planWait: null,
 	},
 	concurrency: { live: 9, ceiling: 9, working: 6, waiting: [] },
 	mode: "normal",
@@ -126,12 +134,6 @@ const PLAN_ROWS = 4;
 const CREDIT_ROWS = 5;
 const noop = (): void => undefined;
 
-interface Row {
-	text: string;
-	role: string;
-	detail?: string;
-	control?: { state: string; name?: string };
-}
 const buildView = (over: object) => ({
 	status: null,
 	readError: null,
@@ -141,7 +143,7 @@ const buildView = (over: object) => ({
 	focusNote: null,
 	...over,
 	presses: {
-		...panelOver(noop).view.presses,
+		...panelOver(focusMoved).view.presses,
 		...(over as { presses?: object }).presses,
 	},
 });
@@ -170,6 +172,11 @@ const toGap = (rows: Row[]) => {
 	return end === -1 ? rows : rows.slice(0, end);
 };
 const focusMoved = async () => ({ code: 0, stdout: "", stderr: "" });
+const noTopic: TopicResolver = async () => ({ why: "no topic asked" });
+const stateOf = (row: Row | undefined) =>
+	row?.control && "state" in row.control ? row.control.state : undefined;
+const nameOf = (row: Row | undefined) =>
+	row?.control && "name" in row.control ? row.control.name : undefined;
 const TALL = 200;
 const WIDE = 200;
 const textsInSplit = (status: object): string[] => {
@@ -188,16 +195,16 @@ const textsInSplit = (status: object): string[] => {
 	).map((r: Row) => r.text);
 };
 const panelOver = (
-	run: unknown,
-	runBurn: unknown = run,
-	resolveTopic: unknown = noop,
+	run: Runner,
+	runBurn: Runner = run,
+	resolveTopic: TopicResolver = noTopic,
 	{
 		returnFocus = focusMoved,
 		height = TALL,
 		columns = WIDE,
 		at = AT,
 	}: {
-		returnFocus?: unknown;
+		returnFocus?: FocusReturner;
 		height?: number;
 		columns?: number;
 		at?: number;
@@ -214,7 +221,7 @@ const panelOver = (
 		onChange: noop,
 	});
 function rowsAt(shown: object, at: number, columns: number) {
-	const panel = panelOver(noop, noop, noop, { columns, at });
+	const panel = panelOver(focusMoved, focusMoved, noTopic, { columns, at });
 	Object.assign(panel.view, shown);
 	return panel.buildViewRows();
 }
@@ -338,7 +345,7 @@ describe("the panel's rows", () => {
 			["  .claude3  47% used (61m ago)", "secondary"],
 			["  .claude2  80% used (61m ago)", "secondary"],
 		]);
-		expect(rows[0].control?.state).toBe("on");
+		expect(stateOf(rows[0])).toBe("on");
 	});
 
 	it("leaves the waiting row blank after a tick that launched", () => {
@@ -447,7 +454,7 @@ describe("the panel's rows", () => {
 			["turning off…", "value"],
 			["Turning off when this check ends", "secondary"],
 		]);
-		expect(rows[0].control?.state).toBe("pending");
+		expect(stateOf(rows[0])).toBe("pending");
 	});
 
 	it("shows a press to turn on", () => {
@@ -467,7 +474,7 @@ describe("the panel's rows", () => {
 			["You switched it off at 14:05", "value"],
 			["Switch on to carry on", "secondary"],
 		]);
-		expect(rows[0].control?.state).toBe("off");
+		expect(stateOf(rows[0])).toBe("off");
 	});
 
 	it("gives the date of a switching off on an earlier day", () => {
@@ -522,7 +529,7 @@ describe("the panel's rows", () => {
 			["needs you", "needsYou"],
 			["It died with no stop · click to restart", "value"],
 		]);
-		expect(rows[0].control?.state).toBe("off");
+		expect(stateOf(rows[0])).toBe("off");
 	});
 
 	it("reads needs you for a founder's pause whose process died", () => {
@@ -557,7 +564,7 @@ describe("the panel's rows", () => {
 		const resets = new Date(2026, 10, 2, 18, 40).getTime();
 		const status = { ...RUNNING, lastTick: buildPlanWaitTick(resets) };
 		const rows = rowsOf({ status });
-		expect(rows[0].control?.state).toBe("on");
+		expect(stateOf(rows[0])).toBe("on");
 		expect(rows[3].text).toBe("Waiting: a plan resets at 18:40");
 	});
 
@@ -570,15 +577,15 @@ describe("the panel's rows", () => {
 
 	it("reads off, not on, once a stop is asked of a running loop", () => {
 		const rows = rowsOf({ status: STOPPING });
-		expect(rows[0].control?.state).toBe("off");
+		expect(stateOf(rows[0])).toBe("off");
 		expect(rows[2].text).toBe("off");
 		expect(rows[3].text).toBe("Stopping: sessions running finish");
 	});
 
 	it("claims neither word while the status is unread", () => {
-		expect(rowsOf({})[0].control?.state).toBe("unknown");
+		expect(stateOf(rowsOf({})[0])).toBe("unknown");
 		const rows = rowsOf({ readError: "status --json: bad" });
-		expect(rows[0].control?.state).toBe("unknown");
+		expect(stateOf(rows[0])).toBe("unknown");
 		expect(rows[2].text).toBe("Status unreadable");
 		expect(rows[3].text).toBe("status --json: bad");
 	});
@@ -864,7 +871,7 @@ describe("the plan and credit rows", () => {
 			["  .claude2  ~$3 of $400", "secondary"],
 			["Plans and API credits all used up", "value"],
 		]);
-		expect(rowsOf({ status })[0].control?.state).toBe("on");
+		expect(stateOf(rowsOf({ status })[0])).toBe("on");
 	});
 
 	it("keeps the heading while a plan has room, every key being spent", () => {
@@ -948,6 +955,8 @@ describe("the plan and credit rows", () => {
 				creditUsd: 200,
 				grantUsd: 200,
 				readAt: null,
+				expiresOn: null,
+				creditsExpired: false,
 				readFailure: null,
 				lastAttemptAt: null,
 				runningReadAt: null,
@@ -956,6 +965,7 @@ describe("the plan and credit rows", () => {
 				cycleStart: AT,
 				nextCycleStart: LATER,
 				exhausted: false,
+				freeAgain: "2026-12-01",
 			}),
 		];
 		expect(usage({ ...RUNNING, overflow }).slice(3)).toEqual([
@@ -1106,7 +1116,7 @@ describe("the plan and credit rows", () => {
 			fresh: true,
 		});
 		const dir = `${process.env.HOME}/.claude3`;
-		const declared = {
+		const declared: SeatList = {
 			errors: [],
 			seats: [
 				{ dir, kind: "overflow", keyVar: "K", grantUsd: 200, cycleDay: 1 },
@@ -1120,12 +1130,17 @@ describe("the plan and credit rows", () => {
 			creditUsd: 200,
 			grantUsd: 200,
 			readAt: null,
+			expiresOn: null,
+			creditsExpired: false,
+			readFailure: null,
+			lastAttemptAt: null,
 			runningReadAt: null,
 			qUsd: 5,
 			running: 0,
 			cycleStart: AT,
 			nextCycleStart: LATER,
 			exhausted: false,
+			freeAgain: "2026-12-01",
 		});
 		const buildStatusFor = (
 			seat: ReturnType<typeof buildWeekReading>,
@@ -1274,7 +1289,7 @@ describe("the panel's frame", () => {
 });
 
 describe("the press record", () => {
-	it.each([
+	it.each<["loop" | "away", string, number]>([
 		["loop", "set --pause --json", SWITCH_ROW],
 		["away", "set --away --json", AWAY_ROW],
 	])("holds the %s press's mark, then its note", async (control, argv, row) => {
@@ -1399,6 +1414,7 @@ describe("a click on the switch", () => {
 			run,
 			runBurn: run,
 			now: () => at,
+			resolveTopic: noTopic,
 			returnFocus: focusMoved,
 			height: () => TALL,
 			columns: () => WIDE,
@@ -1562,7 +1578,7 @@ describe("the pending word", () => {
 		);
 		expect(panel.view.presses.loop.pending).toBeNull();
 		const rows = rowsAt(panel.view, LATER, WIDE);
-		expect(rows[0].control.state).toBe("on");
+		expect(stateOf(rows[0])).toBe("on");
 		expect(rows[3].text).toBe("");
 	});
 
@@ -1605,7 +1621,7 @@ describe("the pending word", () => {
 		await panel.click(SWITCH_ROW);
 		expect(panel.view.presses.loop.pending).toBeNull();
 		const rows = rowsAt(panel.view, AT + 1, WIDE);
-		expect(rows[0].control.state).toBe("on");
+		expect(stateOf(rows[0])).toBe("on");
 		expect(rows[3].text).toBe("the control is damaged; `start` rewrites it");
 		expect(rowsAt(panel.view, LATER, WIDE)[3].text).toBe(WAITING_ROW);
 	});
@@ -1667,11 +1683,11 @@ describe("the Burn mode switch", () => {
 	])("shows %j as %s", (burnMode, shown, state) => {
 		const [row] = burnRowsOf({ status: buildRunning(burnMode) });
 		expect(row.text).toBe(`Burn mode  ${shown}`);
-		expect(row.control?.state).toBe(state);
+		expect(stateOf(row)).toBe(state);
 	});
 
 	it("claims neither word while the status is unread, or where the machine will not say", () => {
-		expect(burnRowsOf({})[0].control?.state).toBe("unknown");
+		expect(stateOf(burnRowsOf({})[0])).toBe("unknown");
 		const rows = burnRowsOf({
 			status: buildRunning({
 				on: null,
@@ -1679,7 +1695,7 @@ describe("the Burn mode switch", () => {
 				error: "HOME is unset",
 			}),
 		});
-		expect(rows[0].control?.state).toBe("unknown");
+		expect(stateOf(rows[0])).toBe("unknown");
 		expect(rows[1].text).toBe("HOME is unset");
 	});
 
@@ -1706,7 +1722,7 @@ describe("the Burn mode switch", () => {
 
 	it("runs nothing before a read", async () => {
 		const flips: string[][] = [];
-		const panel = panelOver(noop, async (argv: string[]) => {
+		const panel = panelOver(focusMoved, async (argv: string[]) => {
 			flips.push(argv);
 			return answerOk;
 		});
@@ -1729,7 +1745,7 @@ describe("the Burn mode switch", () => {
 		const clicked = panel.click(BURN_ROW);
 		const [row] = burnRows(panel);
 		expect(row.text).toBe("Burn mode  […]  turning on…");
-		expect(row.control?.state).toBe("pending");
+		expect(stateOf(row)).toBe("pending");
 		await panel.refreshStatus();
 		expect(panel.view.presses.burn.pending).not.toBeNull();
 		await panel.click(BURN_ROW);
@@ -1761,7 +1777,7 @@ describe("the Burn mode switch", () => {
 			["error: cannot place the burn-mode marker", "secondary"],
 			["Click runs burn-mode.sh on", "secondary"],
 		]);
-		expect(rows[0].control?.state).toBe("failed");
+		expect(stateOf(rows[0])).toBe("failed");
 		expect(panel.view.presses.burn.pending).toBeNull();
 	});
 
@@ -1783,14 +1799,14 @@ describe("the Burn mode switch", () => {
 			`  ${Plan} claude-opus-5-5 effort=high`,
 			"Click runs burn-mode.sh off",
 		]);
-		expect(rows[0].control?.state).toBe("failed");
+		expect(stateOf(rows[0])).toBe("failed");
 	});
 
 	it("reads a plan off the routing file's settings as no done state, its click rerunning the standing mode", () => {
 		const rows = burnRowsOf({
 			status: buildRunning({ on: false, disagreeing: [Plan], error: null }),
 		});
-		expect(rows[0].control?.state).toBe("failed");
+		expect(stateOf(rows[0])).toBe("failed");
 		expect(rows[1]).toMatchObject({
 			text: `Off the routing file's settings: ${Plan}`,
 			role: "value",
@@ -1802,7 +1818,7 @@ describe("the Burn mode switch", () => {
 		const { panel } = await panelFlipping(RUNNING, Stuck);
 		await panel.click(BURN_ROW);
 		await panel.refreshStatus();
-		expect(burnRows(panel)[0].control?.state).toBe("failed");
+		expect(stateOf(burnRows(panel)[0])).toBe("failed");
 	});
 
 	it("drops the report once a read shows the flip finished elsewhere", async () => {
@@ -1881,7 +1897,7 @@ describe("the Burn mode switch", () => {
 		});
 		await panel.click(BURN_ROW);
 		const rows = burnRows(panel);
-		expect(rows[0].control?.state).toBe("failed");
+		expect(stateOf(rows[0])).toBe("failed");
 		expect(rows[2].text).toBe("spawn burn-mode.sh ENOENT");
 	});
 });
@@ -1897,14 +1913,14 @@ describe("the Away switch", () => {
 	it("reads normal, with the switch off", () => {
 		const [row, sibling] = awayRowsOf({ status: RUNNING });
 		expect(row.text).toBe("Away  [off]  normal");
-		expect(row.control?.state).toBe("off");
+		expect(stateOf(row)).toBe("off");
 		expect(sibling.text).toBe("");
 	});
 
 	it("reads on with no count before anything is handed off", () => {
 		const [row] = awayRowsOf({ status: Away });
 		expect(row.text).toBe("Away  [on]");
-		expect(row.control?.state).toBe("on");
+		expect(stateOf(row)).toBe("on");
 	});
 
 	it("shows how many sessions were handed off while away", () => {
@@ -1920,7 +1936,7 @@ describe("the Away switch", () => {
 			...buildPressing("away", { on: false, landed: false }),
 		});
 		expect(turningOff.text).toBe("Away  […]  turning off…");
-		expect(turningOff.control?.state).toBe("pending");
+		expect(stateOf(turningOff)).toBe("pending");
 		const [turningOn] = awayRowsOf({
 			status: RUNNING,
 			...buildPressing("away", { on: true, landed: false }),
@@ -1932,7 +1948,7 @@ describe("the Away switch", () => {
 		for (const over of [{}, { status: { ...RUNNING, mode: null } }]) {
 			const [row] = awayRowsOf(over);
 			expect(row.text).toBe("Away  [?]");
-			expect(row.control?.state).toBe("unknown");
+			expect(stateOf(row)).toBe("unknown");
 		}
 	});
 
@@ -2040,7 +2056,7 @@ describe("the Away switch", () => {
 		const panel = panelOver(run);
 		await panel.refreshStatus();
 		const press = panel.click(AWAY_ROW);
-		expect(rowsAt(panel.view, LATER, WIDE)[AWAY_INDEX].control.state).toBe(
+		expect(stateOf(rowsAt(panel.view, LATER, WIDE)[AWAY_INDEX])).toBe(
 			"pending",
 		);
 		await panel.refreshStatus();
@@ -2050,9 +2066,7 @@ describe("the Away switch", () => {
 		release();
 		await press;
 		expect(panel.view.presses.away.pending).toBeNull();
-		expect(rowsAt(panel.view, LATER, WIDE)[AWAY_INDEX].control.state).toBe(
-			"on",
-		);
+		expect(stateOf(rowsAt(panel.view, LATER, WIDE)[AWAY_INDEX])).toBe("on");
 	});
 
 	it("clears on the command's refusal and shows it on its own row, then blanks it", async () => {
@@ -2068,7 +2082,7 @@ describe("the Away switch", () => {
 		await panel.click(AWAY_ROW);
 		expect(panel.view.presses.away.pending).toBeNull();
 		const rows = rowsAt(panel.view, AT, WIDE);
-		expect(rows[AWAY_INDEX].control.state).toBe("off");
+		expect(stateOf(rows[AWAY_INDEX])).toBe("off");
 		expect(rows[AWAY_INDEX + 1]).toMatchObject({
 			text: "busy",
 			role: "value",
@@ -2124,8 +2138,8 @@ describe("the Away switch", () => {
 		await panel.refreshStatus();
 		const press = panel.click(AWAY_ROW);
 		const rows = rowsAt(panel.view, LATER, WIDE);
-		expect(rows[AWAY_INDEX].control.state).toBe("pending");
-		expect(rows[0].control.state).toBe("on");
+		expect(stateOf(rows[AWAY_INDEX])).toBe("pending");
+		expect(stateOf(rows[0])).toBe("on");
 		release();
 		await press;
 	});
@@ -2150,12 +2164,10 @@ describe("the Repos section", () => {
 		return rows.slice(rows.findIndex((r) => r.text === "Repos"));
 	};
 	const boxOf = (rows: Row[], name: string) =>
-		rows.find((r) => r.control?.name === name);
+		rows.find((r) => nameOf(r) === name);
 	const rowOfBox = (panel: { view: object }, name: string) =>
 		SWITCH_ROW +
-		rowsAt(panel.view, LATER, WIDE).findIndex(
-			(r: Row) => r.control?.name === name,
-		);
+		rowsAt(panel.view, LATER, WIDE).findIndex((r: Row) => nameOf(r) === name);
 
 	function repoPanel(status: object, failure?: object) {
 		let shown = status;
@@ -2192,7 +2204,7 @@ describe("the Repos section", () => {
 			repos: [buildRepo("a", true), buildRepo("b", true, "refillLoop: false")],
 		};
 		expect(reposOf({ status })[0].detail).toBe("1 of 2 on");
-		expect(boxOf(rowsOf({ status }), "b")?.control?.state).toBe("disabled");
+		expect(stateOf(boxOf(rowsOf({ status }), "b"))).toBe("disabled");
 	});
 
 	it("draws a ticked name in regular weight, and an unticked one grey", () => {
@@ -2209,7 +2221,7 @@ describe("the Repos section", () => {
 
 	it("shows a disabled box with its reason beneath", () => {
 		const rows = reposOf({ status: WithRepos });
-		const at = rows.findIndex((r) => r.control?.name === "opted-out");
+		const at = rows.findIndex((r) => nameOf(r) === "opted-out");
 		expect(rows[at]).toMatchObject({
 			text: "[-] opted-out",
 			role: "secondary",
@@ -2226,7 +2238,7 @@ describe("the Repos section", () => {
 		};
 		const rows = reposOf({ status });
 		expect(rows[0].detail).toBe("2 of 5 on");
-		expect(boxOf(rows, "found-later")?.control?.state).toBe("unticked");
+		expect(stateOf(boxOf(rows, "found-later"))).toBe("unticked");
 	});
 
 	it("says beside the boxes that an unticked repo still supplies bumps and blockers", () => {
@@ -2289,10 +2301,10 @@ describe("the Repos section", () => {
 			text: "[…] design-vault  turning on…",
 			control: { state: "pending" },
 		});
-		expect(rows.find((r: Row) => r.text === "Repos").detail).toBe("2 of 4 on");
+		expect(rows.find((r: Row) => r.text === "Repos")?.detail).toBe("2 of 4 on");
 		await panel.refreshStatus();
 		expect(
-			boxOf(rowsAt(panel.view, LATER, WIDE), "design-vault")?.control?.state,
+			stateOf(boxOf(rowsAt(panel.view, LATER, WIDE), "design-vault")),
 		).toBe("pending");
 		await panel.click(rowOfBox(panel, "design-vault"));
 		shown = {
@@ -2307,7 +2319,7 @@ describe("the Repos section", () => {
 			["set", "--tick", "design-vault", "--json"],
 		]);
 		expect(
-			boxOf(rowsAt(panel.view, LATER, WIDE), "design-vault")?.control?.state,
+			stateOf(boxOf(rowsAt(panel.view, LATER, WIDE), "design-vault")),
 		).toBe("ticked");
 	});
 
@@ -2366,7 +2378,7 @@ describe("the Repos section", () => {
 		await panel.click(row);
 		const rows = rowsAt(panel.view, AT, WIDE);
 		expect(rows).toHaveLength(rowsBefore.length);
-		expect(boxOf(rows, "design-vault")?.control?.state).toBe("unticked");
+		expect(stateOf(boxOf(rows, "design-vault"))).toBe("unticked");
 		expect(rows[row - SWITCH_ROW + 1]).toEqual({
 			text: "design-vault: no workflow-core config",
 			role: "value",
@@ -2415,8 +2427,8 @@ describe("the Goal section", () => {
 		}),
 	};
 	const Caption = ["Click to change it", "Enter to save · Esc to cancel"];
-	const Enter = { name: "enter" };
-	const Esc = { name: "escape" };
+	const Enter: Key = { name: "enter" };
+	const Esc: Key = { name: "escape" };
 
 	const goalRows = (over: object) => {
 		const rows = rowsOf(over);
@@ -2432,7 +2444,7 @@ describe("the Goal section", () => {
 	async function goalPanel(
 		status: object,
 		answer: object = {},
-		resolveTopic: unknown = noop,
+		resolveTopic: TopicResolver = noTopic,
 	) {
 		let shown = status;
 		const calls: string[][] = [];
@@ -2487,7 +2499,7 @@ describe("the Goal section", () => {
 		it("shows a finished goal, its switch still on until cleared", () => {
 			const rows = goalRows({ status: Done });
 			expect(rows[2].text).toBe("drain #2518 — done 14:05; running bare");
-			expect(rows[0].control?.state).toBe("on");
+			expect(stateOf(rows[0])).toBe("on");
 		});
 
 		it("shows a cleared goal off and running bare", () => {
@@ -2503,7 +2515,7 @@ describe("the Goal section", () => {
 		});
 
 		it("draws neither word until the status reads", () => {
-			expect(goalRows({ status: null })[0].control?.state).toBe("unknown");
+			expect(stateOf(goalRows({ status: null })[0])).toBe("unknown");
 		});
 
 		it("says a press is on its way, the old goal showing beneath", () => {
@@ -2634,19 +2646,21 @@ describe("the Goal section", () => {
 			const run = async (argv: string[]) => {
 				if (argv[0] === "status") {
 					readsDone += 1;
-					return { code: 0, stdout: JSON.stringify(RUNNING), stderr: "" };
+					const status = readsDone === 1 ? WithGoal : RUNNING;
+					return { code: 0, stdout: JSON.stringify(status), stderr: "" };
 				}
 				await held;
 				return { code: 0, stdout: "", stderr: "" };
 			};
 			const panel = panelOver(run);
-			panel.view.status = WithGoal;
+			await panel.refreshStatus();
 			const press = panel.click(switchRow(panel));
 			expect(panel.view.presses.goal.pending).toMatchObject({ on: false });
 			release();
 			await press;
-			expect(readsDone).toBe(1);
+			expect(readsDone).toBe(2);
 			expect(panel.view.presses.goal.pending).toBeNull();
+			if (!panel.view.status) throw new Error("no status read");
 			expect(panel.view.status.goal).toBeNull();
 		});
 	});
@@ -2657,7 +2671,7 @@ describe("the Goal section", () => {
 			await panel.click(fieldRow(panel));
 			expect(panel.view.goalEdit).toEqual({ text: "drain #2518", caret: 11 });
 			expect(presses()).toEqual([]);
-			const row = goalRows({ status: WithGoal, ...panel.view })[2];
+			const row = goalRows(panel.view)[2];
 			expect(row).toMatchObject({ text: "drain #2518", caret: 11 });
 		});
 
@@ -2705,8 +2719,8 @@ describe("the Goal section", () => {
 
 		it("takes no key at all with the field closed", async () => {
 			const { panel, presses } = await goalPanel(WithGoal);
-			for (const pressed of [{ text: "p" }, Enter, Esc, { name: "left" }])
-				await panel.pressKey(pressed);
+			const Strays: Key[] = [{ text: "p" }, Enter, Esc, { name: "left" }];
+			for (const pressed of Strays) await panel.pressKey(pressed);
 			expect(presses()).toEqual([]);
 			expect(panel.view.goalEdit).toBeNull();
 		});
@@ -2754,10 +2768,10 @@ describe("the Goal section", () => {
 			const Cancel = "Cancel · Esc";
 
 			it("says it is resolving, writing nothing, from the ticked repos alone", async () => {
-				let finish: (found: object) => void = noop;
-				const resolve = vi.fn(
+				let finish: (found: TopicResult) => void = noop;
+				const resolve = vi.fn<TopicResolver>(
 					() =>
-						new Promise((done) => {
+						new Promise<TopicResult>((done) => {
 							finish = done;
 						}),
 				);
@@ -2765,10 +2779,9 @@ describe("the Goal section", () => {
 				const typed = typeGoal(panel, "clear Phase 0");
 				await vi.waitFor(() => expect(resolve).toHaveBeenCalled());
 				expect(texts(panel)).toContain('resolving "clear Phase 0"…');
-				const [text, repos] = resolve.mock.calls[0] as unknown as [
-					string,
-					{ name: string }[],
-				];
+				const call = resolve.mock.calls[0];
+				if (!call) throw new Error("resolve was never called");
+				const [text, repos] = call;
 				expect(text).toBe("clear Phase 0");
 				expect(repos.map((r) => r.name)).toEqual(["wc"]);
 				expect(presses()).toEqual([]);
@@ -2813,9 +2826,9 @@ describe("the Goal section", () => {
 			});
 
 			it("offers nothing to save on the row Save lands on while it resolves", async () => {
-				let finish: (found: object) => void = noop;
+				let finish: (found: TopicResult) => void = noop;
 				const resolve = () =>
-					new Promise((done) => {
+					new Promise<TopicResult>((done) => {
 						finish = done;
 					});
 				const { panel, presses } = await goalPanel(WithGoal, {}, resolve);
@@ -2888,11 +2901,11 @@ describe("the Goal section", () => {
 			});
 
 			it("aborts the call on Esc, and a late answer shows nothing", async () => {
-				let finish: (found: object) => void = noop;
+				let finish: (found: TopicResult) => void = noop;
 				let aborted: AbortSignal | undefined;
 				const resolve = (_t: string, _r: unknown, signal: AbortSignal) => {
 					aborted = signal;
-					return new Promise((done) => {
+					return new Promise<TopicResult>((done) => {
 						finish = done;
 					});
 				};
@@ -3054,7 +3067,7 @@ describe("the Goal section", () => {
 			expect(presses()).toEqual([["set", "--goal=wc#5", "--json"]]);
 			const rows: Row[] = rowsAt(panel.view, AT, WIDE);
 			const at = rows.findIndex((r) => r.text.startsWith("Goal"));
-			expect(rows[at].control?.state).toBe("on");
+			expect(stateOf(rows[at])).toBe("on");
 			expect(rows.slice(at + 2, at + 5).map((r) => r.text)).toEqual([
 				"drain #2518 — 5 open, 2 takeable, 1 running",
 				"wc#5 is in wc, which is not ticked",
@@ -3081,7 +3094,7 @@ describe("the Goal section", () => {
 			await typeGoal(panel, "wc#5");
 			const rows: Row[] = rowsAt(panel.view, AT, WIDE);
 			expect(rows).toHaveLength(before);
-			const box = rows.findIndex((r) => r.control?.name === "wc");
+			const box = rows.findIndex((r) => nameOf(r) === "wc");
 			expect(rows[box + 1].text).toBe(
 				"wc#5 is in wc, which is not ticked; tick wc first",
 			);
@@ -3129,7 +3142,7 @@ describe("the Goal section", () => {
 	});
 
 	describe("the frame", () => {
-		const editing = (text: string, caret: number) => [
+		const editing = (text: string, caret: number): Row[] => [
 			{ text, role: "value", caret, control: { id: "goalField" } },
 		];
 
@@ -3153,7 +3166,7 @@ describe("the Goal section", () => {
 		});
 
 		it("shows no cursor where the row is below the pane", () => {
-			const rows = [{ text: "a", role: "value" }, ...editing("b", 1)];
+			const rows: Row[] = [{ text: "a", role: "value" }, ...editing("b", 1)];
 			expect(buildFrame(rows, 80, 2)).not.toContain(`${ESC}[?25h`);
 		});
 	});
@@ -3206,7 +3219,7 @@ describe("the frame's controls", () => {
 	const rows = rowsOf({ status: { ...RUNNING, repos } });
 	const Tall = 60;
 	const imagesOf = (frame: string) => frame.split(Dcs).length - 1;
-	const controls = rows.filter((r) => r.control?.state);
+	const controls = rows.filter((r) => stateOf(r));
 
 	it("keeps the text controls where images are not on", () => {
 		const frame = buildFrame(rows, 80, Tall);
@@ -3232,8 +3245,7 @@ describe("the frame's controls", () => {
 	});
 
 	it("keeps the text control on the pane's last row, where an image would scroll", () => {
-		const repoRow =
-			SWITCH_ROW + rows.findIndex((r) => r.control?.name === "wc");
+		const repoRow = SWITCH_ROW + rows.findIndex((r) => nameOf(r) === "wc");
 		const frame = buildFrame(rows.slice(0, repoRow - 1), 80, repoRow, {
 			images: true,
 		});
@@ -3302,14 +3314,14 @@ describe("keys and focus", () => {
 		"[✓] a",
 		"[ ] b",
 	];
-	const Down = { name: "down" };
-	const Up = { name: "up" };
-	const Space = { text: " " };
-	const Escape = { name: "escape" };
-	const Enter = { name: "enter" };
+	const Down: Key = { name: "down" };
+	const Up: Key = { name: "up" };
+	const Space: Key = { text: " " };
+	const Escape: Key = { name: "escape" };
+	const Enter: Key = { name: "enter" };
 
 	async function buildCountingPanel(
-		resolveTopic: unknown = noop,
+		resolveTopic: TopicResolver = noTopic,
 		held?: Promise<void>,
 		{
 			status = Status,
@@ -3371,7 +3383,7 @@ describe("keys and focus", () => {
 		const Narrow = 24;
 		const drawn = (panel: Panel) => rowsAt(panel.view, AT, Narrow);
 		const narrowPanel = () =>
-			buildCountingPanel(noop, undefined, { columns: Narrow });
+			buildCountingPanel(noTopic, undefined, { columns: Narrow });
 
 		it("presses the control showing, below a wrapped row", async () => {
 			const { panel, presses } = await narrowPanel();
@@ -3383,7 +3395,7 @@ describe("keys and focus", () => {
 		});
 
 		it("presses a wrapped row's press from any of its rows", async () => {
-			const { panel, presses } = await buildCountingPanel(noop, undefined, {
+			const { panel, presses } = await buildCountingPanel(noTopic, undefined, {
 				columns: Narrow,
 				status: STOPPED,
 			});
@@ -3405,7 +3417,7 @@ describe("keys and focus", () => {
 				running: 0,
 				doneAt: null,
 			};
-			const { panel } = await buildCountingPanel(noop, undefined, {
+			const { panel } = await buildCountingPanel(noTopic, undefined, {
 				columns: Narrow,
 				status: { ...Status, goal },
 			});
@@ -3424,7 +3436,7 @@ describe("keys and focus", () => {
 		const Short = BURN_ROW;
 		const Columns = 60;
 		const shortPanel = () =>
-			buildCountingPanel(noop, undefined, { height: Short });
+			buildCountingPanel(noTopic, undefined, { height: Short });
 		const frameOf = (panel: Panel) =>
 			buildFrame(rowsAt(panel.view, AT, WIDE), Columns, Short, {
 				scroll: panel.view.scroll,
@@ -3483,7 +3495,8 @@ describe("keys and focus", () => {
 			panel.scrollBy(-1);
 			expect(frameOf(panel)).toContain("Refill loop");
 			toBottom(panel);
-			const last = rowsAt(panel.view, AT, WIDE).at(-1).text;
+			const last = rowsAt(panel.view, AT, WIDE).at(-1)?.text;
+			if (last === undefined) throw new Error("the panel drew no row");
 			expect(drawnRowOf(frameOf(panel), last)).toBe(Short);
 			panel.scrollBy(-99);
 			expect(frameOf(panel)).toContain("Refill loop");
@@ -3683,9 +3696,9 @@ describe("keys and focus", () => {
 					readAt: AT,
 				},
 			};
-			const clicked = await buildCountingPanel(noop, undefined, { status });
+			const clicked = await buildCountingPanel(noTopic, undefined, { status });
 			await clicked.panel.click(rowOf(clicked.panel, "Goal  "));
-			const keyed = await buildCountingPanel(noop, undefined, { status });
+			const keyed = await buildCountingPanel(noTopic, undefined, { status });
 			await pointAt(keyed.panel, "Goal  ");
 			await keyed.panel.pressKey(Space);
 			expect(keyed.presses()).toEqual(clicked.presses());
@@ -3722,7 +3735,7 @@ describe("keys and focus", () => {
 	});
 
 	describe("a stray key", () => {
-		it.each([
+		it.each<[string, Key]>([
 			["a letter", { text: "p" }],
 			["Enter", Enter],
 			["a left arrow", { name: "left" }],
@@ -3754,7 +3767,7 @@ describe("keys and focus", () => {
 	describe("a click", () => {
 		it("returns focus before its command ends", async () => {
 			const { held, release } = heldUntil();
-			const { panel, returns } = await buildCountingPanel(noop, held);
+			const { panel, returns } = await buildCountingPanel(noTopic, held);
 			const clicking = panel.click(rowOf(panel, "Away"));
 			expect(returns()).toBe(1);
 			release();
@@ -3783,7 +3796,7 @@ describe("keys and focus", () => {
 	describe("handing focus back", () => {
 		it("returns once for two presses while the first return runs", async () => {
 			const { held, release } = heldUntil();
-			const { panel, returns } = await buildCountingPanel(noop, undefined, {
+			const { panel, returns } = await buildCountingPanel(noTopic, undefined, {
 				returned: async () => {
 					await held;
 					return { code: 0, stdout: "", stderr: "" };
@@ -3805,7 +3818,7 @@ describe("keys and focus", () => {
 		});
 
 		it("shows why and keeps the pointer where the return fails", async () => {
-			const { panel } = await buildCountingPanel(noop, undefined, {
+			const { panel } = await buildCountingPanel(noTopic, undefined, {
 				returned: async () => ({ code: 1, stdout: "", stderr: "no wt.exe" }),
 			});
 			panel.takeFocus();
@@ -3817,7 +3830,7 @@ describe("keys and focus", () => {
 
 		it("clears that once a return works", async () => {
 			let code = 1;
-			const { panel } = await buildCountingPanel(noop, undefined, {
+			const { panel } = await buildCountingPanel(noTopic, undefined, {
 				returned: async () => ({ code, stdout: "", stderr: "no wt.exe" }),
 			});
 			await panel.pressKey(Escape);
@@ -3838,7 +3851,7 @@ describe("keys and focus", () => {
 	});
 
 	describe("the goal field", () => {
-		async function typing(text: string, resolveTopic: unknown = noop) {
+		async function typing(text: string, resolveTopic: TopicResolver = noTopic) {
 			const open = await buildCountingPanel(resolveTopic);
 			await open.panel.click(rowOf(open.panel, "No goal"));
 			await open.panel.pressKey({ text });

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-
-const { ESC, createInputReader } = require("./refill-panel-input.js");
+import { createInputReader, ESC } from "./refill-panel-input.js";
 
 describe("the mouse reader", () => {
 	const report = (button: number, col: number, row: number, kind: string) =>
