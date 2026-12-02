@@ -92,6 +92,12 @@ describe("denyText", () => {
 			'/root refuses gh issue edit 1 --body @P@ "…" gh issue edit 1 --body @P@ "…"',
 		);
 	});
+
+	it("splices the verbatim text unrespelled, and neither splice into the other (#6310)", () => {
+		expect(
+			denyText(ctx, "echo @VERBATIM@", "@P@ @CMD@ / @VERBATIM@", "@P@ @CMD@"),
+		).toBe("/root echo @VERBATIM@ / @P@ @CMD@");
+	});
 });
 
 describe("ruleOrFallback", () => {
