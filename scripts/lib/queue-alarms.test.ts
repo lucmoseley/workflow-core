@@ -6,8 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { stubGhScript } from "./gh-stub";
 import { defineTemplate } from "./git-fixture";
-
-const { readFiringAlarms } = require("./queue-alarms.js");
+import { readFiringAlarms } from "./queue-alarms.js";
 
 const OLD = "b".repeat(40);
 

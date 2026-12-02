@@ -2,12 +2,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
-
-const {
+import {
 	readSnapshot,
 	snapshotFile,
 	whyNotLaunched,
-} = require("./pick-next-snapshot.js");
+} from "./pick-next-snapshot.js";
 
 const sb = freshSandbox();
 

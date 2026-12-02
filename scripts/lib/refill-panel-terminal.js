@@ -22,8 +22,10 @@ const CLEAR = `${ESC}[2J`;
 const WATCH_MS = 1000;
 
 /**
- * @param {{pid: number, stdin: Pick<import("node:tty").ReadStream, "setRawMode"|"resume"|"setEncoding"|"on">,
- *   stdout: Pick<import("node:tty").WriteStream, "write"|"on"|"columns"|"rows">,
+ * @param {{pid: number,
+ *   stdin: import("./terminal-hold.js").HeldInput & Pick<import("node:events").EventEmitter, "on">,
+ *   stdout: import("./terminal-hold.js").HeldOutput & Pick<import("node:events").EventEmitter, "on">
+ *     & {columns: number, rows: number},
  *   proc: Pick<import("node:events").EventEmitter, "on"> & {exit: (code: number) => void},
  *   run: import("./refill-panel.js").Runner,
  *   runBurn: import("./refill-panel.js").Runner,
