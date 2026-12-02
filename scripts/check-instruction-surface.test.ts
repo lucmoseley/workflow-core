@@ -2201,20 +2201,32 @@ describe("reading git rather than the working tree", () => {
 });
 
 describe("when it cannot run at all", () => {
+	const AtPair = "--at anchors against the tree the measurement was taken on";
+	const OnlyPair = "--only names a conditioned hook by its whole key";
 	it.each([
-		{ flag: "--at", args: ["--at", "HEAD"] },
-		{ flag: "--only", args: ["--only", "hooks"] },
-		{ flag: "--no-claim", args: ["--no-claim"] },
-		{ flag: "--at", args: ["--touched-by", "HEAD", "--at", "HEAD"] },
+		{ flag: "--at", args: ["--at", "HEAD"], advice: true, pair: AtPair },
+		{
+			flag: "--only",
+			args: ["--only", "hooks"],
+			advice: false,
+			pair: OnlyPair,
+		},
+		{ flag: "--no-claim", args: ["--no-claim"], advice: false, pair: OnlyPair },
+		{
+			flag: "--at",
+			args: ["--touched-by", "HEAD", "--at", "HEAD"],
+			advice: false,
+			pair: AtPair,
+		},
 	])(
-		'refuses $args outside --rebaseline as a usage error naming --rebaseline; its pair is "--at anchors against the tree the measurement was taken on" (#6329)',
-		({ flag, args }) => {
+		"refuses $args outside --rebaseline as a usage error naming --rebaseline; its pair is $pair (#6329)",
+		({ flag, args, advice }) => {
 			const r = run(...args);
 			expect(r.status).toBe(2);
 			expect(r.out).toContain(
 				`${flag} shapes a re-anchor, so it takes --rebaseline.`,
 			);
-			expect(r.out.includes("git worktree add")).toBe(flag === "--at");
+			expect(r.out.includes("git worktree add")).toBe(advice);
 		},
 	);
 

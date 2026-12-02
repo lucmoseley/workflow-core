@@ -1095,8 +1095,8 @@ function refuseRebaselineOnlyFlags(ctx) {
 	const flag = REBASELINE_ONLY_FLAGS.find((f) => ctx.has(f));
 	if (!flag) return;
 	const checkout =
-		flag === "--at"
-			? " The check reads HEAD and the working tree, never another revision: to check an older tree, check it out (git worktree add) and run the check there."
+		flag === "--at" && !ctx.has("--touched-by")
+			? " The plain check reads HEAD and the working tree, never another revision: to check an older tree, check it out (git worktree add) and run the check there."
 			: "";
 	ctx.usageError(
 		`${flag} shapes a re-anchor, so it takes --rebaseline.${checkout}`,
