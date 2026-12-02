@@ -5,13 +5,7 @@ import { afterAll, beforeAll, vi } from "vitest";
 import type { freshSandbox } from "./arbiter-testkit";
 import { incidentTitle } from "./earlyoom-kills.js";
 import { ghAnswerHandler, RECORDED_SHAPES } from "./gh-fake";
-import { buildHandlerPort } from "./gh-server-stub.js";
-import {
-	type GhStubServer,
-	serveGhStub,
-	stubGhHandler,
-	stubGhScript,
-} from "./gh-stub";
+import { GH_STUB_LABEL, stubGhHandler, stubGhScript } from "./gh-stub";
 import {
 	buildEarlyoomReadingLine,
 	buildEarlyoomSignalLine,
@@ -19,6 +13,8 @@ import {
 } from "./journalctl-fake";
 import { asObject, stringMembers } from "./json-shape.mts";
 import { runInProcessAsync } from "./run-in-process";
+import { type StubServer, serveStub } from "./serve-stub";
+import { buildHandlerPort } from "./stub-server.js";
 
 const NOT_FOUND = path.join(__dirname, "fixtures/gh/not-found.json");
 const ISSUE_COMMENT = path.join(__dirname, "fixtures/gh/issue-comment.json");
@@ -152,7 +148,7 @@ function countFreeCore(dir: string) {
 	fs.writeFileSync(at, text.slice(0, table) + rows + text.slice(end));
 }
 
-let shared: { server: GhStubServer; core: string } | undefined;
+let shared: { server: StubServer; core: string } | undefined;
 let state: "unregistered" | "registered" | "closed" = "unregistered";
 function sharedState() {
 	if (state === "unregistered") {
@@ -162,7 +158,10 @@ function sharedState() {
 				path.join(os.tmpdir(), "morning-review-core-"),
 			);
 			countFreeCore(core);
-			shared = { server: await serveGhStub(Handler), core };
+			shared = {
+				server: await serveStub(Handler, { label: GH_STUB_LABEL }),
+				core,
+			};
 		});
 		afterAll(async () => {
 			state = "closed";

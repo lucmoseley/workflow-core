@@ -30,11 +30,11 @@ import {
 import {
 	buildLinkReadArms,
 	buildPrintedAnswer,
-	type GhStubServer,
-	serveGhStub,
+	GH_STUB_LABEL,
 	stubGhRoutes,
 	stubGhScript,
 } from "./gh-stub";
+import { type StubServer, serveStub } from "./serve-stub";
 import { shellQuote } from "./sh-quote.mts";
 import { RELEASE_READS } from "./wsl-currency.js";
 
@@ -200,7 +200,9 @@ const stubbed = (fixture: string) =>
 		.gh;
 
 async function throughServed(fixture: string, args: string[]) {
-	const server = await serveGhStub(ghAnswerHandler(fixture));
+	const server = await serveStub(ghAnswerHandler(fixture), {
+		label: GH_STUB_LABEL,
+	});
 	try {
 		return await throughSeam(
 			stubGhScript(fs.mkdtempSync(path.join(dir, "served-")), server.script).gh,
@@ -559,13 +561,14 @@ describe("live: computed answers", () => {
 		missingRepos: string[],
 	) => GhAnswer;
 
-	const servers: GhStubServer[] = [];
+	const servers: StubServer[] = [];
 	afterEach(async () => {
 		await Promise.all(servers.splice(0).map((s) => s.close()));
 	});
 	const computedStub = async (source: string, call: string, log: string) => {
-		const server = await serveGhStub(
+		const server = await serveStub(
 			`${source}\nrequire("node:fs").appendFileSync(${JSON.stringify(log)}, JSON.stringify(argv) + "\\n");\nserveHandlerAnswer(${call});\n`,
+			{ label: GH_STUB_LABEL },
 		);
 		servers.push(server);
 		return stubGhScript(
