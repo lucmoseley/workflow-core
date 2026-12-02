@@ -13,6 +13,7 @@ import {
 import {
 	callLogPath,
 	FALLBACK_LEAD,
+	installJudgeFake,
 	type JudgeFakePlan,
 	judgeServe,
 	LAUNCHED_BOUND_MS,
@@ -21,12 +22,13 @@ import {
 	OVERRIDE_LINE,
 	OVERRIDE_REASON,
 	readJudgeCalls,
-	writeJudgeFake,
 } from "./gate-judge-fake";
 import { answerCited, GH_LOGGED_OUT, ghServe } from "./gh-fake";
 import { type CitedFixture, stubGhRoutes } from "./gh-stub";
 import { basisFaults, basisRefusal } from "./issue-gate.js";
 import { readJsonl } from "./jsonl.js";
+
+const judgeFake = installJudgeFake();
 
 type Plan = Exclude<JudgeFakePlan, { hang: true }>;
 
@@ -67,7 +69,7 @@ function launch(
 		WFC_CLAUDE_CONFIG_A: path.join(dir, ".claude"),
 		WFC_CLAUDE_CONFIG_B: path.join(dir, ".claude2"),
 		WFC_CLAUDE_CONFIG_C: path.join(dir, ".claude3"),
-		WFC_CLAUDE_BIN: writeJudgeFake(path.join(dir, "claude"), log, plan),
+		WFC_CLAUDE_BIN: judgeFake.write(path.join(dir, "claude"), log, plan),
 		...extraEnv,
 	};
 	return judgedBasisFaults(body, { boundMs: LAUNCHED_BOUND_MS, ...opts, env });

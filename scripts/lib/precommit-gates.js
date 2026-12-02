@@ -298,7 +298,7 @@ const GATES = [
 	},
 	{
 		id: "ts-module-loads",
-		script: "scripts/check-ts-module-loads.js",
+		script: "scripts/check-ts-module-loads.mts",
 		lander: "none",
 		args: ["--against", "HEAD"],
 		arm: { pattern: /\.ts$/ },
@@ -310,7 +310,7 @@ const GATES = [
 			"a hand-written shape or an `as` cast, which can drift from the module",
 			"naming a different path from the `require`",
 		],
-		sources: ["scripts/lib/ts-module-loads.js"],
+		sources: ["scripts/lib/ts-module-loads.mts"],
 		identity: ["severity", "tag", "file", "kind", "module", "text", "nth"],
 		notice: {
 			scope: "whole-repo",

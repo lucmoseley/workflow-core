@@ -1,21 +1,25 @@
 #!/usr/bin/env node
 // #6160
-const fs = require("node:fs");
-const path = require("node:path");
-const { runCheck, errMessage } = require("./lib/check.js");
-const { readChangedPaths } = require("./lib/changed-paths.js");
-const { hostPackage } = require("./lib/host-package.js");
-const { readRuleTextOr } = require("./lib/rule-text.js");
-const { readTrackedScripts } = require("./lib/tracked-scripts.js");
-const { scriptPath } = require("./lib/script-path.js");
-const {
+import path from "node:path";
+import type * as Ts from "typescript";
+import { readChangedPaths } from "./lib/changed-paths.mts";
+import type { CheckSpec, Ctx, FaultItem, Sides } from "./lib/check.js";
+import { runCheck } from "./lib/check.js";
+import { dataOrThrow, readText } from "./lib/file-read.js";
+import { hostPackage } from "./lib/host-package.js";
+import { readRuleTextOr } from "./lib/rule-text.js";
+import { scriptPath } from "./lib/script-path.js";
+import { readTrackedScripts } from "./lib/tracked-scripts.js";
+import {
 	kindSays,
 	moduleLoadFindings,
 	remedyFor,
-} = require("./lib/ts-module-loads.js");
+} from "./lib/ts-module-loads.mts";
 
-/** @typedef {import("./lib/check.js").Ctx} Ctx */
-/** @typedef {import("./lib/ts-module-loads.js").LoadFinding} LoadFinding */
+interface Site {
+	readonly file: string;
+	readonly line: number;
+}
 
 const TAG = "TS-MODULE-LOAD";
 
@@ -23,14 +27,11 @@ const LIST = "--list";
 
 const COUNT = "--count";
 
-const inScope = (/** @type {string} */ rel) =>
-	rel.endsWith(".ts") && !rel.endsWith(".d.ts");
+const inScope = (rel: string) => rel.endsWith(".ts") && !rel.endsWith(".d.ts");
 
-/** @type {WeakMap<Ctx, ReturnType<typeof readChangedPaths>>} */
-const changed = new WeakMap();
+const changed = new WeakMap<Ctx, ReturnType<typeof readChangedPaths>>();
 
-/** @param {Ctx} ctx */
-const changedOnce = (ctx) => {
+const changedOnce = (ctx: Ctx) => {
 	const known = changed.get(ctx);
 	if (known) return known;
 	const read = readChangedPaths(ctx);
@@ -38,24 +39,20 @@ const changedOnce = (ctx) => {
 	return read;
 };
 
-/** @param {Ctx} ctx */
-function sidePaths(ctx) {
+function sidePaths(ctx: Ctx) {
 	const { paths, renames } = changedOnce(ctx);
 	return [...paths, ...renames.values()].filter(inScope);
 }
 
-/** @param {Ctx} ctx */
-function skipUntouched(ctx) {
+function skipUntouched(ctx: Ctx) {
 	if (sidePaths(ctx).length === 0)
 		ctx.skip("this commit changes no .ts file, so it adds no .ts module load.");
 }
 
-/**
- * @param {Record<string, unknown> | undefined} envelope
- * @param {string} file
- * @returns {number}
- */
-function countIn(envelope, file) {
+function countIn(
+	envelope: Record<string, unknown> | undefined,
+	file: string,
+): number {
 	const findings = envelope?.findings;
 	if (!Array.isArray(findings)) return 0;
 	return findings.filter(
@@ -63,16 +60,14 @@ function countIn(envelope, file) {
 	).length;
 }
 
-/**
- * @param {Ctx} ctx
- * @param {import("./lib/check.js").FaultItem[]} added
- * @param {import("./lib/check.js").Sides} sides
- */
-function settle(ctx, added, { baseline, staged }) {
+function settle(ctx: Ctx, added: FaultItem[], { baseline, staged }: Sides) {
 	const { renames } = changedOnce(ctx);
 	const refuse = added.filter((f) => {
-		const item = /** @type {Record<string, unknown>} */ (f.item);
-		const file = String(item.file);
+		const item = f.item;
+		const file =
+			typeof item === "object" && item !== null && "file" in item
+				? String(item.file)
+				: "";
 		return countIn(staged, file) > countIn(baseline, renames.get(file) ?? file);
 	});
 	return {
@@ -88,12 +83,7 @@ function settle(ctx, added, { baseline, staged }) {
 	};
 }
 
-/**
- * @param {Ctx} ctx
- * @param {Map<string, { file: string, line: number }[]>} byModule
- * @param {number} total
- */
-function printList(ctx, byModule, total) {
+function printList(ctx: Ctx, byModule: Map<string, Site[]>, total: number) {
 	const groups = [...byModule].sort(
 		([a, x], [b, y]) => y.length - x.length || a.localeCompare(b),
 	);
@@ -105,30 +95,23 @@ function printList(ctx, byModule, total) {
 	ctx.say(`Total: ${total} load(s) across ${groups.length} module(s).`);
 }
 
-/** @param {Ctx} ctx */
-function run(ctx) {
-	const loaded = hostPackage("typescript", __dirname);
+function run(ctx: Ctx) {
+	const loaded = hostPackage("typescript", import.meta.dirname);
 	if (!loaded.ok) {
 		const message = `did not run: ${loaded.message} No .ts module load was judged.`;
 		ctx.say(`WARN ${message}`);
 		ctx.warn("NOT-RUN", message);
 		return { noun: "run(s) skipped" };
 	}
-	/** @type {typeof import("typescript")} */
-	const ts = loaded.module;
+	const ts: typeof Ts = loaded.module;
 	const { root, files } = readTrackedScripts(ctx, inScope, "");
-	/** @type {Map<string, { file: string, line: number }[]>} */
-	const byModule = new Map();
+	const byModule = new Map<string, Site[]>();
 	let total = 0;
+	let scanned = 0;
 	for (const rel of files) {
-		let source = "";
-		try {
-			source = fs.readFileSync(path.join(root, rel), "utf8");
-		} catch (e) {
-			return ctx.broken(
-				`could not read the tracked file ${rel}: ${errMessage(e)}.`,
-			);
-		}
+		const source = dataOrThrow(readText(path.join(root, rel)));
+		if (source === null) continue;
+		scanned++;
 		for (const f of moduleLoadFindings(ts, rel, source)) {
 			total++;
 			byModule.set(f.module, [
@@ -149,16 +132,15 @@ function run(ctx) {
 	}
 	if (ctx.has(LIST)) printList(ctx, byModule, total);
 	return {
-		okLine: `${files.length} .ts file(s) read — every module load is a named import or a require typed as typeof import of its own path.`,
+		okLine: `${scanned} .ts file(s) read — every module load is a named import or a require typed as typeof import of its own path.`,
 		noun: "untyped or hand-shaped module load(s)",
-		data: { scanned: files.length, total },
+		data: { scanned, total },
 	};
 }
 
-/** @type {import("./lib/check.js").CheckSpec} */
-const SPEC = {
+export const SPEC: CheckSpec = {
 	name: "ts-module-loads",
-	usage: `node ${scriptPath("check-ts-module-loads.js")} [${LIST} | ${COUNT}] [--json] [--warn] [--root <dir>] [--against <rev>]`,
+	usage: `node ${scriptPath("check-ts-module-loads.mts")} [${LIST} | ${COUNT}] [--json] [--warn] [--root <dir>] [--against <rev>]`,
 	valueFlags: ["--root"],
 	flags: [LIST, COUNT],
 	against: {
@@ -171,5 +153,4 @@ const SPEC = {
 	run,
 };
 
-module.exports = { SPEC };
-if (require.main === module) runCheck(SPEC);
+if (import.meta.main) runCheck(SPEC);

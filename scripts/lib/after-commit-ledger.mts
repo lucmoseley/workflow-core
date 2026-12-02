@@ -8,7 +8,7 @@ import { markersDir } from "./marker-root.js";
 import { repoRoot } from "./test-pass-marker.js";
 
 const LEDGER_DIR = "after-commit-runs";
-// guess, #6271: the hook appends the pid within milliseconds of writing the ledger
+// guess, #6271: the hook, or else the run as its first act, appends the pid within a second of the ledger's write
 const START_GRACE_MS = 60_000;
 const UNSESSIONED = "_";
 const TAKEN = ".taken-";
@@ -19,6 +19,7 @@ const TAG = {
 	start: "start ",
 	armed: "armed ",
 	claimed: "claimed",
+	reported: "reported",
 	ran: "ran ",
 } as const;
 
@@ -41,6 +42,7 @@ interface Ledger {
 	start: string | null;
 	armed: string[];
 	claimed: boolean;
+	reported: boolean;
 	ran: Set<string>;
 }
 
@@ -101,6 +103,9 @@ export function notePid(file: string, pid: number): void {
 export const noteClaimed = (file: string): void =>
 	appendExisting(file, TAG.claimed);
 
+export const noteReported = (file: string): void =>
+	ignoreFailure(() => appendExisting(file, TAG.reported));
+
 export const noteRan = (file: string, id: string): void =>
 	ignoreFailure(() => appendExisting(file, `${TAG.ran}${id}`));
 
@@ -118,6 +123,7 @@ function parseLedger(text: string): Ledger {
 		start: values(TAG.start)[0] ?? null,
 		armed: values(TAG.armed),
 		claimed: lines.includes(TAG.claimed),
+		reported: lines.includes(TAG.reported),
 		ran: new Set(values(TAG.ran)),
 	};
 }
@@ -152,8 +158,8 @@ const KILLED =
 	"it ended before it finished, killed from outside or stopped with the machine";
 
 function deathNotice(ledger: Ledger, why: string | undefined): string | null {
+	if (ledger.reported) return null;
 	const unrun = unrunOf(ledger.armed, ledger.ran);
-	if (ledger.claimed && unrun.length === 0) return null;
 	let reason = why ?? KILLED;
 	if (!why && !ledger.claimed)
 		reason = `it died before it began${ledger.log ? `; ${ledger.log} says why` : ""}`;

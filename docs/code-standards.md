@@ -28,6 +28,7 @@ The core's own primitives, beside the base's table.
 | Whether a path sits inside a directory | `isUnder` for a path and a set of roots spelt alike, `relativeUnder` for a root and a path wanted relative to it, in `scripts/lib/is-under.mts`; in Python, `relative_under` in `scripts/lib/is_under.py` | `scripts/lib/session-worktrees.js`, `scripts/lib/call_cost_harness.py` | §LG3 | Standards axis criterion |
 | Blocking the thread for a wait | `sleepSync` in `scripts/lib/sleep-sync.mts` | `scripts/check-kernel-stall.js` | §LG4 | Standards axis criterion |
 | Escaping a literal into a regex | `escapeRe` in `scripts/lib/regex-group.mts` | `scripts/lib/run-cost-report.js` | §LG5 | Standards axis criterion |
+| Reading a regex capture group the pattern guarantees | `requiredGroup` in `scripts/lib/regex-group.mts` | `scripts/lander-ci.js` | §T8 | Standards axis criterion |
 | A callback with nothing to do | `noop` in `scripts/lib/noop.js` | `scripts/queue-run.js` | §LG6 | Standards axis criterion |
 | A throw nothing reads | `ignoreFailure` for a side effect, `orFallback` for a read with a default, in `scripts/lib/caught.js` | `scripts/lib/atomic-write.js` | §LG6 | Standards axis criterion |
 | Building a git repo for a test | `defineTemplate` in `scripts/lib/git-fixture.ts` (`defineKeyedTemplate` where each case names its repo's shape by a key) at module or describe scope, never inside a hook or `it`, building the repo once per file; `instantiate` copies it into the directory each `beforeEach` mints | `scripts/review-hold-gate.test.ts` | §X8 | Standards axis criterion |
@@ -122,7 +123,7 @@ At commit, the core's `commands.check_staged` is Biome over the staged paths (ma
 | actionlint | refuses |
 | ruff | refuses, in the `python` job |
 | `scripts/check-swallowed-errors.js` | refuses — `--all` over the whole tree, in the `python` job |
-| `scripts/check-ts-module-loads.js` | refuses — whole repo |
+| `scripts/check-ts-module-loads.mts` | refuses — whole repo |
 | shfmt, `ruff format` | refuse — shfmt in this job, `ruff format` in the `python` job |
 | Vitest, pytest | refuses |
 | The JSDoc-`any` count, `scripts/check-jsdoc-any.mts` (a JSDoc `{any}` or `{*}` in an in-scope `.js`) | **reports only** here, `npm run check:jsdoc-any` printing every one and the total at WARN, as `npm run status` does; **refuses at commit**, its `jsdoc-any` gate row refusing a commit that raises a touched file's count (#6115) |
