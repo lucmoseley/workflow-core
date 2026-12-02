@@ -2257,7 +2257,10 @@ describe("the resume step across a kill before the state write (#4157)", () => {
 describe("the resume step for a session parked on a cleared repo hold (#3863)", () => {
 	const parked = (
 		tries: number,
-		stamp: Pick<StepResume<"holdCleared">, "resumeStartedAt" | "resumeTo"> = {},
+		resumeStamp: Pick<
+			StepResume<"holdCleared">,
+			"resumeStartedAt" | "resumeTo"
+		> = {},
 	) =>
 		buildRecord({
 			sessionId: "s-p",
@@ -2268,7 +2271,7 @@ describe("the resume step for a session parked on a cleared repo hold (#3863)", 
 				cwd: "/",
 				tries,
 				hold: "abc",
-				...stamp,
+				...resumeStamp,
 			},
 		});
 	const step = (l: Launch, over: Partial<BlockIo> = {}) => {
