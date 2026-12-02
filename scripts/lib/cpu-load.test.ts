@@ -372,6 +372,11 @@ describe("what counts as a generator", () => {
 		).toContain(G);
 		expect(refusal("case $x in\n a) yes &\n ;;\nesac")).toContain(G);
 	});
+
+	it("runs nothing in a case header continued past a substitution (#6378)", () => {
+		expect(refusal("case $(a) in\n yes) echo;;\nesac")).toBeNull();
+		expect(refusal("case $(a) in\n a) yes &\n;;\nesac")).toContain(G);
+	});
 });
 
 describe("what counts as a cap", () => {
@@ -697,7 +702,7 @@ describe("the edges each rule turns on", () => {
 		expect(refusal("esac;; yes &")).toContain(G);
 		expect(refusal("echo;; yes &")).toContain(G);
 		expect(refusal("case $x in a) echo; echo; yes & ;; esac")).toContain(G);
-		expect(refusal("case $x in a) echo ;& yes & ;; esac")).toContain(G);
+		expect(refusal("case $x in a) echo ;& b) yes & ;; esac")).toContain(G);
 		expect(refusal("case $x in a) echo & ; yes & ;; esac")).toContain(G);
 		expect(refusal("case a in a) :;; esac; echo ;; yes &")).toContain(G);
 		expect(

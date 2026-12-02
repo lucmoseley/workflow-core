@@ -63,6 +63,7 @@ const JOIN = Object.freeze({
 	BACKGROUND: "b",
 	OPEN: "(",
 	AFTER_CLOSE: ")",
+	ARM_END: "c",
 });
 
 /** @typedef {typeof JOIN[keyof typeof JOIN]} Join */
@@ -144,6 +145,7 @@ function flatten(text, mark = false, ops = false) {
 				? `\n${SCOPE_MARK}${b}\n${ops && b === "(" ? `${OP_MARK}${JOIN.OPEN}` : ""}`
 				: "\n",
 		)
+		.replace(/;;&?|;&/g, join(JOIN.ARM_END))
 		.replace(/;/g, join(JOIN.SEMI))
 		.replace(/\|&?/g, join(JOIN.PIPE))
 		.replace(/&/g, join(JOIN.BACKGROUND));
@@ -319,10 +321,10 @@ function parseTarget(rest, words, i) {
 	return { target, w: "", next: i + 1 };
 }
 
-/** @typedef {{ spans: string[], subshellNext: boolean }} SegmentPlace */
+/** @typedef {{ spans: string[], subshellNext: boolean, caseWord: boolean }} SegmentPlace */
 
 /** @type {SegmentPlace} */
-const UNPLACED_SEGMENT = { spans: [], subshellNext: false };
+const UNPLACED_SEGMENT = { spans: [], subshellNext: false, caseWord: false };
 
 /**
  * @param {string} segment
@@ -340,10 +342,11 @@ function commandWords(
 		tokens.map((t) => t.index),
 		noRedirects,
 	);
-	const assignStart = bare
-		? 0
-		: skipReserved(words, leadingClosers(words).at, place);
-	if (HEADER_OPENERS.has(words[assignStart] ?? ""))
+	const assignStart =
+		bare || place.caseWord
+			? 0
+			: skipReserved(words, leadingClosers(words).at, place);
+	if (place.caseWord || HEADER_OPENERS.has(words[assignStart] ?? ""))
 		return {
 			words,
 			starts,
@@ -1221,11 +1224,10 @@ const newWalk = (parsed, vars, cwd, emptyUnset) => ({
  */
 function eachSegment(walk, fn) {
 	walk.parsed.segments.forEach((segment, segIdx) => {
+		const place = buildSegmentPlace(walk.parsed, segIdx);
+		if (place.caseWord && segment.startsWith(SCOPE_MARK)) return;
 		if (arithScope(walk, segment)) return;
-		const cw = commandWords(segment, {
-			noRedirects: walk.noRedirects,
-			place: buildSegmentPlace(walk.parsed, segIdx),
-		});
+		const cw = commandWords(segment, { noRedirects: walk.noRedirects, place });
 		if (!runsApart(walk.parsed, segIdx)) harvestSegment(walk, cw, segIdx);
 		fn(segment, cw, segIdx);
 	});
@@ -2352,7 +2354,89 @@ const isSubshellNext = ({ segments, lifted }, segIdx) =>
 const buildSegmentPlace = (parsed, segIdx) => ({
 	spans: parsed.spans,
 	subshellNext: isSubshellNext(parsed, segIdx),
+	caseWord: caseWordMarks(parsed)[segIdx] ?? false,
 });
+
+/** @type {WeakMap<Parsed, boolean[]>} */
+const caseWordMemo = new WeakMap();
+
+/** @typedef {{ depth: number, at: "header" | "pattern" | "arm" }} CaseFrame */
+
+/** @typedef {{ cases: CaseFrame[], depth: number, armOpens: boolean }} CaseScan */
+
+/** @param {Parsed} parsed @returns {boolean[]} */
+function caseWordMarks(parsed) {
+	const known = caseWordMemo.get(parsed);
+	if (known) return known;
+	const { segments, joins } = parsed;
+	/** @type {CaseScan} */
+	const scan = { cases: [], depth: 0, armOpens: false };
+	const marks = segments.map((segment, i) => {
+		const startsArm = scan.armOpens;
+		scan.armOpens = false;
+		if (segment === SCOPE_OPEN) return patternOpen(scan, segments[i - 1] ?? "");
+		if (segment === SCOPE_CLOSE) return patternClose(scan);
+		const own = ownCase(scan);
+		if (own?.at === "arm" && joins[i] === JOIN.ARM_END) own.at = "pattern";
+		if (own && own.at !== "arm") return caseWord(scan, segment);
+		if (joins[i] !== JOIN.AFTER_CLOSE || startsArm) caseCommand(scan, segment);
+		return false;
+	});
+	caseWordMemo.set(parsed, marks);
+	return marks;
+}
+
+/** @param {CaseScan} scan */
+function ownCase({ cases, depth }) {
+	const top = cases.at(-1);
+	return top?.depth === depth ? top : undefined;
+}
+
+/** @param {CaseScan} scan @param {string} before */
+function patternOpen(scan, before) {
+	if (ownCase(scan)?.at === "pattern" && !/[^\s]$/.test(before)) return true;
+	scan.depth++;
+	return false;
+}
+
+/** @param {CaseScan} scan */
+function patternClose(scan) {
+	const own = ownCase(scan);
+	if (own?.at === "pattern") {
+		own.at = "arm";
+		scan.armOpens = true;
+		return true;
+	}
+	scan.depth = Math.max(0, scan.depth - 1);
+	while (scan.cases.some(({ depth }) => depth > scan.depth)) scan.cases.pop();
+	return false;
+}
+
+/** @param {CaseScan} scan @param {string} segment */
+function caseWord(scan, segment) {
+	const own = ownCase(scan);
+	if (own?.at === "header") {
+		const words = segment.trim().split(/\s+/);
+		if (words.indexOf("in", /^\s/.test(segment) ? 0 : 1) >= 0)
+			own.at = "pattern";
+		return true;
+	}
+	if (!compoundWords(segment).closes.includes("esac")) return true;
+	scan.cases.pop();
+	return false;
+}
+
+/** @param {CaseScan} scan @param {string} segment */
+function caseCommand(scan, segment) {
+	const { closes, opens, words } = compoundWords(segment);
+	for (const closer of closes)
+		if (closer === "esac" && ownCase(scan)) scan.cases.pop();
+	if (opens.at(-1) === "case")
+		scan.cases.push({
+			depth: scan.depth,
+			at: words.indexOf("in", 2) >= 0 ? "pattern" : "header",
+		});
+}
 
 /** @param {string} word */
 function closerOf(word) {
@@ -2403,7 +2487,7 @@ function compoundWords(segment) {
 	);
 	const [head = ""] = words;
 	if (HEADER_OPENERS.has(head)) opens.push(head);
-	return { closes, opens, defines: defines || head === "function" };
+	return { closes, opens, defines: defines || head === "function", words };
 }
 
 /** @param {string[]} segments @param {number} at */
@@ -2427,11 +2511,17 @@ function isFunctionParens(segments, from, to) {
 const FUNCTION_NAME = /^[^\s$=<>|&;`'"]+$/;
 
 /** @param {Parsed} parsed @returns {boolean[]} */
-function commandStarts({ segments, joins }) {
+function commandStarts(parsed) {
+	const { segments, joins } = parsed;
+	const caseWords = caseWordMarks(parsed);
 	/** @type {{ from: number, holds: boolean }[]} */
 	const brackets = [];
 	let afterBracket = false;
 	return segments.map((segment, i) => {
+		if (caseWords[i]) {
+			afterBracket = false;
+			return false;
+		}
 		if (segment === SCOPE_OPEN) {
 			brackets.push({ from: i, holds: holdsCommands(segments, i) });
 			return false;

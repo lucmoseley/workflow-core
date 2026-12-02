@@ -458,16 +458,13 @@ const isRelevant = (words) =>
 	});
 
 /**
- * @typedef {{ sep: string, raw: string[], closes: string[], words: string[] }} Command
+ * @typedef {{ sep: string, raw: string[], closes: string[], words: string[], caseWord: boolean }} Command
  * @typedef {object} ScanState
  * @property {Command[]} commands
  * @property {string[]} spans
  * @property {number} depth
  * @property {string} suffix
  * @property {Scan} scan
- * @property {number} caseDepth
- * @property {boolean} pattern
- * @property {string} prev
  * @property {Verdict | null} capped
  * @property {{ busy: boolean, head: string }[]} frames
  */
@@ -499,33 +496,19 @@ function listCommands(parsed) {
 		if (repeat) return;
 		const raw = ifsWords(segment);
 		const place = buildSegmentPlace(parsed, i);
-		commands.push({ sep: after.op || "\n", raw, ...loopKeptHead(raw, place) });
+		commands.push({
+			sep: after.op || "\n",
+			raw,
+			caseWord: place.caseWord,
+			...loopKeptHead(raw, place),
+		});
 	});
 	return commands;
 }
 
-/**
- * @param {ScanState} st
- * @param {Command} command
- */
-function skipsCase(st, { sep, closes, words }) {
-	if (st.caseDepth && closes.includes("esac")) {
-		st.caseDepth -= 1;
-		st.pattern = false;
-		st.prev = sep;
-		return true;
-	}
-	if (st.caseDepth && st.prev === ";;") st.pattern = true;
-	st.prev = sep;
-	if (st.pattern) {
-		if (sep === ")") st.pattern = false;
-		return true;
-	}
-	if (words[0] !== "case") return false;
-	st.caseDepth += 1;
-	st.pattern = sep !== ")";
-	return true;
-}
+/** @param {Command} command */
+const isCaseWord = ({ caseWord, closes, words }) =>
+	caseWord || words[0] === "case" || closes.includes("esac");
 
 /**
  * @param {string[]} words
@@ -590,7 +573,7 @@ function commandAt(st, { sep, words }, idx) {
  */
 function scanCommand(st, command, idx) {
 	const { sep, words } = command;
-	if (skipsCase(st, command)) return null;
+	if (isCaseWord(command)) return null;
 	const first = words[0] ?? "";
 	if (first.startsWith("#")) return null;
 	const loop = loopWord(st, command);
@@ -630,9 +613,6 @@ function scanSubject(text, depth, file, scan) {
 		depth,
 		suffix: file ? ` (in ${file})` : "",
 		scan,
-		caseDepth: 0,
-		pattern: false,
-		prev: "",
 		capped: null,
 		frames: [],
 	};

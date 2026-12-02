@@ -391,6 +391,33 @@ describe("walkCommands", () => {
 		},
 	);
 
+	it.each([
+		["case a in a) x ;; b) git push ;; esac", ["x", "git push"]],
+		["case a in (a) git push;; esac", ["git push"]],
+		["case $(a) in\n a) x;;\nesac", ["a", "x"]],
+		["case a in a|b) x;; esac", ["x"]],
+		["case a in a) x;& b) y;;& c) z; esac", ["x", "y", "z"]],
+		["case a in a) x;\n y;; b) z;; esac", ["x", "y", "z"]],
+		["case a in a) case b in b) y;; esac;; c) z;; esac", ["y", "z"]],
+		["case a in $(p)) y;; esac", ["p", "y"]],
+		["x=$(case a in a) y;; b) z;; esac); w", ["y", "z", "w"]],
+		["echo esac", ["echo esac"]],
+	])("walks no case pattern as a command: %s (#6378)", (command, runs) => {
+		expect(walkMap(command, (c) => c.words.join(" "))).toEqual(runs);
+	});
+
+	it.each([
+		["shopt -s extglob\ncase a in @(a)) x;; c) git push;; esac", "git push"],
+		["x) y;; c) git push", "git push"],
+		["case a in [)]) x;; b) git push;; esac", "git push"],
+		["x=1 case a in a) x;; b) git push;; esac", "git push"],
+	])(
+		"still walks an arm past a parenthesis no case pattern opened: %s (#6378)",
+		(command, run) => {
+			expect(walkMap(command, (c) => c.words.join(" "))).toContain(run);
+		},
+	);
+
 	it("names each command's enclosing for loops, outermost first (#6360)", () => {
 		expect(
 			walkMap("for o in a b; do for r in c; do x; done; y; done; z", (c) => [
