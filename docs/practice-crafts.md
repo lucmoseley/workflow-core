@@ -19,6 +19,7 @@
 - project-and-roadmap-management: roadmaps, planning, retrospectives, process changes.
 - web-frontend-development: building web UI, state management, static sites.
 - browser-testing-and-accessibility: Playwright or browser checks, rendering checks, accessibility audits.
+- desktop-and-computer-use-automation: driving a desktop or native app for an agent: accessibility-tree and screenshot control, DPI handling, input injection, and screen-content injection risk.
 - web-hosting-and-saas-admin: hosting choice, SaaS subscriptions, accounts and access management.
 - web-scraping-and-data-pipelines: scraping, data extraction and transform scripts.
 - data-schema-and-validation: JSON schemas, data validation, fact registries.
