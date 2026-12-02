@@ -1,10 +1,11 @@
 // @vitest-environment node
 
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { matchBlobGroups } from "./blob-batch-stream.js";
+import { orFallback } from "./caught.js";
 import { initGitRepo, mkScratchDir } from "./git-fixture";
 
 describe("matchBlobGroups — groups of blobs tested through one streaming batch (#4542)", () => {
@@ -62,6 +63,50 @@ describe("matchBlobGroups — groups of blobs tested through one streaming batch
 		);
 		expect(found).toEqual([true]);
 		expect(seen).toEqual(["one\n"]);
+	});
+
+	const readPidsInRoot = () =>
+		fs
+			.readdirSync("/proc")
+			.filter((pid) =>
+				orFallback(() => fs.readlinkSync(`/proc/${pid}/cwd`) === root, false),
+			);
+
+	it("reads a live process working in the repo", async () => {
+		const child = spawn("sleep", ["30"], { cwd: root });
+		try {
+			await new Promise((r) => child.once("spawn", r));
+			expect(readPidsInRoot()).toContain(String(child.pid));
+		} finally {
+			child.kill("SIGKILL");
+		}
+	});
+
+	it("resolves an early match only once its git child has exited (#6281)", async () => {
+		// guess, #6281: long enough that a resolve ahead of the exit finds the child in /proc
+		const deathDelaySeconds = 0.3;
+		// guess, #6281: 50 bodies of 400 kB overfill the pipe, so git is mid-batch at the first match
+		const trailingBlobs = 50;
+		const slowToDie = path.join(path.dirname(root), "slow-git");
+		const killed = path.join(path.dirname(root), "killed");
+		fs.writeFileSync(
+			slowToDie,
+			`#!/bin/sh\ntrap 'touch ${killed}; kill $!; sleep ${String(deathDelaySeconds)}; exit 143' TERM\nexec 3<&0\ngit "$@" <&3 &\nwait\n`,
+			{ mode: 0o755 },
+		);
+		vi.stubEnv("WFC_GIT", slowToDie);
+		const found = await matchBlobGroups(
+			[
+				{
+					blobs: [ids.one, ...new Array(trailingBlobs).fill(ids.big)],
+					test: is("one\n"),
+				},
+			],
+			{ cwd: root },
+		);
+		expect(found).toEqual([true]);
+		expect(readPidsInRoot()).toEqual([]);
+		expect(fs.existsSync(killed)).toBe(true);
 	});
 
 	it("rejects where git cannot run the batch", async () => {
