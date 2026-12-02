@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineTemplate } from "./git-fixture";
 import { stubLaunch } from "./suite-handoff-testkit";
 import {
@@ -438,6 +438,40 @@ describe("what a session reads off an attested suite", () => {
 			buildAttested([buildBySha({ dirtyAtStart: true, dirtyCount: 2 })]),
 		);
 		expect(dirty).toContain("dirty tree: the vitest certificate on");
+	});
+
+	describe("the command its dirty-tree warning says clears it (#6140)", () => {
+		const dirtyIn = (commands: Record<string, string> | null) => {
+			const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dirty-clear-"));
+			try {
+				if (commands) {
+					fs.mkdirSync(path.join(dir, ".claude"));
+					fs.writeFileSync(
+						path.join(dir, ".claude/workflow-core.json"),
+						JSON.stringify({ commands }),
+					);
+				}
+				vi.stubEnv("CLAUDE_PROJECT_DIR", dir);
+				return attestedReading(
+					attestedSha,
+					buildAttested([buildBySha({ dirtyAtStart: true, dirtyCount: 2 })]),
+				);
+			} finally {
+				fs.rmSync(dir, { recursive: true, force: true });
+			}
+		};
+
+		it("names the declared commands.test", () => {
+			expect(dirtyIn({ test: "bash test/all.sh" })).toContain(
+				"Clear: bash test/all.sh on a still tree.",
+			);
+		});
+
+		it("names the core runner where none is declared", () => {
+			expect(dirtyIn(null)).toMatch(
+				/Clear: NODE_OPTIONS=--max-old-space-size=2048 node \S*run-vitest\.js on a still tree\./,
+			);
+		});
 	});
 });
 

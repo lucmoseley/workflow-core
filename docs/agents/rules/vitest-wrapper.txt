@@ -4,8 +4,7 @@ A synchronous call that never returns parks a worker for good, and vitest cannot
 time one out: `testTimeout` is enforced on the event loop that call never yields
 to. The run then produces no output and no error, for as long as you wait.
 `scripts/run-vitest.js` kills it after five minutes of silence and names the file
-it parked in, and kills any run 14 minutes after it spawns (#2667); `npm run
-test` and `npm run test:changed` go through it.
+it parked in, and kills any run 14 minutes after it spawns (#2667).
 
 So run a one-shot through the wrapper, which forwards every argument after
 prepending `run` for you:

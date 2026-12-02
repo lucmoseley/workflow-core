@@ -26,7 +26,9 @@ export SPAWNLOG="$D/spawn.log"
 export RIP_CENSUS_LOG="$D/wrapper.log"
 export PATH="$D/bin:$PATH"
 
-npm run test -- --queue --full=other --config "$ROOT/scripts/census/vitest.config.ts" "$@" \
+node "$ROOT/scripts/pretest-reap.js"
+env "$(node -p 'require("./scripts/lib/vitest-runner.js").HEAP_CAP')" \
+  node "$ROOT/scripts/run-vitest.js" --queue --full=other --config "$ROOT/scripts/census/vitest.config.ts" "$@" \
   >"$D/run.log" 2>&1
 code=$?
 echo "vitest exit $code, logs in $D"

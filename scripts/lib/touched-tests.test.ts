@@ -787,7 +787,7 @@ describe("a merge's own content under `head` (#5334)", () => {
 			`NO TOUCHED TESTS — no test file is edited, imports or reads a file this merge's own content over HEAD ${head.slice(0, 12)} and the merged-in ${main.slice(0, 12)} changed, so nothing ran.`,
 		);
 		expect(banner).toContain(
-			"Tests reading one side's change through the other's are left to the bare `npm run test` before landing, the push-coverage warning and the lander's full suite (#2930, #5334).",
+			"Tests reading one side's change through the other's are left to the bare touched-test run before landing, the push-coverage warning and the lander's full suite (#2930, #5334).",
 		);
 	});
 

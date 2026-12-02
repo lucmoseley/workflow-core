@@ -5233,7 +5233,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 					const said = err.text.join("");
 					expect(said).toContain("NARROWING FAILED, SO NOTHING RAN");
 					expect(said).toContain(cause);
-					expect(said).toContain("npm run test -- --full=<cause>");
+					expect(said).toMatch(/node \S*run-vitest\.js --full=<cause>/);
 					expect(out.text.join("")).not.toContain("ESCALATED");
 					expect(
 						fs
