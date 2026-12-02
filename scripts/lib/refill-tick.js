@@ -28,7 +28,7 @@ const {
 	release,
 } = require("./dispatch-ledger.js");
 const { readJobs } = require("./hung-jobs.js");
-const { readSwapHold } = require("./admission.js");
+const { isAdmissionJson, readSwapHold } = require("./admission.js");
 const {
 	resumedIdleSince,
 	syntheticStopAt,
@@ -219,13 +219,6 @@ function runMachineChild(script, label) {
 }
 
 /**
- * @param {Record<string, unknown>} v
- * @returns {v is Record<string, unknown> & import("./admission.js").AdmissionJson}
- */
-const isAdmissionJson = (v) =>
-	v.ok === true && typeof v.slots === "number" && asObject(v.memory) !== null;
-
-/**
  * @param {string|undefined} root
  * @returns {{slots: number,
  *   admission: import("./admission.js").AdmissionJson | null}}
@@ -240,7 +233,7 @@ function readFreeSlots(root) {
 		const verdict = asObject(JSON.parse(r.stdout));
 		if (verdict === null) throw new Error("no JSON object");
 		return isAdmissionJson(verdict)
-			? { slots: verdict.slots || 0, admission: verdict }
+			? { slots: verdict.slots, admission: verdict }
 			: { slots: 0, admission: null };
 	} catch {
 		log(`admission unreadable: ${r.failed ?? ""} ${r.out.split("\n")[0]}`);

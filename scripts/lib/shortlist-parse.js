@@ -2,9 +2,13 @@ const { caught } = require("./caught.js");
 const { asObject } = require("./json-shape.mts");
 
 /** @typedef {import("./refill-decide.js").HeldBy} HeldBy */
+/**
+ * @typedef {import("./frontier-order.js").FrontierRow & {takes: string[],
+ *   labels: string[], parkedAt?: string|null}} ShortlistRow
+ */
 
 /**
- * @param {import("./frontier-order.js").FrontierRow[]} rows
+ * @param {ShortlistRow[]} rows
  * @param {{candidates: {number: number, writeSet: string[]}[],
  *   inFlight: ({candidate: number} & HeldBy)[]}} graph
  */
@@ -33,7 +37,7 @@ function withWriteSets(rows, graph) {
 
 /**
  * @typedef {Omit<import("./refill-frontier.js").Shortlist, "rows"> & {
- *   frontier: import("./frontier-order.js").FrontierRow[],
+ *   frontier: ShortlistRow[],
  *   conflictGraph: Parameters<typeof withWriteSets>[1]}} ShortlistJson
  */
 
