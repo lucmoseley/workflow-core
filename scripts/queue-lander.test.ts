@@ -946,21 +946,13 @@ describe("the adapters", () => {
 		expect(git(remote, "rev-parse", "main")).toBe(b);
 	});
 
-	describe("awaitsCheck reads the push's rule-suite record (#6428)", () => {
-		const Violations =
-			"! [remote rejected] a1 -> main (push declined due to repository rule violations)";
+	describe("ruleFailures reads the push's rule-suite record (#6428)", () => {
 		let asked: string[] = [];
 		beforeEach(() => {
 			asked = [];
 		});
 		const suites =
-			(
-				...evaluations: {
-					rule_type: string;
-					result: string;
-					details?: string;
-				}[]
-			) =>
+			(...evaluations: Record<string, string>[]) =>
 			(api: string) => {
 				asked.push(api);
 				return api.includes("?")
@@ -971,59 +963,36 @@ describe("the adapters", () => {
 						]
 					: { id: 7, rule_evaluations: evaluations };
 			};
-		const expected = {
-			rule_type: "required_status_checks",
-			result: "fail",
-			details: 'Required status check "Suite passed" is expected.',
-		};
 
-		it("reads true where every failing rule is a required check not yet reported, from the sha's newest record", () => {
+		it("returns the failing rules of the sha's newest record, read from the code repo's main", () => {
 			const g = queueGit(work, {
-				readRuleSuite: suites(expected, {
-					rule_type: "non_fast_forward",
-					result: "pass",
-				}),
+				readRuleSuite: suites(
+					{
+						rule_type: "required_status_checks",
+						result: "fail",
+						details: 'Required status check "Suite passed" is expected.',
+					},
+					{ rule_type: "non_fast_forward", result: "pass" },
+				),
 			});
 
-			expect(g.awaitsCheck("a1", Violations)).toBe(true);
+			expect(g.ruleFailures("a1")).toEqual([
+				{
+					rule: "required_status_checks",
+					details: 'Required status check "Suite passed" is expected.',
+				},
+			]);
+			expect(asked[0]).toMatch(
+				/rule-suites\?ref=refs\/heads\/main&rule_suite_result=fail&.*per_page=100/,
+			);
 			expect(asked[1]).toMatch(/rule-suites\/7$/);
 		});
 
-		it("reads false where another rule failed beside it, or the check failed rather than went unreported", () => {
-			const beside = queueGit(work, {
-				readRuleSuite: suites(expected, {
-					rule_type: "deletion",
-					result: "fail",
-				}),
-			});
-			const failing = queueGit(work, {
-				readRuleSuite: suites({
-					...expected,
-					details: 'Required status check "Suite passed" is failing.',
-				}),
-			});
-
-			expect(beside.awaitsCheck("a1", Violations)).toBe(false);
-			expect(failing.awaitsCheck("a1", Violations)).toBe(false);
-		});
-
-		it("reads false without a read where the refusal names no ruleset, and where the record is unreadable or absent", () => {
-			const unreadable = queueGit(work, {
-				readRuleSuite: () => {
-					throw new Error("HTTP 403: Upgrade to GitHub Pro");
-				},
-			});
-			const absent = queueGit(work, { readRuleSuite: suites(expected) });
-
+		it("returns null where no failed record names the sha", () => {
 			expect(
-				queueGit(work, { readRuleSuite: suites(expected) }).awaitsCheck(
-					"a1",
-					"! [remote rejected] a1 -> main (Internal Server Error)",
-				),
-			).toBe(false);
-			expect(asked).toEqual([]);
-			expect(unreadable.awaitsCheck("a1", Violations)).toBe(false);
-			expect(absent.awaitsCheck("c1", Violations)).toBe(false);
+				queueGit(work, { readRuleSuite: suites() }).ruleFailures("c1"),
+			).toBeNull();
+			expect(asked).toHaveLength(1);
 		});
 	});
 
