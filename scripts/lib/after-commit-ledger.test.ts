@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -15,6 +15,7 @@ import {
 	reapDead,
 	takeLeftover,
 } from "./after-commit-ledger.mts";
+import { deadPid } from "./dead-pid-testkit.ts";
 import { defineTemplate } from "./git-fixture.ts";
 import { noop } from "./noop.js";
 
@@ -41,8 +42,6 @@ afterEach(() => {
 
 const open = (sid: string | null = SID) =>
 	openLedger(root, sid, { commit: COMMIT, armed: ARMED, log: null });
-
-const deadPid = (): number => spawnSync("true").pid ?? 0;
 
 const age = (file: string) => {
 	const then = Date.now() / 1000 - PAST_START_GRACE_S;

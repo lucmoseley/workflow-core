@@ -20,7 +20,7 @@ import { loadedCores, runCore, splitCheckout } from "./guard-core-testkit";
 import { type Adapters, hostAdapters } from "./guard-host-ports.js";
 import { dispatch, type Output } from "./guard-judge.js";
 import { writeLatches } from "./guard-render.js";
-import { registrationsOf } from "./hook-wiring";
+import { registrationsOf } from "./hook-wiring-testkit";
 import { readHookPersistChars, readRuleCap } from "./rule-emission.js";
 import { readRuleText } from "./rule-text.js";
 import { runInProcess } from "./run-in-process";

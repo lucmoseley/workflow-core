@@ -43,7 +43,7 @@ import {
 	turnOf,
 } from "./suite-queue.js";
 import { tscDenial } from "./tsc-slot";
-import { WHOLE_SLOT_BOUND } from "./whole-slot-bound";
+import { WHOLE_SLOT_BOUND } from "./whole-slot-bound-fixture";
 
 const buildWeighed = (files: number | null) => ({
 	resolvedFiles: files,

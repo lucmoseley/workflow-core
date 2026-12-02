@@ -7,6 +7,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { notePid, noteRan, openLedger } from "./lib/after-commit-ledger.mts";
 import { recordRed, TYPECHECK_ROW } from "./lib/after-commit-notice-host.mts";
+import { deadPid } from "./lib/dead-pid-testkit.ts";
 import { defineTemplate } from "./lib/git-fixture";
 import { MAX_BLOCKS } from "./lib/hook-block.js";
 import {
@@ -123,7 +124,7 @@ describe("guard-typecheck-owed", () => {
 	});
 
 	it("never holds Stop on a run whose process is gone (#6270)", () => {
-		openRun(2 ** 22 + 1);
+		openRun(deadPid());
 		expect(run()).toBeNull();
 	});
 

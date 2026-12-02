@@ -8,7 +8,7 @@ import {
 	allRegistrations,
 	buildCommandLine,
 	readCoreHooks,
-} from "./hook-wiring";
+} from "./hook-wiring-testkit";
 import { WIRED_SCRIPT_RE } from "./rule-emission.js";
 import { useScratchCore } from "./scratch-core-testkit";
 import { readSessionStartRoster } from "./session-start-roster.js";
@@ -236,7 +236,7 @@ describe("readSessionStartRoster", () => {
 	});
 });
 
-describe("agreement with scripts/lib/hook-wiring.ts", () => {
+describe("agreement with scripts/lib/hook-wiring-testkit.ts", () => {
 	const persisting = (line: string) =>
 		line.includes("WFC_NOTIFY_PERSIST=1") && line.includes("--notify");
 

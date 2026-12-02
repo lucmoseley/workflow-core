@@ -37,6 +37,20 @@ const releaseRedirectOps = (text) =>
 /** @param {string} recorded */
 const isBareSpan = (recorded) => !["'", '"'].includes(recorded.charAt(0));
 
+const ARITHMETIC_OPEN = /^\$?\(\(/;
+
+/** @param {string} recorded */
+const arithmeticOpenLength = (recorded) =>
+	ARITHMETIC_OPEN.exec(recorded)?.[0].length ?? 0;
+
+const SPAN_WORD = new RegExp(`^${QUOTED}([0-9]+)${SENTINEL_BYTE}$`);
+
+/** @param {string} word @param {string[]} spans */
+function parseArithmeticCommand(word, spans) {
+	const span = spans[Number(SPAN_WORD.exec(word)?.[1] ?? -1)] ?? "";
+	return arithmeticOpenLength(span) === 2 ? span.slice(2, -2) : null;
+}
+
 /** @param {string} s */
 const hasExpansion = (s) => s.includes("$") || s.includes("`");
 
@@ -1245,6 +1259,8 @@ module.exports = {
 	absolute,
 	hasExpansion,
 	isBareSpan,
+	arithmeticOpenLength,
+	parseArithmeticCommand,
 	isGlobPattern,
 	scanSentinels,
 	decodeDollarQuote,

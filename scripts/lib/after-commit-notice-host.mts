@@ -15,6 +15,7 @@ const PREFIX = ".typecheck-red-";
 const OUTPUT_CAP = 2000;
 // guess, #6226
 const NOTICE_CAP = 8000;
+// guess, #6219
 const SORTABLE_STAMP_DIGITS = 15;
 
 function recordPath(root: string, sid: string): string | null {

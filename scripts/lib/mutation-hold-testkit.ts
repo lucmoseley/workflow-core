@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, expect } from "vitest";
 import { writeFaultyGit } from "./git-fault-fake";
 import { defineTemplate, mkScratchDir } from "./git-fixture";
-import { readGuardErrorsLog } from "./guard-errors-log";
+import { readGuardErrorsLog } from "./guard-errors-log-testkit";
 import {
 	CORE_ROOT,
 	coreCall,
