@@ -884,6 +884,7 @@ describe("several config dirs — a neighbour plan's sessions registry (mantahos
 			"after-commit-runs",
 			".7f3c2a1e-0b4d-4e8a-9c61-2d5f8e0a1b3c",
 		],
+		["run log", "after-commit-logs", ".7f3c2a1e-0b4d-4e8a-9c61-2d5f8e0a1b3c"],
 	])(
 		"sweeps a dead session's aged after-commit %s and spares a live one's (#6219)",
 		(_kind, dir, suffix) => {
