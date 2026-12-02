@@ -41,6 +41,7 @@ const { endRun, trimEndRun } = require("./trim-run.mts");
 const { Lexer, SPACE, backtickEnd } = require("./shell-lexer.js");
 const {
 	COMMAND_OPENING_WORDS,
+	REDIRECT_START,
 	TIME_OPTIONS,
 } = require("./shell-body-words.mts");
 const gitAlias = require("./git-alias.js");
@@ -2587,7 +2588,8 @@ function caseCommand(scan, segment) {
 
 /** @param {string} word */
 function closerOf(word) {
-	const head = word.split(/[<>]|&>/, 1)[0] ?? word;
+	const at = word.search(REDIRECT_START);
+	const head = at < 0 ? word : word.slice(0, at);
 	return CLOSERS.has(head) ? head : undefined;
 }
 
