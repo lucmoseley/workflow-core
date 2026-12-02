@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 import { COPY_WHY } from "./bg-resume-fake.ts";
 import { RESUME_CAP } from "./block-act.js";
 import {
@@ -49,7 +49,10 @@ import { actOnLimits } from "./refill-limits.js";
 import { judgedLaunches } from "./refill-loop.js";
 
 type Cause = import("./block-cause.js").Cause;
+type StepResume<C extends import("./refill-blocks.js").StepCause> =
+	import("./refill-blocks.js").StepResume<C>;
 type SwapHold = import("./admission.js").SwapHold;
+type LimitHeld = import("./refill-limits.js").LimitHeld;
 
 const unrecorded = () => undefined;
 
@@ -326,7 +329,7 @@ describe("the loop's resumes after a transient API stop (#2705)", () => {
 		sub,
 		since: NOW - 2 * MIN,
 	});
-	const resuming = (over = {}): Launch =>
+	const resuming = (over: Partial<Launch> = {}): Launch =>
 		buildRecord({
 			jobId: "p",
 			parked: true,
@@ -727,7 +730,7 @@ describe("the resumed-idle launches the loop acts on (#2659, #2978)", () => {
 			jobId: "copy42",
 			copiedFrom: "job42",
 			sessionId: "s-copy",
-		} as Launch;
+		};
 		const r = idle(copy, 30, {
 			agents: listed,
 			io: {
@@ -763,7 +766,7 @@ describe("the resumed-idle launches the loop acts on (#2659, #2978)", () => {
 		// guess, #3880
 		const PastWait = 6 * MIN;
 		const PastTries = 16 * MIN;
-		const bootResumed = (over: Record<string, unknown>) =>
+		const bootResumed = (over: Partial<Launch>) =>
 			buildRecord({ bootResumedAt: NOW - PastWait, ...over });
 		const typing = () => {
 			const prompts: string[] = [];
@@ -1023,7 +1026,7 @@ describe("the resumed-idle launches the loop acts on (#2659, #2978)", () => {
 		};
 		const why =
 			"design-vault /implement 42, restarted by its host, under the swap hold (swap is 300 of 2048 MB free and 1900 MB available)";
-		const held = (over = {}) =>
+		const held = (over: Partial<Launch> = {}) =>
 			buildRecord({
 				idleSince: restartedAt,
 				stepResume: {
@@ -1055,7 +1058,7 @@ describe("the resumed-idle launches the loop acts on (#2659, #2978)", () => {
 			});
 			expect(r.out?.idleResumes).toEqual({ tries: 1, triedAt: NOW - MIN });
 			expect(r.out).not.toHaveProperty("idleSince");
-			expect(isHeld(r.out as Launch)).toBe(true);
+			expect(isHeld(r.out)).toBe(true);
 		});
 
 		it("hands off, not holds, one whose typed resumes are spent", () => {
@@ -1097,8 +1100,8 @@ describe("the resumed-idle launches the loop acts on (#2659, #2978)", () => {
 				});
 				expect(logs(r.calls)).toEqual([`could not stop ${why}: ${fail.why}`]);
 				expect(r.out).not.toHaveProperty("stepResume");
-				expect(isHeld(r.out as Launch)).toBe(false);
-				const again = idle(r.out as Launch, null, {
+				expect(isHeld(r.out)).toBe(false);
+				const again = idle(r.out, null, {
 					agents: listed,
 					io: restarted,
 					swapHold: Hold,
@@ -1850,7 +1853,7 @@ describe("queueing the sessions parked on a lifted repo hold (#3863)", () => {
 });
 
 describe("queueBootKilled (#3880)", () => {
-	const blockedOn = (cause: string) =>
+	const blockedOn = (cause: Cause) =>
 		buildRecord({ parked: true, block: { cause, since: NOW } });
 	const killedOf = (
 		l: Launch,
@@ -1920,14 +1923,14 @@ describe("queueBootKilled (#3880)", () => {
 		);
 	});
 
-	it.each(["QUESTION", "PERMISSION", "OTHER_DIALOG"])(
+	it.each(["QUESTION", "PERMISSION", "OTHER_DIALOG"] as const)(
 		"leaves one blocked on %s, waiting on the founder",
 		(cause) => {
 			expect(killedOf(blockedOn(cause))).not.toHaveProperty("stepResume");
 		},
 	);
 
-	it.each(["API_ERROR", "LIMIT", "UNKNOWN"])(
+	it.each(["API_ERROR", "LIMIT", "UNKNOWN"] as const)(
 		"queues one blocked on %s, its block gone",
 		(cause) => {
 			const out = killedOf(blockedOn(cause));
@@ -1941,7 +1944,7 @@ describe("queueBootKilled (#3880)", () => {
 		expect(killedOf(blockedOn("UNKNOWN")).blockUnread).toBe(true);
 	});
 
-	it.each(["API_ERROR", "LIMIT"])(
+	it.each(["API_ERROR", "LIMIT"] as const)(
 		"leaves one blocked on %s unmarked",
 		(cause) => {
 			expect(killedOf(blockedOn(cause))).not.toHaveProperty("blockUnread");
@@ -1998,7 +2001,7 @@ describe("queueBootKilled (#3880)", () => {
 		expect(prompts).toEqual([BOOT_UNREAD_PROMPT]);
 	});
 
-	it.each([
+	it.each<[Cause, string[]]>([
 		["UNKNOWN", [BOOT_UNREAD_PROMPT]],
 		["API_ERROR", [BOOT_PROMPT]],
 		["QUESTION", []],
@@ -2059,17 +2062,16 @@ describe("queueBootKilled (#3880)", () => {
 });
 
 describe("the resume step across a kill before the state write (#4157)", () => {
+	const buildBootKilled = (stamp?: number): StepResume<"bootKilled"> => ({
+		cause: "bootKilled",
+		at: NOW - MIN,
+		sessionId: "s",
+		cwd: "/",
+		tries: 0,
+		...(stamp === undefined ? {} : { resumeStartedAt: stamp }),
+	});
 	const killed = (stamp?: number) =>
-		buildRecord({
-			stepResume: {
-				cause: "bootKilled",
-				at: NOW - MIN,
-				sessionId: "s",
-				cwd: "/",
-				tries: 0,
-				...(stamp === undefined ? {} : { resumeStartedAt: stamp }),
-			},
-		});
+		buildRecord({ stepResume: buildBootKilled(stamp) });
 	const step = (
 		l: Launch,
 		over: Partial<BlockIo> = {},
@@ -2166,19 +2168,12 @@ describe("the resume step across a kill before the state write (#4157)", () => {
 	it("hands the resume the flags read when it was queued (#4098)", () => {
 		const flags = ["--model", "opus"];
 		const seen: unknown[] = [];
-		const l = killed();
-		step(
-			{
-				...l,
-				stepResume: { cause: "bootKilled", ...l.stepResume, flags },
-			} as Launch,
-			{
-				resumeOwnId: (_l, _prompt, target) => {
-					seen.push(target.flags);
-					return { failed: "exit 1" };
-				},
+		step(buildRecord({ stepResume: { ...buildBootKilled(), flags } }), {
+			resumeOwnId: (_l, _prompt, target) => {
+				seen.push(target.flags);
+				return { failed: "exit 1" };
 			},
-		);
+		});
 		expect(seen).toEqual([flags]);
 	});
 
@@ -2260,18 +2255,16 @@ describe("the resume step across a kill before the state write (#4157)", () => {
 });
 
 describe("the resume step for a session parked on a cleared repo hold (#3863)", () => {
+	const buildHoldCleared = (tries: number): StepResume<"holdCleared"> => ({
+		cause: "holdCleared",
+		at: NOW - MIN,
+		sessionId: "s-p",
+		cwd: "/",
+		tries,
+		hold: "abc",
+	});
 	const parked = (tries: number) =>
-		buildRecord({
-			sessionId: "s-p",
-			stepResume: {
-				cause: "holdCleared",
-				at: NOW - MIN,
-				sessionId: "s-p",
-				cwd: "/",
-				tries,
-				hold: "abc",
-			},
-		});
+		buildRecord({ sessionId: "s-p", stepResume: buildHoldCleared(tries) });
 	const step = (l: Launch, over: Partial<BlockIo> = {}) => {
 		const unparked: string[] = [];
 		const { io, calls } = fakeIo({
@@ -2418,15 +2411,14 @@ describe("the resume step for a session parked on a cleared repo hold (#3863)", 
 					};
 				},
 			});
-			const l = parked(0);
-			const stamped = {
-				...l,
+			const stamped = buildRecord({
+				sessionId: "s-p",
 				stepResume: {
-					...l.stepResume,
+					...buildHoldCleared(0),
 					resumeStartedAt: NOW - MIN,
 					resumeTo: "/home/u/.claude2",
 				},
-			} as Launch;
+			});
 			const [due] = resumableOf([stamped], { ...seen, io });
 			const out = resumeHeldLaunches(
 				[due],
@@ -2503,20 +2495,20 @@ describe("a boot's resumed session gone from the listing (#3880)", () => {
 describe("a block's resume across a kill before the state write (#4180)", () => {
 	const Seat = "/home/u/.claude3";
 	const Other = "/home/u/.claude2";
-	const limitHeld = {
+	const limitHeld: LimitHeld = {
 		at: NOW - 5 * MIN,
 		sessionId: "s-job42",
 		cwd: "/home/u/design-vault",
 		limit: { bar: "5-hour", resets: "2026-10-18T15:00:00Z" },
 	};
-	const apiBlocked = (over = {}) =>
+	const apiBlocked = (over: Partial<Launch> = {}) =>
 		buildRecord({
 			parked: true,
 			block: { cause: "API_ERROR", sub: "transient", since: NOW - 2 * MIN },
 			resumes: { tries: 1, triedAt: NOW - 10 * MIN, nextAt: NOW - 1000 },
 			...over,
 		});
-	const limitBlocked = (over = {}) =>
+	const limitBlocked = (over: Partial<Launch> = {}) =>
 		buildRecord({
 			sessionId: "s-job42",
 			parked: true,
@@ -2624,7 +2616,7 @@ describe("a block's resume across a kill before the state write (#4180)", () => 
 	});
 
 	describe("settled on the next tick", () => {
-		const apiStarted = (over = {}) =>
+		const apiStarted = (over: Partial<Launch> = {}) =>
 			apiBlocked({
 				resumeStarted: {
 					at: NOW - MIN,
@@ -2907,7 +2899,7 @@ describe("every route resumes from the cwd resumeTargetOf read (#4414)", () => {
 		});
 		return { ...r, out: out.launches };
 	}
-	const limitBlocked = (over = {}) =>
+	const limitBlocked = (over: Partial<Launch> = {}) =>
 		buildRecord({
 			root: "/home/u/design-vault",
 			sessionId: "s-own",
@@ -2991,7 +2983,7 @@ describe("every route resumes from the cwd resumeTargetOf read (#4414)", () => {
 			},
 		);
 		expect(held?.stepResume?.cwd).toBe(Own);
-		expectStepFromOwn(held as Launch);
+		expectStepFromOwn(held);
 	});
 
 	it("resumes a session a restart killed from the cwd it queued", () => {
@@ -3002,7 +2994,7 @@ describe("every route resumes from the cwd resumeTargetOf read (#4414)", () => {
 			NOW,
 		);
 		expect(queued?.stepResume?.cwd).toBe(Own);
-		expectStepFromOwn(queued as Launch);
+		expectStepFromOwn(queued);
 	});
 
 	it.each([
@@ -3040,19 +3032,20 @@ describe("every route resumes from the cwd resumeTargetOf read (#4414)", () => {
 			const resumed = limits(roundTrip(held), Later, full).out[0];
 			const failed = limits(roundTrip(resumed), Later, full, {
 				jobStateOf: () => null,
-			}).out[0] as Launch;
+			}).out[0];
 			expect(failed.limitHeld).not.toHaveProperty("resumedAt");
+			assert(failed.limitResumes);
 			const due = {
 				...failed,
 				limitResumes: { ...failed.limitResumes, nextAt: NOW },
-			} as Launch;
+			};
 			expect(limits(roundTrip(due), Later, full).cwds).toEqual([act]);
 		},
 	);
 });
 
 describe("a loop launch's API-error resume and the network and duplicate checks (#4815)", () => {
-	const resuming = (over = {}): Launch =>
+	const resuming = (over: Partial<Launch> = {}): Launch =>
 		buildRecord({
 			jobId: "p",
 			parked: true,
@@ -3220,7 +3213,7 @@ describe("a loop launch's API-error resume and the network and duplicate checks 
 			});
 			expect(logs(calls)).toEqual([Held]);
 			all.push(...calls);
-			l = out[0] as Launch;
+			l = out[0];
 			expect(l.resumes).toMatchObject({ tries, heldAt: NOW - 25 * MIN });
 			expect(l.resumes?.nextAt).toBeGreaterThan(now);
 			const early = blocks([l], stopped, "normal", {
@@ -3245,7 +3238,7 @@ describe("a loop launch's API-error resume and the network and duplicate checks 
 			triedAt: NOW,
 			nextAt: NOW + 4 * MIN,
 		});
-		let l = first.out[0] as Launch;
+		let l = first.out[0];
 		let agents = blocked;
 		const all: string[] = [];
 		const stops: number[] = [];
@@ -3257,7 +3250,7 @@ describe("a loop launch's API-error resume and the network and duplicate checks 
 				agents = stopped;
 				stops.push(tick);
 			}
-			l = out[0] as Launch;
+			l = out[0];
 		}
 		expect(stops).toEqual([RESUME_CAP - 1]);
 		expect(l.parkStopped).toBeDefined();

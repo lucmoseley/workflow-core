@@ -48,8 +48,13 @@ function loop(over: Partial<BlockIo> = {}) {
 			{
 				rows = [buildRow()],
 				reading = TRANSIENT,
-				launches = [] as Launch[],
+				launches = [],
 				barred = false,
+			}: {
+				rows?: Parameters<typeof actOnOutside>[1];
+				reading?: Reading;
+				launches?: Launch[];
+				barred?: boolean;
 			} = {},
 		) {
 			const seen = {
@@ -757,7 +762,7 @@ it("takes up no loop launch the reaper stopped", () => {
 		rows: stoppedRows(minutesAgo(20)),
 	});
 	l.entry(NOW - MIN);
-	l.tick(NOW, [{ jobId: "f1" } as Launch]);
+	l.tick(NOW, [buildRecord({ jobId: "f1" })]);
 	expect(l.readings()).toBe(0);
 	expect(l.calls).not.toContain("resume f1");
 });
@@ -798,7 +803,7 @@ it("takes up no reaped job of a launch's past session", () => {
 		rows: stoppedRows(minutesAgo(20)),
 	});
 	l.entry(NOW - MIN);
-	l.tick(NOW, [{ jobId: "c3", pastSessionIds: ["sess-f1"] } as Launch]);
+	l.tick(NOW, [buildRecord({ jobId: "c3", pastSessionIds: ["sess-f1"] })]);
 	expect(l.readings()).toBe(0);
 	expect(l.calls).not.toContain("resume f1");
 });

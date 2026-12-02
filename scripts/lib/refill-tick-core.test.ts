@@ -2017,7 +2017,7 @@ describe("a launch the harness ended on a synthetic reply, through the tick (#53
 });
 
 describe("a billing stop through the tick (#5479)", () => {
-	const billing = (over: Record<string, unknown> = {}) =>
+	const billing = (over: Partial<Launch> = {}) =>
 		buildRecord({
 			seat: SEAT,
 			block: {
@@ -2041,9 +2041,18 @@ describe("a billing stop through the tick (#5479)", () => {
 				],
 				why: null,
 			}),
-			readCause: (l) => {
-				const { since: _, ...reading } = (l as Launch).block ?? {};
-				return reading as never;
+			readCause: (ref) => {
+				const block = launches.find((l) => l.jobId === ref.jobId)?.block;
+				if (block?.cause !== "API_ERROR" || !block.sub)
+					return {
+						cause: "UNKNOWN",
+						why: `no API_ERROR block on ${ref.jobId}`,
+					};
+				return {
+					cause: "API_ERROR",
+					sub: block.sub,
+					...(block.billing ? { billing: true } : {}),
+				};
 			},
 		});
 		const { decision } = await tickOf(io, buildControl(), true);
@@ -2076,7 +2085,7 @@ describe("a billing stop through the tick (#5479)", () => {
 			buildRecord({
 				seat: SEAT,
 				block: { cause: "API_ERROR", sub: "auth", since: NOW },
-			}) as Launch,
+			}),
 		],
 		[
 			"a billing stop whose latest try is past the skip",

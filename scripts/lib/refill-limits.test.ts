@@ -32,6 +32,7 @@ const DAY = 24 * 60 * MIN;
 const DV = "/home/u/design-vault";
 const LIMIT_HOLD_BOUND_DAYS = 8;
 const LIMIT_PARK_CAP = 2;
+type Held = import("./refill-limits.js").LimitHeld;
 
 describe("the acts on a limit-blocked launch (#3735)", () => {
 	const Seat = "/home/u/.claude3";
@@ -56,20 +57,20 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 		sessionResets: "2026-10-18T15:00:00Z",
 		fits: null,
 	});
-	const LimitHeld = {
+	const LimitHeld: Held = {
 		at: Since,
 		sessionId: "s-job42",
 		cwd: "/home/u/design-vault",
 		limit: { bar: "5-hour", resets: "2026-10-18T15:00:00Z" },
 	};
-	const blocked = (over: Record<string, unknown> = {}) =>
+	const blocked = (over: Partial<Launch> = {}) =>
 		buildRecord({
 			sessionId: "s-job42",
 			parked: true,
 			block: { cause: "LIMIT", since: Since },
 			...over,
 		});
-	const held = (over: Record<string, unknown> = {}) =>
+	const held = (over: Partial<Launch> = {}) =>
 		blocked({ limitHeld: LimitHeld, ...over });
 
 	function limits(
@@ -162,7 +163,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 					block: { cause: "LIMIT" },
 					limitHeld: { at: NOW, sessionId: "s", cwd: "/", limit: { bar } },
 				});
-				expect(isHeld(launches[0] as Launch)).toBe(true);
+				expect(isHeld(launches[0])).toBe(true);
 			},
 		);
 
@@ -252,7 +253,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 				failed: "not confirmed: job42 reads x",
 			},
 		});
-		expect(isHeld(launches[0] as Launch)).toBe(true);
+		expect(isHeld(launches[0])).toBe(true);
 		expect(slots).toBe(1);
 		expect(logs(calls).join("\n")).toContain("not confirmed: job42 reads x");
 		expect(comments(calls)[0]).toContain("not confirmed: job42 reads x");
@@ -286,7 +287,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 			{ launches, calls, slots }: ReturnType<typeof limits>,
 			why: string,
 		) {
-			const parked = launches[0] as Launch;
+			const parked = launches[0];
 			expect(parked).toMatchObject({ parkStopped: NOW, finishedAt: null });
 			expect(parked).not.toHaveProperty("limitHeld");
 			expect(isHeld(parked)).toBe(false);
@@ -395,18 +396,18 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 				seats: otherSeat,
 				seatListRead: false,
 			});
-			expect(isHeld(launches[0] as Launch)).toBe(true);
+			expect(isHeld(launches[0])).toBe(true);
 			expect(comments(calls)).toEqual([]);
 		});
 
 		it("parks on the tick after the failure that reaches the cap", () => {
 			const io = { resumeStopped: () => ({ failed: "still failing" }) };
 			const failed = limits([failedTo(RESUME_CAP - 1)], [], { io });
-			expect(isHeld(failed.launches[0] as Launch)).toBe(true);
+			expect(isHeld(failed.launches[0])).toBe(true);
 			expect(failed.launches[0]?.limitHeld).toMatchObject({
 				failedTries: RESUME_CAP,
 			});
-			const next = limits(failed.launches as Launch[], [], { io });
+			const next = limits(failed.launches, [], { io });
 			expect(next.launches[0]).toMatchObject({ parkStopped: NOW });
 		});
 
@@ -453,11 +454,11 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 				[],
 			);
 			const reheld = limits(
-				[{ ...settled[0], block: blocked().block } as Launch],
+				[{ ...settled[0], block: blocked().block }],
 				[buildAgent("job42", "blocked")],
 				{ seats: [fiveHourFull] },
 			);
-			expect(isHeld(reheld.launches[0] as Launch)).toBe(true);
+			expect(isHeld(reheld.launches[0])).toBe(true);
 			expect(reheld.launches[0]?.limitHeld).not.toHaveProperty("failedTries");
 		});
 
@@ -492,7 +493,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 			let resumes = 0;
 			for (let i = 0; i < ticks; i += 1) {
 				const out = limits([launch], live, { now, io });
-				launch = out.launches[0] as Launch;
+				launch = out.launches[0];
 				resumes += out.calls.filter((c) => c.startsWith("confirmed")).length;
 				if (launch.parkStopped !== undefined) break;
 				[launch] = markParked(
@@ -556,7 +557,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 				},
 			);
 			expect(first.launches[0]?.limitResumes).toMatchObject({ dryResumes: 3 });
-			const next = limits(first.launches as Launch[], [], {
+			const next = limits(first.launches, [], {
 				seats: [fiveHourFull],
 				io,
 			});
@@ -608,7 +609,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 		});
 
 		describe("the park's count of limit-cap parks in a row (#3804)", () => {
-			const buildLaunchAtResumeCap = (over: Record<string, unknown> = {}) =>
+			const buildLaunchAtResumeCap = (over: Partial<Launch> = {}) =>
 				blocked({ limitResumes: buildDryResumes(RESUME_CAP), ...over });
 			const parkOf = (launch: Launch, io: Partial<BlockIo> = {}) => {
 				const counts: (number | undefined)[] = [];
@@ -683,7 +684,12 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 					[
 						blocked({
 							limitParks: 1,
-							limitHeld: { at: NOW - MIN, sessionId: "s1", cwd: "/r" },
+							limitHeld: {
+								...LimitHeld,
+								at: NOW - MIN,
+								sessionId: "s1",
+								cwd: "/r",
+							},
 						}),
 					],
 					[],
@@ -754,7 +760,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 			expect(launches[0]).not.toHaveProperty("parkStopped");
 			expect(comments(calls)).toEqual([]);
 			expect(logs(calls).join("\n")).toContain("seat busy");
-			const parked = limits(launches as Launch[], live);
+			const parked = limits(launches, live);
 			expect(parked.launches[0]).toMatchObject({ parkStopped: NOW });
 			expect(parked.liveChange).toBe(-1);
 		});
@@ -771,7 +777,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 				},
 			});
 			expect(launches[0]?.limitHeld).not.toHaveProperty("resumedAt");
-			expect(isHeld(launches[0] as Launch)).toBe(true);
+			expect(isHeld(launches[0])).toBe(true);
 			expect(comments(calls)[0]).toContain(
 				"state failed after its resume: source not found",
 			);
@@ -783,7 +789,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 			const { launches } = limits([resumed()], [], {
 				io: { jobStateOf: () => null },
 			});
-			expect(isHeld(launches[0] as Launch)).toBe(true);
+			expect(isHeld(launches[0])).toBe(true);
 		});
 
 		it("is let go on any other reading, for the listing to judge", () => {
@@ -898,10 +904,11 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 	});
 
 	describe("a stop's line for a held launch", () => {
-		const text = (limitHeld: object) =>
-			buildHeldStopText(
-				held({ limitHeld: { ...LimitHeld, ...limitHeld } }) as never,
-			);
+		const text = (limitHeld: Partial<Held>) =>
+			buildHeldStopText({
+				...held(),
+				limitHeld: { ...LimitHeld, ...limitHeld },
+			});
 
 		it("names the session, its seat, and how long its ticket is held", () => {
 			const line = text({ ledgerHeldUntil: NOW + DAY });
@@ -1109,12 +1116,12 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 		const first = limits([blocked()], [buildAgent("job42", "blocked")], {
 			seats: [fiveHourFull],
 		});
-		expect(isHeld(first.launches[0] as Launch)).toBe(true);
-		const waiting = limits(first.launches as Launch[], [], {
+		expect(isHeld(first.launches[0])).toBe(true);
+		const waiting = limits(first.launches, [], {
 			seats: [fiveHourFull],
 		});
 		expect(waiting.calls).toEqual([]);
-		const reset = limits(first.launches as Launch[], []);
+		const reset = limits(first.launches, []);
 		expect(reset.calls).toContain(`confirmed ${Seat} s ${LIMIT_PROMPT}`);
 		expect(reset.launches[0]).toMatchObject({ limitHeld: { resumedAt: NOW } });
 	});
@@ -1136,7 +1143,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 			spentUntil: null,
 			why: null,
 		});
-		const weekly = (over: Record<string, unknown> = {}) =>
+		const weekly = (over: Partial<Launch> = {}) =>
 			blocked({
 				limitHeld: { ...LimitHeld, limit: { bar: "weekly", resets: null } },
 				...over,
@@ -1258,7 +1265,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 						why: COPY_WHY,
 					}),
 				},
-			}).launches as Launch[];
+			}).launches;
 			expect(moved[0]).toMatchObject({ jobId: "copy1", keyVar: "K3" });
 			const { launches, calls } = limits(moved, [], {
 				seats: [weekFull(Seat)],
@@ -1288,7 +1295,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 						why: COPY_WHY,
 					}),
 				},
-			}).launches as Launch[];
+			}).launches;
 			const removed: string[] = [];
 			const { launches } = limits(moved, [], {
 				seats: [weekFull(Seat)],
@@ -1370,7 +1377,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 				[blocked({ reason: "last typed on" })],
 				[buildAgent("job42", "blocked")],
 				{ seats: [fiveHourFull, other()] },
-			).launches as Launch[];
+			).launches;
 			const { launches, calls } = limits(moved, [], {
 				seats: [fiveHourFull, other()],
 				io: { jobStateOf: () => ({ state: "failed", detail: "nope" }) },
@@ -1386,7 +1393,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 		it("settles a move that took, and stops address its new seat", () => {
 			const moved = limits([blocked()], [buildAgent("job42", "blocked")], {
 				seats: [fiveHourFull, other()],
-			}).launches as Launch[];
+			}).launches;
 			const { launches, calls } = limits(moved, [], {
 				seats: [fiveHourFull, other()],
 			});
@@ -1395,7 +1402,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 			expect(launches[0]).not.toHaveProperty("limitHeld");
 			const stops: string[] = [];
 			const again = limits(
-				[{ ...launches[0], parked: true, block: blocked().block } as Launch],
+				[{ ...launches[0], parked: true, block: blocked().block }],
 				[buildAgent("job42", "blocked")],
 				{
 					seats: [fiveHourFull, { ...fiveHourFull, seat: "/other" }],
@@ -1429,7 +1436,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 		it("stops a resume that reads failed a tick on, before going back", () => {
 			const moved = limits([blocked()], [buildAgent("job42", "blocked")], {
 				seats: [fiveHourFull, other()],
-			}).launches as Launch[];
+			}).launches;
 			const stops: string[] = [];
 			limits(moved, [], {
 				seats: [fiveHourFull, other()],
