@@ -325,10 +325,15 @@ function parseTarget(rest, words, i) {
 	return { target, w: "", next: i + 1 };
 }
 
-/** @typedef {{ spans: string[], subshellNext: boolean, caseWord: boolean }} SegmentPlace */
+/** @typedef {{ spans: string[], subshellNext: boolean, caseWord: boolean, namesFunction: boolean }} SegmentPlace */
 
 /** @type {SegmentPlace} */
-const UNPLACED_SEGMENT = { spans: [], subshellNext: false, caseWord: false };
+const UNPLACED_SEGMENT = {
+	spans: [],
+	subshellNext: false,
+	caseWord: false,
+	namesFunction: false,
+};
 
 /**
  * @param {string} segment
@@ -346,11 +351,15 @@ function commandWords(
 		tokens.map((t) => t.index),
 		noRedirects,
 	);
-	const { at: assignStart, keywordStripped } =
+	const { at: assignStart, namesOnly } =
 		bare || place.caseWord
-			? { at: 0, keywordStripped: false }
+			? { at: 0, namesOnly: false }
 			: commandHead(words, place);
-	if (place.caseWord || HEADER_OPENERS.has(words[assignStart] ?? ""))
+	if (
+		place.caseWord ||
+		namesOnly ||
+		HEADER_OPENERS.has(words[assignStart] ?? "")
+	)
 		return {
 			words,
 			starts,
@@ -361,12 +370,7 @@ function commandWords(
 			ran: false,
 		};
 	let wi = assignStart;
-	while (
-		!keywordStripped &&
-		wi < words.length &&
-		ASSIGNMENT_RE.test(words[wi] ?? "")
-	)
-		wi++;
+	while (wi < words.length && ASSIGNMENT_RE.test(words[wi] ?? "")) wi++;
 	const assignEnd = wi;
 	if (!bare) wi = skipExec(words, wi);
 	return {
@@ -2389,11 +2393,17 @@ const isSubshellNext = ({ segments, lifted }, segIdx) =>
 	segments[segIdx + 1] === SCOPE_OPEN &&
 	!lifted[segIdx + 1];
 
+/** @param {Parsed} parsed @param {number} segIdx */
+const isFunctionName = ({ segments }, segIdx) =>
+	segments[segIdx + 3] === SCOPE_CLOSE &&
+	functionParens(segments, segIdx + 3).kind === "function";
+
 /** @param {Parsed} parsed @param {number} segIdx @returns {SegmentPlace} */
 const buildSegmentPlace = (parsed, segIdx) => ({
 	spans: parsed.spans,
 	subshellNext: isSubshellNext(parsed, segIdx),
 	caseWord: caseWordMarks(parsed)[segIdx] ?? false,
+	namesFunction: isFunctionName(parsed, segIdx),
 });
 
 /** @type {WeakMap<Parsed, boolean[]>} */
@@ -2602,6 +2612,7 @@ function commandHead(words, place) {
 		opens,
 		defines,
 		keywordStripped,
+		namesOnly: keywordStripped || place.namesFunction,
 		at,
 		words: words.slice(at),
 	};
