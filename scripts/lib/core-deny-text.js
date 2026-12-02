@@ -22,7 +22,7 @@ const OPENERS = "([{";
 const CLOSERS = ")]}";
 
 const DECIDE_FROM_RE =
-	/(?:^|\})[^{}]*\{(?=[^}]*\bdecide\b)[^}]*\}\s*=\s*require\(\s*["'](\.\/lib\/[\w.-]+)["']\s*\)/;
+	/(?:^|\})[^{}]*\{(?=[^}]*\bdecide\b)[^}]*\}\s*(?:=\s*require\(\s*|from\s*)["'](\.\/lib\/[\w.-]+)["']/;
 
 /**
  * @param {string} literal

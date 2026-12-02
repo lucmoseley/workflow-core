@@ -9,7 +9,11 @@ const { runCheck } = require("./lib/check.js");
 const { readCommit } = require("./lib/commit-sha.js");
 const { escapeRe, requiredGroup } = require("./lib/regex-group.mts");
 const { readRuleTextOr } = require("./lib/rule-text");
-const { COLLECTED_TEST } = require("./lib/test-kind.mts");
+const {
+	COLLECTED_TEST,
+	isTestKind,
+	JS_EXT_SOURCE,
+} = require("./lib/test-kind.mts");
 const { gitReader, spawnGitSync, GIT_TIMEOUT_MS } = require("./lib/git.js");
 const { CONFIG_PATH } = require("./lib/workflow-core-config.js");
 const { MANIFEST_REL } = require("./lib/guard-cores.js");
@@ -22,7 +26,9 @@ const { MANIFEST_REL } = require("./lib/guard-cores.js");
 const WEAKENS_LINE = /^\s*Weakens:\s*(\S.*|)$/i;
 const WORKFLOW = /^\.github\/workflows\/[^/]+\.ya?ml$/;
 const STAND_DOWN = /^WFC_[A-Z0-9_]+_OFF$/;
-const GUARD_SCRIPT = /^scripts\/(guard-[\w-]+)\.js$/;
+const GUARD_SCRIPT = new RegExp(
+	String.raw`^scripts\/(guard-[\w-]+)${JS_EXT_SOURCE}$`,
+);
 
 const GATE_COMMANDS = [
 	/(?:^|[^\w-])((?:check|guard)-[\w.-]*\w)/g,
@@ -306,7 +312,10 @@ function parseWeakensLines(message) {
  */
 function weakenings(ctx, changes) {
 	const found = changes.flatMap((change) => {
-		const script = change.deleted ? GUARD_SCRIPT.exec(change.path) : null;
+		const script =
+			change.deleted && !isTestKind(change.path)
+				? GUARD_SCRIPT.exec(change.path)
+				: null;
 		if (script)
 			return [
 				{
