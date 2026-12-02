@@ -19,10 +19,10 @@ const isCoreSource = (hostRoot) =>
  * @param {string} hostRoot
  */
 function standardsBase(coreRoot, hostRoot) {
+	const coreBase = `${coreRoot}/${BASE_REL}`;
+	if (hostRoot === coreRoot) return coreBase; // #6334
 	const hostBase = `${hostRoot}/${BASE_REL}`;
-	return isCoreSource(hostRoot) && isFile(hostBase)
-		? hostBase
-		: `${coreRoot}/${BASE_REL}`;
+	return isCoreSource(hostRoot) && isFile(hostBase) ? hostBase : coreBase;
 }
 
 /**
