@@ -123,7 +123,7 @@ const RUNNER_RERUNS = 2;
  * @typedef {RunVerdict
  *   | {kind: "runner", run: number, attempt: number, reason: string}
  *   | {kind: "jobless", run: number, reason: string}
- *   | {kind: "gate", run: number, reason: string, timed: Timed}}
+ *   | {kind: "suitePassed", run: number, reason: string, timed: Timed}}
  *   SuiteRunVerdict
  * @typedef {{databaseId: number, displayTitle: string,
  *   conclusion: string|null}} NamedRun
@@ -210,7 +210,7 @@ function runVerdict(sha, on, after) {
 	}
 	if (run.conclusion !== "failure")
 		return { kind: "unknown", reason: `run ${id} ended ${run.conclusion}` };
-	const unfailed = unfailedJobs(id, jobs, suiteStep);
+	const unfailed = unfailedVerdict(id, jobs, suiteStep);
 	if (unfailed !== null) return unfailed;
 	const failed = jobs.filter((j) => j.conclusion === "failure");
 	if (fallsBack && failed.length > 0 && !failed.some(hasStartedStep))
@@ -233,9 +233,9 @@ function runVerdict(sha, on, after) {
  * @param {number} id
  * @param {readonly Job[]} jobs
  * @param {string} suiteStep
- * @returns {Extract<SuiteRunVerdict, {kind: "gate" | "jobless"}>|null}
+ * @returns {Extract<SuiteRunVerdict, {kind: "suitePassed" | "jobless"}>|null}
  */
-function unfailedJobs(id, jobs, suiteStep) {
+function unfailedVerdict(id, jobs, suiteStep) {
 	const others = jobs.filter((j) => j.name !== SUITE_PASSED_JOB);
 	if (
 		!others.every(
@@ -243,11 +243,13 @@ function unfailedJobs(id, jobs, suiteStep) {
 		)
 	)
 		return null;
-	return jobs.some(
+	const verdictJob = jobs.filter(
 		(j) => j.name === SUITE_PASSED_JOB && j.conclusion === "failure",
-	)
+	);
+	if (verdictJob.length > 0 && runnerFault(verdictJob) !== null) return null;
+	return verdictJob.length > 0
 		? {
-				kind: "gate",
+				kind: "suitePassed",
 				run: id,
 				reason: `run ${id} failed only at its ${SUITE_PASSED_JOB} job`,
 				timed: timing(jobs, suiteStep),
@@ -768,11 +770,10 @@ function settle(v) {
 const offActions = (reason) => ({ kind: "unknown", reason, offActions: true });
 
 /**
- * #6416
- * @param {Extract<SuiteRunVerdict, {kind: "gate"}>} v
+ * @param {Extract<SuiteRunVerdict, {kind: "suitePassed"}>} v
  * @returns {AskVerdict}
  */
-const gateRed = ({ run, timed }) => ({
+const buildSuitePassedRed = ({ run, timed }) => ({
 	kind: "red",
 	files: [],
 	run,
@@ -799,11 +800,12 @@ async function suiteVerdict(
 		(err) => unreadable(suite.workflow, err),
 		suite,
 	);
-	if (v.kind === "jobless" || v.kind === "gate") {
+	// #6416
+	if (v.kind === "suitePassed" && !suite.fallsBack && (repushed || after > 0))
+		return buildSuitePassedRed(v);
+	if (v.kind === "jobless" || v.kind === "suitePassed") {
 		if (repushed)
-			return v.kind === "gate"
-				? gateRed(v)
-				: offActions(`${v.reason}, after ${suite.branch} was pushed again`);
+			return offActions(`${v.reason}, after ${suite.branch} was pushed again`);
 		return repushedOverRunVerdict(sha, suite, { bound: v.run, why: v.reason });
 	}
 	if (v.kind !== "runner") return settle(v);

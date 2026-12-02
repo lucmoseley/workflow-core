@@ -536,6 +536,56 @@ it("reads a run red only at Suite passed again after the ref is pushed again as 
 	expect(r.reran).toEqual([]);
 });
 
+it("reads a run red only at Suite passed again after GitHub reruns it as a red at that job, pushing the ref no further (#6416)", async () => {
+	const r = queueReads([
+		() => [buildRun(4, "failure")],
+		() => [buildRun(4, "failure", { attempt: 2 })],
+	]);
+	r.jobsOf = () => [
+		...shards("success"),
+		{ name: "Suite passed", conclusion: "failure" },
+	];
+	expect(await queueOf(r).verdict(BATCH0, SHA, [], true)).toEqual({
+		kind: "red",
+		files: [],
+		run: 4,
+		jobs: ["Suite passed"],
+	});
+	expect(r.reran).toEqual([4]);
+	expect(r.repushed).toEqual([]);
+});
+
+it("reruns a run whose Suite passed job failed at a runner step, never reading it as red at that job (#6416)", async () => {
+	const r = reads(
+		[
+			() => [buildRun(5, "failure")],
+			() => [buildRun(5, "success", { attempt: 2 })],
+		],
+		[
+			...shards("success"),
+			{
+				name: "Suite passed",
+				conclusion: "failure",
+				steps: [{ name: "Set up job", conclusion: "failure" }],
+			},
+		],
+	);
+	r.jobsOf = (_run: number) =>
+		r.reran.length === 0
+			? [
+					...shards("success"),
+					{
+						name: "Suite passed",
+						conclusion: "failure",
+						steps: [{ name: "Set up job", conclusion: "failure" }],
+					},
+				]
+			: [...shards("success"), SUITE_PASSED];
+	expect(await verdictOf(r)).toEqual({ kind: "green", run: 5 });
+	expect(r.reran).toEqual([5]);
+	expect(r.repushed).toEqual([]);
+});
+
 it("reads a failed run whose job was cancelled as red, a hang being the code's (#4827)", async () => {
 	const r = reads(
 		[() => [buildRun(5, "failure")]],
@@ -2050,6 +2100,22 @@ it("tests locally an adopter's whole run that judges no code after the ref is pu
 	expect(await b.tester.verdict(BATCH0, SHA)).toEqual({ kind: "green" });
 	expect(b.lines).toEqual([
 		"lander: batch 0 at aaaaaaaaa tested locally: run 5 failed only at its Suite passed job, and no run followed lander/batch-0 pushed again",
+	]);
+});
+
+it("tests locally an adopter's run red only at Suite passed after the ref is pushed again, its Suite passed judging no code (#6416)", async () => {
+	const r = queueReads([
+		() => [buildRun(5, "failure")],
+		() => [buildRun(9, "failure"), buildRun(5, "failure")],
+	]);
+	r.jobsOf = () => [
+		...shards("success"),
+		{ name: "Suite passed", conclusion: "failure", steps: [] },
+	];
+	const a = adopterOf(r);
+	expect(await a.tester.verdict(BATCH0, SHA)).toEqual({ kind: "green" });
+	expect(a.lines).toEqual([
+		"lander: batch 0 at aaaaaaaaa tested locally: run 9 failed only at its Suite passed job, after lander/batch-0 was pushed again",
 	]);
 });
 
