@@ -19,7 +19,13 @@ const {
 	readRange,
 	renderRange,
 } = require("./lib/commit-range");
-const { gh, ghJson, parseErrLine, parseGhFailureReason } = require("./lib/gh");
+const {
+	gh,
+	ghJson,
+	parseErrLine,
+	parseGhFailureReason,
+	unreachableRemedy,
+} = require("./lib/gh");
 const { openTrackingIssue } = require("./lib/tracking-issue");
 const { scriptPath } = require("./lib/script-path");
 const VERDICT_JOB = "Suite passed";
@@ -746,7 +752,8 @@ function readBranchRuns(ctx, branch, deadline) {
 	} catch (e) {
 		if (parseGhFailureReason(e) === "unreachable")
 			ctx.skip(
-				`could not ask GitHub for runs on ${branch} (GitHub unreachable: ${parseErrLine(e)}).`,
+				`could not ask GitHub for runs on ${branch} (GitHub unreachable: ${parseErrLine(e)}).\n` +
+					`      ${unreachableRemedy(e)}`,
 			);
 		return ctx.broken(
 			`could not ask GitHub for runs on ${branch}, and GitHub was reachable —\n` +

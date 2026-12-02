@@ -514,14 +514,16 @@ describe("a check that cannot see CI never claims all-clear (mantahostels#143)",
 		expect(r.status).toBe(2);
 	});
 
-	it("says BROKEN, not SKIP, when a gh call times out (mantahostels#2134)", () => {
+	it("says SKIP, naming the timeout, when a gh call times out, as it does when GitHub is unreachable (#6208)", () => {
 		stubGhScript(sb.dir, "#!/bin/sh\nsleep 12\n");
 
 		const r = check([]);
-		expect(r.stderr).toContain("BROKEN");
-		expect(r.stderr).toContain("ETIMEDOUT");
-		expect(r.stderr).not.toContain("SKIP");
-		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("SKIP");
+		expect(r.stderr).toContain("did not answer within the timeout");
+		expect(r.stderr).not.toContain("BROKEN");
+		expect(r.stderr).not.toContain("GitHub was reachable");
+		expect(r.stdout).not.toContain("OK:");
+		expect(r.status).toBe(0);
 	});
 
 	it("still reports a broken check under --notify, where a skip stays quiet", () => {

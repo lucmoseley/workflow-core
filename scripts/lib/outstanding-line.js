@@ -337,9 +337,8 @@ function runQuery(query, timeoutMs, run = gh) {
 			)?.data,
 		);
 		if (data) return { data };
-		const code = caught(e).code;
 		const kind =
-			code === "ETIMEDOUT" || parseGhFailureReason(e) === "unreachable"
+			parseGhFailureReason(e) === "unreachable"
 				? "GitHub unreachable"
 				: "the GitHub read failed";
 		return { failed: `${kind} (${parseErrLine(e)})`, kind };
