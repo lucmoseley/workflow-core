@@ -15,6 +15,7 @@ describe("parseFiledLine", () => {
 		expect(parseFiledLine(stdout)).toEqual({
 			line: "Filed #4504: https://github.com/o/r/issues/4504",
 			n: 4504,
+			url: "https://github.com/o/r/issues/4504",
 		});
 	});
 
@@ -26,10 +27,10 @@ describe("parseFiledLine", () => {
 });
 
 describe("findFiledLine", () => {
-	it("reads the Filed line and its number", () => {
+	it("reads the Filed line, its number and its URL", () => {
 		expect(
 			findFiledLine(`${buildFiledLine(7, "https://x/7")}\nlabels: x\n`),
-		).toEqual({ line: "Filed #7: https://x/7", n: 7 });
+		).toEqual({ line: "Filed #7: https://x/7", n: 7, url: "https://x/7" });
 	});
 
 	it("returns null where no Filed line was printed, a bare `Filed #<n>` included", () => {

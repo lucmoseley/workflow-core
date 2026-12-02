@@ -4,7 +4,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { asidePid, writeFileAtomic } from "./atomic-write.js";
+import {
+	asidePid,
+	createFileExclusive,
+	writeFileAtomic,
+} from "./atomic-write.js";
 
 let dir: string;
 let file: string;
@@ -67,6 +71,23 @@ describe("writeFileAtomic", () => {
 		}
 		expect(fs.readFileSync(nested, "utf8")).toBe("s");
 		expect(fs.statSync(nested).mode & 0o777).toBe(0o640);
+	});
+});
+
+describe("createFileExclusive", () => {
+	it("creates the file whole and leaves no aside", () => {
+		const fresh = path.join(dir, "fresh.json");
+		createFileExclusive(fresh, "whole\n");
+		expect(fs.readFileSync(fresh, "utf8")).toBe("whole\n");
+		expect(fs.readdirSync(dir).sort()).toEqual(["fresh.json", "record.json"]);
+	});
+
+	it("throws EEXIST over an existing file, leaving it and no aside", () => {
+		expect(() => createFileExclusive(file, "new\n")).toThrow(
+			expect.objectContaining({ code: "EEXIST" }),
+		);
+		expect(fs.readFileSync(file, "utf8")).toBe("old\n");
+		expect(fs.readdirSync(dir)).toEqual(["record.json"]);
 	});
 });
 
