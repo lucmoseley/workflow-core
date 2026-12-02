@@ -18,6 +18,11 @@ export const COMMAND_OPENING_WORDS = [
 
 export const TIME_OPTIONS = ["-p", "--"];
 
+export const REDIRECT_START = /[<>]|&>/;
+
+const isRedirectStart = (c: string, next: string): boolean =>
+	(c + next).search(REDIRECT_START) === 0;
+
 type Next = "command" | "name" | "argument";
 
 type ParenRole = "body" | "pattern";
@@ -67,7 +72,7 @@ export class BodyWords {
 			const c = text.charAt(j);
 			if (c === "#" && !this.word) this.inComment = true;
 			else if (BLANKS.includes(c)) this.endWord();
-			else if (this.closesCaseBefore(c, text.charAt(j + 1))) {
+			else if (this.isEsacBeforeRedirect(c, text.charAt(j + 1))) {
 				this.endWord();
 				j--;
 			} else if (";&|".includes(c) && !this.isRedirect(c, text.charAt(j + 1)))
@@ -76,13 +81,12 @@ export class BodyWords {
 		}
 	}
 
-	closesCaseBefore(c: string, next: string): boolean {
-		const redirect = "<>".includes(c) || (c === "&" && next === ">");
-		return redirect && this.bare && this.word === "esac";
+	isEsacBeforeRedirect(c: string, next: string): boolean {
+		return isRedirectStart(c, next) && this.bare && this.word === "esac";
 	}
 
 	isRedirect(c: string, next: string): boolean {
-		return /[<>]$/.test(this.word) || (c === "&" && next === ">");
+		return /[<>]$/.test(this.word) || isRedirectStart(c, next);
 	}
 
 	markQuoted(c: string): void {
@@ -95,7 +99,7 @@ export class BodyWords {
 		this.bare = true;
 	}
 
-	atCommandLevel(): boolean {
+	isAtCommandLevel(): boolean {
 		const own = this.ownCase();
 		return !own || own.at === "arm";
 	}
@@ -110,7 +114,7 @@ export class BodyWords {
 	endLine(): void {
 		this.inComment = false;
 		this.named = false;
-		if (this.atCommandLevel()) this.next = "command";
+		if (this.isAtCommandLevel()) this.next = "command";
 	}
 
 	takeWord(word: string | null): void {
@@ -168,7 +172,7 @@ export class BodyWords {
 			this.setCase(buildPatternStart());
 			return run.length - 1;
 		}
-		if (this.atCommandLevel()) this.next = "command";
+		if (this.isAtCommandLevel()) this.next = "command";
 		return 0;
 	}
 
