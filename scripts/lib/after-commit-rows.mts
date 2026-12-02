@@ -65,7 +65,7 @@ function spawnIn(
 	return { exit: r.status ?? 2, stdout: r.stdout, stderr: r.stderr };
 }
 
-const notice = (text: string): AfterResult => ({
+const buildNotice = (text: string): AfterResult => ({
 	exit: 0,
 	stdout: "",
 	stderr: `after-commit: ${text}`,
@@ -79,7 +79,7 @@ function typecheckRow(io: AfterIo): AfterResult {
 			rev: io.readCommitted(),
 		});
 	} catch (err) {
-		return notice(
+		return buildNotice(
 			`the committed config could not be read, so nothing type-checked this commit: ${caught(err).message}\n`,
 		);
 	}
@@ -92,7 +92,7 @@ function typecheckRow(io: AfterIo): AfterResult {
 	);
 	if (r.exit === 0) return r;
 	if (r.exit === SUITE_NOT_RUN_EXIT)
-		return notice(
+		return buildNotice(
 			`\`${command}\` was refused before it ran (exit ${SUITE_NOT_RUN_EXIT}), so nothing type-checked this commit:\n${r.stdout}`,
 		);
 	const sid = fromEnv(io.env);
@@ -100,12 +100,12 @@ function typecheckRow(io: AfterIo): AfterResult {
 		recordRed(io.cwd, sid, { command, output: r.stdout });
 		return SILENT;
 	}
-	return notice(
+	return buildNotice(
 		`\`${command}\` is RED on the committed tree — reporting only, the commit stands. ci.yml's Typecheck step is the gate.\n${r.stdout}`,
 	);
 }
 
-const checkerRow = (
+const buildCheckerRow = (
 	id: string,
 	script: string,
 	at: (io: AfterIo) => { args: string[]; cwd: string },
@@ -169,7 +169,7 @@ const AFTER_ROWS: AfterRow[] = [
 		policy: "warn",
 		run: typecheckRow,
 	},
-	checkerRow(
+	buildCheckerRow(
 		"user-settings-drift",
 		"scripts/check-user-settings-drift.js",
 		(io) => ({
@@ -177,10 +177,14 @@ const AFTER_ROWS: AfterRow[] = [
 			cwd: io.cwd,
 		}),
 	),
-	checkerRow("code-standards", "scripts/check-code-standards.js", (io) => ({
-		args: ["--touching", parentOf(io), "--warn"],
-		cwd: io.committedTree(),
-	})),
+	buildCheckerRow(
+		"code-standards",
+		"scripts/check-code-standards.js",
+		(io) => ({
+			args: ["--touching", parentOf(io), "--warn"],
+			cwd: io.committedTree(),
+		}),
+	),
 ];
 
 function readCommitPaths(io: HookIo, commit: string): StagedEntry[] {
