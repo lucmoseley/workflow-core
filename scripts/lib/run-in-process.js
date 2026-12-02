@@ -41,7 +41,11 @@
  *   1. A CLEAN MODULE REGISTRY. Re-created here by purging every cached repo
  *      module before each call, so module-level state (a memoised read, a lazy
  *      singleton) starts empty. node_modules is left cached — that is where
- *      the time saved lives.
+ *      the time saved lives. Node's ESM cache cannot be purged, so each purge
+ *      also starts a new generation, under which repo ES modules load afresh;
+ *      each call's ES modules stay in memory until the test process ends,
+ *      and their `import.meta.url` and stack frames carry `?wfc-gen=<n>`.
+ *      An ES module entry cannot be re-run, so it is refused: spawn it.
  *   2. A CLEAN PROCESS. Everything patched here is global for the duration, so
  *      the call must be the only thing running: no `describe.concurrent`, no
  *      `it.concurrent`, no overlapping async work in the same file. Enforced
@@ -83,6 +87,7 @@ const { Console } = require("node:console");
 const fs = require("node:fs");
 const Module = require("node:module");
 const path = require("node:path");
+const { pathToFileURL } = require("node:url");
 const { Writable } = require("node:stream");
 const { TEST_TIMEOUT_MS } = require("./test-ceiling");
 const { caught } = require("./caught.js");
@@ -141,14 +146,131 @@ const isHolder = (claim) => slot[CLAIM] === claim;
 function releaseClaim(claim, restore) {
 	if (!isHolder(claim)) return [];
 	slot[CLAIM] = null;
+	endGeneration();
 	return restore();
+}
+
+const GENERATION = Symbol.for("wfc.run-in-process.generation");
+const GEN_TAG = ".wfc-gen-";
+const GEN_QUERY = "wfc-gen";
+const ESM_EXT = /\.m[jt]s$/;
+
+/** @param {string} url */
+const isFileUrl = (url) => url.startsWith("file:");
+
+/** @param {string} url */
+const isRepoFile = (url) => isFileUrl(url) && !url.includes("/node_modules/");
+
+/** @param {string} filename */
+const isRepoFilename = (filename) => !filename.includes(NODE_MODULES);
+
+/** @param {string} name @returns {{ file: string, gen: string } | null} */
+function splitTag(name) {
+	const at = name.lastIndexOf(GEN_TAG);
+	return at < 0
+		? null
+		: { file: name.slice(0, at), gen: name.slice(at + GEN_TAG.length) };
+}
+
+/** @param {string | undefined} url @returns {string | null} */
+function generationOf(url) {
+	if (!url || !isFileUrl(url)) return null;
+	return splitTag(url)?.gen ?? new URL(url).searchParams.get(GEN_QUERY);
+}
+
+/** @param {string} url @param {string} gen */
+function generationUrl(url, gen) {
+	const tagged = new URL(url);
+	tagged.searchParams.set(GEN_QUERY, gen);
+	return tagged.href;
+}
+
+/** @typedef {{ n: number, active: boolean }} Generation */
+
+/**
+ * @param {string} url
+ * @param {string | undefined} parentURL
+ * @param {Generation} counter
+ * @returns {string | null}
+ */
+function importUrl(url, parentURL, counter) {
+	if (!parentURL || !isRepoFile(parentURL)) return null;
+	const gen =
+		generationOf(parentURL) ?? (counter.active ? String(counter.n) : null);
+	return gen === null ? null : generationUrl(url, gen);
+}
+
+/** @param {Generation} counter */
+function wrapJsLoader(counter) {
+	const extensions =
+		/** @type {{ ".js": (mod: NodeJS.Module, filename: string) => void }} */ (
+			Reflect.get(Module, "_extensions")
+		);
+	const loadJs = extensions[".js"];
+	extensions[".js"] = (mod, filename) => {
+		if (!counter.active || !ESM_EXT.test(filename) || !isRepoFilename(filename))
+			return loadJs(mod, filename);
+		const wrapper = `${filename}${GEN_TAG}${counter.n}`;
+		mod.exports = mod.require(wrapper);
+		delete require.cache[wrapper];
+	};
+}
+
+/** @returns {Generation} */
+function installGenerationHooks() {
+	const found = Reflect.get(globalThis, GENERATION);
+	// #6269
+	if (found) return found;
+	/** @type {Generation} */
+	const counter = { n: 0, active: false };
+	Reflect.set(globalThis, GENERATION, counter);
+	wrapJsLoader(counter);
+	Module.registerHooks({
+		resolve(specifier, context, next) {
+			if (path.isAbsolute(specifier) && splitTag(specifier))
+				return {
+					url: pathToFileURL(specifier).href,
+					format: "module",
+					shortCircuit: true,
+				};
+			const resolved = next(specifier, context);
+			const url =
+				isRepoFile(resolved.url) && !context.conditions.includes("require")
+					? importUrl(resolved.url, context.parentURL, counter)
+					: null;
+			return url === null ? resolved : { ...resolved, url };
+		},
+		load(url, context, next) {
+			const tagged = isFileUrl(url) ? splitTag(url) : null;
+			if (tagged === null) return next(url, context);
+			const target = JSON.stringify(generationUrl(tagged.file, tagged.gen));
+			return {
+				format: "module",
+				shortCircuit: true,
+				source: `import * as entry from ${target};\nexport { entry as "module.exports" };\n`,
+			};
+		},
+	});
+	return counter;
+}
+
+const esmGeneration = installGenerationHooks();
+
+function startGeneration() {
+	esmGeneration.n += 1;
+	esmGeneration.active = true;
+}
+
+function endGeneration() {
+	esmGeneration.active = false;
 }
 
 function purgeCallerModules() {
 	for (const key of Object.keys(require.cache)) {
 		if (key === __filename) continue;
-		if (!key.includes(NODE_MODULES)) delete require.cache[key];
+		if (isRepoFilename(key)) delete require.cache[key];
 	}
+	startGeneration();
 }
 
 const KEEPS_ALIVE = new Set([
@@ -496,6 +618,11 @@ function buildEntry(script) {
  * @returns {Call}
  */
 function beginCall(script, args, options) {
+	if (ESM_EXT.test(script))
+		throw new Error(
+			`runInProcess: ${script} is an ES module, which Node evaluates once ` +
+				"per process, so a second call would not run it. Spawn it.",
+		);
 	const takeoverFailures = takeOverStaleClaim(
 		options.staleMs ?? DEFAULT_STALE_MS,
 	);

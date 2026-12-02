@@ -17,6 +17,9 @@ const UNGUARDED_PROBE = path.resolve(
 	"fixtures/in-process-unguarded-probe.js",
 );
 
+const ESM_PROBE = path.resolve(__dirname, "fixtures/in-process-esm-probe.js");
+const ESM_LIB = path.resolve(__dirname, "fixtures/in-process-esm-lib.mts");
+
 const dirs: string[] = [];
 const tmpdir = () => {
 	const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "in-proc-")));
@@ -142,6 +145,20 @@ describe("runInProcess", () => {
 		fs.closeSync(fd);
 		expect(fs.readFileSync(file, "utf8")).toBe("elsewhere");
 	});
+
+	it("gives an ES module and the script one copy of a CommonJS lib, fresh each call, paired with 'purges repo module state between calls, as a fresh process would' #6269 (stale CommonJS copies under .mts libs)", () => {
+		for (let call = 0; call < 3; call++)
+			expect(JSON.parse(runInProcess(ESM_PROBE).stdout)).toEqual({
+				agree: true,
+				count: 1,
+				resolves: true,
+				keys: true,
+			});
+	});
+
+	it("refuses an ES module entry, which a second call would not re-run", () => {
+		expect(() => runInProcess(ESM_LIB)).toThrow(/is an ES module/);
+	});
 });
 
 describe("runInProcessAsync", () => {
@@ -149,6 +166,13 @@ describe("runInProcessAsync", () => {
 		const r = await runInProcessAsync(ASYNC_PROBE, ["exit", "3"]);
 		expect(r.status).toBe(3);
 		expect(r.stdout).toBe("before exit\n");
+	});
+
+	it("gives a dynamic import of an ES module the script's copy of a CommonJS lib it required first, fresh each call, paired with 'purges repo module state between calls, as a fresh process would' #6269 (stale CommonJS copies under .mts libs)", async () => {
+		for (let call = 0; call < 3; call++) {
+			const r = await runInProcessAsync(ASYNC_PROBE, ["esm-import"]);
+			expect(JSON.parse(r.stdout)).toEqual({ agree: true, count: 1 });
+		}
 	});
 
 	it("captures a rejection the way node reports an escaping throw", async () => {
