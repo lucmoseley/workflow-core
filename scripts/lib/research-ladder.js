@@ -156,8 +156,8 @@ function expandLoopVars(value, loops) {
 function isRulingsCommand(command, corpus) {
 	const parsed = parseCommand(command);
 	const read = (/** @type {string} */ w) => literal(w, parsed.spans).text;
-	/** @param {import("./shell-parse.js").ForLoop[]} loops @returns {Expand} */
-	const expandIn = (loops) => (value) => {
+	/** @param {import("./shell-parse.js").ForLoop[]} loops */
+	const literalLists = (loops) => {
 		/** @type {Map<string, string[]>} */
 		const bound = new Map();
 		for (const { name, list } of loops) {
@@ -169,14 +169,20 @@ function isRulingsCommand(command, corpus) {
 				);
 			else bound.delete(name);
 		}
-		return expandLoopVars(value, bound);
+		return bound;
 	};
 	let found = false;
 	walkCommands(
 		parsed,
 		(cmd) => {
 			if (found) return;
-			const expand = expandIn(cmd.loops());
+			/** @type {Map<string, string[]> | undefined} */
+			let bound;
+			/** @type {Expand} */
+			const expand = (value) => {
+				bound ??= literalLists(cmd.loops());
+				return expandLoopVars(value, bound);
+			};
 			found = ghWords(cmd.words, parsed.spans).some((gh) => {
 				const [sub, verb, ...args] = gh.args.map(read);
 				if (gh.repo) args.push("--repo", gh.repo.text);

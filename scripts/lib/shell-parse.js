@@ -2378,22 +2378,25 @@ function leadingClosers(words) {
 /** @param {string[]} words @param {SegmentPlace} place */
 function commandHead(words, place) {
 	let { closes, at } = leadingClosers(words);
+	/** @type {string[]} */
+	const opens = [];
 	while (true) {
-		at = skipReserved(words, at, place);
+		const end = skipReserved(words, at, place);
+		opens.push(...words.slice(at, end).filter((w) => OPENERS.has(w)));
+		at = end;
 		if (words[at] !== "function" || words.length - at <= 2) break;
 		at += 2;
 	}
-	return { closes, at, words: words.slice(at) };
+	return { closes, opens, at, words: words.slice(at) };
 }
 
 /** @param {string} segment */
 function compoundWords(segment) {
-	const words = segment.trim().split(/\s+/);
-	const { closes, at } = leadingClosers(words);
-	const end = skipReserved(words, at, UNPLACED_SEGMENT);
-	const opens = words.slice(at, end).filter((w) => OPENERS.has(w));
-	const next = words[end];
-	if (next !== undefined && HEADER_OPENERS.has(next)) opens.push(next);
+	const { closes, opens, words } = commandHead(
+		segment.trim().split(/\s+/),
+		UNPLACED_SEGMENT,
+	);
+	if (HEADER_OPENERS.has(words[0] ?? "")) opens.push(words[0] ?? "");
 	return { closes, opens };
 }
 
@@ -2405,10 +2408,17 @@ function holdsCommands(segments, at) {
 }
 
 /** @param {string[]} segments @param {number} from @param {number} to */
-const isFunctionParens = (segments, from, to) =>
-	to === from + 2 &&
-	segments[from + 1]?.trim() === "" &&
-	/^\s*(?:function\s+)?[^\s$=<>|&;`'"]+\s*$/.test(segments[from - 1] ?? "");
+function isFunctionParens(segments, from, to) {
+	if (to !== from + 2 || segments[from + 1]?.trim() !== "") return false;
+	const { words } = commandHead(
+		(segments[from - 1] ?? "").trim().split(/\s+/),
+		UNPLACED_SEGMENT,
+	);
+	const name = words[0] === "function" ? words.slice(1) : words;
+	return name.length === 1 && FUNCTION_NAME.test(name[0] ?? "");
+}
+
+const FUNCTION_NAME = /^[^\s$=<>|&;`'"]+$/;
 
 /** @param {Parsed} parsed @returns {boolean[]} */
 function commandStarts({ segments, joins }) {
