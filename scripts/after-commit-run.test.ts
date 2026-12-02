@@ -63,6 +63,35 @@ process.stderr.write("WARN: stub drift\\n");
 const STUB_STANDARDS = `process.stderr.write("WARN: touching " + process.argv.slice(2).join(" ") + "\\n");
 `;
 
+const STUB_FAULTS = `const fs = require("node:fs");
+exports.PROGRAM = () => {
+	const until = Date.now() + ${GATE_WAIT_MS};
+	while (!fs.existsSync(process.env.AFTER_GATE) && Date.now() < until)
+		Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${GATE_POLL_MS});
+	return { exit: 0, stdout: "stub faults ran\\n", stderr: "" };
+};
+`;
+
+const MOVED = 'throw new Error("the moved tree\'s code ran");\n';
+const MOVED_FILES = [
+	"scripts/check-instruction-surface.js",
+	"scripts/check-guard-registry.js",
+	"scripts/lib/check.js",
+];
+
+function seedSelfHosted(root: string): void {
+	copyRequireClosure(root, ROOT, [
+		"scripts/post-commit-dispatch.js",
+		"scripts/after-commit-run.mts",
+		...MOVED_FILES,
+	]);
+	const write = (rel: string, text: string) =>
+		fs.writeFileSync(path.join(root, rel), text);
+	write("scripts/report-new-shared-faults.js", STUB_FAULTS);
+	write("scripts/check-user-settings-drift.js", "");
+	write("scripts/check-code-standards.js", "");
+}
+
 const runners: number[] = [];
 
 afterEach(() => {
@@ -76,8 +105,10 @@ function buildHookedRepo({
 	standards = "",
 	typecheck,
 	extraEnv = {},
+	selfHosted,
 }: {
 	pluginRoot?: string;
+	selfHosted?: "committing" | "sibling";
 	sid?: string;
 	standards?: string;
 	typecheck?: string;
@@ -85,8 +116,18 @@ function buildHookedRepo({
 } = {}) {
 	const dir = tmp("after-commit-");
 	const repo = buildTempRepo("after-commit-repo-", temps);
+	if (selfHosted) {
+		seedSelfHosted(repo.root);
+		repo.git("add", "-A");
+	}
 	repo.git("commit", "-q", "--allow-empty", "-m", "base");
 	repo.git("update-ref", "refs/remotes/origin/main", "HEAD");
+	let plugin = pluginRoot;
+	if (selfHosted === "committing") plugin = repo.root;
+	if (selfHosted === "sibling") {
+		plugin = path.join(dir, "plugin");
+		repo.git("worktree", "add", "-q", "--detach", plugin);
+	}
 	const hooks = path.join(dir, "hooks");
 	fs.mkdirSync(hooks);
 	fs.copyFileSync(
@@ -125,7 +166,7 @@ function buildHookedRepo({
 	} = process.env;
 	const env: NodeJS.ProcessEnv = {
 		...inherited,
-		WFC_PLUGIN_ROOT: pluginRoot,
+		WFC_PLUGIN_ROOT: plugin,
 		WFC_SCRIPT_ROOT: core,
 		CLAUDE_CONFIG_DIR: config,
 		CLAUDE_PROJECT_DIR: repo.root,
@@ -189,6 +230,8 @@ function buildHookedRepo({
 	return {
 		dir,
 		root: repo.root,
+		plugin,
+		git,
 		commit,
 		head,
 		readRun,
@@ -486,6 +529,49 @@ describe("the after-commit run", () => {
 			expect(r.stdout + r.stderr).toContain(
 				"user-settings-drift, code-standards did not run — it died before it began.",
 			);
+		},
+		ONE_RUN_MS,
+	);
+});
+
+describe("the after-commit run in the repo its own code lives in (#6289)", () => {
+	it.each(["committing", "sibling"] as const)(
+		"runs every row on the committed tree's code when the %s worktree it runs from moves mid-run",
+		async (selfHosted) => {
+			const repo = buildHookedRepo({ selfHosted });
+			repo.git("checkout", "-q", "-b", "moved");
+			for (const rel of MOVED_FILES)
+				fs.writeFileSync(path.join(repo.root, rel), MOVED);
+			repo.git(
+				"-c",
+				"core.hooksPath=/dev/null",
+				"commit",
+				"-q",
+				"-a",
+				"-m",
+				"moved",
+			);
+			repo.git("checkout", "-q", "-");
+
+			const r = repo.commit();
+			await repo.started(r.sha);
+			const moved = spawnSync(
+				"git",
+				["-C", repo.plugin, "checkout", "-q", "--detach", "moved"],
+				{ encoding: "utf8" },
+			);
+			expect(moved.status).toBe(0);
+			repo.open();
+
+			let said = await heard(repo.bash, "stub faults ran");
+			await vi.waitFor(() => expect(repo.readRun()).toBeNull(), {
+				timeout: SETTLE_MS,
+			});
+			said += repo.bash();
+			expect(said).toContain(`After-commit report on ${r.sha.slice(0, 9)}:`);
+			expect(said).not.toContain("threw");
+			expect(said).not.toContain("did not run");
+			expect(said).not.toContain("the moved tree's code ran");
 		},
 		ONE_RUN_MS,
 	);

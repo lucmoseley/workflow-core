@@ -21,6 +21,7 @@ import { writeFileAtomic } from "./lib/atomic-write.js";
 import { caught, ignoreFailure, orFallback } from "./lib/caught.js";
 import { parseOrExit } from "./lib/cli-args.js";
 import { readText } from "./lib/file-read.js";
+import { readRepoCommonDir } from "./lib/git-file.js";
 import { readTopLevel } from "./lib/git-tree.js";
 import { catchSignals, readHookGitDir } from "./lib/hook-entry.js";
 import {
@@ -29,6 +30,7 @@ import {
 	sweepIsolated,
 } from "./lib/isolated-worktree.js";
 import { asObject } from "./lib/json-shape.mts";
+import { readSharesCoreRepo } from "./lib/script-path.js";
 import { fromEnv } from "./lib/session-id.js";
 import { signalStatus } from "./lib/signal-status.js";
 import { sleepSync } from "./lib/sleep-sync.mts";
@@ -161,6 +163,9 @@ async function runDetached({
 		isolated = made.dir;
 		return isolated;
 	};
+	// #6289
+	const ownTop = readRepoCommonDir(import.meta.dirname)?.top;
+	const selfHosted = !!ownTop && readSharesCoreRepo(ownTop, cwd, env);
 	const ran = new Set<string>();
 	const stopped = new Set<string>();
 	let said = "";
@@ -187,6 +192,7 @@ async function runDetached({
 					return supersededBy() === null ? null : signalStatus("SIGTERM");
 				},
 				committedTree,
+				...(selfHosted && { committedCode: committedTree }),
 				stopped: (id) => stopped.add(id),
 				ran: (id) => {
 					ran.add(id);
