@@ -178,7 +178,7 @@ const MAPPED: [string, string[], string][] = [
 			"close-outstanding-line",
 			"ticket-criteria-unticked",
 		],
-		"the documented resolution route, whose comment substitutes a job-directory file",
+		"the documented resolution route, whose comment substitutes a file under the job directory",
 	],
 	[
 		"gh issue edit 2497 --body=new",
