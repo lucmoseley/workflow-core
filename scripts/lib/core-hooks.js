@@ -13,8 +13,10 @@ const { execGit } = require("./git.js");
 const { shellQuote } = require("./sh-quote.mts");
 const { escapeRe } = require("./regex-group.mts");
 
-const SELF_PLUGIN_DIR = "self-plugin";
-const SELF_PLUGIN_HOOKS = `${SELF_PLUGIN_DIR}/hooks/hooks.json`;
+const {
+	SELF_PLUGIN_DIR,
+	SELF_PLUGIN_HOOKS,
+} = require("./self-plugin-paths.js");
 const HOST_SETTINGS = ".claude/settings.json";
 const MAIN_SCRIPTS = `"\${CLAUDE_PLUGIN_ROOT}"/../scripts/`;
 const CANARY_MAIN_SCRIPTS =

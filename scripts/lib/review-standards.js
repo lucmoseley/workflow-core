@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { relativeUnder } = require("./is-under.mts");
+const { SELF_PLUGIN_HOOKS } = require("./self-plugin-paths.js");
 
 const BASE_REL = path.posix.join("docs", "code-standards-base.md");
 const LOCAL_REL = "docs/code-standards.md";
@@ -11,8 +12,7 @@ const isFile = (p) =>
 	fs.statSync(p, { throwIfNoEntry: false })?.isFile() ?? false;
 
 /** @param {string} hostRoot */
-const isCoreSource = (hostRoot) =>
-	isFile(`${hostRoot}/${require("./core-hooks.js").SELF_PLUGIN_HOOKS}`);
+const isCoreSource = (hostRoot) => isFile(`${hostRoot}/${SELF_PLUGIN_HOOKS}`);
 
 /**
  * @param {string} coreRoot
