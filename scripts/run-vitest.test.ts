@@ -20,14 +20,14 @@ import {
 	onTestFinished,
 	vi,
 } from "vitest";
-import { tmpRootWithMarkers } from "./lib/admission-testkit";
+import { tmpRootWithMarkers } from "./lib/admission-testkit.ts";
 import { readCurrentBootId, readProcStartOf } from "./lib/arbiter-proc.js";
 import type { LockRecord, ReadLock } from "./lib/arbiter-records.js";
 import {
 	buildArbiterCli,
 	freshSandbox,
 	live as liveSession,
-} from "./lib/arbiter-testkit";
+} from "./lib/arbiter-testkit.ts";
 import {
 	changedFlag,
 	expandChanged,
@@ -35,13 +35,13 @@ import {
 	readDefaultChangedBase,
 } from "./lib/changed-selection.js";
 import { REFUSAL_NAMED_MAX } from "./lib/dirty-tree.js";
-import { stubGhScript } from "./lib/gh-stub";
+import { stubGhScript } from "./lib/gh-stub.ts";
 import {
 	defineTemplate,
 	initGitRepo,
 	mkDirOutsideRepo,
 	mkScratchDir,
-} from "./lib/git-fixture";
+} from "./lib/git-fixture.ts";
 import {
 	createIsolated,
 	removeIsolated,
@@ -54,11 +54,11 @@ import { freshenManifest, renderDrift } from "./lib/manifest-freshen.js";
 import { noop } from "./lib/noop.js";
 import { attributeDirty } from "./lib/own-selection.js";
 import type { PartAdmission } from "./lib/part-suite-peak.js";
-import { present } from "./lib/present-testkit";
-import { writeEnviron } from "./lib/proc-fake";
-import { isDead } from "./lib/process-fixture";
+import { present } from "./lib/present-testkit.ts";
+import { writeEnviron } from "./lib/proc-fake.ts";
+import { isDead } from "./lib/process-fixture.ts";
 import { render as renderReadEdges } from "./lib/read-edges-render.js";
-import { gitIn, gitTrimmedIn } from "./lib/repo-tree-testkit";
+import { gitIn, gitTrimmedIn } from "./lib/repo-tree-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { MEMORY_ENV } from "./lib/run-memory.js";
 import { shellQuote } from "./lib/sh-quote.mts";
@@ -69,7 +69,7 @@ import {
 	sweepAtStart,
 } from "./lib/suite-ceiling.js";
 import { launchEnv, readLaunch } from "./lib/suite-handoff.js";
-import { stubLaunch } from "./lib/suite-handoff-testkit";
+import { stubLaunch } from "./lib/suite-handoff-testkit.ts";
 import { SUITE_NOT_RUN_EXIT } from "./lib/suite-output.js";
 import type { GateReads } from "./lib/suite-queue.js";
 import { queueSeat } from "./lib/suite-queue.js";
@@ -92,7 +92,7 @@ import {
 	readTreeSnapshot,
 	START_MARK_ENV,
 } from "./lib/tree-drift.js";
-import { WHOLE_SLOT_BOUND } from "./lib/whole-slot-bound-fixture";
+import { WHOLE_SLOT_BOUND } from "./lib/whole-slot-bound-fixture.ts";
 import { main, type SpawnVitest } from "./run-vitest.js";
 
 type Expand = NonNullable<NonNullable<Parameters<typeof main>[1]>["expand"]>;

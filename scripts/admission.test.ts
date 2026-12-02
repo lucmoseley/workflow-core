@@ -15,7 +15,7 @@ import {
 	SWAP_HOLD_AVAILABLE_MB,
 	selectionAdmission,
 	WHOLE_SUITE_WORKERS,
-} from "./lib/admission";
+} from "./lib/admission.js";
 import {
 	buildIsolatedEnv,
 	type Gate,
@@ -27,18 +27,18 @@ import {
 	writeLoadavg,
 	writeProcRoot,
 	writeReapScript,
-} from "./lib/admission-testkit";
-import { admissionSessionIds } from "./lib/agent-liveness";
-import { writeCache } from "./lib/dispatch-sessions-testkit";
-import { GATE_SEAT_DEFAULT_MB } from "./lib/gate-seat";
-import { chargeMb as launchChargeMb } from "./lib/launch-charge";
-import { readLiveLanders } from "./lib/local-tester";
-import { okOf } from "./lib/present-testkit";
-import { carrying } from "./lib/proc-fake";
-import { writePsStub } from "./lib/ps-stub";
-import { runInProcess } from "./lib/run-in-process";
+} from "./lib/admission-testkit.ts";
+import { admissionSessionIds } from "./lib/agent-liveness.js";
+import { writeCache } from "./lib/dispatch-sessions-testkit.ts";
+import { GATE_SEAT_DEFAULT_MB } from "./lib/gate-seat.js";
+import { chargeMb as launchChargeMb } from "./lib/launch-charge.js";
+import { readLiveLanders } from "./lib/local-tester.js";
+import { okOf } from "./lib/present-testkit.ts";
+import { carrying } from "./lib/proc-fake.ts";
+import { writePsStub } from "./lib/ps-stub.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
-import { readLiveGateSeats, readLiveTypechecks } from "./lib/suite-queue";
+import { readLiveGateSeats, readLiveTypechecks } from "./lib/suite-queue.js";
 
 const FLOOR = 794;
 

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { defineTemplate, emptyRepoTemplate } from "./git-fixture";
+import { defineTemplate, emptyRepoTemplate } from "./git-fixture.ts";
 import { buildLanderDeps } from "./queue-lander-deps.js";
 
 let root: string;

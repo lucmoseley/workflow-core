@@ -5,9 +5,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { buildDmesgLine, writeDmesg } from "./dmesg-fake";
+import { buildDmesgLine, writeDmesg } from "./dmesg-fake.ts";
 import { runInProcess } from "./run-in-process.js";
-import { writeSchedClock } from "./sched-clock-fake";
+import { writeSchedClock } from "./sched-clock-fake.ts";
 
 const KERNEL_STALL = path.join(__dirname, "..", "check-kernel-stall.js");
 

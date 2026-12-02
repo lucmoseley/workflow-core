@@ -2,11 +2,11 @@
 import fs from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { readLiveAgents } from "./headless-runs.js";
-import { headlessStore, writeHeadlessRun } from "./headless-runs-testkit";
+import { headlessStore, writeHeadlessRun } from "./headless-runs-testkit.ts";
 import { batchesOf, buildWouldRunLine, dispatchCall } from "./refill-batch.js";
 import { FULL, pickSeat } from "./refill-decide.js";
 import { actsOf, judgedLaunches } from "./refill-loop.js";
-import { buildSeat } from "./refill-loop-fixture";
+import { buildSeat } from "./refill-loop-fixture.ts";
 
 const NOW = Date.parse("2026-10-18T12:00:00Z");
 const MIN = 60 * 1000;

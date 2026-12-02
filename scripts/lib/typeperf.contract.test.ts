@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { COUNTERS, parseTypeperf } from "./interop-latency.js";
-import { writeTypeperf } from "./typeperf-fake";
+import { writeTypeperf } from "./typeperf-fake.ts";
 
 const REAL = "/mnt/c/Windows/System32/typeperf.exe";
 const reachable = (() => {

@@ -4,12 +4,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { freshSandbox, sweptMarkers } from "./arbiter-testkit";
-import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
-import { fakeKitContext } from "./kit-context-fake";
+import { freshSandbox, sweptMarkers } from "./arbiter-testkit.ts";
+import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit.ts";
+import { fakeKitContext } from "./kit-context-fake.ts";
 import { MARKERS_REL } from "./marker-root.js";
 import { decide } from "./scratch-overwrite.js";
-import { fakeTreePorts } from "./tree-ports-fake";
+import { fakeTreePorts } from "./tree-ports-fake.ts";
 
 const A = "aaaaaaaa-1111-2222-3333-444444444444";
 const B = "bbbbbbbb-5555-6666-7777-888888888888";

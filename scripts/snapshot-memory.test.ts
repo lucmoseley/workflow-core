@@ -9,7 +9,7 @@ import {
 	defineTemplate,
 	initGitRepo,
 	mkDirOutsideRepo,
-} from "./lib/git-fixture";
+} from "./lib/git-fixture.ts";
 
 const SCRIPT = path.resolve(__dirname, "snapshot-memory.sh");
 

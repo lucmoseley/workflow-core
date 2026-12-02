@@ -16,7 +16,7 @@ import {
 	REFUSAL_LOG,
 	rerunFixture,
 	SID,
-} from "./unasked-rerun-fixture";
+} from "./unasked-rerun-fixture.ts";
 import { judgeIO } from "./unasked-rerun-io.js";
 import { ANSWERS, ROOT_GIT_DIR } from "./unasked-rerun-io-fake.js";
 

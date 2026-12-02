@@ -4,13 +4,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { coreFile, seenFrom } from "./lib/core-path-testkit";
+import { coreFile, seenFrom } from "./lib/core-path-testkit.ts";
 import { recordsDir } from "./lib/hook-record.js";
 import { markersDir } from "./lib/marker-root.js";
 import { readRuleText } from "./lib/rule-text.js";
 import { runInProcess } from "./lib/run-in-process.js";
-import { readStopGuardBlock, type StopRun } from "./lib/stop-guard-testkit";
-import { buildBashCall } from "./lib/transcript-testkit";
+import { readStopGuardBlock, type StopRun } from "./lib/stop-guard-testkit.ts";
+import { buildBashCall } from "./lib/transcript-testkit.ts";
 
 const GUARD = path.join(__dirname, "guard-session-ceiling.js");
 const fromDir = <T>(read: () => T) => seenFrom(dir, read);

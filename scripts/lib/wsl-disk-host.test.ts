@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { writeGuestDisk } from "./proc-fake";
+import { writeGuestDisk } from "./proc-fake.ts";
 import {
 	appendCompactLog,
 	readCompactLog,
@@ -13,7 +13,7 @@ import {
 	readLastTrim,
 	readTrimFixedAt,
 } from "./wsl-disk-host.js";
-import { WSL_KERNEL, writeOsrelease } from "./wsl-fake";
+import { WSL_KERNEL, writeOsrelease } from "./wsl-fake.ts";
 
 let dir: string;
 beforeEach(() => {

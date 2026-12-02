@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readChromeLaunches, writeFakeChrome } from "./chrome-fake";
+import { readChromeLaunches, writeFakeChrome } from "./chrome-fake.ts";
 import { wakeChromeProfile } from "./chrome-profile.js";
 
 const GUARD = path.resolve(__dirname, "../browser-profile-guard.sh");

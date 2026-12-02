@@ -14,7 +14,7 @@ import {
 	readGhAnswer,
 	type SubIssuesAnswer,
 	subIssuesAnswer,
-} from "./gh-fake";
+} from "./gh-fake.ts";
 import { shellQuote } from "./sh-quote.mts";
 import {
 	buildCallAnswer,
@@ -26,7 +26,7 @@ import {
 	installStubServer,
 	type StubServer,
 	serveStub,
-} from "./stub-server-kit";
+} from "./stub-server-kit.ts";
 
 const GH_STUB_LABEL = "gh stub";
 

@@ -4,7 +4,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { buildPrintedAnswer, stubGhRoutes, stubGhScript } from "./lib/gh-stub";
+import {
+	buildPrintedAnswer,
+	stubGhRoutes,
+	stubGhScript,
+} from "./lib/gh-stub.ts";
 import { runInProcessAsync } from "./lib/run-in-process.js";
 import { ensureProof } from "./lib/verdict-probe.js";
 

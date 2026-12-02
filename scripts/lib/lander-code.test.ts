@@ -4,15 +4,15 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { defineTemplate } from "./git-fixture";
+import { defineTemplate } from "./git-fixture.ts";
 import {
 	isCarried,
 	levelUntilCarried,
 	readRunCode,
 	readSupersededFiles,
 } from "./lander-code.js";
-import { present } from "./present-testkit";
-import { gitIn, gitTrimmedIn, writeIn } from "./repo-tree-testkit";
+import { present } from "./present-testkit.ts";
+import { gitIn, gitTrimmedIn, writeIn } from "./repo-tree-testkit.ts";
 
 const OWN = "scripts/queue-lander.js";
 let repo = "";

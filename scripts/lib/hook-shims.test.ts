@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import type { Listing } from "./agent-liveness.js";
-import { CANARY_MAIN_SCRIPTS, MAIN_SCRIPTS } from "./core-hooks-testkit";
+import { CANARY_MAIN_SCRIPTS, MAIN_SCRIPTS } from "./core-hooks-testkit.ts";
 import { keepShims } from "./hook-shims.js";
 
 const hooksNaming = (...scripts: string[]) =>

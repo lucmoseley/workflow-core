@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { type KitContext, kitContext, sharedReaders } from "./kit-context.js";
-import { fakeKitContext } from "./kit-context-fake";
+import { fakeKitContext } from "./kit-context-fake.ts";
 import { readRuleText } from "./rule-text.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "kit-contract-"));

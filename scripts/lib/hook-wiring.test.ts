@@ -7,7 +7,7 @@ import {
 	hookIsWired,
 	readCoreHooks,
 	registrationsOf,
-} from "./hook-wiring-testkit";
+} from "./hook-wiring-testkit.ts";
 
 const settings = {
 	hooks: {

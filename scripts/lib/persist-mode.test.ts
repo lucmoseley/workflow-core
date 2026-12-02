@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readProcStartOf } from "./arbiter-proc.js";
 import { readReport } from "./notify-report.js";
 import { persisting } from "./persist-mode.js";
-import { runInProcess } from "./run-in-process";
+import { runInProcess } from "./run-in-process.js";
 
 const CHECK_LIB = path.resolve(__dirname, "check.js");
 const REAPER = path.resolve(__dirname, "..", "reap-finished-sessions.js");

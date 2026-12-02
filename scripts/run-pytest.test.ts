@@ -5,18 +5,18 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { tmpRootWithMarkers } from "./lib/admission-testkit";
-import { freshSandbox, ledger } from "./lib/arbiter-testkit";
-import { defineTemplate } from "./lib/git-fixture";
+import { tmpRootWithMarkers } from "./lib/admission-testkit.ts";
+import { freshSandbox, ledger } from "./lib/arbiter-testkit.ts";
+import { defineTemplate } from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { ceilingKillRow, runPytest } from "./lib/pytest-child.js";
 import { pythonSpawnRemedy } from "./lib/python-bin.js";
-import { runInProcessAsync } from "./lib/run-in-process";
+import { runInProcessAsync } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 import { DEADLINE_ENV } from "./lib/suite-ceiling.js";
 import { readFailures, readMarkers } from "./lib/test-pass-marker.js";
 import { probeUserScope } from "./lib/user-scope.js";
-import { restoreStderr, spyStderr } from "./lib/write-fd-testkit";
+import { restoreStderr, spyStderr } from "./lib/write-fd-testkit.ts";
 
 const CEILING_ENV = "WFC_SUITE_CEILING_MS";
 

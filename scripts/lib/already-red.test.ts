@@ -10,9 +10,9 @@ import {
 	readAlreadyRedLines,
 	readRedEvidence,
 } from "./already-red.js";
-import { defineTemplate } from "./git-fixture";
+import { defineTemplate } from "./git-fixture.ts";
 import { record as recordFiles } from "./pass-store.js";
-import { NO_READS, watched } from "./pass-store-testkit";
+import { NO_READS, watched } from "./pass-store-testkit.ts";
 import { EDGES_FILE, record, recordFailure } from "./test-pass-marker.js";
 
 const dirs: string[] = [];

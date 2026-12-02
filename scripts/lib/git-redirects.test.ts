@@ -3,7 +3,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { execGit, gitSpawnOptions, spawnGitSync } from "./git.js";
-import { defineTemplate, initGitRepo, mkDirOutsideRepo } from "./git-fixture";
+import {
+	defineTemplate,
+	initGitRepo,
+	mkDirOutsideRepo,
+} from "./git-fixture.ts";
 
 const raw = (cwd: string, args: string[], env = process.env) =>
 	execFileSync("git", args, { cwd, env, encoding: "utf8" });

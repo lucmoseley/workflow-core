@@ -4,17 +4,17 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readFailOpenLog } from "./guard-log-fixture";
-import { seenFrom } from "./lib/core-path-testkit";
+import { readFailOpenLog } from "./guard-log-fixture.ts";
+import { seenFrom } from "./lib/core-path-testkit.ts";
 import {
 	defineTemplate,
 	mkDirOutsideRepo,
 	mkScratchDir,
 	trioTemplate,
-} from "./lib/git-fixture";
-import { buildBashPayload } from "./lib/pretool-guard-testkit";
+} from "./lib/git-fixture.ts";
+import { buildBashPayload } from "./lib/pretool-guard-testkit.ts";
 import { readRuleText } from "./lib/rule-text.js";
-import { runInProcess } from "./lib/run-in-process";
+import { runInProcess } from "./lib/run-in-process.js";
 
 const DISPATCH = path.resolve(__dirname, "guard-dispatch.js");
 const CORE = "guard-commit-form";

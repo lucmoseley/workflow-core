@@ -5,11 +5,11 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ledgerPath, record as recordLaunch } from "./lib/dispatch-ledger.js";
-import { stubGhScript } from "./lib/gh-stub";
-import { NEEDS_INPUT, POSTED, ROUND } from "./lib/round-ending-fixture";
+import { stubGhScript } from "./lib/gh-stub.ts";
+import { NEEDS_INPUT, POSTED, ROUND } from "./lib/round-ending-fixture.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
-import { readStopGuardBlock } from "./lib/stop-guard-testkit";
+import { readStopGuardBlock } from "./lib/stop-guard-testkit.ts";
 
 const HOOK = path.join(__dirname, "park-on-round.js");
 

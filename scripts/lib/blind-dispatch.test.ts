@@ -5,9 +5,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { freshSandbox } from "./arbiter-testkit";
-import { defineTemplate } from "./git-fixture";
-import { runCore, splitCheckout } from "./guard-core-testkit";
+import { freshSandbox } from "./arbiter-testkit.ts";
+import { defineTemplate } from "./git-fixture.ts";
+import { runCore, splitCheckout } from "./guard-core-testkit.ts";
 
 let dir: string;
 let project: string;

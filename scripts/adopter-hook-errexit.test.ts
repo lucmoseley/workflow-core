@@ -4,19 +4,19 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { HOOKS, renderHookShim } from "./lib/adopter-skeleton";
+import { HOOKS, renderHookShim } from "./lib/adopter-skeleton.js";
 import {
 	buildTempRepo,
 	registerTempCleanup,
 	stagedRepo,
-} from "./lib/precommit-gate-harness";
+} from "./lib/precommit-gate-harness.js";
 import {
 	coreCall,
 	HOOK,
 	LIB,
 	LOCAL_HOOK_LIB,
 	ROOT,
-} from "./lib/precommit-gate-testkit";
+} from "./lib/precommit-gate-testkit.ts";
 import { PROGRAM_EXT_SOURCE } from "./lib/test-kind.mts";
 
 const temps = registerTempCleanup();

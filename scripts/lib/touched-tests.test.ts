@@ -14,7 +14,7 @@ import {
 	vi,
 } from "vitest";
 import type { ExecFn } from "./dirty-tree.js";
-import { defineTemplate, mkScratchDir } from "./git-fixture";
+import { defineTemplate, mkScratchDir } from "./git-fixture.ts";
 import { runInTree } from "./isolated-worktree.js";
 import { objectOrThrow, stringMembers } from "./json-shape.mts";
 import { keptSpawn } from "./kept-spawn.js";

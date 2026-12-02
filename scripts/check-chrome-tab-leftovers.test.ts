@@ -5,8 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readProcStartOf } from "./lib/arbiter-proc.js";
-import { buildTabContext, buildToolResultRow } from "./lib/chrome-rows-fake";
-import { runInProcessAsync } from "./lib/run-in-process";
+import { buildTabContext, buildToolResultRow } from "./lib/chrome-rows-fake.ts";
+import { runInProcessAsync } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "check-chrome-tab-leftovers.js");
 const NOW = "2026-11-25T12:00:00Z";

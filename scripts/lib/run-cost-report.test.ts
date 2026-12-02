@@ -13,8 +13,8 @@ import {
 	it,
 	vi,
 } from "vitest";
-import { coreFile } from "./core-path-testkit";
-import { buildPrintedAnswer, stubGhRoutes } from "./gh-stub";
+import { coreFile } from "./core-path-testkit.ts";
+import { buildPrintedAnswer, stubGhRoutes } from "./gh-stub.ts";
 import { reportForRun } from "./run-cost-report.js";
 import { runInProcess } from "./run-in-process.js";
 

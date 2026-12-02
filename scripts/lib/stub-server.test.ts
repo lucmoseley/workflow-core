@@ -10,9 +10,9 @@ import {
 	installGhStubServer,
 	serveGhServer,
 	stubGhScript,
-} from "./gh-stub";
+} from "./gh-stub.ts";
 import { buildServerClient } from "./stub-server.js";
-import { installStubServer } from "./stub-server-kit";
+import { installStubServer } from "./stub-server-kit.ts";
 
 const HANDLER = String.raw`
 if (argv[0] === "echo") { out(JSON.stringify({ argv, cwd, stdin, sb: env.SB }) + "\n"); err("on stderr\n"); exit(3); }

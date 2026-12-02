@@ -17,7 +17,7 @@ import {
 	report,
 } from "./lib/fix-or-file-rates.js";
 import { rehydrate, transcriptIndex } from "./lib/fix-or-file-rehydrate.js";
-import { runInProcessAsync } from "./lib/run-in-process";
+import { runInProcessAsync } from "./lib/run-in-process.js";
 
 const pct = (cell: string) =>
 	cell === "n/a" ? null : Number(cell.slice(0, -1));

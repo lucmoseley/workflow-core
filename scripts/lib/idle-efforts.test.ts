@@ -24,7 +24,7 @@ import {
 	buildPausedWaitText,
 	decideTick,
 } from "./refill-decide.js";
-import { buildSizedSeat, ticked } from "./refill-loop-fixture";
+import { buildSizedSeat, ticked } from "./refill-loop-fixture.ts";
 import type { Hold } from "./refill-state.js";
 
 const LIMIT_PARK_CAP = 2;

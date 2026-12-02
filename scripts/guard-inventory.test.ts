@@ -5,26 +5,26 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { coreFile } from "./lib/core-path-testkit";
-import { GH_FAILING_SCRIPT, stubGhScript } from "./lib/gh-stub";
-import { cutWorktree, defineTemplate } from "./lib/git-fixture";
-import { INVENTORY } from "./lib/inventory-format";
+import { coreFile } from "./lib/core-path-testkit.ts";
+import { GH_FAILING_SCRIPT, stubGhScript } from "./lib/gh-stub.ts";
+import { cutWorktree, defineTemplate } from "./lib/git-fixture.ts";
+import { INVENTORY } from "./lib/inventory-format.js";
 import { parkedPromptOf } from "./lib/loop-prompts.js";
 import {
 	HAND_OFF,
 	NEEDS_INPUT,
 	POSTED,
 	ROUND,
-} from "./lib/round-ending-fixture";
+} from "./lib/round-ending-fixture.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
-import { readStopGuardReason, type StopRun } from "./lib/stop-guard-testkit";
+import { readStopGuardReason, type StopRun } from "./lib/stop-guard-testkit.ts";
 import {
 	buildBashCall,
 	failOpenLog,
 	transcriptRecords,
 	writeTranscript,
-} from "./lib/transcript-testkit";
+} from "./lib/transcript-testkit.ts";
 
 const GUARD = path.join(__dirname, "guard-inventory.js");
 const PRICED = path.join(__dirname, "guard-priced-options.js");

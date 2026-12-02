@@ -3,13 +3,13 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { coreFile } from "./lib/core-path-testkit";
+import { coreFile } from "./lib/core-path-testkit.ts";
 import {
 	agentsListing,
 	dispatchFixture,
 	writeCache,
-} from "./lib/dispatch-sessions-testkit";
-import { printedResets } from "./lib/usage-probe-fake";
+} from "./lib/dispatch-sessions-testkit.ts";
+import { printedResets } from "./lib/usage-probe-fake.ts";
 
 const fx = dispatchFixture();
 

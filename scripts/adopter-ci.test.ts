@@ -15,14 +15,14 @@ import {
 } from "vitest";
 import { renderCiWorkflow } from "./lib/adopter-ci.js";
 import { CI_WORKFLOW } from "./lib/ci-workflow.js";
-import { defineTemplate } from "./lib/git-fixture";
+import { defineTemplate } from "./lib/git-fixture.ts";
 import { renderLanderWorkflows } from "./lib/lander-workflows.js";
 import { noop } from "./lib/noop.js";
 import { buildTree } from "./lib/plugin-tree.js";
 import { resolveCore } from "./lib/resolve-core.js";
-import { runInProcess } from "./lib/run-in-process";
+import { runInProcess } from "./lib/run-in-process.js";
 import { unsetCommands } from "./lib/workflow-core-config.js";
-import { parseWorkflow } from "./lib/workflow-yaml-testkit";
+import { parseWorkflow } from "./lib/workflow-yaml-testkit.ts";
 
 const SCRIPT = path.resolve(__dirname, "adopter-ci.js");
 const PERMISSIONS_CHECK = "scripts/check-workflow-permissions.js";

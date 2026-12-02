@@ -3,18 +3,18 @@
 import fs from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { ADMISSION_VERDICT } from "./lib/admission-verdict-fake";
+import { ADMISSION_VERDICT } from "./lib/admission-verdict-fake.ts";
 import {
 	buildAgentsBranch,
 	buildJobRow,
 	buildStopBranch,
-} from "./lib/agents-stop-fake";
-import { buildRekeyedResponse, FAKE_COPY } from "./lib/bg-resume-fake";
-import { buildBgBranch, writeClaudeStub } from "./lib/claude-stub";
+} from "./lib/agents-stop-fake.ts";
+import { buildRekeyedResponse, FAKE_COPY } from "./lib/bg-resume-fake.ts";
+import { buildBgBranch, writeClaudeStub } from "./lib/claude-stub.ts";
 import { ledgerPath, readOverflowLookup } from "./lib/dispatch-ledger.js";
 import { buildFiledLine } from "./lib/filed-line.js";
-import { readGhAnswer } from "./lib/gh-fake";
-import { buildPrintedAnswer, stubGhRoutes } from "./lib/gh-stub";
+import { readGhAnswer } from "./lib/gh-fake.ts";
+import { buildPrintedAnswer, stubGhRoutes } from "./lib/gh-stub.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { HOLD_PROMPT, LIMIT_PROMPT, MOVED_PROMPT } from "./lib/loop-prompts.js";
 import { projectSlug } from "./lib/project-slug.js";
@@ -48,17 +48,17 @@ import {
 	weekAt,
 	writeKeyCostTable,
 	writesWokenRecord,
-} from "./lib/refill-loop-run-testkit";
+} from "./lib/refill-loop-run-testkit.ts";
 import { createPanel } from "./lib/refill-panel.js";
 import {
 	GUARD_HOOKS_JSON,
 	LOGGED_OUT,
 	parseHoldId,
 	probedCheckout,
-} from "./lib/repo-hold-fixture";
+} from "./lib/repo-hold-fixture.ts";
 import { runInProcess, runInProcessAsync } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
-import { buildUsageCache } from "./lib/usage-probe-fake";
+import { buildUsageCache } from "./lib/usage-probe-fake.ts";
 
 refillSandbox();
 

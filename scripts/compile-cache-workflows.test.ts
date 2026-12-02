@@ -5,14 +5,14 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { renderCiWorkflow } from "./lib/adopter-ci.js";
 import { renderLanderWorkflows } from "./lib/lander-workflows.js";
-import { ROOT } from "./lib/precommit-gate-testkit";
+import { ROOT } from "./lib/precommit-gate-testkit.ts";
 import {
 	isNodeStep,
 	isSetupNodeStep,
 	loadWorkflow,
 	parseWorkflow,
 	type Workflow,
-} from "./lib/workflow-yaml-testkit";
+} from "./lib/workflow-yaml-testkit.ts";
 
 const WORKFLOWS = path.join(ROOT, ".github/workflows");
 const actionsExpression = (expr: string) => `\${{ ${expr} }}`;

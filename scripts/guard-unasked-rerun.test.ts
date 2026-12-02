@@ -4,13 +4,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { failOpenLogPath, readFailOpenLog } from "./guard-log-fixture";
-import { defineTemplate } from "./lib/git-fixture";
+import { failOpenLogPath, readFailOpenLog } from "./guard-log-fixture.ts";
+import { defineTemplate } from "./lib/git-fixture.ts";
 import {
 	buildBashPayload,
 	dispatchCoreOutput,
-} from "./lib/pretool-guard-testkit";
-import { gitTrimmedIn } from "./lib/repo-tree-testkit";
+} from "./lib/pretool-guard-testkit.ts";
+import { gitTrimmedIn } from "./lib/repo-tree-testkit.ts";
 import { storePath } from "./lib/test-pass-marker.js";
 
 const CORE = "guard-unasked-rerun";

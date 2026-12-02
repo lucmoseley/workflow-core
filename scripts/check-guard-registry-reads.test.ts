@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture";
+import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture.ts";
 import {
 	ANCHORS,
 	asRoot,
@@ -21,8 +21,8 @@ import {
 	run,
 	SELF_PLUGIN_HOOKS,
 	temps,
-} from "./lib/guard-registry-testkit";
-import { plantSocket } from "./lib/socket-fixture";
+} from "./lib/guard-registry-testkit.ts";
+import { plantSocket } from "./lib/socket-fixture.ts";
 
 afterEach(removeTemps);
 

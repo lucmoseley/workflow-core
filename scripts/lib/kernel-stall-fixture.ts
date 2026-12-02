@@ -1,10 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
-import { buildKernelLine } from "./journalctl-fake";
+import { buildKernelLine } from "./journalctl-fake.ts";
 import { asObject, objectsIn } from "./json-shape.mts";
 import { runInProcess } from "./run-in-process.js";
-import { writeSchedClock } from "./sched-clock-fake";
+import { writeSchedClock } from "./sched-clock-fake.ts";
 
 const KERNEL_STALL = path.join(__dirname, "..", "check-kernel-stall.js");
 

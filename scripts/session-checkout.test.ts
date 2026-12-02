@@ -3,21 +3,21 @@ import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import vitestConfig from "../vitest.config";
-import { coreFile } from "./lib/core-path-testkit";
-import { defineTemplate, mkDirOutsideRepo } from "./lib/git-fixture";
+import vitestConfig from "../vitest.config.ts";
+import { coreFile } from "./lib/core-path-testkit.ts";
+import { defineTemplate, mkDirOutsideRepo } from "./lib/git-fixture.ts";
 import { isUnder } from "./lib/is-under.mts";
 import {
 	buildBashPayload,
 	dispatchCoreOutput,
-} from "./lib/pretool-guard-testkit";
+} from "./lib/pretool-guard-testkit.ts";
 import { escapeRe } from "./lib/regex-group.mts";
 import { runInProcess } from "./lib/run-in-process.js";
 import {
 	breakCanaryPath,
 	editSettings,
 	seedCanary,
-} from "./lib/settings-lockout-testkit";
+} from "./lib/settings-lockout-testkit.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
 
 const SCRIPT = path.resolve(__dirname, "session-checkout.js");

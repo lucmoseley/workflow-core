@@ -11,21 +11,21 @@ import {
 	registerSession,
 	SCRIPT,
 	store,
-} from "./lib/arbiter-testkit";
-import { GH_NOT_FOUND, subIssuesAnswer } from "./lib/gh-fake";
+} from "./lib/arbiter-testkit.ts";
+import { GH_NOT_FOUND, subIssuesAnswer } from "./lib/gh-fake.ts";
 import {
 	buildPage,
 	buildPrintedAnswer,
 	installGhRoutesGraphql,
 	type RouteAnswer,
 	stubGhRoutes,
-} from "./lib/gh-stub";
+} from "./lib/gh-stub.ts";
 import {
 	committedRepoTemplate,
 	cutWorktree,
 	defineTemplate,
 	emptyRepoTemplate,
-} from "./lib/git-fixture";
+} from "./lib/git-fixture.ts";
 import { runInProcess, runInProcessAsync } from "./lib/run-in-process.js";
 
 const routesGraphql = installGhRoutesGraphql();

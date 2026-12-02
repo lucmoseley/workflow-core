@@ -9,7 +9,7 @@ import {
 	buildAuthStatusBranch,
 	REFUSED_AUTH,
 	writeSeatHelper,
-} from "./lib/auth-status-fake";
+} from "./lib/auth-status-fake.ts";
 import { runInProcessAsync } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 

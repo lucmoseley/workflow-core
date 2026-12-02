@@ -11,7 +11,7 @@ import {
 	readSessionSpendEvents,
 	runningRemainders,
 	sessionSpendUsd,
-} from "./session-spend";
+} from "./session-spend.js";
 
 let dir: string;
 beforeEach(() => {

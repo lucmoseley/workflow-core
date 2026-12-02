@@ -4,8 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { freshSandbox } from "./arbiter-testkit";
-import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
+import { freshSandbox } from "./arbiter-testkit.ts";
+import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit.ts";
 import { raiseHold, readCheckout } from "./repo-holds.js";
 
 const ROUND = "❓ **Q1** Who repairs main?\n\n(A) You.\n";

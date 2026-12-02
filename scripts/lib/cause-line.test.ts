@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildCauseLine, parseCauseShas } from "./cause-line";
+import { buildCauseLine, parseCauseShas } from "./cause-line.js";
 
 const A = "92d78df557aa843d6cbf08f1db5c2792003a5853";
 const B = "6a33d61d0";

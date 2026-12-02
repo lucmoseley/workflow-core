@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { writeClaudeStub } from "./claude-stub";
+import { writeClaudeStub } from "./claude-stub.ts";
 import { buildSeatEnv, runClaude } from "./seat-claude.js";
 
 let tmp: string;

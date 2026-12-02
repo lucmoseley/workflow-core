@@ -4,12 +4,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { readFailOpenRecords } from "./guard-log-fixture";
+import { readFailOpenRecords } from "./guard-log-fixture.ts";
 import {
 	buildBashPayload,
 	dispatchCoreOutput,
 	guardDirs,
-} from "./lib/pretool-guard-testkit";
+} from "./lib/pretool-guard-testkit.ts";
 
 const CORE = "guard-cpu-load";
 const LOOP = "for _ in 1 2 3 4 5 6 7 8; do yes >/dev/null & done";

@@ -5,13 +5,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { buildRekeyedResponse, FAKE_COPY } from "./bg-resume-fake";
-import { buildBgBranch, writeClaudeStub } from "./claude-stub";
-import { defineTemplate } from "./git-fixture";
+import { buildRekeyedResponse, FAKE_COPY } from "./bg-resume-fake.ts";
+import { buildBgBranch, writeClaudeStub } from "./claude-stub.ts";
+import { defineTemplate } from "./git-fixture.ts";
 import { jobDirPath, jobStatePath } from "./job-paths.js";
 import { resumeSteps } from "./refill-resume.js";
 import { buildResumeIo } from "./resume-io.js";
-import { JOB, SESSION } from "./resume-io-fake";
+import { JOB, SESSION } from "./resume-io-fake.ts";
 import { shellQuote } from "./sh-quote.mts";
 
 type JobLaunch = import("./refill-blocks.js").JobLaunch;

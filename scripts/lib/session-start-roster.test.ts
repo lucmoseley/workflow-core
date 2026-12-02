@@ -8,9 +8,9 @@ import {
 	allRegistrations,
 	buildCommandLine,
 	readCoreHooks,
-} from "./hook-wiring-testkit";
+} from "./hook-wiring-testkit.ts";
 import { WIRED_SCRIPT_RE } from "./rule-emission.js";
-import { useScratchCore } from "./scratch-core-testkit";
+import { useScratchCore } from "./scratch-core-testkit.ts";
 import { readSessionStartRoster } from "./session-start-roster.js";
 import { isNodePath } from "./test-kind.mts";
 

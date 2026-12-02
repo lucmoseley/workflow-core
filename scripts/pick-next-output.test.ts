@@ -12,8 +12,8 @@ import {
 	sessionProcs,
 	stubBrokenRepo,
 	stubRepo,
-} from "./lib/pick-next-testkit";
-import { present } from "./lib/present-testkit";
+} from "./lib/pick-next-testkit.ts";
+import { present } from "./lib/present-testkit.ts";
 import { read as readSelectionMarker } from "./lib/selection-marker.js";
 import { LOG_SUBPATH } from "./lib/warm-fraction-log.js";
 import {

@@ -7,15 +7,18 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readProcStartOf } from "./lib/arbiter-proc.js";
 import { ignoreFailure } from "./lib/caught.js";
-import { writeClaudeStub } from "./lib/claude-stub";
+import { writeClaudeStub } from "./lib/claude-stub.ts";
 import {
 	buildHeadlessBranch,
 	buildResultRow,
 	readHeadlessCalls,
 	writeHeadlessFake,
-} from "./lib/headless-run-fake";
+} from "./lib/headless-run-fake.ts";
 import type { RunRecord } from "./lib/headless-runs.js";
-import { headlessStore, writeHeadlessRun } from "./lib/headless-runs-testkit";
+import {
+	headlessStore,
+	writeHeadlessRun,
+} from "./lib/headless-runs-testkit.ts";
 import { sendReply, stopRun } from "./lib/overflow-actions.js";
 import { openViewer } from "./lib/overflow-viewer.js";
 import { runInProcessAsync } from "./lib/run-in-process.js";

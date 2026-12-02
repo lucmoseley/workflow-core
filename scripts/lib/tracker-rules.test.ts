@@ -4,8 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { freshSandbox } from "./arbiter-testkit";
-import { latchesAt, runCore, splitCheckout } from "./guard-core-testkit";
+import { freshSandbox } from "./arbiter-testkit.ts";
+import { latchesAt, runCore, splitCheckout } from "./guard-core-testkit.ts";
 import { markersDir } from "./marker-root.js";
 import { readRuleText } from "./rule-text.js";
 

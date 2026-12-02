@@ -11,7 +11,7 @@ import {
 	recorded,
 	refusalOf,
 	writeClaudePluginFake,
-} from "./claude-plugin-fake";
+} from "./claude-plugin-fake.ts";
 import { measurerFor } from "./core-context-cost.js";
 import {
 	installFailure,

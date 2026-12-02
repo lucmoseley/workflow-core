@@ -4,9 +4,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { LEAKED } from "./fixtures/in-process-probe-modes";
+import { LEAKED } from "./fixtures/in-process-probe-modes.js";
 import { keptSpawn } from "./kept-spawn.js";
-import { runInProcess, runInProcessAsync } from "./run-in-process";
+import { runInProcess, runInProcessAsync } from "./run-in-process.js";
 
 const PROBE = path.resolve(__dirname, "fixtures/in-process-probe.js");
 const ASYNC_PROBE = path.resolve(

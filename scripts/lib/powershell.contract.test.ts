@@ -4,14 +4,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { writeFakeBin } from "./fake-bin";
-import { writePowershell } from "./powershell-fake";
+import { writeFakeBin } from "./fake-bin.ts";
+import { writePowershell } from "./powershell-fake.ts";
 import {
 	itNamesItsRecorder,
 	type Recording,
 	readRecording,
 	type ToolAnswer,
-} from "./windows-tool-recording-testkit";
+} from "./windows-tool-recording-testkit.ts";
 
 type Key = "command" | "failing" | "check";
 

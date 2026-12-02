@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
 	writeAdopterCheckout,
 	writeIssueClaim,
-} from "./lib/claim-store-testkit";
+} from "./lib/claim-store-testkit.ts";
 import {
 	FIXTURE_DRAW,
 	type Issue,
@@ -21,10 +21,10 @@ import {
 	stubRepo,
 	WORKING_PAIR_KB,
 	writeJobState,
-} from "./lib/pick-next-testkit";
-import { present } from "./lib/present-testkit";
-import { writeSmapsRollup } from "./lib/proc-fake";
-import { runInProcess } from "./lib/run-in-process";
+} from "./lib/pick-next-testkit.ts";
+import { present } from "./lib/present-testkit.ts";
+import { writeSmapsRollup } from "./lib/proc-fake.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 
 import { read as readSelectionMarker } from "./lib/selection-marker.js";
 

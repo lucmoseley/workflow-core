@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
-import { firesOn, triggerRows, triggerTable } from "./guard-triggers";
+import { firesOn, triggerRows, triggerTable } from "./guard-triggers.js";
 
 type TableOptions = NonNullable<Parameters<typeof triggerTable>[2]>;
 

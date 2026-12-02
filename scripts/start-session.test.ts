@@ -4,9 +4,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { writeLaunchAnswer } from "./lib/bg-launch-fake";
-import { buildBgBranch, writeClaudeStub } from "./lib/claude-stub";
-import { defineTemplate } from "./lib/git-fixture";
+import { writeLaunchAnswer } from "./lib/bg-launch-fake.ts";
+import { buildBgBranch, writeClaudeStub } from "./lib/claude-stub.ts";
+import { defineTemplate } from "./lib/git-fixture.ts";
 import { writeReg } from "./lib/reg-fake.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 

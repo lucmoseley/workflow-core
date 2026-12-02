@@ -3,11 +3,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { hookEnv, rowOf, STEPS } from "./lib/post-commit-testkit";
+import { hookEnv, rowOf, STEPS } from "./lib/post-commit-testkit.ts";
 import {
 	buildTempRepo,
 	registerTempCleanup,
-} from "./lib/precommit-gate-harness";
+} from "./lib/precommit-gate-harness.js";
 
 const temps = registerTempCleanup();
 

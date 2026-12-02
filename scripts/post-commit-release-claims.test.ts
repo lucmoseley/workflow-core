@@ -10,7 +10,7 @@ import {
 	freshSandbox,
 	gitRepo,
 	live,
-} from "./lib/arbiter-testkit";
+} from "./lib/arbiter-testkit.ts";
 import { scrubbedGitEnv } from "./lib/git.js";
 import { buildRunIo, releaseClaimsRow } from "./lib/post-commit-steps.js";
 import {
@@ -26,12 +26,12 @@ import {
 	SILENT,
 	STEPS,
 	stubProgram,
-} from "./lib/post-commit-testkit";
+} from "./lib/post-commit-testkit.ts";
 import {
 	buildTempRepo,
 	registerTempCleanup,
-} from "./lib/precommit-gate-harness";
-import { commitOverSequencer } from "./lib/precommit-gate-testkit";
+} from "./lib/precommit-gate-harness.js";
+import { commitOverSequencer } from "./lib/precommit-gate-testkit.ts";
 
 const temps = registerTempCleanup();
 

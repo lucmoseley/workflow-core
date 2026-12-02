@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { admissionFigures, skewShiftMb } from "./admission-figures";
+import { admissionFigures, skewShiftMb } from "./admission-figures.js";
 
 const FLOOR = 794;
 const HELD = FLOOR + 300;

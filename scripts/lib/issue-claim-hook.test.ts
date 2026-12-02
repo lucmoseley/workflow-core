@@ -6,10 +6,10 @@ import {
 	gitRepo,
 	issueClaims,
 	listedClaims,
-} from "./arbiter-testkit";
+} from "./arbiter-testkit.ts";
 import { buildHostPorts } from "./gh-recorder-host.js";
 import { decideClaim, decideRelease } from "./issue-claim-hook.js";
-import { fakeKitContext } from "./kit-context-fake";
+import { fakeKitContext } from "./kit-context-fake.ts";
 
 const sb = freshSandbox();
 

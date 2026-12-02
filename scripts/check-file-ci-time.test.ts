@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { GH_FAILING_SCRIPT, installGhStubServer } from "./lib/gh-stub";
+import { GH_FAILING_SCRIPT, installGhStubServer } from "./lib/gh-stub.ts";
 import { hostRoot } from "./lib/host-root.js";
 import { runInProcess } from "./lib/run-in-process.js";
 

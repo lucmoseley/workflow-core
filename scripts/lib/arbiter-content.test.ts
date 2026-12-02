@@ -17,7 +17,7 @@ import {
 	readLockAt,
 	registerSession,
 	store,
-} from "./arbiter-testkit";
+} from "./arbiter-testkit.ts";
 
 const sb = freshSandbox();
 

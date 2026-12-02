@@ -9,7 +9,7 @@ import {
 	buildMeminfo,
 	MEMINFO_BREAKDOWN_KEYS,
 	MEMINFO_KEYS,
-} from "./meminfo-fake";
+} from "./meminfo-fake.ts";
 
 const REAL = "/proc/meminfo";
 function readFake(text: string) {

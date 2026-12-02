@@ -4,8 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { commandPath } from "./command-path-testkit";
-import { defineTemplate, emptyRepoTemplate } from "./git-fixture";
+import { commandPath } from "./command-path-testkit.ts";
+import { defineTemplate, emptyRepoTemplate } from "./git-fixture.ts";
 import { noop } from "./noop.js";
 import { shellQuote } from "./sh-quote.mts";
 import {
@@ -18,7 +18,7 @@ import {
 	readOutputStylePath,
 	resolveKey,
 } from "./workflow-core-config.js";
-import { restoreStderr, spyStderr } from "./write-fd-testkit";
+import { restoreStderr, spyStderr } from "./write-fd-testkit.ts";
 
 const LIB = path.resolve(__dirname, "wfc-config.sh");
 let dir: string;

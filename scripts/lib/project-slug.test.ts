@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { repoRoot, stateDir } from "./arbiter-core.js";
-import { mainWorktreeOf } from "./git-fixture";
+import { mainWorktreeOf } from "./git-fixture.ts";
 import { transcriptDirs } from "./guard-fires.js";
 import { transcriptPath as hookTranscriptPath } from "./hook-message.js";
 import { projectSlug, slugForRepo, transcriptPath } from "./project-slug.js";

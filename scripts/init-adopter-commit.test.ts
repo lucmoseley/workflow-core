@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { failOpenLogPath } from "./guard-log-fixture";
+import { failOpenLogPath } from "./guard-log-fixture.ts";
 import {
 	CORE,
 	commitThroughHooks,
@@ -14,7 +14,7 @@ import {
 	repo,
 	SKELETON_PATHS,
 	upgradeAfterInit,
-} from "./init-adopter-fixture";
+} from "./init-adopter-fixture.ts";
 import { isCutOver } from "./lib/cutover.js";
 import { allRegistrations, buildCommandLine } from "./lib/registrations.js";
 import { runInProcess } from "./lib/run-in-process.js";

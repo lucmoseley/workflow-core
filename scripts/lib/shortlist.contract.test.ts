@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { installPickNextHarness, run } from "./pick-next-testkit";
-import { buildShortlist, buildShortlistRow } from "./shortlist-fake";
+import { installPickNextHarness, run } from "./pick-next-testkit.ts";
+import { buildShortlist, buildShortlistRow } from "./shortlist-fake.ts";
 import { parseShortlist } from "./shortlist-parse.js";
 
 installPickNextHarness();

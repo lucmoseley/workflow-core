@@ -1,8 +1,8 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { ORIGINS } from "./issue-origin";
-import { classifyOrigin } from "./origin-fallback";
+import { ORIGINS } from "./issue-origin.js";
+import { classifyOrigin } from "./origin-fallback.js";
 
 interface Issue {
 	title: string;

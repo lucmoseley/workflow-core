@@ -18,11 +18,11 @@ import {
 	buildAgentsBranch,
 	buildListedRow,
 	buildUnrecordedRow,
-} from "./agents-stop-fake";
-import { writeClaudeStub } from "./claude-stub";
+} from "./agents-stop-fake.ts";
+import { writeClaudeStub } from "./claude-stub.ts";
 import { readText } from "./file-read.js";
-import { writeHeadlessRun } from "./headless-runs-testkit";
-import { withStopClockLeft } from "./hook-deadline-testkit";
+import { writeHeadlessRun } from "./headless-runs-testkit.ts";
+import { withStopClockLeft } from "./hook-deadline-testkit.ts";
 
 const liveness: typeof import("./agent-liveness.js") = createRequire(
 	__filename,

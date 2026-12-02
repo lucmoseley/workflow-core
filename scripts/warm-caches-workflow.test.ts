@@ -3,12 +3,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, it } from "vitest";
-import { ROOT } from "./lib/precommit-gate-testkit";
+import { ROOT } from "./lib/precommit-gate-testkit.ts";
 import {
 	isNodeStep,
 	isSetupNodeStep,
 	loadWorkflow,
-} from "./lib/workflow-yaml-testkit";
+} from "./lib/workflow-yaml-testkit.ts";
 
 const WORKFLOWS = path.join(ROOT, ".github/workflows");
 const WARM = "warm-caches.yml";

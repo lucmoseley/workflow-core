@@ -8,8 +8,8 @@ import {
 	defineTemplate,
 	identityRepoTemplate,
 	mkScratchDir,
-} from "./lib/git-fixture";
-import { runInProcess } from "./lib/run-in-process";
+} from "./lib/git-fixture.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "check-release-pin.js");
 

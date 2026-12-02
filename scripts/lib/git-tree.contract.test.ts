@@ -9,7 +9,7 @@ import {
 	mkDirOutsideRepo,
 	mkScratchDir,
 	trioTemplate,
-} from "./git-fixture";
+} from "./git-fixture.ts";
 import { readSymbolicName, treeClassifier } from "./git-tree.js";
 import {
 	fakeSymbolicName,

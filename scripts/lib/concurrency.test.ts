@@ -22,7 +22,7 @@ import {
 	PROBE_HOLD_WAIT,
 	type TickInput,
 } from "./refill-decide.js";
-import { buildSizedSeat } from "./refill-loop-fixture";
+import { buildSizedSeat } from "./refill-loop-fixture.ts";
 import type { WindowsRead } from "./windows-memory.js";
 
 const T0 = Date.parse("2026-10-28T00:00:00Z");

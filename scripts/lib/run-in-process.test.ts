@@ -6,8 +6,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { keptSpawn } from "./kept-spawn.js";
-import { runInProcess, runInProcessAsync } from "./run-in-process";
-import { TEST_TIMEOUT_MS } from "./test-ceiling";
+import { runInProcess, runInProcessAsync } from "./run-in-process.js";
+import { TEST_TIMEOUT_MS } from "./test-ceiling.js";
 
 const PROBE = path.resolve(__dirname, "fixtures/in-process-probe.js");
 const ASYNC_PROBE = path.resolve(

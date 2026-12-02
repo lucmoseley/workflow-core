@@ -11,8 +11,8 @@ import {
 	freshSandbox,
 	gitRepo,
 	live,
-} from "./arbiter-testkit";
-import { checkInProcess } from "./check";
+} from "./arbiter-testkit.ts";
+import { checkInProcess } from "./check.js";
 import { scrubbedGitEnv } from "./git.js";
 import { keptSpawn } from "./kept-spawn.js";
 

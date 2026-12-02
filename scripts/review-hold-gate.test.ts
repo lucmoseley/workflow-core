@@ -3,22 +3,22 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ledgerHead } from "./lib/arbiter-testkit";
-import { readShellConst } from "./lib/const-testkit";
+import { ledgerHead } from "./lib/arbiter-testkit.ts";
+import { readShellConst } from "./lib/const-testkit.ts";
 import {
 	defineTemplate,
 	identityRepoTemplate,
 	mkScratchDir,
-} from "./lib/git-fixture";
+} from "./lib/git-fixture.ts";
 import { ENTRY_BUDGET_MS } from "./lib/hook-deadline.js";
 import { GATES } from "./lib/precommit-gates.js";
 import { runHold } from "./lib/review-hold.js";
 import { buildHoldPorts } from "./lib/review-hold-host.js";
-import { reviewSuffix } from "./lib/review-suffix";
+import { reviewSuffix } from "./lib/review-suffix.js";
 import { reviewTierStamp } from "./lib/review-tier-stamp.js";
 import { runTrailer as trailerCore } from "./lib/review-tier-trailer.js";
 import { buildTrailerPorts } from "./lib/review-tier-trailer-host.js";
-import { runInProcess } from "./lib/run-in-process";
+import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 
 const GATE = path.resolve(__dirname, "review-hold-gate.js");

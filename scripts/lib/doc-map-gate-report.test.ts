@@ -18,7 +18,7 @@ import {
 	registerRow,
 	syntheticSidecar,
 	writeSidecar,
-} from "./doc-map-testkit";
+} from "./doc-map-testkit.ts";
 import { runInProcess } from "./run-in-process.js";
 
 const ROOT = path.join(__dirname, "..", "..");

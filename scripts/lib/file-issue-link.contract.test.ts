@@ -2,10 +2,10 @@
 
 import fs from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { installFileIssueGh, NEW } from "./file-issue-gh-fake";
+import { installFileIssueGh, NEW } from "./file-issue-gh-fake.ts";
 import { link } from "./file-issue-host.js";
-import { answerLink } from "./file-issue-link-fake";
-import { fileIssueKit } from "./file-issue-testkit";
+import { answerLink } from "./file-issue-link-fake.ts";
+import { fileIssueKit } from "./file-issue-testkit.ts";
 
 const kit = fileIssueKit(installFileIssueGh());
 

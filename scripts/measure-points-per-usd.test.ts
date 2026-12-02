@@ -7,9 +7,9 @@ import {
 	declareOverflowSeat,
 	writeOverflowCheckout,
 	writeUnreadableLedgerCheckout,
-} from "./lib/overflow-launch-fake";
-import { runInProcess } from "./lib/run-in-process";
-import { buildUsageCache } from "./lib/usage-probe-fake";
+} from "./lib/overflow-launch-fake.ts";
+import { runInProcess } from "./lib/run-in-process.js";
+import { buildUsageCache } from "./lib/usage-probe-fake.ts";
 
 const SCRIPT = path.resolve(__dirname, "measure-points-per-usd.js");
 const HOUR = 60 * 60 * 1000;

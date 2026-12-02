@@ -15,13 +15,13 @@ import {
 	linkedWorktree,
 	registerTempCleanup,
 	stagedRepo,
-} from "./precommit-gate-harness";
+} from "./precommit-gate-harness.js";
 import {
 	HOOK,
 	ROOT,
 	SIGNAL_STATUS_MODULE,
 	writeCheckerDelegates,
-} from "./precommit-gate-testkit";
+} from "./precommit-gate-testkit.ts";
 import { runInProcess } from "./run-in-process.js";
 
 const temps = registerTempCleanup();

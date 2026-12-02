@@ -2,13 +2,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { freshSandbox } from "./arbiter-testkit";
+import { freshSandbox } from "./arbiter-testkit.ts";
 import {
 	buildToolCall,
 	runCore,
 	runEventCores,
 	splitCheckout,
-} from "./guard-core-testkit";
+} from "./guard-core-testkit.ts";
 import { hostAdapters } from "./guard-host-ports.js";
 import { decide } from "./hot-path-inject.js";
 import { kitContext, sharedReaders } from "./kit-context.js";

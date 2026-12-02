@@ -3,24 +3,24 @@
 import fs from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { ADMISSION_VERDICT } from "./lib/admission-verdict-fake";
+import { ADMISSION_VERDICT } from "./lib/admission-verdict-fake.ts";
 import {
 	buildAgentsBranch,
 	buildJobRow,
 	buildStopBranch,
 	type Row,
-} from "./lib/agents-stop-fake";
+} from "./lib/agents-stop-fake.ts";
 import { readProcStartOf } from "./lib/arbiter-proc.js";
-import { writeClaudeStub } from "./lib/claude-stub";
-import { writeCostTable } from "./lib/cost-table-testkit";
+import { writeClaudeStub } from "./lib/claude-stub.ts";
+import { writeCostTable } from "./lib/cost-table-testkit.ts";
 import { ledgerPath, record as recordDispatch } from "./lib/dispatch-ledger.js";
-import { buildPrintedAnswer, stubGhRoutes } from "./lib/gh-stub";
-import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture";
-import { writeHeadlessRun } from "./lib/headless-runs-testkit";
+import { buildPrintedAnswer, stubGhRoutes } from "./lib/gh-stub.ts";
+import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture.ts";
+import { writeHeadlessRun } from "./lib/headless-runs-testkit.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { parkedPromptOf } from "./lib/loop-prompts.js";
 import { REAL_PROC } from "./lib/proc-root.mts";
-import { killGroup, startOrphan } from "./lib/process-fixture";
+import { killGroup, startOrphan } from "./lib/process-fixture.ts";
 import {
 	at,
 	buildLoopEnv,
@@ -56,8 +56,8 @@ import {
 	writeKeyCostTable,
 	writesCopyRecord,
 	writesWokenRecord,
-} from "./lib/refill-loop-run-testkit";
-import { parseHoldId } from "./lib/repo-hold-fixture";
+} from "./lib/refill-loop-run-testkit.ts";
+import { parseHoldId } from "./lib/repo-hold-fixture.ts";
 import { runInProcess, runInProcessAsync } from "./lib/run-in-process.js";
 import { ceilingsOf } from "./lib/seat-reading.js";
 import { shellQuote } from "./lib/sh-quote.mts";
@@ -65,10 +65,10 @@ import {
 	buildShortlist,
 	buildShortlistRow,
 	buildShortlistStub,
-} from "./lib/shortlist-fake";
+} from "./lib/shortlist-fake.ts";
 import { OUTCOME_PREFIX } from "./lib/usage-probe.js";
-import { buildUsageCache, buildUsageText } from "./lib/usage-probe-fake";
-import { readProgramLibs } from "./lib-closure-fixture";
+import { buildUsageCache, buildUsageText } from "./lib/usage-probe-fake.ts";
+import { readProgramLibs } from "./lib-closure-fixture.ts";
 
 refillSandbox();
 
