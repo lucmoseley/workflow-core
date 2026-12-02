@@ -39,16 +39,18 @@ const print = (kind, v) => out(asRecorded(kind, v));
 if (a.stub === "failedRun") {
 	out(argv[1] === "list" ? asRecorded("runList", a.list) : argv.includes("--log-failed") ? a.log : asRecorded("runJobs", a.jobs));
 } else if (a.stub === "isoSuite") {
+	const filtered = ["--branch", "--event", "--commit"].some((f) => argv.includes(f));
 	if (argv[0] === "run" && argv[1] === "cancel") {
 		fs.writeFileSync(at("cancelled"), argv[2]);
 	} else if (argv[0] === "workflow") {
 		const field = (k) => argv.find((x) => x.startsWith(k + "=")).slice(k.length + 1);
 		fs.writeFileSync(at("nonce"), field("sha") + " " + field("nonce"));
 	} else if (argv[1] === "list" && argv.includes("named-rerun.yml")) {
+		if (filtered) exit(1);
 		print("runList", [{ databaseId: 8, conclusion: "success",
 			displayTitle: "named-rerun " + fs.readFileSync(at("nonce"), "utf8") }]);
 	} else if (argv[1] === "list") {
-		if (argv.includes("--branch") || argv.includes("--event")) exit(1);
+		if (filtered) exit(1);
 		print("runList", [...a.suite, ...a.list]);
 	} else print("runJobs", a.jobs);
 } else if (a.stub === "adopter") {

@@ -16,26 +16,60 @@ function rotateAt() {
  *   renameSync: (from: string, to: string) => void }} RotateFs
  */
 
+/** @param {string} logPath */
+const olderGeneration = (logPath) => `${logPath}.1`;
+
+/** @param {string} logPath @returns {string[]} */
+const generations = (logPath) => [olderGeneration(logPath), logPath];
+
+/**
+ * @param {string} what
+ * @param {unknown} e
+ * @param {string} cost
+ */
+function unbounded(what, e, cost) {
+	const err = caught(e);
+	if (err.code === "ENOENT") return null;
+	return `${what} (${err.code || err.message})${cost ? ` — ${cost}, and` : ", so"} nothing is bounding its growth`;
+}
+
 /**
  * @param {string} logPath
  * @param {number} readSize
- * @param {{ fs?: RotateFs, limit?: number }} [options]
+ * @param {{ fs?: RotateFs, limit?: number, cost?: string }} [options]
  */
 function rotateLog(
 	logPath,
 	readSize,
-	{ fs = nodeFs, limit = rotateAt() } = {},
+	{ fs = nodeFs, limit = rotateAt(), cost = "" } = {},
 ) {
 	if (readSize <= limit) return null;
 	try {
 		if (fs.statSync(logPath).size !== readSize) return null;
-		fs.renameSync(logPath, `${logPath}.1`);
+		fs.renameSync(logPath, olderGeneration(logPath));
 		return null;
 	} catch (e) {
-		const err = caught(e);
-		if (err.code === "ENOENT") return null;
-		return `${logPath} is ${readSize} bytes and could not be rotated (${err.code || err.message}) — it is read whole at every session start, and nothing is bounding its growth`;
+		return unbounded(
+			`${logPath} is ${readSize} bytes and could not be rotated`,
+			e,
+			cost,
+		);
 	}
 }
 
-module.exports = { rotateLog };
+/**
+ * @param {string} logPath
+ * @param {{ fs?: RotateFs, limit?: number }} [options]
+ */
+function rotateOversized(logPath, options = {}) {
+	const { fs = nodeFs } = options;
+	let size;
+	try {
+		size = fs.statSync(logPath).size;
+	} catch (e) {
+		return unbounded(`${logPath} could not be sized for rotation`, e, "");
+	}
+	return rotateLog(logPath, size, options);
+}
+
+module.exports = { rotateLog, rotateOversized, generations };
