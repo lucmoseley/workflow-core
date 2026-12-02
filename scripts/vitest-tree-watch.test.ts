@@ -72,11 +72,8 @@ describe("a run whose verdict nobody observed (mantahostels#1942)", () => {
 		};
 
 		const before = lines();
-		return expect(teardown())
-			.resolves.toBeUndefined()
-			.then(() => {
-				expect(lines()).toBe(before);
-			});
+		await expect(teardown()).resolves.toBeUndefined();
+		expect(lines()).toBe(before);
 	});
 });
 
@@ -117,12 +114,24 @@ describe("the forks workers' exit (#6357)", () => {
 		fillRunReport({ attestation });
 		const err = vi.spyOn(process.stderr, "write").mockReturnValue(true);
 		return async () => {
-			await teardown();
-			const said = err.mock.calls.map(([chunk]) => String(chunk)).join("");
-			err.mockRestore();
-			return said;
+			try {
+				await teardown();
+				return err.mock.calls.map(([chunk]) => String(chunk)).join("");
+			} finally {
+				err.mockRestore();
+			}
 		};
 	}
+
+	it("tears down first, so its bound is all of the wait before watch mode's exit timer", () => {
+		const config = fs.readFileSync(
+			path.join(path.dirname(__filename), "..", "vitest.config.ts"),
+			"utf8",
+		);
+		const setups = /globalSetup:\s*\[([^\]]*)\]/.exec(config)?.[1] ?? "";
+		const entries = setups.match(/"[^"]+"/g) ?? [];
+		expect(entries.at(-1)).toBe('"./scripts/vitest-tree-watch.ts"');
+	});
 
 	it.each([
 		["rejects", () => Promise.reject(new Error("no pool")), /no pool/],

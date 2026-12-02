@@ -75,7 +75,8 @@ async function closePoolFirst() {
 		return;
 	}
 	// guess, #6357
-	const bound = (vitestOfRun.config?.teardownTimeout ?? 10_000) / 2;
+	const timeout = vitestOfRun.config?.teardownTimeout;
+	const bound = (typeof timeout === "number" ? timeout : 10_000) / 2;
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	try {
 		await Promise.race([
@@ -89,7 +90,7 @@ async function closePoolFirst() {
 		]);
 	} catch (e) {
 		process.stderr.write(
-			`vitest-tree-watch: the pool would not close before the recording (${caught(e).message ?? e}), so a worker may outlast teardownTimeout (#6357)\n`,
+			`vitest-tree-watch: the pool would not close before the recording (${caught(e).message}), so a worker may outlast teardownTimeout (#6357)\n`,
 		);
 	} finally {
 		clearTimeout(timer);
