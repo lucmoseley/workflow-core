@@ -82,12 +82,12 @@ function matchBlobGroups(groups, { cwd, timeout }) {
 				)
 			),
 		);
-		let settled = false;
-		const settle = (/** @type {() => void} */ done) => {
-			if (settled) return;
-			settled = true;
+		/** @type {(() => void) | null} */
+		let deliverOnClose = null;
+		const decideAndKill = (/** @type {() => void} */ deliver) => {
+			if (deliverOnClose) return;
+			deliverOnClose = deliver;
 			child.kill();
-			done();
 		};
 		let answered = 0;
 		const push = batchParser((body) => {
@@ -99,22 +99,26 @@ function matchBlobGroups(groups, { cwd, timeout }) {
 			try {
 				push(chunk);
 			} catch (e) {
-				settle(() => reject(e));
+				decideAndKill(() => reject(e));
 			}
-			if (settledAll()) settle(() => resolve(found));
+			if (settledAll()) decideAndKill(() => resolve(found));
 		});
 		child.stdin.on("error", noop);
-		child.on("error", (e) => settle(() => reject(e)));
+		child.on("error", (e) => {
+			if (!deliverOnClose) reject(e);
+		});
 		child.on("close", (code) =>
-			settle(() =>
-				answered === owner.length
-					? resolve(found)
-					: reject(
-							new Error(
-								`git cat-file exited ${String(code)}, answering ${String(answered)} of ${String(owner.length)} blobs`,
-							),
-						),
-			),
+			(
+				deliverOnClose ??
+				(() =>
+					answered === owner.length
+						? resolve(found)
+						: reject(
+								new Error(
+									`git cat-file exited ${String(code)}, answering ${String(answered)} of ${String(owner.length)} blobs`,
+								),
+							))
+			)(),
 		);
 		child.stdin.end(`${groups.flatMap((g) => g.blobs).join("\n")}\n`);
 	});
