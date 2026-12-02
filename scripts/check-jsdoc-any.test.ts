@@ -244,6 +244,49 @@ describe("check-jsdoc-any --against", () => {
 	});
 });
 
+describe("check-jsdoc-any --against <main's merge-base> --head HEAD, as CI runs it (#6265)", () => {
+	const ci = () => {
+		const base = String(git("merge-base", "HEAD", "main")).trim();
+		return runIn(["--against", base, "--head", "HEAD"]);
+	};
+	const batch = (body: string) => {
+		git("checkout", "-qb", "topic");
+		put("scripts/held.js", body);
+		commitAll();
+		git("checkout", "-qb", "batch", "main");
+		git("merge", "-q", "--no-ff", "-m", "batch", "topic");
+	};
+
+	beforeEach(() => {
+		put("scripts/held.js", fn("@param {any} a"));
+		commitAll();
+	});
+
+	it("refuses a batch merge whose member adds one, though the merged-in parent carries it", async () => {
+		batch(`${fn("@param {any} a")}${fn("@returns {*}", "g")}`);
+
+		const r = await ci();
+
+		expect(r.status).toBe(1);
+		expect(r.out).toContain(
+			"goes from 1 to 2 JSDoc `any`, adding scripts/held.js:6 `@returns {*}`.",
+		);
+	});
+
+	it("passes a batch merge whose member adds none to a file already holding one", async () => {
+		batch(`${fn("@param {any} a")}// a later line\n`);
+
+		expect((await ci()).status).toBe(0);
+	});
+
+	it("skips on main itself, where the merge-base is HEAD", async () => {
+		const r = await ci();
+
+		expect(r.status).toBe(0);
+		expect(r.out).toContain("no in-scope .js file is touched");
+	});
+});
+
 describe("typescript's load (#6254)", () => {
 	const typescriptLoaded = (probeDir: string) => {
 		const probe = path.join(probeDir, "probe.cjs");
