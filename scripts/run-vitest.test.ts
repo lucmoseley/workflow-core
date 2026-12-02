@@ -1037,6 +1037,54 @@ describe("a real subprocess, piped and read slowly", {
 	});
 });
 
+describe("the runner's own reap, on its entry (#6263)", {
+	timeout: REAL_CHILD_TIMEOUT_MS,
+}, () => {
+	function launch(args: string[]) {
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "runvitest-reap-"));
+		dirs.push(dir);
+		const bin = path.join(dir, "fake-vitest.js");
+		fs.writeFileSync(bin, "#!/usr/bin/env node\n");
+		fs.chmodSync(bin, 0o755);
+		const meminfo = path.join(dir, "meminfo");
+		fs.writeFileSync(meminfo, "MemAvailable: 1024 kB\n");
+		const count = path.join(dir, "reaps");
+		const reaper = path.join(dir, "reap.js");
+		fs.writeFileSync(
+			reaper,
+			`require("node:fs").appendFileSync(${JSON.stringify(count)}, "x");\n`,
+		);
+		const r = keptSpawn("boundary").spawnSync(
+			process.execPath,
+			[path.join(__dirname, "run-vitest.js"), ...args],
+			{
+				env: {
+					...process.env,
+					WFC_RUN_VITEST_BIN: bin,
+					WFC_MEMINFO: meminfo,
+					WFC_REAP_SCRIPT: reaper,
+					CLAUDE_PROJECT_DIR: dir,
+				},
+				encoding: "utf8",
+			},
+		);
+		return {
+			reaps: fs.existsSync(count) ? fs.readFileSync(count, "utf8").length : 0,
+			stderr: r.stderr,
+		};
+	}
+
+	it("reaps once before a full run launched as the bare runner", () => {
+		const r = launch(WHOLE);
+		expect(r.reaps).toBe(1);
+		expect(r.stderr).toContain("suite reap: 1 MB available, under");
+	});
+
+	it("reaps nothing where an argv refusal stops the launch", () => {
+		expect(launch([...WHOLE, "--no-cache"]).reaps).toBe(0);
+	});
+});
+
 describe("a runner flag npm swallowed, launched through `npm run` (#2284)", {
 	timeout: REAL_CHILD_TIMEOUT_MS,
 }, () => {

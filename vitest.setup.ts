@@ -113,6 +113,7 @@ process.env.WFC_SECRETS_FILE = path.join(testSecretsDir, "secrets.env");
 afterAll(() => fs.rmSync(testSecretsDir, { recursive: true, force: true }));
 
 process.env.WFC_SHARD_TIMINGS = path.join(testSecretsDir, "no-timings.csv");
+process.env.WFC_REAP_SCRIPT = path.join(testSecretsDir, "no-reaper.js");
 
 process.env.WFC_RULES_DIR ??= path.resolve(
 	path.dirname(fileURLToPath(import.meta.url)),
