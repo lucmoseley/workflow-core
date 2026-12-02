@@ -228,7 +228,7 @@ Where neither fits, remove the seam: create the dependency in place, and let the
 
 A homonym, a name for a different concept that happens to share a word, is outside the rule: `unreachableRemedy` at `scripts/lib/gh.js:326` names GitHub not answering, not the glossary's *Unreachable* page.
 
-The unasked-rerun guard asks whether certificates attest a commit, so its verdict is `attestationOf` (`scripts/lib/test-pass-marker.js:833`), never `coverOf`; a standards file's line pins are read by `parseLinePins` (`scripts/lib/standards-pins.js:115`), never `parsePins` (#1373).
+The unasked-rerun guard asks whether certificates attest a commit, so its verdict is `attestationOf` (`scripts/lib/test-pass-marker.js:836`), never `coverOf`; a standards file's line pins are read by `parseLinePins` (`scripts/lib/standards-pins.js:115`), never `parsePins` (#1373).
 
 ### §G9 · State kept between calls has one writer, or writers named for what each does to it — **judgement**
 
@@ -411,7 +411,7 @@ Every other library module stays under the rule, and a client component is never
 *House, Node programs only* (#6074). A new program or library is ESM `.mts`, which Node runs by stripping its types. An executable carries `#!/usr/bin/env node` as line 1.
 
 - **Imports.** A `.mts` file imports a CommonJS `.js` lib with a plain named `import` that spells the `.js` extension, and another `.mts` by its full `.mts` path. A name used only as a type comes in through `import type`. `createRequire` never reaches a lib: it types the lib `any`.
-- **CommonJS callers.** A CommonJS caller of a converted lib writes `require("./x.mts")`.
+- **Existing programs.** An existing `.js` program stays CommonJS until its conversion batch reaches it, and a Node-run `.ts` program is renamed `.mts` then. A CommonJS caller of a converted lib writes `require("./x.mts")`.
 - **No top-level `await` in a lib's graph.** A lib is anything under a `lib` folder or imported by another file. Nothing anywhere in its import graph awaits at top level, because `require` of such a module throws `ERR_REQUIRE_ASYNC_MODULE`. An entry-point program nothing imports may await at top level.
 - **No `__dirname` or `__filename`.** ESM has neither: use `import.meta.dirname` and `import.meta.filename`, and `import.meta.main` for the entry-point test.
 - **What stays `.ts`.** Test files (`*.test.ts`), the kits, fakes and fixtures they import, Vitest configs, setups and reporters, and the harness mod modules a `hooks.json` names (`hooks/register.ts` and each skill's `register.ts`). Vitest or the harness loads these, and Node never strips them itself.
@@ -647,7 +647,7 @@ Converting a file, module by module:
 
 A type error the conversion exposes is fixed, never hidden by `as`, a non-null `!`, `@ts-expect-error` or `@ts-ignore`. A call omitting a required argument passes it, or, where the omission is the test's point, the default is restored under §G15. A test passing a value the signature forbids, to exercise a runtime guard, is fixed at the signature: the guarded boundary takes the raw input type (§T2), and where no real caller reaches the guard, the guard and its case are deleted. A wrong shape in a fixture is fixed in the fixture.
 
-- *House*: `scripts/check-ts-module-loads.js` refuses a commit that raises a touched `.ts` file's count of untyped, hand-shaped or mismatched loads, naming each with the conditions at `scripts/lib/ts-module-loads.js:222-223`; `--list` prints every one, grouped by the module loaded.
+- *House*: `scripts/check-ts-module-loads.js` refuses a commit that raises a touched `.ts` file's count of untyped, hand-shaped or mismatched loads, naming each with the conditions at `scripts/lib/ts-module-loads.js:221-222`; `--list` prints every one, grouped by the module loaded.
 <!-- rule:ts-module-load:end -->
 
 ---

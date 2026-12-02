@@ -15,7 +15,7 @@ const CHECKS = [
 	["context-budget", "check-context-budget.js"],
 	["always-loaded-pass", "check-always-loaded-pass.js"],
 	["scripts-typecheck", "check-scripts-typecheck.js"],
-	["jsdoc-any", "check-jsdoc-any.mts", "--list"],
+	["jsdoc-any", "check-jsdoc-any.mts", "--list", "--warn"],
 	["suite-size", "check-suite-size-drift.js"],
 	["suite-margin", "check-suite-margin.js"],
 	["time-to-land", "check-time-to-land.js"],

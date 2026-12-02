@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// #6217
 import fs from "node:fs";
 import path from "node:path";
 import { ignoreFailure } from "./lib/caught.js";

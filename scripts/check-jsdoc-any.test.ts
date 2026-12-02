@@ -317,12 +317,23 @@ describe("check-jsdoc-any --against HEAD on a repo's first commit", () => {
 });
 
 describe("check-jsdoc-any --list", () => {
-	it("prints every finding and a total, at WARN", async () => {
+	it("prints every finding and a total, and fails on them", async () => {
+		put("scripts/one.js", fn("@param {any} a"));
+		commitAll();
+
+		const r = await runIn(["--list"]);
+
+		expect(r.status).toBe(1);
+		expect(r.out).toContain("scripts/one.js:1 `@param {any}`");
+		expect(r.out).toContain("1 JSDoc `any` in 2 in-scope .js file(s).");
+	});
+
+	it("reports them at WARN and exits 0 under --warn", async () => {
 		put("scripts/one.js", fn("@param {any} a"));
 		put("scripts/two.js", fn("@param {any} a\n * @returns {*}"));
 		commitAll();
 
-		const r = await runIn(["--list"]);
+		const r = await runIn(["--list", "--warn"]);
 
 		expect(r.status).toBe(0);
 		expect(r.out).toContain("scripts/one.js:1 `@param {any}`");
