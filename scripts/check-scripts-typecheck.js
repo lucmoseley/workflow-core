@@ -10,6 +10,7 @@ const { NODE_EXT_SOURCE } = require("./lib/test-kind.mts");
 
 /** @typedef {{ path: string, lines: number }} Silenced */
 
+// #6303
 const IN_SCOPE = [
 	new RegExp(String.raw`^scripts\/.+${NODE_EXT_SOURCE}$`),
 	new RegExp(
