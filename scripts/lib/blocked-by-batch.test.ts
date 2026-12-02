@@ -23,6 +23,7 @@ import {
 } from "./gh-fake";
 import { type GhStubServer, serveGhStub, stubGhScript } from "./gh-stub";
 import { readLinksMany } from "./link-batch.js";
+import { okOf } from "./present-testkit";
 
 interface Row {
 	number: number;
@@ -102,10 +103,8 @@ async function read(numbers: number[], fx: Fixture) {
 			: [],
 	};
 }
-const numbersOf = (answer: EdgesRead) => {
-	if (!answer.ok) throw new Error(answer.error);
-	return answer.edges.map((e) => e.number);
-};
+const numbersOf = (answer: EdgesRead) =>
+	okOf(answer).edges.map((e) => e.number);
 const REST = (n: number) => `repos/o/r/issues/${n}/dependencies/blocked_by`;
 
 describe("blockedByMany (#2685)", () => {
@@ -187,11 +186,6 @@ describe("link-batch's reads of a malformed answer", () => {
 		const reads = await readLinksMany("o/r", [{ number: 1 }, { number: 2 }], {
 			want: ["blockedBy"],
 		});
-		expect(
-			reads.map((r) => {
-				if (!r.read.ok) throw new Error(r.read.error);
-				return r.read.state;
-			}),
-		).toEqual([null, "closed"]);
+		expect(reads.map((r) => okOf(r.read).state)).toEqual([null, "closed"]);
 	});
 });
