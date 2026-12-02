@@ -191,8 +191,7 @@ jobs:
   # neither of which holds the ruleset.
   #
   # It also holds the suite red where its shards planned from different
-  # timings, as a timings run re-run between their reads leaves them: a file
-  # would then run twice or never (#4574). A download from this run needs no
+  # timings: a file would then run twice or never (#4574). A download from this run needs no
   # token scope.
   verdict:
     name: Suite passed

@@ -170,9 +170,16 @@ if (argv[0] === "api" && argv[1].includes("/workflows/scheduled-checks.yml/runs?
 	exit(0);
 }
 if (argv[0] === "run" && argv[1] === "download") {
+	const to = path.resolve(cwd, flag("-D"));
+	if (fs.existsSync(to) && fs.readdirSync(to).length > 0) {
+		err("error extracting zip archive: file exists"); exit(1);
+	}
 	const from = path.join(env.GH_STUB_DIR, "runs", argv[2]);
 	if (!fs.existsSync(from)) { err("no valid artifacts found to download"); exit(1); }
-	fs.cpSync(from, path.resolve(cwd, flag("-D")), { recursive: true });
+	fs.cpSync(from, to, { recursive: true });
+	if (fs.existsSync(at("flaky")) && !fs.existsSync(at("flaked"))) {
+		fs.writeFileSync(at("flaked"), ""); err("connection reset by peer"); exit(1);
+	}
 	exit(0);
 }
 err("unrouted: " + argv.join(" "));
@@ -182,6 +189,7 @@ exit(1);`);
 		runs: { id: number; created_at: string; updated_at: string }[],
 		reports: Record<string, [string, number][]>,
 		failing = false,
+		flaky = false,
 	) => {
 		for (const [id, files] of Object.entries(reports)) {
 			mkdirSync(join(dir, "runs", id, "vitest-report-1"), { recursive: true });
@@ -198,6 +206,7 @@ exit(1);`);
 		}));
 		writeFileSync(join(dir, "listing.json"), JSON.stringify(listing));
 		if (failing) writeFileSync(join(dir, "failing"), "");
+		if (flaky) writeFileSync(join(dir, "flaky"), "");
 		return serveGh(dir);
 	};
 
@@ -258,6 +267,25 @@ exit(1);`);
 		expect(r.status).toBe(0);
 		expect(r.stdout).toContain("1 files from run 1 → ");
 		expect(readFileSync(target, "utf8")).toContain("# run: 1\n");
+	});
+
+	it("retries a download that failed half-extracted into an emptied directory (#6401)", () => {
+		const gh = stub(
+			[
+				{
+					id: 2,
+					created_at: "2026-11-06T09:50:00Z",
+					updated_at: "2026-11-06T09:53:00Z",
+				},
+			],
+			{ "2": [["package.json", 2000]] },
+			false,
+			true,
+		);
+		const target = join(dir, "out.csv");
+		const r = latest(gh, target);
+		expect(r.stderr).toBe("");
+		expect(readFileSync(target, "utf8")).toContain("# run: 2\n");
 	});
 
 	it("writes an empty dataset where GitHub fails, saying so", () => {
