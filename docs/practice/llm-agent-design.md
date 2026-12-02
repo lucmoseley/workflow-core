@@ -60,14 +60,6 @@ Researched 2026-11-27 (#5814's research comment).
 - An advisory check shown in flow may run up to 10% effective false positives, meaning fires after which the reader takes no positive action. A blocking check may run none. Above 10%, fix the check or switch it off. Sadowski et al. 2018; Johnson et al., ICSE 2013 [named expert]
 - Measure effective false positives on fires in real use, not on a balanced labelled set. Sadowski et al. 2018; Husain and Shankar, "Evals FAQ" [named expert]; #5827, #5833
 
-### Desktop control
-
-Researched 2026-12-01 (#6165's research comment).
-
-- Read the accessibility tree first, act on an element through its pattern (Invoke, Toggle, SetValue), fall back to the element's centre, and use a screenshot as the check: tree plus screenshot beat screenshots alone in Windows Agent Arena (arXiv 2409.08264), UFO² (arXiv 2504.14603) and OS-Harm (arXiv 2506.14866), with a small gain for frontier models (ProjGuard, arXiv 2605.13631) [named expert]. Anthropic orders the precise tool first and screen control last. code.claude.com/docs/en/desktop [standard or field body]
-- Set per-monitor DPI awareness before any capture or rectangle read, downscale screenshots by a fixed factor, and map coordinates back in physical pixels. learn.microsoft.com, High DPI Desktop Application Development on Windows; platform.claude.com computer-use tool docs [standard or field body]
-- Screen content is untrusted: injection succeeded in most end-to-end runs against frontier computer-use agents, defensive prompts did not help, and human confirmation was the one measured mitigation. RedTeamCUA (arXiv 2505.21936); VPI-Bench (arXiv 2506.02456) [named expert]; Anthropic computer-use tool docs (isolate, confirm consequential acts) [standard or field body]
-
 ## Evaluation of agent rules
 
 - Build evals before writing long instructions. Start with 20-50 cases drawn from real failures, and include cases where the behaviour should not fire. Anthropic, "Demystifying evals for AI agents" (2026-01-09); Hamel Husain and Shreya Shankar, "Evals FAQ" (2026-09) [named expert]; agent-skills best practices [standard or field body]
