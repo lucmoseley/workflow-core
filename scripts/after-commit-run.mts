@@ -60,9 +60,10 @@ function isRunner(pid: number): boolean {
 	return cmdline.state === "read" && cmdline.data.includes(RUNNER_NAME);
 }
 
+// #6251
 const signalGroup = (pid: number, signal: NodeJS.Signals): void => {
-	ignoreFailure(() => process.kill(-pid, signal));
-	ignoreFailure(() => process.kill(pid, signal));
+	if (!orFallback(() => process.kill(-pid, signal), false))
+		ignoreFailure(() => process.kill(pid, signal));
 };
 
 function killedOlder(older: RunRecord): boolean {
