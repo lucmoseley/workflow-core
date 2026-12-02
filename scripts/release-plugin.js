@@ -29,7 +29,6 @@ const {
 	UPSTREAM_CODE_REPO,
 } = require("./lib/workflow-core-config.js");
 const { validateNote, parseNote } = require("./lib/migration-note.js");
-const { upgrade } = require("./lib/upgrade-walk.js");
 const { gh, ghApiSlurp, ghJson, parseErrLine } = require("./lib/gh.js");
 const { flagValue, parseOrCode } = require("./lib/cli-args.js");
 const { runLinkSync } = require("./lib/link-writer.js");
@@ -47,6 +46,7 @@ const { isCoreHost } = require("./lib/plugin-state.js");
 const { caught } = require("./lib/caught.js");
 const { isMalformedAnswer } = require("./lib/outcome-error.js");
 const { isSameRepo } = require("./lib/issue-ref.mts");
+const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.mts");
 
 const MIGRATION_LABEL = takesLabel("implement");
 const HOLD_REL = `${MIGRATIONS_DIR}/hold.txt`;
@@ -270,25 +270,41 @@ function walkAdopter(dryRunAdopter, tmp, outDir, verifyEnv) {
 		filter: (from) => !unwanted.has(path.basename(from)),
 	});
 	git(adopterCopy, ["init", "-q"]);
-	/** @type {string[]} */
-	const adopterOut = [];
-	const result = upgrade({
-		root: adopterCopy,
-		pluginRoot: outDir,
-		out: (line) => adopterOut.push(line),
-		env: { ...verifyEnv, CLAUDE_PROJECT_DIR: adopterCopy },
-		verifyTimeoutMs: VERIFY_TIMEOUT_MS,
-		labels: { off: "a release's dry run writes no labels" },
-	});
-	if (result.status !== 0) {
+	// #6300
+	const { WFC_SCRIPT_ROOT: _, ...env } = verifyEnv;
+	const walk = spawnSync(
+		process.execPath,
+		[
+			path.join(outDir, "scripts/lib/resolve-core.js"),
+			"scripts/upgrade.js",
+			"--root",
+			adopterCopy,
+			"--offline",
+		],
+		{
+			cwd: adopterCopy,
+			env: {
+				...env,
+				CLAUDE_PROJECT_DIR: adopterCopy,
+				WORKFLOW_CORE_DIR: outDir,
+			},
+			encoding: "utf8",
+			timeout: VERIFY_TIMEOUT_MS,
+			maxBuffer: CHILD_MAX_BUFFER,
+		},
+	);
+	if (walk.status !== 0) {
+		const ended = walk.error?.message ?? `exit ${walk.status ?? walk.signal}`;
+		const said = walk.stderr?.trim();
 		throw refusal(
-			`dry-run adopter walk failed: ${result.reason ?? "non-zero exit"}`,
+			`dry-run adopter walk failed (${ended})${said ? `: ${said}` : ""}`,
 		);
 	}
+	const adopterOut = walk.stdout.split("\n").filter((l) => l !== "");
 	return (
 		`adopter walk: passed against ${dryRunAdopter}\n` +
 		adopterOut.map((l) => `  ${l}\n`).join("") +
-		helperCheck(adopterCopy, outDir, verifyEnv)
+		helperCheck(adopterCopy, outDir, env)
 	);
 }
 
