@@ -97,13 +97,20 @@ function walkAndCommit({ root, pluginRoot, out = noop, claudeBin, configDir }) {
 
 	const stepsBefore = readStepsOwed(root);
 	const walkLines = /** @type {string[]} */ ([]);
-	const result = upgrade({
-		root,
-		pluginRoot,
-		out: (l) => walkLines.push(l),
-		measureCore,
-		labels,
-	});
+	/** @type {ReturnType<typeof upgrade>} */
+	let result;
+	try {
+		result = upgrade({
+			root,
+			pluginRoot,
+			out: (l) => walkLines.push(l),
+			measureCore,
+			labels,
+		});
+	} catch (err) {
+		say(resetAfterThrow(root, reasonOf(err)));
+		return { action: "broken", lines };
+	}
 
 	if (result.status === 2) {
 		say(`migration walk: ${result.reason}`);
@@ -159,6 +166,21 @@ function walkAndCommit({ root, pluginRoot, out = noop, claudeBin, configDir }) {
 			: "migration walk: committed housekeeping output (no note verified).",
 	);
 	return { action: "committed", lines };
+}
+
+/**
+ * @param {string} root
+ * @param {string} reason
+ * @returns {string}
+ */
+function resetAfterThrow(root, reason) {
+	const threw = `migration walk: the walk threw — ${reason}.`;
+	try {
+		resetToClean(root);
+	} catch (err) {
+		return `${threw} Resetting its partial output failed — ${reasonOf(err)}; the next session's exit will not retry until the tree is cleared by hand.`;
+	}
+	return `${threw} Its partial output was reset; the next session's exit walks again.`;
 }
 
 /**
@@ -226,14 +248,20 @@ function anchorWalkOutput(root, written) {
 function replayFailure({ root, pluginRoot, measureCore, labels }) {
 	const lastVerified = readWalkedTo(root);
 	resetToClean(root);
-	const replay = upgrade({
-		root,
-		pluginRoot,
-		ceiling: lastVerified,
-		out: noop,
-		measureCore,
-		labels,
-	});
+	/** @type {ReturnType<typeof upgrade>} */
+	let replay;
+	try {
+		replay = upgrade({
+			root,
+			pluginRoot,
+			ceiling: lastVerified,
+			out: noop,
+			measureCore,
+			labels,
+		});
+	} catch (err) {
+		return resetAfterThrow(root, reasonOf(err));
+	}
 	if (replay.status === 0) return null;
 	return (
 		`migration walk: the half-way replay through ${lastVerified ?? "the start"} ` +
