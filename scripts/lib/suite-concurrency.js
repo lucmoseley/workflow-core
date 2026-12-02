@@ -411,8 +411,9 @@ function buildTestSubject(st, launch, words) {
 	}
 	const own = launchOwnWords(launch, words);
 	s.narrowed = files !== null || (!watch && !hasFullFlag(own));
-	s.reaps = launch.kind === "npm-vitest";
 	s.plain = !!launch.script && !st.launchPorts.isWrapperScript(launch.script);
+	s.reaps =
+		(launch.kind === "wrapper" || launch.kind === "npm-vitest") && !s.plain;
 	s.queued = !s.plain && !watch && hasQueueFlag(own);
 	if (!watch && !st.fullLaunchWords && hasFullFlag(own))
 		st.fullLaunchWords = own.map(st.typed);
@@ -879,7 +880,7 @@ function memoryVerdict(st, j) {
 	const reapCmd = `node ${st.ctx.scriptPath("reap-finished-sessions.js")}`;
 	if (j.refusable) {
 		const reapNote = j.s.reaps
-			? "Its `pretest` reaps finished sessions before the wait (`pretest-reap.js`, mantahostels#1840)."
+			? "`run-vitest.js` reaps finished sessions before the wait (`lib/suite-reap.mts`, mantahostels#1840)."
 			: `Reaping finished-but-resident sessions (\`${reapCmd}\`) gives back ${REAP_GAIN} each, and may open the gate at once.`;
 		return denyToQueue(st, j, {
 			gate: {
@@ -900,7 +901,7 @@ function memoryVerdict(st, j) {
 		});
 	}
 	const reapLever = j.s.reaps
-		? "This command reaps finished sessions before vitest starts (`pretest-reap.js`, mantahostels#1840), so this reading does not say what the run will get — launch it and read what the reap prints, remembering it reclaims nothing from a LIVE neighbour"
+		? "This command reaps finished sessions before vitest starts (`lib/suite-reap.mts`, mantahostels#1840), so this reading does not say what the run will get — launch it and read what the reap prints, remembering it reclaims nothing from a LIVE neighbour"
 		: `Reap the finished-but-resident sessions first (\`${reapCmd}\`) and re-read — a stopped session gives back ${REAP_GAIN}, though a shortfall held by LIVE neighbours is reaped by nothing`;
 	return buildWarnVerdict(
 		st,

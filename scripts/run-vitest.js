@@ -98,6 +98,7 @@ const {
 const { spawnInRunScope, endRunScope } = require("./lib/user-scope.js");
 const { writeFd } = require("./lib/write-fd.js");
 const { narrowingRefusal } = require("./lib/narrowing-refusal.js");
+const { reapBeforeSuite } = require("./lib/suite-reap.mts");
 const {
 	SelectionFailed,
 	changedFlag,
@@ -2215,6 +2216,7 @@ if (require.main === module) {
 		sweepAtStart();
 		sweepDeadRunRoots("vitest");
 		readAudit.sweep(os.tmpdir());
+		reapBeforeSuite();
 		openWrapperMemory(argv);
 		const dropRunRecord = openRunRecord(argv);
 		process.once("exit", dropRunRecord);
