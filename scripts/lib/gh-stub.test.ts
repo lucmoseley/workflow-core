@@ -7,7 +7,14 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { blockedByMany } from "./blocked-by-batch.js";
 import { GH_LOGGED_OUT, GH_NOT_FOUND } from "./gh-fake";
-import { buildPage, buildPrintedAnswer, stubGhRoutes } from "./gh-stub";
+import {
+	buildPage,
+	buildPrintedAnswer,
+	installGhRoutesGraphql,
+	stubGhRoutes,
+} from "./gh-stub";
+
+const routesGraphql = installGhRoutesGraphql();
 
 let dir: string;
 const log = () => path.join(dir, "calls.log");
@@ -122,6 +129,16 @@ it("fails a call no key matches, naming it", () => {
 	expect(r.stderr).toBe("gh route stub: no route for: api x/pulls\n");
 });
 
+it("refuses graphql ahead of a catch-all route where no graphql server was passed, naming the installer", () => {
+	const { gh } = stubGhRoutes(dir, { "*": buildPrintedAnswer("caught") });
+	const r = call(gh, "api", "graphql", "-f", "query=x");
+	expect(r.status).toBe(1);
+	expect(r.stdout).toBe("");
+	expect(r.stderr).toBe(
+		"gh route stub: graphql needs the graphql option, from installGhRoutesGraphql\n",
+	);
+});
+
 it("refuses a body holding a key gh's recorded answer lacks", () => {
 	expect(() =>
 		stubGhRoutes(dir, { "*": buildPage("blockedByPage", [{ nope: 1 }]) }),
@@ -140,7 +157,7 @@ it("answers the batched blockers read from each issue's exact blocked_by route, 
 				[at(6)]: GH_NOT_FOUND,
 				"*": GH_NOT_FOUND,
 			},
-			{ log: log() },
+			{ log: log(), graphql: routesGraphql() },
 		).gh,
 	);
 	const reads = await blockedByMany(

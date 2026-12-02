@@ -86,7 +86,7 @@ const stubGh = (fx: Fixture) => {
 const run = (fx: Fixture, args: string[] = []) => {
 	const stub = stubGh(fx);
 	const r = runInProcess(SCRIPT, args, {
-		env: { ...process.env, ...stub.env, GH_STUB_DIR: dir, GITHUB_ACTIONS: "" },
+		env: { ...process.env, ...stub.env, GITHUB_ACTIONS: "" },
 	});
 	const log = CALL_LOG();
 	return {

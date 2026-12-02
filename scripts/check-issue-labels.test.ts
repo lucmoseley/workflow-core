@@ -18,6 +18,7 @@ import {
 	buildPage,
 	type CitedFixture,
 	HERE,
+	installGhRoutesGraphql,
 	type RouteAnswer,
 	type StubGh,
 	stubGhRoutes,
@@ -28,6 +29,8 @@ import { overrideFingerprint } from "./lib/issue-gate";
 import { runInProcessAsync } from "./lib/run-in-process.js";
 import { TITLE as DRAIN_QUEUE_TITLE } from "./report-doc-map-budget.js";
 import { TITLE as ROADMAP_CENSUS_TITLE } from "./report-roadmap-ceilings.js";
+
+const routesGraphql = installGhRoutesGraphql();
 
 const SCRIPT = path.resolve(__dirname, "check-issue-labels.js");
 
@@ -141,7 +144,12 @@ const stubGh = (
 	routes["repos/{owner}/{repo}/issues?*"] = buildPage("issuesPage", rows);
 	const callLog = path.join(dir, "calls.log");
 	return {
-		...stubGhRoutes(dir, routes, { log: callLog, failing, cited }),
+		...stubGhRoutes(dir, routes, {
+			log: callLog,
+			failing,
+			cited,
+			graphql: routesGraphql(),
+		}),
 		callLog,
 	};
 };

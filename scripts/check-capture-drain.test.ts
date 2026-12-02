@@ -81,7 +81,6 @@ const run = (
 		env: {
 			...process.env,
 			...stub.env,
-			GH_STUB_DIR: dir,
 			WFC_CAPTURE_STATE: STATE(),
 			GITHUB_ACTIONS: "",
 			CLAUDE_PROJECT_DIR: dir,

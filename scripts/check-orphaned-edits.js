@@ -29,16 +29,21 @@ const {
 	FILED_DIR,
 	buildWaysOut,
 	markerName,
+	readMarker,
 	readWorktreeEdits,
 	readWorktreeFiling,
 	stateTag,
 } = require("./lib/orphan-filings.js");
+const {
+	createFileExclusive,
+	writeFileAtomic,
+} = require("./lib/atomic-write.js");
+const { findFiledLine } = require("./lib/filed-line.js");
 const { isListedLive } = require("./lib/agent-liveness");
 const { ownedKey, readOwnedByLive } = require("./lib/orphan-owners.js");
 const { capMs } = require("./lib/cap-ms.js");
 const store = require("./lib/arbiter-store");
-const { caught, orFallback } = require("./lib/caught.js");
-const { asObject } = require("./lib/json-shape.mts");
+const { caught } = require("./lib/caught.js");
 const { isCutOver } = require("./lib/cutover.js");
 const { VERIFIED_REF } = require("./lib/landing-refs.js");
 const { takesLabel } = require("./lib/takes-label.js");
@@ -145,12 +150,16 @@ const describeLocation = (o) =>
 /**
  * @param {string} dir
  * @param {Filing} f
+ * @param {number} now
  * @returns {{taken: string|null, status: string}}
  */
-function takeFiling(dir, f) {
+function takeFiling(dir, f, now) {
 	const marker = path.join(dir, markerName(f));
 	try {
-		fs.closeSync(fs.openSync(marker, "wx"));
+		createFileExclusive(
+			marker,
+			`${JSON.stringify(buildMarkerRecord(f, null, now))}\n`,
+		);
 		return { taken: marker, status: "" };
 	} catch (e) {
 		const { code, message } = caught(e);
@@ -164,10 +173,7 @@ function takeFiling(dir, f) {
  * @param {string} marker
  */
 function readFiledStatus(marker) {
-	const ref = orFallback(() => {
-		const filed = asObject(JSON.parse(fs.readFileSync(marker, "utf8")))?.ref;
-		return typeof filed === "string" ? filed : "";
-	}, "");
+	const ref = readMarker(marker)?.ref;
 	return ref
 		? `already filed: ${ref}`
 		: "filing in progress or interrupted — search the tracker before filing by hand";
@@ -371,12 +377,16 @@ function fileOne(f, root, supersedes) {
 	let res = spawnFiler(args);
 	const hint = res.status === 2 ? readDistinctFromHint(res.stderr || "") : null;
 	if (hint) res = spawnFiler([...args, "--distinct-from", hint]);
-	if (res.status === 0)
-		return {
-			ref: (res.stdout || "").trim().split("\n").pop() || "filed",
-			error: null,
-			mayHaveFiled: true,
-		};
+	if (res.status === 0) {
+		const filed = findFiledLine(res.stdout || "");
+		return filed
+			? { ref: filed.url, error: null, mayHaveFiled: true }
+			: {
+					ref: null,
+					error: "the filer exited 0 but printed no Filed #<n> line",
+					mayHaveFiled: true,
+				};
+	}
 	const why =
 		res.error?.message ||
 		(res.stderr || "").trim().split("\n").pop() ||
@@ -641,7 +651,7 @@ function whyUnfileable(f, dir) {
 
 /**
  * @param {Filing} f
- * @param {string} ref
+ * @param {string|null} ref
  * @param {number} now
  */
 const buildMarkerRecord = (f, ref, now) =>
@@ -668,7 +678,7 @@ function fileUnderMarker(f, taken, { root, now }) {
 		return `filing failed, retried next run: ${res.error}`;
 	}
 	try {
-		fs.writeFileSync(
+		writeFileAtomic(
 			taken,
 			`${JSON.stringify(buildMarkerRecord(f, res.ref, now))}\n`,
 		);
@@ -717,7 +727,7 @@ async function fileOrphans(filings, { root, now }) {
 			record(f, skip);
 			continue;
 		}
-		const { taken, status } = takeFiling(dir, f);
+		const { taken, status } = takeFiling(dir, f, now);
 		if (taken === null) {
 			record(f, status);
 			continue;

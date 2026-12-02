@@ -24,9 +24,15 @@ import {
 	readJudgeCalls,
 } from "./gate-judge-fake";
 import { answerCited, GH_LOGGED_OUT, ghServe } from "./gh-fake";
-import { type CitedFixture, stubGhRoutes } from "./gh-stub";
+import {
+	type CitedFixture,
+	installGhRoutesGraphql,
+	stubGhRoutes,
+} from "./gh-stub";
 import { basisFaults, basisRefusal } from "./issue-gate.js";
 import { readJsonl } from "./jsonl.js";
+
+const routesGraphql = installGhRoutesGraphql();
 
 const judgeFake = installJudgeFake();
 
@@ -833,6 +839,7 @@ describe("a write route words the cited follow (#5007)", () => {
 				{
 					log: ghLog,
 					cited: { "o/r": { 4884: { body: "A baseline, read over 24 h." } } },
+					graphql: routesGraphql(),
 				},
 			).gh,
 		);

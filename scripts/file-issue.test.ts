@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { issueClaims } from "./lib/arbiter-testkit";
-import { NEW } from "./lib/file-issue-gh-fake";
+import { installFileIssueGh, NEW } from "./lib/file-issue-gh-fake";
 import {
 	ASSIGN_CALL,
 	declarationFixtures,
@@ -31,7 +31,7 @@ import { TAKES_VALUES } from "./lib/takes-label";
 
 const judgeFake = installJudgeFake();
 
-const kit = fileIssueKit();
+const kit = fileIssueKit(installFileIssueGh());
 const {
 	sb,
 	at,

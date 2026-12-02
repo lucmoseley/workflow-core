@@ -62,7 +62,6 @@ beforeEach(() => {
 	runs = path.join(tmp, "runs.json");
 	main = git(work, ["rev-parse", "HEAD"]);
 	vi.stubEnv("WFC_GH", serveGh(tmp).gh);
-	vi.stubEnv("GH_STUB_DIR", tmp);
 });
 
 afterEach(() => {
