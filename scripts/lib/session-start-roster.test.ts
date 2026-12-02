@@ -225,6 +225,26 @@ describe("readSessionStartRoster", () => {
 		]);
 	});
 
+	it("names an .mts producer by its stem and keeps its real file name", () => {
+		write({
+			hooks: {
+				SessionStart: [
+					{
+						hooks: [
+							{
+								command:
+									'WFC_NOTIFY_PERSIST=1 node "$CLAUDE_PROJECT_DIR"/scripts/check-typed.mts --notify',
+							},
+						],
+					},
+				],
+			},
+		});
+		expect(readSessionStartRoster(dir)).toEqual([
+			{ key: "typed", script: "check-typed.mts" },
+		]);
+	});
+
 	it("is empty where settings.json will not parse", () => {
 		fs.writeFileSync(path.join(dir, ".claude", "settings.json"), "{ half-writ");
 		expect(readSessionStartRoster(dir)).toEqual([]);

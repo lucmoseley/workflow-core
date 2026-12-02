@@ -280,6 +280,29 @@ describe("its scope, the root tsconfig's include (#6267)", () => {
 		expect(r.out).toContain("src/a.js:1");
 	});
 
+	it("counts a tsconfig absent from the index as absent, not the working copy's", async () => {
+		git("rm", "-q", "--cached", "tsconfig.json");
+		put("scripts/one.js", fn("@param {any} a"));
+		git("add", "scripts/one.js");
+
+		const r = await gate();
+
+		expect(r.status).toBe(0);
+		expect(r.out).toContain(
+			`did not run: there is no tsconfig.json at ${root}`,
+		);
+	});
+
+	it("says it did not run, at WARN, where --head names no revision", async () => {
+		const r = await runIn(["--against", "HEAD", "--head", "no-such-rev"]);
+
+		expect(r.status).toBe(0);
+		expect(r.out).toContain(
+			"git could not read tsconfig.json from no-such-rev",
+		);
+		expect(r.out).toContain("WARN:");
+	});
+
 	it("lists tracked files only, under --root too", async () => {
 		put("scripts/tracked.js", fn("@param {any} a"));
 		commitAll();

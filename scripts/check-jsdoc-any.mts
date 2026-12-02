@@ -11,7 +11,6 @@ import type {
 	Sides,
 } from "./lib/check.js";
 import { baselineOf, runCheck } from "./lib/check.js";
-import { dataOrThrow, readText } from "./lib/file-read.js";
 import { spawnGitSync } from "./lib/git.js";
 import { hostPackage, resolveHostPackage } from "./lib/host-package.js";
 import { worktreeRoot } from "./lib/host-root.js";
@@ -41,7 +40,7 @@ function scopeOf(
 ): InScope | { message: string } {
 	const scope = tsconfigScope(root, read);
 	return scope.ok
-		? (rel: string) => isProgram(rel) && scope.covers(rel)
+		? (rel: string) => isJsProgram(rel) && scope.covers(rel)
 		: { message: scope.message };
 }
 
@@ -158,7 +157,7 @@ function heldSites(
 	};
 }
 
-const isProgram = (rel: string): boolean =>
+const isJsProgram = (rel: string): boolean =>
 	rel.endsWith(".js") && !isTestKind(rel);
 
 function trackedScope(root: string, ctx: Ctx, inScope: InScope): string[] {
@@ -176,7 +175,7 @@ function readMaterialisedSide(root: string): string[] {
 		.readdirSync(root, { recursive: true, encoding: "utf8" })
 		.map((rel) => rel.split(path.sep).join("/"))
 		.filter(
-			(rel) => isProgram(rel) && fs.statSync(path.join(root, rel)).isFile(),
+			(rel) => isJsProgram(rel) && fs.statSync(path.join(root, rel)).isFile(),
 		)
 		.sort();
 }
@@ -191,6 +190,11 @@ function scopedFiles(root: string, ctx: Ctx): Scoped {
 		: { files: () => trackedScope(root, ctx, inScope) };
 }
 
+const revResolves = (root: string, rev: string): boolean =>
+	spawnGitSync(["rev-parse", "--verify", "--quiet", `${rev}^{tree}`], {
+		cwd: root,
+	}).status === 0;
+
 function judgedConfigReader(ctx: Ctx, root: string): ReadConfig {
 	const rev = ctx.value("--head") ?? "";
 	return (file) => {
@@ -199,7 +203,10 @@ function judgedConfigReader(ctx: Ctx, root: string): ReadConfig {
 			cwd: root,
 			encoding: "utf8",
 		});
-		return r.status === 0 ? String(r.stdout) : dataOrThrow(readText(file));
+		if (r.status === 0) return String(r.stdout);
+		if (rev !== "" && !revResolves(root, rev))
+			ctx.broken(`git could not read ${rel} from ${rev}: ${String(r.stderr)}`);
+		return null;
 	};
 }
 

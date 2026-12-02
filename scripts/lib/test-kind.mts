@@ -39,6 +39,8 @@ export const isJsExt = (ext: string): boolean => JS_EXT_SET.has(ext);
 const JS_PATH = new RegExp(`${JS_EXT_SOURCE}$`);
 export const isJsPath = (rel: string): boolean => JS_PATH.test(rel);
 export const stripJsExt = (rel: string): string => rel.replace(JS_PATH, "");
+const ESM_PATH = /\.m[jt]s$/;
+export const isEsmPath = (rel: string): boolean => ESM_PATH.test(rel);
 
 // #6074
 const NODE_EXTENSIONS = JS_EXTENSIONS.filter(
