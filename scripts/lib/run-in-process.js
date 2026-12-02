@@ -319,8 +319,11 @@ function refuseHeapPastBound() {
 
 function purgeCallerModules() {
 	for (const key of Object.keys(require.cache)) {
-		if (key === __filename) continue;
-		if (isRepoFilename(key)) delete require.cache[key];
+		if (key === __filename || !isRepoFilename(key)) continue;
+		const mod = require.cache[key];
+		delete require.cache[key];
+		// #6277
+		if (mod) mod.children = [];
 	}
 	startGeneration();
 }

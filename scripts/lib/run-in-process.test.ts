@@ -30,7 +30,7 @@ const OLD_SPACE_MB = 256;
 // guess, #6277
 const BALLAST_CALLS = 12;
 
-function ballastCallsInFreshProcess(mode: "esm" | "cjs") {
+function ballastCallsInFreshProcess(mode: "esm" | "cjs" | "graph") {
 	const driver = `
 const { runInProcess } = require(${JSON.stringify(path.resolve(__dirname, "run-in-process.js"))});
 let calls = 0;
@@ -196,6 +196,13 @@ describe("runInProcess", () => {
 			/after a full GC, over its \d+ MB bound, after \d+ calls that loaded repo ES modules afresh.*Split this test file/,
 		);
 		expect(ballastCallsInFreshProcess("cjs")).toEqual({
+			calls: BALLAST_CALLS,
+			error: null,
+		});
+	});
+
+	it("frees a call's CommonJS graph though Node keeps the record of a CommonJS module an ES module imported, so a CommonJS ballast under that record's parent never reaches the bound #6277 (the per-call ES module heap)", () => {
+		expect(ballastCallsInFreshProcess("graph")).toEqual({
 			calls: BALLAST_CALLS,
 			error: null,
 		});
