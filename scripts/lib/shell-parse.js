@@ -1548,25 +1548,15 @@ function parseScript(script, spans) {
 	/** @type {ScriptState[]} */
 	const stack = [];
 	parsed.segments.forEach((segment, segIdx) => {
-		if (segment === SCOPE_OPEN) {
-			stack.push(state);
-			state = { ...openChainScope(state), subshellOpened: true };
-			return;
-		}
-		if (segment === SCOPE_CLOSE) {
-			const outer = stack.pop();
-			if (outer)
-				state = {
-					...outer,
-					lost: settleLost(outer.lost, changedNames(state, outer), false),
-				};
+		const place = buildSegmentPlace(parsed, segIdx);
+		if (segment === SCOPE_OPEN || segment === SCOPE_CLOSE) {
+			if (!place.caseWord)
+				state = stepScriptScope(segment === SCOPE_OPEN, state, stack);
 			return;
 		}
 		const ends = chainEndDepth(parsed, segIdx);
 		if (ends !== undefined) state = settleScriptChain(state, ends);
-		const cw = commandWords(segment, {
-			place: buildSegmentPlace(parsed, segIdx),
-		});
+		const cw = commandWords(segment, { place });
 		const assigned = cw.words.slice(cw.assignStart, cw.assignEnd);
 		if (cw.ran)
 			out.push({
@@ -1581,6 +1571,25 @@ function parseScript(script, spans) {
 			: assignAlone(state, cw.words, assigned, where);
 	});
 	return out;
+}
+
+/**
+ * @param {boolean} opens
+ * @param {ScriptState} state
+ * @param {ScriptState[]} stack
+ * @returns {ScriptState}
+ */
+function stepScriptScope(opens, state, stack) {
+	if (opens) {
+		stack.push(state);
+		return { ...openChainScope(state), subshellOpened: true };
+	}
+	const outer = stack.pop();
+	if (!outer) return state;
+	return {
+		...outer,
+		lost: settleLost(outer.lost, changedNames(state, outer), false),
+	};
 }
 
 /** @param {ScriptState} state @param {number} depth @returns {ScriptState} */
@@ -2175,7 +2184,7 @@ function substitutionTail(parsed, places, text, at) {
 		Boolean(lifted[end + 1]) === inLifted &&
 		(!inLifted || runsIntoScope(places, text, end))
 	) {
-		const close = closingBracket(segments, end + 1);
+		const close = closingBracket(parsed, end + 1);
 		const tail = inLifted
 			? places[close + 1]?.from === endPlace(parsed, places, text, close)?.to
 			: joins[close + 1] === JOIN.AFTER_CLOSE;
@@ -2234,7 +2243,7 @@ function listBackground(parsed, places, text, segIdx) {
  * @returns {number[]}
  */
 function enclosingEnds(parsed, places, text, segIdx) {
-	const ends = enclosingOpens(parsed.segments, segIdx).map((open) =>
+	const ends = enclosingOpens(parsed, segIdx).map((open) =>
 		parsed.lifted[open] &&
 		!(parsed.lifted[open - 1] && runsIntoScope(places, text, open - 1))
 			? liftedHolder(parsed, open)
@@ -2252,12 +2261,15 @@ const compoundsAround = (parsed, segIdx) =>
 		([from, to]) => from <= segIdx && segIdx <= to,
 	);
 
-/** @param {string[]} segments @param {number} segIdx */
-function enclosingOpens(segments, segIdx) {
+/** @param {Parsed} parsed @param {number} segIdx */
+function enclosingOpens(parsed, segIdx) {
+	const { segments } = parsed;
+	const caseWords = caseWordMarks(parsed);
 	/** @type {number[]} */
 	const opens = [];
 	let depth = 0;
 	for (let i = segIdx - 1; i >= 0; i--) {
+		if (caseWords[i]) continue;
 		if (segments[i] === SCOPE_CLOSE) depth++;
 		else if (segments[i] !== SCOPE_OPEN) continue;
 		else if (depth > 0) depth--;
@@ -2274,13 +2286,13 @@ function enclosingOpens(segments, segIdx) {
 function enclosingTails(parsed, segIdx) {
 	const { segments, lifted } = parsed;
 	const tails = compoundsAround(parsed, segIdx).map(([, to]) => to);
-	for (const open of enclosingOpens(segments, segIdx))
+	for (const open of enclosingOpens(parsed, segIdx))
 		if (
 			!lifted[open] &&
 			holdsCommands(segments, open) &&
 			!/[$<>]$/.test(segments[open - 1] ?? "")
 		)
-			tails.push(closingBracket(segments, open) + 1);
+			tails.push(closingBracket(parsed, open) + 1);
 	return tails;
 }
 
@@ -2288,10 +2300,11 @@ function enclosingTails(parsed, segIdx) {
  * @param {Parsed} parsed
  * @param {number} open
  */
-function liftedHolder({ segments, lifted }, open) {
-	let holder = closingBracket(segments, open) + 1;
+function liftedHolder(parsed, open) {
+	const { segments, lifted } = parsed;
+	let holder = closingBracket(parsed, open) + 1;
 	while (segments[holder] === SCOPE_OPEN && lifted[holder])
-		holder = closingBracket(segments, holder) + 1;
+		holder = closingBracket(parsed, holder) + 1;
 	return holder;
 }
 
@@ -2734,7 +2747,7 @@ function commandEnd(parsed, segIdx) {
 /** @param {Parsed} parsed @param {number} segIdx */
 const groupEnd = (parsed, segIdx) =>
 	parsed.segments[segIdx] === SCOPE_OPEN
-		? closingBracket(parsed.segments, segIdx)
+		? closingBracket(parsed, segIdx)
 		: closingCompound(parsed, segIdx);
 
 /** @param {Parsed} parsed @param {number} end */
@@ -2743,7 +2756,7 @@ function stepPast(parsed, end) {
 	const next = end + 1;
 	if (joins[next] === JOIN.AFTER_CLOSE) return closingCompound(parsed, next);
 	if (segments[next] !== SCOPE_OPEN || joins[next] !== JOIN.NONE) return end;
-	const close = closingBracket(segments, next);
+	const close = closingBracket(parsed, next);
 	if (!isFunctionParens(segments, next, close))
 		return segments[end]?.trim() ? close : end;
 	let body = close + 1;
@@ -2751,10 +2764,13 @@ function stepPast(parsed, end) {
 	return groupEnd(parsed, body);
 }
 
-/** @param {string[]} segments @param {number} openIdx */
-function closingBracket(segments, openIdx) {
-	let depth = 0;
-	for (let i = openIdx; i < segments.length; i++) {
+/** @param {Parsed} parsed @param {number} openIdx */
+function closingBracket(parsed, openIdx) {
+	const { segments } = parsed;
+	const caseWords = caseWordMarks(parsed);
+	let depth = 1;
+	for (let i = openIdx + 1; i < segments.length; i++) {
+		if (caseWords[i]) continue;
 		if (segments[i] === SCOPE_OPEN) depth++;
 		else if (segments[i] === SCOPE_CLOSE && --depth === 0) return i;
 	}
@@ -2839,11 +2855,12 @@ function substitutionChains(parsed) {
 }
 
 /** @param {Parsed} parsed @param {number} at */
-function substitutionAfter({ segments, joins, lifted }, at) {
+function substitutionAfter(parsed, at) {
+	const { segments, joins, lifted } = parsed;
 	const open = at + 1;
 	if (!isSubstitutionOpener(segments[at] ?? "")) return null;
 	if (segments[open] !== SCOPE_OPEN || lifted[open]) return null;
-	const close = closingBracket(segments, open);
+	const close = closingBracket(parsed, open);
 	let next = close + 1;
 	while (lifted[next]) next++;
 	return joins[next] === JOIN.AFTER_CLOSE ? { at, open, close, next } : null;

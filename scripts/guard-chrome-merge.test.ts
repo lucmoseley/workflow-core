@@ -57,6 +57,10 @@ describe("a launch with stderr merged", () => {
 		["|& into a python3 -c reader", `${LAUNCH} |& python3 -c 'import json'`],
 		["behind a wrapper", `timeout 900 ${LAUNCH} 2>&1`],
 		[
+			"from a subshell holding a case arm (#6386)",
+			`( case x in x) ${LAUNCH};; esac ) 2>&1`,
+		],
+		[
 			"from a function body merged at its call (#6385)",
 			`function f { ${LAUNCH}; } 2>&1; f`,
 		],
