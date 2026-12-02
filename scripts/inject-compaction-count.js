@@ -17,21 +17,14 @@ const { buildStateFile } = require("./lib/build-state");
 const { readClaimedIssues } = require("./lib/arbiter-issue-claims");
 const { isSubagentPayload } = require("./lib/subagent-payload");
 const { autocompactions } = require("./lib/transcript");
-const { caught, ignoreFailure } = require("./lib/caught.js");
+const { caught } = require("./lib/caught.js");
 const { envelope } = require("./lib/hook-envelope.js");
 const { writeFd } = require("./lib/write-fd.js");
+const { prefixedFailOpenLogger } = require("./lib/fail-open-logger.js");
 
 const TRIGGER_PREFIX = ".compaction-trigger-";
 
-/** @param {string} what @param {unknown} err */
-function logFailOpen(what, err) {
-	ignoreFailure(() =>
-		require("./lib/arbiter-core").logError(
-			`inject-compaction-count ${what}`,
-			err,
-		),
-	);
-}
+const logFailOpen = prefixedFailOpenLogger("inject-compaction-count");
 
 /** @param {string} sid */
 const triggerFile = (sid) =>
