@@ -11,12 +11,12 @@ const NO_ANSWER = 70;
 
 /**
  * @param {number} port
- * @param {{label?: string, stdin?: "dash-args"|"always",
- *   env?: Record<string, string>}} [opts]
+ * @param {{label: string, stdin?: "dash-args"|"always",
+ *   env?: Record<string, string>}} opts
  */
 const buildServerClient = (
 	port,
-	{ label = "gh stub", stdin = "dash-args", env = {} } = {},
+	{ label, stdin = "dash-args", env = {} },
 ) => `#!/bin/bash
 ${Object.entries(env)
 	.map(([k, v]) => `export ${k}=${shellQuote(v)}\n`)
@@ -50,7 +50,7 @@ class Exit {
 	}
 }
 
-const HOLD = new Error("gh stub: the handler held the call unanswered");
+const HOLD = new Error("the handler held the call unanswered");
 
 /** @param {string[]} fields */
 function parseRequest(fields) {
@@ -117,18 +117,19 @@ function buildCallAnswer(handler, req) {
 /**
  * @param {Function} handler
  * @param {NonNullable<ReturnType<typeof parseRequest>>} req
+ * @param {string} label
  */
-function answer(handler, req) {
+function answer(handler, req, label) {
 	const answered = buildCallAnswer(handler, req);
 	if (answered === null) return null;
 	const { status, stdout, stderr } = answered;
 	if (`${stdout}${stderr}`.includes("\0"))
-		return "1\0\0gh stub: the handler answered a NUL, which the wire cannot carry\n\0";
+		return `1\0\0${label}: the handler answered a NUL, which the wire cannot carry\n\0`;
 	return `${status}\0${stdout}\0${stderr}\0`;
 }
 
 /** @param {string} source */
-const compileHandler = (source, filename = "gh-handler.js") =>
+const compileHandler = (source, filename = "handler.js") =>
 	vm.compileFunction(
 		source,
 		["argv", "env", "cwd", "stdin", "out", "err", "exit", "require", "hold"],
@@ -136,36 +137,10 @@ const compileHandler = (source, filename = "gh-handler.js") =>
 	);
 
 /**
- * @param {string} source
- * @param {{env: Record<string, string | undefined>, cwd: string}} at
- * @returns {(args: string[], opts?: import("node:child_process").ExecFileSyncOptions) => string}
+ * @param {string} handlerFile
+ * @param {string} label
  */
-function buildHandlerPort(source, { env, cwd }) {
-	const handler = compileHandler(source);
-	return (args, opts = {}) => {
-		const piped = args.some(isStdinArg);
-		const stdin = piped ? String(opts.input ?? "") : "";
-		const answered = buildCallAnswer(handler, {
-			argv: args,
-			env,
-			cwd,
-			stdin,
-		});
-		if (answered === null)
-			throw new Error(
-				`gh stub: the handler held gh ${args.join(" ")} unanswered`,
-			);
-		const { status, stdout, stderr } = answered;
-		if (status === 0) return stdout;
-		throw Object.assign(
-			new Error(`Command failed: gh ${args.join(" ")}\n${stderr}`),
-			{ status, stdout, stderr, signal: null },
-		);
-	};
-}
-
-/** @param {string} handlerFile */
-function serve(handlerFile) {
+function serve(handlerFile, label) {
 	const handler = compileHandler(
 		fs.readFileSync(handlerFile, "utf8"),
 		handlerFile,
@@ -180,7 +155,7 @@ function serve(handlerFile) {
 			const req = parseRequest(text.split("\0").slice(0, -1));
 			if (!req) return;
 			heard = true;
-			const reply = answer(handler, req);
+			const reply = answer(handler, req, label);
 			if (reply !== null) sock.end(reply);
 		});
 		sock.on("error", noop);
@@ -188,7 +163,7 @@ function serve(handlerFile) {
 	server.listen(0, "127.0.0.1", () => {
 		const at = server.address();
 		if (at === null || typeof at === "string")
-			throw new Error("gh-server-stub: no TCP port");
+			throw new Error(`${label}: no TCP port`);
 		writeFd(1, `${at.port}\n`);
 	});
 	process.stdin.on("end", () => process.exit(0));
@@ -196,9 +171,17 @@ function serve(handlerFile) {
 }
 
 if (require.main === module) {
-	const handlerFile = process.argv[2];
-	if (!handlerFile) throw new Error("gh-server-stub: no handler file given");
-	serve(handlerFile);
+	const [handlerFile, label] = process.argv.slice(2);
+	if (!handlerFile || !label)
+		throw new Error(
+			"stub-server: usage: stub-server.js <handler file> <label>",
+		);
+	serve(handlerFile, label);
 }
 
-module.exports = { buildServerClient, buildHandlerPort };
+module.exports = {
+	buildServerClient,
+	buildCallAnswer,
+	compileHandler,
+	isStdinArg,
+};

@@ -89,4 +89,24 @@ function writeFileAtomic(file, data, options = {}) {
 	}
 }
 
-module.exports = { asidePath, asidePid, writeFileAtomic, writeStreamAtomic };
+/**
+ * @param {string} file
+ * @param {string | Buffer} data
+ */
+function createFileExclusive(file, data) {
+	const aside = newAside(file);
+	try {
+		fs.writeFileSync(aside, data, { flag: "wx" });
+		fs.linkSync(aside, file);
+	} finally {
+		ignoreFailure(() => fs.rmSync(aside, { force: true }));
+	}
+}
+
+module.exports = {
+	asidePath,
+	asidePid,
+	createFileExclusive,
+	writeFileAtomic,
+	writeStreamAtomic,
+};

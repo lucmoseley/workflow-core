@@ -11,13 +11,16 @@ import {
 	LINKS_GRAPHQL_FAKE,
 } from "../../../../scripts/lib/gh-fake.ts";
 import {
-	type GhStubServer,
-	serveGhStub,
+	GH_STUB_LABEL,
 	stubGhScript,
 } from "../../../../scripts/lib/gh-stub.ts";
 import { installPathFor } from "../../../../scripts/lib/plugin-state.js";
 import { requiredGroup } from "../../../../scripts/lib/regex-group.mts";
 import { shellQuote } from "../../../../scripts/lib/sh-quote.mts";
+import {
+	type StubServer,
+	serveStub,
+} from "../../../../scripts/lib/stub-server-kit.ts";
 
 const SCRIPT = path.join(__dirname, "new-repo.js");
 export const IDEA =
@@ -174,11 +177,11 @@ if (a[0] === "issue") {
 die("stub gh: unmodelled call: " + joined);
 `;
 
-let ghServer: GhStubServer;
+let ghServer: StubServer;
 
 export function newRepoSuite(): void {
 	beforeAll(async () => {
-		ghServer = await serveGhStub(STUB);
+		ghServer = await serveStub(STUB, { label: GH_STUB_LABEL });
 	});
 	afterAll(async () => {
 		await ghServer?.close();
