@@ -393,6 +393,8 @@ it("files one urgent alarm ticket for two failed Landing quiet 14h runs at main'
 	fs.writeFileSync(path.join(workflows, "landing-quiet.yml"), "");
 	const buildFailed = (id: number, headSha: string) => ({
 		databaseId: id,
+		headBranch: "main",
+		event: "schedule",
 		conclusion: "failure",
 		createdAt: new Date(Date.now() - (60 - id) * MIN).toISOString(),
 		headSha,
