@@ -7,7 +7,7 @@ const { treeOrHost } = require("./tree-or.js");
 const { isScratch } = require("./scratch-dir.js");
 const { relativeUnder } = require("./is-under.mts");
 
-const NEW_GUARD = new RegExp(
+const GUARD_SCRIPT = new RegExp(
 	String.raw`^scripts\/guard-[^/]+(?:\.sh|${JS_EXT_SOURCE})$`,
 );
 
@@ -219,7 +219,7 @@ function docsRules(rel, { agentDoc, cls }, note, ctx) {
  * @returns {Decision}
  */
 function scriptRules(rel, agentDoc, creating, note) {
-	if (creating && NEW_GUARD.test(rel) && !isTestKind(rel))
+	if (creating && GUARD_SCRIPT.test(rel) && !isTestKind(rel))
 		return {
 			prelude: note,
 			injectRules: [

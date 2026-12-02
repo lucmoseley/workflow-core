@@ -169,9 +169,10 @@ bodies are 70–670 lines of bespoke judgement.
 <!-- guard-registry:begin -->
 - **A session creating a guard is pointed at this list as it writes the script.**
   **Advisory** (#1011): `scripts/guard-dispatch.js` (its `guard-file-claim` core) hands over
-  `rule:guard-authoring` on a `Write` creating `scripts/guard-*.sh` or
-  `scripts/guard-*.js`, once a session. A guard created through Bash, or
-  named otherwise, gets nothing.
+  `rule:guard-authoring` on a `Write` creating `scripts/guard-*.sh` or a
+  `scripts/guard-*` Node script of any JS extension, `.js` and `.mts` among
+  them, once a session; a test or test-support file so named is no guard. A
+  guard created through Bash, or named otherwise, gets nothing.
 <!-- guard-registry:end -->
 
 ## The proving discipline
