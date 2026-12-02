@@ -12,9 +12,11 @@ import { repoRoot } from "./test-pass-marker.js";
 const START_GRACE_MS = 60_000;
 const UNSESSIONED = "_";
 const TAKEN = ".taken-";
+const LOG = ".log";
+// guess, #6290: a load failure's headline and first frames, not its whole stack
+const QUOTED_LINES = 20;
 const TAG = {
 	commit: "commit ",
-	log: "log ",
 	pid: "pid ",
 	start: "start ",
 	armed: "armed ",
@@ -37,7 +39,6 @@ export const unrunOf = (armed: string[], finished: Set<string>): string[] =>
 
 interface Ledger {
 	commit: string;
-	log: string | null;
 	pid: number | null;
 	start: string | null;
 	armed: string[];
@@ -49,27 +50,32 @@ interface Ledger {
 const ledgerDir = (canonical: string): string =>
 	path.join(markersDir(canonical), AFTER_COMMIT_LEDGER_DIR);
 
+export const logOf = (ledger: string): string => `${ledger}${LOG}`;
+
+function dropOrphanLogs(dir: string, owner: string): void {
+	for (const name of fs.readdirSync(dir)) {
+		if (!name.startsWith(`${owner}.`) || !name.endsWith(LOG)) continue;
+		const log = path.join(dir, name);
+		if (!fs.existsSync(log.slice(0, -LOG.length)))
+			ignoreFailure(() => fs.rmSync(log, { force: true }));
+	}
+}
+
 export function openLedger(
 	cwd: string,
 	sid: string | null,
-	{
-		commit,
-		armed,
-		log,
-	}: { commit: string; armed: string[]; log: string | null },
+	{ commit, armed }: { commit: string; armed: string[] },
 ): string {
 	const canonical = repoRoot(cwd);
 	if (!canonical) throw new Error("git names no canonical checkout");
 	const dir = ledgerDir(canonical);
 	fs.mkdirSync(dir, { recursive: true });
-	const file = path.join(dir, `${sid ?? UNSESSIONED}.${randomUUID()}`);
+	const owner = sid ?? UNSESSIONED;
+	dropOrphanLogs(dir, owner);
+	const file = path.join(dir, `${owner}.${randomUUID()}`);
 	fs.writeFileSync(
 		file,
-		[
-			`${TAG.commit}${commit}`,
-			...(log ? [`${TAG.log}${log}`] : []),
-			...armed.map((id) => `${TAG.armed}${id}`),
-		]
+		[`${TAG.commit}${commit}`, ...armed.map((id) => `${TAG.armed}${id}`)]
 			.map((l) => `${l}\n`)
 			.join(""),
 		{ flag: "wx" },
@@ -130,7 +136,6 @@ function parseLedger(text: string): Ledger {
 		lines.filter((l) => l.startsWith(tag)).map((l) => l.slice(tag.length));
 	return {
 		commit: values(TAG.commit)[0] ?? "",
-		log: values(TAG.log)[0] ?? null,
 		pid: Number(values(TAG.pid)[0]) || null,
 		start: values(TAG.start)[0] ?? null,
 		armed: values(TAG.armed),
@@ -153,11 +158,20 @@ function stillRunning({ pid, start }: Ledger): boolean {
 	return start ? readProcStartOf(pid) === start : pidAlive(pid);
 }
 
-function take(file: string): Ledger | null {
+interface Taken {
+	ledger: Ledger;
+	output: string;
+}
+
+function take(file: string): Taken | null {
 	const taken = `${file}${TAKEN}${process.pid}`;
+	const log = readText(logOf(file));
 	try {
 		fs.renameSync(file, taken);
-		return parseLedger(fs.readFileSync(taken, "utf8"));
+		return {
+			ledger: parseLedger(fs.readFileSync(taken, "utf8")),
+			output: log.state === "read" ? log.data.trim() : "",
+		};
 	} catch (e) {
 		if (caught(e).code === "ENOENT") return null;
 		throw e;
@@ -169,13 +183,23 @@ function take(file: string): Ledger | null {
 const KILLED =
 	"it ended before it finished, killed from outside or stopped with the machine";
 
-function deathNotice(ledger: Ledger, why: string | undefined): string | null {
+function quoted(output: string): string {
+	const lines = output.split("\n");
+	const shown = lines.slice(0, QUOTED_LINES);
+	if (lines.length > shown.length) shown.push("…");
+	return `\nIts output:\n${shown.map((l) => `    ${l}`).join("\n")}`;
+}
+
+function deathNotice(
+	{ ledger, output }: Taken,
+	why: string | undefined,
+): string | null {
 	if (ledger.reported) return null;
 	const unrun = unrunOf(ledger.armed, ledger.ran);
-	let reason = why ?? KILLED;
-	if (!why && !ledger.claimed)
-		reason = `it died before it began${ledger.log ? `; ${ledger.log} says why` : ""}`;
-	return didNotRun(ledger.commit, unrun, reason);
+	if (why || ledger.claimed)
+		return didNotRun(ledger.commit, unrun, why ?? KILLED);
+	const said = didNotRun(ledger.commit, unrun, "it died before it began");
+	return output ? `${said}${quoted(output)}` : said;
 }
 
 interface Leftover {
@@ -187,8 +211,8 @@ export function takeLeftover(
 	file: string,
 	why: string | undefined,
 ): Leftover | null {
-	const ledger = take(file);
-	const text = ledger && deathNotice(ledger, why);
+	const taken = take(file);
+	const text = taken && deathNotice(taken, why);
 	return text ? { sid: sessionOf(file), text } : null;
 }
 
@@ -216,7 +240,7 @@ function readLedgerFiles(
 	try {
 		return fs
 			.readdirSync(dir)
-			.filter((name) => !name.includes(TAKEN))
+			.filter((name) => !name.includes(TAKEN) && !name.endsWith(LOG))
 			.map((name) => path.join(dir, name));
 	} catch (e) {
 		if (caught(e).code !== "ENOENT")

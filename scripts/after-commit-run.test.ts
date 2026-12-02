@@ -523,15 +523,10 @@ describe("the after-commit run", () => {
 				`${r.sha.slice(0, 9)} did not finish`,
 			);
 			expect(said).toContain(
-				"user-settings-drift, code-standards did not run — it died before it began;",
+				"user-settings-drift, code-standards did not run — it died before it began.\nIts output:\n",
 			);
-			expect(said).toContain("wfc-after-commit.log says why");
+			expect(said).toContain("Error: stub load failure");
 			expect(said.includes("typecheck")).toBe(typecheck);
-			expect(
-				readText(path.join(repo.root, ".git", "wfc-after-commit.log")),
-			).toMatchObject({
-				data: expect.stringContaining("stub load failure"),
-			});
 			expect(repo.bash()).toBe("");
 		},
 		ONE_RUN_MS,
