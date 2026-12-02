@@ -2,7 +2,7 @@
 
 Each field of the JSON line `~/memwatch.sh` appends to `~/memwatch-minute.jsonl` once a minute. The rules for reading it are in `docs/environment.md` §4; a `§` reference here is to that file.
 
-A field marked **delta** counts since the previous line, and is null on the first line after a start.
+A field marked **delta** counts since the previous line, and is null on the first line after a start or where its counter went backwards.
 
 | Field | What it holds |
 |---|---|
@@ -17,7 +17,7 @@ A field marked **delta** counts since the previous line, and is null on the firs
 | `slab_reclaim_mb`, `slab_unreclaim_mb` | `SReclaimable`, `SUnreclaim` |
 | `kernel_stack_mb`, `page_tables_mb`, `unevictable_mb` | `KernelStack`, `PageTables`, `Unevictable` |
 | `loop_peak_mb` | `memory.peak` of the refill loop's boot unit's cgroup (`user@<uid>.service/app.slice/refill-loop-boot.service`); null where it has none (#5090) |
-| `cpu_busy_pct`, `cpu_sys_pct` | **Delta.** CPU busy and system time, of 800 |
+| `cpu_busy_pct`, `cpu_sys_pct` | **Delta.** CPU busy and system time, of `nproc` × 100 (800 on 8 cores) |
 | `forks` | **Delta.** Processes created |
 | `swap_in`, `swap_out` | **Delta**, from `/proc/vmstat` (#4159). Pages swapped |
 | `refault_file`, `refault_anon` | **Delta**, from `/proc/vmstat`. Page refaults |
@@ -28,13 +28,13 @@ A field marked **delta** counts since the previous line, and is null on the firs
 | `win_avail_mb` | Windows' available memory (#3246) |
 | `win_commit_pct` | Windows' commit charge, of its commit limit |
 | `win_idle_s` | Seconds since the last keyboard or mouse input to Windows (`GetLastInputInfo`, for §6 *The away-only load*); null where that call fails, the other Windows fields standing |
-| `win_pages_in` | Pages read in for hard faults, since the previous Windows reading, on one line only |
-| `win_pages_out` | Pages written out to free memory, since the previous Windows reading, on one line only |
+| `win_pages_in` | Pages read in for hard faults, since the previous Windows reading, on one line only; null where that reading is over 120 s old |
+| `win_pages_out` | Pages written out to free memory, since the previous Windows reading, on one line only; null where that reading is over 120 s old |
 | `win_age_s` | Age of the Windows reading the line took |
 | `procs`, `node`, `vitest`, `lander` | Processes running at that instant: all, node, vitest, and `scripts/queue-lander.js` |
 | `guards` | Nodes running `scripts/guard-*.js` at that instant |
 | `tsc` | TypeScript 7's native compiler, or a node running `tsc` or `tsc6`, at that instant |
-| `sessions` | §5's count less the daemon's spare, read through `scripts/lib/claude-sessions.sh` in this checkout; null where that is missing |
+| `sessions` | §5's count less the daemon's spare, read through `$MEMWATCH_SESSIONS_LIB`, by default `~/workflow-core/scripts/lib/claude-sessions.sh`; null where the count fails |
 | `sched` | Each pass's raw scheduler-clock readings (§4) |
 
 The rows `anon_mb` to `unevictable_mb` each sum their `/proc/meminfo` keys, in MB, null where the kernel omits every one.
