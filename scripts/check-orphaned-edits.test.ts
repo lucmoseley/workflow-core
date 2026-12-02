@@ -19,6 +19,7 @@ import {
 	store,
 } from "./lib/arbiter-testkit";
 import { writeClaudeStub } from "./lib/claude-stub";
+import { buildFiledLine } from "./lib/filed-line.js";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { readWorktreeEdits, readWorktreeFiling } from "./lib/orphan-filings.js";
 import { runInProcessAsync } from "./lib/run-in-process.js";
@@ -55,6 +56,13 @@ function fakeClaude(...sessionIds: string[]) {
 
 const filerLog = () => path.join(sb.dir, "filer-calls");
 
+const FILED_STDOUT = [
+	buildFiledLine(7, "https://github.com/o/r/issues/7"),
+	"labels: orphaned-edit, origin:orphaned-edit-script",
+	"Standalone: cross-cutting — written into the body.",
+	"#7 is unassigned.",
+].join("\n");
+
 function fakeFiler(code = 0, hint = "") {
 	const bin = path.join(sb.dir, "bin", "filer.js");
 	fs.writeFileSync(
@@ -64,7 +72,7 @@ const body = fs.readFileSync(0, "utf8");
 fs.appendFileSync(${JSON.stringify(filerLog())}, JSON.stringify({ argv: process.argv.slice(2), body }) + "\\n");
 if (${code}) { console.error("gh: offline"); process.exit(${code}); }
 if (${JSON.stringify(hint)} && !process.argv.includes("--distinct-from")) { console.error(${JSON.stringify(hint)}); process.exit(2); }
-console.log("https://github.com/o/r/issues/7");
+console.log(${JSON.stringify(FILED_STDOUT)});
 `,
 	);
 	vi.stubEnv("WFC_ORPHAN_FILER", bin);
@@ -457,10 +465,45 @@ describe("check-orphaned-edits", () => {
 		fs.writeFileSync(bin, 'process.kill(process.pid, "SIGKILL");\n');
 		vi.stubEnv("WFC_ORPHAN_FILER", bin);
 		expect((await run()).out).toContain("filing interrupted, not retried");
+		const dir = path.join(sb.repo, ".git", "orphaned-edits-filed");
+		const markers = fs.readdirSync(dir);
+		expect(markers).toHaveLength(1);
+		expect(
+			JSON.parse(fs.readFileSync(path.join(dir, String(markers[0])), "utf8")),
+		).toMatchObject({ path: "a.txt", ref: null });
 
 		fakeFiler();
 		expect((await run()).out).toContain("filing in progress or interrupted");
 		expect(readFilings()).toEqual([]);
+	});
+
+	it("never retries a filing whose filer exited 0 naming no issue, where a Filed line records its URL", async () => {
+		dirty("a.txt", 30);
+		const bin = path.join(sb.dir, "bin", "mute-filer.js");
+		fs.writeFileSync(bin, 'console.log("#7 is unassigned.");\n');
+		vi.stubEnv("WFC_ORPHAN_FILER", bin);
+		const r = await run();
+		expect(r.out).toContain(
+			"filing interrupted, not retried — search the tracker: the filer exited 0 but printed no Filed #<n> line",
+		);
+		expect(r.status).toBe(0);
+	});
+
+	it("reads a marker's `#N is unassigned.` ref as #N, where a URL ref reads as itself (#6283)", async () => {
+		dirty("a.txt", 30);
+		await run();
+		const dir = path.join(sb.repo, ".git", "orphaned-edits-filed");
+		for (const f of fs.readdirSync(dir)) {
+			const file = path.join(dir, f);
+			const m = JSON.parse(fs.readFileSync(file, "utf8"));
+			fs.writeFileSync(
+				file,
+				JSON.stringify({ ...m, ref: "#7 is unassigned." }),
+			);
+		}
+		const r = await run();
+		expect(r.out).toContain("triage:  already filed: #7\n");
+		expect(r.status).toBe(0);
 	});
 
 	it("refuses a negative --hours as a bad invocation", async () => {

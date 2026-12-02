@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { orFallback } = require("./caught.js");
 const { asObject, stringMembers } = require("./json-shape.mts");
+const { requiredGroup } = require("./regex-group.mts");
 const { gitRead } = require("./dirty-tree.js");
 const { scriptPath } = require("./script-path.js");
 const { shellQuote } = require("./sh-quote.mts");
@@ -16,6 +17,51 @@ const TITLE_TAG_HEX = 10;
 
 /** @param {string} s */
 const hashOf = (s) => createHash("sha256").update(s).digest("hex");
+
+const ISSUE_URL = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/issues\/(\d+)$/;
+const ISSUE_NUMBER = /^#(\d+)\b/;
+
+/**
+ * @param {string} ref
+ * @returns {import("./issue-ref.mts").IssueRef|null}
+ */
+function parseFilingRef(ref) {
+	const url = ISSUE_URL.exec(ref);
+	if (url)
+		return {
+			repo: requiredGroup(url, 1, ISSUE_URL),
+			number: Number(requiredGroup(url, 2, ISSUE_URL)),
+		};
+	const bare = ISSUE_NUMBER.exec(ref);
+	return bare
+		? { repo: null, number: Number(requiredGroup(bare, 1, ISSUE_NUMBER)) }
+		: null;
+}
+
+/** @param {string} ref */
+function normalizeFilingRef(ref) {
+	const parsed = parseFilingRef(ref);
+	return parsed === null || parsed.repo !== null ? ref : `#${parsed.number}`;
+}
+
+/**
+ * @param {string} file
+ * @returns {{at: number, ref: string|null, dirt: string[]}|null}
+ */
+function readMarker(file) {
+	return orFallback(() => {
+		const m = asObject(JSON.parse(fs.readFileSync(file, "utf8")));
+		if (m === null) return null;
+		return {
+			at: Number(m.at),
+			ref:
+				typeof m.ref === "string" && m.ref !== ""
+					? normalizeFilingRef(m.ref)
+					: null,
+			dirt: stringMembers(m.dirt),
+		};
+	}, null);
+}
 
 /** @param {string} label */
 const worktreePrefix = (label) =>
@@ -84,17 +130,11 @@ function readWorktreeMarkers(commonDir, label) {
 		/** @type {string[]} */ ([]),
 	);
 	return names
-		.filter((n) => n.startsWith(prefix))
-		.flatMap((n) =>
-			orFallback(() => {
-				const m = asObject(
-					JSON.parse(fs.readFileSync(path.join(dir, n), "utf8")),
-				);
-				return typeof m?.ref === "string" && m.ref !== ""
-					? [{ at: Number(m.at), ref: m.ref, dirt: stringMembers(m.dirt) }]
-					: [];
-			}, []),
-		);
+		.filter((n) => n.startsWith(prefix) && n.endsWith(".json"))
+		.flatMap((n) => {
+			const m = readMarker(path.join(dir, n));
+			return m?.ref ? [{ ...m, ref: m.ref }] : [];
+		});
 }
 
 /**
@@ -154,6 +194,8 @@ module.exports = {
 	buildWaysOut,
 	dropWorktreeFilings,
 	markerName,
+	parseFilingRef,
+	readMarker,
 	readWorktreeEdits,
 	readWorktreeFiling,
 	readWorktreeRefs,
