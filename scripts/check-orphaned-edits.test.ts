@@ -506,6 +506,22 @@ describe("check-orphaned-edits", () => {
 		expect(r.status).toBe(0);
 	});
 
+	it("sweeps a marker aside whose writer is dead, where a live writer's stays", async () => {
+		dirty("a.txt", 30);
+		const dir = path.join(sb.repo, ".git", "orphaned-edits-filed");
+		fs.mkdirSync(dir, { recursive: true });
+		const dead = path.join(dir, "0123abcd.json.99999999.0a1b2c3d.tmp");
+		const live = path.join(dir, `0123abcd.json.${process.pid}.0a1b2c3d.tmp`);
+		fs.writeFileSync(dead, "{}");
+		fs.writeFileSync(live, "{}");
+
+		const r = await run();
+
+		expect(r.status).toBe(0);
+		expect(fs.existsSync(dead)).toBe(false);
+		expect(fs.existsSync(live)).toBe(true);
+	});
+
 	it("refuses a negative --hours as a bad invocation", async () => {
 		const r = await run(["--hours", "-1"], false);
 		expect(r.out).toContain("--hours must be a non-negative number");

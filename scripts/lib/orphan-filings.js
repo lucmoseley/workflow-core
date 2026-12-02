@@ -1,6 +1,7 @@
 const { createHash } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
+const { pidAlive } = require("./arbiter-proc.js");
 const { orFallback } = require("./caught.js");
 const { asObject, stringMembers } = require("./json-shape.mts");
 const { requiredGroup } = require("./regex-group.mts");
@@ -162,6 +163,21 @@ const readWorktreeRefs = (commonDir, label) => [
 	...new Set(readWorktreeMarkers(commonDir, label).map((m) => m.ref)),
 ];
 
+const MARKER_ASIDE = /^[^.]+\.json\.(\d+)\.[0-9a-f]{8}\.tmp$/;
+
+/** @param {string} dir */
+function sweepDeadAsides(dir) {
+	const names = orFallback(
+		() => fs.readdirSync(dir),
+		/** @type {string[]} */ ([]),
+	);
+	for (const n of names) {
+		const m = MARKER_ASIDE.exec(n);
+		if (m && !pidAlive(Number(requiredGroup(m, 1, MARKER_ASIDE))))
+			fs.rmSync(path.join(dir, n), { force: true });
+	}
+}
+
 /**
  * @param {string} commonDir
  * @param {string} label
@@ -200,4 +216,5 @@ module.exports = {
 	readWorktreeFiling,
 	readWorktreeRefs,
 	stateTag,
+	sweepDeadAsides,
 };
