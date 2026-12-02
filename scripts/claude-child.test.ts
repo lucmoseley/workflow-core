@@ -1362,11 +1362,75 @@ describe("desktop", () => {
 		sessionId: "s",
 		row: undefined,
 		summary: emptySummary(),
-		limitMs: undefined,
-		killedBy: undefined,
-		failed: undefined,
+		ending: { kind: "ended", cappedAtMs: undefined },
 		said: [],
 		...over,
+	});
+
+	describe("the end state", () => {
+		const reported = buildResultRow({
+			result: JSON.stringify({ stopReason: "done", stepsDone: 1 }),
+		});
+		it.each<{
+			name: string;
+			over: Partial<DesktopEnd>;
+			launcher: string | undefined;
+			note: string;
+			exit: number;
+		}>([
+			{
+				name: "a helper or child that failed",
+				over: {
+					ending: { kind: "failed", why: "the child did not finish (x)." },
+				},
+				launcher: "launcher_failed",
+				note: "the child did not finish (x).",
+				exit: 1,
+			},
+			{
+				name: "a launcher killed before any row",
+				over: { ending: { kind: "killed", signal: "SIGTERM" } },
+				launcher: "launcher_killed",
+				note: "the launcher was killed by SIGTERM.",
+				exit: 1,
+			},
+			{
+				name: "a launcher killed after the child's row",
+				over: { row: reported, ending: { kind: "killed", signal: "SIGHUP" } },
+				launcher: undefined,
+				note: "the launcher was killed by SIGHUP.",
+				exit: 1,
+			},
+			{
+				name: "a child capped with no row",
+				over: { ending: { kind: "ended", cappedAtMs: 900 } },
+				launcher: "launcher_time_limit",
+				note: "the child gave no result row after its interrupt at its 900 ms limit, and was stopped.",
+				exit: 1,
+			},
+			{
+				name: "a child capped whose row still came",
+				over: { row: reported, ending: { kind: "ended", cappedAtMs: 900 } },
+				launcher: undefined,
+				note: "the child was interrupted at its 900 ms limit.",
+				exit: 0,
+			},
+			{
+				name: "a child that ended uncapped with no row",
+				over: {},
+				launcher: "launcher_no_result",
+				note: "the child ended with no result row.",
+				exit: 1,
+			},
+		])("reports $name", ({ over, launcher, note, exit }) => {
+			const out = desktopOutcome(buildDesktopEnd(over));
+			const envelope = JSON.parse(out.stdout);
+			if (launcher)
+				expect(envelope).toMatchObject({ subtype: launcher, result: null });
+			else expect(envelope.result).toMatchObject({ stopReason: "done" });
+			expect(envelope.notes).toEqual([`claude-child: ${note}`]);
+			expect(out.exit).toBe(exit);
+		});
 	});
 
 	describe("the result's stopReason", () => {

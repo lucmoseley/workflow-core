@@ -1,7 +1,10 @@
 import { orFallback } from "./caught.js";
 import { CHROME_TIMEOUT_MS_A_PAGE } from "./child-spawn.js";
 import {
+	type CutShort,
+	type Ended,
 	launcherEnd,
+	launcherNotes,
 	launcherRow,
 	NO_FILE_URL_LINE,
 	NO_FORM_LINE,
@@ -97,9 +100,7 @@ export interface DesktopEnd {
 	sessionId: string;
 	row: Record<string, unknown> | undefined;
 	summary: DesktopSummary;
-	limitMs: number | undefined;
-	killedBy: string | undefined;
-	failed: string | undefined;
+	ending: CutShort | Ended;
 	said: string[];
 }
 
@@ -129,7 +130,7 @@ export function desktopOutcome(end: DesktopEnd) {
 		if (read.kind === "report") reported = true;
 		else said.push(read.why);
 		out = { ...row, result: resultOf(read, summary) };
-	} else out = launcherRow(launcherEnd(end));
+	} else out = launcherRow(launcherEnd(end.ending));
 	said.push(...summary.notes);
 	if (summary.windowsLeftOpen.length > 0)
 		said.push(
@@ -140,18 +141,13 @@ export function desktopOutcome(end: DesktopEnd) {
 	return {
 		stdout: `${JSON.stringify({ ...out, sessionId, windowsLeftOpen: summary.windowsLeftOpen, notes })}\n`,
 		stderr: notes.map((line) => `${line}\n`).join(""),
-		exit: reported && out.is_error !== true ? 0 : 1,
+		exit:
+			reported && out.is_error !== true && end.ending.kind === "ended" ? 0 : 1,
 	};
 }
 
-function endNotes({ row, limitMs, killedBy, failed }: DesktopEnd): string[] {
-	if (failed) return [failed];
-	if (killedBy) return [`the launcher was killed by ${killedBy}.`];
-	if (limitMs !== undefined)
-		return [
-			row
-				? `the child was interrupted at its ${limitMs} ms limit.`
-				: `the child gave no result row after its interrupt at its ${limitMs} ms limit, and was stopped.`,
-		];
-	return row ? [] : ["the child ended with no result row."];
+function endNotes({ row, ending }: DesktopEnd): string[] {
+	if (ending.kind === "killed")
+		return [`the launcher was killed by ${ending.signal}.`];
+	return launcherNotes(row, ending);
 }
