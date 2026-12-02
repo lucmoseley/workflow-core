@@ -15,6 +15,7 @@ const { trimEndRun } = require("./trim-run.mts");
 
 /**
  * @typedef {{
+ *   at: (script: string) => string,
  *   load: (script: string) => {
  *     PROGRAM?: (io: HookIo & { args: string[] }) => ProgramResult,
  *     SPEC?: import("./check.js").CheckSpec,
@@ -27,15 +28,24 @@ const { trimEndRun } = require("./trim-run.mts");
  * }} Programs
  */
 
-/** @param {string} script */
-const scriptAt = (script) => path.join(__dirname, "..", script);
+// #6289
+/**
+ * @param {() => string} scripts
+ * @returns {Programs}
+ */
+const buildPrograms = (scripts) => {
+	/** @param {string} script */
+	const at = (script) => path.join(scripts(), script);
+	return {
+		at,
+		load: (script) => require(at(script)),
+		check: (spec, argv, opts) =>
+			require(at("lib/check.js")).checkInProcess(spec, argv, opts),
+	};
+};
 
 /** @type {Programs} */
-const PROGRAMS = {
-	load: (script) => require(scriptAt(script)),
-	check: (spec, argv, opts) =>
-		require("./check.js").checkInProcess(spec, argv, opts),
-};
+const PROGRAMS = buildPrograms(() => path.join(__dirname, ".."));
 
 /** @type {ProgramResult} */
 const SILENT = Object.freeze({ exit: 0, stdout: "", stderr: "" });
@@ -174,7 +184,7 @@ const touchedByRow = (script) => async (io, programs) => {
 	if (!SPEC) throw new Error(`${script} exports no SPEC`);
 	const r = await inProgramScope(scrubbed(io), () =>
 		programs.check(SPEC, ["--root", toplevel, "--touched-by", committed], {
-			script: scriptAt(script),
+			script: programs.at(script),
 		}),
 	);
 	const out = trimEndRun(r.stderr, "\n");
@@ -278,6 +288,7 @@ module.exports = {
 	droppedReviewTier,
 	keepShimsRow,
 	newSharedFaultsRow,
+	buildPrograms,
 	recordCommitRow,
 	releaseClaimsRow,
 	touchedByRow,

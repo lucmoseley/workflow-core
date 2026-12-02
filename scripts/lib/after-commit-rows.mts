@@ -11,6 +11,7 @@ import type {
 	RunIo,
 } from "./post-commit-steps.js";
 import {
+	buildPrograms,
 	buildRunIo,
 	newSharedFaultsRow,
 	PROGRAM_FILES,
@@ -26,7 +27,10 @@ import { statusSignal } from "./signal-status.js";
 import { SUITE_NOT_RUN_EXIT } from "./suite-output.js";
 import { readDeclaredCommand } from "./workflow-core-config.js";
 
-type AfterIo = RunIo & { committedTree: () => string };
+type AfterIo = RunIo & {
+	committedTree: () => string;
+	committedCode?: () => string;
+};
 
 type AfterResult = ProgramResult & { stopped?: true };
 
@@ -102,7 +106,7 @@ const checkerRow = (
 		const { args, cwd } = at(io);
 		return spawnIn(
 			process.execPath,
-			[path.join(coreRoot(io.env), script), ...args],
+			[path.join(io.committedCode?.() ?? coreRoot(io.env), script), ...args],
 			cwd,
 			io.env,
 		);
@@ -209,8 +213,11 @@ export function runAfterCommit(
 		write,
 		interrupted,
 		committedTree,
+		committedCode,
 		rows,
-		programs = PROGRAMS,
+		programs = committedCode
+			? buildPrograms(() => path.join(committedCode(), "scripts"))
+			: PROGRAMS,
 		ran,
 		stopped,
 	}: {
@@ -218,6 +225,7 @@ export function runAfterCommit(
 		write: (fd: number, text: string) => void;
 		interrupted: () => Promise<number | null>;
 		committedTree: () => string;
+		committedCode?: () => string;
 		rows: AfterRow[];
 		programs?: Programs;
 		ran: (id: string) => void;
@@ -228,6 +236,7 @@ export function runAfterCommit(
 		...buildRunIo(io),
 		readCommitted: () => commit,
 		committedTree,
+		committedCode,
 	};
 	return dispatch({
 		rows,

@@ -52,6 +52,7 @@ afterEach(() => {
 });
 
 export const programs: Programs = {
+	at: (script) => path.join(SCRIPTS, script),
 	load: (script) => {
 		const real = load(path.join(SCRIPTS, script));
 		const fake = programFakes.get(script);
