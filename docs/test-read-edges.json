@@ -43897,6 +43897,7 @@
 			"scripts/lib/json-shape.test.ts",
 			"scripts/lib/landing-stall.test.ts",
 			"scripts/lib/meminfo.contract.test.ts",
+			"scripts/lib/model-table.test.ts",
 			"scripts/lib/post-commit-steps.contract.test.ts",
 			"scripts/lib/precommit-dispatch.test.ts",
 			"scripts/lib/precommit-gate-harness.test.ts",
@@ -43908,6 +43909,8 @@
 			"scripts/lib/pull-form.test.ts",
 			"scripts/lib/python-test-reads.test.ts",
 			"scripts/lib/queue-issue.test.ts",
+			"scripts/lib/read-audit-provenance.test.ts",
+			"scripts/lib/read-audit.test.ts",
 			"scripts/lib/refill-batch.test.ts",
 			"scripts/lib/refill-blocks.test.ts",
 			"scripts/lib/refill-budget.test.ts",
@@ -84215,7 +84218,8 @@
 			"scripts/lib/touched-tests.test.ts",
 			"scripts/lib/verdict-probe.test.ts",
 			"scripts/markdown-tooling-declined.test.ts",
-			"scripts/run-vitest.test.ts"
+			"scripts/run-vitest.test.ts",
+			"scripts/vitest-tree-watch.test.ts"
 		],
 		"vitest.setup.test.ts": [
 			".claude/skills/new-repo/scripts/new-repo-copy-mirror.test.ts",

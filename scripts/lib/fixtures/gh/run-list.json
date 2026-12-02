@@ -1,5 +1,5 @@
 {
 	"status": 0,
-	"stdout": "[{\"attempt\":1,\"conclusion\":\"synthetic\",\"databaseId\":1,\"displayTitle\":\"synthetic\",\"headSha\":\"synthetic\"}]\n",
+	"stdout": "[{\"attempt\":1,\"conclusion\":\"synthetic\",\"databaseId\":1,\"displayTitle\":\"synthetic\",\"event\":\"synthetic\",\"headBranch\":\"synthetic\",\"headSha\":\"synthetic\"}]\n",
 	"stderr": ""
 }

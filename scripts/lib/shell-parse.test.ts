@@ -351,6 +351,66 @@ describe("walkCommands", () => {
 	);
 
 	it.each([
+		["if true; then echo; fi", "fi"],
+		["while :; do x; done", "done"],
+		["case a in a) x ;; esac", "esac"],
+		["{ x; }", "}"],
+		["{ x; } 2>/dev/null | y", "}"],
+		["if a; then if b; then c; fi; fi && d", "fi"],
+	])(
+		"walks no compound's closing word as a command: %s (#6350)",
+		(command, closer) => {
+			const heads = walkMap(command, (c) => c.words[0]);
+			expect(heads).not.toContain(closer);
+		},
+	);
+
+	it.each([
+		["echo fi", ["echo fi"]],
+		["echo done } esac", ["echo done } esac"]],
+		["x=1 fi", ["fi"]],
+	])(
+		"reads a closer word off reserved position as a word: %s (#6350)",
+		(command, runs) => {
+			expect(walkMap(command, (c) => c.words.join(" "))).toEqual(runs);
+		},
+	);
+
+	it.each([
+		["for i in a; do x; done", ["x"]],
+		["select i in a; do x; done", ["x"]],
+		["case a in a) x ;; esac", ["x"]],
+		["while :; do for i in a; do x; done; done", [":", "x"]],
+		["for f in $(git push); do x; done", ["git push", "x"]],
+		["echo for", ["echo for"]],
+		["x=1 for i", ["for i"]],
+	])(
+		"walks no for, select or case header as a command: %s (#6360)",
+		(command, runs) => {
+			expect(walkMap(command, (c) => c.words.join(" "))).toEqual(runs);
+		},
+	);
+
+	it("names each command's enclosing for loops, outermost first (#6360)", () => {
+		expect(
+			walkMap("for o in a b; do for r in c; do x; done; y; done; z", (c) => [
+				c.words[0],
+				c.loops(),
+			]),
+		).toEqual([
+			[
+				"x",
+				[
+					{ name: "o", list: ["a", "b"] },
+					{ name: "r", list: ["c"] },
+				],
+			],
+			["y", [{ name: "o", list: ["a", "b"] }]],
+			["z", []],
+		]);
+	});
+
+	it.each([
 		"coproc NAME { git push; }",
 		"coproc NAME while git push; do :; done",
 		"coproc NAME if git push; then :; fi",
@@ -381,10 +441,50 @@ describe("walkCommands", () => {
 		},
 	);
 
+	const words = (command: string) => walkMap(command, (c) => c.words);
+
 	it("reads a named coprocess's arithmetic body as a bare `((…))` is read (#6343)", () => {
-		const words = (command: string) => walkMap(command, (c) => c.words);
 		expect(words("coproc N ((1))")).toEqual(words("((1))"));
 	});
+
+	it("reads `((…))` right after an opening backtick as arithmetic (#6351)", () => {
+		expect(words("echo `((1))`")).toEqual(words("echo ` ((1))`"));
+		expect(words("echo `a`((1))")).toEqual([["echo", "$"], ["a"], ["1"]]);
+	});
+
+	it.each([
+		["echo A `#x` B; rm f", ["echo A $", "B", "rm f"]],
+		["echo `echo a #x` B; rm f", ["echo $", "echo a", "B", "rm f"]],
+		["echo `#x\nrm b`; rm f", ["echo $", "rm b", "rm f"]],
+		["echo `echo a``#x`; rm f", ["echo $", "echo a", "$", "rm f"]],
+		["echo `echo a`#x; rm f", ["echo $", "echo a", "#x", "rm f"]],
+		["echo \\`#x; rm f", ["echo \\`#x", "rm f"]],
+		["echo #`x`; rm f", ["echo"]],
+		[
+			"echo `echo \\`#x\\`; rm g`; rm f",
+			["echo $", "echo \\`#x\\`", "rm g", "rm f"],
+		],
+		["echo `echo \\`#x\\` b`; rm f", ["echo $", "echo \\`#x\\` b", "rm f"]],
+		[
+			"echo `echo \\`echo c #x\\`; rm g`; rm f",
+			["echo $", "echo \\`echo c \\`", "rm g", "rm f"],
+		],
+	])(
+		"reads a `#` in backticks as bash does, a comment only to the closing backtick: %s (#6351)",
+		(command, commands) => {
+			expect(walkMap(command, (c) => c.words.join(" "))).toEqual(commands);
+		},
+	);
+
+	it.each([
+		["echo `echo a #x \\` b`; rm f", ["echo $", "echo a \\` b", "rm f"]],
+		["echo `#x \\\nrm b`; rm f", ["echo $", "rm b", "rm f"]],
+	])(
+		"ends a backticked comment at an escaped backtick or newline, over-reading where bash reads on: %s (#6351)",
+		(command, commands) => {
+			expect(walkMap(command, (c) => c.words.join(" "))).toEqual(commands);
+		},
+	);
 
 	it.each([
 		["coproc N <(ls)", ["N", "ls"]],
@@ -778,6 +878,18 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 			"/start",
 		]);
 	});
+
+	it.each([
+		"! function f { true; cd /usr; }; gh x",
+		"time function f { true; cd /usr; }; gh x",
+		"{ function f { true; cd /usr; }; }; gh x",
+		"true; then f() { cd /usr; }; gh x",
+	])(
+		"holds a cd in a function body defined past a reserved word unsure: %s (#6360)",
+		(command) => {
+			expect(last(command)).toEqual(["/usr", "/start"]);
+		},
+	);
 
 	it("backgrounds a cd with the && or || list & closes (#5010)", () => {
 		expect(last("cd /usr || true & gh x")).toEqual(["/usr", "/start"]);
@@ -1418,10 +1530,19 @@ describe("Command.redirects — redirections out of the words and into a lookup 
 		expect(redirs("test a \\> b")).toBe("[test][a][\\>][b]\n");
 	});
 
+	it("keeps a compound's redirect as a bare one once its closer walks no command (#6350)", () => {
+		expect(redirs("{ x; } > out", true)).toBe(
+			"[x]\n[]\n  1 truncate out /start/out\n",
+		);
+		expect(redirs("while a; do b; done >> log", true)).toBe(
+			"[a]\n[b]\n[]\n  1 append log /start/log\n",
+		);
+	});
+
 	it("keeps a process substitution's split, dropping its bare operator", () => {
 		expect(redirs("diff <(a) <(b)")).toBe("[diff]\n[a]\n[b]\n");
 		expect(redirs("cmd 2> >(tee e)")).toBe("[cmd]\n[tee][e]\n");
-		expect(redirs("done < <(ls)", true)).toBe("[done]\n[ls]\n");
+		expect(redirs("done < <(ls)", true)).toBe("[ls]\n");
 	});
 
 	it("reads a spaced nested subshell as commands, and a command substitution inside arithmetic as one", () => {

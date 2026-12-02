@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { expect, it } from "vitest";
+import type { AgentRecord } from "./agent-liveness.js";
 import { COPY_WHY } from "./bg-resume-fake.ts";
 import { nextTryAt, RESUME_CAP } from "./block-act.js";
 import { type Reading, syntheticStopAt } from "./block-cause.js";
@@ -48,8 +49,13 @@ function loop(over: Partial<BlockIo> = {}) {
 			{
 				rows = [buildRow()],
 				reading = TRANSIENT,
-				launches = [] as Launch[],
+				launches = [],
 				barred = false,
+			}: {
+				rows?: AgentRecord[];
+				reading?: Reading;
+				launches?: Launch[];
+				barred?: boolean;
 			} = {},
 		) {
 			const seen = {
@@ -757,7 +763,7 @@ it("takes up no loop launch the reaper stopped", () => {
 		rows: stoppedRows(minutesAgo(20)),
 	});
 	l.entry(NOW - MIN);
-	l.tick(NOW, [{ jobId: "f1" } as Launch]);
+	l.tick(NOW, [buildRecord({ jobId: "f1" })]);
 	expect(l.readings()).toBe(0);
 	expect(l.calls).not.toContain("resume f1");
 });
@@ -798,7 +804,7 @@ it("takes up no reaped job of a launch's past session", () => {
 		rows: stoppedRows(minutesAgo(20)),
 	});
 	l.entry(NOW - MIN);
-	l.tick(NOW, [{ jobId: "c3", pastSessionIds: ["sess-f1"] } as Launch]);
+	l.tick(NOW, [buildRecord({ jobId: "c3", pastSessionIds: ["sess-f1"] })]);
 	expect(l.readings()).toBe(0);
 	expect(l.calls).not.toContain("resume f1");
 });
