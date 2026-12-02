@@ -7,10 +7,12 @@ const { caught } = require("./lib/caught.js");
 const { readSize } = require("./lib/file-size.js");
 const scan = require("./lib/pfn-scan.js");
 const { diagDir, fetchSymbols, spawnCdb } = require("./lib/pfn-scan-host.js");
+const { startExecutor } = require("./lib/desktop-executor.js");
 const { powershellBin, toWin } = require("./lib/windows-host.js");
 const { writeFd } = require("./lib/write-fd.js");
 
-const USAGE = "usage: record-windows-tools.js cdb|schtasks|powershell|wslpath";
+const USAGE =
+	"usage: record-windows-tools.js cdb|schtasks|powershell|wslpath|desktop-helper";
 const PROBE_TASK = "workflow-core contract probe";
 // guess, #5813: a few entries show a whole write and keep the fixture short
 const READ_ENTRIES = 4;
@@ -162,15 +164,129 @@ function recordWslpath() {
 	};
 }
 
-/** @type {Record<string, () => object>} */
+/**
+ * @typedef {import("./lib/desktop-helper.js").ExecReply} Reply
+ * @typedef {import("./lib/desktop-helper.js").Window} Win
+ * @typedef {import("./lib/desktop-helper.js").Element} Element
+ */
+
+/**
+ * @param {import("./lib/desktop-executor.js").Executor} ex
+ * @param {Record<string, unknown>} request
+ */
+async function ask(ex, request) {
+	const reply = await ex.call(request);
+	if (!reply.ok)
+		throw new Error(
+			`${request.op}: ${/** @type {{error: string}} */ (reply).error}`,
+		);
+	return /** @type {Reply} */ (reply);
+}
+
+/** @param {Reply} capture */
+const sizeOf = ({ width, height }) => ({ width, height });
+
+/**
+ * @param {import("./lib/desktop-executor.js").Executor} ex
+ * @param {(w: Win) => boolean} match
+ * @param {Set<number>} before
+ */
+async function newWindow(ex, match, before) {
+	for (let i = 0; i < 40; i++) {
+		const hit = ((await ask(ex, { op: "windows" })).windows ?? []).find(
+			(/** @type {Win} */ w) => !before.has(w.hwnd) && match(w),
+		);
+		if (hit) return hit;
+		await new Promise((r) => setTimeout(r, 250));
+	}
+	throw new Error("the window this recorder opened did not appear");
+}
+
+/**
+ * @param {import("./lib/desktop-executor.js").Executor} ex
+ * @param {number} hwnd
+ * @param {string} automationId
+ */
+async function factsAt(ex, hwnd, automationId) {
+	const { elements = [] } = await ask(ex, {
+		op: "tree",
+		hwnd,
+		depth: 12,
+		max: 400,
+	});
+	const el = elements.find(
+		(/** @type {Element} */ e) => e.automationId === automationId,
+	);
+	if (!el) throw new Error(`no element ${automationId} in window ${hwnd}`);
+	return ask(ex, { op: "facts", hwnd, path: el.path });
+}
+
+async function recordDesktopHelper() {
+	const ex = await startExecutor();
+	/** @type {number[]} */
+	const mine = [];
+	try {
+		const unaware = sizeOf(await ask(ex, { op: "capture", hwnd: "desktop" }));
+		const dpiUnaware = await ask(ex, { op: "dpi" });
+		const dpiAware = await ask(ex, { op: "dpi", set: true });
+		const aware = sizeOf(await ask(ex, { op: "capture", hwnd: "desktop" }));
+		const all = (await ask(ex, { op: "windows" })).windows ?? [];
+		const term = all.find(
+			(/** @type {Win} */ w) => w.process === "WindowsTerminal.exe",
+		);
+		if (!term) throw new Error("no Windows Terminal window to record");
+		const before = new Set(
+			all.map((/** @type {{hwnd: number}} */ w) => w.hwnd),
+		);
+		spawnSync(powershellBin(), [
+			"-NoProfile",
+			"-Command",
+			"(New-Object -ComObject Shell.Application).FileRun()",
+		]);
+		const run = await newWindow(ex, (w) => w.className === "#32770", before);
+		mine.push(run.hwnd);
+		spawnSync("/mnt/c/Windows/explorer.exe", ["C:\\Windows"]);
+		const explorer = await newWindow(
+			ex,
+			(w) => w.className === "CabinetWClass",
+			before,
+		);
+		mine.push(explorer.hwnd);
+		await new Promise((r) => setTimeout(r, 1500));
+		return {
+			dpiUnaware,
+			dpiAware,
+			captureUnaware: unaware,
+			captureAware: aware,
+			terminal: await ask(ex, { op: "facts", hwnd: term.hwnd }),
+			runDialog: await factsAt(ex, run.hwnd, "12298"),
+			explorerAddressBar: await factsAt(
+				ex,
+				explorer.hwnd,
+				"PART_AutoSuggestBox",
+			),
+			explorerSearchBox: await factsAt(
+				ex,
+				explorer.hwnd,
+				"FileExplorerSearchBox",
+			),
+		};
+	} finally {
+		for (const hwnd of mine) await ex.call({ op: "close", hwnd });
+		ex.close();
+	}
+}
+
+/** @type {Record<string, () => object | Promise<object>>} */
 const RECORDERS = {
 	cdb: recordCdb,
 	schtasks: recordSchtasks,
 	powershell: recordPowershell,
 	wslpath: recordWslpath,
+	"desktop-helper": recordDesktopHelper,
 };
 
-function main() {
+async function main() {
 	/** @type {string[]} */
 	let positionals;
 	/** @type {{help?: boolean}} */
@@ -197,16 +313,19 @@ function main() {
 	const fixture = path.join(__dirname, "fixtures", `${tool}.json`);
 	const recorded = {
 		recordedBy: `node scripts/record-windows-tools.js ${tool}`,
-		responses: record(),
+		responses: await record(),
 	};
 	fs.writeFileSync(fixture, `${JSON.stringify(recorded, null, "\t")}\n`);
 	writeFd(1, `recorded ${fixture}\n`);
 	return 0;
 }
 
-try {
-	process.exitCode = main();
-} catch (e) {
-	writeFd(2, `${caught(e).message}\n`);
-	process.exitCode = 1;
-}
+main().then(
+	(code) => {
+		process.exitCode = code;
+	},
+	(e) => {
+		writeFd(2, `${caught(e).message}\n`);
+		process.exitCode = 1;
+	},
+);

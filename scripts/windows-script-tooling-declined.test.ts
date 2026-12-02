@@ -28,6 +28,8 @@ const WINDOWS_CHECKERS = new RegExp(WINDOWS_TOOLS.join("|"), "i");
 
 const WINDOWS_EXTENSIONS = /\.(ps1|psm1|vbs|cmd|bat)\b/i;
 
+const DESKTOP_HELPER = "scripts/desktop-helper.ps1";
+
 describe("Windows-side script tooling is declined (mantahostels#1131)", () => {
 	it("still covers exactly the surface the decline measured", () => {
 		expect(readTracked("scripts/win-interop-watchdog/*")).toEqual([
@@ -40,10 +42,16 @@ describe("Windows-side script tooling is declined (mantahostels#1131)", () => {
 		]);
 		for (const ext of ["*.ps1", "*.psm1", "*.vbs", "*.cmd", "*.bat"]) {
 			const found = readTracked(ext).filter(
-				(f) => !f.startsWith("scripts/win-interop-watchdog/"),
+				(f) =>
+					!f.startsWith("scripts/win-interop-watchdog/") &&
+					f !== DESKTOP_HELPER,
 			);
-			expect(found, `${ext} outside the watchdog directory`).toEqual([]);
+			expect(
+				found,
+				`${ext} outside the watchdog directory and the desktop helper`,
+			).toEqual([]);
 		}
+		expect(readTracked(DESKTOP_HELPER)).toEqual([DESKTOP_HELPER]);
 	});
 
 	it("declares no PowerShell or VBScript checker as a dependency", () => {
@@ -103,8 +111,13 @@ describe("Windows-side script tooling is declined (mantahostels#1131)", () => {
 	});
 
 	it("records the decline in §W, where a reader meets it", () => {
-		expect(read("docs/code-standards.md")).toMatch(
+		const standards = read("docs/code-standards.md");
+		expect(standards).toMatch(
 			/\*\*The Windows-side watchdog scripts — declined, because the only free checker is the thing they exist to catch\*\*/,
+		);
+		expect(standards).toContain(`| \`${DESKTOP_HELPER}\` | no | no | no |`);
+		expect(standards).toMatch(
+			/\*\*The desktop helper's executor — declined, because a broken one refuses loudly\*\*/,
 		);
 	});
 });

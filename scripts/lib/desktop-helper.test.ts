@@ -1,0 +1,396 @@
+// @vitest-environment node
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterAll, describe, expect, it } from "vitest";
+import { startExecutor } from "./desktop-executor.js";
+import { createHelper } from "./desktop-helper.js";
+import { writeDesktopPowershell } from "./desktop-powershell-fake";
+import { askHelper, serveHelper } from "./desktop-server.js";
+import { noop } from "./noop.js";
+import { readRecording } from "./windows-tool-recording-testkit";
+
+type Reply = Record<string, unknown>;
+
+const recorded = (
+	readRecording(
+		path.join(__dirname, "..", "fixtures", "desktop-helper.json"),
+	) as { responses: Record<string, Reply> }
+).responses;
+
+const APP = {
+	hwnd: 100,
+	pid: 7,
+	process: "Notepad.exe",
+	className: "Notepad",
+	aumid: "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App",
+};
+const TERMINAL = { ...(recorded.terminal as Reply), hwnd: 200 };
+const named = (n: number, over: Reply = {}) =>
+	Array.from({ length: n }, (_, i) => ({
+		path: String(i),
+		depth: 1,
+		type: "Button",
+		name: `b${i}`,
+		automationId: `b${i}`,
+		enabled: true,
+		patterns: ["Invoke"],
+		rect: [i, i, 10, 10],
+		className: "Button",
+		...over,
+	}));
+
+function fakeExecutor(over: Record<string, (q: Reply) => Reply> = {}) {
+	const requests: Reply[] = [];
+	const trees: Reply[][] = [named(6)];
+	const answer: Record<string, (q: Reply) => Reply> = {
+		dpi: () => ({ awareness: "per-monitor-v2" }),
+		windows: () => ({ windows: [APP, TERMINAL] }),
+		startApps: () => ({ appIds: [APP.aumid, "Other!App"] }),
+		launch: () => ({}),
+		focus: () => ({ focused: true, tapped: false }),
+		facts: (q) =>
+			q.hwnd === TERMINAL.hwnd
+				? TERMINAL
+				: {
+						...APP,
+						childIds: [],
+						focusChain: [],
+						targetChain: [{ automationId: "b1" }],
+						centre: [40, 50],
+						offscreen: false,
+					},
+		tree: () => ({ elements: trees[0], truncated: false }),
+		capture: () => ({
+			width: 800,
+			height: 600,
+			savedWidth: 400,
+			savedHeight: 300,
+			gray: new Array(72).fill(9),
+		}),
+		act: () => ({}),
+		input: () => ({ done: 1, stopped: null, restored: true }),
+		...over,
+	};
+	return {
+		requests,
+		trees,
+		executor: {
+			async call(q: Reply) {
+				requests.push(q);
+				const fn = answer[String(q.op)];
+				return fn
+					? { ok: true as const, ...fn(q) }
+					: { ok: false as const, error: `no op ${q.op}` };
+			},
+			close: noop,
+		},
+	};
+}
+
+const ops = (rs: Reply[]) => rs.map((r) => r.op);
+
+describe("startup", () => {
+	it("sets DPI awareness before any other call", async () => {
+		const f = fakeExecutor();
+		await createHelper({ executor: f.executor }).run("wait", {
+			process: "notepad.exe",
+		});
+		expect(f.requests[0]).toEqual({ op: "dpi", set: true });
+	});
+
+	it("refuses every verb when the read-back is not per-monitor-v2", async () => {
+		const f = fakeExecutor({ dpi: () => ({ awareness: "system" }) });
+		const helper = createHelper({ executor: f.executor, runDir: "/run" });
+		for (const [verb, args] of [
+			["focus", { hwnd: 100 }],
+			["tree", { hwnd: 100 }],
+			["click", { hwnd: 100, path: "1" }],
+		] as const) {
+			const r = await helper.run(verb, args);
+			expect(r).toMatchObject({ ok: false, refused: "dpi" });
+		}
+		expect(ops(f.requests)).toEqual(["dpi"]);
+	});
+});
+
+describe("direct verbs", () => {
+	it("launch selects by AppID from Get-StartApps, never by name", async () => {
+		const f = fakeExecutor();
+		const helper = createHelper({ executor: f.executor });
+		expect(await helper.run("launch", { appId: "Notepad" })).toMatchObject({
+			ok: false,
+		});
+		expect(ops(f.requests)).not.toContain("launch");
+		expect(await helper.run("launch", { appId: APP.aumid })).toMatchObject({
+			ok: true,
+		});
+		expect(f.requests.at(-1)).toEqual({ op: "launch", appId: APP.aumid });
+	});
+
+	it("returns no window title or screen text from launch, wait or focus", async () => {
+		const titled = { ...APP, title: "Secret.txt - Notepad", name: "x" };
+		const f = fakeExecutor({ windows: () => ({ windows: [titled] }) });
+		const helper = createHelper({ executor: f.executor });
+		for (const [verb, args] of [
+			["launch", { appId: APP.aumid }],
+			["wait", { appId: APP.aumid }],
+			["focus", { hwnd: 100 }],
+		] as const) {
+			const text = JSON.stringify(await helper.run(verb, args));
+			expect(text).not.toContain("Secret");
+			expect(text).not.toContain('"name"');
+		}
+	});
+
+	it("wait reports a window the launch opened, and the run lists it as left open", async () => {
+		let shown = [TERMINAL];
+		const f = fakeExecutor({ windows: () => ({ windows: shown }) });
+		const helper = createHelper({ executor: f.executor });
+		await helper.run("launch", { appId: APP.aumid });
+		shown = [TERMINAL, APP];
+		expect(await helper.run("wait", { appId: APP.aumid })).toMatchObject({
+			ok: true,
+			hwnd: 100,
+			opened: true,
+		});
+		expect((await helper.summary()).windowsLeftOpen).toEqual([
+			{ hwnd: 100, process: "Notepad.exe" },
+		]);
+	});
+
+	it("wait gives up at its deadline on the injected clock", async () => {
+		let t = 0;
+		const f = fakeExecutor({ windows: () => ({ windows: [] }) });
+		const helper = createHelper({
+			executor: f.executor,
+			now: () => t,
+			sleep: async (ms) => {
+				t += ms;
+			},
+		});
+		const r = await helper.run("wait", { process: "x.exe", timeoutMs: 1000 });
+		expect(r).toMatchObject({
+			ok: false,
+			failed: "no window appeared in 1000 ms",
+		});
+	});
+
+	it("focus never taps keys into a refused window", async () => {
+		const f = fakeExecutor();
+		await createHelper({ executor: f.executor }).run("focus", { hwnd: 200 });
+		expect(f.requests.at(-1)).toMatchObject({ op: "focus", keys: false });
+	});
+});
+
+describe("refused windows", () => {
+	it.each([
+		["act", { pattern: "Invoke", path: "0" }],
+		["click", { path: "0" }],
+		["type", { text: "wsl --shutdown" }],
+		["key", { key: "enter" }],
+	] as const)(
+		"refuses %s into Windows Terminal, typed refused_helper",
+		async (verb, args) => {
+			const f = fakeExecutor();
+			const helper = createHelper({ executor: f.executor });
+			const r = await helper.run(verb, { hwnd: 200, ...args });
+			expect(r).toMatchObject({ ok: false, refused: "refused_helper" });
+			expect(ops(f.requests)).not.toContain("input");
+			expect(ops(f.requests)).not.toContain("act");
+			expect((await helper.summary()).refusedHelper).toBe(true);
+		},
+	);
+});
+
+describe("the input gate", () => {
+	it("asks the executor for a 5 s idle floor and the approved window", async () => {
+		const f = fakeExecutor();
+		await createHelper({ executor: f.executor }).run("click", {
+			hwnd: 100,
+			path: "1",
+		});
+		expect(f.requests.at(-1)).toEqual({
+			op: "input",
+			hwnd: 100,
+			minIdleMs: 5000,
+			events: [{ kind: "click", at: [40, 50], button: "left" }],
+		});
+	});
+
+	it.each([
+		["idle", "founder_active"],
+		["founder_input", "founder_active"],
+		["foreground", "foreground"],
+	])("maps an executor stop on %s to %s", async (stopped, refused) => {
+		const f = fakeExecutor({
+			input: () => ({ done: 0, stopped, restored: true }),
+		});
+		const r = await createHelper({ executor: f.executor }).run("type", {
+			hwnd: 100,
+			text: "hi",
+		});
+		expect(r).toMatchObject({ ok: false, refused });
+	});
+
+	it("types each character as its own event, so a burst can stop between them", async () => {
+		const f = fakeExecutor();
+		await createHelper({ executor: f.executor }).run("type", {
+			hwnd: 100,
+			text: 'a"$b\r\nü',
+		});
+		expect((f.requests.at(-1) as { events: unknown[] }).events).toEqual(
+			["a", '"', "$", "b", "\n", "ü"].map((char) => ({ kind: "char", char })),
+		);
+	});
+});
+
+describe("screen state and the repeat stop", () => {
+	it("refuses every input verb once a screen comes back twice", async () => {
+		const f = fakeExecutor();
+		const helper = createHelper({ executor: f.executor });
+		const A = named(6);
+		const B = named(6, { name: "other" });
+		const act = () =>
+			helper.run("act", { hwnd: 100, path: "1", pattern: "Invoke" });
+		for (const tree of [A, B, A, B]) {
+			f.trees[0] = tree;
+			expect(await act()).toMatchObject({ ok: true });
+		}
+		f.trees[0] = A;
+		expect(await act()).toMatchObject({ ok: false, refused: "repeat_screen" });
+		f.trees[0] = named(6, { name: "new" });
+		expect(await helper.run("type", { hwnd: 100, text: "x" })).toMatchObject({
+			ok: false,
+			refused: "repeat_screen",
+		});
+		expect((await helper.summary()).repeatStopped).toBe(true);
+	});
+
+	it("uses a screenshot dHash where the tree has under 5 named elements", async () => {
+		const f = fakeExecutor();
+		f.trees[0] = named(4);
+		await createHelper({ executor: f.executor }).run("act", {
+			hwnd: 100,
+			path: "1",
+			pattern: "Invoke",
+		});
+		expect(ops(f.requests)).toContain("capture");
+	});
+
+	it("hashes the tree alone where it is not sparse", async () => {
+		const f = fakeExecutor();
+		await createHelper({ executor: f.executor }).run("act", {
+			hwnd: 100,
+			path: "1",
+			pattern: "Invoke",
+		});
+		expect(ops(f.requests)).not.toContain("capture");
+	});
+});
+
+describe("child verbs", () => {
+	it("tree passes capped depth and size and drops rectangles", async () => {
+		const f = fakeExecutor();
+		const r = await createHelper({ executor: f.executor }).run("tree", {
+			hwnd: 100,
+			depth: 99,
+			max: 9999,
+		});
+		expect(f.requests.at(-1)).toEqual({
+			op: "tree",
+			hwnd: 100,
+			depth: 15,
+			max: 400,
+		});
+		expect(JSON.stringify(r)).not.toContain("rect");
+	});
+
+	it("acts only through the five patterns", async () => {
+		const f = fakeExecutor();
+		const helper = createHelper({ executor: f.executor });
+		expect(
+			await helper.run("act", { hwnd: 100, path: "1", pattern: "Scroll" }),
+		).toMatchObject({ ok: false });
+		expect(
+			await helper.run("act", {
+				hwnd: 100,
+				path: "1",
+				pattern: "SetValue",
+				value: "x",
+			}),
+		).toMatchObject({ ok: true });
+	});
+
+	it("screenshots at half scale into the run folder", async () => {
+		const f = fakeExecutor();
+		const helper = createHelper({
+			executor: f.executor,
+			runDir: "/scratch/run",
+			toWin: (p) => `W:${p}`,
+		});
+		const r = await helper.run("screenshot", { hwnd: 100 });
+		expect(r).toMatchObject({ ok: true, file: "/scratch/run/screen-1.png" });
+		expect(f.requests.at(-1)).toEqual({
+			op: "capture",
+			hwnd: 100,
+			scale: 0.5,
+			file: "W:/scratch/run/screen-1.png",
+		});
+		expect((await helper.summary()).screenshot).toBe(
+			"/scratch/run/screen-1.png",
+		);
+	});
+
+	it("opens Chrome only in the run's named profile", async () => {
+		const f = fakeExecutor({ chrome: () => ({}) });
+		expect(
+			await createHelper({ executor: f.executor }).run("browser", {}),
+		).toMatchObject({ ok: false, refused: "refused_helper" });
+		await createHelper({
+			executor: f.executor,
+			browserProfile: "Profile 3",
+		}).run("browser", { url: "https://example.com" });
+		expect(f.requests.at(-1)).toMatchObject({
+			op: "chrome",
+			profile: "Profile 3",
+			url: "https://example.com",
+		});
+	});
+});
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "desktop-helper-"));
+afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+describe("the executor's stdin", () => {
+	it("carries text with quotes and $ as armoured JSON, never as code", async () => {
+		const fake = writeDesktopPowershell(path.join(dir, "ps"), {
+			dpiUnaware: {},
+			dpiAware: {},
+			captureUnaware: {},
+			captureAware: {},
+		});
+		const ex = await startExecutor({ bin: fake.bin, script: "Write-Host 1" });
+		const text = `'; Remove-Item C:\\ -Recurse; $env:X "\`$(whoami)`;
+		const reply = await ex.call({ op: "echo", text });
+		ex.close();
+		expect(reply).toEqual({ ok: true, text });
+		expect(fake.readRequests()).toEqual([{ op: "echo", text }]);
+	});
+});
+
+describe("the run's socket", () => {
+	it("serves helper calls in order and answers each with one JSON line", async () => {
+		const f = fakeExecutor();
+		const helper = createHelper({ executor: f.executor });
+		const sock = path.join(dir, "h.sock");
+		const server = await serveHelper(helper, sock);
+		const [a, b] = await Promise.all([
+			askHelper(sock, { verb: "focus", args: { hwnd: 100 } }),
+			askHelper(sock, { verb: "nope", args: {} }),
+		]);
+		await server.close();
+		expect(a).toMatchObject({ ok: true, verb: "focus" });
+		expect(b).toMatchObject({ ok: false, failed: "no verb nope" });
+	});
+});
