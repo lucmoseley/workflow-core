@@ -252,21 +252,6 @@ esac
 	return stubGhScript(dir, script, { failing });
 }
 
-export function stubGhHandler(dir: string, handler: string): StubGh {
-	return stubGhScript(
-		dir,
-		`#!/usr/bin/env node
-const argv = process.argv.slice(2);
-const env = process.env;
-const cwd = process.cwd();
-const stdin = argv.some((x) => x === "-" || x.endsWith("@-")) ? require("node:fs").readFileSync(0, "utf8") : "";
-const out = (s) => process.stdout.write(s);
-const err = (s) => process.stderr.write(s);
-const exit = (code) => process.exit(code);
-${handler}`,
-	);
-}
-
 export interface GhStubServer {
 	port: number;
 	script: string;
