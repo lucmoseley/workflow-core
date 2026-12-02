@@ -548,7 +548,8 @@ export function createHelper({
 			await claimPending();
 			try {
 				const result = await fn(rest);
-				if (result.ok) stepsDone = Math.max(stepsDone, step);
+				if (result.ok && !store.stopped && !refusedHelper)
+					stepsDone = Math.max(stepsDone, step);
 				return result;
 			} catch (e) {
 				return {
