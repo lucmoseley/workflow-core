@@ -290,7 +290,7 @@ const buildSectionAText = (rows: string[]) =>
 const parseScope = (out: string) => {
 	const { files, exemptCount } = objectOrThrow(
 		JSON.parse(out),
-		"scanScope's output",
+		`scanScope's output ${out}`,
 		{ exemptCount: "number" },
 	);
 	if (!isStrings(files))
