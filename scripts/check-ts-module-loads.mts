@@ -107,9 +107,11 @@ function run(ctx: Ctx) {
 	const { root, files } = readTrackedScripts(ctx, inScope, "");
 	const byModule = new Map<string, Site[]>();
 	let total = 0;
+	let scanned = 0;
 	for (const rel of files) {
 		const source = dataOrThrow(readText(path.join(root, rel)));
 		if (source === null) continue;
+		scanned++;
 		for (const f of moduleLoadFindings(ts, rel, source)) {
 			total++;
 			byModule.set(f.module, [
@@ -130,9 +132,9 @@ function run(ctx: Ctx) {
 	}
 	if (ctx.has(LIST)) printList(ctx, byModule, total);
 	return {
-		okLine: `${files.length} .ts file(s) read — every module load is a named import or a require typed as typeof import of its own path.`,
+		okLine: `${scanned} .ts file(s) read — every module load is a named import or a require typed as typeof import of its own path.`,
 		noun: "untyped or hand-shaped module load(s)",
-		data: { scanned: files.length, total },
+		data: { scanned, total },
 	};
 }
 

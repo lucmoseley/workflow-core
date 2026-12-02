@@ -14,8 +14,8 @@ import {
 	it,
 	vi,
 } from "vitest";
-import { inProcess } from "./lib/check-in-process-testkit";
-import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture";
+import { inProcess } from "./lib/check-in-process-testkit.ts";
+import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture.ts";
 import { buildTree } from "./lib/plugin-tree.js";
 
 const SCRIPT = path.resolve(__dirname, "check-ts-module-loads.mts");
