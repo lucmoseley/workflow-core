@@ -1634,6 +1634,7 @@ function isAdmissionJson(v) {
 		typeof v.slots === "number" &&
 		typeof v.memorySlots === "number" &&
 		Array.isArray(v.held) &&
+		v.held.every((h) => asObject(h) !== null) &&
 		asObject(v.load) !== null &&
 		asObject(v.cpu) !== null &&
 		memory !== null &&
@@ -1641,8 +1642,21 @@ function isAdmissionJson(v) {
 	);
 }
 
+/**
+ * @param {string} stdout
+ * @returns {AdmissionJson}
+ */
+function parseAdmissionVerdict(stdout) {
+	const v = asObject(JSON.parse(stdout));
+	if (v === null) throw new Error("no JSON object");
+	if (v.ok !== true) throw new Error(`not ok: ${String(v.error)}`);
+	if (!isAdmissionJson(v))
+		throw new Error("a field the refill loop reads is missing or mistyped");
+	return v;
+}
+
 module.exports = {
-	isAdmissionJson,
+	parseAdmissionVerdict,
 	machineAdmission,
 	selectionAdmission,
 	buildSessionDrawLine,

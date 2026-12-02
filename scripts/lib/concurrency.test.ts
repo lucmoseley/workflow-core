@@ -925,7 +925,7 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 			ceiling: null,
 			binding: {
 				limit: "memory",
-				why: "admission.js did not read, so no slot is admitted",
+				why: "admission.js gave no usable verdict, so no slot is admitted",
 			},
 			also: [],
 			memory: null,
