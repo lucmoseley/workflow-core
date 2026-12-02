@@ -5,12 +5,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { CheckContext } from "./lib/check.js";
 import { materialisePathspecs } from "./lib/context-budget-pathspecs.js";
 import { runInProcess } from "./lib/run-in-process.js";
-
-const {
-	CheckContext,
-}: typeof import("./lib/check.js") = require("./lib/check.js");
 
 const SCRIPT = path.resolve(__dirname, "check-context-budget.js");
 const REPO = path.resolve(__dirname, "..");
