@@ -168,6 +168,20 @@ function boundOf(text: string, id: string) {
 	)[id];
 }
 
+describe("an .mts guard, read as Node (#6266)", () => {
+	it("blanks its comments, so a latchAfter in one is no mark", () => {
+		const text = `const text = ctx.ruleText("noted");\nif (ctx.told("noted")) return null;\n// latchAfter: "noted"\n`;
+		const at = (rel: string) =>
+			Object.fromEntries(
+				figures({ Bash: [rel] }, { [rel]: text }, { noted: "x" }).direct.map(
+					(d) => [d.id, d.latched],
+				),
+			);
+		expect(at("scripts/guard-m.mts")).toEqual({ noted: "none" });
+		expect(at("scripts/guard-m.mts")).not.toEqual(at("scripts/guard-m.sh"));
+	});
+});
+
 describe("summing a group", () => {
 	it("adds every guard wired on the tool", () => {
 		const r = figures(

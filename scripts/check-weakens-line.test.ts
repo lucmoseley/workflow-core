@@ -199,6 +199,16 @@ describe("check-weakens-line (#2235)", () => {
 			write("scripts/guard-baz.js", body);
 			expect(commit("rename bar").status).toBe(0);
 		});
+
+		it("refuses a deleted scripts/guard-*.mts, and passes a deleted guard-named fixture (#6266)", () => {
+			write("scripts/guard-qux.mts", "export const x = 1;\n");
+			write("scripts/guard-log-fixture.ts", "export const y = 2;\n");
+			seed();
+			fs.rmSync(path.join(dir, "scripts/guard-log-fixture.ts"));
+			expect(commit("drop fixture").status).toBe(0);
+			fs.rmSync(path.join(dir, "scripts/guard-qux.mts"));
+			expectRefused(commit("drop qux"), "guard-qux");
+		});
 	});
 
 	it.each<{ case: string; after: string[]; name: string }>([

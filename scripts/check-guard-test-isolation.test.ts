@@ -180,6 +180,18 @@ describe("a test that runs a Node guard entry (#2898)", () => {
 		});
 	});
 
+	it("fails a node spawn of an .mts entry with no redirect, naming it (#6266)", () => {
+		nodeGuard("guard-m.mts");
+		track(
+			"scripts/guard-m.test.ts",
+			'const GUARD = path.resolve(__dirname, "guard-m.mts");\nspawnSync(process.execPath, [GUARD], { env: process.env });\n',
+		);
+		expect(run("--json").json().findings[0]).toMatchObject({
+			file: "scripts/guard-m.test.ts",
+			guards: ["scripts/guard-m.mts"],
+		});
+	});
+
 	it("passes one that redirects CLAUDE_CONFIG_DIR", () => {
 		nodeGuard("guard-n.js");
 		nodeTest("runInProcess(GUARD, [], { env: { CLAUDE_CONFIG_DIR: tmp } });\n");

@@ -1,5 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
+const { isJsExt } = require("./test-kind.mts");
 
 const { readRuleText, withRuleStore } = require("./rule-text");
 const { hostRoot } = require("./host-root.js");
@@ -70,7 +71,7 @@ function buildHookCommandLine(entry) {
  */
 
 /** @param {string} rel */
-const isNodeGuard = (rel) => rel.endsWith(".js");
+const isNodeGuard = (rel) => isJsExt(path.extname(rel));
 
 class RuleEmissionError extends Error {
 	/**

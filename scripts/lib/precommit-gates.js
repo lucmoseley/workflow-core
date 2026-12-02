@@ -1,6 +1,6 @@
 const path = require("node:path");
 const { coreRoot } = require("./script-path.js");
-const { JS_TEST_FILE } = require("./test-kind.mts");
+const { JS_EXT_SOURCE, JS_TEST_FILE } = require("./test-kind.mts");
 
 const JS_TEST = JS_TEST_FILE.source;
 
@@ -461,7 +461,7 @@ const GATES = [
 		script: "scripts/check-cli-args.js",
 		lander: "batch",
 		args: ["--against", "HEAD"],
-		arm: { pattern: /^scripts\/[^/]+\.js$/ },
+		arm: { pattern: new RegExp(String.raw`^scripts\/[^/]+${JS_EXT_SOURCE}$`) },
 		policy: "gate",
 		kind: "checker",
 		staged: "scripts/a.js",

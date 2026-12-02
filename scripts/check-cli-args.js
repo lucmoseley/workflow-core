@@ -5,13 +5,15 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { worktreeRoot } = require("./lib/host-root.js");
 const { stripComments } = require("./lib/strip-comments.js");
+const { isJsExt, isTestKind } = require("./lib/test-kind.mts");
 
 /** @typedef {import("./lib/check").Ctx} Ctx */
 const { runCheck } = require("./lib/check");
 const { exemptHint, exemptMarker } = require("./lib/exempt-markers.js");
 
 const READS_ARGV = /process\.argv(?!\s*\[\s*[01]\s*\])/;
-const USES_HELPER = /require\(\s*["']\.\/lib\/cli-args(?:\.js)?["']\s*\)/;
+const USES_HELPER =
+	/(?:require\(\s*|\bfrom\s*)["']\.\/lib\/cli-args(?:\.m?js)?["']/;
 const UTIL_SPECIFIER = `["'](?:node:)?util["']`;
 const PARSE_ARGS = new RegExp(
 	[
@@ -66,7 +68,9 @@ const SPEC = {
 		const names = fs.existsSync(dir)
 			? fs
 					.readdirSync(dir)
-					.filter((n) => n.endsWith(".js"))
+					.filter(
+						(n) => isJsExt(path.extname(n)) && !isTestKind(`scripts/${n}`),
+					)
 					.sort()
 			: [];
 		/** @type {string[]} */

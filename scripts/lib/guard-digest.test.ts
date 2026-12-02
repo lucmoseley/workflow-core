@@ -68,6 +68,17 @@ describe("a guard's closure, read on disk in a plain directory", () => {
 
 		expect(digestOf(plainTree(files), "scripts/g.js").digest).toBe(want);
 	});
+	it("moves on an edit to an .mts lib it requires (#6266)", () => {
+		const tree = (lib: string) =>
+			plainTree({
+				"scripts/g.js": 'require("./lib/a.mts");\n',
+				"scripts/lib/a.mts": lib,
+			});
+		expect(digestOf(tree("1\n"), "scripts/g.js").digest).not.toBe(
+			digestOf(tree("2\n"), "scripts/g.js").digest,
+		);
+	});
+
 	it("hashes a cycle once, and still moves on an edit inside it", () => {
 		const files = {
 			"scripts/g.js": 'require("./lib/a.js");\n',
