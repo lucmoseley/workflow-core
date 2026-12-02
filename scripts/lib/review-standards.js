@@ -10,8 +10,20 @@ const GLOSSARY_REL = "GLOSSARY.md";
 const isFile = (p) =>
 	fs.statSync(p, { throwIfNoEntry: false })?.isFile() ?? false;
 
-/** @param {string} coreRoot */
-const standardsBase = (coreRoot) => `${coreRoot}/${BASE_REL}`;
+/** @param {string} hostRoot */
+const isCoreSource = (hostRoot) =>
+	isFile(`${hostRoot}/${require("./core-hooks.js").SELF_PLUGIN_HOOKS}`);
+
+/**
+ * @param {string} coreRoot
+ * @param {string} hostRoot
+ */
+function standardsBase(coreRoot, hostRoot) {
+	const coreBase = `${coreRoot}/${BASE_REL}`;
+	if (hostRoot === coreRoot) return coreBase; // (#6334)
+	const hostBase = `${hostRoot}/${BASE_REL}`;
+	return isCoreSource(hostRoot) && isFile(hostBase) ? hostBase : coreBase;
+}
 
 /**
  * @param {string} hostRoot
@@ -42,7 +54,7 @@ function standardsGlossaryLine(hostRoot) {
  * @returns {"both" | "base" | "local" | "neither"}
  */
 function standardsState(coreRoot, hostRoot) {
-	const base = isFile(standardsBase(coreRoot));
+	const base = isFile(standardsBase(coreRoot, hostRoot));
 	const local = isFile(`${hostRoot}/${LOCAL_REL}`);
 	if (base) return local ? "both" : "base";
 	return local ? "local" : "neither";
@@ -50,10 +62,11 @@ function standardsState(coreRoot, hostRoot) {
 
 /**
  * @param {string} coreRoot
+ * @param {string} hostRoot
  * @returns {{ what: string, detail: string } | null}
  */
-function missingBase(coreRoot) {
-	const base = standardsBase(coreRoot);
+function missingBase(coreRoot, hostRoot) {
+	const base = standardsBase(coreRoot, hostRoot);
 	return isFile(base)
 		? null
 		: {
