@@ -2,6 +2,7 @@ import childProcess from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { ignoreFailure } from "./caught.js";
+import { CHILD_MAX_BUFFER } from "./child-buffer.mts";
 import { scrubbedGitEnv } from "./git.js";
 import { readHookGitDir } from "./hook-entry.js";
 import { fromEnv } from "./session-id.js";
@@ -53,6 +54,7 @@ export async function startAfterCommit(io: StartIo): Promise<string> {
 		env: scrubbedGitEnv(io.env),
 		stdio: ["ignore", "inherit", "pipe"],
 		encoding: "utf8",
+		maxBuffer: CHILD_MAX_BUFFER,
 	});
 	if (r.error) throw r.error;
 	return r.stderr ?? "";

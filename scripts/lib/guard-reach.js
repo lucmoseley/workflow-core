@@ -19,7 +19,7 @@ const { isJsExt, JS_EXT_SOURCE } = require("./test-kind.mts");
 const DISPATCH_KIT = "scripts/lib/guard-dispatch.js";
 
 /**
- * @typedef {"source" | "require" | "run" | "launch" | "manifest-core" | "host" | "rule-file"} EdgeKind
+ * @typedef {"source" | "require" | "import" | "run" | "launch" | "manifest-core" | "host" | "rule-file"} EdgeKind
  * @typedef {{ kind: EdgeKind, to: string, bindings?: string[] }} Edge
  * @typedef {object} ReadOpts
  * @property {(rel: string) => boolean} [isFile]
@@ -30,6 +30,7 @@ const DISPATCH_KIT = "scripts/lib/guard-dispatch.js";
 const ALL_KINDS = /** @type {EdgeKind[]} */ ([
 	"source",
 	"require",
+	"import",
 	"run",
 	"launch",
 	"manifest-core",
@@ -44,6 +45,9 @@ const SOURCE_PREFIX_RE = /^.*[$})]\w*\//;
 const SOURCED_TAIL_RE = /^[\w.-]+(?:\/[\w.-]+)*\.sh$/;
 
 const REQUIRE_RE = /\brequire\(\s*["'](\.\.?\/[\w./-]+)["']\s*\)/g;
+
+const IMPORT_RE =
+	/^[ \t]*(?:import|export)\b(?![ \t]+type\b)([\w$*{},\s]*)["'](\.\.?\/[\w./-]+)["']/gm;
 
 /**
  * @param {string} pathRe
@@ -101,6 +105,7 @@ function parseEdges(rel, text, opts) {
 const READERS = {
 	source: ({ dir, text, isFile }) => parseSourced(dir, text, isFile),
 	require: ({ dir, text }) => parseRequires(dir, text),
+	import: ({ dir, text }) => parseImports(dir, text),
 	run: ({ dir, text, isFile }) => parseRuns(dir, text, isFile),
 	launch: ({ rel, dir, text, isFile }) => parseLaunches(rel, dir, text, isFile),
 	"manifest-core": ({ rel, manifest }) => {
@@ -175,11 +180,42 @@ function shellCodeLines(text) {
  */
 function parseRequires(dir, text) {
 	return liveRequires(text).map(({ spec, at }) => {
-		const joined = path.posix.join(dir, spec);
-		const to = path.posix.extname(joined) ? joined : `${joined}.js`;
+		const to = moduleAt(dir, spec);
 		const bindings = destructuredBefore(text, at);
 		return bindings ? { to, bindings } : { to };
 	});
+}
+
+/**
+ * @param {string} dir
+ * @param {string} spec
+ */
+function moduleAt(dir, spec) {
+	const joined = path.posix.join(dir, spec);
+	return path.posix.extname(joined) ? joined : `${joined}.js`;
+}
+
+/**
+ * @param {string} dir
+ * @param {string} text
+ * @returns {{ to: string, bindings?: string[] }[]}
+ */
+function parseImports(dir, text) {
+	/** @type {{ to: string, bindings?: string[] }[]} */
+	const out = [];
+	for (const m of text.matchAll(IMPORT_RE)) {
+		const to = moduleAt(dir, requiredGroup(m, 2, IMPORT_RE));
+		const words = requiredGroup(m, 1, IMPORT_RE).match(/[A-Za-z_$][\w$]*/g);
+		if (words === null) out.push({ to });
+		else if (words.at(-1) === "from")
+			out.push({
+				to,
+				bindings: words.filter(
+					(w) => w !== "as" && w !== "type" && w !== "from",
+				),
+			});
+	}
+	return out;
 }
 
 /**
