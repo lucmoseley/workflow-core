@@ -59,6 +59,13 @@ describe("generate-test-read-edges.js", () => {
 		expect(run()).toMatch(/1 file\(s\) read by 1 of 2 test file\(s\)/);
 	});
 
+	it("defaults --root to the git top-level of its cwd when run from a subdirectory, whatever CLAUDE_PROJECT_DIR names (#6141) — the pair of 'writes the manifest, listing the anchored reader'", () => {
+		const r = runInProcess(SCRIPT, [], { cwd: path.join(dir, "scripts") });
+		expect(r.status, r.stderr).toBe(0);
+		expect(readManifest()[DOC]).toEqual(["scripts/reader.test.ts"]);
+		expect(fs.existsSync(path.join(dir, "scripts", OUT))).toBe(false);
+	});
+
 	it("renders byte-identically twice, so a regenerate never churns on order alone", () => {
 		run();
 		const first = fs.readFileSync(path.join(dir, OUT), "utf8");
