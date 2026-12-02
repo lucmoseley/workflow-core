@@ -593,6 +593,38 @@ describe("walkCommands", () => {
 	});
 
 	it.each([
+		["while((1)); do ls; done", "while ((1)); do ls; done"],
+		["until((0)); do ls; done", "until ((0)); do ls; done"],
+		["if((1)); then ls; fi", "if ((1)); then ls; fi"],
+		[
+			"if false; then ls; elif((1)); then ls; fi",
+			"if false; then ls; elif ((1)); then ls; fi",
+		],
+		["if true; then((1)); fi", "if true; then ((1)); fi"],
+		["if false; then ls; else((1)); fi", "if false; then ls; else ((1)); fi"],
+		["for i in a; do((1)); done", "for i in a; do ((1)); done"],
+		["!((1))", "! ((1))"],
+		["{((1)); }", "{ ((1)); }"],
+		["time((1))", "time ((1))"],
+		["echo `while((1)); do ls; done`", "echo `while ((1)); do ls; done`"],
+	])(
+		"reads a `((` hard against a reserved word as one spaced from it: %s (#6421)",
+		(tight, spaced) => {
+			expect(walkMap(tight, (c) => c.words.join(" "))).toEqual(
+				walkMap(spaced, (c) => c.words.join(" ")),
+			);
+		},
+	);
+
+	it("reads a `((` hard against a word that only ends in a reserved word as nested parentheses (#6421)", () => {
+		expect(walkMap("xwhile((1))", (c) => c.words.join(" "))).toEqual([
+			"xwhile",
+			"1",
+		]);
+		expect(walkMap("a!((1))", (c) => c.words.join(" "))).toEqual(["a!", "1"]);
+	});
+
+	it.each([
 		["coproc N <(ls)", ["N", "ls"]],
 		["coproc N $(ls)", ["N", "ls"]],
 		['coproc N "x"', ["N"]],
