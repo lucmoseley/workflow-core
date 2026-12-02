@@ -546,6 +546,8 @@ describe("walkCommands", () => {
 		["coproc N((1))", "coproc N ((1))"],
 		["echo `coproc N((1))`", "echo `coproc N ((1))`"],
 		['coproc "N"((1))', 'coproc "N" ((1))'],
+		["coproc `f`((1))", "coproc `f` ((1))"],
+		["coproc N\\ M((1))", "coproc N\\ M ((1))"],
 	])(
 		"reads a named coprocess's arithmetic body hard against its name as one spaced from it: %s (#6344)",
 		(tight, spaced) => {

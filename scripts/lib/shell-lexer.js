@@ -5,7 +5,9 @@ const SPACE = " \t\n\v\f\r";
 
 const MARK_RE = new RegExp(`[${MARK_BYTES}]`, "g");
 
-const COPROC_NAME_END = new RegExp(`coproc[${SPACE}]+[^${SPACE};&|()<>\`]+$`);
+const COPROC_NAME_END = new RegExp(
+	`coproc[${SPACE}]+(?:\\\\[^]|\`[^\`]*\`|[^${SPACE};&|()<>\`\\\\])+$`,
+);
 
 /** @param {string} text @param {string} chars @param {number} from */
 function indexOfAny(text, chars, from) {
