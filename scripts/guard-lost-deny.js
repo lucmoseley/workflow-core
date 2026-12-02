@@ -16,6 +16,7 @@ const sessionTranscript = require("./lib/session-transcript");
 const stopGuard = require("./lib/stop-guard");
 const { isSubagentTranscript, mainChainRecords } = require("./lib/transcript");
 const { caught } = require("./lib/caught.js");
+const { isNodePath } = require("./lib/test-kind.mts");
 
 /**
  * @typedef {{session_id?: string, hook_event_name?: string,
@@ -309,7 +310,7 @@ function replayGuard(guard, payload, dirs) {
 		process.stdout.write("could not run it: the file is gone\n");
 		return false;
 	}
-	const [bin, argv] = name.endsWith(".js")
+	const [bin, argv] = isNodePath(name)
 		? [process.execPath, [script, ...args]]
 		: [script, args];
 	// #3794

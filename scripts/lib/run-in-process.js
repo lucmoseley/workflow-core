@@ -94,6 +94,7 @@ const { pathToFileURL } = require("node:url");
 const { Writable } = require("node:stream");
 const v8 = require("node:v8");
 const { TEST_TIMEOUT_MS } = require("./test-ceiling");
+const { isEsmPath } = require("./test-kind.mts");
 const { caught } = require("./caught.js");
 const { fullGc } = require("./full-gc.mts");
 const { replaceEnv, takeWrites, toText } = require("./process-globals.js");
@@ -158,7 +159,6 @@ function releaseClaim(claim, restore) {
 const GENERATION = Symbol.for("wfc.run-in-process.generation");
 const GEN_TAG = ".wfc-gen-";
 const GEN_QUERY = "wfc-gen";
-const ESM_EXT = /\.m[jt]s$/;
 
 /** @param {string} url */
 const isFileUrl = (url) => url.startsWith("file:");
@@ -209,9 +209,7 @@ function importUrl(url, parentURL, counter) {
 	if (!parentURL || !isRepoFile(parentURL)) return null;
 	const gen =
 		generationOf(parentURL) ?? (counter.active ? String(counter.n) : null);
-	if (gen === null) return null;
-	markEsm(counter);
-	return generationUrl(url, gen);
+	return gen === null ? null : generationUrl(url, gen);
 }
 
 /** @param {Generation} counter */
@@ -222,7 +220,7 @@ function wrapJsLoader(counter) {
 		);
 	const loadJs = extensions[".js"];
 	extensions[".js"] = (mod, filename) => {
-		if (!counter.active || !ESM_EXT.test(filename) || !isRepoFilename(filename))
+		if (!counter.active || !isEsmPath(filename) || !isRepoFilename(filename))
 			return loadJs(mod, filename);
 		const wrapper = `${filename}${GEN_TAG}${counter.n}`;
 		markEsm(counter);
@@ -254,7 +252,9 @@ function installGenerationHooks() {
 				isRepoFile(resolved.url) && !context.conditions.includes("require")
 					? importUrl(resolved.url, context.parentURL, counter)
 					: null;
-			return url === null ? resolved : { ...resolved, url };
+			if (url === null) return resolved;
+			markEsm(counter);
+			return { ...resolved, url };
 		},
 		load(url, context, next) {
 			const tagged = isFileUrl(url) ? splitTag(url) : null;
@@ -661,7 +661,7 @@ function buildEntry(script) {
  * @returns {Call}
  */
 function beginCall(script, args, options) {
-	if (ESM_EXT.test(script))
+	if (isEsmPath(script))
 		throw new Error(
 			`runInProcess: ${script} is an ES module, which Node evaluates once ` +
 				"per process, so a second call would not run it. Spawn it.",

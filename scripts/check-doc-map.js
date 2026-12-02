@@ -76,7 +76,10 @@ const {
 	stagedPoolDelta,
 	triggerVerdictFaults,
 } = require("./lib/always-loaded-pool");
-const { isCollectedTestOrConftest } = require("./lib/test-kind.mts");
+const {
+	isCollectedTestOrConftest,
+	isNodeProgramOf,
+} = require("./lib/test-kind.mts");
 const {
 	coreRoot,
 	isCoreRepo,
@@ -91,11 +94,23 @@ const {
 } = require("./lib/doc-map-assertions.js");
 const { withGitReadMemo } = require("./lib/git-read-memo.js");
 
+/** @param {string} stem */
+function generatorFile(stem) {
+	/** @type {string[]} */
+	let names = [];
+	try {
+		names = fs.readdirSync(path.join(coreRoot(), "scripts"));
+	} catch (e) {
+		if (caught(e).code !== "ENOENT") throw e;
+	}
+	return names.find((f) => isNodeProgramOf(f, stem)) ?? `${stem}.js`;
+}
+
 /** @param {string} name */
 const generatorCommand = (name) =>
 	isCoreRepo()
 		? `npm run gen:${name}`
-		: `node ${scriptPath(`generate-${name}.js`)}`;
+		: `node ${scriptPath(generatorFile(`generate-${name}`))}`;
 
 /**
  * @typedef {import("./lib/check").Ctx} Ctx

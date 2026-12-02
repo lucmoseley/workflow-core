@@ -2057,6 +2057,21 @@ require("./no-such-module-at-all.js");
 		expect(report.text).toContain("no-such-module-at-all");
 	});
 
+	it("files an .mts checker's crash under its stem", () => {
+		const file = path.join(dir, "crash-check.mts");
+		fs.writeFileSync(
+			file,
+			`import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
+require(${JSON.stringify(LIB)});
+require("./no-such-module-at-all.js");
+`,
+		);
+		spawnRun(file, ["--notify"], persistEnv);
+
+		expect(readReport("crash-check").outcome).toBe("BROKEN");
+	});
+
 	it("leaves --notify on stdout when the variable is absent", () => {
 		const c = checker(`ctx.say("detail line"); ctx.fail("T","x"); return {};`);
 		const { WFC_NOTIFY_PERSIST: _unset, ...withoutIt } = persistEnv;

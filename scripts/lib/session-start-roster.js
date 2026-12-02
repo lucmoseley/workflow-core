@@ -3,6 +3,7 @@ const path = require("node:path");
 const { readRunningHooks } = require("./core-hooks.js");
 const { buildHookCommandLine, WIRED_SCRIPT_RE } = require("./rule-emission");
 const { requiredGroup } = require("./regex-group.mts");
+const { isNodePath, stripNodeExt } = require("./test-kind.mts");
 
 /**
  * @param {string} repoRoot
@@ -24,15 +25,19 @@ function hasReadableHooks(repoRoot) {
 	return readHooksOrNull(repoRoot) !== null;
 }
 
+/** @typedef {{ stem: string, file: string }} WiredScript */
+
 /**
  * @param {string} line
- * @returns {string | null}
+ * @returns {WiredScript | null}
  */
-function scriptsJsBasename(line) {
+function wiredScriptsProgram(line) {
 	for (const m of line.matchAll(WIRED_SCRIPT_RE)) {
 		const rel = requiredGroup(m, 1, WIRED_SCRIPT_RE);
-		if (rel.startsWith("scripts/") && rel.endsWith(".js"))
-			return path.basename(rel, ".js");
+		if (rel.startsWith("scripts/") && isNodePath(rel)) {
+			const file = path.basename(rel);
+			return { stem: stripNodeExt(file), file };
+		}
 	}
 	return null;
 }
@@ -56,21 +61,22 @@ function readSessionStartRoster(
 		for (const hook of matcher?.hooks ?? []) {
 			const script = persistingScript(hook);
 			if (!script) continue;
-			const key = keyOverrides[script] ?? script.replace(/^check-/, "");
-			if (key !== self) roster.set(key, `${script}.js`);
+			const key =
+				keyOverrides[script.stem] ?? script.stem.replace(/^check-/, "");
+			if (key !== self) roster.set(key, script.file);
 		}
 	return [...roster].map(([key, script]) => ({ key, script }));
 }
 
 /**
  * @param {{ command?: string, args?: unknown }} hook
- * @returns {string | null}
+ * @returns {WiredScript | null}
  */
 function persistingScript(hook) {
 	const line = buildHookCommandLine(hook);
 	if (!line.includes("WFC_NOTIFY_PERSIST=1") || !line.includes("--notify"))
 		return null;
-	return scriptsJsBasename(line);
+	return wiredScriptsProgram(line);
 }
 
 module.exports = { readSessionStartRoster, hasReadableHooks, KEY_OVERRIDES };

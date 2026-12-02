@@ -26,7 +26,7 @@ const BALLAST_PROBE = path.resolve(
 	"fixtures/in-process-ballast-probe.js",
 );
 
-// guess, #6277: a 448 MB heap limit puts the bound at 224 MB, past 7 calls of 32 MB
+// guess, #6277
 const OLD_SPACE_MB = 256;
 // guess, #6277
 const BALLAST_CALLS = 12;

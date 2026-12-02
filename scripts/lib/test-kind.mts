@@ -48,6 +48,12 @@ export const NODE_EXT_SOURCE = String.raw`\.(?:${NODE_EXTENSIONS.join("|")})`;
 const NODE_PATH = new RegExp(`${NODE_EXT_SOURCE}$`);
 export const isNodePath = (rel: string): boolean => NODE_PATH.test(rel);
 export const stripNodeExt = (rel: string): string => rel.replace(NODE_PATH, "");
+export const isNodeProgramOf = (rel: string, stem: string): boolean =>
+	isNodePath(rel) && stripNodeExt(rel) === stem;
+const ESM_PATH = new RegExp(
+	String.raw`\.(?:${NODE_EXTENSIONS.filter((ext) => ext.startsWith("m")).join("|")})$`,
+);
+export const isEsmPath = (rel: string): boolean => ESM_PATH.test(rel);
 
 export const PROGRAM_EXT_SOURCE = String.raw`(?:${NODE_EXT_SOURCE}|\.sh)`;
 export const PROGRAM_EXT_SUFFIXES = [
