@@ -522,7 +522,7 @@ describe("check-orphaned-edits", () => {
 	});
 
 	it.skipIf(AS_ROOT)(
-		"prints an UNSWEPT-ASIDE line naming a dead writer's aside it cannot remove",
+		"reports a dead writer's aside it cannot remove, as an UNSWEPT-ASIDE line and as --json's asideSweep",
 		async () => {
 			const dir = path.join(sb.repo, ".git", "orphaned-edits-filed");
 			fs.mkdirSync(dir, { recursive: true });
