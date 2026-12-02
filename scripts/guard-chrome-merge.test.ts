@@ -100,6 +100,10 @@ describe("what passes", () => {
 		["stdout alone off an enclosing group", `{ ${LAUNCH}; } > out`],
 		["a merge on an earlier group", `{ ls; } 2>&1; ${LAUNCH}`],
 		["a merge on a later group", `${LAUNCH}; { ls; } 2>&1`],
+		[
+			"a merge on a subshell after one holding the launch's case arm (#6386)",
+			`( case x in x) ${LAUNCH};; esac ); ( ls ) 2>&1`,
+		],
 		["a merge on a substitution's holder", `x=$( ${LAUNCH} ) 2>&1`],
 		["a merge on an array assignment", `a=( $(${LAUNCH}) ) 2>&1`],
 	])("passes %s", (_label, command) => {
