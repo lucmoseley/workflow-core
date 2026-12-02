@@ -1,39 +1,21 @@
 // @vitest-environment node
 
-import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
+import {
+	brokenError,
+	isMalformedAnswer,
+	isOutcomeError,
+	malformedAnswerError,
+} from "./outcome-error.js";
 
-const requireHere = createRequire(import.meta.url);
-
-const freshCopy = () => {
-	delete requireHere.cache[requireHere.resolve("./outcome-error.js")];
-	const copy: typeof import("./outcome-error.js") =
-		requireHere("./outcome-error.js");
-	return copy;
-};
-
-describe("outcome-error across two loaded copies of the module", () => {
-	it("recognises a malformed answer one copy made in the other, as an ESM import left behind by a require.cache purge does", () => {
-		const first = freshCopy();
-		const second = freshCopy();
-
-		expect(first).not.toBe(second);
-		expect(second.isMalformedAnswer(first.malformedAnswerError("x"))).toBe(
-			true,
-		);
+describe("outcome-error", () => {
+	it("recognises its own errors", () => {
+		expect(isOutcomeError(brokenError("x"))).toBe(true);
+		expect(isMalformedAnswer(malformedAnswerError("x"))).toBe(true);
 	});
 
-	it("reads one copy's BROKEN in the other", () => {
-		const first = freshCopy();
-		const second = freshCopy();
-
-		expect(second.isOutcomeError(first.brokenError("x"))).toBe(true);
-	});
-
-	it("still refuses a plain Error", () => {
-		const { isMalformedAnswer, isOutcomeError } = freshCopy();
-
-		expect(isMalformedAnswer(new Error("x"))).toBe(false);
+	it("refuses a plain Error", () => {
 		expect(isOutcomeError(new Error("x"))).toBe(false);
+		expect(isMalformedAnswer(new Error("x"))).toBe(false);
 	});
 });

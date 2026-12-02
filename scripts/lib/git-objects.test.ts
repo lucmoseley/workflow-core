@@ -1,5 +1,6 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -11,7 +12,11 @@ import {
 	readFileAt,
 	readObjectBatch,
 } from "./git-objects.js";
-import { isOutcomeError } from "./outcome-error.js";
+
+const require = createRequire(__filename);
+const {
+	isOutcomeError,
+}: typeof import("./outcome-error.js") = require("./outcome-error.js");
 
 it("installs no process handler on load, so a suite launch's program can require it (#2493)", () => {
 	const r = spawnSync(

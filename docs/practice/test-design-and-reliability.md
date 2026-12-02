@@ -48,6 +48,18 @@ Researched: 2026-10-21
 - bats-mock puts a binstub in a directory on `PATH`; `unstub` checks that the planned calls happened. A shell function with the same name hides the stub, and the default stub directory is shared, so set `BATS_MOCK_TMPDIR` for each test. github.com/jasonkarns/bats-mock README [standard or field body]
 - Vitest: `vi.stubEnv` changes `process.env`; `vi.unstubAllEnvs` restores the values. Use it for the parent; give the child its own `env` object. vitest.dev/api/vi §vi.stubEnv [standard or field body]
 
+## Fresh ES module instances inside one process
+
+Read 2026-12-02.
+
+- Node cannot evict an ES module. It caches them by URL, apart from `require.cache`, and loads one again only under "a different query or fragment". nodejs.org/api/esm.html#urls; nodejs.org/api/modules.html#requirecache [standard or field body]
+- `module.registerHooks()` (v23.5.0 and v22.15.0; release candidate from v24.13.1) runs synchronous hooks "for any subsequent import() or require() calls". nodejs.org/api/module.html#moduleregisterhooksoptions [standard or field body]
+- `require(esm)` caches by filename, so a query does not reach it. This is in Node's loader source and a Jest comment, not in the docs [unverified]
+- Node maintainers keep the cache unexposed and point to a query string: "adding a query has been the generally accepted ecosystem practice". They warn that old instances "continue staying in memory". github.com/nodejs/node/issues/49442 (devsnek, giltayar, guybedford) [named expert]. A proposed `module.clearCache()` (nodejs/node#61767) was still unmerged on 2026-11-29, and mcollina warned it "would inadvertently leak memory at every turn" [named expert]
+- Mocking tools use a generation query in loader hooks: quibble's `?__quibble=<generation>`, esmock's `?esmk=<treeid>`, and `import-without-cache` on `registerHooks`. github.com/testdouble/quibble; github.com/iambumblehead/esmock; github.com/sxzz/import-without-cache, each for what it does [standard or field body]
+- Jest and Vitest reset ES modules only in a registry they own (`vm.SourceTextModule`, Vite's module runner). Under native `import`, Vitest says "there is no API to invalidate ES modules from the module cache". jestjs.io/docs/ecmascript-modules; vitest.dev/api/vi#vi-resetmodules [standard or field body]
+- Agreed: to get a fresh instance in-process, give the module a new URL through synchronous hooks so the whole graph follows, and keep re-imports bounded, since nothing evicts the old ones. Anything stronger needs an owned registry or a fresh process.
+
 ## Stubs of an outside tool: recorded responses
 
 - A contract test checks "that all the calls against your test doubles return the same results as a call to the external service would", checking the contract's shape, "not necessarily the exact data". It "need not be run as part of your regular deployment pipeline"; "running just once a day is plenty". martinfowler.com/bliki/ContractTest.html [named expert]
