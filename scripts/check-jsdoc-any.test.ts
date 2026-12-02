@@ -276,7 +276,10 @@ describe("check-jsdoc-any --against <main's merge-base> --head HEAD, as CI runs 
 	it("passes a batch merge whose member adds none to a file already holding one", async () => {
 		batch(`${fn("@param {any} a")}// a later line\n`);
 
-		expect((await ci()).status).toBe(0);
+		const r = await ci();
+
+		expect(r.status).toBe(0);
+		expect(r.out).toContain("so HEAD did not cause one");
 	});
 
 	it("skips on main itself, where the merge-base is HEAD", async () => {

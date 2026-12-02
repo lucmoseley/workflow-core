@@ -183,17 +183,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: npm run check:jsdoc-any
 
-      # Refuses a JSDoc `any` HEAD adds over its merge-base with `main`, which
-      # pre-commit alone misses on a `--no-verify` commit or a merge (#6265).
-      # On a `lander/batch-<k>` or `lander/iso-suite-*` push that base is the
-      # `main` the batch was built on. On a schedule or a hand-run on `main`
-      # it is HEAD itself, so the step SKIPs: `main` moves only to a batch tip
-      # whose push run this step already judged.
-      #
-      # The checkout is depth 1. `main`'s tip comes at depth 1 and HEAD is
-      # deepened by 50, past the members a batch merges; a merge-base still
-      # out of reach, such as when `main` has moved past the batch's base,
-      # unshallows both.
+      # The deepen of 50: guess, #6265.
       - name: JSDoc any gate
         if: ${{ !cancelled() }}
         run: |
