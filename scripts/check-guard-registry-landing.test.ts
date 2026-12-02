@@ -254,8 +254,6 @@ describe("--touched-by <rev>, the post-commit notice (#2375)", () => {
 	});
 
 	describe("through the implicit-behaviours manifest (#6261)", () => {
-		const wired = (...scripts: string[]) =>
-			buildEventWiring("PostToolUse", ...scripts);
 		const buildRow = (does: string) => ({ ...ACTING_ROW, IMPLICIT: does });
 		const rows = {
 			"scripts/act.sh": buildRow("acts on a session."),
@@ -270,7 +268,11 @@ describe("--touched-by <rev>, the post-commit notice (#2375)", () => {
 						"scripts/act.sh": "#!/bin/sh\nexit 0\n",
 						"scripts/other.sh": "#!/bin/sh\nexit 0\n",
 						...buildImplicitRows(rows),
-						[SELF_PLUGIN_HOOKS]: wired("scripts/act.sh", "scripts/other.sh"),
+						[SELF_PLUGIN_HOOKS]: buildEventWiring(
+							"PostToolUse",
+							"scripts/act.sh",
+							"scripts/other.sh",
+						),
 					},
 				},
 				(r) => reviewIn(r),
@@ -311,7 +313,12 @@ describe("--touched-by <rev>, the post-commit notice (#2375)", () => {
 			);
 			write(
 				SELF_PLUGIN_HOOKS,
-				wired("scripts/act.sh", "scripts/other.sh", "scripts/new.sh"),
+				buildEventWiring(
+					"PostToolUse",
+					"scripts/act.sh",
+					"scripts/other.sh",
+					"scripts/new.sh",
+				),
 			);
 			reviewIn(root, ["scripts/new.sh"], buildOwnClaimsEnv(root));
 			commit("scripts/new.sh", IMPLICIT_MANIFEST, SELF_PLUGIN_HOOKS, ANCHORS);
