@@ -57,10 +57,48 @@ function implicitRowIn(base, rel) {
 		known = { text, rows: parseManifest(text) };
 		manifestCache.set(base, known);
 	}
-	const row = known.rows[rel];
+	return rowOf(known.rows, rel);
+}
+
+/**
+ * @param {Record<string, unknown>} rows
+ * @param {string} rel
+ * @returns {Record<string, unknown> | null}
+ */
+function rowOf(rows, rel) {
+	const row = rows[rel];
 	return row !== null && typeof row === "object"
 		? /** @type {Record<string, unknown>} */ (row)
 		: null;
+}
+
+/**
+ * @param {Record<string, unknown>} row
+ */
+function hashedRowForm(row) {
+	return JSON.stringify(
+		Object.keys(row)
+			.sort()
+			.map((k) => [k, row[k]]),
+	);
+}
+
+/**
+ * @param {string | null} before
+ * @param {string | null} after
+ * @returns {Set<string>}
+ */
+function implicitRowsChanged(before, after) {
+	const was = before === null ? {} : parseManifest(before);
+	const now = after === null ? {} : parseManifest(after);
+	/** @type {Set<string>} */
+	const changed = new Set();
+	for (const rel of new Set([...Object.keys(was), ...Object.keys(now)])) {
+		const a = rowOf(was, rel);
+		const b = rowOf(now, rel);
+		if ((a && hashedRowForm(a)) !== (b && hashedRowForm(b))) changed.add(rel);
+	}
+	return changed;
 }
 
 /**
@@ -80,5 +118,7 @@ module.exports = {
 	IMPLICIT_MANIFEST,
 	buildAnchorsText,
 	implicitRowIn,
+	hashedRowForm,
+	implicitRowsChanged,
 	parseRows,
 };

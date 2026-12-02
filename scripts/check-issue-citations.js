@@ -10,7 +10,8 @@ const { requireKey } = require("./lib/workflow-core-config");
 
 let tracker = "";
 
-const BLOCKER_LINE = /^[*_\-\s]*(?:un)?block(?:ed by|s|ing)\b/i;
+const BLOCKER_LINE =
+	/^[*_\-\s]*(?:un)?block(?:(?:ed by|s)\b|ing(?:\s+[^\W_]+){0,3}[*_]*:)/i;
 const HEADING = /^\s{0,3}#{1,6}\s/;
 const CITED = /#\d+\s*(?:\([^)]*\))?/g;
 const REFERRING_PHRASE =

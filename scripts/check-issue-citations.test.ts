@@ -298,6 +298,24 @@ describe("number-less blockers", () => {
 		]);
 		expect((await run([], stub)).status).toBe(0);
 	});
+
+	it("ignores a bullet whose prose opens on the word Blocking, which names no blocker (#6238)", async () => {
+		const body =
+			"- **Blocking a session on a Node below the floor.** The report warns.";
+		const r = await run([], stubGh([{ number: 73, body }]));
+		expect(r.status).toBe(0);
+		expect(r.out).toContain("OK:");
+	});
+
+	it.each([
+		"Blocking: the scope ticket.",
+		"Blocking these two tickets: the scope ticket.",
+	])("still flags `%s`, a Blocking label naming no number", async (body) => {
+		const r = await run([], stubGh([{ number: 74, body }]));
+		expect(r.status).toBe(1);
+		expect(r.out).toContain("NO-NUMBER");
+		expect(r.out).toContain(body);
+	});
 });
 
 describe("reporting contract", () => {

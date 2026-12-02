@@ -8,6 +8,7 @@ const { parseEdges } = require("./guard-reach.js");
 const {
 	IMPLICIT_MANIFEST,
 	implicitRowIn,
+	hashedRowForm,
 } = require("./registry-anchors-file.js");
 const { isJsPath, PROGRAM_EXT_SOURCE } = require("./test-kind.mts");
 const { isTreeMember } = require("./tree-members.js");
@@ -152,13 +153,10 @@ function withImplicitRow(base, rel, closure, acc) {
 		: null;
 	if (row === null) return closure;
 	acc.hashed.add(IMPLICIT_MANIFEST);
-	const sorted = Object.keys(row)
-		.sort()
-		.map((k) => [k, row[k]]);
 	return crypto
 		.createHash("sha256")
 		.update(closure)
-		.update(`\0${JSON.stringify(sorted)}`)
+		.update(`\0${hashedRowForm(row)}`)
 		.digest("hex")
 		.slice(0, DIGEST_CHARS);
 }

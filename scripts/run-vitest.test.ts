@@ -2742,6 +2742,9 @@ describe("`--changed`, expanded against the read graph (mantahostels#2095)", () 
 			]);
 			expect(queued.args).toEqual(unqueued.args);
 			const readLaunchSansArgv = (env: Record<string, string>) => {
+				expect(env.NODE_COMPILE_CACHE).toBe(
+					path.join(env.TMPDIR, "node-compile-cache"),
+				);
 				const { argv: _argv, ...recorded } = readLaunch(env);
 				const rest = Object.fromEntries(
 					Object.entries(env).filter(
@@ -2749,6 +2752,7 @@ describe("`--changed`, expanded against the read graph (mantahostels#2095)", () 
 							!(k in launchEnv({})) &&
 							k !== START_MARK_ENV &&
 							k !== "TMPDIR" &&
+							k !== "NODE_COMPILE_CACHE" &&
 							k !== MEMORY_ENV,
 					),
 				);
@@ -7312,6 +7316,40 @@ describe("the committed edges manifest", () => {
 			);
 		} finally {
 			fs.rmSync(root, { recursive: true, force: true });
+		}
+	});
+});
+
+describe("vitest's compile cache (#6257)", () => {
+	it("sits in the run root over the caller's per-user cache, and goes with it", async () => {
+		const root = repo();
+		const real = fs.mkdtempSync(path.join(os.tmpdir(), "vitest-own-cache-"));
+		vi.stubEnv("TMPDIR", real);
+		vi.stubEnv("NODE_COMPILE_CACHE", path.join(real, "per-user"));
+		let env: Record<string, string> = {};
+		const stdout = vi.spyOn(process.stdout, "write").mockReturnValue(true);
+		try {
+			await main(WHOLE, {
+				spawnFn: (
+					_bin: string,
+					_args: string[],
+					opts: { env: Record<string, string> },
+				) => {
+					env = opts.env;
+					fs.mkdirSync(env.NODE_COMPILE_CACHE);
+					return fakeChild({ signal: "SIGKILL" });
+				},
+				root,
+				killCarrier: () => true,
+			});
+			expect(env.NODE_COMPILE_CACHE).toBe(
+				path.join(env.TMPDIR, "node-compile-cache"),
+			);
+			expect(path.dirname(env.TMPDIR)).toBe(real);
+			expect(fs.existsSync(env.NODE_COMPILE_CACHE)).toBe(false);
+		} finally {
+			stdout.mockRestore();
+			fs.rmSync(real, { recursive: true, force: true });
 		}
 	});
 });

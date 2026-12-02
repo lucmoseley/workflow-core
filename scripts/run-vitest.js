@@ -442,7 +442,13 @@ function vitestEnv({
 			base,
 		}),
 		...(process.stdout.isTTY ? { FORCE_COLOR: "1" } : {}),
-		...(tmpRoot === null ? {} : { TMPDIR: tmpRoot }),
+		...(tmpRoot === null
+			? {}
+			: {
+					TMPDIR: tmpRoot,
+					/* #6257 */
+					NODE_COMPILE_CACHE: path.join(tmpRoot, "node-compile-cache"),
+				}),
 		[runMemory.MEMORY_ENV]: memoryFile,
 		...(startMark === null ? {} : { [START_MARK_ENV]: String(startMark) }),
 	};
