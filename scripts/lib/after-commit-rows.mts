@@ -65,6 +65,12 @@ function spawnIn(
 	return { exit: r.status ?? 2, stdout: r.stdout, stderr: r.stderr };
 }
 
+const notice = (text: string): AfterResult => ({
+	exit: 0,
+	stdout: "",
+	stderr: `after-commit: ${text}`,
+});
+
 function typecheckRow(io: AfterIo): AfterResult {
 	let command: string | null;
 	try {
@@ -73,11 +79,9 @@ function typecheckRow(io: AfterIo): AfterResult {
 			rev: io.readCommitted(),
 		});
 	} catch (err) {
-		return {
-			exit: 0,
-			stdout: "",
-			stderr: `after-commit: the committed config could not be read, so nothing type-checked this commit: ${caught(err).message}\n`,
-		};
+		return notice(
+			`the committed config could not be read, so nothing type-checked this commit: ${caught(err).message}\n`,
+		);
 	}
 	if (!command) return SILENT;
 	const r = spawnIn(
@@ -88,21 +92,17 @@ function typecheckRow(io: AfterIo): AfterResult {
 	);
 	if (r.exit === 0) return r;
 	if (r.exit === SUITE_NOT_RUN_EXIT)
-		return {
-			exit: 0,
-			stdout: "",
-			stderr: `after-commit: \`${command}\` was refused before it ran (exit ${SUITE_NOT_RUN_EXIT}), so nothing type-checked this commit:\n${r.stdout}`,
-		};
+		return notice(
+			`\`${command}\` was refused before it ran (exit ${SUITE_NOT_RUN_EXIT}), so nothing type-checked this commit:\n${r.stdout}`,
+		);
 	const sid = fromEnv(io.env);
 	if (sid) {
 		recordRed(io.cwd, sid, { command, output: r.stdout });
 		return SILENT;
 	}
-	return {
-		exit: 0,
-		stdout: "",
-		stderr: `after-commit: \`${command}\` is RED on the committed tree — reporting only, the commit stands. ci.yml's Typecheck step is the gate.\n${r.stdout}`,
-	};
+	return notice(
+		`\`${command}\` is RED on the committed tree — reporting only, the commit stands. ci.yml's Typecheck step is the gate.\n${r.stdout}`,
+	);
 }
 
 const checkerRow = (

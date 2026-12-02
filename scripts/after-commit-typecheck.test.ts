@@ -12,6 +12,7 @@ import {
 	ROOT,
 	SETTLE_MS,
 	tmp,
+	writeConfig,
 	writeTypecheck,
 } from "./lib/after-commit-testkit.ts";
 import { readText } from "./lib/file-read.js";
@@ -54,9 +55,7 @@ describe("the after-commit type-check (#6226)", () => {
 		"voices a committed config that does not parse rather than skip the type-check silently (#6335)",
 		async () => {
 			const repo = buildHookedRepo();
-			const config = path.join(repo.root, CONFIG_PATH);
-			fs.mkdirSync(path.dirname(config), { recursive: true });
-			fs.writeFileSync(config, "{ not json");
+			writeConfig(repo.root, "{ not json");
 			repo.git("add", CONFIG_PATH);
 			repo.open();
 
@@ -72,14 +71,17 @@ describe("the after-commit type-check (#6226)", () => {
 		ONE_RUN_MS,
 	);
 
-	it(
-		"stays silent on a commit whose config declares no type-check",
-		async () => {
+	it.each([
+		["no config", undefined],
+		["a config declaring no type-check", JSON.stringify({ commands: {} })],
+	])(
+		"stays silent on a commit with %s",
+		async (_, text) => {
 			const repo = buildHookedRepo();
-			const config = path.join(repo.root, CONFIG_PATH);
-			fs.mkdirSync(path.dirname(config), { recursive: true });
-			fs.writeFileSync(config, JSON.stringify({ commands: {} }));
-			repo.git("add", CONFIG_PATH);
+			if (text !== undefined) {
+				writeConfig(repo.root, text);
+				repo.git("add", CONFIG_PATH);
+			}
 			repo.open();
 
 			const r = await repo.commitAndStart({ ext: "js" });
