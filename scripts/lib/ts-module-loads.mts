@@ -191,11 +191,20 @@ function governedSpec(
 	return isBuiltin(arg.text) || isRelative(arg.text) ? arg.text : null;
 }
 
+const isDirectory = (spec: string) =>
+	spec === "." || spec === ".." || spec.endsWith("/");
+
+const spelledForm = (spec: string) => {
+	if (!isExtensionless(spec)) return spec;
+	return isDirectory(spec)
+		? `${spec.replace(/\/$/, "")}/index.<ext>`
+		: `${spec}.<ext>`;
+};
+
 function loadSpecifier(
 	ts: Typescript,
 	node: Ts.Node,
-	names: Set<string>,
-	creators: Set<string>,
+	governed: string | null,
 ): { spec: string; site: Ts.Node } | null {
 	if (
 		(ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
@@ -214,8 +223,7 @@ function loadSpecifier(
 	if (!arg || !ts.isStringLiteralLike(arg)) return null;
 	if (node.expression.kind === ts.SyntaxKind.ImportKeyword)
 		return { spec: arg.text, site: node };
-	const spec = governedSpec(ts, node, names, creators);
-	return spec === null ? null : { spec, site: node };
+	return governed === null ? null : { spec: governed, site: node };
 }
 
 export function moduleLoadFindings(
@@ -257,7 +265,7 @@ export function moduleLoadFindings(
 			const kind = isBuiltin(spec) ? "untyped" : judged.kind;
 			if (kind) record(kind, spec, judged.site);
 		}
-		const load = loadSpecifier(ts, node, names, creators);
+		const load = loadSpecifier(ts, node, spec);
 		if (load && isExtensionless(load.spec))
 			record("extensionless", load.spec, load.site);
 		ts.forEachChild(node, visit);
@@ -270,11 +278,14 @@ const TYPED_REQUIRE_CONDITIONS =
 	"it patches an export another CommonJS file reads, shares module state with a CommonJS file that `require`s the same module, or clears or reads `require.cache`";
 
 export function remedyFor(f: LoadFinding): string {
+	const spec = spelledForm(f.spec);
 	if (f.kind === "extensionless")
-		return `spell the loaded file's extension, as \`"${f.spec}.ts"\` or \`"${f.spec}.js"\``;
+		return isDirectory(f.spec)
+			? `spell the directory's index file, \`"${spec}"\`, <ext> being its own extension`
+			: `write \`"${spec}"\`, <ext> being the loaded file's own extension, or \`"${f.spec}/index.<ext>"\` where \`${f.spec}\` is a directory`;
 	if (f.builtin)
 		return `write \`import … from "${f.module}"\`: a builtin has no CommonJS-instance case`;
-	return `write a named \`import { … } from "${f.spec}"\`, or \`const x: typeof import("${f.spec}") = require("${f.spec}")\` only where the file needs Node's CommonJS instance: ${TYPED_REQUIRE_CONDITIONS}`;
+	return `write a named \`import { … } from "${spec}"\`, or \`const x: typeof import("${spec}") = require("${spec}")\` only where the file needs Node's CommonJS instance: ${TYPED_REQUIRE_CONDITIONS}`;
 }
 
 const KIND_SAYS: Record<LoadKind, string> = {
@@ -284,7 +295,7 @@ const KIND_SAYS: Record<LoadKind, string> = {
 	mismatched:
 		"annotates it with a `typeof import(...)` naming a different path from the `require`",
 	extensionless:
-		"names a relative module without its extension, which Node's own loader cannot resolve",
+		"names a relative module without the file extension §X12 has it spell",
 };
 
 const BUILTIN_SAYS = "loads a Node builtin by `require`, typed or not";

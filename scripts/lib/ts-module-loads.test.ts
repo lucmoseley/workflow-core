@@ -236,10 +236,35 @@ describe("an extensionless relative load", () => {
 		if (!f) throw new Error("no finding");
 
 		expect(kindSays(f)).toBe(
-			"names a relative module without its extension, which Node's own loader cannot resolve",
+			"names a relative module without the file extension §X12 has it spell",
 		);
 		expect(remedyFor(f)).toBe(
-			'spell the loaded file\'s extension, as `"./a.ts"` or `"./a.js"`',
+			'write `"./a.<ext>"`, <ext> being the loaded file\'s own extension, or `"./a/index.<ext>"` where `./a` is a directory',
+		);
+	});
+
+	it.each([
+		["..", "../index.<ext>"],
+		[".", "./index.<ext>"],
+		["./lib/", "./lib/index.<ext>"],
+	])(
+		"names the index file as the remedy for the directory %s",
+		(spec, spelled) => {
+			const [f] = findings(`import { f } from "${spec}";`);
+			if (!f) throw new Error("no finding");
+
+			expect(remedyFor(f)).toBe(
+				`spell the directory's index file, \`"${spelled}"\`, <ext> being its own extension`,
+			);
+		},
+	);
+
+	it("leaves the untyped remedy on a bare require naming the spelled path", () => {
+		const [f] = findings('const a = require("./a");');
+		if (!f) throw new Error("no finding");
+
+		expect(remedyFor(f)).toMatch(
+			/^write a named `import \{ … \} from "\.\/a\.<ext>"`, or `const x: typeof import\("\.\/a\.<ext>"\) = require\("\.\/a\.<ext>"\)`/,
 		);
 	});
 });

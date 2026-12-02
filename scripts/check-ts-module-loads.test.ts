@@ -125,7 +125,7 @@ describe("the gate, on a load added to a clean file", () => {
 
 		expect(r.status).toBe(1);
 		expect(r.out).toContain(
-			`${TEST}:2 extensionless: \`import { f } from "./lib/a"\` names a relative module without its extension, which Node's own loader cannot resolve. Fix: spell the loaded file's extension, as \`"./lib/a.ts"\` or \`"./lib/a.js"\`.`,
+			`${TEST}:2 extensionless: \`import { f } from "./lib/a"\` names a relative module without the file extension §X12 has it spell. Fix: write \`"./lib/a.<ext>"\`, <ext> being the loaded file's own extension, or \`"./lib/a/index.<ext>"\` where \`./lib/a\` is a directory.`,
 		);
 	});
 
