@@ -7,7 +7,7 @@ const RUNS_PATH =
 
 const FILTERS = /(?:^|&)(?:branch|event|head_sha|status|created)=/;
 
-/** @typedef {{ databaseId: number, headSha?: string, url?: string, createdAt?: string, headBranch?: string, conclusion?: string | null, updatedAt?: string }} FakeRun */
+/** @typedef {{ databaseId: number, headSha?: string, url?: string, createdAt?: string, headBranch?: string | null, conclusion?: string | null, updatedAt?: string }} FakeRun */
 
 /**
  * #6366
@@ -30,7 +30,7 @@ function answerRunsRead(argv, byFile) {
 			head_sha: r.headSha,
 			html_url: r.url,
 			created_at: r.createdAt,
-			head_branch: r.headBranch ?? "main",
+			head_branch: r.headBranch === undefined ? "main" : r.headBranch,
 			conclusion: r.conclusion,
 			updated_at: r.updatedAt,
 		})),

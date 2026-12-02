@@ -1,4 +1,5 @@
 import { answerRunsRead } from "./gh-runs-fake.js";
+import { ALARMS } from "./queue-alarms.js";
 
 export const NOW = Date.parse("2026-11-10T12:00:00Z");
 export const at = (hoursAgo: number) =>
@@ -6,7 +7,7 @@ export const at = (hoursAgo: number) =>
 
 export type Conclusion = "success" | "failure" | "cancelled";
 export type Runs = [Conclusion, number][];
-const ALARM_FILES = ["landing-quiet.yml", "queue-wait.yml"] as const;
+const ALARM_FILES = ALARMS.map((a) => a.file);
 export type AlarmFile = (typeof ALARM_FILES)[number];
 export interface Comment {
 	created_at: string;

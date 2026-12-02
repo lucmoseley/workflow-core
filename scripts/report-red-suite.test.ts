@@ -151,6 +151,7 @@ function fixture(opts: {
 			`{ echo '===CALL==='; for a in "$@"; do echo "$a"; done; } >> ${shellQuote(argvLog)}`,
 			'if [ "$1" = "api" ]; then',
 			'  case "$2" in */actions/workflows/*)',
+			`    if [ -f ${shellQuote(root)}/raw-runs.json ]; then cat ${shellQuote(root)}/raw-runs.json; exit 0; fi`,
 			`    printf '{"scheduled-checks.yml":%s,"workflow-core-ci.yml":%s}' "$(cat ${shellQuote(root)}/runList.json)" "$(cat ${shellQuote(root)}/runList-ci.json)" > ${shellQuote(root)}/runs-by-file.json`,
 			`    exec node ${shellQuote(RUNS_FAKE)} ${shellQuote(root)}/runs-by-file.json "$@" ;;`,
 			"  esac",
@@ -364,6 +365,44 @@ describe("which sweep it files for (#1963)", () => {
 		expect(
 			f.ghCalls().filter((c) => c[0] === "run" && c[1] === "view"),
 		).toEqual([expect.arrayContaining(["view", "1"])]);
+	});
+
+	it("skips a run whose head_branch is null, as GitHub's schema allows (#6399)", () => {
+		const f = fixture({ commits: 2 });
+		fs.writeFileSync(
+			path.join(f.root, "runList.json"),
+			JSON.stringify([
+				{
+					databaseId: 5,
+					headSha: "e".repeat(40),
+					url: "unbranched",
+					createdAt: "2026-08-30T10:00:00Z",
+					headBranch: null,
+				},
+				{
+					databaseId: 1,
+					headSha: f.shas[1],
+					url: RED_URL,
+					createdAt: "2026-08-29T15:00:00Z",
+				},
+			]),
+		);
+		expect(run(f)).toContain("Filed");
+		expect((callOf(f, "create") as string[]).join("\n")).toContain(RED_URL);
+	});
+
+	it("fails, filing nothing, on a run row that lacks head_branch (#6399)", () => {
+		const f = fixture({ commits: 2 });
+		fs.writeFileSync(
+			path.join(f.root, "raw-runs.json"),
+			JSON.stringify({
+				workflow_runs: [{ id: 1, head_sha: f.shas[1], html_url: RED_URL }],
+			}),
+		);
+		const r = runInProcess(SCRIPT, [], { cwd: f.root, env: f.env });
+		expect(r.status).not.toBe(0);
+		expect(r.stderr).toContain("field head_branch is not a string or null");
+		expect(callOf(f, "create")).toBeUndefined();
 	});
 });
 

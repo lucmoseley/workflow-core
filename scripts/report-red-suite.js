@@ -8,7 +8,9 @@ const {
 	asObject,
 	objectsOrThrow,
 	stringOrUndefined,
+	isStringOrNull,
 } = require("./lib/json-shape.mts");
+const { malformedAnswerError } = require("./lib/outcome-error.js");
 const { readRange, renderRange } = require("./lib/commit-range");
 const { createIssue, findTrackingIssue } = require("./lib/tracking-issue");
 const {
@@ -71,10 +73,7 @@ const SUITE_JOB = SWEEP.job;
 const LISTING_PAGES = 20;
 // GitHub REST per_page is max 100: https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow
 const LISTING_PAGE = 100;
-const LISTED_RUN_FIELDS = /** @type {const} */ ({
-	id: "number",
-	head_branch: "string",
-});
+const LISTED_RUN_FIELDS = /** @type {const} */ ({ id: "number" });
 
 /**
  * #6366
@@ -99,8 +98,13 @@ function readMainRows(workflow, limit) {
 			`${workflow.file}'s runs, page ${page}`,
 			LISTED_RUN_FIELDS,
 		);
-		for (const r of rows)
+		for (const [i, r] of rows.entries()) {
+			if (!("head_branch" in r) || !isStringOrNull(r.head_branch))
+				throw malformedAnswerError(
+					`${workflow.file}'s runs, page ${page}: row ${i}: field head_branch is not a string or null`,
+				);
 			if (r.head_branch === VERIFIED_BRANCH) found.set(r.id, r);
+		}
 		if (rows.length < LISTING_PAGE) break;
 	}
 	return [...found.values()].slice(0, limit);

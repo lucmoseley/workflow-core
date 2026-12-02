@@ -2,7 +2,7 @@ const { VERIFIED_BRANCH } = require("./landing-refs.js");
 const { ALARMS } = require("./queue-alarms.js");
 
 const BOT = "github-actions[bot]";
-// measured 99 of 99 and 65 of 65 alarm runs main's, #6399
+// guess, #5529; 99 of 99 and 65 of 65 listed are main's, measured, #6399
 const RUN_PAGE = 100;
 // GitHub REST per_page is max 100: https://docs.github.com/en/rest/issues/comments#list-issue-comments
 const COMMENT_PAGE = 100;
@@ -85,7 +85,9 @@ async function runNotice({
 				?.workflow_runs;
 			if (!Array.isArray(runs)) throw new Error(`no run list for ${file}`);
 			const unbranched = runs.findIndex(
-				(r) => typeof r?.head_branch !== "string",
+				(r) =>
+					!(typeof r === "object" && r !== null && "head_branch" in r) ||
+					(r.head_branch !== null && typeof r.head_branch !== "string"),
 			);
 			if (unbranched !== -1)
 				throw new Error(`${file}'s run ${unbranched} has no head_branch`);

@@ -8,7 +8,7 @@ const ALARMS = /** @type {const} */ ([
 	{ name: "Queue ref waiting 2h", file: "queue-wait.yml" },
 ]);
 
-// measured 95 of 99 and 65 of 65 alarm runs main's scheduled ones, #6399
+// guess, #4772; 95 of 99 and 65 of 65 listed are main's scheduled, measured, #6399
 const RUN_LIMIT = 24;
 
 /**
