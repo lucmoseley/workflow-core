@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { TYPECHECK_ROW } from "./lib/after-commit-notice-host.mts";
+import { armedRows } from "./lib/after-commit-rows.mts";
 import {
 	buildHookedRepo,
 	heard,
@@ -32,6 +33,7 @@ const AMPLE_MARGIN_MB = 1024;
 const TSC_PEAK_MB = chargeMb({ kind: "tsc" });
 const AMPLE_MB = rungMb(TSC_PEAK_MB) + AMPLE_MARGIN_MB;
 const temps = registerTempCleanup();
+const RED_TYPECHECK = `echo "${RED_LINE}"; exit 1`;
 
 function commitWithConfig(config: string | undefined) {
 	const repo = buildTempRepo("after-commit-typecheck-", temps);
@@ -51,7 +53,7 @@ const runTypecheckRow = (root: string) =>
 describe("the after-commit type-check row's committed config", () => {
 	it("reports a RED type-check of a sessionless commit as a notice", async () => {
 		const { root } = commitWithConfig(
-			JSON.stringify({ commands: { typecheck: `echo "${RED_LINE}"; exit 1` } }),
+			JSON.stringify({ commands: { typecheck: RED_TYPECHECK } }),
 		);
 		const r = await runTypecheckRow(root);
 		expect(r.stderr).toContain("is RED on the committed tree");
@@ -69,7 +71,9 @@ describe("the after-commit type-check row's committed config", () => {
 		["no config", undefined],
 		["a config declaring no type-check", JSON.stringify({ commands: {} })],
 	])("stays silent on a commit with %s", async (_, config) => {
-		const { root } = commitWithConfig(config);
+		const { root, sha } = commitWithConfig(config);
+		const io = { cwd: root, env: hookEnv() };
+		expect(armedRows(io, sha).map((row) => row.id)).toContain(TYPECHECK_ROW);
 		expect(await runTypecheckRow(root)).toEqual({
 			exit: 0,
 			stdout: "",
@@ -83,7 +87,7 @@ describe("the after-commit type-check (#6226)", () => {
 		"hands a RED type-check of the committed tree over on the next Bash answer, owed at Stop until then",
 		async () => {
 			const repo = buildHookedRepo({
-				typecheck: `echo "${RED_LINE}"; exit 1`,
+				typecheck: RED_TYPECHECK,
 			});
 			repo.open();
 
@@ -106,7 +110,7 @@ describe("the after-commit type-check (#6226)", () => {
 		"runs the type-check the commit declares when the worktree's config changes mid-run (#6295)",
 		async () => {
 			const repo = buildHookedRepo({
-				typecheck: `echo "${RED_LINE}"; exit 1`,
+				typecheck: RED_TYPECHECK,
 				heldChecker: true,
 			});
 
