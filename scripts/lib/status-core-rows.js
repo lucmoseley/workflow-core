@@ -59,7 +59,7 @@ const CHECKS = [
 	["session-draw", "check-session-draw.js"],
 	["peak-tripwire", "check-peak-tripwire.js"],
 	["tsc-charge", "check-tsc-charge.js"],
-	["ts-module-loads", "check-ts-module-loads.js", "--count", "--warn"],
+	["ts-module-loads", "check-ts-module-loads.mts", "--count", "--warn"],
 ];
 
 const CORE_ROW_NAMES = new Set(CHECKS.map(([name]) => name));

@@ -24,7 +24,7 @@ const STYLE_ONLY = require("./lib/style-only-rules.json").rules;
 /** @typedef {import("./lib/check").Ctx} Ctx */
 /** @typedef {import("./lib/comment-policy.js").FileFacts} FileFacts */
 const { runCheck } = require("./lib/check");
-const { readChangedPaths } = require("./lib/changed-paths.js");
+const { readChangedPaths } = require("./lib/changed-paths.mts");
 
 const SURFACE = "scripts/lib/helper-surface.json";
 const PLUGIN_SURFACE = path.join(__dirname, "lib", "helper-surface.json");

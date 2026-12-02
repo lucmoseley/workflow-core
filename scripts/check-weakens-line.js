@@ -36,6 +36,8 @@ const GATE_COMMANDS = [
 	/\b(vitest|pytest)\b/g,
 ];
 
+const SCRIPT_EXT = new RegExp(`${JS_EXT_SOURCE}$`);
+
 const SKIP_LINES = [
 	/^\s*(?:describe|it|test|suite)(?:\.\w+)*\.(?:skip|skipIf)\b/,
 	/^\s*x(?:describe|it|test)\(/,
@@ -229,22 +231,29 @@ function coresDropped(ctx, { before, after }) {
 
 /**
  * @param {string | null} text
- * @returns {Map<string, number>}
+ * @returns {Map<string, Map<string, number>>}
  */
 function gateCommands(text) {
-	/** @type {Map<string, number>} */
-	const counts = new Map();
+	/** @type {Map<string, Map<string, number>>} */
+	const runs = new Map();
 	for (const raw of (text ?? "").split("\n")) {
 		const line = raw.replace(/(?:^|\s)#.*$/, "");
 		if (/^\s*(?:-\s+)?name:/.test(line)) continue;
 		for (const pattern of GATE_COMMANDS)
 			for (const m of line.matchAll(pattern)) {
-				const name = requiredGroup(m, 1, pattern).replace(/\s+/g, " ");
-				counts.set(name, (counts.get(name) ?? 0) + 1);
+				const spelling = requiredGroup(m, 1, pattern).replace(/\s+/g, " ");
+				const command = spelling.replace(SCRIPT_EXT, "");
+				const spellings = runs.get(command) ?? new Map();
+				spellings.set(spelling, (spellings.get(spelling) ?? 0) + 1);
+				runs.set(command, spellings);
 			}
 	}
-	return counts;
+	return runs;
 }
+
+/** @param {Map<string, number> | undefined} spellings */
+const total = (spellings) =>
+	[...(spellings ?? new Map()).values()].reduce((a, b) => a + b, 0);
 
 /**
  * @param {string} file
@@ -254,12 +263,20 @@ function gateCommands(text) {
 function ciStepsDropped(file, { before, after }) {
 	const now = gateCommands(after);
 	return [...gateCommands(before)]
-		.filter(([name, n]) => (now.get(name) ?? 0) < n)
-		.map(([name]) => ({
-			kind: "CI-STEP",
-			name,
-			what: `${name} runs less often in ${file}`,
-		}));
+		.filter(
+			([command, spellings]) => total(now.get(command)) < total(spellings),
+		)
+		.map(([command, spellings]) => {
+			const left = now.get(command);
+			const name =
+				[...spellings].find(([s, n]) => (left?.get(s) ?? 0) < n)?.[0] ??
+				command;
+			return {
+				kind: "CI-STEP",
+				name,
+				what: `${name} runs less often in ${file}`,
+			};
+		});
 }
 
 /** @param {string | null} text */

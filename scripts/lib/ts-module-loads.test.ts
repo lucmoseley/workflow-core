@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
-import { kindSays, moduleLoadFindings, remedyFor } from "./ts-module-loads.js";
+import { kindSays, moduleLoadFindings, remedyFor } from "./ts-module-loads.mts";
 
 const FILE = "scripts/a.test.ts";
 const CLEAN = 'import { describe } from "vitest";\n';
@@ -25,6 +25,18 @@ describe("an untyped load", () => {
 			'import { createRequire } from "node:module";\nconst req = createRequire(import.meta.url);\nconst a = req("./a.js");',
 			'const a = req("./a.js")',
 			4,
+		],
+		[
+			"a renamed createRequire import",
+			'import { createRequire as cr } from "node:module";\nconst req = cr(import.meta.url);\nconst a = req("./a.js");',
+			'const a = req("./a.js")',
+			4,
+		],
+		[
+			"a createRequire result assigned after its declaration",
+			'import { createRequire } from "node:module";\nlet req;\nreq = createRequire(import.meta.url);\nconst a = req("./a.js");',
+			'const a = req("./a.js")',
+			5,
 		],
 		[
 			"a destructured load over several lines",
@@ -65,6 +77,10 @@ describe("an untyped load", () => {
 		expect(remedyFor(f)).toBe(
 			'write `import … from "node:child_process"`: a builtin has no CommonJS-instance case',
 		);
+		expect(found.map(kindSays)).toEqual([
+			"loads a Node builtin by `require`, typed or not",
+			"loads a Node builtin by `require`, typed or not",
+		]);
 	});
 });
 
@@ -105,6 +121,11 @@ describe("a hand-shaped or mismatched load", () => {
 		[
 			"an as typeof import cast",
 			'const a = require("./a.js") as typeof import("./a.js");',
+			"hand-shaped",
+		],
+		[
+			"a typeof import narrowed to one export",
+			'const f: typeof import("./a.js").f = require("./a.js");',
 			"hand-shaped",
 		],
 		[

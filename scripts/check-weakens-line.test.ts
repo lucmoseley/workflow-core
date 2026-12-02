@@ -255,6 +255,24 @@ describe("check-weakens-line (#2235)", () => {
 		expect(commit("reorder ci").status).toBe(0);
 	});
 
+	it("passes a check script's step renamed from .js to .mts, and refuses the renamed step's removal (#6288)", () => {
+		write(".github/workflows/ci.yml", workflow(LINT, SUITE));
+		seed();
+		const renamed = step("Lint", "node scripts/check-foo.mts");
+		write(".github/workflows/ci.yml", workflow(renamed, SUITE));
+		expect(commit("rename check-foo to .mts").status).toBe(0);
+		write(".github/workflows/ci.yml", workflow(SUITE));
+		expectRefused(commit("trim ci"), "check-foo.mts");
+	});
+
+	it("names the spelling dropped when a .js and a .mts step share a checker (#6288)", () => {
+		const mts = step("Lint mts", "node scripts/check-foo.mts");
+		write(".github/workflows/ci.yml", workflow(LINT, mts));
+		seed();
+		write(".github/workflows/ci.yml", workflow(LINT));
+		expectRefused(commit("trim ci"), "check-foo.mts");
+	});
+
 	it("refuses a deleted workflow, naming every gate command it ran", () => {
 		write(".github/workflows/ci.yml", workflow(LINT, SUITE));
 		seed();
