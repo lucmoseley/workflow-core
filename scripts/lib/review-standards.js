@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { relativeUnder } = require("./is-under.mts");
-const { SELF_PLUGIN_HOOKS } = require("./self-plugin-paths.js");
+const { SELF_PLUGIN_HOOKS } = require("./self-plugin-paths.mts");
 
 const BASE_REL = path.posix.join("docs", "code-standards-base.md");
 const LOCAL_REL = "docs/code-standards.md";

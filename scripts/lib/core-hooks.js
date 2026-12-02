@@ -16,7 +16,7 @@ const { escapeRe } = require("./regex-group.mts");
 const {
 	SELF_PLUGIN_DIR,
 	SELF_PLUGIN_HOOKS,
-} = require("./self-plugin-paths.js");
+} = require("./self-plugin-paths.mts");
 const HOST_SETTINGS = ".claude/settings.json";
 const MAIN_SCRIPTS = `"\${CLAUDE_PLUGIN_ROOT}"/../scripts/`;
 const CANARY_MAIN_SCRIPTS =
