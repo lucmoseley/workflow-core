@@ -12603,7 +12603,6 @@
 			"scripts/guard-commit-form.test.ts",
 			"scripts/guard-dispatch-cost.test.ts",
 			"scripts/guard-dispatch.test.ts",
-			"scripts/guard-issue-create-label.test.ts",
 			"scripts/guard-lost-deny.test.ts",
 			"scripts/guard-refusal-length.test.ts",
 			"scripts/guard-uncommitted-work.test.ts",

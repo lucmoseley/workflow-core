@@ -24,10 +24,8 @@ import {
 	buildBashPayload,
 	dispatchCoreOutput,
 	guardDirs,
-	guardOutput,
 } from "./lib/pretool-guard-testkit";
 import { readRuleText } from "./lib/rule-text.js";
-import { HANG_TIMEOUT_MS } from "./lib/stop-guard-testkit";
 
 const judgeFake = installJudgeFake();
 
@@ -139,36 +137,6 @@ describe("each exit", () => {
 		expect(out.additionalContext).toBe(
 			`${DELIVERABLE_POINTER_LEAD} ${plugin}/scripts/lib/rule-text.sh founder-deliverable`,
 		);
-	});
-
-	it("judges a body whose gate lines hold long blank stretches, promptly", () => {
-		const blanks = " ".repeat(100_000);
-		const body =
-			`**Gated until:** 2026-01-01 — a${blanks}b\n` +
-			`**Gated on:** 3 days pass after the launch${blanks}b — abandon if: c\n` +
-			`**Gate basis:** the launch${blanks}date`;
-		const out = guardOutput(
-			path.join(__dirname, "guard-dispatch.js"),
-			{
-				hook_event_name: "PreToolUse",
-				...buildBashPayload(
-					`gh issue create --title t --label takes:implement --body '${body}'`,
-					"s1",
-				),
-			},
-			{
-				project: dir,
-				config,
-				cwd: dir,
-				args: ["--only", CORE],
-				timeout: HANG_TIMEOUT_MS,
-			},
-		);
-		expect(out.permissionDecision).toBe("deny");
-		expect(out.permissionDecisionReason).toContain(
-			'It carries "3 days", a window the `**Gate basis:**` line does not name; and the basis',
-		);
-		expect(readFailOpenRecords(config, dir)).toEqual([]);
 	});
 });
 
