@@ -320,7 +320,9 @@ describe("the memory ladder queues a launch under its rung (#2305)", () => {
 			/MemAvailable is 1000 MB, under the ~3350 MB docs\/environment\.md §6 says a test run needs resting/,
 		);
 		expect(reason).toMatch(/`--queue` waits for this gate to open/);
-		expect(reason).toMatch(/`pretest` reaps finished sessions before the wait/);
+		expect(reason).toMatch(
+			/`run-vitest\.js` reaps finished sessions before the wait/,
+		);
 	});
 
 	it("names the limb each deny was reached on, for the queue's poll", () => {
@@ -402,8 +404,14 @@ describe("the memory ladder queues a launch under its rung (#2305)", () => {
 		expect(gatedVerdict(WHOLE, 3350)).toBe("allow");
 	});
 
-	it("names the reap where the launch has no `pretest` of its own", () => {
+	it("names the runner's own reap on the bare runner route (#6263)", () => {
 		expect(readDenyReason("node scripts/run-vitest.js", 1000)).toMatch(
+			/`run-vitest\.js` reaps finished sessions before the wait/,
+		);
+	});
+
+	it("names the reap command where the launch does not reap for itself", () => {
+		expect(readDenyReason("pytest", 1000)).toMatch(
 			/Reaping finished-but-resident sessions \(`node \S*reap-finished-sessions\.js`\)/,
 		);
 	});
@@ -560,7 +568,7 @@ describe("judges a narrowed run on the full-suite ladder (mantahostels#1906, man
 		}
 	});
 
-	it("scopes the bare `npm test` form, which fires the same pretest", () => {
+	it("scopes the bare `npm test` form, which reaches the same reaping runner", () => {
 		const out = gated(queued("npm test"), 1000).text;
 		expect(out).toMatch(/needs resting/);
 		expect(out).toMatch(/does not say what the run will get/);
@@ -592,12 +600,10 @@ describe("judges a narrowed run on the full-suite ladder (mantahostels#1906, man
 		expect(gated("npm run build", 1000).text).toMatch(/LIVE neighbours/);
 	});
 
-	it("hands the reap command to a run that has no pretest of its own", () => {
-		for (const cmd of ["node scripts/run-vitest.js", "npm run build"]) {
-			const out = gated(cmd, 1000).text;
-			expect(out).toMatch(/node scripts\/reap-finished-sessions\.js/);
-			expect(out).not.toMatch(/reaps finished sessions before vitest starts/);
-		}
+	it("hands the reap command to a run that does not reap for itself", () => {
+		const out = gated("npm run build", 1000).text;
+		expect(out).toMatch(/node scripts\/reap-finished-sessions\.js/);
+		expect(out).not.toMatch(/reaps finished sessions before vitest starts/);
 	});
 });
 

@@ -79,6 +79,24 @@ describe("a guard's closure, read on disk in a plain directory", () => {
 		);
 	});
 
+	it("holds on an edit to a JSON data file a lib requires, and moves on one to the lib (#6280)", () => {
+		const lib = 'module.exports = require("./list.json");\n';
+		const tree = (list: string, a = lib) =>
+			plainTree({
+				"scripts/g.js": 'require("./lib/a.js");\n',
+				"scripts/lib/a.js": a,
+				"scripts/lib/list.json": list,
+			});
+		const d = digestOf(tree('[".a-"]\n'), "scripts/g.js");
+		expect(d.hashed.has("scripts/lib/list.json")).toBe(false);
+		expect(digestOf(tree('[".a-", ".b-"]\n'), "scripts/g.js").digest).toBe(
+			d.digest,
+		);
+		expect(
+			digestOf(tree('[".a-"]\n', `${lib}// edited\n`), "scripts/g.js").digest,
+		).not.toBe(d.digest);
+	});
+
 	it("moves on an edit to a lib an .mts guard imports (#6266)", () => {
 		const tree = (lib: string) =>
 			plainTree({

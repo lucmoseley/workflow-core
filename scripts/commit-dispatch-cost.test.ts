@@ -485,6 +485,7 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 			"lib/signal-status.js",
 			"lib/sleep-sync.mts",
 			"lib/suite-output.js",
+			"lib/swept-marker-prefixes.json",
 			"lib/test-kind.mts",
 			"lib/test-pass-marker.js",
 			"lib/trim-run.mts",

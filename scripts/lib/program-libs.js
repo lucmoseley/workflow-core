@@ -27,7 +27,9 @@ function programLibs(program, dir) {
 			.flatMap((req) => {
 				const name = pattern.exec(req)?.[1];
 				if (name === undefined) return [];
-				return [isNodePath(name) ? name : `${name}.js`];
+				return [
+					isNodePath(name) || name.endsWith(".json") ? name : `${name}.js`,
+				];
 			})
 			.filter((lib) => dir.exists(`lib/${lib}`));
 	const out = new Set();
