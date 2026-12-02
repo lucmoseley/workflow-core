@@ -218,6 +218,22 @@ export function hooksWiring(...guards: string[]): string {
 	});
 }
 
+export function buildEventWiring(event: string, ...scripts: string[]): string {
+	return JSON.stringify({
+		hooks: {
+			[event]: [
+				{
+					matcher: "Bash",
+					hooks: scripts.map((s) => ({
+						type: "command",
+						command: `"$CLAUDE_PROJECT_DIR"/${s}`,
+					})),
+				},
+			],
+		},
+	});
+}
+
 export const TWO_GUARDS: Fixture = {
 	claude: region(
 		"- Stay on `main`. **Enforced** (#110): `scripts/guard-branch.sh` denies the checkout.",
