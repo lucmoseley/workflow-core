@@ -2,7 +2,9 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
 const { asObject } = require("./json-shape.mts");
-const { readRunReach } = require("./code-edges.js");
+const { readRunReach, readVisit } = require("./code-edges.js");
+const { isScript } = require("./file-reach.js");
+const { isUnder } = require("./is-under.mts");
 
 const MANIFEST = "scripts/lib/helper-surface.json";
 
@@ -59,4 +61,41 @@ function surfaceClosureFaults(root, out) {
 	return [...faults];
 }
 
-module.exports = { surfaceClosureFaults };
+/**
+ * @param {string} out
+ * @param {readonly string[]} copied
+ * @returns {string[]}
+ */
+function unshippedReachFaults(out, copied) {
+	/** @type {string[]} */
+	const faults = [];
+	for (const rel of listScripts(out))
+		for (const file of readVisit(out, rel, null).missing)
+			if (!isUnder(file, copied))
+				faults.push(
+					`${rel} reaches ${file}, which the plugin never ships, so it breaks once installed`,
+				);
+	return faults;
+}
+
+/**
+ * @param {string} out
+ * @returns {string[]}
+ */
+function listScripts(out) {
+	/** @type {string[]} */
+	const found = [];
+	const walk = (/** @type {string} */ rel) => {
+		for (const entry of fs.readdirSync(path.join(out, rel), {
+			withFileTypes: true,
+		})) {
+			const child = rel ? `${rel}/${entry.name}` : entry.name;
+			if (entry.isDirectory()) walk(child);
+			else if (isScript(path.join(out, child))) found.push(child);
+		}
+	};
+	walk("");
+	return found;
+}
+
+module.exports = { surfaceClosureFaults, unshippedReachFaults };
