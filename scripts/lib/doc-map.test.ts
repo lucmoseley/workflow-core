@@ -289,7 +289,7 @@ const buildSectionAText = (rows: string[]) =>
 const isStrings = (v: unknown): v is string[] =>
 	Array.isArray(v) && v.every((s) => typeof s === "string");
 
-const readScope = (out: string) => {
+const parseScope = (out: string) => {
 	const { files, exemptCount }: { files?: unknown; exemptCount?: unknown } =
 		JSON.parse(out);
 	if (!isStrings(files) || typeof exemptCount !== "number")
@@ -331,7 +331,7 @@ process.stdout.write(JSON.stringify(r));`,
 			],
 			{ cwd: dir, encoding: "utf8" },
 		);
-		return readScope(out);
+		return parseScope(out);
 	} finally {
 		fs.rmSync(dir, { recursive: true, force: true });
 	}
