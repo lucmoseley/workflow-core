@@ -11,6 +11,7 @@ import { runCore } from "./guard-core-testkit";
 import type { TreePorts } from "./guard-host-ports.js";
 import { fakeKitContext } from "./kit-context-fake";
 import { noop } from "./noop.js";
+import { requiredGroup } from "./regex-group.mts";
 import { decide, type TierContext } from "./review-tier.js";
 import { emissionMatches, RULE_ARG_RE } from "./rule-emission-calls.js";
 import { runInProcess } from "./run-in-process";
@@ -1151,8 +1152,9 @@ rm -f "$mine"`,
 	const nodeTwin = (paths: string[]) => {
 		declare(paths.map((p) => ({ name: p, description: "d", globs: [p] })));
 		const text = envelope() ?? "";
-		const billed = [...text.matchAll(/^- `([^`]+)` \(/gm)]
-			.map((m) => m[1] as string)
+		const billedLine = /^- `([^`]+)` \(/gm;
+		const billed = [...text.matchAll(billedLine)]
+			.map((m) => requiredGroup(m, 1, billedLine))
 			.sort();
 		return {
 			base: buildHostPorts({ root: sb.repo }).sessionBase(ME, sb.repo),

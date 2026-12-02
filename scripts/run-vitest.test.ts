@@ -93,7 +93,7 @@ import {
 	START_MARK_ENV,
 } from "./lib/tree-drift.js";
 import { WHOLE_SLOT_BOUND } from "./lib/whole-slot-bound-fixture";
-import { main } from "./run-vitest.js";
+import { main, type SpawnVitest } from "./run-vitest.js";
 
 type Expand = NonNullable<NonNullable<Parameters<typeof main>[1]>["expand"]>;
 
@@ -167,8 +167,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-	while (dirs.length > 0)
-		fs.rmSync(dirs.pop() as string, { recursive: true, force: true });
+	for (const dir of dirs.splice(0))
+		fs.rmSync(dir, { recursive: true, force: true });
 });
 
 const readJsonl = (file: string) =>
@@ -240,16 +240,24 @@ function parkedChild() {
 	return child;
 }
 
+type SpawnCall = Parameters<SpawnVitest>;
+
 function spawnReturning(opts: FakeChildOptions) {
-	const calls: unknown[][] = [];
-	return {
-		spawnFn: (...args: unknown[]) => {
-			calls.push(args);
-			return fakeChild(opts);
-		},
-		calls,
+	const calls: SpawnCall[] = [];
+	const spawnFn: SpawnVitest = (...args) => {
+		calls.push(args);
+		return fakeChild(opts);
 	};
+	return { spawnFn, calls };
 }
+
+function firstCall(calls: SpawnCall[]) {
+	const [, args, { env }] = present(calls[0]);
+	return { args, env };
+}
+
+const firstCallIfAny = (calls: SpawnCall[]) =>
+	calls.length > 0 ? firstCall(calls) : { args: undefined, env: undefined };
 
 function fakeFs(base: typeof fs = fs) {
 	const written: Record<string, Buffer[]> = {};
@@ -454,7 +462,7 @@ describe("what it hands vitest", () => {
 		} finally {
 			stdout.mockRestore();
 		}
-		const [, args] = calls[0] as [string, string[], unknown];
+		const { args } = firstCall(calls);
 		expect(args).toEqual(["run", "-t", "corpus"]);
 	});
 });
@@ -486,7 +494,7 @@ describe("`--queue`, which waits for the suite-count cap (mantahostels#2024)", (
 		const calls = await run(["--queue", "-t", "corpus"], {
 			gate: () => false,
 		});
-		const [, args] = calls[0] as [string, string[], unknown];
+		const { args } = firstCall(calls);
 		expect(args).toEqual(["run", "-t", "corpus"]);
 	});
 
@@ -1920,37 +1928,16 @@ it("names what the start sweep killed and what it could not (#3528)", () => {
 
 describe("the per-run in-flight file", () => {
 	function envFrom(root: string) {
-		let seen: Record<string, string> | null = null;
-		const child = Object.assign(new EventEmitter(), {
-			stdout: new PassThrough(),
-			stderr: new PassThrough(),
-			kill: () => true,
-		});
-		queueMicrotask(() => {
-			child.stdout.end();
-			child.stderr.end();
-			child.emit("close", 0);
-		});
+		const { spawnFn, calls } = spawnReturning({});
 		const stdout = vi.spyOn(process.stdout, "write").mockReturnValue(true);
-		const run = main(WHOLE, {
-			spawnFn: (
-				_bin: string,
-				_args: string[],
-				opts: { env: Record<string, string> },
-			) => {
-				seen = opts.env;
-				return child;
-			},
-			root,
-		}).then(() => {
+		return main(WHOLE, { spawnFn, root }).then(() => {
 			stdout.mockRestore();
-			return seen;
+			return firstCall(calls).env;
 		});
-		return run;
 	}
 
 	it("names a file of this run's own for the reporter to write", async () => {
-		const env = (await envFrom(repo())) as Record<string, string>;
+		const env = await envFrom(repo());
 
 		expect(env[INFLIGHT_ENV]).toContain(String(process.pid));
 		expect(env[INFLIGHT_ENV]).not.toBe(
@@ -1962,7 +1949,7 @@ describe("the per-run in-flight file", () => {
 		const root = repo();
 		vi.stubEnv(DEADLINE_ENV, path.join(root, "deadline"));
 
-		const env = (await envFrom(root)) as Record<string, string>;
+		const env = await envFrom(root);
 
 		expect(env).not.toHaveProperty(DEADLINE_ENV);
 	});
@@ -2583,7 +2570,7 @@ describe("`--changed`, expanded against the read graph (mantahostels#2095)", () 
 		} finally {
 			stdout.mockRestore();
 		}
-		const [, args] = calls[0] as [string, string[], unknown];
+		const { args } = firstCall(calls);
 		expect(args).toEqual([
 			"run",
 			"--passWithNoTests",
@@ -2605,7 +2592,7 @@ describe("`--changed`, expanded against the read graph (mantahostels#2095)", () 
 			}),
 			out: { write: () => true },
 		});
-		const [, args] = calls[0] as [string, string[], unknown];
+		const { args } = firstCall(calls);
 		expect(args).toEqual([
 			"run",
 			"--passWithNoTests",
@@ -2626,7 +2613,7 @@ describe("`--changed`, expanded against the read graph (mantahostels#2095)", () 
 				out: { write: () => true },
 			}),
 		).resolves.toBe(0);
-		const [, args] = calls[0] as [string, string[], unknown];
+		const { args } = firstCall(calls);
 		expect(args).toEqual(["run", "--passWithNoTests", EMPTY_SELECTION_FILTER]);
 	});
 
@@ -2670,12 +2657,13 @@ describe("`--changed`, expanded against the read graph (mantahostels#2095)", () 
 			} finally {
 				stdout.mockRestore();
 			}
-			const [, args, opts] = (calls[0] ?? []) as [
-				string,
-				string[],
-				{ env: Record<string, string> },
-			];
-			return { code, joined, gate, out: out.join(""), args, env: opts?.env };
+			return {
+				code,
+				joined,
+				gate,
+				out: out.join(""),
+				...firstCallIfAny(calls),
+			};
 		};
 
 		it("never joins the queue where the selection is empty, and says so", async () => {
@@ -2716,8 +2704,8 @@ describe("`--changed`, expanded against the read graph (mantahostels#2095)", () 
 				);
 				return { launch: recorded, rest };
 			};
-			expect(readLaunchSansArgv(queued.env)).toEqual(
-				readLaunchSansArgv(unqueued.env),
+			expect(readLaunchSansArgv(present(queued.env))).toEqual(
+				readLaunchSansArgv(present(unqueued.env)),
 			);
 		});
 
@@ -2801,7 +2789,7 @@ describe("`--changed`, expanded against the read graph (mantahostels#2095)", () 
 					},
 				});
 				const runFile = JSON.parse(
-					fs.readFileSync(String(got.env[MEMORY_ENV]), "utf8"),
+					fs.readFileSync(String(present(got.env)[MEMORY_ENV]), "utf8"),
 				);
 				expect(runFile).toMatchObject({ mode: admission.mode, admission });
 			}
@@ -3208,17 +3196,7 @@ describe("whether a filtered run is admissible (mantahostels#2146, mantahostels#
 	});
 
 	async function envFor(admissible: boolean | null) {
-		let seen: Record<string, string> | null = null;
-		const child = Object.assign(new EventEmitter(), {
-			stdout: new PassThrough(),
-			stderr: new PassThrough(),
-			kill: () => true,
-		});
-		queueMicrotask(() => {
-			child.stdout.end();
-			child.stderr.end();
-			child.emit("close", 0);
-		});
+		const { spawnFn, calls } = spawnReturning({});
 		const stdout = vi.spyOn(process.stdout, "write").mockReturnValue(true);
 		await main([SHARED_FLAG, "--changed"], {
 			root: repo(),
@@ -3236,17 +3214,10 @@ describe("whether a filtered run is admissible (mantahostels#2146, mantahostels#
 							base: null,
 							banner: "selection\n",
 						}),
-			spawnFn: (
-				_bin: string,
-				_args: string[],
-				opts: { env: Record<string, string> },
-			) => {
-				seen = opts.env;
-				return child;
-			},
+			spawnFn,
 		});
 		stdout.mockRestore();
-		return seen as unknown as Record<string, string>;
+		return firstCall(calls).env;
 	}
 
 	it("carries the verdict across the spawn, which is the only way the reporter learns it", async () => {
@@ -3271,28 +3242,21 @@ async function underOuterLaunch<T>(
 }
 
 async function childEnv(argv: string[], extra: Record<string, unknown> = {}) {
-	let seen: Record<string, string> | null = null;
+	const { spawnFn, calls } = spawnReturning({});
 	const stdout = vi.spyOn(process.stdout, "write").mockReturnValue(true);
 	const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
 	try {
 		await main(argv, {
 			root: repo(),
 			fs: fakeFs(),
-			spawnFn: (
-				_bin: string,
-				_args: string[],
-				opts: { env: Record<string, string> },
-			) => {
-				seen = opts.env;
-				return fakeChild();
-			},
+			spawnFn,
 			...extra,
 		});
 	} finally {
 		stdout.mockRestore();
 		stderr.mockRestore();
 	}
-	return seen as unknown as Record<string, string>;
+	return firstCall(calls).env;
 }
 
 describe("--isolated's env flag on the spawned child (mantahostels#2187)", () => {
@@ -3326,31 +3290,14 @@ describe("--full's reason on the spawned child (mantahostels#3207)", () => {
 
 describe("the test:changed route flag on the spawned child (mantahostels#2303)", () => {
 	async function envFor(argv: string[], expand: Expand) {
-		let seen: Record<string, string> | null = null;
-		const child = Object.assign(new EventEmitter(), {
-			stdout: new PassThrough(),
-			stderr: new PassThrough(),
-			kill: () => true,
-		});
-		queueMicrotask(() => {
-			child.stdout.end();
-			child.stderr.end();
-			child.emit("close", 0);
-		});
+		const { spawnFn, calls } = spawnReturning({});
 		await main([SHARED_FLAG, ...argv], {
 			root: repo(),
 			expand,
 			out: { write: () => true },
-			spawnFn: (
-				_bin: string,
-				_args: string[],
-				opts: { env: Record<string, string> },
-			) => {
-				seen = opts.env;
-				return child;
-			},
+			spawnFn,
 		});
-		return seen as unknown as Record<string, string>;
+		return firstCall(calls).env;
 	}
 
 	const planned = (admissible: boolean) => () => ({
@@ -3385,7 +3332,7 @@ describe("the test:changed route flag on the spawned child (mantahostels#2303)",
 
 	it("clears it rather than omitting it on an argv carrying no --changed", async () => {
 		const env = await underOuterLaunch({ viaChanged: true }, () =>
-			envFor([], () => null),
+			envFor(["-t", "x"], () => null),
 		);
 		expect(readLaunch(env).viaChanged).toBe(false);
 	});
@@ -3668,7 +3615,7 @@ describe("the package.json bail-out, narrowed for an allow-listed key set (manta
 	};
 
 	const listCall = (io: ReturnType<typeof exec>) =>
-		io.calls.find((c) => c[1] === "list") as string[];
+		present(io.calls.find((c) => c[1] === "list"));
 
 	it.each([
 		"scripts",
@@ -5679,7 +5626,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 					"-r",
 					"--name-only",
 					"HEAD^{tree}",
-					seen.tree as string,
+					present(seen.tree),
 				)
 					.split("\n")
 					.filter(Boolean);
@@ -6554,12 +6501,7 @@ describe("`--adopt`, the adoption run (#1213)", () => {
 			out: { write: () => true },
 			spawnFn,
 		});
-		const [, args, opts] = calls[0] as [
-			string,
-			string[],
-			{ env: Record<string, string> },
-		];
-		const seen = opts.env;
+		const { args, env: seen } = firstCall(calls);
 		expect(readLaunch(seen).admissible).toBe(true);
 		expect(readLaunch(seen).changedPaths).toEqual(["lib/a.js"]);
 		expect(readLaunch(seen).base).toBeNull();
@@ -6598,17 +6540,11 @@ describe("`--adopt`, the adoption run (#1213)", () => {
 				gate: () => (shut-- > 0 ? { limb: "count" } : null),
 				sleepFn,
 			});
-			const [, args, opts] = (calls[0] ?? []) as [
-				string,
-				string[],
-				{ env: Record<string, string> },
-			];
 			return {
 				code: got,
 				joined,
 				sleepFn,
-				args,
-				env: opts?.env,
+				...firstCallIfAny(calls),
 				err: err.join(""),
 			};
 		} finally {

@@ -1055,12 +1055,12 @@ describe("readTextLines", () => {
 	});
 
 	it("returns null when the decode throws, rather than propagating", () => {
-		vi.spyOn(fs, "readFileSync").mockReturnValue({
-			subarray: () => ({ includes: () => false }),
-			toString: () => {
-				throw new Error("Cannot create a string longer than 0x1fffffe8");
-			},
-		} as never);
+		// #6239
+		const enormous = Buffer.from("text");
+		vi.spyOn(enormous, "toString").mockImplementation(() => {
+			throw new Error("Cannot create a string longer than 0x1fffffe8");
+		});
+		vi.spyOn(fs, "readFileSync").mockReturnValue(enormous);
 		expect(readTextLines("docs/enormous.md")).toBeNull();
 	});
 });
