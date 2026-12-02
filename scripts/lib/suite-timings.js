@@ -51,21 +51,18 @@ function reportRoot(report, root, exists) {
 function rowsFrom(report, root) {
 	const results = Array.isArray(report.testResults) ? report.testResults : [];
 	const rows = results.map((raw) => {
-		const r = /** @type {Record<string, unknown>} */ (raw);
+		const r = asObject(raw) ?? {};
 		const ms = r.duration;
+		const cases = Array.isArray(r.assertionResults) ? r.assertionResults : [];
 		return {
 			file: path.relative(root, String(r.name ?? "")),
 			seconds:
 				typeof ms === "number" && Number.isFinite(ms)
 					? Math.round(ms / 10) / 100
 					: null,
-			tests: Array.isArray(r.assertionResults) ? r.assertionResults.length : 0,
+			tests: cases.length,
 			status: String(r.status ?? "unknown"),
-			skipped: countNotRun(
-				(Array.isArray(r.assertionResults) ? r.assertionResults : []).map((c) =>
-					String(/** @type {Record<string, unknown>} */ (c).status),
-				),
-			),
+			skipped: countNotRun(cases.map((c) => String(asObject(c)?.status))),
 		};
 	});
 	rows.sort((a, b) => (b.seconds ?? -1) - (a.seconds ?? -1));

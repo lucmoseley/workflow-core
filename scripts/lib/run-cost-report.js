@@ -14,7 +14,7 @@ const { WIDE_SHA } = require("./git.js");
 const { readDefaultChangedBase } = require("./changed-selection.js");
 const { gitRead, readUntrackedFiles } = require("./dirty-tree.js");
 const { ghJson, parseErrLine } = require("./gh.js");
-const { objectsOrThrow } = require("./json-shape.mts");
+const { asObject, objectsOrThrow } = require("./json-shape.mts");
 const { hostRoot } = require("./host-root.js");
 const { scriptPath } = require("./script-path.js");
 const { escapeRe } = require("./regex-group.mts");
@@ -108,25 +108,28 @@ function keptText(found, cites) {
 	return `${open}${citesText(cites)}`;
 }
 
+/** @param {number|null|undefined} n @returns {n is number} */
+const isCounted = (n) => n !== null && n !== undefined;
+
 /**
  * @param {number|null|undefined} ciSkipped
- * @param {number} hereSkipped
+ * @param {number|undefined} hereSkipped
  */
 const isLikeForLike = (ciSkipped, hereSkipped) =>
 	ciSkipped === 0 ||
-	(ciSkipped !== null && ciSkipped !== undefined && hereSkipped >= ciSkipped);
+	(isCounted(ciSkipped) && isCounted(hereSkipped) && hereSkipped >= ciSkipped);
 
 /**
- * @param {{ recorded: number, like: boolean, ciSkipped: number|null|undefined, hereSkipped: number, ciRun: string }} row
+ * @param {{ recorded: number, like: boolean, ciSkipped: number|null|undefined, hereSkipped: number|undefined, ciRun: string }} row
  */
 function judgedAgainst({ recorded, like, ciSkipped, hereSkipped, ciRun }) {
 	if (like)
 		return `within ${GROWTH_BAND}x of its ${fixed1(recorded)} s on ${ciRun}, so base §X8 (5) excepts it`;
-	const skips =
-		ciSkipped === null || ciSkipped === undefined
-			? `${ciRun} counting none of its skipped cases`
-			: `${ciRun} skipping ${ciSkipped} of its cases to this run's ${hereSkipped}`;
-	return `unjudged, ${skips}, so the two timed different cases`;
+	if (!isCounted(ciSkipped))
+		return `unjudged, ${ciRun} counting none of its skipped cases, so the two may have timed different cases`;
+	if (!isCounted(hereSkipped))
+		return `unjudged, ${ciRun} skipping ${ciSkipped} of its cases and this run counting none of its own, so the two may have timed different cases`;
+	return `unjudged, ${ciRun} skipping ${ciSkipped} of its cases to this run's ${hereSkipped}, so the two timed different cases`;
 }
 
 /** @param {ReportInput} input */
@@ -149,7 +152,7 @@ function linesFor({
 		if (seconds === undefined) return [];
 		const recorded = atBase ? record?.seconds.get(file) : undefined;
 		const ciSkipped = record?.skipped.get(file);
-		const hereSkipped = skipped[file] ?? 0;
+		const hereSkipped = skipped[file];
 		const like = isLikeForLike(ciSkipped, hereSkipped);
 		const grown =
 			recorded !== undefined &&
@@ -348,10 +351,6 @@ function machineState({
 	};
 }
 
-/** @param {unknown} value @returns {value is Record<string, unknown>} */
-const isRecord = (value) =>
-	value !== null && typeof value === "object" && !Array.isArray(value);
-
 /**
  * @param {unknown} parsed
  * @param {string} root
@@ -359,11 +358,12 @@ const isRecord = (value) =>
  * @returns {{ figures: Record<string, number> } | { bad: string }}
  */
 function figuresFrom(parsed, root, what) {
-	if (!isRecord(parsed))
+	const figuresIn = asObject(parsed);
+	if (figuresIn === null)
 		return { bad: `the ${what} are not a JSON object of file to number` };
 	/** @type {Record<string, number>} */
 	const figures = {};
-	for (const [file, n] of Object.entries(parsed)) {
+	for (const [file, n] of Object.entries(figuresIn)) {
 		if (typeof n !== "number" || !Number.isFinite(n))
 			return { bad: `${file}'s ${what} are not a number` };
 		figures[path.isAbsolute(file) ? path.relative(root, file) : file] = n;
@@ -454,17 +454,18 @@ function reportForFile(root, file) {
  * @param {string} file
  * @returns {string[]}
  */
-function reportForRecord(root, file) {
+function reportForVitestTimings(root, file) {
 	const read = readTimingsJson(file);
 	if ("failed" in read) return read.failed;
-	if (!isRecord(read.parsed))
+	const vitestRecord = asObject(read.parsed);
+	if (vitestRecord === null)
 		return [
 			buildFailOpenLine(
 				"the timings are not a JSON object of seconds and skipped cases",
 			),
 		];
-	return reportForRun(root, read.parsed.seconds, {
-		skipped: read.parsed.skipped,
+	return reportForRun(root, vitestRecord.seconds, {
+		skipped: vitestRecord.skipped,
 	});
 }
 
@@ -487,4 +488,4 @@ if (require.main === module) {
 	});
 }
 
-module.exports = { reportForFile, reportForRecord, reportForRun };
+module.exports = { reportForRun, reportForVitestTimings };

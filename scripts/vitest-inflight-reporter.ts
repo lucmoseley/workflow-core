@@ -23,7 +23,7 @@ interface ModuleLike {
 	};
 }
 
-const countSkipped = (module: ModuleLike): number =>
+const countNotRunIn = (module: ModuleLike): number =>
 	countNotRun(
 		Array.from(module?.children?.allTests() ?? [], (t) => t.result().state),
 	);
@@ -58,7 +58,11 @@ export default class TestInflightReporter {
 
 	onTestModuleEnd(module: ModuleLike) {
 		leave(this.root, module?.moduleId);
-		this.timings.end(module?.moduleId, performance.now(), countSkipped(module));
+		this.timings.end(
+			module?.moduleId,
+			performance.now(),
+			countNotRunIn(module),
+		);
 	}
 
 	onTestCaseReady() {

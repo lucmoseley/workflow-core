@@ -15,7 +15,7 @@ import {
 } from "vitest";
 import { coreFile } from "./core-path-testkit.ts";
 import { buildPrintedAnswer, stubGhRoutes } from "./gh-stub.ts";
-import { reportForRecord, reportForRun } from "./run-cost-report.js";
+import { reportForRun, reportForVitestTimings } from "./run-cost-report.js";
 import { runInProcess } from "./run-in-process.js";
 
 const PROGRAM = path.join(__dirname, "run-cost-report.js");
@@ -158,7 +158,12 @@ describe("reportForRun", () => {
 	});
 
 	it("never calls a file grown whose live cases CI skipped, as gh.contract.test.ts's are: the two times are not like for like (#6398)", () => {
-		expect(report({ "live.contract.test.ts": 53.7 })).toEqual([
+		expect(
+			report(
+				{ "live.contract.test.ts": 53.7 },
+				{ skipped: { "live.contract.test.ts": 0 } },
+			),
+		).toEqual([
 			`RUN COST: live.contract.test.ts took 53.7 s, over the 10 s budget — pre-existing at ${base}, unjudged, ${CI_RUN} skipping 25 of its cases to this run's 0, so the two timed different cases; its speed-up's open ticket: none: no open issue's title names it.`,
 			`RUN COST: 1 of 1 new or changed test file(s) over the 10 s budget, 0 grown past 2.5x their CI record and 0 pre-existing without one and 1 not like for like with their CI row, against ${base}; load 1.50 (1 min), 4.0 GB available. A report, never a refusal (mantahostels#2255).`,
 		]);
@@ -173,9 +178,15 @@ describe("reportForRun", () => {
 		).toContain("24.00x its 0.5 s");
 	});
 
+	it("calls a file unjudged where this run counted none of its skipped cases, as a runner of the CLI's does, never grown", () => {
+		expect(report({ "live.contract.test.ts": 53.7 })[0]).toContain(
+			`unjudged, ${CI_RUN} skipping 25 of its cases and this run counting none of its own, so the two may have timed different cases;`,
+		);
+	});
+
 	it("calls a file unjudged where its CI row counts no skipped cases, never grown", () => {
 		expect(report({ "uncounted.test.ts": 30 })[0]).toContain(
-			`unjudged, ${CI_RUN} counting none of its skipped cases, so the two timed different cases;`,
+			`unjudged, ${CI_RUN} counting none of its skipped cases, so the two may have timed different cases;`,
 		);
 	});
 
@@ -354,7 +365,7 @@ describe("reportForRun", () => {
 	});
 });
 
-describe("reportForRecord", () => {
+describe("reportForVitestTimings", () => {
 	let scratch: string;
 
 	beforeEach(() => {
@@ -370,7 +381,7 @@ describe("reportForRecord", () => {
 	const recordOf = (body: string) => {
 		const file = path.join(scratch, "timings.json");
 		fs.writeFileSync(file, body);
-		return reportForRecord(repo, file);
+		return reportForVitestTimings(repo, file);
 	};
 
 	it("reads each file's skipped cases beside its seconds, judging growth like for like", () => {
@@ -499,9 +510,7 @@ describe("the program entry", () => {
 		const r = run(
 			JSON.stringify({ "old.test.ts": 20, "bare.test.ts": 15 }),
 			undefined,
-			{
-				log,
-			},
+			{ log },
 		);
 		expect(r.status).toBe(0);
 		expect(r.stdout).toContain("open ticket: #12 (Cut old.test.ts).");
