@@ -1057,6 +1057,84 @@ describe("the Stop limb", () => {
 	});
 });
 
+describe("a craft on the work tree's own list, not yet the plugin's (#6313)", () => {
+	const craft = "brand-new-craft";
+	let own: string;
+	const ownNote = (slug: string) =>
+		path.join(own, "docs", "practice", `${slug}.md`);
+	const refusal = (slug: string) =>
+		`"${slug}" is not a craft on the list in ${path.join(dir, "plugin", "docs", "practice-crafts.md")}`;
+
+	beforeAll(() => {
+		own = path.join(dir, "own");
+		execFileSync("git", ["init", "-q", own]);
+		fs.mkdirSync(path.join(own, "docs", "practice"), { recursive: true });
+		fs.writeFileSync(
+			path.join(own, "docs", "practice-crafts.md"),
+			`${list}\n- ${craft}: a craft this branch adds.\n`,
+		);
+	});
+
+	it("passes a Write of its note", () => {
+		const out = run("Write", { file_path: ownNote(craft), content: "x" });
+		expect(out.permissionDecision).toBeUndefined();
+		expect(out.additionalContext).toContain(list);
+	});
+
+	it("still refuses a slug on neither list, its text the same as where the work tree has no list", () => {
+		const inOwn = run("Write", {
+			file_path: ownNote("absent-craft"),
+			content: "x",
+		});
+		const inRepo = run(
+			"Write",
+			{ file_path: note("absent-craft"), content: "x" },
+			{ session: "s2" },
+		);
+		expect(inOwn.permissionDecision).toBe("deny");
+		expect(inOwn.permissionDecisionReason).toContain(refusal("absent-craft"));
+		expect(inOwn.permissionDecisionReason).toBe(
+			inRepo.permissionDecisionReason,
+		);
+	});
+
+	it("refuses the slug in a work tree without that list", () => {
+		const out = run("Write", { file_path: note(craft), content: "x" });
+		expect(out.permissionDecision).toBe("deny");
+		expect(out.permissionDecisionReason).toContain(refusal(craft));
+	});
+
+	it.each([
+		[
+			"ran — its note, written this session",
+			() => [
+				wrote(ownNote(craft)),
+				declared(`ran — docs/practice/${craft}.md`),
+			],
+			undefined,
+		],
+		[
+			"none-fits — it as the nearest craft, the cwd's work tree holding the list",
+			() => [
+				wrote(path.join(repo, "src", "a.js")),
+				declared(`none-fits — nearest ${craft}`),
+			],
+			() => own,
+		],
+	])("passes a Stop declaring %s", (_, blocks, cwd) => {
+		expect(stop(blocks(), cwd ? { cwd: cwd() } : {})).toBeNull();
+	});
+
+	it("refuses a Stop naming it where no work tree in play holds it", () => {
+		expect(
+			stop([
+				wrote(path.join(repo, "src", "a.js")),
+				declared(`none-fits — nearest ${craft}`),
+			]),
+		).toContain(`none-fits names "${craft}", which is not a craft on the list`);
+	});
+});
+
 describe("the machine copy in an adopter that enables the plugin (#5394, #5410)", () => {
 	let adopterHome: string;
 	let machine: string;
