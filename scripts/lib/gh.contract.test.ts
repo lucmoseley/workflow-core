@@ -34,8 +34,8 @@ import {
 	stubGhRoutes,
 	stubGhScript,
 } from "./gh-stub";
-import { type StubServer, serveStub } from "./serve-stub";
 import { shellQuote } from "./sh-quote.mts";
+import { type StubServer, serveStub } from "./stub-server-kit";
 import { RELEASE_READS } from "./wsl-currency.js";
 
 const LOGGED_OUT = path.join(__dirname, "fixtures/gh/logged-out.json");

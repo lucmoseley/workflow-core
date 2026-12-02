@@ -1,3 +1,4 @@
+import type { ExecFileSyncOptions } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -14,8 +15,9 @@ import {
 	type SubIssuesAnswer,
 	subIssuesAnswer,
 } from "./gh-fake";
-import { installStubServer } from "./serve-stub";
 import { shellQuote } from "./sh-quote.mts";
+import { buildCallAnswer, compileHandler, isStdinArg } from "./stub-server.js";
+import { installStubServer } from "./stub-server-kit";
 
 export const GH_STUB_LABEL = "gh stub";
 
@@ -251,6 +253,33 @@ const err = (s) => process.stderr.write(s);
 const exit = (code) => process.exit(code);
 ${handler}`,
 	);
+}
+
+export function buildHandlerPort(
+	source: string,
+	{ env, cwd }: { env: Record<string, string | undefined>; cwd: string },
+): (args: string[], opts?: ExecFileSyncOptions) => string {
+	const handler = compileHandler(source);
+	return (args, opts = {}) => {
+		const piped = args.some(isStdinArg);
+		const stdin = piped ? String(opts.input ?? "") : "";
+		const answered = buildCallAnswer(handler, {
+			argv: args,
+			env,
+			cwd,
+			stdin,
+		});
+		if (answered === null)
+			throw new Error(
+				`${GH_STUB_LABEL}: the handler held gh ${args.join(" ")} unanswered`,
+			);
+		const { status, stdout, stderr } = answered;
+		if (status === 0) return stdout;
+		throw Object.assign(
+			new Error(`Command failed: gh ${args.join(" ")}\n${stderr}`),
+			{ status, stdout, stderr, signal: null },
+		);
+	};
 }
 
 export function installGhStubServer(handler: string): (dir: string) => StubGh {

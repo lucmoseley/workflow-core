@@ -137,35 +137,6 @@ const compileHandler = (source, filename = "handler.js") =>
 	);
 
 /**
- * @param {string} source
- * @param {{env: Record<string, string | undefined>, cwd: string}} at
- * @returns {(args: string[], opts?: import("node:child_process").ExecFileSyncOptions) => string}
- */
-function buildHandlerPort(source, { env, cwd }) {
-	const handler = compileHandler(source);
-	return (args, opts = {}) => {
-		const piped = args.some(isStdinArg);
-		const stdin = piped ? String(opts.input ?? "") : "";
-		const answered = buildCallAnswer(handler, {
-			argv: args,
-			env,
-			cwd,
-			stdin,
-		});
-		if (answered === null)
-			throw new Error(
-				`gh stub: the handler held gh ${args.join(" ")} unanswered`,
-			);
-		const { status, stdout, stderr } = answered;
-		if (status === 0) return stdout;
-		throw Object.assign(
-			new Error(`Command failed: gh ${args.join(" ")}\n${stderr}`),
-			{ status, stdout, stderr, signal: null },
-		);
-	};
-}
-
-/**
  * @param {string} handlerFile
  * @param {string} label
  */
@@ -208,4 +179,9 @@ if (require.main === module) {
 	serve(handlerFile, label);
 }
 
-module.exports = { buildServerClient, buildHandlerPort };
+module.exports = {
+	buildServerClient,
+	buildCallAnswer,
+	compileHandler,
+	isStdinArg,
+};

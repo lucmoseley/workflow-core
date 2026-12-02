@@ -5,7 +5,12 @@ import { afterAll, beforeAll, vi } from "vitest";
 import type { freshSandbox } from "./arbiter-testkit";
 import { incidentTitle } from "./earlyoom-kills.js";
 import { ghAnswerHandler, RECORDED_SHAPES } from "./gh-fake";
-import { GH_STUB_LABEL, stubGhHandler, stubGhScript } from "./gh-stub";
+import {
+	buildHandlerPort,
+	GH_STUB_LABEL,
+	stubGhHandler,
+	stubGhScript,
+} from "./gh-stub";
 import {
 	buildEarlyoomReadingLine,
 	buildEarlyoomSignalLine,
@@ -13,8 +18,7 @@ import {
 } from "./journalctl-fake";
 import { asObject, stringMembers } from "./json-shape.mts";
 import { runInProcessAsync } from "./run-in-process";
-import { type StubServer, serveStub } from "./serve-stub";
-import { buildHandlerPort } from "./stub-server.js";
+import { type StubServer, serveStub } from "./stub-server-kit";
 
 const NOT_FOUND = path.join(__dirname, "fixtures/gh/not-found.json");
 const ISSUE_COMMENT = path.join(__dirname, "fixtures/gh/issue-comment.json");

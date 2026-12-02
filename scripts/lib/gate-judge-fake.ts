@@ -6,8 +6,8 @@ import { hostRoot } from "./host-root.js";
 import { overrideFingerprint } from "./issue-gate.js";
 import { readJsonl } from "./jsonl.js";
 import { markersDir } from "./marker-root.js";
-import { installStubServer } from "./serve-stub";
 import { buildServerClient } from "./stub-server.js";
+import { installStubServer } from "./stub-server-kit";
 
 export const MODEL_LEAD = "faults the model reading of this body raises";
 export const OVERRIDE_LEAD = "Gate judge override honoured";
