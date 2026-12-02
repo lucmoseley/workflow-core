@@ -1,10 +1,13 @@
+import { answerRunsRead } from "./gh-runs-fake.js";
+
 export const NOW = Date.parse("2026-11-10T12:00:00Z");
 export const at = (hoursAgo: number) =>
 	new Date(NOW - hoursAgo * 3_600_000).toISOString();
 
 export type Conclusion = "success" | "failure" | "cancelled";
 export type Runs = [Conclusion, number][];
-export type AlarmFile = "landing-quiet.yml" | "queue-wait.yml";
+const ALARM_FILES = ["landing-quiet.yml", "queue-wait.yml"] as const;
+export type AlarmFile = (typeof ALARM_FILES)[number];
 export interface Comment {
 	created_at: string;
 	body: string;
@@ -17,32 +20,31 @@ export const fakeGitHub = (code: string, tracker: string, issue: number) => {
 	const state = { runs, comments, clock: 0 };
 	const commentsPath = `/repos/${tracker}/issues/${issue}/comments`;
 	const get = async (p: string): Promise<unknown> => {
-		const r = new RegExp(
-			`^/repos/${code}/actions/workflows/([\\w.-]+)/runs\\?(.*)$`,
-		).exec(p);
-		if (r) {
-			if (/(?:^|&)(?:branch|event|head_sha|status)=/.test(r[2] ?? ""))
-				return { workflow_runs: [] };
-			if (r[2] !== "per_page=100") throw new Error(`unstubbed ${p}`);
-			return {
-				workflow_runs: [
-					{
-						id: 0,
-						head_branch: "lander/batch-0",
-						conclusion: "failure",
-						updated_at: at(0),
-						html_url: `https://github.com/${code}/actions/runs/0`,
-					},
-					...(runs[r[1] as AlarmFile] ?? []).map(([conclusion, h], i) => ({
-						id: i + 1,
-						head_branch: "main",
-						conclusion,
-						updated_at: at(h),
-						html_url: `https://github.com/${code}/actions/runs/${i + 1}`,
-					})),
-				],
-			};
-		}
+		const listed = answerRunsRead(
+			["api", p.slice(1)],
+			Object.fromEntries(
+				ALARM_FILES.map((file) => [
+					file,
+					[
+						{
+							databaseId: 0,
+							headBranch: "lander/batch-0",
+							conclusion: "failure",
+							updatedAt: at(0),
+							url: `https://github.com/${code}/actions/runs/0`,
+						},
+						...(runs[file] ?? []).map(([conclusion, h], i) => ({
+							databaseId: i + 1,
+							conclusion,
+							updatedAt: at(h),
+							url: `https://github.com/${code}/actions/runs/${i + 1}`,
+						})),
+					],
+				]),
+			),
+		);
+		if (listed !== null && p.startsWith(`/repos/${code}/`))
+			return JSON.parse(listed);
 		const c = new RegExp(
 			`^${commentsPath}\\?per_page=100&page=1(?:&since=([^&]+))?$`,
 		).exec(p);

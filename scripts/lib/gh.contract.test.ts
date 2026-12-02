@@ -876,28 +876,37 @@ describe("live: computed answers", () => {
 		).toEqual(read(real.stdout));
 	});
 
-	it("gh-runs-fake.js answers report-red-suite.js's run listing in the real gh's shape, on the keys it reads (#6399)", async ({
+	it("gh-runs-fake.js answers the run listing in the real gh's shape, on the keys report-red-suite.js and alarm-notice.js read (#6399)", async ({
 		skip,
 	}) => {
 		liveSkip ??= { reason: liveSkipReason() };
 		if (liveSkip.reason) return skip(liveSkip.reason);
 		const { answerRunsRead } = await import("./gh-runs-fake.js");
-		const args = [
-			"api",
-			"repos/{owner}/{repo}/actions/workflows/scheduled-checks.yml/runs?per_page=1&page=1",
-		];
+		const listing =
+			"repos/{owner}/{repo}/actions/workflows/scheduled-checks.yml/runs?per_page=1&page=1";
+		const args = ["api", `${listing}&status=completed`];
 		const read = (out: string) =>
 			shapeOf(
 				JSON.stringify({
 					workflow_runs: (
 						JSON.parse(out) as { workflow_runs: Record<string, unknown>[] }
 					).workflow_runs.map(
-						({ id, head_sha, html_url, created_at, head_branch }) => ({
+						({
 							id,
 							head_sha,
 							html_url,
 							created_at,
 							head_branch,
+							conclusion,
+							updated_at,
+						}) => ({
+							id,
+							head_sha,
+							html_url,
+							created_at,
+							head_branch,
+							conclusion,
+							updated_at,
 						}),
 					),
 				}),
@@ -911,9 +920,16 @@ describe("live: computed answers", () => {
 			return skip("no scheduled-checks.yml run to compare a row against");
 		expect(
 			read(
-				answerRunsRead(args, {
+				answerRunsRead(["api", listing], {
 					"scheduled-checks.yml": [
-						{ databaseId: 1, headSha: "a", url: "u", createdAt: "d" },
+						{
+							databaseId: 1,
+							headSha: "a",
+							url: "u",
+							createdAt: "d",
+							conclusion: "success",
+							updatedAt: "d",
+						},
 					],
 				}) as string,
 			),

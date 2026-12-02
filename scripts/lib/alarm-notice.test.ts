@@ -120,6 +120,24 @@ describe("lib/alarm-notice.js", () => {
 		);
 	});
 
+	it("fails as broken, posting nothing, where a run row carries no head_branch (#6399)", async () => {
+		const posted: unknown[] = [];
+		const said: string[] = [];
+		const code = await runNotice({
+			...deps,
+			get: async () => ({
+				workflow_runs: [
+					{ id: 1, conclusion: "failure", updated_at: at(1), html_url: "u" },
+				],
+			}),
+			post: async (_p, b) => posted.push(b),
+			say: (l) => said.push(l),
+		});
+		expect(code).toBe(2);
+		expect(posted).toEqual([]);
+		expect(said.join("\n")).toContain("run 0 has no head_branch");
+	});
+
 	it("fails as broken, posting nothing, where the comments run past the page cap", async () => {
 		const posted: unknown[] = [];
 		const page = Array.from({ length: 100 }, () => ({

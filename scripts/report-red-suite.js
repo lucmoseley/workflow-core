@@ -11,7 +11,12 @@ const {
 } = require("./lib/json-shape.mts");
 const { readRange, renderRange } = require("./lib/commit-range");
 const { createIssue, findTrackingIssue } = require("./lib/tracking-issue");
-const { codeRepoArgs, hostRoot } = require("./lib/workflow-core-config.js");
+const {
+	codeRepoArgs,
+	hostRoot,
+	resolveKey,
+} = require("./lib/workflow-core-config.js");
+const { VERIFIED_BRANCH } = require("./lib/landing-refs.js");
 const { gitOrNull } = require("./lib/git.js");
 const { takesLabel } = require("./lib/takes-label");
 const { URGENT_LABEL } = require("./lib/urgent-label.js");
@@ -62,20 +67,24 @@ const SUITE_JOB = SWEEP.job;
 /** @typedef {{headSha?: string, url?: string, createdAt?: string,
  *   workflow: Workflow}} Run */
 
-// measured 40 main runs in scheduled-checks.yml's newest 1000, #6399
+// guess: 2.5x the 8 pages 30 main runs need at 40 in 1000 listed, measured, #6399
 const LISTING_PAGES = 20;
 // GitHub REST per_page is max 100: https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow
 const LISTING_PAGE = 100;
+const LISTED_RUN_FIELDS = /** @type {const} */ ({
+	id: "number",
+	head_branch: "string",
+});
 
 /**
  * #6366
  * @param {Workflow} workflow
  * @param {number} limit
- * @returns {Record<string, unknown>[]}
+ * @returns {(Record<string, unknown> & {id: number})[]}
  */
 function readMainRows(workflow, limit) {
-	const repo = codeRepoArgs()[1] ?? "{owner}/{repo}";
-	/** @type {Map<unknown, Record<string, unknown>>} */
+	const repo = resolveKey("codeRepo") || "{owner}/{repo}";
+	/** @type {Map<number, Record<string, unknown> & {id: number}>} */
 	const found = new Map();
 	for (let page = 1; page <= LISTING_PAGES && found.size < limit; page++) {
 		const rows = objectsOrThrow(
@@ -83,11 +92,15 @@ function readMainRows(workflow, limit) {
 				ghJson([
 					"api",
 					`repos/${repo}/actions/workflows/${workflow.file}/runs?per_page=${LISTING_PAGE}&page=${page}`,
+					"-X",
+					"GET",
 				]),
 			)?.workflow_runs,
 			`${workflow.file}'s runs, page ${page}`,
+			LISTED_RUN_FIELDS,
 		);
-		for (const r of rows) if (r.head_branch === "main") found.set(r.id, r);
+		for (const r of rows)
+			if (r.head_branch === VERIFIED_BRANCH) found.set(r.id, r);
 		if (rows.length < LISTING_PAGE) break;
 	}
 	return [...found.values()].slice(0, limit);
@@ -104,10 +117,7 @@ function readRuns(workflow, limit) {
 		url: stringOrUndefined(r.html_url),
 		createdAt: stringOrUndefined(r.created_at),
 		workflow,
-		verdict: jobVerdict(
-			typeof r.id === "number" ? r.id : undefined,
-			workflow.job,
-		),
+		verdict: jobVerdict(r.id, workflow.job),
 	}));
 }
 

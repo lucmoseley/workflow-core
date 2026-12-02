@@ -458,8 +458,7 @@ describe("check-cleared-trackers", () => {
 		expect(calls.length).toBeGreaterThanOrEqual(3);
 		for (const c of calls)
 			expect(
-				(c.startsWith("api repos/") &&
-					(c.includes(" -X GET ") || c.includes("/actions/workflows/"))) ||
+				(c.startsWith("api repos/") && / -X GET(?: |$)/.test(c)) ||
 					c.startsWith("issue list ") ||
 					c.startsWith("run "),
 			).toBe(true);
