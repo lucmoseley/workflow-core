@@ -306,7 +306,7 @@ describe("the after-commit run", () => {
 	);
 
 	it(
-		"names a type-check a signal from outside stopped as not run, though the run itself finished",
+		"names a type-check a signal from outside stopped as not run, though the run itself finished (#6219)",
 		async () => {
 			const repo = buildHookedRepo({ typecheck: "kill -KILL $$" });
 			repo.open();

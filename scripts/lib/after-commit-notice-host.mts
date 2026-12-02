@@ -15,8 +15,7 @@ const PREFIX = ".typecheck-red-";
 const OUTPUT_CAP = 2000;
 // guess, #6226
 const NOTICE_CAP = 8000;
-// #6226
-const STAMP_DIGITS = 15;
+const SORTABLE_STAMP_DIGITS = 15;
 
 function recordPath(root: string, sid: string): string | null {
 	const canonical = repoRoot(root);
@@ -41,9 +40,12 @@ export function recordRed(
 	);
 }
 
+const noticeDirOf = (canonical: string): string =>
+	path.join(markersDir(canonical), NOTICE_DIR);
+
 function noticeDir(root: string): string | null {
 	const canonical = repoRoot(root);
-	return canonical ? path.join(markersDir(canonical), NOTICE_DIR) : null;
+	return canonical ? noticeDirOf(canonical) : null;
 }
 
 let written = 0;
@@ -51,7 +53,7 @@ let written = 0;
 function recordNotice(root: string, sid: string, text: string): void {
 	const dir = noticeDir(root);
 	if (!dir) throw new Error("git names no canonical checkout");
-	const at = String(Date.now()).padStart(STAMP_DIGITS, "0");
+	const at = String(Date.now()).padStart(SORTABLE_STAMP_DIGITS, "0");
 	written += 1;
 	writeFileAtomic(
 		path.join(dir, `${sid}.${at}-${process.pid}-${written}`),
@@ -78,7 +80,7 @@ function takeNotices(
 	sid: string,
 	log: (what: string) => void,
 ): string[] {
-	const dir = path.join(markersDir(canonical), NOTICE_DIR);
+	const dir = noticeDirOf(canonical);
 	let names: string[];
 	try {
 		names = fs.readdirSync(dir);

@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { LEDGER_DIR } from "./after-commit-notice.js";
 import { pidAlive, readProcStartOf } from "./arbiter-proc.js";
 import { caught, ignoreFailure } from "./caught.js";
 import { SHORT_SHA } from "./git.js";
 import { markersDir } from "./marker-root.js";
 import { repoRoot } from "./test-pass-marker.js";
 
-const LEDGER_DIR = "after-commit-runs";
 // guess, #6271: the hook, or else the run as its first act, appends the pid within a second of the ledger's write
 const START_GRACE_MS = 60_000;
 const UNSESSIONED = "_";
@@ -104,10 +104,10 @@ export const noteClaimed = (file: string): void =>
 	appendExisting(file, TAG.claimed);
 
 export const noteReported = (file: string): void =>
-	ignoreFailure(() => appendExisting(file, TAG.reported));
+	appendExisting(file, TAG.reported);
 
 export const noteRan = (file: string, id: string): void =>
-	ignoreFailure(() => appendExisting(file, `${TAG.ran}${id}`));
+	appendExisting(file, `${TAG.ran}${id}`);
 
 export const dropLedger = (file: string): void =>
 	ignoreFailure(() => fs.rmSync(file, { force: true }));
