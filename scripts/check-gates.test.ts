@@ -457,7 +457,7 @@ describe("modes", () => {
 			}),
 		);
 		expect(r.status).toBe(2);
-		expect(r.out).toContain("row 0 has no string state");
+		expect(r.out).toContain("row 0: field state is not a string");
 		expect(r.out).not.toContain("not an open or");
 	});
 
@@ -505,7 +505,7 @@ describe("modes", () => {
 			]),
 		);
 		expect(r.status).toBe(2);
-		expect(r.out).toContain("row 1 has no string state");
+		expect(r.out).toContain("row 1: field state is not a string");
 		expect(r.out).not.toContain("OK:");
 	});
 

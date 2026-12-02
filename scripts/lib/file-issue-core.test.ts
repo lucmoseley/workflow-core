@@ -791,7 +791,7 @@ describe("rule:size-line before a takes:implement filing (#4450)", () => {
 		const r = run(filing(["takes:implement"]), { stdin: LANDER });
 		expect(r.status).toBe(0);
 		expect(r.stdout).toContain(
-			"Could not list #528's sub-issues (#528's sub-issues: row 0 has no string state) — filing without the shared-file check.",
+			"Could not list #528's sub-issues (#528's sub-issues: row 0: field state is not a string) — filing without the shared-file check.",
 		);
 	});
 

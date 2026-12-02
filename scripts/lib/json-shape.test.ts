@@ -46,7 +46,7 @@ describe("objectOrThrow", () => {
 		});
 		expect(() =>
 			objectOrThrow({ title: 1 }, "#5", { title: "string" }),
-		).toThrow("#5 has no string title");
+		).toThrow("#5: field title is not a string");
 		expect(() => objectOrThrow([], "#5")).toThrow("#5 is not an object");
 	});
 });
@@ -90,7 +90,7 @@ describe("objectsOrThrow with a field spec", () => {
 			objectsOrThrow([{ state: "open" }, { state: 3 }], "#7's blockers", {
 				state: "string",
 			}),
-		).toThrow("#7's blockers: row 1 has no string state");
+		).toThrow("#7's blockers: row 1: field state is not a string");
 	});
 
 	it("throws on a number field holding another kind, naming the row, kind and field", () => {
@@ -98,7 +98,7 @@ describe("objectsOrThrow with a field spec", () => {
 			objectsOrThrow([{ number: 1 }, { number: "2" }], "open issues", {
 				number: "number",
 			}),
-		).toThrow("open issues: row 1 has no number number");
+		).toThrow("open issues: row 1: field number is not a number");
 	});
 
 	it("throws on a missing field, naming the row, kind and field", () => {
@@ -111,7 +111,7 @@ describe("objectsOrThrow with a field spec", () => {
 					title: "string",
 				},
 			),
-		).toThrow("open issues: row 1 has no string title");
+		).toThrow("open issues: row 1: field title is not a string");
 	});
 
 	it("checks the row shape before the fields", () => {

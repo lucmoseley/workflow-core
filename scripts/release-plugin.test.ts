@@ -985,7 +985,7 @@ out(JSON.stringify([posted]));
 			expect(r.status).toBe(1);
 			expect(r.stdout).toContain("filed bump issues: adopter-c/repo");
 			expect(r.stdout).toContain(
-				"adopter-d/numberless-repo (gh's created issue has no number number)",
+				"adopter-d/numberless-repo (gh's created issue: field number is not a number)",
 			);
 		}));
 
