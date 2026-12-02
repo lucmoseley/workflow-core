@@ -46,7 +46,7 @@
 	"scripts/commit-paths.js": "8dccac2b199ceae8",
 	"scripts/concision-backstop.sh": "d5cd9305a6bb69fc",
 	"scripts/cutover-main-checkout.js": "2082fcd5c8b770bb",
-	"scripts/export-compile-cache.sh": "86b9d610cfc38fd6",
+	"scripts/export-compile-cache.sh": "51cbcdef8630b606",
 	"scripts/guard-automode-refusal.js": "f1baabf3963eff20",
 	"scripts/guard-dispatch.js": "e06672da3a42cec6",
 	"scripts/guard-exhausted-map.js": "260b9f5485572cda",
