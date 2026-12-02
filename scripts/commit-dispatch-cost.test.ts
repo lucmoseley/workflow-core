@@ -269,6 +269,7 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 			"lib/sh-quote.mts",
 			"lib/signal-status.js",
 			"lib/sleep-sync.mts",
+			"lib/test-kind.mts",
 			"lib/trim-run.mts",
 			"lib/workflow-core-config.js",
 			"lib/write-fd.js",
