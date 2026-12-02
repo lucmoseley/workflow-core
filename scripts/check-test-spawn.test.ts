@@ -49,7 +49,7 @@ describe("check-test-spawn", () => {
 			"3 spawn(s) of node: scripts/a.test.ts:2, scripts/lib/c.test.js:1, .claude/skills/x/b.test.ts:1.",
 		);
 		expect(r.out).toContain(
-			"Fix: run it through `runInProcess` in the plugin's scripts/lib/run-in-process.js, `runInProcessAsync` for an async entry, as its header's contract states, or call inline code's module in the test itself; or,",
+			"Fix: run it through `runInProcess` in the plugin's scripts/lib/run-in-process.js, `runInProcessAsync` for an async entry, as its header's contract states; for inline `-e` code, import the module it loads and call it in the test; or,",
 		);
 		expect(r.out).toContain(
 			'where §X3 keeps a spawn, call it through scripts/lib/kept-spawn.js as `keptSpawn("<reason>").spawnSync(process.execPath, …)` (or .spawn, .execFile, .execFileSync, which a fork or exec of node is rewritten as), the reason one of timeout, signal, concurrent, fd, boundary (#5483).',

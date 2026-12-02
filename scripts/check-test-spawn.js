@@ -25,7 +25,7 @@ const HELPER = /\bkeptSpawn\(\s*["'`](\w*)["'`]\s*\)\s*\.\s*$/;
 
 const WHY = "spawns node";
 const NOUN = "spawn(s) of node";
-const FIX = `run it through \`runInProcess\` in the plugin's scripts/lib/run-in-process.js, \`runInProcessAsync\` for an async entry, as its header's contract states, or call inline code's module in the test itself; or, where §X3 keeps a spawn, call it through scripts/lib/kept-spawn.js as \`keptSpawn("<reason>").spawnSync(process.execPath, …)\` (or .spawn, .execFile, .execFileSync, which a fork or exec of node is rewritten as), the reason one of ${REASONS.join(", ")} (#5483).`;
+const FIX = `run it through \`runInProcess\` in the plugin's scripts/lib/run-in-process.js, \`runInProcessAsync\` for an async entry, as its header's contract states; for inline \`-e\` code, import the module it loads and call it in the test; or, where §X3 keeps a spawn, call it through scripts/lib/kept-spawn.js as \`keptSpawn("<reason>").spawnSync(process.execPath, …)\` (or .spawn, .execFile, .execFileSync, which a fork or exec of node is rewritten as), the reason one of ${REASONS.join(", ")} (#5483).`;
 
 /**
  * @param {string} source
