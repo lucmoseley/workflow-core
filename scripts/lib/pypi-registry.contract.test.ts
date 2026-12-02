@@ -188,7 +188,7 @@ const fakeAnswer = (port: Port, c: (typeof CASES)[number]) =>
 let liveSkip: { reason: string | undefined } | undefined;
 function liveSkipReason(): string | undefined {
 	for (const url of Object.values(URLS).map((at) => at("playwright"))) {
-		const code = statusOf(url);
+		const code = readHttpStatus(url);
 		const reason = unavailableReason(url, code);
 		if (reason) return reason;
 		if (code === null || code >= 400)
@@ -197,9 +197,10 @@ function liveSkipReason(): string | undefined {
 	return undefined;
 }
 
-function statusOf(url: string): number | null {
+function readHttpStatus(url: string): number | null {
 	const { status, stdout } = spawnSync(
 		"curl",
+		// guess, #5232
 		["-sS", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", "8", url],
 		{ encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
 	);
@@ -226,7 +227,7 @@ function comparisonSkipReason(
 	if ("missing" in real) return undefined;
 	const url = URLS[port](pkg);
 	if (real.code !== null) return unavailableReason(url, real.code);
-	return statusOf(url) === null ? `no answer from ${url}` : undefined;
+	return readHttpStatus(url) === null ? `no answer from ${url}` : undefined;
 }
 
 function checkPort(
@@ -253,13 +254,14 @@ function checkPort(
 }
 
 describe("which live answers skip the comparison (#6276)", () => {
-	const known = CASES[0];
+	const known = CASES.find((c) => c.what === "a known package");
+	if (!known) throw new Error("no known-package case");
 
 	it.each([429, 503])("skips, naming why, an HTTP %i", (code) => {
 		const skip = vi.fn();
 		checkPort("stats", known, { code, body: "text" }, skip);
 		expect(skip).toHaveBeenCalledWith(
-			`${URLS.stats("playwright")} is unavailable or throttling: HTTP ${code}`,
+			`${URLS.stats(known.pkg)} is unavailable or throttling: HTTP ${code}`,
 		);
 	});
 
@@ -267,7 +269,7 @@ describe("which live answers skip the comparison (#6276)", () => {
 		const skip = vi.fn();
 		expect(() =>
 			checkPort("stats", known, { code: 500, body: "text" }, skip),
-		).toThrow();
+		).toThrow(/expected .* to deeply equal/);
 		expect(skip).not.toHaveBeenCalled();
 	});
 });
