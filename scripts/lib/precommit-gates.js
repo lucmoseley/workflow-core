@@ -183,7 +183,7 @@ const GATES = [
 		lander: "batch",
 		args: ["--against", "HEAD"],
 		arm: {
-			pattern: /^(scripts\/.+|\.claude\/skills\/[^/]+\/scripts\/[^/]+)\.js$/,
+			pattern: /\.js$/,
 		},
 		policy: "gate",
 		kind: "checker",
@@ -196,7 +196,7 @@ const GATES = [
 		notice: {
 			scope: "whole-repo count",
 			cite: "(#6115)",
-			cost: "warns every other session's commit touching a scripts/ .js file, refusing only one that adds a JSDoc any of its own",
+			cost: "warns every other session's commit touching a .js file the root tsconfig includes, refusing only one that adds a JSDoc any of its own",
 		},
 		floor: true,
 	},
