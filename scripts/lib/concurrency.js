@@ -121,7 +121,7 @@ function resourceFailing(a) {
 		return [
 			{
 				limit: "memory",
-				why: "admission.js did not read, so no slot is admitted",
+				why: "admission.js gave no usable verdict, so no slot is admitted",
 			},
 		];
 	/** @type {Failing[]} */
