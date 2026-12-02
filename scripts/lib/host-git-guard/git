@@ -55,7 +55,8 @@ for a in "$@"; do
   esac
 done
 args=("${@:i+1}")
-lead=("${@:1:i-1}")
+lead=()
+((i > 0)) && lead=("${@:1:i-1}")
 
 unset hgg_common hgg_host
 read_common() {
@@ -94,7 +95,7 @@ run() {
 if ((depth == 1)) && [[ -n "$WFC_READ_AUDIT" && -n "$WFC_READ_AUDIT_OWNER" && "$sub" != init && "$sub" != clone ]]; then
   under=
   [[ -n "$GIT_DIR$GIT_WORK_TREE$GIT_COMMON_DIR" ]] && under=1
-  for a in "${@:1:i-1}"; do [[ "$a" == -C || "$a" == --git-dir* || "$a" == --work-tree* ]] && under=1; done
+  for a in "${lead[@]}"; do [[ "$a" == -C || "$a" == --git-dir* || "$a" == --work-tree* ]] && under=1; done
   host_dir="${WFC_HOST_GIT_DIR%/.git}"
   for top in "$WFC_READ_AUDIT_ROOT" "$host_dir"; do
     [[ -n "$top" && ("$PWD" == "$top" || "$PWD" == "$top"/*) ]] && under=1
@@ -209,7 +210,7 @@ if [[ "$sub" == init ]]; then
       *) target="$w" ;;
     esac
   done
-  mapfile -t at < <("$real" "${@:1:i-1}" -C "$target" rev-parse \
+  mapfile -t at < <("$real" "${lead[@]}" -C "$target" rev-parse \
     --path-format=absolute --git-common-dir --show-prefix 2>/dev/null)
   [[ "${at[0]}" == "$hgg_host" && -z "${at[1]}" ]] || run "$@"
 else
