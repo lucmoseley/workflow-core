@@ -36,7 +36,7 @@ const run = () =>
 
 const runners: ChildProcess[] = [];
 
-// guess, #6270: outlives the longest guard run a case allows
+// #6270
 const RUNNER_LIFE_S = CHILD_KILL_MS / 1000;
 
 const startRunner = (): number => {

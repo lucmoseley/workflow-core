@@ -3,7 +3,7 @@ import { expect } from "vitest";
 import {
 	CHILD_KILL_MS,
 	judgeWorkWithinHangTimeout,
-	TIME_MAIN_WORK,
+	MAIN_WORK_TIMER,
 } from "./child-work-testkit.ts";
 import { keptSpawn } from "./kept-spawn.js";
 import { runInProcess } from "./run-in-process.js";
@@ -89,7 +89,7 @@ export function readStopGuardBlockWithin(
 	const out = judgeWorkWithinHangTimeout(
 		keptSpawn("timeout").spawnSync(
 			process.execPath,
-			["--require", TIME_MAIN_WORK, guard],
+			["--require", MAIN_WORK_TIMER, guard],
 			{
 				input: stdin,
 				cwd: run.worktree ?? run.dir,

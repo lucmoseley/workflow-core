@@ -2,7 +2,7 @@ import type { SpawnSyncReturns } from "node:child_process";
 import path from "node:path";
 import { expect } from "vitest";
 import { keptSpawn } from "./kept-spawn.js";
-import { WORK_MS_LEAD } from "./work-timer.js";
+import { WORK_MS_LEAD } from "./work-timer-harness.js";
 
 // #3383 measured under 0.3 s per case, 12 s or more for the quadratic forms at 40,000 characters
 export const HANG_TIMEOUT_MS = 10_000;
@@ -10,8 +10,11 @@ export const HANG_TIMEOUT_MS = 10_000;
 // guess, #6284
 export const CHILD_KILL_MS = 6 * HANG_TIMEOUT_MS;
 
-export const TIME_MAIN_WORK = path.join(__dirname, "time-main-work.js");
-const WORK_TIMER = path.join(__dirname, "work-timer.js");
+export const MAIN_WORK_TIMER = path.join(
+	__dirname,
+	"main-work-timer-harness.js",
+);
+const WORK_TIMER = path.join(__dirname, "work-timer-harness.js");
 
 export interface ChildWork {
 	setup: string;
