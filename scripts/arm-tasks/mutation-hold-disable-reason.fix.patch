@@ -992,7 +992,12 @@ index a538d07a98e363a00ce25eaaaed6e8d7dea9da8f..b5df679960da5566a583fa784ada5c9c
 diff --git a/scripts/mutation-hold-gate.js b/scripts/mutation-hold-gate.js
 --- a/scripts/mutation-hold-gate.js
 +++ b/scripts/mutation-hold-gate.js
-@@ -6,26 +6,33 @@ const {
+@@ -1,30 +1,38 @@
+ #!/usr/bin/env node
++const { spawnSync } = require("node:child_process");
+ const {
+ 	execGit,
+ 	gitCommonDirOrThrow,
  	GIT_TIMEOUT_MS,
  } = require("./lib/git.js");
  const fs = require("node:fs");
@@ -1029,7 +1034,7 @@ diff --git a/scripts/mutation-hold-gate.js b/scripts/mutation-hold-gate.js
  const { CONFIG_PATH, readConfig } = require("./lib/workflow-core-config.js");
  const { writeFd } = require("./lib/write-fd.js");
  
-@@ -44,8 +51,13 @@ const isMutable = (p) => MUTABLE.test(p) && !TEST_NAME.test(p);
+@@ -43,8 +51,13 @@ const isMutable = (p) => MUTABLE.test(p) && !TEST_NAME.test(p);
  /* #1901 */
  const RED_INITIAL = "There were failed tests in the initial test run";
  
@@ -1044,7 +1049,7 @@ diff --git a/scripts/mutation-hold-gate.js b/scripts/mutation-hold-gate.js
  
  const REFUSING = new Set(["Survived", "NoCoverage"]);
  const PASSING = new Set(["Killed", "Timeout", "Ignored"]);
-@@ -91,7 +103,18 @@ const CORE_DEFAULT = { testRunner: TEST_RUNNER, coverageAnalysis: "perTest" };
+@@ -90,7 +103,18 @@ const CORE_DEFAULT = { testRunner: TEST_RUNNER, coverageAnalysis: "perTest" };
  const POOL = "forks";
  const DISABLE_TYPE_CHECKS = false;
  
@@ -1063,7 +1068,7 @@ diff --git a/scripts/mutation-hold-gate.js b/scripts/mutation-hold-gate.js
  
  const CACHE_NAME = "wfc-mutation-incremental.json";
  
-@@ -245,8 +268,22 @@ const addedRanges = (hunks) =>
+@@ -244,8 +268,22 @@ const addedRanges = (hunks) =>
  		.map((h) => ({ start: h.newStart, end: h.newStart + h.newCount - 1 }));
  
  /**
@@ -1088,7 +1093,7 @@ diff --git a/scripts/mutation-hold-gate.js b/scripts/mutation-hold-gate.js
   * @param {string} logLine
   */
  function reportFailOpen(stderrLine, logLine) {
-@@ -255,8 +292,361 @@ function reportFailOpen(stderrLine, logLine) {
+@@ -254,8 +292,361 @@ function reportFailOpen(stderrLine, logLine) {
  }
  
  /**
@@ -1452,7 +1457,7 @@ diff --git a/scripts/mutation-hold-gate.js b/scripts/mutation-hold-gate.js
   * @param {string[]} lines
   * @param {{start: {line: number, column: number}, end: {line: number, column: number}}} loc
   * @param {string} at
-@@ -592,8 +982,6 @@ function judge(report, ranges) {
+@@ -591,8 +982,6 @@ function judge(report, ranges) {
  }
  
  /**
@@ -1461,7 +1466,7 @@ diff --git a/scripts/mutation-hold-gate.js b/scripts/mutation-hold-gate.js
   * @param {ConfigCopy[]} copies
   * @param {string[]} staged
   */
-@@ -610,11 +998,16 @@ function readHeldRanges(copies, staged) {
+@@ -609,11 +998,16 @@ function readHeldRanges(copies, staged) {
  		}
  	/** @type {Map<string, LineRange[]>} */
  	const ranges = new Map();
@@ -1481,7 +1486,7 @@ diff --git a/scripts/mutation-hold-gate.js b/scripts/mutation-hold-gate.js
  }
  
  /**
-@@ -728,6 +1121,16 @@ function readRuleOrPointer() {
+@@ -727,6 +1121,16 @@ function readRuleOrPointer() {
  	);
  }
  
@@ -1498,7 +1503,7 @@ diff --git a/scripts/mutation-hold-gate.js b/scripts/mutation-hold-gate.js
  /**
   * @param {ReturnType<typeof runStryker>} run
   * @param {string[]} areas
-@@ -779,6 +1182,12 @@ function hold(mode) {
+@@ -778,6 +1182,12 @@ function hold(mode) {
  		const missing = missingToolRefusal(root, HOOK_VOICE);
  		if (missing !== null) return refuse(missing);
  		const tree = gitOr(["write-tree"], "could not read the staged tree").trim();

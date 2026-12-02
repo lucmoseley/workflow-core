@@ -23,6 +23,13 @@ const modes = {
 		await tick();
 		throw new Error("probe rejected");
 	},
+	"esm-import": async () => {
+		const registry = require("./in-process-esm-registry.js");
+		const lib = await import("./in-process-esm-lib.mts");
+		say(
+			JSON.stringify({ agree: registry.owns(lib.make()), count: lib.count() }),
+		);
+	},
 	"reject-with-listener": async () => {
 		require("../check");
 		await tick();

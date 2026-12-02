@@ -6,6 +6,7 @@ import {
 	didNotRun,
 	dropLedger,
 	noteClaimed,
+	noted,
 	notePid,
 	noteRan,
 	noteReported,
@@ -45,6 +46,7 @@ const SUPERSEDE_WAIT_MS = 10_000;
 const SUPERSEDE_POLL_MS = 50;
 const RUNNER_NAME = path.basename(import.meta.filename);
 const UNHEARD = { err: { write: () => true } };
+const toLog = (what: string) => writeFd(2, `after-commit: ${what}\n`);
 
 interface RunRecord {
 	pid: number;
@@ -132,7 +134,7 @@ async function runDetached({
 	commit: string;
 	ledger: string;
 }): Promise<void> {
-	ignoreFailure(() => notePid(ledger, process.pid));
+	noted(toLog, "pid", () => notePid(ledger, process.pid));
 	ignoreFailure(() => os.setPriority(NICENESS));
 	const recordAs: RecordAs = (sid, text) => {
 		const left = recordOrReturn(
@@ -196,7 +198,7 @@ async function runDetached({
 				stopped: (id) => stopped.add(id),
 				ran: (id) => {
 					ran.add(id);
-					noteRan(ledger, id);
+					noted(toLog, `${id} ran`, () => noteRan(ledger, id));
 				},
 			},
 		);
@@ -211,7 +213,7 @@ async function runDetached({
 				why = `a signal stopped ${[...stopped].join(", ")}'s own process`;
 			record(didNotRun(commit, unrun, why));
 		}
-		noteReported(ledger);
+		noted(toLog, "report", () => noteReported(ledger));
 	} catch (e) {
 		report();
 		record(
@@ -221,7 +223,7 @@ async function runDetached({
 				`it threw: ${caught(e).message.split("\n")[0]}`,
 			),
 		);
-		noteReported(ledger);
+		noted(toLog, "report", () => noteReported(ledger));
 	} finally {
 		dropLedger(ledger);
 		if (isolated) removeIsolated(toplevel, isolated, UNHEARD);

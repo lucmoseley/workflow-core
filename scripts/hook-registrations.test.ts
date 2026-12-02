@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { TYPECHECK_WAIT_MS } from "./lib/after-commit-notice-host.mts";
 import {
 	allRegistrations,
 	buildCommandLine,
@@ -524,6 +525,22 @@ describe("hook registrations", () => {
 			expect(buildCommandLine(found[0])).toMatch(
 				/^export NODE_COMPILE_CACHE="[^"]*"; command -v node >\/dev\/null 2>&1 && node .*\/scripts\/inject-job-scratch-path\.mts \|\| true$/,
 			);
+		},
+	);
+
+	// #6270
+	it.each(["hooks/hooks.json", "self-plugin/hooks/hooks.json"])(
+		"%s gives guard-typecheck-owed.js room past its wait on a live type-check",
+		(file) => {
+			const settings = JSON.parse(
+				fs.readFileSync(path.join(__dirname, "..", file), "utf8"),
+			);
+			const [found] = registrationsOf(
+				"Stop",
+				"scripts/guard-typecheck-owed.js",
+				settings,
+			);
+			expect((found?.timeout ?? 0) * 1000).toBeGreaterThan(TYPECHECK_WAIT_MS);
 		},
 	);
 

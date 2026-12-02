@@ -7,6 +7,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	noteClaimed,
+	noted,
 	notePid,
 	noteRan,
 	noteReported,
@@ -14,14 +15,13 @@ import {
 	reapDead,
 	takeLeftover,
 } from "./after-commit-ledger.mts";
-import { defineTemplate } from "./git-fixture";
+import { defineTemplate } from "./git-fixture.ts";
+import { noop } from "./noop.js";
 
 const SID = "11111111-2222-3333-4444-555555555555";
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";
 const ARMED = ["new-shared-faults", "code-standards"];
-// guess, #6271: past the ledger's start grace
-const LONG_AGO_S = 3600;
-const log = () => undefined;
+const PAST_START_GRACE_S = 3600;
 
 let root: string;
 
@@ -45,7 +45,7 @@ const open = (sid: string | null = SID) =>
 const deadPid = (): number => spawnSync("true").pid ?? 0;
 
 const age = (file: string) => {
-	const then = Date.now() / 1000 - LONG_AGO_S;
+	const then = Date.now() / 1000 - PAST_START_GRACE_S;
 	fs.utimesSync(file, then, then);
 };
 
@@ -56,7 +56,7 @@ describe("the after-commit run ledger (#6271)", () => {
 		noteClaimed(file);
 		noteRan(file, "new-shared-faults");
 
-		const said = reapDead(root, SID, log);
+		const said = reapDead(root, SID, noop);
 
 		expect(said).toHaveLength(1);
 		expect(said[0]).toContain(
@@ -71,7 +71,7 @@ describe("the after-commit run ledger (#6271)", () => {
 		noteClaimed(file);
 		for (const id of ARMED) noteRan(file, id);
 
-		expect(reapDead(root, SID, log)).toEqual([
+		expect(reapDead(root, SID, noop)).toEqual([
 			expect.stringContaining("its unfinished steps did not run"),
 		]);
 	});
@@ -82,7 +82,7 @@ describe("the after-commit run ledger (#6271)", () => {
 		noteClaimed(file);
 		noteReported(file);
 
-		expect(reapDead(root, SID, log)).toEqual([]);
+		expect(reapDead(root, SID, noop)).toEqual([]);
 		expect(fs.existsSync(file)).toBe(false);
 	});
 
@@ -90,7 +90,7 @@ describe("the after-commit run ledger (#6271)", () => {
 		const file = open();
 		notePid(file, process.pid);
 
-		expect(reapDead(root, SID, log)).toEqual([]);
+		expect(reapDead(root, SID, noop)).toEqual([]);
 		expect(fs.existsSync(file)).toBe(true);
 	});
 
@@ -98,7 +98,7 @@ describe("the after-commit run ledger (#6271)", () => {
 		const file = open();
 		fs.appendFileSync(file, `pid ${process.pid}\nstart 1\n`);
 
-		expect(reapDead(root, SID, log)).toEqual([
+		expect(reapDead(root, SID, noop)).toEqual([
 			expect.stringContaining("it died before it began"),
 		]);
 	});
@@ -106,9 +106,9 @@ describe("the after-commit run ledger (#6271)", () => {
 	it("waits out a fresh ledger with no pid, then reports it", () => {
 		const file = open();
 
-		expect(reapDead(root, SID, log)).toEqual([]);
+		expect(reapDead(root, SID, noop)).toEqual([]);
 		age(file);
-		expect(reapDead(root, SID, log)).toEqual([
+		expect(reapDead(root, SID, noop)).toEqual([
 			expect.stringContaining(
 				"new-shared-faults, code-standards did not run — it died before it began",
 			),
@@ -121,7 +121,7 @@ describe("the after-commit run ledger (#6271)", () => {
 		const sessionless = open(null);
 		notePid(sessionless, deadPid());
 
-		expect(reapDead(root, SID, log)).toEqual([]);
+		expect(reapDead(root, SID, noop)).toEqual([]);
 		expect(fs.existsSync(neighbour)).toBe(true);
 		expect(fs.existsSync(sessionless)).toBe(false);
 	});
@@ -134,5 +134,22 @@ describe("the after-commit run ledger (#6271)", () => {
 			text: expect.stringContaining("— replaced."),
 		});
 		expect(takeLeftover(file, "replaced")).toBeNull();
+	});
+
+	it("logs a ledger write that fails instead of swallowing it (#6219)", () => {
+		const file = open();
+		fs.rmSync(file);
+		fs.mkdirSync(file);
+		const said: string[] = [];
+
+		noted(
+			(what) => said.push(what),
+			"report",
+			() => noteReported(file),
+		);
+
+		expect(said).toEqual([
+			expect.stringMatching(/^the ledger's report went unwritten: /),
+		]);
 	});
 });
