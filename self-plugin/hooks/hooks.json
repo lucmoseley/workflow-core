@@ -192,7 +192,7 @@
 					{
 						"type": "command",
 						"command": "export NODE_COMPILE_CACHE=\"${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}\"; command -v node >/dev/null 2>&1 && node \"${CLAUDE_PLUGIN_ROOT}\"/../scripts/guard-typecheck-owed.js || true",
-						"timeout": 15
+						"timeout": 75
 					},
 					{
 						"type": "command",

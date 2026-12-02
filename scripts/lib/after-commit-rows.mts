@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { recordRed } from "./after-commit-notice-host.mts";
+import { TYPECHECK_ROW } from "./after-commit-run-file.mts";
 import { CHILD_MAX_BUFFER } from "./child-buffer.mts";
 import { EMPTY_TREE, scrubbedGitEnv, spawnGitSync } from "./git.js";
 import { noop } from "./noop.js";
@@ -141,7 +142,7 @@ export const AFTER_ROWS: AfterRow[] = [
 		run: touchedByRow(PROGRAM_FILES.guardRegistry),
 	},
 	{
-		id: "typecheck",
+		id: TYPECHECK_ROW,
 		script: "scripts/lib/after-commit-rows.mts",
 		arm: { pattern: /\.(js|ts|tsx|mts)$|^tsconfig\.json$/ },
 		policy: "warn",

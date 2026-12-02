@@ -1,6 +1,6 @@
-import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { expect } from "vitest";
+import { keptSpawn } from "./kept-spawn.js";
 import { runInProcess } from "./run-in-process";
 
 export interface StopBlock {
@@ -84,7 +84,7 @@ export function readStopGuardBlockWithin(
 	run: StopRun,
 ): StopBlock | null {
 	const { env, stdin } = stopGuardInput(run);
-	const out = spawnSync(process.execPath, [guard], {
+	const out = keptSpawn("timeout").spawnSync(process.execPath, [guard], {
 		input: stdin,
 		cwd: run.worktree ?? run.dir,
 		env,
@@ -93,6 +93,33 @@ export function readStopGuardBlockWithin(
 	});
 	expect(out.signal, "the guard ran past HANG_TIMEOUT_MS").toBeNull();
 	return parseBlock(out.status, out.stdout);
+}
+
+export function spawnStopGuard(
+	guard: string,
+	run: StopRun,
+): Promise<StopBlock | null> & { exited: () => boolean } {
+	const { env, stdin } = stopGuardInput(run);
+	const child = keptSpawn("concurrent").spawn(process.execPath, [guard], {
+		cwd: run.worktree ?? run.dir,
+		env,
+		stdio: ["pipe", "pipe", "inherit"],
+	});
+	let stdout = "";
+	let exited = false;
+	child.stdout.setEncoding("utf8");
+	child.stdout.on("data", (chunk: string) => {
+		stdout += chunk;
+	});
+	child.stdin.end(stdin);
+	const done = new Promise<StopBlock | null>((resolve, reject) => {
+		child.on("error", reject);
+		child.on("close", (status) => {
+			exited = true;
+			resolve(parseBlock(status, stdout));
+		});
+	});
+	return Object.assign(done, { exited: () => exited });
 }
 
 export function readStopGuardReason(guard: string, run: StopRun): string {
