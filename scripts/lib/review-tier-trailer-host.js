@@ -6,7 +6,7 @@ const { reviewTierStamp } = require("./review-tier-stamp.js");
 const { runHold } = require("./review-hold.js");
 const { buildHoldPorts } = require("./review-hold-host.js");
 const { scriptPath } = require("./script-path.js");
-const { ignoreFailure, orFallback } = require("./caught.js");
+const { orFallback } = require("./caught.js");
 
 /**
  * @param {{ cwd: string, env: NodeJS.ProcessEnv }} opts
@@ -70,13 +70,9 @@ function buildTrailerPorts({ cwd, env }) {
 		},
 		commitPaths: scriptPath("commit-paths.js"),
 		log: (what, detail) =>
-			ignoreFailure(() =>
-				require("./arbiter-core.js").logError(
-					"review-tier-trailer.js",
-					what,
-					detail || undefined,
-				),
-			),
+			require("./fail-open-logger.js").failOpenLogger(
+				"review-tier-trailer.js",
+			)?.(what, detail),
 	};
 }
 
