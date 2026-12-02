@@ -7,7 +7,7 @@ const { now } = require("./check.js");
 const { caught, parseErrorText } = require("./caught.js");
 const { CHILD_MAX_BUFFER } = require("./child-buffer.mts");
 const { gitCommonDirOrThrow } = require("./git.js");
-const { asObject } = require("./json-shape.mts");
+const { asObject, isStrings } = require("./json-shape.mts");
 const { readJsonl } = require("./jsonl.js");
 const { noop } = require("./noop.js");
 const { writeFd } = require("./write-fd.js");
@@ -56,7 +56,7 @@ const {
 const { TransientFault, fileSetKey } = require("./queue-lander.js");
 const { REGENERATED_FILES } = require("./regenerated-files.js");
 const { DAY_MS, appendRetained } = require("./retained-jsonl.js");
-const { isStringList, parseVerdict } = require("./lander-records.js");
+const { parseVerdict } = require("./lander-records.js");
 const { isCoreHost } = require("./plugin-state.js");
 const { CoreUnresolved, resolveTreeCore } = require("./tree-core.js");
 const { readTrackerRemotes } = require("./tracker-remotes.js");
@@ -765,7 +765,7 @@ function verdictLedger(file) {
 			const key = fileSetKey(files);
 			const rows = readJsonl(file)?.rows ?? [];
 			for (const row of rows.toReversed()) {
-				if (row.sha !== sha || !isStringList(row.files)) continue;
+				if (row.sha !== sha || !isStrings(row.files)) continue;
 				if (fileSetKey(row.files) !== key || (row.pass ?? 1) !== pass) continue;
 				const verdict = parseVerdict(row.verdict);
 				if (verdict) return { verdict, at: parseLedgerTime(row.at) };

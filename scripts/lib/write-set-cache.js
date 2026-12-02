@@ -5,7 +5,7 @@ const nodePath = require("node:path");
 const { writeFileAtomic } = require("./atomic-write.js");
 const { requiredGroup } = require("./regex-group.mts");
 const { caught, ignoreFailure } = require("./caught.js");
-const { asObject } = require("./json-shape.mts");
+const { asObject, isStrings } = require("./json-shape.mts");
 
 /**
  * @typedef {{issue: number, bodyHash: string, derivedAt: string,
@@ -47,13 +47,6 @@ const normaliseBody = (body) =>
 const bodyHash = (body) =>
 	crypto.createHash("sha256").update(normaliseBody(body)).digest("hex");
 
-/**
- * @param {unknown} v
- * @returns {v is string[]}
- */
-const isPathList = (v) =>
-	Array.isArray(v) && v.every((p) => typeof p === "string");
-
 const PREDICTED_SIZES = ["small", "medium", "large"];
 
 /**
@@ -78,8 +71,8 @@ function isEntry(value, issue) {
 		e.issue === issue &&
 		typeof e.bodyHash === "string" &&
 		e.bodyHash !== "" &&
-		isPathList(e.writeSet) &&
-		(e.trackedAtDerive === undefined || isPathList(e.trackedAtDerive)) &&
+		isStrings(e.writeSet) &&
+		(e.trackedAtDerive === undefined || isStrings(e.trackedAtDerive)) &&
 		(e.provisional === undefined || typeof e.provisional === "boolean") &&
 		(e.predictedSize === undefined ||
 			e.predictedSize === null ||

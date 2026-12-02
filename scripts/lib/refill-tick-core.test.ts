@@ -557,10 +557,12 @@ describe("a kill between two steps (#4157, #4180)", () => {
 		expect(left.launches).toEqual([]);
 		expect(left.launching?.batch).toMatchObject([{ issues: [1] }]);
 
-		const adopted: Launch = {
-			...buildRecord({ root: WFC, issues: [1], jobId: "job1" }),
+		const adopted = buildRecord({
+			root: WFC,
+			issues: [1],
+			jobId: "job1",
 			launchedAt: NOW - MIN,
-		};
+		});
 		const seenBySettle: LoopState[] = [];
 		const second = fakeIo(left, {
 			adoptKilledLaunches: (read) => {
