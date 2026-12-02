@@ -39665,7 +39665,6 @@
 			"scripts/concision-backstop.test.ts",
 			"scripts/dispatch-sessions-probe-load.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
-			"scripts/lib/hook-wiring.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
@@ -79828,7 +79827,6 @@
 			"scripts/lib/project-slug-scan.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
-			"scripts/proving-run.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/proving-run.test.ts": [
