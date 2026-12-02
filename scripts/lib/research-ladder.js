@@ -156,34 +156,33 @@ function expandLoopVars(value, loops) {
 function isRulingsCommand(command, corpus) {
 	const parsed = parseCommand(command);
 	const read = (/** @type {string} */ w) => literal(w, parsed.spans).text;
-	/** @type {{ name: string, list: string[] | null }[]} */
-	const loops = [];
-	/** @type {Expand} */
-	const expand = (value) => {
+	/** @param {import("./shell-parse.js").ForLoop[]} loops */
+	const literalLoopBindings = (loops) => {
 		/** @type {Map<string, string[]>} */
 		const bound = new Map();
-		for (const { name, list } of loops)
-			if (list) bound.set(name, list);
+		for (const { name, list } of loops) {
+			const words = list.map((w) => literal(w, parsed.spans));
+			if (words.every((w) => w.known && !w.text.includes("$")))
+				bound.set(
+					name,
+					words.map((w) => w.text),
+				);
 			else bound.delete(name);
-		return expandLoopVars(value, bound);
+		}
+		return bound;
 	};
 	let found = false;
 	walkCommands(
 		parsed,
 		(cmd) => {
 			if (found) return;
-			const [first, name, keyword, ...list] = cmd.words;
-			if (first === "for" && name !== undefined && keyword === "in") {
-				const words = list.map((w) => literal(w, parsed.spans));
-				loops.push({
-					name,
-					list: words.every((w) => w.known && !w.text.includes("$"))
-						? words.map((w) => w.text)
-						: null,
-				});
-				return;
-			}
-			if (first === "done") loops.pop();
+			/** @type {Map<string, string[]> | undefined} */
+			let bound;
+			/** @type {Expand} */
+			const expand = (value) => {
+				bound ??= literalLoopBindings(cmd.loops());
+				return expandLoopVars(value, bound);
+			};
 			found = ghWords(cmd.words, parsed.spans).some((gh) => {
 				const [sub, verb, ...args] = gh.args.map(read);
 				if (gh.repo) args.push("--repo", gh.repo.text);

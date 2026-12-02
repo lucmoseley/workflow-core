@@ -837,7 +837,7 @@ describe("unwrap reads every command a -c string runs (#4699)", () => {
 
 	it("marks a cd inside a { …; } group with its depth, settled there (#5095)", () => {
 		expect(
-			read(`flock /l -c "cd /a && { cd /b && true; git x; }"`).at(-2),
+			read(`flock /l -c "cd /a && { cd /b && true; git x; }"`).at(-1),
 		).toBe("[git][x]||[/a if-dir chained][/b maybe chained depth 1 settles 1]");
 	});
 

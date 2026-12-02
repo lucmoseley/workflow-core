@@ -340,17 +340,19 @@ function commandWords(
 		tokens.map((t) => t.index),
 		noRedirects,
 	);
-	if (words.length === 0)
+	const assignStart = bare
+		? 0
+		: skipReserved(words, leadingClosers(words).at, place);
+	if (HEADER_OPENERS.has(words[assignStart] ?? ""))
 		return {
 			words,
 			starts,
-			wi: 0,
-			assignStart: 0,
-			assignEnd: 0,
+			wi: words.length,
+			assignStart,
+			assignEnd: assignStart,
 			redirs,
 			ran: false,
 		};
-	const assignStart = bare ? 0 : skipReserved(words, 0, place);
 	let wi = assignStart;
 	while (wi < words.length && ASSIGNMENT_RE.test(words[wi] ?? "")) wi++;
 	const assignEnd = wi;
@@ -1134,7 +1136,10 @@ function settleWord(word, scope) {
  * @property {(word: string) => string | null} resolveWord
  * @property {(word: string) => string | null} settleWord
  * @property {(name: string) => boolean} assigned
+ * @property {() => ForLoop[]} loops
  */
+
+/** @typedef {{ name: string, list: string[] }} ForLoop */
 
 /**
  * @typedef {Unwrapped & {
@@ -1454,6 +1459,7 @@ function walkCommands(parsed, fn, ports) {
 				resolveWord: (word) => resolveWord(word, scope),
 				settleWord: (word) => settleWord(word, scope),
 				assigned: (name) => scope.locals.has(name),
+				loops: () => forLoopsAround(parsed, segIdx),
 			});
 			if (ran) stepCwd(walk, own, segIdx, ports.isDir);
 		},
@@ -2049,9 +2055,6 @@ function parseGitRun(walk, run, { leading, scopes }, isDir) {
 	return { ...target, sub: spelt.text, args };
 }
 
-const COMPOUND_START =
-	/^\s*(?:if|while|until|for|select|case|function)(?:\s|$)/;
-
 /** @param {Parsed} parsed @param {number} segIdx */
 function nextInList({ lifted }, segIdx) {
 	let i = segIdx + 1;
@@ -2324,6 +2327,10 @@ const CLOSERS = new Map([
 
 const OPENERS = new Set([...CLOSERS.values()].flat());
 
+const HEADER_OPENERS = new Set(
+	[...OPENERS].filter((w) => !RESERVED_WORDS.includes(w)),
+);
+
 /** @param {string[]} words @param {number} at @param {SegmentPlace} place */
 function opensNamedCoproc(words, at, { spans, subshellNext }) {
 	const word = words[at];
@@ -2368,23 +2375,42 @@ function leadingClosers(words) {
 /** @param {string[]} words @param {SegmentPlace} place */
 function commandHead(words, place) {
 	let { closes, at } = leadingClosers(words);
+	/** @type {string[]} */
+	const opens = [];
+	let defines = false;
 	while (true) {
-		at = skipReserved(words, at, place);
+		const end = skipReserved(words, at, place);
+		opens.push(...words.slice(at, end).filter((w) => OPENERS.has(w)));
+		at = end;
 		if (words[at] !== "function" || words.length - at <= 2) break;
+		defines = true;
 		at += 2;
 	}
-	return { closes, at, words: words.slice(at) };
+	return { closes, opens, defines, at, words: words.slice(at) };
+}
+
+/** @param {string} segment */
+function opensCompound(segment) {
+	const { opens, defines, words } = commandHead(
+		segment.trim().split(/\s+/),
+		UNPLACED_SEGMENT,
+	);
+	const [head = ""] = words;
+	return (
+		defines ||
+		head === "function" ||
+		HEADER_OPENERS.has(head) ||
+		opens.some((o) => o !== "{")
+	);
 }
 
 /** @param {string} segment */
 function compoundWords(segment) {
-	const words = segment.trim().split(/\s+/);
-	const { closes, at } = leadingClosers(words);
-	const end = skipReserved(words, at, UNPLACED_SEGMENT);
-	const opens = words.slice(at, end).filter((w) => OPENERS.has(w));
-	const next = words[end];
-	if (next !== undefined && OPENERS.has(next) && !RESERVED_WORDS.includes(next))
-		opens.push(next);
+	const { closes, opens, words } = commandHead(
+		segment.trim().split(/\s+/),
+		UNPLACED_SEGMENT,
+	);
+	if (HEADER_OPENERS.has(words[0] ?? "")) opens.push(words[0] ?? "");
 	return { closes, opens };
 }
 
@@ -2396,10 +2422,17 @@ function holdsCommands(segments, at) {
 }
 
 /** @param {string[]} segments @param {number} from @param {number} to */
-const isFunctionParens = (segments, from, to) =>
-	to === from + 2 &&
-	segments[from + 1]?.trim() === "" &&
-	/^\s*(?:function\s+)?[^\s$=<>|&;`'"]+\s*$/.test(segments[from - 1] ?? "");
+function isFunctionParens(segments, from, to) {
+	if (to !== from + 2 || segments[from + 1]?.trim() !== "") return false;
+	const { words } = commandHead(
+		(segments[from - 1] ?? "").trim().split(/\s+/),
+		UNPLACED_SEGMENT,
+	);
+	const name = words[0] === "function" ? words.slice(1) : words;
+	return name.length === 1 && FUNCTION_NAME.test(name[0] ?? "");
+}
+
+const FUNCTION_NAME = /^[^\s$=<>|&;`'"]+$/;
 
 /** @param {Parsed} parsed @returns {boolean[]} */
 function commandStarts({ segments, joins }) {
@@ -2447,6 +2480,24 @@ function compoundSpans(parsed) {
 	if (open.length > 0) groups = null;
 	compoundMemo.set(parsed, groups);
 	return groups;
+}
+
+/** @param {Parsed} parsed @param {number} segIdx @returns {ForLoop[]} */
+function forLoopsAround(parsed, segIdx) {
+	return (compoundSpans(parsed) ?? [])
+		.filter(
+			([from, to, opener]) => opener === "for" && from < segIdx && segIdx < to,
+		)
+		.sort(([a], [b]) => a - b)
+		.flatMap(([from]) => {
+			const { words, assignStart } = commandWords(parsed.segments[from] ?? "", {
+				place: buildSegmentPlace(parsed, from),
+			});
+			const [opener, name, keyword, ...list] = words.slice(assignStart);
+			return opener === "for" && name !== undefined && keyword === "in"
+				? [{ name, list }]
+				: [];
+		});
 }
 
 /** @param {Parsed} parsed @param {number} segIdx */
@@ -2686,7 +2737,7 @@ function isBraceGroupSure(parsed, segIdx) {
 const isSureOnceReached = (parsed, segIdx, own) =>
 	!isListBackgrounded(parsed, segIdx) &&
 	own.length <= 2 &&
-	!parsed.segments.some((s) => COMPOUND_START.test(s)) &&
+	!parsed.segments.some(opensCompound) &&
 	isBraceGroupSure(parsed, segIdx);
 
 /** @param {Parsed} parsed @param {number} segIdx @param {string[]} own */
