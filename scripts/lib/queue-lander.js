@@ -2273,27 +2273,29 @@ async function moveMain(deps, { sha, leases }, run, landed) {
  */
 async function isAwaitingCheck(deps, sha, line) {
 	if (!RULE_VIOLATIONS.test(line)) return false;
-	try {
-		let fails = deps.git.ruleFailures(sha);
-		if (fails === null) {
-			await deps.wait(RULE_RECORD_LAG_MS);
-			fails = deps.git.ruleFailures(sha);
+	const read = () => {
+		try {
+			return { fails: deps.git.ruleFailures(sha) };
+		} catch (err) {
+			deps.say?.(
+				`main's rule-suite record for ${short(sha)} unread, its refusal held as any other: ${parseRefusal(parseErrorText(err))}`,
+			);
+			return null;
 		}
-		return (
-			fails !== null &&
-			fails.length > 0 &&
-			fails.every(
-				(f) =>
-					f.rule === "required_status_checks" &&
-					UNREPORTED_CHECK.test(f.details),
-			)
-		);
-	} catch (err) {
-		deps.say?.(
-			`main's rule-suite record for ${short(sha)} unread, its refusal held as any other: ${parseRefusal(parseErrorText(err))}`,
-		);
-		return false;
+	};
+	let got = read();
+	if (got?.fails === null) {
+		await deps.wait(RULE_RECORD_LAG_MS);
+		got = read();
 	}
+	const fails = got?.fails ?? [];
+	return (
+		fails.length > 0 &&
+		fails.every(
+			(f) =>
+				f.rule === "required_status_checks" && UNREPORTED_CHECK.test(f.details),
+		)
+	);
 }
 
 /**

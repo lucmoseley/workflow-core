@@ -75,6 +75,10 @@ const VERDICT_RETAIN_MS = 14 * DAY_MS;
 const DROPPED_HEADS = `refs/heads/${DROPPED_PREFIX}`;
 const REMOTE_REJECTED = /^ ! \[remote rejected\].*/m;
 const REJECTED_REF = /^ ! \[(?:remote )?rejected\]\s+\S+ -> (\S+) /gm;
+// guess, #6428
+const RULE_SUITE_PERIOD = "hour";
+// per_page's maximum: https://docs.github.com/en/rest/repos/rule-suites
+const RULE_SUITE_PAGE = 100;
 const BROKEN_OBJECT =
 	/(?:object file|stored in) \S*?([0-9a-f]{2})\/([0-9a-f]{38,62})\)? is (?:empty|corrupt)/;
 
@@ -804,7 +808,7 @@ function readRuleFailures(read, root, sha) {
 	const repo = resolveKey("codeRepo", { root }) || "{owner}/{repo}";
 	const base = `repos/${repo}/rulesets/rule-suites`;
 	const listed = read(
-		`${base}?ref=refs/heads/${VERIFIED_BRANCH}&rule_suite_result=fail&time_period=hour&per_page=100`,
+		`${base}?ref=refs/heads/${VERIFIED_BRANCH}&rule_suite_result=fail&time_period=${RULE_SUITE_PERIOD}&per_page=${RULE_SUITE_PAGE}`,
 	);
 	const ids = (Array.isArray(listed) ? listed : [])
 		.map((r) => asObject(r))
