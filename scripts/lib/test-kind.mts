@@ -39,8 +39,6 @@ export const isJsExt = (ext: string): boolean => JS_EXT_SET.has(ext);
 const JS_PATH = new RegExp(`${JS_EXT_SOURCE}$`);
 export const isJsPath = (rel: string): boolean => JS_PATH.test(rel);
 export const stripJsExt = (rel: string): string => rel.replace(JS_PATH, "");
-const ESM_PATH = /\.m[jt]s$/;
-export const isEsmPath = (rel: string): boolean => ESM_PATH.test(rel);
 
 // #6074
 const NODE_EXTENSIONS = JS_EXTENSIONS.filter(
@@ -50,6 +48,10 @@ export const NODE_EXT_SOURCE = String.raw`\.(?:${NODE_EXTENSIONS.join("|")})`;
 const NODE_PATH = new RegExp(`${NODE_EXT_SOURCE}$`);
 export const isNodePath = (rel: string): boolean => NODE_PATH.test(rel);
 export const stripNodeExt = (rel: string): string => rel.replace(NODE_PATH, "");
+const ESM_PATH = new RegExp(
+	String.raw`\.(?:${NODE_EXTENSIONS.filter((ext) => ext.startsWith("m")).join("|")})$`,
+);
+export const isEsmPath = (rel: string): boolean => ESM_PATH.test(rel);
 
 export const PROGRAM_EXT_SOURCE = String.raw`(?:${NODE_EXT_SOURCE}|\.sh)`;
 export const PROGRAM_EXT_SUFFIXES = [

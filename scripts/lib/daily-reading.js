@@ -4,6 +4,7 @@ const { failureReason, now } = require("./check");
 const { gitCommonDirOrThrow } = require("./git.js");
 const { hostRoot } = require("./host-root");
 const { buildSkipLine, periodicReading } = require("./periodic-reading");
+const { stripNodeExt } = require("./test-kind.mts");
 const { writeFd } = require("./write-fd.js");
 
 const DAY_MS = 24 * 3_600_000;
@@ -12,7 +13,7 @@ const DAY_MS = 24 * 3_600_000;
  * @param {{ script: string, stamp: string, read: (nowMs: number) => string }} reading
  */
 function runDailyReading({ script, stamp, read }) {
-	const where = path.basename(script, ".js");
+	const where = stripNodeExt(path.basename(script));
 	const lock = `${stamp}.lock`;
 	try {
 		const nowMs = now();

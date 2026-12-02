@@ -293,14 +293,34 @@ describe("its scope, the root tsconfig's include (#6267)", () => {
 		);
 	});
 
-	it("says it did not run, at WARN, where --head names no revision", async () => {
+	it("is BROKEN where --head names no revision", async () => {
 		const r = await runIn(["--against", "HEAD", "--head", "no-such-rev"]);
 
-		expect(r.status).toBe(0);
-		expect(r.out).toContain(
-			"git could not read tsconfig.json from no-such-rev",
-		);
-		expect(r.out).toContain("WARN:");
+		expect(r.status).toBe(2);
+		expect(r.out).toContain("--head no-such-rev names no revision");
+	});
+
+	it("reads an extends target outside the work tree from disk", async () => {
+		const outside = fs.mkdtempSync(path.join(os.tmpdir(), "jsdoc-any-base-"));
+		try {
+			fs.writeFileSync(
+				path.join(outside, "base.json"),
+				'{ "compilerOptions": { "checkJs": true } }\n',
+			);
+			put(
+				"tsconfig.json",
+				`{ "extends": ${JSON.stringify(path.join(outside, "base.json"))}, "include": ["scripts/**/*.js"] }\n`,
+			);
+			put("scripts/lib/added.js", fn("@param {any} a"));
+			git("add", "-A");
+
+			const r = await gate();
+
+			expect(r.status).toBe(1);
+			expect(r.out).toContain("scripts/lib/added.js:1");
+		} finally {
+			fs.rmSync(outside, { recursive: true, force: true });
+		}
 	});
 
 	it("lists tracked files only, under --root too", async () => {

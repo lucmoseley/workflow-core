@@ -705,6 +705,23 @@ describe("replay", () => {
 		expect(r.stdout).toContain("None of the 1 lost guard(s) deny this call.");
 	});
 
+	it("runs an .mts guard through node, not as an executable", () => {
+		const guard = path.join(core, "scripts", "guard-typed.mts");
+		fs.writeFileSync(
+			guard,
+			'process.stdout.write(JSON.stringify({ hookSpecificOutput: { permissionDecision: "deny" } }));\n',
+		);
+		fs.chmodSync(guard, 0o644);
+		const file = transcript([
+			fileCall("git worktree add /tmp/w", "toolu_A"),
+			buildKilled({ command: "$CLAUDE_PROJECT_DIR/scripts/guard-typed.mts" }),
+		]);
+
+		const r = replay(file, "toolu_A");
+
+		expect(r.stdout).toContain("1 of 1 DENY this call. Undo it.");
+	});
+
 	it("says so, loudly, where the replayed guard denies", () => {
 		branchGuard(
 			'printf \'{"hookSpecificOutput":{"permissionDecision":"deny"}}\'\n',

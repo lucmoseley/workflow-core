@@ -11,9 +11,11 @@ import type {
 	Sides,
 } from "./lib/check.js";
 import { baselineOf, runCheck } from "./lib/check.js";
+import { dataOrThrow, readText } from "./lib/file-read.js";
 import { spawnGitSync } from "./lib/git.js";
 import { hostPackage, resolveHostPackage } from "./lib/host-package.js";
 import { worktreeRoot } from "./lib/host-root.js";
+import { relativeUnder } from "./lib/is-under.mts";
 import { isTestKind } from "./lib/test-kind.mts";
 import { type ReadConfig, tsconfigScope } from "./lib/tsconfig-scope.mts";
 
@@ -195,24 +197,26 @@ const revResolves = (root: string, rev: string): boolean =>
 		cwd: root,
 	}).status === 0;
 
-function judgedConfigReader(ctx: Ctx, root: string): ReadConfig {
-	const rev = ctx.value("--head") ?? "";
+function judgedConfigReader(rev: string, root: string): ReadConfig {
 	return (file) => {
-		const rel = path.relative(root, file).split(path.sep).join("/");
+		const under = relativeUnder(root, file);
+		if (under === null || under.split(path.sep).includes("node_modules"))
+			return dataOrThrow(readText(file));
+		const rel = under.split(path.sep).join("/");
 		const r = spawnGitSync(["show", `${rev}:${rel}`], {
 			cwd: root,
 			encoding: "utf8",
 		});
-		if (r.status === 0) return String(r.stdout);
-		if (rev !== "" && !revResolves(root, rev))
-			ctx.broken(`git could not read ${rel} from ${rev}: ${String(r.stderr)}`);
-		return null;
+		return r.status === 0 ? String(r.stdout) : null;
 	};
 }
 
 const judgedScope = (ctx: Ctx): InScope | { message: string } => {
 	const root = worktreeRoot();
-	return scopeOf(root, judgedConfigReader(ctx, root));
+	const rev = ctx.value("--head") ?? "";
+	if (rev !== "" && !revResolves(root, rev))
+		ctx.broken(`--head ${rev} names no revision git can read`);
+	return scopeOf(root, judgedConfigReader(rev, root));
 };
 
 const touchedMemo = new WeakMap<Ctx, string[]>();
