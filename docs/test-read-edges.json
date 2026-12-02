@@ -83675,6 +83675,7 @@
 			".claude/skills/new-repo/scripts/new-repo-resume.test.ts",
 			".claude/skills/new-repo/scripts/new-repo.test.ts",
 			"scripts/answer-review-reversals.test.ts",
+			"scripts/arm-tasks.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-injector-margin.test.ts",
 			"scripts/check-jsdoc-any.test.ts",
