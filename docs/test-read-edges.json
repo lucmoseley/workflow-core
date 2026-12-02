@@ -3520,6 +3520,13 @@
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/repo-checks.test.ts"
 		],
+		"docs/memwatch-minute-fields.md": [
+			"scripts/answer-review-reversals.test.ts",
+			"scripts/file-morning-review.test.ts",
+			"scripts/lib/checker-run.contract.test.ts",
+			"scripts/lib/file-issue.contract.test.ts",
+			"scripts/lib/morning-review-filing.test.ts"
+		],
 		"docs/new-repo.md": [
 			".claude/skills/new-repo/scripts/new-repo-page.test.ts",
 			"scripts/answer-review-reversals.test.ts",
