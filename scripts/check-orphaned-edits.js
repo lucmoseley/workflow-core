@@ -39,6 +39,7 @@ const {
 	sweepDeadAsides,
 	writeFileAtomic,
 } = require("./lib/atomic-write.js");
+const { pidAlive } = require("./lib/arbiter-proc.js");
 const { findFiledLine } = require("./lib/filed-line.js");
 const { isListedLive } = require("./lib/agent-liveness");
 const { ownedKey, readOwnedByLive } = require("./lib/orphan-owners.js");
@@ -707,7 +708,7 @@ async function whyNotFiledNow(f, root) {
  */
 async function fileOrphans(filings, { root, now }) {
 	const common = gitCommonDir(root, { timeout: GIT_TIMEOUT_MS });
-	if (common) sweepDeadAsides(path.join(common, FILED_DIR));
+	if (common) sweepDeadAsides(path.join(common, FILED_DIR), pidAlive);
 	const dir = filings.length > 0 ? filedDir(root) : null;
 	let ran = 0;
 	/** @type {Orphan[]} */

@@ -1,7 +1,6 @@
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
-const { pidAlive } = require("./arbiter-proc.js");
 const { ignoreFailure, orFallback } = require("./caught.js");
 const { escapeRe, requiredGroup } = require("./regex-group.mts");
 
@@ -106,8 +105,11 @@ function createFileExclusive(file, data) {
 	}
 }
 
-/** @param {string} dir */
-function sweepDeadAsides(dir) {
+/**
+ * @param {string} dir
+ * @param {(pid: number) => boolean} pidAlive
+ */
+function sweepDeadAsides(dir, pidAlive) {
 	const names = orFallback(
 		() => fs.readdirSync(dir),
 		/** @type {string[]} */ ([]),

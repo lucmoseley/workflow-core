@@ -100,7 +100,7 @@ describe("sweepDeadAsides", () => {
 		fs.writeFileSync(dead, "x");
 		fs.writeFileSync(live, "x");
 		fs.mkdirSync(deadDir);
-		sweepDeadAsides(dir);
+		sweepDeadAsides(dir, (pid) => pid === process.pid);
 		expect(fs.readdirSync(dir).sort()).toEqual(
 			[path.basename(deadDir), path.basename(live), "record.json"].sort(),
 		);
