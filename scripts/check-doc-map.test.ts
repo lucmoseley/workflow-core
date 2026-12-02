@@ -4464,6 +4464,28 @@ describe("Section A render agreement", () => {
 		}
 	});
 
+	it("names a plugin generator by its real extension where it is .mts", () => {
+		const plugin = fs.mkdtempSync(path.join(scratchBase(), "plugin-"));
+		try {
+			fs.mkdirSync(path.join(plugin, "scripts"));
+			fs.writeFileSync(
+				path.join(plugin, "scripts", "generate-doc-map-section-a.mts"),
+				"",
+			);
+			setUp([
+				rendered[0],
+				"| `docs/doc-map.md` | hand-written prose | `source-of-truth` | Direct | — |",
+				rendered[2],
+			]);
+			const r = check({ WFC_SCRIPT_ROOT: plugin });
+			expect(r.out).toContain(
+				`  node ${plugin}/scripts/generate-doc-map-section-a.mts\n`,
+			);
+		} finally {
+			fs.rmSync(plugin, { recursive: true, force: true });
+		}
+	});
+
 	it("names a row §A carries and the sidecar does not", () => {
 		track("docs/extra.md");
 		setUp([

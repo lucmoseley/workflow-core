@@ -297,7 +297,27 @@ describe("its scope, the root tsconfig's include (#6267)", () => {
 		const r = await runIn(["--against", "HEAD", "--head", "no-such-rev"]);
 
 		expect(r.status).toBe(2);
-		expect(r.out).toContain("--head no-such-rev names no revision");
+		expect(r.out).toContain(
+			"--head no-such-rev names no revision git can read: pass a commit, branch or tag that resolves",
+		);
+	});
+
+	it("reads an extends package under node_modules from disk", async () => {
+		put(
+			"node_modules/@fixture/base/tsconfig.json",
+			'{ "compilerOptions": { "checkJs": true } }\n',
+		);
+		put(
+			"tsconfig.json",
+			'{ "extends": "@fixture/base", "include": ["scripts/**/*.js"] }\n',
+		);
+		put("scripts/lib/added.js", fn("@param {any} a"));
+		git("add", "tsconfig.json", "scripts/lib/added.js");
+
+		const r = await gate();
+
+		expect(r.status).toBe(1);
+		expect(r.out).toContain("scripts/lib/added.js:1");
 	});
 
 	it("reads an extends target outside the work tree from disk", async () => {

@@ -11,13 +11,16 @@ import type {
 	Sides,
 } from "./lib/check.js";
 import { baselineOf, runCheck } from "./lib/check.js";
-import { dataOrThrow, readText } from "./lib/file-read.js";
 import { spawnGitSync } from "./lib/git.js";
 import { hostPackage, resolveHostPackage } from "./lib/host-package.js";
 import { worktreeRoot } from "./lib/host-root.js";
 import { relativeUnder } from "./lib/is-under.mts";
 import { isTestKind } from "./lib/test-kind.mts";
-import { type ReadConfig, tsconfigScope } from "./lib/tsconfig-scope.mts";
+import {
+	type ReadConfig,
+	readOnDisk,
+	tsconfigScope,
+} from "./lib/tsconfig-scope.mts";
 
 type Typescript = typeof Ts;
 
@@ -201,7 +204,7 @@ function judgedConfigReader(rev: string, root: string): ReadConfig {
 	return (file) => {
 		const under = relativeUnder(root, file);
 		if (under === null || under.split(path.sep).includes("node_modules"))
-			return dataOrThrow(readText(file));
+			return readOnDisk(file);
 		const rel = under.split(path.sep).join("/");
 		const r = spawnGitSync(["show", `${rev}:${rel}`], {
 			cwd: root,
@@ -215,7 +218,9 @@ const judgedScope = (ctx: Ctx): InScope | { message: string } => {
 	const root = worktreeRoot();
 	const rev = ctx.value("--head") ?? "";
 	if (rev !== "" && !revResolves(root, rev))
-		ctx.broken(`--head ${rev} names no revision git can read`);
+		ctx.broken(
+			`--head ${rev} names no revision git can read: pass a commit, branch or tag that resolves`,
+		);
 	return scopeOf(root, judgedConfigReader(rev, root));
 };
 

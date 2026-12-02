@@ -78,8 +78,7 @@ const {
 } = require("./lib/always-loaded-pool");
 const {
 	isCollectedTestOrConftest,
-	isNodePath,
-	stripNodeExt,
+	isNodeProgramOf,
 } = require("./lib/test-kind.mts");
 const {
 	coreRoot,
@@ -104,9 +103,7 @@ function generatorFile(stem) {
 	} catch (e) {
 		if (caught(e).code !== "ENOENT") throw e;
 	}
-	return (
-		names.find((f) => isNodePath(f) && stripNodeExt(f) === stem) ?? `${stem}.js`
-	);
+	return names.find((f) => isNodeProgramOf(f, stem)) ?? `${stem}.js`;
 }
 
 /** @param {string} name */
