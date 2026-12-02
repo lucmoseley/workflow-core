@@ -32,17 +32,20 @@ if ! jq -e 'type == "object"' <<<"$input" >/dev/null 2>&1; then
 fi
 
 # #6313
-on_list() {
-  local slug=$1 line tree
-  shift
+lists_craft() {
+  local line
   while IFS= read -r line; do
-    [[ $line == "- $slug: "* ]] && return 0
-  done <<<"$list"
-  for tree; do
-    [[ -n $tree && -f $tree/docs/practice-crafts.md ]] || continue
-    while IFS= read -r line; do
-      [[ $line == "- $slug: "* ]] && return 0
-    done <"$tree/docs/practice-crafts.md"
+    [[ $line == "- $1: "* ]] && return 0
+  done
+  return 1
+}
+
+on_list() {
+  local slug=$1 root
+  shift
+  lists_craft "$slug" <<<"$list" && return 0
+  for root; do
+    [[ -n $root && -f $root/docs/practice-crafts.md ]] && lists_craft "$slug" <"$root/docs/practice-crafts.md" && return 0
   done
   return 1
 }
@@ -175,8 +178,7 @@ readonly BODY_FLAGS='--body|--comment|-b|-c'
 readonly BODY_FILE_FLAGS='--body-file|--comment-file|-F'
 
 fault_in() {
-  local decl=$1 form rest note path root found date expiry space trees
-  mapfile -t trees <<<"$roots"
+  local decl=$1 form rest note path root found date expiry space
   [[ -n "$decl" ]] || {
     echo "no **Practice:** line"
     return
@@ -195,13 +197,13 @@ fault_in() {
       ;;
     none-fits)
       rest=${rest#[Nn]earest } rest=${rest%%[.,; ]*}
-      on_list "$rest" "${trees[@]}" || echo "none-fits names \"$rest\", which is not a craft on the list"
+      on_list "$rest" "${roots[@]}" || echo "none-fits names \"$rest\", which is not a craft on the list"
       return
       ;;
   esac
   note=${rest%%[,[:space:]]*} note=${note%%+([\"\'.;)])}
   if [[ $note =~ (^|/)docs/practice/(.+)\.md$ ]]; then
-    on_list "${BASH_REMATCH[2]}" "${trees[@]}" || {
+    on_list "${BASH_REMATCH[2]}" "${roots[@]}" || {
       echo "$form names $note, whose slug is not a craft on the list"
       return
     }
@@ -220,12 +222,12 @@ fault_in() {
   if [[ $note == /* ]]; then
     [[ -f "$note" ]] && found=$note
   else
-    while IFS= read -r root; do
+    for root in "${roots[@]}"; do
       [[ -n "$root" ]] && [[ -f "$root/$note" ]] && {
         found=$root/$note
         break
       }
-    done <<<"$roots"
+    done
     [[ -z $found && -n $plugin_root && $note == docs/practice/* && -f $plugin_root/$note ]] && found=$plugin_root/$note
   fi
   [[ -n "$found" ]] || {
@@ -298,7 +300,7 @@ if [[ "$event" = stop ]]; then
     exit 0
   fi
 
-  written="" roots="" decl=""
+  written="" roots=() decl=""
   while IFS=$'\t' read -r kind value; do
     case $kind in
       W)
@@ -307,7 +309,7 @@ if [[ "$event" = stop ]]; then
         while [[ ! -d "$at" ]]; do at=$(dirname -- "$at"); done
         top=$(git -C "$at" rev-parse --show-toplevel 2>/dev/null) || continue
         git -C "$top" check-ignore -q -- "$value" 2>/dev/null && continue
-        written+=$value$'\n' roots+=$top$'\n'
+        written+=$value$'\n' roots+=("$top")
         ;;
       L) decl=$value ;;
       F)
@@ -319,7 +321,7 @@ if [[ "$event" = stop ]]; then
   [[ -n "$written" ]] || exit 0
   cwd=$(jq -r '.cwd // "."' <<<"$input")
   cwd_top=$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null)
-  roots+=$cwd_top
+  [[ -n $cwd_top ]] && roots+=("$cwd_top")
 
   [[ -z $plugin_root ]] && plugin_guard_pinned_at "${CLAUDE_PROJECT_DIR:-${cwd_top:-$cwd}}" && exit 0
 
