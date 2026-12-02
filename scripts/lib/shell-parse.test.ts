@@ -381,9 +381,45 @@ describe("walkCommands", () => {
 		},
 	);
 
+	const words = (command: string) => walkMap(command, (c) => c.words);
+
 	it("reads a named coprocess's arithmetic body as a bare `((…))` is read (#6343)", () => {
-		const words = (command: string) => walkMap(command, (c) => c.words);
 		expect(words("coproc N ((1))")).toEqual(words("((1))"));
+	});
+
+	it("reads `((…))` right after an opening backtick as arithmetic (#6351)", () => {
+		expect(words("echo `((1))`")).toEqual(words("echo ` ((1))`"));
+		expect(words("echo `a`((1))")).toEqual([["echo", "$"], ["a"], ["1"]]);
+	});
+
+	it.each([
+		["echo A `#x` B; rm f", ["echo A $", "B", "rm f"]],
+		["echo `echo a #x` B; rm f", ["echo $", "echo a", "B", "rm f"]],
+		["echo `#x\nrm b`; rm f", ["echo $", "rm b", "rm f"]],
+		["echo `echo a``#x`; rm f", ["echo $", "echo a", "$", "rm f"]],
+		["echo `echo a`#x; rm f", ["echo $", "echo a", "#x", "rm f"]],
+		["echo \\`#x; rm f", ["echo \\`#x", "rm f"]],
+		["echo #`x`; rm f", ["echo"]],
+		[
+			"echo `echo \\`#x\\`; rm g`; rm f",
+			["echo $", "echo \\`#x\\`", "rm g", "rm f"],
+		],
+		["echo `echo \\`#x\\` b`; rm f", ["echo $", "echo \\`#x\\` b", "rm f"]],
+		[
+			"echo `echo \\`echo c #x\\`; rm g`; rm f",
+			["echo $", "echo \\`echo c \\`", "rm g", "rm f"],
+		],
+	])(
+		"reads a `#` in backticks as bash does, a comment only to the closing backtick: %s (#6351)",
+		(command, commands) => {
+			expect(walkMap(command, (c) => c.words.join(" "))).toEqual(commands);
+		},
+	);
+
+	it("ends a backticked comment at an escaped backtick, over-reading where bash reads it as comment (#6351)", () => {
+		expect(
+			walkMap("echo `echo a #x \\` b`; rm f", (c) => c.words.join(" ")),
+		).toEqual(["echo $", "echo a \\` b", "rm f"]);
 	});
 
 	it.each([
