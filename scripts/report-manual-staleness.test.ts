@@ -9,10 +9,10 @@ import { stubGhScript } from "./lib/gh-stub";
 import { fakeIssueBody } from "./lib/issue-body-testkit";
 import { runInProcess } from "./lib/run-in-process";
 import { shellQuote } from "./lib/sh-quote.mts";
+import { LABEL } from "./report-manual-staleness.js";
 
 const SCRIPT = path.join(__dirname, "report-manual-staleness.js");
 const ISSUES_FAKE = path.join(__dirname, "lib", "gh-issues-fake.js");
-const { LABEL } = require("./report-manual-staleness.js");
 
 const temps: string[] = [];
 afterEach(() => {
