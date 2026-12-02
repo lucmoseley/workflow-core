@@ -2455,7 +2455,31 @@ const substitutionStart = (place) => (place.backtick ? place.to : place.to - 1);
  * @property {number[]} members
  * @property {string} segment
  * @property {number[]} bounds
+ * @typedef {{ at: number, open: number, close: number, next: number }} SubstitutionStep
  */
+
+/**
+ * @param {Parsed} parsed
+ * @returns {Map<number, SubstitutionStep[]>}
+ */
+function substitutionSteps(parsed) {
+	/** @type {Map<number, SubstitutionStep[]>} */
+	const byHead = new Map();
+	/** @type {Set<number>} */
+	const tails = new Set();
+	parsed.segments.forEach((_, head) => {
+		if (parsed.lifted[head] || tails.has(head)) return;
+		/** @type {SubstitutionStep[]} */
+		const steps = [];
+		for (let sub = substitutionAfter(parsed, head); sub; ) {
+			steps.push(sub);
+			tails.add(sub.next);
+			sub = substitutionAfter(parsed, sub.next);
+		}
+		if (steps.length > 0) byHead.set(head, steps);
+	});
+	return byHead;
+}
 
 /**
  * @param {Parsed} parsed
@@ -2476,28 +2500,24 @@ function substitutionChains(parsed) {
 			from && to ? subject.slice(substitutionStart(from), to.from) : "$()";
 		return spans.push(typed) - 1;
 	};
-	segments.forEach((_, head) => {
-		if (lifted[head] || chains.has(head)) return;
+	for (const [head, steps] of substitutionSteps(parsed)) {
 		const members = [head];
 		const bounds = [0];
 		let segment = "";
-		for (let sub = substitutionAfter(parsed, head); sub; ) {
-			const { at, open, close, next } = sub;
+		for (const { at, open, close, next } of steps) {
 			const held = hold(at, next);
 			covers.set(held, spanIndices(segments.slice(open, close), lifted, open));
 			segment += `${(segments[at] ?? "").slice(0, -1)}${QUOTED}${held}${SENTINEL_BYTE}`;
 			members.push(next);
 			bounds.push(segment.length);
-			sub = substitutionAfter(parsed, next);
 		}
-		if (members.length === 1) return;
 		const chain = {
 			members,
 			segment: segment + (segments.at(members.at(-1) ?? head) ?? ""),
 			bounds,
 		};
 		for (const m of members) chains.set(m, chain);
-	});
+	}
 	return { spans, chains, covers };
 }
 
@@ -3820,6 +3840,7 @@ module.exports = {
 	backgroundPlaces,
 	reemit,
 	substitutionChains,
+	substitutionSteps,
 	joinPlaces,
 	chainCommand,
 	escapeShield,

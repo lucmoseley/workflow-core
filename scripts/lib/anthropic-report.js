@@ -11,9 +11,12 @@ const {
 	ruleOrFallback,
 	walkVerdict,
 } = require("./guard-verdict.js");
-const { parseCommand, walkCommands } = require("./shell-parse.js");
 const {
-	gluedCommand,
+	parseCommand,
+	substitutionSteps,
+	walkCommands,
+} = require("./shell-parse.js");
+const {
 	literal,
 	oneField,
 	possibleGhCalls,
@@ -94,7 +97,7 @@ function decide(command, ctx) {
 	};
 	const verdict = walkVerdict(
 		run.parsed,
-		(cmd) => judge(run, cmd, run.parsed.segments),
+		(cmd) => judge(run, cmd, run.parsed),
 		ctx,
 	);
 	if (verdict === undefined && run.unsettled) ctx.log(UNSETTLED);
@@ -148,9 +151,9 @@ function urlRepo(word) {
 /**
  * @param {Run} run
  * @param {Command} cmd
- * @param {string[]} segments
+ * @param {Parsed} parsed
  */
-function judge(run, cmd, segments) {
+function judge(run, cmd, parsed) {
 	if (cmd.words[0] === "export") noteExport(run, cmd.words);
 	for (const { words, wrapperWords, dirs } of cmd.runs()) {
 		const [head, ...args] = words;
@@ -166,18 +169,38 @@ function judge(run, cmd, segments) {
 		for (const gh of possibleGhCalls(words, run.parsed.spans, cmd.settleWord))
 			judgeGh(run, cmd, gh, { wrapperWords, dirs });
 	}
-	judgeGluedAt(run, cmd, segments);
+	judgeGluedAt(run, cmd, parsed);
 	for (const script of scriptTexts(run, cmd)) judgeScript(run, cmd, script);
 }
 
+const EMPTYABLE_EXPANSION = "{_}";
+
+/** @type {WeakMap<Parsed, ReturnType<typeof substitutionSteps>>} */
+const STEPS = new WeakMap();
+
+/** @param {Parsed} parsed */
+function stepsOf(parsed) {
+	let steps = STEPS.get(parsed);
+	if (steps === undefined) {
+		steps = substitutionSteps(parsed);
+		STEPS.set(parsed, steps);
+	}
+	return steps;
+}
+
 /**
+ * #5980
  * @param {Run} run
  * @param {Command} cmd
- * @param {string[]} segments
+ * @param {Parsed} parsed
  */
-function judgeGluedAt(run, cmd, segments) {
-	const glued = gluedCommand(segments, cmd.segIdx);
-	if (glued !== null) judgeText(run, cmd, [glued]);
+function judgeGluedAt(run, cmd, parsed) {
+	const steps = stepsOf(parsed).get(cmd.segIdx);
+	if (steps === undefined) return;
+	const glued = [cmd.segIdx, ...steps.map((s) => s.next)]
+		.map((m) => parsed.segments[m])
+		.join(EMPTYABLE_EXPANSION);
+	judgeText(run, cmd, [glued]);
 }
 
 /**
@@ -210,7 +233,7 @@ function judgeScript(run, cmd, script) {
 	walkCommands(
 		parsed,
 		(inner) => {
-			judgeGluedAt(run, inner, parsed.segments);
+			judgeGluedAt(run, inner, parsed);
 			for (const nested of scriptTexts(run, inner))
 				judgeScript(run, inner, nested);
 		},
@@ -226,7 +249,7 @@ function judgeScript(run, cmd, script) {
  */
 function judgeText(run, cmd, words) {
 	const parsed = parseCommand(words.join(" "), run.parsed.spans);
-	walkCommands(parsed, (inner) => judge(run, inner, parsed.segments), {
+	walkCommands(parsed, (inner) => judge(run, inner, parsed), {
 		...run.ctx,
 		cwd: cmd.cwd,
 	});
