@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-
-const { STAMP_PATHS, withoutStamps } = require("./stamp-paths.js");
+import { STAMP_PATHS, withoutStamps } from "./stamp-paths.js";
 
 describe("the stamp allowlist", () => {
 	it("holds exactly the ruled stamps, not docs/reference-roadmap.html", () => {

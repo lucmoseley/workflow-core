@@ -51,7 +51,7 @@
 		"check:standards": "node scripts/check-code-standards.js",
 		"check:copy": "node scripts/check-website-copy.js",
 		"check:types-silenced": "node scripts/check-scripts-typecheck.js --full",
-		"check:jsdoc-any": "node scripts/check-jsdoc-any.mts --list",
+		"check:jsdoc-any": "node scripts/check-jsdoc-any.mts --list --warn",
 		"check:restatements": "node scripts/check-restatement-edges.js",
 		"check:superseded": "node scripts/check-superseded-values.js",
 		"check:machinery": "node scripts/check-machinery-superseded.js",

@@ -35,7 +35,7 @@ on:
 permissions:
   contents: read
 
-# Not runner.temp, which workflow-level env cannot read:
+# Workflow-level env cannot read the runner context:
 # https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#context-availability
 env:
   NODE_COMPILE_CACHE: ${{ github.workspace }}/../node-compile-cache
@@ -175,11 +175,9 @@ jobs:
         if: ${{ !cancelled() }}
         run: npm run typecheck
 
-      # At --warn until #6161's batches bring the total to zero (#6135);
-      # pre-commit already refuses a touched file whose count rises.
       - name: TS module loads
         if: ${{ !cancelled() }}
-        run: node scripts/check-ts-module-loads.js --warn
+        run: node scripts/check-ts-module-loads.js
 
       - name: JSDoc any
         if: ${{ !cancelled() }}

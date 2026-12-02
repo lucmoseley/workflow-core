@@ -6,9 +6,9 @@ import { mkScratchDir } from "./lib/git-fixture";
 import { fakeIssueBody } from "./lib/issue-body-testkit";
 import { runInProcess } from "./lib/run-in-process";
 import { shellQuote } from "./lib/sh-quote.mts";
+import { TITLE } from "./report-stale-run-stamp.js";
 
 const SCRIPT = path.join(__dirname, "report-stale-run-stamp.js");
-const { TITLE } = require("./report-stale-run-stamp.js");
 const DAY_MS = 86_400_000;
 const NOW = "2026-11-28T06:00:00.000Z";
 

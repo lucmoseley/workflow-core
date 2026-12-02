@@ -6,14 +6,10 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { keptSpawn } from "./kept-spawn.js";
 import { isGroupDead } from "./process-fixture";
+import { KILLED_EXIT, RUN_BUDGETED, TIMEOUT_EXIT } from "./run-budgeted.js";
 import { runInProcessAsync } from "./run-in-process.js";
 import { shellQuote } from "./sh-quote.mts";
 
-const {
-	RUN_BUDGETED,
-	TIMEOUT_EXIT,
-	KILLED_EXIT,
-} = require("./run-budgeted.js");
 const APPARATUS_EXIT = 125;
 const APPARATUS_PREFIX = "run-budgeted: ";
 

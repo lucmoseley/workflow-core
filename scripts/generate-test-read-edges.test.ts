@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { coreFile } from "./lib/core-path-testkit";
 import { defineTemplate } from "./lib/git-fixture";
 import { gitIn, writeIn } from "./lib/repo-tree-testkit";
@@ -57,6 +57,34 @@ describe("generate-test-read-edges.js", () => {
 
 	it("reports the counts it rendered, so a silent empty render is visible", () => {
 		expect(run()).toMatch(/1 file\(s\) read by 1 of 2 test file\(s\)/);
+	});
+
+	it("defaults --root to the git top-level of its cwd from a subdirectory, though CLAUDE_PROJECT_DIR names another repo (#6141, #6260) — the pair of 'writes the manifest, listing the anchored reader'", () => {
+		const host = staged.instantiate(
+			fs.mkdtempSync(path.join(os.tmpdir(), "read-edges-host-")),
+		);
+		try {
+			vi.stubEnv("CLAUDE_PROJECT_DIR", host);
+			const r = runInProcess(SCRIPT, [], { cwd: path.join(dir, "scripts") });
+			expect(r.status, r.stderr).toBe(0);
+			expect(readManifest()[DOC]).toEqual(["scripts/reader.test.ts"]);
+			expect(fs.existsSync(path.join(dir, "scripts", OUT))).toBe(false);
+			expect(fs.existsSync(path.join(host, OUT))).toBe(false);
+		} finally {
+			fs.rmSync(host, { recursive: true, force: true });
+		}
+	});
+
+	it("names --root as the way out when run outside any git work tree, never a stack trace (#6141)", () => {
+		const bare = fs.mkdtempSync(path.join(os.tmpdir(), "read-edges-bare-"));
+		try {
+			const r = runInProcess(SCRIPT, [], { cwd: bare });
+			expect(r.status).toBe(1);
+			expect(r.stderr).toMatch(/in no git work tree; pass --root <dir>/);
+			expect(r.stderr).not.toMatch(/\n\s+at /);
+		} finally {
+			fs.rmSync(bare, { recursive: true, force: true });
+		}
 	});
 
 	it("renders byte-identically twice, so a regenerate never churns on order alone", () => {
