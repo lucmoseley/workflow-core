@@ -199,6 +199,9 @@ export function armedRows(io: HookIo, commit: string): AfterRow[] {
 	return AFTER_ROWS.filter((row) => armed(row.arm, paths, [], existsIn(io)));
 }
 
+export const rowsNamed = (ids: string[]): AfterRow[] =>
+	AFTER_ROWS.filter((row) => ids.includes(row.id));
+
 export function runAfterCommit(
 	io: HookIo,
 	{
