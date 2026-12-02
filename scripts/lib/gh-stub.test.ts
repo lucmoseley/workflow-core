@@ -129,6 +129,16 @@ it("fails a call no key matches, naming it", () => {
 	expect(r.stderr).toBe("gh route stub: no route for: api x/pulls\n");
 });
 
+it("refuses graphql ahead of a catch-all route where no graphql server was passed, naming the installer", () => {
+	const { gh } = stubGhRoutes(dir, { "*": buildPrintedAnswer("caught") });
+	const r = call(gh, "api", "graphql", "-f", "query=x");
+	expect(r.status).toBe(1);
+	expect(r.stdout).toBe("");
+	expect(r.stderr).toBe(
+		"gh route stub: graphql needs the graphql option, from installGhRoutesGraphql\n",
+	);
+});
+
 it("refuses a body holding a key gh's recorded answer lacks", () => {
 	expect(() =>
 		stubGhRoutes(dir, { "*": buildPage("blockedByPage", [{ nope: 1 }]) }),
