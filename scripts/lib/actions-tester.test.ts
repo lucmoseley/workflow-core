@@ -9,6 +9,7 @@ import {
 	adopterTester,
 	type Job,
 	queueTester,
+	type Rival,
 	type Run,
 } from "./actions-tester.js";
 import { RECORDED_SHAPES } from "./gh-fake.js";
@@ -86,7 +87,12 @@ const buildRun = (
 	{ headSha = SHA, attempt = 1 } = {},
 ): Run => ({ databaseId: id, headSha, attempt, conclusion });
 
-const buildPushTo = (headBranch: string) => ({ headBranch, event: "push" });
+const STARTED = "2026-12-02T19:00:00Z";
+const buildPushTo = (headBranch: string) => ({
+	headBranch,
+	event: "push",
+	startedAt: STARTED,
+});
 
 const shards = (...conclusions: (string | null)[]): Job[] =>
 	conclusions.map((conclusion, i) => ({
@@ -157,6 +163,7 @@ const verdictOf = (r: ReturnType<typeof reads>) =>
 			...r,
 			push: () => undefined,
 			runsOn: () => r.runs(),
+			runsAt: () => [],
 			hasMainSuite: () => false,
 			cancel: () => undefined,
 			namedRuns: () => [],
@@ -304,6 +311,7 @@ it("names on a batch's whole-suite green the files its in-job retry cleared, off
 				...r,
 				push: () => undefined,
 				runsOn: () => r.runs(),
+				runsAt: () => [],
 				hasMainSuite: () => false,
 				cancel: () => undefined,
 				namedRuns: () => [],
@@ -774,6 +782,7 @@ const askNamed = (
 			repush: () => true,
 			push: () => undefined,
 			runsOn: () => [],
+			runsAt: () => [],
 			hasMainSuite: () => false,
 			cancel: () => undefined,
 		},
@@ -820,6 +829,7 @@ it("judges only the files the tree at the sha holds, green with no dispatch wher
 			repush: () => true,
 			push: () => undefined,
 			runsOn: () => [],
+			runsAt: () => [],
 			hasMainSuite: () => false,
 			cancel: () => undefined,
 		},
@@ -951,6 +961,7 @@ const queueReads = (
 	listings: (() => Run[])[],
 	{
 		runsOn = (_: string): Run[] => [],
+		runsAt = (_: string): Rival[] => [],
 		named = "success" as string | null,
 		listed = true,
 		mainSuite = false,
@@ -974,6 +985,7 @@ const queueReads = (
 		},
 		runsOn: (branch: string) =>
 			branch === "lander/batch-0" ? r.runs() : runsOn(branch),
+		runsAt,
 		hasMainSuite: () => mainSuite,
 		cancel: (id: number) => {
 			cancelled.push(id);
@@ -1004,6 +1016,49 @@ const wallClock = () => {
 
 const queueOf = (r: ReturnType<typeof queueReads>, root = namedRoot()) =>
 	queueTester({ root, reads: r, ...wallClock() });
+
+it("reads a batch green only once every run at the sha, from any branch or event, has concluded and none started later ended otherwise, as main's ruleset reads it (#6417)", async () => {
+	const buildRival = (
+		id: number,
+		conclusion: string | null,
+		startedAt: string,
+	) => ({
+		databaseId: id,
+		conclusion,
+		startedAt,
+	});
+	const read = buildRival(4, "success", "2026-12-02T19:17:00Z");
+	const olderRed = buildRival(2, "failure", "2026-12-02T18:29:00Z");
+	const waits = queueReads([() => [buildRun(4, "success")]], {
+		runsAt: () =>
+			waits.calls() < 3
+				? [read, olderRed, buildRival(9, null, "2026-12-02T19:32:00Z")]
+				: [read, olderRed, buildRival(9, "success", "2026-12-02T19:32:00Z")],
+	});
+	expect(await queueOf(waits).verdict(BATCH0, SHA)).toEqual({
+		kind: "green",
+		run: 4,
+	});
+	expect(waits.calls()).toBe(3);
+
+	const rerunRed = queueReads([() => [buildRun(4, "success")]], {
+		runsAt: () => [read, buildRival(2, "failure", "2026-12-02T19:29:00Z")],
+	});
+	expect(await queueOf(rerunRed).verdict(BATCH0, SHA)).toEqual({
+		kind: "unknown",
+		reason:
+			"run 4 passed, but run 2 at the sha, started later, ended failure, and main's ruleset reads the newest",
+	});
+
+	const base = queueReads([], {
+		runsOn: () => [buildRun(4, "success")],
+		runsAt: () => [read, buildRival(9, null, "2026-12-02T19:32:00Z")],
+	});
+	expect(await queueOf(base).verdict(BASE, SHA)).toEqual({
+		kind: "green",
+		run: 4,
+	});
+});
 
 it("reads the whole suite at a batch slot off the push run on its lander/batch-<k> ref, pushing the sha there first, a file list empty or absent (#4458, #4556, #4910)", async () => {
 	const r = queueReads([() => [buildRun(1, "success")]]);
@@ -1691,6 +1746,7 @@ it("pushes and reads lander/batch-<k> and lander/iso-suite-* runs through git an
 				headSha: iso,
 				headBranch: "lander/iso-suite-0",
 				event: "workflow_dispatch",
+				startedAt: STARTED,
 			},
 		],
 		suite: [
@@ -2246,6 +2302,42 @@ describe("the adopter tester's live adapters", () => {
 		tmp = repo;
 	});
 
+	it("reads a batch green as unknown where a run at the sha on another branch and event started later and failed, as main's ruleset reads it (#6417)", async () => {
+		const sha = execFileSync("git", ["rev-parse", "HEAD"], {
+			cwd: repo,
+			encoding: "utf8",
+		}).trim();
+		stubGh(repo, {
+			stub: "adopter",
+			list: [
+				{
+					...buildRun(5, "success"),
+					headSha: sha,
+					...buildPushTo("lander/batch-0"),
+				},
+				{
+					...buildRun(3, "failure", { attempt: 2 }),
+					headSha: sha,
+					headBranch: "main",
+					event: "schedule",
+					startedAt: "2026-12-02T19:30:00Z",
+				},
+			],
+		});
+		const tester = adopterTester({
+			root: repo,
+			fallback: { verdict: async () => ({ kind: "green" }) },
+			say: noop,
+			record: noop,
+			...clock(),
+		});
+		expect(await tester.verdict(BATCH0, sha)).toEqual({
+			kind: "unknown",
+			reason:
+				"run 5 passed, but run 3 at the sha, started later, ended failure, and main's ruleset reads the newest",
+		});
+	});
+
 	it("pushes, lists and dispatches the adopter's core-owned lander workflows through the live adapters (#5511)", async () => {
 		const sha = execFileSync("git", ["rev-parse", "HEAD"], {
 			cwd: repo,
@@ -2284,7 +2376,7 @@ describe("the adopter tester's live adapters", () => {
 		});
 		const argv = fs.readFileSync(argvLog, "utf8");
 		expect(argv).toContain(
-			"run list --workflow workflow-core-lander.yml --limit 100 --json databaseId,headSha,attempt,conclusion,headBranch,event",
+			"run list --workflow workflow-core-lander.yml --limit 100 --json databaseId,headSha,attempt,conclusion,headBranch,event,startedAt",
 		);
 		expect(argv).toContain("workflow run workflow-core-named-rerun.yml");
 		expect(argv).not.toMatch(/scheduled-checks\.yml| named-rerun\.yml/);
