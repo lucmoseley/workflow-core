@@ -92,6 +92,18 @@ describe("the in-scope wrapper", () => {
 		expect(r.code).toBe(9);
 	});
 
+	it("passes through a 127 the command exits with on a forwarded SIGTERM", async () => {
+		const r = await runWrapped(
+			[
+				"sh",
+				"-c",
+				'trap "exit 127" TERM; echo ready; sleep 5 >/dev/null & wait',
+			],
+			{ signal: "SIGTERM" },
+		);
+		expect(r.code).toBe(127);
+	});
+
 	it.skipIf(!managerAnswersOnce())(
 		"reads a positive memory.peak from a real user scope (skipped where no user manager answers)",
 		async () => {
