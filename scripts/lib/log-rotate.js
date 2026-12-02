@@ -27,7 +27,7 @@ const generations = (logPath) => [olderGeneration(logPath), logPath];
  * @param {unknown} e
  * @param {string} cost
  */
-function unbounded(what, e, cost) {
+function buildUnboundedWarning(what, e, cost) {
 	const err = caught(e);
 	if (err.code === "ENOENT") return null;
 	return `${what} (${err.code || err.message})${cost ? ` — ${cost}, and` : ", so"} nothing is bounding its growth`;
@@ -36,12 +36,12 @@ function unbounded(what, e, cost) {
 /**
  * @param {string} logPath
  * @param {number} readSize
- * @param {{ fs?: RotateFs, limit?: number, cost?: string }} [options]
+ * @param {{ fs?: RotateFs, limit?: number, cost: string }} options
  */
 function rotateLog(
 	logPath,
 	readSize,
-	{ fs = nodeFs, limit = rotateAt(), cost = "" } = {},
+	{ fs = nodeFs, limit = rotateAt(), cost },
 ) {
 	if (readSize <= limit) return null;
 	try {
@@ -49,7 +49,7 @@ function rotateLog(
 		fs.renameSync(logPath, olderGeneration(logPath));
 		return null;
 	} catch (e) {
-		return unbounded(
+		return buildUnboundedWarning(
 			`${logPath} is ${readSize} bytes and could not be rotated`,
 			e,
 			cost,
@@ -67,9 +67,13 @@ function rotateOversized(logPath, options = {}) {
 	try {
 		size = fs.statSync(logPath).size;
 	} catch (e) {
-		return unbounded(`${logPath} could not be sized for rotation`, e, "");
+		return buildUnboundedWarning(
+			`${logPath} could not be sized for rotation`,
+			e,
+			"",
+		);
 	}
-	return rotateLog(logPath, size, options);
+	return rotateLog(logPath, size, { ...options, cost: "" });
 }
 
 module.exports = { rotateLog, rotateOversized, generations };
