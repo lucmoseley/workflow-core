@@ -1281,6 +1281,23 @@ describe("scanScope", () => {
 		]);
 	});
 
+	it("drops a dated docs/data snapshot's recorded data and keeps its prose and undated data", () => {
+		const { files } = scopeIn({
+			text: map,
+			files: [
+				"docs/data/x-baseline-2030-01-02/windows.jsonl",
+				"docs/data/x-rounds-2030-01-02/rounds.json",
+				"docs/data/x-memory-2030-01-02/w1/base.csv",
+				"docs/data/x-census-2030-01-02/rates.md",
+				"docs/data/x-runs.jsonl",
+			],
+		});
+		expect(files.sort()).toEqual([
+			"docs/data/x-census-2030-01-02/rates.md",
+			"docs/data/x-runs.jsonl",
+		]);
+	});
+
 	it("exempts a file the sidecar classes binary-asset and §A's cell does not", () => {
 		const target = "scripts/lib/doc-map.js";
 		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "scanscope-sidecar-"));

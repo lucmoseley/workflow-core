@@ -358,6 +358,43 @@ describe("screen state and the repeat stop", () => {
 	});
 });
 
+describe("progress", () => {
+	const buildAct = (done: unknown, pattern = "Invoke") => ({
+		hwnd: 100,
+		path: "1",
+		pattern,
+		done,
+	});
+
+	it("keeps the highest --done of a call that came back ok", async () => {
+		const helper = createHelper({ executor: fakeExecutor().executor });
+		expect((await helper.summary()).stepsDone).toBe(0);
+		expect(await helper.run("act", buildAct(3))).toMatchObject({ ok: true });
+		expect(await helper.run("tree", { hwnd: 100, done: 2 })).toMatchObject({
+			ok: true,
+		});
+		expect((await helper.summary()).stepsDone).toBe(3);
+	});
+
+	it("records no --done on a call that failed", async () => {
+		const helper = createHelper({ executor: fakeExecutor().executor });
+		expect(await helper.run("act", buildAct(4, "Scroll"))).toMatchObject({
+			ok: false,
+		});
+		expect((await helper.summary()).stepsDone).toBe(0);
+	});
+
+	it.each([0, "two"])("refuses --done %s, running nothing", async (done) => {
+		const f = fakeExecutor();
+		const helper = createHelper({ executor: f.executor });
+		expect(await helper.run("act", buildAct(done))).toMatchObject({
+			ok: false,
+			failed: "--done is a step number from 1",
+		});
+		expect(ops(f.requests)).not.toContain("act");
+	});
+});
+
 describe("child verbs", () => {
 	it("tree passes capped depth and size and drops rectangles", async () => {
 		const f = fakeExecutor();

@@ -28,6 +28,7 @@ const helperLines = (helper: string) => [
 	"  tree --hwnd <n> [--depth <n>] [--max <n>] · act --hwnd <n> --path <p> --pattern <Invoke|Toggle|SelectionItem|SetValue|ExpandCollapse> [--value <v>]",
 	"  click --hwnd <n> --path <p> [--right] · type --hwnd <n> --text <text> · key --hwnd <n> --key <ctrl+s> · screenshot --hwnd <n>",
 	"Read the tree first and act through a pattern where the element offers one; click, type and key are the fallback. Take a screenshot only to check what the tree cannot show, and Read only the file it names.",
+	"Put `--done <n>` on the last call of each brief step n; the helper keeps the highest step whose call came back ok, which is all that survives a run cut off at its turn limit.",
 	"A reply with `refused` is final for that act: refused_helper and repeat_screen end the run with that stopReason; founder_active means wait about 10 s.",
 ];
 
@@ -56,10 +57,13 @@ export const desktopStandingLines = (helper: string, browser: boolean) =>
 
 const STOP_REASON_SET = new Set<unknown>(STOP_REASONS);
 
-function parseReport(
-	text: unknown,
-): { report: Record<string, unknown> } | { why: string } {
-	if (typeof text !== "string") return { why: "the child gave no report" };
+type ParsedReport =
+	| { report: Record<string, unknown> }
+	| { why: string; absent: boolean };
+
+function parseReport(text: unknown): ParsedReport {
+	if (typeof text !== "string")
+		return { why: "the child gave no report", absent: true };
 	const trimmed = text.trim().replace(/^```(?:json)?/, "");
 	const body = (
 		trimmed.endsWith("```") ? trimmed.slice(0, -3) : trimmed
@@ -69,14 +73,19 @@ function parseReport(
 		undefined,
 	);
 	const report = asObject(parsed);
-	if (!report) return { why: "the child's report was not one JSON object" };
+	if (!report)
+		return { why: "the child's report was not one JSON object", absent: false };
 	if (!STOP_REASON_SET.has(report.stopReason))
 		return {
 			why: `the child's stopReason ${JSON.stringify(report.stopReason)} is not one of ${STOP_REASONS.join(", ")}`,
+			absent: false,
 		};
 	const steps = report.stepsDone;
 	if (typeof steps !== "number" || !Number.isInteger(steps) || steps < 0)
-		return { why: "the child's stepsDone is not a whole number" };
+		return {
+			why: "the child's stepsDone is not a whole number",
+			absent: false,
+		};
 	return { report };
 }
 
@@ -96,24 +105,26 @@ const forcedStop = (summary: DesktopSummary) => {
 	return {};
 };
 
+function resultOf(read: ParsedReport, summary: DesktopSummary) {
+	const helperFacts = {
+		...forcedStop(summary),
+		screenshot: summary.screenshot,
+	};
+	if ("report" in read) return { ...read.report, ...helperFacts };
+	if (!read.absent) return null;
+	return { stepsDone: summary.stepsDone, ...helperFacts };
+}
+
 export function desktopOutcome(end: DesktopEnd) {
 	const { sessionId, row, summary } = end;
 	const said = [...end.said];
 	let out: Record<string, unknown>;
+	let reported = false;
 	if (row) {
 		const read = parseReport(row.result);
 		if ("why" in read) said.push(read.why);
-		out = {
-			...row,
-			result:
-				"report" in read
-					? {
-							...read.report,
-							...forcedStop(summary),
-							screenshot: summary.screenshot,
-						}
-					: null,
-		};
+		reported = "report" in read;
+		out = { ...row, result: resultOf(read, summary) };
 	} else out = launcherRow(launcherEnd(end));
 	said.push(...summary.notes);
 	if (summary.windowsLeftOpen.length > 0)
@@ -125,7 +136,7 @@ export function desktopOutcome(end: DesktopEnd) {
 	return {
 		stdout: `${JSON.stringify({ ...out, sessionId, windowsLeftOpen: summary.windowsLeftOpen, notes })}\n`,
 		stderr: notes.map((line) => `${line}\n`).join(""),
-		exit: out.result && out.is_error !== true ? 0 : 1,
+		exit: reported && out.is_error !== true ? 0 : 1,
 	};
 }
 

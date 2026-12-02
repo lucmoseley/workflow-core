@@ -59,8 +59,7 @@ const buildUntrustedWhy = ({ seat, root }) =>
 	`${UNTRUSTED_PREFIX}${buildSeatName(seat)}: run \`cd ${shellQuote(root)} && CLAUDE_CONFIG_DIR=${shellQuote(seat)} claude\` once and accept the trust prompt`;
 
 /**
- * @typedef {import("./frontier-order.js").FrontierRow & {root: string,
- *   takes: string[], labels: string[], parkedAt?: string|null,
+ * @typedef {import("./shortlist-parse.js").ShortlistRow & {root: string,
  *   writeSet?: string[], heldBy?: HeldBy}} MergedRow
  */
 /** @typedef {{paths: string[], session: string, sessionId: string|null}} HeldBy */
