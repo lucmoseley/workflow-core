@@ -592,7 +592,7 @@ describe("the write-set cache", () => {
 
 	const readLog = () =>
 		fs
-			.readFileSync(path.join(kit.repoRoot as string, LOG_SUBPATH), "utf8")
+			.readFileSync(path.join(present(kit.repoRoot), LOG_SUBPATH), "utf8")
 			.trim()
 			.split("\n")
 			.map((l) => JSON.parse(l));
@@ -621,7 +621,7 @@ describe("the write-set cache", () => {
 		expect(lines[1].putsSinceLastRun).toBe(1);
 	});
 
-	const logFile = () => path.join(kit.repoRoot as string, LOG_SUBPATH);
+	const logFile = () => path.join(present(kit.repoRoot), LOG_SUBPATH);
 
 	it("writes no line under --no-log", async () => {
 		const r = await here({ issues: [{ number: 1, body: "one" }] }, [
@@ -847,7 +847,7 @@ describe("the selection marker that arms guard-selection-sum.js (mantahostels#84
 			printed,
 			"the run must print a slot count to compare against",
 		).not.toBeNull();
-		expect(marker()?.slots).toBe(Number((printed as RegExpMatchArray)[1]));
+		expect(marker()?.slots).toBe(Number(present(printed)[1]));
 	});
 
 	it("mints nothing under --no-log", async () => {
