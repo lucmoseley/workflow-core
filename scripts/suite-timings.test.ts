@@ -65,7 +65,7 @@ describe("extract", () => {
 		expect(`${r.stdout}${r.stderr}`).toContain("2 files → ");
 		expect(`${r.stdout}${r.stderr}`).toContain("file-seconds: 4");
 		expect(readFileSync(target, "utf8")).toBe(
-			"# sha: abc\nfile,seconds,tests,status,skipped\na.test.ts,3.00,1,passed,0\nb.test.ts,1.00,1,passed,0\n",
+			"# sha: abc\nfile,seconds,tests,status,notRun\na.test.ts,3.00,1,passed,\nb.test.ts,1.00,1,passed,\n",
 		);
 	});
 
@@ -88,7 +88,7 @@ describe("extract", () => {
 		const r = run("extract", reports, target);
 		expect(r.status).toBe(0);
 		expect(readFileSync(target, "utf8")).toBe(
-			"file,seconds,tests,status,skipped\npackage.json,3.00,1,passed,0\nscripts/suite-timings.js,1.00,1,passed,0\n",
+			"file,seconds,tests,status,notRun\npackage.json,3.00,1,passed,\nscripts/suite-timings.js,1.00,1,passed,\n",
 		);
 	});
 
@@ -105,7 +105,7 @@ describe("extract", () => {
 		const target = join(dir, "out.csv");
 		expect(run("extract", source, target).status).toBe(0);
 		expect(readFileSync(target, "utf8")).toBe(
-			"file,seconds,tests,status,skipped\npackage.json,3.00,1,passed,0\nscripts/suite-timings.test.ts,1.00,1,passed,0\n",
+			"file,seconds,tests,status,notRun\npackage.json,3.00,1,passed,\nscripts/suite-timings.test.ts,1.00,1,passed,\n",
 		);
 	});
 
@@ -154,7 +154,7 @@ describe("shares", () => {
 describe("latest (#4574)", () => {
 	const Planning = "900";
 	const Created = "2026-11-06T10:00:00Z";
-	const Empty = "# run: none\nfile,seconds,tests,status,skipped\n";
+	const Empty = "# run: none\nfile,seconds,tests,status,notRun\n";
 
 	const serveGh = installGhStubServer(`const fs = require("node:fs");
 const path = require("node:path");
@@ -242,7 +242,7 @@ exit(1);`);
 		expect(r.status).toBe(0);
 		expect(`${r.stdout}${r.stderr}`).toContain("1 files from run 2 → ");
 		expect(readFileSync(target, "utf8")).toBe(
-			"# run: 2\n# sha: sha2\nfile,seconds,tests,status,skipped\npackage.json,2.00,1,passed,0\n",
+			"# run: 2\n# sha: sha2\nfile,seconds,tests,status,notRun\npackage.json,2.00,1,passed,\n",
 		);
 	});
 
