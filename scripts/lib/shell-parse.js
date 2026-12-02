@@ -63,6 +63,7 @@ const JOIN = Object.freeze({
 	BACKGROUND: "b",
 	OPEN: "(",
 	AFTER_CLOSE: ")",
+	ARM_END: "c",
 });
 
 /** @typedef {typeof JOIN[keyof typeof JOIN]} Join */
@@ -144,6 +145,7 @@ function flatten(text, mark = false, ops = false) {
 				? `\n${SCOPE_MARK}${b}\n${ops && b === "(" ? `${OP_MARK}${JOIN.OPEN}` : ""}`
 				: "\n",
 		)
+		.replace(/;;&?|;&/g, join(JOIN.ARM_END))
 		.replace(/;/g, join(JOIN.SEMI))
 		.replace(/\|&?/g, join(JOIN.PIPE))
 		.replace(/&/g, join(JOIN.BACKGROUND));
@@ -319,10 +321,10 @@ function parseTarget(rest, words, i) {
 	return { target, w: "", next: i + 1 };
 }
 
-/** @typedef {{ spans: string[], subshellNext: boolean }} SegmentPlace */
+/** @typedef {{ spans: string[], subshellNext: boolean, caseWord: boolean }} SegmentPlace */
 
 /** @type {SegmentPlace} */
-const UNPLACED_SEGMENT = { spans: [], subshellNext: false };
+const UNPLACED_SEGMENT = { spans: [], subshellNext: false, caseWord: false };
 
 /**
  * @param {string} segment
@@ -340,10 +342,11 @@ function commandWords(
 		tokens.map((t) => t.index),
 		noRedirects,
 	);
-	const assignStart = bare
-		? 0
-		: skipReserved(words, leadingClosers(words).at, place);
-	if (HEADER_OPENERS.has(words[assignStart] ?? ""))
+	const assignStart =
+		bare || place.caseWord
+			? 0
+			: skipReserved(words, leadingClosers(words).at, place);
+	if (place.caseWord || HEADER_OPENERS.has(words[assignStart] ?? ""))
 		return {
 			words,
 			starts,
@@ -977,11 +980,11 @@ function lookupVar(name, scope, mode = "strict") {
 		if (val === undefined) return isProvablyEmpty(name, 0, scope) ? "" : null;
 	}
 	if (val === undefined || val === "") return null;
-	return readValue(val, scope, mode);
+	return literalValue(val, scope, mode);
 }
 
 /** @param {string} val @param {Scope} scope @param {ExpandMode} mode */
-function readValue(val, scope, mode) {
+function literalValue(val, scope, mode) {
 	if (mode === "strict") return /[$`'";|&()<>*?\s]/.test(val) ? null : val;
 	if (/[$`'";|&()<>*?[\r\v\f]/.test(val)) return null;
 	return mode === "split" && setsIfs(scope) ? null : val;
@@ -1221,11 +1224,10 @@ const newWalk = (parsed, vars, cwd, emptyUnset) => ({
  */
 function eachSegment(walk, fn) {
 	walk.parsed.segments.forEach((segment, segIdx) => {
+		const place = buildSegmentPlace(walk.parsed, segIdx);
+		if (place.caseWord && segment.startsWith(SCOPE_MARK)) return;
 		if (arithScope(walk, segment)) return;
-		const cw = commandWords(segment, {
-			noRedirects: walk.noRedirects,
-			place: buildSegmentPlace(walk.parsed, segIdx),
-		});
+		const cw = commandWords(segment, { noRedirects: walk.noRedirects, place });
 		if (!runsApart(walk.parsed, segIdx)) harvestSegment(walk, cw, segIdx);
 		fn(segment, cw, segIdx);
 	});
@@ -2352,7 +2354,130 @@ const isSubshellNext = ({ segments, lifted }, segIdx) =>
 const buildSegmentPlace = (parsed, segIdx) => ({
 	spans: parsed.spans,
 	subshellNext: isSubshellNext(parsed, segIdx),
+	caseWord: caseWordMarks(parsed)[segIdx] ?? false,
 });
+
+/** @type {WeakMap<Parsed, boolean[]>} */
+const caseWordMemo = new WeakMap();
+
+/**
+ * @typedef {object} CaseFrame
+ * @property {number} depth
+ * @property {"header" | "pattern" | "arm"} at
+ * @property {boolean} subjectRead
+ * @property {boolean} atListStart
+ * @property {number} openGlobs
+ */
+
+/** @typedef {{ cases: CaseFrame[], depth: number, commandNext: boolean }} CaseScan */
+
+const SUBSTITUTION_SIGIL = /[$<>]$/;
+
+const EXTGLOB_SIGIL = /[@!?*+]$/;
+
+/** @param {Parsed} parsed @returns {boolean[]} */
+function caseWordMarks(parsed) {
+	const known = caseWordMemo.get(parsed);
+	if (known) return known;
+	const { segments, joins } = parsed;
+	/** @type {CaseScan} */
+	const scan = { cases: [], depth: 0, commandNext: false };
+	const marks = segments.map((segment, i) => {
+		const startsCommand = scan.commandNext;
+		scan.commandNext = false;
+		if (segment === SCOPE_OPEN) return patternOpen(scan, segments[i - 1] ?? "");
+		if (segment === SCOPE_CLOSE)
+			return patternClose(scan, isFunctionParens(segments, i - 2, i));
+		const own = ownCase(scan);
+		if (own?.at === "arm" && joins[i] === JOIN.ARM_END) {
+			own.at = "pattern";
+			own.atListStart = true;
+		}
+		if (own && own.at !== "arm") {
+			const glued = joins[i] === JOIN.AFTER_CLOSE && /^\S/.test(segment);
+			return stepCaseWords(scan, segment.trim().split(/\s+/), glued);
+		}
+		if (joins[i] !== JOIN.AFTER_CLOSE || startsCommand)
+			caseCommand(scan, segment);
+		return false;
+	});
+	caseWordMemo.set(parsed, marks);
+	return marks;
+}
+
+/** @param {CaseScan} scan */
+function ownCase({ cases, depth }) {
+	const top = cases.at(-1);
+	return top?.depth === depth ? top : undefined;
+}
+
+/** @param {CaseScan} scan @param {string} before */
+function patternOpen(scan, before) {
+	const own = ownCase(scan);
+	if (own?.at !== "pattern" || SUBSTITUTION_SIGIL.test(before)) {
+		scan.depth++;
+		return false;
+	}
+	if (EXTGLOB_SIGIL.test(before)) own.openGlobs++;
+	own.atListStart = false;
+	return true;
+}
+
+/** @param {CaseScan} scan @param {boolean} bodyNext */
+function patternClose(scan, bodyNext) {
+	const own = ownCase(scan);
+	if (own?.at === "pattern") {
+		if (own.openGlobs > 0) own.openGlobs--;
+		else {
+			own.at = "arm";
+			scan.commandNext = true;
+		}
+		return true;
+	}
+	scan.depth = Math.max(0, scan.depth - 1);
+	scan.commandNext = bodyNext;
+	while (scan.cases.some(({ depth }) => depth > scan.depth)) scan.cases.pop();
+	return false;
+}
+
+/** @param {CaseScan} scan @param {string[]} words @param {boolean} gluedFirst */
+function stepCaseWords(scan, words, gluedFirst) {
+	const own = ownCase(scan);
+	if (!own) return false;
+	for (const [n, word] of words.entries()) {
+		if (word === "") continue;
+		if (own.at === "header") {
+			const opens =
+				own.subjectRead && word === "in" && !(gluedFirst && n === 0);
+			if (opens) own.at = "pattern";
+			own.atListStart = opens;
+			own.subjectRead = true;
+			continue;
+		}
+		if (own.atListStart && word === "esac") {
+			scan.cases.pop();
+			return false;
+		}
+		own.atListStart = false;
+	}
+	return true;
+}
+
+/** @param {CaseScan} scan @param {string} segment */
+function caseCommand(scan, segment) {
+	const { closes, opens, words } = compoundWords(segment);
+	for (const closer of closes)
+		if (closer === "esac" && ownCase(scan)) scan.cases.pop();
+	if (opens.at(-1) !== "case") return;
+	scan.cases.push({
+		depth: scan.depth,
+		at: "header",
+		subjectRead: false,
+		atListStart: false,
+		openGlobs: 0,
+	});
+	stepCaseWords(scan, words.slice(1), false);
+}
 
 /** @param {string} word */
 function closerOf(word) {
@@ -2403,7 +2528,7 @@ function compoundWords(segment) {
 	);
 	const [head = ""] = words;
 	if (HEADER_OPENERS.has(head)) opens.push(head);
-	return { closes, opens, defines: defines || head === "function" };
+	return { closes, opens, defines: defines || head === "function", words };
 }
 
 /** @param {string[]} segments @param {number} at */
@@ -2427,11 +2552,17 @@ function isFunctionParens(segments, from, to) {
 const FUNCTION_NAME = /^[^\s$=<>|&;`'"]+$/;
 
 /** @param {Parsed} parsed @returns {boolean[]} */
-function commandStarts({ segments, joins }) {
+function commandStarts(parsed) {
+	const { segments, joins } = parsed;
+	const caseWords = caseWordMarks(parsed);
 	/** @type {{ from: number, holds: boolean }[]} */
 	const brackets = [];
 	let afterBracket = false;
 	return segments.map((segment, i) => {
+		if (caseWords[i]) {
+			afterBracket = false;
+			return false;
+		}
 		if (segment === SCOPE_OPEN) {
 			brackets.push({ from: i, holds: holdsCommands(segments, i) });
 			return false;
