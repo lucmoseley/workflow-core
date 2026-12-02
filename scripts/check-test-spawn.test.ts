@@ -46,10 +46,10 @@ describe("check-test-spawn", () => {
 		const r = run();
 		expect(r.status).toBe(1);
 		expect(r.out).toContain(
-			"3 spawn(s) of node on the program under test: scripts/a.test.ts:2, scripts/lib/c.test.js:1, .claude/skills/x/b.test.ts:1.",
+			"3 spawn(s) of node: scripts/a.test.ts:2, scripts/lib/c.test.js:1, .claude/skills/x/b.test.ts:1.",
 		);
 		expect(r.out).toContain(
-			"Fix: run it through `runInProcess` in the plugin's scripts/lib/run-in-process.js, `runInProcessAsync` for an async entry, as its header's contract states; or,",
+			"Fix: run it through `runInProcess` in the plugin's scripts/lib/run-in-process.js, `runInProcessAsync` for an async entry, as its header's contract states, or call inline code's module in the test itself; or,",
 		);
 		expect(r.out).toContain(
 			'where §X3 keeps a spawn, call it through scripts/lib/kept-spawn.js as `keptSpawn("<reason>").spawnSync(process.execPath, …)` (or .spawn, .execFile, .execFileSync, which a fork or exec of node is rewritten as), the reason one of timeout, signal, concurrent, fd, boundary (#5483).',
@@ -89,12 +89,32 @@ describe("check-test-spawn", () => {
 		expect(r.out).toContain(": scripts/a.test.ts:1, scripts/b.test.ts:1.");
 	});
 
-	it("passes runInProcess, inline code, a spawn named in a comment or a string, and a non-test file", () => {
-		test("scripts/a.test.ts", IN_PROCESS);
+	it("FAILs a spawn of node on inline code (#6298)", () => {
+		test("scripts/a.test.ts", 'spawnSync(process.execPath, ["-e", driver]);\n');
 		test(
 			"scripts/b.test.ts",
-			'spawnSync("node", ["-e", CODE]);\nexecFileSync(process.execPath, ["--no-warnings", "--eval", CODE]);\nexecSync("node --eval=1");\nexecSync("node -p 1");\n',
+			'execFileSync("node", ["--no-warnings", "--eval", CODE]);\n',
 		);
+		test("scripts/c.test.ts", 'execSync("node -p 1");\n');
+		const r = run();
+		expect(r.status).toBe(1);
+		expect(r.out).toContain(
+			": scripts/a.test.ts:1, scripts/b.test.ts:1, scripts/c.test.ts:1.",
+		);
+	});
+
+	it("passes a spawn of node on inline code called through keptSpawn (#6298)", () => {
+		test(
+			"scripts/a.test.ts",
+			'keptSpawn("boundary").spawnSync(process.execPath, ["-e", driver]);\n',
+		);
+		const r = run();
+		expect(r.status).toBe(0);
+		expect(r.out).toContain("OK: 1 test file(s), none spawning node");
+	});
+
+	it("passes runInProcess, a spawn named in a comment or a string, and a non-test file", () => {
+		test("scripts/a.test.ts", IN_PROCESS);
 		test(
 			"scripts/c.test.ts",
 			`/* ${SPAWN} */\n// ${SPAWN}const s = '${SPAWN.trim()}';\n`,
@@ -103,7 +123,7 @@ describe("check-test-spawn", () => {
 		const r = run();
 		expect(r.status).toBe(0);
 		expect(r.out).toContain(
-			"OK: 3 test file(s), none spawning node on the program under test without a stated reason.",
+			"OK: 2 test file(s), none spawning node without a stated reason.",
 		);
 	});
 

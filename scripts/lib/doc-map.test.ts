@@ -64,6 +64,7 @@ import {
 	writeSidecar,
 } from "./doc-map-testkit.ts";
 import { defineTemplate } from "./git-fixture.ts";
+import { keptSpawn } from "./kept-spawn.js";
 
 const gitAt = (at: string, ...args: string[]) =>
 	execFileSync("git", args, { cwd: at, encoding: "utf8" });
@@ -308,7 +309,7 @@ const scopeIn = (opts: {
 			fs.mkdirSync(path.join(dir, "docs"), { recursive: true });
 			writeSidecar(path.join(dir, "docs", CLASSES_FILE), opts.sidecar);
 		}
-		const out = execFileSync(
+		const out = keptSpawn("boundary").execFileSync(
 			process.execPath,
 			[
 				"-e",

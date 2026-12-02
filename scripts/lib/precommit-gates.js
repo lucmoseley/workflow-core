@@ -490,10 +490,10 @@ const GATES = [
 		indexOnly: true,
 		kind: "checker",
 		staged: "scripts/a.test.ts",
-		refusals: ["spawns node on the program under test"],
+		refusals: ["spawns node"],
 		identity: ["severity", "tag", "file", "call", "nth"],
 		notice: {
-			scope: "every test's spawn of node on the program under test",
+			scope: "every test's spawn of node",
 			cite: "(#3458)",
 			cost: "refuses every other session's commit staging a test until that spawn runs in-process or states why",
 		},

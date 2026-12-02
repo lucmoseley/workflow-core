@@ -7,6 +7,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { coreFile } from "./lib/core-path-testkit.ts";
 import { defineTemplate } from "./lib/git-fixture.ts";
+import { keptSpawn } from "./lib/kept-spawn.js";
 import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 
@@ -198,7 +199,7 @@ const run = (f: Fixture) => {
 
 const sweepStillRedOf = (f: Fixture) =>
 	JSON.parse(
-		execFileSync(
+		keptSpawn("boundary").execFileSync(
 			"node",
 			[
 				"-e",
@@ -641,7 +642,7 @@ describe("de-duplication", () => {
 describe("ciStillRed", () => {
 	const stillRed = (sweeps: Sweep[]) => {
 		const f = fixture({ commits: 1, sweeps });
-		const out = execFileSync(
+		const out = keptSpawn("boundary").execFileSync(
 			"node",
 			[
 				"-e",
@@ -676,7 +677,7 @@ describe("ciStillRed", () => {
 				{ name: "Document guards", conclusion: "failure" },
 			]),
 		);
-		const out = execFileSync(
+		const out = keptSpawn("boundary").execFileSync(
 			"node",
 			[
 				"-e",

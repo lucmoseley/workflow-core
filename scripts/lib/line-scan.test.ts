@@ -1,7 +1,7 @@
 // @vitest-environment node
 
-import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
+import { keptSpawn } from "./kept-spawn.js";
 import {
 	parseProgramRuns,
 	parseProgramVars,
@@ -181,7 +181,7 @@ describe("a long line of heads that reach nothing", () => {
 		["parseProgramVars", "node", "node $-\r".repeat(VAR_HEADS)],
 		["parseProgramRuns", "sh", 'sh "$/a '.repeat(RUN_HEADS)],
 	])("%s reads a line of %s heads in linear time", (name, _runner, text) => {
-		const r = spawnSync(
+		const r = keptSpawn("timeout").spawnSync(
 			process.execPath,
 			[
 				"-e",

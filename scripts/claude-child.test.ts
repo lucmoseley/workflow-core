@@ -964,7 +964,7 @@ describe("chrome-close", () => {
 		it("skips a record another closer holds", () => {
 			writeRecordFile();
 			resumeWith([CLOSED_ROW, buildResultRow()]);
-			const holder = spawn(
+			const holder = keptSpawn("concurrent").spawn(
 				process.execPath,
 				["-e", "setTimeout(() => {}, 20000)", "claude-child.js"],
 				{ stdio: "ignore" },

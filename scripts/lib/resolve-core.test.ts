@@ -29,7 +29,7 @@ function resolveInPlainShell(
 	const script = `process.stdout.write(require(${JSON.stringify(
 		path.join(__dirname, "resolve-core.js"),
 	)}).resolveCore(${root ? JSON.stringify({ root }) : ""}))`;
-	return execFileSync(process.execPath, ["-e", script], {
+	return keptSpawn("boundary").execFileSync(process.execPath, ["-e", script], {
 		cwd,
 		env: { PATH: process.env.PATH, HOME: home, ...env },
 		encoding: "utf8",
