@@ -4,6 +4,7 @@ import {
 	type CutShort,
 	type Ended,
 	launcherEnd,
+	launcherNotes,
 	launcherRow,
 	NO_FILE_URL_LINE,
 	NO_FORM_LINE,
@@ -146,14 +147,7 @@ export function desktopOutcome(end: DesktopEnd) {
 }
 
 function endNotes({ row, ending }: DesktopEnd): string[] {
-	if (ending.kind === "failed") return [ending.why];
 	if (ending.kind === "killed")
 		return [`the launcher was killed by ${ending.signal}.`];
-	if (ending.cappedAtMs !== undefined)
-		return [
-			row
-				? `the child was interrupted at its ${ending.cappedAtMs} ms limit.`
-				: `the child gave no result row after its interrupt at its ${ending.cappedAtMs} ms limit, and was stopped.`,
-		];
-	return row ? [] : ["the child ended with no result row."];
+	return launcherNotes(row, ending);
 }

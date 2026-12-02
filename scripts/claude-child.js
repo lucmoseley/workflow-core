@@ -233,6 +233,7 @@ function recordChild(record, pid, said) {
  * @typedef {import("./lib/chrome-child.js").Ended} Ended
  * @typedef {Record<string, unknown>} Row
  * @typedef {ReturnType<typeof startStreamChild>} StreamRun
+ * @typedef {{stdout: string, stderr: string, exit: number}} Outcome
  */
 
 /**
@@ -243,13 +244,13 @@ function recordChild(record, pid, said) {
  *   args: string[],
  *   opts: import("node:child_process").SpawnOptions,
  *   prompt: string,
- *   capMs: number,
+ *   limitMs: number,
  *   onRow: (row: Row) => void,
  *   setup: () => Promise<string | null>,
  *   spawned: (pid: number) => void,
  *   afterTurn: (run: StreamRun, first: {row: Row | undefined,
  *     cappedAtMs: number | undefined}) => Promise<E>,
- *   report: (ending: CutShort | E, row: Row | undefined) => void | Promise<void>,
+ *   report: (ending: CutShort | E, row: Row | undefined) => Outcome | Promise<Outcome>,
  * }} StreamChild
  */
 
@@ -263,11 +264,20 @@ async function runStreamChild(child) {
 	/** @type {Row | undefined} */
 	let row;
 	let reported = false;
+	/** @param {Outcome} out */
+	const print = (out) => {
+		writeFd(2, out.stderr);
+		writeFd(1, out.stdout);
+		process.exitCode = out.exit;
+	};
 	/** @param {CutShort | E} ending */
 	const report = (ending) => {
-		if (reported) return;
+		if (reported) return null;
 		reported = true;
-		return child.report(ending, row);
+		const out = child.report(ending, row);
+		if (out instanceof Promise) return out.then(print);
+		print(out);
+		return null;
 	};
 	/** @param {CutShort} ending */
 	const cut = (ending) => {
@@ -298,31 +308,42 @@ async function runStreamChild(child) {
 		});
 	run.send(child.prompt);
 	const first = await run.turn({
-		capMs: child.capMs,
+		capMs: child.limitMs,
 		graceMs: closeCaps().graceMs,
 	});
 	row = first.result;
 	const ended = await child.afterTurn(run, {
 		row,
-		cappedAtMs: first.capped ? child.capMs : undefined,
+		cappedAtMs: first.capped ? child.limitMs : undefined,
 	});
 	await report(ended);
 }
 
 /**
- * @param {{bin: string, args: string[], env: NodeJS.ProcessEnv, seat: string,
- *   prompt: string, capMs: number, handOver: boolean,
- *   notes: readonly string[]}} launch
- * @returns {StreamChild<import("./lib/chrome-child.js").ChromeEnded>}
+ * @typedef {import("./lib/chrome-child.js").OpenTab} OpenTab
+ * @typedef {import("./lib/chrome-child.js").ChromeEnded
+ *   & {left: OpenTab[], held: OpenTab[]}} ChromeRan
  */
-function chromeChild({ bin, args, env, seat, prompt, capMs, handOver, notes }) {
+
+/**
+ * @param {{bin: string, args: string[], env: NodeJS.ProcessEnv, seat: string,
+ *   prompt: string, limitMs: number, handOver: boolean,
+ *   notes: readonly string[]}} launch
+ * @returns {StreamChild<ChromeRan>}
+ */
+function chromeChild({
+	bin,
+	args,
+	env,
+	seat,
+	prompt,
+	limitMs,
+	handOver,
+	notes,
+}) {
 	const sessionId = crypto.randomUUID();
 	const said = [...notes];
 	const tally = createTabTally();
-	/** @type {import("./lib/chrome-child.js").OpenTab[]} */
-	let left = [];
-	/** @type {import("./lib/chrome-child.js").OpenTab[]} */
-	let held = [];
 	/** @type {ChildRecord | undefined} */
 	let record;
 
@@ -345,15 +366,15 @@ function chromeChild({ bin, args, env, seat, prompt, capMs, handOver, notes }) {
 	const stopUnread = async (run) => {
 		const end = await stopOrWait(run);
 		// #5352
-		left = keep();
+		const left = keep();
 		if (left.length === 0 && end.status === 0 && !end.signal)
 			deleteRecord(sessionId);
-		return end;
+		return { ...end, left, held: [] };
 	};
 
 	/** @param {StreamRun} run */
 	const closeTabs = async (run) => {
-		left = tally.left();
+		let left = tally.left();
 		if (left.length > 0 && !run.gone && !(handOver && left.length === 1)) {
 			run.send(handOver ? TRIM_PROMPT : CLOSE_PROMPT);
 			await run.turn(closeCaps());
@@ -362,21 +383,32 @@ function chromeChild({ bin, args, env, seat, prompt, capMs, handOver, notes }) {
 		if (left.length === 0) {
 			const [status, signal] = await run.finish();
 			deleteRecord(sessionId);
-			return { status, signal, stopped: false };
+			return { status, signal, stopped: false, left, held: [] };
 		}
 		const end = await stopOrWait(run);
 		if (!handOver) {
 			keep();
-			return end;
+			return { ...end, left, held: [] };
 		}
 		const heldTab = left.at(-1);
 		keep({
 			heldSince: stamp(),
 			...(heldTab ? { heldTab } : {}),
 		});
-		held = left;
-		left = [];
-		return end;
+		return { ...end, left: [], held: left };
+	};
+
+	const trapped = () => {
+		const left = keep();
+		try {
+			startTrapCloser(sessionId);
+		} catch (e) {
+			// #5386
+			said.push(
+				`no closer started (${caught(e).message}); the next session-start sweep closes the tabs.`,
+			);
+		}
+		return left;
 	};
 
 	return {
@@ -385,7 +417,7 @@ function chromeChild({ bin, args, env, seat, prompt, capMs, handOver, notes }) {
 		args,
 		opts: { env },
 		prompt,
-		capMs,
+		limitMs,
 		onRow: (row) => tally.read(row),
 		async setup() {
 			try {
@@ -404,18 +436,11 @@ function chromeChild({ bin, args, env, seat, prompt, capMs, handOver, notes }) {
 		},
 		report(ending, row) {
 			if (ending.kind === "failed" && record) deleteRecord(sessionId);
-			if (ending.kind === "killed") {
-				left = keep();
-				try {
-					startTrapCloser(sessionId);
-				} catch (e) {
-					// #5386
-					said.push(
-						`no closer started (${caught(e).message}); the next session-start sweep closes the tabs.`,
-					);
-				}
-			}
-			const out = chromeOutcome({
+			const { left, held } =
+				ending.kind === "ended"
+					? ending
+					: { left: ending.kind === "killed" ? trapped() : [], held: [] };
+			return chromeOutcome({
 				sessionId,
 				row,
 				left,
@@ -424,9 +449,6 @@ function chromeChild({ bin, args, env, seat, prompt, capMs, handOver, notes }) {
 				said,
 				closeCommand: `node ${scriptPath("claude-child.js")} chrome-close --session ${sessionId}`,
 			});
-			writeFd(2, out.stderr);
-			writeFd(1, out.stdout);
-			process.exitCode = out.exit;
 		},
 	};
 }
@@ -542,7 +564,7 @@ async function launchChrome(seat, flags) {
 			env,
 			seat,
 			prompt,
-			capMs:
+			limitMs:
 				Number(process.env.WFC_CHROME_CHILD_LIMIT_MS) ||
 				CHROME_TIMEOUT_MS_A_PAGE * pages,
 			handOver,
@@ -595,28 +617,22 @@ const desktopSocket = (runId) =>
 	path.join(readyDir("desktop-sock"), `${runId}.sock`);
 
 /**
- * @param {string} seat
- * @param {Record<string, string | true>} flags
+ * @param {{launch: import("./lib/chrome-close.js").Launch, runDir: string,
+ *   socket: string, screens: number, profile: string | null,
+ *   prompt: string}} desktop
+ * @returns {StreamChild<Ended>}
  */
-async function launchDesktop(seat, flags) {
-	const screens = countOrFail("--screens", flags["--screens"], MAX_SCREENS);
-	const prompt = promptOrFail(flags["--prompt-file"]);
-	const profile = profileOrFail(flags["--browser-profile"]);
-	const runId = crypto.randomBytes(6).toString("hex");
-	const runDir = desktopRunDir(runId);
-	const launch = seatLaunch(seat, runDir);
-	if (typeof launch === "string") return fail(launch, 2);
+function desktopChild({ launch, runDir, socket, screens, profile, prompt }) {
 	const helperWord = shellQuote(path.join(__dirname, "desktop-helper.mts"));
 	const { maxTurns: turns, limitMs } = desktopLimits(screens);
-	const sessionId = crypto.randomUUID();
 	/** @type {Awaited<ReturnType<typeof startExecutor>> | undefined} */
 	let executor;
 	/** @type {ReturnType<typeof createHelper> | undefined} */
 	let helper;
 	/** @type {{close: () => Promise<void>} | undefined} */
 	let server;
-	const socket = desktopSocket(runId);
-	return runStreamChild({
+	const sessionId = crypto.randomUUID();
+	return {
 		sessionId,
 		bin: launch.bin,
 		args: [
@@ -645,7 +661,7 @@ async function launchDesktop(seat, flags) {
 			cwd: runDir,
 		},
 		prompt,
-		capMs: Number(process.env.WFC_DESKTOP_CHILD_LIMIT_MS) || limitMs,
+		limitMs: Number(process.env.WFC_DESKTOP_CHILD_LIMIT_MS) || limitMs,
 		onRow: noop,
 		async setup() {
 			try {
@@ -674,12 +690,33 @@ async function launchDesktop(seat, flags) {
 			await server?.close();
 			executor?.close();
 			fs.rmSync(socket, { force: true });
-			const out = desktopOutcome({ sessionId, row, summary, ending, said: [] });
-			writeFd(2, out.stderr);
-			writeFd(1, out.stdout);
-			process.exitCode = out.exit;
+			return desktopOutcome({ sessionId, row, summary, ending, said: [] });
 		},
-	});
+	};
+}
+
+/**
+ * @param {string} seat
+ * @param {Record<string, string | true>} flags
+ */
+async function launchDesktop(seat, flags) {
+	const screens = countOrFail("--screens", flags["--screens"], MAX_SCREENS);
+	const prompt = promptOrFail(flags["--prompt-file"]);
+	const profile = profileOrFail(flags["--browser-profile"]);
+	const runId = crypto.randomBytes(6).toString("hex");
+	const runDir = desktopRunDir(runId);
+	const launch = seatLaunch(seat, runDir);
+	if (typeof launch === "string") return fail(launch, 2);
+	return runStreamChild(
+		desktopChild({
+			launch,
+			runDir,
+			socket: desktopSocket(runId),
+			screens,
+			profile,
+			prompt,
+		}),
+	);
 }
 
 /** @type {Record<string, (seat: string, flags: Record<string, string | true>) => Promise<void>>} */

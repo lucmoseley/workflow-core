@@ -232,21 +232,34 @@ function tabNotes({ sessionId, left, held, closeCommand }) {
  * @returns {string[]}
  */
 function endNotes({ sessionId, row, ending }) {
-	if (ending.kind === "failed") return [ending.why];
 	if (ending.kind === "killed")
 		return [
 			`the launcher was killed by ${ending.signal}; a closer resumes session ${sessionId} to close the child's tabs.`,
 		];
-	const { cappedAtMs, signal, stopped } = ending;
-	if (cappedAtMs !== undefined && !row)
+	if (
+		ending.kind === "ended" &&
+		ending.cappedAtMs === undefined &&
+		ending.signal &&
+		!ending.stopped
+	)
+		return [`the child was killed by ${ending.signal}.`];
+	return launcherNotes(row, ending);
+}
+
+/**
+ * @param {Record<string, unknown> | undefined} row
+ * @param {{kind: "failed", why: string} | Ended} ending
+ * @returns {string[]}
+ */
+function launcherNotes(row, ending) {
+	if (ending.kind === "failed") return [ending.why];
+	if (ending.cappedAtMs !== undefined)
 		return [
-			`the child gave no result row after its interrupt at its ${cappedAtMs} ms limit, and was stopped.`,
+			row
+				? `the child was interrupted at its ${ending.cappedAtMs} ms limit.`
+				: `the child gave no result row after its interrupt at its ${ending.cappedAtMs} ms limit, and was stopped.`,
 		];
-	if (cappedAtMs !== undefined)
-		return [`the child was interrupted at its ${cappedAtMs} ms limit.`];
-	if (signal && !stopped) return [`the child was killed by ${signal}.`];
-	if (!row) return ["the child ended with no result row."];
-	return [];
+	return row ? [] : ["the child ended with no result row."];
 }
 
 /**
@@ -276,6 +289,7 @@ module.exports = {
 	createCloseReader,
 	createTabTally,
 	launcherEnd,
+	launcherNotes,
 	launcherRow,
 	named,
 };
