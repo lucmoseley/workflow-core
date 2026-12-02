@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { defineTemplate, trioTemplate } from "./git-fixture";
+import { defineTemplate, trioTemplate } from "./git-fixture.ts";
 import { hostPackage } from "./host-package.js";
 import { scriptPath } from "./script-path.js";
 

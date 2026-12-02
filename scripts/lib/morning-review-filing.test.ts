@@ -5,16 +5,16 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { answerReversals } from "../answer-review-reversals.js";
-import { freshSandbox } from "./arbiter-testkit";
-import { checkerFake, WSL_UNREAD_ENVELOPE } from "./checker-run-fake";
-import { fileIssueFake } from "./file-issue-fake";
-import { defineTemplate, emptyRepoTemplate } from "./git-fixture";
+import { freshSandbox } from "./arbiter-testkit.ts";
+import { checkerFake, WSL_UNREAD_ENVELOPE } from "./checker-run-fake.ts";
+import { fileIssueFake } from "./file-issue-fake.ts";
+import { defineTemplate, emptyRepoTemplate } from "./git-fixture.ts";
 import { localDate } from "./local-date.js";
 import { buildReviewTitle } from "./morning-review.js";
 import { fileMorningReview } from "./morning-review-filing.js";
-import { HOUR, morningReviewFixture } from "./morning-review-fixture";
+import { HOUR, morningReviewFixture } from "./morning-review-fixture.ts";
 import { raiseHold } from "./repo-holds.js";
-import { restoreStderr, spyStderr } from "./write-fd-testkit";
+import { restoreStderr, spyStderr } from "./write-fd-testkit.ts";
 
 const sb = freshSandbox();
 

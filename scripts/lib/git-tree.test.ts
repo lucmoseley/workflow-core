@@ -3,13 +3,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { writeFaultyGit } from "./git-fault-fake";
+import { writeFaultyGit } from "./git-fault-fake.ts";
 import {
 	defineTemplate,
 	mkDirOutsideRepo,
 	mkScratchDir,
 	trioTemplate,
-} from "./git-fixture";
+} from "./git-fixture.ts";
 import { patchFiles, treeClassifier } from "./git-tree.js";
 import { shellQuote } from "./sh-quote.mts";
 

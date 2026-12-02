@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { SELF_PLUGIN_DIR } from "./core-hooks.js";
-import { cutWorktree, initGitRepo } from "./git-fixture";
+import { cutWorktree, initGitRepo } from "./git-fixture.ts";
 
 const ROOT = path.resolve(__dirname, "..", "..");
 export const SETTINGS = ".claude/settings.json";

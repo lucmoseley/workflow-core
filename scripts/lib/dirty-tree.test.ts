@@ -10,7 +10,7 @@ import {
 	readUntrackedEntries,
 	readUntrackedFiles,
 } from "./dirty-tree.js";
-import { defineTemplate } from "./git-fixture";
+import { defineTemplate } from "./git-fixture.ts";
 
 let dir: string;
 const made: string[] = [];

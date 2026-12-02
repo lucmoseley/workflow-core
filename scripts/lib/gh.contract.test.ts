@@ -26,7 +26,7 @@ import {
 	LINKS_GRAPHQL_FAKE,
 	RECORDED_SHAPES,
 	readGhAnswer,
-} from "./gh-fake";
+} from "./gh-fake.ts";
 import {
 	buildLinkReadArms,
 	buildPrintedAnswer,
@@ -34,7 +34,7 @@ import {
 	serveGhStub,
 	stubGhRoutes,
 	stubGhScript,
-} from "./gh-stub";
+} from "./gh-stub.ts";
 import { shellQuote } from "./sh-quote.mts";
 import { RELEASE_READS } from "./wsl-currency.js";
 

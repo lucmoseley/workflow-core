@@ -6,17 +6,17 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { readText } from "./lib/file-read";
-import { SEARCH_CAP } from "./lib/gh";
-import { GH_NOT_FOUND, readGhAnswer } from "./lib/gh-fake";
-import { installGhStubServer } from "./lib/gh-stub";
-import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture";
-import { runInProcess } from "./lib/run-in-process";
+import { readText } from "./lib/file-read.js";
+import { SEARCH_CAP } from "./lib/gh.js";
+import { GH_NOT_FOUND, readGhAnswer } from "./lib/gh-fake.ts";
+import { installGhStubServer } from "./lib/gh-stub.ts";
+import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 import {
 	buildBashCall,
 	transcriptRecords,
 	writeTranscript,
-} from "./lib/transcript-testkit";
+} from "./lib/transcript-testkit.ts";
 
 const SCRIPT = path.join(__dirname, "measure-outcome-review.js");
 const TRACKER = "o/t";

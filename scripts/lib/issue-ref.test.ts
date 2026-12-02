@@ -10,8 +10,8 @@ import {
 	SECTION,
 	scanIssueRefs,
 } from "./issue-ref.mts";
-import { present } from "./present-testkit";
-import { HANG_TIMEOUT_MS } from "./stop-guard-testkit";
+import { present } from "./present-testkit.ts";
+import { HANG_TIMEOUT_MS } from "./stop-guard-testkit.ts";
 
 const ARM_SECONDARY =
 	/(?:(?<![\w.&/-])|(?<=[&/]\w*[.-])|(?<=#\d+[.-])|(?<=§[A-Z]?\d+(?:\.\d+)*(?:-|\.(?!\d)|[A-Za-z_]\w*[.-])))(?:[\w.-]+)?#\d+\b|§[A-Z]?\d+(?:\.\d+)*/g;

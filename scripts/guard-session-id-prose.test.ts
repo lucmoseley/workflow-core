@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { readStopGuardBlock } from "./lib/stop-guard-testkit";
+import { readStopGuardBlock } from "./lib/stop-guard-testkit.ts";
 
 const GUARD = path.join(__dirname, "guard-session-id-prose.js");
 

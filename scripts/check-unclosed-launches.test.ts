@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { buildPrintedAnswer, stubGhRoutes } from "./lib/gh-stub";
+import { buildPrintedAnswer, stubGhRoutes } from "./lib/gh-stub.ts";
 import { runInProcessAsync } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "check-unclosed-launches.js");

@@ -3,9 +3,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { buildPrintedAnswer } from "./lib/gh-stub";
-import { Arena, installIssueStub } from "./proving-run-harness";
-import { GUARDS, guardExists } from "./proving-session-harness";
+import { buildPrintedAnswer } from "./lib/gh-stub.ts";
+import { Arena, installIssueStub } from "./proving-run-harness.ts";
+import { GUARDS, guardExists } from "./proving-session-harness.ts";
 
 const whenBuilt = (
 	guard: string,

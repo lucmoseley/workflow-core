@@ -13,11 +13,11 @@ import {
 import { pidAlive } from "./arbiter-proc.js";
 import { yieldToWhole } from "./cpu-yield.js";
 import { waitForGate } from "./gate-wait.js";
-import { mkScratchDir } from "./git-fixture";
-import { chargeMb as launchChargeMb } from "./launch-charge";
+import { mkScratchDir } from "./git-fixture.ts";
+import { chargeMb as launchChargeMb } from "./launch-charge.js";
 import { readLiveLanders } from "./local-tester.js";
 import { noop } from "./noop.js";
-import { writePsStub } from "./ps-stub";
+import { writePsStub } from "./ps-stub.ts";
 import { runInProcess } from "./run-in-process.js";
 import { resolvedFileCount, weighFiles } from "./suite-bounded.js";
 import { readGate } from "./suite-concurrency-host.js";
@@ -42,8 +42,8 @@ import {
 	SEAT_ENV,
 	turnOf,
 } from "./suite-queue.js";
-import { tscDenial } from "./tsc-slot";
-import { WHOLE_SLOT_BOUND } from "./whole-slot-bound-fixture";
+import { tscDenial } from "./tsc-slot.js";
+import { WHOLE_SLOT_BOUND } from "./whole-slot-bound-fixture.ts";
 
 const buildWeighed = (files: number | null) => ({
 	resolvedFiles: files,

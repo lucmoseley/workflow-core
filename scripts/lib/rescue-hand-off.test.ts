@@ -9,11 +9,11 @@ import {
 	gitRepo,
 	issueClaims,
 	ledger,
-} from "./arbiter-testkit";
+} from "./arbiter-testkit.ts";
 import { doneShas, handOffFaults, parseHandOff } from "./hand-off.js";
 import { BOOT_PROMPT, scriptPrompt } from "./loop-prompts.js";
-import { rescueCoreKit } from "./rescue-core-testkit";
-import { SHORT, SID, said, withTracker } from "./rescue-testkit";
+import { rescueCoreKit } from "./rescue-core-testkit.ts";
+import { SHORT, SID, said, withTracker } from "./rescue-testkit.ts";
 
 const N = 621;
 const sb = freshSandbox(withTracker);

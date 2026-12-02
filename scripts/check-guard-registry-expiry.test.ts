@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { writeFaultyGit } from "./lib/git-fault-fake";
+import { writeFaultyGit } from "./lib/git-fault-fake.ts";
 import { DISPATCH_ENTRY, MANIFEST_REL } from "./lib/guard-cores.js";
 import {
 	ANCHORS,
@@ -19,7 +19,7 @@ import {
 	run,
 	SELF_PLUGIN_HOOKS,
 	temps,
-} from "./lib/guard-registry-testkit";
+} from "./lib/guard-registry-testkit.ts";
 
 afterEach(removeTemps);
 

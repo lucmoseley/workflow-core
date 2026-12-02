@@ -13,8 +13,8 @@ import {
 	registerTempCleanup,
 	stagedRepo,
 	type TempRepo,
-} from "./lib/precommit-gate-harness";
-import { buildRepoPorts, HOOK, ROOT } from "./lib/precommit-gate-testkit";
+} from "./lib/precommit-gate-harness.js";
+import { buildRepoPorts, HOOK, ROOT } from "./lib/precommit-gate-testkit.ts";
 import { GATES, type PrecommitGate } from "./lib/precommit-gates.js";
 
 const VERSION_ANCHOR = "scripts/check-digest-version.js";

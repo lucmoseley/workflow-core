@@ -6,7 +6,7 @@ import {
 	gitRepo,
 	putLock,
 	registerSession,
-} from "./arbiter-testkit";
+} from "./arbiter-testkit.ts";
 import { readClaimedElsewhere } from "./neighbour-dirt.js";
 
 const sb = freshSandbox(gitRepo);

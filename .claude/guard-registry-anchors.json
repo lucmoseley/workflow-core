@@ -105,7 +105,7 @@
 	"scripts/unpark-on-prompt.js": "4556b1473e4100e7",
 	"scripts/vitest-inflight-reporter.ts": "a9ce4aec6cf6fb15",
 	"scripts/vitest-json-reporter.ts": "43632a80f5286b45",
-	"scripts/vitest-pass-reporter.ts": "8fa45269e15acfe4",
+	"scripts/vitest-pass-reporter.ts": "aa74139a6e4876d8",
 	"scripts/vitest-temp-root.ts": "738707ff900475a2",
 	"scripts/vitest-tree-watch.ts": "e8e45ea2b4b48545",
 	"scripts/watch-artefact.js": "f5893ba175c859ec",

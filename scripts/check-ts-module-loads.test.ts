@@ -117,6 +117,18 @@ describe("the gate, on a load added to a clean file", () => {
 			expect(r.out).toContain(line);
 	});
 
+	it("refuses an extensionless relative import, naming the remedy", async () => {
+		seed({ [TEST]: CLEAN });
+		track(TEST, `${CLEAN}import { f } from "./lib/a";\n`);
+
+		const r = await gate();
+
+		expect(r.status).toBe(1);
+		expect(r.out).toContain(
+			`${TEST}:2 extensionless: \`import { f } from "./lib/a"\` names a relative module without its extension, which Node's own loader cannot resolve. Fix: spell the loaded file's extension, as \`"./lib/a.ts"\` or \`"./lib/a.js"\`.`,
+		);
+	});
+
 	it("passes a named import", async () => {
 		seed({ [TEST]: CLEAN });
 		track(TEST, `${CLEAN}import { f } from "./a.js";\n`);
@@ -224,7 +236,7 @@ describe("--list", () => {
 
 		expect(r).toEqual({
 			status: 0,
-			out: "WARN: 2 untyped or hand-shaped module load(s)\n",
+			out: "WARN: 2 module load(s) breaching §X12\n",
 		});
 	});
 

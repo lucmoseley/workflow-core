@@ -7,10 +7,10 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { isLockoutText } from "./lib/core-fault.js";
 import { SELF_PLUGIN_DIR } from "./lib/core-hooks.js";
-import { MAIN_SCRIPTS } from "./lib/core-hooks-testkit";
-import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture";
+import { MAIN_SCRIPTS } from "./lib/core-hooks-testkit.ts";
+import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
-import { readHookLines } from "./lib/pretool-guard-testkit";
+import { readHookLines } from "./lib/pretool-guard-testkit.ts";
 
 const SHIM = path.join(__dirname, "run-pinned-guards.js");
 const CHECKOUT = path.resolve(__dirname, "..");

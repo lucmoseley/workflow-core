@@ -9,7 +9,7 @@ import { baselineOf } from "./check.js";
 import { readBaselineCommit } from "./citation-tracker.js";
 import { commitSha, readCommit } from "./commit-sha.js";
 import { gitReader } from "./git.js";
-import { defineTemplate, identityRepoTemplate } from "./git-fixture";
+import { defineTemplate, identityRepoTemplate } from "./git-fixture.ts";
 
 let dir: string;
 

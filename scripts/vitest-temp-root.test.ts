@@ -6,7 +6,7 @@ import { afterEach, describe, expect, inject, it, vi } from "vitest";
 import { defaultQueueDir } from "./lib/suite-queue.js";
 import { TIMINGS_ENV } from "./lib/test-file-timings.js";
 import { INFLIGHT_ENV } from "./lib/test-inflight.js";
-import { setup, teardown } from "./vitest-temp-root";
+import { setup, teardown } from "./vitest-temp-root.ts";
 
 afterEach(() => teardown());
 

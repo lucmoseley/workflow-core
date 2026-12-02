@@ -8,10 +8,10 @@ import {
 	buildAuthStatusBranch,
 	REFUSED_AUTH,
 	writeSeatHelper,
-} from "./auth-status-fake";
+} from "./auth-status-fake.ts";
 import { shellQuote } from "./sh-quote.mts";
 import { probeUsage } from "./usage-probe.js";
-import { buildUsageBranch } from "./usage-probe-fake";
+import { buildUsageBranch } from "./usage-probe-fake.ts";
 
 let dir: string;
 let hanging: string;

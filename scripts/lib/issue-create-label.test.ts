@@ -7,31 +7,31 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import HUMAN_BODIES from "../fixtures/takes-human-bodies.json" with {
 	type: "json",
 };
-import { freshSandbox } from "./arbiter-testkit";
-import { denyOf, preludeOf } from "./decision-testkit";
+import { freshSandbox } from "./arbiter-testkit.ts";
+import { denyOf, preludeOf } from "./decision-testkit.ts";
 import {
 	FALLBACK_LEAD,
 	installJudgeFake,
 	OVERRIDE_LEAD,
 	OVERRIDE_LINE,
 	readJudgeCalls,
-} from "./gate-judge-fake";
+} from "./gate-judge-fake.ts";
 import { recordReading } from "./gate-projection.js";
-import { ghFake, readGhAnswer } from "./gh-fake";
+import { ghFake, readGhAnswer } from "./gh-fake.ts";
 import {
 	buildToolCall,
 	latchesAt,
 	runCore,
 	splitCheckout,
-} from "./guard-core-testkit";
+} from "./guard-core-testkit.ts";
 import { isAdmitted, readManifest } from "./guard-cores.js";
 import { decide } from "./issue-create-label.js";
 import { buildHostPorts } from "./issue-create-label-host.js";
-import { UNFILLED_DESTINATION } from "./issue-gate";
-import { fakeKitContext } from "./kit-context-fake";
-import { readRuleText } from "./rule-text";
+import { UNFILLED_DESTINATION } from "./issue-gate.js";
+import { fakeKitContext } from "./kit-context-fake.ts";
+import { readRuleText } from "./rule-text.js";
 import { resolveScriptPaths, scriptPath } from "./script-path.js";
-import { CLOSE_WHEN_LINE, outsideLineFault } from "./takes-label";
+import { CLOSE_WHEN_LINE, outsideLineFault } from "./takes-label.js";
 
 const judgeFake = installJudgeFake();
 

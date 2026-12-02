@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { buildMeminfo } from "./lib/meminfo-fake";
+import { buildMeminfo } from "./lib/meminfo-fake.ts";
 
 const HOOK = path.resolve(__dirname, "machine-figures.sh");
 

@@ -2,18 +2,22 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, vi } from "vitest";
-import type { freshSandbox } from "./arbiter-testkit";
+import type { freshSandbox } from "./arbiter-testkit.ts";
 import { incidentTitle } from "./earlyoom-kills.js";
-import { ghAnswerHandler, RECORDED_SHAPES } from "./gh-fake";
+import { ghAnswerHandler, RECORDED_SHAPES } from "./gh-fake.ts";
 import { buildHandlerPort } from "./gh-server-stub.js";
-import { type GhStubServer, installStubServer, stubGhScript } from "./gh-stub";
+import {
+	type GhStubServer,
+	installStubServer,
+	stubGhScript,
+} from "./gh-stub.ts";
 import {
 	buildEarlyoomReadingLine,
 	buildEarlyoomSignalLine,
 	writeJournalctl,
-} from "./journalctl-fake";
+} from "./journalctl-fake.ts";
 import { asObject, stringMembers } from "./json-shape.mts";
-import { runInProcessAsync } from "./run-in-process";
+import { runInProcessAsync } from "./run-in-process.js";
 import { shellQuote } from "./sh-quote.mts";
 
 const NOT_FOUND = path.join(__dirname, "fixtures/gh/not-found.json");

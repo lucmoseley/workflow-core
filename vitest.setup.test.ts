@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { initGitRepo, mainWorktreeOf } from "./scripts/lib/git-fixture";
+import { initGitRepo, mainWorktreeOf } from "./scripts/lib/git-fixture.ts";
 import { readGitLocalEnvVars } from "./scripts/lib/git-local-env.js";
 import { readAudits } from "./scripts/lib/read-audit.js";
 

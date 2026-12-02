@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { withHostConfig } from "./lib/config-testkit";
+import { withHostConfig } from "./lib/config-testkit.ts";
 import {
 	buildPage,
 	buildPrintedAnswer,
@@ -12,9 +12,9 @@ import {
 	type RouteAnswer,
 	type StubGh,
 	stubGhRoutes,
-} from "./lib/gh-stub";
+} from "./lib/gh-stub.ts";
 import { MARKERS_REL } from "./lib/marker-root.js";
-import { runInProcessAsync } from "./lib/run-in-process";
+import { runInProcessAsync } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "check-issue-citations.js");
 const URL_ = (n: number) => `https://github.com/owner/repo/issues/${n}`;

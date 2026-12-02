@@ -4,18 +4,18 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { freshSandbox, live, store } from "./lib/arbiter-testkit";
+import { freshSandbox, live, store } from "./lib/arbiter-testkit.ts";
 import { readText } from "./lib/file-read.js";
 import {
 	committedRepoTemplate,
 	defineTemplate,
 	initGitRepo,
-} from "./lib/git-fixture";
+} from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
-import { installLib } from "./lib/lib-install-testkit";
-import { plantSequencer, ROOT } from "./lib/precommit-gate-testkit";
+import { installLib } from "./lib/lib-install-testkit.ts";
+import { plantSequencer, ROOT } from "./lib/precommit-gate-testkit.ts";
 import { reviewTierStamp } from "./lib/review-tier-stamp.js";
-import { runInProcess } from "./lib/run-in-process";
+import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 import { isNodePath } from "./lib/test-kind.mts";
 

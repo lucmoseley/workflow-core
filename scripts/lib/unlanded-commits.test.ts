@@ -13,7 +13,7 @@ import {
 	expect,
 	it,
 } from "vitest";
-import { hexShaCommit, sharedShortShaCommits } from "./hex-sha-fixture";
+import { hexShaCommit, sharedShortShaCommits } from "./hex-sha-fixture.ts";
 import {
 	hasUnlandedLine,
 	readUnlandedCommits,

@@ -5,17 +5,17 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { failOpenLogPath, readFailOpenLog } from "./guard-log-fixture";
-import { defineTemplate } from "./lib/git-fixture";
+import { failOpenLogPath, readFailOpenLog } from "./guard-log-fixture.ts";
+import { defineTemplate } from "./lib/git-fixture.ts";
 import {
 	buildPassingRegistry,
 	type Registry,
 	writeRegistryStubs,
-} from "./lib/npm-registry-fake";
+} from "./lib/npm-registry-fake.ts";
 import {
 	buildBashPayload,
 	dispatchCoreOutput,
-} from "./lib/pretool-guard-testkit";
+} from "./lib/pretool-guard-testkit.ts";
 
 const CORE = "guard-npm-install";
 

@@ -3,14 +3,14 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { readFailOpenLog } from "./guard-log-fixture";
-import { seenFrom } from "./lib/core-path-testkit";
+import { readFailOpenLog } from "./guard-log-fixture.ts";
+import { seenFrom } from "./lib/core-path-testkit.ts";
 import {
 	guardDirs,
 	guardOutput,
 	readHookLines,
-} from "./lib/pretool-guard-testkit";
-import { readRuleText } from "./lib/rule-text";
+} from "./lib/pretool-guard-testkit.ts";
+import { readRuleText } from "./lib/rule-text.js";
 
 const SCRIPT = "scripts/guard-failed-call-rules.js";
 const LINES = readHookLines("hooks/hooks.json", SCRIPT);

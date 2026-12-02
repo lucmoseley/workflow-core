@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkScratchDir } from "./git-fixture";
+import { mkScratchDir } from "./git-fixture.ts";
 import { buildHostPorts } from "./push-rules-host.js";
 
 let root: string;

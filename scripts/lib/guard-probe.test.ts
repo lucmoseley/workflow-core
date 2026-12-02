@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CORE_FAULT_TEXT } from "./core-fault.js";
 import { readProbeFailure, readReplayFailure } from "./guard-probe.js";
 import { buildHookEnv } from "./hook-env.js";
-import { GUARD_HOOKS_JSON, probedCheckout } from "./repo-hold-fixture";
+import { GUARD_HOOKS_JSON, probedCheckout } from "./repo-hold-fixture.ts";
 
 const REAL_HOOKS = path.join(__dirname, "../../self-plugin/hooks/hooks.json");
 const REAL_RUNNER = path.join(__dirname, "../run-pinned-guards.js");

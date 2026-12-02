@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { main, probeNetwork } from "./net-probe.js";
-import { NET_PROBE_OFFLINE_LINE, writeNetProbeFake } from "./net-probe-fake";
+import { NET_PROBE_OFFLINE_LINE, writeNetProbeFake } from "./net-probe-fake.ts";
 
 type Lookup = NonNullable<NonNullable<Parameters<typeof main>[0]>["lookup"]>;
 

@@ -3,15 +3,15 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { buildAuthStatusBranch } from "./lib/auth-status-fake";
-import { buildRecordedAnswer } from "./lib/bg-launch-fake";
+import { buildAuthStatusBranch } from "./lib/auth-status-fake.ts";
+import { buildRecordedAnswer } from "./lib/bg-launch-fake.ts";
 import {
 	agentsListing,
 	dispatchFixture,
 	writeCache,
-} from "./lib/dispatch-sessions-testkit";
+} from "./lib/dispatch-sessions-testkit.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
-import { buildUsageBranch } from "./lib/usage-probe-fake";
+import { buildUsageBranch } from "./lib/usage-probe-fake.ts";
 
 const JOB = "0b5e55ed";
 

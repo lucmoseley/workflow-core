@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { defineTemplate, trioTemplate } from "./git-fixture";
+import { defineTemplate, trioTemplate } from "./git-fixture.ts";
 import { loadCores } from "./guard-core-load.js";
 import { hostAdapters } from "./guard-host-ports.js";
 import { dispatch, type Output } from "./guard-judge.js";

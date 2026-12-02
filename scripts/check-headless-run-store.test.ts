@@ -7,8 +7,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	writeEndedMalformedRun,
 	writeHeadlessRun,
-} from "./lib/headless-runs-testkit";
-import { runInProcessAsync } from "./lib/run-in-process";
+} from "./lib/headless-runs-testkit.ts";
+import { runInProcessAsync } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "check-headless-run-store.js");
 

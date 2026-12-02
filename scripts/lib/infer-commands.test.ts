@@ -11,7 +11,7 @@ import {
 	inferCommands,
 	isLintStagedCommand,
 } from "./infer-commands.js";
-import { runInProcess } from "./run-in-process";
+import { runInProcess } from "./run-in-process.js";
 
 let dir: string;
 

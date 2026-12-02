@@ -22,13 +22,13 @@ import {
 	OVERRIDE_LINE,
 	OVERRIDE_REASON,
 	readJudgeCalls,
-} from "./gate-judge-fake";
-import { answerCited, GH_LOGGED_OUT, ghServe } from "./gh-fake";
+} from "./gate-judge-fake.ts";
+import { answerCited, GH_LOGGED_OUT, ghServe } from "./gh-fake.ts";
 import {
 	type CitedFixture,
 	installGhRoutesGraphql,
 	stubGhRoutes,
-} from "./gh-stub";
+} from "./gh-stub.ts";
 import { basisFaults, basisRefusal } from "./issue-gate.js";
 import { readJsonl } from "./jsonl.js";
 

@@ -5,11 +5,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { stubGhScript } from "./gh-stub";
-import { initGitRepo } from "./git-fixture";
+import { stubGhScript } from "./gh-stub.ts";
+import { initGitRepo } from "./git-fixture.ts";
 import { buildHostPorts } from "./inject-tracker-docs-host.js";
-import { logPort, takesPort, tierPort } from "./inject-tracker-docs-testkit";
-import { withStubbedEnv } from "./scoped-env-testkit";
+import { logPort, takesPort, tierPort } from "./inject-tracker-docs-testkit.ts";
+import { withStubbedEnv } from "./scoped-env-testkit.ts";
 import { shellQuote } from "./sh-quote.mts";
 
 const SCRATCH = fs.mkdtempSync(path.join(os.tmpdir(), "inject-host-contract-"));

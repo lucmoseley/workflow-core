@@ -1,12 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
-import { buildStopBranch } from "./agents-stop-fake";
-import type { Sandbox } from "./arbiter-testkit";
-import { writeClaudeStub } from "./claude-stub";
-import { stubGhScript } from "./gh-stub";
-import { buildStatLine } from "./proc-fake";
-import { listed } from "./rescue-ports-fake";
-import { runInProcessAsync } from "./run-in-process";
+import { buildStopBranch } from "./agents-stop-fake.ts";
+import type { Sandbox } from "./arbiter-testkit.ts";
+import { writeClaudeStub } from "./claude-stub.ts";
+import { stubGhScript } from "./gh-stub.ts";
+import { buildStatLine } from "./proc-fake.ts";
+import { listed } from "./rescue-ports-fake.ts";
+import { runInProcessAsync } from "./run-in-process.js";
 import { shellQuote } from "./sh-quote.mts";
 
 export const SCRIPT = path.join(__dirname, "..", "rescue-sessions.js");

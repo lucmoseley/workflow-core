@@ -4,12 +4,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { freshSandbox } from "./arbiter-testkit";
+import { freshSandbox } from "./arbiter-testkit.ts";
 import { decide } from "./cpu-load.js";
 import { buildHostPorts } from "./cpu-load-host.js";
-import { denyOf } from "./decision-testkit";
-import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
-import { fakeKitContext } from "./kit-context-fake";
+import { denyOf } from "./decision-testkit.ts";
+import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit.ts";
+import { fakeKitContext } from "./kit-context-fake.ts";
 
 const PROJ = "/proj";
 const LOOP = "for _ in 1 2 3 4 5 6 7 8; do yes >/dev/null & done";

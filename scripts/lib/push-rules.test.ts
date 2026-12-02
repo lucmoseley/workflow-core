@@ -7,10 +7,10 @@ import {
 	latchWritesOf,
 	preludeOf,
 	skipOf,
-} from "./decision-testkit";
+} from "./decision-testkit.ts";
 import { fakeTreeClassifier } from "./git-tree-fake.js";
 import type { Decision } from "./guard-entry.js";
-import { fakeKitContext } from "./kit-context-fake";
+import { fakeKitContext } from "./kit-context-fake.ts";
 import { ANSWERS, fakeReviewOwed } from "./push-review-fake.js";
 import { decide } from "./push-rules.js";
 import { escapeRe } from "./regex-group.mts";

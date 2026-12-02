@@ -5,10 +5,10 @@ import os from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { hookIsWired, registrationsOf } from "./lib/hook-wiring-testkit";
+import { hookIsWired, registrationsOf } from "./lib/hook-wiring-testkit.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { runInProcess } from "./lib/run-in-process.js";
-import { writeSystemdRun } from "./lib/systemd-run-fake";
+import { writeSystemdRun } from "./lib/systemd-run-fake.ts";
 
 const SCRIPT = path.resolve(__dirname, "check-self-throttling.js");
 const HOUR = 36e5;

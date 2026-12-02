@@ -9,8 +9,8 @@ import {
 	type Recording,
 	readRecording,
 	type ToolAnswer,
-} from "./windows-tool-recording-testkit";
-import { writeWslpath } from "./wslpath-fake";
+} from "./windows-tool-recording-testkit.ts";
+import { writeWslpath } from "./wslpath-fake.ts";
 
 const recorded = readRecording(
 	path.join(__dirname, "..", "fixtures", "wslpath.json"),

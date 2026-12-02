@@ -16,9 +16,9 @@ import {
 	run,
 	spawnBackstop,
 	write,
-} from "./lib/concision-backstop-testkit";
-import { coreFile } from "./lib/core-path-testkit";
-import { readRuleText } from "./lib/rule-text";
+} from "./lib/concision-backstop-testkit.ts";
+import { coreFile } from "./lib/core-path-testkit.ts";
+import { readRuleText } from "./lib/rule-text.js";
 
 backstopFixture();
 

@@ -22,8 +22,8 @@ import {
 	MIN,
 	NOW,
 	WFC,
-} from "./refill-loop-fixture";
-import { loopStateOf } from "./refill-state-testkit";
+} from "./refill-loop-fixture.ts";
+import { loopStateOf } from "./refill-state-testkit.ts";
 
 const NO_SEATS = {
 	readings: [],

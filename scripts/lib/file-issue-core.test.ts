@@ -6,9 +6,9 @@ import { describe, expect, it } from "vitest";
 import HUMAN_BODIES from "../fixtures/takes-human-bodies.json" with {
 	type: "json",
 };
-import { issueClaims, store } from "./arbiter-testkit";
+import { issueClaims, store } from "./arbiter-testkit.ts";
 import { FileIssueCrash } from "./file-issue-core.js";
-import { NEW } from "./file-issue-gh-fake";
+import { NEW } from "./file-issue-gh-fake.ts";
 import {
 	ASSIGN_CALL,
 	buildIssue,
@@ -20,7 +20,7 @@ import {
 	ME,
 	type Row,
 	TRACKER,
-} from "./file-issue-testkit";
+} from "./file-issue-testkit.ts";
 import {
 	callLogPath,
 	installJudgeFake,
@@ -28,11 +28,11 @@ import {
 	MODEL_LEAD,
 	OVERRIDE_LINE,
 	REVIEWED_LINE,
-} from "./gate-judge-fake";
-import { UNFILLED_DESTINATION as UNFILLED } from "./issue-gate";
+} from "./gate-judge-fake.ts";
+import { UNFILLED_DESTINATION as UNFILLED } from "./issue-gate.js";
 import { readJsonl } from "./jsonl.js";
-import { readRuleText } from "./rule-text";
-import { TRIED_MIN } from "./takes-label";
+import { readRuleText } from "./rule-text.js";
+import { TRIED_MIN } from "./takes-label.js";
 
 const judgeFake = installJudgeFake();
 

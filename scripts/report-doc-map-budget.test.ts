@@ -9,10 +9,10 @@ import {
 	buildPrintedAnswer,
 	buildRefusedAnswer,
 	stubGhRoutes,
-} from "./lib/gh-stub";
-import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture";
-import { fakeIssueBody } from "./lib/issue-body-testkit";
-import { runInProcess } from "./lib/run-in-process";
+} from "./lib/gh-stub.ts";
+import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture.ts";
+import { fakeIssueBody } from "./lib/issue-body-testkit.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 import { BUDGET_WORDS } from "./report-doc-map-budget.js";
 
 const SCRIPT = path.join(__dirname, "report-doc-map-budget.js");

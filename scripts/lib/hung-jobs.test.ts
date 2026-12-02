@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { findHungJobs } from "./hung-jobs";
+import { findHungJobs } from "./hung-jobs.js";
 
 function buildWorkingJob(sessionId: string, agedMinutes: number) {
 	return {

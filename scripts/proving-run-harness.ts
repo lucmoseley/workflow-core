@@ -8,10 +8,10 @@ import {
 	type RouteAnswer,
 	stubGhRoutes,
 	stubGhScript,
-} from "./lib/gh-stub";
-import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture";
+} from "./lib/gh-stub.ts";
+import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
-import { Session } from "./proving-session-harness";
+import { Session } from "./proving-session-harness.ts";
 
 const REPO_ROOT = path.resolve(__dirname, "..");
 

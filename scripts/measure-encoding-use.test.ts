@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { hostRoot } from "./lib/host-root.js";
 import { runInProcess } from "./lib/run-in-process.js";
-import { buildBashCall } from "./lib/transcript-testkit";
+import { buildBashCall } from "./lib/transcript-testkit.ts";
 
 const ROOT = path.resolve(__dirname, "..");
 const SCRIPT = path.join(ROOT, "scripts", "measure-encoding-use.js");

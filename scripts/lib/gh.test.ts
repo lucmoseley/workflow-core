@@ -6,9 +6,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { caught } from "./caught.js";
-import { ghFakeScript, readGhAnswer } from "./gh-fake";
-import { GH_FAILING_SCRIPT, stubGhScript } from "./gh-stub";
-import { runInProcess } from "./run-in-process";
+import { ghFakeScript, readGhAnswer } from "./gh-fake.ts";
+import { GH_FAILING_SCRIPT, stubGhScript } from "./gh-stub.ts";
+import { runInProcess } from "./run-in-process.js";
 import { shellQuote } from "./sh-quote.mts";
 
 const ISSUE_LIST = path.join(__dirname, "fixtures/gh/issue-list.json");

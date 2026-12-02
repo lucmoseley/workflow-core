@@ -5,8 +5,8 @@ import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SPEC } from "./check-commit-message-closes.js";
 import { checkInProcess } from "./lib/check.js";
-import { mkScratchDir } from "./lib/git-fixture";
-import { registerTempCleanup } from "./lib/precommit-gate-harness";
+import { mkScratchDir } from "./lib/git-fixture.ts";
+import { registerTempCleanup } from "./lib/precommit-gate-harness.js";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const SCANNER = path.join(__dirname, "check-commit-message-closes.js");

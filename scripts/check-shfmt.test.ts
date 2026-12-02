@@ -3,13 +3,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { coreFile } from "./lib/core-path-testkit";
+import { coreFile } from "./lib/core-path-testkit.ts";
 import {
 	buildTempRepo,
 	registerTempCleanup,
 	type TempRepo,
-} from "./lib/precommit-gate-harness";
-import { ROOT } from "./lib/precommit-gate-testkit";
+} from "./lib/precommit-gate-harness.js";
+import { ROOT } from "./lib/precommit-gate-testkit.ts";
 import { escapeRe } from "./lib/regex-group.mts";
 import { runInProcess } from "./lib/run-in-process.js";
 

@@ -17,8 +17,8 @@ import {
 	proc,
 	registerSession,
 	store,
-} from "./arbiter-testkit";
-import { defineTemplate, emptyRepoTemplate } from "./git-fixture";
+} from "./arbiter-testkit.ts";
+import { defineTemplate, emptyRepoTemplate } from "./git-fixture.ts";
 import { markersDir as markersUnder } from "./marker-root.js";
 import { noop } from "./noop.js";
 import { projectSlug } from "./project-slug.js";

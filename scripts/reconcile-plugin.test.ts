@@ -10,10 +10,10 @@ import {
 	readPendingConsent,
 	setPendingConsent,
 } from "./lib/adopter-consent.js";
-import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture";
+import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { noop } from "./lib/noop.js";
-import { writePsStub } from "./lib/ps-stub";
+import { writePsStub } from "./lib/ps-stub.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 

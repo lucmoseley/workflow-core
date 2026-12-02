@@ -10,7 +10,7 @@ import {
 	isOver,
 	readIncidents,
 } from "./earlyoom-kills.js";
-import { writeHeadlessRun } from "./headless-runs-testkit";
+import { writeHeadlessRun } from "./headless-runs-testkit.ts";
 import { basisFaults } from "./issue-gate.js";
 import {
 	buildEarlyoomBannerLine,
@@ -20,7 +20,7 @@ import {
 	ONE_BOOT_DASHED,
 	writeFailingJournalctl,
 	writeJournalctl,
-} from "./journalctl-fake";
+} from "./journalctl-fake.ts";
 
 const MIN = 60 * 1000;
 const T0 = Date.parse("2026-10-26T03:56:56+08:00");

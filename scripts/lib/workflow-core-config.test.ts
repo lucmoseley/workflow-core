@@ -4,8 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { defineTemplate, emptyRepoTemplate } from "./git-fixture";
-import { runInProcess } from "./run-in-process";
+import { defineTemplate, emptyRepoTemplate } from "./git-fixture.ts";
+import { runInProcess } from "./run-in-process.js";
 import type { Config } from "./workflow-core-config.js";
 import {
 	archScanFault,
@@ -31,7 +31,7 @@ import {
 	USER_SETTINGS_SNAPSHOT_DEFAULT,
 	userSettingsSnapshotPath,
 } from "./workflow-core-config.js";
-import { spyStderr } from "./write-fd-testkit";
+import { spyStderr } from "./write-fd-testkit.ts";
 
 const LADDER_DEFAULT = "docs/capacity-procurement-ladder.md";
 const CYCLE_LOG_DEFAULT = "docs/cycle-log.md";

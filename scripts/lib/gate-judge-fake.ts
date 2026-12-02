@@ -1,9 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
-import { buildAuthStatusHandlerBranch } from "./auth-status-fake";
+import { buildAuthStatusHandlerBranch } from "./auth-status-fake.ts";
 import { buildServerClient } from "./gh-server-stub.js";
-import { installStubServer } from "./gh-stub";
-import { recorded as headless } from "./headless-run-fake";
+import { installStubServer } from "./gh-stub.ts";
+import { recorded as headless } from "./headless-run-fake.ts";
 import { hostRoot } from "./host-root.js";
 import { overrideFingerprint } from "./issue-gate.js";
 import { readJsonl } from "./jsonl.js";

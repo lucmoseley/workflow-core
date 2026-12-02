@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { matchBlobGroups } from "./blob-batch-stream.js";
 import { orFallback } from "./caught.js";
-import { initGitRepo, mkScratchDir } from "./git-fixture";
+import { initGitRepo, mkScratchDir } from "./git-fixture.ts";
 
 describe("matchBlobGroups — groups of blobs tested through one streaming batch (#4542)", () => {
 	let root: string;

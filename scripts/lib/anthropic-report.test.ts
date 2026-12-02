@@ -7,12 +7,12 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { decide } from "./anthropic-report.js";
 import { buildHostPorts } from "./anthropic-report-host.js";
-import { freshSandbox } from "./arbiter-testkit";
-import { denyOf } from "./decision-testkit";
-import { defineTemplate, emptyRepoTemplate } from "./git-fixture";
-import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
-import { fakeKitContext } from "./kit-context-fake";
-import { readRuleText } from "./rule-text";
+import { freshSandbox } from "./arbiter-testkit.ts";
+import { denyOf } from "./decision-testkit.ts";
+import { defineTemplate, emptyRepoTemplate } from "./git-fixture.ts";
+import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit.ts";
+import { fakeKitContext } from "./kit-context-fake.ts";
+import { readRuleText } from "./rule-text.js";
 import { resolveScriptPaths } from "./script-path.js";
 
 const RULE = readRuleText("anthropic-report");

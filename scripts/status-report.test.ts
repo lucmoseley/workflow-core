@@ -7,9 +7,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { withStatusScript } from "./lib/adopter-skeleton.js";
-import { buildPrintedAnswer, stubGhRoutes } from "./lib/gh-stub";
+import { buildPrintedAnswer, stubGhRoutes } from "./lib/gh-stub.ts";
 import { runInProcessAsync } from "./lib/run-in-process.js";
-import { buildSeatEnv } from "./lib/seat-testkit";
+import { buildSeatEnv } from "./lib/seat-testkit.ts";
 
 const SCRIPT = path.join(__dirname, "status-report.js");
 

@@ -11,7 +11,7 @@ import {
 	fixture,
 	reason,
 	STUB,
-} from "./lib/precommit-test-stamp-testkit";
+} from "./lib/precommit-test-stamp-testkit.ts";
 
 it("writes no stamp where a named file is edited while the pre-lock run goes, saying so, and the hook runs the test in the lock", () => {
 	const f = fixture();

@@ -16,7 +16,7 @@ import {
 	readGhAnswer,
 	type SubIssuesAnswer,
 	subIssuesAnswer,
-} from "./gh-fake";
+} from "./gh-fake.ts";
 import { buildServerClient } from "./gh-server-stub.js";
 import { shellQuote } from "./sh-quote.mts";
 

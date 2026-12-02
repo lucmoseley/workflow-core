@@ -19,7 +19,7 @@ import {
 	statusOf,
 	stepIndex,
 	worlds,
-} from "./new-repo-testkit";
+} from "./new-repo-testkit.ts";
 
 newRepoSuite();
 

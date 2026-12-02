@@ -10,13 +10,13 @@ import {
 	GH_VALIDATION_FAILED,
 	type GhAnswer,
 	readGhAnswer,
-} from "./lib/gh-fake";
+} from "./lib/gh-fake.ts";
 import {
 	buildPage,
 	installGhRoutesGraphql,
 	type RouteAnswer,
 	stubGhRoutes,
-} from "./lib/gh-stub";
+} from "./lib/gh-stub.ts";
 import { runInProcessAsync } from "./lib/run-in-process.js";
 
 const routesGraphql = installGhRoutesGraphql();

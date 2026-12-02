@@ -3,10 +3,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { mkScratchDir } from "./git-fixture";
-import { okOf } from "./present-testkit";
-import { carrying } from "./proc-fake";
-import { writePsStub } from "./ps-stub";
+import { mkScratchDir } from "./git-fixture.ts";
+import { okOf } from "./present-testkit.ts";
+import { carrying } from "./proc-fake.ts";
+import { writePsStub } from "./ps-stub.ts";
 import {
 	isNextRunnerLine,
 	readCarriedWeightOf,

@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { hintsIn } from "./lib/npm-run-hints-testkit";
+import { hintsIn } from "./lib/npm-run-hints-testkit.ts";
 import { isShipped } from "./lib/plugin-tree.js";
 
 const ROOT = path.resolve(__dirname, "..");

@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { recordedActs } from "./gh-call-acts.js";
-import { fakeKitContext } from "./kit-context-fake";
+import { fakeKitContext } from "./kit-context-fake.ts";
 import { type Command, parseCommand, walkCommands } from "./shell-parse.js";
 
 describe("recordedActs (#6035)", () => {

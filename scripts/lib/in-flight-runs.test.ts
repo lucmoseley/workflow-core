@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { main } from "../in-flight-runs.js";
-import { mkScratchDir } from "./git-fixture";
+import { mkScratchDir } from "./git-fixture.ts";
 import { readInFlightRuns, recordRun } from "./in-flight-runs.js";
 
 const S = "sess-own";

@@ -1,6 +1,6 @@
 import type { On } from "claude-code";
 import { describe, expect, mock, test } from "claude-code/testing";
-import { register } from "../hooks/register";
+import { register } from "../hooks/register.ts";
 
 const TICK = 30_000;
 const CWD = "/repo";

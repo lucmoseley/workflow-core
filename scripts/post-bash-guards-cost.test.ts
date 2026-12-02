@@ -4,7 +4,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { callCost } from "./lib/call-cost-harness.js";
-import { type CostFixture, defineCostFixture } from "./lib/hook-cost-testkit";
+import {
+	type CostFixture,
+	defineCostFixture,
+} from "./lib/hook-cost-testkit.ts";
 
 const costFixture = defineCostFixture();
 

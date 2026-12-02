@@ -11,7 +11,7 @@ import {
 	installStubServer,
 	serveGhStub,
 	stubGhScript,
-} from "./gh-stub";
+} from "./gh-stub.ts";
 
 const HANDLER = String.raw`
 if (argv[0] === "echo") { out(JSON.stringify({ argv, cwd, stdin, sb: env.SB }) + "\n"); err("on stderr\n"); exit(3); }

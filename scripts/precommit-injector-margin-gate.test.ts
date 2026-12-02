@@ -3,12 +3,15 @@
 import { describe, expect, it } from "vitest";
 import { MARGIN_INPUTS } from "./lib/injector-margin.js";
 import { TRACKER_TEXT } from "./lib/load-text-module.js";
-import { registerTempCleanup, stagedRepo } from "./lib/precommit-gate-harness";
+import {
+	registerTempCleanup,
+	stagedRepo,
+} from "./lib/precommit-gate-harness.js";
 import {
 	dispatchStubbed,
 	type GateRow,
 	patternRow,
-} from "./lib/precommit-gate-testkit";
+} from "./lib/precommit-gate-testkit.ts";
 import { GATES } from "./lib/precommit-gates.js";
 
 const CHECKER = "scripts/check-injector-margin.js";
