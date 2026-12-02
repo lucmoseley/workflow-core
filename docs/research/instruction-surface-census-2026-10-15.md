@@ -114,7 +114,7 @@ Re-inventoried under #6282 at `276354bc0` (6,950 B), one rule to a bullet or par
 | 22 | working-contract.md:10 | A value called house is unsourced until traced; agent advice is no source | machinery | none | — | `house-decision.txt` carries no tracing limb |
 | 23 | working-contract.md:11 | Build for long-term health: the durable fix over the quick one | machinery | none | — | Unenforceable, as the rule says |
 | 24 | working-contract.md:12 | Queue actionable items when agreed; audit against the ledger | machinery | none | — | |
-| 25 | working-contract.md:13 | Fix or file every problem found, owned or not | machinery | named: `scripts/guard-jev-advisory.js` (Stop, its fix-or-file notice whole, on a model's call at 0.8 or above, three a session) | — | partial; Advisory, as the rule says |
+| 25 | working-contract.md:13 | Fix or file every problem found, owned or not | machinery | named: `scripts/guard-jev-advisory.js` (Stop, its fix-or-file notice whole, on a model's call at 0.8 or above, three a session) | — | partial |
 | 26 | working-contract.md:14 | Test a blocker before it ends a turn; record the verified reason | machinery | none | — | |
 | 27 | working-contract.md:15 | Send independent tool calls in one response | machinery | none | — | Unenforceable, as the rule says |
 | 28 | working-contract.md:19 | Removal means gone: delete every reference, leave no residue | machinery | none | — | |
