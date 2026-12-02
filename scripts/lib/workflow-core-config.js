@@ -148,6 +148,19 @@ const unsetCommands = () =>
 /** @typedef {typeof CI_TOOLS[number]} CiTool */
 /** @typedef {{runner: CiRunner, timeoutMinutes?: number}} Ci */
 /** @typedef {typeof PYTHON_KINDS[number]} PythonKind */
+
+/** @type {readonly string[]} */
+const MODULE_NAMES = MODULES;
+
+/** @type {readonly string[]} */
+const COMMAND_NAMES = COMMANDS;
+
+/** @param {string} name @returns {name is Module} */
+const isModule = (name) => MODULE_NAMES.includes(name);
+
+/** @param {string} name @returns {name is Command} */
+const isCommand = (name) => COMMAND_NAMES.includes(name);
+
 /**
  * @typedef {object} ConfigOpts
  * @property {string} [root]
@@ -490,10 +503,8 @@ function readCommands(cfg) {
 		/** @type {Record<string, unknown>} */ (cfg.raw.commands),
 	)) {
 		if (k === TEST_CANARY) continue;
-		if (!COMMANDS.includes(/** @type {Command} */ (k)))
-			warnUnknownKey(cfg, `commands.${k}`);
-		else if (typeof v === "string" && v.trim())
-			commands[/** @type {Command} */ (k)] = v;
+		if (!isCommand(k)) warnUnknownKey(cfg, `commands.${k}`);
+		else if (typeof v === "string" && v.trim()) commands[k] = v;
 		else if (v !== null)
 			warnReadAsDefault(cfg, `commands.${k}`, "a command string or null");
 	}
@@ -530,8 +541,7 @@ function readModules(cfg, env) {
 	const injected = env.WFC_MODULES;
 	if (injected !== undefined) {
 		for (const m of injected.split(",").filter(Boolean)) {
-			if (MODULES.includes(/** @type {Module} */ (m)))
-				modules.push(/** @type {Module} */ (m));
+			if (isModule(m)) modules.push(m);
 			else cfg.warnings.push(`unknown module "${m}" in WFC_MODULES`);
 		}
 		return modules;
@@ -1114,6 +1124,24 @@ function deriveLogin() {
 }
 
 /**
+ * @overload
+ * @param {"corpus"} key
+ * @param {ConfigOpts} [opts]
+ * @returns {string[]}
+ */
+/**
+ * @overload
+ * @param {"name"} key
+ * @param {ConfigOpts} [opts]
+ * @returns {string}
+ */
+/**
+ * @overload
+ * @param {"founder"|"tracker"|"codeRepo"|"login"|"name"} key
+ * @param {ConfigOpts} [opts]
+ * @returns {string|undefined}
+ */
+/**
  * @param {"founder"|"tracker"|"codeRepo"|"login"|"name"|"corpus"} key
  * @param {ConfigOpts} [opts]
  * @returns {string|string[]|undefined}
@@ -1256,18 +1284,6 @@ const buildModuleOffLine = (module) =>
 /** @param {Command} name */
 const buildCommandUndeclaredLine = (name) =>
 	`commands.${name} is undeclared in ${CONFIG_PATH}`;
-
-/** @type {readonly string[]} */
-const MODULE_NAMES = MODULES;
-
-/** @type {readonly string[]} */
-const COMMAND_NAMES = COMMANDS;
-
-/** @param {string} name @returns {name is Module} */
-const isModule = (name) => MODULE_NAMES.includes(name);
-
-/** @param {string} name @returns {name is Command} */
-const isCommand = (name) => COMMAND_NAMES.includes(name);
 
 /**
  * @param {string} module
@@ -1434,14 +1450,12 @@ if (require.main === module) {
 	const [verb, name, ...more] = process.argv.slice(2);
 	if (verb === "module" && name) {
 		const wanted = [name, ...more];
-		const unknown = wanted.find(
-			(m) => !MODULES.includes(/** @type {Module} */ (m)),
-		);
-		if (unknown) {
+		const unknown = wanted.find((m) => !isModule(m));
+		if (unknown !== undefined) {
 			writeFd(2, `BROKEN: no module "${unknown}"\n`);
 			process.exit(2);
 		}
-		exitUnlessModule(/** @type {Module[]} */ (wanted), undefined, 1);
+		exitUnlessModule(wanted.filter(isModule), undefined, 1);
 		process.exit(0);
 	}
 	if (verb === "manual-render" && !name) {
@@ -1492,23 +1506,22 @@ if (require.main === module) {
 		writeFd(1, `${c.retro.weeklyCount}\n`);
 		process.exit(0);
 	}
-	if (verb !== "command" || !COMMANDS.includes(/** @type {Command} */ (name))) {
+	if (verb !== "command" || name === undefined || !isCommand(name)) {
 		writeFd(
 			2,
 			`usage: node workflow-core-config.js command <${COMMANDS.join("|")}> | module <${MODULES.join("|")}>... | manual-render | pick-next-ranking | corpus | retro-count\n`,
 		);
 		process.exit(2);
 	}
-	const command = /** @type {Command} */ (name);
 	let declared;
 	try {
-		declared = readCommandFor(command);
+		declared = readCommandFor(name);
 	} catch (e) {
 		writeFd(2, `BROKEN: ${caught(e).message}\n`);
 		process.exit(2);
 	}
 	if (declared === null) {
-		writeFd(2, `SKIP: ${buildCommandUndeclaredLine(command)}\n`);
+		writeFd(2, `SKIP: ${buildCommandUndeclaredLine(name)}\n`);
 		process.exit(1);
 	}
 	writeFd(1, `${declared}\n`);

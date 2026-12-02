@@ -950,7 +950,7 @@ function main() {
 	let undercounts;
 	try {
 		({ commits, unparsed, reports, undercounts } = countedCommits(
-			/** @type {string[]} */ (resolveKey("corpus", { root })),
+			resolveKey("corpus", { root }),
 			day(now()),
 			home,
 			own,

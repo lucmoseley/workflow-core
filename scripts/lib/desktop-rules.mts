@@ -21,13 +21,13 @@ export const ADDRESS_BOX_ID = "PART_AutoSuggestBox";
 const ADDRESS_BAR_IDS = new Set([ADDRESS_BOX_ID, "PART_BreadcrumbBar"]);
 const ADDRESS_BAR_CLASSES = new Set(["Address Band Root", "Breadcrumb Parent"]);
 
-// #6169
+// ruled, #6169 Q3
 export const MIN_IDLE_MS = 5000;
-// #6206
+// guess: untraced, delegated, #6206
 const SPARSE_NAMED = 5;
-// #6206
+// guess: the common near-duplicate cut-off, #6206
 const DHASH_EQUAL_WITHIN = 4;
-// #6206
+// ruled, #1045 Q4
 const SIGHTINGS_TO_STOP = 3;
 
 // guess: a tree a child reads in one turn, capped where a reply grows past use, #6308
