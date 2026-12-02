@@ -4,12 +4,21 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+	afterAll,
+	afterEach,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+} from "vitest";
 import { renderCiWorkflow } from "./lib/adopter-ci.js";
 import { CI_WORKFLOW } from "./lib/ci-workflow.js";
 import { defineTemplate } from "./lib/git-fixture";
 import { renderLanderWorkflows } from "./lib/lander-workflows.js";
 import { noop } from "./lib/noop.js";
+import { buildTree } from "./lib/plugin-tree.js";
 import { resolveCore } from "./lib/resolve-core.js";
 import { runInProcess } from "./lib/run-in-process";
 import { unsetCommands } from "./lib/workflow-core-config.js";
@@ -131,6 +140,38 @@ describe("the Node every core-owned workflow sets up", () => {
 		);
 		expect(versions.length).toBeGreaterThanOrEqual(bodies.length);
 		for (const v of versions) expect(v).toBe(`^${floor}`);
+	});
+
+	describe("in a shipped plugin, which carries engines.json and no package.json (#6296)", () => {
+		let cache: string;
+		let plugin: string;
+		beforeAll(() => {
+			cache = fs.mkdtempSync(path.join(os.tmpdir(), "adopter-ci-plugin-"));
+			plugin = path.join(cache, "plugin");
+			buildTree(path.resolve(__dirname, ".."), plugin);
+		});
+		afterAll(() => fs.rmSync(cache, { recursive: true, force: true }));
+
+		it("is the same range the checkout renders", () => {
+			const { WFC_SCRIPT_ROOT: _, ...withoutScriptRoot } = process.env;
+			expect(fs.existsSync(path.join(plugin, "package.json"))).toBe(false);
+			const shipped = execFileSync(
+				process.execPath,
+				[
+					"-e",
+					'process.stdout.write(require(process.argv[1]).renderCiWorkflow({ runner: "ubuntu-slim" }))',
+					path.join(plugin, "scripts", "lib", "adopter-ci.js"),
+				],
+				{ encoding: "utf8", env: withoutScriptRoot },
+			);
+			const nodeVersion = (body: string) =>
+				parseWorkflow(body).jobs.ci?.steps?.find((s) =>
+					s.uses?.startsWith("actions/setup-node@"),
+				)?.with?.["node-version"];
+			expect(nodeVersion(shipped)).toBe(
+				nodeVersion(renderCiWorkflow({ runner: "ubuntu-slim" })),
+			);
+		});
 	});
 });
 
