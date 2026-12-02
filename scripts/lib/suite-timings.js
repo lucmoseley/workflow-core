@@ -77,6 +77,8 @@ const NO_ARTEFACTS = /no valid artifacts found/i;
  * @returns {boolean}
  */
 function downloadReports(run, dir) {
+	// #6401
+	fs.rmSync(dir, { recursive: true, force: true });
 	try {
 		gh(["run", "download", run, "-p", "vitest-report-*", "-D", dir]);
 		return true;
