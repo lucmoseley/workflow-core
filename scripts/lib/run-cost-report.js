@@ -109,37 +109,30 @@ function keptText(found, cites) {
 }
 
 /**
- * @param {readonly string[]} ciNotRun
- * @param {readonly string[]} hereNotRun
- */
-const casesRanBeyondCi = (ciNotRun, hereNotRun) => {
-	const skippedHere = new Set(hereNotRun);
-	return ciNotRun.filter((id) => !skippedHere.has(id)).length;
-};
-
-/**
  * @param {readonly string[]|null|undefined} ciNotRun
  * @param {readonly string[]|undefined} hereNotRun
+ * @param {string} ciRun
+ * @returns {string|null}
  */
-function isLikeForLike(ciNotRun, hereNotRun) {
-	if (!ciNotRun) return false;
-	if (ciNotRun.length === 0) return true;
-	return (
-		hereNotRun !== undefined && casesRanBeyondCi(ciNotRun, hereNotRun) === 0
-	);
+function unlikeBecause(ciNotRun, hereNotRun, ciRun) {
+	if (!ciNotRun)
+		return `${ciRun} naming none of its cases that did not run, so the two may have timed different cases`;
+	if (ciNotRun.length === 0) return null;
+	if (hereNotRun === undefined)
+		return `${ciRun} not running ${ciNotRun.length} of its cases and this run naming none of its own, so the two may have timed different cases`;
+	const skippedHere = new Set(hereNotRun);
+	const beyond = ciNotRun.filter((id) => !skippedHere.has(id)).length;
+	if (beyond === 0) return null;
+	return `this run running ${beyond} of the ${ciNotRun.length} cases ${ciRun} did not, so the two timed different cases`;
 }
 
 /**
- * @param {{ recorded: number, like: boolean, ciNotRun: readonly string[]|null|undefined, hereNotRun: readonly string[]|undefined, ciRun: string }} row
+ * @param {{ recorded: number, unlike: string|null, ciRun: string }} row
  */
-function judgedAgainst({ recorded, like, ciNotRun, hereNotRun, ciRun }) {
-	if (like)
+function judgedAgainst({ recorded, unlike, ciRun }) {
+	if (unlike === null)
 		return `within ${GROWTH_BAND}x of its ${fixed1(recorded)} s on ${ciRun}, so base §X8 (5) excepts it`;
-	if (!ciNotRun)
-		return `unjudged, ${ciRun} naming none of its cases that did not run, so the two may have timed different cases`;
-	if (hereNotRun === undefined)
-		return `unjudged, ${ciRun} not running ${ciNotRun.length} of its cases and this run naming none of its own, so the two may have timed different cases`;
-	return `unjudged, this run running ${casesRanBeyondCi(ciNotRun, hereNotRun)} of the ${ciNotRun.length} cases ${ciRun} did not, so the two timed different cases`;
+	return `unjudged, ${unlike}`;
 }
 
 /** @param {ReportInput} input */
@@ -157,41 +150,28 @@ function linesFor({
 	findTicket,
 	root,
 }) {
+	const ciRun = record
+		? `CI run ${record.run} at ${record.sha.slice(0, WIDE_SHA)}`
+		: "";
 	const timed = changed.flatMap(({ file, atBase }) => {
 		const seconds = timings[file];
 		if (seconds === undefined) return [];
 		const recorded = atBase ? record?.seconds.get(file) : undefined;
-		const ciNotRun = record?.notRun.get(file);
-		const hereNotRun = notRun[file];
-		const like = isLikeForLike(ciNotRun, hereNotRun);
+		const unlike = unlikeBecause(record?.notRun.get(file), notRun[file], ciRun);
 		const grown =
 			recorded !== undefined &&
-			like &&
+			unlike === null &&
 			seconds > BUDGET_SECONDS &&
 			seconds > GROWTH_BAND * recorded;
-		return [
-			{ file, atBase, seconds, recorded, like, ciNotRun, hereNotRun, grown },
-		];
+		return [{ file, atBase, seconds, recorded, unlike, grown }];
 	});
 	if (timed.length === 0) return [];
 	const label = unit === "worker-seconds" ? "worker-seconds" : "s";
 	const over = timed
 		.filter(({ seconds, grown }) => seconds > BUDGET_SECONDS && (grown || !ci))
 		.sort((a, b) => b.seconds - a.seconds);
-	const ciRun = record
-		? `CI run ${record.run} at ${record.sha.slice(0, WIDE_SHA)}`
-		: "";
 	const lines = over.map(
-		({
-			file,
-			atBase,
-			seconds,
-			recorded,
-			like,
-			ciNotRun,
-			hereNotRun,
-			grown,
-		}) => {
+		({ file, atBase, seconds, recorded, unlike, grown }) => {
 			const took = `${PREFIX} ${file} took ${fixed1(seconds)} ${label}`;
 			const cites = readHeaderCites(root, file);
 			const ask = `make it cheaper, or say why in its header (base §X8 (5))${citesText(cites)}.`;
@@ -202,7 +182,7 @@ function linesFor({
 			const judged =
 				recorded === undefined
 					? `unjudged, ${record ? `${ciRun} holding no row for it` : "no CI record read"}`
-					: judgedAgainst({ recorded, like, ciNotRun, hereNotRun, ciRun });
+					: judgedAgainst({ recorded, unlike, ciRun });
 			return `${took}, over the ${BUDGET_SECONDS} s budget — pre-existing at ${base}, ${judged}; its speed-up's open ticket: ${keptText(findTicket(file), cites)}.`;
 		},
 	);
@@ -210,11 +190,13 @@ function linesFor({
 	const unrecorded = timed.filter(
 		(t) => t.atBase && t.recorded === undefined,
 	).length;
-	const unlike = timed.filter(
-		(t) => t.atBase && t.recorded !== undefined && !t.like,
+	const unlikeCount = timed.filter(
+		(t) => t.atBase && t.recorded !== undefined && t.unlike !== null,
 	).length;
 	const unlikeText =
-		unlike === 0 ? "" : ` and ${unlike} not like for like with their CI row`;
+		unlikeCount === 0
+			? ""
+			: ` and ${unlikeCount} not like for like with their CI row`;
 	const loadText = load === null ? "load unknown" : `load ${load.toFixed(2)}`;
 	const memText =
 		availableBytes === null

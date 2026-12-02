@@ -473,7 +473,7 @@ describe("live: read-only calls", () => {
 				"--limit",
 				"1",
 				"--json",
-				"databaseId,headSha,attempt,conclusion,displayTitle,headBranch,event",
+				"databaseId,headSha,attempt,conclusion,displayTitle,headBranch,event,startedAt",
 			],
 		},
 		{
