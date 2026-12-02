@@ -102,13 +102,13 @@ const short = (sha) => sha.slice(0, SHORT_SHA);
 
 /**
  * @template T
- * @param {{wait?: (ms: number) => Promise<void>,
+ * @param {{wait: (ms: number) => Promise<void>,
  *   retried?: (retry: number, err: unknown) => void}} deps
  * @param {() => T | Promise<T>} call
  * @param {(err: unknown) => boolean} isFault
  * @returns {Promise<T>}
  */
-async function remote({ wait = pause, retried }, call, isFault) {
+async function remote({ wait, retried }, call, isFault) {
 	for (let attempt = 1; ; attempt++) {
 		try {
 			return await call();
