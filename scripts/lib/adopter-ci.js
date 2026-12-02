@@ -1,3 +1,7 @@
+const path = require("node:path");
+const { dataOrThrow, readText } = require("./file-read.js");
+const { asObject } = require("./json-shape.mts");
+const { coreIsCheckout, coreRoot } = require("./script-path.js");
 const { CORE_MARKER } = require("./ci-workflow.js");
 const { CHECKOUT_STEP, SETUP_NODE_STEP } = require("./lander-job-names.js");
 
@@ -13,11 +17,21 @@ const SEMGREP = "1.182.1";
 // https://github.com/actions/setup-node/blob/main/docs/advanced-usage.md#check-latest-version
 /** @returns {string} */
 function readNodeVersionRange() {
-	const floor = require("../../package.json").engines.node;
-	const version = /^>=(\d+\.\d+\.\d+)$/.exec(floor)?.[1];
+	const manifest = coreIsCheckout() ? "package.json" : "engines.json";
+	const file = path.join(coreRoot(), manifest);
+	const text = dataOrThrow(readText(file));
+	if (text === null)
+		throw new Error(
+			`${file} is absent, so the CI node-version has no engines floor to derive from`,
+		);
+	const floor = asObject(asObject(JSON.parse(text))?.engines)?.node;
+	const version =
+		typeof floor === "string"
+			? /^>=(\d+\.\d+\.\d+)$/.exec(floor)?.[1]
+			: undefined;
 	if (!version)
 		throw new Error(
-			`package.json engines.node is ${floor}, not the >=x.y.z floor the CI node-version is derived from`,
+			`${file} engines.node is ${floor}, not the >=x.y.z floor the CI node-version is derived from`,
 		);
 	return `^${version}`;
 }
