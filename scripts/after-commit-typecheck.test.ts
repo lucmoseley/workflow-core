@@ -17,6 +17,11 @@ import {
 } from "./lib/after-commit-testkit.ts";
 import { readText } from "./lib/file-read.js";
 import { chargeMb } from "./lib/launch-charge.js";
+import { hookEnv, runAfterCommit } from "./lib/post-commit-testkit.ts";
+import {
+	buildTempRepo,
+	registerTempCleanup,
+} from "./lib/precommit-gate-harness.js";
 import { writePsStub } from "./lib/ps-stub.ts";
 import { rungMb } from "./lib/suite-ladder.js";
 import { CONFIG_PATH } from "./lib/workflow-core-config.js";
@@ -26,6 +31,52 @@ const TSC_HOLDER_PID = 4242;
 const AMPLE_MARGIN_MB = 1024;
 const TSC_PEAK_MB = chargeMb({ kind: "tsc" });
 const AMPLE_MB = rungMb(TSC_PEAK_MB) + AMPLE_MARGIN_MB;
+const temps = registerTempCleanup();
+
+function commitWithConfig(config: string | undefined) {
+	const repo = buildTempRepo("after-commit-typecheck-", temps);
+	if (config !== undefined) writeConfig(repo.root, config);
+	fs.writeFileSync(path.join(repo.root, "a.js"), "1\n");
+	repo.git("add", "-A");
+	repo.git("commit", "-q", "-m", "one");
+	return {
+		root: repo.root,
+		sha: repo.git("rev-parse", "HEAD").toString().trim(),
+	};
+}
+
+const runTypecheckRow = (root: string) =>
+	runAfterCommit({ cwd: root, env: hookEnv() }, [TYPECHECK_ROW]);
+
+describe("the after-commit type-check row's committed config", () => {
+	it("reports a RED type-check of a sessionless commit as a notice", async () => {
+		const { root } = commitWithConfig(
+			JSON.stringify({ commands: { typecheck: `echo "${RED_LINE}"; exit 1` } }),
+		);
+		const r = await runTypecheckRow(root);
+		expect(r.stderr).toContain("is RED on the committed tree");
+		expect(r.stderr).toContain(RED_LINE);
+	});
+
+	it("voices a committed config that does not parse rather than skip the type-check silently (#6335)", async () => {
+		const { root, sha } = commitWithConfig("{ not json");
+		const r = await runTypecheckRow(root);
+		expect(r.stderr).toContain("the committed config could not be read");
+		expect(r.stderr).toContain(`${CONFIG_PATH} at ${sha} does not parse`);
+	});
+
+	it.each([
+		["no config", undefined],
+		["a config declaring no type-check", JSON.stringify({ commands: {} })],
+	])("stays silent on a commit with %s", async (_, config) => {
+		const { root } = commitWithConfig(config);
+		expect(await runTypecheckRow(root)).toEqual({
+			exit: 0,
+			stdout: "",
+			stderr: "",
+		});
+	});
+});
 
 describe("the after-commit type-check (#6226)", () => {
 	it(
@@ -47,48 +98,6 @@ describe("the after-commit type-check (#6226)", () => {
 			const said = await heard(repo.bash, "after-commit type-check ran RED at");
 			expect(said).toContain(RED_LINE);
 			expect(repo.stop()).toBeNull();
-		},
-		ONE_RUN_MS,
-	);
-
-	it(
-		"voices a committed config that does not parse rather than skip the type-check silently (#6335)",
-		async () => {
-			const repo = buildHookedRepo();
-			writeConfig(repo.root, "{ not json");
-			repo.git("add", CONFIG_PATH);
-			repo.open();
-
-			const r = await repo.commitAndStart({ ext: "js" });
-			await repo.finished(r.sha);
-
-			const said = await heard(
-				repo.bash,
-				"the committed config could not be read",
-			);
-			expect(said).toContain(`${CONFIG_PATH} at ${r.sha} does not parse`);
-		},
-		ONE_RUN_MS,
-	);
-
-	it.each([
-		["no config", undefined],
-		["a config declaring no type-check", JSON.stringify({ commands: {} })],
-	])(
-		"stays silent on a commit with %s",
-		async (_, text) => {
-			const repo = buildHookedRepo();
-			if (text !== undefined) {
-				writeConfig(repo.root, text);
-				repo.git("add", CONFIG_PATH);
-			}
-			repo.open();
-
-			const r = await repo.commitAndStart({ ext: "js" });
-			await repo.finished(r.sha);
-
-			expect(repo.bash()).not.toContain("type-check");
-			expect(fs.existsSync(repo.redFile)).toBe(false);
 		},
 		ONE_RUN_MS,
 	);
