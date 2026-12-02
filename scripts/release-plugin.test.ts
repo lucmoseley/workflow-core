@@ -979,13 +979,16 @@ out(JSON.stringify([posted]));
 			expect(calls()).toContain("repos/adopter-c/repo/issues -f");
 		}));
 
-	it("reports a created issue gh answers with no number as a failed bump", () =>
+	it("reports a created issue gh answers with no number as a failed bump whose retry checks for it before filing it again (#6311; pair: the #242 403 case still retries the write)", () =>
 		withBumpStub("[]", (gh) => {
 			const r = fileBumps(gh, ["adopter-d/numberless-repo", "adopter-c/repo"]);
 			expect(r.status).toBe(1);
 			expect(r.stdout).toContain("filed bump issues: adopter-c/repo");
 			expect(r.stdout).toContain(
-				"adopter-d/numberless-repo (gh's created issue has no number number)",
+				"adopter-d/numberless-repo (gh's created issue has no number number; the write may have landed, and the steps after it were skipped)\n    retry: gh issue list --repo adopter-d/numberless-repo --label origin:release-bump --search '\"Bump workflow-core to v2.3.4\" in:title'; where it lists none once search has caught up, gh api --method POST repos/adopter-d/numberless-repo/issues",
+			);
+			expect(r.stdout).not.toContain(
+				"retry: gh api --method POST repos/adopter-d/numberless-repo",
 			);
 		}));
 
