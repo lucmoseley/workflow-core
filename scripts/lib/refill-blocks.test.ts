@@ -2255,16 +2255,22 @@ describe("the resume step across a kill before the state write (#4157)", () => {
 });
 
 describe("the resume step for a session parked on a cleared repo hold (#3863)", () => {
-	const buildHoldCleared = (tries: number): StepResume<"holdCleared"> => ({
-		cause: "holdCleared",
-		at: NOW - MIN,
-		sessionId: "s-p",
-		cwd: "/",
-		tries,
-		hold: "abc",
-	});
-	const parked = (tries: number) =>
-		buildRecord({ sessionId: "s-p", stepResume: buildHoldCleared(tries) });
+	const parked = (
+		tries: number,
+		stamp: Pick<StepResume<"holdCleared">, "resumeStartedAt" | "resumeTo"> = {},
+	) =>
+		buildRecord({
+			sessionId: "s-p",
+			stepResume: {
+				cause: "holdCleared",
+				at: NOW - MIN,
+				sessionId: "s-p",
+				cwd: "/",
+				tries,
+				hold: "abc",
+				...stamp,
+			},
+		});
 	const step = (l: Launch, over: Partial<BlockIo> = {}) => {
 		const unparked: string[] = [];
 		const { io, calls } = fakeIo({
@@ -2411,13 +2417,9 @@ describe("the resume step for a session parked on a cleared repo hold (#3863)", 
 					};
 				},
 			});
-			const stamped = buildRecord({
-				sessionId: "s-p",
-				stepResume: {
-					...buildHoldCleared(0),
-					resumeStartedAt: NOW - MIN,
-					resumeTo: "/home/u/.claude2",
-				},
+			const stamped = parked(0, {
+				resumeStartedAt: NOW - MIN,
+				resumeTo: "/home/u/.claude2",
 			});
 			const [due] = resumableOf([stamped], { ...seen, io });
 			const out = resumeHeldLaunches(

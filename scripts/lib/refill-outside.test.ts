@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { expect, it } from "vitest";
+import type { AgentRecord } from "./agent-liveness.js";
 import { COPY_WHY } from "./bg-resume-fake.ts";
 import { nextTryAt, RESUME_CAP } from "./block-act.js";
 import { type Reading, syntheticStopAt } from "./block-cause.js";
@@ -51,7 +52,7 @@ function loop(over: Partial<BlockIo> = {}) {
 				launches = [],
 				barred = false,
 			}: {
-				rows?: Parameters<typeof actOnOutside>[1];
+				rows?: AgentRecord[];
 				reading?: Reading;
 				launches?: Launch[];
 				barred?: boolean;
