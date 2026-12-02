@@ -123,13 +123,6 @@ function buildAnswerCalls(
 	return `${out}(${JSON.stringify(stdout)}); ${err}(${JSON.stringify(stderr)}); ${exit}(${status});`;
 }
 
-export const ghAnswerNode = (fixture: string) =>
-	buildAnswerCalls(fixture, {
-		out: "process.stdout.write",
-		err: "process.stderr.write",
-		exit: "process.exit",
-	});
-
 export const ghAnswerHandler = (fixture: string) =>
 	buildAnswerCalls(fixture, { out: "out", err: "err", exit: "exit" });
 

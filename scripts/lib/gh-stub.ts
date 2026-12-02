@@ -2,11 +2,12 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { afterAll, beforeAll } from "vitest";
 import {
 	asRecorded,
 	CITED_GRAPHQL_FAKE,
 	type GhAnswer,
-	ghAnswerNode,
+	ghAnswerHandler,
 	ghFakeScript,
 	ghServeLines,
 	LINK_READS,
@@ -27,7 +28,7 @@ export const GH_LOGGED_OUT_STDERR = loggedOut.stderr;
 
 export const GH_LOGGED_OUT_EXIT = loggedOut.status;
 
-export const GH_LOGGED_OUT_NODE = ghAnswerNode(LOGGED_OUT);
+export const GH_LOGGED_OUT_HANDLER = ghAnswerHandler(LOGGED_OUT);
 
 export const GH_FAILING_SCRIPT = ghFakeScript(LOGGED_OUT);
 
@@ -291,6 +292,21 @@ export async function serveGhStub(handler: string): Promise<GhStubServer> {
 		throw e;
 	});
 	return { script: buildServerClient(port), close };
+}
+
+export function installGhStubServer(handler: string): (dir: string) => StubGh {
+	let server: GhStubServer | undefined;
+	beforeAll(async () => {
+		server = await serveGhStub(handler);
+	});
+	afterAll(() => server?.close());
+	return (dir) => {
+		if (!server)
+			throw new Error(
+				"installGhStubServer: the server is not up — call it at a test file's top level",
+			);
+		return stubGhScript(dir, server.script);
+	};
 }
 
 export const HERE = "https://api.github.com/repos/o/here";

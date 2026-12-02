@@ -435,6 +435,16 @@ describe("launch edges (#4567)", () => {
 		]);
 	});
 
+	it("reads a launch of an .mts program (#6266)", () => {
+		expect(
+			launches(
+				'node "$here/f.mts"\nnode scripts/zz/g.mts --json',
+				"scripts/zz/f.mts",
+				"scripts/zz/g.mts",
+			),
+		).toEqual(["scripts/zz/f.mts", "scripts/zz/g.mts"]);
+	});
+
 	it("resolves a prefixed path against its own directory first, a bare one against the root only", () => {
 		expect(
 			launches(
