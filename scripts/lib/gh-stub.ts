@@ -195,6 +195,10 @@ export function stubGhRoutes(
 		([key, a]) =>
 			`  ${casePattern(key)})\n${ghServeLines(routeAnswer(a))}    ;;`,
 	);
+	if (!graphql && !("graphql" in routes))
+		arms.unshift(
+			`  graphql) echo 'gh route stub: graphql needs the graphql option, from installGhRoutesGraphql' >&2; exit 1 ;;`,
+		);
 	if (graphql && !("graphql" in routes)) {
 		const data = path.join(dir, "gh-routes-graphql.json");
 		fs.writeFileSync(
@@ -310,7 +314,11 @@ export function installStubServer(handler: string): () => GhStubServer {
 
 export function installGhStubServer(handler: string): (dir: string) => StubGh {
 	const server = installStubServer(handler);
-	return (dir) => stubGhScript(dir, server().script);
+	return (dir) =>
+		stubGhScript(
+			dir,
+			buildServerClient(server().port, { env: { GH_STUB_DIR: dir } }),
+		);
 }
 
 export const HERE = "https://api.github.com/repos/o/here";

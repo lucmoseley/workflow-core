@@ -33,7 +33,7 @@ exit(1);`);
 
 const stubRunList = (listed: object[]) => {
 	fs.writeFileSync(path.join(dir, "listed.json"), JSON.stringify(listed));
-	return { env: { ...serveGh(dir).env, GH_STUB_DIR: dir } };
+	return serveGh(dir);
 };
 
 let dir: string;

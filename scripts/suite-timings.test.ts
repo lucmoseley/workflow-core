@@ -198,7 +198,7 @@ exit(1);`);
 		}));
 		writeFileSync(join(dir, "listing.json"), JSON.stringify(listing));
 		if (failing) writeFileSync(join(dir, "failing"), "");
-		return { env: { ...serveGh(dir).env, GH_STUB_DIR: dir } };
+		return serveGh(dir);
 	};
 
 	const latest = (gh: { env: Record<string, string> }, target: string) =>

@@ -179,7 +179,7 @@ describe("check-file-ci-time.js", () => {
 			headBranch: "main",
 		}));
 		fs.writeFileSync(path.join(dir, "main.json"), JSON.stringify(main));
-		const stub = { env: { ...serveGh(dir).env, GH_STUB_DIR: dir } };
+		const stub = serveGh(dir);
 		const r = runInProcess(SCRIPT, [], {
 			env: { ...process.env, ...stub.env },
 		});

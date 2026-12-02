@@ -257,7 +257,7 @@ function scratch() {
 					failingLog,
 				}),
 			);
-			const env = { ...serveGh(home).env, GH_STUB_DIR: home };
+			const { env } = serveGh(home);
 			const r = runInProcess(
 				SCRIPT,
 				[

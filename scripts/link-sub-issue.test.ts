@@ -129,7 +129,6 @@ const linkEnv = (g: Gh, linkRepo: string | null) => {
 	const env: NodeJS.ProcessEnv = {
 		...process.env,
 		CLAUDE_PROJECT_DIR: dir,
-		GH_STUB_DIR: dir,
 		...stubGh(g),
 		WFC_LINK_RETRIES: "3",
 		WFC_LINK_SLEEP: "0",

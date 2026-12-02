@@ -6,8 +6,7 @@ import {
 	LINK_READ_FAKE,
 	RECORDED_SHAPES,
 } from "./gh-fake";
-import { buildServerClient } from "./gh-server-stub.js";
-import { installStubServer, type StubGh, stubGhScript } from "./gh-stub";
+import { installGhStubServer } from "./gh-stub";
 
 export const NEW = 561;
 export const NEW_ID = 987_654;
@@ -77,11 +76,4 @@ err(a.stderr);
 exit(a.status);
 `;
 
-export function installFileIssueGh(): (dir: string) => StubGh {
-	const server = installStubServer(HANDLER);
-	return (dir) =>
-		stubGhScript(
-			dir,
-			buildServerClient(server().port, { env: { GH_STUB_DIR: dir } }),
-		);
-}
+export const installFileIssueGh = () => installGhStubServer(HANDLER);

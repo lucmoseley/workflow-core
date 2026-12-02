@@ -175,10 +175,13 @@ function sharedState() {
 	};
 }
 
+// guess: each look a sleep process under the read audit, so few of them, #6273
+const HELD_POLL_S = 0.1;
+
 // #6273
 const buildHeldGh = (client: string) => `#!/bin/sh
 if [ "$1 $2" = "issue create" ] && mv "$STUB_DIR/hold-create" "$STUB_DIR/holding" 2>/dev/null; then
-  until [ -e "$STUB_DIR/release" ]; do sleep 0.1; done
+  until [ -e "$STUB_DIR/release" ]; do sleep ${HELD_POLL_S}; done
 fi
 exec ${shellQuote(client)} "$@"
 `;

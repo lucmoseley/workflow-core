@@ -47,7 +47,7 @@ beforeEach(() => {
 		})}\n`,
 	);
 	fs.writeFileSync(at("body"), "The lander drops refs.\n");
-	ghEnv = { ...serveGh(dir).env, GH_STUB_DIR: dir };
+	ghEnv = serveGh(dir).env;
 });
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 

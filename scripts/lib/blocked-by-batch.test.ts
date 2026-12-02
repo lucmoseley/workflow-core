@@ -65,7 +65,6 @@ let dir: string;
 beforeEach(() => {
 	dir = fs.mkdtempSync(path.join(os.tmpdir(), "blocked-by-batch-"));
 	vi.stubEnv("WFC_GH", stubGh(dir).gh);
-	vi.stubEnv("GH_STUB_DIR", dir);
 });
 afterEach(() => {
 	vi.unstubAllEnvs();

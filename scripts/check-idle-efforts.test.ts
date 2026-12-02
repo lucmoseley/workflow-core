@@ -98,7 +98,6 @@ async function runProgram(
 	const env: NodeJS.ProcessEnv = {
 		...process.env,
 		...stub.env,
-		GH_STUB_DIR: dir,
 		HOME: home,
 		WFC_REFILL_DIR: refill,
 		CLAUDE_PROJECT_DIR: dir,

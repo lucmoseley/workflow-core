@@ -4,8 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, vi } from "vitest";
 import { RECORDED_SHAPES } from "./gh-fake.js";
-import { buildServerClient } from "./gh-server-stub.js";
-import { installStubServer, stubGhScript } from "./gh-stub.js";
+import { installGhStubServer } from "./gh-stub.js";
 import { runInProcessAsync } from "./run-in-process.js";
 import { shellQuote } from "./sh-quote.mts";
 
@@ -245,15 +244,12 @@ try {
 `;
 
 export function installStubTracker() {
-	const server = installStubServer(TRACKER_HANDLER);
+	const serveGh = installGhStubServer(TRACKER_HANDLER);
 	return () => {
 		const store = path.join(tmp, "issues.json");
 		const refuseReland = path.join(tmp, "refuse-reland");
 		fs.writeFileSync(store, "[]");
-		const gh = stubGhScript(
-			tmp,
-			buildServerClient(server().port, { env: { GH_STUB_DIR: tmp } }),
-		);
+		const gh = serveGh(tmp);
 		writeTrackerConfig();
 		const readStore = () => JSON.parse(fs.readFileSync(store, "utf8"));
 		return { store, refuseReland, gh, readStore };
