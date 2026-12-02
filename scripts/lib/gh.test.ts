@@ -354,7 +354,7 @@ describe("classifying why a gh call failed", () => {
 		}
 	});
 
-	it("reads a gh call our own timeout killed as unreachable, naming the timeout (#6208)", async () => {
+	it("reads a gh call our own timeout killed as unreachable, naming the timeout, as it reads a missing binary (#6208)", async () => {
 		const { gh, parseGhFailureReason, unreachableRemedy } = await load();
 		inject("#!/bin/sh\nsleep 5\n");
 		try {
@@ -370,18 +370,25 @@ describe("classifying why a gh call failed", () => {
 		}
 	});
 
-	it("tells a network failure from a credential one in the remedy (#6208)", async () => {
-		const { gh, unreachableRemedy } = await load();
-		inject(
-			"#!/bin/sh\necho 'dial tcp: lookup api.github.com: no such host' >&2\nexit 1\n",
-		);
-		try {
-			gh(["issue", "list"]);
-			expect.unreachable("stub exits 1");
-		} catch (e) {
-			expect(unreachableRemedy(e)).toContain("network did not reach GitHub");
-		}
-	});
+	it.each([
+		[
+			"dial tcp: lookup api.github.com: no such host",
+			"The network did not reach GitHub, not a credential problem.",
+		],
+		["gh auth login required", "Needs an authenticated `gh`."],
+	])(
+		"remedies %j with %j, telling a network failure from a credential one (#6208)",
+		async (stderr, remedy) => {
+			const { gh, unreachableRemedy } = await load();
+			inject(`#!/bin/sh\necho ${shellQuote(stderr)} >&2\nexit 1\n`);
+			try {
+				gh(["issue", "list"]);
+				expect.unreachable("stub exits 1");
+			} catch (e) {
+				expect(unreachableRemedy(e)).toBe(remedy);
+			}
+		},
+	);
 
 	it("reads an overrun buffer as broken", async () => {
 		const { gh, parseGhFailureReason } = await load();

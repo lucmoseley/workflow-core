@@ -514,7 +514,7 @@ describe("a check that cannot see CI never claims all-clear (mantahostels#143)",
 		expect(r.status).toBe(2);
 	});
 
-	it("says SKIP, naming the timeout, when a gh call times out (#6208)", () => {
+	it("says SKIP, naming the timeout, when a gh call times out, as it does when GitHub is unreachable (#6208)", () => {
 		stubGhScript(sb.dir, "#!/bin/sh\nsleep 12\n");
 
 		const r = check([]);
