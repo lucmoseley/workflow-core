@@ -160,7 +160,7 @@ function deathNotice(ledger: Ledger, why: string | undefined): string | null {
 	return didNotRun(ledger.commit, unrun, reason);
 }
 
-export interface Leftover {
+interface Leftover {
 	sid: string | null;
 	text: string;
 }
