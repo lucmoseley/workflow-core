@@ -43,13 +43,16 @@ function reportRoot(report, root, exists) {
 	}
 }
 
-/** @typedef {{ file: string, seconds: number|null, tests: number, status: string, notRun: string[]|null }} TimingRow */
+/**
+ * @typedef {{ file: string, seconds: number|null, tests: number, status: string, notRun: string[] }} TimingRow
+ * @typedef {Omit<TimingRow, "notRun"> & { notRun: string[]|null }} ReadRow
+ */
 
 /**
  * @param {unknown} raw
  * @returns {{ titles: string[], state: string }}
  */
-function caseOf(raw) {
+function parseCase(raw) {
 	const c = asObject(raw) ?? {};
 	const ancestors = Array.isArray(c.ancestorTitles) ? c.ancestorTitles : [];
 	return {
@@ -77,7 +80,7 @@ function rowsFrom(report, root) {
 					: null,
 			tests: cases.length,
 			status: String(r.status ?? "unknown"),
-			notRun: notRunIds(cases.map(caseOf)),
+			notRun: notRunIds(cases.map(parseCase)),
 		};
 	});
 	rows.sort((a, b) => (b.seconds ?? -1) - (a.seconds ?? -1));
@@ -282,7 +285,7 @@ function toCsv(rows, meta) {
 	lines.push(`file,seconds,tests,status,${NOT_RUN}`);
 	for (const r of rows)
 		lines.push(
-			`${r.file},${r.seconds === null ? "" : r.seconds.toFixed(2)},${r.tests},${r.status},${r.notRun?.join(" ") ?? ""}`,
+			`${r.file},${r.seconds === null ? "" : r.seconds.toFixed(2)},${r.tests},${r.status},${r.notRun.join(" ")}`,
 		);
 	return `${lines.join("\n")}\n`;
 }
@@ -291,7 +294,7 @@ function toCsv(rows, meta) {
 function parseCsv(text) {
 	/** @type {Record<string, string>} */
 	const meta = {};
-	/** @type {TimingRow[]} */
+	/** @type {ReadRow[]} */
 	const rows = [];
 	/** @type {string[]|null} */
 	let header = null;
@@ -314,7 +317,7 @@ function parseCsv(text) {
 /**
  * @param {string} line
  * @param {boolean} namesNotRun
- * @returns {TimingRow}
+ * @returns {ReadRow}
  */
 function parseRow(line, namesNotRun) {
 	const [file, seconds, tests, status, notRun = ""] = line.split(",");
