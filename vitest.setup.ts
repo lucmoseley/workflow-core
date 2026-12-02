@@ -10,7 +10,7 @@ import { claimFile } from "./scripts/lib/run-memory.js";
 import { MODULES, readConfig } from "./scripts/lib/workflow-core-config.js";
 
 process.env.NODE_COMPILE_CACHE ??= path.join(
-	process.env.XDG_CACHE_HOME ?? path.join(os.homedir(), ".cache"),
+	process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache"),
 	"node-compile-cache",
 );
 
