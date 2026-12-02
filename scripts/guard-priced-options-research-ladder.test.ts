@@ -262,6 +262,11 @@ describe("qualifying calls", () => {
 			"for r in other core\ndo\n  gh search issues --repo acme/$" +
 				"{r} x\ndone",
 		],
+		[
+			"a -R built from two nested loops' variables (#6360)",
+			"rulings",
+			"for o in acme; do for r in core; do gh issue list -R $o/$r --state all -S x; done; done",
+		],
 	])("counts %s", (_name, rung, command) => {
 		refuseOnce();
 		append(...others(rung as Rung), bash(command));

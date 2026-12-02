@@ -340,19 +340,19 @@ function commandWords(
 		tokens.map((t) => t.index),
 		noRedirects,
 	);
-	if (words.length === 0)
-		return {
-			words,
-			starts,
-			wi: 0,
-			assignStart: 0,
-			assignEnd: 0,
-			redirs,
-			ran: false,
-		};
 	const assignStart = bare
 		? 0
 		: skipReserved(words, leadingClosers(words).at, place);
+	if (HEADER_OPENERS.has(words[assignStart] ?? ""))
+		return {
+			words,
+			starts,
+			wi: words.length,
+			assignStart,
+			assignEnd: assignStart,
+			redirs,
+			ran: false,
+		};
 	let wi = assignStart;
 	while (wi < words.length && ASSIGNMENT_RE.test(words[wi] ?? "")) wi++;
 	const assignEnd = wi;
@@ -1136,7 +1136,10 @@ function settleWord(word, scope) {
  * @property {(word: string) => string | null} resolveWord
  * @property {(word: string) => string | null} settleWord
  * @property {(name: string) => boolean} assigned
+ * @property {() => ForLoop[]} loops
  */
+
+/** @typedef {{ name: string, list: string[] }} ForLoop */
 
 /**
  * @typedef {Unwrapped & {
@@ -1456,6 +1459,7 @@ function walkCommands(parsed, fn, ports) {
 				resolveWord: (word) => resolveWord(word, scope),
 				settleWord: (word) => settleWord(word, scope),
 				assigned: (name) => scope.locals.has(name),
+				loops: () => forLoopsAround(parsed, segIdx),
 			});
 			if (ran) stepCwd(walk, own, segIdx, ports.isDir);
 		},
@@ -2326,6 +2330,10 @@ const CLOSERS = new Map([
 
 const OPENERS = new Set([...CLOSERS.values()].flat());
 
+const HEADER_OPENERS = new Set(
+	[...OPENERS].filter((w) => !RESERVED_WORDS.includes(w)),
+);
+
 /** @param {string[]} words @param {number} at @param {SegmentPlace} place */
 function opensNamedCoproc(words, at, { spans, subshellNext }) {
 	const word = words[at];
@@ -2385,8 +2393,7 @@ function compoundWords(segment) {
 	const end = skipReserved(words, at, UNPLACED_SEGMENT);
 	const opens = words.slice(at, end).filter((w) => OPENERS.has(w));
 	const next = words[end];
-	if (next !== undefined && OPENERS.has(next) && !RESERVED_WORDS.includes(next))
-		opens.push(next);
+	if (next !== undefined && HEADER_OPENERS.has(next)) opens.push(next);
 	return { closes, opens };
 }
 
@@ -2449,6 +2456,24 @@ function compoundSpans(parsed) {
 	if (open.length > 0) groups = null;
 	compoundMemo.set(parsed, groups);
 	return groups;
+}
+
+/** @param {Parsed} parsed @param {number} segIdx @returns {ForLoop[]} */
+function forLoopsAround(parsed, segIdx) {
+	return (compoundSpans(parsed) ?? [])
+		.filter(
+			([from, to, opener]) => opener === "for" && from < segIdx && segIdx < to,
+		)
+		.sort(([a], [b]) => a - b)
+		.flatMap(([from]) => {
+			const { words, assignStart } = commandWords(parsed.segments[from] ?? "", {
+				place: buildSegmentPlace(parsed, from),
+			});
+			const [opener, name, keyword, ...list] = words.slice(assignStart);
+			return opener === "for" && name !== undefined && keyword === "in"
+				? [{ name, list }]
+				: [];
+		});
 }
 
 /** @param {Parsed} parsed @param {number} segIdx */

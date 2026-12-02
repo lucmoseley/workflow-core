@@ -377,6 +377,40 @@ describe("walkCommands", () => {
 	);
 
 	it.each([
+		["for i in a; do x; done", ["x"]],
+		["select i in a; do x; done", ["x"]],
+		["case a in a) x ;; esac", ["x"]],
+		["while :; do for i in a; do x; done; done", [":", "x"]],
+		["for f in $(git push); do x; done", ["git push", "x"]],
+		["echo for", ["echo for"]],
+		["x=1 for i", ["for i"]],
+	])(
+		"walks no for, select or case header as a command: %s (#6360)",
+		(command, runs) => {
+			expect(walkMap(command, (c) => c.words.join(" "))).toEqual(runs);
+		},
+	);
+
+	it("names each command's enclosing for loops, outermost first (#6360)", () => {
+		expect(
+			walkMap("for o in a b; do for r in c; do x; done; y; done; z", (c) => [
+				c.words[0],
+				c.loops(),
+			]),
+		).toEqual([
+			[
+				"x",
+				[
+					{ name: "o", list: ["a", "b"] },
+					{ name: "r", list: ["c"] },
+				],
+			],
+			["y", [{ name: "o", list: ["a", "b"] }]],
+			["z", []],
+		]);
+	});
+
+	it.each([
 		"coproc NAME { git push; }",
 		"coproc NAME while git push; do :; done",
 		"coproc NAME if git push; then :; fi",
