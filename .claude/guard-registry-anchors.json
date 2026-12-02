@@ -10,7 +10,7 @@
 	".husky/prepare-commit-msg": "5c44e4e2b3aa3931",
 	"scripts/after-commit-run.mts": "afccd438c276d5fd",
 	"scripts/audit-escape-lines.js": "aaf411bd268825f1",
-	"scripts/check-ci-status.js": "1bafd50c4ff66dd5",
+	"scripts/check-ci-status.js": "a432df937f0a53fa",
 	"scripts/check-citation-tracker.js": "2cb0d248f8067f84",
 	"scripts/check-digest-version.js": "5ab6390a6151c2fe",
 	"scripts/check-doc-map.js": "0c643ffdf2db20b9",

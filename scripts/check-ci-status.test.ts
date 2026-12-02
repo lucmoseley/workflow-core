@@ -540,12 +540,21 @@ describe("a check that cannot see CI never claims all-clear (mantahostels#143)",
 		expect(r.stdout).not.toContain("OK:");
 	});
 
+	it("says BROKEN on gh JSON that is not a list of runs", () => {
+		fs.writeFileSync(runsFile, JSON.stringify([{ databaseId: "200" }]));
+
+		const r = check([]);
+		expect(r.stderr).toContain("BROKEN");
+		expect(r.stderr).toContain("row 0 has no number databaseId");
+		expect(r.stdout).not.toContain("OK:");
+	});
+
 	it("gives every gh() call site a timeout routed through ghTimeout() (mantahostels#2134, mantahostels#2177)", () => {
 		const src = fs
 			.readFileSync(SCRIPT, "utf8")
 			.replace(/\/\*[\s\S]*?\*\//g, "")
 			.replace(/(^|\s)\/\/.*$/gm, "");
-		const calls = [...src.matchAll(/\bgh\(/g)];
+		const calls = [...src.matchAll(/\bgh(?:Json)?\(/g)];
 		expect(calls.length).toBeGreaterThan(0);
 		for (const call of calls) {
 			const window = src.slice(call.index, call.index + 300);
