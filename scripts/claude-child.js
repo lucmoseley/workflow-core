@@ -26,7 +26,7 @@ const {
 	desktopStandingLines,
 } = require("./lib/desktop-child.mts");
 const { startExecutor } = require("./lib/desktop-executor.mts");
-const { createHelper } = require("./lib/desktop-helper.mts");
+const { createHelper, emptySummary } = require("./lib/desktop-helper.mts");
 const { serveHelper } = require("./lib/desktop-server.mts");
 const { spawnGitSync } = require("./lib/git.js");
 const { hostRoot } = require("./lib/host-root.js");
@@ -569,18 +569,12 @@ async function launchDesktop(seat, flags) {
 	/** @type {{close: () => Promise<void>} | undefined} */
 	let server;
 	const socket = desktopSocket(runId);
-	const noSummary = {
-		windowsLeftOpen: [],
-		screenshot: null,
-		repeatStopped: false,
-		refusedHelper: false,
-	};
 	let printed = false;
 	/** @param {Partial<import("./lib/desktop-child.mts").DesktopEnd>} over */
-	const print = async (over) => {
+	const closeHelperAndPrint = async (over) => {
 		if (printed) return;
 		printed = true;
-		const summary = helper ? await helper.summary() : noSummary;
+		const summary = helper ? await helper.summary() : emptySummary();
 		await server?.close();
 		executor?.close();
 		fs.rmSync(socket, { force: true });
@@ -608,7 +602,7 @@ async function launchDesktop(seat, flags) {
 		});
 		server = await serveHelper(helper, socket);
 	} catch (e) {
-		return print({
+		return closeHelperAndPrint({
 			failed: `the desktop helper did not start (${caught(e).message}).`,
 		});
 	}
@@ -644,15 +638,15 @@ async function launchDesktop(seat, flags) {
 		noop,
 	);
 	run.child.on("error", (e) =>
-		print({ failed: `the child did not finish (${e.message}).` }).then(() =>
-			process.exit(),
-		),
+		closeHelperAndPrint({
+			failed: `the child did not finish (${e.message}).`,
+		}).then(() => process.exit()),
 	);
 	for (const signal of /** @type {const} */ (["SIGTERM", "SIGINT", "SIGHUP"]))
 		process.on(signal, () => {
 			run.signalGroup("SIGTERM");
 			const exit = () => process.exit(1);
-			print({ killedBy: signal }).then(exit, exit);
+			closeHelperAndPrint({ killedBy: signal }).then(exit, exit);
 		});
 	run.send(prompt);
 	const cap = Number(process.env.WFC_DESKTOP_CHILD_LIMIT_MS) || limitMs;
@@ -660,7 +654,7 @@ async function launchDesktop(seat, flags) {
 	if (run.gone) await run.exited;
 	else if (first.result) await run.finish();
 	else await run.stop();
-	return print({
+	return closeHelperAndPrint({
 		row: first.result,
 		limitMs: first.capped ? cap : undefined,
 	});
