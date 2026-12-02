@@ -205,16 +205,19 @@ async function readRefusals(root, w) {
 	/** @type {import("./lib/worktree-model-reading.js").Refusal[]} */
 	const refusals = [];
 	const absentLogs = [];
-	for (const log of [landerLog(root), loopFiles().log]) {
-		const present = generations(log).filter((f) => fs.existsSync(f));
-		if (present.length === 0) {
-			absentLogs.push(log);
-			continue;
-		}
-		const all = [];
-		for (const file of present)
+	const lander = landerLog(root);
+	const loop = loopFiles().log;
+	for (const { log, files } of [
+		{ log: lander, files: generations(lander) },
+		{ log: loop, files: [loop] },
+	]) {
+		const present = files.filter((f) => fs.existsSync(f));
+		if (present.length === 0) absentLogs.push(log);
+		for (const file of present) {
+			const all = [];
 			for await (const line of readLines(file)) all.push(line);
-		refusals.push(...reading.levellingRefusals(all, w, root));
+			refusals.push(...reading.levellingRefusals(all, w, root));
+		}
 	}
 	return { refusals, absentLogs };
 }

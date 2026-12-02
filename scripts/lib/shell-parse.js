@@ -342,10 +342,7 @@ function commandWords(
 		tokens.map((t) => t.index),
 		noRedirects,
 	);
-	const assignStart =
-		bare || place.caseWord
-			? 0
-			: skipReserved(words, leadingClosers(words).at, place);
+	const assignStart = bare || place.caseWord ? 0 : commandHead(words, place).at;
 	if (place.caseWord || HEADER_OPENERS.has(words[assignStart] ?? ""))
 		return {
 			words,
@@ -2252,13 +2249,16 @@ function enclosingEnds(parsed, places, text, segIdx) {
 			: substitutionTail(parsed, places, text, open - 1),
 	);
 	if (parsed.lifted[segIdx]) return ends;
-	for (const [from, to] of compoundSpans(parsed) ?? [])
-		if (from <= segIdx && segIdx <= to)
-			ends.push(
-				substitutionTail(parsed, places, text, commandEnd(parsed, from)),
-			);
+	for (const [from] of compoundsAround(parsed, segIdx))
+		ends.push(substitutionTail(parsed, places, text, commandEnd(parsed, from)));
 	return ends;
 }
+
+/** @param {Parsed} parsed @param {number} segIdx */
+const compoundsAround = (parsed, segIdx) =>
+	(compoundSpans(parsed) ?? []).filter(
+		([from, to]) => from <= segIdx && segIdx <= to,
+	);
 
 /** @param {Parsed} parsed @param {number} segIdx */
 function enclosingOpens(parsed, segIdx) {
@@ -2275,6 +2275,24 @@ function enclosingOpens(parsed, segIdx) {
 		else opens.push(i);
 	}
 	return opens;
+}
+
+/**
+ * @param {Parsed} parsed
+ * @param {number} segIdx
+ * @returns {number[]}
+ */
+function enclosingTails(parsed, segIdx) {
+	const { segments, lifted } = parsed;
+	const tails = compoundsAround(parsed, segIdx).map(([, to]) => to);
+	for (const open of enclosingOpens(parsed, segIdx))
+		if (
+			!lifted[open] &&
+			holdsCommands(segments, open) &&
+			!/[$<>]$/.test(segments[open - 1] ?? "")
+		)
+			tails.push(closingBracket(parsed, open) + 1);
+	return tails;
 }
 
 /**
@@ -4101,6 +4119,7 @@ module.exports = {
 	typedPlaces,
 	operatorAfter,
 	backgroundPlaces,
+	enclosingTails,
 	reemit,
 	substitutionChains,
 	substitutionSteps,
