@@ -9,13 +9,12 @@ import { readGitLocalEnvVars } from "./scripts/lib/git-local-env.js";
 import { claimFile } from "./scripts/lib/run-memory.js";
 import { MODULES, readConfig } from "./scripts/lib/workflow-core-config.js";
 
-process.env.NODE_COMPILE_CACHE ??= path.join(
-	process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache"),
-	"node-compile-cache",
-);
-
 const runTempRoot = inject("wfcTempRoot");
-if (runTempRoot) process.env.TMPDIR = runTempRoot;
+if (runTempRoot) {
+	/* #6257 */
+	process.env.NODE_COMPILE_CACHE = path.join(runTempRoot, "node-compile-cache");
+	process.env.TMPDIR = runTempRoot;
+}
 
 (
 	globalThis as { __wfcReadAudit?: { claim: (file: string) => void } }
