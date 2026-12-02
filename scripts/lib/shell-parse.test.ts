@@ -438,6 +438,54 @@ describe("walkCommands", () => {
 	});
 
 	it.each([
+		['echo "$(case a in a) git push;; esac)"', ["git push"]],
+		['echo "$(case a in (a) x;; b) git push;; esac)"', ["x", "git push"]],
+		['echo "$(case a in a) x;; b) git push;; esac)"', ["x", "git push"]],
+		['echo "`case a in a) x;; b) git push;; esac`"', ["x", "git push"]],
+		[
+			'echo "$(case a in a) case b in b) y;; esac;; c) git push;; esac)"',
+			["y", "git push"],
+		],
+		['echo "$(case a in a) x; esac; git push)"', ["x", "git push"]],
+		['echo "$(case a\nin\na) x;;\nb) y;;\nesac)"', ["x", "y"]],
+		['echo "$(case $(p) in a) git push;; esac)"', ["p", "git push"]],
+		['echo "$(case a in @(a|b)) git push;; esac)"', ["git push"]],
+		['echo "$(case a in a|esac) git push;; esac)"', ["git push"]],
+		['echo "$(case a in "a") git push;; esac)"', ["git push"]],
+		['echo "$( (case a in a) x;; esac); git push)"', ["x", "git push"]],
+		['echo "$(echo case a in a) b"', ["echo case a in a"]],
+		[
+			'echo "$(cat >| case a in b)"; git push; echo "y)"',
+			["cat a in b", "git push"],
+		],
+		[
+			'echo "$(cat >&case a in b)"; git push; echo "y)"',
+			["cat a in b", "git push"],
+		],
+		[
+			'echo "$(f() { case a in a) git push;; esac; }; f)"',
+			["f", "git push", "f"],
+		],
+		[
+			'echo "$(function f { case a in a) git push;; esac; })"',
+			["function f { case a in a", "git push"],
+		],
+		['echo "$(coproc case a in a) git push;; esac)"', ["git push"]],
+		['echo "$(for case in a; do x; done) b"', ["x"]],
+		['echo "$(a) b"', ["a"]],
+		['x="$(y)"', ["y"]],
+	])(
+		"ends a quoted substitution past a case inside it: %s (#6406)",
+		(command, runs) => {
+			expect(
+				walkMap(command, (c) => c.words.join(" ")).filter(
+					(run) => !run.startsWith(`echo ${QUOTED}`),
+				),
+			).toEqual(runs);
+		},
+	);
+
+	it.each([
 		["shopt -s extglob\ncase a in @(a)) x;; c) git push;; esac", "git push"],
 		["x) y;; c) git push", "git push"],
 		["case a in [)]) x;; b) git push;; esac", "git push"],

@@ -39,6 +39,7 @@ const {
 } = require("./shell-dirs.js");
 const { endRun, trimEndRun } = require("./trim-run.mts");
 const { Lexer, SPACE, backtickEnd } = require("./shell-lexer.js");
+const { RESERVED_WORDS } = require("./shell-body-words.mts");
 const gitAlias = require("./git-alias.js");
 const {
 	CONFIG_FILE_VARS,
@@ -371,19 +372,6 @@ function commandWords(
 	};
 }
 
-const RESERVED_WORDS = [
-	"{",
-	"!",
-	"if",
-	"then",
-	"else",
-	"elif",
-	"while",
-	"until",
-	"do",
-	"coproc",
-];
-
 /** @param {string[]} words @param {number} start @param {SegmentPlace} place */
 function skipReserved(words, start, place) {
 	let wi = start;
@@ -462,17 +450,13 @@ function parseCommand(subject, spans = []) {
 	const joins = [];
 	/** @type {boolean[]} */
 	const lifted = [];
-	const lineJoins = parseJoins(masked);
 	let conditional = -1;
-	flatSegments(masked).forEach((segment, i) => {
+	joinedSegments(masked).forEach(({ segment, join }, i) => {
 		if (i === before) conditional = segments.length;
-		const own = withLifted(segment, spans);
-		segments.push(...own);
-		const join = lineJoins[i];
-		if (join === undefined) throw new Error("a segment with no join");
-		const subs = own.slice(0, -1);
-		joins.push(...subs.map(() => JOIN.OPEN), join);
-		lifted.push(...subs.map(() => true), false);
+		const own = withLifted({ segment, join }, spans);
+		segments.push(...own.map((sub) => sub.segment));
+		joins.push(...own.map((sub) => sub.join));
+		lifted.push(...own.map((_, n) => n < own.length - 1));
 	});
 	if (before >= 0 && conditional < 0) conditional = segments.length;
 	return {
@@ -504,25 +488,39 @@ function maskSubject(subject, spans) {
 const flatSegments = (masked) =>
 	trimEndRun(flatten(masked, true), "\n").split("\n");
 
-/** @param {string} segment @param {string[]} spans */
-const withLifted = (segment, spans) => [
-	...liftSubstitutions(segment, spans),
-	segment,
+/** @typedef {{ segment: string, join: Join }} JoinedSegment */
+
+/** @param {string} masked @returns {JoinedSegment[]} */
+function joinedSegments(masked) {
+	const lineJoins = parseJoins(masked);
+	return flatSegments(masked).map((segment, i) => {
+		const join = lineJoins[i];
+		if (join === undefined) throw new Error("a segment with no join");
+		return { segment, join };
+	});
+}
+
+/** @param {JoinedSegment} joined @param {string[]} spans @returns {JoinedSegment[]} */
+const withLifted = (joined, spans) => [
+	...liftSubstitutions(joined.segment, spans),
+	joined,
 ];
 
-/** @param {string} segment @param {string[]} spans @returns {string[]} */
+/** @param {string} segment @param {string[]} spans @returns {JoinedSegment[]} */
 function liftSubstitutions(segment, spans) {
-	/** @type {string[]} */
+	/** @type {JoinedSegment[]} */
 	const lifted = [];
 	scanSentinels(segment, (_lit, idx) => {
 		const span = idx === null ? undefined : spans[idx];
 		if (span === undefined) return { text: "", stepPast: true };
 		for (const { text: inner } of spanSubstitutions(span)) {
 			const { masked } = maskSubject(inner, spans);
-			lifted.push(SCOPE_OPEN);
-			for (const seg of flatSegments(masked))
-				lifted.push(...withLifted(seg, spans));
-			lifted.push(SCOPE_CLOSE);
+			lifted.push({ segment: SCOPE_OPEN, join: JOIN.OPEN });
+			joinedSegments(masked).forEach(({ segment: seg, join }, i) => {
+				const opening = i === 0 ? JOIN.OPEN : join;
+				lifted.push(...withLifted({ segment: seg, join: opening }, spans));
+			});
+			lifted.push({ segment: SCOPE_CLOSE, join: JOIN.OPEN });
 		}
 		return { text: "", stepPast: true };
 	});
