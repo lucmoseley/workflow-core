@@ -3,15 +3,13 @@ export const present = <T>(value: T | null): T => {
 	return value;
 };
 
-interface Outcome {
-	ok: boolean;
-	error?: string;
-}
+type Outcome = { ok: true } | { ok: false; error: string };
 
 const isOk = <R extends Outcome>(read: R): read is Extract<R, { ok: true }> =>
 	read.ok;
 
 export const okOf = <R extends Outcome>(read: R): Extract<R, { ok: true }> => {
 	if (isOk(read)) return read;
-	throw new Error(read.error);
+	const failed: Outcome = read;
+	throw new Error(failed.ok ? "an ok read failed its own guard" : failed.error);
 };
