@@ -473,9 +473,8 @@ function createViewer(io) {
 }
 
 /**
- * @param {{stdin: import("./terminal-hold.js").HeldInput & Pick<import("node:events").EventEmitter, "on">,
- *   stdout: import("./terminal-hold.js").HeldOutput & Pick<import("node:events").EventEmitter, "on">
- *     & {columns?: number, rows?: number},
+ * @param {{stdin: import("./terminal-hold.js").TerminalInput,
+ *   stdout: import("./terminal-hold.js").TerminalOutput,
  *   proc: Pick<import("node:events").EventEmitter, "on"> & {exit: (code: number) => void},
  *   reply: (run: RunRecord, text: string) => {jobId: string}|{why: string},
  *   stop: (run: RunRecord) => {ok: true, said: string}|{ok: false, why: string},

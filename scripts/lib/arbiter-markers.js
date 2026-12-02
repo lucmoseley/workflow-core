@@ -37,6 +37,7 @@ const MARKER_PREFIXES = [
 	".automode-refusal-nagged-",
 	".automode-refusal-seen-",
 	".typecheck-owed-nagged-",
+	".typecheck-live-nagged-",
 	".typecheck-red-",
 	".unpushed-nagged-",
 	".unpushed-seen-",

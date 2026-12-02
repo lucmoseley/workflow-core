@@ -801,7 +801,7 @@ function queueStamps(file, options = {}) {
 
 /**
  * #5555
- * @param {{ queueDir?: string, queueFs?: typeof fs, alive?: (pid: number) => boolean }} options
+ * @param {{ queueDir?: string, queueFs?: MarkerFs, alive?: (pid: number) => boolean }} options
  * @returns {{ name: string, record: QueueRecord }[]}
  */
 function readLiveWaiters({
@@ -823,7 +823,7 @@ function readLiveWaiters({
 }
 
 /**
- * @param {{ queueDir?: string, queueFs?: typeof fs, alive?: (pid: number) => boolean }} [options]
+ * @param {{ queueDir?: string, queueFs?: MarkerFs, alive?: (pid: number) => boolean }} [options]
  * @returns {number}
  */
 function readTestsHeldOnWindows(options = {}) {
@@ -834,7 +834,7 @@ function readTestsHeldOnWindows(options = {}) {
 
 /**
  * #5555
- * @param {{ queueDir?: string, queueFs?: typeof fs, alive?: (pid: number) => boolean }} [options]
+ * @param {{ queueDir?: string, queueFs?: MarkerFs, alive?: (pid: number) => boolean }} [options]
  * @returns {import("./admission.js").HeldRuns}
  */
 function readTestsHeldOnMemory(options = {}) {
@@ -858,7 +858,7 @@ const isMemoryHeldWaiter = (r) =>
 
 /**
  * #5703
- * @param {{ queueDir?: string, queueFs?: typeof fs, alive?: (pid: number) => boolean, unreadMb: () => number }} options
+ * @param {{ queueDir?: string, queueFs?: MarkerFs, alive?: (pid: number) => boolean, unreadMb: () => number }} options
  * @returns {import("./admission.js").Typechecks}
  */
 function readLiveTypechecks({
