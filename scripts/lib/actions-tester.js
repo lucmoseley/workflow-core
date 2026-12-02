@@ -243,22 +243,23 @@ function unfailedVerdict(id, jobs, suiteStep) {
 		)
 	)
 		return null;
-	const verdictJob = jobs.filter(
+	const failedSuitePassed = jobs.filter(
 		(j) => j.name === SUITE_PASSED_JOB && j.conclusion === "failure",
 	);
-	if (verdictJob.length > 0 && runnerFault(verdictJob) !== null) return null;
-	return verdictJob.length > 0
+	if (failedSuitePassed.length === 0)
+		return {
+			kind: "jobless",
+			run: id,
+			reason: `run ${id} failed listing no failed job, which judges no code`,
+		};
+	return runnerFault(failedSuitePassed) === null
 		? {
 				kind: "suitePassed",
 				run: id,
 				reason: `run ${id} failed only at its ${SUITE_PASSED_JOB} job`,
 				timed: timing(jobs, suiteStep),
 			}
-		: {
-				kind: "jobless",
-				run: id,
-				reason: `run ${id} failed listing no failed job, which judges no code`,
-			};
+		: null;
 }
 
 /**
@@ -785,14 +786,14 @@ const buildSuitePassedRed = ({ run, timed }) => ({
  * @param {string} sha
  * @param {number} after
  * @param {On} suite
- * @param {{reruns?: number, repushed?: boolean}} [ask]
+ * @param {{reruns?: number, repushed?: boolean, askedAgain?: boolean}} [ask]
  * @returns {Promise<AskVerdict>}
  */
 async function suiteVerdict(
 	sha,
 	after,
 	suite,
-	{ reruns = 0, repushed = false } = {},
+	{ reruns = 0, repushed = false, askedAgain = false } = {},
 ) {
 	const { reads } = suite;
 	const v = await pollRun(
@@ -801,7 +802,7 @@ async function suiteVerdict(
 		suite,
 	);
 	// #6416
-	if (v.kind === "suitePassed" && !suite.fallsBack && (repushed || after > 0))
+	if (v.kind === "suitePassed" && !suite.fallsBack && (repushed || askedAgain))
 		return buildSuitePassedRed(v);
 	if (v.kind === "jobless" || v.kind === "suitePassed") {
 		if (repushed)
@@ -1201,7 +1202,7 @@ async function rerunVerdict(sha, files, on, named) {
 				why: `run ${run.databaseId} failed and GitHub would not rerun it`,
 			});
 		}
-		return suiteVerdict(sha, run.attempt, on);
+		return suiteVerdict(sha, run.attempt, on, { askedAgain: true });
 	}
 	if (files.length > 0)
 		return run === undefined
