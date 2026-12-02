@@ -8,6 +8,18 @@ import {
 	short,
 } from "./lib/after-commit-notice-host.mts";
 import { armedRows, runAfterCommit } from "./lib/after-commit-rows.mts";
+import {
+	ARMED_TAG,
+	doneFileOf,
+	isRunner,
+	pendingFileOf,
+	RAN_TAG,
+	RUN_FILE,
+	type RunRecord,
+	readRun,
+	unrunIn,
+	unrunOf,
+} from "./lib/after-commit-run-file.mts";
 import { pidAlive } from "./lib/arbiter-proc.js";
 import { writeFileAtomic } from "./lib/atomic-write.js";
 import { caught, ignoreFailure, orFallback } from "./lib/caught.js";
@@ -20,13 +32,11 @@ import {
 	removeIsolated,
 	sweepIsolated,
 } from "./lib/isolated-worktree.js";
-import { asObject } from "./lib/json-shape.mts";
+import { fromEnv } from "./lib/session-id.js";
 import { signalStatus } from "./lib/signal-status.js";
 import { sleepSync } from "./lib/sleep-sync.mts";
 import { writeFd } from "./lib/write-fd.js";
 
-const RUN_FILE = "wfc-after-commit.json";
-const RUNNER_NAME = path.basename(import.meta.filename);
 // guess, #6226
 const NICENESS = 10;
 // guess, #6226: a superseded run records its notice and exits well inside it
@@ -34,31 +44,10 @@ const SUPERSEDE_WAIT_MS = 10_000;
 // guess, #6226
 const SUPERSEDE_POLL_MS = 50;
 const UNHEARD = { err: { write: () => true } };
-const ARMED_TAG = "armed ";
-const RAN_TAG = "ran ";
-
-interface RunRecord {
-	pid: number;
-	commit: string;
-}
 
 interface Claimed {
 	runFile: string;
 	doneFile: string;
-}
-
-function readRun(file: string): RunRecord | null {
-	return orFallback(() => {
-		const r = asObject(JSON.parse(fs.readFileSync(file, "utf8")));
-		return typeof r?.pid === "number" && typeof r.commit === "string"
-			? { pid: r.pid, commit: r.commit }
-			: null;
-	}, null);
-}
-
-function isRunner(pid: number): boolean {
-	const cmdline = readText(`/proc/${pid}/cmdline`);
-	return cmdline.state === "read" && cmdline.data.includes(RUNNER_NAME);
 }
 
 // #6251
@@ -79,19 +68,6 @@ function stoppedOlder(older: RunRecord): boolean {
 
 const replacedBy = (newer: string): string =>
 	`the run for the newer commit ${short(newer)} replaced it`;
-
-const unrunOf = (armed: string[], finished: Set<string>): string[] =>
-	armed.filter((id) => !finished.has(id));
-
-function unrunIn(progress: string): string[] {
-	const lines = progress.split("\n");
-	const tagged = (tag: string) =>
-		lines.filter((l) => l.startsWith(tag)).map((l) => l.slice(tag.length));
-	return unrunOf(tagged(ARMED_TAG), new Set(tagged(RAN_TAG)));
-}
-
-const doneFileOf = (gitDir: string, pid: number): string =>
-	path.join(gitDir, `${RUN_FILE}.${pid}.done`);
 
 function endOlder(
 	gitDir: string,
@@ -131,7 +107,11 @@ function claimRun(
 	const doneFile = doneFileOf(gitDir, process.pid);
 	const older = readRun(runFile);
 	fs.writeFileSync(doneFile, armed.map((id) => `${ARMED_TAG}${id}\n`).join(""));
-	writeFileAtomic(runFile, JSON.stringify({ pid: process.pid, commit }));
+	writeFileAtomic(
+		runFile,
+		JSON.stringify({ pid: process.pid, commit, session: fromEnv(env) }),
+	);
+	ignoreFailure(() => fs.rmSync(pendingFileOf(gitDir, process.pid)));
 	if (older) endOlder(gitDir, older, commit, record);
 	return { runFile, doneFile };
 }
@@ -229,6 +209,11 @@ async function runDetached({
 		);
 	} finally {
 		if (isolated) removeIsolated(toplevel, isolated, UNHEARD);
+		const gitDir = readHookGitDir(cwd, env);
+		if (gitDir)
+			ignoreFailure(() =>
+				fs.rmSync(pendingFileOf(gitDir, process.pid), { force: true }),
+			);
 		const ours = claimed;
 		if (ours) {
 			ignoreFailure(() => fs.rmSync(ours.doneFile));

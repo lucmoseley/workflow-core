@@ -1,6 +1,8 @@
 import childProcess from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { pendingFileOf } from "./after-commit-run-file.mts";
+import { writeFileAtomic } from "./atomic-write.js";
 import { ignoreFailure } from "./caught.js";
 import { CHILD_MAX_BUFFER } from "./child-buffer.mts";
 import { scrubbedGitEnv } from "./git.js";
@@ -30,6 +32,14 @@ function startDetached({ cwd, env, commit }: StartIo): Promise<void> {
 			});
 			child.once("spawn", () => {
 				child.unref();
+				const pid = child.pid;
+				if (gitDir && pid !== undefined)
+					ignoreFailure(() =>
+						writeFileAtomic(
+							pendingFileOf(gitDir, pid),
+							JSON.stringify({ pid, commit, session: fromEnv(env) }),
+						),
+					);
 				resolve();
 			});
 			child.once("error", reject);

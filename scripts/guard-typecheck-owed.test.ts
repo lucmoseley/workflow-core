@@ -1,11 +1,12 @@
 // @vitest-environment node
 
-import { execFileSync } from "node:child_process";
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { recordRed } from "./lib/after-commit-notice-host.mts";
+import { pendingFileOf } from "./lib/after-commit-run-file.mts";
 import { defineTemplate } from "./lib/git-fixture";
 import { MAX_BLOCKS } from "./lib/hook-block.js";
 import { readStopGuardBlock } from "./lib/stop-guard-testkit";
@@ -21,7 +22,31 @@ const mainRepo = defineTemplate((dir) => {
 let root: string;
 
 const run = () =>
-	readStopGuardBlock(GUARD, { dir: root, sid: SID, message: "result: done." });
+	readStopGuardBlock(GUARD, {
+		dir: root,
+		sid: SID,
+		message: "result: done.",
+		env: { WFC_TYPECHECK_WAIT_MS: "0" },
+	});
+
+const runners: ChildProcess[] = [];
+
+const startRunner = (): number => {
+	const child = spawn("sh", ["-c", "sleep 60; :", "after-commit-run.mts"], {
+		stdio: "ignore",
+	});
+	runners.push(child);
+	return child.pid ?? 0;
+};
+
+const pend = (pid: number, sid = SID) => {
+	const file = pendingFileOf(path.join(root, ".git"), pid);
+	fs.writeFileSync(
+		file,
+		JSON.stringify({ pid, commit: "abcdef1234567890", session: sid }),
+	);
+	return file;
+};
 
 const red = (sid = SID) =>
 	recordRed(root, sid, {
@@ -35,6 +60,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	for (const child of runners.splice(0)) child.kill("SIGKILL");
 	fs.rmSync(root, { recursive: true, force: true });
 });
 
@@ -54,6 +80,27 @@ describe("guard-typecheck-owed", () => {
 
 	it("is silent with no record", () => {
 		expect(run()).toBeNull();
+	});
+
+	it("holds Stop on its own run the starter has recorded but the runner has not yet claimed (#6270)", () => {
+		const pid = startRunner();
+		pend(pid);
+		const reason = run()?.reason ?? "";
+		expect(reason).toContain(
+			"abcdef123's after-commit type-check is still running",
+		);
+		expect(reason).toContain(`process.kill(${pid},0)`);
+	});
+
+	it("never holds Stop on a neighbour's unclaimed run (#6270)", () => {
+		pend(startRunner(), OTHER);
+		expect(run()).toBeNull();
+	});
+
+	it("drops an unclaimed record whose runner is gone (#6270)", () => {
+		const file = pend(2 ** 22 + 1);
+		expect(run()).toBeNull();
+		expect(fs.existsSync(file)).toBe(false);
 	});
 
 	it("stops blocking at the cap", () => {
