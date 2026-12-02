@@ -1,7 +1,7 @@
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
-const { ignoreFailure, orFallback } = require("./caught.js");
+const { caught, ignoreFailure } = require("./caught.js");
 const { escapeRe, requiredGroup } = require("./regex-group.mts");
 
 const ASIDE_TAIL = /\.(\d+)\.[0-9a-f]{8}\.tmp$/;
@@ -108,20 +108,28 @@ function createFileExclusive(file, data) {
 /**
  * @param {string} dir
  * @param {(pid: number) => boolean} pidAlive
+ * @returns {string[]}
  */
 function sweepDeadAsides(dir, pidAlive) {
-	const names = orFallback(
-		() => fs.readdirSync(dir),
-		/** @type {string[]} */ ([]),
-	);
+	let names;
+	try {
+		names = fs.readdirSync(dir);
+	} catch (error) {
+		return caught(error).code === "ENOENT" ? [] : [dir];
+	}
+	/** @type {string[]} */
+	const stuck = [];
 	for (const name of names) {
 		const m = ASIDE_TAIL.exec(name);
 		if (!m || pidAlive(Number(requiredGroup(m, 1, ASIDE_TAIL)))) continue;
 		const file = path.join(dir, name);
-		ignoreFailure(() => {
+		try {
 			if (fs.lstatSync(file).isFile()) fs.rmSync(file);
-		});
+		} catch (error) {
+			if (caught(error).code !== "ENOENT") stuck.push(file);
+		}
 	}
+	return stuck;
 }
 
 module.exports = {

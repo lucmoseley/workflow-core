@@ -521,6 +521,24 @@ describe("check-orphaned-edits", () => {
 		expect(fs.existsSync(live)).toBe(true);
 	});
 
+	it.skipIf(AS_ROOT)(
+		"warns of a dead writer's marker aside it cannot remove",
+		async () => {
+			const dir = path.join(sb.repo, ".git", "orphaned-edits-filed");
+			fs.mkdirSync(dir, { recursive: true });
+			const dead = path.join(dir, "0123abcd.json.99999999.0a1b2c3d.tmp");
+			fs.writeFileSync(dead, "{}");
+			fs.chmodSync(dir, 0o555);
+			try {
+				const r = await run();
+				expect(r.out).toContain("UNSWEPT-ASIDE");
+				expect(r.out).toContain(dead);
+			} finally {
+				fs.chmodSync(dir, 0o755);
+			}
+		},
+	);
+
 	it("refuses a negative --hours as a bad invocation", async () => {
 		const r = await run(["--hours", "-1"], false);
 		expect(r.out).toContain("--hours must be a non-negative number");

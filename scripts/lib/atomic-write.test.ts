@@ -100,10 +100,30 @@ describe("sweepDeadAsides", () => {
 		fs.writeFileSync(dead, "x");
 		fs.writeFileSync(live, "x");
 		fs.mkdirSync(deadDir);
-		sweepDeadAsides(dir, (pid) => pid === process.pid);
+		expect(sweepDeadAsides(dir, (pid) => pid === process.pid)).toEqual([]);
 		expect(fs.readdirSync(dir).sort()).toEqual(
 			[path.basename(deadDir), path.basename(live), "record.json"].sort(),
 		);
+	});
+});
+
+describe("sweepDeadAsides' unremovable asides", () => {
+	it.skipIf(process.getuid?.() === 0)(
+		"returns a dead aside it cannot remove",
+		() => {
+			const dead = `${file}.99999999.0a1b2c3d.tmp`;
+			fs.writeFileSync(dead, "x");
+			fs.chmodSync(dir, 0o555);
+			try {
+				expect(sweepDeadAsides(dir, () => false)).toEqual([dead]);
+			} finally {
+				fs.chmodSync(dir, 0o755);
+			}
+		},
+	);
+
+	it("returns nothing for a missing directory", () => {
+		expect(sweepDeadAsides(path.join(dir, "absent"), () => false)).toEqual([]);
 	});
 });
 

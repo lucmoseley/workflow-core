@@ -109,13 +109,15 @@ const ageText = (ms) => describeAgeText(ms, { minutesUnder: NEVER });
 /** @param {number} hours */
 const describeAge = (hours) => ageText(hours * HOUR_MS);
 
-/**
- * @param {string} root
- */
-function filedDir(root) {
+/** @param {string} root */
+const filedPath = (root) => {
 	const common = gitCommonDir(root, { timeout: GIT_TIMEOUT_MS });
-	if (!common) return null;
-	const dir = path.join(common, FILED_DIR);
+	return common ? path.join(common, FILED_DIR) : null;
+};
+
+/** @param {string | null} dir */
+function madeDir(dir) {
+	if (dir === null) return null;
 	try {
 		fs.mkdirSync(dir, { recursive: true });
 		return dir;
@@ -187,7 +189,7 @@ function readFiledStatus(marker) {
  * @returns {Promise<Orphan[]>}
  */
 async function readUnfiledOrphans(filings, root) {
-	const dir = filings.length > 0 ? filedDir(root) : null;
+	const dir = filings.length > 0 ? madeDir(filedPath(root)) : null;
 	/** @type {Orphan[]} */
 	const out = [];
 	for (const f of filings) {
@@ -704,12 +706,12 @@ async function whyNotFiledNow(f, root) {
 /**
  * @param {Filing[]} filings
  * @param {{root: string, now: number}} opts
- * @returns {Promise<{filings: number, orphans: Orphan[]}>}
+ * @returns {Promise<{filings: number, orphans: Orphan[], unswept: string[]}>}
  */
 async function fileOrphans(filings, { root, now }) {
-	const common = gitCommonDir(root, { timeout: GIT_TIMEOUT_MS });
-	if (common) sweepDeadAsides(path.join(common, FILED_DIR), pidAlive);
-	const dir = filings.length > 0 ? filedDir(root) : null;
+	const filedAt = filedPath(root);
+	const unswept = filedAt === null ? [] : sweepDeadAsides(filedAt, pidAlive);
+	const dir = filings.length > 0 ? madeDir(filedAt) : null;
 	let ran = 0;
 	/** @type {Orphan[]} */
 	const triaged = [];
@@ -739,7 +741,7 @@ async function fileOrphans(filings, { root, now }) {
 		ran++;
 		record(f, fileUnderMarker(f, taken, { root, now }));
 	}
-	return { filings: ran, orphans: triaged };
+	return { filings: ran, orphans: triaged, unswept };
 }
 
 /**
@@ -878,8 +880,13 @@ async function run(ctx) {
 		: {
 				filings: 0,
 				orphans: await readUnfiledOrphans(grouped.filings, root),
+				unswept: [],
 			};
 	const { filings } = filed;
+	for (const p of filed.unswept)
+		ctx.say(
+			`UNSWEPT-ASIDE — ${p}: a dead writer's marker aside this run could not remove; remove it by hand`,
+		);
 	const orphans = [...filed.orphans, ...grouped.unfiled];
 
 	const threshold = describeThreshold(hours, cutOver);
