@@ -32250,6 +32250,26 @@
 			"scripts/lib/run-in-process.test.ts",
 			"scripts/npm-run-hints-scan.test.ts"
 		],
+		"scripts/lib/fixtures/in-process-esm-lib.mts": [
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/git.test.ts",
+			"scripts/lib/project-slug-scan.test.ts",
+			"scripts/lib/run-in-process.test.ts",
+			"scripts/npm-run-hints-scan.test.ts"
+		],
+		"scripts/lib/fixtures/in-process-esm-probe.js": [
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/git.test.ts",
+			"scripts/lib/project-slug-scan.test.ts",
+			"scripts/lib/run-in-process.test.ts",
+			"scripts/npm-run-hints-scan.test.ts"
+		],
+		"scripts/lib/fixtures/in-process-esm-registry.js": [
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/git.test.ts",
+			"scripts/lib/project-slug-scan.test.ts",
+			"scripts/npm-run-hints-scan.test.ts"
+		],
 		"scripts/lib/fixtures/in-process-probe-modes.js": [
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
@@ -48256,6 +48276,7 @@
 			"scripts/lib/commit-sha.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/gh.test.ts",
+			"scripts/lib/git-objects.test.ts",
 			"scripts/lib/git.test.ts",
 			"scripts/lib/outcome-error.test.ts",
 			"scripts/lib/post-commit-steps.contract.test.ts",
@@ -68200,6 +68221,7 @@
 			"scripts/refill-loop-run-outside.test.ts",
 			"scripts/refill-loop-run-recovery.test.ts",
 			"scripts/refill-loop-run.test.ts",
+			"scripts/refill-loop-status-load.test.ts",
 			"scripts/repo-hold-attach.test.ts",
 			"scripts/rule-fallback-template.test.ts",
 			"scripts/session-arbiter.test.ts"
