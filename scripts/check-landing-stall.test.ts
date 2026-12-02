@@ -1,11 +1,12 @@
 // @vitest-environment node
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { readCurrentBootId, readProcStartOf } from "./lib/arbiter-proc.js";
 import { coreFile } from "./lib/core-path-testkit";
+import { deadPid } from "./lib/dead-pid-testkit.ts";
 import { defineTemplate } from "./lib/git-fixture";
 import { runInProcess } from "./lib/run-in-process.js";
 
@@ -46,7 +47,7 @@ const writeMarker = (name: string, body: object) => {
 
 const beat = (ago: number) =>
 	writeMarker(".queue-lander-heartbeat.json", {
-		pid: spawnSync("true").pid,
+		pid: deadPid(),
 		at: new Date(Date.now() - ago).toISOString(),
 		batch: null,
 	});
