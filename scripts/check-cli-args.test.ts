@@ -147,11 +147,28 @@ describe("check-cli-args", () => {
 		expect(h.out).toContain(": hash.js.");
 	});
 
-	it("skips scripts/lib and non-.js files", () => {
+	it("skips scripts/lib, test files and non-program files", () => {
 		fs.mkdirSync(path.join(root, "scripts", "lib"), { recursive: true });
 		fs.writeFileSync(path.join(root, "scripts", "lib", "x.js"), HAND_ROLLED);
 		script("x.test.ts", HAND_ROLLED);
+		script("x-fixture.ts", HAND_ROLLED);
+		script("x.md", HAND_ROLLED);
 		expect(run().status).toBe(0);
+	});
+
+	it("FAILs an .mts script reading argv by hand, and passes one importing the helper (#6266)", () => {
+		script("reap.mts", HAND_ROLLED);
+		script(
+			"tidy.mts",
+			'import { parseOrExit } from "./lib/cli-args.js";\nparseOrExit(process.argv.slice(2), SPEC);\n',
+		);
+		script(
+			"sweep.js",
+			'const { parseOrExit } = require("./lib/cli-args.mts");\nparseOrExit(process.argv.slice(2), SPEC);\n',
+		);
+		const r = run();
+		expect(r.status).toBe(1);
+		expect(r.out).toContain("default action: reap.mts.");
 	});
 
 	it("emits a --json envelope carrying each fault's file and content hash", () => {

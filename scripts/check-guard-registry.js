@@ -3,6 +3,7 @@
 const fs = require("node:fs");
 const { writeFd } = require("./lib/write-fd.js");
 const path = require("node:path");
+const { isJsExt } = require("./lib/test-kind.mts");
 const { hostRoot, worktreeRoot } = require("./lib/host-root.js");
 const { deref } = require("./lib/deref.js");
 const { HOOK_EVENTS } = require("./lib/hook-events.js");
@@ -1743,7 +1744,7 @@ function readDenyFile(rel) {
 	} catch {
 		return null;
 	}
-	const node = rel.endsWith(".js");
+	const node = isJsExt(path.extname(rel));
 	return {
 		texts: node ? coreDenyTexts(source) : denyTextsOf(source),
 		core: node ? decideModule(source) : null,

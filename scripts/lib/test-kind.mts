@@ -33,7 +33,8 @@ const TEST_KIND = new RegExp(
 	String.raw`(?:${JS_TEST_SOURCE}|(?:^|\/)(?:tests?|fixtures|testkits?|stubs|fakes)\/|[-_.]${SUPPORT_NAME}${JS_EXT_SOURCE}$|(?:^|\/)${SUPPORT_NAME}(?:[-_.][^/]*)?${JS_EXT_SOURCE}$|${PY_TEST}|${CONFTEST.source})`,
 );
 
-const JS_EXT_SET = new Set(JS_EXTENSIONS.map((ext) => `.${ext}`));
+export const JS_EXT_SUFFIXES = JS_EXTENSIONS.map((ext) => `.${ext}`);
+const JS_EXT_SET = new Set(JS_EXT_SUFFIXES);
 export const isJsExt = (ext: string): boolean => JS_EXT_SET.has(ext);
 
 export const isJsTestFile = (rel: string): boolean => JS_TEST_FILE.test(rel);

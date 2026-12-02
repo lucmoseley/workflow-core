@@ -14,7 +14,7 @@ const {
 } = require("./rule-emission-calls.js");
 const { RULES_DIR } = require("./rule-text.js");
 const { isUnder } = require("./is-under.mts");
-const { isJsExt } = require("./test-kind.mts");
+const { isJsExt, JS_EXT_SOURCE } = require("./test-kind.mts");
 
 const DISPATCH_KIT = "scripts/lib/guard-dispatch.js";
 
@@ -70,8 +70,10 @@ const LEAD_VAR_RE = /^\{?(\w+)\}?"?$/;
 
 const LEAD_PARENT_RE = /^\{(?!BASH_SOURCE%)([A-Za-z_]\w*)%\/\*\}"?$/;
 
-const LAUNCH_RE =
-	/(?:(?:^|[\s;|&(`])(?:node|bash|sh|exec)[ \t]+|(?:^|[;|&(`]|\$\()[ \t]*)["']?(?<dirVar>(?:\$\{[A-Za-z_][A-Za-z0-9_]*(?:[:%#][^}"'\s]*)?\}|\$[A-Za-z_][A-Za-z0-9_]*|\$\(dirname\s+"?\$(?:0|\{?BASH_SOURCE(?:\[0\])?\}?)"?\))\/)?(?<tail>(?:\.\/)?[A-Za-z0-9_./-]+\.(?:[mc]?js|sh))["']?(?=[\s;|&)`]|$)/gm;
+const LAUNCH_RE = new RegExp(
+	String.raw`(?:(?:^|[\s;|&(\`])(?:node|bash|sh|exec)[ \t]+|(?:^|[;|&(\`]|\$\()[ \t]*)["']?(?<dirVar>(?:\$\{[A-Za-z_][A-Za-z0-9_]*(?:[:%#][^}"'\s]*)?\}|\$[A-Za-z_][A-Za-z0-9_]*|\$\(dirname\s+"?\$(?:0|\{?BASH_SOURCE(?:\[0\])?\}?)"?\))\/)?(?<tail>(?:\.\/)?[A-Za-z0-9_./-]+(?:${JS_EXT_SOURCE}|\.sh))["']?(?=[\s;|&)\`]|$)`,
+	"gm",
+);
 
 /**
  * @param {string} rel

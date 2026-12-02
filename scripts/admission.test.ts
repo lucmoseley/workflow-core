@@ -33,6 +33,7 @@ import { writeCache } from "./lib/dispatch-sessions-testkit";
 import { GATE_SEAT_DEFAULT_MB } from "./lib/gate-seat";
 import { chargeMb as launchChargeMb } from "./lib/launch-charge";
 import { readLiveLanders } from "./lib/local-tester";
+import { okOf } from "./lib/present-testkit";
 import { carrying } from "./lib/proc-fake";
 import { writePsStub } from "./lib/ps-stub";
 import { runInProcess } from "./lib/run-in-process";
@@ -1438,11 +1439,7 @@ const readSuitesWithPs = (p: string) => {
 };
 
 describe("the running vitest suite count", () => {
-	const read = (lines: string[]) => {
-		const r = readSuitesWithPs(ps(lines));
-		if (!r.ok) throw new Error(r.error);
-		return r;
-	};
+	const read = (lines: string[]) => okOf(readSuitesWithPs(ps(lines)));
 	const wholeRuns = (lines: string[]) => read(lines).whole;
 
 	it("counts one whole run per runner line, never the npm wrapper or a worker", () => {

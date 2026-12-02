@@ -3,7 +3,7 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
 	commitAll,
 	freshSandbox,
@@ -14,7 +14,7 @@ import {
 	store,
 } from "./lib/arbiter-testkit";
 import { GRAPHQL_FAKE } from "./lib/gh-fake";
-import { type GhStubServer, serveGhStub, stubGhScript } from "./lib/gh-stub";
+import { installGhStubServer } from "./lib/gh-stub";
 import { hexShaCommit } from "./lib/hex-sha-fixture";
 import { runInProcess } from "./lib/run-in-process";
 
@@ -92,11 +92,7 @@ if (a[0] === "issue" && a[1] === "edit" && a[2] === "528") {
 no("gh stub: unsupported: " + a.join(" "));
 `;
 
-let server: GhStubServer;
-beforeAll(async () => {
-	server = await serveGhStub(HANDLER);
-});
-afterAll(() => server.close());
+const stubGh = installGhStubServer(HANDLER);
 
 const MAP =
 	"## Decisions so far\n\n- #530 — neighbour's line\n\n## Not yet specified\n\nfog\n";
@@ -150,7 +146,7 @@ const run = (args: string[], comment = COMMENT, cwd?: string) => {
 			cwd,
 			env: {
 				...process.env,
-				...stubGhScript(sb.dir, server.script).env,
+				...stubGh(sb.dir).env,
 				CLAUDE_CODE_SESSION_ID: ME,
 				CLAUDE_JOB_DIR: sb.dir,
 				STUB_DIR: path.join(sb.dir, "gh"),
