@@ -639,12 +639,13 @@ describe("it hands over the claim rules before the mistake", () => {
 		);
 	};
 
-	it.each(["scripts/guard-new.sh", "scripts/guard-new.js"])(
-		"points a Write creating %s at the eight surfaces",
-		(rel) => {
-			expect(toldGuardAuthoring(path.join(sb.repo, rel), "Write")).toBe(true);
-		},
-	);
+	it.each([
+		"scripts/guard-new.sh",
+		"scripts/guard-new.js",
+		"scripts/guard-new.mts",
+	])("points a Write creating %s at the eight surfaces", (rel) => {
+		expect(toldGuardAuthoring(path.join(sb.repo, rel), "Write")).toBe(true);
+	});
 
 	it("says it once a session, not at the next new guard", () => {
 		expect(
@@ -675,6 +676,12 @@ describe("it hands over the claim rules before the mistake", () => {
 		[
 			"a Write creating a .spec.js test (#3012)",
 			"scripts/guard-x.spec.js",
+			"Write",
+			false,
+		],
+		[
+			"a Write creating guard-named test support",
+			"scripts/guard-log-fixture.ts",
 			"Write",
 			false,
 		],
