@@ -114,6 +114,8 @@ interface Options {
 	beforeDelete?: (branch: string, remote: Remote) => void;
 	beforePush?: (sha: string, remote: Remote) => void;
 	refuse?: (sha: string) => string | undefined;
+	awaitsCheck?: (sha: string, line: string) => boolean;
+	ticking?: boolean;
 	fileFault?: () => Error | undefined;
 	runs?: readonly { at: string; sha: string }[];
 	unlisted?: (sha: string) => number;
@@ -179,6 +181,7 @@ async function land(remote: Remote, disk: Disk, o: Options = {}) {
 		for (const r of runs) if (r.sha === sha) r.done = true;
 	};
 	const tracker = [...(o.trackerDropped ?? [])];
+	let waited = 0;
 	const deps: QueueLanderDeps = {
 		git: {
 			refs: () => {
@@ -215,6 +218,7 @@ async function land(remote: Remote, disk: Disk, o: Options = {}) {
 				remote.main = sha;
 				return { kind: "pushed" };
 			},
+			awaitsCheck: (sha, line) => o.awaitsCheck?.(sha, line) ?? false,
 			deleteRef: (branch, sha, on) => {
 				call("deleteRef");
 				o.beforeDelete?.(branch, remote);
@@ -408,13 +412,15 @@ async function land(remote: Remote, disk: Disk, o: Options = {}) {
 		owningSessionStateOf: (name) => o.owningSessionState?.(name) ?? "stopped",
 		lock: { acquire: () => o.acquired ?? true, release: () => undefined },
 		beat: (batch) => beats.push(batch),
-		wait: async () => undefined,
+		wait: async (ms) => {
+			if (o.ticking) waited += ms;
+		},
 		log: (a) => {
 			if (actions.push(a) > MAX_ACTIONS)
 				throw new Error(`runaway: ${kinds(actions.slice(-6)).join(", ")}`);
 		},
 		say: (line) => said.push(line),
-		now: () => o.now ?? NOW,
+		now: () => (o.now ?? NOW) + waited,
 		...(o.mainMoved && { mainMoved: o.mainMoved }),
 	};
 	const end = await runQueueLander(deps);
@@ -3469,6 +3475,52 @@ describe("a push main refuses", () => {
 		});
 		expect(remote.main).toBe("m0");
 		expect(remote.refs.size).toBe(1);
+	});
+
+	it("pushes the same tip again while main's ruleset awaits an unreported check, landing it once the check reports, its members never retaken (#6428)", async () => {
+		const remote = buildRemoteOf("m0", {
+			a: { sha: "a1", pushedAt: 1, onMain: true },
+		});
+		const disk = buildFreshDisk();
+		let pushes = 0;
+		const refuse = () => (++pushes <= 2 ? Ruleset : undefined);
+
+		const { end, actions, pushed, said } = await land(remote, disk, {
+			requiresRun: true,
+			refuse,
+			awaitsCheck: (sha, line) => sha === "a1" && line === Ruleset,
+		});
+
+		expect(pushed).toEqual(["a1", "a1", "a1"]);
+		expect(remote.main).toBe("a1");
+		expect(disk.refused.size).toBe(0);
+		expect(kinds(actions).filter((k) => k === "take-batch")).toHaveLength(1);
+		expect(disk.log.filter((l) => l.startsWith("take "))).toEqual([
+			"take a@a1",
+		]);
+		expect(
+			said.filter((l) => l.startsWith("main's ruleset awaits")),
+		).toHaveLength(2);
+		expect(end).toEqual(NO_QUEUE);
+	});
+
+	it("holds a tip as refused once main's ruleset has awaited its check for 30 min (#6428)", async () => {
+		const remote = buildRemoteOf("m0", {
+			a: { sha: "a1", pushedAt: 1, onMain: true },
+		});
+		const disk = buildFreshDisk();
+
+		const { end, pushed } = await land(remote, disk, {
+			requiresRun: true,
+			refuse: () => Ruleset,
+			awaitsCheck: () => true,
+			ticking: true,
+		});
+
+		expect(pushed).toHaveLength(61);
+		expect(disk.refused.get("a1")).toBe(Ruleset);
+		expect(batchIn(disk)?.hold).toMatchObject({ kind: "refused", sha: "a1" });
+		expect(end).toMatchObject({ kind: "exit" });
 	});
 
 	it("takes a refused sha off the green ledger before anything else, where a crash left its batch unheld and main moved since (#4501)", async () => {
