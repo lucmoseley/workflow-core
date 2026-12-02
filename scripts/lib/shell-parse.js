@@ -1188,8 +1188,10 @@ const TEXT_ONLY_PORTS = Object.freeze({
  * @property {string} cwdLost
  * @property {boolean} aliasWritten
  * @property {GitEnv} gitEnv
+ * @property {ReadonlySet<string>} functions
  * @property {{ dirs: import("./shell-dirs.js").DirsState, names: string[],
- *   noRedirects: boolean, gitEnv: GitEnv, vars: ScopeVars }[]} stack
+ *   noRedirects: boolean, gitEnv: GitEnv, functions: ReadonlySet<string>,
+ *   vars: ScopeVars }[]} stack
  * @property {boolean} noRedirects
  * @property {string} arPrev
  * @property {string} arLast
@@ -1222,6 +1224,7 @@ const newWalk = (parsed, vars, cwd, emptyUnset) => ({
 	cwdLost: "",
 	aliasWritten: false,
 	gitEnv: new Map(),
+	functions: new Set(),
 	stack: [],
 	noRedirects: false,
 	arPrev: "",
@@ -1237,6 +1240,7 @@ function eachSegment(walk, fn) {
 		const place = buildSegmentPlace(walk.parsed, segIdx);
 		if (place.caseWord && segment.startsWith(SCOPE_MARK)) return;
 		if (arithScope(walk, segment)) return;
+		walk.functions = withDefinition(walk.functions, walk.parsed, segIdx);
 		const cw = commandWords(segment, { noRedirects: walk.noRedirects, place });
 		if (!runsApart(walk.parsed, segIdx)) harvestSegment(walk, cw, segIdx);
 		fn(segment, cw, segIdx);
@@ -1274,8 +1278,9 @@ const copyVars = (scope) => ({
 
 /** @param {Walk} walk */
 function openScope(walk) {
-	const { dirs, cwdNames: names, noRedirects, gitEnv, scope } = walk;
-	walk.stack.push({ dirs, names, noRedirects, gitEnv, vars: copyVars(scope) });
+	const { dirs, cwdNames: names, noRedirects, gitEnv, functions } = walk;
+	const vars = copyVars(walk.scope);
+	walk.stack.push({ dirs, names, noRedirects, gitEnv, functions, vars });
 	walk.dirs = openChainScope(dirs);
 	if (walk.arLast === "open-empty") {
 		walk.noRedirects = true;
@@ -1294,6 +1299,7 @@ function closeScope(walk) {
 		walk.cwdNames = back.names;
 		walk.noRedirects = back.noRedirects;
 		walk.gitEnv = back.gitEnv;
+		walk.functions = back.functions;
 		Object.assign(walk.scope, back.vars);
 	}
 	walk.arLast = "";
@@ -1375,7 +1381,7 @@ function leadingScopes(walk, leading, segIdx) {
  */
 function moveCwd(walk, words) {
 	const [head = "", arg] = words;
-	if (losesCwd(head, arg)) {
+	if (losesCwd(head, arg) || walk.functions.has(head)) {
 		loseCwd(walk, words);
 		return null;
 	}
@@ -1539,6 +1545,7 @@ function commandRuns(words, cwds, { scope, isDir }) {
  * @property {Map<string, string>} locals
  * @property {string[]} lost
  * @property {string[]} unread
+ * @property {ReadonlySet<string>} functions
  * @property {number} cdAt
  */
 
@@ -1556,6 +1563,7 @@ function parseScript(script, spans) {
 		locals: new Map(),
 		lost: [],
 		unread: [],
+		functions: new Set(),
 		cdAt: -1,
 	};
 	/** @type {ScriptState[]} */
@@ -1569,6 +1577,8 @@ function parseScript(script, spans) {
 		}
 		const ends = chainEndDepth(parsed, segIdx);
 		if (ends !== undefined) state = settleScriptChain(state, ends);
+		const functions = withDefinition(state.functions, parsed, segIdx);
+		if (functions !== state.functions) state = { ...state, functions };
 		const cw = commandWords(segment, { place });
 		const assigned = cw.words.slice(cw.assignStart, cw.assignEnd);
 		if (cw.ran)
@@ -1707,7 +1717,9 @@ function stepScript(state, cw, where) {
 			? state
 			: exportInScript(state, { head, kind }, own.slice(1), where);
 	if (movesCwd(head, rest[0]))
-		return apart ? state : cdInScript(state, own, where);
+		return apart || definedNames(where.parsed)[where.segIdx]
+			? state
+			: cdInScript(state, own, where);
 	const runs = unwrap(own, spans);
 	if (runs.every((run) => commandName(run.words[0] ?? "") === "git"))
 		return state;
@@ -1777,7 +1789,11 @@ function cdInScript(state, own, where) {
 	const texts = own.map((w) => literal(w, where.spans).text);
 	const [head, arg] = texts;
 	const known =
-		head === "cd" && arg !== undefined && !arg.startsWith("-") && own[1];
+		head === "cd" &&
+		!state.functions.has(head) &&
+		arg !== undefined &&
+		!arg.startsWith("-") &&
+		own[1];
 	const dir = known || `$(${texts.join(" ")})`;
 	const { holds, afterFailed, chained, depth, cdAt } = classifyCd(
 		where.parsed,
@@ -2594,6 +2610,7 @@ function commandHead(words, place) {
 	/** @type {string[]} */
 	const opens = [];
 	let defines = false;
+	let definedName = "";
 	let keywordStripped = false;
 	while (true) {
 		const end = skipReserved(words, at, place);
@@ -2601,6 +2618,7 @@ function commandHead(words, place) {
 		at = end;
 		if (words[at] !== "function") break;
 		defines = true;
+		definedName = words[at + 1] ?? "";
 		if (words.length - at === 2) {
 			keywordStripped = true;
 			at++;
@@ -2612,6 +2630,7 @@ function commandHead(words, place) {
 		closes,
 		opens,
 		defines,
+		definedName,
 		keywordStripped,
 		namesOnly: keywordStripped || place.namesFunction,
 		at,
@@ -2645,9 +2664,13 @@ function holdsCommands(segments, at) {
 
 /** @param {string[]} segments @param {number} from @param {number} to */
 function isFunctionParens(segments, from, to) {
-	if (to !== from + 2) return false;
-	const { kind, name } = functionParens(segments, to);
-	return kind !== "none" && FUNCTION_NAME.test(name);
+	return to === from + 2 && functionParensName(segments, to) !== "";
+}
+
+/** @param {string[]} segments @param {number} close */
+function functionParensName(segments, close) {
+	const { kind, name } = functionParens(segments, close);
+	return kind !== "none" && FUNCTION_NAME.test(name) ? name : "";
 }
 
 /** @param {string} before */
@@ -2680,6 +2703,40 @@ function functionParens(segments, close) {
 }
 
 const FUNCTION_NAME = /^[^\s$=<>|&;`'"]+$/;
+
+/** @type {WeakMap<Parsed, string[]>} */
+const definedMemo = new WeakMap();
+
+/** @param {Parsed} parsed @returns {string[]} */
+function definedNames(parsed) {
+	const known = definedMemo.get(parsed);
+	if (known) return known;
+	const { segments } = parsed;
+	const names = segments.map((segment, i) => {
+		const parens =
+			segments[i + 3] === SCOPE_CLOSE
+				? functionParensName(segments, i + 3)
+				: "";
+		return (
+			parens ||
+			commandHead(segment.trim().split(/\s+/), UNPLACED_SEGMENT).definedName
+		);
+	});
+	definedMemo.set(parsed, names);
+	return names;
+}
+
+/**
+ * @param {ReadonlySet<string>} functions
+ * @param {Parsed} parsed
+ * @param {number} segIdx
+ * @returns {ReadonlySet<string>}
+ */
+function withDefinition(functions, parsed, segIdx) {
+	const name = definedNames(parsed)[segIdx];
+	if (!name) return functions;
+	return new Set([...functions, name]);
+}
 
 /** @param {Parsed} parsed @returns {boolean[]} */
 function commandStarts(parsed) {
@@ -3043,6 +3100,7 @@ function settleCwdDoubt(walk, segIdx) {
 function stepCwd(walk, own, segIdx, isDir) {
 	const [head = "", arg] = own;
 	if (!movesCwd(head, arg)) return false;
+	if (definedNames(walk.parsed)[segIdx]) return true;
 	const { cwdNames, cwdLost } = walk;
 	const resolved = moveCwd(walk, own);
 	if (runsApart(walk.parsed, segIdx)) {

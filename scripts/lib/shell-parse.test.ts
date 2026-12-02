@@ -956,6 +956,26 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=");
 	});
 
+	it.each([
+		"cd() { :; }; cd /tmp",
+		"function cd { :; }; cd /tmp",
+		"function cd() { :; }; cd /tmp",
+		"pushd() { :; }; pushd /tmp",
+		"popd() { :; }; popd",
+	])(
+		"makes the directory unknown after a cd a function shadows, %s (#6434)",
+		(lead) => {
+			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=");
+		},
+	);
+
+	it("keeps the directory through a function's definition, and moves on a cd no function shadows (#6434)", () => {
+		expect(cwds("cd() { :; }; gh x").at(-1)).toBe("gh=/start");
+		expect(cwds("f() { :; }; cd /tmp; gh x").at(-1)).toBe("gh=/tmp");
+		expect(cwds("(cd() { :; }); cd /tmp; gh x").at(-1)).toBe("gh=/tmp");
+		expect(cwds("cd /tmp; gh x").at(-1)).toBe("gh=/tmp");
+	});
+
 	it('keeps the directory through cd "", which stays put (#301)', () => {
 		expect(cwds('cd ""; gh x').at(-1)).toBe("gh=/start");
 	});
@@ -1562,6 +1582,18 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		["flock /l -c 'X=/; cd $X; find . -x'", [["/start"], ["/"]]],
 	])("moves a -c string's later run through its cd: %s", (command, dirs) => {
 		expect(runDirs(command)).toEqual(dirs);
+	});
+
+	it("does not move a -c string's later run through a cd a function shadows (#6434)", () => {
+		expect(
+			runDirs("flock /l -c 'cd() { :; }; cd /; find . -x'")?.at(-1),
+		).toEqual(["", "/start"]);
+		expect(runDirs("flock /l -c 'cd() { :; }; find . -x'")?.at(-1)).toEqual([
+			"/start",
+		]);
+		expect(
+			runDirs("flock /l -c 'f() { :; }; cd /; find . -x'")?.at(-1),
+		).toEqual(["/"]);
 	});
 
 	it("keeps the command's doubted directories, and a -c string's own doubts", () => {
@@ -2730,6 +2762,14 @@ describe('walkGit, scope "repo" — the same walk, widened past the shared tree 
 
 	it("still filters out an unrelated repository", () => {
 		expect(repoWalk("git checkout x", ELSEWHERE).out).toBe("");
+	});
+
+	it("judges a git run where it stood before a cd a function shadows (#6434)", () => {
+		const { calls } = repoWalk(`cd() { :; }; cd ${WORKTREE}; git checkout x`);
+		expect(calls.map((call) => call.tree)).toEqual([SHARED]);
+		expect(repoWalk(`cd ${WORKTREE}; git checkout x`).out).toContain(
+			`[checkout][${WORKTREE}]`,
+		);
 	});
 
 	it("records the same fail-open when the tree cannot be resolved", () => {
