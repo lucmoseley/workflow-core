@@ -541,6 +541,20 @@ describe("walkCommands", () => {
 	);
 
 	it.each([
+		["coproc N((1))", "coproc N ((1))"],
+		["echo `coproc N((1))`", "echo `coproc N ((1))`"],
+	])(
+		"reads a named coprocess's arithmetic body hard against its name as one spaced from it: %s (#6344)",
+		(tight, spaced) => {
+			expect(words(tight)).toEqual(words(spaced));
+		},
+	);
+
+	it("reads a `((` hard against a word outside a coprocess as nested parentheses (#6344)", () => {
+		expect(walkMap("f((1))", (c) => c.words.join(" "))).toEqual(["f", "1"]);
+	});
+
+	it.each([
 		["coproc N <(ls)", ["N", "ls"]],
 		["coproc N $(ls)", ["N", "ls"]],
 		['coproc N "x"', ["N"]],
