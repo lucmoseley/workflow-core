@@ -313,7 +313,8 @@ const UNREACHABLE = [...NO_CREDENTIALS, ...NO_NETWORK, RATE_LIMITED];
 
 /** @param {unknown} raw */
 function parseGhFailureReason(raw) {
-	if (asExecError(raw).code === "ENOENT") return "unreachable";
+	const { code } = asExecError(raw);
+	if (code === "ENOENT" || code === "ETIMEDOUT") return "unreachable";
 	return UNREACHABLE.some((re) => re.test(errStderr(raw)))
 		? "unreachable"
 		: "broken";
@@ -324,9 +325,14 @@ function parseGhFailureReason(raw) {
  * @returns {string}
  */
 function unreachableRemedy(raw) {
-	return RATE_LIMITED.test(errStderr(raw))
-		? "GitHub's rate-limit budget is exhausted, not a credential problem."
-		: "Needs an authenticated `gh`.";
+	if (asExecError(raw).code === "ETIMEDOUT")
+		return "GitHub did not answer within the timeout; the next run retries.";
+	const stderr = errStderr(raw);
+	if (RATE_LIMITED.test(stderr))
+		return "GitHub's rate-limit budget is exhausted, not a credential problem.";
+	if (NO_NETWORK.some((re) => re.test(stderr)))
+		return "The network did not reach GitHub, not a credential problem.";
+	return "Needs an authenticated `gh`.";
 }
 
 /**

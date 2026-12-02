@@ -354,6 +354,35 @@ describe("classifying why a gh call failed", () => {
 		}
 	});
 
+	it("reads a gh call our own timeout killed as unreachable, naming the timeout (#6208)", async () => {
+		const { gh, parseGhFailureReason, unreachableRemedy } = await load();
+		inject("#!/bin/sh\nsleep 5\n");
+		try {
+			gh(["issue", "list"], { timeout: 200 });
+			expect.unreachable("the stub outlives the timeout");
+		} catch (e) {
+			expect(caught(e).code).toBe("ETIMEDOUT");
+			expect(String(caught(e).stderr ?? "")).toBe("");
+			expect(parseGhFailureReason(e)).toBe("unreachable");
+			expect(unreachableRemedy(e)).toContain(
+				"did not answer within the timeout",
+			);
+		}
+	});
+
+	it("tells a network failure from a credential one in the remedy (#6208)", async () => {
+		const { gh, unreachableRemedy } = await load();
+		inject(
+			"#!/bin/sh\necho 'dial tcp: lookup api.github.com: no such host' >&2\nexit 1\n",
+		);
+		try {
+			gh(["issue", "list"]);
+			expect.unreachable("stub exits 1");
+		} catch (e) {
+			expect(unreachableRemedy(e)).toContain("network did not reach GitHub");
+		}
+	});
+
 	it("reads an overrun buffer as broken", async () => {
 		const { gh, parseGhFailureReason } = await load();
 		inject("#!/bin/sh\necho 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'\n");
