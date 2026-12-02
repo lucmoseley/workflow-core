@@ -58,7 +58,7 @@ const APPEAR_MS = 3 * 60 * 1000;
 const RUN_BOUND_MS = 30 * 60 * 1000;
 // guess, #5529
 const POLL_MS = 15 * 1000;
-// measured 100 runs in 6h of 2026-12-02's lander traffic, #6366
+// measured 100 runs in ~6h of 2026-12-02's lander traffic, #6366
 const RUN_LIST_LIMIT = 100;
 /** @type {Workflows} */
 const CORE_WORKFLOWS = {

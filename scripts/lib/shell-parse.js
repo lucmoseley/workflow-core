@@ -2551,7 +2551,10 @@ function isFunctionParens(segments, from, to) {
 		UNPLACED_SEGMENT,
 	);
 	const name = words[0] === "function" ? words.slice(1) : words;
-	return name.length === 1 && FUNCTION_NAME.test(name[0] ?? "");
+	const [word = ""] = name;
+	return (
+		name.length === 1 && FUNCTION_NAME.test(word) && !EXTGLOB_SIGIL.test(word)
+	);
 }
 
 const FUNCTION_NAME = /^[^\s$=<>|&;`'"]+$/;

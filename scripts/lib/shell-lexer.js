@@ -5,6 +5,10 @@ const SPACE = " \t\n\v\f\r";
 
 const MARK_RE = new RegExp(`[${MARK_BYTES}]`, "g");
 
+const COPROC_NAME_END = new RegExp(
+	`coproc[${SPACE}]+(?:\\\\[^]|\`[^\`]*\`|[^${SPACE};&|()<>\`\\\\])+$`,
+);
+
 /** @param {string} text @param {string} chars @param {number} from */
 function indexOfAny(text, chars, from) {
 	for (let j = from; j < text.length; j++)
@@ -239,11 +243,16 @@ class Lexer {
 		return end;
 	}
 
-	isAtWordStart() {
-		const last = this.out.slice(-1);
+	isAtWordStart(lexed = this.out) {
+		const last = lexed.slice(-1);
 		if (last === "" || `${SPACE};&|()`.includes(last)) return true;
-		if (!this.inBackticks || !this.out.endsWith("`")) return false;
-		return endRun(this.out.slice(0, -1), "\\").length % 2 === 0;
+		if (!this.inBackticks || !lexed.endsWith("`")) return false;
+		return endRun(lexed.slice(0, -1), "\\").length % 2 === 0;
+	}
+
+	isAfterCoprocName() {
+		const m = COPROC_NAME_END.exec(this.out);
+		return m !== null && this.isAtWordStart(this.out.slice(0, m.index));
 	}
 
 	isDollarOpen() {
@@ -268,8 +277,10 @@ class Lexer {
 	lexParen(text, j) {
 		const head = this.out.slice(0, -1);
 		const dollar = this.isDollarOpen();
+		const double = text.charAt(j + 1) === "(";
+		const afterCoprocName = double && this.isAfterCoprocName();
 		const end =
-			text.charAt(j + 1) === "(" && (dollar || this.isAtWordStart())
+			double && (dollar || afterCoprocName || this.isAtWordStart())
 				? arithmeticEnd(text, j)
 				: -1;
 		if (end < 0) {
@@ -277,6 +288,7 @@ class Lexer {
 			return j + 1;
 		}
 		if (dollar) this.out = head;
+		if (afterCoprocName) this.out += " ";
 		this.out += this.recordSpan(`${dollar ? "$" : ""}${text.slice(j, end)}`);
 		return end;
 	}
