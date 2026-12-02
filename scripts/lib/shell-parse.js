@@ -2398,12 +2398,12 @@ const caseWordMemo = new WeakMap();
 
 const SUBSTITUTION_SIGIL = /[$<>]$/;
 
-const EXTGLOB_SIGILS = "[@!?*+]";
+const EXTGLOB_SIGIL_CLASS = "[@!?*+]";
 
-const EXTGLOB_SIGIL = new RegExp(`${EXTGLOB_SIGILS}$`);
+const EXTGLOB_SIGIL = new RegExp(`${EXTGLOB_SIGIL_CLASS}$`);
 
 const UNESCAPED_EXTGLOB_SIGIL = new RegExp(
-	`(?:^|[^\\\\])(?:\\\\\\\\)*${EXTGLOB_SIGILS}$`,
+	`(?:^|[^\\\\])(?:\\\\\\\\)*${EXTGLOB_SIGIL_CLASS}$`,
 );
 
 /** @param {Parsed} parsed @returns {boolean[]} */
@@ -2412,14 +2412,14 @@ function caseWordMarks(parsed) {
 	if (known) return known;
 	const extglobOff = scanCaseWords(parsed, false);
 	const marks = extglobOff.metExtglobDependent
-		? bothReadings(extglobOff.marks, scanCaseWords(parsed, true).marks)
+		? markedInBoth(extglobOff.marks, scanCaseWords(parsed, true).marks)
 		: extglobOff.marks;
 	caseWordMemo.set(parsed, marks);
 	return marks;
 }
 
 /** @param {boolean[]} offMarks @param {boolean[]} onMarks */
-function bothReadings(offMarks, onMarks) {
+function markedInBoth(offMarks, onMarks) {
 	return offMarks.map((caseWord, i) => caseWord && onMarks[i] === true);
 }
 
@@ -2444,7 +2444,7 @@ function markCaseWord(scan, { segments, joins }, i) {
 	scan.commandNext = false;
 	if (segment === SCOPE_OPEN) return patternOpen(scan, segments[i - 1] ?? "");
 	if (segment === SCOPE_CLOSE) {
-		const parens = functionParensAt(segments, i);
+		const parens = functionParens(segments, i).kind;
 		const dependent = parens === "extglob-dependent";
 		if (dependent) scan.metExtglobDependent = true;
 		const isFunction = parens === "function" || (dependent && !scan.extglobOn);
@@ -2599,10 +2599,9 @@ function holdsCommands(segments, at) {
 
 /** @param {string[]} segments @param {number} from @param {number} to */
 function isFunctionParens(segments, from, to) {
-	if (to !== from + 2 || functionParensAt(segments, to) === "none")
-		return false;
-	const { name } = functionHead(segments[from - 1] ?? "");
-	return FUNCTION_NAME.test(name[0] ?? "");
+	if (to !== from + 2) return false;
+	const { kind, name } = functionParens(segments, to);
+	return kind !== "none" && FUNCTION_NAME.test(name);
 }
 
 /** @param {string} before */
@@ -2614,18 +2613,22 @@ function functionHead(before) {
 
 /** @typedef {"function" | "extglob-dependent" | "none"} FunctionParens */
 
-/** @param {string[]} segments @param {number} close @returns {FunctionParens} */
-function functionParensAt(segments, close) {
+/**
+ * @param {string[]} segments @param {number} close
+ * @returns {{ kind: FunctionParens, name: string }}
+ */
+function functionParens(segments, close) {
 	const open = close - 2;
 	if (segments[open] !== SCOPE_OPEN || segments[open + 1]?.trim() !== "")
-		return "none";
+		return { kind: "none", name: "" };
 	const before = (segments[open - 1] ?? "").trimEnd();
-	if (SUBSTITUTION_SIGIL.test(before)) return "none";
-	const { keyword, name } = functionHead(before);
-	const [word = ""] = name;
-	if (name.length !== 1 || word.includes("=")) return "none";
-	if (keyword || !UNESCAPED_EXTGLOB_SIGIL.test(word)) return "function";
-	return "extglob-dependent";
+	if (SUBSTITUTION_SIGIL.test(before)) return { kind: "none", name: "" };
+	const { keyword, name: words } = functionHead(before);
+	const [name = ""] = words;
+	if (words.length !== 1 || name.includes("=")) return { kind: "none", name };
+	if (keyword || !UNESCAPED_EXTGLOB_SIGIL.test(name))
+		return { kind: "function", name };
+	return { kind: "extglob-dependent", name };
 }
 
 const FUNCTION_NAME = /^[^\s$=<>|&;`'"]+$/;
