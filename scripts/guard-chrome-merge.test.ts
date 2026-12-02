@@ -64,6 +64,12 @@ describe("a launch with stderr merged", () => {
 			"by the plugin path",
 			`node "\${CLAUDE_PLUGIN_ROOT}"/../scripts/claude-child.js chrome --pages 1 2>&1`,
 		],
+		["2>&1 on an enclosing group", `{ ${LAUNCH}; } 2>&1 | jq .`],
+		["&> on an enclosing if", `if true; then ${LAUNCH}; fi &> out`],
+		["|& after an enclosing loop", `while true; do ${LAUNCH}; done |& cat`],
+		["2>&1 on an enclosing subshell", `( ${LAUNCH} ) 2>&1 | jq .`],
+		["|& after an enclosing subshell", `( ${LAUNCH} ) |& cat`],
+		["on the outer of two groups", `{ { ${LAUNCH}; } > out; } 2>&1`],
 	])("is refused: %s", (_label, command) => {
 		expect(emission(command).permissionDecision).toBe("deny");
 	});
@@ -79,6 +85,11 @@ describe("what passes", () => {
 		["a merge in an earlier segment", `ls 2>&1; ${LAUNCH}`],
 		["a |& in a later segment", `${LAUNCH}; ls |& cat`],
 		["a mention", `echo ${LAUNCH} |& cat`],
+		["stdout alone off an enclosing group", `{ ${LAUNCH}; } > out`],
+		["a merge on an earlier group", `{ ls; } 2>&1; ${LAUNCH}`],
+		["a merge on a later group", `${LAUNCH}; { ls; } 2>&1`],
+		["a merge on a substitution's holder", `x=$( ${LAUNCH} ) 2>&1`],
+		["a merge on an array assignment", `a=( $(${LAUNCH}) ) 2>&1`],
 	])("passes %s", (_label, command) => {
 		expect(emission(command)).toBeNull();
 	});
