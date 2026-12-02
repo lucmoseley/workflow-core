@@ -41,6 +41,7 @@ const GB = 1024 ** 3;
 /**
  * @typedef {object} ReportInput
  * @property {Readonly<Record<string, number>>} timings
+ * @property {Readonly<Record<string, number>>} skipped
  * @property {readonly { file: string, atBase: boolean }[]} changed
  * @property {string} base
  * @property {number|null} load
@@ -54,7 +55,7 @@ const GB = 1024 ** 3;
  */
 
 /**
- * @typedef {{ run: string, sha: string, seconds: Map<string, number> }} CiRecord
+ * @typedef {{ run: string, sha: string, seconds: Map<string, number>, skipped: Map<string, number|null> }} CiRecord
  * @typedef {Parameters<typeof latestTimings>[1]} TimingsSeams
  * @typedef {(file: string) => { tickets: { number: number, title: string }[] } | { failed: string }} TicketFinder
  */
@@ -107,9 +108,31 @@ function keptText(found, cites) {
 	return `${open}${citesText(cites)}`;
 }
 
+/**
+ * @param {number|null|undefined} ciSkipped
+ * @param {number} hereSkipped
+ */
+const isLikeForLike = (ciSkipped, hereSkipped) =>
+	ciSkipped === 0 ||
+	(ciSkipped !== null && ciSkipped !== undefined && hereSkipped >= ciSkipped);
+
+/**
+ * @param {{ recorded: number, like: boolean, ciSkipped: number|null|undefined, hereSkipped: number, ciRun: string }} row
+ */
+function judgedAgainst({ recorded, like, ciSkipped, hereSkipped, ciRun }) {
+	if (like)
+		return `within ${GROWTH_BAND}x of its ${fixed1(recorded)} s on ${ciRun}, so base §X8 (5) excepts it`;
+	const skips =
+		ciSkipped === null || ciSkipped === undefined
+			? `${ciRun} counting none of its skipped cases`
+			: `${ciRun} skipping ${ciSkipped} of its cases to this run's ${hereSkipped}`;
+	return `unjudged, ${skips}, so the two timed different cases`;
+}
+
 /** @param {ReportInput} input */
 function linesFor({
 	timings,
+	skipped,
 	changed,
 	base,
 	load,
@@ -125,11 +148,17 @@ function linesFor({
 		const seconds = timings[file];
 		if (seconds === undefined) return [];
 		const recorded = atBase ? record?.seconds.get(file) : undefined;
+		const ciSkipped = record?.skipped.get(file);
+		const hereSkipped = skipped[file] ?? 0;
+		const like = isLikeForLike(ciSkipped, hereSkipped);
 		const grown =
 			recorded !== undefined &&
+			like &&
 			seconds > BUDGET_SECONDS &&
 			seconds > GROWTH_BAND * recorded;
-		return [{ file, atBase, seconds, recorded, grown }];
+		return [
+			{ file, atBase, seconds, recorded, like, ciSkipped, hereSkipped, grown },
+		];
 	});
 	if (timed.length === 0) return [];
 	const label = unit === "worker-seconds" ? "worker-seconds" : "s";
@@ -139,24 +168,40 @@ function linesFor({
 	const ciRun = record
 		? `CI run ${record.run} at ${record.sha.slice(0, WIDE_SHA)}`
 		: "";
-	const lines = over.map(({ file, atBase, seconds, recorded, grown }) => {
-		const took = `${PREFIX} ${file} took ${fixed1(seconds)} ${label}`;
-		const cites = readHeaderCites(root, file);
-		const ask = `make it cheaper, or say why in its header (base §X8 (5))${citesText(cites)}.`;
-		if (!atBase)
-			return `${took}, over the ${BUDGET_SECONDS} s budget — new since ${base}: ${ask}`;
-		if (grown && recorded !== undefined)
-			return `${took}, ${(seconds / recorded).toFixed(2)}x its ${fixed1(recorded)} s on ${ciRun} — grown past the ${GROWTH_BAND}x noise band: ${ask}`;
-		const judged =
-			recorded === undefined
-				? `unjudged, ${record ? `${ciRun} holding no row for it` : "no CI record read"}`
-				: `within ${GROWTH_BAND}x of its ${fixed1(recorded)} s on ${ciRun}, so base §X8 (5) excepts it`;
-		return `${took}, over the ${BUDGET_SECONDS} s budget — pre-existing at ${base}, ${judged}; its speed-up's open ticket: ${keptText(findTicket(file), cites)}.`;
-	});
+	const lines = over.map(
+		({
+			file,
+			atBase,
+			seconds,
+			recorded,
+			like,
+			ciSkipped,
+			hereSkipped,
+			grown,
+		}) => {
+			const took = `${PREFIX} ${file} took ${fixed1(seconds)} ${label}`;
+			const cites = readHeaderCites(root, file);
+			const ask = `make it cheaper, or say why in its header (base §X8 (5))${citesText(cites)}.`;
+			if (!atBase)
+				return `${took}, over the ${BUDGET_SECONDS} s budget — new since ${base}: ${ask}`;
+			if (grown && recorded !== undefined)
+				return `${took}, ${(seconds / recorded).toFixed(2)}x its ${fixed1(recorded)} s on ${ciRun} — grown past the ${GROWTH_BAND}x noise band: ${ask}`;
+			const judged =
+				recorded === undefined
+					? `unjudged, ${record ? `${ciRun} holding no row for it` : "no CI record read"}`
+					: judgedAgainst({ recorded, like, ciSkipped, hereSkipped, ciRun });
+			return `${took}, over the ${BUDGET_SECONDS} s budget — pre-existing at ${base}, ${judged}; its speed-up's open ticket: ${keptText(findTicket(file), cites)}.`;
+		},
+	);
 	const grownCount = timed.filter((t) => t.grown).length;
-	const unjudged = timed.filter(
+	const unrecorded = timed.filter(
 		(t) => t.atBase && t.recorded === undefined,
 	).length;
+	const unlike = timed.filter(
+		(t) => t.atBase && t.recorded !== undefined && !t.like,
+	).length;
+	const unlikeText =
+		unlike === 0 ? "" : ` and ${unlike} not like for like with their CI row`;
 	const loadText = load === null ? "load unknown" : `load ${load.toFixed(2)}`;
 	const memText =
 		availableBytes === null
@@ -164,7 +209,7 @@ function linesFor({
 			: `${fixed1(availableBytes / GB)} GB available`;
 	const judgedText = ci
 		? `${grownCount} of ${timed.length} test file(s) in ${ciRun || "no CI record"} grown past ${GROWTH_BAND}x their row, against ${base}`
-		: `${over.length} of ${timed.length} new or changed test file(s) over the ${BUDGET_SECONDS} s budget, ${grownCount} grown past ${GROWTH_BAND}x their CI record and ${unjudged} pre-existing without one, against ${base}`;
+		: `${over.length} of ${timed.length} new or changed test file(s) over the ${BUDGET_SECONDS} s budget, ${grownCount} grown past ${GROWTH_BAND}x their CI record and ${unrecorded} pre-existing without one${unlikeText}, against ${base}`;
 	const staleText =
 		stale === null ? "" : `; CI record not refreshed (${stale})`;
 	lines.push(
@@ -214,14 +259,20 @@ function readCiRecord(root, timings) {
 	const { meta, rows } = parseCsv(read.data);
 	/** @type {Map<string, number>} */
 	const seconds = new Map();
+	/** @type {Map<string, number|null>} */
+	const skipped = new Map();
 	for (const row of rows)
-		if (row.seconds !== null) seconds.set(row.file, row.seconds);
+		if (row.seconds !== null) {
+			seconds.set(row.file, row.seconds);
+			skipped.set(row.file, row.skipped);
+		}
 	if (seconds.size === 0) return { record: null, stale: failed };
 	return {
 		record: {
 			run: meta.run ?? "unknown",
 			sha: meta.sha ?? "unknown",
 			seconds,
+			skipped,
 		},
 		stale: failed,
 	};
@@ -297,34 +348,40 @@ function machineState({
 	};
 }
 
+/** @param {unknown} value @returns {value is Record<string, unknown>} */
+const isRecord = (value) =>
+	value !== null && typeof value === "object" && !Array.isArray(value);
+
 /**
  * @param {unknown} parsed
  * @param {string} root
- * @returns {{ timings: Record<string, number> } | { bad: string }}
+ * @param {string} what
+ * @returns {{ figures: Record<string, number> } | { bad: string }}
  */
-function timingsFrom(parsed, root) {
-	if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed))
-		return { bad: "the timings are not a JSON object of file to seconds" };
+function figuresFrom(parsed, root, what) {
+	if (!isRecord(parsed))
+		return { bad: `the ${what} are not a JSON object of file to number` };
 	/** @type {Record<string, number>} */
-	const timings = {};
-	for (const [file, seconds] of Object.entries(parsed)) {
-		if (typeof seconds !== "number" || !Number.isFinite(seconds))
-			return { bad: `${file}'s seconds are not a number` };
-		timings[path.isAbsolute(file) ? path.relative(root, file) : file] = seconds;
+	const figures = {};
+	for (const [file, n] of Object.entries(parsed)) {
+		if (typeof n !== "number" || !Number.isFinite(n))
+			return { bad: `${file}'s ${what} are not a number` };
+		figures[path.isAbsolute(file) ? path.relative(root, file) : file] = n;
 	}
-	return { timings };
+	return { figures };
 }
 
 /**
  * @param {string} root
- * @param {unknown} raw
- * @param {{ unit?: ReportInput["unit"], machine?: MachineSeams, findTicket?: TicketFinder, timings?: TimingsSeams }} [options]
+ * @param {unknown} rawSeconds
+ * @param {{ skipped?: unknown, unit?: ReportInput["unit"], machine?: MachineSeams, findTicket?: TicketFinder, timings?: TimingsSeams }} [options]
  * @returns {string[]}
  */
 function reportForRun(
 	root,
-	raw,
+	rawSeconds,
 	{
+		skipped: rawSkipped = {},
 		unit = "seconds",
 		machine = {},
 		findTicket = openTicketFinder(root),
@@ -332,20 +389,23 @@ function reportForRun(
 	} = {},
 ) {
 	try {
-		const read = timingsFrom(raw, root);
+		const read = figuresFrom(rawSeconds, root, "seconds");
 		if ("bad" in read) return [buildFailOpenLine(read.bad)];
+		const skipped = figuresFrom(rawSkipped, root, "skipped cases");
+		if ("bad" in skipped) return [buildFailOpenLine(skipped.bad)];
 		const base = readDefaultChangedBase(root, execFileSync);
 		const { record, stale } = readCiRecord(root, timings);
 		const ci = Boolean(process.env.CI);
 		const changed = ci
-			? Object.keys(read.timings)
+			? Object.keys(read.figures)
 					.filter((file) => record?.seconds.has(file))
 					.map((file) => ({ file, atBase: true }))
-			: readChangedAgainst(root, base, Object.keys(read.timings));
+			: readChangedAgainst(root, base, Object.keys(read.figures));
 		if (changed === null)
 			return [buildFailOpenLine(`git could not diff the tree against ${base}`)];
 		return linesFor({
-			timings: read.timings,
+			timings: read.figures,
+			skipped: skipped.figures,
 			changed,
 			base,
 			unit,
@@ -361,22 +421,51 @@ function reportForRun(
 	}
 }
 
-/** @param {string} root @param {string} file @returns {string[]} */
-function reportForFile(root, file) {
+/**
+ * @param {string} file
+ * @returns {{ parsed: unknown } | { failed: string[] }}
+ */
+function readTimingsJson(file) {
 	let text;
 	try {
 		text = fs.readFileSync(file, "utf8");
 	} catch (error) {
-		return [buildFailOpenLine(error)];
+		return { failed: [buildFailOpenLine(error)] };
 	}
-	/** @type {unknown} */
-	let parsed;
 	try {
-		parsed = JSON.parse(text);
+		return { parsed: JSON.parse(text) };
 	} catch (error) {
-		return [buildFailOpenLine(`the timings are not JSON (${String(error)})`)];
+		return {
+			failed: [
+				buildFailOpenLine(`the timings are not JSON (${String(error)})`),
+			],
+		};
 	}
-	return reportForRun(root, parsed);
+}
+
+/** @param {string} root @param {string} file @returns {string[]} */
+function reportForFile(root, file) {
+	const read = readTimingsJson(file);
+	return "failed" in read ? read.failed : reportForRun(root, read.parsed);
+}
+
+/**
+ * @param {string} root
+ * @param {string} file
+ * @returns {string[]}
+ */
+function reportForRecord(root, file) {
+	const read = readTimingsJson(file);
+	if ("failed" in read) return read.failed;
+	if (!isRecord(read.parsed))
+		return [
+			buildFailOpenLine(
+				"the timings are not a JSON object of seconds and skipped cases",
+			),
+		];
+	return reportForRun(root, read.parsed.seconds, {
+		skipped: read.parsed.skipped,
+	});
 }
 
 /** @param {string[]} argv @returns {string[]} */
@@ -398,4 +487,4 @@ if (require.main === module) {
 	});
 }
 
-module.exports = { reportForFile, reportForRun };
+module.exports = { reportForFile, reportForRecord, reportForRun };

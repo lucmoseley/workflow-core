@@ -5,6 +5,7 @@ const { caught } = require("./caught.js");
 const { asObject, objectsOrThrow } = require("./json-shape.mts");
 const { gh, ghJson, retryingOnceSync } = require("./gh.js");
 const { resolveKey } = require("./workflow-core-config.js");
+const { countNotRun } = require("./test-file-timings.js");
 
 const SUITE_WORKFLOW = "scheduled-checks.yml";
 
@@ -40,10 +41,12 @@ function reportRoot(report, root, exists) {
 	}
 }
 
+/** @typedef {{ file: string, seconds: number|null, tests: number, status: string, skipped: number|null }} TimingRow */
+
 /**
  * @param {{ testResults?: unknown }} report
  * @param {string} root
- * @returns {{ file: string, seconds: number|null, tests: number, status: string }[]}
+ * @returns {TimingRow[]}
  */
 function rowsFrom(report, root) {
 	const results = Array.isArray(report.testResults) ? report.testResults : [];
@@ -58,6 +61,11 @@ function rowsFrom(report, root) {
 					: null,
 			tests: Array.isArray(r.assertionResults) ? r.assertionResults.length : 0,
 			status: String(r.status ?? "unknown"),
+			skipped: countNotRun(
+				(Array.isArray(r.assertionResults) ? r.assertionResults : []).map((c) =>
+					String(/** @type {Record<string, unknown>} */ (c).status),
+				),
+			),
 		};
 	});
 	rows.sort((a, b) => (b.seconds ?? -1) - (a.seconds ?? -1));
@@ -257,10 +265,10 @@ function toCsv(rows, meta) {
 	const lines = Object.entries(meta).map(
 		([k, v]) => `${META_PREFIX}${k}: ${v}`,
 	);
-	lines.push("file,seconds,tests,status");
+	lines.push("file,seconds,tests,status,skipped");
 	for (const r of rows)
 		lines.push(
-			`${r.file},${r.seconds === null ? "" : r.seconds.toFixed(2)},${r.tests},${r.status}`,
+			`${r.file},${r.seconds === null ? "" : r.seconds.toFixed(2)},${r.tests},${r.status},${r.skipped ?? ""}`,
 		);
 	return `${lines.join("\n")}\n`;
 }
@@ -269,7 +277,7 @@ function toCsv(rows, meta) {
 function parseCsv(text) {
 	/** @type {Record<string, string>} */
 	const meta = {};
-	/** @type {{ file: string, seconds: number|null, tests: number, status: string }[]} */
+	/** @type {TimingRow[]} */
 	const rows = [];
 	let seenHeader = false;
 	for (const line of text.split("\n")) {
@@ -283,17 +291,26 @@ function parseCsv(text) {
 			seenHeader = true;
 			continue;
 		}
-		const [file, seconds, tests, status] = line.split(",");
-		if (file === undefined || status === undefined)
-			throw new Error(`dataset row has fewer than four fields: ${line}`);
-		rows.push({
-			file,
-			seconds: seconds === "" ? null : Number(seconds),
-			tests: Number(tests),
-			status,
-		});
+		rows.push(parseRow(line));
 	}
 	return { meta, rows };
+}
+
+/**
+ * @param {string} line
+ * @returns {TimingRow}
+ */
+function parseRow(line) {
+	const [file, seconds, tests, status, skipped = ""] = line.split(",");
+	if (file === undefined || status === undefined)
+		throw new Error(`dataset row has fewer than four fields: ${line}`);
+	return {
+		file,
+		seconds: seconds === "" ? null : Number(seconds),
+		tests: Number(tests),
+		status,
+		skipped: skipped === "" ? null : Number(skipped),
+	};
 }
 
 /** @param {ReturnType<typeof shares>} s */
