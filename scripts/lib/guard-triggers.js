@@ -2,7 +2,11 @@ const path = require("node:path");
 const { registeredGuards } = require("./guard-fires.js");
 const { buildToolCoverage, MatcherError } = require("./core-hooks.js");
 const { cutAt } = require("./cut-at.js");
-const { clausesAdmit, globToRegExp, parseIfClause } = require("./if-clause.js");
+const {
+	clausesAdmit,
+	buildGlobMatcher,
+	parseIfClause,
+} = require("./if-clause.js");
 const { isDenyCapableIn, isDenyingCore } = require("./deny-capable.js");
 const {
 	DISPATCH_ENTRY,
@@ -34,7 +38,7 @@ const SCOPES = new Set(["deny", "nondeny", "all"]);
  * @property {string | null} via
  * @property {boolean} denyCapable
  * @property {Array<{isToolCovered: (tool: string) => boolean, raw: string,
- *   tool: string | null, glob: string | null, test: RegExp | null}>} rules
+ *   tool: string | null, glob: string | null, test: ((text: string) => boolean) | null}>} rules
  * @property {string[]} conditions
  * @property {string | null} unknown
  */
@@ -135,7 +139,7 @@ function addRegistration(row, reg, note) {
 		raw,
 		tool: parsed.tool,
 		glob: parsed.glob,
-		test: globToRegExp(parsed.glob),
+		test: buildGlobMatcher(parsed.glob),
 	});
 }
 
@@ -246,7 +250,7 @@ function firesOn(trigger, toolName, command) {
 		if (!rule.isToolCovered(toolName)) continue;
 		if (rule.test === null) return true;
 		if (rule.tool !== null && rule.tool !== toolName) continue;
-		if (rule.test.test(command)) return true;
+		if (rule.test(command)) return true;
 	}
 	return false;
 }
