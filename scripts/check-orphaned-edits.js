@@ -109,6 +109,9 @@ const ageText = (ms) => describeAgeText(ms, { minutesUnder: NEVER });
 /** @param {number} hours */
 const describeAge = (hours) => ageText(hours * HOUR_MS);
 
+/** @type {import("./lib/atomic-write.js").AsideSweep} */
+const NOTHING_SWEPT = { kind: "swept", stuck: [] };
+
 /** @param {string} root */
 const filedDirPath = (root) => {
 	const common = gitCommonDir(root, { timeout: GIT_TIMEOUT_MS });
@@ -711,9 +714,7 @@ async function whyNotFiledNow(f, root) {
 async function fileOrphans(filings, { root, now }) {
 	const filedDir = filedDirPath(root);
 	const swept =
-		filedDir === null
-			? { unreadable: null, stuck: [] }
-			: sweepDeadAsides(filedDir, pidAlive);
+		filedDir === null ? NOTHING_SWEPT : sweepDeadAsides(filedDir, pidAlive);
 	const dir = filings.length > 0 ? mkdirOrNull(filedDir) : null;
 	let ran = 0;
 	/** @type {Orphan[]} */
@@ -883,18 +884,19 @@ async function run(ctx) {
 		: {
 				filings: 0,
 				orphans: await readUnfiledOrphans(grouped.filings, root),
-				swept: { unreadable: null, stuck: [] },
+				swept: NOTHING_SWEPT,
 			};
 	const { filings } = filed;
-	const { unreadable, stuck } = filed.swept;
-	if (unreadable !== null)
+	const { swept } = filed;
+	if (swept.kind === "unreadable")
 		ctx.say(
-			`UNSWEPT-ASIDE — ${unreadable}: this run could not read the filed-markers directory, so swept no dead writer's aside in it`,
+			`UNSWEPT-ASIDE — ${swept.dir}: this run could not read the filed-markers directory, so swept no dead writer's aside in it; restore its read permission`,
 		);
-	for (const p of stuck)
-		ctx.say(
-			`UNSWEPT-ASIDE — ${p}: a dead writer's marker aside this run could not remove; remove it by hand`,
-		);
+	else
+		for (const p of swept.stuck)
+			ctx.say(
+				`UNSWEPT-ASIDE — ${p}: a dead writer's marker aside this run could not remove; remove it by hand`,
+			);
 	const orphans = [...filed.orphans, ...grouped.unfiled];
 
 	const threshold = describeThreshold(hours, cutOver);

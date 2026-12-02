@@ -101,7 +101,7 @@ describe("sweepDeadAsides", () => {
 		fs.writeFileSync(live, "x");
 		fs.mkdirSync(deadDir);
 		expect(sweepDeadAsides(dir, (pid) => pid === process.pid)).toEqual({
-			unreadable: null,
+			kind: "swept",
 			stuck: [],
 		});
 		expect(fs.readdirSync(dir).sort()).toEqual(
@@ -119,7 +119,7 @@ describe("sweepDeadAsides' unremovable asides", () => {
 			fs.chmodSync(dir, 0o555);
 			try {
 				expect(sweepDeadAsides(dir, () => false)).toEqual({
-					unreadable: null,
+					kind: "swept",
 					stuck: [dead],
 				});
 			} finally {
@@ -134,8 +134,8 @@ describe("sweepDeadAsides' unremovable asides", () => {
 			fs.chmodSync(dir, 0o333);
 			try {
 				expect(sweepDeadAsides(dir, () => false)).toEqual({
-					unreadable: dir,
-					stuck: [],
+					kind: "unreadable",
+					dir,
 				});
 			} finally {
 				fs.chmodSync(dir, 0o755);
@@ -145,7 +145,7 @@ describe("sweepDeadAsides' unremovable asides", () => {
 
 	it("returns nothing for a missing directory", () => {
 		expect(sweepDeadAsides(path.join(dir, "absent"), () => false)).toEqual({
-			unreadable: null,
+			kind: "swept",
 			stuck: [],
 		});
 	});

@@ -531,6 +531,7 @@ describe("check-orphaned-edits", () => {
 			fs.chmodSync(dir, 0o555);
 			try {
 				const r = await run();
+				expect(r.status).toBe(0);
 				expect(r.out).toContain("UNSWEPT-ASIDE");
 				expect(r.out).toContain(dead);
 			} finally {
@@ -546,9 +547,12 @@ describe("check-orphaned-edits", () => {
 			fs.mkdirSync(dir, { recursive: true });
 			fs.chmodSync(dir, 0o333);
 			try {
-				expect((await run()).out).toContain(
+				const r = await run();
+				expect(r.status).toBe(0);
+				expect(r.out).toContain(
 					`UNSWEPT-ASIDE — ${dir}: this run could not read`,
 				);
+				expect(r.out).toContain("restore its read permission");
 			} finally {
 				fs.chmodSync(dir, 0o755);
 			}
