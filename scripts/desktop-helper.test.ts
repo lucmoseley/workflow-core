@@ -2,16 +2,13 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { writeDesktopPowershell } from "./lib/desktop-powershell-fake";
 import { serveHelper } from "./lib/desktop-server.mts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 
 const SCRIPT = path.join(__dirname, "desktop-helper.mts");
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), "desktop-helper-program-"));
-afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
-
-const fake = writeDesktopPowershell(path.join(dir, "ps"), {
+const scenario = {
 	dpiUnaware: { awareness: "unaware" },
 	dpiAware: { awareness: "per-monitor-v2" },
 	captureUnaware: {},
@@ -19,7 +16,14 @@ const fake = writeDesktopPowershell(path.join(dir, "ps"), {
 	replies: {
 		startApps: { appIds: ["Microsoft.WindowsNotepad_8wekyb3d8bbwe!App"] },
 	},
+};
+let dir = "";
+let fake: ReturnType<typeof writeDesktopPowershell>;
+beforeEach(() => {
+	dir = fs.mkdtempSync(path.join(os.tmpdir(), "desktop-helper-program-"));
+	fake = writeDesktopPowershell(path.join(dir, "ps"), scenario);
 });
+afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 function helper(args: string[], env: Record<string, string> = {}) {
 	const { WFC_DESKTOP_SOCKET: _, ...inherited } = process.env;
@@ -58,8 +62,15 @@ describe("desktop-helper.mts", () => {
 
 	it("exits 1 where the verb fails", async () => {
 		const r = await helper(["launch", "--app-id", "Nope"]);
-		expect(r.status).toBe(1);
-		expect(r.reply).toMatchObject({ ok: false, verb: "launch" });
+		expect(r).toEqual({
+			status: 1,
+			reply: {
+				ok: false,
+				verb: "launch",
+				failed:
+					"no Start entry has the AppID 'Nope'; list them with the apps verb",
+			},
+		});
 	});
 
 	it("exits 2 on a child verb outside the desktop child, starting no executor", async () => {

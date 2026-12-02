@@ -38,7 +38,7 @@ const WAIT_DEFAULT_MS = 15_000;
 // guess: four cold starts; a child waiting longer has lost the window, #6308
 const WAIT_CEILING_MS = 60_000;
 // guess: a window list measured 12–35 ms, so four a second stays cheap, #6308
-export const WAIT_POLL_MS = 250;
+const WAIT_POLL_MS = 250;
 // guess: a long form field, #6308
 const TYPE_CEILING = 2000;
 // guess: half size still reads every control's label, at a quarter of the bytes, #6308
@@ -47,7 +47,7 @@ const FOUNDER_ACTIVE_WHY = `the founder's own input is under ${MIN_IDLE_MS / 100
 
 type Args = Record<string, unknown>;
 type Result = { ok: boolean; verb: string } & Record<string, unknown>;
-export interface OpenedWindow {
+interface OpenedWindow {
 	hwnd: number;
 	process: string;
 }

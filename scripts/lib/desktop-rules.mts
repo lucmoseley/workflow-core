@@ -23,7 +23,7 @@ const ADDRESS_BAR_CLASSES = new Set(["Address Band Root", "Breadcrumb Parent"]);
 
 // ruled, #6169 Q3
 export const MIN_IDLE_MS = 5000;
-// guess: a tuning figure the recorded trees will set, #6206
+// guess: untraced, delegated, #6206
 const SPARSE_NAMED = 5;
 // guess: the common near-duplicate cut-off, #6206
 const DHASH_EQUAL_WITHIN = 4;

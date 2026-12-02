@@ -90,8 +90,8 @@ const LISTS: Record<string, string> = {
 	appIds: "string",
 	gray: "number",
 	childIds: "string",
-	centre: "number",
 };
+const NULLABLE_LISTS: Record<string, string> = { centre: "number" };
 const ROWS: Record<string, Record<string, "string" | "number">> = {
 	windows: {
 		hwnd: "number",
@@ -108,14 +108,13 @@ const present = (reply: OkReply, table: Record<string, unknown>) =>
 	Object.entries(table).filter(([k]) => reply[k] !== undefined);
 
 function checkList(v: unknown, field: string, kind: string) {
-	if (v === null && field === "centre") return;
 	if (!Array.isArray(v) || v.some((x) => typeof x !== kind))
 		throw malformedAnswerError(
 			`the executor's ${field} is not a list of ${kind}s`,
 		);
 }
 
-export function parseExecReply(reply: OkReply): ExecReply {
+function parseExecReply(reply: OkReply): ExecReply {
 	for (const [k, kind] of present(reply, SCALARS))
 		if (typeof reply[k] !== kind)
 			throw malformedAnswerError(`the executor's ${k} is not a ${kind}`);
@@ -126,6 +125,8 @@ export function parseExecReply(reply: OkReply): ExecReply {
 			);
 	for (const [k, kind] of present(reply, LISTS))
 		checkList(reply[k], k, String(kind));
+	for (const [k, kind] of present(reply, NULLABLE_LISTS))
+		if (reply[k] !== null) checkList(reply[k], k, String(kind));
 	for (const [k, fields] of Object.entries(ROWS))
 		if (reply[k] !== undefined)
 			objectsOrThrow(reply[k], `the executor's ${k}`, fields);

@@ -9,7 +9,12 @@ import {
 	fakeDesktopExecutor,
 	writeDesktopPowershell,
 } from "./desktop-powershell-fake";
-import { ADDRESS_BOX_ID, RUN_BOX_ID, refusal } from "./desktop-rules.mts";
+import {
+	ADDRESS_BOX_ID,
+	RUN_BOX_ID,
+	refusal,
+	STATE_CAPS,
+} from "./desktop-rules.mts";
 import {
 	itNamesItsRecorder,
 	type Recording,
@@ -94,13 +99,27 @@ async function answersFrom(ex: Executor): Promise<Answers> {
 		const windows = (await call({ op: "windows" })).windows as Reply[];
 		const first = windows.find((w) => w.process);
 		const terminal = windows.find((w) => w.process === "WindowsTerminal.exe");
+		const explorer = windows.find((w) => w.className === "CabinetWClass");
+		const refused: Answers["refused"] = {};
+		if (terminal)
+			refused.terminal = await call({ op: "facts", hwnd: terminal.hwnd });
+		if (explorer) {
+			const elements = ((
+				await call({ op: "tree", hwnd: explorer.hwnd, ...STATE_CAPS })
+			).elements ?? []) as Reply[];
+			const box = elements.find((e) => e.automationId === ADDRESS_BOX_ID);
+			if (box)
+				refused.addressBar = await call({
+					op: "facts",
+					hwnd: explorer.hwnd,
+					path: box.path,
+				});
+		}
 		return {
 			dpi: { unaware: dpiUnaware, aware: dpiAware },
 			capture: { unaware: captureUnaware, aware: captureAware },
 			facts: first ? await call({ op: "facts", hwnd: first.hwnd }) : {},
-			refused: terminal
-				? { terminal: await call({ op: "facts", hwnd: terminal.hwnd }) }
-				: {},
+			refused,
 		};
 	} finally {
 		ex.close();
@@ -173,10 +192,23 @@ const live = (() => {
 	}
 })();
 
-describe.skipIf(!live)("the live powershell.exe", () => {
-	const got: { answers?: Answers } = {};
-	beforeAll(async () => {
-		got.answers = await answersFrom(await startExecutor({ bin: REAL }));
-	}, 60_000);
-	for (const c of CASES) it(c.name, () => c.check(got.answers as Answers));
-});
+describe.skipIf(!live)(
+	"the live powershell.exe, which opens no window, so the Run dialog drifts only on re-recording",
+	() => {
+		const got: { answers?: Answers } = {};
+		beforeAll(async () => {
+			got.answers = await answersFrom(await startExecutor({ bin: REAL }));
+		}, 60_000);
+		for (const c of CASES) it(c.name, () => c.check(got.answers as Answers));
+		it("read a Windows Terminal's facts live", ({ skip }) => {
+			if (!got.answers?.refused.terminal) skip("no Windows Terminal open");
+			expect(got.answers?.refused.terminal?.process).toBe(
+				"WindowsTerminal.exe",
+			);
+		});
+		it("read an Explorer address bar's facts live", ({ skip }) => {
+			if (!got.answers?.refused.addressBar) skip("no Explorer window open");
+			expect(got.answers?.refused.addressBar?.targetChain).toBeDefined();
+		});
+	},
+);
