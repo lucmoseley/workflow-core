@@ -37,4 +37,4 @@ A field marked **delta** counts since the previous line, and is null on the firs
 | `sessions` | §5's count less the daemon's spare, read through `scripts/lib/claude-sessions.sh` in this checkout; null where that is missing |
 | `sched` | Each pass's raw scheduler-clock readings (§4) |
 
-The rows `anon_mb` to `unevictable_mb` read `/proc/meminfo`, in MB, null where the kernel omits every key of a field.
+The rows `anon_mb` to `unevictable_mb` each sum their `/proc/meminfo` keys, in MB, null where the kernel omits every one.
