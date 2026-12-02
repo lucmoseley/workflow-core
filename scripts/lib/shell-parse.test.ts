@@ -430,6 +430,8 @@ describe("walkCommands", () => {
 		["f() { case a in (a) git push;; esac; }", ["f", "git push"]],
 		["echo $( (x) ) case a in; git push", ["echo $", "x", "git push"]],
 		["cat <( (x) ) case a in\ngit push", ["cat", "x", "git push"]],
+		["x@() case a in; git push", ["x@", "git push"]],
+		["echo $( x@() case a in; git push)", ["echo $", "x@", "git push"]],
 		["echo esac", ["echo esac"]],
 	])("walks no case pattern as a command: %s (#6378)", (command, runs) => {
 		expect(walkMap(command, (c) => c.words.join(" "))).toEqual(runs);
