@@ -21,6 +21,7 @@ import {
 	type Row,
 	TRACKER,
 } from "./file-issue-testkit";
+import { findFiledLine } from "./filed-line.js";
 import {
 	callLogPath,
 	installJudgeFake,
@@ -1481,6 +1482,7 @@ describe("assignment", () => {
 		const r = run(filing(["takes:implement"]));
 		expect(r.status).toBe(0);
 		expect(r.stdout).toContain(`#${NEW} is unassigned.`);
+		expect(findFiledLine(r.stdout)?.url).toMatch(new RegExp(`/issues/${NEW}$`));
 		expect(readGhCalls().some((c) => c.startsWith("issue edit"))).toBe(false);
 		expect(readCreates()[0]).not.toContain("assignee");
 		expect(issueClaims.readIssueClaims(NEW)).toEqual([]);

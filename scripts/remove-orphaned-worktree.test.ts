@@ -161,6 +161,39 @@ describe("remove-orphaned-worktree", () => {
 		);
 	});
 
+	it("closes a filing whose marker holds the `#N is unassigned.` line on the configured tracker, where a URL ref closes on its own repo (#6283)", async () => {
+		landOnOrigin();
+		const wt = worktree();
+		fs.mkdirSync(path.join(sb.repo, ".claude"), { recursive: true });
+		fs.writeFileSync(
+			path.join(sb.repo, ".claude", "workflow-core.json"),
+			JSON.stringify({ tracker: "o/tracker" }),
+		);
+		fileFor(wt, "#7 is unassigned.");
+
+		const r = await remove(wt);
+
+		expect(r.status).toBe(0);
+		expect(ghCalls()[0]).toContain(
+			"issue close 7 --repo o/tracker --reason completed",
+		);
+		expect(r.out).toContain("#7: closed as completed");
+	});
+
+	it("warns and leaves a filing whose ref names no issue", async () => {
+		landOnOrigin();
+		const wt = worktree();
+		fileFor(wt, "filed");
+
+		const r = await remove(wt);
+
+		expect(r.out).toContain(
+			"its orphaned-edit filing filed is no issue URL or #<n> — close it by hand.",
+		);
+		expect(r.status).toBe(1);
+		expect(ghCalls()).toEqual([]);
+	});
+
 	it("closes every filing its worktree carries, a superseded one included", async () => {
 		landOnOrigin();
 		const wt = worktree();
