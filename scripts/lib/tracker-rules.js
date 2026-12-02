@@ -18,6 +18,7 @@ const { URGENT_LABEL } = require("./urgent-label.js");
  * @typedef {{ parsed: Parsed, ctx: TrackerContext, jobDirSeen: boolean,
  *  cmd: Command }} Call
  * @typedef {(words: string[], call: Call) => boolean} Predicate
+ * @typedef {[string[], Predicate | null, string[]]} TriggerRow
  */
 
 const PRELUDE_LATCH = "tracker-rules-prelude";
@@ -152,7 +153,7 @@ const JOB_DIR_WRITES = [
 	["issue", "close"],
 ];
 
-/** @type {[string[], Predicate | null, string[]][]} */
+/** @type {TriggerRow[]} */
 const TRIGGERS = [
 	[
 		["issue", "create"],
@@ -176,8 +177,8 @@ const TRIGGERS = [
 	[["issue", "comment"], opensNotReady, ["blocked-ticket-gate"]],
 	[["api"], dependencyEndpoint, ["dependency-edge-false-success"]],
 	...JOB_DIR_WRITES.map(
-		/** @returns {[string[], Predicate, string[]]} */
-		(verb) => [verb, jobDirPath, ["job-dir-path-unresolved"]],
+		/** @returns {TriggerRow} */
+		(subcmd) => [subcmd, jobDirPath, ["job-dir-path-unresolved"]],
 	),
 	[["pr", "checks"], null, ["gh-cli-limits"]],
 	[[], readsCheckRuns, ["gh-cli-limits"]],
