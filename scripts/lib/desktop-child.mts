@@ -28,7 +28,7 @@ const helperLines = (helper: string) => [
 	"  tree --hwnd <n> [--depth <n>] [--max <n>] · act --hwnd <n> --path <p> --pattern <Invoke|Toggle|SelectionItem|SetValue|ExpandCollapse> [--value <v>]",
 	"  click --hwnd <n> --path <p> [--right] · type --hwnd <n> --text <text> · key --hwnd <n> --key <ctrl+s> · screenshot --hwnd <n>",
 	"Read the tree first and act through a pattern where the element offers one; click, type and key are the fallback. Take a screenshot only to check what the tree cannot show, and Read only the file it names.",
-	"Put `--done <n>` on the last call of each brief step n; the helper keeps the highest step whose call came back ok, which is all that survives a run cut off at its turn limit.",
+	"Put `--done <n>` on the last call of each brief step n; the helper keeps the highest step whose call came back ok.",
 	"A reply with `refused` is final for that act: refused_helper and repeat_screen end the run with that stopReason; founder_active means wait about 10 s.",
 ];
 

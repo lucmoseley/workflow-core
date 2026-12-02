@@ -126,9 +126,12 @@ describe("the ceiling's notices (#2062)", () => {
 		} finally {
 			LIMBS.pop();
 		}
-		const reasons = out.mock.calls.map(
-			([chunk]) => JSON.parse(String(chunk)).reason as string,
-		);
+		const reasons = out.mock.calls.map(([chunk]) => {
+			const { reason }: { reason: unknown } = JSON.parse(String(chunk));
+			if (typeof reason !== "string")
+				throw new Error(`a block without a string reason: ${String(chunk)}`);
+			return reason;
+		});
 		expect(reasons).toHaveLength(openers.length);
 		reasons.forEach((reason, n) => {
 			expect(reason).toContain(openers[n]);
