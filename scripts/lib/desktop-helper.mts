@@ -135,7 +135,7 @@ export function createHelper({
 			(r) =>
 				r.awareness === "per-monitor-v2"
 					? null
-					: `the DPI awareness read back as ${r.awareness}, not per-monitor-v2; every verb is refused, since a click could land off its control`,
+					: `the DPI awareness read back as ${r.awareness}, not per-monitor-v2; every verb is refused`,
 			(e: unknown) =>
 				`the DPI awareness could not be set (${caught(e).message})`,
 		);

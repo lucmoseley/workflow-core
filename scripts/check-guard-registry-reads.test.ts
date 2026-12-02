@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture";
 import {
 	ANCHORS,
 	asRoot,
@@ -359,6 +360,8 @@ describe("a gate stack's digest stops at the gates it runs (#4456)", () => {
 });
 
 describe("gitignored scratch under a scan root (mantahostels#2243)", () => {
+	const emptyRepo = defineTemplate(emptyRepoTemplate);
+
 	function gitRepo(
 		fx: Fixture & { ignore?: string; commit?: boolean },
 	): string {
@@ -367,7 +370,7 @@ describe("gitignored scratch under a scan root (mantahostels#2243)", () => {
 			fs.writeFileSync(path.join(root, ".gitignore"), fx.ignore);
 		const git = (...args: string[]) =>
 			execFileSync("git", args, { cwd: root, encoding: "utf8" });
-		git("init", "-q", ".");
+		emptyRepo.instantiate(root);
 		git("add", "--", "scripts/guard-branch.sh");
 		if (fx.commit) {
 			git("config", "user.email", "test@example.com");
