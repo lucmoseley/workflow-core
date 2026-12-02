@@ -7,9 +7,10 @@ const {
 	createRemoteRef,
 	deleteRemoteRef,
 	pushRemote,
+	readGit,
 } = require("./lander-git.js");
 const { gh, ghJson } = require("./gh.js");
-const { parseErrorText } = require("./caught.js");
+const { caught, parseErrorText } = require("./caught.js");
 const { beatingBefore } = require("./lander-files.js");
 const { noop } = require("./noop.js");
 const { isNetworkFault } = require("./network-fault.js");
@@ -33,6 +34,7 @@ const {
 	LANDER_ISO_PREFIX,
 	LANDER_ISO_SUITE_PREFIX,
 	VERIFIED_BRANCH,
+	VERIFIED_REF,
 	batchBranch,
 } = require("./landing-refs.js");
 const { markersDir } = require("./marker-root.js");
@@ -50,14 +52,13 @@ const {
 /** @typedef {import("./queue-lander.js").QueueTester} QueueTester */
 /** @typedef {import("./queue-lander.js").Placement} Placement */
 
-const MAIN = "refs/remotes/origin/main";
 // guess, #4571
 const APPEAR_MS = 3 * 60 * 1000;
 // guess, #2413
 const RUN_BOUND_MS = 30 * 60 * 1000;
 // guess, #5529
 const POLL_MS = 15 * 1000;
-// guess, #6364: one page, over an hour of every lander branch's push runs
+// guess, #6364
 const RUN_LIST_LIMIT = 100;
 /** @type {Workflows} */
 const CORE_WORKFLOWS = {
@@ -132,7 +133,7 @@ const RUNNER_RERUNS = 2;
  *   & {
  *   push: (branch: string, sha: string) => void,
  *   runsOn: (branch: string) => Run[],
- *   firesLikeMain: (sha: string) => boolean,
+ *   hasMainSuite: (sha: string) => boolean,
  *   cancel: (run: number) => void,
  * }} QueueReads
  */
@@ -534,9 +535,11 @@ function parseList(raw, isItem, what) {
 	return raw;
 }
 
+/** @typedef {Run & {headBranch: string, event: string}} ListedRun */
+
 /**
  * @param {unknown} v
- * @returns {v is Run & {headBranch: string, event: string}}
+ * @returns {v is ListedRun}
  */
 const isListedRun = (v) => {
 	const o = asObject(v);
@@ -546,7 +549,7 @@ const isListedRun = (v) => {
 };
 
 /**
- * @param {readonly (Run & {headBranch: string, event: string})[]} listed
+ * @param {readonly ListedRun[]} listed
  * @param {string} branch
  * @returns {Run[]}
  */
@@ -589,27 +592,23 @@ const listPushRuns = (workflow, branch) =>
 
 /**
  * @param {string} root
- * @param {string} rev
- * @returns {string|null}
+ * @param {string} sha
+ * @param {string} file
  */
-function blobAt(root, rev) {
-	const args = ["rev-parse", "--verify", "--quiet", rev];
+function isMainsAt(root, sha, file) {
 	try {
-		return execFileSync(
-			gitBinary(),
-			args,
-			gitSpawnOptions(
-				{
-					cwd: root,
-					encoding: /** @type {const} */ ("utf8"),
-					timeout: LANDER_GIT_TIMEOUT_MS,
-					stdio: ["ignore", "pipe", "ignore"],
-				},
-				args,
-			),
-		).trim();
-	} catch {
-		return null;
+		readGit(root, [
+			"diff",
+			"--quiet",
+			sha,
+			`refs/remotes/${VERIFIED_REF}`,
+			"--",
+			file,
+		]);
+		return true;
+	} catch (err) {
+		if (caught(err).status === 1) return false;
+		throw err;
 	}
 }
 
@@ -723,6 +722,9 @@ const isRerunRefused = (err) => RERUN_REFUSED.test(parseErrorText(err));
  */
 const unreadable = (workflow, err) =>
 	failedCall(`${workflow} runs unreadable`, err);
+
+/** @param {AskVerdict} v */
+const isNoRun = (v) => v.kind === "red" && v.noRun === true;
 
 /**
  * @param {RunVerdict} v
@@ -842,8 +844,6 @@ const liveNamedReads = (root, workflow) => ({
 				"list",
 				"--workflow",
 				workflow,
-				"--event",
-				"workflow_dispatch",
 				"--limit",
 				String(NAMED_RUN_LIST_LIMIT),
 				"--json",
@@ -938,10 +938,8 @@ const liveQueueReads = (root, workflows) => ({
 		pushRemote(root, ["--force", `${sha}:refs/heads/${branch}`]);
 	},
 	runsOn: (branch) => listPushRuns(workflows.suite, branch),
-	firesLikeMain: (sha) => {
-		const file = `.github/workflows/${workflows.suite}`;
-		return blobAt(root, `${sha}:${file}`) === blobAt(root, `${MAIN}:${file}`);
-	},
+	hasMainSuite: (sha) =>
+		isMainsAt(root, sha, `.github/workflows/${workflows.suite}`),
 	cancel: (run) => {
 		gh(["run", "cancel", String(run)]);
 	},
@@ -987,6 +985,21 @@ function queueTester({
 		now,
 	};
 	/**
+	 * @param {string} sha
+	 * @returns {AskVerdict|null}
+	 */
+	function behindAt(sha) {
+		const at = sha.slice(0, SHORT_SHA);
+		try {
+			if (!reads.hasMainSuite(sha)) return null;
+		} catch (err) {
+			return failedCall(`${workflows.suite} unread at ${at}`, err);
+		}
+		return offActions(
+			`no run was listed at ${at} within ${APPEAR_MS / 60_000} min, though its ${workflows.suite} is main's: Actions is behind, not the tree`,
+		);
+	}
+	/**
 	 * @param {Placement} place
 	 * @param {string} sha
 	 * @param {string[]} files
@@ -1013,7 +1026,7 @@ function queueTester({
 			fallsBack: fallback !== undefined,
 			reads: { ...reads, runs: () => reads.runsOn(branch) },
 		};
-		if (files.length === 0 && !again) return suiteVerdict(sha, 0, on);
+		if (files.length === 0 && !again) return wholeVerdict(sha, on, behindAt);
 		const { cleared: _, ...v } =
 			/** @type {AskVerdict & {cleared?: string[]}} */ (
 				await rerunVerdict(sha, files, on, named)
@@ -1027,12 +1040,7 @@ function queueTester({
 		},
 		async verdict(place, sha, files = [], again = false) {
 			const asked = await ask(place, sha, files, again);
-			const v =
-				asked.kind === "red" && asked.noRun && reads.firesLikeMain(sha)
-					? offActions(
-							`no run was listed at ${sha.slice(0, SHORT_SHA)} within ${APPEAR_MS / 60_000} min, though its ${workflows.suite} is main's: Actions is behind, not the tree`,
-						)
-					: asked;
+			const v = isNoRun(asked) ? (behindAt(sha) ?? asked) : asked;
 			const why = fallback ? offActionsReason(v) : null;
 			if (fallback && why !== null) {
 				say(
@@ -1170,6 +1178,25 @@ async function rerunVerdict(sha, files, on, named) {
 	return repushedVerdict(sha, on, newestId(again));
 }
 
+/**
+ * @param {string} sha
+ * @param {On} on
+ * @param {(sha: string) => AskVerdict|null} behindAt
+ * @returns {Promise<AskVerdict>}
+ */
+async function wholeVerdict(sha, on, behindAt) {
+	const v = await suiteVerdict(sha, 0, on);
+	if (!isNoRun(v) || behindAt(sha) === null) return v;
+	/** @type {Run[]} */
+	let listed;
+	try {
+		listed = on.reads.runs();
+	} catch (err) {
+		return unreadable(on.workflow, err);
+	}
+	return repushedVerdict(sha, on, newestId(listed));
+}
+
 /** @param {readonly Pick<Run, "databaseId">[]} listed */
 const newestId = (listed) => Math.max(0, ...listed.map((r) => r.databaseId));
 
@@ -1228,4 +1255,4 @@ function repushFailure({ reads, branch }, sha) {
 			};
 }
 
-module.exports = { adopterTester, pushRunsOn, queueTester };
+module.exports = { adopterTester, queueTester };

@@ -8,7 +8,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	adopterTester,
 	type Job,
-	pushRunsOn,
 	queueTester,
 	type Run,
 } from "./actions-tester.js";
@@ -156,7 +155,7 @@ const verdictOf = (r: ReturnType<typeof reads>) =>
 			...r,
 			push: () => undefined,
 			runsOn: () => r.runs(),
-			firesLikeMain: () => false,
+			hasMainSuite: () => false,
 			cancel: () => undefined,
 			namedRuns: () => [],
 			dispatch: () => undefined,
@@ -303,7 +302,7 @@ it("names on a batch's whole-suite green the files its in-job retry cleared, off
 				...r,
 				push: () => undefined,
 				runsOn: () => r.runs(),
-				firesLikeMain: () => false,
+				hasMainSuite: () => false,
 				cancel: () => undefined,
 				namedRuns: () => [],
 				dispatch: () => undefined,
@@ -699,7 +698,7 @@ const askNamed = (
 			repush: () => true,
 			push: () => undefined,
 			runsOn: () => [],
-			firesLikeMain: () => false,
+			hasMainSuite: () => false,
 			cancel: () => undefined,
 		},
 		wait: time.wait,
@@ -745,7 +744,7 @@ it("judges only the files the tree at the sha holds, green with no dispatch wher
 			repush: () => true,
 			push: () => undefined,
 			runsOn: () => [],
-			firesLikeMain: () => false,
+			hasMainSuite: () => false,
 			cancel: () => undefined,
 		},
 		...clock(),
@@ -878,7 +877,7 @@ const queueReads = (
 		runsOn = (_: string): Run[] => [],
 		named = "success" as string | null,
 		listed = true,
-		likeMain = false,
+		mainSuite = false,
 	} = {},
 ) => {
 	const r = reads(listings, [
@@ -899,7 +898,7 @@ const queueReads = (
 		},
 		runsOn: (branch: string) =>
 			branch === "lander/batch-0" ? r.runs() : runsOn(branch),
-		firesLikeMain: () => likeMain,
+		hasMainSuite: () => mainSuite,
 		cancel: (id: number) => {
 			cancelled.push(id);
 		},
@@ -1261,8 +1260,8 @@ it("pushes the ref again for the whole suite asked again over a run at the sha t
 	expect(none.repushed).toEqual([`${SuiteBase}@${SHA}`]);
 });
 
-it("reads a run that never appeared as Actions behind, not a red, where the tree's suite workflow is main's (#6364)", async () => {
-	const behind = queueReads([], { runsOn: () => [], likeMain: true });
+it("pushes again once, then reads a run that never appeared as Actions behind, not a red, where the tree's suite workflow is main's (#6364)", async () => {
+	const behind = queueReads([], { runsOn: () => [], mainSuite: true });
 	expect(await queueOf(behind).verdict(BASE, SHA)).toEqual({
 		kind: "unknown",
 		reason: `no run was listed at ${SHA.slice(0, 9)} within 3 min, though its scheduled-checks.yml is main's: Actions is behind, not the tree`,
@@ -1270,7 +1269,7 @@ it("reads a run that never appeared as Actions behind, not a red, where the tree
 	const asked: unknown[][] = [];
 	const local = queueTester({
 		root: namedRoot(),
-		reads: queueReads([], { runsOn: () => [], likeMain: true }),
+		reads: queueReads([], { runsOn: () => [], mainSuite: true }),
 		fallback: {
 			verdict: async (...a: unknown[]) => {
 				asked.push(a);
@@ -1282,29 +1281,23 @@ it("reads a run that never appeared as Actions behind, not a red, where the tree
 	});
 	expect(await local.verdict(BASE, SHA)).toEqual({ kind: "green" });
 	expect(asked).toEqual([[BASE, SHA, [], false]]);
+	expect(behind.repushed).toEqual([`lander/iso-suite-base@${SHA}`]);
+	const dropped = queueReads([], {
+		runsOn: () =>
+			dropped.repushed.length === 0 ? [] : [buildRun(9, "success")],
+		mainSuite: true,
+	});
+	expect(await queueOf(dropped).verdict(BASE, SHA)).toEqual({
+		kind: "green",
+		run: 9,
+	});
 	const changed = queueReads([], { runsOn: () => [] });
 	expect(await queueOf(changed).verdict(BASE, SHA)).toEqual({
 		kind: "red",
 		files: [],
 		noRun: true,
 	});
-});
-
-it("keeps only a branch's push runs from the workflow's whole listing (#6366)", () => {
-	expect(
-		pushRunsOn(
-			[
-				{ ...buildRun(1, "success"), ...buildPushTo("lander/batch-0") },
-				{ ...buildRun(2, null), ...buildPushTo("lander/batch-1") },
-				{
-					...buildRun(3, "success"),
-					headBranch: "lander/batch-0",
-					event: "workflow_dispatch",
-				},
-			],
-			"lander/batch-0",
-		),
-	).toEqual([buildRun(1, "success")]);
+	expect(changed.repushed).toEqual([]);
 });
 
 it("never reads the whole suite asked again off a run older than the branch's newest at the ask, though none was at the sha (#4524)", async () => {
@@ -1624,6 +1617,8 @@ it("pushes and reads lander/batch-<k> and lander/iso-suite-* runs through git an
 		kind: "unknown",
 		reason: "named-rerun.yml's 12-a-day cap is spent",
 	});
+	git(work, "push", "-q", "origin", "HEAD:refs/heads/main");
+	git(work, "fetch", "-q", "origin");
 	expect(await tester.verdict(Iso0, iso, [], true)).toEqual({
 		kind: "unknown",
 		reason: `no run was listed at ${iso.slice(0, 9)} within 3 min, though its scheduled-checks.yml is main's: Actions is behind, not the tree`,
