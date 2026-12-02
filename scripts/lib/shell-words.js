@@ -87,26 +87,36 @@ const DOUBLE_ESCAPES = '$`"\\\n';
 const isEscape = (c, next, double) =>
 	c === "\\" && next !== "" && (!double || DOUBLE_ESCAPES.includes(next));
 
+/** @typedef {[from: number, to: number]} CharPlace */
+
+/**
+ * @param {string} s
+ * @param {number} i
+ * @param {boolean} double
+ */
+function parseChar(s, i, double) {
+	const c = s.charAt(i);
+	const next = s.charAt(i + 1);
+	if (!isEscape(c, next, double)) return { kept: c, width: 1, plain: true };
+	return { kept: next === "\n" ? "" : next, width: 2, plain: false };
+}
+
 /** @param {string} s @param {boolean} double */
 function parseEscapes(s, double) {
 	let text = "";
 	let bare = "";
 	let at = -1;
-	for (let i = 0; i < s.length; i++) {
-		const c = s.charAt(i);
-		const next = s.charAt(i + 1);
-		if (isEscape(c, next, double)) {
-			const kept = next === "\n" ? "" : next;
-			text += kept;
-			bare += "\0".repeat(kept.length);
-			i++;
-		} else {
-			if (at < 0 && (c === "$" || c === "`")) at = text.length;
-			text += c;
-			bare += double ? "\0" : c;
-		}
+	/** @type {(CharPlace | null)[]} */
+	const places = [];
+	for (let i = 0; i < s.length; ) {
+		const { kept, width, plain } = parseChar(s, i, double);
+		if (plain && at < 0 && (kept === "$" || kept === "`")) at = text.length;
+		text += kept;
+		bare += plain && !double ? kept : "\0".repeat(kept.length);
+		if (kept) places.push([i, i + width]);
+		i += width;
 	}
-	return { text, at, bare };
+	return { text, at, bare, places };
 }
 
 /** @param {string} bare */
@@ -150,35 +160,77 @@ function decodeDollarQuote(lit, recorded) {
 
 /** @param {string} word @param {string[]} spans */
 function literal(word, spans) {
+	const { text, known, head } = parseLiteral(word, spans);
+	return { text, known, head };
+}
+
+/**
+ * @param {string} word
+ * @param {string[]} spans
+ */
+function literalPlaces(word, spans) {
+	const { text, places } = parseLiteral(word, spans);
+	return { text, places };
+}
+
+/** @param {string} word @param {string[]} spans */
+function parseLiteral(word, spans) {
 	/** @type {string | null} */
 	let head = null;
 	let seen = "";
 	let bare = "";
-	/** @param {string} text @param {string} bareText */
-	const append = (text, bareText) => {
+	let typed = 0;
+	/** @type {(CharPlace | null)[]} */
+	const places = [];
+	/** @param {string} text @param {string} bareText @param {(CharPlace | null)[]} at */
+	const append = (text, bareText, at) => {
 		seen += text;
 		bare += bareText;
+		for (const place of at) places.push(place);
 	};
 	/** @param {string} s @param {boolean} double */
 	const appendDecoded = (s, double) => {
 		const r = parseEscapes(s, double);
 		if (head === null && r.at >= 0) head = seen + r.text.slice(0, r.at);
-		append(r.text, r.bare);
+		const base = typed;
+		append(
+			r.text,
+			r.bare,
+			r.places.map((p) => p && [p[0] + base, p[1] + base]),
+		);
 	};
 	const { rest } = scanSentinels(word, (lit, idx) => {
 		const found = idx === null ? undefined : spans[idx];
 		if (found === undefined) {
 			appendDecoded(lit, false);
+			typed += lit.length;
 			head ??= seen;
 			return { text: "", stepPast: false };
 		}
 		const quote = decodeDollarQuote(lit, found);
 		appendDecoded(quote.lit, false);
+		typed += lit.length;
 		const { recorded } = quote;
 		const span = recorded.slice(1);
 		if (isBareSpan(recorded)) appendDecoded(recorded, false);
-		else if (recorded.charAt(0) === "'") append(span, "\0".repeat(span.length));
-		else appendDecoded(span, true);
+		else if (recorded !== found)
+			append(
+				span,
+				"\0".repeat(span.length),
+				[...span].map(() => null),
+			);
+		else if (recorded.charAt(0) === "'")
+			append(
+				span,
+				"\0".repeat(span.length),
+				[...span].map((_, k) => [typed + 1 + k, typed + 2 + k]),
+			);
+		else {
+			typed += 1;
+			appendDecoded(span, true);
+			typed -= 1;
+		}
+		typed += found.length + (isBareSpan(found) ? 0 : 1);
 		return { text: "", stepPast: true };
 	});
 	appendDecoded(rest, false);
@@ -192,6 +244,7 @@ function literal(word, spans) {
 		text: seen,
 		known: unknownHead === null,
 		head: unknownHead ?? seen,
+		places,
 	};
 }
 
@@ -1250,6 +1303,7 @@ module.exports = {
 	scanSentinels,
 	decodeDollarQuote,
 	literal,
+	literalPlaces,
 	runText,
 	carriesVar,
 	commandName,

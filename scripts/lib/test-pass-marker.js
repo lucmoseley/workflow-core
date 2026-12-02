@@ -17,6 +17,7 @@ const { VERIFIED_REF } = require("./landing-refs.js");
 const { shellQuote } = require("./sh-quote.mts");
 const { JS_TEST_FILE } = require("./test-kind.mts");
 const { appendLedgerLine } = require("./run-ledger.js");
+const { readDeclaredCommand } = require("./workflow-core-config.js");
 const { readTreeIds, isSameContent } = require("./content-ids.js");
 
 /**
@@ -104,12 +105,14 @@ const SUITES = [
 	{
 		id: "vitest",
 		name: "VITEST",
-		gate: "npm run test",
+		gate: () =>
+			readDeclaredCommand("test", { quiet: true }) ??
+			require("./vitest-runner.js").vitestRunner(),
 	},
 	{
 		id: "pytest",
 		name: "PYTEST",
-		gate: "npm run test:py",
+		gate: () => "npm run test:py",
 		touches:
 			/\.py$|^(pytest\.ini|requirements-dev\.txt|scripts\/run-pytest\.js)$/,
 	},
@@ -135,7 +138,7 @@ const suiteMeta = (id) =>
 	SUITES.find((s) => s.id === id) || {
 		id,
 		name: String(id).toUpperCase(),
-		gate: `the ${id} suite`,
+		gate: () => `the ${id} suite`,
 	};
 
 /**
@@ -1274,7 +1277,7 @@ function buildDirtyReason(marker) {
  */
 function dirtyWarning(sha, marker, suite = DEFAULT_SUITE) {
 	const { name, gate } = suiteMeta(suite);
-	return `⚠  dirty tree: the ${name.toLowerCase()} certificate on ${shortSha(sha)} came from a run that ${buildDirtyReason(marker)}. Clear: ${gate} on a still tree.\n`;
+	return `⚠  dirty tree: the ${name.toLowerCase()} certificate on ${shortSha(sha)} came from a run that ${buildDirtyReason(marker)}. Clear: ${gate()} on a still tree.\n`;
 }
 
 module.exports = {

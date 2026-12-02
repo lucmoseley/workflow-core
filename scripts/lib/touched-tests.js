@@ -496,7 +496,7 @@ function scopeWording(base, from, merge, suite = "vitest") {
 		const nets =
 			suite === "pytest"
 				? "the bare `npm run test:py` before landing and the lander's full suite"
-				: "the bare `npm run test` before landing, the push-coverage warning and the lander's full suite";
+				: "the bare touched-test run before landing, the push-coverage warning and the lander's full suite";
 		return {
 			ownWork,
 			uncollectedWork: `${ownWork} touched`,

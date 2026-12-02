@@ -4,7 +4,7 @@ const { parseCommand, unmask, walkCommands } = require("./shell-parse.js");
 const STANDING_LINE =
 	"A vitest run outside `scripts/run-vitest.js` has no stall watchdog (`rule:vitest-wrapper`).";
 
-const HEAP_CAP = "NODE_OPTIONS=--max-old-space-size=2048";
+const { HEAP_CAP } = require("./vitest-runner.js");
 
 const UNSERVABLE = new Set([
 	"watch",

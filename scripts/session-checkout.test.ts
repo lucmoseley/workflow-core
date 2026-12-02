@@ -711,7 +711,7 @@ it("warns at a land whose work touches a test no local pass covers, naming it an
 	);
 	expect(r.stderr).toContain("\n  scripts/a.test.ts\n");
 	expect(r.stderr).toContain(
-		`Run them with \`node ${core("run-vitest.js")}\`. The push stands`,
+		`Run them with \`NODE_OPTIONS=--max-old-space-size=2048 node ${core("run-vitest.js")}\`. The push stands`,
 	);
 });
 

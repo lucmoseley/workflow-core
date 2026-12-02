@@ -208,7 +208,7 @@ describe("while the session's own touched run is still in flight (#5716)", () =>
 
 	it("refuses a bare run before judging certificates, naming the run and saying to wait for its notification", () => {
 		expect(run("npm run test", { inFlight: [buildTouched(4242)] })).toEqual({
-			deny: "Not run: this session's own touched test run is still in flight — PID 4242, started 2026-11-24T10:00:00.000Z, `npm run test -- --queue`. A second bare `npm run test` reads the same files and repeats it. Wait for that run's notification, which brings its verdict, and act on that (#5716).",
+			deny: "Not run: this session's own touched test run is still in flight — PID 4242, started 2026-11-24T10:00:00.000Z, `npm run test -- --queue`. A second bare run reads the same files and repeats it. Wait for that run's notification, which brings its verdict, and act on that (#5716).",
 		});
 		expect(asked).toEqual([SID]);
 		expect(calls).toEqual([]);
