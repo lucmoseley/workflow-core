@@ -179,7 +179,7 @@ node scripts/claude-child.js desktop --config-dir <a seat's config dir> \
   `refused_tier`, `refused_helper`), `stepsDone` (last step done) and
   `screenshot`, passed on unread. Name each `windowsLeftOpen` window in
   your report.
-- **At most 6 screens per child**, 10 turns a screen plus 5.
+- **At most 6 screens per child.**
 - **Continuation:** a fresh child whose brief starts at `stepsDone + 1` only
   after `error_max_turns` with `stepsDone` above the run before's. A run
   with no progress, or one stopped on `repeat_screen` or `failed_twice`, goes
@@ -221,7 +221,7 @@ tiers: desktop mail, Teams and WhatsApp are "founder sends". The desktop adds
 
 **A named yes** is his message in this session naming the act and its
 object. It lifts: install or uninstall an app,
-accept an invite, delete, share between his own accounts, update an app. A
+accept an invite, delete, share between his own accounts. A
 yes to a purpose only ("do it if you can") lifts nothing. Never lifted: pay,
 buy or subscribe; sign or accept terms; OAuth Authorize or third-party access;
 card, password, one-time code, phone verification, a first sign-in; a CAPTCHA
