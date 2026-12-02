@@ -577,7 +577,7 @@ out(JSON.stringify([posted]));
 			expect(r.status).toBe(1);
 			expect(r.stdout).toContain("filed bump issues: adopter-c/repo");
 			expect(r.stdout).toContain(
-				"adopter-d/numberless-repo (gh's created issue has no number number; the write may have landed, and the steps after it were skipped)\n    retry: gh issue list --repo adopter-d/numberless-repo --label origin:release-bump --search '\"Bump workflow-core to v2.3.4\" in:title'; where it lists none once search has caught up, gh api --method POST repos/adopter-d/numberless-repo/issues",
+				"adopter-d/numberless-repo (gh's created issue: field number is not a number; the write may have landed, and the steps after it were skipped)\n    retry: gh issue list --repo adopter-d/numberless-repo --label origin:release-bump --search '\"Bump workflow-core to v2.3.4\" in:title'; where it lists none once search has caught up, gh api --method POST repos/adopter-d/numberless-repo/issues",
 			);
 			expect(r.stdout).not.toContain(
 				"retry: gh api --method POST repos/adopter-d/numberless-repo",

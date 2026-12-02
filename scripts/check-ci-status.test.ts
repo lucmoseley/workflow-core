@@ -547,7 +547,7 @@ describe("a check that cannot see CI never claims all-clear (mantahostels#143)",
 
 		const r = check([]);
 		expect(r.stderr).toContain("BROKEN");
-		expect(r.stderr).toContain("row 0 has no number databaseId");
+		expect(r.stderr).toContain("row 0: field databaseId is not a number");
 		expect(r.stdout).not.toContain("OK:");
 	});
 
