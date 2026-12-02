@@ -683,9 +683,8 @@ describe("the after-commit type-check (#6226)", () => {
 			const r = repo.commit({ ext: "js" });
 			await repo.started(r.sha);
 			const progress = readText(repo.readRun()?.ledger ?? "");
-			expect(progress.state === "read" ? progress.data : "").not.toContain(
-				`ran ${TYPECHECK_ROW}`,
-			);
+			if (progress.state !== "read") throw new Error("no run ledger to read");
+			expect(progress.data).not.toContain(`ran ${TYPECHECK_ROW}`);
 			writeTypecheck(repo.root, "true");
 			repo.open();
 			await repo.finished(r.sha);
