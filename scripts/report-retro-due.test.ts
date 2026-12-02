@@ -9,10 +9,10 @@ import { fakeIssueBody } from "./lib/issue-body-testkit";
 import { runInProcess } from "./lib/run-in-process";
 import { shellQuote } from "./lib/sh-quote.mts";
 import { takesRefusal } from "./lib/takes-label";
+import { LABEL, TITLE } from "./report-retro-due.js";
 
 const SCRIPT = path.join(__dirname, "report-retro-due.js");
 const ISSUES_FAKE = path.join(__dirname, "lib", "gh-issues-fake.js");
-const { TITLE, LABEL } = require("./report-retro-due.js");
 const TODAY = "2026-10-20";
 
 const temps: string[] = [];

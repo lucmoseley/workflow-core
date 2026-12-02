@@ -226,12 +226,12 @@ function sweepScratch({
 
 	let listed;
 	try {
-		listed = typeof readAgents === "function" ? readAgents() : undefined;
+		listed = readAgents();
 	} catch (e) {
 		listed = { why: `the liveness oracle threw: ${caught(e).message || e}` };
 	}
-	if (!listed?.agents) {
-		const why = listed?.why || "no liveness oracle was passed";
+	if (!listed.agents) {
+		const why = listed.why || "the liveness oracle listed no agents";
 		logError?.("sweepScratch", new Error(why));
 		return { deleted: [], failed: [], readOracle: true, why };
 	}

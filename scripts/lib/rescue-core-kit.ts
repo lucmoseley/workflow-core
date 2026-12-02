@@ -17,19 +17,25 @@ const isEntry = (sub: string): sub is keyof typeof ENTRIES =>
 export function rescueCoreKit(sb: Sandbox) {
 	const files = rescueKit(sb);
 	const { plan } = files;
-	let proc = {} as ReturnType<typeof makeProcRoot>;
-	let world = {} as ReturnType<typeof createRescuePorts>;
+	let live: {
+		proc: ReturnType<typeof makeProcRoot>;
+		world: ReturnType<typeof createRescuePorts>;
+	} | null = null;
+	const now = () => {
+		if (!live) throw new Error("rescueCoreKit read outside a test");
+		return live;
+	};
 	const argvOf = new Map<number, { ppid: number; argv: string }>();
 
 	beforeEach(() => {
-		proc = makeProcRoot();
-		world = createRescuePorts(proc.root);
+		const proc = makeProcRoot();
+		live = { proc, world: createRescuePorts(proc.root) };
 		argvOf.clear();
 	});
-	afterEach(() => proc.remove());
+	afterEach(() => now().proc.remove());
 
 	const lists = (rows: Row[], dir = plan(), after = false) =>
-		world.lists(dir, rows, after);
+		now().world.lists(dir, rows, after);
 
 	const writeProc = (
 		pid: number,
@@ -38,7 +44,7 @@ export function rescueCoreKit(sb: Sandbox) {
 		argv: string,
 	) => {
 		argvOf.set(pid, { ppid, argv });
-		proc.proc(pid, { ppid, utime: ticks, argv, comm: "x y" });
+		now().proc.proc(pid, { ppid, utime: ticks, argv, comm: "x y" });
 	};
 
 	const cpuTo = (pid: number, ticks: number) => {
@@ -48,13 +54,13 @@ export function rescueCoreKit(sb: Sandbox) {
 	};
 
 	const removeProc = (pid: number) =>
-		fs.rmSync(`${proc.root}/${pid}`, { recursive: true, force: true });
+		fs.rmSync(`${now().proc.root}/${pid}`, { recursive: true, force: true });
 
 	const ghostJob = (
 		intent: string,
 		rows: Row[] = [buildHolderRow({ pid: undefined })],
 	) => {
-		files.ghostJob(intent, rows, world.ports.now());
+		files.ghostJob(intent, rows, now().world.ports.now());
 		lists([
 			...rows,
 			{ sessionId: "neighbour", kind: "background", state: "working", pid: 7 },
@@ -63,7 +69,7 @@ export function rescueCoreKit(sb: Sandbox) {
 
 	const run = (sub: string, argv: string[]): Promise<Run> => {
 		if (!isEntry(sub)) throw new Error(`no core for ${sub}`);
-		return ENTRIES[sub]()(parseArgs([sub, ...argv]), world.ports);
+		return ENTRIES[sub]()(parseArgs([sub, ...argv]), now().world.ports);
 	};
 
 	return {
@@ -71,8 +77,8 @@ export function rescueCoreKit(sb: Sandbox) {
 		transcript: files.transcript,
 		writeTranscript: files.writeTranscript,
 		jobState: files.jobState,
-		procRoot: () => proc.root,
-		world: () => world,
+		procRoot: () => now().proc.root,
+		world: () => now().world,
 		lists,
 		proc: writeProc,
 		cpuTo,

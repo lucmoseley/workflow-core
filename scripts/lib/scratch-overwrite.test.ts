@@ -8,6 +8,8 @@ import { freshSandbox, sweptMarkers } from "./arbiter-testkit";
 import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
 import { fakeKitContext } from "./kit-context-fake";
 import { MARKERS_REL } from "./marker-root.js";
+import { decide } from "./scratch-overwrite.js";
+import { fakeTreePorts } from "./tree-ports-fake";
 
 const A = "aaaaaaaa-1111-2222-3333-444444444444";
 const B = "bbbbbbbb-5555-6666-7777-888888888888";
@@ -193,14 +195,16 @@ describe("the cases a mutant must not survive (#2789)", () => {
 	);
 
 	it("lets the write through unrecorded, recorded, where the record has no home", () => {
-		const core = require("./scratch-overwrite.js") as {
-			decide: (s: string, ctx: Record<string, unknown>) => unknown;
-		};
 		const seen: string[] = [];
 		expect(
-			core.decide(
+			decide(
 				scratch("x.md"),
 				fakeKitContext({
+					...fakeTreePorts({}),
+					env: {},
+					exists: () => false,
+					isFile: () => false,
+					tree: () => fakeTreePorts({}),
 					session: A,
 					fallbackCwd: repo,
 					scratchRecord: () => null,

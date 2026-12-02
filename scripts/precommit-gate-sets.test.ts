@@ -119,6 +119,7 @@ const REPEATED_BY: Record<string, string | null> = {
 	actionlint: "npm run check:actions",
 	ruff: "npm run check:py",
 	"scripts/check-swallowed-errors.js": "check-swallowed-errors.js",
+	"scripts/check-ts-module-loads.js": "check-ts-module-loads.js",
 	"scripts/lib/formatters.js": "npm run check:sh:format",
 	"scripts/lib/test-gate.js": "npm run test --",
 };

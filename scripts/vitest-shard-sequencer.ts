@@ -1,16 +1,9 @@
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import path from "node:path";
 import type { TestSpecification } from "vitest/node";
 import { BaseSequencer } from "vitest/node";
-
-const require = createRequire(import.meta.url);
-const {
-	heaviestFirst,
-	planShard,
-	secondsByFile,
-} = require("./lib/shard-plan.js");
-const { parseCsv } = require("./lib/suite-timings.js");
+import { heaviestFirst, planShard, secondsByFile } from "./lib/shard-plan.js";
+import { parseCsv } from "./lib/suite-timings.js";
 
 function specsAt(
 	byPath: Map<string, TestSpecification>,
