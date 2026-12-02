@@ -3942,6 +3942,17 @@ describe("the `&` that backgrounds a command, read where it was typed (#6139)", 
 		return backgroundPlaces(parsed, at).map((a) => command.slice(0, a.from));
 	};
 
+	it("pairs no case pattern's `)` with the subshell around it (#6386)", () => {
+		for (const command of [
+			"( case x in x) npm run test;; esac ) &",
+			"( case x in (x) npm run test;; esac ) &",
+			"( case x in x) (npm run test);; esac ) &",
+		])
+			expect(ampsOf(command, "npm run test"), command).toEqual([
+				command.slice(0, -1),
+			]);
+	});
+
 	it("finds the `&` ending the command's own list, past pipes and && links", () => {
 		for (const [command, before] of [
 			["npm run test &", "npm run test "],
