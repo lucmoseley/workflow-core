@@ -1,6 +1,7 @@
 // @vitest-environment node
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { runWorkWithinHangTimeout } from "./child-work-testkit";
 import {
 	isInOtherRepo,
 	parseIssueRef,
@@ -10,7 +11,6 @@ import {
 	scanIssueRefs,
 } from "./issue-ref.mts";
 import { present } from "./present-testkit";
-import { runWorkWithinHangTimeout } from "./stop-guard-testkit";
 
 const ARM_SECONDARY =
 	/(?:(?<![\w.&/-])|(?<=[&/]\w*[.-])|(?<=#\d+[.-])|(?<=§[A-Z]?\d+(?:\.\d+)*(?:-|\.(?!\d)|[A-Za-z_]\w*[.-])))(?:[\w.-]+)?#\d+\b|§[A-Z]?\d+(?:\.\d+)*/g;

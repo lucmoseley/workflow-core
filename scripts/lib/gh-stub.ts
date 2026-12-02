@@ -22,9 +22,19 @@ import {
 	compileHandler,
 	isStdinArg,
 } from "./stub-server.js";
-import { installStubServer, type StubServer } from "./stub-server-kit";
+import {
+	installStubServer,
+	type StubServer,
+	serveStub,
+} from "./stub-server-kit";
 
-export const GH_STUB_LABEL = "gh stub";
+const GH_STUB_LABEL = "gh stub";
+
+export const serveGhServer = (handler: string): Promise<StubServer> =>
+	serveStub(handler, { label: GH_STUB_LABEL });
+
+export const installGhServer = (handler: string): (() => StubServer) =>
+	installStubServer(handler, { label: GH_STUB_LABEL });
 
 const LOGGED_OUT = path.join(__dirname, "fixtures/gh/logged-out.json");
 
@@ -176,7 +186,7 @@ serveHandlerAnswer(
 `;
 
 export const installGhRoutesGraphql = () =>
-	installStubServer(ROUTES_GRAPHQL_HANDLER, { label: GH_STUB_LABEL });
+	installGhServer(ROUTES_GRAPHQL_HANDLER);
 
 export function stubGhRoutes(
 	dir: string,
@@ -290,7 +300,7 @@ export function buildHandlerPort(
 }
 
 export function installGhStubServer(handler: string): (dir: string) => StubGh {
-	const server = installStubServer(handler, { label: GH_STUB_LABEL });
+	const server = installGhServer(handler);
 	return (dir) =>
 		stubGhScript(
 			dir,
