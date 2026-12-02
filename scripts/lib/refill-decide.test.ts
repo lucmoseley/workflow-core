@@ -2262,7 +2262,7 @@ describe("readParkers (#3773)", () => {
 			buildRow(Wfc, 5),
 			parked(Other, 5),
 			parked(Wfc, 5),
-		] as never;
+		];
 		expect(readParkers(frontier, readMarkers)).toEqual([
 			expect.objectContaining({
 				root: Wfc,

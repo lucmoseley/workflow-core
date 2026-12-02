@@ -50,7 +50,7 @@ interface Gh {
 	body?: string;
 	bodies?: Record<string, string>;
 	maps?: unknown;
-	labels?: Record<string, string[]>;
+	labels?: Record<string, unknown[]>;
 	fail?: boolean;
 	absent?: boolean;
 }
@@ -2107,7 +2107,7 @@ describe("a contradicted label pair (#5935)", () => {
 	it("fails open, recorded, on a view whose labels are not names", () => {
 		expect(
 			verdict("gh issue edit 12 --add-label takes:implement", shared, {
-				labels: { 12: [7 as unknown as string] },
+				labels: { 12: [7] },
 			}),
 		).toBe("allow");
 		expect(readFaults()).toEqual([

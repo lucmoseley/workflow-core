@@ -23,9 +23,8 @@ const WATCH_MS = 1000;
 
 /**
  * @param {{pid: number,
- *   stdin: import("./terminal-hold.js").HeldInput & Pick<import("node:events").EventEmitter, "on">,
- *   stdout: import("./terminal-hold.js").HeldOutput & Pick<import("node:events").EventEmitter, "on">
- *     & {columns: number, rows: number},
+ *   stdin: import("./terminal-hold.js").TerminalInput,
+ *   stdout: import("./terminal-hold.js").TerminalOutput,
  *   proc: Pick<import("node:events").EventEmitter, "on"> & {exit: (code: number) => void},
  *   run: import("./refill-panel.js").Runner,
  *   runBurn: import("./refill-panel.js").Runner,

@@ -50,6 +50,12 @@ const gate = () => runIn(["--against", "HEAD"]);
 const fn = (doc: string, name = "f") =>
 	`/** ${doc} */\nfunction ${name}(a) {\n\treturn a;\n}\nmodule.exports = { ${name} };\n`;
 
+const TSCONFIG = `{
+	// Comments and a trailing comma, as tsc accepts.
+	"include": ["scripts/**/*.js", ".claude/skills/*/scripts/*.js",],
+}
+`;
+
 const repoTemplate = defineTemplate(identityRepoTemplate);
 
 beforeEach(() => {
@@ -59,6 +65,7 @@ beforeEach(() => {
 	);
 	hooks = fs.mkdtempSync(path.join(os.tmpdir(), "jsdoc-any-hooks-"));
 	git("config", "core.hooksPath", hooks);
+	put("tsconfig.json", TSCONFIG);
 	put("scripts/seed.js", fn("@param {string} a"));
 	commitAll();
 });
@@ -241,6 +248,64 @@ describe("check-jsdoc-any --against", () => {
 		git("add", "-A");
 
 		expect((await gate()).status).toBe(0);
+	});
+});
+
+describe("its scope, the root tsconfig's include (#6267)", () => {
+	it("counts a .js the include covers wherever it lives, and none it leaves out", async () => {
+		put("tsconfig.json", '{ "include": ["src"], "exclude": ["src/vendor"] }\n');
+		put("src/a.js", fn("@param {any} a"));
+		put("src/vendor/b.js", fn("@param {any} a"));
+		put("scripts/c.js", fn("@param {any} a"));
+		git("add", "-A");
+
+		const r = await gate();
+
+		expect(r.status).toBe(1);
+		expect(r.out).toContain("src/a.js:1");
+		expect(r.out).toContain("Write `unknown` and narrow it before use");
+		expect(r.out).not.toContain("src/vendor/b.js");
+		expect(r.out).not.toContain("scripts/c.js");
+	});
+
+	it("reads the staged tsconfig, not the working copy", async () => {
+		put("tsconfig.json", '{ "include": ["src"] }\n');
+		put("src/a.js", fn("@param {any} a"));
+		git("add", "-A");
+		put("tsconfig.json", TSCONFIG);
+
+		const r = await gate();
+
+		expect(r.status).toBe(1);
+		expect(r.out).toContain("src/a.js:1");
+	});
+
+	it("lists tracked files only, under --root too", async () => {
+		put("scripts/tracked.js", fn("@param {any} a"));
+		commitAll();
+		put("scripts/untracked.js", fn("@param {any} a"));
+
+		for (const args of [["--list"], ["--list", "--root", root]]) {
+			const r = await runIn(args);
+			expect(r.out).toContain("scripts/tracked.js:1");
+			expect(r.out).not.toContain("scripts/untracked.js");
+			expect(r.out).toContain("1 JSDoc `any` in 2 in-scope .js file(s).");
+		}
+	});
+
+	it("says it did not run and why, at WARN, where the root has no tsconfig.json", async () => {
+		git("rm", "-q", "tsconfig.json");
+		put("scripts/one.js", fn("@param {any} a"));
+		git("add", "-A");
+
+		for (const args of [["--against", "HEAD"], ["--list"]]) {
+			const r = await runIn(args);
+			expect(r.status).toBe(0);
+			expect(r.out).toContain(
+				`did not run: there is no tsconfig.json at ${root}`,
+			);
+			expect(r.out).toContain("WARN:");
+		}
 	});
 });
 
