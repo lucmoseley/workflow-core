@@ -197,14 +197,14 @@ describe("runInProcess", () => {
 		);
 	});
 
-	it("runs every call when the ballast is CommonJS garbage beside a small ES module, which the full GC frees, paired with 'refuses a call once fresh ES module copies hold the heap past half its limit after a full GC #6277 (the per-call ES module heap)'", () => {
+	it("runs every call when the ballast is CommonJS garbage beside a small ES module, paired with 'refuses a call once fresh ES module copies hold the heap past half its limit after a full GC #6277 (the per-call ES module heap)'", () => {
 		expect(ballastCallsInFreshProcess("cjs")).toEqual({
 			calls: BALLAST_CALLS,
 			error: null,
 		});
 	});
 
-	it("frees a call's CommonJS graph though Node keeps the record of a CommonJS module an ES module imported, so a CommonJS ballast under that record's parent never reaches the bound, paired with 'refuses a call once fresh ES module copies hold the heap past half its limit after a full GC #6277 (the per-call ES module heap)'", () => {
+	it("frees a call's CommonJS graph though Node keeps the record of a CommonJS module an ES module imported, paired with 'refuses a call once fresh ES module copies hold the heap past half its limit after a full GC #6277 (the per-call ES module heap)'", () => {
 		expect(ballastCallsInFreshProcess("graph")).toEqual({
 			calls: BALLAST_CALLS,
 			error: null,

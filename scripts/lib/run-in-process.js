@@ -47,8 +47,7 @@
  *      test process ends; the ES modules' `import.meta.url` and stack frames
  *      carry `?wfc-gen=<n>`. Once such copies exist and the
  *      heap, after a full GC, is above HEAP_BOUND_FRACTION of its limit, the
- *      next call is refused: split the test file, since each file gets its
- *      own worker.
+ *      next call is refused: split the test file.
  *      An ES module entry cannot be re-run, so it is refused: spawn it.
  *   2. A CLEAN PROCESS. Everything patched here is global for the duration, so
  *      the call must be the only thing running: no `describe.concurrent`, no
