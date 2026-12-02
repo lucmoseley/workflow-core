@@ -1753,6 +1753,10 @@
 				"scanned": true
 			},
 			{
+				"needle": "full ~2,501",
+				"scanned": true
+			},
+			{
 				"needle": "~125% of",
 				"scanned": true
 			},

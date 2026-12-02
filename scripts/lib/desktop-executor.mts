@@ -104,7 +104,7 @@ const ROWS: Record<string, Record<string, "string" | "number">> = {
 	targetChain: {},
 };
 
-const OWED: Record<string, string[]> = {
+const OWED: Record<string, readonly (keyof ExecReply)[]> = {
 	dpi: ["awareness"],
 	windows: ["windows"],
 	startApps: ["appIds"],
@@ -115,7 +115,9 @@ const OWED: Record<string, string[]> = {
 	focus: ["focused"],
 };
 
-function owedFields(request: Record<string, unknown>) {
+function owedFields(
+	request: Record<string, unknown>,
+): readonly (keyof ExecReply)[] {
 	const owed = OWED[String(request.op)] ?? [];
 	return request.op === "facts" && request.path !== undefined
 		? [...owed, "targetChain"]
@@ -132,7 +134,10 @@ function checkList(v: unknown, field: string, kind: string) {
 		);
 }
 
-function parseExecReply(reply: OkReply, owed: string[]): ExecReply {
+function parseExecReply(
+	reply: OkReply,
+	owed: readonly (keyof ExecReply)[],
+): ExecReply {
 	const missing = owed.filter((k) => reply[k] === undefined);
 	if (missing.length > 0)
 		throw malformedAnswerError(
