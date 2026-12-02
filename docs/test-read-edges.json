@@ -18301,6 +18301,7 @@
 			"scripts/commit-paths.test.ts",
 			"scripts/concision-backstop.test.ts",
 			"scripts/dispatch-sessions-probe-load.test.ts",
+			"scripts/lib/arbiter-testkit.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/gh-route.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
@@ -34679,6 +34680,7 @@
 			"scripts/concision-backstop.test.ts",
 			"scripts/dispatch-sessions-probe-load.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/gh-stub.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
@@ -35245,6 +35247,7 @@
 			"scripts/concision-backstop.test.ts",
 			"scripts/dispatch-sessions-probe-load.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/git-fixture.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/lib/test-kind.test.ts",
@@ -36445,6 +36448,7 @@
 			"scripts/concision-backstop.test.ts",
 			"scripts/dispatch-sessions-probe-load.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/guard-core-testkit.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
 			"scripts/lib/python-test-reads.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
@@ -42969,6 +42973,7 @@
 			"scripts/concision-backstop.test.ts",
 			"scripts/dispatch-sessions-probe-load.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/journalctl-fake.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
@@ -61341,6 +61346,7 @@
 			"scripts/concision-backstop.test.ts",
 			"scripts/dispatch-sessions-probe-load.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
+			"scripts/lib/require-closure-testkit.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/post-commit-dispatch.test.ts",
@@ -82758,7 +82764,8 @@
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts",
-			"scripts/session-checkout.test.ts"
+			"scripts/session-checkout.test.ts",
+			"scripts/vitest-json-reporter.test.ts"
 		],
 		"scripts/vitest-pass-reporter.test.ts": [
 			"scripts/checker-registrations.test.ts",
@@ -82779,7 +82786,8 @@
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts",
-			"scripts/session-checkout.test.ts"
+			"scripts/session-checkout.test.ts",
+			"scripts/vitest-pass-reporter.test.ts"
 		],
 		"scripts/vitest-shard-sequencer.ts": [
 			"scripts/checker-registrations.test.ts",
@@ -82809,7 +82817,8 @@
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts",
-			"scripts/session-checkout.test.ts"
+			"scripts/session-checkout.test.ts",
+			"scripts/vitest-temp-root.test.ts"
 		],
 		"scripts/vitest-tree-watch.test.ts": [
 			"scripts/checker-registrations.test.ts",
@@ -82831,7 +82840,8 @@
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts",
 			"scripts/run-vitest.test.ts",
-			"scripts/session-checkout.test.ts"
+			"scripts/session-checkout.test.ts",
+			"scripts/vitest-tree-watch.test.ts"
 		],
 		"scripts/warm-caches-workflow.test.ts": [
 			"scripts/checker-registrations.test.ts",

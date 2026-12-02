@@ -39,9 +39,15 @@ const isBareSpan = (recorded) => !["'", '"'].includes(recorded.charAt(0));
 
 const ARITHMETIC_OPEN = /^\$?\(\(/;
 
+const EXPANSION_OPEN = new RegExp(`${ARITHMETIC_OPEN.source}|^\\$\\{`);
+
 /** @param {string} recorded */
 const arithmeticOpenLength = (recorded) =>
 	ARITHMETIC_OPEN.exec(recorded)?.[0].length ?? 0;
+
+/** @param {string} recorded */
+const expansionOpenLength = (recorded) =>
+	EXPANSION_OPEN.exec(recorded)?.[0].length ?? 0;
 
 const SPAN_WORD = new RegExp(`^${QUOTED}([0-9]+)${SENTINEL_BYTE}$`);
 
@@ -1259,7 +1265,7 @@ module.exports = {
 	absolute,
 	hasExpansion,
 	isBareSpan,
-	arithmeticOpenLength,
+	expansionOpenLength,
 	parseArithmeticCommand,
 	isGlobPattern,
 	scanSentinels,
