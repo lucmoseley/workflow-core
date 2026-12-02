@@ -7,14 +7,10 @@ import {
 	symlinkSync,
 	writeFileSync,
 } from "node:fs";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
-const { readSubagentLogState } = createRequire(__filename)(
-	"./subagent-log-state.js",
-);
+import { readSubagentLogState } from "./subagent-log-state.js";
 
 let dir: string;
 let log: string;
