@@ -1,7 +1,7 @@
 // @vitest-environment node
-import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { runWorkWithinHangTimeout } from "./child-work-testkit.ts";
 import {
 	isInOtherRepo,
 	parseIssueRef,
@@ -11,7 +11,6 @@ import {
 	scanIssueRefs,
 } from "./issue-ref.mts";
 import { present } from "./present-testkit.ts";
-import { HANG_TIMEOUT_MS } from "./stop-guard-testkit.ts";
 
 const ARM_SECONDARY =
 	/(?:(?<![\w.&/-])|(?<=[&/]\w*[.-])|(?<=#\d+[.-])|(?<=§[A-Z]?\d+(?:\.\d+)*(?:-|\.(?!\d)|[A-Za-z_]\w*[.-])))(?:[\w.-]+)?#\d+\b|§[A-Z]?\d+(?:\.\d+)*/g;
@@ -118,18 +117,13 @@ describe("scanIssueRefs finds what each caller's regex found", () => {
 });
 
 describe("scanIssueRefs stays linear", () => {
-	it("scans 50,000-character prefix runs in every form before the hang timeout kills it", () => {
-		const child = `
-const { REF_FORMS, scanIssueRefs } = require(${JSON.stringify(path.join(__dirname, "issue-ref.mts"))});
-const runs = ["a.", "a/", "a-", "#1.", "§1-", "&a."].map((r) => r.repeat(50000 / r.length));
-for (const form of Object.values(REF_FORMS))
-	for (const run of runs) scanIssueRefs(run, form);
-`;
-		const out = spawnSync(process.execPath, ["-e", child], {
-			encoding: "utf8",
-			timeout: HANG_TIMEOUT_MS,
+	it("scans 50,000-character prefix runs in every form within the hang timeout", () => {
+		const out = runWorkWithinHangTimeout({
+			setup: `const { REF_FORMS, scanIssueRefs } = require(${JSON.stringify(path.join(__dirname, "issue-ref.mts"))});
+const runs = ["a.", "a/", "a-", "#1.", "§1-", "&a."].map((r) => r.repeat(50000 / r.length));`,
+			work: `for (const form of Object.values(REF_FORMS))
+	for (const run of runs) scanIssueRefs(run, form);`,
 		});
-		expect(out.signal, "the scan ran past HANG_TIMEOUT_MS").toBeNull();
 		expect(out.status, out.stderr).toBe(0);
 	});
 });

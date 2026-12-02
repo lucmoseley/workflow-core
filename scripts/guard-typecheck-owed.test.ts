@@ -51,7 +51,6 @@ const openRun = (pid: number, sid = SID) => {
 	const file = openLedger(root, sid, {
 		commit: "abcdef1234567890",
 		armed: [TYPECHECK_ROW],
-		log: null,
 	});
 	notePid(file, pid);
 	return file;

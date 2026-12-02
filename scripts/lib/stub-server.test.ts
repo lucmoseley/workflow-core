@@ -7,12 +7,12 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
 	buildHandlerPort,
-	GH_STUB_LABEL,
 	installGhStubServer,
+	serveGhServer,
 	stubGhScript,
 } from "./gh-stub.ts";
 import { buildServerClient } from "./stub-server.js";
-import { installStubServer, serveStub } from "./stub-server-kit.ts";
+import { installStubServer } from "./stub-server-kit.ts";
 
 const HANDLER = String.raw`
 if (argv[0] === "echo") { out(JSON.stringify({ argv, cwd, stdin, sb: env.SB }) + "\n"); err("on stderr\n"); exit(3); }
@@ -92,7 +92,7 @@ it("refuses, exit 1, an answer holding a NUL, naming why, rather than misalignin
 });
 
 it("exits 70 naming the port where no server answers", async () => {
-	const gone = await serveStub(HANDLER, { label: GH_STUB_LABEL });
+	const gone = await serveGhServer(HANDLER);
 	await gone.close();
 	const port = /tcp\/127\.0\.0\.1\/(\d+)/.exec(gone.script)?.[1];
 	const r = spawnSync(stubGhScript(dir, gone.script).gh, ["echo"], {
