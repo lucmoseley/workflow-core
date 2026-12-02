@@ -5,6 +5,7 @@ import {
 	asObject,
 	isOptionalNumber,
 	isOptionalString,
+	isStrings,
 	labelNames,
 	namedLabels,
 	objectOrThrow,
@@ -135,6 +136,15 @@ describe("objectsOrThrow with a field spec", () => {
 			thrown = e;
 		}
 		expect(isMalformedAnswer(thrown)).toBe(true);
+	});
+});
+
+describe("isStrings", () => {
+	it("holds a list of strings only, the empty list included", () => {
+		expect(isStrings(["a", ""])).toBe(true);
+		expect(isStrings([])).toBe(true);
+		expect(isStrings(["a", 1])).toBe(false);
+		expect(isStrings("a")).toBe(false);
 	});
 });
 

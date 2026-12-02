@@ -64,6 +64,7 @@ import {
 	writeSidecar,
 } from "./doc-map-testkit.ts";
 import { defineTemplate } from "./git-fixture.ts";
+import { isStrings, objectOrThrow } from "./json-shape.mts";
 import { keptSpawn } from "./kept-spawn.js";
 
 const gitAt = (at: string, ...args: string[]) =>
@@ -286,14 +287,14 @@ const buildSectionAText = (rows: string[]) =>
 		"\n",
 	);
 
-const isStrings = (v: unknown): v is string[] =>
-	Array.isArray(v) && v.every((s) => typeof s === "string");
-
 const parseScope = (out: string) => {
-	const { files, exemptCount }: { files?: unknown; exemptCount?: unknown } =
-		JSON.parse(out);
-	if (!isStrings(files) || typeof exemptCount !== "number")
-		throw new Error(`scanScope printed no {files, exemptCount}: ${out}`);
+	const { files, exemptCount } = objectOrThrow(
+		JSON.parse(out),
+		"scanScope's output",
+		{ exemptCount: "number" },
+	);
+	if (!isStrings(files))
+		throw new Error(`scanScope printed no files list: ${out}`);
 	return { files, exemptCount };
 };
 

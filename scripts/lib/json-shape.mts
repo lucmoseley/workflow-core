@@ -46,6 +46,9 @@ export const objectsOrThrow = <S extends FieldSpec = Record<never, never>>(
 	return v.map((x, i) => objectOrThrow(x, `${what}: row ${i}`, fields));
 };
 
+export const isStrings = (v: unknown): v is string[] =>
+	Array.isArray(v) && v.every((x) => typeof x === "string");
+
 export const stringMembers = (v: unknown): string[] =>
 	Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
 
