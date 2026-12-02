@@ -257,7 +257,7 @@ describe("flags and environment", () => {
 				{ number: 62, title: null } as unknown as Issue,
 			]),
 		);
-		expect(r.out).toContain("row 1 has no string title");
+		expect(r.out).toContain("row 1: field title is not a string");
 		expect(r.out).not.toContain("OK:");
 		expect(r.status).toBe(2);
 	});

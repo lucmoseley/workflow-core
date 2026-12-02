@@ -653,7 +653,7 @@ describe("freeze: reading an issue back", () => {
 			WFC_ARM_TASKS: tasks,
 		});
 		expect(r.code).not.toBe(0);
-		expect(r.err).toContain("#5 read back has no string body");
+		expect(r.err).toContain("#5 read back: field body is not a string");
 		expect(fs.existsSync(path.join(tmp, "out", "issue-5.json"))).toBe(false);
 	});
 });

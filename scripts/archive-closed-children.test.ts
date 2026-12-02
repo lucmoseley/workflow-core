@@ -514,7 +514,9 @@ describe("failure handling", () => {
 			],
 		});
 		expect(r.status).toBe(2);
-		expect(r.out).toContain("#8's sub-issues: row 1 has no string state");
+		expect(r.out).toContain(
+			"#8's sub-issues: row 1: field state is not a string",
+		);
 		expect(readCalls().some((c) => c.includes("--method POST"))).toBe(false);
 	});
 
@@ -533,7 +535,7 @@ describe("failure handling", () => {
 		});
 		expect(r.status).toBe(2);
 		expect(r.out).toContain(
-			'the issues titled "Archive: closed children of #8": row 0 has no string state',
+			'the issues titled "Archive: closed children of #8": row 0: field state is not a string',
 		);
 		expect(r.out).toContain("No child was archived");
 		expect(readCalls().some((c) => c.startsWith("issue create"))).toBe(false);
