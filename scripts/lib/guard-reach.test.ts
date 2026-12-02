@@ -225,6 +225,7 @@ describe("import edges", () => {
 					'import fs from "node:fs";',
 					'// import { old } from "./old.js";',
 					"const s = \"import x from './str.js'\";",
+					'export default "./default.js";',
 				].join("\n"),
 				"import",
 			),
