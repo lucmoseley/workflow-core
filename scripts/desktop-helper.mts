@@ -14,6 +14,7 @@ const USAGE = [
 	`       ${ME} wait (--process <name.exe> | --app-id <AppID>) [--timeout-ms <n>]`,
 	`       ${ME} focus --hwnd <n>`,
 	"inside the desktop child only:",
+	"       any verb [--done <n>]: this call finishes brief step n",
 	`       ${ME} tree --hwnd <n> [--depth <n>] [--max <n>]`,
 	`       ${ME} act --hwnd <n> --path <p> --pattern <Invoke|Toggle|SelectionItem|SetValue|ExpandCollapse> [--value <v>]`,
 	`       ${ME} click --hwnd <n> --path <p> [--right]`,
@@ -38,8 +39,15 @@ const FLAGS: Record<string, "value" | "boolean"> = {
 	"--text": "value",
 	"--key": "value",
 	"--url": "value",
+	"--done": "value",
 };
-const NUMBERS = new Set(["--timeout-ms", "--hwnd", "--depth", "--max"]);
+const NUMBERS = new Set([
+	"--timeout-ms",
+	"--hwnd",
+	"--depth",
+	"--max",
+	"--done",
+]);
 
 function argsOf(flags: Record<string, string | true>): Record<string, unknown> {
 	const args: Record<string, unknown> = {};

@@ -24,6 +24,7 @@ import {
 	desktopOutcome,
 	desktopStandingLines,
 } from "./lib/desktop-child.mts";
+import { emptySummary } from "./lib/desktop-helper.mts";
 import { writeDesktopPowershell } from "./lib/desktop-powershell-fake";
 import {
 	installJudgeFake,
@@ -1372,6 +1373,7 @@ describe("desktop", () => {
 						windowsLeftOpen: [],
 						screenshot: null,
 						notes: [],
+						stepsDone: 0,
 						...summary,
 					},
 					limitMs: undefined,
@@ -1412,6 +1414,61 @@ describe("desktop", () => {
 			expect(notes).toContain(
 				"claude-child: the window list could not be read (x).",
 			);
+		});
+	});
+
+	describe("a run cut off at its turn limit", () => {
+		const capped = (stepsDone: number) => {
+			const { result: _, ...cappedRow } = buildResultRow({
+				subtype: "error_max_turns",
+				is_error: true,
+			});
+			const out = desktopOutcome({
+				sessionId: "s",
+				row: cappedRow,
+				summary: {
+					windowsLeftOpen: [],
+					screenshot: "/run/screen-2.png",
+					repeatStopped: false,
+					refusedHelper: false,
+					notes: [],
+					stepsDone,
+				},
+				limitMs: undefined,
+				killedBy: undefined,
+				failed: undefined,
+				said: [],
+			});
+			return { exit: out.exit, envelope: JSON.parse(out.stdout) };
+		};
+
+		it("carries the helper's last completed step as result.stepsDone", () => {
+			const { exit, envelope } = capped(3);
+			expect(exit).toBe(1);
+			expect(envelope).toMatchObject({
+				subtype: "error_max_turns",
+				result: { stepsDone: 3, screenshot: "/run/screen-2.png" },
+			});
+			expect(envelope.result).not.toHaveProperty("stopReason");
+		});
+
+		it("exits 1 on a reportless row though it is no error", () => {
+			const { result: _, ...quiet } = buildResultRow();
+			expect(
+				desktopOutcome({
+					sessionId: "s",
+					row: quiet,
+					summary: emptySummary(),
+					limitMs: undefined,
+					killedBy: undefined,
+					failed: undefined,
+					said: [],
+				}).exit,
+			).toBe(1);
+		});
+
+		it("carries stepsDone 0 where the child never passed --done", () => {
+			expect(capped(0).envelope.result).toMatchObject({ stepsDone: 0 });
 		});
 	});
 
