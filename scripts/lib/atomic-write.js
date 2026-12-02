@@ -106,16 +106,23 @@ function createFileExclusive(file, data) {
 }
 
 /**
+ * @typedef {object} AsideSweep
+ * @property {string | null} unreadable
+ * @property {string[]} stuck
+ */
+
+/**
  * @param {string} dir
  * @param {(pid: number) => boolean} pidAlive
- * @returns {string[]}
+ * @returns {AsideSweep}
  */
 function sweepDeadAsides(dir, pidAlive) {
 	let names;
 	try {
 		names = fs.readdirSync(dir);
 	} catch (error) {
-		return caught(error).code === "ENOENT" ? [] : [dir];
+		const missing = caught(error).code === "ENOENT";
+		return { unreadable: missing ? null : dir, stuck: [] };
 	}
 	/** @type {string[]} */
 	const stuck = [];
@@ -129,7 +136,7 @@ function sweepDeadAsides(dir, pidAlive) {
 			if (caught(error).code !== "ENOENT") stuck.push(file);
 		}
 	}
-	return stuck;
+	return { unreadable: null, stuck };
 }
 
 module.exports = {

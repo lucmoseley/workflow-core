@@ -522,7 +522,7 @@ describe("check-orphaned-edits", () => {
 	});
 
 	it.skipIf(AS_ROOT)(
-		"warns of a dead writer's marker aside it cannot remove",
+		"prints an UNSWEPT-ASIDE line naming a dead writer's aside it cannot remove",
 		async () => {
 			const dir = path.join(sb.repo, ".git", "orphaned-edits-filed");
 			fs.mkdirSync(dir, { recursive: true });
@@ -533,6 +533,22 @@ describe("check-orphaned-edits", () => {
 				const r = await run();
 				expect(r.out).toContain("UNSWEPT-ASIDE");
 				expect(r.out).toContain(dead);
+			} finally {
+				fs.chmodSync(dir, 0o755);
+			}
+		},
+	);
+
+	it.skipIf(AS_ROOT)(
+		"prints an UNSWEPT-ASIDE line naming a filed-markers directory it cannot read",
+		async () => {
+			const dir = path.join(sb.repo, ".git", "orphaned-edits-filed");
+			fs.mkdirSync(dir, { recursive: true });
+			fs.chmodSync(dir, 0o333);
+			try {
+				expect((await run()).out).toContain(
+					`UNSWEPT-ASIDE — ${dir}: this run could not read`,
+				);
 			} finally {
 				fs.chmodSync(dir, 0o755);
 			}
