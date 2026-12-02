@@ -6,6 +6,7 @@ import {
 	NO_FILE_URL_LINE,
 	NO_FORM_LINE,
 } from "./chrome-child.js";
+import type { DesktopSummary } from "./desktop-helper.mts";
 import { STOP_REASONS } from "./desktop-rules.mts";
 import { asObject } from "./json-shape.mts";
 
@@ -56,7 +57,7 @@ export const desktopStandingLines = (helper: string, browser: boolean) =>
 
 const STOP_REASON_SET = new Set<unknown>(STOP_REASONS);
 
-function readReport(
+function parseReport(
 	text: unknown,
 ): { report: Record<string, unknown> } | { why: string } {
 	if (typeof text !== "string") return { why: "the child gave no report" };
@@ -80,18 +81,6 @@ function readReport(
 	return { report };
 }
 
-interface OpenedWindow {
-	hwnd: number;
-	process: string;
-}
-
-interface DesktopSummary {
-	windowsLeftOpen: OpenedWindow[];
-	screenshot: string | null;
-	repeatStopped: boolean;
-	refusedHelper: boolean;
-}
-
 export interface DesktopEnd {
 	sessionId: string;
 	row: Record<string, unknown> | undefined;
@@ -113,7 +102,7 @@ export function desktopOutcome(end: DesktopEnd) {
 	const said = [...end.said];
 	let out: Record<string, unknown>;
 	if (row) {
-		const read = readReport(row.result);
+		const read = parseReport(row.result);
 		if ("why" in read) said.push(read.why);
 		out = {
 			...row,
@@ -127,6 +116,7 @@ export function desktopOutcome(end: DesktopEnd) {
 					: null,
 		};
 	} else out = launcherRow(launcherEnd(end));
+	said.push(...summary.notes);
 	if (summary.windowsLeftOpen.length > 0)
 		said.push(
 			`the child left ${summary.windowsLeftOpen.length} window(s) it opened: ${summary.windowsLeftOpen.map((w) => `${w.process} (${w.hwnd})`).join(", ")}.`,

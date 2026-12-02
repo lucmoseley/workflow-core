@@ -1,8 +1,11 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import type { TreeElement, WindowFacts } from "./desktop-rules.mts";
+import { objectOrThrow, objectsOrThrow } from "./json-shape.mts";
 import { parseJsonlRow } from "./jsonl.js";
 import { noop } from "./noop.js";
+import { malformedAnswerError } from "./outcome-error.js";
 import { powershellBin } from "./windows-host.js";
 
 const SENTINEL = "@@wfc-desktop-end@@";
@@ -34,7 +37,111 @@ export interface Executor {
 	close: () => void;
 }
 
-function replyOf(block: string): Reply {
+export interface Window {
+	hwnd: number;
+	pid?: number;
+	process: string;
+	className: string;
+	aumid: string;
+}
+export type Element = TreeElement & {
+	path: string;
+	rect?: unknown;
+	className?: string;
+};
+export type ExecReply = WindowFacts & {
+	awareness?: string;
+	windows?: Window[];
+	appIds?: string[];
+	elements?: Element[];
+	truncated?: boolean;
+	gray?: number[];
+	width?: number;
+	height?: number;
+	savedWidth?: number;
+	savedHeight?: number;
+	focused?: boolean;
+	why?: string;
+	done?: number;
+	stopped?: string | null;
+	restored?: boolean;
+	tick?: number | null;
+	centre?: number[] | null;
+	offscreen?: boolean;
+};
+
+const SCALARS: Record<string, string> = {
+	awareness: "string",
+	truncated: "boolean",
+	width: "number",
+	height: "number",
+	savedWidth: "number",
+	savedHeight: "number",
+	focused: "boolean",
+	why: "string",
+	done: "number",
+	restored: "boolean",
+	offscreen: "boolean",
+	process: "string",
+	className: "string",
+};
+const NULLABLE: Record<string, string> = { stopped: "string", tick: "number" };
+const LISTS: Record<string, string> = {
+	appIds: "string",
+	gray: "number",
+	childIds: "string",
+	centre: "number",
+};
+const ROWS: Record<string, Record<string, "string" | "number">> = {
+	windows: {
+		hwnd: "number",
+		process: "string",
+		className: "string",
+		aumid: "string",
+	},
+	elements: { path: "string" },
+	focusChain: {},
+	targetChain: {},
+};
+
+const present = (reply: OkReply, table: Record<string, unknown>) =>
+	Object.entries(table).filter(([k]) => reply[k] !== undefined);
+
+function checkList(v: unknown, field: string, kind: string) {
+	if (v === null && field === "centre") return;
+	if (!Array.isArray(v) || v.some((x) => typeof x !== kind))
+		throw malformedAnswerError(
+			`the executor's ${field} is not a list of ${kind}s`,
+		);
+}
+
+export function parseExecReply(reply: OkReply): ExecReply {
+	for (const [k, kind] of present(reply, SCALARS))
+		if (typeof reply[k] !== kind)
+			throw malformedAnswerError(`the executor's ${k} is not a ${kind}`);
+	for (const [k, kind] of present(reply, NULLABLE))
+		if (reply[k] !== null && typeof reply[k] !== kind)
+			throw malformedAnswerError(
+				`the executor's ${k} is neither a ${kind} nor null`,
+			);
+	for (const [k, kind] of present(reply, LISTS))
+		checkList(reply[k], k, String(kind));
+	for (const [k, fields] of Object.entries(ROWS))
+		if (reply[k] !== undefined)
+			objectsOrThrow(reply[k], `the executor's ${k}`, fields);
+	return objectOrThrow(reply, "the executor's reply") as ExecReply;
+}
+
+export async function callExecutor(
+	executor: Executor,
+	request: Record<string, unknown>,
+): Promise<ExecReply> {
+	const reply = await executor.call(request);
+	if (!reply.ok) throw new Error(reply.error);
+	return parseExecReply(reply);
+}
+
+function parseReply(block: string): Reply {
 	const row = parseJsonlRow(block.trim().split(/\r?\n/).at(-1) ?? "");
 	if (row?.ok === true) return { ...row, ok: true };
 	if (row?.ok === false && typeof row.error === "string")
@@ -124,7 +231,7 @@ export async function startExecutor(
 	}
 	return {
 		async call(request) {
-			return replyOf(await exchange(requestLine(request)));
+			return parseReply(await exchange(requestLine(request)));
 		},
 		close() {
 			child.stdin.end();

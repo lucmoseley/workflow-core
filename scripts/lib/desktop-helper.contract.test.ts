@@ -3,8 +3,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { startExecutor } from "./desktop-executor.mts";
-import { writeDesktopPowershell } from "./desktop-powershell-fake";
+import { type Executor, startExecutor } from "./desktop-executor.mts";
+import {
+	type DesktopScenario,
+	fakeDesktopExecutor,
+	writeDesktopPowershell,
+} from "./desktop-powershell-fake";
+import { ADDRESS_BOX_ID, RUN_BOX_ID, refusal } from "./desktop-rules.mts";
 import {
 	itNamesItsRecorder,
 	type Recording,
@@ -16,6 +21,7 @@ interface Answers {
 	dpi: { unaware: Reply; aware: Reply };
 	capture: { unaware: Reply; aware: Reply };
 	facts: Reply;
+	refused: { terminal?: Reply; runDialog?: Reply; addressBar?: Reply };
 }
 
 const recorded = readRecording(
@@ -56,10 +62,29 @@ const CASES: { name: string; check: (a: Answers) => void }[] = [
 			);
 		},
 	},
+	{
+		name: "the Terminal, Run dialog and Explorer address bar facts each trip the refusal rule",
+		check({ refused }) {
+			const { terminal, runDialog, addressBar } = refused;
+			if (terminal) {
+				expect(terminal.process).toBe("WindowsTerminal.exe");
+				expect(refusal(terminal, "keys")).toContain("take no input");
+			}
+			if (runDialog) {
+				expect(runDialog.childIds).toContain(RUN_BOX_ID);
+				expect(refusal(runDialog, "keys")).toContain("Run dialog");
+			}
+			if (addressBar) {
+				expect(addressBar.targetChain).toContainEqual(
+					expect.objectContaining({ automationId: ADDRESS_BOX_ID }),
+				);
+				expect(refusal(addressBar, "click")).toContain("address bar");
+			}
+		},
+	},
 ];
 
-async function answersFrom(bin: string): Promise<Answers> {
-	const ex = await startExecutor({ bin });
+async function answersFrom(ex: Executor): Promise<Answers> {
 	try {
 		const call = async (req: Reply) => (await ex.call(req)) as Reply;
 		const captureUnaware = await call({ op: "capture", hwnd: "desktop" });
@@ -68,10 +93,14 @@ async function answersFrom(bin: string): Promise<Answers> {
 		const captureAware = await call({ op: "capture", hwnd: "desktop" });
 		const windows = (await call({ op: "windows" })).windows as Reply[];
 		const first = windows.find((w) => w.process);
+		const terminal = windows.find((w) => w.process === "WindowsTerminal.exe");
 		return {
 			dpi: { unaware: dpiUnaware, aware: dpiAware },
 			capture: { unaware: captureUnaware, aware: captureAware },
 			facts: first ? await call({ op: "facts", hwnd: first.hwnd }) : {},
+			refused: terminal
+				? { terminal: await call({ op: "facts", hwnd: terminal.hwnd }) }
+				: {},
 		};
 	} finally {
 		ex.close();
@@ -88,28 +117,49 @@ describe("the recorded executor", () => {
 		dpi: { unaware: r.dpiUnaware ?? {}, aware: r.dpiAware ?? {} },
 		capture: { unaware: r.captureUnaware ?? {}, aware: r.captureAware ?? {} },
 		facts: r.terminal ?? {},
+		refused: {
+			terminal: r.terminal,
+			runDialog: r.runDialog,
+			addressBar: r.explorerAddressBar,
+		},
 	};
 	for (const c of CASES) it(c.name, () => c.check(answers));
 
 	it("records the unaware crop at 1536x1024", () => {
 		expect(r.captureUnaware).toEqual({ width: 1536, height: 1024 });
 	});
+
+	it("records all three refused windows", () => {
+		expect(Object.values(answers.refused)).toHaveLength(3);
+		for (const facts of Object.values(answers.refused))
+			expect(facts).toBeDefined();
+	});
 });
 
-describe("the fake executor", () => {
+const SCENARIO: DesktopScenario = {
+	dpiUnaware: r.dpiUnaware ?? {},
+	dpiAware: r.dpiAware ?? {},
+	captureUnaware: r.captureUnaware ?? {},
+	captureAware: r.captureAware ?? {},
+	replies: {
+		windows: { windows: [r.terminal] },
+		facts: r.terminal ?? {},
+	},
+};
+
+describe("the fake powershell.exe", () => {
 	const got: { answers?: Answers } = {};
 	beforeAll(async () => {
-		const { bin } = writeDesktopPowershell(path.join(dir, "fake"), {
-			dpiUnaware: r.dpiUnaware ?? {},
-			dpiAware: r.dpiAware ?? {},
-			captureUnaware: r.captureUnaware ?? {},
-			captureAware: r.captureAware ?? {},
-			replies: {
-				windows: { windows: [r.terminal] },
-				facts: r.terminal ?? {},
-			},
-		});
-		got.answers = await answersFrom(bin);
+		const { bin } = writeDesktopPowershell(path.join(dir, "fake"), SCENARIO);
+		got.answers = await answersFrom(await startExecutor({ bin }));
+	});
+	for (const c of CASES) it(c.name, () => c.check(got.answers as Answers));
+});
+
+describe("the in-process fake executor", () => {
+	const got: { answers?: Answers } = {};
+	beforeAll(async () => {
+		got.answers = await answersFrom(fakeDesktopExecutor(SCENARIO).executor);
 	});
 	for (const c of CASES) it(c.name, () => c.check(got.answers as Answers));
 });
@@ -126,7 +176,7 @@ const live = (() => {
 describe.skipIf(!live)("the live powershell.exe", () => {
 	const got: { answers?: Answers } = {};
 	beforeAll(async () => {
-		got.answers = await answersFrom(REAL);
+		got.answers = await answersFrom(await startExecutor({ bin: REAL }));
 	}, 60_000);
 	for (const c of CASES) it(c.name, () => c.check(got.answers as Answers));
 });

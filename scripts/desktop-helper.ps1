@@ -1,7 +1,3 @@
-# The desktop helper's executor: reports window facts and performs acts.
-# Every rule lives in scripts/lib/desktop-helper.mts; this file decides nothing.
-# Loaded once per run by `powershell.exe -Command -`; each request is one
-# `Invoke-Wfc '<base64 JSON>'` line, so no byte of data is ever parsed as code.
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 
@@ -58,6 +54,12 @@ public static class Exec {
 
 	static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
 	static readonly string[] Patterns = { "Invoke", "Toggle", "SelectionItem", "SetValue", "ExpandCollapse" };
+	// guess: lets the target take one event before the next is sent, #6308
+	const int InputSettleMs = 20;
+	// guess: a foreground change shows within a frame or three, #6308
+	const int ForegroundSettleMs = 50;
+	// guess: deeper than any UIA ancestry a window has, a stop on a cyclic tree, #6308
+	const int MaxAncestors = 64;
 
 	public static string Handle(string request) {
 		Dictionary<string, object> reply;
@@ -79,8 +81,6 @@ public static class Exec {
 			case "launch": return Launch((string)q["appId"]);
 			case "chrome": return Chrome((string)q["exe"], (string)q["profile"], Str(q, "url"));
 			case "windows": return Bag("windows", Windows());
-			case "foreground": return Bag("hwnd", (long)GetForegroundWindow());
-			case "idle": return Bag("idleMs", IdleMs());
 			case "focus": return Focus(H(q), Int(q, "minIdleMs"), (bool)q["keys"], OwnTick(q));
 			case "facts": return Facts(H(q), Str(q, "path"));
 			case "tree": return Tree(H(q), Int(q, "depth"), Int(q, "max"));
@@ -184,7 +184,7 @@ public static class Exec {
 
 	static void Send(params INPUT[] inputs) {
 		SendInput((uint)inputs.Length, inputs, Marshal.SizeOf(typeof(INPUT)));
-		Thread.Sleep(20);
+		Thread.Sleep(InputSettleMs);
 	}
 
 	static void Tap(ushort vk) { Send(Key(vk, 0, 0), Key(vk, 0, 2)); }
@@ -197,7 +197,7 @@ public static class Exec {
 		bool attached = fgThread != 0 && fgThread != me && AttachThreadInput(me, fgThread, true);
 		try { BringWindowToTop(h); SetForegroundWindow(h); }
 		finally { if (attached) AttachThreadInput(me, fgThread, false); }
-		Thread.Sleep(50);
+		Thread.Sleep(ForegroundSettleMs);
 		return GetForegroundWindow() == h;
 	}
 
@@ -211,7 +211,7 @@ public static class Exec {
 		Tap(0x12);
 		d["tapped"] = true;
 		SetForegroundWindow(h);
-		Thread.Sleep(50);
+		Thread.Sleep(ForegroundSettleMs);
 		bool ok = GetForegroundWindow() == h;
 		Tap(0x1B);
 		d["tick"] = (long)LastTick();
@@ -245,7 +245,7 @@ public static class Exec {
 	static List<object> Chain(AutomationElement el) {
 		var chain = new List<object>();
 		var walker = TreeWalker.RawViewWalker;
-		for (int i = 0; el != null && el != AutomationElement.RootElement && i < 64; i++) {
+		for (int i = 0; el != null && el != AutomationElement.RootElement && i < MaxAncestors; i++) {
 			chain.Add(Brief(el));
 			el = walker.GetParent(el);
 		}
@@ -255,7 +255,7 @@ public static class Exec {
 	static IntPtr TopWindow(AutomationElement el) {
 		var walker = TreeWalker.RawViewWalker;
 		IntPtr top = IntPtr.Zero;
-		for (int i = 0; el != null && el != AutomationElement.RootElement && i < 64; i++) {
+		for (int i = 0; el != null && el != AutomationElement.RootElement && i < MaxAncestors; i++) {
 			int n = el.Current.NativeWindowHandle;
 			if (n != 0) top = new IntPtr(n);
 			el = walker.GetParent(el);
