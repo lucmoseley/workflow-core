@@ -120,21 +120,22 @@ function runnerDigest(resolved, root) {
 			walk = readRunReach(base);
 			walkers.set(base, walk);
 		}
+		/** @param {string} fault */
+		const add = (fault) =>
+			faults.add(fault.replaceAll(`${base}${path.sep}`, ""));
 		let reach;
 		try {
-			reach = walk(rel, (file, msg) => faults.add(`${file} ${msg}`));
+			reach = walk(rel, (file, msg) => add(`${file} ${msg}`));
 		} catch (err) {
-			faults.add(`${rel} goes unwalked: ${caught(err).message}`);
+			add(`${rel} goes unwalked: ${caught(err).message}`);
 			continue;
 		}
-		for (const { file } of reach.missing) faults.add(`${file} is missing`);
+		for (const { file } of reach.missing) add(`${file} is missing`);
 		for (const file of [...reach.unread, ...reach.unknown])
-			faults.add(`${file} holds a load the walk cannot read`);
-		for (const file of reach.files) {
+			add(`${file} holds a load the walk cannot read`);
+		for (const file of [...reach.files, ...reach.outside.map((o) => o.file)]) {
 			const body = readAt(base, file);
-			hash.update(
-				`${base}\0${file}\0${body === null ? "\0unreadable" : body}\0`,
-			);
+			hash.update(`${file}\0${body === null ? "\0unreadable" : body}\0`);
 		}
 	}
 	for (const fault of faults) hash.update(`fault\0${fault}\0`);
