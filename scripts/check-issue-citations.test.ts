@@ -307,11 +307,14 @@ describe("number-less blockers", () => {
 		expect(r.out).toContain("OK:");
 	});
 
-	it("still flags `Blocking: the scope ticket.`, a Blocking label naming no number", async () => {
-		const stub = stubGh([{ number: 74, body: "Blocking: the scope ticket." }]);
-		const r = await run([], stub);
+	it.each([
+		"Blocking: the scope ticket.",
+		"Blocking these two tickets: the scope ticket.",
+	])("still flags `%s`, a Blocking label naming no number", async (body) => {
+		const r = await run([], stubGh([{ number: 74, body }]));
 		expect(r.status).toBe(1);
 		expect(r.out).toContain("NO-NUMBER");
+		expect(r.out).toContain(body);
 	});
 });
 
