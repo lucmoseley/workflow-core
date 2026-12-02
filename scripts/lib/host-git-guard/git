@@ -57,6 +57,7 @@ done
 args=("${@:i+1}")
 
 audit_log=
+unset common
 log_call() {
   printf '%s\0' "$(($# + 4 + ${#git_env[@]}))" "$steered" "$PWD" "$$" "$1" \
     "${#git_env[@]}" "${git_env[@]}" "${@:2}" >>"$audit_log"
@@ -116,31 +117,6 @@ case "$sub" in
     ;;
   init) [[ " ${args[*]} " == *" --separate-git-dir"[\ =]* ]] || run "$@" ;;
 esac
-
-host="${WFC_HOST_GIT_DIR:-$(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR \
-  "$real" -C "${BASH_SOURCE[0]%/*}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)}"
-[[ -n "$host" ]] || run "$@"
-if [[ "$sub" == init ]]; then
-  target=.
-  skip=
-  for w in "${args[@]}"; do
-    if [[ -n "$skip" ]]; then
-      skip=
-      continue
-    fi
-    case "$w" in
-      -b | --initial-branch | --template | --object-format | --ref-format | --separate-git-dir) skip=1 ;;
-      -*) ;;
-      *) target="$w" ;;
-    esac
-  done
-  mapfile -t at < <("$real" "${@:1:i-1}" -C "$target" rev-parse \
-    --path-format=absolute --git-common-dir --show-prefix 2>/dev/null)
-  [[ "${at[0]}" == "$host" && -z "${at[1]}" ]] || run "$@"
-else
-  common=$("$real" "${@:1:i-1}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
-  [[ "$common" == "$host" ]] || run "$@"
-fi
 
 ambiguous_reads() {
   local pos=() flags=() valued=() w skip=''
@@ -207,6 +183,32 @@ ambiguous_reads() {
 }
 
 ambiguous_reads "${args[@]}" && run "$@"
+
+host="${WFC_HOST_GIT_DIR:-$(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR \
+  "$real" -C "${BASH_SOURCE[0]%/*}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)}"
+[[ -n "$host" ]] || run "$@"
+if [[ "$sub" == init ]]; then
+  target=.
+  skip=
+  for w in "${args[@]}"; do
+    if [[ -n "$skip" ]]; then
+      skip=
+      continue
+    fi
+    case "$w" in
+      -b | --initial-branch | --template | --object-format | --ref-format | --separate-git-dir) skip=1 ;;
+      -*) ;;
+      *) target="$w" ;;
+    esac
+  done
+  mapfile -t at < <("$real" "${@:1:i-1}" -C "$target" rev-parse \
+    --path-format=absolute --git-common-dir --show-prefix 2>/dev/null)
+  [[ "${at[0]}" == "$host" && -z "${at[1]}" ]] || run "$@"
+else
+  [[ -v common ]] || common=$("$real" "${@:1:i-1}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
+  [[ "$common" == "$host" ]] || run "$@"
+fi
+
 echo "host-git-guard: refused \`git $sub\` on the host repository ($host)." \
   "A test writes only to a repository of its own (#3161)." >&2
 exit 128

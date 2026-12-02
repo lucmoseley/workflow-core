@@ -328,6 +328,7 @@ module.exports = {
 	isAncestor,
 	isTwinnedOn,
 	parseRefusal,
+	pause,
 	parseGateRefusal,
 	PUSH_TIMEOUT_MS,
 	pushRemote,
