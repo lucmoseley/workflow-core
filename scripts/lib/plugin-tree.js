@@ -697,11 +697,10 @@ function copyFile(root, rel, { out, faults }, mode) {
  * @param {string} out
  */
 function writeManifest(root, out) {
-	const source = path.join(root, "package.json");
-	if (!fs.existsSync(source)) return;
-	const engines = asObject(
-		JSON.parse(fs.readFileSync(source, "utf8")),
-	)?.engines;
+	const read = readText(path.join(root, "package.json"));
+	if (read.state === "absent") return;
+	if (read.state === "unreadable") throw read.error;
+	const engines = asObject(JSON.parse(read.data))?.engines;
 	fs.writeFileSync(
 		path.join(out, ENGINES),
 		`${JSON.stringify({ engines }, null, "\t")}\n`,
