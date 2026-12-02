@@ -5,7 +5,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { freshSandbox, issueClaims } from "./lib/arbiter-testkit";
 import { LINK_READ_FAKE, LINK_READS, LINKS_GRAPHQL_FAKE } from "./lib/gh-fake";
-import { stubGhScript } from "./lib/gh-stub";
+import { installGhStubServer } from "./lib/gh-stub";
 import { runInProcess } from "./lib/run-in-process";
 
 const SCRIPT = path.resolve(__dirname, "promote-spec.js");
@@ -29,27 +29,26 @@ const put = (name: string, value: object) => {
 };
 const get = (name: string) => JSON.parse(fs.readFileSync(state(name), "utf8"));
 
-const STUB = `#!/usr/bin/env node
-${LINK_READ_FAKE}
+const HANDLER = `${LINK_READ_FAKE}
 ${LINKS_GRAPHQL_FAKE}
 const fs = require("node:fs");
 const path = require("node:path");
-const S = process.env.STUB_DIR;
+const S = env.STUB_DIR;
 const f = (n) => path.join(S, n);
-const a = process.argv.slice(2);
+const a = argv;
 fs.appendFileSync(f("calls"), a.join(" ") + "\\n");
 const jq = a.includes("--jq") ? a[a.indexOf("--jq") + 1] : null;
 const project = (o) =>
 	jq === ${JSON.stringify(LINK_READS.children.jq)} ? buildChildRows("acme/widgets", ...o.flat().map((i) => i.number)).stdout : jq ? o[jq.slice(1)] + "\\n" : o;
-const say = (o) => { o = project(o); process.stdout.write(typeof o === "string" ? o : JSON.stringify(o)); process.exit(0); };
-const no = (m) => { process.stderr.write(m + "\\n"); process.exit(1); };
+const say = (o) => { o = project(o); out(typeof o === "string" ? o : JSON.stringify(o)); exit(0); };
+const no = (m) => { err(m + "\\n"); exit(1); };
 const load = (n, d) => fs.existsSync(f(n)) ? JSON.parse(fs.readFileSync(f(n), "utf8")) : d;
 const issues = load("issues.json", {});
 const save = () => fs.writeFileSync(f("issues.json"), JSON.stringify(issues));
 const rest = (i) => ({ ...i, id: i.number * 1000, html_url: "https://github.com/acme/widgets/issues/" + i.number, labels: i.labels.map((name) => ({ name })),
 	parent_issue_url: i.parent ? "https://api.github.com/repos/acme/widgets/issues/" + i.parent : null });
 let m;
-if (a[0] === "api" && a[1] === "graphql") serveAnswer(answerLinks(a, () => ({})));
+if (a[0] === "api" && a[1] === "graphql") serveHandlerAnswer(answerLinks(a, () => ({})));
 if (a[0] === "api" && a[1] === "--method") {
 	if (fs.existsSync(f("post-422"))) no("gh: Validation Failed (HTTP 422)");
 	const parent = Number(a[3].match(/issues\\/(\\d+)\\/sub_issues/)[1]);
@@ -70,7 +69,7 @@ if (a[0] === "api" && a[1] === "repos/acme/widgets/issues/${BRIEF}/timeline") sa
 if (a[0] === "api" && a[1] === "repos/acme/widgets/issues/${BRIEF}/comments") say([load("comments.json", [])]);
 if (a[0] === "api" && (m = a[1].match(/^repos\\/acme\\/widgets\\/issues\\/(\\d+)$/)) && issues[m[1]]) say(rest(issues[m[1]]));
 if (a[0] === "issue" && a[1] === "comment") {
-	fs.writeFileSync(f("comments.json"), JSON.stringify([...load("comments.json", []), { user: { login: "me" }, body: fs.readFileSync(0, "utf8") }]));
+	fs.writeFileSync(f("comments.json"), JSON.stringify([...load("comments.json", []), { user: { login: "me" }, body: stdin }]));
 	say("");
 }
 if (a[0] === "issue" && a[1] === "close") {
@@ -80,6 +79,7 @@ if (a[0] === "issue" && a[1] === "close") {
 }
 no("HTTP 404: Not Found");
 `;
+const serveGh = installGhStubServer(HANDLER);
 
 interface Iss {
 	number: number;
@@ -124,7 +124,7 @@ const run = () =>
 	runInProcess(SCRIPT, [String(BRIEF)], {
 		env: {
 			...process.env,
-			...stubGhScript(sb.dir, STUB).env,
+			...serveGh(sb.dir).env,
 			CLAUDE_CODE_SESSION_ID: ME,
 			CLAUDE_JOB_DIR: sb.dir,
 			STUB_DIR: path.join(sb.dir, "gh"),

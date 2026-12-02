@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { freshSandbox } from "./lib/arbiter-testkit";
-import { stubGhScript } from "./lib/gh-stub";
+import { installGhStubServer } from "./lib/gh-stub";
 import { runInProcess } from "./lib/run-in-process";
 
 const SCRIPT = path.resolve(__dirname, "record-delegated-decision.js");
@@ -21,24 +21,24 @@ const stub = (name: string) => path.join(sb.dir, "gh", name);
 const ledger = () =>
 	path.join(sb.repo, ".claude", "tmp", "markers", "delegated-decisions.jsonl");
 
-const STUB = `#!/usr/bin/env node
-const fs = require("node:fs");
+const HANDLER = `const fs = require("node:fs");
 const path = require("node:path");
-const f = (n) => path.join(process.env.STUB_DIR, n);
-const a = process.argv.slice(2);
-const say = (o) => { process.stdout.write(typeof o === "string" ? o : JSON.stringify(o)); process.exit(0); };
+const f = (n) => path.join(env.STUB_DIR, n);
+const a = argv;
+const say = (o) => { out(typeof o === "string" ? o : JSON.stringify(o)); exit(0); };
 const comments = () => fs.existsSync(f("comments.json")) ? JSON.parse(fs.readFileSync(f("comments.json"), "utf8")) : [];
 if (a[0] === "api" && a[1] === "user") say({ login: "me" });
 if (a[0] === "api" && a[1] === "repos/acme/widgets/issues/534/comments") say([comments()]);
 if (a[0] === "issue" && a[1] === "comment" && a[2] === "534") {
-	if (fs.existsSync(f("comment-fails"))) { process.stderr.write("HTTP 502: Bad Gateway\\n"); process.exit(1); }
+	if (fs.existsSync(f("comment-fails"))) { err("HTTP 502: Bad Gateway\\n"); exit(1); }
 	const url = "https://github.com/acme/widgets/issues/534#issuecomment-" + (comments().length + 1);
-	fs.writeFileSync(f("comments.json"), JSON.stringify([...comments(), { user: { login: "me" }, body: fs.readFileSync(0, "utf8"), html_url: url, created_at: "2026-10-18T01:00:00Z" }]));
+	fs.writeFileSync(f("comments.json"), JSON.stringify([...comments(), { user: { login: "me" }, body: stdin, html_url: url, created_at: "2026-10-18T01:00:00Z" }]));
 	say(fs.existsSync(f("no-url")) ? "" : url + "\\n");
 }
-process.stderr.write("gh stub: unsupported: " + a.join(" ") + "\\n");
-process.exit(1);
+err("gh stub: unsupported: " + a.join(" ") + "\\n");
+exit(1);
 `;
+const serveGh = installGhStubServer(HANDLER);
 
 const FIELDS: Record<string, string> = {
 	"--question": "Which cache key shape for the shortlist?",
@@ -58,7 +58,7 @@ const run = (fields: Record<string, string> = FIELDS, n = "534") => {
 	return runInProcess(SCRIPT, [n, ...Object.entries(fields).flat()], {
 		env: {
 			...process.env,
-			...stubGhScript(sb.dir, STUB).env,
+			...serveGh(sb.dir).env,
 			CLAUDE_CODE_SESSION_ID: "sess-me",
 			STUB_DIR: path.join(sb.dir, "gh"),
 		},
