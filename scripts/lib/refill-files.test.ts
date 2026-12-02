@@ -1,9 +1,9 @@
 // @vitest-environment node
-import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { keptSpawn } from "./kept-spawn.js";
 import { decideTick } from "./refill-decide.js";
 import {
 	appendLoopLog,
@@ -52,7 +52,7 @@ describe("the control lock (#3856)", () => {
 	});
 
 	it("refuses past its wait while a live holder keeps it, running nothing and saying what to do", () => {
-		const holder = spawn(
+		const holder = keptSpawn("concurrent").spawn(
 			process.execPath,
 			["-e", "setInterval(() => {}, 1000)", "refill-loop.js"],
 			{ stdio: "ignore" },

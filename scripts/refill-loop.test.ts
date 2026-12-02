@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { type ChildProcess, spawn } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -59,9 +59,13 @@ const readControl = () =>
 	);
 
 const spawnIdle = (name = "refill-loop.js") =>
-	spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)", name], {
-		stdio: "ignore",
-	});
+	keptSpawn("concurrent").spawn(
+		process.execPath,
+		["-e", "setInterval(() => {}, 1000)", name],
+		{
+			stdio: "ignore",
+		},
+	);
 
 function holdPidfile(name = "refill-loop.js") {
 	fakeLoop = spawnIdle(name);

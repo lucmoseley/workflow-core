@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { keptSpawn } from "./lib/kept-spawn.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 
 let tmp: string;
@@ -69,7 +70,7 @@ const envWith = (declared: string | undefined): NodeJS.ProcessEnv => {
 
 const readAnswers = (cwd: string, declared: string | undefined) => {
 	const opts = { cwd, env: envWith(declared), encoding: "utf8" as const };
-	const js = spawnSync(
+	const js = keptSpawn("boundary").spawnSync(
 		process.execPath,
 		[
 			"-e",
@@ -177,7 +178,7 @@ describe("mainCheckout() names the checkout hostRoot() does, and resolveCore()'s
 		const env = envWith(undefined);
 		delete env.WORKFLOW_CORE_DIR;
 		delete env.WORKFLOW_CORE_CHECKOUT;
-		const r = spawnSync(
+		const r = keptSpawn("boundary").spawnSync(
 			process.execPath,
 			[
 				"-e",
@@ -254,7 +255,7 @@ describe("sessionTree() and gr_session_tree agree (#4271)", () => {
 	const readTrees = (from: string, cwd: string | undefined) => {
 		const opts = { cwd: from, env: envWith(repo), encoding: "utf8" as const };
 		const input = cwd === undefined ? {} : { cwd };
-		const js = spawnSync(
+		const js = keptSpawn("boundary").spawnSync(
 			process.execPath,
 			[
 				"-e",
@@ -315,7 +316,7 @@ describe("worktreeRoot() and gr_worktree_root agree (#5287)", () => {
 
 	const readRoots = (cwd: string, declared: string | undefined) => {
 		const opts = { cwd, env: envWith(declared), encoding: "utf8" as const };
-		const js = spawnSync(
+		const js = keptSpawn("boundary").spawnSync(
 			process.execPath,
 			[
 				"-e",

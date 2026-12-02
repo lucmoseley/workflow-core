@@ -1,11 +1,12 @@
 // @vitest-environment node
 
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { orFallback } from "./lib/caught.js";
 import { PROFILES } from "./lib/fault-profiles.js";
+import { keptSpawn } from "./lib/kept-spawn.js";
 import { dispatch } from "./lib/precommit-dispatch.js";
 import { factsAt } from "./lib/precommit-dispatch-ports.js";
 import {
@@ -57,7 +58,7 @@ describe.each(GATES)("the dispatcher's $id row", (gate) => {
 	const exported =
 		gate.kind === "program" ? "typeof PROGRAM" : "typeof SPEC?.run";
 	it(`loads as a ${gate.kind === "program" ? "PROGRAM" : "SPEC"} without running`, () => {
-		const r = spawnSync(
+		const r = keptSpawn("boundary").spawnSync(
 			process.execPath,
 			[
 				"-e",

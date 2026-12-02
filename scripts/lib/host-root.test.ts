@@ -11,6 +11,7 @@ import {
 	mkScratchDir,
 	trioTemplate,
 } from "./git-fixture.ts";
+import { keptSpawn } from "./kept-spawn.js";
 
 const SEAM = path.join(__dirname, "host-root.js");
 
@@ -49,7 +50,7 @@ describe("the host seam", () => {
 		projectDir: string | undefined,
 	) => {
 		const { CLAUDE_PROJECT_DIR: _, ...env } = process.env;
-		return spawnSync(
+		return keptSpawn("boundary").spawnSync(
 			process.execPath,
 			[
 				"-e",
@@ -251,7 +252,7 @@ describe("the host seam", () => {
 			const outside = mkDirOutsideRepo("adopt-host-");
 			try {
 				const { CLAUDE_PROJECT_DIR: _, ...env } = process.env;
-				const r = spawnSync(
+				const r = keptSpawn("boundary").spawnSync(
 					process.execPath,
 					[
 						"-e",
@@ -297,7 +298,7 @@ describe("the host seam", () => {
 		it("answers null for a cwd outside any repository, never the shared tree", () => {
 			const outside = mkDirOutsideRepo("session-tree-");
 			try {
-				const r = spawnSync(
+				const r = keptSpawn("boundary").spawnSync(
 					process.execPath,
 					[
 						"-e",

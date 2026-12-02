@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { defineTemplate, emptyRepoTemplate } from "./git-fixture.ts";
+import { keptSpawn } from "./kept-spawn.js";
 import { markersDir } from "./marker-root.js";
 import { shellQuote } from "./sh-quote.mts";
 
@@ -83,7 +84,7 @@ describe("marker-root.sh and marker-root.js agree byte for byte", () => {
 			],
 			{ encoding: "utf8", env },
 		);
-		const js = spawnSync(
+		const js = keptSpawn("boundary").spawnSync(
 			process.execPath,
 			[
 				"-e",
@@ -167,7 +168,7 @@ describe("hook-wired writers leave no marker at the host root (F8)", () => {
 		const call = `require(${JSON.stringify(
 			path.resolve(__dirname, "hook-block.js"),
 		)}).blockStop({ prefix: ".t-", sessionId: "probe-sid", reason: "seen" })`;
-		const r = spawnSync("node", ["-e", call], {
+		const r = keptSpawn("boundary").spawnSync("node", ["-e", call], {
 			cwd: root,
 			encoding: "utf8",
 			env: { ...process.env, WFC_REPO_ROOT: root },
@@ -186,7 +187,9 @@ describe("hook-wired writers leave no marker at the host root (F8)", () => {
 		const call = `require(${JSON.stringify(
 			path.resolve(__dirname, "guard-render.js"),
 		)}).writeLatches({ root: process.argv[1], payload: { session_id: "probe-sid" }, log: () => process.exit(3) }, [{ name: "file-claim", text: "" }])`;
-		const r = spawnSync("node", ["-e", call, root], { encoding: "utf8" });
+		const r = keptSpawn("boundary").spawnSync("node", ["-e", call, root], {
+			encoding: "utf8",
+		});
 		expect(r.status).toBe(0);
 		expect(readRootDotfiles(root)).toEqual([]);
 		const markers = fs

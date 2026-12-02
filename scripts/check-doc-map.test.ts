@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -14,6 +14,7 @@ import {
 	mkScratchDir,
 	scratchBase,
 } from "./lib/git-fixture.ts";
+import { keptSpawn } from "./lib/kept-spawn.js";
 import { noop } from "./lib/noop.js";
 import { runInProcess } from "./lib/run-in-process.js";
 
@@ -3909,7 +3910,7 @@ describe("the pool-tranche trigger verdict", () => {
 		base(ledger(bullet(8)));
 		const bad = path.join(repo, "bad.idx");
 		fs.writeFileSync(bad, "garbage-not-an-index");
-		const probe = spawnSync(
+		const probe = keptSpawn("boundary").spawnSync(
 			"node",
 			[
 				"-e",
@@ -3931,7 +3932,7 @@ describe("the pool-tranche trigger verdict", () => {
 	it("reads an unstaged pool file on disk as 0 index bytes", () => {
 		base(ledger(bullet(8)));
 		write("docs/working-contract.md", `${"c".repeat(60)}\n`);
-		const probe = spawnSync(
+		const probe = keptSpawn("boundary").spawnSync(
 			"node",
 			[
 				"-e",
