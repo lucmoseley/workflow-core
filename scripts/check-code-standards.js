@@ -7,7 +7,7 @@ const { runCheck, errMessage, baselineOf } = require("./lib/check");
 const { readText: readFile } = require("./lib/file-read.js");
 const { escapeRe, requiredGroup } = require("./lib/regex-group.mts");
 const { JS_COMMENT, LINE_START, headerOf } = require("./lib/script-header.js");
-const { isTestKind } = require("./lib/test-kind.mts");
+const { isTestKind, NODE_EXT_SOURCE } = require("./lib/test-kind.mts");
 const { pythonRouteDrift } = require("./lib/python-routes.js");
 const { CONFIG_PATH, readConfig } = require("./lib/workflow-core-config.js");
 const { parseNewSide } = require("./lib/hunk-header.js");
@@ -308,8 +308,9 @@ function readText(rel) {
 	}
 }
 
-const EXPORT_SCOPE =
-	/^(?:scripts\/|\.claude\/skills\/[^/]+\/scripts\/)[\w./-]+\.(?:js|mts)$/;
+const EXPORT_SCOPE = new RegExp(
+	String.raw`^(?:scripts\/|\.claude\/skills\/[^/]+\/scripts\/)[\w./-]+${NODE_EXT_SOURCE}$`,
+);
 const ESM_MODULE = /\.mts$/;
 const ESM_DECLARED_EXPORT =
 	/^export\s+(?:declare\s+)?(?:async\s+)?(?:function(?:\s*\*\s*|\s+)|(?:const|let|var|class|enum|type|interface)\s+)([A-Za-z_$][\w$]*)/gm;

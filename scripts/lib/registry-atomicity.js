@@ -21,7 +21,12 @@ const {
 	walkGit,
 } = require("./shell-parse.js");
 const { commitPathsParse, literal, scanFlags } = require("./shell-words.js");
-const { JS_TEST_FILE } = require("./test-kind.mts");
+const {
+	isCheckerScript,
+	isGuardScript,
+	isProgramPath,
+	JS_TEST_FILE,
+} = require("./test-kind.mts");
 const { isUnder, relativeUnder } = require("./is-under.mts");
 
 const HOST_SETTINGS = ".claude/settings.json";
@@ -274,18 +279,16 @@ function judgePath(p, view, reported) {
 			ctx.log(
 				`git could not read the index entry for ${p} in ${dir} — that path was left unjudged and the commit allowed unchecked`,
 			);
-		if (kept !== false || JS_TEST_FILE.test(p) || !isChecker(p)) return "";
+		if (kept !== false || JS_TEST_FILE.test(p) || !isCheckerScript(p))
+			return "";
 		return judgeCheckerRemoval(base, view);
 	}
 	if (JS_TEST_FILE.test(p)) return "";
-	if (isChecker(p)) return judgeChecker(base, view);
-	if (!/^scripts\/guard-.*\.(?:sh|js|mts)$/.test(p)) return "";
+	if (isCheckerScript(p)) return judgeChecker(base, view);
+	if (!isGuardScript(p)) return "";
 	reported.add(base);
 	return judgeGuard(base, view);
 }
-
-/** @param {string} p */
-const isChecker = (p) => /^scripts\/check-.*\.(?:js|mts)$/.test(p);
 
 /**
  * @param {LandingAt} at
@@ -770,19 +773,21 @@ function callerSurfaces(view) {
 	const out = CALLER_HOOKS.map((h) => `.husky/${h}`).filter((p) =>
 		repo.isFile(p),
 	);
-	const listed = (/** @type {string} */ d, /** @type {RegExp} */ re) =>
+	const listed = (
+		/** @type {string} */ d,
+		/** @type {(p: string) => boolean} */ keep,
+	) =>
 		repo
 			.list(d)
-			.filter((n) => re.test(n))
 			.sort()
 			.map((n) => `${d}/${n}`)
-			.filter((p) => repo.isFile(p));
-	out.push(...listed(".github/workflows", /\.yml$/));
-	out.push(...listed(".github/workflows", /\.yaml$/));
+			.filter((p) => keep(p) && repo.isFile(p));
+	out.push(...listed(".github/workflows", (p) => p.endsWith(".yml")));
+	out.push(...listed(".github/workflows", (p) => p.endsWith(".yaml")));
 	const { regFile } = view.registries();
 	if (repo.isFile(regFile)) out.push(regFile);
 	for (const d of ["scripts", "scripts/lib"])
-		out.push(...listed(d, /\.(?:js|mts|sh)$/));
+		out.push(...listed(d, isProgramPath));
 	return out;
 }
 

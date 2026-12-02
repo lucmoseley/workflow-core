@@ -21,6 +21,7 @@ import { isDead } from "./lib/process-fixture";
 import { REGENERATED_FILES } from "./lib/regenerated-files.js";
 import { escapeRe } from "./lib/regex-group.mts";
 import { runInProcess } from "./lib/run-in-process.js";
+import { stripNodeExt } from "./lib/test-kind.mts";
 
 const temps = registerTempCleanup();
 
@@ -98,8 +99,7 @@ const buildStub = (script: string) => {
 	const kind = script.endsWith(".mts") ? "esm" : "cjs";
 	return STUB_HEAD[kind] + STUB_BODY + STUB_TAIL[kind];
 };
-const gateId = (script: string) =>
-	path.basename(script).replace(/\.(?:js|mts)$/, "");
+const gateId = (script: string) => stripNodeExt(path.basename(script));
 
 const baseRepo = defineTemplate((dir) => {
 	const git = (...args: string[]) =>

@@ -4,7 +4,11 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { worktreeRoot } = require("./lib/host-root.js");
 const { guardKeys } = require("./lib/guard-fires.js");
-const { JS_TEST_FILE } = require("./lib/test-kind.mts");
+const {
+	isCheckerScript,
+	isGuardScript,
+	isProgramPath,
+} = require("./lib/test-kind.mts");
 const {
 	CANARY_COMMAND,
 	HOST_SETTINGS,
@@ -55,14 +59,14 @@ function readJson(ctx, root, rel) {
 
 /**
  * @param {string} root
- * @param {RegExp} re
+ * @param {(rel: string) => boolean} keep
  */
-function readScriptsMatching(root, re) {
+function readScriptsMatching(root, keep) {
 	const dir = path.join(root, "scripts");
 	return fs.existsSync(dir)
 		? fs
 				.readdirSync(dir)
-				.filter((f) => re.test(f) && !JS_TEST_FILE.test(f))
+				.filter((f) => keep(`scripts/${f}`))
 				.sort()
 		: [];
 }
@@ -72,20 +76,20 @@ function readScriptsMatching(root, re) {
  * @returns {Record<string, string>}
  */
 function readCallerSources(root) {
-	/** @param {string} sub @param {RegExp} re */
-	const readMatchingEntries = (sub, re) =>
+	/** @param {string} sub @param {(rel: string) => boolean} keep */
+	const readMatchingEntries = (sub, keep) =>
 		fs.existsSync(path.join(root, sub))
 			? fs
 					.readdirSync(path.join(root, sub))
-					.filter((f) => re.test(f))
 					.map((f) => `${sub}/${f}`)
+					.filter(keep)
 			: [];
 	const rels = [
 		...R.CALLER_HOOKS.map((h) => `.husky/${h}`),
 		ownHooksFile(root),
-		...readMatchingEntries(".github/workflows", /\.ya?ml$/),
-		...readMatchingEntries("scripts", /\.(js|mts|sh)$/),
-		...readMatchingEntries("scripts/lib", /\.(js|mts|sh)$/),
+		...readMatchingEntries(".github/workflows", (rel) => /\.ya?ml$/.test(rel)),
+		...readMatchingEntries("scripts", isProgramPath),
+		...readMatchingEntries("scripts/lib", isProgramPath),
 	];
 	/** @type {Record<string, string>} */
 	const out = {};
@@ -299,7 +303,7 @@ const SPEC = {
 			ctx,
 			"GUARD",
 			R.guardFaults({
-				guards: readScriptsMatching(root, /^guard-.+\.(sh|js|mts)$/),
+				guards: readScriptsMatching(root, isGuardScript),
 				regs,
 				elsewhere: registry.registeredElsewhere,
 				exists: carried,
@@ -309,7 +313,7 @@ const SPEC = {
 			ctx,
 			"CHECKER",
 			R.checkerFaults({
-				checkers: readScriptsMatching(root, /^check-.+\.(?:js|mts)$/),
+				checkers: readScriptsMatching(root, isCheckerScript),
 				callers: readCallerSources(root),
 				runByStatusRow: readStatusRowCheckers(ctx, root),
 				elsewhere: registry.calledElsewhere,

@@ -9,7 +9,7 @@ const {
 	IMPLICIT_MANIFEST,
 	implicitRowIn,
 } = require("./registry-anchors-file.js");
-const { isJsExt, JS_EXT_SOURCE } = require("./test-kind.mts");
+const { isJsPath, PROGRAM_EXT_SOURCE } = require("./test-kind.mts");
 const { isTreeMember } = require("./tree-members.js");
 
 // guess, #4901
@@ -95,9 +95,7 @@ function readOptsIn(base) {
  */
 function isDep(edge) {
 	if (edge.kind === "require" || edge.kind === "import")
-		return (
-			edge.to.startsWith("scripts/lib/") && isJsExt(path.posix.extname(edge.to))
-		);
+		return edge.to.startsWith("scripts/lib/") && isJsPath(edge.to);
 	if (edge.kind === "source") return edge.to.split("/").includes("lib");
 	return edge.kind !== "run" || edge.to.startsWith("scripts/");
 }
@@ -106,7 +104,7 @@ const RUNS_GATES_RE = new RegExp(
 	`${COMMENT_LEAD}RUNS:[ \\t]*gates\\s*[—:-]\\s*\\S`,
 );
 const NAMED_SCRIPT_RE = new RegExp(
-	String.raw`\bscripts\/[\w./-]+(?:${JS_EXT_SOURCE}|\.sh)\b`,
+	String.raw`\bscripts\/[\w./-]+${PROGRAM_EXT_SOURCE}\b`,
 	"g",
 );
 

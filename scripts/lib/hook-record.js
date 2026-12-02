@@ -3,6 +3,7 @@ const path = require("node:path");
 const { readJsonl } = require("./jsonl.js");
 const { markersDir } = require("./marker-root.js");
 const { isSafeId } = require("./safe-id.js");
+const { stripNodeExt } = require("./test-kind.mts");
 
 /**
  * @typedef {{hook_event_name?: string, last_assistant_message?: unknown, stop_hook_active?: unknown}} HookPayload
@@ -62,7 +63,7 @@ function guardName(argv1 = process.argv[1] || "") {
  * @returns {string}
  */
 function normaliseGuardName(name) {
-	return String(name).replace(/\.(js|cjs|mjs)$/, "");
+	return stripNodeExt(String(name));
 }
 
 /**

@@ -7,7 +7,7 @@ const { isUnder } = require("./lib/is-under.mts");
 const { escapeRe, requiredGroup } = require("./lib/regex-group.mts");
 const { worktreeRoot } = require("./lib/host-root.js");
 const { readHookCode } = require("./lib/hook-code.js");
-const { isJsExt } = require("./lib/test-kind.mts");
+const { isJsExt, isJsPath } = require("./lib/test-kind.mts");
 const { isApparatus } = require("./lib/suite-apparatus.js");
 const { segmentTailMatches } = require("./lib/line-scan.js");
 const { blankComments } = require("./lib/strip-comments.js");
@@ -647,7 +647,7 @@ function readImportableConstants(root, scanned) {
 	/** @type {Set<string>} */
 	const importable = new Set();
 	for (const rel of scanned) {
-		if (!isJsExt(path.extname(rel)) || isApparatus(rel)) continue;
+		if (!isJsPath(rel) || isApparatus(rel)) continue;
 		ignoreFailure(() => {
 			const text = blankComments(fs.readFileSync(path.join(root, rel), "utf8"));
 			for (const name of coreConstants(text)) importable.add(name);

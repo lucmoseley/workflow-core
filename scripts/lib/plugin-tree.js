@@ -89,12 +89,7 @@ const MOD_STANDALONE_CONFIG =
 const MOD_CONTRACT = /^\.claude\/skills\/([^/]+)\/types\/index\.d\.ts$/;
 const HOST_CONTRACT = "types/index.d.ts";
 const ENGINE = "claude-code";
-const TYPE_ONLY_IMPORT =
-	/\bimport\s+type\s+(?:\{[^}]*\}|[\w$]+|\*\s+as\s+[\w$]+)\s+from\s+["'][^"']+["'];?/g;
-const TYPE_ONLY_ENGINE = new RegExp(
-	`\\bimport\\s+type\\s+(?:\\{[^}]*\\}|[\\w$]+|\\*\\s+as\\s+[\\w$]+)\\s+from\\s+["']${ENGINE}["']`,
-	"g",
-);
+const FROM_ENGINE = new RegExp(`\\bfrom\\s*["']${ENGINE}["']`);
 const SKIPPED_DIRS = new Set(["__pycache__", "fixtures", "node_modules"]);
 const REWRITTEN = /^\.claude\/skills\/.*\.md$/;
 const SKIPPED_FILE =
@@ -143,12 +138,13 @@ function rewriteBody(body, { root, skillDir }) {
  * @returns {string[]}
  */
 function packageRequires(source, typeStripped) {
+	const { stripTypeOnly, typeOnlyStatements } = require("./local-requires.js");
 	const found = [];
 	const lines = source
 		.split("\n")
 		.filter((line) => !JS_COMMENT_LINE.test(line))
 		.join("\n");
-	const code = typeStripped ? lines.replace(TYPE_ONLY_IMPORT, "") : lines;
+	const code = typeStripped ? stripTypeOnly(lines) : lines;
 	for (const m of code.matchAll(JS_SPEC)) {
 		const name = jsSpecifier(m);
 		if (!/^(@[\w.-]+\/)?[\w-][\w.-]*(\/[\w.-]+)*$/.test(name)) continue;
@@ -156,7 +152,9 @@ function packageRequires(source, typeStripped) {
 		found.push(name);
 	}
 	const engine = found.filter((name) => name === ENGINE).length;
-	return engine > 0 && engine === [...code.matchAll(TYPE_ONLY_ENGINE)].length
+	return engine > 0 &&
+		engine ===
+			typeOnlyStatements(code).filter((s) => FROM_ENGINE.test(s)).length
 		? found.filter((name) => name !== ENGINE)
 		: found;
 }

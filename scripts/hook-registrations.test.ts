@@ -11,6 +11,7 @@ import {
 	registrationsOf,
 } from "./lib/hook-wiring";
 import { spellSiblingTestsIfUntested } from "./lib/registrations.js";
+import { isGuardScript } from "./lib/test-kind.mts";
 
 // code-edges loads: ../.claude/settings.json
 
@@ -571,8 +572,7 @@ describe("hook registrations", () => {
 		.split("\n")
 		.filter(
 			(f) =>
-				/^guard-[^/]+\.(sh|js)$/.test(f) &&
-				fs.existsSync(path.join(__dirname, f)),
+				isGuardScript(`scripts/${f}`) && fs.existsSync(path.join(__dirname, f)),
 		);
 
 	it("scripts/guard-*.{sh,js} actually exist to enumerate", () => {

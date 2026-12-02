@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 import { isApparatus } from "./lib/suite-apparatus.js";
-import { isJsExt } from "./lib/test-kind.mts";
+import { isJsPath } from "./lib/test-kind.mts";
 
 const REPO = path.resolve(__dirname, "..");
 
@@ -134,7 +134,7 @@ afterAll(() => {
 });
 
 const isSeamCaller = (rel: string): boolean => {
-	if (!isJsExt(path.extname(rel)) || isApparatus(rel)) return false;
+	if (!isJsPath(rel) || isApparatus(rel)) return false;
 	const text = fs.readFileSync(path.join(REPO, rel), "utf8");
 	return /(?:require\(|from )["']\.(?:\/lib)?\/host-root(?:\.js)?["']/.test(
 		text,

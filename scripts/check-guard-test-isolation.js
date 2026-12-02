@@ -4,10 +4,10 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { readTrackedScripts } = require("./lib/tracked-scripts.js");
 const {
-	isJsExt,
+	isJsPath,
 	isJsTestFile,
 	isTestKind,
-	JS_EXT_SOURCE,
+	PROGRAM_EXT_SOURCE,
 } = require("./lib/test-kind.mts");
 const { inertSpans } = require("./lib/js-lex.js");
 
@@ -26,7 +26,7 @@ const INTERPRETER =
 
 const NODE_INTERPRETER = /^(process\.execPath|"node")$/;
 
-const GUARD_PATH = String.raw`"([\w./-]+(?:\.sh|${JS_EXT_SOURCE}))"`;
+const GUARD_PATH = String.raw`"([\w./-]+${PROGRAM_EXT_SOURCE})"`;
 const GUARD_LITERAL = new RegExp(GUARD_PATH);
 
 const isTestOrTsHelper = (/** @type {string} */ rel) =>
@@ -53,7 +53,7 @@ function hasFailOpenLogging(root, rel, cache, seen = new Set()) {
 		return false;
 	}
 	const scan = { root, cache, seen };
-	const answer = isNodeFile(rel)
+	const answer = isJsPath(rel)
 		? ENTRY_LOGGERS.includes(rel) ||
 			(path.posix.dirname(rel) === "scripts" && hasLogErrorCall(rel, text)) ||
 			hasLoggingDependency(rel, text, ["require", "import"], scan)
@@ -63,9 +63,6 @@ function hasFailOpenLogging(root, rel, cache, seen = new Set()) {
 	cache.set(rel, answer);
 	return answer;
 }
-
-const isNodeFile = (/** @type {string} */ rel) =>
-	isJsExt(path.posix.extname(rel));
 
 const ENTRY_LOGGERS = [
 	"scripts/lib/entry-input.js",
@@ -107,7 +104,7 @@ function resolveGuard(/** @type {string} */ root, /** @type {string} */ name) {
 	const base = path.basename(name);
 	const dir = path.posix.dirname(name);
 	let candidates = [`scripts/${base}`, `scripts/lib/${base}`];
-	if (isNodeFile(name))
+	if (isJsPath(name))
 		candidates =
 			["", ".", "..", "scripts"].includes(dir) || dir.endsWith("/scripts")
 				? [`scripts/${base}`]
@@ -166,7 +163,7 @@ function readSpawn(
 }
 
 const onlyEntries = (/** @type {Map<string, string>} */ bound) =>
-	new Map([...bound].filter(([, rel]) => isNodeFile(rel)));
+	new Map([...bound].filter(([, rel]) => isJsPath(rel)));
 
 function readCall(
 	/** @type {string} */ arg,
@@ -380,7 +377,7 @@ function guardsOf(
 	);
 	if (isHelper && spawned.opaque) {
 		for (const g of scan.handed.get(rel) ?? [])
-			if (!spawned.opaqueNode || isNodeFile(g)) guards.add(g);
+			if (!spawned.opaqueNode || isJsPath(g)) guards.add(g);
 	}
 	return guards;
 }

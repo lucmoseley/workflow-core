@@ -2,11 +2,13 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { requiredGroup } = require("./regex-group.mts");
 const { orFallback } = require("./caught.js");
+const { JS_EXT_SOURCE } = require("./test-kind.mts");
 
 const SPAN_RE = /`([^`]+)`/g;
 const LINE_PIN_RE = /^([\w./\-[\]]*):(\d+)(?:-(\d+))?$/;
-const PATH_RE =
-	/^[\w./\-[\]]+\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs|sh|md|json|ya?ml|py|html)$/;
+const PATH_RE = new RegExp(
+	String.raw`^[\w./\-[\]]+(?:${JS_EXT_SOURCE}|\.(?:sh|md|json|ya?ml|py|html))$`,
+);
 const QUOTE_RE = /\*"([^"]*)"\*/g;
 
 /**
