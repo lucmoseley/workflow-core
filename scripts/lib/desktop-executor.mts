@@ -104,6 +104,24 @@ const ROWS: Record<string, Record<string, "string" | "number">> = {
 	targetChain: {},
 };
 
+const OWED: Record<string, string[]> = {
+	dpi: ["awareness"],
+	windows: ["windows"],
+	startApps: ["appIds"],
+	facts: ["process", "className", "childIds", "focusChain"],
+	tree: ["elements", "truncated"],
+	capture: ["width", "height"],
+	input: ["done", "stopped", "restored"],
+	focus: ["focused"],
+};
+
+function owedFields(request: Record<string, unknown>) {
+	const owed = OWED[String(request.op)] ?? [];
+	return request.op === "facts" && request.path !== undefined
+		? [...owed, "targetChain"]
+		: owed;
+}
+
 const present = (reply: OkReply, table: Record<string, unknown>) =>
 	Object.entries(table).filter(([k]) => reply[k] !== undefined);
 
@@ -114,7 +132,12 @@ function checkList(v: unknown, field: string, kind: string) {
 		);
 }
 
-function parseExecReply(reply: OkReply): ExecReply {
+function parseExecReply(reply: OkReply, owed: string[]): ExecReply {
+	const missing = owed.filter((k) => reply[k] === undefined);
+	if (missing.length > 0)
+		throw malformedAnswerError(
+			`the executor's reply has no ${missing.join(", ")}`,
+		);
 	for (const [k, kind] of present(reply, SCALARS))
 		if (typeof reply[k] !== kind)
 			throw malformedAnswerError(`the executor's ${k} is not a ${kind}`);
@@ -139,7 +162,7 @@ export async function callExecutor(
 ): Promise<ExecReply> {
 	const reply = await executor.call(request);
 	if (!reply.ok) throw new Error(reply.error);
-	return parseExecReply(reply);
+	return parseExecReply(reply, owedFields(request));
 }
 
 function parseReply(block: string): Reply {
