@@ -5,8 +5,8 @@ import {
 	ghServe,
 	LINK_READ_FAKE,
 	RECORDED_SHAPES,
-} from "./gh-fake";
-import { installGhStubServer } from "./gh-stub";
+} from "./gh-fake.ts";
+import { installGhStubServer } from "./gh-stub.ts";
 
 export const NEW = 561;
 export const NEW_ID = 987_654;

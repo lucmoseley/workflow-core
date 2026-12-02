@@ -9,8 +9,8 @@ import {
 import { tmpdir } from "node:os";
 import path, { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { runInProcess } from "./lib/run-in-process";
-import { buildBashCall, buildToolCall } from "./lib/transcript-testkit";
+import { runInProcess } from "./lib/run-in-process.js";
+import { buildBashCall, buildToolCall } from "./lib/transcript-testkit.ts";
 
 const SCRIPT = path.resolve(__dirname, "lost-deny-rates.js");
 

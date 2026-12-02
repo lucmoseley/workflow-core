@@ -4,10 +4,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { buildJournalLine, writeJournalctl } from "./lib/journalctl-fake";
-import { type LoginctlAnswers, writeLoginctl } from "./lib/loginctl-fake";
+import { buildJournalLine, writeJournalctl } from "./lib/journalctl-fake.ts";
+import { type LoginctlAnswers, writeLoginctl } from "./lib/loginctl-fake.ts";
 import { runInProcess } from "./lib/run-in-process.js";
-import { writeSystemctl } from "./lib/systemctl-fake";
+import { writeSystemctl } from "./lib/systemctl-fake.ts";
 import { copyLibs, readProgramLibs } from "./lib-closure-fixture.js";
 
 const SCRIPT = path.resolve(__dirname, "install-refill-boot-unit.js");

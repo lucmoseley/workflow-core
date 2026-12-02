@@ -3,9 +3,9 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { defineTemplate, mkScratchDir } from "./git-fixture";
+import { defineTemplate, mkScratchDir } from "./git-fixture.ts";
 import { readOwnPaths } from "./own-work.js";
-import { present } from "./present-testkit";
+import { present } from "./present-testkit.ts";
 
 const readPresentPaths = (...args: Parameters<typeof readOwnPaths>) =>
 	present(readOwnPaths(...args));

@@ -3,7 +3,7 @@
 import path from "node:path";
 import { expect, it } from "vitest";
 import { fakeSymbolicName, fakeTreeClassifier } from "./git-tree-fake.js";
-import { fakeKitContext } from "./kit-context-fake";
+import { fakeKitContext } from "./kit-context-fake.ts";
 import { decide } from "./lander-on-push.js";
 
 const REPO = "/repo";

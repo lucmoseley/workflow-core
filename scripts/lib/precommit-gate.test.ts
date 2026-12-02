@@ -5,14 +5,19 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { commandPath } from "./command-path-testkit";
-import { defineCommitFixture } from "./hook-cost-testkit";
+import { commandPath } from "./command-path-testkit.ts";
+import { defineCommitFixture } from "./hook-cost-testkit.ts";
 import {
 	registerTempCleanup,
 	stagedRepo,
 	writeFiles,
-} from "./precommit-gate-harness";
-import { CORE_ROOT, LIB, LIB_COMMANDS, ROOT } from "./precommit-gate-testkit";
+} from "./precommit-gate-harness.js";
+import {
+	CORE_ROOT,
+	LIB,
+	LIB_COMMANDS,
+	ROOT,
+} from "./precommit-gate-testkit.ts";
 import { shellQuote } from "./sh-quote.mts";
 
 const temps = registerTempCleanup();

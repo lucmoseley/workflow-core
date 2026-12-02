@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { ANSWERS } from "./push-review-fake.js";
-import { code, PAST_FLOOR, reviewFixture } from "./push-review-fixture";
+import { code, PAST_FLOOR, reviewFixture } from "./push-review-fixture.ts";
 
 const { f, commitBy, marker, declareRls, owed } = reviewFixture();
 

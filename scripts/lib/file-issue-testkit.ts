@@ -1,17 +1,17 @@
 import fs from "node:fs";
 import path from "node:path";
 import { vi } from "vitest";
-import { freshSandbox, issueClaims } from "./arbiter-testkit";
+import { freshSandbox, issueClaims } from "./arbiter-testkit.ts";
 import { type FileIssuePorts, fileIssue } from "./file-issue-core.js";
-import { fileIssueGh, NEW } from "./file-issue-gh-fake";
-import { answerLink } from "./file-issue-link-fake";
+import { fileIssueGh, NEW } from "./file-issue-gh-fake.ts";
+import { answerLink } from "./file-issue-link-fake.ts";
 import { readGateWrite } from "./gate-judge.js";
-import type { StubGh } from "./gh-stub";
-import { ORIGINS } from "./issue-origin";
-import { MARKERS_REL } from "./marker-root";
-import { runInProcess } from "./run-in-process";
+import type { StubGh } from "./gh-stub.ts";
+import { ORIGINS } from "./issue-origin.js";
+import { MARKERS_REL } from "./marker-root.js";
+import { runInProcess } from "./run-in-process.js";
 import { shellQuote } from "./sh-quote.mts";
-import { TAKES_VALUES } from "./takes-label";
+import { TAKES_VALUES } from "./takes-label.js";
 
 export const SCRIPT = path.resolve(__dirname, "..", "file-issue.js");
 export const ME = "sess-me";

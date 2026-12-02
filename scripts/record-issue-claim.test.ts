@@ -4,18 +4,18 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { readFailOpenLog } from "./guard-log-fixture";
+import { readFailOpenLog } from "./guard-log-fixture.ts";
 import {
 	core,
 	freshSandbox,
 	gitRepo,
 	listedClaims,
-} from "./lib/arbiter-testkit";
+} from "./lib/arbiter-testkit.ts";
 import {
 	buildBashPayload,
 	guardOutput,
 	readHookLines,
-} from "./lib/pretool-guard-testkit";
+} from "./lib/pretool-guard-testkit.ts";
 
 const SCRIPT = "scripts/record-issue-claim.js";
 const LINES = readHookLines("hooks/hooks.json", SCRIPT);

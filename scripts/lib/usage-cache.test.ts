@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { hasResetPassed, readUsageCache } from "./usage-cache";
+import { hasResetPassed, readUsageCache } from "./usage-cache.js";
 
 let dir: string;
 beforeEach(() => {

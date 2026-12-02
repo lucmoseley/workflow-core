@@ -6,9 +6,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { registerSession } from "./lib/arbiter-testkit.js";
-import { coreFile } from "./lib/core-path-testkit";
+import { coreFile } from "./lib/core-path-testkit.ts";
 import { deadPid } from "./lib/dead-pid-testkit.ts";
-import { defineTemplate } from "./lib/git-fixture";
+import { defineTemplate } from "./lib/git-fixture.ts";
 import {
 	FILED_DIR,
 	markerName,
@@ -21,7 +21,7 @@ import {
 	breakCanaryPath,
 	editSettings,
 	seedCanary,
-} from "./lib/settings-lockout-testkit";
+} from "./lib/settings-lockout-testkit.ts";
 
 const SCRIPT = path.resolve(__dirname, "session-checkout.js");
 const HOUR = 60 * 60_000;

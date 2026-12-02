@@ -1,15 +1,15 @@
 import fs from "node:fs";
 import { afterEach, beforeEach } from "vitest";
-import type { Sandbox } from "./arbiter-testkit";
-import { makeProcRoot } from "./proc-fake";
+import type { Sandbox } from "./arbiter-testkit.ts";
+import { makeProcRoot } from "./proc-fake.ts";
 import { ENTRIES, parseArgs } from "./rescue-cli.js";
-import { createRescuePorts } from "./rescue-ports-fake";
+import { createRescuePorts } from "./rescue-ports-fake.ts";
 import {
 	buildHolderRow,
 	type Row,
 	type Run,
 	rescueKit,
-} from "./rescue-testkit";
+} from "./rescue-testkit.ts";
 
 const isEntry = (sub: string): sub is keyof typeof ENTRIES =>
 	Object.hasOwn(ENTRIES, sub);

@@ -4,9 +4,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { defineTemplate } from "./git-fixture";
+import { defineTemplate } from "./git-fixture.ts";
 import { readWholeRuns } from "./lander-run-record.js";
-import { chargeMb as launchChargeMb } from "./launch-charge";
+import { chargeMb as launchChargeMb } from "./launch-charge.js";
 import { localTester, readLiveLanders } from "./local-tester.js";
 import { markersDir } from "./marker-root.js";
 import { writePsStub } from "./ps-stub.js";
@@ -15,9 +15,9 @@ import { shellQuote } from "./sh-quote.mts";
 import { EARLYOOM_FLOOR_MB, rungMb } from "./suite-ladder.js";
 import { queueSeat } from "./suite-queue.js";
 import { suiteSlot } from "./suite-slot.js";
-import { admitted } from "./suite-slot-fake";
+import { admitted } from "./suite-slot-fake.ts";
 import { LANDER_WORKTREE } from "./worktree-dirs.js";
-import { restoreStderr, spyStderr } from "./write-fd-testkit";
+import { restoreStderr, spyStderr } from "./write-fd-testkit.ts";
 
 const BATCH0 = { kind: "batch", slot: 0 } as const;
 

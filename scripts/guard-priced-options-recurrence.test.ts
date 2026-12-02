@@ -4,14 +4,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { readStopGuardReason } from "./lib/stop-guard-testkit";
+import { readStopGuardReason } from "./lib/stop-guard-testkit.ts";
 import {
 	buildBashCall,
 	failOpenLog,
 	researchCalls,
 	transcriptRecords,
 	writeTranscript,
-} from "./lib/transcript-testkit";
+} from "./lib/transcript-testkit.ts";
 
 const GUARD = path.join(__dirname, "guard-priced-options.js");
 const { reset, founder } = transcriptRecords("2026-11-26T10:00:00Z");

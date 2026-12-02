@@ -5,8 +5,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { freshSandbox } from "./arbiter-testkit";
-import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
+import { freshSandbox } from "./arbiter-testkit.ts";
+import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit.ts";
 
 let dir: string;
 let repo: string;

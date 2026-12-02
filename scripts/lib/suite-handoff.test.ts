@@ -2,8 +2,8 @@
 
 import fs from "node:fs";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
-import { mkScratchDir } from "./git-fixture";
-import { carrying } from "./proc-fake";
+import { mkScratchDir } from "./git-fixture.ts";
+import { carrying } from "./proc-fake.ts";
 import {
 	fillRunReport,
 	launchEnv,

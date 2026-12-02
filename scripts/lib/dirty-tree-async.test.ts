@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readDirtyTrackedAsync } from "./dirty-tree-async.js";
-import { defineTemplate } from "./git-fixture";
+import { defineTemplate } from "./git-fixture.ts";
 
 let dir: string;
 const made: string[] = [];

@@ -1,7 +1,7 @@
 import type { AgentInfo, AgentStatus, On, TurnStepChunk } from "claude-code";
 import type { Engine, Mounted, Plugin } from "claude-code/testing";
 import { describe, expect, mock, test } from "claude-code/testing";
-import { register } from "../hooks/register";
+import { register } from "../hooks/register.tsx";
 
 const TICK = 5000;
 const CWD = "/repo";

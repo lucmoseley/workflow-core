@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { COPY_WHY } from "./bg-resume-fake";
+import { COPY_WHY } from "./bg-resume-fake.ts";
 import { RESUME_CAP } from "./block-act.js";
 import {
 	hasTurnedSince,
@@ -15,7 +15,7 @@ import {
 	BOOT_UNREAD_PROMPT,
 	IDLE_PROMPT,
 } from "./loop-prompts.js";
-import { NET_PROBE_OFFLINE_LINE } from "./net-probe-fake";
+import { NET_PROBE_OFFLINE_LINE } from "./net-probe-fake.ts";
 import { isHeld } from "./refill-block-core.js";
 import {
 	actOnBlocks,
@@ -44,7 +44,7 @@ import {
 	MIN,
 	NO_HOLD,
 	NOW,
-} from "./refill-blocks-fixture";
+} from "./refill-blocks-fixture.ts";
 import { actOnLimits } from "./refill-limits.js";
 import { judgedLaunches } from "./refill-loop.js";
 

@@ -2,9 +2,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { writeAdopterCheckout } from "./lib/claim-store-testkit";
+import { writeAdopterCheckout } from "./lib/claim-store-testkit.ts";
 import { commandOf, issuesIn } from "./lib/dispatch-ledger.js";
-import { GH_NOT_FOUND } from "./lib/gh-fake";
+import { GH_NOT_FOUND } from "./lib/gh-fake.ts";
 import {
 	CALL_LOG,
 	daysAgo,
@@ -16,10 +16,10 @@ import {
 	restCalls,
 	run,
 	WITA_OFFSET_MS,
-} from "./lib/pick-next-testkit";
-import { present } from "./lib/present-testkit";
+} from "./lib/pick-next-testkit.ts";
+import { present } from "./lib/present-testkit.ts";
 import type { RetroLaunch } from "./lib/retro-bundles.js";
-import { runInProcess } from "./lib/run-in-process";
+import { runInProcess } from "./lib/run-in-process.js";
 import { read as readSelectionMarker } from "./lib/selection-marker.js";
 import { buildRowPrompt } from "./lib/unclosed-launch.js";
 import { bodyHash, writeEntry } from "./lib/write-set-cache.js";

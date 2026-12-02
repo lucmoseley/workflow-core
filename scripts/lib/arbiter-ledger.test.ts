@@ -15,7 +15,7 @@ import {
 	live,
 	registerSession,
 	store,
-} from "./arbiter-testkit";
+} from "./arbiter-testkit.ts";
 import { ignoreFailure } from "./caught.js";
 
 const sb = freshSandbox();

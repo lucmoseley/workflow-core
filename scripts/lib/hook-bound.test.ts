@@ -5,8 +5,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { defineTemplate, initGitRepo } from "./git-fixture";
-import { isGroupDead } from "./process-fixture";
+import { defineTemplate, initGitRepo } from "./git-fixture.ts";
+import { isGroupDead } from "./process-fixture.ts";
 
 const ROOT = path.join(__dirname, "..", "..");
 const SOURCE_LINE = `[ ! -r "\${WFC_PLUGIN_ROOT:-$(dirname "$0")/..}/scripts/lib/hook-bound.sh" ] || . "\${WFC_PLUGIN_ROOT:-$(dirname "$0")/..}/scripts/lib/hook-bound.sh"`;

@@ -18,7 +18,7 @@ import {
 	SELF_PLUGIN_HOOKS,
 	selfPluginSetup,
 } from "./core-hooks.js";
-import { defineTemplate } from "./git-fixture";
+import { defineTemplate } from "./git-fixture.ts";
 
 const CANARY = path.resolve(__dirname, "..", "self-plugin-canary.sh");
 

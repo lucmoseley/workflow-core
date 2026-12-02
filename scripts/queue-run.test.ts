@@ -10,17 +10,17 @@ import {
 	defineTemplate,
 	emptyRepoTemplate,
 	mkScratchDir,
-} from "./lib/git-fixture";
+} from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
-import { chargeMb as launchChargeMb } from "./lib/launch-charge";
+import { chargeMb as launchChargeMb } from "./lib/launch-charge.js";
 import { noop } from "./lib/noop.js";
 import { armTripwire, gateTripwire } from "./lib/peak-tripwire.js";
-import { writeCwd } from "./lib/proc-fake";
-import { writePsStub } from "./lib/ps-stub";
+import { writeCwd } from "./lib/proc-fake.ts";
+import { writePsStub } from "./lib/ps-stub.ts";
 import { runInProcessAsync } from "./lib/run-in-process.js";
 import { readRunFiles } from "./lib/run-memory.js";
-import { WHOLE_SUITE_WORKERS, weighCarried } from "./lib/suite-bounded";
-import { rungMb, suiteRungMb } from "./lib/suite-ladder";
+import { WHOLE_SUITE_WORKERS, weighCarried } from "./lib/suite-bounded.js";
+import { rungMb, suiteRungMb } from "./lib/suite-ladder.js";
 import { SUITE_NOT_RUN_EXIT } from "./lib/suite-output.js";
 import type { GateDenial } from "./lib/suite-queue.js";
 import { readStartTimeOf } from "./lib/suite-queue.js";

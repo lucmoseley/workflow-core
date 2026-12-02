@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Kill, TestRun } from "./earlyoom-kills.js";
 import type { IncidentReader, RunReader } from "./peak-tripwire.js";
 import { armTripwire, gateTripwire, readTripwire } from "./peak-tripwire.js";
-import { present } from "./present-testkit";
+import { present } from "./present-testkit.ts";
 import type { RunFile } from "./run-memory.js";
 
 const T0 = Date.parse("2026-11-17T03:00:00Z");

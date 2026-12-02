@@ -71,7 +71,7 @@ const TRIGGERS = {
 	"test-time-seam": TEST_WRITE,
 	"test-reads-visible": TEST_WRITE,
 	"ts-module-load":
-		"a commit raising a touched `.ts` file's count of untyped or hand-shaped module loads, at `.husky/pre-commit`",
+		"a commit raising a touched `.ts` file's count of untyped, hand-shaped, mismatched or extensionless module loads, at `.husky/pre-commit`",
 	"hot-path-cost":
 		"a `Write`, `Edit` or `NotebookEdit` to a hot-path program or a hook registration",
 

@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { installGhStubServer } from "./lib/gh-stub";
+import { installGhStubServer } from "./lib/gh-stub.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = resolve(__dirname, "suite-timings.js");

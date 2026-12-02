@@ -4,7 +4,7 @@ import type * as Ts from "typescript";
 
 type Typescript = typeof Ts;
 
-type LoadKind = "untyped" | "hand-shaped" | "mismatched";
+type LoadKind = "untyped" | "hand-shaped" | "mismatched" | "extensionless";
 
 interface LoadFinding {
 	readonly line: number;
@@ -23,6 +23,23 @@ const CREATE_REQUIRE = "createRequire";
 
 const isRelative = (spec: string) =>
 	spec.startsWith("./") || spec.startsWith("../");
+
+const EXTENSIONS = new Set([
+	".js",
+	".mjs",
+	".cjs",
+	".ts",
+	".mts",
+	".cts",
+	".jsx",
+	".tsx",
+	".json",
+	".node",
+]);
+
+const isExtensionless = (spec: string) =>
+	(isRelative(spec) || spec === "." || spec === "..") &&
+	!EXTENSIONS.has(path.posix.extname(spec));
 
 function moduleOf(rel: string, spec: string): string {
 	if (isBuiltin(spec)) return spec.startsWith("node:") ? spec : `node:${spec}`;
@@ -174,6 +191,41 @@ function governedSpec(
 	return isBuiltin(arg.text) || isRelative(arg.text) ? arg.text : null;
 }
 
+const isDirectory = (spec: string) =>
+	spec === "." || spec === ".." || spec.endsWith("/");
+
+const spelledForm = (spec: string) => {
+	if (!isExtensionless(spec)) return spec;
+	return isDirectory(spec)
+		? `${spec.replace(/\/$/, "")}/index.<ext>`
+		: `${spec}.<ext>`;
+};
+
+function loadSpecifier(
+	ts: Typescript,
+	node: Ts.Node,
+	governed: string | null,
+): { spec: string; site: Ts.Node } | null {
+	if (
+		(ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+		node.moduleSpecifier &&
+		ts.isStringLiteral(node.moduleSpecifier)
+	)
+		return { spec: node.moduleSpecifier.text, site: node };
+	if (
+		ts.isImportTypeNode(node) &&
+		ts.isLiteralTypeNode(node.argument) &&
+		ts.isStringLiteral(node.argument.literal)
+	)
+		return { spec: node.argument.literal.text, site: node };
+	if (!ts.isCallExpression(node)) return null;
+	const arg = node.arguments[0];
+	if (!arg || !ts.isStringLiteralLike(arg)) return null;
+	if (node.expression.kind === ts.SyntaxKind.ImportKeyword)
+		return { spec: arg.text, site: node };
+	return governed === null ? null : { spec: governed, site: node };
+}
+
 export function moduleLoadFindings(
 	ts: Typescript,
 	rel: string,
@@ -190,31 +242,32 @@ export function moduleLoadFindings(
 	const names = requireNames(ts, file, creators);
 	const out: LoadFinding[] = [];
 	const seen = new Map<string, number>();
+	const record = (kind: LoadKind, spec: string, site: Ts.Node) => {
+		const text = oneLine(site.getText(file));
+		const key = JSON.stringify([kind, spec, text]);
+		const nth = seen.get(key) ?? 0;
+		seen.set(key, nth + 1);
+		const at = file.getLineAndCharacterOfPosition(site.getStart(file));
+		out.push({
+			line: at.line + 1,
+			kind,
+			spec,
+			module: moduleOf(rel, spec),
+			builtin: isBuiltin(spec),
+			text,
+			nth,
+		});
+	};
 	const visit = (node: Ts.Node) => {
 		const spec = governedSpec(ts, node, names, creators);
 		if (spec !== null && ts.isCallExpression(node)) {
-			const builtin = isBuiltin(spec);
 			const judged = judgeLoad(ts, node, spec);
-			const kind = builtin ? "untyped" : judged.kind;
-			if (kind) {
-				const text = oneLine(judged.site.getText(file));
-				const key = JSON.stringify([kind, spec, text]);
-				const nth = seen.get(key) ?? 0;
-				seen.set(key, nth + 1);
-				const at = file.getLineAndCharacterOfPosition(
-					judged.site.getStart(file),
-				);
-				out.push({
-					line: at.line + 1,
-					kind,
-					spec,
-					module: moduleOf(rel, spec),
-					builtin,
-					text,
-					nth,
-				});
-			}
+			const kind = isBuiltin(spec) ? "untyped" : judged.kind;
+			if (kind) record(kind, spec, judged.site);
 		}
+		const load = loadSpecifier(ts, node, spec);
+		if (load && isExtensionless(load.spec))
+			record("extensionless", load.spec, load.site);
 		ts.forEachChild(node, visit);
 	};
 	visit(file);
@@ -225,9 +278,14 @@ const TYPED_REQUIRE_CONDITIONS =
 	"it patches an export another CommonJS file reads, shares module state with a CommonJS file that `require`s the same module, or clears or reads `require.cache`";
 
 export function remedyFor(f: LoadFinding): string {
+	const spec = spelledForm(f.spec);
+	if (f.kind === "extensionless")
+		return isDirectory(f.spec)
+			? `spell the directory's index file, \`"${spec}"\`, <ext> being its own extension`
+			: `write \`"${spec}"\`, <ext> being the loaded file's own extension, or \`"${f.spec}/index.<ext>"\` where \`${f.spec}\` is a directory`;
 	if (f.builtin)
 		return `write \`import … from "${f.module}"\`: a builtin has no CommonJS-instance case`;
-	return `write a named \`import { … } from "${f.spec}"\`, or \`const x: typeof import("${f.spec}") = require("${f.spec}")\` only where the file needs Node's CommonJS instance: ${TYPED_REQUIRE_CONDITIONS}`;
+	return `write a named \`import { … } from "${spec}"\`, or \`const x: typeof import("${spec}") = require("${spec}")\` only where the file needs Node's CommonJS instance: ${TYPED_REQUIRE_CONDITIONS}`;
 }
 
 const KIND_SAYS: Record<LoadKind, string> = {
@@ -236,6 +294,8 @@ const KIND_SAYS: Record<LoadKind, string> = {
 		"types the load with a hand-written shape or an `as` cast, which can drift from the module",
 	mismatched:
 		"annotates it with a `typeof import(...)` naming a different path from the `require`",
+	extensionless:
+		"names a relative module without the file extension §X12 has it spell",
 };
 
 const BUILTIN_SAYS = "loads a Node builtin by `require`, typed or not";

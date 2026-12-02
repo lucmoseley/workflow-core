@@ -1,9 +1,9 @@
 import path from "node:path";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
-import { WHOLE_SUITE_WORKERS } from "./scripts/lib/suite-bounded";
-import { TEST_TIMEOUT_MS, WORKER_HEAP_MB } from "./scripts/lib/test-ceiling";
-import ShardSequencer from "./scripts/vitest-shard-sequencer";
+import { WHOLE_SUITE_WORKERS } from "./scripts/lib/suite-bounded.js";
+import { TEST_TIMEOUT_MS, WORKER_HEAP_MB } from "./scripts/lib/test-ceiling.js";
+import ShardSequencer from "./scripts/vitest-shard-sequencer.ts";
 
 export default defineConfig({
 	cacheDir: ".vite",

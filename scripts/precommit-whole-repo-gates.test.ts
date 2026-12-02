@@ -13,7 +13,7 @@ import {
 	registerTempCleanup,
 	stagedRepo,
 } from "./lib/precommit-gate-harness.js";
-import { buildRepoPorts, ROOT } from "./lib/precommit-gate-testkit";
+import { buildRepoPorts, ROOT } from "./lib/precommit-gate-testkit.ts";
 import { GATES, PROFILE_GATES } from "./lib/precommit-gates.js";
 import { runInProcess } from "./lib/run-in-process.js";
 import { JS_TEST_FILE, siblingTests } from "./lib/test-kind.mts";

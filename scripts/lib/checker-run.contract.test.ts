@@ -2,17 +2,17 @@
 
 import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
-import { freshSandbox } from "./arbiter-testkit";
+import { freshSandbox } from "./arbiter-testkit.ts";
 import { parseEnvelope } from "./check-envelope.js";
 import { runChecker, startChecker } from "./checker-run.js";
 import {
 	CHECKER_ENVELOPES,
 	checkerFake,
 	WSL_UNREAD_ENVELOPE,
-} from "./checker-run-fake";
-import { morningReviewFixture } from "./morning-review-fixture";
-import { present } from "./present-testkit";
-import { WSL_KERNEL, writeOsrelease, writeWsl } from "./wsl-fake";
+} from "./checker-run-fake.ts";
+import { morningReviewFixture } from "./morning-review-fixture.ts";
+import { present } from "./present-testkit.ts";
+import { WSL_KERNEL, writeOsrelease, writeWsl } from "./wsl-fake.ts";
 
 const sb = freshSandbox();
 const { buildRunEnv, seed, wfc } = morningReviewFixture(

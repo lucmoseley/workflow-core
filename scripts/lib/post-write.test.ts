@@ -9,10 +9,10 @@ import {
 	readLockAt,
 	registerSession,
 	store,
-} from "./arbiter-testkit";
-import { defineTemplate, emptyRepoTemplate } from "./git-fixture";
-import { runCore, splitCheckout } from "./guard-core-testkit";
-import { REAL_RUFF } from "./ruff-testkit";
+} from "./arbiter-testkit.ts";
+import { defineTemplate, emptyRepoTemplate } from "./git-fixture.ts";
+import { runCore, splitCheckout } from "./guard-core-testkit.ts";
+import { REAL_RUFF } from "./ruff-testkit.ts";
 import { readRuleText } from "./rule-text.js";
 
 const sb = freshSandbox();

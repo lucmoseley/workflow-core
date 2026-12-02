@@ -3,10 +3,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { sweptMarkers } from "./arbiter-testkit";
+import { sweptMarkers } from "./arbiter-testkit.ts";
 import { foldCached } from "./pass-store.js";
 import { judge } from "./unasked-rerun.js";
-import { rerunFixture, SID } from "./unasked-rerun-fixture";
+import { rerunFixture, SID } from "./unasked-rerun-fixture.ts";
 import { judgeIO } from "./unasked-rerun-io.js";
 import { BASE, fakeIO, HEAD, NEIGHBOUR } from "./unasked-rerun-io-fake.js";
 

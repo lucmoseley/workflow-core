@@ -12,7 +12,7 @@ import {
 	type DesktopScenario,
 	fakeDesktopExecutor,
 	writeDesktopPowershell,
-} from "./desktop-powershell-fake";
+} from "./desktop-powershell-fake.ts";
 import {
 	ADDRESS_BOX_ID,
 	RUN_BOX_ID,
@@ -23,7 +23,7 @@ import {
 	itNamesItsRecorder,
 	type Recording,
 	readRecording,
-} from "./windows-tool-recording-testkit";
+} from "./windows-tool-recording-testkit.ts";
 
 type Reply = Record<string, unknown>;
 interface Answers {

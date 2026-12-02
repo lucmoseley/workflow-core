@@ -10,7 +10,7 @@ import {
 	mkDirOutsideRepo,
 	mkScratchDir,
 	trioTemplate,
-} from "./git-fixture";
+} from "./git-fixture.ts";
 
 const SEAM = path.join(__dirname, "host-root.js");
 

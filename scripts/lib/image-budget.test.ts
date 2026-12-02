@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { runCore, splitCheckout } from "./guard-core-testkit";
+import { runCore, splitCheckout } from "./guard-core-testkit.ts";
 
 let tmp: string;
 let project: string;

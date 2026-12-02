@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { TYPECHECK_ROW } from "./lib/after-commit-notice-host.mts";
 import {
 	buildHookedRepo,
 	heard,
@@ -11,9 +12,11 @@ import {
 	ROOT,
 	SETTLE_MS,
 	tmp,
-} from "./lib/after-commit-testkit";
+	writeTypecheck,
+} from "./lib/after-commit-testkit.ts";
+import { readText } from "./lib/file-read.js";
 import { chargeMb } from "./lib/launch-charge.js";
-import { writePsStub } from "./lib/ps-stub";
+import { writePsStub } from "./lib/ps-stub.ts";
 import { rungMb } from "./lib/suite-ladder.js";
 
 const TSC_HOLDER_PID = 4242;
@@ -42,6 +45,28 @@ describe("the after-commit type-check (#6226)", () => {
 			const said = await heard(repo.bash, "after-commit type-check ran RED at");
 			expect(said).toContain(RED_LINE);
 			expect(repo.stop()).toBeNull();
+		},
+		ONE_RUN_MS,
+	);
+
+	it(
+		"runs the type-check the commit declares when the worktree's config changes mid-run (#6295)",
+		async () => {
+			const repo = buildHookedRepo({
+				typecheck: `echo "${RED_LINE}"; exit 1`,
+				heldChecker: true,
+			});
+
+			const r = repo.commit({ ext: "js" });
+			await repo.started(r.sha);
+			const progress = readText(repo.readRun()?.ledger ?? "");
+			if (progress.state !== "read") throw new Error("no run ledger to read");
+			expect(progress.data).not.toContain(`ran ${TYPECHECK_ROW}`);
+			writeTypecheck(repo.root, "true");
+			repo.open();
+			await repo.finished(r.sha);
+
+			expect(fs.readFileSync(repo.redFile, "utf8")).toContain(RED_LINE);
 		},
 		ONE_RUN_MS,
 	);

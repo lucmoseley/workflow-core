@@ -7,7 +7,7 @@ import {
 	heard,
 	ONE_RUN_MS,
 	TWO_RUNS_MS,
-} from "./lib/after-commit-testkit";
+} from "./lib/after-commit-testkit.ts";
 
 describe("the after-commit run that dies before it claims (#6271)", () => {
 	const brokenPlugin = brokenRunnerPluginPerFile();
@@ -47,12 +47,16 @@ describe("the after-commit run that dies before it claims (#6271)", () => {
 			const first = repo.commit();
 			const second = repo.commit();
 
-			await heard(
+			const said = await heard(
 				repo.bash,
-				`${first.sha.slice(0, 9)} did not finish`,
-				`stub load failure ${first.sha}`,
-				`stub load failure ${second.sha}`,
+				...[first, second].map((r) => `${r.sha.slice(0, 9)} did not finish`),
 			);
+			const noticeFor = (sha: string) =>
+				said
+					.split("The after-commit run for ")
+					.find((n) => n.startsWith(sha.slice(0, 9))) ?? "";
+			for (const r of [first, second])
+				expect(noticeFor(r.sha)).toContain(`stub load failure ${r.sha}`);
 		},
 		TWO_RUNS_MS,
 	);

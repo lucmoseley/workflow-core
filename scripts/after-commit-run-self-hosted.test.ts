@@ -11,7 +11,7 @@ import {
 	MOVED_FILES,
 	ONE_RUN_MS,
 	SETTLE_MS,
-} from "./lib/after-commit-testkit";
+} from "./lib/after-commit-testkit.ts";
 
 describe("the after-commit run in the repo its own code lives in (#6289)", () => {
 	it.each(["committing", "sibling"] as const)(

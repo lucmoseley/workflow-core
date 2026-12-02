@@ -4,17 +4,17 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { readFailOpenRecords } from "./guard-log-fixture";
+import { readFailOpenRecords } from "./guard-log-fixture.ts";
 import { digestOf } from "./lib/census-digest.js";
-import { coreFile, seenFrom } from "./lib/core-path-testkit";
-import { asRecorded, GRAPHQL_FAKE } from "./lib/gh-fake";
-import { installGhServer, stubGhScript } from "./lib/gh-stub";
-import { committedRepoTemplate, defineTemplate } from "./lib/git-fixture";
+import { coreFile, seenFrom } from "./lib/core-path-testkit.ts";
+import { asRecorded, GRAPHQL_FAKE } from "./lib/gh-fake.ts";
+import { installGhServer, stubGhScript } from "./lib/gh-stub.ts";
+import { committedRepoTemplate, defineTemplate } from "./lib/git-fixture.ts";
 import {
 	buildBashPayload,
 	dispatchCoreOutput,
 	guardDirs,
-} from "./lib/pretool-guard-testkit";
+} from "./lib/pretool-guard-testkit.ts";
 import { readRuleText } from "./lib/rule-text.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 

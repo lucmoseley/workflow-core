@@ -9,7 +9,7 @@ import {
 	ONE_RUN_MS,
 	TWO_RUNS_MS,
 	UNTIL_GATE,
-} from "./lib/after-commit-testkit";
+} from "./lib/after-commit-testkit.ts";
 import { readText } from "./lib/file-read.js";
 
 describe("the after-commit run a signal ends", () => {

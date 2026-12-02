@@ -12,11 +12,11 @@ import {
 	listedLocks,
 	live,
 	store,
-} from "./lib/arbiter-testkit";
-import { GRAPHQL_FAKE } from "./lib/gh-fake";
-import { installGhStubServer } from "./lib/gh-stub";
-import { hexShaCommit } from "./lib/hex-sha-fixture";
-import { runInProcess } from "./lib/run-in-process";
+} from "./lib/arbiter-testkit.ts";
+import { GRAPHQL_FAKE } from "./lib/gh-fake.ts";
+import { installGhStubServer } from "./lib/gh-stub.ts";
+import { hexShaCommit } from "./lib/hex-sha-fixture.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 
 const {
 	digestOf,

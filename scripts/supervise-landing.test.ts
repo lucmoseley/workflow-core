@@ -6,9 +6,9 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { readCurrentBootId, readProcStartOf } from "./lib/arbiter-proc.js";
 import { installGhStubServer } from "./lib/gh-stub.js";
-import { defineTemplate } from "./lib/git-fixture";
+import { defineTemplate } from "./lib/git-fixture.ts";
 import { heartbeatWriter } from "./lib/lander-files.js";
-import { OWN_CORE, seedAdopterTree } from "./lib/lander-testkit";
+import { OWN_CORE, seedAdopterTree } from "./lib/lander-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const SUPERVISE = path.resolve(__dirname, "supervise-landing.js");

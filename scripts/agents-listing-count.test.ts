@@ -3,15 +3,15 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { buildAgentsBranch, buildListedRow } from "./lib/agents-stop-fake";
-import { writeClaudeStub } from "./lib/claude-stub";
-import { GH_FAILING_SCRIPT } from "./lib/gh-stub";
-import { buildMeminfo } from "./lib/meminfo-fake";
-import { buildLoadavgLine } from "./lib/proc-fake";
-import { writePsStub } from "./lib/ps-stub";
-import { runInProcess, runInProcessAsync } from "./lib/run-in-process";
+import { buildAgentsBranch, buildListedRow } from "./lib/agents-stop-fake.ts";
+import { writeClaudeStub } from "./lib/claude-stub.ts";
+import { GH_FAILING_SCRIPT } from "./lib/gh-stub.ts";
+import { buildMeminfo } from "./lib/meminfo-fake.ts";
+import { buildLoadavgLine } from "./lib/proc-fake.ts";
+import { writePsStub } from "./lib/ps-stub.ts";
+import { runInProcess, runInProcessAsync } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
-import { buildUsageCache } from "./lib/usage-probe-fake";
+import { buildUsageCache } from "./lib/usage-probe-fake.ts";
 
 const SELF = "agents-listing-count";
 

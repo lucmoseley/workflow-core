@@ -3,8 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, vi } from "vitest";
 import { paths } from "./arbiter-core.js";
-import { defineTemplate } from "./git-fixture";
-import { gitTrimmedIn } from "./repo-tree-testkit";
+import { defineTemplate } from "./git-fixture.ts";
+import { gitTrimmedIn } from "./repo-tree-testkit.ts";
 import { FAIL_STORE, STORE, storePath } from "./test-pass-marker.js";
 import { buildNarrowedCertificate } from "./unasked-rerun-io-fake.js";
 

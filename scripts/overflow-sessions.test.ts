@@ -7,8 +7,8 @@ import {
 	declareOverflowSeat,
 	writeOverflowCheckout,
 	writeUnreadableLedgerCheckout,
-} from "./lib/overflow-launch-fake";
-import { runInProcess } from "./lib/run-in-process";
+} from "./lib/overflow-launch-fake.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "overflow-sessions.js");
 const OVERFLOW = "aaaaaaaa-0000-4000-8000-000000000000";

@@ -5,9 +5,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { readStallNow } from "./kernel-stall-fixture";
+import { readStallNow } from "./kernel-stall-fixture.ts";
 import { runInProcessAsync } from "./run-in-process.js";
-import { writeWevtutil } from "./wevtutil-fake";
+import { writeWevtutil } from "./wevtutil-fake.ts";
 
 const WEVTUTIL_PROBE_MS = 5000;
 // #4081 guess

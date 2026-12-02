@@ -4,13 +4,17 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { failOpenLogPath, readFailOpenLog } from "./guard-log-fixture";
-import { defineTemplate, mkScratchDir, trioTemplate } from "./lib/git-fixture";
+import { failOpenLogPath, readFailOpenLog } from "./guard-log-fixture.ts";
+import {
+	defineTemplate,
+	mkScratchDir,
+	trioTemplate,
+} from "./lib/git-fixture.ts";
 import {
 	buildBashPayload,
 	dispatchCoreOutput,
 	runDispatchCore,
-} from "./lib/pretool-guard-testkit";
+} from "./lib/pretool-guard-testkit.ts";
 import { readRuleText } from "./lib/rule-text.js";
 
 const CORE = "guard-branch";

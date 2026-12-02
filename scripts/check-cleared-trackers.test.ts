@@ -8,48 +8,51 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	buildCard,
 	roadmapHtml,
-} from "../.claude/skills/roadmap-edit/scripts/roadmap-fixture";
+} from "../.claude/skills/roadmap-edit/scripts/roadmap-fixture.ts";
 import {
 	LABEL as BAND_LABEL,
 	TITLE as BAND_TITLE,
 	TOP_TITLE,
-} from "./check-band-drift";
+} from "./check-band-drift.js";
 import {
 	BAND_BASELINE,
 	MIN_BAND_SAMPLE,
 	MIN_TOP_SAMPLE,
 	TOP_BASELINE,
-} from "./lib/band-baseline";
+} from "./lib/band-baseline.js";
 import {
 	bandQuestions,
 	topQuestions,
 	writeTranscript,
-} from "./lib/band-drift-fixture";
-import { installGhStubServer, stubGhScript } from "./lib/gh-stub";
-import { defineTemplate } from "./lib/git-fixture";
-import { runInProcess } from "./lib/run-in-process";
+} from "./lib/band-drift-fixture.ts";
+import { installGhStubServer, stubGhScript } from "./lib/gh-stub.ts";
+import { defineTemplate } from "./lib/git-fixture.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 import {
 	LABEL as CYCLE_LABEL,
 	TITLE as CYCLE_TITLE,
-} from "./report-cycle-review-due";
+} from "./report-cycle-review-due.js";
 import {
 	BUDGET_WORDS,
 	LABEL as MAP_LABEL,
 	TITLE as MAP_TITLE,
-} from "./report-doc-map-budget";
+} from "./report-doc-map-budget.js";
 import {
 	LABEL as MANUAL_LABEL,
 	TITLE as MANUAL_TITLE,
-} from "./report-manual-staleness";
+} from "./report-manual-staleness.js";
 import {
 	LABEL as REDSUITE_LABEL,
 	TITLE as REDSUITE_TITLE,
-} from "./report-red-suite";
-import { LABEL as RETRO_LABEL, TITLE as RETRO_TITLE } from "./report-retro-due";
+} from "./report-red-suite.js";
+import {
+	LABEL as RETRO_LABEL,
+	TITLE as RETRO_TITLE,
+} from "./report-retro-due.js";
 import {
 	LABEL as ROADMAP_LABEL,
 	TITLE as ROADMAP_TITLE,
-} from "./report-roadmap-ceilings";
+} from "./report-roadmap-ceilings.js";
 
 const SCRIPT = path.resolve(__dirname, "check-cleared-trackers.js");
 const TODAY = "2026-08-28";

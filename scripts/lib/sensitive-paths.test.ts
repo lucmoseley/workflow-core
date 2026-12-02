@@ -5,8 +5,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { initGitRepo } from "./git-fixture";
-import { runInProcess } from "./run-in-process";
+import { initGitRepo } from "./git-fixture.ts";
+import { runInProcess } from "./run-in-process.js";
 import { heldAreas } from "./sensitive-paths.js";
 import { readConfig } from "./workflow-core-config.js";
 

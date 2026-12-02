@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { REAL_RUFF, writeFailingRuffStub } from "./ruff-testkit";
+import { REAL_RUFF, writeFailingRuffStub } from "./ruff-testkit.ts";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ruff-contract-"));
 afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));

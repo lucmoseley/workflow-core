@@ -8,7 +8,7 @@ import {
 	SETTLE_MS,
 	SID,
 	UNTIL_GATE,
-} from "./lib/after-commit-testkit";
+} from "./lib/after-commit-testkit.ts";
 
 const OTHER_SID = "99999999-2222-3333-4444-555555555555";
 // guess, #6270: long enough to see a guard hold, short against a type-check held on the gate

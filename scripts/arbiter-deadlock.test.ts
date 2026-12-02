@@ -11,7 +11,7 @@ import {
 	live,
 	registerSession,
 	store,
-} from "./lib/arbiter-testkit";
+} from "./lib/arbiter-testkit.ts";
 
 const sb = freshSandbox();
 

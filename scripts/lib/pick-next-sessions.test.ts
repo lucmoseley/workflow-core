@@ -10,7 +10,7 @@ import {
 	reclaimableFrom,
 	storeElsewhere,
 } from "./pick-next-sessions.js";
-import { present } from "./present-testkit";
+import { present } from "./present-testkit.ts";
 
 const buildListedWith = (
 	ids: string[],

@@ -6,7 +6,7 @@ import {
 	FAKE_COPY,
 	type ResumeKind,
 	recorded,
-} from "./bg-resume-fake";
+} from "./bg-resume-fake.ts";
 
 const cases: { kind: ResumeKind; copy: boolean }[] = [
 	{ kind: "copy", copy: true },

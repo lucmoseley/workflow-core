@@ -5,8 +5,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { ReadLock } from "./arbiter-records.js";
-import { freshSandbox } from "./arbiter-testkit";
-import { defineTemplate } from "./git-fixture";
+import { freshSandbox } from "./arbiter-testkit.ts";
+import { defineTemplate } from "./git-fixture.ts";
 import {
 	attributeWorktreeDirt,
 	classifyClaims,

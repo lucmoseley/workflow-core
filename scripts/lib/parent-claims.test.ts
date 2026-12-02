@@ -8,7 +8,7 @@ import {
 	writeAdopterCheckout,
 	writeIssueClaim,
 	writeTornClaim,
-} from "./claim-store-testkit";
+} from "./claim-store-testkit.ts";
 import { holderName, parentVerdictOf } from "./parent-claims.js";
 
 let dir = "";

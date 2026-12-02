@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { isShipped } from "./plugin-tree.js";
-import { COMMAND_SHAPED, PLAIN_POINTER } from "./script-path-testkit";
+import { COMMAND_SHAPED, PLAIN_POINTER } from "./script-path-testkit.ts";
 import {
 	isGuardScript,
 	isProgramPath,

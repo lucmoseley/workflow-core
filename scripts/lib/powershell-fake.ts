@@ -1,5 +1,5 @@
 import path from "node:path";
-import { writeFakeBin } from "./fake-bin";
+import { writeFakeBin } from "./fake-bin.ts";
 import { shellQuote } from "./sh-quote.mts";
 
 export function writePowershell(dir: string) {

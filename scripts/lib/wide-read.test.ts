@@ -5,14 +5,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { freshSandbox } from "./arbiter-testkit";
+import { freshSandbox } from "./arbiter-testkit.ts";
 import {
 	buildToolCall,
 	latchesAt,
 	runCore,
 	splitCheckout,
-} from "./guard-core-testkit";
-import { fakeKitContext } from "./kit-context-fake";
+} from "./guard-core-testkit.ts";
+import { fakeKitContext } from "./kit-context-fake.ts";
 import { MARKERS_REL } from "./marker-root.js";
 import { decide } from "./wide-read.js";
 import { buildHostPorts } from "./wide-read-host.js";

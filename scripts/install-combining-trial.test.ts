@@ -4,10 +4,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { writeFakeBin } from "./lib/fake-bin";
-import { writePowershell } from "./lib/powershell-fake";
-import { systemctlCalls, writeSystemctl } from "./lib/systemctl-fake";
-import { writeWslpath } from "./lib/wslpath-fake";
+import { writeFakeBin } from "./lib/fake-bin.ts";
+import { writePowershell } from "./lib/powershell-fake.ts";
+import { systemctlCalls, writeSystemctl } from "./lib/systemctl-fake.ts";
+import { writeWslpath } from "./lib/wslpath-fake.ts";
 
 const SCRIPT = path.resolve(__dirname, "install-combining-trial.sh");
 const PS1 = path.resolve(__dirname, "win-interop-watchdog/page-combining.ps1");

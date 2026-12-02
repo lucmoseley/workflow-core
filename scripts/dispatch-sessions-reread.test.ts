@@ -8,10 +8,10 @@ import {
 	SCRIPT,
 	SELF_SESSION_ID,
 	writeCache,
-} from "./lib/dispatch-sessions-testkit";
+} from "./lib/dispatch-sessions-testkit.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
-import { buildLoadavgLine } from "./lib/proc-fake";
-import { writePsStub } from "./lib/ps-stub";
+import { buildLoadavgLine } from "./lib/proc-fake.ts";
+import { writePsStub } from "./lib/ps-stub.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
 
 const fx = dispatchFixture();

@@ -8,7 +8,7 @@ import { readRun, readStore, readStoredRuns } from "./headless-runs.js";
 import {
 	writeEndedMalformedRun,
 	writeHeadlessRun,
-} from "./headless-runs-testkit";
+} from "./headless-runs-testkit.ts";
 
 let refill = "";
 

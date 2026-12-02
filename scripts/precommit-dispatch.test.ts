@@ -5,9 +5,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { defineTemplate } from "./lib/git-fixture";
+import { defineTemplate } from "./lib/git-fixture.ts";
 import { withoutGitRedirects } from "./lib/git-local-env.js";
-import { registerTempCleanup } from "./lib/precommit-gate-harness";
+import { registerTempCleanup } from "./lib/precommit-gate-harness.js";
 import {
 	coreCall,
 	type GateRow,
@@ -15,9 +15,9 @@ import {
 	HOOK_BOUND_LIB,
 	ROOT,
 	STOPPED_LINE,
-} from "./lib/precommit-gate-testkit";
+} from "./lib/precommit-gate-testkit.ts";
 import { GATES } from "./lib/precommit-gates.js";
-import { isDead } from "./lib/process-fixture";
+import { isDead } from "./lib/process-fixture.ts";
 import { REGENERATED_FILES } from "./lib/regenerated-files.js";
 import { escapeRe } from "./lib/regex-group.mts";
 import { runInProcess } from "./lib/run-in-process.js";

@@ -1,11 +1,12 @@
 diff --git a/docs/agents/rules/mutation-hold.txt b/docs/agents/rules/mutation-hold.txt
-index fa23d07763e11717cd64c6274c44d1e98554ca79..3fe88f55464afc7bf6e19a1aaff18a469cfe84cb 100644
+index fa23d0776..3fe88f554 100644
 --- a/docs/agents/rules/mutation-hold.txt
 +++ b/docs/agents/rules/mutation-hold.txt
 @@ -1 +1 @@
 -A COMMIT CHANGING A LINE ON A DECLARED SENSITIVE PATH IS HELD WHILE A PLANTED BUG ON THAT LINE SURVIVES EVERY TEST. StrykerJS plants the bugs, its mutants, on the lines the commit adds or changes there, and the hold refuses while it cannot judge them too: tests red on HEAD plus the commit's changes, Stryker or vitest not installed, or Stryker not finishing — fix what the refusal names and commit again. Where it lists mutants, `Survived` means every test still passed with that one in place, `NoCoverage` that no test ran the line at all. Clear each one of two ways. Write a test that fails with that mutant in place — its line names the file, line, column, mutator and what the source was changed to, so no run by hand is needed. Or, where the mutant cannot change behaviour (an unreachable guard, a sort tie-break, display text), put `// Stryker disable next-line <mutator>: <why it cannot change behaviour>` above its line, or wrap a message table in `// Stryker disable <mutators>: <why>` … `// Stryker restore <mutators>`. Mutants on lines this commit did not change are never charged to it, and there is no score to meet (#1851).
 +A COMMIT CHANGING A LINE ON A DECLARED SENSITIVE PATH IS HELD WHILE A PLANTED BUG ON THAT LINE SURVIVES EVERY TEST. StrykerJS plants the bugs, its mutants, on the lines the commit adds or changes there, and the hold refuses while it cannot judge them too: tests red on HEAD plus the commit's changes, Stryker or vitest not installed, or Stryker not finishing — fix what the refusal names and commit again. Where it lists mutants, `Survived` means every test still passed with that one in place, `NoCoverage` that no test ran the line at all. Clear each one of two ways. Write a test that fails with that mutant in place — its line names the file, line, column, mutator and what the source was changed to, so no run by hand is needed. Or, where the mutant cannot change behaviour (an unreachable guard, a sort tie-break, display text), put `// Stryker disable next-line <mutator>: <why it cannot change behaviour>` above its line, or wrap a message table in `// Stryker disable <mutators>: <why>` … `// Stryker restore <mutators>`. A disable comment with no reason after its colon is refused, naming its line, where this commit adds it, turns old text into it, or widens its reach over a line it adds. Mutants on lines this commit did not change are never charged to it, and there is no score to meet (#1851).
 diff --git a/scripts/lib/stryker-comments.js b/scripts/lib/stryker-comments.js
+index e030d78ef..f7ac590c4 100644
 --- a/scripts/lib/stryker-comments.js
 +++ b/scripts/lib/stryker-comments.js
 @@ -1,20 +1,63 @@
@@ -231,7 +232,7 @@ diff --git a/scripts/lib/stryker-comments.js b/scripts/lib/stryker-comments.js
 +// Node finds a CommonJS module's named exports for an ESM import only in a literal `module.exports` object: https://nodejs.org/api/esm.html#commonjs-namespaces
 +module.exports = { HOST_CONFIG_FAULT, RESULT_FD, loadStrykerConfig };
 diff --git a/scripts/mutation-hold-gate-disable-comment.test.ts b/scripts/mutation-hold-gate-disable-comment.test.ts
-index a538d07a98e363a00ce25eaaaed6e8d7dea9da8f..b5df679960da5566a583fa784ada5c9c5bf0fc54
+index bf77dcf42..1993a7b10 100644
 --- a/scripts/mutation-hold-gate-disable-comment.test.ts
 +++ b/scripts/mutation-hold-gate-disable-comment.test.ts
 @@ -1,36 +1,379 @@
@@ -254,7 +255,7 @@ index a538d07a98e363a00ce25eaaaed6e8d7dea9da8f..b5df679960da5566a583fa784ada5c9c
 +import fs from "node:fs";
 +import path from "node:path";
  import { describe, expect, it } from "vitest";
-+import { writeFaultyGit } from "./lib/git-fault-fake";
++import { writeFaultyGit } from "./lib/git-fault-fake.ts";
  import {
  	changeLine2,
  	commit,
@@ -275,7 +276,7 @@ index a538d07a98e363a00ce25eaaaed6e8d7dea9da8f..b5df679960da5566a583fa784ada5c9c
 +	STUB_GIT_REFUSAL,
 +	scratch,
  	write,
- } from "./lib/mutation-hold-testkit";
+ } from "./lib/mutation-hold-testkit.ts";
 +import { shellQuote } from "./lib/sh-quote.mts";
  
  mutationHoldFixture();
@@ -984,12 +985,8 @@ index a538d07a98e363a00ce25eaaaed6e8d7dea9da8f..b5df679960da5566a583fa784ada5c9c
  	it("ships no mutator exclusion with the core, and passes the host's own as written", () => {
  		changeLine2();
  		report([]);
-@@ -69,4 +755,3 @@ describe("mutation-hold-gate.js — the disable comment (#1909)", () => {
- 		});
- 	});
- });
--
 diff --git a/scripts/mutation-hold-gate.js b/scripts/mutation-hold-gate.js
+index cdfe896f6..00037d3e4 100644
 --- a/scripts/mutation-hold-gate.js
 +++ b/scripts/mutation-hold-gate.js
 @@ -1,30 +1,38 @@

@@ -4,8 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { readFailOpenLog } from "./guard-log-fixture";
-import { readStopGuardBlock } from "./lib/stop-guard-testkit";
+import { readFailOpenLog } from "./guard-log-fixture.ts";
+import { readStopGuardBlock } from "./lib/stop-guard-testkit.ts";
 
 const GUARD = path.join(__dirname, "guard-paste-self-match.js");
 

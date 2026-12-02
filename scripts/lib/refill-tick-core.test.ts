@@ -1,8 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { ADMISSION_VERDICT } from "./admission-verdict-fake";
+import { ADMISSION_VERDICT } from "./admission-verdict-fake.ts";
 import { syntheticStopAt } from "./block-cause.js";
-import { fakeIo as blockFake } from "./refill-blocks-fixture";
+import { fakeIo as blockFake } from "./refill-blocks-fixture.ts";
 import { buildHeldStopText } from "./refill-limits.js";
 import {
 	buildNormalConfig,
@@ -12,16 +12,16 @@ import {
 	NOW,
 	stateFileFake,
 	WFC,
-} from "./refill-loop-fixture";
+} from "./refill-loop-fixture.ts";
 import { actOnOutside } from "./refill-outside.js";
-import { loopStateOf } from "./refill-state-testkit";
+import { loopStateOf } from "./refill-state-testkit.ts";
 import { admissionRoot, buildFinishLine, runTick } from "./refill-tick-core.js";
 import {
 	buildDoneJob,
 	buildFounderRow,
 	buildReplyRow,
 	stoppedRows,
-} from "./synthetic-stop-fixture";
+} from "./synthetic-stop-fixture.ts";
 
 type TickIo = import("./refill-tick-core.js").TickIo;
 type TickActs = import("./refill-tick-core.js").TickActs;

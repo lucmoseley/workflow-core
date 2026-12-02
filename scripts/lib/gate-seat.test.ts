@@ -13,7 +13,7 @@ import {
 	startGatePids,
 	wholeRunPeakMb,
 } from "./gate-seat.js";
-import { mkScratchDir } from "./git-fixture";
+import { mkScratchDir } from "./git-fixture.ts";
 import { readRunFiles } from "./run-memory.js";
 import { WHOLE_SUITE_WORKERS } from "./suite-bounded.js";
 import { runningSuites } from "./suite-ladder.js";

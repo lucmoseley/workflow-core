@@ -5,13 +5,13 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, assert, beforeEach, vi } from "vitest";
-import { buildAgentsBranch, buildListedRow } from "./agents-stop-fake";
+import { buildAgentsBranch, buildListedRow } from "./agents-stop-fake.ts";
 import type { BreakRecord, LockRecord } from "./arbiter-records.js";
 import { caught } from "./caught.js";
-import { writeClaudeStub } from "./claude-stub";
-import { type RouteAnswer, stubGhRoutes, stubGhScript } from "./gh-stub";
-import { defineTemplate, identityRepoTemplate } from "./git-fixture";
-import { runInProcess } from "./run-in-process";
+import { writeClaudeStub } from "./claude-stub.ts";
+import { type RouteAnswer, stubGhRoutes, stubGhScript } from "./gh-stub.ts";
+import { defineTemplate, identityRepoTemplate } from "./git-fixture.ts";
+import { runInProcess } from "./run-in-process.js";
 import { sleepSync } from "./sleep-sync.mts";
 
 const requireLocal = createRequire(import.meta.url);

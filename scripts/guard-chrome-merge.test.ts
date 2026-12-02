@@ -4,12 +4,12 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { failOpenLogPath } from "./guard-log-fixture";
-import { defineTemplate, mkScratchDir } from "./lib/git-fixture";
+import { failOpenLogPath } from "./guard-log-fixture.ts";
+import { defineTemplate, mkScratchDir } from "./lib/git-fixture.ts";
 import {
 	buildBashPayload,
 	dispatchCoreOutput,
-} from "./lib/pretool-guard-testkit";
+} from "./lib/pretool-guard-testkit.ts";
 
 const CORE = "guard-chrome-merge";
 const LAUNCH =

@@ -9,12 +9,12 @@ import {
 	committedRepoTemplate,
 	defineTemplate,
 	emptyRepoTemplate,
-} from "./git-fixture";
+} from "./git-fixture.ts";
 import { keptSpawn } from "./kept-spawn.js";
 import { isShipped } from "./plugin-tree.js";
 import { runInProcess, runInProcessAsync } from "./run-in-process.js";
 import { shellQuote } from "./sh-quote.mts";
-import { TEST_TIMEOUT_MS } from "./test-ceiling";
+import { TEST_TIMEOUT_MS } from "./test-ceiling.js";
 
 const ROOT = path.join(__dirname, "..", "..");
 const RUN_VITEST = path.join(ROOT, "scripts", "run-vitest.js");

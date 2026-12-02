@@ -4,10 +4,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { freshSandbox } from "./arbiter-testkit";
+import { freshSandbox } from "./arbiter-testkit.ts";
 import { fakeTreeClassifier } from "./git-tree-fake.js";
-import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
-import { fakeKitContext } from "./kit-context-fake";
+import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit.ts";
+import { fakeKitContext } from "./kit-context-fake.ts";
 import { decide } from "./npm-install.js";
 import {
 	buildPassingRegistry,
@@ -15,9 +15,9 @@ import {
 	downloadsAnswer,
 	npmViewAnswer,
 	type Registry,
-} from "./npm-registry-fake";
+} from "./npm-registry-fake.ts";
 import { readRuleText } from "./rule-text.js";
-import { fakeTreePorts } from "./tree-ports-fake";
+import { fakeTreePorts } from "./tree-ports-fake.ts";
 
 const NOW = Date.parse("2026-10-25T12:00:00.000Z");
 

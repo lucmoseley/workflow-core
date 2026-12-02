@@ -12,7 +12,7 @@ import {
 	removeTemps,
 	reviewEnv,
 	reviewIn,
-} from "./lib/guard-registry-testkit";
+} from "./lib/guard-registry-testkit.ts";
 
 afterEach(removeTemps);
 

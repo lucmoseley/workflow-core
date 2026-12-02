@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { recordsDir } from "./hook-record.js";
 import { markersDir } from "./marker-root.js";
-import { runInProcess } from "./run-in-process";
+import { runInProcess } from "./run-in-process.js";
 
 const ROOT = path.resolve(__dirname, "../..");
 const LIB = path.join(__dirname, "stop-guard.js");

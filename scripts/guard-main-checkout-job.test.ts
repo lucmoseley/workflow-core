@@ -9,9 +9,9 @@ import {
 	buildRmBranch,
 	type RmKind,
 	writeLaunchAnswer,
-} from "./lib/bg-launch-fake";
-import { buildBgBranch, writeClaudeStub } from "./lib/claude-stub";
-import { defineTemplate } from "./lib/git-fixture";
+} from "./lib/bg-launch-fake.ts";
+import { buildBgBranch, writeClaudeStub } from "./lib/claude-stub.ts";
+import { defineTemplate } from "./lib/git-fixture.ts";
 import { STATUS_TIMEOUT_MS } from "./lib/launch-auth.js";
 import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";

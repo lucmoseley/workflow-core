@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Graph } from "./blocker-graph.js";
-import { writeAdopterCheckout } from "./claim-store-testkit";
+import { writeAdopterCheckout } from "./claim-store-testkit.ts";
 import { goalRefRepo } from "./goal-ref-repo.js";
 import type { ResolvedGoal } from "./goal-set.js";
 import { resolveGoal } from "./goal-set.js";

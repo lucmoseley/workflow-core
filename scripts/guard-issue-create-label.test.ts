@@ -3,8 +3,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { readFailOpenRecords } from "./guard-log-fixture";
-import { coreFile, seenFrom } from "./lib/core-path-testkit";
+import { readFailOpenRecords } from "./guard-log-fixture.ts";
+import { coreFile, seenFrom } from "./lib/core-path-testkit.ts";
 import {
 	FALLBACK_LEAD,
 	installJudgeFake,
@@ -14,17 +14,17 @@ import {
 	OVERRIDE_LINE,
 	OVERRIDE_REASON,
 	REVIEWED_LINE,
-} from "./lib/gate-judge-fake";
-import { buildGhAnswerScript, readGhAnswer } from "./lib/gh-fake";
-import { stubGhScript } from "./lib/gh-stub";
-import { UNFILLED_DESTINATION } from "./lib/issue-gate";
+} from "./lib/gate-judge-fake.ts";
+import { buildGhAnswerScript, readGhAnswer } from "./lib/gh-fake.ts";
+import { stubGhScript } from "./lib/gh-stub.ts";
+import { UNFILLED_DESTINATION } from "./lib/issue-gate.js";
 import { readJsonl } from "./lib/jsonl.js";
 import { markersDir } from "./lib/marker-root.js";
 import {
 	buildBashPayload,
 	dispatchCoreOutput,
 	guardDirs,
-} from "./lib/pretool-guard-testkit";
+} from "./lib/pretool-guard-testkit.ts";
 import { readRuleText } from "./lib/rule-text.js";
 
 const judgeFake = installJudgeFake();

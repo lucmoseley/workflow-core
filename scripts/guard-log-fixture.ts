@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { errorLog } from "./lib/arbiter-store.js";
-import { withStubbedEnv } from "./lib/scoped-env-testkit";
+import { withStubbedEnv } from "./lib/scoped-env-testkit.ts";
 
 const asChild = <T>(config: string, project: string, fn: () => T): T =>
 	withStubbedEnv(

@@ -9,8 +9,8 @@ import {
 	ONE_RUN_MS,
 	ROOT,
 	tmp,
-} from "./lib/after-commit-testkit";
-import { copyRequireClosure } from "./lib/require-closure-testkit";
+} from "./lib/after-commit-testkit.ts";
+import { copyRequireClosure } from "./lib/require-closure-testkit.ts";
 
 describe("the after-commit run the post-commit hook starts", () => {
 	it(

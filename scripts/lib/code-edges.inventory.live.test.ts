@@ -9,7 +9,7 @@ import {
 	MARKER,
 	ROOT,
 	readMarkerLines,
-} from "./code-edges-declaring-testkit";
+} from "./code-edges-declaring-testkit.ts";
 
 it("knows every file in the repo holding a declaration", () => {
 	const holding = execFileSync("git", ["grep", "-l", "-E", MARKER.source], {

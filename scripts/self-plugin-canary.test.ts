@@ -5,9 +5,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { readFailOpenLog } from "./guard-log-fixture";
-import { sweptMarkers } from "./lib/arbiter-testkit";
-import { defineTemplate, initGitRepo } from "./lib/git-fixture";
+import { readFailOpenLog } from "./guard-log-fixture.ts";
+import { sweptMarkers } from "./lib/arbiter-testkit.ts";
+import { defineTemplate, initGitRepo } from "./lib/git-fixture.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
 
 const CANARY = path.resolve(__dirname, "self-plugin-canary.sh");

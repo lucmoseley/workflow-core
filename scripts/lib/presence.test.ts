@@ -10,8 +10,8 @@ import {
 	presenceAt,
 	readLastTypedAt,
 	readLastTypedSeat,
-} from "./presence";
-import { readDeclaredSeats } from "./refill-seats";
+} from "./presence.js";
+import { readDeclaredSeats } from "./refill-seats.js";
 
 const NOW = new Date("2026-10-18T09:00:00.000Z");
 const ago = (ms: number) => NOW.getTime() - ms;

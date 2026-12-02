@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildShortlist, buildShortlistRow } from "./shortlist-fake";
+import { buildShortlist, buildShortlistRow } from "./shortlist-fake.ts";
 import { parseShortlist } from "./shortlist-parse.js";
 
 const rowsOf = (stdout: string) => {

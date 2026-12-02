@@ -5,8 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { pidAlive } from "./lib/arbiter-proc.js";
-import { defineTemplate } from "./lib/git-fixture";
-import { OWN_CORE, seedAdopterTree } from "./lib/lander-testkit";
+import { defineTemplate } from "./lib/git-fixture.ts";
+import { OWN_CORE, seedAdopterTree } from "./lib/lander-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 

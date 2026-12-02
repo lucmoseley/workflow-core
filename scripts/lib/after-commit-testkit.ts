@@ -5,11 +5,15 @@ import path from "node:path";
 import { afterAll, afterEach, beforeAll, expect, vi } from "vitest";
 import { startAfterCommit } from "./after-commit-start.mts";
 import { readText } from "./file-read.js";
-import { runCore } from "./guard-core-testkit";
+import { runCore } from "./guard-core-testkit.ts";
 import { MARKERS_REL } from "./marker-root.js";
-import { buildTempRepo, registerTempCleanup } from "./precommit-gate-harness";
-import { copyRequireClosure } from "./require-closure-testkit";
-import { readStopGuardBlock, spawnStopGuard } from "./stop-guard-testkit";
+import {
+	buildTempRepo,
+	registerTempCleanup,
+} from "./precommit-gate-harness.js";
+import { copyRequireClosure } from "./require-closure-testkit.ts";
+import { readStopGuardBlock, spawnStopGuard } from "./stop-guard-testkit.ts";
+import { CONFIG_PATH } from "./workflow-core-config.js";
 
 const temps = registerTempCleanup(afterEach);
 export const ROOT = path.join(__dirname, "..", "..");
@@ -37,22 +41,21 @@ export const tmp = (prefix: string) => {
 	return dir;
 };
 
-const STUB_DRIFT = `const fs = require("node:fs");
+const GATE_WAIT_JS = `{
 const until = Date.now() + ${GATE_WAIT_MS};
-while (!fs.existsSync(process.env.AFTER_GATE) && Date.now() < until)
+while (!require("node:fs").existsSync(process.env.AFTER_GATE) && Date.now() < until)
 	Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${GATE_POLL_MS});
-process.stderr.write("WARN: stub drift\\n");
+}
+`;
+
+const STUB_DRIFT = `${GATE_WAIT_JS}process.stderr.write("WARN: stub drift\\n");
 `;
 
 export const STUB_STANDARDS = `process.stderr.write("WARN: touching " + process.argv.slice(2).join(" ") + "\\n");
 `;
 
-const STUB_FAULTS = `const fs = require("node:fs");
-exports.PROGRAM = () => {
-	const until = Date.now() + ${GATE_WAIT_MS};
-	while (!fs.existsSync(process.env.AFTER_GATE) && Date.now() < until)
-		Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${GATE_POLL_MS});
-	return { exit: 0, stdout: "stub faults ran\\n", stderr: "" };
+const STUB_FAULTS = `exports.PROGRAM = () => {
+	${GATE_WAIT_JS}	return { exit: 0, stdout: "stub faults ran\\n", stderr: "" };
 };
 `;
 
@@ -76,6 +79,12 @@ function seedSelfHosted(root: string): void {
 	write("scripts/check-code-standards.js", "");
 }
 
+export const writeTypecheck = (root: string, typecheck: string) => {
+	const file = path.join(root, CONFIG_PATH);
+	fs.mkdirSync(path.dirname(file), { recursive: true });
+	fs.writeFileSync(file, JSON.stringify({ commands: { typecheck } }));
+};
+
 const runners: number[] = [];
 
 afterEach(() => {
@@ -90,7 +99,9 @@ export function buildHookedRepo({
 	typecheck,
 	extraEnv = {},
 	selfHosted,
+	heldChecker = false,
 }: {
+	heldChecker?: boolean;
 	pluginRoot?: string;
 	selfHosted?: "committing" | "sibling" | "nested";
 	sid?: string;
@@ -103,6 +114,10 @@ export function buildHookedRepo({
 	if (selfHosted === "committing" || selfHosted === "sibling") {
 		seedSelfHosted(repo.root);
 		repo.git("add", "-A");
+	}
+	if (typecheck !== undefined) {
+		writeTypecheck(repo.root, typecheck);
+		repo.git("add", CONFIG_PATH);
 	}
 	repo.git("commit", "-q", "--allow-empty", "-m", "base");
 	repo.git("update-ref", "refs/remotes/origin/main", "HEAD");
@@ -138,15 +153,11 @@ export function buildHookedRepo({
 		path.join(core, "scripts", "check-code-standards.js"),
 		standards,
 	);
-	if (typecheck !== undefined) {
-		fs.mkdirSync(path.join(repo.root, ".claude"));
-		fs.writeFileSync(
-			path.join(repo.root, ".claude", "workflow-core.json"),
-			JSON.stringify({ commands: { typecheck } }),
-		);
-	}
 	const checker = path.join(dir, "checker.js");
-	fs.writeFileSync(checker, `process.stdout.write('{"findings":[]}');\n`);
+	fs.writeFileSync(
+		checker,
+		`${heldChecker ? GATE_WAIT_JS : ""}process.stdout.write('{"findings":[]}');\n`,
+	);
 	const gate = path.join(dir, "gate");
 	const config = path.join(dir, "claude-home");
 	fs.mkdirSync(config);

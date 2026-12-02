@@ -4,11 +4,11 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { freshSandbox, store } from "./arbiter-testkit";
+import { freshSandbox, store } from "./arbiter-testkit.ts";
 import { decide } from "./gh-acts.js";
 import { buildHostPorts } from "./gh-recorder-host.js";
-import { defineTemplate, emptyRepoTemplate } from "./git-fixture";
-import { fakeKitContext } from "./kit-context-fake";
+import { defineTemplate, emptyRepoTemplate } from "./git-fixture.ts";
+import { fakeKitContext } from "./kit-context-fake.ts";
 
 const SID = "sess-acts";
 const ROUND =

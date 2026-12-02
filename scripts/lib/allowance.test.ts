@@ -3,14 +3,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { capSet, isTrustworthy, readAllowance } from "./allowance";
+import { capSet, isTrustworthy, readAllowance } from "./allowance.js";
 import {
 	type Bars,
 	buildUsageCache,
 	buildUsageText,
 	type CacheOptions,
 	recordedLimit,
-} from "./usage-probe-fake";
+} from "./usage-probe-fake.ts";
 
 const STALE_MS = 5 * 60 * 1000;
 

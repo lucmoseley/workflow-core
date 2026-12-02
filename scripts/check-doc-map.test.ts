@@ -5,17 +5,17 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { bareCoreRoot } from "./lib/bare-core-fixture";
+import { bareCoreRoot } from "./lib/bare-core-fixture.ts";
 import { ignoreFailure } from "./lib/caught.js";
-import { writeFaultyGit } from "./lib/git-fault-fake";
+import { writeFaultyGit } from "./lib/git-fault-fake.ts";
 import {
 	cutWorktree,
 	defineTemplate,
 	mkScratchDir,
 	scratchBase,
-} from "./lib/git-fixture";
+} from "./lib/git-fixture.ts";
 import { noop } from "./lib/noop.js";
-import { runInProcess } from "./lib/run-in-process";
+import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "check-doc-map.js");
 const MAP = "docs/doc-map.md";

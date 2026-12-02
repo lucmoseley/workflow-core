@@ -3,8 +3,8 @@
 import { describe, expect, it } from "vitest";
 import type { GitRead } from "./git.js";
 import { fakeTreeClassifier } from "./git-tree-fake.js";
-import { denyFires } from "./guard-fires-testkit";
-import { fakeKitContext } from "./kit-context-fake";
+import { denyFires } from "./guard-fires-testkit.ts";
+import { fakeKitContext } from "./kit-context-fake.ts";
 import { decide } from "./pull-form.js";
 import { readRuleText } from "./rule-text.js";
 

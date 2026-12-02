@@ -1,11 +1,11 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Row } from "./agents-stop-fake";
-import { recorded as stops } from "./agents-stop-fake";
-import { AUTH_STATUS_FAKE } from "./auth-status-fake";
-import { buildRecordedAnswer } from "./bg-launch-fake";
+import type { Row } from "./agents-stop-fake.ts";
+import { recorded as stops } from "./agents-stop-fake.ts";
+import { AUTH_STATUS_FAKE } from "./auth-status-fake.ts";
+import { buildRecordedAnswer } from "./bg-launch-fake.ts";
 import type { spawnRaw } from "./child-spawn.js";
-import { runInProcess } from "./run-in-process";
+import { runInProcess } from "./run-in-process.js";
 
 export const FAKE_VERSION = "2.1.304";
 

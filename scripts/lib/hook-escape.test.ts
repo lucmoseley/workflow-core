@@ -2,12 +2,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { freshSandbox } from "./arbiter-testkit";
-import { denyOf } from "./decision-testkit";
+import { freshSandbox } from "./arbiter-testkit.ts";
+import { denyOf } from "./decision-testkit.ts";
 import { fakeTreeClassifier } from "./git-tree-fake.js";
-import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
+import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit.ts";
 import { decide } from "./hook-escape.js";
-import { fakeKitContext } from "./kit-context-fake";
+import { fakeKitContext } from "./kit-context-fake.ts";
 import { readRuleText } from "./rule-text.js";
 
 const FRAMING = "This command sets a git-hook escape";

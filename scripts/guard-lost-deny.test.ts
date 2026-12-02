@@ -4,13 +4,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { coreFile } from "./lib/core-path-testkit";
+import { coreFile } from "./lib/core-path-testkit.ts";
 import { denyingCoresOn, readManifest } from "./lib/guard-cores.js";
 import { recordsDir } from "./lib/hook-record.js";
 import { markersDir } from "./lib/marker-root.js";
-import { runInProcess } from "./lib/run-in-process";
-import { readStopGuardBlock, type StopRun } from "./lib/stop-guard-testkit";
-import { buildBashCall, buildToolCall } from "./lib/transcript-testkit";
+import { runInProcess } from "./lib/run-in-process.js";
+import { readStopGuardBlock, type StopRun } from "./lib/stop-guard-testkit.ts";
+import { buildBashCall, buildToolCall } from "./lib/transcript-testkit.ts";
 
 const GUARD = path.join(__dirname, "guard-lost-deny.js");
 

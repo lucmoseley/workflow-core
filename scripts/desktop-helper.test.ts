@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { writeDesktopPowershell } from "./lib/desktop-powershell-fake";
+import { writeDesktopPowershell } from "./lib/desktop-powershell-fake.ts";
 import { serveHelper } from "./lib/desktop-server.mts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 

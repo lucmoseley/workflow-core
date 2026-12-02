@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SPEC as CLOSES } from "../check-commit-message-closes.js";
 import { SPEC as WEAKENS } from "../check-weakens-line.js";
 import { checkInProcess } from "./check.js";
-import { initGitRepo, mkScratchDir } from "./git-fixture";
+import { initGitRepo, mkScratchDir } from "./git-fixture.ts";
 
 const SCRIPTS = path.join(__dirname, "..");
 

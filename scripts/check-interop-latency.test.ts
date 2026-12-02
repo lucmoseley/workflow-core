@@ -3,11 +3,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { buildDmesgLine, writeDmesg } from "./lib/dmesg-fake";
-import { makeProcRoot } from "./lib/proc-fake";
-import { regCalls, writeReg } from "./lib/reg-fake";
+import { buildDmesgLine, writeDmesg } from "./lib/dmesg-fake.ts";
+import { makeProcRoot } from "./lib/proc-fake.ts";
+import { regCalls, writeReg } from "./lib/reg-fake.ts";
 import { runInProcess } from "./lib/run-in-process.js";
-import { writeTypeperf } from "./lib/typeperf-fake";
+import { writeTypeperf } from "./lib/typeperf-fake.ts";
 
 const SCRIPT = path.join(__dirname, "check-interop-latency.js");
 
