@@ -343,10 +343,7 @@ function commandWords(
 		tokens.map((t) => t.index),
 		noRedirects,
 	);
-	const assignStart =
-		bare || place.caseWord
-			? 0
-			: skipReserved(words, leadingClosers(words).at, place);
+	const assignStart = bare || place.caseWord ? 0 : commandHead(words, place).at;
 	if (place.caseWord || HEADER_OPENERS.has(words[assignStart] ?? ""))
 		return {
 			words,
@@ -1549,25 +1546,15 @@ function parseScript(script, spans) {
 	/** @type {ScriptState[]} */
 	const stack = [];
 	parsed.segments.forEach((segment, segIdx) => {
-		if (segment === SCOPE_OPEN) {
-			stack.push(state);
-			state = { ...openChainScope(state), subshellOpened: true };
-			return;
-		}
-		if (segment === SCOPE_CLOSE) {
-			const outer = stack.pop();
-			if (outer)
-				state = {
-					...outer,
-					lost: settleLost(outer.lost, changedNames(state, outer), false),
-				};
+		const place = buildSegmentPlace(parsed, segIdx);
+		if (segment === SCOPE_OPEN || segment === SCOPE_CLOSE) {
+			if (!place.caseWord)
+				state = stepScriptScope(segment === SCOPE_OPEN, state, stack);
 			return;
 		}
 		const ends = chainEndDepth(parsed, segIdx);
 		if (ends !== undefined) state = settleScriptChain(state, ends);
-		const cw = commandWords(segment, {
-			place: buildSegmentPlace(parsed, segIdx),
-		});
+		const cw = commandWords(segment, { place });
 		const assigned = cw.words.slice(cw.assignStart, cw.assignEnd);
 		if (cw.ran)
 			out.push({
@@ -1582,6 +1569,25 @@ function parseScript(script, spans) {
 			: assignAlone(state, cw.words, assigned, where);
 	});
 	return out;
+}
+
+/**
+ * @param {boolean} opens
+ * @param {ScriptState} state
+ * @param {ScriptState[]} stack
+ * @returns {ScriptState}
+ */
+function stepScriptScope(opens, state, stack) {
+	if (opens) {
+		stack.push(state);
+		return { ...openChainScope(state), subshellOpened: true };
+	}
+	const outer = stack.pop();
+	if (!outer) return state;
+	return {
+		...outer,
+		lost: settleLost(outer.lost, changedNames(state, outer), false),
+	};
 }
 
 /** @param {ScriptState} state @param {number} depth @returns {ScriptState} */
@@ -2176,7 +2182,7 @@ function substitutionTail(parsed, places, text, at) {
 		Boolean(lifted[end + 1]) === inLifted &&
 		(!inLifted || runsIntoScope(places, text, end))
 	) {
-		const close = closingBracket(segments, end + 1);
+		const close = closingBracket(parsed, end + 1);
 		const tail = inLifted
 			? places[close + 1]?.from === endPlace(parsed, places, text, close)?.to
 			: joins[close + 1] === JOIN.AFTER_CLOSE;
@@ -2235,27 +2241,33 @@ function listBackground(parsed, places, text, segIdx) {
  * @returns {number[]}
  */
 function enclosingEnds(parsed, places, text, segIdx) {
-	const ends = enclosingOpens(parsed.segments, segIdx).map((open) =>
+	const ends = enclosingOpens(parsed, segIdx).map((open) =>
 		parsed.lifted[open] &&
 		!(parsed.lifted[open - 1] && runsIntoScope(places, text, open - 1))
 			? liftedHolder(parsed, open)
 			: substitutionTail(parsed, places, text, open - 1),
 	);
 	if (parsed.lifted[segIdx]) return ends;
-	for (const [from, to] of compoundSpans(parsed) ?? [])
-		if (from <= segIdx && segIdx <= to)
-			ends.push(
-				substitutionTail(parsed, places, text, commandEnd(parsed, from)),
-			);
+	for (const [from] of compoundsAround(parsed, segIdx))
+		ends.push(substitutionTail(parsed, places, text, commandEnd(parsed, from)));
 	return ends;
 }
 
-/** @param {string[]} segments @param {number} segIdx */
-function enclosingOpens(segments, segIdx) {
+/** @param {Parsed} parsed @param {number} segIdx */
+const compoundsAround = (parsed, segIdx) =>
+	(compoundSpans(parsed) ?? []).filter(
+		([from, to]) => from <= segIdx && segIdx <= to,
+	);
+
+/** @param {Parsed} parsed @param {number} segIdx */
+function enclosingOpens(parsed, segIdx) {
+	const { segments } = parsed;
+	const caseWords = caseWordMarks(parsed);
 	/** @type {number[]} */
 	const opens = [];
 	let depth = 0;
 	for (let i = segIdx - 1; i >= 0; i--) {
+		if (caseWords[i]) continue;
 		if (segments[i] === SCOPE_CLOSE) depth++;
 		else if (segments[i] !== SCOPE_OPEN) continue;
 		else if (depth > 0) depth--;
@@ -2266,12 +2278,31 @@ function enclosingOpens(segments, segIdx) {
 
 /**
  * @param {Parsed} parsed
+ * @param {number} segIdx
+ * @returns {number[]}
+ */
+function enclosingTails(parsed, segIdx) {
+	const { segments, lifted } = parsed;
+	const tails = compoundsAround(parsed, segIdx).map(([, to]) => to);
+	for (const open of enclosingOpens(parsed, segIdx))
+		if (
+			!lifted[open] &&
+			holdsCommands(segments, open) &&
+			!/[$<>]$/.test(segments[open - 1] ?? "")
+		)
+			tails.push(closingBracket(parsed, open) + 1);
+	return tails;
+}
+
+/**
+ * @param {Parsed} parsed
  * @param {number} open
  */
-function liftedHolder({ segments, lifted }, open) {
-	let holder = closingBracket(segments, open) + 1;
+function liftedHolder(parsed, open) {
+	const { segments, lifted } = parsed;
+	let holder = closingBracket(parsed, open) + 1;
 	while (segments[holder] === SCOPE_OPEN && lifted[holder])
-		holder = closingBracket(segments, holder) + 1;
+		holder = closingBracket(parsed, holder) + 1;
 	return holder;
 }
 
@@ -2367,40 +2398,81 @@ const caseWordMemo = new WeakMap();
  * @property {number} openGlobs
  */
 
-/** @typedef {{ cases: CaseFrame[], depth: number, commandNext: boolean }} CaseScan */
+/**
+ * @typedef {object} CaseScan
+ * @property {CaseFrame[]} cases
+ * @property {number} depth
+ * @property {boolean} commandNext
+ * @property {boolean} extglobOn
+ * @property {boolean} metExtglobDependent
+ */
 
 const SUBSTITUTION_SIGIL = /[$<>]$/;
 
-const EXTGLOB_SIGIL = /[@!?*+]$/;
+const EXTGLOB_SIGIL_CLASS = "[@!?*+]";
+
+const EXTGLOB_SIGIL = new RegExp(`${EXTGLOB_SIGIL_CLASS}$`);
+
+const UNESCAPED_EXTGLOB_SIGIL = new RegExp(
+	`(?:^|[^\\\\])(?:\\\\\\\\)*${EXTGLOB_SIGIL_CLASS}$`,
+);
 
 /** @param {Parsed} parsed @returns {boolean[]} */
 function caseWordMarks(parsed) {
 	const known = caseWordMemo.get(parsed);
 	if (known) return known;
-	const { segments, joins } = parsed;
-	/** @type {CaseScan} */
-	const scan = { cases: [], depth: 0, commandNext: false };
-	const marks = segments.map((segment, i) => {
-		const startsCommand = scan.commandNext;
-		scan.commandNext = false;
-		if (segment === SCOPE_OPEN) return patternOpen(scan, segments[i - 1] ?? "");
-		if (segment === SCOPE_CLOSE)
-			return patternClose(scan, isFunctionParens(segments, i - 2, i));
-		const own = ownCase(scan);
-		if (own?.at === "arm" && joins[i] === JOIN.ARM_END) {
-			own.at = "pattern";
-			own.atListStart = true;
-		}
-		if (own && own.at !== "arm") {
-			const glued = joins[i] === JOIN.AFTER_CLOSE && /^\S/.test(segment);
-			return stepCaseWords(scan, segment.trim().split(/\s+/), glued);
-		}
-		if (joins[i] !== JOIN.AFTER_CLOSE || startsCommand)
-			caseCommand(scan, segment);
-		return false;
-	});
+	const extglobOff = scanCaseWords(parsed, false);
+	const marks = extglobOff.metExtglobDependent
+		? markedInBoth(extglobOff.marks, scanCaseWords(parsed, true).marks)
+		: extglobOff.marks;
 	caseWordMemo.set(parsed, marks);
 	return marks;
+}
+
+/** @param {boolean[]} offMarks @param {boolean[]} onMarks */
+function markedInBoth(offMarks, onMarks) {
+	return offMarks.map((caseWord, i) => caseWord && onMarks[i] === true);
+}
+
+/** @param {Parsed} parsed @param {boolean} extglobOn */
+function scanCaseWords(parsed, extglobOn) {
+	/** @type {CaseScan} */
+	const scan = {
+		cases: [],
+		depth: 0,
+		commandNext: false,
+		extglobOn,
+		metExtglobDependent: false,
+	};
+	const marks = parsed.segments.map((_, i) => markCaseWord(scan, parsed, i));
+	return { marks, metExtglobDependent: scan.metExtglobDependent };
+}
+
+/** @param {CaseScan} scan @param {Parsed} parsed @param {number} i */
+function markCaseWord(scan, { segments, joins }, i) {
+	const segment = segments[i] ?? "";
+	const startsCommand = scan.commandNext;
+	scan.commandNext = false;
+	if (segment === SCOPE_OPEN) return patternOpen(scan, segments[i - 1] ?? "");
+	if (segment === SCOPE_CLOSE) {
+		const parens = functionParens(segments, i).kind;
+		const dependent = parens === "extglob-dependent";
+		if (dependent) scan.metExtglobDependent = true;
+		const isFunction = parens === "function" || (dependent && !scan.extglobOn);
+		return patternClose(scan, isFunction);
+	}
+	const own = ownCase(scan);
+	if (own?.at === "arm" && joins[i] === JOIN.ARM_END) {
+		own.at = "pattern";
+		own.atListStart = true;
+	}
+	if (own && own.at !== "arm") {
+		const glued = joins[i] === JOIN.AFTER_CLOSE && /^\S/.test(segment);
+		return stepCaseWords(scan, segment.trim().split(/\s+/), glued);
+	}
+	if (joins[i] !== JOIN.AFTER_CLOSE || startsCommand)
+		caseCommand(scan, segment);
+	return false;
 }
 
 /** @param {CaseScan} scan */
@@ -2538,21 +2610,36 @@ function holdsCommands(segments, at) {
 
 /** @param {string[]} segments @param {number} from @param {number} to */
 function isFunctionParens(segments, from, to) {
-	if (
-		to !== from + 2 ||
-		segments[from] !== SCOPE_OPEN ||
-		segments[from + 1]?.trim() !== ""
-	)
-		return false;
-	const { words } = commandHead(
-		(segments[from - 1] ?? "").trim().split(/\s+/),
-		UNPLACED_SEGMENT,
-	);
-	const name = words[0] === "function" ? words.slice(1) : words;
-	const [word = ""] = name;
-	return (
-		name.length === 1 && FUNCTION_NAME.test(word) && !EXTGLOB_SIGIL.test(word)
-	);
+	if (to !== from + 2) return false;
+	const { kind, name } = functionParens(segments, to);
+	return kind !== "none" && FUNCTION_NAME.test(name);
+}
+
+/** @param {string} before */
+function functionHead(before) {
+	const { words } = commandHead(before.trim().split(/\s+/), UNPLACED_SEGMENT);
+	const keyword = words[0] === "function";
+	return { keyword, name: keyword ? words.slice(1) : words };
+}
+
+/** @typedef {"function" | "extglob-dependent" | "none"} FunctionParens */
+
+/**
+ * @param {string[]} segments @param {number} close
+ * @returns {{ kind: FunctionParens, name: string }}
+ */
+function functionParens(segments, close) {
+	const open = close - 2;
+	if (segments[open] !== SCOPE_OPEN || segments[open + 1]?.trim() !== "")
+		return { kind: "none", name: "" };
+	const before = (segments[open - 1] ?? "").trimEnd();
+	if (SUBSTITUTION_SIGIL.test(before)) return { kind: "none", name: "" };
+	const { keyword, name: words } = functionHead(before);
+	const [name = ""] = words;
+	if (words.length !== 1 || name.includes("=")) return { kind: "none", name };
+	if (keyword || !UNESCAPED_EXTGLOB_SIGIL.test(name))
+		return { kind: "function", name };
+	return { kind: "extglob-dependent", name };
 }
 
 const FUNCTION_NAME = /^[^\s$=<>|&;`'"]+$/;
@@ -2658,7 +2745,7 @@ function commandEnd(parsed, segIdx) {
 /** @param {Parsed} parsed @param {number} segIdx */
 const groupEnd = (parsed, segIdx) =>
 	parsed.segments[segIdx] === SCOPE_OPEN
-		? closingBracket(parsed.segments, segIdx)
+		? closingBracket(parsed, segIdx)
 		: closingCompound(parsed, segIdx);
 
 /** @param {Parsed} parsed @param {number} end */
@@ -2667,7 +2754,7 @@ function stepPast(parsed, end) {
 	const next = end + 1;
 	if (joins[next] === JOIN.AFTER_CLOSE) return closingCompound(parsed, next);
 	if (segments[next] !== SCOPE_OPEN || joins[next] !== JOIN.NONE) return end;
-	const close = closingBracket(segments, next);
+	const close = closingBracket(parsed, next);
 	if (!isFunctionParens(segments, next, close))
 		return segments[end]?.trim() ? close : end;
 	let body = close + 1;
@@ -2675,10 +2762,13 @@ function stepPast(parsed, end) {
 	return groupEnd(parsed, body);
 }
 
-/** @param {string[]} segments @param {number} openIdx */
-function closingBracket(segments, openIdx) {
-	let depth = 0;
-	for (let i = openIdx; i < segments.length; i++) {
+/** @param {Parsed} parsed @param {number} openIdx */
+function closingBracket(parsed, openIdx) {
+	const { segments } = parsed;
+	const caseWords = caseWordMarks(parsed);
+	let depth = 1;
+	for (let i = openIdx + 1; i < segments.length; i++) {
+		if (caseWords[i]) continue;
 		if (segments[i] === SCOPE_OPEN) depth++;
 		else if (segments[i] === SCOPE_CLOSE && --depth === 0) return i;
 	}
@@ -2763,11 +2853,12 @@ function substitutionChains(parsed) {
 }
 
 /** @param {Parsed} parsed @param {number} at */
-function substitutionAfter({ segments, joins, lifted }, at) {
+function substitutionAfter(parsed, at) {
+	const { segments, joins, lifted } = parsed;
 	const open = at + 1;
 	if (!isSubstitutionOpener(segments[at] ?? "")) return null;
 	if (segments[open] !== SCOPE_OPEN || lifted[open]) return null;
-	const close = closingBracket(segments, open);
+	const close = closingBracket(parsed, open);
 	let next = close + 1;
 	while (lifted[next]) next++;
 	return joins[next] === JOIN.AFTER_CLOSE ? { at, open, close, next } : null;
@@ -4083,6 +4174,7 @@ module.exports = {
 	typedPlaces,
 	operatorAfter,
 	backgroundPlaces,
+	enclosingTails,
 	reemit,
 	substitutionChains,
 	substitutionSteps,

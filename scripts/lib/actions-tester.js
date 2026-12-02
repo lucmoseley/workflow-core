@@ -122,7 +122,9 @@ const RUNNER_RERUNS = 2;
  * @typedef {AskVerdict | {kind: "pending", run: number|null}} RunVerdict
  * @typedef {RunVerdict
  *   | {kind: "runner", run: number, attempt: number, reason: string}
- *   | {kind: "jobless", run: number, reason: string}} SuiteRunVerdict
+ *   | {kind: "jobless", run: number, reason: string}
+ *   | {kind: "suitePassed", run: number, reason: string, timed: Timed}}
+ *   SuiteRunVerdict
  * @typedef {{databaseId: number, displayTitle: string,
  *   conclusion: string|null}} NamedRun
  * @typedef {Pick<Reads, "jobsOf" | "failedLogOf" | "presentAt"> & {
@@ -208,19 +210,8 @@ function runVerdict(sha, on, after) {
 	}
 	if (run.conclusion !== "failure")
 		return { kind: "unknown", reason: `run ${id} ended ${run.conclusion}` };
-	if (
-		jobs.every(
-			(j) =>
-				j.name === SUITE_PASSED_JOB ||
-				j.conclusion === "success" ||
-				j.conclusion === "skipped",
-		)
-	)
-		return {
-			kind: "jobless",
-			run: id,
-			reason: `run ${id} failed listing no failed job, which judges no code`,
-		};
+	const unfailed = unfailedVerdict(id, jobs, suiteStep);
+	if (unfailed !== null) return unfailed;
 	const failed = jobs.filter((j) => j.conclusion === "failure");
 	if (fallsBack && failed.length > 0 && !failed.some(hasStartedStep))
 		return {
@@ -236,6 +227,39 @@ function runVerdict(sha, on, after) {
 			reason: `run ${id}'s ${fault}, which judges no code`,
 		};
 	return judgeRed(sha, { id, jobs, failed }, on);
+}
+
+/**
+ * @param {number} id
+ * @param {readonly Job[]} jobs
+ * @param {string} suiteStep
+ * @returns {Extract<SuiteRunVerdict, {kind: "suitePassed" | "jobless"}>|null}
+ */
+function unfailedVerdict(id, jobs, suiteStep) {
+	const others = jobs.filter((j) => j.name !== SUITE_PASSED_JOB);
+	if (
+		!others.every(
+			(j) => j.conclusion === "success" || j.conclusion === "skipped",
+		)
+	)
+		return null;
+	const failedSuitePassed = jobs.filter(
+		(j) => j.name === SUITE_PASSED_JOB && j.conclusion === "failure",
+	);
+	if (failedSuitePassed.length === 0)
+		return {
+			kind: "jobless",
+			run: id,
+			reason: `run ${id} failed listing no failed job, which judges no code`,
+		};
+	return runnerFault(failedSuitePassed) === null
+		? {
+				kind: "suitePassed",
+				run: id,
+				reason: `run ${id} failed only at its ${SUITE_PASSED_JOB} job`,
+				timed: timing(jobs, suiteStep),
+			}
+		: null;
 }
 
 /**
@@ -747,17 +771,29 @@ function settle(v) {
 const offActions = (reason) => ({ kind: "unknown", reason, offActions: true });
 
 /**
+ * @param {Extract<SuiteRunVerdict, {kind: "suitePassed"}>} v
+ * @returns {AskVerdict}
+ */
+const buildSuitePassedRed = ({ run, timed }) => ({
+	kind: "red",
+	files: [],
+	run,
+	jobs: [SUITE_PASSED_JOB],
+	timed,
+});
+
+/**
  * @param {string} sha
  * @param {number} after
  * @param {On} suite
- * @param {{reruns?: number, repushed?: boolean}} [ask]
+ * @param {{reruns?: number, repushed?: boolean, askedAgain?: boolean}} [ask]
  * @returns {Promise<AskVerdict>}
  */
 async function suiteVerdict(
 	sha,
 	after,
 	suite,
-	{ reruns = 0, repushed = false } = {},
+	{ reruns = 0, repushed = false, askedAgain = false } = {},
 ) {
 	const { reads } = suite;
 	const v = await pollRun(
@@ -765,15 +801,13 @@ async function suiteVerdict(
 		(err) => unreadable(suite.workflow, err),
 		suite,
 	);
-	if (v.kind === "jobless") {
+	// #6416
+	if (v.kind === "suitePassed" && !suite.fallsBack && (repushed || askedAgain))
+		return buildSuitePassedRed(v);
+	if (v.kind === "jobless" || v.kind === "suitePassed") {
 		if (repushed)
 			return offActions(`${v.reason}, after ${suite.branch} was pushed again`);
-		const next = await repushedVerdict(sha, suite, v.run);
-		return isNoRun(next)
-			? offActions(
-					`${v.reason}, and no run followed ${suite.branch} pushed again`,
-				)
-			: next;
+		return repushedOverRunVerdict(sha, suite, { bound: v.run, why: v.reason });
 	}
 	if (v.kind !== "runner") return settle(v);
 	if (reruns >= RUNNER_RERUNS)
@@ -782,7 +816,12 @@ async function suiteVerdict(
 		reads.rerun(v.run);
 	} catch (err) {
 		if (!isRerunRefused(err)) return unreadable(suite.workflow, err);
-		return repushedVerdict(sha, suite, v.run, reruns + 1);
+		return repushedOverRunVerdict(
+			sha,
+			suite,
+			{ bound: v.run, why: `${v.reason}; GitHub would not rerun it` },
+			reruns + 1,
+		);
 	}
 	return suiteVerdict(sha, v.attempt, suite, { reruns: reruns + 1, repushed });
 }
@@ -1158,15 +1197,22 @@ async function rerunVerdict(sha, files, on, named) {
 			reads.rerun(run.databaseId);
 		} catch (err) {
 			if (!isRerunRefused(err)) return unreadable(on.workflow, err);
-			return repushedVerdict(sha, on, newestId(listed));
+			return repushedOverRunVerdict(sha, on, {
+				bound: newestId(listed),
+				why: `run ${run.databaseId} failed and GitHub would not rerun it`,
+			});
 		}
-		return suiteVerdict(sha, run.attempt, on);
+		return suiteVerdict(sha, run.attempt, on, { askedAgain: true });
 	}
 	if (files.length > 0)
 		return run === undefined
 			? namedVerdict(named, sha, files, false)
 			: suiteVerdict(sha, 0, on);
-	if (run !== undefined) return repushedVerdict(sha, on, newestId(listed));
+	if (run !== undefined)
+		return repushedOverRunVerdict(sha, on, {
+			bound: newestId(listed),
+			why: `run ${run.databaseId} at ${sha.slice(0, SHORT_SHA)} was asked again`,
+		});
 	const v = await newerVerdict(sha, on, newestId(listed));
 	return isNoRun(v) ? pushedAgainVerdict(sha, on) : v;
 }
@@ -1199,7 +1245,7 @@ async function pushedAgainVerdict(sha, on) {
 	} catch (err) {
 		return unreadable(on.workflow, err);
 	}
-	return repushedVerdict(sha, on, newestId(listed));
+	return pushedVerdict(sha, on, newestId(listed));
 }
 
 /** @param {readonly Pick<Run, "databaseId">[]} listed */
@@ -1212,9 +1258,24 @@ const newestId = (listed) => Math.max(0, ...listed.map((r) => r.databaseId));
  * @param {number} [reruns]
  * @returns {Promise<AskVerdict>}
  */
-const repushedVerdict = async (sha, on, bound, reruns = 0) =>
+const pushedVerdict = async (sha, on, bound, reruns = 0) =>
 	repushFailure(on, sha) ??
 	newerVerdict(sha, on, bound, { reruns, repushed: true });
+
+/**
+ * #6400
+ * @param {string} sha
+ * @param {On} on
+ * @param {{bound: number, why: string}} over
+ * @param {number} [reruns]
+ * @returns {Promise<AskVerdict>}
+ */
+async function repushedOverRunVerdict(sha, on, { bound, why }, reruns = 0) {
+	const v = await pushedVerdict(sha, on, bound, reruns);
+	return isNoRun(v)
+		? offActions(`${why}, and no run followed ${on.branch} pushed again`)
+		: v;
+}
 
 /**
  * @param {string} sha

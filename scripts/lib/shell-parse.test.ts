@@ -16,6 +16,7 @@ import type {
 import {
 	asWritten,
 	backgroundPlaces,
+	enclosingTails,
 	joinPlaces,
 	normAbs,
 	operatorAfter,
@@ -432,6 +433,32 @@ describe("walkCommands", () => {
 		["cat <( (x) ) case a in\ngit push", ["cat", "x", "git push"]],
 		["x@() case a in; git push", ["x@", "git push"]],
 		["echo $( x@() case a in; git push)", ["echo $", "x@", "git push"]],
+		[
+			"case $( f@() { case a in a) y;; esac; }; git push ) in a) y;; esac",
+			["f@", "y", "git push", "y"],
+		],
+		[
+			"case $( x\\@() { case a in a) y;; esac; }; git push ) in a) y;; esac",
+			["x\\@", "y", "git push", "y"],
+		],
+		[
+			"case $( f$x() { case a in a) y;; esac; }; git push ) in a) y;; esac",
+			["f$x", "y", "git push", "y"],
+		],
+		[
+			"case $( x@() case a in b ) in x) y;; esac; git push",
+			["x@", "in x", "y", "git push"],
+		],
+		["a=() case b in; git push", ["git push"]],
+		[
+			"case $( f$x() { case a in a) y;; esac; }; echo @() case a in; git push ) in a) y;; esac",
+			["f$x", "y", "echo @", "git push", "y"],
+		],
+		[
+			"case $( function f@() { case a in a) y;; esac; }; x@() case a in; git push ) in a) y;; esac",
+			["function f@", "y", "x@", "git push", "in a", "y"],
+		],
+		["x\\\\@() case a in; git push", ["x\\\\@", "git push"]],
 		["echo esac", ["echo esac"]],
 	])("walks no case pattern as a command: %s (#6378)", (command, runs) => {
 		expect(walkMap(command, (c) => c.words.join(" "))).toEqual(runs);
@@ -3990,6 +4017,17 @@ describe("the `&` that backgrounds a command, read where it was typed (#6139)", 
 		return backgroundPlaces(parsed, at).map((a) => command.slice(0, a.from));
 	};
 
+	it("pairs no case pattern's `)` with the subshell around it (#6386)", () => {
+		for (const command of [
+			"( case x in x) npm run test;; esac ) &",
+			"( case x in (x) npm run test;; esac ) &",
+			"( case x in x) (npm run test);; esac ) &",
+		])
+			expect(ampsOf(command, "npm run test"), command).toEqual([
+				command.slice(0, -1),
+			]);
+	});
+
 	it("finds the `&` ending the command's own list, past pipes and && links", () => {
 		for (const [command, before] of [
 			["npm run test &", "npm run test "],
@@ -4024,5 +4062,22 @@ describe("the `&` that backgrounds a command, read where it was typed (#6139)", 
 			"(npm run test ",
 			"(npm run test &) ",
 		]);
+	});
+});
+
+describe("a `function NAME { … }` body's braces pair (#6385)", () => {
+	it.each([
+		["function f { x; }", 0, [1]],
+		["function f { x; } 2>&1; f", 0, [1]],
+		["function g { :; }; { a; } 2>&1", 2, [3]],
+	])(
+		"ends the group around %s's segment %i at its closer",
+		(command, segIdx, tails) => {
+			expect(enclosingTails(parseCommand(command), segIdx)).toEqual(tails);
+		},
+	);
+
+	it("walks the body's command from its own head", () => {
+		expect(walkMap("function f { gh x; }", (c) => c.words[0])).toEqual(["gh"]);
 	});
 });

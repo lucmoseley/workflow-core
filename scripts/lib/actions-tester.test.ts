@@ -513,8 +513,82 @@ it("pushes the ref again over a failed run whose only failed job is Suite passed
 	expect(await verdictOf(r)).toEqual({
 		kind: "unknown",
 		reason:
-			"run 5 failed listing no failed job, which judges no code, and no run followed lander/batch-0 pushed again",
+			"run 5 failed only at its Suite passed job, and no run followed lander/batch-0 pushed again",
 	});
+	expect(r.repushed).toEqual([`lander/batch-0@${SHA}`]);
+});
+
+it("reads a run red only at Suite passed again after the ref is pushed again as a red at that job, never a repeated no verdict (#6416)", async () => {
+	const r = reads(
+		[
+			() => [buildRun(5, "failure")],
+			() => [buildRun(9, "failure"), buildRun(5, "failure")],
+		],
+		[...shards("success"), { name: "Suite passed", conclusion: "failure" }],
+	);
+	expect(await verdictOf(r)).toEqual({
+		kind: "red",
+		files: [],
+		run: 9,
+		jobs: ["Suite passed"],
+	});
+	expect(r.repushed).toEqual([`lander/batch-0@${SHA}`]);
+	expect(r.reran).toEqual([]);
+});
+
+it("reads a run red only at Suite passed again after GitHub reruns it as a red at that job, pushing the ref no further (#6416)", async () => {
+	const r = queueReads([
+		() => [buildRun(4, "failure")],
+		() => [buildRun(4, "failure", { attempt: 2 })],
+	]);
+	r.jobsOf = () => [
+		...shards("success"),
+		{ name: "Suite passed", conclusion: "failure" },
+	];
+	expect(await queueOf(r).verdict(BATCH0, SHA, [], true)).toEqual({
+		kind: "red",
+		files: [],
+		run: 4,
+		jobs: ["Suite passed"],
+	});
+	expect(r.reran).toEqual([4]);
+	expect(r.repushed).toEqual([]);
+});
+
+it("reruns a run whose Suite passed job failed at a runner step, never reading it as red at that job (#6416)", async () => {
+	const unready: Job = {
+		name: "Suite passed",
+		conclusion: "failure",
+		steps: [{ name: "Set up job", conclusion: "failure" }],
+	};
+	const r = reads([
+		() => [buildRun(5, "failure")],
+		() => [buildRun(5, "success", { attempt: 2 })],
+	]);
+	r.jobsOf = (_run: number) => [
+		...shards("success"),
+		r.reran.length === 0 ? unready : SUITE_PASSED,
+	];
+	expect(await verdictOf(r)).toEqual({ kind: "green", run: 5 });
+	expect(r.reran).toEqual([5]);
+	expect(r.repushed).toEqual([]);
+});
+
+it("pushes the ref again over a run red only at Suite passed after a runner rerun, never reading that one run as red (#6416)", async () => {
+	const r = reads([
+		() => [buildRun(5, "failure")],
+		() => [buildRun(5, "failure", { attempt: 2 })],
+		() => [buildRun(9, "success"), buildRun(5, "failure", { attempt: 2 })],
+	]);
+	const red: Job = { name: "Suite passed", conclusion: "failure" };
+	r.jobsOf = (run: number) => {
+		if (run === 9) return [...shards("success"), SUITE_PASSED];
+		return r.reran.length === 0
+			? [...unreadied("Install test tools"), red]
+			: [...shards("success"), red];
+	};
+	expect(await verdictOf(r)).toEqual({ kind: "green", run: 9 });
+	expect(r.reran).toEqual([5]);
 	expect(r.repushed).toEqual([`lander/batch-0@${SHA}`]);
 });
 
@@ -1255,11 +1329,66 @@ it("pushes the ref again for the whole suite asked again over a run at the sha t
 
 	const none = queueReads([], { runsOn: () => [earlier] });
 	expect(await queueOf(none).verdict(BASE, SHA, [], true)).toEqual({
-		kind: "red",
-		files: [],
-		noRun: true,
+		kind: "unknown",
+		reason: `run 7 at ${SHA.slice(0, 9)} was asked again, and no run followed ${SuiteBase} pushed again`,
 	});
 	expect(none.repushed).toEqual([`${SuiteBase}@${SHA}`]);
+});
+
+const REFUSED =
+	"run 42671573799 cannot be rerun; This workflow run cannot be retried";
+
+it('reads no run after a push again over a run listed at the sha as Actions\', never a red: a rerun refused, or the whole suite asked again; paired with "pushes the ref again where GitHub refuses to rerun a failed batch run, judging only the newer run that push starts" (#6400)', async () => {
+	const buildRefusedReads = (runnerFault: boolean) => {
+		const r = queueReads([() => [buildRun(4, "failure")]]);
+		r.jobsOf = () =>
+			runnerFault
+				? unreadied("Install test tools", "failure")
+				: [...shards("failure", "success"), SUITE_PASSED];
+		r.rerun = () => {
+			throw new Error(REFUSED);
+		};
+		return r;
+	};
+	const asks: [
+		ReturnType<typeof queueReads>,
+		() => Promise<unknown>,
+		RegExp,
+	][] = [];
+	const failed = buildRefusedReads(false);
+	asks.push([
+		failed,
+		() => queueOf(failed).verdict(BATCH0, SHA, [], true),
+		/^run 4 failed and GitHub would not rerun it, and no run followed lander\/batch-0 pushed again$/,
+	]);
+	const runner = buildRefusedReads(true);
+	asks.push([
+		runner,
+		() => queueOf(runner).verdict(BATCH0, SHA),
+		/^run 4's .*Install test tools.*; GitHub would not rerun it, and no run followed lander\/batch-0 pushed again$/,
+	]);
+	for (const [r, ask, reason] of asks) {
+		expect(await ask()).toEqual({
+			kind: "unknown",
+			reason: expect.stringMatching(reason),
+		});
+		expect(r.repushed).toEqual([`lander/batch-0@${SHA}`]);
+	}
+	const asked: unknown[][] = [];
+	const local = queueTester({
+		root: namedRoot(),
+		reads: buildRefusedReads(false),
+		fallback: {
+			verdict: async (...a: unknown[]) => {
+				asked.push(a);
+				return { kind: "green" };
+			},
+		},
+		say: noop,
+		...wallClock(),
+	});
+	expect(await local.verdict(BATCH0, SHA, [], true)).toEqual({ kind: "green" });
+	expect(asked).toEqual([[BATCH0, SHA, [], true]]);
 });
 
 it("pushes again once, then reads a run that never appeared as Actions behind, not a red, where the tree's suite workflow is main's (#6364)", async () => {
@@ -1378,9 +1507,6 @@ it("reads a ref moved, refused or cut off by the network on pushing it again as 
 		}),
 	).toMatchObject({ kind: "unknown", transient: true });
 });
-
-const REFUSED =
-	"run 42671573799 cannot be rerun; This workflow run cannot be retried";
 
 it("pushes the ref again where GitHub refuses to rerun a failed batch run, judging only the newer run that push starts (#4822)", async () => {
 	for (const files of [[], ["scripts/lib/a.test.ts"]]) {
@@ -1621,9 +1747,9 @@ it("pushes and reads lander/batch-<k> and lander/iso-suite-* runs through git an
 	});
 	git(work, "push", "-q", "origin", "HEAD:refs/heads/main");
 	git(work, "fetch", "-q", "origin");
-	expect(await tester.verdict(Iso0, iso, [], true)).toEqual({
+	expect(await tester.verdict(ISO1, unheld)).toEqual({
 		kind: "unknown",
-		reason: `no run was listed at ${iso.slice(0, 9)} within 3 min of either push, though its scheduled-checks.yml is main's: Actions is behind, not the tree`,
+		reason: `no run was listed at ${unheld.slice(0, 9)} within 3 min of either push, though its scheduled-checks.yml is main's: Actions is behind, not the tree`,
 	});
 	fs.mkdirSync(path.join(work, ".github/workflows"), { recursive: true });
 	fs.writeFileSync(
@@ -1634,7 +1760,7 @@ it("pushes and reads lander/batch-<k> and lander/iso-suite-* runs through git an
 	commit("workflow");
 	git(work, "push", "-q", "origin", "HEAD:refs/heads/main");
 	git(work, "fetch", "-q", "origin");
-	expect(await tester.verdict(Iso0, iso, [], true)).toEqual({
+	expect(await tester.verdict(ISO1, unheld)).toEqual({
 		kind: "red",
 		files: [],
 		noRun: true,
@@ -1979,7 +2105,23 @@ it("tests locally an adopter's whole run that judges no code after the ref is pu
 	const b = adopterOf(none);
 	expect(await b.tester.verdict(BATCH0, SHA)).toEqual({ kind: "green" });
 	expect(b.lines).toEqual([
-		"lander: batch 0 at aaaaaaaaa tested locally: run 5 failed listing no failed job, which judges no code, and no run followed lander/batch-0 pushed again",
+		"lander: batch 0 at aaaaaaaaa tested locally: run 5 failed only at its Suite passed job, and no run followed lander/batch-0 pushed again",
+	]);
+});
+
+it("tests locally an adopter's run red only at Suite passed after the ref is pushed again, its Suite passed judging no code (#6416)", async () => {
+	const r = queueReads([
+		() => [buildRun(5, "failure")],
+		() => [buildRun(9, "failure"), buildRun(5, "failure")],
+	]);
+	r.jobsOf = () => [
+		...shards("success"),
+		{ name: "Suite passed", conclusion: "failure", steps: [] },
+	];
+	const a = adopterOf(r);
+	expect(await a.tester.verdict(BATCH0, SHA)).toEqual({ kind: "green" });
+	expect(a.lines).toEqual([
+		"lander: batch 0 at aaaaaaaaa tested locally: run 9 failed only at its Suite passed job, after lander/batch-0 was pushed again",
 	]);
 });
 
