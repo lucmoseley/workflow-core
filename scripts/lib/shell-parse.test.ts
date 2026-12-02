@@ -351,6 +351,32 @@ describe("walkCommands", () => {
 	);
 
 	it.each([
+		["if true; then echo; fi", "fi"],
+		["while :; do x; done", "done"],
+		["case a in a) x ;; esac", "esac"],
+		["{ x; }", "}"],
+		["{ x; } 2>/dev/null | y", "}"],
+		["if a; then if b; then c; fi; fi && d", "fi"],
+	])(
+		"walks no compound's closing word as a command: %s (#6350)",
+		(command, closer) => {
+			const heads = walkMap(command, (c) => c.words[0]);
+			expect(heads).not.toContain(closer);
+		},
+	);
+
+	it.each([
+		["echo fi", ["echo fi"]],
+		["echo done } esac", ["echo done } esac"]],
+		["x=1 fi", ["fi"]],
+	])(
+		"reads a closer word off reserved position as a word: %s (#6350)",
+		(command, runs) => {
+			expect(walkMap(command, (c) => c.words.join(" "))).toEqual(runs);
+		},
+	);
+
+	it.each([
 		"coproc NAME { git push; }",
 		"coproc NAME while git push; do :; done",
 		"coproc NAME if git push; then :; fi",
@@ -1418,10 +1444,19 @@ describe("Command.redirects — redirections out of the words and into a lookup 
 		expect(redirs("test a \\> b")).toBe("[test][a][\\>][b]\n");
 	});
 
+	it("keeps a compound's redirect as a bare one once its closer walks no command (#6350)", () => {
+		expect(redirs("{ x; } > out", true)).toBe(
+			"[x]\n[]\n  1 truncate out /start/out\n",
+		);
+		expect(redirs("while a; do b; done >> log", true)).toBe(
+			"[a]\n[b]\n[]\n  1 append log /start/log\n",
+		);
+	});
+
 	it("keeps a process substitution's split, dropping its bare operator", () => {
 		expect(redirs("diff <(a) <(b)")).toBe("[diff]\n[a]\n[b]\n");
 		expect(redirs("cmd 2> >(tee e)")).toBe("[cmd]\n[tee][e]\n");
-		expect(redirs("done < <(ls)", true)).toBe("[done]\n[ls]\n");
+		expect(redirs("done < <(ls)", true)).toBe("[ls]\n");
 	});
 
 	it("reads a spaced nested subshell as commands, and a command substitution inside arithmetic as one", () => {

@@ -350,7 +350,9 @@ function commandWords(
 			redirs,
 			ran: false,
 		};
-	const assignStart = bare ? 0 : skipReserved(words, 0, place);
+	const assignStart = bare
+		? 0
+		: skipReserved(words, leadingClosers(words).at, place);
 	let wi = assignStart;
 	while (wi < words.length && ASSIGNMENT_RE.test(words[wi] ?? "")) wi++;
 	const assignEnd = wi;
