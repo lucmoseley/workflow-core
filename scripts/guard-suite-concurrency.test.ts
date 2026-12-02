@@ -7,8 +7,19 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readFailOpenLog } from "./guard-log-fixture";
 import { coreFile } from "./lib/core-path-testkit";
 import { isAdmitted, readManifest } from "./lib/guard-cores.js";
+import {
+	writeEndedMalformedRun,
+	writeHeadlessRun,
+} from "./lib/headless-runs-testkit";
+import {
+	buildEarlyoomReadingLine,
+	buildEarlyoomSignalLine,
+	ONE_BOOT_DASHED,
+	writeJournalctl,
+} from "./lib/journalctl-fake";
 import { chargeMb } from "./lib/launch-charge.js";
 import { buildMeminfo } from "./lib/meminfo-fake";
+import { armTripwire } from "./lib/peak-tripwire.js";
 import {
 	buildBashPayload,
 	dispatchCoreOutput,
@@ -432,6 +443,127 @@ describe("the production adapters, crossed for real", () => {
 		);
 		expect(out.additionalContext).toContain(readRuleText("suite-tree-dirty"));
 		expect(failOpenLog()).toBe("");
+	});
+});
+
+describe("a part-suite after earlyoom killed a peak run's worker (#6149)", () => {
+	const launch = "npm run test -- scripts/a.test.ts";
+	const workerPid = 5151;
+	const refill = () => path.join(dir, "refill");
+	const iso = (ms: number) => new Date(ms).toISOString();
+	const wired = "earlyoom journal unread: part-suites judged on the ladder";
+	const tripped = "peak tripwire tripped: part-suites back on the ladder";
+
+	function seed(headless: () => void) {
+		const now = Date.now();
+		write(
+			".claude/tmp/markers/.test-runs.jsonl",
+			Array.from({ length: 30 }, () =>
+				JSON.stringify({
+					kind: "named",
+					wholeSlot: false,
+					resolvedFiles: 1,
+					startedAt: iso(now - 60 * 60 * 1000),
+					memory: { peaksMiB: { sum: 400, wrapper: 200 } },
+				}),
+			).join("\n"),
+		);
+		armTripwire({
+			session: "s0",
+			now: now - 60_000,
+			file: path.join(markers(), "peak-tripwire.json"),
+		});
+		const store = path.join(refill(), ".test-run-memory");
+		fs.mkdirSync(store, { recursive: true });
+		fs.writeFileSync(
+			path.join(store, "0.json"),
+			JSON.stringify({
+				at: iso(now - 5 * 60 * 1000),
+				bootId: ONE_BOOT_DASHED,
+				session: "abcd1234-ffff-0000",
+				kind: "named",
+				argv: ["scripts/b.test.ts"],
+				files: ["scripts/b.test.ts"],
+				fileCount: 1,
+				repo: "workflow-core",
+				pids: { wrapper: 10, main: 11, workers: [workerPid] },
+				peaksMiB: { wrapper: 400, main: 600, worker: 2176, sum: 3200 },
+				workerFile: "scripts/b.test.ts",
+				sampledAt: iso(now - 1000),
+				workersSeenAt: { [workerPid]: iso(now - 1000) },
+				mode: "peak",
+			}),
+		);
+		headless();
+		const at = now - 10_000;
+		return {
+			WFC_JOURNALCTL: writeJournalctl(path.join(dir, "journal"), [
+				buildEarlyoomReadingLine(at),
+				buildEarlyoomSignalLine(at, workerPid, "MainThread", { rss: 2176 }),
+			]),
+			WFC_REFILL_DIR: refill(),
+		};
+	}
+
+	const peakMb = rungMb(400) + 50;
+
+	it.each([
+		[
+			"a record whose process may still run",
+			() =>
+				writeHeadlessRun(refill(), "0aaaaaaa", "s", {
+					seat: 5,
+					procStart: null,
+				}),
+		],
+		[
+			"a record that is not JSON",
+			() => {
+				writeHeadlessRun(refill(), "0aaaaaaa", "s");
+				fs.writeFileSync(
+					path.join(refill(), ".headless-runs", "0aaaaaaa", "run.json"),
+					"{",
+				);
+			},
+		],
+	])(
+		"is judged on the ladder where the headless store holds %s, logging the journal unread",
+		(_, headless) => {
+			setMb(peakMb);
+			const out = emission(launch, { env: seed(headless) });
+			expect(out.permissionDecision).toBe("deny");
+			const log = failOpenLog();
+			expect(log).toContain(wired);
+			expect(log).toContain("not joined to a test run: the headless run store");
+			expect(log).not.toContain(tripped);
+		},
+	);
+
+	it.each([
+		["a valid record", () => writeHeadlessRun(refill(), "0aaaaaaa", "s")],
+		[
+			"a malformed record whose process has ended",
+			() => writeEndedMalformedRun(refill(), "0aaaaaaa"),
+		],
+	])("trips the wire where the headless store holds %s", (_, headless) => {
+		setMb(peakMb);
+		const out = emission(launch, { env: seed(headless) });
+		expect(out.permissionDecision).toBe("deny");
+		const log = failOpenLog();
+		expect(log).toContain(tripped);
+		expect(log).not.toContain(wired);
+	});
+
+	it("is admitted on its peak charge where the journal holds no kill", () => {
+		setMb(peakMb);
+		const env = seed(() => writeHeadlessRun(refill(), "0aaaaaaa", "s"));
+		const out = emission(launch, {
+			env: {
+				...env,
+				WFC_JOURNALCTL: writeJournalctl(path.join(dir, "quiet"), []),
+			},
+		});
+		expect(out?.permissionDecision).not.toBe("deny");
 	});
 });
 
