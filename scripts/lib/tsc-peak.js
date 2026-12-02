@@ -18,6 +18,7 @@ const PEAK_FD = 3;
 const PEAK_SCRIPT = `p= c=
 for g in TERM HUP; do trap "p=$g; kill -s $g \\$c 2>/dev/null" $g; done
 trap "p=TERM; kill -s TERM \\$c 2>/dev/null" INT
+case $p in TERM) exit 143 ;; HUP) exit 129 ;; esac
 "$@" ${PEAK_FD}>&- <&0 & c=$!
 [ -z "$p" ] || kill -s $p $c 2>/dev/null
 while :; do
