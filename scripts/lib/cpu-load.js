@@ -473,7 +473,8 @@ const UNPLACED = { op: "", from: -1, to: -1 };
 
 /** @param {string[]} raw @param {import("./shell-parse.js").SegmentPlace} place */
 function loopKeptHead(raw, place) {
-	const { closes, at, words } = commandHead(raw, place);
+	const { closes, at, words, namesOnly } = commandHead(raw, place);
+	if (namesOnly) return { closes, words: [] };
 	const loopAt = raw.slice(0, at).findLastIndex((w) => LOOPS.includes(w));
 	return { closes, words: loopAt === -1 ? words : raw.slice(loopAt) };
 }
