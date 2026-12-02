@@ -122,7 +122,7 @@ At commit, the core's `commands.check_staged` is Biome over the staged paths (ma
 | actionlint | refuses |
 | ruff | refuses, in the `python` job |
 | `scripts/check-swallowed-errors.js` | refuses — `--all` over the whole tree, in the `python` job |
-| `scripts/check-ts-module-loads.js` | refuses — whole repo |
+| `scripts/check-ts-module-loads.mts` | refuses — whole repo |
 | shfmt, `ruff format` | refuse — shfmt in this job, `ruff format` in the `python` job |
 | Vitest, pytest | refuses |
 | The JSDoc-`any` count, `scripts/check-jsdoc-any.mts` (a JSDoc `{any}` or `{*}` in an in-scope `.js`) | **reports only** here, `npm run check:jsdoc-any` printing every one and the total at WARN, as `npm run status` does; **refuses at commit**, its `jsdoc-any` gate row refusing a commit that raises a touched file's count (#6115) |
