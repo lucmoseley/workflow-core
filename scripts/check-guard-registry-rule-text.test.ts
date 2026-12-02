@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { defineTemplate } from "./lib/git-fixture";
+import { defineTemplate } from "./lib/git-fixture.ts";
 import {
 	build,
 	committedRepo,
@@ -17,8 +17,8 @@ import {
 	run,
 	SELF_PLUGIN_HOOKS,
 	temps,
-} from "./lib/guard-registry-testkit";
-import { runInProcess } from "./lib/run-in-process";
+} from "./lib/guard-registry-testkit.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 
 beforeEach(() => {

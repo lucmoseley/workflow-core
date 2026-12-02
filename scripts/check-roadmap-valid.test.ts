@@ -9,11 +9,11 @@ import {
 	AHEAD_MIN,
 	EARLIER_DAY_MIN,
 	witaStamp,
-} from "../.claude/skills/roadmap-edit/scripts/roadmap-fixture";
+} from "../.claude/skills/roadmap-edit/scripts/roadmap-fixture.ts";
 import { EXPECTED_MAJOR } from "../.claude/skills/roadmap-edit/scripts/validate.js";
-import { seenFrom } from "./lib/core-path-testkit";
-import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture";
-import { gitIn } from "./lib/repo-tree-testkit";
+import { seenFrom } from "./lib/core-path-testkit.ts";
+import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture.ts";
+import { gitIn } from "./lib/repo-tree-testkit.ts";
 import { readRuleText } from "./lib/rule-text.js";
 import { runInProcess } from "./lib/run-in-process.js";
 

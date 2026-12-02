@@ -9,11 +9,11 @@ import {
 	defineTemplate,
 	identityRepoTemplate,
 	mkScratchDir,
-} from "./lib/git-fixture";
+} from "./lib/git-fixture.ts";
 import { dispatch } from "./lib/precommit-dispatch.js";
 import { factsAt, load } from "./lib/precommit-dispatch-ports.js";
-import { registerTempCleanup } from "./lib/precommit-gate-harness";
-import { buildRepoPorts } from "./lib/precommit-gate-testkit";
+import { registerTempCleanup } from "./lib/precommit-gate-harness.js";
+import { buildRepoPorts } from "./lib/precommit-gate-testkit.ts";
 import { GATES } from "./lib/precommit-gates.js";
 import { runInProcess } from "./lib/run-in-process.js";
 

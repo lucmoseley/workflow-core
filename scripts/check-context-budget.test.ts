@@ -6,23 +6,23 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getPoolFiles } from "./lib/always-loaded-pool.js";
-import { SHED_REGISTERS } from "./lib/context-budget-pathspecs";
-import { liveCaps } from "./lib/context-budget-testkit";
+import { SHED_REGISTERS } from "./lib/context-budget-pathspecs.js";
+import { liveCaps } from "./lib/context-budget-testkit.ts";
 import { PROFILES } from "./lib/fault-profiles.js";
-import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture";
+import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import {
 	MIRRORED_FILE,
 	MIRRORED_SECTIONS,
 } from "./lib/machine-mirrored-rules.js";
 import { qualifyCitations } from "./lib/qualify-citations.js";
-import { CORE_RULES } from "./lib/rule-text";
+import { CORE_RULES } from "./lib/rule-text.js";
 import { runInProcess } from "./lib/run-in-process.js";
 import {
 	TEXT_MODULE,
 	textModuleSource,
 	writeTextModule,
-} from "./lib/tracker-text-fixture";
+} from "./lib/tracker-text-fixture.ts";
 
 const SCRIPT = path.resolve(__dirname, "check-context-budget.js");
 const { pool: CAP, injection: INJECTION_CAP } = liveCaps();

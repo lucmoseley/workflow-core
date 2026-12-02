@@ -9,14 +9,14 @@ import {
 	SELF,
 	writeHostRepo,
 	writeProcRoot,
-} from "./admission-testkit";
-import { ADMISSION_VERDICT } from "./admission-verdict-fake";
-import { buildAgentsBranch, buildJobRow } from "./agents-stop-fake";
-import { writeClaudeStub } from "./claude-stub";
-import { buildMeminfo } from "./meminfo-fake";
-import { writePsStub } from "./ps-stub";
+} from "./admission-testkit.ts";
+import { ADMISSION_VERDICT } from "./admission-verdict-fake.ts";
+import { buildAgentsBranch, buildJobRow } from "./agents-stop-fake.ts";
+import { writeClaudeStub } from "./claude-stub.ts";
+import { buildMeminfo } from "./meminfo-fake.ts";
+import { writePsStub } from "./ps-stub.ts";
 import { FREE_SLOT_ARGS } from "./refill-tick-core.js";
-import { runInProcess } from "./run-in-process";
+import { runInProcess } from "./run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "..", "admission.js");
 

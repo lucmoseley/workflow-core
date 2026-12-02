@@ -6,9 +6,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { copyLibs, readProgramLibs } from "../lib-closure-fixture.js";
-import { defineTemplate, emptyRepoTemplate } from "./git-fixture";
+import { defineTemplate, emptyRepoTemplate } from "./git-fixture.ts";
 import { keptSpawn } from "./kept-spawn.js";
-import { makeProcRoot, writeCwd } from "./proc-fake";
+import { makeProcRoot, writeCwd } from "./proc-fake.ts";
 import { REAL_PROC } from "./proc-root.mts";
 import { FIELD, parentInFields, readStatFields } from "./proc-stat.js";
 import {

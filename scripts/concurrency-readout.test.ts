@@ -9,12 +9,12 @@ import {
 	SELF,
 	writeHostRepo,
 	writeProcRoot,
-} from "./lib/admission-testkit";
-import { buildAgentsBranch, buildJobRow } from "./lib/agents-stop-fake";
-import { writeClaudeStub } from "./lib/claude-stub";
-import { buildMeminfo } from "./lib/meminfo-fake";
-import { writePsStub } from "./lib/ps-stub";
-import { runInProcess } from "./lib/run-in-process";
+} from "./lib/admission-testkit.ts";
+import { buildAgentsBranch, buildJobRow } from "./lib/agents-stop-fake.ts";
+import { writeClaudeStub } from "./lib/claude-stub.ts";
+import { buildMeminfo } from "./lib/meminfo-fake.ts";
+import { writePsStub } from "./lib/ps-stub.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 
 const STALE_AGE_MS = 30 * 60 * 1000;
 

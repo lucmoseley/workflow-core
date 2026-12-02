@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readCommittedBytes } from "./census-digest.js";
 import { buildGitCeiling, CeilingPassed } from "./git-ceiling.js";
-import { defineTemplate, emptyRepoTemplate } from "./git-fixture";
+import { defineTemplate, emptyRepoTemplate } from "./git-fixture.ts";
 import { TOUCHED_BY_CEILING_MS } from "./touched-by.js";
 
 const emptyRepo = defineTemplate(emptyRepoTemplate);

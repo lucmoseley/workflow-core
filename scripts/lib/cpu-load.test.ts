@@ -4,12 +4,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { freshSandbox } from "./arbiter-testkit";
+import { freshSandbox } from "./arbiter-testkit.ts";
 import { decide } from "./cpu-load.js";
 import { buildHostPorts } from "./cpu-load-host.js";
-import { denyOf } from "./decision-testkit";
-import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
-import { fakeKitContext } from "./kit-context-fake";
+import { denyOf } from "./decision-testkit.ts";
+import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit.ts";
+import { fakeKitContext } from "./kit-context-fake.ts";
 
 const PROJ = "/proj";
 const LOOP = "for _ in 1 2 3 4 5 6 7 8; do yes >/dev/null & done";
@@ -808,4 +808,41 @@ describe("a script run from a session in its own worktree (#4242)", () => {
 		fs.writeFileSync(path.join(at.worktree, "load.sh"), "echo hi\n");
 		expect(verdict()).toBeUndefined();
 	});
+});
+
+it("refuses a named coprocess's busy body (#6341)", () => {
+	expect(refusal("coproc NAME { yes; }")).toContain(G);
+});
+
+it("refuses a named coprocess's busy subshell body (#6343)", () => {
+	expect(refusal("coproc N (yes)")).toContain(G);
+});
+
+it.each(["coproc yes (:)", "coproc yes(:)", "coproc yes ((1))"])(
+	"reads a coprocess's name as no command before a subshell or arithmetic body: %s (#6343)",
+	(command) => {
+		expect(refusal(command)).toBeNull();
+	},
+);
+
+describe("a command's head is read past shell-parse's reserved words (#6309)", () => {
+	it.each([
+		"coproc yes",
+		"time -p yes &",
+		"while true; do { :; }; done &",
+		"if true; then while true; do :; done & fi",
+		"case x in x) while true; do :; done & ;; esac",
+		"time -- yes &",
+		"while true; do if :; then :; fi; done &",
+		"while true; do if true; then :; fi; done &",
+	])("refuses %s", (command) => {
+		expect(refusal(command)).toContain(G);
+	});
+
+	it.each(["while ! true; do :; done &", "until ! false; do :; done &"])(
+		"passes %s",
+		(command) => {
+			expect(refusal(command)).toBeNull();
+		},
+	);
 });

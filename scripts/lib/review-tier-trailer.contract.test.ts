@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { PROGRAM } from "../review-tier-trailer.js";
-import { initGitRepo, mkScratchDir } from "./git-fixture";
+import { initGitRepo, mkScratchDir } from "./git-fixture.ts";
 import { keptSpawn } from "./kept-spawn.js";
 import { reviewTierStamp } from "./review-tier-stamp.js";
 

@@ -5,19 +5,19 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, expect } from "vitest";
 import { withIgnoreBlock } from "../../../../scripts/lib/adopter-skeleton.js";
-import { commandPath } from "../../../../scripts/lib/command-path-testkit";
+import { commandPath } from "../../../../scripts/lib/command-path-testkit.ts";
 import {
 	LINK_READ_FAKE,
 	LINKS_GRAPHQL_FAKE,
-} from "../../../../scripts/lib/gh-fake";
-import { GH_STUB_LABEL, stubGhScript } from "../../../../scripts/lib/gh-stub";
+} from "../../../../scripts/lib/gh-fake.ts";
+import {
+	serveGhServer,
+	stubGhScript,
+} from "../../../../scripts/lib/gh-stub.ts";
 import { installPathFor } from "../../../../scripts/lib/plugin-state.js";
 import { requiredGroup } from "../../../../scripts/lib/regex-group.mts";
 import { shellQuote } from "../../../../scripts/lib/sh-quote.mts";
-import {
-	type StubServer,
-	serveStub,
-} from "../../../../scripts/lib/stub-server-kit";
+import type { StubServer } from "../../../../scripts/lib/stub-server-kit.ts";
 
 const SCRIPT = path.join(__dirname, "new-repo.js");
 export const IDEA =
@@ -178,7 +178,7 @@ let ghServer: StubServer;
 
 export function newRepoSuite(): void {
 	beforeAll(async () => {
-		ghServer = await serveStub(STUB, { label: GH_STUB_LABEL });
+		ghServer = await serveGhServer(STUB);
 	});
 	afterAll(async () => {
 		await ghServer?.close();

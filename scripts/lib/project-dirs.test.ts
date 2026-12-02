@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { committedRepoTemplate, defineTemplate } from "./git-fixture";
+import { committedRepoTemplate, defineTemplate } from "./git-fixture.ts";
 import {
 	hasSeatRunSince,
 	listTranscripts,

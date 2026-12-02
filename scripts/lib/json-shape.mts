@@ -33,7 +33,7 @@ export const objectOrThrow = <S extends FieldSpec = Record<never, never>>(
 	if (!o) throw malformedAnswerError(`${what} is not an object`);
 	for (const [field, kind] of Object.entries(fields ?? {}))
 		if (typeof o[field] !== kind)
-			throw malformedAnswerError(`${what} has no ${kind} ${field}`);
+			throw malformedAnswerError(`${what}: field ${field} is not a ${kind}`);
 	return o as RowOf<S>;
 };
 

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AS_ROOT, freshSandbox, ledger, store } from "./arbiter-testkit";
+import { AS_ROOT, freshSandbox, ledger, store } from "./arbiter-testkit.ts";
 import { buildStatusLines } from "./refill-commands.js";
 import { decideTick } from "./refill-decide.js";
 import {
@@ -36,10 +36,10 @@ import {
 	NOW,
 	stateFileFake,
 	WFC,
-} from "./refill-loop-fixture";
+} from "./refill-loop-fixture.ts";
 import { buildSeatName } from "./refill-seats.js";
 import { launchRecorded } from "./refill-state.js";
-import { loopStateOf } from "./refill-state-testkit";
+import { loopStateOf } from "./refill-state-testkit.ts";
 import {
 	buildFinishLine,
 	buildReviewSkip,
@@ -57,6 +57,7 @@ const buildAgent = (id: string, state: string) => ({
 });
 
 type Reading = import("./block-cause.js").Reading;
+type LimitHeld = import("./refill-limits.js").LimitHeld;
 
 const judged = (
 	launches: Launch[],
@@ -67,13 +68,16 @@ const judged = (
 		sub,
 	}: {
 		progressOf?: (l: Launch) => object;
-		cause?: Reading["cause"];
+		cause?: Exclude<
+			Reading,
+			{ cause: "API_ERROR" | "LOCKED_OUT" | "UNKNOWN" }
+		>["cause"];
 		sub?: import("./block-cause.js").ApiErrorKind;
 	} = {},
 ) =>
 	judgedLaunches(launches, agents, NOW, {
 		progressOf,
-		causeOf: () => (sub ? { cause: "API_ERROR", sub } : { cause }) as Reading,
+		causeOf: (): Reading => (sub ? { cause: "API_ERROR", sub } : { cause }),
 	});
 
 const finished = (
@@ -144,7 +148,7 @@ describe("which launches have finished", () => {
 });
 
 describe("the idle alarm's reading of a limit hold (#3838)", () => {
-	const limitHeld = {
+	const limitHeld: LimitHeld = {
 		at: NOW - 3 * 24 * 60 * MIN,
 		sessionId: "s",
 		cwd: "/c",
@@ -327,7 +331,7 @@ describe("the loop's last act, for the unproven cap (#4223)", () => {
 			buildRecord({ sessionId: "now", pastSessionIds: ["mid"] }),
 			buildRecord({ sessionId: "old" }),
 			buildRecord({}),
-		] as Launch[];
+		];
 		expect(lastActOf(launches, () => ["r"], buildRead)).toEqual({
 			at: { "/home/u/design-vault": 300 },
 			unread: [],
@@ -338,7 +342,7 @@ describe("the loop's last act, for the unproven cap (#4223)", () => {
 		const launches = [
 			buildRecord({ sessionId: "mid" }),
 			buildRecord({ sessionId: "old", root: "/home/u/workflow-core" }),
-		] as Launch[];
+		];
 		expect(lastActOf(launches, () => ["r"], buildRead).at).toEqual({
 			"/home/u/design-vault": 300,
 			"/home/u/workflow-core": 100,
@@ -346,7 +350,7 @@ describe("the loop's last act, for the unproven cap (#4223)", () => {
 	});
 
 	it("names each store that would not read, reading no act there", () => {
-		const launches = [buildRecord({ sessionId: "bad" })] as Launch[];
+		const launches = [buildRecord({ sessionId: "bad" })];
 		expect(lastActOf(launches, () => ["r1", "r2"], buildRead)).toEqual({
 			at: {},
 			unread: [
@@ -1446,17 +1450,16 @@ describe("a tick's log line (#2362)", () => {
 });
 
 describe("the launches a tick keeps (#3621)", () => {
-	const buildAt = (n: number, over: Record<string, unknown> = {}) =>
-		({
-			root: WFC,
-			issues: [n],
-			prompt: `/implement ${n}`,
-			seat: "/s",
-			jobId: `job${n}`,
-			launchedAt: n,
-			finishedAt: n + 1,
-			...over,
-		}) as Launch;
+	const buildAt = (n: number, over: Partial<Launch> = {}): Launch => ({
+		root: WFC,
+		issues: [n],
+		prompt: `/implement ${n}`,
+		seat: "/s",
+		jobId: `job${n}`,
+		launchedAt: n,
+		finishedAt: n + 1,
+		...over,
+	});
 	const history = (extra: Launch[]) => [
 		...extra,
 		...Array.from({ length: 50 }, (_, i) => buildAt(100 + i)),
@@ -1691,7 +1694,7 @@ describe("the control file", () => {
 });
 
 describe("a stop landing mid-tick (#2126, #2286)", () => {
-	const input = {
+	const input: Tick["input"] = {
 		now: 100,
 		mode: "normal" as const,
 		runFrom: 10,
@@ -1704,7 +1707,7 @@ describe("a stop landing mid-tick (#2126, #2286)", () => {
 		seats: [],
 		history: [],
 		lastActAt: {},
-	} as Tick["input"];
+	};
 	const buildPick = (n: number) => ({
 		root: `/r/repo${n}`,
 		issues: [n],

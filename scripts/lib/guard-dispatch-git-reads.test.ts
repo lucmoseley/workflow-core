@@ -5,11 +5,11 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { writeFaultyGit } from "./git-fault-fake";
-import { initGitRepo, mkScratchDir } from "./git-fixture";
+import { writeFaultyGit } from "./git-fault-fake.ts";
+import { initGitRepo, mkScratchDir } from "./git-fixture.ts";
 import { readDispatchedCores } from "./guard-cores.js";
-import { requireClosure } from "./require-closure-testkit";
-import { runInProcess } from "./run-in-process";
+import { requireClosure } from "./require-closure-testkit.ts";
+import { runInProcess } from "./run-in-process.js";
 import { shellQuote } from "./sh-quote.mts";
 
 const ROOT = path.resolve(__dirname, "../..");

@@ -4,9 +4,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { coreFile } from "./lib/core-path-testkit";
-import { buildPrintedAnswer, stubGhRoutes } from "./lib/gh-stub";
-import { runInProcess } from "./lib/run-in-process";
+import { coreFile } from "./lib/core-path-testkit.ts";
+import { buildPrintedAnswer, stubGhRoutes } from "./lib/gh-stub.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.join(__dirname, "report-cost-per-unit.js");
 const SERIES_LABEL = "docs/data/cost-per-unit.jsonl";

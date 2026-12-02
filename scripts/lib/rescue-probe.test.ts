@@ -3,8 +3,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { freshSandbox, issueClaims } from "./arbiter-testkit";
-import { rescueCoreKit } from "./rescue-core-testkit";
+import { freshSandbox, issueClaims } from "./arbiter-testkit.ts";
+import { rescueCoreKit } from "./rescue-core-testkit.ts";
 import {
 	buildHolderRow,
 	EXIT,
@@ -16,8 +16,8 @@ import {
 	said,
 	WEEKLY_LIMIT_LINE,
 	withTracker,
-} from "./rescue-testkit";
-import { buildBashCall } from "./transcript-testkit";
+} from "./rescue-testkit.ts";
+import { buildBashCall } from "./transcript-testkit.ts";
 
 const sb = freshSandbox(withTracker);
 const {

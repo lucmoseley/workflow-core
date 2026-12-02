@@ -1,8 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { fakeIo, logs } from "./refill-blocks-fixture";
+import { fakeIo, logs } from "./refill-blocks-fixture.ts";
 import { parkOverBudget } from "./refill-budget.js";
-import { buildRecord, NOW } from "./refill-loop-fixture";
+import { buildRecord, NOW } from "./refill-loop-fixture.ts";
 
 type Launch = import("./refill-loop.js").LoopLaunch;
 type ThroughputRead = import("./refill-breaker.js").ThroughputRead;
@@ -30,10 +30,7 @@ const buildGateRun = (minutesAgo: number, session = "s-job42"): GateRun => ({
 });
 
 const buildLive = (over: Partial<Launch> = {}) =>
-	({
-		...buildRecord({ sessionId: "s-job42", launchedAt: LAUNCHED }),
-		...over,
-	}) as Launch;
+	buildRecord({ sessionId: "s-job42", launchedAt: LAUNCHED, ...over });
 
 const buildRootOf = (
 	gateRuns: GateRun[] | null,

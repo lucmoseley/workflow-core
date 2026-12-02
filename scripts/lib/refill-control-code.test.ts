@@ -1,7 +1,7 @@
 // @vitest-environment node
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { makeProcRoot, writeCwd } from "./proc-fake";
+import { makeProcRoot, writeCwd } from "./proc-fake.ts";
 import { readRunningProgram } from "./refill-control-code.js";
 
 const PID = 4242;

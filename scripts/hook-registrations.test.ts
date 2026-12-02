@@ -9,7 +9,7 @@ import {
 	buildCommandLine,
 	type HookEvent,
 	registrationsOf,
-} from "./lib/hook-wiring-testkit";
+} from "./lib/hook-wiring-testkit.ts";
 import { spellSiblingTestsIfUntested } from "./lib/registrations.js";
 import { isGuardScript } from "./lib/test-kind.mts";
 

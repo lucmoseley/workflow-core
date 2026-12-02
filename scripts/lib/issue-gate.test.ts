@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import MEASURED from "./fixtures/gate-cited-bases.json" with { type: "json" };
-import { OVERRIDE_LINE, REVIEWED_LINE } from "./gate-judge-fake";
+import { OVERRIDE_LINE, REVIEWED_LINE } from "./gate-judge-fake.ts";
 import type { CitedIssue, Follow, FollowRecord } from "./issue-gate.js";
 import {
 	basisFaults,
@@ -18,7 +18,7 @@ import {
 	UNFILLED_DESTINATION,
 	wordedBasisFaults,
 } from "./issue-gate.js";
-import { readRuleText } from "./rule-text";
+import { readRuleText } from "./rule-text.js";
 
 const WITA_25_UTC_24 = Date.parse("2026-08-24T17:00:00Z");
 const BOTH_24 = Date.parse("2026-08-24T02:00:00Z");

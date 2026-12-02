@@ -13,9 +13,9 @@ import {
 	buildKernelLine,
 	type FakeBoot,
 	writeJournalctl,
-} from "./journalctl-fake";
+} from "./journalctl-fake.ts";
 import { runInProcess } from "./run-in-process.js";
-import { writeSchedClock } from "./sched-clock-fake";
+import { writeSchedClock } from "./sched-clock-fake.ts";
 
 const KERNEL_STALL = path.join(__dirname, "..", "check-kernel-stall.js");
 const MIN = 60 * 1000;

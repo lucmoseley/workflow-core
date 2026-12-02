@@ -8,7 +8,7 @@ import path from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { rowsNamed } from "./lib/after-commit-rows.mts";
-import { copyBiomeConfig } from "./lib/biome-config-testkit";
+import { copyBiomeConfig } from "./lib/biome-config-testkit.ts";
 import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture.ts";
 import {
 	GATES,

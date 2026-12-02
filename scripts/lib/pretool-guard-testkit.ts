@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { expect } from "vitest";
-import { runInProcess } from "./run-in-process";
+import { runInProcess } from "./run-in-process.js";
 
 export interface GuardSpawn {
 	project: string;

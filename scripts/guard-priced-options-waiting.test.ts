@@ -4,9 +4,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { coreFile } from "./lib/core-path-testkit";
-import { readStopGuardReason } from "./lib/stop-guard-testkit";
-import { buildBashCall, writeTranscript } from "./lib/transcript-testkit";
+import { coreFile } from "./lib/core-path-testkit.ts";
+import { readStopGuardReason } from "./lib/stop-guard-testkit.ts";
+import { buildBashCall, writeTranscript } from "./lib/transcript-testkit.ts";
 
 const GUARD = path.join(__dirname, "guard-priced-options.js");
 

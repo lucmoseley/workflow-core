@@ -5,7 +5,10 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readCurrentBootId, readProcStartOf } from "./lib/arbiter-proc.js";
-import { buildStartEnv, writeJobRecord } from "./lib/background-start-testkit";
+import {
+	buildStartEnv,
+	writeJobRecord,
+} from "./lib/background-start-testkit.ts";
 import { readStamp, recordDelivery } from "./lib/delivery-stamp.js";
 import {
 	base,
@@ -15,9 +18,9 @@ import {
 	reportFile,
 	writeReport,
 } from "./lib/notify-report.js";
-import { runRecordFile } from "./lib/notify-report-testkit";
-import { runInProcess } from "./lib/run-in-process";
-import { useScratchCore } from "./lib/scratch-core-testkit";
+import { runRecordFile } from "./lib/notify-report-testkit.ts";
+import { runInProcess } from "./lib/run-in-process.js";
+import { useScratchCore } from "./lib/scratch-core-testkit.ts";
 
 const REAPER = "reap-finished-sessions";
 

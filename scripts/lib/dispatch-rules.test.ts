@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { tierDeparture, untrackedSearch } from "./dispatch-rules";
+import { tierDeparture, untrackedSearch } from "./dispatch-rules.js";
 
 describe("tierDeparture", () => {
 	it.each([

@@ -23,14 +23,14 @@ import {
 	TOOLS,
 	withIgnoreBlock,
 } from "./adopter-skeleton.js";
-import { defineTemplate, emptyRepoTemplate } from "./git-fixture";
+import { defineTemplate, emptyRepoTemplate } from "./git-fixture.ts";
 import { isHookShim } from "./hook-shim.js";
 import { ORIGINS } from "./issue-origin.js";
 import { readPluginStyles } from "./output-styles.js";
-import { CORE_ROOT, cutLocalGateBlock } from "./precommit-gate-testkit";
+import { CORE_ROOT, cutLocalGateBlock } from "./precommit-gate-testkit.ts";
 import { GATES } from "./precommit-gates.js";
-import { runInProcess } from "./run-in-process";
-import { TAKES_PREFIX, TAKES_VALUES, takesLabel } from "./takes-label";
+import { runInProcess } from "./run-in-process.js";
+import { TAKES_PREFIX, TAKES_VALUES, takesLabel } from "./takes-label.js";
 import { PROGRAM_EXT_SOURCE } from "./test-kind.mts";
 import { MODULES, type Module } from "./workflow-core-config.js";
 

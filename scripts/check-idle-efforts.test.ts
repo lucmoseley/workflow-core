@@ -1,23 +1,26 @@
 // @vitest-environment node
 
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { buildStartEnv, writeJobRecord } from "./lib/background-start-testkit";
-import { coreFile } from "./lib/core-path-testkit";
+import {
+	buildStartEnv,
+	writeJobRecord,
+} from "./lib/background-start-testkit.ts";
+import { coreFile } from "./lib/core-path-testkit.ts";
 import { readStamp, recordDelivery } from "./lib/delivery-stamp.js";
 import { ledgerPath, record } from "./lib/dispatch-ledger.js";
-import { installGhStubServer } from "./lib/gh-stub";
+import { installGhStubServer } from "./lib/gh-stub.ts";
 import { readJsonl } from "./lib/jsonl.js";
+import { keptSpawn } from "./lib/kept-spawn.js";
 import { PROBE_HELD } from "./lib/launch-room.js";
 import { base as notifyBase, readReport } from "./lib/notify-report.js";
 import { writeParkedBy } from "./lib/parked.js";
-import { present } from "./lib/present-testkit";
+import { present } from "./lib/present-testkit.ts";
 import { launchOrResume } from "./lib/refill-batch.js";
 import { buildPauseText } from "./lib/refill-decide.js";
-import { spawnLoopHolder } from "./lib/refill-loop-testkit";
+import { spawnLoopHolder } from "./lib/refill-loop-testkit.ts";
 import { raiseHold } from "./lib/repo-holds.js";
 import { runInProcess, runInProcessAsync } from "./lib/run-in-process.js";
 
@@ -772,7 +775,10 @@ describe("at session start (--notify, #3644)", () => {
 
 		it("names a loop that died with no stop written: dead pid, running state", async () => {
 			const refill = refillDir();
-			const dead = spawnSync(process.execPath, ["-e", ""]);
+			const dead = keptSpawn("boundary").spawnSync(process.execPath, [
+				"-e",
+				"",
+			]);
 			fs.writeFileSync(path.join(refill, ".refill-loop.pid"), String(dead.pid));
 			fs.writeFileSync(
 				path.join(refill, ".refill-loop-state.json"),

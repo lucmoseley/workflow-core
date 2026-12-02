@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { buildAuthStatusBranch } from "./auth-status-fake";
+import { buildAuthStatusBranch } from "./auth-status-fake.ts";
 import { launchAuthRefusal } from "./launch-auth.js";
 import { buildKeyHelper } from "./overflow-key.js";
 import { runInProcess } from "./run-in-process.js";

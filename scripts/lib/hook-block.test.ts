@@ -1,11 +1,11 @@
 // @vitest-environment node
 
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { sweptMarkers } from "./arbiter-testkit";
+import { sweptMarkers } from "./arbiter-testkit.ts";
+import { keptSpawn } from "./kept-spawn.js";
 import { localRequires } from "./local-requires.js";
 import { runInProcess } from "./run-in-process.js";
 import { isNodePath } from "./test-kind.mts";
@@ -161,7 +161,11 @@ function emitRun(
 		for (let i = 0; i < times; i++) {
 			const res = file
 				? runInProcess(file, [], { cwd, env })
-				: spawnSync("node", ["-e", call], { cwd, encoding: "utf8", env });
+				: keptSpawn("boundary").spawnSync("node", ["-e", call], {
+						cwd,
+						encoding: "utf8",
+						env,
+					});
 			expect(res.status).toBe(0);
 			if (res.stdout) out.push(JSON.parse(res.stdout));
 		}

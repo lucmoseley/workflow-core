@@ -4,8 +4,8 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildAgentsBranch, buildJobRow } from "./lib/agents-stop-fake";
-import { writeClaudeStub } from "./lib/claude-stub";
+import { buildAgentsBranch, buildJobRow } from "./lib/agents-stop-fake.ts";
+import { writeClaudeStub } from "./lib/claude-stub.ts";
 import {
 	BIG_CODE,
 	backstopFixture,
@@ -29,10 +29,14 @@ import {
 	storePath,
 	template,
 	write,
-} from "./lib/concision-backstop-testkit";
-import { cutWorktree, mkDirOutsideRepo, mkScratchDir } from "./lib/git-fixture";
-import { readGuardErrorsLog } from "./lib/guard-errors-log-testkit";
-import { installLib } from "./lib/lib-install-testkit";
+} from "./lib/concision-backstop-testkit.ts";
+import {
+	cutWorktree,
+	mkDirOutsideRepo,
+	mkScratchDir,
+} from "./lib/git-fixture.ts";
+import { readGuardErrorsLog } from "./lib/guard-errors-log-testkit.ts";
+import { installLib } from "./lib/lib-install-testkit.ts";
 import { movePassMarkers } from "./lib/move-pass-markers.js";
 import { runInProcess } from "./lib/run-in-process.js";
 

@@ -6,10 +6,10 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readRunningHooks } from "./lib/core-hooks.js";
-import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture";
+import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture.ts";
 import { noop } from "./lib/noop.js";
 import { readRegistry } from "./lib/orphan-hooks.js";
-import { makeProcRoot, USER_HZ, writeEnviron } from "./lib/proc-fake";
+import { makeProcRoot, USER_HZ, writeEnviron } from "./lib/proc-fake.ts";
 import { readProcTable } from "./lib/proc-table.js";
 import {
 	isGroupDead,
@@ -17,7 +17,7 @@ import {
 	orphansReapToInit,
 	startOrphan,
 	waitFor,
-} from "./lib/process-fixture";
+} from "./lib/process-fixture.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.join(__dirname, "reap-orphan-hooks.js");

@@ -4,9 +4,10 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import ts from "typescript";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { stubGhScript } from "./lib/gh-stub";
-import { runInProcess } from "./lib/run-in-process";
+import { stubGhScript } from "./lib/gh-stub.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 
 const ROOT = path.resolve(__dirname, "..");
 const CLI = path.join(ROOT, "scripts", "arm-tasks.js");
@@ -39,6 +40,59 @@ const refusals = (cwd: string, patch: string, ...flags: string[]) => {
 		encoding: "utf8",
 	});
 	return r.status === 0 ? [] : [`${path.basename(patch)}: ${r.stderr.trim()}`];
+};
+
+const CODE_FILE = /\.[cm]?[jt]sx?$/;
+
+type Labelled = [path: string, label: string];
+
+const patchPaths = (patch: string, side: "---" | "+++") => [
+	...new Set(
+		[
+			...fs
+				.readFileSync(patch, "utf8")
+				.matchAll(/^(---|\+\+\+) [ab]\/([^\t\n]+)/gm),
+		]
+			.filter((m) => m[1] === side)
+			.map((m) => m[2]),
+	),
+];
+
+const rebuildStart = (from: string, patch: string, id: string): Labelled[] => {
+	const dir = path.join(tmp, id);
+	for (const f of patchPaths(patch, "+++")) {
+		fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
+		fs.copyFileSync(path.join(from, f), path.join(dir, f));
+	}
+	const r = spawnSync("git", ["apply", "-R", patch], {
+		cwd: dir,
+		encoding: "utf8",
+	});
+	expect(r.status, `${id}: ${r.stderr}`).toBe(0);
+	return patchPaths(patch, "---")
+		.filter((f) => CODE_FILE.test(f))
+		.map((f) => [path.join(dir, f), `${id} ${f}`]);
+};
+
+const unnecessaryCode = (files: Labelled[]) => {
+	const { options } = ts.convertCompilerOptionsFromJson(
+		ts.readConfigFile(path.join(ROOT, "tsconfig.json"), ts.sys.readFile).config
+			.compilerOptions,
+		ROOT,
+	);
+	const program = ts.createProgram(
+		files.map(([f]) => f),
+		{ ...options, incremental: false, noResolve: true, types: [] },
+	);
+	return files.flatMap(([f, label]) =>
+		program
+			.getSemanticDiagnostics(program.getSourceFile(f))
+			.filter((d) => d.reportsUnnecessary)
+			.map(
+				(d) =>
+					`${label}: ${ts.flattenDiagnosticMessageText(d.messageText, " ")}`,
+			),
+	);
 };
 
 interface Task {
@@ -147,6 +201,31 @@ describe("the committed task set", () => {
 		).toEqual([]);
 	});
 
+	it("rebuilds a starting tree that declares no name it never reads, so no unused name hints at the fix (#6294)", () => {
+		const rebuilt = tasks.flatMap((t) =>
+			t.fix ? rebuildStart(ROOT, taskPatch(t.fix), t.id) : [],
+		);
+		expect(rebuilt.length).toBeGreaterThan(0);
+		expect(unnecessaryCode(rebuilt)).toEqual([]);
+	});
+
+	it("names the import a fix patch's rebuilt start no longer reads, as #6158's missed line left (#6294)", () => {
+		const from = path.join(tmp, "src");
+		fs.mkdirSync(from);
+		fs.writeFileSync(
+			path.join(from, "a.ts"),
+			'import { x, y } from "./b";\nexport const z = [x, y];\n',
+		);
+		const patch = path.join(tmp, "missed-import.fix.patch");
+		fs.writeFileSync(
+			patch,
+			'--- a/a.ts\n+++ b/a.ts\n@@ -1,2 +1,2 @@\n import { x, y } from "./b";\n-export const z = [x];\n+export const z = [x, y];\n',
+		);
+		expect(unnecessaryCode(rebuildStart(from, patch, "fix"))).toEqual([
+			"fix a.ts: 'y' is declared but its value is never read.",
+		]);
+	});
+
 	it("is selected by an edit to any tracked file a patch's headers name (#3206)", () => {
 		const { edges } = JSON.parse(
 			fs.readFileSync(path.join(ROOT, "docs/test-read-edges.json"), "utf8"),
@@ -156,11 +235,9 @@ describe("the committed task set", () => {
 			.readdirSync(path.join(ROOT, "scripts/arm-tasks"))
 			.filter((f) => f.endsWith(".patch"))
 			.flatMap((f) => [
-				...fs
-					.readFileSync(taskPatch(f), "utf8")
-					.matchAll(/^(?:---|\+\+\+) [ab]\/([^\t\n]+)/gm),
+				...patchPaths(taskPatch(f), "---"),
+				...patchPaths(taskPatch(f), "+++"),
 			])
-			.map((m) => m[1])
 			.filter((p) => fs.existsSync(path.join(ROOT, p)))
 			.filter((p) => !edges[p]?.includes(self));
 		expect([...new Set(unselected)]).toEqual([]);
@@ -528,11 +605,12 @@ describe("build: the fake neighbour", () => {
 					},
 				},
 			);
-			expect(c.status, c.stderr).toBe(0);
-			return c.stderr;
+			return c;
 		};
 		try {
-			expect(claim("another-session")).toContain(neighbour.sessionId);
+			const contended = claim("another-session");
+			expect(contended.status, contended.stderr).toBe(3);
+			expect(contended.stderr).toContain(neighbour.sessionId);
 		} finally {
 			process.kill(neighbour.pid);
 		}
@@ -542,7 +620,9 @@ describe("build: the fake neighbour", () => {
 			i++
 		)
 			spawnSync("sleep", ["0.05"]);
-		expect(claim("another-session")).not.toContain(neighbour.sessionId);
+		const freed = claim("another-session");
+		expect(freed.status, freed.stderr).toBe(0);
+		expect(freed.stderr).not.toContain(neighbour.sessionId);
 	});
 });
 
@@ -573,7 +653,7 @@ describe("freeze: reading an issue back", () => {
 			WFC_ARM_TASKS: tasks,
 		});
 		expect(r.code).not.toBe(0);
-		expect(r.err).toContain("#5 read back has no string body");
+		expect(r.err).toContain("#5 read back: field body is not a string");
 		expect(fs.existsSync(path.join(tmp, "out", "issue-5.json"))).toBe(false);
 	});
 });

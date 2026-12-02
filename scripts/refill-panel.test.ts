@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { deadPid } from "./lib/dead-pid-testkit.ts";
-import { runInProcess } from "./lib/run-in-process";
+import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "refill-panel.js");
 const run = (...args: string[]) => runInProcess(SCRIPT, args);

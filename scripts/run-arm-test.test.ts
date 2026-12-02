@@ -4,13 +4,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { ADMISSION_VERDICT } from "./lib/admission-verdict-fake";
+import { ADMISSION_VERDICT } from "./lib/admission-verdict-fake.ts";
 import {
 	buildAgentsBranch,
 	buildJobRow,
 	buildStopBranch,
-} from "./lib/agents-stop-fake";
-import { FAKE_VERSION } from "./lib/arm-claude-fake";
+} from "./lib/agents-stop-fake.ts";
+import { FAKE_VERSION } from "./lib/arm-claude-fake.ts";
 import {
 	geoComparison,
 	heterogeneity,
@@ -20,14 +20,14 @@ import {
 	runsPerArm,
 	withinTask,
 } from "./lib/arm-stats.js";
-import { writeLaunchAnswer } from "./lib/bg-launch-fake";
+import { writeLaunchAnswer } from "./lib/bg-launch-fake.ts";
 import {
 	buildBgBranch,
 	buildVersionBranch,
 	writeClaudeStub,
-} from "./lib/claude-stub";
+} from "./lib/claude-stub.ts";
 import { projectSlug } from "./lib/project-slug.js";
-import { runInProcess } from "./lib/run-in-process";
+import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 
 const ROOT = path.resolve(__dirname, "..");

@@ -3,8 +3,12 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { cutWorktree, defineTemplate, mkScratchDir } from "./lib/git-fixture";
-import { buildBashPayload, spawnGuard } from "./lib/pretool-guard-testkit";
+import {
+	cutWorktree,
+	defineTemplate,
+	mkScratchDir,
+} from "./lib/git-fixture.ts";
+import { buildBashPayload, spawnGuard } from "./lib/pretool-guard-testkit.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
 
 const HOOK = path.resolve(__dirname, "start-lander-on-push.js");

@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readProcStartOf } from "./arbiter-proc.js";
 import { STREAM_ARGS, startStreamChild } from "./chrome-stream.js";
-import { claudeLiveSkipReason } from "./claude-stub";
+import { claudeLiveSkipReason } from "./claude-stub.ts";
 import { LIVE_CALL_TIMEOUT_MS, parseHelpOptions } from "./headless-options.js";
 import {
 	buildResultRow,
@@ -14,7 +14,7 @@ import {
 	readStreamEvents,
 	recorded,
 	writeHeadlessFake,
-} from "./headless-run-fake";
+} from "./headless-run-fake.ts";
 import { readEndResult } from "./headless-runs.js";
 
 const SESSION = "0f0e0d0c-0000-4000-8000-000000000000";

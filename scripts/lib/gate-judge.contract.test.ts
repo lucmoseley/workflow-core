@@ -12,9 +12,9 @@ import {
 	LAUNCHED_BOUND_MS,
 	readJudgeCalls,
 	recorded,
-} from "./gate-judge-fake";
+} from "./gate-judge-fake.ts";
 import { JUDGE_ARGS } from "./gate-judge-mode.js";
-import { recorded as headless } from "./headless-run-fake";
+import { recorded as headless } from "./headless-run-fake.ts";
 
 const judgeFake = installJudgeFake();
 

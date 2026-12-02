@@ -17,28 +17,28 @@ import {
 	SCRIPT,
 	SKELETON_PATHS,
 	upgradeAfterInit,
-} from "./init-adopter-fixture";
+} from "./init-adopter-fixture.ts";
 import { HOOKS, renderHookShim, TOOLS } from "./lib/adopter-skeleton.js";
 import {
 	type PluginFake,
 	refusalOf,
 	writeClaudePluginFake,
-} from "./lib/claude-plugin-fake";
+} from "./lib/claude-plugin-fake.ts";
 import { skeletonPaths } from "./lib/core-owned-files.js";
-import { coreFile } from "./lib/core-path-testkit";
+import { coreFile } from "./lib/core-path-testkit.ts";
 import { RUFF_INSTALL } from "./lib/formatters.js";
 import {
 	GH_LOGGED_OUT,
 	GH_NOT_FOUND,
 	type GhAnswer,
 	readGhAnswer,
-} from "./lib/gh-fake";
+} from "./lib/gh-fake.ts";
 import {
 	buildPrintedAnswer,
 	buildRefusedAnswer,
 	stubGhRoutes,
-} from "./lib/gh-stub";
-import { defineTemplate } from "./lib/git-fixture";
+} from "./lib/gh-stub.ts";
+import { defineTemplate } from "./lib/git-fixture.ts";
 import { initPaths } from "./lib/init-adopter-core.js";
 import { installPathFor } from "./lib/plugin-state.js";
 import { runInProcess } from "./lib/run-in-process.js";

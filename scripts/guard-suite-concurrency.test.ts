@@ -4,30 +4,30 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { readFailOpenLog } from "./guard-log-fixture";
-import { coreFile } from "./lib/core-path-testkit";
+import { readFailOpenLog } from "./guard-log-fixture.ts";
+import { coreFile } from "./lib/core-path-testkit.ts";
 import { isAdmitted, readManifest } from "./lib/guard-cores.js";
 import {
 	writeEndedMalformedRun,
 	writeHeadlessRun,
-} from "./lib/headless-runs-testkit";
+} from "./lib/headless-runs-testkit.ts";
 import {
 	buildEarlyoomReadingLine,
 	buildEarlyoomSignalLine,
 	ONE_BOOT_DASHED,
 	writeJournalctl,
-} from "./lib/journalctl-fake";
+} from "./lib/journalctl-fake.ts";
 import { chargeMb } from "./lib/launch-charge.js";
-import { buildMeminfo } from "./lib/meminfo-fake";
+import { buildMeminfo } from "./lib/meminfo-fake.ts";
 import { armTripwire } from "./lib/peak-tripwire.js";
 import {
 	buildBashPayload,
 	dispatchCoreOutput,
 	guardDirs,
 	runDispatchCore,
-} from "./lib/pretool-guard-testkit";
-import { writePsStub } from "./lib/ps-stub";
-import { readRuleText } from "./lib/rule-text";
+} from "./lib/pretool-guard-testkit.ts";
+import { writePsStub } from "./lib/ps-stub.ts";
+import { readRuleText } from "./lib/rule-text.js";
 import { rungMb } from "./lib/suite-ladder.js";
 import { ensureProof } from "./lib/verdict-probe.js";
 

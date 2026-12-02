@@ -11,7 +11,7 @@ import {
 	PUSH,
 	recordStaged,
 	STUB,
-} from "./lib/precommit-test-stamp-testkit";
+} from "./lib/precommit-test-stamp-testkit.ts";
 
 it("runs the declared test once through commit-paths, before the lock, on exactly the named paths, and the hook stands down", () => {
 	const f = fixture();

@@ -19,7 +19,7 @@ import {
 } from "./lib/guard-fires.js";
 import { needleDrift } from "./lib/needle-corpus.js";
 import { emissionMatches, RULE_ARG_RE } from "./lib/rule-emission-calls.js";
-import { runInProcess } from "./lib/run-in-process";
+import { runInProcess } from "./lib/run-in-process.js";
 
 const ROOT = path.resolve(__dirname, "..");
 const needles = JSON.parse(

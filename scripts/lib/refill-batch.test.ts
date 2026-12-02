@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { COPY_WHY } from "./bg-resume-fake";
+import { COPY_WHY } from "./bg-resume-fake.ts";
 import { readRecentEntries } from "./dispatch-ledger.js";
 import {
 	DEFAULT_STAGGER_SECONDS,

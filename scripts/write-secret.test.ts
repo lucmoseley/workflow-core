@@ -12,12 +12,12 @@ import {
 	readStoredSecrets,
 	secretsFile,
 } from "./lib/env-file.js";
-import { defineTemplate } from "./lib/git-fixture";
+import { defineTemplate } from "./lib/git-fixture.ts";
 import { readKey } from "./lib/jev-gateway.js";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { noop } from "./lib/noop.js";
 import { runInProcess, runInProcessAsync } from "./lib/run-in-process.js";
-import { plantSocket } from "./lib/socket-fixture";
+import { plantSocket } from "./lib/socket-fixture.ts";
 
 const SCRIPT = path.resolve(__dirname, "write-secret.js");
 

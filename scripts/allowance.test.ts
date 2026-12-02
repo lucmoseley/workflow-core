@@ -7,19 +7,19 @@ import {
 	type AgentsAnswer,
 	buildAgentsBranch,
 	buildListedRow,
-} from "./lib/agents-stop-fake";
-import { writeClaudeStub } from "./lib/claude-stub";
+} from "./lib/agents-stop-fake.ts";
+import { writeClaudeStub } from "./lib/claude-stub.ts";
 import {
 	declareOverflowSeat,
 	writeOverflowCheckout,
 	writeUnreadableLedgerCheckout,
-} from "./lib/overflow-launch-fake";
-import { runInProcess } from "./lib/run-in-process";
+} from "./lib/overflow-launch-fake.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 import {
 	type Bars,
 	buildUsageCache,
 	buildUsageText,
-} from "./lib/usage-probe-fake";
+} from "./lib/usage-probe-fake.ts";
 
 const SCRIPT = path.resolve(__dirname, "allowance.js");
 

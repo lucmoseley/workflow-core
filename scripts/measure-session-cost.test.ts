@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { buildArbiterCli, freshSandbox, live } from "./lib/arbiter-testkit";
+import { buildArbiterCli, freshSandbox, live } from "./lib/arbiter-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "measure-session-cost.js");

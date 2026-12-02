@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Executor } from "./desktop-executor.mts";
-import { writeFakeBin } from "./fake-bin";
+import { writeFakeBin } from "./fake-bin.ts";
 import { readJsonl } from "./jsonl.js";
 import { noop } from "./noop.js";
 import { shellQuote } from "./sh-quote.mts";

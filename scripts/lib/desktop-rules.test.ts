@@ -9,7 +9,7 @@ import {
 	refusal,
 	treeKey,
 } from "./desktop-rules.mts";
-import { readRecording } from "./windows-tool-recording-testkit";
+import { readRecording } from "./windows-tool-recording-testkit.ts";
 
 const recorded = (
 	readRecording(

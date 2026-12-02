@@ -1,7 +1,7 @@
 import path from "node:path";
 import { expect } from "vitest";
 import { keptSpawn } from "./kept-spawn.js";
-import { runInProcess } from "./run-in-process";
+import { runInProcess } from "./run-in-process.js";
 
 export interface StopBlock {
 	decision: string;

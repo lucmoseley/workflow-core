@@ -7,15 +7,15 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CLOSE_GAP, LOW_TOP } from "./lib/close-rivals.js";
 import { recordsDir } from "./lib/hook-record.js";
 import { markersDir } from "./lib/marker-root.js";
-import { EXEMPT_NAMES } from "./lib/priced-options-testkit";
-import { runInProcess } from "./lib/run-in-process";
+import { EXEMPT_NAMES } from "./lib/priced-options-testkit.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 import {
 	readStopGuardBlock,
 	readStopGuardBlockWithin,
 	type StopBlock,
-} from "./lib/stop-guard-testkit";
-import { buildBashCall, researchCalls } from "./lib/transcript-testkit";
-import { readProgramLibs } from "./lib-closure-fixture";
+} from "./lib/stop-guard-testkit.ts";
+import { buildBashCall, researchCalls } from "./lib/transcript-testkit.ts";
+import { readProgramLibs } from "./lib-closure-fixture.ts";
 
 const GUARD = path.join(__dirname, "guard-priced-options.js");
 

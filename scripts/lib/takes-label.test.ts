@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { takesLabel, takesRefusal, takesValue } from "./takes-label";
+import { takesLabel, takesRefusal, takesValue } from "./takes-label.js";
 
 describe("a takes: value a script names", () => {
 	it("builds the label for one of the seven", () => {

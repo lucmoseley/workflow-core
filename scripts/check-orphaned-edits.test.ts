@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { buildAgentsBranch, buildListedRow } from "./lib/agents-stop-fake";
+import { buildAgentsBranch, buildListedRow } from "./lib/agents-stop-fake.ts";
 import {
 	AS_ROOT,
 	buildLockRecord,
@@ -17,8 +17,8 @@ import {
 	putLock,
 	registerSession,
 	store,
-} from "./lib/arbiter-testkit";
-import { writeClaudeStub } from "./lib/claude-stub";
+} from "./lib/arbiter-testkit.ts";
+import { writeClaudeStub } from "./lib/claude-stub.ts";
 import { buildFiledLine } from "./lib/filed-line.js";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { readWorktreeEdits, readWorktreeFiling } from "./lib/orphan-filings.js";

@@ -8,17 +8,17 @@ import {
 	buildAgentsBranch,
 	buildJobRow,
 	buildStopBranch,
-} from "./agents-stop-fake";
-import { buildRmBranch } from "./bg-launch-fake";
+} from "./agents-stop-fake.ts";
+import { buildRmBranch } from "./bg-launch-fake.ts";
 import { parseResumed } from "./bg-resume.js";
 import {
 	buildRekeyedResponse,
 	FAKE_COPY,
 	type ResumeKind,
-} from "./bg-resume-fake";
-import { buildBgBranch, writeClaudeStub } from "./claude-stub";
+} from "./bg-resume-fake.ts";
+import { buildBgBranch, writeClaudeStub } from "./claude-stub.ts";
 import { ledgerPath } from "./dispatch-ledger.js";
-import { writeHeadlessRun } from "./headless-runs-testkit";
+import { writeHeadlessRun } from "./headless-runs-testkit.ts";
 import { jobDirPath, jobStatePath } from "./job-paths.js";
 import { markersDir, PASS_MARKER_PREFIXES } from "./marker-root.js";
 import { transcriptPath } from "./project-slug.js";
@@ -33,9 +33,12 @@ import {
 	JOB,
 	KEY_VAR,
 	SESSION,
-} from "./resume-io-fake";
+} from "./resume-io-fake.ts";
 import { runInProcess } from "./run-in-process.js";
-import { breakCanaryPath, buildLockoutRepo } from "./settings-lockout-testkit";
+import {
+	breakCanaryPath,
+	buildLockoutRepo,
+} from "./settings-lockout-testkit.ts";
 
 type ResumeIo = import("./refill-resume.js").ResumeIo;
 type ChildRun = ReturnType<ResumeIo["runClaude"]>;

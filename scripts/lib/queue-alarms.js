@@ -107,7 +107,7 @@ function readFiringAlarms(root) {
 			const { conclusion } = r;
 			if (!isStringOrNull(conclusion))
 				throw malformedAnswerError(
-					`${name}'s scheduled runs: row ${i} has no string or null conclusion`,
+					`${name}'s scheduled runs: row ${i}: field conclusion is not a string or null`,
 				);
 			return { ...r, conclusion };
 		});

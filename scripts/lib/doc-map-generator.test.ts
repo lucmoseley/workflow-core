@@ -2,9 +2,9 @@
 
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { buildArbiterCli, freshSandbox, live } from "./arbiter-testkit";
-import { claimDataFile, parseCliArgs } from "./doc-map-generator";
-import { restoreStderr, spyStderr } from "./write-fd-testkit";
+import { buildArbiterCli, freshSandbox, live } from "./arbiter-testkit.ts";
+import { claimDataFile, parseCliArgs } from "./doc-map-generator.js";
+import { restoreStderr, spyStderr } from "./write-fd-testkit.ts";
 
 describe("parseCliArgs", () => {
 	it("treats a bare argument as positional", () => {
@@ -57,7 +57,7 @@ describe("claimDataFile", () => {
 		const result = claimDataFile(file);
 		restoreStderr();
 		const said = write.mock.calls.map((c) => c[0]).join("");
-		expect(result.claimed).toBe(true);
+		expect(result.claimed).toBe(false);
 		expect(said).toContain("is also held by session");
 		expect(said).toContain("map-holder");
 	});

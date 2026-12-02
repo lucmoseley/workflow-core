@@ -1,8 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { ADMISSION_VERDICT } from "./admission-verdict-fake";
+import { ADMISSION_VERDICT } from "./admission-verdict-fake.ts";
 import { syntheticStopAt } from "./block-cause.js";
-import { fakeIo as blockFake } from "./refill-blocks-fixture";
+import { fakeIo as blockFake } from "./refill-blocks-fixture.ts";
 import { buildHeldStopText } from "./refill-limits.js";
 import {
 	buildNormalConfig,
@@ -12,22 +12,23 @@ import {
 	NOW,
 	stateFileFake,
 	WFC,
-} from "./refill-loop-fixture";
+} from "./refill-loop-fixture.ts";
 import { actOnOutside } from "./refill-outside.js";
-import { loopStateOf } from "./refill-state-testkit";
+import { loopStateOf } from "./refill-state-testkit.ts";
 import { admissionRoot, buildFinishLine, runTick } from "./refill-tick-core.js";
 import {
 	buildDoneJob,
 	buildFounderRow,
 	buildReplyRow,
 	stoppedRows,
-} from "./synthetic-stop-fixture";
+} from "./synthetic-stop-fixture.ts";
 
 type TickIo = import("./refill-tick-core.js").TickIo;
 type TickActs = import("./refill-tick-core.js").TickActs;
 type BlockIo = import("./refill-blocks.js").BlockIo;
 type LoopState = import("./refill-state.js").LoopState;
 type Control = import("./refill-loop.js").Control;
+type LimitHeld = import("./refill-limits.js").LimitHeld;
 
 const DV = "/home/u/design-vault";
 
@@ -288,7 +289,7 @@ const blockCalls = (calls: string[]) =>
 		(port) => port.startsWith("blockIo.") && port !== "blockIo.syntheticStopOf",
 	);
 
-const LIMIT_HOLD = {
+const LIMIT_HOLD: LimitHeld = {
 	at: NOW - 60 * MIN,
 	sessionId: "s-held",
 	cwd: WFC,
@@ -304,14 +305,14 @@ const HELD_LAUNCH = buildRecord({
 	parked: true,
 	block: { cause: "LIMIT", since: NOW - 60 * MIN },
 	limitHeld: LIMIT_HOLD,
-}) as Launch;
+});
 
 const ENDED_HOLD = buildRecord({
 	jobId: "ended",
 	issues: [4],
 	seat: SEAT,
 	limitHeld: { ...LIMIT_HOLD, resumedAt: NOW - 30 * MIN },
-}) as Launch;
+});
 
 const KILLED_RESUME = buildRecord({
 	jobId: "left",
@@ -322,7 +323,7 @@ const KILLED_RESUME = buildRecord({
 		cwd: WFC,
 		act: { kind: "api", route: "stop and --bg --resume", again: false },
 	},
-}) as Launch;
+});
 
 const ANSWERED_PARK = {
 	read: {
@@ -355,14 +356,14 @@ const API_BLOCKED = buildRecord({
 	parked: true,
 	block: { cause: "API_ERROR", sub: "transient", since: NOW - 2 * MIN },
 	resumes: { tries: 1, triedAt: NOW - 10 * MIN, nextAt: NOW - 1000 },
-}) as Launch;
+});
 
 const RESUMED_IDLE = buildRecord({
 	jobId: "idle",
 	issues: [8],
 	launchedAt: NOW - 60 * MIN,
 	relaunchedAt: NOW - 30 * MIN,
-}) as Launch;
+});
 
 const buildListedAs = (...rows: [string, string][]) => ({
 	agents: rows.map(([id, state]) => ({
@@ -559,7 +560,7 @@ describe("a kill between two steps (#4157, #4180)", () => {
 		const adopted: Launch = {
 			...buildRecord({ root: WFC, issues: [1], jobId: "job1" }),
 			launchedAt: NOW - MIN,
-		} as Launch;
+		};
 		const seenBySettle: LoopState[] = [];
 		const second = fakeIo(left, {
 			adoptKilledLaunches: (read) => {
@@ -586,7 +587,7 @@ describe("a kill between two steps (#4157, #4180)", () => {
 });
 
 describe("a restart's killed launches on the tick (#3880, #3971)", () => {
-	const killed = buildRecord({ sessionId: "s-job42", seat: SEAT }) as Launch;
+	const killed = buildRecord({ sessionId: "s-job42", seat: SEAT });
 	const buildBootPorts = (lines: string[]): Partial<BlockIo> => ({
 		log: (line) => lines.push(line),
 		jobStateOf: () => null,
@@ -804,7 +805,7 @@ describe("a limit-held launch through the tick (#3735)", () => {
 			limit: { bar: "weekly", resets: "2026-11-01T00:00:00.000Z" },
 			ledgerHeldUntil: NOW + 60 * MIN,
 		},
-	}) as Launch;
+	});
 	const spent = {
 		readSeats: () => ({
 			seats: [{ ...sized, week: 100, weekFull: true, fits: null }],
@@ -1677,7 +1678,7 @@ describe("the throughput acts through the tick (#5275)", () => {
 
 	it("launches nothing into an open breaker's checkout while a session from before it runs", async () => {
 		const { launches, appended } = await tickWith([
-			runningFrom(openedAt - 20_000) as Launch,
+			runningFrom(openedAt - 20_000),
 		]);
 		expect(launches).toEqual([]);
 		expect(appended).toEqual([]);
@@ -1689,7 +1690,7 @@ describe("the throughput acts through the tick (#5275)", () => {
 	});
 
 	it("records the trial the next tick finds launched", async () => {
-		const { appended } = await tickWith([runningFrom(NOW - 5000) as Launch]);
+		const { appended } = await tickWith([runningFrom(NOW - 5000)]);
 		expect(appended).toEqual([
 			expect.objectContaining({ event: "trial-start", session: "s-w1" }),
 		]);
@@ -1703,7 +1704,7 @@ describe("a launch the harness ended on a synthetic reply, through the tick (#53
 		jobId: "syn",
 		issues: [9],
 		launchedAt: NOW - 60 * MIN,
-	}) as Launch;
+	});
 	const synTick = (
 		launch: Launch,
 		{
@@ -1736,7 +1737,7 @@ describe("a launch the harness ended on a synthetic reply, through the tick (#53
 				triedAt: NOW - 2 * MIN,
 				attachAt: NOW - 2 * MIN,
 			},
-		}) as Launch;
+		});
 
 	it("types the resume into a loop launch once the quiet window passes, keeping it unfinished", async () => {
 		const { io, calls, lines, disk } = synTick(Syn);
@@ -1861,7 +1862,7 @@ describe("a launch the harness ended on a synthetic reply, through the tick (#53
 				resumed: 2,
 				triedAt: NOW - 10 * MIN,
 			},
-		}) as Launch;
+		});
 		const { io, calls, lines, disk } = synTick(capped, {
 			rows: stoppedRows(stopAt(20)),
 		});
@@ -1894,7 +1895,7 @@ describe("a launch the harness ended on a synthetic reply, through the tick (#53
 				triedAt: NOW - 50 * MIN,
 				spent: true,
 			},
-		}) as Launch;
+		});
 		const { io, lines } = synTick(was, { replied: true });
 		await tickOf(io);
 		expect(lines).toContainEqual(expect.stringMatching(/try 1 of 2$/));
@@ -1909,7 +1910,7 @@ describe("a launch the harness ended on a synthetic reply, through the tick (#53
 				resumed: 2,
 				triedAt: NOW - 25 * MIN,
 			},
-		}) as Launch;
+		});
 		const { io, calls } = synTick(was, { replied: false });
 		await tickOf(io);
 		expect(calls).not.toContain("blockIo.type");
@@ -2026,7 +2027,7 @@ describe("a billing stop through the tick (#5479)", () => {
 				since: NOW - 20 * MIN,
 			},
 			...over,
-		}) as Launch;
+		});
 	const launchedOn = async (launches: Launch[]) => {
 		const { io } = fakeIo(stateOf({ launches }), {
 			readListing: () => ({

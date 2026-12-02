@@ -5,12 +5,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { stubGhScript } from "./lib/gh-stub";
-import { defineTemplate } from "./lib/git-fixture";
-import { MARKERS_REL } from "./lib/marker-root";
-import { CLOSE_CHECK_LOG } from "./lib/priced-options-limbs";
-import { appendEvents, logPath } from "./lib/refusal-log";
-import { runInProcess } from "./lib/run-in-process";
+import { stubGhScript } from "./lib/gh-stub.ts";
+import { defineTemplate } from "./lib/git-fixture.ts";
+import { MARKERS_REL } from "./lib/marker-root.js";
+import { CLOSE_CHECK_LOG } from "./lib/priced-options-limbs.js";
+import { appendEvents, logPath } from "./lib/refusal-log.js";
+import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 
 const SCRIPT = path.join(__dirname, "report-flip-line-reading.js");
@@ -21,8 +21,8 @@ const DAY = 86_400_000;
 const T0 = Date.parse("2026-10-25T00:00:00Z");
 const iso = (t: number) => new Date(t).toISOString();
 
-type Kind = import("./lib/close-check-log").Kind;
-type Trigger = import("./lib/close-check-log").Trigger;
+type Kind = import("./lib/close-check-log.js").Kind;
+type Trigger = import("./lib/close-check-log.js").Trigger;
 type Repo = "workflow-core" | "mantahostels" | "design-vault" | "fantasy-books";
 const REPOS: Repo[] = [
 	"workflow-core",

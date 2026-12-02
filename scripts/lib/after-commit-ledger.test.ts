@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+	logOf,
 	noteClaimed,
 	noted,
 	notePid,
@@ -41,7 +42,7 @@ afterEach(() => {
 });
 
 const open = (sid: string | null = SID) =>
-	openLedger(root, sid, { commit: COMMIT, armed: ARMED, log: null });
+	openLedger(root, sid, { commit: COMMIT, armed: ARMED });
 
 const age = (file: string) => {
 	const then = Date.now() / 1000 - PAST_START_GRACE_S;
@@ -123,6 +124,70 @@ describe("the after-commit run ledger (#6271)", () => {
 		expect(reapDead(root, SID, noop)).toEqual([]);
 		expect(fs.existsSync(neighbour)).toBe(true);
 		expect(fs.existsSync(sessionless)).toBe(false);
+	});
+
+	it("quotes the output of a run that died before it began, after a newer run of its session opened (#6290)", () => {
+		const dead = open();
+		notePid(dead, deadPid());
+		fs.writeFileSync(logOf(dead), "Error: stub load failure\n");
+		const newer = open();
+		fs.writeFileSync(logOf(newer), "");
+
+		expect(reapDead(root, SID, noop)).toEqual([
+			"The after-commit run for 012345678 did not finish, so its silence is no clean result: new-shared-faults, code-standards did not run — it died before it began.\nIts output:\n    Error: stub load failure",
+		]);
+		expect(fs.existsSync(logOf(newer))).toBe(true);
+	});
+
+	it("cuts a long output short in the notice (#6290)", () => {
+		const dead = open();
+		notePid(dead, deadPid());
+		const lines = Array.from({ length: 30 }, (_, i) => `line ${i}`);
+		fs.writeFileSync(logOf(dead), lines.join("\n"));
+
+		const [notice = ""] = reapDead(root, SID, noop);
+
+		expect(notice).toContain("    line 19\n    …");
+		expect(notice).not.toContain("line 20");
+	});
+
+	it("cuts a long line of that output short (#6290)", () => {
+		const dead = open();
+		notePid(dead, deadPid());
+		fs.writeFileSync(logOf(dead), `${"x".repeat(200)}tail`);
+
+		const [notice = ""] = reapDead(root, SID, noop);
+
+		expect(notice).toContain(`    ${"x".repeat(200)}…`);
+		expect(notice).not.toContain("tail");
+	});
+
+	it("says the output went unread where its log will not read (#6290)", () => {
+		const dead = open();
+		notePid(dead, deadPid());
+		fs.mkdirSync(logOf(dead));
+
+		expect(reapDead(root, SID, noop)).toEqual([
+			expect.stringMatching(
+				/it died before it began, and its log could not be read: .+\.$/,
+			),
+		]);
+	});
+
+	it("drops its own session's logs whose ledger is gone when a run opens, and no other's (#6290)", () => {
+		const reaped = open();
+		notePid(reaped, deadPid());
+		fs.writeFileSync(logOf(reaped), "old");
+		const neighbourSid = "99999999-2222-3333-4444-555555555555";
+		const neighbour = open(neighbourSid);
+		fs.writeFileSync(logOf(neighbour), "theirs");
+		fs.rmSync(neighbour);
+		reapDead(root, SID, noop);
+
+		open();
+
+		expect(fs.existsSync(logOf(reaped))).toBe(false);
+		expect(fs.existsSync(logOf(neighbour))).toBe(true);
 	});
 
 	it("names the session that owns a leftover taken by a newer run", () => {

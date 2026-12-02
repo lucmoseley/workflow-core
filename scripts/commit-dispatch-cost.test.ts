@@ -6,7 +6,7 @@ import { callCostAsync } from "./lib/call-cost-harness.js";
 import {
 	type CommitFixture,
 	defineCommitFixture,
-} from "./lib/hook-cost-testkit";
+} from "./lib/hook-cost-testkit.ts";
 
 const HUSKY = path.resolve(__dirname, "..", ".husky");
 
@@ -516,7 +516,6 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 			"sh -c",
 			"git -C",
 			"git reflog",
-			"git rev-parse",
 			"git diff-tree",
 			"git rev-parse",
 			"node after-commit-run.mts",

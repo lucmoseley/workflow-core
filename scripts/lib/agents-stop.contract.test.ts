@@ -20,10 +20,10 @@ import {
 	type Row,
 	recorded,
 	type StopKind,
-} from "./agents-stop-fake";
+} from "./agents-stop-fake.ts";
 import { blockCause } from "./block-cause.js";
 import { stopOn } from "./claude-stop.js";
-import { claudeLiveSkipReason, writeClaudeStub } from "./claude-stub";
+import { claudeLiveSkipReason, writeClaudeStub } from "./claude-stub.ts";
 import { shellQuote } from "./sh-quote.mts";
 
 let dir: string;

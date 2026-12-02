@@ -4,14 +4,18 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { readFailOpenRecords } from "./guard-log-fixture";
-import { coreFile } from "./lib/core-path-testkit";
-import { writeFaultyGit } from "./lib/git-fault-fake";
-import { defineTemplate, initGitRepo, mkScratchDir } from "./lib/git-fixture";
+import { readFailOpenRecords } from "./guard-log-fixture.ts";
+import { coreFile } from "./lib/core-path-testkit.ts";
+import { writeFaultyGit } from "./lib/git-fault-fake.ts";
+import {
+	defineTemplate,
+	initGitRepo,
+	mkScratchDir,
+} from "./lib/git-fixture.ts";
 import {
 	buildBashPayload,
 	dispatchCoreOutput,
-} from "./lib/pretool-guard-testkit";
+} from "./lib/pretool-guard-testkit.ts";
 
 const CORE = "guard-registry-atomicity";
 

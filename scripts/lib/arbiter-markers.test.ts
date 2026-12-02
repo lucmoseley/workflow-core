@@ -9,13 +9,13 @@ import {
 	freshSandbox,
 	live,
 	markers as markersMod,
-} from "./arbiter-testkit";
-import { committedRepoTemplate, defineTemplate } from "./git-fixture";
+} from "./arbiter-testkit.ts";
+import { committedRepoTemplate, defineTemplate } from "./git-fixture.ts";
 import { writeLatches } from "./guard-render.js";
 import { recordsDir } from "./hook-record.js";
 import { readParkedBy, writeParkedBy } from "./parked.js";
 import { REFILL_STATE_FILE } from "./refill-dir.js";
-import { buildRecord } from "./refill-loop-fixture";
+import { buildRecord } from "./refill-loop-fixture.ts";
 
 const AGED_MS = 25 * 60 * 60 * 1000;
 

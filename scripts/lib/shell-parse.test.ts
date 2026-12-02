@@ -350,6 +350,60 @@ describe("walkCommands", () => {
 		},
 	);
 
+	it.each([
+		"coproc NAME { git push; }",
+		"coproc NAME while git push; do :; done",
+		"coproc NAME if git push; then :; fi",
+		"coproc NAME until git push; do :; done",
+	])(
+		"reads a named coprocess's body, not its name, as the command: %s (#6341)",
+		(command) => {
+			expect(walkMap(command, (c) => c.words.join(" "))[0]).toBe("git push");
+		},
+	);
+
+	it.each([
+		"coproc NAME for i in a; do git push; done",
+		"coproc NAME select i in a; do git push; done",
+		"coproc NAME case a in a) git push ;; esac",
+		"coproc NAME [[ -n a ]]",
+	])(
+		"never reads a named coprocess's name as a command: %s (#6341)",
+		(command) => {
+			expect(walkMap(command, (c) => c.words[0])).not.toContain("NAME");
+		},
+	);
+
+	it.each(["coproc N (git push)", "coproc N(git push)"])(
+		"reads a named coprocess's subshell body, not its name, as the command: %s (#6343)",
+		(command) => {
+			expect(walkMap(command, (c) => c.words.join(" "))).toEqual(["git push"]);
+		},
+	);
+
+	it("reads a named coprocess's arithmetic body as a bare `((…))` is read (#6343)", () => {
+		const words = (command: string) => walkMap(command, (c) => c.words);
+		expect(words("coproc N ((1))")).toEqual(words("((1))"));
+	});
+
+	it.each([
+		["coproc N <(ls)", ["N", "ls"]],
+		["coproc N $(ls)", ["N", "ls"]],
+		['coproc N "x"', ["N"]],
+		["coproc N; (ls)", ["N", "ls"]],
+	])(
+		"reads the name as the command where no body follows it: %s (#6343)",
+		(command, heads) => {
+			expect(walkMap(command, (c) => c.words[0])).toEqual(heads);
+		},
+	);
+
+	it("reads an unnamed coprocess's first word as its command (#6341)", () => {
+		expect(walkMap("coproc git push", (c) => c.words.join(" "))).toEqual([
+			"git push",
+		]);
+	});
+
 	it("runs nothing for an exec with no command", () => {
 		expect(shown("exec")).toBe("");
 	});

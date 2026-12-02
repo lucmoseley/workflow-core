@@ -8,15 +8,15 @@ import {
 	buildAgentsBranch,
 	buildListedRow,
 	buildUnrecordedRow,
-} from "./lib/agents-stop-fake";
+} from "./lib/agents-stop-fake.ts";
 import {
 	writeAdopterCheckout as writeCheckout,
 	writeIssueClaim,
 	writeTornClaim,
-} from "./lib/claim-store-testkit";
-import { writeClaudeStub } from "./lib/claude-stub";
-import ledger from "./lib/dispatch-ledger";
-import { installGhStubServer } from "./lib/gh-stub";
+} from "./lib/claim-store-testkit.ts";
+import { writeClaudeStub } from "./lib/claude-stub.ts";
+import ledger from "./lib/dispatch-ledger.js";
+import { installGhStubServer } from "./lib/gh-stub.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.join(__dirname, "check-duplicate-dispatch.js");

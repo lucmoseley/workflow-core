@@ -62,8 +62,9 @@ import {
 	syntheticPaths,
 	syntheticSidecar,
 	writeSidecar,
-} from "./doc-map-testkit";
-import { defineTemplate } from "./git-fixture";
+} from "./doc-map-testkit.ts";
+import { defineTemplate } from "./git-fixture.ts";
+import { keptSpawn } from "./kept-spawn.js";
 
 const gitAt = (at: string, ...args: string[]) =>
 	execFileSync("git", args, { cwd: at, encoding: "utf8" });
@@ -285,6 +286,17 @@ const buildSectionAText = (rows: string[]) =>
 		"\n",
 	);
 
+const isStrings = (v: unknown): v is string[] =>
+	Array.isArray(v) && v.every((s) => typeof s === "string");
+
+const readScope = (out: string) => {
+	const { files, exemptCount }: { files?: unknown; exemptCount?: unknown } =
+		JSON.parse(out);
+	if (!isStrings(files) || typeof exemptCount !== "number")
+		throw new Error(`scanScope printed no {files, exemptCount}: ${out}`);
+	return { files, exemptCount };
+};
+
 const scopeIn = (opts: {
 	text: string;
 	files: string[];
@@ -308,7 +320,7 @@ const scopeIn = (opts: {
 			fs.mkdirSync(path.join(dir, "docs"), { recursive: true });
 			writeSidecar(path.join(dir, "docs", CLASSES_FILE), opts.sidecar);
 		}
-		const out = execFileSync(
+		const out = keptSpawn("boundary").execFileSync(
 			process.execPath,
 			[
 				"-e",
@@ -319,7 +331,7 @@ process.stdout.write(JSON.stringify(r));`,
 			],
 			{ cwd: dir, encoding: "utf8" },
 		);
-		return JSON.parse(out) as { files: string[]; exemptCount: number };
+		return readScope(out);
 	} finally {
 		fs.rmSync(dir, { recursive: true, force: true });
 	}

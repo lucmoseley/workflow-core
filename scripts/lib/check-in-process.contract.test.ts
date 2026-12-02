@@ -11,7 +11,7 @@ import {
 	spawned,
 	stage,
 	type Tree,
-} from "./check-in-process-testkit";
+} from "./check-in-process-testkit.ts";
 
 interface Row {
 	script: string;

@@ -3,10 +3,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PDB, PDB_KEY, writeCdb } from "./cdb-fake";
+import { PDB, PDB_KEY, writeCdb } from "./cdb-fake.ts";
 import { earlierFlagged, scanDump } from "./pfn-scan-host.js";
-import { writePowershell } from "./powershell-fake";
-import { writeWslpath } from "./wslpath-fake";
+import { writePowershell } from "./powershell-fake.ts";
+import { writeWslpath } from "./wslpath-fake.ts";
 
 let dir: string;
 beforeEach(() => {

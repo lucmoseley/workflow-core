@@ -10,8 +10,8 @@ import {
 	type AttachKind,
 	buildAttachBranch,
 	recorded,
-} from "./claude-attach-fake";
-import { writeClaudeStub } from "./claude-stub";
+} from "./claude-attach-fake.ts";
+import { writeClaudeStub } from "./claude-stub.ts";
 import { API_PROMPT, scriptPrompt } from "./loop-prompts.js";
 
 const TYPED = scriptPrompt("ok");

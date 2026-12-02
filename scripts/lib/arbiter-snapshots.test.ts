@@ -11,9 +11,9 @@ import {
 	live,
 	readLockAt,
 	store,
-} from "./arbiter-testkit";
-import { writeFaultyGit } from "./git-fault-fake";
-import { defineTemplate, emptyRepoTemplate } from "./git-fixture";
+} from "./arbiter-testkit.ts";
+import { writeFaultyGit } from "./git-fault-fake.ts";
+import { defineTemplate, emptyRepoTemplate } from "./git-fixture.ts";
 import { shellQuote } from "./sh-quote.mts";
 import { sleepSync } from "./sleep-sync.mts";
 

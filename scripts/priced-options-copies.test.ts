@@ -4,11 +4,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { seenFrom } from "./lib/core-path-testkit";
-import { Q_MARKER } from "./lib/round-marker";
-import { readRuleText } from "./lib/rule-text";
-import { runInProcess } from "./lib/run-in-process";
-import { resolveScriptPaths } from "./lib/script-path";
+import { seenFrom } from "./lib/core-path-testkit.ts";
+import { Q_MARKER } from "./lib/round-marker.js";
+import { readRuleText } from "./lib/rule-text.js";
+import { runInProcess } from "./lib/run-in-process.js";
+import { resolveScriptPaths } from "./lib/script-path.js";
 
 const ROOT = path.resolve(__dirname, "..");
 const STYLE = path.join(ROOT, ".claude", "output-styles", "core-voice.md");

@@ -3,9 +3,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { readJsonl } from "./jsonl";
-import { CLOSE_CHECK_LOG } from "./priced-options-limbs";
-import { appendEvents, logPath } from "./refusal-log";
+import { readJsonl } from "./jsonl.js";
+import { CLOSE_CHECK_LOG } from "./priced-options-limbs.js";
+import { appendEvents, logPath } from "./refusal-log.js";
 
 let root: string;
 

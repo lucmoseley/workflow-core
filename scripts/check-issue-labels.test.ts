@@ -8,12 +8,12 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import HUMAN_BODIES from "./fixtures/takes-human-bodies.json" with {
 	type: "json",
 };
-import { OVERRIDE_LINE, OVERRIDE_REASON } from "./lib/gate-judge-fake";
+import { OVERRIDE_LINE, OVERRIDE_REASON } from "./lib/gate-judge-fake.ts";
 import {
 	GH_NOT_FOUND,
 	type SubIssuesAnswer,
 	subIssuesAnswer,
-} from "./lib/gh-fake";
+} from "./lib/gh-fake.ts";
 import {
 	buildPage,
 	type CitedFixture,
@@ -23,9 +23,9 @@ import {
 	type StubGh,
 	stubGhRoutes,
 	THERE,
-} from "./lib/gh-stub";
-import { defineTemplate } from "./lib/git-fixture";
-import { overrideFingerprint } from "./lib/issue-gate";
+} from "./lib/gh-stub.ts";
+import { defineTemplate } from "./lib/git-fixture.ts";
+import { overrideFingerprint } from "./lib/issue-gate.js";
 import { runInProcessAsync } from "./lib/run-in-process.js";
 import { TITLE as DRAIN_QUEUE_TITLE } from "./report-doc-map-budget.js";
 import { TITLE as ROADMAP_CENSUS_TITLE } from "./report-roadmap-ceilings.js";
@@ -1175,7 +1175,7 @@ describe("reporting discipline", () => {
 		);
 		expect(r.status).toBe(2);
 		expect(r.out).toContain(
-			"BROKEN: GitHub answered, but the answer was malformed (the open issues: row 1 has no string state)",
+			"BROKEN: GitHub answered, but the answer was malformed (the open issues: row 1: field state is not a string)",
 		);
 	});
 

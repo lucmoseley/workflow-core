@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { rivalPair } from "./close-rivals.js";
 import audit from "./escape-audit.js";
 import { splitQuestions } from "./round-marker.js";
-import { buildBashCall } from "./transcript-testkit";
+import { buildBashCall } from "./transcript-testkit.ts";
 
 const deps = { rivalPair, splitQuestions };
 

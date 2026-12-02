@@ -13,7 +13,7 @@ import {
 	parkStamps,
 	readPersistingProducers,
 } from "./persist-replay.js";
-import { useScratchCore } from "./scratch-core-testkit";
+import { useScratchCore } from "./scratch-core-testkit.ts";
 
 const SCRIPTS = path.resolve(__dirname, "..");
 const REPO = path.resolve(SCRIPTS, "..");

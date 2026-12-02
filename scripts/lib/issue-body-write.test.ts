@@ -2,17 +2,17 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { freshSandbox } from "./arbiter-testkit";
-import { injectRulesOf, preludeOf } from "./decision-testkit";
+import { freshSandbox } from "./arbiter-testkit.ts";
+import { injectRulesOf, preludeOf } from "./decision-testkit.ts";
 import {
 	buildToolCall,
 	latchesAt,
 	runCore,
 	splitCheckout,
-} from "./guard-core-testkit";
+} from "./guard-core-testkit.ts";
 import { decide } from "./issue-body-write.js";
-import { fakeKitContext } from "./kit-context-fake";
-import { readRuleText } from "./rule-text";
+import { fakeKitContext } from "./kit-context-fake.ts";
+import { readRuleText } from "./rule-text.js";
 
 const ports = (over: object = {}) =>
 	fakeKitContext({

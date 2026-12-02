@@ -3,9 +3,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { freshSandbox } from "./lib/arbiter-testkit";
-import { installGhStubServer } from "./lib/gh-stub";
-import { runInProcess } from "./lib/run-in-process";
+import { freshSandbox } from "./lib/arbiter-testkit.ts";
+import { installGhStubServer } from "./lib/gh-stub.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "record-delegated-decision.js");
 

@@ -4,11 +4,11 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { freshSandbox } from "./lib/arbiter-testkit";
-import { GH_FAILING_SCRIPT, stubGhScript } from "./lib/gh-stub";
-import { defineTemplate } from "./lib/git-fixture";
+import { freshSandbox } from "./lib/arbiter-testkit.ts";
+import { GH_FAILING_SCRIPT, stubGhScript } from "./lib/gh-stub.ts";
+import { defineTemplate } from "./lib/git-fixture.ts";
 import { base as notifyBase, writeReport } from "./lib/notify-report.js";
-import { runInProcess } from "./lib/run-in-process";
+import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 
 const DELIVER = path.resolve(__dirname, "deliver-to-session.js");

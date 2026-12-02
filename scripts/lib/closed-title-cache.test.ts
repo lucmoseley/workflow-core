@@ -4,8 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { readTrackerTitles } from "./closed-title-cache";
-import { similarOpen } from "./similar-titles";
+import { readTrackerTitles } from "./closed-title-cache.js";
+import { similarOpen } from "./similar-titles.js";
 
 interface Row {
 	number: number;
@@ -169,7 +169,7 @@ describe("the closed-title cache", () => {
 		const rows = [...ALL.slice(0, 3), { number: 1, title: "No state" }];
 		expect(() =>
 			readTrackerTitles("acme/widgets", deps, () => JSON.stringify(rows)),
-		).toThrow("acme/widgets's issues: row 3 has no string state");
+		).toThrow("acme/widgets's issues: row 3: field state is not a string");
 	});
 
 	it("matches a query exactly as the whole tracker does", () => {

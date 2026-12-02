@@ -117,6 +117,18 @@ describe("the gate, on a load added to a clean file", () => {
 			expect(r.out).toContain(line);
 	});
 
+	it("refuses an extensionless relative import, naming the remedy", async () => {
+		seed({ [TEST]: CLEAN });
+		track(TEST, `${CLEAN}import { f } from "./lib/a";\n`);
+
+		const r = await gate();
+
+		expect(r.status).toBe(1);
+		expect(r.out).toContain(
+			`${TEST}:2 extensionless: \`import { f } from "./lib/a"\` names a relative module without the file extension §X12 has it spell. Fix: write \`"./lib/a.<ext>"\`, <ext> being the loaded file's own extension, or \`"./lib/a/index.<ext>"\` where \`./lib/a\` is a directory.`,
+		);
+	});
+
 	it("passes a named import", async () => {
 		seed({ [TEST]: CLEAN });
 		track(TEST, `${CLEAN}import { f } from "./a.js";\n`);
@@ -224,7 +236,7 @@ describe("--list", () => {
 
 		expect(r).toEqual({
 			status: 0,
-			out: "WARN: 2 untyped or hand-shaped module load(s)\n",
+			out: "WARN: 2 module load(s) breaching §X12\n",
 		});
 	});
 

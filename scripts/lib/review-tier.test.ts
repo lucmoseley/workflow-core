@@ -4,17 +4,21 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { core, freshSandbox, store } from "./arbiter-testkit";
-import { writeFaultyGit } from "./git-fault-fake";
-import { defineTemplate, initGitRepo, mkDirOutsideRepo } from "./git-fixture";
-import { runCore } from "./guard-core-testkit";
+import { core, freshSandbox, store } from "./arbiter-testkit.ts";
+import { writeFaultyGit } from "./git-fault-fake.ts";
+import {
+	defineTemplate,
+	initGitRepo,
+	mkDirOutsideRepo,
+} from "./git-fixture.ts";
+import { runCore } from "./guard-core-testkit.ts";
 import type { TreePorts } from "./guard-host-ports.js";
-import { fakeKitContext } from "./kit-context-fake";
+import { fakeKitContext } from "./kit-context-fake.ts";
 import { noop } from "./noop.js";
 import { requiredGroup } from "./regex-group.mts";
 import { decide, type TierContext } from "./review-tier.js";
 import { emissionMatches, RULE_ARG_RE } from "./rule-emission-calls.js";
-import { runInProcess } from "./run-in-process";
+import { runInProcess } from "./run-in-process.js";
 import { shellQuote } from "./sh-quote.mts";
 import type { SensitivePath } from "./workflow-core-config.js";
 
@@ -22,7 +26,7 @@ const CORE = path.resolve(__dirname, "review-tier.js");
 const COMMIT_PATHS = path.resolve(__dirname, "..", "commit-paths.js");
 const RULE_TEXT = path.resolve(__dirname, "rule-text.sh");
 
-import { injectRulesOf, preludeOf } from "./decision-testkit";
+import { injectRulesOf, preludeOf } from "./decision-testkit.ts";
 import { RULE_CAP } from "./hook-limits.js";
 import { buildHostPorts } from "./review-tier-host.js";
 

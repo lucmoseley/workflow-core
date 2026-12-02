@@ -4,17 +4,17 @@ import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { buildAgentsBranch, buildListedRow } from "./lib/agents-stop-fake";
+import { buildAgentsBranch, buildListedRow } from "./lib/agents-stop-fake.ts";
 import {
 	commitAll,
 	freshSandbox,
 	gitRepo,
 	proc,
 	putLock,
-} from "./lib/arbiter-testkit";
-import { writeClaudeStub } from "./lib/claude-stub";
+} from "./lib/arbiter-testkit.ts";
+import { writeClaudeStub } from "./lib/claude-stub.ts";
 import { readText } from "./lib/file-read.js";
-import { stubGhScript } from "./lib/gh-stub";
+import { stubGhScript } from "./lib/gh-stub.ts";
 import { markerName } from "./lib/orphan-filings.js";
 import { runInProcessAsync } from "./lib/run-in-process.js";
 

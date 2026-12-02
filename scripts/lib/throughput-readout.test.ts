@@ -1,8 +1,8 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { LOOP_OFF } from "./concurrency";
-import { readout } from "./throughput-readout";
+import { LOOP_OFF } from "./concurrency.js";
+import { readout } from "./throughput-readout.js";
 
 type Records = Parameters<typeof readout>[0];
 type Band = ReturnType<typeof readout>["sessions"][number];

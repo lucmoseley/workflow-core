@@ -4,9 +4,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { writeClaudeStub } from "./lib/claude-stub";
-import { coreFile } from "./lib/core-path-testkit";
-import { writeHeadlessRun } from "./lib/headless-runs-testkit";
+import { writeClaudeStub } from "./lib/claude-stub.ts";
+import { coreFile } from "./lib/core-path-testkit.ts";
+import { writeHeadlessRun } from "./lib/headless-runs-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 

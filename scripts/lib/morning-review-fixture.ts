@@ -2,19 +2,19 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, vi } from "vitest";
-import type { freshSandbox } from "./arbiter-testkit";
+import type { freshSandbox } from "./arbiter-testkit.ts";
 import { incidentTitle } from "./earlyoom-kills.js";
-import { ghAnswerHandler, RECORDED_SHAPES } from "./gh-fake";
-import { buildHandlerPort, GH_STUB_LABEL, stubGhScript } from "./gh-stub";
+import { ghAnswerHandler, RECORDED_SHAPES } from "./gh-fake.ts";
+import { buildHandlerPort, installGhServer, stubGhScript } from "./gh-stub.ts";
 import {
 	buildEarlyoomReadingLine,
 	buildEarlyoomSignalLine,
 	writeJournalctl,
-} from "./journalctl-fake";
+} from "./journalctl-fake.ts";
 import { asObject, stringMembers } from "./json-shape.mts";
-import { runInProcessAsync } from "./run-in-process";
+import { runInProcessAsync } from "./run-in-process.js";
 import { shellQuote } from "./sh-quote.mts";
-import { installStubServer, type StubServer } from "./stub-server-kit";
+import type { StubServer } from "./stub-server-kit.ts";
 
 const NOT_FOUND = path.join(__dirname, "fixtures/gh/not-found.json");
 const ISSUE_COMMENT = path.join(__dirname, "fixtures/gh/issue-comment.json");
@@ -153,7 +153,7 @@ let state: "unregistered" | "registered" | "closed" = "unregistered";
 function sharedState() {
 	if (state === "unregistered") {
 		state = "registered";
-		const server = installStubServer(Handler, { label: GH_STUB_LABEL });
+		const server = installGhServer(Handler);
 		beforeAll(() => {
 			const core = fs.mkdtempSync(
 				path.join(os.tmpdir(), "morning-review-core-"),

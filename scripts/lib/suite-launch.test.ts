@@ -12,7 +12,7 @@ import {
 	suiteLaunchKind,
 } from "./suite-launch.js";
 import { PY_COLLECTED_TEST } from "./test-kind.mts";
-import { fakeTreePorts } from "./tree-ports-fake";
+import { fakeTreePorts } from "./tree-ports-fake.ts";
 
 const scripts: Record<string, string> = {
 	test: "node --test",

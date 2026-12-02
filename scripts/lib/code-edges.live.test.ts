@@ -9,7 +9,7 @@ import {
 	ROOT,
 	reach,
 	readMarkerLines,
-} from "./code-edges-declaring-testkit";
+} from "./code-edges-declaring-testkit.ts";
 
 const GUARD_CORES = path.join(ROOT, "scripts/lib/guard-cores.json");
 

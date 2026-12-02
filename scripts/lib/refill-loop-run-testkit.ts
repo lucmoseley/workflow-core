@@ -2,22 +2,22 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach } from "vitest";
-import { readProgramLibs } from "../lib-closure-fixture";
-import { ADMISSION_VERDICT } from "./admission-verdict-fake";
+import { readProgramLibs } from "../lib-closure-fixture.ts";
+import { ADMISSION_VERDICT } from "./admission-verdict-fake.ts";
 import {
 	buildAgentsBranch,
 	buildListedRow,
 	buildStopBranch,
 	type Row,
-} from "./agents-stop-fake";
+} from "./agents-stop-fake.ts";
 import {
 	buildRekeyedResponse,
 	FAKE_COPY,
 	type ResumeKind,
-} from "./bg-resume-fake";
-import { buildAttachBranch } from "./claude-attach-fake";
-import { buildBgBranch, writeClaudeStub } from "./claude-stub";
-import { writeCostTable } from "./cost-table-testkit";
+} from "./bg-resume-fake.ts";
+import { buildAttachBranch } from "./claude-attach-fake.ts";
+import { buildBgBranch, writeClaudeStub } from "./claude-stub.ts";
+import { writeCostTable } from "./cost-table-testkit.ts";
 import {
 	DEFAULT_WINDOW_HOURS,
 	ledgerPath,
@@ -28,21 +28,21 @@ import {
 	type HeadlessMode,
 	readHeadlessCalls,
 	writeHeadlessFake,
-} from "./headless-run-fake";
+} from "./headless-run-fake.ts";
 import { keptSpawn } from "./kept-spawn.js";
-import { buildMeminfo } from "./meminfo-fake";
-import { writeNetProbeFake } from "./net-probe-fake";
+import { buildMeminfo } from "./meminfo-fake.ts";
+import { writeNetProbeFake } from "./net-probe-fake.ts";
 import { REAL_PROC } from "./proc-root.mts";
-import { probedCheckout } from "./repo-hold-fixture";
+import { probedCheckout } from "./repo-hold-fixture.ts";
 import { runInProcess, runInProcessAsync } from "./run-in-process.js";
 import { shellQuote } from "./sh-quote.mts";
 import {
 	buildShortlist,
 	buildShortlistRow,
 	buildShortlistStub,
-} from "./shortlist-fake";
+} from "./shortlist-fake.ts";
 import { killCarrying, killPid } from "./suite-ceiling.js";
-import { buildUsageCache } from "./usage-probe-fake";
+import { buildUsageCache } from "./usage-probe-fake.ts";
 
 export const LISTED = buildListedRow({
 	id: "other",

@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { REFILL_STATE_FILE } from "./refill-dir.js";
-import { buildRecord, MIN, NOW } from "./refill-loop-fixture";
+import { buildRecord, MIN, NOW } from "./refill-loop-fixture.ts";
 import {
 	batchLaunching,
 	bootResumed,
@@ -20,7 +20,7 @@ import {
 	tickSettled,
 	updateState,
 } from "./refill-state.js";
-import { loopStateOf } from "./refill-state-testkit";
+import { loopStateOf } from "./refill-state-testkit.ts";
 
 const launch = (over: Record<string, unknown> = {}) =>
 	loopStateOf({ launches: [buildRecord(over)] }).launches[0];

@@ -97,13 +97,18 @@ function walkAndCommit({ root, pluginRoot, out = noop, claudeBin, configDir }) {
 
 	const stepsBefore = readStepsOwed(root);
 	const walkLines = /** @type {string[]} */ ([]);
-	const result = upgrade({
+	const walked = upgradeOrReset("the walk", {
 		root,
 		pluginRoot,
 		out: (l) => walkLines.push(l),
 		measureCore,
 		labels,
 	});
+	if (walked.threw !== null) {
+		say(walked.threw);
+		return { action: "broken", lines };
+	}
+	const { result } = walked;
 
 	if (result.status === 2) {
 		say(`migration walk: ${result.reason}`);
@@ -159,6 +164,32 @@ function walkAndCommit({ root, pluginRoot, out = noop, claudeBin, configDir }) {
 			: "migration walk: committed housekeeping output (no note verified).",
 	);
 	return { action: "committed", lines };
+}
+
+/**
+ * @param {string} subject
+ * @param {Parameters<typeof upgrade>[0]} at
+ * @returns {{result: ReturnType<typeof upgrade>, threw: null}|
+ *   {result: null, threw: string}}
+ */
+function upgradeOrReset(subject, at) {
+	try {
+		return { result: upgrade(at), threw: null };
+	} catch (err) {
+		const threw = `migration walk: ${subject} threw — ${reasonOf(err)}.`;
+		try {
+			resetToClean(at.root);
+		} catch (resetErr) {
+			return {
+				result: null,
+				threw: `${threw} Resetting its partial output failed — ${reasonOf(resetErr)}; the next session's exit will not retry until the tree is cleared by hand.`,
+			};
+		}
+		return {
+			result: null,
+			threw: `${threw} Its partial output was reset; the next session's exit walks again.`,
+		};
+	}
 }
 
 /**
@@ -226,7 +257,8 @@ function anchorWalkOutput(root, written) {
 function replayFailure({ root, pluginRoot, measureCore, labels }) {
 	const lastVerified = readWalkedTo(root);
 	resetToClean(root);
-	const replay = upgrade({
+	const through = lastVerified ?? "the start";
+	const replayed = upgradeOrReset(`the half-way replay through ${through}`, {
 		root,
 		pluginRoot,
 		ceiling: lastVerified,
@@ -234,9 +266,11 @@ function replayFailure({ root, pluginRoot, measureCore, labels }) {
 		measureCore,
 		labels,
 	});
+	if (replayed.threw !== null) return replayed.threw;
+	const replay = replayed.result;
 	if (replay.status === 0) return null;
 	return (
-		`migration walk: the half-way replay through ${lastVerified ?? "the start"} ` +
+		`migration walk: the half-way replay through ${through} ` +
 		`did not reproduce cleanly (${replay.reason ?? replay.status}) — ` +
 		"leaving the tree as the replay left it for inspection."
 	);

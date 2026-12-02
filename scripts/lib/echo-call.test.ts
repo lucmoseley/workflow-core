@@ -5,13 +5,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { freshSandbox } from "./arbiter-testkit";
+import { freshSandbox } from "./arbiter-testkit.ts";
 import type { CoreDecision } from "./core-contract.js";
 import { decide, type EchoContext } from "./echo-call.js";
 import { buildHostPorts } from "./echo-call-host.js";
 import chain from "./echo-chain.js";
 import { fakeTreeClassifier } from "./git-tree-fake.js";
-import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
+import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit.ts";
 import { kitContext } from "./kit-context.js";
 import { resolveScriptPaths } from "./script-path.js";
 

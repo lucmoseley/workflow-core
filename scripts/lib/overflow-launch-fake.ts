@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { ledgerPath, record } from "./dispatch-ledger";
+import { ledgerPath, record } from "./dispatch-ledger.js";
 
 const KEY_VAR = "WFC_OVERFLOW_API_KEY_FAKE";
 

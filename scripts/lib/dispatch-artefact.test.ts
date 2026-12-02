@@ -4,7 +4,7 @@ import {
 	artefactFile,
 	buildWatchNote,
 	injectArtefact,
-} from "./dispatch-artefact";
+} from "./dispatch-artefact.js";
 
 const FILE = "/repo/.claude/tmp/agents/do-a-thing-0badf00d.md";
 const watch = (f: string, job = false) => `watch ${f}${job ? " --job" : ""}`;

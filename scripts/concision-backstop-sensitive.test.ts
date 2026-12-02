@@ -18,12 +18,12 @@ import {
 	run,
 	stopIn,
 	write,
-} from "./lib/concision-backstop-testkit";
-import { coreFile } from "./lib/core-path-testkit";
-import { declareArea } from "./lib/declare-area-testkit";
-import { cutWorktree } from "./lib/git-fixture";
-import { readGuardErrorsLog } from "./lib/guard-errors-log-testkit";
-import { readRuleText } from "./lib/rule-text";
+} from "./lib/concision-backstop-testkit.ts";
+import { coreFile } from "./lib/core-path-testkit.ts";
+import { declareArea } from "./lib/declare-area-testkit.ts";
+import { cutWorktree } from "./lib/git-fixture.ts";
+import { readGuardErrorsLog } from "./lib/guard-errors-log-testkit.ts";
+import { readRuleText } from "./lib/rule-text.js";
 
 backstopFixture();
 

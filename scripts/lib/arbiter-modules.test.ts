@@ -1,9 +1,9 @@
 // @vitest-environment node
 
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { keptSpawn } from "./kept-spawn.js";
 import { localRequires } from "./local-requires.js";
 
 const LIB = __dirname;
@@ -14,7 +14,7 @@ const families = fs
 
 const keysAlone = (file: string) =>
 	JSON.parse(
-		execFileSync(
+		keptSpawn("boundary").execFileSync(
 			process.execPath,
 			[
 				"-e",
@@ -26,7 +26,7 @@ const keysAlone = (file: string) =>
 
 const keysAfterFacade = (file: string) =>
 	JSON.parse(
-		execFileSync(
+		keptSpawn("boundary").execFileSync(
 			process.execPath,
 			[
 				"-e",
@@ -87,7 +87,7 @@ describe("the family modules' require graph", () => {
 
 const crashProbe = (entry: string) =>
 	JSON.parse(
-		execFileSync(
+		keptSpawn("boundary").execFileSync(
 			process.execPath,
 			[
 				"-e",

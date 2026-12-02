@@ -5,7 +5,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { freshSandbox } from "./arbiter-testkit";
+import { freshSandbox } from "./arbiter-testkit.ts";
+import { keptSpawn } from "./kept-spawn.js";
 import { escapeRe } from "./regex-group.mts";
 import {
 	CORE_RULES,
@@ -399,7 +400,7 @@ describe("layering the host's store over the core's", () => {
 		for (const id of ["mine", coreId as string]) {
 			const r = spawnSync("bash", [SH, id], { encoding: "utf8", env });
 			expect(r.status, r.stderr).toBe(0);
-			const n = spawnSync(
+			const n = keptSpawn("boundary").spawnSync(
 				"node",
 				[
 					"-e",
@@ -484,7 +485,7 @@ describe("qualifying a core fragment's citations outside the core (#416)", () =>
 		delete env.WFC_RULES_DIR;
 		delete env.WFC_RULES_FALLBACK_DIR;
 		const r = spawnSync("bash", [SH, id as string], { encoding: "utf8", env });
-		const n = spawnSync(
+		const n = keptSpawn("boundary").spawnSync(
 			"node",
 			[
 				"-e",
@@ -535,7 +536,7 @@ describe("the twins agree on what they cannot read or spell alike (#101)", () =>
 		const host = store({ "a.txt": "x" });
 		const parent = path.dirname(host);
 		const rel = path.basename(host);
-		const n = spawnSync(
+		const n = keptSpawn("boundary").spawnSync(
 			"node",
 			[
 				"-e",
@@ -627,7 +628,7 @@ describe("the twins agree on what they cannot read or spell alike (#101)", () =>
 		};
 		delete env.WFC_RULES_DIR;
 		delete env.WFC_RULES_FALLBACK_DIR;
-		const n = spawnSync(
+		const n = keptSpawn("boundary").spawnSync(
 			"node",
 			[
 				"-e",
@@ -852,7 +853,7 @@ describe("readRuleTextOr, for a guard that must not crash (#1044)", () => {
 		};
 		delete env.CLAUDE_PROJECT_DIR;
 		delete env.WFC_RULES_DIR;
-		const r = spawnSync(
+		const r = keptSpawn("boundary").spawnSync(
 			process.execPath,
 			[
 				"-e",

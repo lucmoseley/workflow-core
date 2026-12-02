@@ -8,13 +8,13 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { notePid, noteRan, openLedger } from "./lib/after-commit-ledger.mts";
 import { recordRed, TYPECHECK_ROW } from "./lib/after-commit-notice-host.mts";
 import { deadPid } from "./lib/dead-pid-testkit.ts";
-import { defineTemplate } from "./lib/git-fixture";
+import { defineTemplate } from "./lib/git-fixture.ts";
 import { MAX_BLOCKS } from "./lib/hook-block.js";
 import {
 	HANG_TIMEOUT_MS,
 	readStopGuardBlock,
 	readStopGuardBlockWithin,
-} from "./lib/stop-guard-testkit";
+} from "./lib/stop-guard-testkit.ts";
 
 const GUARD = path.join(__dirname, "guard-typecheck-owed.js");
 const SID = "11111111-2222-3333-4444-555555555555";
@@ -51,7 +51,6 @@ const openRun = (pid: number, sid = SID) => {
 	const file = openLedger(root, sid, {
 		commit: "abcdef1234567890",
 		armed: [TYPECHECK_ROW],
-		log: null,
 	});
 	notePid(file, pid);
 	return file;

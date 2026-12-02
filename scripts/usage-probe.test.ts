@@ -3,12 +3,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { buildAuthStatusBranch } from "./lib/auth-status-fake";
+import { buildAuthStatusBranch } from "./lib/auth-status-fake.ts";
 import { parseProbeOutcome } from "./lib/refill-tick-core.js";
 import { runInProcessAsync } from "./lib/run-in-process.js";
 import { loggedOutAfter } from "./lib/seat-reading.js";
 import { shellQuote } from "./lib/sh-quote.mts";
-import { buildUsageBranch, buildUsageCache } from "./lib/usage-probe-fake";
+import { buildUsageBranch, buildUsageCache } from "./lib/usage-probe-fake.ts";
 
 const SCRIPT = path.resolve(__dirname, "usage-probe.js");
 
