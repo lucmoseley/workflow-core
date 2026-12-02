@@ -408,6 +408,7 @@ describe("renderReview (#2011)", () => {
 				},
 			],
 			unjoined: null,
+			testUnjoined: null,
 		};
 		const body = render(
 			[{ repo: "acme/a", entries: [], stalls: [], closed: [] }],
@@ -486,12 +487,14 @@ describe("renderReview (#2011)", () => {
 			last: "2026-10-17T07:10:00Z",
 			kills: [buildAt(SINCE, 1), buildAt("2026-10-17T07:10:00Z", 2)],
 			unjoined: "journalctl --list-boots: denied",
+			testUnjoined: "journalctl --list-boots: denied",
 		};
 		const later = {
 			first: "2026-10-18T07:05:00Z",
 			last: "2026-10-18T07:05:00Z",
 			kills: [buildAt("2026-10-18T07:05:00Z", 3)],
 			unjoined: null,
+			testUnjoined: null,
 		};
 		const repos = [{ repo: "acme/a", entries: [], stalls: [], closed: [] }];
 		const body = render(repos, [], 7, {
