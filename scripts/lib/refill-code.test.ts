@@ -33,6 +33,7 @@ const path = require("node:path");
 const { codeUpdater } = require(${JSON.stringify(CODE_LIB)});
 const { pidLock } = require(${JSON.stringify(PID_LOCK_LIB)});
 const marker = require("./lib/marker.js");
+require("../esm/entry.mts");
 const dir = process.env.FIXTURE_DIR;
 const log = (line) => fs.appendFileSync(path.join(dir, "log"), line + "\\n");
 function main() {
@@ -109,6 +110,9 @@ const pushed = defineTemplate((root) => {
 	push({
 		"scripts/refill-loop.js": DRIVER,
 		"scripts/lib/marker.js": 'module.exports = "one";\n',
+		"esm/entry.mts":
+			'import { leaf } from "./leaf.mts";\nexport const entry = leaf;\n',
+		"esm/leaf.mts": "export const leaf = 1;\n",
 		"docs/notes.md": "notes\n",
 	});
 	git(dir, "clone", "-q", origin, checkout);
@@ -746,6 +750,18 @@ describe("adoption", () => {
 		expect(fs.readdirSync(codeDir).sort()).toEqual(
 			[path.basename(path.dirname(path.dirname(first))), tip].sort(),
 		);
+	});
+
+	it("adopts a tip changing an .mts it reaches only through another .mts's import (#6278)", async () => {
+		await startLoop();
+		const tip = push({ "esm/leaf.mts": "export const leaf = 2;\n" });
+		await until(
+			() => readLogLines().some((l) => l.startsWith("adopting ")),
+			"the adopt",
+		);
+		expect(readLogLines().filter((l) => l.startsWith("adopting "))).toEqual([
+			expect.stringMatching(new RegExp(`\\.\\.${short(tip)}$`)),
+		]);
 	});
 
 	it("leaves the process alone on a tip changing only docs and tests", async () => {

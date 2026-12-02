@@ -1,3 +1,4 @@
+const { loadedUnder } = require("./esm-closure.mts");
 const { execGit } = require("./git.js");
 const { LANDER_GIT_TIMEOUT_MS } = require("./lander-git.js");
 const { relativeUnder } = require("./is-under.mts");
@@ -23,8 +24,7 @@ function readRunCode(root, self = __filename) {
 	if (readGit(root, ["ls-files", "--", rel]) === "") return null;
 	return {
 		sha: readGit(root, ["rev-parse", "HEAD"]),
-		loaded: () =>
-			Object.keys(require.cache).flatMap((f) => relativeUnder(root, f) ?? []),
+		loaded: () => loadedUnder(root),
 	};
 }
 

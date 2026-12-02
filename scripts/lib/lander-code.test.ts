@@ -50,6 +50,40 @@ describe("readRunCode", () => {
 		expect(code.loaded()).toEqual([OWN]);
 	});
 
+	it("counts an .mts reached only through another .mts's import, so a change to it supersedes the run (#6278)", () => {
+		const entry = "scripts/lib/entry.mts";
+		const leaf = "scripts/lib/leaf.mts";
+		commit(leaf, "export const leaf = 1;\n");
+		commit(
+			entry,
+			'import { leaf } from "./leaf.mts";\nexport const entry = leaf;\n',
+		);
+		createRequire(__filename)(path.join(repo, entry));
+		const code = present(readRunCode(repo, path.join(repo, OWN)));
+		const changed = commit(leaf, "export const leaf = 2;\n");
+
+		expect(code.loaded()).toEqual(expect.arrayContaining([entry, leaf]));
+		expect(readSupersededFiles(repo, code, changed)).toEqual([leaf]);
+	});
+
+	it("still counts an imported .mts once a landing deletes it from disk", () => {
+		const entry = "scripts/lib/gone-entry.mts";
+		const leaf = "scripts/lib/gone-leaf.mts";
+		commit(leaf, "export const leaf = 1;\n");
+		commit(
+			entry,
+			'import { leaf } from "./gone-leaf.mts";\nexport const entry = leaf;\n',
+		);
+		createRequire(__filename)(path.join(repo, entry));
+		const code = present(readRunCode(repo, path.join(repo, OWN)));
+		git("rm", "-q", leaf);
+		git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "rm");
+
+		expect(readSupersededFiles(repo, code, git("rev-parse", "HEAD"))).toEqual([
+			leaf,
+		]);
+	});
+
 	it("is null for a run on code outside the checkout", () => {
 		expect(
 			readRunCode(repo, path.join(os.tmpdir(), "elsewhere.js")),
