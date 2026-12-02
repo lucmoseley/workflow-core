@@ -8,7 +8,7 @@ const {
 } = require("./shell-parse.js");
 const {
 	afterSlash,
-	arithmeticCommand,
+	parseArithmeticCommand,
 	literal,
 	SCOPE_MARK,
 	SHELLS: SHELL_NAMES,
@@ -476,7 +476,7 @@ const UNPLACED = { op: "", from: -1, to: -1 };
  * @param {import("./shell-parse.js").Parsed} parsed
  * @returns {Command[]}
  */
-function readCommands(parsed) {
+function listCommands(parsed) {
 	const places = typedPlaces(parsed);
 	/** @type {Command[]} */
 	const commands = [];
@@ -529,7 +529,7 @@ function skipsCase(st, words, sep) {
 function isBusyHead(words, spans) {
 	if (/^(while (true|:)|until false)$/.test(words.join(" "))) return true;
 	const expr =
-		words.length === 2 ? arithmeticCommand(words[1] ?? "", spans) : null;
+		words.length === 2 ? parseArithmeticCommand(words[1] ?? "", spans) : null;
 	if (expr === null) return false;
 	return words[0] === "while"
 		? /^\s*1\s*$/.test(expr)
@@ -596,7 +596,7 @@ function scanCommand(st, command, idx) {
 	if (
 		top &&
 		!BUSY_BODY.includes(first) &&
-		arithmeticCommand(first, st.spans) === null &&
+		parseArithmeticCommand(first, st.spans) === null &&
 		!/^[A-Za-z_].*=/s.test(first)
 	)
 		top.busy = false;
@@ -621,7 +621,7 @@ function scanSubject(text, depth, file, scan) {
 	const parsed = parseCommand(text);
 	/** @type {ScanState} */
 	const st = {
-		commands: readCommands(parsed),
+		commands: listCommands(parsed),
 		spans: parsed.spans,
 		depth,
 		suffix: file ? ` (in ${file})` : "",

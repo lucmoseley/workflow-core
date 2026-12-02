@@ -3,7 +3,7 @@ const {
 	SENTINEL_BYTE,
 	hasExpansion,
 	isBareSpan,
-	arithmeticOpen,
+	arithmeticOpenLength,
 	scanSentinels,
 	decodeDollarQuote,
 	literal,
@@ -688,7 +688,7 @@ function placeLifted(segment, { spans, text, inDouble }, place, liftedCount) {
 function spanSubstitutions(span) {
 	/** @type {Substitution[]} */
 	const found = [];
-	const arithmetic = arithmeticOpen(span);
+	const arithmetic = arithmeticOpenLength(span);
 	if (!arithmetic && !span.startsWith('"')) return found;
 	let i = arithmetic || 1;
 	while (i > 0 && i < span.length) {
@@ -719,7 +719,7 @@ function scanSubstitution(span, i) {
 	if (!span.startsWith("$(", i)) return { next: i + 1, sub: null };
 	const end = Lexer.substitutionEnd(span, i + 2);
 	if (end < 0) return { next: -1, sub: null };
-	if (span.charAt(i + 2) === "(") return { next: end, sub: null };
+	if (span.charAt(i + 2) === "(") return { next: i + 3, sub: null };
 	const text = span.slice(i + 2, end - 1);
 	return {
 		next: end,
@@ -872,7 +872,7 @@ function unmask(segment, spans = []) {
 	const { out, rest } = scanSentinels(segment, (lit, idx) => {
 		const span = idx === null ? "" : (spans[idx] ?? "");
 		return {
-			text: `${lit}${arithmeticOpen(span) ? span : '"…"'}`,
+			text: `${lit}${arithmeticOpenLength(span) ? span : '"…"'}`,
 			stepPast: idx !== null,
 		};
 	});
@@ -3848,7 +3848,6 @@ module.exports = {
 	substitutionSteps,
 	joinPlaces,
 	chainCommand,
-	escapeShield,
 	walkCommands,
 	TEXT_ONLY_PORTS,
 	unmask,

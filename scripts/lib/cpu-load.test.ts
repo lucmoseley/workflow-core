@@ -686,6 +686,29 @@ describe("the edges each rule turns on", () => {
 		);
 	});
 
+	it("reads a generator inside a double-quoted substitution (#6163)", () => {
+		expect(refusal('echo "$(yes >/dev/null &)"')).toBe(
+			refused8("yes >/dev/null &"),
+		);
+		expect(refusal('x="`yes >/dev/null &`"')).toBe(
+			refused8("yes >/dev/null &"),
+		);
+		expect(refusal('echo "$(( $(yes >/dev/null &) ))"')).toBe(
+			refused8("yes >/dev/null &"),
+		);
+	});
+
+	it.each([
+		"echo $(( 3 & 1 )); yes | head",
+		'echo "a & b"; yes | head',
+		"cat <<EOF\nyes >/dev/null &\nEOF",
+	])(
+		"reads no operator inside arithmetic, a quote or a heredoc body: %s",
+		(command) => {
+			expect(refusal(command)).toBeNull();
+		},
+	);
+
 	it("frames a `select` loop, so a cap started in it adds up", () => {
 		expect(refusal("select x in a; do taskset -c 0 yes & done")).toContain(
 			"two caps add up",

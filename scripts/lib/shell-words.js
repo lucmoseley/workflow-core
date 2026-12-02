@@ -40,15 +40,15 @@ const isBareSpan = (recorded) => !["'", '"'].includes(recorded.charAt(0));
 const ARITHMETIC_OPEN = /^\$?\(\(/;
 
 /** @param {string} recorded */
-const arithmeticOpen = (recorded) =>
+const arithmeticOpenLength = (recorded) =>
 	ARITHMETIC_OPEN.exec(recorded)?.[0].length ?? 0;
 
 const SPAN_WORD = new RegExp(`^${QUOTED}([0-9]+)${SENTINEL_BYTE}$`);
 
 /** @param {string} word @param {string[]} spans */
-function arithmeticCommand(word, spans) {
+function parseArithmeticCommand(word, spans) {
 	const span = spans[Number(SPAN_WORD.exec(word)?.[1] ?? -1)] ?? "";
-	return span.startsWith("((") ? span.slice(2, -2) : null;
+	return arithmeticOpenLength(span) === 2 ? span.slice(2, -2) : null;
 }
 
 /** @param {string} s */
@@ -1259,8 +1259,8 @@ module.exports = {
 	absolute,
 	hasExpansion,
 	isBareSpan,
-	arithmeticOpen,
-	arithmeticCommand,
+	arithmeticOpenLength,
+	parseArithmeticCommand,
 	isGlobPattern,
 	scanSentinels,
 	decodeDollarQuote,

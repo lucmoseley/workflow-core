@@ -16,7 +16,6 @@ import type {
 import {
 	asWritten,
 	backgroundPlaces,
-	escapeShield,
 	joinPlaces,
 	normAbs,
 	operatorAfter,
@@ -828,24 +827,10 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 	});
 });
 
-describe("escapeShield — one shield for every escape-aware split (#5116)", () => {
-	const shieldOf = escapeShield(";$");
-
-	it("hides an escaped character of its set and restores it", () => {
-		const { text, unshield } = shieldOf("a\\; b; \\$x \\&");
-		expect(text).not.toMatch(/\\[;$]/);
-		expect(text).toContain("b;");
-		expect(text).toContain("\\&");
-		expect(unshield(text)).toBe("a\\; b; \\$x \\&");
-	});
-
+describe("parseCommand — the escape shield's stand-ins (#5116)", () => {
 	it("holds under a stand-in the text lacks, so a typed one comes back as typed (#5920)", () => {
-		const typed = "\\\ue000 \\\ue001";
-		const raw = `\ue000 ${typed} \\;`;
-		const { text, unshield } = shieldOf(raw);
-		expect(text).not.toContain("\\;");
-		expect(text.slice(0, -1)).toBe(`\ue000 ${typed} \\`);
-		expect(unshield(text)).toBe(raw);
+		const held = "\ue000 \\\ue000 \\\ue001 \\& \\; x";
+		expect(parseCommand(`${held}; y`).segments).toEqual([held, " y"]);
 	});
 });
 
@@ -911,6 +896,15 @@ describe("parseCommand — arithmetic is one word, never operators or scopes (#6
 
 	it("lifts a command substitution inside arithmetic into its own segments", () => {
 		const parsed = parseCommand("x=$(( `yes &` + 1 ))");
+		expect(parsed.segments.filter((_, i) => parsed.lifted[i])).toEqual([
+			`${SCOPE_MARK}(`,
+			"yes ",
+			`${SCOPE_MARK})`,
+		]);
+	});
+
+	it("lifts a command substitution inside double-quoted arithmetic", () => {
+		const parsed = parseCommand('echo "$(( $(yes &) ))"');
 		expect(parsed.segments.filter((_, i) => parsed.lifted[i])).toEqual([
 			`${SCOPE_MARK}(`,
 			"yes ",
