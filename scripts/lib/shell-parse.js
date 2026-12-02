@@ -2360,9 +2360,20 @@ const buildSegmentPlace = (parsed, segIdx) => ({
 /** @type {WeakMap<Parsed, boolean[]>} */
 const caseWordMemo = new WeakMap();
 
-/** @typedef {{ depth: number, at: "header" | "pattern" | "arm", subject: boolean }} CaseFrame */
+/**
+ * @typedef {object} CaseFrame
+ * @property {number} depth
+ * @property {"header" | "pattern" | "arm"} at
+ * @property {boolean} subjectRead
+ * @property {boolean} listStart
+ * @property {number} globs
+ */
 
 /** @typedef {{ cases: CaseFrame[], depth: number, armOpens: boolean }} CaseScan */
+
+const SUBSTITUTION_SIGIL = /[$<>]$/;
+
+const EXTGLOB_SIGIL = /[@!?*+]$/;
 
 /** @param {Parsed} parsed @returns {boolean[]} */
 function caseWordMarks(parsed) {
@@ -2377,9 +2388,14 @@ function caseWordMarks(parsed) {
 		if (segment === SCOPE_OPEN) return patternOpen(scan, segments[i - 1] ?? "");
 		if (segment === SCOPE_CLOSE) return patternClose(scan);
 		const own = ownCase(scan);
-		if (own?.at === "arm" && joins[i] === JOIN.ARM_END) own.at = "pattern";
-		if (own && own.at !== "arm")
-			return stepHeaderOrPattern(scan, segment, joins[i] === JOIN.AFTER_CLOSE);
+		if (own?.at === "arm" && joins[i] === JOIN.ARM_END) {
+			own.at = "pattern";
+			own.listStart = true;
+		}
+		if (own && own.at !== "arm") {
+			const glued = joins[i] === JOIN.AFTER_CLOSE && /^\S/.test(segment);
+			return readCaseWords(scan, segment.trim().split(/\s+/), glued);
+		}
 		if (joins[i] !== JOIN.AFTER_CLOSE || startsArm) caseCommand(scan, segment);
 		return false;
 	});
@@ -2395,18 +2411,25 @@ function ownCase({ cases, depth }) {
 
 /** @param {CaseScan} scan @param {string} before */
 function patternOpen(scan, before) {
-	if (ownCase(scan)?.at === "pattern" && !/[$<>@!?*+]$/.test(before))
-		return true;
-	scan.depth++;
-	return false;
+	const own = ownCase(scan);
+	if (own?.at !== "pattern" || SUBSTITUTION_SIGIL.test(before)) {
+		scan.depth++;
+		return false;
+	}
+	if (EXTGLOB_SIGIL.test(before)) own.globs++;
+	own.listStart = false;
+	return true;
 }
 
 /** @param {CaseScan} scan */
 function patternClose(scan) {
 	const own = ownCase(scan);
 	if (own?.at === "pattern") {
-		own.at = "arm";
-		scan.armOpens = true;
+		if (own.globs > 0) own.globs--;
+		else {
+			own.at = "arm";
+			scan.armOpens = true;
+		}
 		return true;
 	}
 	scan.depth = Math.max(0, scan.depth - 1);
@@ -2414,24 +2437,27 @@ function patternClose(scan) {
 	return false;
 }
 
-/** @param {CaseScan} scan @param {string} segment @param {boolean} afterClose */
-function stepHeaderOrPattern(scan, segment, afterClose) {
+/** @param {CaseScan} scan @param {string[]} words @param {boolean} gluedFirst */
+function readCaseWords(scan, words, gluedFirst) {
 	const own = ownCase(scan);
-	if (own?.at === "header") {
-		const glued = afterClose && /^\S/.test(segment);
-		for (const [n, word] of segment.trim().split(/\s+/).entries()) {
-			if (word === "") continue;
-			if (own.subject && word === "in" && !(glued && n === 0)) {
-				own.at = "pattern";
-				break;
-			}
-			own.subject = true;
+	if (!own) return false;
+	for (const [n, word] of words.entries()) {
+		if (word === "") continue;
+		if (own.at === "header") {
+			const opens =
+				own.subjectRead && word === "in" && !(gluedFirst && n === 0);
+			if (opens) own.at = "pattern";
+			own.listStart = opens;
+			own.subjectRead = true;
+			continue;
 		}
-		return true;
+		if (own.listStart && word === "esac") {
+			scan.cases.pop();
+			return false;
+		}
+		own.listStart = false;
 	}
-	if (!compoundWords(segment).closes.includes("esac")) return true;
-	scan.cases.pop();
-	return false;
+	return true;
 }
 
 /** @param {CaseScan} scan @param {string} segment */
@@ -2439,12 +2465,15 @@ function caseCommand(scan, segment) {
 	const { closes, opens, words } = compoundWords(segment);
 	for (const closer of closes)
 		if (closer === "esac" && ownCase(scan)) scan.cases.pop();
-	if (opens.at(-1) === "case")
-		scan.cases.push({
-			depth: scan.depth,
-			at: words[2] === "in" ? "pattern" : "header",
-			subject: words.length > 1,
-		});
+	if (opens.at(-1) !== "case") return;
+	scan.cases.push({
+		depth: scan.depth,
+		at: "header",
+		subjectRead: false,
+		listStart: false,
+		globs: 0,
+	});
+	readCaseWords(scan, words.slice(1), false);
 }
 
 /** @param {string} word */
