@@ -190,6 +190,7 @@ describe("remove-orphaned-worktree", () => {
 		expect(r.out).toContain(
 			"its orphaned-edit filing #7 names no repository, and no tracker resolves",
 		);
+		expect(r.out).toContain("— close it by hand.");
 		expect(r.status).toBe(1);
 		expect(ghCalls()).toEqual([]);
 	});
