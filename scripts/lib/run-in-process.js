@@ -42,9 +42,10 @@
  *      module before each call, so module-level state (a memoised read, a lazy
  *      singleton) starts empty. node_modules is left cached — that is where
  *      the time saved lives. Each purge also starts a new generation, under
- *      which repo ES modules load afresh; each call's ES modules stay in
- *      memory until the test process ends, and their `import.meta.url` and
- *      stack frames carry `?wfc-gen=<n>`. Once such copies exist and the
+ *      which repo ES modules load afresh. Each call's ES modules, and Node's
+ *      record of each CommonJS module one imported, stay in memory until the
+ *      test process ends; the ES modules' `import.meta.url` and stack frames
+ *      carry `?wfc-gen=<n>`. Once such copies exist and the
  *      heap, after a full GC, is above HEAP_BOUND_FRACTION of its limit, the
  *      next call is refused: split the test file, since each file gets its
  *      own worker.
@@ -93,9 +94,9 @@ const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { Writable } = require("node:stream");
 const v8 = require("node:v8");
-const vm = require("node:vm");
 const { TEST_TIMEOUT_MS } = require("./test-ceiling");
 const { caught } = require("./caught.js");
+const { fullGc } = require("./full-gc.mts");
 const { replaceEnv, takeWrites, toText } = require("./process-globals.js");
 
 const NODE_MODULES = `${path.sep}node_modules${path.sep}`;
@@ -286,34 +287,22 @@ const HEAP_BOUND_FRACTION = 0.5;
 
 const MB = 1024 * 1024;
 
-/** @type {(() => void) | null} */
-let fullGc = null;
-
-/** @returns {() => void} */
-function fullGcFunction() {
-	if (fullGc) return fullGc;
-	if (typeof globalThis.gc === "function") fullGc = globalThis.gc;
-	else {
-		v8.setFlagsFromString("--expose-gc");
-		fullGc = /** @type {() => void} */ (vm.runInNewContext("gc"));
-	}
-	return fullGc;
-}
-
 function refuseHeapPastBound() {
 	if (esmGeneration.esmCalls === 0) return;
-	const bound = v8.getHeapStatistics().heap_size_limit * HEAP_BOUND_FRACTION;
-	if (v8.getHeapStatistics().used_heap_size <= bound) return;
-	fullGcFunction()();
+	const heap = v8.getHeapStatistics();
+	const bound = heap.heap_size_limit * HEAP_BOUND_FRACTION;
+	if (heap.used_heap_size <= bound) return;
+	fullGc();
 	const used = v8.getHeapStatistics().used_heap_size;
 	if (used <= bound) return;
 	throw new Error(
 		`runInProcess: the heap holds ${Math.round(used / MB)} MB after a full ` +
 			`GC, over its ${Math.round(bound / MB)} MB bound, after ` +
 			`${esmGeneration.esmCalls} calls that loaded repo ES modules afresh. ` +
-			"Node never frees an ES module, so each such call's copies stay " +
-			"until the process ends and are the likely holder. Split this " +
-			"test file: each file runs in its own worker.",
+			"Node never frees an ES module, nor its record of a CommonJS " +
+			"module one imported, so each such call's copies stay until the " +
+			"process ends and are the likely holder. Split this test file: " +
+			"each file runs in its own worker.",
 	);
 }
 
@@ -678,7 +667,6 @@ function beginCall(script, args, options) {
 			`runInProcess: ${script} is an ES module, which Node evaluates once ` +
 				"per process, so a second call would not run it. Spawn it.",
 		);
-	refuseHeapPastBound();
 	const takeoverFailures = takeOverStaleClaim(
 		options.staleMs ?? DEFAULT_STALE_MS,
 	);
@@ -691,6 +679,7 @@ function beginCall(script, args, options) {
 	try {
 		mutatePatches(snapshot, { script, args, options }, state);
 		purgeCallerModules();
+		refuseHeapPastBound();
 		const entry = buildEntry(script);
 		require.cache[script] = entry;
 		return {
