@@ -16,6 +16,7 @@ import type {
 import {
 	asWritten,
 	backgroundPlaces,
+	enclosingTails,
 	joinPlaces,
 	normAbs,
 	operatorAfter,
@@ -4002,5 +4003,22 @@ describe("the `&` that backgrounds a command, read where it was typed (#6139)", 
 			"(npm run test ",
 			"(npm run test &) ",
 		]);
+	});
+});
+
+describe("a `function NAME { … }` body's braces pair (#6385)", () => {
+	it.each([
+		["function f { x; }", 0, [1]],
+		["function f { x; } 2>&1; f", 0, [1]],
+		["function g { :; }; { a; } 2>&1", 2, [3]],
+	])(
+		"ends the group around %s's segment %i at its closer",
+		(command, segIdx, tails) => {
+			expect(enclosingTails(parseCommand(command), segIdx)).toEqual(tails);
+		},
+	);
+
+	it("walks the body's command from its own head", () => {
+		expect(walkMap("function f { gh x; }", (c) => c.words[0])).toEqual(["gh"]);
 	});
 });

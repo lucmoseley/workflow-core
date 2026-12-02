@@ -1,5 +1,11 @@
-const { deny, walkVerdict } = require("./guard-verdict.js");
-const { parseCommand } = require("./shell-parse.js");
+const { denyText } = require("./guard-verdict.js");
+const {
+	enclosingTails,
+	operatorAfter,
+	parseCommand,
+	typedPlaces,
+	walkCommands,
+} = require("./shell-parse.js");
 const { literal, nodeScriptArgs } = require("./shell-words.js");
 
 /**
@@ -21,24 +27,34 @@ const REASON =
 function decide(command, ctx) {
 	if (!command.includes(LAUNCHER)) return null;
 	const parsed = parseCommand(command);
-	return (
-		walkVerdict(
-			parsed,
-			(cmd) => {
-				if (!isChromeLaunch(cmd, parsed.spans)) return;
-				if (
-					cmd.redirects().some(isStderrMerge) ||
-					isStderrPiped(parsed.masked, cmd.segment)
-				)
-					deny(
-						ctx,
-						cmd.segment,
-						`This launches a Chrome child with its stderr merged into stdout: @CMD@\n\n${REASON}`,
-					);
-			},
-			ctx,
-		) ?? null
+	const places = typedPlaces(parsed);
+	/** @type {Set<number>} */
+	const merged = new Set();
+	/** @type {Command[]} */
+	const launches = [];
+	walkCommands(
+		parsed,
+		(cmd) => {
+			if (cmd.redirects().some(isStderrMerge)) merged.add(cmd.segIdx);
+			if (isChromeLaunch(cmd, parsed.spans)) launches.push(cmd);
+		},
+		{ ...ctx, bareRedirects: true },
 	);
+	const launch = launches.find(({ segIdx }) =>
+		[segIdx, ...enclosingTails(parsed, segIdx)].some(
+			(at) =>
+				merged.has(at) ||
+				operatorAfter(parsed.subject, places[at])?.op === "|&",
+		),
+	);
+	if (!launch) return null;
+	return {
+		deny: denyText(
+			ctx,
+			launch.segment,
+			`This launches a Chrome child with its stderr merged into stdout: @CMD@\n\n${REASON}`,
+		),
+	};
 }
 
 /**
@@ -65,24 +81,5 @@ const isLauncher = (word, spans) => {
 /** @param {Redirect} r */
 const isStderrMerge = (r) =>
 	r.fd === "&" || (r.fd === "2" && r.kind === "copy" && /^1-?$/.test(r.target));
-
-/**
- * @param {string} masked
- * @param {string} segment
- */
-function isStderrPiped(masked, segment) {
-	const own = segment.trim();
-	if (!own) return false;
-	for (
-		let at = masked.indexOf(own);
-		at !== -1;
-		at = masked.indexOf(own, at + 1)
-	) {
-		const before = masked.slice(0, at).trimEnd();
-		const after = masked.slice(at + own.length).trimStart();
-		if (/(^|[;&|(){\n])$/.test(before) && after.startsWith("|&")) return true;
-	}
-	return false;
-}
 
 module.exports = { field: "command", noun: "command", decide };
