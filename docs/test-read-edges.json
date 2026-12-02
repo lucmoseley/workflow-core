@@ -32720,6 +32720,7 @@
 			"scripts/answer-review-reversals.test.ts",
 			"scripts/arbiter-deadlock.test.ts",
 			"scripts/archive-closed-children.test.ts",
+			"scripts/arm-tasks.test.ts",
 			"scripts/audit-escape-lines.test.ts",
 			"scripts/capture-drain.test.ts",
 			"scripts/check-band-drift.test.ts",

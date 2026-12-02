@@ -21,6 +21,7 @@ const {
 } = require("./lib/commit-range");
 const {
 	gh,
+	ghJson,
 	parseErrLine,
 	parseGhFailureReason,
 	unreachableRemedy,
@@ -65,7 +66,7 @@ const repoFlag = () =>
 const { NOT_A_TREE_VERDICT, hasVerdict } = require("./lib/ci-verdict.js");
 const { execGit } = require("./lib/git.js");
 const { orFallback } = require("./lib/caught.js");
-const { asObject } = require("./lib/json-shape.mts");
+const { asObject, objectsOrThrow } = require("./lib/json-shape.mts");
 
 const GOOD = new Set(["success", "skipped", "neutral"]);
 
@@ -245,12 +246,6 @@ const newestRun = (runs) =>
 
 /**
  * @param {unknown} v
- * @returns {v is Run}
- */
-const isRun = (v) => typeof asObject(v)?.databaseId === "number";
-
-/**
- * @param {unknown} v
  * @returns {v is Workflow & {name: string, state: string}}
  */
 const isNamedWorkflow = (v) => {
@@ -266,9 +261,8 @@ function readSweepRuns(deadline) {
 	const timeout = ghTimeout(deadline);
 	if (timeout === null) return null;
 	try {
-		/** @type {unknown} */
-		const rows = JSON.parse(
-			gh(
+		return objectsOrThrow(
+			ghJson(
 				[
 					"run",
 					"list",
@@ -281,8 +275,9 @@ function readSweepRuns(deadline) {
 				],
 				{ timeout },
 			),
+			`gh's ${SWEEP_WORKFLOW} runs`,
+			{ databaseId: "number" },
 		);
-		return Array.isArray(rows) && rows.every(isRun) ? rows : null;
 	} catch {
 		return null;
 	}
@@ -738,7 +733,7 @@ function readBranchRuns(ctx, branch, deadline) {
 		);
 
 	try {
-		const out = gh(
+		const runs = ghJson(
 			[
 				"run",
 				"list",
@@ -751,11 +746,9 @@ function readBranchRuns(ctx, branch, deadline) {
 			],
 			{ timeout: branchTimeout },
 		);
-		/** @type {unknown} */
-		const runs = JSON.parse(out);
-		if (!Array.isArray(runs) || !runs.every(isRun))
-			throw new Error("gh returned JSON that is not a list of runs");
-		return runs;
+		return objectsOrThrow(runs, `gh's runs on ${branch}`, {
+			databaseId: "number",
+		});
 	} catch (e) {
 		if (parseGhFailureReason(e) === "unreachable")
 			ctx.skip(

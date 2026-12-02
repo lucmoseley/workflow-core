@@ -871,7 +871,7 @@ process.stdout.write(JSON.stringify([posted]));
 		fs.writeFileSync(reads, buildLinkReadsStub(record));
 		return stubGhScript(
 			stubDir,
-			`#!/bin/sh\nprintf '%s\\n' "$*" >> ${shellQuote(record)}\ncase "$*" in\n  "api graphql "*|*" --jq .id"|*"/dependencies/blocked_by --paginate --slurp") exec node ${shellQuote(reads)} "$@" ;;\n  *"repos/adopter-b/forbidden-repo/issues -f"*) echo "gh: HTTP 403: Resource not accessible" >&2; exit 1 ;;\n  *garbled-repo/issues\\?*) echo "<html>" ;;\n  *"/issues?"*) printf '%s' ${shellQuote(`[${listed}]`)} ;;\n  *"POST repos/"*"/issues -f"*) echo '{"number":100,"id":9100}' ;;\nesac\nexit 0\n`,
+			`#!/bin/sh\nprintf '%s\\n' "$*" >> ${shellQuote(record)}\ncase "$*" in\n  "api graphql "*|*" --jq .id"|*"/dependencies/blocked_by --paginate --slurp") exec node ${shellQuote(reads)} "$@" ;;\n  *"repos/adopter-b/forbidden-repo/issues -f"*) echo "gh: HTTP 403: Resource not accessible" >&2; exit 1 ;;\n  *"repos/adopter-d/numberless-repo/issues -f"*) echo '{"id":9100}' ;;\n  *garbled-repo/issues\\?*) echo "<html>" ;;\n  *"/issues?"*) printf '%s' ${shellQuote(`[${listed}]`)} ;;\n  *"POST repos/"*"/issues -f"*) echo '{"number":100,"id":9100}' ;;\nesac\nexit 0\n`,
 		);
 	};
 
@@ -975,6 +975,16 @@ process.stdout.write(JSON.stringify([posted]));
 				"retry: gh api --method POST repos/adopter-b/forbidden-repo/issues",
 			);
 			expect(calls()).toContain("repos/adopter-c/repo/issues -f");
+		}));
+
+	it("reports a created issue gh answers with no number as a failed bump", () =>
+		withBumpStub("[]", (gh) => {
+			const r = fileBumps(gh, ["adopter-d/numberless-repo", "adopter-c/repo"]);
+			expect(r.status).toBe(1);
+			expect(r.stdout).toContain("filed bump issues: adopter-c/repo");
+			expect(r.stdout).toContain(
+				"adopter-d/numberless-repo (gh's created issue has no number number)",
+			);
 		}));
 
 	it("exits 0 where every bump issue files cleanly", () =>
