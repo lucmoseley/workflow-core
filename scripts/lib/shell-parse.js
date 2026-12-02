@@ -1577,7 +1577,7 @@ function parseScript(script, spans) {
 		const ends = chainEndDepth(parsed, segIdx);
 		if (ends !== undefined) state = settleScriptChain(state, ends);
 		const functions = withDefinition(state.functions, parsed, segIdx);
-		state = { ...state, functions };
+		if (functions !== state.functions) state = { ...state, functions };
 		const cw = commandWords(segment, { place });
 		const assigned = cw.words.slice(cw.assignStart, cw.assignEnd);
 		if (cw.ran)
@@ -2711,12 +2711,16 @@ function definedNames(parsed) {
 	const known = definedMemo.get(parsed);
 	if (known) return known;
 	const { segments } = parsed;
-	const names = segments.map(
-		(segment, i) =>
-			(segments[i + 3] === SCOPE_CLOSE &&
-				functionParensName(segments, i + 3)) ||
-			commandHead(segment.trim().split(/\s+/), UNPLACED_SEGMENT).definedName,
-	);
+	const names = segments.map((segment, i) => {
+		const parens =
+			segments[i + 3] === SCOPE_CLOSE
+				? functionParensName(segments, i + 3)
+				: "";
+		return (
+			parens ||
+			commandHead(segment.trim().split(/\s+/), UNPLACED_SEGMENT).definedName
+		);
+	});
 	definedMemo.set(parsed, names);
 	return names;
 }
