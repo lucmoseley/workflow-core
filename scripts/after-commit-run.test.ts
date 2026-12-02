@@ -6,7 +6,6 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { RunRecord } from "./lib/after-commit-run-file.mts";
 import { readText } from "./lib/file-read.js";
 import { runCore } from "./lib/guard-core-testkit";
 import { chargeMb } from "./lib/launch-charge.js";
@@ -156,16 +155,11 @@ function buildHookedRepo({
 		return { ...r, sha: git("rev-parse", "HEAD").stdout.trim() };
 	};
 	const head = () => git("rev-parse", "HEAD").stdout.trim();
-	const gitDir = path.join(repo.root, ".git");
-	const recordedFor = (session: string) =>
-		fs
-			.readdirSync(gitDir)
-			.filter((name) => name.startsWith(RUN_FILE) && !name.endsWith(".done"))
-			.some((name) => {
-				const got = readText(path.join(gitDir, name));
-				return got.state === "read" && got.data.includes(session);
-			});
-	const readRun = (): RunRecord | null => {
+	const readRun = (): {
+		pid: number;
+		commit: string;
+		ledger: string;
+	} | null => {
 		const got = readText(path.join(repo.root, ".git", RUN_FILE));
 		return got.state === "read" ? JSON.parse(got.data) : null;
 	};
@@ -189,6 +183,10 @@ function buildHookedRepo({
 		});
 	};
 	const redFile = path.join(repo.root, MARKERS_REL, `.typecheck-red-${SID}`);
+	const ledgerDir = path.join(repo.root, MARKERS_REL, "after-commit-runs");
+	const ledgerFor = (session: string) =>
+		fs.existsSync(ledgerDir) &&
+		fs.readdirSync(ledgerDir).some((name) => name.startsWith(`${session}.`));
 	const buildStopRun = (waitMs: number) => ({
 		dir: repo.root,
 		sid: SID,
@@ -212,8 +210,21 @@ function buildHookedRepo({
 		redFile,
 		stop,
 		stopHeld,
-		recordedFor,
+		ledgerFor,
 	};
+}
+
+function buildBrokenRunnerPlugin(): string {
+	const plugin = tmp("after-commit-plugin-");
+	copyRequireClosure(plugin, ROOT, [
+		"scripts/post-commit-dispatch.js",
+		"scripts/after-commit-run.mts",
+	]);
+	fs.writeFileSync(
+		path.join(plugin, "scripts", "after-commit-run.mts"),
+		'throw new Error("stub load failure");\n',
+	);
+	return plugin;
 }
 
 async function heard(bash: () => string, needle: string) {
@@ -279,8 +290,7 @@ describe("the after-commit run", () => {
 			const repo = buildHookedRepo({ typecheck: UNTIL_GATE });
 			const first = repo.commit({ ext: "ts" });
 			await repo.started(first.sha);
-			const pid = repo.readRun()?.pid ?? 0;
-			const progress = path.join(repo.root, ".git", `${RUN_FILE}.${pid}.done`);
+			const progress = repo.readRun()?.ledger ?? "";
 			await vi.waitFor(
 				() => {
 					const got = readText(progress);
@@ -422,6 +432,76 @@ describe("the after-commit run", () => {
 		},
 		TWO_RUNS_MS,
 	);
+
+	it(
+		"reports a SIGKILLed run to its session on the next Bash answer, with no later commit (#6271)",
+		async () => {
+			const repo = buildHookedRepo();
+			const r = repo.commit();
+			await repo.started(r.sha);
+			const pid = repo.readRun()?.pid ?? 0;
+			spawnSync("kill", ["-KILL", "--", `-${pid}`]);
+
+			const said = await heard(
+				repo.bash,
+				`${r.sha.slice(0, 9)} did not finish`,
+			);
+
+			expect(said).toContain(
+				"user-settings-drift, code-standards did not run — it ended before it finished",
+			);
+			expect(repo.bash()).toBe("");
+		},
+		ONE_RUN_MS,
+	);
+
+	it.each([
+		["txt", false],
+		["ts", true],
+	] as const)(
+		"names the armed steps where the run dies before it claims, for a .%s commit (#6271)",
+		async (ext, typecheck) => {
+			const plugin = buildBrokenRunnerPlugin();
+			const repo = buildHookedRepo({ pluginRoot: plugin, typecheck: "true" });
+
+			const r = repo.commit({ ext });
+
+			expect(r.status).toBe(0);
+			const said = await heard(
+				repo.bash,
+				`${r.sha.slice(0, 9)} did not finish`,
+			);
+			expect(said).toContain(
+				"user-settings-drift, code-standards did not run — it died before it began;",
+			);
+			expect(said).toContain("wfc-after-commit.log says why");
+			expect(said.includes("typecheck")).toBe(typecheck);
+			expect(
+				readText(path.join(repo.root, ".git", "wfc-after-commit.log")),
+			).toMatchObject({
+				data: expect.stringContaining("stub load failure"),
+			});
+			expect(repo.bash()).toBe("");
+		},
+		ONE_RUN_MS,
+	);
+
+	it(
+		"prints a foreground run that dies before it claims, for a commit with no session id (#6271)",
+		() => {
+			const plugin = buildBrokenRunnerPlugin();
+			const repo = buildHookedRepo({ pluginRoot: plugin, sid: "" });
+
+			const r = repo.commit();
+
+			expect(r.status).toBe(0);
+			expect(r.stdout + r.stderr).toContain("stub load failure");
+			expect(r.stdout + r.stderr).toContain(
+				"user-settings-drift, code-standards did not run — it died before it began.",
+			);
+		},
+		ONE_RUN_MS,
+	);
 });
 
 describe("the after-commit type-check (#6226)", () => {
@@ -455,11 +535,10 @@ describe("the after-commit type-check (#6226)", () => {
 				typecheck: `${UNTIL_GATE}; echo "${RED_LINE}"; exit 1`,
 			});
 			const r = repo.commit({ ext: "js" });
-			expect(repo.recordedFor(SID)).toBe(true);
+			expect(repo.ledgerFor(SID)).toBe(true);
 
 			const held = repo.stopHeld(SETTLE_MS);
 			await repo.started(r.sha);
-			expect(repo.readRun()?.session).toBe(SID);
 			await new Promise((resolve) => setTimeout(resolve, HOLD_MS));
 			expect(held.exited()).toBe(false);
 			repo.open();
@@ -503,7 +582,7 @@ describe("the after-commit type-check (#6226)", () => {
 			});
 			const r = repo.commit({ ext: "js" });
 			await repo.started(r.sha);
-			expect(repo.readRun()?.session).toBe(OTHER_SID);
+			expect(repo.ledgerFor(OTHER_SID)).toBe(true);
 
 			expect(repo.stop(HOLD_MS)).toBeNull();
 		},

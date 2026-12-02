@@ -1,8 +1,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { recordRed } from "./after-commit-notice-host.mts";
-import { TYPECHECK_ROW } from "./after-commit-run-file.mts";
+import { recordRed, TYPECHECK_ROW } from "./after-commit-notice-host.mts";
 import { CHILD_MAX_BUFFER } from "./child-buffer.mts";
 import { EMPTY_TREE, scrubbedGitEnv, spawnGitSync } from "./git.js";
 import type {
@@ -199,6 +198,9 @@ export function armedRows(io: HookIo, commit: string): AfterRow[] {
 	const paths = readCommitPaths(io, commit);
 	return AFTER_ROWS.filter((row) => armed(row.arm, paths, [], existsIn(io)));
 }
+
+export const rowsNamed = (ids: string[]): AfterRow[] =>
+	AFTER_ROWS.filter((row) => ids.includes(row.id));
 
 export function runAfterCommit(
 	io: HookIo,

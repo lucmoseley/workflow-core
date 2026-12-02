@@ -1,7 +1,13 @@
 import childProcess from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { pendingFileOf, writeRun } from "./after-commit-run-file.mts";
+import {
+	dropLedger,
+	notePid,
+	openLedger,
+	takeLeftover,
+} from "./after-commit-ledger.mts";
+import { armedRows } from "./after-commit-rows.mts";
 import { ignoreFailure } from "./caught.js";
 import { CHILD_MAX_BUFFER } from "./child-buffer.mts";
 import { scrubbedGitEnv } from "./git.js";
@@ -17,55 +23,79 @@ interface StartIo {
 	commit: string;
 }
 
-function startDetached({ cwd, env, commit }: StartIo): Promise<void> {
-	const gitDir = readHookGitDir(cwd, env);
+function startDetached(
+	{ cwd, env, commit }: StartIo,
+	ledger: string,
+	log: string | null,
+): Promise<void> {
 	return new Promise((resolve, reject) => {
-		let log: number | undefined;
+		let fd: number | undefined;
 		try {
-			if (gitDir) log = fs.openSync(path.join(gitDir, LOG_FILE), "w");
-			const child = childProcess.spawn(process.execPath, [RUNNER, commit], {
-				cwd,
-				env: scrubbedGitEnv(env),
-				detached: true,
-				stdio: ["ignore", log ?? "ignore", log ?? "ignore"],
-			});
+			if (log) fd = fs.openSync(log, "w");
+			const child = childProcess.spawn(
+				process.execPath,
+				[RUNNER, commit, ledger],
+				{
+					cwd,
+					env: scrubbedGitEnv(env),
+					detached: true,
+					stdio: ["ignore", fd ?? "ignore", fd ?? "ignore"],
+				},
+			);
 			child.once("spawn", () => {
+				const { pid } = child;
+				if (pid !== undefined) ignoreFailure(() => notePid(ledger, pid));
 				child.unref();
-				const pid = child.pid;
-				if (gitDir && pid !== undefined)
-					ignoreFailure(() =>
-						writeRun(pendingFileOf(gitDir, pid), {
-							pid,
-							commit,
-							session: fromEnv(env),
-						}),
-					);
 				resolve();
 			});
 			child.once("error", reject);
 		} catch (e) {
 			reject(e);
 		} finally {
-			if (log !== undefined) {
-				const fd = log;
-				ignoreFailure(() => fs.closeSync(fd));
+			if (fd !== undefined) {
+				const open = fd;
+				ignoreFailure(() => fs.closeSync(open));
 			}
 		}
 	});
 }
 
 export async function startAfterCommit(io: StartIo): Promise<string> {
-	if (fromEnv(io.env)) {
-		await startDetached(io);
+	const sid = fromEnv(io.env);
+	const gitDir = readHookGitDir(io.cwd, io.env);
+	const log = sid && gitDir ? path.join(gitDir, LOG_FILE) : null;
+	const ledger = openLedger(io.cwd, sid, {
+		commit: io.commit,
+		armed: armedRows(io, io.commit).map((r) => r.id),
+		log,
+	});
+	if (sid) {
+		try {
+			await startDetached(io, ledger, log);
+		} catch (e) {
+			dropLedger(ledger);
+			throw e;
+		}
 		return "";
 	}
-	const r = childProcess.spawnSync(process.execPath, [RUNNER, io.commit], {
-		cwd: io.cwd,
-		env: scrubbedGitEnv(io.env),
-		stdio: ["ignore", "inherit", "pipe"],
-		encoding: "utf8",
-		maxBuffer: CHILD_MAX_BUFFER,
-	});
-	if (r.error) throw r.error;
-	return r.stderr ?? "";
+	const run = childProcess.spawnSync(
+		process.execPath,
+		[RUNNER, io.commit, ledger],
+		{
+			cwd: io.cwd,
+			env: scrubbedGitEnv(io.env),
+			stdio: ["ignore", "inherit", "pipe"],
+			encoding: "utf8",
+			maxBuffer: CHILD_MAX_BUFFER,
+		},
+	);
+	if (run.error) {
+		dropLedger(ledger);
+		throw run.error;
+	}
+	const left = takeLeftover(
+		ledger,
+		run.signal ? `the signal ${run.signal} stopped it` : undefined,
+	);
+	return `${run.stderr ?? ""}${left ? `${left.text}\n` : ""}`;
 }

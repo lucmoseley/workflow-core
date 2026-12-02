@@ -3,13 +3,12 @@ const { logger } = require("./lib/entry-input.js");
 const hookBlock = require("./lib/hook-block");
 const stopGuard = require("./lib/stop-guard");
 const { redReport } = require("./lib/after-commit-notice.js");
-const { short, takeRed } = require("./lib/after-commit-notice-host.mts");
+const { readOwnUnfinished, short } = require("./lib/after-commit-ledger.mts");
 const {
-	readGitDirs,
-	readOwnUnfinishedTypechecks,
-	sweepDeadPending,
+	takeRed,
+	TYPECHECK_ROW,
 	TYPECHECK_WAIT_MS,
-} = require("./lib/after-commit-run-file.mts");
+} = require("./lib/after-commit-notice-host.mts");
 const { sleepSync } = require("./lib/sleep-sync.mts");
 
 const RED_PREFIX = ".typecheck-owed-nagged-";
@@ -31,12 +30,11 @@ function waitMs() {
  */
 function waitOut(root, sid) {
 	const until = Date.now() + waitMs();
-	const gitDirs = readGitDirs(root);
-	sweepDeadPending(gitDirs);
-	let live = readOwnUnfinishedTypechecks(gitDirs, sid);
+	const read = () => readOwnUnfinished(root, sid, TYPECHECK_ROW);
+	let live = read();
 	while (live.length > 0 && Date.now() < until) {
 		sleepSync(POLL_MS);
-		live = readOwnUnfinishedTypechecks(gitDirs, sid);
+		live = read();
 	}
 	return live;
 }

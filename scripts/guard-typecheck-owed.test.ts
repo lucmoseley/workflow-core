@@ -5,11 +5,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { recordRed } from "./lib/after-commit-notice-host.mts";
-import { pendingFileOf } from "./lib/after-commit-run-file.mts";
+import { notePid, noteRan, openLedger } from "./lib/after-commit-ledger.mts";
+import { recordRed, TYPECHECK_ROW } from "./lib/after-commit-notice-host.mts";
 import { defineTemplate } from "./lib/git-fixture";
 import { MAX_BLOCKS } from "./lib/hook-block.js";
 import {
+	HANG_TIMEOUT_MS,
 	readStopGuardBlock,
 	readStopGuardBlockWithin,
 } from "./lib/stop-guard-testkit";
@@ -35,19 +36,18 @@ const run = () =>
 const runners: ChildProcess[] = [];
 
 const startRunner = (): number => {
-	const child = spawn("sh", ["-c", "sleep 60; :", "after-commit-run.mts"], {
-		stdio: "ignore",
-	});
+	const child = spawn("sh", ["-c", "sleep 60; :"], { stdio: "ignore" });
 	runners.push(child);
 	return child.pid ?? 0;
 };
 
-const pend = (pid: number, sid = SID) => {
-	const file = pendingFileOf(path.join(root, ".git"), pid);
-	fs.writeFileSync(
-		file,
-		JSON.stringify({ pid, commit: "abcdef1234567890", session: sid }),
-	);
+const openRun = (pid: number, sid = SID) => {
+	const file = openLedger(root, sid, {
+		commit: "abcdef1234567890",
+		armed: [TYPECHECK_ROW],
+		log: null,
+	});
+	notePid(file, pid);
 	return file;
 };
 
@@ -85,9 +85,9 @@ describe("guard-typecheck-owed", () => {
 		expect(run()).toBeNull();
 	});
 
-	it("holds Stop on its own run the starter has recorded but the runner has not yet claimed (#6270)", () => {
+	it("holds Stop on its own run while its type-check is unran (#6270)", () => {
 		const pid = startRunner();
-		pend(pid);
+		openRun(pid);
 		const reason = run()?.reason ?? "";
 		expect(reason).toContain(
 			"abcdef123's after-commit type-check is still running",
@@ -97,25 +97,29 @@ describe("guard-typecheck-owed", () => {
 
 	it("owes a RED already on disk without waiting on a newer run (#6270)", () => {
 		red();
-		pend(startRunner());
+		openRun(startRunner());
 		const reason = readStopGuardBlockWithin(GUARD, {
 			dir: root,
 			sid: SID,
 			message: "result: done.",
-			env: { WFC_TYPECHECK_WAIT_MS: "600000" },
+			env: { WFC_TYPECHECK_WAIT_MS: String(2 * HANG_TIMEOUT_MS) },
 		})?.reason;
 		expect(reason).toContain("a.ts(1,1): error TS1");
 	});
 
-	it("never holds Stop on a neighbour's unclaimed run (#6270)", () => {
-		pend(startRunner(), OTHER);
+	it("never holds Stop on a neighbour's run (#6270)", () => {
+		openRun(startRunner(), OTHER);
 		expect(run()).toBeNull();
 	});
 
-	it("drops an unclaimed record whose runner is gone (#6270)", () => {
-		const file = pend(2 ** 22 + 1);
+	it("never holds Stop once its run's type-check has ran (#6270)", () => {
+		noteRan(openRun(startRunner()), TYPECHECK_ROW);
 		expect(run()).toBeNull();
-		expect(fs.existsSync(file)).toBe(false);
+	});
+
+	it("never holds Stop on a run whose process is gone (#6270)", () => {
+		openRun(2 ** 22 + 1);
+		expect(run()).toBeNull();
 	});
 
 	it("stops blocking at the cap", () => {

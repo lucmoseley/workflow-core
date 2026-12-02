@@ -1,10 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
+import { reapDead } from "./after-commit-ledger.mts";
 import { NOTICE_DIR, type RedTry } from "./after-commit-notice.js";
 import { writeFileAtomic } from "./atomic-write.js";
 import { caught } from "./caught.js";
 import type { HostEnv } from "./core-contract.js";
-import { SHORT_SHA } from "./git.js";
 import { asObject } from "./json-shape.mts";
 import { markersDir } from "./marker-root.js";
 import { fromEnv } from "./session-id.js";
@@ -18,12 +18,14 @@ const NOTICE_CAP = 8000;
 // #6226
 const STAMP_DIGITS = 15;
 
-export const short = (sha: string): string => sha.slice(0, SHORT_SHA);
-
 function recordPath(root: string, sid: string): string | null {
 	const canonical = repoRoot(root);
 	return canonical ? path.join(markersDir(canonical), `${PREFIX}${sid}`) : null;
 }
+
+export const TYPECHECK_ROW = "typecheck";
+// guess, #6270: past the after-commit run's 48 s median (#6226), under the Stop hook's registered 75 s timeout
+export const TYPECHECK_WAIT_MS = 60_000;
 
 export function recordRed(
 	root: string,
@@ -76,12 +78,11 @@ export function recordOrReturn(
 }
 
 function takeNotices(
-	root: string,
+	canonical: string,
 	sid: string,
 	log: (what: string) => void,
 ): string[] {
-	const dir = noticeDir(root);
-	if (!dir) return [];
+	const dir = path.join(markersDir(canonical), NOTICE_DIR);
 	let names: string[];
 	try {
 		names = fs.readdirSync(dir);
@@ -139,16 +140,17 @@ export function takeRed(
 	}
 }
 
-export const didNotRun = (
-	commit: string,
-	unrun: string[],
-	why: string,
-): string =>
-	`The after-commit run for ${short(commit)} did not finish, so its silence is no clean result: ${unrun.length > 0 ? unrun.join(", ") : "its unfinished steps"} did not run — ${why}.`;
-
 export function buildHostPorts({ root, log }: HostEnv) {
 	return {
 		takeRed: (sid: string) => takeRed(root, sid, log),
-		takeNotices: (sid: string) => takeNotices(root, sid, log),
+		takeNotices: (sid: string) => {
+			const canonical = repoRoot(root);
+			return canonical
+				? [
+						...reapDead(canonical, sid, log),
+						...takeNotices(canonical, sid, log),
+					]
+				: [];
+		},
 	};
 }

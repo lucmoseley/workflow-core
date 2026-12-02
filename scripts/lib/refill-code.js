@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { isUnder } = require("./is-under.mts");
 const { readProcCwd } = require("./claude-sessions.js");
+const { loadedUnder } = require("./esm-closure.mts");
 const { REAL_PROC, procRoot } = require("./proc-root.mts");
 const { parentInFields, readStatFields } = require("./proc-stat.js");
 const { readProcTable } = require("./proc-table.js");
@@ -324,12 +325,7 @@ function codeUpdater({ program, codeDir, log }) {
 	/** @type {Set<string>} */
 	const kept = new Set();
 
-	const loaded = () =>
-		new Set(
-			Object.keys(require.cache)
-				.filter((f) => isUnder(f, [root], path.sep))
-				.map((f) => path.relative(root, f).split(path.sep).join("/")),
-		);
+	const loaded = () => new Set(loadedUnder(root));
 
 	const newTip = () => {
 		const fetchError = fetchVerified(root);

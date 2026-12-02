@@ -4,24 +4,18 @@ import os from "node:os";
 import path from "node:path";
 import {
 	didNotRun,
-	recordOrReturn,
+	dropLedger,
+	noteClaimed,
+	noteRan,
+	readArmed,
 	short,
-} from "./lib/after-commit-notice-host.mts";
-import { armedRows, runAfterCommit } from "./lib/after-commit-rows.mts";
-import {
-	ARMED_TAG,
-	doneFileOf,
-	dropPending,
-	isRunner,
-	RAN_TAG,
-	RUN_FILE,
-	type RunRecord,
-	readRun,
-	unrunIn,
+	takeLeftover,
 	unrunOf,
-	writeRun,
-} from "./lib/after-commit-run-file.mts";
+} from "./lib/after-commit-ledger.mts";
+import { recordOrReturn } from "./lib/after-commit-notice-host.mts";
+import { rowsNamed, runAfterCommit } from "./lib/after-commit-rows.mts";
 import { pidAlive } from "./lib/arbiter-proc.js";
+import { writeFileAtomic } from "./lib/atomic-write.js";
 import { caught, ignoreFailure, orFallback } from "./lib/caught.js";
 import { parseOrExit } from "./lib/cli-args.js";
 import { readText } from "./lib/file-read.js";
@@ -32,22 +26,37 @@ import {
 	removeIsolated,
 	sweepIsolated,
 } from "./lib/isolated-worktree.js";
+import { asObject } from "./lib/json-shape.mts";
 import { fromEnv } from "./lib/session-id.js";
 import { signalStatus } from "./lib/signal-status.js";
 import { sleepSync } from "./lib/sleep-sync.mts";
 import { writeFd } from "./lib/write-fd.js";
 
+const RUN_FILE = "wfc-after-commit.json";
 // guess, #6226
 const NICENESS = 10;
 // guess, #6226: a superseded run records its notice and exits well inside it
 const SUPERSEDE_WAIT_MS = 10_000;
 // guess, #6226
 const SUPERSEDE_POLL_MS = 50;
+const RUNNER_NAME = path.basename(import.meta.filename);
 const UNHEARD = { err: { write: () => true } };
 
-interface Claimed {
-	runFile: string;
-	doneFile: string;
+interface RunRecord {
+	pid: number;
+	commit: string;
+	ledger: string;
+}
+
+function readRun(file: string): RunRecord | null {
+	return orFallback(() => {
+		const r = asObject(JSON.parse(fs.readFileSync(file, "utf8")));
+		return typeof r?.pid === "number" &&
+			typeof r.commit === "string" &&
+			typeof r.ledger === "string"
+			? { pid: r.pid, commit: r.commit, ledger: r.ledger }
+			: null;
+	}, null);
 }
 
 // #6251
@@ -55,6 +64,11 @@ const signalGroup = (pid: number, signal: NodeJS.Signals): void => {
 	if (!orFallback(() => process.kill(-pid, signal), false))
 		ignoreFailure(() => process.kill(pid, signal));
 };
+
+function isRunner(pid: number): boolean {
+	const cmdline = readText(`/proc/${pid}/cmdline`);
+	return cmdline.state === "read" && cmdline.data.includes(RUNNER_NAME);
+}
 
 function stoppedOlder(older: RunRecord): boolean {
 	if (!isRunner(older.pid)) return false;
@@ -69,74 +83,66 @@ function stoppedOlder(older: RunRecord): boolean {
 const replacedBy = (newer: string): string =>
 	`the run for the newer commit ${short(newer)} replaced it`;
 
-function endOlder(
-	gitDir: string,
-	older: RunRecord,
-	commit: string,
-	record: (text: string) => void,
-): void {
+type RecordAs = (sid: string | null, text: string) => void;
+
+function endOlder(older: RunRecord, commit: string, recordAs: RecordAs): void {
 	if (older.pid === process.pid) return;
 	const stopped = stoppedOlder(older);
-	const doneFile = doneFileOf(gitDir, older.pid);
-	const done = readText(doneFile);
-	if (done.state === "absent") return;
-	record(
-		didNotRun(
-			older.commit,
-			done.state === "read" ? unrunIn(done.data) : [],
-			stopped
-				? replacedBy(commit)
-				: "it ended before it finished, killed from outside or stopped with the machine",
-		),
+	const left = takeLeftover(
+		older.ledger,
+		stopped ? replacedBy(commit) : undefined,
 	);
-	ignoreFailure(() => fs.rmSync(doneFile));
+	if (left) recordAs(left.sid, left.text);
 }
 
 function claimRun(
 	{
+		cwd,
 		env,
-		gitDir,
 		commit,
-		armed,
-	}: {
-		env: NodeJS.ProcessEnv;
-		gitDir: string | null;
-		commit: string;
-		armed: string[];
-	},
-	record: (text: string) => void,
-): Claimed | null {
+		ledger,
+	}: { cwd: string; env: NodeJS.ProcessEnv; commit: string; ledger: string },
+	recordAs: RecordAs,
+): string | null {
+	noteClaimed(ledger);
+	const gitDir = readHookGitDir(cwd, env);
 	if (!gitDir) return null;
 	const runFile = path.join(gitDir, RUN_FILE);
-	const doneFile = doneFileOf(gitDir, process.pid);
 	const older = readRun(runFile);
-	fs.writeFileSync(doneFile, armed.map((id) => `${ARMED_TAG}${id}\n`).join(""));
-	writeRun(runFile, { pid: process.pid, commit, session: fromEnv(env) });
-	dropPending(gitDir, process.pid);
-	if (older) endOlder(gitDir, older, commit, record);
-	return { runFile, doneFile };
+	writeFileAtomic(
+		runFile,
+		JSON.stringify({ pid: process.pid, commit, ledger }),
+	);
+	if (older) endOlder(older, commit, recordAs);
+	return runFile;
 }
 
 async function runDetached({
 	cwd,
 	env,
 	commit,
+	ledger,
 }: {
 	cwd: string;
 	env: NodeJS.ProcessEnv;
 	commit: string;
+	ledger: string;
 }): Promise<void> {
 	ignoreFailure(() => os.setPriority(NICENESS));
-	const record = (text: string) => {
-		const left = recordOrReturn(cwd, env, text);
+	const recordAs: RecordAs = (sid, text) => {
+		const left = recordOrReturn(
+			cwd,
+			{ ...env, CLAUDE_CODE_SESSION_ID: sid ?? "" },
+			text,
+		);
 		if (left) writeFd(2, `${left}\n`);
 	};
-	const gitDir = readHookGitDir(cwd, env);
+	const record = (text: string) => recordAs(fromEnv(env), text);
 	let armed: string[] = [];
-	let claimed: Claimed | null = null;
+	let claimed: string | null = null;
 	const supersededBy = () => {
 		if (!claimed) return null;
-		const now = readRun(claimed.runFile);
+		const now = readRun(claimed);
 		return now && now.pid !== process.pid ? now.commit : null;
 	};
 	let isolated: string | null = null;
@@ -161,9 +167,9 @@ async function runDetached({
 	};
 	const signalled = catchSignals();
 	try {
-		const rows = armedRows({ cwd, env }, commit);
-		armed = rows.map((r) => r.id);
-		claimed = claimRun({ env, gitDir, commit, armed }, record);
+		armed = readArmed(ledger);
+		const rows = rowsNamed(armed);
+		claimed = claimRun({ cwd, env, commit, ledger }, recordAs);
 		const code = await runAfterCommit(
 			{ cwd, env },
 			{
@@ -181,11 +187,7 @@ async function runDetached({
 				stopped: (id) => stopped.add(id),
 				ran: (id) => {
 					ran.add(id);
-					const doneFile = claimed?.doneFile;
-					if (doneFile)
-						ignoreFailure(() =>
-							fs.appendFileSync(doneFile, `${RAN_TAG}${id}\n`),
-						);
+					noteRan(ledger, id);
 				},
 			},
 		);
@@ -210,26 +212,23 @@ async function runDetached({
 			),
 		);
 	} finally {
+		dropLedger(ledger);
 		if (isolated) removeIsolated(toplevel, isolated, UNHEARD);
-		if (gitDir) dropPending(gitDir, process.pid);
 		const ours = claimed;
-		if (ours) {
-			ignoreFailure(() => fs.rmSync(ours.doneFile));
-			if (readRun(ours.runFile)?.pid === process.pid)
-				ignoreFailure(() => fs.rmSync(ours.runFile));
-		}
+		if (ours && readRun(ours)?.pid === process.pid)
+			ignoreFailure(() => fs.rmSync(ours));
 	}
 }
 
 if (import.meta.main) {
 	const {
-		positionals: [commit = ""],
+		positionals: [commit = "", ledger = ""],
 	} = parseOrExit(process.argv.slice(2), {
-		usage: "usage: after-commit-run.mts <commit>",
-		min: 1,
-		max: 1,
+		usage: "usage: after-commit-run.mts <commit> <ledger>",
+		min: 2,
+		max: 2,
 	});
-	runDetached({ cwd: process.cwd(), env: process.env, commit }).then(
+	runDetached({ cwd: process.cwd(), env: process.env, commit, ledger }).then(
 		() => process.exit(0),
 		(e) => {
 			writeFd(2, `after-commit: the run threw: ${caught(e).message}\n`);

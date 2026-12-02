@@ -493,6 +493,7 @@ describe("guard-dispatch.js's per-call cost under PostToolUse (#5338)", () => {
 		expect(r.modules).toEqual([
 			"guard-dispatch.js",
 			"lib/act-line.js",
+			"lib/after-commit-ledger.mts",
 			"lib/after-commit-notice-host.mts",
 			"lib/after-commit-notice.js",
 			"lib/age-text.js",
