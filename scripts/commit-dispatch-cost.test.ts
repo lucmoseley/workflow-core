@@ -355,6 +355,7 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 		expect(r.modules).toEqual([
 			"keep-hook-shims.js",
 			"lib/act-line.js",
+			"lib/after-commit-run-file.mts",
 			"lib/after-commit-start.mts",
 			"lib/age-text.js",
 			"lib/agent-liveness.js",
@@ -406,6 +407,7 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 			"lib/file-read.js",
 			"lib/gh-binary.js",
 			"lib/gh.js",
+			"lib/git-file.js",
 			"lib/git-mode.js",
 			"lib/git-objects.js",
 			"lib/git-options.js",

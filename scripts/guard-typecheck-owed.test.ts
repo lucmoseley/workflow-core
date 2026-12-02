@@ -9,7 +9,10 @@ import { recordRed } from "./lib/after-commit-notice-host.mts";
 import { pendingFileOf } from "./lib/after-commit-run-file.mts";
 import { defineTemplate } from "./lib/git-fixture";
 import { MAX_BLOCKS } from "./lib/hook-block.js";
-import { readStopGuardBlock } from "./lib/stop-guard-testkit";
+import {
+	readStopGuardBlock,
+	readStopGuardBlockWithin,
+} from "./lib/stop-guard-testkit";
 
 const GUARD = path.join(__dirname, "guard-typecheck-owed.js");
 const SID = "11111111-2222-3333-4444-555555555555";
@@ -90,6 +93,18 @@ describe("guard-typecheck-owed", () => {
 			"abcdef123's after-commit type-check is still running",
 		);
 		expect(reason).toContain(`process.kill(${pid},0)`);
+	});
+
+	it("owes a RED already on disk without waiting on a newer run (#6270)", () => {
+		red();
+		pend(startRunner());
+		const reason = readStopGuardBlockWithin(GUARD, {
+			dir: root,
+			sid: SID,
+			message: "result: done.",
+			env: { WFC_TYPECHECK_WAIT_MS: "600000" },
+		})?.reason;
+		expect(reason).toContain("a.ts(1,1): error TS1");
 	});
 
 	it("never holds Stop on a neighbour's unclaimed run (#6270)", () => {

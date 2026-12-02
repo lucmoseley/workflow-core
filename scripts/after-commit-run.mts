@@ -11,17 +11,17 @@ import { armedRows, runAfterCommit } from "./lib/after-commit-rows.mts";
 import {
 	ARMED_TAG,
 	doneFileOf,
+	dropPending,
 	isRunner,
-	pendingFileOf,
 	RAN_TAG,
 	RUN_FILE,
 	type RunRecord,
 	readRun,
 	unrunIn,
 	unrunOf,
+	writeRun,
 } from "./lib/after-commit-run-file.mts";
 import { pidAlive } from "./lib/arbiter-proc.js";
-import { writeFileAtomic } from "./lib/atomic-write.js";
 import { caught, ignoreFailure, orFallback } from "./lib/caught.js";
 import { parseOrExit } from "./lib/cli-args.js";
 import { readText } from "./lib/file-read.js";
@@ -94,24 +94,25 @@ function endOlder(
 
 function claimRun(
 	{
-		cwd,
 		env,
+		gitDir,
 		commit,
 		armed,
-	}: { cwd: string; env: NodeJS.ProcessEnv; commit: string; armed: string[] },
+	}: {
+		env: NodeJS.ProcessEnv;
+		gitDir: string | null;
+		commit: string;
+		armed: string[];
+	},
 	record: (text: string) => void,
 ): Claimed | null {
-	const gitDir = readHookGitDir(cwd, env);
 	if (!gitDir) return null;
 	const runFile = path.join(gitDir, RUN_FILE);
 	const doneFile = doneFileOf(gitDir, process.pid);
 	const older = readRun(runFile);
 	fs.writeFileSync(doneFile, armed.map((id) => `${ARMED_TAG}${id}\n`).join(""));
-	writeFileAtomic(
-		runFile,
-		JSON.stringify({ pid: process.pid, commit, session: fromEnv(env) }),
-	);
-	ignoreFailure(() => fs.rmSync(pendingFileOf(gitDir, process.pid)));
+	writeRun(runFile, { pid: process.pid, commit, session: fromEnv(env) });
+	dropPending(gitDir, process.pid);
 	if (older) endOlder(gitDir, older, commit, record);
 	return { runFile, doneFile };
 }
@@ -130,6 +131,7 @@ async function runDetached({
 		const left = recordOrReturn(cwd, env, text);
 		if (left) writeFd(2, `${left}\n`);
 	};
+	const gitDir = readHookGitDir(cwd, env);
 	let armed: string[] = [];
 	let claimed: Claimed | null = null;
 	const supersededBy = () => {
@@ -161,7 +163,7 @@ async function runDetached({
 	try {
 		const rows = armedRows({ cwd, env }, commit);
 		armed = rows.map((r) => r.id);
-		claimed = claimRun({ cwd, env, commit, armed }, record);
+		claimed = claimRun({ env, gitDir, commit, armed }, record);
 		const code = await runAfterCommit(
 			{ cwd, env },
 			{
@@ -209,11 +211,7 @@ async function runDetached({
 		);
 	} finally {
 		if (isolated) removeIsolated(toplevel, isolated, UNHEARD);
-		const gitDir = readHookGitDir(cwd, env);
-		if (gitDir)
-			ignoreFailure(() =>
-				fs.rmSync(pendingFileOf(gitDir, process.pid), { force: true }),
-			);
+		if (gitDir) dropPending(gitDir, process.pid);
 		const ours = claimed;
 		if (ours) {
 			ignoreFailure(() => fs.rmSync(ours.doneFile));

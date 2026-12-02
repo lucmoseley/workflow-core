@@ -7,6 +7,7 @@ const { short, takeRed } = require("./lib/after-commit-notice-host.mts");
 const {
 	readGitDirs,
 	readOwnUnfinishedTypechecks,
+	sweepDeadPending,
 	TYPECHECK_WAIT_MS,
 } = require("./lib/after-commit-run-file.mts");
 const { sleepSync } = require("./lib/sleep-sync.mts");
@@ -31,6 +32,7 @@ function waitMs() {
 function waitOut(root, sid) {
 	const until = Date.now() + waitMs();
 	const gitDirs = readGitDirs(root);
+	sweepDeadPending(gitDirs);
 	let live = readOwnUnfinishedTypechecks(gitDirs, sid);
 	while (live.length > 0 && Date.now() < until) {
 		sleepSync(POLL_MS);
@@ -53,8 +55,14 @@ function buildStillRunningReason({ pid, commit }) {
 function judge({ sessionId: sid, root }) {
 	// #3824
 	if (hookBlock.capSpent({ prefix: RED_PREFIX, sessionId: sid })) return;
-	const live = waitOut(root, sid);
-	const red = takeRed(root, sid, logger("guard-typecheck-owed.js", root));
+	const log = logger("guard-typecheck-owed.js", root);
+	let red = takeRed(root, sid, log);
+	/** @type {{pid: number, commit: string}[]} */
+	let live = [];
+	if (!red) {
+		live = waitOut(root, sid);
+		red = takeRed(root, sid, log);
+	}
 	if (red) {
 		hookBlock.blockStop({
 			prefix: RED_PREFIX,
