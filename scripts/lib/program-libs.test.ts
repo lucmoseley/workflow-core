@@ -36,6 +36,15 @@ describe("programLibs", () => {
 		]);
 	});
 
+	it("keeps a JSON data file a lib requires (#6280)", () => {
+		const dir = buildDirOf({
+			"p.js": `require("./lib/a.js");`,
+			"lib/a.js": `module.exports = require("./list.json");`,
+			"lib/list.json": "[]",
+		});
+		expect(programLibs("p.js", dir)).toEqual(["a.js", "list.json"]);
+	});
+
 	it("adds the data file a lib reads by path", () => {
 		const dir = buildDirOf({
 			"p.js": `require("./lib/model-table.js");`,
