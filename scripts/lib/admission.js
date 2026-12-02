@@ -1621,7 +1621,28 @@ function selectionAdmission({ listed, reclaimable, reserves }) {
  * }} AdmissionJson
  */
 
+const MEMORY_ROWS = ["live", "finished", "pool", "other", "unlisted"];
+
+/**
+ * @param {Record<string, unknown>} v
+ * @returns {v is Record<string, unknown> & AdmissionJson}
+ */
+function isAdmissionJson(v) {
+	const memory = asObject(v.memory);
+	return (
+		v.ok === true &&
+		typeof v.slots === "number" &&
+		typeof v.memorySlots === "number" &&
+		Array.isArray(v.held) &&
+		asObject(v.load) !== null &&
+		asObject(v.cpu) !== null &&
+		memory !== null &&
+		MEMORY_ROWS.every((row) => asObject(memory[row]) !== null)
+	);
+}
+
 module.exports = {
+	isAdmissionJson,
 	machineAdmission,
 	selectionAdmission,
 	buildSessionDrawLine,

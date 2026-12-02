@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { isAdmissionJson } from "./admission.js";
 import {
 	buildIsolatedEnv,
 	SELF,
@@ -85,5 +86,27 @@ describe("the admission stub's verdict against the real admission.js (#3331)", (
 		expect(Object.keys(fake).length).toBeGreaterThan(0);
 		for (const [field, type] of Object.entries(fake))
 			expect({ field, type: real[field] }).toEqual({ field, type });
+	});
+});
+
+describe("isAdmissionJson (#6235)", () => {
+	it("passes the real verdict and the stub's", () => {
+		expect(isAdmissionJson(realVerdict())).toBe(true);
+		expect(isAdmissionJson(ADMISSION_VERDICT)).toBe(true);
+	});
+
+	const { memory } = ADMISSION_VERDICT;
+	it.each([
+		["not ok", { ok: false }],
+		["no slots", { slots: undefined }],
+		["no memory slots", { memorySlots: undefined }],
+		["no held list", { held: undefined }],
+		["no load reading", { load: undefined }],
+		["no CPU reading", { cpu: undefined }],
+		["no memory breakdown", { memory: undefined }],
+		["no live row", { memory: { ...memory, live: undefined } }],
+		["no unlisted row", { memory: { ...memory, unlisted: undefined } }],
+	])("refuses a verdict with %s, so it reads as unread (#3531)", (_, over) => {
+		expect(isAdmissionJson({ ...ADMISSION_VERDICT, ...over })).toBe(false);
 	});
 });

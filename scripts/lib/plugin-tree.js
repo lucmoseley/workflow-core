@@ -48,6 +48,8 @@ const COPIED = [
 	"docs/environment.md",
 	/* #5499 */
 	"docs/environment-incidents.md",
+	/* #6209 */
+	"docs/memwatch-minute-fields.md",
 	STANDARDS_DOCS.base,
 	"docs/comment-kinds.md",
 	".husky",

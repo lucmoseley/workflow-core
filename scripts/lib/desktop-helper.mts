@@ -57,6 +57,7 @@ export interface DesktopSummary {
 	repeatStopped: boolean;
 	refusedHelper: boolean;
 	notes: string[];
+	stepsDone: number;
 }
 export const emptySummary = (): DesktopSummary => ({
 	windowsLeftOpen: [],
@@ -64,6 +65,7 @@ export const emptySummary = (): DesktopSummary => ({
 	repeatStopped: false,
 	refusedHelper: false,
 	notes: [],
+	stepsDone: 0,
 });
 interface Launch {
 	before: Set<number>;
@@ -121,6 +123,7 @@ export function createHelper({
 	const notes: string[] = [];
 	let shots = 0;
 	let refusedHelper = false;
+	let stepsDone = 0;
 	let ownTick: number | null = null;
 	let started: Promise<string | null> | null = null;
 
@@ -491,6 +494,12 @@ export function createHelper({
 		}
 	}
 
+	async function claimPending() {
+		if (launches.every((l) => l.claimed !== null)) return;
+		const shown = await readShown();
+		if (shown) claimFirstSightings(shown);
+	}
+
 	function listLeftOpen(shown: Window[] | null): OpenedWindow[] {
 		if (!shown) return [...opened.values()];
 		claimFirstSightings(shown);
@@ -530,14 +539,17 @@ export function createHelper({
 		async run(verb: string, args: Args): Promise<Result> {
 			const fn = allVerbs[verb];
 			if (!fn) return { ok: false, verb, failed: `no verb ${verb}` };
+			const { done, ...rest } = args;
+			const step = parseStep(done);
+			if (step === null)
+				return { ok: false, verb, failed: "--done is a step number from 1" };
 			const broken = await start();
 			if (broken) return { ok: false, verb, refused: "dpi", why: broken };
-			if (launches.some((l) => l.claimed === null)) {
-				const shown = await readShown();
-				if (shown) claimFirstSightings(shown);
-			}
+			await claimPending();
 			try {
-				return await fn(args);
+				const result = await fn(rest);
+				if (result.ok) stepsDone = Math.max(stepsDone, step);
+				return result;
 			} catch (e) {
 				return {
 					ok: false,
@@ -555,10 +567,18 @@ export function createHelper({
 				repeatStopped: store.stopped,
 				refusedHelper,
 				notes: [...notes],
+				stepsDone,
 			};
 		},
 	};
 }
+
+const parseStep = (done: unknown): number | null => {
+	if (done === undefined) return 0;
+	return typeof done === "number" && Number.isSafeInteger(done) && done > 0
+		? done
+		: null;
+};
 
 const isPlainId = (id: string) =>
 	![...id].some((c) => c === '"' || (c.codePointAt(0) ?? 0) < 0x20);
