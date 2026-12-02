@@ -18,7 +18,6 @@ import {
 	type GhAnswer,
 	GRAPHQL_FAKE,
 	ghAnswerHandler,
-	ghAnswerNode,
 	ghComputed,
 	ghFake,
 	ghFakeScript,
@@ -31,6 +30,7 @@ import {
 import {
 	buildLinkReadArms,
 	buildPrintedAnswer,
+	type GhStubServer,
 	serveGhStub,
 	stubGhRoutes,
 	stubGhScript,
@@ -229,17 +229,12 @@ describe.skipIf(!realGh)("offline: calls a logged-out gh answers", () => {
 	};
 	const args = ["api", "repos/o/r"];
 
-	it("a logged-out call answers alike from the real gh, the stub, the served stub, the inline node fake and the in-process fake (#2220, #3158)", async () => {
+	it("a logged-out call answers alike from the real gh, the stub, the served stub and the in-process fake (#2220, #3158)", async () => {
 		loggedOut();
 		const real = await throughSeam(realGh as string, args);
 		expect(real).toMatchObject({ verdict: "unreachable" });
 		expect(await throughSeam(stubbed(LOGGED_OUT), args)).toEqual(real);
 		expect(await throughServed(LOGGED_OUT, args)).toEqual(real);
-		const nodeFake = stubGhScript(
-			path.join(dir, "node-fake"),
-			`#!/usr/bin/env node\n${ghAnswerNode(LOGGED_OUT)}\n`,
-		);
-		expect(await throughSeam(nodeFake.gh, args)).toEqual(real);
 		expect(await observe(ghFake(LOGGED_OUT), args)).toEqual(real);
 	});
 
@@ -564,11 +559,20 @@ describe("live: computed answers", () => {
 		missingRepos: string[],
 	) => GhAnswer;
 
-	const computedStub = (source: string, call: string, log: string) =>
-		stubGhScript(
+	const servers: GhStubServer[] = [];
+	afterEach(async () => {
+		await Promise.all(servers.splice(0).map((s) => s.close()));
+	});
+	const computedStub = async (source: string, call: string, log: string) => {
+		const server = await serveGhStub(
+			`${source}\nrequire("node:fs").appendFileSync(${JSON.stringify(log)}, JSON.stringify(argv) + "\\n");\nserveHandlerAnswer(${call});\n`,
+		);
+		servers.push(server);
+		return stubGhScript(
 			fs.mkdtempSync(path.join(dir, "computed-")),
-			`#!/usr/bin/env node\n${source}\nconst argv = process.argv.slice(2);\nrequire("node:fs").appendFileSync(${JSON.stringify(log)}, JSON.stringify(argv) + "\\n");\nserveAnswer(${call});\n`,
+			server.script,
 		).gh;
+	};
 
 	const noRepo = "wfc-no-such-repo-999999999";
 	let tracker: string | undefined;
@@ -661,7 +665,7 @@ describe("live: computed answers", () => {
 			expect(asked).toHaveLength(1);
 			const args = asked[0] as string[];
 			const real = await throughSeam(realGh as string, args);
-			const stub = computedStub(
+			const stub = await computedStub(
 				GRAPHQL_FAKE,
 				`answerGraphql(argv, ${JSON.stringify(closed)}, ${JSON.stringify(missing)}, ${JSON.stringify(missingRepos)})`,
 				path.join(dir, "graphql-calls"),
@@ -722,7 +726,7 @@ describe("live: computed answers", () => {
 			liveSkip ??= { reason: liveSkipReason() };
 			if (liveSkip.reason) return ctx.skip(liveSkip.reason);
 			const log = path.join(dir, "link-calls");
-			const stub = computedStub(
+			const stub = await computedStub(
 				LINKS_GRAPHQL_FAKE,
 				`argv[1] === "graphql" ? answerLinks(argv, ${linkNodes}) : ${JSON.stringify(readGhAnswer(NOT_FOUND))}`,
 				log,
@@ -762,7 +766,7 @@ describe("live: computed answers", () => {
 			},
 		};
 		const log = path.join(dir, "cited-calls");
-		const stub = computedStub(
+		const stub = await computedStub(
 			CITED_GRAPHQL_FAKE,
 			`answerCited(argv, ${JSON.stringify(issues)})`,
 			log,
@@ -794,7 +798,7 @@ describe("live: computed answers", () => {
 		const log = path.join(dir, "since-calls");
 		vi.stubEnv(
 			"WFC_GH",
-			computedStub(
+			await computedStub(
 				LINKS_GRAPHQL_FAKE,
 				JSON.stringify(readGhAnswer(ISSUES_PAGE)),
 				log,
@@ -833,10 +837,11 @@ describe("live: computed answers", () => {
 		const log = path.join(dir, "labelled-calls");
 		vi.stubEnv(
 			"WFC_GH",
-			stubGhScript(
-				fs.mkdtempSync(path.join(dir, "labelled-")),
-				`#!/usr/bin/env node\nrequire("node:fs").appendFileSync(${JSON.stringify(log)}, JSON.stringify(process.argv.slice(2)) + "\\n");\nprocess.stdout.write("[[]]");\n`,
-			).gh,
+			await computedStub(
+				LINKS_GRAPHQL_FAKE,
+				JSON.stringify(buildPrintedAnswer("[[]]")),
+				log,
+			),
 		);
 		ghIssuesWithLabel("open", "wayfinder:map");
 		const args: string[] = JSON.parse(
@@ -913,7 +918,7 @@ describe("live: computed answers", () => {
 		const log = path.join(dir, "no-repo-calls");
 		vi.stubEnv(
 			"WFC_GH",
-			computedStub(
+			await computedStub(
 				LINKS_GRAPHQL_FAKE,
 				JSON.stringify(readGhAnswer(GRAPHQL_NO_REPO)),
 				log,

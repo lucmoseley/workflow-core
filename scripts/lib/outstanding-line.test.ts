@@ -5,7 +5,11 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GRAPHQL_FAKE } from "./gh-fake";
-import { GH_FAILING_SCRIPT, stubGhScript } from "./gh-stub";
+import {
+	GH_FAILING_SCRIPT,
+	installGhStubServer,
+	stubGhScript,
+} from "./gh-stub";
 
 const LIB = path.resolve(__dirname, "outstanding-line.js");
 const TRACKER = "o/here";
@@ -24,19 +28,24 @@ const load = async () => await import(LIB);
 const shape = async (text: string, grammar = "outstanding") =>
 	(await load()).judge(text, { grammar, tracker: TRACKER, shapeOnly: true });
 
-const serve = (data: unknown, { sleep = 0 } = {}) => {
-	const at = path.join(dir, "data.json");
-	fs.writeFileSync(at, JSON.stringify(data));
-	const script = `#!/usr/bin/env node
-${GRAPHQL_FAKE}
+const serveGh = installGhStubServer(`${GRAPHQL_FAKE}
 const fs = require("node:fs");
-const argv = process.argv.slice(2);
-fs.appendFileSync(${JSON.stringify(path.join(dir, "calls"))}, argv.join(" ") + "\\n");
-Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${sleep * 1000});
-serveAnswer(answerIssueData(argv, JSON.parse(fs.readFileSync(${JSON.stringify(at)}, "utf8"))));
-`;
-	vi.stubEnv("WFC_GH", stubGhScript(dir, script).gh);
+const path = require("node:path");
+fs.appendFileSync(path.join(env.GH_STUB_DIR, "calls"), argv.join(" ") + "\\n");
+serveHandlerAnswer(answerIssueData(argv, JSON.parse(fs.readFileSync(path.join(env.GH_STUB_DIR, "data.json"), "utf8"))));
+`);
+
+const serve = (data: unknown) => {
+	fs.writeFileSync(path.join(dir, "data.json"), JSON.stringify(data));
+	vi.stubEnv("GH_STUB_DIR", dir);
+	vi.stubEnv("WFC_GH", serveGh(dir).gh);
 };
+
+const serveSlowGh = (seconds: number) =>
+	vi.stubEnv(
+		"WFC_GH",
+		stubGhScript(dir, `#!/bin/sh\nexec sleep ${seconds}\n`).gh,
+	);
 
 const readCalls = () => {
 	const at = path.join(dir, "calls");
@@ -298,7 +307,7 @@ describe("the open-check", () => {
 	});
 
 	it("fails open on a read past its ceiling, reporting GitHub unreachable and logging it", async () => {
-		serve({ r0: { n5: buildIssue("CLOSED") } }, { sleep: 2 });
+		serveSlowGh(2);
 		const { verdict, log } = await check("**Outstanding:** #5 (a)", {
 			timeoutMs: 200,
 		});
