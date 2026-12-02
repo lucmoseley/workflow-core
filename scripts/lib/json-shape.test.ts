@@ -16,6 +16,7 @@ import {
 	stringOrNull,
 	stringOrUndefined,
 	stringRecord,
+	stringsOrNull,
 } from "./json-shape.mts";
 import { isMalformedAnswer } from "./outcome-error.js";
 
@@ -183,6 +184,14 @@ describe("string narrowers", () => {
 			expect(stringOrUndefined(v)).toBeUndefined();
 			expect(stringOrEmpty(v)).toBe("");
 		}
+	});
+});
+
+describe("stringsOrNull", () => {
+	it("keeps a list of strings and gives null for anything else", () => {
+		expect(stringsOrNull(["a", ""])).toEqual(["a", ""]);
+		for (const v of [null, undefined, "a", ["a", 3], {}])
+			expect(stringsOrNull(v)).toBeNull();
 	});
 });
 

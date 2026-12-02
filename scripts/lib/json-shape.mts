@@ -62,6 +62,9 @@ export const stringRecord = (v: unknown): Record<string, string> => {
 export const stringOrNull = (v: unknown): string | null =>
 	typeof v === "string" ? v : null;
 
+export const stringsOrNull = (v: unknown): string[] | null =>
+	isStrings(v) ? v : null;
+
 export const stringOrUndefined = (v: unknown): string | undefined =>
 	typeof v === "string" ? v : undefined;
 

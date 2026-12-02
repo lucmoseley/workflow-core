@@ -9,7 +9,7 @@ const { buildErrorText } = require("./caught.js");
 const { movedOnto } = require("./refill-limits.js");
 const { buildLaunchRecordReader } = require("./launch-record.js");
 const { buildCarriedNote } = require("./carry-job-files.js");
-const { isStrings } = require("./json-shape.mts");
+const { stringsOrNull } = require("./json-shape.mts");
 const { parseModelFlag, relaunchFlags } = require("./model-table.js");
 
 /** @typedef {import("./refill-blocks.js").Resumed} Resumed */
@@ -64,7 +64,7 @@ const { parseModelFlag, relaunchFlags } = require("./model-table.js");
  */
 function savedFlagsOf(rec) {
 	const saved = rec?.respawnFlags;
-	return isStrings(saved) ? saved : null;
+	return stringsOrNull(saved);
 }
 
 const ADOPTED_WHY = "found after a kill, the harness's reason lost with it";

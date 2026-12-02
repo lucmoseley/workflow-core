@@ -1,7 +1,7 @@
 const { readEnvironVar } = require("./proc-environ.js");
 const { procRoot } = require("./proc-root.mts");
 const { orFallback } = require("./caught.js");
-const { asObject, isStrings } = require("./json-shape.mts");
+const { asObject, stringsOrNull } = require("./json-shape.mts");
 const {
 	FULL_REASONS,
 	FULL_CAUSES,
@@ -29,9 +29,6 @@ const LAUNCH_ENV = "WFC_SUITE_LAUNCH";
  * }} Launch
  * @typedef {import("./test-pass-marker.js").Scope} Scope
  */
-
-/** @param {unknown} v @returns {string[]|null} */
-const stringsOrNull = (v) => (isStrings(v) ? v : null);
 
 /** @param {readonly string[]} vocabulary @param {unknown} v @returns {string|null} */
 const oneOf = (vocabulary, v) =>
