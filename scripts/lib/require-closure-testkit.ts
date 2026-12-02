@@ -1,8 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { localRequires } from "./local-requires.js";
+import { PROGRAM_EXT_SOURCE } from "./test-kind.mts";
 
-const NAMED_SCRIPT = /(?<![\w.-])scripts\/[\w./-]+\.(?:js|mts|sh)\b/g;
+const NAMED_SCRIPT = new RegExp(
+	String.raw`(?<![\w.-])scripts\/[\w./-]+${PROGRAM_EXT_SOURCE}\b`,
+	"g",
+);
 
 export function launchedScripts(text: string): string[] {
 	const code = text

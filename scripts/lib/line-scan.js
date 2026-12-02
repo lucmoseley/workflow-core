@@ -1,7 +1,6 @@
-const { JS_EXT_SUFFIXES } = require("./test-kind.mts");
+const { PROGRAM_EXT_SUFFIXES } = require("./test-kind.mts");
 
 const RUNNERS = ["node", "bash", "sh"];
-const PROGRAM_SUFFIXES = [...JS_EXT_SUFFIXES, ".sh"];
 
 const atLineStart = (/** @type {string} */ text, /** @type {number} */ i) =>
 	i === 0 || "\n\r  ".includes(text[i - 1] ?? "");
@@ -127,7 +126,7 @@ function hasRunDollar(/** @type {string} */ text) {
  */
 function parseProgramRuns(text) {
 	if (!hasRunDollar(text)) return [];
-	const marks = PROGRAM_SUFFIXES.map((suffix) => ({
+	const marks = PROGRAM_EXT_SUFFIXES.map((suffix) => ({
 		suffix,
 		at: lastMarkInRun(text, /[\w./-]/, suffix),
 	}));
@@ -216,7 +215,6 @@ function nextStop(
 }
 
 module.exports = {
-	PROGRAM_SUFFIXES,
 	parseProgramRuns,
 	parseProgramVars,
 	segmentTailMatches,

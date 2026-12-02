@@ -15,6 +15,7 @@ import {
 	PROFILE_GATES as PRECOMMIT_GATES,
 } from "./lib/precommit-gates.js";
 import { runInProcess } from "./lib/run-in-process.js";
+import { PROGRAM_EXT_SOURCE, stripProgramExt } from "./lib/test-kind.mts";
 
 const ROOT = path.join(__dirname, "..");
 const read = (...p: string[]) => fs.readFileSync(path.join(ROOT, ...p), "utf8");
@@ -985,16 +986,17 @@ describe("base §0's floor — the shipped pre-commit's code gates and the after
 			),
 		]);
 		const run = new Set([
-			...(hook.match(/scripts\/[\w/-]+\.(?:js|sh)/g) ?? []),
+			...(hook.match(
+				new RegExp(String.raw`scripts\/[\w/-]+${PROGRAM_EXT_SOURCE}`, "g"),
+			) ?? []),
 			...PRECOMMIT_GATES.map((g) => g.script),
 		]);
 		expect(run.size).toBeGreaterThan(0);
 		const unplaced = [...run].filter(
 			(script) =>
 				!(
-					notCode.has(
-						script.slice("scripts/".length).replace(/\.(?:js|sh)$/, ""),
-					) || floor.includes(script)
+					notCode.has(stripProgramExt(script.slice("scripts/".length))) ||
+					floor.includes(script)
 				),
 		);
 		expect(unplaced).toEqual([]);

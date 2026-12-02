@@ -2,14 +2,10 @@ const { caught } = require("./caught.js");
 const { asObject } = require("./json-shape.mts");
 const { dataOrThrow } = require("./file-read.js");
 const { ruleModule } = require("./rule-gates.js");
-const { isTestKind, JS_EXT_SOURCE } = require("./test-kind.mts");
+const { isGuardScript } = require("./test-kind.mts");
 const { treeOrHost } = require("./tree-or.js");
 const { isScratch } = require("./scratch-dir.js");
 const { relativeUnder } = require("./is-under.mts");
-
-const GUARD_SCRIPT = new RegExp(
-	String.raw`^scripts\/guard-[^/]+(?:\.sh|${JS_EXT_SOURCE})$`,
-);
 
 // guess, #5529
 const ANCHOR_MAX = 8000;
@@ -219,7 +215,7 @@ function docsRules(rel, { agentDoc, cls }, note, ctx) {
  * @returns {Decision}
  */
 function scriptRules(rel, agentDoc, creating, note) {
-	if (creating && GUARD_SCRIPT.test(rel) && !isTestKind(rel))
+	if (creating && isGuardScript(rel))
 		return {
 			prelude: note,
 			injectRules: [

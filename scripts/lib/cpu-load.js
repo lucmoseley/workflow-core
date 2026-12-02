@@ -472,6 +472,16 @@ const isRelevant = (words) =>
 
 const UNPLACED = { op: "", from: -1, to: -1 };
 
+/** @param {string[]} words */
+function commandHead(words) {
+	let head = words;
+	while (true) {
+		if (head[0] === "function" && head.length > 2) head = head.slice(2);
+		else if (RESERVED.includes(head[0] ?? "")) head = head.slice(1);
+		else return head;
+	}
+}
+
 /**
  * @param {import("./shell-parse.js").Parsed} parsed
  * @returns {Command[]}
@@ -489,10 +499,7 @@ function listCommands(parsed) {
 		last = after;
 		if (repeat) return;
 		const raw = ifsWords(segment);
-		let words = raw;
-		while (words.length > 0 && RESERVED.includes(words[0] ?? ""))
-			words = words.slice(1);
-		commands.push({ sep: after.op || "\n", raw, words });
+		commands.push({ sep: after.op || "\n", raw, words: commandHead(raw) });
 	});
 	return commands;
 }

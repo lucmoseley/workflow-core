@@ -36,6 +36,28 @@ const TEST_KIND = new RegExp(
 export const JS_EXT_SUFFIXES = JS_EXTENSIONS.map((ext) => `.${ext}`);
 const JS_EXT_SET = new Set(JS_EXT_SUFFIXES);
 export const isJsExt = (ext: string): boolean => JS_EXT_SET.has(ext);
+const JS_PATH = new RegExp(`${JS_EXT_SOURCE}$`);
+export const isJsPath = (rel: string): boolean => JS_PATH.test(rel);
+export const stripJsExt = (rel: string): string => rel.replace(JS_PATH, "");
+
+// #6074
+const NODE_EXTENSIONS = JS_EXTENSIONS.filter(
+	(ext) => ext !== "ts" && !ext.endsWith("x"),
+);
+export const NODE_EXT_SOURCE = String.raw`\.(?:${NODE_EXTENSIONS.join("|")})`;
+const NODE_PATH = new RegExp(`${NODE_EXT_SOURCE}$`);
+export const isNodePath = (rel: string): boolean => NODE_PATH.test(rel);
+export const stripNodeExt = (rel: string): string => rel.replace(NODE_PATH, "");
+
+export const PROGRAM_EXT_SOURCE = String.raw`(?:${NODE_EXT_SOURCE}|\.sh)`;
+export const PROGRAM_EXT_SUFFIXES = [
+	...NODE_EXTENSIONS.map((ext) => `.${ext}`),
+	".sh",
+];
+const PROGRAM_PATH = new RegExp(`${PROGRAM_EXT_SOURCE}$`);
+export const isProgramPath = (rel: string): boolean => PROGRAM_PATH.test(rel);
+export const stripProgramExt = (rel: string): string =>
+	rel.replace(PROGRAM_PATH, "");
 
 export const isJsTestFile = (rel: string): boolean => JS_TEST_FILE.test(rel);
 
@@ -75,6 +97,17 @@ export function spellSiblingTests(stem: string): string {
 }
 
 export const isTestKind = (rel: string): boolean => TEST_KIND.test(rel);
+
+const GUARD_SCRIPT = new RegExp(
+	String.raw`^scripts\/guard-[^/]+${PROGRAM_EXT_SOURCE}$`,
+);
+export const isGuardScript = (rel: string): boolean =>
+	GUARD_SCRIPT.test(rel) && !isTestKind(rel);
+const CHECKER_SCRIPT = new RegExp(
+	String.raw`^scripts\/check-[^/]+${NODE_EXT_SOURCE}$`,
+);
+export const isCheckerScript = (rel: string): boolean =>
+	CHECKER_SCRIPT.test(rel) && !isTestKind(rel);
 
 export const isCollectedTestOrConftest = (rel: string): boolean =>
 	COLLECTED_TEST.test(rel) || CONFTEST.test(rel);

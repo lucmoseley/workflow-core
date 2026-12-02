@@ -8,6 +8,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { sweptMarkers } from "./arbiter-testkit";
 import { localRequires } from "./local-requires.js";
 import { runInProcess } from "./run-in-process.js";
+import { isNodePath } from "./test-kind.mts";
 
 const REPO = path.join(__dirname, "..", "..");
 const HOOK_BLOCK = path.join(__dirname, "hook-block.js");
@@ -25,7 +26,7 @@ function readSources(): string[] {
 			const full = path.join(dir, e.name);
 			if (e.isDirectory()) {
 				if (e.name !== "node_modules") walk(full);
-			} else if (/\.(?:js|mts)$/.test(e.name) && full !== HOOK_BLOCK) {
+			} else if (isNodePath(full) && full !== HOOK_BLOCK) {
 				out.push(full);
 			}
 		}

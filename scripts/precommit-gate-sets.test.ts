@@ -12,6 +12,7 @@ import {
 import { cutHookBlock, LIB } from "./lib/precommit-gate-testkit";
 import { GATES } from "./lib/precommit-gates.js";
 import { REGENERATED_FILES } from "./lib/regenerated-files.js";
+import { PROGRAM_EXT_SOURCE } from "./lib/test-kind.mts";
 
 const temps = registerTempCleanup();
 
@@ -138,7 +139,10 @@ it("skips on the batch only gates a workflow on a lander push repeats, or the me
 				const body = block.slice(0, block.search(/^fi$/m));
 				const named = [
 					...body.matchAll(
-						/scripts\/[a-z0-9/_.-]+\.(?:js|py|sh)|\b(?:tsc|eslint|shellcheck|actionlint|ruff)\b/g,
+						new RegExp(
+							String.raw`scripts\/[a-z0-9/_.-]+(?:${PROGRAM_EXT_SOURCE}|\.py)|\b(?:tsc|eslint|shellcheck|actionlint|ruff)\b`,
+							"g",
+						),
 					),
 				].map((m) => m[0]);
 				const Lookup = "scripts/lib/workflow-core-config.js";

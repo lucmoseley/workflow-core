@@ -7,7 +7,7 @@ import {
 	parseProgramVars,
 	segmentTailMatches,
 } from "./line-scan.js";
-import { JS_EXT_SOURCE } from "./test-kind.mts";
+import { PROGRAM_EXT_SOURCE } from "./test-kind.mts";
 
 const shellVar = (name: string): string => `\${${name}}`;
 
@@ -20,7 +20,7 @@ interface RunMatch extends Match {
 }
 
 const RUN_RE = new RegExp(
-	String.raw`^([^#\n]*?)(?:^|[\s(|;&])(?:node|bash|sh)\s+"?\$([^\n]*?)\/([\w-][\w./-]*(?:${JS_EXT_SOURCE}|\.sh))`,
+	String.raw`^([^#\n]*?)(?:^|[\s(|;&])(?:node|bash|sh)\s+"?\$([^\n]*?)\/([\w-][\w./-]*${PROGRAM_EXT_SOURCE})`,
 	"gm",
 );
 const VAR_RE =

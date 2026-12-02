@@ -1,6 +1,7 @@
 const path = require("node:path");
 const { markersDir } = require("./marker-root.js");
 const { ageSeconds, readStartTicks } = require("./proc-table.js");
+const { isGuardScript } = require("./test-kind.mts");
 
 // https://code.claude.com/docs/en/hooks
 const DEFAULT_HOOK_TIMEOUT_S = 600;
@@ -68,7 +69,7 @@ function readRegistry(hooks) {
 }
 
 /** @param {string} script */
-const isGuard = (script) => /^guard-[^/]+\.(?:sh|js)$/.test(script);
+const isGuard = (script) => isGuardScript(`scripts/${script}`);
 
 /** @param {string[]} a @param {string[]} b */
 const isSameArgs = (a, b) =>

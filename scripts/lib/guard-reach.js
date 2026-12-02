@@ -1,11 +1,7 @@
 const path = require("node:path");
 const { MANIFEST_REL, coresOf, hostOf } = require("./guard-cores.js");
-const {
-	PROGRAM_SUFFIXES,
-	parseProgramRuns,
-	parseProgramVars,
-} = require("./line-scan.js");
-const { escapeRe, requiredGroup } = require("./regex-group.mts");
+const { parseProgramRuns, parseProgramVars } = require("./line-scan.js");
+const { requiredGroup } = require("./regex-group.mts");
 const { shellOperands } = require("./shell-operands.js");
 const {
 	directRuleCounts,
@@ -14,7 +10,11 @@ const {
 } = require("./rule-emission-calls.js");
 const { RULES_DIR } = require("./rule-text.js");
 const { isUnder } = require("./is-under.mts");
-const { isJsExt, JS_EXT_SOURCE } = require("./test-kind.mts");
+const {
+	isJsPath,
+	isProgramPath,
+	PROGRAM_EXT_SOURCE,
+} = require("./test-kind.mts");
 
 const DISPATCH_KIT = "scripts/lib/guard-dispatch.js";
 
@@ -47,7 +47,7 @@ const SOURCED_TAIL_RE = /^[\w.-]+(?:\/[\w.-]+)*\.sh$/;
 const REQUIRE_RE = /\brequire\(\s*["'](\.\.?\/[\w./-]+)["']\s*\)/g;
 
 const IMPORT_RE =
-	/^[ \t]*(?:import|export)\b(?![ \t]+type\b)([\w$*{},\s]*)["'](\.\.?\/[\w./-]+)["']/gm;
+	/^[ \t]*(?:import|export)\b([\w$*{},\s]*)["'](\.\.?\/[\w./-]+)["']/gm;
 
 /**
  * @param {string} pathRe
@@ -59,7 +59,7 @@ const buildVarAssignRe = (pathRe) =>
 	);
 
 const VAR_PATH_RE = buildVarAssignRe(
-	`(?:\\.\\.\\/)*[\\w-][\\w./-]*(?:${PROGRAM_SUFFIXES.map(escapeRe).join("|")})`,
+	`(?:\\.\\.\\/)*[\\w-][\\w./-]*${PROGRAM_EXT_SOURCE}`,
 );
 
 const VAR_DIR_RE = buildVarAssignRe(
@@ -71,7 +71,7 @@ const LEAD_VAR_RE = /^\{?(\w+)\}?"?$/;
 const LEAD_PARENT_RE = /^\{(?!BASH_SOURCE%)([A-Za-z_]\w*)%\/\*\}"?$/;
 
 const LAUNCH_RE = new RegExp(
-	String.raw`(?:(?:^|[\s;|&(\`])(?:node|bash|sh|exec)[ \t]+|(?:^|[;|&(\`]|\$\()[ \t]*)["']?(?<dirVar>(?:\$\{[A-Za-z_][A-Za-z0-9_]*(?:[:%#][^}"'\s]*)?\}|\$[A-Za-z_][A-Za-z0-9_]*|\$\(dirname\s+"?\$(?:0|\{?BASH_SOURCE(?:\[0\])?\}?)"?\))\/)?(?<tail>(?:\.\/)?[A-Za-z0-9_./-]+(?:${JS_EXT_SOURCE}|\.sh))["']?(?=[\s;|&)\`]|$)`,
+	String.raw`(?:(?:^|[\s;|&(\`])(?:node|bash|sh|exec)[ \t]+|(?:^|[;|&(\`]|\$\()[ \t]*)["']?(?<dirVar>(?:\$\{[A-Za-z_][A-Za-z0-9_]*(?:[:%#][^}"'\s]*)?\}|\$[A-Za-z_][A-Za-z0-9_]*|\$\(dirname\s+"?\$(?:0|\{?BASH_SOURCE(?:\[0\])?\}?)"?\))\/)?(?<tail>(?:\.\/)?[A-Za-z0-9_./-]+${PROGRAM_EXT_SOURCE})["']?(?=[\s;|&)\`]|$)`,
 	"gm",
 );
 
@@ -113,7 +113,7 @@ const READERS = {
 		return read ? [MANIFEST_REL, ...coresOf(read)] : [];
 	},
 	host: ({ rel, manifest }) => {
-		const read = isJsExt(path.posix.extname(rel)) ? manifest() : null;
+		const read = isJsPath(rel) ? manifest() : null;
 		const host = read && hostOf(read, rel);
 		return host ? [host] : [];
 	},
@@ -201,9 +201,10 @@ function moduleAt(dir, spec) {
  * @returns {{ to: string, bindings?: string[] }[]}
  */
 function parseImports(dir, text) {
+	const { stripTypeOnly } = require("./local-requires.js");
 	/** @type {{ to: string, bindings?: string[] }[]} */
 	const out = [];
-	for (const m of text.matchAll(IMPORT_RE)) {
+	for (const m of stripTypeOnly(text).matchAll(IMPORT_RE)) {
 		const to = moduleAt(dir, requiredGroup(m, 2, IMPORT_RE));
 		const words = requiredGroup(m, 1, IMPORT_RE).match(/[A-Za-z_$][\w$]*/g);
 		if (words === null) out.push({ to });
@@ -268,7 +269,7 @@ function parseRuns(dir, text, isFile) {
 		text,
 		VAR_DIR_RE,
 		null,
-		(p) => !PROGRAM_SUFFIXES.some((s) => p.endsWith(s)),
+		(p) => !isProgramPath(p),
 	);
 	const assigned = parseAssignments(text, VAR_PATH_RE, dirs);
 	const tails = [

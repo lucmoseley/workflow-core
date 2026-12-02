@@ -17,6 +17,7 @@ import {
 	LOCAL_HOOK_LIB,
 	ROOT,
 } from "./lib/precommit-gate-testkit";
+import { PROGRAM_EXT_SOURCE } from "./lib/test-kind.mts";
 
 const temps = registerTempCleanup();
 
@@ -84,16 +85,19 @@ function buildAdopter(opts: { local?: string; errexit?: boolean }) {
 		hook = hook.replace(/^set -e.*$/m, "");
 	}
 	for (const [, rel, ext] of hook.matchAll(
-		/\{WFC_PLUGIN_ROOT:-[^}]*\}"?\/(scripts\/[\w./-]+)\.(js|sh)/g,
+		new RegExp(
+			String.raw`\{WFC_PLUGIN_ROOT:-[^}]*\}"?\/(scripts\/[\w./-]+?)(${PROGRAM_EXT_SOURCE})(?![\w.])`,
+			"g",
+		),
 	)) {
-		const abs = path.join(plugin, `${rel}.${ext}`);
+		const abs = path.join(plugin, `${rel}${ext}`);
 		const exitVar = `STUB_EXIT_${path.basename(rel).replace(/-/g, "_")}`;
 		fs.mkdirSync(path.dirname(abs), { recursive: true });
 		fs.writeFileSync(
 			abs,
-			ext === "sh"
+			ext === ".sh"
 				? ":\n"
-				: `const c = Number(process.env.${exitVar} ?? 0);\nif (c) console.error("STUB ${rel}.${ext} exit " + c);\nprocess.exit(c);\n`,
+				: `const c = Number(process.env.${exitVar} ?? 0);\nif (c) console.error("STUB ${rel}${ext} exit " + c);\nprocess.exit(c);\n`,
 		);
 	}
 	fs.writeFileSync(path.join(plugin, "scripts/lib/precommit-gate.sh"), LIB);

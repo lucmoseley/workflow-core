@@ -16,8 +16,11 @@ const {
 	PY_TEST_FILE,
 	isJsTestFile,
 	isTestKind,
+	JS_EXT_SUFFIXES,
+	stripJsExt,
 } = require("./test-kind.mts");
 const { pythonUnseenSites } = require("./python-test-reads.js");
+const { stripTypeOnly } = require("./local-requires.js");
 const { isUnder } = require("./is-under.mts");
 const { asObject, objectsIn } = require("./json-shape.mts");
 const { programLibs } = require("./program-libs.js");
@@ -59,13 +62,13 @@ const IMPORT = /\b(?:from|require\(|import\()\s*["'`](\.\.?\/[^"'`]+)["'`]/g;
 const ESM_IMPORT =
 	/(?:\b(?:from|import\()|^[ \t]*import)\s*["'`](\.\.?\/[^"'`]+)["'`]/gm;
 
-const TYPE_ONLY = /^[ \t]*(?:import|export)[ \t]+type\b[^;]*;?/gm;
+const OWN_MODULE_SUFFIXES = [...JS_EXT_SUFFIXES, ".sh"];
+
+const RESOLVE_ORDER = [...JS_EXT_SUFFIXES].sort(
+	(a, b) => Number(b.includes("ts")) - Number(a.includes("ts")),
+);
 
 const TYPE_QUERY = /\btypeof\s+import\(\s*["'`][^"'`]+["'`]\s*\)/g;
-
-const EXTENSIONS = [".ts", ".tsx", ".mts", ".js", ".mjs", ".cjs"];
-
-const OWN_MODULE_EXTENSIONS = [".js", ".sh", ".cjs", ".mjs", ".ts", ".mts"];
 
 /**
  * @typedef {{ tracked: Set<string>, self: string, root: boolean,
@@ -78,9 +81,7 @@ const isCandidate = (scan, p) => p !== scan.self && !scan.imported.has(p);
 /** @param {string} test @param {Set<string>} tracked @returns {string[]} */
 function ownModules(test, tracked) {
 	const stem = test.replace(JS_TEST_FILE, "");
-	return OWN_MODULE_EXTENSIONS.map((e) => stem + e).filter((p) =>
-		tracked.has(p),
-	);
+	return OWN_MODULE_SUFFIXES.map((e) => stem + e).filter((p) => tracked.has(p));
 }
 
 /** @param {string} fromFile @param {string} spec @returns {string} */
@@ -115,12 +116,12 @@ function resolveDirPath(base, spec) {
  */
 function resolveImport(fromFile, spec, tracked) {
 	const base = resolveRelative(fromFile, spec);
-	const stripped = base.replace(/\.(?:ts|tsx|mts|js|mjs|cjs)$/, "");
+	const stripped = stripJsExt(base);
 	const candidates = [
 		base,
-		...EXTENSIONS.map((e) => base + e),
-		...EXTENSIONS.map((e) => `${base}/index${e}`),
-		...EXTENSIONS.map((e) => stripped + e),
+		...RESOLVE_ORDER.map((e) => base + e),
+		...RESOLVE_ORDER.map((e) => `${base}/index${e}`),
+		...RESOLVE_ORDER.map((e) => stripped + e),
 	];
 	for (const c of candidates) if (tracked.has(c)) return c;
 	return null;
@@ -150,7 +151,7 @@ function importedHelpers(source, self, tracked, re = IMPORT) {
  */
 const vitestImports = (source, self, tracked) =>
 	importedHelpers(
-		source.replace(TYPE_ONLY, "").replace(TYPE_QUERY, ""),
+		stripTypeOnly(source).replace(TYPE_QUERY, ""),
 		self,
 		tracked,
 		ESM_IMPORT,

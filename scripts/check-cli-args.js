@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { worktreeRoot } = require("./lib/host-root.js");
 const { stripComments } = require("./lib/strip-comments.js");
-const { isJsExt, isTestKind, JS_EXT_SOURCE } = require("./lib/test-kind.mts");
+const { isJsPath, isTestKind, JS_EXT_SOURCE } = require("./lib/test-kind.mts");
 
 /** @typedef {import("./lib/check").Ctx} Ctx */
 const { runCheck } = require("./lib/check");
@@ -69,9 +69,7 @@ const SPEC = {
 		const names = fs.existsSync(dir)
 			? fs
 					.readdirSync(dir)
-					.filter(
-						(n) => isJsExt(path.extname(n)) && !isTestKind(`scripts/${n}`),
-					)
+					.filter((n) => isJsPath(n) && !isTestKind(`scripts/${n}`))
 					.sort()
 			: [];
 		/** @type {string[]} */
