@@ -213,6 +213,7 @@ function wrapJsLoader(counter) {
 		const wrapper = `${filename}${GEN_TAG}${counter.n}`;
 		mod.exports = mod.require(wrapper);
 		delete require.cache[wrapper];
+		mod.children = mod.children.filter((child) => child.id !== wrapper);
 	};
 }
 

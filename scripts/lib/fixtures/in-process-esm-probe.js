@@ -11,5 +11,8 @@ fs.writeSync(
 		count: lib.count(),
 		resolves: fs.existsSync(require.resolve("./in-process-esm-lib.mts")),
 		keys: Object.keys(require.cache).every(fs.existsSync),
+		children: (require.cache[__filename]?.children ?? []).every((child) =>
+			child.children.every((grandchild) => fs.existsSync(grandchild.filename)),
+		),
 	})}\n`,
 );

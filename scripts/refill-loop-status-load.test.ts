@@ -217,6 +217,7 @@ describe("refill-loop.js status's per-call cost (#4821)", () => {
 			"lib/sleep-sync.mts",
 			"lib/stamp-paths.js",
 			"lib/status-marker.js",
+			"lib/strip-comments.js",
 			"lib/subagent-payload.js",
 			"lib/suite-bounded.js",
 			"lib/suite-ladder.js",

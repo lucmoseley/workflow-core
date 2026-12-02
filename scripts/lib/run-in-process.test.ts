@@ -153,6 +153,7 @@ describe("runInProcess", () => {
 				count: 1,
 				resolves: true,
 				keys: true,
+				children: true,
 			});
 	});
 
