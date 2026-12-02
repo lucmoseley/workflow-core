@@ -1,8 +1,7 @@
 // @vitest-environment node
 import { EventEmitter } from "node:events";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-const { openPanel } = require("./refill-panel-terminal.js");
+import { openPanel } from "./refill-panel-terminal.js";
 
 const ESC = String.fromCharCode(27);
 const RESTORE = `${ESC}[?1004l${ESC}[?1003l${ESC}[?2004l${ESC}[?1006l${ESC}[?1000l${ESC}[?25h${ESC}[?1049l`;
@@ -32,7 +31,7 @@ const drawnRowOf = (t: { text: () => string }, text: string) => {
 const ESCAPE_WAIT_MS = 50;
 const POLL_MS = 3000;
 
-function terminal(over: object = {}) {
+function terminal(over: Partial<Parameters<typeof openPanel>[0]> = {}) {
 	const written: string[] = [];
 	const raw: boolean[] = [];
 	const stdin = Object.assign(new EventEmitter(), {
@@ -65,6 +64,8 @@ function terminal(over: object = {}) {
 			calls.push(argv);
 			return { code: 0, stdout: STATUS, stderr: "" };
 		},
+		runBurn: async () => ({ code: 0, stdout: "", stderr: "" }),
+		resolveTopic: async () => ({ why: "no topic here" }),
 		returnFocus: async () => {
 			focusReturns += 1;
 			return { code: 0, stdout: "", stderr: "" };
@@ -177,6 +178,7 @@ describe("the panel's terminal", () => {
 		let gone = false;
 		const stdout = Object.assign(new EventEmitter(), {
 			columns: 80,
+			rows: 24,
 			write: () => {
 				if (gone) throw new Error("EIO");
 			},
@@ -292,7 +294,9 @@ describe("the wheel", () => {
 	const WheelDown = `${ESC}[<65;5;5M`;
 	const clickAt = (row: number) => `${ESC}[<0;5;${row}M${ESC}[<0;5;${row}m`;
 	let presses: string[][] = [];
-	const shortTerminal = async (over: object = {}) => {
+	const shortTerminal = async (
+		over: Partial<Parameters<typeof openPanel>[0]> = {},
+	) => {
 		const t = terminal({
 			...over,
 			run: async (argv: string[]) => {

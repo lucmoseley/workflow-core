@@ -1,10 +1,13 @@
 // @vitest-environment node
 
-import { spawn, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { registerTempCleanup, stagedRepo } from "./lib/precommit-gate-harness";
+import { defineTemplate } from "./lib/git-fixture";
+import { withoutGitRedirects } from "./lib/git-local-env.js";
+import { registerTempCleanup } from "./lib/precommit-gate-harness";
 import {
 	coreCall,
 	type GateRow,
@@ -98,17 +101,34 @@ const buildStub = (script: string) => {
 const gateId = (script: string) =>
 	path.basename(script).replace(/\.(?:js|mts)$/, "");
 
-function fixture(staged: Record<string, string>) {
-	const { root } = stagedRepo("precommit-dispatch-", temps, {}, {});
-	const core = path.join(root, ".stub-core");
+const baseRepo = defineTemplate((dir) => {
+	const git = (...args: string[]) =>
+		execFileSync("git", args, {
+			cwd: dir,
+			env: withoutGitRedirects(process.env),
+		});
+	git("init", "-q", ".");
+	git("config", "user.email", "t@t");
+	git("config", "user.name", "t");
+	fs.writeFileSync(path.join(dir, "seed.txt"), "seed\n");
+	git("add", "--", "seed.txt");
+	git("commit", "-qm", "seed");
+	const core = path.join(dir, ".stub-core");
 	for (const g of GATES) {
 		fs.mkdirSync(path.dirname(path.join(core, g.script)), { recursive: true });
 		fs.writeFileSync(path.join(core, g.script), buildStub(g.script));
 	}
 	fs.writeFileSync(
-		path.join(root, ".git", "info", "exclude"),
+		path.join(dir, ".git", "info", "exclude"),
 		".stub-core/\nload.log\nready\nscratch-*/\n",
 	);
+});
+
+function fixture(staged: Record<string, string>) {
+	const root = fs.mkdtempSync(path.join(os.tmpdir(), "precommit-dispatch-"));
+	temps.push(root);
+	baseRepo.instantiate(root);
+	const core = path.join(root, ".stub-core");
 	for (const [rel, body] of Object.entries(staged)) {
 		fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
 		fs.writeFileSync(path.join(root, rel), body);
@@ -277,22 +297,18 @@ describe("the hook's dispatcher line", () => {
 		).toEqual([]);
 	});
 
-	it("exits 0 where every armed row passes, loading them in registry order", () => {
-		const r = hook(SCRIPT);
-		expect(r.code).toBe(0);
+	it("exits 0 where every armed row passes, loading them in registry order, and prints one timing line per armed row only where WFC_ROW_TIMING=1", () => {
+		const off = hook(SCRIPT);
+		expect(off.code).toBe(0);
 		expect(ALL.length).toBeGreaterThan(3);
-		expect(r.loaded).toEqual(ALL);
-	});
-
-	it("prints one timing line per armed row where WFC_ROW_TIMING=1, and none without it", () => {
+		expect(off.loaded).toEqual(ALL);
+		expect(off.err).not.toMatch(/pre-commit: timing /);
 		const timing = /^pre-commit: timing (\S+) — load \d+ ms, run \d+ ms$/gm;
 		const on = hook(SCRIPT, { env: { WFC_ROW_TIMING: "1" } });
 		expect(on.code).toBe(0);
 		expect([...on.err.matchAll(timing)].map((m) => m[1])).toEqual(
 			GATES.filter((g) => ALL.includes(gateId(g.script))).map((g) => g.id),
 		);
-		const off = hook(SCRIPT);
-		expect(off.err).not.toMatch(/pre-commit: timing /);
 	});
 
 	it("loads only the always rows where no path arms one", () => {
@@ -468,16 +484,20 @@ describe("the hook's dispatcher line", () => {
 });
 
 describe("the gate stamp (#6226)", () => {
+	// #6245
+	const notes = "scripts/notes.md";
+	const notesStaged = { [notes]: "x\n" };
+	const armed = armedBy(notes, ["every", "merge", "batch", "none"]);
 	const indexed = GATES.filter(
-		(g) => g.indexOnly && ALL.includes(gateId(g.script)),
+		(g) => g.indexOnly && armed.includes(gateId(g.script)),
 	);
-	const runAlways = ALL.filter(
+	const runAlways = armed.filter(
 		(id) => !indexed.some((g) => gateId(g.script) === id),
 	);
 	const stood = `index-only gate(s) stood down: ${indexed.map((g) => g.id).join(", ")}.`;
 	const commitPathsJs = path.join(ROOT, "scripts", "commit-paths.js");
 
-	function buildStampRepo(staged: Record<string, string> = SCRIPT) {
+	function buildStampRepo(staged: Record<string, string> = notesStaged) {
 		const call = hookCall(staged, {});
 		const stamp = path.join(call.root, ".git", "wfc.gates-stamp");
 		const env = (more: Record<string, string> = {}) => {
@@ -545,10 +565,11 @@ describe("the gate stamp (#6226)", () => {
 	};
 
 	it("stands down the index-only rows alone on a stamp of the same index, HEAD and hook code, and runs every row once any of the three changes", () => {
+		expect(indexed.length).toBeGreaterThan(1);
 		const s = buildStampRepo();
 		const first = s.run({ WFC_GATE_RECORD: s.stamp });
 		expect(first.code, first.err).toBe(0);
-		expect(first.loaded).toEqual(ALL);
+		expect(first.loaded).toEqual(armed);
 		expect(fs.existsSync(s.stamp)).toBe(true);
 		const again = s.run();
 		expect(again.code, again.err).toBe(0);
@@ -558,8 +579,8 @@ describe("the gate stamp (#6226)", () => {
 			[
 				"index",
 				() => {
-					fs.writeFileSync(path.join(s.root, "scripts", "b.js"), "y\n");
-					s.git(["add", "--", "scripts/b.js"]);
+					fs.writeFileSync(path.join(s.root, notes), "y\n");
+					s.git(["add", "--", notes]);
 				},
 			],
 			["HEAD", () => otherHead(s)],
@@ -573,13 +594,13 @@ describe("the gate stamp (#6226)", () => {
 			change();
 			const r = s.run({ WFC_GATE_RECORD: s.stamp });
 			expect(r.code, `${what}: ${r.err}`).toBe(0);
-			expect(r.loaded, what).toEqual(ALL);
+			expect(r.loaded, what).toEqual(armed);
 			expect(r.err, what).not.toContain("stood down");
 		}
 	});
 
 	it("records no stamp where a row refuses", () => {
-		const s = buildStampRepo({ ...SCRIPT, red: "x\n" });
+		const s = buildStampRepo({ ...notesStaged, red: "x\n" });
 		const r = s.run({
 			WFC_GATE_RECORD: s.stamp,
 			STUB_ACT: `${runAlways.at(-1)}:fail`,
@@ -591,9 +612,9 @@ describe("the gate stamp (#6226)", () => {
 	it("stamps the tree a passing commit-paths --check judged, and a plain git commit of it stands the index-only rows alone down", () => {
 		const s = buildStampRepo();
 		s.installHook();
-		const check = s.commitPaths(["--check", "--", "scripts/a.js"]);
+		const check = s.commitPaths(["--check", "--", notes]);
 		expect(check.code, check.out).toBe(0);
-		expect(check.loaded).toEqual(ALL);
+		expect(check.loaded).toEqual(armed);
 		expect(fs.existsSync(s.stamp)).toBe(true);
 		fs.rmSync(s.log, { force: true });
 		const commit = s.git(["commit", "-qm", "m"]);
@@ -606,17 +627,13 @@ describe("the gate stamp (#6226)", () => {
 	});
 
 	it("stamps nothing where commit-paths --check is refused", () => {
-		const s = buildStampRepo({ ...SCRIPT, red: "x\n" });
+		const s = buildStampRepo({ ...notesStaged, red: "x\n" });
 		s.installHook();
 		fs.writeFileSync(path.join(s.root, "red"), "x\n");
-		const r = runInProcess(
-			commitPathsJs,
-			["--check", "--", "scripts/a.js", "red"],
-			{
-				cwd: s.root,
-				env: s.env({ STUB_ACT: `${runAlways.at(-1)}:fail` }),
-			},
-		);
+		const r = runInProcess(commitPathsJs, ["--check", "--", notes, "red"], {
+			cwd: s.root,
+			env: s.env({ STUB_ACT: `${runAlways.at(-1)}:fail` }),
+		});
 		expect(r.status).toBe(3);
 		expect(fs.existsSync(s.stamp)).toBe(false);
 	});
@@ -633,9 +650,9 @@ describe("the gate stamp (#6226)", () => {
 			path.join(s.root, ".git", "info", "exclude"),
 			".claude/\n",
 		);
-		const r = s.commitPaths(["-m", "m", "--", "scripts/a.js"]);
+		const r = s.commitPaths(["-m", "m", "--", notes]);
 		expect(r.code, r.out).toBe(0);
-		expect(r.loaded).toEqual([...ALL, ...runAlways]);
+		expect(r.loaded).toEqual([...armed, ...runAlways]);
 		expect(r.out).toContain(stood);
 	});
 });

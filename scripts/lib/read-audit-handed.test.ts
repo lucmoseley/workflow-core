@@ -1,13 +1,10 @@
 // @vitest-environment node
 
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-
-const require = createRequire(import.meta.url);
-const { buildHanded } = require("./read-audit-handed.js");
+import { buildHanded } from "./read-audit-handed.js";
 
 const dirs: string[] = [];
 afterEach(() => {

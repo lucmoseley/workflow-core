@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-
-const { buildControlImage } = require("./refill-panel-sixel.js");
+import type { BoxState, SwitchState } from "./refill-panel.js";
+import { buildControlImage } from "./refill-panel-sixel.js";
 
 const ESC = String.fromCharCode(27);
 const SIXEL_SIZE = 6;
@@ -80,13 +80,22 @@ const KNOB_OFF = "78,78,78";
 const DIM_FILL = "54,54,54";
 const DIM_LINE = "43,43,43";
 
-const switchImage = (state: string, hovered = false) =>
+const SWITCH_STATES: SwitchState[] = [
+	"on",
+	"off",
+	"pending",
+	"unknown",
+	"failed",
+];
+const BOX_STATES: BoxState[] = ["ticked", "unticked", "pending", "disabled"];
+
+const switchImage = (state: SwitchState, hovered = false) =>
 	buildControlImage({ id: "loop", state }, hovered);
-const boxImage = (state: string, hovered = false) =>
-	buildControlImage({ id: "repo", name: "wc", state }, hovered);
+const boxImage = (state: BoxState, hovered = false) =>
+	buildControlImage({ id: "repo", state }, hovered);
 
 describe("the switch's images", () => {
-	it.each(["on", "off", "pending", "unknown", "failed"])(
+	it.each(SWITCH_STATES)(
 		"draws %s as a 40×20 image over 4 cells, in few enough colours",
 		(state) => {
 			const { cells, sixel } = switchImage(state);
@@ -163,10 +172,10 @@ describe("the switch's images", () => {
 
 	it("uses neither blue nor yellow: every colour is a grey", () => {
 		const makers = [
-			...["on", "off", "pending", "unknown", "failed"].map(
+			...SWITCH_STATES.map(
 				(state) => (hovered: boolean) => switchImage(state, hovered),
 			),
-			...["ticked", "unticked", "pending", "disabled"].map(
+			...BOX_STATES.map(
 				(state) => (hovered: boolean) => boxImage(state, hovered),
 			),
 		];
@@ -180,15 +189,12 @@ describe("the switch's images", () => {
 });
 
 describe("the tick box's images", () => {
-	it.each(["ticked", "unticked", "pending", "disabled"])(
-		"draws %s as a 20×20 image over 2 cells",
-		(state) => {
-			const { cells, sixel } = boxImage(state);
-			const picture = decode(sixel);
-			expect(cells).toBe(2);
-			expect([picture.width, picture.height]).toEqual([20, 20]);
-		},
-	);
+	it.each(BOX_STATES)("draws %s as a 20×20 image over 2 cells", (state) => {
+		const { cells, sixel } = boxImage(state);
+		const picture = decode(sixel);
+		expect(cells).toBe(2);
+		expect([picture.width, picture.height]).toEqual([20, 20]);
+	});
 
 	it("draws unticked as a 1 px outline, brighter under the pointer", () => {
 		const middle = decode(boxImage("unticked").sixel).painted[MIDDLE];

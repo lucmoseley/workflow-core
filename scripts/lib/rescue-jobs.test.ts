@@ -11,6 +11,7 @@ import { tmpdir, userInfo } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineTemplate, identityRepoTemplate } from "./git-fixture";
+import { list, snapshot } from "./rescue-jobs.js";
 import { createRescuePorts } from "./rescue-ports-fake";
 import {
 	MODEL_LIMIT_LINE,
@@ -19,15 +20,6 @@ import {
 } from "./rescue-testkit";
 import { runInProcessAsync } from "./run-in-process.js";
 import { buildBashCall } from "./transcript-testkit";
-
-type Core = (
-	args: object,
-	ports: object,
-) => Promise<{ status: number; stdout: string; stderr: string }>;
-const { list, snapshot } = require("./rescue-jobs.js") as {
-	list: Core;
-	snapshot: Core;
-};
 
 const ports = () => createRescuePorts(join(tmpdir(), "no-proc")).ports;
 
