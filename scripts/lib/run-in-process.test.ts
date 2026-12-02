@@ -146,18 +146,18 @@ describe("runInProcess", () => {
 		expect(fs.readFileSync(file, "utf8")).toBe("elsewhere");
 	});
 
-	it("gives an ES module and the script one copy of a CommonJS lib, fresh each call, under real filenames in require.resolve, require.cache and every module's children, paired with 'purges repo module state between calls, as a fresh process would' #6269 (stale CommonJS copies under .mts libs)", () => {
+	it("gives an ES module and the script one copy of a CommonJS lib, fresh each call, under real filenames in require.resolve, require.cache and every module's children, paired with 'purges repo module state between calls, as a fresh process would' #6269 (stale CommonJS copies under .mts libs; a generation wrapper left among a lib's children, ENOENT in manifest-freshen's walk)", () => {
 		for (let call = 0; call < 3; call++)
 			expect(JSON.parse(runInProcess(ESM_PROBE).stdout)).toEqual({
 				agree: true,
 				count: 1,
 				resolves: true,
 				keys: true,
-				missingChildren: [],
+				missingFiles: [],
 			});
 	});
 
-	it("refuses an ES module entry, which a second call would not re-run", () => {
+	it("refuses an ES module entry", () => {
 		expect(() => runInProcess(ESM_LIB)).toThrow(/is an ES module/);
 	});
 });
