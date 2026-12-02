@@ -1367,7 +1367,12 @@ describe("desktop", () => {
 					row: buildResultRow({
 						result: JSON.stringify({ stopReason: "done", stepsDone: 1 }),
 					}),
-					summary: { windowsLeftOpen: [], screenshot: null, ...summary },
+					summary: {
+						windowsLeftOpen: [],
+						screenshot: null,
+						stepsDone: 0,
+						...summary,
+					},
 					limitMs: undefined,
 					killedBy: undefined,
 					failed: undefined,
@@ -1391,6 +1396,45 @@ describe("desktop", () => {
 			expect(outcome({ repeatStopped: false, refusedHelper: false })).toBe(
 				"done",
 			);
+		});
+	});
+
+	describe("a run cut off at its turn limit", () => {
+		const capped = (stepsDone: number) => {
+			const { result: _, ...cappedRow } = buildResultRow({
+				subtype: "error_max_turns",
+				is_error: true,
+			});
+			const out = desktopOutcome({
+				sessionId: "s",
+				row: cappedRow,
+				summary: {
+					windowsLeftOpen: [],
+					screenshot: "/run/screen-2.png",
+					repeatStopped: false,
+					refusedHelper: false,
+					stepsDone,
+				},
+				limitMs: undefined,
+				killedBy: undefined,
+				failed: undefined,
+				said: [],
+			});
+			return { exit: out.exit, envelope: JSON.parse(out.stdout) };
+		};
+
+		it("carries the helper's last completed step as result.stepsDone", () => {
+			const { exit, envelope } = capped(3);
+			expect(exit).toBe(1);
+			expect(envelope).toMatchObject({
+				subtype: "error_max_turns",
+				result: { stepsDone: 3, screenshot: "/run/screen-2.png" },
+			});
+			expect(envelope.result).not.toHaveProperty("stopReason");
+		});
+
+		it("carries stepsDone 0 where the child never passed --done", () => {
+			expect(capped(0).envelope.result).toMatchObject({ stepsDone: 0 });
 		});
 	});
 

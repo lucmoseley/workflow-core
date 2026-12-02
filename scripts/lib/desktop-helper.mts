@@ -109,6 +109,7 @@ export function createHelper({
 	let lastScreenshot: string | null = null;
 	let shots = 0;
 	let refusedHelper = false;
+	let stepsDone = 0;
 	let ownTick: number | null = null;
 	let started: Promise<string | null> | null = null;
 
@@ -486,6 +487,12 @@ export function createHelper({
 		);
 	}
 
+	async function claimPending() {
+		if (launches.every((l) => l.claimed !== null)) return;
+		const shown = await readShown();
+		if (shown) claimFirstSightings(shown);
+	}
+
 	async function leftOpen(): Promise<OpenedWindow[]> {
 		const shown = await readShown();
 		if (!shown) return [...opened.values()];
@@ -498,14 +505,17 @@ export function createHelper({
 		async run(verb: string, args: Args): Promise<Result> {
 			const fn = allVerbs[verb];
 			if (!fn) return { ok: false, verb, failed: `no verb ${verb}` };
+			const { done, ...rest } = args;
+			const step = stepOf(done);
+			if (step === null)
+				return { ok: false, verb, failed: "--done is a step number from 1" };
 			const broken = await start();
 			if (broken) return { ok: false, verb, refused: "dpi", why: broken };
-			if (launches.some((l) => l.claimed === null)) {
-				const shown = await readShown();
-				if (shown) claimFirstSightings(shown);
-			}
+			await claimPending();
 			try {
-				return await fn(args);
+				const result = await fn(rest);
+				if (result.ok) stepsDone = Math.max(stepsDone, step);
+				return result;
 			} catch (e) {
 				return {
 					ok: false,
@@ -521,10 +531,18 @@ export function createHelper({
 				screenshot: lastScreenshot,
 				repeatStopped: store.stopped,
 				refusedHelper,
+				stepsDone,
 			};
 		},
 	};
 }
+
+const stepOf = (done: unknown): number | null => {
+	if (done === undefined) return 0;
+	return typeof done === "number" && Number.isSafeInteger(done) && done > 0
+		? done
+		: null;
+};
 
 const isPlainId = (id: string) =>
 	![...id].some((c) => c === '"' || (c.codePointAt(0) ?? 0) < 0x20);

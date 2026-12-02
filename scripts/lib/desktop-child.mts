@@ -27,6 +27,7 @@ const helperLines = (helper: string) => [
 	"  tree --hwnd <n> [--depth <n>] [--max <n>] · act --hwnd <n> --path <p> --pattern <Invoke|Toggle|SelectionItem|SetValue|ExpandCollapse> [--value <v>]",
 	"  click --hwnd <n> --path <p> [--right] · type --hwnd <n> --text <text> · key --hwnd <n> --key <ctrl+s> · screenshot --hwnd <n>",
 	"Read the tree first and act through a pattern where the element offers one; click, type and key are the fallback. Take a screenshot only to check what the tree cannot show, and Read only the file it names.",
+	"Put `--done <n>` on the last call of each brief step n; the helper keeps the highest step whose call came back ok, which is all that survives a run cut off at its turn limit.",
 	"A reply with `refused` is final for that act: refused_helper and repeat_screen end the run with that stopReason; founder_active means wait about 10 s.",
 ];
 
@@ -89,6 +90,7 @@ interface DesktopSummary {
 	screenshot: string | null;
 	repeatStopped: boolean;
 	refusedHelper: boolean;
+	stepsDone: number;
 }
 
 export interface DesktopEnd {
@@ -107,6 +109,20 @@ const forcedStop = (summary: DesktopSummary) => {
 	return {};
 };
 
+function resultOf(
+	read: ReturnType<typeof readReport>,
+	text: unknown,
+	summary: DesktopSummary,
+) {
+	const helperFacts = {
+		...forcedStop(summary),
+		screenshot: summary.screenshot,
+	};
+	if ("report" in read) return { ...read.report, ...helperFacts };
+	if (typeof text === "string") return null;
+	return { stepsDone: summary.stepsDone, ...helperFacts };
+}
+
 export function desktopOutcome(end: DesktopEnd) {
 	const { sessionId, row, summary } = end;
 	const said = [...end.said];
@@ -114,17 +130,7 @@ export function desktopOutcome(end: DesktopEnd) {
 	if (row) {
 		const read = readReport(row.result);
 		if ("why" in read) said.push(read.why);
-		out = {
-			...row,
-			result:
-				"report" in read
-					? {
-							...read.report,
-							...forcedStop(summary),
-							screenshot: summary.screenshot,
-						}
-					: null,
-		};
+		out = { ...row, result: resultOf(read, row.result, summary) };
 	} else out = launcherRow(launcherEnd(end));
 	if (summary.windowsLeftOpen.length > 0)
 		said.push(

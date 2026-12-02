@@ -574,6 +574,7 @@ async function launchDesktop(seat, flags) {
 		screenshot: null,
 		repeatStopped: false,
 		refusedHelper: false,
+		stepsDone: 0,
 	};
 	let printed = false;
 	/** @param {Partial<import("./lib/desktop-child.mts").DesktopEnd>} over */
