@@ -1583,8 +1583,7 @@ function ownProbeSet(route, options) {
 	const { root = TREE_ROOT, err = process.stderr } = options;
 	if (route.source !== "own") return null;
 	if (options.launch?.touchedBase === "head") return null;
-	const sessionId = /** @type {string} */ (route.sessionId);
-	const set = ownDefaultWork(root, sessionId, options);
+	const set = ownDefaultWork(root, route.sessionId, options);
 	if (set)
 		return { ...set, label: `this session's own work since ${set.base}` };
 	err.write(

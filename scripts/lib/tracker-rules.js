@@ -167,11 +167,11 @@ const TRIGGERS = [
 	[["issue", "comment"], null, ["citation-number-first"]],
 	[["issue", "comment"], opensNotReady, ["blocked-ticket-gate"]],
 	[["api"], dependencyEndpoint, ["dependency-edge-false-success"]],
-	[["issue", "comment"], jobDirPath, ["gh-job-dir-unreadable"]],
-	[["issue", "create"], jobDirPath, ["gh-job-dir-unreadable"]],
-	[["api"], jobDirPath, ["gh-job-dir-unreadable"]],
-	[["issue", "edit"], jobDirPath, ["gh-job-dir-unreadable"]],
-	[["issue", "close"], jobDirPath, ["gh-job-dir-unreadable"]],
+	[["issue", "comment"], jobDirPath, ["job-dir-path-unresolved"]],
+	[["issue", "create"], jobDirPath, ["job-dir-path-unresolved"]],
+	[["api"], jobDirPath, ["job-dir-path-unresolved"]],
+	[["issue", "edit"], jobDirPath, ["job-dir-path-unresolved"]],
+	[["issue", "close"], jobDirPath, ["job-dir-path-unresolved"]],
 	[["pr", "checks"], null, ["gh-cli-limits"]],
 	[[], readsCheckRuns, ["gh-cli-limits"]],
 	[["run", "list"], namesCommit, ["gh-cli-limits"]],
@@ -290,7 +290,7 @@ function decide(command, ctx) {
 		: { prelude: ctx.corePaths(PRELUDE), latchAfter: PRELUDE_LATCH };
 	const decision = {
 		injectRules: [
-			"gh-job-dir-unreadable",
+			"job-dir-path-unresolved",
 			"issue-body-success-signal",
 			"gh-cli-limits",
 			"urgent-label",
